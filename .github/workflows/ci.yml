@@ -62,10 +62,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run spec:validate
 
-  # scripts/land.sh (取り込みと PR の手順) の確認。gh は偽物に差し替え、git と bash だけで
+  # scripts/land.sh (取り込みと PR の手順) と openspec-guard フックの確認。gh は偽物に差し替え、git と bash だけで
   # 一時ディレクトリの中で動くので軽い (1 秒ほど)。
   scripts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/land_test.sh
+      - run: bash scripts/hooks/openspec-guard_test.sh

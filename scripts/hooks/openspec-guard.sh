@@ -30,6 +30,10 @@ dir=$(dirname "$file")
 # まだ無いディレクトリに新しいファイルを書くときは、ある所までさかのぼる。
 while [ ! -d "$dir" ] && [ "$dir" != "/" ]; do dir=$(dirname "$dir"); done
 top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || exit 0
+# top はシンボリックリンクを解決したパスなので、file も解決したディレクトリで比べる
+# (/tmp と /private/tmp のような、リンクを通したパスですり抜けないように)。
+real=$(cd "$dir" 2>/dev/null && pwd -P) || exit 0
+file="$real${file#"$dir"}"
 
 # このガードは yugao のリポジトリ (openspec を使う) にだけ効かせる。
 [ -d "$top/openspec" ] || exit 0
