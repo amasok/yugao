@@ -1,6 +1,6 @@
 # ADR 0103: GitHub には GraphQL だけで届き、差分は手元の git で作り、pending review は使わない
 
-- 状態: 提案
+- 状態: 採用
 - 日付: 2026-12-04
 - 関係: [コンテキストマップ](../context-map.md) の「GitHub 連携」、asagao の ADR 0012 と `internal/github`
 

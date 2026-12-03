@@ -1,6 +1,6 @@
 # ADR 0104: エージェントとは番の受け渡しで往復し、MCP と CLI に同じ道具を同じ形で出す
 
-- 状態: 提案
+- 状態: 採用
 - 日付: 2026-12-04
 - 関係: [ADR 0101](0101-actor-by-entry-point.md)、第 1 段階の design (`openspec/changes/local-self-review/design.md`) の 5・6 章
 

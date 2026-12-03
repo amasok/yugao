@@ -1,6 +1,6 @@
 # ADR 0105: コードの位置は GitHub の review comment と同じ形にし、head が変わったら行を写して outdated を決める
 
-- 状態: 提案
+- 状態: 採用
 - 日付: 2026-12-04
 - 関係: [集約と不変条件](../aggregates.md) の「スレッド」の 2・3
 
