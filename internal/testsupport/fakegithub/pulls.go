@@ -1,0 +1,244 @@
+package fakegithub
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"sync"
+	"time"
+)
+
+// Pulls is GitHub's state of one repository's pull requests: Viewer, RepositoryID,
+// CreatePullRequest and FindPullRequests answer from it.
+//
+//	pulls := fake.ServePulls("octo", "hello")
+//	pulls.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: "made in the browser"})
+//	// ... yugao makes a pull request ...
+//	pulls.List()    // every pull request, oldest first
+//	pulls.Creates() // what the creates asked, refused ones too
+//
+// GitHub refuses a create into a repository of another id (NOT_FOUND), from a branch into
+// itself, from a branch that is not on GitHub (Branches), from a branch that already has
+// an open pull request into the same base, and a draft when NoDrafts.
+// Answer or Fail for one of these operations wins over Pulls (to put a failure in); Clear
+// takes it away. CutAfter loses the answer of a create that was made.
+type Pulls struct {
+	mu                    sync.Mutex
+	owner, name, repoID   string
+	viewerID, viewerLogin string
+	noDrafts              bool
+	branch                func(head string) bool
+	prs                   []PR
+	creates               []PR
+	now                   time.Time
+}
+
+// PR is one pull request. Draft and the fields of its author are those of the create
+// that made it (the viewer's) unless a test sets them.
+type PR struct {
+	ID, URL     string
+	Number      int
+	State       string // OPEN (by default), CLOSED or MERGED
+	Base, Head  string
+	Title, Body string
+	Draft       bool
+	AuthorID    string
+	AuthorLogin string
+	CreatedAt   time.Time
+	// Cross: from a fork's branch of the same name.
+	Cross bool
+}
+
+// ServePulls answers Viewer, RepositoryID, CreatePullRequest and FindPullRequests for
+// repository owner/name (node id "R_1"), asked by viewer "U_me" ("me").
+func (s *Server) ServePulls(owner, name string) *Pulls {
+	p := &Pulls{owner: owner, name: name, repoID: "R_1", viewerID: "U_me", viewerLogin: "me",
+		now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.funcs["Viewer"] = p.viewer
+	s.funcs["RepositoryID"] = p.repositoryID
+	s.funcs["CreatePullRequest"] = p.create
+	s.funcs["FindPullRequests"] = p.find
+	return p
+}
+
+// RepoID is the repository's node id.
+func (p *Pulls) RepoID() string { return p.repoID }
+
+// SetViewer changes the account the token is of (another login with gh, say).
+func (p *Pulls) SetViewer(id, login string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.viewerID, p.viewerLogin = id, login
+}
+
+// Branches makes a create from a head branch that exists(head) says is not on GitHub be
+// refused, as GitHub does (a test reads the bare repository pushed to). Without it every
+// head branch is there.
+func (p *Pulls) Branches(exists func(head string) bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.branch = exists
+}
+
+// NoDrafts makes the repository refuse draft pull requests (or take them again).
+func (p *Pulls) NoDrafts(no bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.noDrafts = no
+}
+
+// Add puts pr in the repository, as if made on GitHub (in the browser), and returns it
+// with what was left empty filled in: its number, id, URL, state OPEN, the viewer as its
+// author.
+func (p *Pulls) Add(pr PR) PR {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.add(pr)
+}
+
+func (p *Pulls) add(pr PR) PR {
+	p.now = p.now.Add(time.Minute)
+	if pr.Number == 0 {
+		pr.Number = len(p.prs) + 1
+	}
+	if pr.ID == "" {
+		pr.ID = fmt.Sprintf("PR_%d", pr.Number)
+	}
+	if pr.URL == "" {
+		pr.URL = fmt.Sprintf("https://github.com/%s/%s/pull/%d", p.owner, p.name, pr.Number)
+	}
+	if pr.State == "" {
+		pr.State = "OPEN"
+	}
+	if pr.AuthorID == "" && pr.AuthorLogin == "" {
+		pr.AuthorID, pr.AuthorLogin = p.viewerID, p.viewerLogin
+	}
+	if pr.CreatedAt.IsZero() {
+		pr.CreatedAt = p.now
+	}
+	p.prs = append(p.prs, pr)
+	return pr
+}
+
+// SetState changes pull request number's state (CLOSED, MERGED, OPEN).
+func (p *Pulls) SetState(number int, state string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i := range p.prs {
+		if p.prs[i].Number == number {
+			p.prs[i].State = state
+			return
+		}
+	}
+	panic(fmt.Sprintf("fakegithub: no pull request #%d", number))
+}
+
+// List is every pull request, oldest first.
+func (p *Pulls) List() []PR {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.prs)
+}
+
+// Creates are what the CreatePullRequest mutations asked, in order (refused ones too):
+// Base, Head, Title, Body and Draft.
+func (p *Pulls) Creates() []PR {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.creates)
+}
+
+func (p *Pulls) viewer(Query) answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.data(map[string]any{})
+}
+
+func (p *Pulls) repositoryID(q Query) answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if str(q, "o") != p.owner || str(q, "n") != p.name {
+		return p.refuse("repository", "NOT_FOUND", fmt.Sprintf("Could not resolve to a Repository with the name '%s/%s'.", str(q, "o"), str(q, "n")))
+	}
+	return p.data(map[string]any{"repository": map[string]any{"id": p.repoID}})
+}
+
+func (p *Pulls) create(q Query) answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	draft, _ := q.Variables["draft"].(bool)
+	asked := PR{Base: str(q, "base"), Head: str(q, "head"), Title: str(q, "t"), Body: str(q, "b"), Draft: draft}
+	p.creates = append(p.creates, asked)
+	const m = "createPullRequest"
+	switch {
+	case str(q, "r") != p.repoID:
+		return p.refuse(m, "NOT_FOUND", fmt.Sprintf("Could not resolve to a node with the global id of '%s'", str(q, "r")))
+	case asked.Head == asked.Base:
+		return p.refuse(m, "UNPROCESSABLE", "No commits between "+asked.Base+" and "+asked.Head)
+	case p.branch != nil && !p.branch(asked.Head):
+		return p.refuse(m, "UNPROCESSABLE", "Head sha can't be blank, Base sha can't be blank, No commits between "+asked.Base+" and "+asked.Head+", Head ref must be a branch")
+	case draft && p.noDrafts:
+		return p.refuse(m, "UNPROCESSABLE", "Draft pull requests are not supported in this repository.")
+	}
+	for _, pr := range p.prs {
+		if pr.State == "OPEN" && !pr.Cross && pr.Head == asked.Head && pr.Base == asked.Base {
+			return p.refuse(m, "UNPROCESSABLE", fmt.Sprintf("A pull request already exists for %s:%s.", p.owner, asked.Head))
+		}
+	}
+	pr := p.add(asked)
+	return p.data(map[string]any{m: map[string]any{"pullRequest": map[string]any{"id": pr.ID, "number": pr.Number, "url": pr.URL}}})
+}
+
+func (p *Pulls) find(q Query) answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if str(q, "o") != p.owner || str(q, "n") != p.name {
+		return p.refuse("repository", "NOT_FOUND", "Could not resolve to a Repository.")
+	}
+	var match []any
+	for _, pr := range p.prs {
+		if pr.Head != str(q, "head") || pr.Base != str(q, "base") {
+			continue
+		}
+		var author any
+		if pr.AuthorID != "" || pr.AuthorLogin != "" {
+			author = map[string]any{"id": pr.AuthorID, "login": pr.AuthorLogin}
+		}
+		match = append(match, map[string]any{"id": pr.ID, "number": pr.Number, "url": pr.URL, "state": pr.State,
+			"title": pr.Title, "body": pr.Body, "createdAt": pr.CreatedAt.Format(time.RFC3339),
+			"baseRefName": pr.Base, "headRefName": pr.Head, "isCrossRepository": pr.Cross, "author": author})
+	}
+	more := len(match) > 20
+	if more {
+		match = match[len(match)-20:]
+	}
+	if match == nil {
+		match = []any{}
+	}
+	return p.data(map[string]any{"repository": map[string]any{"pullRequests": map[string]any{
+		"pageInfo": map[string]any{"hasPreviousPage": more}, "nodes": match}}})
+}
+
+func str(q Query, k string) string { s, _ := q.Variables[k].(string); return s }
+
+// data is the answer {"data": d}, with the viewer and a rate limit.
+func (p *Pulls) data(d map[string]any) answer {
+	d["viewer"] = map[string]any{"id": p.viewerID, "login": p.viewerLogin}
+	d["rateLimit"] = map[string]any{"remaining": 4999, "resetAt": "2099-01-01T00:00:00Z", "cost": 1}
+	b, err := json.Marshal(d)
+	if err != nil {
+		panic("fakegithub: " + err.Error())
+	}
+	return answer{data: string(b), status: http.StatusOK}
+}
+
+// refuse is GitHub's answer refusing field: null for it, with an error of typ.
+func (p *Pulls) refuse(field, typ, message string) answer {
+	a := p.data(map[string]any{field: nil})
+	b, _ := json.Marshal([]any{map[string]any{"type": typ, "path": []any{field}, "message": message}})
+	a.errors = string(b)
+	return a
+}
