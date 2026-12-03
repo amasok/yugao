@@ -181,6 +181,10 @@ func TestErrors(t *testing.T) {
 			var a *APIError
 			return errors.As(err, &a) && a.Message == "bad token [token]"
 		}},
+		{"the token echoed with controls inside", 400, nil, `{"message":"bad token ` + secret[:5] + `\u001b\u009b` + secret[5:] + `"}`, func(err error) bool {
+			var a *APIError
+			return errors.As(err, &a) && a.Message == "bad token [token]"
+		}},
 		{"a long message", 500, nil, `{"message":"` + long + `"}`, func(err error) bool {
 			var a *APIError
 			return errors.As(err, &a) && len([]rune(a.Message)) == 200 && strings.HasSuffix(a.Message, "…")

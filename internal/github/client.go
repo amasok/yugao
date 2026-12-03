@@ -387,9 +387,11 @@ func ValidLogin(s string) bool {
 	return true
 }
 
-// clip is clip of a text from GitHub, with the token (if GitHub echoes it) hidden first, so
-// that it is in no error.
+// clip is clip of a text from GitHub, with the token (if GitHub echoes it) hidden, so that
+// it is in no error. The token is hidden after termsafe: a token with control characters
+// put inside it would otherwise come out whole once they are dropped.
 func (c *Client) clip(s string, n int) string {
+	s = termsafe.String(s)
 	if c.token != "" {
 		s = strings.ReplaceAll(s, c.token, "[token]")
 	}
