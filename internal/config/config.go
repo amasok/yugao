@@ -47,6 +47,12 @@ func LoadFile(path string) (Config, error) {
 
 // readFile reads path, a regular file of at most MaxFileSize bytes.
 func readFile(path string) ([]byte, error) {
+	// Checked before opening too: opening a FIFO would wait for a writer.
+	if fi, err := os.Stat(path); err != nil {
+		return nil, err
+	} else if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
