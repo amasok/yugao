@@ -102,12 +102,26 @@ func (r *Repo) CheckBranch(ctx context.Context, name string) error {
 }
 
 // BranchOID is the commit refs/heads/<name> points at. name must have passed CheckBranch.
+// The name must be the branch's own spelling: on a file system that ignores case,
+// refs/heads/FEAT/X would read refs/heads/feat/x, and the same branch could get a second
+// live review under another spelling.
 func (r *Repo) BranchOID(ctx context.Context, name string) (string, error) {
-	oid, err := r.revParse(ctx, "refs/heads/"+name)
+	missing := fmt.Errorf("ブランチ %s がありません", name)
+	ref := "refs/heads/" + name
+	oid, err := r.revParse(ctx, ref)
 	if err != nil {
-		return "", fmt.Errorf("ブランチ %s がありません", name)
+		return "", missing
 	}
-	return oid, nil
+	out, err := r.git(ctx, "for-each-ref", "--format=%(refname)", "--", ref)
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if line == ref {
+			return oid, nil
+		}
+	}
+	return "", missing
 }
 
 // revParse is the commit ref points at, or an error when there is none.

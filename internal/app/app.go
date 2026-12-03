@@ -55,7 +55,8 @@ type Tx interface {
 	LiveChangeByHead(branch string) (review.Change, bool, error)
 	Changes() ([]review.Change, error)
 	FindIDs(prefix, suffix string) ([]string, error)
-	UpdateChange(c review.Change) error
+	UpdateChange(c review.Change) error                                 // not the title and description
+	SetDescription(id string, title, body *string, now time.Time) error // each only when given
 	SetChangeHead(id, fromHead, head, base string, now time.Time) (bool, error)
 
 	InsertThread(th review.Thread) error

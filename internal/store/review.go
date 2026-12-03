@@ -226,16 +226,24 @@ func (t *Tx) FindIDs(prefix, suffix string) ([]string, error) {
 	return ids, rows.Err()
 }
 
-// UpdateChange writes every field of c that may change (not its id, role, head branch,
-// start, creator or creation time).
+// UpdateChange writes the fields of c that the turn and the state move (not its title
+// and description, which SetDescription writes: what was read of them went through
+// termsafe, and writing it back would drop what termsafe dropped).
 func (t *Tx) UpdateChange(c review.Change) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET base_branch = ?, base_oid = ?, head_oid = ?, reviewed_oid = ?,
-  turn = ?, round = ?, state = ?, title = ?, body = ?, pr_number = ?, pr_node_id = ?, pr_url = ?, updated_at = ? WHERE id = ?`,
+  turn = ?, round = ?, state = ?, pr_number = ?, pr_node_id = ?, pr_url = ?, updated_at = ? WHERE id = ?`,
 		c.BaseBranch, c.BaseOID, c.HeadOID, nullStr(c.ReviewedOID), string(c.Turn), c.Round, string(c.State),
-		c.Title, c.Body, nullInt(c.PRNumber), nullStr(c.PRNodeID), nullStr(c.PRURL), fmtTime(c.UpdatedAt), c.ID)
+		nullInt(c.PRNumber), nullStr(c.PRNodeID), nullStr(c.PRURL), fmtTime(c.UpdatedAt), c.ID)
 	if isUnique(err) {
 		return review.ErrChangeExists
 	}
+	return affectedOne(res, err)
+}
+
+// SetDescription writes the change's title and description, each only when given.
+func (t *Tx) SetDescription(id string, title, body *string, now time.Time) error {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET title = coalesce(?, title), body = coalesce(?, body), updated_at = ? WHERE id = ?`,
+		title, body, fmtTime(now), id)
 	return affectedOne(res, err)
 }
 

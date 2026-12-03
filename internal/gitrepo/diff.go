@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -25,6 +26,10 @@ func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, erro
 	out, err := run(ctx, r.common, maxDiffOutput,
 		"--git-dir="+r.common, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--unified=3",
 		"--src-prefix=a/", "--dst-prefix=b/", "--no-relative", "--submodule=short", "--ignore-submodules=none",
+		// The hunks as GitHub cuts them, whatever diff.interHunkContext, diff.algorithm and
+		// diff.indentHeuristic say; no order file (diff.orderFile could name a missing file
+		// or a FIFO).
+		"--inter-hunk-context=0", "--diff-algorithm=myers", "--indent-heuristic", "-O"+os.DevNull,
 		base, head, "--")
 	if errors.Is(err, ErrTooLarge) {
 		return nil, ErrDiffTooLarge
@@ -42,11 +47,16 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 	var f *anchor.File
 	var h *anchor.Hunk
 	var oldLine, newLine, oldLeft, newLeft int
-	finish := func() {
+	var minusPath string // the path of the last "--- a/…" line
+	finish := func() error {
 		if f != nil {
+			if f.Path == "" {
+				return fmt.Errorf("差分を読めません: ファイルのパスが分かりません")
+			}
 			files = append(files, *f)
 		}
-		f, h = nil, nil
+		f, h, minusPath = nil, nil, ""
+		return nil
 	}
 	for len(out) > 0 {
 		var line []byte
@@ -89,12 +99,10 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 		}
 		switch {
 		case strings.HasPrefix(s, "diff --git "):
-			finish()
-			p, err := gitLinePath(s[len("diff --git "):])
-			if err != nil {
+			if err := finish(); err != nil {
 				return nil, err
 			}
-			f = &anchor.File{Path: p, Status: anchor.Modified}
+			f = &anchor.File{Path: gitLinePath(s[len("diff --git "):]), Status: anchor.Modified}
 		case f == nil:
 			if strings.TrimSpace(s) == "" {
 				continue
@@ -146,8 +154,25 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 			f.Path, f.Status = p, anchor.Copied
 		case strings.HasPrefix(s, "Binary files ") || s == "GIT binary patch":
 			f.Binary = true
-		case strings.HasPrefix(s, "--- "), strings.HasPrefix(s, "+++ "),
-			strings.HasPrefix(s, "index "), strings.HasPrefix(s, "old mode "), strings.HasPrefix(s, "new mode "),
+		case strings.HasPrefix(s, "--- "):
+			p, err := headerPath(s[len("--- "):], "a/")
+			if err != nil {
+				return nil, err
+			}
+			minusPath = p
+		case strings.HasPrefix(s, "+++ "):
+			p, err := headerPath(s[len("+++ "):], "b/")
+			if err != nil {
+				return nil, err
+			}
+			if p == "" {
+				p = minusPath // a deleted file: the base's path
+			}
+			if p == "" {
+				return nil, fmt.Errorf("差分を読めません: %q", clip(s))
+			}
+			f.Path = p
+		case strings.HasPrefix(s, "index "), strings.HasPrefix(s, "old mode "), strings.HasPrefix(s, "new mode "),
 			strings.HasPrefix(s, "similarity index "), strings.HasPrefix(s, "dissimilarity index "):
 			// The paths are known from the diff --git line and the rename lines.
 		default:
@@ -157,41 +182,62 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 	if h != nil && (oldLeft > 0 || newLeft > 0) {
 		return nil, fmt.Errorf("差分を読めません: hunk が途中で終わっています")
 	}
-	finish()
+	if err := finish(); err != nil {
+		return nil, err
+	}
 	return files, nil
 }
 
-// gitLinePath is the path of a "diff --git a/<old> b/<new>" line's rest: the new path
-// (renames are read again from their own lines). Without quotes, old and new are the
-// same for anything but a rename, so the line is split in its middle.
-func gitLinePath(rest string) (string, error) {
-	if strings.HasPrefix(rest, `"`) || strings.HasSuffix(rest, `"`) {
-		// One or both are quoted: read them in turn.
+// gitLinePath is the path of a "diff --git a/<old> b/<new>" line's rest when the line
+// alone says it, else "": the line is ambiguous for a rename or copy (whose own lines
+// follow) and with unquoted paths that hold " b/". The path is then read from the lines
+// that follow (rename to, copy to, +++, ---). Only a file whose old and new paths are the
+// same needs this line (a binary file, a change of mode, an empty file), and then the
+// two halves are equal: both quoted, or the line split in its middle.
+func gitLinePath(rest string) string {
+	if strings.HasPrefix(rest, `"`) {
 		oldP, after, err := readPath(rest)
-		if err != nil {
-			return "", err
+		if err != nil || !strings.HasPrefix(after, ` "`) {
+			return ""
 		}
-		newP, tail, err := readPath(strings.TrimPrefix(after, " "))
-		if err != nil || tail != "" {
-			return "", fmt.Errorf("差分を読めません: %q", clip(rest))
+		newP, tail, err := readPath(after[1:])
+		if err != nil || tail != "" || !strings.HasPrefix(oldP, "a/") || !strings.HasPrefix(newP, "b/") || oldP[2:] != newP[2:] {
+			return ""
 		}
-		_ = oldP
-		return strings.TrimPrefix(newP, "b/"), nil
+		return newP[2:]
 	}
 	n := len(rest)
 	if n < 5 || (n-1)%2 != 0 {
-		return "", fmt.Errorf("差分を読めません: %q", clip(rest))
+		return ""
 	}
 	half := (n - 1) / 2
 	a, b := rest[:half], rest[half+1:]
 	if rest[half] != ' ' || !strings.HasPrefix(a, "a/") || !strings.HasPrefix(b, "b/") || a[2:] != b[2:] {
-		// A rename with unquoted paths: the rename lines that follow give the paths.
-		if i := strings.Index(rest, " b/"); strings.HasPrefix(rest, "a/") && i > 0 {
-			return rest[i+3:], nil
+		return ""
+	}
+	return b[2:]
+}
+
+// headerPath reads the path of a "--- a/x" or "+++ b/x" line's rest (prefix "a/" or
+// "b/"): "" for /dev/null. git ends an unquoted name that holds a space with a tab.
+func headerPath(rest, prefix string) (string, error) {
+	if rest == "/dev/null" {
+		return "", nil
+	}
+	if strings.HasPrefix(rest, `"`) {
+		p, err := unquote(rest)
+		if err != nil {
+			return "", err
 		}
+		rest = p
+	} else if strings.Contains(rest, " ") {
+		rest = strings.TrimSuffix(rest, "\t")
+	}
+	p, ok := strings.CutPrefix(rest, prefix)
+	if !ok {
 		return "", fmt.Errorf("差分を読めません: %q", clip(rest))
 	}
-	return b[2:], nil
+	return p, nil
 }
 
 // readPath reads one path from the start of s: a quoted one ("a/x\ty") or one up to the

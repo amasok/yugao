@@ -666,7 +666,7 @@ func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, changeRe
 		if err := c.UpdateDescription(title, body, r.now()); err != nil {
 			return err
 		}
-		return tx.UpdateChange(c)
+		return tx.SetDescription(c.ID, title, body, c.UpdatedAt)
 	})
 	return c, err
 }

@@ -257,7 +257,13 @@ func TestWriterTable(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				before, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
+				state := func() string {
+					ths, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
+					sums, _ := s.Query.Changes(ctx, user)
+					b, _ := json.Marshal([]any{ths, sums})
+					return string(b)
+				}
+				before := state()
 				err := uc.run(s, by, c, th, draft)
 				refused := errors.Is(err, actor.ErrUserOnly) || errors.Is(err, actor.ErrAgentOnly)
 				if by.Can(uc.op) {
@@ -269,11 +275,8 @@ func TestWriterTable(t *testing.T) {
 				if !refused {
 					t.Fatalf("not allowed, but %v", err)
 				}
-				after, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
-				b1, _ := json.Marshal(before)
-				b2, _ := json.Marshal(after)
-				if string(b1) != string(b2) {
-					t.Errorf("a refused call changed the threads:\n%v\n%v", before, after)
+				if after := state(); after != before {
+					t.Errorf("a refused call changed the review:\n%s\n%s", before, after)
 				}
 			})
 		}

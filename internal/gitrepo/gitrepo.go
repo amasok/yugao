@@ -68,7 +68,8 @@ func keep(k string) bool {
 
 // safetyArgs come before every git command: settings of the repository that would run a
 // command or change the output's form are overridden.
-var safetyArgs = []string{"-c", "core.fsmonitor=false", "-c", "core.quotepath=off", "-c", "color.ui=false"}
+var safetyArgs = []string{"-c", "core.fsmonitor=false", "-c", "core.quotepath=off", "-c", "color.ui=false",
+	"-c", "log.showSignature=false"}
 
 // limitedBuffer keeps at most max bytes and records that more came.
 type limitedBuffer struct {
@@ -98,6 +99,7 @@ func run(ctx context.Context, dir string, limit int, args ...string) ([]byte, er
 	c := exec.CommandContext(ctx, "git", full...)
 	c.Dir = dir
 	c.Env = env()
+	c.WaitDelay = 5 * time.Second // a child that keeps the output open does not outlast the timeout
 	stdout := &limitedBuffer{max: limit}
 	stderr := &limitedBuffer{max: 64 << 10}
 	c.Stdout, c.Stderr = stdout, stderr

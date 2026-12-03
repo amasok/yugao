@@ -173,6 +173,38 @@ func TestDataVersionSeesOtherWriters(t *testing.T) {
 	}
 }
 
+// Moving the turn does not write back the title and description as termsafe read them.
+func TestUpdateChangeKeepsDescription(t *testing.T) {
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	c := sampleChange(chg1, "feat/x")
+	c.Body = "a\r\nb"
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(c) }); err != nil {
+		t.Fatal(err)
+	}
+	err := s.Update(ctx, func(tx *Tx) error {
+		got, err := tx.Change(chg1) // its body read as "a\nb"
+		if err != nil {
+			return err
+		}
+		got.Turn = review.TurnAgent
+		if err := tx.UpdateChange(got); err != nil {
+			return err
+		}
+		title := "新しい題"
+		return tx.SetDescription(chg1, &title, nil, t0)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw, title string
+	if err := s.db.QueryRow(`SELECT hex(body), title FROM changes WHERE id = ?`, chg1).Scan(&raw, &title); err != nil {
+		t.Fatal(err)
+	}
+	if raw != "610D0A62" || title != "新しい題" {
+		t.Errorf("body = %s, title = %q", raw, title)
+	}
+}
+
 // What the store reads back is terminal-safe, whatever was written.
 func TestReadTextIsTerminalSafe(t *testing.T) {
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
