@@ -332,7 +332,8 @@ GitHub のコメントと PR の本文は Markdown なので、TUI では整形�
 
 - 差分: `git -c core.quotepath=off diff --no-color --no-ext-diff --no-textconv -M --unified=3 <base_oid> <head_oid> --` を解析する。出力は 50 MiB まで (超えたら「差分が大きすぎます」)。
 - merge-base: `git merge-base <base の oid> <head_oid>`。base は remote 追跡の `refs/remotes/<remote>/<base>` を使う (PR の base と同じになるように)。remote 追跡がないとき (remote のないリポジトリ) だけ手元の `refs/heads/<base>` を使い、そのときは確認の画面を開かない。手元の base が remote 追跡より先にあるときは、概要と確認の画面に警告を出す。yugao は fetch しない (`ctrl+r` でもしない)。
-- git の操作は、store のある共通ディレクトリ (`git --git-dir=<共通ディレクトリ>`) で行う。store はリポジトリごと (ADR 0106) なので、別の clone は別の store で、その clone の ref を読む。worktree はどれも同じ共通ディレクトリと store を使う。
+- git の操作は、store のある共通ディレクトリ (`git --git-dir=<共通ディレクトリ>`) で行う。store はリポジトリごと (ADR 0106) なので、別の clone は別の store で、その clone の ref を読む。worktree はどれも同じ共通ディレクトリと store を使う。ただし「今のブランチ」(`<change>`・`head` を省いたときの既定) だけは、起動したディレクトリで `--git-dir` を付けずに `git symbolic-ref --short HEAD` で読む (worktree の中ならその worktree のブランチになる)。
+- git を呼ぶときは、`GIT_DIR`・`GIT_COMMON_DIR`・`GIT_WORK_TREE`・`GIT_NAMESPACE`・`GIT_OBJECT_DIRECTORY`・`GIT_ALTERNATE_OBJECT_DIRECTORIES`・`GIT_INDEX_FILE`・`GIT_EXTERNAL_DIFF` を環境から外す (ADR 0106)。git は 2.31 以上を求める。
 - head は作業ディレクトリの `HEAD` でなく `refs/heads/<head_branch>` から読む (worktree で実装しても、どこから呼んでも同じ oid になる)。
 - `Refresh` は、読み始めたときの `head_oid` と同じであることを条件に書き込む (同時に 2 つ走っても古い head で上書きしない。条件が合わなければ読み直してやり直す)。
 - 位置の検証 (作るとき): `commit_oid` (= 作るときの head) の差分の hunk に、`side` の行番号が `start_line`〜`line` で全部入っていること。
@@ -421,7 +422,7 @@ kind="publish_pr", repo_meta の owner/name, push_url (git remote get-url --push
 base_oid (refs/remotes/<remote>/<base> の oid), head_branch, head_oid, title, body, draft, viewer_id
 ```
 
-`head_oid` は DB の値でなく、そのときの `git rev-parse refs/heads/<head_branch>` の値を使う。`push_url` は、`repo_meta` の `owner/name` を指す GitHub の URL (https・ssh) であることを確かめる。違えば (fork・別のホスト・`insteadOf` で別の場所) 確認の画面を開かない。
+`head_oid` は DB の値でなく、そのときの `git rev-parse refs/heads/<head_branch>` の値を使う。`push_url` は、`repo_meta` の `owner/name` (最初の `start_review` で 1 回だけ書いた値) を指す GitHub の URL (https・ssh) であることを確かめる。違えば (fork・別のホスト・`insteadOf` で別の場所) 確認の画面を開かない。
 
 ### 7.2 承認
 
@@ -446,14 +447,14 @@ base_oid (refs/remotes/<remote>/<base> の oid), head_branch, head_oid, title, b
    - 成功: 1 つのトランザクションで `done`、変更に `pr_number`・`pr_node_id`・`pr_url` を書き、状態を `published` にする。
    - 届いていない (接続できない・送る前の失敗): `pending`。
    - 分からない (応答の途中で切れた・タイムアウト・200 で型のないエラー): `pending + verify`。
-   - 断られた (4xx・型のある GraphQL エラー): 「既に PR がある」なら照合と同じ探し方をし、見つかれば `done`、印のない PR なら `failed` (「既に PR #n があります」)。そのほかは `failed`。
+   - 断られた (4xx・型のある GraphQL エラー): draft の PR を作れないリポジトリなら `failed` にし、「このリポジトリでは draft の PR を作れません。draft を外して承認し直してください」と出す。「既に PR がある」なら照合と同じ探し方をし、見つかれば `done`、印のない PR なら `failed` (「既に PR #n があります」)。そのほかは `failed`。
 7. 照合: `verify` の付いた `create_pr` は、送る前に必ず照合から始める。`repository.pullRequests(headRefName: <branch>, states: [OPEN, CLOSED, MERGED], last: 20)` から、作った人が viewer で、base が同じで、本文の末尾が**同じ変更のどれかの作成の操作 (`discarded` を含む) の印**のものを探す (承認し直す前の操作が作った PR も見つける)。見つかれば `done` (2 件以上ならいちばん古いものを採り、警告を出す)。探し切って 0 件なら、`first_sent_at` から 1 分たっていれば再送、たっていなければ次に回す。読むのに失敗したら次に回す。
 
 ### 7.4 回数・やり直し・起動時
 
 1. 試した回数は `push_branch`・`create_pr` とも、届いていないときは数えず、合わせて 5 回で `failed`。
 2. `failed`・`held` の操作は概要と確認の画面に出す。どれも `user:tui` だけが選べる。
-   - `held`: 「承認し直す」は、変わった点 (例: head が abc → def、本文) を出して確認の画面を開き直し、7.2 のとおり新しい承認を作る (古い承認の残りは `discarded`)。「捨てる」は `discarded`。
+   - `held`: 「承認し直す」は、変わった点 (例: head が abc → def、本文) を出して確認の画面を開き直し (draft は前の承認の値を引き継ぐ)、7.2 のとおり新しい承認を作る (古い承認の残りは `discarded`)。「捨てる」は `discarded`。
    - `failed`: 「もう一度」は `pending` に戻す。このとき `verify` は消さない (分からないまま `failed` になった作成は、照合から始まる)。「捨てる」は `discarded`。
 3. TUI を起動したときと `ctrl+r` で、`pending` の操作を送る (承認済みで、指紋が合うものだけ)。
 4. `o` で PR をブラウザで開くときは、`pr_url` が `https://github.com/<owner>/<name>/pull/<番号>` の形であることを確かめてから開く。

@@ -12,6 +12,10 @@ yugao は、手元のリポジトリのブランチについて、題と head・
 - **WHEN** ルートのディレクトリで起動した MCP サーバーに、エージェントが `.worktrees/feat-x` で実装した `feat/x` を `start_review` の `head: "feat/x"` で渡す
 - **THEN** `head_oid` が `refs/heads/feat/x` の oid の変更ができる
 
+#### Scenario: worktree の中で head を省いて始める
+- **WHEN** `.worktrees/feat-x` (ブランチ `feat/x`) の中で、`--head` を付けずに `yugao review start --title "X"` を実行する
+- **THEN** head のブランチが `feat/x` の変更ができる (メインの作業ツリーのブランチではない)
+
 #### Scenario: 双方向制御文字を含むブランチ名
 - **WHEN** 名前に U+202E を含むブランチで `start_review` を呼ぶ
 - **THEN** 「このブランチの名前は使えません」で断り、変更を作らない
@@ -157,12 +161,28 @@ yugao は、変更の head と merge-base を、store のある共通ディレ�
 - **THEN** 最初の読み直しは A を書かず、変更の `head_oid` は B のまま
 
 ### Requirement: store の置き場所
-yugao は、レビューのデータを `git rev-parse --path-format=absolute --git-common-dir` の実体のパスの下の `yugao/yugao.db` に置き、`yugao/` を 0700、ファイルを 0600 で作る (MUST)。`yugao/` か `yugao.db` がシンボリックリンクのとき、持ち主が今の利用者でないとき、`yugao/` の権限が 0700 より広いとき、bare リポジトリのときは、開かずに理由を出す。同じリポジトリの worktree は同じ store を使い、submodule はそれ自身の共通ディレクトリの store を使う。
+yugao は、レビューのデータを `git rev-parse --path-format=absolute --git-common-dir` の実体のパスの下の `yugao/yugao.db` に置き、`yugao/` と `yugao/backups/` を 0700、`yugao.db`・`-wal`・`-shm`・ロック・写しのファイルを 0600 で作る (MUST)。git を呼ぶときは `GIT_DIR`・`GIT_COMMON_DIR`・`GIT_WORK_TREE`・`GIT_NAMESPACE` などの環境変数を外す。次のときは開かずに理由を出す: 共通ディレクトリの持ち主が今の利用者でないか、グループかほかの人が書ける (`mode & 0022 != 0`)、`yugao/` がシンボリックリンクか持ち主が違うか `mode & 0077 != 0`、`yugao.db` がシンボリックリンクか普通のファイルでないか持ち主が違う、bare リポジトリ (bare に worktree をつないだ構成も含む)。開いたあとにもう一度確かめ、開く前と同じものでなければ閉じて断る。同じリポジトリの worktree は同じ store を使い、submodule はそれ自身の共通ディレクトリの store を使う。
 根拠: 実装で書く (ADR 0106)
 
 #### Scenario: worktree で同じ store
 - **WHEN** ルートで `start_review` した変更があり、`.worktrees/feat-x` の中で `yugao review list --json` を実行する
 - **THEN** その変更が出る
+
+#### Scenario: エージェントの環境に GIT_DIR がある
+- **WHEN** 環境変数 `GIT_DIR` に別のリポジトリの `.git` を入れて、リポジトリ A のディレクトリで `yugao review list --json` を実行する
+- **THEN** リポジトリ A の store の変更が出て、別のリポジトリに `yugao/` はできない
+
+#### Scenario: 権限が広い
+- **WHEN** `.git/yugao` の権限が 0755 の状態で `yugao` を起動する
+- **THEN** 「`.git/yugao` の権限が広すぎます (0700 にしてください)」と出し、開かない
+
+#### Scenario: bare リポジトリ
+- **WHEN** bare リポジトリ (worktree をつないだものを含む) の中で `yugao` を起動する
+- **THEN** 「作業ツリーのあるリポジトリで使ってください」と出し、`yugao/` を作らない
+
+#### Scenario: submodule
+- **WHEN** submodule のディレクトリで `start_review` を呼ぶ
+- **THEN** 変更は `<親>/.git/modules/<名前>/yugao/yugao.db` にでき、親のリポジトリの store には出ない
 
 #### Scenario: store の置き場所がシンボリックリンク
 - **WHEN** `.git/yugao` が別のディレクトリへのシンボリックリンクの状態で `yugao` を起動する
