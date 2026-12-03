@@ -13,8 +13,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -166,7 +168,7 @@ func validToken(t string) bool {
 
 // Query sends query (a fixed document) with vars and returns the answer. The errors are
 // ErrUnauthorized, *RateLimitedError, *APIError (an HTTP status, or errors without data),
-// ErrTooLarge, or the transport's. GraphQL errors that came with data are in the Response.
+// ErrTooLarge, or *TransportError. GraphQL errors that came with data are in the Response.
 func (c *Client) Query(ctx context.Context, query string, vars map[string]any) (Response, error) {
 	if vars == nil {
 		vars = map[string]any{}
@@ -187,14 +189,20 @@ func (c *Client) Query(ctx context.Context, query string, vars map[string]any) (
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "yugao")
 	req.Header.Set("X-Github-Next-Global-ID", "1")
+	// Whether the request was written decides what a transport error means: one before it
+	// never reached GitHub; one after it may have been done (a mutation is then looked for).
+	var wrote atomic.Bool
+	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteRequest: func(httptrace.WroteRequestInfo) { wrote.Store(true) },
+	}))
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return Response{}, err
+		return Response{}, &TransportError{Sent: wrote.Load(), Err: err}
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponse+1))
 	if err != nil {
-		return Response{}, err
+		return Response{}, &TransportError{Sent: true, Err: err}
 	}
 	if len(raw) > MaxResponse {
 		return Response{}, ErrTooLarge

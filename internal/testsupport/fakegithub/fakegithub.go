@@ -7,7 +7,9 @@
 //	// point the GitHub client at fake.URL, with fake.Client()
 //	q := fake.Queries() // what was asked, with the variables
 //
-// An operation without an answer fails the test and is answered with GraphQL's error form.
+// ServePulls answers the operations of pull requests from a state (pulls.go), and CutAfter
+// loses an answer on the way. An operation without an answer fails the test and is
+// answered with GraphQL's error form.
 // Only tests import it (archtest checks this).
 package fakegithub
 
@@ -37,7 +39,17 @@ type Server struct {
 	t       testing.TB
 	mu      sync.Mutex
 	answers map[string]answer
+	funcs   map[string]func(Query) answer // operations answered from a state (ServePulls)
+	cuts    map[string]int                // operations whose next answers are cut (CutAfter)
 	queries []Query
+}
+
+// CutAfter makes the next n requests of op be handled (what they change is changed) and
+// then answered by closing the connection, as if the answer was lost on the way.
+func (s *Server) CutAfter(op string, n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cuts[op] = n
 }
 
 type answer struct {
@@ -49,7 +61,7 @@ type answer struct {
 // New starts a fake GitHub with no answers; it is closed when the test ends.
 func New(t testing.TB) *Server {
 	t.Helper()
-	s := &Server{Server: fakehttp.New(t), t: t, answers: map[string]answer{}}
+	s := &Server{Server: fakehttp.New(t), t: t, answers: map[string]answer{}, funcs: map[string]func(Query) answer{}, cuts: map[string]int{}}
 	s.Handle("POST /graphql", s.graphql)
 	return s
 }
@@ -108,9 +120,29 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.mu.Lock()
-	s.queries = append(s.queries, Query{Operation: op, Query: req.Query, Variables: req.Variables})
+	q := Query{Operation: op, Query: req.Query, Variables: req.Variables}
+	s.queries = append(s.queries, q)
 	a, ok := s.answers[op]
+	fn := s.funcs[op]
+	cut := s.cuts[op] > 0
+	if cut {
+		s.cuts[op]--
+	}
 	s.mu.Unlock()
+	if !ok && fn != nil {
+		a, ok = fn(q), true
+	}
+	if cut {
+		hj, isHJ := w.(http.Hijacker)
+		if !isHJ {
+			s.t.Errorf("fakegithub: cannot cut the connection")
+			return
+		}
+		if conn, _, err := hj.Hijack(); err == nil {
+			_ = conn.Close()
+		}
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if !ok {
 		s.t.Errorf("fakegithub: no answer for the operation %q", op)
@@ -119,6 +151,10 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(a.status)
+	if a.errors != "" && a.data != "" { // GitHub answers what it did and what it did not
+		_, _ = io.WriteString(w, `{"data":`+a.data+`,"errors":`+a.errors+`}`)
+		return
+	}
 	if a.errors != "" {
 		_, _ = io.WriteString(w, `{"errors":`+a.errors+`}`)
 		return
