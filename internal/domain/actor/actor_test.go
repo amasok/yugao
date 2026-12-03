@@ -1,0 +1,82 @@
+package actor
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/amasok/yugao/internal/testguard"
+)
+
+func TestMain(m *testing.M) { testguard.Main(m) }
+
+func TestCleanName(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"claude-code", "claude-code"},
+		{"evil\u001b[2Juser:tui", "evil2Jusertui"}, // spec: 名前に制御文字を入れたクライアント
+		{"", "unknown"},
+		{":::", "unknown"},
+		{"名前", "unknown"},
+		{"a b\tc\U0000202E.d_e", "abc.d_e"},
+		{strings.Repeat("x", 100), strings.Repeat("x", MaxNameLen)},
+	} {
+		if got := CleanName(tc.in); got != tc.want {
+			t.Errorf("CleanName(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	if a := AgentMCP("evil\u001b[2Juser:tui"); a != "agent:mcp:evil2Jusertui" || a.Kind() != KindAgent || a.IsUser() {
+		t.Errorf("AgentMCP = %q (%s)", a, a.Kind())
+	}
+}
+
+func TestKind(t *testing.T) {
+	for _, tc := range []struct {
+		a    Actor
+		want Kind
+	}{
+		{UserTUI, KindUser},
+		{AgentCLI, KindAgent},
+		{AgentMCP("x"), KindAgent},
+		{"github:octocat", KindGitHub},
+		{"user:cli", KindUnknown},
+		{"user:tui ", KindUnknown},
+		{"agent:mcp:", KindUnknown},
+		{"agent:mcp:a:b", KindUnknown},
+		{"", KindUnknown},
+	} {
+		if got := tc.a.Kind(); got != tc.want {
+			t.Errorf("%q.Kind() = %s, want %s", tc.a, got, tc.want)
+		}
+	}
+}
+
+// The table of ADR 0101: what each kind may do.
+func TestCan(t *testing.T) {
+	userOnly := map[Op]bool{OpEditDraft: true, OpDeleteDraft: true, OpHandOff: true, OpTakeBack: true,
+		OpResolve: true, OpReopen: true, OpClose: true, OpApprove: true}
+	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true}
+	for _, op := range Ops {
+		for _, a := range []Actor{UserTUI, AgentCLI, AgentMCP("claude-code"), "github:octocat", "nobody"} {
+			want := false
+			switch a.Kind() {
+			case KindUser:
+				want = !agentOnly[op]
+			case KindAgent:
+				want = !userOnly[op]
+			}
+			if got := a.Can(op); got != want {
+				t.Errorf("%q.Can(%s) = %v, want %v", a, op, got, want)
+			}
+			err := Check(a, op)
+			if (err == nil) != want {
+				t.Errorf("Check(%q, %s) = %v", a, op, err)
+			}
+			if a == AgentCLI && userOnly[op] && !errors.Is(err, ErrUserOnly) {
+				t.Errorf("Check(agent, %s) = %v, want ErrUserOnly", op, err)
+			}
+			if a == UserTUI && agentOnly[op] && !errors.Is(err, ErrAgentOnly) {
+				t.Errorf("Check(user, %s) = %v, want ErrAgentOnly", op, err)
+			}
+		}
+	}
+}

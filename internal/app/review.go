@@ -1,0 +1,672 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// StartInput is what starting a review takes. Head defaults to the current branch, Base to
+// the repository's default branch.
+type StartInput struct {
+	Head, Base string
+	Title      string
+	Body       string
+}
+
+// StartReview starts the review of a branch (spec local-review: 変更のレビューを始める): the
+// head is read from refs/heads/<head>, the turn is the user's. A head branch with a live
+// change is refused with an *ExistsError naming it.
+func (r *Review) StartReview(ctx context.Context, by actor.Actor, in StartInput) (review.Change, error) {
+	if err := actor.Check(by, actor.OpStartReview); err != nil {
+		return review.Change{}, err
+	}
+	if err := review.ValidateTitle(in.Title); err != nil {
+		return review.Change{}, inputErr("title", err)
+	}
+	if err := review.ValidateDescription(in.Body); err != nil {
+		return review.Change{}, inputErr("body", err)
+	}
+	head := in.Head
+	if head == "" {
+		var err error
+		if head, err = r.git.CurrentBranch(ctx); err != nil {
+			return review.Change{}, inputErr("head", err)
+		}
+	}
+	if err := r.git.CheckBranch(ctx, head); err != nil {
+		return review.Change{}, inputErr("head", err)
+	}
+	remote, err := r.remote(ctx)
+	if err != nil {
+		return review.Change{}, err
+	}
+	base := in.Base
+	if base == "" {
+		base = r.git.DefaultBranch(ctx, remote)
+	}
+	if err := r.git.CheckBranch(ctx, base); err != nil {
+		return review.Change{}, inputErr("base", err)
+	}
+	if head == base {
+		return review.Change{}, inputErr("head", review.ErrSameBranch)
+	}
+	headOID, err := r.git.BranchOID(ctx, head)
+	if err != nil {
+		return review.Change{}, inputErr("head", err)
+	}
+	baseOID, err := r.git.MergeBase(ctx, remote, base, headOID)
+	if err != nil {
+		return review.Change{}, inputErr("base", err)
+	}
+	if baseOID == headOID {
+		return review.Change{}, inputErr("head", review.ErrNoCommits)
+	}
+	owner, name := r.git.Identity(ctx, remote)
+	id, err := r.newID(review.PrefixChange)
+	if err != nil {
+		return review.Change{}, err
+	}
+	now := r.now()
+	c := review.Change{
+		ID: id, Role: review.RoleMine, BaseBranch: base, HeadBranch: head, StartOID: headOID, BaseOID: baseOID,
+		HeadOID: headOID, Turn: review.TurnUser, State: review.StateOpen, Title: in.Title, Body: in.Body,
+		CreatedBy: by, CreatedAt: now, UpdatedAt: now,
+	}
+	err = r.store.Update(ctx, func(tx Tx) error {
+		if live, ok, err := tx.LiveChangeByHead(head); err != nil {
+			return err
+		} else if ok {
+			return &ExistsError{ID: live.ID}
+		}
+		if err := tx.InitRepoMeta(review.RepoMeta{Owner: owner, Name: name, Remote: remote, UpdatedAt: now}); err != nil {
+			return err
+		}
+		return tx.InsertChange(c)
+	})
+	return c, err
+}
+
+// remote is the remote recorded in the store, or (before the first review) the one git
+// says to push to.
+func (d *deps) remote(ctx context.Context) (string, error) {
+	var m review.RepoMeta
+	var ok bool
+	err := d.store.View(ctx, func(tx Tx) error {
+		var err error
+		m, ok, err = tx.RepoMeta()
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	if ok {
+		return m.Remote, nil
+	}
+	return d.git.DefaultRemote(ctx)
+}
+
+// CommentInput is what a new thread takes: on lines when Path is given, else on the whole
+// change. Side defaults to RIGHT, StartLine to Line.
+type CommentInput struct {
+	Change    string
+	Body      string
+	Path      string
+	Side      string
+	StartLine int
+	Line      int
+}
+
+var (
+	errUnsafePath = errors.New("このファイル名にはコメントを付けられません")
+	errLineNoPath = errors.New("行を指定するときはパスも要ります")
+	errNoLine     = errors.New("パスを指定するときは行も要ります")
+)
+
+// AddComment makes a thread with its first comment. A line thread may only point at
+// lines of the diff of the change's head (spec: 行のスレッドの位置は差分の中の行に限る).
+// The user's comment is a draft; an agent's is sent at once.
+func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput) (review.Thread, error) {
+	if err := actor.Check(by, actor.OpComment); err != nil {
+		return review.Thread{}, err
+	}
+	if err := review.ValidateCommentBody(in.Body); err != nil {
+		return review.Thread{}, inputErr("body", err)
+	}
+	var a *anchor.Anchor
+	switch {
+	case in.Path != "":
+		if len(in.Path) > review.MaxPathBytes || !termsafe.Safe(in.Path) || strings.ContainsAny(in.Path, "\n\t") {
+			return review.Thread{}, inputErr("path", errUnsafePath)
+		}
+		if in.Line == 0 {
+			return review.Thread{}, inputErr("line", errNoLine)
+		}
+		side := anchor.Side(in.Side)
+		if in.Side == "" {
+			side = anchor.Right
+		}
+		start := in.StartLine
+		if start == 0 {
+			start = in.Line
+		}
+		a = &anchor.Anchor{Path: in.Path, Side: side, StartLine: start, Line: in.Line}
+	case in.Line != 0 || in.StartLine != 0 || in.Side != "":
+		return review.Thread{}, inputErr("path", errLineNoPath)
+	}
+	id, err := r.changeID(ctx, in.Change)
+	if err != nil {
+		return review.Thread{}, err
+	}
+	var c review.Change
+	if err := r.store.View(ctx, func(tx Tx) error {
+		var err error
+		c, err = tx.Change(id)
+		return err
+	}); err != nil {
+		return review.Thread{}, err
+	}
+	if err := c.CheckWritable(); err != nil {
+		return review.Thread{}, err
+	}
+	if a != nil {
+		files, err := r.git.Diff(ctx, c.BaseOID, c.HeadOID)
+		if err != nil {
+			return review.Thread{}, err
+		}
+		a.CommitOID = c.HeadOID
+		if err := anchor.Validate(*a, files); err != nil {
+			field := "line"
+			if errors.Is(err, anchor.ErrNotInDiff) {
+				field = "path"
+			} else if errors.Is(err, anchor.ErrBadSide) {
+				field = "side"
+			}
+			return review.Thread{}, inputErr(field, err)
+		}
+	}
+	thID, err := r.newID(review.PrefixThread)
+	if err != nil {
+		return review.Thread{}, err
+	}
+	cmID, err := r.newID(review.PrefixComment)
+	if err != nil {
+		return review.Thread{}, err
+	}
+	now := r.now()
+	th := review.Thread{ID: thID, ChangeID: id, State: review.ThreadOpen, Anchor: a, CreatedBy: by, CreatedAt: now, UpdatedAt: now}
+	if a != nil {
+		th.BaseOID = c.BaseOID
+		th.Current = &review.Position{Path: a.Path, StartLine: a.StartLine, Line: a.Line}
+	}
+	err = r.store.Update(ctx, func(tx Tx) error {
+		cur, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		if err := cur.CheckWritable(); err != nil {
+			return err
+		}
+		if a != nil && (cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID) {
+			return ErrHeadMoved
+		}
+		ths, err := tx.Threads(id)
+		if err != nil {
+			return err
+		}
+		if len(ths) >= review.MaxThreadsPerChange {
+			return review.ErrTooManyThreads
+		}
+		cm, err := review.NewComment(cmID, thID, by, in.Body, cur.Round, now)
+		if err != nil {
+			return inputErr("body", err)
+		}
+		if err := tx.InsertThread(th); err != nil {
+			return err
+		}
+		return tx.InsertComment(cm)
+	})
+	return th, err
+}
+
+// Reply adds a comment to a thread. It does not change the thread's state: a reply of the
+// user's opens the thread again when it is handed to the agent. An agent may not reply to
+// a thread it cannot read (one with only the user's drafts).
+func (r *Review) Reply(ctx context.Context, by actor.Actor, threadRef, body string) (review.Comment, error) {
+	if err := actor.Check(by, actor.OpComment); err != nil {
+		return review.Comment{}, err
+	}
+	if err := review.ValidateCommentBody(body); err != nil {
+		return review.Comment{}, inputErr("body", err)
+	}
+	cmID, err := r.newID(review.PrefixComment)
+	if err != nil {
+		return review.Comment{}, err
+	}
+	var cm review.Comment
+	err = r.store.Update(ctx, func(tx Tx) error {
+		th, c, err := loadThread(tx, threadRef)
+		if err != nil {
+			return err
+		}
+		comments, err := tx.Comments(th.ID)
+		if err != nil {
+			return err
+		}
+		if !anyVisible(comments, by) {
+			return inputErr("thread", ErrThreadNotFound)
+		}
+		if err := c.CheckWritable(); err != nil {
+			return err
+		}
+		if len(comments) >= review.MaxCommentsPerThread {
+			return review.ErrTooManyComments
+		}
+		if cm, err = review.NewComment(cmID, th.ID, by, body, c.Round, r.now()); err != nil {
+			return inputErr("body", err)
+		}
+		return tx.InsertComment(cm)
+	})
+	return cm, err
+}
+
+func anyVisible(comments []review.Comment, viewer actor.Actor) bool {
+	for i := range comments {
+		if comments[i].VisibleTo(viewer) {
+			return true
+		}
+	}
+	return false
+}
+
+// commentID finds the comment ref names.
+func commentID(tx Tx, ref string) (string, error) {
+	id, err := resolveID(tx, review.PrefixComment, ref, ErrCommentNotFound)
+	if err != nil {
+		return "", inputErr("comment", err)
+	}
+	return id, nil
+}
+
+// draftOf loads the comment ref names, which must be a draft of by's on a change that may
+// still change.
+func draftOf(tx Tx, by actor.Actor, ref string) (review.Comment, error) {
+	id, err := commentID(tx, ref)
+	if err != nil {
+		return review.Comment{}, err
+	}
+	cm, err := tx.Comment(id)
+	if errors.Is(err, review.ErrNotFound) {
+		return cm, inputErr("comment", ErrCommentNotFound)
+	}
+	if err != nil {
+		return cm, err
+	}
+	if !cm.VisibleTo(by) {
+		return cm, inputErr("comment", ErrCommentNotFound)
+	}
+	if err := cm.CheckDraftOf(by); err != nil {
+		return cm, err
+	}
+	th, err := tx.Thread(cm.ThreadID)
+	if err != nil {
+		return cm, err
+	}
+	c, err := tx.Change(th.ChangeID)
+	if err != nil {
+		return cm, err
+	}
+	return cm, c.CheckWritable()
+}
+
+// EditDraft sets the body of a draft of by's.
+func (r *Review) EditDraft(ctx context.Context, by actor.Actor, commentRef, body string) (review.Comment, error) {
+	if err := actor.Check(by, actor.OpEditDraft); err != nil {
+		return review.Comment{}, err
+	}
+	var cm review.Comment
+	err := r.store.Update(ctx, func(tx Tx) error {
+		var err error
+		if cm, err = draftOf(tx, by, commentRef); err != nil {
+			return err
+		}
+		if err := cm.Edit(by, body, r.now()); err != nil {
+			return inputErr("body", err)
+		}
+		return tx.UpdateComment(cm)
+	})
+	return cm, err
+}
+
+// DeleteDraft removes a draft of by's; a thread left with no comment goes with it. It
+// reports whether the thread went.
+func (r *Review) DeleteDraft(ctx context.Context, by actor.Actor, commentRef string) (threadDeleted bool, err error) {
+	if err := actor.Check(by, actor.OpDeleteDraft); err != nil {
+		return false, err
+	}
+	err = r.store.Update(ctx, func(tx Tx) error {
+		cm, err := draftOf(tx, by, commentRef)
+		if err != nil {
+			return err
+		}
+		if err := tx.DeleteComment(cm.ID); err != nil {
+			return err
+		}
+		rest, err := tx.Comments(cm.ThreadID)
+		if err != nil {
+			return err
+		}
+		if len(rest) == 0 {
+			threadDeleted = true
+			return tx.DeleteThread(cm.ThreadID)
+		}
+		return nil
+	})
+	return threadDeleted, err
+}
+
+// HandOff hands the user's drafts to the agent and passes the turn (spec: エージェントに
+// 渡す), all in one transaction. A thread that gets a reply of the user's opens again.
+func (r *Review) HandOff(ctx context.Context, by actor.Actor, changeRef string) (review.Round, error) {
+	if err := actor.Check(by, actor.OpHandOff); err != nil {
+		return review.Round{}, err
+	}
+	id, err := r.changeID(ctx, changeRef)
+	if err != nil {
+		return review.Round{}, err
+	}
+	var round review.Round
+	err = r.store.Update(ctx, func(tx Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		ths, err := tx.Threads(id)
+		if err != nil {
+			return err
+		}
+		comments, err := tx.CommentsOfChange(id)
+		if err != nil {
+			return err
+		}
+		byThread := map[string][]review.Comment{}
+		for _, cm := range comments {
+			byThread[cm.ThreadID] = append(byThread[cm.ThreadID], cm)
+		}
+		hasWork := false
+		for _, th := range ths {
+			for _, cm := range byThread[th.ID] {
+				if cm.State == review.Draft && cm.Author.IsUser() {
+					hasWork = true
+				}
+			}
+			if review.NeedsAgent(th, byThread[th.ID]) {
+				hasWork = true
+			}
+		}
+		now := r.now()
+		if round, err = c.HandOff(hasWork, now); err != nil {
+			return err
+		}
+		for _, th := range ths {
+			sent := false
+			for _, cm := range byThread[th.ID] {
+				if cm.State != review.Draft || !cm.Author.IsUser() {
+					continue
+				}
+				cm.Send(round.Number, now)
+				if err := tx.UpdateComment(cm); err != nil {
+					return err
+				}
+				sent = true
+			}
+			if sent && th.ReopenForUserReply(now) {
+				if err := tx.UpdateThread(th); err != nil {
+					return err
+				}
+			}
+		}
+		if err := tx.InsertRound(round); err != nil {
+			return err
+		}
+		return tx.UpdateChange(c)
+	})
+	return round, err
+}
+
+// TakeBack takes the turn back from the agent, closing its round as taken back.
+func (r *Review) TakeBack(ctx context.Context, by actor.Actor, changeRef string) error {
+	if err := actor.Check(by, actor.OpTakeBack); err != nil {
+		return err
+	}
+	id, err := r.changeID(ctx, changeRef)
+	if err != nil {
+		return err
+	}
+	return r.store.Update(ctx, func(tx Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		rd, ok, err := tx.OpenRound(id)
+		if err != nil {
+			return err
+		}
+		var rp *review.Round
+		if ok {
+			rp = &rd
+		}
+		if err := c.TakeBack(rp, r.now()); err != nil {
+			return err
+		}
+		if err := tx.UpdateRound(rd); err != nil {
+			return err
+		}
+		return tx.UpdateChange(c)
+	})
+}
+
+// RequestReview gives the turn back to the user: the head is read again first, then the
+// round is closed with that head and the agent's summary (spec: レビューを頼む).
+func (r *Review) RequestReview(ctx context.Context, by actor.Actor, changeRef, message string) (review.Change, error) {
+	if err := actor.Check(by, actor.OpRequestReview); err != nil {
+		return review.Change{}, err
+	}
+	if err := review.ValidateMessage(message); err != nil {
+		return review.Change{}, inputErr("message", err)
+	}
+	id, err := r.changeID(ctx, changeRef)
+	if err != nil {
+		return review.Change{}, err
+	}
+	// Refused before reading git when it is not the agent's turn.
+	if err := r.store.View(ctx, func(tx Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		if err := c.CheckWritable(); err != nil {
+			return err
+		}
+		if c.Turn != review.TurnAgent {
+			return review.ErrUserTurn
+		}
+		return nil
+	}); err != nil {
+		return review.Change{}, err
+	}
+	if err := r.refreshHead(ctx, id); err != nil {
+		return review.Change{}, err
+	}
+	var c review.Change
+	err = r.store.Update(ctx, func(tx Tx) error {
+		var err error
+		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		rd, ok, err := tx.OpenRound(id)
+		if err != nil {
+			return err
+		}
+		var rp *review.Round
+		if ok {
+			rp = &rd
+		}
+		if err := c.RequestReview(rp, message, r.now()); err != nil {
+			return err
+		}
+		if err := tx.UpdateRound(rd); err != nil {
+			return err
+		}
+		return tx.UpdateChange(c)
+	})
+	return c, err
+}
+
+// refreshHead reads the change's head (refs/heads/<head>) and merge-base again and writes
+// them, only over the head it began reading from (spec: 読み直し): when another reading
+// wrote meanwhile, it reads again. Moving the threads to the new head (anchor.Map, ADR
+// 0105) comes with the second stage.
+func (d *deps) refreshHead(ctx context.Context, id string) error {
+	remote, err := d.remote(ctx)
+	if err != nil {
+		return err
+	}
+	for range 3 {
+		var c review.Change
+		if err := d.store.View(ctx, func(tx Tx) error {
+			var err error
+			c, err = tx.Change(id)
+			return err
+		}); err != nil {
+			return err
+		}
+		head, err := d.git.BranchOID(ctx, c.HeadBranch)
+		if err != nil {
+			return err
+		}
+		base, err := d.git.MergeBase(ctx, remote, c.BaseBranch, head)
+		if err != nil {
+			return err
+		}
+		if head == c.HeadOID && base == c.BaseOID {
+			return nil
+		}
+		var wrote bool
+		if err := d.store.Update(ctx, func(tx Tx) error {
+			var err error
+			wrote, err = tx.SetChangeHead(id, c.HeadOID, head, base, d.now())
+			return err
+		}); err != nil {
+			return err
+		}
+		if wrote {
+			return nil
+		}
+	}
+	return ErrHeadMoved
+}
+
+// threadOp loads the thread ref names on a change that may still change, applies fn to it
+// and saves it.
+func (r *Review) threadOp(ctx context.Context, threadRef string, fn func(*review.Thread) error) (review.Thread, error) {
+	var th review.Thread
+	err := r.store.Update(ctx, func(tx Tx) error {
+		var c review.Change
+		var err error
+		if th, c, err = loadThread(tx, threadRef); err != nil {
+			return err
+		}
+		if err := c.CheckWritable(); err != nil {
+			return err
+		}
+		if err := fn(&th); err != nil {
+			return err
+		}
+		return tx.UpdateThread(th)
+	})
+	return th, err
+}
+
+// Resolve settles a thread (the user's).
+func (r *Review) Resolve(ctx context.Context, by actor.Actor, threadRef string) (review.Thread, error) {
+	if err := actor.Check(by, actor.OpResolve); err != nil {
+		return review.Thread{}, err
+	}
+	now := r.now()
+	return r.threadOp(ctx, threadRef, func(th *review.Thread) error { return th.Resolve(now) })
+}
+
+// Reopen opens an addressed or resolved thread again (the user's).
+func (r *Review) Reopen(ctx context.Context, by actor.Actor, threadRef string) (review.Thread, error) {
+	if err := actor.Check(by, actor.OpReopen); err != nil {
+		return review.Thread{}, err
+	}
+	now := r.now()
+	return r.threadOp(ctx, threadRef, func(th *review.Thread) error { return th.Reopen(now) })
+}
+
+// Close closes a change (the user's). Its threads stay, no longer to change, and the
+// branch may start a new review.
+func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) error {
+	if err := actor.Check(by, actor.OpClose); err != nil {
+		return err
+	}
+	id, err := r.changeID(ctx, changeRef)
+	if err != nil {
+		return err
+	}
+	return r.store.Update(ctx, func(tx Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		if err := c.Close(r.now()); err != nil {
+			return err
+		}
+		return tx.UpdateChange(c)
+	})
+}
+
+var errNothingToDescribe = errors.New("題か説明のどちらかを指定してください")
+
+// UpdateDescription sets a change's title and description (each only when given).
+func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, changeRef string, title, body *string) (review.Change, error) {
+	if err := actor.Check(by, actor.OpUpdateDescription); err != nil {
+		return review.Change{}, err
+	}
+	if title == nil && body == nil {
+		return review.Change{}, inputErr("title", errNothingToDescribe)
+	}
+	if title != nil {
+		if err := review.ValidateTitle(*title); err != nil {
+			return review.Change{}, inputErr("title", err)
+		}
+	}
+	if body != nil {
+		if err := review.ValidateDescription(*body); err != nil {
+			return review.Change{}, inputErr("body", err)
+		}
+	}
+	id, err := r.changeID(ctx, changeRef)
+	if err != nil {
+		return review.Change{}, err
+	}
+	var c review.Change
+	err = r.store.Update(ctx, func(tx Tx) error {
+		var err error
+		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		if err := c.UpdateDescription(title, body, r.now()); err != nil {
+			return err
+		}
+		return tx.SetDescription(c.ID, title, body, c.UpdatedAt)
+	})
+	return c, err
+}

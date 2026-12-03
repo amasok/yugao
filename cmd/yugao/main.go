@@ -6,11 +6,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
+	"github.com/amasok/yugao/internal/cli"
+	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/wire"
 	"github.com/spf13/cobra"
 )
 
@@ -47,6 +51,19 @@ func versionString() string {
 	return s
 }
 
+// openServices opens the use cases of the repository of the current directory.
+func openServices(ctx context.Context) (*cli.Services, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	s, err := wire.Open(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	return &cli.Services{Review: s.Review, Query: s.Query, Close: s.Close}, nil
+}
+
 // newRoot is the root command, writing to out and errOut.
 func newRoot(out, errOut io.Writer) *cobra.Command {
 	root := &cobra.Command{
@@ -57,7 +74,8 @@ func newRoot(out, errOut io.Writer) *cobra.Command {
 		SilenceErrors: false,
 	}
 	root.SetOut(out)
-	root.SetErr(errOut)
+	root.SetErr(termsafe.Writer(errOut))
+	root.AddCommand(cli.Commands(openServices)...)
 	root.SetVersionTemplate("yugao version {{.Version}}\n")
 	root.AddCommand(&cobra.Command{
 		Use:   "version",

@@ -49,7 +49,8 @@ var layers = map[string]layer{
 	"internal/browser": layerAdapter,
 	"internal/config":  layerAdapter,
 
-	"internal/settings": layerShared,
+	"internal/settings":  layerShared,
+	"internal/readmodel": layerShared,
 
 	"internal/termsafe": layerCommon,
 	"internal/xdg":      layerCommon,

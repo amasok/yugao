@@ -1,0 +1,144 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// The store of a repository is <common directory>/yugao/yugao.db (ADR 0106).
+const (
+	DirName  = "yugao"
+	FileName = "yugao.db"
+)
+
+// Path is where the store of the repository whose common directory is common lives.
+func Path(common string) string { return filepath.Join(common, DirName, FileName) }
+
+// OpenInRepo opens (making it if needed) the store of the repository whose common
+// directory is common (absolute, its real path: gitrepo finds it). Before opening it
+// checks, without following symbolic links (ADR 0106):
+//
+//   - the common directory: a directory of the current user's that neither the group nor
+//     others may write;
+//   - yugao/: a directory (not a symbolic link) of the current user's that only they may
+//     read, write or enter (made 0700 when missing);
+//   - yugao.db and its -wal and -shm (when there): regular files of the current user's
+//     (yugao.db is made 0600 when missing).
+//
+// After opening, it checks again that yugao/ and yugao.db are the same files it checked,
+// so that one swapped in between is not used.
+func OpenInRepo(ctx context.Context, common string) (*Store, error) {
+	ci, err := os.Lstat(common)
+	if err != nil {
+		return nil, err
+	}
+	if ci.Mode()&fs.ModeSymlink != 0 || !ci.IsDir() {
+		return nil, fmt.Errorf("%s がディレクトリではないので開きません", common)
+	}
+	if !ownedByMe(ci) {
+		return nil, fmt.Errorf("%s の持ち主が今の利用者ではないので開きません", common)
+	}
+	if checkPerms && ci.Mode().Perm()&0o022 != 0 {
+		return nil, fmt.Errorf("%s をグループかほかの人が書けるので開きません (core.sharedRepository などの設定のリポジトリでは使えません)", common)
+	}
+
+	dir := filepath.Join(common, DirName)
+	di, err := os.Lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
+		di, err = os.Lstat(dir)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := checkDir(dir, di); err != nil {
+		return nil, err
+	}
+
+	path := filepath.Join(dir, FileName)
+	fi, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		// O_EXCL: a file (or a symbolic link, even a dangling one) put there meanwhile
+		// makes this fail instead of being written through.
+		f, cerr := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+		if cerr == nil {
+			f.Close()
+		} else if !errors.Is(cerr, fs.ErrExist) {
+			return nil, cerr
+		}
+		fi, err = os.Lstat(path)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := checkFile(path, fi); err != nil {
+		return nil, err
+	}
+	if checkPerms && fi.Mode().Perm()&0o077 != 0 {
+		if err := os.Chmod(path, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		p := path + suffix
+		si, err := os.Lstat(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := checkFile(p, si); err != nil {
+			return nil, err
+		}
+	}
+
+	s, err := openFile(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	di2, err1 := os.Lstat(dir)
+	fi2, err2 := os.Lstat(path)
+	if err1 != nil || err2 != nil || !os.SameFile(di, di2) || !os.SameFile(fi, fi2) {
+		s.Close()
+		return nil, fmt.Errorf("%s が開く間にすり替わったので開きません", path)
+	}
+	return s, nil
+}
+
+// checkDir is nil when yugao/ (dir, as Lstat saw it in fi) may be used.
+func checkDir(dir string, fi fs.FileInfo) error {
+	if fi.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("%s がシンボリックリンクなので開きません", dir)
+	}
+	if !fi.IsDir() {
+		return fmt.Errorf("%s がディレクトリではないので開きません", dir)
+	}
+	if !ownedByMe(fi) {
+		return fmt.Errorf("%s の持ち主が今の利用者ではないので開きません", dir)
+	}
+	if checkPerms && fi.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("%s の権限が広すぎます (0700 にしてください)", dir)
+	}
+	return nil
+}
+
+// checkFile is nil when a file of the store (path, as Lstat saw it in fi) may be used.
+func checkFile(path string, fi fs.FileInfo) error {
+	if fi.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("%s がシンボリックリンクなので開きません", path)
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("%s が普通のファイルではないので開きません", path)
+	}
+	if !ownedByMe(fi) {
+		return fmt.Errorf("%s の持ち主が今の利用者ではないので開きません", path)
+	}
+	return nil
+}

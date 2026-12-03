@@ -2,23 +2,28 @@
 
 GitHub の PR レビューを、エージェント (Claude Code など) とユーザーがまず「ローカルで」行い、ユーザーが承認したものだけを GitHub に反映する Go 製ツール。TUI (Bubble Tea v2)・CLI (cobra)・MCP サーバー (stdio) の 3 つの入り口を持つ予定。兄弟のリポジトリ asagao (Asana をローカルにキャッシュするツール) の開発スタイルにならう。
 
-機能の設計は `openspec/` と `docs/design/` にある。今あるのは土台 (機能によらない部品) だけ。
+機能の設計は `openspec/` と `docs/design/` にある。今あるのは土台と、第 1 段階のローカルレビューの核 (domain・store・gitrepo・app・CLI。`openspec/changes/local-self-review/` の tasks 1 章)。
 
 ## パッケージ
 
 | パッケージ | 役割 |
 |---|---|
-| `cmd/yugao` | エントリポイント。今は cobra のルートと `version` だけ |
-| `internal/store` | ローカルの SQLite。開く・マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`) |
+| `cmd/yugao` | エントリポイント。cobra のルートと `version`、CLI (`internal/cli`) を `internal/wire` でつなぐ |
+| `internal/domain/actor`・`review`・`anchor` | 書き手と `Can` の表 (ADR 0101)、変更・スレッド・コメント・ラウンドの決まりと上限、差分の位置の検証。ファイル・プロセス・乱数に触れない |
+| `internal/app` | ユースケース (`Review`) と読み取り (`Query`)。store・git・時計はここで定義したポート (ADR 0005) |
+| `internal/readmodel` | CLI の `--json` (と、のちの MCP・TUI) が出す型。文字列はすべて termsafe を通す (コードとパスは `termsafe.Visible`) |
+| `internal/cli` | エージェント向けの CLI (`review`・`thread`・`diff`)。書き手は常に `agent:cli` |
+| `internal/wire` | gitrepo・store・時計からユースケースを組み立てる |
+| `internal/store` | ローカルの SQLite。置き場所はリポジトリごとの `<git の共通ディレクトリ>/yugao/yugao.db` で、開く前に種類・持ち主・権限を確かめる (`location.go`、ADR 0106)。マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`) |
 | `internal/github` | GitHub の GraphQL クライアントの土台。トークンは api.github.com だけに送り、リダイレクトに従わない。`gh auth token` を借りる (`gh.go`)。入り口は import しない |
-| `internal/gitrepo` | git のコマンドを動かす。入り口は `os/exec` で git を直接動かさない (`archtest`) |
+| `internal/gitrepo` | git のコマンドを動かす (共通ディレクトリを `--git-dir` で、`GIT_DIR` などの環境変数を外して、30 秒と出力の上限つき)。差分の解析・ブランチと oid・merge-base。入り口は `os/exec` で git を直接動かさない (`archtest`) |
 | `internal/browser` | URL (https だけ) をブラウザで開く |
 | `internal/config` / `internal/settings` | 設定ファイル (`$XDG_CONFIG_HOME/yugao/config.toml`) の読み込みと、設定の型 |
 | `internal/mdrender` | Markdown を glamour で描く (描く前後の termsafe と SGR 以外のエスケープの除去、リンクは `文字 ⟨URL⟩`、上限、同時に 1 つ) と、ファイルのプレビューのブロック (`Blocks`)。入り口の共通の層 |
 | `internal/termsafe` | 端末の制御文字・向きを変える文字・タグ文字を取り除く |
 | `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ)。テストの中では本物のフォルダを返さない |
 | `internal/archtest` / `internal/testguard` | 層と依存の向き・`TestMain` 隔離の自動検証 |
-| `internal/testsupport` (`fakehttp`・`fakegithub`・`storefile`) | テスト専用の偽のサービスと、移行済みの store をテストごとにコピーする `storefile`。本番のコードからは import しない (`archtest`) |
+| `internal/testsupport` (`fakehttp`・`fakegithub`・`storefile`・`gitfixture`) | テスト専用の偽のサービスと、移行済みの store をテストごとにコピーする `storefile`、一時ディレクトリに git のリポジトリを作る `gitfixture`。本番のコードからは import しない (`archtest`) |
 
 層と依存の向きは `docs/design/adr/0003-layers-and-dependency-direction.md`、表は `internal/archtest/rules_test.go`。新しいパッケージを作ったら、表に足す。
 
@@ -47,7 +52,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
 - **信用できない入力を扱う変更は、レビューにセキュリティの観点を入れる。** agent (MCP・CLI) からの入力、ファイル・パス、外の URL、GitHub から来た文字列 (PR の本文・コメント・差分・ファイル名) を扱う変更が対象。大きさの上限、書き手の詐称、シンボリックリンク、端末の制御文字、GitHub (api.github.com) 以外へトークンを送らないことを見る。
 - **リリースの前に、全体のセキュリティレビューを 1 回する** (名前を付けないサブエージェント)。
 - **本物の GitHub に書き込まない。** テストは `httptest` の偽サーバー (`internal/testsupport/fakegithub`) を使う。ふだんのトークン (`gh auth token`)・`~/.config/yugao` には、テストから触らない。本物で確かめる必要があるときは、リーダーがユーザーに確かめてから、確認用のリポジトリだけで行う。
-- **本物の `~/.local/share/yugao/store.db` を、作業中のブランチのビルドで開かない。** スキーマが進んで、元に戻せなくなる。動かして確かめるときは `XDG_DATA_HOME` と `XDG_CONFIG_HOME` を一時ディレクトリに向ける。
+- **利用者のリポジトリの store (`<git の共通ディレクトリ>/yugao/yugao.db`、ふつうは `.git/yugao/yugao.db`) を、作業中のブランチのビルドで開かない。** スキーマが進んで、元に戻せなくなる。yugao のリポジトリの中で `yugao review …` を動かしても、このリポジトリの `.git/yugao/` ができる。動かして確かめるときは、一時ディレクトリに作ったリポジトリ (テストは `internal/testsupport/gitfixture`) の中で動かし、`XDG_CONFIG_HOME` も一時ディレクトリに向ける。
 - **マイグレーション** は `internal/store/schema.go` の末尾に足す。既にある項目は書き換えない。並行するブランチで番号がぶつかるので、取り込む順番はリーダーが決める。
 - **GitHub から来た文字列は termsafe を通す。** 主な通り道: store の driver ラッパー (`termsafe_driver.go`)、JSON 列をデコードする場所 (`termsafe.Unmarshal`)、CLI の writer (`termsafe.Writer`)、エラーメッセージ (`internal/github` の `clip`)。新しく表示やエラーメッセージに出すときも通す。
 - **新しいパッケージには `testguard` を入れる** (`func TestMain(m *testing.M) { testguard.Main(m) }`。`internal/archtest/guard_test.go` が確かめる)。

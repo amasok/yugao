@@ -15,6 +15,7 @@
 package termsafe
 
 import (
+	"fmt"
 	"io"
 	"strings"
 	"unicode/utf8"
@@ -66,6 +67,38 @@ func String(s string) string {
 			}
 		}
 		if !unsafeRune(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// visibleRune reports whether r is one of the characters Visible shows as ⟨U+XXXX⟩: the
+// direction controls and the tag characters, which String drops.
+func visibleRune(r rune) bool {
+	return r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 || r >= 0xe0000 && r <= 0xe007f
+}
+
+// Visible is String, except that the direction controls and the tag characters are shown
+// as ⟨U+202E⟩ instead of dropped: for code and paths, where a reader must see that they
+// are there (a line of code that reads differently than it runs).
+func Visible(s string) string {
+	if Safe(s) {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 16)
+	for i, r := range s {
+		switch {
+		case r == utf8.RuneError:
+			if _, w := utf8.DecodeRuneInString(s[i:]); w == 1 {
+				b.WriteRune(utf8.RuneError)
+				continue
+			}
+			b.WriteRune(r)
+		case visibleRune(r):
+			fmt.Fprintf(&b, "⟨U+%04X⟩", r)
+		case !unsafeRune(r):
 			b.WriteRune(r)
 		}
 	}

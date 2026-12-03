@@ -1,0 +1,259 @@
+// Package review holds the rules of a local review (docs/design/aggregates.md): a change
+// (a branch under review) with its turn and rounds, and its threads with their comments.
+//
+// The functions here decide; they read no files, run no git and make no ids. The use
+// cases (internal/app) load the values, call them inside one transaction and save what
+// they changed.
+package review
+
+import (
+	"errors"
+	"regexp"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+)
+
+// Role is whose change it is. Only "mine" in the first stage.
+type Role string
+
+const RoleMine Role = "mine"
+
+// Turn is who acts next on a change.
+type Turn string
+
+const (
+	TurnUser  Turn = "user"
+	TurnAgent Turn = "agent"
+)
+
+// State is a change's state.
+type State string
+
+const (
+	StateOpen      State = "open"
+	StatePublished State = "published" // a pull request was made
+	StateClosed    State = "closed"
+)
+
+// RepoMeta is the repository the store belongs to (one row, written once, ADR 0106).
+type RepoMeta struct {
+	Owner, Name string // GitHub's, read from the remote's URL ("" when it is not GitHub)
+	Remote      string // the remote pushed to ("" when the repository has none)
+	UpdatedAt   time.Time
+}
+
+// Repo is "owner/name" ("" when not known).
+func (m RepoMeta) Repo() string {
+	if m.Owner == "" || m.Name == "" {
+		return ""
+	}
+	return m.Owner + "/" + m.Name
+}
+
+// Change is a branch under local review.
+type Change struct {
+	ID          string
+	Role        Role
+	BaseBranch  string
+	HeadBranch  string
+	StartOID    string // the head when the review started
+	BaseOID     string // the merge-base of the base and the head
+	HeadOID     string
+	ReviewedOID string // the head the user saw when last handing off ("" before the first)
+	Turn        Turn
+	Round       int
+	State       State
+	Title       string
+	Body        string
+	PRNumber    int
+	PRNodeID    string
+	PRURL       string
+	CreatedBy   actor.Actor
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// Commit is one commit of a change.
+type Commit struct {
+	OID     string
+	Subject string
+}
+
+var (
+	ErrUserTurn         = errors.New("いまはユーザーの番です")
+	ErrAgentTurn        = errors.New("いまはエージェントの番です")
+	ErrNothingToHandOff = errors.New("渡す指摘がありません")
+	ErrChangeClosed     = errors.New("この変更は閉じられています")
+	ErrChangePublished  = errors.New("この変更は PR を出したので、ローカルのレビューは終わりです")
+	ErrSameBranch       = errors.New("head と base が同じブランチです")
+	ErrNoCommits        = errors.New("head のブランチに、base にないコミットがありません")
+	ErrNoOpenRound      = errors.New("開いているラウンドがありません")
+	// ErrNotFound is what the store returns for a row that is not there.
+	ErrNotFound = errors.New("見つかりません")
+	// ErrChangeExists is why a second live change of the same head branch is refused.
+	ErrChangeExists = errors.New("このブランチのレビューは既にあります")
+)
+
+// CheckWritable is nil when the change's threads and description may still change: it is
+// open (a closed change keeps its threads as they were; a published one is done locally).
+func (c *Change) CheckWritable() error {
+	switch c.State {
+	case StateOpen:
+		return nil
+	case StatePublished:
+		return ErrChangePublished
+	}
+	return ErrChangeClosed
+}
+
+// HandOff passes the turn to the agent (aggregates.md, the change's 4): the turn must be
+// the user's and there must be something to pass (hasWork: a draft, or a thread that
+// needs the agent). The head the user saw becomes the reviewed head and a new round
+// starts, which is returned for the caller to save with the drafts it sends.
+func (c *Change) HandOff(hasWork bool, now time.Time) (Round, error) {
+	if err := c.CheckWritable(); err != nil {
+		return Round{}, err
+	}
+	if c.Turn != TurnUser {
+		return Round{}, ErrAgentTurn
+	}
+	if !hasWork {
+		return Round{}, ErrNothingToHandOff
+	}
+	c.ReviewedOID = c.HeadOID
+	c.Round++
+	c.Turn = TurnAgent
+	c.UpdatedAt = now
+	return Round{ChangeID: c.ID, Number: c.Round, HandedOffAt: now, HandedOffOID: c.HeadOID}, nil
+}
+
+// RequestReview gives the turn back to the user, closing the open round r with the head
+// as it is now and the agent's summary.
+func (c *Change) RequestReview(r *Round, message string, now time.Time) error {
+	if err := c.CheckWritable(); err != nil {
+		return err
+	}
+	if c.Turn != TurnAgent {
+		return ErrUserTurn
+	}
+	if r == nil || r.Closed() {
+		return ErrNoOpenRound
+	}
+	if err := ValidateMessage(message); err != nil {
+		return err
+	}
+	r.RequestedAt = now
+	r.RequestedOID = c.HeadOID
+	r.Message = message
+	r.ClosedBy = ClosedByRequest
+	c.Turn = TurnUser
+	c.UpdatedAt = now
+	return nil
+}
+
+// TakeBack takes the turn back from the agent (when it stopped), closing the open round r
+// as taken back.
+func (c *Change) TakeBack(r *Round, now time.Time) error {
+	if err := c.CheckWritable(); err != nil {
+		return err
+	}
+	if c.Turn != TurnAgent {
+		return ErrUserTurn
+	}
+	if r == nil || r.Closed() {
+		return ErrNoOpenRound
+	}
+	r.ClosedBy = ClosedByTakeBack
+	c.Turn = TurnUser
+	c.UpdatedAt = now
+	return nil
+}
+
+// Close closes the change. Its threads stay, and may no longer change.
+func (c *Change) Close(now time.Time) error {
+	if c.State == StateClosed {
+		return ErrChangeClosed
+	}
+	c.State = StateClosed
+	c.UpdatedAt = now
+	return nil
+}
+
+// UpdateDescription sets the title and the description (each only when given).
+func (c *Change) UpdateDescription(title, body *string, now time.Time) error {
+	if err := c.CheckWritable(); err != nil {
+		return err
+	}
+	if title != nil {
+		if err := ValidateTitle(*title); err != nil {
+			return err
+		}
+	}
+	if body != nil {
+		if err := ValidateDescription(*body); err != nil {
+			return err
+		}
+	}
+	if title != nil {
+		c.Title = *title
+	}
+	if body != nil {
+		c.Body = *body
+	}
+	c.UpdatedAt = now
+	return nil
+}
+
+// Round is one hand-off to the agent and its end.
+type Round struct {
+	ChangeID     string
+	Number       int
+	HandedOffAt  time.Time
+	HandedOffOID string
+	RequestedAt  time.Time // zero until the agent requests a review
+	RequestedOID string
+	Message      string // the agent's summary
+	ClosedBy     string // "", ClosedByRequest or ClosedByTakeBack
+}
+
+const (
+	ClosedByRequest  = "request"
+	ClosedByTakeBack = "take_back"
+)
+
+// Closed reports whether the round has ended.
+func (r Round) Closed() bool { return r.ClosedBy != "" }
+
+// The ids are a prefix and a ULID (Crockford's base32, 26 characters). The app makes them;
+// the domain only checks their form.
+const (
+	PrefixChange  = "chg_"
+	PrefixThread  = "th_"
+	PrefixComment = "cm_"
+)
+
+var (
+	ulidRE   = `[0-9A-HJKMNP-TV-Z]{26}`
+	idRE     = map[string]*regexp.Regexp{}
+	suffixRE = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{6}$`)
+	oidRE    = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
+)
+
+func init() {
+	for _, p := range []string{PrefixChange, PrefixThread, PrefixComment} {
+		idRE[p] = regexp.MustCompile(`^` + p + ulidRE + `$`)
+	}
+}
+
+// ValidID reports whether s is an id with prefix (PrefixChange, …).
+func ValidID(prefix, s string) bool {
+	re, ok := idRE[prefix]
+	return ok && re.MatchString(s)
+}
+
+// ValidSuffix reports whether s may be the last 6 characters of an id.
+func ValidSuffix(s string) bool { return suffixRE.MatchString(s) }
+
+// ValidOID reports whether s is a full object id (SHA-1 or SHA-256, lower case).
+func ValidOID(s string) bool { return oidRE.MatchString(s) }
