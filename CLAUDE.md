@@ -1,0 +1,75 @@
+# yugao (Claude 向けメモ)
+
+GitHub の PR レビューを、エージェント (Claude Code など) とユーザーがまず「ローカルで」行い、ユーザーが承認したものだけを GitHub に反映する Go 製ツール。TUI (Bubble Tea v2)・CLI (cobra)・MCP サーバー (stdio) の 3 つの入り口を持つ予定。兄弟のリポジトリ asagao (Asana をローカルにキャッシュするツール) の開発スタイルにならう。
+
+機能の設計は `openspec/` と `docs/design/` にある。今あるのは土台 (機能によらない部品) だけ。
+
+## パッケージ
+
+| パッケージ | 役割 |
+|---|---|
+| `cmd/yugao` | エントリポイント。今は cobra のルートと `version` だけ |
+| `internal/store` | ローカルの SQLite。開く・マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`) |
+| `internal/github` | GitHub の GraphQL クライアントの土台。トークンは api.github.com だけに送り、リダイレクトに従わない。`gh auth token` を借りる (`gh.go`)。入り口は import しない |
+| `internal/gitrepo` | git のコマンドを動かす。入り口は `os/exec` で git を直接動かさない (`archtest`) |
+| `internal/browser` | URL (https だけ) をブラウザで開く |
+| `internal/config` / `internal/settings` | 設定ファイル (`$XDG_CONFIG_HOME/yugao/config.toml`) の読み込みと、設定の型 |
+| `internal/termsafe` | 端末の制御文字・向きを変える文字・タグ文字を取り除く |
+| `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ)。テストの中では本物のフォルダを返さない |
+| `internal/archtest` / `internal/testguard` | 層と依存の向き・`TestMain` 隔離の自動検証 |
+| `internal/testsupport` (`fakehttp`・`fakegithub`・`storefile`) | テスト専用の偽のサービスと、移行済みの store をテストごとにコピーする `storefile`。本番のコードからは import しない (`archtest`) |
+
+層と依存の向きは `docs/design/adr/0003-layers-and-dependency-direction.md`、表は `internal/archtest/rules_test.go`。新しいパッケージを作ったら、表に足す。
+
+## 確認コマンド
+
+```sh
+gofmt -l ./cmd ./internal   # 何も出なければよい
+go build ./... && go vet ./... && go test -race ./...
+npm run -s spec:validate    # 仕様 (openspec/) を変えたとき
+```
+
+CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存の脆弱性)・仕様の検証・`scripts/land_test.sh` を回す (文書だけの変更では回らない)。macOS は週に 1 回と手動 (`gh workflow run CI`) だけ。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
+
+- **コミットの前に `gofmt -w` をかける。** CI は gofmt を検査しない。`gofmt -l ./cmd ./internal` が空になってからコミットする。
+
+## 守ること
+
+- **機能は、設計を承認してから実装する。** 使い勝手が変わる機能の Issue は、いきなりコードを書かない。
+  1. `openspec/changes/<変更>/` に proposal・design (画面のモック付き)・tasks・specs を書き、`openspec validate <変更> --strict` を通す。
+  2. 名前を付けないレビューのサブエージェント (使い勝手・データの安全性など、観点ごと) に見てもらい、high/medium を直す。
+  3. リーダーが要点と「決めること」をユーザーに見せる。ユーザーが確かめたら、リーダーが `openspec/changes/<変更>/APPROVED` (日付と「ユーザー承認」) を置く。実装担当は自分で置かない。
+  4. 実装・テスト・レビュー。
+  - `scripts/hooks/openspec-guard.sh` (`.claude/settings.json` の PreToolUse フック) が、APPROVED を足していないブランチでの `cmd/`・`internal/` の `.go` の書き換えを止める。不具合の修正はブランチ名を `fix-<Issue 番号>` にすれば止まらない。マージの途中 (ぶつかったところの解決) も止まらない。
+  - `.go` は Edit / Write で書き換える。sed -i・リダイレクト・tee・python の書き込みなど、シェルでの書き換えは `scripts/hooks/no-shell-go-edit.sh` (Bash の PreToolUse フック) が止める。たくさんの箇所を同じように直すときは、Edit の `replace_all` を使う。`gofmt -w` は通る。
+  - 設計のレビューは 1 回にする。直したあとの確認は、high と medium の箇所だけを 1 人に見てもらう。
+- **信用できない入力を扱う変更は、レビューにセキュリティの観点を入れる。** agent (MCP・CLI) からの入力、ファイル・パス、外の URL、GitHub から来た文字列 (PR の本文・コメント・差分・ファイル名) を扱う変更が対象。大きさの上限、書き手の詐称、シンボリックリンク、端末の制御文字、GitHub (api.github.com) 以外へトークンを送らないことを見る。
+- **リリースの前に、全体のセキュリティレビューを 1 回する** (名前を付けないサブエージェント)。
+- **本物の GitHub に書き込まない。** テストは `httptest` の偽サーバー (`internal/testsupport/fakegithub`) を使う。ふだんのトークン (`gh auth token`)・`~/.config/yugao` には、テストから触らない。本物で確かめる必要があるときは、リーダーがユーザーに確かめてから、確認用のリポジトリだけで行う。
+- **本物の `~/.local/share/yugao/store.db` を、作業中のブランチのビルドで開かない。** スキーマが進んで、元に戻せなくなる。動かして確かめるときは `XDG_DATA_HOME` と `XDG_CONFIG_HOME` を一時ディレクトリに向ける。
+- **マイグレーション** は `internal/store/schema.go` の末尾に足す。既にある項目は書き換えない。並行するブランチで番号がぶつかるので、取り込む順番はリーダーが決める。
+- **GitHub から来た文字列は termsafe を通す。** 主な通り道: store の driver ラッパー (`termsafe_driver.go`)、JSON 列をデコードする場所 (`termsafe.Unmarshal`)、CLI の writer (`termsafe.Writer`)、エラーメッセージ (`internal/github` の `clip`)。新しく表示やエラーメッセージに出すときも通す。
+- **新しいパッケージには `testguard` を入れる** (`func TestMain(m *testing.M) { testguard.Main(m) }`。`internal/archtest/guard_test.go` が確かめる)。
+- **ユーザーに判断を押し付けない。** GitHub への反映の状態があいまいなとき (送れたか分からない、など) は、GitHub を見て自動で照合する。確かめられなければ保留にして、次に確かめ直す。ユーザーに聞くのは、どうしても決められないときだけ。
+- **git**
+  - commit や push は、頼まれたときだけ。
+  - `git add -A` は使わない。ほかの人の未コミットのファイルを巻き込むので、ファイルを指定する。
+  - 並行して作業するときは `.worktrees/<branch>` に worktree を切る。
+  - `git checkout -- .` や `reset --hard` は、自分専用の worktree の中でだけ使う。
+- 依存を足すときは、理由をコミットメッセージに書く。
+- **エージェントの署名**: `git log`・PR・Issue (コメント含む) で書き込み元が分かるよう、Claude Code は system-reminder 指定の `Co-Authored-By` (`LAND_TRAILERS` 含む) と `🤖 Generated with [Claude Code](https://claude.com/claude-code)` を必ず付ける (Gemini 側は `Co-Authored-By: Gemini (Antigravity) <noreply@google.com>` と `🤖 Generated with Gemini (Antigravity)` を使う)。セッション URL は載せない。
+  - PR の本文と Issue (コメント含む) は日本語で書く。コミットのメッセージと PR のタイトルは英語でよい。
+- 個人の情報 (名前・メールアドレス) をファイル・Issue・PR に書かない。
+
+## チームで作業するとき
+
+進め方の決まり (名前付きのチームメイトは 1 Issue につき実装担当だけ、テストとレビューはサブエージェント、など) は `~/.claude/CLAUDE.md` にある。ここには yugao に固有のことだけを書く。
+
+- 役割ごとの決まりは `.claude/agents/` にある (`yugao-coder` / `yugao-tester` / `yugao-reviewer`)。汎用の `coder` などより、こちらを使う。
+- テストとレビューの両方を呼ぶのは、`store` / マイグレーション / GitHub への書き込み / セキュリティ / 複数層の変更に絞る。
+- 全パッケージの `go test -race ./...` は、`scripts/land.sh merge` の 1 回だけにする。実装担当とテスト担当は、変えたパッケージだけを回す。
+- 同じ文書 (docs/*.md など) を書き換える作業を並行させない。並行するなら、文書は片方のブランチにまとめる。
+
+- `/land`: ブランチを取り込み、確認して PR を作る
+- `/issue`: Issue を作る
+- `/mutation`: テストの強さを確かめる

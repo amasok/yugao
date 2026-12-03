@@ -1,0 +1,88 @@
+// Package archtest checks the direction of the dependencies between the packages of this
+// module (docs/design/adr/0003-layers-and-dependency-direction.md and
+// docs/design/dependency-rules.md), and that every package runs its tests through
+// testguard. It has only test files, so nothing imports it.
+//
+// This file holds the tables: which layer each package is in, and where each external
+// module may be used. deps_test.go reads the module with `go list` and checks it against
+// them.
+//
+// When a check fails:
+//   - A new package: add it to layers.
+//   - A new external module: add it to external with the packages that may use it
+//     (ADR 0004). Only adapters, entry points and the wiring may use one.
+//   - A new import that breaks a rule: move the code, do not loosen the rule.
+//   - An unused external entry: the package no longer uses the module, so delete it.
+package archtest
+
+// layer is one of the layers of ADR 0003.
+type layer string
+
+const (
+	layerDomain  layer = "domain"  // the standard library (not os, net...) and other domain packages
+	layerApp     layer = "app"     // domain, shared types, common
+	layerAdapter layer = "adapter" // domain, shared types, common, its own external modules
+	layerEntry   layer = "entry"   // app, domain, shared types, common, entryAdapters
+	layerWire    layer = "wire"    // anything but the tests' packages
+	layerShared  layer = "shared"  // types only (settings): domain, other shared types, common
+	layerCommon  layer = "common"  // termsafe, xdg: the standard library only
+	layerTest    layer = "test"    // packages with only tests: nothing may import them
+	// testguard and testsupport/... (the fake services): the standard library and other
+	// test support packages only, imported by tests and by nothing else.
+	layerTestSupport layer = "testsupport"
+)
+
+// layers assigns every package of the module to a layer. A key ending in "/..." covers the
+// directory and everything below it. Packages that do not exist yet are listed so that
+// they land in the right layer when they are made.
+var layers = map[string]layer{
+	"internal/domain/...": layerDomain,
+
+	"internal/app": layerApp,
+
+	"internal/store":   layerAdapter,
+	"internal/github":  layerAdapter,
+	"internal/gitrepo": layerAdapter,
+	"internal/browser": layerAdapter,
+	"internal/config":  layerAdapter,
+
+	"internal/settings": layerShared,
+
+	"internal/termsafe": layerCommon,
+	"internal/xdg":      layerCommon,
+
+	"internal/tui":       layerEntry,
+	"internal/cli":       layerEntry,
+	"internal/mcpserver": layerEntry,
+
+	"internal/wire": layerWire,
+	"cmd/yugao":     layerWire,
+
+	"internal/archtest": layerTest,
+
+	"internal/testguard":       layerTestSupport,
+	"internal/testsupport/...": layerTestSupport,
+}
+
+// entryAdapters are the adapters an entry point may import directly. The others (store,
+// github, gitrepo, config) reach the entry points through the use cases and the wiring.
+var entryAdapters = map[string]bool{
+	"internal/browser": true,
+}
+
+// external lists, for each external module, the packages that may import it directly
+// (ADR 0004). A module's packages ("modernc.org/sqlite/lib") count as the module.
+var external = map[string][]string{
+	"modernc.org/sqlite":              {"internal/store"},
+	"github.com/pelletier/go-toml/v2": {"internal/config"},
+	"github.com/spf13/cobra":          {"cmd/yugao", "internal/cli"},
+}
+
+// domainForbidden are the standard library packages (and those below them) the domain may
+// not import: what reaches files, the network, processes or randomness. The domain gets
+// those from its callers (ADR 0004).
+var domainForbidden = []string{"os", "net", "database/sql", "syscall", "crypto/rand", "math/rand"}
+
+// entryForbidden are the standard library packages the entry points may not import: they
+// run commands through adapters (gitrepo, browser), not os/exec.
+var entryForbidden = []string{"os/exec"}

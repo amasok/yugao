@@ -1,0 +1,94 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/amasok/yugao/internal/settings"
+	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/testguard"
+)
+
+func TestMain(m *testing.M) { testguard.Main(m) }
+
+func writeConfig(t *testing.T, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	path := filepath.Join(dir, "yugao", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// Without a file, the defaults.
+func TestLoadMissingIsDefault(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg, err := Load()
+	if err != nil || cfg != settings.Default() {
+		t.Fatalf("Load = %+v, %v", cfg, err)
+	}
+}
+
+// The file is $XDG_CONFIG_HOME/yugao/config.toml, and what it sets wins over the defaults.
+func TestLoadReadsTheFile(t *testing.T) {
+	path := writeConfig(t, "[ui]\neditor = \"nvim\"\ntheme = \"dark\"\n# unknown keys are ignored\n[future]\nx = 1\n")
+	if FilePath() != path {
+		t.Errorf("FilePath = %q, want %q", FilePath(), path)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UI.Editor != "nvim" || cfg.UI.Theme != "dark" {
+		t.Errorf("cfg = %+v", cfg)
+	}
+}
+
+// A broken file, an unknown value, a file too large or not a regular file is an error,
+// and the error is terminal-safe.
+func TestLoadErrors(t *testing.T) {
+	for name, body := range map[string]string{
+		"not TOML":      "[ui\n",
+		"wrong type":    "[ui]\ntheme = 1\n",
+		"unknown theme": "[ui]\ntheme = \"neon\x1b]52;c;x\x07\"\n",
+		"too large":     "# " + strings.Repeat("x", MaxFileSize) + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			writeConfig(t, body)
+			_, err := Load()
+			if err == nil {
+				t.Fatal("no error")
+			}
+			if !termsafe.Safe(err.Error()) {
+				t.Errorf("error is not terminal-safe: %q", err)
+			}
+		})
+	}
+	t.Run("a folder", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", dir)
+		if err := os.MkdirAll(filepath.Join(dir, "yugao", "config.toml"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(); err == nil {
+			t.Fatal("a folder was read as the settings")
+		}
+	})
+}
+
+// The folders follow XDG.
+func TestDirs(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "/c")
+	t.Setenv("XDG_DATA_HOME", "/d")
+	t.Setenv("XDG_CACHE_HOME", "/k")
+	if ConfigDir() != filepath.FromSlash("/c/yugao") || DataDir() != filepath.FromSlash("/d/yugao") || CacheDir() != filepath.FromSlash("/k/yugao") {
+		t.Errorf("dirs = %q %q %q", ConfigDir(), DataDir(), CacheDir())
+	}
+}

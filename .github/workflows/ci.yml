@@ -1,0 +1,72 @@
+name: CI
+
+# 使う分を抑えるため (macOS のランナーは重い):
+# - PR でだけ回す。main への push では回さない (PR で通ったものしか取り込まないため)。
+# - 文書だけの変更 (docs/、*.md など) では回さない。
+# - PR では ubuntu だけ。macOS は週に 1 回と、手で動かしたときに回す。
+on:
+  pull_request:
+    paths:
+      - '**.go'
+      - '**/testdata/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'openspec/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/**'
+      - '.github/workflows/ci.yml'
+  schedule:
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+
+  # 依存と標準ライブラリの既知の脆弱性を、呼んでいるコードに絞って確かめる。
+  # 手元で 10 秒ほどと軽いので、ubuntu だけで PR のたびに回す。新しく見つかった脆弱性は
+  # 週 1 回の回で気付く。版は固定し、上げるときはここを書き換える。
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+
+  # 仕様 (openspec/) の形式を確かめる。Node は開発用の道具にだけ使う。
+  # 決めた理由は docs/design/adr/0002-openspec-tooling.md。
+  spec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run spec:validate
+
+  # scripts/land.sh (取り込みと PR の手順) と openspec-guard フックの確認。gh は偽物に差し替え、git と bash だけで
+  # 一時ディレクトリの中で動くので軽い (1 秒ほど)。
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/land_test.sh
+      - run: bash scripts/hooks/openspec-guard_test.sh
