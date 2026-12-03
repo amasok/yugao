@@ -42,6 +42,25 @@ func TestPullsCreate(t *testing.T) {
 	}
 }
 
+// A create from a branch into itself, or from a branch not on GitHub, is refused.
+func TestPullsCreateNeedsTheBranch(t *testing.T) {
+	s := New(t)
+	p := s.ServePulls("octo", "hello")
+	if _, body := post(t, s, createBody("main", false)); !strings.Contains(body, "No commits between main and main") {
+		t.Errorf("into itself = %s", body)
+	}
+	p.Branches(func(head string) bool { return head == "feat/x" })
+	if _, body := post(t, s, createBody("feat/y", false)); !strings.Contains(body, "Head ref must be a branch") {
+		t.Errorf("no branch = %s", body)
+	}
+	if _, body := post(t, s, createBody("feat/x", false)); !strings.Contains(body, `"number":1`) {
+		t.Errorf("with the branch = %s", body)
+	}
+	if len(p.List()) != 1 {
+		t.Errorf("pulls = %+v", p.List())
+	}
+}
+
 // CutAfter changes the state and then closes the connection without an answer, for the
 // next n requests of the operation only.
 func TestCutAfter(t *testing.T) {

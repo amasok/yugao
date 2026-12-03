@@ -18,8 +18,9 @@ import (
 //	pulls.List()    // every pull request, oldest first
 //	pulls.Creates() // what the creates asked, refused ones too
 //
-// GitHub refuses a create into a repository of another id (NOT_FOUND), from a branch
-// that already has an open pull request into the same base, and a draft when NoDrafts.
+// GitHub refuses a create into a repository of another id (NOT_FOUND), from a branch into
+// itself, from a branch that is not on GitHub (Branches), from a branch that already has
+// an open pull request into the same base, and a draft when NoDrafts.
 // Answer or Fail for one of these operations wins over Pulls (to put a failure in); Clear
 // takes it away. CutAfter loses the answer of a create that was made.
 type Pulls struct {
@@ -27,6 +28,7 @@ type Pulls struct {
 	owner, name, repoID   string
 	viewerID, viewerLogin string
 	noDrafts              bool
+	branch                func(head string) bool
 	prs                   []PR
 	creates               []PR
 	now                   time.Time
@@ -70,6 +72,15 @@ func (p *Pulls) SetViewer(id, login string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.viewerID, p.viewerLogin = id, login
+}
+
+// Branches makes a create from a head branch that exists(head) says is not on GitHub be
+// refused, as GitHub does (a test reads the bare repository pushed to). Without it every
+// head branch is there.
+func (p *Pulls) Branches(exists func(head string) bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.branch = exists
 }
 
 // NoDrafts makes the repository refuse draft pull requests (or take them again).
@@ -165,6 +176,10 @@ func (p *Pulls) create(q Query) answer {
 	switch {
 	case str(q, "r") != p.repoID:
 		return p.refuse(m, "NOT_FOUND", fmt.Sprintf("Could not resolve to a node with the global id of '%s'", str(q, "r")))
+	case asked.Head == asked.Base:
+		return p.refuse(m, "UNPROCESSABLE", "No commits between "+asked.Base+" and "+asked.Head)
+	case p.branch != nil && !p.branch(asked.Head):
+		return p.refuse(m, "UNPROCESSABLE", "Head sha can't be blank, Base sha can't be blank, No commits between "+asked.Base+" and "+asked.Head+", Head ref must be a branch")
 	case draft && p.noDrafts:
 		return p.refuse(m, "UNPROCESSABLE", "Draft pull requests are not supported in this repository.")
 	}

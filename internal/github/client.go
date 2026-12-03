@@ -225,7 +225,10 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 	case resp.StatusCode == http.StatusUnauthorized:
 		return Response{}, ErrUnauthorized
 	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests:
-		if until, ok := c.waitUntil(resp.Header, false); ok {
+		// A 429, or a 403 that says it is a rate limit, is a wait even when GitHub gives no
+		// time (five minutes then): what was asked was not done.
+		limit := resp.StatusCode == http.StatusTooManyRequests || strings.Contains(strings.ToLower(body.Message), "rate limit")
+		if until, ok := c.waitUntil(resp.Header, limit); ok {
 			return Response{}, &RateLimitedError{Until: until}
 		}
 	}
@@ -256,7 +259,8 @@ func (c *Client) answer(resp *http.Response, raw []byte) (Response, error) {
 			msg = first.Message
 		}
 		return Response{}, &APIError{Status: resp.StatusCode, Message: c.clip(msg, maxMessage), Type: first.Type, Path: first.Path,
-			Refused: resp.StatusCode >= 400 && resp.StatusCode < 500}
+			// A 408 is the server not waiting for the request: not an answer to it.
+			Refused: resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusRequestTimeout}
 	}
 	if decodeErr != nil {
 		return Response{}, &APIError{Status: resp.StatusCode, Message: "the answer is not JSON"}

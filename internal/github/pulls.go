@@ -217,7 +217,7 @@ const findPullRequestsQuery = `query FindPullRequests($o: String!, $n: String!, 
   viewer { id login }
   rateLimit { remaining resetAt cost }
   repository(owner: $o, name: $n) {
-    pullRequests(headRefName: $head, baseRefName: $base, states: [OPEN, CLOSED, MERGED], last: 20) {
+    pullRequests(headRefName: $head, baseRefName: $base, states: [OPEN, CLOSED, MERGED], orderBy: {field: CREATED_AT, direction: ASC}, last: 20) {
       pageInfo { hasPreviousPage }
       nodes {
         id number url state title body createdAt baseRefName headRefName isCrossRepository

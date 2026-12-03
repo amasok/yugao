@@ -150,8 +150,8 @@ func TestErrors(t *testing.T) {
 			return errors.As(err, &r) && r.Until.Equal(t0.Add(time.Hour)) // capped at an hour
 		}},
 		{"429 without a time", 429, nil, `{}`, func(err error) bool {
-			var a *APIError
-			return errors.As(err, &a) && a.Status == 429
+			var r *RateLimitedError
+			return errors.As(err, &r) && r.Until.Equal(t0.Add(5*time.Minute)) // a wait all the same
 		}},
 		{"retry-after past cap", 403, map[string]string{"Retry-After": "86400"}, `{}`, func(err error) bool {
 			var r *RateLimitedError
