@@ -1,0 +1,5 @@
+/yugao
+/dist/
+*.db
+/node_modules/
+/.worktrees/
