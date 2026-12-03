@@ -366,7 +366,7 @@ func TestAttackBlocksRandom(t *testing.T) {
 	frags := []string{
 		"# h", "## h", "Title", "=====", "-----", "---", "***", "- a", "* b", "+ c", "1. x", "2) y",
 		"  - nested", "    code", "\tcode", "> q", ">> qq", "> - li", "```", "```go", "~~~", "````",
-		"| a | b |", "| 1 | 2 |", "<div>", "</div>", "<!--", "-->", "[r]: https://x.example",
+		"| a | b |", "|---|---|", "| 1 | 2 |", "<div>", "</div>", "<!--", "-->", "[r]: https://x.example",
 		"[r]", "text [r] more", "", "", "", "   ", "\t", "...", "***bold*** text", "<details>", "term", ": def",
 		"[^1]: foot", "text[^1]", "1. a\n   - b\n     c", "&#27;[2J", "\x1b]52;c;x\x07", "- [ ] t", "![i](u)", "[l](u)",
 		"1\\. not list", "- - -", "= = =", "  ```", "    ```", "+++",
@@ -473,6 +473,8 @@ func TestAttackBlocksNestedSpecifics(t *testing.T) {
 		{"whitespace-only final line", "a\n   ", []B{{KindParagraph, 1, 1}}},
 		{"trailing spaces blank", "a\n  \n\t\n\nb", []B{{KindParagraph, 1, 1}, {KindParagraph, 5, 5}}},
 		{"just newline", "\n", nil},
+		{"front matter only, no final newline", "---\na: 1\n---", []B{{KindFrontMatter, 1, 3}}},
+		{"table under a paragraph and an indented line", "=====\n    ```\n|---|---|\n---\n", []B{{KindHeading, 1, 1}, {KindTable, 2, 4}}},
 		{"NUL bytes", "a\x00b\n\nc\n", []B{{KindParagraph, 1, 1}, {KindParagraph, 3, 3}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
