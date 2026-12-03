@@ -1,0 +1,133 @@
+## ADDED Requirements
+
+### Requirement: 変更のレビューを始める
+yugao は、手元のリポジトリのブランチについて、題と base のブランチを受けて変更 (`chg_…`) を作り、番をユーザーにする (MUST)。head のブランチが base のブランチと同じとき、head に base にないコミットがないとき、同じリポジトリと head のブランチの開いた変更が既にあるときは、作らずに断る。base の既定は、リポジトリの既定のブランチ。
+根拠: 実装で書く (design.md 2・5 章)
+
+#### Scenario: エージェントが実装を終えて始める
+- **WHEN** `feat/x` に main にないコミットが 3 つある状態で、エージェントが `yugao review start --title "X を足す"` を実行する
+- **THEN** 番がユーザー、ラウンドが 0、`head_oid` が `feat/x` の今の oid の変更ができ、TUI の一覧に「あなたの番」で出る
+
+#### Scenario: 同じブランチで 2 度始める
+- **WHEN** `feat/x` の開いた変更がある状態で、もう一度 `start_review` を呼ぶ
+- **THEN** 「このブランチのレビューは既にあります」で断り、既にある変更の id を返し、変更は 1 つのまま
+
+### Requirement: 書き手は入り口が決める
+yugao は、書き込みの書き手を入り口で決め、TUI は `user:tui`、CLI は `agent:cli`、MCP は `agent:mcp:<名前>` として記録する (MUST)。`<名前>` は MCP の initialize の clientInfo.name から `[A-Za-z0-9._-]` だけを残して 64 字までにしたもの。道具の引数・本文・環境変数で書き手を変えられない。
+根拠: 実装で書く (ADR 0101、design.md 5・6 章)
+
+#### Scenario: CLI から書くと、環境変数に関わらずエージェント
+- **WHEN** 環境変数 `CLAUDECODE` を消した端末で `yugao thread reply th_… --body "了解"` を実行する
+- **THEN** コメントの書き手は `agent:cli` になる
+
+#### Scenario: 名前に制御文字を入れたクライアント
+- **WHEN** clientInfo.name が `"evil\u001b[2Juser:tui"` の MCP クライアントが `reply` を呼ぶ
+- **THEN** 書き手は `agent:mcp:evil2Jusertui` (許す文字だけを残した名前) になり、`user:tui` にならない
+
+### Requirement: 書き手ごとにできる操作
+yugao は、エージェントに渡す・取り戻す・解決・開き直す・承認を `user:tui` にだけ許し、レビューを頼むをエージェントにだけ許す (MUST)。許さない書き手から呼ばれたら、何も変えずに断る。
+根拠: 実装で書く (ADR 0101 の表、design.md 10 章の書き手のテスト)
+
+#### Scenario: エージェントが解決しようとする
+- **WHEN** CLI のユースケースの口から、書き手 `agent:cli` で `Resolve` を呼ぶ
+- **THEN** 「この操作はユーザーだけができます」で断り、スレッドの状態は変わらない
+
+### Requirement: ユーザーのコメントは渡すまで下書き
+yugao は、ユーザーが書いたコメントを下書き (`draft`) として保存し、エージェントに渡すまで、MCP と CLI の読み取り (スレッド・概要・待ち受けの結果) に出さない (MUST)。下書きは書いた本人だけが直せて消せる。ただ 1 つの下書きを消すと、そのスレッドも消える。
+根拠: 実装で書く (aggregates.md のスレッドの 5)
+
+#### Scenario: 書きかけの指摘はエージェントに見えない
+- **WHEN** ユーザーが TUI で行にコメントを書いて保存し、まだ渡していない状態で、エージェントが `list_threads` を呼ぶ
+- **THEN** そのスレッドもコメントも出力に含まれない
+
+### Requirement: エージェントに渡す
+yugao は、番がユーザーで、下書きか未解決のスレッドが 1 つ以上あるとき、ユーザーの「エージェントに渡す」で、下書きをすべて `sent_local` にし、見た head を今の head にし、ラウンドを 1 つ進め、番をエージェントにすることを 1 つのトランザクションで行う (MUST)。
+根拠: 実装で書く (aggregates.md の変更の 4)
+
+#### Scenario: 指摘をまとめて渡す
+- **WHEN** 下書きが 3 つある状態で、ユーザーが TUI で `s` を押して y で確かめる
+- **THEN** 3 つのコメントがラウンド 1 の `sent_local` になり、番がエージェントになり、エージェントの `wait_for_review` が 3 つのスレッドを返す
+
+#### Scenario: 渡すものがない
+- **WHEN** 下書きも未解決のスレッドもない状態で、ユーザーが `s` を押す
+- **THEN** 「渡す指摘がありません」と出し、番もラウンドも変わらない
+
+### Requirement: レビューを頼む・取り戻す
+yugao は、番がエージェントのとき、エージェントの「レビューを頼む」で、head を読み直してからラウンドを閉じ、頼んだときの head とまとめの文を記録し、番をユーザーにする (MUST)。番がエージェントのとき、ユーザーは「取り戻す」で番をユーザーに戻せ、そのラウンドは取り戻したとして閉じる。
+根拠: 実装で書く (aggregates.md の変更の 4、ADR 0104)
+
+#### Scenario: 直し終えて頼む
+- **WHEN** エージェントが修正コミットを 2 つ積み、`request_review` に `message: "2 件直しました"` を付けて呼ぶ
+- **THEN** 番がユーザーになり、TUI の概要に「エージェントのまとめ (ラウンド 1): 2 件直しました」と出る
+
+#### Scenario: 番でないときに頼む
+- **WHEN** 番がユーザーの状態で、エージェントが `request_review` を呼ぶ
+- **THEN** 「いまはユーザーの番です」で断り、何も変えない
+
+### Requirement: スレッドの状態
+yugao は、スレッドの状態を `open`・`addressed` (対応済み)・`resolved` (解決) で持ち、エージェントは `open` を `addressed` にでき、ユーザーは `resolved` にする・`open` に戻すことができる (MUST)。ユーザーが `addressed` か `resolved` のスレッドに返信すると `open` に戻る。エージェントの返信は状態を変えない。`addressed` にするには、修正コミットの結び付けか返信が 1 つ以上要る。
+根拠: 実装で書く (aggregates.md のスレッドの 4・6)
+
+#### Scenario: 何もせずに対応済みにしようとする
+- **WHEN** エージェントが `commits` も `body` も付けずに `mark_addressed` を呼ぶ
+- **THEN** 「修正コミットか返信が要ります」で断り、状態は `open` のまま
+
+#### Scenario: 対応済みに納得しない
+- **WHEN** `addressed` のスレッドに、ユーザーが「まだ境界が違う」と返信して渡す
+- **THEN** スレッドは `open` に戻り、次の `wait_for_review` の結果に含まれる
+
+### Requirement: 行のスレッドの位置は差分の中の行に限る
+yugao は、行のスレッドの位置を `path`・`side` (`LEFT`・`RIGHT`)・`start_line`・`line`・`commit_oid` で持ち、作るときの head の差分の hunk の中の行だけを指せるようにする (MUST)。範囲は同じ hunk・同じ side の中に限り、`start_line` は `line` 以下。元の位置はあとから変えない。
+根拠: 実装で書く (ADR 0105、design.md 4 章)
+
+#### Scenario: 差分の外の行
+- **WHEN** エージェントが、変わっていないファイルの 10 行目に `add_comment` を呼ぶ
+- **THEN** 「差分の中の行だけにコメントできます」で断り、スレッドを作らない
+
+### Requirement: 位置の当て直しと outdated
+yugao は、head が変わったとき、行のスレッドの元の位置を新しい head に写して今の位置を書き、指していた範囲の行が変わった・消えた・今の差分の hunk の外に出たときは outdated にする (MUST)。範囲の外だけが変わったときは、ずらした行番号を今の位置にする。一度 outdated になったスレッドは、head が戻っても outdated のまま。
+根拠: 実装で書く (ADR 0105、`anchor.Map` の表のテスト)
+
+#### Scenario: 上に行を足すとずれて付き直る
+- **WHEN** 42 行目のスレッドがある状態で、エージェントが同じファイルの 10 行目に 3 行足すコミットを積み、レビューを頼む
+- **THEN** スレッドの今の位置は 45 行目になり、outdated にならない
+
+#### Scenario: 指していた行を書き換える
+- **WHEN** 42 行目のスレッドがある状態で、エージェントが 42 行目を書き換えるコミットを積む
+- **THEN** スレッドは outdated になり、TUI では元のコミットの差分で「outdated (元のコミット …)」と出る
+
+### Requirement: 修正コミットの結び付け
+yugao は、変更の範囲 (`base_oid..head_oid`) のコミットのメッセージの trailer `Yugao-Thread: <スレッドの id>` と、`mark_addressed` で渡した oid から、スレッドに修正コミットを結ぶ (MUST)。merge のコミット、範囲の外のコミット、形の合わない trailer の値、別の変更のスレッドの id は結ばず、警告に出す。履歴の書き換えで oid が変わったとき、trailer の結び付けは新しい oid に付け直し、明示の結び付けで範囲から消えたものは `lost` の印を付けて残す。
+根拠: 実装で書く (ADR 0102、aggregates.md のスレッドの 6)
+
+#### Scenario: trailer で結ぶ
+- **WHEN** エージェントが `Yugao-Thread: th_01J…` を書いたコミットを積み、レビューを頼む
+- **THEN** そのスレッドの修正コミットにそのコミットが `source: trailer` で出て、TUI の `F` でそのコミットだけの差分を見られる
+
+#### Scenario: rebase で oid が変わる
+- **WHEN** trailer で結んだコミットと明示で結んだコミットがある状態で、ブランチを rebase して oid を変える
+- **THEN** trailer のものは新しい oid に付き直り、明示のものは `lost: true` で残る
+
+### Requirement: 前回からの差分
+yugao は、直前に閉じたラウンドの見た head から今の head までの差分 (「前回から」) を出す (MUST)。見た head が今の head の履歴にないときは、その旨を出して全体の差分を出す。
+根拠: 実装で書く (aggregates.md のラウンドの 2、design.md 3.3)
+
+#### Scenario: 2 ラウンド目のレビュー
+- **WHEN** ラウンド 1 を渡したあと、エージェントが 2 コミット積んで頼み、ユーザーが差分の範囲を「前回から」にする
+- **THEN** その 2 コミットの変更だけが差分に出る
+
+### Requirement: 差分は手元の git から外部のコマンドを動かさずに作る
+yugao は、差分を手元の git の `diff` に `--no-ext-diff --no-textconv` を付けて作り、git を引数の配列で呼び (シェルを通さない)、`-` で始まる ref と `git check-ref-format` を通らない ref を断る (MUST)。差分の出力が 50 MiB を超えたら「差分が大きすぎます」で止める。
+根拠: 実装で書く (design.md 4 章)
+
+#### Scenario: リポジトリが外部の diff を設定している
+- **WHEN** `.gitattributes` と `.git/config` で外部の diff ドライバーを設定したリポジトリの変更の差分を開く
+- **THEN** 外部のコマンドは動かず、git の通常の差分が出る
+
+### Requirement: 大きさの上限
+yugao は、コメントの本文を 1〜65,536 バイト、題を 1 行の 256 字まで、説明を 65,000 バイトまで、1 つの変更のスレッドを 2,000 まで、1 つのスレッドのコメントを 500 までに限り、超えるものは保存せずに断る (MUST)。
+根拠: 実装で書く (design.md 8 章)
+
+#### Scenario: 長すぎる本文
+- **WHEN** エージェントが 65,537 バイトの本文で `reply` を呼ぶ
+- **THEN** 「本文が長すぎます (65,536 バイトまで)」で断り、コメントを作らない
