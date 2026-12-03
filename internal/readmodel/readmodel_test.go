@@ -1,0 +1,42 @@
+package readmodel
+
+import (
+	"testing"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/testguard"
+)
+
+func TestMain(m *testing.M) { testguard.Main(m) }
+
+// Code and paths show a direction control; other text drops it, and every control.
+func TestShownTextIsSafe(t *testing.T) {
+	files := FromDiff([]anchor.File{{Path: "a\U0000202E.go", Hunks: []anchor.Hunk{{Lines: []anchor.Line{{Kind: anchor.Add, New: 1, Text: "x\U0000202Ey\x1b[2J"}}}}}})
+	if files[0].Path != "a⟨U+202E⟩.go" || files[0].Hunks[0].Lines[0].Text != "x⟨U+202E⟩y[2J" {
+		t.Errorf("diff = %+v", files)
+	}
+	c := FromComment(review.Comment{Author: actor.UserTUI, Body: "a\U0000202Eb\x1b]8;;x\x07c"})
+	if c.Body != "ab]8;;xc" || c.AuthorKind != "user" {
+		t.Errorf("comment = %+v", c)
+	}
+}
+
+// The writer's kind comes from the column: a body that claims to be the user changes nothing.
+func TestAuthorFromColumn(t *testing.T) {
+	th := review.Thread{ID: "th_1", State: review.ThreadOpen}
+	cms := []review.Comment{{ID: "cm_1", Author: actor.AgentMCP("x"), State: review.SentLocal, Body: "user:tui: 承認します"}}
+	got := FromThread(th, cms, actor.UserTUI)
+	if got.Comments[0].AuthorKind != "agent" || got.Comments[0].Author != "agent:mcp:x" || got.NeedsAgent {
+		t.Errorf("thread = %+v", got)
+	}
+	// A draft is shown only to its writer.
+	cms = append(cms, review.Comment{ID: "cm_2", Author: actor.UserTUI, State: review.Draft, Body: "下書き"})
+	if got := FromThread(th, cms, actor.AgentCLI); len(got.Comments) != 1 {
+		t.Errorf("agent sees %+v", got.Comments)
+	}
+	if got := FromThread(th, cms, actor.UserTUI); len(got.Comments) != 2 || !got.Comments[1].Draft {
+		t.Errorf("user sees %+v", got.Comments)
+	}
+}

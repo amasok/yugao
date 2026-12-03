@@ -1,0 +1,480 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+)
+
+// Tx is a transaction on the review's tables. Every query has its values as parameters.
+type Tx struct {
+	ctx context.Context
+	tx  *sql.Tx
+}
+
+// Update runs fn in a write transaction (holding the write lock from its start, see Open):
+// what fn reads stays true until it commits. Keep fn short: no git and no network in it.
+func (s *Store) Update(ctx context.Context, fn func(*Tx) error) error {
+	return s.tx(ctx, func(tx *sql.Tx) error { return fn(&Tx{ctx: ctx, tx: tx}) })
+}
+
+// View runs fn in a read-only transaction (it neither waits for writers nor holds them).
+func (s *Store) View(ctx context.Context, fn func(*Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	return fn(&Tx{ctx: ctx, tx: tx})
+}
+
+// DataVersion is SQLite's data_version on one connection kept for it: it changes when
+// another connection (another process too) commits, so a reader can poll it cheaply.
+func (s *Store) DataVersion(ctx context.Context) (int64, error) {
+	s.dvMu.Lock()
+	defer s.dvMu.Unlock()
+	if s.dvConn == nil {
+		c, err := s.db.Conn(ctx)
+		if err != nil {
+			return 0, err
+		}
+		s.dvConn = c
+	}
+	var v int64
+	err := s.dvConn.QueryRowContext(ctx, "PRAGMA data_version").Scan(&v)
+	if err != nil {
+		s.dvConn.Close()
+		s.dvConn = nil
+	}
+	return v, err
+}
+
+// timeLayout is fixed-width UTC, so that the text sorts as the time does.
+const timeLayout = "2006-01-02T15:04:05.000000000Z"
+
+func fmtTime(t time.Time) string { return t.UTC().Format(timeLayout) }
+
+func parseTime(s string) time.Time {
+	t, err := time.Parse(timeLayout, s)
+	if err != nil {
+		t, _ = time.Parse(time.RFC3339Nano, s)
+	}
+	return t
+}
+
+func nullTime(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return fmtTime(t)
+}
+
+func nullStr(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func nullInt(n int) any {
+	if n == 0 {
+		return nil
+	}
+	return n
+}
+
+func isUnique(err error) bool {
+	var se *sqlite.Error
+	return errors.As(err, &se) && (se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE || se.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY)
+}
+
+func notFound(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return review.ErrNotFound
+	}
+	return err
+}
+
+// RepoMeta is the repository's row, and whether there is one.
+func (t *Tx) RepoMeta() (review.RepoMeta, bool, error) {
+	var m review.RepoMeta
+	var owner, name, remote sql.NullString
+	var at string
+	err := t.tx.QueryRowContext(t.ctx, `SELECT owner, name, remote, updated_at FROM repo_meta WHERE id = 1`).Scan(&owner, &name, &remote, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return m, false, nil
+	}
+	if err != nil {
+		return m, false, err
+	}
+	m.Owner, m.Name, m.Remote, m.UpdatedAt = owner.String, name.String, remote.String, parseTime(at)
+	return m, true, nil
+}
+
+// InitRepoMeta writes the repository's row when there is none yet (it is written once).
+func (t *Tx) InitRepoMeta(m review.RepoMeta) error {
+	_, err := t.tx.ExecContext(t.ctx, `INSERT OR IGNORE INTO repo_meta (id, owner, name, remote, updated_at) VALUES (1, ?, ?, ?, ?)`,
+		nullStr(m.Owner), nullStr(m.Name), nullStr(m.Remote), fmtTime(m.UpdatedAt))
+	return err
+}
+
+const changeCols = `id, role, base_branch, head_branch, start_oid, base_oid, head_oid, reviewed_oid, turn, round, state,
+  title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at`
+
+func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
+	var c review.Change
+	var reviewed, nodeID, prURL sql.NullString
+	var prNumber sql.NullInt64
+	var role, turn, state, by, created, updated string
+	err := sc.Scan(&c.ID, &role, &c.BaseBranch, &c.HeadBranch, &c.StartOID, &c.BaseOID, &c.HeadOID, &reviewed,
+		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated)
+	if err != nil {
+		return c, err
+	}
+	c.Role, c.Turn, c.State, c.CreatedBy = review.Role(role), review.Turn(turn), review.State(state), actor.Actor(by)
+	c.ReviewedOID, c.PRNodeID, c.PRURL, c.PRNumber = reviewed.String, nodeID.String, prURL.String, int(prNumber.Int64)
+	c.CreatedAt, c.UpdatedAt = parseTime(created), parseTime(updated)
+	return c, nil
+}
+
+// InsertChange adds c. A live change of the same head branch makes it fail with
+// review.ErrChangeExists.
+func (t *Tx) InsertChange(c review.Change) error {
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO changes (`+changeCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		c.ID, string(c.Role), c.BaseBranch, c.HeadBranch, c.StartOID, c.BaseOID, c.HeadOID, nullStr(c.ReviewedOID),
+		string(c.Turn), c.Round, string(c.State), c.Title, c.Body, nullInt(c.PRNumber), nullStr(c.PRNodeID), nullStr(c.PRURL),
+		string(c.CreatedBy), fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt))
+	if isUnique(err) {
+		return review.ErrChangeExists
+	}
+	return err
+}
+
+// Change is the change id (review.ErrNotFound when there is none).
+func (t *Tx) Change(id string) (review.Change, error) {
+	c, err := scanChange(t.tx.QueryRowContext(t.ctx, `SELECT `+changeCols+` FROM changes WHERE id = ?`, id))
+	return c, notFound(err)
+}
+
+// LiveChangeByHead is the open or published change of the head branch, if any.
+func (t *Tx) LiveChangeByHead(branch string) (review.Change, bool, error) {
+	c, err := scanChange(t.tx.QueryRowContext(t.ctx,
+		`SELECT `+changeCols+` FROM changes WHERE head_branch = ? AND state IN ('open','published')`, branch))
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, false, nil
+	}
+	return c, err == nil, err
+}
+
+// Changes are all the changes, the newest first.
+func (t *Tx) Changes() ([]review.Change, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+changeCols+` FROM changes ORDER BY created_at DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []review.Change
+	for rows.Next() {
+		c, err := scanChange(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// FindIDs are the ids with prefix (review.PrefixChange or review.PrefixThread) that end in
+// suffix (which must have passed review.ValidSuffix).
+func (t *Tx) FindIDs(prefix, suffix string) ([]string, error) {
+	var table string
+	switch prefix {
+	case review.PrefixChange:
+		table = "changes"
+	case review.PrefixThread:
+		table = "threads"
+	case review.PrefixComment:
+		table = "comments"
+	default:
+		return nil, fmt.Errorf("unknown id prefix %q", prefix)
+	}
+	if !review.ValidSuffix(suffix) {
+		return nil, nil
+	}
+	// substr on the end, not LIKE: the suffix is matched exactly.
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT id FROM `+table+` WHERE substr(id, -6) = ? LIMIT 2`, suffix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// UpdateChange writes every field of c that may change (not its id, role, head branch,
+// start, creator or creation time).
+func (t *Tx) UpdateChange(c review.Change) error {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET base_branch = ?, base_oid = ?, head_oid = ?, reviewed_oid = ?,
+  turn = ?, round = ?, state = ?, title = ?, body = ?, pr_number = ?, pr_node_id = ?, pr_url = ?, updated_at = ? WHERE id = ?`,
+		c.BaseBranch, c.BaseOID, c.HeadOID, nullStr(c.ReviewedOID), string(c.Turn), c.Round, string(c.State),
+		c.Title, c.Body, nullInt(c.PRNumber), nullStr(c.PRNodeID), nullStr(c.PRURL), fmtTime(c.UpdatedAt), c.ID)
+	if isUnique(err) {
+		return review.ErrChangeExists
+	}
+	return affectedOne(res, err)
+}
+
+// SetChangeHead writes the head and the merge-base read from git, only when the change's
+// head is still fromHead (what the reader saw when it began reading): an older reading
+// never overwrites a newer one. It reports whether it wrote.
+func (t *Tx) SetChangeHead(id, fromHead, head, base string, now time.Time) (bool, error) {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET head_oid = ?, base_oid = ?, updated_at = ? WHERE id = ? AND head_oid = ?`,
+		head, base, fmtTime(now), id, fromHead)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+func affectedOne(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return review.ErrNotFound
+	}
+	return nil
+}
+
+const threadCols = `id, change_id, state, path, side, start_line, line, commit_oid, base_oid,
+  cur_path, cur_start_line, cur_line, outdated, created_by, created_at, updated_at`
+
+func scanThread(sc interface{ Scan(...any) error }) (review.Thread, error) {
+	var th review.Thread
+	var path, side, commit, base, curPath sql.NullString
+	var start, line, curStart, curLine sql.NullInt64
+	var state, by, created, updated string
+	err := sc.Scan(&th.ID, &th.ChangeID, &state, &path, &side, &start, &line, &commit, &base,
+		&curPath, &curStart, &curLine, &th.Outdated, &by, &created, &updated)
+	if err != nil {
+		return th, err
+	}
+	th.State, th.CreatedBy = review.ThreadState(state), actor.Actor(by)
+	th.BaseOID = base.String
+	if path.Valid {
+		th.Anchor = &anchor.Anchor{Path: path.String, Side: anchor.Side(side.String), StartLine: int(start.Int64),
+			Line: int(line.Int64), CommitOID: commit.String}
+	}
+	if curPath.Valid {
+		th.Current = &review.Position{Path: curPath.String, StartLine: int(curStart.Int64), Line: int(curLine.Int64)}
+	}
+	th.CreatedAt, th.UpdatedAt = parseTime(created), parseTime(updated)
+	return th, nil
+}
+
+func threadArgs(th review.Thread) (path, side, start, line, commit, curPath, curStart, curLine any) {
+	if a := th.Anchor; a != nil {
+		path, side, start, line, commit = a.Path, string(a.Side), a.StartLine, a.Line, a.CommitOID
+	}
+	if c := th.Current; c != nil {
+		curPath, curStart, curLine = c.Path, c.StartLine, c.Line
+	}
+	return
+}
+
+// InsertThread adds th.
+func (t *Tx) InsertThread(th review.Thread) error {
+	path, side, start, line, commit, curPath, curStart, curLine := threadArgs(th)
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO threads (`+threadCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		th.ID, th.ChangeID, string(th.State), path, side, start, line, commit, nullStr(th.BaseOID),
+		curPath, curStart, curLine, th.Outdated, string(th.CreatedBy), fmtTime(th.CreatedAt), fmtTime(th.UpdatedAt))
+	return err
+}
+
+// Thread is the thread id (review.ErrNotFound when there is none).
+func (t *Tx) Thread(id string) (review.Thread, error) {
+	th, err := scanThread(t.tx.QueryRowContext(t.ctx, `SELECT `+threadCols+` FROM threads WHERE id = ?`, id))
+	return th, notFound(err)
+}
+
+// Threads are the change's threads, in the order they were made.
+func (t *Tx) Threads(changeID string) ([]review.Thread, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+threadCols+` FROM threads WHERE change_id = ? ORDER BY rowid`, changeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []review.Thread
+	for rows.Next() {
+		th, err := scanThread(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, th)
+	}
+	return out, rows.Err()
+}
+
+// UpdateThread writes the thread's state, current position and outdated mark (its
+// original position never changes).
+func (t *Tx) UpdateThread(th review.Thread) error {
+	_, _, _, _, _, curPath, curStart, curLine := threadArgs(th)
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE threads SET state = ?, cur_path = ?, cur_start_line = ?, cur_line = ?,
+  outdated = ?, updated_at = ? WHERE id = ?`,
+		string(th.State), curPath, curStart, curLine, th.Outdated, fmtTime(th.UpdatedAt), th.ID)
+	return affectedOne(res, err)
+}
+
+// DeleteThread removes the thread and its comments and fix links.
+func (t *Tx) DeleteThread(id string) error {
+	for _, q := range []string{`DELETE FROM comments WHERE thread_id = ?`, `DELETE FROM fix_links WHERE thread_id = ?`} {
+		if _, err := t.tx.ExecContext(t.ctx, q, id); err != nil {
+			return err
+		}
+	}
+	res, err := t.tx.ExecContext(t.ctx, `DELETE FROM threads WHERE id = ?`, id)
+	return affectedOne(res, err)
+}
+
+const commentCols = `c.id, c.thread_id, c.author, c.state, c.body, c.round, c.created_at, c.updated_at`
+
+func scanComment(sc interface{ Scan(...any) error }) (review.Comment, error) {
+	var c review.Comment
+	var round sql.NullInt64
+	var author, state, created, updated string
+	err := sc.Scan(&c.ID, &c.ThreadID, &author, &state, &c.Body, &round, &created, &updated)
+	if err != nil {
+		return c, err
+	}
+	c.Author, c.State, c.Round = actor.Actor(author), review.CommentState(state), int(round.Int64)
+	c.CreatedAt, c.UpdatedAt = parseTime(created), parseTime(updated)
+	return c, nil
+}
+
+// InsertComment adds c.
+func (t *Tx) InsertComment(c review.Comment) error {
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO comments (id, thread_id, author, state, body, round, created_at, updated_at)
+  VALUES (?,?,?,?,?,?,?,?)`,
+		c.ID, c.ThreadID, string(c.Author), string(c.State), c.Body, nullInt(c.Round), fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt))
+	return err
+}
+
+// Comment is the comment id (review.ErrNotFound when there is none).
+func (t *Tx) Comment(id string) (review.Comment, error) {
+	c, err := scanComment(t.tx.QueryRowContext(t.ctx, `SELECT `+commentCols+` FROM comments c WHERE c.id = ?`, id))
+	return c, notFound(err)
+}
+
+// Comments are the thread's comments, in the order they were written.
+func (t *Tx) Comments(threadID string) ([]review.Comment, error) {
+	return t.comments(`SELECT `+commentCols+` FROM comments c WHERE c.thread_id = ? ORDER BY c.rowid`, threadID)
+}
+
+// CommentsOfChange are the comments of every thread of the change, in the order they were
+// written.
+func (t *Tx) CommentsOfChange(changeID string) ([]review.Comment, error) {
+	return t.comments(`SELECT `+commentCols+` FROM comments c JOIN threads th ON th.id = c.thread_id
+  WHERE th.change_id = ? ORDER BY c.rowid`, changeID)
+}
+
+func (t *Tx) comments(q string, arg string) ([]review.Comment, error) {
+	rows, err := t.tx.QueryContext(t.ctx, q, arg)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []review.Comment
+	for rows.Next() {
+		c, err := scanComment(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// UpdateComment writes the comment's state, body and round.
+func (t *Tx) UpdateComment(c review.Comment) error {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE comments SET state = ?, body = ?, round = ?, updated_at = ? WHERE id = ?`,
+		string(c.State), c.Body, nullInt(c.Round), fmtTime(c.UpdatedAt), c.ID)
+	return affectedOne(res, err)
+}
+
+// DeleteComment removes the comment.
+func (t *Tx) DeleteComment(id string) error {
+	res, err := t.tx.ExecContext(t.ctx, `DELETE FROM comments WHERE id = ?`, id)
+	return affectedOne(res, err)
+}
+
+const roundCols = `change_id, number, handed_off_at, handed_off_oid, requested_at, requested_oid, message, closed_by`
+
+func scanRound(sc interface{ Scan(...any) error }) (review.Round, error) {
+	var r review.Round
+	var handed string
+	var requestedAt, requestedOID, message, closedBy sql.NullString
+	err := sc.Scan(&r.ChangeID, &r.Number, &handed, &r.HandedOffOID, &requestedAt, &requestedOID, &message, &closedBy)
+	if err != nil {
+		return r, err
+	}
+	r.HandedOffAt = parseTime(handed)
+	if requestedAt.Valid {
+		r.RequestedAt = parseTime(requestedAt.String)
+	}
+	r.RequestedOID, r.Message, r.ClosedBy = requestedOID.String, message.String, closedBy.String
+	return r, nil
+}
+
+// InsertRound adds r.
+func (t *Tx) InsertRound(r review.Round) error {
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO rounds (`+roundCols+`) VALUES (?,?,?,?,?,?,?,?)`,
+		r.ChangeID, r.Number, fmtTime(r.HandedOffAt), r.HandedOffOID, nullTime(r.RequestedAt), nullStr(r.RequestedOID),
+		nullStr(r.Message), nullStr(r.ClosedBy))
+	return err
+}
+
+// OpenRound is the change's round that has not ended, if any.
+func (t *Tx) OpenRound(changeID string) (review.Round, bool, error) {
+	return t.oneRound(`SELECT `+roundCols+` FROM rounds WHERE change_id = ? AND closed_by IS NULL ORDER BY number DESC LIMIT 1`, changeID)
+}
+
+// LastClosedRound is the change's latest round that has ended, if any.
+func (t *Tx) LastClosedRound(changeID string) (review.Round, bool, error) {
+	return t.oneRound(`SELECT `+roundCols+` FROM rounds WHERE change_id = ? AND closed_by IS NOT NULL ORDER BY number DESC LIMIT 1`, changeID)
+}
+
+func (t *Tx) oneRound(q, changeID string) (review.Round, bool, error) {
+	r, err := scanRound(t.tx.QueryRowContext(t.ctx, q, changeID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, false, nil
+	}
+	return r, err == nil, err
+}
+
+// UpdateRound writes how the round ended.
+func (t *Tx) UpdateRound(r review.Round) error {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE rounds SET requested_at = ?, requested_oid = ?, message = ?, closed_by = ?
+  WHERE change_id = ? AND number = ?`,
+		nullTime(r.RequestedAt), nullStr(r.RequestedOID), nullStr(r.Message), nullStr(r.ClosedBy), r.ChangeID, r.Number)
+	return affectedOne(res, err)
+}

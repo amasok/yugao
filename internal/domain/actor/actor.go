@@ -1,0 +1,165 @@
+// Package actor is who writes: the entry point decides it (ADR 0101). The TUI writes as the
+// user (user:tui), the CLI always as an agent (agent:cli), the MCP server as an agent named
+// after its client (agent:mcp:<name>). No argument, body or environment variable changes it:
+// the use cases take an Actor from the entry point, never from the input.
+//
+// Can is the table of what each kind of writer may do. The use cases check it first.
+package actor
+
+import (
+	"errors"
+	"strings"
+)
+
+// Actor is a writer as it is recorded ("user:tui", "agent:cli", "agent:mcp:<name>",
+// "github:<login>").
+type Actor string
+
+const (
+	// UserTUI is the user, writing in the TUI. Only the TUI may use it.
+	UserTUI Actor = "user:tui"
+	// AgentCLI is an agent (or a script) writing through the CLI.
+	AgentCLI Actor = "agent:cli"
+)
+
+const (
+	mcpPrefix    = "agent:mcp:"
+	githubPrefix = "github:"
+	// MaxNameLen is the longest MCP client name kept in agent:mcp:<name>.
+	MaxNameLen = 64
+)
+
+// AgentMCP is an agent writing through the MCP server, named after the client's name
+// (clientInfo.name of initialize), cleaned by CleanName.
+func AgentMCP(clientName string) Actor { return Actor(mcpPrefix + CleanName(clientName)) }
+
+// CleanName keeps only [A-Za-z0-9._-] of name, at most MaxNameLen characters, and is
+// "unknown" when nothing is left. Control characters, spaces, ':' and every character
+// outside ASCII are dropped, so a name can never read as another kind of writer.
+func CleanName(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if b.Len() >= MaxNameLen {
+			break
+		}
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "unknown"
+	}
+	return b.String()
+}
+
+// Kind is the kind of a writer.
+type Kind string
+
+const (
+	KindUser   Kind = "user"
+	KindAgent  Kind = "agent"
+	KindGitHub Kind = "github"
+	// KindUnknown is a value that is none of the known forms (never written by yugao).
+	KindUnknown Kind = "unknown"
+)
+
+// Kind is the kind of a: user only for exactly UserTUI.
+func (a Actor) Kind() Kind {
+	s := string(a)
+	switch {
+	case a == UserTUI:
+		return KindUser
+	case a == AgentCLI:
+		return KindAgent
+	case strings.HasPrefix(s, mcpPrefix) && len(s) > len(mcpPrefix) && CleanName(s[len(mcpPrefix):]) == s[len(mcpPrefix):]:
+		return KindAgent
+	case strings.HasPrefix(s, githubPrefix) && len(s) > len(githubPrefix):
+		return KindGitHub
+	}
+	return KindUnknown
+}
+
+// IsUser reports whether a is the user (user:tui).
+func (a Actor) IsUser() bool { return a.Kind() == KindUser }
+
+// IsAgent reports whether a is an agent (agent:cli or agent:mcp:<name>).
+func (a Actor) IsAgent() bool { return a.Kind() == KindAgent }
+
+// Op is an operation whose writer Can decides.
+type Op string
+
+const (
+	OpStartReview       Op = "start_review"
+	OpUpdateDescription Op = "update_description"
+	OpComment           Op = "comment" // a new thread or a reply
+	OpEditDraft         Op = "edit_draft"
+	OpDeleteDraft       Op = "delete_draft"
+	OpMarkAddressed     Op = "mark_addressed"
+	OpHandOff           Op = "hand_off"
+	OpTakeBack          Op = "take_back"
+	OpRequestReview     Op = "request_review"
+	OpResolve           Op = "resolve"
+	OpReopen            Op = "reopen"
+	OpClose             Op = "close"
+	OpApprove           Op = "approve"
+)
+
+// Ops are all the operations, for the tests of the table.
+var Ops = []Op{
+	OpStartReview, OpUpdateDescription, OpComment, OpEditDraft, OpDeleteDraft, OpMarkAddressed,
+	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove,
+}
+
+// table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
+// the first stage (an agent's comments are sent as soon as written), so editing and
+// deleting a draft is the user's; the agent's own drafts come with the third stage.
+var table = map[Op][]Kind{
+	OpStartReview:       {KindUser, KindAgent},
+	OpUpdateDescription: {KindUser, KindAgent},
+	OpComment:           {KindUser, KindAgent},
+	OpEditDraft:         {KindUser},
+	OpDeleteDraft:       {KindUser},
+	OpMarkAddressed:     {KindAgent},
+	OpHandOff:           {KindUser},
+	OpTakeBack:          {KindUser},
+	OpRequestReview:     {KindAgent},
+	OpResolve:           {KindUser},
+	OpReopen:            {KindUser},
+	OpClose:             {KindUser},
+	OpApprove:           {KindUser},
+}
+
+// Can reports whether a may do op.
+func (a Actor) Can(op Op) bool {
+	k := a.Kind()
+	for _, ok := range table[op] {
+		if ok == k {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	// ErrUserOnly is why an agent may not do an operation of the user's.
+	ErrUserOnly = errors.New("この操作はユーザーだけができます")
+	// ErrAgentOnly is why the user may not do an operation of the agent's.
+	ErrAgentOnly = errors.New("この操作はエージェントだけができます")
+	// ErrUnknownActor is why a writer of no known kind may do nothing.
+	ErrUnknownActor = errors.New("書き手が分かりません")
+)
+
+// Check is nil when a may do op, else the error that says why not.
+func Check(a Actor, op Op) error {
+	if a.Can(op) {
+		return nil
+	}
+	kinds := table[op]
+	switch {
+	case len(kinds) == 1 && kinds[0] == KindUser:
+		return ErrUserOnly
+	case len(kinds) == 1 && kinds[0] == KindAgent:
+		return ErrAgentOnly
+	}
+	return ErrUnknownActor
+}

@@ -1,0 +1,171 @@
+// Package cli is the command line for agents and scripts (design.md 5 章): review, thread
+// and diff. Whoever runs it, it writes as agent:cli (ADR 0101): there is no flag, argument
+// or environment variable that makes it write as the user, and it has no command to hand
+// off, take back, resolve, close or approve.
+//
+// --json prints the same shapes as the MCP tools of the same names (readmodel). Every
+// output goes through termsafe.
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/spf13/cobra"
+)
+
+// by is the CLI's writer, always.
+const by = actor.AgentCLI
+
+// Services are the use cases the commands run, and how to let go of them.
+type Services struct {
+	Review *app.Review
+	Query  *app.Query
+	Close  func() error
+}
+
+// Opener opens the use cases of the repository the command runs in.
+type Opener func(ctx context.Context) (*Services, error)
+
+// Commands are the CLI's commands (review, thread, diff), to add to the root.
+func Commands(open Opener) []*cobra.Command {
+	c := &commands{open: open}
+	return []*cobra.Command{c.review(), c.thread(), c.diff()}
+}
+
+type commands struct{ open Opener }
+
+// run opens the services, runs fn, closes them, and words fn's error for the command line.
+func (c *commands) run(cmd *cobra.Command, fn func(s *Services) error) error {
+	s, err := c.open(cmd.Context())
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	return flagError(fn(s))
+}
+
+// flagError words an input error with the flag or argument it is about.
+func flagError(err error) error {
+	var ie *app.InputError
+	if !errors.As(err, &ie) {
+		return err
+	}
+	switch ie.Field {
+	case "change", "thread", "comment":
+		return fmt.Errorf("<%s>: %w", ie.Field, ie.Err)
+	}
+	return fmt.Errorf("--%s: %w", strings.ReplaceAll(ie.Field, "_", "-"), ie.Err)
+}
+
+// out is where a command writes, terminal-safe.
+func out(cmd *cobra.Command) io.Writer { return termsafe.Writer(cmd.OutOrStdout()) }
+
+// writeJSON writes v as indented JSON whose strings are terminal-safe (their values kept).
+func writeJSON(cmd *cobra.Command, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	safe, ok := termsafe.JSON(b, "  ")
+	if !ok {
+		return fmt.Errorf("JSON を作れませんでした")
+	}
+	w := cmd.OutOrStdout()
+	if _, err := w.Write(safe); err != nil {
+		return err
+	}
+	_, err = io.WriteString(w, "\n")
+	return err
+}
+
+// maxBodyInput is the most read from --body-file (the use cases have the exact limits).
+const maxBodyInput = 1 << 20
+
+var errBodyTooLong = errors.New("本文が長すぎます")
+
+// bodyFlags are --body and --body-file of a command.
+type bodyFlags struct {
+	body string
+	file string
+}
+
+func (b *bodyFlags) add(cmd *cobra.Command, what string) {
+	cmd.Flags().StringVar(&b.body, "body", "", what)
+	cmd.Flags().StringVar(&b.file, "body-file", "", what+"を読むファイル (- で標準入力)")
+}
+
+// read is the body given, and whether one was.
+func (b *bodyFlags) read(cmd *cobra.Command) (string, bool, error) {
+	bodySet, fileSet := cmd.Flags().Changed("body"), cmd.Flags().Changed("body-file")
+	switch {
+	case bodySet && fileSet:
+		return "", false, fmt.Errorf("--body と --body-file は一緒に使えません")
+	case bodySet:
+		return b.body, true, nil
+	case !fileSet:
+		return "", false, nil
+	}
+	var r io.Reader
+	if b.file == "-" {
+		r = cmd.InOrStdin()
+	} else {
+		f, err := os.Open(b.file)
+		if err != nil {
+			return "", false, fmt.Errorf("--body-file: %w", err)
+		}
+		defer f.Close()
+		r = f
+	}
+	data, err := io.ReadAll(io.LimitReader(r, maxBodyInput+1))
+	if err != nil {
+		return "", false, fmt.Errorf("--body-file: %w", err)
+	}
+	if len(data) > maxBodyInput {
+		return "", false, fmt.Errorf("--body-file: %w", errBodyTooLong)
+	}
+	return string(data), true, nil
+}
+
+// argOr is args[0], or "" when there is none.
+func argOr(args []string) string {
+	if len(args) > 0 {
+		return args[0]
+	}
+	return ""
+}
+
+func turnText(turn string) string {
+	if turn == "agent" {
+		return "エージェントの番"
+	}
+	return "ユーザーの番"
+}
+
+func stateText(state string) string {
+	switch state {
+	case "published":
+		return "PR を出した"
+	case "closed":
+		return "閉じた"
+	}
+	return "開いている"
+}
+
+func threadStateText(state string) string {
+	switch state {
+	case "addressed":
+		return "対応済み"
+	case "resolved":
+		return "解決"
+	}
+	return "未解決"
+}

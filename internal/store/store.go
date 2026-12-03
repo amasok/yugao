@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"modernc.org/sqlite"
@@ -23,6 +24,9 @@ import (
 type Store struct {
 	db   *sql.DB
 	path string // the database file
+
+	dvMu   sync.Mutex
+	dvConn *sql.Conn // the connection DataVersion reads on (data_version is per connection)
 }
 
 // ErrNewerSchema reports that the local store uses a newer schema version than this build supports.
@@ -40,7 +44,11 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	f.Close()
+	return openFile(ctx, path)
+}
 
+// openFile opens the database file at path (which exists) and migrates it.
+func openFile(ctx context.Context, path string) (*Store, error) {
 	// _txlock=immediate: a transaction begun for writing takes the write lock at BEGIN,
 	// waiting for it under busy_timeout. Begun deferred, it would take the lock only at its
 	// first write, and when another connection (another process: TUI, MCP server, CLI) had
@@ -60,7 +68,15 @@ func Open(ctx context.Context, path string) (*Store, error) {
 }
 
 // Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.dvMu.Lock()
+	if s.dvConn != nil {
+		s.dvConn.Close()
+		s.dvConn = nil
+	}
+	s.dvMu.Unlock()
+	return s.db.Close()
+}
 
 // Path is the database file.
 func (s *Store) Path() string { return s.path }

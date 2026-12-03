@@ -3,14 +3,14 @@
 設計のレビューと、ユーザーの確認のあとに実装する。土台 (段 0、別の PR) のあとに、design.md 1 章の段に分け、どの段も 1 つの PR (大きければ 2 つ) で `go build ./... && go vet ./... && go test -race ./...` が通る単位にする。git は一時ディレクトリのリポジトリ、GitHub は偽の GraphQL でテストし、本物の GitHub には design.md 10 章の決まりのときだけ書く。
 
 ## 1. ローカルレビューの核 (段 1)
-- [ ] 1.1 `domain/actor`: `Actor` (`user:tui`・`agent:cli`・`agent:mcp:<名前>`)、名前の洗い方、`Can(op)` の表 (ADR 0101)
-- [ ] 1.2 `domain/review`: `Change` (番の移り方・状態)・`Thread` (状態の移り方)・`Comment` (下書きと sent_local)・`Round`・上限 (design.md 8 章)。`domain/anchor`: `Anchor`・`Side`・`Hunk`・`Validate` (差分の中の行か)
-- [ ] 1.3 store: 置き場所 (`git rev-parse --path-format=absolute --git-common-dir` の実体のパスの下の `yugao/`、0700・0600、シンボリックリンクと持ち主と権限の確かめ、bare を断る、共通ディレクトリの持ち主と書き込み権、開いたあとの `os.SameFile`、git の環境変数を外す、`repo_meta` は最初の 1 回だけ書く。ADR 0106)。移行: `repo_meta`・`changes` (`start_oid`、`open`・`published` の一意の索引)・`rounds`・`threads`・`comments`・`fix_links` (design.md 2 章)。`data_version` を読む口。termsafe のドライバー (asagao から)
-- [ ] 1.4 `gitrepo`: 共通ディレクトリを `--git-dir` で呼ぶ、`Head` (`refs/heads/<head>`)・`MergeBase` (remote 追跡の base)・`Diff` (解析・50 MiB の上限・`--no-ext-diff --no-textconv`)・ref の検査 (termsafe で変わる名前を断る)・既定のブランチ・リポジトリの識別 (remote の URL → `owner/name`)
-- [ ] 1.5 app `Review`: `StartReview` (`head` の引数)・`AddComment`・`Reply`・`EditDraft`・`DeleteDraft`・`HandOff` (`needs_agent` の条件)・`TakeBack`・`RequestReview`・`Resolve`・`Reopen`・`Close`・`UpdateDescription`。`Query`: 一覧・概要・スレッド・差分
-- [ ] 1.6 CLI: `review start|list|show|describe|request`・`thread list|comment|reply`・`diff` (`--json`、書き手は `agent:cli`)
-- [ ] 1.6b CLAUDE.md の store の場所の記述 (`~/.local/share/yugao/store.db`) を、`<git の共通ディレクトリ>/yugao/yugao.db` に直す (テストは一時ディレクトリのリポジトリだけを使う)
-- [ ] 1.7 テスト: store の置き場所 (worktree で同じ store・submodule で別の store・bare を断る・`yugao/` がシンボリックリンクのとき・権限が広いとき・持ち主が違うとき・共通ディレクトリをグループが書けるとき・`GIT_DIR` があるとき・worktree の中で head を省いたとき)、 書き手の表 (全ユースケース × 書き手 3 種)、番と状態の移り方、下書きがエージェントの読み取りに出ないこと、位置の検証、攻撃 (本文・ref・id)
+- [x] 1.1 `domain/actor`: `Actor` (`user:tui`・`agent:cli`・`agent:mcp:<名前>`)、名前の洗い方、`Can(op)` の表 (ADR 0101)
+- [x] 1.2 `domain/review`: `Change` (番の移り方・状態)・`Thread` (状態の移り方)・`Comment` (下書きと sent_local)・`Round`・上限 (design.md 8 章)。`domain/anchor`: `Anchor`・`Side`・`Hunk`・`Validate` (差分の中の行か)
+- [x] 1.3 store: 置き場所 (`git rev-parse --path-format=absolute --git-common-dir` の実体のパスの下の `yugao/`、0700・0600、シンボリックリンクと持ち主と権限の確かめ、bare を断る、共通ディレクトリの持ち主と書き込み権、開いたあとの `os.SameFile`、git の環境変数を外す、`repo_meta` は最初の 1 回だけ書く。ADR 0106)。移行: `repo_meta`・`changes` (`start_oid`、`open`・`published` の一意の索引)・`rounds`・`threads`・`comments`・`fix_links` (design.md 2 章)。`data_version` を読む口。termsafe のドライバー (asagao から)
+- [x] 1.4 `gitrepo`: 共通ディレクトリを `--git-dir` で呼ぶ、`Head` (`refs/heads/<head>`)・`MergeBase` (remote 追跡の base)・`Diff` (解析・50 MiB の上限・`--no-ext-diff --no-textconv`)・ref の検査 (termsafe で変わる名前を断る)・既定のブランチ・リポジトリの識別 (remote の URL → `owner/name`)
+- [x] 1.5 app `Review`: `StartReview` (`head` の引数)・`AddComment`・`Reply`・`EditDraft`・`DeleteDraft`・`HandOff` (`needs_agent` の条件)・`TakeBack`・`RequestReview`・`Resolve`・`Reopen`・`Close`・`UpdateDescription`。`Query`: 一覧・概要・スレッド・差分
+- [x] 1.6 CLI: `review start|list|show|describe|request`・`thread list|comment|reply`・`diff` (`--json`、書き手は `agent:cli`)
+- [x] 1.6b CLAUDE.md の store の場所の記述 (`~/.local/share/yugao/store.db`) を、`<git の共通ディレクトリ>/yugao/yugao.db` に直す (テストは一時ディレクトリのリポジトリだけを使う)
+- [x] 1.7 テスト: store の置き場所 (worktree で同じ store・submodule で別の store・bare を断る・`yugao/` がシンボリックリンクのとき・権限が広いとき・持ち主が違うとき・共通ディレクトリをグループが書けるとき・`GIT_DIR` があるとき・worktree の中で head を省いたとき)、 書き手の表 (全ユースケース × 書き手 3 種)、番と状態の移り方、下書きがエージェントの読み取りに出ないこと、位置の検証、攻撃 (本文・ref・id)
 
 ## 2. 位置の当て直しと修正コミット (段 2)
 - [ ] 2.1 `anchor.Map` と outdated (ADR 0105)。表のテスト (範囲の端・hunk の端・消しただけ・改名・削除・LEFT と merge-base の移動・戻らない)

@@ -1,0 +1,13 @@
+//go:build windows
+
+package store
+
+import "io/fs"
+
+// ownedByMe is always true on Windows, which has no owner in the file's mode (the store's
+// folder is under the user's own repository).
+func ownedByMe(fs.FileInfo) bool { return true }
+
+// checkPerms is false on Windows, where the mode's permission bits say nothing of who may
+// write.
+const checkPerms = false
