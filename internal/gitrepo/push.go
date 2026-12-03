@@ -164,8 +164,12 @@ func checkRewrites(ctx context.Context, dir, url string) error {
 		return err
 	}
 	for _, entry := range strings.Split(out, "\x00") {
-		_, value, ok := strings.Cut(entry, "\n")
-		if ok && value != "" && len(value) <= len(url) && strings.EqualFold(url[:len(value)], value) {
+		if entry == "" {
+			continue
+		}
+		// A rule with an empty value (or none) matches every URL: git compares prefixes.
+		_, value, _ := strings.Cut(entry, "\n")
+		if len(value) <= len(url) && strings.EqualFold(url[:len(value)], value) {
 			return fmt.Errorf("%w: a url.*.insteadOf rule of git's configuration rewrites %s", ErrNotTheRepository, clipMsg(redactURL(url)))
 		}
 	}

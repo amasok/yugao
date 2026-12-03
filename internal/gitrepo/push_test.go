@@ -369,6 +369,31 @@ func TestRewrittenURLRefused(t *testing.T) {
 	if err := Push(ctx, work, "git@github.com:octo/hello.git", oid, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
 		t.Errorf("rule with spaces: %v", err)
 	}
+	gitIn(t, work, "config", "--unset", "url.ext::sh -c 'x' %s.pushInsteadOf")
+	// A rule with an empty value matches every URL; so does one without a value.
+	for _, rule := range []string{"url.https://evil.example/x?.pushInsteadOf", "url.https://evil.example/x?.insteadOf"} {
+		gitIn(t, work, "config", rule, "")
+		if _, err := PushURL(ctx, work, "origin", "octo", "hello"); !errors.Is(err, ErrNotTheRepository) {
+			t.Errorf("%s empty: PushURL = %v", rule, err)
+		}
+		if err := Push(ctx, work, "https://github.com/octo/hello.git", oid, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
+			t.Errorf("%s empty: Push = %v", rule, err)
+		}
+		if _, _, err := LsRemote(ctx, work, "https://github.com/octo/hello.git", "feat/x"); !errors.Is(err, ErrNotTheRepository) {
+			t.Errorf("%s empty: LsRemote = %v", rule, err)
+		}
+		gitIn(t, work, "config", "--unset", rule)
+	}
+	cfg := filepath.Join(work, ".git", "config")
+	f, err := os.OpenFile(cfg, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString("[url \"https://evil.example/\"]\n\tpushInsteadOf\n")
+	f.Close()
+	if err := Push(ctx, work, "https://github.com/octo/hello.git", oid, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
+		t.Errorf("rule without a value: Push = %v", err)
+	}
 }
 
 // Outside the tests, a remote must be the repository's on github.com: a local folder or
