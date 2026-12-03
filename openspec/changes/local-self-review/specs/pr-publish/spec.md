@@ -9,12 +9,8 @@ yugao は、GitHub への書き込み (push・PR の作成) を送り出しの�
 - **THEN** 偽の GitHub に mutation が届かず、push の先の bare リポジトリにブランチができない
 
 ### Requirement: 確認の画面
-TUI の確認の画面は、開くときに head を読み直して GitHub の viewer を問い合わせ、viewer・push 先の URL (新しく作るか、進めるか)・base (remote 追跡の ref) とその oid・head とその oid・push するコミットの一覧・draft にするか (`D` で切り替え、既定はしない)・題・本文の全文・未解決のスレッドの数・最後に頼まれたあとのコミット (未レビュー) の数を出す (MUST)。つながらない、`gh` がない、ログインしていない、push 先の URL が最初に `start_review` したときに記録したリポジトリの `owner/name` を指さない、base の remote 追跡の ref がない、番がエージェントのとき、終わっていない送り出しの操作があるとき (`held`・`failed` の操作から「承認し直す」で開くときで、`pending`・`sending` の操作がないときを除く)、PR を出したあとのときは、理由を出して画面を開かない。
+TUI の確認の画面は、開くときに head を読み直して GitHub の viewer を問い合わせ、viewer・push 先の URL (新しく作るか、進めるか)・base (remote 追跡の ref) とその oid・head とその oid・push するコミットの一覧・draft にするか (`D` で切り替え、既定はしない)・題・本文の全文・未解決のスレッドの数・最後に頼まれたあとのコミット (未レビュー) の数を出す (MUST)。
 根拠: 実装で書く (design.md 3.7)
-
-#### Scenario: gh にログインしていない
-- **WHEN** `gh auth token` が失敗する状態で、概要で `P` を押す
-- **THEN** 「GitHub にログインしていません。`gh auth login` を実行してください」と出し、確認の画面を開かない
 
 #### Scenario: draft にして出す
 - **WHEN** 確認の画面で `D` を押してから `y` を押す
@@ -27,6 +23,18 @@ TUI の確認の画面は、開くときに head を読み直して GitHub の v
 #### Scenario: 未解決のスレッドがある
 - **WHEN** 未解決のスレッドが 1 件ある状態で、確認の画面を開く
 - **THEN** 「未解決のスレッドが 1 件あります (ローカルにだけ残り、PR には載りません)」と出て、承認はできる
+
+### Requirement: 確認の画面を開かないとき
+TUI は、つながらない、`gh` がない・ログインしていない、push 先の URL が最初に `start_review` したときに記録した `owner/name` を指さない、base の remote 追跡の ref がない、番がエージェント、PR を出したあと、のどれかのときは、理由を出して確認の画面を開かない (MUST)。終わっていない送り出しの操作があるときも開かない。ただし `held`・`failed` の操作から「承認し直す」で開くときは、`pending`・`sending` の操作がなければ開く。
+根拠: 実装で書く (design.md 3.7・7.2)
+
+#### Scenario: gh にログインしていない
+- **WHEN** `gh auth token` が失敗する状態で、概要で `P` を押す
+- **THEN** 「GitHub にログインしていません。`gh auth login` を実行してください」と出し、確認の画面を開かない
+
+#### Scenario: remote が始めたときと違う
+- **WHEN** `start_review` のあとに `git remote set-url origin` で別の `owner/name` を指すようにして、概要で `P` を押す
+- **THEN** 「remote が始めたときと違います」と出し、確認の画面を開かない
 
 ### Requirement: 承認は内容に結ぶ
 yugao は、確認の画面に出した値 (リポジトリ・push 先の URL・base のブランチと oid・head のブランチと oid・題・本文・draft・viewer) を承認に渡し、承認のトランザクションでそれらを今の DB と git の値と比べ、違えば積まずに画面を出し直す (MUST)。積むときはその値の指紋を記録し、送る直前に今の git (`rev-parse`・`remote get-url --push`) と DB から作り直した指紋と違えば送らずに `held` にする。送るときの viewer が承認したときと違うときも `held` にする。`held` の操作は、ユーザーが承認し直すか捨てるまで送らない。

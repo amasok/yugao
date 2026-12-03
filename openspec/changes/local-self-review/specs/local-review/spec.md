@@ -161,7 +161,7 @@ yugao は、変更の head と merge-base を、store のある共通ディレ�
 - **THEN** 最初の読み直しは A を書かず、変更の `head_oid` は B のまま
 
 ### Requirement: store の置き場所
-yugao は、レビューのデータを `git rev-parse --path-format=absolute --git-common-dir` の実体のパスの下の `yugao/yugao.db` に置き、`yugao/` と `yugao/backups/` を 0700、`yugao.db`・`-wal`・`-shm`・ロック・写しのファイルを 0600 で作る (MUST)。git を呼ぶときは `GIT_DIR`・`GIT_COMMON_DIR`・`GIT_WORK_TREE`・`GIT_NAMESPACE` などの環境変数を外す。次のときは開かずに理由を出す: 共通ディレクトリの持ち主が今の利用者でないか、グループかほかの人が書ける (`mode & 0022 != 0`)、`yugao/` がシンボリックリンクか持ち主が違うか `mode & 0077 != 0`、`yugao.db` がシンボリックリンクか普通のファイルでないか持ち主が違う、bare リポジトリ (bare に worktree をつないだ構成も含む)。開いたあとにもう一度確かめ、開く前と同じものでなければ閉じて断る。同じリポジトリの worktree は同じ store を使い、submodule はそれ自身の共通ディレクトリの store を使う。
+yugao は、レビューのデータを `git rev-parse --path-format=absolute --git-common-dir` の実体のパスの下の `yugao/yugao.db` に置き、`yugao/` と `yugao/backups/` を 0700、`yugao.db`・`-wal`・`-shm`・ロック・写しのファイルを 0600 で作る (MUST)。git を呼ぶときは `GIT_DIR`・`GIT_COMMON_DIR`・`GIT_WORK_TREE`・`GIT_NAMESPACE` などの環境変数を外す。同じリポジトリの worktree は同じ store を使い、submodule はそれ自身の共通ディレクトリの store を使う。
 根拠: 実装で書く (ADR 0106)
 
 #### Scenario: worktree で同じ store
@@ -171,6 +171,10 @@ yugao は、レビューのデータを `git rev-parse --path-format=absolute --
 #### Scenario: エージェントの環境に GIT_DIR がある
 - **WHEN** 環境変数 `GIT_DIR` に別のリポジトリの `.git` を入れて、リポジトリ A のディレクトリで `yugao review list --json` を実行する
 - **THEN** リポジトリ A の store の変更が出て、別のリポジトリに `yugao/` はできない
+
+### Requirement: store を開く前の確かめ
+yugao は、store を開く前に、共通ディレクトリ・`yugao/`・`yugao.db` の種類 (シンボリックリンクでないこと)・持ち主 (今の利用者)・権限 (共通ディレクトリは `mode & 0022 == 0`、`yugao/` は `mode & 0077 == 0`) を確かめ、bare リポジトリ (worktree をつないだものを含む) かどうかを確かめ、合わなければ開かずに理由を出す (MUST)。開いたあとにもう一度確かめ、開く前と同じものでなければ閉じて断る。
+根拠: 実装で書く (ADR 0106)
 
 #### Scenario: 権限が広い
 - **WHEN** `.git/yugao` の権限が 0755 の状態で `yugao` を起動する
