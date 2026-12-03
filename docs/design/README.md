@@ -18,16 +18,14 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [0003](adr/0003-layers-and-dependency-direction.md) | 入り口・アプリ・ドメイン・adapter の 4 層にし、依存の向きは go list のテストで守る |
 | [0004](adr/0004-external-libraries-in-adapters.md) | 外部ライブラリは adapter と入り口と組み立てにだけ置き、ドメインとアプリは標準ライブラリだけにする |
 | [0005](adr/0005-application-use-cases.md) | 入り口は app のユースケースを通して書き込み・読み取りをし、ユースケースは app で定義したポートで adapter を受ける |
-| 0100 | レビューはローカルで行い、GitHub への書き込みはユーザーの承認のあと送り出し (outbox) からだけ行う |
-| 0101 | 書き手は入り口が決め (TUI は user:tui、CLI は agent:cli、MCP は agent:mcp:<名前>)、承認・解決・送り出しはユーザー (TUI) だけができる |
-| 0102 | 1 指摘 1 コミットは、修正を積んで trailer (Yugao-Thread:) で結び、公開した履歴は書き換えない (force push しない) |
-| 0103 | GitHub には GraphQL だけで届き、差分は手元の git で作り、pending review は使わない |
-| 0104 | エージェントとは番の受け渡しで往復し、MCP と CLI に同じ道具を同じ形で出す |
-| 0105 | コードの位置は GitHub の review comment と同じ形にし、head が変わったら行を写して outdated を決める |
-| 0106 | レビューのデータは利用者ごとに 1 つの SQLite に置き、リポジトリを横断して読めるようにする |
-| 0107 | Markdown のファイルのプレビューではブロックの単位でコメントし、元の行の範囲に写す |
-
-0100〜0107 は設計のブランチで書いている。取り込むときに、ファイルへのリンクを付ける (番号が変わったらここも直す)。
+| [0100](adr/0100-local-first-approval-gate.md) | レビューはローカルで行い、GitHub への書き込みはユーザーの承認のあと送り出し (outbox) からだけ行う |
+| [0101](adr/0101-actor-by-entry-point.md) | 書き手は入り口が決め (TUI は user:tui、CLI は agent:cli、MCP は agent:mcp:<名前>)、承認・解決・送り出しはユーザー (TUI) だけができる |
+| [0102](adr/0102-one-fix-one-commit.md) | 1 指摘 1 コミットは、修正を積んで trailer (Yugao-Thread:) で結び、公開した履歴は書き換えない (force push しない) |
+| [0103](adr/0103-github-api.md) | GitHub には GraphQL だけで届き、差分は手元の git で作り、pending review は使わない |
+| [0104](adr/0104-agent-interface.md) | エージェントとは番の受け渡しで往復し、MCP と CLI に同じ道具を同じ形で出す |
+| [0105](adr/0105-anchor-and-outdated.md) | コードの位置は GitHub の review comment と同じ形にし、head が変わったら行を写して outdated を決める |
+| [0106](adr/0106-local-store.md) | レビューのデータはリポジトリごとに、git の共通ディレクトリの下の SQLite に置く |
+| [0107](adr/0107-markdown-preview-anchor.md) | Markdown のファイルのプレビューではブロックの単位でコメントし、元の行の範囲に写す |
 
 ## 仕様 (OpenSpec)
 
