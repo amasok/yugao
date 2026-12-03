@@ -22,11 +22,14 @@ const (
 	layerDomain  layer = "domain"  // the standard library (not os, net...) and other domain packages
 	layerApp     layer = "app"     // domain, shared types, common
 	layerAdapter layer = "adapter" // domain, shared types, common, its own external modules
-	layerEntry   layer = "entry"   // app, domain, shared types, common, entryAdapters
-	layerWire    layer = "wire"    // anything but the tests' packages
-	layerShared  layer = "shared"  // types only (settings): domain, other shared types, common
-	layerCommon  layer = "common"  // termsafe, xdg: the standard library only
-	layerTest    layer = "test"    // packages with only tests: nothing may import them
+	layerEntry   layer = "entry"   // app, domain, shared types, common, entry common, entryAdapters
+	// What the entry points share (mdrender): domain, shared types, common and its own
+	// external modules. Only the entry points and the wiring import it.
+	layerEntryCommon layer = "entrycommon"
+	layerWire        layer = "wire"   // anything but the tests' packages
+	layerShared      layer = "shared" // types only (settings): domain, other shared types, common
+	layerCommon      layer = "common" // termsafe, xdg: the standard library only
+	layerTest        layer = "test"   // packages with only tests: nothing may import them
 	// testguard and testsupport/... (the fake services): the standard library and other
 	// test support packages only, imported by tests and by nothing else.
 	layerTestSupport layer = "testsupport"
@@ -55,6 +58,8 @@ var layers = map[string]layer{
 	"internal/cli":       layerEntry,
 	"internal/mcpserver": layerEntry,
 
+	"internal/mdrender": layerEntryCommon,
+
 	"internal/wire": layerWire,
 	"cmd/yugao":     layerWire,
 
@@ -76,6 +81,8 @@ var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
 	"github.com/pelletier/go-toml/v2": {"internal/config"},
 	"github.com/spf13/cobra":          {"cmd/yugao", "internal/cli"},
+	"charm.land/glamour/v2":           {"internal/mdrender"},
+	"github.com/yuin/goldmark":        {"internal/mdrender"},
 }
 
 // domainForbidden are the standard library packages (and those below them) the domain may
