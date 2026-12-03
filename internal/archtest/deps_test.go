@@ -42,8 +42,8 @@ func TestTablesFollowTheRules(t *testing.T) {
 	for mod, pkgs := range external {
 		for _, p := range pkgs {
 			l, ok := layerOf(p)
-			if !ok || (l != layerAdapter && l != layerEntry && l != layerWire) {
-				problems = append(problems, fmt.Sprintf("external[%s] lets %s (layer %q) use it: only adapters, entry points and the wiring may", mod, p, l))
+			if !ok || (l != layerAdapter && l != layerEntry && l != layerEntryCommon && l != layerWire) {
+				problems = append(problems, fmt.Sprintf("external[%s] lets %s (layer %q) use it: only adapters, entry points (and what they share) and the wiring may", mod, p, l))
 			}
 		}
 	}
@@ -157,11 +157,12 @@ func importRule(from, imp string, std bool) string {
 		layerDomain:      {layerDomain},
 		layerApp:         {layerApp, layerDomain, layerShared, layerCommon},
 		layerAdapter:     {layerDomain, layerShared, layerCommon},
-		layerEntry:       {layerApp, layerDomain, layerShared, layerCommon},
+		layerEntry:       {layerApp, layerDomain, layerShared, layerCommon, layerEntryCommon},
+		layerEntryCommon: {layerDomain, layerShared, layerCommon},
 		layerShared:      {layerDomain, layerShared, layerCommon},
 		layerCommon:      {},
 		layerTestSupport: {layerTestSupport},
-		layerWire:        {layerDomain, layerApp, layerAdapter, layerEntry, layerShared, layerCommon, layerWire},
+		layerWire:        {layerDomain, layerApp, layerAdapter, layerEntry, layerEntryCommon, layerShared, layerCommon, layerWire},
 	}
 	if fl == layerEntry && entryAdapters[to] {
 		return ""

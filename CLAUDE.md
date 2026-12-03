@@ -14,6 +14,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/gitrepo` | git のコマンドを動かす。入り口は `os/exec` で git を直接動かさない (`archtest`) |
 | `internal/browser` | URL (https だけ) をブラウザで開く |
 | `internal/config` / `internal/settings` | 設定ファイル (`$XDG_CONFIG_HOME/yugao/config.toml`) の読み込みと、設定の型 |
+| `internal/mdrender` | Markdown を glamour で描く (描く前後の termsafe と SGR 以外のエスケープの除去、リンクは `文字 ⟨URL⟩`、上限、同時に 1 つ) と、ファイルのプレビューのブロック (`Blocks`)。入り口の共通の層 |
 | `internal/termsafe` | 端末の制御文字・向きを変える文字・タグ文字を取り除く |
 | `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ)。テストの中では本物のフォルダを返さない |
 | `internal/archtest` / `internal/testguard` | 層と依存の向き・`TestMain` 隔離の自動検証 |

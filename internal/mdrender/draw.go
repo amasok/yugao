@@ -1,0 +1,240 @@
+package mdrender
+
+import (
+	"bytes"
+	"html"
+	"strings"
+	"sync"
+
+	"charm.land/glamour/v2/ansi"
+	glamourstyles "charm.land/glamour/v2/styles"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	east "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/renderer"
+	gtext "github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
+
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// newParser is the Markdown parser of both the drawing and Blocks: CommonMark with GitHub's
+// tables, strikethrough, task lists and bare links.
+func newParser() parser.Parser {
+	return goldmark.New(goldmark.WithExtensions(
+		extension.Table,
+		extension.Strikethrough,
+		extension.TaskList,
+		extension.Linkify,
+	)).Parser()
+}
+
+var (
+	stylesOnce             sync.Once
+	darkStyle, lightStyles ansi.StyleConfig
+)
+
+// styleFor is the fixed style of theme: glamour's own dark or light style with no margin
+// and no code coloring. Nothing is read from the environment or from files.
+func styleFor(theme Theme) ansi.StyleConfig {
+	stylesOnce.Do(func() {
+		darkStyle = fixStyle(glamourstyles.DarkStyleConfig)
+		lightStyles = fixStyle(glamourstyles.LightStyleConfig)
+	})
+	if theme == Light {
+		return lightStyles
+	}
+	return darkStyle
+}
+
+func fixStyle(s ansi.StyleConfig) ansi.StyleConfig {
+	zero := uint(0)
+	s.Document.Margin = &zero // the screens draw their own frame
+	s.Document.BlockPrefix, s.Document.BlockSuffix = "", ""
+	s.CodeBlock.Chroma = nil // no chroma: code is drawn as plain text
+	s.CodeBlock.Theme = ""
+	return s
+}
+
+// draw draws text (already through termsafe) with glamour. It is the slow part, run by the
+// one drawing goroutine.
+func draw(text string, width int, theme Theme) Result {
+	if opensDeeper(text, MaxNesting) { // before parsing: opening many on one line is slow to parse
+		return Result{Text: text, Reason: TooDeep}
+	}
+	src := []byte(text)
+	doc := newParser().Parse(gtext.NewReader(src))
+	if tooDeep(doc) {
+		return Result{Text: text, Reason: TooDeep}
+	}
+	ext := makeSafe(doc, src)
+	r := renderer.NewRenderer(renderer.WithNodeRenderers(
+		util.Prioritized(ansi.NewRenderer(ansi.Options{WordWrap: width, Styles: styleFor(theme)}), 1000),
+	))
+	var buf bytes.Buffer
+	if err := r.Render(&buf, ext, doc); err != nil {
+		return Result{Text: text, Reason: Failed}
+	}
+	return Result{Text: sgrOnly(strings.Trim(buf.String(), "\n")), Reason: Rendered}
+}
+
+// tooDeep reports whether lists and quotes nest deeper than MaxNesting, or the tree is deeper
+// than maxTreeDepth. It stops looking at that depth, so it does not recurse far itself.
+func tooDeep(doc ast.Node) bool {
+	var visit func(n ast.Node, depth, nesting int) bool
+	visit = func(n ast.Node, depth, nesting int) bool {
+		if k := n.Kind(); k == ast.KindList || k == ast.KindBlockquote {
+			nesting++
+		}
+		if nesting > MaxNesting || depth > maxTreeDepth {
+			return true
+		}
+		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+			if visit(c, depth+1, nesting) {
+				return true
+			}
+		}
+		return false
+	}
+	return visit(doc, 0, 0)
+}
+
+// drawnKinds are the nodes glamour draws that may stay in the tree as they are. glamour
+// prints a warning to stdout (the TUI's screen) for a kind it does not know, so any other
+// node is turned into text or removed by makeSafe.
+var drawnKinds = map[ast.NodeKind]bool{
+	ast.KindDocument:        true,
+	ast.KindParagraph:       true,
+	ast.KindHeading:         true,
+	ast.KindThematicBreak:   true,
+	ast.KindCodeBlock:       true,
+	ast.KindFencedCodeBlock: true,
+	ast.KindBlockquote:      true,
+	ast.KindList:            true,
+	ast.KindListItem:        true,
+	ast.KindTextBlock:       true,
+	ast.KindText:            true,
+	ast.KindCodeSpan:        true,
+	ast.KindEmphasis:        true,
+	east.KindTable:          true,
+	east.KindTableHeader:    true,
+	east.KindTableRow:       true,
+	east.KindTableCell:      true,
+	east.KindTaskCheckBox:   true,
+	east.KindStrikethrough:  true,
+}
+
+// extSource is the source with text added after it, for the text nodes makeSafe makes.
+type extSource struct{ buf []byte }
+
+// text returns a text node that glamour draws as s. glamour unescapes HTML entities in text,
+// so & is written as &amp;.
+func (e *extSource) text(s string) *ast.Text {
+	start := len(e.buf)
+	e.buf = append(e.buf, strings.ReplaceAll(s, "&", "&amp;")...)
+	return ast.NewTextSegment(gtext.NewSegment(start, len(e.buf)))
+}
+
+// makeSafe rewrites the tree so that glamour shows every link's URL, fetches and links
+// nothing, shows raw HTML as text, and cannot be made to write a control character through
+// an HTML entity (&#27; is ESC). It returns the source to draw the tree with.
+func makeSafe(doc ast.Node, src []byte) []byte {
+	ext := &extSource{buf: src[:len(src):len(src)]}
+	var nodes []ast.Node
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if entering {
+			nodes = append(nodes, n)
+		}
+		return ast.WalkContinue, nil
+	})
+	for _, n := range nodes {
+		parent := n.Parent()
+		switch v := n.(type) {
+		case *ast.Text:
+			// glamour unescapes entities in text and code spans: unescape here, clean, and
+			// escape & again so that glamour gets back exactly the clean text.
+			if seg := v.Segment.Value(src); bytes.IndexByte(seg, '&') >= 0 {
+				t := ext.text(termsafe.String(html.UnescapeString(string(seg))))
+				v.Segment = t.Segment
+			}
+		case *ast.Link:
+			if parent == nil {
+				continue
+			}
+			label := "⟨" + clipURL(string(v.Destination)) + "⟩"
+			if v.HasChildren() {
+				label = " " + label
+			}
+			for c := v.FirstChild(); c != nil; {
+				next := c.NextSibling()
+				parent.InsertBefore(parent, v, c)
+				c = next
+			}
+			parent.ReplaceChild(parent, v, ext.text(label))
+		case *ast.Image:
+			if parent == nil {
+				continue
+			}
+			alt := strings.Join(strings.Fields(plainText(v, src)), " ")
+			parent.ReplaceChild(parent, v, ext.text("[画像: "+alt+"] ⟨"+clipURL(string(v.Destination))+"⟩"))
+		case *ast.AutoLink:
+			if parent == nil {
+				continue
+			}
+			parent.ReplaceChild(parent, v, ext.text(termsafe.String(string(v.Label(src)))))
+		case *ast.RawHTML:
+			if parent == nil {
+				continue
+			}
+			var b strings.Builder
+			for i := 0; i < v.Segments.Len(); i++ {
+				seg := v.Segments.At(i)
+				b.Write(seg.Value(src))
+			}
+			parent.ReplaceChild(parent, v, ext.text(b.String()))
+		case *ast.HTMLBlock:
+			if parent == nil {
+				continue
+			}
+			code := ast.NewCodeBlock()
+			lines := v.Lines()
+			for i := 0; i < lines.Len(); i++ {
+				code.Lines().Append(lines.At(i))
+			}
+			if v.HasClosure() {
+				code.Lines().Append(v.ClosureLine)
+			}
+			parent.ReplaceChild(parent, v, code)
+		default:
+			if !drawnKinds[n.Kind()] && parent != nil {
+				parent.RemoveChild(parent, n)
+			}
+		}
+	}
+	return ext.buf
+}
+
+// plainText is the text of n's children, unescaped and through termsafe.
+func plainText(n ast.Node, src []byte) string {
+	var b strings.Builder
+	var visit func(ast.Node)
+	visit = func(n ast.Node) {
+		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+			switch v := c.(type) {
+			case *ast.Text:
+				b.WriteString(html.UnescapeString(string(v.Segment.Value(src))))
+				if v.SoftLineBreak() || v.HardLineBreak() {
+					b.WriteByte(' ')
+				}
+			case *ast.String:
+				b.Write(v.Value)
+			default:
+				visit(c)
+			}
+		}
+	}
+	visit(n)
+	return termsafe.String(b.String())
+}

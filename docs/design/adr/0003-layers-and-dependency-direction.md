@@ -16,7 +16,8 @@ yugao は TUI・CLI・MCP の 3 つの入り口を持つ。層を決めずに作
    | ドメイン | `internal/domain/...` | 標準ライブラリ (ファイル・ネットワーク・プロセス・乱数を除く)、ほかのドメイン |
    | アプリ | `internal/app` | ドメイン、共有の型、共通 |
    | adapter | `internal/store`・`internal/github`・`internal/gitrepo`・`internal/browser`・`internal/config` | ドメイン、共有の型、共通、自分に許された外部ライブラリ (ADR 0004) |
-   | 入り口 | `internal/tui`・`internal/cli`・`internal/mcpserver` | アプリ、ドメイン、共有の型、共通、`browser` だけの adapter |
+   | 入り口 | `internal/tui`・`internal/cli`・`internal/mcpserver` | アプリ、ドメイン、共有の型、共通、入り口の共通、`browser` だけの adapter |
+   | 入り口の共通 | `internal/mdrender` | ドメイン、共有の型、共通、自分に許された外部ライブラリ (ADR 0004)。入り口と組み立てだけが import する |
    | 共有の型 | `internal/settings` | ドメイン、ほかの共有の型、共通 |
    | 共通 | `internal/termsafe`・`internal/xdg` | 標準ライブラリだけ |
    | 組み立て | `cmd/yugao`・`internal/wire` | テスト用を除くすべて |
@@ -24,7 +25,7 @@ yugao は TUI・CLI・MCP の 3 つの入り口を持つ。層を決めずに作
 
 2. 依存してよい向きは、入り口 → アプリ → ドメイン、adapter → ドメイン。アプリが使う外部のもの (ローカルの store、GitHub、git、時計) は、**アプリの側で定義したインターフェース (ポート)** で受ける (ADR 0005)。Go の習慣どおり、インターフェースは使う側に置く。
 3. 入り口は store・github・gitrepo・config を import しない。組み立て (`internal/wire`、`cmd/yugao`) が adapter を作り、ユースケースに渡したものを入り口に渡す。入り口はコマンドを `os/exec` で直に動かさない (git は `gitrepo`、ブラウザは `browser` を通す)。
-4. 入り口同士は import しない。共通の処理はアプリか共有の型に置く。
+4. 入り口同士は import しない。共通の処理はアプリか共有の型、表示の部品 (Markdown の描き方など) は入り口の共通に置く。
 5. 層の表と決まりは `internal/archtest/rules_test.go` に置き、`go test ./...` の中で確かめる。方法は `docs/design/dependency-rules.md`。新しいパッケージを作ったら表に足す。表にないパッケージがあるとテストが落ちる。
 
 ## 結果
