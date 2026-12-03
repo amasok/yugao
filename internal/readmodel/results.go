@@ -1,0 +1,71 @@
+package readmodel
+
+// The results of the operations, the same for the CLI's --json and the MCP tools of the
+// same names (design.md 6 章).
+
+// ChangeResult is the result of start_review (review start).
+type ChangeResult struct {
+	Change     ChangeSummary `json:"change"`
+	NextAction string        `json:"next_action"`
+}
+
+// DetailResult is the result of get_review (review show).
+type DetailResult struct {
+	Change     ChangeDetail `json:"change"`
+	NextAction string       `json:"next_action"`
+}
+
+// ChangesResult is the result of review list.
+type ChangesResult struct {
+	Changes []ChangeSummary `json:"changes"`
+}
+
+// DescribeResult is the result of update_description (review describe).
+type DescribeResult struct {
+	Change ChangeSummary `json:"change"`
+}
+
+// RequestResult is the result of request_review (review request).
+type RequestResult struct {
+	Change     ChangeSummary `json:"change"`
+	Warnings   []string      `json:"warnings"`
+	NextAction string        `json:"next_action"`
+}
+
+// ThreadsResult is the result of list_threads (thread list).
+type ThreadsResult struct {
+	Threads []Thread `json:"threads"`
+}
+
+// ThreadResult is the result of add_comment (thread comment).
+type ThreadResult struct {
+	Thread Thread `json:"thread"`
+}
+
+// CommentResult is the result of reply (thread reply).
+type CommentResult struct {
+	Comment Comment `json:"comment"`
+}
+
+// AddressedResult is the result of mark_addressed.
+type AddressedResult struct {
+	Thread     Thread `json:"thread"`
+	NextAction string `json:"next_action"`
+}
+
+// The statuses of WaitResult.
+const (
+	WaitYourTurn  = "your_turn"
+	WaitTimeout   = "timeout"
+	WaitPublished = "published"
+	WaitClosed    = "closed"
+)
+
+// WaitResult is the result of wait_for_review (review wait). With your_turn, Round is the
+// change's round and Threads are its open and addressed threads the agent may read.
+type WaitResult struct {
+	Status     string   `json:"status"`
+	Round      *int     `json:"round,omitempty"`
+	Threads    []Thread `json:"threads,omitempty"`
+	NextAction string   `json:"next_action"`
+}
