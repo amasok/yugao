@@ -2,7 +2,7 @@
 
 yugao を、言葉と決まりがまとまる単位 (境界づけられたコンテキスト) に分け、その間の関係と、翻訳する場所を書く。仕様 (`openspec/specs/`) はこの単位に合わせて分ける。言葉は [用語集](glossary.md)、1 つのトランザクションで守る決まりは [集約と不変条件](aggregates.md) にある。
 
-パッケージの名前は予定で、層の決まり (入り口・アプリ・ドメイン・adapter、依存の向き) は土台の ADR に従う。ここに書くのは、yugao に固有の分け方だけ。
+パッケージの名前は予定で、層の決まり (入り口・アプリ・ドメイン・adapter、依存の向き) は土台の ADR 0003〜0005 と `internal/archtest` に従う。ここに書くのは、yugao に固有の分け方だけ。土台の層の表にない新しいパッケージの層は、`internal/ghsync` = adapter、`internal/readmodel` = 共有の型、`internal/ui/format`・`internal/mdrender` = 入り口の共通 (入り口だけが import する)。archtest の表に足すのは実装のとき。
 
 ## 一覧
 
@@ -17,7 +17,7 @@ yugao を、言葉と決まりがまとまる単位 (境界づけられたコン
 | **PR の同期** | PR・レビュー・スレッドの取り込み、GitHub のスレッドとローカルのスレッドの対応、取り込みの頻度 | `internal/ghsync` | 2 |
 | **ローカルの保存** | SQLite のファイル、開き方・移行・排他、読み取りモデルへの写し | `internal/store` (表示用の型は `internal/readmodel`) | 1 |
 | **エージェント向け** | MCP の道具、CLI の JSON、待ち受け、信用できない内容の示し方 | `internal/mcpserver`, `internal/cli` | 1 |
-| **表示** (入り口) | TUI の画面とキー、差分の描き方、利用者への知らせ方 | `internal/tui` (日本語の表示名は `internal/ui/format`) | 1 |
+| **表示** (入り口) | TUI の画面とキー、差分の描き方、Markdown の整形とプレビュー、利用者への知らせ方 | `internal/tui` (入り口の共通: 日本語の表示名は `internal/ui/format`、Markdown は `internal/mdrender`) | 1 |
 | 組み立て | store・gitrepo・github のクライアントを作って入り口に渡す | `internal/wire` | 1 |
 | 共通の道具 | 端末の制御文字の除去、置き場所 (XDG)、設定 | `internal/termsafe` (asagao から持ってくる), `internal/xdg`, `internal/config` | 1 |
 

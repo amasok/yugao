@@ -1,6 +1,6 @@
 # 自分のエージェントの実装をローカルでレビューし、承認して PR を出す (第 1 段階)
 
-振る舞いを足す変更 (yugao の最初の機能)。構成を移すだけの変更ではない。土台 (Go の骨組み・CLAUDE.md・openspec の設定・汎用の ADR) の上に作る。全体の設計は `docs/requirements.md` と `docs/design/` (コンテキストマップ・集約・用語集・ADR 0100〜0106・段階の計画) にある。
+振る舞いを足す変更 (yugao の最初の機能)。構成を移すだけの変更ではない。土台 (Go の骨組み・CLAUDE.md・openspec の設定・汎用の ADR 0001〜0005・archtest。別のブランチで作っている) の上に作る。全体の設計は `docs/requirements.md` と `docs/design/` (コンテキストマップ・集約・用語集・ADR 0100〜0107・段階の計画) にある。
 
 ## なぜ
 
@@ -12,6 +12,7 @@
 2. **エージェント向けの入り口** (spec `agent-interface`): `yugao mcp` (stdio) の 10 の道具と、同じ形の JSON を出す CLI。`wait_for_review` で番を待てる。承認・解決・送り出しの道具はない。
 3. **TUI** (spec `review-tui`): 変更の一覧 (リポジトリ横断)・概要・unified の差分・行の選択とコメント・スレッド・番の表示。
 4. **PR を出す** (spec `pr-publish`): TUI の確認の画面でユーザーが承認すると、承認した head の oid を fast-forward で push し、PR を作る。承認は内容の指紋に結び、承認のあとに内容が変われば送らない。送れたか分からないときは本文の末尾の印で照合し、二重に作らない。
+5. **Markdown** (spec `review-tui`): コメント・説明・PR の本文を、見るときは整形 (glamour)、書くときは生の Markdown で切り替えられる。レビューの対象のファイルが Markdown なら、整形したファイル全体のプレビューで読み、変わったブロックにコメントできる (位置は差分と同じ形、ADR 0107)。描くときは、制御文字・端末のハイパーリンク・画像・生の HTML を通さない。
 
 詳しくは design.md。12 章に、ユーザーに決めてもらう点がある。
 
@@ -22,6 +23,7 @@
 - force push・PR を出す前の autosquash の整理 (ADR 0102)。yugao は rebase も merge もしない。
 - fork に push して upstream に PR を出すこと (同じリポジトリのブランチだけ)。
 - 分割表示 (side-by-side) の差分、シンタックスハイライト。
+- Markdown のプレビューの、base の側の表示と前後を並べた表示。リンクを開く操作。画像の表示。
 - CLI・MCP からの承認・送り出し・解決・エージェントに渡す (ADR 0100・0101)。人が CLI をユーザーとして使うこと。
 - エージェントそのもの (LLM の呼び出し) を yugao に入れること。
 - GitHub Enterprise Server、GitLab。

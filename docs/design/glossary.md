@@ -8,6 +8,7 @@
 |---|---|---|
 | リポジトリ | repository / `repo` | レビューするコードの置き場所。GitHub の `owner/name` で識別する。GitHub の remote がないときは、手元の git の共通ディレクトリの絶対パスで識別する |
 | 変更 | change / `review.Change` | レビューの対象のまとまり。リポジトリ・base のブランチ・head のブランチ (または PR の head) を持つ。流れ 1 で作った変更は、PR を出すと同じ変更のまま PR に結び付く |
+| 閉じる | close / `Close` | 変更をやめること。スレッドは残り、同じブランチで始め直せる。ユーザーだけができる |
 | 役割 | role / `Change.Role` | 変更が誰のものか。`mine` (自分のブランチ。流れ 1・2) と `theirs` (他者の PR。流れ 3) |
 | base / head | base / head | 差分の左 (元) と右 (新)。base は base のブランチと head の merge-base のコミット |
 | PR | pull request / `PullRef` | GitHub の pull request。変更に、番号と node id で結び付く |
@@ -25,6 +26,8 @@
 | 解決 | resolve / `ThreadResolved` | スレッドを閉じること。ユーザーだけができる |
 | 対応済み | addressed / `ThreadAddressed` | エージェントが「直した」と示した印。解決ではない。ユーザーが見て解決するか、返信して戻す |
 | 修正コミット | fix commit / `FixLink` | 指摘を直したコミット。コミットメッセージの trailer `Yugao-Thread: <スレッドの id>` か、`mark_addressed` で結ぶ |
+| ブロック | block | Markdown の段落・見出し・リストの項目・コードブロック・表・引用・区切り線。Markdown のファイルのプレビューでコメントを付ける単位 ([ADR 0107](adr/0107-markdown-preview-anchor.md)) |
+| 整形 / 生 | rendered / raw | Markdown を glamour で描いた表示と、元の文字のままの表示。`m` で切り替える |
 | 外部のコメント | external comment / `Comment.External` | GitHub から取り込んだ他者のコメント。信用できない入力として扱う (第 2 段階から) |
 
 ## コードの位置

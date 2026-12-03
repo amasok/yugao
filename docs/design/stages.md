@@ -6,15 +6,16 @@ yugao を 3 つの段階で作る。段階は [要件](../requirements.md) の 3
 
 ## 第 1 段階: 自分のエージェントの実装をローカルでレビューする (流れ 1)
 
-openspec の変更: `local-self-review`。tasks.md の 1〜5 がこの表の 1-1〜1-5 にあたる。
+openspec の変更: `local-self-review`。tasks.md の 1〜6 がこの表の 1-1〜1-6 にあたる。前提として、土台 (段 0: Go の骨組み・CLAUDE.md・openspec の設定・ADR 0001〜0005・archtest) が別の PR で入っていること。
 
 | Issue | 範囲 | 終わったと言える条件 |
 |---|---|---|
-| 1-1 ローカルレビューの核 | `domain/review`・`domain/actor`・`domain/anchor` (位置の検証だけ)、store の移行 (repos・changes・threads・comments・rounds)、`gitrepo` (差分の解析・ブランチと oid・merge-base)、app のユースケース (`StartReview`・`AddComment`・`Reply`・`HandOff`・`RequestReview`・`Resolve`)、CLI (`review`・`thread` のコマンド、`--json`) | CLI だけで、始める → コメント → 渡す → 返信 → 頼む → 解決、が通る。書き手の表のテストが通る |
+| 1-1 ローカルレビューの核 | `domain/review`・`domain/actor`・`domain/anchor` (位置の検証だけ)、store の移行 (repos・changes・threads・comments・rounds)、`gitrepo` (差分の解析・ブランチと oid・merge-base)、app のユースケース (`StartReview`・`AddComment`・`Reply`・`HandOff`・`TakeBack`・`RequestReview`・`Resolve`・`Close`)、CLI (`review`・`thread` のコマンド、`--json`) | CLI だけで、始める → コメント → 渡す → 返信 → 頼む → 解決、が通る。書き手の表のテストが通る |
 | 1-2 位置の当て直しと修正コミット | `anchor.Map` と outdated、`Refresh` (head・merge-base の読み直し、当て直し)、trailer の読み取りと `FixLink`、`mark_addressed`、「前回から」と「修正コミットごと」の差分 | 修正コミットを積むと、スレッドの位置がずれて付き直り、変わった行のスレッドが outdated になる。trailer でスレッドに修正コミットが結ばれる |
 | 1-3 MCP サーバー | `yugao mcp` (stdio)、10 の道具、`wait_for_review`、instructions、出力の上限と termsafe | 偽のクライアントのテストで、道具の一覧・入出力の型・書き手 (`agent:mcp:<名前>`)・承認の道具がないこと、を確かめる |
 | 1-4 TUI | 変更の一覧・概要・差分 (unified)・行の選択とコメント・スレッドの表示・渡す・解決・番の表示・取り戻す | teatest で主な画面の流れが通る。他プロセス (MCP) の書き込みが 1 秒ほどで画面に出る |
 | 1-5 PR を出す (承認の関門と送り出し) | `internal/github` (asagao から持ってくる client と `createPullRequest`・viewer)、`domain/outbox` (指紋・状態・印)、store の outbox の移行、`ghsync` の送る部品 (push → 作成 → 照合)、TUI の確認の画面 | 偽の GitHub と手元の bare リポジトリで、承認 → push → PR の作成、承認のあとの書き換えで `held`、応答が切れたときの照合で二重に作らない、が通る |
+| 1-6 Markdown の整形とプレビュー | `internal/mdrender` (glamour、描く前後の洗い、リンク・画像・HTML の扱い、上限)、コメント・説明・本文の整形と `m` の切り替え、入力欄の `ctrl+p`、Markdown のファイルのプレビュー (ブロックと元の行の範囲、ブロックへのコメント、ADR 0107) | 攻撃のテスト (OSC 8・52、文字と URL の違うリンク、画像、HTML、深い入れ子、大きいファイル) が通り、プレビューで付けたスレッドが差分の画面の同じ行に出る |
 
 ## 第 2 段階: 受けたレビューに対応して merge する (流れ 2)
 
