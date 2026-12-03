@@ -7,8 +7,9 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 1. [用語集](glossary.md) — コード・仕様・Issue で使う言葉
 2. [コンテキストマップ](context-map.md) — まとまりの境界と、翻訳する場所
 3. [集約と不変条件](aggregates.md) — 1 つのトランザクションで守る決まり
-4. [依存の向きを守らせる方法](dependency-rules.md) — go list を使うテスト (`internal/archtest`)
-5. [ADR](adr/) — 判断ごとの記録
+4. [段階の計画](stages.md) — 第 1〜3 段階 (ローカルの自己レビュー / 受けたレビューへの対応と merge / 他者の PR のレビュー) と、段階ごとの Issue の範囲
+5. [依存の向きを守らせる方法](dependency-rules.md) — go list を使うテスト (`internal/archtest`)
+6. [ADR](adr/) — 判断ごとの記録。0001〜 は開発の道具と構成の決まり、0100〜 は機能の設計の決まり
 
 | ADR | 判断 |
 |---|---|
@@ -17,6 +18,16 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [0003](adr/0003-layers-and-dependency-direction.md) | 入り口・アプリ・ドメイン・adapter の 4 層にし、依存の向きは go list のテストで守る |
 | [0004](adr/0004-external-libraries-in-adapters.md) | 外部ライブラリは adapter と入り口と組み立てにだけ置き、ドメインとアプリは標準ライブラリだけにする |
 | [0005](adr/0005-application-use-cases.md) | 入り口は app のユースケースを通して書き込み・読み取りをし、ユースケースは app で定義したポートで adapter を受ける |
+| 0100 | レビューはローカルで行い、GitHub への書き込みはユーザーの承認のあと送り出し (outbox) からだけ行う |
+| 0101 | 書き手は入り口が決め (TUI は user:tui、CLI は agent:cli、MCP は agent:mcp:<名前>)、承認・解決・送り出しはユーザー (TUI) だけができる |
+| 0102 | 1 指摘 1 コミットは、修正を積んで trailer (Yugao-Thread:) で結び、公開した履歴は書き換えない (force push しない) |
+| 0103 | GitHub には GraphQL だけで届き、差分は手元の git で作り、pending review は使わない |
+| 0104 | エージェントとは番の受け渡しで往復し、MCP と CLI に同じ道具を同じ形で出す |
+| 0105 | コードの位置は GitHub の review comment と同じ形にし、head が変わったら行を写して outdated を決める |
+| 0106 | レビューのデータは利用者ごとに 1 つの SQLite に置き、リポジトリを横断して読めるようにする |
+| 0107 | Markdown のファイルのプレビューではブロックの単位でコメントし、元の行の範囲に写す |
+
+0100〜0107 は設計のブランチで書いている。取り込むときに、ファイルへのリンクを付ける (番号が変わったらここも直す)。
 
 ## 仕様 (OpenSpec)
 
