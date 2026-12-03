@@ -1,0 +1,42 @@
+# yugao の設計
+
+DDD の考え方で、ドメイン・アプリケーション層・リポジトリ・外部依存の境界を決めておくための文書。ここに書くのは**構成** (どこに置くか、何に依存するか)。**振る舞い** (何をするか) は OpenSpec の仕様 `openspec/specs/` と、変更の提案 `openspec/changes/` にある。要件は [docs/requirements.md](../requirements.md) にある。
+
+## 読む順番
+
+1. [用語集](glossary.md) — コード・仕様・Issue で使う言葉
+2. [コンテキストマップ](context-map.md) — まとまりの境界と、翻訳する場所
+3. [集約と不変条件](aggregates.md) — 1 つのトランザクションで守る決まり
+4. [依存の向きを守らせる方法](dependency-rules.md) — go list を使うテスト (`internal/archtest`)
+5. [ADR](adr/) — 判断ごとの記録
+
+| ADR | 判断 |
+|---|---|
+| [0001](adr/0001-record-design-decisions.md) | 設計の判断は docs/design/adr に 1 件 1 ファイルで残す |
+| [0002](adr/0002-openspec-tooling.md) | 仕様は OpenSpec 1.15.0 で書き、package.json と lock で版を固定し、CI で --strict で確かめる |
+| [0003](adr/0003-layers-and-dependency-direction.md) | 入り口・アプリ・ドメイン・adapter の 4 層にし、依存の向きは go list のテストで守る |
+| [0004](adr/0004-external-libraries-in-adapters.md) | 外部ライブラリは adapter と入り口と組み立てにだけ置き、ドメインとアプリは標準ライブラリだけにする |
+| [0005](adr/0005-application-use-cases.md) | 入り口は app のユースケースを通して書き込み・読み取りをし、ユースケースは app で定義したポートで adapter を受ける |
+
+## 仕様 (OpenSpec)
+
+仕様は `openspec/specs/<名前>/spec.md` に、変更の提案は `openspec/changes/<名前>/` に置く。一覧は `npm run spec:list` で見る。
+
+### 使い方
+
+```sh
+npm ci --ignore-scripts      # 初めてのとき (Node.js 20.19 以上)
+npm run spec:validate        # openspec validate --all --strict
+npm run spec:list            # 仕様の一覧
+```
+
+- 仕様は日本語で書く。要件の本文には `(MUST)` か `(SHALL)` を入れる (`--strict` が英語のキーワードを探すため)。
+- 要件ごとに `根拠:` の行で、コードとテストの場所を書く。確かめられないことは、要件にせず「未確認」の節に書く。
+- 振る舞いを変える PR は、`openspec/changes/<名前>/` に変更の提案 (`proposal.md`・`design.md`・`tasks.md` と、仕様の差分) を置く。ユーザーが承認したら、リーダーが `APPROVED` を置く (CLAUDE.md の「機能は、設計を承認してから実装する」)。
+- 実装を取り込む前に、変更をアーカイブして (`openspec archive <名前>`) `openspec/specs/` に反映する。
+
+## レビューの決まり
+
+- レビュー役とテスト担当には、Issue と一緒に、関係する仕様を渡す。
+- 振る舞いを変える PR は、仕様も直す。構成だけを移す PR は、`git diff main -- openspec/specs` が空であること。
+- 構成を変える PR は、関係する ADR を説明に書く。ADR と違う形にするときは、先に ADR を足す。
