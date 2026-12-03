@@ -1,6 +1,7 @@
 package gitrepo
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -411,6 +412,54 @@ func lines(n int) string {
 		b.WriteString("line " + strconv.Itoa(i) + "\n")
 	}
 	return b.String()
+}
+
+// Every pair of odd names, as a pure rename (no ---/+++ lines), a rename with an edit, and
+// beside them a mode-only change, an empty file added and one deleted, agree with git.
+func TestAttackOddNamePairs(t *testing.T) {
+	names := []string{"p.txt", "sp ace.txt", "x b/y", " lead", "trail ", "tab\there", `quo"te`, "日本 語", "a b/c d", "rlo‮x", "b/a a/b", "q\"uo te"}
+	for i, from := range names {
+		for j, to := range names {
+			if i == j {
+				continue
+			}
+			from, to := from, to
+			t.Run(fmt.Sprintf("%d>%d", i, j), func(t *testing.T) {
+				r := gitfixture.New(t)
+				body := "alpha\nbeta\ngamma\ndelta\nepsilon\nzeta\neta\ntheta\n"
+				r.Write("pure/"+from, body)
+				r.Write("edit/"+from, body)
+				r.Write("mode/"+from, "echo\n")
+				r.Write("del/"+from, "x\n")
+				base := r.Commit("base")
+				r.Branch("feat/x")
+				for _, d := range []string{"pure2", "edit2"} {
+					if err := os.MkdirAll(filepath.Join(r.Dir, d, filepath.Dir(to)), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				r.Git("mv", "--", "pure/"+from, "pure2/"+to)
+				r.Git("mv", "--", "edit/"+from, "edit2/"+to)
+				r.Write("edit2/"+to, body+"more\n")
+				if err := os.Chmod(filepath.Join(r.Dir, "mode", from), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				r.Git("rm", "-q", "--", "del/"+from)
+				r.Write("new/"+to, "")
+				r.Git("add", "-A")
+				r.Git("commit", "-q", "-m", "c")
+				head := r.Head()
+				repo, _ := Open(ctx, r.Dir)
+				files, err := repo.Diff(ctx, base, head)
+				if err != nil {
+					t.Fatalf("Diff: %v", err)
+				}
+				if want, got := nameStatus(t, r, base, head), parsedStatus(files); !sameList(want, got) {
+					t.Errorf("git says %q, parsed %q", want, got)
+				}
+			})
+		}
+	}
 }
 
 // A user's diff.orderFile that is missing does not stop a review from showing its diff.
