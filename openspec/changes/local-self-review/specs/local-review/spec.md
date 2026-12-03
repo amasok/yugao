@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 変更のレビューを始める
-yugao は、手元のリポジトリのブランチについて、題と head・base のブランチを受けて変更 (`chg_…`) を作り、作った場所の git の共通ディレクトリと始めたときの head を記録し、番をユーザーにする (MUST)。head は作業ディレクトリの HEAD でなく `refs/heads/<head>` から読む。head のブランチが base のブランチと同じとき、head に base にないコミットがないとき、同じリポジトリと head のブランチの開いた変更か PR を出した変更が既にあるとき、ブランチの名前が `git check-ref-format --branch` を通らない・`-` で始まる・termsafe に通すと変わるときは、作らずに断る。head の既定は今のブランチ、base の既定はリポジトリの既定のブランチ。
+yugao は、手元のリポジトリのブランチについて、題と head・base のブランチを受けて変更 (`chg_…`) を、そのリポジトリの git の共通ディレクトリの下の store に作り、始めたときの head を記録し、番をユーザーにする (MUST)。head は作業ディレクトリの HEAD でなく `refs/heads/<head>` から読む。head のブランチが base のブランチと同じとき、head に base にないコミットがないとき、同じリポジトリと head のブランチの開いた変更か PR を出した変更が既にあるとき、ブランチの名前が `git check-ref-format --branch` を通らない・`-` で始まる・termsafe に通すと変わるときは、作らずに断る。head の既定は今のブランチ、base の既定はリポジトリの既定のブランチ。
 根拠: 実装で書く (design.md 2・4・5 章)
 
 #### Scenario: エージェントが実装を終えて始める
@@ -149,13 +149,21 @@ yugao は、ユーザーの「閉じる」で変更の状態を `closed` にし�
 - **THEN** 新しい変更ができ、閉じた変更は一覧の「閉じた」にスレッドごと残る
 
 ### Requirement: 読み直し
-yugao は、変更の head と merge-base を、作った場所の git の共通ディレクトリの `refs/heads/<head>` と base の remote 追跡の ref から読み直し、読み始めたときの `head_oid` と同じであることを条件に書き込む (MUST)。条件が合わなければ読み直してやり直し、古い head で新しい head を上書きしない。作った場所がなくなっていたら、その変更を読み取りだけにする。
+yugao は、変更の head と merge-base を、store のある共通ディレクトリの `refs/heads/<head>` と base の remote 追跡の ref から読み直し、読み始めたときの `head_oid` と同じであることを条件に書き込む (MUST)。条件が合わなければ読み直してやり直し、古い head で新しい head を上書きしない。
 根拠: 実装で書く (design.md 4 章)
 
 #### Scenario: 2 つの読み直しが重なる
 - **WHEN** head が A のときに読み直しを始め、書く前に head が B になって別の読み直しが B を書く
 - **THEN** 最初の読み直しは A を書かず、変更の `head_oid` は B のまま
 
-#### Scenario: 別の clone で開く
-- **WHEN** clone 1 で始めた変更を、同じ `owner/name` の clone 2 のディレクトリで開いた TUI で読み直す
-- **THEN** head は clone 1 の `refs/heads/<head>` から読まれる
+### Requirement: store の置き場所
+yugao は、レビューのデータを `git rev-parse --path-format=absolute --git-common-dir` の実体のパスの下の `yugao/yugao.db` に置き、`yugao/` を 0700、ファイルを 0600 で作る (MUST)。`yugao/` か `yugao.db` がシンボリックリンクのとき、持ち主が今の利用者でないとき、`yugao/` の権限が 0700 より広いとき、bare リポジトリのときは、開かずに理由を出す。同じリポジトリの worktree は同じ store を使い、submodule はそれ自身の共通ディレクトリの store を使う。
+根拠: 実装で書く (ADR 0106)
+
+#### Scenario: worktree で同じ store
+- **WHEN** ルートで `start_review` した変更があり、`.worktrees/feat-x` の中で `yugao review list --json` を実行する
+- **THEN** その変更が出る
+
+#### Scenario: store の置き場所がシンボリックリンク
+- **WHEN** `.git/yugao` が別のディレクトリへのシンボリックリンクの状態で `yugao` を起動する
+- **THEN** 「`.git/yugao` がシンボリックリンクなので開きません」と出し、リンク先に何も書かない

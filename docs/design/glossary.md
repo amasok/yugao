@@ -6,7 +6,8 @@
 
 | 用語 | 英語 / コードの名前 | 意味 |
 |---|---|---|
-| リポジトリ | repository / `repo` | レビューするコードの置き場所。GitHub の `owner/name` で識別する。GitHub の remote がないときは、手元の git の共通ディレクトリの絶対パスで識別する |
+| リポジトリ | repository / `repo` | レビューするコードの置き場所。レビューのデータ (store) はリポジトリごとに、git の共通ディレクトリの下の `yugao/` に置く (ADR 0106)。GitHub の `owner/name` は store の `repo_meta` に持つ |
+| store | store / `store.Store` | レビューのデータの SQLite (`<git の共通ディレクトリ>/yugao/yugao.db`)。同じリポジトリの worktree は同じ store を使う |
 | 変更 | change / `review.Change` | レビューの対象のまとまり。リポジトリ・base のブランチ・head のブランチ (または PR の head) を持つ。流れ 1 で作った変更は、PR を出すと同じ変更のまま PR に結び付く |
 | 閉じる | close / `Close` | 変更をやめること。スレッドは残り、同じブランチで始め直せる。ユーザーだけができる |
 | 役割 | role / `Change.Role` | 変更が誰のものか。`mine` (自分のブランチ。流れ 1・2) と `theirs` (他者の PR。流れ 3) |

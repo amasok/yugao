@@ -10,7 +10,7 @@ openspec の変更: `local-self-review`。tasks.md の 1〜6 がこの表の 1-1
 
 | Issue | 範囲 | 終わったと言える条件 |
 |---|---|---|
-| 1-1 ローカルレビューの核 | `domain/review`・`domain/actor`・`domain/anchor` (位置の検証だけ)、store の移行 (repos・changes・threads・comments・rounds)、`gitrepo` (差分の解析・ブランチと oid・merge-base)、app のユースケース (`StartReview`・`AddComment`・`Reply`・`HandOff`・`TakeBack`・`RequestReview`・`Resolve`・`Close`)、CLI (`review`・`thread` のコマンド、`--json`) | CLI だけで、始める → コメント → 渡す → 返信 → 頼む → 解決、が通る。書き手の表のテストが通る |
+| 1-1 ローカルレビューの核 | `domain/review`・`domain/actor`・`domain/anchor` (位置の検証だけ)、store (リポジトリごとの置き場所と守り、ADR 0106) と移行 (repo_meta・changes・threads・comments・rounds)、CLAUDE.md の store の場所の記述を直す、`gitrepo` (差分の解析・ブランチと oid・merge-base)、app のユースケース (`StartReview`・`AddComment`・`Reply`・`HandOff`・`TakeBack`・`RequestReview`・`Resolve`・`Close`)、CLI (`review`・`thread` のコマンド、`--json`) | CLI だけで、始める → コメント → 渡す → 返信 → 頼む → 解決、が通る。書き手の表のテストが通る |
 | 1-2 位置の当て直しと修正コミット | `anchor.Map` と outdated、`Refresh` (head・merge-base の読み直し、当て直し)、trailer の読み取りと `FixLink`、`mark_addressed`、「前回から」と「修正コミットごと」の差分 | 修正コミットを積むと、スレッドの位置がずれて付き直り、変わった行のスレッドが outdated になる。trailer でスレッドに修正コミットが結ばれる |
 | 1-3 MCP サーバー | `yugao mcp` (stdio)、10 の道具、`wait_for_review`、instructions、出力の上限と termsafe | 偽のクライアントのテストで、道具の一覧・入出力の型・書き手 (`agent:mcp:<名前>`)・承認の道具がないこと、を確かめる |
 | 1-4 TUI | 変更の一覧・概要・差分 (unified)・行の選択とコメント・スレッドの表示・渡す・解決・番の表示・取り戻す | teatest で主な画面の流れが通る。他プロセス (MCP) の書き込みが 1 秒ほどで画面に出る |
@@ -44,5 +44,5 @@ openspec の変更は、第 3 段階に入るときに書く (仮の名前 `revi
 - force push (ADR 0102 の 4 で形だけを決めた)
 - PR を出す前の autosquash の整理 (ADR 0102 の 5)
 - 人が CLI でユーザーとして書くこと (ADR 0101 の 2)
-- リポジトリのデータを消すコマンド (ADR 0106 の結果)
+- リポジトリを横断する一覧 (store がリポジトリごと。ADR 0106)
 - Web UI (別リポジトリ)

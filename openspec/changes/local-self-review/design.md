@@ -30,21 +30,18 @@ tasks.md の 1〜6 の順に作る (段 6 は段 4 のあとなら段 5 と並�
 土台の移行の末尾に足す。列は第 1 段階で使うものだけ。
 
 ```sql
-CREATE TABLE repos (
-  id          TEXT PRIMARY KEY,          -- repo_…
-  key         TEXT NOT NULL UNIQUE,      -- 'github.com/owner/name' または 'path:<共通ディレクトリ>'
-  owner       TEXT, name TEXT,           -- GitHub のとき
+-- store はリポジトリごと (<git の共通ディレクトリ>/yugao/yugao.db、ADR 0106)。リポジトリの識別は 1 行だけ。
+CREATE TABLE repo_meta (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  owner       TEXT, name TEXT,           -- GitHub のとき (remote の URL から読む)
   remote      TEXT,                      -- push に使う remote の名前 (例: origin)
-  last_path   TEXT NOT NULL,             -- 最後に使った手元のパス (表示だけ。git の操作には使わない)
-  created_at  TEXT NOT NULL
+  updated_at  TEXT NOT NULL
 );
 CREATE TABLE changes (
   id            TEXT PRIMARY KEY,        -- chg_…
-  repo_id       TEXT NOT NULL REFERENCES repos(id),
   role          TEXT NOT NULL CHECK (role IN ('mine')),          -- 'theirs' は第 3 段階で足す
   base_branch   TEXT NOT NULL,
   head_branch   TEXT NOT NULL,
-  git_dir       TEXT NOT NULL,           -- 作った場所の git の共通ディレクトリ。git の操作はここで行う
   start_oid     TEXT NOT NULL,           -- 始めたときの head
   base_oid      TEXT NOT NULL,           -- merge-base
   head_oid      TEXT NOT NULL,
@@ -58,7 +55,7 @@ CREATE TABLE changes (
   created_by    TEXT NOT NULL,           -- 書き手
   created_at    TEXT NOT NULL, updated_at TEXT NOT NULL
 );
-CREATE UNIQUE INDEX changes_live_head ON changes(repo_id, head_branch) WHERE state IN ('open','published');
+CREATE UNIQUE INDEX changes_live_head ON changes(head_branch) WHERE state IN ('open','published');
 CREATE TABLE rounds (
   change_id     TEXT NOT NULL REFERENCES changes(id),
   number        INTEGER NOT NULL,
@@ -126,7 +123,7 @@ CREATE TABLE outbox (
 
 ### 3.1 変更の一覧
 
-起動したディレクトリのリポジトリの変更を出す。`a` で全リポジトリに切り替える。自分の番のものを上に並べる。
+起動したディレクトリのリポジトリの変更を出す (store がリポジトリごとなので、ほかのリポジトリは出ない。ADR 0106)。自分の番のものを上に並べる。
 
 ```
  yugao ─ レビュー (amasok/yugao)                         あなたの番 2 ・ エージェントの番 1
@@ -136,7 +133,7 @@ CREATE TABLE outbox (
    ◆ エージェント   fix/termsafe → main        ラウンド 1  未解決 1             12 分前に渡した
    ✓ PR #12        feat/store → main          出した                            昨日
  ────────────────────────────────────────────────────────────────────────────────
- enter 開く  a 全リポジトリ  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる
+ enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる
 ```
 
 ### 3.2 変更の概要
@@ -239,7 +236,7 @@ unified の表示。左に base の行番号、右に head の行番号。スレ
  push 先    git@github.com:amasok/yugao.git  リモートにブランチがない → 新しく作る
  base       main @ 1a2b3c4 (origin/main)   ⚠ 手元の main は origin/main より 2 コミット先
  head       feat/anchor-map @ 9f8e7d6
- 種類       [ ] draft                                              (space で切り替え)
+ 種類       [ ] draft (既定はしない)                                    (D で切り替え)
  題         位置の当て直しを足す
  ─ push するコミット (5) ──────────────────────────────────────────────────────────
    a1b2c3d  feat: add anchor.Map
@@ -253,7 +250,7 @@ unified の表示。左に base の行番号、右に head の行番号。スレ
    未解決のスレッドが 1 件あります (ローカルにだけ残り、PR には載りません)
    レビューしていないコミットが 1 件あります
  ────────────────────────────────────────────────────────────────────────────────
- y 承認して送る  e 題と本文を直す  space draft  d 未レビューの差分  esc やめる
+ y 承認して送る  e 題と本文を直す  D draft  d 未レビューの差分  esc やめる
 ```
 
 - 本文は全文を出し (スクロール)、既定は Markdown の整形で、`m` で生の Markdown にする (3.9)。コミットは push するものを全部出す。
@@ -268,12 +265,12 @@ unified の表示。左に base の行番号、右に head の行番号。スレ
 | 画面 | キー |
 |---|---|
 | どこでも | `?` ヘルプ、`q` 戻る (一覧では終わる)、`ctrl+r` 読み直す (`Refresh`)、`ctrl+c` 終わる |
-| 一覧 | `j`/`k`、`enter` 開く、`a` 全リポジトリ、`/` 絞り込み |
+| 一覧 | `j`/`k`、`enter` 開く、`/` 絞り込み |
 | 概要 | `d` 差分、`t` スレッド一覧、`C` 全体のコメント、`s` 渡す、`T` 取り戻す、`P` PR を出す、`o` PR をブラウザで開く、`X` 変更を閉じる (確かめる)、`m` 説明の整形 / 生 |
 | 差分 | `j`/`k`/`ctrl+d`/`ctrl+u`/`g`/`G`、`n`/`N` ファイル、`]`/`[` スレッド、`V` 範囲、`c` コメント、`C` 全体のコメント、`enter` スレッド、`R` 範囲、`F` 修正コミット、`f` ファイル一覧、`z` スレッドを畳む、`p` Markdown のプレビュー (`.md` のとき) |
 | プレビュー | `j`/`k` ブロック、`c` コメント、`C` 全体のコメント、`enter` スレッド、`]`/`[` スレッド、`p` 差分に戻る、`m` 生の文字 |
 | スレッド | `r` 返信、`e` 下書きを直す、`D` 下書きを消す、`x` 解決 / 開き直す、`F` 修正コミットの差分、`m` 整形 / 生 |
-| 確認の画面 | `y` 承認して送る、`e` 直す、`space` draft、`d` 未レビューの差分、`m` 本文の整形 / 生、`esc` やめる |
+| 確認の画面 | `y` 承認して送る、`e` 直す、`D` draft にする / しない、`d` 未レビューの差分、`m` 本文の整形 / 生、`esc` やめる |
 | 入力欄 | `ctrl+s` 保存、`ctrl+e` `$EDITOR`、`ctrl+p` 整形の確認 / 入力に戻る、`esc` やめる |
 
 ### 3.9 Markdown の整形 (コメント・説明・PR の本文)
@@ -335,7 +332,7 @@ GitHub のコメントと PR の本文は Markdown なので、TUI では整形�
 
 - 差分: `git -c core.quotepath=off diff --no-color --no-ext-diff --no-textconv -M --unified=3 <base_oid> <head_oid> --` を解析する。出力は 50 MiB まで (超えたら「差分が大きすぎます」)。
 - merge-base: `git merge-base <base の oid> <head_oid>`。base は remote 追跡の `refs/remotes/<remote>/<base>` を使う (PR の base と同じになるように)。remote 追跡がないとき (remote のないリポジトリ) だけ手元の `refs/heads/<base>` を使い、そのときは確認の画面を開かない。手元の base が remote 追跡より先にあるときは、概要と確認の画面に警告を出す。yugao は fetch しない (`ctrl+r` でもしない)。
-- git の操作は、変更を作った場所の git の共通ディレクトリ (`changes.git_dir`) で行う (`git --git-dir=<git_dir>`)。同じリポジトリの別の clone で TUI を開いても、その変更の ref は作った clone から読む。`git_dir` がなくなっていたら、その変更は「作った clone が見つかりません」と出して読み取りだけにする。
+- git の操作は、store のある共通ディレクトリ (`git --git-dir=<共通ディレクトリ>`) で行う。store はリポジトリごと (ADR 0106) なので、別の clone は別の store で、その clone の ref を読む。worktree はどれも同じ共通ディレクトリと store を使う。
 - head は作業ディレクトリの `HEAD` でなく `refs/heads/<head_branch>` から読む (worktree で実装しても、どこから呼んでも同じ oid になる)。
 - `Refresh` は、読み始めたときの `head_oid` と同じであることを条件に書き込む (同時に 2 つ走っても古い head で上書きしない。条件が合わなければ読み直してやり直す)。
 - 位置の検証 (作るとき): `commit_oid` (= 作るときの head) の差分の hunk に、`side` の行番号が `start_line`〜`line` で全部入っていること。
@@ -351,7 +348,7 @@ GitHub のコメントと PR の本文は Markdown なので、TUI では整形�
 |---|---|---|
 | `yugao` / `yugao tui` | — | TUI を開く |
 | `yugao review start [--head <branch>] [--base <branch>] --title <t> [--body-file F]` | `start_review` | 変更を始める。`--head` の既定は今のブランチ。`--base` の既定はリポジトリの既定のブランチ (`refs/remotes/<remote>/HEAD`、なければ `main`) |
-| `yugao review list [--all-repos]` | — | 変更の一覧 |
+| `yugao review list` | — | このリポジトリの変更の一覧 |
 | `yugao review show [<change>]` | `get_review` | 概要 |
 | `yugao review describe [<change>] [--title] [--body-file]` | `update_description` | 題と説明を直す |
 | `yugao review request [<change>] [--message <m>]` | `request_review` | ユーザーにレビューを頼む |
@@ -420,11 +417,11 @@ instructions (要点): 「yugao はローカルのレビュー。`start_review` 
 指紋は、次の値を決まった順の JSON にした SHA-256。
 
 ```
-kind="publish_pr", repo.key, push_url (git remote get-url --push の値), base_branch,
+kind="publish_pr", repo_meta の owner/name, push_url (git remote get-url --push の値), base_branch,
 base_oid (refs/remotes/<remote>/<base> の oid), head_branch, head_oid, title, body, draft, viewer_id
 ```
 
-`head_oid` は DB の値でなく、そのときの `git rev-parse refs/heads/<head_branch>` の値を使う。`push_url` は、`repo.key` の `owner/name` を指す GitHub の URL (https・ssh) であることを確かめる。違えば (fork・別のホスト・`insteadOf` で別の場所) 確認の画面を開かない。
+`head_oid` は DB の値でなく、そのときの `git rev-parse refs/heads/<head_branch>` の値を使う。`push_url` は、`repo_meta` の `owner/name` を指す GitHub の URL (https・ssh) であることを確かめる。違えば (fork・別のホスト・`insteadOf` で別の場所) 確認の画面を開かない。
 
 ### 7.2 承認
 
@@ -523,14 +520,14 @@ archtest で確かめること: 入り口は store・gitrepo・github・ghsync �
 - `docs/tui.md` (画面とキー)・`docs/cli.md`・`docs/mcp.md` (道具と入出力)・`docs/agents.md` (エージェントの手順: 始める → 待つ → 1 指摘 1 コミット → 対応済み → 頼む。エージェントの許可の設定で `gh pr create`・`gh api`・`git push` と yugao の DB のパスを確認つきにすることを勧める)・`docs/github.md` (トークン・PR の作成・照合)。
 - `README.md` に、流れ 1 の始め方。
 
-## 12. 決めること
+## 12. 決めたこと
 
-ユーザーに決めてもらう。推奨を太字にしてある。
+ユーザーが決めた (2026-12-04)。1・3・4・6・7 は推奨の A、2 は B、5 は選べるようにする。
 
 1. **CLI の書き手**: **A. 常にエージェント (推奨)**。人とみなす経路がないので詐称できない。欠点は、人が CLI でコメントするとエージェントの書き込みになること。/ B. asagao と同じく環境変数で見分ける。人が CLI を使えるが、環境変数を消せばエージェントが人を装える。
-2. **保存先**: **A. 利用者ごとに 1 つ (`~/.local/share/yugao/yugao.db`、推奨)**。横断の一覧と将来の Web UI が楽。/ B. リポジトリごと (`.git/yugao/`)。clone を消すとデータも消える。
+2. **保存先**: **B. リポジトリごと (`<git の共通ディレクトリ>/yugao/`) に決まった** (ADR 0106)。clone を消すとデータも消える。
 3. **未解決のスレッドがあるときの PR**: **A. 注意を出して止めない (推奨)**。/ B. 解決するまで出せない。ローカルの記録のためだけの未解決が残ると困る。
 4. **1 指摘 1 コミットの作り方**: **A. 積む + trailer、PR を出したあとは書き換えない (推奨、ADR 0102)**。/ B. fixup で作り、PR を出す前に yugao が autosquash する。PR の履歴はきれいだが、第 1 段階が大きくなる。
-5. **draft PR の既定**: **A. draft にしない (推奨)**。自己レビューを済ませたものを出すため。/ B. draft にする。
+5. **draft PR**: **確認の画面の `D` で選べるようにすることに決まった**。既定は draft にしない。既定を設定で変える仕組みは作らない (小さく保つ)。CLI と MCP には PR を出す経路がないので `--draft` も作らない。
 6. **`wait_for_review` の既定の待ち時間**: **A. 300 秒 (推奨)**。Claude Code の MCP の道具の待ち時間で確かめて直す。/ B. 60 秒 (呼ぶ回数が増える)。
 7. **Markdown のファイルのプレビューでのコメントの単位**: **A. ブロック (段落・見出し・リストの項目・コードブロック・表・引用) の単位で、元の行の範囲に写す (推奨、ADR 0107)**。位置は差分と同じ形のままで、差分の画面と GitHub にもそのまま出る。/ B. プレビューの中の 1 行ごとに、元の行を推し量って付ける。細かく付けられるが、折り返し・表・リストで元の行と 1 対 1 にならず、外れやすい。

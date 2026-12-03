@@ -21,8 +21,8 @@ id はすべて接頭辞と ULID の文字列。入り口ではそのまま、�
 
 不変条件:
 
-1. 役割が `mine` の変更は、リポジトリと head のブランチの組で、`open` か `published` のものが高々 1 つ。
-1. 変更は作った場所の git の共通ディレクトリ (`git_dir`) と始めたときの head (`start_oid`) を持つ。git の操作はその `git_dir` で行う (同じリポジトリの別の clone の ref を読まない)。
+1. 役割が `mine` の変更は、head のブランチごとに、`open` か `published` のものが高々 1 つ (store がリポジトリごとなので、リポジトリの中で)。
+1. 変更は始めたときの head (`start_oid`) を持つ。store はリポジトリごと (git の共通ディレクトリの下、ADR 0106) なので、変更はリポジトリの id を持たず、git の操作は store のある共通ディレクトリで行う。
 2. head のブランチは base のブランチと違う。始めるときに、head に base にないコミットが 1 つ以上ある。
 3. `head_oid` と `base_oid` を変えるのは `Refresh` (git から読み直す) だけ。エージェントや入り口が oid を指定して書き換えない。head は `refs/heads/<head_branch>`、`base_oid` は base の remote 追跡の ref と head の merge-base。`Refresh` は読み始めたときの `head_oid` と同じであることを条件に書く (古い head で上書きしない)。
 4. **番の移り方**:

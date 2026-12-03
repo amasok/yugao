@@ -9,12 +9,16 @@ yugao は、GitHub への書き込み (push・PR の作成) を送り出しの�
 - **THEN** 偽の GitHub に mutation が届かず、push の先の bare リポジトリにブランチができない
 
 ### Requirement: 確認の画面
-TUI の確認の画面は、開くときに head を読み直して GitHub の viewer を問い合わせ、viewer・push 先の URL (新しく作るか、進めるか)・base (remote 追跡の ref) とその oid・head とその oid・push するコミットの一覧・draft にするか・題・本文の全文・未解決のスレッドの数・最後に頼まれたあとのコミット (未レビュー) の数を出す (MUST)。つながらない、`gh` がない、ログインしていない、push 先の URL がリポジトリの `owner/name` を指さない、base の remote 追跡の ref がない、番がエージェントのとき、終わっていない送り出しの操作があるとき (`held`・`failed` の操作から「承認し直す」で開くときで、`pending`・`sending` の操作がないときを除く)、PR を出したあとのときは、理由を出して画面を開かない。
+TUI の確認の画面は、開くときに head を読み直して GitHub の viewer を問い合わせ、viewer・push 先の URL (新しく作るか、進めるか)・base (remote 追跡の ref) とその oid・head とその oid・push するコミットの一覧・draft にするか (`D` で切り替え、既定はしない)・題・本文の全文・未解決のスレッドの数・最後に頼まれたあとのコミット (未レビュー) の数を出す (MUST)。つながらない、`gh` がない、ログインしていない、push 先の URL がリポジトリの `owner/name` を指さない、base の remote 追跡の ref がない、番がエージェントのとき、終わっていない送り出しの操作があるとき (`held`・`failed` の操作から「承認し直す」で開くときで、`pending`・`sending` の操作がないときを除く)、PR を出したあとのときは、理由を出して画面を開かない。
 根拠: 実装で書く (design.md 3.7)
 
 #### Scenario: gh にログインしていない
 - **WHEN** `gh auth token` が失敗する状態で、概要で `P` を押す
 - **THEN** 「GitHub にログインしていません。`gh auth login` を実行してください」と出し、確認の画面を開かない
+
+#### Scenario: draft にして出す
+- **WHEN** 確認の画面で `D` を押してから `y` を押す
+- **THEN** 偽の GitHub に届く `createPullRequest` の `draft` が真になる (`D` を押さなければ偽)
 
 #### Scenario: レビューしていないコミットがある
 - **WHEN** エージェントが最後にレビューを頼んだあとにコミットを 1 つ積んだ状態で、確認の画面を開く

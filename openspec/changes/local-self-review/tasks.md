@@ -5,15 +5,16 @@
 ## 1. ローカルレビューの核 (段 1)
 - [ ] 1.1 `domain/actor`: `Actor` (`user:tui`・`agent:cli`・`agent:mcp:<名前>`)、名前の洗い方、`Can(op)` の表 (ADR 0101)
 - [ ] 1.2 `domain/review`: `Change` (番の移り方・状態)・`Thread` (状態の移り方)・`Comment` (下書きと sent_local)・`Round`・上限 (design.md 8 章)。`domain/anchor`: `Anchor`・`Side`・`Hunk`・`Validate` (差分の中の行か)
-- [ ] 1.3 store の移行: `repos`・`changes` (`git_dir`・`start_oid`、`open`・`published` の一意の索引)・`rounds`・`threads`・`comments`・`fix_links` (design.md 2 章)。`data_version` を読む口。termsafe のドライバー (asagao から)
-- [ ] 1.4 `gitrepo`: `--git-dir` で呼ぶ、`Head` (`refs/heads/<head>`)・`MergeBase` (remote 追跡の base)・`Diff` (解析・50 MiB の上限・`--no-ext-diff --no-textconv`)・ref の検査 (termsafe で変わる名前を断る)・既定のブランチ・リポジトリの識別 (remote の URL → `owner/name`)
+- [ ] 1.3 store: 置き場所 (`git rev-parse --path-format=absolute --git-common-dir` の実体のパスの下の `yugao/`、0700・0600、シンボリックリンクと持ち主と権限の確かめ、bare を断る。ADR 0106)。移行: `repo_meta`・`changes` (`start_oid`、`open`・`published` の一意の索引)・`rounds`・`threads`・`comments`・`fix_links` (design.md 2 章)。`data_version` を読む口。termsafe のドライバー (asagao から)
+- [ ] 1.4 `gitrepo`: 共通ディレクトリを `--git-dir` で呼ぶ、`Head` (`refs/heads/<head>`)・`MergeBase` (remote 追跡の base)・`Diff` (解析・50 MiB の上限・`--no-ext-diff --no-textconv`)・ref の検査 (termsafe で変わる名前を断る)・既定のブランチ・リポジトリの識別 (remote の URL → `owner/name`)
 - [ ] 1.5 app `Review`: `StartReview` (`head` の引数)・`AddComment`・`Reply`・`EditDraft`・`DeleteDraft`・`HandOff` (`needs_agent` の条件)・`TakeBack`・`RequestReview`・`Resolve`・`Reopen`・`Close`・`UpdateDescription`。`Query`: 一覧・概要・スレッド・差分
 - [ ] 1.6 CLI: `review start|list|show|describe|request`・`thread list|comment|reply`・`diff` (`--json`、書き手は `agent:cli`)
-- [ ] 1.7 テスト: 書き手の表 (全ユースケース × 書き手 3 種)、番と状態の移り方、下書きがエージェントの読み取りに出ないこと、位置の検証、攻撃 (本文・ref・id)
+- [ ] 1.6b CLAUDE.md の store の場所の記述 (`~/.local/share/yugao/store.db`) を、`<git の共通ディレクトリ>/yugao/yugao.db` に直す (テストは一時ディレクトリのリポジトリだけを使う)
+- [ ] 1.7 テスト: store の置き場所 (worktree で同じ store・submodule で別の store・bare を断る・`yugao/` がシンボリックリンクのとき・権限が広いとき・持ち主が違うとき)、 書き手の表 (全ユースケース × 書き手 3 種)、番と状態の移り方、下書きがエージェントの読み取りに出ないこと、位置の検証、攻撃 (本文・ref・id)
 
 ## 2. 位置の当て直しと修正コミット (段 2)
 - [ ] 2.1 `anchor.Map` と outdated (ADR 0105)。表のテスト (範囲の端・hunk の端・消しただけ・改名・削除・LEFT と merge-base の移動・戻らない)
-- [ ] 2.2 app `Refresh`: head と merge-base を読み直し (読み始めの `head_oid` を条件に書く)、スレッドの今の位置と outdated を書く。作った clone がないときは読み取りだけにする。`RequestReview` と確認の画面の前に呼ぶ
+- [ ] 2.2 app `Refresh`: head と merge-base を読み直し (読み始めの `head_oid` を条件に書く)、スレッドの今の位置と outdated を書く。`RequestReview` と確認の画面の前に呼ぶ
 - [ ] 2.3 `gitrepo.Log` (trailer)・`FixLink` (trailer と明示、範囲の確かめ、merge のコミットを断る、`lost`)。app `MarkAddressed`
 - [ ] 2.4 差分の範囲: 全体・前回から (`reviewed_oid` が履歴にないときの扱い)・スレッドの修正コミット。CLI `thread addressed`・`diff --range`
 - [ ] 2.5 テスト: 修正コミットを積むと位置が付き直る、rebase で oid が変わると trailer の結び付けが付き直り明示のものが `lost` になる、trailer の偽の値
@@ -26,7 +27,7 @@
 - [ ] 3.5 テスト: メモリの transport で道具の一覧 (承認・送り出し・解決・渡すがない)・スキーマ・待ち受けの時間切れと受け取り・書き手を引数で変えられないこと
 
 ## 4. TUI (段 4)
-- [ ] 4.1 一覧 (このリポジトリ / 全リポジトリ、番の順)・概要 (説明・まとめ・コミット・ファイル・スレッド)
+- [ ] 4.1 一覧 (このリポジトリ、番の順)・概要 (説明・まとめ・コミット・ファイル・スレッド)
 - [ ] 4.2 差分 (unified・行番号・スレッドの差し込み・範囲の切り替え・修正コミット・大きなファイルとバイナリと改名・双方向制御文字の警告)・ファイル一覧
 - [ ] 4.3 行と範囲の選択・コメントの入力 (textarea・`$EDITOR`)・全体のコメント・スレッドの画面 (返信・下書きを直す・消す・解決・開き直す)
 - [ ] 4.4 渡す (確かめる)・取り戻す・閉じる・番の表示・他プロセスの書き込みの反映 (`data_version`)・知らせ
@@ -37,7 +38,7 @@
 - [ ] 5.2 `domain/outbox`: `Op`・状態の移り方・`Digest` (design.md 7.1)・`SafeToResend`・`Marker`・`StripMarkers`。store の移行 `outbox`、積む (終わっていない操作があれば断る・古い承認の残りを `discarded`)・`BeginSend`・`Complete` (PR の結び付けと同じトランザクション)・`MarkVerify`・retry で `verify` を残す・`held`・中断の回復・送り出しのロック
 - [ ] 5.3 `gitrepo`: `PushURL` (`remote get-url --push` と `owner/name` の確かめ)・`LsRemote`・`Push` (`--force` なし、oid の refspec)・`SetUpstream`
 - [ ] 5.4 `ghsync.Sender`: 承認の中の順番・指紋 (git から読み直す) と viewer の確かめ・push・作成の前の `ls-remote`・作成・照合 (`first_sent_at` は viewer の Date と単調時計)・回数 (design.md 7 章)。app `Publish` (`Approve(画面の値)`・`Send`・`Retry`・`Reapprove`・`Discard`)
-- [ ] 5.5 TUI の確認の画面 (viewer・push 先の URL・remote 追跡の base と手元の base の警告・push するコミットの一覧と未レビューの印・本文の全文・draft・題と本文を直す・注意・進み具合・`held` と `failed` の扱い)、起動時と `ctrl+r` で `pending` を送る、`o` の URL の確かめ
+- [ ] 5.5 TUI の確認の画面 (viewer・push 先の URL・remote 追跡の base と手元の base の警告・push するコミットの一覧と未レビューの印・本文の全文・`D` で draft の切り替え (既定はしない)・題と本文を直す・注意・進み具合・`held` と `failed` の扱い)、起動時と `ctrl+r` で `pending` を送る、`o` の URL の確かめ
 - [ ] 5.6 archtest: 入り口は store・gitrepo・github・ghsync を import しない、GitHub の書き込みと `gitrepo.Push` は ghsync だけ、`Approve` は tui だけ
 - [ ] 5.7 テスト: 承認 → push → 作成、画面を開いたあとの説明の書き換えで積まない、承認のあとのコミットと push 先の書き換えで `held`、viewer が違うと `held`、push と作成の間にブランチが進むと `held`、応答が切れたときの照合で 2 つ作らない、`failed` からの「もう一度」が照合から始まる、「既に PR がある」、non-fast-forward で `failed`、2 つの TUI からの承認、中断の回復
 - [ ] 5.8 文書: docs/tui.md・cli.md・mcp.md・agents.md・github.md、README の始め方
