@@ -225,7 +225,8 @@ func headerPath(rest, prefix string) (string, error) {
 		return "", nil
 	}
 	if strings.HasPrefix(rest, `"`) {
-		p, err := unquote(rest)
+		// The tab comes after the closing quote too (a tab inside a name is quoted as \t).
+		p, err := unquote(strings.TrimSuffix(rest, "\t"))
 		if err != nil {
 			return "", err
 		}
