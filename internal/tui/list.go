@@ -1,0 +1,223 @@
+package tui
+
+import (
+	"sort"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// listState is the list's cursor and filter.
+type listState struct {
+	cursor     int
+	off        int
+	filter     string
+	filtering  bool
+	showClosed bool
+}
+
+// listRow is one row of the list: a change, or the folded "閉じた" row.
+type listRow struct {
+	item   *readmodel.BoardItem
+	closed int // the folded row: how many are closed
+}
+
+// group orders the changes: the user's turn, the agent's, published, closed.
+func group(it readmodel.BoardItem) int {
+	switch {
+	case it.State == "open" && it.Turn == "user":
+		return 0
+	case it.State == "open":
+		return 1
+	case it.State == "published":
+		return 2
+	}
+	return 3
+}
+
+// rows are the list's rows, filtered, in order.
+func (l *listState) rows(m *Model) []listRow {
+	items := make([]readmodel.BoardItem, 0, len(m.board))
+	f := strings.ToLower(l.filter)
+	for _, it := range m.board {
+		if f != "" && !strings.Contains(strings.ToLower(it.Head+" "+it.Base+" "+it.Title), f) {
+			continue
+		}
+		items = append(items, it)
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		gi, gj := group(items[i]), group(items[j])
+		if gi != gj {
+			return gi < gj
+		}
+		return items[i].UpdatedAt.After(items[j].UpdatedAt)
+	})
+	var out []listRow
+	closed := 0
+	for i := range items {
+		if group(items[i]) == 3 {
+			closed++
+		}
+	}
+	for i := range items {
+		if group(items[i]) == 3 {
+			if closed > 0 {
+				out = append(out, listRow{closed: closed})
+				closed = 0
+			}
+			if !l.showClosed {
+				continue
+			}
+		}
+		out = append(out, listRow{item: &items[i]})
+	}
+	return out
+}
+
+func (l *listState) clamp(m *Model) {
+	n := len(l.rows(m))
+	l.cursor = max(min(l.cursor, n-1), 0)
+}
+
+func (m *Model) listKey(s string) tea.Cmd {
+	rows := m.list.rows(m)
+	switch s {
+	case "q":
+		return tea.Quit
+	case "j", "down":
+		m.list.cursor = min(m.list.cursor+1, len(rows)-1)
+	case "k", "up":
+		m.list.cursor = max(m.list.cursor-1, 0)
+	case "g", "home":
+		m.list.cursor = 0
+	case "G", "end":
+		m.list.cursor = max(len(rows)-1, 0)
+	case "/":
+		m.list.filtering = true
+	case "esc":
+		m.list.filter = ""
+		m.list.clamp(m)
+	case "enter":
+		if m.list.cursor >= len(rows) {
+			return nil
+		}
+		r := rows[m.list.cursor]
+		if r.item == nil {
+			m.list.showClosed = !m.list.showClosed
+			return nil
+		}
+		return m.open(r.item.ID)
+	}
+	return nil
+}
+
+// filterKey edits the filter: typed text, backspace, enter keeps it, esc clears it.
+func (l *listState) filterKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
+	switch k.String() {
+	case "enter":
+		l.filtering = false
+	case "esc":
+		l.filtering, l.filter = false, ""
+	case "backspace":
+		if r := []rune(l.filter); len(r) > 0 {
+			l.filter = string(r[:len(r)-1])
+		}
+	default:
+		if k.Text != "" && len([]rune(l.filter)) < 100 {
+			l.filter += termsafe.String(k.Text)
+		}
+	}
+	l.cursor = 0
+	l.clamp(m)
+	return nil
+}
+
+func (m *Model) renderList() string {
+	repo := ""
+	user, agent := 0, 0
+	for _, it := range m.board {
+		if repo == "" {
+			repo = it.Repo
+		}
+		switch group(it) {
+		case 0:
+			user++
+		case 1:
+			agent++
+		}
+	}
+	title := "yugao ─ レビュー"
+	if repo != "" {
+		title += " (" + repo + ")"
+	}
+	w := max(m.width, 20)
+	header := spread(title, "あなたの番 "+itoa(user)+" ・ エージェントの番 "+itoa(agent), w-1)
+	keys := "enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
+	rows := m.list.rows(m)
+	var body []string
+	if m.list.filtering || m.list.filter != "" {
+		cursor := ""
+		if m.list.filtering {
+			cursor = "▏"
+		}
+		body = append(body, " / "+m.list.filter+cursor)
+	}
+	switch {
+	case !m.boardOK:
+		body = append(body, " 読み込み中…")
+	case len(rows) == 0 && len(m.board) == 0:
+		body = append(body, " このリポジトリにはレビューがありません。エージェントが yugao review start (MCP の start_review) で始めます")
+	case len(rows) == 0:
+		body = append(body, " 絞り込みに合う変更がありません")
+	}
+	room := m.room(keys) - len(body)
+	m.list.off = scrollTo(m.list.off, m.list.cursor, room, len(rows))
+	now := m.opt.Now()
+	for i := m.list.off; i < len(rows) && i < m.list.off+room; i++ {
+		line := m.listLine(rows[i], now, w)
+		if i == m.list.cursor {
+			line = stCursor.Render(fit("▶"+ansi.Strip(line)[1:], w))
+		}
+		body = append(body, line)
+	}
+	return m.frame(header, body, keys)
+}
+
+// listLine is one row: "  ● あなたの番    feat/x → main    ラウンド 2  未解決 3  下書き 2   5 分前".
+func (m *Model) listLine(r listRow, now time.Time, w int) string {
+	if r.item == nil {
+		mark := "▸"
+		if m.list.showClosed {
+			mark = "▾"
+		}
+		return "  " + stDim.Render(mark+" 閉じた ("+itoa(r.closed)+")  enter で開く / 畳む")
+	}
+	it := r.item
+	var who, when string
+	switch group(*it) {
+	case 0:
+		who, when = "● あなたの番", ago(now, it.UpdatedAt)
+	case 1:
+		who = "◆ エージェント"
+		if !it.HandedOffAt.IsZero() {
+			when = ago(now, it.HandedOffAt) + "に渡した"
+		}
+	case 2:
+		who, when = "✓ PR #"+itoa(it.PRNumber), ago(now, it.UpdatedAt)
+	default:
+		who, when = "✕ 閉じた", ago(now, it.UpdatedAt)
+	}
+	counts := "ラウンド " + itoa(it.Round) + "  未解決 " + itoa(it.Unresolved)
+	if it.Drafts > 0 {
+		counts += "  下書き " + itoa(it.Drafts)
+	}
+	branch := it.Head + " → " + it.Base
+	bw := max(w-2-15-31-20, 16)
+	line := "  " + fit(who, 15) + fit(branch, bw) + " " + fit(counts, 30) + " " + when
+	return cut(line, w)
+}

@@ -1,0 +1,251 @@
+package tui
+
+import (
+	"context"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// turnText is whose turn it is, in words.
+func (m *Model) turnText(it readmodel.BoardItem) string {
+	switch it.State {
+	case "published":
+		return "PR #" + itoa(it.PRNumber) + " を出した"
+	case "closed":
+		return "閉じた"
+	}
+	if it.Turn == "agent" {
+		s := "番: エージェント"
+		if !it.HandedOffAt.IsZero() {
+			s += " (" + ago(m.opt.Now(), it.HandedOffAt) + "に渡した)"
+		}
+		return s + " ・ ラウンド " + itoa(it.Round)
+	}
+	return "番: あなた ・ ラウンド " + itoa(it.Round)
+}
+
+func (m *Model) overviewKeys() string {
+	ov := m.ov
+	if ov == nil || ov.State != "open" {
+		return "d 差分  t スレッド一覧  q 戻る"
+	}
+	if ov.Turn == "agent" {
+		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す  X 閉じる  q 戻る"
+	}
+	s := "d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す"
+	if ov.Drafts > 0 {
+		s += " (下書き " + itoa(ov.Drafts) + ")"
+	}
+	return s + "  X 閉じる  q 戻る"
+}
+
+// fileStats are a diff file's added and removed lines.
+func fileStats(f readmodel.DiffFile) (add, del int) {
+	for _, h := range f.Hunks {
+		for _, l := range h.Lines {
+			switch l.Kind {
+			case "add":
+				add++
+			case "del":
+				del++
+			}
+		}
+	}
+	return add, del
+}
+
+// unresolvedIn is how many unresolved threads point at path.
+func (m *Model) unresolvedIn(path string) int {
+	n := 0
+	if m.ov == nil {
+		return 0
+	}
+	for _, th := range m.ov.Threads {
+		if th.Anchor != nil && th.State != "resolved" && th.Anchor.Path == path {
+			n++
+		}
+	}
+	return n
+}
+
+func (m *Model) overviewLines(w int) []string {
+	ov := m.ov
+	var body []string
+	body = append(body, spread(" "+ov.Title, whoMade(ov.BoardItem), w-1))
+	if ov.Body != "" {
+		lines := wrap(ov.Body, "   ", w)
+		if len(lines) > 6 {
+			lines = append(lines[:6], "   …")
+		}
+		body = append(body, lines...)
+	}
+	if ov.LastRoundMessage != "" {
+		lines := wrap("◆ エージェントのまとめ (ラウンド "+itoa(ov.LastRound)+"): "+ov.LastRoundMessage, " ", w)
+		if len(lines) > 4 {
+			lines = append(lines[:4], "   …")
+		}
+		body = append(body, lines...)
+	}
+	switch {
+	case m.gitErr != "":
+		body = append(body, stErr.Render(cut(" git を読めません: "+m.gitErr, w)))
+	case m.diff == nil:
+		body = append(body, " コミットと差分を読み込み中…")
+	}
+	body = append(body, rule("コミット ("+itoa(len(m.commits))+")", w))
+	for i, c := range m.commits {
+		if i == 8 && len(m.commits) > 9 {
+			body = append(body, stDim.Render("   … ほか "+itoa(len(m.commits)-8)+" 件"))
+			break
+		}
+		body = append(body, cut("   "+shortOID(c.OID)+"  "+c.Subject, w))
+	}
+
+	var files, threads []string
+	nfiles := 0
+	if m.diff != nil {
+		nfiles = len(m.diff.Files)
+		for _, f := range m.diff.Files {
+			add, del := fileStats(f)
+			p := f.Path
+			if f.OldPath != "" {
+				p = f.OldPath + " → " + f.Path
+			}
+			files = append(files, "   "+statusLetter(f.Status)+" "+p+"  +"+itoa(add)+" -"+itoa(del))
+		}
+	}
+	unresolved := 0
+	for _, th := range ov.Threads {
+		if th.State != "resolved" && !onlyDrafts(th) {
+			unresolved++
+		}
+		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+stateWord(th))
+	}
+	ftitle := "ファイル (" + itoa(nfiles) + ")"
+	ttitle := "スレッド (未解決 " + itoa(unresolved) + " / 全 " + itoa(len(ov.Threads)) + ")"
+	if w >= 100 {
+		lw := w / 2
+		body = append(body, rule(ftitle, lw)+stDim.Render("┬")+rule(ttitle, w-lw-1))
+		for i := 0; i < max(len(files), len(threads)); i++ {
+			var l, r string
+			if i < len(files) {
+				l = files[i]
+			}
+			if i < len(threads) {
+				r = threads[i]
+			}
+			body = append(body, fit(l, lw)+stDim.Render("│")+cut(r, w-lw-1))
+		}
+		return body
+	}
+	body = append(body, rule(ftitle, w))
+	for _, f := range files {
+		body = append(body, cut(f, w))
+	}
+	body = append(body, rule(ttitle, w))
+	for _, t := range threads {
+		body = append(body, cut(t, w))
+	}
+	return body
+}
+
+func (m *Model) renderOverview() string {
+	w := max(m.width, 20)
+	keys := m.overviewKeys()
+	if m.ov == nil {
+		return m.frame("読み込み中…", nil, keys)
+	}
+	ov := m.ov
+	head := ov.Head + " → " + ov.Base
+	if ov.Repo != "" {
+		head += " (" + ov.Repo + ")"
+	}
+	header := spread(head, m.turnText(ov.BoardItem), w-1)
+	lines := m.overviewLines(w)
+	room := m.room(keys)
+	m.ovOff = max(min(m.ovOff, len(lines)-room), 0)
+	return m.frame(header, lines[m.ovOff:], keys)
+}
+
+func (m *Model) overviewKey(s string) tea.Cmd {
+	switch s {
+	case "q", "esc":
+		m.pop()
+		return nil
+	case "j", "down":
+		m.ovOff++
+		return nil
+	case "k", "up":
+		m.ovOff = max(m.ovOff-1, 0)
+		return nil
+	}
+	ov := m.ov
+	if ov == nil {
+		return nil
+	}
+	switch s {
+	case "d":
+		m.push(scrDiff)
+		return m.loadGit(false)
+	case "t":
+		m.threads = 0
+		m.push(scrThreads)
+	case "C":
+		return m.openWholeComment()
+	case "s":
+		return m.askHandOff()
+	case "T":
+		if ov.State != "open" || ov.Turn != "agent" {
+			m.setStatus("番がエージェントのときだけ取り戻せます")
+			return nil
+		}
+		id := ov.ID
+		m.tookBack[id] = true // the turn coming back is not the agent's request
+		return m.write("取り戻しました。あなたの番です", func(ctx context.Context) error {
+			return m.opt.Review.TakeBack(ctx, me, id)
+		}, nil)
+	case "X":
+		if ov.State != "open" {
+			m.setStatus("この変更は開いていません")
+			return nil
+		}
+		id := ov.ID
+		m.ask("この変更を閉じます。スレッドは残りますが、編集できなくなります (y/N)", func() tea.Cmd {
+			return m.write("閉じました", func(ctx context.Context) error {
+				return m.opt.Review.Close(ctx, me, id)
+			}, nil)
+		})
+	}
+	return nil
+}
+
+// askHandOff asks before handing the drafts to the agent (design.md 3.6).
+func (m *Model) askHandOff() tea.Cmd {
+	ov := m.ov
+	if ov.State != "open" || ov.Turn != "user" {
+		m.setStatus("あなたの番のときだけ渡せます")
+		return nil
+	}
+	if ov.Drafts == 0 && ov.NeedsAgent == 0 {
+		m.setStatus("渡すものがありません (下書きか、エージェントの返事を待つスレッドが要ります)")
+		return nil
+	}
+	var parts []string
+	if ov.Drafts > 0 {
+		parts = append(parts, "下書き "+itoa(ov.Drafts)+" 件")
+	}
+	if ov.NeedsAgent > 0 {
+		parts = append(parts, "エージェントの返事を待つスレッド "+itoa(ov.NeedsAgent)+" 件")
+	}
+	id := ov.ID
+	m.ask(strings.Join(parts, "と、")+"を渡します。よろしいですか (y/N)", func() tea.Cmd {
+		return m.write("エージェントに渡しました", func(ctx context.Context) error {
+			_, err := m.opt.Review.HandOff(ctx, me, id)
+			return err
+		}, nil)
+	})
+	return nil
+}
