@@ -75,15 +75,17 @@ func Blocks(src []byte) []Block {
 // Doc is a Markdown file split into blocks, ready to be drawn block by block.
 type Doc struct {
 	Blocks  []Block
-	lines   []string // the file through termsafe, without the \n; lines[0] is line 1
-	numbers []int    // for each block: its number when it is an item of an ordered list
-	defs    []definition
+	lines   []string          // the file through termsafe, without the \n; lines[0] is line 1
+	numbers []int             // for each block: its number when it is an item of an ordered list
+	defs    map[string]string // link reference definitions: normalized label -> its lines
 }
 
-type definition struct {
-	label string // lower case
-	text  string // its lines, ending in \n
-}
+// maxLabelBytes is the longest link label CommonMark allows (999 characters, at most 4 bytes
+// each).
+const maxLabelBytes = 999 * 4
+
+// normalizeLabel matches labels as CommonMark does: case and runs of blanks do not count.
+func normalizeLabel(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 
 // NewDoc splits src into blocks. It returns ErrTooLarge when src is over MaxFileBytes or has
 // more than MaxBlocks blocks, and ErrTooDeep when a line opens more than 100 lists and quotes.
@@ -125,16 +127,35 @@ func (d *Doc) Source(i int) string {
 	return s
 }
 
-// defsFor is the definitions whose label s mentions as [label], after a blank line.
+// defsFor is the definitions whose label s mentions as [label], after a blank line. It reads
+// s once (each [ up to the next bracket), so its time does not grow with the number of
+// definitions. A block too large to draw gets none: it is shown raw anyway.
 func (d *Doc) defsFor(s string) string {
-	if !strings.Contains(s, "[") {
+	if len(d.defs) == 0 || len(s) > MaxBodyBytes {
 		return ""
 	}
-	lower := strings.ToLower(s)
 	var b strings.Builder
-	for _, def := range d.defs {
-		if strings.Contains(lower, "["+def.label+"]") {
-			b.WriteString(def.text)
+	seen := map[string]bool{}
+	for i := strings.IndexByte(s, '['); i >= 0; {
+		rest := s[i+1:]
+		j := strings.IndexAny(rest, "[]")
+		if j < 0 {
+			break
+		}
+		if rest[j] == ']' && j <= maxLabelBytes {
+			label := normalizeLabel(rest[:j])
+			if text, ok := d.defs[label]; ok && !seen[label] {
+				seen[label] = true
+				b.WriteString(text)
+			}
+		}
+		i += 1 + j
+		if rest[j] == ']' {
+			k := strings.IndexByte(s[i:], '[')
+			if k < 0 {
+				break
+			}
+			i += k
 		}
 	}
 	if b.Len() == 0 {
@@ -198,6 +219,7 @@ type blockStart struct {
 
 func parseDoc(src []byte) (*Doc, error) {
 	clean := termsafe.String(string(src)) // drops \r too: a CRLF file has the lines of git
+	clean = strings.TrimPrefix(clean, "\xef\xbb\xbf")
 	if opensDeeper(clean, maxLineOpeners) {
 		return nil, ErrTooDeep
 	}
@@ -211,14 +233,19 @@ func parseDoc(src []byte) (*Doc, error) {
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
-	d := &Doc{lines: lines}
+	d := &Doc{lines: lines, defs: map[string]string{}}
 	lineOf := func(off int) int { return sort.SearchInts(lineStarts, off+1) }
 
 	parseSrc := []byte(clean)
 	var starts []blockStart
 	if end := frontMatterEnd(lines); end > 0 {
-		// Blank the front matter (keeping the line breaks) so it is not parsed.
-		for i := 0; i < lineStarts[end] && i < len(parseSrc); i++ {
+		// Blank the front matter (keeping the line breaks) so it is not parsed. It may end on
+		// the last line, with no line break after it.
+		stop := len(parseSrc)
+		if end < len(lineStarts) {
+			stop = lineStarts[end]
+		}
+		for i := 0; i < stop; i++ {
 			if parseSrc[i] != '\n' {
 				parseSrc[i] = ' '
 			}
@@ -234,14 +261,9 @@ func parseDoc(src []byte) (*Doc, error) {
 			// lines of text before it; its header row knows where the table starts.
 			off = firstOffset(n.FirstChild())
 		}
-		if off < 0 {
-			return
+		if off >= 0 {
+			starts = append(starts, blockStart{line: lineOf(off), kind: kind, number: number})
 		}
-		line := lineOf(off)
-		if len(starts) > 0 && line <= starts[len(starts)-1].line {
-			return // never overlap the block before
-		}
-		starts = append(starts, blockStart{line: line, kind: kind, number: number})
 	}
 	for c := doc.FirstChild(); c != nil; c = c.NextSibling() {
 		switch v := c.(type) {
@@ -256,16 +278,24 @@ func parseDoc(src []byte) (*Doc, error) {
 				i++
 			}
 		case *ast.LinkReferenceDefinition:
-			if len(starts) > 0 && starts[len(starts)-1].kind == KindDefinition {
-				if p := c.PreviousSibling(); p != nil && p.Kind() == ast.KindLinkReferenceDefinition {
-					continue // one block for definitions that follow each other
-				}
-			}
 			add(c, KindDefinition, 0)
 		default:
 			add(c, kindOf(c), 0)
 		}
 	}
+	// goldmark does not always keep the blocks in the order of the file (a table made from
+	// a paragraph that then became a setext heading comes before the heading), so order the
+	// starts by line. Two starts on one line make one block, and definitions that follow
+	// each other make one block.
+	sort.SliceStable(starts, func(i, j int) bool { return starts[i].line < starts[j].line })
+	kept := starts[:0]
+	for _, s := range starts {
+		if n := len(kept); n > 0 && (s.line == kept[n-1].line || (s.kind == KindDefinition && kept[n-1].kind == KindDefinition)) {
+			continue
+		}
+		kept = append(kept, s)
+	}
+	starts = kept
 
 	blank := func(line int) bool { return strings.Trim(lines[line-1], " \t") == "" }
 	for i, s := range starts {
@@ -287,10 +317,10 @@ func parseDoc(src []byte) (*Doc, error) {
 				seg := def.Lines().At(i)
 				b.Write(seg.Value(parseSrc))
 			}
-			d.defs = append(d.defs, definition{
-				label: strings.ToLower(string(def.Label)),
-				text:  strings.TrimRight(b.String(), "\n") + "\n",
-			})
+			label := normalizeLabel(string(def.Label))
+			if _, dup := d.defs[label]; !dup { // the first definition of a label wins
+				d.defs[label] = strings.TrimRight(b.String(), "\n") + "\n"
+			}
 		}
 		return ast.WalkContinue, nil
 	})

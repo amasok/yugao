@@ -124,7 +124,7 @@ func importRule(from, imp string, std bool) string {
 		switch {
 		case fl == layerDomain && under(imp, domainForbidden):
 			return "the domain does not reach files, the network, processes or randomness"
-		case fl == layerEntry && under(imp, entryForbidden):
+		case (fl == layerEntry || fl == layerEntryCommon) && under(imp, entryForbidden):
 			return "entry points run commands through adapters (gitrepo, browser)"
 		}
 		return ""

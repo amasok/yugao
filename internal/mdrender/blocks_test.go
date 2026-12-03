@@ -3,6 +3,7 @@ package mdrender
 import (
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -44,6 +45,12 @@ func TestBlocksTable(t *testing.T) {
 		{"html block", "<details>\n<summary>s</summary>\n</details>\n\ntext\n", []B{{KindHTML, 1, 3}, {KindParagraph, 5, 5}}},
 		{"front matter", "---\ntitle: x\nlist:\n  - a\n---\n# h\n", []B{{KindFrontMatter, 1, 5}, {KindHeading, 6, 6}}},
 		{"front matter closed by ...", "---\na: 1\n...\n\npara\n", []B{{KindFrontMatter, 1, 3}, {KindParagraph, 5, 5}}},
+		{"front matter closed on the last line", "---\ntitle: x\n---", []B{{KindFrontMatter, 1, 3}}},
+		{"empty front matter on the last line", "---\n---", []B{{KindFrontMatter, 1, 2}}},
+		{"front matter closed by ... on the last line", "---\na\n...", []B{{KindFrontMatter, 1, 3}}},
+		{"byte order mark before a heading", "\xef\xbb\xbf# h\n", []B{{KindHeading, 1, 1}}},
+		// goldmark puts the table before the setext heading the paragraph became.
+		{"table cut from a setext heading", "=====\n    ```\n|---|---|\n---\n", []B{{KindHeading, 1, 1}, {KindTable, 2, 4}}},
 		{"unclosed --- is a rule", "---\npara\n", []B{{KindRule, 1, 1}, {KindParagraph, 2, 2}}},
 		{"--- not on line 1 is not front matter", "a\n\n---\nb: 1\n---\n", []B{{KindParagraph, 1, 1}, {KindRule, 3, 3}, {KindHeading, 4, 5}}},
 		{"definitions together", "see [a][r1]\n\n[r1]: https://x.example\n[r2]: https://y.example\n\nend\n", []B{{KindParagraph, 1, 1}, {KindDefinition, 3, 4}, {KindParagraph, 6, 6}}},
@@ -186,6 +193,41 @@ func TestDocSource(t *testing.T) {
 		if got := d.Source(i); got != w {
 			t.Errorf("Source(%d) = %q, want %q", i, got, w)
 		}
+	}
+}
+
+// Labels match as CommonMark matches them (case and blanks), the first definition wins, and
+// a definition is added once however often the block mentions it.
+func TestDocSourceLabels(t *testing.T) {
+	d, err := NewDoc([]byte("[A  b][Foo   BAR] [foo bar] [x][foo\nbar]\n\n[foo bar]: https://first.example\n[FOO BAR]: https://second.example\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := d.Source(0)
+	if strings.Count(got, "https://first.example") != 1 || strings.Contains(got, "second") {
+		t.Errorf("Source = %q", got)
+	}
+}
+
+// Finding the definitions a block uses does not take the number of definitions times the
+// length of the block (40,000 definitions and a long paragraph of brackets, under 1 MiB).
+func TestDocSourceAttackManyDefinitionsLongBlock(t *testing.T) {
+	var b strings.Builder
+	for i := range 40000 {
+		b.WriteString("[a" + strconv.Itoa(i) + "]: u\n")
+	}
+	b.WriteString("\n" + strings.Repeat("[x ", 20000) + "[a39999]\n")
+	d, err := NewDoc([]byte(b.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	got := d.Source(len(d.Blocks) - 1)
+	if el := time.Since(start); el > time.Second {
+		t.Errorf("Source took %v", el)
+	}
+	if !strings.Contains(got, "[a39999]: u") {
+		t.Errorf("definition not added: %q", got[len(got)-40:])
 	}
 }
 

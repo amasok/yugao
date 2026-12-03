@@ -384,9 +384,7 @@ func TestAttackBlocksRandom(t *testing.T) {
 			sep = "\r\n"
 		}
 		src := strings.Join(parts, sep)
-		// A front matter closed on the last line without a newline is its own test
-		// (TestAttackBlocksNestedSpecifics/front_matter_only).
-		if rng.Intn(2) == 0 || strings.HasPrefix(src, "---") {
+		if rng.Intn(2) == 0 {
 			src += sep
 		}
 		checkBlocks(t, src)

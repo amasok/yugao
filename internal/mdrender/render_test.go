@@ -116,6 +116,44 @@ func TestRenderAttackEntities(t *testing.T) {
 	mustContain(t, got, "&lt; <b> a&b")
 }
 
+// SGR passes sgrOnly, so an SGR made from entities (hidden text, colors) must be stopped
+// before glamour: in text, code spans, strikethrough and table cells.
+func TestRenderAttackEntitySGR(t *testing.T) {
+	for _, body := range []string{
+		"a &#x1b;[8mhidden",
+		"`&#x1b;[31m code`",
+		"~~&#x1b;[8m~~",
+		"| a |\n|---|\n| &#x1b;[30;40mx |",
+		"# &#27;[5mh",
+		"[&#x1b;[8mt](https://a.example)",
+	} {
+		res := render(t, body)
+		for _, seq := range []string{"\x1b[8m", "\x1b[31m", "\x1b[30;40m", "\x1b[5m"} {
+			if strings.Contains(res.Text, seq) {
+				t.Errorf("%q: %q reached the output", body, seq)
+			}
+		}
+	}
+}
+
+// Entities in a URL are shown decoded; an autolink is cut like any URL.
+func TestRenderURLEntitiesAndAutolinkClip(t *testing.T) {
+	got := plain(render(t, "[q](https://a.example/?x=1&amp;y=2) ![i](https://b.example/?a&amp;b)").Text)
+	mustContain(t, got, "⟨https://a.example/?x=1&y=2⟩", "⟨https://b.example/?a&b⟩")
+	long := "https://auto.example/" + strings.Repeat("a", 3000)
+	got = strings.ReplaceAll(plain(render(t, "<"+long+">").Text), "\n", "")
+	if !strings.Contains(got, long[:MaxURLRunes]+"…") || strings.Contains(got, long[:MaxURLRunes+1]) {
+		t.Errorf("autolink not cut at %d", MaxURLRunes)
+	}
+}
+
+func TestRenderByteOrderMark(t *testing.T) {
+	got := plain(render(t, "\xef\xbb\xbf# h").Text)
+	if strings.Contains(got, "#") || strings.Contains(got, "\xef\xbb\xbf") {
+		t.Errorf("got %q", got)
+	}
+}
+
 // The raw body that comes back (too large, too deep) is through termsafe too.
 func TestRenderAttackRawIsClean(t *testing.T) {
 	body := strings.Repeat("x", MaxBodyBytes) + "\x1b]52;c;aGk=\x07\u009b2J‮"

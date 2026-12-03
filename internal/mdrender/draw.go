@@ -64,7 +64,7 @@ func draw(text string, width int, theme Theme) Result {
 	if opensDeeper(text, MaxNesting) { // before parsing: opening many on one line is slow to parse
 		return Result{Text: text, Reason: TooDeep}
 	}
-	src := []byte(text)
+	src := []byte(strings.TrimPrefix(text, "\xef\xbb\xbf")) // a byte order mark would hide a heading
 	doc := newParser().Parse(gtext.NewReader(src))
 	if tooDeep(doc) {
 		return Result{Text: text, Reason: TooDeep}
@@ -163,7 +163,7 @@ func makeSafe(doc ast.Node, src []byte) []byte {
 			if parent == nil {
 				continue
 			}
-			label := "⟨" + clipURL(string(v.Destination)) + "⟩"
+			label := "⟨" + clipURL(html.UnescapeString(string(v.Destination))) + "⟩"
 			if v.HasChildren() {
 				label = " " + label
 			}
@@ -178,12 +178,12 @@ func makeSafe(doc ast.Node, src []byte) []byte {
 				continue
 			}
 			alt := strings.Join(strings.Fields(plainText(v, src)), " ")
-			parent.ReplaceChild(parent, v, ext.text("[画像: "+alt+"] ⟨"+clipURL(string(v.Destination))+"⟩"))
+			parent.ReplaceChild(parent, v, ext.text("[画像: "+alt+"] ⟨"+clipURL(html.UnescapeString(string(v.Destination)))+"⟩"))
 		case *ast.AutoLink:
 			if parent == nil {
 				continue
 			}
-			parent.ReplaceChild(parent, v, ext.text(termsafe.String(string(v.Label(src)))))
+			parent.ReplaceChild(parent, v, ext.text(clipURL(string(v.Label(src)))))
 		case *ast.RawHTML:
 			if parent == nil {
 				continue
