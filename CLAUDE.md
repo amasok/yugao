@@ -40,7 +40,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
   2. 名前を付けないレビューのサブエージェント (使い勝手・データの安全性など、観点ごと) に見てもらい、high/medium を直す。
   3. リーダーが要点と「決めること」をユーザーに見せる。ユーザーが確かめたら、リーダーが `openspec/changes/<変更>/APPROVED` (日付と「ユーザー承認」) を置く。実装担当は自分で置かない。
   4. 実装・テスト・レビュー。
-  - `scripts/hooks/openspec-guard.sh` (`.claude/settings.json` の PreToolUse フック) が、APPROVED を足していないブランチでの `cmd/`・`internal/` の `.go` の書き換えを止める。不具合の修正はブランチ名を `fix-<Issue 番号>` にすれば止まらない。マージの途中 (ぶつかったところの解決) も止まらない。
+  - `scripts/hooks/openspec-guard.sh` (`.claude/settings.json` の PreToolUse フック) が、APPROVED を足していないブランチでの `cmd/`・`internal/` の `.go` の書き換えを止める。設計を main に取り込み済みなら、ブランチ名を `<変更>-…` (例: `local-self-review-1-1`) にすれば止まらない。不具合の修正はブランチ名を `fix-<Issue 番号>` にすれば止まらない。マージの途中 (ぶつかったところの解決) も止まらない。
   - `.go` は Edit / Write で書き換える。sed -i・リダイレクト・tee・python の書き込みなど、シェルでの書き換えは `scripts/hooks/no-shell-go-edit.sh` (Bash の PreToolUse フック) が止める。たくさんの箇所を同じように直すときは、Edit の `replace_all` を使う。`gofmt -w` は通る。
   - 設計のレビューは 1 回にする。直したあとの確認は、high と medium の箇所だけを 1 人に見てもらう。
 - **信用できない入力を扱う変更は、レビューにセキュリティの観点を入れる。** agent (MCP・CLI) からの入力、ファイル・パス、外の URL、GitHub から来た文字列 (PR の本文・コメント・差分・ファイル名) を扱う変更が対象。大きさの上限、書き手の詐称、シンボリックリンク、端末の制御文字、GitHub (api.github.com) 以外へトークンを送らないことを見る。

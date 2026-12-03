@@ -11,6 +11,8 @@
 #   - マージの途中 (MERGE_HEAD がある。ぶつかったところの解決)
 #   - main と比べて openspec/changes/**/APPROVED が足されている
 #     (コミット済み・未コミット・アーカイブ後の archive/ の下のどれでもよい)
+#   - ブランチ名が <変更>-… で、main に取り込み済みの openspec/changes/<変更>/APPROVED がある
+#     (設計を先に main に取り込み、段階ごとのブランチで実装するとき。例: local-self-review-1-1)
 #
 # APPROVED は、ユーザーが設計を確かめたあとにリーダーが置く。実装担当は自分で置かない。
 set -u
@@ -58,7 +60,15 @@ approved=$(
 )
 [ -n "$approved" ] && exit 0
 
-reason="openspec-guard: ブランチ ${branch:-(不明)} には、承認済みの設計 (openspec/changes/<変更>/APPROVED) がありません。機能の作業は、openspec で設計を書いてレビューし、ユーザーが確かめてリーダーが APPROVED を置いてから実装します。不具合の修正なら、ブランチ名を fix-<Issue 番号> にしてください。止まった理由が分からなければ、リーダーに SendMessage で聞いてください。"
+# 取り込み済みの承認: ブランチ名が承認済みの変更の名前で始まる (archive/ の下は除く)。
+for f in "$top"/openspec/changes/*/APPROVED; do
+	[ -f "$f" ] || continue
+	change=$(basename "$(dirname "$f")")
+	[ "$change" = archive ] && continue
+	case "$branch" in "$change" | "$change"-*) exit 0 ;; esac
+done
+
+reason="openspec-guard: ブランチ ${branch:-(不明)} には、承認済みの設計 (openspec/changes/<変更>/APPROVED) がありません。機能の作業は、openspec で設計を書いてレビューし、ユーザーが確かめてリーダーが APPROVED を置いてから実装します。承認済みの変更を実装するなら、ブランチ名を <変更>-… (例: local-self-review-1-1) にしてください。不具合の修正なら、ブランチ名を fix-<Issue 番号> にしてください。止まった理由が分からなければ、リーダーに SendMessage で聞いてください。"
 
 python3 -c 'import json,sys
 print(json.dumps({"hookSpecificOutput": {

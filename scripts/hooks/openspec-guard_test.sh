@@ -33,6 +33,22 @@ touch "$repo/openspec/changes/c/APPROVED"
 [ "$(decide "$repo/internal/store/x.go")" = allow ] || fail "APPROVED があるのに止まった"
 rm "$repo/openspec/changes/c/APPROVED"
 
+# main に取り込み済みの APPROVED: 変更の名前で始まるブランチだけ通す。
+git -C "$repo" checkout -q main
+mkdir -p "$repo/openspec/changes/self-review" "$repo/openspec/changes/archive"
+touch "$repo/openspec/changes/self-review/APPROVED" "$repo/openspec/changes/archive/APPROVED"
+git -C "$repo" add openspec
+git -C "$repo" -c user.name=t -c user.email=t@example.com commit -q -m approve
+git -C "$repo" checkout -q -b self-review-1-1
+[ "$(decide "$repo/internal/store/x.go")" = allow ] || fail "承認済みの変更のブランチで止まった"
+git -C "$repo" checkout -q -b other-feature main
+[ "$(decide "$repo/internal/store/x.go")" = deny ] || fail "承認済みの変更と関係のないブランチが通った"
+git -C "$repo" checkout -q -b self-reviewer main
+[ "$(decide "$repo/internal/store/x.go")" = deny ] || fail "変更の名前を前に含むだけのブランチが通った"
+git -C "$repo" checkout -q -b archive-x main
+[ "$(decide "$repo/internal/store/x.go")" = deny ] || fail "archive の名前のブランチが通った"
+git -C "$repo" checkout -q feature
+
 git -C "$repo" checkout -q -b fix-12
 [ "$(decide "$repo/internal/store/x.go")" = allow ] || fail "fix- のブランチで止まった"
 
