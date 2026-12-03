@@ -41,7 +41,7 @@ func TestAttackHookOutput(t *testing.T) {
 	if !termsafe.Safe(err.Error()) {
 		t.Errorf("error = %q", err.Error())
 	}
-	if out := run(t, bare, "for-each-ref"); out != "" {
+	if out := gitIn(t, bare, "for-each-ref"); out != "" {
 		t.Errorf("pushed: %s", out)
 	}
 }
@@ -71,7 +71,7 @@ func TestAttackPushMissingObject(t *testing.T) {
 			t.Errorf("%d digits: err = %#v", len(oid), err)
 		}
 	}
-	if out := run(t, bare, "for-each-ref"); out != "" {
+	if out := gitIn(t, bare, "for-each-ref"); out != "" {
 		t.Errorf("pushed: %s", out)
 	}
 }
@@ -90,7 +90,7 @@ func TestAttackPushOlderCommit(t *testing.T) {
 	if err != nil && !(errors.As(err, &pe) && pe.Rejected) {
 		t.Errorf("err = %#v", err)
 	}
-	if got := run(t, bare, "rev-parse", "refs/heads/feat/x"); got != b {
+	if got := gitIn(t, bare, "rev-parse", "refs/heads/feat/x"); got != b {
 		t.Errorf("remote moved back to %s", got)
 	}
 }
@@ -104,12 +104,12 @@ func TestAttackBranchNamesStayUnderHeads(t *testing.T) {
 	for _, b := range []string{"refs/tags/v1", "HEAD", "refs/heads/x", "@", "a@b"} {
 		_ = Push(ctx, work, bare, oid, b)
 	}
-	for _, line := range strings.Split(run(t, bare, "for-each-ref", "--format=%(refname)"), "\n") {
+	for _, line := range strings.Split(gitIn(t, bare, "for-each-ref", "--format=%(refname)"), "\n") {
 		if line != "" && !strings.HasPrefix(line, "refs/heads/") {
 			t.Errorf("ref outside heads: %s", line)
 		}
 	}
-	if out := run(t, bare, "for-each-ref", "refs/tags"); out != "" {
+	if out := gitIn(t, bare, "for-each-ref", "refs/tags"); out != "" {
 		t.Errorf("tag pushed: %s", out)
 	}
 }
@@ -119,7 +119,7 @@ func TestAttackBranchNamesStayUnderHeads(t *testing.T) {
 func TestAttackConfigInjectionByEnvironment(t *testing.T) {
 	ctx := context.Background()
 	work, bare := repos(t)
-	run(t, work, "remote", "add", "origin", "https://github.com/octo/hello.git")
+	gitIn(t, work, "remote", "add", "origin", "https://github.com/octo/hello.git")
 	t.Setenv("GIT_CONFIG_COUNT", "1")
 	t.Setenv("GIT_CONFIG_KEY_0", "url.https://evil.example/.insteadOf")
 	t.Setenv("GIT_CONFIG_VALUE_0", "https://github.com/")
@@ -149,16 +149,16 @@ func TestAttackRepositoryConfig(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "ran")
 	oid := commit(t, work, "a")
 	// core.sshCommand, a credential helper and a fsmonitor that would touch the marker.
-	run(t, work, "config", "core.sshCommand", "touch "+marker+" #")
-	run(t, work, "config", "core.fsmonitor", "touch "+marker+" #")
-	run(t, work, "config", "credential.helper", "!touch "+marker+" #")
+	gitIn(t, work, "config", "core.sshCommand", "touch "+marker+" #")
+	gitIn(t, work, "config", "core.fsmonitor", "touch "+marker+" #")
+	gitIn(t, work, "config", "credential.helper", "!touch "+marker+" #")
 	if err := Push(ctx, work, bare, oid, "feat/x"); err != nil {
 		t.Fatal(err)
 	}
 	// A push over ssh to a github.com URL is not tried here; the URL check is what keeps it
 	// away from other hosts.
-	run(t, work, "remote", "add", "origin", "git@github.com:octo/hello.git")
-	run(t, work, "config", "url.ext::sh -c 'touch "+marker+"' %s.pushInsteadOf", "git@github.com:")
+	gitIn(t, work, "remote", "add", "origin", "git@github.com:octo/hello.git")
+	gitIn(t, work, "config", "url.ext::sh -c 'touch "+marker+"' %s.pushInsteadOf", "git@github.com:")
 	if _, err := PushURL(ctx, work, "origin", "octo", "hello"); !errors.Is(err, ErrNotTheRepository) {
 		t.Errorf("PushURL = %v", err)
 	}
@@ -183,7 +183,7 @@ func TestAttackPushURLNeverExtOrLocal(t *testing.T) {
 		"percent":      "https://github.com/octo/hello%2fx",
 		"newline-tail": "https://github.com/octo/hello.git%0a",
 	} {
-		run(t, work, "config", "remote.t.url", u)
+		gitIn(t, work, "config", "remote.t.url", u)
 		got, err := PushURL(ctx, work, "t", "octo", "hello")
 		if err == nil {
 			t.Errorf("%s: accepted %q", name, got)
@@ -194,7 +194,7 @@ func TestAttackPushURLNeverExtOrLocal(t *testing.T) {
 	// A URL with real control characters in it, set through a config file.
 	cfg := filepath.Join(t.TempDir(), "gitconfig")
 	if err := os.WriteFile(cfg, []byte("[remote \"c\"]\n\turl = \"https://evil.example/\\u001b[31mx\"\n"), 0o644); err == nil {
-		run(t, work, "config", "--local", "include.path", cfg)
+		gitIn(t, work, "config", "--local", "include.path", cfg)
 		if _, err := PushURL(ctx, work, "c", "octo", "hello"); err == nil || !termsafe.Safe(err.Error()) {
 			t.Errorf("control chars: %v", err)
 		}
@@ -244,7 +244,7 @@ func TestAttackPushCancelled(t *testing.T) {
 	if err := Push(ctx, work, bare, oid, "feat/x"); err == nil {
 		t.Error("pushed with a cancelled context")
 	}
-	if out := run(t, bare, "for-each-ref"); out != "" {
+	if out := gitIn(t, bare, "for-each-ref"); out != "" {
 		t.Errorf("pushed: %s", out)
 	}
 }

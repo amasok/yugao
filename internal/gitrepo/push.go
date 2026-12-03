@@ -19,37 +19,56 @@ import (
 // Sending a branch to GitHub (design.md 7 章): the push URL of a remote and whether it is
 // the repository's on github.com, what a remote branch points at, a push of an approved
 // commit (never forced), and the upstream of the local branch.
+//
+// The repository's configuration is not trusted (an agent can write it): the URLs are
+// checked against the rewriting rules (insteadOf, pushInsteadOf) each time git is to use
+// them, git runs without the variables that point it elsewhere, detached from the
+// terminal, and only https and ssh are allowed.
 
 // The bounds of running git for these.
 const (
-	maxNetStdout = 4 << 20  // what git prints (ls-remote of one ref, a porcelain push)
-	maxNetStderr = 64 << 10 // its error output, kept for the message
-	maxMessage   = 200      // characters of git's error output in an error
-	maxURL       = 2048
+	maxNetStdout  = 4 << 20  // what git prints (ls-remote of one ref, a porcelain push)
+	maxNetStderr  = 64 << 10 // its error output, kept for the message
+	maxMessage    = 200      // characters of git's error output in an error
+	maxURL        = 2048
+	netGitTimeout = 5 * time.Minute // when the caller's context has no deadline
 )
+
+// localRemotes lets Push and LsRemote use a remote in a local folder (and git the file
+// protocol): for the tests only, which push to a bare repository in a temporary folder.
+var localRemotes = false
 
 var (
 	// ErrInvalid is an argument refused before git is run: a remote, branch, oid or URL
 	// not of its form (one starting with '-' would be read as an option).
 	ErrInvalid = errors.New("gitrepo: not of its form")
 	// ErrNotTheRepository is a push URL that is not the expected repository's on
-	// github.com (a fork, another host, rewritten by insteadOf).
+	// github.com (a fork, another host, rewritten by insteadOf), or a URL git would
+	// rewrite to another.
 	ErrNotTheRepository = errors.New("gitrepo: the push URL is not the repository's on github.com")
 )
 
-// RemoteError is git failing to talk to the remote (not connected, not found, no access).
-// Message is git's error output, terminal-safe, on one line, at most 200 characters.
-type RemoteError struct{ Message string }
+// RemoteError is git failing (to talk to the remote, or locally). Message is git's error
+// output, terminal-safe, on one line, at most 200 characters. NotReached: what git said
+// is that the remote could not be reached (no network, the host not found, timed out),
+// not that it refused (no access, no such repository).
+type RemoteError struct {
+	Message    string
+	NotReached bool
+	exit       int // git's exit status (0 when it did not exit)
+}
 
 func (e *RemoteError) Error() string { return "gitrepo: " + e.Message }
 
-// PushError is a push that did not happen. Rejected: the remote answered and refused it
-// (not a fast-forward: it has commits the local branch has not; or a hook of the remote
-// declined it); otherwise git could not talk to it. Message is git's words, terminal-safe,
-// on one line, at most 200 characters.
+// PushError is a push that did not happen. Rejected: the remote answered and refused the
+// update (not a fast-forward: it has commits the local branch has not; or a hook of the
+// remote declined it). NotReached: the remote could not be reached. Neither: another
+// failure (no access, no such repository, the commit is not here). Message is git's
+// words, terminal-safe, on one line, at most 200 characters.
 type PushError struct {
-	Rejected bool
-	Message  string
+	Rejected   bool
+	NotReached bool
+	Message    string
 }
 
 func (e *PushError) Error() string {
@@ -61,11 +80,11 @@ func (e *PushError) Error() string {
 
 // PushURL is remote's push URL (`git remote get-url --push`, which applies insteadOf and
 // pushInsteadOf), when it is repository owner/name's on github.com (https or ssh; names
-// compared without case). Another URL is ErrNotTheRepository, with the URL (without
-// what may be a password) in the message.
+// compared without case) and no rewriting rule would change it again. Another URL is
+// ErrNotTheRepository, with the URL (without what may be a password) in the message.
 func PushURL(ctx context.Context, dir, remote, owner, name string) (string, error) {
 	if !validRef(remote) {
-		return "", fmt.Errorf("%w: the remote %q", ErrInvalid, clip(remote))
+		return "", fmt.Errorf("%w: the remote %q", ErrInvalid, clipMsg(remote))
 	}
 	out, _, err := netGit(ctx, dir, "remote", "get-url", "--push", "--", remote)
 	if err != nil {
@@ -74,7 +93,10 @@ func PushURL(ctx context.Context, dir, remote, owner, name string) (string, erro
 	u := strings.TrimSpace(out)
 	o, n, ok := GitHubRepoOf(u)
 	if !ok || !strings.EqualFold(o, owner) || !strings.EqualFold(n, name) {
-		return "", fmt.Errorf("%w: %s is not github.com/%s/%s", ErrNotTheRepository, clip(withoutUserinfo(u)), clip(owner), clip(name))
+		return "", fmt.Errorf("%w: %s is not github.com/%s/%s", ErrNotTheRepository, clipMsg(redactURL(u)), clipMsg(owner), clipMsg(name))
+	}
+	if err := checkRewrites(ctx, dir, u); err != nil {
+		return "", err
 	}
 	return u, nil
 }
@@ -129,11 +151,47 @@ func validName(s string) bool {
 	return true
 }
 
+// checkRewrites refuses url (ErrNotTheRepository) when one of the repository's (or the
+// user's) url.<base>.insteadOf or pushInsteadOf rules would rewrite it: git applies them
+// again to a URL it is given, so the URL checked would not be where git goes.
+func checkRewrites(ctx context.Context, dir, url string) error {
+	out, _, err := netGit(ctx, dir, "config", "-z", "--get-regexp", `^url\..*\.(push)?insteadof$`)
+	if err != nil {
+		var re *RemoteError
+		if errors.As(err, &re) && re.exit == 1 && out == "" {
+			return nil // exit status 1: no such rule
+		}
+		return err
+	}
+	for _, entry := range strings.Split(out, "\x00") {
+		_, value, ok := strings.Cut(entry, "\n")
+		if ok && value != "" && len(value) <= len(url) && strings.EqualFold(url[:len(value)], value) {
+			return fmt.Errorf("%w: a url.*.insteadOf rule of git's configuration rewrites %s", ErrNotTheRepository, clipMsg(redactURL(url)))
+		}
+	}
+	return nil
+}
+
+// remoteURL checks a URL git is to talk to: of its form, the repository's on github.com
+// (or, for the tests, a local folder), and not rewritten by a rule.
+func remoteURL(ctx context.Context, dir, url string) error {
+	if !validURL(url) {
+		return fmt.Errorf("%w: the URL", ErrInvalid)
+	}
+	if _, _, ok := GitHubRepoOf(url); !ok && !localRemotes {
+		return fmt.Errorf("%w: %s", ErrNotTheRepository, clipMsg(redactURL(url)))
+	}
+	return checkRewrites(ctx, dir, url)
+}
+
 // LsRemote is the commit branch points at on the remote at url (`git ls-remote`), and
 // whether the branch is there. Failing to talk to it is a *RemoteError.
 func LsRemote(ctx context.Context, dir, url, branch string) (oid string, found bool, err error) {
 	if !validURL(url) || !validRef(branch) {
 		return "", false, fmt.Errorf("%w: the remote branch to read", ErrInvalid)
+	}
+	if err := remoteURL(ctx, dir, url); err != nil {
+		return "", false, err
 	}
 	ref := "refs/heads/" + branch
 	out, _, err := netGit(ctx, dir, "ls-remote", "--refs", "--", url, ref)
@@ -155,11 +213,18 @@ func LsRemote(ctx context.Context, dir, url, branch string) (oid string, found b
 
 // Push sends commit oid to branch on the remote at url (`git push <url>
 // <oid>:refs/heads/<branch>`), never forced: a remote branch with commits that oid does
-// not have refuses it. The remote already at oid is no error. The errors are *PushError
-// (Rejected or not) and ErrInvalid.
+// not have refuses it. The remote already at oid is no error. The errors are *PushError,
+// ErrInvalid and ErrNotTheRepository.
 func Push(ctx context.Context, dir, url, oid, branch string) error {
 	if !validURL(url) || !validOID(oid) || !validRef(branch) {
 		return fmt.Errorf("%w: the push", ErrInvalid)
+	}
+	if err := remoteURL(ctx, dir, url); err != nil {
+		return err
+	}
+	// The commit must be here: otherwise git's failure would read as the remote's refusal.
+	if _, _, err := netGit(ctx, dir, "cat-file", "-e", oid+"^{commit}"); err != nil {
+		return &PushError{Message: "the commit " + oid[:12] + " is not in the repository"}
 	}
 	ref := "refs/heads/" + branch
 	out, errOut, err := netGit(ctx, dir, "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", url, oid+":"+ref)
@@ -171,30 +236,33 @@ func Push(ctx context.Context, dir, url, oid, branch string) error {
 		return err
 	}
 	// --porcelain prints a line for each ref: "!\t<src>:<dst>\t[rejected] (non-fast-forward)".
+	// Only the remote's refusal of the update is a rejection, not a failure to send it.
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.SplitN(line, "\t", 3)
-		if len(f) == 3 && f[0] == "!" && strings.HasSuffix(f[1], ":"+ref) {
+		if len(f) == 3 && f[0] == "!" && strings.HasSuffix(f[1], ":"+ref) &&
+			(strings.HasPrefix(f[2], "[rejected]") || strings.HasPrefix(f[2], "[remote rejected]")) {
 			msg := f[2]
 			if hint := oneLine(errOut); hint != "" {
 				msg += ": " + hint
 			}
-			return &PushError{Rejected: true, Message: clip(msg)}
+			return &PushError{Rejected: true, Message: clipMsg(msg)}
 		}
 	}
-	return &PushError{Message: re.Message}
+	return &PushError{NotReached: re.NotReached, Message: re.Message}
 }
 
 // SetUpstream makes branch track branch of remote (branch.<branch>.remote and .merge) and
 // sets remote's tracking ref of it to oid, what a push to the remote by its name does (a
-// push to its URL does not).
+// push to its URL does not). The tracking ref is set first: a commit not here changes
+// nothing.
 func SetUpstream(ctx context.Context, dir, remote, branch, oid string) error {
 	if !validRef(remote) || !validRef(branch) || !validOID(oid) {
 		return fmt.Errorf("%w: the upstream", ErrInvalid)
 	}
 	for _, args := range [][]string{
+		{"update-ref", "-m", "yugao: push", "--", "refs/remotes/" + remote + "/" + branch, oid},
 		{"config", "--", "branch." + branch + ".remote", remote},
 		{"config", "--", "branch." + branch + ".merge", "refs/heads/" + branch},
-		{"update-ref", "-m", "yugao: push", "--", "refs/remotes/" + remote + "/" + branch, oid},
 	} {
 		if _, _, err := netGit(ctx, dir, args...); err != nil {
 			return err
@@ -254,17 +322,21 @@ func validURL(s string) bool {
 	return true
 }
 
-// withoutUserinfo is u without what is between "://" and "@" (a user and password).
-func withoutUserinfo(u string) string {
+// redactURL is u without what may hold a secret: what is between "://" and "@" (a user
+// and password), and a query or fragment.
+func redactURL(u string) string {
+	if i := strings.IndexAny(u, "?#"); i >= 0 {
+		u = u[:i]
+	}
 	scheme, rest, ok := strings.Cut(u, "://")
 	if !ok {
 		return u
 	}
-	host, path, _ := strings.Cut(rest, "/")
+	host, path, hasPath := strings.Cut(rest, "/")
 	if i := strings.LastIndex(host, "@"); i >= 0 {
 		host = host[i+1:]
 	}
-	if path != "" || strings.Contains(rest, "/") {
+	if hasPath {
 		return scheme + "://" + host + "/" + path
 	}
 	return scheme + "://" + host
@@ -272,11 +344,12 @@ func withoutUserinfo(u string) string {
 
 // The environment git runs in for these: none of the variables that point git at another
 // repository, config or program, no prompt for a password (nobody can answer it under the
-// TUI), only https, ssh and local files as protocols, and messages in English.
+// TUI), only https and ssh as protocols, and messages in English.
 var droppedEnv = []string{
 	"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
 	"GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_EXEC_PATH", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
 	"GIT_ALLOW_PROTOCOL", "GIT_PROTOCOL_FROM_USER", "GIT_TERMINAL_PROMPT", "GIT_EDITOR", "GIT_PAGER", "LC_ALL", "LANGUAGE",
+	"SSH_ASKPASS_REQUIRE",
 }
 
 func netEnv() []string {
@@ -289,14 +362,26 @@ func netEnv() []string {
 		}
 		env = append(env, kv)
 	}
-	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh:file", "LC_ALL=C")
+	protocols := "https:ssh"
+	if localRemotes {
+		protocols += ":file"
+	}
+	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+protocols, "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never")
 }
 
-// netGit runs git in dir, without a shell or stdin, in netEnv, its output capped. A
-// failure is a *RemoteError with git's error output.
+// netGit runs git in dir, without a shell or stdin, in netEnv, detached from the terminal
+// (ssh cannot ask for a passphrase or a host key over the TUI: it fails instead), its
+// output capped, stopped after netGitTimeout when ctx has no deadline. A failure is a
+// *RemoteError with git's error output.
 func netGit(ctx context.Context, dir string, args ...string) (stdout, stderr string, err error) {
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, netGitTimeout)
+		defer cancel()
+	}
 	c := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	c.Env = netEnv()
+	detach(c)
 	out := &capped{max: maxNetStdout}
 	errOut := &capped{max: maxNetStderr}
 	c.Stdout, c.Stderr = out, errOut
@@ -307,12 +392,40 @@ func netGit(ctx context.Context, dir string, args ...string) (stdout, stderr str
 	}
 	if runErr != nil {
 		msg := oneLine(errOut.buf.String())
-		if msg == "" {
+		e := &RemoteError{NotReached: ctx.Err() != nil || unreachable(msg)}
+		var ee *exec.ExitError
+		if errors.As(runErr, &ee) {
+			e.exit = ee.ExitCode()
+		}
+		switch {
+		case ctx.Err() != nil:
+			msg = ctx.Err().Error()
+		case msg == "":
 			msg = runErr.Error()
 		}
-		return out.buf.String(), errOut.buf.String(), &RemoteError{Message: clip("git " + args[0] + ": " + msg)}
+		e.Message = clipMsg("git " + args[0] + ": " + msg)
+		return out.buf.String(), errOut.buf.String(), e
 	}
 	return out.buf.String(), errOut.buf.String(), nil
+}
+
+// unreachableWords are what git, curl and ssh say when the remote cannot be reached, as
+// opposed to refusing (lowercased; LC_ALL=C keeps them in English).
+var unreachableWords = []string{
+	"could not resolve host", "could not resolve hostname", "temporary failure in name resolution",
+	"name or service not known", "nodename nor servname", "connection refused", "connection timed out",
+	"operation timed out", "timed out", "network is unreachable", "no route to host", "failed to connect",
+	"connection reset", "couldn't connect to server", "kex_exchange_identification", "connection closed by remote host",
+}
+
+func unreachable(msg string) bool {
+	m := strings.ToLower(msg)
+	for _, w := range unreachableWords {
+		if strings.Contains(m, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // capped keeps up to max bytes and drops the rest, noting that it did.
@@ -342,9 +455,9 @@ func oneLine(s string) string {
 	return strings.Join(lines, " ")
 }
 
-// clip makes s terminal-safe, folds its spaces, and cuts it to at most maxMessage
+// clipMsg makes s terminal-safe, folds its spaces, and cuts it to at most maxMessage
 // characters, with "…" when it was cut.
-func clip(s string) string {
+func clipMsg(s string) string {
 	s = strings.TrimSpace(strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {
 			return ' '

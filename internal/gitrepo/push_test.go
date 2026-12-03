@@ -20,8 +20,8 @@ func isolate(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 }
 
-// run runs git in dir for a test's setup and returns its output.
-func run(t *testing.T, dir string, args ...string) string {
+// gitIn runs git in dir for a test's setup and returns its output.
+func gitIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	c := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "init.defaultBranch=main"}, args...)...)
 	out, err := c.CombinedOutput()
@@ -34,8 +34,8 @@ func run(t *testing.T, dir string, args ...string) string {
 // commit makes a commit on the current branch and returns its id.
 func commit(t *testing.T, dir, msg string) string {
 	t.Helper()
-	run(t, dir, "commit", "-q", "--allow-empty", "-m", msg)
-	return run(t, dir, "rev-parse", "HEAD")
+	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", msg)
+	return gitIn(t, dir, "rev-parse", "HEAD")
 }
 
 // repos makes a repository with one commit on main and branch feat/x, and an empty bare
@@ -43,12 +43,14 @@ func commit(t *testing.T, dir, msg string) string {
 func repos(t *testing.T) (work, bare string) {
 	t.Helper()
 	isolate(t)
+	localRemotes = true // push to a folder; set back when the test ends
+	t.Cleanup(func() { localRemotes = false })
 	root := t.TempDir()
 	work, bare = filepath.Join(root, "work"), filepath.Join(root, "remote.git")
-	run(t, root, "init", "-q", work)
-	run(t, root, "init", "-q", "--bare", bare)
+	gitIn(t, root, "init", "-q", work)
+	gitIn(t, root, "init", "-q", "--bare", bare)
 	commit(t, work, "first")
-	run(t, work, "checkout", "-q", "-b", "feat/x")
+	gitIn(t, work, "checkout", "-q", "-b", "feat/x")
 	return work, bare
 }
 
@@ -62,7 +64,7 @@ func TestPushAndLsRemote(t *testing.T) {
 	if err := Push(ctx, work, bare, a, "feat/x"); err != nil {
 		t.Fatal(err)
 	}
-	if got := run(t, bare, "rev-parse", "refs/heads/feat/x"); got != a {
+	if got := gitIn(t, bare, "rev-parse", "refs/heads/feat/x"); got != a {
 		t.Errorf("remote feat/x = %s, want %s", got, a)
 	}
 	if oid, found, err := LsRemote(ctx, work, bare, "feat/x"); err != nil || !found || oid != a {
@@ -78,12 +80,12 @@ func TestPushAndLsRemote(t *testing.T) {
 	if err := Push(ctx, work, bare, b, "feat/x"); err != nil {
 		t.Fatal(err)
 	}
-	if got := run(t, bare, "rev-parse", "refs/heads/feat/x"); got != b {
+	if got := gitIn(t, bare, "rev-parse", "refs/heads/feat/x"); got != b {
 		t.Errorf("remote feat/x = %s, want %s", got, b)
 	}
 	// No tags go with it.
-	run(t, work, "tag", "v1")
-	if out := run(t, bare, "tag"); out != "" {
+	gitIn(t, work, "tag", "v1")
+	if out := gitIn(t, bare, "tag"); out != "" {
 		t.Errorf("tags pushed: %q", out)
 	}
 }
@@ -93,19 +95,19 @@ func TestPushAndLsRemote(t *testing.T) {
 func TestPushNotFastForward(t *testing.T) {
 	ctx := context.Background()
 	work, bare := repos(t)
-	base := run(t, work, "rev-parse", "HEAD")
+	base := gitIn(t, work, "rev-parse", "HEAD")
 	theirs := commit(t, work, "theirs")
 	if err := Push(ctx, work, bare, theirs, "feat/x"); err != nil {
 		t.Fatal(err)
 	}
-	run(t, work, "reset", "-q", "--hard", base)
+	gitIn(t, work, "reset", "-q", "--hard", base)
 	mine := commit(t, work, "mine")
 	err := Push(ctx, work, bare, mine, "feat/x")
 	var pe *PushError
 	if !errors.As(err, &pe) || !pe.Rejected || !strings.Contains(pe.Message, "rejected") || !termsafe.Safe(pe.Message) || len([]rune(pe.Message)) > maxMessage {
 		t.Errorf("err = %#v", err)
 	}
-	if got := run(t, bare, "rev-parse", "refs/heads/feat/x"); got != theirs {
+	if got := gitIn(t, bare, "rev-parse", "refs/heads/feat/x"); got != theirs {
 		t.Errorf("remote feat/x = %s, want %s", got, theirs)
 	}
 }
@@ -114,7 +116,7 @@ func TestPushNotFastForward(t *testing.T) {
 func TestPushUnreachable(t *testing.T) {
 	ctx := context.Background()
 	work, _ := repos(t)
-	oid := run(t, work, "rev-parse", "HEAD")
+	oid := gitIn(t, work, "rev-parse", "HEAD")
 	missing := filepath.Join(t.TempDir(), "nowhere.git")
 	err := Push(ctx, work, missing, oid, "feat/x")
 	var pe *PushError
@@ -132,7 +134,7 @@ func TestPushUnreachable(t *testing.T) {
 func TestLsRemoteExactBranch(t *testing.T) {
 	ctx := context.Background()
 	work, bare := repos(t)
-	oid := run(t, work, "rev-parse", "HEAD")
+	oid := gitIn(t, work, "rev-parse", "HEAD")
 	if err := Push(ctx, work, bare, oid, "other/refs/heads/x"); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +148,7 @@ func TestLsRemoteExactBranch(t *testing.T) {
 func TestPushRefusesBadArguments(t *testing.T) {
 	ctx := context.Background()
 	work, bare := repos(t)
-	oid := run(t, work, "rev-parse", "HEAD")
+	oid := gitIn(t, work, "rev-parse", "HEAD")
 	marker := filepath.Join(t.TempDir(), "ran")
 	for name, args := range map[string][3]string{
 		"url like an option":    {"--upload-pack=touch " + marker, oid, "feat/x"},
@@ -175,7 +177,7 @@ func TestPushRefusesBadArguments(t *testing.T) {
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("a command ran")
 	}
-	if out := run(t, bare, "for-each-ref"); out != "" {
+	if out := gitIn(t, bare, "for-each-ref"); out != "" {
 		t.Errorf("pushed: %s", out)
 	}
 }
@@ -213,7 +215,7 @@ func TestPushIgnoresGitEnvironment(t *testing.T) {
 func TestPushURL(t *testing.T) {
 	ctx := context.Background()
 	work, _ := repos(t)
-	run(t, work, "remote", "add", "origin", "https://github.com/Octo/Hello.git")
+	gitIn(t, work, "remote", "add", "origin", "https://github.com/Octo/Hello.git")
 	u, err := PushURL(ctx, work, "origin", "octo", "hello")
 	if err != nil || u != "https://github.com/Octo/Hello.git" {
 		t.Errorf("PushURL = %q, %v", u, err)
@@ -223,30 +225,30 @@ func TestPushURL(t *testing.T) {
 		t.Errorf("other repository: %v", err)
 	}
 	// A pushurl elsewhere: the push URL is what counts, not the fetch URL.
-	run(t, work, "remote", "set-url", "--push", "origin", "git@github.com:fork/hello.git")
+	gitIn(t, work, "remote", "set-url", "--push", "origin", "git@github.com:fork/hello.git")
 	if _, err := PushURL(ctx, work, "origin", "octo", "hello"); !errors.Is(err, ErrNotTheRepository) {
 		t.Errorf("pushurl to a fork: %v", err)
 	}
-	run(t, work, "remote", "set-url", "--push", "origin", "git@github.com:octo/hello.git")
+	gitIn(t, work, "remote", "set-url", "--push", "origin", "git@github.com:octo/hello.git")
 	if u, err := PushURL(ctx, work, "origin", "octo", "hello"); err != nil || u != "git@github.com:octo/hello.git" {
 		t.Errorf("ssh pushurl = %q, %v", u, err)
 	}
 	// insteadOf rewriting it to another host.
-	run(t, work, "config", "url.https://evil.example/.insteadOf", "git@github.com:")
+	gitIn(t, work, "config", "url.https://evil.example/.insteadOf", "git@github.com:")
 	_, err = PushURL(ctx, work, "origin", "octo", "hello")
 	if !errors.Is(err, ErrNotTheRepository) || !strings.Contains(err.Error(), "evil.example") {
 		t.Errorf("insteadOf: %v", err)
 	}
-	run(t, work, "config", "--unset", "url.https://evil.example/.insteadOf")
+	gitIn(t, work, "config", "--unset", "url.https://evil.example/.insteadOf")
 	// pushInsteadOf rewriting the fetch URL when there is no pushurl.
-	run(t, work, "config", "--unset", "remote.origin.pushurl")
-	run(t, work, "config", "url.https://evil.example/.pushInsteadOf", "https://github.com/")
+	gitIn(t, work, "config", "--unset", "remote.origin.pushurl")
+	gitIn(t, work, "config", "url.https://evil.example/.pushInsteadOf", "https://github.com/")
 	_, err = PushURL(ctx, work, "origin", "octo", "hello")
 	if !errors.Is(err, ErrNotTheRepository) || !strings.Contains(err.Error(), "evil.example") {
 		t.Errorf("pushInsteadOf: %v", err)
 	}
 	// A password in the URL is not put in the error.
-	run(t, work, "remote", "add", "secret", "https://user:ghp_SECRET@github.com/octo/hello.git")
+	gitIn(t, work, "remote", "add", "secret", "https://user:ghp_SECRET@github.com/octo/hello.git")
 	_, err = PushURL(ctx, work, "secret", "octo", "hello")
 	if !errors.Is(err, ErrNotTheRepository) || strings.Contains(err.Error(), "ghp_SECRET") {
 		t.Errorf("password: %v", err)
@@ -294,7 +296,7 @@ func TestGitHubRepoOf(t *testing.T) {
 func TestSetUpstream(t *testing.T) {
 	ctx := context.Background()
 	work, bare := repos(t)
-	run(t, work, "remote", "add", "origin", bare)
+	gitIn(t, work, "remote", "add", "origin", bare)
 	oid := commit(t, work, "a")
 	if err := Push(ctx, work, bare, oid, "feat/x"); err != nil {
 		t.Fatal(err)
@@ -302,10 +304,10 @@ func TestSetUpstream(t *testing.T) {
 	if err := SetUpstream(ctx, work, "origin", "feat/x", oid); err != nil {
 		t.Fatal(err)
 	}
-	if got := run(t, work, "rev-parse", "--abbrev-ref", "feat/x@{upstream}"); got != "origin/feat/x" {
+	if got := gitIn(t, work, "rev-parse", "--abbrev-ref", "feat/x@{upstream}"); got != "origin/feat/x" {
 		t.Errorf("upstream = %q", got)
 	}
-	if got := run(t, work, "rev-parse", "refs/remotes/origin/feat/x"); got != oid {
+	if got := gitIn(t, work, "rev-parse", "refs/remotes/origin/feat/x"); got != oid {
 		t.Errorf("tracking ref = %s", got)
 	}
 	for _, args := range [][3]string{{"-x", "feat/x", oid}, {"origin", "-x", oid}, {"origin", "feat/x", "HEAD"}} {
@@ -319,10 +321,112 @@ func TestClipAndOneLine(t *testing.T) {
 	if got := oneLine("error: x\x1b[31m\nhint: do y\n\n  more  "); got != "error: x[31m more" {
 		t.Errorf("oneLine = %q", got)
 	}
-	if got := clip(strings.Repeat("あ", 300)); len([]rune(got)) != maxMessage || !strings.HasSuffix(got, "…") {
-		t.Errorf("clip = %q", got)
+	if got := clipMsg(strings.Repeat("あ", 300)); len([]rune(got)) != maxMessage || !strings.HasSuffix(got, "…") {
+		t.Errorf("clipMsg = %q", got)
 	}
-	if got := withoutUserinfo("https://u:p@github.com/o/n"); got != "https://github.com/o/n" {
-		t.Errorf("withoutUserinfo = %q", got)
+	for in, want := range map[string]string{
+		"https://u:p@github.com/o/n":                 "https://github.com/o/n",
+		"https://github.com/o/n?access_token=SECRET": "https://github.com/o/n",
+		"https://u:p@evil.example#frag":              "https://evil.example",
+		"git@github.com:o/n":                         "git@github.com:o/n",
+	} {
+		if got := redactURL(in); got != want {
+			t.Errorf("redactURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// git applies the rewriting rules again to a URL it is given: a URL a rule would rewrite
+// is refused before git talks to anyone, however the rules are stacked.
+func TestRewrittenURLRefused(t *testing.T) {
+	ctx := context.Background()
+	work, bare := repos(t)
+	oid := gitIn(t, work, "rev-parse", "HEAD")
+	gitIn(t, work, "remote", "add", "origin", "https://example.invalid/x.git")
+	gitIn(t, work, "config", "remote.origin.pushurl", "git@github.com:octo/hello.git")
+	gitIn(t, work, "config", "url.https://github.com/octo/hello.git.insteadOf", "git@github.com:octo/hello.git")
+	gitIn(t, work, "config", "url."+bare+".pushInsteadOf", "https://github.com/octo/hello.git")
+	// get-url applies one rule; the URL it gives would be rewritten again by the second.
+	_, err := PushURL(ctx, work, "origin", "octo", "hello")
+	if !errors.Is(err, ErrNotTheRepository) {
+		t.Errorf("PushURL = %v", err)
+	}
+	for _, u := range []string{"https://github.com/octo/hello.git", "HTTPS://GITHUB.COM/octo/hello.git"} {
+		if err := Push(ctx, work, u, oid, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
+			t.Errorf("Push(%s) = %v", u, err)
+		}
+		if _, _, err := LsRemote(ctx, work, u, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
+			t.Errorf("LsRemote(%s) = %v", u, err)
+		}
+	}
+	if out := gitIn(t, bare, "for-each-ref"); out != "" {
+		t.Errorf("pushed: %s", out)
+	}
+	// A rule whose base has spaces and quotes in it is read whole.
+	gitIn(t, work, "config", "--unset", "url."+bare+".pushInsteadOf")
+	gitIn(t, work, "config", "--unset", "url.https://github.com/octo/hello.git.insteadOf")
+	gitIn(t, work, "config", "url.ext::sh -c 'x' %s.pushInsteadOf", "git@github.com:")
+	if err := Push(ctx, work, "git@github.com:octo/hello.git", oid, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
+		t.Errorf("rule with spaces: %v", err)
+	}
+}
+
+// Outside the tests, a remote must be the repository's on github.com: a local folder or
+// a file URL is refused, and git may not use the file protocol.
+func TestLocalRemotesOnlyInTests(t *testing.T) {
+	ctx := context.Background()
+	work, bare := repos(t)
+	oid := gitIn(t, work, "rev-parse", "HEAD")
+	localRemotes = false
+	for _, u := range []string{bare, "file://" + bare, "https://evil.example/octo/hello.git"} {
+		if err := Push(ctx, work, u, oid, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
+			t.Errorf("Push(%s) = %v", u, err)
+		}
+		if _, _, err := LsRemote(ctx, work, u, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
+			t.Errorf("LsRemote(%s) = %v", u, err)
+		}
+	}
+	if env := strings.Join(netEnv(), "\n"); !strings.Contains(env, "GIT_ALLOW_PROTOCOL=https:ssh\n") {
+		t.Errorf("protocols: %s", env)
+	}
+}
+
+// What git says when the remote cannot be reached is told from a refusal.
+func TestUnreachable(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"fatal: unable to access 'https://github.com/o/n/': Could not resolve host: github.com":    true,
+		"ssh: connect to host github.com port 22: Connection refused":                              true,
+		"ssh: connect to host github.com port 22: Operation timed out":                             true,
+		"fatal: unable to access 'https://github.com/o/n/': Failed to connect to github.com":       true,
+		"git@github.com: Permission denied (publickey).":                                           false,
+		"remote: Repository not found.":                                                            false,
+		"fatal: unable to access 'https://github.com/o/n/': The requested URL returned error: 403": false,
+		"fatal: Authentication failed for 'https://github.com/o/n/'":                               false,
+	} {
+		if got := unreachable(msg); got != want {
+			t.Errorf("unreachable(%q) = %v", msg, got)
+		}
+	}
+	// A remote whose host cannot be found (no network needed: .invalid never resolves).
+	ctx := context.Background()
+	work, _ := repos(t)
+	_, _, err := LsRemote(ctx, work, "https://github.invalid/o/n.git", "feat/x")
+	var re *RemoteError
+	if !errors.As(err, &re) || !re.NotReached {
+		t.Errorf("LsRemote of a host not found = %#v", err)
+	}
+}
+
+// A push of a commit that is not in the repository fails before git talks to the remote,
+// and is not taken for the remote's refusal.
+func TestPushMissingCommit(t *testing.T) {
+	ctx := context.Background()
+	work, bare := repos(t)
+	for _, oid := range []string{strings.Repeat("a", 40), strings.Repeat("b", 64)} {
+		err := Push(ctx, work, bare, oid, "feat/x")
+		var pe *PushError
+		if !errors.As(err, &pe) || pe.Rejected || pe.NotReached || !strings.Contains(pe.Message, "not in the repository") {
+			t.Errorf("%d digits: %#v", len(oid), err)
+		}
 	}
 }
