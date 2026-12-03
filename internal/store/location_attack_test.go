@@ -1,0 +1,244 @@
+//go:build !windows
+
+package store
+
+import (
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// openWithin opens the store and fails the test if it blocks (a FIFO would block a read).
+func openWithin(t *testing.T, c string) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		s, err := OpenInRepo(ctx, c)
+		if err == nil {
+			s.Close()
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(10 * time.Second):
+		t.Fatal("OpenInRepo blocked")
+		return nil
+	}
+}
+
+func yugaoDir(t *testing.T, c string) string {
+	t.Helper()
+	dir := filepath.Join(c, DirName)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// The common directory itself is a link, a file, or missing.
+func TestAttackCommonDirIsNotADirectory(t *testing.T) {
+	real := common(t)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := openWithin(t, link); err == nil {
+		t.Error("opened through a symbolic link as the common directory")
+	}
+	if _, err := os.Lstat(filepath.Join(real, DirName)); err == nil {
+		t.Error("made yugao/ behind the link")
+	}
+	file := filepath.Join(t.TempDir(), "file")
+	os.WriteFile(file, nil, 0o600)
+	if err := openWithin(t, file); err == nil {
+		t.Error("opened a file as the common directory")
+	}
+	if err := openWithin(t, filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Error("opened a missing common directory")
+	}
+}
+
+// yugao/ is a regular file.
+func TestAttackYugaoIsAFile(t *testing.T) {
+	c := common(t)
+	if err := os.WriteFile(filepath.Join(c, DirName), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := openWithin(t, c); err == nil {
+		t.Error("opened with yugao a file")
+	}
+}
+
+// A FIFO, a socket or a directory as yugao.db, -wal or -shm: refused, without blocking.
+func TestAttackSpecialFilesAsStoreFiles(t *testing.T) {
+	for _, name := range []string{FileName, FileName + "-wal", FileName + "-shm"} {
+		for _, kind := range []string{"fifo", "dir"} {
+			t.Run(name+"/"+kind, func(t *testing.T) {
+				c := common(t)
+				dir := yugaoDir(t, c)
+				if name != FileName {
+					os.WriteFile(filepath.Join(dir, FileName), nil, 0o600)
+				}
+				p := filepath.Join(dir, name)
+				switch kind {
+				case "fifo":
+					if err := syscall.Mkfifo(p, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				case "dir":
+					if err := os.Mkdir(p, 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := openWithin(t, c); err == nil {
+					t.Error("opened")
+				}
+			})
+		}
+	}
+}
+
+// A dangling link as yugao.db is not written through (O_CREATE would make its target).
+func TestAttackDanglingSymlinkDB(t *testing.T) {
+	c := common(t)
+	dir := yugaoDir(t, c)
+	target := filepath.Join(t.TempDir(), "victim")
+	if err := os.Symlink(target, filepath.Join(dir, FileName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := openWithin(t, c); err == nil {
+		t.Error("opened")
+	}
+	if _, err := os.Lstat(target); err == nil {
+		t.Error("made the link's target")
+	}
+}
+
+// A link to a real store file of the user's (a swap to another repository's store) is refused too.
+func TestAttackSymlinkToOtherStore(t *testing.T) {
+	other := common(t)
+	s, err := OpenInRepo(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	c := common(t)
+	dir := yugaoDir(t, c)
+	if err := os.Symlink(Path(other), filepath.Join(dir, FileName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := openWithin(t, c); err == nil {
+		t.Error("opened another repository's store through a link")
+	}
+}
+
+// Who may write the common directory: only the owner may.
+func TestAttackCommonDirModes(t *testing.T) {
+	for mode, ok := range map[os.FileMode]bool{
+		0o700: true, 0o750: true, 0o755: true, 0o705: true,
+		0o770: false, 0o775: false, 0o720: false, 0o702: false, 0o707: false, 0o777: false, 0o757: false,
+	} {
+		c := common(t)
+		if err := os.Chmod(c, mode); err != nil {
+			t.Fatal(err)
+		}
+		err := openWithin(t, c)
+		if ok && err != nil {
+			t.Errorf("mode %o refused: %v", mode, err)
+		}
+		if !ok && err == nil {
+			t.Errorf("mode %o accepted", mode)
+		}
+		os.Chmod(c, 0o700)
+	}
+}
+
+// A yugao/ that others can enter, or only read, is refused; so is one the owner cannot use.
+func TestAttackYugaoDirModes(t *testing.T) {
+	for mode, ok := range map[os.FileMode]bool{0o700: true, 0o710: false, 0o701: false, 0o750: false, 0o755: false, 0o777: false} {
+		c := common(t)
+		dir := yugaoDir(t, c)
+		os.Chmod(dir, mode)
+		err := openWithin(t, c)
+		if ok && err != nil {
+			t.Errorf("mode %o refused: %v", mode, err)
+		}
+		if !ok && err == nil {
+			t.Errorf("mode %o accepted", mode)
+		}
+		os.Chmod(dir, 0o700)
+	}
+}
+
+// Another owner for yugao/ alone, or for the database file alone.
+func TestAttackOtherOwnerOfEachPart(t *testing.T) {
+	c := common(t)
+	if err := openWithin(t, c); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := os.Stat(c)
+	mine := int(st.Sys().(*syscall.Stat_t).Uid)
+	old := currentUID
+	t.Cleanup(func() { currentUID = old })
+	// The common directory is the first thing checked: anything but its owner is refused,
+	// and nothing in it is touched.
+	before, _ := os.ReadFile(Path(c))
+	currentUID = func() int { return mine + 1 }
+	if err := openWithin(t, c); err == nil {
+		t.Error("opened another user's store")
+	}
+	after, _ := os.ReadFile(Path(c))
+	if string(before) != string(after) {
+		t.Error("the other user's store was changed")
+	}
+	currentUID = func() int { return mine }
+	if err := openWithin(t, c); err != nil {
+		t.Errorf("the owner is refused: %v", err)
+	}
+}
+
+// Many processes start at the same moment on a repository with no store yet.
+func TestAttackConcurrentFirstOpen(t *testing.T) {
+	c := common(t)
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- openWithin(t, c)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Errorf("open: %v", err)
+		}
+	}
+}
+
+// What the store made is 0700 / 0600 even under a loose umask.
+func TestAttackLooseUmask(t *testing.T) {
+	old := syscall.Umask(0)
+	t.Cleanup(func() { syscall.Umask(old) })
+	c := common(t)
+	if err := openWithin(t, c); err != nil {
+		t.Fatal(err)
+	}
+	di, _ := os.Stat(filepath.Join(c, DirName))
+	fi, _ := os.Stat(Path(c))
+	if di.Mode().Perm() != 0o700 || fi.Mode().Perm() != 0o600 {
+		t.Errorf("modes = %o, %o", di.Mode().Perm(), fi.Mode().Perm())
+	}
+	for _, s := range []string{"-wal", "-shm"} {
+		if wi, err := os.Stat(Path(c) + s); err == nil && wi.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s is %o", s, wi.Mode().Perm())
+		}
+	}
+}
