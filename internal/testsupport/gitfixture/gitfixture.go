@@ -104,7 +104,14 @@ func (r *Repo) Write(path, content string) {
 func (r *Repo) Commit(msg string) string {
 	r.tb.Helper()
 	r.Git("add", "-A")
-	r.Git("commit", "-q", "--allow-empty", "-m", msg)
+	// The message goes on stdin, not as an argument: Linux refuses one argument longer than
+	// 128 KiB (MAX_ARG_STRLEN), and tests make messages with thousands of trailers.
+	c := exec.Command("git", "commit", "-q", "--allow-empty", "-F", "-")
+	c.Dir = r.Dir
+	c.Stdin = strings.NewReader(msg)
+	if out, err := c.CombinedOutput(); err != nil {
+		r.tb.Fatalf("git commit (message of %d bytes): %v\n%s", len(msg), err, out)
+	}
 	return r.Head()
 }
 

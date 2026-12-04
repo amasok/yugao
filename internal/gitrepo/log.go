@@ -123,8 +123,12 @@ func (r *Repo) ResolveCommit(ctx context.Context, rev string) (string, error) {
 	if !review.ValidRev(rev) {
 		return "", review.ErrBadCommit
 	}
-	oid, err := r.revParse(ctx, strings.ToLower(rev))
-	if err != nil {
+	rev = strings.ToLower(rev)
+	oid, err := r.revParse(ctx, rev)
+	// The answer must be an oid that rev starts: git reads hex also as a ref name (a branch
+	// "abcdef0"), and how it reads hex longer than an oid differs between versions (the
+	// git of CI's ubuntu took a whole oid and one more character as a commit).
+	if err != nil || !strings.HasPrefix(oid, rev) {
 		return "", fmt.Errorf("コミット %s がありません (短いときは、ほかのものと区別できる長さにしてください)", termsafe.String(rev))
 	}
 	return oid, nil
