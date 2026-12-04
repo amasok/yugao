@@ -411,7 +411,7 @@ func TestDiffPages(t *testing.T) {
 			t.Errorf("cursor %q: %s", bad, text(res))
 		}
 	}
-	for _, r := range []string{"since_review", "thread", "bogus"} {
+	for _, r := range []string{"thread", "bogus"} {
 		if res := call(t, f.cs, "get_diff", map[string]any{"change": id, "range": r}, nil); !res.IsError {
 			t.Errorf("range %q: %s", r, text(res))
 		}

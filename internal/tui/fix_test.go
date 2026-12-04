@@ -35,7 +35,7 @@ func TestLineCommentRefusedAfterHeadMoves(t *testing.T) {
 	}
 	f.repo.Write("a.go", "0\n1\n2\nthree\nfour\n5\n")
 	f.repo.Commit("one more line on top")
-	if _, err := f.other.Review.RequestReview(ctx, agent, f.change, "直しました"); err != nil {
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "直しました"); err != nil {
 		t.Fatal(err)
 	}
 	r.key("ctrl+s")

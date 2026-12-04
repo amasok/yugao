@@ -1,0 +1,118 @@
+package gitrepo
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+)
+
+func TestLogTrailers(t *testing.T) {
+	r := gitfixture.New(t)
+	base := r.Head()
+	r.Branch("feat/x")
+	r.Write("a", "a\n")
+	one := r.Commit("one\n\nbody\n\nYugao-Thread: th_A\nyugao-thread: th_B")
+	r.Write("b", "b\n")
+	two := r.Commit("two \x1b[31mred\x1b[0m")
+	r.Git("switch", "-q", "-c", "side", one)
+	r.Write("c", "c\n")
+	r.Commit("side")
+	r.Switch("feat/x")
+	r.Git("merge", "-q", "--no-ff", "-m", "merge\n\nYugao-Thread: th_M", "side")
+	merge := r.Head()
+	repo, err := Open(ctx, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, err := repo.Log(ctx, base, merge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cs) != 4 {
+		t.Fatalf("commits = %+v", cs)
+	}
+	byOID := map[string]int{}
+	for i, c := range cs {
+		byOID[c.OID] = i
+	}
+	c1 := cs[byOID[one]]
+	if strings.Join(c1.Trailers, ",") != "th_A,th_B" || c1.Subject != "one" || len(c1.Parents) != 1 || c1.Parents[0] != base {
+		t.Errorf("one = %+v", c1)
+	}
+	if c2 := cs[byOID[two]]; len(c2.Trailers) != 0 || strings.ContainsRune(c2.Subject, '\x1b') {
+		t.Errorf("two = %+v", c2)
+	}
+	if m := cs[byOID[merge]]; !m.IsMerge() || strings.Join(m.Trailers, ",") != "th_M" {
+		t.Errorf("merge = %+v", m)
+	}
+	if _, err := repo.Log(ctx, "-p", merge); err == nil {
+		t.Error("an option as an oid")
+	}
+}
+
+// The log's records must be rev-list's commits, one to one and in order: a record that
+// names another commit, one too many or one too few is refused, never read.
+func TestAddMessagesMustMatchRevList(t *testing.T) {
+	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	cs := func() []review.LogCommit { return []review.LogCommit{{OID: a}, {OID: b}} }
+	good := a + "\x00th_A\x00one\x00\n" + b + "\x00\x00two\n"
+	got := cs()
+	if err := addMessages(got, good); err != nil || got[0].Trailers[0] != "th_A" || got[1].Subject != "two" || len(got[1].Trailers) != 0 {
+		t.Fatalf("addMessages = %+v, %v", got, err)
+	}
+	for name, out := range map[string]string{
+		"another commit": a + "\x00\x00one\x00" + strings.Repeat("c", 40) + "\x00\x00two",
+		"swapped":        b + "\x00\x00two\x00" + a + "\x00\x00one",
+		"one too many":   good + "\x00" + b + "\x00\x00three",
+		"one too few":    a + "\x00\x00one",
+		"empty":          "",
+	} {
+		if err := addMessages(cs(), out); err == nil {
+			t.Errorf("%s: read", name)
+		}
+	}
+	if pl, err := parseRevList(a + " " + b + "\n" + b + "\n"); err != nil || len(pl) != 2 || pl[0].Parents[0] != b || len(pl[1].Parents) != 0 {
+		t.Errorf("parseRevList = %+v, %v", pl, err)
+	}
+	if _, err := parseRevList("-p\n"); err == nil {
+		t.Error("parseRevList read a non-oid")
+	}
+}
+
+func TestAncestorCommitsSubjects(t *testing.T) {
+	r := gitfixture.New(t)
+	first := r.Head()
+	r.Write("a", "a\n")
+	second := r.Commit("second")
+	repo, err := Open(ctx, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := repo.IsAncestor(ctx, first, second); !ok || err != nil {
+		t.Errorf("IsAncestor(first, second) = %v, %v", ok, err)
+	}
+	if ok, err := repo.IsAncestor(ctx, second, first); ok || err != nil {
+		t.Errorf("IsAncestor(second, first) = %v, %v", ok, err)
+	}
+	gone := strings.Repeat("0", 40)
+	if ok, err := repo.HasCommit(ctx, gone); ok || err != nil {
+		t.Errorf("HasCommit(gone) = %v, %v", ok, err)
+	}
+	if ok, err := repo.HasCommit(ctx, second); !ok || err != nil {
+		t.Errorf("HasCommit(second) = %v, %v", ok, err)
+	}
+	if oid, err := repo.ResolveCommit(ctx, strings.ToUpper(second[:8])); oid != second || err != nil {
+		t.Errorf("ResolveCommit = %q, %v", oid, err)
+	}
+	for _, bad := range []string{"-p", "HEAD", second[:6], "main", gone} {
+		if _, err := repo.ResolveCommit(ctx, bad); err == nil {
+			t.Errorf("ResolveCommit(%q) resolved", bad)
+		}
+	}
+	subjects, err := repo.Subjects(ctx, []string{second, gone, first})
+	if err != nil || subjects[second] != "second" || subjects[first] != "init" || len(subjects) != 2 {
+		t.Errorf("Subjects = %v, %v", subjects, err)
+	}
+}
