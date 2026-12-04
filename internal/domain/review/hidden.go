@@ -1,6 +1,7 @@
 package review
 
 import (
+	"html"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,13 +18,15 @@ var (
 	// three spaces in), which GitHub shows nothing of ("[//]: # (text)" among them).
 	refDefRE  = regexp.MustCompile(`(?m)^ {0,3}\[[^\]\n]+\]:[ \t]*\S`)
 	detailsRE = regexp.MustCompile(`(?i)<details\b`)
-	// Images: Markdown's ![alt](url …) and HTML's <img … src=url>.
-	mdImageRE   = regexp.MustCompile(`!\[[^\]\n]*\]\(\s*<?([^\s)>]+)`)
-	htmlImageRE = regexp.MustCompile(`(?i)<img\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)`)
-	// A reference-style image's definition: the URL of "[label]: url" (any of them may be
-	// one an image uses).
-	refURLRE = regexp.MustCompile(`(?m)^ {0,3}\[[^\]\n]+\]:[ \t]*<?([^\s>]+)`)
-	refImgRE = regexp.MustCompile(`!\[[^\]\n]*\]\[[^\]\n]*\]`)
+	// imageRE is anything that may make GitHub fetch an image: Markdown's "![", and the
+	// HTML elements and attributes of images.
+	imageRE = regexp.MustCompile(`(?i)!\[|<\s*(?:img|image|picture|source|video|audio|svg|input)\b|\b(?:src|srcset|poster|background)\s*=`)
+	// urlRE is what a browser may read as a URL of a host: an http(s), ftp or ws(s) scheme
+	// (with or without the slashes: "https:evil.example" is one), or "//" and its
+	// backslashed spellings; and data: (not fetched, but not GitHub's either).
+	urlRE = regexp.MustCompile(`(?i)(?:\b(?:https?|ftps?|wss?|data):|//|\\\\|/\\|\\/)[^\s"'<>()\[\]]+`)
+	// mdEscapeRE is a Markdown backslash escape of punctuation.
+	mdEscapeRE = regexp.MustCompile("\\\\([!-/:-@\\[-`{-~])")
 )
 
 // HiddenParts are the parts of body GitHub does not show, and the images it would fetch
@@ -38,29 +41,36 @@ func HiddenParts(body string) []string {
 	add("HTML のコメント", len(htmlCommentRE.FindAllStringIndex(body, -1)))
 	add("リンクの参照の定義", len(refDefRE.FindAllStringIndex(body, -1)))
 	add("<details>", len(detailsRE.FindAllStringIndex(body, -1)))
-	add("github.com でない画像", len(ExternalImages(body)))
+	add("github.com でない画像・URL", len(ExternalImages(body)))
 	return out
 }
 
-// ExternalImages are the URLs of body's images that are not GitHub's (GitHub fetches them,
-// so what the URL holds reaches that host).
+// ExternalImages are the URLs in body, when it has an image, that are not GitHub's (GitHub
+// fetches an image, so what its URL holds reaches that host). Markdown and HTML have many
+// ways to write an image and its URL (an alt with brackets, a reference, srcset, an
+// entity or an escape in the URL), so the body is not parsed: with any image in it, every
+// URL of another host is counted, links among them (the marks are for the user to look,
+// and the raw text shows them all).
 func ExternalImages(body string) []string {
-	var urls []string
-	for _, m := range mdImageRE.FindAllStringSubmatch(body, -1) {
-		urls = append(urls, m[1])
+	// Entities and escapes are read as GitHub reads them, twice over for one written in
+	// another ("&amp;#104;").
+	s := body
+	for range 2 {
+		s = mdEscapeRE.ReplaceAllString(html.UnescapeString(s), "$1")
 	}
-	for _, m := range htmlImageRE.FindAllStringSubmatch(body, -1) {
-		urls = append(urls, m[1])
+	if !imageRE.MatchString(s) && !imageRE.MatchString(body) {
+		return nil
 	}
-	if refImgRE.MatchString(body) {
-		for _, m := range refURLRE.FindAllStringSubmatch(body, -1) {
-			urls = append(urls, m[1])
-		}
-	}
+	// The URLs of the decoded text, and those of the raw one that are not among them (raw
+	// HTML is not unescaped as Markdown is).
 	var out []string
-	for _, u := range urls {
-		if !githubImage(u) {
-			out = append(out, u)
+	seen := map[string]bool{}
+	for _, text := range []string{s, body} {
+		for _, u := range urlRE.FindAllString(text, -1) {
+			if !githubImage(u) && !seen[u] {
+				seen[u] = true
+				out = append(out, u)
+			}
 		}
 	}
 	return out

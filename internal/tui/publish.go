@@ -126,7 +126,7 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	// What was sent is read back from GitHub at once (design.md 6.4).
 	cmds := []tea.Cmd{m.reload()}
 	for _, id := range msg.res.Responded {
-		cmds = append(cmds, m.syncChange(id, false))
+		cmds = append(cmds, m.syncWith(id, false, app.SyncOptions{Auto: true, Force: true}))
 	}
 	return tea.Batch(cmds...)
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -86,6 +87,71 @@ func TestMigration5KeepsTheFirstStageApprovals(t *testing.T) {
 				!o.FirstSentAt.Equal(ops[i].FirstSentAt) || o.Result != ops[i].Result {
 				t.Errorf("%s: %+v, want %+v", o.ID, o, ops[i])
 			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if copies, _ := filepath.Glob(filepath.Join(filepath.Dir(path), BackupDir, "yugao-v4-*.db")); len(copies) != 1 {
+		t.Errorf("backups = %q", copies)
+	}
+	// After it, the held operation is put aside and the done one stays; a pending one of
+	// the first stage is sent as before (its row moves and still checks out).
+	err = s.Update(ctx, func(tx *Tx) error {
+		held, err := tx.Op("op_2")
+		if err != nil {
+			return err
+		}
+		if err := held.Discard(t0); err != nil {
+			return err
+		}
+		if err := tx.UpdateOp(held); err != nil {
+			return err
+		}
+		pending := ops[1]
+		pending.ID, pending.Seq, pending.ApprovalID, pending.State, pending.Verify, pending.Attempts =
+			"op_3", 1, "apv_2", outbox.Pending, false, 0
+		pending.FirstSentAt = time.Time{}
+		return tx.InsertOp(pending)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Update(ctx, func(tx *Tx) error {
+		o, err := tx.Op("op_3")
+		if err != nil {
+			return err
+		}
+		if err := o.BeginSend(t0); err != nil {
+			return err
+		}
+		o.SentFirst(t0)
+		if err := tx.UpdateOp(o); err != nil {
+			return err
+		}
+		if err := o.Apply(outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{Number: 1, URL: "https://github.com/octo/hello/pull/1"}}, t0); err != nil {
+			return err
+		}
+		return tx.UpdateOp(o)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.View(ctx, func(tx *Tx) error {
+		o, err := tx.Op("op_3")
+		if err != nil {
+			return err
+		}
+		if o.State != outbox.Done || o.Result.Number != 1 || o.ApprovalKind != outbox.ApprovalPublish {
+			t.Errorf("sent after the migration: %+v", o)
+		}
+		h, err := tx.Op("op_2")
+		if err != nil {
+			return err
+		}
+		if h.State != outbox.Discarded || !bytes.Equal(outbox.SignedMessage(h), before["op_2"]) {
+			t.Errorf("discarded: %+v", h)
 		}
 		return nil
 	})

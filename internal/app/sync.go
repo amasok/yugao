@@ -168,6 +168,9 @@ type SyncOptions struct {
 	// Auto: a sync the TUI runs on its own (at start, every 5 minutes, …), not the user's
 	// g. It says nothing when it is skipped.
 	Auto bool
+	// Force: read even soon after another sync (the TUI's, after its replies were sent:
+	// design.md 6.4). An agent's sync is not forced.
+	Force bool
 }
 
 // SyncPR reads the pull request of the change changeRef names and copies it (design.md
@@ -183,7 +186,8 @@ func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt
 	if err != nil {
 		return readmodel.SyncResult{}, err
 	}
-	return s.syncPR(ctx, by, id)
+	res, _, err := s.syncRead(ctx, by, id, opt.Force && by.IsUser())
+	return res, err
 }
 
 // LinkedPR is the pull request change changeID is linked to, when the link's signature

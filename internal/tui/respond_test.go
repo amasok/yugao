@@ -58,7 +58,7 @@ func TestSendRepliesOnScreen(t *testing.T) {
 	r.waitFor("[✓] a.go:3 (rev)")
 	r.waitFor("◆ agent の下書き")
 	r.waitFor("[//]: # (secret)")
-	r.waitFor("⚠ GitHub では見えない部分・外の画像を含む (リンクの参照の定義 1、github.com でない画像 1)")
+	r.waitFor("⚠ GitHub では見えない部分・外の画像を含む (リンクの参照の定義 1、github.com でない画像・URL 1)")
 	r.waitFor("[✓] rev (変更の依頼)")
 	// space puts the reviewer out: only the reply is sent.
 	r.key("j")

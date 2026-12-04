@@ -38,9 +38,10 @@ func TestHiddenParts(t *testing.T) {
 		{"a\n[//]: # (secret)\n", []string{"リンクの参照の定義 1"}},
 		{"a\n   [x]: https://example.com\n[y]: z", []string{"リンクの参照の定義 2"}},
 		{"<DETAILS><summary>s</summary>x</details>", []string{"<details> 1"}},
-		{"![a](https://evil.example/p?q=secret)", []string{"github.com でない画像 1"}},
-		{`<img src="http://evil.example/x">`, []string{"github.com でない画像 1"}},
-		{"![a][r]\n\n[r]: https://evil.example/x", []string{"リンクの参照の定義 1", "github.com でない画像 1"}},
+		{"![a](https://evil.example/p?q=secret)", []string{"github.com でない画像・URL 1"}},
+		{`<img src="http://evil.example/x">`, []string{"github.com でない画像・URL 1"}},
+		{"![a][r]\n\n[r]: https://evil.example/x", []string{"リンクの参照の定義 1", "github.com でない画像・URL 1"}},
+		{"![a](docs/a.png)\n[//]: # (note)", []string{"リンクの参照の定義 1"}},
 		{"![a](https://user-images.githubusercontent.com/1.png) ![b](docs/a.png) ![c](https://github.com/o/r/raw/x.png)", nil},
 	} {
 		if got := HiddenParts(tc.body); !reflect.DeepEqual(got, tc.want) {
@@ -63,7 +64,14 @@ func TestGitHubImage(t *testing.T) {
 			t.Errorf("githubImage(%q) = %v, want %v", raw, got, want)
 		}
 	}
-	if got := ExternalImages(strings.Repeat("![x](https://evil.example/a) ", 3)); len(got) != 3 {
+	if got := ExternalImages("![x](https://evil.example/a) ![x](https://evil.example/b) ![x](https://evil.example/a)"); len(got) != 2 {
 		t.Errorf("external = %v", got)
+	}
+	// Another host's link in a body with an image counts too; without an image, none does.
+	if got := ExternalImages("![x](docs/a.png) [見て](https://evil.example/?q=secret)"); len(got) != 1 {
+		t.Errorf("link with an image = %v", got)
+	}
+	if got := ExternalImages(strings.Repeat("[見て](https://evil.example/) ", 2)); len(got) != 0 {
+		t.Errorf("links only = %v", got)
 	}
 }

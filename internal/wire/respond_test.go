@@ -459,6 +459,53 @@ func TestHandOffHidesOutsidersInTheThread(t *testing.T) {
 	}
 }
 
+// The TUI's sync after its replies went is not skipped for coming soon after another; a
+// sync not forced is.
+func TestSyncForcedAfterSending(t *testing.T) {
+	f, _, _ := fixed(t)
+	if _, err := f.s.Sync.SyncPR(ctx, user, f.change, app.SyncOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.s.Sync.SyncPR(ctx, user, f.change, app.SyncOptions{Auto: true})
+	if err != nil || !res.Skipped {
+		t.Fatalf("not forced = %+v %v", res, err)
+	}
+	res, err = f.s.Sync.SyncPR(ctx, user, f.change, app.SyncOptions{Auto: true, Force: true})
+	if err != nil || res.Skipped {
+		t.Errorf("forced = %+v %v", res, err)
+	}
+}
+
+// The change closed after the reply went (the pull request merged): the resolve and the
+// request after it are sent and recorded all the same (6.4).
+func TestRespondRecordsOnAClosedChange(t *testing.T) {
+	f, line, _ := fixed(t)
+	f.approveRespond(t, false)
+	closeAfterReply := true
+	f.pulls.OnViewer(func() {
+		if closeAfterReply && countWrites(f, "AddThreadReply") == 1 {
+			closeAfterReply = false
+			if _, err := f.rawDB(t).Exec(`UPDATE changes SET state = 'closed' WHERE id = ?`, f.change); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	res := f.send(t)
+	if len(res.Responded) == 0 {
+		t.Fatalf("send = %+v (%s)", res, f.states(t))
+	}
+	if got := writeOps(f.pulls.Writes()); got != "AddThreadReply,ResolveThread,RequestReviews" {
+		t.Errorf("writes = %s", got)
+	}
+	got, err := f.s.Query.Thread(ctx, user, line.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != "resolved" || got.ReplyDraft != nil {
+		t.Errorf("thread = %s %+v", got.State, got.ReplyDraft)
+	}
+}
+
 // A draft being sent cannot be changed (design.md 4.4).
 func TestRespondDraftInFlight(t *testing.T) {
 	f, line, _ := fixed(t)
