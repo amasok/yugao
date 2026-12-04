@@ -120,10 +120,7 @@ func mergeJudge(snap review.PRSnapshot) (why []string, warn string) {
 	case "CLEAN", "HAS_HOOKS":
 		return nil, ""
 	case "UNSTABLE":
-		var names []string
-		for _, ci := range snap.Checks.Items {
-			names = append(names, ci.Name)
-		}
+		names := failedChecks(snap.Checks)
 		w := "必須でない check が失敗しています"
 		if len(names) > 0 {
 			w += ": " + strings.Join(names, "、")
@@ -152,6 +149,20 @@ func mergeJudge(snap review.PRSnapshot) (why []string, warn string) {
 		why = append(why, whyReviewRequired)
 	}
 	return why, ""
+}
+
+// failedChecks are the names of the checks that ended without success (not those still
+// running or waiting).
+func failedChecks(c review.Checks) []string {
+	var out []string
+	for _, ci := range c.Items {
+		switch ci.State {
+		case "PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED":
+			continue
+		}
+		out = append(out, ci.Name)
+	}
+	return out
 }
 
 // mergeMethods are the methods the repository allows, in GitHub's order, and the one
@@ -280,8 +291,8 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 			out.Approvers = append(out.Approvers, termsafe.String(r.Login))
 		}
 	}
-	for _, ci := range snap.Checks.Items {
-		out.FailedChecks = append(out.FailedChecks, termsafe.String(ci.Name))
+	for _, name := range failedChecks(snap.Checks) {
+		out.FailedChecks = append(out.FailedChecks, termsafe.String(name))
 	}
 	if warn != "" {
 		out.Warnings = append(out.Warnings, termsafe.String(warn))

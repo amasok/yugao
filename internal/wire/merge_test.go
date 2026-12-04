@@ -110,6 +110,10 @@ func TestMergeScreenConditions(t *testing.T) {
 			r.MergeState, r.ChecksState = "UNSTABLE", "FAILURE"
 			r.Checks = []fakegithub.Check{{Name: "lint", Conclusion: "FAILURE"}}
 		}, warn: "必須でない check が失敗しています: lint"},
+		{name: "unstable, one still running", edit: func(r *fakegithub.ReviewData) {
+			r.MergeState, r.ChecksState = "UNSTABLE", "PENDING"
+			r.Checks = []fakegithub.Check{{Name: "lint", Conclusion: "FAILURE"}, {Name: "e2e", Status: "IN_PROGRESS"}}
+		}, warn: "必須でない check が失敗しています: lint"},
 		{name: "blocked", edit: func(r *fakegithub.ReviewData) { r.MergeState = "BLOCKED" }, want: "保護のルールで止まっています"},
 		{name: "behind", edit: func(r *fakegithub.ReviewData) { r.MergeState = "BEHIND" }, want: "base より遅れています"},
 		{name: "dirty", edit: func(r *fakegithub.ReviewData) { r.MergeState, r.Mergeable = "DIRTY", "CONFLICTING" }, want: "conflict があります"},
@@ -144,7 +148,7 @@ func TestMergeScreenConditions(t *testing.T) {
 				return
 			}
 			pv := f.prepareMerge(t)
-			if got := strings.Join(pv.Warnings, " / "); !strings.Contains(got, tc.warn) || (tc.warn == "" && got != "") {
+			if got := strings.Join(pv.Warnings, " / "); got != tc.warn {
 				t.Errorf("warnings = %q, want %q", got, tc.warn)
 			}
 		})

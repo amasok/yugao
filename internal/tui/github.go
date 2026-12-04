@@ -133,7 +133,7 @@ func (m *Model) syncWith(id string, manual bool, opt app.SyncOptions) tea.Cmd {
 
 // dueSyncs are the syncs the TUI runs by itself now: each published change at start,
 // then every 5 minutes (not a closed pull request), every 30 seconds while its overview is
-// open and its checks run; none while GitHub's rate limit is waited out.
+// open and its checks run or its merge state is not known yet; none while GitHub's rate limit is waited out.
 func (m *Model) dueSyncs() tea.Cmd {
 	m.gh.init()
 	now := m.opt.Now()
@@ -152,9 +152,10 @@ func (m *Model) dueSyncs() tea.Cmd {
 			continue
 		}
 		every := syncEvery
-		// Every 30 seconds only while its overview is open and its checks run.
+		// Every 30 seconds only while its overview is open and its checks run, or GitHub is
+		// still working out whether it may be merged (design.md 5.5).
 		open := m.ov != nil && m.ov.ID == it.ID && m.cur() == scrOverview
-		if open && (it.GH.ChecksState == "PENDING" || it.GH.ChecksState == "EXPECTED") {
+		if open && (it.GH.ChecksState == "PENDING" || it.GH.ChecksState == "EXPECTED" || it.GH.MergeState == "UNKNOWN") {
 			every = syncEveryPending
 		}
 		if ok && now.Sub(last) < every {

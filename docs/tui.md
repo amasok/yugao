@@ -112,7 +112,7 @@ PR を出した変更の概要で `M`。開くときに必ず GitHub から取�
 - 手元の head と GitHub の head が同じ (未 push のコミットがあれば `S` で送ってから、GitHub にだけコミットがあれば `F` で取り込んでから)
 - 終わっていない送り出しの操作がない (保留・失敗した merge は、承認し直すと捨てます)
 - 変更の依頼 (`CHANGES_REQUESTED`) が残っていない
-- GitHub の merge の判定 (`mergeStateStatus`) が `CLEAN`・`HAS_HOOKS`、または `UNSTABLE` (必須でない check の失敗。警告を付けて開く)。`BLOCKED` (保護のルール)・`BEHIND` (base より遅れている)・`DIRTY` (conflict)・`DRAFT`・`UNKNOWN` (GitHub が計算中。少し待ってから) では開きません。判定が返らないときは、`mergeable` が `MERGEABLE` で、CI が成功か CI がなく、必須のレビューが残っていないときだけ開きます
+- GitHub の merge の判定 (`mergeStateStatus`) が `CLEAN`・`HAS_HOOKS`、または `UNSTABLE` (必須でない check の失敗。警告を付けて開く)。`BLOCKED` (保護のルール)・`BEHIND` (base より遅れている)・`DIRTY` (conflict)・`DRAFT`・`UNKNOWN` (GitHub が計算中。少し待ってから。概要を開いている間は 30 秒ごとに取り込みます) では開きません。判定が返らないときは、`mergeable` が `MERGEABLE` で、CI が成功か CI がなく、必須のレビューが残っていないときだけ開きます
 
 ```
  merge ─ octo/hello PR #12  feat/anchor-map → main
