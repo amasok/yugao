@@ -50,8 +50,9 @@ tasks.md の 1〜4 の順に作る。各段は 1〜2 つの PR で、build・vet
 - **MCP の `sync_reviews`** (7.1):
   - 読むだけ。GraphQL の query (2.2 の固定のクエリ) だけを送り、mutation は送らない。宛先は、署名を確かめた PR の結び付き (2.5) だけで、道具の入力で owner・番号・URL を渡せない (入力は `change` だけ)。
   - トークンは、MCP のプロセス (ホストで動く。sbx では MCP gateway 越し) が `gh auth token` で借り、TUI と同じ `internal/github` の client で api.github.com だけに送る。道具の出力・エラー・ログに出さない (エラーは第 1 段階の `clip` と termsafe を通る)。sandbox の中にトークンは入らない。
-  - 結び付きの署名を確かめるため、MCP のプロセスは承認の鍵を読む。読むだけで、鍵がなければ作らずに「TUI で一度 PR を結んでください」と断る。MCP に組み立てるのは確かめる口 (`approvalkey.Verifier`) だけで、署名する口は渡さない (archtest で確かめる)。
-  - 間隔の上限: 同じ変更は、前の取り込み (TUI のものも含む。`pr_snapshots.synced_at`、手元の時計) から 60 秒たつまで GitHub に問い合わせず、前の結果を `fresh: false`・`retry_after_sec` 付きで返す。MCP のプロセスごとに 1 時間に 30 回まで (超えたら「取り込みの上限です。n 分後に」)。GitHub の上限で休んでいる間 (下の 429、`gh_backoff` の行) は問い合わせない。
+  - PR の結び付きの署名 (2.5) は、承認の鍵そのものでなく、承認の鍵から HKDF-SHA256 (`info = "yugao-pr-link-v1"`) で派生させた結び付きの鍵で作る。MCP のプロセスには、この結び付きの鍵だけを渡す (`approvalkey.LinkVerifier`)。HMAC は確かめられる鍵で署名もできるので、MCP のプロセスが送り出しの承認を作れる鍵をメモリに持たないようにするため。鍵がなければ作らずに「TUI で一度 PR を結んでください」と断る。MCP に承認の鍵を読む口を組み立てないことを archtest で確かめる。
+  - 間隔の上限: 同じ変更は、前の取り込み (TUI のものも含む。`pr_snapshots.synced_at`、手元の時計) から 60 秒たつまで GitHub に問い合わせず、前の結果を `fresh: false`・`retry_after_sec` 付きで返す。エージェントの取り込みの回数は、sandbox が書けないリポジトリの外のファイル `$XDG_STATE_HOME/yugao/agent-sync.json` (フォルダ 0700・ファイル 0600、承認の鍵と同じ確かめ。ロックを取って書く) に、すべてのリポジトリと MCP のプロセスを合わせて数え、1 時間に 30 回まで (超えたら「取り込みの上限です。n 分後に」)。プロセスを起動し直しても戻らない。GitHub の上限で休んでいる間 (下の 429、`gh_backoff` の行) は問い合わせない。
+  - GitHub の残り: 2.2 のクエリで `rateLimit { limit remaining resetAt }` も読み、残りが `limit` の 2 割を切ったら、`resetAt` までエージェントの取り込みを断る (「GitHub の残りが少ないので、TUI の取り込みに任せます」)。TUI の取り込みは断らない。
   - 出力は取り込みの結果の数と PR の様子だけ (7.1)。他者の文は出さない。エージェントに見える他者のコメントは今までどおり、ユーザーが渡したスレッドの、渡したときまでのものだけ (4.3。`agent_visible` は取り込みで 0 に入れ、渡すときだけ 1 にする)。取り込みで番は変わらない。
   - 取り込みで入った新しい指摘は、TUI が `data_version` の変化で読み直して「新しい指摘」を知らせる (5.1)。
 - 取り込むのは、`published` の変更で、PR の結び付きの署名が合うもの (2.5)。合わなければ取り込まずに「PR の結び付きが確かめられません。概要の `L` で結び直してください」と出す。
@@ -62,7 +63,7 @@ tasks.md の 1〜4 の順に作る。各段は 1〜2 つの PR で、build・vet
   - (d) TUI を開いている間、5 分ごと (一覧に出ている、PR が開いている `published` の変更)。概要を開いていて、CI が `PENDING` か GitHub の merge の判定が `UNKNOWN` の間は 30 秒ごと。
   - (e) 返信を送る確認の画面と merge の確認の画面を開くとき (必ず。結果をその画面で使う、6.2)。
 - 同じ変更の取り込みは、10 秒以内にくり返さない (`g` を連打しても 1 回)。取り込みは画面を止めずに裏で動かし、終わったら画面を描き直す。
-- つながらない・`gh` がない・ログインしていないときは、前に取り込んだものを出したまま、概要に「取り込めませんでした (前回 12 分前): <わけ>」と出す。GitHub が 429 や二次の上限 (secondary rate limit) を返したら、その回の取り込みをやめ、ADR 0103 の 6 のとおり 60 秒から倍々で最大 15 分、自動の取り込みを休む (`g` と `sync_reviews` も「GitHub の上限のため n 分休みます」と断る)。休む時刻は store の `gh_backoff` の行 (3.1) に書き、TUI と MCP のプロセスで分け合う。各プロセスはメモリにも持ち、DB の行が消されても自分が知っている時刻までは休む。
+- つながらない・`gh` がない・ログインしていないときは、前に取り込んだものを出したまま、概要に「取り込めませんでした (前回 12 分前): <わけ>」と出す。GitHub が 429 や二次の上限 (secondary rate limit) を返したら、その回の取り込みをやめ、ADR 0103 の 6 のとおり 60 秒から倍々で最大 15 分、自動の取り込みを休む (`g` と `sync_reviews` も「GitHub の上限のため n 分休みます」と断る)。休む時刻は store の `gh_backoff` の行 (3.1) に書き、TUI と MCP のプロセスで分け合う。各プロセスはメモリにも持ち、DB の行が消されても自分が知っている時刻までは休む。読むときは、`until_at` が今から 900 秒より先なら今から 900 秒とみなし、`pr_snapshots.synced_at` が今より先なら、前の取り込みはないものとみなす (sandbox が未来の時刻を書いて、取り込みと確認の画面を止め続けないため)。
 
 ### 2.2 何を読むか (GraphQL)
 
@@ -143,13 +144,13 @@ GitHub から来た値は、写す前に次を確かめる。合わないもの�
    - `origin = 'local'` のスレッドの中の `origin = 'github'` のコメントは、取り込みで消す (正しくは存在しない行。DB に直に書き足されたもの)。ローカルのもの (`origin = 'local'` のコメント) には触らない。
 8. **PR の様子** (`pr_snapshots` の 1 行を「あれば直す」): 状態・draft・GitHub の head の oid・レビューの判定・`mergeable`・`mergeStateStatus`・許された merge の方法・CI の要約 (`state` と、成功でないものの名前と状態)・レビューした人と頼まれている人 (再依頼の候補。id・login・関係者か・最後のレビューの種類・今頼まれているか)・viewer・`complete`・`read_at`。
 9. **返事がまだ** (`gh_awaiting`) を、GitHub のスレッドと会話のスレッドごとに計算し直して書く: 解決されておらず (`resolved` でなく)、`gh_gone = 0` で、GitHub のコメントの最後の書き手が viewer でも bot でもない。会話のスレッドでは、本文のない・`APPROVED` のレビューの本文は数えない。
-10. **PR の状態**: `MERGED` なら、終わっていない送り出しの操作がなければ変更を `closed` にする (GitHub で merge された)。終わっていない操作があれば、`published` のまま概要に「PR は merge されました。終わっていない送り出しを捨てると閉じます」と出す。`CLOSED` なら `published` のままにして、概要に「PR は閉じられています」と出し、送り出しの確認の画面を開かない (`X` で閉じられる。GitHub で開き直されたら、次の取り込みで戻る)。閉じる処理は、既に閉じていても失敗しない。
+10. **PR の状態**: `MERGED` なら、終わっていない送り出しの操作がなければ変更を `closed` にする (GitHub で merge された)。これは GitHub の状態を写すもので、ユーザーの「変更を閉じる」の操作ではない。取り込みを動かした書き手 (`agent:mcp` を含む) に関わらず行い、閉じた記録の書き手は `github` にする。終わっていない操作があれば、`published` のまま概要に「PR は merge されました。終わっていない送り出しを捨てると閉じます」と出す。`CLOSED` なら `published` のままにして、概要に「PR は閉じられています」と出し、送り出しの確認の画面を開かない (`X` で閉じられる。GitHub で開き直されたら、次の取り込みで戻る)。閉じる処理は、既に閉じていても失敗しない。
 11. **ラウンドと番は変えない**。取り込みで番がエージェントに渡ることはない (ユーザーが見てから渡す)。
 12. 同じ変更を 2 つの TUI が同時に取り込んでも、一意の索引・「あれば直す」・3 の `read_at` の比べで、新しいほうの読みが残る。
 
 ### 2.5 PR の結び付き・既にある PR を結ぶ・PR から始める
 
-**結び付きの署名**: ローカルの変更と PR の対応 (`owner/name`・PR の番号・PR の node id・head と base のブランチ・変更の id) を、承認の鍵 (第 1 段階の 7.5) で HMAC-SHA256 にして `changes.pr_link_sig` に書く。書くのは、ユーザーが結んだときだけ: 第 1 段階の `create_pr` が `done` になったとき (送り出しの中、署名を確かめた承認の結果として) と、`LinkPR` (`user:tui`) のとき。取り込み・返信を送る承認・merge の承認の前に必ず確かめ、合わなければ何もしない (sbx の sandbox が DB と `.git/config` を書き換えて、ユーザーのトークンで別のリポジトリの PR を読ませる・書かせるのを防ぐ)。第 1 段階で PR を出した変更には署名がないので、概要に「この PR の結び付きを確かめてください (L)」と出し、`L` で結び直すまで取り込まない。
+**結び付きの署名**: ローカルの変更と PR の対応 (`owner/name`・PR の番号・PR の node id・head と base のブランチ・変更の id) を、承認の鍵 (第 1 段階の 7.5) から派生させた結び付きの鍵 (2.1 の MCP の項) で HMAC-SHA256 にして `changes.pr_link_sig` に書く。書くのは、ユーザーが結んだときだけ: 第 1 段階の `create_pr` が `done` になったとき (送り出しの中、署名を確かめた承認の結果として) と、`LinkPR` (`user:tui`) のとき。取り込み・返信を送る承認・merge の承認の前に必ず確かめ、合わなければ何もしない (sbx の sandbox が DB と `.git/config` を書き換えて、ユーザーのトークンで別のリポジトリの PR を読ませる・書かせるのを防ぐ)。第 1 段階で PR を出した変更には署名がないので、概要に「この PR の結び付きを確かめてください (L)」と出し、`L` で結び直すまで取り込まない。
 
 **既にある PR を結ぶ (`L`)**: yugao の外 (ブラウザや `gh pr create`) で作った PR にも対応できるよう、`open` の変更 (と署名のない `published` の変更) に PR を結べる (決めたこと 1)。
 
@@ -231,7 +232,7 @@ CREATE TABLE gh_backoff (
 - `origin = 'github'` の行を書くのは取り込みと送り出しの結果 (6.4) だけ。ユースケース (`AddComment`・`Reply` など) は `origin = 'local'` だけを書く。送り出しの結果のコメントは「ぶつかったら何もしない」(`ON CONFLICT DO NOTHING`) で足す (取り込みが先に入れていても失敗しない)。
 - 取り込みの読み取り (`readmodel`) は、JSON の列を `termsafe.Unmarshal` で読む。
 - 既にある行は `origin = 'local'`・`seen = 1`・`agent_visible = 1` になる。
-- `synced_at` と `gh_backoff` は sandbox が書き換えられる。書き換えで変わるのは GitHub に問い合わせる回数だけで (MCP のプロセスごとの 1 時間 30 回とメモリの休みは残る)、宛先と写す値は変わらない。
+- `synced_at` と `gh_backoff` は sandbox が書き換えられる。消せば GitHub に問い合わせる回数が増えうるが、エージェントの取り込みの回数はリポジトリの外のファイルで数え (2.1)、GitHub の残りも見るので、上限を回り込めない。未来の時刻を書いても、2.1 のとおり 15 分より長くは止まらない。宛先と写す値は変わらない。
 - 段 1 では、まだ渡す仕組み (段 2) がないので、`agent_visible = 0` のコメントと GitHub のスレッドは MCP と CLI の出力に出さない (4.3 の決まりを段 1 から守る)。
 
 ### 3.2 段 2 で足す (移行 4)
@@ -575,24 +576,31 @@ GROUP BY c.id;
 ```
 
 1. **開く条件**: PR の結び付きの署名が合う、PR が開いている、開くときの取り込み (2.1 の e と同じく必ず) で GitHub の head が手元の履歴にない、終わっていない送り出しの操作がない。取り込むコミットの一覧は、GraphQL の `pullRequest.commits(last: 100)` の `oid`・`messageHeadline`・作者の login (termsafe、2.3 の形) のうち、手元にない oid。100 を超えたら「ほか n」。画面に出した GitHub の head の oid と手元の head の oid はメモリに持つ。
-2. **取り先**: PR の結び付き (署名を確かめた `owner/name`) から yugao が作った `https://github.com/<owner>/<name>.git` か `git@github.com:<owner>/<name>.git`。どちらにするかだけを、push 先の remote の URL の形 (https か ssh か) で決め、remote の URL そのものは使わない。下の 3 の設定で書き換わったあとの URL (`git ls-remote --get-url`) が、この 2 つのどちらかでなければ取り込まない (`insteadOf` で別の場所に向く)。
-3. **動くもの** (確認の画面に出す。第 1 段階の 7.5 の 3 の読み方と見せ方を使う):
+2. **取り先**: PR の結び付き (署名を確かめた `owner/name`) から yugao が作った `https://github.com/<owner>/<name>.git` か `git@github.com:<owner>/<name>.git`。どちらにするかだけを、push 先の remote の URL の形 (https か ssh か) で決め、remote の URL そのものは使わない。4 の一時のリポジトリで、4 と同じ `-c` と環境変数を付けて `git ls-remote --get-url <URL>` を動かし、書き換わったあとの URL がこの 2 つのどちらかでなければ取り込まない (リポジトリの外の `insteadOf` で別の場所に向く)。
+3. **動くもの** (確認の画面に出す。第 1 段階の 7.5 の 3 の読み方と見せ方を使う)。画面を開いたときに読んだ一覧と値をメモリに持ち、4 と 5 で `-c` に付けるのはこのメモリの値だけ。`y` のあと、4 の前と 5 の前に読み直して比べ、違えば何もせずに画面を開き直す (「設定が変わりました」)。
    - 通信の設定で値が 1 つのもの (第 1 段階の 7.5 の 6 の一覧: `core.sshcommand`・`http.proxy`・`http.ssl*` など): リポジトリの外 (scope が `global`・`system` で、決めているファイルがリポジトリの外) のものはそのまま、リポジトリの中のものは「⚠ リポジトリの中」を付けて出し、承認したら 4 でその値を `-c` で付ける (ユーザーごとの鍵の指定などで、認証に要るため)。
    - 値が複数になる設定 (`credential.helper`・`url.*.insteadOf`): リポジトリの外のものだけを `-c` で付ける (先に `-c credential.helper=` で空にしてから)。リポジトリの中のものは使わず、「使わない」と出す。
-   - filter (`filter.<名前>.clean`・`smudge`・`process`): 作業ツリーを動かすとき (5 の c) に動く。リポジトリの外で決まっているものだけを出す。リポジトリの中で決まっている filter が 1 つでもあれば、作業ツリーを早送りせず、案内に戻る (「リポジトリの中の設定がコマンドを動かすため、手で `git pull --ff-only` を」)。
+   - filter (`filter.<名前>.clean`・`smudge`・`process`): 作業ツリーを動かすとき (5 の c) に動く。リポジトリの外で決まっているものだけを出し、「filter のコマンドはリポジトリの中の設定も読みます」と添える。次のどれかがあれば、作業ツリーを早送りせず、案内に戻る (「リポジトリの中の設定がコマンドを動かすため、手で `git pull --ff-only` を」): リポジトリの中 (scope が `local`・`worktree`、または決めているファイルがリポジトリの中) で決まっている `filter.*`、`lfs.*` (git-lfs が読んでコマンドを動かす `lfs.customtransfer.*`・`lfs.standalonetransferagent`・`lfs.extension.*` など)、`hook.*` (設定で決めるフック。`core.hooksPath` で止まらない版の git がある)。
+   - スパースチェックアウト (`core.sparseCheckout`・`core.sparseCheckoutCone` と `info/sparse-checkout`) は、一覧に出して比べる。
    - フックは、どの手順でも動かさない (`core.hooksPath` を yugao の作った空のフォルダにする)。
 4. **fetch** (`y` のあと):
-   - リポジトリの外に一時の bare リポジトリを作る (`os.MkdirTemp`、0700、リポジトリのワークツリーと git の共通ディレクトリの外であることを確かめる)。その `objects/info/alternates` を手元の共通ディレクトリの `objects` に向け、手元にない object だけを受け取る。通信の部分はこの一時のリポジトリで動かすので、リポジトリの中の `.git/config` (`remote.*.uploadpack`・`core.gitproxy` など) は読まれない。
-   - 一時のリポジトリで `git -c core.hooksPath=<空> -c transfer.fsckObjects=true <3 の -c> fetch --no-tags --no-recurse-submodules --no-write-fetch-head --no-auto-maintenance <2 の URL> +refs/heads/<head>:refs/incoming`。環境変数は第 1 段階のとおり絞り、`GIT_CEILING_DIRECTORIES` で上を探さない。120 秒まで。
-   - 受け取った `refs/incoming` が、画面に出した GitHub の head の oid と同じでなければ、何もせずにやめる (「GitHub のブランチが進みました。もう一度 F を」)。手元の head が画面のときと同じで、その祖先であることを確かめる (違えば分かれたので案内に戻る)。取り込むコミットは 500 まで。
-   - 手元のリポジトリへ移す: `git --git-dir=<共通ディレクトリ> -c core.hooksPath=<空> -c core.fsmonitor=false -c core.alternateRefsCommand= -c protocol.file.allow=always -c transfer.fsckObjects=true -c maintenance.auto=false -c gc.auto=0 fetch --no-tags --no-recurse-submodules --no-write-fetch-head --no-auto-maintenance <一時のリポジトリ> refs/incoming:refs/yugao/incoming/<変更の id>`。終わったら一時のリポジトリを消す。
-5. **早送り**: 直前に、3 の一覧と作業ツリーの様子を読み直し、画面のときと違えば何もせずに画面を開き直す (「設定が変わりました」)。
-   - a. 作業ツリーを探す: `git worktree list --porcelain` で、ブランチをチェックアウトしている作業ツリー W を探す。W は sandbox が書き換えられる `.git/worktrees/*/gitdir` から来るので、W が絶対パスでシンボリックリンクを含まない、W の `.git` がふつうのファイル (本体の作業ツリーなら共通ディレクトリそのもの) で、`.git/worktrees/<id>` を指し返している、持ち主が自分、を確かめる。合わなければ作業ツリーに触らず、案内に戻る。
-   - b. チェックアウトされていない: `git update-ref -m "yugao: fast-forward" refs/heads/<head> <新> <旧>` (旧の値を確かめて書く。フックなし)。
-   - c. W でチェックアウトされている: W の作業ツリーがきれい (`git status --porcelain=v2 -z --untracked-files=no` が空) で、途中の操作 (`MERGE_HEAD`・`rebase-merge`・`rebase-apply`・`CHERRY_PICK_HEAD`・`REVERT_HEAD`・`BISECT_LOG`) がないときだけ、`git -C <W> merge --ff-only --no-stat --no-edit --no-verify-signatures --no-autostash refs/yugao/incoming/<id>` で進める (変わるファイルが手元で書き換えられていたり、消えない追跡外のファイルとぶつかれば、git が断って何も変えない)。汚い・途中の操作があれば、案内に戻る。
-   - c の `status` と `merge` に付ける `-c`: `core.hooksPath=<空>`・`core.fsmonitor=false`・`core.pager=cat`・`submodule.recurse=false`・`maintenance.auto=false`・`gc.auto=0`・`merge.verifySignatures=false`・`diff.external=`。filter は 3 のとおり、リポジトリの外のものだけが残る (リポジトリの中にあれば c に来ない)。
-   - d. 終わったら `refs/yugao/incoming/<id>` を消し (フックなし)、`Refresh` (第 1 段階) と取り込みをし直す。新しいコミットの中のパス・シンボリックリンクの扱いは git の守りに任せる (`git pull` と同じ)。
-6. **失敗したとき**: どの手順でも、git の出力を termsafe と 200 字で出し、ブランチと作業ツリーは早送りの前のまま (b は旧の値を確かめて書き、c は git の `merge --ff-only` が一度に変える)。一時のリポジトリと `refs/yugao/incoming/<id>` は、次に yugao が開いたときにも消す。
+   - リポジトリの外に一時の bare リポジトリを作る (`os.MkdirTemp` で接頭辞 `yugao-ff-`、0700、リポジトリのワークツリーと git の共通ディレクトリの外であることを確かめる)。その `objects/info/alternates` を手元の共通ディレクトリの `objects` に向け、手元にない object だけを受け取る。通信はこの一時のリポジトリでだけ動かすので、リポジトリの中の `.git/config` (`remote.*.uploadpack`・`core.gitproxy`・`url.*.insteadOf`・`credential.helper`・`protocol.*` など) は読まれない。
+   - 一時のリポジトリで `git -c core.hooksPath=<空> -c transfer.fsckObjects=true <3 のメモリの -c> fetch --no-tags --no-recurse-submodules --no-write-fetch-head --no-auto-maintenance <2 の URL> +refs/heads/<head>:refs/incoming`。環境変数は第 1 段階のとおり絞り、`GIT_CEILING_DIRECTORIES` で上を探さない。120 秒まで。
+   - 受け取った `refs/incoming` が、画面に出した GitHub の head の oid と同じでなければ、何もせずにやめる (「GitHub のブランチが進みました。もう一度 F を」)。取り込むコミットは 500 まで。
+   - **手元のリポジトリでは通信しない** (手元で `git fetch` を動かすと、ローカルのパスにもリポジトリの中の `url.*.insteadOf` が効き、`core.sshCommand`・`credential.helper`・`ext::` などに向けられるため)。一時のリポジトリで `git pack-objects --revs --thin --stdout` に `<画面の oid>` と `^<手元の head>` を渡して pack を作り、手元で `git --git-dir=<共通ディレクトリ> -c core.hooksPath=<空> -c core.fsmonitor=false -c maintenance.auto=false -c gc.auto=0 index-pack --stdin --fix-thin --strict` に流す。そのあと `git update-ref refs/yugao/incoming/<変更の id> <画面の oid> ""` (無いときだけ作る。フックなし) で、oid を名指しして書く。終わったら一時のリポジトリを消す。
+   - 手元の head が画面のときと同じで、画面の oid の祖先であることを手元で確かめる (違えば分かれたので案内に戻る)。
+   - object の置き場所 (`objects`) は信じる (第 1 段階と同じ前提)。sandbox が GitHub の head と同じ oid の object を先に置けば、それが使われる。知っている限界として 10 章のテストには入れない。
+5. **早送り**: 5 の a〜c の git には、ref の名前でなく画面の oid を渡す。
+   - a. 作業ツリーを探す: `git worktree list --porcelain` で、ブランチをチェックアウトしている作業ツリー W と、その git ディレクトリ G を探す。W・G は sandbox が書き換えられる `.git/worktrees/*/gitdir` から来るので、次を全部確かめる: W が絶対パスでシンボリックリンクを含まない、W の `.git` がふつうのファイルで G を指し (本体の作業ツリーなら `.git` が共通ディレクトリそのもの)、G の `gitdir` が W の `.git` を指し返す、G・共通ディレクトリの `objects`・`objects/pack`・`refs`・`refs/heads` がシンボリックリンクでないふつうのフォルダ、W と G の持ち主が自分。合わなければ作業ツリーに触らず、案内に戻る。
+   - b. チェックアウトされていない: `git update-ref -m "yugao: fast-forward" refs/heads/<head> <画面の oid> <旧>` (旧の値を確かめて書く。フックなし)。
+   - c. W でチェックアウトされている: git には必ず `--git-dir=<G> --work-tree=<W>` を付け (`GIT_WORK_TREE` も W にする)、`-C` と設定の `core.worktree` に頼らない。次が全部そろうときだけ進める。
+     - W の作業ツリーがきれい (`git status --porcelain=v2 -z --untracked-files=no` が空)。
+     - 途中の操作 (`MERGE_HEAD`・`rebase-merge`・`rebase-apply`・`CHERRY_PICK_HEAD`・`REVERT_HEAD`・`BISECT_LOG`) がない。
+     - 取り込むコミットで足される・種類が変わるパス (`git diff --name-only -z --no-renames --diff-filter=AT <旧> <画面の oid>`) が、W にまだない (`lstat`)。ignore された追跡外のファイルを git は上書きするので、ユーザーのファイル (`.env` など) を消さないため。
+     - 進めるのは `git merge --ff-only --no-stat --no-edit --no-verify-signatures --no-autostash <画面の oid>`。変わるファイルが手元で書き換えられていれば、git が断って何も変えない。そろわなければ、案内に戻る。
+   - c の `status`・`diff`・`merge` に付ける `-c`: `core.hooksPath=<空>`・`core.fsmonitor=false`・`core.pager=cat`・`submodule.recurse=false`・`maintenance.auto=false`・`gc.auto=0`・`merge.verifySignatures=false`・`diff.external=`・`core.protectHFS=true`・`core.protectNTFS=true`・`core.symlinks=true`・`core.sshCommand=<3 で承認した値、なければ空>`。filter は 3 のとおり、リポジトリの外のものだけが残る。
+   - d. 終わったら `refs/yugao/incoming/<id>` を消し (フックなし)、`Refresh` (第 1 段階) と取り込みをし直す。新しいコミットの中のパス・シンボリックリンクの扱いは、上の `protect*` を固定したうえで git の守りに任せる (`git pull` と同じ)。
+6. **失敗したとき**: どの手順でも、git の出力を termsafe と 200 字で出し、ブランチと作業ツリーは早送りの前のまま (b は旧の値を確かめて書き、c は git の `merge --ff-only` が一度に変える)。一時のリポジトリは、yugao が開いたときにも、一時のフォルダの中の接頭辞 `yugao-ff-` のもので、持ち主が自分でシンボリックリンクでないものだけを消す。`refs/yugao/incoming/<id>` も開いたときに消す。
 
 ## 6. 送り出し (GitHub に書く)
 
@@ -737,7 +745,7 @@ GROUP BY c.id;
 | 返信の下書き | 1〜65,000 バイト、正しい UTF-8 | 「返信が長すぎます (65,000 バイトまで)」 |
 | 取り込んだ本文 | 65,536 バイトで切って印を付ける (2.3) | — |
 | 取り込みの問い合わせ | 1 回の取り込みで 40 回まで、応答が 8 MiB を超えたらページを半分にして読み直す (5 まで)、同じ変更は 10 秒あける、自動は 5 分ごと (CI が PENDING の間は 30 秒)、429 と二次の上限で休む (TUI と MCP で分け合う) | 「大きいので一部だけ取り込みました」「GitHub の上限のため n 分休みます」 |
-| `sync_reviews` | 同じ変更は 60 秒に 1 回 (TUI の取り込みも数える)、MCP のプロセスごとに 1 時間 30 回 | 「取り込みの上限です。n 分後に」 |
+| `sync_reviews` | 同じ変更は 60 秒に 1 回 (TUI の取り込みも数える)、エージェントの取り込みはすべて合わせて 1 時間 30 回 (リポジトリの外のファイルで数える)、GitHub の残りが 2 割を切ったら断る | 「取り込みの上限です。n 分後に」 |
 | 早送り | fetch は 120 秒まで、取り込むコミットは 500 まで、一覧は 100 まで | 「取り込むコミットが多すぎます。手で `git pull --ff-only` を」 |
 | 1 回の承認の操作 | 20 まで | 「一度に送れるのは 20 までです」 |
 | 修正コミットのリンク | 1 つの返信に 10 個まで | — |
@@ -759,7 +767,10 @@ GROUP BY c.id;
   - 操作の行を書き足す: 署名がなく `held` (第 1 段階のまま)。
   - `.git/config` に、`core.sshCommand`・`credential.helper`・`url.*.insteadOf`・`remote.*.uploadpack`・`filter.*`・`core.fsmonitor` やフックを書き足して、早送りでホストのコマンドを動かす: 通信は一時のリポジトリで動き、値が 1 つの設定は確認の画面で見せてから付け、値が複数の設定・uploadpack はリポジトリの中のものを使わない。フックは動かさず、filter がリポジトリの中にあれば作業ツリーを動かさず、fsmonitor などは `-c` で止める (5.7)。
   - `.git/worktrees/*/gitdir` を書き換えて、早送りでリポジトリの外のフォルダにファイルを書かせる: 指し返しと持ち主を確かめる (5.7 の 5 の a)。
-  - `sync_reviews` を呼び続けてユーザーのトークンの上限を使わせる: 60 秒に 1 回・1 時間 30 回と、上限で休む決まり (2.1)。`synced_at`・`gh_backoff` を消しても、プロセスごとの上限は残る。
+  - `sync_reviews` を呼び続けてユーザーのトークンの上限を使わせる: 60 秒に 1 回、リポジトリの外のファイルで数える 1 時間 30 回、GitHub の残りが 2 割を切ったら断る、上限で休む (2.1)。`synced_at`・`gh_backoff` を消しても、MCP のプロセスを起動し直しても回り込めない。
+  - `gh_backoff`・`synced_at` に未来の時刻を書いて、取り込みと確認の画面を止め続ける: 15 分で頭打ちにする (2.1)。
+  - `.git/config` に `url.*.insteadOf` を書いて、手元への object の移し替えを別の場所に向ける: 手元のリポジトリでは通信せず、pack を流して oid を名指しで書く (5.7 の 4)。
+  - `.git/config` に `lfs.*`・`hook.*`・`core.worktree` を書く、`.git/info/exclude` で手元のファイルを ignore させて上書きさせる: 作業ツリーを動かさないか、`--work-tree` で場所を固定するか、足されるパスが既にあれば進めない (5.7 の 3・5)。
 - **merge**: `expectedHeadOid` で承認した head のときだけ merge し、送る前に base も読み直して比べる (6.6)。
 
 ## 9. 組み立てとパッケージ
@@ -771,25 +782,25 @@ GROUP BY c.id;
 | `internal/domain/outbox` | 操作の種類 5 つ・`ApprovalKind`・`RespondFingerprint`・`MergeFingerprint` (操作ごとの指紋)・`SignedMessage` の v2・`SafeToResend` の表・返信の本文の組み立て (6.3)・照合の決まり (6.5) |
 | `internal/github` | 読む: `PullRequestReview` (2.2)・`OpenPullRequests` (2.5 の `N`)・`ThreadComments` (照合と送り先の確かめ)・`PRComments`・`PullRequestState` (merge の読み直し)。書く: 6.1 の 5 つ |
 | `internal/ghsync` | `Importer` (読む・確かめる・型に写す、2.2〜2.3)、`Sender` に種類ごとの送り方と照合 (6.5・6.6) |
-| `internal/approvalkey` | PR の結び付きの署名 (2.5)。確かめるだけの口 `Verifier` (MCP に組み立てる。鍵を作らない) |
+| `internal/approvalkey` | PR の結び付きの署名 (2.5)。承認の鍵から派生させた結び付きの鍵と、それで確かめる口 `LinkVerifier` (MCP に組み立てる。鍵を作らない)。エージェントの取り込みの回数のファイル (2.1) |
 | `internal/gitrepo` | 早送り (5.7): 一時の bare リポジトリ・fetch・動くものの一覧 (第 1 段階の `PushRuns` を通信と作業ツリーに広げる)・作業ツリーの確かめ・`update-ref`・`merge --ff-only`。どれも `-c` の固定とフックなし |
 | `internal/store` | 移行 3〜5、GitHub の行の「あれば直す」の書き方、`pr_snapshots`、`gh_replies` |
 | `internal/app` | `SyncPR` (間隔の上限と休み)・`LinkPR`・`StartFromPR`・`FastForward`・`DraftReply`・`PickReply`・`SetResolveOnSend`・`SetHold`・`ApproveRespond`・`ApproveMerge`。`Query` に PR の様子・対応の画面の読み取り。`Refresh` は GitHub のスレッドを動かさない |
 | `internal/readmodel` | 7.2 の欄、エージェントに見せる範囲 (4.3) |
 | `internal/tui` | 一覧と概要の PR の様子、対応の画面、返信を送る画面、merge の画面、裏の取り込み |
 | `internal/mcpserver`・`internal/cli` | `draft_reply`・`sync_reviews` (MCP だけ)・`after_publish`・`change` にブランチの名前・出力の欄・`next_action` |
-| `internal/wire` | MCP に、読むだけの GitHub の client と `approvalkey.Verifier` を組み立てる (書き込みの client と署名の口は TUI にだけ) |
+| `internal/wire` | MCP に、読むだけの GitHub の client と `approvalkey.LinkVerifier` を組み立てる (書き込みの client と承認の鍵は TUI にだけ) |
 
-archtest に足すこと: 6.1 の書き込みの関数を呼ぶのは `internal/ghsync` だけ、`app.LinkPR`・`StartFromPR`・`FastForward`・`ApproveRespond`・`ApproveMerge`・`PickReply`・`SetResolveOnSend`・`SetHold` を呼ぶのは `internal/tui` だけ、`app.SyncPR` を呼ぶのは `internal/tui` と `internal/mcpserver` だけ、`internal/mcpserver` は署名の口と GitHub の書き込みの口を import しない。
+archtest に足すこと: 6.1 の書き込みの関数を呼ぶのは `internal/ghsync` だけ、`app.LinkPR`・`StartFromPR`・`FastForward`・`ApproveRespond`・`ApproveMerge`・`PickReply`・`SetResolveOnSend`・`SetHold` を呼ぶのは `internal/tui` だけ、`app.SyncPR` を呼ぶのは `internal/tui` と `internal/mcpserver` だけ、`internal/mcpserver` は承認の鍵の口と GitHub の書き込みの口を import しない。
 
 ## 10. テストの方法
 
 第 1 段階の 10 章の作り (一時ディレクトリの git・bare リポジトリ・`fakegithub`) をそのまま使う。`fakegithub` に、PR・レビュー・review thread・コメント・CI の様子・`authorAssociation`・Bot を持たせ、6.1 の mutation を受けるようにする。
 
-- **取り込み**: スレッドの写し (行・範囲・ファイル・outdated・解決)、会話のスレッドの順番、2 回取り込んでも同じ、編集されたコメント、消えたコメントとスレッド (全部読めたときだけ。gone のスレッドのコメントは残る)、ページ送り (スレッド 120・コメント 230)、応答が 8 MiB を超えるときのページの半分、上限で `complete = 0`、PR のブランチが違う (fork・base の付け替え) で写さない、`MERGED` で変更を閉じる (終わっていない操作があれば閉じない)、PENDING のレビューを写さない、429 で休む、2 つの TUI からの同時の取り込み、古い読みが新しい状態を戻さない (`read_at`)、送り出しのあとに古い読みが書いても返信と解決が消えない、`addressed` が新しいコメントで `open` に戻る、`Refresh` が GitHub のスレッドの outdated を変えない、`gh_awaiting` の値、閉じた変更に結ばれていた PR を新しい変更に結び直す。`sync_reviews`: 60 秒以内は GitHub に問い合わせず `fresh: false`、TUI の取り込みのすぐあとも同じ、1 時間 31 回目を断る、上限で休んでいる間は断る (`gh_backoff` を消してもプロセスのメモリで休む)、出力に他者の文がなく `agent_visible` が 0 のまま、署名の合わない変更を断る、偽の GitHub に mutation が届かない、出力とエラーにトークンが出ない、鍵がなければ作らずに断る。
+- **取り込み**: スレッドの写し (行・範囲・ファイル・outdated・解決)、会話のスレッドの順番、2 回取り込んでも同じ、編集されたコメント、消えたコメントとスレッド (全部読めたときだけ。gone のスレッドのコメントは残る)、ページ送り (スレッド 120・コメント 230)、応答が 8 MiB を超えるときのページの半分、上限で `complete = 0`、PR のブランチが違う (fork・base の付け替え) で写さない、`MERGED` で変更を閉じる (終わっていない操作があれば閉じない)、PENDING のレビューを写さない、429 で休む、2 つの TUI からの同時の取り込み、古い読みが新しい状態を戻さない (`read_at`)、送り出しのあとに古い読みが書いても返信と解決が消えない、`addressed` が新しいコメントで `open` に戻る、`Refresh` が GitHub のスレッドの outdated を変えない、`gh_awaiting` の値、閉じた変更に結ばれていた PR を新しい変更に結び直す。`sync_reviews`: 60 秒以内は GitHub に問い合わせず `fresh: false`、TUI の取り込みのすぐあとも同じ、1 時間 31 回目を断る (MCP のプロセスを起動し直しても、`synced_at` を消しても)、GitHub の残りが 2 割を切ったら断る、上限で休んでいる間は断る (`gh_backoff` を消してもプロセスのメモリで休む)、未来の `until_at`・`synced_at` を書いても 15 分以内に取り込める、`MERGED` を写して閉じる記録の書き手が `github`、出力に他者の文がなく `agent_visible` が 0 のまま、署名の合わない変更を断る、偽の GitHub に mutation が届かない、出力とエラーにトークンが出ない、鍵がなければ作らずに断る。
 - **攻撃** (`*_attack_test.go`): 他者の本文の制御文字・双方向制御文字・OSC 8 と OSC 52・偽の印・偽の書き手の名前 (`● あなた:` で始まる本文)・HTML のコメントの隠れた指示・65,537 バイトの本文、形の違う login・URL (`pull/123`・`..`・`%2e`・別のホスト・クエリ・userinfo)・oid・node id・パス (`../`・U+202E)・行 (0・負・巨大)、`api.github.com` 以外への URL、名前に `[bot]` を付けた User。エージェントの出力に `external: true` が付き、渡していないコメントが出ないこと。sbx の想定: `repo_meta`・`pr_number` の書き換えで取り込まない、スレッドの node id を別の PR のものに書き換えると確認の画面に出ず送る前に `held`、`pr_snapshots` の CI の書き換えで merge の画面が開かない、済んだ返信の操作を `pending` に戻しても二度送らない。
 - **書き手**: 足したユースケースを書き手 3 種で呼ぶ表のテスト (`PickReply`・`SetResolveOnSend`・`SetHold`・`LinkPR`・`StartFromPR`・`FastForward`・承認はユーザーだけ、`SyncPR` は `agent:cli` だけ断る、`DraftReply` はユーザーの下書きをエージェントが置き換えられない)。MCP の道具の一覧に、送る・解決・merge・早送りがなく、取り込みは `sync_reviews` だけであること。
-- **早送り** (一時ディレクトリの git と bare リポジトリ): チェックアウトされていないブランチと worktree のブランチを進める、分かれた・作業ツリーが汚い・途中の rebase で進めず案内を出す、画面のあとに GitHub のブランチが進んだ・手元が進んだでやめる、`insteadOf` で別の場所に向く URL を断る。sbx の想定 (`*_attack_test.go`): `.git/config` に書いた `core.fsmonitor`・`remote.origin.uploadpack`・`credential.helper`・`core.alternateRefsCommand`・`filter.x.smudge` と `.gitattributes`、`.git/hooks` の `post-merge`・`post-checkout`・`reference-transaction`・`pre-auto-gc` が、どれも動かない (印のファイルができない) か、早送りをせずに案内に戻ること。リポジトリの中の `core.sshCommand` は確認の画面に「⚠ リポジトリの中」で出ること。`.git/worktrees/*/gitdir` をリポジトリの外のフォルダに向けると作業ツリーに触らないこと。
+- **早送り** (一時ディレクトリの git と bare リポジトリ): チェックアウトされていないブランチと worktree のブランチを進める、分かれた・作業ツリーが汚い・途中の rebase で進めず案内を出す、画面のあとに GitHub のブランチが進んだ・手元が進んだでやめる、`insteadOf` で別の場所に向く URL を断る。sbx の想定 (`*_attack_test.go`): `.git/config` に書いた `core.fsmonitor`・`remote.origin.uploadpack`・`credential.helper`・`core.alternateRefsCommand`・`filter.x.smudge` と `.gitattributes`、`.git/hooks` の `post-merge`・`post-checkout`・`reference-transaction`・`pre-auto-gc` が、どれも動かない (印のファイルができない) か、早送りをせずに案内に戻ること。リポジトリの中の `core.sshCommand` は確認の画面に「⚠ リポジトリの中」で出ること。`.git/worktrees/*/gitdir` をリポジトリの外のフォルダに向けると作業ツリーに触らないこと。`url.ssh://evil/.insteadOf=/` と `core.sshCommand=<印を作るコマンド>` を書いても印ができず、画面の oid に進むこと。`lfs.customtransfer.*`・`hook.*` を書くと作業ツリーを動かさないこと。`core.worktree` を別のフォルダに向けても、そのフォルダに書かないこと。`.git/info/exclude` で ignore させた手元のファイルに、取り込むコミットが同じパスのファイルを足すとき、進めずに案内に戻ること。画面を開いたあとに `core.sshCommand` を書き換えると、何もせずに開き直すこと。
 - **往復**: 取り込む → 渡す (bot と外部の人は渡らない、ユーザーが書いた下書きのスレッドは渡らない) → `wait_for_review` (`after_publish`、`change` にブランチの名前) → 修正コミット (trailer) と `draft_reply` → 頼む → 対応の画面に並ぶ → 送るに入れる → 承認 → push・返信・解決・再依頼が偽の GitHub に届く。エージェントが書き換えると `picked` と `resolve_on_send` が外れ、ユーザーが直しても外れない。
 - **送り出し**: 承認のあとの下書きの書き換え・選びの書き換え・コミットの追加で `held`、1 つ目の返信が済んでも後ろが `held` にならない、送っている途中の下書きを直せない、返信の応答が切れたときの照合で二重に返信しない、返信の応答が切れたあとに承認し直しても二重に返信しない、`failed` からの「もう一度」が照合から始まる、20 を超える操作を断る、スレッドが消えた・ロックされたで `failed`、push が non-fast-forward で `failed` と後ろを送らない、修正コミットのリンクの URL が結び付きから作られること、取り込みが先に入れたコメントと 6.4 の記録がぶつからないこと。
 - **merge**: 条件がそろわないと画面を開かない (各条件・`mergeStateStatus` の各値・返らないとき)、承認のあとに GitHub の head か base が変わると `held`、応答が切れても読み直して二重に送らない、ブランチの自動削除のあとの照合で `held` にならない、既に merge されていたら `done`、保護のルールで断られたら `failed`。
@@ -808,7 +819,7 @@ archtest に足すこと: 6.1 の書き込みの関数を呼ぶのは `internal/
 ユーザーが 2026-12-04 に決めた。
 
 1. **yugao の外で作った PR にも対応する**: 一覧の `N` で、このリポジトリの自分の開いた PR を選んで変更を作って結ぶ。エージェントが始めた変更なら、概要の `L` で結ぶ (2.5)。GitHub には書かない。結び付きには承認の鍵で署名する (第 1 段階で出した PR も、一度 `L` で確かめ直す)。
-2. **取り込みは、TUI に加えてエージェントも MCP で動かせる**: 読むだけの道具 `sync_reviews` を足し、60 秒に 1 回・プロセスごとに 1 時間 30 回の上限と、GitHub の上限で休む決まりを付ける (2.1)。トークンはホストの MCP のプロセスが借り、出力にもエラーにも出さず、sandbox には入らない。宛先は署名した結び付きの PR だけ。取り込んだ他者の文がエージェントに見えるのは、今までどおりユーザーが渡したスレッドの分だけ (`agent_visible` は変えない、4.3)。GitHub に書く道具は、エージェントの入り口に作らない。
+2. **取り込みは、TUI に加えてエージェントも MCP で動かせる**: 読むだけの道具 `sync_reviews` を足し、60 秒に 1 回・すべて合わせて 1 時間 30 回 (リポジトリの外で数える)・GitHub の残りが 2 割を切ったら断る、の上限と、GitHub の上限で休む決まりを付ける (2.1)。トークンはホストの MCP のプロセスが借り、出力にもエラーにも出さず、sandbox には入らない。宛先は署名した結び付きの PR だけ。取り込んだ他者の文がエージェントに見えるのは、今までどおりユーザーが渡したスレッドの分だけ (`agent_visible` は変えない、4.3)。GitHub に書く道具は、エージェントの入り口に作らない。
 3. **merge の確認の画面は、条件がそろったときだけ開く**: `mergeStateStatus` が `CLEAN` か `HAS_HOOKS` (`UNSTABLE` は警告つき) で、変更の依頼が残っていないとき (5.5)。保護のルールで必須にしていないものは、GitHub と同じく止めない。
 4. **修正コミットへのリンクは、yugao が返信の末尾に足す**: `Fixed in [短い oid](PR のコミットの URL)` (6.3)。URL は PR の結び付きと oid から yugao が作る。
 5. **GitHub のブランチに手元にないコミットがあれば、yugao が fetch して早送りする** (5.7): 概要の `F` で確認の画面を開き、取り込むコミット・作業ツリー・取り先・動くものを見せてから進める。sbx の sandbox が `.git/config`・フック・`.gitattributes` を書き換えられる前提で、通信はリポジトリの外の一時のリポジトリで PR の結び付きから作った URL に向けて動かし、値が 1 つの設定は `-c` で固定し (リポジトリの中のものは確認の画面で見せる)、フックは動かさず、リポジトリの中で決まっている filter があれば作業ツリーを動かさない。早送りは作業ツリーがきれいなときだけ。分かれた・作業ツリーが汚いときは、状態ごとの案内に戻る (5.2)。
