@@ -32,7 +32,7 @@ func TestAttackNoUserinfoShown(t *testing.T) {
 			default:
 				r.Origin = tc.in
 			}
-			got, _ := FromPushRuns([]outbox.PushRun{r}, "")
+			got, _ := FromPushRuns([]outbox.PushRun{r}, "", "", "")
 			s := got[0].Name + "|" + got[0].Value + "|" + got[0].Origin
 			if strings.Contains(s, tc.leak) {
 				t.Errorf("%s in %s: %q", tc.name, field, s)
@@ -44,7 +44,7 @@ func TestAttackNoUserinfoShown(t *testing.T) {
 // Hidden settings stay hidden whatever their case, and a hook's value is never hidden.
 func TestAttackSecretKeys(t *testing.T) {
 	for _, k := range []string{"http.extraHeader", "http.https://h/.extraheader", "credential.password", "x.TOKEN", "x.Secret", "http.cookieFile", "x.Authorization"} {
-		got, _ := FromPushRuns([]outbox.PushRun{{Kind: outbox.RunConfig, Name: k, Value: "SECRETV"}}, "")
+		got, _ := FromPushRuns([]outbox.PushRun{{Kind: outbox.RunConfig, Name: k, Value: "SECRETV"}}, "", "", "")
 		if got[0].Value != "" || !got[0].Hidden {
 			t.Errorf("%s shown: %+v", k, got[0])
 		}

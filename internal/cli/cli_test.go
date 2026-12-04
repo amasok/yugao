@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testguard"
 	"github.com/spf13/cobra"
 )
@@ -72,5 +73,33 @@ func TestNoUserCommands(t *testing.T) {
 				t.Errorf("command %q", n)
 			}
 		}
+	}
+}
+
+// The CLI's "次に:" names its commands, not the MCP tools, also after review wait (issue #14).
+func TestNextActionNamesCommands(t *testing.T) {
+	var got []string
+	for _, st := range []string{readmodel.WaitYourTurn, readmodel.WaitTimeout, readmodel.WaitPublished, readmodel.WaitClosed} {
+		got = append(got, waitNextAction(st))
+	}
+	for _, s := range []struct{ state, turn string }{{"open", "agent"}, {"open", "user"}, {"published", "user"}, {"closed", "agent"}} {
+		got = append(got, nextAction(readmodel.ChangeSummary{State: s.state, Turn: s.turn}))
+	}
+	for _, s := range got {
+		for _, tool := range []string{"wait_for_review", "mark_addressed", "request_review"} {
+			if strings.Contains(s, tool) {
+				t.Errorf("names %s: %q", tool, s)
+			}
+		}
+	}
+	if !strings.Contains(got[0], "yugao review request") || !strings.Contains(got[1], "yugao review wait") {
+		t.Errorf("your_turn %q, timeout %q", got[0], got[1])
+	}
+	var b strings.Builder
+	cmd := &cobra.Command{}
+	cmd.SetOut(&b)
+	writeWait(cmd, readmodel.WaitResult{Status: readmodel.WaitTimeout, NextAction: waitNextAction(readmodel.WaitTimeout)})
+	if !strings.Contains(b.String(), "次に: ユーザーがレビューしています。yugao review wait で待ってください") {
+		t.Errorf("wrote %q", b.String())
 	}
 }

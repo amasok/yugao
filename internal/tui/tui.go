@@ -453,6 +453,11 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 				delete(m.tookBack, it.ID)
 			} else {
 				m.banner = "エージェントがレビューを頼みました (ラウンド " + itoa(it.Round) + ") ─ " + it.Head
+				// What the status said before ("エージェントに渡しました") is over; an error
+				// stays until the user has seen it.
+				if !m.isErr {
+					m.status = ""
+				}
 			}
 		}
 		m.lastTurn[it.ID] = it.Turn

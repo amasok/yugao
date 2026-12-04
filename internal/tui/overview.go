@@ -182,15 +182,24 @@ func (m *Model) overviewLines(w int) []string {
 			files = append(files, "   "+statusLetter(f.Status)+" "+p+"  +"+itoa(add)+" -"+itoa(del))
 		}
 	}
-	unresolved := 0
+	// Counted as the CLI counts them (review show): an addressed thread is not unresolved.
+	unresolved, addressed := 0, 0
 	for _, th := range ov.Threads {
-		if th.State != "resolved" && !onlyDrafts(th) {
+		switch {
+		case onlyDrafts(th):
+		case th.State == "open":
 			unresolved++
+		case th.State == "addressed":
+			addressed++
 		}
 		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(th))
 	}
 	ftitle := "ファイル (" + itoa(nfiles) + ")"
-	ttitle := "スレッド (未解決 " + itoa(unresolved) + " / 全 " + itoa(len(ov.Threads)) + ")"
+	ttitle := "スレッド (未解決 " + itoa(unresolved)
+	if addressed > 0 {
+		ttitle += "・対応済み " + itoa(addressed)
+	}
+	ttitle += " / 全 " + itoa(len(ov.Threads)) + ")"
 	if w >= 100 {
 		lw := w / 2
 		body = append(body, rule(ftitle, lw)+stDim.Render("┬")+rule(ttitle, w-lw-1))

@@ -11,7 +11,21 @@ import (
 )
 
 func nextAction(s readmodel.ChangeSummary) string {
-	return readmodel.NextAction(review.State(s.State), review.Turn(s.Turn))
+	return readmodel.NextActionCLI(review.State(s.State), review.Turn(s.Turn))
+}
+
+// waitNextAction is the CLI's next action after a wait, by how it ended (the result's
+// next_action names the MCP tools).
+func waitNextAction(status string) string {
+	switch status {
+	case readmodel.WaitPublished:
+		return readmodel.NextActionCLI(review.StatePublished, review.TurnUser)
+	case readmodel.WaitClosed:
+		return readmodel.NextActionCLI(review.StateClosed, review.TurnUser)
+	case readmodel.WaitYourTurn:
+		return readmodel.NextActionCLI(review.StateOpen, review.TurnAgent)
+	}
+	return readmodel.NextActionCLI(review.StateOpen, review.TurnUser)
 }
 
 func (c *commands) review() *cobra.Command {

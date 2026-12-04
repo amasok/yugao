@@ -283,7 +283,7 @@ func (s *Sender) Create(ctx context.Context, o outbox.Op, tokens []string) outbo
 		f := s.Find(ctx, o, tokens, time.Time{})
 		switch {
 		case f.Found != nil:
-			return outbox.Report{Outcome: outbox.Sent, Result: *f.Found}
+			return outbox.Report{Outcome: outbox.Sent, Result: *f.Found, Found: true}
 		case f.Other > 0:
 			return outbox.Report{Outcome: outbox.Refused, Message: fmt.Sprintf("既に PR #%d があります", f.Other)}
 		}

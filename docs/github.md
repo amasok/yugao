@@ -26,7 +26,7 @@ yugao が GitHub に送るのは、ユーザーが TUI の確認の画面で承�
 
 応答が切れて、PR を作れたか分からないことがあります。yugao は同じ PR を 2 つ作らないよう、送り直す前に GitHub を見て照合します。
 
-- head のブランチの PR のうち、作った人が viewer で、base が同じで、本文の末尾の印がこの変更のどれかの作成の印と同じものを、作れた PR とみなして結び付けます。
+- head のブランチの PR のうち、作った人が viewer で、base が同じで、本文の末尾の印がこの変更のどれかの作成の印と同じものを、作れた PR とみなして結び付けます (TUI には「PR #n を見つけて結び付けました」と出ます)。
 - 見つからず、最初に送ってから 1 分たっていれば、送り直します。1 分たっていなければ、次に確かめ直します (概要に「送れたか分からないので確かめています」と出ます)。
 - 時間は GitHub の応答の `Date` で数えます。
 
@@ -46,7 +46,7 @@ yugao が GitHub に送るのは、ユーザーが TUI の確認の画面で承�
 エージェントを Docker Sandboxes の中で動かすと ([mcp.md](mcp.md#docker-sandboxes-sbx-の中の-claude-code-から使う))、トークンは sandbox に入りません。ただし sandbox はリポジトリ全体 (`.git/yugao/yugao.db`・`.git/config`・`.git/hooks` を含む) を書けるので、yugao は次のことで、承認していないものを送らないようにします。
 
 - **承認の署名**: 承認で積む操作に、ホストだけが持つ鍵 `$XDG_CONFIG_HOME/yugao/approval.key` (32 バイト、0600、初めて承認するときに作る) で HMAC-SHA256 の署名を付けます。送る前 (承認の直後・TUI の起動時・`ctrl+r`・`r`) に、照合を含むほかの何よりも先に確かめ、合わない・無い操作は送らずに `保留` にします (「承認の署名が合いません」)。鍵がシンボリックリンク・ほかの利用者のもの・0600 でない・リポジトリの中にあるときは使いません。
-- **push のときに動くもの**: 確認の画面に、push のときに動くフック (`pre-push`・`reference-transaction`。`core.hooksPath` の先を含む) を、パス・大きさ・SHA-256 で出し、コマンドを動かす・送り先を変える git の設定 (`core.sshCommand`・`credential.*`・`url.*.insteadOf`・`url.*.pushInsteadOf`・`http.*`・`remote.<remote>.*` など) を、scope と決めているファイルと一緒に出します。リポジトリの中で決まっているものには `⚠ リポジトリの中` と付けます。値に秘密が入りうる設定 (`http.*.extraheader` など) は値を隠します。この一覧は承認の指紋に入り、送る操作の前と `git push`・upstream の設定の直前に読み直して比べます。承認のあとにフックの中身や設定が変われば `保留` になり、push もフックも動きません。
+- **push のときに動くもの**: 確認の画面に、push のときに動くフック (`pre-push`・`reference-transaction`。`core.hooksPath` の先を含む) を、パス・大きさ・SHA-256 で出し、コマンドを動かす・送り先を変える git の設定 (`core.sshCommand`・`credential.*`・`url.*.insteadOf`・`url.*.pushInsteadOf`・`http.*`・`remote.<remote>.*` など) を、scope と決めているファイルと一緒に出します。リポジトリの中で決まっているものには `⚠ リポジトリの中` と (フックとコマンドを名指す設定には `・コマンドを動かす` も) 付け、一覧の先頭に出します。警告に慣れてしまわないよう、どのリポジトリにもある値 (push 先の remote の `url` が push 先と同じとき、既定の `fetch`) と、リポジトリの外の `include.*`・`includeIf.*` は「ふつうの設定」として最後に薄く出し、印を付けません (見せ方だけで、一覧と指紋には全部入ります)。値に秘密が入りうる設定 (`http.*.extraheader` など) は値を隠します。この一覧は承認の指紋に入り、送る操作の前と `git push`・upstream の設定の直前に読み直して比べます。承認のあとにフックの中身や設定が変われば `保留` になり、push もフックも動きません。
 - `git ls-remote` はリポジトリの外で動かすので、リポジトリの設定を読みません。`git push` と upstream の設定には、値が 1 つの設定 (`core.sshCommand`・`core.hooksPath` など) を承認したときの値で `-c` を付けて固定します。
 - 承認を捨てたとき・PR を作り終えたときは、その承認を鍵の隣の `revoked-approvals` に書き、DB の状態を書き戻されても送りません。
 - 確認の画面では、設定の名前と値に入った URL の `user:token@` を隠します。
