@@ -120,7 +120,13 @@ type CommentInput struct {
 	Side      string
 	StartLine int
 	Line      int
+	// HeadOID, when given, is the head whose diff the lines were read on: a line thread
+	// is refused when the change's head has moved since (the TUI's input stays open).
+	HeadOID string
 }
+
+// ErrDiffMoved is why a line comment read on an older diff is refused.
+var ErrDiffMoved = errors.New("差分が新しくなりました。位置を確かめてから、もう一度保存してください")
 
 var (
 	errUnsafePath = errors.New("このファイル名にはコメントを付けられません")
@@ -173,6 +179,9 @@ func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput
 	}
 	if err := c.CheckWritable(); err != nil {
 		return review.Thread{}, err
+	}
+	if a != nil && in.HeadOID != "" && in.HeadOID != c.HeadOID {
+		return review.Thread{}, inputErr("line", ErrDiffMoved)
 	}
 	if a != nil {
 		files, err := r.git.Diff(ctx, c.BaseOID, c.HeadOID)

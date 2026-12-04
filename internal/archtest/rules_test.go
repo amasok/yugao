@@ -84,6 +84,12 @@ var external = map[string][]string{
 	"github.com/spf13/cobra":          {"cmd/yugao", "internal/cli"},
 	"charm.land/glamour/v2":           {"internal/mdrender"},
 	"github.com/yuin/goldmark":        {"internal/mdrender"},
+	// The TUI. cmd/yugao runs the editor with tea.ExecProcess (the TUI may not use os/exec).
+	"charm.land/bubbletea/v2":         {"internal/tui", "cmd/yugao"},
+	"charm.land/bubbles/v2":           {"internal/tui"},
+	"charm.land/lipgloss/v2":          {"internal/tui"},
+	"github.com/charmbracelet/x/ansi": {"internal/tui"},
+	"github.com/charmbracelet/x/term": {"cmd/yugao"}, // is it a terminal, before the TUI opens the store
 	// The MCP server and the output schemas of its tools.
 	"github.com/modelcontextprotocol/go-sdk": {"internal/mcpserver"},
 	"github.com/google/jsonschema-go":        {"internal/mcpserver"},

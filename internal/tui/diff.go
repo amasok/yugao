@@ -1,0 +1,615 @@
+package tui
+
+import (
+	"fmt"
+	"regexp"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// largeLines is how many lines of a file's diff are shown without asking: a bigger one
+// is folded (design.md 3.3).
+const largeLines = 5000
+
+// visibleMark is how termsafe.Visible shows a direction control or a tag character.
+var visibleMark = regexp.MustCompile(`⟨U\+[0-9A-F]{4,5}⟩`)
+
+type rowKind int
+
+const (
+	rowInfo   rowKind = iota // a note: renamed, binary, direction controls, a group's title
+	rowHunk                  // @@ -a,b +c,d @@
+	rowLine                  // a line of a hunk
+	rowThread                // a line of a thread put in the diff
+	rowLarge                 // the folded big file (enter opens it)
+)
+
+// row is one line of the diff screen.
+type row struct {
+	kind   rowKind
+	hunk   int // the hunk of a line row
+	line   readmodel.DiffLine
+	thread string // the thread of a thread row
+	head   bool   // the first row of a thread
+	text   string // what an info, hunk or thread row says
+	warn   bool   // an info row to stand out
+}
+
+// diffState is the diff screen's place.
+type diffState struct {
+	file     int
+	cursor   int
+	off      int
+	anchor   int // where the range V started (-1: no range)
+	fold     bool
+	open     map[string]bool // big files opened
+	rows     []row
+	key      string // what rows were made for
+	rowsPath string // the file rows were made of
+	rowsDiff *readmodel.Diff
+}
+
+// rowID is what a row is, apart from where it is: a line by its kind and numbers, a
+// thread by its id.
+type rowID struct {
+	kind     rowKind
+	lineKind string
+	old, new int
+	thread   string
+	text     string
+}
+
+func idOf(r row) rowID {
+	switch r.kind {
+	case rowLine:
+		return rowID{kind: rowLine, lineKind: r.line.Kind, old: r.line.Old, new: r.line.New}
+	case rowThread:
+		return rowID{kind: rowThread, thread: r.thread}
+	}
+	return rowID{kind: r.kind, text: r.text}
+}
+
+// find is the first row that is id (-1 when none is).
+func (d *diffState) find(id rowID) int {
+	for i, r := range d.rows {
+		if idOf(r) == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func (d *diffState) clamp(m *Model) {
+	if m.diff == nil {
+		return
+	}
+	d.file = max(min(d.file, len(m.diff.Files)-1), 0)
+	d.build(m)
+	d.cursor = max(min(d.cursor, len(d.rows)-1), 0)
+	if d.anchor >= len(d.rows) {
+		d.anchor = -1
+	}
+}
+
+// file is the file on the screen (nil before the diff is read or when it has none).
+func (m *Model) diffFile() *readmodel.DiffFile {
+	if m.diff == nil || len(m.diff.Files) == 0 {
+		return nil
+	}
+	return &m.diff.Files[max(min(m.diffv.file, len(m.diff.Files)-1), 0)]
+}
+
+// hasVisibleMark reports whether f's path or code shows a direction control.
+func hasVisibleMark(f *readmodel.DiffFile) bool {
+	if visibleMark.MatchString(f.Path) || visibleMark.MatchString(f.OldPath) {
+		return true
+	}
+	for _, h := range f.Hunks {
+		for _, l := range h.Lines {
+			if visibleMark.MatchString(l.Text) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// threadPath is the path a thread points at now.
+func threadPath(th readmodel.Thread) string {
+	if th.Anchor.Current != nil {
+		return th.Anchor.Current.Path
+	}
+	return th.Anchor.Path
+}
+
+type place struct {
+	side string
+	line int
+}
+
+// build makes the rows of the file on the screen, when what they show changed.
+func (d *diffState) build(m *Model) {
+	f := m.diffFile()
+	if f == nil {
+		d.rows, d.key = nil, ""
+		return
+	}
+	w := max(m.width, 20)
+	key := fmt.Sprintf("%p/%d/%d/%v/%v/%d", m.diff, d.file, m.ovGen, d.fold, d.open[f.Path], w)
+	if key == d.key {
+		return
+	}
+	d.key = key
+	// The cursor and the range's start stay on the same line when the rows are made
+	// again (a thread added above them, z, a new width), not on the same row number.
+	var cur, anc rowID
+	keep := d.rowsPath == f.Path && d.cursor < len(d.rows)
+	if keep {
+		cur = idOf(d.rows[d.cursor])
+		if d.anchor >= 0 && d.anchor < len(d.rows) {
+			anc = idOf(d.rows[d.anchor])
+		}
+	}
+	sameDiff := d.rowsDiff == m.diff
+	defer func() {
+		d.rowsPath, d.rowsDiff = f.Path, m.diff
+		if !keep {
+			// Another file: a range on the file before means nothing here.
+			if d.anchor >= 0 {
+				d.anchor = -1
+				m.setStatus("差分が変わったので、範囲をやめました")
+			}
+			return
+		}
+		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
+		if i := d.find(cur); i >= 0 {
+			d.cursor = i
+		}
+		if d.anchor < 0 {
+			return
+		}
+		d.anchor = -1
+		if i := d.find(anc); sameDiff && i >= 0 {
+			d.anchor = i
+		} else {
+			m.setStatus("差分が変わったので、範囲をやめました")
+		}
+	}()
+	d.rows = nil
+	var ths []readmodel.Thread
+	if m.ov != nil {
+		for _, th := range m.ov.Threads {
+			if th.Anchor != nil && threadPath(th) == f.Path {
+				ths = append(ths, th)
+			}
+		}
+	}
+	var rows []row
+	if hasVisibleMark(f) {
+		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ 双方向制御文字を含む (⟨U+202E⟩ のように見える形で出す)"})
+	}
+	if f.OldPath != "" {
+		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + f.OldPath + " → " + f.Path})
+	}
+	if f.Binary {
+		rows = append(rows, row{kind: rowInfo, text: "バイナリ"})
+		d.rows = append(rows, d.group("このファイルのスレッド", ths, w)...)
+		return
+	}
+	n := 0
+	for _, h := range f.Hunks {
+		n += len(h.Lines)
+	}
+	if n > largeLines && !d.open[f.Path] {
+		rows = append(rows, row{kind: rowLarge, warn: true, text: "大きいので畳んだ (" + itoa(n) + " 行。enter で開く)"})
+		d.rows = append(rows, d.group("このファイルのスレッド", ths, w)...)
+		return
+	}
+
+	at := map[place][]readmodel.Thread{}
+	var outdated []readmodel.Thread
+	for _, th := range ths {
+		if th.Anchor.Outdated || th.Anchor.Current == nil {
+			outdated = append(outdated, th)
+			continue
+		}
+		p := place{th.Anchor.Side, th.Anchor.Current.Line}
+		at[p] = append(at[p], th)
+	}
+	placed := map[string]bool{}
+	var body []row
+	for hi, h := range f.Hunks {
+		body = append(body, row{kind: rowHunk, text: fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)})
+		for _, l := range h.Lines {
+			body = append(body, row{kind: rowLine, hunk: hi, line: l})
+			var here []readmodel.Thread
+			if l.Kind != "del" {
+				here = append(here, at[place{"RIGHT", l.New}]...)
+			}
+			if l.Kind != "add" {
+				here = append(here, at[place{"LEFT", l.Old}]...)
+			}
+			for _, th := range here {
+				if !placed[th.ID] {
+					placed[th.ID] = true
+					body = append(body, threadRows(th, d.fold, w)...)
+				}
+			}
+		}
+	}
+	var lost []readmodel.Thread
+	for _, th := range ths {
+		if !placed[th.ID] && !th.Anchor.Outdated && th.Anchor.Current != nil {
+			lost = append(lost, th)
+		}
+	}
+	rows = append(rows, d.group("outdated のスレッド", outdated, w)...)
+	rows = append(rows, d.group("差分の中にない行のスレッド", lost, w)...)
+	d.rows = append(rows, body...)
+}
+
+// group is a title and ths folded to one row each.
+func (d *diffState) group(title string, ths []readmodel.Thread, w int) []row {
+	if len(ths) == 0 {
+		return nil
+	}
+	rows := []row{{kind: rowInfo, text: title + " (" + itoa(len(ths)) + ")"}}
+	for _, th := range ths {
+		rows = append(rows, threadRows(th, true, w)...)
+	}
+	return rows
+}
+
+// threadRows are the rows of a thread under its line: every comment with its writer's
+// mark (from the author column) on a line of its own and the body indented below it, or
+// one row when folded.
+func threadRows(th readmodel.Thread, fold bool, w int) []row {
+	const bar = "    ┃ "
+	right := short(th.ID) + " " + stateWord(th)
+	if fold || len(th.Comments) == 0 {
+		text := bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + "  (" + itoa(len(th.Comments)) + " 件)"
+		return []row{{kind: rowThread, thread: th.ID, head: true, text: spread(cut(text, w-len(right)-2), right, w-1)}}
+	}
+	var rows []row
+	for i, c := range th.Comments {
+		head := bar + who(c)
+		if c.Round != nil {
+			head += " (ラウンド " + itoa(*c.Round) + ")"
+		}
+		if i == 0 {
+			head = spread(head, right, w-1)
+		}
+		rows = append(rows, row{kind: rowThread, thread: th.ID, head: i == 0, text: head})
+		for _, l := range wrap(c.Body, bar+"  ", w-1) {
+			rows = append(rows, row{kind: rowThread, thread: th.ID, text: l})
+		}
+	}
+	return rows
+}
+
+func (m *Model) diffKeys() string {
+	return "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  n/N ファイル  f ファイル一覧  z スレッドを畳む  q 戻る"
+}
+
+func (m *Model) renderDiff() string {
+	w := max(m.width, 20)
+	keys := m.diffKeys()
+	head := ""
+	if m.ov != nil {
+		head = m.ov.Head + " → " + m.ov.Base + "  範囲: 全体 " + shortOID(m.ov.BaseOID) + "…" + shortOID(m.ov.HeadOID)
+	}
+	f := m.diffFile()
+	if f == nil {
+		msg := " 差分を読み込み中…"
+		switch {
+		case m.gitErr != "":
+			msg = " git を読めません: " + m.gitErr
+		case m.diff != nil:
+			msg = " 差分がありません"
+		}
+		return m.frame(head, []string{msg}, keys)
+	}
+	d := &m.diffv
+	d.build(m)
+	header := spread(head, f.Path+" ("+itoa(d.file+1)+"/"+itoa(len(m.diff.Files))+")", w-1)
+	room := m.room(keys)
+	d.off = scrollTo(d.off, d.cursor, room, len(d.rows))
+	lo, hi := d.cursor, d.cursor
+	if d.anchor >= 0 {
+		lo, hi = min(d.anchor, d.cursor), max(d.anchor, d.cursor)
+	}
+	var body []string
+	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
+		body = append(body, renderRow(d.rows[i], i == d.cursor, d.anchor >= 0 && i >= lo && i <= hi, w))
+	}
+	return m.frame(header, body, keys)
+}
+
+func renderRow(r row, cursor, selected bool, w int) string {
+	mark := " "
+	if cursor {
+		mark = "▌"
+	}
+	var s string
+	switch r.kind {
+	case rowLine:
+		num := func(n int) string {
+			if n == 0 {
+				return "    "
+			}
+			return fmt.Sprintf("%4d", n)
+		}
+		sign := " "
+		switch r.line.Kind {
+		case "add":
+			sign = "+"
+		case "del":
+			sign = "-"
+		}
+		text := fit(num(r.line.Old)+" "+num(r.line.New)+" "+sign+" "+expandTabs(r.line.Text), w-1)
+		switch {
+		case selected:
+			text = stSelect.Render(text)
+		case r.line.Kind == "add":
+			text = stAdd.Render(text)
+		case r.line.Kind == "del":
+			text = stDel.Render(text)
+		}
+		s = text
+	case rowHunk:
+		s = stHunk.Render(cut(" "+r.text, w-1))
+	case rowThread:
+		s = stThread.Render(cut(r.text, w-1))
+	default:
+		t := cut(" "+r.text, w-1)
+		if r.warn {
+			t = stWarn.Render(t)
+		}
+		s = t
+	}
+	if cursor {
+		return stCursor.Render(mark) + s
+	}
+	return mark + s
+}
+
+// moveTo is the next row from the cursor by step that the cursor may stop at: with a
+// range started, only the lines of the same hunk.
+func (d *diffState) moveTo(step int) int {
+	i := d.cursor + step
+	if d.anchor < 0 {
+		return max(min(i, len(d.rows)-1), 0)
+	}
+	h := d.rows[d.anchor].hunk
+	dir := 1
+	if step < 0 {
+		dir = -1
+	}
+	best := d.cursor
+	for j := d.cursor + dir; j >= 0 && j < len(d.rows); j += dir {
+		r := d.rows[j]
+		if r.kind == rowHunk || (r.kind == rowLine && r.hunk != h) {
+			break
+		}
+		if r.kind == rowLine {
+			best = j
+			if (dir > 0 && j >= i) || (dir < 0 && j <= i) {
+				break
+			}
+		}
+	}
+	return best
+}
+
+func (m *Model) diffKey(s string) tea.Cmd {
+	d := &m.diffv
+	if m.diff == nil {
+		if s == "q" || s == "esc" {
+			m.pop()
+		}
+		return nil
+	}
+	d.build(m)
+	room := m.room(m.diffKeys())
+	switch s {
+	case "q":
+		m.pop()
+	case "esc":
+		if d.anchor >= 0 {
+			d.anchor = -1
+			return nil
+		}
+		m.pop()
+	case "j", "down":
+		d.cursor = d.moveTo(1)
+	case "k", "up":
+		d.cursor = d.moveTo(-1)
+	case "ctrl+d", "pgdown":
+		d.cursor = d.moveTo(room / 2)
+	case "ctrl+u", "pgup":
+		d.cursor = d.moveTo(-room / 2)
+	case "g", "home":
+		d.cursor = d.moveTo(-len(d.rows))
+	case "G", "end":
+		d.cursor = d.moveTo(len(d.rows))
+	case "n", "N":
+		step := 1
+		if s == "N" {
+			step = -1
+		}
+		next := d.file + step
+		if next < 0 || next >= len(m.diff.Files) {
+			m.setStatus("これ以上ファイルはありません")
+			return nil
+		}
+		m.gotoFile(next)
+	case "]", "[":
+		step := 1
+		if s == "[" {
+			step = -1
+		}
+		for i := d.cursor + step; i >= 0 && i < len(d.rows); i += step {
+			if d.rows[i].kind == rowThread && d.rows[i].head {
+				d.cursor, d.anchor = i, -1
+				return nil
+			}
+		}
+		m.setStatus("この先にスレッドはありません")
+	case "z":
+		d.fold = !d.fold
+		d.anchor = -1
+		d.build(m)
+		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
+	case "f":
+		m.files = d.file
+		m.push(scrFiles)
+	case "V":
+		if d.anchor >= 0 {
+			d.anchor = -1
+			return nil
+		}
+		if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
+			d.anchor = d.cursor
+			m.setStatus("範囲: j/k で広げて c でコメント (同じ hunk の中だけ)。esc でやめる")
+		} else {
+			m.setStatus("差分の行の上で V を押してください")
+		}
+	case "c":
+		return m.openLineComment()
+	case "C":
+		return m.openWholeComment()
+	case "enter":
+		if d.cursor >= len(d.rows) {
+			return nil
+		}
+		r := d.rows[d.cursor]
+		switch r.kind {
+		case rowThread:
+			m.openThread(r.thread)
+		case rowLarge:
+			if d.open == nil {
+				d.open = map[string]bool{}
+			}
+			d.open[m.diffFile().Path] = true
+			d.build(m)
+		}
+	}
+	return nil
+}
+
+// gotoFile shows file i of the diff from its top.
+func (m *Model) gotoFile(i int) {
+	m.diffv.file, m.diffv.cursor, m.diffv.off, m.diffv.anchor = i, 0, 0, -1
+	m.diffv.build(m)
+}
+
+// lineTarget is where c on the diff puts a comment: the line under the cursor, or the
+// range V started. A range is in one hunk; it is on the head's side (RIGHT) unless it
+// has removed lines and no added one (design.md 3.4).
+func (m *Model) lineTarget() (path, side string, start, line int, err string) {
+	d := &m.diffv
+	f := m.diffFile()
+	if f == nil || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine {
+		return "", "", 0, 0, "差分の行の上で c を押してください (全体のコメントは C)"
+	}
+	if visibleMark.MatchString(f.Path) {
+		return "", "", 0, 0, "このファイル名にはコメントを付けられません"
+	}
+	lo, hi := d.cursor, d.cursor
+	if d.anchor >= 0 {
+		lo, hi = min(d.anchor, d.cursor), max(d.anchor, d.cursor)
+	}
+	var lines []readmodel.DiffLine
+	for i := lo; i <= hi; i++ {
+		if d.rows[i].kind == rowLine {
+			lines = append(lines, d.rows[i].line)
+		}
+	}
+	// With an added line the range is on the head's side; with removed lines and no added
+	// one, on the base's, where the context lines are too; context lines alone, the head's.
+	hasAdd, hasDel := false, false
+	for _, l := range lines {
+		hasAdd = hasAdd || l.Kind == "add"
+		hasDel = hasDel || l.Kind == "del"
+	}
+	left := hasDel && !hasAdd
+	side = "RIGHT"
+	if left {
+		side = "LEFT"
+	}
+	for _, l := range lines {
+		n := l.New
+		if left {
+			n = l.Old
+		} else if l.Kind == "del" {
+			continue
+		}
+		if start == 0 || n < start {
+			start = n
+		}
+		line = max(line, n)
+	}
+	return f.Path, side, start, line, ""
+}
+
+// Files.
+
+func (m *Model) renderFiles() string {
+	w := max(m.width, 20)
+	keys := "j/k 動く  enter そのファイルへ  q 戻る"
+	if m.diff == nil {
+		return m.frame("ファイル", []string{" 読み込み中…"}, keys)
+	}
+	room := m.room(keys)
+	off := scrollTo(0, m.files, room, len(m.diff.Files))
+	var body []string
+	for i := off; i < len(m.diff.Files) && i < off+room; i++ {
+		f := m.diff.Files[i]
+		add, del := m.fileStat(i)
+		p := f.Path
+		if f.OldPath != "" {
+			p = f.OldPath + " → " + f.Path
+		}
+		extra := "+" + itoa(add) + " -" + itoa(del)
+		if f.Binary {
+			extra = "バイナリ"
+		}
+		if n := m.unresolvedIn(f.Path); n > 0 {
+			extra += "  未解決 " + itoa(n)
+		}
+		line := spread("  "+statusLetter(f.Status)+" "+p, extra, w-1)
+		if i == m.files {
+			line = stCursor.Render(fit("▶"+line[1:], w-1))
+		}
+		body = append(body, line)
+	}
+	return m.frame("ファイル ("+itoa(len(m.diff.Files))+")", body, keys)
+}
+
+func (m *Model) filesKey(s string) tea.Cmd {
+	n := 0
+	if m.diff != nil {
+		n = len(m.diff.Files)
+	}
+	switch s {
+	case "q", "esc":
+		m.pop()
+	case "j", "down":
+		m.files = min(m.files+1, n-1)
+	case "k", "up":
+		m.files = max(m.files-1, 0)
+	case "g":
+		m.files = 0
+	case "G":
+		m.files = max(n-1, 0)
+	case "enter":
+		if n == 0 {
+			return nil
+		}
+		m.pop()
+		m.gotoFile(m.files)
+	}
+	return nil
+}

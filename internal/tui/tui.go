@@ -1,0 +1,466 @@
+// Package tui is the user's entry point: the terminal UI where the user reviews a change
+// locally (design.md 3 章, spec review-tui). It writes only through the use cases, always
+// as actor.UserTUI, and reads through the queries. What it shows comes from readmodel,
+// whose strings are terminal-safe already; anything else it shows (an error's text, what
+// the editor wrote) goes through termsafe first.
+//
+// Other processes (the MCP server, the CLI) write the same store. The TUI reads the
+// store's data_version every second and reads again when it changed (design.md 3.6).
+package tui
+
+import (
+	"context"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// me is who the TUI writes and reads as.
+const me = actor.UserTUI
+
+// Options are what the TUI runs on.
+type Options struct {
+	Review *app.Review
+	Query  *app.Query
+	// DataVersion changes when another process writes the store (wire.Services).
+	DataVersion func(ctx context.Context) (int64, error)
+	// Poll is how often DataVersion is read: 0 is every second, below 0 never.
+	Poll time.Duration
+	// RunEditor opens path in the user's editor while the TUI is suspended and reports
+	// back with done (production: tea.ExecProcess with $EDITOR). nil: no editor.
+	RunEditor func(path string, done func(error) tea.Msg) tea.Cmd
+	// TempDir is where the file for the editor is made ("": the system's).
+	TempDir string
+	// Now is the clock for "5 分前" (nil: time.Now).
+	Now func() time.Time
+}
+
+// screen is one of the TUI's screens.
+type screen int
+
+const (
+	scrList screen = iota
+	scrOverview
+	scrDiff
+	scrFiles
+	scrThreads
+	scrThread
+)
+
+// Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
+// same model.
+type Model struct {
+	opt    Options
+	ctx    context.Context
+	width  int
+	height int
+	stack  []screen
+
+	// What was read.
+	board    []readmodel.BoardItem
+	boardOK  bool
+	changeID string
+	ov       *readmodel.Overview
+	ovGen    int // counts the overviews read, so that the diff's rows are made again
+	commits  []readmodel.Commit
+	diff     *readmodel.Diff
+	gitKey   string // base…head the commits and the diff were read for
+	gitBusy  string // base…head being read
+	gitErr   string
+	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
+	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
+
+	// The screens' state.
+	list     listState
+	diffv    diffState
+	files    int // the file list's cursor
+	threads  int // the thread list's cursor
+	threadID string
+	threadOf int // the thread screen's scroll
+	ovOff    int // the overview's scroll
+
+	input   *inputState
+	confirm *confirmState
+	help    bool
+	status  string
+	isErr   bool
+	banner  string
+
+	seq      int // numbers the reads of the store
+	boardSeq int // the newest list read shown
+	ovSeq    int // the newest overview read shown
+	stats    [][2]int
+
+	dv      int64
+	dvKnown bool
+	dvLost  bool // reading data_version failed: read everything again once it works
+}
+
+// New makes the TUI on opt.
+func New(ctx context.Context, opt Options) *Model {
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
+	if opt.Poll == 0 {
+		opt.Poll = time.Second
+	}
+	return &Model{opt: opt, ctx: ctx, width: 80, height: 24, stack: []screen{scrList},
+		lastTurn: map[string]string{}, tookBack: map[string]bool{}, diffv: diffState{anchor: -1}}
+}
+
+// Run runs the TUI on the terminal until the user quits.
+func Run(ctx context.Context, opt Options) error {
+	_, err := tea.NewProgram(New(ctx, opt), tea.WithContext(ctx)).Run()
+	return err
+}
+
+func (m *Model) cur() screen { return m.stack[len(m.stack)-1] }
+
+func (m *Model) push(s screen) { m.stack = append(m.stack, s) }
+
+func (m *Model) pop() {
+	if len(m.stack) > 1 {
+		m.stack = m.stack[:len(m.stack)-1]
+	}
+	if m.cur() == scrList {
+		m.changeID, m.ov = "", nil
+	}
+}
+
+// Messages.
+type (
+	// boardMsg and overviewMsg carry the number of the read, so that an older read that
+	// ends after a newer one does not put the screen back.
+	boardMsg struct {
+		seq   int
+		items []readmodel.BoardItem
+		err   error
+	}
+	overviewMsg struct {
+		seq int
+		id  string
+		ov  readmodel.Overview
+		err error
+	}
+	gitMsg struct {
+		key     string
+		commits []readmodel.Commit
+		diff    readmodel.Diff
+		err     error
+	}
+	tickMsg struct{}
+	dvMsg   struct {
+		v   int64
+		err error
+	}
+	// doneMsg is the end of a write: status to show, or err.
+	doneMsg struct {
+		status string
+		err    error
+		after  func(*Model) // what to do once it worked (on the UI's goroutine)
+		saved  bool         // the end of saving the input (which stays open on an error)
+	}
+)
+
+// Init starts watching the store and reads the list. data_version is read first, so
+// that a write between the two is seen as a change on the next tick.
+func (m *Model) Init() tea.Cmd {
+	if m.opt.Poll < 0 || m.opt.DataVersion == nil {
+		return m.loadBoard()
+	}
+	return tea.Sequence(m.readDV(), m.loadBoard())
+}
+
+func (m *Model) tick() tea.Cmd {
+	if m.opt.Poll < 0 || m.opt.DataVersion == nil {
+		return nil
+	}
+	return tea.Tick(m.opt.Poll, func(time.Time) tea.Msg { return tickMsg{} })
+}
+
+func (m *Model) readDV() tea.Cmd {
+	return func() tea.Msg {
+		v, err := m.opt.DataVersion(m.ctx)
+		return dvMsg{v: v, err: err}
+	}
+}
+
+func (m *Model) loadBoard() tea.Cmd {
+	m.seq++
+	q, seq := m.opt.Query, m.seq
+	return func() tea.Msg {
+		items, err := q.Board(m.ctx, me)
+		return boardMsg{seq: seq, items: items, err: err}
+	}
+}
+
+func (m *Model) loadOverview() tea.Cmd {
+	id, q := m.changeID, m.opt.Query
+	if id == "" {
+		return nil
+	}
+	m.seq++
+	seq := m.seq
+	return func() tea.Msg {
+		ov, err := q.Overview(m.ctx, me, id)
+		return overviewMsg{seq: seq, id: id, ov: ov, err: err}
+	}
+}
+
+// loadGit reads the commits and the diff of the open change when its base or head moved
+// since they were read: reading again on another process's write runs no git otherwise.
+func (m *Model) loadGit(force bool) tea.Cmd {
+	if m.ov == nil {
+		return nil
+	}
+	key := m.ov.BaseOID + "…" + m.ov.HeadOID
+	if (!force && key == m.gitKey) || key == m.gitBusy {
+		return nil
+	}
+	m.gitBusy = key
+	id, q := m.changeID, m.opt.Query
+	return func() tea.Msg {
+		cs, err := q.Commits(m.ctx, id)
+		if err != nil {
+			return gitMsg{key: key, err: err}
+		}
+		d, err := q.Diff(m.ctx, id, "")
+		return gitMsg{key: key, commits: cs, diff: d, err: err}
+	}
+}
+
+// reload reads again what the screens show.
+func (m *Model) reload() tea.Cmd {
+	return tea.Batch(m.loadBoard(), m.loadOverview())
+}
+
+// open opens the change id's overview.
+func (m *Model) open(id string) tea.Cmd {
+	if m.changeID != id {
+		m.ov, m.commits, m.diff, m.stats, m.gitKey, m.gitBusy, m.gitErr = nil, nil, nil, nil, "", "", ""
+		m.diffv = diffState{anchor: -1}
+		m.ovOff = 0
+	}
+	m.changeID = id
+	m.push(scrOverview)
+	return m.loadOverview()
+}
+
+func (m *Model) setStatus(s string) { m.status, m.isErr = s, false }
+
+func (m *Model) setErr(err error) { m.status, m.isErr = termsafe.String(err.Error()), true }
+
+// Update handles a message.
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		if m.input != nil {
+			m.input.resize(m.width, m.height)
+		}
+		return m, nil
+	case boardMsg:
+		if msg.seq < m.boardSeq {
+			return m, nil
+		}
+		m.boardSeq = msg.seq
+		if msg.err != nil {
+			m.setErr(msg.err)
+			return m, nil
+		}
+		m.gotBoard(msg.items)
+		return m, nil
+	case overviewMsg:
+		if msg.id != m.changeID || msg.seq < m.ovSeq {
+			return m, nil
+		}
+		m.ovSeq = msg.seq
+		if msg.err != nil {
+			m.setErr(msg.err)
+			return m, nil
+		}
+		ov := msg.ov
+		m.ov = &ov
+		m.ovGen++
+		return m, m.loadGit(false)
+	case gitMsg:
+		if m.gitBusy == msg.key {
+			m.gitBusy = ""
+		}
+		if m.ov == nil || msg.key != m.ov.BaseOID+"…"+m.ov.HeadOID {
+			return m, m.loadGit(false)
+		}
+		if msg.err != nil {
+			m.gitErr = termsafe.String(msg.err.Error())
+			m.gitKey = msg.key
+			return m, nil
+		}
+		d := msg.diff
+		// Stay on the same file when the new diff has it at another place.
+		if f := m.diffFile(); f != nil {
+			for i := range d.Files {
+				if d.Files[i].Path == f.Path {
+					m.diffv.file = i
+					break
+				}
+			}
+		}
+		m.commits, m.diff, m.gitKey, m.gitErr = msg.commits, &d, msg.key, ""
+		m.stats = make([][2]int, len(d.Files))
+		for i, f := range d.Files {
+			add, del := fileStats(f)
+			m.stats[i] = [2]int{add, del}
+		}
+		m.diffv.clamp(m)
+		return m, nil
+	case tickMsg:
+		return m, m.readDV()
+	case dvMsg:
+		var cmd tea.Cmd
+		switch {
+		case msg.err != nil:
+			// The store reconnects, and data_version counts per connection: the next
+			// value is no change to compare, so read everything again then.
+			m.dvKnown = false
+		case !m.dvKnown || msg.v != m.dv:
+			if m.dvKnown || m.dvLost {
+				cmd = m.reload()
+			}
+			m.dv, m.dvKnown, m.dvLost = msg.v, true, false
+		}
+		if msg.err != nil {
+			m.dvLost = true
+		}
+		return m, tea.Batch(cmd, m.tick())
+	case doneMsg:
+		if msg.saved && m.input != nil {
+			m.input.saving = false
+		}
+		if msg.err != nil {
+			// A take-back that failed must not hide the agent's next request. The user
+			// writes one thing at a time, so a failed write clears the marks.
+			clear(m.tookBack)
+			m.setErr(msg.err)
+			return m, nil
+		}
+		m.setStatus(msg.status)
+		if msg.after != nil {
+			msg.after(m)
+		}
+		return m, m.reload()
+	case editorDoneMsg:
+		return m, m.editorDone(msg)
+	case tea.PasteMsg:
+		if m.input != nil {
+			msg.Content = termsafe.String(msg.Content)
+			return m, m.input.update(msg)
+		}
+		return m, nil
+	case tea.KeyPressMsg:
+		return m, m.key(msg)
+	}
+	if m.input != nil {
+		return m, m.input.update(msg)
+	}
+	return m, nil
+}
+
+// gotBoard keeps the list and tells when the agent gave a change back to the user.
+func (m *Model) gotBoard(items []readmodel.BoardItem) {
+	m.board, m.boardOK = items, true
+	for _, it := range items {
+		before, seen := m.lastTurn[it.ID]
+		if seen && before == "agent" && it.Turn == "user" && it.State == "open" {
+			if m.tookBack[it.ID] {
+				delete(m.tookBack, it.ID)
+			} else {
+				m.banner = "エージェントがレビューを頼みました (ラウンド " + itoa(it.Round) + ") ─ " + it.Head
+			}
+		}
+		m.lastTurn[it.ID] = it.Turn
+	}
+	m.list.clamp(m)
+}
+
+// key handles a key: the dialog on top first, then the screen's keys.
+func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
+	s := k.String()
+	if s == "ctrl+c" && m.input == nil { // with the input open, it asks first
+		return tea.Quit
+	}
+	if m.confirm != nil {
+		return m.confirmKey(s)
+	}
+	if m.input != nil {
+		return m.inputKey(k)
+	}
+	if m.help {
+		m.help = false
+		return nil
+	}
+	if m.cur() == scrList && m.list.filtering {
+		return m.list.filterKey(m, k)
+	}
+	m.banner = ""
+	m.status = ""
+	switch s {
+	case "?":
+		m.help = true
+		return nil
+	case "ctrl+r":
+		m.setStatus("読み直しました")
+		return tea.Batch(m.reload(), m.loadGit(true))
+	}
+	switch m.cur() {
+	case scrList:
+		return m.listKey(s)
+	case scrOverview:
+		return m.overviewKey(s)
+	case scrDiff:
+		return m.diffKey(s)
+	case scrFiles:
+		return m.filesKey(s)
+	case scrThreads:
+		return m.threadsKey(s)
+	case scrThread:
+		return m.threadKey(s)
+	}
+	return nil
+}
+
+// confirmState is a yes/no question in the footer.
+type confirmState struct {
+	text string
+	yes  func() tea.Cmd
+}
+
+func (m *Model) ask(text string, yes func() tea.Cmd) { m.confirm = &confirmState{text: text, yes: yes} }
+
+func (m *Model) confirmKey(s string) tea.Cmd {
+	c := m.confirm
+	m.confirm = nil
+	if s == "y" || s == "Y" {
+		return c.yes()
+	}
+	m.setStatus("やめました")
+	return nil
+}
+
+// write runs fn (a use case) off the UI's goroutine and reports with status.
+func (m *Model) write(status string, fn func(ctx context.Context) error, after func(*Model)) tea.Cmd {
+	return func() tea.Msg {
+		return doneMsg{status: status, err: fn(m.ctx), after: after}
+	}
+}
+
+// View draws the screen.
+func (m *Model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	return v
+}

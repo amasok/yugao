@@ -1,0 +1,57 @@
+package readmodel
+
+import (
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// BoardItem is a change as the TUI's list and overview show it: the summary, with what
+// the user needs to see whose turn it is and what waits to be handed off.
+type BoardItem struct {
+	ChangeSummary
+	CreatedBy     string    `json:"created_by"`
+	CreatedByKind string    `json:"created_by_kind"`
+	Drafts        int       `json:"drafts"`      // the viewer's drafts
+	Unresolved    int       `json:"unresolved"`  // open and addressed threads
+	NeedsAgent    int       `json:"needs_agent"` // threads waiting for the agent's answer
+	PRNumber      int       `json:"pr_number,omitempty"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	HandedOffAt   time.Time `json:"handed_off_at,omitzero"` // the open round's, while it is the agent's turn
+}
+
+// Overview is one change with its description, the agent's last summary and its threads
+// (the TUI's overview). The commits and files come from git apart from this, so that
+// reading it again on every other process's write runs no git.
+type Overview struct {
+	BoardItem
+	Body             string   `json:"body"`
+	LastRoundMessage string   `json:"last_round_message,omitempty"`
+	LastRound        int      `json:"last_round,omitempty"` // the round LastRoundMessage closed
+	Threads          []Thread `json:"threads"`
+}
+
+// FromBoard shows c in the TUI's list.
+func FromBoard(c review.Change, repo string, counts ThreadCounts) BoardItem {
+	return BoardItem{
+		ChangeSummary: FromChange(c, repo, counts),
+		CreatedBy:     termsafe.String(string(c.CreatedBy)),
+		CreatedByKind: string(c.CreatedBy.Kind()),
+		Unresolved:    counts.Open + counts.Addressed,
+		PRNumber:      c.PRNumber,
+		UpdatedAt:     c.UpdatedAt.UTC(),
+	}
+}
+
+// CountDrafts is how many of comments are viewer's drafts.
+func CountDrafts(comments []review.Comment, viewer actor.Actor) int {
+	n := 0
+	for _, c := range comments {
+		if c.State == review.Draft && c.Author == viewer {
+			n++
+		}
+	}
+	return n
+}
