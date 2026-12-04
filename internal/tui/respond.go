@@ -11,8 +11,8 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen to send the replies, the resolves and the review request (openspec/changes/
-// review-response design.md 5.4): what the sync it runs when it opens read is kept here, and
+// The screen to send the replies, the resolves and the review request (openspec/changes/archive/
+// 2026-12-04-review-response design.md 5.4): what the sync it runs when it opens read is kept here, and
 // y approves what it shows. space puts a row in or out (only here: the store's choices stay
 // as they are); the bodies are raw text at first (m draws them).
 

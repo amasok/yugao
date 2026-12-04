@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The pull request's side (openspec/changes/review-response design.md 2.1, 5.1, 5.2): the
+// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 2.1, 5.1, 5.2): the
 // syncs in the background and on g, the GitHub part of the list and the overview, L
 // (link a pull request) and N (start from one). The sync only reads GitHub.
 

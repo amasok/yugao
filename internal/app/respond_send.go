@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Sending an approval to respond (openspec/changes/review-response design.md 6.2-6.5).
+// Sending an approval to respond (openspec/changes/archive/2026-12-04-review-response design.md 6.2-6.5).
 // sendOne has checked the signatures of o's approval and that it was not revoked; o is the
 // row whose signature was checked, and what is sent is its payload, never a value read
 // again from the store (a sandbox can write the store).

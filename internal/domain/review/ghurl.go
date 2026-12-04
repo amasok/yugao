@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// GitHub's URLs are not kept as GitHub gave them (openspec/changes/review-response
+// GitHub's URLs are not kept as GitHub gave them (openspec/changes/archive/2026-12-04-review-response
 // design.md 2.3): a URL is taken apart, each part checked, and the URL yugao keeps is made
 // again from the parts (the repository's names are the link's). A URL that is not of its
 // form is not kept.

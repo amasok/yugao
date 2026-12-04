@@ -19,7 +19,7 @@ var errRetry = errors.New("refresh: read again")
 // トの結び付け). It returns warnings: trailers that were not linked. A closed change is left
 // as it is. A published one is read too (its fix commits come after the pull request), but
 // its GitHub threads are not moved: their positions are GitHub's, written by the sync
-// (openspec/changes/review-response design.md 2.4 の 4).
+// (openspec/changes/archive/2026-12-04-review-response design.md 2.4 の 4).
 func (r *Review) Refresh(ctx context.Context, by actor.Actor, changeRef string) ([]string, error) {
 	if err := actor.Check(by, actor.OpRefresh); err != nil {
 		return nil, err

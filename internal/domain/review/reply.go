@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// The round trip after the pull request (openspec/changes/review-response design.md 4 章):
+// The round trip after the pull request (openspec/changes/archive/2026-12-04-review-response design.md 4 章):
 // which GitHub threads go to the agent (needs_agent and the user's "渡さない"), and the
 // replies to GitHub drafted here, which only the user chooses to send.
 

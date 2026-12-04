@@ -1,7 +1,7 @@
 package readmodel
 
-// RespondPreview is what the confirmation screen to respond shows (openspec/changes/
-// review-response design.md 5.4): GitHub's values as the sync made when it opened read
+// RespondPreview is what the confirmation screen to respond shows (openspec/changes/archive/
+// 2026-12-04-review-response design.md 5.4): GitHub's values as the sync made when it opened read
 // them (kept in memory: the store's copy is not what is approved, 6.2), what is pushed,
 // and the replies, resolves and review requests to send. The screen changes only the
 // Selected and Resolve marks; the rest is what the approval is checked against.

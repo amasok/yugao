@@ -10,7 +10,7 @@ import (
 )
 
 // Opening an overview syncs its change only 60 seconds after the last sync, by this TUI
-// or by anyone (openspec/changes/review-response design.md 2.1 の b, #16).
+// or by anyone (openspec/changes/archive/2026-12-04-review-response design.md 2.1 の b, #16).
 func TestSyncOnOpenGap(t *testing.T) {
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {

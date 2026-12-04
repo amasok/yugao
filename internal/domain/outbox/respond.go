@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// The approval to respond to a published change's review (openspec/changes/review-response
+// The approval to respond to a published change's review (openspec/changes/archive/2026-12-04-review-response
 // design.md 5.4, 6 章): a push when the local head is ahead of GitHub's, then replies to
 // the review threads, a comment on the pull request (the conversation's reply), resolves
 // and a review request, in that order. Each operation has its own fingerprint: what the

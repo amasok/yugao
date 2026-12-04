@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The response screen (openspec/changes/review-response design.md 5.3): one GitHub thread
+// The response screen (openspec/changes/archive/2026-12-04-review-response design.md 5.3): one GitHub thread
 // with its review, the local exchange with the agent, the reply to send and the fix, one
 // above the other.
 

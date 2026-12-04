@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Merging the pull request (openspec/changes/review-response design.md 5.5, 6.6, 10 章の
+// Merging the pull request (openspec/changes/archive/2026-12-04-review-response design.md 5.5, 6.6, 10 章の
 // 「merge」, tasks 4.1〜4.4), through the fake GitHub.
 
 // mergeable is a published change whose pull request GitHub says may be merged: approved

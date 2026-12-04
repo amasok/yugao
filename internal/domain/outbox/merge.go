@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// The approval to merge a published change's pull request (openspec/changes/review-response
+// The approval to merge a published change's pull request (openspec/changes/archive/2026-12-04-review-response
 // design.md 5.5, 6.6): one operation, mergePullRequest with the approved head as
 // expectedHeadOid. Its fingerprint has the head and the base, the branch and the
 // repository (6.2), so that a pull request whose head or base moved after the approval is

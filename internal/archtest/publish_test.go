@@ -42,17 +42,17 @@ var selectorRules = []selectorRule{
 		why: "only the sender (internal/ghsync) pushes"},
 	{pkg: "", names: []string{"Approve"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/outbox"},
 		why: "only the TUI approves (the user)"},
-	// openspec/changes/review-response design.md 5.4, 6 章.
+	// openspec/changes/archive/2026-12-04-review-response design.md 5.4, 6 章.
 	{pkg: "internal/github", names: []string{"AddThreadReply", "AddPRComment", "ResolveThread", "RequestReviews", "MergePullRequest"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
 	{pkg: "", names: []string{"ApproveRespond", "PrepareRespond", "ReadForSend"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves sending the replies (the user)"},
-	// openspec/changes/review-response design.md 5.5, 6.6.
+	// openspec/changes/archive/2026-12-04-review-response design.md 5.5, 6.6.
 	{pkg: "", names: []string{"ApproveMerge", "PrepareMerge"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves a merge (the user)"},
 	{pkg: "", names: []string{"WithResponding"}, allowed: []string{"internal/wire", "internal/app"},
 		why: "the sender of replies is built for the TUI only"},
-	// openspec/changes/review-response design.md 9 章.
+	// openspec/changes/archive/2026-12-04-review-response design.md 9 章.
 	{pkg: "", names: []string{"LinkPR", "StartFromPR", "FindLink", "StartCandidates"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI links a pull request (the user signs the link)"},
 	{pkg: "", names: []string{"SyncPR"}, allowed: []string{"internal/tui", "internal/mcpserver", "internal/app"},

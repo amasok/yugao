@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// The rules of a GitHub thread for the agent (openspec/changes/review-response design.md
+// The rules of a GitHub thread for the agent (openspec/changes/archive/2026-12-04-review-response design.md
 // 4.2) and of its reply draft (4.4).
 
 var r0 = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)

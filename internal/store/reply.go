@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The replies to GitHub drafted here (openspec/changes/review-response design.md 3.2, 4.4):
+// The replies to GitHub drafted here (openspec/changes/archive/2026-12-04-review-response design.md 3.2, 4.4):
 // one draft not sent per thread.
 
 const replyCols = `id, change_id, thread_id, body, written_by, picked, state, posted_node_id, posted_url, created_at, updated_at`

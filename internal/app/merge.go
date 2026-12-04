@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Merging a published change's pull request (openspec/changes/review-response design.md
+// Merging a published change's pull request (openspec/changes/archive/2026-12-04-review-response design.md
 // 5.5, 6.6, spec pr-publish): the confirmation screen (PrepareMerge) opens only when what
 // the sync it runs read says the pull request may be merged, and keeps what GitHub gave in
 // memory; the user's approval (ApproveMerge) is checked against the store and git in one

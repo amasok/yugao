@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Attacks on the sync (openspec/changes/review-response design.md 2 章, 8 章, 10 章):
+// Attacks on the sync (openspec/changes/archive/2026-12-04-review-response design.md 2 章, 8 章, 10 章):
 // paging, bounds, old readings, many processes, what a sandbox writes in the store.
 
 func (f *pubFixture) count(t *testing.T, q string, args ...any) int {

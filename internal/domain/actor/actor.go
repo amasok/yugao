@@ -104,7 +104,7 @@ const (
 	OpApprove           Op = "approve"
 	// OpRefresh reads the head again and moves the threads and their fix commits to it.
 	OpRefresh Op = "refresh"
-	// OpSync reads the pull request on GitHub and copies it (openspec/changes/review-response
+	// OpSync reads the pull request on GitHub and copies it (openspec/changes/archive/2026-12-04-review-response
 	// design.md 2.1): the TUI and the MCP server, not the CLI (which runs inside the sandbox,
 	// without a token).
 	OpSync Op = "sync"
@@ -122,9 +122,9 @@ const (
 	// send, resolving on sending, holding a thread from the agent, removing a reply.
 	OpPickReply Op = "pick_reply"
 	// OpApproveRespond approves sending replies, comments, resolves and review requests to
-	// GitHub (openspec/changes/review-response design.md 5.4, 6 章).
+	// GitHub (openspec/changes/archive/2026-12-04-review-response design.md 5.4, 6 章).
 	OpApproveRespond Op = "approve_respond"
-	// OpApproveMerge approves merging the pull request (openspec/changes/review-response
+	// OpApproveMerge approves merging the pull request (openspec/changes/archive/2026-12-04-review-response
 	// design.md 5.5, 6.6).
 	OpApproveMerge Op = "approve_merge"
 )

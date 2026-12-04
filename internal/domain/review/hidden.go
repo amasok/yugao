@@ -8,7 +8,7 @@ import (
 )
 
 // The parts of a reply GitHub does not show, and the images GitHub fetches from elsewhere
-// (openspec/changes/review-response design.md 5.4, 8 章 の秘密の持ち出し): a reply an agent
+// (openspec/changes/archive/2026-12-04-review-response design.md 5.4, 8 章 の秘密の持ち出し): a reply an agent
 // wrote after reading someone else's text may hide something there, or put it in an image's
 // URL, which GitHub fetches. The screens show the raw text and mark these.
 

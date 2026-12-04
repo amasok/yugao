@@ -3,7 +3,7 @@
 // the client's (clientInfo.name of initialize, cleaned by actor.AgentMCP): no argument or
 // body changes it. It has no tool to approve, publish, resolve, reopen, hand off or take
 // back. Only sync_reviews reaches GitHub, and only to read the pull request of a change's
-// signed link (openspec/changes/review-response design.md 2.1).
+// signed link (openspec/changes/archive/2026-12-04-review-response design.md 2.1).
 //
 // The results are the shapes of readmodel, the same as the CLI's --json. Every result goes
 // through termsafe.JSON and is at most maxOutput bytes; the agent's writes are at most

@@ -10,7 +10,7 @@ import (
 )
 
 // The read of a pull request before a merge, and the merge with expectedHeadOid
-// (openspec/changes/review-response design.md 6.6).
+// (openspec/changes/archive/2026-12-04-review-response design.md 6.6).
 func TestPullRequestStateAndMerge(t *testing.T) {
 	f, p, c := fakePulls(t)
 	ctx := context.Background()

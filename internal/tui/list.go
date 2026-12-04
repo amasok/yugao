@@ -30,7 +30,7 @@ type listRow struct {
 
 // group orders the changes: the user's turn, the agent's, published (a pull request
 // closed on GitHub last of them), closed (merged ones too). A published change whose pull
-// request is open is in its turn's group (openspec/changes/review-response design.md 5.1).
+// request is open is in its turn's group (openspec/changes/archive/2026-12-04-review-response design.md 5.1).
 func group(it readmodel.BoardItem) int {
 	switch {
 	case it.State == "published" && prGone(it):

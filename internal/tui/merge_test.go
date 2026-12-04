@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The screen to merge (openspec/changes/review-response design.md 5.5): M opens it from the
+// The screen to merge (openspec/changes/archive/2026-12-04-review-response design.md 5.5): M opens it from the
 // overview of a published change only when GitHub says it may be merged; 1/2/3 choose the
 // method, y merges, and the change is closed.
 

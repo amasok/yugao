@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Reading a pull request's reviews for the sync (openspec/changes/review-response design.md
+// Reading a pull request's reviews for the sync (openspec/changes/archive/2026-12-04-review-response design.md
 // 2.2): the pull request's state, its review threads with their comments, its reviews and
 // its comments, page by page, with every value passed in the variables. Reading only: no
 // mutation is sent. The values are returned as GitHub gave them; the caller (ghsync's

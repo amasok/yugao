@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/anchor"
 )
 
-// The pull request's side of a change (openspec/changes/review-response design.md 2 章,
+// The pull request's side of a change (openspec/changes/archive/2026-12-04-review-response design.md 2 章,
 // ADR 0108): what the sync copies from GitHub, and the rules of copying it. GitHub owns
 // other people's comments, a thread's resolution, outdated and the pull request's state;
 // the local side owns the local threads and comments, which the sync never changes.

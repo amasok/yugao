@@ -20,7 +20,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The rules of the sync (openspec/changes/review-response design.md 2.1, 2.4, 10 章).
+// The rules of the sync (openspec/changes/archive/2026-12-04-review-response design.md 2.1, 2.4, 10 章).
 
 func (f *pubFixture) sync(t *testing.T) readmodel.SyncResult {
 	t.Helper()

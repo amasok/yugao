@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// AgentSyncFile is the file that counts the agents' syncs (openspec/changes/review-response
+// AgentSyncFile is the file that counts the agents' syncs (openspec/changes/archive/2026-12-04-review-response
 // design.md 2.1), in yugao's state folder: outside the repository, where a sandboxed agent
 // cannot write, so that it cannot reset the count. It counts every repository and every
 // MCP server together.

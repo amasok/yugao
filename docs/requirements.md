@@ -1,6 +1,6 @@
 # yugao 要件定義 (v0)
 
-> ステータス: 草案。第 1 段階の振る舞いは `openspec/changes/archive/2026-12-04-local-self-review/` に詳しく書く。第 2・第 3 段階はここと [段階の計画](design/stages.md) の概要だけで、詳しい仕様はその段階に入るときに書く。
+> ステータス: 草案。第 1 段階の振る舞いは `openspec/changes/archive/2026-12-04-local-self-review/`、第 2 段階は `openspec/changes/archive/2026-12-04-review-response/` に詳しく書く。第 3 段階はここと [段階の計画](design/stages.md) の概要だけで、詳しい仕様はその段階に入るときに書く。
 
 ## 1. 背景・目的
 

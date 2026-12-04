@@ -9,7 +9,7 @@ import (
 )
 
 // MarkSeen marks the GitHub comments of thread threadRef seen: the user opened it
-// (openspec/changes/review-response design.md 5.2). It compares no clocks.
+// (openspec/changes/archive/2026-12-04-review-response design.md 5.2). It compares no clocks.
 func (s *Sync) MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error {
 	if err := actor.Check(by, actor.OpMarkSeen); err != nil {
 		return err
