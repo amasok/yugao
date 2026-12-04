@@ -463,6 +463,9 @@ func TestPreviewThreadBetweenBlocksAndOutside(t *testing.T) {
 	if ia < 0 || ig < ia || ib < ig {
 		t.Errorf("gap thread: a %d gap %d b %d:\n%s", ia, ig, ib, scr)
 	}
+	if g, past := strings.Index(scr, "差分の中にない行のスレッド"), strings.Index(scr, "範囲の外"); g < 0 || past < g || past > ia {
+		t.Errorf("a thread past the end is not in the lost group: group %d thread %d a %d:\n%s", g, past, ia, scr)
+	}
 	for _, s := range []string{"範囲の外", "ゼロ行", "古い", "outdated のスレッド", "差分の中にない行のスレッド"} {
 		if !strings.Contains(scr, s) {
 			t.Errorf("%q is not on the screen:\n%s", s, scr)
@@ -517,6 +520,37 @@ func TestPreviewFileKinds(t *testing.T) {
 		if (cmd != nil) != tc.ok {
 			t.Errorf("%s (%s): cmd %v, want ok=%v (%q)", tc.path, tc.status, cmd != nil, tc.ok, m.status)
 		}
+	}
+}
+
+// A preview read at another head than the diff's takes no comment (it would put the old
+// file's lines on the new head).
+func TestPreviewStaleHeadTakesNoComment(t *testing.T) {
+	m := loadedPreview(t, "one\n\ntwo\n", "one\n\ntwo\n\nadded\n")
+	m.prev.headOID = strings.Repeat("0", 40)
+	m.prev.key = ""
+	press(m, "G", "c")
+	if m.input != nil {
+		t.Fatalf("a comment was opened on a stale preview: %q", m.input.title)
+	}
+	if !strings.Contains(m.status, "読み直") {
+		t.Errorf("status = %q", m.status)
+	}
+}
+
+// A head that keeps moving makes at most two more reads of the file.
+func TestPreviewRereadsAtMostTwice(t *testing.T) {
+	m := loadedPreview(t, "one\n", "one\n\ntwo\n")
+	p := m.prev
+	reads := 0
+	for i := 0; i < 6; i++ {
+		msg := previewMsg{seq: p.seq, path: p.path, head: strings.Repeat("1", 40), doc: p.doc, srcs: p.srcs}
+		if cmd := m.gotPreview(msg); cmd != nil {
+			reads++
+		}
+	}
+	if reads != 2 {
+		t.Errorf("reads = %d, want 2", reads)
 	}
 }
 
