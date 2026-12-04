@@ -8,6 +8,9 @@ import "io/fs"
 // folder is under the user's own repository).
 func ownedByMe(fs.FileInfo) bool { return true }
 
+// singleLink is always true on Windows (the mode says nothing of hard links).
+func singleLink(fs.FileInfo) bool { return true }
+
 // noFollow is nothing on Windows (the file is checked with Lstat first).
 const noFollow = 0
 

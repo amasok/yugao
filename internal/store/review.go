@@ -23,7 +23,16 @@ type Tx struct {
 // Update runs fn in a write transaction (holding the write lock from its start, see Open):
 // what fn reads stays true until it commits. Keep fn short: no git and no network in it.
 func (s *Store) Update(ctx context.Context, fn func(*Tx) error) error {
-	return s.tx(ctx, func(tx *sql.Tx) error { return fn(&Tx{ctx: ctx, tx: tx}) })
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if s.guard {
+			// Checked under the write lock: a trigger added from a sandbox since the store
+			// was opened does not run on this transaction's writes (existing.go).
+			if err := noViewsOrTriggers(ctx, tx); err != nil {
+				return err
+			}
+		}
+		return fn(&Tx{ctx: ctx, tx: tx})
+	})
 }
 
 // View runs fn in a read-only transaction (it neither waits for writers nor holds them).

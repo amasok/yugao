@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -32,20 +33,11 @@ type listRow struct {
 // closed on GitHub last of them), closed (merged ones too). A published change whose pull
 // request is open is in its turn's group (openspec/changes/archive/2026-12-04-review-response design.md 5.1).
 func group(it readmodel.BoardItem) int {
-	switch {
-	case it.State == "published" && prGone(it):
-		return 2
-	case (it.State == "open" || it.State == "published") && it.Turn == "user":
-		return 0
-	case it.State == "open" || it.State == "published":
-		return 1
+	pr := ""
+	if it.GH != nil {
+		pr = it.GH.State
 	}
-	return 3
-}
-
-// prGone reports whether a published change's pull request is closed on GitHub.
-func prGone(it readmodel.BoardItem) bool {
-	return it.GH != nil && (it.GH.State == "CLOSED" || it.GH.State == "MERGED")
+	return review.BoardGroup(it.State, it.Turn, pr)
 }
 
 // rows are the list's rows, filtered, in order.
