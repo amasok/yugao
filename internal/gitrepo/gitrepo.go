@@ -42,10 +42,13 @@ var strippedEnv = []string{
 	"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_NAMESPACE", "GIT_OBJECT_DIRECTORY",
 	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_EXTERNAL_DIFF",
 	"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_PAGER", "GIT_EDITOR", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS",
+	"GIT_NO_LAZY_FETCH",
 }
 
 // env is the environment git runs with: this process's, without strippedEnv (and the
-// GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs), never prompting.
+// GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs), never prompting, and never fetching what a
+// partial clone left out (GIT_NO_LAZY_FETCH, git 2.44: run only reads the repository; a
+// read that would reach the network fails instead).
 func env() []string {
 	var out []string
 	for _, kv := range os.Environ() {
@@ -54,7 +57,7 @@ func env() []string {
 			out = append(out, kv)
 		}
 	}
-	return append(out, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	return append(out, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1")
 }
 
 func keep(k string) bool {
