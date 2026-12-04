@@ -90,7 +90,9 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		for _, th := range v.visible(viewer) {
 			out.Threads = append(out.Threads, readmodel.FromThread(th, v.comments[th.ID], viewer))
 		}
-		return nil
+		out.PRURL = termsafe.String(c.PRURL)
+		out.Outbox, err = q.opsOf(tx, c.ID)
+		return err
 	})
 	return out, err
 }

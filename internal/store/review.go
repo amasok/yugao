@@ -471,6 +471,12 @@ func (t *Tx) LastClosedRound(changeID string) (review.Round, bool, error) {
 	return t.oneRound(`SELECT `+roundCols+` FROM rounds WHERE change_id = ? AND closed_by IS NOT NULL ORDER BY number DESC LIMIT 1`, changeID)
 }
 
+// LastRequestedRound is the change's latest round the agent closed by asking for a review
+// (the head the user was last asked to review), if any.
+func (t *Tx) LastRequestedRound(changeID string) (review.Round, bool, error) {
+	return t.oneRound(`SELECT `+roundCols+` FROM rounds WHERE change_id = ? AND requested_oid IS NOT NULL ORDER BY number DESC LIMIT 1`, changeID)
+}
+
 func (t *Tx) oneRound(q, changeID string) (review.Round, bool, error) {
 	r, err := scanRound(t.tx.QueryRowContext(t.ctx, q, changeID))
 	if errors.Is(err, sql.ErrNoRows) {

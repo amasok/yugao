@@ -149,6 +149,7 @@ type PushPayload struct {
 // CreatePayload is the pull request a create makes, with the rest of the approved
 // fingerprint (to tell what changed) and the repository's node id.
 type CreatePayload struct {
+	PushURL string `json:"push_url"` // where the head was pushed (read again before the create)
 	Owner   string `json:"owner"`
 	Name    string `json:"name"`
 	RepoID  string `json:"repo_id"`
@@ -236,7 +237,7 @@ func NewApproval(a Approval) ([]Op, error) {
 	push.Push = &PushPayload{PushURL: v.PushURL, Remote: a.Remote, Branch: v.HeadBranch, OID: v.HeadOID}
 	create := base
 	create.ID, create.Seq, create.Kind, create.Marker = a.CreateID, 2, KindCreatePR, a.Token
-	create.Create = &CreatePayload{Owner: v.Owner, Name: v.Name, RepoID: a.RepoID, Base: v.BaseBranch, BaseOID: v.BaseOID,
+	create.Create = &CreatePayload{PushURL: v.PushURL, Owner: v.Owner, Name: v.Name, RepoID: a.RepoID, Base: v.BaseBranch, BaseOID: v.BaseOID,
 		Head: v.HeadBranch, HeadOID: v.HeadOID, Title: v.Title, Body: v.Body, Draft: v.Draft}
 	return []Op{push, create}, nil
 }
@@ -252,6 +253,7 @@ func Approved(ops []Op) Fingerprint {
 			f.PushURL, f.HeadBranch, f.HeadOID = o.Push.PushURL, o.Push.Branch, o.Push.OID
 		case o.Create != nil:
 			c := o.Create
+			f.PushURL = c.PushURL
 			f.Owner, f.Name, f.BaseBranch, f.BaseOID = c.Owner, c.Name, c.Base, c.BaseOID
 			f.HeadBranch, f.HeadOID, f.Title, f.Body, f.Draft = c.Head, c.HeadOID, c.Title, c.Body, c.Draft
 		}
@@ -387,6 +389,66 @@ func (o *Op) Discard(now time.Time) error {
 	o.touch(now)
 	return nil
 }
+
+// Outcome is what came of sending one operation, as the sender tells it.
+type Outcome int
+
+const (
+	Sent      Outcome = iota // done (or found done)
+	NotSent                  // surely did not reach: pending, not counted
+	Unsure                   // may have been done (the answer was lost): pending + verify, counted
+	Retryable                // failed, may pass next time: pending, counted
+	Refused                  // refused: failed
+	Moved                    // what was approved is not what is there (the remote branch moved): held
+)
+
+// Report is the sender's account of one operation.
+type Report struct {
+	Outcome Outcome
+	Message string // why, in words (terminal-safe, ≤200 characters)
+	Result  Result // what was made (Sent)
+}
+
+// Lookup is what a look for a create's pull request found (design.md 7.3 の 7).
+type Lookup struct {
+	Found    *Result // the pull request one of the change's creates made (the oldest)
+	Other    int     // an open pull request from the branch that yugao did not make (its number)
+	Complete bool    // every pull request since the create was first sent was read
+	Failed   *Report // the look failed (not reached, or another error)
+	Moved    bool    // the repository is not the one approved (its node id differs)
+}
+
+// Apply moves a sending (or, for a found create, pending) operation by r.
+func (o *Op) Apply(r Report, now time.Time) error {
+	switch r.Outcome {
+	case Sent:
+		return o.Succeed(r.Result, now)
+	case NotSent:
+		o.NotReached(r.Message, now)
+	case Unsure:
+		if SafeToResend(o.Kind) {
+			o.TryAgain(r.Message, now)
+		} else {
+			o.Unknown(r.Message, now)
+		}
+	case Retryable:
+		o.TryAgain(r.Message, now)
+	case Refused:
+		o.Refuse(r.Message, now)
+	case Moved:
+		o.Hold(r.Message, now)
+	}
+	return nil
+}
+
+var (
+	// ErrNotLoggedIn is gh missing, not logged in, or its token refused.
+	ErrNotLoggedIn = errors.New("GitHub にログインしていません。`gh auth login` を実行してください")
+	// ErrNoGH is gh not installed.
+	ErrNoGH = errors.New("gh (GitHub CLI) が見つかりません。入れてから `gh auth login` を実行してください")
+	// ErrOffline is GitHub (or the remote) not reached.
+	ErrOffline = errors.New("GitHub につながりません")
+)
 
 // tokenRE: the marker's token, 22 letters and digits.
 var tokenRE = regexp.MustCompile(`^[A-Za-z0-9]{22}$`)

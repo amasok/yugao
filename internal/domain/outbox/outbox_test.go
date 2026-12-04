@@ -205,6 +205,37 @@ func TestMarkers(t *testing.T) {
 	}
 }
 
+func TestApply(t *testing.T) {
+	for _, tc := range []struct {
+		kind     Kind
+		outcome  Outcome
+		state    State
+		verify   bool
+		attempts int
+	}{
+		{KindCreatePR, Sent, Done, false, 0},
+		{KindCreatePR, NotSent, Pending, false, 0},
+		{KindCreatePR, Unsure, Pending, true, 1},
+		{KindPush, Unsure, Pending, false, 1}, // a push is checked on the remote, not looked for
+		{KindPush, Retryable, Pending, false, 1},
+		{KindPush, Refused, Failed, false, 0},
+		{KindCreatePR, Moved, Held, false, 0},
+	} {
+		o := Op{Kind: tc.kind, State: Sending}
+		if err := o.Apply(Report{Outcome: tc.outcome, Message: "m", Result: Result{Number: 1}}, now); err != nil {
+			t.Fatal(err)
+		}
+		if o.State != tc.state || o.Verify != tc.verify || o.Attempts != tc.attempts {
+			t.Errorf("%s %d: %+v", tc.kind, tc.outcome, o)
+		}
+	}
+	long := Op{State: Sending}
+	long.Refuse(strings.Repeat("あ", 300), now)
+	if n := len([]rune(long.Result.Message)); n != MaxMessage {
+		t.Errorf("message of %d characters", n)
+	}
+}
+
 func TestStateSets(t *testing.T) {
 	for s, want := range map[State][2]bool{Pending: {true, false}, Sending: {true, false}, Held: {true, false},
 		Failed: {true, false}, Done: {false, true}, Discarded: {false, true}} {
