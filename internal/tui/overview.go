@@ -103,7 +103,8 @@ func (m *Model) unresolvedIn(path string) int {
 // commitsSinceReview is how many of the change's commits came after the head the user last
 // handed off: those after it in the list (oldest first), all of them when it is the
 // merge-base. ok is false before the first hand-off and when that head is not in the
-// history (it was rewritten).
+// history (it was rewritten). The list is in date order: with merges the number is near,
+// not exact (it runs no git of its own on every redraw).
 func (m *Model) commitsSinceReview() (n int, ok bool) {
 	if m.ov == nil || m.ov.ReviewedOID == "" {
 		return 0, false
