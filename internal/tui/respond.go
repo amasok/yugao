@@ -170,8 +170,11 @@ func (m *Model) sendLines(w int) []string {
 			who = "◆ agent の下書き"
 		}
 		right := "(解決できない)"
-		if r.CanResolve {
+		switch {
+		case r.CanResolve:
 			right = "解決も " + check(r.Resolve)
+		case !r.Mine && r.Kind == "reply_thread":
+			right = "(解決は立てた人)"
 		}
 		line := spread(" "+check(r.Selected)+" "+fit(r.Label, 24)+" "+who, right+" ", w)
 		if !r.CanSend {

@@ -157,6 +157,7 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if err != nil {
 		return out, err
 	}
+	p.keepMine(id, read)
 	if c, m, s, err = p.load(ctx, id); err != nil {
 		return out, err
 	}
@@ -333,8 +334,11 @@ func (p *Publish) respondItems(ctx context.Context, c review.Change, link review
 					break
 				}
 			}
+			// Resolved only when the viewer started the thread, as GitHub's reading says (the
+			// store's choice may have been written by another process, design.md 5.3).
+			mine := !conv && gt.StartedBy(read.Snapshot.ViewerLogin)
 			item := readmodel.RespondItem{ThreadID: th.ID, NodeID: gt.NodeID, Label: threadLabel(th, first),
-				CanResolve: !conv && gt.CanResolve && !gt.Resolved}
+				CanResolve: !conv && gt.CanResolve && !gt.Resolved && mine, Mine: mine}
 			if picked {
 				item.Kind, item.ReplyID = string(outbox.KindReply), r.ID
 				if conv {
@@ -363,7 +367,13 @@ func (p *Publish) respondItems(ctx context.Context, c review.Change, link review
 			}
 			item.Kind = string(outbox.KindResolve)
 			item.CanSend = item.CanResolve
-			if !item.CanSend {
+			switch {
+			case item.CanSend:
+			case conv:
+				item.Why = "会話は解決できません"
+			case !mine:
+				item.Why = review.ErrNotStarter.Error()
+			default:
 				item.Why = "GitHub でこのスレッドを解決できません"
 			}
 			item.Selected = item.CanSend
@@ -470,6 +480,13 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 	}
 	if len(reviewers) > maxReviewers {
 		return nil, fmt.Errorf("一度に頼めるのは %d 人までです", maxReviewers)
+	}
+	// Only a thread the screen read on GitHub as the viewer's is resolved, whatever the
+	// values handed back say (決めたこと 7).
+	for _, w := range wants {
+		if w.kind == outbox.KindResolve && !p.isMine(id, w.item.NodeID) {
+			return nil, ErrChanged
+		}
 	}
 	ids := make([]string, len(wants)+2) // the approval, the request, then each of wants
 	for i := range ids {

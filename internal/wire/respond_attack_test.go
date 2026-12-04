@@ -325,7 +325,7 @@ func TestAttackRespondSyncRacesRecord(t *testing.T) {
 	got, _ := f.s.Query.Thread(ctx, user, line.ID)
 	n := 0
 	for _, c := range got.Comments {
-		if c.Author == "github:me" {
+		if c.Author == "github:me" && c.Body != viewerNote {
 			n++
 		}
 	}

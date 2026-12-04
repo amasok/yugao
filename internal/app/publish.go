@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -102,6 +103,36 @@ type Publish struct {
 	linker LinkSigner // signs the link to a pull request a create made (nil: none)
 	home   string     // the user's home folder, shown as ~
 	sync   *Sync      // reads the pull request for the screen to respond (nil: none)
+
+	// mine is, by change, the review threads (node ids) the viewer started as GitHub said
+	// when the screen to respond last opened: only those are resolved (design.md 6.2,
+	// 決めたこと 7). It is this process's memory, never the store's.
+	mineMu sync.Mutex
+	mine   map[string]map[string]bool
+}
+
+// keepMine remembers the threads read started by the viewer, for change id.
+func (p *Publish) keepMine(id string, read review.PRRead) {
+	set := map[string]bool{}
+	for _, t := range read.Threads {
+		if t.NodeID != "" && t.StartedBy(read.Snapshot.ViewerLogin) {
+			set[t.NodeID] = true
+		}
+	}
+	p.mineMu.Lock()
+	defer p.mineMu.Unlock()
+	if p.mine == nil {
+		p.mine = map[string]map[string]bool{}
+	}
+	p.mine[id] = set
+}
+
+// isMine reports whether the screen to respond of change id read thread nodeID as the
+// viewer's.
+func (p *Publish) isMine(id, nodeID string) bool {
+	p.mineMu.Lock()
+	defer p.mineMu.Unlock()
+	return nodeID != "" && p.mine[id][nodeID]
 }
 
 // WithHome makes the confirmation screen show paths under home as ~.

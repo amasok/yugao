@@ -18,10 +18,11 @@ import (
 
 // fixed is a handed-off change whose agent made a fix commit for the line thread, drafted
 // a reply to it and asked the user; the user put the reply in what to send and chose to
-// resolve the thread. rev's latest review asked for changes.
+// resolve the thread (the viewer started it, rev answered). rev's latest review asked for
+// changes.
 func fixed(t *testing.T) (*pubFixture, readmodel.Thread, string) {
 	t.Helper()
-	f := handedOff(t)
+	f := handedOffMine(t)
 	line := f.lineThread(t)
 	f.repo.Write("a.go", "1\n2\n3\n")
 	fix := f.repo.Commit("fix: two to 2\n\nYugao-Thread: " + line.ID)
@@ -126,7 +127,7 @@ func TestRespondRoundTrip(t *testing.T) {
 	got, _ = f.s.Query.Thread(ctx, user, line.ID)
 	n := 0
 	for _, c := range got.Comments {
-		if c.Author == "github:me" {
+		if c.Author == "github:me" && c.Body != viewerNote {
 			n++
 		}
 	}
@@ -192,7 +193,7 @@ func TestRespondLostAnswer(t *testing.T) {
 	}
 	n := 0
 	for _, c := range got.Comments {
-		if c.Author == "github:me" {
+		if c.Author == "github:me" && c.Body != viewerNote {
 			n++
 		}
 	}

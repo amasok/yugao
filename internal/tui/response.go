@@ -329,7 +329,7 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 		}
 		title += " ─ " + mark + " ─ " + box(r.Picked) + " 送るに入れた]"
 	}
-	if th.GitHub != nil && th.GitHub.CanResolve && !conv {
+	if th.GitHub != nil && th.GitHub.CanResolve && th.GitHub.Mine && !conv {
 		title += " " + box(th.GitHub.ResolveOnSend) + " 解決も]"
 	}
 	head(secReply, title)
@@ -431,7 +431,7 @@ func (m *Model) respKeys(th *readmodel.Thread) string {
 		return "q 戻る"
 	}
 	s := "a 送るに入れる / 外す"
-	if th.GitHub != nil && th.GitHub.Subject != string(review.SubjectConversation) {
+	if th.GitHub != nil && th.GitHub.Subject != string(review.SubjectConversation) && th.GitHub.Mine {
 		s += "  x 解決も"
 	}
 	s += "  e 直す (なければ書く)  r エージェントに質問  D 消す  s 渡す  n 渡さない  tab 段"
@@ -549,11 +549,17 @@ func (m *Model) responseKey(s string) tea.Cmd {
 			m.setStatus("会話は解決できません")
 			return nil
 		}
-		if th.GitHub != nil && !th.GitHub.CanResolve {
+		// The store's choice decides the way: one left on another's thread (written into
+		// the store) is taken off.
+		on := th.GitHub == nil || !th.GitHub.ResolveChosen
+		if on && th.GitHub != nil && !th.GitHub.Mine {
+			m.setStatus(review.ErrNotStarter.Error())
+			return nil
+		}
+		if on && th.GitHub != nil && !th.GitHub.CanResolve {
 			m.setErr(review.ErrCannotResolve)
 			return nil
 		}
-		on := th.GitHub == nil || !th.GitHub.ResolveOnSend
 		status := "送るときに解決します"
 		if !on {
 			status = "送るときに解決しません"

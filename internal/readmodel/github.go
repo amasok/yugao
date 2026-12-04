@@ -35,6 +35,8 @@ type ThreadGitHub struct {
 	Awaiting       bool   `json:"awaiting"`
 	// The TUI's only: the user's choices and why a thread is kept from the agent.
 	ResolveOnSend bool   `json:"-"`
+	Mine          bool   `json:"-"` // the viewer started it: only then may the user resolve it
+	ResolveChosen bool   `json:"-"` // the store's choice as it is (to take one off another's thread)
 	Hold          string `json:"-"` // auto, hold or give
 	HoldReason    string `json:"-"` // "bot", "outsider" or "": who wrote (for hold auto)
 	Held          bool   `json:"-"` // the choice keeps it from the agent

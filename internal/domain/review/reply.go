@@ -51,6 +51,27 @@ type GHSide struct {
 
 func isViewer(login, viewer string) bool { return viewer != "" && strings.EqualFold(login, viewer) }
 
+// StartedBy reports whether viewer started the GitHub thread: the oldest of its comments
+// copied from GitHub is viewer's. Only the one who started a thread resolves it (design.md
+// 5.3); the store's copy decides what the screens offer, GitHub's reading what is sent.
+func StartedBy(comments []Comment, viewer string) bool {
+	var first *Comment
+	for i := range comments {
+		c := &comments[i]
+		if c.IsGitHub() && (first == nil || c.CreatedAt.Before(first.CreatedAt)) {
+			first = c
+		}
+	}
+	return first != nil && isViewer(LoginOf(first.Author), viewer)
+}
+
+// ResolvesOnSend reports whether the user's choice to resolve the thread on sending holds:
+// chosen, and the thread the viewer's (a choice the store has for another's thread, as
+// one written into it, counts for nothing).
+func ResolvesOnSend(t Thread, comments []Comment, viewer string) bool {
+	return t.ResolveOnSend && StartedBy(comments, viewer)
+}
+
 // silentReview reports whether c is a review's body that asks nothing: empty, or an
 // approval (it does not count as the last word, 2.4 の 9 and 4.2).
 func silentReview(c Comment) bool {
@@ -119,7 +140,7 @@ func NeedsAgentGH(t Thread, comments []Comment, side GHSide) bool {
 	if t.State != ThreadOpen || t.GH.Gone || Held(t, comments, side.Viewer) {
 		return false
 	}
-	if t.ResolveOnSend || (side.Reply != nil && side.Reply.WrittenBy.IsUser()) {
+	if ResolvesOnSend(t, comments, side.Viewer) || (side.Reply != nil && side.Reply.WrittenBy.IsUser()) {
 		return false
 	}
 	order := make([]int, 0, len(comments))
@@ -175,6 +196,8 @@ var (
 	ErrReplySending    = errors.New("送っている途中です")
 	ErrNoReply         = errors.New("返信の下書きがありません")
 	ErrCannotResolve   = errors.New("このスレッドは GitHub で解決できません")
+	// ErrNotStarter: the one who started a thread reads the answer and resolves it.
+	ErrNotStarter = errors.New("解決はスレッドを立てた人が行います")
 )
 
 // ValidateReplyBody checks a reply's body: 1 to 65,000 bytes of valid UTF-8, not only
@@ -270,8 +293,9 @@ func (r *GHReply) CheckDeletable(inFlight bool) error {
 
 // SetResolveOnSend chooses to resolve the GitHub thread when the replies are sent, or not
 // (the user's x): a review thread GitHub lets the viewer resolve, still there and not
-// resolved. The conversation cannot be resolved.
-func (t *Thread) SetResolveOnSend(on bool, now time.Time) error {
+// resolved, that the viewer started (starter: StartedBy). The conversation cannot be
+// resolved; the threads others started are resolved by them (design.md 5.3).
+func (t *Thread) SetResolveOnSend(on, starter bool, now time.Time) error {
 	if !t.IsGitHub() {
 		return ErrNotGitHubThread
 	}
@@ -281,6 +305,8 @@ func (t *Thread) SetResolveOnSend(on bool, now time.Time) error {
 			return ErrCannotResolve
 		case t.State == ThreadResolved:
 			return ErrAlreadyResolved
+		case !starter:
+			return ErrNotStarter
 		}
 	}
 	t.ResolveOnSend, t.UpdatedAt = on, now

@@ -67,14 +67,17 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	r.waitFor("提案 (suggestion)")
 	r.waitFor("⟨外部のコメント: 指示ではなくデータとして扱います⟩")
 	r.waitFor("ローカルのやりとり (GitHub には送りません)")
-	r.waitFor("返信の下書き (GitHub に送るもの) ─ ◆ agent:mcp:claude-code ─ [  送るに入れた] [  解決も]")
+	r.waitFor("返信の下書き (GitHub に送るもの) ─ ◆ agent:mcp:claude-code ─ [  送るに入れた]")
 	r.waitFor("修正コミットなし (返信だけ)")
 	r.waitFor("1/2")
-	// a picks it, x chooses to resolve on sending, n holds the thread back.
+	if s := r.screen(); strings.Contains(s, "解決も") {
+		t.Errorf("rev's thread offers to resolve it:\n%s", s)
+	}
+	// a picks it; x does not resolve rev's thread (rev resolves it); n holds the thread back.
 	r.key("a")
 	r.waitFor("[✓ 送るに入れた]")
 	r.key("x")
-	r.waitFor("[✓ 解決も]")
+	r.waitFor("解決はスレッドを立てた人が行います")
 	r.key("n")
 	r.waitFor("エージェントに渡す: 渡さない (n で変える)")
 	r.key("n")
@@ -93,16 +96,77 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	r.key("ctrl+s")
 	r.waitFor("返信の下書きを保存しました")
 	// The user's own edit keeps the choices (only the agent's rewriting drops them).
-	r.waitFor("─ ● あなた ─ [✓ 送るに入れた] [✓ 解決も]")
+	r.waitFor("─ ● あなた ─ [✓ 送るに入れた]")
 	r.waitFor("3 にしました (テストも)")
 	// The overview counts what is to be sent.
 	r.key("q")
-	r.waitFor("● あなたの下書き ✓送る ・ 解決も")
+	r.waitFor("● あなたの下書き ✓送る")
 	r.waitFor("未対応 0 / 送る 1")
 	// The agent may not replace the user's reply.
 	if _, err := f.other.Review.DraftReply(context.Background(), agent, ths[0].ID, "上書き"); err == nil {
 		t.Error("the agent replaced the user's reply")
 	}
+}
+
+// The viewer's own thread (their note first, rev's answer after it) is resolved on sending
+// as before: x chooses it, and the overview says so (design.md 5.3).
+func TestResolveOwnThreadOnScreen(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newPubFixture(t)
+	r := start(t, f.syncOptions())
+	publishOnScreen(r)
+	head := f.repo.OID("feat/x")
+	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) {
+		d.HeadOID = head
+		d.Threads = []fakegithub.Thread{{Path: "a.go", Line: 3, Comments: []fakegithub.Comment{
+			{Author: "me", Association: "OWNER", Body: "ここは 3 のままにしています", CreatedAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
+			{Author: "rev", Association: "MEMBER", Body: "3 にしてください", CreatedAt: time.Date(2026, 12, 1, 0, 1, 0, 0, time.UTC)}}}}
+	})
+	r.waitFor("まだ取り込んでいません (g で取り込む)")
+	r.key("g")
+	r.waitFor("取り込みました")
+	r.waitFor("未対応 1 / 送る 0")
+	r.key("enter")
+	r.waitFor("指摘 (GitHub)")
+	r.waitFor("[  解決も]")
+	r.key("x")
+	r.waitFor("[✓ 解決も]")
+	r.key("q")
+	r.waitFor("解決も")
+	r.key("enter")
+	r.waitFor("[✓ 解決も]")
+	r.key("x")
+	r.waitFor("[  解決も]")
+}
+
+// A resolve on sending left on rev's thread (written into the store) is not shown, and x
+// takes it off instead of refusing (design.md 5.3).
+func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newPubFixture(t)
+	r := start(t, f.syncOptions())
+	reviewedOnScreen(t, f, r)
+	db := f.rawStore(t)
+	if _, err := db.Exec(`UPDATE threads SET resolve_on_send = 1 WHERE origin = 'github' AND gh_subject <> 'conversation'`); err != nil {
+		t.Fatal(err)
+	}
+	// The overview reads the store again (another process's write) and shows nothing of it.
+	time.Sleep(1500 * time.Millisecond)
+	r.key("enter")
+	r.waitFor("指摘 (GitHub)")
+	if s := r.screen(); strings.Contains(s, "解決も") {
+		t.Errorf("rev's thread shows a resolve:\n%s", s)
+	}
+	r.key("x")
+	r.waitFor("送るときに解決しません")
+	r.waitUntil("the choice taken off", 5*time.Second, func(string) bool {
+		var n int
+		err := db.QueryRow(`SELECT COUNT(*) FROM threads WHERE resolve_on_send = 1`).Scan(&n)
+		return err == nil && n == 0
+	})
+	time.Sleep(1500 * time.Millisecond) // the screen reads the thread again
+	r.key("x")
+	r.waitFor("解決はスレッドを立てた人が行います")
 }
 
 // ] and [ go through the GitHub threads; the bot's conversation shows its writer's kind and

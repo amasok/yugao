@@ -247,7 +247,7 @@ func threadOf(th github.ReviewThread, link review.PRLink) (review.GHThreadRead, 
 		t.Subject = review.SubjectFile
 	}
 	seen := map[string]bool{}
-	for _, c := range th.Comments {
+	for i, c := range th.Comments {
 		if c.Pending() {
 			continue
 		}
@@ -255,6 +255,11 @@ func threadOf(th github.ReviewThread, link review.PRLink) (review.GHThreadRead, 
 		dropped += d
 		if !ok {
 			continue
+		}
+		if i == 0 {
+			// Who started the thread: GitHub's first comment, only when it was kept (else
+			// nobody, and the viewer may not resolve it, design.md 5.3).
+			t.Starter = cm.Author
 		}
 		if seen[cm.NodeID] {
 			dropped++

@@ -37,11 +37,39 @@ func (f *pubFixture) agentThreads(t *testing.T, by actor.Actor, filter app.Threa
 	return ths
 }
 
+// viewerNote is the viewer's first comment of the thread viewerStarts makes.
+const viewerNote = "ここは two のままにしています"
+
+// viewerStarts makes the viewer (me) the one who started the line thread of reviewed: a
+// note of the viewer's comes first, rev's answer after it. Only then may the user resolve
+// the thread (design.md 5.3).
+func (f *pubFixture) viewerStarts() {
+	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
+		mine := fakegithub.Comment{Author: "me", Association: "OWNER", Body: viewerNote,
+			CreatedAt: r.Threads[0].Comments[0].CreatedAt.Add(-time.Minute)}
+		r.Threads[0].Comments = append([]fakegithub.Comment{mine}, r.Threads[0].Comments...)
+	})
+}
+
 // handed is a published change whose review was synced and handed to the agent.
 func handedOff(t *testing.T) *pubFixture {
 	t.Helper()
+	return handOff(t, false)
+}
+
+// handedOffMine is handedOff with the line thread started by the viewer.
+func handedOffMine(t *testing.T) *pubFixture {
+	t.Helper()
+	return handOff(t, true)
+}
+
+func handOff(t *testing.T, mine bool) *pubFixture {
+	t.Helper()
 	f := published(t)
 	f.reviewed(t)
+	if mine {
+		f.viewerStarts()
+	}
 	f.sync(t)
 	if _, err := f.s.Review.HandOff(ctx, user, f.change); err != nil {
 		t.Fatalf("hand off: %v", err)
@@ -161,6 +189,7 @@ func TestReplyUserDraftIsKept(t *testing.T) {
 func TestReplyUserChoices(t *testing.T) {
 	f := published(t)
 	f.reviewed(t)
+	f.viewerStarts()
 	f.sync(t)
 	line := f.lineThread(t)
 	for _, by := range []actor.Actor{agent, mcp} {
