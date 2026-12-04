@@ -95,8 +95,30 @@ func TestHeadBehindOnScreen(t *testing.T) {
 	r.waitFor("まだ取り込んでいません (g で取り込む)")
 	r.key("g")
 	r.waitFor("(GitHub が先)")
-	r.waitFor("GitHub に手元にないコミットがいくつかあります。git pull --ff-only を次の場所で:")
+	r.waitFor("GitHub に手元にないコミットがあります。git pull --ff-only を次の場所で:")
 	r.waitFor("/repo\n")
+}
+
+// With F there, the head line says to press it, not what to run by hand (design.md 5.2,
+// #24); the count shows when GitHub's head is already here.
+func TestHeadBehindSaysF(t *testing.T) {
+	f := newPubFixture(t)
+	o := f.ffOptions(t)
+	o.Sync, o.SyncPoll = f.tui.Sync, -1
+	r := start(t, o)
+	publishOnScreen(r)
+	remote := f.suggest(t, f.repo.OID("feat/x"), false)
+	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) { d.HeadOID = remote })
+	r.waitFor("まだ取り込んでいません (g で取り込む)")
+	r.key("g")
+	r.waitFor("GitHub に手元にないコミットがあります (F で取り込む)")
+	if strings.Contains(r.screen(), "git pull") {
+		t.Errorf("the head line tells to pull by hand though F can:\n%s", r.screen())
+	}
+	// GitHub's head brought here (not on the branch): the commits are counted.
+	gitOut(t, "-C", f.repo.Dir, "fetch", "-q", f.bare, "feat/x")
+	r.key("g")
+	r.waitFor("GitHub に手元にないコミットが 1 つあります (F で取り込む)")
 }
 
 // L links an open change to the pull request made on GitHub for its branch.

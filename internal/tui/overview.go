@@ -403,7 +403,7 @@ func (m *Model) askHandOff() tea.Cmd {
 		m.setStatus("あなたの番のときだけ渡せます")
 		return nil
 	}
-	ghNeeds, outsiders, bots := 0, 0, 0
+	ghNeeds, outsiders, bots, own := 0, 0, 0, 0
 	if ov.State == "published" {
 		for _, th := range m.ghThreads() {
 			g := th.GitHub
@@ -415,6 +415,8 @@ func (m *Model) askHandOff() tea.Cmd {
 				bots++
 			case g.HoldReason == "outsider":
 				outsiders++
+			case g.HoldReason == "own":
+				own++
 			}
 		}
 	}
@@ -439,6 +441,9 @@ func (m *Model) askHandOff() tea.Cmd {
 	}
 	if bots > 0 {
 		kept = append(kept, "bot "+itoa(bots)+" 件")
+	}
+	if own > 0 {
+		kept = append(kept, "ほかの人のコメントがないもの "+itoa(own)+" 件")
 	}
 	if len(kept) > 0 {
 		text += " (渡さない: " + strings.Join(kept, "・") + "。渡すならスレッドで n)"

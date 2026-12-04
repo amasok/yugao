@@ -197,6 +197,77 @@ func (s opsState) unfinished() bool {
 	return false
 }
 
+// keyedError is a refusal in words that name the key to press next (#24); errors.Is still
+// finds the error it stands for.
+type keyedError struct {
+	err error
+	msg string
+}
+
+func (e *keyedError) Error() string { return e.msg }
+func (e *keyedError) Unwrap() error { return e.err }
+
+// stuckWords names the held and failed operations ("保留の merge", "失敗した送り出しの操作"),
+// whether they are all a merge's, and whether one failed ("" when there are none).
+func (s opsState) stuckWords() (what string, merge, failed bool) {
+	if len(s.stuck) == 0 {
+		return "", false, false
+	}
+	held := false
+	merge = true
+	for _, o := range s.stuck {
+		if o.State == outbox.Failed {
+			failed = true
+		} else {
+			held = true
+		}
+		if o.ApprovalKind != outbox.ApprovalMerge {
+			merge = false
+		}
+	}
+	switch {
+	case held && failed:
+		what = "保留・失敗の"
+	case failed:
+		what = "失敗した"
+	default:
+		what = "保留の"
+	}
+	if merge {
+		return what + " merge", merge, failed
+	}
+	return what + "送り出しの操作", merge, failed
+}
+
+// stuckGuide is how to get the held and failed operations out of the way before then
+// ("" when there are none): x discards them (the user's choice only, never on its own); a
+// failed one of another approval may also be sent again with r.
+func (s opsState) stuckGuide(then string) string {
+	what, merge, failed := s.stuckWords()
+	if what == "" {
+		return ""
+	}
+	if merge {
+		what += " " // "merge を", not "mergeを"
+	}
+	g := what + "があります。"
+	if failed && !merge {
+		g += "r でもう一度送るか、"
+	}
+	return g + "x で" + what + "を捨ててから" + then
+}
+
+// unfinishedErr is ErrUnfinished in words that say what to press next, before then (#24).
+func unfinishedErr(s opsState, then string) error {
+	if s.blocking {
+		return &keyedError{ErrUnfinished, "送り出しの途中です。送り終えてから" + then + " (止まっているときは r で送る)"}
+	}
+	if g := s.stuckGuide(then); g != "" {
+		return &keyedError{ErrUnfinished, g}
+	}
+	return ErrUnfinished
+}
+
 // tokens are the markers of every create of the change (discarded ones too).
 func (s opsState) tokens() []string {
 	var out []string

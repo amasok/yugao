@@ -169,6 +169,82 @@ func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
 	r.waitFor("解決はスレッドを立てた人が行います")
 }
 
+// The code above the review is the line the reviewer saw (at the thread's commit), not the
+// line now; a line a fix commit here changed is marked, before the next sync too (#24).
+func TestResponseShowsOriginCode(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newPubFixture(t)
+	r := start(t, f.syncOptions())
+	reviewedOnScreen(t, f, r)
+	f.repo.Write("a.go", "1\n2\nTHREE-FIXED\nfour\n5\n")
+	f.repo.Commit("fix: three")
+	r.key("enter")
+	r.waitFor("指摘 (GitHub)")
+	r.waitFor("▌     3 three")
+	r.waitFor("(手元の修正で変わった行)")
+	r.waitFor("      1 1")
+	s := r.screen()
+	if strings.Contains(s, "THREE-FIXED") || strings.Contains(s, "この位置の行は今の差分にありません") {
+		t.Errorf("the screen shows the line now, not the one reviewed:\n%s", s)
+	}
+}
+
+// A thread on a removed line (LEFT) shows the base's line (a GitHub thread records no
+// merge-base of its own).
+func TestResponseShowsOriginCodeLeft(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newPubFixture(t)
+	r := start(t, f.syncOptions())
+	publishOnScreen(r)
+	head := f.repo.OID("feat/x")
+	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) {
+		d.HeadOID = head
+		d.Threads = []fakegithub.Thread{{Path: "a.go", Line: 3, Side: "LEFT", Comments: []fakegithub.Comment{
+			{Author: "rev", Association: "MEMBER", Body: "消してよいですか"}}}}
+	})
+	r.waitFor("まだ取り込んでいません (g で取り込む)")
+	r.key("g")
+	r.waitFor("取り込みました")
+	r.waitFor("未対応 1 / 送る 0")
+	r.key("enter")
+	r.waitFor("指摘 (GitHub)")
+	r.waitFor("▌     3 3")
+	if s := r.screen(); strings.Contains(s, "元のコミットが手元にありません") {
+		t.Errorf("the base's line is not shown:\n%s", s)
+	}
+}
+
+// A thread with only the viewer's comments is kept from the agent, in words that do not
+// call the viewer an outsider (#24; design.md 4.2 の 2 is unchanged).
+func TestOwnThreadHoldWords(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newPubFixture(t)
+	r := start(t, f.syncOptions())
+	publishOnScreen(r)
+	head := f.repo.OID("feat/x")
+	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) {
+		d.HeadOID = head
+		d.Threads = []fakegithub.Thread{
+			{Path: "a.go", Line: 3, Comments: []fakegithub.Comment{{Author: "me", Association: "OWNER", Body: "あとで見直す"}}},
+			{Path: "a.go", Line: 4, Comments: []fakegithub.Comment{{Author: "rev", Association: "MEMBER", Body: "4 にしてください"}}}}
+	})
+	r.waitFor("まだ取り込んでいません (g で取り込む)")
+	r.key("g")
+	r.waitFor("取り込みました")
+	r.waitFor("渡さない 1") // the threads are listed (slow under -race)
+	// s says the viewer's own thread is not handed, without calling it an outsider's.
+	r.key("s")
+	r.waitFor("GitHub の指摘 1 件を渡します (渡さない: ほかの人のコメントがないもの 1 件")
+	r.key("n")
+	r.waitUntil("the question gone", 5*time.Second, func(s string) bool { return !strings.Contains(s, "を渡します") })
+	r.key("enter")
+	r.waitFor("指摘 (GitHub)")
+	r.waitFor("エージェントに渡す: 自動 (ほかの人のコメントがないので渡さない)")
+	if s := r.screen(); strings.Contains(s, "外部の人だけ") {
+		t.Errorf("the viewer's own thread is called an outsider's:\n%s", s)
+	}
+}
+
 // ] and [ go through the GitHub threads; the bot's conversation shows its writer's kind and
 // is not handed by itself.
 func TestResponseStepsOnScreen(t *testing.T) {

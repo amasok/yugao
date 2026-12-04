@@ -81,8 +81,9 @@ func silentReview(c Comment) bool {
 // HoldReason is why HoldAuto keeps a GitHub thread from the agent (design.md 4.2 の 2):
 // "bot" when every comment of someone other than the viewer is a bot's, "outsider" when
 // they are bots' and outsiders' (people who are not the repository's), "" when someone of
-// the repository wrote (the thread is not kept). A thread with no such comment is kept as
-// "outsider" (there is nothing of another person's to answer).
+// the repository wrote (the thread is not kept). A thread with no such comment (only the
+// viewer's, or silent reviews) is kept as "own": there is nothing of another person's to
+// answer (#24: the words for it are not an outsider's).
 func HoldReason(comments []Comment, viewer string) string {
 	others, bots := 0, 0
 	for _, c := range comments {
@@ -97,7 +98,10 @@ func HoldReason(comments []Comment, viewer string) string {
 			return ""
 		}
 	}
-	if others > 0 && bots == others {
+	switch {
+	case others == 0:
+		return "own"
+	case bots == others:
 		return "bot"
 	}
 	return "outsider"

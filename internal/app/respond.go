@@ -203,6 +203,10 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 			}
 		}
 		if !ok {
+			// F refuses while held or failed operations are there: x first (#24).
+			if g := s.stuckGuide(" F で取り込んでください"); g != "" {
+				return out, &keyedError{ErrGitHubAhead, whyGitHubAheadPrefix + g}
+			}
 			return out, ErrGitHubAhead
 		}
 	}

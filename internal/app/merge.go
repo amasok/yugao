@@ -38,23 +38,24 @@ func (e *MergeBlockedError) Error() string {
 
 // Why the merge screen does not open (design.md 5.5).
 const (
-	whyDraft          = "draft の PR です。GitHub で Ready for review にしてから"
-	whyAgentTurn      = "エージェントの番です。取り戻してから"
-	whyUnpushed       = "push していないコミットがあります。S で送ってから"
-	whyGitHubAhead    = "GitHub のブランチに手元にないコミットがあります。F で取り込んでから"
-	whyHeadsDiffer    = "手元と GitHub の head が違います"
-	whyNoHead         = "GitHub の head を読めませんでした"
-	whyUnfinished     = "終わっていない送り出しの操作があります。送り終えるか、x で捨ててから"
-	whyChanges        = "変更の依頼が残っています"
-	whyBlocked        = "保護のルールで止まっています (必須のレビュー・必須の check など)"
-	whyBehind         = "base より遅れています"
-	whyDirty          = "conflict があります"
-	whyUnknown        = "GitHub が計算中です。少し待ってから"
-	whyNotMergeable   = "GitHub が merge できると言っていません"
-	whyChecks         = "CI が成功していません"
-	whyReviewRequired = "必須のレビューが残っています"
-	whyNoMethod       = "このリポジトリで使える merge の方法がありません"
-	whyBaseMoved      = "PR の base が結び付けたときと違います"
+	whyDraft             = "draft の PR です。GitHub で Ready for review にしてから"
+	whyAgentTurn         = "エージェントの番です。取り戻してから"
+	whyUnpushed          = "push していないコミットがあります。S で送ってから"
+	whyGitHubAheadPrefix = "GitHub のブランチに手元にないコミットがあります。"
+	whyGitHubAhead       = whyGitHubAheadPrefix + "F で取り込んでから"
+	whyHeadsDiffer       = "手元と GitHub の head が違います"
+	whyNoHead            = "GitHub の head を読めませんでした"
+	whyUnfinished        = "終わっていない送り出しの操作があります。送り終えるか、x で捨ててから"
+	whyChanges           = "変更の依頼が残っています"
+	whyBlocked           = "保護のルールで止まっています (必須のレビュー・必須の check など)"
+	whyBehind            = "base より遅れています"
+	whyDirty             = "conflict があります"
+	whyUnknown           = "GitHub が計算中です。少し待ってから"
+	whyNotMergeable      = "GitHub が merge できると言っていません"
+	whyChecks            = "CI が成功していません"
+	whyReviewRequired    = "必須のレビューが残っています"
+	whyNoMethod          = "このリポジトリで使える merge の方法がありません"
+	whyBaseMoved         = "PR の base が結び付けたときと違います"
 
 	noteBranchKept = "merge したあと、ブランチは消しません (GitHub の設定に任せます)"
 )
@@ -250,13 +251,17 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	if err != nil {
 		return out, err
 	}
+	again, blocked := mergeOps(s)
+	if w == whyGitHubAhead && again {
+		// F refuses while the held or failed merge is there: x first (#24).
+		w = whyGitHubAheadPrefix + s.stuckGuide(" F で取り込んでください")
+	}
 	if w != "" {
 		why = append(why, w)
 	}
 	if snap.BaseBranch != c.BaseBranch {
 		why = append(why, whyBaseMoved)
 	}
-	again, blocked := mergeOps(s)
 	if blocked {
 		why = append(why, whyUnfinished)
 	}

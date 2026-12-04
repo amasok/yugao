@@ -59,13 +59,14 @@ func TestAttackHoldReasonEdges(t *testing.T) {
 		cms  []Comment
 		want string
 	}{
-		{"no comments", nil, "outsider"},
-		{"only the viewer's", []Comment{ghc("me", 1, nil)}, "outsider"},
+		// Nothing of another person's: kept, but not as an outsider's (#24).
+		{"no comments", nil, "own"},
+		{"only the viewer's", []Comment{ghc("me", 1, nil)}, "own"},
 		{"the viewer and a bot", []Comment{ghc("me", 1, nil), ghc("ci", 2, bot)}, "bot"},
 		{"a silent outsider approval and a bot", []Comment{ghc("x", 1, approved), ghc("ci", 2, bot)}, "bot"},
-		{"a member's approval is silent too", []Comment{ghc("rev", 1, func(g *GHComment) { g.Kind, g.ReviewState = KindReviewBody, "APPROVED" })}, "outsider"},
+		{"a member's approval is silent too", []Comment{ghc("rev", 1, func(g *GHComment) { g.Kind, g.ReviewState = KindReviewBody, "APPROVED" })}, "own"},
 		{"an outsider then a member", []Comment{ghc("x", 1, outsider), ghc("rev", 2, nil)}, ""},
-		{"a member whose login is the viewer's", []Comment{ghc("ME", 1, nil)}, "outsider"},
+		{"a member whose login is the viewer's", []Comment{ghc("ME", 1, nil)}, "own"},
 	} {
 		if got := HoldReason(tc.cms, "me"); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
