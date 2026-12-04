@@ -106,12 +106,21 @@ func (m *Model) overviewLines(w int) []string {
 		body = append(body, " コミットと差分を読み込み中…")
 	}
 	body = append(body, rule("コミット ("+itoa(len(m.commits))+")", w))
+	fixes := m.fixedBy()
 	for i, c := range m.commits {
 		if i == 8 && len(m.commits) > 9 {
 			body = append(body, stDim.Render("   … ほか "+itoa(len(m.commits)-8)+" 件"))
 			break
 		}
-		body = append(body, cut("   "+shortOID(c.OID)+"  "+c.Subject, w))
+		line := "   " + shortOID(c.OID) + "  " + c.Subject
+		// A fix commit points at its threads (design.md 3.2).
+		if ths := fixes[c.OID]; len(ths) > 0 {
+			line = fit(line, max(w/2, 20)) + "  → " + short(ths[0].ID) + " " + firstLine(ths[0])
+			if len(ths) > 1 {
+				line += " ほか " + itoa(len(ths)-1)
+			}
+		}
+		body = append(body, cut(line, w))
 	}
 
 	var files, threads []string
@@ -132,7 +141,7 @@ func (m *Model) overviewLines(w int) []string {
 		if th.State != "resolved" && !onlyDrafts(th) {
 			unresolved++
 		}
-		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+stateWord(th))
+		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(th))
 	}
 	ftitle := "ファイル (" + itoa(nfiles) + ")"
 	ttitle := "スレッド (未解決 " + itoa(unresolved) + " / 全 " + itoa(len(ov.Threads)) + ")"
@@ -202,7 +211,7 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	switch s {
 	case "d":
 		m.push(scrDiff)
-		return m.loadGit(false)
+		return tea.Batch(m.loadGit(false), m.loadRange(false))
 	case "t":
 		m.threads = 0
 		m.push(scrThreads)

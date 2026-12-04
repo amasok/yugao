@@ -1,0 +1,272 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/amasok/yugao/internal/app"
+)
+
+// readyRange opens the overview of the range fixture after ctrl+r.
+func readyRange(t *testing.T, f *rangeFixture) *run {
+	t.Helper()
+	r := start(t, f.options())
+	r.waitFor("feat/x")
+	r.key("enter")
+	r.waitFor("M a.go")
+	r.key("ctrl+r")
+	r.waitFor("読み直しました")
+	r.waitFor("fix fifteen")
+	return r
+}
+
+// Two fix commits of one thread change the same file: both show, n/N moves between them,
+// and a second fix commit that arrives while F is open is read (no stale diff).
+func TestFixCommitsSameFileTwice(t *testing.T) {
+	f := newRangeFixture(t)
+	r := readyRange(t, f)
+	r.key("d")
+	r.waitFor("範囲: [全体]")
+	r.key("]", "[")
+	r.key("F")
+	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
+	r.waitFor("+ FIFTEEN")
+
+	f.repo.Write("a.go", lines20(map[int]string{3: "three", 15: "FIFTEEN2"}))
+	second := f.repo.Commit("fix again\n\nYugao-Thread: " + f.th15)
+	r.key("ctrl+r")
+	r.waitFor("(1/2)")
+	r.waitFor("修正コミット " + shortOID(f.fix) + " fix fifteen")
+	r.key("n")
+	r.waitFor("(2/2)")
+	r.waitFor("修正コミット " + shortOID(second) + " fix again")
+	r.waitFor("+ FIFTEEN2")
+	r.key("N")
+	r.waitFor("(1/2)")
+	r.key("f")
+	r.waitFor("ファイル (2)")
+	if n := strings.Count(r.screen(), "a.go"); n < 2 {
+		t.Fatalf("the file list shows a.go %d times:\n%s", n, r.screen())
+	}
+	r.key("q", "esc")
+	r.waitFor("範囲: [全体]")
+}
+
+// c and V are refused on the fix commits' diff.
+func TestFixCommitsRefuseComments(t *testing.T) {
+	f := newRangeFixture(t)
+	r := readyRange(t, f)
+	r.key("d", "]", "[", "F")
+	r.waitFor("修正コミット " + shortOID(f.fix))
+	r.key("j", "j", "j", "j", "c")
+	r.waitFor("修正コミットの差分にはコメントを付けられません")
+	if strings.Contains(r.screen(), "に付けます") {
+		t.Fatalf("the input opened:\n%s", r.screen())
+	}
+	r.key("V")
+	time.Sleep(100 * time.Millisecond)
+	r.key("c")
+	time.Sleep(100 * time.Millisecond)
+	if strings.Contains(r.screen(), "に付けます") {
+		t.Fatalf("the input opened after V:\n%s", r.screen())
+	}
+}
+
+// Since the last hand-off, a line the change's whole diff does not have (a line a later
+// commit put back) is refused on the RIGHT side too.
+func TestSinceReviewRefusesLineOutsideWholeDiff(t *testing.T) {
+	f := newRangeFixture(t)
+	f.repo.Write("a.go", lines20(map[int]string{3: "three"}))
+	f.repo.Commit("put back")
+	r := readyRange(t, f)
+	r.key("d", "R")
+	r.waitFor("範囲: [前回から]")
+	r.waitFor("+ l15")
+	refused := false
+	for i := 0; i < 25 && !refused; i++ {
+		r.key("j", "c")
+		time.Sleep(120 * time.Millisecond)
+		s := r.screen()
+		if strings.Contains(s, "a.go の 15 行 (RIGHT) に付けます") {
+			t.Fatalf("a comment input opened on a line outside the whole diff:\n%s", s)
+		}
+		if strings.Contains(s, "に付けます") {
+			r.key("esc")
+			time.Sleep(50 * time.Millisecond)
+		}
+		refused = strings.Contains(s, "変更全体の差分の中にない")
+	}
+	if !refused {
+		t.Fatalf("never refused:\n%s", r.screen())
+	}
+}
+
+// The head moves (another process commits and asks for a review) while the since-last
+// range is on the screen: the new diff shows.
+func TestSinceReviewHeadMoves(t *testing.T) {
+	f := newRangeFixture(t)
+	ctx := context.Background()
+	r := readyRange(t, f)
+	r.key("d", "R")
+	r.waitFor("範囲: [前回から]")
+	r.waitFor("+ FIFTEEN")
+	f.repo.Write("a.go", lines20(map[int]string{3: "three", 15: "FIFTEEN", 8: "eight"}))
+	f.repo.Commit("touch eight")
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "もう一つ"); err != nil {
+		t.Fatal(err)
+	}
+	r.waitFor("+ eight")
+	if !strings.Contains(r.screen(), "範囲: [前回から]") {
+		t.Fatalf("the range changed:\n%s", r.screen())
+	}
+}
+
+// The user's last hand-off head is not in the history any more: the diff screen says so
+// and shows the whole change.
+func TestSinceReviewRewrittenHistory(t *testing.T) {
+	f := newRangeFixture(t)
+	f.repo.Git("reset", "-q", "--hard", "main")
+	f.repo.Write("a.go", lines20(map[int]string{3: "THREE", 15: "fifteen"}))
+	f.repo.Commit("rewritten")
+	r := start(t, f.options())
+	r.waitFor("feat/x")
+	r.key("enter")
+	r.waitFor("M a.go")
+	r.key("ctrl+r")
+	r.waitFor("読み直しました")
+	r.key("d", "R")
+	r.waitFor("範囲: [前回から]")
+	r.waitFor("履歴にない")
+	r.waitFor("+ THREE")
+}
+
+// A fix commit's subject and a trailer can carry terminal controls: none reaches the
+// terminal.
+func TestFixSubjectControlChars(t *testing.T) {
+	f := newRangeFixture(t)
+	f.repo.Write("a.go", lines20(map[int]string{3: "three", 15: "FIFTEEN", 9: "nine"}))
+	f.repo.Commit("evil \x1b[2J\x1b]0;pwn\x07 \u202e subject\n\nYugao-Thread: " + f.th15 + "\nYugao-Thread: th_\x1b[2Jnope")
+	r := readyRange(t, f)
+	check := func(where string) {
+		t.Helper()
+		raw := r.raw()
+		for _, bad := range []string{"\x1b[2J", "\x1b]", "\x07", "\u202e"} {
+			if strings.Contains(raw, bad) {
+				t.Fatalf("%s: %q reached the terminal:\n%q", where, bad, raw)
+			}
+		}
+	}
+	check("overview")
+	// The trailer that is not a thread id is a warning on the status line (quoted).
+	r.waitFor("⚠")
+	r.key("d", "]", "[", "F")
+	r.waitFor("範囲: [修正コミット")
+	r.key("n")
+	time.Sleep(200 * time.Millisecond)
+	check("fix diff")
+	r.key("esc", "q", "t", "j", "enter")
+	time.Sleep(200 * time.Millisecond)
+	check("thread screen")
+}
+
+// Refresh fails (the branch was deleted): the TUI keeps working.
+func TestRefreshError(t *testing.T) {
+	f := newRangeFixture(t)
+	r := start(t, f.options())
+	r.waitFor("feat/x")
+	r.key("enter")
+	r.waitFor("M a.go")
+	f.repo.Switch("main")
+	f.repo.Git("branch", "-q", "-D", "feat/x")
+	r.key("ctrl+r")
+	time.Sleep(500 * time.Millisecond)
+	if strings.Contains(r.screen(), "読み直しています") {
+		t.Fatalf("stuck reading:\n%s", r.screen())
+	}
+	r.key("d")
+	time.Sleep(200 * time.Millisecond)
+	r.key("R", "q", "q")
+	r.waitFor("yugao ─ レビュー")
+}
+
+func cursorLines(s string) string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if strings.HasPrefix(l, "▌") {
+			out = append(out, strings.TrimSpace(l))
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// esc on the fix commits' diff goes back to the range, the file and the line F was
+// pressed on.
+func TestFixCommitsEscRestoresPlace(t *testing.T) {
+	f := newRangeFixture(t)
+	r := readyRange(t, f)
+	r.key("d", "]", "[")
+	r.waitFor("範囲: [全体]")
+	time.Sleep(200 * time.Millisecond)
+	before := cursorLines(r.screen())
+	if !strings.Contains(before, short(f.th15)) {
+		t.Fatalf("the cursor is not on the thread:\n%s", r.screen())
+	}
+	r.key("F")
+	r.waitFor("修正コミット " + shortOID(f.fix))
+	r.key("esc")
+	r.waitFor("範囲: [全体]")
+	time.Sleep(200 * time.Millisecond)
+	if after := cursorLines(r.screen()); after != before {
+		t.Fatalf("the cursor moved: %q -> %q\n%s", before, after, r.screen())
+	}
+}
+
+// Opening another change starts on the whole change again.
+func TestRangeNotKeptAcrossChanges(t *testing.T) {
+	f := newRangeFixture(t)
+	ctx := context.Background()
+	f.repo.Switch("main")
+	f.repo.Feature("feat/y", "b.go", "y\n")
+	if _, err := f.other.Review.StartReview(ctx, agent, app.StartInput{Head: "feat/y", Title: "y", Body: "y"}); err != nil {
+		t.Fatal(err)
+	}
+	r := start(t, f.options())
+	r.waitFor("feat/x")
+	r.waitFor("feat/y")
+	r.key("j", "enter") // the list puts feat/y (the user's turn) first: open feat/x, the one handed off
+	r.waitFor("コミット (")
+	r.key("d")
+	var first, other string
+	r.waitUntil("a diff screen", 5*time.Second, func(s string) bool {
+		switch {
+		case strings.Contains(s, "feat/x → "):
+			first, other = "feat/x", "feat/y"
+		case strings.Contains(s, "feat/y → "):
+			first, other = "feat/y", "feat/x"
+		default:
+			return false
+		}
+		return true
+	})
+	r.waitFor("範囲: [全体]")
+	r.key("R")
+	if first == "feat/x" { // the fixture hands feat/x off; feat/y has no hand-off yet
+		r.waitFor("範囲: [前回から]")
+	} else {
+		r.waitFor("まだエージェントに渡していない")
+	}
+	r.key("q", "q")
+	r.waitFor("yugao ─ レビュー")
+	move := "k"
+	if first == "feat/y" {
+		move = "j"
+	}
+	r.key(move, "enter")
+	r.waitFor(other + " → ")
+	r.waitFor("コミット (")
+	r.key("d")
+	r.waitFor(other + " → ")
+	r.waitFor("範囲: [全体]")
+}

@@ -131,6 +131,10 @@ func (m *Model) openPreview() tea.Cmd {
 		return nil
 	}
 	switch {
+	case m.inRange():
+		// The preview's marks are the whole change's hunks.
+		m.setStatus("プレビューは範囲が全体のときだけです (R で切り替え)")
+		return nil
 	case !isMarkdown(f.Path):
 		m.setStatus("Markdown のファイル (.md・.markdown) のときだけプレビューできます")
 		return nil

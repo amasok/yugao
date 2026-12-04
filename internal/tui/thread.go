@@ -43,7 +43,7 @@ func (m *Model) renderThreads() string {
 	}
 	for i := off; i < len(ths) && i < off+room; i++ {
 		th := ths[i]
-		line := spread("  "+threadMark(th)+" "+short(th.ID)+"  "+fit(where(th), 24)+" "+firstLine(th), stateWord(th), w-1)
+		line := spread("  "+threadMark(th)+" "+short(th.ID)+"  "+fit(where(th), 24)+" "+firstLine(th), threadState(th), w-1)
 		if i == m.threads {
 			line = stCursor.Render(fit("▶"+line[1:], w-1))
 		}
@@ -94,6 +94,9 @@ func (m *Model) threadKeys(th *readmodel.Thread) string {
 		s += "  x 開き直す"
 	default:
 		s += "  x 解決"
+	}
+	if len(th.FixCommits) > 0 {
+		s += "  F 修正コミットの差分"
 	}
 	return s + "  m 整形 / 生  j/k スクロール  q 戻る"
 }
@@ -171,11 +174,7 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 		out = append(out, m.mdLines(c.Body, "   ", w-1, m.rawMD(scrThread))...)
 	}
 	for _, fc := range th.FixCommits {
-		line := " 修正コミット: " + shortOID(fc.OID) + " " + fc.Subject + " (" + fc.Source + ")"
-		if fc.Lost {
-			line += " (見つからない)"
-		}
-		out = append(out, cut(line, w-1))
+		out = append(out, cut(" "+fixLine(fc)+" ("+fc.Source+")", w-1))
 	}
 	return out
 }
@@ -204,7 +203,7 @@ func (m *Model) threadHeader(th readmodel.Thread) string {
 	} else {
 		s += "全体のコメント"
 	}
-	return spread(s, stateWord(th), max(m.width, 20)-1)
+	return spread(s, threadState(th), max(m.width, 20)-1)
 }
 
 func (m *Model) renderThread() string {
@@ -251,6 +250,8 @@ func (m *Model) threadKey(s string) tea.Cmd {
 	}
 	id := th.ID
 	switch s {
+	case "F":
+		return m.showFixes(id, true)
 	case "r":
 		return m.openInput(inputState{kind: inReply, thread: id, title: "返信 (" + short(id) + ")"})
 	case "e":

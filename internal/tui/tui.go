@@ -84,6 +84,7 @@ type Model struct {
 	// The screens' state.
 	list     listState
 	diffv    diffState
+	rng      rangeState
 	files    int // the file list's cursor
 	threads  int // the thread list's cursor
 	threadID string
@@ -258,6 +259,7 @@ func (m *Model) open(id string) tea.Cmd {
 	if m.changeID != id {
 		m.ov, m.commits, m.diff, m.stats, m.gitKey, m.gitBusy, m.gitErr = nil, nil, nil, nil, "", "", ""
 		m.diffv = diffState{anchor: -1}
+		m.rng = rangeState{}
 		m.ovOff = 0
 		m.prev = nil
 	}
@@ -317,7 +319,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		ov := msg.ov
 		m.ov = &ov
 		m.ovGen++
-		return m, m.loadGit(false)
+		m.fillFixSubjects()
+		return m, tea.Batch(m.loadGit(false), m.loadRange(false))
+	case rangeMsg:
+		return m, m.gotRange(msg)
+	case refreshedMsg:
+		return m, m.refreshed(msg)
 	case gitMsg:
 		if m.gitBusy == msg.key {
 			m.gitBusy = ""
@@ -331,8 +338,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		d := msg.diff
-		// Stay on the same file when the new diff has it at another place.
-		if f := m.diffFile(); f != nil {
+		// Stay on the same file when the new diff has it at another place (another range
+		// on the screen keeps its own files).
+		if f := m.diffFile(); f != nil && !m.inRange() {
 			for i := range d.Files {
 				if d.Files[i].Path == f.Path {
 					m.diffv.file = i
@@ -341,6 +349,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.commits, m.diff, m.gitKey, m.gitErr = msg.commits, &d, msg.key, ""
+		m.fillFixSubjects()
+		// The rows of another range show the fix commits' subjects just filled in.
+		m.ovGen++
 		m.stats = make([][2]int, len(d.Files))
 		for i, f := range d.Files {
 			add, del := fileStats(f)
@@ -443,8 +454,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.help = true
 		return nil
 	case "ctrl+r":
-		m.setStatus("読み直しました")
-		return tea.Batch(m.reload(), m.loadGit(true))
+		return m.refreshThen(nil)
 	}
 	switch m.cur() {
 	case scrList:
