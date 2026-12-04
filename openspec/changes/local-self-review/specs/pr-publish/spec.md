@@ -125,12 +125,16 @@ yugao は、承認で積む操作の行の変わらない列 (指紋と payload 
 - **THEN** PR を作らず、操作は `held` になる
 
 ### Requirement: push のときに動くものを見せて、承認に含める
-TUI の確認の画面は、push のときに動くフック (`core.hooksPath` の先を含む `pre-push`・`reference-transaction` の、パス・大きさ・SHA-256) と、コマンドを動かす・送り先を変える git の設定 (`core.sshCommand`・`credential.*`・`url.*.insteadOf` など) を、どこで決まっているか (scope とファイル) と一緒に出し、リポジトリの中で決まっているものに印を付ける (MUST)。この一覧の digest を承認の指紋に含め、承認のあとに変われば送らずに `held` にする。
+TUI の確認の画面は、push のときに動くフック (`core.hooksPath` の先を含む `pre-push`・`reference-transaction` の、パス・大きさ・SHA-256) と、コマンドを動かす・送り先を変える git の設定 (`core.sshCommand`・`credential.*`・`url.*.insteadOf` など) を、どこで決まっているか (scope とファイル) と一緒に出し、リポジトリの中で決まっているものに印を付ける (MUST)。どのリポジトリにもある値は、見せ方だけ印を付けずに最後に出す (下の Scenario)。この一覧の digest を承認の指紋に含め、承認のあとに変われば送らずに `held` にする。
 根拠: 実装で書く (ADR 0100 の 8、design.md 3.7・7.5)
 
 #### Scenario: pre-push フックがある
 - **WHEN** リポジトリの `.git/hooks/pre-push` に実行できるフックがある状態で、確認の画面を開く
 - **THEN** 「push のときに動くもの」にそのフックのパスが「リポジトリの中」の印つきで出る
+
+#### Scenario: clone したままの remote の設定
+- **WHEN** `.git/config` に clone したときの `remote.origin.url` (push 先と同じ) と既定の `remote.origin.fetch` だけがある状態で、確認の画面を開く
+- **THEN** 2 つは (リポジトリの外の `include.*`・`includeIf.*` と同じく) 「ふつうの設定」として印なしで最後に出て、どちらかを書き換えると印つきで先頭に出る。一覧と指紋には入り、承認のあとに書き換えれば `held` になる
 
 #### Scenario: 承認のあとにフックが足される
 - **WHEN** 承認して pending の間に `.git/hooks/pre-push` を作り、そのあとつながって送る

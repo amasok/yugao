@@ -55,6 +55,13 @@ func TestRequestKeepsError(t *testing.T) {
 	if m.status != "書けませんでした" {
 		t.Errorf("the error went: %q", m.status)
 	}
+	// Other news (another change's pull request) stays too.
+	m.lastTurn["c1"] = "agent"
+	m.setStatus("PR #3 を作りました")
+	m.gotBoard([]readmodel.BoardItem{{ChangeSummary: readmodel.ChangeSummary{ID: "c1", Turn: "user", State: "open"}}})
+	if m.status != "PR #3 を作りました" {
+		t.Errorf("other news went: %q", m.status)
+	}
 }
 
 // The progress of the outbox says each thing once: a message that is what the progress line

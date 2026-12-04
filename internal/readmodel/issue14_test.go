@@ -113,6 +113,7 @@ func TestPushRunsCommand(t *testing.T) {
 		"credential.https://h/.helper":  true,
 		"gpg.program":                   true,
 		"gpg.ssh.program":               true,
+		"gpg.ssh.defaultKeyCommand":     true,
 		"hook.lint.command":             true,
 		"remote.origin.receivepack":     true,
 		"remote.origin.uploadpack":      true,

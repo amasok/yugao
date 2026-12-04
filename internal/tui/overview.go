@@ -302,6 +302,9 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	return nil
 }
 
+// handedOff is the status after a hand-off; the agent's request clears it.
+const handedOff = "エージェントに渡しました"
+
 // askHandOff asks before handing the drafts to the agent (design.md 3.6).
 func (m *Model) askHandOff() tea.Cmd {
 	ov := m.ov
@@ -322,7 +325,7 @@ func (m *Model) askHandOff() tea.Cmd {
 	}
 	id := ov.ID
 	m.ask(strings.Join(parts, "と、")+"を渡します。よろしいですか (y/N)", func() tea.Cmd {
-		return m.write("エージェントに渡しました", func(ctx context.Context) error {
+		return m.write(handedOff, func(ctx context.Context) error {
 			_, err := m.opt.Review.HandOff(ctx, me, id)
 			return err
 		}, nil)

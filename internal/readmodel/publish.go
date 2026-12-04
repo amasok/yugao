@@ -134,7 +134,7 @@ func usualRun(r outbox.PushRun, remote, pushURL string) bool {
 
 // commandKeyRE matches the settings that name a command git may run on push (a hook is
 // always one).
-var commandKeyRE = regexp.MustCompile(`(?i)^(core\.(sshcommand|askpass|gitproxy|hookspath)|credential\.(.*\.)?helper|gpg\.(.*\.)?program|hook\..*|remote\..*\.(receivepack|uploadpack|vcs)|protocol\.(.*\.)?allow)$`)
+var commandKeyRE = regexp.MustCompile(`(?i)^(core\.(sshcommand|askpass|gitproxy|hookspath)|credential\.(.*\.)?helper|gpg\.(.*\.)?program|gpg\.ssh\.defaultkeycommand|hook\..*|remote\..*\.(receivepack|uploadpack|vcs)|protocol\.(.*\.)?allow)$`)
 
 // userinfoRE is the user (and password or token) of a URL: scheme://user:token@host. Up to
 // the last @ before a space: a password with an @ or a / in it is hidden whole, at the cost
