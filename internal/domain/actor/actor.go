@@ -104,12 +104,15 @@ const (
 	OpApprove           Op = "approve"
 	// OpRefresh reads the head again and moves the threads and their fix commits to it.
 	OpRefresh Op = "refresh"
+	// OpFastForward moves the local branch forward to GitHub's (design.md 5.7).
+	OpFastForward Op = "fast_forward"
 )
 
 // Ops are all the operations, for the tests of the table.
 var Ops = []Op{
 	OpStartReview, OpUpdateDescription, OpComment, OpEditDraft, OpDeleteDraft, OpMarkAddressed,
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
+	OpFastForward,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -130,6 +133,7 @@ var table = map[Op][]Kind{
 	OpClose:             {KindUser},
 	OpApprove:           {KindUser},
 	OpRefresh:           {KindUser, KindAgent},
+	OpFastForward:       {KindUser},
 }
 
 // Can reports whether a may do op.
