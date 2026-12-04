@@ -1,12 +1,12 @@
 ## MODIFIED Requirements
 
 ### Requirement: MCP の道具の一覧
-`yugao mcp` は stdio の MCP サーバーとして、`start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply` の 11 の道具を出す (MUST)。承認・送り出し・解決・開き直し・エージェントに渡す・取り戻す・取り込み・送るものの選び・merge の道具は出さない。どの道具も GitHub に問い合わせも書き込みもしない (取り込んだものを store から読むだけ)。
+`yugao mcp` は stdio の MCP サーバーとして、`start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply`・`sync_reviews` の 12 の道具を出す (MUST)。承認・送り出し・解決・開き直し・エージェントに渡す・取り戻す・送るものの選び・merge・早送りの道具は出さない。GitHub に問い合わせるのは `sync_reviews` の読む問い合わせだけで、どの道具も GitHub に書かない。
 根拠: 実装で書く (ADR 0104・0108、第 1 段階の design 6 章、第 2 段階の design 7.1)
 
 #### Scenario: 道具の一覧に承認がない
 - **WHEN** MCP のクライアントが `tools/list` を呼ぶ
-- **THEN** 11 の道具だけが返り、名前に `approve`・`publish`・`resolve`・`hand_off`・`sync`・`merge`・`pick`・`send` を含むものはない
+- **THEN** 12 の道具だけが返り、名前に `approve`・`publish`・`resolve`・`hand_off`・`merge`・`pick`・`send`・`push`・`fetch` を含むものはなく、`sync` を含むのは `sync_reviews` だけ
 
 #### Scenario: PR を出してと頼まれたエージェント
 - **WHEN** ユーザーの番の `open` の変更について `get_review` を呼ぶ

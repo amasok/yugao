@@ -3,21 +3,37 @@ GitHub の PR の状態・レビュー・スレッド・コメント・CI の結
 
 ## ADDED Requirements
 
-### Requirement: 取り込みは TUI だけが動かし、GitHub には書かない
-yugao は、PR の取り込みを TUI (書き手 `user:tui`) からだけ動かし、取り込みでは GitHub に読む問い合わせだけを送る (MUST)。CLI と MCP には取り込みの口を作らない。取り込む時と間隔は design.md 2.1 のとおりにし、同じ変更は 10 秒以内にくり返さず、GitHub が 429 か二次の上限を返したら、60 秒から倍々で最大 15 分、自動の取り込みを休む。
+### Requirement: 取り込みは TUI と MCP の読むだけの道具が動かし、GitHub には書かない
+yugao は、PR の取り込みを TUI (書き手 `user:tui`) と MCP の `sync_reviews` (書き手 `agent:mcp:<名前>`) から動かし、取り込みでは GitHub に読む問い合わせだけを送る (MUST)。CLI には取り込みの口を作らない。TUI が取り込む時は design.md 2.1 のとおりにし、同じ変更は 10 秒以内にくり返さない。GitHub が 429 か二次の上限を返したら、60 秒から倍々で最大 15 分、TUI と MCP のどちらからも取り込まない。
 根拠: 実装で書く (design.md 2.1、ADR 0108)
 
 #### Scenario: 取り込んでも何も書かない
 - **WHEN** `published` の変更の概要で `g` を押す
 - **THEN** 偽の GitHub には query だけが届き、mutation は 1 つも届かない
 
-#### Scenario: エージェントは取り込めない
-- **WHEN** MCP のクライアントが `tools/list` を呼ぶ
-- **THEN** 取り込みの道具はなく、どの道具を呼んでも偽の GitHub に問い合わせが届かない
+#### Scenario: エージェントの取り込みは読むだけ
+- **WHEN** MCP のクライアントが `sync_reviews` を含むすべての道具を呼ぶ
+- **THEN** 偽の GitHub には `sync_reviews` の query だけが届き、mutation は 1 つも届かない
 
 #### Scenario: GitHub の上限
 - **WHEN** 偽の GitHub が二次の上限のエラーを返す状態で `g` を押す
 - **THEN** 取り込みをやめ、「GitHub の上限のため n 分休みます」と出て、その間は自動の取り込みも動かない
+
+### Requirement: エージェントの取り込みは間隔を空け、他者の文を出さない
+`sync_reviews` は、PR の結び付きの署名が合う `published` の変更だけを取り込み、宛先を道具の入力で変えさせない (MUST)。同じ変更は、前の取り込み (TUI のものも含む) から 60 秒たつまで GitHub に問い合わせずに前の結果を返し、MCP のプロセスごとに 1 時間 30 回までにする。出力は PR の様子と取り込んだ数だけで、他者の文を含めず、取り込んだコメントはユーザーが渡すまでエージェントの道具に出さない。トークンは出力・エラーに出さない。番は変えない。
+根拠: 実装で書く (design.md 2.1・7.1、ADR 0108)
+
+#### Scenario: 続けて呼ぶ
+- **WHEN** エージェントが同じ変更に `sync_reviews` を 2 回続けて呼ぶ
+- **THEN** 2 回目は偽の GitHub に問い合わせず、`fresh: false` と `retry_after_sec` を返す
+
+#### Scenario: 取り込んだ指摘はまだ見えない
+- **WHEN** octocat の新しいスレッドがある PR で、エージェントが `sync_reviews` を呼び、続けて `list_threads` を呼ぶ
+- **THEN** `sync_reviews` は `new_threads: 1`・`not_handed: 1` を返し、`list_threads` にそのスレッドは出ない
+
+#### Scenario: 結び付きの署名が合わない
+- **WHEN** `pr_number` を DB で直に書き換えた変更に、エージェントが `sync_reviews` を呼ぶ
+- **THEN** 「PR の結び付きが確かめられません」で断り、偽の GitHub に問い合わせは届かない
 
 ### Requirement: PR の結び付きに署名し、取り込みの前に確かめる
 yugao は、ローカルの変更と PR の結び付き (`owner/name`・PR の番号と node id・head と base のブランチ・変更の id) に、ユーザーが結んだとき (PR の作成が済んだとき・`L`・`N`) だけ承認の鍵で署名し、取り込み・返信を送る承認・merge の承認の前に必ず確かめて、合わなければ何もしない (MUST)。署名のない (第 1 段階で PR を出した) 変更は、`L` で結び直すまで取り込まない。
@@ -130,3 +146,43 @@ yugao は、`open` の変更 (と署名のない `published` の変更) の概�
 #### Scenario: 同じブランチに PR が 2 つ
 - **WHEN** `feat/x` → `main` の開いた PR が 2 つある状態で `L` を押す
 - **THEN** 「開いた PR が 2 つあります」と出て、何も結ばない
+
+### Requirement: GitHub にだけあるコミットを早送りで取り込む
+yugao は、`published` の変更で GitHub のブランチにだけコミットがあるとき、概要の `F` (書き手 `user:tui` だけ) で、取り込むコミット・取り込み先のブランチと作業ツリー・取り先・動くものを確認の画面に出し、`y` で fetch して手元のブランチを早送りする (MUST)。取り先は PR の結び付きから作った GitHub の URL だけにし、受け取った head が画面に出した GitHub の head と同じで、手元の head がその祖先のときだけ進める。ブランチをチェックアウトしている作業ツリーがあれば、それがきれいで途中の操作がないときだけ進める。進められないときは、何も変えずに状態ごとの案内を出す。GitHub には書かない。
+根拠: 実装で書く (design.md 5.7・5.2)
+
+#### Scenario: 提案を反映されたブランチを取り込む
+- **WHEN** GitHub で提案を反映されてコミットが 1 つ増え、手元に未 push のコミットがないブランチを、作業ツリーがきれいな worktree でチェックアウトしている状態で、`F` を押して `y` を押す
+- **THEN** 手元のブランチと作業ツリーが GitHub の head に進み、偽の GitHub に mutation は届かない
+
+#### Scenario: 分かれたブランチ
+- **WHEN** GitHub にだけあるコミットと、手元にだけある修正コミットがある状態で、`F` を押して `y` を押す
+- **THEN** ブランチも作業ツリーも変わらず、「<worktree のパス> で `git pull --rebase`」と出る
+
+#### Scenario: 作業ツリーが汚い
+- **WHEN** ブランチをチェックアウトしている worktree に commit していない変更がある状態で `F` を押す
+- **THEN** 作業ツリーは変わらず、変更を片付けてから取り込むよう案内が出る
+
+#### Scenario: エージェントは早送りできない
+- **WHEN** MCP のクライアントが `tools/list` を呼ぶ
+- **THEN** 早送りの道具はない
+
+### Requirement: 早送りでリポジトリの中の設定のコマンドを動かさない
+yugao は、早送りの通信を、リポジトリの外に作った一時のリポジトリで動かし、リポジトリの中の値が複数になる設定 (`credential.helper`・`url.*.insteadOf`) と `remote.*` の設定を使わない (MUST)。リポジトリの中の値が 1 つの通信の設定は、確認の画面に「⚠ リポジトリの中」で出してから `-c` で固定して使う。どの手順でもフックを動かさず、`core.fsmonitor` などのコマンドを名指す設定を `-c` で止める。リポジトリの中で決まっている filter があれば作業ツリーを動かさない。作業ツリーの場所は、指し返しと持ち主を確かめたものだけを使う。
+根拠: 実装で書く (design.md 5.7、8 章の sandbox、第 1 段階の design 7.5)
+
+#### Scenario: sandbox が書き足した設定とフック
+- **WHEN** `.git/config` に `core.fsmonitor`・`remote.origin.uploadpack`・`credential.helper`・`core.alternateRefsCommand` のコマンドを、`.git/hooks` に `post-merge`・`post-checkout`・`reference-transaction`・`pre-auto-gc` を書き足してから早送りする
+- **THEN** どのコマンドも動かず (印のファイルができず)、早送りは済む
+
+#### Scenario: リポジトリの中の filter
+- **WHEN** `.git/config` に `filter.x.smudge` のコマンドを、`.gitattributes` に `* filter=x` を書き足してから、worktree でチェックアウトしているブランチで `F` を押す
+- **THEN** 作業ツリーは変わらず、filter のコマンドも動かず、手で `git pull --ff-only` をするよう案内が出る
+
+#### Scenario: 別の場所に向く URL
+- **WHEN** `.git/config` に `url.https://example.com/.insteadOf = https://github.com/` を書き足してから早送りする
+- **THEN** リポジトリの中の `insteadOf` は使われず、取り先は GitHub のまま
+
+#### Scenario: 作業ツリーの場所の書き換え
+- **WHEN** `.git/worktrees/<id>/gitdir` を、リポジトリの外のフォルダを指すように書き換えてから早送りする
+- **THEN** そのフォルダには何も書かれず、作業ツリーを動かさずに案内が出る
