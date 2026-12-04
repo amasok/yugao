@@ -79,13 +79,6 @@ func visibleRune(r rune) bool {
 	return r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 || r >= 0xe0000 && r <= 0xe007f
 }
 
-// Marked reports whether Visible shows a character of s as ⟨U+XXXX⟩ (a direction control
-// or a tag character). It reads s itself: text that already reads "⟨U+202E⟩" is not
-// marked.
-func Marked(s string) bool {
-	return strings.IndexFunc(s, visibleRune) >= 0
-}
-
 // Visible is String, except that the direction controls and the tag characters are shown
 // as ⟨U+202E⟩ instead of dropped: for code and paths, where a reader must see that they
 // are there (a line of code that reads differently than it runs).
