@@ -15,8 +15,8 @@
 PR にレビューが届くと、ユーザーは TUI で取り込み、エージェントに渡すスレッドを選んで `s` で渡します。TUI に出る 1 行 (「yugao の変更 feat/x (chg_…) の指摘を `wait_for_review` (`change: "feat/x"`) で受け取って対応して」) を、新しいセッションのエージェントに貼ってください。
 
 1. `wait_for_review` (`yugao review wait feat/x`) で待つ。まだ渡されていないときに待ち続けるなら `after_publish: true` (`--after-publish`)。
-2. `list_threads` (`origin: "github"`) で、渡された GitHub のスレッドを読み、1 指摘 1 コミットで直す。コミットの trailer と `mark_addressed` は上と同じ。直したコミットは push しない (送るのはユーザー)。
-3. GitHub に返す文を `draft_reply` (`yugao thread draft-reply`) で下書きする。行のスレッドにはそのスレッドへの返信、PR 全体のコメント (会話のスレッド) には PR へのコメントとして送られます。送るか・解決するかはユーザーが選びます。
+2. `list_threads` (`origin: "github"`) で、渡された GitHub のスレッドを読み、1 指摘 1 コミットで直す。コミットの trailer は上と同じ。直したコミットは push しない (送るのはユーザー)。
+3. GitHub に返す文を `draft_reply` (`yugao thread draft-reply`) で下書きする。行のスレッドにはそのスレッドへの返信、PR 全体のコメント (会話のスレッド) には PR へのコメントとして送られます。送るか・解決するかはユーザーが選びます。下書きすると、開いていたスレッドは対応済みになります (`mark_addressed` は要りません)。
    - 修正コミットへのリンク (`Fixed in [短い oid](…)`) は yugao が末尾に足すので、本文に書かなくてかまいません。
    - 本文に、GitHub の画面で見えない部分 (リンクの参照の定義・HTML のコメント) や、github.com でない画像を入れないでください。
    - ユーザーが書いた返信の下書きは置き換えられません。直したほうがよいと思ったら `reply` でユーザーに伝えてください。

@@ -29,7 +29,7 @@ claude mcp add yugao -- yugao mcp     # Claude Code の例
 
 ## PR を出したあとに足した欄
 
-- コメント: `external` (GitHub から取り込んだものは、あなた自身のものも含めて `true`)、`github` (`url`・`kind`・`review_state`・`author_type` (`Bot` なら bot)・`insider` (リポジトリの関係者)・`edited`・`truncated`・`hidden_html` (GitHub の画面で見えない文を含む))。
+- コメント: `author_kind` に `github` (GitHub から取り込んだもの) が加わる。`external` (GitHub から取り込んだものは、あなた自身のものも含めて `true`)、`github` (`url`・`kind`・`review_state`・`author_type` (`Bot` なら bot)・`insider` (リポジトリの関係者)・`edited`・`truncated`・`hidden_html` (GitHub の画面で見えない文を含む))。
 - スレッド: `origin` (`local`・`github`)、`github` (`subject`・`path`・`resolved`・`outdated`・`changed_locally`・`gone`・`can_reply`・`can_resolve`・`awaiting`)、`reply_draft` (返信の下書き。`id`・`body`・`written_by`・`author_kind`・`picked`。ないときは `null`。ユーザーが書いたものも出ます)。
 - `get_review` の変更: `pr` (`number`・`url`・`state`・`review_decision`・`checks` (`state`・`failing`)・`github_head_oid`・`read_at`・`complete`・`not_handed`)。
 
@@ -40,7 +40,7 @@ claude mcp add yugao -- yugao mcp     # Claude Code の例
 - 同じ変更は、前の取り込み (TUI のものも含む) から 60 秒たつまで GitHub に問い合わせず、前の結果を `fresh: false` と `retry_after_sec` で返します。
 - エージェントの取り込みは、すべてのリポジトリと MCP のプロセスを合わせて 1 時間に 30 回までです (「取り込みの上限です。n 分後に」)。数はリポジトリの外 (`$XDG_STATE_HOME/yugao/agent-sync.json`) に数えるので、起動し直しても戻りません。
 - GitHub の残りが 2 割を切ったら、戻るまで断ります (「GitHub の残りが少ないので、TUI の取り込みに任せます」)。GitHub の上限で休んでいる間も断ります (「GitHub の上限のため n 分休みます」)。
-- PR の結び付きを確かめられないときは断ります (「概要の L で結び直してください」)。
+- PR の結び付きを確かめられないときは断ります (「PR の結び付きが確かめられません。概要の L で結び直してください」)。結び付きを確かめる鍵がまだないときも断ります (「PR の結び付きを確かめる鍵がありません。TUI で一度 PR を結んでください」)。
 - 取り込んだ指摘の中身は、ユーザーが TUI で読んで渡したスレッドの分だけが `list_threads`・`wait_for_review` で見えます。
 
 ## 上限

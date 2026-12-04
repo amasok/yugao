@@ -19,7 +19,7 @@
 
 | コマンド | すること |
 |---|---|
-| `yugao thread list [<change>] [--origin all|local|github]` | スレッド (既定は未解決と対応済み)。`needs_agent: true` があなたの対応を待つもの。`github` は GitHub のレビューの写し (ユーザーが渡したものだけ) |
+| `yugao thread list [<change>] [--origin all\|local\|github]` | スレッド (既定は未解決と対応済み)。`needs_agent: true` があなたの対応を待つもの。`github` は GitHub のレビューの写し (ユーザーが渡したものだけ) |
 | `yugao thread comment` | 行 (`--path` を付けたとき) か変更の全体にスレッドを作る |
 | `yugao thread reply <thread>` | 返信する |
 | `yugao thread addressed <thread>` | 対応済みにする (修正コミットか説明のどちらかが要る) |
@@ -35,7 +35,7 @@
 
 ## GitHub の取り込み
 
-CLI からは GitHub を取り込めません (「CLI からは GitHub を取り込めません (TUI か MCP の sync_reviews を使ってください)」)。sbx では CLI が sandbox の中で動き、トークンがないためです。取り込みは TUI と MCP の `sync_reviews` ([mcp.md](mcp.md#sync_reviews)) で行います。
+CLI には GitHub を取り込むコマンドはありません。sbx では CLI が sandbox の中で動き、トークンがないためです。取り込みは TUI と MCP の `sync_reviews` ([mcp.md](mcp.md#sync_reviews)) で行います。
 
 `--json` の出力に PR を出したあとに足した欄 (コメントの `external`・`github`、スレッドの `origin`・`github`・`reply_draft`、`review show` の `pr`) は、MCP と同じです ([mcp.md](mcp.md#pr-を出したあとに足した欄))。
 
