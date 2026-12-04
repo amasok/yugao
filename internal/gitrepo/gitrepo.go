@@ -42,14 +42,13 @@ var strippedEnv = []string{
 	"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_NAMESPACE", "GIT_OBJECT_DIRECTORY",
 	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_EXTERNAL_DIFF",
 	"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_PAGER", "GIT_EDITOR", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS",
-	"GIT_NO_LAZY_FETCH",
 }
 
 // env is the environment git runs with: this process's, without strippedEnv (and the
-// GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs), never prompting, and never fetching what a
-// partial clone left out (GIT_NO_LAZY_FETCH, git 2.44: run only reads the repository; a
-// read that would reach the network fails instead).
-func env() []string {
+// GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs), never prompting. With noFetch, git does
+// not fetch what a partial clone left out (GIT_NO_LAZY_FETCH, git 2.44; the last value of
+// a variable is the one used).
+func env(noFetch bool) []string {
 	var out []string
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
@@ -57,7 +56,11 @@ func env() []string {
 			out = append(out, kv)
 		}
 	}
-	return append(out, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1")
+	out = append(out, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	if noFetch {
+		out = append(out, "GIT_NO_LAZY_FETCH=1")
+	}
+	return out
 }
 
 func keep(k string) bool {
@@ -96,12 +99,24 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 // reading at most limit bytes of output. Its error output, terminal-safe and cut short,
 // goes into the error.
 func run(ctx context.Context, dir string, limit int, args ...string) ([]byte, error) {
+	return runEnv(ctx, dir, limit, false, args...)
+}
+
+// runNoFetch is run for the reads of a file's blob (cat-file): in a partial clone, a blob
+// the clone left out is not fetched from the remote (the preview reads a file at a commit
+// the user picks; it fails instead of reaching the network). The other reads may fetch: a
+// diff in a blob:none clone needs the merge-base's blobs, which the clone did not check out.
+func runNoFetch(ctx context.Context, dir string, limit int, args ...string) ([]byte, error) {
+	return runEnv(ctx, dir, limit, true, args...)
+}
+
+func runEnv(ctx context.Context, dir string, limit int, noFetch bool, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	full := append(append([]string{}, safetyArgs...), args...)
 	c := exec.CommandContext(ctx, "git", full...)
 	c.Dir = dir
-	c.Env = env()
+	c.Env = env(noFetch)
 	c.WaitDelay = 5 * time.Second // a child that keeps the output open does not outlast the timeout
 	stdout := &limitedBuffer{max: limit}
 	stderr := &limitedBuffer{max: 64 << 10}
