@@ -3,37 +3,37 @@
 設計のレビューと、ユーザーの確認のあとに実装する。design.md 1 章の段に分け、どの段も 1 つの PR (大きければ 2 つ) で `go build ./... && go vet ./... && go test -race ./...` が通る単位にする。git は一時ディレクトリのリポジトリ、GitHub は偽の GraphQL (`fakegithub`) でテストし、本物の GitHub には design.md 10 章の決まりのときだけ書く。移行の番号 (3〜5) は、取り込む順番をリーダーが決める。
 
 ## 1. 取り込み (段 1、stages.md の 2-1)
-- [ ] 1.1 `internal/github`: `PullRequestReview` (design.md 2.2 のクエリ、ページ送り、40 回の上限)。`fakegithub` に PR・レビュー・review thread・コメント・CI の様子を持たせる
-- [ ] 1.2 `ghsync.Importer`: 2.3 の確かめ (PR のブランチと repo、login・本文・パス・行・URL・oid・node id・数)、内側の型への写し
-- [ ] 1.3 store の移行 3 (threads・comments の列、`pr_snapshots`)。GitHub の行の「あれば直す」書き方、消えたものの扱い (全部読めたときだけ)
-- [ ] 1.4 `domain/review`: `Origin`、GitHub のスレッドの状態の写し方 (2.4 の 2)、今の位置 (GitHub の head → 手元の head の `anchor.Map`、`gh_outdated_local`)。app `SyncPR` (変更が `published` で PR が同じことを条件に 1 つのトランザクション)・`LinkPR` (2.5)。`MERGED` で変更を閉じる
-- [ ] 1.5 TUI: 一覧の PR の様子、概要の GitHub の段とスレッドの一覧、`g`・起動時・概要を開いたとき・5 分ごとの裏の取り込み (10 秒あける)、`L`、「新」の印 (`seen_at`)、取り込めなかったときの知らせ、GitHub のブランチに手元にないコミットがあるときの知らせ
-- [ ] 1.6 readmodel・MCP・CLI の出力に GitHub のスレッドとコメントの欄 (design.md 7.2 の `origin`・`github`・`author_kind: github`・`external`・`pr`)
-- [ ] 1.7 テスト: design.md 10 章の「取り込み」と「攻撃」、書き手 (`SyncPR`・`LinkPR` はユーザーだけ)、移行 3
+- [ ] 1.1 `internal/github`: `PullRequestReview` (design.md 2.2 のクエリ、ページ送り、8 MiB を超えたらページを半分に、40 回の上限、PENDING のレビューを外す、429 と二次の上限)・`OpenPullRequests`。`fakegithub` に PR・レビュー・review thread・コメント・CI の様子・`authorAssociation`・Bot を持たせる
+- [ ] 1.2 `ghsync.Importer`: 2.3 の確かめ (PR の結び付きとブランチと repo、書き手の形と種類と関係者、本文、パス、行、URL の分解と作り直し、oid、node id、数)、内側の型への写し。第 1 段階の `o` の URL の確かめも 2.3 の形に変える
+- [ ] 1.3 store の移行 3 (`changes.pr_link_sig`、threads・comments の列、`pr_snapshots`)。GitHub の行の「あれば直す」書き方、`read_at` の比べ、消えたものの扱い (全部読めたときだけ、gone のスレッドのコメントは残す、送り出しが足したものは消さない)、`gh_awaiting` の計算
+- [ ] 1.4 `approvalkey` に PR の結び付きの署名。`domain/review`: `Origin`、GitHub のスレッドの状態の写し方 (2.4 の 4、新しいコメントで `addressed` → `open`)、今の位置 (GitHub の head → 手元の head の `anchor.Map` をトランザクションの外で、`gh_outdated_local`)。app `SyncPR`・`LinkPR`・`StartFromPR` (2.5)。`Refresh` は GitHub のスレッドを動かさない。`MERGED` で変更を閉じる (終わっていない操作があれば閉じない、閉じる処理は何度でも)。第 1 段階の `create_pr` の完了で結び付きに署名する
+- [ ] 1.5 TUI: 一覧の PR の様子と `N`・`✗ PR 閉じた`、概要の GitHub の段とスレッドの一覧 (`j`/`k`・`enter`)、`g`・起動時・概要を開いたとき・5 分ごと・CI を待つ間 30 秒の裏の取り込み (10 秒あける)、`L` (0・1・2 以上の文)、「新しい指摘」の知らせ、取り込めなかったとき・上限で休むときの知らせ、GitHub のブランチに手元にないコミットがあるときの状態ごとの案内 (`git worktree list` で場所を出す)、`X` (PR が閉じているとき)
+- [ ] 1.6 readmodel の GitHub のスレッドとコメントの欄 (design.md 7.2)。MCP・CLI の出力には、`agent_visible = 0` のコメントと、見えるコメントのない GitHub のスレッドを出さない
+- [ ] 1.7 テスト: design.md 10 章の「取り込み」と「攻撃」(sbx の想定を含む)、書き手 (`SyncPR`・`LinkPR`・`StartFromPR` はユーザーだけ)、移行 3
 
 ## 2. PR を出したあとの往復と返信の下書き (段 2、2-2)
-- [ ] 2.1 `domain/review`: `published` で使える操作の表 (4.1)、`needs_agent` の決まり (4.2)、`GHReply` (4.3)。`domain/actor` に `OpDraftReply`・`OpPickReply`
-- [ ] 2.2 store の移行 4 (`gh_replies`・`resolve_on_send`)。app `DraftReply`・`PickReply`・`SetResolveOnSend`、`HandOff`・`RequestReview`・`MarkAddressed`・`Reply`・`AddComment` を `published` で使えるように、`UpdateDescription` は断る
-- [ ] 2.3 MCP・CLI: `draft_reply` (道具 11)・`wait_for_review` の `after_publish`・`list_threads` の `origin`・`next_action` の行 (7.3)・instructions (7.4)
-- [ ] 2.4 TUI: 対応の画面 (5.3)。外部のコメントの印と注、HTML のコメントの印、suggestion の見出し、修正の差分 (200 行まで)、`a`・`x`・`e`・`R`・`r`・`D`・`]`/`[`
-- [ ] 2.5 テスト: 書き手 (ユーザーの下書きをエージェントが置き換えられない、`picked` はユーザーだけ、本文が変わると `picked` が戻る)、往復 (取り込む → 渡す → 待つ → 直す・下書き → 頼む → 並ぶ)、`after_publish` の有無、MCP の道具の一覧に送る・解決・merge・取り込みがないこと、teatest で対応の画面
+- [ ] 2.1 `domain/review`: `published` で使える操作の表 (4.1)、`needs_agent` と「渡さない」の決まり (4.2)、`GHReply` (4.4。エージェントが書き換えたら `picked` と `resolve_on_send` を外す、送っている途中は直せない)。`domain/actor` に `OpDraftReply`・`OpPickReply`
+- [ ] 2.2 store の移行 4 (`gh_replies`・`resolve_on_send`・`hold`)。app `DraftReply`・`PickReply`・`SetResolveOnSend`・`SetHold`、`HandOff` で渡すスレッドのコメントを `agent_visible = 1` に、`HandOff`・`RequestReview`・`MarkAddressed`・`Reply`・`AddComment` を `published` で使えるように、`UpdateDescription` は断る、`Close` は PR が閉じているとき
+- [ ] 2.3 MCP・CLI: `draft_reply` (道具 11)・`wait_for_review` の `after_publish`・`change` にブランチの名前と `published` の既定・`list_threads` の `origin`・`get_review` の `pr.not_handed`・`next_action` の行 (7.3)・instructions (7.4)
+- [ ] 2.4 TUI: 対応の画面 (5.3)。段と `tab`、外部のコメントの印と種類と注、HTML のコメントの印、suggestion の見出し、入力欄の頭の文、修正の差分 (200 行まで)、`a`・`x`・`e`・`r`・`D`・`s`・`n`・`]`/`[`・スクロール、`seen`。渡すときの確かめの一覧と、渡したあとの貼る 1 行 (`c` で写す)
+- [ ] 2.5 テスト: 書き手 (ユーザーの下書きをエージェントが置き換えられない、`picked`・`hold` はユーザーだけ)、`needs_agent` (bot・外部の人・ユーザーの下書き・解決を選んだもの・APPROVED の本文)、エージェントに見せる範囲 (渡す前は出ない、渡したあとのコメントは次に渡すまで出ない)、往復、`after_publish` の有無、MCP の道具の一覧に送る・解決・merge・取り込みがないこと、teatest で対応の画面
 
 ## 3. 送る (段 3、2-3)
-- [ ] 3.1 store の移行 5 (outbox の作り直し、`approval_kind`、行の数の確かめ)。第 1 段階の行の署名が v1 のまま合うこと
-- [ ] 3.2 `domain/outbox`: 種類 (`reply_thread`・`comment_pr`・`resolve_thread`・`request_reviews`・`merge_pr`)、`RespondFingerprint`、`SignedMessage` v2、`SafeToResend` の表、返信の本文の組み立て (6.3)
-- [ ] 3.3 `internal/github`: `AddThreadReply`・`AddPRComment`・`ResolveThread`・`RequestReviews`、照合の読み取り (`ThreadComments`・`PRComments`)。archtest: 書き込みは ghsync だけ
-- [ ] 3.4 `ghsync.Sender`: 種類ごとの送り方と照合 (6.5)、送れたあとの記録 (6.4)。app `ApproveRespond` (画面の値と比べる・20 まで)・retry・承認し直し・捨てる
-- [ ] 3.5 TUI: 返信を送る確認の画面 (5.4)。開かない条件、初めの選択、`space`、進み具合、`held`・`failed` の表示
+- [ ] 3.1 store の移行 5 (outbox の作り直し、`approval_kind`・`target`、`(approval_kind, kind)` の CHECK)。第 1 段階の行の署名が v1 のまま合うこと、行の数と値が同じこと (テスト)
+- [ ] 3.2 `domain/outbox`: 種類 (`reply_thread`・`comment_pr`・`resolve_thread`・`request_reviews`・`merge_pr`)、操作ごとの指紋 (`RespondFingerprint`)、`SignedMessage` v2、`SafeToResend` の表、返信の本文の組み立て (6.3)、照合の決まり (6.5)
+- [ ] 3.3 `internal/github`: `AddThreadReply`・`AddPRComment`・`ResolveThread`・`RequestReviews`、照合と送り先の確かめの読み取り (`ThreadComments`・`PRComments`)。archtest: 書き込みは ghsync だけ
+- [ ] 3.4 `ghsync.Sender`: 種類ごとの送り方、返信とコメントの送る前の照合 (6.5)、送り先のスレッドが PR のものかの確かめ (6.2)、送れたあとの記録 (6.4。閉じた変更でも、ぶつかっても失敗しない)。app `ApproveRespond` (画面のメモリの値と DB を突き合わせる・20 まで)・retry・承認し直し・捨てる (照合の済まない返信の印を残す)
+- [ ] 3.5 TUI: 返信を送る確認の画面 (5.4)。開かない条件、開くときの取り込みの結果をメモリに持つ、初めの選択 (再依頼は関係者で未対応が残らない人だけ)、生の文字が既定と「見えない部分」「外の画像」の印、`space`、進み具合、`held`・`failed` の表示
 - [ ] 3.6 テスト: design.md 10 章の「送り出し」と「移行」、承認から送れたまでの往復
 - [ ] 3.7 本物で確かめる (ユーザーの了承を得て、使い捨てのリポジトリで 1 回: 返信・PR へのコメント・解決・再依頼)
 
 ## 4. merge (段 4、2-4)
-- [ ] 4.1 `domain/outbox`: `MergeFingerprint`。`internal/github`: `PullRequestState`・`MergePullRequest`
-- [ ] 4.2 `ghsync.Sender` の merge の送り方 (6.6)。app `ApproveMerge`。merge したら変更を閉じる
-- [ ] 4.3 TUI: merge の確認の画面 (5.5)。開く条件と、そろっていないものの表示、方法の選び方
+- [ ] 4.1 `domain/outbox`: `MergeFingerprint` (base を含む)。`internal/github`: `PullRequestState`・`MergePullRequest`
+- [ ] 4.2 `ghsync.Sender` の merge の送り方 (6.6。指紋より先に読み直す)。app `ApproveMerge`。merge したら変更を閉じる
+- [ ] 4.3 TUI: merge の確認の画面 (5.5)。開く条件 (`mergeStateStatus` の各値と、返らないとき)、そろっていないものの表示、方法の選び方
 - [ ] 4.4 テスト: design.md 10 章の「merge」、teatest で merge の流れ
 - [ ] 4.5 本物で確かめる (使い捨てのリポジトリで 1 回。`mergeStateStatus` の値も確かめる)
 
-## 5. 文書 (段 3 と 4 で、変えた段の PR に入れる)
-- [ ] 5.1 docs/tui.md・mcp.md・cli.md・agents.md・github.md (design.md 11 章)
+## 5. 文書 (変えた段の PR に入れる)
+- [ ] 5.1 docs/tui.md・mcp.md・cli.md・agents.md・github.md・install.md (design.md 11 章)
 - [ ] 5.2 glossary・aggregates の第 2 段階の行・requirements の「未確認」

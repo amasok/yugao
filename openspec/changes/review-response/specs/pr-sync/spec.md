@@ -4,7 +4,7 @@ GitHub の PR の状態・レビュー・スレッド・コメント・CI の結
 ## ADDED Requirements
 
 ### Requirement: 取り込みは TUI だけが動かし、GitHub には書かない
-yugao は、PR の取り込みを TUI (書き手 `user:tui`) からだけ動かし、取り込みでは GitHub に読む問い合わせだけを送る (MUST)。取り込むのは `published` の変更で、TUI の起動時・概要を開いたとき (前から 60 秒たっていれば)・`g`・開いている間の 5 分ごと・送り出しと merge の確認の画面を開くときに行い、同じ変更は 10 秒以内にくり返さない。CLI と MCP には取り込みの口を作らない。
+yugao は、PR の取り込みを TUI (書き手 `user:tui`) からだけ動かし、取り込みでは GitHub に読む問い合わせだけを送る (MUST)。CLI と MCP には取り込みの口を作らない。取り込む時と間隔は design.md 2.1 のとおりにし、同じ変更は 10 秒以内にくり返さず、GitHub が 429 か二次の上限を返したら、60 秒から倍々で最大 15 分、自動の取り込みを休む。
 根拠: 実装で書く (design.md 2.1、ADR 0108)
 
 #### Scenario: 取り込んでも何も書かない
@@ -15,8 +15,24 @@ yugao は、PR の取り込みを TUI (書き手 `user:tui`) からだけ動か�
 - **WHEN** MCP のクライアントが `tools/list` を呼ぶ
 - **THEN** 取り込みの道具はなく、どの道具を呼んでも偽の GitHub に問い合わせが届かない
 
+#### Scenario: GitHub の上限
+- **WHEN** 偽の GitHub が二次の上限のエラーを返す状態で `g` を押す
+- **THEN** 取り込みをやめ、「GitHub の上限のため n 分休みます」と出て、その間は自動の取り込みも動かない
+
+### Requirement: PR の結び付きに署名し、取り込みの前に確かめる
+yugao は、ローカルの変更と PR の結び付き (`owner/name`・PR の番号と node id・head と base のブランチ・変更の id) に、ユーザーが結んだとき (PR の作成が済んだとき・`L`・`N`) だけ承認の鍵で署名し、取り込み・返信を送る承認・merge の承認の前に必ず確かめて、合わなければ何もしない (MUST)。署名のない (第 1 段階で PR を出した) 変更は、`L` で結び直すまで取り込まない。
+根拠: 実装で書く (design.md 2.5、8 章の sandbox)
+
+#### Scenario: DB の PR の番号が書き換えられた
+- **WHEN** `published` の変更の `pr_number` と `repo_meta` を、別のリポジトリの PR を指すように DB で直に書き換えてから TUI を起動する
+- **THEN** その変更は取り込まれず、偽の GitHub にその PR の問い合わせは届かず、「PR の結び付きが確かめられません。概要の L で結び直してください」と出る
+
+#### Scenario: 第 1 段階で出した PR
+- **WHEN** 第 1 段階で PR を出した変更のある store を移行して TUI を起動する
+- **THEN** その変更は取り込まれず、概要に `L` で確かめ直すよう出て、`L` で確かめると取り込まれる
+
 ### Requirement: GitHub のスレッドとコメントを写す
-yugao は、PR の review thread を 1 つずつ `origin = github` のスレッドに、そのコメントを書き手 `github:<login>` のコメントに、GitHub の node id で突き合わせて写す (MUST)。元の位置は `path`・`diffSide`・`originalStartLine`・`originalLine`・最初のコメントの `originalCommit` から作り、outdated は GitHub の `isOutdated` をそのまま書き、ローカルの計算で上書きしない。解決されたスレッドは `resolved`、解決されていないのにローカルが `resolved` のものは `open` に戻し、`addressed` のスレッドに前の取り込みのあとの他者のコメントがあれば `open` に戻す。同じ内容を 2 回取り込んでも、行は増えない。
+yugao は、PR の review thread を 1 つずつ `origin = github` のスレッドに、そのコメントを書き手 `github:<login>` のコメントに、GitHub の node id で突き合わせて写す (MUST)。元の位置は GitHub の元の位置 (design.md 2.4 の 4) から作り、outdated は GitHub の `isOutdated` をそのまま書き、`Refresh` を含むローカルの計算で上書きしない。解決の状態は GitHub に合わせ、`addressed` のスレッドは、この取り込みで新しく入った viewer 以外のコメントがあれば `open` に戻す。PENDING のレビューのコメントは写さない。同じ内容を 2 回取り込んでも、行は増えない。
 根拠: 実装で書く (design.md 2.4、ADR 0105 の結果、ADR 0108)
 
 #### Scenario: 行の指摘を取り込む
@@ -27,54 +43,90 @@ yugao は、PR の review thread を 1 つずつ `origin = github` のスレッ�
 - **WHEN** 同じ PR を、何も変わらないまま 2 回取り込む
 - **THEN** スレッドとコメントの数は 1 回目と同じ
 
-#### Scenario: GitHub で解決された
-- **WHEN** ローカルで `addressed` のスレッドが GitHub で解決されてから取り込む
-- **THEN** そのスレッドは `resolved` になる
+#### Scenario: 対応済みのあとに追加の指摘
+- **WHEN** `addressed` のスレッドに、前の取り込みの最中に octocat が付けたコメントを、次の取り込みで初めて写す
+- **THEN** そのスレッドは `open` に戻る
+
+#### Scenario: 読み直しで outdated が変わらない
+- **WHEN** GitHub で `isOutdated` が偽のスレッドを取り込んだあと、その行を変える修正コミットを積んで `ctrl+r` で読み直す
+- **THEN** そのスレッドの outdated は偽のままで、「手元の修正で変わった行」の印が付く
 
 ### Requirement: PR の会話を 1 つのスレッドにまとめる
 yugao は、PR へのコメントと、本文のあるレビューを、変更に 1 つだけの会話のスレッド (`gh_subject = conversation`、位置なし) に、GitHub の作った時刻の順のコメントとして写す (MUST)。レビューの本文のコメントには、レビューの種類 (`APPROVED`・`CHANGES_REQUESTED`・`COMMENTED`) を付ける。会話のスレッドは解決できない。
-根拠: 実装で書く (design.md 2.4 の 4)
+根拠: 実装で書く (design.md 2.4 の 6)
 
 #### Scenario: 変更の依頼の本文
 - **WHEN** octocat が本文「全体として…」で Request changes のレビューを出した PR を取り込む
 - **THEN** 会話のスレッドに、書き手 `github:octocat`・種類 `CHANGES_REQUESTED` のコメントが 1 つ足される
 
 ### Requirement: GitHub から来た値を写す前に確かめる
-yugao は、取り込む PR の head と base のリポジトリが `repo_meta` の `owner/name` で、`headRefName`・`baseRefName` が変更のブランチと同じときだけ取り込む (MUST)。login・URL・oid・node id・パス・行は design.md 2.3 の形のものだけを使い、合わないものは写さずに数を知らせる。本文は termsafe を通し、65,536 バイトを超えたら切って印を付ける。スレッドは 1 つの変更に 2,000、コメントは 1 つのスレッドに 500 までで、1 回の取り込みの問い合わせは 40 回までにする。
-根拠: 実装で書く (design.md 2.3、8 章)
+yugao は、取り込む PR の node id が結び付きのもので、head と base のリポジトリが結び付きの `owner/name` で、`headRefName`・`baseRefName` が変更のブランチと同じときだけ取り込む (MUST)。書き手の種類は `__typename` で、関係者かは `authorAssociation` で分け、login・oid・node id・パス・行は design.md 2.3 の形のものだけを使い、合わないものは写さずに数を知らせる。URL は分解して確かめた部品から作り直したものだけを持つ。本文は termsafe を通し、65,536 バイトを超えたら切って印を付ける。数と問い合わせの回数は design.md 2.2・2.3 の上限までにし、応答が 8 MiB を超えたらページを半分にして読み直す。
+根拠: 実装で書く (design.md 2.2・2.3、8 章)
 
 #### Scenario: PR が fork のブランチに変わった
 - **WHEN** 偽の GitHub の PR の `headRepository` が `someone/yugao` を返す状態で取り込む
 - **THEN** 何も写さず、「PR のブランチが変わりました」と出る
 
-#### Scenario: 形の違う login とパス
-- **WHEN** login が `bad name`、パスが U+202E を含むスレッドを取り込む
-- **THEN** 書き手は `github:ghost` になり、そのスレッドは位置なしで写り、取り込みの警告に数が出る
+#### Scenario: 形の違う login とパスと URL
+- **WHEN** login が `bad name`、パスが U+202E を含み、URL が `https://github.com/amasok/yugao/pull/12/../../../login` のスレッドを取り込む
+- **THEN** 書き手は `github:ghost` になり、そのスレッドは位置なしで写り、URL は持たず、取り込みの警告に数が出る
+
+#### Scenario: 長いコメントが並ぶ PR
+- **WHEN** 60,000 バイトのコメントが 200 ある PR を取り込む
+- **THEN** 取り込みは失敗し続けず、ページを小さくして読み、読めたところまでが写る
 
 #### Scenario: 大きすぎる PR
 - **WHEN** review thread が 2,100 ある PR を取り込む
 - **THEN** 2,000 までを写し、「大きいので一部だけ取り込みました」と出て、消えたものの判定はしない
 
 ### Requirement: GitHub が持ち主のものとローカルのものを分ける
-yugao は、取り込みで GitHub が持ち主のもの (他者のコメント・解決・outdated・PR の状態) を GitHub に合わせ、ローカルが持ち主のもの (`origin = local` のスレッドとコメント・返信の下書き・修正コミットの結び付け・送るの選び) を変えない (MUST)。全部読めたときだけ、GitHub にない GitHub のスレッドに `gh_gone` の印を付け、GitHub にない GitHub のコメントを消す。PR が `MERGED` なら変更を `closed` にし、`CLOSED` なら `published` のままにして送り出しの確認の画面を開かない。
-根拠: 実装で書く (design.md 2.4 の 5・6、ADR 0108)
+yugao は、取り込みで GitHub が持ち主のもの (他者のコメント・解決・outdated・PR の状態) を GitHub に合わせ、ローカルが持ち主のもの (`origin = local` のスレッドとコメント・返信の下書き・修正コミットの結び付け・送ると渡さないの選び) を変えない (MUST)。全部読めたときだけ、GitHub にない GitHub のスレッドに `gh_gone` の印を付け (スレッドとコメントは残す)、ほかのスレッドで GitHub にない `origin = github` のコメントを消す (送り出しが読み始めよりあとに足したものは消さない)。読み始めの時刻がすでに書かれたものより古い取り込みは、何も書かない。
+根拠: 実装で書く (design.md 2.4 の 3・7、ADR 0108)
 
 #### Scenario: GitHub でスレッドが消えた
 - **WHEN** ローカルのやりとりと返信の下書きを持つ GitHub のスレッドが GitHub で消えてから、全部読めた取り込みをする
-- **THEN** そのスレッドには `gh_gone` の印が付き、ローカルのやりとりと返信の下書きは残る
+- **THEN** そのスレッドには `gh_gone` の印が付き、GitHub のコメント・ローカルのやりとり・返信の下書きは残る
 
 #### Scenario: DB に書き足された偽のコメント
-- **WHEN** GitHub のスレッドに、GitHub にない `origin = github` のコメントを DB に直に書き足してから、全部読めた取り込みをする
+- **WHEN** GitHub のスレッドと会話のスレッドに、GitHub にない `origin = github` のコメントを DB に直に書き足してから、全部読めた取り込みをする
 - **THEN** そのコメントは消える
+
+#### Scenario: 送ったあとに古い読みが書く
+- **WHEN** 取り込みが GitHub を読み終えたあと、書く前に、送り出しが返信を送ってスレッドを解決する
+- **THEN** 取り込みが書いたあとも、送った返信は残り、スレッドは `resolved` のまま
+
+### Requirement: PR の状態で変更を閉じる
+yugao は、取り込んだ PR が `MERGED` なら、終わっていない送り出しの操作がないときだけ変更を `closed` にし、あれば `published` のまま知らせる (MUST)。`CLOSED` なら `published` のままにして送り出しの確認の画面を開かず、ユーザーが `X` で閉じられるようにする。閉じる処理は、既に閉じていても失敗しない。閉じた PR の変更も、起動時と `g` では取り込む。
+根拠: 実装で書く (design.md 2.1・2.4 の 10)
 
 #### Scenario: GitHub で merge された
 - **WHEN** PR がブラウザで merge されてから取り込む
 - **THEN** 変更は `closed` になり、一覧に「merge 済み」と出る
 
-### Requirement: 既にある PR を変更に結ぶ
-yugao は、`open` の変更の概要の `L` (書き手 `user:tui` だけ) で、同じリポジトリの、変更の head と base の開いた PR がちょうど 1 つあるとき、確かめてから変更にその PR の番号・node id・URL を書いて `published` にし、すぐ取り込む (MUST)。fork の PR は結ばず、終わっていない送り出しの操作があるときは結ばない。GitHub には書かない。
+#### Scenario: 閉じた PR が開き直された
+- **WHEN** 一度 `CLOSED` で取り込んだ PR が GitHub で開き直されてから `g` を押す
+- **THEN** PR の様子が開いているに戻り、`S` が使える
+
+### Requirement: 返事がまだのスレッドを列で引ける
+yugao は、GitHub のスレッドと会話のスレッドごとに、解決されておらず、消えておらず、GitHub の最後のコメントが viewer でも bot でもない (会話のスレッドでは、本文のない・承認のレビューの本文を数えない) ことを `gh_awaiting` に書き、書くのは取り込みと送り出しの結果だけにする (MUST)。リポジトリの store を読むだけで、`published` の変更ごとの返事がまだのスレッドの数を 1 つの問い合わせで数えられる。
+根拠: 実装で書く (design.md 2.4 の 9、3.4)
+
+#### Scenario: 返信を送ると数が減る
+- **WHEN** 返事がまだのスレッドが 2 つある変更で、1 つに返信を送る
+- **THEN** design.md 3.4 の問い合わせの数が 2 から 1 になる
+
+### Requirement: 既にある PR を変更に結ぶ・PR から始める
+yugao は、`open` の変更 (と署名のない `published` の変更) の概要の `L` (書き手 `user:tui` だけ) で、同じリポジトリの、変更の head と base の開いた PR がちょうど 1 つあり、ほかの開いている・`published` の変更に結ばれていないとき、リポジトリ・番号・ブランチ・作った人を出して確かめてから結んで署名し、`published` にしてすぐ取り込む (MUST)。0 か 2 つ以上なら、そのわけを出して結ばない。一覧の `N` では、viewer の開いた PR のうち、同じリポジトリのブランチで手元にあり、まだ結ばれていないものを選んで、変更を作って結ぶ。fork の PR は結ばず、GitHub には書かない。
 根拠: 実装で書く (design.md 2.5)
 
 #### Scenario: ブラウザで作った PR
 - **WHEN** ブラウザで `feat/x` の PR #20 を作ったあと、`feat/x` の変更の概要で `L` を押して y で確かめる
 - **THEN** 変更が PR #20 に結ばれて `published` になり、PR #20 のスレッドが取り込まれ、偽の GitHub に mutation は届かない
+
+#### Scenario: PR から始める
+- **WHEN** 変更のない `feat/y` の PR #21 がある状態で、一覧の `N` で PR #21 を選ぶ
+- **THEN** `feat/y` の変更が書き手 `user:tui` で作られ、PR #21 に結ばれる
+
+#### Scenario: 同じブランチに PR が 2 つ
+- **WHEN** `feat/x` → `main` の開いた PR が 2 つある状態で `L` を押す
+- **THEN** 「開いた PR が 2 つあります」と出て、何も結ばない
