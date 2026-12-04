@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+#
+# Releases are made by .github/workflows/release.yml when a v* tag is pushed.
+# To try it locally (nothing is published; the output goes to ./dist, which git ignores):
+#
+#   go run github.com/goreleaser/goreleaser/v2@v2.20.2 check
+#   go run github.com/goreleaser/goreleaser/v2@v2.20.2 release --snapshot --clean
+#
+# The version (v2.20.2) is the same as in release.yml; change both together.
+version: 2
+
+project_name: yugao
+
+before:
+  hooks:
+    - go mod tidy -diff
+
+builds:
+  - id: yugao
+    main: ./cmd/yugao
+    binary: yugao
+    # Every dependency is pure Go (modernc.org/sqlite), so one ubuntu runner builds all four
+    # targets.
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    # The date is the commit's, not the build's, so that the same tag builds the same binary.
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .FullCommit }}
+      - -X main.date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  # files is left to goreleaser's default (README*, LICENSE*, CHANGELOG* when they exist).
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-SNAPSHOT-{{ .ShortCommit }}"
+
+changelog:
+  use: git
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^Merge branch "
