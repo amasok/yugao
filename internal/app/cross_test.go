@@ -39,9 +39,18 @@ type fakePeeker struct {
 	mu    sync.Mutex
 	repos map[string]readmodel.CrossRepo
 	fail  map[string]error
+	block map[string]chan struct{} // the reading waits until it is closed (a FIFO's store)
+	calls map[string]int
 }
 
 func (p *fakePeeker) Peek(_ context.Context, name string) (readmodel.CrossRepo, error) {
+	p.mu.Lock()
+	p.calls[name]++
+	wait := p.block[name]
+	p.mu.Unlock()
+	if wait != nil {
+		<-wait
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err := p.fail[name]; err != nil {
@@ -65,19 +74,31 @@ func (o *fakeOthers) Read(context.Context, []string) (review.OthersRead, review.
 type fakeSyncers struct {
 	mu     sync.Mutex
 	opened []string
+	block  map[string]chan struct{}
 }
 
 func (s *fakeSyncers) Open(_ context.Context, name, _ string) (*Sync, func(), error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.opened = append(s.opened, name)
+	wait := s.block[name]
+	s.mu.Unlock()
+	if wait != nil {
+		<-wait
+	}
 	return nil, nil, errors.New("データなし")
+}
+
+func (s *fakeSyncers) took() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.opened...)
 }
 
 func crossFixture(n int) (*Cross, *moveClock, *fakePeeker, *fakeOthers, *fakeSyncers) {
 	clock := &moveClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{}
-	peek := &fakePeeker{repos: map[string]readmodel.CrossRepo{}, fail: map[string]error{}}
+	peek := &fakePeeker{repos: map[string]readmodel.CrossRepo{}, fail: map[string]error{}, block: map[string]chan struct{}{},
+		calls: map[string]int{}}
 	for i := range n {
 		name := fmt.Sprintf("r%02d", i)
 		folders.reg.Repos = append(folders.reg.Repos, RegisteredRepo{Name: name, GitHub: "acme/" + name})
@@ -88,7 +109,7 @@ func crossFixture(n int) (*Cross, *moveClock, *fakePeeker, *fakeOthers, *fakeSyn
 			{Repo: name, ChangeID: "c4", State: "open"},                         // not published
 		}}
 	}
-	others, syncers := &fakeOthers{}, &fakeSyncers{}
+	others, syncers := &fakeOthers{}, &fakeSyncers{block: map[string]chan struct{}{}}
 	return NewCross(folders, peek, others, syncers, clock), clock, peek, others, syncers
 }
 
@@ -210,5 +231,93 @@ func TestCrossRegisterIsTheUsers(t *testing.T) {
 	}
 	if err := c.Register(context.Background(), actor.UserTUI, []RegisteredRepo{{Name: "api"}}); err != nil {
 		t.Error(err)
+	}
+}
+
+// A store that does not come back (a FIFO put in its place) is not waited for: the other
+// repositories are shown, and it is not read again until its reading comes back.
+func TestCrossRowsDoNotWaitForAHungStore(t *testing.T) {
+	c, _, peek, _, _ := crossFixture(2)
+	c.peekMax = 50 * time.Millisecond
+	release := make(chan struct{})
+	peek.block["r00"] = release
+	for range 3 {
+		done := make(chan []readmodel.CrossRepo, 1)
+		go func() { rows, _, _ := c.Rows(context.Background()); done <- rows }()
+		select {
+		case rows := <-done:
+			if rows[0].Status != readmodel.CrossUnreadable || rows[1].Status != readmodel.CrossOK {
+				t.Fatalf("rows = %+v", rows)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("Rows waited for the hung store")
+		}
+	}
+	peek.mu.Lock()
+	calls := peek.calls["r00"]
+	peek.mu.Unlock()
+	if calls != 1 {
+		t.Errorf("the hung store was read %d times", calls)
+	}
+	close(release)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if r := c.Peek(context.Background(), "r00"); r.Status == readmodel.CrossOK && !r.Stale {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("not read again after it came back")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A sync whose store does not come back is left: the round goes on to the other
+// repositories, and the next rounds leave that repository until it comes back.
+func TestCrossSyncDoesNotWaitForAHungStore(t *testing.T) {
+	c, clock, _, _, syncers := crossFixture(2)
+	c.syncMax = 50 * time.Millisecond
+	release := make(chan struct{})
+	syncers.block["r00"] = release
+	done := make(chan error, 1)
+	go func() { _, err := c.SyncOwn(context.Background(), actor.UserTUI, true); done <- err }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("SyncOwn waited for the hung store")
+	}
+	if got := syncers.took(); len(got) != 2 || got[1] != "r01" {
+		t.Errorf("opened = %v", got)
+	}
+	clock.add(5 * time.Minute)
+	if _, err := c.SyncOwn(context.Background(), actor.UserTUI, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := syncers.took(); len(got) != 3 || got[2] != "r01" {
+		t.Errorf("the hung repository was opened again: %v", got)
+	}
+	close(release)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c.mu.Lock()
+		hung := c.hung["r00"]
+		c.mu.Unlock()
+		if !hung {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("still hung after it came back")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	clock.add(5 * time.Minute)
+	if _, err := c.SyncOwn(context.Background(), actor.UserTUI, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := syncers.took(); len(got) != 5 || got[3] != "r00" {
+		t.Errorf("after it came back = %v", got)
 	}
 }

@@ -8,7 +8,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // The registration and what is right under the folder (openspec/changes/cross-repo-view
@@ -128,6 +130,29 @@ func TestScanLooksOnly(t *testing.T) {
 	}
 }
 
+// A .git/config made a FIFO after it was looked at does not stop the looking.
+func TestScanDoesNotWaitForAFIFO(t *testing.T) {
+	x := newFixture(t)
+	x.repo(t, "api", origin("git@github.com:acme/api.git"))
+	openHook = func(path string) {
+		os.Remove(path)
+		if err := syscall.Mkfifo(path, 0o644); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { openHook = nil })
+	done := make(chan Scan, 1)
+	go func() { s, _ := x.f.Scan(); done <- s }()
+	select {
+	case s := <-done:
+		if len(s.Candidates) != 1 || s.Candidates[0].GitHub != "" {
+			t.Errorf("scan = %+v", s)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Scan waited for the FIFO")
+	}
+}
+
 func TestGitHubOf(t *testing.T) {
 	for url, want := range map[string]string{
 		"https://github.com/acme/api.git":     "acme/api",
@@ -144,6 +169,17 @@ func TestGitHubOf(t *testing.T) {
 		if got := GitHubOf(url); got != want {
 			t.Errorf("GitHubOf(%q) = %q, want %q", url, got, want)
 		}
+	}
+}
+
+// Taking a name out of a folder with nothing registered writes nothing.
+func TestRemoveUnregistered(t *testing.T) {
+	x := newFixture(t)
+	if err := x.f.Remove("api"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(x.cfg, FoldersFile)); !os.IsNotExist(err) {
+		t.Errorf("folders.toml was written: %v", err)
 	}
 }
 

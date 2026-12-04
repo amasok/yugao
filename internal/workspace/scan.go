@@ -152,6 +152,9 @@ func readGitHub(path string) string {
 	if err != nil || !fi.Mode().IsRegular() {
 		return ""
 	}
+	if openHook != nil {
+		openHook(path)
+	}
 	fd, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0)
 	if err != nil {
 		return ""
@@ -180,6 +183,9 @@ func readGitHub(path string) string {
 	}
 	return GitHubOf(url)
 }
+
+// openHook, when set (by a test), runs between looking at a .git/config and opening it.
+var openHook func(path string)
 
 var (
 	sectionLine = regexp.MustCompile(`^\[\s*remote\s+"((?:[^"\\]|\\.)*)"\s*\]`)

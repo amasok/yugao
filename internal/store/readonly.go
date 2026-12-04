@@ -46,10 +46,13 @@ func OpenReadOnly(ctx context.Context, common string) (*ReadOnly, error) {
 		db.Close()
 		return nil, openErr(err)
 	}
-	if _, err := sqlite.Limit(conn, sqlite3.SQLITE_LIMIT_LENGTH, maxValueLength); err != nil {
-		conn.Close()
-		db.Close()
-		return nil, err
+	// No longer values, and no other database attached (ATTACH would make its file).
+	for _, l := range []struct{ id, v int }{{sqlite3.SQLITE_LIMIT_LENGTH, maxValueLength}, {sqlite3.SQLITE_LIMIT_ATTACHED, 0}} {
+		if _, err := sqlite.Limit(conn, l.id, l.v); err != nil {
+			conn.Close()
+			db.Close()
+			return nil, err
+		}
 	}
 	return &ReadOnly{db: db, conn: conn, path: p.path}, nil
 }

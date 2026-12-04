@@ -272,7 +272,7 @@ func (f *Folder) Add(repos []Repo) error {
 			return fmt.Errorf("GitHub の owner/name の形ではありません: %q", termsafe.Visible(r.GitHub))
 		}
 	}
-	return f.change(func(fd *folderDoc) error {
+	return f.change(true, func(fd *folderDoc) error {
 		have := map[string]bool{}
 		for _, r := range fd.Repo {
 			have[strings.ToLower(r.Name)] = true
@@ -294,7 +294,7 @@ func (f *Folder) Add(repos []Repo) error {
 
 // Remove takes name (ignoring case) out of the folder's registration.
 func (f *Folder) Remove(name string) error {
-	return f.change(func(fd *folderDoc) error {
+	return f.change(false, func(fd *folderDoc) error {
 		kept := fd.Repo[:0]
 		for _, r := range fd.Repo {
 			if !strings.EqualFold(r.Name, name) {
@@ -306,8 +306,9 @@ func (f *Folder) Remove(name string) error {
 	})
 }
 
-// change changes the folder's entry with fn, under the lock (design.md 3.3).
-func (f *Folder) change(fn func(*folderDoc) error) error {
+// change changes the folder's entry with fn, under the lock (design.md 3.3). Without add,
+// a folder with no entry is left as it is (nothing is written).
+func (f *Folder) change(add bool, fn func(*folderDoc) error) error {
 	if why := f.inside(); why != "" {
 		return errors.New(why)
 	}
@@ -338,6 +339,9 @@ func (f *Folder) change(fn func(*folderDoc) error) error {
 		}
 	}
 	if i < 0 {
+		if !add {
+			return nil // nothing registered: nothing to take out
+		}
 		if len(d.Folder) >= MaxFolders {
 			return fmt.Errorf("登録できるフォルダは %d までです", MaxFolders)
 		}

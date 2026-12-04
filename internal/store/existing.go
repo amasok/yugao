@@ -153,11 +153,23 @@ func checkExisting(common string) (*place, error) {
 	if size > MaxExistingSize {
 		return nil, ErrTooLarge
 	}
-	real, err := filepath.EvalSymlinks(p.dir)
+	// The real path is that of the folder above the repository (not a sandbox's) with the
+	// names checked with Lstat above joined as they are: resolving the links of the whole
+	// path now would follow a .git made a link to another repository's for the moment it
+	// is opened.
+	if placeHook != nil {
+		placeHook()
+	}
+	abs, err := filepath.Abs(common)
 	if err != nil {
 		return nil, err
 	}
-	p.want = filepath.Join(real, FileName)
+	repo := filepath.Dir(abs)
+	real, err := filepath.EvalSymlinks(filepath.Dir(repo))
+	if err != nil {
+		return nil, err
+	}
+	p.want = filepath.Join(real, filepath.Base(repo), filepath.Base(abs), DirName, FileName)
 	return p, nil
 }
 
@@ -253,6 +265,10 @@ func dsnOf(path string, params ...string) string {
 // openHook and stillHook, when set (by a test), run after the checks before opening and
 // before the checks after opening.
 var openHook, stillHook func()
+
+// placeHook, when set (by a test), runs after the checks with Lstat, before the path
+// SQLite should open is made.
+var placeHook func()
 
 // openChecked opens the checked store p with params, every connection checked with
 // p.still as it is made.

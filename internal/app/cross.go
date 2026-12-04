@@ -133,14 +133,26 @@ type Cross struct {
 	syncing  bool
 	done     int // the running sync's progress
 	total    int
+	// hung are the repositories whose sync has not come back (a sandbox can put a FIFO in
+	// place of a store, and SQLite then waits in open or read for ever): another is not
+	// begun while it is so.
+	hung map[string]bool
+	// peekMax and syncMax bound the wait for one reading and one change's sync.
+	peekMax, syncMax time.Duration
 }
+
+// The waits for a port that does not come back (a store a FIFO was put in place of).
+const (
+	crossPeekWait = 5 * time.Second
+	crossSyncWait = crossSyncOne + 5*time.Second
+)
 
 // NewCross is the cross-repo view on folders, the stores (peeker, syncers) and GitHub
 // (others).
 func NewCross(folders Folders, peeker Peeker, others OthersPRs, syncers Syncers, clock Clock) *Cross {
 	return &Cross{folders: folders, peeker: peeker, others: others, syncers: syncers, clock: clock,
 		last: map[string]readmodel.CrossRepo{}, peeking: map[string]bool{}, tried: map[string]time.Time{},
-		notes: map[string]readmodel.CrossSyncNote{}}
+		notes: map[string]readmodel.CrossSyncNote{}, hung: map[string]bool{}, peekMax: crossPeekWait, syncMax: crossSyncWait}
 }
 
 // Registration is the folder's registration.
@@ -170,33 +182,63 @@ func (c *Cross) Rows(ctx context.Context) ([]readmodel.CrossRepo, Registration, 
 }
 
 // Peek reads one registered repository. A reading of it already running is not doubled:
-// the last reading is given. A reading that fails as busy or out of time gives the last
-// one that worked, marked Stale.
+// the last reading is given. A reading that fails as busy or out of time, or does not
+// come back within peekMax, gives the last one that worked, marked Stale; the reading
+// left behind counts as running until it comes back.
 func (c *Cross) Peek(ctx context.Context, name string) readmodel.CrossRepo {
-	c.mu.Lock()
-	if c.peeking[name] {
-		prev, ok := c.last[name]
-		c.mu.Unlock()
-		if !ok {
-			return readmodel.CrossRepo{Name: name, Status: readmodel.CrossUnreadable, Reason: "読んでいます"}
-		}
-		return prev
-	}
-	c.peeking[name] = true
-	c.mu.Unlock()
-	r, err := c.peeker.Peek(ctx, name)
+	r, err := c.peek(ctx, name)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	delete(c.peeking, name)
 	if err != nil {
 		if prev, ok := c.last[name]; ok {
 			prev.Stale = true
 			return prev
 		}
-		return r
 	}
-	c.last[name] = r
 	return r
+}
+
+// errPeekRunning is a reading of a repository while another of it runs.
+var errPeekRunning = errors.New("読んでいます")
+
+// peek reads name, at most peekMax, keeping what worked as the last reading. The error is
+// a reading not to be trusted to be current (busy, out of time, still running).
+func (c *Cross) peek(ctx context.Context, name string) (readmodel.CrossRepo, error) {
+	unread := func(why string) readmodel.CrossRepo {
+		return readmodel.CrossRepo{Name: name, Status: readmodel.CrossUnreadable, Reason: why}
+	}
+	c.mu.Lock()
+	if c.peeking[name] {
+		c.mu.Unlock()
+		return unread("読んでいます"), errPeekRunning
+	}
+	c.peeking[name] = true
+	c.mu.Unlock()
+	type got struct {
+		r   readmodel.CrossRepo
+		err error
+	}
+	ch := make(chan got, 1)
+	go func() {
+		r, err := c.peeker.Peek(ctx, name)
+		c.mu.Lock()
+		delete(c.peeking, name)
+		if err == nil {
+			c.last[name] = r
+		}
+		c.mu.Unlock()
+		ch <- got{r, err}
+	}()
+	t := time.NewTimer(c.peekMax)
+	defer t.Stop()
+	select {
+	case g := <-ch:
+		return g.r, g.err
+	case <-t.C:
+		return unread("読めません: 時間切れ"), errPeekRunning
+	case <-ctx.Done():
+		return unread("読めません: 時間切れ"), ctx.Err()
+	}
 }
 
 // Candidates are the folders right under the folder that may be registered, those
@@ -447,22 +489,30 @@ func (c *Cross) SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmo
 			skip[t.repo.Name] = true
 			continue
 		}
-		s, closeStore, err := c.syncers.Open(ctx, t.repo.Name, t.repo.GitHub)
-		if err != nil {
-			c.note(t.repo.Name, "", "取り込めません: "+clipReason(err.Error()))
+		now := c.clock.Now()
+		d, ok := c.syncOne(ctx, by, t, force)
+		if !ok {
+			c.note(t.repo.Name, "", "取り込めません: 前の取り込みが戻っていません")
+			skip[t.repo.Name] = true
+			continue
+		}
+		if d.openErr != nil {
+			c.note(t.repo.Name, "", "取り込めません: "+clipReason(d.openErr.Error()))
 			skip[t.repo.Name] = true
 			continue
 		}
 		c.clearNote(t.repo.Name, "")
-		now := c.clock.Now()
 		c.mu.Lock()
 		c.tried[t.repo.Name+"\x00"+t.change] = now
 		c.mu.Unlock()
 		out.Tried++
-		one, cancelOne := context.WithTimeout(ctx, crossSyncOne)
-		res, err := s.SyncPR(one, by, t.change, SyncOptions{Auto: !force, NoPlace: true, ExpectRepo: t.repo.GitHub})
-		cancelOne()
-		closeStore()
+		res, err := d.res, d.err
+		if d.timedOut {
+			// It may still write when it comes back; the repository is left until then.
+			c.note(t.repo.Name, t.change, "取り込めませんでした: 時間切れ")
+			skip[t.repo.Name] = true
+			continue
+		}
 		c.saw(res.GitHubRate)
 		var bo *BackoffError
 		switch {
@@ -496,6 +546,55 @@ func (c *Cross) SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmo
 	return out, nil
 }
 
+// synced is what one change's sync came back with.
+type synced struct {
+	res      readmodel.SyncResult
+	err      error
+	openErr  error // the store could not be opened to sync
+	timedOut bool  // it did not come back within syncMax (it runs on)
+}
+
+// syncOne opens t's store and syncs t's change, waiting at most syncMax: a sync that does
+// not come back is left to run, and its repository counts as hung until it does. false
+// when the repository's last sync has not come back yet.
+func (c *Cross) syncOne(ctx context.Context, by actor.Actor, t target, force bool) (synced, bool) {
+	name := t.repo.Name
+	c.mu.Lock()
+	if c.hung[name] {
+		c.mu.Unlock()
+		return synced{}, false
+	}
+	c.hung[name] = true
+	c.mu.Unlock()
+	one, cancel := context.WithTimeout(ctx, crossSyncOne)
+	ch := make(chan synced, 1)
+	go func() {
+		defer func() {
+			cancel()
+			c.mu.Lock()
+			delete(c.hung, name)
+			c.mu.Unlock()
+		}()
+		s, closeStore, err := c.syncers.Open(one, name, t.repo.GitHub)
+		if err != nil {
+			ch <- synced{openErr: err}
+			return
+		}
+		res, err := s.SyncPR(one, by, t.change, SyncOptions{Auto: !force, NoPlace: true, ExpectRepo: t.repo.GitHub})
+		closeStore()
+		ch <- synced{res: res, err: err}
+	}()
+	w := time.NewTimer(c.syncMax)
+	defer w.Stop()
+	select {
+	case d := <-ch:
+		return d, true
+	case <-w.C:
+		cancel()
+		return synced{timedOut: true}, true
+	}
+}
+
 // targets are the changes to sync this round, in the order to sync them: of each
 // registered repository, its published changes whose pull request is open (or not read
 // yet) and whose last sync is old enough, the longest untried first; the repositories
@@ -515,7 +614,7 @@ func (c *Cross) targets(ctx context.Context, force bool) ([]target, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		repo, err := c.peeker.Peek(ctx, r.Name)
+		repo, err := c.peek(ctx, r.Name)
 		if err != nil || repo.Status != readmodel.CrossOK {
 			continue
 		}

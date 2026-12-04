@@ -322,6 +322,23 @@ func TestReadOnlyRefusesAHugeValue(t *testing.T) {
 	}
 }
 
+// The read-only connection attaches no database (ATTACH would make the file).
+func TestReadOnlyAttachesNothing(t *testing.T) {
+	c := gitDir(t, true)
+	ro, err := OpenReadOnly(bg, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ro.Close()
+	made := filepath.Join(t.TempDir(), "made.db")
+	if _, err := ro.conn.ExecContext(bg, "ATTACH DATABASE ? AS x", made); err == nil {
+		t.Error("attached")
+	}
+	if _, err := os.Lstat(made); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("made %s: %v", made, err)
+	}
+}
+
 func TestOpenExistingWritesAndChecksTriggersAgain(t *testing.T) {
 	c := gitDir(t, true)
 	s, err := OpenExisting(bg, c)
@@ -478,6 +495,44 @@ func TestOpenedFileIsTheCheckedOne(t *testing.T) {
 			}
 			if _, err := os.Lstat(filepath.Join(other, DirName, BackupDir)); !errors.Is(err, os.ErrNotExist) {
 				t.Error("the other store got a copy")
+			}
+		})
+	}
+}
+
+// .git made a link to another repository's .git for the moment it is opened (after the
+// checks, put back before the checks after opening) is found too: the path SQLite says it
+// opened is compared with the checked names, not with their links resolved.
+func TestOpenedGitFolderIsTheCheckedOne(t *testing.T) {
+	for name, open := range map[string]func(c string) error{
+		"read only": func(c string) error { _, err := readSummary(t, c); return err },
+		"existing": func(c string) error {
+			s, err := OpenExisting(bg, c)
+			if err == nil {
+				s.Close()
+			}
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := gitDir(t, true)
+			other := gitDir(t, true)
+			otherSum := sum(t, Path(other))
+			placeHook = func() {
+				os.Rename(c, c+".orig")
+				os.Symlink(other, c)
+			}
+			stillHook = func() {
+				stillHook = nil
+				os.Remove(c)
+				os.Rename(c+".orig", c)
+			}
+			t.Cleanup(func() { placeHook, stillHook = nil, nil })
+			if err := open(c); !errors.Is(err, ErrSwapped) {
+				t.Fatalf("err = %v, want ErrSwapped", err)
+			}
+			if sum(t, Path(other)) != otherSum {
+				t.Error("the other store changed")
 			}
 		})
 	}
