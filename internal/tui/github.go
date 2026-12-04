@@ -556,9 +556,16 @@ func (m *Model) headWords() (string, string) {
 	case h.GitHubOnly() && h.Ahead > 0:
 		return s + " (分かれた)", "手元にも GitHub にも、相手にないコミットがあります。git pull --rebase を次の場所で (手元の修正コミットは trailer で結び直されます):\n  " + where
 	case h.GitHubOnly():
-		n := "いくつか"
+		// The count is known only when GitHub's head is already here; otherwise the
+		// fast-forward's screen lists the commits.
+		n := ""
 		if !h.BehindUnknown {
-			n = itoa(h.Behind) + " つ"
+			n = " " + itoa(h.Behind) + " つ"
+		}
+		if m.opt.FastForward != nil {
+			// When F cannot fast-forward, its screen says why and what to do by hand
+			// (design.md 5.2).
+			return s + " (GitHub が先)", "GitHub に手元にないコミットが" + n + "あります (F で取り込む)"
 		}
 		return s + " (GitHub が先)", "GitHub に手元にないコミットが" + n + "あります。git pull --ff-only を次の場所で:\n  " + where
 	}

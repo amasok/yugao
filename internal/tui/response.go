@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -40,6 +41,7 @@ type respState struct {
 	fixKey  string
 	fixBusy string
 	fixErr  string
+	origin  *readmodel.OriginCode // the code the thread was made on (nil while it is read)
 }
 
 type fixDiffMsg struct {
@@ -53,7 +55,71 @@ type fixDiffMsg struct {
 func (m *Model) openResponse(id string) tea.Cmd {
 	m.resp = respState{id: id, sec: secReply}
 	m.push(scrResponse)
-	return tea.Batch(m.markSeen(id), m.loadFix())
+	return tea.Batch(m.markSeen(id), m.loadFix(), m.loadOrigin())
+}
+
+type originMsg struct {
+	id   string // the thread
+	code readmodel.OriginCode
+	err  error
+}
+
+// loadOrigin reads the code the open thread was made on, at the commit it was made on
+// (design.md 5.3).
+func (m *Model) loadOrigin() tea.Cmd {
+	th := m.findThread(m.resp.id)
+	if th == nil || th.Anchor == nil || m.opt.Query == nil {
+		return nil
+	}
+	id, q := th.ID, m.opt.Query
+	return func() tea.Msg {
+		code, err := q.OriginCode(m.ctx, me, id)
+		return originMsg{id: id, code: code, err: err}
+	}
+}
+
+func (m *Model) gotOrigin(msg originMsg) tea.Cmd {
+	if msg.id != m.resp.id {
+		return nil
+	}
+	if msg.err != nil {
+		m.resp.origin = &readmodel.OriginCode{Missing: "元の位置のコードを読めませんでした: " + termsafe.String(msg.err.Error())}
+		return nil
+	}
+	code := msg.code
+	m.resp.origin = &code
+	return nil
+}
+
+// originLines are the code above the review: the lines at the commit the thread was made
+// on, each a fix here changed marked (design.md 5.3).
+func (m *Model) originLines(w int) []string {
+	o := m.resp.origin
+	if o == nil {
+		return []string{stDim.Render("   (元の位置のコードを読んでいます…)")}
+	}
+	if o.Missing != "" {
+		return []string{stDim.Render(cut("   ("+o.Missing+")", w-1))}
+	}
+	// The mark keeps its place on a narrow screen: the code is cut, not the mark.
+	const changed = "(手元の修正で変わった行)"
+	cw := ansi.StringWidth(changed)
+	var out []string
+	for _, l := range o.Lines {
+		mark := "  "
+		if l.Target {
+			mark = "▌ "
+		}
+		text := mark + fmtNum(l.N) + " " + expandTabs(l.Text)
+		if l.Changed {
+			text = cut(text, w-cw-4)
+			text = text + strings.Repeat(" ", max(w-2-cw-ansi.StringWidth(text), 1)) + stWarn.Render(changed)
+		} else {
+			text = cut(text, w-2)
+		}
+		out = append(out, " "+text)
+	}
+	return out
 }
 
 // markSeen marks a GitHub thread's new comments seen (opening its response screen).
@@ -243,6 +309,8 @@ func holdWord(g *readmodel.ThreadGitHub) string {
 		return "自動 (bot だけなので渡さない)"
 	case "outsider":
 		return "自動 (外部の人だけなので渡さない)"
+	case "own":
+		return "自動 (ほかの人のコメントがないので渡さない)"
 	}
 	return "自動"
 }
@@ -275,12 +343,8 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 	gh, local := ghComments(th)
 
 	head(secReview, "指摘 (GitHub)")
-	if !conv {
-		if code := m.codeLines(th, w); len(code) > 0 {
-			out = append(out, code...)
-		} else if th.Anchor != nil {
-			out = append(out, stDim.Render("   (この位置の行は今の差分にありません)"))
-		}
+	if !conv && th.Anchor != nil {
+		out = append(out, m.originLines(w)...)
 	}
 	for _, c := range gh {
 		h := who(c)
@@ -468,7 +532,7 @@ func (m *Model) step(d int) tea.Cmd {
 		}
 		sec := m.resp.sec
 		m.resp = respState{id: gh[j].ID, sec: sec}
-		return tea.Batch(m.markSeen(gh[j].ID), m.loadFix())
+		return tea.Batch(m.markSeen(gh[j].ID), m.loadFix(), m.loadOrigin())
 	}
 	return nil
 }

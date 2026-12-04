@@ -478,6 +478,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotFFPrep(msg)
 	case fixDiffMsg:
 		return m, m.gotFixDiff(msg)
+	case originMsg:
+		return m, m.gotOrigin(msg)
 	case ffDoneMsg:
 		return m, m.gotFFDone(msg)
 	case pubDiffMsg:

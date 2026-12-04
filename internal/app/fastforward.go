@@ -195,7 +195,7 @@ func (f *FastForward) loadFF(ctx context.Context, id string) (review.Change, rev
 			return err
 		}
 		if s.blocking || s.unfinished() {
-			return ErrUnfinished
+			return unfinishedErr(s, " F で取り込んでください")
 		}
 		return nil
 	})

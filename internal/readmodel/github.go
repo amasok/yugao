@@ -114,6 +114,24 @@ func FromSnapshot(s review.PRSnapshot, url string, notHanded int) *PRState {
 	return out
 }
 
+// OriginCode is the code a thread was made on, as it was at the commit it was made on
+// (design.md 5.3: the lines above the review on the response screen). The texts went
+// through termsafe.Visible.
+type OriginCode struct {
+	// Missing is why there are no lines ("" when there are).
+	Missing string       `json:"missing,omitempty"`
+	Lines   []OriginLine `json:"lines"`
+}
+
+// OriginLine is one line of OriginCode.
+type OriginLine struct {
+	N      int    `json:"n"`
+	Text   string `json:"text"`
+	Target bool   `json:"target"` // a line the thread points at (not one of the lines before)
+	// Changed: a commit here since the thread's commit changed or removed the line (a fix).
+	Changed bool `json:"changed"`
+}
+
 // GHBoard is the pull request's side of a change in the TUI's list.
 type GHBoard struct {
 	State          string `json:"state,omitempty"` // OPEN, CLOSED, MERGED ("" before the first sync)
