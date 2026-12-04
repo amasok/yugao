@@ -2,7 +2,7 @@
 
 - 状態: 採用 (Issue #15。design.md 13 章の決めることは利用者が答えた。本物の GitHub で検索が受け付けられることは確かめたが、`review-requested:@me` が実際のチームへの依頼を含むかと、`read:org` のないトークンでの動きは確かめていない。`docs/requirements.md` の「未確認」)
 - 日付: 2026-12-05
-- 関係: [ADR 0100](0100-local-first-approval-gate.md)・[0106](0106-local-store.md)・[0110](0110-fast-forward-without-repo-commands.md)、design (`openspec/changes/cross-repo-view/design.md`)
+- 関係: [ADR 0100](0100-local-first-approval-gate.md)・[0106](0106-local-store.md)・[0110](0110-fast-forward-without-repo-commands.md)、design (`openspec/changes/archive/2026-12-05-cross-repo-view/design.md`)
 
 ## 背景
 
