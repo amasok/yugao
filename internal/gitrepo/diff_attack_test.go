@@ -130,9 +130,12 @@ func TestAttackOddPathsMatchGit(t *testing.T) {
 			r.Write("a-"+n, "added\n")
 			r.Write("m-"+n, "1\n2\nthree\n4\n5\n")
 			r.Git("rm", "-q", "--", "d-"+n)
-			// The new name stays in the same directory: "R-x b/" would be a new directory
-			// on a case-sensitive file system (Linux), which git mv does not make.
-			r.Git("mv", "--", "r-"+n, "r-"+n+"-new")
+			// git mv does not make the new name's directory: "R-x b/" is a new one on a
+			// case-sensitive file system (Linux), the existing "r-x b/" on macOS.
+			if err := os.MkdirAll(filepath.Join(r.Dir, filepath.Dir("R-"+n+"-new")), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			r.Git("mv", "--", "r-"+n, "R-"+n+"-new")
 			head := r.Commit("change")
 			repo, _ := Open(ctx, r.Dir)
 			files, err := repo.Diff(ctx, base, head)
