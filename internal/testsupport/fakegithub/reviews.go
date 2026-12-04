@@ -65,6 +65,7 @@ type Thread struct {
 type Comment struct {
 	ID, URL, Body string
 	Author        string
+	AuthorID      string // the author's node id ("U_" + Author by default)
 	AuthorType    string
 	Association   string
 	CreatedAt     time.Time

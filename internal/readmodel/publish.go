@@ -181,6 +181,7 @@ func clipRunes(s string, n int) string {
 // PublishOp is one operation of a change's latest approval, as the overview shows it.
 type PublishOp struct {
 	ID       string `json:"id"`
+	Approval string `json:"approval_kind"` // publish_pr, respond_pr
 	Kind     string `json:"kind"`
 	State    string `json:"state"`
 	Verify   bool   `json:"verify"`
@@ -196,7 +197,11 @@ type PublishOp struct {
 func FromOps(ops []outbox.Op) []PublishOp {
 	out := make([]PublishOp, 0, len(ops))
 	for _, o := range ops {
-		p := PublishOp{ID: o.ID, Kind: string(o.Kind), State: string(o.State), Verify: o.Verify, Attempts: o.Attempts,
+		ak := o.ApprovalKind
+		if ak == "" {
+			ak = outbox.ApprovalPublish
+		}
+		p := PublishOp{ID: o.ID, Approval: string(ak), Kind: string(o.Kind), State: string(o.State), Verify: o.Verify, Attempts: o.Attempts,
 			Message: termsafe.String(o.Result.Message), Warning: termsafe.String(o.Result.Warning),
 			PRNumber: o.Result.Number, PRURL: termsafe.String(o.Result.URL)}
 		if o.Create != nil {
@@ -215,4 +220,7 @@ type SendResult struct {
 	PRFound  bool   `json:"pr_found,omitempty"` // the pull request was found and linked (an earlier send made it), not made now
 	Stopped  string `json:"stopped,omitempty"`  // why an operation did not go on (held, failed, waiting)
 	Busy     bool   `json:"busy,omitempty"`     // another process was sending
+	// Responded are the changes whose approval to respond was sent through (the TUI syncs
+	// them at once).
+	Responded []string `json:"responded,omitempty"`
 }

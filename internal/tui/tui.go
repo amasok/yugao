@@ -71,6 +71,7 @@ const (
 	scrPublish     // the confirmation screen (design.md 3.7)
 	scrFastForward // the fast-forward's screen (design.md 5.7)
 	scrResponse    // a GitHub thread's response screen (design.md 5.3)
+	scrSend        // the screen to send the replies (design.md 5.4)
 )
 
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
@@ -114,9 +115,10 @@ type Model struct {
 	resp  respState         // the response screen (response.go)
 	paste map[string]string // change id → the line to paste to the agent after a hand-off
 
-	pub     *pubState // the confirmation screen
-	ff      *ffState  // the fast-forward's screen
-	sending bool      // the outbox is being sent
+	pub     *pubState  // the confirmation screen
+	snd     *sendState // the screen to send the replies (respond.go)
+	ff      *ffState   // the fast-forward's screen
+	sending bool       // the outbox is being sent
 	input   *inputState
 	confirm *confirmState
 	help    bool
@@ -455,6 +457,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotApproved(msg)
 	case sendMsg:
 		return m, m.gotSend(msg)
+	case respPrepMsg:
+		return m, m.gotRespPrep(msg)
+	case respApprovedMsg:
+		return m, m.gotRespApproved(msg)
+	case respDiffMsg:
+		m.gotRespDiff(msg)
+		return m, nil
 	case ffPrepMsg:
 		return m, m.gotFFPrep(msg)
 	case fixDiffMsg:
@@ -572,6 +581,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.fastForwardKey(s)
 	case scrResponse:
 		return m.responseKey(s)
+	case scrSend:
+		return m.sendKey(s)
 	}
 	return nil
 }

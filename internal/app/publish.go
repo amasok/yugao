@@ -32,6 +32,7 @@ type Remote interface {
 	Find(ctx context.Context, o outbox.Op, tokens []string, firstSent time.Time) outbox.Lookup
 	// Now is GitHub's time now (first_sent_at).
 	Now() time.Time
+	RespondRemote
 }
 
 // PublishGit is what publishing reads of git besides Git (gitrepo.Repo).
@@ -99,6 +100,7 @@ type Publish struct {
 	signer Signer
 	linker LinkSigner // signs the link to a pull request a create made (nil: none)
 	home   string     // the user's home folder, shown as ~
+	sync   *Sync      // reads the pull request for the screen to respond (nil: none)
 }
 
 // WithHome makes the confirmation screen show paths under home as ~.
@@ -707,6 +709,12 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 		}
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 	}
+	if o.ApprovalKind == outbox.ApprovalRespond {
+		return p.sendRespond(ctx, o, approval, s, c, m, res)
+	}
+	if o.ApprovalKind != outbox.ApprovalPublish && o.ApprovalKind != "" {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の承認です"}, res)
+	}
 
 	// A create that may have been made is looked for before anything else: a pull request
 	// yugao made is never lost, even when what was approved changed since.
@@ -749,36 +757,8 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 			Message: termsafe.String("GitHub のアカウントが承認したときと違います (@" + o.Viewer.Login + " → @" + viewer.Login + ")")}, res)
 	}
 
-	// Sending: recorded first, so that a process that ends now leaves it to be looked for.
-	// What is sent is o, whose signature was checked; the row read again here gives only
-	// its state, and must be what was checked (it may have been written meanwhile, while
-	// git was read and GitHub asked).
-	sentAt := p.remote.Now()
-	if err := p.store.Update(ctx, func(tx Tx) error {
-		cur, err := tx.Op(o.ID)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(outbox.SignedMessage(cur), outbox.SignedMessage(o)) || cur.Signature != o.Signature {
-			return outbox.ErrBadSignature
-		}
-		if err := cur.BeginSend(p.now()); err != nil {
-			return err
-		}
-		if cur.Kind == outbox.KindCreatePR {
-			cur.SentFirst(sentAt)
-		}
-		o.State, o.Verify, o.Attempts, o.FirstSentAt, o.Result, o.UpdatedAt =
-			cur.State, cur.Verify, cur.Attempts, cur.FirstSentAt, cur.Result, cur.UpdatedAt
-		return tx.UpdateOp(o)
-	}); err != nil {
-		switch {
-		case errors.Is(err, outbox.ErrNotPending):
-			return false, "", nil // discarded meanwhile
-		case errors.Is(err, outbox.ErrBadSignature):
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrBadSignature.Error()}, res)
-		}
-		return false, "", err
+	if handled, done, msg, err := p.begin(ctx, &o, o.Kind == outbox.KindCreatePR, res); handled {
+		return done, msg, err
 	}
 	var r outbox.Report
 	switch o.Kind {
@@ -792,10 +772,48 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	return p.finish(ctx, o, r, res)
 }
 
+// begin records o as being sent, first, so that a process that ends now leaves it to be
+// looked for (first: and when it was first sent, GitHub's time). What is sent is o, whose
+// signature was checked; the row read again here gives only its state, and must be what
+// was checked (it may have been written meanwhile, while git was read and GitHub asked).
+// handled: o is not to be sent, and done, msg and err are what sendOne returns.
+func (p *Publish) begin(ctx context.Context, o *outbox.Op, first bool, res *readmodel.SendResult) (handled, done bool, msg string, err error) {
+	sentAt := p.remote.Now()
+	if err := p.store.Update(ctx, func(tx Tx) error {
+		cur, err := tx.Op(o.ID)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(outbox.SignedMessage(cur), outbox.SignedMessage(*o)) || cur.Signature != o.Signature {
+			return outbox.ErrBadSignature
+		}
+		if err := cur.BeginSend(p.now()); err != nil {
+			return err
+		}
+		if first {
+			cur.SentFirst(sentAt)
+		}
+		o.State, o.Verify, o.Attempts, o.FirstSentAt, o.Result, o.UpdatedAt =
+			cur.State, cur.Verify, cur.Attempts, cur.FirstSentAt, cur.Result, cur.UpdatedAt
+		return tx.UpdateOp(*o)
+	}); err != nil {
+		switch {
+		case errors.Is(err, outbox.ErrNotPending):
+			return true, false, "", nil // discarded meanwhile
+		case errors.Is(err, outbox.ErrBadSignature):
+			done, msg, err := p.finish(ctx, *o, outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrBadSignature.Error()}, res)
+			return true, done, msg, err
+		}
+		return true, false, "", err
+	}
+	return false, false, "", nil
+}
+
 // finish records what came of o, and links the change to the pull request a create made,
 // in the same transaction.
 func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *readmodel.SendResult) (bool, string, error) {
 	now := p.now()
+	through := false // the whole approval to respond is done
 	err := p.store.Update(ctx, func(tx Tx) error {
 		cur, err := tx.Op(o.ID)
 		if err != nil {
@@ -809,6 +827,16 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 		}
 		if err := tx.UpdateOp(cur); err != nil {
 			return err
+		}
+		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalRespond {
+			// What was sent is o's payload, whose signature was checked.
+			o.State, o.Result = cur.State, cur.Result
+			if err := p.recordRespond(ctx, tx, o, true, now); err != nil {
+				return err
+			}
+			if through, err = approvalDone(tx, cur.ApprovalID); err != nil {
+				return err
+			}
 		}
 		if cur.State == outbox.Done && cur.Kind == outbox.KindCreatePR {
 			if err := tx.SetPublished(cur.ChangeID, r.Result.Number, r.Result.NodeID, r.Result.URL, now); err != nil {
@@ -826,6 +854,10 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 	}
 	if o.State == outbox.Done {
 		res.Sent++
+		if through {
+			_ = p.signer.Revoke(o.ApprovalID)
+			res.Responded = append(res.Responded, o.ChangeID)
+		}
 		if o.Kind == outbox.KindCreatePR {
 			// The approval is through: none of it is to be sent again. Failing to note it
 			// leaves only what the store's states guard.

@@ -34,6 +34,8 @@ type Sender struct {
 	cached *github.Client
 	date   time.Time // GitHub's time of the last answer that had one
 	at     time.Time // this computer's (monotonic) time of that answer
+	gap    time.Duration
+	wrote  time.Time // when GitHub was last written to (respond.go)
 }
 
 // Option changes a Sender.
@@ -47,7 +49,7 @@ func WithClient(newClient func(ctx context.Context) (*github.Client, error)) Opt
 
 // New is a Sender for repo.
 func New(repo *gitrepo.Repo, opts ...Option) *Sender {
-	s := &Sender{repo: repo, client: ghClient}
+	s := &Sender{repo: repo, client: ghClient, gap: time.Second}
 	for _, o := range opts {
 		o(s)
 	}

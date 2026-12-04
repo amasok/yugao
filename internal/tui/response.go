@@ -174,6 +174,12 @@ func hiddenHTML(s string) bool { return strings.Contains(s, "<!--") }
 
 const hiddenWarn = "⚠ GitHub では見えない文 (HTML のコメント) を含む"
 
+// hiddenPartsWarn is the mark of a reply with parts GitHub does not show, or images it
+// fetches from elsewhere (design.md 5.4).
+func hiddenPartsWarn(parts []string) string {
+	return "⚠ GitHub では見えない部分・外の画像を含む (" + strings.Join(parts, "、") + ")"
+}
+
 // respHeader is the response screen's heading: the pull request, the first writer, the
 // place, where the thread is among GitHub's and its state.
 func (m *Model) respHeader(th readmodel.Thread) string {
@@ -328,8 +334,8 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 	}
 	head(secReply, title)
 	if r != nil {
-		if hiddenHTML(r.Body) {
-			out = append(out, stWarn.Render(cut("   "+hiddenWarn, w-1)))
+		if parts := review.HiddenParts(r.Body); len(parts) > 0 {
+			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(parts), w-1)))
 		}
 		out = append(out, m.mdLines(r.Body, "   ", w-1, raw)...)
 		for _, f := range th.FixCommits {

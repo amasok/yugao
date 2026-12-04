@@ -491,8 +491,10 @@ func (r *Review) HandOff(ctx context.Context, by actor.Actor, changeRef string) 
 			// the user's n, or for having only bots' and outsiders' comments): a local
 			// question on a held thread hands the question alone (design.md 4.2, 4.3).
 			side := v.side(th.ID)
+			// Within a handed thread, a comment of a bot or of someone who is not the
+			// repository's goes only when the user gave the thread explicitly (#18).
 			if th.IsGitHub() && !review.Held(th, cms, side.Viewer) && (sent || review.NeedsAgent(th, cms, side)) {
-				if err := tx.ShowGitHubComments(th.ID); err != nil {
+				if err := tx.ShowGitHubComments(th.ID, review.HandedComments(th, cms, side.Viewer)); err != nil {
 					return err
 				}
 			}

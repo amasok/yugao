@@ -1,0 +1,431 @@
+package outbox
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+)
+
+// The approval to respond to a published change's review (openspec/changes/review-response
+// design.md 5.4, 6 章): a push when the local head is ahead of GitHub's, then replies to
+// the review threads, a comment on the pull request (the conversation's reply), resolves
+// and a review request, in that order. Each operation has its own fingerprint: what the
+// whole approval may not change, and what is its own (6.2).
+
+// Reviewer is one person asked to review again.
+type Reviewer struct {
+	ID    string `json:"id"`
+	Login string `json:"login"`
+}
+
+// RespondPayload is what one operation of an approval to respond sends, with the values of
+// the whole approval (design.md 6.2). The pull request, the thread's node id and the
+// reviewers are GitHub's as the confirmation screen read them when it opened, not the
+// store's copy.
+type RespondPayload struct {
+	Owner     string `json:"owner"`
+	Name      string `json:"name"`
+	Number    int    `json:"number"`
+	PRNodeID  string `json:"pr_node_id"`
+	PushURL   string `json:"push_url"`
+	Remote    string `json:"remote"`
+	Branch    string `json:"branch"`     // the head branch
+	HeadOID   string `json:"head_oid"`   // the local head approved
+	GitHubOID string `json:"github_oid"` // GitHub's head when approved
+	Push      bool   `json:"push"`       // the approval pushes HeadOID first
+	PushRuns  string `json:"push_runs,omitempty"`
+
+	// The operation's own.
+	ThreadNodeID string     `json:"thread_node_id,omitempty"` // reply_thread, resolve_thread
+	ReplyID      string     `json:"reply_id,omitempty"`       // reply_thread, comment_pr: the draft
+	Body         string     `json:"body,omitempty"`           // reply_thread, comment_pr: what is sent, but the marker
+	Reviewers    []Reviewer `json:"reviewers,omitempty"`      // request_reviews
+}
+
+// PushPayload is the push of an approval to respond.
+func (p RespondPayload) PushPayload() PushPayload {
+	return PushPayload{PushURL: p.PushURL, Remote: p.Remote, Branch: p.Branch, OID: p.HeadOID, PushRuns: p.PushRuns}
+}
+
+// whole are the values the whole approval may not change.
+func (p RespondPayload) whole(viewerID string) []any {
+	runs := ""
+	if p.Push {
+		runs = p.PushRuns
+	}
+	return []any{"respond_pr", strings.ToLower(p.Owner), strings.ToLower(p.Name), p.Number, p.PRNodeID, p.PushURL,
+		p.Branch, p.HeadOID, p.GitHubOID, p.Push, runs, viewerID}
+}
+
+// own are the operation's own values.
+func (p RespondPayload) own(k Kind) []any {
+	switch k {
+	case KindReply:
+		return []any{string(k), p.ThreadNodeID, p.ReplyID, p.Body}
+	case KindComment:
+		return []any{string(k), p.ReplyID, p.Body}
+	case KindResolve:
+		return []any{string(k), p.ThreadNodeID}
+	case KindRequest:
+		rs := make([]any, 0, len(p.Reviewers))
+		for _, r := range p.Reviewers {
+			rs = append(rs, []any{r.ID, r.Login})
+		}
+		return []any{string(k), rs}
+	}
+	return []any{string(k)}
+}
+
+// RespondDigest is the fingerprint of an operation of kind k of an approval to respond: the
+// SHA-256 of the whole approval's values and the operation's own, in a fixed order.
+func RespondDigest(k Kind, p RespondPayload, viewerID string) string {
+	b, err := json.Marshal([]any{p.whole(viewerID), p.own(k)})
+	if err != nil {
+		panic("outbox: " + err.Error())
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// RespondChanges are what differs from approved a to now b, in words.
+func RespondChanges(k Kind, a, b RespondPayload) []string {
+	var out []string
+	if !strings.EqualFold(a.Owner, b.Owner) || !strings.EqualFold(a.Name, b.Name) || a.Number != b.Number || a.PRNodeID != b.PRNodeID {
+		out = append(out, "PR")
+	}
+	if a.PushURL != b.PushURL {
+		out = append(out, "push 先")
+	}
+	if a.Branch != b.Branch || a.HeadOID != b.HeadOID {
+		out = append(out, "手元の head が "+Short(a.HeadOID)+" → "+Short(b.HeadOID))
+	}
+	if a.GitHubOID != b.GitHubOID {
+		out = append(out, "GitHub の head が "+Short(a.GitHubOID)+" → "+Short(b.GitHubOID))
+	}
+	if a.Push != b.Push || (a.Push && a.PushRuns != b.PushRuns) {
+		out = append(out, "push のときに動くもの")
+	}
+	switch k {
+	case KindReply, KindComment:
+		if a.ThreadNodeID != b.ThreadNodeID {
+			out = append(out, "送り先のスレッド")
+		}
+		if a.ReplyID != b.ReplyID || a.Body != b.Body {
+			out = append(out, "返信の本文")
+		}
+	case KindResolve:
+		if a.ThreadNodeID != b.ThreadNodeID {
+			out = append(out, "解決するスレッド")
+		}
+	case KindRequest:
+		if fmt.Sprint(a.Reviewers) != fmt.Sprint(b.Reviewers) {
+			out = append(out, "レビューを頼む人")
+		}
+	}
+	return out
+}
+
+// signedV2 is the signed message of an operation of an approval other than publish_pr
+// (design.md 6.2).
+func signedV2(o Op) []byte {
+	var payload any = o.Respond
+	b, err := json.Marshal([]any{"yugao-approval-v2", string(o.ApprovalKind), o.ID, o.ApprovalID, o.ChangeID, o.Seq,
+		string(o.Kind), o.Target, o.Marker, string(o.ApprovedBy), o.ApprovedAt.UTC().UnixNano(), o.Digest, o.Viewer.ID,
+		o.Viewer.Login, payload})
+	if err != nil {
+		panic("outbox: " + err.Error())
+	}
+	return b
+}
+
+// MaxRespondOps is how many operations one approval to respond may send besides its push
+// (ADR 0103 の 6).
+const MaxRespondOps = 20
+
+// MaxFixLinks is how many links to fix commits one reply gets (design.md 8 章).
+const MaxFixLinks = 10
+
+// MaxSentBody is the most a reply or a comment may be on GitHub (6.3).
+const MaxSentBody = 65536
+
+var (
+	// ErrTooManyOps is an approval of more operations than MaxRespondOps.
+	ErrTooManyOps = fmt.Errorf("一度に送れるのは %d までです。いくつか外してください", MaxRespondOps)
+	// ErrBodyTooLong is a reply longer than GitHub takes, the links and the marker counted.
+	ErrBodyTooLong = fmt.Errorf("返信が長すぎます (印と修正コミットのリンクを足して %d 文字まで)", MaxSentBody)
+	// ErrNothingToSend is an approval with nothing to send.
+	ErrNothingToSend = fmt.Errorf("送るものがありません")
+)
+
+// CommitURL is the URL of commit oid in pull request number of owner/name, made by yugao
+// from the signed link and the oid (design.md 6.3, 決めたこと 4).
+func CommitURL(owner, name string, number int, oid string) string {
+	return fmt.Sprintf("https://github.com/%s/%s/pull/%d/commits/%s", owner, name, number, oid)
+}
+
+// ReplyBody is what a reply sends but its marker (design.md 6.3): the draft without what
+// reads as a marker, then a line "Fixed in [short](url)" for each fix commit (at most
+// MaxFixLinks; their oids are whole and checked by the caller).
+func ReplyBody(draft, owner, name string, number int, fixes []string) string {
+	b := strings.TrimRight(StripMarkers(draft), " \t\r\n")
+	if len(fixes) > MaxFixLinks {
+		fixes = fixes[:MaxFixLinks]
+	}
+	var links []string
+	for _, oid := range fixes {
+		links = append(links, "Fixed in ["+Short(oid)+"]("+CommitURL(owner, name, number, oid)+")")
+	}
+	if len(links) == 0 {
+		return b
+	}
+	if b == "" {
+		return strings.Join(links, "\n")
+	}
+	return b + "\n\n" + strings.Join(links, "\n")
+}
+
+// CheckSent reports whether body with a marker fits on GitHub (counted in bytes, which are
+// never fewer than characters) and is text.
+func CheckSent(body string) error {
+	if !utf8.ValidString(body) || len(body)+len(Marker(strings.Repeat("x", TokenLen)))+2 > MaxSentBody {
+		return ErrBodyTooLong
+	}
+	return nil
+}
+
+// RespondOp is one operation an approval to respond is to have, before ids are given.
+type RespondOp struct {
+	Kind   Kind
+	Target string // the thread's id here (reply, comment, resolve)
+	ID     string // the operation's id
+	Token  string // the marker's token (reply, comment)
+	// ThreadNodeID, ReplyID, Body and Reviewers are the operation's own payload.
+	ThreadNodeID string
+	ReplyID      string
+	Body         string
+	Reviewers    []Reviewer
+}
+
+// RespondApproval is what NewRespondApproval needs.
+type RespondApproval struct {
+	ChangeID   string
+	ApprovalID string
+	By         actor.Actor
+	At         time.Time
+	Viewer     Viewer
+	Whole      RespondPayload // the whole approval's values (Push: PushID is used)
+	PushID     string
+	Ops        []RespondOp // in any order: they are put in the order they are sent
+}
+
+// sendOrder is where each kind goes in an approval to respond (design.md 6.1).
+func sendOrder(k Kind) int {
+	switch k {
+	case KindPush:
+		return 0
+	case KindReply:
+		return 1
+	case KindComment:
+		return 2
+	case KindResolve:
+		return 3
+	case KindRequest:
+		return 4
+	}
+	return 5
+}
+
+// NewRespondApproval is the operations of an approval to respond, pending, in the order
+// they are sent (design.md 6.1): the push (when Whole.Push), the replies, the comment, the
+// resolves, the review request. Only the user approves (ADR 0101).
+func NewRespondApproval(a RespondApproval) ([]Op, error) {
+	if err := actor.Check(a.By, actor.OpApproveRespond); err != nil {
+		return nil, err
+	}
+	if len(a.Ops) > MaxRespondOps {
+		return nil, ErrTooManyOps
+	}
+	if len(a.Ops) == 0 && !a.Whole.Push {
+		return nil, ErrNothingToSend
+	}
+	order := make([]RespondOp, len(a.Ops))
+	copy(order, a.Ops)
+	// Stable by kind: the replies keep the order given.
+	for i := 1; i < len(order); i++ {
+		for j := i; j > 0 && sendOrder(order[j].Kind) < sendOrder(order[j-1].Kind); j-- {
+			order[j], order[j-1] = order[j-1], order[j]
+		}
+	}
+	whole := a.Whole
+	whole.ThreadNodeID, whole.ReplyID, whole.Body, whole.Reviewers = "", "", "", nil
+	if !whole.Push {
+		whole.PushRuns = ""
+	}
+	base := Op{ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, ApprovalKind: ApprovalRespond, ApprovedBy: a.By,
+		ApprovedAt: a.At, Viewer: a.Viewer, State: Pending, CreatedAt: a.At, UpdatedAt: a.At}
+	var out []Op
+	seq := 0
+	if whole.Push {
+		seq++
+		o := base
+		p := whole
+		o.ID, o.Seq, o.Kind, o.Respond = a.PushID, seq, KindPush, &p
+		o.Digest = RespondDigest(KindPush, p, a.Viewer.ID)
+		out = append(out, o)
+	}
+	comments := 0
+	for _, r := range order {
+		if !KindOf(ApprovalRespond, r.Kind) || r.Kind == KindPush {
+			return nil, fmt.Errorf("outbox: an operation of kind %q to respond", r.Kind)
+		}
+		p := whole
+		switch r.Kind {
+		case KindReply, KindComment:
+			if !ValidToken(r.Token) {
+				return nil, ErrBadToken
+			}
+			if err := CheckSent(r.Body); err != nil {
+				return nil, err
+			}
+			p.ReplyID, p.Body = r.ReplyID, r.Body
+			if r.Kind == KindReply {
+				p.ThreadNodeID = r.ThreadNodeID
+			} else if comments++; comments > 1 {
+				return nil, fmt.Errorf("outbox: two comments on the pull request in one approval")
+			}
+		case KindResolve:
+			p.ThreadNodeID = r.ThreadNodeID
+		case KindRequest:
+			p.Reviewers = append([]Reviewer(nil), r.Reviewers...)
+		}
+		seq++
+		o := base
+		o.ID, o.Seq, o.Kind, o.Target, o.Respond = r.ID, seq, r.Kind, r.Target, &p
+		if r.Kind == KindReply || r.Kind == KindComment {
+			o.Marker = r.Token
+		}
+		o.Digest = RespondDigest(r.Kind, p, a.Viewer.ID)
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+// Seen is what a look at a reply's (or a resolve's) target read on GitHub (design.md 6.2,
+// 6.5): where the thread is, whether it can be replied to, and its latest comments.
+type Seen struct {
+	Failed        *Report // the look failed: not reached, or another error
+	Found         bool    // the thread (or the pull request) is there
+	PullRequestID string  // the pull request it is of
+	Open          bool    // the pull request is open and not locked
+	CanReply      bool
+	Resolved      bool
+	Comments      []Posted
+	At            time.Time // GitHub's time of the answer
+}
+
+// Posted is one comment a look for a reply read on GitHub.
+type Posted struct {
+	NodeID    string
+	URL       string
+	AuthorID  string
+	Body      string
+	CreatedAt time.Time
+}
+
+// Verdict is what a look for a reply or a comment says to do (design.md 6.5 の 3).
+type Verdict int
+
+const (
+	SendNow  Verdict = iota // not found, never sent or sent a minute ago or more: send
+	WaitMore                // not found, sent less than a minute ago: next time
+	FoundIt                 // found: done, with Result
+	HoldIt                  // another operation's reply of another body was found: held
+)
+
+// FoundOp is another operation whose marker a look found: it is recorded done.
+type FoundOp struct {
+	Op     Op
+	Result Result
+}
+
+// Collation is what a look for reply o found.
+type Collation struct {
+	Verdict Verdict
+	Result  Result    // FoundIt
+	Others  []FoundOp // the other operations found sent
+}
+
+// ErrSentBefore is why a reply is held when an earlier approval's reply of another body
+// was found on GitHub.
+const ErrSentBefore = "前に送った返信が GitHub に届いていました。内容を確かめて、要るなら承認し直してください"
+
+// Collate looks for reply (or comment) o among comments, read of its thread (or of the
+// pull request), design.md 6.5: only those of o's viewer, whose body ends with the marker
+// of o or of one of others (the change's operations of the same target not done, discarded
+// ones too). now is GitHub's time.
+func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
+	byToken := map[string]Op{}
+	for _, x := range others {
+		if x.ID != o.ID && x.Marker != "" && x.State != Done && x.Target == o.Target && x.ChangeID == o.ChangeID {
+			byToken[x.Marker] = x
+		}
+	}
+	var out Collation
+	var mine *Posted
+	for i := range comments {
+		c := comments[i]
+		if c.AuthorID == "" || c.AuthorID != o.Viewer.ID {
+			continue
+		}
+		tok, ok := MarkerAtEnd(c.Body)
+		if !ok {
+			continue
+		}
+		if tok == o.Marker && mine == nil {
+			mine = &comments[i]
+			continue
+		}
+		if x, ok := byToken[tok]; ok {
+			out.Others = append(out.Others, FoundOp{Op: x, Result: Result{NodeID: c.NodeID, URL: c.URL, At: c.CreatedAt}})
+			delete(byToken, tok)
+		}
+	}
+	switch {
+	case mine != nil:
+		out.Verdict, out.Result = FoundIt, Result{NodeID: mine.NodeID, URL: mine.URL, At: mine.CreatedAt}
+	case len(out.Others) > 0:
+		out.Verdict = HoldIt
+		for _, f := range out.Others {
+			if f.Op.Respond != nil && o.Respond != nil && f.Op.Respond.ReplyID == o.Respond.ReplyID && f.Op.Respond.Body == o.Respond.Body {
+				out.Verdict, out.Result = FoundIt, f.Result
+				break
+			}
+		}
+	case o.FirstSentAt.IsZero() || !now.Before(o.FirstSentAt.Add(ResendAfter)):
+		out.Verdict = SendNow
+	default:
+		out.Verdict = WaitMore
+	}
+	return out
+}
+
+// InFlight reports whether o, an operation sending a reply, keeps its draft from changing
+// (design.md 4.4): pending or sending, or not discarded and to be looked for.
+func InFlight(o Op) bool {
+	if o.Kind != KindReply && o.Kind != KindComment {
+		return false
+	}
+	switch o.State {
+	case Pending, Sending:
+		return true
+	case Done, Discarded:
+		return false
+	}
+	return o.Verify
+}

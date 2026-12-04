@@ -38,6 +38,14 @@ func (m *Model) overviewKeys() string {
 			s += "  T 取り戻す"
 		default:
 			s += "  s 渡す"
+			if m.opt.Publish != nil {
+				switch {
+				case m.stuck():
+					s += "  S 承認し直す  r もう一度  x 捨てる"
+				case !m.unfinishedOutbox():
+					s += "  S 返信を送る"
+				}
+			}
 		}
 		if m.paste[ov.ID] != "" {
 			s += "  c 貼る 1 行を写す"

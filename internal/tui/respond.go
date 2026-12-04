@@ -1,0 +1,424 @@
+package tui
+
+import (
+	"errors"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The screen to send the replies, the resolves and the review request (openspec/changes/
+// review-response design.md 5.4): what the sync it runs when it opens read is kept here, and
+// y approves what it shows. space puts a row in or out (only here: the store's choices stay
+// as they are); the bodies are raw text at first (m draws them).
+
+// sendState is the screen's state.
+type sendState struct {
+	pv       readmodel.RespondPreview
+	sel      int  // the row the cursor is on (rows)
+	off      int  // the scroll
+	busy     bool // approving
+	drawn    bool // m: the bodies drawn as GitHub will show them
+	showDiff bool
+	diff     *readmodel.Diff
+	diffErr  string
+	selLine  int // the line of the cursor's row, to keep it on the screen
+}
+
+type (
+	respPrepMsg struct {
+		id   string
+		pv   readmodel.RespondPreview
+		err  error
+		note string
+	}
+	respApprovedMsg struct {
+		id  string
+		err error
+	}
+	respDiffMsg struct {
+		d   readmodel.Diff
+		err error
+	}
+)
+
+// sendRow is one row the cursor moves over: a reply, a resolve or a reviewer.
+type sendRow struct {
+	kind int // 0 reply, 1 resolve, 2 reviewer
+	i    int
+}
+
+func (s *sendState) rows() []sendRow {
+	var out []sendRow
+	for i := range s.pv.Replies {
+		out = append(out, sendRow{0, i})
+	}
+	for i := range s.pv.Resolves {
+		out = append(out, sendRow{1, i})
+	}
+	for i := range s.pv.Reviewers {
+		out = append(out, sendRow{2, i})
+	}
+	return out
+}
+
+// prepareRespond opens (or reads again) the screen to send of the open change.
+func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
+	if m.opt.Publish == nil || m.ov == nil {
+		return nil
+	}
+	id, p := m.ov.ID, m.opt.Publish
+	m.setStatus("GitHub から取り込んでいます…")
+	return func() tea.Msg {
+		pv, err := p.PrepareRespond(m.ctx, me, id, again)
+		return respPrepMsg{id: id, pv: pv, err: err, note: note}
+	}
+}
+
+func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
+	if msg.id != m.changeID {
+		return nil
+	}
+	if msg.err != nil {
+		if m.cur() == scrSend {
+			m.snd = nil
+			m.pop()
+		}
+		m.setErr(msg.err)
+		return m.reload()
+	}
+	drawn := m.snd != nil && m.snd.drawn
+	m.snd = &sendState{pv: msg.pv, drawn: drawn}
+	if m.cur() != scrSend {
+		m.push(scrSend)
+	}
+	if msg.note != "" {
+		m.setErr(errors.New(msg.note))
+	} else {
+		m.status = ""
+	}
+	return m.reload()
+}
+
+func (m *Model) sendKeys() string {
+	if m.snd == nil {
+		return "esc やめる"
+	}
+	if m.snd.showDiff {
+		return "d 戻る  j/k スクロール  esc やめる"
+	}
+	s := "y 承認して送る  space 入れる / 外す  e 本文を直す"
+	if m.snd.pv.Unreviewed > 0 {
+		s += "  d 未レビューの差分"
+	}
+	return s + "  m 整形 / 生  j/k  esc やめる"
+}
+
+func check(on bool) string {
+	if on {
+		return "[✓]"
+	}
+	return "[ ]"
+}
+
+func (m *Model) sendLines(w int) []string {
+	ss := m.snd
+	pv := ss.pv
+	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
+	out := []string{label("GitHub", "@"+pv.Viewer+" として送る")}
+	if pv.Push {
+		out = append(out, label("push", pv.Head+"  GitHub "+shortOID(pv.GitHubOID)+" → 手元 "+shortOID(pv.LocalOID)+
+			" ("+itoa(len(pv.Commits))+" コミット、fast-forward)"))
+	} else {
+		out = append(out, label("push", "なし (GitHub と手元が同じ "+shortOID(pv.LocalOID)+")"))
+	}
+	if ss.showDiff {
+		return append(out, unreviewedLines(pv.UnreviewedOf, ss.diff, ss.diffErr, w)...)
+	}
+	if pv.Push {
+		out = append(out, rule("push するコミット ("+itoa(len(pv.Commits))+")", w))
+		for _, c := range pv.Commits {
+			if c.Unreviewed {
+				out = append(out, stWarn.Render(cut(" ⚠ "+shortOID(c.OID)+"  "+c.Subject, w-30))+stDim.Render("  ← 最後に頼まれたあとのコミット (未レビュー)"))
+				continue
+			}
+			out = append(out, cut("   "+shortOID(c.OID)+"  "+c.Subject, w))
+		}
+		out = append(out, pushRunLines(pv.PushRuns, pv.MorePushRuns, w)...)
+	}
+	rows := ss.rows()
+	ss.sel = max(min(ss.sel, len(rows)-1), 0)
+	cursor := func(r sendRow, line string) string {
+		if len(rows) > 0 && rows[ss.sel] == r {
+			ss.selLine = len(out)
+			return stCursor.Render(fit("▶"+line[1:], w))
+		}
+		return line
+	}
+	shown := "生の文字で表示 (m で整形)"
+	if ss.drawn {
+		shown = "整形して表示 (m で生の文字)"
+	}
+	out = append(out, rule("返信 ("+itoa(len(pv.Replies))+") ─ "+shown+" ─ space で外す", w))
+	for i, r := range pv.Replies {
+		who := "● あなたの下書き"
+		if r.AuthorKind == "agent" {
+			who = "◆ agent の下書き"
+		}
+		right := "(解決できない)"
+		if r.CanResolve {
+			right = "解決も " + check(r.Resolve)
+		}
+		line := spread(" "+check(r.Selected)+" "+fit(r.Label, 24)+" "+who, right+" ", w)
+		if !r.CanSend {
+			line = stDim.Render(cut(" [-] "+r.Label+"  "+r.Why, w))
+		}
+		out = append(out, cursor(sendRow{0, i}, line))
+		out = append(out, m.mdLines(r.Body, "     ", w, !ss.drawn)...)
+		if len(r.Hidden) > 0 {
+			out = append(out, stWarn.Render(cut("     "+hiddenPartsWarn(r.Hidden), w)))
+		}
+	}
+	if len(pv.Replies) == 0 {
+		out = append(out, stDim.Render("   (なし)"))
+	}
+	if len(pv.Resolves) > 0 {
+		out = append(out, rule("解決だけ ("+itoa(len(pv.Resolves))+")", w))
+		for i, r := range pv.Resolves {
+			line := " " + check(r.Selected) + " " + r.Label
+			if !r.CanSend {
+				line = stDim.Render(" [-] " + r.Label + "  " + r.Why)
+			}
+			out = append(out, cursor(sendRow{1, i}, cut(line, w)))
+		}
+	}
+	if len(pv.Reviewers) > 0 {
+		out = append(out, rule("レビューの再依頼", w))
+		for i, r := range pv.Reviewers {
+			why := ""
+			if r.Left > 0 {
+				why = "  未対応が " + itoa(r.Left) + " 件残るので、初めは選びません"
+			}
+			out = append(out, cursor(sendRow{2, i}, cut(" "+check(r.Selected)+" "+fit(r.Login+" ("+reviewWord(r.State)+")", 28)+why, w)))
+		}
+	}
+	notes := append([]string{}, pv.Warnings...)
+	if pv.Unreviewed > 0 {
+		notes = append(notes, "レビューしていないコミットが "+itoa(pv.Unreviewed)+" 件あります")
+	}
+	if n := pv.Ops(); n > outbox.MaxRespondOps {
+		notes = append(notes, outbox.ErrTooManyOps.Error()+" (いま "+itoa(n)+")")
+	}
+	if len(notes) > 0 {
+		out = append(out, rule("注意", w))
+		for _, n := range notes {
+			out = append(out, wrap(stWarn.Render(n), "   ", w)...)
+		}
+	}
+	return out
+}
+
+func (m *Model) renderSend() string {
+	keys := m.sendKeys()
+	if m.snd == nil {
+		return m.frame("返信を送る", nil, keys)
+	}
+	w := max(m.width, 20)
+	pv := m.snd.pv
+	head := "返信を送る ─ " + pv.Repo + " PR #" + itoa(pv.Number)
+	if pv.Reapprove {
+		head = "承認し直す ─ " + pv.Repo + " PR #" + itoa(pv.Number)
+	}
+	lines := m.sendLines(w)
+	room := m.room(keys)
+	ss := m.snd
+	if ss.selMoved() {
+		if ss.selLine < ss.off {
+			ss.off = ss.selLine
+		} else if ss.selLine >= ss.off+room {
+			ss.off = ss.selLine - room + 1
+		}
+	}
+	ss.off = max(min(ss.off, len(lines)-room), 0)
+	return m.frame(head, lines[ss.off:], keys)
+}
+
+// selMoved: the cursor's row is kept on the screen (always: the scroll follows it, and
+// j/k past the rows scroll).
+func (s *sendState) selMoved() bool { return !s.showDiff }
+
+func (m *Model) sendKey(s string) tea.Cmd {
+	ss := m.snd
+	if ss != nil && ss.busy {
+		return nil
+	}
+	switch s {
+	case "esc", "q":
+		m.snd = nil
+		m.pop()
+		m.setStatus("やめました")
+		return nil
+	}
+	if ss == nil {
+		return nil
+	}
+	rows := ss.rows()
+	switch s {
+	case "j", "down":
+		if ss.showDiff || ss.sel >= len(rows)-1 {
+			ss.off++
+		} else {
+			ss.sel++
+		}
+	case "k", "up":
+		if ss.showDiff || ss.sel == 0 {
+			ss.off = max(ss.off-1, 0)
+		} else {
+			ss.sel--
+		}
+	case "ctrl+d":
+		ss.off += m.room(m.sendKeys()) / 2
+	case "ctrl+u":
+		ss.off = max(ss.off-m.room(m.sendKeys())/2, 0)
+	case "m":
+		ss.drawn = !ss.drawn
+	case "space", " ":
+		if len(rows) == 0 {
+			return nil
+		}
+		switch r := rows[ss.sel]; r.kind {
+		case 0:
+			it := &ss.pv.Replies[r.i]
+			if !it.CanSend {
+				m.setStatus(it.Why)
+				return nil
+			}
+			it.Selected = !it.Selected
+		case 1:
+			it := &ss.pv.Resolves[r.i]
+			if !it.CanSend {
+				m.setStatus(it.Why)
+				return nil
+			}
+			it.Selected = !it.Selected
+		case 2:
+			ss.pv.Reviewers[r.i].Selected = !ss.pv.Reviewers[r.i].Selected
+		}
+	case "e":
+		if len(rows) == 0 || rows[ss.sel].kind != 0 {
+			m.setStatus("直せるのは返信の本文です (返信の行で e)")
+			return nil
+		}
+		it := ss.pv.Replies[rows[ss.sel].i]
+		body := ""
+		if m.ov != nil {
+			for _, th := range m.ov.Threads {
+				if th.ID == it.ThreadID && th.ReplyDraft != nil {
+					body = th.ReplyDraft.Body
+				}
+			}
+		}
+		return m.openInput(inputState{kind: inGHReply, thread: it.ThreadID, title: "返信の下書き (" + it.Label + ")",
+			initial: body, header: "GitHub に送る返信 (承認するまで送りません)"})
+	case "d":
+		if ss.pv.Unreviewed == 0 && !ss.showDiff {
+			m.setStatus("レビューしていないコミットはありません")
+			return nil
+		}
+		ss.showDiff, ss.off = !ss.showDiff, 0
+		if ss.showDiff && ss.diff == nil {
+			id, from, p := ss.pv.ChangeID, ss.pv.UnreviewedOf, m.opt.Publish
+			return func() tea.Msg {
+				d, err := p.UnreviewedDiff(m.ctx, id, from)
+				return respDiffMsg{d: d, err: err}
+			}
+		}
+	case "y":
+		if n := ss.pv.Ops(); n > outbox.MaxRespondOps {
+			m.setErr(outbox.ErrTooManyOps)
+			return nil
+		}
+		if !ss.pv.Push && ss.pv.Ops() == 0 {
+			m.setErr(outbox.ErrNothingToSend)
+			return nil
+		}
+		pv := ss.pv
+		ss.busy = true
+		m.setStatus("承認しています…")
+		p := m.opt.Publish
+		return func() tea.Msg {
+			_, err := p.ApproveRespond(m.ctx, me, pv)
+			return respApprovedMsg{id: pv.ChangeID, err: err}
+		}
+	}
+	return nil
+}
+
+func (m *Model) gotRespApproved(msg respApprovedMsg) tea.Cmd {
+	again := m.snd != nil && m.snd.pv.Reapprove
+	if m.snd != nil {
+		m.snd.busy = false
+	}
+	switch {
+	case errors.Is(msg.err, app.ErrChanged):
+		return m.prepareRespond(again, app.ErrChanged.Error()+"。新しい内容で出し直しました")
+	case msg.err != nil:
+		m.snd = nil
+		if m.cur() == scrSend {
+			m.pop()
+		}
+		m.setErr(msg.err)
+		return m.reload()
+	}
+	m.snd = nil
+	if m.cur() == scrSend {
+		m.pop()
+	}
+	m.setStatus("承認しました。送っています…")
+	return tea.Batch(m.reload(), m.send())
+}
+
+func (m *Model) gotRespDiff(msg respDiffMsg) {
+	if m.snd == nil {
+		return
+	}
+	if msg.err != nil {
+		m.snd.diffErr = termsafe.String(msg.err.Error())
+		return
+	}
+	d := msg.d
+	m.snd.diff = &d
+}
+
+// opName is an operation's name in the progress (design.md 5.4).
+func opName(o readmodel.PublishOp, nth, of int) string {
+	switch o.Kind {
+	case "create_pr":
+		return "PR の作成"
+	case "reply_thread":
+		if of > 1 {
+			return "返信 " + itoa(nth) + "/" + itoa(of)
+		}
+		return "返信"
+	case "comment_pr":
+		return "PR へのコメント"
+	case "resolve_thread":
+		if of > 1 {
+			return "解決 " + itoa(nth) + "/" + itoa(of)
+		}
+		return "解決"
+	case "request_reviews":
+		return "再依頼"
+	}
+	return "push"
+}
+
+// responding reports whether the latest approval responds to the review (not one making
+// the pull request).
+func (m *Model) responding() bool {
+	return m.ov != nil && len(m.ov.Outbox) > 0 && m.ov.Outbox[0].Approval == string(outbox.ApprovalRespond)
+}

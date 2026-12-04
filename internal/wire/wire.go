@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
@@ -42,6 +43,12 @@ type options struct {
 	client func(ctx context.Context) (*github.Client, error)
 	agent  bool
 	links  app.PRLinks
+	sender []ghsync.Option
+}
+
+// WithWriteGap keeps GitHub's writes d apart instead of a second (the tests).
+func WithWriteGap(d time.Duration) Option {
+	return func(o *options) { o.sender = append(o.sender, ghsync.WithWriteGap(d)) }
 }
 
 // WithPRLinks makes the fast-forward read the changes' PR links from links instead of the
@@ -109,9 +116,9 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	q.WithLinkVerifier(checked)
 	rv.WithLinkVerifier(checked)
 	home, _ := os.UserHomeDir()
-	sender := ghsync.New(repo, sopts...)
-	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key)
+	sender := ghsync.New(repo, append(sopts, o.sender...)...)
 	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key)
+	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync)
 	// The fast-forward reads the link only when its signature checks out (design.md 2.5).
 	var links app.PRLinks = s.Sync
 	if o.links != nil {

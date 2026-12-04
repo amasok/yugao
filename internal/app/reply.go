@@ -11,11 +11,6 @@ import (
 // the replies to GitHub drafted here and the user's choices of what reaches GitHub. None
 // of these writes to GitHub: sending is the user's approval, later (stage 3).
 
-// replyInFlight reports whether an operation sending reply r is not finished (design.md
-// 4.4: a reply being sent may not change). The operations that send replies come with
-// stage 3 (the outbox made again, migration 5); before them none can be in flight.
-func replyInFlight(Tx, review.GHReply) (bool, error) { return false, nil }
-
 // githubThread loads the GitHub thread ref names for by on a change whose round trip may go
 // on. An agent may only reach a thread the user handed to it (one with a GitHub comment it
 // may read): another is not found to it (design.md 4.3, 4.4).

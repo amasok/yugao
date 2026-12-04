@@ -113,6 +113,11 @@ func syncable(it readmodel.BoardItem) bool {
 
 // syncChange syncs change id (manual: the user's g, which says what happened).
 func (m *Model) syncChange(id string, manual bool) tea.Cmd {
+	return m.syncWith(id, manual, app.SyncOptions{Auto: !manual})
+}
+
+// syncWith syncs change id with opt.
+func (m *Model) syncWith(id string, manual bool, opt app.SyncOptions) tea.Cmd {
 	m.gh.init()
 	if m.opt.Sync == nil || m.gh.syncing[id] {
 		return nil
@@ -121,7 +126,7 @@ func (m *Model) syncChange(id string, manual bool) tea.Cmd {
 	m.gh.synced[id] = m.opt.Now()
 	s := m.opt.Sync
 	return func() tea.Msg {
-		res, err := s.SyncPR(m.ctx, me, id, app.SyncOptions{Auto: !manual})
+		res, err := s.SyncPR(m.ctx, me, id, opt)
 		return syncMsg{id: id, res: res, err: err, manual: manual}
 	}
 }

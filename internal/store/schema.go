@@ -167,4 +167,44 @@ CREATE INDEX gh_replies_change ON gh_replies(change_id);
 ALTER TABLE threads ADD COLUMN resolve_on_send INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE threads ADD COLUMN hold TEXT NOT NULL DEFAULT 'auto' CHECK (hold IN ('auto','hold','give'));
 ALTER TABLE changes ADD COLUMN closed_by TEXT;`,
+	// 5: the outbox made again for the kinds of operations of the second stage
+	// (openspec/changes/review-response design.md 3.3): SQLite cannot change a CHECK, so the
+	// table is made anew with the approval's kind and the operation's target, and the first
+	// stage's rows are copied as publish_pr with the same values (their signatures stay
+	// v1's). Nothing refers to the outbox, so no foreign key breaks.
+	`CREATE TABLE outbox_v2 (
+  id            TEXT PRIMARY KEY,
+  change_id     TEXT NOT NULL REFERENCES changes(id),
+  approval_id   TEXT NOT NULL,
+  approval_kind TEXT NOT NULL DEFAULT 'publish_pr',
+  seq           INTEGER NOT NULL,
+  kind          TEXT NOT NULL,
+  target        TEXT,
+  payload       TEXT NOT NULL,
+  digest        TEXT NOT NULL,
+  approved_by   TEXT NOT NULL CHECK (approved_by = 'user:tui'),
+  approved_at   TEXT NOT NULL,
+  viewer_id     TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('pending','sending','done','failed','held','discarded')),
+  verify        INTEGER NOT NULL DEFAULT 0,
+  marker        TEXT,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  first_sent_at TEXT,
+  result        TEXT,
+  signature     TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE (approval_id, seq),
+  CHECK ((approval_kind = 'publish_pr' AND kind IN ('push_branch','create_pr'))
+      OR (approval_kind = 'respond_pr' AND kind IN ('push_branch','reply_thread','comment_pr','resolve_thread','request_reviews'))
+      OR (approval_kind = 'merge_pr'   AND kind = 'merge_pr'))
+);
+INSERT INTO outbox_v2 (id, change_id, approval_id, approval_kind, seq, kind, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at)
+SELECT id, change_id, approval_id, 'publish_pr', seq, kind, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at
+FROM outbox;
+DROP TABLE outbox;
+ALTER TABLE outbox_v2 RENAME TO outbox;
+CREATE INDEX outbox_change ON outbox(change_id, state);
+CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;`,
 }

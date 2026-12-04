@@ -121,13 +121,16 @@ const (
 	// OpPickReply is the user's choices of what reaches GitHub: putting a reply in what to
 	// send, resolving on sending, holding a thread from the agent, removing a reply.
 	OpPickReply Op = "pick_reply"
+	// OpApproveRespond approves sending replies, comments, resolves and review requests to
+	// GitHub (openspec/changes/review-response design.md 5.4, 6 章).
+	OpApproveRespond Op = "approve_respond"
 )
 
 // Ops are all the operations, for the tests of the table.
 var Ops = []Op{
 	OpStartReview, OpUpdateDescription, OpComment, OpEditDraft, OpDeleteDraft, OpMarkAddressed,
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
-	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply,
+	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -154,6 +157,7 @@ var table = map[Op][]Kind{
 	OpFastForward:       {KindUser},
 	OpDraftReply:        {KindUser, KindAgent},
 	OpPickReply:         {KindUser},
+	OpApproveRespond:    {KindUser},
 }
 
 // ErrNoSyncFromCLI is why the CLI may not sync: it runs inside the sandbox, without a token.

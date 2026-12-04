@@ -1,0 +1,181 @@
+package ghsync
+
+import (
+	"context"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/github"
+)
+
+// Responding to a review (openspec/changes/review-response design.md 6 章): the reads a
+// reply, a comment and a resolve look at their target with, and the writes. Which to send,
+// and whether what was approved is still what is there, app.Publish decides; what is sent
+// is the operation's payload, whose signature the use case checked.
+
+// WithWriteGap sets how long GitHub's writes are kept apart (1 second by default, ADR 0103
+// の 6): the tests make it short.
+func WithWriteGap(d time.Duration) Option {
+	return func(s *Sender) { s.gap = d }
+}
+
+// pace waits until the last write is gap ago.
+func (s *Sender) pace(ctx context.Context) error {
+	s.mu.Lock()
+	never, wait := s.wrote.IsZero(), s.gap-time.Since(s.wrote)
+	s.mu.Unlock()
+	if never || wait <= 0 {
+		return nil
+	}
+	t := time.NewTimer(wait)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+func (s *Sender) wroteNow() {
+	s.mu.Lock()
+	s.wrote = time.Now()
+	s.mu.Unlock()
+}
+
+// Look reads the target of reply, comment or resolve o on GitHub: the review thread of its
+// payload (or the pull request, for a comment), with its latest comments (design.md 6.5 の 1).
+func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
+	p := o.Respond
+	if p == nil {
+		r := outbox.Report{Outcome: outbox.Refused, Message: "返信の中身がありません"}
+		return outbox.Seen{Failed: &r}
+	}
+	gh, err := s.gh(ctx)
+	if err != nil {
+		r := clientReport(err)
+		return outbox.Seen{Failed: &r}
+	}
+	var got github.Recent
+	if o.Kind == outbox.KindComment {
+		got, err = gh.PRComments(ctx, p.Owner, p.Name, p.Number)
+	} else {
+		got, err = gh.ThreadComments(ctx, p.ThreadNodeID)
+	}
+	if err != nil {
+		s.forget(err)
+		r := outbox.Report{Outcome: outbox.Retryable, Message: clip("GitHub のスレッドを読めませんでした: " + err.Error())}
+		if github.DeliveryOf(err) == github.NotReached {
+			r.Outcome = outbox.NotSent
+		}
+		return outbox.Seen{Failed: &r}
+	}
+	s.saw(got.Date)
+	out := outbox.Seen{Found: got.Found, PullRequestID: got.PullRequestID, Open: got.State == "OPEN" && !got.Locked,
+		CanReply: got.CanReply && !got.Locked, Resolved: got.Resolved, At: got.Date}
+	for _, c := range got.Comments {
+		out.Comments = append(out.Comments, outbox.Posted{NodeID: c.ID, URL: review.CheckCommentURL(c.URL, p.Owner, p.Name, p.Number),
+			AuthorID: c.AuthorID, Body: c.Body, CreatedAt: c.CreatedAt})
+	}
+	return out
+}
+
+// writeReport is a failure of one of GitHub's writes as an outcome.
+func writeReport(err error) outbox.Report {
+	switch github.DeliveryOf(err) {
+	case github.NotReached:
+		return outbox.Report{Outcome: outbox.NotSent, Message: clip("GitHub につながりません: " + err.Error())}
+	case github.Unknown:
+		return outbox.Report{Outcome: outbox.Unsure, Message: "送れたか分からないので確かめています"}
+	}
+	return outbox.Report{Outcome: outbox.Refused, Message: clip("GitHub に断られました: " + err.Error())}
+}
+
+// Reply sends reply or comment o: its payload's body with its marker at the end, to the
+// thread of its payload (or the pull request).
+func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
+	p := o.Respond
+	if p == nil || (o.Kind != outbox.KindReply && o.Kind != outbox.KindComment) {
+		return outbox.Report{Outcome: outbox.Refused, Message: "返信の中身がありません"}
+	}
+	gh, err := s.gh(ctx)
+	if err != nil {
+		return clientReport(err)
+	}
+	if err := s.pace(ctx); err != nil {
+		return outbox.Report{Outcome: outbox.NotSent, Message: clip(err.Error())}
+	}
+	body := outbox.WithMarker(p.Body, o.Marker)
+	var made github.PostedComment
+	if o.Kind == outbox.KindComment {
+		made, err = gh.AddPRComment(ctx, p.PRNodeID, body)
+	} else {
+		made, err = gh.AddThreadReply(ctx, p.ThreadNodeID, body)
+	}
+	s.wroteNow()
+	if err != nil {
+		s.forget(err)
+		return writeReport(err)
+	}
+	s.saw(made.Date)
+	at := made.CreatedAt
+	if at.IsZero() {
+		at = made.Date
+	}
+	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: made.ID,
+		URL: review.CheckCommentURL(made.URL, p.Owner, p.Name, p.Number), At: at.UTC()}}
+}
+
+// Resolve resolves the thread of resolve o's payload.
+func (s *Sender) Resolve(ctx context.Context, o outbox.Op) outbox.Report {
+	p := o.Respond
+	if p == nil || o.Kind != outbox.KindResolve {
+		return outbox.Report{Outcome: outbox.Refused, Message: "解決の中身がありません"}
+	}
+	gh, err := s.gh(ctx)
+	if err != nil {
+		return clientReport(err)
+	}
+	if err := s.pace(ctx); err != nil {
+		return outbox.Report{Outcome: outbox.NotSent, Message: clip(err.Error())}
+	}
+	date, err := gh.ResolveThread(ctx, p.ThreadNodeID)
+	s.wroteNow()
+	if err != nil {
+		s.forget(err)
+		if github.IsAlreadyResolved(err) {
+			return outbox.Report{Outcome: outbox.Sent}
+		}
+		return writeReport(err)
+	}
+	s.saw(date)
+	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: date.UTC()}}
+}
+
+// RequestReviews asks the reviewers of request o's payload to review again.
+func (s *Sender) RequestReviews(ctx context.Context, o outbox.Op) outbox.Report {
+	p := o.Respond
+	if p == nil || o.Kind != outbox.KindRequest || len(p.Reviewers) == 0 {
+		return outbox.Report{Outcome: outbox.Refused, Message: "再依頼の中身がありません"}
+	}
+	gh, err := s.gh(ctx)
+	if err != nil {
+		return clientReport(err)
+	}
+	if err := s.pace(ctx); err != nil {
+		return outbox.Report{Outcome: outbox.NotSent, Message: clip(err.Error())}
+	}
+	ids := make([]string, 0, len(p.Reviewers))
+	for _, r := range p.Reviewers {
+		ids = append(ids, r.ID)
+	}
+	date, err := gh.RequestReviews(ctx, p.PRNodeID, ids)
+	s.wroteNow()
+	if err != nil {
+		s.forget(err)
+		return writeReport(err)
+	}
+	s.saw(date)
+	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: date.UTC()}}
+}
