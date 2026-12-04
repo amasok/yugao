@@ -44,3 +44,35 @@ func TestSyncOnOpenGap(t *testing.T) {
 		}
 	}
 }
+
+// While its overview is open, a change is synced every 30 seconds when its checks run or
+// GitHub has not worked out whether it may be merged (design.md 5.5: UNKNOWN), else every 5
+// minutes.
+func TestDueSyncsWhileUnknown(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name          string
+		checks, merge string
+		open          bool
+		want          bool
+	}{
+		{"merge state unknown, overview open", "SUCCESS", "UNKNOWN", true, true},
+		{"checks running, overview open", "PENDING", "CLEAN", true, true},
+		{"clean, overview open", "SUCCESS", "CLEAN", true, false},
+		{"merge state unknown, overview closed", "SUCCESS", "UNKNOWN", false, false},
+	} {
+		m := New(context.Background(), Options{Poll: -1, Sync: &app.Sync{}, Now: func() time.Time { return now }})
+		it := item("chg_1", "feat/x", "user", "published", now)
+		it.GH = &readmodel.GHBoard{State: "OPEN", ChecksState: tc.checks, MergeState: tc.merge}
+		m.board = []readmodel.BoardItem{it}
+		m.gh.init()
+		m.gh.synced["chg_1"] = now.Add(-40 * time.Second)
+		if tc.open {
+			m.ov = &readmodel.Overview{BoardItem: it}
+			m.push(scrOverview)
+		}
+		if got := m.dueSyncs() != nil; got != tc.want {
+			t.Errorf("%s: syncs = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

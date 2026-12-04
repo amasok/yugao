@@ -135,6 +135,9 @@ func RespondChanges(k Kind, a, b RespondPayload) []string {
 // (design.md 6.2).
 func signedV2(o Op) []byte {
 	var payload any = o.Respond
+	if o.ApprovalKind == ApprovalMerge {
+		payload = o.Merge
+	}
 	b, err := json.Marshal([]any{"yugao-approval-v2", string(o.ApprovalKind), o.ID, o.ApprovalID, o.ChangeID, o.Seq,
 		string(o.Kind), o.Target, o.Marker, string(o.ApprovedBy), o.ApprovedAt.UTC().UnixNano(), o.Digest, o.Viewer.ID,
 		o.Viewer.Login, payload})

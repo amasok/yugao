@@ -31,10 +31,10 @@
 - [ ] 3.7 本物で確かめる (ユーザーの了承を得て、使い捨てのリポジトリで 1 回: 返信・PR へのコメント・解決・再依頼)
 
 ## 4. merge (段 4、2-4)
-- [ ] 4.1 `domain/outbox`: `MergeFingerprint` (base を含む)。`internal/github`: `PullRequestState`・`MergePullRequest`
-- [ ] 4.2 `ghsync.Sender` の merge の送り方 (6.6。指紋より先に読み直す)。app `ApproveMerge`。merge したら変更を閉じる
-- [ ] 4.3 TUI: merge の確認の画面 (5.5)。開く条件 (`mergeStateStatus` の各値と、返らないとき)、そろっていないものの表示、方法の選び方
-- [ ] 4.4 テスト: design.md 10 章の「merge」、teatest で merge の流れ
+- [x] 4.1 `domain/outbox`: `MergeFingerprint` (base を含む)。`internal/github`: `PullRequestState`・`MergePullRequest`
+- [x] 4.2 `ghsync.Sender` の merge の送り方 (6.6。指紋より先に読み直す)。app `ApproveMerge`。merge したら変更を閉じる
+- [x] 4.3 TUI: merge の確認の画面 (5.5)。開く条件 (`mergeStateStatus` の各値と、返らないとき)、そろっていないものの表示、方法の選び方
+- [x] 4.4 テスト: design.md 10 章の「merge」、teatest で merge の流れ
 - [ ] 4.5 本物で確かめる (使い捨てのリポジトリで 1 回。`mergeStateStatus` の値も確かめる)
 
 ## 5. 文書 (変えた段の PR に入れる)

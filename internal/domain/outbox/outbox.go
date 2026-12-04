@@ -298,6 +298,7 @@ type Op struct {
 	Push        *PushPayload    // KindPush of publish_pr
 	Create      *CreatePayload  // KindCreatePR
 	Respond     *RespondPayload // every operation of respond_pr
+	Merge       *MergePayload   // the operation of merge_pr
 	Digest      string
 	ApprovedBy  actor.Actor
 	ApprovedAt  time.Time

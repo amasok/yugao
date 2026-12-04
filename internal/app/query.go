@@ -277,6 +277,7 @@ func (q *Query) ghBoard(tx Tx, v *changeView) (*readmodel.GHBoard, error) {
 	}
 	if ok {
 		out.State, out.ReviewDecision, out.ChecksState = snap.State, snap.ReviewDecision, snap.Checks.State
+		out.MergeState = termsafe.String(snap.MergeState)
 		at := snap.SyncedAt
 		out.SyncedAt = &at
 	}
