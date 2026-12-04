@@ -61,6 +61,43 @@ type Server struct {
 	Now func() time.Time
 
 	writes callWindow
+	busy   running
+}
+
+// How many calls of the tools that hold the most may run at once: a wait holds a little
+// for up to 30 minutes, a diff may take up to git's 50 MiB.
+const (
+	maxWaits = 4
+	maxDiffs = 2
+)
+
+var (
+	errTooManyWaits = errors.New("wait_for_review が同時に多すぎます。前の呼び出しが終わってから呼んでください")
+	errTooManyDiffs = errors.New("get_diff が同時に多すぎます。前の呼び出しが終わってから呼んでください")
+)
+
+// running counts the calls running, by kind.
+type running struct {
+	mu sync.Mutex
+	n  map[string]int
+}
+
+// enter counts a call of kind, unless limit are running (false); leave uncounts it.
+func (r *running) enter(kind string, limit int) (leave func(), ok bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.n == nil {
+		r.n = map[string]int{}
+	}
+	if r.n[kind] >= limit {
+		return nil, false
+	}
+	r.n[kind]++
+	return func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.n[kind]--
+	}, true
 }
 
 // Run serves on stdin and stdout until the client goes away or ctx is done.
@@ -99,7 +136,7 @@ func (w *callWindow) take(now time.Time, limit int) bool {
 
 var (
 	errTooManyWrites = errors.New("書き込みが多すぎます。しばらく待ってください")
-	errTooLarge      = errors.New("結果が大きすぎます (512 KiB まで)。change・state・needs_agent・path で絞ってください")
+	errTooLarge      = errors.New("結果が大きすぎます")
 	errNoJSON        = errors.New("結果を JSON にできませんでした")
 )
 
@@ -137,12 +174,37 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, write bool, h
 		if err != nil {
 			return nil, nil, toolError(err)
 		}
-		b, err := result(out, maxOutput)
+		b, err := result(out, outputLimit(t.Name))
+		if errors.Is(err, errTooLarge) {
+			return nil, nil, errors.New(tooLargeText(t.Name))
+		}
 		if err != nil {
 			return nil, nil, err
 		}
 		return &mcp.CallToolResult{StructuredContent: json.RawMessage(b), Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}, nil, nil
 	})
+}
+
+// outputLimit is the most the result of the tool may be.
+func outputLimit(tool string) int {
+	if tool == "get_diff" {
+		return maxDiffOutput
+	}
+	return maxOutput
+}
+
+// tooLargeText is the error of a result over its limit, with what the agent can call
+// instead.
+func tooLargeText(tool string) string {
+	switch tool {
+	case "get_review":
+		return "結果が大きすぎます (512 KiB まで)。差分のファイルは get_diff を path で読んでください"
+	case "list_threads":
+		return "結果が大きすぎます (512 KiB まで)。state と needs_agent で絞ってください"
+	case "get_diff":
+		return "結果が大きすぎます (256 KiB まで)。path で絞ってください"
+	}
+	return "結果が大きすぎます (512 KiB まで)"
 }
 
 // result is v as compact, terminal-safe JSON of at most limit bytes.

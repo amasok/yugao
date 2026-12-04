@@ -189,7 +189,38 @@ func (s *Server) waitForReview(ctx context.Context, by actor.Actor, in WaitInput
 		}
 		timeout = time.Duration(sec) * time.Second
 	}
-	return s.Query.Wait(ctx, by, in.Change, timeout)
+	leave, ok := s.busy.enter("wait_for_review", maxWaits)
+	if !ok {
+		return readmodel.WaitResult{}, errTooManyWaits
+	}
+	defer leave()
+	res, err := s.Query.Wait(ctx, by, in.Change, timeout)
+	if err != nil {
+		return res, err
+	}
+	return fitWait(res), nil
+}
+
+// fitWait is res cut to fit in a result: the turn is the agent's now and stays so, so a
+// result over the limit must not be refused, or the agent could never take its turn. The
+// threads that need the agent are kept first; when even they do not fit, none is.
+func fitWait(res readmodel.WaitResult) readmodel.WaitResult {
+	if _, err := result(res, maxOutput); !errors.Is(err, errTooLarge) {
+		return res
+	}
+	res.Truncated = true
+	res.NextAction = "スレッドが多くて全部は返せません。list_threads を needs_agent: true で読んでください。" + res.NextAction
+	kept := []readmodel.Thread{}
+	for _, th := range res.Threads {
+		if th.NeedsAgent {
+			kept = append(kept, th)
+		}
+	}
+	res.Threads = kept
+	if _, err := result(res, maxOutput); errors.Is(err, errTooLarge) {
+		res.Threads = []readmodel.Thread{}
+	}
+	return res
 }
 
 func (s *Server) updateDescription(ctx context.Context, by actor.Actor, in UpdateDescriptionInput) (readmodel.DescribeResult, error) {

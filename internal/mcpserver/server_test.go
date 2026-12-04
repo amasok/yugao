@@ -270,14 +270,28 @@ func TestWaitSeesHandOff(t *testing.T) {
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	done := make(chan time.Time, 1)
+	failed := make(chan error, 1)
 	go func() {
 		time.Sleep(1500 * time.Millisecond)
-		f.handOff(t, "数字にそろえて")
+		ctx := context.Background()
+		if _, err := f.user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Body: "数字にそろえて", Path: "a.go", Line: 3}); err != nil {
+			failed <- err
+			return
+		}
+		if _, err := f.user.Review.HandOff(ctx, actor.UserTUI, ""); err != nil {
+			failed <- err
+			return
+		}
 		done <- time.Now()
 	}()
 	var w readmodel.WaitResult
 	mustCall(t, f.cs, "wait_for_review", map[string]any{"change": id, "timeout_sec": 30}, &w)
-	handed := <-done
+	var handed time.Time
+	select {
+	case handed = <-done:
+	case err := <-failed:
+		t.Fatal(err)
+	}
 	if w.Status != "your_turn" || len(w.Threads) != 1 || !w.Threads[0].NeedsAgent {
 		t.Fatalf("wait = %+v", w)
 	}

@@ -107,6 +107,11 @@ func (s *Server) getDiff(ctx context.Context, _ actor.Actor, in GetDiffInput) (r
 	if in.Thread != "" {
 		return readmodel.Diff{}, &app.InputError{Field: "thread", Err: errThreadNotYet}
 	}
+	leave, ok := s.busy.enter("get_diff", maxDiffs)
+	if !ok {
+		return readmodel.Diff{}, errTooManyDiffs
+	}
+	defer leave()
 	var start pos
 	var cur cursor
 	if in.Cursor != "" {
@@ -176,7 +181,7 @@ func page(files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFi
 				continue
 			} else if li == 0 && hs <= budget-fsize && (len(cur.Hunks) > 0 || !empty()) {
 				// The whole hunk fits in the next page: cut between hunks.
-				return append(out, cur), &pos{F: fi, H: hi}
+				return withHunks(out, cur), &pos{F: fi, H: hi}
 			}
 			// The hunk alone does not fit in a page (or what is left of it, after a cut
 			// between its lines): give as many of its lines as fit.
@@ -194,7 +199,7 @@ func page(files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFi
 			}
 			if n == 0 {
 				if len(cur.Hunks) > 0 || !empty() {
-					return append(out, cur), &pos{F: fi, H: hi, L: li}
+					return withHunks(out, cur), &pos{F: fi, H: hi, L: li}
 				}
 				part.Lines = append(part.Lines, cutLine(h.Lines[li]))
 				n = 1
@@ -206,6 +211,16 @@ func page(files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFi
 		out = append(out, cur)
 	}
 	return out, nil
+}
+
+// withHunks is out with cur when a page is cut in the middle of cur's file: cur is left
+// out when none of its hunks made it, so that a file with hunks never shows as one without
+// (it starts the next page instead).
+func withHunks(out []readmodel.DiffFile, cur readmodel.DiffFile) []readmodel.DiffFile {
+	if len(cur.Hunks) == 0 {
+		return out
+	}
+	return append(out, cur)
 }
 
 // nextPos is p, or the start of what follows when p is past the end of its hunk (nil at

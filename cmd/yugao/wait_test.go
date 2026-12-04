@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/cli"
@@ -34,7 +35,7 @@ func TestReviewWaitTimeout(t *testing.T) {
 	for _, bad := range []string{"0", "1801"} {
 		root := newRoot(&out, &errOut)
 		root.SetArgs([]string{"review", "wait", "--timeout", bad})
-		if err := root.Execute(); cli.ExitCode(err) != 1 {
+		if err := root.Execute(); cli.ExitCode(err) != 1 || !strings.Contains(err.Error(), "--timeout: 1〜1800 秒です") {
 			t.Errorf("--timeout %s: exit %d, %v", bad, cli.ExitCode(err), err)
 		}
 	}
