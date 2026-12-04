@@ -487,7 +487,11 @@ func (r *Review) HandOff(ctx context.Context, by actor.Actor, changeRef string) 
 					return err
 				}
 			}
-			if th.IsGitHub() && (sent || review.NeedsAgent(th, cms, v.side(th.ID))) {
+			// A GitHub thread's comments go to the agent only when it is not held back (by
+			// the user's n, or for having only bots' and outsiders' comments): a local
+			// question on a held thread hands the question alone (design.md 4.2, 4.3).
+			side := v.side(th.ID)
+			if th.IsGitHub() && !review.Held(th, cms, side.Viewer) && (sent || review.NeedsAgent(th, cms, side)) {
 				if err := tx.ShowGitHubComments(th.ID); err != nil {
 					return err
 				}

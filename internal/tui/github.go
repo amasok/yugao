@@ -744,11 +744,19 @@ func (m *Model) ghOverviewKey(s string) (tea.Cmd, bool) {
 		if !published {
 			return nil, false
 		}
-		if !m.prClosed() {
+		// A link that does not check out is not synced, so its pull request's state is never
+		// known: such a change (one merged before migration 3, say) is closed by the user
+		// (#16).
+		unverified := ov.GH != nil && ov.GH.LinkUnverified
+		if !m.prClosed() && !unverified {
 			m.setStatus("PR を出した変更は、PR が閉じられたときだけ閉じられます")
 			return nil, true
 		}
 		id := ov.ID
+		what := "PR は閉じられています"
+		if unverified && !m.prClosed() {
+			what = "PR の状態を確かめられません (結び付きを確かめられないため)"
+		}
 		if m.unfinishedOutbox() {
 			// What was approved can no longer reach the pull request: it is put aside first
 			// (#16). One being sent is waited for.
@@ -756,12 +764,11 @@ func (m *Model) ghOverviewKey(s string) (tea.Cmd, bool) {
 				m.setStatus("送り出しの途中です。終わってから X で閉じられます")
 				return nil, true
 			}
-			word := "閉じられ"
 			if ov.GH != nil && ov.GH.State == "MERGED" {
-				word = "merge され"
+				what = "PR は merge されました"
 			}
 			p := m.opt.Publish
-			m.ask("PR は"+word+"ました。送れていない操作を捨てて、この変更を閉じます (y/N)", func() tea.Cmd {
+			m.ask(what+"。送れていない操作を捨てて、この変更を閉じます (y/N)", func() tea.Cmd {
 				return m.write("閉じました", func(ctx context.Context) error {
 					if err := p.Discard(ctx, me, id); err != nil {
 						return err
@@ -771,7 +778,7 @@ func (m *Model) ghOverviewKey(s string) (tea.Cmd, bool) {
 			})
 			return nil, true
 		}
-		m.ask("PR は閉じられています。この変更を閉じます (y/N)", func() tea.Cmd {
+		m.ask(what+"。この変更を閉じます (y/N)", func() tea.Cmd {
 			return m.write("閉じました", func(ctx context.Context) error {
 				return m.opt.Review.Close(ctx, me, id)
 			}, nil)

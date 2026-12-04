@@ -50,7 +50,7 @@ func (m *Model) overviewKeys() string {
 		if ov.GH != nil && ov.GH.LinkUnverified {
 			s += "  L 結び直す"
 		}
-		if m.prClosed() {
+		if m.prClosed() || (ov.GH != nil && ov.GH.LinkUnverified) {
 			s += "  X 閉じる"
 		}
 		return s + "  q 戻る"

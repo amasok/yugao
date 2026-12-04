@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -618,12 +619,27 @@ func (m *Model) responseKey(s string) tea.Cmd {
 	case "F":
 		return m.showFixes(id, true)
 	case "o":
+		// Only a URL yugao makes again from the checked parts of the stored one: the store
+		// may have been written by a sandbox (design.md 2.3, 5.6).
+		owner, name, ok := strings.Cut(m.ov.Repo, "/")
 		for _, c := range th.Comments {
-			if c.GitHub != nil && c.GitHub.URL != "" {
-				if err := m.opt.OpenURL(c.GitHub.URL); err != nil {
-					m.setErr(err)
-				}
+			if c.GitHub == nil || c.GitHub.URL == "" {
+				continue
+			}
+			u := ""
+			if ok {
+				u = review.CheckCommentURL(c.GitHub.URL, owner, name, m.ov.PRNumber)
+			}
+			if u == "" {
+				m.setErr(errors.New("コメントの URL が思った形ではないので開きません: " + termsafe.String(c.GitHub.URL)))
 				return nil
+			}
+			open := m.opt.OpenURL
+			return func() tea.Msg {
+				if err := open(u); err != nil {
+					return doneMsg{err: err}
+				}
+				return doneMsg{status: "ブラウザで開きました"}
 			}
 		}
 		m.setStatus("開ける GitHub の URL がありません")
