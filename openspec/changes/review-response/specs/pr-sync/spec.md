@@ -1,0 +1,216 @@
+## Purpose
+GitHub の PR の状態・レビュー・スレッド・コメント・CI の結果の要約を読み、ローカルのスレッドに写す (取り込む) 振る舞いの基準。GitHub には書かない。コンテキストは「PR の同期」(docs/design/context-map.md)。第 2 段階の変更 `review-response` で足す。
+
+## ADDED Requirements
+
+### Requirement: 取り込みは TUI と MCP の読むだけの道具が動かし、GitHub には書かない
+yugao は、PR の取り込みを TUI (書き手 `user:tui`) と MCP の `sync_reviews` (書き手 `agent:mcp:<名前>`) から動かし、取り込みでは GitHub に読む問い合わせだけを送る (MUST)。CLI には取り込みの口を作らない。TUI が取り込む時は design.md 2.1 のとおりにし、同じ変更は 10 秒以内にくり返さない。GitHub が 429 か二次の上限を返したら、60 秒から倍々で最大 15 分、TUI と MCP のどちらからも取り込まない。
+根拠: 実装で書く (design.md 2.1、ADR 0108)
+
+#### Scenario: 取り込んでも何も書かない
+- **WHEN** `published` の変更の概要で `g` を押す
+- **THEN** 偽の GitHub には query だけが届き、mutation は 1 つも届かない
+
+#### Scenario: エージェントの取り込みは読むだけ
+- **WHEN** MCP のクライアントが `sync_reviews` を含むすべての道具を呼ぶ
+- **THEN** 偽の GitHub には `sync_reviews` の query だけが届き、mutation は 1 つも届かない
+
+#### Scenario: GitHub の上限
+- **WHEN** 偽の GitHub が二次の上限のエラーを返す状態で `g` を押す
+- **THEN** 取り込みをやめ、「GitHub の上限のため n 分休みます」と出て、その間は自動の取り込みも動かない
+
+### Requirement: エージェントの取り込みは間隔を空け、他者の文を出さない
+`sync_reviews` は、PR の結び付きの署名が合う `published` の変更だけを取り込み、宛先を道具の入力で変えさせない (MUST)。同じ変更は、前の取り込み (TUI のものも含む) から 60 秒たつまで GitHub に問い合わせずに前の結果を返し、エージェントの取り込みはリポジトリの外で数えて 1 時間 30 回まで、GitHub の残りが 2 割を切ったら断る。出力は PR の様子と取り込んだ数だけで、他者の文を含めず、取り込んだコメントはユーザーが渡すまでエージェントの道具に出さない。トークンは出力・エラーに出さない。番は変えない。
+根拠: 実装で書く (design.md 2.1・7.1、ADR 0108)
+
+#### Scenario: 続けて呼ぶ
+- **WHEN** エージェントが同じ変更に `sync_reviews` を 2 回続けて呼ぶ
+- **THEN** 2 回目は偽の GitHub に問い合わせず、`fresh: false` と `retry_after_sec` を返す
+
+#### Scenario: 取り込んだ指摘はまだ見えない
+- **WHEN** octocat の新しいスレッドがある PR で、エージェントが `sync_reviews` を呼び、続けて `list_threads` を呼ぶ
+- **THEN** `sync_reviews` は `new_threads: 1`・`not_handed: 1` を返し、`list_threads` にそのスレッドは出ない
+
+#### Scenario: 起動し直しても上限は戻らない
+- **WHEN** エージェントの取り込みを 1 時間に 30 回したあと、`synced_at` と `gh_backoff` を DB で消し、MCP のプロセスを起動し直して `sync_reviews` を呼ぶ
+- **THEN** 「取り込みの上限です」で断り、偽の GitHub に問い合わせは届かない
+
+#### Scenario: 未来の時刻で止められない
+- **WHEN** `gh_backoff.until_at` を 9999 年にしてから、TUI で `g` を押し続ける
+- **THEN** 15 分以内に取り込める
+
+#### Scenario: 結び付きの署名が合わない
+- **WHEN** `pr_number` を DB で直に書き換えた変更に、エージェントが `sync_reviews` を呼ぶ
+- **THEN** 「PR の結び付きが確かめられません」で断り、偽の GitHub に問い合わせは届かない
+
+### Requirement: PR の結び付きに署名し、取り込みの前に確かめる
+yugao は、ローカルの変更と PR の結び付き (`owner/name`・PR の番号と node id・head と base のブランチ・変更の id) に、ユーザーが結んだとき (PR の作成が済んだとき・`L`・`N`) だけ承認の鍵で署名し、取り込み・返信を送る承認・merge の承認の前に必ず確かめて、合わなければ何もしない (MUST)。署名のない (第 1 段階で PR を出した) 変更は、`L` で結び直すまで取り込まない。
+根拠: 実装で書く (design.md 2.5、8 章の sandbox)
+
+#### Scenario: DB の PR の番号が書き換えられた
+- **WHEN** `published` の変更の `pr_number` と `repo_meta` を、別のリポジトリの PR を指すように DB で直に書き換えてから TUI を起動する
+- **THEN** その変更は取り込まれず、偽の GitHub にその PR の問い合わせは届かず、「PR の結び付きが確かめられません。概要の L で結び直してください」と出る
+
+#### Scenario: 第 1 段階で出した PR
+- **WHEN** 第 1 段階で PR を出した変更のある store を移行して TUI を起動する
+- **THEN** その変更は取り込まれず、概要に `L` で確かめ直すよう出て、`L` で確かめると取り込まれる
+
+### Requirement: GitHub のスレッドとコメントを写す
+yugao は、PR の review thread を 1 つずつ `origin = github` のスレッドに、そのコメントを書き手 `github:<login>` のコメントに、GitHub の node id で突き合わせて写す (MUST)。元の位置は GitHub の元の位置 (design.md 2.4 の 4) から作り、outdated は GitHub の `isOutdated` をそのまま書き、`Refresh` を含むローカルの計算で上書きしない。解決の状態は GitHub に合わせ、`addressed` のスレッドは、この取り込みで新しく入った viewer 以外のコメントがあれば `open` に戻す。PENDING のレビューのコメントは写さない。同じ内容を 2 回取り込んでも、行は増えない。
+根拠: 実装で書く (design.md 2.4、ADR 0105 の結果、ADR 0108)
+
+#### Scenario: 行の指摘を取り込む
+- **WHEN** 偽の GitHub に、octocat が `map.go` の 41〜42 行 (RIGHT) に付けた未解決のスレッドがある状態で取り込む
+- **THEN** `origin = github` のスレッドが 1 つでき、位置は `map.go`・RIGHT・41〜42、コメントの書き手は `github:octocat` になる
+
+#### Scenario: 2 回取り込む
+- **WHEN** 同じ PR を、何も変わらないまま 2 回取り込む
+- **THEN** スレッドとコメントの数は 1 回目と同じ
+
+#### Scenario: 対応済みのあとに追加の指摘
+- **WHEN** `addressed` のスレッドに、前の取り込みの最中に octocat が付けたコメントを、次の取り込みで初めて写す
+- **THEN** そのスレッドは `open` に戻る
+
+#### Scenario: 読み直しで outdated が変わらない
+- **WHEN** GitHub で `isOutdated` が偽のスレッドを取り込んだあと、その行を変える修正コミットを積んで `ctrl+r` で読み直す
+- **THEN** そのスレッドの outdated は偽のままで、「手元の修正で変わった行」の印が付く
+
+### Requirement: PR の会話を 1 つのスレッドにまとめる
+yugao は、PR へのコメントと、本文のあるレビューを、変更に 1 つだけの会話のスレッド (`gh_subject = conversation`、位置なし) に、GitHub の作った時刻の順のコメントとして写す (MUST)。レビューの本文のコメントには、レビューの種類 (`APPROVED`・`CHANGES_REQUESTED`・`COMMENTED`) を付ける。会話のスレッドは解決できない。
+根拠: 実装で書く (design.md 2.4 の 6)
+
+#### Scenario: 変更の依頼の本文
+- **WHEN** octocat が本文「全体として…」で Request changes のレビューを出した PR を取り込む
+- **THEN** 会話のスレッドに、書き手 `github:octocat`・種類 `CHANGES_REQUESTED` のコメントが 1 つ足される
+
+### Requirement: GitHub から来た値を写す前に確かめる
+yugao は、取り込む PR の node id が結び付きのもので、head と base のリポジトリが結び付きの `owner/name` で、`headRefName`・`baseRefName` が変更のブランチと同じときだけ取り込む (MUST)。書き手の種類は `__typename` で、関係者かは `authorAssociation` で分け、login・oid・node id・パス・行は design.md 2.3 の形のものだけを使い、合わないものは写さずに数を知らせる。URL は分解して確かめた部品から作り直したものだけを持つ。本文は termsafe を通し、65,536 バイトを超えたら切って印を付ける。数と問い合わせの回数は design.md 2.2・2.3 の上限までにし、応答が 8 MiB を超えたらページを半分にして読み直す。
+根拠: 実装で書く (design.md 2.2・2.3、8 章)
+
+#### Scenario: PR が fork のブランチに変わった
+- **WHEN** 偽の GitHub の PR の `headRepository` が `someone/yugao` を返す状態で取り込む
+- **THEN** 何も写さず、「PR のブランチが変わりました」と出る
+
+#### Scenario: 形の違う login とパスと URL
+- **WHEN** login が `bad name`、パスが U+202E を含み、URL が `https://github.com/amasok/yugao/pull/12/../../../login` のスレッドを取り込む
+- **THEN** 書き手は `github:ghost` になり、そのスレッドは位置なしで写り、URL は持たず、取り込みの警告に数が出る
+
+#### Scenario: 長いコメントが並ぶ PR
+- **WHEN** 60,000 バイトのコメントが 200 ある PR を取り込む
+- **THEN** 取り込みは失敗し続けず、ページを小さくして読み、読めたところまでが写る
+
+#### Scenario: 大きすぎる PR
+- **WHEN** review thread が 2,100 ある PR を取り込む
+- **THEN** 2,000 までを写し、「大きいので一部だけ取り込みました」と出て、消えたものの判定はしない
+
+### Requirement: GitHub が持ち主のものとローカルのものを分ける
+yugao は、取り込みで GitHub が持ち主のもの (他者のコメント・解決・outdated・PR の状態) を GitHub に合わせ、ローカルが持ち主のもの (`origin = local` のスレッドとコメント・返信の下書き・修正コミットの結び付け・送ると渡さないの選び) を変えない (MUST)。全部読めたときだけ、GitHub にない GitHub のスレッドに `gh_gone` の印を付け (スレッドとコメントは残す)、ほかのスレッドで GitHub にない `origin = github` のコメントを消す (送り出しが読み始めよりあとに足したものは消さない)。読み始めの時刻がすでに書かれたものより古い取り込みは、何も書かない。
+根拠: 実装で書く (design.md 2.4 の 3・7、ADR 0108)
+
+#### Scenario: GitHub でスレッドが消えた
+- **WHEN** ローカルのやりとりと返信の下書きを持つ GitHub のスレッドが GitHub で消えてから、全部読めた取り込みをする
+- **THEN** そのスレッドには `gh_gone` の印が付き、GitHub のコメント・ローカルのやりとり・返信の下書きは残る
+
+#### Scenario: DB に書き足された偽のコメント
+- **WHEN** GitHub のスレッドと会話のスレッドに、GitHub にない `origin = github` のコメントを DB に直に書き足してから、全部読めた取り込みをする
+- **THEN** そのコメントは消える
+
+#### Scenario: 送ったあとに古い読みが書く
+- **WHEN** 取り込みが GitHub を読み終えたあと、書く前に、送り出しが返信を送ってスレッドを解決する
+- **THEN** 取り込みが書いたあとも、送った返信は残り、スレッドは `resolved` のまま
+
+### Requirement: PR の状態で変更を閉じる
+yugao は、取り込んだ PR が `MERGED` なら、終わっていない送り出しの操作がないときだけ変更を `closed` にし、あれば `published` のまま知らせる (MUST)。`CLOSED` なら `published` のままにして送り出しの確認の画面を開かず、ユーザーが `X` で閉じられるようにする。閉じる処理は、既に閉じていても失敗しない。閉じた PR の変更も、起動時と `g` では取り込む。
+根拠: 実装で書く (design.md 2.1・2.4 の 10)
+
+#### Scenario: GitHub で merge された
+- **WHEN** PR がブラウザで merge されてから取り込む
+- **THEN** 変更は `closed` になり、一覧に「merge 済み」と出る
+
+#### Scenario: 閉じた PR が開き直された
+- **WHEN** 一度 `CLOSED` で取り込んだ PR が GitHub で開き直されてから `g` を押す
+- **THEN** PR の様子が開いているに戻り、`S` が使える
+
+### Requirement: 返事がまだのスレッドを列で引ける
+yugao は、GitHub のスレッドと会話のスレッドごとに、解決されておらず、消えておらず、GitHub の最後のコメントが viewer でも bot でもない (会話のスレッドでは、本文のない・承認のレビューの本文を数えない) ことを `gh_awaiting` に書き、書くのは取り込みと送り出しの結果だけにする (MUST)。リポジトリの store を読むだけで、`published` の変更ごとの返事がまだのスレッドの数を 1 つの問い合わせで数えられる。
+根拠: 実装で書く (design.md 2.4 の 9、3.4)
+
+#### Scenario: 返信を送ると数が減る
+- **WHEN** 返事がまだのスレッドが 2 つある変更で、1 つに返信を送る
+- **THEN** design.md 3.4 の問い合わせの数が 2 から 1 になる
+
+### Requirement: 既にある PR を変更に結ぶ・PR から始める
+yugao は、`open` の変更 (と署名のない `published` の変更) の概要の `L` (書き手 `user:tui` だけ) で、同じリポジトリの、変更の head と base の開いた PR がちょうど 1 つあり、ほかの開いている・`published` の変更に結ばれていないとき、リポジトリ・番号・ブランチ・作った人を出して確かめてから結んで署名し、`published` にしてすぐ取り込む (MUST)。0 か 2 つ以上なら、そのわけを出して結ばない。一覧の `N` では、viewer の開いた PR のうち、同じリポジトリのブランチで手元にあり、まだ結ばれていないものを選んで、変更を作って結ぶ。fork の PR は結ばず、GitHub には書かない。
+根拠: 実装で書く (design.md 2.5)
+
+#### Scenario: ブラウザで作った PR
+- **WHEN** ブラウザで `feat/x` の PR #20 を作ったあと、`feat/x` の変更の概要で `L` を押して y で確かめる
+- **THEN** 変更が PR #20 に結ばれて `published` になり、PR #20 のスレッドが取り込まれ、偽の GitHub に mutation は届かない
+
+#### Scenario: PR から始める
+- **WHEN** 変更のない `feat/y` の PR #21 がある状態で、一覧の `N` で PR #21 を選ぶ
+- **THEN** `feat/y` の変更が書き手 `user:tui` で作られ、PR #21 に結ばれる
+
+#### Scenario: 同じブランチに PR が 2 つ
+- **WHEN** `feat/x` → `main` の開いた PR が 2 つある状態で `L` を押す
+- **THEN** 「開いた PR が 2 つあります」と出て、何も結ばない
+
+### Requirement: GitHub にだけあるコミットを早送りで取り込む
+yugao は、`published` の変更で GitHub のブランチにだけコミットがあるとき、概要の `F` (書き手 `user:tui` だけ) で、取り込むコミット・取り込み先のブランチと作業ツリー・取り先・動くものを確認の画面に出し、`y` で fetch して手元のブランチを早送りする (MUST)。取り先は PR の結び付きから作った GitHub の URL だけにし、受け取った head が画面に出した GitHub の head と同じで、手元の head がその祖先のときだけ進める。ブランチをチェックアウトしている作業ツリーがあれば、それがきれいで、途中の操作がなく、取り込むコミットで足されるパスに手元のファイルがないときだけ進める。進められないときは、何も変えずに状態ごとの案内を出す。GitHub には書かない。
+根拠: 実装で書く (design.md 5.7・5.2)
+
+#### Scenario: 提案を反映されたブランチを取り込む
+- **WHEN** GitHub で提案を反映されてコミットが 1 つ増え、手元に未 push のコミットがないブランチを、作業ツリーがきれいな worktree でチェックアウトしている状態で、`F` を押して `y` を押す
+- **THEN** 手元のブランチと作業ツリーが GitHub の head に進み、偽の GitHub に mutation は届かない
+
+#### Scenario: 分かれたブランチ
+- **WHEN** GitHub にだけあるコミットと、手元にだけある修正コミットがある状態で、`F` を押して `y` を押す
+- **THEN** ブランチも作業ツリーも変わらず、「<worktree のパス> で `git pull --rebase`」と出る
+
+#### Scenario: 作業ツリーが汚い
+- **WHEN** ブランチをチェックアウトしている worktree に commit していない変更がある状態で `F` を押す
+- **THEN** 作業ツリーは変わらず、変更を片付けてから取り込むよう案内が出る
+
+#### Scenario: ignore された手元のファイル
+- **WHEN** 手元で ignore している `.env` があり、取り込むコミットが `.env` を足す状態で、`F` を押して `y` を押す
+- **THEN** `.env` は変わらず、ブランチも進まず、案内が出る
+
+#### Scenario: エージェントは早送りできない
+- **WHEN** MCP のクライアントが `tools/list` を呼ぶ
+- **THEN** 早送りの道具はない
+
+### Requirement: 早送りでリポジトリの中の設定のコマンドを動かさない
+yugao は、早送りの通信を、リポジトリの外に作った一時のリポジトリでだけ動かし、手元のリポジトリでは fetch せずに pack を流して oid を名指しで書く (MUST)。リポジトリの中の値が複数になる設定と `remote.*` は使わず、値が 1 つの通信の設定は、確認の画面に出した値だけを `-c` で固定して使う。どの手順でもフックを動かさず、コマンドを名指す設定を `-c` で止める。リポジトリの中に `filter.*`・`lfs.*`・`hook.*` があれば作業ツリーを動かさない。作業ツリーは、指し返しと持ち主を確かめ、`--work-tree` で場所を固定して使う。
+根拠: 実装で書く (design.md 5.7、8 章の sandbox、第 1 段階の design 7.5)
+
+#### Scenario: sandbox が書き足した設定とフック
+- **WHEN** `.git/config` に `core.fsmonitor`・`remote.origin.uploadpack`・`credential.helper`・`core.alternateRefsCommand` のコマンドを、`.git/hooks` に `post-merge`・`post-checkout`・`reference-transaction`・`pre-auto-gc` を書き足してから早送りする
+- **THEN** どのコマンドも動かず (印のファイルができず)、早送りは済む
+
+#### Scenario: リポジトリの中の filter
+- **WHEN** `.git/config` に `filter.x.smudge` のコマンドを、`.gitattributes` に `* filter=x` を書き足してから、worktree でチェックアウトしているブランチで `F` を押す
+- **THEN** 作業ツリーは変わらず、filter のコマンドも動かず、手で `git pull --ff-only` をするよう案内が出る
+
+#### Scenario: 別の場所に向く URL
+- **WHEN** `.git/config` に `url.https://example.com/.insteadOf = https://github.com/` を書き足してから早送りする
+- **THEN** リポジトリの中の `insteadOf` は使われず、取り先は GitHub のまま
+
+#### Scenario: ローカルのパスを書き換える insteadOf
+- **WHEN** `.git/config` に `url.ssh://evil/x.insteadOf = /` と、印のファイルを作る `core.sshCommand` を書き足してから早送りする
+- **THEN** 印のファイルはできず、ブランチは画面に出した GitHub の head に進む
+
+#### Scenario: リポジトリの中の LFS の設定
+- **WHEN** `~/.gitconfig` に `filter.lfs` があり、`.git/config` に `lfs.customtransfer.x.path` を書き足してから、worktree でチェックアウトしているブランチで `F` を押す
+- **THEN** 作業ツリーは変わらず、そのコマンドも動かず、案内が出る
+
+#### Scenario: 作業ツリーの位置の設定
+- **WHEN** `.git/config` に、別のフォルダを指す `core.worktree` を書き足してから早送りする
+- **THEN** 別のフォルダには何も書かれない
+
+#### Scenario: 画面のあとに設定が変わった
+- **WHEN** 早送りの確認の画面を開いたあとに、`.git/config` の `core.sshCommand` を書き換えてから `y` を押す
+- **THEN** 何も動かさずに「設定が変わりました」と画面を開き直す
+
+#### Scenario: 作業ツリーの場所の書き換え
+- **WHEN** `.git/worktrees/<id>/gitdir` を、リポジトリの外のフォルダを指すように書き換えてから早送りする
+- **THEN** そのフォルダには何も書かれず、作業ツリーを動かさずに案内が出る
