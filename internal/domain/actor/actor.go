@@ -127,6 +127,9 @@ const (
 	// OpApproveMerge approves merging the pull request (openspec/changes/archive/2026-12-04-review-response
 	// design.md 5.5, 6.6).
 	OpApproveMerge Op = "approve_merge"
+	// OpRegisterRepo registers or unregisters a repository of a folder for the cross-repo
+	// view (openspec/changes/cross-repo-view design.md 3.3): the TUI's a and x only.
+	OpRegisterRepo Op = "register_repo"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -134,7 +137,7 @@ var Ops = []Op{
 	OpStartReview, OpUpdateDescription, OpComment, OpEditDraft, OpDeleteDraft, OpMarkAddressed,
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
 	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
-	OpApproveMerge,
+	OpApproveMerge, OpRegisterRepo,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -163,6 +166,7 @@ var table = map[Op][]Kind{
 	OpPickReply:         {KindUser},
 	OpApproveRespond:    {KindUser},
 	OpApproveMerge:      {KindUser},
+	OpRegisterRepo:      {KindUser},
 }
 
 // ErrNoSyncFromCLI is why the CLI may not sync: it runs inside the sandbox, without a token.

@@ -23,9 +23,12 @@ import (
 type safeConnector struct {
 	dsn string
 	drv *sqlite.Driver
+	// check, when set, is run on every connection as it is made, before it is used (that
+	// it opened the file that was checked: existing.go).
+	check func(ctx context.Context, c sqliteConn) error
 }
 
-func (c safeConnector) Connect(context.Context) (driver.Conn, error) {
+func (c safeConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	conn, err := c.drv.Open(c.dsn)
 	if err != nil {
 		return nil, err
@@ -34,6 +37,12 @@ func (c safeConnector) Connect(context.Context) (driver.Conn, error) {
 	if !ok {
 		conn.Close()
 		return nil, fmt.Errorf("store: unexpected sqlite connection type %T", conn)
+	}
+	if c.check != nil {
+		if err := c.check(ctx, sc); err != nil {
+			sc.Close()
+			return nil, err
+		}
 	}
 	return safeConn{sc}, nil
 }
@@ -53,6 +62,9 @@ type sqliteConn interface {
 }
 
 type safeConn struct{ sqliteConn }
+
+// Unwrap lets modernc's functions on a connection (sqlite.Limit) reach the driver's own.
+func (c safeConn) Unwrap() driver.Conn { return c.sqliteConn }
 
 func (c safeConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	rows, err := c.sqliteConn.QueryContext(ctx, query, args)

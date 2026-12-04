@@ -93,6 +93,9 @@ type SyncResult struct {
 	// Skipped: the change was synced less than 10 seconds ago; nothing was asked.
 	Skipped  bool     `json:"-"`
 	Warnings []string `json:"-"`
+	// GitHubRate is GitHub's points left as this sync's reading saw them (not Known when
+	// it read nothing).
+	GitHubRate review.GitHubRate `json:"-"`
 }
 
 // FromSnapshot shows s, with the URL made from the repository's names and the number of

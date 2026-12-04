@@ -1,0 +1,550 @@
+//go:build !windows
+
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The stores the cross-repo view opens without making them
+// (openspec/changes/cross-repo-view design.md 5.1-5.3, 8.5).
+
+var bg = context.Background()
+
+// gitDir is a stand-in for a plain clone's .git (common's checks), with a store of the
+// current version made by OpenInRepo when withStore.
+func gitDir(t *testing.T, withStore bool) string {
+	t.Helper()
+	c := filepath.Join(common(t), ".git")
+	if err := os.Mkdir(c, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if withStore {
+		s, err := OpenInRepo(bg, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+		os.RemoveAll(filepath.Join(c, DirName, BackupDir))
+	}
+	return c
+}
+
+// gitDirAt is gitDir with a store of version v (the first v migrations).
+func gitDirAt(t *testing.T, v int) string {
+	t.Helper()
+	all := migrations
+	c := gitDir(t, false)
+	migrations = all[:min(v, len(all))]
+	s, err := OpenInRepo(bg, c)
+	migrations = all
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v > len(all) {
+		if _, err := s.db.Exec("PRAGMA user_version = " + itoa(v)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+	// The copies taken while it was made are not the test's.
+	if err := os.RemoveAll(filepath.Join(c, DirName, BackupDir)); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b []byte
+	for ; n > 0; n /= 10 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+	}
+	return string(b)
+}
+
+// rawExec runs stmts on the store at common through a plain connection (a sandbox's
+// writes).
+func rawExec(t *testing.T, c string, stmts ...string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+Path(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, s := range stmts {
+		if _, err := db.Exec(s); err != nil {
+			t.Fatalf("%s: %v", s, err)
+		}
+	}
+}
+
+func sum(t *testing.T, path string) [32]byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sha256.Sum256(b)
+}
+
+func list(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	filepath.Walk(dir, func(p string, _ os.FileInfo, err error) error {
+		if err == nil {
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out
+}
+
+func readSummary(t *testing.T, c string) (int, error) {
+	t.Helper()
+	r, err := OpenReadOnly(bg, c)
+	if err != nil {
+		return 0, err
+	}
+	defer r.Close()
+	s, err := r.CrossSummary(bg)
+	return len(s.Changes), err
+}
+
+const change = `INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title,
+  created_by, created_at, updated_at) VALUES `
+
+func TestReadOnlyNoDataMakesNothing(t *testing.T) {
+	c := gitDir(t, false)
+	before := list(t, c)
+	if _, err := readSummary(t, c); !errors.Is(err, ErrNoData) {
+		t.Fatalf("err = %v, want ErrNoData", err)
+	}
+	if _, err := OpenExisting(bg, c); !errors.Is(err, ErrNoData) {
+		t.Fatalf("OpenExisting = %v, want ErrNoData", err)
+	}
+	if after := list(t, c); strings.Join(after, "\n") != strings.Join(before, "\n") {
+		t.Errorf(".git changed: %v → %v", before, after)
+	}
+	// yugao/ without yugao.db: no data either, and no file is made.
+	if err := os.Mkdir(filepath.Join(c, DirName), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readSummary(t, c); !errors.Is(err, ErrNoData) {
+		t.Fatalf("err = %v, want ErrNoData", err)
+	}
+	if _, err := os.Lstat(Path(c)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("yugao.db was made: %v", err)
+	}
+}
+
+func TestReadOnlyOtherVersionsAreNotMigrated(t *testing.T) {
+	for _, v := range []int{4, len(migrations) + 1} {
+		c := gitDirAt(t, v)
+		before := sum(t, Path(c))
+		_, err := readSummary(t, c)
+		var ve *VersionError
+		if !errors.As(err, &ve) || ve.Have != v || ve.Older() != (v < len(migrations)) {
+			t.Fatalf("v%d: err = %v", v, err)
+		}
+		if _, err := OpenExisting(bg, c); !errors.As(err, &ve) {
+			t.Fatalf("v%d: OpenExisting = %v", v, err)
+		}
+		if sum(t, Path(c)) != before {
+			t.Errorf("v%d: yugao.db changed", v)
+		}
+		if _, err := os.Lstat(filepath.Join(c, DirName, BackupDir)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("v%d: backups/ was made", v)
+		}
+	}
+}
+
+func TestCrossSummaryReadsTheLiveChanges(t *testing.T) {
+	c := gitDir(t, true)
+	now := time.Now().UTC()
+	at := func(d time.Duration) string { return fmtTime(now.Add(d)) }
+	rawExec(t, c,
+		change+`('c1','mine','main','feat/a','o','o','o','user',2,'open','\x1b[2J● あなたの番','agent:cli','`+at(-time.Hour)+`','`+at(-time.Hour)+`')`,
+		change+`('c2','mine','main','feat/b','o','o','o','agent',1,'published','B','agent:cli','`+at(-time.Minute)+`','`+at(-time.Minute)+`')`,
+		change+`('c3','mine','main','feat/c','o','o','o','user',1,'closed','C','agent:cli','`+at(0)+`','`+at(0)+`')`,
+		`UPDATE changes SET pr_number = 7 WHERE id = 'c2'`,
+		`INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) VALUES
+  ('t1','c1','open','user:tui','x','x'), ('t2','c1','addressed','user:tui','x','x'), ('t3','c1','resolved','user:tui','x','x')`,
+		`INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at, origin, gh_awaiting, hold) VALUES
+  ('g1','c2','open','github:a','x','x','github',1,'auto'), ('g2','c2','open','github:a','x','x','github',1,'hold'),
+  ('g3','c2','open','github:a','x','x','github',1,'give')`,
+		`INSERT INTO pr_snapshots VALUES ('c2',7,'PR_1','OPEN',0,'o','main','CHANGES_REQUESTED',NULL,NULL,'[]',
+  '{"state":"FAILURE","items":[]}','[]','U','me',1,'`+at(-2*time.Minute)+`','`+at(-2*time.Minute)+`')`,
+		`INSERT INTO rounds (change_id, number, handed_off_at, handed_off_oid) VALUES ('c2',1,'`+at(-5*time.Minute)+`','o')`,
+		`INSERT INTO outbox (id, change_id, approval_id, approval_kind, seq, kind, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, created_at, updated_at) VALUES
+  ('o1','c1','a1','publish_pr',1,'push_branch','{}','d','user:tui','x','U','me','failed','1','1'),
+  ('o2','c1','a2','respond_pr',1,'push_branch','{}','d','user:tui','x','U','me','held','2','2'),
+  ('o3','c1','a2','respond_pr',2,'reply_thread','{}','d','user:tui','x','U','me','pending','2','2')`,
+	)
+	r, err := OpenReadOnly(bg, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	s, err := r.CrossSummary(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Changes) != 2 || s.More != 0 || s.Changes[0].ID != "c2" || s.Changes[1].ID != "c1" {
+		t.Fatalf("summary = %+v", s)
+	}
+	b, a := s.Changes[0], s.Changes[1]
+	if b.PRNumber != 7 || b.Awaiting != 2 || b.PRState != "OPEN" || b.ReviewDecision != "CHANGES_REQUESTED" || b.Checks != "FAILURE" ||
+		b.SyncedAt.IsZero() || b.HandedOffAt.IsZero() || b.Turn != "agent" || b.State != "published" {
+		t.Errorf("c2 = %+v", b)
+	}
+	// The latest approval only (a2): its held and pending operations, not a1's failure.
+	if a.Unresolved != 2 || a.ApprovalKind != "respond_pr" || a.OpsHeld != 1 || a.OpsPending != 1 || a.OpsFailed != 0 ||
+		a.Round != 2 || a.Head != "feat/a" {
+		t.Errorf("c1 = %+v", a)
+	}
+	if strings.Contains(a.Title, "\x1b") {
+		t.Errorf("title = %q", a.Title)
+	}
+	// Nothing was written.
+	if v, _ := r.Version(bg); v != len(migrations) {
+		t.Errorf("version = %d", v)
+	}
+}
+
+func TestCrossSummaryBoundsTheChanges(t *testing.T) {
+	c := gitDir(t, true)
+	long := strings.Repeat("あ", 1000)
+	rawExec(t, c, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 60)
+INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title,
+  created_by, created_at, updated_at)
+SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','`+long+`','agent:cli','x', printf('2026-01-01T00:00:%02d.000000000Z', i) FROM n`)
+	r, err := OpenReadOnly(bg, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	s, err := r.CrossSummary(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Changes) != 50 || s.More != 10 || s.Changes[0].ID != "c60" {
+		t.Fatalf("changes = %d, more = %d, first %s", len(s.Changes), s.More, s.Changes[0].ID)
+	}
+	if n := len([]rune(s.Changes[0].Title)); n != maxCrossText {
+		t.Errorf("title = %d characters", n)
+	}
+}
+
+func TestReadOnlyRefusesSwappedOrWidePlaces(t *testing.T) {
+	cases := map[string]func(t *testing.T, c string){
+		"symlinked db": func(t *testing.T, c string) {
+			other := gitDir(t, true)
+			os.Remove(Path(c))
+			if err := os.Symlink(Path(other), Path(c)); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"symlinked dir": func(t *testing.T, c string) {
+			other := gitDir(t, true)
+			os.RemoveAll(filepath.Join(c, DirName))
+			if err := os.Symlink(filepath.Join(other, DirName), filepath.Join(c, DirName)); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"wide db": func(t *testing.T, c string) {
+			if err := os.Chmod(Path(c), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"hard link": func(t *testing.T, c string) {
+			if err := os.Link(Path(c), filepath.Join(t.TempDir(), "other.db")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"commondir": func(t *testing.T, c string) {
+			if err := os.WriteFile(filepath.Join(c, "commondir"), []byte("../elsewhere\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"view": func(t *testing.T, c string) {
+			rawExec(t, c, `CREATE VIEW v AS SELECT 1`)
+		},
+		"trigger": func(t *testing.T, c string) {
+			rawExec(t, c, `CREATE TRIGGER tr AFTER INSERT ON changes BEGIN DELETE FROM changes; END`)
+		},
+		"table as view": func(t *testing.T, c string) {
+			rawExec(t, c, `DROP TABLE rounds`, `CREATE VIEW rounds AS SELECT 'x' change_id, 1 number, 'x' handed_off_at, NULL closed_by`)
+		},
+		"not a database": func(t *testing.T, c string) {
+			os.Remove(Path(c) + "-wal")
+			os.Remove(Path(c) + "-shm")
+			if err := os.WriteFile(Path(c), []byte(strings.Repeat("garbage!", 1024)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, spoil := range cases {
+		t.Run(name, func(t *testing.T) {
+			c := gitDir(t, true)
+			spoil(t, c)
+			mode, _ := os.Lstat(Path(c))
+			if _, err := readSummary(t, c); err == nil {
+				t.Fatal("read a spoiled store")
+			}
+			if _, err := OpenExisting(bg, c); err == nil {
+				t.Fatal("OpenExisting opened a spoiled store")
+			}
+			if after, _ := os.Lstat(Path(c)); mode != nil && after != nil && after.Mode() != mode.Mode() {
+				t.Errorf("mode changed: %v → %v", mode.Mode(), after.Mode())
+			}
+		})
+	}
+}
+
+// A value over the connection's length limit is refused, not read whole.
+func TestReadOnlyRefusesAHugeValue(t *testing.T) {
+	c := gitDir(t, true)
+	rawExec(t, c, change+`('c1','mine','main','b','o','o','o','user',0,'open', printf('%.*c', 3000000, 'x'),'agent:cli','x','x')`)
+	if _, err := readSummary(t, c); !errors.Is(err, ErrTooBigValue) {
+		t.Fatalf("err = %v, want ErrTooBigValue", err)
+	}
+}
+
+// The read-only connection attaches no database (ATTACH would make the file).
+func TestReadOnlyAttachesNothing(t *testing.T) {
+	c := gitDir(t, true)
+	ro, err := OpenReadOnly(bg, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ro.Close()
+	made := filepath.Join(t.TempDir(), "made.db")
+	if _, err := ro.conn.ExecContext(bg, "ATTACH DATABASE ? AS x", made); err == nil {
+		t.Error("attached")
+	}
+	if _, err := os.Lstat(made); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("made %s: %v", made, err)
+	}
+}
+
+func TestOpenExistingWritesAndChecksTriggersAgain(t *testing.T) {
+	c := gitDir(t, true)
+	s, err := OpenExisting(bg, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Update(bg, func(tx *Tx) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	rawExec(t, c, `CREATE TRIGGER tr AFTER UPDATE ON changes BEGIN SELECT 1; END`)
+	if err := s.Update(bg, func(tx *Tx) error { return nil }); !errors.Is(err, ErrShape) {
+		t.Errorf("Update after a trigger was added = %v, want ErrShape", err)
+	}
+}
+
+func TestOpenExistingRefusesARollbackJournal(t *testing.T) {
+	c := gitDir(t, true)
+	rawExec(t, c, `PRAGMA journal_mode = DELETE`)
+	before := sum(t, Path(c))
+	if _, err := OpenExisting(bg, c); !errors.Is(err, ErrShape) {
+		t.Fatalf("err = %v, want ErrShape", err)
+	}
+	if sum(t, Path(c)) != before {
+		t.Error("yugao.db changed")
+	}
+}
+
+func TestOpenMigrateFrom(t *testing.T) {
+	c := gitDirAt(t, 4)
+	s, err := OpenMigrateFrom(bg, c, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if v := userVersion(t, s); v != len(migrations) {
+		t.Errorf("version = %d", v)
+	}
+	ents, _ := os.ReadDir(filepath.Join(c, DirName, BackupDir))
+	if len(ents) != 1 || !strings.HasPrefix(ents[0].Name(), "yugao-v4-") {
+		t.Errorf("backups = %v", ents)
+	}
+}
+
+func TestOpenMigrateFromRefuses(t *testing.T) {
+	t.Run("another version", func(t *testing.T) {
+		c := gitDirAt(t, 3)
+		before := sum(t, Path(c))
+		if _, err := OpenMigrateFrom(bg, c, 4); !errors.Is(err, ErrVersionChanged) {
+			t.Fatalf("err = %v", err)
+		}
+		if sum(t, Path(c)) != before {
+			t.Error("yugao.db changed")
+		}
+	})
+	t.Run("already migrated", func(t *testing.T) {
+		c := gitDir(t, true)
+		if _, err := OpenMigrateFrom(bg, c, 4); !errors.Is(err, ErrVersionChanged) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("trigger", func(t *testing.T) {
+		c := gitDirAt(t, 4)
+		rawExec(t, c, `CREATE TRIGGER tr AFTER INSERT ON changes BEGIN SELECT 1; END`)
+		before := sum(t, Path(c))
+		if _, err := OpenMigrateFrom(bg, c, 4); !errors.Is(err, ErrShape) {
+			t.Fatalf("err = %v", err)
+		}
+		if sum(t, Path(c)) != before {
+			t.Error("yugao.db changed")
+		}
+		if _, err := os.Lstat(filepath.Join(c, DirName, BackupDir)); !errors.Is(err, os.ErrNotExist) {
+			t.Error("backups/ was made")
+		}
+	})
+	t.Run("no copy", func(t *testing.T) {
+		c := gitDirAt(t, 4)
+		if err := os.WriteFile(filepath.Join(c, DirName, BackupDir), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := OpenMigrateFrom(bg, c, 4); err == nil {
+			t.Fatal("migrated without a copy")
+		}
+		r, err := OpenReadOnly(bg, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		if v, _ := r.Version(bg); v != 4 {
+			t.Errorf("version = %d", v)
+		}
+	})
+	t.Run("busy", func(t *testing.T) {
+		c := gitDirAt(t, 4)
+		db, err := sql.Open("sqlite", "file:"+Path(c)+"?_txlock=immediate")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		tx, err := db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		if _, err := OpenMigrateFrom(bg, c, 4); !errors.Is(err, ErrBusy) {
+			t.Fatalf("err = %v, want ErrBusy", err)
+		}
+	})
+}
+
+// yugao.db made a link to another store only for the moment SQLite opens it: the Lstat
+// checks before and after pass, and SQLite's own name of the file it opened finds it.
+func TestOpenedFileIsTheCheckedOne(t *testing.T) {
+	for name, open := range map[string]func(c string) error{
+		"read only": func(c string) error { _, err := readSummary(t, c); return err },
+		"existing": func(c string) error {
+			s, err := OpenExisting(bg, c)
+			if err == nil {
+				s.Close()
+			}
+			return err
+		},
+		"migrate": func(c string) error {
+			s, err := OpenMigrateFrom(bg, c, 4)
+			if err == nil {
+				s.Close()
+			}
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := gitDirAt(t, 4)
+			if name != "migrate" {
+				c = gitDir(t, true)
+			}
+			other := gitDirAt(t, 4)
+			otherSum := sum(t, Path(other))
+			db := Path(c)
+			openHook = func() {
+				os.Rename(db, db+".orig")
+				os.Symlink(Path(other), db)
+			}
+			stillHook = func() {
+				stillHook = nil
+				os.Remove(db)
+				os.Rename(db+".orig", db)
+			}
+			t.Cleanup(func() { openHook, stillHook = nil, nil })
+			if err := open(c); !errors.Is(err, ErrSwapped) {
+				t.Fatalf("err = %v, want ErrSwapped", err)
+			}
+			if sum(t, Path(other)) != otherSum {
+				t.Error("the other store changed")
+			}
+			if _, err := os.Lstat(filepath.Join(other, DirName, BackupDir)); !errors.Is(err, os.ErrNotExist) {
+				t.Error("the other store got a copy")
+			}
+		})
+	}
+}
+
+// .git made a link to another repository's .git for the moment it is opened (after the
+// checks, put back before the checks after opening) is found too: the path SQLite says it
+// opened is compared with the checked names, not with their links resolved.
+func TestOpenedGitFolderIsTheCheckedOne(t *testing.T) {
+	for name, open := range map[string]func(c string) error{
+		"read only": func(c string) error { _, err := readSummary(t, c); return err },
+		"existing": func(c string) error {
+			s, err := OpenExisting(bg, c)
+			if err == nil {
+				s.Close()
+			}
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := gitDir(t, true)
+			other := gitDir(t, true)
+			otherSum := sum(t, Path(other))
+			placeHook = func() {
+				os.Rename(c, c+".orig")
+				os.Symlink(other, c)
+			}
+			stillHook = func() {
+				stillHook = nil
+				os.Remove(c)
+				os.Rename(c+".orig", c)
+			}
+			t.Cleanup(func() { placeHook, stillHook = nil, nil })
+			if err := open(c); !errors.Is(err, ErrSwapped) {
+				t.Fatalf("err = %v, want ErrSwapped", err)
+			}
+			if sum(t, Path(other)) != otherSum {
+				t.Error("the other store changed")
+			}
+		})
+	}
+}
+
+func TestOpenMigrateFromReportsAFailedStep(t *testing.T) {
+	c := gitDirAt(t, 3)
+	all := migrations
+	withMigrations(t, append(append([]string{}, all[:4]...), "CREATE TABLE broken (", "SELECT 1"))
+	_, err := OpenMigrateFrom(bg, c, 3)
+	var me *MigrateError
+	if !errors.As(err, &me) || me.Reached != 4 || me.Step != 5 || !strings.HasPrefix(me.Backup, "yugao-v3-") {
+		t.Fatalf("err = %#v", err)
+	}
+}

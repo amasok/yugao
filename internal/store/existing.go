@@ -1,0 +1,483 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+)
+
+// Opening a store that is already there, without making, migrating or mending anything
+// (openspec/changes/cross-repo-view design.md 5.1, 5.3, 8.5): the cross-repo view opens
+// the stores of other repositories, whose folders a sandbox can write, so every check of
+// OpenInRepo is made without its MkdirAll, O_CREATE and chmod, and SQLite's own idea of
+// the file it opened is checked against the file that was checked.
+
+var (
+	// ErrNoData is a repository without a store (no .git/yugao or no yugao.db): nothing is
+	// made for it.
+	ErrNoData = errors.New("データなし")
+	// ErrTooLarge is a store (yugao.db and its -wal) over MaxExistingSize.
+	ErrTooLarge = errors.New("大きすぎます")
+	// ErrTooBigValue is a value in the store over the length the reading allows.
+	ErrTooBigValue = errors.New("大きすぎる値があります")
+	// ErrShape is a store that is not of yugao's form: views or triggers in it, a table
+	// or a column missing, not in WAL mode.
+	ErrShape = errors.New("形が違います")
+	// ErrSwapped is a store whose file or folder changed while it was opened.
+	ErrSwapped = errors.New("開く間にすり替わりました")
+	// ErrTimeout is a reading that took longer than it may.
+	ErrTimeout = errors.New("時間切れ")
+	// ErrBusy is a store another yugao holds the write lock of.
+	ErrBusy = errors.New("ほかの yugao が使っています")
+	// ErrVersionChanged is a store whose version is no longer the one shown.
+	ErrVersionChanged = errors.New("版が変わりました")
+	// ErrVersion matches every *VersionError.
+	ErrVersion = errors.New("版が違います")
+)
+
+// VersionError is a store of another version than this build's (Want).
+type VersionError struct{ Have, Want int }
+
+func (e *VersionError) Error() string {
+	if e.Older() {
+		return fmt.Sprintf("版が違います (古い yugao のデータ: 版 %d、この yugao は版 %d)", e.Have, e.Want)
+	}
+	return fmt.Sprintf("版が違います (新しい yugao のデータ: 版 %d、この yugao は版 %d)", e.Have, e.Want)
+}
+
+// Older reports whether the store was made by an older yugao (it can be migrated).
+func (e *VersionError) Older() bool { return e.Have < e.Want }
+
+func (e *VersionError) Is(target error) bool { return target == ErrVersion }
+
+// PlaceError is a file or folder of a store that may not be used: Path is relative to the
+// repository (".git/yugao/yugao.db"), Why says what is wrong with it.
+type PlaceError struct{ Path, Why string }
+
+func (e *PlaceError) Error() string { return e.Path + " が" + e.Why }
+
+// Version is the version of the stores this build reads and writes.
+func Version() int { return len(migrations) }
+
+// MaxExistingSize bounds yugao.db and its -wal together, for the stores opened without
+// being made (design.md 5.1 の 4).
+const MaxExistingSize = 256 << 20
+
+// place is a store checked before it is opened.
+type place struct {
+	common, dir, path string
+	di, fi            fs.FileInfo
+	want              string // the file SQLite should say it opened (the real path)
+}
+
+// checkExisting checks the store of the repository whose git folder is common (its
+// <repo>/.git, a plain clone's: design.md 4 章), making nothing: common is a folder of the
+// user's that neither the group nor others may write, without commondir; yugao/ and
+// yugao.db are there and are ok for checkDir and checkFile, yugao.db only the user's
+// (not mended when wider) and with one name only, -wal and -shm (when there) likewise,
+// and yugao.db with its -wal at most MaxExistingSize.
+func checkExisting(common string) (*place, error) {
+	ci, err := os.Lstat(common)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, &PlaceError{".git", "ありません"}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := checkCommon(ci); err != nil {
+		return nil, err
+	}
+	if _, err := os.Lstat(filepath.Join(common, "commondir")); err == nil {
+		return nil, &PlaceError{".git/commondir", "あります (共通ディレクトリが別の場所です)"}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+
+	p := &place{common: common, dir: filepath.Join(common, DirName)}
+	p.path = filepath.Join(p.dir, FileName)
+	if p.di, err = os.Lstat(p.dir); errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNoData
+	} else if err != nil {
+		return nil, err
+	}
+	if err := placeErr(".git/"+DirName, checkDir(p.dir, p.di)); err != nil {
+		return nil, err
+	}
+	if p.fi, err = os.Lstat(p.path); errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNoData
+	} else if err != nil {
+		return nil, err
+	}
+	rel := ".git/" + DirName + "/" + FileName
+	if err := placeErr(rel, checkFile(p.path, p.fi)); err != nil {
+		return nil, err
+	}
+	if checkPerms && p.fi.Mode().Perm()&0o077 != 0 {
+		return nil, &PlaceError{rel, "グループかほかの人に開いています (直しません)"}
+	}
+	if !singleLink(p.fi) {
+		return nil, &PlaceError{rel, "ハードリンクです"}
+	}
+	size := p.fi.Size()
+	for _, suffix := range []string{"-wal", "-shm"} {
+		si, err := os.Lstat(p.path + suffix)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := placeErr(rel+suffix, checkFile(p.path+suffix, si)); err != nil {
+			return nil, err
+		}
+		if !singleLink(si) {
+			return nil, &PlaceError{rel + suffix, "ハードリンクです"}
+		}
+		if suffix == "-wal" {
+			size += si.Size()
+		}
+	}
+	if size > MaxExistingSize {
+		return nil, ErrTooLarge
+	}
+	// The real path is that of the folder above the repository (not a sandbox's) with the
+	// names checked with Lstat above joined as they are: resolving the links of the whole
+	// path now would follow a .git made a link to another repository's for the moment it
+	// is opened.
+	if placeHook != nil {
+		placeHook()
+	}
+	abs, err := filepath.Abs(common)
+	if err != nil {
+		return nil, err
+	}
+	repo := filepath.Dir(abs)
+	real, err := filepath.EvalSymlinks(filepath.Dir(repo))
+	if err != nil {
+		return nil, err
+	}
+	p.want = filepath.Join(real, filepath.Base(repo), filepath.Base(abs), DirName, FileName)
+	return p, nil
+}
+
+// checkCommon is nil when the git folder (as Lstat saw it in fi) may hold a store.
+func checkCommon(fi fs.FileInfo) error {
+	switch {
+	case fi.Mode()&fs.ModeSymlink != 0:
+		return &PlaceError{".git", "シンボリックリンクです"}
+	case !fi.IsDir():
+		return &PlaceError{".git", "ディレクトリではありません"}
+	case !ownedByMe(fi):
+		return &PlaceError{".git", "今の利用者のものではありません"}
+	case checkPerms && fi.Mode().Perm()&0o022 != 0:
+		return &PlaceError{".git", "グループかほかの人が書けます"}
+	}
+	return nil
+}
+
+// placeErr turns an error of checkDir or checkFile into a PlaceError of rel (their texts
+// carry the whole path, which is not shown).
+func placeErr(rel string, err error) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	why := "使えません"
+	switch {
+	case strings.Contains(msg, "シンボリックリンク"):
+		why = "シンボリックリンクです"
+	case strings.Contains(msg, "ディレクトリではない"):
+		why = "ディレクトリではありません"
+	case strings.Contains(msg, "普通のファイルではない"):
+		why = "普通のファイルではありません"
+	case strings.Contains(msg, "持ち主"):
+		why = "今の利用者のものではありません"
+	case strings.Contains(msg, "権限が広すぎます"):
+		why = "グループかほかの人に開いています (直しません)"
+	}
+	return &PlaceError{rel, why}
+}
+
+// still checks that yugao/ and yugao.db are the ones p checked, and that the connection
+// c opened that yugao.db: SQLite opens the file a link points to, and resolves links in
+// the name it keeps (PRAGMA database_list), so a yugao.db made a link for the moment it is
+// opened is found.
+func (p *place) still(ctx context.Context, c sqliteConn) error {
+	if stillHook != nil {
+		stillHook()
+	}
+	di, err1 := os.Lstat(p.dir)
+	fi, err2 := os.Lstat(p.path)
+	if err1 != nil || err2 != nil || !os.SameFile(p.di, di) || !os.SameFile(p.fi, fi) {
+		return ErrSwapped
+	}
+	rows, err := c.QueryContext(ctx, "PRAGMA database_list", nil)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	dest := make([]driver.Value, len(rows.Columns()))
+	for {
+		if err := rows.Next(dest); err != nil {
+			if err == io.EOF {
+				return ErrSwapped // no main database
+			}
+			return err
+		}
+		if len(dest) < 3 || text(dest[1]) != "main" {
+			continue
+		}
+		if text(dest[2]) != p.want {
+			return ErrSwapped
+		}
+		return nil
+	}
+}
+
+func text(v driver.Value) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case []byte:
+		return string(x)
+	}
+	return ""
+}
+
+// dsnOf is the DSN of the file at path with params.
+func dsnOf(path string, params ...string) string {
+	return "file:" + (&url.URL{Path: path}).EscapedPath() + "?" + strings.Join(params, "&")
+}
+
+// openHook and stillHook, when set (by a test), run after the checks before opening and
+// before the checks after opening.
+var openHook, stillHook func()
+
+// placeHook, when set (by a test), runs after the checks with Lstat, before the path
+// SQLite should open is made.
+var placeHook func()
+
+// openChecked opens the checked store p with params, every connection checked with
+// p.still as it is made.
+func openChecked(p *place, params ...string) *sql.DB {
+	if openHook != nil {
+		openHook()
+	}
+	return sql.OpenDB(safeConnector{dsn: dsnOf(p.path, params...), drv: &sqlite.Driver{}, check: p.still})
+}
+
+// The PRAGMAs of the connections that write to an existing store: OpenInRepo's without
+// journal_mode (setting it writes; the store is checked to be in WAL mode instead), not
+// creating the file (mode=rw), and with the schema not trusted (a trigger or view added
+// from a sandbox may call no unsafe function).
+func existingParams() []string {
+	return []string{"mode=rw", "_pragma=busy_timeout(" + strconv.Itoa(int(busyTimeout/time.Millisecond)) + ")",
+		"_pragma=foreign_keys(1)", "_pragma=trusted_schema(0)", "_txlock=immediate"}
+}
+
+// OpenExisting opens the store of the repository whose git folder is common (a plain
+// clone's .git), only when it is there and of this build's version (design.md 5.3): it
+// makes nothing, migrates nothing, mends no permission and takes no copy. A store that is
+// not there is ErrNoData; one of another version a *VersionError; one with views or
+// triggers, or not in WAL mode, ErrShape; a file or folder that may not be used a
+// *PlaceError. Every write transaction checks again that the store has no views or
+// triggers.
+func OpenExisting(ctx context.Context, common string) (*Store, error) {
+	p, err := checkExisting(common)
+	if err != nil {
+		return nil, err
+	}
+	db := openChecked(p, existingParams()...)
+	s := &Store{db: db, path: p.path, guard: true}
+	if err := s.checkOpened(ctx, true); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// checkOpened checks the store just opened: in WAL mode, and (with version) of this
+// build's version with no views or triggers.
+func (s *Store) checkOpened(ctx context.Context, version bool) error {
+	var mode string
+	if err := s.db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
+		return openErr(err)
+	}
+	if !strings.EqualFold(mode, "wal") {
+		return ErrShape
+	}
+	if !version {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return openErr(err)
+	}
+	defer tx.Rollback()
+	var v int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
+		return openErr(err)
+	}
+	if v != len(migrations) {
+		return &VersionError{Have: v, Want: len(migrations)}
+	}
+	return noViewsOrTriggers(ctx, tx)
+}
+
+// queryRower is a *sql.Tx or a *sql.Conn.
+type queryRower interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// noViewsOrTriggers is ErrShape when the schema has a view or a trigger (yugao's has
+// neither: one is something written from a sandbox to run SQL on a reading or a write).
+func noViewsOrTriggers(ctx context.Context, q queryRower) error {
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema WHERE type IN ('view','trigger')`).Scan(&n); err != nil {
+		return openErr(err)
+	}
+	if n != 0 {
+		return ErrShape
+	}
+	return nil
+}
+
+// openErr is err as the cross-repo view says it: busy, a time out, a value too big, a
+// file that is not a database.
+func openErr(err error) error {
+	var se *sqlite.Error
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, context.DeadlineExceeded):
+		return ErrTimeout
+	case isBusy(err):
+		return ErrBusy
+	case errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_TOOBIG:
+		return ErrTooBigValue
+	case errors.As(err, &se) && (se.Code()&0xff == sqlite3.SQLITE_NOTADB || se.Code()&0xff == sqlite3.SQLITE_CORRUPT):
+		return ErrShape
+	}
+	return err
+}
+
+// MigrateError is a migration (design.md 8.5) that failed after the copy was taken:
+// the migrations before Step are kept (the store is at version Reached), and Backup is
+// the copy's file name in backups/ ("" when none was taken).
+type MigrateError struct {
+	Reached, Step int
+	Backup        string
+	Err           error
+}
+
+func (e *MigrateError) Error() string {
+	return fmt.Sprintf("移行 %d で失敗しました (%v)", e.Step, e.Err)
+}
+
+func (e *MigrateError) Unwrap() error { return e.Err }
+
+// OpenMigrateFrom opens the store of the repository whose git folder is common and
+// migrates it to this build's version, only from version from, the one the user was
+// shown (design.md 8.5). It checks the store as OpenExisting does before migrating, and
+// under the write lock that the store is still of version from and has no views or
+// triggers: a store of another version is ErrVersionChanged (even one already migrated
+// meanwhile), one whose lock another yugao holds ErrBusy. The copy to backups/ is taken
+// before the first migration, and nothing is migrated without it. A migration that fails
+// is a *MigrateError.
+func OpenMigrateFrom(ctx context.Context, common string, from int) (*Store, error) {
+	if from < 0 || from >= len(migrations) {
+		return nil, ErrVersionChanged
+	}
+	p, err := checkExisting(common)
+	if err != nil {
+		return nil, err
+	}
+	db := openChecked(p, existingParams()...)
+	s := &Store{db: db, path: p.path, guard: true}
+	if err := s.checkOpened(ctx, false); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := s.migrateFrom(ctx, from); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// migrateFrom applies the migrations from version from, one transaction each, each
+// begun by checking the version it expects and that there are no views or triggers.
+func (s *Store) migrateFrom(ctx context.Context, from int) error {
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return openErr(err)
+	}
+	defer conn.Close()
+	expect, backup := from, ""
+	for {
+		tx, err := conn.BeginTx(ctx, nil) // BEGIN IMMEDIATE: the write lock
+		if err != nil {
+			if expect == from {
+				return openErr(err)
+			}
+			return &MigrateError{Reached: expect, Step: expect + 1, Backup: backup, Err: openErr(err)}
+		}
+		step := func() (done bool, err error) {
+			if err := noViewsOrTriggers(ctx, tx); err != nil {
+				return false, err
+			}
+			var v int
+			if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
+				return false, openErr(err)
+			}
+			if v != expect {
+				return false, ErrVersionChanged
+			}
+			if v == len(migrations) {
+				return true, nil
+			}
+			if v == from && v > 0 {
+				name, err := s.backupNamed(ctx, v)
+				if err != nil {
+					return false, err
+				}
+				backup = name
+			}
+			if _, err := tx.ExecContext(ctx, migrations[v]); err != nil {
+				return false, &MigrateError{Reached: v, Step: v + 1, Backup: backup, Err: err}
+			}
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", v+1)); err != nil {
+				return false, &MigrateError{Reached: v, Step: v + 1, Backup: backup, Err: err}
+			}
+			return false, nil
+		}
+		done, err := step()
+		if err != nil || done {
+			tx.Rollback()
+			if err != nil && expect != from {
+				var me *MigrateError
+				if !errors.As(err, &me) {
+					err = &MigrateError{Reached: expect, Step: expect + 1, Backup: backup, Err: err}
+				}
+			}
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return &MigrateError{Reached: expect, Step: expect + 1, Backup: backup, Err: openErr(err)}
+		}
+		expect++
+	}
+}

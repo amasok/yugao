@@ -1,0 +1,52 @@
+package app
+
+import (
+	"context"
+	"errors"
+
+	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+// ErrNoGit is what NoGit answers: the cross-repo view runs no git in the repositories it
+// syncs (openspec/changes/cross-repo-view design.md 5.4: a sandbox can write their
+// .git/config, which decides what git runs on the host).
+var ErrNoGit = errors.New("横断の画面では git を動かしません")
+
+// NoGit is a Git that runs nothing: every function fails with ErrNoGit (Identity and
+// DefaultBranch, which cannot fail, give nothing).
+type NoGit struct{}
+
+var _ Git = NoGit{}
+
+func (NoGit) CurrentBranch(context.Context) (string, error)            { return "", ErrNoGit }
+func (NoGit) CheckBranch(context.Context, string) error                { return ErrNoGit }
+func (NoGit) BranchOID(context.Context, string) (string, error)        { return "", ErrNoGit }
+func (NoGit) DefaultRemote(context.Context) (string, error)            { return "", ErrNoGit }
+func (NoGit) DefaultBranch(context.Context, string) string             { return "" }
+func (NoGit) Identity(context.Context, string) (owner, name string)    { return "", "" }
+func (NoGit) IsAncestor(context.Context, string, string) (bool, error) { return false, ErrNoGit }
+func (NoGit) HasCommit(context.Context, string) (bool, error)          { return false, ErrNoGit }
+func (NoGit) ResolveCommit(context.Context, string) (string, error)    { return "", ErrNoGit }
+
+func (NoGit) MergeBase(context.Context, string, string, string) (string, error) {
+	return "", ErrNoGit
+}
+
+func (NoGit) Diff(context.Context, string, string) ([]anchor.File, error) { return nil, ErrNoGit }
+
+func (NoGit) Commits(context.Context, string, string) ([]review.Commit, error) {
+	return nil, ErrNoGit
+}
+
+func (NoGit) FileSize(context.Context, string, string) (int64, error) { return 0, ErrNoGit }
+
+func (NoGit) File(context.Context, string, string, int) ([]byte, error) { return nil, ErrNoGit }
+
+func (NoGit) Log(context.Context, string, string) ([]review.LogCommit, error) {
+	return nil, ErrNoGit
+}
+
+func (NoGit) Subjects(context.Context, []string) (map[string]string, error) {
+	return nil, ErrNoGit
+}
