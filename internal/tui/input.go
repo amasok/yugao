@@ -93,7 +93,8 @@ func (m *Model) openLineComment() tea.Cmd {
 		m.setStatus("この変更は開いていないので、コメントできません")
 		return nil
 	}
-	if m.diff == nil || m.diff.HeadOID != m.ov.HeadOID {
+	sd := m.shown()
+	if sd == nil || sd.HeadOID != m.ov.HeadOID || (m.inRange() && (m.diff == nil || m.diff.HeadOID != m.ov.HeadOID)) {
 		m.setStatus("差分を読み直しています。少し待ってから、もう一度押してください")
 		return nil
 	}
@@ -109,7 +110,7 @@ func (m *Model) openLineComment() tea.Cmd {
 	m.diffv.anchor = -1
 	return m.openInput(inputState{kind: inLine, title: path + " の " + where + " (" + side + ") に付けます",
 		// The use case refuses it if the head moves before it is saved.
-		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: m.diff.HeadOID}})
+		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
 
 // openWholeComment opens the textarea for a comment on the whole change.

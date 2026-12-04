@@ -197,6 +197,31 @@ func stateWord(th readmodel.Thread) string {
 	return th.State
 }
 
+// isOutdated reports whether a line thread has no place on the head.
+func isOutdated(th readmodel.Thread) bool {
+	return th.Anchor != nil && (th.Anchor.Outdated || th.Anchor.Current == nil)
+}
+
+// threadState is a thread's state in words, marked when it is outdated.
+func threadState(th readmodel.Thread) string {
+	if isOutdated(th) {
+		return "outdated ・ " + stateWord(th)
+	}
+	return stateWord(th)
+}
+
+// fixLine is a fix commit in words.
+func fixLine(fc readmodel.FixCommit) string {
+	s := "修正コミット: " + shortOID(fc.OID)
+	if fc.Subject != "" {
+		s += " " + fc.Subject
+	}
+	if fc.Lost {
+		s += " (見つからない)"
+	}
+	return s
+}
+
 // threadMark is the mark of a thread in a list.
 func threadMark(th readmodel.Thread) string {
 	switch {
@@ -387,13 +412,14 @@ func helpLines(s screen) []string {
 			" 差分       j/k 行  ctrl+d/ctrl+u 半画面  g/G 先頭/末尾  n/N ファイル  ]/[ スレッド",
 			"            V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く",
 			"            f ファイル一覧  z スレッドを畳む  esc 範囲をやめる  p Markdown のプレビュー (.md のとき)",
+			"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)",
 		}
 	case scrFiles:
 		lines = []string{" ファイル   j/k 動く  enter そのファイルの差分へ"}
 	case scrThreads:
 		lines = []string{" スレッド   j/k 動く  enter 開く"}
 	case scrThread:
-		lines = []string{" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  m 整形 / 生  j/k スクロール"}
+		lines = []string{" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  j/k スクロール"}
 	case scrPreview:
 		lines = []string{
 			" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  g/G 先頭/末尾  ]/[ スレッド  enter スレッド",

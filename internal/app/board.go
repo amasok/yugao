@@ -58,7 +58,8 @@ func (q *Query) Board(ctx context.Context, viewer actor.Actor) ([]readmodel.Boar
 }
 
 // Overview is one change with its description, the agent's last summary and all the
-// threads viewer may read, in the order they were made. It reads only the store.
+// threads viewer may read, in the order they were made, with their fix commits (without
+// the subjects). It reads only the store.
 func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Overview, error) {
 	id, err := q.changeID(ctx, changeRef)
 	if err != nil {
@@ -88,7 +89,11 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		}
 		out.Threads = []readmodel.Thread{}
 		for _, th := range v.visible(viewer) {
-			out.Threads = append(out.Threads, readmodel.FromThread(th, v.comments[th.ID], viewer))
+			t := readmodel.FromThread(th, v.comments[th.ID], viewer)
+			// The fix commits come without their subjects, which are in git: the TUI
+			// has the change's commits to read them from.
+			t.FixCommits = readmodel.FromFixLinks(v.links[th.ID], nil)
+			out.Threads = append(out.Threads, t)
 		}
 		return nil
 	})
