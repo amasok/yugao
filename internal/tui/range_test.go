@@ -173,13 +173,60 @@ func TestFixSubjectAfterCommitsRead(t *testing.T) {
 	m.push(scrOverview)
 	m.push(scrDiff)
 	m.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
-		Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified", Commit: fix}}}}
+		BaseOID: strings.Repeat("b", 40), HeadOID: fix, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}
 	m.diffv.build(m)
 	m.Update(gitMsg{key: m.ov.BaseOID + "…" + m.ov.HeadOID, commits: []readmodel.Commit{{OID: fix, Subject: "fix fifteen"}},
 		diff: readmodel.Diff{Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}})
 	m.diffv.build(m)
 	if len(m.diffv.rows) == 0 || !strings.Contains(m.diffv.rows[0].text, "fix fifteen") {
 		t.Fatalf("the rows were not made again with the subject: %+v", m.diffv.rows)
+	}
+}
+
+// The overview's commits say how many came since the head last handed off (design.md 3.2:
+// コミット (5、前回から 2)); before the first hand-off, or when that head is not in the
+// history, only the number.
+func TestOverviewCommitsSinceReview(t *testing.T) {
+	oid := func(c byte) string { return strings.Repeat(string(c), 40) }
+	cs := []readmodel.Commit{{OID: oid('1'), Subject: "one"}, {OID: oid('2'), Subject: "two"}, {OID: oid('3'), Subject: "three"},
+		{OID: oid('4'), Subject: "four"}, {OID: oid('5'), Subject: "five"}}
+	for _, tc := range []struct {
+		reviewed, want string
+	}{
+		{"", "コミット (5)"},
+		{oid('3'), "コミット (5、前回から 2)"},
+		{oid('5'), "コミット (5、前回から 0)"},
+		{oid('b'), "コミット (5、前回から 5)"}, // the merge-base: all of them
+		{oid('9'), "コミット (5)"},        // rewritten
+	} {
+		m := diffModel(nil)
+		m.pop()
+		m.ov.BaseOID, m.ov.HeadOID, m.ov.ReviewedOID = oid('b'), oid('5'), tc.reviewed
+		m.commits = cs
+		s := screenOf(m)
+		if !strings.Contains(s, tc.want+" ") {
+			t.Errorf("reviewed %q: want %q in\n%s", tc.reviewed, tc.want, s)
+		}
+	}
+}
+
+// With more than one fix commit, the head row of the fix commits' diff says it is one diff
+// from the first one's parent to the last (design.md 3.3); a lost one is not counted.
+func TestFixDiffOfManyCommits(t *testing.T) {
+	m := New(context.Background(), Options{Poll: -1})
+	base, fix1, fix2, lost := strings.Repeat("b", 40), strings.Repeat("1", 40), strings.Repeat("2", 40), strings.Repeat("9", 40)
+	m.changeID = "chg_1"
+	m.ov = &readmodel.Overview{Threads: []readmodel.Thread{{ID: "th_1", State: "open",
+		FixCommits: []readmodel.FixCommit{{OID: fix1, Source: "trailer"}, {OID: fix2, Source: "trailer"}, {OID: lost, Source: "explicit", Lost: true}}}}}
+	m.ov.ID, m.ov.BaseOID, m.ov.HeadOID = "chg_1", base, fix2
+	m.push(scrOverview)
+	m.push(scrDiff)
+	m.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
+		BaseOID: base, HeadOID: fix2, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}
+	m.diffv.build(m)
+	want := "修正コミット 2 個 " + shortOID(base) + "…" + shortOID(fix2) + " (最初の親から最後まで)"
+	if len(m.diffv.rows) == 0 || !strings.Contains(m.diffv.rows[0].text, want) {
+		t.Fatalf("head row = %+v, want %q", m.diffv.rows, want)
 	}
 }
 

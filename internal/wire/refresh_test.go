@@ -168,8 +168,49 @@ func TestTrailerLinksFixCommit(t *testing.T) {
 	}
 	// Only that commit's diff with the range thread.
 	d, err := s.Query.DiffRange(ctx, mcp, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
-	if err != nil || len(d.Files) != 1 || d.Files[0].Commit != fix || len(d.Files[0].Hunks) != 1 || d.Files[0].Hunks[0].OldStart != 47 {
+	if err != nil || len(d.Files) != 1 || d.HeadOID != fix || len(d.Files[0].Hunks) != 1 || d.Files[0].Hunks[0].OldStart != 47 {
 		t.Fatalf("thread diff = %+v, %v", d, err)
+	}
+}
+
+// design.md 3.3: a thread's fix commits are one diff, from the first parent of the oldest
+// to the newest, with a note of the other commits in between (their changes are in it).
+func TestThreadDiffIsOneFromFirstParentToLast(t *testing.T) {
+	r, s, c, th := setup60(t)
+	before := r.Head()
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	fix1 := r.Commit("fix: one\n\nYugao-Thread: " + th.ID)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 10: "other 10"})))
+	r.Commit("other")
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 10: "other 10", 58: "fixed 58"})))
+	fix2 := r.Commit("fix: two\n\nYugao-Thread: " + th.ID)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 10: "other 10", 58: "fixed 58", 2: "after 2"})))
+	r.Commit("after")
+	request(t, s, c)
+	for _, by := range []actor.Actor{user, mcp} {
+		d, err := s.Query.DiffRange(ctx, by, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.BaseOID != before || d.HeadOID != fix2 || len(d.Files) != 1 || !strings.Contains(d.Note, "ほかのコミット 1 個") {
+			t.Fatalf("thread diff = %+v (fix1 %s)", d, fix1)
+		}
+		var added []string
+		for _, h := range d.Files[0].Hunks {
+			for _, l := range h.Lines {
+				if l.Kind == "add" {
+					added = append(added, l.Text)
+				}
+			}
+		}
+		if got := strings.Join(added, ","); got != "other 10,fixed 50,fixed 58" {
+			t.Errorf("added lines = %q (the commit after the last fix is not in it)", got)
+		}
+	}
+	// Only the path asked.
+	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID, Path: "nope.go"})
+	if err != nil || len(d.Files) != 0 || d.HeadOID != fix2 {
+		t.Errorf("thread diff of another path = %+v, %v", d, err)
 	}
 }
 
@@ -278,7 +319,7 @@ func TestRebaseRelinksTrailerAndLosesExplicit(t *testing.T) {
 		t.Errorf("the explicit link is not lost: %+v", got)
 	}
 	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
-	if err != nil || len(d.Files) != 1 || d.Files[0].Commit != squashed || !strings.Contains(d.Note, "1 個") {
+	if err != nil || len(d.Files) != 1 || d.HeadOID != squashed || !strings.Contains(d.Note, "1 個") {
 		t.Fatalf("thread diff = %+v, %v", d, err)
 	}
 }

@@ -42,7 +42,8 @@ func TestFixCommitsOverMCP(t *testing.T) {
 
 	var d readmodel.Diff
 	mustCall(t, f.cs, "get_diff", map[string]any{"range": "thread", "thread": th}, &d)
-	if d.Range != "thread" || len(d.Files) != 2 || d.Files[0].Commit != byTrailer || d.Files[1].Commit != explicit {
+	// Both fix commits as one diff: the first one's parent to the last.
+	if d.Range != "thread" || len(d.Files) != 1 || d.BaseOID != f.repo.OID(byTrailer+"^") || d.HeadOID != explicit {
 		t.Fatalf("thread diff: %+v", d)
 	}
 	mustCall(t, f.cs, "get_diff", map[string]any{"change": id, "range": "since_review"}, &d)

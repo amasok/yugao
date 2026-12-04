@@ -105,6 +105,17 @@ func (m *Model) diffFile() *readmodel.DiffFile {
 	return &sd.Files[max(min(m.diffv.file, len(sd.Files)-1), 0)]
 }
 
+// rowsKey is fileKey with the fix commits' diff told apart from the other ranges: its
+// lines are of other commits, so the cursor does not stay on "the same line" when going
+// to it or back (esc goes back to the place before), and a large file opened in one is
+// not opened in the other.
+func (m *Model) rowsKey(f *readmodel.DiffFile) string {
+	if m.rng.mode == app.RangeThread {
+		return "fix:" + fileKey(f)
+	}
+	return fileKey(f)
+}
+
 // threadPath is the path a thread points at now.
 func threadPath(th readmodel.Thread) string {
 	if th.Anchor.Current != nil {
@@ -127,7 +138,7 @@ func (d *diffState) build(m *Model) {
 	}
 	w := max(m.width, 20)
 	sd := m.shown()
-	key := fmt.Sprintf("%p/%s/%d/%d/%v/%v/%d", sd, m.rng.mode, d.file, m.ovGen, d.fold, d.open[fileKey(f)], w)
+	key := fmt.Sprintf("%p/%s/%d/%d/%v/%v/%d", sd, m.rng.mode, d.file, m.ovGen, d.fold, d.open[m.rowsKey(f)], w)
 	if key == d.key {
 		return
 	}
@@ -135,7 +146,7 @@ func (d *diffState) build(m *Model) {
 	// The cursor and the range's start stay on the same line when the rows are made
 	// again (a thread added above them, z, a new width), not on the same row number.
 	var cur, anc rowID
-	keep := d.rowsPath == fileKey(f) && d.cursor < len(d.rows)
+	keep := d.rowsPath == m.rowsKey(f) && d.cursor < len(d.rows)
 	if keep {
 		cur = idOf(d.rows[d.cursor])
 		if d.anchor >= 0 && d.anchor < len(d.rows) {
@@ -144,7 +155,7 @@ func (d *diffState) build(m *Model) {
 	}
 	sameDiff := d.rowsDiff == sd
 	defer func() {
-		d.rowsPath, d.rowsDiff = fileKey(f), sd
+		d.rowsPath, d.rowsDiff = m.rowsKey(f), sd
 		if !keep {
 			// Another file: a range on the file before means nothing here.
 			if d.anchor >= 0 {
@@ -182,9 +193,22 @@ func (d *diffState) build(m *Model) {
 	if sd.Note != "" {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ " + sd.Note})
 	}
-	if f.Commit != "" {
-		text := "修正コミット " + shortOID(f.Commit) + " " + m.commitSubject(f.Commit)
-		if th := m.findThread(m.rng.thread); th != nil {
+	if m.rng.mode == app.RangeThread {
+		// The fix commits as one diff: the oldest's first parent to the newest (design.md 3.3).
+		th := m.findThread(m.rng.thread)
+		n := 0
+		if th != nil {
+			for _, fc := range th.FixCommits {
+				if !fc.Lost {
+					n++
+				}
+			}
+		}
+		text := "修正コミット " + shortOID(sd.HeadOID) + " " + m.commitSubject(sd.HeadOID)
+		if n > 1 {
+			text = "修正コミット " + itoa(n) + " 個 " + shortOID(sd.BaseOID) + "…" + shortOID(sd.HeadOID) + " (最初の親から最後まで)"
+		}
+		if th != nil {
 			text += "  (" + short(th.ID) + " " + firstLine(*th) + ")"
 		}
 		rows = append(rows, row{kind: rowInfo, text: text})
@@ -206,7 +230,7 @@ func (d *diffState) build(m *Model) {
 	for _, h := range f.Hunks {
 		n += len(h.Lines)
 	}
-	if n > largeLines && !d.open[fileKey(f)] {
+	if n > largeLines && !d.open[m.rowsKey(f)] {
 		rows = append(rows, row{kind: rowLarge, warn: true, text: "大きいので畳んだ (" + itoa(n) + " 行。enter で開く)"})
 		d.rows = append(rows, groupRows("このファイルのスレッド", ths, w)...)
 		return
@@ -542,7 +566,7 @@ func (m *Model) diffKey(s string) tea.Cmd {
 			if d.open == nil {
 				d.open = map[string]bool{}
 			}
-			d.open[fileKey(m.diffFile())] = true
+			d.open[m.rowsKey(m.diffFile())] = true
 			d.build(m)
 		}
 	}
@@ -657,9 +681,6 @@ func (m *Model) renderFiles() string {
 		p := f.Path
 		if f.OldPath != "" {
 			p = f.OldPath + " → " + f.Path
-		}
-		if f.Commit != "" {
-			p = shortOID(f.Commit) + " " + p
 		}
 		extra := "+" + itoa(add) + " -" + itoa(del)
 		if f.Binary {

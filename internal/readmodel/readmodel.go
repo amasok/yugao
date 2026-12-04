@@ -133,16 +133,15 @@ type DiffFile struct {
 	Status  string     `json:"status"`
 	Binary  bool       `json:"binary"`
 	Hunks   []DiffHunk `json:"hunks"`
-	Commit  string     `json:"commit,omitempty"` // range thread: the fix commit this file's diff is of
 	// Marked is whether the path, the old path or a line has a direction control or a tag
 	// character, shown as ⟨U+XXXX⟩ (judged on the text itself, not on what is shown).
 	Marked bool `json:"marked,omitempty"`
 }
 
 // Diff is a change's diff (get_diff). With the range since_review, BaseOID is the head the
-// user last saw; with thread, the files are each fix commit's diff (DiffFile.Commit). Note
-// says what was shown instead of what was asked (the whole diff when the head last seen is
-// not in the history, …).
+// user last saw; with thread, the diff is of the thread's fix commits as one, BaseOID the
+// first parent of the oldest and HeadOID the newest. Note says what was shown instead of
+// what was asked (the whole diff when the head last seen is not in the history, …).
 type Diff struct {
 	BaseOID   string     `json:"base_oid"`
 	HeadOID   string     `json:"head_oid"`

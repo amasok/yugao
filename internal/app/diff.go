@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
@@ -15,7 +16,7 @@ import (
 const (
 	RangeAll         = "all"          // the merge-base to the head
 	RangeSinceReview = "since_review" // the head the user last saw to the head
-	RangeThread      = "thread"       // each fix commit of a thread
+	RangeThread      = "thread"       // a thread's fix commits: the oldest's first parent to the newest
 )
 
 // DiffInput is what a diff takes: the change (or, with the range thread, the thread whose
@@ -36,8 +37,8 @@ var (
 
 // DiffRange is a change's diff in a range (spec local-review: 前回からの差分, review-tui: 修正
 // コミットを見る): the whole change, what changed since the user last handed it off (the
-// whole change, with a note, when that head is not in the head's history), or each fix
-// commit of a thread (one viewer may read).
+// whole change, with a note, when that head is not in the head's history), or the fix
+// commits of a thread as one diff (one viewer may read).
 func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput) (readmodel.Diff, error) {
 	rng := in.Range
 	if rng == "" {
@@ -62,7 +63,7 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 	keep := func(f anchor.File) bool { return in.Path == "" || f.Path == in.Path || f.OldPath == in.Path }
 	switch rng {
 	case RangeThread:
-		out.Files, out.Note, err = q.fixDiff(ctx, c, links, keep)
+		out.BaseOID, out.HeadOID, out.Files, out.Note, err = q.fixDiff(ctx, c, links, keep)
 		return out, err
 	case RangeSinceReview:
 		if out.BaseOID, out.Note, err = q.sinceReview(ctx, c); err != nil {
@@ -152,57 +153,57 @@ func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, strin
 	return c.ReviewedOID, "", nil
 }
 
-// fixDiff is the diff of each fix commit of links that is in the change's range (each
-// against its parent), its files marked with the commit, and a note of those left out.
-func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.FixLink, keep func(anchor.File) bool) ([]readmodel.DiffFile, string, error) {
-	out := []readmodel.DiffFile{}
+// fixDiff is the diff of the fix commits of links that are in the change's range, as one
+// (design.md 3.3): from the first parent of the oldest to the newest. It returns that
+// base and head, the files, and a note of the fix commits left out and of the commits in
+// between that are not the thread's fixes (their changes are in the diff too).
+func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.FixLink, keep func(anchor.File) bool) (base, head string, files []readmodel.DiffFile, note string, err error) {
+	files = []readmodel.DiffFile{}
 	if len(links) == 0 {
-		return out, "このスレッドには修正コミットがありません", nil
+		return c.BaseOID, c.HeadOID, files, "このスレッドには修正コミットがありません", nil
 	}
 	log, err := q.git.Log(ctx, c.BaseOID, c.HeadOID)
 	if err != nil {
-		return nil, "", err
+		return "", "", nil, "", err
 	}
-	inRange := map[string]review.LogCommit{}
-	for _, lc := range log {
-		inRange[lc.OID] = lc
+	at := map[string]int{} // a commit's place in the range, oldest first
+	for i, lc := range log {
+		at[lc.OID] = i
 	}
-	missing, more, shown := 0, 0, 0
+	fix := map[int]bool{}
+	first, last, missing := -1, -1, 0
 	for _, l := range links {
-		lc, ok := inRange[l.OID]
-		if l.Lost || !ok || lc.IsMerge() || len(lc.Parents) == 0 {
+		i, ok := at[l.OID]
+		if l.Lost || !ok || log[i].IsMerge() || len(log[i].Parents) == 0 {
 			missing++
 			continue
 		}
-		if shown >= review.MaxFixCommits {
-			more++
-			continue
+		fix[i] = true
+		if first < 0 || i < first {
+			first = i
 		}
-		shown++
-		files, err := q.git.Diff(ctx, lc.Parents[0], lc.OID)
-		if err != nil {
-			return nil, "", err
-		}
-		kept := files[:0]
-		for _, f := range files {
-			if keep(f) {
-				kept = append(kept, f)
-			}
-		}
-		for _, f := range readmodel.FromDiff(kept) {
-			f.Commit = lc.OID
-			out = append(out, f)
-		}
+		last = max(last, i)
 	}
-	var note string
+	var notes []string
 	if missing > 0 {
-		note = fmt.Sprintf("変更の範囲にない (履歴の書き換えで見失った) 修正コミット %d 個は出していません", missing)
+		notes = append(notes, fmt.Sprintf("変更の範囲にない (履歴の書き換えで見失った) 修正コミット %d 個は出していません", missing))
 	}
-	if more > 0 {
-		if note != "" {
-			note += "。"
+	if first < 0 {
+		return c.BaseOID, c.HeadOID, files, strings.Join(notes, "。"), nil
+	}
+	if other := last - first + 1 - len(fix); other > 0 {
+		notes = append(notes, fmt.Sprintf("修正コミットのあいだにある、ほかのコミット %d 個の変更も含みます", other))
+	}
+	base, head = log[first].Parents[0], log[last].OID
+	all, err := q.git.Diff(ctx, base, head)
+	if err != nil {
+		return "", "", nil, "", err
+	}
+	kept := all[:0]
+	for _, f := range all {
+		if keep(f) {
+			kept = append(kept, f)
 		}
-		note += fmt.Sprintf("修正コミットが多いので、%d 個目からは出していません", review.MaxFixCommits+1)
 	}
-	return out, note, nil
+	return base, head, readmodel.FromDiff(kept), strings.Join(notes, "。"), nil
 }
