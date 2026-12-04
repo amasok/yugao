@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 )
 
-// Migration 5 (openspec/changes/review-response design.md 3.2): the outbox is made again
+// Migration 5 (openspec/changes/archive/2026-12-04-review-response design.md 3.2): the outbox is made again
 // with the approval's kind and the target. A first-stage operation keeps every value, and
 // its signed message (v1) is what it was: an approval made before is still sent, and one
 // held stays held.

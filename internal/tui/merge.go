@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The screen to merge the pull request (openspec/changes/review-response design.md 5.5):
+// The screen to merge the pull request (openspec/changes/archive/2026-12-04-review-response design.md 5.5):
 // it opens only when what the sync it runs reads says the pull request may be merged, and
 // keeps what GitHub gave in memory; 1/2/3 choose the method, y approves and sends.
 

@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// What GitHub gives is checked before it is copied (openspec/changes/review-response
+// What GitHub gives is checked before it is copied (openspec/changes/archive/2026-12-04-review-response
 // design.md 2.3): another person's text and values not of their form.
 
 const goodOID = "0123456789abcdef0123456789abcdef01234567"

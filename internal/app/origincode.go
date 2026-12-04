@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The code above a review on the response screen (openspec/changes/review-response
+// The code above a review on the response screen (openspec/changes/archive/2026-12-04-review-response
 // design.md 5.3, #24): the lines the thread was made on, read from the commit it was made
 // on (not where the lines are now, which a fix may have changed and which is stale until
 // the next sync), each changed since by a commit here marked.

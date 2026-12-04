@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The sync end to end (openspec/changes/review-response design.md 2 章): a change
+// The sync end to end (openspec/changes/archive/2026-12-04-review-response design.md 2 章): a change
 // published through the fake GitHub, reviewed there, synced by the TUI and by the MCP
 // server.
 

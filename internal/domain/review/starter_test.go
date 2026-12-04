@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// Only the one who started a GitHub thread resolves it (openspec/changes/review-response
+// Only the one who started a GitHub thread resolves it (openspec/changes/archive/2026-12-04-review-response
 // design.md 5.3, Issue #23).
 
 func TestStartedBy(t *testing.T) {

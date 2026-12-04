@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Responding to a review (openspec/changes/review-response design.md 6 章): the replies to
+// Responding to a review (openspec/changes/archive/2026-12-04-review-response design.md 6 章): the replies to
 // review threads, the comments on the pull request, the resolves and the review requests,
 // and the reads a reply is looked for with before it is sent (6.5). Only internal/ghsync
 // calls the writing functions (archtest).

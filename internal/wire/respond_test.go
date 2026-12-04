@@ -13,8 +13,8 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Sending the replies, resolves and review requests the user approved (openspec/changes/
-// review-response design.md 5.4, 6 章, tasks 3.1〜3.6), through the fake GitHub.
+// Sending the replies, resolves and review requests the user approved (openspec/changes/archive/
+// 2026-12-04-review-response design.md 5.4, 6 章, tasks 3.1〜3.6), through the fake GitHub.
 
 // fixed is a handed-off change whose agent made a fix commit for the line thread, drafted
 // a reply to it and asked the user; the user put the reply in what to send and chose to

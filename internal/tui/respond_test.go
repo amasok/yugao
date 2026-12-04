@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The screen to send the replies (openspec/changes/review-response design.md 5.4): S opens
+// The screen to send the replies (openspec/changes/archive/2026-12-04-review-response design.md 5.4): S opens
 // it from the overview of a published change, it shows the raw body with the hidden parts
 // marked, space puts a row out, and y sends what is left, the progress in the overview.
 

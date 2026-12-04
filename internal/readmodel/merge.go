@@ -1,7 +1,7 @@
 package readmodel
 
-// MergePreview is what the confirmation screen to merge shows (openspec/changes/
-// review-response design.md 5.5): GitHub's values as the sync made when it opened read
+// MergePreview is what the confirmation screen to merge shows (openspec/changes/archive/
+// 2026-12-04-review-response design.md 5.5): GitHub's values as the sync made when it opened read
 // them (kept in memory: the store's copy is not what is approved, 6.2). The screen changes
 // only Method; the rest is what the approval is checked against.
 type MergePreview struct {

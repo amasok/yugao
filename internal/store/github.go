@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The pull request's side of a change (openspec/changes/review-response design.md 3.1):
+// The pull request's side of a change (openspec/changes/archive/2026-12-04-review-response design.md 3.1):
 // the GitHub threads and comments the sync copies, the pull request as last read, the
 // link's signature and the pause after GitHub's rate limit. Only the sync (and, later, the
 // outbox's results) writes the rows of origin github; the use cases write local ones.

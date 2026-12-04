@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-// The link of a change to its pull request is signed too (openspec/changes/review-response
+// The link of a change to its pull request is signed too (openspec/changes/archive/2026-12-04-review-response
 // design.md 2.5), with a key derived from the approvals' key: the MCP server checks links
 // before it reads a pull request, and an HMAC key that checks can sign too, so the MCP
 // server is given the derived key only (LinkVerifier), never the key that signs approvals.

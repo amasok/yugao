@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Only the one who started a GitHub thread resolves it (openspec/changes/review-response
+// Only the one who started a GitHub thread resolves it (openspec/changes/archive/2026-12-04-review-response
 // design.md 5.3, Issue #23): the user may not choose to resolve rev's thread, and a choice
 // written into the store (as a sandbox can) is not sent; GitHub's reading decides.
 

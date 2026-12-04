@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The sync (openspec/changes/review-response design.md 2 章): reading a change's pull
+// The sync (openspec/changes/archive/2026-12-04-review-response design.md 2 章): reading a change's pull
 // request on GitHub and copying it to the store. It only reads GitHub. The TUI and the MCP
 // server's sync_reviews run it; the CLI may not (actor.OpSync). Whoever runs it, the link
 // to the pull request is checked first, and what GitHub gives is checked by the reader

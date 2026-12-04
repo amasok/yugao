@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// The pull request's side in the TUI (openspec/changes/review-response design.md 5.1,
+// The pull request's side in the TUI (openspec/changes/archive/2026-12-04-review-response design.md 5.1,
 // 5.2): g syncs, the overview shows the GitHub part and its threads, enter opens one and
 // marks it seen, another process's sync is told of, L links a pull request made outside
 // yugao and N starts from one.

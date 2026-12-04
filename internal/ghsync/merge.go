@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 )
 
-// Merging the pull request (openspec/changes/review-response design.md 6.6): the read
+// Merging the pull request (openspec/changes/archive/2026-12-04-review-response design.md 6.6): the read
 // again before a merge is sent, and the merge. Whether to send it app.Publish decides; what
 // is sent is the operation's payload, whose signature the use case checked.
 

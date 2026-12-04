@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// A URL is taken apart and made again from the link's names (openspec/changes/review-response
+// A URL is taken apart and made again from the link's names (openspec/changes/archive/2026-12-04-review-response
 // design.md 2.3).
 func TestCheckURLs(t *testing.T) {
 	for _, tc := range []struct {

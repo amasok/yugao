@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The reviews of the pull requests (openspec/changes/review-response design.md 2.2):
+// The reviews of the pull requests (openspec/changes/archive/2026-12-04-review-response design.md 2.2):
 // PullRequestReview, ThreadComments and OpenPullRequests answer from them.
 //
 //	pr := pulls.Add(fakegithub.PR{Head: "feat/x", Base: "main"})

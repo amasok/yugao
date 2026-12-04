@@ -29,7 +29,7 @@ type Kind string
 const (
 	KindPush     Kind = "push_branch" // git push of the approved commit (seq 1)
 	KindCreatePR Kind = "create_pr"   // createPullRequest (seq 2)
-	// The kinds of an approval to respond (openspec/changes/review-response design.md 6.1).
+	// The kinds of an approval to respond (openspec/changes/archive/2026-12-04-review-response design.md 6.1).
 	KindReply   Kind = "reply_thread"    // addPullRequestReviewThreadReply
 	KindComment Kind = "comment_pr"      // addComment on the pull request (the conversation's reply)
 	KindResolve Kind = "resolve_thread"  // resolveReviewThread

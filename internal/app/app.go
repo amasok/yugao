@@ -103,7 +103,7 @@ type Tx interface {
 	DeleteFixLink(threadID, oid string) error
 	SetFixLinkLost(threadID, oid string, lost bool) error
 
-	// The pull request's side (openspec/changes/review-response design.md 3.1). Only the
+	// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1). Only the
 	// sync writes the rows of origin github.
 	InsertGHThread(th review.Thread) error
 	UpdateGHThread(th review.Thread) error

@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The pull request's side (openspec/changes/review-response design.md 7.2): the GitHub
+// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 7.2): the GitHub
 // threads and comments, the pull request as last read, and what a sync did.
 
 // CommentGitHub is what a comment copied from GitHub has besides a local one.

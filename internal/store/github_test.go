@@ -72,7 +72,7 @@ func TestMigration3KeepsTheFirstStage(t *testing.T) {
 	}
 }
 
-// Migration 3 (openspec/changes/review-response design.md 3.1): the GitHub rows, the pull
+// Migration 3 (openspec/changes/archive/2026-12-04-review-response design.md 3.1): the GitHub rows, the pull
 // request's snapshot and the pause, written and read back; the GitHub text goes through
 // termsafe like any other.
 func TestGitHubRowsRoundTrip(t *testing.T) {

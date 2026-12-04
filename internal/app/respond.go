@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Responding to a published change's review (openspec/changes/review-response design.md
+// Responding to a published change's review (openspec/changes/archive/2026-12-04-review-response design.md
 // 5.4, 6 章, spec pr-publish): the confirmation screen (PrepareRespond) made from what the
 // sync it runs read on GitHub, kept in memory; the user's approval of what it shows
 // (ApproveRespond), checked against the store and git in one transaction; and the sending

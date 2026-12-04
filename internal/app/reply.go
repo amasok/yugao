@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The round trip after the pull request (openspec/changes/review-response design.md 4 章):
+// The round trip after the pull request (openspec/changes/archive/2026-12-04-review-response design.md 4 章):
 // the replies to GitHub drafted here and the user's choices of what reaches GitHub. None
 // of these writes to GitHub: sending is the user's approval, later (stage 3).
 

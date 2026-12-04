@@ -23,7 +23,7 @@ func (g placeGit) Diff(context.Context, string, string) ([]anchor.File, error) {
 }
 
 // A diff git cannot give leaves the positions out, marked as changed locally, instead of
-// failing every sync (openspec/changes/review-response design.md 2.4 の 4); a cancel still
+// failing every sync (openspec/changes/archive/2026-12-04-review-response design.md 2.4 の 4); a cancel still
 // stops it.
 func TestPlaceWithoutDiff(t *testing.T) {
 	gh, local := strings.Repeat("a", 40), strings.Repeat("b", 40)

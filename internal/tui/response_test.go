@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The round trip after the pull request on the screen (openspec/changes/review-response
+// The round trip after the pull request on the screen (openspec/changes/archive/2026-12-04-review-response
 // design.md 4.6, 5.2, 5.3): s hands GitHub's review to the agent and shows the line to
 // paste; the agent's reply draft shows in the overview and in the response screen, where the
 // user picks it, chooses to resolve and to hold, and writes.

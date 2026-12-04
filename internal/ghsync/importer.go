@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Importer reads pull requests from GitHub for the sync (openspec/changes/review-response
+// Importer reads pull requests from GitHub for the sync (openspec/changes/archive/2026-12-04-review-response
 // design.md 2.2-2.3): it only reads. Every value GitHub gives is checked for its form
 // before it is handed on; what is not of its form is left out and counted. It has no
 // function that writes to GitHub: the MCP server is given an Importer, never a Sender.

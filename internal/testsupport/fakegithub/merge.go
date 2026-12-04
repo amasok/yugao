@@ -1,6 +1,6 @@
 package fakegithub
 
-// Merging a pull request (openspec/changes/review-response design.md 6.6): PullRequestState
+// Merging a pull request (openspec/changes/archive/2026-12-04-review-response design.md 6.6): PullRequestState
 // reads a pull request by its node id, and MergePullRequest merges it while its head is the
 // expected one, by a method the repository allows. ReviewData.MergeRefusal makes GitHub
 // refuse the merge (a protection rule, say); Merges are what the merges asked.

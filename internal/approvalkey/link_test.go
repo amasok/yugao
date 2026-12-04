@@ -11,7 +11,7 @@ import (
 
 // The link's signature is made with a key derived from the approvals' key: it checks with
 // the verifier, it is not an approval's signature, and the verifier makes no key
-// (openspec/changes/review-response design.md 2.5).
+// (openspec/changes/archive/2026-12-04-review-response design.md 2.5).
 func TestLinkSignature(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	v := NewLinkVerifier(New(path))

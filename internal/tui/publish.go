@@ -631,7 +631,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 
 // validPRURL reports whether u is exactly https://github.com/<owner>/<name>/pull/<number>
 // of the repository repo ("owner/name"): taken apart, each part checked, and compared with
-// the URL made again from the repository's names (openspec/changes/review-response
+// the URL made again from the repository's names (openspec/changes/archive/2026-12-04-review-response
 // design.md 2.3; the names compared without case).
 func validPRURL(u, repo string, number int) bool {
 	owner, name, ok := strings.Cut(repo, "/")

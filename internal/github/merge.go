@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Merging a pull request (openspec/changes/review-response design.md 6.6): the read of the
+// Merging a pull request (openspec/changes/archive/2026-12-04-review-response design.md 6.6): the read of the
 // pull request a merge makes before it is sent, and the merge. Only internal/ghsync calls
 // MergePullRequest (archtest).
 

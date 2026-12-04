@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The round trip after the pull request (openspec/changes/review-response design.md 4 章,
+// The round trip after the pull request (openspec/changes/archive/2026-12-04-review-response design.md 4 章,
 // tasks 2.1〜2.5): the user hands GitHub's review to the agent, the agent drafts replies,
 // the user picks what to send.
 

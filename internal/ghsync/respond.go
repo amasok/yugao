@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 )
 
-// Responding to a review (openspec/changes/review-response design.md 6 章): the reads a
+// Responding to a review (openspec/changes/archive/2026-12-04-review-response design.md 6 章): the reads a
 // reply, a comment and a resolve look at their target with, and the writes. Which to send,
 // and whether what was approved is still what is there, app.Publish decides; what is sent
 // is the operation's payload, whose signature the use case checked.

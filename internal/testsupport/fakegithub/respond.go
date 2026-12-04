@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Responding to a review (openspec/changes/review-response design.md 6 章): the replies,
+// Responding to a review (openspec/changes/archive/2026-12-04-review-response design.md 6 章): the replies,
 // the comments on the pull request, the resolves and the review requests change the
 // reviews' state, and ThreadRecent and PRRecent read it. Locked makes a pull request
 // refuse replies and comments; CannotReply a thread.

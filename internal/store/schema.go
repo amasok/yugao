@@ -94,7 +94,7 @@ CREATE TABLE fix_links (
   UNIQUE (approval_id, seq)
 );
 CREATE INDEX outbox_change ON outbox(change_id, state);`,
-	// 3: the pull request's side (openspec/changes/review-response design.md 3.1): the
+	// 3: the pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1): the
 	// link's signature, the GitHub threads and comments the sync copies, the pull request
 	// as last read, and the pause after GitHub's rate limit. Columns are added; no table
 	// is made again.
@@ -147,7 +147,7 @@ CREATE TABLE gh_backoff (
   until_at    TEXT NOT NULL,
   backoff_sec INTEGER NOT NULL CHECK (backoff_sec BETWEEN 60 AND 900)
 );`,
-	// 4: the round trip after the pull request (openspec/changes/review-response design.md
+	// 4: the round trip after the pull request (openspec/changes/archive/2026-12-04-review-response design.md
 	// 3.2): the replies to GitHub drafted here, the user's choices of resolving on sending
 	// and of holding a thread from the agent, and who closed a change (the sync closing a
 	// merged pull request's change is GitHub's, 2.4 の 10).
@@ -168,7 +168,7 @@ ALTER TABLE threads ADD COLUMN resolve_on_send INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE threads ADD COLUMN hold TEXT NOT NULL DEFAULT 'auto' CHECK (hold IN ('auto','hold','give'));
 ALTER TABLE changes ADD COLUMN closed_by TEXT;`,
 	// 5: the outbox made again for the kinds of operations of the second stage
-	// (openspec/changes/review-response design.md 3.3): SQLite cannot change a CHECK, so the
+	// (openspec/changes/archive/2026-12-04-review-response design.md 3.3): SQLite cannot change a CHECK, so the
 	// table is made anew with the approval's kind and the operation's target, and the first
 	// stage's rows are copied as publish_pr with the same values (their signatures stay
 	// v1's). Nothing refers to the outbox, so no foreign key breaks.

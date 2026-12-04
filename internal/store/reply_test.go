@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 4 (openspec/changes/review-response design.md 3.2): a store of migration 3
+// Migration 4 (openspec/changes/archive/2026-12-04-review-response design.md 3.2): a store of migration 3
 // keeps its rows, its GitHub threads get hold auto and no resolve on sending, its changes
 // no closer.
 func TestMigration4KeepsTheRows(t *testing.T) {
