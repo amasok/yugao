@@ -296,7 +296,8 @@ func TestAttackSendLockSymlink(t *testing.T) {
 	f.approve(t)
 	lock := filepath.Join(f.repo.Dir, ".git", "yugao", store.LockFile)
 	target := filepath.Join(t.TempDir(), "victim")
-	if err := os.WriteFile(target, []byte("keep me"), 0o600); err != nil {
+	// Empty: SQLite would take it for a database of its own, so only the check refuses it.
+	if err := os.WriteFile(target, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	os.Remove(lock)
@@ -306,7 +307,7 @@ func TestAttackSendLockSymlink(t *testing.T) {
 	if _, err := f.s.Publish.Send(ctx); err == nil {
 		t.Error("sent through a link")
 	}
-	if b, _ := os.ReadFile(target); string(b) != "keep me" {
+	if b, _ := os.ReadFile(target); len(b) != 0 {
 		t.Errorf("the target is now %q", b)
 	}
 	if creates(f) != 0 {
