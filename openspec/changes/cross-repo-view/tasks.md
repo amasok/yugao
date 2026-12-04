@@ -14,8 +14,8 @@
 - [ ] 1.6 本物で確かめる (利用者の了承を得て 1 回): 検索 `review-requested:@me` がチームへの依頼を含むか、`read:org` のないトークンでどうなるか。結果を `docs/requirements.md` の「未確認」に書く
 
 ## 2. 画面と出入り (PR 2)
-- [ ] 2.1 `cmd/yugao`・`internal/wire`・`internal/gitrepo`: `Locate` による分かれ道と上のリポジトリの扱い (2 章)、`OpenCross` (読むだけの GitHub の client と取り込みの組み立て)、`WithoutMigrate`・`WithCommonDir` (8.4)・`WithMigrateFrom` (8.5)、リポジトリに入るときの組み立てを TUI に渡す
-- [ ] 2.2 `internal/tui`: 横断の画面とほかの人の PR の段 (8.1)、選ぶ画面 (8.2)、キー (`g` を含む。`o` は置かない) と `x` の確かめと状態の行の `enter` (8.3)、`Lstat` での読み直し (2 秒ごと、読めた分から出す)、横断の取り込みの表示 (5.4)、リポジトリの画面に入る・`esc` で戻る (8.4: 横断の取り込みを止めてから入る、入りの番号と `context`、送っている間は戻らない、裏の取り込みを待って閉じる、見出しの `acme ›`)、移す確かめの画面と失敗のわけ (8.5)
-- [ ] 2.3 archtest: `internal/workspace` は `internal/wire` だけ、`app.Cross.Register`・`Unregister`・`SyncOwn` は `internal/tui` だけ、`store.OpenReadOnly`・`OpenExisting` は `internal/wire` だけ、`OpenCross` は GitHub に書く関数・承認の鍵そのもの・`gitrepo` を使わない
-- [ ] 2.4 テスト: design.md 11 章の「移して入る」「入る・戻る」「起動」(teatest)
-- [ ] 2.5 文書 (design.md 12 章): `docs/tui.md`・`docs/install.md`・`docs/requirements.md`・`docs/design/stages.md`・ADR 0106 の結果・glossary・context-map・CLAUDE.md のパッケージの表。ADR 0111 を「採用」にする
+- [x] 2.1 `cmd/yugao`・`internal/wire`・`internal/gitrepo`: `Locate` による分かれ道と上のリポジトリの扱い (2 章)、`OpenCross` (読むだけの GitHub の client と取り込みの組み立て)、`WithoutMigrate`・`WithCommonDir` (8.4)・`WithMigrateFrom` (8.5)、リポジトリに入るときの組み立てを TUI に渡す
+- [x] 2.2 `internal/tui`: 横断の画面とほかの人の PR の段 (8.1)、選ぶ画面 (8.2)、キー (`g` を含む。`o` は置かない) と `x` の確かめと状態の行の `enter` (8.3)、`Lstat` での読み直し (2 秒ごと、読めた分から出す)、横断の取り込みの表示 (5.4)、リポジトリの画面に入る・`esc` で戻る (8.4: 横断の取り込みを止めてから入る、入りの番号と `context`、送っている間は戻らない、裏の取り込みを待って閉じる、見出しの `acme ›`)、移す確かめの画面と失敗のわけ (8.5)
+- [x] 2.3 archtest: `internal/workspace` は `internal/wire` だけ、`app.Cross.Register`・`Unregister`・`SyncOwn` は `internal/tui` だけ、`store.OpenReadOnly`・`OpenExisting` は `internal/wire` だけ、`OpenCross` は GitHub に書く関数・承認の鍵そのもの・`gitrepo` を使わない
+- [x] 2.4 テスト: design.md 11 章の「移して入る」「入る・戻る」「起動」(teatest)
+- [x] 2.5 文書 (design.md 12 章): `docs/tui.md`・`docs/install.md`・`docs/requirements.md`・`docs/design/stages.md`・ADR 0106 の結果・glossary・context-map・CLAUDE.md のパッケージの表。ADR 0111 を「採用」にする
