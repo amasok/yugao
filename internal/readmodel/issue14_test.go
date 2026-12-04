@@ -11,16 +11,19 @@ import (
 // The CLI's next action names its commands, never the MCP tools (issue #14).
 func TestNextActionCLI(t *testing.T) {
 	for _, tc := range []struct {
-		state review.State
-		turn  review.Turn
-		want  string
+		state    review.State
+		turn     review.Turn
+		closedBy string
+		want     string
 	}{
-		{review.StateOpen, review.TurnAgent, "yugao review request"},
-		{review.StateOpen, review.TurnUser, "yugao review wait"},
-		{review.StatePublished, review.TurnUser, "PR を出しました"},
-		{review.StateClosed, review.TurnAgent, "閉じられました"},
+		{review.StateOpen, review.TurnAgent, "", "yugao review request"},
+		{review.StateOpen, review.TurnUser, "", "yugao review wait"},
+		{review.StatePublished, review.TurnUser, "", "yugao review wait --after-publish"},
+		{review.StatePublished, review.TurnAgent, "", "yugao thread draft-reply"},
+		{review.StateClosed, review.TurnAgent, "", "閉じられました"},
+		{review.StateClosed, review.TurnUser, review.ClosedByGitHub, "PR は merge されました"},
 	} {
-		got := NextActionCLI(tc.state, tc.turn)
+		got := NextActionCLI(tc.state, tc.turn, tc.closedBy)
 		if !strings.Contains(got, tc.want) {
 			t.Errorf("%s/%s = %q, want %q in it", tc.state, tc.turn, got, tc.want)
 		}

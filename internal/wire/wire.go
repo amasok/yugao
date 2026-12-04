@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
@@ -102,7 +103,11 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		return s, nil
 	}
 	key := keyAdapter{ak}
-	q.WithLinkVerifier(key)
+	// The list is read again every time the store changes: the links' checks are kept,
+	// not read from approval.key each time (#16).
+	checked := &verifiedLinks{v: key, seen: map[string]bool{}}
+	q.WithLinkVerifier(checked)
+	rv.WithLinkVerifier(checked)
 	home, _ := os.UserHomeDir()
 	sender := ghsync.New(repo, sopts...)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key)
@@ -132,6 +137,40 @@ func (a keyAdapter) VerifyLink(msg []byte, sig string) (bool, error) {
 	}
 	return ok, err
 }
+
+// verifiedLinks keeps what v answered for each signed link. The key it checks with does
+// not change while the TUI runs (approval.key is made once and never written again), so a
+// link's answer stays; a link the store changes is another message. Nothing is kept when v
+// fails, or when there is no key yet (it may be made later).
+type verifiedLinks struct {
+	v    app.LinkVerifier
+	mu   sync.Mutex
+	seen map[string]bool
+}
+
+func (c *verifiedLinks) VerifyLink(msg []byte, sig string) (bool, error) {
+	k := sig + "\x00" + string(msg)
+	c.mu.Lock()
+	ok, hit := c.seen[k]
+	c.mu.Unlock()
+	if hit {
+		return ok, nil
+	}
+	ok, err := c.v.VerifyLink(msg, sig)
+	if err != nil || !ok {
+		return ok, err
+	}
+	c.mu.Lock()
+	if len(c.seen) >= maxVerifiedLinks {
+		clear(c.seen)
+	}
+	c.seen[k] = true
+	c.mu.Unlock()
+	return true, nil
+}
+
+// maxVerifiedLinks bounds what verifiedLinks keeps.
+const maxVerifiedLinks = 4096
 
 // linkVerifier makes approvalkey.LinkVerifier an app.LinkVerifier.
 type linkVerifier struct{ v *approvalkey.LinkVerifier }

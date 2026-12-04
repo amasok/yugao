@@ -115,13 +115,19 @@ const (
 	OpMarkSeen Op = "mark_seen"
 	// OpFastForward moves the local branch forward to GitHub's (design.md 5.7).
 	OpFastForward Op = "fast_forward"
+	// OpDraftReply writes a reply to a GitHub thread to send later (design.md 4.4): both,
+	// but an agent may not replace the user's.
+	OpDraftReply Op = "draft_reply"
+	// OpPickReply is the user's choices of what reaches GitHub: putting a reply in what to
+	// send, resolving on sending, holding a thread from the agent, removing a reply.
+	OpPickReply Op = "pick_reply"
 )
 
 // Ops are all the operations, for the tests of the table.
 var Ops = []Op{
 	OpStartReview, OpUpdateDescription, OpComment, OpEditDraft, OpDeleteDraft, OpMarkAddressed,
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
-	OpSync, OpLinkPR, OpMarkSeen, OpFastForward,
+	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -146,6 +152,8 @@ var table = map[Op][]Kind{
 	OpLinkPR:            {KindUser},
 	OpMarkSeen:          {KindUser},
 	OpFastForward:       {KindUser},
+	OpDraftReply:        {KindUser, KindAgent},
+	OpPickReply:         {KindUser},
 }
 
 // ErrNoSyncFromCLI is why the CLI may not sync: it runs inside the sandbox, without a token.

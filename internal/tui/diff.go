@@ -550,7 +550,7 @@ func (m *Model) diffKey(s string) tea.Cmd {
 		r := d.rows[d.cursor]
 		switch r.kind {
 		case rowThread:
-			m.openThread(r.thread)
+			return m.openThread(r.thread)
 		case rowLarge:
 			if d.open == nil {
 				d.open = map[string]bool{}

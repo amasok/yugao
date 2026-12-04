@@ -22,7 +22,7 @@ import (
 const (
 	syncEvery        = 5 * time.Minute
 	syncEveryPending = 30 * time.Second // while the head's checks are running
-	syncMinGap       = 10 * time.Second
+	syncOnOpenGap    = 60 * time.Second // opening the overview syncs only this long after the last (design.md 2.1 の b)
 	syncTickEvery    = 10 * time.Second
 )
 
@@ -160,14 +160,19 @@ func (m *Model) dueSyncs() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// syncOnOpen syncs the change whose overview opens, unless it was just synced.
+// syncOnOpen syncs the change whose overview opens, unless it was synced in the last 60
+// seconds (by this TUI, or by anyone as the last sync's time says).
 func (m *Model) syncOnOpen(id string) tea.Cmd {
 	m.gh.init()
+	now := m.opt.Now()
 	for _, it := range m.board {
 		if it.ID != id || !syncable(it) {
 			continue
 		}
-		if last, ok := m.gh.synced[id]; ok && m.opt.Now().Sub(last) < syncMinGap {
+		if last, ok := m.gh.synced[id]; ok && now.Sub(last) < syncOnOpenGap {
+			return nil
+		}
+		if it.GH.SyncedAt != nil && !it.GH.SyncedAt.After(now) && now.Sub(*it.GH.SyncedAt) < syncOnOpenGap {
 			return nil
 		}
 		if m.opt.Now().Before(m.gh.paused) {
@@ -396,12 +401,47 @@ func ghThreadLine(th readmodel.Thread, w int) string {
 			login += " (bot)"
 		}
 	}
-	line := "   " + ghMark(th) + " " + fit(ghWhere(th), 16) + " " + fit(login, 12) + " " + fit(firstLine(th), max(w-60, 12)) +
-		"  " + ghStateWord(th)
+	line := "   " + ghMark(th) + " " + fit(ghWhere(th), 16) + " " + fit(login, 12) + " " + fit(firstLine(th), max(w-84, 12)) +
+		" "
+	for _, s := range []string{ghResponseWords(th), ghStateWord(th)} {
+		if s != "" {
+			line += " " + s + " ・"
+		}
+	}
+	line = strings.TrimSuffix(line, " ・")
 	if ghNew(th) {
 		line += "  新"
 	}
 	return line
+}
+
+// ghResponseWords is what is done about a GitHub thread: its reply draft, whether it is
+// sent and resolved, or that it waits for the agent or is held back.
+func ghResponseWords(th readmodel.Thread) string {
+	var parts []string
+	if r := th.ReplyDraft; r != nil {
+		s := "● あなたの下書き"
+		if r.AuthorKind == "agent" {
+			s = "◆ 返信の下書き"
+		}
+		if r.Picked {
+			s += " ✓送る"
+		}
+		parts = append(parts, s)
+	}
+	if g := th.GitHub; g != nil && g.ResolveOnSend {
+		parts = append(parts, "解決も")
+	}
+	if n := len(th.FixCommits); n > 0 {
+		parts = append(parts, "修正 "+itoa(n))
+	}
+	if len(parts) == 0 {
+		switch w := ghUserState(th); w {
+		case "未対応", "渡さない", "対応済み":
+			return w
+		}
+	}
+	return strings.Join(parts, " ・ ")
 }
 
 // prStateWord is the pull request's state in words.
@@ -533,6 +573,10 @@ func (m *Model) ghLines(w int) []string {
 		title += " ─ 取り込み中…"
 	}
 	body = append(body, rule(title, w))
+	if line := m.paste[ov.ID]; line != "" {
+		body = append(body, stWarn.Render(cut("   エージェントに貼る 1 行 (c で写す):", w)))
+		body = append(body, wrap(line, "     ", w)...)
+	}
 	if ov.GH != nil && ov.GH.LinkUnverified {
 		body = append(body, stWarn.Render(cut("   PR の結び付きが確かめられません。L で結び直してください", w)))
 	}
@@ -574,22 +618,27 @@ func (m *Model) ghLines(w int) []string {
 	sel := m.gh.sel
 	m.gh.selLine = -1
 	gh := m.ghThreads()
-	open, awaiting, newN, resolved := 0, 0, 0, 0
+	needs, picked, addressed, held, newN, resolved := 0, 0, 0, 0, 0, 0
 	for _, th := range gh {
 		switch {
 		case th.State == "resolved" || (th.GitHub != nil && th.GitHub.Gone):
 			resolved++
-		default:
-			open++
+		case th.NeedsAgent:
+			needs++
+		case th.GitHub != nil && th.GitHub.Held:
+			held++
+		case th.State == "addressed":
+			addressed++
 		}
-		if th.GitHub != nil && th.GitHub.Awaiting {
-			awaiting++
+		if th.ReplyDraft != nil && th.ReplyDraft.Picked {
+			picked++
 		}
 		if ghNew(th) {
 			newN++
 		}
 	}
-	body = append(body, rule("GitHub のスレッド (開いている "+itoa(open)+" / 返事がまだ "+itoa(awaiting)+" / 新 "+itoa(newN)+" / 解決 "+itoa(resolved)+")", w))
+	body = append(body, rule("GitHub のスレッド (未対応 "+itoa(needs)+" / 送る "+itoa(picked)+" / 対応済み "+itoa(addressed)+
+		" / 渡さない "+itoa(held)+" / 新 "+itoa(newN)+" / 解決 "+itoa(resolved)+")", w))
 	for i, th := range gh {
 		line := cut(ghThreadLine(th, w), w)
 		if i == sel {
@@ -648,13 +697,25 @@ func (m *Model) ghOverviewKey(s string) (tea.Cmd, bool) {
 		if m.gh.sel >= len(rows) {
 			return nil, published
 		}
-		th := rows[m.gh.sel]
-		m.openThread(th.ID)
-		if th.IsGitHub() && ghNew(th) && m.opt.Sync != nil {
-			id, sy := th.ID, m.opt.Sync
-			return m.write("", func(ctx context.Context) error { return sy.MarkSeen(ctx, me, id) }, nil), true
+		return m.openThread(rows[m.gh.sel].ID), true
+	case "n":
+		rows := m.selectable()
+		if !published || m.gh.sel >= len(rows) || !rows[m.gh.sel].IsGitHub() {
+			return nil, false
 		}
-		return nil, true
+		th := rows[m.gh.sel]
+		id, next := th.ID, review.Hold(th.GitHub.Hold).Next()
+		return m.write("エージェントに渡すかどうか: "+holdWord(&readmodel.ThreadGitHub{Hold: string(next)}), func(ctx context.Context) error {
+			_, err := m.opt.Review.SetHold(ctx, me, id, next)
+			return err
+		}, nil), true
+	case "c":
+		line := m.paste[ov.ID]
+		if line == "" {
+			return nil, false
+		}
+		m.setStatus("貼る 1 行を写しました")
+		return tea.SetClipboard(line), true
 	case "g":
 		if !published {
 			return nil, false
@@ -683,12 +744,41 @@ func (m *Model) ghOverviewKey(s string) (tea.Cmd, bool) {
 		if !published {
 			return nil, false
 		}
-		if !m.prClosed() {
+		// A link that does not check out is not synced, so its pull request's state is never
+		// known: such a change (one merged before migration 3, say) is closed by the user
+		// (#16).
+		unverified := ov.GH != nil && ov.GH.LinkUnverified
+		if !m.prClosed() && !unverified {
 			m.setStatus("PR を出した変更は、PR が閉じられたときだけ閉じられます")
 			return nil, true
 		}
 		id := ov.ID
-		m.ask("PR は閉じられています。この変更を閉じます (y/N)", func() tea.Cmd {
+		what := "PR は閉じられています"
+		if unverified && !m.prClosed() {
+			what = "PR の状態を確かめられません (結び付きを確かめられないため)"
+		}
+		if m.unfinishedOutbox() {
+			// What was approved can no longer reach the pull request: it is put aside first
+			// (#16). One being sent is waited for.
+			if !m.stuck() || m.opt.Publish == nil {
+				m.setStatus("送り出しの途中です。終わってから X で閉じられます")
+				return nil, true
+			}
+			if ov.GH != nil && ov.GH.State == "MERGED" {
+				what = "PR は merge されました"
+			}
+			p := m.opt.Publish
+			m.ask(what+"。送れていない操作を捨てて、この変更を閉じます (y/N)", func() tea.Cmd {
+				return m.write("閉じました", func(ctx context.Context) error {
+					if err := p.Discard(ctx, me, id); err != nil {
+						return err
+					}
+					return m.opt.Review.Close(ctx, me, id)
+				}, nil)
+			})
+			return nil, true
+		}
+		m.ask(what+"。この変更を閉じます (y/N)", func() tea.Cmd {
 			return m.write("閉じました", func(ctx context.Context) error {
 				return m.opt.Review.Close(ctx, me, id)
 			}, nil)
@@ -821,8 +911,11 @@ func listGH(it readmodel.BoardItem) string {
 	if d := decisionWord(g.ReviewDecision); d != "" {
 		s += "  " + d
 	}
-	if g.Awaiting > 0 {
-		s += "  返事がまだ " + itoa(g.Awaiting)
+	if it.State == "published" {
+		s += "  未対応 " + itoa(g.NeedsAgent)
+		if g.Picked > 0 {
+			s += "  送る " + itoa(g.Picked)
+		}
 	}
 	if mark := ciMark(g.ChecksState); mark != "" {
 		s += "  CI " + mark

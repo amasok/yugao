@@ -12,14 +12,17 @@ claude mcp add yugao -- yugao mcp     # Claude Code の例
 |---|---|---|
 | `start_review` | 書く | ブランチのレビューを始める |
 | `get_review` | 読む | 変更の概要と `next_action` |
-| `list_threads` | 読む | スレッド (既定は未解決と対応済み)。`needs_agent: true` があなたの対応を待つもの |
+| `list_threads` | 読む | スレッド (既定は未解決と対応済み)。`needs_agent: true` があなたの対応を待つもの。`origin` で `local` (yugao の中のスレッド)・`github` (GitHub のレビューの写し。ユーザーが渡したものだけ) に絞る |
 | `get_diff` | 読む | 差分 (`range` は `all`・`since_review`・`thread`)。256 KiB ずつ `cursor` で続きを読む |
 | `add_comment` | 書く | 行か変更の全体にスレッドを作る |
 | `reply` | 書く | 返信する |
 | `mark_addressed` | 書く | 対応済みにする (`commits` か `body` が要る) |
 | `request_review` | 書く | 直し終えて、ユーザーにレビューを頼む |
-| `wait_for_review` | 読む | あなたの番になるまで待つ (`timeout_sec`、既定 300、1〜1800) |
+| `wait_for_review` | 読む | あなたの番になるまで待つ (`timeout_sec`、既定 300、1〜1800)。PR を出した変更では、`after_publish: true` でユーザーが指摘を渡すまで待つ |
+| `draft_reply` | 書く | PR を出した変更の GitHub のスレッドに、返信を下書きする。GitHub に送るのは、ユーザーが TUI で選んで承認したときだけ。ユーザーが書いた返信の下書きは置き換えられない (`reply` でユーザーに伝える) |
 | `update_description` | 書く | 題と説明を直す |
+
+`change` には、変更の id のほかにブランチの名前 (`feat/x`) も渡せます。省くと今のブランチの変更 (開いたものか、PR を出したもの) です。
 
 ## 上限
 
@@ -29,7 +32,7 @@ claude mcp add yugao -- yugao mcp     # Claude Code の例
 
 ## PR を出すこと
 
-PR を出す道具はありません。push と PR の作成は、ユーザーが TUI で承認したときだけです ([github.md](github.md))。
+PR を出す道具も、返信を送る・スレッドを解決する・merge する道具もありません。push と PR の作成は、ユーザーが TUI で承認したときだけです ([github.md](github.md))。
 
 ## Docker Sandboxes (sbx) の中の Claude Code から使う
 

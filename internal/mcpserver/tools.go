@@ -24,17 +24,18 @@ type StartReviewInput struct {
 }
 
 type ChangeInput struct {
-	Change string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Change string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 }
 
 type ListThreadsInput struct {
-	Change     string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Change     string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	State      string `json:"state,omitempty" jsonschema:"open (既定: 未解決と対応済み)・addressed・resolved・all"`
 	NeedsAgent *bool  `json:"needs_agent,omitempty" jsonschema:"true: あなたの対応を待つスレッドだけ。false: それ以外だけ"`
+	Origin     string `json:"origin,omitempty" jsonschema:"all (既定)・local (yugao の中のスレッド)・github (GitHub のレビューの写し。ユーザーが渡したものだけ)"`
 }
 
 type GetDiffInput struct {
-	Change string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Change string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	Range  string `json:"range,omitempty" jsonschema:"all (既定: merge-base から head まで)・since_review (ユーザーが前回見た head から)・thread (スレッドの修正コミットをまとめた差分)"`
 	Thread string `json:"thread,omitempty" jsonschema:"range: thread のときのスレッドの id"`
 	Path   string `json:"path,omitempty" jsonschema:"このファイルだけ"`
@@ -42,7 +43,7 @@ type GetDiffInput struct {
 }
 
 type AddCommentInput struct {
-	Change    string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Change    string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	Body      string `json:"body" jsonschema:"本文 (Markdown・64 KiB まで)"`
 	Path      string `json:"path,omitempty" jsonschema:"行に付けるときのファイルのパス (省くと変更の全体に付ける)"`
 	Line      int    `json:"line,omitempty" jsonschema:"行 (範囲の最後の行)。今の head の差分の中の行だけ"`
@@ -62,17 +63,24 @@ type MarkAddressedInput struct {
 }
 
 type RequestReviewInput struct {
-	Change  string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Change  string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	Message string `json:"message,omitempty" jsonschema:"直したことのまとめ"`
 }
 
 type WaitInput struct {
-	Change     string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Change     string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	TimeoutSec *int   `json:"timeout_sec,omitempty" jsonschema:"待つ秒数 (既定 300、1〜1800)"`
+	// AfterPublish waits on a published change too (design.md 7.1).
+	AfterPublish bool `json:"after_publish,omitempty" jsonschema:"true: PR を出した変更でも、ユーザーが指摘を渡す (あなたの番になる) まで待つ。既定 (false) はすぐ published を返す"`
+}
+
+type DraftReplyInput struct {
+	Thread string `json:"thread" jsonschema:"GitHub のスレッド (origin: github) の id"`
+	Body   string `json:"body" jsonschema:"GitHub に返す文 (Markdown・65,000 バイトまで)。修正コミットへのリンクは yugao が足すので書かない。見えない部分 (リンクの参照の定義・HTML のコメント) や外の画像を入れない"`
 }
 
 type UpdateDescriptionInput struct {
-	Change string  `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Change string  `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	Title  *string `json:"title,omitempty" jsonschema:"新しい題 (1 行・256 字まで)"`
 	Body   *string `json:"body,omitempty" jsonschema:"新しい説明 (Markdown)"`
 }
@@ -80,7 +88,7 @@ type UpdateDescriptionInput struct {
 // ToolNames are the tools, in the order they are added.
 var ToolNames = []string{
 	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
-	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "sync_reviews",
+	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
 }
 
 func (s *Server) addTools(srv *mcp.Server) {
@@ -92,7 +100,8 @@ func (s *Server) addTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "get_review", Annotations: read,
 		Description: "変更の概要 (説明・コミット・ファイル・番・スレッドの数) と next_action。" + trustNote}, false, s.getReview)
 	addTool(s, srv, &mcp.Tool{Name: "list_threads", Annotations: read,
-		Description: "変更のスレッド (既定は未解決と対応済み)。needs_agent: true が、あなたの対応を待つもの。ユーザーの下書きは出ない。" + trustNote},
+		Description: "変更のスレッド (既定は未解決と対応済み)。needs_agent: true が、あなたの対応を待つもの。ユーザーの下書きは出ない。" +
+			"origin: github のスレッドは GitHub のレビューの写しで、ユーザーが渡したものだけが、渡したときまでのコメントで出る。reply_draft は GitHub への返信の下書き (ユーザーのものも出る)。" + trustNote},
 		false, s.listThreads)
 	addTool(s, srv, &mcp.Tool{Name: "get_diff", Annotations: read,
 		Description: "変更の差分。range は all (merge-base から head まで)・since_review (ユーザーが前回見た head から)・thread (thread の修正コミットをまとめた 1 つの差分: " +
@@ -111,10 +120,15 @@ func (s *Server) addTools(srv *mcp.Server) {
 		true, s.requestReview)
 	addTool(s, srv, &mcp.Tool{Name: "wait_for_review", Annotations: read,
 		Description: "あなたの番になるまで待つ (timeout_sec、既定 300、1〜1800)。番になったら status: your_turn と、" +
-			"未解決と対応済みのスレッドを全部 (needs_agent の印つきで) 返す。時間切れは timeout、PR を出した・閉じたときは published・closed。" + trustNote},
+			"未解決と対応済みのスレッドを全部 (needs_agent の印つきで) 返す。時間切れは timeout、閉じたときは closed。" +
+			"PR を出した変更でユーザーの番なら、after_publish が偽 (既定) ならすぐ published を、真ならユーザーが指摘を渡すまで待つ。" + trustNote},
 		false, s.waitForReview)
 	addTool(s, srv, &mcp.Tool{Name: "update_description", Annotations: write,
-		Description: "変更の題と説明を直す (渡したものだけ)。"}, true, s.updateDescription)
+		Description: "変更の題と説明を直す (渡したものだけ)。PR を出したあとは直せない。"}, true, s.updateDescription)
+	addTool(s, srv, &mcp.Tool{Name: "draft_reply", Annotations: write,
+		Description: "ユーザーが渡した GitHub のスレッド (origin: github、会話を含む) に、GitHub への返信を下書きする (あれば置き換える)。" +
+			"GitHub には送らない: 送るのはユーザーが TUI で承認したとき。open のスレッドは対応済みになる。ユーザーが書いた下書きは置き換えられない (reply でユーザーに伝える)。" +
+			"修正コミットへのリンクは yugao が足すので、本文に書かなくてよい。"}, true, s.draftReply)
 	addTool(s, srv, &mcp.Tool{Name: "sync_reviews",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)},
 		Description: "PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub は読むだけ)。同じ変更は 60 秒に 1 回まで (それより早いと問い合わせずに fresh: false と retry_after_sec)。" +
@@ -139,7 +153,15 @@ func (s *Server) syncReviews(ctx context.Context, by actor.Actor, in ChangeInput
 func ptr[T any](v T) *T { return &v }
 
 func nextAction(c readmodel.ChangeSummary) string {
-	return readmodel.NextAction(review.State(c.State), review.Turn(c.Turn))
+	return readmodel.NextAction(review.State(c.State), review.Turn(c.Turn), c.ClosedBy)
+}
+
+func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyInput) (readmodel.ThreadResult, error) {
+	if _, err := s.Review.DraftReply(ctx, by, in.Thread, in.Body); err != nil {
+		return readmodel.ThreadResult{}, err
+	}
+	view, err := s.Query.Thread(ctx, by, in.Thread)
+	return readmodel.ThreadResult{Thread: view}, err
 }
 
 func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReviewInput) (readmodel.ChangeResult, error) {
@@ -157,7 +179,7 @@ func (s *Server) getReview(ctx context.Context, by actor.Actor, in ChangeInput) 
 }
 
 func (s *Server) listThreads(ctx context.Context, by actor.Actor, in ListThreadsInput) (readmodel.ThreadsResult, error) {
-	ths, err := s.Query.Threads(ctx, by, in.Change, app.ThreadFilter{State: in.State, NeedsAgent: in.NeedsAgent})
+	ths, err := s.Query.Threads(ctx, by, in.Change, app.ThreadFilter{State: in.State, NeedsAgent: in.NeedsAgent, Origin: in.Origin})
 	return readmodel.ThreadsResult{Threads: ths}, err
 }
 
@@ -217,7 +239,7 @@ func (s *Server) waitForReview(ctx context.Context, by actor.Actor, in WaitInput
 		return readmodel.WaitResult{}, errTooManyWaits
 	}
 	defer leave()
-	res, err := s.Query.Wait(ctx, by, in.Change, timeout)
+	res, err := s.Query.Wait(ctx, by, in.Change, timeout, app.WaitOptions{AfterPublish: in.AfterPublish})
 	if err != nil {
 		return res, err
 	}

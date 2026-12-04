@@ -139,10 +139,13 @@ func TestSyncAttackRefreshKeepsGitHubThreads(t *testing.T) {
 func TestSyncAttackRelinkAfterClose(t *testing.T) {
 	f := published(t)
 	f.reviewed(t)
+	// Closed on GitHub (a published change is closed only then), then opened again there.
+	f.pulls.SetState(1, "CLOSED")
 	f.sync(t)
 	if err := f.s.Review.Close(ctx, user, f.change); err != nil {
 		t.Fatalf("close: %v", err)
 	}
+	f.pulls.SetState(1, "OPEN")
 	c, err := f.s.Review.StartReview(ctx, user, app.StartInput{Head: "feat/x", Title: "again"})
 	if err != nil {
 		t.Fatal(err)

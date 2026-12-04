@@ -719,13 +719,11 @@ func (m *Model) previewKey(s string) tea.Cmd {
 		m.setStatus("この先にスレッドはありません")
 	case "enter":
 		if p.thread != "" {
-			m.openThread(p.thread)
-			return nil
+			return m.openThread(p.thread)
 		}
 		for i := hi + 1; i < len(p.rows) && p.rows[i].kind != prBlock; i++ {
 			if r := p.rows[i]; r.kind == prThread && r.head {
-				m.openThread(r.thread)
-				return nil
+				return m.openThread(r.thread)
 			}
 		}
 		m.setStatus("このブロックにスレッドはありません")

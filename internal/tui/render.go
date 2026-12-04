@@ -401,6 +401,8 @@ func (m *Model) render() string {
 		return m.renderPublish()
 	case scrFastForward:
 		return m.renderFastForward()
+	case scrResponse:
+		return m.renderResponse()
 	}
 	return m.renderList()
 }
@@ -417,11 +419,18 @@ func helpLines(s screen) []string {
 			" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
 			"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く",
 			"            L 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)",
-			" PR を出した変更  j/k スレッドを選ぶ  enter 開く  g 取り込む  o PR を開く  X 変更を閉じる (PR が閉じられたとき)",
+			" PR を出した変更  j/k スレッドを選ぶ  enter 開く  n 渡さない  g 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す",
+			"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)",
 			"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
 		}
 	case scrFastForward:
 		lines = []string{" 早送り     y 取り込む  j/k スクロール  esc やめる"}
+	case scrResponse:
+		lines = []string{
+			" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も  e 直す (なければ書く)  r エージェントに質問 (ローカル)  D 消す",
+			"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段  F 修正の差分を全部  ]/[ 次・前のスレッド",
+			"            m 整形 / 生  o GitHub で開く  j/k・ctrl+d/ctrl+u・g/G スクロール",
+		}
 	case scrPublish:
 		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  d 未レビューの差分  m 本文の整形 / 生  j/k スクロール  esc やめる"}
 	case scrDiff:

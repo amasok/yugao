@@ -16,7 +16,8 @@ func (q *Query) boardItem(tx Tx, v *changeView, viewer actor.Actor) (readmodel.B
 	for _, th := range v.visible(viewer) {
 		cms := v.comments[th.ID]
 		it.Drafts += readmodel.CountDrafts(cms, viewer)
-		if review.NeedsAgent(th, cms) {
+		// The GitHub threads are counted apart (GHBoard.NeedsAgent).
+		if !th.IsGitHub() && review.NeedsAgent(th, cms, v.side(th.ID)) {
 			it.NeedsAgent++
 		}
 	}
@@ -93,7 +94,7 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		}
 		out.Threads = []readmodel.Thread{}
 		for _, th := range v.visible(viewer) {
-			t := readmodel.FromThread(th, v.comments[th.ID], viewer)
+			t := v.thread(th, viewer)
 			// The fix commits come without their subjects, which are in git: the TUI
 			// has the change's commits to read them from.
 			t.FixCommits = readmodel.FromFixLinks(v.links[th.ID], nil)

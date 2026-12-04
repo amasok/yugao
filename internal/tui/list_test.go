@@ -26,7 +26,8 @@ func TestListOrderAndFilter(t *testing.T) {
 	pub.GH = &readmodel.GHBoard{State: "CLOSED"}
 	open := item("chg_5", "feat/open-pr", "user", "published", now.Add(-time.Hour))
 	open.PRNumber = 13
-	open.GH = &readmodel.GHBoard{State: "OPEN", ReviewDecision: "CHANGES_REQUESTED", Awaiting: 2, ChecksState: "FAILURE"}
+	open.GH = &readmodel.GHBoard{State: "OPEN", ReviewDecision: "CHANGES_REQUESTED", Awaiting: 2, NeedsAgent: 3, Picked: 2,
+		ChecksState: "FAILURE"}
 	ag := item("chg_2", "fix/termsafe", "agent", "open", now.Add(-time.Minute))
 	ag.HandedOffAt = now.Add(-12 * time.Minute)
 	m.gotBoard([]readmodel.BoardItem{
@@ -35,7 +36,7 @@ func TestListOrderAndFilter(t *testing.T) {
 		item("chg_1", "feat/anchor-map", "user", "open", now.Add(-5*time.Minute)),
 	})
 	s := screenOf(m)
-	order := []string{"● あなたの番", "feat/anchor-map", "feat/open-pr", "PR #13  変更の依頼  返事がまだ 2  CI ✗", "◆ エージェント",
+	order := []string{"● あなたの番", "feat/anchor-map", "feat/open-pr", "PR #13  変更の依頼  未対応 3  送る 2  CI ✗", "◆ エージェント",
 		"12 分前に渡した", "✗ PR 閉じた", "PR #12", "昨日", "閉じた (1)"}
 	at := 0
 	for _, w := range order {

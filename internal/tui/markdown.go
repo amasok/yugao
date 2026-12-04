@@ -137,10 +137,10 @@ func (m *Model) showsMD() bool {
 		return false
 	}
 	if m.input != nil {
-		return m.input.preview || m.cur() == scrThread || m.cur() == scrPreview
+		return m.input.preview || m.cur() == scrThread || m.cur() == scrPreview || m.cur() == scrResponse
 	}
 	switch m.cur() {
-	case scrOverview, scrThread, scrPreview:
+	case scrOverview, scrThread, scrPreview, scrResponse:
 		return true
 	case scrPublish:
 		return m.pub != nil && !m.pub.showDiff

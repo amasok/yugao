@@ -15,11 +15,11 @@
 - [x] 1.9 テスト: design.md 10 章の「早送り」(sbx の想定: 設定・フック・filter・`.gitattributes`・`insteadOf`・`.git/worktrees/*/gitdir` の書き換えでコマンドが動かない)
 
 ## 2. PR を出したあとの往復と返信の下書き (段 2、2-2)
-- [ ] 2.1 `domain/review`: `published` で使える操作の表 (4.1)、`needs_agent` と「渡さない」の決まり (4.2)、`GHReply` (4.4。エージェントが書き換えたら `picked` と `resolve_on_send` を外す、送っている途中は直せない)。`domain/actor` に `OpDraftReply`・`OpPickReply`
-- [ ] 2.2 store の移行 4 (`gh_replies`・`resolve_on_send`・`hold`)。app `DraftReply`・`PickReply`・`SetResolveOnSend`・`SetHold`、`HandOff` で渡すスレッドのコメントを `agent_visible = 1` に、`HandOff`・`RequestReview`・`MarkAddressed`・`Reply`・`AddComment` を `published` で使えるように、`UpdateDescription` は断る、`Close` は PR が閉じているとき
-- [ ] 2.3 MCP・CLI: `draft_reply` (道具 11)・`wait_for_review` の `after_publish`・`change` にブランチの名前と `published` の既定・`list_threads` の `origin`・`get_review` の `pr.not_handed`・`next_action` の行 (7.3)・instructions (7.4)
-- [ ] 2.4 TUI: 対応の画面 (5.3)。段と `tab`、外部のコメントの印と種類と注、HTML のコメントの印、suggestion の見出し、入力欄の頭の文、修正の差分 (200 行まで)、`a`・`x`・`e`・`r`・`D`・`s`・`n`・`]`/`[`・スクロール、`seen`。渡すときの確かめの一覧と、渡したあとの貼る 1 行 (`c` で写す)
-- [ ] 2.5 テスト: 書き手 (ユーザーの下書きをエージェントが置き換えられない、`picked`・`hold` はユーザーだけ)、`needs_agent` (bot・外部の人・ユーザーの下書き・解決を選んだもの・APPROVED の本文)、エージェントに見せる範囲 (渡す前は出ない、渡したあとのコメントは次に渡すまで出ない)、往復、`after_publish` の有無、MCP の道具の一覧に送る・解決・merge・早送りがなく、取り込みは `sync_reviews` だけであること、teatest で対応の画面
+- [x] 2.1 `domain/review`: `published` で使える操作の表 (4.1)、`needs_agent` と「渡さない」の決まり (4.2)、`GHReply` (4.4。エージェントが書き換えたら `picked` と `resolve_on_send` を外す、送っている途中は直せない)。`domain/actor` に `OpDraftReply`・`OpPickReply`
+- [x] 2.2 store の移行 4 (`gh_replies`・`resolve_on_send`・`hold`)。app `DraftReply`・`PickReply`・`SetResolveOnSend`・`SetHold`、`HandOff` で渡すスレッドのコメントを `agent_visible = 1` に、`HandOff`・`RequestReview`・`MarkAddressed`・`Reply`・`AddComment` を `published` で使えるように、`UpdateDescription` は断る、`Close` は PR が閉じているとき
+- [x] 2.3 MCP・CLI: `draft_reply` (道具 11)・`wait_for_review` の `after_publish`・`change` にブランチの名前と `published` の既定・`list_threads` の `origin`・`get_review` の `pr.not_handed`・`next_action` の行 (7.3)・instructions (7.4)
+- [x] 2.4 TUI: 対応の画面 (5.3)。段と `tab`、外部のコメントの印と種類と注、HTML のコメントの印、suggestion の見出し、入力欄の頭の文、修正の差分 (200 行まで)、`a`・`x`・`e`・`r`・`D`・`s`・`n`・`]`/`[`・スクロール、`seen`。渡すときの確かめの一覧と、渡したあとの貼る 1 行 (`c` で写す)
+- [x] 2.5 テスト: 書き手 (ユーザーの下書きをエージェントが置き換えられない、`picked`・`hold` はユーザーだけ)、`needs_agent` (bot・外部の人・ユーザーの下書き・解決を選んだもの・APPROVED の本文)、エージェントに見せる範囲 (渡す前は出ない、渡したあとのコメントは次に渡すまで出ない)、往復、`after_publish` の有無、MCP の道具の一覧に送る・解決・merge・早送りがなく、取り込みは `sync_reviews` だけであること、teatest で対応の画面
 
 ## 3. 送る (段 3、2-3)
 - [ ] 3.1 store の移行 5 (outbox の作り直し、`approval_kind`・`target`、`(approval_kind, kind)` の CHECK)。第 1 段階の行の署名が v1 のまま合うこと、行の数と値が同じこと (テスト)

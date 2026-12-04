@@ -283,6 +283,7 @@ func (c *Change) CloseMerged(now time.Time) bool {
 		return true
 	case StatePublished:
 		c.State = StateClosed
+		c.ClosedBy = ClosedByGitHub
 		c.UpdatedAt = now
 		return true
 	}

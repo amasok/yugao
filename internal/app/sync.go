@@ -552,6 +552,9 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 			if err := tx.UpdateGHThread(*th); err != nil {
 				return res, err
 			}
+			if err := unhold(tx, th, newOthers); err != nil {
+				return res, err
+			}
 		}
 		byNode[t.NodeID] = th
 	}
@@ -584,6 +587,9 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 		}
 		conv.UpdatedAt = now
 		if err := tx.UpdateGHThread(*conv); err != nil {
+			return res, err
+		}
+		if err := unhold(tx, conv, newOthers); err != nil {
 			return res, err
 		}
 	}
@@ -634,6 +640,16 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	res.NotHanded = v.notHanded()
 	res.PR = readmodel.FromSnapshot(snap, review.PullURL(m.Owner, m.Name, c.PRNumber), res.NotHanded)
 	return res, nil
+}
+
+// unhold puts a held thread back to auto when someone other than the viewer wrote in it
+// since (design.md 4.2: a new comment is not missed).
+func unhold(tx Tx, th *review.Thread, newOthers bool) error {
+	if !newOthers || th.Hold != review.HoldHold {
+		return nil
+	}
+	th.Hold = review.HoldAuto
+	return tx.SetThreadChoices(*th)
 }
 
 func nodeSet(cs []review.GHCommentRead) map[string]bool {
@@ -713,6 +729,14 @@ func sameGH(a, b review.Comment) bool {
 // comment not read is removed from the threads not gone and the conversation, unless the
 // outbox added it after the reading began; a GitHub comment in a local thread is removed.
 func (s *Sync) removeGone(tx Tx, ths []review.Thread, seen map[string]bool, readComments map[string]map[string]bool, readAt, now time.Time) error {
+	if len(ths) == 0 {
+		return nil
+	}
+	// The replies sent from here stay (design.md 2.4 の 7).
+	posted, err := tx.PostedReplyNodes(ths[0].ChangeID)
+	if err != nil {
+		return err
+	}
 	for _, th := range ths {
 		if !th.IsGitHub() || th.GH.Subject == review.SubjectConversation || th.GH.NodeID == "" || seen[th.GH.NodeID] {
 			continue
@@ -746,6 +770,9 @@ func (s *Sync) removeGone(tx Tx, ths []review.Thread, seen map[string]bool, read
 			}
 			if th.IsGitHub() && !cm.GH.LocalAt.IsZero() && cm.GH.LocalAt.After(readAt) {
 				continue // the outbox added it after the reading began
+			}
+			if th.IsGitHub() && posted[cm.GH.NodeID] {
+				continue
 			}
 			if err := tx.DeleteComment(cm.ID); err != nil {
 				return err

@@ -72,6 +72,9 @@ type Change struct {
 	// PRLinkSig is the signature of the link to the pull request (PRLink), made with the
 	// key only the host has when the user linked it ("" when never signed).
 	PRLinkSig string
+	// ClosedBy is who closed the change: the user's writer, or ClosedByGitHub when the sync
+	// copied a merge ("" while it is open, and for a change closed before it was kept).
+	ClosedBy  string
 	CreatedBy actor.Actor
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -89,23 +92,80 @@ var (
 	ErrNothingToHandOff = errors.New("渡す指摘がありません")
 	ErrChangeClosed     = errors.New("この変更は閉じられています")
 	ErrChangePublished  = errors.New("この変更は PR を出したので、ローカルのレビューは終わりです")
-	ErrSameBranch       = errors.New("head と base が同じブランチです")
-	ErrNoCommits        = errors.New("head のブランチに、base にないコミットがありません")
-	ErrNoOpenRound      = errors.New("開いているラウンドがありません")
+	// ErrDescriptionPublished is why a published change's description is not changed (the
+	// pull request's body is not updated, design.md 4.1).
+	ErrDescriptionPublished = errors.New("PR を出したあとは説明を直せません")
+	// ErrPRNotOpen is why a published change whose pull request is closed takes no local
+	// round trip (design.md 4.1).
+	ErrPRNotOpen = errors.New("PR は閉じられています")
+	// ErrPROpen is why a published change whose pull request is open is not closed.
+	ErrPROpen      = errors.New("PR が開いている間は変更を閉じられません (GitHub で閉じるか merge されると閉じられます)")
+	ErrSameBranch  = errors.New("head と base が同じブランチです")
+	ErrNoCommits   = errors.New("head のブランチに、base にないコミットがありません")
+	ErrNoOpenRound = errors.New("開いているラウンドがありません")
 	// ErrNotFound is what the store returns for a row that is not there.
 	ErrNotFound = errors.New("見つかりません")
 	// ErrChangeExists is why a second live change of the same head branch is refused.
 	ErrChangeExists = errors.New("このブランチのレビューは既にあります")
 )
 
-// CheckWritable is nil when the change's threads and description may still change: it is
-// open (a closed change keeps its threads as they were; a published one is done locally).
+// ClosedByGitHub is the closer of a change whose pull request was merged on GitHub (the
+// sync copied GitHub's state; no one's "close").
+const ClosedByGitHub = "github"
+
+// CheckWritable is nil when the change's threads may still change: it is open, or published
+// (the round trip after the pull request, design.md 4.1: the use cases check that its pull
+// request is open with CheckPROpen). A closed change keeps its threads as they were.
 func (c *Change) CheckWritable() error {
+	switch c.State {
+	case StateOpen, StatePublished:
+		return nil
+	}
+	return ErrChangeClosed
+}
+
+// CheckPROpen is nil when a published change's pull request is open (prState is the last
+// sync's state, "" before the first: taken as open). An open change has none to check.
+func (c *Change) CheckPROpen(prState string) error {
+	if c.State == StatePublished && prState != "" && prState != PROpen {
+		return ErrPRNotOpen
+	}
+	return nil
+}
+
+// CheckLocal is CheckWritable and CheckPROpen: the local round trip may go on.
+func (c *Change) CheckLocal(prState string) error {
+	if err := c.CheckWritable(); err != nil {
+		return err
+	}
+	return c.CheckPROpen(prState)
+}
+
+// CheckDescribable is nil when the change's title and description may change: only while
+// it is open (a published change's pull request body is not updated).
+func (c *Change) CheckDescribable() error {
 	switch c.State {
 	case StateOpen:
 		return nil
 	case StatePublished:
-		return ErrChangePublished
+		return ErrDescriptionPublished
+	}
+	return ErrChangeClosed
+}
+
+// CheckClosable is nil when the user may close the change (design.md 4.1): an open one; a
+// published one when its pull request is not open on GitHub (prState CLOSED or MERGED), or
+// when its link to the pull request does not check out (linkOK false: a pull request
+// merged before the link was signed cannot be linked again, so it could never be read).
+func (c *Change) CheckClosable(prState string, linkOK bool) error {
+	switch c.State {
+	case StateOpen:
+		return nil
+	case StatePublished:
+		if linkOK && (prState == "" || prState == PROpen) {
+			return ErrPROpen
+		}
+		return nil
 	}
 	return ErrChangeClosed
 }
@@ -185,7 +245,7 @@ func (c *Change) Close(now time.Time) error {
 
 // UpdateDescription sets the title and the description (each only when given).
 func (c *Change) UpdateDescription(title, body *string, now time.Time) error {
-	if err := c.CheckWritable(); err != nil {
+	if err := c.CheckDescribable(); err != nil {
 		return err
 	}
 	if title != nil {
@@ -234,6 +294,7 @@ const (
 	PrefixChange  = "chg_"
 	PrefixThread  = "th_"
 	PrefixComment = "cm_"
+	PrefixReply   = "rp_"
 )
 
 var (
@@ -244,7 +305,7 @@ var (
 )
 
 func init() {
-	for _, p := range []string{PrefixChange, PrefixThread, PrefixComment} {
+	for _, p := range []string{PrefixChange, PrefixThread, PrefixComment, PrefixReply} {
 		idRE[p] = regexp.MustCompile(`^` + p + ulidRE + `$`)
 	}
 }

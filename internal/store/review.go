@@ -130,21 +130,21 @@ const changeCols = `id, role, base_branch, head_branch, start_oid, base_oid, hea
   title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at`
 
 // changeSelect is changeCols with the columns no use case inserts (the link's signature).
-const changeSelect = changeCols + `, pr_link_sig`
+const changeSelect = changeCols + `, pr_link_sig, closed_by`
 
 func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
 	var c review.Change
-	var reviewed, nodeID, prURL, sig sql.NullString
+	var reviewed, nodeID, prURL, sig, closedBy sql.NullString
 	var prNumber sql.NullInt64
 	var role, turn, state, by, created, updated string
 	err := sc.Scan(&c.ID, &role, &c.BaseBranch, &c.HeadBranch, &c.StartOID, &c.BaseOID, &c.HeadOID, &reviewed,
-		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &sig)
+		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &sig, &closedBy)
 	if err != nil {
 		return c, err
 	}
 	c.Role, c.Turn, c.State, c.CreatedBy = review.Role(role), review.Turn(turn), review.State(state), actor.Actor(by)
 	c.ReviewedOID, c.PRNodeID, c.PRURL, c.PRNumber = reviewed.String, nodeID.String, prURL.String, int(prNumber.Int64)
-	c.PRLinkSig = sig.String
+	c.PRLinkSig, c.ClosedBy = sig.String, closedBy.String
 	c.CreatedAt, c.UpdatedAt = parseTime(created), parseTime(updated)
 	return c, nil
 }
@@ -235,9 +235,9 @@ func (t *Tx) FindIDs(prefix, suffix string) ([]string, error) {
 // termsafe, and writing it back would drop what termsafe dropped).
 func (t *Tx) UpdateChange(c review.Change) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET base_branch = ?, base_oid = ?, head_oid = ?, reviewed_oid = ?,
-  turn = ?, round = ?, state = ?, pr_number = ?, pr_node_id = ?, pr_url = ?, updated_at = ? WHERE id = ?`,
+  turn = ?, round = ?, state = ?, pr_number = ?, pr_node_id = ?, pr_url = ?, closed_by = ?, updated_at = ? WHERE id = ?`,
 		c.BaseBranch, c.BaseOID, c.HeadOID, nullStr(c.ReviewedOID), string(c.Turn), c.Round, string(c.State),
-		nullInt(c.PRNumber), nullStr(c.PRNodeID), nullStr(c.PRURL), fmtTime(c.UpdatedAt), c.ID)
+		nullInt(c.PRNumber), nullStr(c.PRNodeID), nullStr(c.PRURL), nullStr(c.ClosedBy), fmtTime(c.UpdatedAt), c.ID)
 	if isUnique(err) {
 		return review.ErrChangeExists
 	}
@@ -284,20 +284,21 @@ const threadCols = `id, change_id, state, path, side, start_line, line, commit_o
 // threadSelect is threadCols with the columns of a GitHub thread (written only by the
 // sync, githubThreadCols).
 const threadSelect = threadCols + `, origin, gh_node_id, gh_subject, gh_outdated_local, gh_can_reply, gh_can_resolve,
-  gh_gone, gh_awaiting, gh_local_at`
+  gh_gone, gh_awaiting, gh_local_at, resolve_on_send, hold`
 
 func scanThread(sc interface{ Scan(...any) error }) (review.Thread, error) {
 	var th review.Thread
 	var path, side, commit, base, curPath, origin, nodeID, subject, localAt sql.NullString
 	var start, line, curStart, curLine sql.NullInt64
-	var state, by, created, updated string
+	var state, by, created, updated, hold string
 	err := sc.Scan(&th.ID, &th.ChangeID, &state, &path, &side, &start, &line, &commit, &base,
 		&curPath, &curStart, &curLine, &th.Outdated, &by, &created, &updated,
-		&origin, &nodeID, &subject, &th.GH.OutdatedLocal, &th.GH.CanReply, &th.GH.CanResolve, &th.GH.Gone, &th.GH.Awaiting, &localAt)
+		&origin, &nodeID, &subject, &th.GH.OutdatedLocal, &th.GH.CanReply, &th.GH.CanResolve, &th.GH.Gone, &th.GH.Awaiting, &localAt,
+		&th.ResolveOnSend, &hold)
 	if err != nil {
 		return th, err
 	}
-	th.State, th.CreatedBy = review.ThreadState(state), actor.Actor(by)
+	th.State, th.CreatedBy, th.Hold = review.ThreadState(state), actor.Actor(by), review.Hold(hold)
 	th.BaseOID = base.String
 	th.Origin = review.Origin(origin.String)
 	th.GH.NodeID, th.GH.Subject = nodeID.String, review.GHSubject(subject.String)
@@ -364,12 +365,28 @@ func (t *Tx) Threads(changeID string) ([]review.Thread, error) {
 }
 
 // UpdateThread writes the thread's state, current position and outdated mark (its
-// original position never changes).
+// original position never changes). A GitHub thread's position and outdated are the
+// sync's (UpdateGHThread): only its state is written here.
 func (t *Tx) UpdateThread(th review.Thread) error {
 	_, _, _, _, _, curPath, curStart, curLine := threadArgs(th)
-	res, err := t.tx.ExecContext(t.ctx, `UPDATE threads SET state = ?, cur_path = ?, cur_start_line = ?, cur_line = ?,
-  outdated = ?, updated_at = ? WHERE id = ?`,
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE threads SET state = ?,
+  cur_path = CASE WHEN origin = 'github' THEN cur_path ELSE ? END,
+  cur_start_line = CASE WHEN origin = 'github' THEN cur_start_line ELSE ? END,
+  cur_line = CASE WHEN origin = 'github' THEN cur_line ELSE ? END,
+  outdated = CASE WHEN origin = 'github' THEN outdated ELSE ? END, updated_at = ? WHERE id = ?`,
 		string(th.State), curPath, curStart, curLine, th.Outdated, fmtTime(th.UpdatedAt), th.ID)
+	return affectedOne(res, err)
+}
+
+// SetThreadChoices writes the user's choices of a GitHub thread: resolving it when the
+// replies are sent, and holding it from the agent (design.md 3.2).
+func (t *Tx) SetThreadChoices(th review.Thread) error {
+	hold := th.Hold
+	if hold == "" {
+		hold = review.HoldAuto
+	}
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE threads SET resolve_on_send = ?, hold = ?, updated_at = ?
+  WHERE id = ? AND origin = 'github'`, th.ResolveOnSend, string(hold), fmtTime(th.UpdatedAt), th.ID)
 	return affectedOne(res, err)
 }
 

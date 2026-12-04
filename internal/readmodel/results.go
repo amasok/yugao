@@ -83,4 +83,9 @@ type WaitResult struct {
 	Threads    []Thread `json:"threads"`
 	Truncated  bool     `json:"truncated,omitempty"`
 	NextAction string   `json:"next_action"`
+	// The change's state, turn and closer when the wait ended (the CLI words its next
+	// action from them).
+	ChangeState string `json:"-"`
+	Turn        string `json:"-"`
+	ClosedBy    string `json:"-"`
 }

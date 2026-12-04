@@ -117,6 +117,16 @@ type Tx interface {
 	Backoff() (until time.Time, sec int, ok bool, err error)
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
+
+	// The round trip after the pull request (design.md 3.2, 4 章).
+	SetThreadChoices(th review.Thread) error // resolve_on_send and hold of a GitHub thread
+	LiveReply(threadID string) (review.GHReply, bool, error)
+	RepliesOfChange(changeID string) ([]review.GHReply, error)
+	InsertReply(r review.GHReply) error
+	UpdateReply(r review.GHReply) error
+	DeleteReply(id string) error
+	PostedReplyNodes(changeID string) (map[string]bool, error)
+	ShowGitHubComments(threadID string) error
 }
 
 // InputError is an input that is wrong, with the name of its field ("title", "body",
@@ -155,7 +165,17 @@ type deps struct {
 }
 
 // Review is the use cases that write.
-type Review struct{ deps }
+type Review struct {
+	deps
+	verify LinkVerifier // checks the PR links' signatures (nil: a link is unverified when not signed)
+}
+
+// WithLinkVerifier makes the use cases check the PR links' signatures with v (closing a
+// published change whose link does not check out, design.md 4.1).
+func (r *Review) WithLinkVerifier(v LinkVerifier) *Review {
+	r.verify = v
+	return r
+}
 
 // Query is the use cases that read.
 type Query struct {
@@ -172,7 +192,7 @@ func (q *Query) WithLinkVerifier(v LinkVerifier) *Query {
 // New makes the use cases on store and git.
 func New(store Store, git Git, clock Clock) (*Review, *Query) {
 	d := deps{store: store, git: git, clock: clock, rand: rand.Reader}
-	return &Review{d}, &Query{deps: d}
+	return &Review{deps: d}, &Query{deps: d}
 }
 
 func (d *deps) now() time.Time { return d.clock.Now().UTC() }
@@ -243,6 +263,18 @@ func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
 		err := d.store.View(ctx, func(tx Tx) error {
 			var err error
 			id, err = resolveID(tx, review.PrefixChange, ref, ErrChangeNotFound)
+			if errors.Is(err, ErrChangeNotFound) && !review.ValidID(review.PrefixChange, ref) {
+				// A branch's name: its open or published change (design.md 4.6).
+				c, ok, err := tx.LiveChangeByHead(ref)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					return ErrChangeNotFound
+				}
+				id = c.ID
+				return nil
+			}
 			if err != nil {
 				return err
 			}
@@ -268,7 +300,7 @@ func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
 			return err
 		}
 		if !ok {
-			return inputErr("change", fmt.Errorf("今のブランチ (%s) のレビューがありません。yugao review start で始めるか、変更の id を指定してください", branch))
+			return inputErr("change", fmt.Errorf("このブランチのレビューがありません (%s)。yugao review start で始めるか、変更の id かブランチの名前を指定してください", branch))
 		}
 		id = c.ID
 		return nil
