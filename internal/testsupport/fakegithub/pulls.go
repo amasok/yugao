@@ -32,6 +32,7 @@ type Pulls struct {
 	prs                   []PR
 	creates               []PR
 	now                   time.Time
+	onViewer              func()
 }
 
 // PR is one pull request. Draft and the fields of its author are those of the create
@@ -153,8 +154,22 @@ func (p *Pulls) Creates() []PR {
 
 func (p *Pulls) viewer(Query) answer {
 	p.mu.Lock()
+	hook := p.onViewer
+	p.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.data(map[string]any{})
+}
+
+// OnViewer runs f (outside the lock) each time Viewer is asked, before it is answered:
+// for a test to write the store while yugao waits for GitHub. nil takes it away.
+func (p *Pulls) OnViewer(f func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.onViewer = f
 }
 
 func (p *Pulls) repositoryID(q Query) answer {

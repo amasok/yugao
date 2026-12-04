@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -84,6 +85,9 @@ var (
 	ErrNothingToRetry = errors.New("もう一度送れる操作がありません")
 	// ErrNothingToDiscard is a change with no held or failed operation.
 	ErrNothingToDiscard = errors.New("捨てる操作がありません")
+	// ErrTooManyPushRuns is more hooks and settings run on push than the confirmation
+	// screen shows (readmodel.MaxPushRuns): what is not shown cannot be approved.
+	ErrTooManyPushRuns = fmt.Errorf("push のときに動くフックと設定が %d 件より多く、確認の画面に出しきれません。減らしてから開き直してください", readmodel.MaxPushRuns)
 )
 
 // Publish is the use cases of making the pull request.
@@ -293,6 +297,9 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 		Commits: []readmodel.PublishCommit{}, Warnings: []string{}, Reapprove: again, PushRunsOf: cur.PushRuns,
 	}
 	out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home)
+	if out.MorePushRuns > 0 {
+		out.Warnings = append(out.Warnings, ErrTooManyPushRuns.Error())
+	}
 	if again && len(s.stuck) > 0 {
 		earlier := outbox.Approved(s.byApprov[s.stuck[0].ApprovalID])
 		out.Draft = earlier.Draft
@@ -420,9 +427,12 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 		}
 		// git is read inside the transaction: nothing else writes the store meanwhile, and
 		// these reads are local and quick.
-		cur, _, err := p.current(ctx, c, m)
+		cur, runs, err := p.current(ctx, c, m)
 		if err != nil {
 			return err
+		}
+		if len(runs) > readmodel.MaxPushRuns {
+			return ErrTooManyPushRuns
 		}
 		cur.Draft, cur.ViewerID = in.Draft, in.ViewerID
 		shown := cur
@@ -674,6 +684,19 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 		}
 	}
+	// From here on o is the row whose signature was checked: o itself was read in another
+	// transaction, and may have been written since.
+	verified := false
+	for _, x := range approval {
+		if x.ID == o.ID {
+			o, verified = x, true
+			break
+		}
+	}
+	if !verified {
+		// Moved out of its approval (or away) since it was read: not sent.
+		return false, outbox.ErrBadSignature.Error(), nil
+	}
 	// A signed approval the user discarded (or that was done), brought back by writing its
 	// state in the store, is not sent.
 	if revoked, err := p.signer.Revoked(o.ApprovalID); err != nil || revoked {
@@ -726,11 +749,17 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	}
 
 	// Sending: recorded first, so that a process that ends now leaves it to be looked for.
+	// What is sent is o, whose signature was checked; the row read again here gives only
+	// its state, and must be what was checked (it may have been written meanwhile, while
+	// git was read and GitHub asked).
 	sentAt := p.remote.Now()
 	if err := p.store.Update(ctx, func(tx Tx) error {
 		cur, err := tx.Op(o.ID)
 		if err != nil {
 			return err
+		}
+		if !bytes.Equal(outbox.SignedMessage(cur), outbox.SignedMessage(o)) || cur.Signature != o.Signature {
+			return outbox.ErrBadSignature
 		}
 		if err := cur.BeginSend(p.now()); err != nil {
 			return err
@@ -738,11 +767,15 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 		if cur.Kind == outbox.KindCreatePR {
 			cur.SentFirst(sentAt)
 		}
-		o = cur
-		return tx.UpdateOp(cur)
+		o.State, o.Verify, o.Attempts, o.FirstSentAt, o.Result, o.UpdatedAt =
+			cur.State, cur.Verify, cur.Attempts, cur.FirstSentAt, cur.Result, cur.UpdatedAt
+		return tx.UpdateOp(o)
 	}); err != nil {
-		if errors.Is(err, outbox.ErrNotPending) {
+		switch {
+		case errors.Is(err, outbox.ErrNotPending):
 			return false, "", nil // discarded meanwhile
+		case errors.Is(err, outbox.ErrBadSignature):
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrBadSignature.Error()}, res)
 		}
 		return false, "", err
 	}

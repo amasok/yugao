@@ -187,7 +187,43 @@ func remoteURL(ctx context.Context, dir, url string) error {
 	if _, _, ok := GitHubRepoOf(url); !ok && !localRemotes {
 		return fmt.Errorf("%w: %s", ErrNotTheRepository, clipMsg(redactURL(url)))
 	}
-	return checkRewrites(ctx, dir, url)
+	if err := checkRewrites(ctx, dir, url); err != nil {
+		return err
+	}
+	return checkRemoteAliases(ctx, dir)
+}
+
+// remoteAliasKeys matches the settings of a remote whose name has a ":" in it, as every URL
+// yugao pushes to has (GitHubRepoOf): git takes the URL given to push as a remote's name as
+// well, and applies remote.<URL>.* (pushurl among them) to the push. git itself does not
+// make such remotes ("not a valid remote name"); one with a "/" (team/up) is ordinary. A
+// setting's own name (after the last dot) has no ":", so a match is a remote's of such a
+// name. localAliasKeys adds "/" for the tests, which push to local folders.
+const (
+	remoteAliasKeys = `^remote\..*:.*$`
+	localAliasKeys  = `^remote\..*[/:].*$`
+)
+
+// checkRemoteAliases refuses a repository with a remote named like a URL (design.md 7.5:
+// a sandboxed agent can write .git/config).
+func checkRemoteAliases(ctx context.Context, dir string) error {
+	if dir == "" {
+		return nil
+	}
+	keys := remoteAliasKeys
+	if localRemotes || redirecting() {
+		keys = localAliasKeys
+	}
+	out, _, err := netGit(ctx, dir, "config", "-z", "--get-regexp", keys)
+	if err != nil {
+		var re *RemoteError
+		if errors.As(err, &re) && re.exit == 1 && out == "" {
+			return nil // exit status 1: no such remote
+		}
+		return err
+	}
+	key, _, _ := strings.Cut(strings.TrimRight(out, "\x00"), "\n")
+	return fmt.Errorf("%w: git's configuration has a remote named like a URL (%s)", ErrNotTheRepository, clipMsg(redactURL(key)))
 }
 
 // LsRemote is the commit branch points at on the remote at url (`git ls-remote`), and

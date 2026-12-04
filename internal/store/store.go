@@ -5,10 +5,14 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -157,27 +161,92 @@ const BackupDir = "backups"
 // lock the migration holds does not stop) to backups/ before a migration moves a store
 // of version to a newer one (ADR 0106 の 6): a migration cannot be undone, and an older
 // yugao refuses the newer store. The copy is a file only the user can read.
-func (s *Store) backup(ctx context.Context, version int) error {
-	dir := filepath.Join(filepath.Dir(s.path), BackupDir)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+//
+// The folder next to the store can be written from a sandbox (design.md 7.5), which could
+// put a link in place of backups/ at any moment: the copy is made in a private folder
+// outside the repository, and written into backups/ through the folder opened once (and
+// found to be the folder, not a link), never by its path again.
+func (s *Store) backup(ctx context.Context, version int) (err error) {
+	defer func() {
+		if err != nil {
+			err = fmt.Errorf("the copy before migrating: %w", err)
+		}
+	}()
+	dir, err := openBackupDir(filepath.Dir(s.path))
+	if err != nil {
 		return err
 	}
-	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
-		return fmt.Errorf("%s is not a folder", dir)
+	defer dir.Close()
+	if backupHook != nil {
+		backupHook()
 	}
-	// VACUUM INTO writes into a file that is not there or empty: made first (CreateTemp
-	// makes it 0600 under a name of its own), so that the copy is never readable by others.
-	f, err := os.CreateTemp(dir, fmt.Sprintf("yugao-v%d-%s-*.db", version, time.Now().UTC().Format("20060102T150405Z")))
+
+	tmp, err := os.MkdirTemp("", "yugao-backup-*")
 	if err != nil {
-		return fmt.Errorf("the copy before migrating: %w", err)
+		return err
 	}
-	name := f.Name()
-	f.Close()
-	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", name); err != nil {
-		os.Remove(name)
-		return fmt.Errorf("the copy before migrating: %w", err)
+	defer os.RemoveAll(tmp)
+	copyPath := filepath.Join(tmp, "copy.db")
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", copyPath); err != nil {
+		return err
+	}
+	src, err := os.Open(copyPath)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+
+	var rnd [6]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return err
+	}
+	name := fmt.Sprintf("yugao-v%d-%s-%s.db", version, time.Now().UTC().Format("20060102T150405Z"), hex.EncodeToString(rnd[:]))
+	dst, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(dst, src)
+	if err == nil {
+		err = dst.Sync()
+	}
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		dir.Remove(name)
+		return err
 	}
 	return nil
+}
+
+// backupHook, when set (by a test), runs after backups/ is opened and before the copy.
+var backupHook func()
+
+// openBackupDir opens the folder backups/ of storeDir (made 0700 if it is not there), and
+// only a folder: not a link, nor anything put in its place between looking and opening.
+func openBackupDir(storeDir string) (*os.Root, error) {
+	root, err := os.OpenRoot(storeDir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if err := root.Mkdir(BackupDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, err
+	}
+	fi, err := root.Lstat(BackupDir)
+	if err != nil || !fi.IsDir() {
+		return nil, fmt.Errorf("%s is not a folder", filepath.Join(storeDir, BackupDir))
+	}
+	dir, err := root.OpenRoot(BackupDir)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := dir.Stat(".")
+	if err != nil || !os.SameFile(fi, opened) {
+		dir.Close()
+		return nil, fmt.Errorf("%s changed while it was opened", filepath.Join(storeDir, BackupDir))
+	}
+	return dir, nil
 }
 
 // migrator is what migrate needs of a *sql.DB or *sql.Conn.

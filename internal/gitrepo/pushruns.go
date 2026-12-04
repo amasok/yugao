@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 )
@@ -23,8 +24,11 @@ import (
 var pushHooks = []string{"pre-push", "reference-transaction"}
 
 // pushConfig matches the settings that run commands, or change where git sends, on push.
-// remote.<name>.* is added for the push's remote.
-const pushConfig = `^(core\.(sshcommand|askpass|hookspath|gitproxy)|credential\..*|url\..*\.(pushinsteadof|insteadof)|http\..*|push\..*|gpg\..*|ssh\..*|protocol\..*|include\..*|includeif\..*`
+// remote.<name>.* is added for the push's remote. The settings of a remote named like a URL
+// (with "/" or ":") are in too: git applies remote.<URL>.* to a push to that URL, and the
+// push refuses them (checkRemoteAliases). hook.<name>.* are the hooks set in the
+// configuration (newer git runs hook.<name>.command on its event, pre-push among them).
+const pushConfig = `^(core\.(sshcommand|askpass|hookspath|gitproxy)|credential\..*|url\..*\.(pushinsteadof|insteadof)|http\..*|push\..*|gpg\..*|ssh\..*|protocol\..*|include\..*|includeif\..*|hook\..*|remote\..*[/:].*`
 
 // maxHookBytes is how much of a hook is hashed; a longer one is refused.
 const maxHookBytes = 16 << 20
@@ -81,6 +85,11 @@ func (r *Repo) pushHooks(ctx context.Context, repoDirs []string) ([]outbox.PushR
 		if err != nil || fi.IsDir() || fi.Mode().Perm()&0o111 == 0 {
 			continue
 		}
+		if !fi.Mode().IsRegular() {
+			// A FIFO would keep the reading waiting (in the approval's transaction), and
+			// a device is no hook to show.
+			return nil, fmt.Errorf("フック %s が普通のファイルではありません", p)
+		}
 		sum, n, err := hashFile(p)
 		if err != nil {
 			return nil, fmt.Errorf("フック %s を読めません: %w", p, err)
@@ -96,11 +105,17 @@ func (r *Repo) pushHooks(ctx context.Context, repoDirs []string) ([]outbox.PushR
 }
 
 func hashFile(p string) (string, int64, error) {
-	f, err := os.Open(p)
+	// Not waiting to open: the file may have become a FIFO since it was looked at.
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return "", 0, err
 	}
 	defer f.Close()
+	if fi, err := f.Stat(); err != nil {
+		return "", 0, err
+	} else if !fi.Mode().IsRegular() {
+		return "", 0, errors.New("普通のファイルではありません")
+	}
 	h := sha256.New()
 	n, err := io.Copy(h, io.LimitReader(f, maxHookBytes+1))
 	if err != nil {

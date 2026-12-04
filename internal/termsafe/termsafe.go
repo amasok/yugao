@@ -8,10 +8,13 @@
 // escape sequence is plain, visible text.
 //
 // It also drops the characters that change the direction of text (the bidi embeddings and
-// overrides U+202A–U+202E, the isolates U+2066–U+2069), which can show a name or a date
-// backwards, and the tag characters (U+E0000–U+E007F), which are invisible: text hidden in
-// them would reach an agent through MCP without anyone seeing it on the screen. The zero
-// width joiner (U+200D) stays: emoji need it.
+// overrides U+202A–U+202E, the isolates U+2066–U+2069, the marks LRM, RLM and ALM), which
+// can show a name or a date backwards, and invisible characters that can carry text: the
+// tag characters (U+E0000–U+E007F), the variation selectors (U+FE00–U+FE0F,
+// U+E0100–U+E01EF), the zero width space (U+200B), the word joiner and invisible operators
+// (U+2060–U+2064) and the BOM (U+FEFF). Text hidden in them would reach an agent through
+// MCP without anyone seeing it on the screen. The zero width joiner (U+200D) stays, and so
+// does one U+FE0E or U+FE0F right after a visible character: emoji need them.
 package termsafe
 
 import (
@@ -21,7 +24,11 @@ import (
 	"unicode/utf8"
 )
 
-func unsafeRune(r rune) bool {
+// noPrev is the rune before the first one.
+const noPrev rune = -1
+
+// controlRune: the C0 controls but \n and \t, DEL, and the C1 controls.
+func controlRune(r rune) bool {
 	switch {
 	case r == '\n' || r == '\t':
 		return false
@@ -29,18 +36,42 @@ func unsafeRune(r rune) bool {
 		return true
 	case r >= 0x80 && r <= 0x9f:
 		return true
-	case r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069: // bidi embeddings, overrides, isolates
-		return true
-	case r >= 0xe0000 && r <= 0xe007f: // tag characters
-		return true
 	}
 	return false
 }
 
+// hiddenRune: the characters that change the direction of text or are invisible, which
+// String drops and Visible shows as ⟨U+XXXX⟩.
+func hiddenRune(r rune) bool {
+	switch {
+	case r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069: // bidi embeddings, overrides, isolates
+	case r == 0x200e || r == 0x200f || r == 0x061c: // LRM, RLM, ALM
+	case r == 0x200b || r >= 0x2060 && r <= 0x2064 || r == 0xfeff: // zero width space, word joiner, invisible operators, BOM
+	case r >= 0xe0000 && r <= 0xe007f: // tag characters
+	case r >= 0xfe00 && r <= 0xfe0f, r >= 0xe0100 && r <= 0xe01ef: // variation selectors
+	default:
+		return false
+	}
+	return true
+}
+
+// presentation: U+FE0E or U+FE0F (text or emoji style) right after a visible character,
+// which emoji need (❤️). Elsewhere (in a run of them, or after a space, a control or a
+// hidden character) they could carry text as the other selectors can, and are hidden.
+func presentation(r, prev rune) bool {
+	return (r == 0xfe0e || r == 0xfe0f) && prev > 0x20 && !controlRune(prev) && !hiddenRune(prev)
+}
+
+// unsafeRune reports whether String drops r, which comes after prev (noPrev for none).
+func unsafeRune(r, prev rune) bool {
+	return controlRune(r) || hiddenRune(r) && !presentation(r, prev)
+}
+
 // Safe reports whether s has nothing String would change.
 func Safe(s string) bool {
+	prev := noPrev
 	for i, r := range s {
-		if unsafeRune(r) {
+		if unsafeRune(r, prev) {
 			return false
 		}
 		if r == utf8.RuneError {
@@ -48,6 +79,7 @@ func Safe(s string) bool {
 				return false
 			}
 		}
+		prev = r
 	}
 	return true
 }
@@ -57,38 +89,42 @@ func String(s string) string {
 	if Safe(s) {
 		return s
 	}
+	return stringAfter(s, noPrev)
+}
+
+// stringAfter is String of s, which comes after prev.
+func stringAfter(s string, prev rune) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	for i, r := range s {
+		p := prev
+		prev = r
 		if r == utf8.RuneError {
 			if _, w := utf8.DecodeRuneInString(s[i:]); w == 1 {
 				b.WriteRune(utf8.RuneError)
 				continue
 			}
 		}
-		if !unsafeRune(r) {
+		if !unsafeRune(r, p) {
 			b.WriteRune(r)
 		}
 	}
 	return b.String()
 }
 
-// visibleRune reports whether r is one of the characters Visible shows as ⟨U+XXXX⟩: the
-// direction controls and the tag characters, which String drops.
-func visibleRune(r rune) bool {
-	return r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 || r >= 0xe0000 && r <= 0xe007f
-}
-
-// Visible is String, except that the direction controls and the tag characters are shown
-// as ⟨U+202E⟩ instead of dropped: for code and paths, where a reader must see that they
-// are there (a line of code that reads differently than it runs).
+// Visible is String, except that the direction controls and the invisible characters are
+// shown as ⟨U+202E⟩ instead of dropped: for code and paths, where a reader must see that
+// they are there (a line of code that reads differently than it runs).
 func Visible(s string) string {
 	if Safe(s) {
 		return s
 	}
 	var b strings.Builder
 	b.Grow(len(s) + 16)
+	prev := noPrev
 	for i, r := range s {
+		p := prev
+		prev = r
 		switch {
 		case r == utf8.RuneError:
 			if _, w := utf8.DecodeRuneInString(s[i:]); w == 1 {
@@ -96,9 +132,9 @@ func Visible(s string) string {
 				continue
 			}
 			b.WriteRune(r)
-		case visibleRune(r):
+		case hiddenRune(r) && !presentation(r, p):
 			fmt.Fprintf(&b, "⟨U+%04X⟩", r)
-		case !unsafeRune(r):
+		case !controlRune(r):
 			b.WriteRune(r)
 		}
 	}
@@ -112,13 +148,23 @@ func Writer(w io.Writer) io.Writer { return &writer{w: w} }
 type writer struct {
 	w       io.Writer
 	pending []byte // the start of a multibyte character whose rest has not been written yet
+	prev    rune   // the last character written before (noPrev at first)
+	started bool
 }
 
 func (t *writer) Write(p []byte) (int, error) {
 	buf := append(t.pending, p...)
 	cut := incompleteTail(buf)
 	t.pending = append([]byte(nil), buf[cut:]...)
-	if _, err := io.WriteString(t.w, String(string(buf[:cut]))); err != nil {
+	prev := noPrev
+	if t.started {
+		prev = t.prev
+	}
+	s := string(buf[:cut])
+	if r, w := utf8.DecodeLastRuneInString(s); w > 0 {
+		t.prev, t.started = r, true
+	}
+	if _, err := io.WriteString(t.w, stringAfter(s, prev)); err != nil {
 		return 0, err
 	}
 	return len(p), nil

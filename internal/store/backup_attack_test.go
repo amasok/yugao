@@ -106,6 +106,34 @@ func TestAttackBackupFolderIsNotAFolder(t *testing.T) {
 	}
 }
 
+// backups/ replaced by a link after it was looked at (from a sandbox, at any moment): the
+// copy is still written into the folder that was opened, and nothing through the link.
+func TestAttackBackupFolderSwappedForALink(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "yugao.db")
+	oldStore(t, path)
+	elsewhere := t.TempDir()
+	bk := filepath.Join(dir, BackupDir)
+	backupHook = func() {
+		if err := os.Rename(bk, bk+".old"); err != nil {
+			t.Error(err)
+		}
+		if err := os.Symlink(elsewhere, bk); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { backupHook = nil })
+	if s, err := Open(ctx, path); err == nil {
+		s.Close()
+	}
+	if left, _ := os.ReadDir(elsewhere); len(left) != 0 {
+		t.Errorf("written through the link: %v", left)
+	}
+	if copies, _ := filepath.Glob(filepath.Join(bk+".old", "yugao-v1-*.db")); len(copies) != 1 {
+		t.Errorf("copies in the folder opened: %v", copies)
+	}
+}
+
 // A store that is opened read-only-ly up to date, or newer, gets no copy.
 func TestAttackNoCopyWhenUpToDate(t *testing.T) {
 	dir := t.TempDir()
