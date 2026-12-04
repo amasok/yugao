@@ -22,32 +22,34 @@ func TestJSONAttackSelectorAfterQuote(t *testing.T) {
 		if !ok {
 			t.Fatalf("JSON(%q) not ok", raw)
 		}
-		var v any
-		if err := json.Unmarshal(out, &v); err != nil {
+		// JSON keeps the values (escaped): a selector String would drop is written as
+		// ️, never raw at the start of a string or after another selector.
+		for _, before := range []string{`"`, vs15, vs16} {
+			for _, sel := range []string{vs15, vs16} {
+				if strings.Contains(string(out), before+sel) {
+					t.Errorf("JSON(%+q) = %+q: a selector left raw after %+q", raw, out, before)
+				}
+			}
+		}
+		var got, want any
+		if err := json.Unmarshal(out, &got); err != nil {
 			t.Fatalf("%q: %v", out, err)
 		}
-		walk(v, func(s string) {
-			if String(s) != s {
-				t.Errorf("JSON(%q) = %q: the value %+q is not what String keeps", raw, out, s)
-			}
-		})
+		json.Unmarshal([]byte(raw), &want)
+		if gb, _ := json.Marshal(got); !bytes.Equal(gb, mustMarshal(want)) {
+			t.Errorf("JSON(%+q) changed the values: %+q", raw, out)
+		}
+	}
+	// After an escape, the value's character before is not the escape's last digit.
+	out, _ := JSON([]byte(`["\u000a`+vs16+`"]`), "")
+	if strings.Contains(string(out), vs16) {
+		t.Errorf("a selector after an escaped newline left raw: %+q", out)
 	}
 }
 
-func walk(v any, f func(string)) {
-	switch x := v.(type) {
-	case string:
-		f(x)
-	case []any:
-		for _, e := range x {
-			walk(e, f)
-		}
-	case map[string]any:
-		for k, e := range x {
-			f(k)
-			walk(e, f)
-		}
-	}
+func mustMarshal(v any) []byte {
+	b, _ := json.Marshal(v)
+	return b
 }
 
 // Writer in any split equals String of the whole, and String is idempotent, for strings

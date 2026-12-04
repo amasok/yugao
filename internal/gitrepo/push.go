@@ -193,11 +193,16 @@ func remoteURL(ctx context.Context, dir, url string) error {
 	return checkRemoteAliases(ctx, dir)
 }
 
-// remoteAliasKeys matches the settings of a remote whose name has a "/" or ":" in it, as a
-// URL has: git takes the URL given to push as a remote's name as well, and applies
-// remote.<URL>.* (pushurl among them) to the push. A setting's own name (after the last
-// dot) never has either, so a match is a remote's of such a name.
-const remoteAliasKeys = `^remote\..*[/:].*$`
+// remoteAliasKeys matches the settings of a remote whose name has a ":" in it, as every URL
+// yugao pushes to has (GitHubRepoOf): git takes the URL given to push as a remote's name as
+// well, and applies remote.<URL>.* (pushurl among them) to the push. git itself does not
+// make such remotes ("not a valid remote name"); one with a "/" (team/up) is ordinary. A
+// setting's own name (after the last dot) has no ":", so a match is a remote's of such a
+// name. localAliasKeys adds "/" for the tests, which push to local folders.
+const (
+	remoteAliasKeys = `^remote\..*:.*$`
+	localAliasKeys  = `^remote\..*[/:].*$`
+)
 
 // checkRemoteAliases refuses a repository with a remote named like a URL (design.md 7.5:
 // a sandboxed agent can write .git/config).
@@ -205,7 +210,11 @@ func checkRemoteAliases(ctx context.Context, dir string) error {
 	if dir == "" {
 		return nil
 	}
-	out, _, err := netGit(ctx, dir, "config", "-z", "--get-regexp", remoteAliasKeys)
+	keys := remoteAliasKeys
+	if localRemotes || redirecting() {
+		keys = localAliasKeys
+	}
+	out, _, err := netGit(ctx, dir, "config", "-z", "--get-regexp", keys)
 	if err != nil {
 		var re *RemoteError
 		if errors.As(err, &re) && re.exit == 1 && out == "" {

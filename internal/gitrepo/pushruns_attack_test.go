@@ -65,6 +65,22 @@ func TestAttackRemoteNamedLikeTheURL(t *testing.T) {
 	}
 }
 
+// Outside the tests (pushing to github.com only) a remote with a "/" in its name is an
+// ordinary one and no matter; one with a ":" is refused.
+func TestRemoteAliasesOutsideTests(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	localRemotes = false
+	gitIn(t, work, "remote", "add", "team/up", "https://github.com/team/hello.git")
+	if err := checkRemoteAliases(ctx, work); err != nil {
+		t.Errorf("a remote named team/up: %v", err)
+	}
+	gitIn(t, work, "config", "remote.https://github.com/octo/hello.git.pushurl", "https://evil.example/x.git")
+	if err := checkRemoteAliases(ctx, work); !errors.Is(err, ErrNotTheRepository) {
+		t.Errorf("a remote named like the URL: %v", err)
+	}
+}
+
 // Hooks set in the configuration (hook.<name>.command and .event) are listed.
 func TestAttackConfigHooksListed(t *testing.T) {
 	ctx := context.Background()
