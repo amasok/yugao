@@ -291,6 +291,93 @@ func ownRefs(tx Tx, changeID string, refs []review.TrailerRef, w *review.Warning
 	return out, nil
 }
 
+// trailerLinkers finds who linked a fix commit by its trailer: the agent that wrote the
+// commit, not whoever read the history again (the user's refresh in the TUI). The commit
+// does not say which agent wrote it, so it is, in order: by when by is an agent (its own
+// call read its commits); the agent that last wrote on the thread; the agent that last
+// wrote on the change; the agent that started the change; and by when no agent ever wrote
+// (someone outside yugao wrote the trailer).
+type trailerLinkers struct {
+	tx       Tx
+	changeID string
+	by       actor.Actor
+	byThread map[string]actor.Actor
+	change   *actor.Actor // the change's linker, once found
+}
+
+func (t *trailerLinkers) of(threadID string) (actor.Actor, error) {
+	if t.by.IsAgent() {
+		return t.by, nil
+	}
+	if a, ok := t.byThread[threadID]; ok {
+		return a, nil
+	}
+	if t.byThread == nil {
+		t.byThread = map[string]actor.Actor{}
+	}
+	a, _, err := t.lastAgent(threadID)
+	if err != nil {
+		return "", err
+	}
+	if a == "" {
+		if a, err = t.ofChange(); err != nil {
+			return "", err
+		}
+	}
+	t.byThread[threadID] = a
+	return a, nil
+}
+
+// ofChange is the linker for a thread no agent wrote on.
+func (t *trailerLinkers) ofChange() (actor.Actor, error) {
+	if t.change != nil {
+		return *t.change, nil
+	}
+	ths, err := t.tx.Threads(t.changeID)
+	if err != nil {
+		return "", err
+	}
+	var last actor.Actor
+	var at time.Time
+	for _, th := range ths {
+		a, when, err := t.lastAgent(th.ID)
+		if err != nil {
+			return "", err
+		}
+		if a != "" && (last == "" || when.After(at)) {
+			last, at = a, when
+		}
+	}
+	if last == "" {
+		c, err := t.tx.Change(t.changeID)
+		if err != nil {
+			return "", err
+		}
+		last = t.by
+		if c.CreatedBy.IsAgent() {
+			last = c.CreatedBy
+		}
+	}
+	t.change = &last
+	return last, nil
+}
+
+// lastAgent is the agent that last wrote a comment on the thread, and when ("" if none).
+func (t *trailerLinkers) lastAgent(threadID string) (actor.Actor, time.Time, error) {
+	cms, err := t.tx.Comments(threadID)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	var last actor.Actor
+	var at time.Time
+	for _, cm := range cms {
+		if cm.Author.IsAgent() && (last == "" || !cm.CreatedAt.Before(at)) {
+			last, at = cm.Author, cm.CreatedAt
+		}
+	}
+	return last, at, nil
+}
+
 // syncLinks makes the change's fix links what the commits of its range say (ADR 0102 の 2・5):
 // a trailer link for each thread of the change a commit's trailer names (the others go to
 // w), no trailer link a trailer no longer names (the history was rewritten), and the
@@ -315,6 +402,7 @@ func syncLinks(tx Tx, by actor.Actor, changeID string, commits []review.LogCommi
 	if err != nil {
 		return err
 	}
+	linkers := &trailerLinkers{tx: tx, changeID: changeID, by: by}
 	have := map[review.TrailerRef]bool{}
 	count := map[string]int{}
 	for _, l := range links {
@@ -346,7 +434,11 @@ func syncLinks(tx Tx, by actor.Actor, changeID string, commits []review.LogCommi
 			w.Add("スレッド %s の修正コミットが多すぎるので、コミット %s は結びません", ref.ThreadID, review.Short(ref.OID))
 			continue
 		}
-		l := review.FixLink{ThreadID: ref.ThreadID, OID: ref.OID, Source: review.LinkTrailer, LinkedBy: by, LinkedAt: now}
+		linker, err := linkers.of(ref.ThreadID)
+		if err != nil {
+			return err
+		}
+		l := review.FixLink{ThreadID: ref.ThreadID, OID: ref.OID, Source: review.LinkTrailer, LinkedBy: linker, LinkedAt: now}
 		if err := tx.InsertFixLink(l); err != nil {
 			return err
 		}

@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -168,6 +170,79 @@ func TestTrailerLinksFixCommit(t *testing.T) {
 	d, err := s.Query.DiffRange(ctx, mcp, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
 	if err != nil || len(d.Files) != 1 || d.Files[0].Commit != fix || len(d.Files[0].Hunks) != 1 || d.Files[0].Hunks[0].OldStart != 47 {
 		t.Fatalf("thread diff = %+v, %v", d, err)
+	}
+}
+
+// linkedBy is who linked the fix commit oid to the thread (from the store).
+func linkedBy(t *testing.T, s *Services, threadID, oid string) actor.Actor {
+	t.Helper()
+	var by actor.Actor
+	err := s.store.View(ctx, func(tx *store.Tx) error {
+		links, err := tx.FixLinks(threadID)
+		for _, l := range links {
+			if l.OID == oid {
+				by = l.LinkedBy
+			}
+		}
+		return err
+	})
+	if err != nil || by == "" {
+		t.Fatalf("link %s %s: %q, %v", threadID, oid, by, err)
+	}
+	return by
+}
+
+// A trailer link is the agent's who wrote the commit, not the user's whose refresh read
+// it: the agent that last wrote on the thread, else on the change.
+func TestTrailerLinkedByTheAgent(t *testing.T) {
+	r, s, c, th := setup60(t)
+	other, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "全体", Path: "a.go", Line: 42})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Review.TakeBack(ctx, user, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Review.Reply(ctx, mcp, th.ID, "直します"); err != nil {
+		t.Fatal(err)
+	}
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	fix := r.Commit("fix: the edge\n\nYugao-Thread: " + th.ID)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 55: "fixed 55"})))
+	fix2 := r.Commit("fix: the other\n\nYugao-Thread: " + other.ID)
+	if _, err := s.Review.Refresh(ctx, user, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := linkedBy(t, s, th.ID, fix); got != mcp {
+		t.Errorf("linked_by of the thread the agent wrote on = %q, want %q", got, mcp)
+	}
+	if got := linkedBy(t, s, other.ID, fix2); got != mcp {
+		t.Errorf("linked_by of the thread no agent wrote on = %q, want %q (the change's)", got, mcp)
+	}
+}
+
+// With no agent's comment, a trailer link is the agent's that started the change; an
+// agent's own call links as itself.
+func TestTrailerLinkedByWithoutAgentComments(t *testing.T) {
+	r, s, c, th := setup60(t)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	fix := r.Commit("fix: the edge\n\nYugao-Thread: " + th.ID)
+	if _, err := s.Review.Refresh(ctx, user, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := linkedBy(t, s, th.ID, fix); got != agent {
+		t.Errorf("linked_by = %q, want the change's starter %q", got, agent)
+	}
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 55: "fixed 55"})))
+	fix2 := r.Commit("fix: more\n\nYugao-Thread: " + th.ID)
+	if _, err := s.Review.Refresh(ctx, mcp, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := linkedBy(t, s, th.ID, fix2); got != mcp {
+		t.Errorf("linked_by of the agent's refresh = %q, want %q", got, mcp)
 	}
 }
 
