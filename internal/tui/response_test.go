@@ -189,6 +189,31 @@ func TestResponseShowsOriginCode(t *testing.T) {
 	}
 }
 
+// A thread on a removed line (LEFT) shows the base's line (a GitHub thread records no
+// merge-base of its own).
+func TestResponseShowsOriginCodeLeft(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newPubFixture(t)
+	r := start(t, f.syncOptions())
+	publishOnScreen(r)
+	head := f.repo.OID("feat/x")
+	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) {
+		d.HeadOID = head
+		d.Threads = []fakegithub.Thread{{Path: "a.go", Line: 3, Side: "LEFT", Comments: []fakegithub.Comment{
+			{Author: "rev", Association: "MEMBER", Body: "消してよいですか"}}}}
+	})
+	r.waitFor("まだ取り込んでいません (g で取り込む)")
+	r.key("g")
+	r.waitFor("取り込みました")
+	r.waitFor("未対応 1 / 送る 0")
+	r.key("enter")
+	r.waitFor("指摘 (GitHub)")
+	r.waitFor("▌     3 3")
+	if s := r.screen(); strings.Contains(s, "元のコミットが手元にありません") {
+		t.Errorf("the base's line is not shown:\n%s", s)
+	}
+}
+
 // A thread with only the viewer's comments is kept from the agent, in words that do not
 // call the viewer an outsider (#24; design.md 4.2 の 2 is unchanged).
 func TestOwnThreadHoldWords(t *testing.T) {
@@ -199,13 +224,19 @@ func TestOwnThreadHoldWords(t *testing.T) {
 	head := f.repo.OID("feat/x")
 	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) {
 		d.HeadOID = head
-		d.Threads = []fakegithub.Thread{{Path: "a.go", Line: 3, Comments: []fakegithub.Comment{
-			{Author: "me", Association: "OWNER", Body: "あとで見直す"}}}}
+		d.Threads = []fakegithub.Thread{
+			{Path: "a.go", Line: 3, Comments: []fakegithub.Comment{{Author: "me", Association: "OWNER", Body: "あとで見直す"}}},
+			{Path: "a.go", Line: 4, Comments: []fakegithub.Comment{{Author: "rev", Association: "MEMBER", Body: "4 にしてください"}}}}
 	})
 	r.waitFor("まだ取り込んでいません (g で取り込む)")
 	r.key("g")
 	r.waitFor("取り込みました")
-	r.waitFor("渡さない 1") // the thread is listed (slow under -race)
+	r.waitFor("渡さない 1") // the threads are listed (slow under -race)
+	// s says the viewer's own thread is not handed, without calling it an outsider's.
+	r.key("s")
+	r.waitFor("GitHub の指摘 1 件を渡します (渡さない: ほかの人のコメントがないもの 1 件")
+	r.key("n")
+	r.waitUntil("the question gone", 5*time.Second, func(s string) bool { return !strings.Contains(s, "を渡します") })
 	r.key("enter")
 	r.waitFor("指摘 (GitHub)")
 	r.waitFor("エージェントに渡す: 自動 (ほかの人のコメントがないので渡さない)")

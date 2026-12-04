@@ -67,7 +67,12 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 	a := *th.Anchor
 	oid, path := a.CommitOID, a.Path
 	if a.Side == anchor.Left {
+		// A GitHub thread records no merge-base of its own: the change's is the base its
+		// diff was made against.
 		oid = th.BaseOID
+		if oid == "" {
+			oid = c.BaseOID
+		}
 	}
 	for _, o := range []string{a.CommitOID, oid} {
 		if o == "" {
@@ -117,13 +122,17 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 	to = min(to, from+maxOriginLines-1)
 
 	// The local fixes: the diff of the thread's commit to the branch here (refs/heads, not
-	// the head the change recorded at the last sync).
+	// the head the change recorded at the last sync), when the branch is ahead of it (a
+	// branch behind it did not fix anything). A diff that cannot be read leaves the lines
+	// unmarked rather than hiding them.
 	var fixes []anchor.File
 	if a.Side == anchor.Right {
 		local, err := q.git.BranchOID(ctx, c.HeadBranch)
 		if err == nil && local != oid {
-			if fixes, err = q.git.Diff(ctx, oid, local); err != nil {
-				return out, err
+			if ok, err := q.git.IsAncestor(ctx, oid, local); err == nil && ok {
+				if files, err := q.git.Diff(ctx, oid, local); err == nil {
+					fixes = files
+				}
 			}
 		}
 	}
