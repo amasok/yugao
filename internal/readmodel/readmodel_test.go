@@ -49,6 +49,33 @@ func TestDiffFileMarked(t *testing.T) {
 	}
 }
 
+// PathAltered is whether the path shown is not the file's: termsafe changed the path or
+// the old path. A name that reads ⟨U+202E⟩ is shown as it is.
+func TestDiffFilePathAltered(t *testing.T) {
+	for _, tc := range []struct {
+		path, old string
+		want      bool
+	}{
+		{"a\U0000202E.go", "", true},
+		{"a\x1b[2J.go", "", true},
+		{"a\xff.go", "", true},
+		{"a\U000E0041.go", "", true},
+		{"b.go", "a\x07.go", true},
+		{"a⟨U+202E⟩.go", "", false},
+		{"dir/a.go", "dir/old.go", false},
+	} {
+		f := FromDiff([]anchor.File{{Path: tc.path, OldPath: tc.old}})[0]
+		if f.PathAltered != tc.want {
+			t.Errorf("%q (old %q): PathAltered = %v, want %v", tc.path, tc.old, f.PathAltered, tc.want)
+		}
+	}
+	// A line alone does not alter the path.
+	f := FromDiff([]anchor.File{{Path: "a.go", Hunks: []anchor.Hunk{{Lines: []anchor.Line{{Kind: anchor.Add, New: 1, Text: "x\U0000202E"}}}}}})[0]
+	if f.PathAltered || !f.Marked {
+		t.Errorf("a marked line: PathAltered %v, Marked %v", f.PathAltered, f.Marked)
+	}
+}
+
 // The writer's kind comes from the column: a body that claims to be the user changes nothing.
 func TestAuthorFromColumn(t *testing.T) {
 	th := review.Thread{ID: "th_1", State: review.ThreadOpen}

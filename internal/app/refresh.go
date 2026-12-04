@@ -296,7 +296,8 @@ func ownRefs(tx Tx, changeID string, refs []review.TrailerRef, w *review.Warning
 // does not say which agent wrote it, so it is, in order: by when by is an agent (its own
 // call read its commits); the agent that last wrote on the thread; the agent that last
 // wrote on the change; the agent that started the change; and by when no agent ever wrote
-// (someone outside yugao wrote the trailer).
+// (someone outside yugao wrote the trailer). It is a guess (the user may have written the
+// commit), kept only as a record: no permission and no screen reads linked_by.
 type trailerLinkers struct {
 	tx       Tx
 	changeID string

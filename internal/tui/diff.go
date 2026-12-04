@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"regexp"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -13,9 +12,6 @@ import (
 // largeLines is how many lines of a file's diff are shown without asking: a bigger one
 // is folded (design.md 3.3).
 const largeLines = 5000
-
-// visibleMark is how termsafe.Visible shows a direction control or a tag character.
-var visibleMark = regexp.MustCompile(`⟨U\+[0-9A-F]{4,5}⟩`)
 
 type rowKind int
 
@@ -581,7 +577,7 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 	if f == nil || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine {
 		return "", "", 0, 0, "差分の行の上で c を押してください (全体のコメントは C)"
 	}
-	if visibleMark.MatchString(f.Path) {
+	if f.PathAltered {
 		return "", "", 0, 0, "このファイル名にはコメントを付けられません"
 	}
 	if m.rng.mode == app.RangeThread {

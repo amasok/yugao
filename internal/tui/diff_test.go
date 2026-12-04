@@ -163,10 +163,11 @@ func TestDiffFileKinds(t *testing.T) {
 		{Path: "new.go", OldPath: "old.go", Status: "renamed", Hunks: sampleFile().Hunks},
 		{Path: "bidi.go", Status: "modified", Marked: true, Hunks: []readmodel.DiffHunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 1,
 			Lines: []readmodel.DiffLine{{Kind: "context", Old: 1, New: 1, Text: "if admin⟨U+202E⟩ {"}}}}},
-		{Path: "evil⟨U+202E⟩.go", Status: "added", Marked: true, Hunks: []readmodel.DiffHunk{{NewStart: 1, NewLines: 1,
+		{Path: "evil⟨U+202E⟩.go", Status: "added", Marked: true, PathAltered: true, Hunks: []readmodel.DiffHunk{{NewStart: 1, NewLines: 1,
 			Lines: []readmodel.DiffLine{{Kind: "add", New: 1, Text: "x"}}}}},
-		// The text "⟨U+202E⟩" written in a file (readmodel did not mark it): no warning.
-		{Path: "doc.go", Status: "modified", Hunks: []readmodel.DiffHunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 1,
+		// The text "⟨U+202E⟩" written in a file and its name (readmodel did not mark it): no
+		// warning, and the file takes a comment.
+		{Path: "doc⟨U+202E⟩.go", Status: "modified", Hunks: []readmodel.DiffHunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 1,
 			Lines: []readmodel.DiffLine{{Kind: "context", Old: 1, New: 1, Text: "// shows ⟨U+202E⟩"}}}}},
 	}
 	m := diffModel(files)
@@ -197,6 +198,10 @@ func TestDiffFileKinds(t *testing.T) {
 	press(m, "n")
 	if s := screenOf(m); !strings.Contains(s, "// shows ⟨U+202E⟩") || strings.Contains(s, "双方向制御文字") {
 		t.Fatalf("the text ⟨U+202E⟩ written in a file was warned of:\n%s", s)
+	}
+	press(m, "j", "j", "c")
+	if m.input == nil {
+		t.Fatalf("a name that reads ⟨U+202E⟩ took no comment (status %q)", m.status)
 	}
 }
 

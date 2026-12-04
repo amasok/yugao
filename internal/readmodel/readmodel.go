@@ -136,6 +136,10 @@ type DiffFile struct {
 	// Marked is whether the path, the old path or a line has a direction control or a tag
 	// character, shown as ⟨U+XXXX⟩ (judged on the text itself, not on what is shown).
 	Marked bool `json:"marked,omitempty"`
+	// PathAltered is whether the path or the old path is shown other than it is (termsafe
+	// changed it: a control, a direction control, invalid UTF-8): the path shown is not the
+	// file's, so it takes no comment and no preview.
+	PathAltered bool `json:"path_altered,omitempty"`
 }
 
 // Diff is a change's diff (get_diff). With the range since_review, BaseOID is the head the
@@ -238,6 +242,7 @@ func FromDiff(files []anchor.File) []DiffFile {
 	for _, f := range files {
 		df := DiffFile{Path: termsafe.Visible(f.Path), OldPath: termsafe.Visible(f.OldPath), Status: string(f.Status),
 			Binary: f.Binary, Hunks: make([]DiffHunk, 0, len(f.Hunks)), Marked: termsafe.Marked(f.Path) || termsafe.Marked(f.OldPath)}
+		df.PathAltered = df.Path != f.Path || df.OldPath != f.OldPath
 		for _, h := range f.Hunks {
 			dh := DiffHunk{OldStart: h.OldStart, OldLines: h.OldLines, NewStart: h.NewStart, NewLines: h.NewLines,
 				Lines: make([]DiffLine, 0, len(h.Lines))}
