@@ -407,11 +407,7 @@ func previewOf(t *testing.T, src string, f readmodel.DiffFile, ths ...readmodel.
 	if err != nil {
 		t.Fatal(err)
 	}
-	srcs := make([]string, len(doc.Blocks))
-	for i := range srcs {
-		srcs[i] = doc.Source(i)
-	}
-	m.prev = &previewState{path: f.Path, doc: doc, srcs: srcs}
+	m.prev = &previewState{path: f.Path, doc: doc}
 	m.push(scrPreview)
 	return m, screenOf(m)
 }
@@ -544,7 +540,7 @@ func TestPreviewRereadsAtMostTwice(t *testing.T) {
 	p := m.prev
 	reads := 0
 	for i := 0; i < 6; i++ {
-		msg := previewMsg{seq: p.seq, path: p.path, head: strings.Repeat("1", 40), doc: p.doc, srcs: p.srcs}
+		msg := previewMsg{seq: p.seq, path: p.path, head: strings.Repeat("1", 40), doc: p.doc}
 		if cmd := m.gotPreview(msg); cmd != nil {
 			reads++
 		}

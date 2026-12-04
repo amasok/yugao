@@ -101,6 +101,36 @@ func TestPreviewCommentShowsOnTheDiff(t *testing.T) {
 	}
 }
 
+// A long link definition that 5,000 blocks mention: laying out the preview makes the
+// sources (each nearly 64 KiB with the definition) of the blocks near the screen only,
+// not 300 MB of them.
+func TestPreviewMakesSourcesNearTheScreenOnly(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("[a]: https://e.example/" + strings.Repeat("u", 60000) + "\n")
+	for range 4900 {
+		b.WriteString("\n[a]\n")
+	}
+	doc, err := mdrender.NewDoc([]byte(b.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := diffModel([]readmodel.DiffFile{{Path: "a.md", Status: "modified"}})
+	m.prev = &previewState{path: "a.md", doc: doc}
+	m.push(scrPreview)
+	start := time.Now()
+	for range 5 {
+		screenOf(m)
+		m.key(keyMsg("G"))
+		m.key(keyMsg("ctrl+u"))
+	}
+	if el := time.Since(start); el > 3*time.Second {
+		t.Errorf("laying out took %v", el)
+	}
+	if n := len(m.prev.src); n > 200 {
+		t.Errorf("%d sources made", n)
+	}
+}
+
 // m in the preview shows the raw lines of the file.
 func TestPreviewRawToggle(t *testing.T) {
 	f := newMarkdownFixture(t)
@@ -237,7 +267,7 @@ func TestPreviewDeletedRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.prev = &previewState{path: "a.md", doc: doc, srcs: []string{doc.Source(0), doc.Source(1)}}
+	m.prev = &previewState{path: "a.md", doc: doc}
 	m.push(scrPreview)
 	scr := screenOf(m)
 	ia, irun, ith, ib := strings.Index(scr, "┃  a"), strings.Index(scr, "消えた 3 行"), strings.Index(scr, "消してよい?"), strings.Index(scr, "┃  b")

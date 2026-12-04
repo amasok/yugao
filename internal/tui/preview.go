@@ -39,8 +39,14 @@ type previewState struct {
 
 	headOID string // the head the file was read at
 	doc     *mdrender.Doc
-	srcs    []string // what to draw for each block (Doc.Source)
-	err     string   // why there is no preview
+	err     string // why there is no preview
+
+	// What the blocks show, made only for the blocks near the screen: a block's source
+	// carries the link definitions it mentions, so all of them could be large.
+	src     map[int]string    // what to draw for a block (Doc.Source)
+	text    map[int]blockText // a block's lines, drawn or raw
+	textKey string            // what text was made for
+	textVer int               // counts the changes of text, so that rows are made again
 
 	// The cursor: a block, or a thread (then block is the block above it).
 	block  int
@@ -50,9 +56,17 @@ type previewState struct {
 	key   string // what rows were made for
 	rows  []prow
 	marks []blockMark
-	drawn []bool // for each block: nothing more to draw
-	bw    int    // the width blocks are drawn at
+	bw    int // the width blocks are drawn at
 }
+
+// blockText is a block's lines; done when nothing more is to be drawn for it.
+type blockText struct {
+	lines []string
+	done  bool
+}
+
+// maxSrcs is how many blocks' sources are kept.
+const maxSrcs = 512
 
 type prowKind int
 
@@ -98,7 +112,6 @@ type previewMsg struct {
 	path string
 	head string
 	doc  *mdrender.Doc
-	srcs []string
 	err  error
 }
 
@@ -170,11 +183,7 @@ func (m *Model) loadPreview() tea.Cmd {
 		if err != nil {
 			return previewMsg{seq: seq, path: file, err: err}
 		}
-		srcs := make([]string, len(doc.Blocks))
-		for i := range srcs {
-			srcs[i] = doc.Source(i)
-		}
-		return previewMsg{seq: seq, path: file, head: fc.HeadOID, doc: doc, srcs: srcs}
+		return previewMsg{seq: seq, path: file, head: fc.HeadOID, doc: doc}
 	}
 }
 
@@ -196,14 +205,15 @@ func (m *Model) gotPreview(msg previewMsg) tea.Cmd {
 	}
 	p.loading, p.key = false, ""
 	if msg.err != nil {
-		p.doc, p.srcs, p.headOID, p.err = nil, nil, "", previewErr(msg.err)
+		p.doc, p.headOID, p.err = nil, "", previewErr(msg.err)
 		return nil
 	}
 	// Read again (the head moved): stay on the block at the same line, not the same number.
 	if p.doc != nil && p.wantLine == 0 && p.block < len(p.doc.Blocks) {
 		p.wantLine = p.doc.Blocks[p.block].StartLine
 	}
-	p.err, p.doc, p.srcs, p.headOID = "", msg.doc, msg.srcs, msg.head
+	p.err, p.doc, p.headOID = "", msg.doc, msg.head
+	p.src, p.text, p.textKey = nil, nil, ""
 	if p.wantLine > 0 {
 		p.block, p.thread, p.wantLine = blockAt(p.doc.Blocks, p.wantLine), "", 0
 	}
@@ -340,18 +350,49 @@ func (m *Model) previewFile() *readmodel.DiffFile {
 	return nil
 }
 
-// blockLines are block i's lines: drawn when the renderer has it, raw otherwise. done
-// reports that nothing more is to be drawn for it.
-func (p *previewState) blockLines(m *Model, i int, raw bool) (lines []string, done bool) {
-	rawLines := func() []string { return wrap(strings.Join(p.doc.Raw(i), "\n"), "", p.bw) }
-	if raw {
-		return rawLines(), true
+// srcOf is what to draw for block i, kept for the blocks asked for lately.
+func (p *previewState) srcOf(i int) string {
+	if s, ok := p.src[i]; ok {
+		return s
 	}
-	res, ok := m.mdr.Cached(p.srcs[i], p.bw, m.opt.Theme)
-	if !ok || res.Raw() {
-		return rawLines(), ok
+	if p.src == nil || len(p.src) >= maxSrcs {
+		p.src = map[int]string{}
 	}
-	return trimBlank(strings.Split(res.Text, "\n")), true
+	s := p.doc.Source(i)
+	p.src[i] = s
+	return s
+}
+
+// blockLines are block i's lines as last made: drawn when they were, raw otherwise. They
+// never ask the renderer, so laying out the whole file costs no drawing and no source.
+func (p *previewState) blockLines(i int, raw bool) []string {
+	if t, ok := p.text[i]; ok {
+		return t.lines
+	}
+	lines := wrap(strings.Join(p.doc.Raw(i), "\n"), "", p.bw)
+	p.text[i] = blockText{lines: lines, done: raw}
+	return lines
+}
+
+// refresh takes block i's drawing when the renderer has it, and asks for it when it has
+// not. It reports whether the block's lines changed.
+func (p *previewState) refresh(m *Model, i int) bool {
+	t, ok := p.text[i]
+	if ok && t.done {
+		return false
+	}
+	src := p.srcOf(i)
+	res, drawn := m.mdr.Cached(src, p.bw, m.opt.Theme)
+	if !drawn {
+		m.mdWant(src, p.bw)
+		return false
+	}
+	if res.Raw() {
+		p.text[i] = blockText{lines: p.blockLines(i, true), done: true}
+		return false
+	}
+	p.text[i] = blockText{lines: trimBlank(strings.Split(res.Text, "\n")), done: true}
+	return true
 }
 
 // build makes the preview's rows when what they show changed.
@@ -362,16 +403,19 @@ func (p *previewState) build(m *Model) {
 	}
 	w := max(m.width, 20)
 	raw := m.rawMD(scrPreview)
-	key := fmt.Sprintf("%p/%p/%d/%d/%v/%d", p.doc, m.diff, m.ovGen, m.md.gen, raw, w)
+	p.bw = max(w-5, 10)
+	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.opt.Theme); tk != p.textKey || p.text == nil {
+		p.textKey, p.text = tk, map[int]blockText{}
+		p.textVer++
+	}
+	key := fmt.Sprintf("%p/%p/%d/%d/%v/%d", p.doc, m.diff, m.ovGen, p.textVer, raw, w)
 	if key == p.key {
 		return
 	}
 	p.key = key
-	p.bw = max(w-5, 10)
 	blocks := p.doc.Blocks
 	marks, runs, left := previewMarks(blocks, m.previewFile())
 	p.marks = marks
-	p.drawn = make([]bool, len(blocks))
 
 	// Where the threads show.
 	underBlock := map[int][]readmodel.Thread{}
@@ -448,8 +492,7 @@ func (p *previewState) build(m *Model) {
 		if bi > 0 {
 			rows = append(rows, prow{kind: prInfo, block: -1})
 		}
-		lines, done := p.blockLines(m, bi, raw)
-		p.drawn[bi] = done
+		lines := p.blockLines(bi, raw)
 		if len(lines) == 0 {
 			lines = []string{""}
 		}
@@ -514,27 +557,45 @@ func (m *Model) previewHeader() string {
 func (m *Model) previewBody(room int) []string {
 	p := m.prev
 	w := max(m.width, 20)
-	p.build(m)
-	lo, hi := p.cursorRows()
-	p.off = scrollTo(p.off, hi, room, len(p.rows))
-	p.off = scrollTo(p.off, lo, room, len(p.rows))
+	var lo, hi int
+	// The blocks near the screen take what the renderer drew for them; their new heights
+	// move the rows, so lay out once more (what is left waits for the next time).
+	for pass := 0; pass < 2; pass++ {
+		p.build(m)
+		lo, hi = p.cursorRows()
+		p.off = scrollTo(p.off, hi, room, len(p.rows))
+		p.off = scrollTo(p.off, lo, room, len(p.rows))
+		if !p.refreshNear(m, room) {
+			break
+		}
+		p.textVer++
+	}
 	var body []string
 	for i := p.off; i < len(p.rows) && i < p.off+room; i++ {
 		body = append(body, renderPRow(p.rows[i], i >= lo && i <= hi, w))
 	}
-	asked := map[int]bool{}
-	want := func(from, to int) {
+	return body
+}
+
+// refreshNear refreshes the blocks on the screen, then a screen after and before it. It
+// reports whether any block's lines changed.
+func (p *previewState) refreshNear(m *Model, room int) bool {
+	seen := map[int]bool{}
+	changed := false
+	near := func(from, to int) {
 		for i := max(from, 0); i < min(to, len(p.rows)); i++ {
-			if b := p.rows[i].block; p.rows[i].kind == prBlock && !p.drawn[b] && !asked[b] {
-				asked[b] = true
-				m.mdWant(p.srcs[b], p.bw)
+			if b := p.rows[i].block; p.rows[i].kind == prBlock && !seen[b] {
+				seen[b] = true
+				if p.refresh(m, b) {
+					changed = true
+				}
 			}
 		}
 	}
-	want(p.off, p.off+room)
-	want(p.off+room, p.off+2*room)
-	want(p.off-room, p.off)
-	return body
+	near(p.off, p.off+room)
+	near(p.off+room, p.off+2*room)
+	near(p.off-room, p.off)
+	return changed
 }
 
 func (m *Model) renderPreview() string {
