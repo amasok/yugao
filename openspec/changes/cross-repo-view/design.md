@@ -143,14 +143,18 @@ github = "acme/web"
 
 | 順 | 分け | 決め方 |
 |---|---|---|
-| 1 | あなたに依頼 | PR の `reviewRequests` に、viewer (`login`) の User がある |
-| 2 | チームに依頼 | 1 ではなく、`reviewRequests` に Team があり、その PR が検索 `review-requested:@me` の結果に入っている (GitHub が viewer の入っているチームへの依頼を含めて返すため) |
-| 3 | 指定なし (見るだけ) | 1・2 のどちらでもない。チームへの依頼があっても viewer が入っていないもの、依頼を済ませたもの (レビューを出すと依頼から外れる) を含む |
+| 1 | あなたに依頼 | 検索 `user-review-requested:@me` (viewer への直接の依頼だけ) に入る |
+| 2 | チームに依頼 | 1 ではなく、検索 `review-requested:@me` (直接とチームへの依頼を合わせたもの。GitHub が viewer の入っているチームへの依頼を含めて返す) に入る |
+| 3 | 指定なし (見るだけ) | 1・2 のどちらでもない、リポジトリごとの新しい順 30 件。チームへの依頼があっても viewer が入っていないもの、依頼を済ませたもの (レビューを出すと依頼から外れる) を含む |
+
+- 1・2 は検索で決めるので、リポジトリの新しい順 30 件の外にある古い PR でも、依頼されていれば 1・2 に出る。PR の依頼の数にもよらない。
 
 - 自分 (viewer) が作った PR は出さない (自分の PR は、yugao の変更の行が受け持つ。yugao の外で作った自分の PR は、ここでは出さない)。
 - 下書きの PR も出し、`下書き` の印を付ける。
-- **チームの判定ができないとき**: 検索 `review-requested:@me` が失敗した (権限が足りない・上限・エラー) ときは、Team の依頼がある PR を 3 に入れ、行に `チーム?` の印を付け、段の見出しに「チームへの依頼を確かめられませんでした (<わけ>)。チームに依頼された PR も「指定なし」に出ています」と出す。2 の段は「確かめられません」とだけ出す。権限が足りないときのわけは「gh のトークンに read:org の権限がないかもしれません (gh auth refresh -s read:org)」。
-- この検索で team への依頼が入るか・`read:org` が要るかは**未確認**。実装の段で、利用者の了承を得て本物の GitHub で確かめ、`docs/requirements.md` の「未確認」に書く (確かめた結果で 2 の決め方を変えるときは、利用者に知らせる)。
+- **検索が 100 件を超えたとき**: 検索の `issueCount` が読んだ件数より多いときは、その分けの最後に「ほか n 件 (依頼が多いため、一部だけ出しています)」と出す。2 の検索が超えたときは、2 に出なかったチームへの依頼のある PR を、下の「判定ができないとき」と同じく 3 に `チーム?` の印で出す。
+- **チームの判定ができないとき**: 検索 `review-requested:@me` が失敗した (権限が足りない・上限・エラー) ときは、3 の中で Team の依頼がある PR (リポジトリごとの query の `reviewRequests` で分かる) に、行に `チーム?` の印を付け、段の見出しに「チームへの依頼を確かめられませんでした (<わけ>)。チームに依頼された PR も「指定なし」に出ています」と出す。2 の段は「確かめられません」とだけ出す。権限が足りないときのわけは「gh のトークンに read:org の権限がないかもしれません (gh auth refresh -s read:org)」。
+- 1 の検索が失敗したときは、1 の段に「確かめられません (<わけ>)」と出し、リポジトリごとの query の `reviewRequests` に viewer の User がある PR を 1 に出す (30 件の中だけ)。
+- `review-requested:@me` に team への依頼が入るか・`user-review-requested:@me` が直接の依頼だけを返すか・`user:<owner>` が org でも効くか・`read:org` が要るかは**未確認**。実装の段で、利用者の了承を得て本物の GitHub で確かめ、`docs/requirements.md` の「未確認」に書く (確かめた結果で 2 の決め方を変えるときは、利用者に知らせる)。
 
 ### 6.2 何を読むか (GraphQL、読むだけ)
 
@@ -175,9 +179,19 @@ github = "acme/web"
    rateLimit { remaining limit resetAt }
    ```
 
-3. owner ごとに 1 回の検索 (チームの判定のため): `search(type: ISSUE, first: 100, query: "is:pr is:open review-requested:@me -author:@me user:<owner>")` で、`... on PullRequest { number repository { nameWithOwner } }` だけ。登録した `owner/name` の PR だけを使い、ほかは捨てる。
+3. owner ごとに 2 回の検索 (1・2 の分けのため)。同じ query の中に別名で並べる:
 
-回数は、リポジトリ 10 個につき 1 回と、owner ごとに 1 回 (ふつうの org のフォルダなら、登録 20 個で 3 回)。
+   ```graphql
+   direct: search(type: ISSUE, first: 100, query: "is:pr is:open -author:@me user-review-requested:@me user:<owner>") { issueCount nodes { ...pr } }
+   any:    search(type: ISSUE, first: 100, query: "is:pr is:open -author:@me review-requested:@me user:<owner>")      { issueCount nodes { ...pr } }
+   # ...pr = ... on PullRequest { number title isDraft updatedAt author { login __typename } repository { nameWithOwner } }
+   ```
+
+   登録した `owner/name` の PR だけを使い、ほかは捨てる。
+
+回数は、リポジトリ 10 個につき 1 回と、owner ごとに 1 回 (検索 2 つを 1 つの query に入れる。ふつうの org のフォルダなら、登録 20 個で 3 回)。
+
+**一部だけの失敗**: GraphQL は、権限のない private のリポジトリ・SSO の承認が要る org・消えたリポジトリについて、`data.rN` (や `data.direct`) を null にし、`errors[].path[0]` にその別名を入れて返す。応答の `errors` を `path[0]` の別名で振り分け、そのリポジトリ (その検索) だけを失敗にし、同じ束のほかのリポジトリの結果は使う (今の `internal/github` の、エラーが 1 つでもあれば応答全体を失敗にする作りは、この口では使わない)。失敗したリポジトリは段に「api: PR を読めません (権限がない・SSO の承認が要る・見つかりません)」と出す。わけの文は `clip` を通す。`path` のないエラー (query 全体の失敗) は、束全体を失敗にする。
 
 ### 6.3 いつ読むか・上限
 
@@ -190,10 +204,10 @@ github = "acme/web"
 
 ### 6.4 確かめること (信用できない入力)
 
-- `nameWithOwner` が、登録した `owner/name` と大文字小文字を除いて同じでなければ、そのリポジトリの結果を捨てる (「api: GitHub の名前が登録と違います」)。
-- PR の番号は 1〜2^31-1、`login` は GitHub の形 (`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`、bot は末尾の `[bot]` を許す)、`combinedSlug` は `<owner>/<slug>` の形。合わない値は、その PR を出さない (番号) か「?」と出す (login・slug)。
+- `nameWithOwner` が、登録した `owner/name` と大文字小文字を除いて同じでなければ、そのリポジトリの結果を捨てる (「api: GitHub の名前が登録と違います。名前が変わったなら、x で外して a で登録し直してください」)。
+- PR の番号は 1〜2^31-1、`login` は GitHub の形 (`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`、bot は末尾の `[bot]` を許す)、`combinedSlug` は `<owner>/<slug>` の形。合わない値は、その PR を出さない (番号) か「?」と出す (login・slug)。`author` が null (消えた利用者など) のときも「?」。
 - 題・login・slug は termsafe と `termsafe.Visible` を通し、256 文字で切る。行の印と分けは 6.1 の決め方だけで描き、題の文字列から描かない。
-- 1 リポジトリ 30 件まで (`totalCount` が多ければ「api: ほか n 件」)、依頼は 10 件まで、検索は 100 件まで、全体で 300 行まで。
+- 1 リポジトリ 30 件まで (`totalCount` が多ければ「api: ほか n 件」)、依頼は 10 件まで、検索は 1 つ 100 件まで、全体で 500 行まで。
 - 時刻が未来なら「たった今」。
 
 ### 6.5 行を選んだとき
@@ -330,7 +344,7 @@ github = "acme/web"
 | 同時に読む store | 4 |
 | 文字列 | termsafe (driver の包み) → `termsafe.Visible` → 256 文字 → 画面の幅 |
 | 数・時刻・決まった値 | 0〜9,999、未来は「たった今」、知らない値は「?」(5.2) |
-| ほかの人の PR | リポジトリ 10 個で 1 query + owner ごとに 1 検索、60 秒に 1 回まで、残りが 2 割を切ったら休む、1 リポジトリ 30 件・全体 300 行、20 秒の期限、メモリだけ (6 章) |
+| ほかの人の PR | リポジトリ 10 個で 1 query + owner ごとに 1 query (検索 2 つ)、60 秒に 1 回まで、残りが 2 割を切ったら休む、1 リポジトリ 30 件・全体 300 行、20 秒の期限、メモリだけ (6 章) |
 
 sandbox (sbx) の想定:
 
@@ -356,7 +370,7 @@ sandbox (sbx) の想定:
 | `internal/readmodel` | `CrossRepo`・`CrossRow` |
 | `internal/tui` | 横断の画面・選ぶ画面 (`cross.go`)、リポジトリの画面への出入り。一覧の `group()` は `review.BoardGroup` を使う |
 | `internal/wire` | `OpenCross(ctx, folder)` (workspace と store の読むだけの口と、読むだけの GitHub の client から `app.Cross` を作る。承認の鍵と書き込みの client は組み立てない)、`WithoutMigrate` と `WithCommonDir` (8.4) |
-| `cmd/yugao` | `runTUI` で `ErrNotRepo` のときに横断の画面を開く。リポジトリに入るときの組み立て (`wire.Open`) を TUI に渡す |
+| `cmd/yugao` | `runTUI` で、`gitrepo.Locate` の結果 (2 章) によって横断の画面を開く。リポジトリに入るときの組み立て (`wire.Open`) を TUI に渡す |
 
 archtest に足すこと: `internal/workspace` を import してよいのは `internal/wire` だけ。`app.Cross.Register`・`Unregister` を呼ぶのは `internal/tui` だけ。`store.OpenReadOnly` を呼ぶのは `internal/wire` だけ。横断の画面の組み立て (`OpenCross`) は、GitHub の書き込みの関数と承認の鍵を使わない。
 
@@ -366,10 +380,10 @@ archtest に足すこと: `internal/workspace` を import してよいのは `in
 
 - **読むだけ**: データのないリポジトリを登録して横断の画面を開き、`a` の画面も開いても、`.git/yugao` ができない (前後で `.git` の中の一覧が同じ)。データのあるリポジトリでは、SQLite が `.git/yugao/` の中に `-wal`・`-shm` を作る・切り詰めることがあるので、`yugao.db` の中身と `user_version` と、`backups/` がないことで確かめる。古い版 (マイグレーション 4 まで) と新しい版 (`user_version` を 1 つ上げた) の store が、開いたあとも同じバイト列で (SHA-256)、`backups/` ができず、「版が違います」の行になる。今の版の store も、横断の画面で読んだあと `user_version` とデータが変わらない。git のコマンドを動かさない (`gitrepo` の実行を数える口で 0 回)。
 - **すり替え** (`*_attack_test.go`): 子・`.git`・`.git/yugao`・`yugao.db`・`-wal` のシンボリックリンク、`.git` が gitfile、`yugao.db` の権限が 0644 (直さずに「読めません」、権限が変わらない)、開く間に `yugao.db` を差し替える (`SameFile` の確かめの前に差し込む口)、で読まず、ほかのリポジトリの行は出る。持ち主の確かめは、今の `store` のテストと同じ作り。
-- **中身を信用しない** (`*_attack_test.go`): `changes` を、`printf`・`zeroblob` で巨大な題を返す view に置き換える (「形が違います」でメモリを使わない)、本物の表の題に 10 MB の文字列 (256 文字だけ読む)、ハードリンクの `yugao.db`、直下の名前に制御文字 (候補にならない)、ブランチ・題の制御文字・双方向制御文字・OSC 8・`● あなたの番` で始まる題、10 万文字の題、`turn = 'evil'`・`checks = 'x'`・負の数・未来の時刻、変更 100 万行 (2 秒ほどで「時間切れ」か 50 件と「ほか n 件」で、ほかのリポジトリは出る)、表を view に置き換えて関数を呼ぶ、trigger を足す、壊れたファイル (先頭を書き換える)。
+- **中身を信用しない** (`*_attack_test.go`): `changes` を、`printf`・`zeroblob` で巨大な題を返す view に置き換える (「形が違います」でメモリを使わない)、本物の表の題に 10 MB の文字列 (長さの上限を下げられたときは、そのリポジトリだけ「読めません: 大きすぎる値があります」で、ほかは出る。下げられないときは 256 文字だけ読む)、ハードリンクの `yugao.db`、直下の名前に制御文字 (候補にならない)、ブランチ・題の制御文字・双方向制御文字・OSC 8・`● あなたの番` で始まる題、10 万文字の題、`turn = 'evil'`・`checks = 'x'`・負の数・未来の時刻、変更 100 万行 (2 秒ほどで「時間切れ」か 50 件と「ほか n 件」で、ほかのリポジトリは出る)、表を view に置き換えて関数を呼ぶ、trigger を足す、壊れたファイル (先頭を書き換える)。
 - **登録**: `a` で 2 つ登録すると `folders.toml` が 0600 で書かれ、フォルダの中に何もできない。`x` で外す (store は変わらない)。2 つの TUI が同時に別の名前を足しても両方残る。`folders.toml` がシンボリックリンク・0644・1 MiB を超える・TOML として壊れている (`a` を断り、ファイルが変わらない)、名前が `../x`・`a/b`・制御文字入り・空 (飛ばして知らせる)、`XDG_CONFIG_HOME` が開いたフォルダの中 (登録を使わない)。
 - **行**: 第 1 段階の変更 (あなたの番・エージェントの番)、送り出しの途中 (`pending`)・保留 (`held`・`failed`)、第 2 段階の返事がまだ (`gh_awaiting = 1`、`hold = 'hold'` は数えない)、閉じた PR、merge 済み (出ない) の印と並び。
-- **ほかの人の PR** (`fakegithub`): 直接の依頼・チームの依頼 (検索に入る)・入っていないチームの依頼・依頼なし・自分の PR (出ない)・下書き、の分けと並び。検索が権限のエラーを返すと、チームの依頼の PR が「指定なし」に `チーム?` の印で出て、見出しにわけが出る。登録 25 個で query が 3 回と owner ごとの検索 1 回。60 秒以内の `g` で問い合わせない、`ctrl+r` で問い合わせない、残りが 2 割を切ると休む、429 で休む。偽の GitHub に mutation が届かない。`nameWithOwner` が違うと捨てる、題・login の制御文字と偽の印、形の違う login・番号、31 件目から「ほか n 件」。`.git/config` の remote を書き換えても、登録の `github` の先だけを読む。`o` の URL が登録の値と番号から作られる。トークンが画面とエラーに出ない。store と `folders.toml` が変わらない。
+- **ほかの人の PR** (`fakegithub`): 直接の依頼・チームの依頼 (検索に入る)・入っていないチームの依頼・依頼なし・自分の PR (出ない)・下書き、の分けと並び。新しい順 30 件の外の古い PR に直接依頼されていても 1 に出る、依頼が 11 件ある PR の直接の依頼も 1 に出る。検索が権限のエラーを返すと、チームの依頼の PR が「指定なし」に `チーム?` の印で出て、見出しにわけが出る。検索の `issueCount` が 100 を超えると「ほか n 件」と `チーム?`。10 個の束の 1 つが `FORBIDDEN`・`NOT_FOUND` (`data.r3 = null`) でも、ほかの 9 個は出て、そのリポジトリだけ「PR を読めません」。`author` が null で「?」。登録 25 個で query が 3 回と owner ごとの query 1 回。60 秒以内の `g` で問い合わせない、`ctrl+r` で問い合わせない、残りが 2 割を切ると休む、429 で休む。偽の GitHub に mutation が届かない。`nameWithOwner` が違うと捨てる、題・login の制御文字と偽の印、形の違う login・番号、31 件目から「ほか n 件」。`.git/config` の remote を書き換えても、登録の `github` の先だけを読む。`o` の URL が登録の値と番号から作られる。トークンが画面とエラーに出ない。store と `folders.toml` が変わらない。
 - **入る・戻る**: teatest で 空 → `a` → 2 つ選ぶ → 一覧 → `enter` で概要 → `esc` → 一覧 → `esc` で横断の画面、別のプロセスが store に書くと 5 秒以内に横断の画面に出る、版を変えてから `enter` で入らない (`WithoutMigrate`)、データなし・版が違う行の `enter` で入らない、送っている間の `esc` で戻らない、入って戻ったあとに前のリポジトリの tick・取り込みの結果が届いても横断の画面と次に入ったリポジトリが変わらない、`.git/commondir` を書いた・入る前に `.git` を消したリポジトリに入らず上のリポジトリの store ができない、store を消してから `enter` で作らない。
 - **起動**: リポジトリの中では今までどおりリポジトリの一覧、リポジトリの外では横断の画面、bare のリポジトリ・`safe.directory` で断られる・git がない (`PATH` を空に) では今のエラー (横断の画面を開かない)、上のフォルダがリポジトリで直下にリポジトリがあるフォルダでは横断の画面 (上のリポジトリの `.git/yugao` ができない)、上のリポジトリの下で直下にリポジトリのないフォルダでは上のリポジトリの一覧。`yugao review` (CLI) はリポジトリの外で今のエラー。
 - **archtest**: 10 章の決まり。
