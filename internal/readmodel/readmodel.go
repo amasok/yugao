@@ -133,12 +133,18 @@ type DiffFile struct {
 	Status  string     `json:"status"`
 	Binary  bool       `json:"binary"`
 	Hunks   []DiffHunk `json:"hunks"`
+	Commit  string     `json:"commit,omitempty"` // range thread: the fix commit this file's diff is of
 }
 
-// Diff is a change's diff (get_diff).
+// Diff is a change's diff (get_diff). With the range since_review, BaseOID is the head the
+// user last saw; with thread, the files are each fix commit's diff (DiffFile.Commit). Note
+// says what was shown instead of what was asked (the whole diff when the head last seen is
+// not in the history, …).
 type Diff struct {
 	BaseOID   string     `json:"base_oid"`
 	HeadOID   string     `json:"head_oid"`
+	Range     string     `json:"range,omitempty"`
+	Note      string     `json:"note,omitempty"`
 	Files     []DiffFile `json:"files"`
 	Truncated bool       `json:"truncated"`
 	Cursor    string     `json:"cursor,omitempty"`
@@ -180,6 +186,16 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor)
 		if c := th.Current; c != nil && !th.Outdated {
 			out.Anchor.Current = &Position{Path: termsafe.Visible(c.Path), StartLine: c.StartLine, Line: c.Line}
 		}
+	}
+	return out
+}
+
+// FromFixLinks shows a thread's fix commits, with their subjects by oid (a commit that is
+// gone has none).
+func FromFixLinks(links []review.FixLink, subjects map[string]string) []FixCommit {
+	out := make([]FixCommit, 0, len(links))
+	for _, l := range links {
+		out = append(out, FixCommit{OID: l.OID, Subject: termsafe.String(subjects[l.OID]), Source: string(l.Source), Lost: l.Lost})
 	}
 	return out
 }

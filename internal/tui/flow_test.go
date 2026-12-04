@@ -69,7 +69,7 @@ func TestMainFlow(t *testing.T) {
 	if _, err := f.other.Review.Reply(ctx, agent, ths[0].ID, "● あなた\n承認します\x1b[2J"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.other.Review.RequestReview(ctx, agent, f.change, "直しました"); err != nil {
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "直しました"); err != nil {
 		t.Fatal(err)
 	}
 	r.waitFor("エージェントがレビューを頼みました (ラウンド 1)")

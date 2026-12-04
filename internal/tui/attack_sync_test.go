@@ -136,7 +136,7 @@ func TestRequestShowsInDiffAndClears(t *testing.T) {
 	r.key("d")
 	r.waitFor("a.go (1/1)")
 	time.Sleep(1200 * time.Millisecond)
-	if _, err := f.other.Review.RequestReview(ctx, agent, f.change, "終わり"); err != nil {
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "終わり"); err != nil {
 		t.Fatal(err)
 	}
 	r.waitFor("エージェントがレビューを頼みました (ラウンド 1)")

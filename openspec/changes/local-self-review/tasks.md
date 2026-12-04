@@ -13,11 +13,11 @@
 - [x] 1.7 テスト: store の置き場所 (worktree で同じ store・submodule で別の store・bare を断る・`yugao/` がシンボリックリンクのとき・権限が広いとき・持ち主が違うとき・共通ディレクトリをグループが書けるとき・`GIT_DIR` があるとき・worktree の中で head を省いたとき)、 書き手の表 (全ユースケース × 書き手 3 種)、番と状態の移り方、下書きがエージェントの読み取りに出ないこと、位置の検証、攻撃 (本文・ref・id)
 
 ## 2. 位置の当て直しと修正コミット (段 2)
-- [ ] 2.1 `anchor.Map` と outdated (ADR 0105)。表のテスト (範囲の端・hunk の端・消しただけ・改名・削除・LEFT と merge-base の移動・戻らない)
-- [ ] 2.2 app `Refresh`: head と merge-base を読み直し (読み始めの `head_oid` を条件に書く)、スレッドの今の位置と outdated を書く。`RequestReview` と確認の画面の前に呼ぶ
-- [ ] 2.3 `gitrepo.Log` (trailer)・`FixLink` (trailer と明示、範囲の確かめ、merge のコミットを断る、`lost`)。app `MarkAddressed`
-- [ ] 2.4 差分の範囲: 全体・前回から (`reviewed_oid` が履歴にないときの扱い)・スレッドの修正コミット。CLI `thread addressed`・`diff --range`
-- [ ] 2.5 テスト: 修正コミットを積むと位置が付き直る、rebase で oid が変わると trailer の結び付けが付き直り明示のものが `lost` になる、trailer の偽の値
+- [x] 2.1 `anchor.Map` と outdated (ADR 0105)。表のテスト (範囲の端・hunk の端・消しただけ・改名・削除・LEFT と merge-base の移動・戻らない)
+- [x] 2.2 app `Refresh`: head と merge-base を読み直し (読み始めの `head_oid` を条件に書く)、スレッドの今の位置と outdated を書く。`RequestReview` と確認の画面の前に呼ぶ (確認の画面は段 5 で呼ぶ)
+- [x] 2.3 `gitrepo.Log` (trailer)・`FixLink` (trailer と明示、範囲の確かめ、merge のコミットを断る、`lost`)。app `MarkAddressed`
+- [x] 2.4 差分の範囲: 全体・前回から (`reviewed_oid` が履歴にないときの扱い)・スレッドの修正コミット。CLI `thread addressed`・`diff --range`
+- [x] 2.5 テスト: 修正コミットを積むと位置が付き直る、rebase で oid が変わると trailer の結び付けが付き直り明示のものが `lost` になる、trailer の偽の値
 
 ## 3. MCP サーバー (段 3)
 - [x] 3.1 `yugao mcp` (go-sdk、stdio)。書き手 `agent:mcp:<名前>`。既定の変更 (起動したディレクトリの今のブランチ)

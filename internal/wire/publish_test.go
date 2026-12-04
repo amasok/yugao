@@ -634,7 +634,7 @@ func TestPrepareWarnings(t *testing.T) {
 	if _, err := f.s.Review.HandOff(ctx, user, f.change); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Review.RequestReview(ctx, agent, f.change, "直した"); err != nil {
+	if _, _, err := f.s.Review.RequestReview(ctx, agent, f.change, "直した"); err != nil {
 		t.Fatal(err)
 	}
 	f.repo.Switch("feat/x")

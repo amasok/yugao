@@ -37,6 +37,14 @@ type Git interface {
 	Identity(ctx context.Context, remote string) (owner, name string)
 	Diff(ctx context.Context, base, head string) ([]anchor.File, error)
 	Commits(ctx context.Context, base, head string) ([]review.Commit, error)
+	// Log is base..head with the parents and the Yugao-Thread trailers of each commit.
+	Log(ctx context.Context, base, head string) ([]review.LogCommit, error)
+	IsAncestor(ctx context.Context, a, b string) (bool, error)
+	HasCommit(ctx context.Context, oid string) (bool, error)
+	// ResolveCommit is the whole oid of a commit named by a whole oid or its start.
+	ResolveCommit(ctx context.Context, rev string) (string, error)
+	// Subjects are the subjects of the commits the repository has (a gone one is left out).
+	Subjects(ctx context.Context, oids []string) (map[string]string, error)
 }
 
 // Store runs transactions on the local store. Update holds the write lock for all of fn,
@@ -86,6 +94,11 @@ type Tx interface {
 	OpsOfApproval(approvalID string) ([]outbox.Op, error)
 	OpsInState(states ...outbox.State) ([]outbox.Op, error)
 	SetPublished(changeID string, number int, nodeID, url string, now time.Time) error
+	FixLinks(threadID string) ([]review.FixLink, error)
+	FixLinksOfChange(changeID string) ([]review.FixLink, error)
+	InsertFixLink(l review.FixLink) error // a link of the same thread and commit stays as it is
+	DeleteFixLink(threadID, oid string) error
+	SetFixLinkLost(threadID, oid string, lost bool) error
 }
 
 // InputError is an input that is wrong, with the name of its field ("title", "body",

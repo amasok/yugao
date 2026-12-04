@@ -192,7 +192,7 @@ func (c *commands) reviewRequest() *cobra.Command {
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return c.run(cmd, func(s *Services) error {
-				ch, err := s.Review.RequestReview(cmd.Context(), by, argOr(args), message)
+				ch, warnings, err := s.Review.RequestReview(cmd.Context(), by, argOr(args), message)
 				if err != nil {
 					return err
 				}
@@ -201,10 +201,13 @@ func (c *commands) reviewRequest() *cobra.Command {
 					return err
 				}
 				if asJSON {
-					return writeJSON(cmd, readmodel.RequestResult{Change: sum, Warnings: []string{}, NextAction: nextAction(sum)})
+					return writeJSON(cmd, readmodel.RequestResult{Change: sum, Warnings: readmodel.FromWarnings(warnings), NextAction: nextAction(sum)})
 				}
 				w := out(cmd)
 				fmt.Fprintf(w, "レビューを頼みました: %s (ラウンド %d)\n", sum.ID, sum.Round)
+				for _, s := range readmodel.FromWarnings(warnings) {
+					fmt.Fprintf(w, "警告: %s\n", s)
+				}
 				fmt.Fprintf(w, "次に: %s\n", nextAction(sum))
 				return nil
 			})

@@ -166,7 +166,7 @@ func TestPublishNotes(t *testing.T) {
 	if _, err := f.tui.Review.HandOff(ctx, me, f.change); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.other.Review.RequestReview(ctx, agent, f.change, "直した"); err != nil {
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "直した"); err != nil {
 		t.Fatal(err)
 	}
 	f.repo.Switch("feat/x")

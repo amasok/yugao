@@ -228,7 +228,8 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	if err := canApprove(c, s, again); err != nil {
 		return out, err
 	}
-	if err := p.refreshHead(ctx, id); err != nil {
+	// The trailers' warnings show in the overview; the screen shows the head read here.
+	if _, err := p.refresh(ctx, by, id); err != nil {
 		return out, err
 	}
 	if c, m, s, err = p.load(ctx, id); err != nil {
