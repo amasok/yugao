@@ -16,6 +16,26 @@ var (
 	repoPartRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
 )
 
+// ValidRepoPath reports whether p is a plain path of a git tree as GitHub gives one: not
+// empty, relative, with no empty, "." or ".." part, no backslash and no control character
+// (2.3).
+func ValidRepoPath(p string) bool {
+	if p == "" || strings.ContainsAny(p, "\\") {
+		return false
+	}
+	for _, r := range p {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	for _, part := range strings.Split(p, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
+}
+
 // PullURL is pull request number's page in owner/name ("" when the names are not of
 // GitHub's form).
 func PullURL(owner, name string, number int) string {

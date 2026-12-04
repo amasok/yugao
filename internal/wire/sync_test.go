@@ -23,6 +23,8 @@ import (
 // published is a pubFixture whose change was published (pull request #1, its link signed).
 func published(t *testing.T) *pubFixture {
 	t.Helper()
+	// The agents' syncs are counted per test (they are counted across processes).
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	f := newPubFixture(t)
 	f.approve(t)
 	if r := f.send(t); r.PRNumber != 1 {

@@ -78,10 +78,12 @@ func (a *AgentSyncs) Take() error {
 	}
 	now := a.now()
 	var kept []time.Time
+	ahead := false
 	for _, t := range times {
-		// A time in the future (a clock set back) counts as now: it is not dropped.
+		// A time in the future (a clock set back) counts as now: it is not dropped, and it
+		// is written back as now, so that it leaves the hour an hour later.
 		if t.After(now) {
-			t = now
+			t, ahead = now, true
 		}
 		if now.Sub(t) < agentSyncWindow {
 			kept = append(kept, t)
@@ -89,6 +91,11 @@ func (a *AgentSyncs) Take() error {
 	}
 	if len(kept) >= AgentSyncsPerHour {
 		oldest := kept[len(kept)-AgentSyncsPerHour]
+		if ahead {
+			if err := a.write(kept); err != nil {
+				return err
+			}
+		}
 		return &ErrAgentSyncLimit{RetryAfter: agentSyncWindow - now.Sub(oldest)}
 	}
 	kept = append(kept, now)

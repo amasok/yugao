@@ -30,6 +30,14 @@ func TestDirs(t *testing.T) {
 			t.Errorf("%s without XDG: %q, want %q", tc.name, got, tc.want)
 		}
 	}
+	t.Setenv("XDG_STATE_HOME", "")
+	if got, want := StateDir(), filepath.Join(home, ".local", "state", "yugao"); got != want {
+		t.Errorf("state without XDG: %q, want %q", got, want)
+	}
+	t.Setenv("XDG_STATE_HOME", "/x/state")
+	if got := StateDir(); got != filepath.Join("/x/state", "yugao") {
+		t.Errorf("state with XDG: %q", got)
+	}
 	t.Setenv("XDG_CONFIG_HOME", "/x/config")
 	t.Setenv("XDG_DATA_HOME", "/x/data")
 	t.Setenv("XDG_CACHE_HOME", "/x/cache")
@@ -111,14 +119,21 @@ func TestGuardStopsTheRealFolders(t *testing.T) {
 		"OwnDirs": func() string { return strings.Join(OwnDirs(), ",") },
 	}
 
+	all["StateDir"], all["StateHome"] = StateDir, StateHome
+
 	t.Run("real HOME", func(t *testing.T) {
 		t.Setenv("HOME", home)
-		for _, env := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
+		for _, env := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
 			t.Setenv(env, "")
 		}
 		for name, f := range all {
 			wantPanic(t, name, f)
 		}
+	})
+	// The agents' count of syncs lives in the state folder (review-response design.md 2.1).
+	t.Run("XDG_STATE_HOME", func(t *testing.T) {
+		t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
+		wantPanic(t, "StateDir", StateDir)
 	})
 
 	for env, base := range map[string]string{

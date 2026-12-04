@@ -245,7 +245,7 @@ func threadOf(th github.ReviewThread, link review.PRLink) (review.GHThreadRead, 
 	}
 	// The position: a path git's diff can have, and lines in bounds.
 	pathOK := th.Path != "" && len(th.Path) <= review.MaxPathBytes && utf8.ValidString(th.Path) && termsafe.Safe(th.Path) &&
-		!termsafe.Marked(th.Path)
+		!termsafe.Marked(th.Path) && review.ValidRepoPath(th.Path)
 	if !pathOK {
 		dropped++
 		t.Path = clipPath(termsafe.Visible(strings.ToValidUTF8(th.Path, "�")))

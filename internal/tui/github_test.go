@@ -35,6 +35,7 @@ func publishOnScreen(r *run) {
 }
 
 func TestSyncOnScreen(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir()) // the agents' syncs are counted across processes
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	publishOnScreen(r)
