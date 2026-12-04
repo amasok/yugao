@@ -192,11 +192,12 @@ func TestBigDiffDrawsFast(t *testing.T) {
 	press(m, "enter") // opens the big file (folded: over 5,000? 4,999 shows by itself)
 	start := time.Now()
 	const frames = 40
+	const slow = 400 * time.Millisecond // 50 ms plain; room for -race
 	for i := 0; i < frames; i++ {
 		press(m, "j", "j", "ctrl+d")
 		_ = m.render()
 	}
-	if per := time.Since(start) / frames; per > 50*time.Millisecond {
+	if per := time.Since(start) / frames; per > slow {
 		t.Errorf("a frame of the big file takes %v", per)
 	}
 	// The overview and the file list, with 2,001 files and 2,000 threads.
@@ -206,7 +207,7 @@ func TestBigDiffDrawsFast(t *testing.T) {
 		press(m, "j")
 		_ = m.render()
 	}
-	if per := time.Since(start) / frames; per > 50*time.Millisecond {
+	if per := time.Since(start) / frames; per > slow {
 		t.Errorf("a frame of the overview takes %v", per)
 	}
 	m.stack = []screen{scrList, scrOverview, scrDiff, scrFiles}
@@ -215,7 +216,7 @@ func TestBigDiffDrawsFast(t *testing.T) {
 		press(m, "j")
 		_ = m.render()
 	}
-	if per := time.Since(start) / frames; per > 50*time.Millisecond {
+	if per := time.Since(start) / frames; per > slow {
 		t.Errorf("a frame of the file list takes %v", per)
 	}
 	m.stack = []screen{scrList, scrOverview, scrThreads}
@@ -224,7 +225,7 @@ func TestBigDiffDrawsFast(t *testing.T) {
 		press(m, "j")
 		_ = m.render()
 	}
-	if per := time.Since(start) / frames; per > 50*time.Millisecond {
+	if per := time.Since(start) / frames; per > slow {
 		t.Errorf("a frame of the thread list takes %v", per)
 	}
 }
