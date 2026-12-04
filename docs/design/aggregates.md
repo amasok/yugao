@@ -107,7 +107,7 @@ id はすべて接頭辞と ULID の文字列。入り口ではそのまま、�
 
 ## 第 2・第 3 段階で足すもの (概要)
 
-詳しい不変条件は、その段階の openspec の変更で書く。第 2 段階のものは ADR と第 2 段階の design (`openspec/changes/review-response/design.md`) にある。
+詳しい不変条件は、その段階の openspec の変更で書く。第 2 段階のものは ADR と第 2 段階の design (`openspec/changes/archive/2026-12-04-review-response/design.md`) にある。
 
 | 段階 | 足すもの | 主な決まり |
 |---|---|---|
