@@ -20,7 +20,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The tests run in a job that can only read, before the job that can write the release.
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go test ./...
+
   goreleaser:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write # make the release and upload its files
@@ -33,7 +49,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false # build the release from nothing restored from other runs
-      - run: go test ./...
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser

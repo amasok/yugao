@@ -17,6 +17,7 @@ curl -fsSLO "https://github.com/amasok/yugao/releases/download/v${VERSION}/yugao
 shasum -a 256 -c --ignore-missing "yugao_${VERSION}_checksums.txt"
 
 tar -xzf "yugao_${VERSION}_${OS}_${ARCH}.tar.gz" yugao
+mkdir -p ~/.local/bin
 install -m 0755 yugao ~/.local/bin/   # PATH の通った場所へ
 yugao version
 ```

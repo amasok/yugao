@@ -47,6 +47,10 @@ checksum:
 snapshot:
   version_template: "{{ incpatch .Version }}-SNAPSHOT-{{ .ShortCommit }}"
 
+# A tag such as v0.2.0-rc.1 makes a pre-release, not the latest release.
+release:
+  prerelease: auto
+
 changelog:
   use: git
   sort: asc
