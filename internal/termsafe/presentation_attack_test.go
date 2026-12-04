@@ -47,9 +47,34 @@ func TestJSONAttackSelectorAfterQuote(t *testing.T) {
 	}
 }
 
+const bs = "\\"
+
 func mustMarshal(v any) []byte {
 	b, _ := json.Marshal(v)
 	return b
+}
+
+// Inside a string, an emoji's selector after a visible character stays raw, and after an
+// escape (any, including \\ and \" and \u digits) it does not.
+func TestJSONAttackSelectorAfterEscapes(t *testing.T) {
+	out, _ := JSON([]byte(`["❤`+vs16+`"]`), "")
+	if !strings.Contains(string(out), "❤"+vs16) {
+		t.Errorf("the emoji's selector was escaped: %+q", out)
+	}
+	for _, esc := range []string{`\\`, `\"`, `\n`, bs + "u0041", bs + "u00e9", bs + "ud83d" + bs + "udc4d"} {
+		raw := `["` + esc + vs16 + `"]`
+		out, ok := JSON([]byte(raw), "")
+		if !ok {
+			t.Fatalf("JSON(%q) not ok", raw)
+		}
+		if strings.Contains(string(out), vs16) {
+			t.Errorf("JSON(%q) = %+q: a selector raw after an escape", raw, out)
+		}
+		var got, want any
+		if json.Unmarshal(out, &got) != nil || json.Unmarshal([]byte(raw), &want) != nil || !bytes.Equal(mustMarshal(got), mustMarshal(want)) {
+			t.Errorf("JSON(%q) = %+q changed the value", raw, out)
+		}
+	}
 }
 
 // Writer in any split equals String of the whole, and String is idempotent, for strings
