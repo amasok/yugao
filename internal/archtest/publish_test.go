@@ -19,7 +19,7 @@ import (
 
 // The entry points import none of store, gitrepo, github and ghsync.
 func TestEntryPointsDoNotReachGitHub(t *testing.T) {
-	for _, p := range []string{"internal/store", "internal/gitrepo", "internal/github", "internal/ghsync"} {
+	for _, p := range []string{"internal/store", "internal/gitrepo", "internal/github", "internal/ghsync", "internal/approvalkey"} {
 		if l, _ := layerOf(p); l != layerAdapter || entryAdapters[p] {
 			t.Errorf("%s: layer %q, entryAdapters %v: the entry points must not import it", p, l, entryAdapters[p])
 		}

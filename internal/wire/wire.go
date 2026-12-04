@@ -7,12 +7,16 @@ package wire
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/ghsync"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // Services are the use cases of one repository, on its open store.
@@ -60,8 +64,30 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	sa := storeAdapter{st}
 	rv, q := app.New(sa, repo, app.SystemClock{})
-	pub := app.NewPublish(sa, repo, app.SystemClock{}, ghsync.New(repo, sopts...), sa)
+	// The approvals' key lives outside the repository (design.md 7.5): a sandboxed agent
+	// can write the work tree and .git, not yugao's config folder.
+	top, err := gitrepo.TopLevel(ctx, dir)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
+	key := keyAdapter{approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName), top, repo.CommonDir())}
+	home, _ := os.UserHomeDir()
+	pub := app.NewPublish(sa, repo, app.SystemClock{}, ghsync.New(repo, sopts...), sa, key).WithHome(home)
 	return &Services{Review: rv, Query: q, Publish: pub, store: st}, nil
+}
+
+// keyAdapter makes the approval key an app.Signer: no key yet is no valid signature.
+type keyAdapter struct{ k *approvalkey.Key }
+
+func (a keyAdapter) Sign(msg []byte) (string, error) { return a.k.Sign(msg) }
+
+func (a keyAdapter) Verify(msg []byte, sig string) (bool, error) {
+	ok, err := a.k.Verify(msg, sig)
+	if errors.Is(err, approvalkey.ErrNoKey) {
+		return false, nil
+	}
+	return ok, err
 }
 
 // storeAdapter makes *store.Store an app.Store: the store's transactions are *store.Tx,
@@ -75,6 +101,7 @@ var (
 	_ app.Remote        = (*ghsync.Sender)(nil)
 	_ app.DataVersioner = storeAdapter{}
 	_ app.SendLock      = storeAdapter{}
+	_ app.Signer        = keyAdapter{}
 )
 
 func (a storeAdapter) Update(ctx context.Context, fn func(app.Tx) error) error {

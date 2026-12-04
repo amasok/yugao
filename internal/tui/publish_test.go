@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -186,6 +187,28 @@ func TestPublishNotes(t *testing.T) {
 	r.waitFor("本文 (全文)")
 }
 
+// What runs on push shows before the approval: a hook of the repository, marked (a
+// sandboxed agent can write it).
+func TestPublishShowsPushRuns(t *testing.T) {
+	f := newPubFixture(t)
+	hooks := filepath.Join(f.repo.Dir, ".git", "hooks")
+	os.MkdirAll(hooks, 0o755)
+	if err := os.WriteFile(filepath.Join(hooks, "pre-push"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.repo.Git("config", "core.sshCommand", "ssh -i key")
+	r := start(t, f.options())
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("P PR を出す")
+	r.key("P")
+	r.waitFor("push のときに動くもの")
+	r.waitFor("フック  ")
+	r.waitFor("pre-push  (sha256:")
+	r.waitFor("設定    core.sshcommand = ssh -i key")
+	r.waitFor("⚠ リポジトリの中 (local")
+}
+
 // Not logged in with gh: the screen does not open, and says what to do.
 func TestPublishNotLoggedIn(t *testing.T) {
 	f := newPubFixture(t)
@@ -218,7 +241,8 @@ func TestPublishHeldAndApproveAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := f.tui.Publish.Approve(ctx, me, app.ApproveInput{Change: p.ChangeID, PushURL: p.PushURL, BaseOID: p.BaseOID,
-		HeadOID: p.HeadOID, Title: p.Title, Body: p.Body, ViewerID: p.ViewerID, Viewer: p.Viewer, RepoID: p.RepoID}); err != nil {
+		HeadOID: p.HeadOID, Title: p.Title, Body: p.Body, ViewerID: p.ViewerID, Viewer: p.Viewer, RepoID: p.RepoID,
+		PushRuns: p.PushRunsOf}); err != nil {
 		t.Fatal(err)
 	}
 	f.repo.Switch("feat/x")
@@ -261,20 +285,25 @@ func TestPublishLostAnswerAndR(t *testing.T) {
 // A pull request's URL not of the repository's form is not opened.
 func TestOpenURLChecked(t *testing.T) {
 	for _, tc := range []struct {
-		u    string
-		ok   bool
-		repo string
+		u  string
+		ok bool
 	}{
-		{"https://github.com/octo/hello/pull/3", true, "octo/hello"},
-		{"https://github.com/Octo/Hello/pull/3", true, "octo/hello"},
-		{"https://github.com/octo/hello/pull/4", false, "octo/hello"},
-		{"https://github.com/octo/hello/pull/3/files", false, "octo/hello"},
-		{"https://evil.example/octo/hello/pull/3", false, "octo/hello"},
-		{"https://github.com/octo/hellox/pull/3", false, "octo/hello"},
-		{"https://github.com/octo/hello/pull/3", false, ""},
+		{"https://github.com/octo/hello/pull/3", true},
+		{"https://github.com/Octo/Hello/pull/3", true},
+		{"https://github.com/octo/renamed/pull/3", true}, // after a rename
+		{"https://github.com/octo/hello/pull/4", false},
+		{"https://github.com/octo/hello/pull/03", false},
+		{"https://github.com/octo/hello/pull/3/files", false},
+		{"https://evil.example/octo/hello/pull/3", false},
+		{"https://github.com.evil.example/octo/hello/pull/3", false},
+		{"http://github.com/octo/hello/pull/3", false},
+		{"https://github.com/octo/../pull/3", false},
+		{"https://github.com/-octo/hello/pull/3", false},
+		{"https://github.com/octo/hello/pull/3?x=1", false},
+		{"https://github.com/octo/hello/pull/3\n", false},
 	} {
-		if got := validPRURL(tc.u, tc.repo, 3); got != tc.ok {
-			t.Errorf("validPRURL(%q, %q) = %v", tc.u, tc.repo, got)
+		if got := validPRURL(tc.u, 3); got != tc.ok {
+			t.Errorf("validPRURL(%q) = %v", tc.u, got)
 		}
 	}
 }

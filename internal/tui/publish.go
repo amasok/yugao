@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -173,6 +174,7 @@ func (m *Model) publishLines(w int) []string {
 		}
 		out = append(out, "   "+shortOID(c.OID)+"  "+c.Subject)
 	}
+	out = append(out, m.pushRunLines(w)...)
 	out = append(out, rule("本文 (全文)", w))
 	if strings.TrimSpace(pv.Body) == "" {
 		out = append(out, stDim.Render("   (本文なし)"))
@@ -191,6 +193,42 @@ func (m *Model) publishLines(w int) []string {
 		for _, n := range notes {
 			out = append(out, stWarn.Render("   "+n))
 		}
+	}
+	return out
+}
+
+// pushRunLines are the hooks and git settings that run on push (design.md 3.7・7.5), the
+// repository's marked: a sandboxed agent can change them.
+func (m *Model) pushRunLines(w int) []string {
+	pv := m.pub.pv
+	out := []string{rule("push のときに動くもの (承認の前に確かめてください)", w)}
+	if len(pv.PushRuns) == 0 {
+		return append(out, stDim.Render("   (なし)"))
+	}
+	for _, r := range pv.PushRuns {
+		var line, where string
+		if r.Kind == "hook" {
+			line = "   フック  " + r.Name + "  (" + r.Value + ")"
+		} else {
+			v := r.Value
+			if r.Hidden {
+				v = "(値は隠しています)"
+			}
+			line = "   設定    " + r.Name + " = " + v
+			where = "(" + r.Scope + " " + r.Origin + ")"
+		}
+		if r.InRepo {
+			out = append(out, stWarn.Render(cut(line, w)))
+			out = append(out, stWarn.Render(cut("           ⚠ リポジトリの中 "+where, w)))
+			continue
+		}
+		out = append(out, cut(line, w))
+		if where != "" {
+			out = append(out, stDim.Render(cut("           "+where, w)))
+		}
+	}
+	if pv.MorePushRuns > 0 {
+		out = append(out, stDim.Render("   ほか "+itoa(pv.MorePushRuns)+" 件"))
 	}
 	return out
 }
@@ -249,6 +287,9 @@ func (m *Model) renderPublish() string {
 
 func (m *Model) publishKey(s string) tea.Cmd {
 	ps := m.pub
+	if ps != nil && ps.busy {
+		return nil // approving: what comes of it closes the screen
+	}
 	switch s {
 	case "esc", "q":
 		m.pub = nil
@@ -256,7 +297,7 @@ func (m *Model) publishKey(s string) tea.Cmd {
 		m.setStatus("やめました")
 		return nil
 	}
-	if ps == nil || ps.busy {
+	if ps == nil {
 		return nil
 	}
 	switch s {
@@ -297,7 +338,7 @@ func (m *Model) approve() tea.Cmd {
 	pv := ps.pv
 	in := app.ApproveInput{Change: pv.ChangeID, PushURL: pv.PushURL, BaseOID: pv.BaseOID, HeadOID: pv.HeadOID,
 		Title: pv.Title, Body: pv.Body, Draft: ps.draft, ViewerID: pv.ViewerID, Viewer: pv.Viewer, RepoID: pv.RepoID,
-		Again: pv.Reapprove}
+		PushRuns: pv.PushRunsOf, Again: pv.Reapprove}
 	ps.busy = true
 	m.setStatus("承認しています…")
 	p := m.opt.Publish
@@ -500,7 +541,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		u := ov.PRURL
-		if !validPRURL(u, ov.Repo, ov.PRNumber) {
+		if !validPRURL(u, ov.PRNumber) {
 			m.setErr(errors.New("PR の URL が思った形ではないので開きません: " + termsafe.String(u)))
 			return nil, true
 		}
@@ -515,13 +556,15 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// validPRURL reports whether u is https://github.com/<repo>/pull/<number> (design.md 7.4
-// の 4; GitHub's names without case).
-func validPRURL(u, repo string, number int) bool {
-	const prefix = "https://github.com/"
-	if repo == "" || !strings.HasPrefix(u, prefix) {
-		return false
-	}
-	want := prefix + repo + "/pull/" + itoa(number)
-	return strings.EqualFold(u, want) && u[len(prefix)+len(repo):] == "/pull/"+itoa(number)
+// prURLRE is a pull request's page on github.com: an owner and a repository of GitHub's
+// characters, and a number.
+var prURLRE = regexp.MustCompile(`^https://github\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}/pull/([1-9][0-9]{0,9})$`)
+
+// validPRURL reports whether u is https://github.com/<owner>/<name>/pull/<number>
+// (design.md 7.4 の 4). The names are not compared with the repository's: GitHub answers
+// with the new name after a rename, and the pull request was matched by the repository's
+// node id.
+func validPRURL(u string, number int) bool {
+	m := prURLRE.FindStringSubmatch(u)
+	return m != nil && m[1] == itoa(number) && !strings.Contains(u, "/../") && !strings.Contains(u, "/./")
 }

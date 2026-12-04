@@ -10,11 +10,13 @@
 package outbox
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,12 +85,13 @@ type Fingerprint struct {
 	Title, Body string
 	Draft       bool
 	ViewerID    string
+	PushRuns    string // the digest of what runs on push (PushRunsDigest)
 }
 
 // Digest is the SHA-256 of f's values in a fixed order, as hex.
 func (f Fingerprint) Digest() string {
 	b, err := json.Marshal([]any{"publish_pr", f.Owner, f.Name, f.PushURL, f.BaseBranch, f.BaseOID,
-		f.HeadBranch, f.HeadOID, f.Title, f.Body, f.Draft, f.ViewerID})
+		f.HeadBranch, f.HeadOID, f.Title, f.Body, f.Draft, f.ViewerID, f.PushRuns})
 	if err != nil {
 		panic("outbox: " + err.Error()) // strings and a bool always marshal
 	}
@@ -123,8 +126,74 @@ func Changes(a, b Fingerprint) []string {
 	if a.ViewerID != b.ViewerID {
 		out = append(out, "GitHub のアカウント")
 	}
+	if a.PushRuns != b.PushRuns {
+		out = append(out, "push のときに動くもの")
+	}
 	return out
 }
+
+// PushRun is one thing that runs, or changes where git sends, when the branch is pushed
+// (design.md 7.5): a hook, or a git setting. The confirmation screen shows them; their
+// digest is in the fingerprint.
+type PushRun struct {
+	Kind   string `json:"kind"`   // RunHook or RunConfig
+	Name   string `json:"name"`   // the hook's path, or the setting's key
+	Value  string `json:"value"`  // the hook's size and SHA-256, or the setting's value
+	Scope  string `json:"scope"`  // the setting's scope (local, worktree, global, system, command); "" for a hook
+	Origin string `json:"origin"` // the file the setting is in
+	InRepo bool   `json:"in_repo"`
+}
+
+const (
+	RunHook   = "hook"
+	RunConfig = "config"
+)
+
+// PushRunsDigest is the SHA-256 of runs as hex, in an order of their own (so that the
+// order git lists them in does not matter).
+func PushRunsDigest(runs []PushRun) string {
+	sorted := slices.Clone(runs)
+	slices.SortFunc(sorted, func(a, b PushRun) int {
+		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Origin, b.Origin),
+			cmp.Compare(a.Scope, b.Scope), cmp.Compare(a.Value, b.Value))
+	})
+	if sorted == nil {
+		sorted = []PushRun{}
+	}
+	b, err := json.Marshal(append([]any{"push_runs"}, toAny(sorted)...))
+	if err != nil {
+		panic("outbox: " + err.Error())
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func toAny(runs []PushRun) []any {
+	out := make([]any, len(runs))
+	for i, r := range runs {
+		out[i] = r
+	}
+	return out
+}
+
+// SignedMessage is what an approval's signature covers of o (design.md 7.5 の 2): the
+// columns that never change after the approval, the payload and fingerprint among them.
+// The state, the tries, verify and the result are not in it: they change as it is sent.
+func SignedMessage(o Op) []byte {
+	var payload any = o.Push
+	if o.Kind == KindCreatePR {
+		payload = o.Create
+	}
+	b, err := json.Marshal([]any{"yugao-approval-v1", o.ID, o.ApprovalID, o.ChangeID, o.Seq, string(o.Kind),
+		o.Marker, string(o.ApprovedBy), o.ApprovedAt.UTC().UnixNano(), o.Digest, o.Viewer.ID, o.Viewer.Login, payload})
+	if err != nil {
+		panic("outbox: " + err.Error())
+	}
+	return b
+}
+
+// ErrBadSignature is why an operation whose signature does not match is held.
+var ErrBadSignature = errors.New("承認の署名が合いません (この PC の TUI で承認されたものではありません)。確認の画面で承認し直してください")
 
 // Short is the first 7 characters of an oid ("なし" for none).
 func Short(oid string) string {
@@ -144,6 +213,8 @@ type PushPayload struct {
 	Remote  string `json:"remote"`
 	Branch  string `json:"branch"`
 	OID     string `json:"oid"`
+	// PushRuns is the approved digest of what runs on push.
+	PushRuns string `json:"push_runs"`
 }
 
 // CreatePayload is the pull request a create makes, with the rest of the approved
@@ -160,6 +231,8 @@ type CreatePayload struct {
 	Title   string `json:"title"`
 	Body    string `json:"body"`
 	Draft   bool   `json:"draft"`
+	// PushRuns is the approved digest of what runs on push.
+	PushRuns string `json:"push_runs"`
 }
 
 // Result is what came of an operation: the pull request made, or why it stopped.
@@ -190,6 +263,7 @@ type Op struct {
 	Attempts    int
 	FirstSentAt time.Time // GitHub's time the create was first sent (zero before)
 	Result      Result
+	Signature   string // the host's HMAC of SignedMessage (hex)
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -234,11 +308,11 @@ func NewApproval(a Approval) ([]Op, error) {
 		Viewer: a.Viewer, State: Pending, CreatedAt: a.At, UpdatedAt: a.At}
 	push := base
 	push.ID, push.Seq, push.Kind = a.PushID, 1, KindPush
-	push.Push = &PushPayload{PushURL: v.PushURL, Remote: a.Remote, Branch: v.HeadBranch, OID: v.HeadOID}
+	push.Push = &PushPayload{PushURL: v.PushURL, Remote: a.Remote, Branch: v.HeadBranch, OID: v.HeadOID, PushRuns: v.PushRuns}
 	create := base
 	create.ID, create.Seq, create.Kind, create.Marker = a.CreateID, 2, KindCreatePR, a.Token
 	create.Create = &CreatePayload{PushURL: v.PushURL, Owner: v.Owner, Name: v.Name, RepoID: a.RepoID, Base: v.BaseBranch, BaseOID: v.BaseOID,
-		Head: v.HeadBranch, HeadOID: v.HeadOID, Title: v.Title, Body: v.Body, Draft: v.Draft}
+		Head: v.HeadBranch, HeadOID: v.HeadOID, Title: v.Title, Body: v.Body, Draft: v.Draft, PushRuns: v.PushRuns}
 	return []Op{push, create}, nil
 }
 
@@ -250,10 +324,10 @@ func Approved(ops []Op) Fingerprint {
 		f.ViewerID = o.Viewer.ID
 		switch {
 		case o.Push != nil:
-			f.PushURL, f.HeadBranch, f.HeadOID = o.Push.PushURL, o.Push.Branch, o.Push.OID
+			f.PushURL, f.HeadBranch, f.HeadOID, f.PushRuns = o.Push.PushURL, o.Push.Branch, o.Push.OID, o.Push.PushRuns
 		case o.Create != nil:
 			c := o.Create
-			f.PushURL = c.PushURL
+			f.PushURL, f.PushRuns = c.PushURL, c.PushRuns
 			f.Owner, f.Name, f.BaseBranch, f.BaseOID = c.Owner, c.Name, c.Base, c.BaseOID
 			f.HeadBranch, f.HeadOID, f.Title, f.Body, f.Draft = c.Head, c.HeadOID, c.Title, c.Body, c.Draft
 		}

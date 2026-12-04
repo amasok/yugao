@@ -17,7 +17,7 @@ import (
 // them goes through termsafe.Unmarshal.
 
 const opCols = `id, change_id, approval_id, seq, kind, payload, digest, approved_by, approved_at, viewer_id, viewer_login,
-  state, verify, marker, attempts, first_sent_at, result, created_at, updated_at`
+  state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at`
 
 func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
 	var o outbox.Op
@@ -25,7 +25,7 @@ func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
 	var marker, firstSent, result sql.NullString
 	var verify int
 	err := sc.Scan(&o.ID, &o.ChangeID, &o.ApprovalID, &o.Seq, &kind, &payload, &o.Digest, &by, &approvedAt,
-		&o.Viewer.ID, &o.Viewer.Login, &state, &verify, &marker, &o.Attempts, &firstSent, &result, &createdAt, &updatedAt)
+		&o.Viewer.ID, &o.Viewer.Login, &state, &verify, &marker, &o.Attempts, &firstSent, &result, &o.Signature, &createdAt, &updatedAt)
 	if err != nil {
 		return o, notFound(err)
 	}
@@ -94,10 +94,10 @@ func (t *Tx) InsertOp(o outbox.Op) error {
 	if err != nil {
 		return err
 	}
-	_, err = t.tx.ExecContext(t.ctx, `INSERT INTO outbox (`+opCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err = t.tx.ExecContext(t.ctx, `INSERT INTO outbox (`+opCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		o.ID, o.ChangeID, o.ApprovalID, o.Seq, string(o.Kind), payload, o.Digest, string(o.ApprovedBy), fmtTime(o.ApprovedAt),
 		o.Viewer.ID, o.Viewer.Login, string(o.State), boolInt(o.Verify), nullStr(o.Marker), o.Attempts, nullTime(o.FirstSentAt),
-		result, fmtTime(o.CreatedAt), fmtTime(o.UpdatedAt))
+		result, o.Signature, fmtTime(o.CreatedAt), fmtTime(o.UpdatedAt))
 	return err
 }
 

@@ -97,7 +97,8 @@ func (f *pubFixture) prepare(t *testing.T) readmodel.PublishPreview {
 
 func approveInput(p readmodel.PublishPreview) app.ApproveInput {
 	return app.ApproveInput{Change: p.ChangeID, PushURL: p.PushURL, BaseOID: p.BaseOID, HeadOID: p.HeadOID, Title: p.Title,
-		Body: p.Body, Draft: p.Draft, ViewerID: p.ViewerID, Viewer: p.Viewer, RepoID: p.RepoID, Again: p.Reapprove}
+		Body: p.Body, Draft: p.Draft, ViewerID: p.ViewerID, Viewer: p.Viewer, RepoID: p.RepoID, PushRuns: p.PushRunsOf,
+		Again: p.Reapprove}
 }
 
 func (f *pubFixture) approve(t *testing.T) {

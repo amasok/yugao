@@ -1,6 +1,9 @@
 package readmodel
 
 import (
+	"path/filepath"
+	"strings"
+
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -40,6 +43,70 @@ type PublishPreview struct {
 	Warnings     []string        `json:"warnings"`      // the base's, and what else to know
 	Reapprove    bool            `json:"reapprove"`
 	Changed      []string        `json:"changed,omitempty"` // what changed since the approval approved again
+	PushRuns     []PushRun       `json:"push_runs"`         // what runs on push (design.md 7.5)
+	MorePushRuns int             `json:"more_push_runs,omitempty"`
+	PushRunsOf   string          `json:"push_runs_digest"` // the digest of all of them (raw), for the approval
+}
+
+// PushRun is a hook or a git setting that runs, or changes where git sends, on push.
+type PushRun struct {
+	Kind   string `json:"kind"` // hook, config
+	Name   string `json:"name"`
+	Value  string `json:"value"` // hidden for a setting that may hold a secret
+	Hidden bool   `json:"hidden,omitempty"`
+	Scope  string `json:"scope,omitempty"`
+	Origin string `json:"origin,omitempty"`
+	InRepo bool   `json:"in_repo"` // set in the repository (a sandboxed agent can change it)
+}
+
+// MaxPushRuns and MaxPushRunText bound what the confirmation screen shows of them.
+const (
+	MaxPushRuns    = 200
+	MaxPushRunText = 200
+)
+
+// FromPushRuns are runs as the screen shows them: terminal-safe, cut, the home folder as
+// ~, the values of settings that may hold a secret hidden; and how many more there are.
+func FromPushRuns(runs []outbox.PushRun, home string) ([]PushRun, int) {
+	out := []PushRun{}
+	for i, r := range runs {
+		if i == MaxPushRuns {
+			return out, len(runs) - MaxPushRuns
+		}
+		p := PushRun{Kind: r.Kind, Name: clipRunes(termsafe.Visible(tilde(r.Name, home)), MaxPushRunText),
+			Value: clipRunes(termsafe.Visible(r.Value), MaxPushRunText), Scope: termsafe.Visible(r.Scope),
+			Origin: clipRunes(termsafe.Visible(tilde(r.Origin, home)), MaxPushRunText), InRepo: r.InRepo}
+		if r.Kind == outbox.RunConfig && secretKey(r.Name) {
+			p.Value, p.Hidden = "", true
+		}
+		out = append(out, p)
+	}
+	return out, 0
+}
+
+func secretKey(k string) bool {
+	k = strings.ToLower(k)
+	for _, s := range []string{"extraheader", "password", "token", "secret", "cookie", "authorization"} {
+		if strings.Contains(k, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func tilde(p, home string) string {
+	if home != "" && (p == home || strings.HasPrefix(p, home+string(filepath.Separator))) {
+		return "~" + p[len(home):]
+	}
+	return p
+}
+
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
 }
 
 // PublishOp is one operation of a change's latest approval, as the overview shows it.

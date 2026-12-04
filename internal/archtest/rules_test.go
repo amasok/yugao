@@ -50,6 +50,8 @@ var layers = map[string]layer{
 	"internal/config":  layerAdapter,
 	"internal/ghsync":  layerAdapter,
 
+	"internal/approvalkey": layerAdapter,
+
 	"internal/settings":  layerShared,
 	"internal/readmodel": layerShared,
 

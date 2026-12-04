@@ -39,6 +39,16 @@ type PublishGit interface {
 	PushURL(ctx context.Context, remote, owner, name string) (string, error)
 	TrackingOID(ctx context.Context, remote, branch string) (string, bool, error)
 	Ahead(ctx context.Context, branch, oid string) (ahead, behind int, ok bool, err error)
+	// PushRuns is what runs, or changes where git sends, when pushing to remote (the
+	// hooks and the git settings, design.md 7.5).
+	PushRuns(ctx context.Context, remote string) ([]outbox.PushRun, error)
+}
+
+// Signer signs an approval's operations with a key only the host has, and checks them
+// before they are sent (ADR 0100 の 7, design.md 7.5).
+type Signer interface {
+	Sign(msg []byte) (string, error)
+	Verify(msg []byte, sig string) (bool, error)
 }
 
 // SendLock keeps sending to one process at a time (the store's send lock). It returns
@@ -74,12 +84,20 @@ type Publish struct {
 	git    PublishGit
 	remote Remote
 	lock   SendLock
+	signer Signer
+	home   string // the user's home folder, shown as ~
+}
+
+// WithHome makes the confirmation screen show paths under home as ~.
+func (p *Publish) WithHome(home string) *Publish {
+	p.home = home
+	return p
 }
 
 // NewPublish makes the publishing use cases.
-func NewPublish(store Store, git PublishGit, clock Clock, remote Remote, lock SendLock) *Publish {
+func NewPublish(store Store, git PublishGit, clock Clock, remote Remote, lock SendLock, signer Signer) *Publish {
 	_, q := New(store, git, clock)
-	return &Publish{deps: q.deps, git: git, remote: remote, lock: lock}
+	return &Publish{deps: q.deps, git: git, remote: remote, lock: lock, signer: signer}
 }
 
 // unfinished tells a change's operations apart: any being sent or ready to be sent
@@ -164,29 +182,34 @@ func canApprove(c review.Change, s opsState, again bool) error {
 // current is what is there now of what an approval approves (design.md 7.1), read from
 // git and the change: the push URL (it must still point at the repository recorded), the
 // remote-tracking base, the head branch. Draft and the viewer are the caller's.
-func (p *Publish) current(ctx context.Context, c review.Change, m review.RepoMeta) (outbox.Fingerprint, error) {
+func (p *Publish) current(ctx context.Context, c review.Change, m review.RepoMeta) (outbox.Fingerprint, []outbox.PushRun, error) {
 	f := outbox.Fingerprint{Owner: m.Owner, Name: m.Name, BaseBranch: c.BaseBranch, HeadBranch: c.HeadBranch,
 		Title: c.Title, Body: c.Body}
 	if m.Owner == "" || m.Name == "" || m.Remote == "" {
-		return f, ErrNotGitHub
+		return f, nil, ErrNotGitHub
 	}
 	u, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
 	if err != nil {
-		return f, fmt.Errorf("%w (%s)", ErrRemoteChanged, termsafe.String(err.Error()))
+		return f, nil, fmt.Errorf("%w (%s)", ErrRemoteChanged, termsafe.String(err.Error()))
 	}
 	f.PushURL = u
 	base, ok, err := p.git.TrackingOID(ctx, m.Remote, c.BaseBranch)
 	if err != nil {
-		return f, err
+		return f, nil, err
 	}
 	if !ok {
-		return f, fmt.Errorf("%w (%s/%s)", ErrNoTrackingBase, m.Remote, c.BaseBranch)
+		return f, nil, fmt.Errorf("%w (%s/%s)", ErrNoTrackingBase, m.Remote, c.BaseBranch)
 	}
 	f.BaseOID = base
 	if f.HeadOID, err = p.git.BranchOID(ctx, c.HeadBranch); err != nil {
-		return f, err
+		return f, nil, err
 	}
-	return f, nil
+	runs, err := p.git.PushRuns(ctx, m.Remote)
+	if err != nil {
+		return f, nil, err
+	}
+	f.PushRuns = outbox.PushRunsDigest(runs)
+	return f, runs, nil
 }
 
 // load reads a change, the repository and the change's operations.
@@ -238,7 +261,7 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	if err := canApprove(c, s, again); err != nil {
 		return out, err
 	}
-	cur, err := p.current(ctx, c, m)
+	cur, runs, err := p.current(ctx, c, m)
 	if err != nil {
 		return out, err
 	}
@@ -259,8 +282,9 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 		Remote: m.Remote, PushURL: termsafe.String(cur.PushURL), RemoteHas: remoteHas, RemoteOID: remoteOID,
 		Base: c.BaseBranch, BaseOID: cur.BaseOID, BaseRef: m.Remote + "/" + c.BaseBranch,
 		Head: c.HeadBranch, HeadOID: cur.HeadOID, Title: termsafe.String(c.Title), Body: termsafe.String(c.Body),
-		Commits: []readmodel.PublishCommit{}, Warnings: []string{}, Reapprove: again,
+		Commits: []readmodel.PublishCommit{}, Warnings: []string{}, Reapprove: again, PushRunsOf: cur.PushRuns,
 	}
+	out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home)
 	if again && len(s.stuck) > 0 {
 		earlier := outbox.Approved(s.byApprov[s.stuck[0].ApprovalID])
 		out.Draft = earlier.Draft
@@ -336,6 +360,7 @@ type ApproveInput struct {
 	ViewerID string
 	Viewer   string // login
 	RepoID   string
+	PushRuns string // the digest of what runs on push the screen showed (PushRunsOf)
 	// Again: approving again after a held or failed operation (its approval's remains are
 	// discarded in the same transaction).
 	Again bool
@@ -387,13 +412,14 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 		}
 		// git is read inside the transaction: nothing else writes the store meanwhile, and
 		// these reads are local and quick.
-		cur, err := p.current(ctx, c, m)
+		cur, _, err := p.current(ctx, c, m)
 		if err != nil {
 			return err
 		}
 		cur.Draft, cur.ViewerID = in.Draft, in.ViewerID
 		shown := cur
 		shown.PushURL, shown.BaseOID, shown.HeadOID, shown.Title, shown.Body = in.PushURL, in.BaseOID, in.HeadOID, in.Title, in.Body
+		shown.PushRuns = in.PushRuns
 		if shown.Digest() != cur.Digest() {
 			return ErrChanged
 		}
@@ -412,6 +438,11 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 			Viewer: outbox.Viewer{ID: in.ViewerID, Login: in.Viewer}, Values: cur})
 		if err != nil {
 			return err
+		}
+		for i := range ops {
+			if ops[i].Signature, err = p.signer.Sign(outbox.SignedMessage(ops[i])); err != nil {
+				return err
+			}
 		}
 		for _, o := range ops {
 			if err := tx.InsertOp(o); err != nil {
@@ -614,6 +645,21 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	}
 	approval := s.byApprov[o.ApprovalID]
 
+	// The signature first (design.md 7.5): a row the TUI did not approve on this host (one
+	// written to the store from elsewhere, or changed since) is neither sent nor looked
+	// for. The other operations of its approval are checked as well, so that a create
+	// whose push was written from elsewhere stops too.
+	for _, x := range approval {
+		ok, err := p.signer.Verify(outbox.SignedMessage(x), x.Signature)
+		if err != nil || !ok {
+			msg := outbox.ErrBadSignature.Error()
+			if err != nil {
+				msg = termsafe.String(err.Error())
+			}
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
+		}
+	}
+
 	// A create that may have been made is looked for before anything else: a pull request
 	// yugao made is never lost, even when what was approved changed since.
 	if o.Kind == outbox.KindCreatePR && o.Verify {
@@ -625,13 +671,18 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 			return p.finish(ctx, o, *lk.Failed, res)
 		case lk.Moved:
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: "リポジトリが承認したときと違います"}, res)
-		case !lk.Complete, !o.FirstSentAt.IsZero() && p.remote.Now().Sub(o.FirstSentAt) < outbox.ResendAfter:
+		case !lk.Complete:
+			// Not every pull request of the branch could be read: counted, so that it
+			// ends as failed (still to be looked for) and the user can retry or discard it.
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Retryable,
+				Message: "送れたか分からないので確かめていますが、ブランチの PR を読み切れません"}, res)
+		case !o.FirstSentAt.IsZero() && p.remote.Now().Sub(o.FirstSentAt) < outbox.ResendAfter:
 			return false, "送れたか分からないので確かめています", nil
 		}
 		// Every pull request was read and none is the create's: it was not made.
 	}
 
-	cur, err := p.current(ctx, c, m)
+	cur, _, err := p.current(ctx, c, m)
 	approved := outbox.Approved(approval)
 	cur.Draft, cur.ViewerID = approved.Draft, approved.ViewerID
 	switch {

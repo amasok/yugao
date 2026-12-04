@@ -88,6 +88,7 @@ CREATE TABLE fix_links (
   attempts    INTEGER NOT NULL DEFAULT 0,
   first_sent_at TEXT,
   result      TEXT,
+  signature   TEXT NOT NULL DEFAULT '',
   created_at  TEXT NOT NULL, updated_at TEXT NOT NULL,
   UNIQUE (approval_id, seq)
 );
