@@ -1,5 +1,7 @@
 package readmodel
 
+import "github.com/amasok/yugao/internal/termsafe"
+
 // The results of the operations, the same for the CLI's --json and the MCP tools of the
 // same names (design.md 6 章).
 
@@ -30,6 +32,16 @@ type RequestResult struct {
 	Change     ChangeSummary `json:"change"`
 	Warnings   []string      `json:"warnings"`
 	NextAction string        `json:"next_action"`
+}
+
+// FromWarnings shows warnings (never null), terminal-safe: a warning may quote what a
+// commit's writer wrote.
+func FromWarnings(ws []string) []string {
+	out := make([]string, 0, len(ws))
+	for _, w := range ws {
+		out = append(out, termsafe.String(w))
+	}
+	return out
 }
 
 // ThreadsResult is the result of list_threads (thread list).

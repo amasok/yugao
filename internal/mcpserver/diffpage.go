@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/app"
@@ -40,11 +41,8 @@ func pathKey(path string) string {
 const cutMark = " ⟨…長すぎるので切りました⟩"
 
 var (
-	errRangeNotYet  = errors.New("range は今は all だけです (since_review と thread はまだ使えません)")
-	errBadRange     = errors.New("range は all・since_review・thread のどれかです")
-	errThreadNotYet = errors.New("thread は range: thread のときだけです (まだ使えません)")
-	errBadCursor    = errors.New("cursor が正しくありません。cursor なしで呼び直してください")
-	errDiffChanged  = errors.New("差分が変わりました。cursor なしで呼び直してください")
+	errBadCursor   = errors.New("cursor が正しくありません。cursor なしで呼び直してください")
+	errDiffChanged = errors.New("差分が変わりました。cursor なしで呼び直してください")
 )
 
 // pos is where a page starts: the file, the hunk in it and the line in the hunk.
@@ -58,6 +56,7 @@ type pos struct {
 type cursor struct {
 	V     int    `json:"v"`
 	Range string `json:"r"`
+	Key   string `json:"k,omitempty"`
 	Base  string `json:"b"`
 	Head  string `json:"o"`
 	Path  string `json:"p"`
@@ -96,17 +95,22 @@ func (p pos) valid(files []readmodel.DiffFile) bool {
 	return p.H < len(hunks) && p.L < len(hunks[p.H].Lines)
 }
 
-func (s *Server) getDiff(ctx context.Context, _ actor.Actor, in GetDiffInput) (readmodel.Diff, error) {
-	switch in.Range {
-	case "", "all":
-	case "since_review", "thread":
-		return readmodel.Diff{}, &app.InputError{Field: "range", Err: errRangeNotYet}
-	default:
-		return readmodel.Diff{}, &app.InputError{Field: "range", Err: errBadRange}
+// diffKey is what a cursor keeps of what else makes the diff it was made on: the range,
+// the thread and the fix commits shown (hashed, so that the cursor stays short).
+func diffKey(in GetDiffInput, d readmodel.Diff) string {
+	var b strings.Builder
+	b.WriteString(d.Range + "\x00" + in.Thread)
+	last := ""
+	for _, f := range d.Files {
+		if f.Commit != last {
+			last = f.Commit
+			b.WriteString("\x00" + f.Commit)
+		}
 	}
-	if in.Thread != "" {
-		return readmodel.Diff{}, &app.InputError{Field: "thread", Err: errThreadNotYet}
-	}
+	return pathKey(b.String())
+}
+
+func (s *Server) getDiff(ctx context.Context, by actor.Actor, in GetDiffInput) (readmodel.Diff, error) {
 	leave, ok := s.busy.enter("get_diff", maxDiffs)
 	if !ok {
 		return readmodel.Diff{}, errTooManyDiffs
@@ -120,21 +124,23 @@ func (s *Server) getDiff(ctx context.Context, _ actor.Actor, in GetDiffInput) (r
 			return readmodel.Diff{}, &app.InputError{Field: "cursor", Err: err}
 		}
 	}
-	d, err := s.Query.Diff(ctx, in.Change, in.Path)
+	d, err := s.Query.DiffRange(ctx, by, app.DiffInput{Change: in.Change, Range: in.Range, Thread: in.Thread, Path: in.Path})
 	if err != nil {
 		return readmodel.Diff{}, err
 	}
+	key := diffKey(in, d)
 	if in.Cursor != "" {
-		if cur.Range != "all" || cur.Base != d.BaseOID || cur.Head != d.HeadOID || cur.Path != pathKey(in.Path) || !cur.pos.valid(d.Files) {
+		if cur.Range != d.Range || cur.Key != key || cur.Base != d.BaseOID || cur.Head != d.HeadOID || cur.Path != pathKey(in.Path) ||
+			!cur.pos.valid(d.Files) {
 			return readmodel.Diff{}, &app.InputError{Field: "cursor", Err: errDiffChanged}
 		}
 		start = cur.pos
 	}
 	files, next := page(d.Files, start, diffBudget)
-	out := readmodel.Diff{BaseOID: d.BaseOID, HeadOID: d.HeadOID, Files: files}
+	out := readmodel.Diff{BaseOID: d.BaseOID, HeadOID: d.HeadOID, Range: d.Range, Note: d.Note, Files: files}
 	if next != nil {
 		out.Truncated = true
-		out.Cursor = cursor{V: 1, Range: "all", Base: d.BaseOID, Head: d.HeadOID, Path: pathKey(in.Path), pos: *next}.encode()
+		out.Cursor = cursor{V: 1, Range: d.Range, Key: key, Base: d.BaseOID, Head: d.HeadOID, Path: pathKey(in.Path), pos: *next}.encode()
 	}
 	return out, nil
 }

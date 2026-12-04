@@ -9,7 +9,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | パッケージ | 役割 |
 |---|---|
 | `cmd/yugao` | エントリポイント。cobra のルートと `version`、CLI (`internal/cli`) を `internal/wire` でつなぐ |
-| `internal/domain/actor`・`review`・`anchor` | 書き手と `Can` の表 (ADR 0101)、変更・スレッド・コメント・ラウンドの決まりと上限、差分の位置の検証。ファイル・プロセス・乱数に触れない |
+| `internal/domain/actor`・`review`・`anchor` | 書き手と `Can` の表 (ADR 0101)、変更・スレッド・コメント・ラウンドの決まりと上限、差分の位置の検証と、新しい head への写し (`anchor.Map`・`Follow`、ADR 0105)、修正コミットの trailer の読み方。ファイル・プロセス・乱数に触れない |
 | `internal/app` | ユースケース (`Review`) と読み取り (`Query`)。store・git・時計はここで定義したポート (ADR 0005) |
 | `internal/readmodel` | CLI の `--json` (と、のちの MCP・TUI) が出す型。文字列はすべて termsafe を通す (コードとパスは `termsafe.Visible`) |
 | `internal/cli` | エージェント向けの CLI (`review`・`thread`・`diff`)。書き手は常に `agent:cli` |
@@ -18,7 +18,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/wire` | gitrepo・store・時計からユースケースを組み立てる |
 | `internal/store` | ローカルの SQLite。置き場所はリポジトリごとの `<git の共通ディレクトリ>/yugao/yugao.db` で、開く前に種類・持ち主・権限を確かめる (`location.go`、ADR 0106)。マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`) |
 | `internal/github` | GitHub の GraphQL クライアントの土台。トークンは api.github.com だけに送り、リダイレクトに従わない。`gh auth token` を借りる (`gh.go`)。入り口は import しない |
-| `internal/gitrepo` | git のコマンドを動かす (共通ディレクトリを `--git-dir` で、`GIT_DIR` などの環境変数を外して、30 秒と出力の上限つき)。差分の解析・ブランチと oid・merge-base。入り口は `os/exec` で git を直接動かさない (`archtest`) |
+| `internal/gitrepo` | git のコマンドを動かす (共通ディレクトリを `--git-dir` で、`GIT_DIR` などの環境変数を外して、30 秒と出力の上限つき)。差分の解析・ブランチと oid・merge-base・コミットの trailer (`Log`)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
 | `internal/browser` | URL (https だけ) をブラウザで開く |
 | `internal/config` / `internal/settings` | 設定ファイル (`$XDG_CONFIG_HOME/yugao/config.toml`) の読み込みと、設定の型 |
 | `internal/mdrender` | Markdown を glamour で描く (描く前後の termsafe と SGR 以外のエスケープの除去、リンクは `文字 ⟨URL⟩`、上限、同時に 1 つ) と、ファイルのプレビューのブロック (`Blocks`)。入り口の共通の層 |

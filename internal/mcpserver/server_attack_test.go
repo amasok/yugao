@@ -880,7 +880,7 @@ func TestAttackDiffCursorTampering(t *testing.T) {
 	id := f.start(t)
 	var d readmodel.Diff
 	mustCall(t, f.cs, "get_diff", map[string]any{"change": id}, &d)
-	good := cursor{V: 1, Range: "all", Base: d.BaseOID, Head: d.HeadOID}
+	good := cursor{V: 1, Range: "all", Key: diffKey(GetDiffInput{}, d), Base: d.BaseOID, Head: d.HeadOID}
 	if res := call(t, f.cs, "get_diff", map[string]any{"change": id, "cursor": good.encode()}, nil); res.IsError {
 		t.Fatalf("a cursor at the start: %s", text(res))
 	}
@@ -903,6 +903,8 @@ func TestAttackDiffCursorTampering(t *testing.T) {
 		"another version":   mk(func(c *cursor) { c.V = 2 }),
 		"no version":        mk(func(c *cursor) { c.V = 0 }),
 		"another range":     mk(func(c *cursor) { c.Range = "since_review" }),
+		"another key":       mk(func(c *cursor) { c.Key = pathKey("thread\x00th_x") }),
+		"no key":            mk(func(c *cursor) { c.Key = "" }),
 		"no range":          mk(func(c *cursor) { c.Range = "" }),
 		"another path":      mk(func(c *cursor) { c.Path = pathKey("a.go") }),
 		"not json":          "bm90IGpzb24",

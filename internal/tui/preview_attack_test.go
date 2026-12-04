@@ -115,7 +115,7 @@ func TestMarkdownHostileBodies(t *testing.T) {
 	if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: body}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.other.Review.RequestReview(ctx, agent, f.change, body); err != nil {
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, body); err != nil {
 		t.Fatal(err)
 	}
 	title := "t"
@@ -217,7 +217,7 @@ func TestPreviewNoGoroutineGrowth(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		f.repo.Write("docs/d.md", fmt.Sprintf("round %d\n\n", i)+b.String())
 		oid := f.repo.Commit("again")
-		if _, err := f.other.Review.RequestReview(ctx, agent, f.change, "again"); err != nil {
+		if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "again"); err != nil {
 			t.Fatal(err)
 		}
 		r.waitFor("(head " + shortOID(oid))
@@ -270,7 +270,7 @@ func TestPreviewHeadMoves(t *testing.T) {
 	r.waitFor("added")
 	f.repo.Write("docs/d.md", "NEW HEAD\n\nINTRO\n\none\n\ntwo\n\nadded\n")
 	newHead := f.repo.Commit("move")
-	if _, err := f.other.Review.RequestReview(ctx, agent, f.change, "moved"); err != nil {
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "moved"); err != nil {
 		t.Fatal(err)
 	}
 	r.waitFor("(head " + shortOID(newHead))

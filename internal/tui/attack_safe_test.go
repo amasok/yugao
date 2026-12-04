@@ -139,7 +139,7 @@ func TestHostileTextOnEveryScreen(t *testing.T) {
 	if _, err := f.tui.Review.HandOff(ctx, me, f.change); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.other.Review.RequestReview(ctx, agent, f.change, "まとめ "+evil); err != nil {
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "まとめ "+evil); err != nil {
 		t.Fatal(err)
 	}
 

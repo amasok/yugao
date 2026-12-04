@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -19,6 +18,7 @@ type changeView struct {
 	repo     string
 	threads  []review.Thread
 	comments map[string][]review.Comment // all of each thread's, oldest first
+	links    map[string][]review.FixLink // each thread's fix commits, in the order linked
 }
 
 func (v *changeView) visible(viewer actor.Actor) []review.Thread {
@@ -59,11 +59,45 @@ func loadView(tx Tx, c review.Change) (*changeView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &changeView{change: c, repo: m.Repo(), threads: ths, comments: map[string][]review.Comment{}}
+	links, err := tx.FixLinksOfChange(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	v := &changeView{change: c, repo: m.Repo(), threads: ths, comments: map[string][]review.Comment{},
+		links: map[string][]review.FixLink{}}
 	for _, cm := range cms {
 		v.comments[cm.ThreadID] = append(v.comments[cm.ThreadID], cm)
 	}
+	for _, l := range links {
+		v.links[l.ThreadID] = append(v.links[l.ThreadID], l)
+	}
 	return v, nil
+}
+
+// withFixes fills the fix commits of the threads out from links (by thread), with the
+// commits' subjects read from git outside any transaction.
+func (d *deps) withFixes(ctx context.Context, out []readmodel.Thread, links map[string][]review.FixLink) error {
+	var oids []string
+	seen := map[string]bool{}
+	for _, th := range out {
+		for _, l := range links[th.ID] {
+			if !seen[l.OID] {
+				seen[l.OID] = true
+				oids = append(oids, l.OID)
+			}
+		}
+	}
+	if len(oids) == 0 {
+		return nil
+	}
+	subjects, err := d.git.Subjects(ctx, oids)
+	if err != nil {
+		return err
+	}
+	for i := range out {
+		out[i].FixCommits = readmodel.FromFixLinks(links[out[i].ID], subjects)
+	}
+	return nil
 }
 
 func (q *Query) view(ctx context.Context, changeRef string) (*changeView, error) {
@@ -191,12 +225,13 @@ func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef strin
 			out = append(out, readmodel.FromThread(th, v.comments[th.ID], viewer))
 		}
 	}
-	return out, nil
+	return out, q.withFixes(ctx, out, v.links)
 }
 
 // Thread is one thread as viewer sees it (not found when viewer may read none of it).
 func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.Thread, error) {
 	var out readmodel.Thread
+	var links []review.FixLink
 	err := q.store.View(ctx, func(tx Tx) error {
 		th, _, err := loadThread(tx, threadRef)
 		if err != nil {
@@ -210,43 +245,21 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 			return inputErr("thread", ErrThreadNotFound)
 		}
 		out = readmodel.FromThread(th, cms, viewer)
-		return nil
+		links, err = tx.FixLinks(th.ID)
+		return err
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	one := []readmodel.Thread{out}
+	err = q.withFixes(ctx, one, map[string][]review.FixLink{out.ID: links})
+	return one[0], err
 }
 
 // Diff is the diff of a change (its merge-base to its head), of one file when path is
 // given.
 func (q *Query) Diff(ctx context.Context, changeRef, path string) (readmodel.Diff, error) {
-	id, err := q.changeID(ctx, changeRef)
-	if err != nil {
-		return readmodel.Diff{}, err
-	}
-	var c review.Change
-	if err := q.store.View(ctx, func(tx Tx) error {
-		var err error
-		c, err = tx.Change(id)
-		return err
-	}); err != nil {
-		return readmodel.Diff{}, err
-	}
-	files, err := q.git.Diff(ctx, c.BaseOID, c.HeadOID)
-	if err != nil {
-		return readmodel.Diff{}, err
-	}
-	if path != "" {
-		kept := files[:0]
-		for _, f := range files {
-			if f.Path == path || f.OldPath == path {
-				kept = append(kept, f)
-			}
-		}
-		if len(kept) == 0 {
-			return readmodel.Diff{}, inputErr("path", fmt.Errorf("差分にないファイルです"))
-		}
-		files = kept
-	}
-	return readmodel.Diff{BaseOID: c.BaseOID, HeadOID: c.HeadOID, Files: readmodel.FromDiff(files)}, nil
+	return q.DiffRange(ctx, actor.UserTUI, DiffInput{Change: changeRef, Path: path})
 }
 
 // ErrFileTooLarge is why File does not read a file over its limit.

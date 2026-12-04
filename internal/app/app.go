@@ -39,6 +39,14 @@ type Git interface {
 	// FileSize and File read path in commit oid as git keeps it (the Markdown preview).
 	FileSize(ctx context.Context, oid, path string) (int64, error)
 	File(ctx context.Context, oid, path string, limit int) ([]byte, error)
+	// Log is base..head with the parents and the Yugao-Thread trailers of each commit.
+	Log(ctx context.Context, base, head string) ([]review.LogCommit, error)
+	IsAncestor(ctx context.Context, a, b string) (bool, error)
+	HasCommit(ctx context.Context, oid string) (bool, error)
+	// ResolveCommit is the whole oid of a commit named by a whole oid or its start.
+	ResolveCommit(ctx context.Context, rev string) (string, error)
+	// Subjects are the subjects of the commits the repository has (a gone one is left out).
+	Subjects(ctx context.Context, oids []string) (map[string]string, error)
 }
 
 // Store runs transactions on the local store. Update holds the write lock for all of fn,
@@ -79,6 +87,12 @@ type Tx interface {
 	OpenRound(changeID string) (review.Round, bool, error)
 	LastClosedRound(changeID string) (review.Round, bool, error)
 	UpdateRound(r review.Round) error
+
+	FixLinks(threadID string) ([]review.FixLink, error)
+	FixLinksOfChange(changeID string) ([]review.FixLink, error)
+	InsertFixLink(l review.FixLink) error // a link of the same thread and commit stays as it is
+	DeleteFixLink(threadID, oid string) error
+	SetFixLinkLost(threadID, oid string, lost bool) error
 }
 
 // InputError is an input that is wrong, with the name of its field ("title", "body",
