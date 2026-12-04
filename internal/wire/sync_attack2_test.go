@@ -126,7 +126,7 @@ func TestSyncAttackRefreshKeepsGitHubThreads(t *testing.T) {
 		{"agent", func() error { _, err := f.s.Review.Refresh(ctx, agent, f.change); return err }},
 	} {
 		if err := by.do(); err != nil {
-			t.Logf("%s refresh: %v", by.name, err)
+			t.Fatalf("%s refresh: %v", by.name, err)
 		}
 		if after := read(); after != before {
 			t.Errorf("GitHub thread moved by %s's Refresh: %+v -> %+v", by.name, before, after)
