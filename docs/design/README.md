@@ -26,6 +26,8 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [0105](adr/0105-anchor-and-outdated.md) | コードの位置は GitHub の review comment と同じ形にし、head が変わったら行を写して outdated を決める |
 | [0106](adr/0106-local-store.md) | レビューのデータはリポジトリごとに、git の共通ディレクトリの下の SQLite に置く |
 | [0107](adr/0107-markdown-preview-anchor.md) | Markdown のファイルのプレビューではブロックの単位でコメントし、元の行の範囲に写す |
+| [0108](adr/0108-pr-sync-ownership.md) | 受けたレビューは TUI が取り込み、GitHub が持ち主のものとローカルのものを分ける (提案) |
+| [0109](adr/0109-respond-and-merge-outbox.md) | 返信・解決・再依頼・merge も送り出しの操作で送り、承認の種類を足す (提案) |
 
 ## 仕様 (OpenSpec)
 
