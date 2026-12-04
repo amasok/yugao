@@ -147,7 +147,37 @@ func (s *Store) migrateWithin(ctx context.Context, wait time.Duration) (err erro
 			conn.Raw(func(any) error { return driver.ErrBadConn })
 		}
 	}()
-	return migrate(ctx, conn, migrations)
+	return migrateWith(ctx, conn, migrations, s.backup)
+}
+
+// BackupDir is the folder of the copies taken before a migration, next to the store.
+const BackupDir = "backups"
+
+// backup copies the store (VACUUM INTO, on another connection: a read, which the write
+// lock the migration holds does not stop) to backups/ before a migration moves a store
+// of version to a newer one (ADR 0106 の 6): a migration cannot be undone, and an older
+// yugao refuses the newer store. The copy is a file only the user can read.
+func (s *Store) backup(ctx context.Context, version int) error {
+	dir := filepath.Join(filepath.Dir(s.path), BackupDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
+		return fmt.Errorf("%s is not a folder", dir)
+	}
+	// VACUUM INTO writes into a file that is not there or empty: made first (CreateTemp
+	// makes it 0600 under a name of its own), so that the copy is never readable by others.
+	f, err := os.CreateTemp(dir, fmt.Sprintf("yugao-v%d-%s-*.db", version, time.Now().UTC().Format("20060102T150405Z")))
+	if err != nil {
+		return fmt.Errorf("the copy before migrating: %w", err)
+	}
+	name := f.Name()
+	f.Close()
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", name); err != nil {
+		os.Remove(name)
+		return fmt.Errorf("the copy before migrating: %w", err)
+	}
+	return nil
 }
 
 // migrator is what migrate needs of a *sql.DB or *sql.Conn.
@@ -169,6 +199,12 @@ func checkSchemaVersion(v int, migs []string) error {
 // migrate applies migs from the version the database records (PRAGMA user_version), one
 // transaction per migration.
 func migrate(ctx context.Context, db migrator, migs []string) error {
+	return migrateWith(ctx, db, migs, nil)
+}
+
+// migrateWith is migrate calling before (when not nil), under the write lock, once before
+// the first migration it applies to a store that has data (version above 0).
+func migrateWith(ctx context.Context, db migrator, migs []string, before func(ctx context.Context, version int) error) error {
 	var version int
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
@@ -197,6 +233,16 @@ func migrate(ctx context.Context, db migrator, migs []string) error {
 		}
 		if i == len(migs) {
 			return tx.Rollback()
+		}
+		if before != nil && i > 0 {
+			// Under the write lock: only the process that migrates copies, and the copy is
+			// of the version it migrates from.
+			err := before(ctx, i)
+			before = nil
+			if err != nil {
+				tx.Rollback()
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, migs[i]); err != nil {
 			tx.Rollback()

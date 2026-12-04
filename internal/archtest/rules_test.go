@@ -48,6 +48,9 @@ var layers = map[string]layer{
 	"internal/gitrepo": layerAdapter,
 	"internal/browser": layerAdapter,
 	"internal/config":  layerAdapter,
+	"internal/ghsync":  layerAdapter,
+
+	"internal/approvalkey": layerAdapter,
 
 	"internal/settings":  layerShared,
 	"internal/readmodel": layerShared,
@@ -74,6 +77,13 @@ var layers = map[string]layer{
 // github, gitrepo, config) reach the entry points through the use cases and the wiring.
 var entryAdapters = map[string]bool{
 	"internal/browser": true,
+}
+
+// adapterImports are the other adapters an adapter may import. The sender of the outbox
+// (ghsync) is the one adapter that drives two others: GitHub and git's push (ADR 0100:
+// only it calls GitHub's writing functions and gitrepo's push).
+var adapterImports = map[string][]string{
+	"internal/ghsync": {"internal/github", "internal/gitrepo"},
 }
 
 // external lists, for each external module, the packages that may import it directly

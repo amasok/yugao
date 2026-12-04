@@ -10,13 +10,16 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 |---|---|
 | `cmd/yugao` | エントリポイント。cobra のルートと `version`、CLI (`internal/cli`) を `internal/wire` でつなぐ |
 | `internal/domain/actor`・`review`・`anchor` | 書き手と `Can` の表 (ADR 0101)、変更・スレッド・コメント・ラウンドの決まりと上限、差分の位置の検証と、新しい head への写し (`anchor.Map`・`Follow`、ADR 0105)、修正コミットの trailer の読み方。ファイル・プロセス・乱数に触れない |
-| `internal/app` | ユースケース (`Review`) と読み取り (`Query`)。store・git・時計はここで定義したポート (ADR 0005) |
+| `internal/domain/outbox` | GitHub に送る操作 (`push_branch`・`create_pr`) の状態の移り方・承認の指紋 (`Fingerprint.Digest`)・送り直してよいか・PR の本文の印 (design.md 7 章、ADR 0100) |
+| `internal/app` | ユースケース (`Review`・PR を出す `Publish`) と読み取り (`Query`)。store・git・時計はここで定義したポート (ADR 0005) |
 | `internal/readmodel` | CLI の `--json` (と、のちの MCP・TUI) が出す型。文字列はすべて termsafe を通す (コードとパスは `termsafe.Visible`) |
 | `internal/cli` | エージェント向けの CLI (`review`・`thread`・`diff`)。書き手は常に `agent:cli` |
 | `internal/tui` | ユーザーの TUI (`yugao` / `yugao tui`、Bubble Tea v2)。一覧・概要・差分・スレッド・入力欄。書き手は常に `user:tui` で、書くのはユースケースを通してだけ。`data_version` を 1 秒ごとに見て、他のプロセスの書き込みを出す。`$EDITOR` は `cmd/yugao` が `tea.ExecProcess` で動かす (入り口は `os/exec` を使わない) |
 | `internal/mcpserver` | `yugao mcp` (stdio の MCP サーバー、go-sdk)。道具 10 個、書き手は `agent:mcp:<クライアントの名前>`。結果は readmodel の型を termsafe の JSON で 512 KiB まで、`get_diff` は 256 KiB ずつ `cursor` で。書き込みは 1 時間に 600 回まで |
-| `internal/wire` | gitrepo・store・時計からユースケースを組み立てる |
-| `internal/store` | ローカルの SQLite。置き場所はリポジトリごとの `<git の共通ディレクトリ>/yugao/yugao.db` で、開く前に種類・持ち主・権限を確かめる (`location.go`、ADR 0106)。マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`) |
+| `internal/ghsync` | `app.Publish` のポート `Remote` の実装。viewer・リポジトリの問い合わせ、push (`gitrepo`)、PR の作成と照合 (`github`)、GitHub の時計。adapter で `github` と `gitrepo` を import してよいのはここだけ |
+| `internal/approvalkey` | 承認に署名する鍵 (`$XDG_CONFIG_HOME/yugao/approval.key`、0600、リポジトリの外)。sbx の sandbox は `.git` を書けるので、DB に書き足された承認を送らないため (ADR 0100 の 7、design.md 7.5) |
+| `internal/wire` | gitrepo・store・ghsync・approvalkey・時計からユースケースを組み立てる |
+| `internal/store` | ローカルの SQLite。置き場所はリポジトリごとの `<git の共通ディレクトリ>/yugao/yugao.db` で、開く前に種類・持ち主・権限を確かめる (`location.go`、ADR 0106)。マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`)。移行の前に `backups/` へ写しを作る。送り出しのロック (`send.lock`) |
 | `internal/github` | GitHub の GraphQL クライアントの土台。トークンは api.github.com だけに送り、リダイレクトに従わない。`gh auth token` を借りる (`gh.go`)。入り口は import しない |
 | `internal/gitrepo` | git のコマンドを動かす (共通ディレクトリを `--git-dir` で、`GIT_DIR` などの環境変数を外して、30 秒と出力の上限つき)。差分の解析・ブランチと oid・merge-base・コミットの trailer (`Log`)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
 | `internal/browser` | URL (https だけ) をブラウザで開く |

@@ -218,7 +218,7 @@ func (p *Pulls) find(q Query) answer {
 	if match == nil {
 		match = []any{}
 	}
-	return p.data(map[string]any{"repository": map[string]any{"pullRequests": map[string]any{
+	return p.data(map[string]any{"repository": map[string]any{"id": p.repoID, "pullRequests": map[string]any{
 		"pageInfo": map[string]any{"hasPreviousPage": more}, "nodes": match}}})
 }
 

@@ -167,6 +167,9 @@ func importRule(from, imp string, std bool) string {
 	if fl == layerEntry && entryAdapters[to] {
 		return ""
 	}
+	if fl == layerAdapter && slices.Contains(adapterImports[from], to) {
+		return ""
+	}
 	if slices.Contains(allowed[fl], tl) {
 		return ""
 	}

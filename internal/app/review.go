@@ -593,6 +593,14 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 		if err != nil {
 			return err
 		}
+		// Not while something approved may still reach GitHub (aggregates.md, the change's 5).
+		s, err := readOps(tx, id)
+		if err != nil {
+			return err
+		}
+		if s.unfinished() {
+			return ErrUnfinished
+		}
 		if err := c.Close(r.now()); err != nil {
 			return err
 		}

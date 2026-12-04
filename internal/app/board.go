@@ -95,7 +95,9 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 			t.FixCommits = readmodel.FromFixLinks(v.links[th.ID], nil)
 			out.Threads = append(out.Threads, t)
 		}
-		return nil
+		out.PRURL = termsafe.String(c.PRURL)
+		out.Outbox, err = q.opsOf(tx, c.ID)
+		return err
 	})
 	return out, err
 }

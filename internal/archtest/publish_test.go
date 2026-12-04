@@ -1,0 +1,178 @@
+package archtest
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// The approval gate (ADR 0100, design.md 9 章): the entry points reach GitHub and git only
+// through the use cases; only the sender (internal/ghsync) calls GitHub's writing
+// functions and gitrepo's push; only the TUI approves.
+
+// The entry points import none of store, gitrepo, github and ghsync.
+func TestEntryPointsDoNotReachGitHub(t *testing.T) {
+	for _, p := range []string{"internal/store", "internal/gitrepo", "internal/github", "internal/ghsync", "internal/approvalkey"} {
+		if l, _ := layerOf(p); l != layerAdapter || entryAdapters[p] {
+			t.Errorf("%s: layer %q, entryAdapters %v: the entry points must not import it", p, l, entryAdapters[p])
+		}
+	}
+}
+
+// selectorRule forbids, in the production files that import pkg, the selectors named in
+// names, outside the packages in allowed.
+type selectorRule struct {
+	pkg     string // module-relative import path ("" for any file)
+	names   []string
+	allowed []string
+	why     string
+}
+
+var selectorRules = []selectorRule{
+	{pkg: "internal/github", names: []string{"CreatePullRequest", "Query"}, allowed: []string{"internal/github", "internal/ghsync"},
+		why: "only the sender (internal/ghsync) writes to GitHub"},
+	{pkg: "internal/gitrepo", names: []string{"Push", "SetUpstream"}, allowed: []string{"internal/gitrepo", "internal/ghsync"},
+		why: "only the sender (internal/ghsync) pushes"},
+	{pkg: "", names: []string{"Approve"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/outbox"},
+		why: "only the TUI approves (the user)"},
+}
+
+func TestOnlyTheSenderWritesAndOnlyTheTUIApproves(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad, err := selectorViolations(root, selectorRules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report(t, bad, "calls past the approval gate")
+}
+
+func selectorViolations(root string, rules []selectorRule) ([]string, error) {
+	var bad []string
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		if d.IsDir() {
+			name := d.Name()
+			if path != root && (strings.HasPrefix(name, ".") || name == "node_modules" || name == "testdata") ||
+				rel == "internal/testsupport" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		f, err := parser.ParseFile(fset, path, src, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		bad = append(bad, fileViolations(fset, f, filepath.ToSlash(filepath.Dir(rel)), rel, rules)...)
+		return nil
+	})
+	sort.Strings(bad)
+	return bad, err
+}
+
+func fileViolations(fset *token.FileSet, f *ast.File, dir, rel string, rules []selectorRule) []string {
+	imports := map[string]bool{}
+	names := map[string]string{} // the name a file uses for each import → its path
+	for _, imp := range f.Imports {
+		p, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		r, ok := moduleRel(p)
+		if !ok {
+			r = p
+		}
+		imports[r] = true
+		name := p[strings.LastIndex(p, "/")+1:]
+		if imp.Name != nil {
+			name = imp.Name.Name
+		}
+		names[name] = r
+	}
+	var bad []string
+	for _, r := range rules {
+		if (r.pkg != "" && !imports[r.pkg]) || inAny(dir, r.allowed) {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if s, ok := n.(*ast.SelectorExpr); ok {
+				// A name of another imported package (app.Query) is not the method.
+				if x, ok := s.X.(*ast.Ident); ok {
+					if p, isImport := names[x.Name]; isImport && p != r.pkg {
+						return true
+					}
+				}
+				for _, name := range r.names {
+					if s.Sel.Name == name {
+						bad = append(bad, rel+":"+strconv.Itoa(fset.Position(s.Pos()).Line)+": "+name+": "+r.why)
+					}
+				}
+			}
+			return true
+		})
+	}
+	return bad
+}
+
+func inAny(dir string, pkgs []string) bool {
+	for _, p := range pkgs {
+		if dir == p || strings.HasPrefix(dir, p+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// The check finds what it should, on made-up files.
+func TestSelectorRulesCatchViolations(t *testing.T) {
+	for _, tc := range []struct {
+		name, dir, src string
+		want           int
+	}{
+		{"cli approves", "internal/cli", `package cli
+func f(p interface{ Approve() }) { p.Approve() }`, 1},
+		{"tui approves", "internal/tui", `package tui
+func f(p interface{ Approve() }) { p.Approve() }`, 0},
+		{"wire pushes", "internal/wire", `package wire
+import "github.com/amasok/yugao/internal/gitrepo"
+func f(r *gitrepo.Repo) { r.Push(nil, "", "", ""); gitrepo.Push(nil, "", "", "", "") }`, 2},
+		{"wire creates", "internal/wire", `package wire
+import gh "github.com/amasok/yugao/internal/github"
+func f(c *gh.Client) { c.CreatePullRequest(nil, gh.NewPullRequest{}) }`, 1},
+		{"ghsync pushes and creates", "internal/ghsync", `package ghsync
+import ("github.com/amasok/yugao/internal/gitrepo"; "github.com/amasok/yugao/internal/github")
+func f(r *gitrepo.Repo, c *github.Client) { r.Push(nil, "", "", ""); c.CreatePullRequest(nil, github.NewPullRequest{}) }`, 0},
+		{"push without gitrepo", "internal/tui", `package tui
+func f(s interface{ Push() }) { s.Push() }`, 0},
+	} {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, "x.go", tc.src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(fileViolations(fset, f, tc.dir, tc.dir+"/x.go", selectorRules)); got != tc.want {
+			t.Errorf("%s: %d violations, want %d", tc.name, got, tc.want)
+		}
+	}
+}

@@ -17,10 +17,11 @@ import (
 type inputKind int
 
 const (
-	inLine  inputKind = iota // a new thread on lines of the diff
-	inWhole                  // a new thread on the whole change
-	inReply                  // a reply to a thread
-	inEdit                   // a draft's new body
+	inLine        inputKind = iota // a new thread on lines of the diff
+	inWhole                        // a new thread on the whole change
+	inReply                        // a reply to a thread
+	inEdit                         // a draft's new body
+	inDescription                  // the change's title and description (the confirmation screen's e)
 )
 
 // inputState is the comment being written: a textarea on the lower half of the screen
@@ -32,6 +33,7 @@ type inputState struct {
 	comment string // inEdit: the draft
 	thread  string // inReply: the thread
 	target  app.CommentInput
+	change  string // inDescription: the change
 	ta      textarea.Model
 	asking  bool // "書きかけを捨てますか" is shown
 	quit    bool // asking before quitting the TUI
@@ -245,6 +247,9 @@ func (m *Model) inputKey(k tea.KeyPressMsg) tea.Cmd {
 func (m *Model) save() tea.Cmd {
 	in := m.input
 	body := in.body()
+	if in.kind == inDescription {
+		return m.saveDescription(body)
+	}
 	if err := review.ValidateCommentBody(body); err != nil {
 		m.setErr(err)
 		return nil
@@ -280,6 +285,10 @@ type editorDoneMsg struct {
 // maxEditorBytes is how much of the editor's file is read back: one byte over the
 // body's limit, so that a longer one is refused on saving and not cut quietly.
 const maxEditorBytes = review.MaxCommentBytes + 1
+
+// maxDescriptionEditorBytes is the same for the title (256 characters of up to 4 bytes),
+// the blank line and the description.
+const maxDescriptionEditorBytes = 4*review.MaxTitleRunes + 2 + review.MaxDescriptionBytes + 1
 
 // openEditor writes the input to a file only the user can read, in a directory only the
 // user can open, and opens it in $EDITOR.
@@ -329,14 +338,22 @@ func (m *Model) editorDone(msg editorDoneMsg) tea.Cmd {
 		return nil
 	}
 	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxEditorBytes))
+	limit := maxEditorBytes
+	if in.kind == inDescription {
+		limit = maxDescriptionEditorBytes
+	}
+	b, err := io.ReadAll(io.LimitReader(f, int64(limit)))
 	if err != nil {
 		m.setErr(err)
 		return nil
 	}
-	if len(b) >= maxEditorBytes {
+	if len(b) >= limit {
 		// Too long: keep what was there, rather than a cut text that might then fit.
-		m.setErr(review.ValidateCommentBody(string(b)))
+		if in.kind == inDescription {
+			m.setErr(review.ErrDescription)
+		} else {
+			m.setErr(review.ValidateCommentBody(string(b)))
+		}
 		return in.ta.Focus()
 	}
 	in.setText(termsafe.String(string(b)))

@@ -8,6 +8,9 @@ import "io/fs"
 // folder is under the user's own repository).
 func ownedByMe(fs.FileInfo) bool { return true }
 
+// noFollow is nothing on Windows (the file is checked with Lstat first).
+const noFollow = 0
+
 // checkPerms is false on Windows, where the mode's permission bits say nothing of who may
 // write.
 const checkPerms = false

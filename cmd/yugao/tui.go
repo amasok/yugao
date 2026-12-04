@@ -49,6 +49,7 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	return tui.Run(ctx, tui.Options{
 		Review:      s.Review,
 		Query:       s.Query,
+		Publish:     s.Publish,
 		DataVersion: s.DataVersion,
 		RunEditor:   runEditor,
 		Theme:       theme,

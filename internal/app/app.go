@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
@@ -86,8 +87,16 @@ type Tx interface {
 	InsertRound(r review.Round) error
 	OpenRound(changeID string) (review.Round, bool, error)
 	LastClosedRound(changeID string) (review.Round, bool, error)
+	LastRequestedRound(changeID string) (review.Round, bool, error)
 	UpdateRound(r review.Round) error
 
+	InsertOp(o outbox.Op) error
+	UpdateOp(o outbox.Op) error // the state, verify, tries, first sent and result
+	Op(id string) (outbox.Op, error)
+	OpsOfChange(changeID string) ([]outbox.Op, error)
+	OpsOfApproval(approvalID string) ([]outbox.Op, error)
+	OpsInState(states ...outbox.State) ([]outbox.Op, error)
+	SetPublished(changeID string, number int, nodeID, url string, now time.Time) error
 	FixLinks(threadID string) ([]review.FixLink, error)
 	FixLinksOfChange(changeID string) ([]review.FixLink, error)
 	InsertFixLink(l review.FixLink) error // a link of the same thread and commit stays as it is
