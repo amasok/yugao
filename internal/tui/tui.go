@@ -16,6 +16,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -38,6 +39,10 @@ type Options struct {
 	TempDir string
 	// Now is the clock for "5 分前" (nil: time.Now).
 	Now func() time.Time
+	// Theme is the style Markdown is drawn with (ui.theme).
+	Theme mdrender.Theme
+	// Markdown draws the Markdown (nil: a new one).
+	Markdown *mdrender.Renderer
 }
 
 // screen is one of the TUI's screens.
@@ -50,6 +55,7 @@ const (
 	scrFiles
 	scrThreads
 	scrThread
+	scrPreview
 )
 
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
@@ -83,6 +89,10 @@ type Model struct {
 	threadID string
 	threadOf int // the thread screen's scroll
 	ovOff    int // the overview's scroll
+	prev     *previewState
+
+	mdr *mdrender.Renderer
+	md  mdState
 
 	input   *inputState
 	confirm *confirmState
@@ -109,8 +119,12 @@ func New(ctx context.Context, opt Options) *Model {
 	if opt.Poll == 0 {
 		opt.Poll = time.Second
 	}
+	mdr := opt.Markdown
+	if mdr == nil {
+		mdr = mdrender.New()
+	}
 	return &Model{opt: opt, ctx: ctx, width: 80, height: 24, stack: []screen{scrList},
-		lastTurn: map[string]string{}, tookBack: map[string]bool{}, diffv: diffState{anchor: -1}}
+		lastTurn: map[string]string{}, tookBack: map[string]bool{}, diffv: diffState{anchor: -1}, mdr: mdr}
 }
 
 // Run runs the TUI on the terminal until the user quits.
@@ -245,6 +259,7 @@ func (m *Model) open(id string) tea.Cmd {
 		m.ov, m.commits, m.diff, m.stats, m.gitKey, m.gitBusy, m.gitErr = nil, nil, nil, nil, "", "", ""
 		m.diffv = diffState{anchor: -1}
 		m.ovOff = 0
+		m.prev = nil
 	}
 	m.changeID = id
 	m.push(scrOverview)
@@ -255,9 +270,24 @@ func (m *Model) setStatus(s string) { m.status, m.isErr = s, false }
 
 func (m *Model) setErr(err error) { m.status, m.isErr = termsafe.String(err.Error()), true }
 
-// Update handles a message.
+// Update handles a message, then starts drawing the Markdown the screen wants.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	_, cmd := m.update(msg)
+	if md := m.mdCmd(); md != nil {
+		cmd = tea.Batch(cmd, md)
+	}
+	return m, cmd
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case mdDoneMsg:
+		return m, m.mdDone(msg)
+	case mdRetryMsg:
+		m.md.busy = false
+		return m, nil
+	case previewMsg:
+		return m, m.gotPreview(msg)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		if m.input != nil {
@@ -317,7 +347,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.stats[i] = [2]int{add, del}
 		}
 		m.diffv.clamp(m)
-		return m, nil
+		return m, m.previewHeadMoved()
 	case tickMsg:
 		return m, m.readDV()
 	case dvMsg:
@@ -356,7 +386,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case editorDoneMsg:
 		return m, m.editorDone(msg)
 	case tea.PasteMsg:
-		if m.input != nil {
+		if m.input != nil && !m.input.preview {
 			msg.Content = termsafe.String(msg.Content)
 			return m, m.input.update(msg)
 		}
@@ -429,6 +459,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.threadsKey(s)
 	case scrThread:
 		return m.threadKey(s)
+	case scrPreview:
+		return m.previewKey(s)
 	}
 	return nil
 }

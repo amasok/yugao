@@ -95,7 +95,7 @@ func (m *Model) threadKeys(th *readmodel.Thread) string {
 	default:
 		s += "  x 解決"
 	}
-	return s + "  j/k スクロール  q 戻る"
+	return s + "  m 整形 / 生  j/k スクロール  q 戻る"
 }
 
 // codeLines are the lines of the diff a thread points at, with two lines before them.
@@ -168,7 +168,7 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 	}
 	for _, c := range th.Comments {
 		out = append(out, " "+cut(commentHead(c), w-2))
-		out = append(out, wrap(c.Body, "   ", w-1)...)
+		out = append(out, m.mdLines(c.Body, "   ", w-1, m.rawMD(scrThread))...)
 	}
 	for _, fc := range th.FixCommits {
 		line := " 修正コミット: " + shortOID(fc.OID) + " " + fc.Subject + " (" + fc.Source + ")"
@@ -241,6 +241,9 @@ func (m *Model) threadKey(s string) tea.Cmd {
 		return nil
 	case "k", "up":
 		m.threadOf = max(m.threadOf-1, 0)
+		return nil
+	case "m":
+		m.toggleRaw(scrThread)
 		return nil
 	}
 	if th == nil {

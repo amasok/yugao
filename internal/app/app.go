@@ -36,6 +36,9 @@ type Git interface {
 	Identity(ctx context.Context, remote string) (owner, name string)
 	Diff(ctx context.Context, base, head string) ([]anchor.File, error)
 	Commits(ctx context.Context, base, head string) ([]review.Commit, error)
+	// FileSize and File read path in commit oid as git keeps it (the Markdown preview).
+	FileSize(ctx context.Context, oid, path string) (int64, error)
+	File(ctx context.Context, oid, path string, limit int) ([]byte, error)
 	// Log is base..head with the parents and the Yugao-Thread trailers of each commit.
 	Log(ctx context.Context, base, head string) ([]review.LogCommit, error)
 	IsAncestor(ctx context.Context, a, b string) (bool, error)
