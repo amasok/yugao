@@ -125,3 +125,19 @@ func TestResponseStepsOnScreen(t *testing.T) {
 	r.key("[")
 	r.waitFor("1/2")
 }
+
+// Marking a thread seen is a write that tells nothing; when it ends after another key, it
+// keeps what that key showed (#22: ] at the end, then the seen mark of the step before).
+func TestSilentWriteKeepsStatus(t *testing.T) {
+	m := New(context.Background(), Options{Poll: -1})
+	m.setStatus("ここが端です")
+	m.Update(doneMsg{})
+	if m.status != "ここが端です" || m.isErr {
+		t.Errorf("status = %q (err %v), want the edge kept", m.status, m.isErr)
+	}
+	// A write that tells something still shows it.
+	m.Update(doneMsg{status: "閉じました"})
+	if m.status != "閉じました" {
+		t.Errorf("status = %q, want the write's", m.status)
+	}
+}

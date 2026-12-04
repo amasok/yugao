@@ -443,7 +443,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setErr(msg.err)
 			return m, nil
 		}
-		m.setStatus(msg.status)
+		// A write that tells nothing (marking a thread seen) ends behind the user's back:
+		// it keeps what a key pressed meanwhile showed ("ここが端です", #22).
+		if msg.status != "" {
+			m.setStatus(msg.status)
+		}
 		if msg.after != nil {
 			msg.after(m)
 		}
