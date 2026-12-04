@@ -30,3 +30,31 @@ claude mcp add yugao -- yugao mcp     # Claude Code の例
 ## PR を出すこと
 
 PR を出す道具はありません。push と PR の作成は、ユーザーが TUI で承認したときだけです ([github.md](github.md))。
+
+## Docker Sandboxes (sbx) の中の Claude Code から使う
+
+[Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`) の sandbox の中のエージェントからも使えます。yugao は sandbox の中には入れず、**ホストで動かして、sandbox の MCP gateway 越しに見せます** (`sbx mcp add --command` で登録した stdio のサーバーは、ホストで動きます)。
+
+```sh
+# 1. ホストで登録する (コマンドは絶対パスで。--dir はレビューするリポジトリ)
+sbx mcp add yugao --command "$(command -v yugao)" --args mcp --dir ~/src/myrepo
+
+# 2. sandbox を作るときに入れる
+sbx run claude --static-mcp yugao ~/src/myrepo
+
+#    動いている sandbox には、あとから入れられる
+sbx mcp load yugao --sandbox <sandbox の名前>
+```
+
+- TUI (`yugao`) も、ホストの端末で同じリポジトリを開きます。レビューの store はリポジトリの `.git/yugao/yugao.db` の 1 つだけで、ホストの MCP サーバーと TUI が使います。
+- GitHub のトークンは sandbox に入りません。PR を出すのはホストの TUI で、`gh auth token` をホストで借ります。
+- MCP の書き手の名前 (`agent:mcp:<クライアントの名前>`) は、sandbox の中のクライアントの名前です。
+
+### 注意
+
+- **sandbox の中で yugao を動かさないでください。** 中に別の版の yugao を入れて `.git/yugao/yugao.db` をマウント越しに開くと、新しい方が store の形を進めて、ホストの yugao で開けなくなります。ホストと VM から同じ SQLite のファイルに書くと、ファイルのロックが VM の境目を越えて効く保証もありません。
+- **sandbox の中で別の worktree やブランチで作業するときは、head を渡してください** (`start_review` の `head`、`get_review` などの `change`)。yugao の MCP サーバーは `--dir` のリポジトリで動くので、「今のブランチ」はホストの `--dir` の作業ツリーのブランチです。
+- sandbox はリポジトリ全体 (`.git` を含む) を書けます。yugao はそれを前提に、次のことで守ります ([github.md](github.md#sandbox-の中のエージェントから守ること))。
+  - 承認には、ホストだけが持つ鍵 (`$XDG_CONFIG_HOME/yugao/approval.key`、リポジトリの外) の署名を付け、送る前に確かめます。`.git/yugao/yugao.db` に承認を書き足されても送りません。
+  - 確認の画面に「push のときに動くもの」(フックと git の設定) を出し、承認のあとに変わったら送りません。承認の前に、リポジトリの中のもの (`⚠ リポジトリの中`) を確かめてください。
+- `XDG_CONFIG_HOME` をリポジトリの中にしないでください (yugao は、リポジトリの中の鍵を使いません)。

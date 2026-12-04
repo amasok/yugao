@@ -28,6 +28,8 @@ GitHub の PR レビューを、まずローカルで行うツールです。エ
    claude mcp add yugao -- yugao mcp
    ```
 
+   Docker Sandboxes (sbx) の中のエージェントから使うときは、yugao をホストで動かして MCP gateway 越しに見せます ([docs/mcp.md](docs/mcp.md#docker-sandboxes-sbx-の中の-claude-code-から使う))。
+
 4. エージェントにブランチで作業させ、レビューを始めてもらう
 
    ```sh
