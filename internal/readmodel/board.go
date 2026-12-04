@@ -24,7 +24,8 @@ type BoardItem struct {
 
 // Overview is one change with its description, the agent's last summary and its threads
 // (the TUI's overview). The commits and files come from git apart from this, so that
-// reading it again on every other process's write runs no git.
+// reading it again on every other process's write runs no git: so the threads' fix
+// commits come without their subjects.
 type Overview struct {
 	BoardItem
 	Body             string   `json:"body"`

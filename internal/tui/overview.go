@@ -33,10 +33,10 @@ func (m *Model) overviewKeys() string {
 		return "d 差分  t スレッド一覧  o PR をブラウザで開く  j/k スクロール  q 戻る"
 	}
 	if ov == nil || ov.State != "open" {
-		return "d 差分  t スレッド一覧  j/k スクロール  q 戻る"
+		return "d 差分  t スレッド一覧  m 整形 / 生  j/k スクロール  q 戻る"
 	}
 	if ov.Turn == "agent" {
-		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す  X 閉じる  j/k スクロール  q 戻る"
+		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
 	}
 	s := "d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す"
 	if ov.Drafts > 0 {
@@ -50,7 +50,7 @@ func (m *Model) overviewKeys() string {
 			s += "  P PR を出す"
 		}
 	}
-	return s + "  X 閉じる  j/k スクロール  q 戻る"
+	return s + "  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
 }
 
 // unfinishedOutbox reports whether the latest approval has an operation not finished.
@@ -104,15 +104,17 @@ func (m *Model) overviewLines(w int) []string {
 	ov := m.ov
 	var body []string
 	body = append(body, spread(" "+ov.Title, whoMade(ov.BoardItem), w-1))
+	raw := m.rawMD(scrOverview)
 	if ov.Body != "" {
-		lines := wrap(ov.Body, "   ", w)
+		lines := m.mdLines(ov.Body, "   ", w, raw)
 		if len(lines) > 6 {
 			lines = append(lines[:6], "   …")
 		}
 		body = append(body, lines...)
 	}
 	if ov.LastRoundMessage != "" {
-		lines := wrap("◆ エージェントのまとめ (ラウンド "+itoa(ov.LastRound)+"): "+ov.LastRoundMessage, " ", w)
+		body = append(body, " ◆ エージェントのまとめ (ラウンド "+itoa(ov.LastRound)+"):")
+		lines := m.mdLines(ov.LastRoundMessage, "   ", w, raw)
 		if len(lines) > 4 {
 			lines = append(lines[:4], "   …")
 		}
@@ -126,12 +128,21 @@ func (m *Model) overviewLines(w int) []string {
 		body = append(body, " コミットと差分を読み込み中…")
 	}
 	body = append(body, rule("コミット ("+itoa(len(m.commits))+")", w))
+	fixes := m.fixedBy()
 	for i, c := range m.commits {
 		if i == 8 && len(m.commits) > 9 {
 			body = append(body, stDim.Render("   … ほか "+itoa(len(m.commits)-8)+" 件"))
 			break
 		}
-		body = append(body, cut("   "+shortOID(c.OID)+"  "+c.Subject, w))
+		line := "   " + shortOID(c.OID) + "  " + c.Subject
+		// A fix commit points at its threads (design.md 3.2).
+		if ths := fixes[c.OID]; len(ths) > 0 {
+			line = fit(line, max(w/2, 20)) + "  → " + short(ths[0].ID) + " " + firstLine(ths[0])
+			if len(ths) > 1 {
+				line += " ほか " + itoa(len(ths)-1)
+			}
+		}
+		body = append(body, cut(line, w))
 	}
 
 	var files, threads []string
@@ -152,7 +163,7 @@ func (m *Model) overviewLines(w int) []string {
 		if th.State != "resolved" && !onlyDrafts(th) {
 			unresolved++
 		}
-		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+stateWord(th))
+		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(th))
 	}
 	ftitle := "ファイル (" + itoa(nfiles) + ")"
 	ttitle := "スレッド (未解決 " + itoa(unresolved) + " / 全 " + itoa(len(ov.Threads)) + ")"
@@ -211,6 +222,9 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	case "k", "up":
 		m.ovOff = max(m.ovOff-1, 0)
 		return nil
+	case "m":
+		m.toggleRaw(scrOverview)
+		return nil
 	}
 	ov := m.ov
 	if ov == nil {
@@ -222,7 +236,7 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	switch s {
 	case "d":
 		m.push(scrDiff)
-		return m.loadGit(false)
+		return tea.Batch(m.loadGit(false), m.loadRange(false))
 	case "t":
 		m.threads = 0
 		m.push(scrThreads)

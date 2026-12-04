@@ -197,6 +197,31 @@ func stateWord(th readmodel.Thread) string {
 	return th.State
 }
 
+// isOutdated reports whether a line thread has no place on the head.
+func isOutdated(th readmodel.Thread) bool {
+	return th.Anchor != nil && (th.Anchor.Outdated || th.Anchor.Current == nil)
+}
+
+// threadState is a thread's state in words, marked when it is outdated.
+func threadState(th readmodel.Thread) string {
+	if isOutdated(th) {
+		return "outdated ・ " + stateWord(th)
+	}
+	return stateWord(th)
+}
+
+// fixLine is a fix commit in words.
+func fixLine(fc readmodel.FixCommit) string {
+	s := "修正コミット: " + shortOID(fc.OID)
+	if fc.Subject != "" {
+		s += " " + fc.Subject
+	}
+	if fc.Lost {
+		s += " (見つからない)"
+	}
+	return s
+}
+
 // threadMark is the mark of a thread in a list.
 func threadMark(th readmodel.Thread) string {
 	switch {
@@ -367,6 +392,8 @@ func (m *Model) render() string {
 		return m.renderThreads()
 	case scrThread:
 		return m.renderThread()
+	case scrPreview:
+		return m.renderPreview()
 	case scrPublish:
 		return m.renderPublish()
 	}
@@ -382,24 +409,31 @@ func helpLines(s screen) []string {
 		lines = []string{" 一覧       j/k 動く  enter 開く  / 絞り込み"}
 	case scrOverview:
 		lines = []string{
-			" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  j/k スクロール",
+			" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
 			"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く",
 		}
 	case scrPublish:
-		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  d 未レビューの差分  j/k スクロール  esc やめる"}
+		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  d 未レビューの差分  m 本文の整形 / 生  j/k スクロール  esc やめる"}
 	case scrDiff:
 		lines = []string{
 			" 差分       j/k 行  ctrl+d/ctrl+u 半画面  g/G 先頭/末尾  n/N ファイル  ]/[ スレッド",
 			"            V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く",
-			"            f ファイル一覧  z スレッドを畳む  esc 範囲をやめる",
+			"            f ファイル一覧  z スレッドを畳む  esc 範囲をやめる  p Markdown のプレビュー (.md のとき)",
+			"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)",
 		}
 	case scrFiles:
 		lines = []string{" ファイル   j/k 動く  enter そのファイルの差分へ"}
 	case scrThreads:
 		lines = []string{" スレッド   j/k 動く  enter 開く"}
 	case scrThread:
-		lines = []string{" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  j/k スクロール"}
+		lines = []string{" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  j/k スクロール"}
+	case scrPreview:
+		lines = []string{
+			" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  g/G 先頭/末尾  ]/[ スレッド  enter スレッド",
+			"            c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る",
+			"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
+		}
 	}
-	lines = append(lines, " 入力欄     ctrl+s 保存  ctrl+e $EDITOR  esc やめる")
+	lines = append(lines, " 入力欄     ctrl+s 保存  ctrl+e $EDITOR  ctrl+p 整形の確認 / 入力に戻る  esc やめる")
 	return append(common, lines...)
 }

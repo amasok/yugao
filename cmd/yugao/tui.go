@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/tui"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -31,10 +32,15 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
 		return errors.New("TUI は端末で開いてください。エージェントからは yugao review・yugao thread・yugao diff (または yugao mcp) を使います")
 	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
 	dir, err := os.Getwd()
 	if err != nil {
 		return err
 	}
+	theme := tui.ThemeFor(cfg.UI.Theme) // before the TUI takes the terminal
 	s, err := wire.Open(ctx, dir)
 	if err != nil {
 		return err
@@ -46,6 +52,7 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 		Publish:     s.Publish,
 		DataVersion: s.DataVersion,
 		RunEditor:   runEditor,
+		Theme:       theme,
 	})
 }
 

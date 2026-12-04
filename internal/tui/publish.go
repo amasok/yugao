@@ -131,7 +131,7 @@ func (m *Model) publishKeys() string {
 	if m.pub.pv.Unreviewed > 0 {
 		s += "  d 未レビューの差分"
 	}
-	return s + "  j/k スクロール  esc やめる"
+	return s + "  m 整形 / 生  j/k スクロール  esc やめる"
 }
 
 func (m *Model) publishLines(w int) []string {
@@ -179,7 +179,8 @@ func (m *Model) publishLines(w int) []string {
 	if strings.TrimSpace(pv.Body) == "" {
 		out = append(out, stDim.Render("   (本文なし)"))
 	} else {
-		out = append(out, wrap(pv.Body, "   ", w)...)
+		// Drawn as GitHub will show it, or raw with m: what is approved is the raw text.
+		out = append(out, m.mdLines(pv.Body, "   ", w, m.rawMD(scrPublish))...)
 	}
 	var notes []string
 	if pv.Unresolved > 0 {
@@ -311,6 +312,8 @@ func (m *Model) publishKey(s string) tea.Cmd {
 		ps.off = max(ps.off-m.room(m.publishKeys())/2, 0)
 	case "D":
 		ps.draft = !ps.draft
+	case "m":
+		m.toggleRaw(scrPublish)
 	case "d":
 		if ps.pv.Unreviewed == 0 && !ps.showDiff {
 			m.setStatus("レビューしていないコミットはありません")

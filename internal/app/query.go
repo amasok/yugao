@@ -261,3 +261,45 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 func (q *Query) Diff(ctx context.Context, changeRef, path string) (readmodel.Diff, error) {
 	return q.DiffRange(ctx, actor.UserTUI, DiffInput{Change: changeRef, Path: path})
 }
+
+// ErrFileTooLarge is why File does not read a file over its limit.
+var ErrFileTooLarge = errors.New("ファイルが大きすぎます")
+
+// FileContent is a file of a change's head, as git keeps it: not terminal-safe (the
+// Markdown preview cleans it as it splits it).
+type FileContent struct {
+	HeadOID string
+	Data    []byte
+}
+
+// File is path in the head of a change (for the Markdown preview), when it is at most limit
+// bytes: its size is read first (git cat-file -s), and a larger file is ErrFileTooLarge.
+func (q *Query) File(ctx context.Context, changeRef, path string, limit int) (FileContent, error) {
+	id, err := q.changeID(ctx, changeRef)
+	if err != nil {
+		return FileContent{}, err
+	}
+	var c review.Change
+	if err := q.store.View(ctx, func(tx Tx) error {
+		var err error
+		c, err = tx.Change(id)
+		return err
+	}); err != nil {
+		return FileContent{}, err
+	}
+	n, err := q.git.FileSize(ctx, c.HeadOID, path)
+	if err != nil {
+		return FileContent{}, err
+	}
+	if n > int64(limit) {
+		return FileContent{}, ErrFileTooLarge
+	}
+	data, err := q.git.File(ctx, c.HeadOID, path, limit)
+	if err != nil {
+		return FileContent{}, err
+	}
+	if len(data) > limit {
+		return FileContent{}, ErrFileTooLarge
+	}
+	return FileContent{HeadOID: c.HeadOID, Data: data}, nil
+}

@@ -16,6 +16,8 @@ GitHub の PR レビューを、まずローカルで行うツールです。エ
    go install github.com/amasok/yugao/cmd/yugao@latest
    ```
 
+   ほかの入れ方 (リリースのバイナリなど) は [docs/install.md](docs/install.md) にあります。
+
 2. PR を出すなら、`gh` でログインしておく (yugao は `gh auth token` のトークンを借ります)
 
    ```sh

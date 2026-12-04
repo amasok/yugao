@@ -127,13 +127,27 @@ func (d *Doc) Source(i int) string {
 	return s
 }
 
+// Raw is the lines of block i as the file has them (through termsafe, without the \n): what
+// the preview shows when it shows the raw Markdown.
+func (d *Doc) Raw(i int) []string {
+	b := d.Blocks[i]
+	return d.lines[b.StartLine-1 : b.EndLine]
+}
+
+// Lines is how many lines the file has.
+func (d *Doc) Lines() int { return len(d.lines) }
+
 // defsFor is the definitions whose label s mentions as [label], after a blank line. It reads
 // s once (each [ up to the next bracket), so its time does not grow with the number of
-// definitions. A block too large to draw gets none: it is shown raw anyway.
+// definitions. A block too large to draw gets none: it is shown raw anyway. What is added
+// stops where the block and its definitions would pass MaxBodyBytes, so that no block's
+// source grows past what is drawn (a file of many long definitions that every block
+// mentions would otherwise make each block's source as large as all of them).
 func (d *Doc) defsFor(s string) string {
 	if len(d.defs) == 0 || len(s) > MaxBodyBytes {
 		return ""
 	}
+	room := MaxBodyBytes - len(s) - 1 // the blank line before them
 	var b strings.Builder
 	seen := map[string]bool{}
 	for i := strings.IndexByte(s, '['); i >= 0; {
@@ -146,6 +160,9 @@ func (d *Doc) defsFor(s string) string {
 			label := normalizeLabel(rest[:j])
 			if text, ok := d.defs[label]; ok && !seen[label] {
 				seen[label] = true
+				if b.Len()+len(text) > room {
+					break
+				}
 				b.WriteString(text)
 			}
 		}

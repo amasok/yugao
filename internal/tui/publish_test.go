@@ -115,6 +115,30 @@ func TestPublishFlow(t *testing.T) {
 	r.waitFor("✓ PR #1")
 }
 
+// The confirmation screen draws the description as GitHub will, and m shows the raw text
+// that is approved.
+func TestPublishBodyMarkdown(t *testing.T) {
+	f := newPubFixture(t)
+	body := "- a\n- b\n\n[見える文字](https://evil.example/x)"
+	if _, err := f.other.Review.UpdateDescription(context.Background(), agent, f.change, nil, &body); err != nil {
+		t.Fatal(err)
+	}
+	r := start(t, f.options())
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("P PR を出す")
+	r.key("P")
+	r.waitFor("PR を出す ─ octo/hello")
+	r.waitFor("m 整形 / 生")
+	r.waitFor("• a")
+	r.waitFor("見える文字 ⟨https://evil.example/x⟩")
+	r.key("m")
+	r.waitFor("[見える文字](https://evil.example/x)")
+	if strings.Contains(r.screen(), "• a") {
+		t.Fatalf("still drawn after m:\n%s", r.screen())
+	}
+}
+
 func TestPublishDraftKey(t *testing.T) {
 	f := newPubFixture(t)
 	r := start(t, f.options())

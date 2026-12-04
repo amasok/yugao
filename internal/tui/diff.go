@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -82,10 +83,11 @@ func (d *diffState) find(id rowID) int {
 }
 
 func (d *diffState) clamp(m *Model) {
-	if m.diff == nil {
+	sd := m.shown()
+	if sd == nil {
 		return
 	}
-	d.file = max(min(d.file, len(m.diff.Files)-1), 0)
+	d.file = max(min(d.file, len(sd.Files)-1), 0)
 	d.build(m)
 	d.cursor = max(min(d.cursor, len(d.rows)-1), 0)
 	if d.anchor >= len(d.rows) {
@@ -93,12 +95,14 @@ func (d *diffState) clamp(m *Model) {
 	}
 }
 
-// file is the file on the screen (nil before the diff is read or when it has none).
+// file is the file on the screen, in the range it shows (nil before the diff is read or
+// when it has none).
 func (m *Model) diffFile() *readmodel.DiffFile {
-	if m.diff == nil || len(m.diff.Files) == 0 {
+	sd := m.shown()
+	if sd == nil || len(sd.Files) == 0 {
 		return nil
 	}
-	return &m.diff.Files[max(min(m.diffv.file, len(m.diff.Files)-1), 0)]
+	return &sd.Files[max(min(m.diffv.file, len(sd.Files)-1), 0)]
 }
 
 // hasVisibleMark reports whether f's path or code shows a direction control.
@@ -137,7 +141,8 @@ func (d *diffState) build(m *Model) {
 		return
 	}
 	w := max(m.width, 20)
-	key := fmt.Sprintf("%p/%d/%d/%v/%v/%d", m.diff, d.file, m.ovGen, d.fold, d.open[f.Path], w)
+	sd := m.shown()
+	key := fmt.Sprintf("%p/%s/%d/%d/%v/%v/%d", sd, m.rng.mode, d.file, m.ovGen, d.fold, d.open[fileKey(f)], w)
 	if key == d.key {
 		return
 	}
@@ -145,16 +150,16 @@ func (d *diffState) build(m *Model) {
 	// The cursor and the range's start stay on the same line when the rows are made
 	// again (a thread added above them, z, a new width), not on the same row number.
 	var cur, anc rowID
-	keep := d.rowsPath == f.Path && d.cursor < len(d.rows)
+	keep := d.rowsPath == fileKey(f) && d.cursor < len(d.rows)
 	if keep {
 		cur = idOf(d.rows[d.cursor])
 		if d.anchor >= 0 && d.anchor < len(d.rows) {
 			anc = idOf(d.rows[d.anchor])
 		}
 	}
-	sameDiff := d.rowsDiff == m.diff
+	sameDiff := d.rowsDiff == sd
 	defer func() {
-		d.rowsPath, d.rowsDiff = f.Path, m.diff
+		d.rowsPath, d.rowsDiff = fileKey(f), sd
 		if !keep {
 			// Another file: a range on the file before means nothing here.
 			if d.anchor >= 0 {
@@ -179,7 +184,9 @@ func (d *diffState) build(m *Model) {
 	}()
 	d.rows = nil
 	var ths []readmodel.Thread
-	if m.ov != nil {
+	// The fix commits' diff has the lines of each commit, not the head's: no thread is
+	// at its lines.
+	if m.ov != nil && m.rng.mode != app.RangeThread {
 		for _, th := range m.ov.Threads {
 			if th.Anchor != nil && threadPath(th) == f.Path {
 				ths = append(ths, th)
@@ -187,6 +194,16 @@ func (d *diffState) build(m *Model) {
 		}
 	}
 	var rows []row
+	if sd.Note != "" {
+		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ " + sd.Note})
+	}
+	if f.Commit != "" {
+		text := "修正コミット " + shortOID(f.Commit) + " " + m.commitSubject(f.Commit)
+		if th := m.findThread(m.rng.thread); th != nil {
+			text += "  (" + short(th.ID) + " " + firstLine(*th) + ")"
+		}
+		rows = append(rows, row{kind: rowInfo, text: text})
+	}
 	if hasVisibleMark(f) {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ 双方向制御文字を含む (⟨U+202E⟩ のように見える形で出す)"})
 	}
@@ -195,24 +212,31 @@ func (d *diffState) build(m *Model) {
 	}
 	if f.Binary {
 		rows = append(rows, row{kind: rowInfo, text: "バイナリ"})
-		d.rows = append(rows, d.group("このファイルのスレッド", ths, w)...)
+		d.rows = append(rows, groupRows("このファイルのスレッド", ths, w)...)
 		return
 	}
 	n := 0
 	for _, h := range f.Hunks {
 		n += len(h.Lines)
 	}
-	if n > largeLines && !d.open[f.Path] {
+	if n > largeLines && !d.open[fileKey(f)] {
 		rows = append(rows, row{kind: rowLarge, warn: true, text: "大きいので畳んだ (" + itoa(n) + " 行。enter で開く)"})
-		d.rows = append(rows, d.group("このファイルのスレッド", ths, w)...)
+		d.rows = append(rows, groupRows("このファイルのスレッド", ths, w)...)
 		return
 	}
 
+	// Since the last hand-off, the base's side is the head handed off, not the change's
+	// base: a thread on the base's side has no line here (design.md 3.3: 範囲の中にない行
+	// のスレッドは出さない).
+	narrow := m.sinceNarrowed()
 	at := map[place][]readmodel.Thread{}
 	var outdated []readmodel.Thread
 	for _, th := range ths {
-		if th.Anchor.Outdated || th.Anchor.Current == nil {
+		if isOutdated(th) {
 			outdated = append(outdated, th)
+			continue
+		}
+		if narrow && th.Anchor.Side == "LEFT" {
 			continue
 		}
 		p := place{th.Anchor.Side, th.Anchor.Current.Line}
@@ -241,17 +265,17 @@ func (d *diffState) build(m *Model) {
 	}
 	var lost []readmodel.Thread
 	for _, th := range ths {
-		if !placed[th.ID] && !th.Anchor.Outdated && th.Anchor.Current != nil {
+		if !narrow && !placed[th.ID] && !isOutdated(th) {
 			lost = append(lost, th)
 		}
 	}
-	rows = append(rows, d.group("outdated のスレッド", outdated, w)...)
-	rows = append(rows, d.group("差分の中にない行のスレッド", lost, w)...)
+	rows = append(rows, groupRows("outdated のスレッド", outdated, w)...)
+	rows = append(rows, groupRows("差分の中にない行のスレッド", lost, w)...)
 	d.rows = append(rows, body...)
 }
 
-// group is a title and ths folded to one row each.
-func (d *diffState) group(title string, ths []readmodel.Thread, w int) []row {
+// groupRows is a title and ths folded to one row each.
+func groupRows(title string, ths []readmodel.Thread, w int) []row {
 	if len(ths) == 0 {
 		return nil
 	}
@@ -267,7 +291,7 @@ func (d *diffState) group(title string, ths []readmodel.Thread, w int) []row {
 // one row when folded.
 func threadRows(th readmodel.Thread, fold bool, w int) []row {
 	const bar = "    ┃ "
-	right := short(th.ID) + " " + stateWord(th)
+	right := short(th.ID) + " " + threadState(th)
 	if fold || len(th.Comments) == 0 {
 		text := bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + "  (" + itoa(len(th.Comments)) + " 件)"
 		return []row{{kind: rowThread, thread: th.ID, head: true, text: spread(cut(text, w-len(right)-2), right, w-1)}}
@@ -286,11 +310,21 @@ func threadRows(th readmodel.Thread, fold bool, w int) []row {
 			rows = append(rows, row{kind: rowThread, thread: th.ID, text: l})
 		}
 	}
+	for _, fc := range th.FixCommits {
+		rows = append(rows, row{kind: rowThread, thread: th.ID, text: bar + fixLine(fc) + "  (F で差分)"})
+	}
 	return rows
 }
 
 func (m *Model) diffKeys() string {
-	return "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  n/N ファイル  f ファイル一覧  z スレッドを畳む  q 戻る"
+	if m.rng.mode == app.RangeThread {
+		return "j/k 行  n/N ファイル  f ファイル一覧  R 全体に  esc 戻る"
+	}
+	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  n/N ファイル  R 範囲  F 修正コミット  f ファイル一覧  z スレッドを畳む"
+	if f := m.diffFile(); f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" {
+		keys += "  p プレビュー"
+	}
+	return keys + "  q 戻る"
 }
 
 func (m *Model) renderDiff() string {
@@ -298,22 +332,29 @@ func (m *Model) renderDiff() string {
 	keys := m.diffKeys()
 	head := ""
 	if m.ov != nil {
-		head = m.ov.Head + " → " + m.ov.Base + "  範囲: 全体 " + shortOID(m.ov.BaseOID) + "…" + shortOID(m.ov.HeadOID)
+		head = m.ov.Head + " → " + m.ov.Base + "  " + m.rangeTitle()
 	}
 	f := m.diffFile()
 	if f == nil {
 		msg := " 差分を読み込み中…"
+		sd := m.shown()
 		switch {
 		case m.gitErr != "":
 			msg = " git を読めません: " + m.gitErr
-		case m.diff != nil:
+		case m.inRange() && m.rng.err != "":
+			msg = " 差分を読めません: " + m.rng.err
+		case sd != nil && sd.Note != "":
+			msg = " " + sd.Note
+		case sd != nil && m.rng.mode == app.RangeSinceReview:
+			msg = " 前回から変わったところはありません (R で全体に)"
+		case sd != nil:
 			msg = " 差分がありません"
 		}
 		return m.frame(head, []string{msg}, keys)
 	}
 	d := &m.diffv
 	d.build(m)
-	header := spread(head, f.Path+" ("+itoa(d.file+1)+"/"+itoa(len(m.diff.Files))+")", w-1)
+	header := spread(head, f.Path+" ("+itoa(d.file+1)+"/"+itoa(len(m.shown().Files))+")", w-1)
 	room := m.room(keys)
 	d.off = scrollTo(d.off, d.cursor, room, len(d.rows))
 	lo, hi := d.cursor, d.cursor
@@ -405,7 +446,14 @@ func (d *diffState) moveTo(step int) int {
 
 func (m *Model) diffKey(s string) tea.Cmd {
 	d := &m.diffv
-	if m.diff == nil {
+	sd := m.shown()
+	if m.rng.mode == app.RangeThread && (s == "q" || s == "esc") {
+		return m.leaveFixes()
+	}
+	if s == "R" {
+		return m.cycleRange()
+	}
+	if sd == nil {
 		if s == "q" || s == "esc" {
 			m.pop()
 		}
@@ -422,6 +470,15 @@ func (m *Model) diffKey(s string) tea.Cmd {
 			return nil
 		}
 		m.pop()
+	case "F":
+		if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowThread {
+			return m.showFixes(d.rows[d.cursor].thread, false)
+		}
+		if m.rng.mode == app.RangeThread {
+			m.setStatus("修正コミットの差分を出しています (esc で戻る)")
+			return nil
+		}
+		m.setStatus("スレッドの上で F を押してください")
 	case "j", "down":
 		d.cursor = d.moveTo(1)
 	case "k", "up":
@@ -440,7 +497,7 @@ func (m *Model) diffKey(s string) tea.Cmd {
 			step = -1
 		}
 		next := d.file + step
-		if next < 0 || next >= len(m.diff.Files) {
+		if next < 0 || next >= len(sd.Files) {
 			m.setStatus("これ以上ファイルはありません")
 			return nil
 		}
@@ -470,6 +527,10 @@ func (m *Model) diffKey(s string) tea.Cmd {
 			d.anchor = -1
 			return nil
 		}
+		if m.rng.mode == app.RangeThread {
+			m.setStatus("修正コミットの差分にはコメントを付けられません (esc で戻ってから付けてください)")
+			return nil
+		}
 		if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
 			d.anchor = d.cursor
 			m.setStatus("範囲: j/k で広げて c でコメント (同じ hunk の中だけ)。esc でやめる")
@@ -480,6 +541,8 @@ func (m *Model) diffKey(s string) tea.Cmd {
 		return m.openLineComment()
 	case "C":
 		return m.openWholeComment()
+	case "p":
+		return m.openPreview()
 	case "enter":
 		if d.cursor >= len(d.rows) {
 			return nil
@@ -492,7 +555,7 @@ func (m *Model) diffKey(s string) tea.Cmd {
 			if d.open == nil {
 				d.open = map[string]bool{}
 			}
-			d.open[m.diffFile().Path] = true
+			d.open[fileKey(m.diffFile())] = true
 			d.build(m)
 		}
 	}
@@ -516,6 +579,9 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 	}
 	if visibleMark.MatchString(f.Path) {
 		return "", "", 0, 0, "このファイル名にはコメントを付けられません"
+	}
+	if m.rng.mode == app.RangeThread {
+		return "", "", 0, 0, "修正コミットの差分にはコメントを付けられません (esc で戻ってから付けてください)"
 	}
 	lo, hi := d.cursor, d.cursor
 	if d.anchor >= 0 {
@@ -551,7 +617,36 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 		}
 		line = max(line, n)
 	}
+	// Since the last hand-off, the base's side is the head handed off; a comment goes on
+	// the change's diff (base…head), so the lines must be in one of its hunks too.
+	if m.sinceNarrowed() {
+		if left {
+			return "", "", 0, 0, "前回からの範囲では、消した行にはコメントを付けられません (R で全体に)"
+		}
+		if !m.inWholeDiff(f.Path, start, line) {
+			return "", "", 0, 0, "この行は変更全体の差分の中にないので、コメントを付けられません (R で全体に)"
+		}
+	}
 	return f.Path, side, start, line, ""
+}
+
+// inWholeDiff reports whether the head's lines start to line of path are in one hunk of
+// the change's whole diff (anchor.Validate).
+func (m *Model) inWholeDiff(path string, start, line int) bool {
+	if m.diff == nil {
+		return false
+	}
+	for _, f := range m.diff.Files {
+		if f.Path != path {
+			continue
+		}
+		for _, h := range f.Hunks {
+			if h.NewLines > 0 && start >= h.NewStart && line <= h.NewStart+h.NewLines-1 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Files.
@@ -559,18 +654,25 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 func (m *Model) renderFiles() string {
 	w := max(m.width, 20)
 	keys := "j/k 動く  enter そのファイルへ  q 戻る"
-	if m.diff == nil {
+	sd := m.shown()
+	if sd == nil {
 		return m.frame("ファイル", []string{" 読み込み中…"}, keys)
 	}
 	room := m.room(keys)
-	off := scrollTo(0, m.files, room, len(m.diff.Files))
+	off := scrollTo(0, m.files, room, len(sd.Files))
 	var body []string
-	for i := off; i < len(m.diff.Files) && i < off+room; i++ {
-		f := m.diff.Files[i]
-		add, del := m.fileStat(i)
+	for i := off; i < len(sd.Files) && i < off+room; i++ {
+		f := sd.Files[i]
+		add, del := fileStats(f)
+		if sd == m.diff {
+			add, del = m.fileStat(i)
+		}
 		p := f.Path
 		if f.OldPath != "" {
 			p = f.OldPath + " → " + f.Path
+		}
+		if f.Commit != "" {
+			p = shortOID(f.Commit) + " " + p
 		}
 		extra := "+" + itoa(add) + " -" + itoa(del)
 		if f.Binary {
@@ -585,13 +687,13 @@ func (m *Model) renderFiles() string {
 		}
 		body = append(body, line)
 	}
-	return m.frame("ファイル ("+itoa(len(m.diff.Files))+")", body, keys)
+	return m.frame("ファイル ("+itoa(len(sd.Files))+")", body, keys)
 }
 
 func (m *Model) filesKey(s string) tea.Cmd {
 	n := 0
-	if m.diff != nil {
-		n = len(m.diff.Files)
+	if sd := m.shown(); sd != nil {
+		n = len(sd.Files)
 	}
 	switch s {
 	case "q", "esc":
