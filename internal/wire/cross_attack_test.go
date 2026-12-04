@@ -308,6 +308,11 @@ SELECT 'x'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','t','agent:cl
 			cs := f.crossRegistered(t)
 			from := len(f.fake.Queries())
 			r := crossRow(t, cs, "repo")
+			if name == "view" || name == "trigger" || name == "dropped table" || name == "huge title" {
+				if r.Status == readmodel.CrossOK || len(r.Rows) != 0 {
+					t.Errorf("a store with %s was read: %+v", name, r)
+				}
+			}
 			b, _ := json.Marshal(r)
 			for _, bad := range []string{`\u001b`, `\u0007`, `\u009b`, `\u0085`, "‮", "⁦", `\u0000`} {
 				if strings.Contains(string(b), bad) {
