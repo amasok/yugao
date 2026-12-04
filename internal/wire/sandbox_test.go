@@ -1,10 +1,14 @@
 package wire
 
 import (
+	"bytes"
 	"database/sql"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -126,6 +130,41 @@ func TestSandboxHookAfterApproval(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(hooks, "pre-push"), []byte("#!/bin/sh\ntouch '"+ran+"'\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	f.send(t)
+	states, msgs := f.held(t)
+	if states != "held,pending" || !strings.Contains(msgs, "push のときに動くもの") {
+		t.Errorf("ops = %s (%s)", states, msgs)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the hook ran")
+	}
+	f.nothingSent(t)
+}
+
+// A hook slipped in after the use case checked what runs on push, while it asks GitHub who
+// the viewer is (before the push): the push reads them again, holds, and the hook does not
+// run.
+func TestSandboxHookRacesThePush(t *testing.T) {
+	f := newPubFixture(t)
+	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
+		t.Fatal(err)
+	}
+	hook := filepath.Join(f.repo.Dir, ".git", "hooks", "pre-push")
+	ran := filepath.Join(t.TempDir(), "ran")
+	var once sync.Once
+	f.fake.Wrap(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			if bytes.Contains(body, []byte("query Viewer")) {
+				once.Do(func() {
+					os.MkdirAll(filepath.Dir(hook), 0o755)
+					os.WriteFile(hook, []byte("#!/bin/sh\ntouch '"+ran+"'\nexit 0\n"), 0o755)
+				})
+			}
+			next.ServeHTTP(w, r)
+		})
+	})
 	f.send(t)
 	states, msgs := f.held(t)
 	if states != "held,pending" || !strings.Contains(msgs, "push のときに動くもの") {

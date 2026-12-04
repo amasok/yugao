@@ -46,7 +46,8 @@ yugao が GitHub に送るのは、ユーザーが TUI の確認の画面で承�
 エージェントを Docker Sandboxes の中で動かすと ([mcp.md](mcp.md#docker-sandboxes-sbx-の中の-claude-code-から使う))、トークンは sandbox に入りません。ただし sandbox はリポジトリ全体 (`.git/yugao/yugao.db`・`.git/config`・`.git/hooks` を含む) を書けるので、yugao は次のことで、承認していないものを送らないようにします。
 
 - **承認の署名**: 承認で積む操作に、ホストだけが持つ鍵 `$XDG_CONFIG_HOME/yugao/approval.key` (32 バイト、0600、初めて承認するときに作る) で HMAC-SHA256 の署名を付けます。送る前 (承認の直後・TUI の起動時・`ctrl+r`・`r`) に、照合を含むほかの何よりも先に確かめ、合わない・無い操作は送らずに `保留` にします (「承認の署名が合いません」)。鍵がシンボリックリンク・ほかの利用者のもの・0600 でない・リポジトリの中にあるときは使いません。
-- **push のときに動くもの**: 確認の画面に、push のときに動くフック (`pre-push`・`reference-transaction`。`core.hooksPath` の先を含む) を、パス・大きさ・SHA-256 で出し、コマンドを動かす・送り先を変える git の設定 (`core.sshCommand`・`credential.*`・`url.*.insteadOf`・`url.*.pushInsteadOf`・`http.*`・`remote.<remote>.*` など) を、scope と決めているファイルと一緒に出します。リポジトリの中で決まっているものには `⚠ リポジトリの中` と付けます。値に秘密が入りうる設定 (`http.*.extraheader` など) は値を隠します。この一覧は承認の指紋に入るので、承認のあとにフックの中身や設定が変われば `保留` になり、push もフックも動きません。
+- **push のときに動くもの**: 確認の画面に、push のときに動くフック (`pre-push`・`reference-transaction`。`core.hooksPath` の先を含む) を、パス・大きさ・SHA-256 で出し、コマンドを動かす・送り先を変える git の設定 (`core.sshCommand`・`credential.*`・`url.*.insteadOf`・`url.*.pushInsteadOf`・`http.*`・`remote.<remote>.*` など) を、scope と決めているファイルと一緒に出します。リポジトリの中で決まっているものには `⚠ リポジトリの中` と付けます。値に秘密が入りうる設定 (`http.*.extraheader` など) は値を隠します。この一覧は承認の指紋に入り、送る操作の前と `git push`・upstream の設定の直前に読み直して比べます。承認のあとにフックの中身や設定が変われば `保留` になり、push もフックも動きません。
+- 残るもの: 直前に読み直してから git が設定とフックを読むまでの、ごく短い間に書き換えられると防げません。フックがワークツリーのファイル (sandbox が書ける) を呼ぶとき (husky など) は、その中身も確かめられません。`⚠ リポジトリの中` のフックがあるときは、承認の前に中身と、それが呼ぶものを確かめてください。
 - 残るもの: ユーザーが一度承認した内容と同じものを、DB の状態を書き換えて送り直させることはできます (送られるのはユーザーが承認した内容だけで、同じ PR の二重作成は照合で防ぎます)。sandbox の外の、同じ OS ユーザーのプロセスは境界ではありません。
 
 ## ローカルの store の写し
