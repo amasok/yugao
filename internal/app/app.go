@@ -102,6 +102,21 @@ type Tx interface {
 	InsertFixLink(l review.FixLink) error // a link of the same thread and commit stays as it is
 	DeleteFixLink(threadID, oid string) error
 	SetFixLinkLost(threadID, oid string, lost bool) error
+
+	// The pull request's side (openspec/changes/review-response design.md 3.1). Only the
+	// sync writes the rows of origin github.
+	InsertGHThread(th review.Thread) error
+	UpdateGHThread(th review.Thread) error
+	InsertGHComment(c review.Comment) error
+	UpdateGHComment(c review.Comment) error
+	SetPRLink(changeID string, number int, nodeID, url, sig string, now time.Time) error
+	SetPRLinkSig(changeID, sig string) error
+	LiveChangesOfPR(number int) ([]review.Change, error)
+	PRSnapshot(changeID string) (review.PRSnapshot, bool, error)
+	PutPRSnapshot(s review.PRSnapshot) error
+	Backoff() (until time.Time, sec int, ok bool, err error)
+	SetBackoff(until time.Time, sec int) error
+	ClearBackoff() error
 }
 
 // InputError is an input that is wrong, with the name of its field ("title", "body",

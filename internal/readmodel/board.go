@@ -20,6 +20,8 @@ type BoardItem struct {
 	PRNumber      int       `json:"pr_number,omitempty"`
 	UpdatedAt     time.Time `json:"updated_at"`
 	HandedOffAt   time.Time `json:"handed_off_at,omitzero"` // the open round's, while it is the agent's turn
+	// GH is the pull request's side (published and closed changes with a pull request).
+	GH *GHBoard `json:"github,omitempty"`
 }
 
 // Overview is one change with its description, the agent's last summary and its threads
@@ -36,6 +38,8 @@ type Overview struct {
 	// before the first approval.
 	Outbox []PublishOp `json:"outbox,omitempty"`
 	PRURL  string      `json:"pr_url,omitempty"`
+	// PR is the pull request as the last sync read it (nil before the first).
+	PR *PRState `json:"pr,omitempty"`
 }
 
 // FromBoard shows c in the TUI's list.

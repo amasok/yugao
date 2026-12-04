@@ -20,6 +20,10 @@ func boardItem(tx Tx, v *changeView, viewer actor.Actor) (readmodel.BoardItem, e
 			it.NeedsAgent++
 		}
 	}
+	var err error
+	if it.GH, err = ghBoard(tx, v); err != nil {
+		return it, err
+	}
 	if c.Turn == review.TurnAgent {
 		r, ok, err := tx.OpenRound(c.ID)
 		if err != nil {
@@ -95,7 +99,15 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 			t.FixCommits = readmodel.FromFixLinks(v.links[th.ID], nil)
 			out.Threads = append(out.Threads, t)
 		}
-		out.PRURL = termsafe.String(c.PRURL)
+		// The pull request's URL is made again from checked parts (design.md 2.3).
+		if m, _, err := tx.RepoMeta(); err != nil {
+			return err
+		} else if c.PRNumber > 0 {
+			out.PRURL = review.CheckPullURL(c.PRURL, m.Owner, m.Name, c.PRNumber)
+		}
+		if out.PR, err = prState(tx, v); err != nil {
+			return err
+		}
 		out.Outbox, err = q.opsOf(tx, c.ID)
 		return err
 	})

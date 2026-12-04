@@ -31,9 +31,14 @@ func (v *changeView) visible(viewer actor.Actor) []review.Thread {
 	return out
 }
 
+// counts are the local threads viewer may read, by state (the GitHub threads are counted
+// apart, ghBoard).
 func (v *changeView) counts(viewer actor.Actor) readmodel.ThreadCounts {
 	var n readmodel.ThreadCounts
 	for _, th := range v.visible(viewer) {
+		if th.IsGitHub() {
+			continue
+		}
 		switch th.State {
 		case review.ThreadOpen:
 			n.Open++
@@ -170,9 +175,63 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		if ok && r.ClosedBy == review.ClosedByRequest {
 			d.LastRoundMessage = termsafe.String(r.Message)
 		}
+		if err != nil {
+			return err
+		}
+		d.PR, err = prState(tx, v)
 		return err
 	})
 	return d, err
+}
+
+// prState is the change's pull request as the last sync read it (nil before the first).
+func prState(tx Tx, v *changeView) (*readmodel.PRState, error) {
+	snap, ok, err := tx.PRSnapshot(v.change.ID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	m, _, err := tx.RepoMeta()
+	if err != nil {
+		return nil, err
+	}
+	return readmodel.FromSnapshot(snap, review.PullURL(m.Owner, m.Name, v.change.PRNumber), v.notHanded()), nil
+}
+
+// ghBoard is the pull request's side of a change for the TUI's list (nil without a pull
+// request).
+func ghBoard(tx Tx, v *changeView) (*readmodel.GHBoard, error) {
+	c := v.change
+	if c.PRNumber == 0 {
+		return nil, nil
+	}
+	out := &readmodel.GHBoard{Unsigned: c.PRLinkSig == ""}
+	snap, ok, err := tx.PRSnapshot(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		out.State, out.ReviewDecision, out.ChecksState = snap.State, snap.ReviewDecision, snap.Checks.State
+	}
+	for _, th := range v.threads {
+		if !th.IsGitHub() {
+			continue
+		}
+		out.Threads++
+		if th.GH.Awaiting {
+			out.Awaiting++
+		}
+		unseen := 0
+		for _, cm := range v.comments[th.ID] {
+			if cm.IsGitHub() && !cm.Seen {
+				unseen++
+			}
+		}
+		if unseen > 0 {
+			out.New++
+			out.NewComments += unseen
+		}
+	}
+	return out, nil
 }
 
 // ThreadFilter picks threads: State is "open" (open and addressed, the default),

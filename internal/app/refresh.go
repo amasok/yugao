@@ -16,8 +16,10 @@ var errRetry = errors.New("refresh: read again")
 // Refresh reads the change's head (refs/heads/<head>) and merge-base again and, when they
 // moved, writes them with the threads moved to the new head (spec local-review: 位置の当て
 // 直しと outdated) and the fix commits the trailers of the change's commits name (修正コミッ
-// トの結び付け). It returns warnings: trailers that were not linked. A change that is no
-// longer open is left as it is.
+// トの結び付け). It returns warnings: trailers that were not linked. A closed change is left
+// as it is. A published one is read too (its fix commits come after the pull request), but
+// its GitHub threads are not moved: their positions are GitHub's, written by the sync
+// (openspec/changes/review-response design.md 2.4 の 4).
 func (r *Review) Refresh(ctx context.Context, by actor.Actor, changeRef string) ([]string, error) {
 	if err := actor.Check(by, actor.OpRefresh); err != nil {
 		return nil, err
@@ -50,7 +52,7 @@ func (d *deps) refresh(ctx context.Context, by actor.Actor, id string) ([]string
 		}); err != nil {
 			return nil, err
 		}
-		if c.CheckWritable() != nil {
+		if c.State == review.StateClosed {
 			return nil, nil
 		}
 		head, err := d.git.BranchOID(ctx, c.HeadBranch)
@@ -88,7 +90,7 @@ func (d *deps) refresh(ctx context.Context, by actor.Actor, id string) ([]string
 			if cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID {
 				return errRetry
 			}
-			if cur.CheckWritable() != nil {
+			if cur.State == review.StateClosed {
 				return nil
 			}
 			now := d.now()
@@ -102,7 +104,9 @@ func (d *deps) refresh(ctx context.Context, by actor.Actor, id string) ([]string
 				return err
 			}
 			for _, th := range ths {
-				if th.Anchor == nil || th.Outdated {
+				// A GitHub thread's position and outdated are GitHub's: only the sync
+				// writes them (design.md 2.4 の 4).
+				if th.Anchor == nil || th.Outdated || th.IsGitHub() {
 					continue
 				}
 				p, ok := moved[th.ID]
@@ -180,7 +184,7 @@ func (d *deps) remap(ctx context.Context, ths []review.Thread, base, head string
 	}
 	out := map[string]placement{}
 	for _, th := range ths {
-		if th.Anchor == nil || th.Outdated {
+		if th.Anchor == nil || th.Outdated || th.IsGitHub() {
 			continue
 		}
 		// The change's diff, read only when there is a line thread to move.

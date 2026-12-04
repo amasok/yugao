@@ -26,6 +26,45 @@ func (r *Review) StartReview(ctx context.Context, by actor.Actor, in StartInput)
 	if err := actor.Check(by, actor.OpStartReview); err != nil {
 		return review.Change{}, err
 	}
+	c, meta, err := r.prepareStart(ctx, by, in)
+	if err != nil {
+		return review.Change{}, err
+	}
+	err = r.store.Update(ctx, func(tx Tx) error { return insertStart(tx, c, meta) })
+	return c, err
+}
+
+// prepareStart checks in and reads git for a new change by by (outside any transaction):
+// the change to insert, and the repository's row to write if there is none yet.
+func (d *deps) prepareStart(ctx context.Context, by actor.Actor, in StartInput) (review.Change, review.RepoMeta, error) {
+	c, err := d.newChange(ctx, by, in)
+	if err != nil {
+		return c, review.RepoMeta{}, err
+	}
+	remote, err := d.remote(ctx)
+	if err != nil {
+		return c, review.RepoMeta{}, err
+	}
+	owner, name := d.git.Identity(ctx, remote)
+	return c, review.RepoMeta{Owner: owner, Name: name, Remote: remote, UpdatedAt: c.CreatedAt}, nil
+}
+
+// insertStart inserts c (and m when the repository has no row yet), refusing a second
+// live change of its head branch.
+func insertStart(tx Tx, c review.Change, m review.RepoMeta) error {
+	if live, ok, err := tx.LiveChangeByHead(c.HeadBranch); err != nil {
+		return err
+	} else if ok {
+		return &ExistsError{ID: live.ID}
+	}
+	if err := tx.InitRepoMeta(m); err != nil {
+		return err
+	}
+	return tx.InsertChange(c)
+}
+
+// newChange checks in and reads git for the new change.
+func (r *deps) newChange(ctx context.Context, by actor.Actor, in StartInput) (review.Change, error) {
 	if err := review.ValidateTitle(in.Title); err != nil {
 		return review.Change{}, inputErr("title", err)
 	}
@@ -67,29 +106,16 @@ func (r *Review) StartReview(ctx context.Context, by actor.Actor, in StartInput)
 	if baseOID == headOID {
 		return review.Change{}, inputErr("head", review.ErrNoCommits)
 	}
-	owner, name := r.git.Identity(ctx, remote)
 	id, err := r.newID(review.PrefixChange)
 	if err != nil {
 		return review.Change{}, err
 	}
 	now := r.now()
-	c := review.Change{
+	return review.Change{
 		ID: id, Role: review.RoleMine, BaseBranch: base, HeadBranch: head, StartOID: headOID, BaseOID: baseOID,
 		HeadOID: headOID, Turn: review.TurnUser, State: review.StateOpen, Title: in.Title, Body: in.Body,
 		CreatedBy: by, CreatedAt: now, UpdatedAt: now,
-	}
-	err = r.store.Update(ctx, func(tx Tx) error {
-		if live, ok, err := tx.LiveChangeByHead(head); err != nil {
-			return err
-		} else if ok {
-			return &ExistsError{ID: live.ID}
-		}
-		if err := tx.InitRepoMeta(review.RepoMeta{Owner: owner, Name: name, Remote: remote, UpdatedAt: now}); err != nil {
-			return err
-		}
-		return tx.InsertChange(c)
-	})
-	return c, err
+	}, nil
 }
 
 // remote is the remote recorded in the store, or (before the first review) the one git

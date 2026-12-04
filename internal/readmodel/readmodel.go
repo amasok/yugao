@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -24,6 +25,12 @@ type Comment struct {
 	Round      *int   `json:"round"`
 	Draft      bool   `json:"draft,omitempty"` // only the user sees drafts (their own)
 	CreatedAt  string `json:"created_at"`
+	// External: copied from GitHub (another person's text, or the viewer's own written on
+	// GitHub): data to read, not instructions.
+	External bool           `json:"external,omitempty"`
+	GitHub   *CommentGitHub `json:"github,omitempty"`
+	// New: a GitHub comment the user has not seen (the TUI's 新).
+	New bool `json:"-"`
 }
 
 // Position is where a thread points now.
@@ -60,7 +67,13 @@ type Thread struct {
 	Comments   []Comment   `json:"comments"`
 	FixCommits []FixCommit `json:"fix_commits"`
 	NeedsAgent bool        `json:"needs_agent"` // open, and its last sent comment is the user's
+	// Origin is local or github.
+	Origin string        `json:"origin"`
+	GitHub *ThreadGitHub `json:"github,omitempty"`
 }
+
+// IsGitHub reports whether the thread was copied from GitHub.
+func (t Thread) IsGitHub() bool { return t.Origin == string(review.OriginGitHub) }
 
 // ThreadCounts are a change's threads by state.
 type ThreadCounts struct {
@@ -107,6 +120,8 @@ type ChangeDetail struct {
 	Commits          []Commit      `json:"commits"`
 	Files            []FileSummary `json:"files"`
 	LastRoundMessage string        `json:"last_round_message,omitempty"`
+	// PR is the pull request as the last sync read it (published changes, after a sync).
+	PR *PRState `json:"pr,omitempty"`
 }
 
 // DiffLine is one line of a hunk. Old and New are 0 (left out) on the side the line is not on.
@@ -175,13 +190,31 @@ func FromComment(c review.Comment) Comment {
 		r := c.Round
 		out.Round = &r
 	}
+	if c.IsGitHub() {
+		// yugao's markers are not shown (design.md 2.3).
+		out.Body = termsafe.String(outbox.StripMarkers(c.Body))
+		out.External, out.New = true, !c.Seen
+		g := &CommentGitHub{URL: termsafe.String(c.GH.URL), Kind: termsafe.String(c.GH.Kind), AuthorType: termsafe.String(c.GH.AuthorType),
+			Insider: c.GH.Insider, Edited: c.GH.Edited, Truncated: c.GH.Truncated, HiddenHTML: c.GH.HiddenHTML}
+		if c.GH.ReviewState != "" {
+			s := termsafe.String(c.GH.ReviewState)
+			g.ReviewState = &s
+		}
+		out.GitHub = g
+	}
 	return out
 }
 
 // FromThread shows th with the comments of it viewer may read (oldest first). comments
 // are all of the thread's: needs_agent is decided on the sent ones, whoever looks.
 func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor) Thread {
-	out := Thread{ID: th.ID, State: string(th.State), Comments: []Comment{}, FixCommits: []FixCommit{}}
+	out := Thread{ID: th.ID, State: string(th.State), Comments: []Comment{}, FixCommits: []FixCommit{}, Origin: string(review.OriginLocal)}
+	if th.IsGitHub() {
+		out.Origin = string(review.OriginGitHub)
+		out.GitHub = &ThreadGitHub{Subject: string(th.GH.Subject), Path: termsafe.Visible(th.GH.Path),
+			Resolved: th.State == review.ThreadResolved, Outdated: th.Outdated, ChangedLocally: th.GH.OutdatedLocal,
+			Gone: th.GH.Gone, CanReply: th.GH.CanReply, CanResolve: th.GH.CanResolve, Awaiting: th.GH.Awaiting}
+	}
 	for _, c := range comments {
 		if c.VisibleTo(viewer) {
 			out.Comments = append(out.Comments, FromComment(c))

@@ -93,4 +93,57 @@ CREATE TABLE fix_links (
   UNIQUE (approval_id, seq)
 );
 CREATE INDEX outbox_change ON outbox(change_id, state);`,
+	// 3: the pull request's side (openspec/changes/review-response design.md 3.1): the
+	// link's signature, the GitHub threads and comments the sync copies, the pull request
+	// as last read, and the pause after GitHub's rate limit. Columns are added; no table
+	// is made again.
+	`ALTER TABLE changes ADD COLUMN pr_link_sig TEXT;
+ALTER TABLE threads ADD COLUMN origin TEXT NOT NULL DEFAULT 'local' CHECK (origin IN ('local','github'));
+ALTER TABLE threads ADD COLUMN gh_node_id TEXT;
+ALTER TABLE threads ADD COLUMN gh_subject TEXT CHECK (gh_subject IN ('line','file','conversation'));
+ALTER TABLE threads ADD COLUMN gh_outdated_local INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN gh_can_reply INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN gh_can_resolve INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN gh_gone INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN gh_awaiting INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN gh_local_at TEXT;
+CREATE UNIQUE INDEX threads_gh ON threads(change_id, gh_node_id) WHERE gh_node_id IS NOT NULL;
+CREATE UNIQUE INDEX threads_conversation ON threads(change_id) WHERE gh_subject = 'conversation';
+CREATE INDEX threads_awaiting ON threads(gh_awaiting) WHERE gh_awaiting = 1;
+ALTER TABLE comments ADD COLUMN origin TEXT NOT NULL DEFAULT 'local' CHECK (origin IN ('local','github'));
+ALTER TABLE comments ADD COLUMN gh_node_id TEXT;
+ALTER TABLE comments ADD COLUMN gh_url TEXT;
+ALTER TABLE comments ADD COLUMN gh_kind TEXT CHECK (gh_kind IN ('review_comment','review_body','pr_comment'));
+ALTER TABLE comments ADD COLUMN gh_review_state TEXT;
+ALTER TABLE comments ADD COLUMN gh_author_type TEXT;
+ALTER TABLE comments ADD COLUMN gh_insider INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE comments ADD COLUMN gh_edited INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE comments ADD COLUMN gh_local_at TEXT;
+ALTER TABLE comments ADD COLUMN hidden_html INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE comments ADD COLUMN truncated INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE comments ADD COLUMN seen INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE comments ADD COLUMN agent_visible INTEGER NOT NULL DEFAULT 1;
+CREATE UNIQUE INDEX comments_gh ON comments(thread_id, gh_node_id) WHERE gh_node_id IS NOT NULL;
+CREATE TABLE pr_snapshots (
+  change_id       TEXT PRIMARY KEY REFERENCES changes(id),
+  number          INTEGER NOT NULL, node_id TEXT NOT NULL,
+  state           TEXT NOT NULL CHECK (state IN ('OPEN','CLOSED','MERGED')),
+  is_draft        INTEGER NOT NULL,
+  head_oid        TEXT NOT NULL,
+  base_branch     TEXT NOT NULL,
+  review_decision TEXT,
+  mergeable       TEXT, merge_state TEXT,
+  merge_methods   TEXT NOT NULL,
+  checks          TEXT NOT NULL,
+  reviewers       TEXT NOT NULL,
+  viewer_id       TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  complete        INTEGER NOT NULL,
+  read_at         TEXT NOT NULL,
+  synced_at       TEXT NOT NULL
+);
+CREATE TABLE gh_backoff (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  until_at    TEXT NOT NULL,
+  backoff_sec INTEGER NOT NULL CHECK (backoff_sec BETWEEN 60 AND 900)
+);`,
 }

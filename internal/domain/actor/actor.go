@@ -104,12 +104,19 @@ const (
 	OpApprove           Op = "approve"
 	// OpRefresh reads the head again and moves the threads and their fix commits to it.
 	OpRefresh Op = "refresh"
+	// OpSync reads the pull request on GitHub and copies it (openspec/changes/review-response
+	// design.md 2.1): the TUI and the MCP server, not the CLI (which runs inside the sandbox,
+	// without a token).
+	OpSync Op = "sync"
+	// OpLinkPR links a change to a pull request made outside yugao (design.md 2.5).
+	OpLinkPR Op = "link_pr"
 )
 
 // Ops are all the operations, for the tests of the table.
 var Ops = []Op{
 	OpStartReview, OpUpdateDescription, OpComment, OpEditDraft, OpDeleteDraft, OpMarkAddressed,
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
+	OpSync, OpLinkPR,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -130,10 +137,18 @@ var table = map[Op][]Kind{
 	OpClose:             {KindUser},
 	OpApprove:           {KindUser},
 	OpRefresh:           {KindUser, KindAgent},
+	OpSync:              {KindUser, KindAgent}, // not agent:cli (Can)
+	OpLinkPR:            {KindUser},
 }
+
+// ErrNoSyncFromCLI is why the CLI may not sync: it runs inside the sandbox, without a token.
+var ErrNoSyncFromCLI = errors.New("CLI からは GitHub を取り込めません (TUI か MCP の sync_reviews を使ってください)")
 
 // Can reports whether a may do op.
 func (a Actor) Can(op Op) bool {
+	if op == OpSync && a == AgentCLI {
+		return false
+	}
 	k := a.Kind()
 	for _, ok := range table[op] {
 		if ok == k {
@@ -156,6 +171,9 @@ var (
 func Check(a Actor, op Op) error {
 	if a.Can(op) {
 		return nil
+	}
+	if op == OpSync && a == AgentCLI {
+		return ErrNoSyncFromCLI
 	}
 	kinds := table[op]
 	switch {
