@@ -22,6 +22,7 @@ const (
 	inReply                        // a reply to a thread
 	inEdit                         // a draft's new body
 	inDescription                  // the change's title and description (the confirmation screen's e)
+	inGHReply                      // the reply to a GitHub thread, sent only once the user approves it
 )
 
 // inputState is the comment being written: a textarea on the lower half of the screen
@@ -34,6 +35,7 @@ type inputState struct {
 	thread  string // inReply: the thread
 	target  app.CommentInput
 	change  string // inDescription: the change
+	header  string // where it is written ("" for a comment)
 	ta      textarea.Model
 	asking  bool // "書きかけを捨てますか" is shown
 	quit    bool // asking before quitting the TUI
@@ -162,6 +164,14 @@ func (m *Model) renderInput() string {
 		if p := m.prev; p != nil && p.doc != nil {
 			under = m.previewBody(max(m.height-in.ta.Height()-8, 1))
 		}
+	case scrResponse:
+		if th := m.findThread(m.resp.id); th != nil {
+			under = m.respLines(*th, w)
+			if room := max(m.height-in.ta.Height()-8, 1); len(under) > room {
+				start := min(m.resp.starts[m.resp.sec], len(under)-room)
+				under = under[start : start+room]
+			}
+		}
 	}
 	body := append(under, rule(in.title, w))
 	if in.preview {
@@ -173,9 +183,15 @@ func (m *Model) renderInput() string {
 	} else {
 		body = append(body, splitLines(in.ta.View())...)
 	}
-	header := "コメントを書く (Markdown のまま保存します)"
+	header, where := "コメントを書く (Markdown のまま保存します)", "コメントを書く"
+	switch {
+	case in.header != "":
+		header, where = in.header, in.header
+	case in.kind != inDescription && m.ov != nil && m.ov.State == "published":
+		header, where = "ローカルのやりとり (GitHub には送りません)", "ローカルのやりとり (GitHub には送りません)"
+	}
 	if in.preview {
-		header = "コメントを書く ─ 整形の確認 (ctrl+p で入力に戻る)"
+		header = where + " ─ 整形の確認 (ctrl+p で入力に戻る)"
 	}
 	keys := m.inputKeys()
 	switch {
@@ -250,7 +266,11 @@ func (m *Model) save() tea.Cmd {
 	if in.kind == inDescription {
 		return m.saveDescription(body)
 	}
-	if err := review.ValidateCommentBody(body); err != nil {
+	validate := review.ValidateCommentBody
+	if in.kind == inGHReply {
+		validate = review.ValidateReplyBody
+	}
+	if err := validate(body); err != nil {
 		m.setErr(err)
 		return nil
 	}
@@ -270,6 +290,9 @@ func (m *Model) save() tea.Cmd {
 		case inEdit:
 			_, err = rv.EditDraft(ctx, me, comment, body)
 			status = "下書きを直しました"
+		case inGHReply:
+			_, err = rv.DraftReply(ctx, me, thread, body)
+			status = "返信の下書きを保存しました (GitHub に送るのは、確かめて承認したときだけです)"
 		}
 		return doneMsg{status: status, err: err, after: func(m *Model) { m.input = nil }, saved: true}
 	}

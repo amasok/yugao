@@ -70,6 +70,7 @@ const (
 	scrPreview
 	scrPublish     // the confirmation screen (design.md 3.7)
 	scrFastForward // the fast-forward's screen (design.md 5.7)
+	scrResponse    // a GitHub thread's response screen (design.md 5.3)
 )
 
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
@@ -109,7 +110,9 @@ type Model struct {
 	mdr *mdrender.Renderer
 	md  mdState
 
-	gh ghState // the pull requests (github.go)
+	gh    ghState           // the pull requests (github.go)
+	resp  respState         // the response screen (response.go)
+	paste map[string]string // change id → the line to paste to the agent after a hand-off
 
 	pub     *pubState // the confirmation screen
 	ff      *ffState  // the fast-forward's screen
@@ -454,6 +457,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotSend(msg)
 	case ffPrepMsg:
 		return m, m.gotFFPrep(msg)
+	case fixDiffMsg:
+		return m, m.gotFixDiff(msg)
 	case ffDoneMsg:
 		return m, m.gotFFDone(msg)
 	case pubDiffMsg:
@@ -489,7 +494,10 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 	m.noticeNew(items)
 	for _, it := range items {
 		before, seen := m.lastTurn[it.ID]
-		if seen && before == "agent" && it.Turn == "user" && it.State == "open" {
+		if it.Turn == "user" && before == "agent" {
+			delete(m.paste, it.ID) // the agent took it: the line is pasted
+		}
+		if seen && before == "agent" && it.Turn == "user" && (it.State == "open" || it.State == "published") {
 			if m.tookBack[it.ID] {
 				delete(m.tookBack, it.ID)
 			} else {
@@ -562,6 +570,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.publishKey(s)
 	case scrFastForward:
 		return m.fastForwardKey(s)
+	case scrResponse:
+		return m.responseKey(s)
 	}
 	return nil
 }

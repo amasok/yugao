@@ -69,7 +69,7 @@ func TestSyncOnScreen(t *testing.T) {
 	r.waitFor("✗ 失敗 1: test (ubuntu)")
 	r.waitFor("a.go:3")
 	r.waitFor("a.go:4")
-	r.waitFor("返事がまだ  新")
+	r.waitFor("未対応 ・ 返事がまだ  新")
 	r.waitFor("解決  新")
 	r.waitFor("head     GitHub " + head[:7])
 	if strings.Contains(r.raw(), "\x1b]52") {
@@ -80,7 +80,7 @@ func TestSyncOnScreen(t *testing.T) {
 	r.waitFor("○ github:rev")
 	r.key("q")
 	r.waitUntil("the thread seen", 5*time.Second, func(s string) bool {
-		return strings.Contains(s, "a.go:3") && !strings.Contains(s, "返事がまだ  新") && strings.Contains(s, "解決  新")
+		return strings.Contains(s, "a.go:3") && !strings.Contains(s, "返事がまだ  新") && strings.Contains(s, "未対応 ・ 返事がまだ") && strings.Contains(s, "解決  新")
 	})
 }
 

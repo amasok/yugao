@@ -21,9 +21,14 @@ func (m *Model) findThread(id string) *readmodel.Thread {
 	return nil
 }
 
-func (m *Model) openThread(id string) {
+// openThread opens a thread: a GitHub thread's response screen, or a local thread's screen.
+func (m *Model) openThread(id string) tea.Cmd {
+	if th := m.findThread(id); th != nil && th.IsGitHub() {
+		return m.openResponse(id)
+	}
 	m.threadID, m.threadOf = id, 0
 	m.push(scrThread)
+	return nil
 }
 
 // Thread list.
@@ -72,7 +77,7 @@ func (m *Model) threadsKey(s string) tea.Cmd {
 		return m.openWholeComment()
 	case "enter":
 		if m.threads < n {
-			m.openThread(m.ov.Threads[m.threads].ID)
+			return m.openThread(m.ov.Threads[m.threads].ID)
 		}
 	}
 	return nil
