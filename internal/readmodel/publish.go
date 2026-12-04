@@ -3,6 +3,7 @@ package readmodel
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -68,7 +69,19 @@ const (
 
 // FromPushRuns are runs as the screen shows them: terminal-safe, cut, the home folder as
 // ~, the values of settings that may hold a secret hidden; and how many more there are.
+// Those set in the repository (which a sandboxed agent can write) come first, so that the
+// others cannot push them off the screen. (More than MaxPushRuns cannot be approved.)
 func FromPushRuns(runs []outbox.PushRun, home string) ([]PushRun, int) {
+	runs = slices.Clone(runs)
+	slices.SortStableFunc(runs, func(a, b outbox.PushRun) int {
+		switch {
+		case a.InRepo == b.InRepo:
+			return 0
+		case a.InRepo:
+			return -1
+		}
+		return 1
+	})
 	out := []PushRun{}
 	for i, r := range runs {
 		if i == MaxPushRuns {
