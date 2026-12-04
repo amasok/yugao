@@ -90,6 +90,9 @@ var external = map[string][]string{
 	"charm.land/lipgloss/v2":          {"internal/tui"},
 	"github.com/charmbracelet/x/ansi": {"internal/tui"},
 	"github.com/charmbracelet/x/term": {"cmd/yugao"}, // is it a terminal, before the TUI opens the store
+	// The MCP server and the output schemas of its tools.
+	"github.com/modelcontextprotocol/go-sdk": {"internal/mcpserver"},
+	"github.com/google/jsonschema-go":        {"internal/mcpserver"},
 }
 
 // domainForbidden are the standard library packages (and those below them) the domain may

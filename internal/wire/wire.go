@@ -41,13 +41,17 @@ func Open(ctx context.Context, dir string) (*Services, error) {
 type storeAdapter struct{ s *store.Store }
 
 var (
-	_ app.Tx  = (*store.Tx)(nil)
-	_ app.Git = (*gitrepo.Repo)(nil)
+	_ app.Tx            = (*store.Tx)(nil)
+	_ app.Git           = (*gitrepo.Repo)(nil)
+	_ app.DataVersioner = storeAdapter{}
 )
 
 func (a storeAdapter) Update(ctx context.Context, fn func(app.Tx) error) error {
 	return a.s.Update(ctx, func(t *store.Tx) error { return fn(t) })
 }
+
+// DataVersion lets app.Query.Wait look only when someone wrote (app.DataVersioner).
+func (a storeAdapter) DataVersion(ctx context.Context) (int64, error) { return a.s.DataVersion(ctx) }
 
 func (a storeAdapter) View(ctx context.Context, fn func(app.Tx) error) error {
 	return a.s.View(ctx, func(t *store.Tx) error { return fn(t) })

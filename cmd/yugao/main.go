@@ -27,7 +27,7 @@ var (
 
 func main() {
 	if err := newRoot(os.Stdout, os.Stderr).Execute(); err != nil {
-		os.Exit(1)
+		os.Exit(cli.ExitCode(err))
 	}
 }
 
@@ -78,6 +78,7 @@ func newRoot(out, errOut io.Writer) *cobra.Command {
 	root.AddCommand(cli.Commands(openServices)...)
 	root.Args, root.RunE = cobra.NoArgs, runTUI // `yugao` alone opens the TUI
 	root.AddCommand(tuiCommand())
+	root.AddCommand(mcpCommand())
 	root.SetVersionTemplate("yugao version {{.Version}}\n")
 	root.AddCommand(&cobra.Command{
 		Use:   "version",

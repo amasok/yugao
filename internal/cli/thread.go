@@ -34,9 +34,7 @@ func (c *commands) threadList() *cobra.Command {
 					return err
 				}
 				if asJSON {
-					return writeJSON(cmd, struct {
-						Threads []readmodel.Thread `json:"threads"`
-					}{ths})
+					return writeJSON(cmd, readmodel.ThreadsResult{Threads: ths})
 				}
 				w := out(cmd)
 				if len(ths) == 0 {
@@ -116,9 +114,7 @@ func (c *commands) threadComment() *cobra.Command {
 					return err
 				}
 				if asJSON {
-					return writeJSON(cmd, struct {
-						Thread readmodel.Thread `json:"thread"`
-					}{view})
+					return writeJSON(cmd, readmodel.ThreadResult{Thread: view})
 				}
 				fmt.Fprintf(out(cmd), "スレッドを作りました: %s\n", view.ID)
 				return nil
@@ -155,9 +151,7 @@ func (c *commands) threadReply() *cobra.Command {
 					return err
 				}
 				if asJSON {
-					return writeJSON(cmd, struct {
-						Comment readmodel.Comment `json:"comment"`
-					}{readmodel.FromComment(cm)})
+					return writeJSON(cmd, readmodel.CommentResult{Comment: readmodel.FromComment(cm)})
 				}
 				fmt.Fprintf(out(cmd), "返信しました: %s\n", cm.ID)
 				return nil
