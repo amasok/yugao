@@ -16,29 +16,35 @@ import (
 // The outbox's rows (design.md 2 章). The payload and the result are JSON; what is read of
 // them goes through termsafe.Unmarshal.
 
-const opCols = `id, change_id, approval_id, seq, kind, payload, digest, approved_by, approved_at, viewer_id, viewer_login,
-  state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at`
+const opCols = `id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at`
 
 func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
 	var o outbox.Op
-	var kind, payload, by, approvedAt, state, createdAt, updatedAt string
-	var marker, firstSent, result sql.NullString
+	var akind, kind, payload, by, approvedAt, state, createdAt, updatedAt string
+	var target, marker, firstSent, result sql.NullString
 	var verify int
-	err := sc.Scan(&o.ID, &o.ChangeID, &o.ApprovalID, &o.Seq, &kind, &payload, &o.Digest, &by, &approvedAt,
+	err := sc.Scan(&o.ID, &o.ChangeID, &o.ApprovalID, &akind, &o.Seq, &kind, &target, &payload, &o.Digest, &by, &approvedAt,
 		&o.Viewer.ID, &o.Viewer.Login, &state, &verify, &marker, &o.Attempts, &firstSent, &result, &o.Signature, &createdAt, &updatedAt)
 	if err != nil {
 		return o, notFound(err)
 	}
+	o.ApprovalKind, o.Target = outbox.ApprovalKind(akind), target.String
 	o.Kind, o.ApprovedBy, o.State, o.Verify, o.Marker = outbox.Kind(kind), actor.Actor(by), outbox.State(state), verify != 0, marker.String
 	o.ApprovedAt, o.CreatedAt, o.UpdatedAt = parseTime(approvedAt), parseTime(createdAt), parseTime(updatedAt)
 	if firstSent.Valid {
 		o.FirstSentAt = parseTime(firstSent.String)
 	}
-	switch o.Kind {
-	case outbox.KindPush:
+	switch {
+	case !outbox.KindOf(o.ApprovalKind, o.Kind):
+		err = fmt.Errorf("store: an operation of kind %q in an approval of kind %q", kind, akind)
+	case o.ApprovalKind == outbox.ApprovalRespond:
+		o.Respond = &outbox.RespondPayload{}
+		err = termsafe.Unmarshal([]byte(payload), o.Respond)
+	case o.Kind == outbox.KindPush:
 		o.Push = &outbox.PushPayload{}
 		err = termsafe.Unmarshal([]byte(payload), o.Push)
-	case outbox.KindCreatePR:
+	case o.Kind == outbox.KindCreatePR:
 		o.Create = &outbox.CreatePayload{}
 		err = termsafe.Unmarshal([]byte(payload), o.Create)
 	default:
@@ -58,6 +64,12 @@ func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
 func opPayload(o outbox.Op) (string, error) {
 	var v any
 	switch {
+	case !outbox.KindOf(o.ApprovalKind, o.Kind):
+		return "", fmt.Errorf("store: an operation of kind %q in an approval of kind %q", o.Kind, o.ApprovalKind)
+	case o.ApprovalKind == outbox.ApprovalRespond && o.Respond != nil:
+		v = o.Respond
+	case o.ApprovalKind == outbox.ApprovalRespond:
+		return "", fmt.Errorf("store: an operation to respond without its payload")
 	case o.Kind == outbox.KindPush && o.Push != nil:
 		v = o.Push
 	case o.Kind == outbox.KindCreatePR && o.Create != nil:
@@ -94,8 +106,12 @@ func (t *Tx) InsertOp(o outbox.Op) error {
 	if err != nil {
 		return err
 	}
-	_, err = t.tx.ExecContext(t.ctx, `INSERT INTO outbox (`+opCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		o.ID, o.ChangeID, o.ApprovalID, o.Seq, string(o.Kind), payload, o.Digest, string(o.ApprovedBy), fmtTime(o.ApprovedAt),
+	akind := o.ApprovalKind
+	if akind == "" {
+		akind = outbox.ApprovalPublish
+	}
+	_, err = t.tx.ExecContext(t.ctx, `INSERT INTO outbox (`+opCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		o.ID, o.ChangeID, o.ApprovalID, string(akind), o.Seq, string(o.Kind), nullStr(o.Target), payload, o.Digest, string(o.ApprovedBy), fmtTime(o.ApprovedAt),
 		o.Viewer.ID, o.Viewer.Login, string(o.State), boolInt(o.Verify), nullStr(o.Marker), o.Attempts, nullTime(o.FirstSentAt),
 		result, o.Signature, fmtTime(o.CreatedAt), fmtTime(o.UpdatedAt))
 	return err

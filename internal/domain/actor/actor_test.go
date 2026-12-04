@@ -54,7 +54,7 @@ func TestKind(t *testing.T) {
 func TestCan(t *testing.T) {
 	userOnly := map[Op]bool{OpEditDraft: true, OpDeleteDraft: true, OpHandOff: true, OpTakeBack: true,
 		OpResolve: true, OpReopen: true, OpClose: true, OpApprove: true, OpLinkPR: true, OpMarkSeen: true,
-		OpFastForward: true, OpPickReply: true}
+		OpFastForward: true, OpPickReply: true, OpApproveRespond: true}
 	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true}
 	for _, op := range Ops {
 		for _, a := range []Actor{UserTUI, AgentCLI, AgentMCP("claude-code"), "github:octocat", "nobody"} {

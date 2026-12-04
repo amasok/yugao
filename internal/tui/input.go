@@ -294,7 +294,17 @@ func (m *Model) save() tea.Cmd {
 			_, err = rv.DraftReply(ctx, me, thread, body)
 			status = "返信の下書きを保存しました (GitHub に送るのは、確かめて承認したときだけです)"
 		}
-		return doneMsg{status: status, err: err, after: func(m *Model) { m.input = nil }, saved: true}
+		done := doneMsg{status: status, err: err, after: func(m *Model) { m.input = nil }, saved: true}
+		if kind == inGHReply {
+			// Written from the screen to send: the screen is read again with the new body.
+			done.then = func(m *Model) tea.Cmd {
+				if m.cur() != scrSend || m.snd == nil {
+					return nil
+				}
+				return m.prepareRespond(m.snd.pv.Reapprove, "")
+			}
+		}
+		return done
 	}
 }
 

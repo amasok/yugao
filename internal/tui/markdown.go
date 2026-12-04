@@ -144,6 +144,8 @@ func (m *Model) showsMD() bool {
 		return true
 	case scrPublish:
 		return m.pub != nil && !m.pub.showDiff
+	case scrSend:
+		return m.snd != nil && m.snd.drawn && !m.snd.showDiff
 	}
 	return false
 }

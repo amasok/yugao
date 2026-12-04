@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -95,9 +96,48 @@ func (t *Tx) PostedReplyNodes(changeID string) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// ShowGitHubComments lets the agent's entry points show the GitHub comments of the thread
-// (the user handed it off, design.md 4.3).
-func (t *Tx) ShowGitHubComments(threadID string) error {
-	_, err := t.tx.ExecContext(t.ctx, `UPDATE comments SET agent_visible = 1 WHERE thread_id = ? AND origin = 'github' AND agent_visible = 0`, threadID)
+// ShowGitHubComments lets the agent's entry points show the GitHub comments ids of the
+// thread (the user handed it off, design.md 4.3).
+func (t *Tx) ShowGitHubComments(threadID string, ids []string) error {
+	for _, id := range ids {
+		if _, err := t.tx.ExecContext(t.ctx, `UPDATE comments SET agent_visible = 1
+  WHERE id = ? AND thread_id = ? AND origin = 'github' AND agent_visible = 0`, id, threadID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Reply is reply id (a draft or a sent one).
+func (t *Tx) Reply(id string) (review.GHReply, bool, error) {
+	r, err := scanReply(t.tx.QueryRowContext(t.ctx, `SELECT `+replyCols+` FROM gh_replies WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, false, nil
+	}
+	return r, err == nil, err
+}
+
+// PostReply marks reply id of thread threadID sent (design.md 6.4): posted, with the body
+// that was sent and GitHub's comment. Only a draft of that thread is changed; it reports
+// whether one was.
+func (t *Tx) PostReply(id, threadID, body, nodeID, url string, now time.Time) (bool, error) {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET state = 'posted', body = ?, picked = 0, posted_node_id = ?,
+  posted_url = ?, updated_at = ? WHERE id = ? AND thread_id = ? AND state = 'draft'`, body, nullStr(nodeID), nullStr(url), fmtTime(now), id, threadID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// AddPostedComment adds the comment the outbox sent to a GitHub thread (design.md 6.4),
+// unless the sync put it in first (the same node id in the thread).
+func (t *Tx) AddPostedComment(c review.Comment) error {
+	args := append([]any{c.ID, c.ThreadID, string(c.Author), c.Body, fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt)}, ghCommentArgs(c)...)
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO comments (id, thread_id, author, state, body, created_at, updated_at, origin,
+  gh_node_id, gh_url, gh_kind, gh_review_state, gh_author_type, gh_insider, gh_edited, gh_local_at, hidden_html, truncated,
+  seen, agent_visible)
+  VALUES (?,?,?,'sent_local',?,?,?,'github',?,?,?,?,?,?,?,?,?,?,?,?)
+  ON CONFLICT DO NOTHING`, args...)
 	return err
 }

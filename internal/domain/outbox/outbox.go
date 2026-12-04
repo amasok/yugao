@@ -29,7 +29,37 @@ type Kind string
 const (
 	KindPush     Kind = "push_branch" // git push of the approved commit (seq 1)
 	KindCreatePR Kind = "create_pr"   // createPullRequest (seq 2)
+	// The kinds of an approval to respond (openspec/changes/review-response design.md 6.1).
+	KindReply   Kind = "reply_thread"    // addPullRequestReviewThreadReply
+	KindComment Kind = "comment_pr"      // addComment on the pull request (the conversation's reply)
+	KindResolve Kind = "resolve_thread"  // resolveReviewThread
+	KindRequest Kind = "request_reviews" // requestReviews (union)
+	KindMerge   Kind = "merge_pr"        // mergePullRequest (stage 4)
 )
+
+// ApprovalKind is what an approval is for (design.md 3.3): the kinds of operations it may
+// have and how they are signed go by it.
+type ApprovalKind string
+
+const (
+	ApprovalPublish ApprovalKind = "publish_pr" // the first stage's: push and make the pull request
+	ApprovalRespond ApprovalKind = "respond_pr" // push, replies, a comment, resolves, a review request
+	ApprovalMerge   ApprovalKind = "merge_pr"
+)
+
+// KindOf reports whether an operation of kind k may be in an approval of kind a (the
+// store's CHECK of the pair).
+func KindOf(a ApprovalKind, k Kind) bool {
+	switch a {
+	case ApprovalPublish, "":
+		return k == KindPush || k == KindCreatePR
+	case ApprovalRespond:
+		return k == KindPush || k == KindReply || k == KindComment || k == KindResolve || k == KindRequest
+	case ApprovalMerge:
+		return k == KindMerge
+	}
+	return false
+}
 
 // State is an operation's state (aggregates.md, the outbox's 4).
 type State string
@@ -180,7 +210,14 @@ func toAny(runs []PushRun) []any {
 // SignedMessage is what an approval's signature covers of o (design.md 7.5 の 2): the
 // columns that never change after the approval, the payload and fingerprint among them.
 // The state, the tries, verify and the result are not in it: they change as it is sent.
+//
+// An operation of the first stage's approval (publish_pr) is signed as it was then
+// (yugao-approval-v1), so that the stores moved to migration 5 still check; the others are
+// signed with their approval's kind and target (yugao-approval-v2, design.md 6.2).
 func SignedMessage(o Op) []byte {
+	if o.ApprovalKind != ApprovalPublish && o.ApprovalKind != "" {
+		return signedV2(o)
+	}
 	var payload any = o.Push
 	if o.Kind == KindCreatePR {
 		payload = o.Create
@@ -243,17 +280,24 @@ type Result struct {
 	URL     string `json:"url,omitempty"`
 	Message string `json:"message,omitempty"` // why it is held, failed or waiting (terminal-safe, ≤200 characters)
 	Warning string `json:"warning,omitempty"` // done, with something to know (two pull requests found, no upstream)
+	// At is GitHub's time of what was made (a reply's, a comment's) or done.
+	At time.Time `json:"at,omitzero"`
 }
 
 // Op is one operation of an approval.
 type Op struct {
-	ID          string
-	ChangeID    string
-	ApprovalID  string
-	Seq         int
-	Kind        Kind
-	Push        *PushPayload   // KindPush
-	Create      *CreatePayload // KindCreatePR
+	ID         string
+	ChangeID   string
+	ApprovalID string
+	// ApprovalKind is the approval's kind ("" is publish_pr, the first stage's rows).
+	ApprovalKind ApprovalKind
+	Seq          int
+	Kind         Kind
+	// Target is the thread (its id here) a reply, a comment or a resolve is for.
+	Target      string
+	Push        *PushPayload    // KindPush of publish_pr
+	Create      *CreatePayload  // KindCreatePR
+	Respond     *RespondPayload // every operation of respond_pr
 	Digest      string
 	ApprovedBy  actor.Actor
 	ApprovedAt  time.Time
@@ -337,9 +381,21 @@ func Approved(ops []Op) Fingerprint {
 }
 
 // SafeToResend reports whether an operation of kind k may be sent again when it is not
-// known whether it was done: a push may (it is checked on the remote first), a create may
-// not (it is looked for first).
-func SafeToResend(k Kind) bool { return k == KindPush }
+// known whether it was done (design.md 6.1): a push may (it is checked on the remote
+// first), and so may a resolve and a review request (doing them twice does nothing more);
+// a create, a reply, a comment and a merge may not (they are looked for first).
+func SafeToResend(k Kind) bool { return k == KindPush || k == KindResolve || k == KindRequest }
+
+// FoundSent records an operation found done on GitHub by a look made for another (design.md
+// 6.5 の 3: an earlier approval's reply whose marker is there): done, whatever state it was
+// left in. One done already stays as it is.
+func (o *Op) FoundSent(r Result, now time.Time) {
+	if o.State == Done {
+		return
+	}
+	o.State, o.Result = Done, r
+	o.touch(now)
+}
 
 // Next is the operation of one approval to send now: the first, by seq, that is not
 // finished. nil when all are finished. The caller sends it only when it is pending.

@@ -126,7 +126,10 @@ type Tx interface {
 	UpdateReply(r review.GHReply) error
 	DeleteReply(id string) error
 	PostedReplyNodes(changeID string) (map[string]bool, error)
-	ShowGitHubComments(threadID string) error
+	ShowGitHubComments(threadID string, ids []string) error
+	Reply(id string) (review.GHReply, bool, error)
+	PostReply(id, threadID, body, nodeID, url string, now time.Time) (bool, error)
+	AddPostedComment(c review.Comment) error
 }
 
 // InputError is an input that is wrong, with the name of its field ("title", "body",

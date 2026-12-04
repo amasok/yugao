@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -69,7 +70,7 @@ func (f *pubFixture) open(t *testing.T) *Services {
 	t.Helper()
 	s, err := Open(ctx, f.repo.Dir, WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
-	}))
+	}), WithWriteGap(time.Millisecond))
 	if err != nil {
 		t.Fatal(err)
 	}

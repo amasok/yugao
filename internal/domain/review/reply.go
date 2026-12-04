@@ -94,6 +94,22 @@ func Held(t Thread, comments []Comment, viewer string) bool {
 	return HoldReason(comments, viewer) != ""
 }
 
+// HandedComments are the GitHub comments of thread t that a hand-off shows the agent
+// (design.md 4.3): the viewer's and those of the repository's people who are not bots;
+// a bot's or an outsider's only when the user gave the thread explicitly (HoldGive).
+func HandedComments(t Thread, comments []Comment, viewer string) []string {
+	var out []string
+	for _, c := range comments {
+		if !c.IsGitHub() || c.AgentVisible {
+			continue
+		}
+		if t.Hold == HoldGive || isViewer(LoginOf(c.Author), viewer) || (c.GH.Insider && !c.GH.IsBot()) {
+			out = append(out, c.ID)
+		}
+	}
+	return out
+}
+
 // NeedsAgentGH reports whether a GitHub thread (or the conversation) waits for the agent
 // (design.md 4.2): open and not gone; not held; the user has not chosen to answer it (no
 // reply draft of the user's, no resolve on sending); and the last of its sent comments,

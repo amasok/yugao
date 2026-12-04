@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/github"
@@ -49,7 +50,7 @@ func newPubFixture(t *testing.T) *pubFixture {
 	f.pulls = f.fake.ServePulls("octo", "hello")
 	f.fixture = openFixture(t, r)
 	// The TUI's services, with the fake GitHub.
-	s, err := wire.Open(context.Background(), r.Dir, wire.WithGitHubClient(f.client))
+	s, err := wire.Open(context.Background(), r.Dir, wire.WithGitHubClient(f.client), wire.WithWriteGap(time.Millisecond))
 	if err != nil {
 		t.Fatal(err)
 	}

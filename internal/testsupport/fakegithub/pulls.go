@@ -37,6 +37,8 @@ type Pulls struct {
 	seq                   int
 	rateLimit             int
 	rateRemaining         int
+	writes                []Write      // respond.go
+	locked                map[int]bool // respond.go
 }
 
 // PR is one pull request. Draft and the fields of its author are those of the create
@@ -69,6 +71,7 @@ func (s *Server) ServePulls(owner, name string) *Pulls {
 	s.funcs["PullRequestReview"] = p.pullRequestReview
 	s.funcs["ThreadComments"] = p.threadComments
 	s.funcs["OpenPullRequests"] = p.openPullRequests
+	p.serveRespond(s)
 	return p
 }
 

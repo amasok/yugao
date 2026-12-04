@@ -213,6 +213,30 @@ func (s *Sync) LinkedPR(ctx context.Context, changeID string) (PRLink, error) {
 }
 
 func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id string) (readmodel.SyncResult, error) {
+	res, _, err := s.syncRead(ctx, by, id, false)
+	return res, err
+}
+
+// ReadForSend syncs change id for the confirmation screen to respond (design.md 5.4: it
+// always reads, however soon after another sync) and gives what was read, which the screen
+// keeps in memory: GitHub's values are taken from it, not from the store's copy (6.2).
+func (s *Sync) ReadForSend(ctx context.Context, by actor.Actor, id string) (readmodel.SyncResult, review.PRRead, error) {
+	if err := actor.Check(by, actor.OpApproveRespond); err != nil {
+		return readmodel.SyncResult{}, review.PRRead{}, err
+	}
+	res, read, err := s.syncRead(ctx, by, id, true)
+	if err != nil {
+		return res, review.PRRead{}, err
+	}
+	if read == nil {
+		return res, review.PRRead{}, errors.New("sync: nothing was read")
+	}
+	return res, *read, nil
+}
+
+// syncRead is a sync, and what it read (nil when it read nothing). force: read even when
+// the change was synced less than syncGap ago (the user's own syncs only).
+func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, force bool) (readmodel.SyncResult, *review.PRRead, error) {
 	var c review.Change
 	var m review.RepoMeta
 	var snap review.PRSnapshot
@@ -234,20 +258,20 @@ func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id string) (readmodel
 		return err
 	})
 	if err != nil {
-		return readmodel.SyncResult{}, err
+		return readmodel.SyncResult{}, nil, err
 	}
 	if err := c.CheckSyncable(); err != nil {
-		return readmodel.SyncResult{}, err
+		return readmodel.SyncResult{}, nil, err
 	}
 	// The link first: nothing is asked of GitHub for a link that is not the user's.
 	if !s.linkOK(c, m) {
 		if s.signer == nil && s.noKey() {
-			return readmodel.SyncResult{}, ErrNoLinkKey
+			return readmodel.SyncResult{}, nil, ErrNoLinkKey
 		}
-		return readmodel.SyncResult{}, review.ErrLinkUnverified
+		return readmodel.SyncResult{}, nil, review.ErrLinkUnverified
 	}
 	if paused > 0 {
-		return readmodel.SyncResult{}, &BackoffError{RetryAfter: paused}
+		return readmodel.SyncResult{}, nil, &BackoffError{RetryAfter: paused}
 	}
 	// A time ahead of now (written from a sandbox) is no earlier sync.
 	if hasSnap && snap.SyncedAt.After(now) {
@@ -256,10 +280,10 @@ func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id string) (readmodel
 	s.mu.Lock()
 	last, seen := s.last[id]
 	s.mu.Unlock()
-	if !by.IsAgent() && seen && now.Sub(last) < syncGap && now.Sub(last) >= 0 {
+	if !force && !by.IsAgent() && seen && now.Sub(last) < syncGap && now.Sub(last) >= 0 {
 		res, err := s.current(ctx, id)
 		res.Skipped = true
-		return res, err
+		return res, nil, err
 	}
 	if by.IsAgent() {
 		// The later of the store's last sync and this process's (the store's row may be
@@ -274,16 +298,16 @@ func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id string) (readmodel
 		if !latest.IsZero() && now.Sub(latest) < agentSyncGap {
 			res, err := s.current(ctx, id)
 			res.RetryAfterSec = int((agentSyncGap - now.Sub(latest) + time.Second - 1) / time.Second)
-			return res, err
+			return res, nil, err
 		}
 		s.mu.Lock()
 		low := s.rate.Low(now)
 		s.mu.Unlock()
 		if low {
-			return readmodel.SyncResult{}, &AgentLimitError{Message: "GitHub の残りが少ないので、TUI の取り込みに任せます"}
+			return readmodel.SyncResult{}, nil, &AgentLimitError{Message: "GitHub の残りが少ないので、TUI の取り込みに任せます"}
 		}
 		if err := s.agents.Take(); err != nil {
-			return readmodel.SyncResult{}, err
+			return readmodel.SyncResult{}, nil, err
 		}
 	}
 	s.mu.Lock()
@@ -299,12 +323,13 @@ func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id string) (readmodel
 	}
 	var rl *review.RateLimitedError
 	if errors.As(err, &rl) {
-		return readmodel.SyncResult{}, s.paused(ctx, rl.Until)
+		return readmodel.SyncResult{}, nil, s.paused(ctx, rl.Until)
 	}
 	if err != nil {
-		return readmodel.SyncResult{}, err
+		return readmodel.SyncResult{}, nil, err
 	}
-	return s.write(ctx, by, c, link, read)
+	res, err := s.write(ctx, by, c, link, read)
+	return res, &read, err
 }
 
 // paused records GitHub's rate limit: no sync for a minute, doubled on each limit in a

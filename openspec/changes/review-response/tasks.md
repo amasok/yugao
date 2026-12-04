@@ -22,12 +22,12 @@
 - [x] 2.5 テスト: 書き手 (ユーザーの下書きをエージェントが置き換えられない、`picked`・`hold` はユーザーだけ)、`needs_agent` (bot・外部の人・ユーザーの下書き・解決を選んだもの・APPROVED の本文)、エージェントに見せる範囲 (渡す前は出ない、渡したあとのコメントは次に渡すまで出ない)、往復、`after_publish` の有無、MCP の道具の一覧に送る・解決・merge・早送りがなく、取り込みは `sync_reviews` だけであること、teatest で対応の画面
 
 ## 3. 送る (段 3、2-3)
-- [ ] 3.1 store の移行 5 (outbox の作り直し、`approval_kind`・`target`、`(approval_kind, kind)` の CHECK)。第 1 段階の行の署名が v1 のまま合うこと、行の数と値が同じこと (テスト)
-- [ ] 3.2 `domain/outbox`: 種類 (`reply_thread`・`comment_pr`・`resolve_thread`・`request_reviews`・`merge_pr`)、操作ごとの指紋 (`RespondFingerprint`)、`SignedMessage` v2、`SafeToResend` の表、返信の本文の組み立て (6.3)、照合の決まり (6.5)
-- [ ] 3.3 `internal/github`: `AddThreadReply`・`AddPRComment`・`ResolveThread`・`RequestReviews`、照合と送り先の確かめの読み取り (`ThreadComments`・`PRComments`)。archtest: 書き込みは ghsync だけ
-- [ ] 3.4 `ghsync.Sender`: 種類ごとの送り方、返信とコメントの送る前の照合 (6.5)、送り先のスレッドが PR のものかの確かめ (6.2)、送れたあとの記録 (6.4。閉じた変更でも、ぶつかっても失敗しない)。app `ApproveRespond` (画面のメモリの値と DB を突き合わせる・20 まで)・retry・承認し直し・捨てる (照合の済まない返信の印を残す)
-- [ ] 3.5 TUI: 返信を送る確認の画面 (5.4)。開かない条件、開くときの取り込みの結果をメモリに持つ、初めの選択 (再依頼は関係者で未対応が残らない人だけ)、生の文字が既定と「見えない部分」「外の画像」の印、`space`、進み具合、`held`・`failed` の表示
-- [ ] 3.6 テスト: design.md 10 章の「送り出し」と「移行」、承認から送れたまでの往復
+- [x] 3.1 store の移行 5 (outbox の作り直し、`approval_kind`・`target`、`(approval_kind, kind)` の CHECK)。第 1 段階の行の署名が v1 のまま合うこと、行の数と値が同じこと (テスト)
+- [x] 3.2 `domain/outbox`: 種類 (`reply_thread`・`comment_pr`・`resolve_thread`・`request_reviews`・`merge_pr`)、操作ごとの指紋 (`RespondFingerprint`)、`SignedMessage` v2、`SafeToResend` の表、返信の本文の組み立て (6.3)、照合の決まり (6.5)
+- [x] 3.3 `internal/github`: `AddThreadReply`・`AddPRComment`・`ResolveThread`・`RequestReviews`、照合と送り先の確かめの読み取り (`ThreadComments`・`PRComments`)。archtest: 書き込みは ghsync だけ
+- [x] 3.4 `ghsync.Sender`: 種類ごとの送り方、返信とコメントの送る前の照合 (6.5)、送り先のスレッドが PR のものかの確かめ (6.2)、送れたあとの記録 (6.4。閉じた変更でも、ぶつかっても失敗しない)。app `ApproveRespond` (画面のメモリの値と DB を突き合わせる・20 まで)・retry・承認し直し・捨てる (照合の済まない返信の印を残す)
+- [x] 3.5 TUI: 返信を送る確認の画面 (5.4)。開かない条件、開くときの取り込みの結果をメモリに持つ、初めの選択 (再依頼は関係者で未対応が残らない人だけ)、生の文字が既定と「見えない部分」「外の画像」の印、`space`、進み具合、`held`・`failed` の表示
+- [x] 3.6 テスト: design.md 10 章の「送り出し」と「移行」、承認から送れたまでの往復
 - [ ] 3.7 本物で確かめる (ユーザーの了承を得て、使い捨てのリポジトリで 1 回: 返信・PR へのコメント・解決・再依頼)
 
 ## 4. merge (段 4、2-4)
