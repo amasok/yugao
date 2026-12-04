@@ -30,7 +30,11 @@ func (m *Model) turnText(it readmodel.BoardItem) string {
 func (m *Model) overviewKeys() string {
 	ov := m.ov
 	if ov != nil && ov.State == "published" {
-		return "d 差分  t スレッド一覧  o PR をブラウザで開く  j/k スクロール  q 戻る"
+		ff := ""
+		if m.opt.FastForward != nil {
+			ff = "  F 早送り"
+		}
+		return "d 差分  t スレッド一覧" + ff + "  o PR をブラウザで開く  j/k スクロール  q 戻る"
 	}
 	if ov == nil || ov.State != "open" {
 		return "d 差分  t スレッド一覧  m 整形 / 生  j/k スクロール  q 戻る"
@@ -264,6 +268,9 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 		return nil
 	}
 	if cmd, ok := m.publishOverviewKey(s); ok {
+		return cmd
+	}
+	if cmd, ok := m.ffOverviewKey(s); ok {
 		return cmd
 	}
 	switch s {

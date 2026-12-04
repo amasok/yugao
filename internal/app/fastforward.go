@@ -1,0 +1,318 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The fast-forward (design.md 5.7, ADR 0110): GitHub's branch of a published change has
+// commits the local one has not (a suggestion applied on GitHub). The user's F opens the
+// confirmation screen (PrepareFastForward), y runs it (RunFastForward). It writes nothing
+// to GitHub, so it is no operation of the outbox; it holds the send lock so that it never
+// runs while a push does.
+
+// FFGit is what the fast-forward reads and does of git (gitrepo.Repo).
+type FFGit interface {
+	BranchOID(ctx context.Context, name string) (string, error)
+	HasCommit(ctx context.Context, oid string) (bool, error)
+	IsAncestor(ctx context.Context, a, b string) (bool, error)
+	PushURL(ctx context.Context, remote, owner, name string) (string, error)
+	BranchWorktree(ctx context.Context, branch string) (outbox.FFWorktree, error)
+	FastForwardRuns(ctx context.Context, wt outbox.FFWorktree) ([]outbox.PushRun, error)
+	WorktreeState(ctx context.Context, wt outbox.FFWorktree, runs []outbox.PushRun) error
+	FastForward(ctx context.Context, req outbox.FFRequest) error
+	CleanFastForward(ctx context.Context) error
+}
+
+// PRLink is a change's pull request, from its link whose signature checked out (ADR 0108
+// の 7, design.md 2.5).
+type PRLink struct {
+	Owner, Name string
+	Number      int
+}
+
+// PRLinks reads a change's signed PR link. A link that is missing or whose signature does
+// not check out is an error (ErrNoPRLink, or the checker's).
+type PRLinks interface {
+	LinkedPR(ctx context.Context, changeID string) (PRLink, error)
+}
+
+// FFRemote reads a pull request on GitHub again (read only; ghsync.Sender).
+type FFRemote interface {
+	PRHead(ctx context.Context, owner, name string, number int) (outbox.FFHead, error)
+}
+
+var (
+	// ErrNoPRLink is a change without a signed link to its pull request.
+	ErrNoPRLink = errors.New("PR との結び付きの署名を確かめられません (L で結び直してください)")
+	// ErrPRClosed is a pull request that is not open.
+	ErrPRClosed = errors.New("PR は閉じられています")
+	// ErrNothingToFastForward is a local branch that has every commit of GitHub's.
+	ErrNothingToFastForward = errors.New("GitHub のブランチに手元にないコミットはありません")
+	// ErrHeadBranchDiffers is a pull request whose head branch is not the change's.
+	ErrHeadBranchDiffers = errors.New("PR の head のブランチが変更のブランチと違います")
+	// ErrNotPublished is a change that has no pull request yet.
+	ErrNotPublished = errors.New("PR を出した変更ではありません")
+)
+
+// FastForward is the fast-forward's use cases.
+type FastForward struct {
+	deps
+	git    FFGit
+	remote FFRemote
+	links  PRLinks
+	lock   SendLock
+	home   string
+}
+
+// NewFastForward makes the fast-forward's use cases. home: paths under it are shown as ~.
+func NewFastForward(store Store, git Git, ffGit FFGit, clock Clock, remote FFRemote, links PRLinks, lock SendLock, home string) *FastForward {
+	_, q := New(store, git, clock)
+	return &FastForward{deps: q.deps, git: ffGit, remote: remote, links: links, lock: lock, home: home}
+}
+
+// PrepareFastForward is the fast-forward's confirmation screen (design.md 5.7 の 1〜3), or
+// a guide (Guide set) when it cannot be done. It refuses when the screen may not open: no
+// signed PR link, the PR not open, nothing only on GitHub, an operation not finished.
+func (f *FastForward) PrepareFastForward(ctx context.Context, by actor.Actor, changeRef string) (readmodel.FFPreview, error) {
+	var out readmodel.FFPreview
+	if err := actor.Check(by, actor.OpFastForward); err != nil {
+		return out, err
+	}
+	id, err := f.changeID(ctx, changeRef)
+	if err != nil {
+		return out, err
+	}
+	c, m, err := f.loadFF(ctx, id)
+	if err != nil {
+		return out, err
+	}
+	link, err := f.links.LinkedPR(ctx, id)
+	if err != nil {
+		return out, err
+	}
+	head, err := f.remote.PRHead(ctx, link.Owner, link.Name, link.Number)
+	if err != nil {
+		return out, err
+	}
+	if !head.Open {
+		return out, ErrPRClosed
+	}
+	if head.HeadBranch != c.HeadBranch {
+		return out, ErrHeadBranchDiffers
+	}
+	if !review.ValidOID(head.HeadOID) {
+		return out, fmt.Errorf("GitHub の head が oid ではありません")
+	}
+	local, err := f.git.BranchOID(ctx, c.HeadBranch)
+	if err != nil {
+		return out, err
+	}
+	if has, err := f.git.HasCommit(ctx, head.HeadOID); err != nil {
+		return out, err
+	} else if has {
+		if anc, err := f.git.IsAncestor(ctx, head.HeadOID, local); err != nil {
+			return out, err
+		} else if anc {
+			return out, ErrNothingToFastForward
+		}
+	}
+	url, allowed := fetchURL(ctx, f.git, m, link)
+	wt, wtErr := f.git.BranchWorktree(ctx, c.HeadBranch)
+	shownWT := wt
+	if wtErr != nil {
+		shownWT = outbox.FFWorktree{}
+	}
+	runs, err := f.git.FastForwardRuns(ctx, shownWT)
+	if err != nil {
+		return out, err
+	}
+	out = readmodel.FFPreview{
+		ChangeID: c.ID, Repo: termsafe.Visible(link.Owner + "/" + link.Name), PRNumber: link.Number,
+		Branch: c.HeadBranch, LocalOID: local, RemoteOID: head.HeadOID, URL: termsafe.Visible(url),
+		CheckedOut: wt.CheckedOut, Commits: []readmodel.FFCommit{},
+		Request: outbox.FFRequest{ChangeID: c.ID, Branch: c.HeadBranch, URL: url, Allowed: allowed,
+			RemoteOID: head.HeadOID, LocalOID: local, Runs: runs, CheckedOut: wt.CheckedOut, Worktree: wt.Path},
+	}
+	if wt.CheckedOut && wtErr == nil {
+		out.Worktree = termsafe.Visible(tildePath(wt.Path, f.home))
+	}
+	out.Runs, out.MoreRuns = readmodel.FromFFRuns(runs, f.home)
+	out.Commits, out.More = onlyOnGitHub(head, local)
+	switch {
+	case out.MoreRuns > 0:
+		out.Guide = readmodel.GuideFor(outbox.FFSettings, out.Worktree, c.HeadBranch,
+			fmt.Sprintf("確認の画面に出しきれない %d 件より多い設定", readmodel.MaxPushRuns))
+	case diverged(head, local):
+		out.Guide = readmodel.GuideFor(outbox.FFDiverged, out.Worktree, c.HeadBranch, "")
+	case len(out.Commits)+out.More > outbox.MaxFFCommits:
+		out.Guide = readmodel.GuideFor(outbox.FFTooMany, out.Worktree, c.HeadBranch, "")
+	}
+	if out.Guide != nil {
+		return out, nil
+	}
+	if all, _ := outbox.FFStopped(runs); all != "" {
+		out.Guide = readmodel.GuideFor(outbox.FFSettings, out.Worktree, c.HeadBranch, all)
+		return out, nil
+	}
+	if wtErr != nil {
+		out.Guide = guideOf(wtErr, out.Worktree, c.HeadBranch)
+		return out, nil
+	}
+	if err := f.git.WorktreeState(ctx, wt, runs); err != nil {
+		var s *outbox.FFStop
+		if !errors.As(err, &s) {
+			return out, err
+		}
+		out.Guide = guideOf(err, out.Worktree, c.HeadBranch)
+	}
+	return out, nil
+}
+
+// loadFF reads a published change and the repository, refusing one with an operation of
+// the outbox not finished.
+func (f *FastForward) loadFF(ctx context.Context, id string) (review.Change, review.RepoMeta, error) {
+	var c review.Change
+	var m review.RepoMeta
+	err := f.store.View(ctx, func(tx Tx) error {
+		var err error
+		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		if m, _, err = tx.RepoMeta(); err != nil {
+			return err
+		}
+		s, err := readOps(tx, id)
+		if err != nil {
+			return err
+		}
+		if s.blocking || s.unfinished() {
+			return ErrUnfinished
+		}
+		return nil
+	})
+	if err != nil {
+		return c, m, err
+	}
+	switch c.State {
+	case review.StatePublished:
+	case review.StateClosed:
+		return c, m, review.ErrChangeClosed
+	default:
+		return c, m, ErrNotPublished
+	}
+	return c, m, nil
+}
+
+// fetchURL is where to fetch from (design.md 5.7 の 2): the repository of the PR's signed
+// link on github.com, over ssh when the push remote's URL is ssh, else https; and the two
+// URLs git's rewriting rules may leave it as.
+func fetchURL(ctx context.Context, git FFGit, m review.RepoMeta, link PRLink) (string, []string) {
+	https := "https://github.com/" + link.Owner + "/" + link.Name + ".git"
+	ssh := "git@github.com:" + link.Owner + "/" + link.Name + ".git"
+	url := https
+	if m.Remote != "" && m.Owner != "" && m.Name != "" {
+		if u, err := git.PushURL(ctx, m.Remote, m.Owner, m.Name); err == nil &&
+			(strings.HasPrefix(u, "git@") || strings.HasPrefix(strings.ToLower(u), "ssh://")) {
+			url = ssh
+		}
+	}
+	return url, []string{https, ssh}
+}
+
+// onlyOnGitHub are the PR's commits after the local head (all of the listed ones when the
+// local head is not among them), newest first, and how many more there are than listed.
+func onlyOnGitHub(head outbox.FFHead, local string) ([]readmodel.FFCommit, int) {
+	start := 0
+	for i, c := range head.Commits {
+		if c.OID == local {
+			start = i + 1
+		}
+	}
+	listed := head.Commits[start:]
+	out := make([]readmodel.FFCommit, 0, len(listed))
+	for i := len(listed) - 1; i >= 0; i-- {
+		c := listed[i]
+		out = append(out, readmodel.FFCommit{OID: c.OID, Headline: termsafe.String(c.Headline), Author: termsafe.Visible(c.Author)})
+	}
+	more := 0
+	if start == 0 && head.Total > len(head.Commits) {
+		more = head.Total - len(head.Commits)
+	}
+	return out, more
+}
+
+// diverged: the local head is not among the PR's commits, all of which are listed (it has
+// commits GitHub's branch has not). With more than are listed, the fetch tells.
+func diverged(head outbox.FFHead, local string) bool {
+	if head.Total > len(head.Commits) {
+		return false
+	}
+	for _, c := range head.Commits {
+		if c.OID == local {
+			return false
+		}
+	}
+	return true
+}
+
+func guideOf(err error, worktree, branch string) *readmodel.FFGuide {
+	var s *outbox.FFStop
+	if errors.As(err, &s) {
+		return readmodel.GuideFor(s.Reason, worktree, branch, s.Detail)
+	}
+	return readmodel.GuideFor(outbox.FFFailed, worktree, branch, err.Error())
+}
+
+func tildePath(p, home string) string {
+	if home != "" && (p == home || strings.HasPrefix(p, home+"/")) {
+		return "~" + p[len(home):]
+	}
+	return p
+}
+
+// RunFastForward runs the fast-forward the user approved on screen p (design.md 5.7 の 4〜6),
+// with the values p holds only. A stop leaves the branch and the work tree as they were and
+// is a result with a guide; the settings changed is a result with the FFRunsChanged guide
+// (the screen opens again). Done, the change's head is read again (Refresh).
+func (f *FastForward) RunFastForward(ctx context.Context, by actor.Actor, p readmodel.FFPreview) (readmodel.FFResult, error) {
+	var res readmodel.FFResult
+	if err := actor.Check(by, actor.OpFastForward); err != nil {
+		return res, err
+	}
+	if p.Guide != nil || p.MoreRuns > 0 || p.Request.ChangeID == "" || p.Request.ChangeID != p.ChangeID {
+		return res, errors.New("早送りできない画面です")
+	}
+	unlock, err := f.lock.LockSend(ctx)
+	if err != nil {
+		return res, err
+	}
+	defer unlock()
+	if _, _, err := f.loadFF(ctx, p.ChangeID); err != nil {
+		return res, err
+	}
+	if err := f.git.CleanFastForward(ctx); err != nil {
+		res.Warnings = append(res.Warnings, "前の早送りの残りを消せませんでした: "+termsafe.String(err.Error()))
+	}
+	if err := f.git.FastForward(ctx, p.Request); err != nil {
+		var s *outbox.FFStop
+		if !errors.As(err, &s) {
+			return res, err
+		}
+		res.Guide = readmodel.GuideFor(s.Reason, p.Worktree, p.Branch, s.Detail)
+		return res, nil
+	}
+	res.Done = true
+	if _, err := f.refresh(ctx, by, p.ChangeID); err != nil {
+		res.Warnings = append(res.Warnings, "頭を読み直せませんでした: "+termsafe.String(err.Error()))
+	}
+	return res, nil
+}

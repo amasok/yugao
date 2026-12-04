@@ -31,6 +31,8 @@ type Options struct {
 	Query  *app.Query
 	// Publish makes the pull request (nil: the TUI opens no confirmation screen).
 	Publish *app.Publish
+	// FastForward takes in the commits only GitHub's branch has (nil: no F).
+	FastForward *app.FastForward
 	// OpenURL opens a pull request's page (nil: the browser).
 	OpenURL func(url string) error
 	// DataVersion changes when another process writes the store (wire.Services).
@@ -61,7 +63,8 @@ const (
 	scrThreads
 	scrThread
 	scrPreview
-	scrPublish // the confirmation screen (design.md 3.7)
+	scrPublish     // the confirmation screen (design.md 3.7)
+	scrFastForward // the fast-forward's screen (design.md 5.7)
 )
 
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
@@ -102,6 +105,7 @@ type Model struct {
 	md  mdState
 
 	pub     *pubState // the confirmation screen
+	ff      *ffState  // the fast-forward's screen
 	sending bool      // the outbox is being sent
 	input   *inputState
 	confirm *confirmState
@@ -416,6 +420,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotApproved(msg)
 	case sendMsg:
 		return m, m.gotSend(msg)
+	case ffPrepMsg:
+		return m, m.gotFFPrep(msg)
+	case ffDoneMsg:
+		return m, m.gotFFDone(msg)
 	case pubDiffMsg:
 		if m.pub != nil {
 			if msg.err != nil {
@@ -511,6 +519,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.previewKey(s)
 	case scrPublish:
 		return m.publishKey(s)
+	case scrFastForward:
+		return m.fastForwardKey(s)
 	}
 	return nil
 }

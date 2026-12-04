@@ -96,16 +96,24 @@ func FromPushRuns(runs []outbox.PushRun, home, remote, pushURL string) ([]PushRu
 		if i == MaxPushRuns {
 			return out, len(runs) - MaxPushRuns
 		}
-		p := PushRun{Kind: r.Kind, Name: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Name, home))), MaxPushRunText),
-			Value: clipRunes(termsafe.Visible(noUserinfo(r.Value)), MaxPushRunText), Scope: termsafe.Visible(r.Scope),
-			Origin: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo,
-			Usual: usualRun(r, remote, pushURL), Command: r.Kind == outbox.RunHook || (r.Kind == outbox.RunConfig && commandKeyRE.MatchString(r.Name))}
-		if r.Kind == outbox.RunConfig && secretKey(r.Name) {
-			p.Value, p.Hidden = "", true
-		}
+		p := fromPushRun(r, home)
+		p.Usual = usualRun(r, remote, pushURL)
+		p.Command = r.Kind == outbox.RunHook || (r.Kind == outbox.RunConfig && commandKeyRE.MatchString(r.Name))
 		out = append(out, p)
 	}
 	return out, 0
+}
+
+// fromPushRun is r as a screen shows it: terminal-safe, cut, the home folder as ~, the
+// value of a setting that may hold a secret hidden.
+func fromPushRun(r outbox.PushRun, home string) PushRun {
+	p := PushRun{Kind: r.Kind, Name: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Name, home))), MaxPushRunText),
+		Value: clipRunes(termsafe.Visible(noUserinfo(r.Value)), MaxPushRunText), Scope: termsafe.Visible(r.Scope),
+		Origin: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo}
+	if r.Kind == outbox.RunConfig && secretKey(r.Name) {
+		p.Value, p.Hidden = "", true
+	}
+	return p
 }
 
 // usualRun reports whether r is a setting every clone has, or one the user set outside the
