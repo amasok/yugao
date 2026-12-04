@@ -91,6 +91,8 @@ func TestHeadBehindOnScreen(t *testing.T) {
 	r := start(t, f.syncOptions())
 	publishOnScreen(r)
 	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) { d.HeadOID = strings.Repeat("ab", 20) })
+	// g only works once the overview knows the change is published (slow under -race).
+	r.waitFor("まだ取り込んでいません (g で取り込む)")
 	r.key("g")
 	r.waitFor("(GitHub が先)")
 	r.waitFor("GitHub に手元にないコミットがいくつかあります。git pull --ff-only を次の場所で:")
