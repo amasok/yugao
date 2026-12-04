@@ -171,6 +171,15 @@ func TestAncestorCommitsSubjects(t *testing.T) {
 			t.Errorf("ResolveCommit(%q) resolved", bad)
 		}
 	}
+	// Hex that git reads as a ref name (or, in some versions, hex longer than an oid read
+	// as the oid it starts with) does not name a commit whose oid it does not start.
+	r.Git("branch", "abcdef0", first)
+	r.Git("branch", second+"0", second)
+	for _, bad := range []string{"abcdef0", second + "0", second + strings.Repeat("0", 24)} {
+		if oid, err := repo.ResolveCommit(ctx, bad); err == nil {
+			t.Errorf("ResolveCommit(%q) = %s", bad, oid)
+		}
+	}
 	subjects, err := repo.Subjects(ctx, []string{second, gone, first})
 	if err != nil || subjects[second] != "second" || subjects[first] != "init" || len(subjects) != 2 {
 		t.Errorf("Subjects = %v, %v", subjects, err)
