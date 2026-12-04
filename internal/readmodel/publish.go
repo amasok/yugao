@@ -85,8 +85,10 @@ func FromPushRuns(runs []outbox.PushRun, home string) ([]PushRun, int) {
 	return out, 0
 }
 
-// userinfoRE is the user (and password or token) of a URL: scheme://user:token@host.
-var userinfoRE = regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]*://)[^/@\s]*@`)
+// userinfoRE is the user (and password or token) of a URL: scheme://user:token@host. Up to
+// the last @ before a space: a password with an @ or a / in it is hidden whole, at the cost
+// of hiding a path with an @ in it too.
+var userinfoRE = regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]*://)[^\s]*@`)
 
 // noUserinfo is s with the user and password of every URL in it hidden (a setting's name
 // has a URL in it: url.<base>.insteadOf, credential.<url>.helper).

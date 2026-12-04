@@ -97,7 +97,7 @@ func TestAttackPushPinsOfBooleanWithoutValue(t *testing.T) {
 	}
 	for _, key := range []string{"http.sslverify", "push.gpgsign"} {
 		if slices.Contains(pins, key+"=") {
-			t.Skip("BUG (low): " + key + " is on without a value, and is pinned as '" + key + "=', which git reads as false")
+			t.Error(key + " is on without a value, and is pinned as '" + key + "=', which git reads as false")
 		}
 	}
 }

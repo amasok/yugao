@@ -478,7 +478,10 @@ func (r *Repo) PushPins(ctx context.Context, runs []outbox.PushRun) ([]string, e
 	var pins []string
 	for _, x := range runs {
 		k := strings.ToLower(x.Name)
-		if x.Kind == outbox.RunConfig && pinnedKeys[k] && count[k] == 1 {
+		// An empty value is not pinned: git config -z prints a boolean set without a value
+		// ("[http] sslVerify", true) as empty too, and "-c key=" would read as false. The
+		// reading again just before covers it.
+		if x.Kind == outbox.RunConfig && pinnedKeys[k] && count[k] == 1 && x.Value != "" {
 			pins = append(pins, k+"="+x.Value)
 		}
 	}

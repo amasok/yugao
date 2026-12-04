@@ -10,7 +10,6 @@ import (
 // The user and password (or token) of a URL in a setting's name, value or origin are not
 // shown, in the forms they come in.
 func TestAttackNoUserinfoShown(t *testing.T) {
-	bug := ""
 	for _, tc := range []struct{ name, in, leak string }{
 		{"plain", "https://user:SECRET1@example.com/x", "SECRET1"},
 		{"token only", "https://SECRET2@example.com/", "SECRET2"},
@@ -36,16 +35,9 @@ func TestAttackNoUserinfoShown(t *testing.T) {
 			got, _ := FromPushRuns([]outbox.PushRun{r}, "")
 			s := got[0].Name + "|" + got[0].Value + "|" + got[0].Origin
 			if strings.Contains(s, tc.leak) {
-				if tc.name == "at sign in the password" || tc.name == "slash in the password" {
-					bug = tc.name
-					continue
-				}
 				t.Errorf("%s in %s: %q", tc.name, field, s)
 			}
 		}
-	}
-	if bug != "" {
-		t.Skip("BUG (low): userinfoRE `[^/@\\s]*@` leaves the rest of a password with an @ (cut at the first @) or a / in it, e.g. https://***@SECRET@host/")
 	}
 }
 
