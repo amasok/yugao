@@ -4,12 +4,12 @@
 
 ## 1. 読むだけの口と登録 (PR 1)
 - [ ] 1.1 `internal/store`: `location.go` の確かめを、作らない形でも使えるように分け、`OpenReadOnly` と `ReadOnly` (書く口なし) を足す (design.md 5.1: `Lstat` の順と行のわけ、256 MiB、`mode=ro`・`query_only`・`trusted_schema(0)`、`user_version` が同じときだけ、`SameFile` の確かめ直し)
-- [ ] 1.1a `internal/store`: `OpenExisting` (design.md 5.3: 作らない・移さない・直さない、版と view・trigger の確かめ) と、見せた版からだけ移す開き方 (8.5)
+- [ ] 1.1a `internal/store`: `OpenExisting` (design.md 5.3: 作らない・移さない・直さない、`journal_mode` を設定しない、`trusted_schema(0)`、`SameFile` と `PRAGMA database_list`、版と view・trigger の確かめ) と、見せた版からだけ移す開き方 (8.5: 移さずに開く → 開いたファイルを確かめる → 書き込みのロックの中で確かめて移す)
 - [ ] 1.2 `internal/store`: `ReadOnly.CrossSummary` (5.2: 2 秒の期限、変更 50 件と「ほか n 件」、未解決・送り出しの状態・`gh_awaiting`・`pr_snapshots`・`handed_off_at`、長さと数の頭打ち)
 - [ ] 1.3 `internal/workspace` (新しい、`testguard`・archtest の表): `folders.toml` の読み (3.2) と書き (3.3: ロック・読み直し・一時ファイルと rename)、直下の探し (4 章: `Lstat` だけ、2,000 件、名前の決まり、対象外の数、データありの印、`.git/config` からの `owner/name`)
 - [ ] 1.3a `internal/github`・`internal/ghsync`: ほかの人の開いている PR の query (10 個ずつの別名) とチームの判定の検索、`OthersPRs` (6.1 の分け、6.4 の確かめ、60 秒・残り 2 割・429 の休みをメモリで)。`fakegithub` に `search` と `reviewRequests`
 - [ ] 1.4 `internal/domain/review` に `BoardGroup` (TUI の `group()` から移す)、`internal/domain/actor` に `OpRegisterRepo`、`internal/readmodel` に `CrossRepo`・`CrossRow`、`internal/app` に `Cross` とポート (7 章)
-- [ ] 1.4a `internal/app`・`internal/wire`: 横断の取り込み `Cross.SyncOwn` とポート `Syncers` (design.md 5.4: 書く前の確かめ、`noGit`、`approvalkey.LinkVerifier`、`synced_at` の間隔・30 変更・1 つずつ・期限、休みをほかの人の PR と分け合う)
+- [ ] 1.4a `internal/app`・`internal/wire`: 横断の取り込み `Cross.SyncOwn` とポート `Syncers` (design.md 5.4: 書く前の確かめ、`noGit`、`approvalkey.LinkVerifier`、`synced_at` と最後に試した時刻の間隔・30 変更をリポジトリで順に・1 つずつ・期限、休みをほかの人の PR と分け合う)。`app.Sync` に `SyncOptions.NoPlace`・`ExpectRepo`、`BackoffError.Received`、`SyncResult` の `GitHubRate`
 - [ ] 1.5 テスト: design.md 11 章の「一覧は読むだけ」「すり替え」「中身を信用しない」「登録」「行」「自分の PR の取り込み」「ほかの人の PR」(app・store・ghsync の層で)
 - [ ] 1.6 本物で確かめる (利用者の了承を得て 1 回): 検索 `review-requested:@me` がチームへの依頼を含むか、`read:org` のないトークンでどうなるか。結果を `docs/requirements.md` の「未確認」に書く
 

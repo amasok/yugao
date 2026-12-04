@@ -112,8 +112,8 @@ github = "acme/web"
 | 2 | `.git/yugao` があり、`store` の `checkDir` に通る (シンボリックリンクでない・持ち主・0700) | なければ「データなし」(作らない)、通らなければ「読めません: <わけ>」 |
 | 3 | `yugao.db` があり、`checkFile` に通る。`-wal`・`-shm` もあれば通る。3 つともハードリンクの数が 1。`yugao.db` の権限がグループかほかの人に開いていれば、直さずに止める | なければ「データなし」、通らなければ「読めません: <わけ>」 |
 | 4 | `yugao.db` と `-wal` の大きさの合計が 256 MiB 以下 | 「読めません: 大きすぎます」 |
-| 5 | 下の DSN で開き、読み取りのトランザクションを始め、その中で `PRAGMA user_version` がこのビルドのマイグレーションの数とちょうど同じこと、`sqlite_schema` に view と trigger がなく、5.2 で読む表と列がそろっていることを確かめる (5.2 も同じトランザクションの中で読む。間に別のプロセスが移しても、版がずれない) | 形が違えば「読めません: 形が違います」。版が古ければ「版が違います (古い yugao のデータ)。enter で移して開けます」(8.5)、新しければ「版が違います (新しい yugao のデータ)。新しい yugao で開いてください」。どちらも、ここでは移さずに閉じる |
-| 6 | 開いたあと、`.git/yugao` と `yugao.db` を `Lstat` し直し、`os.SameFile` で 2・3 と同じもの | 「読めません: 開く間にすり替わりました」 |
+| 5 | 下の DSN で開き、読み取りのトランザクションを始め、その中で、まず `PRAGMA user_version` がこのビルドのマイグレーションの数とちょうど同じことを確かめ、同じときだけ `sqlite_schema` に view と trigger がなく 5.2 で読む表と列がそろっていることを確かめる。版が違うときは view と trigger がないことだけを確かめる (古い版には 5.2 の列がないので、表と列は見ない)。5.2 も同じトランザクションの中で読む (間に別のプロセスが移しても、版がずれない) | 形が違えば「読めません: 形が違います」。版が古ければ「版が違います (古い yugao のデータ)。enter で移して開けます」(8.5)、新しければ「版が違います (新しい yugao のデータ)。新しい yugao で開いてください」。どちらも、ここでは移さずに閉じる |
+| 6 | 開いたあと、`.git/yugao` と `yugao.db` を `Lstat` し直し、`os.SameFile` で 2・3 と同じもので、かつ `PRAGMA database_list` の `main` のファイルが、期待する実体のパス (`EvalSymlinks(<フォルダ>/<名前>/.git/yugao)` + `/yugao.db`) と同じ (開く瞬間だけ `yugao.db` をシンボリックリンクにして戻すと、SQLite はリンクの先を開くが `Lstat` 同士の比べは通るため。SQLite は開くときにリンクを解いた実体のパスを持つので、それで確かめる。modernc で `SQLITE_OPEN_NOFOLLOW` を渡せるなら、それも使う) | 「読めません: 開く間にすり替わりました」 |
 
 - DSN: `file:<path>?mode=ro&_pragma=query_only(1)&_pragma=trusted_schema(0)&_pragma=busy_timeout(500)`。`journal_mode` は設定しない (書き込みになるため)。`safeConnector` (termsafe の包み) を今と同じく通す。接続は 1 本。開いたあとに、接続の SQLite の長さの上限 (`SQLITE_LIMIT_LENGTH`) を 1 MiB に下げる (modernc で下げられなければ、5.2 の SQL の中で切ることだけで守る)。
 - マイグレーション (`migrateRetry`)・`backups/` の写し・`chmod`・`O_CREATE` は通らない。`store.Open`・`OpenInRepo` とは別の関数にし、書く口 (`Update`) を持たない型 (`store.ReadOnly`) を返す。
@@ -145,7 +145,9 @@ github = "acme/web"
 5.4 の取り込みと、8.4 の入るとき (`wire.WithoutMigrate`) で使う、書ける接続の口。`store.OpenInRepo` の「作らない・移さない・直さない」形。
 
 - 5.1 の 1〜4 と 6 の確かめ (`Lstat`・持ち主・`0700`/`0600`・ハードリンクの数・256 MiB・`SameFile`) をそのまま使う。`MkdirAll`・`O_CREATE`・`chmod` を通らない。ない・合わないときは開かずに、5.1 の表と同じわけを返す (ないときに作らない。権限が開いていれば直さずに断る)。
-- 今の store と同じ DSN (WAL・`busy_timeout`・`_txlock=immediate`、yugao の store はいつも WAL) で開き、`migrateRetry` と `backups/` の写しを通らない。開いたらすぐ、読み取りのトランザクションで `PRAGMA user_version` がこのビルドとちょうど同じことと、`sqlite_schema` に view と trigger がないこと (yugao のスキーマには、どちらもない) を確かめ、違えば閉じて `store.ErrVersion` (古い・新しい) か「形が違います」を返す (sandbox が足した trigger が、取り込みの書き込みで動かないため)。
+- DSN は今の store から `journal_mode(WAL)` を除いたもの (`busy_timeout`・`_txlock=immediate`・`foreign_keys`) に `trusted_schema(0)` を足す。`journal_mode` は設定せず、開いたらまず `PRAGMA journal_mode` を読んで `wal` でなければ閉じて「形が違います」(yugao の store はいつも WAL。WAL でない store を、確かめの前に書き換えないため)。`migrateRetry` と `backups/` の写しを通らない。
+- 開いたらすぐ、5.1 の 6 (`SameFile` と `PRAGMA database_list`) で、SQLite が開いたファイルが確かめたものと同じことを確かめる。そのあと読み取りのトランザクションで、`PRAGMA user_version` がこのビルドとちょうど同じことと、`sqlite_schema` に view と trigger がないこと (yugao のスキーマには、どちらもない) を確かめ、違えば閉じて `store.ErrVersion` (古い・新しい) か「形が違います」を返す。書く接続にも `trusted_schema(0)` を付けるので、確かめてから書くまでの間に sandbox が trigger を足しても、安全でない関数は呼べない。取り込みの書き込みのトランザクションの初めにも、view と trigger がないことを確かめ直す (5.4)。
+- `PRAGMA database_list` での確かめは、今の `store.OpenInRepo` にはない (今のコードにもある穴)。この変更では `OpenReadOnly`・`OpenExisting`・8.5 の移す開き方に入れ、`OpenInRepo` に入れるのは別の Issue にする。
 - 型は今の `*store.Store` (書く口あり)。取り込みの回ごとに開いて、終わったら閉じる (開き続けない)。
 
 ### 5.4 自分の PR の取り込み (横断の画面から各 store に書く、決めたこと 2)
@@ -156,29 +158,32 @@ github = "acme/web"
 
 1. `<フォルダ>/<名前>` と `.git` が 4 章の決まりに合う (`.git/commondir` がないことを含む)。git のコマンドは動かさないので、共通ディレクトリは `<名前>/.git` そのもの。
 2. store がある (`yugao.db`)。なければ書かない・作らない (行は「データなし」のまま)。
-3. 版がこのビルドとちょうど同じで、形が合う (5.3)。版が違えば書かない・移さない (移すのは 8.5 の確かめのあとだけ)。
+3. 版がこのビルドとちょうど同じで、形が合う (5.3。SQLite が開いたファイルが確かめたものと同じことを含む)。版が違えば書かない・移さない (移すのは 8.5 の確かめのあとだけ)。
 4. 登録の `github` が空でない。
-5. 変更の結び付きの `owner/name` (store の `repo_meta`) が、登録の `github` と大文字小文字を除いて同じ。違えば、その変更は取り込まない (「GitHub の名前が登録と違います」。sandbox が別のリポジトリの store の行を写し込んで、こちらの store に別の PR を書かせないため)。
+5. 変更の結び付きの `owner/name` (store の `repo_meta`) が、登録の `github` と大文字小文字を除いて同じ。違えば、その変更は取り込まない (「GitHub の名前が登録と違います」。sandbox が別のリポジトリの store の行を写し込んで、こちらの store に別の PR を書かせないため。結び付きの署名は、どのリポジトリの store かを結んでいないので、署名だけでは防げない)。この比べは、回の初めの 1 回では足りない (そのあと `SyncPR` が `repo_meta` を読み直すまでに、sandbox が `repo_meta` と変更の行を替えられる) ので、`SyncPR` の中で行う: `SyncOptions` に `ExpectRepo` (登録の `owner/name`) を足し、`syncRead` で結び付きを作ったとき (GitHub を読む前) と、`apply` の書き込みのトランザクションの中 (今の `LinkOf(c, m) != link` の確かめの隣) で比べ、違えば読まない・書かない。
 6. 結び付きの署名が合う (`SyncPR` が確かめる。合わなければ「PR の結び付きが確かめられません。api で開いて L で結び直してください」)。
 
 **組み立て** (`wire.OpenCross` が作る、リポジトリごとに回のたび):
 
 - `store.OpenExisting(<名前>/.git)` → `app.NewSync(store, noGit, 時計, 読み手, 確かめ)`。読み手は横断の画面で 1 つの読むだけの GitHub の client (`ghsync.Importer`)。確かめは、承認の鍵から派生させた結び付きの鍵だけを持つ `approvalkey.LinkVerifier` (MCP と同じ。横断の画面は、送り出しの承認を作れる鍵をメモリに持たない)。`WithSigner` は付けない (横断の画面では `L`・`N` で結ばない)。承認の鍵のファイルの確かめ (`approvalkey.New` の `inside`) は、開いたフォルダと、取り込むリポジトリについて行う。鍵がなければ、署名のある変更もないので取り込まない (何も出さない)。
-- `noGit`: git のコマンドを動かさない `app.Git`。`HasCommit` は「ない」を返す。取り込みで git を使うのは、GitHub の head と手元の head が違うときのスレッドの今の位置の写し (第 2 段階の design 2.4 の 4) だけで、そのときは今の位置を空にして「手元の修正で変わった行」(`gh_outdated_local`) の印を付ける。この印は取り込みのたびに計算し直すので、そのリポジトリの画面に入ると、起動のときの取り込み (2.1 の a) で git を使って正しい位置に直る。sandbox が書き換えられるリポジトリで、利用者が開いていないうちにホストで git を動かさないため (ADR 0110 と同じ考え)。
+- `noGit`: git のコマンドを動かさない `app.Git` (どの口も呼ばれたら誤りを返す)。取り込みで git を使うのは、GitHub の head と手元の head が違うときのスレッドの今の位置の写し (第 2 段階の design 2.4 の 4) だけ。横断の取り込みでは `SyncOptions` に `NoPlace` を立て、`place` で git を呼ばない。そのとき、**既にあるスレッドの今の位置と「手元の修正で変わった行」(`gh_outdated_local`) の印は書き換えず、保存してある値を残す** (そのリポジトリの TUI や MCP が git で求めた位置を、横断の取り込みが消さない。今の `apply` は取り込みのたびに `Current`・`OutdatedLocal` を上書きするので、`NoPlace` のときはこの 2 つを書かない)。GitHub の head が手元と同じスレッド・左側のスレッド (git が要らない) は、今までどおり書く。新しく入ったスレッドで git が要るものだけ、今の位置を空にして印を付ける。どちらも、そのリポジトリの画面に入ると、起動のときの取り込み (2.1 の a) で git を使って計算し直される。sandbox が書き換えられるリポジトリで、利用者が開いていないうちにホストで git を動かさないため (ADR 0110 と同じ考え)。
 
 **いつ・どれだけ**:
 
 - 横断の画面を開いたとき、`g`、開いている間 5 分ごと (6.3 のほかの人の PR と同じ回)。`ctrl+r` と 2 秒ごとの見張りでは取り込まない。
 - 対象は、書く前の確かめに通ったリポジトリの `published` の変更で、PR が開いているもの (`pr_snapshots.state` が `OPEN` か、まだ取り込んでいない)。閉じた・merge された PR は取り込まない (そのリポジトリの画面の起動のときに取り込まれる)。
-- 前の取り込み (どのプロセスのものも。`pr_snapshots.synced_at`) から、自動では 4 分、`g` では 60 秒たっていない変更は飛ばす。`synced_at` が今より先なら、前の取り込みはないものとみなす (第 2 段階の 2.1 と同じ)。
-- 1 回に取り込む変更は全体で 30 まで、`synced_at` の古い順。超えた分は次の回に回す。
+- 前の取り込み (どのプロセスのものも。`pr_snapshots.synced_at`) から、自動では 4 分、`g` では 60 秒たっていない変更は飛ばす。`synced_at` が今より先なら、前の取り込みはないものとみなす (第 2 段階の 2.1 と同じ)。`synced_at` は取り込めたときだけ書かれるので、横断の画面は変更ごとに「最後に試した時刻」をメモリにも持ち、失敗した変更も同じ間隔を空ける (失敗し続ける変更が毎回先頭に来て、枠と問い合わせを使い続けないため)。
+- 1 回に取り込む変更は全体で 30 まで。リポジトリを順に回して 1 つずつ取り (1 つのリポジトリの変更が枠を埋めない)、同じリポジトリの中では前に試した時刻の古い順。超えた分は次の回に回す。
 - 1 つずつ順に取り込む (リポジトリをまたいでも同時には 1 つ)。1 つの変更は 30 秒、1 回の全体は 3 分の期限で、超えたら残りは次の回。
-- 上限: 横断の画面は 1 つの休みをメモリに持ち、ほかの人の PR (6.3) と分け合う。どの取り込みで 429・二次の上限が返っても、`SyncPR` がそのリポジトリの `gh_backoff` に書いたうえで、横断の画面はすべてのリポジトリの取り込みとほかの人の PR を、60 秒から倍々で最大 15 分休む (同じトークンなので)。取り込みが読んだ `rateLimit` (か 6.2 の `rateLimit`) の残りが `limit` の 2 割を切ったら、`resetAt` まで横断の画面からは取り込まない (`g` も断る。リポジトリの画面の取り込みは今までどおり)。各 store の `gh_backoff` で休んでいるリポジトリは、`SyncPR` が断るのでその回は飛ばす。
+- 上限: 横断の画面は 1 つの休みをメモリに持ち、ほかの人の PR (6.3) と分け合う。休みの長さ (60 秒から倍々で最大 15 分) も `app.Cross` が持つ (`app.Sync` は回ごとに作り直すので、その中の `backoff` は引き継がれない)。
+  - **全体の休みを始めるのは、横断の画面の問い合わせが、今まさに 429・二次の上限を受けたときだけ**。今の `SyncPR` は、store の `gh_backoff` で休んでいるときと、今 429 を受けたときを同じ `*app.BackoffError` で返すので、見分けられるようにする: `BackoffError` に `Received bool` (この呼び出しで GitHub から上限を受けた) を足す。`Received` のときは、`SyncPR` がそのリポジトリの `gh_backoff` に書き (今のまま)、横断の画面は全体を休む。
+  - **store の `gh_backoff` は、そのリポジトリを飛ばすことにだけ使う**。sandbox が自分の store の `gh_backoff` を書き続けても、そのリポジトリが取り込まれないだけで、ほかのリポジトリの取り込みとほかの人の PR は止まらない。
+  - GitHub の残り: `SyncResult` に、その取り込みが読んだ `rateLimit` (`GitHubRate`) を足して返す (今は `Sync.rate` に閉じている)。横断の画面は、それと 6.2 の `rateLimit` のうち新しいものを持ち、残りが `limit` の 2 割を切ったら、`resetAt` まで横断の画面からは取り込まない (`g` も断る。リポジトリの画面の取り込みは今までどおり)。`resetAt` が今から 1 時間より先なら 1 時間とみなす。
 
 **同時に開いている画面とぶつからないように**:
 
 - **別のプロセス** (そのリポジトリで開いている TUI・MCP の `sync_reviews`): 取り込みにはプロセスをまたぐロックがないが、第 2 段階の design 2.4 の 12 のとおり、書き込みは `BEGIN IMMEDIATE` で 1 つずつで、`read_at` の新しい読みが残り、結び付きと head を書き込みの中で確かめ直すので、同時に取り込んでもデータは壊れない。上の `synced_at` の間隔で、ほかの画面が取り込んだばかりの PR を続けて読まない。書き込みのロックを `busy_timeout` (5 秒) 待っても取れなければ、その変更はその回は飛ばす。送り出しのロック (`send.lock`) は取らない (今の取り込みと同じ。送り出しの途中の変更は、2.4 の 10 のとおり閉じない)。取り込みが書くと `data_version` が変わるので、そのリポジトリで開いている TUI は今までどおり読み直す。
-- **同じプロセス** (横断の画面から入ったリポジトリの画面): 入るとき (8.4) に横断の取り込みの `context` を止め、動いている取り込みが止まるのを待ち、横断の画面が開いた store を閉じてから `wire.Open` する。入っている間は、横断の取り込みもほかの人の PR の読み取りも動かさない (リポジトリの画面の取り込みが今までどおり動く)。戻ったときは store を読み直すだけで、取り込みは次の回 (5 分ごと) に任せる。
+- **同じプロセス** (横断の画面から入ったリポジトリの画面): 入るとき (8.4) に横断の取り込みの `context` を止め、動いている取り込みが止まるのを待ち、横断の画面が開いた store を閉じてから `wire.Open` する。入っている間は、横断の取り込みもほかの人の PR の読み取りも、2 秒ごとの store の見張り (8.3) も動かさない (リポジトリの画面の取り込みと `data_version` の見張りが今までどおり動く)。戻ったときは store を読み直すだけで、取り込みは次の回 (5 分ごと) に任せる。
 
 **表示**: 取り込んでいる間は見出しに「取り込み中 (n/m)」。取り込めたら行の「取り込み n 分前」が新しくなる。失敗は行の右に「取り込めませんでした (前回 n 分前): <わけ>」(わけは `clip` と termsafe を通す)。書くのは `SyncPR` が書くもの (スレッド・コメント・`pr_snapshots`・`gh_backoff`・merge されたときの変更の状態) だけで、番は変えない (2.4 の 11)。
 
@@ -263,7 +268,7 @@ github = "acme/web"
 
 ## 7. 組み立てと読み取り (`app.Cross`)
 
-- `app.Cross` は、ポート `Folders` (3 章: 登録を読む・足す・外す、直下を探す)・`Peeker` (5.1・5.2: 名前から `readmodel.CrossRepo` を作る)・`OthersPRs` (6 章: 登録の `owner/name` の一覧から、ほかの人の開いている PR を読む。実装は `internal/ghsync`、読むだけの GitHub の client)・`Syncers` (5.4: 名前と登録の `owner/name` から、書く前の確かめに通ったときだけ、そのリポジトリの `*app.Sync` と閉じる関数を返す。実装は `internal/wire`) を受け取る。`Rows(ctx)`・`Others(ctx)` (6.3 の間隔と休みをメモリで持つ)・`SyncOwn(ctx, by, force)` (5.4。対象を選び、1 つずつ `SyncPR` を呼ぶ。休みは `Others` と分け合う)・`Candidates(ctx)`・`Register(ctx, names)`・`Unregister(ctx, name)` を持つ。`Register`・`Unregister` の書き手は `user:tui` だけ (`actor.OpRegisterRepo`、ほかの書き手は断る)。`SyncOwn` の書き手も `user:tui` だけ (`actor.OpSync` のうち、横断の画面からは `user:tui` だけを通す)。
+- `app.Cross` は、ポート `Folders` (3 章: 登録を読む・足す・外す、直下を探す)・`Peeker` (5.1・5.2: 名前から `readmodel.CrossRepo` を作る)・`OthersPRs` (6 章: 登録の `owner/name` の一覧から、ほかの人の開いている PR を読む。実装は `internal/ghsync`、読むだけの GitHub の client)・`Syncers` (5.4: 名前と登録の `owner/name` から、書く前の確かめに通ったときだけ、そのリポジトリの `*app.Sync` と閉じる関数を返す。実装は `internal/wire`) を受け取る。`Rows(ctx)`・`Others(ctx)` (6.3 の間隔と休みをメモリで持つ)・`SyncOwn(ctx, by, force)` (5.4。対象を選び、1 つずつ `SyncPR` を `NoPlace`・`ExpectRepo` 付きで呼ぶ。休みとその長さ・GitHub の残り・変更ごとの最後に試した時刻をメモリで持ち、休みは `Others` と分け合う)・`Candidates(ctx)`・`Register(ctx, names)`・`Unregister(ctx, name)` を持つ。`Register`・`Unregister` の書き手は `user:tui` だけ (`actor.OpRegisterRepo`、ほかの書き手は断る)。`SyncOwn` の書き手も `user:tui` だけ (`actor.OpSync` のうち、横断の画面からは `user:tui` だけを通す)。
 - 登録したリポジトリは、4 つずつ並べて読み、読めた分から画面に出す (登録 100 なら、全部そろうまで最悪 50 秒ほどかかるが、読めた行から見える)。同じリポジトリの読み直しは、前の読み取りが終わるまで始めない。読み直しで busy・時間切れになったときは、前に読めた値を残し、行の右に「(前回 n 秒前)」と出す (初めて読むときだけ「読めません: 時間切れ」)。
 - 行の分け方 (8.1 の印) は、今 TUI の `group()` にある 4 つの分け (あなたの番・エージェント・PR 閉じた・閉じた) をそのまま `domain/review` の関数 (`BoardGroup`) に移し、リポジトリの一覧と横断の一覧で同じものを使う。送り出しの「失敗」「保留」「送り出し中」は、横断の一覧だけで `BoardGroup` の上に重ねる印で、`domain/outbox` の状態から決める (リポジトリの一覧の分けは変えない)。
 - `readmodel.CrossRepo` (名前・状態の行のわけ・変更の行・「ほか n 件」・最後に読んだ時刻)・`readmodel.CrossRow` (変更 1 つ)・`readmodel.OtherPR` (リポジトリの名前・番号・題・作った人・下書き・依頼の分け (6.1)・依頼されたチーム・`updated_at`)。文字列はすべて termsafe を通す。
@@ -283,7 +288,7 @@ github = "acme/web"
    api    ● あなたの番    feat/x → main         PR #38 レビュー待ち  返事がまだ 1  CI ✓  取り込み 2 時間前
  ────────────────────────────────────────────────────────────────────────────────────
    tools  版が違います (新しい yugao のデータ)。新しい yugao で開いてください
-   docs   版が違います (古い yugao のデータ)。enter で新しい版に移して開けます
+   docs   版が違います (古い yugao のデータ)。enter で移して開けます
    infra  データなし
  ── ほかの人の PR (GitHub から 2 分前) ───────────────────────────────────────────────
   あなたに依頼 (1)
@@ -404,11 +409,11 @@ github = "acme/web"
 **`y` のあと、移す前に確かめること** (どれかに当たれば移さずに断り、横断の画面に「api を移せませんでした: <わけ>。何も変えていません」と出して読み直す):
 
 1. 8.4 の入る前の確かめ: `<フォルダ>/<名前>` と `.git` を 4 章の決まりで `Lstat` し直す (`.git/commondir` がないことを含む)。`WithCommonDir`: git が見つけた共通ディレクトリが、横断の画面で読んだ `<名前>/.git` と同じ。
-2. store の確かめ (5.3 と同じ、作らない・直さない形): `.git/yugao` と `yugao.db` がある・シンボリックリンクでない・持ち主・権限・ハードリンクの数が 1・256 MiB 以下・開いたあとに `SameFile`。
-3. 形: `sqlite_schema` に view と trigger がない (5.1 の 5)。sandbox が足した trigger が、移行の書き込みで動かないため。
-4. 版: 書き込みのロックを持ったまま読み直した `user_version` が、確かめの画面で見せた版とちょうど同じ (`wire.WithMigrateFrom(4)`)。違えば移さずに「api の版が変わりました」と出す (確かめの画面のあとにほかのプロセスが移した・書き換えたものを、見せていない版から移さない)。
+2. **移さずに開く**: 5.3 と同じ作らない・直さない形で開く (`.git/yugao` と `yugao.db` がある・シンボリックリンクでない・持ち主・権限・ハードリンクの数が 1・256 MiB 以下・`journal_mode` が `wal`。DSN に `trusted_schema(0)`)。版はまだ確かめない (古いので)。
+3. **開いたファイルを確かめる**: 開いたあとの `SameFile` と `PRAGMA database_list` (5.1 の 6)。ここまで通ってから移す (今の `openFile` は `SameFile` の確かめの前に移すので、その順番は使わない)。
+4. **書き込みのロックの中で確かめてから移す**: `BEGIN IMMEDIATE` で書き込みのロックを取り、その中で `sqlite_schema` に view と trigger がないこと (5.1 の 5。sandbox が足した trigger が移行の書き込みで動かないため。ロックの中なので、確かめてから流すまでに足されない) と、`user_version` が確かめの画面で見せた版とちょうど同じこと (`WithMigrateFrom(4)`) を確かめる。版が違えば、既に今の版になっていても移さずに「api の版が変わりました」と出す (今の `migrateWith` はロックの外で最新なら何もせず開くが、`WithMigrateFrom` ではそうしない。確かめの画面のあとにほかのプロセスが移した・書き換えたものを、見せていない版から移さない・黙って入らない)。
 
-**移し方**: `wire.Open(ctx, <フォルダ>/<名前>, wire.WithCommonDir(...), wire.WithMigrateFrom(v))`。今の `migrateRetry` をそのまま使う: 書き込みのロック (`BEGIN IMMEDIATE`) を持って版を読み直し、最初の移行の前に `backups/` へ写しを作り (`VACUUM INTO` をリポジトリの外の一時フォルダに作ってから書き出す、0600、ADR 0106 の 6)、移行を 1 つずつトランザクションで流す。ほかのプロセスが書き込みのロックを持っていれば、今と同じく 5 秒まで待つ。移している間は「api を移しています…」と出し、キーを受けない (`q`・`ctrl+c` も、移し終わってから効く。移行の途中で止めない)。
+**移し方**: `wire.Open(ctx, <フォルダ>/<名前>, wire.WithCommonDir(...), wire.WithMigrateFrom(v))`。上の 2〜4 のあと、今の `migrateWith` の中身 (ロックを持ったまま、最初の移行の前に `backups/` へ写しを作り (`VACUUM INTO` をリポジトリの外の一時フォルダに作ってから書き出す、0600、ADR 0106 の 6)、移行を 1 つずつトランザクションで流す) を使う。2 つ目からの移行のトランザクションの初めにも、view と trigger がないことを確かめる。ほかのプロセスが書き込みのロックを持っていれば、今と同じく 5 秒まで待つ。移している間は「api を移しています…」と出し、キーを受けない (`q`・`ctrl+c` も、移し終わってから効く。移行の途中で止めない)。
 
 **失敗したとき** (どれも入らずに横断の画面に戻り、その行を読み直す):
 
@@ -458,13 +463,13 @@ sandbox (sbx) の想定:
 | `internal/workspace` (新しい) | `folders.toml` の読み書きとロック (3 章)、直下の探し と `.git/config` からの `owner/name` (4 章)。adapter の層。`testguard` を入れ、archtest の表に足す |
 | `internal/domain/review` | `BoardGroup` (TUI の `group()` から移す) |
 | `internal/domain/actor` | `OpRegisterRepo` (`user:tui` だけ) |
-| `internal/app` | `Cross` とポート `Folders`・`Peeker`・`OthersPRs`・`Syncers` (7 章)、`SyncOwn` (5.4)。git を動かさない `Git` の実装 (`noGit`、5.4) |
+| `internal/app` | `Cross` とポート `Folders`・`Peeker`・`OthersPRs`・`Syncers` (7 章)、`SyncOwn` (5.4)。git を動かさない `Git` の実装 (`noGit`、5.4)。`Sync` に足すもの (5.4): `SyncOptions` の `NoPlace` (既にあるスレッドの位置と印を書かない) と `ExpectRepo` (`syncRead` と `apply` のトランザクションの中で `owner/name` を比べる)、`BackoffError.Received`、`SyncResult` の `GitHubRate` |
 | `internal/readmodel` | `CrossRepo`・`CrossRow` |
 | `internal/tui` | 横断の画面・選ぶ画面 (`cross.go`)、移す確かめの画面 (8.5)、リポジトリの画面への出入り。一覧の `group()` は `review.BoardGroup` を使う |
 | `internal/wire` | `OpenCross(ctx, folder)` (workspace と store の読むだけの口、`Syncers` (5.4: `store.OpenExisting`・`noGit`・`approvalkey.LinkVerifier`・読むだけの GitHub の client)、ほかの人の PR の読み手から `app.Cross` を作る。承認の鍵そのものと GitHub に書く client は組み立てない)、`WithoutMigrate`・`WithCommonDir` (8.4)・`WithMigrateFrom` (8.5) |
 | `cmd/yugao` | `runTUI` で、`gitrepo.Locate` の結果 (2 章) によって横断の画面を開く。リポジトリに入るときの組み立て (`wire.Open`) を TUI に渡す |
 
-archtest に足すこと: `internal/workspace` を import してよいのは `internal/wire` だけ。`app.Cross.Register`・`Unregister`・`SyncOwn` を呼ぶのは `internal/tui` だけ。`store.OpenReadOnly`・`OpenExisting` を呼ぶのは `internal/wire` だけ。横断の画面の組み立て (`OpenCross`) は、GitHub の書き込みの関数・承認の鍵そのもの (`approvalkey.Key` の署名の口)・`gitrepo` を使わない (結び付きの鍵 `approvalkey.NewLinkVerifier` だけ)。`WithMigrateFrom` を使うのは、TUI の 8.5 の確かめのあとの組み立てだけ。
+archtest に足すこと: `internal/workspace` を import してよいのは `internal/wire` だけ。`app.Cross.Register`・`Unregister`・`SyncOwn` を呼ぶのは `internal/tui` だけ。`store.OpenReadOnly`・`OpenExisting` を呼ぶのは `internal/wire` だけ。横断の画面の組み立て (`OpenCross`) は、GitHub の書き込みの関数・承認の鍵そのもの (`approvalkey.Key` の署名の口)・`gitrepo` を使わない (結び付きの鍵 `approvalkey.NewLinkVerifier` だけ)。`WithMigrateFrom` を使うのは、`cmd/yugao` が TUI に渡す、8.5 の確かめのあとに呼ぶ組み立ての関数だけ (`internal/tui` は `wire` を import しない)。
 
 ## 11. テストの方法
 
@@ -475,9 +480,9 @@ archtest に足すこと: `internal/workspace` を import してよいのは `in
 - **中身を信用しない** (`*_attack_test.go`): `changes` を、`printf`・`zeroblob` で巨大な題を返す view に置き換える (「形が違います」でメモリを使わない)、本物の表の題に 10 MB の文字列 (長さの上限を下げられたときは、そのリポジトリだけ「読めません: 大きすぎる値があります」で、ほかは出る。下げられないときは 256 文字だけ読む)、ハードリンクの `yugao.db`、直下の名前に制御文字 (候補にならない)、ブランチ・題の制御文字・双方向制御文字・OSC 8・`● あなたの番` で始まる題、10 万文字の題、`turn = 'evil'`・`checks = 'x'`・負の数・未来の時刻、変更 100 万行 (2 秒ほどで「時間切れ」か 50 件と「ほか n 件」で、ほかのリポジトリは出る)、表を view に置き換えて関数を呼ぶ、trigger を足す、壊れたファイル (先頭を書き換える)。
 - **登録**: `a` で 2 つ登録すると `folders.toml` が 0600 で書かれ、フォルダの中に何もできない。`x` で外す (store は変わらない)。2 つの TUI が同時に別の名前を足しても両方残る。`folders.toml` がシンボリックリンク・0644・1 MiB を超える・TOML として壊れている (`a` を断り、ファイルが変わらない)、名前が `../x`・`a/b`・制御文字入り・空 (飛ばして知らせる)、`XDG_CONFIG_HOME` が開いたフォルダの中 (登録を使わない)。
 - **行**: 第 1 段階の変更 (あなたの番・エージェントの番)、送り出しの途中 (`pending`)・保留 (`held`・`failed`)、第 2 段階の返事がまだ (`gh_awaiting = 1`、`hold = 'hold'` は数えない)、閉じた PR、merge 済み (出ない) の印と並び。
-- **自分の PR の取り込み** (`fakegithub`、5.4): 開いたときに、今の版の store の `published` で PR が開いている変更だけが取り込まれ (`pr_snapshots`・`gh_awaiting` が書かれ、行の「返事がまだ」と「取り込み n 分前」が変わる)、偽の GitHub に mutation が届かない。古い版・新しい版・データなし・`.git/commondir` がある・view か trigger のある store には書かれず (前後で同じバイト列、`.git/yugao` ができない)、行に「取り込めません」。`repo_meta` の `owner/name` が登録の `github` と違う変更と、署名の合わない変更は、偽の GitHub に問い合わせない。別のプロセスが 4 分以内に取り込んだ変更は自動では読まず、`g` では 60 秒たてば読む。`synced_at` が未来でも止まらない。31 変更あると 30 だけで、残りは次の回。1 つの取り込みで 429 が返ると、ほかのリポジトリの取り込みとほかの人の PR も休む。GitHub の head が手元と違うスレッドは `gh_outdated_local` で、git は動かない。同じ変更を、別のプロセスの `SyncPR` と同時に取り込んでも、新しい `read_at` の読みが残る。書き込みのロックを別の接続が持ち続けると、その変更は飛ばして次の回に取り込む。リポジトリの画面に入る直前に取り込みが動いていると、止まってから入る (入ったあとに横断の取り込みが書かない)。
+- **自分の PR の取り込み** (`fakegithub`、5.4): 開いたときに、今の版の store の `published` で PR が開いている変更だけが取り込まれ (`pr_snapshots`・`gh_awaiting` が書かれ、行の「返事がまだ」と「取り込み n 分前」が変わる)、偽の GitHub に mutation が届かない。古い版・新しい版・データなし・`.git/commondir` がある・view か trigger のある・WAL でない・開く瞬間だけ別の store へのシンボリックリンクになる store には書かれず (前後で同じバイト列、`.git/yugao` ができない)、行に「取り込めません」。`repo_meta` の `owner/name` が登録の `github` と違う変更と、署名の合わない変更は、偽の GitHub に問い合わせない。別のプロセスが 4 分以内に取り込んだ変更は自動では読まず、`g` では 60 秒たてば読む。`synced_at` が未来でも止まらない。31 変更あると 30 だけで、残りは次の回。1 つの取り込みで 429 が返ると、ほかのリポジトリの取り込みとほかの人の PR も休む。GitHub の head が手元と違う新しいスレッドは `gh_outdated_local` で、git は動かない。リポジトリの TUI が git で求めた既にあるスレッドの今の位置と印は、横断の取り込みのあとも変わらない。取り込みの途中 (`syncRead` のあと・`apply` の前に差し込む口) で `repo_meta` と変更の行を別のリポジトリのものに替えると、書かない。sandbox が 1 つの store の `gh_backoff` を書き続けても、ほかのリポジトリの取り込みとほかの人の PR は止まらない (全体の休みは 429 を受けたときだけ)。失敗し続ける変更があっても、ほかのリポジトリの変更が回ごとに取り込まれる。同じ変更を、別のプロセスの `SyncPR` と同時に取り込んでも、新しい `read_at` の読みが残る。書き込みのロックを別の接続が持ち続けると、その変更は飛ばして次の回に取り込む。リポジトリの画面に入る直前に取り込みが動いていると、止まってから入る (入ったあとに横断の取り込みが書かない)。
 - **ほかの人の PR** (`fakegithub`): 直接の依頼・チームの依頼 (検索に入る)・入っていないチームの依頼・依頼なし・自分の PR (出ない)・下書き、の分けと並び。新しい順 30 件の外の古い PR に直接依頼されていても 1 に出る、依頼が 11 件ある PR の直接の依頼も 1 に出る。検索が権限のエラーを返すと、チームの依頼の PR が「指定なし」に `チーム?` の印で出て、見出しにわけが出る。検索の `issueCount` が 100 を超えると「ほか n 件」と `チーム?`。10 個の束の 1 つが `FORBIDDEN`・`NOT_FOUND` (`data.r3 = null`) でも、ほかの 9 個は出て、そのリポジトリだけ「PR を読めません」。`author` が null で「?」。登録 25 個で query が 3 回と owner ごとの query 1 回。60 秒以内の `g` で問い合わせない、`ctrl+r` で問い合わせない、残りが 2 割を切ると休む、429 で休む。偽の GitHub に mutation が届かない。`nameWithOwner` が違うと捨てる、題・login の制御文字と偽の印、形の違う login・番号、31 件目から「ほか n 件」。`.git/config` の remote を書き換えても、登録の `github` の先だけを読む。ほかの人の PR の行の `enter` で画面が変わらず、ブラウザを開く口が呼ばれない。トークンが画面とエラーに出ない。ほかの人の PR の読み取りで store と `folders.toml` が変わらない。
-- **移して入る** (8.5): 古い版 (マイグレーション 4 まで) の行で `enter` → 確かめの画面 → `n` で何も変わらない (同じバイト列)、`y` で `backups/` に写しができて今の版になり、そのリポジトリの一覧が開く。新しい版の行の `enter` で確かめの画面を出さない。確かめの画面のあとに別の接続で `user_version` を変えると移さない (「版が変わりました」)。trigger を足した store・`yugao.db` が 0644・シンボリックリンク・`.git/commondir` がある・`.git` を消して上のリポジトリへたどらせた、では移さず (前後で同じバイト列、上のリポジトリの `.git/yugao` ができない)。写しを作れない (`backups` をファイルにしておく) と何も移さない。途中の移行を失敗させると、入らずに「版 n まで移しています」と出る。別の接続が書き込みのロックを持ち続けると「ほかの yugao が使っています」で移さない。
+- **移して入る** (8.5): 古い版 (マイグレーション 4 まで) の行で `enter` → 確かめの画面 → `n` で何も変わらない (同じバイト列)、`y` で `backups/` に写しができて今の版になり、そのリポジトリの一覧が開く。新しい版の行の `enter` で確かめの画面を出さない。確かめの画面のあとに別の接続で `user_version` を変える (今の版に移すことも含む) と移さない (「版が変わりました」)。trigger を足した store・`yugao.db` が 0644・シンボリックリンク・開く瞬間だけ `yugao.db` を別の store へのシンボリックリンクにする (`PRAGMA database_list` で見つかり、別の store も移されず、`backups/` に写しができない)・`.git/commondir` がある・`.git` を消して上のリポジトリへたどらせた、では移さず (前後で同じバイト列、上のリポジトリの `.git/yugao` ができない)。写しを作れない (`backups` をファイルにしておく) と何も移さない。途中の移行を失敗させると、入らずに「版 n まで移しています」と出る。別の接続が書き込みのロックを持ち続けると「ほかの yugao が使っています」で移さない。
 - **入る・戻る**: teatest で 空 → `a` → 2 つ選ぶ → 一覧 → `enter` で概要 → `esc` → 一覧 → `esc` で横断の画面、別のプロセスが store に書くと 5 秒以内に横断の画面に出る、版を変えてから `enter` で入らない (`WithoutMigrate`)、データなし・版が違う行の `enter` で入らない、送っている間の `esc` で戻らない、入って戻ったあとに前のリポジトリの tick・取り込みの結果が届いても横断の画面と次に入ったリポジトリが変わらない、`.git/commondir` を書いた・入る前に `.git` を消したリポジトリに入らず上のリポジトリの store ができない、store を消してから `enter` で作らない。
 - **起動**: リポジトリの中では今までどおりリポジトリの一覧、リポジトリの外では横断の画面、bare のリポジトリ・`safe.directory` で断られる・git がない (`PATH` を空に) では今のエラー (横断の画面を開かない)、上のフォルダがリポジトリで直下にリポジトリがあるフォルダでは横断の画面 (上のリポジトリの `.git/yugao` ができない)、上のリポジトリの下で直下にリポジトリのないフォルダでは上のリポジトリの一覧。`yugao review` (CLI) はリポジトリの外で今のエラー。
 - **archtest**: 10 章の決まり。
