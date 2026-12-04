@@ -30,12 +30,13 @@ const noLineComment = "差分と重ならないブロックには行のコメン
 
 // previewState is the preview's file and place.
 type previewState struct {
-	path      string
-	seq       int    // numbers the reads, so that an older one is dropped
-	loading   bool   // a read runs
-	loadedFor string // the diff's head when the last read started
-	retries   int    // reads again because the head moved while reading
-	wantLine  int    // the head's line to put the cursor on once the file is read
+	path        string
+	pathAltered bool   // the path is shown other than it is (readmodel)
+	seq         int    // numbers the reads, so that an older one is dropped
+	loading     bool   // a read runs
+	loadedFor   string // the diff's head when the last read started
+	retries     int    // reads again because the head moved while reading
+	wantLine    int    // the head's line to put the cursor on once the file is read
 
 	headOID string // the head the file was read at
 	doc     *mdrender.Doc
@@ -141,7 +142,7 @@ func (m *Model) openPreview() tea.Cmd {
 	case f.Status == "deleted":
 		m.setStatus("消したファイルはプレビューできません")
 		return nil
-	case visibleMark.MatchString(f.Path):
+	case f.PathAltered:
 		m.setStatus("このファイル名はプレビューできません")
 		return nil
 	}
@@ -152,7 +153,7 @@ func (m *Model) openPreview() tea.Cmd {
 	var cmd tea.Cmd
 	if p := m.prev; p == nil || p.path != f.Path || (p.err != "" && !p.loading) ||
 		(!p.loading && m.diff != nil && p.loadedFor != m.diff.HeadOID) {
-		m.prev = &previewState{path: f.Path}
+		m.prev = &previewState{path: f.Path, pathAltered: f.PathAltered}
 		cmd = m.loadPreview()
 	}
 	p := m.prev
@@ -789,7 +790,7 @@ func (m *Model) openPreviewComment() tea.Cmd {
 		m.setStatus("ブロックの上で c を押してください (全体のコメントは C)")
 		return nil
 	}
-	if visibleMark.MatchString(p.path) {
+	if p.pathAltered {
 		m.setStatus("このファイル名にはコメントを付けられません")
 		return nil
 	}

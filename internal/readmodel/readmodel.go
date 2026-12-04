@@ -133,21 +133,29 @@ type DiffFile struct {
 	Status  string     `json:"status"`
 	Binary  bool       `json:"binary"`
 	Hunks   []DiffHunk `json:"hunks"`
-	Commit  string     `json:"commit,omitempty"` // range thread: the fix commit this file's diff is of
+	// Marked is whether the path, the old path or a line has a direction control or a tag
+	// character, shown as ⟨U+XXXX⟩ (judged on the text itself, not on what is shown).
+	Marked bool `json:"marked,omitempty"`
+	// PathAltered is whether the path or the old path is shown other than it is (termsafe
+	// changed it: a control, a direction control, invalid UTF-8): the path shown is not the
+	// file's, so it takes no comment and no preview.
+	PathAltered bool `json:"path_altered,omitempty"`
 }
 
 // Diff is a change's diff (get_diff). With the range since_review, BaseOID is the head the
-// user last saw; with thread, the files are each fix commit's diff (DiffFile.Commit). Note
-// says what was shown instead of what was asked (the whole diff when the head last seen is
-// not in the history, …).
+// user last saw; with thread, the diff is of the thread's fix commits as one, BaseOID the
+// first parent of the oldest and HeadOID the newest. Note says what was shown instead of
+// what was asked (the whole diff when the head last seen is not in the history, …).
 type Diff struct {
-	BaseOID   string     `json:"base_oid"`
-	HeadOID   string     `json:"head_oid"`
-	Range     string     `json:"range,omitempty"`
-	Note      string     `json:"note,omitempty"`
-	Files     []DiffFile `json:"files"`
-	Truncated bool       `json:"truncated"`
-	Cursor    string     `json:"cursor,omitempty"`
+	BaseOID string `json:"base_oid"`
+	HeadOID string `json:"head_oid"`
+	Range   string `json:"range,omitempty"`
+	Note    string `json:"note,omitempty"`
+	// FixCommits are, with the range thread, the fix commits the diff has (oldest first).
+	FixCommits []string   `json:"fix_commits,omitempty"`
+	Files      []DiffFile `json:"files"`
+	Truncated  bool       `json:"truncated"`
+	Cursor     string     `json:"cursor,omitempty"`
 }
 
 // timeText is a time as the outputs write it.
@@ -233,11 +241,13 @@ func FromDiff(files []anchor.File) []DiffFile {
 	out := make([]DiffFile, 0, len(files))
 	for _, f := range files {
 		df := DiffFile{Path: termsafe.Visible(f.Path), OldPath: termsafe.Visible(f.OldPath), Status: string(f.Status),
-			Binary: f.Binary, Hunks: make([]DiffHunk, 0, len(f.Hunks))}
+			Binary: f.Binary, Hunks: make([]DiffHunk, 0, len(f.Hunks)), Marked: termsafe.Marked(f.Path) || termsafe.Marked(f.OldPath)}
+		df.PathAltered = df.Path != f.Path || df.OldPath != f.OldPath
 		for _, h := range f.Hunks {
 			dh := DiffHunk{OldStart: h.OldStart, OldLines: h.OldLines, NewStart: h.NewStart, NewLines: h.NewLines,
 				Lines: make([]DiffLine, 0, len(h.Lines))}
 			for _, l := range h.Lines {
+				df.Marked = df.Marked || termsafe.Marked(l.Text)
 				dh.Lines = append(dh.Lines, DiffLine{Kind: string(l.Kind), Old: l.Old, New: l.New, Text: termsafe.Visible(l.Text)})
 			}
 			df.Hunks = append(df.Hunks, dh)

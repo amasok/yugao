@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand"
 	"runtime"
@@ -15,11 +16,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -249,6 +252,65 @@ func TestAttackWaitAlreadyYourTurn(t *testing.T) {
 	mustCall(t, f.cs, "wait_for_review", map[string]any{"change": id}, nil)
 	if time.Since(began) > 900*time.Millisecond {
 		t.Errorf("default timeout waited %v", time.Since(began))
+	}
+}
+
+// The errors the SDK words itself, before a tool runs (the validation of the arguments,
+// an unknown tool), quote the agent's input: they reach the client through termsafe.
+func TestAttackSDKErrorsAreSafe(t *testing.T) {
+	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
+	id := f.start(t)
+	evil := "x\x1b]52;c;ZXZpbA==\x07\x1b[2J\U0000202Egnp.exe\U000E0041"
+	for _, tc := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"wait_for_review", map[string]any{"change": id, "timeout_sec": evil}},
+		{"wait_for_review", map[string]any{"change": id, evil: 1}},
+		{"get_diff", map[string]any{"change": id, "path": []any{evil}}},
+		{"get_diff", map[string]any{"change": map[string]any{evil: evil}}},
+		{"list_threads", map[string]any{"change": id, "state": 1, evil: []any{evil}}},
+		{"no_such_tool" + evil, map[string]any{}},
+	} {
+		res, err := f.cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool, Arguments: tc.args})
+		if err != nil {
+			if !termsafe.Safe(err.Error()) {
+				t.Errorf("%q %q: error %q is not terminal-safe", tc.tool, tc.args, err.Error())
+			}
+			continue
+		}
+		if !res.IsError {
+			t.Errorf("%q %q: no error: %q", tc.tool, tc.args, text(res))
+		}
+		if s := text(res); !termsafe.Safe(s) {
+			t.Errorf("%q %q: error %q is not terminal-safe", tc.tool, tc.args, s)
+		}
+	}
+}
+
+// A protocol error keeps its code with a safe message; data that is not JSON is dropped;
+// another error keeps what it wraps.
+func TestAttackSafeError(t *testing.T) {
+	evil := "a\x1b[2J\U0000202Eb"
+	got := safeError(&jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: evil, Data: json.RawMessage("\"\U0000202Ex\"")})
+	we, ok := got.(*jsonrpc.Error)
+	if !ok || we.Code != jsonrpc.CodeInvalidParams || we.Message != "a[2Jb" || string(we.Data) != "\"\\u202ex\"" {
+		t.Errorf("jsonrpc error = %#v", got)
+	}
+	if we, ok := safeError(&jsonrpc.Error{Code: 1, Message: "m", Data: json.RawMessage("not json\x1b")}).(*jsonrpc.Error); !ok || we.Data != nil {
+		t.Errorf("bad data kept: %#v", we)
+	}
+	got = safeError(fmt.Errorf("%s: %w", evil, context.Canceled))
+	if got.Error() != "a[2Jb: context canceled" || !errors.Is(got, context.Canceled) {
+		t.Errorf("error = %q, is canceled %v", got.Error(), errors.Is(got, context.Canceled))
+	}
+	// A JSON-RPC error wrapped in another keeps the outer words (the wire takes the whole
+	// message and the inner code).
+	inner := &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "invalid params"}
+	got = safeError(fmt.Errorf("%w: \"params\" %s", inner, evil))
+	var we2 *jsonrpc.Error
+	if got.Error() != "invalid params: \"params\" a[2Jb" || !errors.As(got, &we2) || we2.Code != jsonrpc.CodeInvalidParams {
+		t.Errorf("wrapped jsonrpc error = %q (%#v)", got.Error(), we2)
 	}
 }
 

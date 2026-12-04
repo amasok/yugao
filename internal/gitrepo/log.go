@@ -144,24 +144,6 @@ func (r *Repo) Subjects(ctx context.Context, oids []string) (map[string]string, 
 		part := oids[:n]
 		oids = oids[n:]
 		text, err := r.subjects(ctx, part)
-		var ge *Error
-		if errors.As(err, &ge) {
-			// One of them is gone: read those the repository has.
-			var have []string
-			for _, oid := range part {
-				ok, err := r.HasCommit(ctx, oid)
-				if err != nil {
-					return nil, err
-				}
-				if ok {
-					have = append(have, oid)
-				}
-			}
-			if len(have) == 0 {
-				continue
-			}
-			text, err = r.subjects(ctx, have)
-		}
 		if err != nil {
 			return nil, err
 		}
@@ -195,8 +177,11 @@ func (r *Repo) Subjects(ctx context.Context, oids []string) (map[string]string, 
 	return out, nil
 }
 
+// subjects is one log of the commits oids, with the gone ones left out by git itself
+// (--ignore-missing; an object that is not a commit gives nothing either): one call
+// however many are gone.
 func (r *Repo) subjects(ctx context.Context, oids []string) (string, error) {
-	args := append([]string{"log", "-z", "--no-color", "--no-walk=unsorted", "--no-show-signature", "--format=%H%x00%s",
+	args := append([]string{"log", "-z", "--no-color", "--no-walk=unsorted", "--ignore-missing", "--no-show-signature", "--format=%H%x00%s",
 		"--end-of-options"}, oids...)
 	return r.git(ctx, args...)
 }

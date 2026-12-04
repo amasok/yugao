@@ -42,13 +42,12 @@ func (m *Model) shown() *readmodel.Diff {
 // inRange reports whether the diff screen shows a range other than the whole change.
 func (m *Model) inRange() bool { return m.rng.mode != "" && m.rng.mode != app.RangeAll }
 
-// fileKey tells the files of a diff apart: with the range thread, a path may come once
-// for each fix commit.
+// fileKey tells the files of a diff apart (a path comes once in a diff).
 func fileKey(f *readmodel.DiffFile) string {
 	if f == nil {
 		return ""
 	}
-	return f.Commit + ":" + f.Path
+	return f.Path
 }
 
 // rangeKey is what the range's diff depends on: the change's base and head, the head last

@@ -1,12 +1,72 @@
 package gitrepo
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
+
+// countGit puts a git on PATH that counts its calls and runs the real one; it returns how
+// many calls were made so far.
+func countGit(t *testing.T) func() int {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("a shell script stands in for git")
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	dir := t.TempDir()
+	count := filepath.Join(dir, "count")
+	script := "#!/bin/sh\necho x >> '" + count + "'\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func() int {
+		b, _ := os.ReadFile(count)
+		return strings.Count(string(b), "x")
+	}
+}
+
+// Subjects reads the commits the repository has in one git call however many of the
+// asked are gone (it does not ask git about each), and leaves out a gone one and an
+// object that is not a commit.
+func TestSubjectsWithGoneCommitsInOneCall(t *testing.T) {
+	r := gitfixture.New(t)
+	first := r.Head()
+	r.Write("a", "a\n")
+	second := r.Commit("second")
+	blob := strings.TrimSpace(r.Git("hash-object", "-w", "a"))
+	repo, err := Open(ctx, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oids := []string{second}
+	for i := range 20 {
+		oids = append(oids, strings.Repeat(string("123456789abcdef0"[i%16]), 40))
+	}
+	oids = append(oids, blob, first)
+	calls := countGit(t)
+	subjects, err := repo.Subjects(ctx, oids)
+	if err != nil || subjects[second] != "second" || subjects[first] != "init" || len(subjects) != 2 {
+		t.Errorf("Subjects = %v, %v", subjects, err)
+	}
+	if n := calls(); n != 1 {
+		t.Errorf("Subjects ran git %d times, want 1", n)
+	}
+	// Only gone ones: no subjects, and not HEAD's.
+	if subjects, err := repo.Subjects(ctx, oids[1:21]); err != nil || len(subjects) != 0 {
+		t.Errorf("Subjects(gone) = %v, %v", subjects, err)
+	}
+}
 
 func TestLogTrailers(t *testing.T) {
 	r := gitfixture.New(t)

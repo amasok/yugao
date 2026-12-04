@@ -100,6 +100,26 @@ func (m *Model) unresolvedIn(path string) int {
 	return n
 }
 
+// commitsSinceReview is how many of the change's commits came after the head the user last
+// handed off: those after it in the list (oldest first), all of them when it is the
+// merge-base. ok is false before the first hand-off and when that head is not in the
+// history (it was rewritten). The list is in date order: with merges the number is near,
+// not exact (it runs no git of its own on every redraw).
+func (m *Model) commitsSinceReview() (n int, ok bool) {
+	if m.ov == nil || m.ov.ReviewedOID == "" {
+		return 0, false
+	}
+	if m.ov.ReviewedOID == m.ov.BaseOID {
+		return len(m.commits), true
+	}
+	for i, c := range m.commits {
+		if c.OID == m.ov.ReviewedOID {
+			return len(m.commits) - 1 - i, true
+		}
+	}
+	return 0, false
+}
+
 func (m *Model) overviewLines(w int) []string {
 	ov := m.ov
 	var body []string
@@ -127,7 +147,11 @@ func (m *Model) overviewLines(w int) []string {
 	case m.diff == nil:
 		body = append(body, " コミットと差分を読み込み中…")
 	}
-	body = append(body, rule("コミット ("+itoa(len(m.commits))+")", w))
+	title := "コミット (" + itoa(len(m.commits))
+	if n, ok := m.commitsSinceReview(); ok {
+		title += "、前回から " + itoa(n) // design.md 3.2
+	}
+	body = append(body, rule(title+")", w))
 	fixes := m.fixedBy()
 	for i, c := range m.commits {
 		if i == 8 && len(m.commits) > 9 {

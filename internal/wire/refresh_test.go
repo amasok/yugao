@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -166,8 +168,177 @@ func TestTrailerLinksFixCommit(t *testing.T) {
 	}
 	// Only that commit's diff with the range thread.
 	d, err := s.Query.DiffRange(ctx, mcp, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
-	if err != nil || len(d.Files) != 1 || d.Files[0].Commit != fix || len(d.Files[0].Hunks) != 1 || d.Files[0].Hunks[0].OldStart != 47 {
+	if err != nil || len(d.Files) != 1 || d.HeadOID != fix || len(d.Files[0].Hunks) != 1 || d.Files[0].Hunks[0].OldStart != 47 {
 		t.Fatalf("thread diff = %+v, %v", d, err)
+	}
+}
+
+// design.md 3.3: a thread's fix commits are one diff, from the first parent of the oldest
+// to the newest, with a note of the other commits in between (their changes are in it).
+func TestThreadDiffIsOneFromFirstParentToLast(t *testing.T) {
+	r, s, c, th := setup60(t)
+	before := r.Head()
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	fix1 := r.Commit("fix: one\n\nYugao-Thread: " + th.ID)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 10: "other 10"})))
+	r.Commit("other")
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 10: "other 10", 58: "fixed 58"})))
+	fix2 := r.Commit("fix: two\n\nYugao-Thread: " + th.ID)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 10: "other 10", 58: "fixed 58", 2: "after 2"})))
+	r.Commit("after")
+	request(t, s, c)
+	for _, by := range []actor.Actor{user, mcp} {
+		d, err := s.Query.DiffRange(ctx, by, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.BaseOID != before || d.HeadOID != fix2 || len(d.Files) != 1 || !strings.Contains(d.Note, "ほかのコミット 1 個") ||
+			strings.Join(d.FixCommits, ",") != fix1+","+fix2 {
+			t.Fatalf("thread diff = %+v (fix1 %s)", d, fix1)
+		}
+		var added []string
+		for _, h := range d.Files[0].Hunks {
+			for _, l := range h.Lines {
+				if l.Kind == "add" {
+					added = append(added, l.Text)
+				}
+			}
+		}
+		if got := strings.Join(added, ","); got != "other 10,fixed 50,fixed 58" {
+			t.Errorf("added lines = %q (the commit after the last fix is not in it)", got)
+		}
+	}
+	// Only the path asked.
+	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID, Path: "nope.go"})
+	if err != nil || len(d.Files) != 0 || d.HeadOID != fix2 {
+		t.Errorf("thread diff of another path = %+v, %v", d, err)
+	}
+}
+
+// main merged into the branch between two fix commits: the merge-base moves past main's
+// commits, but their changes are in the one diff, and the note says a merge is in it.
+func TestThreadDiffWithMainMergedBetween(t *testing.T) {
+	r, s, c, th := setup60(t)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	fix1 := r.Commit("fix: one\n\nYugao-Thread: " + th.ID)
+	r.Switch("main")
+	r.Write("b.go", "from main\n")
+	r.Commit("main work")
+	r.Switch("feat/x")
+	r.Git("merge", "--no-ff", "-q", "-m", "merge main", "main")
+	merge := r.Head()
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 58: "fixed 58"})))
+	fix2 := r.Commit("fix: two\n\nYugao-Thread: " + th.ID)
+	request(t, s, c)
+	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
+	if err != nil || d.BaseOID != r.OID(fix1+"^") || d.HeadOID != fix2 || len(d.Files) != 2 ||
+		!strings.Contains(d.Note, "マージ ("+review.Short(merge)+")") || strings.Contains(d.Note, "ほかのコミット") {
+		t.Fatalf("thread diff = %+v, %v", d, err)
+	}
+}
+
+// Fix commits on two lines merged later: the oldest is not an ancestor of the newest, so
+// the diff goes on to the change's head (which has both), with a note.
+func TestThreadDiffOfFixCommitsOnTwoLines(t *testing.T) {
+	r, s, c, th := setup60(t)
+	fork := r.Head()
+	r.Branch("side")
+	r.Write("a.go", lines(60, with(map[int]string{10: "fixed 10"})))
+	sideFix := r.Commit("fix: side\n\nYugao-Thread: " + th.ID)
+	r.Switch("feat/x")
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	mainFix := r.Commit("fix: main line\n\nYugao-Thread: " + th.ID)
+	r.Git("merge", "--no-ff", "-q", "-m", "merge side", "side")
+	head := r.Head()
+	request(t, s, c)
+	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
+	if err != nil || d.BaseOID != fork || d.HeadOID != head || len(d.FixCommits) != 2 || !strings.Contains(d.Note, "一本の線の上にない") {
+		t.Fatalf("thread diff = %+v, %v (side %s, main %s)", d, err, sideFix, mainFix)
+	}
+}
+
+// The path filter of the range thread keeps the diff's range.
+func TestThreadDiffPathKeepsRange(t *testing.T) {
+	r, s, c, th := setup60(t)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	fix2 := r.Commit("fix: one\n\nYugao-Thread: " + th.ID)
+	request(t, s, c)
+	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID, Path: "nope.go"})
+	if err != nil || len(d.Files) != 0 || d.HeadOID != fix2 {
+		t.Errorf("thread diff of another path = %+v, %v", d, err)
+	}
+}
+
+// linkedBy is who linked the fix commit oid to the thread (from the store).
+func linkedBy(t *testing.T, s *Services, threadID, oid string) actor.Actor {
+	t.Helper()
+	var by actor.Actor
+	err := s.store.View(ctx, func(tx *store.Tx) error {
+		links, err := tx.FixLinks(threadID)
+		for _, l := range links {
+			if l.OID == oid {
+				by = l.LinkedBy
+			}
+		}
+		return err
+	})
+	if err != nil || by == "" {
+		t.Fatalf("link %s %s: %q, %v", threadID, oid, by, err)
+	}
+	return by
+}
+
+// A trailer link is the agent's who wrote the commit, not the user's whose refresh read
+// it: the agent that last wrote on the thread, else on the change.
+func TestTrailerLinkedByTheAgent(t *testing.T) {
+	r, s, c, th := setup60(t)
+	other, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "全体", Path: "a.go", Line: 42})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Review.TakeBack(ctx, user, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Review.Reply(ctx, mcp, th.ID, "直します"); err != nil {
+		t.Fatal(err)
+	}
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	fix := r.Commit("fix: the edge\n\nYugao-Thread: " + th.ID)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 55: "fixed 55"})))
+	fix2 := r.Commit("fix: the other\n\nYugao-Thread: " + other.ID)
+	if _, err := s.Review.Refresh(ctx, user, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := linkedBy(t, s, th.ID, fix); got != mcp {
+		t.Errorf("linked_by of the thread the agent wrote on = %q, want %q", got, mcp)
+	}
+	if got := linkedBy(t, s, other.ID, fix2); got != mcp {
+		t.Errorf("linked_by of the thread no agent wrote on = %q, want %q (the change's)", got, mcp)
+	}
+}
+
+// With no agent's comment, a trailer link is the agent's that started the change; an
+// agent's own call links as itself.
+func TestTrailerLinkedByWithoutAgentComments(t *testing.T) {
+	r, s, c, th := setup60(t)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	fix := r.Commit("fix: the edge\n\nYugao-Thread: " + th.ID)
+	if _, err := s.Review.Refresh(ctx, user, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := linkedBy(t, s, th.ID, fix); got != agent {
+		t.Errorf("linked_by = %q, want the change's starter %q", got, agent)
+	}
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 55: "fixed 55"})))
+	fix2 := r.Commit("fix: more\n\nYugao-Thread: " + th.ID)
+	if _, err := s.Review.Refresh(ctx, mcp, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := linkedBy(t, s, th.ID, fix2); got != mcp {
+		t.Errorf("linked_by of the agent's refresh = %q, want %q", got, mcp)
 	}
 }
 
@@ -203,7 +374,7 @@ func TestRebaseRelinksTrailerAndLosesExplicit(t *testing.T) {
 		t.Errorf("the explicit link is not lost: %+v", got)
 	}
 	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
-	if err != nil || len(d.Files) != 1 || d.Files[0].Commit != squashed || !strings.Contains(d.Note, "1 個") {
+	if err != nil || len(d.Files) != 1 || d.HeadOID != squashed || !strings.Contains(d.Note, "1 個") {
 		t.Fatalf("thread diff = %+v, %v", d, err)
 	}
 }

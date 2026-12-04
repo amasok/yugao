@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/app"
@@ -95,19 +94,11 @@ func (p pos) valid(files []readmodel.DiffFile) bool {
 	return p.H < len(hunks) && p.L < len(hunks[p.H].Lines)
 }
 
-// diffKey is what a cursor keeps of what else makes the diff it was made on: the range,
-// the thread and the fix commits shown (hashed, so that the cursor stays short).
+// diffKey is what a cursor keeps of what else makes the diff it was made on: the range and
+// the thread (hashed, so that the cursor stays short). The fix commits shown are the
+// diff's base and head, which the cursor keeps itself.
 func diffKey(in GetDiffInput, d readmodel.Diff) string {
-	var b strings.Builder
-	b.WriteString(d.Range + "\x00" + in.Thread)
-	last := ""
-	for _, f := range d.Files {
-		if f.Commit != last {
-			last = f.Commit
-			b.WriteString("\x00" + f.Commit)
-		}
-	}
-	return pathKey(b.String())
+	return pathKey(d.Range + "\x00" + in.Thread)
 }
 
 func (s *Server) getDiff(ctx context.Context, by actor.Actor, in GetDiffInput) (readmodel.Diff, error) {
