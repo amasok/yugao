@@ -120,6 +120,8 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.setErr(errors.New(msg.res.Stopped))
 	case msg.res.Busy:
 		m.setStatus("別のプロセスが送っています")
+	case len(msg.res.Merged) > 0:
+		m.setStatus("merge しました")
 	case len(msg.res.Responded) > 0:
 		m.setStatus("返信を送りました")
 	}
@@ -498,8 +500,11 @@ func (m *Model) overviewOutbox(w int) []string {
 		}
 	}
 	title, again := "PR を出す", "P"
-	if m.responding() {
+	switch {
+	case m.responding():
 		title, again = "返信を送る", "S"
+	case m.merging():
+		title, again = "merge", "M"
 	}
 	out := []string{rule(title, w), cut(" "+strings.Join(parts, " → "), w)}
 	for _, n := range notes {
@@ -570,6 +575,15 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		return m.prepareRespond(m.stuck(), ""), true
+	case "M":
+		if m.opt.Publish == nil || ov.State != "published" {
+			return nil, false
+		}
+		if m.unfinishedOutbox() && !m.stuck() {
+			m.setStatus("送っている途中です。終わってから開いてください")
+			return nil, true
+		}
+		return m.prepareMerge(), true
 	case "r":
 		if m.opt.Publish == nil {
 			return nil, true

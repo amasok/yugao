@@ -405,6 +405,8 @@ func (m *Model) render() string {
 		return m.renderResponse()
 	case scrSend:
 		return m.renderSend()
+	case scrMerge:
+		return m.renderMerge()
 	}
 	return m.renderList()
 }
@@ -422,7 +424,7 @@ func helpLines(s screen) []string {
 			"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く",
 			"            L 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)",
 			" PR を出した変更  j/k スレッドを選ぶ  enter 開く  n 渡さない  g 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す",
-			"            S 返信を送る (保留・失敗のときは承認し直す)",
+			"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)",
 			"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)",
 			"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
 		}
@@ -436,6 +438,8 @@ func helpLines(s screen) []string {
 		}
 	case scrSend:
 		lines = []string{" 返信を送る y 承認して送る  space 入れる / 外す  e 本文を直す  d 未レビューの差分  m 整形 / 生  j/k  esc やめる"}
+	case scrMerge:
+		lines = []string{" merge     y 承認して merge する  1/2/3 方法 (merge commit・squash・rebase)  j/k スクロール  esc やめる"}
 	case scrPublish:
 		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  d 未レビューの差分  m 本文の整形 / 生  j/k スクロール  esc やめる"}
 	case scrDiff:

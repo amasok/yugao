@@ -41,6 +41,9 @@ func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
 	case o.ApprovalKind == outbox.ApprovalRespond:
 		o.Respond = &outbox.RespondPayload{}
 		err = termsafe.Unmarshal([]byte(payload), o.Respond)
+	case o.ApprovalKind == outbox.ApprovalMerge:
+		o.Merge = &outbox.MergePayload{}
+		err = termsafe.Unmarshal([]byte(payload), o.Merge)
 	case o.Kind == outbox.KindPush:
 		o.Push = &outbox.PushPayload{}
 		err = termsafe.Unmarshal([]byte(payload), o.Push)
@@ -70,6 +73,10 @@ func opPayload(o outbox.Op) (string, error) {
 		v = o.Respond
 	case o.ApprovalKind == outbox.ApprovalRespond:
 		return "", fmt.Errorf("store: an operation to respond without its payload")
+	case o.ApprovalKind == outbox.ApprovalMerge && o.Merge != nil:
+		v = o.Merge
+	case o.ApprovalKind == outbox.ApprovalMerge:
+		return "", fmt.Errorf("store: an operation to merge without its payload")
 	case o.Kind == outbox.KindPush && o.Push != nil:
 		v = o.Push
 	case o.Kind == outbox.KindCreatePR && o.Create != nil:

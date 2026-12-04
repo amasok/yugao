@@ -33,6 +33,7 @@ type Remote interface {
 	// Now is GitHub's time now (first_sent_at).
 	Now() time.Time
 	RespondRemote
+	MergeRemote
 }
 
 // PublishGit is what publishing reads of git besides Git (gitrepo.Repo).
@@ -712,6 +713,9 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	if o.ApprovalKind == outbox.ApprovalRespond {
 		return p.sendRespond(ctx, o, approval, s, c, m, res)
 	}
+	if o.ApprovalKind == outbox.ApprovalMerge {
+		return p.sendMerge(ctx, o, c, m, res)
+	}
 	if o.ApprovalKind != outbox.ApprovalPublish && o.ApprovalKind != "" {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の承認です"}, res)
 	}
@@ -814,6 +818,7 @@ func (p *Publish) begin(ctx context.Context, o *outbox.Op, first bool, res *read
 func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *readmodel.SendResult) (bool, string, error) {
 	now := p.now()
 	through := false // the whole approval to respond is done
+	merged := false  // the merge is done
 	err := p.store.Update(ctx, func(tx Tx) error {
 		cur, err := tx.Op(o.ID)
 		if err != nil {
@@ -838,6 +843,12 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 				return err
 			}
 		}
+		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalMerge {
+			if err := recordMerged(tx, cur.ChangeID, now); err != nil {
+				return err
+			}
+			merged = true
+		}
 		if cur.State == outbox.Done && cur.Kind == outbox.KindCreatePR {
 			if err := tx.SetPublished(cur.ChangeID, r.Result.Number, r.Result.NodeID, r.Result.URL, now); err != nil {
 				return err
@@ -857,6 +868,10 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 		if through {
 			_ = p.signer.Revoke(o.ApprovalID)
 			res.Responded = append(res.Responded, o.ChangeID)
+		}
+		if merged {
+			_ = p.signer.Revoke(o.ApprovalID)
+			res.Merged = append(res.Merged, o.ChangeID)
 		}
 		if o.Kind == outbox.KindCreatePR {
 			// The approval is through: none of it is to be sent again. Failing to note it

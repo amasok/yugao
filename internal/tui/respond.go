@@ -413,6 +413,8 @@ func opName(o readmodel.PublishOp, nth, of int) string {
 		return "解決"
 	case "request_reviews":
 		return "再依頼"
+	case "merge_pr":
+		return "merge"
 	}
 	return "push"
 }

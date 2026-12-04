@@ -223,4 +223,6 @@ type SendResult struct {
 	// Responded are the changes whose approval to respond was sent through (the TUI syncs
 	// them at once).
 	Responded []string `json:"responded,omitempty"`
+	// Merged are the changes whose pull request a merge merged (or found merged).
+	Merged []string `json:"merged,omitempty"`
 }

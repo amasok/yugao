@@ -40,10 +40,12 @@ func (m *Model) overviewKeys() string {
 			s += "  s 渡す"
 			if m.opt.Publish != nil {
 				switch {
+				case m.stuck() && m.merging():
+					s += "  M 承認し直す  r もう一度  x 捨てる"
 				case m.stuck():
 					s += "  S 承認し直す  r もう一度  x 捨てる"
 				case !m.unfinishedOutbox():
-					s += "  S 返信を送る"
+					s += "  S 返信を送る  M merge"
 				}
 			}
 		}

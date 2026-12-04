@@ -148,4 +148,5 @@
 ## 8. 未確認
 
 - MCP の道具の呼び出しの待ち時間の上限 (クライアントごとに違う)。`wait_for_review` の既定の待ち時間は、Claude Code で確かめてから決める (仮に 300 秒)。
+- GitHub の `mergeStateStatus` の値 (preview の扱い。返らないときと、`UNSTABLE`・`HAS_HOOKS` の出方) と、`mergePullRequest` の断り方 (段 4 の本物の確認で確かめる)。
 - GitHub の「1 人が持てる pending review は 1 つ」の制約で、ユーザーがブラウザで作った pending review があるときの、レビューの作成の失敗の形 (第 3 段階で確かめる)。

@@ -38,6 +38,10 @@ type ReviewData struct {
 	Comments         []Comment // the pull request's conversation
 	// NoMerge, NoSquash, NoRebase turn the merge methods off.
 	NoMerge, NoSquash, NoRebase bool
+	// MergeRefusal makes GitHub refuse a merge with this message (merge.go).
+	MergeRefusal string
+	// NoMergeState gives mergeStateStatus as null (a preview GitHub may not answer).
+	NoMergeState bool
 }
 
 // Check is one check of the head: a CheckRun (Name, Status, Conclusion) or, with Context
@@ -326,6 +330,9 @@ func (p *Pulls) pullRequestReview(q Query) answer {
 		"reviewThreads":    map[string]any{"pageInfo": tinfo, "nodes": nonNil(threads)},
 		"reviews":          map[string]any{"pageInfo": rinfo, "nodes": nonNil(reviews)},
 		"comments":         map[string]any{"pageInfo": cinfo, "nodes": nonNil(comments)},
+	}
+	if r.NoMergeState {
+		prData["mergeStateStatus"] = nil
 	}
 	return p.data(map[string]any{"repository": map[string]any{"mergeCommitAllowed": !r.NoMerge, "squashMergeAllowed": !r.NoSquash,
 		"rebaseMergeAllowed": !r.NoRebase, "pullRequest": prData}})
