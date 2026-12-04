@@ -35,11 +35,11 @@ func TestDiffFileMarked(t *testing.T) {
 		f    anchor.File
 		want bool
 	}{
-		{"line", anchor.File{Path: "a.go", Hunks: line("if admin‮ {")}, true},
+		{"line", anchor.File{Path: "a.go", Hunks: line("if admin\U0000202E {")}, true},
 		{"tag", anchor.File{Path: "a.go", Hunks: line("x\U000E0041")}, true},
-		{"isolate", anchor.File{Path: "a.go", Hunks: line("x⁦")}, true},
-		{"path", anchor.File{Path: "a‮.go"}, true},
-		{"old path", anchor.File{Path: "b.go", OldPath: "a‮.go"}, true},
+		{"isolate", anchor.File{Path: "a.go", Hunks: line("x\U00002066")}, true},
+		{"path", anchor.File{Path: "a\U0000202E.go"}, true},
+		{"old path", anchor.File{Path: "b.go", OldPath: "a\U0000202E.go"}, true},
 		{"written as text", anchor.File{Path: "a⟨U+202E⟩.go", Hunks: line("// shows ⟨U+202E⟩ and ⟨U+E0041⟩")}, false},
 		{"plain", anchor.File{Path: "a.go", Hunks: line("x")}, false},
 	} {

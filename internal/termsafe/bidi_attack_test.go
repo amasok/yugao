@@ -30,8 +30,8 @@ func TestVisible(t *testing.T) {
 func TestMarked(t *testing.T) {
 	for in, want := range map[string]bool{
 		"plain": false, "⟨U+202E⟩": false, "x\x1b[2J": false,
-		"a‪b": true, "a‮b": true, "⁦": true, "⁩": true, "\U000E0000": true, "\U000E007F": true,
-		" ": false, " ": false, "⁥": false, "⁪": false, "\U000DFFFF": false, "\U000E0080": false,
+		"a\U0000202Ab": true, "a\U0000202Eb": true, "\U00002066": true, "\U00002069": true, "\U000E0000": true, "\U000E007F": true,
+		"\U00002029": false, "\U0000202F": false, "\U00002065": false, "\U0000206A": false, "\U000DFFFF": false, "\U000E0080": false,
 	} {
 		if got := Marked(in); got != want {
 			t.Errorf("Marked(%q) = %v, want %v", in, got, want)
