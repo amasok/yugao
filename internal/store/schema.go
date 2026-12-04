@@ -69,4 +69,28 @@ CREATE TABLE fix_links (
   linked_by  TEXT NOT NULL, linked_at TEXT NOT NULL,
   PRIMARY KEY (thread_id, oid)
 );`,
+	// 2: the outbox, what is sent to GitHub once the user approved it (design.md 2 章 and
+	// 7 章, ADR 0100). approved_by's CHECK backs up the use case's actor.Can.
+	`CREATE TABLE outbox (
+  id          TEXT PRIMARY KEY,
+  change_id   TEXT NOT NULL REFERENCES changes(id),
+  approval_id TEXT NOT NULL,
+  seq         INTEGER NOT NULL,
+  kind        TEXT NOT NULL CHECK (kind IN ('push_branch','create_pr')),
+  payload     TEXT NOT NULL,
+  digest      TEXT NOT NULL,
+  approved_by TEXT NOT NULL CHECK (approved_by = 'user:tui'),
+  approved_at TEXT NOT NULL,
+  viewer_id   TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  state       TEXT NOT NULL CHECK (state IN ('pending','sending','done','failed','held','discarded')),
+  verify      INTEGER NOT NULL DEFAULT 0,
+  marker      TEXT,
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  first_sent_at TEXT,
+  result      TEXT,
+  signature   TEXT NOT NULL DEFAULT '',
+  created_at  TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE (approval_id, seq)
+);
+CREATE INDEX outbox_change ON outbox(change_id, state);`,
 }

@@ -1,0 +1,158 @@
+package readmodel
+
+import (
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// PublishCommit is a commit the push sends. Unreviewed: it came after the head the agent
+// last asked the user to review.
+type PublishCommit struct {
+	OID        string `json:"oid"`
+	Subject    string `json:"subject"`
+	Unreviewed bool   `json:"unreviewed"`
+}
+
+// PublishPreview is what the confirmation screen shows (design.md 3.7): the values the
+// user approves, and what to know before.
+type PublishPreview struct {
+	ChangeID     string          `json:"change_id"`
+	Repo         string          `json:"repo"` // owner/name
+	RepoID       string          `json:"repo_id"`
+	Viewer       string          `json:"viewer"` // login
+	ViewerID     string          `json:"viewer_id"`
+	Remote       string          `json:"remote"`
+	PushURL      string          `json:"push_url"`
+	RemoteHas    bool            `json:"remote_has_branch"` // the head branch is on the remote (the push moves it on)
+	RemoteOID    string          `json:"remote_oid,omitempty"`
+	Base         string          `json:"base"`
+	BaseOID      string          `json:"base_oid"` // refs/remotes/<remote>/<base>
+	BaseRef      string          `json:"base_ref"` // <remote>/<base>
+	Head         string          `json:"head"`
+	HeadOID      string          `json:"head_oid"`
+	Title        string          `json:"title"`
+	Body         string          `json:"body"`
+	Draft        bool            `json:"draft"`
+	Commits      []PublishCommit `json:"commits"`
+	Unresolved   int             `json:"unresolved"`
+	Unreviewed   int             `json:"unreviewed"`
+	UnreviewedOf string          `json:"unreviewed_of"` // the head last asked to review (or the start)
+	Warnings     []string        `json:"warnings"`      // the base's, and what else to know
+	Reapprove    bool            `json:"reapprove"`
+	Changed      []string        `json:"changed,omitempty"` // what changed since the approval approved again
+	PushRuns     []PushRun       `json:"push_runs"`         // what runs on push (design.md 7.5)
+	MorePushRuns int             `json:"more_push_runs,omitempty"`
+	PushRunsOf   string          `json:"push_runs_digest"` // the digest of all of them (raw), for the approval
+}
+
+// PushRun is a hook or a git setting that runs, or changes where git sends, on push.
+type PushRun struct {
+	Kind   string `json:"kind"` // hook, config
+	Name   string `json:"name"`
+	Value  string `json:"value"` // hidden for a setting that may hold a secret
+	Hidden bool   `json:"hidden,omitempty"`
+	Scope  string `json:"scope,omitempty"`
+	Origin string `json:"origin,omitempty"`
+	InRepo bool   `json:"in_repo"` // set in the repository (a sandboxed agent can change it)
+}
+
+// MaxPushRuns and MaxPushRunText bound what the confirmation screen shows of them.
+const (
+	MaxPushRuns    = 200
+	MaxPushRunText = 200
+)
+
+// FromPushRuns are runs as the screen shows them: terminal-safe, cut, the home folder as
+// ~, the values of settings that may hold a secret hidden; and how many more there are.
+func FromPushRuns(runs []outbox.PushRun, home string) ([]PushRun, int) {
+	out := []PushRun{}
+	for i, r := range runs {
+		if i == MaxPushRuns {
+			return out, len(runs) - MaxPushRuns
+		}
+		p := PushRun{Kind: r.Kind, Name: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Name, home))), MaxPushRunText),
+			Value: clipRunes(termsafe.Visible(noUserinfo(r.Value)), MaxPushRunText), Scope: termsafe.Visible(r.Scope),
+			Origin: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo}
+		if r.Kind == outbox.RunConfig && secretKey(r.Name) {
+			p.Value, p.Hidden = "", true
+		}
+		out = append(out, p)
+	}
+	return out, 0
+}
+
+// userinfoRE is the user (and password or token) of a URL: scheme://user:token@host. Up to
+// the last @ before a space: a password with an @ or a / in it is hidden whole, at the cost
+// of hiding a path with an @ in it too.
+var userinfoRE = regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]*://)[^\s]*@`)
+
+// noUserinfo is s with the user and password of every URL in it hidden (a setting's name
+// has a URL in it: url.<base>.insteadOf, credential.<url>.helper).
+func noUserinfo(s string) string { return userinfoRE.ReplaceAllString(s, "${1}***@") }
+
+func secretKey(k string) bool {
+	k = strings.ToLower(k)
+	for _, s := range []string{"extraheader", "password", "token", "secret", "cookie", "authorization"} {
+		if strings.Contains(k, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func tilde(p, home string) string {
+	if home != "" && (p == home || strings.HasPrefix(p, home+string(filepath.Separator))) {
+		return "~" + p[len(home):]
+	}
+	return p
+}
+
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
+}
+
+// PublishOp is one operation of a change's latest approval, as the overview shows it.
+type PublishOp struct {
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	State    string `json:"state"`
+	Verify   bool   `json:"verify"`
+	Attempts int    `json:"attempts"`
+	Message  string `json:"message,omitempty"`
+	Warning  string `json:"warning,omitempty"`
+	PRNumber int    `json:"pr_number,omitempty"`
+	PRURL    string `json:"pr_url,omitempty"`
+	Draft    bool   `json:"draft,omitempty"`
+}
+
+// FromOps shows the operations of an approval.
+func FromOps(ops []outbox.Op) []PublishOp {
+	out := make([]PublishOp, 0, len(ops))
+	for _, o := range ops {
+		p := PublishOp{ID: o.ID, Kind: string(o.Kind), State: string(o.State), Verify: o.Verify, Attempts: o.Attempts,
+			Message: termsafe.String(o.Result.Message), Warning: termsafe.String(o.Result.Warning),
+			PRNumber: o.Result.Number, PRURL: termsafe.String(o.Result.URL)}
+		if o.Create != nil {
+			p.Draft = o.Create.Draft
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// SendResult is what one send of the outbox did.
+type SendResult struct {
+	Sent     int    `json:"sent"`      // operations done
+	PRNumber int    `json:"pr_number"` // the pull request made (or found), 0 when none
+	PRURL    string `json:"pr_url,omitempty"`
+	Stopped  string `json:"stopped,omitempty"` // why an operation did not go on (held, failed, waiting)
+	Busy     bool   `json:"busy,omitempty"`    // another process was sending
+}

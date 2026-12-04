@@ -32,6 +32,10 @@ type Overview struct {
 	LastRoundMessage string   `json:"last_round_message,omitempty"`
 	LastRound        int      `json:"last_round,omitempty"` // the round LastRoundMessage closed
 	Threads          []Thread `json:"threads"`
+	// Outbox is the latest approval's operations (push, then the pull request), none
+	// before the first approval.
+	Outbox []PublishOp `json:"outbox,omitempty"`
+	PRURL  string      `json:"pr_url,omitempty"`
 }
 
 // FromBoard shows c in the TUI's list.

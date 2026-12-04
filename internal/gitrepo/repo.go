@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -217,36 +216,10 @@ func (r *Repo) Identity(ctx context.Context, remote string) (owner, name string)
 	if err != nil {
 		return "", ""
 	}
-	return ParseGitHubURL(strings.TrimSpace(out))
-}
-
-var (
-	ownerRE = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
-	nameRE  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
-)
-
-// ParseGitHubURL reads owner and name from a github.com remote URL
-// (https://github.com/o/n.git, git@github.com:o/n.git, ssh://git@github.com/o/n.git), or
-// "", "" for anything else.
-func ParseGitHubURL(s string) (owner, name string) {
-	var path string
-	if rest, ok := strings.CutPrefix(s, "git@github.com:"); ok {
-		path = rest
-	} else {
-		u, err := url.Parse(s)
-		if err != nil || !strings.EqualFold(u.Hostname(), "github.com") {
-			return "", ""
-		}
-		switch u.Scheme {
-		case "https", "http", "ssh", "git":
-		default:
-			return "", ""
-		}
-		path = strings.TrimPrefix(u.Path, "/")
-	}
-	path = strings.TrimSuffix(strings.TrimSuffix(path, "/"), ".git")
-	o, n, ok := strings.Cut(path, "/")
-	if !ok || !ownerRE.MatchString(o) || !nameRE.MatchString(n) || n == "." || n == ".." {
+	// The same reading as PushURL's, so that the repository recorded when a review starts
+	// is one a push may go to.
+	o, n, ok := GitHubRepoOf(strings.TrimSpace(out))
+	if !ok {
 		return "", ""
 	}
 	return o, n

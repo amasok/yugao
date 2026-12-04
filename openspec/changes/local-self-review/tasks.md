@@ -35,14 +35,15 @@
 
 ## 5. PR を出す (段 5)
 - [ ] 5.1 `internal/github`: asagao の client (トークンを `gh` から借りる・リダイレクトを拒む・上限・エラーの型・Date) を持ってくる。`Viewer`・`CreatePullRequest`・`FindPullRequests`。`testsupport/fakegithub`
-- [ ] 5.2 `domain/outbox`: `Op`・状態の移り方・`Digest` (design.md 7.1)・`SafeToResend`・`Marker`・`StripMarkers`。store の移行 `outbox`、積む (終わっていない操作があれば断る・古い承認の残りを `discarded`)・`BeginSend`・`Complete` (PR の結び付けと同じトランザクション)・`MarkVerify`・retry で `verify` を残す・`held`・中断の回復・送り出しのロック
-- [ ] 5.3 `gitrepo`: `PushURL` (`remote get-url --push` と `owner/name` の確かめ)・`LsRemote`・`Push` (`--force` なし、oid の refspec)・`SetUpstream`
-- [ ] 5.4 `ghsync.Sender`: 承認の中の順番・指紋 (git から読み直す) と viewer の確かめ・push・作成の前の `ls-remote`・作成・照合 (`first_sent_at` は viewer の Date と単調時計)・回数 (design.md 7 章)。app `Publish` (`Approve(画面の値)`・`Send`・`Retry`・`Reapprove`・`Discard`)
-- [ ] 5.5 TUI の確認の画面 (viewer・push 先の URL・remote 追跡の base と手元の base の警告・push するコミットの一覧と未レビューの印・本文の全文・`D` で draft の切り替え (既定はしない)・題と本文を直す・注意・進み具合・`held` と `failed` の扱い)、起動時と `ctrl+r` で `pending` を送る、`o` の URL の確かめ
-- [ ] 5.6 archtest: 入り口は store・gitrepo・github・ghsync を import しない、GitHub の書き込みと `gitrepo.Push` は ghsync だけ、`Approve` は tui だけ
-- [ ] 5.7 テスト: 承認 → push → 作成、画面を開いたあとの説明の書き換えで積まない、承認のあとのコミットと push 先の書き換えで `held`、viewer が違うと `held`、push と作成の間にブランチが進むと `held`、応答が切れたときの照合で 2 つ作らない、`failed` からの「もう一度」が照合から始まる、「既に PR がある」、non-fast-forward で `failed`、2 つの TUI からの承認、中断の回復
-- [ ] 5.8 文書: docs/tui.md・cli.md・mcp.md・agents.md・github.md、README の始め方
+- [x] 5.2 `domain/outbox`: `Op`・状態の移り方・`Digest` (design.md 7.1)・`SafeToResend`・`Marker`・`StripMarkers`。store の移行 `outbox`、積む (終わっていない操作があれば断る・古い承認の残りを `discarded`)・`BeginSend`・`Complete` (PR の結び付けと同じトランザクション)・`MarkVerify`・retry で `verify` を残す・`held`・中断の回復・送り出しのロック
+- [x] 5.3 `gitrepo`: `PushURL` (`remote get-url --push` と `owner/name` の確かめ)・`LsRemote`・`Push` (`--force` なし、oid の refspec)・`SetUpstream`
+- [x] 5.4 `ghsync.Sender`: 承認の中の順番・指紋 (git から読み直す) と viewer の確かめ・push・作成の前の `ls-remote`・作成・照合 (`first_sent_at` は viewer の Date と単調時計)・回数 (design.md 7 章)。app `Publish` (`Approve(画面の値)`・`Send`・`Retry`・`Reapprove`・`Discard`)
+- [x] 5.5 TUI の確認の画面 (viewer・push 先の URL・remote 追跡の base と手元の base の警告・push するコミットの一覧と未レビューの印・本文の全文・`D` で draft の切り替え (既定はしない)・題と本文を直す・注意・進み具合・`held` と `failed` の扱い)、起動時と `ctrl+r` で `pending` を送る、`o` の URL の確かめ
+- [x] 5.6 archtest: 入り口は store・gitrepo・github・ghsync を import しない、GitHub の書き込みと `gitrepo.Push` は ghsync だけ、`Approve` は tui だけ
+- [x] 5.7 テスト: 承認 → push → 作成、画面を開いたあとの説明の書き換えで積まない、承認のあとのコミットと push 先の書き換えで `held`、viewer が違うと `held`、push と作成の間にブランチが進むと `held`、応答が切れたときの照合で 2 つ作らない、`failed` からの「もう一度」が照合から始まる、「既に PR がある」、non-fast-forward で `failed`、2 つの TUI からの承認、中断の回復
+- [x] 5.8 文書: docs/tui.md・cli.md・mcp.md・agents.md・github.md、README の始め方
 - [ ] 5.9 本物で確かめる (ユーザーの了承を得て、使い捨てのリポジトリで 1 回)
+- [x] 5.10 承認の署名 (ホストだけの鍵の HMAC、送る前に確かめて合わなければ `held`) と、確認の画面の「push のときに動くもの」 (フックと設定、指紋に含める)。sbx での使い方の文書 (design.md 7.5)
 
 ## 6. Markdown の整形とプレビュー (段 6。段 4 のあと、段 5 と並べてよい)
 - [x] 6.1 `internal/mdrender`: glamour (`charm.land/glamour/v2`) を包む。描く前の termsafe、描いたあとに SGR 以外のエスケープを落とす、リンクを `文字 ⟨URL⟩` に、画像を `[画像: alt] ⟨URL⟩` に、生の HTML を文字に、決まったスタイル (環境変数を読まない)、コードの色付けなし、65,536 バイト・入れ子 20 段の上限、(本文・幅・テーマ) の覚え、描く処理は同時に 1 つ、2 秒を超えた本文は生で覚える

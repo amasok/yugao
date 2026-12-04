@@ -141,7 +141,7 @@ func TestBranchesAndMergeBase(t *testing.T) {
 	}
 }
 
-func TestParseGitHubURL(t *testing.T) {
+func TestIdentityURLs(t *testing.T) {
 	for _, tc := range []struct{ in, owner, name string }{
 		{"https://github.com/octocat/hello.git", "octocat", "hello"},
 		{"https://github.com/octocat/hello", "octocat", "hello"},
@@ -154,9 +154,10 @@ func TestParseGitHubURL(t *testing.T) {
 		{"file:///tmp/x", "", ""},
 		{"https://github.com/oct\U0000202Eocat/hello", "", ""},
 	} {
-		o, n := ParseGitHubURL(tc.in)
+		// Identity reads the remote's URL as PushURL does (one function for both).
+		o, n, _ := GitHubRepoOf(tc.in)
 		if o != tc.owner || n != tc.name {
-			t.Errorf("ParseGitHubURL(%q) = %q, %q", tc.in, o, n)
+			t.Errorf("GitHubRepoOf(%q) = %q, %q", tc.in, o, n)
 		}
 	}
 }

@@ -154,7 +154,8 @@ func TestCreatePullRequestFailures(t *testing.T) {
 	t.Run("answer not of its form", func(t *testing.T) {
 		for _, data := range []string{
 			`{"createPullRequest":{"pullRequest":{"id":"PR_1","number":1,"url":"https://evil.example/octo/hello/pull/1"}}}`,
-			`{"createPullRequest":{"pullRequest":{"id":"PR_1","number":1,"url":"https://github.com/octo/other/pull/1"}}}`,
+			`{"createPullRequest":{"pullRequest":{"id":"PR_1","number":1,"url":"https://github.com/octo/other/pull/1/files"}}}`,
+			`{"createPullRequest":{"pullRequest":{"id":"PR_1","number":1,"url":"https://github.com/-x/hello/pull/1"}}}`,
 			`{"createPullRequest":{"pullRequest":{"id":"PR_1","number":2,"url":"https://github.com/octo/hello/pull/1"}}}`,
 			`{"createPullRequest":{"pullRequest":{"id":"PR 1","number":1,"url":"https://github.com/octo/hello/pull/1"}}}`,
 			`{"createPullRequest":{"pullRequest":null}}`,
@@ -262,7 +263,7 @@ func TestFindPullRequestsNotComplete(t *testing.T) {
 func TestFindPullRequestsForm(t *testing.T) {
 	const viewer = `"viewer":{"id":"U_me","login":"me"}`
 	node := func(fields string) string {
-		return `{` + viewer + `,"repository":{"pullRequests":{"pageInfo":{"hasPreviousPage":false},"nodes":[{` + fields + `}]}}}`
+		return `{` + viewer + `,"repository":{"id":"R_1","pullRequests":{"pageInfo":{"hasPreviousPage":false},"nodes":[{` + fields + `}]}}}`
 	}
 	const ok = `"id":"PR_1","number":1,"url":"https://github.com/octo/hello/pull/1","state":"OPEN","baseRefName":"main","headRefName":"feat/x"`
 	for _, data := range []string{
