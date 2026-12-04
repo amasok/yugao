@@ -1,0 +1,754 @@
+package tui
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The cross-repo view's rows, keys and drawing (design.md 8.1, 8.3).
+
+// What a row of the view is.
+type itemKind int
+
+const (
+	itemChange itemKind = iota // a change of a repository
+	itemStatus                 // a repository without changes shown: its status, or 変更なし
+	itemMore                   // a repository's changes beyond those read
+	itemOther                  // another person's pull request
+)
+
+// crossItem is a row the cursor can be on.
+type crossItem struct {
+	kind itemKind
+	repo string // the registered name
+	row  *readmodel.CrossRow
+	cr   *readmodel.CrossRepo // itemStatus, itemMore: nil while it is being read
+	pr   *readmodel.OtherPR
+}
+
+// key names the row, to keep the cursor on it when the rows are read again.
+func (it crossItem) key() string {
+	switch it.kind {
+	case itemChange:
+		return "c\x00" + it.repo + "\x00" + it.row.ChangeID
+	case itemOther:
+		return fmt.Sprintf("o\x00%s\x00%d", it.repo, it.pr.Number)
+	case itemMore:
+		return "m\x00" + it.repo
+	}
+	return "s\x00" + it.repo
+}
+
+// crossLine is a line of the view's body: item is the row it shows (-1: none).
+type crossLine struct {
+	text string
+	item int
+}
+
+func baseName(p string) string { return filepath.Base(p) }
+
+// folderName is the folder's last element, made safe.
+func (c *CrossModel) folderName() string { return termsafe.Visible(baseName(c.opt.Folder)) }
+
+// match reports whether the filter (lower case) is in any of s.
+func match(f string, s ...string) bool {
+	if f == "" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(strings.Join(s, " ")), f)
+}
+
+// changeRows are the changes of the repositories read, filtered, in the view's order.
+func (c *CrossModel) changeRows(f string) []readmodel.CrossRow {
+	var rows []readmodel.CrossRow
+	for _, r := range c.reg.Repos {
+		cr, ok := c.repos[r.Name]
+		if !ok || cr.Status != readmodel.CrossOK {
+			continue
+		}
+		for _, row := range cr.Rows {
+			if match(f, row.Repo, row.Head, row.Base, row.Title) {
+				rows = append(rows, row)
+			}
+		}
+	}
+	readmodel.SortCrossRows(rows)
+	return rows
+}
+
+// layout is the view's rows and the lines of its body.
+func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
+	var items []crossItem
+	var lines []crossLine
+	add := func(text string, it *crossItem) {
+		if it == nil {
+			lines = append(lines, crossLine{text: text, item: -1})
+			return
+		}
+		items = append(items, *it)
+		lines = append(lines, crossLine{text: text, item: len(items) - 1})
+	}
+	f := strings.ToLower(c.filter)
+	now := c.opt.Now()
+	nw := c.nameWidth()
+	notes := c.syncNotes()
+
+	if c.filtering || c.filter != "" {
+		cursor := ""
+		if c.filtering {
+			cursor = "▏"
+		}
+		add(" / "+c.filter+cursor, nil)
+	}
+	if c.opt.Upper != "" {
+		add(stDim.Render(" 上のフォルダ ("+c.opt.Upper+") もリポジトリですが、直下にリポジトリがあるので横断の画面を開きました"), nil)
+	}
+	if c.reg.Refused != "" {
+		add(stWarn.Render(" "+c.reg.Refused), nil)
+	}
+	if c.regErr != "" {
+		add(stErr.Render(" 登録を読めません: "+c.regErr), nil)
+	}
+	if c.reg.Skipped > 0 {
+		add(stWarn.Render(" 登録の "+itoa(c.reg.Skipped)+" 件を読めませんでした (folders.toml)"), nil)
+	}
+	if !c.regOK && c.regErr == "" {
+		add(" 読み込み中…", nil)
+		return items, lines
+	}
+	if len(c.reg.Repos) == 0 && c.reg.Refused == "" {
+		add("  このフォルダには、まだ登録したリポジトリがありません。", nil)
+		add("  a で、このフォルダの直下のリポジトリから選んで登録します。", nil)
+		add("  登録はこの PC の設定 ("+termsafe.Visible(termsafe.String(c.opt.ConfigFile))+") に保存し、フォルダとリポジトリには何も書きません。", nil)
+		return items, lines
+	}
+
+	for _, row := range c.changeRows(f) {
+		row := row
+		add(c.changeLine(row, now, nw, w, notes), &crossItem{kind: itemChange, repo: row.Repo, row: &row})
+	}
+
+	// The repositories without changes shown, and those with more.
+	var lower []crossLine
+	var lowerItems []crossItem
+	addLow := func(text string, it *crossItem) {
+		if it == nil {
+			lower = append(lower, crossLine{text: text, item: -1})
+			return
+		}
+		lowerItems = append(lowerItems, *it)
+		lower = append(lower, crossLine{text: text, item: len(lowerItems) - 1})
+	}
+	for _, r := range c.reg.Repos {
+		name := termsafe.Visible(r.Name)
+		cr, read := c.repos[r.Name]
+		note := notes[r.Name+"\x00"]
+		if !match(f, name) && (!read || cr.Status == readmodel.CrossOK) {
+			continue
+		}
+		switch {
+		case !read:
+			addLow("  "+fit(name, nw)+" "+stDim.Render("読んでいます…"), &crossItem{kind: itemStatus, repo: r.Name})
+		case cr.Status != readmodel.CrossOK:
+			cr := cr
+			text := cr.Reason + c.stale(cr, now)
+			addLow("  "+fit(name, nw)+" "+text+c.noteText(note, now), &crossItem{kind: itemStatus, repo: r.Name, cr: &cr})
+		case len(cr.Rows) == 0:
+			cr := cr
+			if match(f, name) {
+				addLow("  "+fit(name, nw)+" "+stDim.Render("変更なし")+c.stale(cr, now)+c.noteText(note, now),
+					&crossItem{kind: itemStatus, repo: r.Name, cr: &cr})
+			}
+		default:
+			cr := cr
+			if cr.More > 0 && match(f, name) {
+				addLow("  "+fit(name, nw)+" "+stDim.Render(name+": ほか "+countWord(cr.More)+" 件 (enter で "+name+" を開く)"),
+					&crossItem{kind: itemMore, repo: r.Name, cr: &cr})
+			} else if note.Text != "" {
+				addLow("  "+fit(name, nw)+" "+c.noteText(note, now), nil)
+			}
+		}
+	}
+	if len(lower) > 0 {
+		add(rule("", w), nil)
+		base := len(items)
+		for _, l := range lower {
+			if l.item >= 0 {
+				l.item += base
+			}
+			lines = append(lines, l)
+		}
+		items = append(items, lowerItems...)
+	}
+
+	// The other people's open pull requests (design.md 6 章).
+	title := "ほかの人の PR"
+	switch {
+	case c.othBusy:
+		title += " (読んでいます…)"
+	case c.others != nil:
+		title += " (GitHub から " + ago(now, c.others.ReadAt) + ")"
+	}
+	add(rule(title, w), nil)
+	if c.othErr != "" {
+		add(stWarn.Render(" GitHub から読めません: "+c.othErr), nil)
+	}
+	o := c.others
+	if o == nil {
+		if c.othErr == "" && !c.othBusy {
+			add(stDim.Render("  g で GitHub から読みます"), nil)
+		}
+		return items, lines
+	}
+	if o.TeamNote != "" {
+		add(stWarn.Render(" "+o.TeamNote), nil)
+	}
+	if len(o.PRs) == 0 {
+		add("  ほかの人の開いている PR はありません", nil)
+	}
+	groups := []struct {
+		ask, title, note string
+		more             int
+	}{
+		{"direct", "あなたに依頼", o.DirectNote, o.DirectMore},
+		{"team", "チームに依頼", "", o.TeamMore},
+		{"none", "指定なし・見るだけ", "", 0},
+	}
+	if o.TeamNote != "" {
+		groups[1].note = "確かめられません"
+	}
+	for _, g := range groups {
+		var prs []readmodel.OtherPR
+		n := 0
+		for _, p := range o.PRs {
+			if p.Ask != g.ask {
+				continue
+			}
+			n++
+			if match(f, p.Repo, p.Title, p.Author) {
+				prs = append(prs, p)
+			}
+		}
+		if n == 0 && g.note == "" && g.more == 0 {
+			continue
+		}
+		head := " " + g.title + " (" + itoa(n) + ")"
+		if g.note != "" {
+			head += "  " + stWarn.Render(g.note)
+		}
+		add(head, nil)
+		for _, p := range prs {
+			p := p
+			add(c.otherLine(p, now, nw, w), &crossItem{kind: itemOther, repo: p.Repo, pr: &p})
+		}
+		if g.more > 0 {
+			add(stDim.Render("   ほか "+countWord(g.more)+" 件 (依頼が多いため、一部だけ出しています)"), nil)
+		}
+	}
+	for _, n := range o.Notes {
+		add(stDim.Render("   "+n.Repo+": "+n.Text), nil)
+	}
+	return items, lines
+}
+
+// nameWidth is the width of the repositories' column.
+func (c *CrossModel) nameWidth() int {
+	w := 4
+	for _, r := range c.reg.Repos {
+		w = max(w, ansi.StringWidth(termsafe.Visible(r.Name)))
+	}
+	return min(w, 14)
+}
+
+// syncNotes are the sync's notes by repository and change ("" for the repository).
+func (c *CrossModel) syncNotes() map[string]readmodel.CrossSyncNote {
+	out := map[string]readmodel.CrossSyncNote{}
+	if c.opt.Cross == nil {
+		return out
+	}
+	for _, n := range c.opt.Cross.SyncNotes() {
+		out[n.Repo+"\x00"+n.ChangeID] = n
+	}
+	return out
+}
+
+// noteText is a sync's note shown right of a row ("" none).
+func (c *CrossModel) noteText(n readmodel.CrossSyncNote, now time.Time) string {
+	if n.Text == "" {
+		return ""
+	}
+	t := n.Text
+	if rest, ok := strings.CutPrefix(t, "取り込めませんでした: "); ok {
+		t = "取り込めませんでした (前回 " + ago(now, n.At) + "): " + rest
+	}
+	return "  " + stWarn.Render(t)
+}
+
+// stale is "(前回 n 秒前)" for a repository whose last reading failed.
+func (c *CrossModel) stale(cr readmodel.CrossRepo, now time.Time) string {
+	if !cr.Stale {
+		return ""
+	}
+	s := int(max(now.Sub(cr.ReadAt), 0) / time.Second)
+	return stDim.Render(" (前回 " + itoa(s) + " 秒前)")
+}
+
+// countWord is a count as shown: 9999+ beyond the bound.
+func countWord(n int) string {
+	if n > readmodel.MaxCount {
+		return itoa(readmodel.MaxCount) + "+"
+	}
+	return itoa(n)
+}
+
+// markWord is a change's mark, drawn from its record's values only (design.md 8.1).
+func markWord(mark string) string {
+	switch mark {
+	case readmodel.MarkFailed:
+		return "✗ 失敗"
+	case readmodel.MarkHeld:
+		return "⏸ 保留"
+	case readmodel.MarkSending:
+		return "⇡ 送り出し中"
+	case readmodel.MarkUser:
+		return "● あなたの番"
+	case readmodel.MarkAgent:
+		return "◆ エージェント"
+	case readmodel.MarkPRClosed:
+		return "✗ PR 閉じた"
+	}
+	return "?"
+}
+
+// approvalWord is what an approval was for.
+func approvalWord(kind string) string {
+	switch kind {
+	case "publish_pr":
+		return "PR を出す"
+	case "respond_pr":
+		return "返信を送る"
+	case "merge_pr":
+		return "merge"
+	}
+	return "?"
+}
+
+// changeLine is a change's row: "  api    ● あなたの番    feat/login → main    ラウンド 2  未解決 3    3 分前".
+func (c *CrossModel) changeLine(r readmodel.CrossRow, now time.Time, nw, w int, notes map[string]readmodel.CrossSyncNote) string {
+	var counts string
+	switch r.Mark {
+	case readmodel.MarkFailed:
+		counts = approvalWord(r.Approval) + ": 失敗しました"
+	case readmodel.MarkHeld:
+		counts = approvalWord(r.Approval) + ": 承認し直してください"
+	case readmodel.MarkSending:
+		counts = approvalWord(r.Approval)
+	default:
+		if r.PRNumber > 0 && r.State == "published" {
+			counts = "PR #" + itoa(r.PRNumber)
+			switch d := decisionWord(r.ReviewDecision); {
+			case d != "":
+				counts += " " + d
+			case r.ReviewDecision == "?":
+				counts += " ?"
+			}
+			if r.Awaiting > 0 {
+				counts += "  返事がまだ " + countWord(r.Awaiting)
+			}
+			switch m := ciMark(r.Checks); {
+			case m != "":
+				counts += "  CI " + m
+			case r.Checks == "?":
+				counts += "  CI ?"
+			}
+			if !r.SyncedAt.IsZero() {
+				counts += "  取り込み " + ago(now, r.SyncedAt)
+			}
+		} else {
+			counts = "ラウンド " + countWord(r.Round)
+			if r.Unresolved > 0 {
+				counts += "  未解決 " + countWord(r.Unresolved)
+			}
+		}
+	}
+	when := ago(now, r.Updated)
+	if r.Mark == readmodel.MarkAgent {
+		when = ""
+		if !r.HandedOffAt.IsZero() {
+			when = ago(now, r.HandedOffAt) + "に渡した"
+		}
+	}
+	extra := ""
+	if cr, ok := c.repos[r.Repo]; ok {
+		extra = c.stale(cr, now)
+	}
+	extra += c.noteText(notes[r.Repo+"\x00"+r.ChangeID], now)
+	branch := r.Head + " → " + r.Base
+	cw := 30
+	if w >= 120 {
+		cw = 50
+	}
+	bw := max(w-2-(nw+1)-15-(cw+1)-14, 12)
+	line := "  " + fit(termsafe.Visible(r.Repo), nw) + " " + fit(markWord(r.Mark), 15) + fit(branch, bw) + " " +
+		fit(counts, cw) + " " + when + extra
+	return cut(line, w)
+}
+
+// otherLine is another person's pull request: "  api    #52  Add rate limiter    @alice    3 時間前".
+func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int) string {
+	author := p.Author
+	if author != "?" {
+		author = "@" + author
+	}
+	var tags []string
+	if len(p.Teams) > 0 {
+		tags = append(tags, strings.Join(p.Teams, ","))
+	}
+	if p.TeamUnsure {
+		tags = append(tags, "チーム?")
+	}
+	if p.Draft {
+		tags = append(tags, "下書き")
+	}
+	tw := max(w-2-(nw+1)-7-1-17-18-10, 12)
+	line := "  " + fit(termsafe.Visible(p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
+		fit(author, 16) + " " + fit(strings.Join(tags, " "), 17) + " " + ago(now, p.UpdatedAt)
+	return cut(line, w)
+}
+
+// header is the view's heading: the folder, the registration and the counts.
+func (c *CrossModel) header(w int) string {
+	title := "yugao ─ 横断 (" + c.folderName()
+	if n := len(c.reg.Repos); n > 0 {
+		title += "・登録 " + itoa(n)
+	}
+	title += ")"
+	if done, total := c.syncProgress(); c.syncBusy {
+		title += "  取り込み中 (" + itoa(done) + "/" + itoa(total) + ")"
+	}
+	user, awaiting, held, failed := 0, 0, 0, 0
+	for _, r := range c.changeRows("") {
+		switch r.Mark {
+		case readmodel.MarkUser:
+			user++
+		case readmodel.MarkHeld:
+			held++
+		case readmodel.MarkFailed:
+			failed++
+		}
+		awaiting += r.Awaiting
+	}
+	right := "あなたの番 " + itoa(user)
+	if awaiting > 0 {
+		right += " ・ 返事がまだ " + countWord(awaiting)
+	}
+	if held > 0 {
+		right += " ・ 保留 " + itoa(held)
+	}
+	if failed > 0 {
+		right += " ・ 失敗 " + itoa(failed)
+	}
+	if c.others != nil {
+		n := 0
+		for _, p := range c.others.PRs {
+			if p.Ask == "direct" {
+				n++
+			}
+		}
+		if n > 0 {
+			right += " ・ あなたに依頼 " + itoa(n)
+		}
+	}
+	return spread(title, right, w-1)
+}
+
+func (c *CrossModel) syncProgress() (int, int) {
+	if c.opt.Cross == nil {
+		return 0, 0
+	}
+	return c.opt.Cross.SyncProgress()
+}
+
+const crossKeys = "enter 開く  a 登録  x 外す  g GitHub から読み直す  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
+
+// render draws the view or the screen on top of it.
+func (c *CrossModel) render() string {
+	w := max(c.width, 20)
+	switch {
+	case c.help:
+		return c.frame("yugao ─ キー (横断の画面)", crossHelp, "何かキーを押すと戻る")
+	case c.mig != nil:
+		return c.renderMig()
+	case c.pick != nil:
+		return c.renderPick()
+	}
+	keys := crossKeys
+	if !c.regOK || len(c.reg.Repos) == 0 {
+		keys = "a 登録  ? ヘルプ  q 終わる"
+	}
+	items, lines := c.layout(w)
+	room := c.room(keys)
+	c.cursor = max(min(c.cursor, len(items)-1), 0)
+	sel := -1
+	for i, l := range lines {
+		if l.item == c.cursor && len(items) > 0 {
+			sel = i
+		}
+	}
+	if sel >= 0 {
+		c.off = scrollTo(c.off, sel, room, len(lines))
+	} else {
+		c.off = max(min(c.off, len(lines)-room), 0)
+	}
+	var body []string
+	for i := c.off; i < len(lines) && i < c.off+room; i++ {
+		l := lines[i].text
+		if i == sel {
+			l = stCursor.Render(fit("▶"+ansi.Strip(l)[1:], w))
+		}
+		body = append(body, l)
+	}
+	return c.frame(c.header(w), body, keys)
+}
+
+var crossHelp = []string{
+	" 横断の画面  j/k 動く  enter 開く (変更の行は概要、状態の行は一覧)  a 登録  x 登録を外す (データは消えません)",
+	"             g GitHub から読み直す (ほかの人の PR と自分の PR の取り込み。60 秒に 1 回)",
+	"             / 絞り込み  ctrl+r store を読み直す (GitHub には問い合わせない)  q 終わる",
+	" 入ったリポジトリの一覧で esc を押すと、この画面に戻ります。",
+	" ほかの人の PR のレビューは第 3 段階 (#26) で入れます。ブラウザで開くキーはありません。",
+}
+
+// room is how many lines of body fit with keys.
+func (c *CrossModel) room(keys string) int {
+	return max(max(c.height, 6)-2-2-len(c.keyLines(keys)), 1)
+}
+
+func (c *CrossModel) keyLines(keys string) []string {
+	return wrap(keys, " ", max(c.width, 20))
+}
+
+// frame is the screen: header, a rule, body, a rule, the status line and the keys.
+func (c *CrossModel) frame(header string, body []string, keys string) string {
+	w, h := max(c.width, 20), max(c.height, 6)
+	out := []string{stHeader.Render(cut(header, w)), rule("", w)}
+	var bottom []string
+	bottom = append(bottom, rule("", w))
+	switch {
+	case c.opening != "":
+		bottom = append(bottom, stWarn.Render(cut(" "+c.opening, w)))
+	case c.confirm != nil:
+		bottom = append(bottom, stWarn.Render(cut(" "+c.confirm.text, w)))
+	case c.status != "" && c.isErr:
+		bottom = append(bottom, stErr.Render(cut(" "+c.status, w)))
+	case c.status != "":
+		bottom = append(bottom, cut(" "+c.status, w))
+	default:
+		bottom = append(bottom, "")
+	}
+	bottom = append(bottom, c.keyLines(keys)...)
+	room := max(h-len(out)-len(bottom), 0)
+	if len(body) > room {
+		body = body[:room]
+	}
+	for _, l := range body {
+		out = append(out, cut(l, w))
+	}
+	for i := len(body); i < room; i++ {
+		out = append(out, "")
+	}
+	return strings.Join(append(out, bottom...), "\n")
+}
+
+// clamp keeps the cursor on the row it was on.
+func (c *CrossModel) clamp() {
+	items, _ := c.layout(max(c.width, 20))
+	for i, it := range items {
+		if it.key() == c.selKey {
+			c.cursor = i
+			return
+		}
+	}
+	c.cursor = max(min(c.cursor, len(items)-1), 0)
+	if c.cursor < len(items) {
+		c.selKey = items[c.cursor].key()
+	}
+}
+
+// key handles a key of the view.
+func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
+	s := k.String()
+	if c.opening != "" {
+		// Nothing while going in; while migrating not even quitting (design.md 8.5).
+		if s == "ctrl+c" && !c.migrating {
+			return tea.Quit
+		}
+		return nil
+	}
+	if s == "ctrl+c" {
+		return tea.Quit
+	}
+	if c.confirm != nil {
+		cf := c.confirm
+		c.confirm = nil
+		if s == "y" || s == "Y" {
+			return cf.yes()
+		}
+		c.setStatus("やめました")
+		return nil
+	}
+	if c.help {
+		c.help = false
+		return nil
+	}
+	if c.mig != nil {
+		return c.migKey(s)
+	}
+	if c.pick != nil {
+		return c.pickKey(k)
+	}
+	if c.filtering {
+		return c.filterKey(k)
+	}
+	c.status = ""
+	items, _ := c.layout(max(c.width, 20))
+	defer func() {
+		c.cursor = max(min(c.cursor, len(items)-1), 0)
+		if c.cursor < len(items) {
+			c.selKey = items[c.cursor].key()
+		}
+	}()
+	switch s {
+	case "q":
+		return tea.Quit
+	case "?":
+		c.help = true
+	case "j", "down":
+		c.cursor = min(c.cursor+1, len(items)-1)
+	case "k", "up":
+		c.cursor = max(c.cursor-1, 0)
+	case "home":
+		c.cursor = 0
+	case "G", "end":
+		c.cursor = len(items) - 1
+	case "/":
+		c.filtering = true
+	case "esc":
+		c.filter = ""
+	case "ctrl+r":
+		c.setStatus("読み直しています")
+		return tea.Batch(c.loadReg())
+	case "g":
+		return tea.Batch(c.readOthers(true), c.syncOwn(true))
+	case "a":
+		if c.reg.Refused != "" {
+			c.status, c.isErr = c.reg.Refused, true
+			return nil
+		}
+		return c.openPick()
+	case "x":
+		if c.cursor >= len(items) {
+			return nil
+		}
+		if c.reg.Refused != "" {
+			c.status, c.isErr = c.reg.Refused, true
+			return nil
+		}
+		return c.askUnregister(items[c.cursor].repo)
+	case "enter":
+		if c.cursor >= len(items) {
+			return nil
+		}
+		return c.enterItem(items[c.cursor])
+	}
+	return nil
+}
+
+// filterKey edits the filter: typed text, backspace, enter keeps it, esc clears it.
+func (c *CrossModel) filterKey(k tea.KeyPressMsg) tea.Cmd {
+	switch k.String() {
+	case "enter":
+		c.filtering = false
+	case "esc":
+		c.filtering, c.filter = false, ""
+	case "backspace":
+		if r := []rune(c.filter); len(r) > 0 {
+			c.filter = string(r[:len(r)-1])
+		}
+	default:
+		if k.Text != "" && len([]rune(c.filter)) < 100 {
+			c.filter += termsafe.Visible(termsafe.String(k.Text))
+		}
+	}
+	c.cursor = 0
+	c.selKey = ""
+	c.clamp()
+	return nil
+}
+
+// askUnregister asks before taking name out of the registration (its store is not
+// touched).
+func (c *CrossModel) askUnregister(name string) tea.Cmd {
+	n := termsafe.Visible(name)
+	cross, gen := c.opt.Cross, c.gen
+	c.confirm = &confirmState{text: n + " の登録を外しますか (データは消えません) y/n", yes: func() tea.Cmd {
+		ctx := c.ctx
+		return func() tea.Msg {
+			err := cross.Unregister(ctx, me, name)
+			return crossWriteMsg{gen: gen, status: n + " の登録を外しました", err: err}
+		}
+	}}
+	return nil
+}
+
+// enterItem is enter on a row (design.md 8.3).
+func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
+	name := termsafe.Visible(it.repo)
+	switch it.kind {
+	case itemOther:
+		c.setStatus("この PR のレビューは第 3 段階 (#26) で入れます")
+		return nil
+	case itemChange:
+		return c.enter(enterReq{name: it.repo, change: it.row.ChangeID})
+	case itemMore:
+		return c.enter(enterReq{name: it.repo})
+	}
+	cr := it.cr
+	if cr == nil {
+		c.setStatus(name + " を読んでいます")
+		return nil
+	}
+	switch cr.Status {
+	case readmodel.CrossOK:
+		return c.enter(enterReq{name: it.repo})
+	case readmodel.CrossNoData:
+		c.setStatus(name + " にはまだ yugao のレビューがありません (エージェントが yugao review start で始めます)")
+	case readmodel.CrossNewer:
+		c.status, c.isErr = name+" は新しい yugao のデータです。新しい yugao で開いてください", true
+	case readmodel.CrossOlder:
+		return c.migPeek(it.repo)
+	default:
+		c.status, c.isErr = name+": "+cr.Reason, true
+	}
+	return nil
+}
+
+// migPeek reads the store again (only to read) before the migration's confirmation
+// (design.md 8.5).
+func (c *CrossModel) migPeek(name string) tea.Cmd {
+	if c.peeking[name] {
+		c.setStatus(termsafe.Visible(name) + " を読んでいます")
+		return nil
+	}
+	c.peeking[name] = true
+	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	return func() tea.Msg { return migPeekMsg{gen: gen, name: name, repo: cross.Peek(ctx, name)} }
+}

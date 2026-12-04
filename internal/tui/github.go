@@ -816,10 +816,10 @@ func (m *Model) gotFindLink(msg findLinkMsg) tea.Cmd {
 	}
 	sy := m.opt.Sync
 	m.ask(text+" と結び、取り込みます (y/N)", func() tea.Cmd {
-		return func() tea.Msg {
+		return m.track(func() tea.Msg {
 			res, err := sy.LinkPR(m.ctx, me, c)
 			return syncMsg{id: c.ChangeID, res: res, err: err, manual: true}
-		}
+		})
 	})
 	return nil
 }
@@ -859,10 +859,10 @@ func (m *Model) gotCandidates(msg candidatesMsg) tea.Cmd {
 func (m *Model) askStart(pr review.OpenPR) {
 	sy := m.opt.Sync
 	m.ask("PR #"+itoa(pr.Number)+"「"+termsafe.String(pr.Title)+"」("+pr.Head+" → "+pr.Base+") のレビューを始めて取り込みます (y/N)", func() tea.Cmd {
-		return func() tea.Msg {
+		return m.track(func() tea.Msg {
 			c, res, err := sy.StartFromPR(m.ctx, me, pr)
 			return startedMsg{c: c, res: res, err: err}
-		}
+		})
 	})
 }
 

@@ -178,7 +178,7 @@ func (s *Store) backup(ctx context.Context, version int) error {
 func (s *Store) backupNamed(ctx context.Context, version int) (_ string, err error) {
 	defer func() {
 		if err != nil {
-			err = fmt.Errorf("the copy before migrating: %w", err)
+			err = fmt.Errorf("%w: %w", ErrBackup, err)
 		}
 	}()
 	dir, err := openBackupDir(filepath.Dir(s.path))

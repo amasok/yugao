@@ -184,6 +184,9 @@ func (m *Model) renderList() string {
 	if m.opt.Sync != nil {
 		keys = "enter 開く  N PR から始める  g 取り込む  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
 	}
+	if m.opt.Crumb != "" {
+		keys = "esc 横断に戻る  " + keys
+	}
 	rows := m.list.rows(m)
 	var body []string
 	if m.list.filtering || m.list.filter != "" {

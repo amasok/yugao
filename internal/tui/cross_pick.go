@@ -1,0 +1,261 @@
+package tui
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The screen to choose the repositories to register (design.md 8.2) and the confirmation
+// before migrating a store of an older yugao (8.5).
+
+// regPickState is the screen to choose repositories.
+type regPickState struct {
+	loading   bool
+	err       string
+	list      []app.Candidate
+	excluded  int
+	truncated bool
+	chosen    map[string]bool
+	cursor    int
+	off       int
+	filter    string
+	filtering bool
+	saving    bool
+}
+
+func (c *CrossModel) openPick() tea.Cmd {
+	c.pick = &regPickState{loading: true, chosen: map[string]bool{}}
+	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	return func() tea.Msg {
+		cs, err := cross.Candidates(ctx)
+		return pickMsg{gen: gen, cs: cs, err: err}
+	}
+}
+
+func (c *CrossModel) gotPick(msg pickMsg) tea.Cmd {
+	p := c.pick
+	if p == nil || msg.gen != c.gen {
+		return nil
+	}
+	p.loading = false
+	if msg.err != nil {
+		p.err = termsafe.String(msg.err.Error())
+		return nil
+	}
+	p.list, p.excluded, p.truncated = msg.cs.List, msg.cs.Excluded, msg.cs.Truncated
+	return nil
+}
+
+// rows are the candidates the filter keeps.
+func (p *regPickState) rows() []app.Candidate {
+	f := strings.ToLower(p.filter)
+	var out []app.Candidate
+	for _, cd := range p.list {
+		if match(f, cd.Name, cd.GitHub) {
+			out = append(out, cd)
+		}
+	}
+	return out
+}
+
+func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
+	p := c.pick
+	s := k.String()
+	if p.saving {
+		return nil
+	}
+	if p.filtering {
+		switch s {
+		case "enter":
+			p.filtering = false
+		case "esc":
+			p.filtering, p.filter = false, ""
+		case "backspace":
+			if r := []rune(p.filter); len(r) > 0 {
+				p.filter = string(r[:len(r)-1])
+			}
+		default:
+			if k.Text != "" && len([]rune(p.filter)) < 100 {
+				p.filter += termsafe.Visible(termsafe.String(k.Text))
+			}
+		}
+		p.cursor = 0
+		return nil
+	}
+	rows := p.rows()
+	switch s {
+	case "esc", "q":
+		if p.filter != "" && s == "esc" {
+			p.filter = ""
+			return nil
+		}
+		c.pick = nil
+		c.setStatus("やめました")
+	case "j", "down":
+		p.cursor = min(p.cursor+1, len(rows)-1)
+	case "k", "up":
+		p.cursor = max(p.cursor-1, 0)
+	case "home":
+		p.cursor = 0
+	case "G", "end":
+		p.cursor = len(rows) - 1
+	case "/":
+		p.filtering = true
+	case "space", " ":
+		if p.cursor < len(rows) && !rows[p.cursor].Registered {
+			n := rows[p.cursor].Name
+			p.chosen[n] = !p.chosen[n]
+			if !p.chosen[n] {
+				delete(p.chosen, n)
+			}
+		}
+	case "enter":
+		var repos []app.RegisteredRepo
+		for _, cd := range p.list {
+			if p.chosen[cd.Name] && !cd.Registered {
+				repos = append(repos, app.RegisteredRepo{Name: cd.Name, GitHub: cd.GitHub})
+			}
+		}
+		if len(repos) == 0 {
+			c.setStatus("space で選んでから enter で登録します")
+			return nil
+		}
+		p.saving = true
+		cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
+		return func() tea.Msg {
+			err := cross.Register(ctx, me, repos)
+			return crossWriteMsg{gen: gen, status: itoa(len(repos)) + " 件を登録しました", err: err, closePick: true}
+		}
+	}
+	p.cursor = max(p.cursor, 0)
+	return nil
+}
+
+func (c *CrossModel) renderPick() string {
+	p := c.pick
+	w := max(c.width, 20)
+	header := spread("リポジトリを登録する ("+c.folderName()+" の直下)", "選んだもの "+itoa(len(p.chosen)), w-1)
+	keys := "space 選ぶ  enter 登録する  / 絞り込み  esc やめる"
+	var body []string
+	if p.filtering || p.filter != "" {
+		cursor := ""
+		if p.filtering {
+			cursor = "▏"
+		}
+		body = append(body, " / "+p.filter+cursor)
+	}
+	switch {
+	case p.loading:
+		body = append(body, " 探しています…")
+	case p.err != "":
+		body = append(body, stErr.Render(" 直下を読めません: "+p.err))
+	}
+	rows := p.rows()
+	if !p.loading && p.err == "" && len(rows) == 0 {
+		body = append(body, " 登録できるリポジトリが直下にありません")
+	}
+	nw := 4
+	for _, cd := range rows {
+		nw = max(nw, ansi.StringWidth(cd.Name))
+	}
+	nw = min(nw, 24)
+	var tail []string
+	if p.excluded > 0 {
+		tail = append(tail, stDim.Render("   対象外 "+itoa(p.excluded)+" 件 (シンボリックリンク・持ち主が違う・.git がファイル など)"))
+	}
+	if p.truncated {
+		tail = append(tail, stDim.Render("   直下が多いので 2,000 件だけ見ました"))
+	}
+	room := max(c.room(keys)-len(body)-len(tail)-1, 1)
+	p.cursor = max(min(p.cursor, len(rows)-1), 0)
+	p.off = scrollTo(p.off, p.cursor, room, len(rows))
+	for i := p.off; i < len(rows) && i < p.off+room; i++ {
+		cd := rows[i]
+		box := "[ ]"
+		if p.chosen[cd.Name] {
+			box = "[x]"
+		}
+		gh := cd.GitHub
+		if gh == "" {
+			gh = "(GitHub のリポジトリではありません)"
+		}
+		var tags []string
+		if cd.HasData {
+			tags = append(tags, "データあり")
+		}
+		if cd.Registered {
+			tags = append(tags, "登録済み")
+		}
+		line := "   " + box + " " + fit(termsafe.Visible(cd.Name), nw) + " " + fit(termsafe.Visible(gh), 36) + " " + strings.Join(tags, "  ")
+		switch {
+		case i == p.cursor:
+			line = stCursor.Render(fit(" ▶"+ansi.Strip(line)[2:], w))
+		case cd.Registered:
+			line = stDim.Render(line)
+		}
+		body = append(body, line)
+	}
+	if len(tail) > 0 {
+		body = append(body, rule("", w))
+		body = append(body, tail...)
+	}
+	return c.frame(header, body, keys)
+}
+
+// migState is the confirmation before migrating the store of name from version have.
+type migState struct {
+	name string
+	have int
+}
+
+// gotMigPeek shows the migration's confirmation when the store read again is still of an
+// older yugao; otherwise its row is what was read.
+func (c *CrossModel) gotMigPeek(msg migPeekMsg) tea.Cmd {
+	if msg.gen != c.gen || c.inner != nil {
+		return nil
+	}
+	c.repos[msg.name] = msg.repo
+	n := termsafe.Visible(msg.name)
+	switch {
+	case msg.repo.Status == readmodel.CrossOlder:
+		c.mig = &migState{name: msg.name, have: msg.repo.Version}
+	case msg.repo.Status == readmodel.CrossOK:
+		c.setStatus(n + " は移さずに開けるようになりました")
+	default:
+		c.status, c.isErr = n+": "+msg.repo.Reason, true
+	}
+	c.clamp()
+	return nil
+}
+
+func (c *CrossModel) migKey(s string) tea.Cmd {
+	mg := c.mig
+	switch s {
+	case "y", "Y":
+		c.mig = nil
+		return c.enter(enterReq{name: mg.name, migrate: true, from: mg.have})
+	case "n", "N", "esc", "q":
+		c.mig = nil
+		c.setStatus("やめました")
+	}
+	return nil
+}
+
+func (c *CrossModel) renderMig() string {
+	mg := c.mig
+	n := termsafe.Visible(mg.name)
+	body := []string{
+		"  今の版 " + itoa(mg.have) + " → この yugao の版 " + itoa(c.opt.Version),
+		"  移すと、古い yugao では " + n + " を開けなくなります。",
+		"  sandbox の中のエージェントが古い yugao (MCP) を使っているなら、",
+		"  先にそちらを新しくしてください。",
+		"  移す前の写しを " + n + "/.git/yugao/backups/ に残します (yugao は消しません)。",
+	}
+	return c.frame(n+" の store を新しい版に移してから開きます", body, "y 移して開く   n・esc やめる")
+}

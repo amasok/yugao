@@ -1,0 +1,660 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The cross-repo view (openspec/changes/cross-repo-view design.md 8 章): the registered
+// repositories of a folder, read only to read; the other people's open pull requests; the
+// sync of the user's own pull requests; and the way into a repository's screen and back.
+// It writes only through app.Cross (the registration, the sync) and, after the user said
+// yes to it, the migration done by the way in (CrossOptions.Enter).
+
+// CrossOptions are what the cross-repo view runs on.
+type CrossOptions struct {
+	Cross *app.Cross
+	// Folder is the folder's real path; its last element is the heading's name.
+	Folder string
+	// Upper is the repository above the folder that was passed over ("" none).
+	Upper string
+	// ConfigFile is where the registration is kept, as shown (folders.toml, ~ for home).
+	ConfigFile string
+	// Version is this build's version of the store (the migration's confirmation).
+	Version int
+	// Enter builds the screen of the registered repository name, checking it again
+	// first: its store opened without migrating it, or with migrate migrating it from
+	// version from only (design.md 8.4, 8.5). close closes its store. The error's text is
+	// shown as it is.
+	Enter func(ctx context.Context, name string, migrate bool, from int) (opt Options, close func() error, err error)
+	// Stamp is a repository's store's size and time (by Lstat): a store is read again
+	// when its stamp changed (nil: never).
+	Stamp func(name string) string
+	// Poll is how often the stamps are looked at: 0 is every 2 seconds, below 0 never.
+	Poll time.Duration
+	// Auto is how often the others' pull requests are read and the own synced: 0 is every
+	// 5 minutes, below 0 never (nor when the view opens: the tests).
+	Auto time.Duration
+	// Now is the clock (nil: time.Now).
+	Now func() time.Time
+}
+
+// RunCross runs the cross-repo view on the terminal until the user quits.
+func RunCross(ctx context.Context, opt CrossOptions) error {
+	c := NewCross(ctx, opt)
+	_, err := tea.NewProgram(c, tea.WithContext(ctx)).Run()
+	c.Close()
+	return err
+}
+
+// crossPeekers is how many stores the view reads at once (design.md 9 章).
+const crossPeekers = app.CrossPeekers
+
+// CrossModel is the cross-repo view's state, and the repository's screen gone into.
+type CrossModel struct {
+	opt    CrossOptions
+	ctx    context.Context
+	width  int
+	height int
+
+	// gen numbers the view's times: it changes on going into a repository and on coming
+	// back. The work of the view and of the screen gone into carries the number it was
+	// started on, and what comes back on another number is dropped (design.md 8.4).
+	gen int
+	// bg is the context of the view's own work (the readings, the sync): it is stopped
+	// before going into a repository.
+	bg       context.Context
+	bgCancel context.CancelFunc
+
+	// What was read.
+	reg      app.Registration
+	regOK    bool
+	regErr   string
+	repos    map[string]readmodel.CrossRepo // the last reading of each repository
+	stamps   map[string]string
+	queue    []string        // repositories to read
+	peeking  map[string]bool // repositories being read
+	others   *readmodel.Others
+	othErr   string
+	othBusy  bool
+	syncBusy bool
+
+	// The screen's state.
+	cursor    int
+	selKey    string
+	off       int
+	filter    string
+	filtering bool
+	status    string
+	isErr     bool
+	confirm   *confirmState
+	help      bool
+	pick      *regPickState
+	mig       *migState
+	opening   string    // "api を開いています…" while going in
+	migrating bool      // going in migrates: no key is taken, not even q
+	waitIn    *enterReq // going in once the view's work stopped
+
+	// The repository's screen gone into.
+	inner       *Model
+	innerCancel context.CancelFunc
+	innerClose  func() error
+	leaving     bool // going back once the screen's syncs end
+}
+
+// enterReq is a repository to go into: change's overview opened when it is not "".
+type enterReq struct {
+	name, change string
+	migrate      bool
+	from         int
+}
+
+// NewCross makes the cross-repo view on opt.
+func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
+	if opt.Poll == 0 {
+		opt.Poll = 2 * time.Second
+	}
+	if opt.Auto == 0 {
+		opt.Auto = 5 * time.Minute
+	}
+	c := &CrossModel{opt: opt, ctx: ctx, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
+		stamps: map[string]string{}, peeking: map[string]bool{}}
+	c.bg, c.bgCancel = context.WithCancel(ctx)
+	return c
+}
+
+// Close closes the repository gone into, if any.
+func (c *CrossModel) Close() {
+	if c.inner != nil {
+		c.innerCancel()
+		if c.innerClose != nil {
+			c.innerClose()
+		}
+		c.inner = nil
+	}
+	c.bgCancel()
+}
+
+// Messages of the view. Each carries the number of the view's time it was started on.
+type (
+	regMsg struct {
+		gen int
+		reg app.Registration
+		err error
+	}
+	peekMsg struct {
+		gen   int
+		name  string
+		stamp string
+		repo  readmodel.CrossRepo
+	}
+	othersMsg struct {
+		gen    int
+		others readmodel.Others
+		err    error
+		manual bool
+	}
+	crossSyncMsg struct {
+		gen    int
+		res    readmodel.CrossSync
+		err    error
+		manual bool
+	}
+	crossWriteMsg struct {
+		gen       int
+		status    string
+		err       error
+		closePick bool // the registration of the screen to choose
+	}
+	pickMsg struct {
+		gen int
+		cs  app.Candidates
+		err error
+	}
+	migPeekMsg struct {
+		gen  int
+		name string
+		repo readmodel.CrossRepo
+	}
+	enteredMsg struct {
+		gen   int
+		req   enterReq
+		opt   Options
+		close func() error
+		err   error
+	}
+	crossTickMsg struct{}
+	crossAutoMsg struct{}
+	// innerMsg is a message of the screen gone into on the view's time gen.
+	innerMsg struct {
+		gen int
+		msg tea.Msg
+	}
+)
+
+// Init reads the registration, then the stores, the others' pull requests and syncs.
+func (c *CrossModel) Init() tea.Cmd {
+	cmds := []tea.Cmd{c.loadReg(), c.tick()}
+	if c.opt.Auto > 0 {
+		cmds = append(cmds, c.readOthers(false), c.syncOwn(false), c.autoTick())
+	}
+	return tea.Batch(cmds...)
+}
+
+func (c *CrossModel) tick() tea.Cmd {
+	if c.opt.Poll < 0 || c.opt.Stamp == nil {
+		return nil
+	}
+	return tea.Tick(c.opt.Poll, func(time.Time) tea.Msg { return crossTickMsg{} })
+}
+
+func (c *CrossModel) autoTick() tea.Cmd {
+	if c.opt.Auto < 0 {
+		return nil
+	}
+	return tea.Tick(c.opt.Auto, func(time.Time) tea.Msg { return crossAutoMsg{} })
+}
+
+func (c *CrossModel) loadReg() tea.Cmd {
+	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	return func() tea.Msg {
+		reg, err := cross.Registration(ctx)
+		return regMsg{gen: gen, reg: reg, err: err}
+	}
+}
+
+// readAll reads every registered repository again.
+func (c *CrossModel) readAll() tea.Cmd {
+	for _, r := range c.reg.Repos {
+		c.enqueue(r.Name)
+	}
+	return c.startPeeks()
+}
+
+func (c *CrossModel) enqueue(name string) {
+	for _, q := range c.queue {
+		if q == name {
+			return
+		}
+	}
+	c.queue = append(c.queue, name)
+}
+
+// startPeeks starts the queued readings, crossPeekers at once; a repository being read is
+// not read twice at once (it is read again after).
+func (c *CrossModel) startPeeks() tea.Cmd {
+	if c.inner != nil || c.waitIn != nil || c.opening != "" {
+		return nil
+	}
+	var cmds []tea.Cmd
+	var rest []string
+	for _, name := range c.queue {
+		if c.peeking[name] || len(c.peeking) >= crossPeekers {
+			rest = append(rest, name)
+			continue
+		}
+		c.peeking[name] = true
+		stamp := ""
+		if c.opt.Stamp != nil {
+			stamp = c.opt.Stamp(name)
+		}
+		gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+		cmds = append(cmds, func() tea.Msg {
+			return peekMsg{gen: gen, name: name, stamp: stamp, repo: cross.Peek(ctx, name)}
+		})
+	}
+	c.queue = rest
+	return tea.Batch(cmds...)
+}
+
+// readOthers reads the other people's open pull requests (manual: the user's g, whose
+// refusal is told).
+func (c *CrossModel) readOthers(manual bool) tea.Cmd {
+	if c.othBusy {
+		return nil
+	}
+	c.othBusy = true
+	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	return func() tea.Msg {
+		o, err := cross.Others(ctx)
+		return othersMsg{gen: gen, others: o, err: err, manual: manual}
+	}
+}
+
+// syncOwn syncs the user's own pull requests (force: the user's g).
+func (c *CrossModel) syncOwn(force bool) tea.Cmd {
+	if c.syncBusy {
+		return nil
+	}
+	c.syncBusy = true
+	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	return func() tea.Msg {
+		res, err := cross.SyncOwn(ctx, me, force)
+		return crossSyncMsg{gen: gen, res: res, err: err, manual: force}
+	}
+}
+
+// idle reports whether none of the view's work that opens a store runs.
+func (c *CrossModel) idle() bool { return len(c.peeking) == 0 && !c.syncBusy }
+
+func (c *CrossModel) setStatus(s string) { c.status, c.isErr = s, false }
+
+func (c *CrossModel) setErr(err error) { c.status, c.isErr = termsafe.String(err.Error()), true }
+
+// Update handles a message: the screen gone into gets its own.
+func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		c.width, c.height = msg.Width, msg.Height
+		if c.inner != nil {
+			return c, c.forward(msg)
+		}
+		return c, nil
+	case innerMsg:
+		return c, c.gotInner(msg)
+	case crossTickMsg:
+		return c, tea.Batch(c.watch(), c.tick())
+	case crossAutoMsg:
+		var cmd tea.Cmd
+		if c.inner == nil && c.waitIn == nil && c.opening == "" {
+			cmd = tea.Batch(c.readOthers(false), c.syncOwn(false))
+		}
+		return c, tea.Batch(cmd, c.autoTick())
+	case regMsg:
+		if msg.gen != c.gen || c.inner != nil {
+			return c, nil
+		}
+		if msg.err != nil {
+			c.regErr = termsafe.String(msg.err.Error())
+			return c, nil
+		}
+		c.reg, c.regOK, c.regErr = msg.reg, true, ""
+		names := map[string]bool{}
+		for _, r := range msg.reg.Repos {
+			names[r.Name] = true
+		}
+		for n := range c.repos {
+			if !names[n] {
+				delete(c.repos, n)
+				delete(c.stamps, n)
+			}
+		}
+		c.clamp()
+		return c, c.readAll()
+	case peekMsg:
+		delete(c.peeking, msg.name)
+		if msg.gen == c.gen && c.inner == nil {
+			c.repos[msg.name] = msg.repo
+			c.stamps[msg.name] = msg.stamp
+			c.clamp()
+		}
+		return c, c.next()
+	case othersMsg:
+		c.othBusy = false
+		if msg.gen != c.gen || c.inner != nil {
+			return c, c.next()
+		}
+		var w *app.WaitError
+		switch {
+		case errors.As(msg.err, &w):
+			if msg.manual {
+				c.setStatus(termsafe.String(w.Error()))
+			}
+		case errors.Is(msg.err, context.Canceled):
+		case msg.err != nil:
+			c.othErr = termsafe.String(msg.err.Error())
+		default:
+			o := msg.others
+			c.others, c.othErr = &o, ""
+			c.clamp()
+		}
+		return c, c.next()
+	case crossSyncMsg:
+		c.syncBusy = false
+		if msg.gen != c.gen || c.inner != nil {
+			return c, c.next()
+		}
+		var w *app.WaitError
+		switch {
+		case errors.As(msg.err, &w):
+			if msg.manual {
+				c.setStatus(termsafe.String(w.Error()))
+			}
+		case errors.Is(msg.err, app.ErrCrossSyncRunning), errors.Is(msg.err, context.Canceled):
+		case msg.err != nil:
+			c.setErr(msg.err)
+		case msg.res.Synced > 0:
+			// What the sync wrote shows (the stamps would show it too, a moment later).
+			for _, r := range c.reg.Repos {
+				c.enqueue(r.Name)
+			}
+		}
+		return c, c.next()
+	case crossWriteMsg:
+		if msg.closePick {
+			c.pick = nil
+		}
+		if msg.gen != c.gen || c.inner != nil {
+			// Gone into a repository meanwhile: coming back reads the registration again.
+			return c, nil
+		}
+		if msg.err != nil {
+			c.setErr(msg.err)
+		} else {
+			c.setStatus(msg.status)
+		}
+		return c, c.loadReg()
+	case pickMsg:
+		return c, c.gotPick(msg)
+	case migPeekMsg:
+		delete(c.peeking, msg.name)
+		return c, tea.Batch(c.gotMigPeek(msg), c.next())
+	case enteredMsg:
+		return c, c.entered(msg)
+	case tea.KeyPressMsg:
+		if c.inner != nil {
+			return c, c.innerKey(msg)
+		}
+		return c, c.key(msg)
+	}
+	if c.inner != nil {
+		return c, c.forward(msg)
+	}
+	return c, nil
+}
+
+// next goes on once some of the view's work ended: into the repository waited for, or
+// the next readings.
+func (c *CrossModel) next() tea.Cmd {
+	if c.waitIn != nil && c.idle() {
+		req := *c.waitIn
+		c.waitIn = nil
+		return c.doEnter(req)
+	}
+	return c.startPeeks()
+}
+
+// watch reads again the repositories whose stores' stamps changed (design.md 8.3).
+func (c *CrossModel) watch() tea.Cmd {
+	if c.inner != nil || c.waitIn != nil || c.opening != "" || c.opt.Stamp == nil || !c.regOK {
+		return nil
+	}
+	for _, r := range c.reg.Repos {
+		if c.peeking[r.Name] {
+			continue
+		}
+		if s, ok := c.stamps[r.Name]; ok && s != c.opt.Stamp(r.Name) {
+			c.enqueue(r.Name)
+		}
+	}
+	return c.startPeeks()
+}
+
+// enter goes into the registered repository of req, once the view's work stopped
+// (design.md 5.4 の「同じプロセス」): the readings and the sync are stopped first, and
+// waited for.
+func (c *CrossModel) enter(req enterReq) tea.Cmd {
+	c.bgCancel()
+	// What the stopped work brings back is dropped: the rows stay as they were read.
+	c.gen++
+	c.queue = nil
+	c.migrating = req.migrate
+	if req.migrate {
+		c.opening = termsafe.Visible(req.name) + " を移しています…"
+	} else {
+		c.opening = termsafe.Visible(req.name) + " を開いています…"
+	}
+	if !c.idle() {
+		c.waitIn = &req
+		return nil
+	}
+	return c.doEnter(req)
+}
+
+func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
+	gen, ctx, enter := c.gen, c.ctx, c.opt.Enter
+	if enter == nil {
+		c.opening = ""
+		c.resumeBG()
+		c.setStatus("リポジトリの画面に入れません")
+		return nil
+	}
+	return func() tea.Msg {
+		opt, closeFn, err := enter(ctx, req.name, req.migrate, req.from)
+		return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
+	}
+}
+
+// resumeBG starts the view's work again on a new context.
+func (c *CrossModel) resumeBG() {
+	c.bg, c.bgCancel = context.WithCancel(c.ctx)
+}
+
+// entered opens the repository's screen made for msg, or says why it could not.
+func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
+	c.opening, c.migrating = "", false
+	if msg.gen != c.gen || c.inner != nil {
+		if msg.err == nil && msg.close != nil {
+			msg.close()
+		}
+		return nil
+	}
+	if msg.err != nil {
+		c.resumeBG()
+		c.status, c.isErr = termsafe.String(msg.err.Error()), true
+		// The readings stopped for going in are dropped: every repository is read again.
+		return tea.Batch(c.readAll(), c.othersIfUnread())
+	}
+	c.gen++
+	ictx, cancel := context.WithCancel(c.ctx)
+	opt := msg.opt
+	opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"
+	in := New(ictx, opt)
+	in.width, in.height = c.width, c.height
+	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
+	c.status = ""
+	cmds := []tea.Cmd{in.Init()}
+	if msg.req.change != "" {
+		cmds = append(cmds, in.open(msg.req.change))
+	}
+	return c.wrap(c.gen, tea.Batch(cmds...))
+}
+
+// leave closes the repository's screen and goes back to the view, read again.
+func (c *CrossModel) leave() tea.Cmd {
+	c.innerCancel()
+	if c.innerClose != nil {
+		if err := c.innerClose(); err != nil {
+			c.setErr(err)
+		}
+	}
+	c.inner, c.innerClose, c.leaving = nil, nil, false
+	c.gen++
+	c.resumeBG()
+	return tea.Batch(c.loadReg(), c.othersIfUnread())
+}
+
+// othersIfUnread reads the others' pull requests when their first reading was stopped by
+// going into a repository (the next would be 5 minutes later).
+func (c *CrossModel) othersIfUnread() tea.Cmd {
+	if c.others != nil || c.othErr != "" || c.opt.Auto < 0 {
+		return nil
+	}
+	return c.readOthers(false)
+}
+
+// innerKey gives a key to the screen gone into; esc on its list (with no filter) goes
+// back to the view, once nothing is being sent and its syncs ended (design.md 8.4).
+func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
+	in := c.inner
+	if c.leaving {
+		if s := k.String(); s == "ctrl+c" || s == "q" {
+			return tea.Quit
+		}
+		return nil
+	}
+	if k.String() == "esc" && in.atTop() {
+		if in.sendingNow() {
+			in.setStatus("送っています。終わってから戻れます")
+			return nil
+		}
+		if in.syncingNow() || in.inflight > 0 {
+			c.leaving = true
+			in.setStatus("取り込み・書き込みが終わるのを待っています")
+			return nil
+		}
+		return c.leave()
+	}
+	return c.forward(k)
+}
+
+// forward gives msg to the screen gone into, and goes back once it may when waiting to.
+func (c *CrossModel) forward(msg tea.Msg) tea.Cmd {
+	_, cmd := c.inner.Update(msg)
+	cmd = c.wrap(c.gen, cmd)
+	if c.leaving && !c.inner.syncingNow() && !c.inner.sendingNow() && c.inner.inflight == 0 {
+		return tea.Batch(cmd, c.leave())
+	}
+	return cmd
+}
+
+// teaPkg is Bubble Tea's package: its messages (quitting, running the editor, …) are for
+// the program, not the screens.
+var teaPkg = reflect.TypeOf(tea.QuitMsg{}).PkgPath()
+
+var cmdType = reflect.TypeOf((tea.Cmd)(nil))
+
+// wrap makes cmd's message one of the screen gone into on the view's time gen.
+func (c *CrossModel) wrap(gen int, cmd tea.Cmd) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	return func() tea.Msg { return innerMsg{gen: gen, msg: cmd()} }
+}
+
+// gotInner handles a message of the screen gone into: one of another time is dropped
+// (design.md 8.4); a batch or a sequence of commands is run with each wrapped; Bubble
+// Tea's own go back to the program.
+func (c *CrossModel) gotInner(m innerMsg) tea.Cmd {
+	if m.msg == nil || c.inner == nil || m.gen != c.gen {
+		return nil
+	}
+	if b, ok := m.msg.(tea.BatchMsg); ok {
+		cmds := make([]tea.Cmd, len(b))
+		for i, cmd := range b {
+			cmds[i] = c.wrap(m.gen, cmd)
+		}
+		return tea.Batch(cmds...)
+	}
+	v := reflect.ValueOf(m.msg)
+	if v.Kind() == reflect.Slice && v.Type().Elem() == cmdType { // tea.Sequence
+		cmds := make([]tea.Cmd, v.Len())
+		for i := range cmds {
+			cmds[i] = c.wrap(m.gen, v.Index(i).Interface().(tea.Cmd))
+		}
+		return tea.Sequence(cmds...)
+	}
+	if t := reflect.TypeOf(m.msg); t.PkgPath() == teaPkg || (t.Kind() == reflect.Pointer && t.Elem().PkgPath() == teaPkg) {
+		msg := m.msg
+		return func() tea.Msg { return msg }
+	}
+	return c.forward(m.msg)
+}
+
+// View draws the view, or the screen gone into.
+func (c *CrossModel) View() tea.View {
+	if c.inner != nil {
+		return c.inner.View()
+	}
+	v := tea.NewView(c.render())
+	v.AltScreen = true
+	return v
+}
+
+// atTop reports whether the screen is the list with nothing on top of it and no filter:
+// esc there goes back to the cross-repo view.
+func (m *Model) atTop() bool {
+	return m.cur() == scrList && m.confirm == nil && m.input == nil && !m.help && m.gh.pick == nil &&
+		!m.list.filtering && m.list.filter == ""
+}
+
+// sendingNow reports whether something is being sent to GitHub (the outbox, a merge, an
+// approval, the fast-forward).
+func (m *Model) sendingNow() bool {
+	return m.sending || (m.ff != nil && m.ff.busy) || (m.mrg != nil && m.mrg.busy) || (m.pub != nil && m.pub.busy) ||
+		(m.snd != nil && m.snd.busy)
+}
+
+// syncingNow reports whether a pull request is being synced.
+func (m *Model) syncingNow() bool { return len(m.gh.syncing) > 0 }
