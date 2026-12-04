@@ -1,0 +1,233 @@
+package mcpserver
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The inputs of the tools. None has a writer: the server decides it.
+
+type StartReviewInput struct {
+	Head  string `json:"head,omitempty" jsonschema:"レビューするブランチ (既定は起動したディレクトリの今のブランチ)"`
+	Base  string `json:"base,omitempty" jsonschema:"base のブランチ (既定はリポジトリの既定のブランチ)"`
+	Title string `json:"title" jsonschema:"題 (1 行・256 字まで)"`
+	Body  string `json:"body,omitempty" jsonschema:"説明 (Markdown)"`
+}
+
+type ChangeInput struct {
+	Change string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+}
+
+type ListThreadsInput struct {
+	Change     string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	State      string `json:"state,omitempty" jsonschema:"open (既定: 未解決と対応済み)・addressed・resolved・all"`
+	NeedsAgent *bool  `json:"needs_agent,omitempty" jsonschema:"true: あなたの対応を待つスレッドだけ。false: それ以外だけ"`
+}
+
+type GetDiffInput struct {
+	Change string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Range  string `json:"range,omitempty" jsonschema:"all (既定: merge-base から head まで)。since_review と thread はまだ使えません"`
+	Thread string `json:"thread,omitempty" jsonschema:"range: thread のときのスレッドの id (まだ使えません)"`
+	Path   string `json:"path,omitempty" jsonschema:"このファイルだけ"`
+	Cursor string `json:"cursor,omitempty" jsonschema:"前の結果の cursor (続きを読むとき)"`
+}
+
+type AddCommentInput struct {
+	Change    string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Body      string `json:"body" jsonschema:"本文 (Markdown・64 KiB まで)"`
+	Path      string `json:"path,omitempty" jsonschema:"行に付けるときのファイルのパス (省くと変更の全体に付ける)"`
+	Line      int    `json:"line,omitempty" jsonschema:"行 (範囲の最後の行)。今の head の差分の中の行だけ"`
+	StartLine int    `json:"start_line,omitempty" jsonschema:"範囲の最初の行 (既定は line と同じ)"`
+	Side      string `json:"side,omitempty" jsonschema:"RIGHT (head の行、既定) か LEFT (base の行)"`
+}
+
+type ReplyInput struct {
+	Thread string `json:"thread" jsonschema:"スレッドの id"`
+	Body   string `json:"body" jsonschema:"本文 (Markdown・64 KiB まで)"`
+}
+
+type MarkAddressedInput struct {
+	Thread  string   `json:"thread" jsonschema:"スレッドの id"`
+	Commits []string `json:"commits,omitempty" jsonschema:"直したコミットの oid (まだ使えません。body に書いてください)"`
+	Body    string   `json:"body,omitempty" jsonschema:"直したことの説明 (Markdown・64 KiB まで)"`
+}
+
+type RequestReviewInput struct {
+	Change  string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Message string `json:"message,omitempty" jsonschema:"直したことのまとめ"`
+}
+
+type WaitInput struct {
+	Change     string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	TimeoutSec *int   `json:"timeout_sec,omitempty" jsonschema:"待つ秒数 (既定 300、1〜1800)"`
+}
+
+type UpdateDescriptionInput struct {
+	Change string  `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Title  *string `json:"title,omitempty" jsonschema:"新しい題 (1 行・256 字まで)"`
+	Body   *string `json:"body,omitempty" jsonschema:"新しい説明 (Markdown)"`
+}
+
+// ToolNames are the tools, in the order they are added.
+var ToolNames = []string{
+	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
+	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description",
+}
+
+func (s *Server) addTools(srv *mcp.Server) {
+	read := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)}
+	write := &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(false)}
+	addTool(s, srv, &mcp.Tool{Name: "start_review", Annotations: write,
+		Description: "ブランチのローカルのレビューを始める。head (既定は起動したディレクトリの今のブランチ) を refs/heads/<head> から読む。" +
+			"既にあれば断り、その id を言う。返った change.id を以降の呼び出しに渡す。"}, true, s.startReview)
+	addTool(s, srv, &mcp.Tool{Name: "get_review", Annotations: read,
+		Description: "変更の概要 (説明・コミット・ファイル・番・スレッドの数) と next_action。" + trustNote}, false, s.getReview)
+	addTool(s, srv, &mcp.Tool{Name: "list_threads", Annotations: read,
+		Description: "変更のスレッド (既定は未解決と対応済み)。needs_agent: true が、あなたの対応を待つもの。ユーザーの下書きは出ない。" + trustNote},
+		false, s.listThreads)
+	addTool(s, srv, &mcp.Tool{Name: "get_diff", Annotations: read,
+		Description: "変更の差分 (merge-base から head まで)。1 回に 256 KiB まで。truncated: true なら、返った cursor でもう一度呼ぶと続きが返る。" +
+			"差分が変わったあとの cursor は断る。" + trustNote}, false, s.getDiff)
+	addTool(s, srv, &mcp.Tool{Name: "add_comment", Annotations: write,
+		Description: "行 (path と line を付けたとき) か変更の全体に、スレッドを作る。行は今の head の差分の中だけ。"}, true, s.addComment)
+	addTool(s, srv, &mcp.Tool{Name: "reply", Annotations: write,
+		Description: "スレッドに返信する。スレッドの状態は変えない。"}, true, s.reply)
+	addTool(s, srv, &mcp.Tool{Name: "mark_addressed", Annotations: write,
+		Description: "スレッドを対応済みにする。body に直したことを書く。解決にするのはユーザー。"}, true, s.markAddressed)
+	addTool(s, srv, &mcp.Tool{Name: "request_review", Annotations: write,
+		Description: "直し終えて、ユーザーにレビューを頼む (あなたの番のときだけ)。head を読み直してから番を戻す。push も PR の作成もしない。"},
+		true, s.requestReview)
+	addTool(s, srv, &mcp.Tool{Name: "wait_for_review", Annotations: read,
+		Description: "あなたの番になるまで待つ (timeout_sec、既定 300、1〜1800)。番になったら status: your_turn と、" +
+			"未解決と対応済みのスレッドを全部 (needs_agent の印つきで) 返す。時間切れは timeout、PR を出した・閉じたときは published・closed。" + trustNote},
+		false, s.waitForReview)
+	addTool(s, srv, &mcp.Tool{Name: "update_description", Annotations: write,
+		Description: "変更の題と説明を直す (渡したものだけ)。"}, true, s.updateDescription)
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func nextAction(c readmodel.ChangeSummary) string {
+	return readmodel.NextAction(review.State(c.State), review.Turn(c.Turn))
+}
+
+func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReviewInput) (readmodel.ChangeResult, error) {
+	c, err := s.Review.StartReview(ctx, by, app.StartInput{Head: in.Head, Base: in.Base, Title: in.Title, Body: in.Body})
+	if err != nil {
+		return readmodel.ChangeResult{}, err
+	}
+	sum, err := s.Query.Summary(ctx, by, c.ID)
+	return readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum)}, err
+}
+
+func (s *Server) getReview(ctx context.Context, by actor.Actor, in ChangeInput) (readmodel.DetailResult, error) {
+	d, err := s.Query.Detail(ctx, by, in.Change)
+	return readmodel.DetailResult{Change: d, NextAction: nextAction(d.ChangeSummary)}, err
+}
+
+func (s *Server) listThreads(ctx context.Context, by actor.Actor, in ListThreadsInput) (readmodel.ThreadsResult, error) {
+	ths, err := s.Query.Threads(ctx, by, in.Change, app.ThreadFilter{State: in.State, NeedsAgent: in.NeedsAgent})
+	return readmodel.ThreadsResult{Threads: ths}, err
+}
+
+func (s *Server) addComment(ctx context.Context, by actor.Actor, in AddCommentInput) (readmodel.ThreadResult, error) {
+	th, err := s.Review.AddComment(ctx, by, app.CommentInput{Change: in.Change, Body: in.Body, Path: in.Path, Side: in.Side,
+		StartLine: in.StartLine, Line: in.Line})
+	if err != nil {
+		return readmodel.ThreadResult{}, err
+	}
+	view, err := s.Query.Thread(ctx, by, th.ID)
+	return readmodel.ThreadResult{Thread: view}, err
+}
+
+func (s *Server) reply(ctx context.Context, by actor.Actor, in ReplyInput) (readmodel.CommentResult, error) {
+	cm, err := s.Review.Reply(ctx, by, in.Thread, in.Body)
+	if err != nil {
+		return readmodel.CommentResult{}, err
+	}
+	return readmodel.CommentResult{Comment: readmodel.FromComment(cm)}, nil
+}
+
+func (s *Server) markAddressed(ctx context.Context, by actor.Actor, in MarkAddressedInput) (readmodel.AddressedResult, error) {
+	th, err := s.Review.MarkAddressed(ctx, by, in.Thread, in.Commits, in.Body)
+	if err != nil {
+		return readmodel.AddressedResult{}, err
+	}
+	view, err := s.Query.Thread(ctx, by, th.ID)
+	if err != nil {
+		return readmodel.AddressedResult{}, err
+	}
+	sum, err := s.Query.Summary(ctx, by, th.ChangeID)
+	return readmodel.AddressedResult{Thread: view, NextAction: nextAction(sum)}, err
+}
+
+func (s *Server) requestReview(ctx context.Context, by actor.Actor, in RequestReviewInput) (readmodel.RequestResult, error) {
+	c, err := s.Review.RequestReview(ctx, by, in.Change, in.Message)
+	if err != nil {
+		return readmodel.RequestResult{}, err
+	}
+	sum, err := s.Query.Summary(ctx, by, c.ID)
+	return readmodel.RequestResult{Change: sum, Warnings: []string{}, NextAction: nextAction(sum)}, err
+}
+
+var errTimeoutRange = errors.New("1〜1800 です")
+
+func (s *Server) waitForReview(ctx context.Context, by actor.Actor, in WaitInput) (readmodel.WaitResult, error) {
+	timeout := app.DefaultWait
+	if in.TimeoutSec != nil {
+		sec := *in.TimeoutSec
+		if sec < 1 || sec > int(app.MaxWait/time.Second) {
+			return readmodel.WaitResult{}, &app.InputError{Field: "timeout_sec", Err: errTimeoutRange}
+		}
+		timeout = time.Duration(sec) * time.Second
+	}
+	leave, ok := s.busy.enter("wait_for_review", maxWaits)
+	if !ok {
+		return readmodel.WaitResult{}, errTooManyWaits
+	}
+	defer leave()
+	res, err := s.Query.Wait(ctx, by, in.Change, timeout)
+	if err != nil {
+		return res, err
+	}
+	return fitWait(res), nil
+}
+
+// fitWait is res cut to fit in a result: the turn is the agent's now and stays so, so a
+// result over the limit must not be refused, or the agent could never take its turn. The
+// threads that need the agent are kept first; when even they do not fit, none is.
+func fitWait(res readmodel.WaitResult) readmodel.WaitResult {
+	if _, err := result(res, maxOutput); !errors.Is(err, errTooLarge) {
+		return res
+	}
+	res.Truncated = true
+	res.NextAction = "スレッドが多くて全部は返せません。list_threads を needs_agent: true で読んでください。" + res.NextAction
+	kept := []readmodel.Thread{}
+	for _, th := range res.Threads {
+		if th.NeedsAgent {
+			kept = append(kept, th)
+		}
+	}
+	res.Threads = kept
+	if _, err := result(res, maxOutput); errors.Is(err, errTooLarge) {
+		res.Threads = []readmodel.Thread{}
+	}
+	return res
+}
+
+func (s *Server) updateDescription(ctx context.Context, by actor.Actor, in UpdateDescriptionInput) (readmodel.DescribeResult, error) {
+	c, err := s.Review.UpdateDescription(ctx, by, in.Change, in.Title, in.Body)
+	if err != nil {
+		return readmodel.DescribeResult{}, err
+	}
+	sum, err := s.Query.Summary(ctx, by, c.ID)
+	return readmodel.DescribeResult{Change: sum}, err
+}

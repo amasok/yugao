@@ -84,6 +84,9 @@ var external = map[string][]string{
 	"github.com/spf13/cobra":          {"cmd/yugao", "internal/cli"},
 	"charm.land/glamour/v2":           {"internal/mdrender"},
 	"github.com/yuin/goldmark":        {"internal/mdrender"},
+	// The MCP server and the output schemas of its tools.
+	"github.com/modelcontextprotocol/go-sdk": {"internal/mcpserver"},
+	"github.com/google/jsonschema-go":        {"internal/mcpserver"},
 }
 
 // domainForbidden are the standard library packages (and those below them) the domain may

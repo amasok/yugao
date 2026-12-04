@@ -10,26 +10,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// changeOut is the result of start_review and get_review.
-type changeOut[T any] struct {
-	Change     T      `json:"change"`
-	NextAction string `json:"next_action"`
-}
-
-// requestOut is the result of request_review.
-type requestOut struct {
-	Change     readmodel.ChangeSummary `json:"change"`
-	Warnings   []string                `json:"warnings"`
-	NextAction string                  `json:"next_action"`
-}
-
 func nextAction(s readmodel.ChangeSummary) string {
 	return readmodel.NextAction(review.State(s.State), review.Turn(s.Turn))
 }
 
 func (c *commands) review() *cobra.Command {
 	cmd := &cobra.Command{Use: "review", Short: "ローカルのレビュー (変更) を始める・見る"}
-	cmd.AddCommand(c.reviewStart(), c.reviewList(), c.reviewShow(), c.reviewDescribe(), c.reviewRequest())
+	cmd.AddCommand(c.reviewStart(), c.reviewList(), c.reviewShow(), c.reviewDescribe(), c.reviewRequest(), c.reviewWait())
 	return cmd
 }
 
@@ -57,7 +44,7 @@ func (c *commands) reviewStart() *cobra.Command {
 					return err
 				}
 				if asJSON {
-					return writeJSON(cmd, changeOut[readmodel.ChangeSummary]{sum, nextAction(sum)})
+					return writeJSON(cmd, readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum)})
 				}
 				w := out(cmd)
 				fmt.Fprintf(w, "レビューを始めました: %s (%s → %s)\n", sum.ID, sum.Head, sum.Base)
@@ -88,9 +75,7 @@ func (c *commands) reviewList() *cobra.Command {
 					return err
 				}
 				if asJSON {
-					return writeJSON(cmd, struct {
-						Changes []readmodel.ChangeSummary `json:"changes"`
-					}{cs})
+					return writeJSON(cmd, readmodel.ChangesResult{Changes: cs})
 				}
 				w := out(cmd)
 				if len(cs) == 0 {
@@ -121,7 +106,7 @@ func (c *commands) reviewShow() *cobra.Command {
 					return err
 				}
 				if asJSON {
-					return writeJSON(cmd, changeOut[readmodel.ChangeDetail]{d, nextAction(d.ChangeSummary)})
+					return writeJSON(cmd, readmodel.DetailResult{Change: d, NextAction: nextAction(d.ChangeSummary)})
 				}
 				w := out(cmd)
 				fmt.Fprintf(w, "%s  %s\n", d.ID, d.Title)
@@ -185,9 +170,7 @@ func (c *commands) reviewDescribe() *cobra.Command {
 					return err
 				}
 				if asJSON {
-					return writeJSON(cmd, struct {
-						Change readmodel.ChangeSummary `json:"change"`
-					}{sum})
+					return writeJSON(cmd, readmodel.DescribeResult{Change: sum})
 				}
 				fmt.Fprintf(out(cmd), "題と説明を直しました: %s  %s\n", sum.ID, sum.Title)
 				return nil
@@ -218,7 +201,7 @@ func (c *commands) reviewRequest() *cobra.Command {
 					return err
 				}
 				if asJSON {
-					return writeJSON(cmd, requestOut{Change: sum, Warnings: []string{}, NextAction: nextAction(sum)})
+					return writeJSON(cmd, readmodel.RequestResult{Change: sum, Warnings: []string{}, NextAction: nextAction(sum)})
 				}
 				w := out(cmd)
 				fmt.Fprintf(w, "レビューを頼みました: %s (ラウンド %d)\n", sum.ID, sum.Round)
