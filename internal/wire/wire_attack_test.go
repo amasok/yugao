@@ -79,7 +79,7 @@ func TestAttackSpoofedWriters(t *testing.T) {
 				_, errs["reply"] = s.Review.Reply(ctx, by, ath.ID, "x")
 				_, errs["start"] = s.Review.StartReview(ctx, by, app.StartInput{Head: "feat/x", Title: "x"})
 				_, errs["describe"] = s.Review.UpdateDescription(ctx, by, c.ID, ptr("x"), nil)
-				_, errs["request"] = s.Review.RequestReview(ctx, by, c.ID, "x")
+				_, _, errs["request"] = s.Review.RequestReview(ctx, by, c.ID, "x")
 				for _, n := range []string{"comment", "reply", "start", "describe", "request"} {
 					if errs[n] == nil {
 						t.Errorf("%s as %q succeeded", n, by)
@@ -598,11 +598,11 @@ func TestAttackTitleDescriptionMessageLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range []string{strings.Repeat("a", 65537), "a\xff"} {
-		if _, err := s.Review.RequestReview(ctx, agent, c.ID, m); err == nil {
+		if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, m); err == nil {
 			t.Errorf("RequestReview with a message of %d bytes", len(m))
 		}
 	}
-	if _, err := s.Review.RequestReview(ctx, agent, c.ID, strings.Repeat("a", 65536)); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, strings.Repeat("a", 65536)); err != nil {
 		t.Errorf("RequestReview with a message of 65,536 bytes = %v", err)
 	}
 }
@@ -988,7 +988,7 @@ func TestAttackGitEnvironment(t *testing.T) {
 	if _, err := s2.Review.HandOff(ctx, user, c.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s2.Review.RequestReview(ctx, agent, c.ID, "x"); err != nil {
+	if _, _, err := s2.Review.RequestReview(ctx, agent, c.ID, "x"); err != nil {
 		t.Errorf("RequestReview = %v", err)
 	}
 	if _, err := os.Stat(marker); err == nil {
@@ -1091,8 +1091,8 @@ func TestAttackRequestReviewTwice(t *testing.T) {
 					s2 = open(t, r.Dir)
 				}
 				e1, e2 := both(
-					func() error { _, err := s.Review.RequestReview(ctx, agent, c.ID, "one"); return err },
-					func() error { _, err := s2.Review.RequestReview(ctx, mcp, c.ID, "two"); return err },
+					func() error { _, _, err := s.Review.RequestReview(ctx, agent, c.ID, "one"); return err },
+					func() error { _, _, err := s2.Review.RequestReview(ctx, mcp, c.ID, "two"); return err },
 				)
 				if (e1 == nil) == (e2 == nil) {
 					t.Fatalf("requests: %v, %v (exactly one must work)", e1, e2)
@@ -1117,7 +1117,7 @@ func TestAttackTurnRaces(t *testing.T) {
 		s2 := open(t, r.Dir)
 		both(
 			func() error { _, err := s.Review.HandOff(ctx, user, c.ID); return err },
-			func() error { _, err := s2.Review.RequestReview(ctx, agent, c.ID, "x"); return err },
+			func() error { _, _, err := s2.Review.RequestReview(ctx, agent, c.ID, "x"); return err },
 		)
 		d, _ := s.Query.Detail(ctx, user, c.ID)
 		checkRounds(t, s, c.ID, d.Round, map[bool]int{true: 1, false: 0}[d.Turn == "agent"])
@@ -1185,7 +1185,7 @@ func TestAttackRequestWhileCommitting(t *testing.T) {
 	}
 	r.Write("a.go", lines(30, map[int]string{10: "fixed"}))
 	want := r.Commit("fix")
-	if _, err := s.Review.RequestReview(ctx, agent, c.ID, "x"); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, "x"); err != nil {
 		t.Fatal(err)
 	}
 	d, _ := s.Query.Detail(ctx, user, c.ID)
@@ -1239,7 +1239,7 @@ func TestAttackRequestWithBranchGone(t *testing.T) {
 	}
 	r.Switch("main")
 	r.Git("branch", "-D", "feat/x")
-	if _, err := s.Review.RequestReview(ctx, agent, c.ID, "x"); err == nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, "x"); err == nil {
 		t.Error("requested a review of a branch that is gone")
 	}
 	d, _ := s.Query.Detail(ctx, user, c.ID)
@@ -1262,7 +1262,7 @@ func TestAttackRequestWithBranchAtBase(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Git("update-ref", "refs/heads/feat/x", r.OID("main"))
-	_, err := s.Review.RequestReview(ctx, agent, c.ID, "x")
+	_, _, err := s.Review.RequestReview(ctx, agent, c.ID, "x")
 	d, derr := s.Query.Detail(ctx, user, c.ID)
 	if derr != nil {
 		t.Fatalf("Detail after the branch moved to the base: %v", derr)

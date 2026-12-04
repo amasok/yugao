@@ -1,0 +1,338 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+// errRetry is why a refresh reads again: the change or its threads changed while it read git.
+var errRetry = errors.New("refresh: read again")
+
+// Refresh reads the change's head (refs/heads/<head>) and merge-base again and, when they
+// moved, writes them with the threads moved to the new head (spec local-review: 位置の当て
+// 直しと outdated) and the fix commits the trailers of the change's commits name (修正コミッ
+// トの結び付け). It returns warnings: trailers that were not linked. A change that is no
+// longer open is left as it is.
+func (r *Review) Refresh(ctx context.Context, by actor.Actor, changeRef string) ([]string, error) {
+	if err := actor.Check(by, actor.OpRefresh); err != nil {
+		return nil, err
+	}
+	id, err := r.changeID(ctx, changeRef)
+	if err != nil {
+		return nil, err
+	}
+	return r.refresh(ctx, by, id)
+}
+
+// refresh is Refresh on the change id. It writes only over the head and merge-base it
+// began reading from (design.md 4 章): when another writer moved them, or made a line
+// thread, meanwhile, it reads again.
+func (d *deps) refresh(ctx context.Context, by actor.Actor, id string) ([]string, error) {
+	remote, err := d.remote(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for range 3 {
+		var c review.Change
+		var ths []review.Thread
+		if err := d.store.View(ctx, func(tx Tx) error {
+			var err error
+			if c, err = tx.Change(id); err != nil {
+				return err
+			}
+			ths, err = tx.Threads(id)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		if c.CheckWritable() != nil {
+			return nil, nil
+		}
+		head, err := d.git.BranchOID(ctx, c.HeadBranch)
+		if err != nil {
+			return nil, err
+		}
+		base, err := d.git.MergeBase(ctx, remote, c.BaseBranch, head)
+		if err != nil {
+			return nil, err
+		}
+		if head == c.HeadOID && base == c.BaseOID {
+			return nil, nil
+		}
+		moved, err := d.remap(ctx, ths, base, head)
+		if err != nil {
+			return nil, err
+		}
+		commits, err := d.git.Log(ctx, base, head)
+		if err != nil {
+			return nil, err
+		}
+		var w review.Warnings
+		refs := review.TrailerRefs(commits, &w)
+		err = d.store.Update(ctx, func(tx Tx) error {
+			cur, err := tx.Change(id)
+			if err != nil {
+				return err
+			}
+			if cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID {
+				return errRetry
+			}
+			if cur.CheckWritable() != nil {
+				return nil
+			}
+			now := d.now()
+			if ok, err := tx.SetChangeHead(id, c.HeadOID, head, base, now); err != nil {
+				return err
+			} else if !ok {
+				return errRetry
+			}
+			ths, err := tx.Threads(id)
+			if err != nil {
+				return err
+			}
+			for _, th := range ths {
+				if th.Anchor == nil || th.Outdated {
+					continue
+				}
+				p, ok := moved[th.ID]
+				if !ok {
+					return errRetry // made while git was read
+				}
+				if !p.place(&th) {
+					continue
+				}
+				if err := tx.UpdateThread(th); err != nil {
+					return err
+				}
+			}
+			return syncLinks(tx, by, id, commits, refs, &w, now)
+		})
+		if errors.Is(err, errRetry) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return w.List(), nil
+	}
+	return nil, ErrHeadMoved
+}
+
+// placement is where a line thread points on the new head, or that it is outdated.
+type placement struct {
+	outdated bool
+	pos      review.Position
+}
+
+// place writes p into th and reports whether th changed. An outdated thread stays so
+// (ADR 0105 の 4).
+func (p placement) place(th *review.Thread) bool {
+	if p.outdated {
+		th.Outdated, th.Current = true, nil
+		return true
+	}
+	if th.Current != nil && *th.Current == p.pos {
+		return false
+	}
+	pos := p.pos
+	th.Current = &pos
+	return true
+}
+
+// remap is where each line thread of ths that is not outdated points on head (whose
+// merge-base is base), by its id (ADR 0105 の 3). It runs git; it writes nothing.
+func (d *deps) remap(ctx context.Context, ths []review.Thread, base, head string) (map[string]placement, error) {
+	diffs := map[[2]string][]anchor.File{}
+	diff := func(from, to string) ([]anchor.File, error) {
+		k := [2]string{from, to}
+		if f, ok := diffs[k]; ok {
+			return f, nil
+		}
+		f, err := d.git.Diff(ctx, from, to)
+		if err != nil {
+			return nil, err
+		}
+		diffs[k] = f
+		return f, nil
+	}
+	have := map[string]bool{}
+	exists := func(oid string) (bool, error) {
+		if ok, seen := have[oid]; seen {
+			return ok, nil
+		}
+		ok, err := d.git.HasCommit(ctx, oid)
+		if err != nil {
+			return false, err
+		}
+		have[oid] = ok
+		return ok, nil
+	}
+	current, err := diff(base, head)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]placement{}
+	for _, th := range ths {
+		if th.Anchor == nil || th.Outdated {
+			continue
+		}
+		m, ok, err := follow(th, base, head, diff, exists)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			// The lines must still be lines of the change's diff (ADR 0105 の 3).
+			ok = anchor.Validate(m, current) == nil
+		}
+		if !ok {
+			out[th.ID] = placement{outdated: true}
+			continue
+		}
+		out[th.ID] = placement{pos: review.Position{Path: m.Path, StartLine: m.StartLine, Line: m.Line}}
+	}
+	return out, nil
+}
+
+// follow moves th's original position to head, whose merge-base is base: false when the
+// lines changed or are gone. A RIGHT line moves through the diff of the commit it was made
+// on to head; a LEFT line is a line of the merge-base, and moves only when the merge-base
+// moved, through the diff of the old one to the new one. Its path is then the file's path
+// on head (the diff's new side).
+func follow(th review.Thread, base, head string,
+	diff func(from, to string) ([]anchor.File, error), exists func(string) (bool, error)) (anchor.Anchor, bool, error) {
+	a := *th.Anchor
+	if a.Side == anchor.Right {
+		if a.CommitOID == head {
+			return a, true, nil
+		}
+		if ok, err := exists(a.CommitOID); err != nil || !ok {
+			return a, false, err
+		}
+		files, err := diff(a.CommitOID, head)
+		if err != nil {
+			return a, false, err
+		}
+		m, outdated := anchor.Follow(a, files)
+		return m, !outdated, nil
+	}
+	if th.BaseOID == "" {
+		return a, false, nil
+	}
+	for _, oid := range []string{th.BaseOID, a.CommitOID} {
+		if ok, err := exists(oid); err != nil || !ok {
+			return a, false, err
+		}
+	}
+	// The line's file on the merge-base: a renamed file's old name.
+	orig, err := diff(th.BaseOID, a.CommitOID)
+	if err != nil {
+		return a, false, err
+	}
+	m := a
+	m.Path = anchor.OldPath(a.Path, orig)
+	if th.BaseOID != base {
+		files, err := diff(th.BaseOID, base)
+		if err != nil {
+			return a, false, err
+		}
+		var outdated bool
+		if m, outdated = anchor.Follow(m, files); outdated {
+			return a, false, nil
+		}
+	}
+	current, err := diff(base, head)
+	if err != nil {
+		return a, false, err
+	}
+	f := anchor.NewSide(m.Path, current)
+	if f == nil {
+		return a, false, nil
+	}
+	m.Path = f.Path
+	return m, true, nil
+}
+
+// syncLinks makes the change's fix links what the commits of its range say (ADR 0102 の 2・5):
+// a trailer link for each thread of the change a commit's trailer names (the others go to
+// w), no trailer link a trailer no longer names (the history was rewritten), and the
+// explicit links whose commit left the range marked lost.
+func syncLinks(tx Tx, by actor.Actor, changeID string, commits []review.LogCommit, refs []review.TrailerRef,
+	w *review.Warnings, now time.Time) error {
+	inRange := map[string]bool{}
+	for _, c := range commits {
+		if !c.IsMerge() {
+			inRange[c.OID] = true
+		}
+	}
+	ours := map[string]bool{}
+	want := map[review.TrailerRef]bool{}
+	var wanted []review.TrailerRef
+	for _, ref := range refs {
+		ok, seen := ours[ref.ThreadID]
+		if !seen {
+			th, err := tx.Thread(ref.ThreadID)
+			switch {
+			case errors.Is(err, review.ErrNotFound):
+			case err != nil:
+				return err
+			default:
+				ok = th.ChangeID == changeID
+			}
+			ours[ref.ThreadID] = ok
+		}
+		if !ok {
+			w.Add("コミット %s の %s: %s はこの変更のスレッドではないので結びません", review.Short(ref.OID), review.TrailerKey, ref.ThreadID)
+			continue
+		}
+		if !want[ref] {
+			want[ref] = true
+			wanted = append(wanted, ref)
+		}
+	}
+	links, err := tx.FixLinksOfChange(changeID)
+	if err != nil {
+		return err
+	}
+	have := map[review.TrailerRef]bool{}
+	count := map[string]int{}
+	for _, l := range links {
+		k := review.TrailerRef{ThreadID: l.ThreadID, OID: l.OID}
+		switch l.Source {
+		case review.LinkTrailer:
+			if !want[k] {
+				if err := tx.DeleteFixLink(l.ThreadID, l.OID); err != nil {
+					return err
+				}
+				continue
+			}
+		case review.LinkExplicit:
+			if lost := !inRange[l.OID]; lost != l.Lost {
+				if err := tx.SetFixLinkLost(l.ThreadID, l.OID, lost); err != nil {
+					return err
+				}
+			}
+		}
+		have[k] = true
+		count[l.ThreadID]++
+	}
+	for _, ref := range wanted {
+		if have[ref] {
+			continue
+		}
+		if count[ref.ThreadID] >= review.MaxLinksPerThread {
+			w.Add("スレッド %s の修正コミットが多すぎるので、コミット %s は結びません", ref.ThreadID, review.Short(ref.OID))
+			continue
+		}
+		l := review.FixLink{ThreadID: ref.ThreadID, OID: ref.OID, Source: review.LinkTrailer, LinkedBy: by, LinkedAt: now}
+		if err := tx.InsertFixLink(l); err != nil {
+			return err
+		}
+		count[ref.ThreadID]++
+	}
+	return nil
+}

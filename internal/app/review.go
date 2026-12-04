@@ -471,18 +471,19 @@ func (r *Review) TakeBack(ctx context.Context, by actor.Actor, changeRef string)
 	})
 }
 
-// RequestReview gives the turn back to the user: the head is read again first, then the
-// round is closed with that head and the agent's summary (spec: レビューを頼む).
-func (r *Review) RequestReview(ctx context.Context, by actor.Actor, changeRef, message string) (review.Change, error) {
+// RequestReview gives the turn back to the user: the head is read again first (Refresh,
+// whose warnings it returns), then the round is closed with that head and the agent's
+// summary (spec: レビューを頼む).
+func (r *Review) RequestReview(ctx context.Context, by actor.Actor, changeRef, message string) (review.Change, []string, error) {
 	if err := actor.Check(by, actor.OpRequestReview); err != nil {
-		return review.Change{}, err
+		return review.Change{}, nil, err
 	}
 	if err := review.ValidateMessage(message); err != nil {
-		return review.Change{}, inputErr("message", err)
+		return review.Change{}, nil, inputErr("message", err)
 	}
 	id, err := r.changeID(ctx, changeRef)
 	if err != nil {
-		return review.Change{}, err
+		return review.Change{}, nil, err
 	}
 	// Refused before reading git when it is not the agent's turn.
 	if err := r.store.View(ctx, func(tx Tx) error {
@@ -498,10 +499,11 @@ func (r *Review) RequestReview(ctx context.Context, by actor.Actor, changeRef, m
 		}
 		return nil
 	}); err != nil {
-		return review.Change{}, err
+		return review.Change{}, nil, err
 	}
-	if err := r.refreshHead(ctx, id); err != nil {
-		return review.Change{}, err
+	warnings, err := r.refresh(ctx, by, id)
+	if err != nil {
+		return review.Change{}, nil, err
 	}
 	var c review.Change
 	err = r.store.Update(ctx, func(tx Tx) error {
@@ -525,51 +527,7 @@ func (r *Review) RequestReview(ctx context.Context, by actor.Actor, changeRef, m
 		}
 		return tx.UpdateChange(c)
 	})
-	return c, err
-}
-
-// refreshHead reads the change's head (refs/heads/<head>) and merge-base again and writes
-// them, only over the head it began reading from (spec: 読み直し): when another reading
-// wrote meanwhile, it reads again. Moving the threads to the new head (anchor.Map, ADR
-// 0105) comes with the second stage.
-func (d *deps) refreshHead(ctx context.Context, id string) error {
-	remote, err := d.remote(ctx)
-	if err != nil {
-		return err
-	}
-	for range 3 {
-		var c review.Change
-		if err := d.store.View(ctx, func(tx Tx) error {
-			var err error
-			c, err = tx.Change(id)
-			return err
-		}); err != nil {
-			return err
-		}
-		head, err := d.git.BranchOID(ctx, c.HeadBranch)
-		if err != nil {
-			return err
-		}
-		base, err := d.git.MergeBase(ctx, remote, c.BaseBranch, head)
-		if err != nil {
-			return err
-		}
-		if head == c.HeadOID && base == c.BaseOID {
-			return nil
-		}
-		var wrote bool
-		if err := d.store.Update(ctx, func(tx Tx) error {
-			var err error
-			wrote, err = tx.SetChangeHead(id, c.HeadOID, head, base, d.now())
-			return err
-		}); err != nil {
-			return err
-		}
-		if wrote {
-			return nil
-		}
-	}
-	return ErrHeadMoved
+	return c, warnings, err
 }
 
 // threadOp loads the thread ref names on a change that may still change, applies fn to it

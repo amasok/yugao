@@ -170,12 +170,12 @@ func (s *Server) markAddressed(ctx context.Context, by actor.Actor, in MarkAddre
 }
 
 func (s *Server) requestReview(ctx context.Context, by actor.Actor, in RequestReviewInput) (readmodel.RequestResult, error) {
-	c, err := s.Review.RequestReview(ctx, by, in.Change, in.Message)
+	c, warnings, err := s.Review.RequestReview(ctx, by, in.Change, in.Message)
 	if err != nil {
 		return readmodel.RequestResult{}, err
 	}
 	sum, err := s.Query.Summary(ctx, by, c.ID)
-	return readmodel.RequestResult{Change: sum, Warnings: []string{}, NextAction: nextAction(sum)}, err
+	return readmodel.RequestResult{Change: sum, Warnings: readmodel.FromWarnings(warnings), NextAction: nextAction(sum)}, err
 }
 
 var errTimeoutRange = errors.New("1〜1800 です")
