@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -51,15 +52,32 @@ func TestLogTrailers(t *testing.T) {
 	}
 }
 
-// Records are cut by \x1e and fields by \x1f: a message holding them never makes a record
-// with an oid that is not one.
-func TestParseLogBadRecords(t *testing.T) {
-	oid := strings.Repeat("a", 40)
-	par := strings.Repeat("b", 40)
-	out := "\x1e" + oid + "\x1f" + par + "\x1fth_A\x1fsubject \x1e not an oid\x1f\x1f\x1f\x1e" + oid + "\x1fnot-a-parent\x1f\x1fs\n"
-	cs := parseLog(out)
-	if len(cs) != 1 || cs[0].OID != oid || cs[0].Trailers[0] != "th_A" {
-		t.Fatalf("parseLog = %+v", cs)
+// The log's records must be rev-list's commits, one to one and in order: a record that
+// names another commit, one too many or one too few is refused, never read.
+func TestAddMessagesMustMatchRevList(t *testing.T) {
+	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	cs := func() []review.LogCommit { return []review.LogCommit{{OID: a}, {OID: b}} }
+	good := a + "\x00th_A\x00one\x00\n" + b + "\x00\x00two\n"
+	got := cs()
+	if err := addMessages(got, good); err != nil || got[0].Trailers[0] != "th_A" || got[1].Subject != "two" || len(got[1].Trailers) != 0 {
+		t.Fatalf("addMessages = %+v, %v", got, err)
+	}
+	for name, out := range map[string]string{
+		"another commit": a + "\x00\x00one\x00" + strings.Repeat("c", 40) + "\x00\x00two",
+		"swapped":        b + "\x00\x00two\x00" + a + "\x00\x00one",
+		"one too many":   good + "\x00" + b + "\x00\x00three",
+		"one too few":    a + "\x00\x00one",
+		"empty":          "",
+	} {
+		if err := addMessages(cs(), out); err == nil {
+			t.Errorf("%s: read", name)
+		}
+	}
+	if pl, err := parseRevList(a + " " + b + "\n" + b + "\n"); err != nil || len(pl) != 2 || pl[0].Parents[0] != b || len(pl[1].Parents) != 0 {
+		t.Errorf("parseRevList = %+v, %v", pl, err)
+	}
+	if _, err := parseRevList("-p\n"); err == nil {
+		t.Error("parseRevList read a non-oid")
 	}
 }
 

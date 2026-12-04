@@ -66,7 +66,7 @@ func (d *deps) refresh(ctx context.Context, by actor.Actor, id string) ([]string
 			return nil, err
 		}
 		var w review.Warnings
-		refs := review.TrailerRefs(commits, &w)
+		refs, complete := review.TrailerRefs(commits, &w)
 		if head == c.HeadOID && base == c.BaseOID {
 			// Nothing to move or link (an earlier reading did), but the trailers that were
 			// not linked are still worth a warning.
@@ -116,7 +116,7 @@ func (d *deps) refresh(ctx context.Context, by actor.Actor, id string) ([]string
 					return err
 				}
 			}
-			return syncLinks(tx, by, id, commits, refs, &w, now)
+			return syncLinks(tx, by, id, commits, refs, complete, &w, now)
 		})
 		if errors.Is(err, errRetry) {
 			continue
@@ -178,14 +178,15 @@ func (d *deps) remap(ctx context.Context, ths []review.Thread, base, head string
 		have[oid] = ok
 		return ok, nil
 	}
-	current, err := diff(base, head)
-	if err != nil {
-		return nil, err
-	}
 	out := map[string]placement{}
 	for _, th := range ths {
 		if th.Anchor == nil || th.Outdated {
 			continue
+		}
+		// The change's diff, read only when there is a line thread to move.
+		current, err := diff(base, head)
+		if err != nil {
+			return nil, err
 		}
 		m, ok, err := follow(th, base, head, diff, exists)
 		if err != nil {
@@ -295,7 +296,7 @@ func ownRefs(tx Tx, changeID string, refs []review.TrailerRef, w *review.Warning
 // w), no trailer link a trailer no longer names (the history was rewritten), and the
 // explicit links whose commit left the range marked lost.
 func syncLinks(tx Tx, by actor.Actor, changeID string, commits []review.LogCommit, refs []review.TrailerRef,
-	w *review.Warnings, now time.Time) error {
+	complete bool, w *review.Warnings, now time.Time) error {
 	inRange := map[string]bool{}
 	for _, c := range commits {
 		if !c.IsMerge() {
@@ -320,7 +321,8 @@ func syncLinks(tx Tx, by actor.Actor, changeID string, commits []review.LogCommi
 		k := review.TrailerRef{ThreadID: l.ThreadID, OID: l.OID}
 		switch l.Source {
 		case review.LinkTrailer:
-			if !want[k] {
+			// Not all the trailers were read: one missing from refs may still be there.
+			if !want[k] && (complete || !inRange[l.OID]) {
 				if err := tx.DeleteFixLink(l.ThreadID, l.OID); err != nil {
 					return err
 				}

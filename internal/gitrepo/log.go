@@ -15,49 +15,78 @@ const maxSubjects = 1000
 
 var errBadOID = errors.New("oid が正しくありません")
 
+var errUnreadableLog = errors.New("コミットのメッセージを読めません (NUL を含むコミットがあります)")
+
 // Log is the commits of base..head (oldest first) with their parents and the values of
-// their Yugao-Thread trailers (design.md 4 章). The records are cut by \x1e and their
-// fields by \x1f: a record whose oid or parents are not oids (a message that holds those
-// characters) is left out.
+// their Yugao-Thread trailers (design.md 4 章). The commits and their parents come from
+// rev-list, which prints no message; the trailers and subjects come from log with every
+// field cut by NUL, which a commit message cannot hold. A message is never trusted to say
+// which commit it is: the log's records must be rev-list's commits, each once, in order.
 func (r *Repo) Log(ctx context.Context, base, head string) ([]review.LogCommit, error) {
 	if !review.ValidOID(base) || !review.ValidOID(head) {
 		return nil, errBadOID
 	}
-	out, err := r.git(ctx, "log", "--no-color", "--reverse", "--no-show-signature",
-		"--format=%x1e%H%x1f%P%x1f%(trailers:key="+review.TrailerKey+",valueonly,separator=%x2C)%x1f%s",
+	list, err := r.git(ctx, "rev-list", "--reverse", "--parents", "--end-of-options", base+".."+head)
+	if err != nil {
+		return nil, err
+	}
+	cs, err := parseRevList(list)
+	if err != nil {
+		return nil, err
+	}
+	out, err := r.git(ctx, "log", "-z", "--no-color", "--reverse", "--no-show-signature",
+		"--format=%H%x00%(trailers:key="+review.TrailerKey+",valueonly,separator=%x2C)%x00%s",
 		"--end-of-options", base+".."+head)
 	if err != nil {
 		return nil, err
 	}
-	return parseLog(out), nil
+	if err := addMessages(cs, out); err != nil {
+		return nil, err
+	}
+	return cs, nil
 }
 
-func parseLog(out string) []review.LogCommit {
+// parseRevList reads rev-list --parents: each line a commit and its parents.
+func parseRevList(out string) ([]review.LogCommit, error) {
 	var cs []review.LogCommit
-	for _, rec := range strings.Split(out, "\x1e") {
-		f := strings.SplitN(rec, "\x1f", 4)
-		if len(f) != 4 || !review.ValidOID(f[0]) {
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 {
 			continue
 		}
-		c := review.LogCommit{OID: f[0], Subject: termsafe.String(strings.TrimRight(f[3], "\n"))}
-		ok := true
-		for _, p := range strings.Fields(f[1]) {
-			if !review.ValidOID(p) {
-				ok = false
-			}
-			c.Parents = append(c.Parents, p)
-		}
-		if !ok {
-			continue
-		}
-		for _, v := range strings.Split(f[2], ",") {
-			if v = strings.TrimSpace(v); v != "" {
-				c.Trailers = append(c.Trailers, v)
+		for _, oid := range f {
+			if !review.ValidOID(oid) {
+				return nil, fmt.Errorf("git rev-list の答えが oid ではありません")
 			}
 		}
-		cs = append(cs, c)
+		cs = append(cs, review.LogCommit{OID: f[0], Parents: f[1:]})
 	}
-	return cs
+	return cs, nil
+}
+
+// addMessages reads log -z's records (oid, trailers, subject, each cut by NUL) into cs,
+// which they must match one to one, in order.
+func addMessages(cs []review.LogCommit, out string) error {
+	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
+	if out == "" {
+		f = nil
+	}
+	if len(f) != 3*len(cs) {
+		return errUnreadableLog
+	}
+	for i := range cs {
+		oid, trailers, subject := f[3*i], f[3*i+1], f[3*i+2]
+		if strings.TrimLeft(oid, "\n") != cs[i].OID {
+			return errUnreadableLog
+		}
+		cs[i].Subject = termsafe.String(strings.TrimRight(subject, "\n"))
+		for _, v := range strings.Split(trailers, ",") {
+			if v = strings.TrimSpace(v); v != "" {
+				cs[i].Trailers = append(cs[i].Trailers, v)
+			}
+		}
+	}
+	return nil
 }
 
 // IsAncestor reports whether the commit a is an ancestor of b (or b itself).
@@ -136,10 +165,30 @@ func (r *Repo) Subjects(ctx context.Context, oids []string) (map[string]string, 
 		if err != nil {
 			return nil, err
 		}
-		for _, rec := range strings.Split(text, "\x1e") {
-			oid, subject, ok := strings.Cut(rec, "\x1f")
-			if ok && review.ValidOID(oid) {
-				out[oid] = termsafe.String(strings.TrimRight(subject, "\n"))
+		// Fields cut by NUL, which a message cannot hold: an oid, then its subject. An
+		// answer that does not read so gives no subjects rather than wrong ones.
+		f := strings.Split(strings.TrimSuffix(text, "\x00"), "\x00")
+		if len(f)%2 != 0 {
+			continue
+		}
+		asked := map[string]bool{}
+		for _, oid := range part {
+			asked[oid] = true
+		}
+		got := map[string]string{}
+		seen := map[string]int{}
+		for i := 0; i+1 < len(f); i += 2 {
+			oid := strings.TrimLeft(f[i], "\n")
+			if !asked[oid] {
+				got = nil
+				break
+			}
+			seen[oid]++
+			got[oid] = termsafe.String(strings.TrimRight(f[i+1], "\n"))
+		}
+		for oid, s := range got {
+			if seen[oid] == 1 {
+				out[oid] = s
 			}
 		}
 	}
@@ -147,7 +196,7 @@ func (r *Repo) Subjects(ctx context.Context, oids []string) (map[string]string, 
 }
 
 func (r *Repo) subjects(ctx context.Context, oids []string) (string, error) {
-	args := append([]string{"log", "--no-color", "--no-walk=unsorted", "--no-show-signature", "--format=%x1e%H%x1f%s",
+	args := append([]string{"log", "-z", "--no-color", "--no-walk=unsorted", "--no-show-signature", "--format=%H%x00%s",
 		"--end-of-options"}, oids...)
 	return r.git(ctx, args...)
 }

@@ -250,6 +250,39 @@ func TestTrailerFakeValues(t *testing.T) {
 	}
 }
 
+// When there are too many trailers to read them all, a trailer link whose commit is still
+// in the range stays (it may be past the cut), though this reading did not see it.
+func TestTooManyTrailersKeepLinks(t *testing.T) {
+	r, s, c, th := setup60(t)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	fix := r.Commit("fix 50\n\nYugao-Thread: " + th.ID)
+	if _, err := s.Review.Refresh(ctx, agent, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	// A side branch with an older commit naming 6000 threads, merged in: log reads it
+	// before the fix.
+	r.Git("switch", "-q", "-c", "side", "feat/x~1")
+	var b strings.Builder
+	b.WriteString("many\n\n")
+	for i := range 6000 {
+		b.WriteString("Yugao-Thread: th_" + strings.Repeat("0", 21) + string(rune('A'+i%26)) + "0000\n")
+	}
+	r.Write("side.go", "side\n")
+	t.Setenv("GIT_COMMITTER_DATE", "2025-01-01T00:00:00Z")
+	t.Setenv("GIT_AUTHOR_DATE", "2025-01-01T00:00:00Z")
+	r.Commit(b.String())
+	t.Setenv("GIT_COMMITTER_DATE", "2026-02-01T00:00:00Z")
+	t.Setenv("GIT_AUTHOR_DATE", "2026-02-01T00:00:00Z")
+	r.Switch("feat/x")
+	r.Git("merge", "-q", "--no-ff", "-m", "merge side", "side")
+	if _, err := s.Review.Refresh(ctx, agent, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := oneThread(t, s, th.ID).FixCommits; len(got) != 1 || got[0].OID != fix {
+		t.Fatalf("the link went: %+v", got)
+	}
+}
+
 func TestMarkAddressedCommitRefusals(t *testing.T) {
 	r, s, c, th := setup60(t)
 	baseOID := r.OID("main")

@@ -123,8 +123,9 @@ func (w *Warnings) List() []string {
 // TrailerRefs are the threads the commits' trailers name, each commit with each thread
 // once (in the commits' order). A merge's trailers and values not in the form of a
 // thread's id are not linked: they go to w. Whether the thread is the change's is for the
-// caller to check.
-func TrailerRefs(commits []LogCommit, w *Warnings) []TrailerRef {
+// caller to check. complete is false when there were too many to read them all: the
+// caller must not take a trailer missing from refs as gone.
+func TrailerRefs(commits []LogCommit, w *Warnings) (refs []TrailerRef, complete bool) {
 	var out []TrailerRef
 	seen := map[TrailerRef]bool{}
 	n := 0
@@ -143,7 +144,7 @@ func TrailerRefs(commits []LogCommit, w *Warnings) []TrailerRef {
 			}
 			if n++; n > maxTrailerRefs {
 				w.Add("%s が多すぎるので、%d 個目からは読みません", TrailerKey, maxTrailerRefs+1)
-				return out
+				return out, false
 			}
 			if !ValidID(PrefixThread, v) {
 				w.Add("コミット %s の %s: %s はスレッドの id の形ではないので結びません", Short(c.OID), TrailerKey, shown(v))
@@ -156,5 +157,5 @@ func TrailerRefs(commits []LogCommit, w *Warnings) []TrailerRef {
 			}
 		}
 	}
-	return out
+	return out, true
 }

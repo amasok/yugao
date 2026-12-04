@@ -17,7 +17,10 @@ func TestTrailerRefs(t *testing.T) {
 		{OID: oid('d'), Parents: []string{oid('c')}},
 	}
 	var w Warnings
-	refs := TrailerRefs(commits, &w)
+	refs, complete := TrailerRefs(commits, &w)
+	if !complete {
+		t.Error("not complete")
+	}
 	want := []TrailerRef{{good, oid('a')}, {other, oid('a')}}
 	if fmt.Sprint(refs) != fmt.Sprint(want) {
 		t.Errorf("refs = %v, want %v", refs, want)
