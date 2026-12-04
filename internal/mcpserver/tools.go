@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -79,7 +80,7 @@ type UpdateDescriptionInput struct {
 // ToolNames are the tools, in the order they are added.
 var ToolNames = []string{
 	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
-	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description",
+	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "sync_reviews",
 }
 
 func (s *Server) addTools(srv *mcp.Server) {
@@ -114,6 +115,25 @@ func (s *Server) addTools(srv *mcp.Server) {
 		false, s.waitForReview)
 	addTool(s, srv, &mcp.Tool{Name: "update_description", Annotations: write,
 		Description: "変更の題と説明を直す (渡したものだけ)。"}, true, s.updateDescription)
+	addTool(s, srv, &mcp.Tool{Name: "sync_reviews",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)},
+		Description: "PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub は読むだけ)。同じ変更は 60 秒に 1 回まで (それより早いと問い合わせずに fresh: false と retry_after_sec)。" +
+			"結果は数と PR の様子だけで、指摘の中身は出さない。中身は、ユーザーが TUI で読んで渡したものだけが wait_for_review で届く。番は変えない。"},
+		false, s.syncReviews)
+}
+
+var errNoSync = errors.New("このサーバーでは取り込めません")
+
+func (s *Server) syncReviews(ctx context.Context, by actor.Actor, in ChangeInput) (readmodel.SyncResult, error) {
+	if s.Sync == nil {
+		return readmodel.SyncResult{}, errNoSync
+	}
+	res, err := s.Sync.SyncPR(ctx, by, in.Change, app.SyncOptions{})
+	var lim *app.AgentLimitError
+	if errors.As(err, &lim) && lim.RetryAfter > 0 {
+		return readmodel.SyncResult{}, fmt.Errorf("%s (retry_after_sec: %d)", lim.Message, int(lim.RetryAfter.Seconds()+0.999))
+	}
+	return res, err
 }
 
 func ptr[T any](v T) *T { return &v }

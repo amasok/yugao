@@ -51,21 +51,22 @@ type PRReviewer struct {
 
 // PRState is a change's pull request as the last sync read it.
 type PRState struct {
-	Number         int          `json:"number"`
-	URL            string       `json:"url,omitempty"`
-	State          string       `json:"state"`
-	IsDraft        bool         `json:"is_draft,omitempty"`
-	ReviewDecision string       `json:"review_decision,omitempty"`
-	Checks         PRChecks     `json:"checks"`
-	Mergeable      string       `json:"mergeable,omitempty"`
-	MergeState     string       `json:"merge_state,omitempty"`
-	GitHubHeadOID  string       `json:"github_head_oid"`
-	Reviewers      []PRReviewer `json:"reviewers,omitempty"`
-	ViewerLogin    string       `json:"viewer_login,omitempty"`
-	ReadAt         string       `json:"read_at"`
-	SyncedAt       time.Time    `json:"-"` // this computer's time of the sync
-	Complete       bool         `json:"complete"`
-	NotHanded      int          `json:"not_handed"`
+	Number         int      `json:"number"`
+	URL            string   `json:"url,omitempty"`
+	State          string   `json:"state"`
+	ReviewDecision string   `json:"review_decision,omitempty"`
+	Checks         PRChecks `json:"checks"`
+	GitHubHeadOID  string   `json:"github_head_oid"`
+	// The TUI's only (the agents get the fields of design.md 7.2).
+	IsDraft     bool         `json:"-"`
+	Mergeable   string       `json:"-"`
+	MergeState  string       `json:"-"`
+	Reviewers   []PRReviewer `json:"-"`
+	ViewerLogin string       `json:"-"`
+	ReadAt      string       `json:"read_at"`
+	SyncedAt    time.Time    `json:"-"` // this computer's time of the sync
+	Complete    bool         `json:"complete"`
+	NotHanded   int          `json:"not_handed"`
 }
 
 // SyncResult is what a sync did (sync_reviews, design.md 7.1): numbers and the pull
@@ -79,12 +80,12 @@ type SyncResult struct {
 	NotHanded     int      `json:"not_handed"`
 	Complete      bool     `json:"complete"`
 	// Dropped counts the values not copied for not being of their form.
-	Dropped int `json:"dropped,omitempty"`
+	Dropped int `json:"-"`
 	// Closed: the pull request was merged and the change closed.
-	Closed bool `json:"closed,omitempty"`
+	Closed bool `json:"-"`
 	// Skipped: the change was synced less than 10 seconds ago; nothing was asked.
 	Skipped  bool     `json:"-"`
-	Warnings []string `json:"warnings,omitempty"`
+	Warnings []string `json:"-"`
 }
 
 // FromSnapshot shows s, with the URL made from the repository's names and the number of

@@ -120,6 +120,22 @@ func (s *Sync) linkOK(c review.Change, m review.RepoMeta) bool {
 	return err == nil && ok
 }
 
+// ErrNoLinkKey is a sync refused because there is no key to check links with yet: the
+// MCP server never makes one (design.md 2.1).
+var ErrNoLinkKey = errors.New("PR の結び付きを確かめる鍵がありません。TUI で一度 PR を結んでください")
+
+// ErrNoKey is what a LinkVerifier returns when there is no key yet.
+var ErrNoKey = errors.New("no key")
+
+// noKey reports whether the verifier has no key (it says ErrNoKey for any message).
+func (s *Sync) noKey() bool {
+	if s.verify == nil {
+		return true
+	}
+	_, err := s.verify.VerifyLink([]byte{}, "")
+	return errors.Is(err, ErrNoKey)
+}
+
 // pause is how long syncs are still paused for: the later of this process's pause and the
 // store's, the store's capped at maxBackoff from now (a sandbox may write a time far
 // ahead).
@@ -195,6 +211,9 @@ func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id string) (readmodel
 	}
 	// The link first: nothing is asked of GitHub for a link that is not the user's.
 	if !s.linkOK(c, m) {
+		if s.signer == nil && s.noKey() {
+			return readmodel.SyncResult{}, ErrNoLinkKey
+		}
 		return readmodel.SyncResult{}, review.ErrLinkUnverified
 	}
 	if paused > 0 {
@@ -207,19 +226,28 @@ func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id string) (readmodel
 	s.mu.Lock()
 	last, seen := s.last[id]
 	s.mu.Unlock()
-	if seen && now.Sub(last) < syncGap && now.Sub(last) >= 0 {
+	if !by.IsAgent() && seen && now.Sub(last) < syncGap && now.Sub(last) >= 0 {
 		res, err := s.current(ctx, id)
 		res.Skipped = true
 		return res, err
 	}
 	if by.IsAgent() {
-		if hasSnap && now.Sub(snap.SyncedAt) < agentSyncGap {
+		// The later of the store's last sync and this process's (the store's row may be
+		// removed from a sandbox).
+		latest := time.Time{}
+		if hasSnap {
+			latest = snap.SyncedAt
+		}
+		if seen && last.After(latest) && !last.After(now) {
+			latest = last
+		}
+		if !latest.IsZero() && now.Sub(latest) < agentSyncGap {
 			res, err := s.current(ctx, id)
-			res.RetryAfterSec = int((agentSyncGap - now.Sub(snap.SyncedAt) + time.Second - 1) / time.Second)
+			res.RetryAfterSec = int((agentSyncGap - now.Sub(latest) + time.Second - 1) / time.Second)
 			return res, err
 		}
 		s.mu.Lock()
-		low := s.rate.Low(time.Now())
+		low := s.rate.Low(now)
 		s.mu.Unlock()
 		if low {
 			return readmodel.SyncResult{}, &AgentLimitError{Message: "GitHub の残りが少ないので、TUI の取り込みに任せます"}
