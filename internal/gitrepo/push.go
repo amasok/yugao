@@ -198,7 +198,7 @@ func LsRemote(ctx context.Context, dir, url, branch string) (oid string, found b
 		return "", false, err
 	}
 	ref := "refs/heads/" + branch
-	out, _, err := netGit(ctx, dir, "ls-remote", "--refs", "--", url, ref)
+	out, _, err := netGit(ctx, dir, "ls-remote", "--refs", "--", testTarget(url), ref)
 	if err != nil {
 		return "", false, err
 	}
@@ -231,7 +231,7 @@ func Push(ctx context.Context, dir, url, oid, branch string) error {
 		return &PushError{Message: "the commit " + oid[:12] + " is not in the repository"}
 	}
 	ref := "refs/heads/" + branch
-	out, errOut, err := netGit(ctx, dir, "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", url, oid+":"+ref)
+	out, errOut, err := netGit(ctx, dir, "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", testTarget(url), oid+":"+ref)
 	if err == nil {
 		return nil
 	}
@@ -367,7 +367,7 @@ func netEnv() []string {
 		env = append(env, kv)
 	}
 	protocols := "https:ssh"
-	if localRemotes {
+	if localRemotes || redirecting() {
 		protocols += ":file"
 	}
 	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+protocols, "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never")

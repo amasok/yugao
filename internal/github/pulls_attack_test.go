@@ -277,7 +277,7 @@ func TestAttackFindForms(t *testing.T) {
 		return string(b)
 	}
 	answer := func(nodes ...string) string {
-		return `{"viewer":{"id":"U_me","login":"me"},"repository":{"pullRequests":{"pageInfo":{"hasPreviousPage":false},"nodes":[` + strings.Join(nodes, ",") + `]}}}`
+		return `{"viewer":{"id":"U_me","login":"me"},"repository":{"id":"R_1","pullRequests":{"pageInfo":{"hasPreviousPage":false},"nodes":[` + strings.Join(nodes, ",") + `]}}}`
 	}
 	ctx := context.Background()
 	url1 := "https://github.com/octo/hello/pull/1"

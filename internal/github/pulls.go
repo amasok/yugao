@@ -125,7 +125,7 @@ func (c *Client) CreatePullRequest(ctx context.Context, p NewPullRequest) (Creat
 	if err := mutationResult(r, "createPullRequest", &d); err != nil {
 		return CreatedPullRequest{}, createErr(err)
 	}
-	if d.PR == nil || !ValidNodeID(d.PR.ID) || d.PR.Number <= 0 || !ValidPullURL(d.PR.URL, p.Owner, p.Name, d.PR.Number) {
+	if d.PR == nil || !ValidNodeID(d.PR.ID) || d.PR.Number <= 0 || !pullURLForm(d.PR.URL, d.PR.Number) {
 		return CreatedPullRequest{}, &APIError{Status: http.StatusOK, Message: "the pull request made is not of its form"}
 	}
 	return CreatedPullRequest{ID: d.PR.ID, Number: d.PR.Number, URL: d.PR.URL, Date: r.Date}, nil
@@ -211,12 +211,15 @@ type FoundPullRequests struct {
 	// Complete: every pull request from head into base was read (none older than these).
 	Complete bool
 	Date     time.Time
+	// RepositoryID is the node id of the repository looked in (the same after a rename).
+	RepositoryID string
 }
 
 const findPullRequestsQuery = `query FindPullRequests($o: String!, $n: String!, $head: String!, $base: String!) {
   viewer { id login }
   rateLimit { remaining resetAt cost }
   repository(owner: $o, name: $n) {
+    id
     pullRequests(headRefName: $head, baseRefName: $base, states: [OPEN, CLOSED, MERGED], orderBy: {field: CREATED_AT, direction: ASC}, last: 20) {
       pageInfo { hasPreviousPage }
       nodes {
@@ -246,6 +249,7 @@ func (c *Client) FindPullRequests(ctx context.Context, owner, name, head, base s
 	}
 	var d struct {
 		Repo *struct {
+			ID  string `json:"id"`
 			PRs *struct {
 				PageInfo struct {
 					HasPrevious bool `json:"hasPreviousPage"`
@@ -279,12 +283,15 @@ func (c *Client) FindPullRequests(ctx context.Context, owner, name, head, base s
 	if len(d.Repo.PRs.Nodes) > FindPage {
 		return FoundPullRequests{}, &APIError{Status: http.StatusOK, Message: "more pull requests than asked for"}
 	}
-	out := FoundPullRequests{Viewer: v, Complete: !d.Repo.PRs.PageInfo.HasPrevious, Date: r.Date}
+	if !ValidNodeID(d.Repo.ID) {
+		return FoundPullRequests{}, &APIError{Status: http.StatusOK, Message: "the repository's id is not of its form"}
+	}
+	out := FoundPullRequests{Viewer: v, Complete: !d.Repo.PRs.PageInfo.HasPrevious, Date: r.Date, RepositoryID: d.Repo.ID}
 	for _, n := range d.Repo.PRs.Nodes {
 		if n == nil || n.Cross || n.Head != head || n.Base != base {
 			continue
 		}
-		if !ValidNodeID(n.ID) || n.Number <= 0 || !ValidPullURL(n.URL, owner, name, n.Number) ||
+		if !ValidNodeID(n.ID) || n.Number <= 0 || !pullURLForm(n.URL, n.Number) ||
 			(n.State != "OPEN" && n.State != "CLOSED" && n.State != "MERGED") {
 			return FoundPullRequests{}, &APIError{Status: http.StatusOK, Message: "a pull request found is not of its form"}
 		}
@@ -352,6 +359,19 @@ func ValidTitle(s string) bool {
 
 // ValidBody reports whether s is a body yugao sends: valid UTF-8 of at most MaxBody bytes.
 func ValidBody(s string) bool { return len(s) <= MaxBody && utf8.ValidString(s) }
+
+// pullURLForm reports whether u is pull request number's page in a repository of
+// github.com: https://github.com/<owner>/<name>/pull/<number>. The repository's name is
+// not compared: after a rename GitHub answers with the new one (whether it is the same
+// repository is told by its node id, FoundPullRequests.RepositoryID).
+func pullURLForm(u string, number int) bool {
+	const prefix = "https://github.com/"
+	if len(u) < len(prefix) || u[:len(prefix)] != prefix {
+		return false
+	}
+	parts := strings.Split(u[len(prefix):], "/")
+	return len(parts) == 4 && ValidRepo(parts[0], parts[1]) && ValidPullURL(u, parts[0], parts[1], number)
+}
 
 // ValidPullURL reports whether u is pull request number's page in owner/name:
 // https://github.com/<owner>/<name>/pull/<number> (GitHub's names are compared without

@@ -1,0 +1,435 @@
+// Package outbox holds the rules of sending to GitHub (docs/design/aggregates.md, the
+// outbox): an approval is two operations (a push of the branch, then the making of the
+// pull request), each with the fingerprint of what the user approved, a state and how
+// many times it was tried. Nothing reaches GitHub but an operation the user approved in
+// the TUI (ADR 0100).
+//
+// The functions here decide; they read no files, run no git and make no random values.
+// The use cases load the operations, call these inside one transaction and save them; the
+// sender (internal/ghsync) does what one operation asks.
+package outbox
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+)
+
+// Kind is what an operation does on GitHub.
+type Kind string
+
+const (
+	KindPush     Kind = "push_branch" // git push of the approved commit (seq 1)
+	KindCreatePR Kind = "create_pr"   // createPullRequest (seq 2)
+)
+
+// State is an operation's state (aggregates.md, the outbox's 4).
+type State string
+
+const (
+	Pending   State = "pending"   // approved, waiting to be sent
+	Sending   State = "sending"   // being sent (a process holds the send lock)
+	Done      State = "done"      // sent (or found sent)
+	Failed    State = "failed"    // refused, or tried MaxAttempts times
+	Held      State = "held"      // what was approved changed: it needs a new approval
+	Discarded State = "discarded" // dropped by the user, or by a new approval
+)
+
+// Unfinished reports whether s is a state an operation is not finished in: a change with
+// such an operation gets no new approval (but held and failed ones may be approved again).
+func (s State) Unfinished() bool {
+	return s == Pending || s == Sending || s == Held || s == Failed
+}
+
+// Finished reports whether s ends an operation (done or discarded).
+func (s State) Finished() bool { return s == Done || s == Discarded }
+
+// The ids and the marker.
+const (
+	PrefixOp       = "op_"
+	PrefixApproval = "apv_"
+	// TokenLen is the length of a marker's random token.
+	TokenLen = 22
+	// MaxAttempts is how many counted tries make an operation failed (design.md 7.4).
+	MaxAttempts = 5
+	// ResendAfter is how long after a create was first sent a create not found may be
+	// sent again (design.md 7.3 の 7).
+	ResendAfter = time.Minute
+	// MaxMessage is the most characters of a message kept with an operation.
+	MaxMessage = 200
+)
+
+// Viewer is the GitHub account of the token.
+type Viewer struct {
+	ID    string
+	Login string
+}
+
+// Fingerprint is what the user approved (design.md 7.1): the confirmation screen's
+// values, read again from git and the store before each send.
+type Fingerprint struct {
+	Owner, Name string // the repository (repo_meta)
+	PushURL     string // git remote get-url --push
+	BaseBranch  string
+	BaseOID     string // refs/remotes/<remote>/<base>
+	HeadBranch  string
+	HeadOID     string // refs/heads/<head>
+	Title, Body string
+	Draft       bool
+	ViewerID    string
+}
+
+// Digest is the SHA-256 of f's values in a fixed order, as hex.
+func (f Fingerprint) Digest() string {
+	b, err := json.Marshal([]any{"publish_pr", f.Owner, f.Name, f.PushURL, f.BaseBranch, f.BaseOID,
+		f.HeadBranch, f.HeadOID, f.Title, f.Body, f.Draft, f.ViewerID})
+	if err != nil {
+		panic("outbox: " + err.Error()) // strings and a bool always marshal
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// Changes are what differs from approved a to now b, in words (for "承認したあとに内容が変わりました").
+func Changes(a, b Fingerprint) []string {
+	var out []string
+	if !strings.EqualFold(a.Owner, b.Owner) || !strings.EqualFold(a.Name, b.Name) {
+		out = append(out, "リポジトリ")
+	}
+	if a.PushURL != b.PushURL {
+		out = append(out, "push 先")
+	}
+	if a.BaseBranch != b.BaseBranch || a.BaseOID != b.BaseOID {
+		out = append(out, "base が "+Short(a.BaseOID)+" → "+Short(b.BaseOID))
+	}
+	if a.HeadBranch != b.HeadBranch || a.HeadOID != b.HeadOID {
+		out = append(out, "head が "+Short(a.HeadOID)+" → "+Short(b.HeadOID))
+	}
+	if a.Title != b.Title {
+		out = append(out, "題")
+	}
+	if a.Body != b.Body {
+		out = append(out, "本文")
+	}
+	if a.Draft != b.Draft {
+		out = append(out, "draft")
+	}
+	if a.ViewerID != b.ViewerID {
+		out = append(out, "GitHub のアカウント")
+	}
+	return out
+}
+
+// Short is the first 7 characters of an oid ("なし" for none).
+func Short(oid string) string {
+	if oid == "" {
+		return "なし"
+	}
+	if len(oid) > 7 {
+		return oid[:7]
+	}
+	return oid
+}
+
+// PushPayload is what a push sends: commit OID to refs/heads/<Branch> at PushURL. Remote
+// is the remote's name, whose tracking ref is set afterwards.
+type PushPayload struct {
+	PushURL string `json:"push_url"`
+	Remote  string `json:"remote"`
+	Branch  string `json:"branch"`
+	OID     string `json:"oid"`
+}
+
+// CreatePayload is the pull request a create makes, with the rest of the approved
+// fingerprint (to tell what changed) and the repository's node id.
+type CreatePayload struct {
+	Owner   string `json:"owner"`
+	Name    string `json:"name"`
+	RepoID  string `json:"repo_id"`
+	Base    string `json:"base"`
+	BaseOID string `json:"base_oid"`
+	Head    string `json:"head"`
+	HeadOID string `json:"head_oid"`
+	Title   string `json:"title"`
+	Body    string `json:"body"`
+	Draft   bool   `json:"draft"`
+}
+
+// Result is what came of an operation: the pull request made, or why it stopped.
+type Result struct {
+	Number  int    `json:"number,omitempty"`
+	NodeID  string `json:"node_id,omitempty"`
+	URL     string `json:"url,omitempty"`
+	Message string `json:"message,omitempty"` // why it is held, failed or waiting (terminal-safe, ≤200 characters)
+	Warning string `json:"warning,omitempty"` // done, with something to know (two pull requests found, no upstream)
+}
+
+// Op is one operation of an approval.
+type Op struct {
+	ID          string
+	ChangeID    string
+	ApprovalID  string
+	Seq         int
+	Kind        Kind
+	Push        *PushPayload   // KindPush
+	Create      *CreatePayload // KindCreatePR
+	Digest      string
+	ApprovedBy  actor.Actor
+	ApprovedAt  time.Time
+	Viewer      Viewer
+	State       State
+	Verify      bool   // the create may have been made: look for it before sending again
+	Marker      string // the create's token
+	Attempts    int
+	FirstSentAt time.Time // GitHub's time the create was first sent (zero before)
+	Result      Result
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+var (
+	ErrNotPending = errors.New("送れる状態の操作ではありません")
+	ErrNotSending = errors.New("送っている操作ではありません")
+	ErrNotFailed  = errors.New("もう一度送れるのは失敗した操作だけです")
+	ErrFinished   = errors.New("この操作は終わっています")
+	ErrSending    = errors.New("この操作は送っている途中です")
+	ErrBadToken   = errors.New("印が正しくありません")
+)
+
+// Approval is what NewApproval needs: the ids and token (made by the caller), who approved
+// and when, the approved values and the repository's node id.
+type Approval struct {
+	ChangeID   string
+	ApprovalID string
+	PushID     string
+	CreateID   string
+	Token      string
+	By         actor.Actor
+	At         time.Time
+	Remote     string
+	RepoID     string
+	Viewer     Viewer
+	Values     Fingerprint
+}
+
+// NewApproval is the two operations of an approval, pending: the push (seq 1) and the
+// create (seq 2), with the same fingerprint. Only the user may approve (ADR 0101).
+func NewApproval(a Approval) ([]Op, error) {
+	if err := actor.Check(a.By, actor.OpApprove); err != nil {
+		return nil, err
+	}
+	if !ValidToken(a.Token) {
+		return nil, ErrBadToken
+	}
+	v := a.Values
+	d := v.Digest()
+	base := Op{ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, Digest: d, ApprovedBy: a.By, ApprovedAt: a.At,
+		Viewer: a.Viewer, State: Pending, CreatedAt: a.At, UpdatedAt: a.At}
+	push := base
+	push.ID, push.Seq, push.Kind = a.PushID, 1, KindPush
+	push.Push = &PushPayload{PushURL: v.PushURL, Remote: a.Remote, Branch: v.HeadBranch, OID: v.HeadOID}
+	create := base
+	create.ID, create.Seq, create.Kind, create.Marker = a.CreateID, 2, KindCreatePR, a.Token
+	create.Create = &CreatePayload{Owner: v.Owner, Name: v.Name, RepoID: a.RepoID, Base: v.BaseBranch, BaseOID: v.BaseOID,
+		Head: v.HeadBranch, HeadOID: v.HeadOID, Title: v.Title, Body: v.Body, Draft: v.Draft}
+	return []Op{push, create}, nil
+}
+
+// Approved is the fingerprint an approval's operations hold (the push's and the create's
+// payloads, and the viewer).
+func Approved(ops []Op) Fingerprint {
+	var f Fingerprint
+	for _, o := range ops {
+		f.ViewerID = o.Viewer.ID
+		switch {
+		case o.Push != nil:
+			f.PushURL, f.HeadBranch, f.HeadOID = o.Push.PushURL, o.Push.Branch, o.Push.OID
+		case o.Create != nil:
+			c := o.Create
+			f.Owner, f.Name, f.BaseBranch, f.BaseOID = c.Owner, c.Name, c.Base, c.BaseOID
+			f.HeadBranch, f.HeadOID, f.Title, f.Body, f.Draft = c.Head, c.HeadOID, c.Title, c.Body, c.Draft
+		}
+	}
+	return f
+}
+
+// SafeToResend reports whether an operation of kind k may be sent again when it is not
+// known whether it was done: a push may (it is checked on the remote first), a create may
+// not (it is looked for first).
+func SafeToResend(k Kind) bool { return k == KindPush }
+
+// Next is the operation of one approval to send now: the first, by seq, that is not
+// finished. nil when all are finished. The caller sends it only when it is pending.
+func Next(ops []Op) *Op {
+	var next *Op
+	for i := range ops {
+		o := &ops[i]
+		if o.State.Finished() {
+			continue
+		}
+		if next == nil || o.Seq < next.Seq {
+			next = o
+		}
+	}
+	return next
+}
+
+func (o *Op) touch(now time.Time) { o.UpdatedAt = now }
+
+// Recover puts an operation left sending (its process ended) back to pending, to be looked
+// for before it is sent again.
+func (o *Op) Recover(now time.Time) {
+	if o.State != Sending {
+		return
+	}
+	o.State, o.Verify = Pending, true
+	o.touch(now)
+}
+
+// BeginSend marks a pending operation as being sent.
+func (o *Op) BeginSend(now time.Time) error {
+	if o.State != Pending {
+		return ErrNotPending
+	}
+	o.State = Sending
+	o.touch(now)
+	return nil
+}
+
+// Succeed is a sent operation done, with what it made.
+func (o *Op) Succeed(r Result, now time.Time) error {
+	if o.State != Sending && o.State != Pending {
+		return ErrNotSending
+	}
+	o.State, o.Result = Done, r
+	o.touch(now)
+	return nil
+}
+
+// NotReached is a send that surely did not reach GitHub: pending again, not counted.
+func (o *Op) NotReached(msg string, now time.Time) {
+	if o.State == Sending {
+		o.State = Pending
+	}
+	o.Result.Message = clipMsg(msg)
+	o.touch(now)
+}
+
+// Unknown is a create whose answer was lost: pending, to be looked for first, counted.
+func (o *Op) Unknown(msg string, now time.Time) {
+	o.Verify = true
+	o.count(msg, now)
+}
+
+// TryAgain is a failure that may pass next time (not a refusal): pending, counted.
+func (o *Op) TryAgain(msg string, now time.Time) { o.count(msg, now) }
+
+func (o *Op) count(msg string, now time.Time) {
+	o.Attempts++
+	o.Result.Message = clipMsg(msg)
+	if o.Attempts >= MaxAttempts {
+		o.State = Failed
+	} else {
+		o.State = Pending
+	}
+	o.touch(now)
+}
+
+// Refuse is GitHub (or git) refusing the operation: failed, with why.
+func (o *Op) Refuse(msg string, now time.Time) {
+	o.State = Failed
+	o.Result.Message = clipMsg(msg)
+	o.touch(now)
+}
+
+// Hold stops an operation whose approved values changed (or whose viewer did) until the
+// user approves again or discards it.
+func (o *Op) Hold(msg string, now time.Time) {
+	o.State = Held
+	o.Result.Message = clipMsg(msg)
+	o.touch(now)
+}
+
+// SentFirst records GitHub's time a create was first sent (only the first time).
+func (o *Op) SentFirst(at time.Time) {
+	if o.FirstSentAt.IsZero() {
+		o.FirstSentAt = at
+	}
+}
+
+// Retry puts a failed operation back to pending (the user's "もう一度"). Verify stays: a
+// create that failed while not known to be made is looked for first.
+func (o *Op) Retry(now time.Time) error {
+	if o.State != Failed {
+		return ErrNotFailed
+	}
+	o.State, o.Attempts = Pending, 0
+	o.Result.Message = ""
+	o.touch(now)
+	return nil
+}
+
+// Discard drops an operation that is not finished and not being sent.
+func (o *Op) Discard(now time.Time) error {
+	switch o.State {
+	case Sending:
+		return ErrSending
+	case Done, Discarded:
+		return ErrFinished
+	}
+	o.State = Discarded
+	o.touch(now)
+	return nil
+}
+
+// tokenRE: the marker's token, 22 letters and digits.
+var tokenRE = regexp.MustCompile(`^[A-Za-z0-9]{22}$`)
+
+// ValidToken reports whether s is a marker's token.
+func ValidToken(s string) bool { return tokenRE.MatchString(s) }
+
+// Marker is the marker a create puts at the end of the body: <!-- yugao:op=<token> -->.
+func Marker(token string) string { return "<!-- yugao:op=" + token + " -->" }
+
+// markerRE matches anything that reads as a marker, of any token, spaces and case.
+var markerRE = regexp.MustCompile(`(?is)<!--\s*yugao\s*:\s*op\s*=.*?-->`)
+
+// StripMarkers takes every marker out of body (a marker a body brings is not yugao's).
+func StripMarkers(body string) string { return markerRE.ReplaceAllString(body, "") }
+
+// WithMarker is body as a create sends it: without the markers it had, with token's at the
+// end.
+func WithMarker(body, token string) string {
+	b := strings.TrimRight(StripMarkers(body), " \t\r\n")
+	if b == "" {
+		return Marker(token)
+	}
+	return b + "\n\n" + Marker(token)
+}
+
+// endMarkerRE is a marker at the end of a body (after which only spaces).
+var endMarkerRE = regexp.MustCompile(`<!-- yugao:op=([A-Za-z0-9]{22}) -->\s*$`)
+
+// MarkerAtEnd is the token of the marker body ends with, if it does.
+func MarkerAtEnd(body string) (string, bool) {
+	m := endMarkerRE.FindStringSubmatch(body)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// clipMsg cuts msg to MaxMessage characters.
+func clipMsg(msg string) string {
+	r := []rune(msg)
+	if len(r) <= MaxMessage {
+		return msg
+	}
+	return string(r[:MaxMessage-1]) + "…"
+}
