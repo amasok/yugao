@@ -161,6 +161,28 @@ func TestFixCommitsFromThreadScreen(t *testing.T) {
 	r.waitFor("範囲: [全体]")
 }
 
+// The fix commit's subject shows on the fix commits' diff when the commits are read after
+// that diff (review L1): the rows are made again then.
+func TestFixSubjectAfterCommitsRead(t *testing.T) {
+	m := New(context.Background(), Options{Poll: -1})
+	fix := strings.Repeat("f", 40)
+	m.changeID = "chg_1"
+	m.ov = &readmodel.Overview{Threads: []readmodel.Thread{{ID: "th_1", State: "open",
+		FixCommits: []readmodel.FixCommit{{OID: fix, Source: "trailer"}}}}}
+	m.ov.ID, m.ov.BaseOID, m.ov.HeadOID = "chg_1", strings.Repeat("b", 40), fix
+	m.push(scrOverview)
+	m.push(scrDiff)
+	m.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
+		Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified", Commit: fix}}}}
+	m.diffv.build(m)
+	m.Update(gitMsg{key: m.ov.BaseOID + "…" + m.ov.HeadOID, commits: []readmodel.Commit{{OID: fix, Subject: "fix fifteen"}},
+		diff: readmodel.Diff{Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}})
+	m.diffv.build(m)
+	if len(m.diffv.rows) == 0 || !strings.Contains(m.diffv.rows[0].text, "fix fifteen") {
+		t.Fatalf("the rows were not made again with the subject: %+v", m.diffv.rows)
+	}
+}
+
 // R stays on the whole change before the first hand-off, and a line comment since the
 // last hand-off is refused on the removed side (its numbers are the head handed off's).
 func TestRangeLimits(t *testing.T) {

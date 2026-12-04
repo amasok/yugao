@@ -350,6 +350,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.commits, m.diff, m.gitKey, m.gitErr = msg.commits, &d, msg.key, ""
 		m.fillFixSubjects()
+		// The rows of another range show the fix commits' subjects just filled in.
+		m.ovGen++
 		m.stats = make([][2]int, len(d.Files))
 		for i, f := range d.Files {
 			add, del := fileStats(f)
