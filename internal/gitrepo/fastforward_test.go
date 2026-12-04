@@ -67,7 +67,8 @@ func writeFile(t *testing.T, p, s string) {
 func (f *ffFixture) req(t *testing.T) outbox.FFRequest {
 	t.Helper()
 	ctx := context.Background()
-	wt, err := f.repo.BranchWorktree(ctx, "feat/x")
+	found, err := f.repo.BranchWorktree(ctx, "feat/x")
+	wt := found
 	if err != nil {
 		wt = outbox.FFWorktree{}
 	}
@@ -76,7 +77,7 @@ func (f *ffFixture) req(t *testing.T) outbox.FFRequest {
 		t.Fatal(err)
 	}
 	return outbox.FFRequest{ChangeID: "ch_1", Branch: "feat/x", URL: ffURL, Allowed: ffAllowed,
-		RemoteOID: f.remote, LocalOID: f.local, Runs: runs}
+		RemoteOID: f.remote, LocalOID: f.local, Runs: runs, CheckedOut: found.CheckedOut, Worktree: found.Path}
 }
 
 func reason(err error) outbox.FFReason {
@@ -203,8 +204,8 @@ func TestFastForwardStops(t *testing.T) {
 	})
 	t.Run("local moved", func(t *testing.T) {
 		f := newFF(t)
-		r := f.req(t)
 		gitIn(t, f.work, "switch", "-q", "feat/x")
+		r := f.req(t)
 		commit(t, f.work, "after the screen")
 		if err := f.repo.FastForward(ctx, r); reason(err) != outbox.FFLocalMoved {
 			t.Fatalf("err = %v", err)

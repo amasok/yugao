@@ -140,7 +140,7 @@ func (f *FastForward) PrepareFastForward(ctx context.Context, by actor.Actor, ch
 		Branch: c.HeadBranch, LocalOID: local, RemoteOID: head.HeadOID, URL: termsafe.Visible(url),
 		CheckedOut: wt.CheckedOut, Commits: []readmodel.FFCommit{},
 		Request: outbox.FFRequest{ChangeID: c.ID, Branch: c.HeadBranch, URL: url, Allowed: allowed,
-			RemoteOID: head.HeadOID, LocalOID: local, Runs: runs},
+			RemoteOID: head.HeadOID, LocalOID: local, Runs: runs, CheckedOut: wt.CheckedOut, Worktree: wt.Path},
 	}
 	if wt.CheckedOut && wtErr == nil {
 		out.Worktree = termsafe.Visible(tildePath(wt.Path, f.home))

@@ -12,6 +12,9 @@ import (
 // another user).
 var currentUID = os.Getuid
 
+// noFollow makes opening a link fail.
+const noFollow = syscall.O_NOFOLLOW
+
 // ownedByMe reports whether the file fi describes belongs to the current user.
 func ownedByMe(fi fs.FileInfo) bool {
 	st, ok := fi.Sys().(*syscall.Stat_t)

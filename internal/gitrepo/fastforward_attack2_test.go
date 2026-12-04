@@ -656,10 +656,11 @@ func TestAttackFastForwardNothingLeftAfterStops(t *testing.T) {
 			return r, outbox.FFLocalMoved
 		},
 		"checked out later": func(t *testing.T, f *ffFixture) (outbox.FFRequest, outbox.FFReason) {
-			r := f.req(t)
-			writeFile(t, filepath.Join(f.work, "added.txt"), "mine\n")
+			// Checked out after the screen is FFRunsChanged (TestFastForwardCheckedOutAfterTheScreen);
+			// here the screen saw it checked out, and a local file is in the way.
 			gitIn(t, f.work, "switch", "-q", "feat/x")
-			return r, outbox.FFPathExists
+			writeFile(t, filepath.Join(f.work, "added.txt"), "mine\n")
+			return f.req(t), outbox.FFPathExists
 		},
 		"unknown remote url": func(t *testing.T, f *ffFixture) (outbox.FFRequest, outbox.FFReason) {
 			r := f.req(t)

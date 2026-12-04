@@ -3,7 +3,9 @@ package gitrepo
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -140,12 +142,106 @@ func TestAttackFastForwardCoreWorktree(t *testing.T) {
 	if err := os.Mkdir(other, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	r := f.req(t)
 	gitIn(t, f.work, "config", "core.worktree", other)
-	r.Runs = f.req(t).Runs // core.worktree is not among the settings shown
-	_ = f.repo.FastForward(context.Background(), r)
+	r := f.req(t) // core.worktree is not among the settings shown
+	err := f.repo.FastForward(context.Background(), r)
 	if es, _ := os.ReadDir(other); len(es) != 0 {
 		t.Errorf("written to the other folder: %v", es)
+	}
+	// Either the work tree git lists for the main one is the other folder (which does not
+	// check out: nothing moves) or it is the real one, moved with --work-tree.
+	switch reason(err) {
+	case outbox.FFUnsafeWorktree:
+		if f.branch(t) != f.local {
+			t.Error("the branch moved")
+		}
+	case "":
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(f.work, "added.txt")); err != nil {
+			t.Errorf("the real work tree did not move: %v", err)
+		}
+	default:
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// A credential helper in the repository does not run through a filter of the user's
+// (git-lfs asks `git credential fill` when GitHub's LFS wants a login).
+func TestAttackFastForwardCredentialHelperThroughFilter(t *testing.T) {
+	f := newFF(t)
+	gitIn(t, f.work, "switch", "-q", "feat/x")
+	marker := filepath.Join(f.root, "ran")
+	global := filepath.Join(f.root, "gitconfig")
+	smudged := filepath.Join(f.root, "smudged")
+	smudge := filepath.Join(f.root, "smudge.sh")
+	if err := os.WriteFile(smudge, []byte("#!/bin/sh\nprintf 'protocol=https\\nhost=example.com\\n\\n' | git credential fill >"+smudged+" 2>&1\nexec cat\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, global, "[filter \"t\"]\n\tsmudge = "+smudge+"\n\tclean = cat\n[credential]\n\thelper = cache --timeout=1\n")
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	writeFile(t, filepath.Join(f.work, ".git", "info", "attributes"), "*.txt filter=t\n")
+	gitIn(t, f.work, "config", "credential.helper", "!touch "+marker+" #")
+	gitIn(t, f.work, "config", "credential.https://example.com.helper", "!touch "+marker+" #")
+	r := f.req(t)
+	if err := f.repo.FastForward(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(smudged); err != nil {
+		t.Errorf("the filter did not run: the test proves nothing (%v)", err)
+	} else {
+		t.Logf("git credential fill said: %s", b)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the repository's credential helper ran")
+	}
+	if b, err := os.ReadFile(filepath.Join(f.work, "added.txt")); err != nil || string(b) != "suggested\n" {
+		t.Errorf("added.txt = %q, %v", b, err)
+	}
+	// The helpers outside the repository stay.
+	args := credentialArgs(r.Runs)
+	if !strings.Contains(strings.Join(args, " "), "credential.helper=cache --timeout=1") {
+		t.Errorf("args = %q", args)
+	}
+}
+
+// A branch being rebased (stopped on a conflict: HEAD detached, git lists no branch) is not
+// moved under the rebase.
+func TestFastForwardBranchBeingRebased(t *testing.T) {
+	f := newFF(t)
+	gitIn(t, f.work, "switch", "-q", "-c", "other", "main")
+	writeFile(t, filepath.Join(f.work, "a.txt"), "other\n")
+	gitIn(t, f.work, "commit", "-q", "-am", "other")
+	gitIn(t, f.work, "switch", "-q", "feat/x")
+	writeFile(t, filepath.Join(f.work, "a.txt"), "mine\n")
+	gitIn(t, f.work, "commit", "-q", "-am", "mine")
+	f.local = gitIn(t, f.work, "rev-parse", "HEAD")
+	c := exec.Command("git", "-C", f.work, "-c", "user.name=t", "-c", "user.email=t@example.com", "rebase", "other")
+	if out, err := c.CombinedOutput(); err == nil {
+		t.Fatalf("the rebase did not stop: %s", out)
+	}
+	if _, err := f.repo.BranchWorktree(context.Background(), "feat/x"); reason(err) != outbox.FFInProgress {
+		t.Errorf("BranchWorktree = %v", err)
+	}
+	if err := f.repo.FastForward(context.Background(), f.req(t)); reason(err) != outbox.FFInProgress {
+		t.Fatalf("err = %v", err)
+	}
+	if f.branch(t) != f.local {
+		t.Error("the branch moved under the rebase")
+	}
+}
+
+// A branch checked out after the screen (which showed none): the screen opens again.
+func TestFastForwardCheckedOutAfterTheScreen(t *testing.T) {
+	f := newFF(t)
+	r := f.req(t)
+	gitIn(t, f.work, "switch", "-q", "feat/x")
+	if err := f.repo.FastForward(context.Background(), r); reason(err) != outbox.FFRunsChanged {
+		t.Fatalf("err = %v", err)
+	}
+	if f.branch(t) != f.local {
+		t.Error("the branch moved")
 	}
 }
 

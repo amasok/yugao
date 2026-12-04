@@ -9,8 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -84,14 +86,32 @@ func (r *Repo) BranchWorktree(ctx context.Context, branch string) (outbox.FFWork
 	if !validRef(branch) {
 		return outbox.FFWorktree{}, fmt.Errorf("%w: the branch", ErrInvalid)
 	}
-	out, err := git(ctx, r.dir, "worktree", "list", "--porcelain")
+	// A branch being rebased or bisected has a detached HEAD: git lists no branch for it,
+	// and moving the ref under it would break the rebase (git's is_worktree_being_rebased).
+	if what := r.branchUnderWay(branch); what != "" {
+		return outbox.FFWorktree{}, stop(outbox.FFInProgress, what)
+	}
+	// git reads these files of every linked work tree: one that is not a plain file (a FIFO)
+	// would keep it waiting until its timeout.
+	if what := r.oddWorktreeFile(); what != "" {
+		return outbox.FFWorktree{}, stop(outbox.FFUnsafeWorktree, what+" is not a plain file")
+	}
+	// -z (git 2.36): a path with a line break in it (a gitdir an agent wrote) cannot pass
+	// for another work tree's lines. An older git (which refuses the option) reads lines.
+	sep, field := "\x00\x00", "\x00"
+	out, err := git(ctx, r.dir, "worktree", "list", "--porcelain", "-z")
+	var ge *Error
+	if errors.As(err, &ge) && ge.Exit == 129 {
+		out, err = git(ctx, r.dir, "worktree", "list", "--porcelain")
+		sep, field = "\n\n", "\n"
+	}
 	if err != nil {
 		return outbox.FFWorktree{}, err
 	}
 	var paths []string
-	for _, block := range strings.Split(out, "\n\n") {
+	for _, block := range strings.Split(out, sep) {
 		var path, ref string
-		for _, line := range strings.Split(block, "\n") {
+		for _, line := range strings.Split(block, field) {
 			if p, ok := strings.CutPrefix(line, "worktree "); ok {
 				path = p
 			} else if b, ok := strings.CutPrefix(line, "branch "); ok {
@@ -112,6 +132,49 @@ func (r *Repo) BranchWorktree(ctx context.Context, branch string) (outbox.FFWork
 	wt, err := r.checkWorktree(paths[0])
 	wt.CheckedOut = true
 	return wt, err
+}
+
+// oddWorktreeFile is the first of <common>/worktrees/*/{gitdir,commondir,HEAD,locked} that
+// is there and is not a plain file, or "".
+func (r *Repo) oddWorktreeFile() string {
+	es, err := os.ReadDir(filepath.Join(r.common, "worktrees"))
+	if err != nil {
+		return ""
+	}
+	for _, e := range es {
+		for _, name := range []string{"gitdir", "commondir", "HEAD", "locked"} {
+			p := filepath.Join(r.common, "worktrees", e.Name(), name)
+			if fi, err := os.Lstat(p); err == nil && !fi.Mode().IsRegular() {
+				return filepath.Join("worktrees", e.Name(), name)
+			}
+		}
+	}
+	return ""
+}
+
+// branchUnderWay is what is under way on branch in any work tree's git directory (the
+// common directory and <common>/worktrees/*): "rebase" when rebase-merge/head-name or
+// rebase-apply/head-name names it, "bisect" when BISECT_START does; else "".
+func (r *Repo) branchUnderWay(branch string) string {
+	dirs := []string{r.common}
+	if es, err := os.ReadDir(filepath.Join(r.common, "worktrees")); err == nil {
+		for _, e := range es {
+			dirs = append(dirs, filepath.Join(r.common, "worktrees", e.Name()))
+		}
+	}
+	for _, g := range dirs {
+		for _, f := range []string{"rebase-merge/head-name", "rebase-apply/head-name"} {
+			if s, err := readPointer(filepath.Join(g, f)); err == nil && strings.TrimSpace(s) == "refs/heads/"+branch {
+				return "rebase"
+			}
+		}
+		if s, err := readPointer(filepath.Join(g, "BISECT_START")); err == nil {
+			if s = strings.TrimSpace(s); s == branch || s == "refs/heads/"+branch {
+				return "bisect"
+			}
+		}
+	}
+	return ""
 }
 
 // checkWorktree checks the place of a work tree W that git listed (the .git/worktrees/*
@@ -211,9 +274,22 @@ func readPointer(p string) (string, error) {
 	if !fi.Mode().IsRegular() || fi.Size() > maxPointer {
 		return "", errors.New("not a small plain file")
 	}
-	b, err := os.ReadFile(p)
+	// Opened without following a link or waiting, and looked at again: it may have been
+	// replaced since the Lstat.
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK|noFollow, 0)
 	if err != nil {
 		return "", err
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return "", errors.New("not a small plain file")
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxPointer+1))
+	if err != nil {
+		return "", err
+	}
+	if len(b) > maxPointer {
+		return "", errors.New("not a small plain file")
 	}
 	s := strings.TrimRight(string(b), "\r\n")
 	if strings.ContainsAny(s, "\x00\n\r") {
@@ -407,6 +483,11 @@ func (r *Repo) FastForward(ctx context.Context, req outbox.FFRequest) error {
 	if wtErr != nil && !wt.CheckedOut {
 		return wtErr
 	}
+	// The work tree the screen showed (or none): one checked out or moved since is not
+	// what the user saw.
+	if wt.CheckedOut != req.CheckedOut || wt.Path != req.Worktree {
+		return stop(outbox.FFRunsChanged, "the work tree changed")
+	}
 	shown := outbox.PushRunsDigest(req.Runs)
 	same := func() error {
 		w := wt
@@ -589,17 +670,24 @@ func (f *ffRun) movePack(ctx context.Context, req outbox.FFRequest) error {
 		pack.Wait()
 		return err
 	}
+	// index-pack may stop first (it refused the pack, or the pack was too large): the pipe
+	// is closed then, so that pack-objects stops writing instead of waiting for the timeout.
+	indexDone := make(chan error, 1)
+	go func() {
+		err := index.Wait()
+		pr.CloseWithError(io.ErrClosedPipe)
+		indexDone <- err
+	}()
 	perr := pack.Wait()
 	pw.CloseWithError(perr)
-	ierr := index.Wait()
-	pr.CloseWithError(io.ErrClosedPipe)
+	ierr := <-indexDone
 	switch {
 	case lim.over:
 		return fmt.Errorf("the pack is larger than %d bytes", maxFFPack)
-	case perr != nil:
-		return &gitErr{exit: exitCode(perr), msg: clipMsg("git pack-objects: " + firstOf(oneLine(packErr.buf.String()), perr.Error()))}
 	case ierr != nil:
 		return &gitErr{exit: exitCode(ierr), msg: clipMsg("git index-pack: " + firstOf(oneLine(indexErr.buf.String()), ierr.Error()))}
+	case perr != nil:
+		return &gitErr{exit: exitCode(perr), msg: clipMsg("git pack-objects: " + firstOf(oneLine(packErr.buf.String()), perr.Error()))}
 	}
 	return nil
 }
@@ -660,7 +748,8 @@ func (f *ffRun) worktreeState(ctx context.Context, wt outbox.FFWorktree, runs []
 			return stop(outbox.FFInProgress, name)
 		}
 	}
-	st, err := f.git(ctx, ffLocalTimeout, wt.GitDir, wt.Path, true, nil, "status", "--porcelain=v2", "-z", "--untracked-files=no", "--ignore-submodules=none")
+	args := append(credentialArgs(runs), "status", "--porcelain=v2", "-z", "--untracked-files=no", "--ignore-submodules=none")
+	st, err := f.git(ctx, ffLocalTimeout, wt.GitDir, wt.Path, true, nil, args...)
 	if err != nil {
 		return err
 	}
@@ -700,10 +789,49 @@ func (f *ffRun) moveWorktree(ctx context.Context, wt outbox.FFWorktree, req outb
 			return err
 		}
 	}
-	args := append(append([]string{}, pinArgs...), "merge", "--ff-only", "--no-stat", "--no-edit",
+	// The place once more, as the last thing before git writes: what is left between this
+	// and git opening the folder is a known limit (docs/github.md, 残るもの).
+	if again, err := f.r.checkWorktree(wt.Path); err != nil {
+		return err
+	} else if again.GitDir != wt.GitDir {
+		return stop(outbox.FFUnsafeWorktree, "the work tree's git directory changed")
+	}
+	args := append(append(credentialArgs(req.Runs), pinArgs...), "merge", "--ff-only", "--no-stat", "--no-edit",
 		"--no-verify-signatures", "--no-autostash", "--end-of-options", req.RemoteOID)
 	_, err = f.git(ctx, ffLocalTimeout, wt.GitDir, wt.Path, true, nil, args...)
 	return err
+}
+
+// credentialArgs empty the credential helpers for the git run on the local work tree
+// (status, merge) and give back those set outside the repository, in order: a filter of
+// ~/.gitconfig (git-lfs) asks `git credential fill`, which would read the repository's
+// helpers (it gets the -c settings through GIT_CONFIG_PARAMETERS). An empty value resets
+// the list of a helper key; the generic key and every key runs show set in the
+// repository are reset.
+func credentialArgs(runs []outbox.PushRun) []string {
+	keys := []string{"credential.helper"}
+	for _, x := range runs {
+		k := x.Name
+		if x.Kind == outbox.RunConfig && x.InRepo && credentialHelperKey(k) && !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	var args []string
+	for _, k := range keys {
+		args = append(args, "-c", k+"=")
+		for _, x := range runs {
+			if x.Kind == outbox.RunConfig && !x.InRepo && strings.EqualFold(x.Name, k) && !strings.ContainsAny(x.Value, "\x00\n") {
+				args = append(args, "-c", k+"="+x.Value)
+			}
+		}
+	}
+	return args
+}
+
+// credentialHelperKey: credential.helper or credential.<url>.helper.
+func credentialHelperKey(k string) bool {
+	lower := strings.ToLower(k)
+	return strings.HasPrefix(lower, "credential.") && strings.HasSuffix(lower, ".helper") && !strings.ContainsAny(k, "\x00\n=")
 }
 
 // checkAdded: path p, which the commits add (or change the kind of), is not in work tree

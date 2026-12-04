@@ -136,6 +136,10 @@ type FFRequest struct {
 	RemoteOID string    // GitHub's head as the screen showed it
 	LocalOID  string    // the local branch's head as the screen showed it
 	Runs      []PushRun // the settings as the screen showed them
+	// CheckedOut and Worktree are where the screen showed the branch checked out (the
+	// work tree's path; "" when none, or when its place did not check out).
+	CheckedOut bool
+	Worktree   string
 }
 
 // FFHead is a pull request read again from GitHub for the fast-forward's screen: whether

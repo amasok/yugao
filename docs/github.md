@@ -63,6 +63,9 @@ TUI の `F` ([tui.md](tui.md#早送り-github-にだけあるコミットを取�
 - **動かさないもの**: フックはどの手順でも動かしません (`core.hooksPath` を yugao の空のフォルダにします)。`core.fsmonitor`・自動の maintenance と gc・署名の確かめ・外部の diff も止めます。husky などの `post-merge` に頼るリポジトリでは、その処理は走りません。
 - **作業ツリー**: ブランチをチェックアウトしている作業ツリーは、場所 (作業ツリーの `.git` と `.git/worktrees/<id>/gitdir` の指し返し・`commondir`・持ち主・シンボリックリンクがないこと) を確かめ、git に `--git-dir` と `--work-tree` を渡して動かします (`core.worktree` に頼りません)。きれいで、途中の操作がなく、取り込むコミットが足すパスに手元のファイル (ignore されたものを含む) がなく、リポジトリの中に `filter.*`・`lfs.*`・`hook.*` の設定がないときだけ、`git merge --ff-only` で進めます。リポジトリの中に `hook.*` があるときは、チェックアウトしていないブランチも進めません。
 - 早送りは送り出しのロック (`.git/yugao/send.lock`) を持って動くので、push と重なりません。
+- 作業ツリーを動かす git (`status`・`merge`) には、`credential.helper` (と、リポジトリの中で決まっている `credential.<url>.helper`) を空にしてから、リポジトリの外のものだけを付け直します。`~/.gitconfig` の filter (git-lfs) が `git credential fill` を呼んでも、リポジトリの中の helper は動きません。
+- rebase・bisect の途中のブランチ (HEAD が切り離されている) は、どこにもチェックアウトされていないように見えても進めません。画面を開いたあとにブランチがチェックアウトされた (または作業ツリーが変わった) ときは、何もせずに画面を開き直します。
+- 残るもの: 作業ツリーの場所は `merge` の直前にもう一度確かめますが、確かめてから git がフォルダを開くまでのごく短い間に、作業ツリーかその git ディレクトリをシンボリックリンクに差し替えられると防げません (書かれるのは GitHub のコミットの中身です)。
 - 残るもの: object の置き場所は信じます。sandbox が GitHub の head と同じ oid の object を先に置けば、それが使われます。新しいコミットの中のパスとシンボリックリンクの扱いは、`core.protectHFS`・`core.protectNTFS` を固定したうえで git の守りに任せます (`git pull` と同じ)。
 
 ## ローカルの store の写し
