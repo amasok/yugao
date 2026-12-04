@@ -11,21 +11,30 @@ import (
 )
 
 func nextAction(s readmodel.ChangeSummary) string {
-	return readmodel.NextActionCLI(review.State(s.State), review.Turn(s.Turn))
+	return readmodel.NextActionCLI(review.State(s.State), review.Turn(s.Turn), s.ClosedBy)
 }
 
-// waitNextAction is the CLI's next action after a wait, by how it ended (the result's
-// next_action names the MCP tools).
+// waitNextAction is the CLI's next action after a wait of an open change, by how it ended
+// (the result's next_action names the MCP tools).
 func waitNextAction(status string) string {
 	switch status {
 	case readmodel.WaitPublished:
-		return readmodel.NextActionCLI(review.StatePublished, review.TurnUser)
+		return readmodel.NextActionCLI(review.StatePublished, review.TurnUser, "")
 	case readmodel.WaitClosed:
-		return readmodel.NextActionCLI(review.StateClosed, review.TurnUser)
+		return readmodel.NextActionCLI(review.StateClosed, review.TurnUser, "")
 	case readmodel.WaitYourTurn:
-		return readmodel.NextActionCLI(review.StateOpen, review.TurnAgent)
+		return readmodel.NextActionCLI(review.StateOpen, review.TurnAgent, "")
 	}
-	return readmodel.NextActionCLI(review.StateOpen, review.TurnUser)
+	return readmodel.NextActionCLI(review.StateOpen, review.TurnUser, "")
+}
+
+// waitNextActionOf is the CLI's next action after the wait res, by the change's state when
+// it ended.
+func waitNextActionOf(res readmodel.WaitResult) string {
+	if res.ChangeState == "" || res.ChangeState == string(review.StateOpen) {
+		return waitNextAction(res.Status)
+	}
+	return readmodel.NextActionCLI(review.State(res.ChangeState), review.Turn(res.Turn), res.ClosedBy)
 }
 
 func (c *commands) review() *cobra.Command {

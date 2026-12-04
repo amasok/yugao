@@ -47,6 +47,8 @@ var selectorRules = []selectorRule{
 		why: "only the TUI links a pull request (the user signs the link)"},
 	{pkg: "", names: []string{"SyncPR"}, allowed: []string{"internal/tui", "internal/mcpserver", "internal/app"},
 		why: "only the TUI and the MCP server's sync_reviews sync (the CLI runs in the sandbox, with no token)"},
+	{pkg: "", names: []string{"PickReply", "DeleteReply", "SetResolveOnSend", "SetHold"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/review"},
+		why: "only the user chooses what is sent, resolved or held back (design.md 4.4, 9 章)"},
 	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
 		why: "the key that signs is built for the TUI only"},
 }

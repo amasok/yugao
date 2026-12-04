@@ -28,12 +28,19 @@ var waitPoll = time.Second
 
 var errWaitRange = errors.New("timeout_sec は 1〜1800 です")
 
+// WaitOptions change Wait.
+type WaitOptions struct {
+	// AfterPublish: on a published change whose turn is the user's, wait for the agent's
+	// turn too, instead of answering published at once (design.md 7.1).
+	AfterPublish bool
+}
+
 // Wait waits, at most timeout, until it is the agent's turn on the change changeRef names
 // (spec agent-interface: 自分の番を待つ). It returns your_turn with the round and the open
 // and addressed threads viewer may read, timeout when no one handed it over, and
-// published or closed when the change is no longer open. It holds no transaction while it
-// waits, starts no goroutine, and stops when ctx is done.
-func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, timeout time.Duration) (readmodel.WaitResult, error) {
+// published (the user's turn on a published change, unless opt.AfterPublish) or closed.
+// It holds no transaction while it waits, starts no goroutine, and stops when ctx is done.
+func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, timeout time.Duration, opt WaitOptions) (readmodel.WaitResult, error) {
 	if timeout < MinWait || timeout > MaxWait {
 		return readmodel.WaitResult{}, inputErr("timeout_sec", errWaitRange)
 	}
@@ -57,7 +64,7 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 			}
 		}
 		if look {
-			res, done, err := q.waitLook(ctx, viewer, id)
+			res, done, err := q.waitLook(ctx, viewer, id, opt)
 			if err != nil || done {
 				return res, err
 			}
@@ -67,7 +74,7 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 			return readmodel.WaitResult{}, ctx.Err()
 		case <-deadline.C:
 			// Read once more, so that a hand-off in the last second is not missed.
-			res, done, err := q.waitLook(ctx, viewer, id)
+			res, done, err := q.waitLook(ctx, viewer, id, opt)
 			if err != nil || done {
 				return res, err
 			}
@@ -79,7 +86,7 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 }
 
 // waitLook reads the change once: done when Wait has its answer.
-func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id string) (readmodel.WaitResult, bool, error) {
+func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id string, opt WaitOptions) (readmodel.WaitResult, bool, error) {
 	var res readmodel.WaitResult
 	var done bool
 	var links map[string][]review.FixLink
@@ -88,9 +95,10 @@ func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id string) (re
 		if err != nil {
 			return err
 		}
-		res.NextAction = readmodel.NextAction(c.State, c.Turn)
+		res.NextAction = readmodel.NextAction(c.State, c.Turn, c.ClosedBy)
+		res.ChangeState, res.Turn, res.ClosedBy = string(c.State), string(c.Turn), c.ClosedBy
 		switch {
-		case c.State == review.StatePublished:
+		case c.State == review.StatePublished && c.Turn == review.TurnUser && !opt.AfterPublish:
 			res.Status, done = readmodel.WaitPublished, true
 		case c.State == review.StateClosed:
 			res.Status, done = readmodel.WaitClosed, true
@@ -105,7 +113,7 @@ func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id string) (re
 			res.Threads = []readmodel.Thread{}
 			for _, th := range v.visible(viewer) {
 				if th.State != review.ThreadResolved {
-					res.Threads = append(res.Threads, readmodel.FromThread(th, v.comments[th.ID], viewer))
+					res.Threads = append(res.Threads, v.thread(th, viewer))
 				}
 			}
 		}

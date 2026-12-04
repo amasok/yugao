@@ -147,4 +147,24 @@ CREATE TABLE gh_backoff (
   until_at    TEXT NOT NULL,
   backoff_sec INTEGER NOT NULL CHECK (backoff_sec BETWEEN 60 AND 900)
 );`,
+	// 4: the round trip after the pull request (openspec/changes/review-response design.md
+	// 3.2): the replies to GitHub drafted here, the user's choices of resolving on sending
+	// and of holding a thread from the agent, and who closed a change (the sync closing a
+	// merged pull request's change is GitHub's, 2.4 の 10).
+	`CREATE TABLE gh_replies (
+  id             TEXT PRIMARY KEY,
+  change_id      TEXT NOT NULL REFERENCES changes(id),
+  thread_id      TEXT NOT NULL REFERENCES threads(id),
+  body           TEXT NOT NULL,
+  written_by     TEXT NOT NULL,
+  picked         INTEGER NOT NULL DEFAULT 0,
+  state          TEXT NOT NULL CHECK (state IN ('draft','posted')),
+  posted_node_id TEXT, posted_url TEXT,
+  created_at     TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX gh_replies_live ON gh_replies(thread_id) WHERE state = 'draft';
+CREATE INDEX gh_replies_change ON gh_replies(change_id);
+ALTER TABLE threads ADD COLUMN resolve_on_send INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN hold TEXT NOT NULL DEFAULT 'auto' CHECK (hold IN ('auto','hold','give'));
+ALTER TABLE changes ADD COLUMN closed_by TEXT;`,
 }

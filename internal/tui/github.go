@@ -22,7 +22,7 @@ import (
 const (
 	syncEvery        = 5 * time.Minute
 	syncEveryPending = 30 * time.Second // while the head's checks are running
-	syncMinGap       = 10 * time.Second
+	syncOnOpenGap    = 60 * time.Second // opening the overview syncs only this long after the last (design.md 2.1 の b)
 	syncTickEvery    = 10 * time.Second
 )
 
@@ -160,14 +160,19 @@ func (m *Model) dueSyncs() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// syncOnOpen syncs the change whose overview opens, unless it was just synced.
+// syncOnOpen syncs the change whose overview opens, unless it was synced in the last 60
+// seconds (by this TUI, or by anyone as the last sync's time says).
 func (m *Model) syncOnOpen(id string) tea.Cmd {
 	m.gh.init()
+	now := m.opt.Now()
 	for _, it := range m.board {
 		if it.ID != id || !syncable(it) {
 			continue
 		}
-		if last, ok := m.gh.synced[id]; ok && m.opt.Now().Sub(last) < syncMinGap {
+		if last, ok := m.gh.synced[id]; ok && now.Sub(last) < syncOnOpenGap {
+			return nil
+		}
+		if it.GH.SyncedAt != nil && !it.GH.SyncedAt.After(now) && now.Sub(*it.GH.SyncedAt) < syncOnOpenGap {
 			return nil
 		}
 		if m.opt.Now().Before(m.gh.paused) {

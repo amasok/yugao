@@ -33,6 +33,11 @@ type ThreadGitHub struct {
 	CanReply       bool   `json:"can_reply"`
 	CanResolve     bool   `json:"can_resolve"`
 	Awaiting       bool   `json:"awaiting"`
+	// The TUI's only: the user's choices and why a thread is kept from the agent.
+	ResolveOnSend bool   `json:"-"`
+	Hold          string `json:"-"` // auto, hold or give
+	HoldReason    string `json:"-"` // "bot", "outsider" or "": who wrote (for hold auto)
+	Held          bool   `json:"-"` // the choice keeps it from the agent
 }
 
 // PRChecks is the head's checks: the rollup's state and those that failed.
@@ -118,5 +123,10 @@ type GHBoard struct {
 	// LinkUnverified: the link to the pull request is not signed, or its signature does
 	// not check out (L links it again).
 	LinkUnverified bool `json:"link_unverified"`
-	NewComments    int  `json:"new_count"` // comments the user has not seen
+	NewComments    int  `json:"new_count"`   // comments the user has not seen
+	NeedsAgent     int  `json:"needs_agent"` // GitHub threads that wait for the agent (未対応)
+	Picked         int  `json:"picked"`      // reply drafts put in what to send (送る)
+	Held           int  `json:"held"`        // open GitHub threads kept from the agent (渡さない)
+	// SyncedAt is this computer's time of the last sync (nil before the first).
+	SyncedAt *time.Time `json:"-"`
 }

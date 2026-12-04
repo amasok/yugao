@@ -42,6 +42,12 @@ type Thread struct {
 	Origin Origin
 	// GH is what a GitHub thread has besides a local one (zero for a local thread).
 	GH GHThread
+	// ResolveOnSend: the user chose to resolve the GitHub thread when the replies are sent
+	// (design.md 4.4, the user's only).
+	ResolveOnSend bool
+	// Hold is the user's choice of handing the GitHub thread to the agent (design.md 4.2).
+	// "" is HoldAuto.
+	Hold Hold
 }
 
 // IsGitHub reports whether the thread was copied from GitHub.
@@ -50,10 +56,16 @@ func (t Thread) IsGitHub() bool { return t.Origin == OriginGitHub }
 var (
 	ErrAlreadyResolved = errors.New("このスレッドは既に解決しています")
 	ErrAlreadyOpen     = errors.New("このスレッドは既に開いています")
+	// ErrResolveGitHub is why a GitHub thread is not resolved or opened here: GitHub owns
+	// it (design.md 4.1).
+	ErrResolveGitHub = errors.New("GitHub のスレッドは、対応の画面の x (送るときに解決) で解決します")
 )
 
-// Resolve settles the thread (the user's).
+// Resolve settles the thread (the user's). A GitHub thread is resolved by sending.
 func (t *Thread) Resolve(now time.Time) error {
+	if t.IsGitHub() {
+		return ErrResolveGitHub
+	}
 	if t.State == ThreadResolved {
 		return ErrAlreadyResolved
 	}
@@ -64,6 +76,9 @@ func (t *Thread) Resolve(now time.Time) error {
 
 // Reopen opens an addressed or resolved thread again (the user's).
 func (t *Thread) Reopen(now time.Time) error {
+	if t.IsGitHub() {
+		return ErrResolveGitHub
+	}
 	if t.State == ThreadOpen {
 		return ErrAlreadyOpen
 	}
@@ -180,9 +195,13 @@ func (c *Comment) VisibleTo(viewer actor.Actor) bool {
 	return c.State == SentLocal || c.Author == viewer
 }
 
-// NeedsAgent reports whether the thread waits for the agent: it is open and its last sent
-// comment is the user's. comments are the thread's, oldest first.
-func NeedsAgent(t Thread, comments []Comment) bool {
+// NeedsAgent reports whether the thread waits for the agent. A local thread: it is open
+// and its last sent comment is the user's. A GitHub thread: NeedsAgentGH with side.
+// comments are the thread's, oldest first.
+func NeedsAgent(t Thread, comments []Comment, side GHSide) bool {
+	if t.IsGitHub() {
+		return NeedsAgentGH(t, comments, side)
+	}
 	if t.State != ThreadOpen {
 		return false
 	}

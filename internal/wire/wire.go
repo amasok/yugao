@@ -103,6 +103,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	key := keyAdapter{ak}
 	q.WithLinkVerifier(key)
+	rv.WithLinkVerifier(key)
 	home, _ := os.UserHomeDir()
 	sender := ghsync.New(repo, sopts...)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key)
