@@ -2,6 +2,7 @@ package wire
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -64,6 +65,32 @@ func TestLocate(t *testing.T) {
 	t.Setenv("PATH", "")
 	if p, err := Locate(ctx, out); err == nil || p.Cross {
 		t.Errorf("Locate(no git) = %+v, %v", p, err)
+	}
+}
+
+// What the way in says when it fails (design.md 8.5 の「失敗したとき」).
+func TestEnterErrorWords(t *testing.T) {
+	r := gitfixture.New(t)
+	cs, err := OpenCross(ctx, filepath.Dir(r.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		migrating bool
+		err       error
+		want      string
+	}{
+		{true, &store.MigrateError{Reached: 4, Step: 5, Backup: "yugao-v4-x.db", Err: errors.New("boom")},
+			"api を移せませんでした: 移行 5 で失敗しました (boom)。版 4 まで移しています。移す前の写しは backups/yugao-v4-x.db です"},
+		{true, store.ErrBusy, "api はほかの yugao が使っています。しばらくしてからもう一度"},
+		{true, store.ErrVersionChanged, "api の版が変わりました。何も変えていません"},
+		{true, fmt.Errorf("%w: %w", store.ErrBackup, errors.New("disk full")), "api を移せませんでした: 写しを作れません (disk full)。何も変えていません"},
+		{false, store.ErrNoData, "api を開けませんでした: データがありません (作りません)"},
+		{false, ErrOtherCommonDir, "api を開けませんでした: " + ErrOtherCommonDir.Error()},
+	} {
+		if got := cs.EnterError("api", tc.migrating, tc.err); got != tc.want {
+			t.Errorf("EnterError(%v) = %q, want %q", tc.err, got, tc.want)
+		}
 	}
 }
 
