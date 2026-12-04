@@ -159,6 +159,8 @@ func TestFixSubjectControlChars(t *testing.T) {
 		}
 	}
 	check("overview")
+	// The trailer that is not a thread id is a warning on the status line (quoted).
+	r.waitFor("⚠")
 	r.key("d", "]", "[", "F")
 	r.waitFor("範囲: [修正コミット")
 	r.key("n")
