@@ -58,7 +58,7 @@ type options struct {
 }
 
 // WithCommonDir refuses, before any store is opened, a repository whose common directory
-// git finds is not common (its real path): the .git the cross-repo view read, not one a
+// git finds (its real path) is not common, compared as it is: the .git the cross-repo view read, not one a
 // sandbox points elsewhere with .git/commondir, nor the repository above once .git is
 // taken away (design.md 8.4).
 func WithCommonDir(common string) Option {
@@ -107,11 +107,11 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	if err != nil {
 		return nil, err
 	}
-	if o.common != "" {
-		want, err := filepath.EvalSymlinks(o.common)
-		if err != nil || want != repo.CommonDir() {
-			return nil, ErrOtherCommonDir
-		}
+	// Compared as it is, not resolved: a .git made a link to another repository's between
+	// the check and git resolves to that one, and is refused; one made a link after git is
+	// refused by the store's own Lstat of the common directory.
+	if o.common != "" && o.common != repo.CommonDir() {
+		return nil, ErrOtherCommonDir
 	}
 	var st *store.Store
 	switch {

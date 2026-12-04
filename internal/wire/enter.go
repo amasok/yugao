@@ -72,19 +72,18 @@ func (c *CrossServices) ConfigFile() string {
 	return filepath.Join(c.folder.ConfigDir(), workspace.FoldersFile)
 }
 
-// Repo is the registered repository name to go into: its folder and the real path of its
-// .git, after checking them again as the cross-repo view does (design.md 4 章: not a
-// link, the user's, .git a folder without commondir). It runs no git.
+// Repo is the registered repository name to go into: its folder and its .git, after
+// checking them again as the cross-repo view does (design.md 4 章: not a link, the
+// user's, .git a folder without commondir). It runs no git. The .git is not resolved: the
+// folder is a real path and the name one element, so it is the real path of the .git
+// checked; a .git made a link afterwards resolves elsewhere and is refused
+// (WithCommonDir).
 func (c *CrossServices) Repo(name string) (dir, common string, err error) {
 	if err := c.folder.CheckRepo(name); err != nil {
 		return "", "", err
 	}
 	dir = c.folder.RepoDir(name)
-	common, err = filepath.EvalSymlinks(filepath.Join(dir, ".git"))
-	if err != nil {
-		return "", "", err
-	}
-	return dir, common, nil
+	return dir, filepath.Join(dir, ".git"), nil
 }
 
 // Stamp is the size and time of the registered repository name's yugao.db and -wal, by

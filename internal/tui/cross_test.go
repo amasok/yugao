@@ -299,6 +299,62 @@ func TestCrossDoesNotGoIntoAStoreThatChanged(t *testing.T) {
 	r.waitFor("enter で移して開けます")
 }
 
+// esc on the list waits for a write running (StartFromPR, LinkPR, a close, …) as for a
+// sync: the screen is not closed under it (design.md 8.4).
+func TestCrossEscWaitsForAWrite(t *testing.T) {
+	cf := newCrossFolder(t)
+	c := readyCross(t, cf)
+	crossPress(c, "home", "enter")
+	if c.inner == nil {
+		t.Fatal("did not go in")
+	}
+	crossPress(c, "esc") // the overview to the list
+	release := make(chan struct{})
+	write := c.inner.write("書きました", func(context.Context) error { <-release; return nil }, nil)
+	crossPress(c, "esc")
+	if c.inner == nil || !c.leaving {
+		t.Fatalf("esc went back with a write running (inner %v, leaving %v)", c.inner != nil, c.leaving)
+	}
+	if !strings.Contains(crossScreen(c), "書き込みが終わるのを待っています") {
+		t.Errorf("no word about waiting:\n%s", crossScreen(c))
+	}
+	close(release)
+	_, cmd := c.Update(innerMsg{gen: c.gen, msg: write()})
+	if c.inner != nil {
+		t.Error("did not go back once the write ended")
+	}
+	pump(c, cmd, 2*time.Second)
+	if !strings.Contains(crossScreen(c), "yugao ─ 横断") {
+		t.Errorf("not the view:\n%s", crossScreen(c))
+	}
+}
+
+// Going in that fails reads every repository again: the readings stopped for it are not
+// left as 読んでいます….
+func TestCrossFailedEnterReadsAgain(t *testing.T) {
+	cf := newCrossFolder(t)
+	cf.register(t, "repo", "web")
+	c := NewCross(context.Background(), cf.options())
+	c.opt.Poll = -1
+	t.Cleanup(c.Close)
+	pump(c, c.loadReg(), 5*time.Second)
+	// web's reading was stopped by going into repo, whose store is gone meanwhile.
+	delete(c.repos, "web")
+	if err := os.RemoveAll(filepath.Join(cf.f.repo.Dir, ".git", "yugao")); err != nil {
+		t.Fatal(err)
+	}
+	_, cmd := c.Update(keyMsg("home"))
+	pump(c, cmd, time.Second)
+	_, cmd = c.Update(keyMsg("enter"))
+	pump(c, cmd, 5*time.Second)
+	if c.inner != nil {
+		t.Fatal("went into a repository without a store")
+	}
+	if _, ok := c.repos["web"]; !ok {
+		t.Errorf("web was not read again:\n%s", crossScreen(c))
+	}
+}
+
 func listDir(t *testing.T, dir string) string {
 	t.Helper()
 	var out []string

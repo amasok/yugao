@@ -92,6 +92,24 @@ func TestOpenWithCommonDirAndWithoutMigrate(t *testing.T) {
 	if _, err := Open(ctx, child, WithCommonDir(other)); !errors.Is(err, ErrOtherCommonDir) {
 		t.Errorf("Open(other common) = %v", err)
 	}
+	// .git made a link to another repository's .git after it was checked (Repo gives it
+	// unresolved): git resolves the link, and the other repository's store is not opened.
+	if err := os.Rename(filepath.Join(child, ".git"), filepath.Join(child, "git.real")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, filepath.Join(child, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(ctx, child, WithCommonDir(filepath.Join(child, ".git")), WithoutMigrate()); !errors.Is(err, ErrOtherCommonDir) {
+		t.Errorf("Open(.git made a link) = %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(other, "yugao")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the other repository got .git/yugao: %v", err)
+	}
+	os.Remove(filepath.Join(child, ".git"))
+	if err := os.Rename(filepath.Join(child, "git.real"), filepath.Join(child, ".git")); err != nil {
+		t.Fatal(err)
+	}
 	// .git taken away after it was read: git finds the repository above, which is refused
 	// and gets no store.
 	if err := os.RemoveAll(filepath.Join(child, ".git")); err != nil {

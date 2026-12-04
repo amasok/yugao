@@ -127,7 +127,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 	if len(c.reg.Repos) == 0 && c.reg.Refused == "" {
 		add("  このフォルダには、まだ登録したリポジトリがありません。", nil)
 		add("  a で、このフォルダの直下のリポジトリから選んで登録します。", nil)
-		add("  登録はこの PC の設定 ("+c.opt.ConfigFile+") に保存し、フォルダとリポジトリには何も書きません。", nil)
+		add("  登録はこの PC の設定 ("+termsafe.Visible(termsafe.String(c.opt.ConfigFile))+") に保存し、フォルダとリポジトリには何も書きません。", nil)
 		return items, lines
 	}
 

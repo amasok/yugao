@@ -405,6 +405,10 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.closePick {
 			c.pick = nil
 		}
+		if msg.gen != c.gen || c.inner != nil {
+			// Gone into a repository meanwhile: coming back reads the registration again.
+			return c, nil
+		}
 		if msg.err != nil {
 			c.setErr(msg.err)
 		} else {
@@ -509,8 +513,8 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	if msg.err != nil {
 		c.resumeBG()
 		c.status, c.isErr = termsafe.String(msg.err.Error()), true
-		c.enqueue(msg.req.name)
-		return c.startPeeks()
+		// The readings stopped for going in are dropped: every repository is read again.
+		return tea.Batch(c.readAll(), c.othersIfUnread())
 	}
 	c.gen++
 	ictx, cancel := context.WithCancel(c.ctx)
@@ -538,7 +542,16 @@ func (c *CrossModel) leave() tea.Cmd {
 	c.inner, c.innerClose, c.leaving = nil, nil, false
 	c.gen++
 	c.resumeBG()
-	return c.loadReg()
+	return tea.Batch(c.loadReg(), c.othersIfUnread())
+}
+
+// othersIfUnread reads the others' pull requests when their first reading was stopped by
+// going into a repository (the next would be 5 minutes later).
+func (c *CrossModel) othersIfUnread() tea.Cmd {
+	if c.others != nil || c.othErr != "" || c.opt.Auto < 0 {
+		return nil
+	}
+	return c.readOthers(false)
 }
 
 // innerKey gives a key to the screen gone into; esc on its list (with no filter) goes
@@ -556,9 +569,9 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 			in.setStatus("送っています。終わってから戻れます")
 			return nil
 		}
-		if in.syncingNow() {
+		if in.syncingNow() || in.inflight > 0 {
 			c.leaving = true
-			in.setStatus("取り込みが終わるのを待っています")
+			in.setStatus("取り込み・書き込みが終わるのを待っています")
 			return nil
 		}
 		return c.leave()
@@ -570,7 +583,7 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 func (c *CrossModel) forward(msg tea.Msg) tea.Cmd {
 	_, cmd := c.inner.Update(msg)
 	cmd = c.wrap(c.gen, cmd)
-	if c.leaving && !c.inner.syncingNow() && !c.inner.sendingNow() {
+	if c.leaving && !c.inner.syncingNow() && !c.inner.sendingNow() && c.inner.inflight == 0 {
 		return tea.Batch(cmd, c.leave())
 	}
 	return cmd

@@ -593,12 +593,12 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return m.send(), true
 		}
 		id, p := ov.ID, m.opt.Publish
-		return func() tea.Msg {
+		return m.track(func() tea.Msg {
 			if err := p.Retry(m.ctx, me, id); err != nil {
 				return doneMsg{err: err}
 			}
 			return doneMsg{status: "もう一度送ります…", then: func(m *Model) tea.Cmd { return m.send() }}
-		}, true
+		}), true
 	case "x":
 		if !m.stuck() {
 			return nil, false
