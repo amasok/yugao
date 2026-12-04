@@ -11,7 +11,7 @@ import (
 )
 
 // Others is GitHub's state of the open pull requests of several repositories, for the
-// cross-repo view (openspec/changes/cross-repo-view design.md 6.2): OthersPRs (the
+// cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md 6.2): OthersPRs (the
 // repositories' lists, aliased r0 …) and OthersSearch (the searches of the viewer's and
 // the teams' review requests) answer from it, and Viewer when nothing else answers it.
 //

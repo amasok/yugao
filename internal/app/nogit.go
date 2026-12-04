@@ -9,7 +9,7 @@ import (
 )
 
 // ErrNoGit is what NoGit answers: the cross-repo view runs no git in the repositories it
-// syncs (openspec/changes/cross-repo-view design.md 5.4: a sandbox can write their
+// syncs (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.4: a sandbox can write their
 // .git/config, which decides what git runs on the host).
 var ErrNoGit = errors.New("横断の画面では git を動かしません")
 

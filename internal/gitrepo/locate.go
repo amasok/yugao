@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Location is where a folder is (openspec/changes/cross-repo-view design.md 2 章):
+// Location is where a folder is (openspec/changes/archive/2026-12-05-cross-repo-view design.md 2 章):
 // outside any repository, or in one whose common directory and working tree's root are
 // known.
 type Location struct {

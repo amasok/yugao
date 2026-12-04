@@ -19,7 +19,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The cross-repo view of a folder (openspec/changes/cross-repo-view design.md 7 章, 10 章):
+// The cross-repo view of a folder (openspec/changes/archive/2026-12-05-cross-repo-view design.md 7 章, 10 章):
 // its registration in the host's settings (workspace), the registered repositories'
 // stores opened only to read for the rows (store.OpenReadOnly), opened to write without
 // making or migrating them for the sync of the user's own pull requests

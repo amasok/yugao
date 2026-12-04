@@ -15,7 +15,7 @@ import (
 )
 
 // The stores the cross-repo view opens without making them
-// (openspec/changes/cross-repo-view design.md 5.1-5.3, 8.5).
+// (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.1-5.3, 8.5).
 
 var bg = context.Background()
 

@@ -67,7 +67,7 @@ type BackoffError struct {
 
 // ErrRepoMismatch is a change whose repository (the store's repo_meta) is not the one it
 // was expected to be (the cross-repo view's registered owner/name): nothing is read or
-// written for it (openspec/changes/cross-repo-view design.md 5.4 の 5).
+// written for it (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.4 の 5).
 var ErrRepoMismatch = errors.New("GitHub の名前が登録と違います")
 
 func (e *BackoffError) Error() string {
@@ -182,7 +182,7 @@ type SyncOptions struct {
 	// Force: read even soon after another sync (the TUI's, after its replies were sent:
 	// design.md 6.4). An agent's sync is not forced.
 	Force bool
-	// NoPlace: run no git (the cross-repo view, openspec/changes/cross-repo-view design.md
+	// NoPlace: run no git (the cross-repo view, openspec/changes/archive/2026-12-05-cross-repo-view design.md
 	// 5.4). The threads whose position on the change's head needs git keep the position
 	// and mark stored (a new one gets none, marked as changed locally).
 	NoPlace bool

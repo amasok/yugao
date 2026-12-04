@@ -1,4 +1,4 @@
-// Package workspace is the cross-repo view's side of the host (openspec/changes/cross-repo-view
+// Package workspace is the cross-repo view's side of the host (openspec/changes/archive/2026-12-05-cross-repo-view
 // design.md 3-4 章): the registration of a folder's repositories in the host's settings
 // (folders.toml, which a sandbox cannot write), and the folders right under the folder,
 // looked at with Lstat only. It runs no git and writes nothing in the folder or the

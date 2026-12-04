@@ -23,7 +23,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// The cross-repo view (openspec/changes/cross-repo-view design.md 8 章, 11 章 の「入る・
+// The cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md 8 章, 11 章 の「入る・
 // 戻る」), on a folder of repositories made by gitfixture.
 
 // crossProbe keeps what the cross-repo view last drew.

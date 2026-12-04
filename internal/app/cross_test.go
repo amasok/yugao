@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The cross-repo view's use case (openspec/changes/cross-repo-view design.md 5.4, 6.3, 7
+// The cross-repo view's use case (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.4, 6.3, 7
 // 章) on fake ports: when GitHub is asked, and in what order the changes are synced.
 
 type moveClock struct {

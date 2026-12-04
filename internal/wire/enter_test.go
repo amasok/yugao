@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// Where `yugao` starts (openspec/changes/cross-repo-view design.md 2 章, 11 章 の「起動」)
+// Where `yugao` starts (openspec/changes/archive/2026-12-05-cross-repo-view design.md 2 章, 11 章 の「起動」)
 // and the way into a registered repository (8.4).
 
 func mkRepo(t *testing.T, dir string) {

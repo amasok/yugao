@@ -3,7 +3,7 @@ package review
 import "time"
 
 // Ask is how the viewer was asked to review another person's pull request
-// (openspec/changes/cross-repo-view design.md 6.1).
+// (openspec/changes/archive/2026-12-05-cross-repo-view design.md 6.1).
 type Ask string
 
 const (

@@ -13,7 +13,7 @@ import (
 )
 
 // ReadOnly is a store opened only to read, for the cross-repo view
-// (openspec/changes/cross-repo-view design.md 5.1). It has no function that writes.
+// (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.1). It has no function that writes.
 type ReadOnly struct {
 	db   *sql.DB
 	conn *sql.Conn // the one connection, its length limit lowered

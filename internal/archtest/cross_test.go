@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// The cross-repo view (openspec/changes/cross-repo-view design.md 10 章): who may read the
+// The cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md 10 章): who may read the
 // registration, open the stores without migrating them, migrate the one the user said yes
 // to, and write from the view; and what the view's building (wire.OpenCross) may not use.
 
