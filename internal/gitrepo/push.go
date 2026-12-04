@@ -187,7 +187,34 @@ func remoteURL(ctx context.Context, dir, url string) error {
 	if _, _, ok := GitHubRepoOf(url); !ok && !localRemotes {
 		return fmt.Errorf("%w: %s", ErrNotTheRepository, clipMsg(redactURL(url)))
 	}
-	return checkRewrites(ctx, dir, url)
+	if err := checkRewrites(ctx, dir, url); err != nil {
+		return err
+	}
+	return checkRemoteAliases(ctx, dir)
+}
+
+// remoteAliasKeys matches the settings of a remote whose name has a "/" or ":" in it, as a
+// URL has: git takes the URL given to push as a remote's name as well, and applies
+// remote.<URL>.* (pushurl among them) to the push. A setting's own name (after the last
+// dot) never has either, so a match is a remote's of such a name.
+const remoteAliasKeys = `^remote\..*[/:].*$`
+
+// checkRemoteAliases refuses a repository with a remote named like a URL (design.md 7.5:
+// a sandboxed agent can write .git/config).
+func checkRemoteAliases(ctx context.Context, dir string) error {
+	if dir == "" {
+		return nil
+	}
+	out, _, err := netGit(ctx, dir, "config", "-z", "--get-regexp", remoteAliasKeys)
+	if err != nil {
+		var re *RemoteError
+		if errors.As(err, &re) && re.exit == 1 && out == "" {
+			return nil // exit status 1: no such remote
+		}
+		return err
+	}
+	key, _, _ := strings.Cut(strings.TrimRight(out, "\x00"), "\n")
+	return fmt.Errorf("%w: git's configuration has a remote named like a URL (%s)", ErrNotTheRepository, clipMsg(redactURL(key)))
 }
 
 // LsRemote is the commit branch points at on the remote at url (`git ls-remote`), and
