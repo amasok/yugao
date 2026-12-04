@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -198,7 +200,10 @@ func LsRemote(ctx context.Context, dir, url, branch string) (oid string, found b
 		return "", false, err
 	}
 	ref := "refs/heads/" + branch
-	out, _, err := netGit(ctx, dir, "ls-remote", "--refs", "--", testTarget(url), ref)
+	// Outside the repository (design.md 7.5): ls-remote needs only the URL, and so reads no
+	// setting of the repository's (a sandboxed agent can write .git/config) — the
+	// confirmation screen runs it before the user saw them.
+	out, _, err := netGit(ctx, "", "ls-remote", "--refs", "--", testTarget(url), ref)
 	if err != nil {
 		return "", false, err
 	}
@@ -219,9 +224,15 @@ func LsRemote(ctx context.Context, dir, url, branch string) (oid string, found b
 // <oid>:refs/heads/<branch>`), never forced: a remote branch with commits that oid does
 // not have refuses it. The remote already at oid is no error. The errors are *PushError,
 // ErrInvalid and ErrNotTheRepository.
-func Push(ctx context.Context, dir, url, oid, branch string) error {
+//
+// pins ("key=value", see PushPins) are given to git as -c, over the repository's settings.
+func Push(ctx context.Context, dir, url, oid, branch string, pins ...string) error {
 	if !validURL(url) || !validOID(oid) || !validRef(branch) {
 		return fmt.Errorf("%w: the push", ErrInvalid)
+	}
+	pinArgs, err := pinArgs(pins)
+	if err != nil {
+		return err
 	}
 	if err := remoteURL(ctx, dir, url); err != nil {
 		return err
@@ -231,7 +242,7 @@ func Push(ctx context.Context, dir, url, oid, branch string) error {
 		return &PushError{Message: "the commit " + oid[:12] + " is not in the repository"}
 	}
 	ref := "refs/heads/" + branch
-	out, errOut, err := netGit(ctx, dir, "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", testTarget(url), oid+":"+ref)
+	out, errOut, err := netGit(ctx, dir, append(pinArgs, "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", testTarget(url), oid+":"+ref)...)
 	if err == nil {
 		return nil
 	}
@@ -259,16 +270,20 @@ func Push(ctx context.Context, dir, url, oid, branch string) error {
 // sets remote's tracking ref of it to oid, what a push to the remote by its name does (a
 // push to its URL does not). The tracking ref is set first: a commit not here changes
 // nothing.
-func SetUpstream(ctx context.Context, dir, remote, branch, oid string) error {
+func SetUpstream(ctx context.Context, dir, remote, branch, oid string, pins ...string) error {
 	if !validRef(remote) || !validRef(branch) || !validOID(oid) {
 		return fmt.Errorf("%w: the upstream", ErrInvalid)
+	}
+	pa, err := pinArgs(pins)
+	if err != nil {
+		return err
 	}
 	for _, args := range [][]string{
 		{"update-ref", "-m", "yugao: push", "--", "refs/remotes/" + remote + "/" + branch, oid},
 		{"config", "--", "branch." + branch + ".remote", remote},
 		{"config", "--", "branch." + branch + ".merge", "refs/heads/" + branch},
 	} {
-		if _, _, err := netGit(ctx, dir, args...); err != nil {
+		if _, _, err := netGit(ctx, dir, append(slices.Clone(pa), args...)...); err != nil {
 			return err
 		}
 	}
@@ -383,16 +398,28 @@ func netGit(ctx context.Context, dir string, args ...string) (stdout, stderr str
 		ctx, cancel = context.WithTimeout(ctx, netGitTimeout)
 		defer cancel()
 	}
+	env := netEnv()
+	if dir == "" {
+		// No repository: an empty folder of its own, above which git looks for none.
+		tmp, err := os.MkdirTemp("", "yugao-git-")
+		if err != nil {
+			return "", "", err
+		}
+		defer os.RemoveAll(tmp)
+		dir = tmp
+		env = append(env, "GIT_CEILING_DIRECTORIES="+filepath.Dir(tmp))
+	}
 	c := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	c.Env = netEnv()
+	c.Env = env
 	detach(c)
 	out := &capped{max: maxNetStdout}
 	errOut := &capped{max: maxNetStderr}
 	c.Stdout, c.Stderr = out, errOut
 	c.WaitDelay = time.Second
 	runErr := c.Run()
+	name := subcommand(args)
 	if out.over {
-		return "", "", &RemoteError{Message: fmt.Sprintf("git %s printed more than %d bytes", args[0], maxNetStdout)}
+		return "", "", &RemoteError{Message: fmt.Sprintf("git %s printed more than %d bytes", name, maxNetStdout)}
 	}
 	if runErr != nil {
 		msg := oneLine(errOut.buf.String())
@@ -407,10 +434,75 @@ func netGit(ctx context.Context, dir string, args ...string) (stdout, stderr str
 		case msg == "":
 			msg = runErr.Error()
 		}
-		e.Message = clipMsg("git " + args[0] + ": " + msg)
+		e.Message = clipMsg("git " + name + ": " + msg)
 		return out.buf.String(), errOut.buf.String(), e
 	}
 	return out.buf.String(), errOut.buf.String(), nil
+}
+
+// subcommand is git's command in args, after the -c pins.
+func subcommand(args []string) string {
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-c" {
+			i++
+			continue
+		}
+		return args[i]
+	}
+	return ""
+}
+
+// pinnedKeys are the settings of one value that PushPins pins (lowercase, as git config
+// lists them). Settings of many values (credential.helper, url.*.insteadOf) cannot be
+// pinned with -c: what runs on push is read again right before instead.
+var pinnedKeys = map[string]bool{
+	"core.sshcommand": true, "core.askpass": true, "core.hookspath": true,
+	"http.proxy": true, "http.sslcainfo": true, "http.sslcapath": true, "http.sslcert": true, "http.sslkey": true,
+	"http.sslverify": true, "push.gpgsign": true, "gpg.program": true, "gpg.format": true,
+	"gpg.ssh.program": true, "gpg.openpgp.program": true, "gpg.x509.program": true, "ssh.variant": true,
+	"protocol.allow": true,
+}
+
+// PushPins are the settings of one value among runs (what runs on push, as approved:
+// read again and found the same), as "key=value", to give git push and the upstream's
+// commands with -c: a setting written to the repository after they were read does not
+// win over the command line (design.md 7.5). core.hooksPath is always pinned, to the
+// hooks folder git uses here when the repository sets none.
+func (r *Repo) PushPins(ctx context.Context, runs []outbox.PushRun) ([]string, error) {
+	count := map[string]int{}
+	for _, x := range runs {
+		if x.Kind == outbox.RunConfig {
+			count[strings.ToLower(x.Name)]++
+		}
+	}
+	var pins []string
+	for _, x := range runs {
+		k := strings.ToLower(x.Name)
+		if x.Kind == outbox.RunConfig && pinnedKeys[k] && count[k] == 1 {
+			pins = append(pins, k+"="+x.Value)
+		}
+	}
+	if count["core.hookspath"] == 0 {
+		out, err := run(ctx, r.dir, maxOutput, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
+		if err != nil {
+			return nil, err
+		}
+		pins = append(pins, "core.hookspath="+strings.TrimRight(string(out), "\r\n"))
+	}
+	return pins, nil
+}
+
+// pinArgs are pins as git's -c arguments.
+func pinArgs(pins []string) ([]string, error) {
+	var args []string
+	for _, p := range pins {
+		k, _, ok := strings.Cut(p, "=")
+		if !ok || !pinnedKeys[k] {
+			return nil, fmt.Errorf("%w: a setting to pin (%s)", ErrInvalid, termsafe.String(k))
+		}
+		args = append(args, "-c", p)
+	}
+	return args, nil
 }
 
 // unreachableWords are what git, curl and ssh say when the remote cannot be reached, as

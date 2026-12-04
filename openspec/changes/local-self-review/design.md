@@ -479,6 +479,10 @@ push_runs (7.5 の一覧の digest)
    - 一覧を名前で並べた JSON の SHA-256 を `push_runs` として指紋に入れる (値は隠すものも含めて全部)。承認したあとにフックの中身や設定が変われば、指紋が違って `held` (「push のときに動くもの」)。
    - 出す値は termsafe (`Visible`) を通し、1 つ 200 字まで、200 件まで (それより多ければ「ほか n 件」)。ホームは `~` で出す。
 4. 利用者の環境変数 (`GIT_SSH_COMMAND` など) はホストのもので sandbox から変えられないので、一覧には入れない (送るときの git の環境変数は今のまま絞る)。
+5. `git ls-remote` は URL だけで足りるので、リポジトリの外の空の一時フォルダ (`GIT_CEILING_DIRECTORIES` で上を探さない) で動かし、リポジトリの設定を読まない。
+6. `git push` と upstream の設定 (`update-ref`・`config`) の直前に一覧を読み直して比べ、同じなら、値が 1 つの設定 (`core.sshcommand`・`core.askpass`・`core.hookspath`・`http.proxy`・`http.ssl*`・`push.gpgsign`・`gpg.*.program`・`ssh.variant`・`protocol.allow` など) を、そのときの値で `-c <キー>=<値>` にして付ける。`core.hooksPath` は、設定がなければ `git rev-parse --git-path hooks` の先で固定する。値が複数になる設定 (`credential.helper`・`url.*.insteadOf`) は固定せず、読み直しに任せる。
+7. 承認を捨てたとき (`x`・承認し直し) と、PR の作成が済んだときは、承認の id を鍵の隣の `revoked-approvals` (0600、鍵と同じ確かめ) に足す。送る前に、署名のあとでここを見て、あれば `held` (「この承認は捨てたか済んだものなので送りません」)。
+8. 確認の画面では、設定の名前・値・決めているファイルに入った URL の `user:password@` を `***@` にして出す。
 
 ## 8. 上限と信用できない入力
 

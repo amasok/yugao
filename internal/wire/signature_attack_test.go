@@ -136,7 +136,6 @@ func TestAttackSignatureReplayedToNewApproval(t *testing.T) {
 // What the user discarded, or what is held, is not brought back by writing its state.
 // (The state is not in what is signed: this tells what that allows.)
 func TestAttackStateRewriteOfDiscardedApproval(t *testing.T) {
-	t.Skip("BUG (medium): state is not signed, so an agent that writes the store turns a discarded (or held) signed approval back to pending and it is sent")
 	f := newPubFixture(t)
 	f.approve(t)
 	f.pulls.SetViewer("U_other", "other")
@@ -334,7 +333,6 @@ func TestAttackHeldAfterPushRunsChange(t *testing.T) {
 // A secret in a git setting is not shown on the confirmation screen, in the name of the
 // setting either (url.<base>.insteadOf has the URL in its name).
 func TestAttackNoSecretOnTheScreen(t *testing.T) {
-	t.Skip("BUG (medium): the name of url.<base>.insteadOf / credential.<url>.helper and the value of url.*.pushInsteadOf are shown whole, with the user:token@ of their URLs")
 	f := newPubFixture(t)
 	f.repo.Git("config", "http.extraHeader", "Authorization: basic SECRETHEADER")
 	f.repo.Git("config", "url.https://user:SECRETNAME@example.com/.insteadOf", "https://example.org/")

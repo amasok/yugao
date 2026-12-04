@@ -182,10 +182,11 @@ func (s *Sender) Push(ctx context.Context, p outbox.PushPayload) outbox.Report {
 	if !found || oid != p.OID {
 		// What runs on push is read again right before it (after the remote's round trip):
 		// a hook or setting slipped in since the use case checked it stops the push.
-		if r, moved := s.runsMoved(ctx, p); moved {
+		pins, r, moved := s.runsMoved(ctx, p)
+		if moved {
 			return r
 		}
-		if err := s.repo.Push(ctx, p.PushURL, p.OID, p.Branch); err != nil {
+		if err := s.repo.Push(ctx, p.PushURL, p.OID, p.Branch, pins...); err != nil {
 			var pe *gitrepo.PushError
 			if errors.As(err, &pe) && pe.Rejected {
 				return outbox.Report{Outcome: outbox.Refused, Message: clip(rejectedHelp + " (" + pe.Message + ")")}
@@ -203,25 +204,31 @@ func (s *Sender) Push(ctx context.Context, p outbox.PushPayload) outbox.Report {
 	r := outbox.Report{Outcome: outbox.Sent}
 	if p.Remote != "" {
 		// update-ref runs the reference-transaction hook: the same check first.
-		if _, moved := s.runsMoved(ctx, p); moved {
+		if pins, _, moved := s.runsMoved(ctx, p); moved {
 			r.Result.Warning = "push のときに動くものが変わったので、手元のブランチの upstream は設定しませんでした"
-		} else if err := s.repo.SetUpstream(ctx, p.Remote, p.Branch, p.OID); err != nil {
+		} else if err := s.repo.SetUpstream(ctx, p.Remote, p.Branch, p.OID, pins...); err != nil {
 			r.Result.Warning = clip("手元のブランチの upstream を設定できませんでした: " + err.Error())
 		}
 	}
 	return r
 }
 
-// runsMoved reports whether what runs on push differs from what p's approval saw: held.
-func (s *Sender) runsMoved(ctx context.Context, p outbox.PushPayload) (outbox.Report, bool) {
+// runsMoved reports whether what runs on push differs from what p's approval saw (held).
+// When it does not, pins are the approved settings of one value, to give git with -c so
+// that one written to the repository from now on does not win (design.md 7.5).
+func (s *Sender) runsMoved(ctx context.Context, p outbox.PushPayload) ([]string, outbox.Report, bool) {
 	runs, err := s.repo.PushRuns(ctx, p.Remote)
 	if err != nil {
-		return outbox.Report{Outcome: outbox.Moved, Message: clip("push のときに動くものを読めません: " + err.Error())}, true
+		return nil, outbox.Report{Outcome: outbox.Moved, Message: clip("push のときに動くものを読めません: " + err.Error())}, true
 	}
 	if outbox.PushRunsDigest(runs) != p.PushRuns {
-		return outbox.Report{Outcome: outbox.Moved, Message: "承認したあとに内容が変わりました: push のときに動くもの"}, true
+		return nil, outbox.Report{Outcome: outbox.Moved, Message: "承認したあとに内容が変わりました: push のときに動くもの"}, true
 	}
-	return outbox.Report{}, false
+	pins, err := s.repo.PushPins(ctx, runs)
+	if err != nil {
+		return nil, outbox.Report{Outcome: outbox.Moved, Message: clip("push のときに動くものを読めません: " + err.Error())}, true
+	}
+	return pins, outbox.Report{}, false
 }
 
 // gitReport is a failure of git as an outcome: not reaching the remote is not counted; a

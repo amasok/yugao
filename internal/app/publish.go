@@ -49,7 +49,15 @@ type PublishGit interface {
 type Signer interface {
 	Sign(msg []byte) (string, error)
 	Verify(msg []byte, sig string) (bool, error)
+	// Revoke records, where only the host writes, that an approval is not to be sent
+	// again (discarded or done): the store's states can be written from a sandbox.
+	Revoke(approvalID string) error
+	Revoked(approvalID string) (bool, error)
 }
+
+// ErrRevoked is why an operation of an approval that was discarded or done is held when
+// it is found to be sent again.
+var ErrRevoked = errors.New("この承認は捨てたか済んだものなので送りません。確認の画面で承認し直してください")
 
 // SendLock keeps sending to one process at a time (the store's send lock). It returns
 // ErrSendBusy when another holds it.
@@ -425,6 +433,10 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 		}
 		for _, o := range s.all {
 			if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
+				// Revoked first: should the transaction fail, the approval is held, not sent.
+				if err := p.signer.Revoke(o.ApprovalID); err != nil {
+					return err
+				}
 				if err := o.Discard(now); err != nil {
 					return err
 				}
@@ -535,6 +547,9 @@ func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string)
 			for _, o := range s.byApprov[st.ApprovalID] {
 				if o.State.Finished() || o.State == outbox.Sending {
 					continue
+				}
+				if err := p.signer.Revoke(o.ApprovalID); err != nil {
+					return err
 				}
 				if err := o.Discard(now); err != nil {
 					return err
@@ -659,6 +674,15 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 		}
 	}
+	// A signed approval the user discarded (or that was done), brought back by writing its
+	// state in the store, is not sent.
+	if revoked, err := p.signer.Revoked(o.ApprovalID); err != nil || revoked {
+		msg := ErrRevoked.Error()
+		if err != nil {
+			msg = termsafe.String(err.Error())
+		}
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
+	}
 
 	// A create that may have been made is looked for before anything else: a pull request
 	// yugao made is never lost, even when what was approved changed since.
@@ -766,6 +790,9 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 	if o.State == outbox.Done {
 		res.Sent++
 		if o.Kind == outbox.KindCreatePR {
+			// The approval is through: none of it is to be sent again. Failing to note it
+			// leaves only what the store's states guard.
+			_ = p.signer.Revoke(o.ApprovalID)
 			res.PRNumber, res.PRURL = o.Result.Number, termsafe.String(o.Result.URL)
 		}
 		return true, "", nil

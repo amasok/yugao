@@ -109,7 +109,7 @@ func (k *Key) checkPlace() error {
 			if err != nil {
 				continue
 			}
-			for _, pp := range []string{p, realPath(filepath.Dir(p))} {
+			for _, pp := range []string{p, realPath(p)} {
 				if within(pp, ad) {
 					return fmt.Errorf("承認の鍵 (%s) がリポジトリの中にあるので使いません。XDG_CONFIG_HOME をリポジトリの外にしてください", k.path)
 				}
@@ -119,11 +119,106 @@ func (k *Key) checkPlace() error {
 	return nil
 }
 
+// realPath is p without symbolic links, as far as it exists: the part not made yet is
+// joined to the real path of the folder above it that is.
 func realPath(p string) string {
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return r
+	rest := ""
+	for q := p; ; {
+		if r, err := filepath.EvalSymlinks(q); err == nil {
+			return filepath.Join(r, rest)
+		}
+		parent := filepath.Dir(q)
+		if parent == q {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(q), rest)
+		q = parent
 	}
-	return p
+}
+
+// RevokedFile is the list of the approvals that may no longer be sent (discarded, or
+// done), next to the key: the store's state of an operation can be written by a sandboxed
+// agent, this list cannot.
+const RevokedFile = "revoked-approvals"
+
+// maxRevoked bounds the list read (an id and a newline each: some 100,000 approvals).
+const maxRevoked = 4 << 20
+
+// Revoke adds approval id to the list of those not to send again.
+func (k *Key) Revoke(id string) error {
+	if !validID(id) {
+		return fmt.Errorf("承認の id の形ではありません")
+	}
+	if err := k.checkPlace(); err != nil {
+		return err
+	}
+	if _, err := k.load(true); err != nil {
+		return err // the folder is checked and made with the key
+	}
+	path := filepath.Join(filepath.Dir(k.path), RevokedFile)
+	if fi, err := os.Lstat(path); err == nil {
+		if err := checkFile(path, fi); err != nil {
+			return err
+		}
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY|noFollow, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(id + "\n")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+// Revoked reports whether approval id was revoked.
+func (k *Key) Revoked(id string) (bool, error) {
+	if err := k.checkPlace(); err != nil {
+		return false, err
+	}
+	path := filepath.Join(filepath.Dir(k.path), RevokedFile)
+	fi, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := checkFile(path, fi); err != nil {
+		return false, err
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxRevoked+1))
+	if err != nil {
+		return false, err
+	}
+	if len(b) > maxRevoked {
+		return false, fmt.Errorf("%s が大きすぎます", path)
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if line == id {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// validID: an approval's id (apv_ and letters, digits).
+func validID(id string) bool {
+	if !strings.HasPrefix(id, "apv_") || len(id) > 64 || len(id) <= 4 {
+		return false
+	}
+	for _, c := range id[4:] {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 func within(p, dir string) bool {

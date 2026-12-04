@@ -105,7 +105,7 @@ func TestAttackPlaces(t *testing.T) {
 		// the (unresolved) path is compared with the repository's real one.
 		t.Run("folder not made yet", func(t *testing.T) {
 			if _, err := New(filepath.Join(repo, "cfg2", "deeper", FileName), alias).Sign([]byte("m")); err == nil {
-				t.Skip("BUG (low): a key folder that is not made yet, under a repository named through a link (/var -> /private/var on macOS), is taken for outside it")
+				t.Error("signed with a key whose folder, not made yet, is in the repository named through a link")
 			}
 		})
 	})

@@ -73,13 +73,13 @@ func (r *Repo) LsRemote(ctx context.Context, url, branch string) (string, bool, 
 
 // Push sends commit oid to branch at url, never forced (see the package function). Only
 // the sender (internal/ghsync) calls it, for an approved operation (archtest).
-func (r *Repo) Push(ctx context.Context, url, oid, branch string) error {
-	return Push(ctx, r.dir, url, oid, branch)
+func (r *Repo) Push(ctx context.Context, url, oid, branch string, pins ...string) error {
+	return Push(ctx, r.dir, url, oid, branch, pins...)
 }
 
 // SetUpstream makes branch track remote's (see the package function).
-func (r *Repo) SetUpstream(ctx context.Context, remote, branch, oid string) error {
-	return SetUpstream(ctx, r.dir, remote, branch, oid)
+func (r *Repo) SetUpstream(ctx context.Context, remote, branch, oid string, pins ...string) error {
+	return SetUpstream(ctx, r.dir, remote, branch, oid, pins...)
 }
 
 // The tests of other packages push to a bare repository in a temporary folder while the

@@ -218,6 +218,36 @@ func TestPublishLookNeverComplete(t *testing.T) {
 	}
 }
 
+// A done approval written back to pending (without the look) makes no second pull
+// request: the host noted it as done.
+func TestSandboxDoneApprovalRewritten(t *testing.T) {
+	f := newPubFixture(t)
+	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
+		t.Fatal(err)
+	}
+	if r := f.send(t); r.PRNumber != 1 {
+		t.Fatalf("send = %+v", r)
+	}
+	db, err := sql.Open("sqlite", "file:"+f.s.store.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`UPDATE outbox SET state = 'pending', verify = 0, first_sent_at = NULL WHERE kind = 'create_pr'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE changes SET state = 'open', pr_number = NULL, pr_node_id = NULL, pr_url = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	f.send(t)
+	if n := creates(f); n != 1 {
+		t.Errorf("creates = %d", n)
+	}
+	if _, msgs := f.held(t); !strings.Contains(msgs, "捨てたか済んだ") {
+		t.Errorf("messages: %s", msgs)
+	}
+}
+
 // A setting that may hold a secret is listed, its value hidden.
 func TestSandboxSecretHidden(t *testing.T) {
 	f := newPubFixture(t)

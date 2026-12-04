@@ -2,6 +2,7 @@ package readmodel
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -73,9 +74,9 @@ func FromPushRuns(runs []outbox.PushRun, home string) ([]PushRun, int) {
 		if i == MaxPushRuns {
 			return out, len(runs) - MaxPushRuns
 		}
-		p := PushRun{Kind: r.Kind, Name: clipRunes(termsafe.Visible(tilde(r.Name, home)), MaxPushRunText),
-			Value: clipRunes(termsafe.Visible(r.Value), MaxPushRunText), Scope: termsafe.Visible(r.Scope),
-			Origin: clipRunes(termsafe.Visible(tilde(r.Origin, home)), MaxPushRunText), InRepo: r.InRepo}
+		p := PushRun{Kind: r.Kind, Name: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Name, home))), MaxPushRunText),
+			Value: clipRunes(termsafe.Visible(noUserinfo(r.Value)), MaxPushRunText), Scope: termsafe.Visible(r.Scope),
+			Origin: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo}
 		if r.Kind == outbox.RunConfig && secretKey(r.Name) {
 			p.Value, p.Hidden = "", true
 		}
@@ -83,6 +84,13 @@ func FromPushRuns(runs []outbox.PushRun, home string) ([]PushRun, int) {
 	}
 	return out, 0
 }
+
+// userinfoRE is the user (and password or token) of a URL: scheme://user:token@host.
+var userinfoRE = regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]*://)[^/@\s]*@`)
+
+// noUserinfo is s with the user and password of every URL in it hidden (a setting's name
+// has a URL in it: url.<base>.insteadOf, credential.<url>.helper).
+func noUserinfo(s string) string { return userinfoRE.ReplaceAllString(s, "${1}***@") }
 
 func secretKey(k string) bool {
 	k = strings.ToLower(k)
