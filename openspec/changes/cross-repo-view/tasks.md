@@ -11,7 +11,7 @@
 - [x] 1.4 `internal/domain/review` に `BoardGroup` (TUI の `group()` から移す)、`internal/domain/actor` に `OpRegisterRepo`、`internal/readmodel` に `CrossRepo`・`CrossRow`、`internal/app` に `Cross` とポート (7 章)
 - [x] 1.4a `internal/app`・`internal/wire`: 横断の取り込み `Cross.SyncOwn` とポート `Syncers` (design.md 5.4: 書く前の確かめ、`noGit`、`approvalkey.LinkVerifier`、`synced_at` と最後に試した時刻の間隔・30 変更をリポジトリで順に・1 つずつ・期限、休みをほかの人の PR と分け合う)。`app.Sync` に `SyncOptions.NoPlace`・`ExpectRepo`、`BackoffError.Received`、`SyncResult` の `GitHubRate`
 - [x] 1.5 テスト: design.md 11 章の「一覧は読むだけ」「すり替え」「中身を信用しない」「登録」「行」「自分の PR の取り込み」「ほかの人の PR」(app・store・ghsync の層で)
-- [ ] 1.6 本物で確かめる (利用者の了承を得て 1 回): 検索 `review-requested:@me` がチームへの依頼を含むか、`read:org` のないトークンでどうなるか。結果を `docs/requirements.md` の「未確認」に書く
+- [x] 1.6 本物で確かめる (利用者の了承を得て 1 回): 検索 `review-requested:@me` がチームへの依頼を含むか、`read:org` のないトークンでどうなるか。結果を `docs/requirements.md` の「未確認」に書く
 
 ## 2. 画面と出入り (PR 2)
 - [x] 2.1 `cmd/yugao`・`internal/wire`・`internal/gitrepo`: `Locate` による分かれ道と上のリポジトリの扱い (2 章)、`OpenCross` (読むだけの GitHub の client と取り込みの組み立て)、`WithoutMigrate`・`WithCommonDir` (8.4)・`WithMigrateFrom` (8.5)、リポジトリに入るときの組み立てを TUI に渡す

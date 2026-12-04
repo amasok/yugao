@@ -1,6 +1,6 @@
 # ADR 0111: 横断の画面は、ホストに登録したリポジトリの store を読んで一覧にし、書くのは自分の PR の取り込みと確かめた移行だけ
 
-- 状態: 採用 (Issue #15。design.md 13 章の決めることは利用者が答えた。検索 `review-requested:@me` がチームへの依頼を含むかと、`read:org` のないトークンでの動きは、本物の GitHub ではまだ確かめていない。`docs/requirements.md` の「未確認」)
+- 状態: 採用 (Issue #15。design.md 13 章の決めることは利用者が答えた。本物の GitHub で検索が受け付けられることは確かめたが、`review-requested:@me` が実際のチームへの依頼を含むかと、`read:org` のないトークンでの動きは確かめていない。`docs/requirements.md` の「未確認」)
 - 日付: 2026-12-05
 - 関係: [ADR 0100](0100-local-first-approval-gate.md)・[0106](0106-local-store.md)・[0110](0110-fast-forward-without-repo-commands.md)、design (`openspec/changes/cross-repo-view/design.md`)
 

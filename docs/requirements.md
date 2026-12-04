@@ -152,7 +152,10 @@
 - `mergePullRequest` の断り方。承認のあとに GitHub のブランチが進んだときは、yugao が送る前の読み直しで止めて `保留` にすることを本物で確かめた。GitHub 自身が `expectedHeadOid` で断る動きは、本物では通していない。
 - 返信の mutation (`addPullRequestReviewThreadReply`・`addComment`・`resolveReviewThread`・`requestReviews`) の断り方。スレッドが消えた・ロックされた・返信できなくなったときに GitHub が返すエラーの形と、「既に解決している」の返り方 (段 3 の本物の確認で確かめる)。今は、返信できない (`viewerCanReply` が偽) と分かるものを `failed` にし、ほかは第 1 段階と同じ分け方にしている。
 - レビューの再依頼 (`requestReviews`) を本物で送ること (確かめたリポジトリに viewer のほかにレビューする人がいなかった)。
-- 横断の画面のほかの人の PR の分け方 (#15)。検索 `review-requested:@me` が viewer の入っているチームへの依頼を含めて返すか、`user-review-requested:@me` が直接の依頼だけを返すか、`user:<owner>` が org でも効くか、`read:org` のないトークンでチームの判定がどうなるか (失敗するか、黙って直接の依頼だけを返すか)。本物の GitHub ではまだ確かめていない。今は、検索が失敗したときはチームの依頼のある PR を「指定なし」に `チーム?` の印で出す。
+- 横断の画面のほかの人の PR の分け方 (#15)。本物の GitHub で読むだけの検索を試した (2026-12-05、`read:org` を含むトークン): `is:pr is:open review-requested:@me`・`user-review-requested:@me`・`team-review-requested:@me` は、どれもエラーにならずに受け付けられた。ただし、そのとき頼まれているレビューが 0 件だったので、次は確かめられていない。
+  - チームへの依頼が実際にあるとき、`review-requested:@me` に入るか (GitHub の文書では、`review-requested` は自分の入っているチームへの依頼を含み、`user-review-requested` は直接の依頼だけ、とされている)。
+  - `read:org` のないトークンで、チームの判定がどうなるか (失敗するか、黙って直接の依頼だけを返すか)。
+  - 今は、検索が失敗したときは、チームの依頼のある PR を「指定なし」に `チーム?` の印で出す。
 - GitHub の「1 人が持てる pending review は 1 つ」の制約で、ユーザーがブラウザで作った pending review があるときの、レビューの作成の失敗の形 (第 3 段階で確かめる)。
 
 第 2 段階の機能のうち、返信・PR へのコメント・viewer が立てたスレッドの解決・照合 (GitHub に届いたあと、手元に記録する前に止まった状態から送り直しても、二重に付かない)・早送り・squash の merge は、本物の GitHub で設計どおりに動くことを確かめた (2026-12-04)。
