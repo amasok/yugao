@@ -182,6 +182,32 @@ func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt
 	return s.syncPR(ctx, by, id)
 }
 
+// LinkedPR is the pull request change changeID is linked to, when the link's signature
+// checks out (design.md 2.5): the fast-forward reads GitHub only through it. A change with
+// no link, or whose link does not check out, is ErrNoPRLink; no key yet is ErrNoLinkKey.
+func (s *Sync) LinkedPR(ctx context.Context, changeID string) (PRLink, error) {
+	var c review.Change
+	var m review.RepoMeta
+	err := s.store.View(ctx, func(tx Tx) error {
+		var err error
+		if c, err = tx.Change(changeID); err != nil {
+			return err
+		}
+		m, _, err = tx.RepoMeta()
+		return err
+	})
+	if err != nil {
+		return PRLink{}, err
+	}
+	if !s.linkOK(c, m) {
+		if c.PRLinkSig != "" && s.noKey() {
+			return PRLink{}, ErrNoLinkKey
+		}
+		return PRLink{}, ErrNoPRLink
+	}
+	return PRLink{Owner: m.Owner, Name: m.Name, Number: c.PRNumber}, nil
+}
+
 func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id string) (readmodel.SyncResult, error) {
 	var c review.Change
 	var m review.RepoMeta

@@ -25,7 +25,10 @@ type Services struct {
 	Query   *app.Query
 	Publish *app.Publish // nil for the MCP server
 	Sync    *app.Sync
-	store   *store.Store
+	// FastForward takes in the commits only GitHub's branch has (design.md 5.7; nil for
+	// the MCP server).
+	FastForward *app.FastForward
+	store       *store.Store
 }
 
 // Close closes the store.
@@ -37,6 +40,13 @@ type Option func(*options)
 type options struct {
 	client func(ctx context.Context) (*github.Client, error)
 	agent  bool
+	links  app.PRLinks
+}
+
+// WithPRLinks makes the fast-forward read the changes' PR links from links instead of the
+// signed links of the store (the tests).
+func WithPRLinks(links app.PRLinks) Option {
+	return func(o *options) { o.links = links }
 }
 
 // WithGitHubClient makes the GitHub client with newClient instead of `gh auth token` and
@@ -92,9 +102,15 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	key := keyAdapter{ak}
 	home, _ := os.UserHomeDir()
-	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, ghsync.New(repo, sopts...), sa, key).WithHome(home).
-		WithLinkSigner(key)
+	sender := ghsync.New(repo, sopts...)
+	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key)
 	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key)
+	// The fast-forward reads the link only when its signature checks out (design.md 2.5).
+	var links app.PRLinks = s.Sync
+	if o.links != nil {
+		links = o.links
+	}
+	s.FastForward = app.NewFastForward(sa, repo, repo, app.SystemClock{}, sender, links, sa, home)
 	return s, nil
 }
 
@@ -163,6 +179,8 @@ var (
 	_ app.Git           = (*gitrepo.Repo)(nil)
 	_ app.PublishGit    = (*gitrepo.Repo)(nil)
 	_ app.Remote        = (*ghsync.Sender)(nil)
+	_ app.FFGit         = (*gitrepo.Repo)(nil)
+	_ app.FFRemote      = (*ghsync.Sender)(nil)
 	_ app.DataVersioner = storeAdapter{}
 	_ app.SendLock      = storeAdapter{}
 	_ app.Signer        = keyAdapter{}

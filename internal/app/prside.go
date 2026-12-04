@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
@@ -50,9 +51,10 @@ type HeadRelation struct {
 	Worktree string
 }
 
-// WorktreeFinder finds the work tree a branch is checked out in (gitrepo.Repo).
+// WorktreeFinder finds the work tree a branch is checked out in (gitrepo.Repo): a path
+// only when the work tree passed the checks (design.md 5.2).
 type WorktreeFinder interface {
-	WorktreeOf(ctx context.Context, branch string) (string, bool, error)
+	BranchWorktree(ctx context.Context, branch string) (outbox.FFWorktree, error)
 }
 
 // Same reports whether both heads are the same commit.
@@ -102,8 +104,8 @@ func (s *Sync) HeadRelation(ctx context.Context, changeRef string) (HeadRelation
 		return h, err
 	}
 	if wf, ok := s.git.(WorktreeFinder); ok {
-		if p, ok, err := wf.WorktreeOf(ctx, c.HeadBranch); err == nil && ok {
-			h.Worktree = p
+		if wt, err := wf.BranchWorktree(ctx, c.HeadBranch); err == nil && wt.CheckedOut {
+			h.Worktree = wt.Path
 		}
 	}
 	if !have {

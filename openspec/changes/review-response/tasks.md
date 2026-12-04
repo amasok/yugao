@@ -11,8 +11,8 @@
 - [x] 1.6 readmodel の GitHub のスレッドとコメントの欄 (design.md 7.2)。MCP・CLI の出力には、`agent_visible = 0` のコメントと、見えるコメントのない GitHub のスレッドを出さない
 - [x] 1.6a MCP の `sync_reviews` (design.md 2.1・7.1): 読むだけの GitHub の client と、承認の鍵から派生させた結び付きの鍵の `approvalkey.LinkVerifier` を MCP に組み立てる (`internal/wire`、鍵を作らない)、間隔の上限 (60 秒・リポジトリの外のファイルで数える 1 時間 30 回・GitHub の残り・`gh_backoff` と未来の時刻の頭打ち)、出力は数と PR の様子だけ。archtest: `internal/mcpserver` は承認の鍵の口と書き込みの口を import しない
 - [x] 1.7 テスト: design.md 10 章の「取り込み」(`sync_reviews` を含む) と「攻撃」(sbx の想定を含む)、書き手 (`LinkPR`・`StartFromPR` はユーザーだけ、`SyncPR` は `agent:cli` だけ断る)、移行 3
-- [ ] 1.8 早送り (design.md 5.7、ADR 0110): `gitrepo` に一時の bare リポジトリでの fetch と、手元への pack の移し替え (`index-pack`。手元では fetch しない)・動くものの一覧 (第 1 段階の `PushRuns` を広げる)・作業ツリーの確かめ (`--work-tree` で固定、足されるパスの lstat)・`update-ref`・oid への `merge --ff-only` (どれも `-c` の固定とフックなし)。app `FastForward` (`user:tui`、送り出しのロック)。TUI の `F` と確認の画面、できないときの案内 (5.2)
-- [ ] 1.9 テスト: design.md 10 章の「早送り」(sbx の想定: 設定・フック・filter・`.gitattributes`・`insteadOf`・`.git/worktrees/*/gitdir` の書き換えでコマンドが動かない)
+- [x] 1.8 早送り (design.md 5.7、ADR 0110): `gitrepo` に一時の bare リポジトリでの fetch と、手元への pack の移し替え (`index-pack`。手元では fetch しない)・動くものの一覧 (第 1 段階の `PushRuns` を広げる)・作業ツリーの確かめ (`--work-tree` で固定、足されるパスの lstat)・`update-ref`・oid への `merge --ff-only` (どれも `-c` の固定とフックなし)。app `FastForward` (`user:tui`、送り出しのロック)。TUI の `F` と確認の画面、できないときの案内 (5.2)
+- [x] 1.9 テスト: design.md 10 章の「早送り」(sbx の想定: 設定・フック・filter・`.gitattributes`・`insteadOf`・`.git/worktrees/*/gitdir` の書き換えでコマンドが動かない)
 
 ## 2. PR を出したあとの往復と返信の下書き (段 2、2-2)
 - [ ] 2.1 `domain/review`: `published` で使える操作の表 (4.1)、`needs_agent` と「渡さない」の決まり (4.2)、`GHReply` (4.4。エージェントが書き換えたら `picked` と `resolve_on_send` を外す、送っている途中は直せない)。`domain/actor` に `OpDraftReply`・`OpPickReply`

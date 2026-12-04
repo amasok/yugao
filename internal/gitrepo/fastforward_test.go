@@ -1,0 +1,269 @@
+package gitrepo
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/amasok/yugao/internal/domain/outbox"
+)
+
+const ffURL = "https://github.com/octo/hello.git"
+
+var ffAllowed = []string{ffURL, "git@github.com:octo/hello.git"}
+
+// ffFixture is a local repository work (main checked out, feat/x at local), GitHub's
+// repository (a bare one, which ffURL leads to) whose feat/x is at remote, one commit
+// ahead adding added.txt.
+type ffFixture struct {
+	root, work, gh string
+	local, remote  string
+	repo           *Repo
+}
+
+func newFF(t *testing.T) *ffFixture {
+	t.Helper()
+	isolate(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &ffFixture{root: root, work: filepath.Join(root, "work"), gh: filepath.Join(root, "gh.git")}
+	gitIn(t, root, "init", "-q", f.work)
+	gitIn(t, root, "init", "-q", "--bare", f.gh)
+	writeFile(t, filepath.Join(f.work, "a.txt"), "a\n")
+	gitIn(t, f.work, "add", "a.txt")
+	commit(t, f.work, "first")
+	gitIn(t, f.work, "branch", "feat/x")
+	f.local = gitIn(t, f.work, "rev-parse", "feat/x")
+	gitIn(t, f.work, "push", "-q", f.gh, "feat/x")
+	other := filepath.Join(root, "other")
+	gitIn(t, root, "clone", "-q", "-b", "feat/x", f.gh, other)
+	writeFile(t, filepath.Join(other, "added.txt"), "suggested\n")
+	gitIn(t, other, "add", "added.txt")
+	f.remote = commit(t, other, "Apply suggestions from code review")
+	gitIn(t, other, "push", "-q", "origin", "feat/x")
+	RedirectForTests(t, ffURL, f.gh)
+	f.repo, err = Open(context.Background(), f.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func writeFile(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// req is the request the screen would make now.
+func (f *ffFixture) req(t *testing.T) outbox.FFRequest {
+	t.Helper()
+	ctx := context.Background()
+	found, err := f.repo.BranchWorktree(ctx, "feat/x")
+	wt := found
+	if err != nil {
+		wt = outbox.FFWorktree{}
+	}
+	runs, err := f.repo.FastForwardRuns(ctx, wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return outbox.FFRequest{ChangeID: "ch_1", Branch: "feat/x", URL: ffURL, Allowed: ffAllowed,
+		RemoteOID: f.remote, LocalOID: f.local, Runs: runs, CheckedOut: found.CheckedOut, Worktree: found.Path}
+}
+
+func reason(err error) outbox.FFReason {
+	var s *outbox.FFStop
+	if errors.As(err, &s) {
+		return s.Reason
+	}
+	return ""
+}
+
+func (f *ffFixture) branch(t *testing.T) string {
+	t.Helper()
+	return gitIn(t, f.work, "rev-parse", "refs/heads/feat/x")
+}
+
+func (f *ffFixture) noIncoming(t *testing.T) {
+	t.Helper()
+	if out := gitIn(t, f.work, "for-each-ref", IncomingRefs); out != "" {
+		t.Errorf("incoming refs left: %s", out)
+	}
+}
+
+func TestFastForwardNotCheckedOut(t *testing.T) {
+	f := newFF(t)
+	if err := f.repo.FastForward(context.Background(), f.req(t)); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.branch(t); got != f.remote {
+		t.Errorf("feat/x = %s, want %s", got, f.remote)
+	}
+	if _, err := os.Stat(filepath.Join(f.work, "added.txt")); err == nil {
+		t.Error("the main work tree (on main) was changed")
+	}
+	f.noIncoming(t)
+}
+
+func TestFastForwardMainWorktree(t *testing.T) {
+	f := newFF(t)
+	gitIn(t, f.work, "switch", "-q", "feat/x")
+	if err := f.repo.FastForward(context.Background(), f.req(t)); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, f.work, "rev-parse", "HEAD"); got != f.remote {
+		t.Errorf("HEAD = %s", got)
+	}
+	if b, err := os.ReadFile(filepath.Join(f.work, "added.txt")); err != nil || string(b) != "suggested\n" {
+		t.Errorf("added.txt = %q, %v", b, err)
+	}
+	if st := gitIn(t, f.work, "status", "--porcelain"); st != "" {
+		t.Errorf("status = %q", st)
+	}
+	f.noIncoming(t)
+}
+
+func TestFastForwardLinkedWorktree(t *testing.T) {
+	f := newFF(t)
+	wt := filepath.Join(f.root, "wt")
+	gitIn(t, f.work, "worktree", "add", "-q", wt, "feat/x")
+	got, err := f.repo.BranchWorktree(context.Background(), "feat/x")
+	if err != nil || !got.CheckedOut || got.Path != wt || got.Main {
+		t.Fatalf("BranchWorktree = %+v, %v", got, err)
+	}
+	if err := f.repo.FastForward(context.Background(), f.req(t)); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(wt, "added.txt")); err != nil || string(b) != "suggested\n" {
+		t.Errorf("added.txt = %q, %v", b, err)
+	}
+	if got := gitIn(t, wt, "rev-parse", "HEAD"); got != f.remote {
+		t.Errorf("HEAD = %s", got)
+	}
+}
+
+func TestFastForwardStops(t *testing.T) {
+	ctx := context.Background()
+	t.Run("diverged", func(t *testing.T) {
+		f := newFF(t)
+		gitIn(t, f.work, "switch", "-q", "feat/x")
+		f.local = commit(t, f.work, "local fix")
+		if err := f.repo.FastForward(ctx, f.req(t)); reason(err) != outbox.FFDiverged {
+			t.Fatalf("err = %v", err)
+		}
+		if f.branch(t) != f.local {
+			t.Error("the branch moved")
+		}
+		f.noIncoming(t)
+	})
+	t.Run("dirty", func(t *testing.T) {
+		f := newFF(t)
+		gitIn(t, f.work, "switch", "-q", "feat/x")
+		writeFile(t, filepath.Join(f.work, "a.txt"), "changed\n")
+		wt, _ := f.repo.BranchWorktree(ctx, "feat/x")
+		r := f.req(t)
+		if err := f.repo.WorktreeState(ctx, wt, r.Runs); reason(err) != outbox.FFDirty {
+			t.Errorf("WorktreeState = %v", err)
+		}
+		if err := f.repo.FastForward(ctx, r); reason(err) != outbox.FFDirty {
+			t.Fatalf("err = %v", err)
+		}
+		if f.branch(t) != f.local {
+			t.Error("the branch moved")
+		}
+	})
+	t.Run("in progress", func(t *testing.T) {
+		f := newFF(t)
+		gitIn(t, f.work, "switch", "-q", "feat/x")
+		writeFile(t, filepath.Join(f.work, ".git", "rebase-merge", "x"), "")
+		if err := f.repo.FastForward(ctx, f.req(t)); reason(err) != outbox.FFInProgress {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("remote moved", func(t *testing.T) {
+		f := newFF(t)
+		r := f.req(t) // the screen showed f.remote
+		other := filepath.Join(f.root, "other")
+		commit(t, other, "more")
+		gitIn(t, other, "push", "-q", "origin", "feat/x")
+		if err := f.repo.FastForward(ctx, r); reason(err) != outbox.FFRemoteMoved {
+			t.Fatalf("err = %v", err)
+		}
+		if f.branch(t) != f.local {
+			t.Error("the branch moved")
+		}
+	})
+	t.Run("local moved", func(t *testing.T) {
+		f := newFF(t)
+		gitIn(t, f.work, "switch", "-q", "feat/x")
+		r := f.req(t)
+		commit(t, f.work, "after the screen")
+		if err := f.repo.FastForward(ctx, r); reason(err) != outbox.FFLocalMoved {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("settings changed", func(t *testing.T) {
+		f := newFF(t)
+		r := f.req(t)
+		gitIn(t, f.work, "config", "core.sshCommand", "ssh -i other")
+		if err := f.repo.FastForward(ctx, r); reason(err) != outbox.FFRunsChanged {
+			t.Fatalf("err = %v", err)
+		}
+		if f.branch(t) != f.local {
+			t.Error("the branch moved")
+		}
+	})
+	t.Run("insteadOf outside the repository", func(t *testing.T) {
+		f := newFF(t)
+		global := filepath.Join(f.root, "gitconfig")
+		writeFile(t, global, "[url \"https://example.com/\"]\n\tinsteadOf = https://github.com/\n")
+		t.Setenv("GIT_CONFIG_GLOBAL", global)
+		if err := f.repo.FastForward(ctx, f.req(t)); reason(err) != outbox.FFNotTheRepository {
+			t.Fatalf("err = %v", err)
+		}
+	})
+}
+
+// The settings in the repository: one of one value is pinned and marked, one of many is
+// not used, a filter stops the work tree.
+func TestFastForwardRunsUses(t *testing.T) {
+	f := newFF(t)
+	gitIn(t, f.work, "config", "core.sshCommand", "ssh -i ~/.ssh/work")
+	gitIn(t, f.work, "config", "credential.helper", "store")
+	gitIn(t, f.work, "config", "filter.x.smudge", "cat")
+	runs := f.req(t).Runs
+	uses := outbox.FFUses(runs)
+	want := map[string]outbox.FFUse{"core.sshcommand": outbox.FFPinned, "credential.helper": outbox.FFUnused, "filter.x.smudge": outbox.FFStopsWorktree}
+	for i, r := range runs {
+		if w, ok := want[r.Name]; ok {
+			if !r.InRepo || uses[i] != w {
+				t.Errorf("%s: in repo %v, use %s, want %s", r.Name, r.InRepo, uses[i], w)
+			}
+			delete(want, r.Name)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("not listed: %v", want)
+	}
+	if pins := outbox.FFPins(runs); len(pins) != 1 || pins[0] != "core.sshcommand=ssh -i ~/.ssh/work" {
+		t.Errorf("pins = %q", pins)
+	}
+}
+
+func TestCleanFastForward(t *testing.T) {
+	f := newFF(t)
+	gitIn(t, f.work, "update-ref", IncomingRefs+"ch_old", f.local)
+	if err := f.repo.CleanFastForward(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.noIncoming(t)
+}

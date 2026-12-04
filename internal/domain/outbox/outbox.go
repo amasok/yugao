@@ -147,6 +147,7 @@ type PushRun struct {
 const (
 	RunHook   = "hook"
 	RunConfig = "config"
+	RunFile   = "file" // a file the fast-forward compares (info/sparse-checkout): its SHA-256
 )
 
 // PushRunsDigest is the SHA-256 of runs as hex, in an order of their own (so that the
