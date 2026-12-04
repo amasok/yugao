@@ -30,19 +30,30 @@ func (m *Model) turnText(it readmodel.BoardItem) string {
 func (m *Model) overviewKeys() string {
 	ov := m.ov
 	if ov != nil && ov.State == "published" {
-		ff := ""
+		s := "j/k 選ぶ  enter 開く  g 取り込む  d 差分  t スレッド一覧"
 		if m.opt.FastForward != nil {
-			ff = "  F 早送り"
+			s += "  F 早送り"
 		}
-		return "d 差分  t スレッド一覧" + ff + "  o PR をブラウザで開く  j/k スクロール  q 戻る"
+		s += "  o PR を開く"
+		if ov.GH != nil && ov.GH.LinkUnverified {
+			s += "  L 結び直す"
+		}
+		if m.prClosed() {
+			s += "  X 閉じる"
+		}
+		return s + "  q 戻る"
 	}
 	if ov == nil || ov.State != "open" {
 		return "d 差分  t スレッド一覧  m 整形 / 生  j/k スクロール  q 戻る"
 	}
-	if ov.Turn == "agent" {
-		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
+	link := ""
+	if m.opt.Sync != nil {
+		link = "  L PR を結ぶ"
 	}
-	s := "d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す"
+	if ov.Turn == "agent" {
+		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す" + link + "  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
+	}
+	s := "d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す" + link
 	if ov.Drafts > 0 {
 		s += " (下書き " + itoa(ov.Drafts) + ")"
 	}
@@ -128,6 +139,13 @@ func (m *Model) overviewLines(w int) []string {
 	ov := m.ov
 	var body []string
 	body = append(body, spread(" "+ov.Title, whoMade(ov.BoardItem), w-1))
+	published := ov.State == "published"
+	if published {
+		if ov.PRURL != "" {
+			body = append(body, cut("   ⟨"+ov.PRURL+"⟩", w))
+		}
+		body = append(body, m.ghLines(w)...)
+	}
 	raw := m.rawMD(scrOverview)
 	if ov.Body != "" {
 		lines := m.mdLines(ov.Body, "   ", w, raw)
@@ -189,6 +207,9 @@ func (m *Model) overviewLines(w int) []string {
 	// Counted as the CLI counts them (review show): an addressed thread is not unresolved.
 	unresolved, addressed := 0, 0
 	for _, th := range ov.Threads {
+		if th.IsGitHub() {
+			continue // in the GitHub part
+		}
 		switch {
 		case onlyDrafts(th):
 		case th.State == "open":
@@ -203,7 +224,15 @@ func (m *Model) overviewLines(w int) []string {
 	if addressed > 0 {
 		ttitle += "・対応済み " + itoa(addressed)
 	}
-	ttitle += " / 全 " + itoa(len(ov.Threads)) + ")"
+	ttitle += " / 全 " + itoa(len(threads)) + ")"
+	if published {
+		// The threads are listed above, GitHub's and the local ones apart.
+		body = append(body, rule(ftitle, w))
+		for _, f := range files {
+			body = append(body, cut(f, w))
+		}
+		return body
+	}
 	if w >= 100 {
 		lw := w / 2
 		body = append(body, rule(ftitle, lw)+stDim.Render("┬")+rule(ttitle, w-lw-1))
@@ -241,9 +270,21 @@ func (m *Model) renderOverview() string {
 	if ov.Repo != "" {
 		head += " (" + ov.Repo + ")"
 	}
+	if ov.PR != nil && ov.PR.ViewerLogin != "" {
+		head += "  @" + ov.PR.ViewerLogin
+	}
 	header := spread(head, m.turnText(ov.BoardItem), w-1)
 	lines := m.overviewLines(w)
 	room := m.room(keys)
+	// The selected thread stays on the screen.
+	if l := m.gh.selLine; ov.State == "published" && l >= 0 && m.gh.selMoved {
+		m.gh.selMoved = false
+		if l < m.ovOff {
+			m.ovOff = l
+		} else if l >= m.ovOff+room {
+			m.ovOff = l - room + 1
+		}
+	}
 	m.ovOff = max(min(m.ovOff, len(lines)-room), 0)
 	return m.frame(header, lines[m.ovOff:], keys)
 }
@@ -253,6 +294,13 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	case "q", "esc":
 		m.pop()
 		return nil
+	}
+	if m.ov != nil {
+		if cmd, ok := m.ghOverviewKey(s); ok {
+			return cmd
+		}
+	}
+	switch s {
 	case "j", "down":
 		m.ovOff++
 		return nil

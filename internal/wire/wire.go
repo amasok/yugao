@@ -23,8 +23,10 @@ import (
 type Services struct {
 	Review  *app.Review
 	Query   *app.Query
-	Publish *app.Publish
-	// FastForward takes in the commits only GitHub's branch has (design.md 5.7).
+	Publish *app.Publish // nil for the MCP server
+	Sync    *app.Sync
+	// FastForward takes in the commits only GitHub's branch has (design.md 5.7; nil for
+	// the MCP server).
 	FastForward *app.FastForward
 	store       *store.Store
 }
@@ -37,20 +39,14 @@ type Option func(*options)
 
 type options struct {
 	client func(ctx context.Context) (*github.Client, error)
+	agent  bool
 	links  app.PRLinks
 }
 
-// WithPRLinks makes the fast-forward read the changes' PR links from links (the tests).
+// WithPRLinks makes the fast-forward read the changes' PR links from links instead of the
+// signed links of the store (the tests).
 func WithPRLinks(links app.PRLinks) Option {
 	return func(o *options) { o.links = links }
-}
-
-// noLinks reads no signed PR link: the fast-forward refuses until the links are signed
-// (design.md 2.5).
-type noLinks struct{}
-
-func (noLinks) LinkedPR(context.Context, string) (app.PRLink, error) {
-	return app.PRLink{}, app.ErrNoPRLink
 }
 
 // WithGitHubClient makes the GitHub client with newClient instead of `gh auth token` and
@@ -87,16 +83,77 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		st.Close()
 		return nil, err
 	}
-	key := keyAdapter{approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName), top, repo.CommonDir())}
+	ak := approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName), top, repo.CommonDir())
+	var iopts []ghsync.ImporterOption
+	if o.client != nil {
+		iopts = append(iopts, ghsync.ImportWith(o.client))
+	}
+	reader := ghsync.NewImporter(iopts...)
+	s := &Services{Review: rv, Query: q, store: st}
+	if o.agent {
+		// The MCP server: no publishing, and only the check of a link's signature — the
+		// key that signs approvals is never loaded (design.md 2.5). The agents' syncs are
+		// counted outside the repository, for all repositories and processes (2.1).
+		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(xdg.StateDir(), approvalkey.AgentSyncFile), top,
+			repo.CommonDir())}
+		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
+		q.WithLinkVerifier(verify)
+		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count)
+		return s, nil
+	}
+	key := keyAdapter{ak}
+	q.WithLinkVerifier(key)
 	home, _ := os.UserHomeDir()
 	sender := ghsync.New(repo, sopts...)
-	pub := app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home)
-	var links app.PRLinks = noLinks{}
+	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key)
+	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key)
+	// The fast-forward reads the link only when its signature checks out (design.md 2.5).
+	var links app.PRLinks = s.Sync
 	if o.links != nil {
 		links = o.links
 	}
-	ff := app.NewFastForward(sa, repo, repo, app.SystemClock{}, sender, links, sa, home)
-	return &Services{Review: rv, Query: q, Publish: pub, FastForward: ff, store: st}, nil
+	s.FastForward = app.NewFastForward(sa, repo, repo, app.SystemClock{}, sender, links, sa, home)
+	return s, nil
+}
+
+// OpenMCP is Open for the MCP server (an agent's entry point): Publish is nil, and Sync
+// checks links without the key that signs and counts the agents' syncs.
+func OpenMCP(ctx context.Context, dir string, opts ...Option) (*Services, error) {
+	return Open(ctx, dir, append(opts, func(o *options) { o.agent = true })...)
+}
+
+// SignLink and VerifyLink make the key an app.LinkSigner.
+func (a keyAdapter) SignLink(msg []byte) (string, error) { return a.k.SignLink(msg) }
+
+func (a keyAdapter) VerifyLink(msg []byte, sig string) (bool, error) {
+	ok, err := a.k.VerifyLink(msg, sig)
+	if errors.Is(err, approvalkey.ErrNoKey) {
+		return false, nil
+	}
+	return ok, err
+}
+
+// linkVerifier makes approvalkey.LinkVerifier an app.LinkVerifier.
+type linkVerifier struct{ v *approvalkey.LinkVerifier }
+
+func (a linkVerifier) VerifyLink(msg []byte, sig string) (bool, error) {
+	ok, err := a.v.VerifyLink(msg, sig)
+	if errors.Is(err, approvalkey.ErrNoKey) {
+		return false, app.ErrNoKey
+	}
+	return ok, err
+}
+
+// agentCounter makes the agents' count an app.AgentSyncCounter.
+type agentCounter struct{ c *approvalkey.AgentSyncs }
+
+func (a agentCounter) Take() error {
+	err := a.c.Take()
+	var lim *approvalkey.ErrAgentSyncLimit
+	if errors.As(err, &lim) {
+		return &app.AgentLimitError{Message: lim.Error(), RetryAfter: lim.RetryAfter}
+	}
+	return err
 }
 
 // keyAdapter makes the approval key an app.Signer: no key yet is no valid signature.
@@ -129,6 +186,9 @@ var (
 	_ app.DataVersioner = storeAdapter{}
 	_ app.SendLock      = storeAdapter{}
 	_ app.Signer        = keyAdapter{}
+	_ app.LinkSigner    = keyAdapter{}
+	_ app.LinkVerifier  = linkVerifier{}
+	_ app.PRReader      = (*ghsync.Importer)(nil)
 )
 
 func (a storeAdapter) Update(ctx context.Context, fn func(app.Tx) error) error {

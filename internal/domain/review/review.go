@@ -69,9 +69,12 @@ type Change struct {
 	PRNumber    int
 	PRNodeID    string
 	PRURL       string
-	CreatedBy   actor.Actor
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// PRLinkSig is the signature of the link to the pull request (PRLink), made with the
+	// key only the host has when the user linked it ("" when never signed).
+	PRLinkSig string
+	CreatedBy actor.Actor
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Commit is one commit of a change.

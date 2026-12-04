@@ -118,7 +118,7 @@ func (f *fixture) handOff(t *testing.T, body string) string {
 	return th.ID
 }
 
-// The ten tools and no more: none approves, publishes, resolves or hands off (spec: 道具の一覧に承認がない).
+// The eleven tools and no more (sync_reviews the only one to reach GitHub, to read): none approves, publishes, resolves or hands off (spec: 道具の一覧に承認がない).
 func TestToolList(t *testing.T) {
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
 	res, err := f.cs.ListTools(context.Background(), nil)
@@ -135,7 +135,12 @@ func TestToolList(t *testing.T) {
 			}
 		}
 		a := tool.Annotations
-		if a == nil || a.ReadOnlyHint != readOnly[tool.Name] || a.OpenWorldHint == nil || *a.OpenWorldHint {
+		// sync_reviews only reads GitHub: read-only, open world (design.md 7.1).
+		if tool.Name == "sync_reviews" {
+			if a == nil || !a.ReadOnlyHint || a.OpenWorldHint == nil || !*a.OpenWorldHint {
+				t.Errorf("%s: annotations %+v", tool.Name, a)
+			}
+		} else if a == nil || a.ReadOnlyHint != readOnly[tool.Name] || a.OpenWorldHint == nil || *a.OpenWorldHint {
 			t.Errorf("%s: annotations %+v", tool.Name, a)
 		}
 		if tool.OutputSchema == nil {

@@ -28,17 +28,24 @@ type listRow struct {
 	closed int // the folded row: how many are closed
 }
 
-// group orders the changes: the user's turn, the agent's, published, closed.
+// group orders the changes: the user's turn, the agent's, published (a pull request
+// closed on GitHub last of them), closed (merged ones too). A published change whose pull
+// request is open is in its turn's group (openspec/changes/review-response design.md 5.1).
 func group(it readmodel.BoardItem) int {
 	switch {
-	case it.State == "open" && it.Turn == "user":
-		return 0
-	case it.State == "open":
-		return 1
-	case it.State == "published":
+	case it.State == "published" && prGone(it):
 		return 2
+	case (it.State == "open" || it.State == "published") && it.Turn == "user":
+		return 0
+	case it.State == "open" || it.State == "published":
+		return 1
 	}
 	return 3
+}
+
+// prGone reports whether a published change's pull request is closed on GitHub.
+func prGone(it readmodel.BoardItem) bool {
+	return it.GH != nil && (it.GH.State == "CLOSED" || it.GH.State == "MERGED")
 }
 
 // rows are the list's rows, filtered, in order.
@@ -113,8 +120,12 @@ func (m *Model) listKey(s string) tea.Cmd {
 		m.list.cursor = min(m.list.cursor+1, len(rows)-1)
 	case "k", "up":
 		m.list.cursor = max(m.list.cursor-1, 0)
-	case "g", "home":
+	case "home":
 		m.list.cursor = 0
+	case "g":
+		return m.syncAll()
+	case "N":
+		return m.startFromPR()
 	case "G", "end":
 		m.list.cursor = max(len(rows)-1, 0)
 	case "/":
@@ -178,6 +189,9 @@ func (m *Model) renderList() string {
 	w := max(m.width, 20)
 	header := spread(title, "あなたの番 "+itoa(user)+" ・ エージェントの番 "+itoa(agent), w-1)
 	keys := "enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
+	if m.opt.Sync != nil {
+		keys = "enter 開く  N PR から始める  g 取り込む  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
+	}
 	rows := m.list.rows(m)
 	var body []string
 	if m.list.filtering || m.list.filter != "" {
@@ -228,16 +242,29 @@ func (m *Model) listLine(r listRow, now time.Time, w int) string {
 			when = ago(now, it.HandedOffAt) + "に渡した"
 		}
 	case 2:
-		who, when = "✓ PR #"+itoa(it.PRNumber), ago(now, it.UpdatedAt)
+		who, when = "✗ PR 閉じた", ago(now, it.UpdatedAt)
 	default:
 		who, when = "✕ 閉じた", ago(now, it.UpdatedAt)
+		if it.GH != nil && it.GH.State == "MERGED" {
+			who = "✓ merge 済み"
+		}
 	}
 	counts := "ラウンド " + itoa(it.Round) + "  未解決 " + itoa(it.Unresolved)
 	if it.Drafts > 0 {
 		counts += "  下書き " + itoa(it.Drafts)
 	}
+	if it.PRNumber > 0 && (it.State == "published" || it.GH != nil) {
+		counts = listGH(*it)
+		if it.Drafts > 0 {
+			counts += "  下書き " + itoa(it.Drafts)
+		}
+	}
 	branch := it.Head + " → " + it.Base
-	bw := max(w-2-15-31-20, 16)
-	line := "  " + fit(who, 15) + fit(branch, bw) + " " + fit(counts, 30) + " " + when
+	cw := 30
+	if w >= 110 {
+		cw = 44 // room for the pull request's state
+	}
+	bw := max(w-2-15-(cw+1)-20, 16)
+	line := "  " + fit(who, 15) + fit(branch, bw) + " " + fit(counts, cw) + " " + when
 	return cut(line, w)
 }

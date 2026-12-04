@@ -42,6 +42,26 @@ var selectorRules = []selectorRule{
 		why: "only the sender (internal/ghsync) pushes"},
 	{pkg: "", names: []string{"Approve"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/outbox"},
 		why: "only the TUI approves (the user)"},
+	// openspec/changes/review-response design.md 9 章.
+	{pkg: "", names: []string{"LinkPR", "StartFromPR", "FindLink", "StartCandidates"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI links a pull request (the user signs the link)"},
+	{pkg: "", names: []string{"SyncPR"}, allowed: []string{"internal/tui", "internal/mcpserver", "internal/app"},
+		why: "only the TUI and the MCP server's sync_reviews sync (the CLI runs in the sandbox, with no token)"},
+	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
+		why: "the key that signs is built for the TUI only"},
+}
+
+// The MCP server is built without the key that signs approvals and links, and without the
+// sender (design.md 2.1, 9 章): cmd/yugao's mcp command uses wire.OpenMCP.
+func TestMCPGetsNoSigningKey(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "cmd", "yugao", "mcp.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "wire.OpenMCP(") || strings.Contains(string(src), "wire.Open(") ||
+		strings.Contains(string(src), "Publish") {
+		t.Error("cmd/yugao/mcp.go must build the server with wire.OpenMCP and give it no Publish")
+	}
 }
 
 func TestOnlyTheSenderWritesAndOnlyTheTUIApproves(t *testing.T) {

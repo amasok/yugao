@@ -92,6 +92,7 @@ type GraphQLError struct {
 // RateLimit is what the answer said of the points left (rateLimit in the query, else the
 // x-ratelimit-* headers). Zero when it said nothing.
 type RateLimit struct {
+	Limit     int // the points of an hour (0 when the answer did not say)
 	Remaining int
 	Cost      int
 	ResetAt   time.Time
@@ -309,20 +310,23 @@ func (c *Client) waitUntil(h http.Header, orDefault bool) (time.Time, bool) {
 func (c *Client) rateOf(data json.RawMessage, h http.Header) RateLimit {
 	var d struct {
 		RateLimit *struct {
+			Limit     int       `json:"limit"`
 			Remaining int       `json:"remaining"`
 			Cost      int       `json:"cost"`
 			ResetAt   time.Time `json:"resetAt"`
 		} `json:"rateLimit"`
 	}
 	if json.Unmarshal(data, &d) == nil && d.RateLimit != nil {
-		return RateLimit{Remaining: d.RateLimit.Remaining, Cost: d.RateLimit.Cost, ResetAt: d.RateLimit.ResetAt, Known: true}
+		return RateLimit{Limit: d.RateLimit.Limit, Remaining: d.RateLimit.Remaining, Cost: d.RateLimit.Cost,
+			ResetAt: d.RateLimit.ResetAt, Known: true}
 	}
 	rem, err1 := strconv.Atoi(h.Get("X-Ratelimit-Remaining"))
 	reset, err2 := strconv.ParseInt(h.Get("X-Ratelimit-Reset"), 10, 64)
 	if err1 != nil || err2 != nil {
 		return RateLimit{}
 	}
-	return RateLimit{Remaining: rem, ResetAt: time.Unix(reset, 0), Known: true}
+	limit, _ := strconv.Atoi(h.Get("X-Ratelimit-Limit"))
+	return RateLimit{Limit: limit, Remaining: rem, ResetAt: time.Unix(reset, 0), Known: true}
 }
 
 // Viewer is the account of the token.

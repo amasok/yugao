@@ -1,0 +1,45 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+// placeGit is a Git whose diff fails (only HasCommit and Diff are used by place).
+type placeGit struct {
+	Git
+	diffErr error
+}
+
+func (placeGit) HasCommit(context.Context, string) (bool, error) { return true, nil }
+
+func (g placeGit) Diff(context.Context, string, string) ([]anchor.File, error) {
+	return nil, g.diffErr
+}
+
+// A diff git cannot give leaves the positions out, marked as changed locally, instead of
+// failing every sync (openspec/changes/review-response design.md 2.4 の 4); a cancel still
+// stops it.
+func TestPlaceWithoutDiff(t *testing.T) {
+	gh, local := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	read := review.PRRead{Snapshot: review.PRSnapshot{HeadOID: gh}, Threads: []review.GHThreadRead{{NodeID: "PRRT_1",
+		Anchor: &anchor.Anchor{Path: "a.go", Side: anchor.Right, StartLine: 2, Line: 2}, HeadStart: 2, HeadLine: 2}}}
+	s := &Sync{deps: deps{git: placeGit{diffErr: errors.New("差分が大きすぎます")}}}
+	got, err := s.place(context.Background(), read, local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := got["PRRT_1"]; p.cur != nil || !p.changed {
+		t.Errorf("placed = %+v", p)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.place(ctx, read, local); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled: %v", err)
+	}
+}

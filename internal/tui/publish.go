@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -567,7 +566,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		u := ov.PRURL
-		if !validPRURL(u, ov.PRNumber) {
+		if !validPRURL(u, ov.Repo, ov.PRNumber) {
 			m.setErr(errors.New("PR の URL が思った形ではないので開きません: " + termsafe.String(u)))
 			return nil, true
 		}
@@ -582,15 +581,11 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// prURLRE is a pull request's page on github.com: an owner and a repository of GitHub's
-// characters, and a number.
-var prURLRE = regexp.MustCompile(`^https://github\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}/pull/([1-9][0-9]{0,9})$`)
-
-// validPRURL reports whether u is https://github.com/<owner>/<name>/pull/<number>
-// (design.md 7.4 の 4). The names are not compared with the repository's: GitHub answers
-// with the new name after a rename, and the pull request was matched by the repository's
-// node id.
-func validPRURL(u string, number int) bool {
-	m := prURLRE.FindStringSubmatch(u)
-	return m != nil && m[1] == itoa(number) && !strings.Contains(u, "/../") && !strings.Contains(u, "/./")
+// validPRURL reports whether u is exactly https://github.com/<owner>/<name>/pull/<number>
+// of the repository repo ("owner/name"): taken apart, each part checked, and compared with
+// the URL made again from the repository's names (openspec/changes/review-response
+// design.md 2.3; the names compared without case).
+func validPRURL(u, repo string, number int) bool {
+	owner, name, ok := strings.Cut(repo, "/")
+	return ok && u != "" && review.CheckPullURL(u, owner, name, number) != ""
 }

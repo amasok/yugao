@@ -20,12 +20,12 @@ func mcpCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s, err := wire.Open(cmd.Context(), dir)
+			s, err := wire.OpenMCP(cmd.Context(), dir)
 			if err != nil {
 				return err
 			}
 			defer s.Close()
-			srv := &mcpserver.Server{Review: s.Review, Query: s.Query, Version: versionString()}
+			srv := &mcpserver.Server{Review: s.Review, Query: s.Query, Sync: s.Sync, Version: versionString()}
 			return srv.Run(cmd.Context())
 		},
 	}

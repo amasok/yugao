@@ -97,7 +97,8 @@ type Publish struct {
 	remote Remote
 	lock   SendLock
 	signer Signer
-	home   string // the user's home folder, shown as ~
+	linker LinkSigner // signs the link to a pull request a create made (nil: none)
+	home   string     // the user's home folder, shown as ~
 }
 
 // WithHome makes the confirmation screen show paths under home as ~.
@@ -813,6 +814,9 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 			if err := tx.SetPublished(cur.ChangeID, r.Result.Number, r.Result.NodeID, r.Result.URL, now); err != nil {
 				return err
 			}
+			if err := p.signLink(tx, cur.ChangeID); err != nil {
+				return err
+			}
 		}
 		o = cur
 		return nil
@@ -831,6 +835,39 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 		return true, "", nil
 	}
 	return false, termsafe.String(o.Result.Message), nil
+}
+
+// signLink signs the link of the change to the pull request its create just made, in the
+// transaction that records the create done (openspec/changes/review-response design.md
+// 2.5: the user approved it). A key that cannot sign leaves the link unsigned: the user
+// links it again with L.
+func (p *Publish) signLink(tx Tx, changeID string) error {
+	if p.linker == nil {
+		return nil
+	}
+	c, err := tx.Change(changeID)
+	if err != nil {
+		return err
+	}
+	m, _, err := tx.RepoMeta()
+	if err != nil {
+		return err
+	}
+	link := review.LinkOf(c, m)
+	if !link.Complete() {
+		return nil
+	}
+	sig, err := p.linker.SignLink(link.Message())
+	if err != nil {
+		return nil
+	}
+	return tx.SetPRLinkSig(changeID, sig)
+}
+
+// WithLinkSigner makes a pull request made by a create be linked with a signature.
+func (p *Publish) WithLinkSigner(l LinkSigner) *Publish {
+	p.linker = l
+	return p
 }
 
 // UnreviewedDiff is the diff of the commits after the head the agent last asked the user

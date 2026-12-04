@@ -129,18 +129,22 @@ func (t *Tx) InitRepoMeta(m review.RepoMeta) error {
 const changeCols = `id, role, base_branch, head_branch, start_oid, base_oid, head_oid, reviewed_oid, turn, round, state,
   title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at`
 
+// changeSelect is changeCols with the columns no use case inserts (the link's signature).
+const changeSelect = changeCols + `, pr_link_sig`
+
 func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
 	var c review.Change
-	var reviewed, nodeID, prURL sql.NullString
+	var reviewed, nodeID, prURL, sig sql.NullString
 	var prNumber sql.NullInt64
 	var role, turn, state, by, created, updated string
 	err := sc.Scan(&c.ID, &role, &c.BaseBranch, &c.HeadBranch, &c.StartOID, &c.BaseOID, &c.HeadOID, &reviewed,
-		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated)
+		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &sig)
 	if err != nil {
 		return c, err
 	}
 	c.Role, c.Turn, c.State, c.CreatedBy = review.Role(role), review.Turn(turn), review.State(state), actor.Actor(by)
 	c.ReviewedOID, c.PRNodeID, c.PRURL, c.PRNumber = reviewed.String, nodeID.String, prURL.String, int(prNumber.Int64)
+	c.PRLinkSig = sig.String
 	c.CreatedAt, c.UpdatedAt = parseTime(created), parseTime(updated)
 	return c, nil
 }
@@ -160,14 +164,14 @@ func (t *Tx) InsertChange(c review.Change) error {
 
 // Change is the change id (review.ErrNotFound when there is none).
 func (t *Tx) Change(id string) (review.Change, error) {
-	c, err := scanChange(t.tx.QueryRowContext(t.ctx, `SELECT `+changeCols+` FROM changes WHERE id = ?`, id))
+	c, err := scanChange(t.tx.QueryRowContext(t.ctx, `SELECT `+changeSelect+` FROM changes WHERE id = ?`, id))
 	return c, notFound(err)
 }
 
 // LiveChangeByHead is the open or published change of the head branch, if any.
 func (t *Tx) LiveChangeByHead(branch string) (review.Change, bool, error) {
 	c, err := scanChange(t.tx.QueryRowContext(t.ctx,
-		`SELECT `+changeCols+` FROM changes WHERE head_branch = ? AND state IN ('open','published')`, branch))
+		`SELECT `+changeSelect+` FROM changes WHERE head_branch = ? AND state IN ('open','published')`, branch))
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
 	}
@@ -176,7 +180,7 @@ func (t *Tx) LiveChangeByHead(branch string) (review.Change, bool, error) {
 
 // Changes are all the changes, the newest first.
 func (t *Tx) Changes() ([]review.Change, error) {
-	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+changeCols+` FROM changes ORDER BY created_at DESC, id DESC`)
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+changeSelect+` FROM changes ORDER BY created_at DESC, id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -277,21 +281,37 @@ func affectedOne(res sql.Result, err error) error {
 const threadCols = `id, change_id, state, path, side, start_line, line, commit_oid, base_oid,
   cur_path, cur_start_line, cur_line, outdated, created_by, created_at, updated_at`
 
+// threadSelect is threadCols with the columns of a GitHub thread (written only by the
+// sync, githubThreadCols).
+const threadSelect = threadCols + `, origin, gh_node_id, gh_subject, gh_outdated_local, gh_can_reply, gh_can_resolve,
+  gh_gone, gh_awaiting, gh_local_at`
+
 func scanThread(sc interface{ Scan(...any) error }) (review.Thread, error) {
 	var th review.Thread
-	var path, side, commit, base, curPath sql.NullString
+	var path, side, commit, base, curPath, origin, nodeID, subject, localAt sql.NullString
 	var start, line, curStart, curLine sql.NullInt64
 	var state, by, created, updated string
 	err := sc.Scan(&th.ID, &th.ChangeID, &state, &path, &side, &start, &line, &commit, &base,
-		&curPath, &curStart, &curLine, &th.Outdated, &by, &created, &updated)
+		&curPath, &curStart, &curLine, &th.Outdated, &by, &created, &updated,
+		&origin, &nodeID, &subject, &th.GH.OutdatedLocal, &th.GH.CanReply, &th.GH.CanResolve, &th.GH.Gone, &th.GH.Awaiting, &localAt)
 	if err != nil {
 		return th, err
 	}
 	th.State, th.CreatedBy = review.ThreadState(state), actor.Actor(by)
 	th.BaseOID = base.String
-	if path.Valid {
+	th.Origin = review.Origin(origin.String)
+	th.GH.NodeID, th.GH.Subject = nodeID.String, review.GHSubject(subject.String)
+	if localAt.Valid {
+		th.GH.LocalAt = parseTime(localAt.String)
+	}
+	// A line thread has a path and a line; a GitHub thread on a whole file, or whose
+	// path was not used, has a path to show and no line.
+	switch {
+	case path.Valid && line.Valid:
 		th.Anchor = &anchor.Anchor{Path: path.String, Side: anchor.Side(side.String), StartLine: int(start.Int64),
 			Line: int(line.Int64), CommitOID: commit.String}
+	case path.Valid && th.IsGitHub():
+		th.GH.Path = path.String
 	}
 	if curPath.Valid {
 		th.Current = &review.Position{Path: curPath.String, StartLine: int(curStart.Int64), Line: int(curLine.Int64)}
@@ -321,13 +341,13 @@ func (t *Tx) InsertThread(th review.Thread) error {
 
 // Thread is the thread id (review.ErrNotFound when there is none).
 func (t *Tx) Thread(id string) (review.Thread, error) {
-	th, err := scanThread(t.tx.QueryRowContext(t.ctx, `SELECT `+threadCols+` FROM threads WHERE id = ?`, id))
+	th, err := scanThread(t.tx.QueryRowContext(t.ctx, `SELECT `+threadSelect+` FROM threads WHERE id = ?`, id))
 	return th, notFound(err)
 }
 
 // Threads are the change's threads, in the order they were made.
 func (t *Tx) Threads(changeID string) ([]review.Thread, error) {
-	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+threadCols+` FROM threads WHERE change_id = ? ORDER BY rowid`, changeID)
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+threadSelect+` FROM threads WHERE change_id = ? ORDER BY rowid`, changeID)
 	if err != nil {
 		return nil, err
 	}
@@ -364,18 +384,29 @@ func (t *Tx) DeleteThread(id string) error {
 	return affectedOne(res, err)
 }
 
-const commentCols = `c.id, c.thread_id, c.author, c.state, c.body, c.round, c.created_at, c.updated_at`
+const commentCols = `c.id, c.thread_id, c.author, c.state, c.body, c.round, c.created_at, c.updated_at,
+  c.origin, c.gh_node_id, c.gh_url, c.gh_kind, c.gh_review_state, c.gh_author_type, c.gh_insider, c.gh_edited, c.gh_local_at,
+  c.hidden_html, c.truncated, c.seen, c.agent_visible`
 
 func scanComment(sc interface{ Scan(...any) error }) (review.Comment, error) {
 	var c review.Comment
 	var round sql.NullInt64
+	var origin, nodeID, url, kind, reviewState, authorType, localAt sql.NullString
 	var author, state, created, updated string
-	err := sc.Scan(&c.ID, &c.ThreadID, &author, &state, &c.Body, &round, &created, &updated)
+	err := sc.Scan(&c.ID, &c.ThreadID, &author, &state, &c.Body, &round, &created, &updated,
+		&origin, &nodeID, &url, &kind, &reviewState, &authorType, &c.GH.Insider, &c.GH.Edited, &localAt,
+		&c.GH.HiddenHTML, &c.GH.Truncated, &c.Seen, &c.AgentVisible)
 	if err != nil {
 		return c, err
 	}
 	c.Author, c.State, c.Round = actor.Actor(author), review.CommentState(state), int(round.Int64)
 	c.CreatedAt, c.UpdatedAt = parseTime(created), parseTime(updated)
+	c.Origin = review.Origin(origin.String)
+	c.GH.NodeID, c.GH.URL, c.GH.Kind, c.GH.ReviewState, c.GH.AuthorType =
+		nodeID.String, url.String, kind.String, reviewState.String, authorType.String
+	if localAt.Valid {
+		c.GH.LocalAt = parseTime(localAt.String)
+	}
 	return c, nil
 }
 

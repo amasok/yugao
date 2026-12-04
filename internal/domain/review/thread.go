@@ -37,7 +37,15 @@ type Thread struct {
 	CreatedBy actor.Actor
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// Origin is where the thread comes from: local (made in yugao) or github (a review
+	// thread, or the PR's conversation, copied by the sync). "" is local.
+	Origin Origin
+	// GH is what a GitHub thread has besides a local one (zero for a local thread).
+	GH GHThread
 }
+
+// IsGitHub reports whether the thread was copied from GitHub.
+func (t Thread) IsGitHub() bool { return t.Origin == OriginGitHub }
 
 var (
 	ErrAlreadyResolved = errors.New("このスレッドは既に解決しています")
@@ -95,7 +103,19 @@ type Comment struct {
 	Round     int // the round it was handed off in (an agent's: written in); 0 for a draft
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// Origin is local (written in yugao) or github (copied by the sync). "" is local.
+	Origin Origin
+	// GH is what a GitHub comment has besides a local one (zero for a local comment).
+	GH GHComment
+	// Seen: the user saw it (false for a GitHub comment that came in or was edited since).
+	Seen bool
+	// AgentVisible: the agent's entry points may show it (design.md 4.3). A GitHub comment
+	// comes in hidden and is shown once the user hands its thread off.
+	AgentVisible bool
 }
+
+// IsGitHub reports whether the comment was copied from GitHub.
+func (c Comment) IsGitHub() bool { return c.Origin == OriginGitHub }
 
 var (
 	ErrNotDraft     = errors.New("渡したコメントは直せません (返信を足してください)")
@@ -150,8 +170,13 @@ func (c *Comment) Send(round int, now time.Time) {
 }
 
 // VisibleTo reports whether viewer may read c: a sent comment, or the viewer's own draft.
-// An agent never reads the user's drafts.
+// An agent never reads the user's drafts, nor a GitHub comment the user has not handed to
+// it (design.md 4.3: what another person wrote on GitHub reaches the agent only through
+// the user).
 func (c *Comment) VisibleTo(viewer actor.Actor) bool {
+	if c.IsGitHub() && !viewer.IsUser() && !c.AgentVisible {
+		return false
+	}
 	return c.State == SentLocal || c.Author == viewer
 }
 

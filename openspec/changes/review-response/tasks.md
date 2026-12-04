@@ -3,14 +3,14 @@
 設計のレビューと、ユーザーの確認のあとに実装する。design.md 1 章の段に分け、どの段も 1 つの PR (大きければ 2 つ) で `go build ./... && go vet ./... && go test -race ./...` が通る単位にする。git は一時ディレクトリのリポジトリ、GitHub は偽の GraphQL (`fakegithub`) でテストし、本物の GitHub には design.md 10 章の決まりのときだけ書く。移行の番号 (3〜5) は、取り込む順番をリーダーが決める。
 
 ## 1. 取り込み (段 1、stages.md の 2-1)
-- [ ] 1.1 `internal/github`: `PullRequestReview` (design.md 2.2 のクエリ、ページ送り、8 MiB を超えたらページを半分に、40 回の上限、PENDING のレビューを外す、429 と二次の上限)・`OpenPullRequests`。`fakegithub` に PR・レビュー・review thread・コメント・CI の様子・`authorAssociation`・Bot を持たせる
-- [ ] 1.2 `ghsync.Importer`: 2.3 の確かめ (PR の結び付きとブランチと repo、書き手の形と種類と関係者、本文、パス、行、URL の分解と作り直し、oid、node id、数)、内側の型への写し。第 1 段階の `o` の URL の確かめも 2.3 の形に変える
-- [ ] 1.3 store の移行 3 (`changes.pr_link_sig`、threads・comments の列、`pr_snapshots` (`synced_at` を含む)、`gh_backoff`)。GitHub の行の「あれば直す」書き方、`read_at` の比べ、消えたものの扱い (全部読めたときだけ、gone のスレッドのコメントは残す、送り出しが足したものは消さない)、`gh_awaiting` の計算
-- [ ] 1.4 `approvalkey` に PR の結び付きの署名。`domain/review`: `Origin`、GitHub のスレッドの状態の写し方 (2.4 の 4、新しいコメントで `addressed` → `open`)、今の位置 (GitHub の head → 手元の head の `anchor.Map` をトランザクションの外で、`gh_outdated_local`)。app `SyncPR`・`LinkPR`・`StartFromPR` (2.5)。`Refresh` は GitHub のスレッドを動かさない。`MERGED` で変更を閉じる (終わっていない操作があれば閉じない、閉じる処理は何度でも)。第 1 段階の `create_pr` の完了で結び付きに署名する
-- [ ] 1.5 TUI: 一覧の PR の様子と `N`・`✗ PR 閉じた`、MCP の取り込みで入った指摘の知らせ (`data_version`)、概要の GitHub の段とスレッドの一覧 (`j`/`k`・`enter`)、`g`・起動時・概要を開いたとき・5 分ごと・CI を待つ間 30 秒の裏の取り込み (10 秒あける)、`L` (0・1・2 以上の文)、「新しい指摘」の知らせ、取り込めなかったとき・上限で休むときの知らせ、GitHub のブランチに手元にないコミットがあるときの状態ごとの案内 (`git worktree list` で場所を出す)、`X` (PR が閉じているとき)
-- [ ] 1.6 readmodel の GitHub のスレッドとコメントの欄 (design.md 7.2)。MCP・CLI の出力には、`agent_visible = 0` のコメントと、見えるコメントのない GitHub のスレッドを出さない
-- [ ] 1.6a MCP の `sync_reviews` (design.md 2.1・7.1): 読むだけの GitHub の client と、承認の鍵から派生させた結び付きの鍵の `approvalkey.LinkVerifier` を MCP に組み立てる (`internal/wire`、鍵を作らない)、間隔の上限 (60 秒・リポジトリの外のファイルで数える 1 時間 30 回・GitHub の残り・`gh_backoff` と未来の時刻の頭打ち)、出力は数と PR の様子だけ。archtest: `internal/mcpserver` は承認の鍵の口と書き込みの口を import しない
-- [ ] 1.7 テスト: design.md 10 章の「取り込み」(`sync_reviews` を含む) と「攻撃」(sbx の想定を含む)、書き手 (`LinkPR`・`StartFromPR` はユーザーだけ、`SyncPR` は `agent:cli` だけ断る)、移行 3
+- [x] 1.1 `internal/github`: `PullRequestReview` (design.md 2.2 のクエリ、ページ送り、8 MiB を超えたらページを半分に、40 回の上限、PENDING のレビューを外す、429 と二次の上限)・`OpenPullRequests`。`fakegithub` に PR・レビュー・review thread・コメント・CI の様子・`authorAssociation`・Bot を持たせる
+- [x] 1.2 `ghsync.Importer`: 2.3 の確かめ (PR の結び付きとブランチと repo、書き手の形と種類と関係者、本文、パス、行、URL の分解と作り直し、oid、node id、数)、内側の型への写し。第 1 段階の `o` の URL の確かめも 2.3 の形に変える
+- [x] 1.3 store の移行 3 (`changes.pr_link_sig`、threads・comments の列、`pr_snapshots` (`synced_at` を含む)、`gh_backoff`)。GitHub の行の「あれば直す」書き方、`read_at` の比べ、消えたものの扱い (全部読めたときだけ、gone のスレッドのコメントは残す、送り出しが足したものは消さない)、`gh_awaiting` の計算
+- [x] 1.4 `approvalkey` に PR の結び付きの署名。`domain/review`: `Origin`、GitHub のスレッドの状態の写し方 (2.4 の 4、新しいコメントで `addressed` → `open`)、今の位置 (GitHub の head → 手元の head の `anchor.Map` をトランザクションの外で、`gh_outdated_local`)。app `SyncPR`・`LinkPR`・`StartFromPR` (2.5)。`Refresh` は GitHub のスレッドを動かさない。`MERGED` で変更を閉じる (終わっていない操作があれば閉じない、閉じる処理は何度でも)。第 1 段階の `create_pr` の完了で結び付きに署名する
+- [x] 1.5 TUI: 一覧の PR の様子と `N`・`✗ PR 閉じた`、MCP の取り込みで入った指摘の知らせ (`data_version`)、概要の GitHub の段とスレッドの一覧 (`j`/`k`・`enter`)、`g`・起動時・概要を開いたとき・5 分ごと・CI を待つ間 30 秒の裏の取り込み (10 秒あける)、`L` (0・1・2 以上の文)、「新しい指摘」の知らせ、取り込めなかったとき・上限で休むときの知らせ、GitHub のブランチに手元にないコミットがあるときの状態ごとの案内 (`git worktree list` で場所を出す)、`X` (PR が閉じているとき)
+- [x] 1.6 readmodel の GitHub のスレッドとコメントの欄 (design.md 7.2)。MCP・CLI の出力には、`agent_visible = 0` のコメントと、見えるコメントのない GitHub のスレッドを出さない
+- [x] 1.6a MCP の `sync_reviews` (design.md 2.1・7.1): 読むだけの GitHub の client と、承認の鍵から派生させた結び付きの鍵の `approvalkey.LinkVerifier` を MCP に組み立てる (`internal/wire`、鍵を作らない)、間隔の上限 (60 秒・リポジトリの外のファイルで数える 1 時間 30 回・GitHub の残り・`gh_backoff` と未来の時刻の頭打ち)、出力は数と PR の様子だけ。archtest: `internal/mcpserver` は承認の鍵の口と書き込みの口を import しない
+- [x] 1.7 テスト: design.md 10 章の「取り込み」(`sync_reviews` を含む) と「攻撃」(sbx の想定を含む)、書き手 (`LinkPR`・`StartFromPR` はユーザーだけ、`SyncPR` は `agent:cli` だけ断る)、移行 3
 - [x] 1.8 早送り (design.md 5.7、ADR 0110): `gitrepo` に一時の bare リポジトリでの fetch と、手元への pack の移し替え (`index-pack`。手元では fetch しない)・動くものの一覧 (第 1 段階の `PushRuns` を広げる)・作業ツリーの確かめ (`--work-tree` で固定、足されるパスの lstat)・`update-ref`・oid への `merge --ff-only` (どれも `-c` の固定とフックなし)。app `FastForward` (`user:tui`、送り出しのロック)。TUI の `F` と確認の画面、できないときの案内 (5.2)
 - [x] 1.9 テスト: design.md 10 章の「早送り」(sbx の想定: 設定・フック・filter・`.gitattributes`・`insteadOf`・`.git/worktrees/*/gitdir` の書き換えでコマンドが動かない)
 

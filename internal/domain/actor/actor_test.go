@@ -53,7 +53,8 @@ func TestKind(t *testing.T) {
 // The table of ADR 0101: what each kind may do.
 func TestCan(t *testing.T) {
 	userOnly := map[Op]bool{OpEditDraft: true, OpDeleteDraft: true, OpHandOff: true, OpTakeBack: true,
-		OpResolve: true, OpReopen: true, OpClose: true, OpApprove: true, OpFastForward: true}
+		OpResolve: true, OpReopen: true, OpClose: true, OpApprove: true, OpLinkPR: true, OpMarkSeen: true,
+		OpFastForward: true}
 	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true}
 	for _, op := range Ops {
 		for _, a := range []Actor{UserTUI, AgentCLI, AgentMCP("claude-code"), "github:octocat", "nobody"} {
@@ -62,7 +63,8 @@ func TestCan(t *testing.T) {
 			case KindUser:
 				want = !agentOnly[op]
 			case KindAgent:
-				want = !userOnly[op]
+				// The CLI runs inside the sandbox without a token: it does not sync.
+				want = !userOnly[op] && !(op == OpSync && a == AgentCLI)
 			}
 			if got := a.Can(op); got != want {
 				t.Errorf("%q.Can(%s) = %v, want %v", a, op, got, want)

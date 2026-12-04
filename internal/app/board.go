@@ -10,7 +10,7 @@ import (
 )
 
 // boardItem is c as viewer sees it in the TUI's list.
-func boardItem(tx Tx, v *changeView, viewer actor.Actor) (readmodel.BoardItem, error) {
+func (q *Query) boardItem(tx Tx, v *changeView, viewer actor.Actor) (readmodel.BoardItem, error) {
 	c := v.change
 	it := readmodel.FromBoard(c, v.repo, v.counts(viewer))
 	for _, th := range v.visible(viewer) {
@@ -19,6 +19,10 @@ func boardItem(tx Tx, v *changeView, viewer actor.Actor) (readmodel.BoardItem, e
 		if review.NeedsAgent(th, cms) {
 			it.NeedsAgent++
 		}
+	}
+	var err error
+	if it.GH, err = q.ghBoard(tx, v); err != nil {
+		return it, err
 	}
 	if c.Turn == review.TurnAgent {
 		r, ok, err := tx.OpenRound(c.ID)
@@ -46,7 +50,7 @@ func (q *Query) Board(ctx context.Context, viewer actor.Actor) ([]readmodel.Boar
 			if err != nil {
 				return err
 			}
-			it, err := boardItem(tx, v, viewer)
+			it, err := q.boardItem(tx, v, viewer)
 			if err != nil {
 				return err
 			}
@@ -75,7 +79,7 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		if err != nil {
 			return err
 		}
-		if out.BoardItem, err = boardItem(tx, v, viewer); err != nil {
+		if out.BoardItem, err = q.boardItem(tx, v, viewer); err != nil {
 			return err
 		}
 		out.Body = termsafe.String(c.Body)
@@ -95,7 +99,15 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 			t.FixCommits = readmodel.FromFixLinks(v.links[th.ID], nil)
 			out.Threads = append(out.Threads, t)
 		}
-		out.PRURL = termsafe.String(c.PRURL)
+		// The pull request's URL is made again from checked parts (design.md 2.3).
+		if m, _, err := tx.RepoMeta(); err != nil {
+			return err
+		} else if c.PRNumber > 0 {
+			out.PRURL = review.CheckPullURL(c.PRURL, m.Owner, m.Name, c.PRNumber)
+		}
+		if out.PR, err = prState(tx, v); err != nil {
+			return err
+		}
 		out.Outbox, err = q.opsOf(tx, c.ID)
 		return err
 	})

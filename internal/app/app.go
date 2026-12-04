@@ -102,6 +102,21 @@ type Tx interface {
 	InsertFixLink(l review.FixLink) error // a link of the same thread and commit stays as it is
 	DeleteFixLink(threadID, oid string) error
 	SetFixLinkLost(threadID, oid string, lost bool) error
+
+	// The pull request's side (openspec/changes/review-response design.md 3.1). Only the
+	// sync writes the rows of origin github.
+	InsertGHThread(th review.Thread) error
+	UpdateGHThread(th review.Thread) error
+	InsertGHComment(c review.Comment) error
+	UpdateGHComment(c review.Comment) error
+	SetPRLink(changeID string, number int, nodeID, url, sig string, now time.Time) error
+	SetPRLinkSig(changeID, sig string) error
+	LiveChangesOfPR(number int) ([]review.Change, error)
+	PRSnapshot(changeID string) (review.PRSnapshot, bool, error)
+	PutPRSnapshot(s review.PRSnapshot) error
+	Backoff() (until time.Time, sec int, ok bool, err error)
+	SetBackoff(until time.Time, sec int) error
+	ClearBackoff() error
 }
 
 // InputError is an input that is wrong, with the name of its field ("title", "body",
@@ -143,12 +158,21 @@ type deps struct {
 type Review struct{ deps }
 
 // Query is the use cases that read.
-type Query struct{ deps }
+type Query struct {
+	deps
+	verify LinkVerifier // checks the PR links' signatures (nil: a link is unverified when not signed)
+}
+
+// WithLinkVerifier makes the query check the PR links' signatures with v.
+func (q *Query) WithLinkVerifier(v LinkVerifier) *Query {
+	q.verify = v
+	return q
+}
 
 // New makes the use cases on store and git.
 func New(store Store, git Git, clock Clock) (*Review, *Query) {
 	d := deps{store: store, git: git, clock: clock, rand: rand.Reader}
-	return &Review{d}, &Query{d}
+	return &Review{d}, &Query{deps: d}
 }
 
 func (d *deps) now() time.Time { return d.clock.Now().UTC() }
