@@ -28,15 +28,15 @@
 - [x] 3.4 `ghsync.Sender`: 種類ごとの送り方、返信とコメントの送る前の照合 (6.5)、送り先のスレッドが PR のものかの確かめ (6.2)、送れたあとの記録 (6.4。閉じた変更でも、ぶつかっても失敗しない)。app `ApproveRespond` (画面のメモリの値と DB を突き合わせる・20 まで)・retry・承認し直し・捨てる (照合の済まない返信の印を残す)
 - [x] 3.5 TUI: 返信を送る確認の画面 (5.4)。開かない条件、開くときの取り込みの結果をメモリに持つ、初めの選択 (再依頼は関係者で未対応が残らない人だけ)、生の文字が既定と「見えない部分」「外の画像」の印、`space`、進み具合、`held`・`failed` の表示
 - [x] 3.6 テスト: design.md 10 章の「送り出し」と「移行」、承認から送れたまでの往復
-- [ ] 3.7 本物で確かめる (ユーザーの了承を得て、使い捨てのリポジトリで 1 回: 返信・PR へのコメント・解決・再依頼)
+- [x] 3.7 本物で確かめる (ユーザーの了承を得て、使い捨てのリポジトリで 1 回: 返信・PR へのコメント・解決・再依頼) (再依頼は、viewer のほかにレビューする人がいないため本物では試せていない)
 
 ## 4. merge (段 4、2-4)
 - [x] 4.1 `domain/outbox`: `MergeFingerprint` (base を含む)。`internal/github`: `PullRequestState`・`MergePullRequest`
 - [x] 4.2 `ghsync.Sender` の merge の送り方 (6.6。指紋より先に読み直す)。app `ApproveMerge`。merge したら変更を閉じる
 - [x] 4.3 TUI: merge の確認の画面 (5.5)。開く条件 (`mergeStateStatus` の各値と、返らないとき)、そろっていないものの表示、方法の選び方
 - [x] 4.4 テスト: design.md 10 章の「merge」、teatest で merge の流れ
-- [ ] 4.5 本物で確かめる (使い捨てのリポジトリで 1 回。`mergeStateStatus` の値も確かめる)
+- [x] 4.5 本物で確かめる (使い捨てのリポジトリで 1 回。`mergeStateStatus` の値も確かめる)
 
 ## 5. 文書 (変えた段の PR に入れる)
-- [ ] 5.1 docs/tui.md・mcp.md・cli.md・agents.md・github.md・install.md (design.md 11 章。`sync_reviews` と早送りを含む)
-- [ ] 5.2 glossary・aggregates の第 2 段階の行・requirements の「未確認」
+- [x] 5.1 docs/tui.md・mcp.md・cli.md・agents.md・github.md・install.md (design.md 11 章。`sync_reviews` と早送りを含む)
+- [x] 5.2 glossary・aggregates の第 2 段階の行・requirements の「未確認」

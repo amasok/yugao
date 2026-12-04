@@ -35,6 +35,14 @@ go install github.com/amasok/yugao/cmd/yugao@latest
 
 この入れ方では版が埋め込まれないので、`yugao version` は `dev` と出ます。
 
+## 版を上げるとき (store の形)
+
+レビューのデータ (store) は、リポジトリごとの `.git/yugao/yugao.db` にあります。版を上げて store の形が変わるときは、初めて開いたときに移行し、その前に写しを `.git/yugao/backups/yugao-v<前の形の番号>-<時刻>-<乱数>.db` に作ります。
+
+- **移行は元に戻せません。** 移行したあとの store は、古い版の yugao では開けません (「ローカルのストアが、この yugao より新しい版で作られています」と出て止まります)。受けたレビューへの対応 (第 2 段階) の版は、store の形を 5 まで進めるので、PR を出すところまで (第 1 段階) の版では、そのままでは開けません (戻すには、下のように写しを使います)。
+- 戻したいときは、yugao (TUI と MCP サーバー) をすべて止めてから古い版に戻し、`yugao.db` と隣の `yugao.db-wal`・`yugao.db-shm` をよけて、`backups/` の写しを `yugao.db` の名前で置きます (移行のあとに書いたものは消えます)。
+- sbx の sandbox の中に別の版の yugao を入れて、同じ store を開かないでください ([mcp.md](mcp.md#注意))。
+
 ## リリースの作り方 (開発者向け)
 
 `v*` のタグを push すると、`.github/workflows/release.yml` が goreleaser (`.goreleaser.yaml`) でバイナリを作り、GitHub のリリースに載せます。使う秘密は、その実行の `GITHUB_TOKEN` だけです。

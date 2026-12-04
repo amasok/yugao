@@ -148,5 +148,10 @@
 ## 8. 未確認
 
 - MCP の道具の呼び出しの待ち時間の上限 (クライアントごとに違う)。`wait_for_review` の既定の待ち時間は、Claude Code で確かめてから決める (仮に 300 秒)。
-- GitHub の `mergeStateStatus` の値 (preview の扱い。返らないときと、`UNSTABLE`・`HAS_HOOKS` の出方) と、`mergePullRequest` の断り方 (段 4 の本物の確認で確かめる)。
+- GitHub の `mergeStateStatus` の値のうち、`UNSTABLE`・`HAS_HOOKS` の出方と、返らない (preview の扱い) ときがあるか。今は、返らないときは空として扱い、`mergeable` と CI と必須のレビューで決める。本物では、条件のそろった PR (CI なし・レビューの判定なし) で `CLEAN`、`mergeable` は `MERGEABLE` だった。
+- `mergePullRequest` の断り方。承認のあとに GitHub のブランチが進んだときは、yugao が送る前の読み直しで止めて `保留` にすることを本物で確かめた。GitHub 自身が `expectedHeadOid` で断る動きは、本物では通していない。
+- 返信の mutation (`addPullRequestReviewThreadReply`・`addComment`・`resolveReviewThread`・`requestReviews`) の断り方。スレッドが消えた・ロックされた・返信できなくなったときに GitHub が返すエラーの形と、「既に解決している」の返り方 (段 3 の本物の確認で確かめる)。今は、返信できない (`viewerCanReply` が偽) と分かるものを `failed` にし、ほかは第 1 段階と同じ分け方にしている。
+- レビューの再依頼 (`requestReviews`) を本物で送ること (確かめたリポジトリに viewer のほかにレビューする人がいなかった)。
 - GitHub の「1 人が持てる pending review は 1 つ」の制約で、ユーザーがブラウザで作った pending review があるときの、レビューの作成の失敗の形 (第 3 段階で確かめる)。
+
+第 2 段階の機能のうち、返信・PR へのコメント・viewer が立てたスレッドの解決・照合 (GitHub に届いたあと、手元に記録する前に止まった状態から送り直しても、二重に付かない)・早送り・squash の merge は、本物の GitHub で設計どおりに動くことを確かめた (2026-12-04)。
