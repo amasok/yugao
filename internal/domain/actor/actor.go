@@ -110,13 +110,16 @@ const (
 	OpSync Op = "sync"
 	// OpLinkPR links a change to a pull request made outside yugao (design.md 2.5).
 	OpLinkPR Op = "link_pr"
+	// OpMarkSeen marks the GitHub comments of a thread seen (design.md 5.2: the user opened
+	// it).
+	OpMarkSeen Op = "mark_seen"
 )
 
 // Ops are all the operations, for the tests of the table.
 var Ops = []Op{
 	OpStartReview, OpUpdateDescription, OpComment, OpEditDraft, OpDeleteDraft, OpMarkAddressed,
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
-	OpSync, OpLinkPR,
+	OpSync, OpLinkPR, OpMarkSeen,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -139,6 +142,7 @@ var table = map[Op][]Kind{
 	OpRefresh:           {KindUser, KindAgent},
 	OpSync:              {KindUser, KindAgent}, // not agent:cli (Can)
 	OpLinkPR:            {KindUser},
+	OpMarkSeen:          {KindUser},
 }
 
 // ErrNoSyncFromCLI is why the CLI may not sync: it runs inside the sandbox, without a token.

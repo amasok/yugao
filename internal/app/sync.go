@@ -1019,6 +1019,14 @@ func (s *Sync) StartFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR
 	if err != nil {
 		return review.Change{}, readmodel.SyncResult{}, err
 	}
+	// The change as linked (published, with its pull request).
+	if err := s.store.View(ctx, func(tx Tx) error {
+		var err error
+		c, err = tx.Change(c.ID)
+		return err
+	}); err != nil {
+		return review.Change{}, readmodel.SyncResult{}, err
+	}
 	res, err := s.syncPR(ctx, by, c.ID)
 	return c, res, err
 }

@@ -1,7 +1,8 @@
 // Package mdrender draws Markdown that did not come from yugao itself (comments, the
 // description of a change, an agent's summary, a PR body, a Markdown file under review) as
 // styled text for the terminal, and splits a Markdown file into the blocks the preview moves
-// over (design.md 3.9 and 3.10 of openspec/changes/local-self-review, ADR 0107).
+// over (design.md 3.9 and 3.10 of openspec/changes/archive/2026-12-04-local-self-review,
+// ADR 0107).
 //
 // The Markdown is not trusted, so:
 //   - the text goes through termsafe before it is parsed, and what glamour writes keeps only

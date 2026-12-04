@@ -5,7 +5,8 @@ package store
 // migrations at the same time get the same number, so the leader decides the order they
 // are merged in.
 var migrations = []string{
-	// 1: the local review (openspec/changes/local-self-review design.md 2 章). The store is
+	// 1: the local review (openspec/changes/archive/2026-12-04-local-self-review design.md
+	// 2 章). The store is
 	// one per repository (ADR 0106), so the repository is one row of repo_meta.
 	`CREATE TABLE repo_meta (
   id          INTEGER PRIMARY KEY CHECK (id = 1),

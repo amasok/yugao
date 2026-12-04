@@ -31,6 +31,11 @@ type Options struct {
 	Query  *app.Query
 	// Publish makes the pull request (nil: the TUI opens no confirmation screen).
 	Publish *app.Publish
+	// Sync reads the pull requests on GitHub (nil: no sync, no L, no N).
+	Sync *app.Sync
+	// SyncPoll is how often the TUI looks for syncs to run by itself: 0 is every 10
+	// seconds, below 0 never (the tests). Each change is synced every 5 minutes at most.
+	SyncPoll time.Duration
 	// OpenURL opens a pull request's page (nil: the browser).
 	OpenURL func(url string) error
 	// DataVersion changes when another process writes the store (wire.Services).
@@ -100,6 +105,8 @@ type Model struct {
 
 	mdr *mdrender.Renderer
 	md  mdState
+
+	gh ghState // the pull requests (github.go)
 
 	pub     *pubState // the confirmation screen
 	sending bool      // the outbox is being sent
@@ -198,10 +205,11 @@ type (
 // that a write between the two is seen as a change on the next tick.
 // The approved operations not sent yet are sent too (design.md 7.4 の 3).
 func (m *Model) Init() tea.Cmd {
+	m.gh.init()
 	if m.opt.Poll < 0 || m.opt.DataVersion == nil {
-		return tea.Batch(m.loadBoard(), m.send())
+		return tea.Batch(m.loadBoard(), m.send(), m.syncTick())
 	}
-	return tea.Batch(tea.Sequence(m.readDV(), m.loadBoard()), m.send())
+	return tea.Batch(tea.Sequence(m.readDV(), m.loadBoard()), m.send(), m.syncTick())
 }
 
 func (m *Model) tick() tea.Cmd {
@@ -276,9 +284,12 @@ func (m *Model) open(id string) tea.Cmd {
 		m.ovOff = 0
 		m.prev = nil
 	}
+	if m.changeID != id {
+		m.gh.sel, m.gh.head, m.gh.headKey, m.gh.headErr = 0, nil, "", ""
+	}
 	m.changeID = id
 	m.push(scrOverview)
-	return m.loadOverview()
+	return tea.Batch(m.loadOverview(), m.syncOnOpen(id))
 }
 
 func (m *Model) setStatus(s string) { m.status, m.isErr = s, false }
@@ -319,6 +330,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.gotBoard(msg.items)
+		if !m.gh.started {
+			// The syncs at start (design.md 2.1), once the list says what is published.
+			m.gh.started = true
+			return m, m.dueSyncs()
+		}
 		return m, nil
 	case overviewMsg:
 		if msg.id != m.changeID || msg.seq < m.ovSeq {
@@ -333,7 +349,23 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ov = &ov
 		m.ovGen++
 		m.fillFixSubjects()
-		return m, tea.Batch(m.loadGit(false), m.loadRange(false))
+		if n := len(m.selectable()); m.gh.sel >= n {
+			m.gh.sel = max(n-1, 0)
+		}
+		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false))
+	case syncMsg:
+		return m, m.gotSync(msg)
+	case syncTickMsg:
+		return m, tea.Batch(m.dueSyncs(), m.syncTick())
+	case headMsg:
+		m.gotHead(msg)
+		return m, nil
+	case findLinkMsg:
+		return m, m.gotFindLink(msg)
+	case candidatesMsg:
+		return m, m.gotCandidates(msg)
+	case startedMsg:
+		return m, m.gotStarted(msg)
 	case rangeMsg:
 		return m, m.gotRange(msg)
 	case refreshedMsg:
@@ -446,6 +478,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // gotBoard keeps the list and tells when the agent gave a change back to the user.
 func (m *Model) gotBoard(items []readmodel.BoardItem) {
 	m.board, m.boardOK = items, true
+	m.noticeNew(items)
 	for _, it := range items {
 		before, seen := m.lastTurn[it.ID]
 		if seen && before == "agent" && it.Turn == "user" && it.State == "open" {
@@ -481,6 +514,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.help = false
 		return nil
 	}
+	if m.gh.pick != nil {
+		return m.pickKey(s)
+	}
 	if m.cur() == scrList && m.list.filtering {
 		return m.list.filterKey(m, k)
 	}
@@ -492,7 +528,12 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "ctrl+r":
 		// The approved operations are sent after the change is read again (design.md 7.3).
-		return m.refreshThen(func(m *Model) tea.Cmd { return m.send() })
+		// A published change's pull request is read again too.
+		var sync tea.Cmd
+		if m.ov != nil && m.cur() != scrList && m.ov.State == "published" && m.ov.GH != nil && !m.ov.GH.Unsigned {
+			sync = m.syncChange(m.ov.ID, false)
+		}
+		return tea.Batch(m.refreshThen(func(m *Model) tea.Cmd { return m.send() }), sync)
 	}
 	switch m.cur() {
 	case scrList:
