@@ -139,10 +139,10 @@ func safeErrors(next mcp.MethodHandler) mcp.MethodHandler {
 }
 
 // safeError is err with a terminal-safe message. A JSON-RPC error keeps its code; its
-// data, which the SDK does not set, is dropped unless it is safe JSON.
+// data, which the SDK does not set, is dropped unless it is safe JSON. Another error is
+// wrapped: the wire takes its whole message and the code of a JSON-RPC error inside it.
 func safeError(err error) error {
-	var we *jsonrpc.Error
-	if errors.As(err, &we) {
+	if we, ok := err.(*jsonrpc.Error); ok {
 		c := *we
 		c.Message = termsafe.String(c.Message)
 		if c.Data != nil {

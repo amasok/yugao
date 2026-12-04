@@ -304,6 +304,14 @@ func TestAttackSafeError(t *testing.T) {
 	if got.Error() != "a[2Jb: context canceled" || !errors.Is(got, context.Canceled) {
 		t.Errorf("error = %q, is canceled %v", got.Error(), errors.Is(got, context.Canceled))
 	}
+	// A JSON-RPC error wrapped in another keeps the outer words (the wire takes the whole
+	// message and the inner code).
+	inner := &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "invalid params"}
+	got = safeError(fmt.Errorf("%w: \"params\" %s", inner, evil))
+	var we2 *jsonrpc.Error
+	if got.Error() != "invalid params: \"params\" a[2Jb" || !errors.As(got, &we2) || we2.Code != jsonrpc.CodeInvalidParams {
+		t.Errorf("wrapped jsonrpc error = %q (%#v)", got.Error(), we2)
+	}
 }
 
 func TestAttackWaitBadTimeouts(t *testing.T) {
