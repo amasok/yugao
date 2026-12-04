@@ -65,10 +65,10 @@ func TestCLIFixCommits(t *testing.T) {
 
 	var d readmodel.Diff
 	cliJSON(t, "", &d, "diff", "--range", "thread", "--thread", th.ID)
-	if len(d.Files) != 1 || d.Files[0].Commit != fix {
+	if len(d.Files) != 1 || d.HeadOID != fix || d.BaseOID == "" {
 		t.Fatalf("diff --range thread = %+v", d)
 	}
-	if text, err := cliText("diff", "--range", "thread", "--thread", th.ID); err != nil || !strings.Contains(text, "# 修正コミット "+fix) {
+	if text, err := cliText("diff", "--range", "thread", "--thread", th.ID); err != nil || !strings.Contains(text, "# 修正コミット "+d.BaseOID+".."+fix) {
 		t.Errorf("diff --range thread = %v\n%s", err, text)
 	}
 	if _, err := cliText("diff", "--range", "bogus"); err == nil {

@@ -22,8 +22,9 @@ func readyRange(t *testing.T, f *rangeFixture) *run {
 	return r
 }
 
-// Two fix commits of one thread change the same file: both show, n/N moves between them,
-// and a second fix commit that arrives while F is open is read (no stale diff).
+// Two fix commits of one thread change the same file: they show as one diff, from the
+// first one's parent to the last (design.md 3.3), and a second fix commit that arrives
+// while F is open is read (no stale diff).
 func TestFixCommitsSameFileTwice(t *testing.T) {
 	f := newRangeFixture(t)
 	r := readyRange(t, f)
@@ -32,24 +33,20 @@ func TestFixCommitsSameFileTwice(t *testing.T) {
 	r.key("]", "[")
 	r.key("F")
 	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
+	r.waitFor("修正コミット " + shortOID(f.fix) + " fix fifteen")
 	r.waitFor("+ FIFTEEN")
 
 	f.repo.Write("a.go", lines20(map[int]string{3: "three", 15: "FIFTEEN2"}))
 	second := f.repo.Commit("fix again\n\nYugao-Thread: " + f.th15)
 	r.key("ctrl+r")
-	r.waitFor("(1/2)")
-	r.waitFor("修正コミット " + shortOID(f.fix) + " fix fifteen")
-	r.key("n")
-	r.waitFor("(2/2)")
-	r.waitFor("修正コミット " + shortOID(second) + " fix again")
+	r.waitFor("修正コミット 2 個 " + shortOID(f.repo.OID(f.fix+"^")) + "…" + shortOID(second) + " (最初の親から最後まで)")
 	r.waitFor("+ FIFTEEN2")
-	r.key("N")
-	r.waitFor("(1/2)")
-	r.key("f")
-	r.waitFor("ファイル (2)")
-	if n := strings.Count(r.screen(), "a.go"); n < 2 {
-		t.Fatalf("the file list shows a.go %d times:\n%s", n, r.screen())
+	r.waitFor("(1/1)")
+	if strings.Contains(r.screen(), "+ FIFTEEN\n") || strings.Contains(r.screen(), "- FIFTEEN") {
+		t.Fatalf("the first fix commit's line shows on its own:\n%s", r.screen())
 	}
+	r.key("f")
+	r.waitFor("ファイル (1)")
 	r.key("q", "esc")
 	r.waitFor("範囲: [全体]")
 }

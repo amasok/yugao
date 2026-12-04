@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"testing"
 
 	"github.com/amasok/yugao/internal/testguard"
@@ -26,6 +27,45 @@ func setVersion(t *testing.T, v, c, d string) {
 	oldV, oldC, oldD := version, commit, date
 	version, commit, date = v, c, d
 	t.Cleanup(func() { version, commit, date = oldV, oldC, oldD })
+	setBuildInfo(t, nil)
+}
+
+// setBuildInfo makes readBuildInfo return info (nil: no build info).
+func setBuildInfo(t *testing.T, info *debug.BuildInfo) {
+	t.Helper()
+	old := readBuildInfo
+	readBuildInfo = func() (*debug.BuildInfo, bool) { return info, info != nil }
+	t.Cleanup(func() { readBuildInfo = old })
+}
+
+// A build without -ldflags (`go install …@v1.2.3`) takes the version, commit and date
+// from the build info; -X flags win over it, and "(devel)" stays "dev".
+func TestVersionFromBuildInfo(t *testing.T) {
+	vcs := []debug.BuildSetting{{Key: "vcs.revision", Value: "0123456789abcdef0123"}, {Key: "vcs.time", Value: "2026-12-01T00:00:00Z"}}
+	for _, tc := range []struct {
+		name    string
+		v, c, d string
+		info    *debug.BuildInfo
+		want    string
+	}{
+		{"go install", "dev", "", "", &debug.BuildInfo{Main: debug.Module{Version: "v1.2.3"}}, "yugao version 1.2.3\n"},
+		{"checkout", "dev", "", "", &debug.BuildInfo{Main: debug.Module{Version: "v0.1.1-0.20261201000000-0123456789ab"}, Settings: vcs},
+			"yugao version 0.1.1-0.20261201000000-0123456789ab (commit 0123456789ab, 2026-12-01T00:00:00Z)\n"},
+		{"devel", "dev", "", "", &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, "yugao version dev\n"},
+		{"ldflags win", "9.8.7", "", "", &debug.BuildInfo{Main: debug.Module{Version: "v1.2.3"}, Settings: vcs}, "yugao version 9.8.7\n"},
+		{"ldflags commit wins", "dev", "fedcba987654", "", &debug.BuildInfo{Main: debug.Module{Version: "v1.2.3"}, Settings: vcs},
+			"yugao version 1.2.3 (commit fedcba987654, 2026-12-01T00:00:00Z)\n"},
+		{"control characters", "dev", "", "", &debug.BuildInfo{Main: debug.Module{Version: "v1.2.3\x1b[31m"}}, "yugao version 1.2.3[31m\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setVersion(t, tc.v, tc.c, tc.d)
+			setBuildInfo(t, tc.info)
+			out, _, err := run(t, "version")
+			if err != nil || out != tc.want {
+				t.Errorf("yugao version = %q, %v; want %q", out, err, tc.want)
+			}
+		})
+	}
 }
 
 // `yugao version` and `yugao --version` print the same line.

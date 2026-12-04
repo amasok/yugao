@@ -33,11 +33,11 @@ func (r *Repo) FileSize(ctx context.Context, oid, path string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	out, err := r.git(ctx, "cat-file", "-s", spec)
+	out, err := runNoFetch(ctx, r.common, maxOutput, "--git-dir="+r.common, "cat-file", "-s", spec)
 	if err != nil {
 		return 0, err
 	}
-	n, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	n, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
 	if err != nil || n < 0 {
 		return 0, fmt.Errorf("git cat-file -s の出力を読めません")
 	}
@@ -52,7 +52,7 @@ func (r *Repo) File(ctx context.Context, oid, path string, limit int) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	out, err := run(ctx, r.common, limit, "--git-dir="+r.common, "cat-file", "blob", spec)
+	out, err := runNoFetch(ctx, r.common, limit, "--git-dir="+r.common, "cat-file", "blob", spec)
 	if errors.Is(err, ErrTooLarge) {
 		return nil, ErrFileTooLarge
 	}

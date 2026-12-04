@@ -250,12 +250,10 @@ func (c *commands) diff() *cobra.Command {
 				if d.Note != "" {
 					fmt.Fprintf(w, "# %s\n", d.Note)
 				}
-				commit := ""
+				if d.Range == app.RangeThread && len(d.Files) > 0 {
+					fmt.Fprintf(w, "# 修正コミット %s..%s\n", d.BaseOID, d.HeadOID)
+				}
 				for _, f := range d.Files {
-					if f.Commit != commit {
-						commit = f.Commit
-						fmt.Fprintf(w, "# 修正コミット %s\n", commit)
-					}
 					old := f.Path
 					if f.OldPath != "" {
 						old = f.OldPath
@@ -282,7 +280,7 @@ func (c *commands) diff() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&in.Range, "range", "all", "all (merge-base から)・since_review (前回見た head から)・thread (--thread の修正コミットごと)")
+	cmd.Flags().StringVar(&in.Range, "range", "all", "all (merge-base から)・since_review (前回見た head から)・thread (--thread の修正コミットをまとめた差分: 最初の親から最後まで)")
 	cmd.Flags().StringVar(&in.Thread, "thread", "", "--range thread のときのスレッド")
 	cmd.Flags().StringVar(&in.Path, "path", "", "このファイルだけ")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")

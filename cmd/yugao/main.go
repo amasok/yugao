@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strings"
 
 	"github.com/amasok/yugao/internal/cli"
@@ -31,9 +32,41 @@ func main() {
 	}
 }
 
+// readBuildInfo is debug.ReadBuildInfo; a test swaps it.
+var readBuildInfo = debug.ReadBuildInfo
+
+// buildVersion is version, commit and date. A build without -ldflags (`go install
+// …@v1.2.3`, or `go build` in a checkout) leaves version "dev": then the version is the
+// module's from the build info (without the leading "v", as a release names it), and the
+// commit and date are the build info's vcs.revision and vcs.time when the -X flags did not
+// set them.
+func buildVersion() (v, c, d string) {
+	v, c, d = version, commit, date
+	if v != "dev" {
+		return v, c, d
+	}
+	info, ok := readBuildInfo()
+	if !ok || info == nil {
+		return v, c, d
+	}
+	if mv := info.Main.Version; mv != "" && mv != "(devel)" {
+		v = strings.TrimPrefix(mv, "v")
+	}
+	for _, s := range info.Settings {
+		switch {
+		case s.Key == "vcs.revision" && c == "":
+			c = s.Value
+		case s.Key == "vcs.time" && d == "":
+			d = s.Value
+		}
+	}
+	return termsafe.String(v), termsafe.String(c), termsafe.String(d)
+}
+
 // versionString is "<version> (commit <12 characters>, <date>)", with the parts the build
 // did not set left out.
 func versionString() string {
+	version, commit, date := buildVersion()
 	s := version
 	var extra []string
 	if c := commit; c != "" {

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/yugao/internal/app"
@@ -112,9 +113,56 @@ func (s *Server) New() *mcp.Server {
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "yugao", Title: "yugao (ローカルのレビュー)", Version: s.Version},
 		&mcp.ServerOptions{Instructions: instructions})
+	srv.AddReceivingMiddleware(safeErrors)
 	s.addTools(srv)
 	return srv
 }
+
+// safeErrors puts the errors the SDK words itself through termsafe: the validation of a
+// tool's arguments (a tool error) and the protocol's errors (an unknown tool, bad params)
+// quote the agent's input. The tools' own errors are already safe (toolError).
+func safeErrors(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		if err != nil {
+			return res, safeError(err)
+		}
+		if r, ok := res.(*mcp.CallToolResult); ok && r != nil && r.IsError {
+			for _, c := range r.Content {
+				if tc, ok := c.(*mcp.TextContent); ok {
+					tc.Text = termsafe.String(tc.Text)
+				}
+			}
+		}
+		return res, nil
+	}
+}
+
+// safeError is err with a terminal-safe message. A JSON-RPC error keeps its code; its
+// data, which the SDK does not set, is dropped unless it is safe JSON. Another error is
+// wrapped: the wire takes its whole message and the code of a JSON-RPC error inside it.
+func safeError(err error) error {
+	if we, ok := err.(*jsonrpc.Error); ok {
+		c := *we
+		c.Message = termsafe.String(c.Message)
+		if c.Data != nil {
+			if safe, ok := termsafe.JSON(c.Data, ""); ok {
+				c.Data = safe
+			} else {
+				c.Data = nil
+			}
+		}
+		return &c
+	}
+	return wrappedSafe{err}
+}
+
+// wrappedSafe is an error whose message is terminal-safe; errors.Is still sees the error
+// it wraps.
+type wrappedSafe struct{ err error }
+
+func (e wrappedSafe) Error() string { return termsafe.String(e.err.Error()) }
+func (e wrappedSafe) Unwrap() error { return e.err }
 
 // callWindow counts calls in the last hour.
 type callWindow struct {

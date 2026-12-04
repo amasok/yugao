@@ -554,7 +554,7 @@ func TestPreviewRereadsAtMostTwice(t *testing.T) {
 // comment on it).
 func TestPreviewRefusesOddNames(t *testing.T) {
 	for _, name := range []string{"a⟨U+001B⟩.md", "a⟨U+202E⟩.md", "a⟨U+000A⟩b.md", "a⟨U+E0041⟩.md"} { // as readmodel shows them
-		m := diffModel([]readmodel.DiffFile{{Path: name, Status: "modified"}})
+		m := diffModel([]readmodel.DiffFile{{Path: name, Status: "modified", PathAltered: true}})
 		m.opt.Query = nil // a read would crash: nothing may be read
 		func() {
 			defer func() {
