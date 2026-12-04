@@ -1,0 +1,79 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/amasok/yugao/internal/app"
+)
+
+// spec: 箇条書きのコメント. The thread screen draws the agent's Markdown, and m shows the
+// raw text; the overview's description switches the same way, on its own.
+func TestThreadMarkdownToggle(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: "- a\n- b\n\n`code` と [見える文字](https://evil.example/x)"}); err != nil {
+		t.Fatal(err)
+	}
+	r := start(t, f.options())
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("三と四を英語に")
+	r.key("t")
+	r.waitFor("スレッド (1)")
+	r.key("enter")
+	r.waitFor("◆ agent:mcp:claude-code")
+	r.waitFor("• a")
+	r.waitFor("見える文字 ⟨https://evil.example/x⟩")
+	if strings.Contains(r.screen(), "- a") {
+		t.Fatalf("the list is raw:\n%s", r.screen())
+	}
+	if strings.Contains(r.raw(), "\x1b]8;") {
+		t.Fatal("a terminal hyperlink reached the screen")
+	}
+	r.key("m")
+	r.waitFor("- a")
+	r.waitFor("`code`")
+	if strings.Contains(r.screen(), "• a") {
+		t.Fatalf("still drawn after m:\n%s", r.screen())
+	}
+	// The overview remembers its own choice: still drawn there.
+	r.key("q", "q")
+	r.waitFor("d 差分")
+	r.key("m")
+	r.waitFor("生の Markdown で出します")
+	r.key("t", "enter")
+	r.waitFor("- a") // the thread screen stays raw
+	r.key("m")
+	r.waitFor("• a")
+}
+
+// The input's ctrl+p shows the body drawn, and again goes back to writing it; keys do not
+// write into the hidden textarea.
+func TestInputPreviewCtrlP(t *testing.T) {
+	f := newFixture(t)
+	r := start(t, f.options())
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("三と四を英語に")
+	r.key("C")
+	r.waitFor("全体のコメント")
+	r.typeText("- x")
+	r.key("ctrl+p")
+	r.waitFor("整形の確認 (ctrl+p で入力に戻る)")
+	r.waitFor("• x")
+	r.typeText("zz")
+	r.key("ctrl+p")
+	r.waitFor("ctrl+p 整形の確認")
+	if f.tuiInputBody(r) != "- x" {
+		t.Fatalf("body = %q", f.tuiInputBody(r))
+	}
+}
+
+func (f *fixture) tuiInputBody(r *run) string {
+	if r.p.m.input == nil {
+		return ""
+	}
+	return r.p.m.input.body()
+}

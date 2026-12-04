@@ -5,14 +5,19 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"modernc.org/sqlite"
@@ -23,6 +28,9 @@ import (
 type Store struct {
 	db   *sql.DB
 	path string // the database file
+
+	dvMu   sync.Mutex
+	dvConn *sql.Conn // the connection DataVersion reads on (data_version is per connection)
 }
 
 // ErrNewerSchema reports that the local store uses a newer schema version than this build supports.
@@ -40,7 +48,11 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	f.Close()
+	return openFile(ctx, path)
+}
 
+// openFile opens the database file at path (which exists) and migrates it.
+func openFile(ctx context.Context, path string) (*Store, error) {
 	// _txlock=immediate: a transaction begun for writing takes the write lock at BEGIN,
 	// waiting for it under busy_timeout. Begun deferred, it would take the lock only at its
 	// first write, and when another connection (another process: TUI, MCP server, CLI) had
@@ -60,7 +72,15 @@ func Open(ctx context.Context, path string) (*Store, error) {
 }
 
 // Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.dvMu.Lock()
+	if s.dvConn != nil {
+		s.dvConn.Close()
+		s.dvConn = nil
+	}
+	s.dvMu.Unlock()
+	return s.db.Close()
+}
 
 // Path is the database file.
 func (s *Store) Path() string { return s.path }
@@ -131,7 +151,102 @@ func (s *Store) migrateWithin(ctx context.Context, wait time.Duration) (err erro
 			conn.Raw(func(any) error { return driver.ErrBadConn })
 		}
 	}()
-	return migrate(ctx, conn, migrations)
+	return migrateWith(ctx, conn, migrations, s.backup)
+}
+
+// BackupDir is the folder of the copies taken before a migration, next to the store.
+const BackupDir = "backups"
+
+// backup copies the store (VACUUM INTO, on another connection: a read, which the write
+// lock the migration holds does not stop) to backups/ before a migration moves a store
+// of version to a newer one (ADR 0106 の 6): a migration cannot be undone, and an older
+// yugao refuses the newer store. The copy is a file only the user can read.
+//
+// The folder next to the store can be written from a sandbox (design.md 7.5), which could
+// put a link in place of backups/ at any moment: the copy is made in a private folder
+// outside the repository, and written into backups/ through the folder opened once (and
+// found to be the folder, not a link), never by its path again.
+func (s *Store) backup(ctx context.Context, version int) (err error) {
+	defer func() {
+		if err != nil {
+			err = fmt.Errorf("the copy before migrating: %w", err)
+		}
+	}()
+	dir, err := openBackupDir(filepath.Dir(s.path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	if backupHook != nil {
+		backupHook()
+	}
+
+	tmp, err := os.MkdirTemp("", "yugao-backup-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	copyPath := filepath.Join(tmp, "copy.db")
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", copyPath); err != nil {
+		return err
+	}
+	src, err := os.Open(copyPath)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+
+	var rnd [6]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return err
+	}
+	name := fmt.Sprintf("yugao-v%d-%s-%s.db", version, time.Now().UTC().Format("20060102T150405Z"), hex.EncodeToString(rnd[:]))
+	dst, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(dst, src)
+	if err == nil {
+		err = dst.Sync()
+	}
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		dir.Remove(name)
+		return err
+	}
+	return nil
+}
+
+// backupHook, when set (by a test), runs after backups/ is opened and before the copy.
+var backupHook func()
+
+// openBackupDir opens the folder backups/ of storeDir (made 0700 if it is not there), and
+// only a folder: not a link, nor anything put in its place between looking and opening.
+func openBackupDir(storeDir string) (*os.Root, error) {
+	root, err := os.OpenRoot(storeDir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if err := root.Mkdir(BackupDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, err
+	}
+	fi, err := root.Lstat(BackupDir)
+	if err != nil || !fi.IsDir() {
+		return nil, fmt.Errorf("%s is not a folder", filepath.Join(storeDir, BackupDir))
+	}
+	dir, err := root.OpenRoot(BackupDir)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := dir.Stat(".")
+	if err != nil || !os.SameFile(fi, opened) {
+		dir.Close()
+		return nil, fmt.Errorf("%s changed while it was opened", filepath.Join(storeDir, BackupDir))
+	}
+	return dir, nil
 }
 
 // migrator is what migrate needs of a *sql.DB or *sql.Conn.
@@ -153,6 +268,12 @@ func checkSchemaVersion(v int, migs []string) error {
 // migrate applies migs from the version the database records (PRAGMA user_version), one
 // transaction per migration.
 func migrate(ctx context.Context, db migrator, migs []string) error {
+	return migrateWith(ctx, db, migs, nil)
+}
+
+// migrateWith is migrate calling before (when not nil), under the write lock, once before
+// the first migration it applies to a store that has data (version above 0).
+func migrateWith(ctx context.Context, db migrator, migs []string, before func(ctx context.Context, version int) error) error {
 	var version int
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
@@ -181,6 +302,16 @@ func migrate(ctx context.Context, db migrator, migs []string) error {
 		}
 		if i == len(migs) {
 			return tx.Rollback()
+		}
+		if before != nil && i > 0 {
+			// Under the write lock: only the process that migrates copies, and the copy is
+			// of the version it migrates from.
+			err := before(ctx, i)
+			before = nil
+			if err != nil {
+				tx.Rollback()
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, migs[i]); err != nil {
 			tx.Rollback()

@@ -1,0 +1,808 @@
+package tui
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/mdrender"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The Markdown preview (design.md 3.10, ADR 0107): the head's side of a Markdown file under
+// review, drawn block by block. The cursor moves over the blocks; c puts a comment on the
+// part of the block that overlaps a hunk of the whole diff, at the same kind of place the
+// diff screen writes (side RIGHT, lines of the head), so a thread shows on both screens.
+
+const (
+	markAdd     = "┃+" // the block has an added line
+	markChanged = "┃~" // the block has an added line next to a removed one
+	markNear    = "┃ " // only context lines of a hunk overlap the block
+)
+
+const noLineComment = "差分と重ならないブロックには行のコメントを付けられません。全体のコメントは C"
+
+// previewState is the preview's file and place.
+type previewState struct {
+	path        string
+	pathAltered bool   // the path is shown other than it is (readmodel)
+	seq         int    // numbers the reads, so that an older one is dropped
+	loading     bool   // a read runs
+	loadedFor   string // the diff's head when the last read started
+	retries     int    // reads again because the head moved while reading
+	wantLine    int    // the head's line to put the cursor on once the file is read
+
+	headOID string // the head the file was read at
+	doc     *mdrender.Doc
+	err     string // why there is no preview
+
+	// What the blocks show, made only for the blocks near the screen: a block's source
+	// carries the link definitions it mentions, so all of them could be large.
+	src     map[int]string    // what to draw for a block (Doc.Source)
+	text    map[int]blockText // a block's lines, drawn or raw
+	textKey string            // what text was made for
+	textVer int               // counts the changes of text, so that rows are made again
+
+	// The cursor: a block, or a thread (then block is the block above it).
+	block  int
+	thread string
+	off    int
+
+	key   string // what rows were made for
+	rows  []prow
+	marks []blockMark
+	bw    int // the width blocks are drawn at
+}
+
+// blockText is a block's lines; done when nothing more is to be drawn for it.
+type blockText struct {
+	lines []string
+	done  bool
+}
+
+// maxSrcs is how many blocks' sources are kept.
+const maxSrcs = 512
+
+type prowKind int
+
+const (
+	prInfo    prowKind = iota // a note, a group's title, the space between blocks
+	prBlock                   // a line of a block
+	prThread                  // a line of a thread
+	prDeleted                 // "消えた n 行"
+)
+
+// prow is one line of the preview.
+type prow struct {
+	kind   prowKind
+	block  int
+	thread string
+	head   bool // the first row of a thread
+	text   string
+	mark   string
+	warn   bool
+}
+
+// blockMark is a block's mark and where c puts a comment on it (line 0: nowhere).
+type blockMark struct {
+	mark        string
+	start, line int
+}
+
+// delRun is lines removed with nothing added in their place.
+type delRun struct {
+	after int // the head's line they were removed after (0: before the first)
+	n     int
+}
+
+// leftPlace is where a thread on the base's side shows: under a removed run, or under the
+// block of a head's line.
+type leftPlace struct {
+	run     int // index into the runs (-1: none)
+	newLine int
+}
+
+type previewMsg struct {
+	seq  int
+	path string
+	head string
+	doc  *mdrender.Doc
+	err  error
+}
+
+// isMarkdown reports whether p is a Markdown file by its name.
+func isMarkdown(p string) bool {
+	switch strings.ToLower(path.Ext(p)) {
+	case ".md", ".markdown":
+		return true
+	}
+	return false
+}
+
+// openPreview opens the preview of the diff's file (p on the diff).
+func (m *Model) openPreview() tea.Cmd {
+	f := m.diffFile()
+	if f == nil {
+		return nil
+	}
+	switch {
+	case m.inRange():
+		// The preview's marks are the whole change's hunks.
+		m.setStatus("プレビューは範囲が全体のときだけです (R で切り替え)")
+		return nil
+	case !isMarkdown(f.Path):
+		m.setStatus("Markdown のファイル (.md・.markdown) のときだけプレビューできます")
+		return nil
+	case f.Status == "deleted":
+		m.setStatus("消したファイルはプレビューできません")
+		return nil
+	case f.PathAltered:
+		m.setStatus("このファイル名はプレビューできません")
+		return nil
+	}
+	line := 0
+	if d := &m.diffv; d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
+		line = d.rows[d.cursor].line.New
+	}
+	var cmd tea.Cmd
+	if p := m.prev; p == nil || p.path != f.Path || (p.err != "" && !p.loading) ||
+		(!p.loading && m.diff != nil && p.loadedFor != m.diff.HeadOID) {
+		m.prev = &previewState{path: f.Path, pathAltered: f.PathAltered}
+		cmd = m.loadPreview()
+	}
+	p := m.prev
+	p.thread = ""
+	if line > 0 {
+		if p.doc != nil {
+			p.block = max(blockAt(p.doc.Blocks, line), 0)
+		} else {
+			p.wantLine = line
+		}
+	}
+	m.push(scrPreview)
+	return cmd
+}
+
+// loadPreview reads the file and splits it into blocks off the UI's goroutine.
+func (m *Model) loadPreview() tea.Cmd {
+	p := m.prev
+	p.seq++
+	p.loading = true
+	p.loadedFor = ""
+	if m.diff != nil {
+		p.loadedFor = m.diff.HeadOID
+	}
+	seq, file, id, q, ctx := p.seq, p.path, m.changeID, m.opt.Query, m.ctx
+	return func() tea.Msg {
+		fc, err := q.File(ctx, id, file, mdrender.MaxFileBytes)
+		if err != nil {
+			return previewMsg{seq: seq, path: file, err: err}
+		}
+		doc, err := mdrender.NewDoc(fc.Data)
+		if err != nil {
+			return previewMsg{seq: seq, path: file, err: err}
+		}
+		return previewMsg{seq: seq, path: file, head: fc.HeadOID, doc: doc}
+	}
+}
+
+func previewErr(err error) string {
+	switch {
+	case errors.Is(err, app.ErrFileTooLarge), errors.Is(err, mdrender.ErrTooLarge):
+		return "大きいのでプレビューしません (1 MiB・5,000 ブロックまで)"
+	case errors.Is(err, mdrender.ErrTooDeep):
+		return "入れ子が深すぎるのでプレビューしません"
+	}
+	return "ファイルを読めません: " + termsafe.String(err.Error())
+}
+
+// gotPreview keeps a read file.
+func (m *Model) gotPreview(msg previewMsg) tea.Cmd {
+	p := m.prev
+	if p == nil || msg.path != p.path || msg.seq != p.seq {
+		return nil
+	}
+	p.loading, p.key = false, ""
+	if msg.err != nil {
+		p.doc, p.headOID, p.err = nil, "", previewErr(msg.err)
+		return nil
+	}
+	// Read again (the head moved): stay on the block at the same line, not the same number.
+	if p.doc != nil && p.wantLine == 0 && p.block < len(p.doc.Blocks) {
+		p.wantLine = p.doc.Blocks[p.block].StartLine
+	}
+	p.err, p.doc, p.headOID = "", msg.doc, msg.head
+	p.src, p.text, p.textKey = nil, nil, ""
+	if p.wantLine > 0 {
+		p.block, p.thread, p.wantLine = blockAt(p.doc.Blocks, p.wantLine), "", 0
+	}
+	p.block = max(min(p.block, len(p.doc.Blocks)-1), 0)
+	// The head moved while the file was read: read the new one.
+	if m.diff != nil && msg.head != m.diff.HeadOID && p.retries < 2 {
+		p.retries++
+		return m.loadPreview()
+	}
+	return nil
+}
+
+// previewHeadMoved reads the file again when a new diff came for another head.
+func (m *Model) previewHeadMoved() tea.Cmd {
+	p := m.prev
+	if p == nil || p.loading || m.diff == nil || p.loadedFor == m.diff.HeadOID {
+		return nil
+	}
+	p.retries = 0
+	return m.loadPreview()
+}
+
+// blockAt is the block line is in, or the one before it when line is between blocks (-1
+// before the first).
+func blockAt(blocks []mdrender.Block, line int) int {
+	return sort.Search(len(blocks), func(i int) bool { return blocks[i].StartLine > line }) - 1
+}
+
+// previewMarks are the blocks' marks and comment places from the whole diff of the file,
+// the runs of removed lines, and where the base's lines show.
+func previewMarks(blocks []mdrender.Block, f *readmodel.DiffFile) ([]blockMark, []delRun, map[int]leftPlace) {
+	marks := make([]blockMark, len(blocks))
+	if f == nil {
+		return marks, nil, nil
+	}
+	type lineInfo struct {
+		hunk         int
+		add, changed bool
+	}
+	info := map[int]lineInfo{}
+	left := map[int]leftPlace{}
+	var runs []delRun
+	for hi, h := range f.Hunks {
+		prev := h.NewStart - 1
+		if h.NewLines == 0 {
+			prev = h.NewStart
+		}
+		ls := h.Lines
+		for i := 0; i < len(ls); {
+			if ls[i].Kind != "add" && ls[i].Kind != "del" {
+				info[ls[i].New] = lineInfo{hunk: hi}
+				left[ls[i].Old] = leftPlace{run: -1, newLine: ls[i].New}
+				prev = ls[i].New
+				i++
+				continue
+			}
+			j, hasAdd, hasDel, firstAdd := i, false, false, 0
+			for ; j < len(ls) && (ls[j].Kind == "add" || ls[j].Kind == "del"); j++ {
+				if ls[j].Kind == "add" {
+					if !hasAdd {
+						firstAdd = ls[j].New
+					}
+					hasAdd = true
+				} else {
+					hasDel = true
+				}
+			}
+			run := -1
+			if !hasAdd {
+				run = len(runs)
+				runs = append(runs, delRun{after: prev, n: j - i})
+			}
+			for k := i; k < j; k++ {
+				if ls[k].Kind == "add" {
+					info[ls[k].New] = lineInfo{hunk: hi, add: true, changed: hasDel}
+					prev = ls[k].New
+				} else {
+					left[ls[k].Old] = leftPlace{run: run, newLine: firstAdd}
+				}
+			}
+			i = j
+		}
+	}
+	type acc struct{ hunk, adds, lo, hi int }
+	for bi, b := range blocks {
+		var hs []acc
+		add, changed := false, false
+		for n := b.StartLine; n <= b.EndLine; n++ {
+			li, ok := info[n]
+			if !ok {
+				continue
+			}
+			if len(hs) == 0 || hs[len(hs)-1].hunk != li.hunk {
+				hs = append(hs, acc{hunk: li.hunk, lo: n})
+			}
+			a := &hs[len(hs)-1]
+			a.hi = n
+			if li.add {
+				a.adds++
+				add = true
+				changed = changed || li.changed
+			}
+		}
+		if len(hs) == 0 {
+			continue
+		}
+		best := hs[0]
+		for _, a := range hs[1:] {
+			if a.adds > best.adds {
+				best = a
+			}
+		}
+		marks[bi] = blockMark{mark: markNear, start: best.lo, line: best.hi}
+		switch {
+		case changed:
+			marks[bi].mark = markChanged
+		case add:
+			marks[bi].mark = markAdd
+		}
+	}
+	return marks, runs, left
+}
+
+// previewFile is the diff's file the preview shows (nil when the diff has it not).
+func (m *Model) previewFile() *readmodel.DiffFile {
+	if m.diff == nil || m.prev == nil {
+		return nil
+	}
+	for i := range m.diff.Files {
+		if m.diff.Files[i].Path == m.prev.path {
+			return &m.diff.Files[i]
+		}
+	}
+	return nil
+}
+
+// srcOf is what to draw for block i, kept for the blocks asked for lately.
+func (p *previewState) srcOf(i int) string {
+	if s, ok := p.src[i]; ok {
+		return s
+	}
+	if p.src == nil || len(p.src) >= maxSrcs {
+		p.src = map[int]string{}
+	}
+	s := p.doc.Source(i)
+	p.src[i] = s
+	return s
+}
+
+// blockLines are block i's lines as last made: drawn when they were, raw otherwise. They
+// never ask the renderer, so laying out the whole file costs no drawing and no source.
+func (p *previewState) blockLines(i int, raw bool) []string {
+	if t, ok := p.text[i]; ok {
+		return t.lines
+	}
+	lines := wrap(strings.Join(p.doc.Raw(i), "\n"), "", p.bw)
+	p.text[i] = blockText{lines: lines, done: raw}
+	return lines
+}
+
+// refresh takes block i's drawing when the renderer has it, and asks for it when it has
+// not. It reports whether the block's lines changed.
+func (p *previewState) refresh(m *Model, i int) bool {
+	t, ok := p.text[i]
+	if ok && t.done {
+		return false
+	}
+	src := p.srcOf(i)
+	res, drawn := m.mdr.Cached(src, p.bw, m.opt.Theme)
+	if !drawn {
+		m.mdWant(src, p.bw)
+		return false
+	}
+	if res.Raw() {
+		p.text[i] = blockText{lines: p.blockLines(i, true), done: true}
+		return false
+	}
+	p.text[i] = blockText{lines: trimBlank(strings.Split(res.Text, "\n")), done: true}
+	return true
+}
+
+// build makes the preview's rows when what they show changed.
+func (p *previewState) build(m *Model) {
+	if p.doc == nil {
+		p.rows = nil
+		return
+	}
+	w := max(m.width, 20)
+	raw := m.rawMD(scrPreview)
+	p.bw = max(w-5, 10)
+	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.opt.Theme); tk != p.textKey || p.text == nil {
+		p.textKey, p.text = tk, map[int]blockText{}
+		p.textVer++
+	}
+	key := fmt.Sprintf("%p/%p/%d/%d/%v/%d", p.doc, m.diff, m.ovGen, p.textVer, raw, w)
+	if key == p.key {
+		return
+	}
+	p.key = key
+	blocks := p.doc.Blocks
+	marks, runs, left := previewMarks(blocks, m.previewFile())
+	p.marks = marks
+
+	// Where the threads show.
+	underBlock := map[int][]readmodel.Thread{}
+	underRun := map[int][]readmodel.Thread{}
+	var outdated, lost []readmodel.Thread
+	if m.ov != nil {
+		for _, th := range m.ov.Threads {
+			if th.Anchor == nil || threadPath(th) != p.path {
+				continue
+			}
+			a := th.Anchor
+			if a.Outdated || a.Current == nil {
+				outdated = append(outdated, th)
+				continue
+			}
+			line := a.Current.Line
+			if a.Side == "LEFT" {
+				lp, ok := left[line]
+				switch {
+				case !ok:
+					lost = append(lost, th)
+					continue
+				case lp.run >= 0:
+					underRun[lp.run] = append(underRun[lp.run], th)
+					continue
+				}
+				line = lp.newLine
+			}
+			b := blockAt(blocks, line)
+			if b < 0 || line > p.doc.Lines() {
+				lost = append(lost, th)
+				continue
+			}
+			underBlock[b] = append(underBlock[b], th)
+		}
+	}
+
+	var rows []prow
+	add := func(rs []row) {
+		for _, r := range rs {
+			rows = append(rows, prow{kind: prThread, block: -1, thread: r.thread, head: r.head, text: r.text})
+		}
+	}
+	addRun := func(i int) {
+		rows = append(rows, prow{kind: prDeleted, block: -1, text: "─── 消えた " + itoa(runs[i].n) + " 行 (差分で見る: p) ───"})
+		for _, th := range underRun[i] {
+			add(threadRows(th, false, w))
+		}
+	}
+	if m.diff != nil && p.headOID != m.diff.HeadOID {
+		rows = append(rows, prow{kind: prInfo, block: -1, warn: true, text: "差分を読み直しています…"})
+	}
+	if m.previewFile() == nil {
+		rows = append(rows, prow{kind: prInfo, block: -1, warn: true, text: "このファイルは今の差分にありません (コメントは付けられません)"})
+	}
+	for _, g := range [][]row{groupRows("outdated のスレッド", outdated, w), groupRows("差分の中にない行のスレッド", lost, w)} {
+		for _, r := range g {
+			k := prThread
+			if r.kind != rowThread {
+				k = prInfo
+			}
+			rows = append(rows, prow{kind: k, block: -1, thread: r.thread, head: r.head, text: r.text})
+		}
+	}
+	if len(blocks) == 0 {
+		rows = append(rows, prow{kind: prInfo, block: -1, text: "空のファイルです"})
+	}
+	ri := 0
+	for ri < len(runs) && (len(blocks) == 0 || runs[ri].after < blocks[0].StartLine) {
+		addRun(ri)
+		ri++
+	}
+	for bi := range blocks {
+		if bi > 0 {
+			rows = append(rows, prow{kind: prInfo, block: -1})
+		}
+		lines := p.blockLines(bi, raw)
+		if len(lines) == 0 {
+			lines = []string{""}
+		}
+		for _, l := range lines {
+			rows = append(rows, prow{kind: prBlock, block: bi, text: l, mark: marks[bi].mark})
+		}
+		for _, th := range underBlock[bi] {
+			add(threadRows(th, false, w))
+		}
+		for ri < len(runs) && (bi == len(blocks)-1 || runs[ri].after < blocks[bi+1].StartLine) {
+			addRun(ri)
+			ri++
+		}
+	}
+	p.rows = rows
+}
+
+// cursorRows are the first and last rows of what the cursor is on.
+func (p *previewState) cursorRows() (lo, hi int) {
+	if p.thread != "" {
+		for i, r := range p.rows {
+			if r.kind == prThread && r.head && r.thread == p.thread {
+				return i, i
+			}
+		}
+		p.thread = "" // gone: back to its block
+	}
+	lo, hi = -1, -1
+	for i, r := range p.rows {
+		if r.kind == prBlock && r.block == p.block {
+			if lo < 0 {
+				lo = i
+			}
+			hi = i
+		}
+	}
+	if lo < 0 {
+		return 0, 0
+	}
+	return lo, hi
+}
+
+func (m *Model) previewKeys() string {
+	return "j/k ブロック  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  p 差分に戻る  m 整形 / 生  q 戻る"
+}
+
+func (m *Model) previewHeader() string {
+	w := max(m.width, 20)
+	head := ""
+	if m.ov != nil {
+		head = m.ov.Head + " → " + m.ov.Base
+	}
+	right := m.prev.path + "  プレビュー"
+	if m.prev.headOID != "" {
+		right += " (head " + shortOID(m.prev.headOID) + ")"
+	}
+	return spread(head, right, w-1)
+}
+
+// previewBody is the rows in room lines with the cursor shown, and asks for the blocks near
+// them to be drawn (those on the screen first, then a screen before and after).
+func (m *Model) previewBody(room int) []string {
+	p := m.prev
+	w := max(m.width, 20)
+	var lo, hi int
+	// The blocks near the screen take what the renderer drew for them; their new heights
+	// move the rows, so lay out once more (what is left waits for the next time).
+	for pass := 0; pass < 2; pass++ {
+		p.build(m)
+		lo, hi = p.cursorRows()
+		p.off = scrollTo(p.off, hi, room, len(p.rows))
+		p.off = scrollTo(p.off, lo, room, len(p.rows))
+		if !p.refreshNear(m, room) {
+			break
+		}
+		p.textVer++
+	}
+	var body []string
+	for i := p.off; i < len(p.rows) && i < p.off+room; i++ {
+		body = append(body, renderPRow(p.rows[i], i >= lo && i <= hi, w))
+	}
+	return body
+}
+
+// refreshNear refreshes the blocks on the screen, then a screen after and before it. It
+// reports whether any block's lines changed.
+func (p *previewState) refreshNear(m *Model, room int) bool {
+	seen := map[int]bool{}
+	changed := false
+	near := func(from, to int) {
+		for i := max(from, 0); i < min(to, len(p.rows)); i++ {
+			if b := p.rows[i].block; p.rows[i].kind == prBlock && !seen[b] {
+				seen[b] = true
+				if p.refresh(m, b) {
+					changed = true
+				}
+			}
+		}
+	}
+	near(p.off, p.off+room)
+	near(p.off+room, p.off+2*room)
+	near(p.off-room, p.off)
+	return changed
+}
+
+func (m *Model) renderPreview() string {
+	keys := m.previewKeys()
+	p := m.prev
+	if p == nil {
+		return m.frame("プレビュー", nil, keys)
+	}
+	header := m.previewHeader()
+	switch {
+	case p.err != "":
+		return m.frame(header, []string{" " + p.err}, keys)
+	case p.doc == nil:
+		return m.frame(header, []string{" 読み込み中…"}, keys)
+	}
+	return m.frame(header, m.previewBody(m.room(keys)), keys)
+}
+
+func renderPRow(r prow, cursor bool, w int) string {
+	mark := " "
+	if cursor {
+		mark = stCursor.Render("▌")
+	}
+	var s string
+	switch r.kind {
+	case prBlock:
+		var g string
+		switch r.mark {
+		case markAdd:
+			g = stAdd.Render(markAdd + " ")
+		case markChanged:
+			g = stWarn.Render(markChanged + " ")
+		case markNear:
+			g = stDim.Render(markNear + " ")
+		default:
+			g = "   "
+		}
+		s = g + cut(r.text, w-4)
+	case prThread:
+		s = stThread.Render(cut(r.text, w-1))
+	case prDeleted:
+		s = stDel.Render(cut(" "+r.text, w-1))
+	default:
+		t := cut(" "+r.text, w-1)
+		if r.warn {
+			t = stWarn.Render(t)
+		}
+		s = t
+	}
+	return mark + s
+}
+
+func (m *Model) previewKey(s string) tea.Cmd {
+	p := m.prev
+	switch s {
+	case "q", "esc", "p":
+		m.backToDiff()
+		return nil
+	case "m":
+		m.toggleRaw(scrPreview)
+		return nil
+	case "C":
+		return m.openWholeComment()
+	}
+	if p == nil || p.doc == nil {
+		return nil
+	}
+	p.build(m)
+	lo, hi := p.cursorRows()
+	room := m.room(m.previewKeys())
+	blockFrom := func(i, dir int) bool {
+		for ; i >= 0 && i < len(p.rows); i += dir {
+			if p.rows[i].kind == prBlock {
+				p.block, p.thread = p.rows[i].block, ""
+				return true
+			}
+		}
+		return false
+	}
+	switch s {
+	case "j", "down":
+		blockFrom(hi+1, 1)
+	case "k", "up":
+		if !blockFrom(lo-1, -1) && p.thread != "" {
+			p.thread = ""
+		}
+	case "ctrl+d", "pgdown":
+		if !blockFrom(lo+room/2, 1) {
+			blockFrom(len(p.rows)-1, -1)
+		}
+	case "ctrl+u", "pgup":
+		if !blockFrom(max(lo-room/2, 0), -1) {
+			blockFrom(0, 1)
+		}
+	case "g", "home":
+		blockFrom(0, 1)
+	case "G", "end":
+		blockFrom(len(p.rows)-1, -1)
+	case "]", "[":
+		from, dir := hi+1, 1
+		if s == "[" {
+			from, dir = lo-1, -1
+		}
+		for i := from; i >= 0 && i < len(p.rows); i += dir {
+			if r := p.rows[i]; r.kind == prThread && r.head {
+				p.thread = r.thread
+				for j := i; j >= 0; j-- {
+					if p.rows[j].kind == prBlock {
+						p.block = p.rows[j].block
+						break
+					}
+				}
+				return nil
+			}
+		}
+		m.setStatus("この先にスレッドはありません")
+	case "enter":
+		if p.thread != "" {
+			m.openThread(p.thread)
+			return nil
+		}
+		for i := hi + 1; i < len(p.rows) && p.rows[i].kind != prBlock; i++ {
+			if r := p.rows[i]; r.kind == prThread && r.head {
+				m.openThread(r.thread)
+				return nil
+			}
+		}
+		m.setStatus("このブロックにスレッドはありません")
+	case "c":
+		return m.openPreviewComment()
+	}
+	return nil
+}
+
+// backToDiff goes back to the diff, on the file of the preview and the first line of the
+// block (or the thread) under the cursor.
+func (m *Model) backToDiff() {
+	p := m.prev
+	m.pop()
+	if m.cur() != scrDiff || p == nil || p.doc == nil || m.diff == nil {
+		return
+	}
+	for i, f := range m.diff.Files {
+		if f.Path == p.path && i != m.diffv.file {
+			m.gotoFile(i)
+			break
+		}
+	}
+	d := &m.diffv
+	d.build(m)
+	if p.thread != "" {
+		if i := d.find(rowID{kind: rowThread, thread: p.thread}); i >= 0 {
+			d.cursor, d.anchor = i, -1
+			return
+		}
+	}
+	if p.block >= len(p.doc.Blocks) {
+		return
+	}
+	b := p.doc.Blocks[p.block]
+	for i, r := range d.rows {
+		if r.kind == rowLine && r.line.Kind != "del" && r.line.New >= b.StartLine && r.line.New <= b.EndLine {
+			d.cursor, d.anchor = i, -1
+			return
+		}
+	}
+}
+
+// openPreviewComment opens the textarea for the block under the cursor: on the lines of
+// the block that overlap a hunk of the whole diff (ADR 0107).
+func (m *Model) openPreviewComment() tea.Cmd {
+	if m.ov == nil || m.ov.State != "open" {
+		m.setStatus("この変更は開いていないので、コメントできません")
+		return nil
+	}
+	p := m.prev
+	if p == nil || p.doc == nil {
+		m.setStatus("プレビューを読み込み中です")
+		return nil
+	}
+	if m.diff == nil || m.diff.HeadOID != m.ov.HeadOID || p.headOID != m.diff.HeadOID {
+		m.setStatus("差分を読み直しています。少し待ってから、もう一度押してください")
+		return nil
+	}
+	p.build(m)
+	if p.thread != "" || p.block >= len(p.marks) {
+		m.setStatus("ブロックの上で c を押してください (全体のコメントは C)")
+		return nil
+	}
+	if p.pathAltered {
+		m.setStatus("このファイル名にはコメントを付けられません")
+		return nil
+	}
+	bm := p.marks[p.block]
+	if bm.line == 0 {
+		m.setStatus(noLineComment)
+		return nil
+	}
+	where := itoa(bm.line) + " 行"
+	if bm.start != bm.line {
+		where = itoa(bm.start) + "〜" + itoa(bm.line) + " 行"
+	}
+	return m.openInput(inputState{kind: inLine, title: p.path + " の " + where + " (RIGHT) に付けます",
+		target: app.CommentInput{Change: m.ov.ID, Path: p.path, Side: "RIGHT", StartLine: bm.start, Line: bm.line, HeadOID: m.diff.HeadOID}})
+}

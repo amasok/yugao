@@ -111,3 +111,35 @@ yugao は、同じ承認の操作を積んだ順に 1 つずつ送り、前の�
 #### Scenario: 2 つの TUI から承認する
 - **WHEN** 2 つの TUI で同じ変更の確認の画面を開き、両方で `y` を押す
 - **THEN** 承認は 1 つだけ積まれ、もう一方は「送り出しの操作が終わっていません」で断られ、PR は 1 つだけ作られる
+
+### Requirement: 承認に署名し、送る前に確かめる
+yugao は、承認で積む操作の行の変わらない列 (指紋と payload を含む) に、ホストだけが持つ鍵 (`$XDG_CONFIG_HOME/yugao/approval.key`、リポジトリの外、0600) で HMAC-SHA256 の署名を付け、送る前 (承認の直後・起動時・`ctrl+r`・`r`) に、照合を含むほかの何よりも先に確かめる (MUST)。署名が合わない・無い操作は送らずに `held` にし、TUI に「承認の署名が合いません」とわけを出す。鍵がシンボリックリンク・持ち主が違う・権限が 0600 でない・リポジトリの中にあるときは、鍵を使わない。
+根拠: 実装で書く (ADR 0100 の 7、design.md 7.5。sbx の sandbox は `.git/yugao/yugao.db` を書けるため)
+
+#### Scenario: DB に書き足した承認は送らない
+- **WHEN** TUI を通さずに、store の outbox に指紋の合う `push_branch` と `create_pr` の行を `pending` で書き足し、TUI を起動する
+- **THEN** push も PR の作成もせず、操作は `held` になり、概要に「承認の署名が合いません」と出る
+
+#### Scenario: 承認したあとに payload を書き換える
+- **WHEN** ユーザーが承認したあと、送る前に、store の `create_pr` の行の payload の本文を書き換えて、つながって送る
+- **THEN** PR を作らず、操作は `held` になる
+
+### Requirement: push のときに動くものを見せて、承認に含める
+TUI の確認の画面は、push のときに動くフック (`core.hooksPath` の先を含む `pre-push`・`reference-transaction` の、パス・大きさ・SHA-256) と、コマンドを動かす・送り先を変える git の設定 (`core.sshCommand`・`credential.*`・`url.*.insteadOf` など) を、どこで決まっているか (scope とファイル) と一緒に出し、リポジトリの中で決まっているものに印を付ける (MUST)。どのリポジトリにもある値は、見せ方だけ印を付けずに最後に出す (下の Scenario)。この一覧の digest を承認の指紋に含め、承認のあとに変われば送らずに `held` にする。
+根拠: 実装で書く (ADR 0100 の 8、design.md 3.7・7.5)
+
+#### Scenario: pre-push フックがある
+- **WHEN** リポジトリの `.git/hooks/pre-push` に実行できるフックがある状態で、確認の画面を開く
+- **THEN** 「push のときに動くもの」にそのフックのパスが「リポジトリの中」の印つきで出る
+
+#### Scenario: clone したままの remote の設定
+- **WHEN** `.git/config` に clone したときの `remote.origin.url` (push 先と同じ) と既定の `remote.origin.fetch` だけがある状態で、確認の画面を開く
+- **THEN** 2 つは (リポジトリの外の `include.*`・`includeIf.*` と同じく) 「ふつうの設定」として印なしで最後に出て、どちらかを書き換えると印つきで先頭に出る。一覧と指紋には入り、承認のあとに書き換えれば `held` になる
+
+#### Scenario: 承認のあとにフックが足される
+- **WHEN** 承認して pending の間に `.git/hooks/pre-push` を作り、そのあとつながって送る
+- **THEN** push もせず (フックは動かず)、操作は `held` になり、「push のときに動くもの」が変わったと出る
+
+#### Scenario: 承認のあとに insteadOf が足される
+- **WHEN** 承認して pending の間に、リポジトリの `.git/config` に `url.<別の URL>.pushInsteadOf` を足し、そのあとつながって送る
+- **THEN** push もせず、操作は `held` になる

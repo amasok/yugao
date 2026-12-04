@@ -22,11 +22,14 @@ const (
 	layerDomain  layer = "domain"  // the standard library (not os, net...) and other domain packages
 	layerApp     layer = "app"     // domain, shared types, common
 	layerAdapter layer = "adapter" // domain, shared types, common, its own external modules
-	layerEntry   layer = "entry"   // app, domain, shared types, common, entryAdapters
-	layerWire    layer = "wire"    // anything but the tests' packages
-	layerShared  layer = "shared"  // types only (settings): domain, other shared types, common
-	layerCommon  layer = "common"  // termsafe, xdg: the standard library only
-	layerTest    layer = "test"    // packages with only tests: nothing may import them
+	layerEntry   layer = "entry"   // app, domain, shared types, common, entry common, entryAdapters
+	// What the entry points share (mdrender): domain, shared types, common and its own
+	// external modules. Only the entry points and the wiring import it.
+	layerEntryCommon layer = "entrycommon"
+	layerWire        layer = "wire"   // anything but the tests' packages
+	layerShared      layer = "shared" // types only (settings): domain, other shared types, common
+	layerCommon      layer = "common" // termsafe, xdg: the standard library only
+	layerTest        layer = "test"   // packages with only tests: nothing may import them
 	// testguard and testsupport/... (the fake services): the standard library and other
 	// test support packages only, imported by tests and by nothing else.
 	layerTestSupport layer = "testsupport"
@@ -45,8 +48,12 @@ var layers = map[string]layer{
 	"internal/gitrepo": layerAdapter,
 	"internal/browser": layerAdapter,
 	"internal/config":  layerAdapter,
+	"internal/ghsync":  layerAdapter,
 
-	"internal/settings": layerShared,
+	"internal/approvalkey": layerAdapter,
+
+	"internal/settings":  layerShared,
+	"internal/readmodel": layerShared,
 
 	"internal/termsafe": layerCommon,
 	"internal/xdg":      layerCommon,
@@ -54,6 +61,8 @@ var layers = map[string]layer{
 	"internal/tui":       layerEntry,
 	"internal/cli":       layerEntry,
 	"internal/mcpserver": layerEntry,
+
+	"internal/mdrender": layerEntryCommon,
 
 	"internal/wire": layerWire,
 	"cmd/yugao":     layerWire,
@@ -70,12 +79,30 @@ var entryAdapters = map[string]bool{
 	"internal/browser": true,
 }
 
+// adapterImports are the other adapters an adapter may import. The sender of the outbox
+// (ghsync) is the one adapter that drives two others: GitHub and git's push (ADR 0100:
+// only it calls GitHub's writing functions and gitrepo's push).
+var adapterImports = map[string][]string{
+	"internal/ghsync": {"internal/github", "internal/gitrepo"},
+}
+
 // external lists, for each external module, the packages that may import it directly
 // (ADR 0004). A module's packages ("modernc.org/sqlite/lib") count as the module.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
 	"github.com/pelletier/go-toml/v2": {"internal/config"},
 	"github.com/spf13/cobra":          {"cmd/yugao", "internal/cli"},
+	"charm.land/glamour/v2":           {"internal/mdrender"},
+	"github.com/yuin/goldmark":        {"internal/mdrender"},
+	// The TUI. cmd/yugao runs the editor with tea.ExecProcess (the TUI may not use os/exec).
+	"charm.land/bubbletea/v2":         {"internal/tui", "cmd/yugao"},
+	"charm.land/bubbles/v2":           {"internal/tui"},
+	"charm.land/lipgloss/v2":          {"internal/tui"},
+	"github.com/charmbracelet/x/ansi": {"internal/tui"},
+	"github.com/charmbracelet/x/term": {"cmd/yugao"}, // is it a terminal, before the TUI opens the store
+	// The MCP server and the output schemas of its tools.
+	"github.com/modelcontextprotocol/go-sdk": {"internal/mcpserver"},
+	"github.com/google/jsonschema-go":        {"internal/mcpserver"},
 }
 
 // domainForbidden are the standard library packages (and those below them) the domain may

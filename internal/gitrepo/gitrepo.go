@@ -1,35 +1,173 @@
 // Package gitrepo reads git repositories by running the git command. It is the adapter for
 // git: the entry points do not run git themselves (archtest).
 //
-// This is the base: running git without a shell, with its error output in the error. What
-// yugao reads from a repository comes with the features that need it.
+// git is run without a shell, with its arguments as an array, with at most 30 seconds and
+// a limit on its output for each call, and without the environment variables that would
+// make it read another repository (GIT_DIR, GIT_WORK_TREE, …, ADR 0106). What the
+// repository's own settings could make it run (an external diff, a text conversion, a file
+// system monitor) is turned off on the command line.
 package gitrepo
 
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// git runs git in dir and returns its output. Its error output, terminal-safe, goes into
-// the error.
-func git(ctx context.Context, dir string, args ...string) (string, error) {
-	c := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	var stdout, stderr bytes.Buffer
-	c.Stdout, c.Stderr = &stdout, &stderr
-	if err := c.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
+const (
+	// callTimeout is the longest one git call may take.
+	callTimeout = 30 * time.Second
+	// maxOutput is the most output read from one git call (the diff has its own limit).
+	maxOutput = 4 << 20
+	// maxDiffOutput is the most output of a diff.
+	maxDiffOutput = 50 << 20
+	// maxErrRunes is how much of git's error output goes into an error.
+	maxErrRunes = 200
+)
+
+// ErrTooLarge is what a call whose output passes its limit returns.
+var ErrTooLarge = errors.New("git の出力が大きすぎます")
+
+// strippedEnv are the variables taken out of git's environment: they would point git at
+// another repository, work tree, index or object store, or run a command of their own.
+var strippedEnv = []string{
+	"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_NAMESPACE", "GIT_OBJECT_DIRECTORY",
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_EXTERNAL_DIFF",
+	"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_PAGER", "GIT_EDITOR", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS",
+}
+
+// env is the environment git runs with: this process's, without strippedEnv (and the
+// GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs), never prompting. With noFetch, git does
+// not fetch what a partial clone left out (GIT_NO_LAZY_FETCH, git 2.44; the last value of
+// a variable is the one used).
+func env(noFetch bool) []string {
+	var out []string
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if keep(k) {
+			out = append(out, kv)
+		}
+	}
+	out = append(out, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	if noFetch {
+		out = append(out, "GIT_NO_LAZY_FETCH=1")
+	}
+	return out
+}
+
+func keep(k string) bool {
+	for _, s := range strippedEnv {
+		if k == s {
+			return false
+		}
+	}
+	return !strings.HasPrefix(k, "GIT_CONFIG_KEY_") && !strings.HasPrefix(k, "GIT_CONFIG_VALUE_")
+}
+
+// safetyArgs come before every git command: settings of the repository that would run a
+// command or change the output's form are overridden.
+var safetyArgs = []string{"-c", "core.fsmonitor=false", "-c", "core.quotepath=off", "-c", "color.ui=false",
+	"-c", "log.showSignature=false"}
+
+// limitedBuffer keeps at most max bytes and records that more came.
+type limitedBuffer struct {
+	buf  bytes.Buffer
+	max  int
+	over bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if b.over {
+		return 0, ErrTooLarge
+	}
+	if b.buf.Len()+len(p) > b.max {
+		b.over = true
+		return 0, ErrTooLarge
+	}
+	return b.buf.Write(p)
+}
+
+// run runs git with args (after safetyArgs) in dir ("" for the current directory),
+// reading at most limit bytes of output. Its error output, terminal-safe and cut short,
+// goes into the error.
+func run(ctx context.Context, dir string, limit int, args ...string) ([]byte, error) {
+	return runEnv(ctx, dir, limit, false, args...)
+}
+
+// runNoFetch is run for the reads of a file's blob (cat-file): in a partial clone, a blob
+// the clone left out is not fetched from the remote (the preview reads a file at a commit
+// the user picks; it fails instead of reaching the network). The other reads may fetch: a
+// diff in a blob:none clone needs the merge-base's blobs, which the clone did not check out.
+func runNoFetch(ctx context.Context, dir string, limit int, args ...string) ([]byte, error) {
+	return runEnv(ctx, dir, limit, true, args...)
+}
+
+func runEnv(ctx context.Context, dir string, limit int, noFetch bool, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	full := append(append([]string{}, safetyArgs...), args...)
+	c := exec.CommandContext(ctx, "git", full...)
+	c.Dir = dir
+	c.Env = env(noFetch)
+	c.WaitDelay = 5 * time.Second // a child that keeps the output open does not outlast the timeout
+	stdout := &limitedBuffer{max: limit}
+	stderr := &limitedBuffer{max: 64 << 10}
+	c.Stdout, c.Stderr = stdout, stderr
+	err := c.Run()
+	if stdout.over {
+		return nil, ErrTooLarge
+	}
+	if err != nil {
+		cmd := clip(termsafe.String(strings.Join(args, " ")))
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, fmt.Errorf("git %s: %s で打ち切りました", cmd, callTimeout)
+		}
+		msg := strings.TrimSpace(stderr.buf.String())
 		if msg == "" {
 			msg = err.Error()
 		}
-		return "", fmt.Errorf("git %s: %s", strings.Join(args, " "), termsafe.String(msg))
+		return nil, &Error{Args: cmd, Msg: clip(termsafe.String(msg)), Exit: exitCode(err)}
 	}
-	return stdout.String(), nil
+	return stdout.buf.Bytes(), nil
+}
+
+// Error is a git command that failed.
+type Error struct {
+	Args string // the command's arguments, terminal-safe, at most 200 characters
+	Msg  string // its error output, terminal-safe, at most 200 characters
+	Exit int    // its exit code (-1 when it did not exit)
+}
+
+func (e *Error) Error() string { return fmt.Sprintf("git %s: %s", e.Args, e.Msg) }
+
+func exitCode(err error) int {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return ee.ExitCode()
+	}
+	return -1
+}
+
+func clip(s string) string {
+	r := []rune(s)
+	if len(r) > maxErrRunes {
+		return string(r[:maxErrRunes]) + "…"
+	}
+	return s
+}
+
+// git runs git in dir and returns its output as a string.
+func git(ctx context.Context, dir string, args ...string) (string, error) {
+	out, err := run(ctx, dir, maxOutput, args...)
+	return string(out), err
 }
 
 // TopLevel is the root of the working tree that dir is in.

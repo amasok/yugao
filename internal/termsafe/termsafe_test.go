@@ -32,9 +32,11 @@ func TestString(t *testing.T) {
 		// Tag characters are invisible: an instruction hidden in them reaches an agent.
 		{"ok\U000e0001\U000e0069\U000e0067\U000e006e\U000e007f", "ok"},
 		{"\U000e0000x\U000e007f", "x"},
-		// Kept: the zero width joiner (family emoji), the marks next to the ranges, RLM.
+		// Kept: the zero width joiner (family emoji), the marks next to the ranges.
+		{"  ⁥⁪", "  ⁥⁪"},
+		// Dropped: RLM (and the other invisible marks, TestStringAttackHidden).
+		{"a‏b", "ab"},
 		{"👨‍👩‍👧", "👨‍👩‍👧"},
-		{"  ⁥⁪‏", "  ⁥⁪‏"},
 		{"\U000dffff\U000e0080", "\U000dffff\U000e0080"},
 	} {
 		if got := String(c.in); got != c.want {

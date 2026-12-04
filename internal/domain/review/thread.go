@@ -1,0 +1,170 @@
+package review
+
+import (
+	"errors"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
+)
+
+// ThreadState is a thread's state.
+type ThreadState string
+
+const (
+	ThreadOpen      ThreadState = "open"
+	ThreadAddressed ThreadState = "addressed" // the agent says it is dealt with
+	ThreadResolved  ThreadState = "resolved"  // the user settled it
+)
+
+// Position is where a line thread points now, on the change's head.
+type Position struct {
+	Path      string
+	StartLine int
+	Line      int
+}
+
+// Thread is a thread of comments on a change: on lines (Anchor) or on the whole change
+// (Anchor nil).
+type Thread struct {
+	ID        string
+	ChangeID  string
+	State     ThreadState
+	Anchor    *anchor.Anchor // the original position; nil for a thread on the whole change
+	BaseOID   string         // the merge-base the anchor was made against
+	Current   *Position      // where it points now (nil when outdated or on the whole change)
+	Outdated  bool
+	CreatedBy actor.Actor
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+var (
+	ErrAlreadyResolved = errors.New("このスレッドは既に解決しています")
+	ErrAlreadyOpen     = errors.New("このスレッドは既に開いています")
+)
+
+// Resolve settles the thread (the user's).
+func (t *Thread) Resolve(now time.Time) error {
+	if t.State == ThreadResolved {
+		return ErrAlreadyResolved
+	}
+	t.State = ThreadResolved
+	t.UpdatedAt = now
+	return nil
+}
+
+// Reopen opens an addressed or resolved thread again (the user's).
+func (t *Thread) Reopen(now time.Time) error {
+	if t.State == ThreadOpen {
+		return ErrAlreadyOpen
+	}
+	t.State = ThreadOpen
+	t.UpdatedAt = now
+	return nil
+}
+
+// ReopenForUserReply opens the thread again when a reply of the user's is handed to the
+// agent: the user did not accept that it was dealt with. It reports whether it changed.
+func (t *Thread) ReopenForUserReply(now time.Time) bool {
+	if t.State == ThreadOpen {
+		return false
+	}
+	t.State = ThreadOpen
+	t.UpdatedAt = now
+	return true
+}
+
+// CommentState is a comment's state.
+type CommentState string
+
+const (
+	// Draft is a comment of the user's not handed to the agent yet. Only its writer sees it.
+	Draft CommentState = "draft"
+	// SentLocal is a comment the agent may read (handed off, or written by the agent).
+	SentLocal CommentState = "sent_local"
+)
+
+// Comment is one comment of a thread.
+type Comment struct {
+	ID        string
+	ThreadID  string
+	Author    actor.Actor
+	State     CommentState
+	Body      string
+	Round     int // the round it was handed off in (an agent's: written in); 0 for a draft
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+var (
+	ErrNotDraft     = errors.New("渡したコメントは直せません (返信を足してください)")
+	ErrNotYourDraft = errors.New("自分の下書きだけを直せます")
+)
+
+// NewComment makes a comment by `by`: the user's is a draft until handed off, an agent's is
+// sent at once in the change's current round.
+func NewComment(id, threadID string, by actor.Actor, body string, round int, now time.Time) (Comment, error) {
+	if err := ValidateCommentBody(body); err != nil {
+		return Comment{}, err
+	}
+	c := Comment{ID: id, ThreadID: threadID, Author: by, Body: body, CreatedAt: now, UpdatedAt: now}
+	if by.IsUser() {
+		c.State = Draft
+	} else {
+		c.State = SentLocal
+		c.Round = round
+	}
+	return c, nil
+}
+
+// CheckDraftOf is nil when `by` may edit or delete c: it is a draft and theirs.
+func (c *Comment) CheckDraftOf(by actor.Actor) error {
+	if c.State != Draft {
+		return ErrNotDraft
+	}
+	if c.Author != by {
+		return ErrNotYourDraft
+	}
+	return nil
+}
+
+// Edit sets the body of a draft of by's.
+func (c *Comment) Edit(by actor.Actor, body string, now time.Time) error {
+	if err := c.CheckDraftOf(by); err != nil {
+		return err
+	}
+	if err := ValidateCommentBody(body); err != nil {
+		return err
+	}
+	c.Body = body
+	c.UpdatedAt = now
+	return nil
+}
+
+// Send hands a draft to the agent in round.
+func (c *Comment) Send(round int, now time.Time) {
+	c.State = SentLocal
+	c.Round = round
+	c.UpdatedAt = now
+}
+
+// VisibleTo reports whether viewer may read c: a sent comment, or the viewer's own draft.
+// An agent never reads the user's drafts.
+func (c *Comment) VisibleTo(viewer actor.Actor) bool {
+	return c.State == SentLocal || c.Author == viewer
+}
+
+// NeedsAgent reports whether the thread waits for the agent: it is open and its last sent
+// comment is the user's. comments are the thread's, oldest first.
+func NeedsAgent(t Thread, comments []Comment) bool {
+	if t.State != ThreadOpen {
+		return false
+	}
+	for i := len(comments) - 1; i >= 0; i-- {
+		if comments[i].State == SentLocal {
+			return comments[i].Author.IsUser()
+		}
+	}
+	return false
+}

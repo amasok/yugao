@@ -1,0 +1,300 @@
+package tui
+
+import (
+	"context"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// findThread is the open change's thread id (nil when it is gone).
+func (m *Model) findThread(id string) *readmodel.Thread {
+	if m.ov == nil {
+		return nil
+	}
+	for i := range m.ov.Threads {
+		if m.ov.Threads[i].ID == id {
+			return &m.ov.Threads[i]
+		}
+	}
+	return nil
+}
+
+func (m *Model) openThread(id string) {
+	m.threadID, m.threadOf = id, 0
+	m.push(scrThread)
+}
+
+// Thread list.
+
+func (m *Model) renderThreads() string {
+	w := max(m.width, 20)
+	keys := "j/k 動く  enter 開く  C 全体のコメント  q 戻る"
+	if m.ov == nil {
+		return m.frame("スレッド", []string{" 読み込み中…"}, keys)
+	}
+	ths := m.ov.Threads
+	room := m.room(keys)
+	off := scrollTo(0, m.threads, room, len(ths))
+	var body []string
+	if len(ths) == 0 {
+		body = append(body, " スレッドはありません (差分の行で c、全体には C でコメントできます)")
+	}
+	for i := off; i < len(ths) && i < off+room; i++ {
+		th := ths[i]
+		line := spread("  "+threadMark(th)+" "+short(th.ID)+"  "+fit(where(th), 24)+" "+firstLine(th), threadState(th), w-1)
+		if i == m.threads {
+			line = stCursor.Render(fit("▶"+line[1:], w-1))
+		}
+		body = append(body, line)
+	}
+	return m.frame(m.ov.Head+" → "+m.ov.Base+"  スレッド ("+itoa(len(ths))+")", body, keys)
+}
+
+func (m *Model) threadsKey(s string) tea.Cmd {
+	n := 0
+	if m.ov != nil {
+		n = len(m.ov.Threads)
+	}
+	switch s {
+	case "q", "esc":
+		m.pop()
+	case "j", "down":
+		m.threads = min(m.threads+1, n-1)
+	case "k", "up":
+		m.threads = max(m.threads-1, 0)
+	case "g":
+		m.threads = 0
+	case "G":
+		m.threads = max(n-1, 0)
+	case "C":
+		return m.openWholeComment()
+	case "enter":
+		if m.threads < n {
+			m.openThread(m.ov.Threads[m.threads].ID)
+		}
+	}
+	return nil
+}
+
+// Thread.
+
+func (m *Model) threadKeys(th *readmodel.Thread) string {
+	if th == nil {
+		return "q 戻る"
+	}
+	s := "r 返信"
+	if hasDraft(*th) {
+		s += "  e 下書きを直す  D 下書きを消す"
+	}
+	switch {
+	case onlyDrafts(*th):
+	case th.State == "resolved":
+		s += "  x 開き直す"
+	default:
+		s += "  x 解決"
+	}
+	if len(th.FixCommits) > 0 {
+		s += "  F 修正コミットの差分"
+	}
+	return s + "  m 整形 / 生  j/k スクロール  q 戻る"
+}
+
+// codeLines are the lines of the diff a thread points at, with two lines before them.
+func (m *Model) codeLines(th readmodel.Thread, w int) []string {
+	a := th.Anchor
+	if a == nil || a.Current == nil || m.diff == nil {
+		return nil
+	}
+	path := threadPath(th)
+	var out []string
+	for _, f := range m.diff.Files {
+		if f.Path != path {
+			continue
+		}
+		for _, h := range f.Hunks {
+			for _, l := range h.Lines {
+				n := l.New
+				if a.Side == "LEFT" {
+					if l.Kind == "add" {
+						continue
+					}
+					n = l.Old
+				} else if l.Kind == "del" {
+					continue
+				}
+				if n < a.Current.StartLine-2 || n > a.Current.Line {
+					continue
+				}
+				mark := "  "
+				if n >= a.Current.StartLine {
+					mark = "▌ "
+				}
+				sign := " "
+				switch l.Kind {
+				case "add":
+					sign = "+"
+				case "del":
+					sign = "-"
+				}
+				text := cut(mark+fmtNum(n)+" "+sign+" "+expandTabs(l.Text), w-1)
+				switch l.Kind {
+				case "add":
+					text = stAdd.Render(text)
+				case "del":
+					text = stDel.Render(text)
+				}
+				out = append(out, " "+text)
+			}
+		}
+	}
+	return out
+}
+
+func fmtNum(n int) string {
+	s := itoa(n)
+	for len(s) < 5 {
+		s = " " + s
+	}
+	return s
+}
+
+// threadLines are the thread screen's body: the code, then every comment with its
+// writer's mark from the author column on a line of its own and the body indented below
+// it (spec: 書き手の印は記録から描く).
+func (m *Model) threadLines(th readmodel.Thread, w int) []string {
+	var out []string
+	if code := m.codeLines(th, w); len(code) > 0 {
+		out = append(out, code...)
+		out = append(out, rule("", w))
+	}
+	for _, c := range th.Comments {
+		out = append(out, " "+cut(commentHead(c), w-2))
+		out = append(out, m.mdLines(c.Body, "   ", w-1, m.rawMD(scrThread))...)
+	}
+	for _, fc := range th.FixCommits {
+		out = append(out, cut(" "+fixLine(fc)+" ("+fc.Source+")", w-1))
+	}
+	return out
+}
+
+func (m *Model) threadHeader(th readmodel.Thread) string {
+	s := short(th.ID) + "  "
+	if a := th.Anchor; a != nil {
+		s += a.Path + ":" + itoa(a.StartLine)
+		if a.Line != a.StartLine {
+			s += "-" + itoa(a.Line)
+		}
+		s += " (" + a.Side + ")  元: " + shortOID(a.CommitOID)
+		switch {
+		case a.Outdated || a.Current == nil:
+			s += "  今: outdated"
+		default:
+			s += "  今: "
+			if m.ov != nil {
+				s += shortOID(m.ov.HeadOID) + " の "
+			}
+			if a.Current.Path != a.Path {
+				s += a.Current.Path + " "
+			}
+			s += itoa(a.Current.Line) + " 行"
+		}
+	} else {
+		s += "全体のコメント"
+	}
+	return spread(s, threadState(th), max(m.width, 20)-1)
+}
+
+func (m *Model) renderThread() string {
+	w := max(m.width, 20)
+	th := m.findThread(m.threadID)
+	keys := m.threadKeys(th)
+	if th == nil {
+		return m.frame(short(m.threadID), []string{" このスレッドはもうありません"}, keys)
+	}
+	lines := m.threadLines(*th, w)
+	room := m.room(keys)
+	m.threadOf = max(min(m.threadOf, len(lines)-room), 0)
+	return m.frame(m.threadHeader(*th), lines[m.threadOf:], keys)
+}
+
+// myDraft is the user's last draft in th.
+func myDraft(th readmodel.Thread) *readmodel.Comment {
+	for i := len(th.Comments) - 1; i >= 0; i-- {
+		if th.Comments[i].Draft {
+			return &th.Comments[i]
+		}
+	}
+	return nil
+}
+
+func (m *Model) threadKey(s string) tea.Cmd {
+	th := m.findThread(m.threadID)
+	switch s {
+	case "q", "esc":
+		m.pop()
+		return nil
+	case "j", "down":
+		m.threadOf++
+		return nil
+	case "k", "up":
+		m.threadOf = max(m.threadOf-1, 0)
+		return nil
+	case "m":
+		m.toggleRaw(scrThread)
+		return nil
+	}
+	if th == nil {
+		return nil
+	}
+	id := th.ID
+	switch s {
+	case "F":
+		return m.showFixes(id, true)
+	case "r":
+		return m.openInput(inputState{kind: inReply, thread: id, title: "返信 (" + short(id) + ")"})
+	case "e":
+		d := myDraft(*th)
+		if d == nil {
+			m.setStatus("直せる下書きがありません")
+			return nil
+		}
+		return m.openInput(inputState{kind: inEdit, comment: d.ID, title: "下書きを直す (" + short(id) + ")", initial: d.Body})
+	case "D":
+		d := myDraft(*th)
+		if d == nil {
+			m.setStatus("消せる下書きがありません")
+			return nil
+		}
+		cm := d.ID
+		m.ask("下書きを消します。よろしいですか (y/N)", func() tea.Cmd {
+			var gone bool
+			return m.write("下書きを消しました", func(ctx context.Context) error {
+				var err error
+				gone, err = m.opt.Review.DeleteDraft(ctx, me, cm)
+				return err
+			}, func(m *Model) {
+				if gone && m.cur() == scrThread && m.threadID == id {
+					m.pop()
+				}
+			})
+		})
+	case "x":
+		if onlyDrafts(*th) {
+			m.setStatus("下書きだけのスレッドは、渡してから解決できます")
+			return nil
+		}
+		if th.State == "resolved" {
+			return m.write("開き直しました", func(ctx context.Context) error {
+				_, err := m.opt.Review.Reopen(ctx, me, id)
+				return err
+			}, nil)
+		}
+		return m.write("解決にしました", func(ctx context.Context) error {
+			_, err := m.opt.Review.Resolve(ctx, me, id)
+			return err
+		}, nil)
+	}
+	return nil
+}

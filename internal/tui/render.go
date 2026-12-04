@@ -1,0 +1,439 @@
+package tui
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// Styles. The text they wrap is terminal-safe already; they only add colors.
+var (
+	stHeader = lipgloss.NewStyle().Bold(true)
+	stDim    = lipgloss.NewStyle().Faint(true)
+	stAdd    = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
+	stDel    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
+	stHunk   = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
+	stThread = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+	stCursor = lipgloss.NewStyle().Reverse(true)
+	stSelect = lipgloss.NewStyle().Background(lipgloss.Color("8"))
+	stWarn   = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
+	stErr    = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
+	stBanner = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("3")).Bold(true)
+)
+
+func itoa(n int) string { return strconv.Itoa(n) }
+
+// fit is s cut or padded with spaces to w cells.
+func fit(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if ansi.StringWidth(s) > w {
+		s = ansi.Truncate(s, w, "…")
+	}
+	if pad := w - ansi.StringWidth(s); pad > 0 {
+		s += strings.Repeat(" ", pad)
+	}
+	return s
+}
+
+// cut is s cut to w cells (not padded).
+func cut(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if ansi.StringWidth(s) > w {
+		return ansi.Truncate(s, w, "…")
+	}
+	return s
+}
+
+// spread is left and right on one line of w cells, right flush right.
+func spread(left, right string, w int) string {
+	lw, rw := ansi.StringWidth(left), ansi.StringWidth(right)
+	if lw+rw+1 > w {
+		return cut(left+" "+right, w)
+	}
+	return left + strings.Repeat(" ", w-lw-rw) + right
+}
+
+// rule is a line across w cells, with a title when given.
+func rule(title string, w int) string {
+	if title == "" {
+		return stDim.Render(strings.Repeat("─", max(w, 0)))
+	}
+	head := "─ " + title + " "
+	return stDim.Render(head + strings.Repeat("─", max(w-ansi.StringWidth(head), 0)))
+}
+
+// expandTabs makes the tabs of code 4 spaces wide, so that the columns stay put.
+func expandTabs(s string) string {
+	if !strings.Contains(s, "\t") {
+		return s
+	}
+	var b strings.Builder
+	col := 0
+	for _, r := range s {
+		if r == '\t' {
+			n := 4 - col%4
+			b.WriteString(strings.Repeat(" ", n))
+			col += n
+			continue
+		}
+		b.WriteRune(r)
+		col++
+	}
+	return b.String()
+}
+
+// wrap is text broken into lines of at most w cells, every line indented by indent.
+func wrap(text, indent string, w int) []string {
+	var out []string
+	inner := max(w-ansi.StringWidth(indent), 10)
+	for _, line := range strings.Split(text, "\n") {
+		line = expandTabs(line)
+		wrapped := ansi.Hardwrap(ansi.Wrap(line, inner, ""), inner, true)
+		for _, l := range strings.Split(wrapped, "\n") {
+			out = append(out, indent+l)
+		}
+	}
+	return out
+}
+
+// ago is how long ago t was, in words.
+func ago(now, t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	d := now.Sub(t)
+	switch {
+	case d < time.Minute:
+		return "たった今"
+	case d < time.Hour:
+		return itoa(int(d/time.Minute)) + " 分前"
+	case d < 24*time.Hour:
+		return itoa(int(d/time.Hour)) + " 時間前"
+	case d < 48*time.Hour:
+		return "昨日"
+	}
+	return itoa(int(d/(24*time.Hour))) + " 日前"
+}
+
+// short is an id as the screens show it: the prefix and the last 6 characters, which the
+// use cases also take.
+func short(id string) string {
+	if i := strings.IndexByte(id, '_'); i >= 0 && len(id) > i+7 {
+		return id[:i+1] + id[len(id)-6:]
+	}
+	return id
+}
+
+// shortOID is the first 7 characters of an oid.
+func shortOID(oid string) string {
+	if len(oid) > 7 {
+		return oid[:7]
+	}
+	return oid
+}
+
+// who is the mark and name of a comment's writer, drawn from its author column and
+// never from its body (ADR 0101): "● あなた", "◆ agent:mcp:claude-code".
+func who(c readmodel.Comment) string {
+	if c.Draft {
+		return "✎ あなた (下書き)"
+	}
+	switch c.AuthorKind {
+	case "user":
+		return "● あなた"
+	case "agent":
+		return "◆ " + c.Author
+	case "github":
+		return "○ " + c.Author
+	}
+	return "? " + c.Author
+}
+
+// whoMade is who started a change.
+func whoMade(it readmodel.BoardItem) string {
+	switch it.CreatedByKind {
+	case "user":
+		return "● あなたが始めた"
+	case "agent":
+		return "◆ " + it.CreatedBy + " が始めた"
+	}
+	return "? " + it.CreatedBy + " が始めた"
+}
+
+// commentHead is a comment's heading: who, the round and the time.
+func commentHead(c readmodel.Comment) string {
+	s := who(c)
+	if c.Round != nil {
+		s += " ・ ラウンド " + itoa(*c.Round)
+	}
+	if t, err := time.Parse(time.RFC3339, c.CreatedAt); err == nil {
+		s += " ・ " + t.Local().Format("01/02 15:04")
+	}
+	return s
+}
+
+// stateWord is a thread's state in words.
+func stateWord(th readmodel.Thread) string {
+	if onlyDrafts(th) {
+		return "(下書き)"
+	}
+	switch th.State {
+	case "open":
+		return "未対応"
+	case "addressed":
+		return "対応済み"
+	case "resolved":
+		return "解決"
+	}
+	return th.State
+}
+
+// isOutdated reports whether a line thread has no place on the head.
+func isOutdated(th readmodel.Thread) bool {
+	return th.Anchor != nil && (th.Anchor.Outdated || th.Anchor.Current == nil)
+}
+
+// threadState is a thread's state in words, marked when it is outdated.
+func threadState(th readmodel.Thread) string {
+	if isOutdated(th) {
+		return "outdated ・ " + stateWord(th)
+	}
+	return stateWord(th)
+}
+
+// fixLine is a fix commit in words.
+func fixLine(fc readmodel.FixCommit) string {
+	s := "修正コミット: " + shortOID(fc.OID)
+	if fc.Subject != "" {
+		s += " " + fc.Subject
+	}
+	if fc.Lost {
+		s += " (見つからない)"
+	}
+	return s
+}
+
+// threadMark is the mark of a thread in a list.
+func threadMark(th readmodel.Thread) string {
+	switch {
+	case onlyDrafts(th):
+		return "✎"
+	case th.State == "resolved":
+		return "✓"
+	}
+	return "●"
+}
+
+func onlyDrafts(th readmodel.Thread) bool {
+	for _, c := range th.Comments {
+		if !c.Draft {
+			return false
+		}
+	}
+	return len(th.Comments) > 0
+}
+
+func hasDraft(th readmodel.Thread) bool {
+	for _, c := range th.Comments {
+		if c.Draft {
+			return true
+		}
+	}
+	return false
+}
+
+// where is a thread's place in words: "map.go:42", "全体".
+func where(th readmodel.Thread) string {
+	a := th.Anchor
+	if a == nil {
+		return "全体"
+	}
+	p, start, line := a.Path, a.StartLine, a.Line
+	if a.Current != nil {
+		p, start, line = a.Current.Path, a.Current.StartLine, a.Current.Line
+	}
+	if i := strings.LastIndexByte(p, '/'); i >= 0 {
+		p = p[i+1:]
+	}
+	if start != line {
+		return p + ":" + itoa(start) + "-" + itoa(line)
+	}
+	return p + ":" + itoa(line)
+}
+
+// firstLine is the first line of a thread's first comment.
+func firstLine(th readmodel.Thread) string {
+	if len(th.Comments) == 0 {
+		return ""
+	}
+	s, _, _ := strings.Cut(th.Comments[0].Body, "\n")
+	return s
+}
+
+// statusLetter is a file's status as one letter.
+func statusLetter(s string) string {
+	switch s {
+	case "added":
+		return "A"
+	case "deleted":
+		return "D"
+	case "modified":
+		return "M"
+	case "renamed":
+		return "R"
+	case "copied":
+		return "C"
+	case "type_changed":
+		return "T"
+	}
+	return "?"
+}
+
+// frame lays out a screen: the header, a rule, the body cut to fit, a rule, the status
+// or the question, and the keys.
+func (m *Model) frame(header string, body []string, keys string) string {
+	w, h := max(m.width, 20), max(m.height, 6)
+	var top []string
+	top = append(top, stHeader.Render(cut(header, w)), rule("", w))
+	if m.banner != "" {
+		top = append(top, stBanner.Render(fit(" "+m.banner, w)))
+	}
+	var bottom []string
+	bottom = append(bottom, rule("", w))
+	switch {
+	case m.confirm != nil:
+		bottom = append(bottom, stWarn.Render(cut(" "+m.confirm.text, w)))
+	case m.status != "" && m.isErr:
+		bottom = append(bottom, stErr.Render(cut(" "+m.status, w)))
+	case m.status != "":
+		bottom = append(bottom, cut(" "+m.status, w))
+	default:
+		bottom = append(bottom, "")
+	}
+	bottom = append(bottom, m.keyLines(keys)...)
+	room := max(h-len(top)-len(bottom), 0)
+	if len(body) > room {
+		body = body[:room]
+	}
+	out := top
+	for _, l := range body {
+		out = append(out, cut(l, w))
+	}
+	for i := len(body); i < room; i++ {
+		out = append(out, "")
+	}
+	out = append(out, bottom...)
+	if len(out) > h {
+		out = out[:h]
+	}
+	return strings.Join(out, "\n")
+}
+
+// topLines is how many lines frame puts above the body.
+func (m *Model) topLines() int {
+	if m.banner != "" {
+		return 3
+	}
+	return 2
+}
+
+// keyLines are the keys wrapped to the width, as many as leave the body a line on a
+// small terminal.
+func (m *Model) keyLines(keys string) []string {
+	h := max(m.height, 6)
+	lines := wrap(keys, " ", max(m.width, 20))
+	if n := max(h-m.topLines()-3, 1); len(lines) > n {
+		lines = lines[:n]
+	}
+	return lines
+}
+
+// room is how many body lines frame has room for with keys.
+func (m *Model) room(keys string) int {
+	return max(max(m.height, 6)-m.topLines()-2-len(m.keyLines(keys)), 1)
+}
+
+// scrollTo is the first line to show of n lines so that line cur shows in room lines,
+// starting from off.
+func scrollTo(off, cur, room, n int) int {
+	if cur < off {
+		off = cur
+	}
+	if cur >= off+room {
+		off = cur - room + 1
+	}
+	return max(min(off, n-room), 0)
+}
+
+func (m *Model) render() string {
+	if m.help {
+		return m.frame("yugao ─ キー", helpLines(m.cur()), "何かキーを押すと戻る")
+	}
+	if m.input != nil {
+		return m.renderInput()
+	}
+	switch m.cur() {
+	case scrOverview:
+		return m.renderOverview()
+	case scrDiff:
+		return m.renderDiff()
+	case scrFiles:
+		return m.renderFiles()
+	case scrThreads:
+		return m.renderThreads()
+	case scrThread:
+		return m.renderThread()
+	case scrPreview:
+		return m.renderPreview()
+	case scrPublish:
+		return m.renderPublish()
+	}
+	return m.renderList()
+}
+
+// helpLines are the keys of a screen (design.md 3.8).
+func helpLines(s screen) []string {
+	common := []string{" どこでも   ? ヘルプ  q 戻る (一覧では終わる)  ctrl+r 読み直す  ctrl+c 終わる", ""}
+	var lines []string
+	switch s {
+	case scrList:
+		lines = []string{" 一覧       j/k 動く  enter 開く  / 絞り込み"}
+	case scrOverview:
+		lines = []string{
+			" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
+			"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く",
+		}
+	case scrPublish:
+		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  d 未レビューの差分  m 本文の整形 / 生  j/k スクロール  esc やめる"}
+	case scrDiff:
+		lines = []string{
+			" 差分       j/k 行  ctrl+d/ctrl+u 半画面  g/G 先頭/末尾  n/N ファイル  ]/[ スレッド",
+			"            V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く",
+			"            f ファイル一覧  z スレッドを畳む  esc 範囲をやめる  p Markdown のプレビュー (.md のとき)",
+			"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)",
+		}
+	case scrFiles:
+		lines = []string{" ファイル   j/k 動く  enter そのファイルの差分へ"}
+	case scrThreads:
+		lines = []string{" スレッド   j/k 動く  enter 開く"}
+	case scrThread:
+		lines = []string{" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  j/k スクロール"}
+	case scrPreview:
+		lines = []string{
+			" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  g/G 先頭/末尾  ]/[ スレッド  enter スレッド",
+			"            c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る",
+			"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
+		}
+	}
+	lines = append(lines, " 入力欄     ctrl+s 保存  ctrl+e $EDITOR  ctrl+p 整形の確認 / 入力に戻る  esc やめる")
+	return append(common, lines...)
+}

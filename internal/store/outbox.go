@@ -1,0 +1,176 @@
+package store
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The outbox's rows (design.md 2 章). The payload and the result are JSON; what is read of
+// them goes through termsafe.Unmarshal.
+
+const opCols = `id, change_id, approval_id, seq, kind, payload, digest, approved_by, approved_at, viewer_id, viewer_login,
+  state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at`
+
+func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
+	var o outbox.Op
+	var kind, payload, by, approvedAt, state, createdAt, updatedAt string
+	var marker, firstSent, result sql.NullString
+	var verify int
+	err := sc.Scan(&o.ID, &o.ChangeID, &o.ApprovalID, &o.Seq, &kind, &payload, &o.Digest, &by, &approvedAt,
+		&o.Viewer.ID, &o.Viewer.Login, &state, &verify, &marker, &o.Attempts, &firstSent, &result, &o.Signature, &createdAt, &updatedAt)
+	if err != nil {
+		return o, notFound(err)
+	}
+	o.Kind, o.ApprovedBy, o.State, o.Verify, o.Marker = outbox.Kind(kind), actor.Actor(by), outbox.State(state), verify != 0, marker.String
+	o.ApprovedAt, o.CreatedAt, o.UpdatedAt = parseTime(approvedAt), parseTime(createdAt), parseTime(updatedAt)
+	if firstSent.Valid {
+		o.FirstSentAt = parseTime(firstSent.String)
+	}
+	switch o.Kind {
+	case outbox.KindPush:
+		o.Push = &outbox.PushPayload{}
+		err = termsafe.Unmarshal([]byte(payload), o.Push)
+	case outbox.KindCreatePR:
+		o.Create = &outbox.CreatePayload{}
+		err = termsafe.Unmarshal([]byte(payload), o.Create)
+	default:
+		err = fmt.Errorf("store: an operation of kind %q", kind)
+	}
+	if err != nil {
+		return o, fmt.Errorf("store: the payload of %s: %w", o.ID, err)
+	}
+	if result.Valid && result.String != "" {
+		if err := termsafe.Unmarshal([]byte(result.String), &o.Result); err != nil {
+			return o, fmt.Errorf("store: the result of %s: %w", o.ID, err)
+		}
+	}
+	return o, nil
+}
+
+func opPayload(o outbox.Op) (string, error) {
+	var v any
+	switch {
+	case o.Kind == outbox.KindPush && o.Push != nil:
+		v = o.Push
+	case o.Kind == outbox.KindCreatePR && o.Create != nil:
+		v = o.Create
+	default:
+		return "", fmt.Errorf("store: an operation of kind %q without its payload", o.Kind)
+	}
+	b, err := json.Marshal(v)
+	return string(b), err
+}
+
+func opResult(r outbox.Result) (any, error) {
+	if r == (outbox.Result{}) {
+		return nil, nil
+	}
+	b, err := json.Marshal(r)
+	return string(b), err
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// InsertOp adds an operation.
+func (t *Tx) InsertOp(o outbox.Op) error {
+	payload, err := opPayload(o)
+	if err != nil {
+		return err
+	}
+	result, err := opResult(o.Result)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.ExecContext(t.ctx, `INSERT INTO outbox (`+opCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		o.ID, o.ChangeID, o.ApprovalID, o.Seq, string(o.Kind), payload, o.Digest, string(o.ApprovedBy), fmtTime(o.ApprovedAt),
+		o.Viewer.ID, o.Viewer.Login, string(o.State), boolInt(o.Verify), nullStr(o.Marker), o.Attempts, nullTime(o.FirstSentAt),
+		result, o.Signature, fmtTime(o.CreatedAt), fmtTime(o.UpdatedAt))
+	return err
+}
+
+// UpdateOp writes what sending moves: the state, verify, the tries, the time first sent
+// and the result. The approval (payload, digest, viewer, marker) never changes.
+func (t *Tx) UpdateOp(o outbox.Op) error {
+	result, err := opResult(o.Result)
+	if err != nil {
+		return err
+	}
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE outbox SET state = ?, verify = ?, attempts = ?, first_sent_at = ?, result = ?, updated_at = ?
+  WHERE id = ?`, string(o.State), boolInt(o.Verify), o.Attempts, nullTime(o.FirstSentAt), result, fmtTime(o.UpdatedAt), o.ID)
+	return affectedOne(res, err)
+}
+
+// Op is the operation id.
+func (t *Tx) Op(id string) (outbox.Op, error) {
+	return scanOp(t.tx.QueryRowContext(t.ctx, `SELECT `+opCols+` FROM outbox WHERE id = ?`, id))
+}
+
+func (t *Tx) ops(q string, args ...any) ([]outbox.Op, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+opCols+` FROM outbox `+q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []outbox.Op
+	for rows.Next() {
+		o, err := scanOp(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// OpsOfChange are every operation of a change, in the order they were approved.
+func (t *Tx) OpsOfChange(changeID string) ([]outbox.Op, error) {
+	return t.ops(`WHERE change_id = ? ORDER BY created_at, approval_id, seq`, changeID)
+}
+
+// OpsOfApproval are the operations of one approval, by seq.
+func (t *Tx) OpsOfApproval(approvalID string) ([]outbox.Op, error) {
+	return t.ops(`WHERE approval_id = ? ORDER BY seq`, approvalID)
+}
+
+// OpsInState are the operations in one of states, in the order they were approved.
+func (t *Tx) OpsInState(states ...outbox.State) ([]outbox.Op, error) {
+	if len(states) == 0 {
+		return nil, nil
+	}
+	args := make([]any, len(states))
+	for i, s := range states {
+		args[i] = string(s)
+	}
+	return t.ops(`WHERE state IN (?`+strings.Repeat(", ?", len(states)-1)+`) ORDER BY created_at, approval_id, seq`, args...)
+}
+
+// SetPublished links a change to the pull request a create made and marks it published,
+// in the transaction that records the create done (aggregates.md, the outbox's 6).
+func (t *Tx) SetPublished(changeID string, number int, nodeID, url string, now time.Time) error {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET state = 'published', pr_number = ?, pr_node_id = ?, pr_url = ?, updated_at = ?
+  WHERE id = ? AND state = 'open'`, number, nodeID, url, fmtTime(now), changeID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return review.ErrChangeClosed
+	}
+	return nil
+}

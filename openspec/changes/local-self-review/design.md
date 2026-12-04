@@ -242,6 +242,13 @@ unified の表示。左に base の行番号、右に head の行番号。スレ
    a1b2c3d  feat: add anchor.Map
    …
  ⚠ 9f8e7d6  fix: include range end            ← 最後に頼まれたあとのコミット (未レビュー)
+ ─ push のときに動くもの (承認の前に確かめてください) ───────────────────────────────
+   フック  .git/hooks/pre-push  (sha256 3f2a9c1e, 412 バイト)         ⚠ リポジトリの中・コマンドを動かす
+   設定    url.git@github.com:.insteadof = https://github.com/      ⚠ リポジトリの中 (local .git/config)
+   設定    core.sshcommand = ssh -i ~/.ssh/work                    (global ~/.gitconfig)
+   ふつうの設定 (どのリポジトリにもあるもの・ほかのファイルの読み込み)
+   設定    remote.origin.url = https://github.com/amasok/yugao.git  (local .git/config)
+   設定    remote.origin.fetch = +refs/heads/*:refs/remotes/origin/*  (local .git/config)
  ─ 本文 (全文。j/k でスクロール、m で整形 / 生) ─────────────────────────────────────
    anchor.Map を足し、Refresh で今の位置を計算し直す。
    Closes #3
@@ -257,6 +264,7 @@ unified の表示。左に base の行番号、右に head の行番号。スレ
 - 「レビューしていないコミット」は、最後に頼まれたときの head (`rounds.requested_oid`、ラウンドがなければ始めたときの head `changes.start_oid`) より後のコミット。`d` でその差分を見られる。止めはしない (注意だけ)。
 - `e` で題と本文を直す (`$EDITOR` か textarea)。直すと説明 (`changes.title`・`body`) も変わり、書き手は `user:tui`。
 - 未解決のスレッドがあっても止めない (注意を出す)。
+- 「push のときに動くもの」は 7.5 の一覧。何もなければ「(なし)」と出す。リポジトリの中 (scope が `local`・`worktree`、または `.git` かワークツリーの中のファイル) で決まっているものに「⚠ リポジトリの中」と付けて先頭に出す (sandbox のエージェントが書き換えられるため)。フックとコマンドを名指す設定 (`core.sshcommand`・`credential.*.helper`・`gpg.*.program`・`remote.*.receivepack` など) には「・コマンドを動かす」も付ける。警告に慣れないよう、どのリポジトリにもある値 (push 先の remote の `url` が push 先と同じとき、`fetch` が既定の `+refs/heads/*:refs/remotes/<remote>/*` のとき) と、リポジトリの外の `include.*`・`includeif.*` は「ふつうの設定」として最後に薄く出し、印を付けない。見せ方だけで、一覧に入るもの・指紋・`held` の条件は変えない。値に秘密が入りうる設定 (`http.*.extraheader`、名前に `password`・`token` を含むもの) は値を隠す。
 - `y` で `Approve` → すぐ送る。進み具合を出す: `push ✓ → PR の作成 ✓ #13 https://github.com/…`。分からないときは「送れたか分からないので確かめています」、断られたときは GitHub の文 (200 字まで、termsafe) と次にできること。
 - 送れたら変更の状態を `published` にし、一覧に `✓ PR #13` と出す。`o` でブラウザで開く (7.4 の 4)。
 
@@ -419,7 +427,8 @@ instructions (要点): 「yugao はローカルのレビュー。`start_review` 
 
 ```
 kind="publish_pr", repo_meta の owner/name, push_url (git remote get-url --push の値), base_branch,
-base_oid (refs/remotes/<remote>/<base> の oid), head_branch, head_oid, title, body, draft, viewer_id
+base_oid (refs/remotes/<remote>/<base> の oid), head_branch, head_oid, title, body, draft, viewer_id,
+push_runs (7.5 の一覧の digest)
 ```
 
 `head_oid` は DB の値でなく、そのときの `git rev-parse refs/heads/<head_branch>` の値を使う。`push_url` は、`repo_meta` の `owner/name` (最初の `start_review` で 1 回だけ書いた値) を指す GitHub の URL (https・ssh) であることを確かめる。違えば (fork・別のホスト・`insteadOf` で別の場所) 確認の画面を開かない。
@@ -431,11 +440,13 @@ base_oid (refs/remotes/<remote>/<base> の oid), head_branch, head_oid, title, b
    - 引数の値と、今の DB (題・本文) と git (`rev-parse`・`remote get-url --push`・remote 追跡の base) の値を比べる。1 つでも違えば積まずに「画面を開いたあとに内容が変わりました」と出し、新しい値で画面を出し直す。
    - 引数の値から指紋を作る。
    - 操作を 2 つ積む: `push_branch` (seq 1、payload `{push_url, branch, oid}`) と `create_pr` (seq 2、payload `{base, head, title, body, draft}`、印を決める)。
+   - それぞれの行に、7.5 の鍵で署名を付ける (`outbox.signature`)。鍵を読めない・作れないときは積まずに断る。
    - 同じ変更の前の承認の残り (`held`・`failed`) は `discarded` にする。
 
 ### 7.3 送る (送り出しのロックの中、`ghsync.Sender`)
 
 1. `sending` のまま残った操作を `pending + verify` に戻す。
+1a. どの操作も、ほかの何より先に署名を確かめる (7.5)。合わない・無い行は送らず (照合もしない) `held` にし、「承認の署名が合いません (この PC の TUI で承認されたものではありません)。確認の画面で承認し直してください」と出す。
 2. `verify` の付いた作成は、指紋と viewer を確かめる (4) より先に照合する (7)。照合は読むだけで、見つかれば指紋が変わっていても `done` にする (yugao が作った PR を見失わない)。
 3. 順番は承認 (`approval_id`) の中で数える。前の操作が `done` でなければ後ろを送らない。`done` と `discarded` が終わり。
 4. 送る前に、7.1 の値を今の git と DB から読み直して指紋を作り直し、承認の指紋と比べる。違えば `held`。viewer を問い合わせ、違えば `held`。
@@ -458,6 +469,23 @@ base_oid (refs/remotes/<remote>/<base> の oid), head_branch, head_oid, title, b
    - `failed`: 「もう一度」は `pending` に戻す。このとき `verify` は消さない (分からないまま `failed` になった作成は、照合から始まる)。「捨てる」は `discarded`。
 3. TUI を起動したときと `ctrl+r` で、`pending` の操作を送る (承認済みで、指紋が合うものだけ)。
 4. `o` で PR をブラウザで開くときは、`pr_url` が `https://github.com/<owner>/<name>/pull/<番号>` の形であることを確かめてから開く。
+
+### 7.5 sandbox (sbx) のときに守ること (ADR 0100 の 7・8)
+
+エージェントが Docker Sandboxes の中で動き、yugao はホストで MCP gateway 越しに使われる形を支える。sandbox はリポジトリ全体 (`.git` を含む) を書けるので、`.git/yugao/yugao.db`・`.git/config`・`.git/hooks` は書き換えられるものとして扱う。トークンは sandbox に入らない。
+
+1. **承認の鍵**: `$XDG_CONFIG_HOME/yugao/approval.key` (32 バイトの乱数)。初めて使うときに、フォルダを 0700、ファイルを 0600・`O_EXCL` で作る。読むときは、シンボリックリンクでない・持ち主が自分・権限が 0600・大きさが 32 バイトを確かめ、違えば使わない (承認も送り出しもできず、わけを出す)。鍵の置き場所がリポジトリ (ワークツリーか git の共通ディレクトリ) の中なら使わない。テストでは `XDG_CONFIG_HOME` を一時ディレクトリに向ける (testguard)。
+2. **署名**: 操作の行の変わらない列 `["yugao-approval-v1", id, approval_id, change_id, seq, kind, token, approved_by, approved_at, digest, payload]` の JSON の HMAC-SHA256 (16 進)。状態・回数・`verify`・結果は含めない (送るたびに変わるため)。
+3. **push のときに動くもの** (`gitrepo.PushRuns`):
+   - フック: `git rev-parse --git-path hooks` (`core.hooksPath` を反映) の中の、実行できる `pre-push`・`reference-transaction`。パス・大きさ・中身の SHA-256 を出す。
+   - 設定: `git config --show-scope --show-origin -z --get-regexp` で、`core.sshcommand`・`core.askpass`・`core.hookspath`・`core.gitproxy`・`credential.*`・`url.*.insteadof`・`url.*.pushinsteadof`・`http.*`・`push.*`・`gpg.*`・`ssh.*`・`protocol.*`・`remote.<remote>.*`・`include.*`・`includeif.*`。scope と、決めているファイルを出す。
+   - 一覧を名前で並べた JSON の SHA-256 を `push_runs` として指紋に入れる (値は隠すものも含めて全部)。承認したあとにフックの中身や設定が変われば、指紋が違って `held` (「push のときに動くもの」)。
+   - 出す値は termsafe (`Visible`) を通し、1 つ 200 字まで、200 件まで (それより多ければ「ほか n 件」)。ホームは `~` で出す。
+4. 利用者の環境変数 (`GIT_SSH_COMMAND` など) はホストのもので sandbox から変えられないので、一覧には入れない (送るときの git の環境変数は今のまま絞る)。
+5. `git ls-remote` は URL だけで足りるので、リポジトリの外の空の一時フォルダ (`GIT_CEILING_DIRECTORIES` で上を探さない) で動かし、リポジトリの設定を読まない。
+6. `git push` と upstream の設定 (`update-ref`・`config`) の直前に一覧を読み直して比べ、同じなら、値が 1 つの設定 (`core.sshcommand`・`core.askpass`・`core.hookspath`・`http.proxy`・`http.ssl*`・`push.gpgsign`・`gpg.*.program`・`ssh.variant`・`protocol.allow` など) を、そのときの値で `-c <キー>=<値>` にして付ける。`core.hooksPath` は、設定がなければ `git rev-parse --git-path hooks` の先で固定する。値が複数になる設定 (`credential.helper`・`url.*.insteadOf`) は固定せず、読み直しに任せる。
+7. 承認を捨てたとき (`x`・承認し直し) と、PR の作成が済んだときは、承認の id を鍵の隣の `revoked-approvals` (0600、鍵と同じ確かめ) に足す。送る前に、署名のあとでここを見て、あれば `held` (「この承認は捨てたか済んだものなので送りません」)。
+8. 確認の画面では、設定の名前・値・決めているファイルに入った URL の `user:password@` を `***@` にして出す。
 
 ## 8. 上限と信用できない入力
 

@@ -1,0 +1,178 @@
+package store
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+func sampleOps(t *testing.T, approval string, by actor.Actor) []outbox.Op {
+	t.Helper()
+	ops, err := outbox.NewApproval(outbox.Approval{ChangeID: chg1, ApprovalID: approval, PushID: "op_" + approval + "1",
+		CreateID: "op_" + approval + "2", Token: "abcdefghijABCDEFGHIJ01", By: actor.UserTUI, At: t0, Remote: "origin",
+		RepoID: "R_1", Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
+		Values: outbox.Fingerprint{Owner: "octo", Name: "hello", PushURL: "git@github.com:octo/hello.git", BaseBranch: "main",
+			BaseOID: oid("b"), HeadBranch: "feat/x", HeadOID: oid("a"), Title: "題", Body: "本文\n\x1b[31m赤", ViewerID: "U_me"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range ops {
+		ops[i].ApprovedBy = by
+	}
+	return ops
+}
+
+func TestOutboxRoundTrip(t *testing.T) {
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	ops := sampleOps(t, "apv_1", actor.UserTUI)
+	err := s.Update(ctx, func(tx *Tx) error {
+		if err := tx.InsertChange(sampleChange(chg1, "feat/x")); err != nil {
+			return err
+		}
+		for _, o := range ops {
+			if err := tx.InsertOp(o); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []outbox.Op
+	if err := s.View(ctx, func(tx *Tx) error {
+		var err error
+		got, err = tx.OpsOfChange(chg1)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Push == nil || *got[0].Push != *ops[0].Push || got[1].Create == nil {
+		t.Fatalf("ops = %+v", got)
+	}
+	if strings.ContainsRune(got[1].Create.Body, 0x1b) {
+		t.Error("the payload read is not terminal-safe")
+	}
+	if got[1].Marker != ops[1].Marker || got[1].Digest != ops[1].Digest || got[1].Viewer != ops[1].Viewer || !got[1].ApprovedAt.Equal(t0) {
+		t.Errorf("create = %+v", got[1])
+	}
+
+	// Sending moves the state, the tries, the time first sent and the result.
+	o := got[1]
+	_ = o.BeginSend(t0)
+	o.Unknown("cut", t0)
+	o.SentFirst(t0.Add(time.Second))
+	o.Result.Warning = "w"
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.UpdateOp(o) }); err != nil {
+		t.Fatal(err)
+	}
+	var back outbox.Op
+	var pending []outbox.Op
+	if err := s.View(ctx, func(tx *Tx) error {
+		var err error
+		if back, err = tx.Op(o.ID); err != nil {
+			return err
+		}
+		pending, err = tx.OpsInState(outbox.Pending, outbox.Sending)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if back.State != outbox.Pending || !back.Verify || back.Attempts != 1 || !back.FirstSentAt.Equal(t0.Add(time.Second)) ||
+		back.Result.Message != "cut" || back.Result.Warning != "w" {
+		t.Errorf("back = %+v", back)
+	}
+	if len(pending) != 2 {
+		t.Errorf("pending = %d", len(pending))
+	}
+	if err := s.View(ctx, func(tx *Tx) error { _, err := tx.Op("op_none"); return err }); !errors.Is(err, review.ErrNotFound) {
+		t.Errorf("a missing op: %v", err)
+	}
+}
+
+// The table refuses an approval by anyone but the user, whatever the use case let through.
+func TestOutboxOnlyUserApproves(t *testing.T) {
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	err := s.Update(ctx, func(tx *Tx) error {
+		if err := tx.InsertChange(sampleChange(chg1, "feat/x")); err != nil {
+			return err
+		}
+		return tx.InsertOp(sampleOps(t, "apv_1", actor.AgentCLI)[0])
+	})
+	if err == nil || !strings.Contains(err.Error(), "CHECK") {
+		t.Errorf("an agent's approval was stored: %v", err)
+	}
+}
+
+func TestSetPublished(t *testing.T) {
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	err := s.Update(ctx, func(tx *Tx) error {
+		if err := tx.InsertChange(sampleChange(chg1, "feat/x")); err != nil {
+			return err
+		}
+		return tx.SetPublished(chg1, 7, "PR_7", "https://github.com/octo/hello/pull/7", t0)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c review.Change
+	_ = s.View(ctx, func(tx *Tx) error { c, err = tx.Change(chg1); return err })
+	if c.State != review.StatePublished || c.PRNumber != 7 || c.PRNodeID != "PR_7" || c.PRURL == "" {
+		t.Errorf("change = %+v", c)
+	}
+	// Only an open change is published (twice is an error, not a second link).
+	err = s.Update(ctx, func(tx *Tx) error { return tx.SetPublished(chg1, 8, "PR_8", "u", t0) })
+	if err == nil {
+		t.Error("published twice")
+	}
+}
+
+func TestSendLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.db")
+	a := openNew(t, path)
+	b, err := Open(ctx, path) // another process's store on the same file
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { b.Close() })
+	unlock, err := a.LockSend(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.LockSend(ctx); !errors.Is(err, ErrSendLocked) {
+		t.Errorf("a second sender got the lock: %v", err)
+	}
+	unlock()
+	unlock() // twice is harmless
+	unlock2, err := b.LockSend(ctx)
+	if err != nil {
+		t.Fatalf("the lock was not let go: %v", err)
+	}
+	unlock2()
+}
+
+// The lock is a file of another process: a lock held there keeps this one from sending.
+func TestSendLockAcrossFiles(t *testing.T) {
+	dir := t.TempDir()
+	unlock, err := lockFile(ctx, filepath.Join(dir, LockFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lockFile(ctx, filepath.Join(dir, LockFile)); !errors.Is(err, ErrSendLocked) {
+		t.Errorf("the file lock was taken twice: %v", err)
+	}
+	unlock()
+	if err := os.Symlink(filepath.Join(dir, "elsewhere"), filepath.Join(dir, "link")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := lockFile(ctx, filepath.Join(dir, "link")); err == nil {
+		t.Error("a link was used as the lock file")
+	}
+}

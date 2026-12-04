@@ -5,10 +5,32 @@ import (
 	"testing"
 )
 
+// Visible shows the direction controls and tag characters, and drops the other controls.
+func TestVisible(t *testing.T) {
+	for in, want := range map[string]string{
+		"plain":                  "plain",
+		"a\U0000202Eb":           "a⟨U+202E⟩b",
+		"x\U00002066y\U00002069": "x⟨U+2066⟩y⟨U+2069⟩",
+		"t\U000E0041":            "t⟨U+E0041⟩",
+		"\x1b]52;c;x\x07end":     "]52;c;xend",
+		"bad\xffutf8":            "bad\U0000FFFDutf8",
+		"keep\ttab\nnewline":     "keep\ttab\nnewline",
+	} {
+		if got := Visible(in); got != want {
+			t.Errorf("Visible(%q) = %q, want %q", in, got, want)
+		}
+		if !Safe(Visible(in)) {
+			t.Errorf("Visible(%q) is not safe", in)
+		}
+	}
+}
+
 // The edges of the dropped ranges: the code point right outside stays.
 func TestStringAttackBidiAndTagEdges(t *testing.T) {
-	drop := []rune{0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069, 0xe0000, 0xe0001, 0xe007f}
-	keep := []rune{0x2029, 0x202f, 0x2065, 0x206a, 0x200d, 0x200b, 0x200e, 0x200f, 0x061c, 0xdfff0, 0xe0080, 0xe0100, 0xfe0f}
+	drop := []rune{0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069, 0xe0000, 0xe0001, 0xe007f,
+		0x200b, 0x200e, 0x200f, 0x061c, 0x2060, 0x2064, 0xfeff, 0xfe00, 0xfe0d, 0xe0100, 0xe01ef}
+	keep := []rune{0x2029, 0x202f, 0x2065, 0x206a, 0x200d, 0x200a, 0x200c, 0x2010, 0x061b, 0x061d, 0xfdff, 0xfe10, 0xfefe, 0xff00,
+		0xdfff0, 0xe0080, 0xe00ff, 0xe01f0, 0xfe0e, 0xfe0f}
 	for _, r := range drop {
 		if got := String("a" + string(r) + "b"); got != "ab" {
 			t.Errorf("U+%04X kept: %q", r, got)

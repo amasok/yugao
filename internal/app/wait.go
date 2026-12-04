@@ -1,0 +1,118 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// DataVersioner is a Store that says cheaply whether anyone wrote (SQLite's data_version):
+// Wait reads the change again only when it changed.
+type DataVersioner interface {
+	DataVersion(ctx context.Context) (int64, error)
+}
+
+// The bounds of Wait's timeout (wait_for_review's timeout_sec).
+const (
+	MinWait     = time.Second
+	MaxWait     = 1800 * time.Second
+	DefaultWait = 300 * time.Second
+)
+
+// waitPoll is how often Wait looks.
+var waitPoll = time.Second
+
+var errWaitRange = errors.New("timeout_sec は 1〜1800 です")
+
+// Wait waits, at most timeout, until it is the agent's turn on the change changeRef names
+// (spec agent-interface: 自分の番を待つ). It returns your_turn with the round and the open
+// and addressed threads viewer may read, timeout when no one handed it over, and
+// published or closed when the change is no longer open. It holds no transaction while it
+// waits, starts no goroutine, and stops when ctx is done.
+func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, timeout time.Duration) (readmodel.WaitResult, error) {
+	if timeout < MinWait || timeout > MaxWait {
+		return readmodel.WaitResult{}, inputErr("timeout_sec", errWaitRange)
+	}
+	id, err := q.changeID(ctx, changeRef)
+	if err != nil {
+		return readmodel.WaitResult{}, err
+	}
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	tick := time.NewTicker(waitPoll)
+	defer tick.Stop()
+	dv, _ := q.store.(DataVersioner)
+	var last int64
+	seen := false
+	for {
+		look := true
+		if dv != nil {
+			if v, err := dv.DataVersion(ctx); err == nil {
+				look = !seen || v != last
+				last, seen = v, true
+			}
+		}
+		if look {
+			res, done, err := q.waitLook(ctx, viewer, id)
+			if err != nil || done {
+				return res, err
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return readmodel.WaitResult{}, ctx.Err()
+		case <-deadline.C:
+			// Read once more, so that a hand-off in the last second is not missed.
+			res, done, err := q.waitLook(ctx, viewer, id)
+			if err != nil || done {
+				return res, err
+			}
+			res.Status = readmodel.WaitTimeout
+			return res, nil
+		case <-tick.C:
+		}
+	}
+}
+
+// waitLook reads the change once: done when Wait has its answer.
+func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id string) (readmodel.WaitResult, bool, error) {
+	var res readmodel.WaitResult
+	var done bool
+	var links map[string][]review.FixLink
+	err := q.store.View(ctx, func(tx Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		res.NextAction = readmodel.NextAction(c.State, c.Turn)
+		switch {
+		case c.State == review.StatePublished:
+			res.Status, done = readmodel.WaitPublished, true
+		case c.State == review.StateClosed:
+			res.Status, done = readmodel.WaitClosed, true
+		case c.Turn == review.TurnAgent:
+			v, err := loadView(tx, c)
+			if err != nil {
+				return err
+			}
+			links = v.links
+			round := c.Round
+			res.Status, res.Round, done = readmodel.WaitYourTurn, &round, true
+			res.Threads = []readmodel.Thread{}
+			for _, th := range v.visible(viewer) {
+				if th.State != review.ThreadResolved {
+					res.Threads = append(res.Threads, readmodel.FromThread(th, v.comments[th.ID], viewer))
+				}
+			}
+		}
+		return nil
+	})
+	if err == nil && links != nil {
+		err = q.withFixes(ctx, res.Threads, links)
+	}
+	return res, done, err
+}

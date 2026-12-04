@@ -1,0 +1,305 @@
+package app
+
+import (
+	"context"
+	"errors"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// viewOf is a change's threads with their comments, as one viewer sees them: a thread
+// whose comments the viewer may not read (only the user's drafts, for an agent) is left
+// out, and so are those comments.
+type changeView struct {
+	change   review.Change
+	repo     string
+	threads  []review.Thread
+	comments map[string][]review.Comment // all of each thread's, oldest first
+	links    map[string][]review.FixLink // each thread's fix commits, in the order linked
+}
+
+func (v *changeView) visible(viewer actor.Actor) []review.Thread {
+	var out []review.Thread
+	for _, th := range v.threads {
+		if anyVisible(v.comments[th.ID], viewer) {
+			out = append(out, th)
+		}
+	}
+	return out
+}
+
+func (v *changeView) counts(viewer actor.Actor) readmodel.ThreadCounts {
+	var n readmodel.ThreadCounts
+	for _, th := range v.visible(viewer) {
+		switch th.State {
+		case review.ThreadOpen:
+			n.Open++
+		case review.ThreadAddressed:
+			n.Addressed++
+		case review.ThreadResolved:
+			n.Resolved++
+		}
+	}
+	return n
+}
+
+func loadView(tx Tx, c review.Change) (*changeView, error) {
+	m, _, err := tx.RepoMeta()
+	if err != nil {
+		return nil, err
+	}
+	ths, err := tx.Threads(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	cms, err := tx.CommentsOfChange(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	links, err := tx.FixLinksOfChange(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	v := &changeView{change: c, repo: m.Repo(), threads: ths, comments: map[string][]review.Comment{},
+		links: map[string][]review.FixLink{}}
+	for _, cm := range cms {
+		v.comments[cm.ThreadID] = append(v.comments[cm.ThreadID], cm)
+	}
+	for _, l := range links {
+		v.links[l.ThreadID] = append(v.links[l.ThreadID], l)
+	}
+	return v, nil
+}
+
+// withFixes fills the fix commits of the threads out from links (by thread), with the
+// commits' subjects read from git outside any transaction.
+func (d *deps) withFixes(ctx context.Context, out []readmodel.Thread, links map[string][]review.FixLink) error {
+	var oids []string
+	seen := map[string]bool{}
+	for _, th := range out {
+		for _, l := range links[th.ID] {
+			if !seen[l.OID] {
+				seen[l.OID] = true
+				oids = append(oids, l.OID)
+			}
+		}
+	}
+	if len(oids) == 0 {
+		return nil
+	}
+	subjects, err := d.git.Subjects(ctx, oids)
+	if err != nil {
+		return err
+	}
+	for i := range out {
+		out[i].FixCommits = readmodel.FromFixLinks(links[out[i].ID], subjects)
+	}
+	return nil
+}
+
+func (q *Query) view(ctx context.Context, changeRef string) (*changeView, error) {
+	id, err := q.changeID(ctx, changeRef)
+	if err != nil {
+		return nil, err
+	}
+	var v *changeView
+	err = q.store.View(ctx, func(tx Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		v, err = loadView(tx, c)
+		return err
+	})
+	return v, err
+}
+
+// Changes are the repository's changes, the newest first.
+func (q *Query) Changes(ctx context.Context, viewer actor.Actor) ([]readmodel.ChangeSummary, error) {
+	out := []readmodel.ChangeSummary{}
+	err := q.store.View(ctx, func(tx Tx) error {
+		cs, err := tx.Changes()
+		if err != nil {
+			return err
+		}
+		for _, c := range cs {
+			v, err := loadView(tx, c)
+			if err != nil {
+				return err
+			}
+			out = append(out, readmodel.FromChange(c, v.repo, v.counts(viewer)))
+		}
+		return nil
+	})
+	return out, err
+}
+
+// Summary is one change as a list shows it.
+func (q *Query) Summary(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.ChangeSummary, error) {
+	v, err := q.view(ctx, changeRef)
+	if err != nil {
+		return readmodel.ChangeSummary{}, err
+	}
+	return readmodel.FromChange(v.change, v.repo, v.counts(viewer)), nil
+}
+
+// Detail is one change with its description, commits, files and the agent's last summary
+// (get_review).
+func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.ChangeDetail, error) {
+	v, err := q.view(ctx, changeRef)
+	if err != nil {
+		return readmodel.ChangeDetail{}, err
+	}
+	c := v.change
+	d := readmodel.ChangeDetail{ChangeSummary: readmodel.FromChange(c, v.repo, v.counts(viewer)), Body: termsafe.String(c.Body)}
+	commits, err := q.git.Commits(ctx, c.BaseOID, c.HeadOID)
+	if err != nil {
+		return d, err
+	}
+	d.Commits = readmodel.FromCommits(commits)
+	files, err := q.git.Diff(ctx, c.BaseOID, c.HeadOID)
+	if err != nil {
+		return d, err
+	}
+	d.Files = readmodel.FromFiles(files)
+	err = q.store.View(ctx, func(tx Tx) error {
+		r, ok, err := tx.LastClosedRound(c.ID)
+		if ok && r.ClosedBy == review.ClosedByRequest {
+			d.LastRoundMessage = termsafe.String(r.Message)
+		}
+		return err
+	})
+	return d, err
+}
+
+// ThreadFilter picks threads: State is "open" (open and addressed, the default),
+// "addressed", "resolved" or "all"; NeedsAgent, when set, keeps only the threads that do
+// (or do not) wait for the agent.
+type ThreadFilter struct {
+	State      string
+	NeedsAgent *bool
+}
+
+var errBadState = errors.New("state は open・addressed・resolved・all のどれかです")
+
+func (f ThreadFilter) keep(th review.Thread, comments []review.Comment) (bool, error) {
+	switch f.State {
+	case "", "open":
+		if th.State == review.ThreadResolved {
+			return false, nil
+		}
+	case "addressed", "resolved":
+		if string(th.State) != f.State {
+			return false, nil
+		}
+	case "all":
+	default:
+		return false, inputErr("state", errBadState)
+	}
+	if f.NeedsAgent != nil && review.NeedsAgent(th, comments) != *f.NeedsAgent {
+		return false, nil
+	}
+	return true, nil
+}
+
+// Threads are a change's threads that viewer may read and f keeps, in the order they
+// were made. An agent never sees the user's drafts.
+func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef string, f ThreadFilter) ([]readmodel.Thread, error) {
+	if _, err := f.keep(review.Thread{}, nil); err != nil {
+		return nil, err
+	}
+	v, err := q.view(ctx, changeRef)
+	if err != nil {
+		return nil, err
+	}
+	out := []readmodel.Thread{}
+	for _, th := range v.visible(viewer) {
+		ok, err := f.keep(th, v.comments[th.ID])
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, readmodel.FromThread(th, v.comments[th.ID], viewer))
+		}
+	}
+	return out, q.withFixes(ctx, out, v.links)
+}
+
+// Thread is one thread as viewer sees it (not found when viewer may read none of it).
+func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.Thread, error) {
+	var out readmodel.Thread
+	var links []review.FixLink
+	err := q.store.View(ctx, func(tx Tx) error {
+		th, _, err := loadThread(tx, threadRef)
+		if err != nil {
+			return err
+		}
+		cms, err := tx.Comments(th.ID)
+		if err != nil {
+			return err
+		}
+		if !anyVisible(cms, viewer) {
+			return inputErr("thread", ErrThreadNotFound)
+		}
+		out = readmodel.FromThread(th, cms, viewer)
+		links, err = tx.FixLinks(th.ID)
+		return err
+	})
+	if err != nil {
+		return out, err
+	}
+	one := []readmodel.Thread{out}
+	err = q.withFixes(ctx, one, map[string][]review.FixLink{out.ID: links})
+	return one[0], err
+}
+
+// Diff is the diff of a change (its merge-base to its head), of one file when path is
+// given.
+func (q *Query) Diff(ctx context.Context, changeRef, path string) (readmodel.Diff, error) {
+	return q.DiffRange(ctx, actor.UserTUI, DiffInput{Change: changeRef, Path: path})
+}
+
+// ErrFileTooLarge is why File does not read a file over its limit.
+var ErrFileTooLarge = errors.New("ファイルが大きすぎます")
+
+// FileContent is a file of a change's head, as git keeps it: not terminal-safe (the
+// Markdown preview cleans it as it splits it).
+type FileContent struct {
+	HeadOID string
+	Data    []byte
+}
+
+// File is path in the head of a change (for the Markdown preview), when it is at most limit
+// bytes: its size is read first (git cat-file -s), and a larger file is ErrFileTooLarge.
+func (q *Query) File(ctx context.Context, changeRef, path string, limit int) (FileContent, error) {
+	id, err := q.changeID(ctx, changeRef)
+	if err != nil {
+		return FileContent{}, err
+	}
+	var c review.Change
+	if err := q.store.View(ctx, func(tx Tx) error {
+		var err error
+		c, err = tx.Change(id)
+		return err
+	}); err != nil {
+		return FileContent{}, err
+	}
+	n, err := q.git.FileSize(ctx, c.HeadOID, path)
+	if err != nil {
+		return FileContent{}, err
+	}
+	if n > int64(limit) {
+		return FileContent{}, ErrFileTooLarge
+	}
+	data, err := q.git.File(ctx, c.HeadOID, path, limit)
+	if err != nil {
+		return FileContent{}, err
+	}
+	if len(data) > limit {
+		return FileContent{}, ErrFileTooLarge
+	}
+	return FileContent{HeadOID: c.HeadOID, Data: data}, nil
+}

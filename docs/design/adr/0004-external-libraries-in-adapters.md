@@ -17,8 +17,9 @@
    | modernc.org/sqlite | `internal/store` |
    | github.com/pelletier/go-toml/v2 | `internal/config` |
    | github.com/spf13/cobra | `cmd/yugao`、`internal/cli` |
+   | charm.land/glamour/v2・github.com/yuin/goldmark | `internal/mdrender` |
 
-   表に載せられるのは adapter と入り口と組み立てだけ。新しいライブラリは、使うパッケージと一緒に表に足す。もう使っていない行があるとテストが落ちる。
+   表に載せられるのは adapter と入り口 (入り口の共通を含む) と組み立てだけ。新しいライブラリは、使うパッケージと一緒に表に足す。もう使っていない行があるとテストが落ちる。
 3. **GitHub の API には、外部のクライアントライブラリを使わず、標準ライブラリの `net/http` で話す** (`internal/github`)。トークンを送る先 (api.github.com)、リダイレクトを断ること、応答の大きさの上限、エラーに入れる文字列の扱い (termsafe を通し、トークンを伏せ、短く切る) を、自分のコードで守るため。トークンは `gh auth token` を借りる (`gh.go`)。シェルを通さずに動かし、時間と出力の大きさに上限を付ける。
 4. 時刻・乱数・ファイル・ネットワーク・プロセスも外部とみなす。ドメインは `os`・`net`・`database/sql`・`syscall`・`crypto/rand`・`math/rand` を import しない (テストで確かめる)。時刻は引数で受ける。
 

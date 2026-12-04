@@ -1,0 +1,249 @@
+package mcpserver
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"unicode/utf8"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+const (
+	// maxDiffOutput is the most one get_diff result may be, as JSON.
+	maxDiffOutput = 256 << 10
+	// diffBudget is what the files of one page may take: the rest is for the envelope
+	// (oids, truncated, cursor).
+	diffBudget = maxDiffOutput - 2048
+	// maxLineText is the most of one line's text a page gives, when the line alone does
+	// not fit in a page (escaped in JSON it is at most 6 times as long).
+	maxLineText = 32 << 10
+	// maxCursor is the longest cursor taken.
+	maxCursor = 512
+)
+
+// pathKey is what a cursor keeps of get_diff's path: its hash, so that the cursor stays
+// short whatever the path ("" for none).
+func pathKey(path string) string {
+	if path == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(path))
+	return hex.EncodeToString(sum[:16])
+}
+
+const cutMark = " ⟨…長すぎるので切りました⟩"
+
+var (
+	errBadCursor   = errors.New("cursor が正しくありません。cursor なしで呼び直してください")
+	errDiffChanged = errors.New("差分が変わりました。cursor なしで呼び直してください")
+)
+
+// pos is where a page starts: the file, the hunk in it and the line in the hunk.
+type pos struct {
+	F int `json:"f"`
+	H int `json:"h"`
+	L int `json:"l"`
+}
+
+// cursor is get_diff's cursor: the position, bound to the diff it was made on.
+type cursor struct {
+	V     int    `json:"v"`
+	Range string `json:"r"`
+	Key   string `json:"k,omitempty"`
+	Base  string `json:"b"`
+	Head  string `json:"o"`
+	Path  string `json:"p"`
+	pos
+}
+
+func (c cursor) encode() string {
+	b, _ := json.Marshal(c)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeCursor(s string) (cursor, error) {
+	var c cursor
+	if len(s) > maxCursor {
+		return c, errBadCursor
+	}
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return c, errBadCursor
+	}
+	if err := json.Unmarshal(b, &c); err != nil || c.V != 1 || c.F < 0 || c.H < 0 || c.L < 0 {
+		return cursor{}, errBadCursor
+	}
+	return c, nil
+}
+
+// valid reports whether p is a place in files where a page may start.
+func (p pos) valid(files []readmodel.DiffFile) bool {
+	if p.F >= len(files) {
+		return false
+	}
+	hunks := files[p.F].Hunks
+	if len(hunks) == 0 {
+		return p.H == 0 && p.L == 0
+	}
+	return p.H < len(hunks) && p.L < len(hunks[p.H].Lines)
+}
+
+// diffKey is what a cursor keeps of what else makes the diff it was made on: the range and
+// the thread (hashed, so that the cursor stays short). The fix commits shown are the
+// diff's base and head, which the cursor keeps itself.
+func diffKey(in GetDiffInput, d readmodel.Diff) string {
+	return pathKey(d.Range + "\x00" + in.Thread)
+}
+
+func (s *Server) getDiff(ctx context.Context, by actor.Actor, in GetDiffInput) (readmodel.Diff, error) {
+	leave, ok := s.busy.enter("get_diff", maxDiffs)
+	if !ok {
+		return readmodel.Diff{}, errTooManyDiffs
+	}
+	defer leave()
+	var start pos
+	var cur cursor
+	if in.Cursor != "" {
+		var err error
+		if cur, err = decodeCursor(in.Cursor); err != nil {
+			return readmodel.Diff{}, &app.InputError{Field: "cursor", Err: err}
+		}
+	}
+	d, err := s.Query.DiffRange(ctx, by, app.DiffInput{Change: in.Change, Range: in.Range, Thread: in.Thread, Path: in.Path})
+	if err != nil {
+		return readmodel.Diff{}, err
+	}
+	key := diffKey(in, d)
+	if in.Cursor != "" {
+		if cur.Range != d.Range || cur.Key != key || cur.Base != d.BaseOID || cur.Head != d.HeadOID || cur.Path != pathKey(in.Path) ||
+			!cur.pos.valid(d.Files) {
+			return readmodel.Diff{}, &app.InputError{Field: "cursor", Err: errDiffChanged}
+		}
+		start = cur.pos
+	}
+	files, next := page(d.Files, start, diffBudget)
+	out := readmodel.Diff{BaseOID: d.BaseOID, HeadOID: d.HeadOID, Range: d.Range, Note: d.Note, Files: files}
+	if next != nil {
+		out.Truncated = true
+		out.Cursor = cursor{V: 1, Range: d.Range, Key: key, Base: d.BaseOID, Head: d.HeadOID, Path: pathKey(in.Path), pos: *next}.encode()
+	}
+	return out, nil
+}
+
+// jsonLen is how long v is as JSON, with a comma.
+func jsonLen(v any) int {
+	b, _ := json.Marshal(v)
+	return len(b) + 1
+}
+
+// page is the part of files from start that fits in budget bytes of JSON, cut between
+// hunks, or between the lines of a hunk that alone does not fit; and where the next page
+// starts (nil after the last). A page always has something, so that the cursor moves on:
+// a line too long for any page is given cut (cutMark).
+func page(files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFile, *pos) {
+	out := []readmodel.DiffFile{}
+	size := 0
+	empty := func() bool { return len(out) == 0 }
+	for fi := start.F; fi < len(files); fi++ {
+		f := files[fi]
+		hi0, li0 := 0, 0
+		if fi == start.F {
+			hi0, li0 = start.H, start.L
+		}
+		shell := f
+		shell.Hunks = []readmodel.DiffHunk{}
+		fsize := jsonLen(shell)
+		if !empty() && size+fsize > budget {
+			return out, &pos{F: fi, H: hi0, L: li0}
+		}
+		size += fsize
+		cur := shell
+		for hi := hi0; hi < len(f.Hunks); hi++ {
+			h := f.Hunks[hi]
+			li := 0
+			if hi == hi0 {
+				li = li0
+			}
+			part := h
+			part.Lines = h.Lines[li:]
+			if hs := jsonLen(part); size+hs <= budget {
+				cur.Hunks = append(cur.Hunks, part)
+				size += hs
+				continue
+			} else if li == 0 && hs <= budget-fsize && (len(cur.Hunks) > 0 || !empty()) {
+				// The whole hunk fits in the next page: cut between hunks.
+				return withHunks(out, cur), &pos{F: fi, H: hi}
+			}
+			// The hunk alone does not fit in a page (or what is left of it, after a cut
+			// between its lines): give as many of its lines as fit.
+			part.Lines = []readmodel.DiffLine{}
+			size += jsonLen(part)
+			n := 0
+			for _, l := range h.Lines[li:] {
+				ls := jsonLen(l)
+				if size+ls > budget {
+					break
+				}
+				part.Lines = append(part.Lines, l)
+				size += ls
+				n++
+			}
+			if n == 0 {
+				if len(cur.Hunks) > 0 || !empty() {
+					return withHunks(out, cur), &pos{F: fi, H: hi, L: li}
+				}
+				part.Lines = append(part.Lines, cutLine(h.Lines[li]))
+				n = 1
+			}
+			cur.Hunks = append(cur.Hunks, part)
+			out = append(out, cur)
+			return out, nextPos(files, pos{F: fi, H: hi, L: li + n})
+		}
+		out = append(out, cur)
+	}
+	return out, nil
+}
+
+// withHunks is out with cur when a page is cut in the middle of cur's file: cur is left
+// out when none of its hunks made it, so that a file with hunks never shows as one without
+// (it starts the next page instead).
+func withHunks(out []readmodel.DiffFile, cur readmodel.DiffFile) []readmodel.DiffFile {
+	if len(cur.Hunks) == 0 {
+		return out
+	}
+	return append(out, cur)
+}
+
+// nextPos is p, or the start of what follows when p is past the end of its hunk (nil at
+// the end of the diff).
+func nextPos(files []readmodel.DiffFile, p pos) *pos {
+	if p.L < len(files[p.F].Hunks[p.H].Lines) {
+		return &p
+	}
+	if p.H+1 < len(files[p.F].Hunks) {
+		return &pos{F: p.F, H: p.H + 1}
+	}
+	if p.F+1 < len(files) {
+		return &pos{F: p.F + 1}
+	}
+	return nil
+}
+
+// cutLine is l with its text cut to maxLineText bytes (at a character's edge) and cutMark.
+func cutLine(l readmodel.DiffLine) readmodel.DiffLine {
+	if len(l.Text) <= maxLineText {
+		return l
+	}
+	t := l.Text[:maxLineText]
+	for len(t) > 0 && !utf8.ValidString(t) {
+		t = t[:len(t)-1]
+	}
+	l.Text = t + cutMark
+	return l
+}

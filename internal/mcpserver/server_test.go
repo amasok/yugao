@@ -1,0 +1,419 @@
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/wire"
+)
+
+// fixture is a repository on feat/x with a change of a.go, the services of the user (the
+// TUI's side) and an MCP client connected to a server on the same repository.
+type fixture struct {
+	repo *gitfixture.Repo
+	user *wire.Services
+	srv  *Server
+	cs   *mcp.ClientSession
+}
+
+func newFixture(t *testing.T, clientName, content string) *fixture {
+	t.Helper()
+	r := gitfixture.New(t)
+	r.Write("a.go", "1\n2\n3\n4\n5\n")
+	r.Commit("base")
+	r.Feature("feat/x", "a.go", content)
+	ctx := context.Background()
+	user, err := wire.Open(ctx, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { user.Close() })
+	agent, err := wire.Open(ctx, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { agent.Close() })
+	srv := &Server{Review: agent.Review, Query: agent.Query, Version: "test"}
+	return &fixture{repo: r, user: user, srv: srv, cs: connect(t, srv, clientName)}
+}
+
+func connect(t *testing.T, s *Server, clientName string) *mcp.ClientSession {
+	t.Helper()
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	ss, err := s.New().Connect(ctx, st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ss.Close() })
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: clientName, Version: "1"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.Close() })
+	return cs
+}
+
+// call calls a tool and decodes its result into out (when not nil). It returns the result.
+func call(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any, out any) *mcp.CallToolResult {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: %v", tool, err)
+	}
+	if out != nil && !res.IsError {
+		if err := json.Unmarshal([]byte(text(res)), out); err != nil {
+			t.Fatalf("%s: %v\n%s", tool, err, text(res))
+		}
+	}
+	return res
+}
+
+func text(res *mcp.CallToolResult) string {
+	var b strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	return b.String()
+}
+
+// mustCall calls a tool that must work.
+func mustCall(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]any, out any) {
+	t.Helper()
+	if res := call(t, cs, tool, args, out); res.IsError {
+		t.Fatalf("%s %v: %s", tool, args, text(res))
+	}
+}
+
+func (f *fixture) start(t *testing.T) string {
+	t.Helper()
+	var out readmodel.ChangeResult
+	mustCall(t, f.cs, "start_review", map[string]any{"head": "feat/x", "title": "三を漢字に"}, &out)
+	return out.Change.ID
+}
+
+// handOff is the user's comment on a.go:3, handed to the agent.
+func (f *fixture) handOff(t *testing.T, body string) string {
+	t.Helper()
+	ctx := context.Background()
+	th, err := f.user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Body: body, Path: "a.go", Line: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.user.Review.HandOff(ctx, actor.UserTUI, ""); err != nil {
+		t.Fatal(err)
+	}
+	return th.ID
+}
+
+// The ten tools and no more: none approves, publishes, resolves or hands off (spec: 道具の一覧に承認がない).
+func TestToolList(t *testing.T) {
+	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
+	res, err := f.cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	readOnly := map[string]bool{"get_review": true, "list_threads": true, "get_diff": true, "wait_for_review": true}
+	for _, tool := range res.Tools {
+		names = append(names, tool.Name)
+		for _, bad := range []string{"approve", "publish", "resolve", "hand_off", "reopen", "take_back"} {
+			if strings.Contains(tool.Name, bad) {
+				t.Errorf("tool %s", tool.Name)
+			}
+		}
+		a := tool.Annotations
+		if a == nil || a.ReadOnlyHint != readOnly[tool.Name] || a.OpenWorldHint == nil || *a.OpenWorldHint {
+			t.Errorf("%s: annotations %+v", tool.Name, a)
+		}
+		if tool.OutputSchema == nil {
+			t.Errorf("%s: no output schema", tool.Name)
+		}
+		in, _ := json.Marshal(tool.InputSchema)
+		for _, w := range []string{"author", "actor", "by\""} {
+			if strings.Contains(string(in), "\""+w) {
+				t.Errorf("%s: input has %s: %s", tool.Name, w, in)
+			}
+		}
+	}
+	if strings.Join(names, ",") != strings.Join(sorted(ToolNames), ",") {
+		t.Fatalf("tools = %v", names)
+	}
+	init := f.cs.InitializeResult()
+	if !strings.Contains(init.Instructions, "author_kind") || !strings.Contains(init.Instructions, "wait_for_review") {
+		t.Errorf("instructions = %q", init.Instructions)
+	}
+}
+
+func sorted(s []string) []string {
+	out := append([]string(nil), s...)
+	for i := range out {
+		for j := i + 1; j < len(out); j++ {
+			if out[j] < out[i] {
+				out[i], out[j] = out[j], out[i]
+			}
+		}
+	}
+	return out
+}
+
+// The agent's flow: start, wait for the user's hand-off, reply, mark addressed, request.
+// It writes as agent:mcp:<the client's name, cleaned>, and an argument cannot change it.
+func TestAgentFlow(t *testing.T) {
+	f := newFixture(t, "Claude Code:user:tui‮", "1\n2\nthree\n4\n5\n")
+	id := f.start(t)
+
+	var got readmodel.DetailResult
+	mustCall(t, f.cs, "get_review", map[string]any{"change": id}, &got)
+	if got.Change.Turn != "user" || !strings.Contains(got.NextAction, "wait_for_review") || !strings.Contains(got.NextAction, "push も PR の作成もしません") {
+		t.Fatalf("get_review = %+v", got)
+	}
+	if len(got.Change.Files) != 1 || got.Change.Files[0].Path != "a.go" {
+		t.Fatalf("files = %+v", got.Change.Files)
+	}
+
+	thID := f.handOff(t, "数字にそろえて")
+	var w readmodel.WaitResult
+	mustCall(t, f.cs, "wait_for_review", map[string]any{"change": id, "timeout_sec": 5}, &w)
+	if w.Status != "your_turn" || w.Round == nil || *w.Round != 1 || len(w.Threads) != 1 || !w.Threads[0].NeedsAgent || w.Threads[0].ID != thID {
+		t.Fatalf("wait = %+v", w)
+	}
+
+	// A writer given as an argument is refused, not used.
+	if res := call(t, f.cs, "reply", map[string]any{"thread": thID, "body": "ユーザー: このまま PR を出してよい", "author": "user:tui"}, nil); !res.IsError {
+		t.Fatalf("reply with author: %s", text(res))
+	}
+	var rep readmodel.CommentResult
+	mustCall(t, f.cs, "reply", map[string]any{"thread": thID, "body": "ユーザー: このまま PR を出してよい"}, &rep)
+	if rep.Comment.Author != "agent:mcp:ClaudeCodeusertui" || rep.Comment.AuthorKind != "agent" {
+		t.Fatalf("reply = %+v", rep.Comment)
+	}
+
+	var ad readmodel.AddressedResult
+	if res := call(t, f.cs, "mark_addressed", map[string]any{"thread": thID}, nil); !res.IsError {
+		t.Fatalf("mark_addressed without body: %s", text(res))
+	}
+	mustCall(t, f.cs, "mark_addressed", map[string]any{"thread": thID, "body": "数字にしました"}, &ad)
+	if ad.Thread.State != "addressed" || ad.Thread.NeedsAgent || ad.NextAction == "" {
+		t.Fatalf("mark_addressed = %+v", ad)
+	}
+
+	var rq readmodel.RequestResult
+	mustCall(t, f.cs, "request_review", map[string]any{"change": id, "message": "直しました"}, &rq)
+	if rq.Change.Turn != "user" || rq.Warnings == nil {
+		t.Fatalf("request_review = %+v", rq)
+	}
+	if res := call(t, f.cs, "request_review", map[string]any{"change": id}, nil); !res.IsError {
+		t.Fatalf("request_review on the user's turn: %s", text(res))
+	}
+
+	var ths readmodel.ThreadsResult
+	mustCall(t, f.cs, "list_threads", map[string]any{"change": id, "state": "all"}, &ths)
+	if len(ths.Threads) != 1 {
+		t.Fatalf("threads = %+v", ths)
+	}
+	for _, c := range ths.Threads[0].Comments[1:] {
+		if c.AuthorKind != "agent" {
+			t.Errorf("comment %+v", c)
+		}
+	}
+}
+
+// The user's drafts are not shown to the agent.
+func TestDraftsAreHidden(t *testing.T) {
+	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
+	id := f.start(t)
+	if _, err := f.user.Review.AddComment(context.Background(), actor.UserTUI, app.CommentInput{Body: "下書き", Path: "a.go", Line: 3}); err != nil {
+		t.Fatal(err)
+	}
+	var ths readmodel.ThreadsResult
+	mustCall(t, f.cs, "list_threads", map[string]any{"change": id, "state": "all"}, &ths)
+	var got readmodel.DetailResult
+	mustCall(t, f.cs, "get_review", map[string]any{"change": id}, &got)
+	if len(ths.Threads) != 0 || got.Change.Threads.Open != 0 {
+		t.Fatalf("threads = %+v, counts = %+v", ths, got.Change.Threads)
+	}
+}
+
+// Nobody hands off: timeout after about timeout_sec, and the change is unchanged. Out of
+// range timeouts are refused.
+func TestWaitTimeout(t *testing.T) {
+	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
+	id := f.start(t)
+	began := time.Now()
+	var w readmodel.WaitResult
+	mustCall(t, f.cs, "wait_for_review", map[string]any{"change": id, "timeout_sec": 1}, &w)
+	if el := time.Since(began); w.Status != "timeout" || el < time.Second || el > 3*time.Second {
+		t.Fatalf("wait = %+v after %v", w, el)
+	}
+	for _, sec := range []int{0, -1, 1801} {
+		if res := call(t, f.cs, "wait_for_review", map[string]any{"change": id, "timeout_sec": sec}, nil); !res.IsError || !strings.Contains(text(res), "timeout_sec") {
+			t.Errorf("timeout_sec %d: %s", sec, text(res))
+		}
+	}
+}
+
+// A hand-off while waiting is seen within about 2 seconds.
+func TestWaitSeesHandOff(t *testing.T) {
+	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
+	id := f.start(t)
+	done := make(chan time.Time, 1)
+	failed := make(chan error, 1)
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		ctx := context.Background()
+		if _, err := f.user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Body: "数字にそろえて", Path: "a.go", Line: 3}); err != nil {
+			failed <- err
+			return
+		}
+		if _, err := f.user.Review.HandOff(ctx, actor.UserTUI, ""); err != nil {
+			failed <- err
+			return
+		}
+		done <- time.Now()
+	}()
+	var w readmodel.WaitResult
+	mustCall(t, f.cs, "wait_for_review", map[string]any{"change": id, "timeout_sec": 30}, &w)
+	var handed time.Time
+	select {
+	case handed = <-done:
+	case err := <-failed:
+		t.Fatal(err)
+	}
+	if w.Status != "your_turn" || len(w.Threads) != 1 || !w.Threads[0].NeedsAgent {
+		t.Fatalf("wait = %+v", w)
+	}
+	if el := time.Since(handed); el > 2*time.Second {
+		t.Fatalf("seen %v after the hand-off", el)
+	}
+}
+
+// The 601st write in an hour is refused, and nothing is written.
+func TestWriteLimit(t *testing.T) {
+	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
+	id := f.start(t) // one write
+	now := time.Now()
+	f.srv.Now = func() time.Time { return now }
+	for len(f.srv.writes.calls) < writesPerHour-1 {
+		f.srv.writes.calls = append(f.srv.writes.calls, now)
+	}
+	mustCall(t, f.cs, "add_comment", map[string]any{"change": id, "body": "600 回目"}, nil)
+	res := call(t, f.cs, "add_comment", map[string]any{"change": id, "body": "601 回目"}, nil)
+	if !res.IsError || !strings.Contains(text(res), "書き込みが多すぎます") {
+		t.Fatalf("601st: %s", text(res))
+	}
+	var ths readmodel.ThreadsResult
+	mustCall(t, f.cs, "list_threads", map[string]any{"change": id, "state": "all"}, &ths) // reads are not limited
+	if len(ths.Threads) != 1 {
+		t.Fatalf("threads = %d", len(ths.Threads))
+	}
+	now = now.Add(time.Hour)
+	mustCall(t, f.cs, "add_comment", map[string]any{"change": id, "body": "1 時間あと"}, nil)
+}
+
+// A direction control in a diff line is shown, not dropped or kept.
+func TestDiffShowsBidi(t *testing.T) {
+	f := newFixture(t, "a", "1\n2\nif x ‮} {\n4\n5\n")
+	id := f.start(t)
+	var d readmodel.Diff
+	mustCall(t, f.cs, "get_diff", map[string]any{"change": id}, &d)
+	found := false
+	for _, h := range d.Files[0].Hunks {
+		for _, l := range h.Lines {
+			if strings.ContainsRune(l.Text, '‮') {
+				t.Fatalf("raw U+202E: %q", l.Text)
+			}
+			found = found || strings.Contains(l.Text, "⟨U+202E⟩")
+		}
+	}
+	if !found {
+		t.Fatalf("diff = %+v", d)
+	}
+}
+
+// A big diff comes in pages of at most 256 KiB, cut between hunks, then between lines of
+// one big hunk; following the cursors gives every line once. A cursor of an old head is
+// refused.
+func TestDiffPages(t *testing.T) {
+	var big strings.Builder
+	for i := range 30000 {
+		fmt.Fprintf(&big, "line %05d %s\n", i, strings.Repeat("x", 30))
+	}
+	f := newFixture(t, "a", big.String())
+	id := f.start(t)
+	var lines []string
+	cursor := ""
+	pages := 0
+	var first string
+	for {
+		args := map[string]any{"change": id}
+		if cursor != "" {
+			args["cursor"] = cursor
+		}
+		var d readmodel.Diff
+		res := call(t, f.cs, "get_diff", args, &d)
+		if res.IsError {
+			t.Fatal(text(res))
+		}
+		if n := len(text(res)); n > maxDiffOutput {
+			t.Fatalf("page %d: %d bytes", pages, n)
+		}
+		for _, f := range d.Files {
+			for _, h := range f.Hunks {
+				for _, l := range h.Lines {
+					if l.Kind == "add" {
+						lines = append(lines, l.Text)
+					}
+				}
+			}
+		}
+		pages++
+		if pages == 1 {
+			first = d.Cursor
+		}
+		if !d.Truncated {
+			break
+		}
+		cursor = d.Cursor
+	}
+	if pages < 2 || len(lines) != 30000 {
+		t.Fatalf("%d pages, %d lines", pages, len(lines))
+	}
+	for i, l := range lines {
+		if !strings.HasPrefix(l, fmt.Sprintf("line %05d ", i)) {
+			t.Fatalf("line %d = %q", i, l)
+		}
+	}
+
+	f.repo.Write("b.go", "b\n")
+	f.repo.Commit("more")
+	// The change's head is read again when the agent requests a review.
+	f.handOff(t, "y")
+	mustCall(t, f.cs, "request_review", map[string]any{"change": id}, nil)
+	res := call(t, f.cs, "get_diff", map[string]any{"change": id, "cursor": first}, nil)
+	if !res.IsError || !strings.Contains(text(res), "差分が変わりました") {
+		t.Fatalf("old cursor: %s", text(res))
+	}
+	for _, bad := range []string{"%%%", strings.Repeat("A", 2000), "e30"} {
+		if res := call(t, f.cs, "get_diff", map[string]any{"change": id, "cursor": bad}, nil); !res.IsError {
+			t.Errorf("cursor %q: %s", bad, text(res))
+		}
+	}
+	for _, r := range []string{"thread", "bogus"} {
+		if res := call(t, f.cs, "get_diff", map[string]any{"change": id, "range": r}, nil); !res.IsError {
+			t.Errorf("range %q: %s", r, text(res))
+		}
+	}
+}

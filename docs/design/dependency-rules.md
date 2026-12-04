@@ -24,7 +24,7 @@ ADR 0003・0004 の決まりを、人の目ではなくテストで守る。置�
 3. **間接の依存**: ドメイン・アプリ・共有の型・共通のパッケージが、たどった先で外部のモジュールに着いていないか。
 4. **使っていない外部の許可**: `external` の行のうち、そのパッケージがもうそのモジュールを import していないもの。
 
-`TestTablesFollowTheRules` は、表そのものが決まりを緩めていないことを確かめる (`external` に出てくるのは adapter・入り口・組み立てだけ、`entryAdapters` に store・github・gitrepo・config がない)。
+`TestTablesFollowTheRules` は、表そのものが決まりを緩めていないことを確かめる (`external` に出てくるのは adapter・入り口・入り口の共通・組み立てだけ、`entryAdapters` に store・github・gitrepo・config がない)。
 
 - テストのファイル (`_test.go`) の import は見ない (`go list` の `Imports` だけを見る)。テストは偽サーバーなどを使ってよい。
 - `go` が見つからないときは `t.Skip` する。

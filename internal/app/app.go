@@ -1,0 +1,279 @@
+// Package app holds the use cases (ADR 0005): every entry point (TUI, CLI, MCP) writes and
+// reads the local review through Review and Query, with the writer the entry point decides
+// (ADR 0101). The store, git and the clock are ports defined here; the wiring hands in the
+// adapters.
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+// Clock is the time the use cases write.
+type Clock interface{ Now() time.Time }
+
+// SystemClock is the computer's clock.
+type SystemClock struct{}
+
+// Now is the time now.
+func (SystemClock) Now() time.Time { return time.Now() }
+
+// Git reads the repository (gitrepo.Repo).
+type Git interface {
+	CurrentBranch(ctx context.Context) (string, error)
+	CheckBranch(ctx context.Context, name string) error
+	BranchOID(ctx context.Context, name string) (string, error)
+	DefaultRemote(ctx context.Context) (string, error)
+	DefaultBranch(ctx context.Context, remote string) string
+	MergeBase(ctx context.Context, remote, base, headOID string) (string, error)
+	Identity(ctx context.Context, remote string) (owner, name string)
+	Diff(ctx context.Context, base, head string) ([]anchor.File, error)
+	Commits(ctx context.Context, base, head string) ([]review.Commit, error)
+	// FileSize and File read path in commit oid as git keeps it (the Markdown preview).
+	FileSize(ctx context.Context, oid, path string) (int64, error)
+	File(ctx context.Context, oid, path string, limit int) ([]byte, error)
+	// Log is base..head with the parents and the Yugao-Thread trailers of each commit.
+	Log(ctx context.Context, base, head string) ([]review.LogCommit, error)
+	IsAncestor(ctx context.Context, a, b string) (bool, error)
+	HasCommit(ctx context.Context, oid string) (bool, error)
+	// ResolveCommit is the whole oid of a commit named by a whole oid or its start.
+	ResolveCommit(ctx context.Context, rev string) (string, error)
+	// Subjects are the subjects of the commits the repository has (a gone one is left out).
+	Subjects(ctx context.Context, oids []string) (map[string]string, error)
+}
+
+// Store runs transactions on the local store. Update holds the write lock for all of fn,
+// so what fn reads stays true until it returns.
+type Store interface {
+	Update(ctx context.Context, fn func(Tx) error) error
+	View(ctx context.Context, fn func(Tx) error) error
+}
+
+// Tx is one transaction (store.Tx). Missing rows are review.ErrNotFound.
+type Tx interface {
+	RepoMeta() (review.RepoMeta, bool, error)
+	InitRepoMeta(m review.RepoMeta) error
+
+	InsertChange(c review.Change) error
+	Change(id string) (review.Change, error)
+	LiveChangeByHead(branch string) (review.Change, bool, error)
+	Changes() ([]review.Change, error)
+	FindIDs(prefix, suffix string) ([]string, error)
+	UpdateChange(c review.Change) error                                 // not the title and description
+	SetDescription(id string, title, body *string, now time.Time) error // each only when given
+	SetChangeHead(id, fromHead, head, base string, now time.Time) (bool, error)
+
+	InsertThread(th review.Thread) error
+	Thread(id string) (review.Thread, error)
+	Threads(changeID string) ([]review.Thread, error)
+	UpdateThread(th review.Thread) error
+	DeleteThread(id string) error
+
+	InsertComment(c review.Comment) error
+	Comment(id string) (review.Comment, error)
+	Comments(threadID string) ([]review.Comment, error)
+	CommentsOfChange(changeID string) ([]review.Comment, error)
+	UpdateComment(c review.Comment) error
+	DeleteComment(id string) error
+
+	InsertRound(r review.Round) error
+	OpenRound(changeID string) (review.Round, bool, error)
+	LastClosedRound(changeID string) (review.Round, bool, error)
+	LastRequestedRound(changeID string) (review.Round, bool, error)
+	UpdateRound(r review.Round) error
+
+	InsertOp(o outbox.Op) error
+	UpdateOp(o outbox.Op) error // the state, verify, tries, first sent and result
+	Op(id string) (outbox.Op, error)
+	OpsOfChange(changeID string) ([]outbox.Op, error)
+	OpsOfApproval(approvalID string) ([]outbox.Op, error)
+	OpsInState(states ...outbox.State) ([]outbox.Op, error)
+	SetPublished(changeID string, number int, nodeID, url string, now time.Time) error
+	FixLinks(threadID string) ([]review.FixLink, error)
+	FixLinksOfChange(changeID string) ([]review.FixLink, error)
+	InsertFixLink(l review.FixLink) error // a link of the same thread and commit stays as it is
+	DeleteFixLink(threadID, oid string) error
+	SetFixLinkLost(threadID, oid string, lost bool) error
+}
+
+// InputError is an input that is wrong, with the name of its field ("title", "body",
+// "head", "path", "line", "change", "thread", …): the entry point words it its own way
+// (--title, the MCP argument's name).
+type InputError struct {
+	Field string
+	Err   error
+}
+
+func (e *InputError) Error() string { return e.Err.Error() }
+func (e *InputError) Unwrap() error { return e.Err }
+
+func inputErr(field string, err error) error { return &InputError{Field: field, Err: err} }
+
+// ExistsError is why a review is not started: the head branch has a live one, ID.
+type ExistsError struct{ ID string }
+
+func (e *ExistsError) Error() string { return fmt.Sprintf("%s (%s)", review.ErrChangeExists, e.ID) }
+func (e *ExistsError) Unwrap() error { return review.ErrChangeExists }
+
+var (
+	ErrChangeNotFound  = errors.New("変更が見つかりません")
+	ErrThreadNotFound  = errors.New("スレッドが見つかりません")
+	ErrCommentNotFound = errors.New("コメントが見つかりません")
+	ErrAmbiguous       = errors.New("末尾の 6 字に合うものが 2 つ以上あります。id を全部書いてください")
+	ErrHeadMoved       = errors.New("読んでいる間に変更の head が変わりました。もう一度やり直してください")
+)
+
+// deps are what the use cases and the queries share.
+type deps struct {
+	store Store
+	git   Git
+	clock Clock
+	rand  io.Reader
+}
+
+// Review is the use cases that write.
+type Review struct{ deps }
+
+// Query is the use cases that read.
+type Query struct{ deps }
+
+// New makes the use cases on store and git.
+func New(store Store, git Git, clock Clock) (*Review, *Query) {
+	d := deps{store: store, git: git, clock: clock, rand: rand.Reader}
+	return &Review{d}, &Query{d}
+}
+
+func (d *deps) now() time.Time { return d.clock.Now().UTC() }
+
+// crockford is the alphabet of ULIDs.
+const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+// newID is prefix and a ULID: 48 bits of the time in milliseconds, 80 random bits.
+func (d *deps) newID(prefix string) (string, error) {
+	var b [16]byte
+	ms := uint64(d.clock.Now().UnixMilli())
+	for i := 0; i < 6; i++ {
+		b[i] = byte(ms >> (8 * (5 - i)))
+	}
+	if _, err := io.ReadFull(d.rand, b[6:]); err != nil {
+		return "", err
+	}
+	hi, lo := uint64(0), uint64(0)
+	for i := 0; i < 8; i++ {
+		hi = hi<<8 | uint64(b[i])
+		lo = lo<<8 | uint64(b[8+i])
+	}
+	out := make([]byte, 26)
+	// 26 characters of 5 bits are 130 bits: the 128 bits with 2 zero bits on top.
+	for i := 0; i < 26; i++ {
+		shift := uint(125 - 5*i)
+		var v uint64
+		switch {
+		case shift >= 64:
+			v = hi >> (shift - 64)
+		case shift == 0:
+			v = lo
+		default:
+			v = lo>>shift | hi<<(64-shift)
+		}
+		out[i] = crockford[v&31]
+	}
+	return prefix + string(out), nil
+}
+
+// resolveID finds the id that ref names: a whole id with prefix, or its last 6
+// characters when only one id ends in them.
+func resolveID(tx Tx, prefix, ref string, notFound error) (string, error) {
+	switch {
+	case review.ValidID(prefix, ref):
+		return ref, nil
+	case review.ValidSuffix(ref):
+		ids, err := tx.FindIDs(prefix, ref)
+		if err != nil {
+			return "", err
+		}
+		switch len(ids) {
+		case 0:
+			return "", notFound
+		case 1:
+			return ids[0], nil
+		}
+		return "", ErrAmbiguous
+	}
+	return "", notFound
+}
+
+// changeRef finds the change ref names, or the live change of the current branch when
+// ref is "". It reads git outside any transaction.
+func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
+	if ref != "" {
+		var id string
+		err := d.store.View(ctx, func(tx Tx) error {
+			var err error
+			id, err = resolveID(tx, review.PrefixChange, ref, ErrChangeNotFound)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Change(id)
+			return err
+		})
+		if errors.Is(err, review.ErrNotFound) || errors.Is(err, ErrChangeNotFound) {
+			return "", inputErr("change", ErrChangeNotFound)
+		}
+		if errors.Is(err, ErrAmbiguous) {
+			return "", inputErr("change", err)
+		}
+		return id, err
+	}
+	branch, err := d.git.CurrentBranch(ctx)
+	if err != nil {
+		return "", inputErr("change", err)
+	}
+	var id string
+	err = d.store.View(ctx, func(tx Tx) error {
+		c, ok, err := tx.LiveChangeByHead(branch)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return inputErr("change", fmt.Errorf("今のブランチ (%s) のレビューがありません。yugao review start で始めるか、変更の id を指定してください", branch))
+		}
+		id = c.ID
+		return nil
+	})
+	return id, err
+}
+
+// threadID finds the thread ref names.
+func threadID(tx Tx, ref string) (string, error) {
+	id, err := resolveID(tx, review.PrefixThread, ref, ErrThreadNotFound)
+	if err != nil {
+		return "", inputErr("thread", err)
+	}
+	return id, nil
+}
+
+// loadThread is the thread ref names, with its change.
+func loadThread(tx Tx, ref string) (review.Thread, review.Change, error) {
+	id, err := threadID(tx, ref)
+	if err != nil {
+		return review.Thread{}, review.Change{}, err
+	}
+	th, err := tx.Thread(id)
+	if errors.Is(err, review.ErrNotFound) {
+		return th, review.Change{}, inputErr("thread", ErrThreadNotFound)
+	}
+	if err != nil {
+		return th, review.Change{}, err
+	}
+	c, err := tx.Change(th.ChangeID)
+	return th, c, err
+}

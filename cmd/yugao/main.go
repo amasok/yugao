@@ -6,11 +6,16 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strings"
 
+	"github.com/amasok/yugao/internal/cli"
+	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/wire"
 	"github.com/spf13/cobra"
 )
 
@@ -23,13 +28,45 @@ var (
 
 func main() {
 	if err := newRoot(os.Stdout, os.Stderr).Execute(); err != nil {
-		os.Exit(1)
+		os.Exit(cli.ExitCode(err))
 	}
+}
+
+// readBuildInfo is debug.ReadBuildInfo; a test swaps it.
+var readBuildInfo = debug.ReadBuildInfo
+
+// buildVersion is version, commit and date. A build without -ldflags (`go install
+// …@v1.2.3`, or `go build` in a checkout) leaves version "dev": then the version is the
+// module's from the build info (without the leading "v", as a release names it), and the
+// commit and date are the build info's vcs.revision and vcs.time when the -X flags did not
+// set them.
+func buildVersion() (v, c, d string) {
+	v, c, d = version, commit, date
+	if v != "dev" {
+		return v, c, d
+	}
+	info, ok := readBuildInfo()
+	if !ok || info == nil {
+		return v, c, d
+	}
+	if mv := info.Main.Version; mv != "" && mv != "(devel)" {
+		v = strings.TrimPrefix(mv, "v")
+	}
+	for _, s := range info.Settings {
+		switch {
+		case s.Key == "vcs.revision" && c == "":
+			c = s.Value
+		case s.Key == "vcs.time" && d == "":
+			d = s.Value
+		}
+	}
+	return termsafe.String(v), termsafe.String(c), termsafe.String(d)
 }
 
 // versionString is "<version> (commit <12 characters>, <date>)", with the parts the build
 // did not set left out.
 func versionString() string {
+	version, commit, date := buildVersion()
 	s := version
 	var extra []string
 	if c := commit; c != "" {
@@ -47,6 +84,19 @@ func versionString() string {
 	return s
 }
 
+// openServices opens the use cases of the repository of the current directory.
+func openServices(ctx context.Context) (*cli.Services, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	s, err := wire.Open(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	return &cli.Services{Review: s.Review, Query: s.Query, Close: s.Close}, nil
+}
+
 // newRoot is the root command, writing to out and errOut.
 func newRoot(out, errOut io.Writer) *cobra.Command {
 	root := &cobra.Command{
@@ -57,7 +107,11 @@ func newRoot(out, errOut io.Writer) *cobra.Command {
 		SilenceErrors: false,
 	}
 	root.SetOut(out)
-	root.SetErr(errOut)
+	root.SetErr(termsafe.Writer(errOut))
+	root.AddCommand(cli.Commands(openServices)...)
+	root.Args, root.RunE = cobra.NoArgs, runTUI // `yugao` alone opens the TUI
+	root.AddCommand(tuiCommand())
+	root.AddCommand(mcpCommand())
 	root.SetVersionTemplate("yugao version {{.Version}}\n")
 	root.AddCommand(&cobra.Command{
 		Use:   "version",
