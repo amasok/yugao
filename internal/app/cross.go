@@ -1,0 +1,582 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The cross-repo view (openspec/changes/cross-repo-view design.md 7 章): the registered
+// repositories of a folder, each read from its store opened only to read; the other
+// people's open pull requests, read from GitHub; and the sync of the user's own pull
+// requests into the stores that are there and of this build's version. It writes the
+// registration (the TUI's a and x) and the sync's copies, nothing else.
+
+// RegisteredRepo is a repository registered for a folder: its name in the folder and the
+// GitHub owner/name chosen when it was registered ("" when it is none).
+type RegisteredRepo struct {
+	Name   string
+	GitHub string
+}
+
+// Registration is the folder's registration as read from the host's settings.
+type Registration struct {
+	Repos []RegisteredRepo
+	// Skipped is how many entries were not used (a name or owner/name of the wrong form,
+	// beyond the bounds).
+	Skipped int
+	// Refused says why the registration may not be used or written (the settings' folder
+	// inside the folder, a broken file): a and x are refused. "" when it may.
+	Refused string
+}
+
+// Candidate is a folder right under the folder that may be registered (design.md 4 章).
+type Candidate struct {
+	Name       string
+	GitHub     string // read from its .git/config: "" when it is not a GitHub repository
+	HasData    bool   // it has a store
+	Registered bool
+}
+
+// Candidates are the folders right under the folder that may be registered.
+type Candidates struct {
+	List      []Candidate
+	Excluded  int  // folders that may not be (links, another user's, .git a file, …)
+	Truncated bool // the folder has more entries than are looked at
+}
+
+// Folders is the folder's registration and what is right under it (workspace).
+type Folders interface {
+	Load(ctx context.Context) (Registration, error)
+	Scan(ctx context.Context) (Candidates, error)
+	Add(ctx context.Context, repos []RegisteredRepo) error
+	Remove(ctx context.Context, name string) error
+}
+
+// Peeker reads a registered repository's store only to read (store.OpenReadOnly). The
+// error is a failure worth trying again (busy, a time out): the repository is then shown
+// as last read, when it was.
+type Peeker interface {
+	Peek(ctx context.Context, name string) (readmodel.CrossRepo, error)
+}
+
+// OthersPRs reads the other people's open pull requests of repositories (owner/name)
+// from GitHub (ghsync): it only reads.
+type OthersPRs interface {
+	Read(ctx context.Context, repos []string) (review.OthersRead, review.GitHubRate, error)
+}
+
+// Syncers open the sync of a registered repository's store, only when it may be written
+// (design.md 5.4 の 1-3: a plain clone, a store that is there and of this build's
+// version, with no views or triggers): the sync runs no git, its links are checked with
+// the link key only. close closes the store.
+type Syncers interface {
+	Open(ctx context.Context, name, github string) (sync *Sync, close func(), err error)
+}
+
+// The bounds of the cross-repo view (design.md 5.4, 6.3).
+const (
+	CrossPeekers       = 4                // stores read at once
+	othersGap          = 60 * time.Second // between two readings of the others' pull requests
+	othersTimeout      = 20 * time.Second
+	crossSyncMax       = 30 // changes synced in one round
+	crossSyncAuto      = 4 * time.Minute
+	crossSyncForced    = 60 * time.Second
+	crossSyncOne       = 30 * time.Second
+	crossSyncAll       = 3 * time.Minute
+	crossMaxRateReset  = time.Hour
+	maxCrossSyncReason = 200
+)
+
+// WaitError is a reading or a sync of the cross-repo view refused for now: Why says why,
+// RetryAfter when it may be tried again.
+type WaitError struct {
+	RetryAfter time.Duration
+	Why        string
+}
+
+func (e *WaitError) Error() string {
+	s := int((e.RetryAfter + time.Second - 1) / time.Second)
+	return fmt.Sprintf("%s (%d 秒後に読めます)", e.Why, max(s, 1))
+}
+
+// ErrCrossSyncRunning is a sync asked for while one runs.
+var ErrCrossSyncRunning = errors.New("取り込み中です")
+
+// Cross is the cross-repo view's use cases on one folder.
+type Cross struct {
+	folders Folders
+	peeker  Peeker
+	others  OthersPRs
+	syncers Syncers
+	clock   Clock
+
+	mu       sync.Mutex
+	last     map[string]readmodel.CrossRepo // each repository's last reading that worked
+	peeking  map[string]bool
+	othersAt time.Time            // when the others' pull requests were last read
+	until    time.Time            // GitHub's rate limit is waited out until then
+	backoff  time.Duration        // the last pause
+	rate     review.GitHubRate    // GitHub's points as last seen
+	tried    map[string]time.Time // repository and change → when its sync was last tried
+	notes    map[string]readmodel.CrossSyncNote
+	syncing  bool
+	done     int // the running sync's progress
+	total    int
+}
+
+// NewCross is the cross-repo view on folders, the stores (peeker, syncers) and GitHub
+// (others).
+func NewCross(folders Folders, peeker Peeker, others OthersPRs, syncers Syncers, clock Clock) *Cross {
+	return &Cross{folders: folders, peeker: peeker, others: others, syncers: syncers, clock: clock,
+		last: map[string]readmodel.CrossRepo{}, peeking: map[string]bool{}, tried: map[string]time.Time{},
+		notes: map[string]readmodel.CrossSyncNote{}}
+}
+
+// Registration is the folder's registration.
+func (c *Cross) Registration(ctx context.Context) (Registration, error) { return c.folders.Load(ctx) }
+
+// Rows reads every registered repository (CrossPeekers at once), in the registration's
+// order, with the registration.
+func (c *Cross) Rows(ctx context.Context) ([]readmodel.CrossRepo, Registration, error) {
+	reg, err := c.folders.Load(ctx)
+	if err != nil {
+		return nil, reg, err
+	}
+	out := make([]readmodel.CrossRepo, len(reg.Repos))
+	sem := make(chan struct{}, CrossPeekers)
+	var wg sync.WaitGroup
+	for i, r := range reg.Repos {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			out[i] = c.Peek(ctx, r.Name)
+		}()
+	}
+	wg.Wait()
+	return out, reg, nil
+}
+
+// Peek reads one registered repository. A reading of it already running is not doubled:
+// the last reading is given. A reading that fails as busy or out of time gives the last
+// one that worked, marked Stale.
+func (c *Cross) Peek(ctx context.Context, name string) readmodel.CrossRepo {
+	c.mu.Lock()
+	if c.peeking[name] {
+		prev, ok := c.last[name]
+		c.mu.Unlock()
+		if !ok {
+			return readmodel.CrossRepo{Name: name, Status: readmodel.CrossUnreadable, Reason: "読んでいます"}
+		}
+		return prev
+	}
+	c.peeking[name] = true
+	c.mu.Unlock()
+	r, err := c.peeker.Peek(ctx, name)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.peeking, name)
+	if err != nil {
+		if prev, ok := c.last[name]; ok {
+			prev.Stale = true
+			return prev
+		}
+		return r
+	}
+	c.last[name] = r
+	return r
+}
+
+// Candidates are the folders right under the folder that may be registered, those
+// registered marked.
+func (c *Cross) Candidates(ctx context.Context) (Candidates, error) {
+	cs, err := c.folders.Scan(ctx)
+	if err != nil {
+		return cs, err
+	}
+	reg, err := c.folders.Load(ctx)
+	if err != nil {
+		return cs, err
+	}
+	have := map[string]bool{}
+	for _, r := range reg.Repos {
+		have[strings.ToLower(r.Name)] = true
+	}
+	for i := range cs.List {
+		cs.List[i].Registered = have[strings.ToLower(cs.List[i].Name)]
+	}
+	return cs, nil
+}
+
+// Register registers repos for the folder (the user only).
+func (c *Cross) Register(ctx context.Context, by actor.Actor, repos []RegisteredRepo) error {
+	if err := actor.Check(by, actor.OpRegisterRepo); err != nil {
+		return err
+	}
+	return c.folders.Add(ctx, repos)
+}
+
+// Unregister takes name out of the folder's registration (the user only). Its store is
+// not touched.
+func (c *Cross) Unregister(ctx context.Context, by actor.Actor, name string) error {
+	if err := actor.Check(by, actor.OpRegisterRepo); err != nil {
+		return err
+	}
+	if err := c.folders.Remove(ctx, name); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	delete(c.last, name)
+	c.mu.Unlock()
+	return nil
+}
+
+// wait is why GitHub may not be asked now (nil when it may): the pause after its rate
+// limit, or less than a fifth of its points left (until they are reset, at most an hour).
+func (c *Cross) wait(now time.Time) *WaitError {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if now.Before(c.until) {
+		return &WaitError{RetryAfter: c.until.Sub(now), Why: "GitHub の上限のため休んでいます"}
+	}
+	if c.rate.Low(now) {
+		reset := min64(c.rate.ResetAt, now.Add(crossMaxRateReset))
+		if now.Before(reset) {
+			return &WaitError{RetryAfter: reset.Sub(now), Why: "GitHub の残りが少ないので休んでいます"}
+		}
+	}
+	return nil
+}
+
+// limited starts (or doubles) the pause after GitHub's rate limit: a minute, doubled on
+// each limit in a row, at most 15 minutes, or until GitHub's time when that is later
+// (within the same bound). It is shared by the sync and the others' pull requests.
+func (c *Cross) limited(now, githubUntil time.Time) *WaitError {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	d := minBackoff
+	if c.backoff > 0 && now.Before(c.until.Add(maxBackoff)) {
+		d = min(c.backoff*2, maxBackoff)
+	}
+	until := now.Add(d)
+	if githubUntil.After(until) {
+		until = min64(githubUntil, now.Add(maxBackoff))
+	}
+	c.backoff, c.until = d, until
+	return &WaitError{RetryAfter: until.Sub(now), Why: "GitHub の上限のため休みます"}
+}
+
+// saw keeps GitHub's points as last seen.
+func (c *Cross) saw(r review.GitHubRate) {
+	if !r.Known {
+		return
+	}
+	c.mu.Lock()
+	c.rate = r
+	c.mu.Unlock()
+}
+
+// Others reads the other people's open pull requests of the registered repositories that
+// have a GitHub owner/name (design.md 6 章). It is refused (a *WaitError) less than a
+// minute after the last reading, during the pause after GitHub's rate limit, and while
+// less than a fifth of GitHub's points are left. What it reads is kept nowhere.
+func (c *Cross) Others(ctx context.Context) (readmodel.Others, error) {
+	now := c.clock.Now()
+	if w := c.wait(now); w != nil {
+		return readmodel.Others{}, w
+	}
+	c.mu.Lock()
+	if !c.othersAt.IsZero() && now.Sub(c.othersAt) < othersGap && !now.Before(c.othersAt) {
+		w := &WaitError{RetryAfter: othersGap - now.Sub(c.othersAt), Why: "読んだばかりです"}
+		c.mu.Unlock()
+		return readmodel.Others{}, w
+	}
+	c.othersAt = now
+	c.mu.Unlock()
+
+	reg, err := c.folders.Load(ctx)
+	if err != nil {
+		return readmodel.Others{}, err
+	}
+	names := map[string]string{} // owner/name, lower case → the registered name
+	var repos []string
+	for _, r := range reg.Repos {
+		k := strings.ToLower(r.GitHub)
+		if r.GitHub == "" || names[k] != "" {
+			continue
+		}
+		names[k] = r.Name
+		repos = append(repos, r.GitHub)
+	}
+	out := readmodel.Others{PRs: []readmodel.OtherPR{}, ReadAt: now}
+	if len(repos) == 0 {
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, othersTimeout)
+	defer cancel()
+	read, rate, err := c.others.Read(ctx, repos)
+	c.saw(rate)
+	var rl *review.RateLimitedError
+	if errors.As(err, &rl) {
+		return readmodel.Others{}, c.limited(c.clock.Now(), rl.Until)
+	}
+	if err != nil {
+		return readmodel.Others{}, err
+	}
+	nameOf := func(repo string) string { return names[strings.ToLower(repo)] }
+	for _, p := range read.PRs {
+		if n := nameOf(p.Repo); n != "" {
+			out.PRs = append(out.PRs, readmodel.OtherPROf(n, p))
+		}
+	}
+	for _, r := range repos {
+		if why, ok := read.RepoErrs[r]; ok {
+			out.Notes = append(out.Notes, readmodel.RepoNote{Repo: nameOf(r), Text: clipReason(why)})
+		}
+		if n := read.RepoMore[r]; n > 0 {
+			out.Notes = append(out.Notes, readmodel.RepoNote{Repo: nameOf(r), Text: fmt.Sprintf("ほか %d 件", n)})
+		}
+	}
+	if read.DirectErr != "" {
+		out.DirectNote = "確かめられません (" + clipReason(read.DirectErr) + ")"
+	}
+	if read.TeamErr != "" {
+		out.TeamNote = "チームへの依頼を確かめられませんでした (" + clipReason(read.TeamErr) +
+			")。チームに依頼された PR も「指定なし」に出ています"
+	}
+	out.DirectMore, out.TeamMore = read.DirectMore, read.TeamMore
+	return out, nil
+}
+
+// SyncProgress is the running sync's progress (0, 0 when none runs).
+func (c *Cross) SyncProgress() (done, total int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.done, c.total
+}
+
+// SyncNotes are why the last syncs did not write a repository's changes, the newest of
+// each.
+func (c *Cross) SyncNotes() []readmodel.CrossSyncNote {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]readmodel.CrossSyncNote, 0, len(c.notes))
+	for _, n := range c.notes {
+		out = append(out, n)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Repo != out[j].Repo {
+			return out[i].Repo < out[j].Repo
+		}
+		return out[i].ChangeID < out[j].ChangeID
+	})
+	return out
+}
+
+// target is a change the sync may read.
+type target struct {
+	repo   RegisteredRepo
+	change string
+	last   time.Time // the later of its last sync (any process's) and this view's last try
+}
+
+// SyncOwn syncs the user's own open pull requests of the registered repositories
+// (design.md 5.4), through each store's sync (Sync.SyncPR, running no git, the change
+// checked to be of the registered owner/name): at most 30 changes, one at a time, taking
+// the repositories in turn, each change only when its last sync and this view's last try
+// of it are 4 minutes old (60 seconds with force, the user's g). Only the user may run
+// it. A store's own pause (gh_backoff) skips only that repository; a rate limit GitHub
+// answers now pauses this view's syncs and readings of the others' pull requests.
+func (c *Cross) SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmodel.CrossSync, error) {
+	var out readmodel.CrossSync
+	if err := actor.Check(by, actor.OpSync); err != nil {
+		return out, err
+	}
+	if !by.IsUser() {
+		return out, actor.ErrUserOnly
+	}
+	if w := c.wait(c.clock.Now()); w != nil {
+		return out, w
+	}
+	c.mu.Lock()
+	if c.syncing {
+		c.mu.Unlock()
+		return out, ErrCrossSyncRunning
+	}
+	c.syncing = true
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		c.syncing, c.done, c.total = false, 0, 0
+		c.mu.Unlock()
+	}()
+
+	ctx, cancel := context.WithTimeout(ctx, crossSyncAll)
+	defer cancel()
+	targets, err := c.targets(ctx, force)
+	if err != nil {
+		return out, err
+	}
+	c.mu.Lock()
+	c.total = len(targets)
+	c.mu.Unlock()
+	skip := map[string]bool{}
+	for i, t := range targets {
+		if ctx.Err() != nil {
+			break
+		}
+		c.mu.Lock()
+		c.done = i
+		c.mu.Unlock()
+		if skip[t.repo.Name] {
+			continue
+		}
+		if t.repo.GitHub == "" {
+			c.note(t.repo.Name, "", "取り込めません: GitHub の owner/name が登録されていません")
+			skip[t.repo.Name] = true
+			continue
+		}
+		s, closeStore, err := c.syncers.Open(ctx, t.repo.Name, t.repo.GitHub)
+		if err != nil {
+			c.note(t.repo.Name, "", "取り込めません: "+clipReason(err.Error()))
+			skip[t.repo.Name] = true
+			continue
+		}
+		c.clearNote(t.repo.Name, "")
+		now := c.clock.Now()
+		c.mu.Lock()
+		c.tried[t.repo.Name+"\x00"+t.change] = now
+		c.mu.Unlock()
+		out.Tried++
+		one, cancelOne := context.WithTimeout(ctx, crossSyncOne)
+		res, err := s.SyncPR(one, by, t.change, SyncOptions{Auto: !force, NoPlace: true, ExpectRepo: t.repo.GitHub})
+		cancelOne()
+		closeStore()
+		c.saw(res.GitHubRate)
+		var bo *BackoffError
+		switch {
+		case err == nil:
+			out.Synced++
+			c.clearNote(t.repo.Name, t.change)
+		case errors.As(err, &bo) && bo.Received:
+			c.note(t.repo.Name, t.change, "取り込めませんでした: GitHub の上限に達しました")
+			c.limited(c.clock.Now(), now.Add(bo.RetryAfter))
+			out.Notes = c.SyncNotes()
+			return out, nil
+		case errors.As(err, &bo):
+			// The store's own pause, which a sandbox can write: that repository only.
+			c.note(t.repo.Name, "", "取り込めません: "+clipReason(bo.Error()))
+			skip[t.repo.Name] = true
+		case errors.Is(err, ErrNoLinkKey):
+			// No key yet: no change can have a signed link.
+			skip[t.repo.Name] = true
+		case errors.Is(err, ErrRepoMismatch):
+			c.note(t.repo.Name, t.change, "取り込めません: "+ErrRepoMismatch.Error())
+		case errors.Is(err, review.ErrLinkUnverified):
+			c.note(t.repo.Name, t.change, "取り込めません: PR の結び付きが確かめられません。"+termsafe.Visible(t.repo.Name)+" で開いて L で結び直してください")
+		default:
+			c.note(t.repo.Name, t.change, "取り込めませんでした: "+clipReason(err.Error()))
+		}
+		if w := c.wait(c.clock.Now()); w != nil {
+			break
+		}
+	}
+	out.Notes = c.SyncNotes()
+	return out, nil
+}
+
+// targets are the changes to sync this round, in the order to sync them: of each
+// registered repository, its published changes whose pull request is open (or not read
+// yet) and whose last sync is old enough, the longest untried first; the repositories
+// taken in turn, one change each, at most crossSyncMax.
+func (c *Cross) targets(ctx context.Context, force bool) ([]target, error) {
+	reg, err := c.folders.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	gap := crossSyncAuto
+	if force {
+		gap = crossSyncForced
+	}
+	now := c.clock.Now()
+	var per [][]target
+	for _, r := range reg.Repos {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		repo, err := c.peeker.Peek(ctx, r.Name)
+		if err != nil || repo.Status != readmodel.CrossOK {
+			continue
+		}
+		var ts []target
+		for _, row := range repo.Rows {
+			if row.State != "published" || (row.PRState != "" && row.PRState != review.PROpen) {
+				continue
+			}
+			last := row.SyncedAt
+			if last.After(now) {
+				last = time.Time{} // a time ahead (written from a sandbox) is no earlier sync
+			}
+			c.mu.Lock()
+			if t, ok := c.tried[r.Name+"\x00"+row.ChangeID]; ok && t.After(last) && !t.After(now) {
+				last = t
+			}
+			c.mu.Unlock()
+			if !last.IsZero() && now.Sub(last) < gap {
+				continue
+			}
+			ts = append(ts, target{repo: r, change: row.ChangeID, last: last})
+		}
+		sort.SliceStable(ts, func(i, j int) bool { return ts[i].last.Before(ts[j].last) })
+		if len(ts) > 0 {
+			per = append(per, ts)
+		}
+	}
+	var out []target
+	for i := 0; len(out) < crossSyncMax; i++ {
+		took := false
+		for _, ts := range per {
+			if i < len(ts) && len(out) < crossSyncMax {
+				out = append(out, ts[i])
+				took = true
+			}
+		}
+		if !took {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (c *Cross) note(repo, change, text string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.notes[repo+"\x00"+change] = readmodel.CrossSyncNote{Repo: repo, ChangeID: change, Text: text, At: c.clock.Now()}
+}
+
+func (c *Cross) clearNote(repo, change string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.notes, repo+"\x00"+change)
+}
+
+// clipReason makes an error's text safe to show, on one line, at most 200 characters.
+func clipReason(s string) string {
+	s = strings.Join(strings.Fields(termsafe.String(s)), " ")
+	if utf8.RuneCountInString(s) <= maxCrossSyncReason {
+		return s
+	}
+	return string([]rune(s)[:maxCrossSyncReason-1]) + "…"
+}
