@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -26,16 +27,22 @@ func JSON(b []byte, indent string) (out []byte, ok bool) {
 	// whatever needs escaping is inside a string, where an escape keeps it valid.
 	var buf bytes.Buffer
 	buf.Grow(len(src))
+	prev := noPrev
 	for len(src) > 0 {
 		r, w := utf8.DecodeRune(src)
 		switch {
 		case r == utf8.RuneError && w == 1:
 			fmt.Fprintf(&buf, `\u%04x`, utf8.RuneError)
-		case unsafeRune(r):
+		case unsafeRune(r, prev) && r > 0xffff:
+			// Outside the BMP: JSON escapes it as its surrogate pair.
+			r1, r2 := utf16.EncodeRune(r)
+			fmt.Fprintf(&buf, `\u%04x\u%04x`, r1, r2)
+		case unsafeRune(r, prev):
 			fmt.Fprintf(&buf, `\u%04x`, r)
 		default:
 			buf.Write(src[:w])
 		}
+		prev = r
 		src = src[w:]
 	}
 	return buf.Bytes(), true
