@@ -67,8 +67,8 @@ yugao は、MCP と CLI の出力に、GitHub から取り込んだコメント�
 - **THEN** そのスレッドもコメントも出ず、`get_review` の `pr.not_handed` が 1 になる
 
 #### Scenario: 渡したあとの新しいコメント
-- **WHEN** GitHub のスレッドを渡したあとに、octocat の新しいコメントを取り込み、エージェントが `list_threads` を呼ぶ
-- **THEN** 渡したときまでのコメントだけが出て、新しいコメントは次に渡すまで出ない
+- **WHEN** GitHub のスレッドを渡したあとに、octocat の新しいコメントと、渡したコメントを編集したものを取り込み、エージェントが `list_threads` を呼ぶ
+- **THEN** 新しいコメントも編集したコメントも、次に渡すまで出ない
 
 ### Requirement: 返信の下書きの道具
 `draft_reply` (CLI の `yugao thread draft-reply <thread> --body-file F`) は、GitHub のスレッドか会話のスレッドの返信の下書きを作るか置き換え、`{thread: Thread}` を返す (MUST)。出力の `Thread` には `origin`・`github` (解決・outdated・手元の修正で変わった行・消えた・返信できるか)・`reply_draft` (本文・書いた書き手・`author_kind`・`picked`) を付け、ユーザーが書いた返信の下書きも出す。`get_review` には PR の様子 (`pr`: 番号・URL・状態・レビューの判定・CI の要約・GitHub の head・取り込んだ時刻) を付ける。

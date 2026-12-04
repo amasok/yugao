@@ -118,7 +118,7 @@ GitHub から来た値は、写す前に次を確かめる。合わないもの�
 
 読むのは `ghsync.Importer` (トランザクションの外)、書くのは `app.SyncPR` の 1 つのトランザクション。
 
-1. **読む前に** `read_at` (GitHub の時計。直前の応答の Date ヘッダー) を決める。
+1. **読む前に** `read_at` を決める。第 1 段階の GitHub の時計 (直前の応答の Date ヘッダーに、そこからの経過時間 (単調時計) を足したもの) で、読み始める直前の今。
 2. **トランザクションの外で計算する**: 今の位置 (下の 4) の `anchor.Map` は git を動かすので、トランザクションの前に計算し、トランザクションの中では手元の head が計算のときと同じことだけを確かめる (違えば計算し直す。書き込みのロックを長く持たない)。
 3. **トランザクションの初めに確かめる**: 変更が `published` のままで、PR の結び付きが同じ (署名・番号・node id)。入っている `pr_snapshots.read_at` がこの取り込みの `read_at` より新しければ、何も書かずにやめる (古い読みが新しい状態を戻さない)。
 4. **GitHub のスレッド** (review thread 1 つにつき `threads` の 1 行、`origin = 'github'`、`(change_id, gh_node_id)` で突き合わせ、「あれば直す」):
@@ -126,7 +126,7 @@ GitHub から来た値は、写す前に次を確かめる。合わないもの�
    - outdated は GitHub の `isOutdated` をそのまま書く (ADR 0105 の結果。ローカルの計算で上書きしない)。第 1 段階の `Refresh` は `origin = 'github'` のスレッドの位置と outdated を書かない (今の位置と `gh_outdated_local` を書くのは取り込みだけ)。
    - 今の位置: GitHub の `line` (GitHub の head の行) を、GitHub の head の oid → 手元の head の差分で `anchor.Map` に写す (手元に修正コミットを積んだあとでも、差分の画面の正しい行に出すため)。GitHub の head の oid が手元にない・写せないときは今の位置を空にし、元の位置で出して「手元の修正で変わった行」と印を付ける (`gh_outdated_local`)。この印は outdated とは別で、取り込みのたびに計算し直す。
    - 状態: `isResolved` なら `resolved`。解決されていなければ、ローカルが `resolved` なら `open` に戻す (GitHub で開き直された)。ただし、送り出し (6.4) が `read_at` よりあとに解決したスレッド (`gh_local_at > read_at`) は戻さない。`addressed` は、この取り込みで**新しく入った** (node id が前になかった) viewer 以外のコメントがあれば `open` に戻し、なければ残す (時刻では比べない)。
-5. **コメント** (`comments` の 1 行、`origin = 'github'`、`state = 'sent_local'`、`(thread_id, gh_node_id)` で突き合わせ): 書き手 `github:<login>`・種類 (`User`・`Bot`)・関係者か・本文・作り直した URL・GitHub の作った時刻。編集された (`lastEditedAt` が変わった) ら本文を直し、`gh_edited = 1`・`seen = 0` にする。新しく入ったものは `seen = 0`。
+5. **コメント** (`comments` の 1 行、`origin = 'github'`、`state = 'sent_local'`、`(thread_id, gh_node_id)` で突き合わせ): 書き手 `github:<login>`・種類 (`User`・`Bot`)・関係者か・本文・作り直した URL・GitHub の作った時刻。編集された (`lastEditedAt` が変わった) ら本文を直し、`gh_edited = 1`・`seen = 0`・`agent_visible = 0` にする (ユーザーが見ていない新しい本文を、次に渡すまでエージェントに出さない)。新しく入ったものは `seen = 0`・`agent_visible = 0`。
 6. **会話のスレッド** (変更に 1 つ、`gh_subject = 'conversation'`、位置なし): PR へのコメント (`comments`) と、本文のあるレビュー (`reviews`、本文が空のもの・PENDING のものは写さない) を、GitHub の作った時刻の順にコメントとして写す。レビューの本文のコメントには種類 (`APPROVED`・`CHANGES_REQUESTED`・`COMMENTED`) を付けて出す。会話のスレッドは解決できない。
 7. **消えたもの**: 全部読めたとき (`complete = 1`) だけ、
    - GitHub にもうない GitHub のスレッドに `gh_gone = 1` を付ける (スレッドもコメントも消さない。ローカルのやりとり・返信の下書き・修正コミットの結び付けも残す。GitHub のコメントは最後に写したまま残し、「GitHub で消えた」と出す)。
@@ -325,7 +325,7 @@ GROUP BY c.id;
 - **エージェントが本文を変えると、`picked` と `resolve_on_send` を 0 に戻す** (ユーザーが見たあとに書き換えられたものを、そのまま送るものに残さない。説明の返信なしに解決だけが残らないよう、解決も一緒に外す)。ユーザーが本文を直したときは、どちらも変えない。
 - `picked`・`resolve_on_send`・`hold` を変えられるのは `user:tui` だけ (`actor.Can(OpPickReply)`)。
 - 返信できない GitHub のスレッド (`gh_can_reply = 0`、`gh_gone = 1`) には下書きを作れない (「このスレッドには GitHub で返信できません」)。既にある下書きは残すが、確認の画面では選べない。
-- **送っている途中の下書きは直せない・消せない**: その下書きを送る操作が `pending`・`sending`、または `verify` 付きで残っている間は、`DraftReply` と削除を「送っている途中です」で断る。`held`・`failed` の間は直せる (承認し直しが要る)。
+- **送っている途中の下書きは直せない・消せない**: その下書きを送る操作が `pending`・`sending` か、`discarded` でない `verify` 付き (`failed` を含む) の間は、`DraftReply` と削除を「送っている途中です」で断る。`verify` のない `held`・`failed` の間は直せる (承認し直しが要る)。`discarded` になった操作は下書きを止めない (その印は 6.5 の 2 の照合で引き続き探す)。
 - 送れた下書きは `posted` になり、送った GitHub のコメントの id と URL を持ち、本文は実際に送った本文 (payload) で書き直す (6.4)。次の下書きは新しい行で作る。
 
 ### 4.5 ユーザーの 3 つの選び方 (要件 4.2)
