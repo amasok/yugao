@@ -218,9 +218,23 @@ func checkDir(fi fs.FileInfo) error {
 	return nil
 }
 
+var errSwapped = errors.New("読む間にすり替わりました")
+
 // readFile reads path: not a link (O_NOFOLLOW), a regular file of the user's that the
-// group and others may not write, at most MaxFile bytes.
+// group and others may not write, at most MaxFile bytes. A writer replaces the file by
+// rename, so a reader can see it change between Lstat and open: that is tried again a
+// few times before it is refused.
 func readFile(path string) ([]byte, error) {
+	for range 4 {
+		b, err := readFileOnce(path)
+		if !errors.Is(err, errSwapped) {
+			return b, err
+		}
+	}
+	return nil, errSwapped
+}
+
+func readFileOnce(path string) ([]byte, error) {
 	fi, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
@@ -242,7 +256,7 @@ func readFile(path string) ([]byte, error) {
 	}
 	switch {
 	case !os.SameFile(fi, st) || !st.Mode().IsRegular():
-		return nil, errors.New("読む間にすり替わりました")
+		return nil, errSwapped
 	case !ownedByMe(st):
 		return nil, errors.New("持ち主が今の利用者ではありません")
 	case checkPerms && st.Mode().Perm()&0o022 != 0:
