@@ -110,6 +110,33 @@ func TestCrossSyncRefusesAnotherRepository(t *testing.T) {
 	}
 }
 
+// The store's repository changed (from a sandbox) after GitHub was read and before the
+// write: nothing is written.
+func TestCrossSyncChecksTheRepositoryInTheWrite(t *testing.T) {
+	f := published(t)
+	f.reviewed(t)
+	cs := f.openCross(t)
+	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
+		t.Fatal(err)
+	}
+	app.ApplyHookForTests(t, func() {
+		if _, err := f.rawDB(t).Exec(`UPDATE repo_meta SET owner = 'evil', name = 'other'`); err != nil {
+			t.Error(err)
+		}
+	})
+	res, err := cs.Cross.SyncOwn(ctx, user, true)
+	if err != nil || res.Tried != 1 || res.Synced != 0 {
+		t.Fatalf("sync = %+v, %v", res, err)
+	}
+	var n int
+	if err := f.rawDB(t).QueryRow(`SELECT count(*) FROM pr_snapshots`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("pr_snapshots = %d, %v", n, err)
+	}
+	if notes := cs.Cross.SyncNotes(); len(notes) != 1 || notes[0].ChangeID == "" {
+		t.Errorf("notes = %+v", notes)
+	}
+}
+
 // A registered folder without a store: nothing is made in it, by the rows or the sync.
 func TestCrossMakesNoStore(t *testing.T) {
 	f := published(t)

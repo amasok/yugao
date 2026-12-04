@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -533,6 +534,18 @@ func (s *Sync) write(ctx context.Context, by actor.Actor, c review.Change, link 
 // applyHook, when set (by a test), runs after GitHub was read and before the write
 // transaction.
 var applyHook func()
+
+// ApplyHookForTests makes every sync run f after GitHub was read and before its write
+// transaction, until the test tb ends: for a test to change the store from a sandbox
+// meanwhile. It panics outside the tests.
+func ApplyHookForTests(tb testing.TB, f func()) {
+	if !testing.Testing() {
+		panic("app: ApplyHookForTests outside the tests")
+	}
+	tb.Helper()
+	applyHook = f
+	tb.Cleanup(func() { applyHook = nil })
+}
 
 // apply is the transaction of a sync (design.md 2.4 の 3-12). expect is the repository
 // the change must be of ("" for any).
