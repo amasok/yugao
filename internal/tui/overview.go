@@ -30,16 +30,16 @@ func (m *Model) turnText(it readmodel.BoardItem) string {
 func (m *Model) overviewKeys() string {
 	ov := m.ov
 	if ov == nil || ov.State != "open" {
-		return "d 差分  t スレッド一覧  j/k スクロール  q 戻る"
+		return "d 差分  t スレッド一覧  m 整形 / 生  j/k スクロール  q 戻る"
 	}
 	if ov.Turn == "agent" {
-		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す  X 閉じる  j/k スクロール  q 戻る"
+		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
 	}
 	s := "d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す"
 	if ov.Drafts > 0 {
 		s += " (下書き " + itoa(ov.Drafts) + ")"
 	}
-	return s + "  X 閉じる  j/k スクロール  q 戻る"
+	return s + "  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
 }
 
 // fileStats are a diff file's added and removed lines.
@@ -83,15 +83,17 @@ func (m *Model) overviewLines(w int) []string {
 	ov := m.ov
 	var body []string
 	body = append(body, spread(" "+ov.Title, whoMade(ov.BoardItem), w-1))
+	raw := m.rawMD(scrOverview)
 	if ov.Body != "" {
-		lines := wrap(ov.Body, "   ", w)
+		lines := m.mdLines(ov.Body, "   ", w, raw)
 		if len(lines) > 6 {
 			lines = append(lines[:6], "   …")
 		}
 		body = append(body, lines...)
 	}
 	if ov.LastRoundMessage != "" {
-		lines := wrap("◆ エージェントのまとめ (ラウンド "+itoa(ov.LastRound)+"): "+ov.LastRoundMessage, " ", w)
+		body = append(body, " ◆ エージェントのまとめ (ラウンド "+itoa(ov.LastRound)+"):")
+		lines := m.mdLines(ov.LastRoundMessage, "   ", w, raw)
 		if len(lines) > 4 {
 			lines = append(lines[:4], "   …")
 		}
@@ -188,6 +190,9 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 		return nil
 	case "k", "up":
 		m.ovOff = max(m.ovOff-1, 0)
+		return nil
+	case "m":
+		m.toggleRaw(scrOverview)
 		return nil
 	}
 	ov := m.ov

@@ -127,6 +127,16 @@ func (d *Doc) Source(i int) string {
 	return s
 }
 
+// Raw is the lines of block i as the file has them (through termsafe, without the \n): what
+// the preview shows when it shows the raw Markdown.
+func (d *Doc) Raw(i int) []string {
+	b := d.Blocks[i]
+	return d.lines[b.StartLine-1 : b.EndLine]
+}
+
+// Lines is how many lines the file has.
+func (d *Doc) Lines() int { return len(d.lines) }
+
 // defsFor is the definitions whose label s mentions as [label], after a blank line. It reads
 // s once (each [ up to the next bracket), so its time does not grow with the number of
 // definitions. A block too large to draw gets none: it is shown raw anyway.

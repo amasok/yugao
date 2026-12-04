@@ -36,6 +36,9 @@ type Git interface {
 	Identity(ctx context.Context, remote string) (owner, name string)
 	Diff(ctx context.Context, base, head string) ([]anchor.File, error)
 	Commits(ctx context.Context, base, head string) ([]review.Commit, error)
+	// FileSize and File read path in commit oid as git keeps it (the Markdown preview).
+	FileSize(ctx context.Context, oid, path string) (int64, error)
+	File(ctx context.Context, oid, path string, limit int) ([]byte, error)
 }
 
 // Store runs transactions on the local store. Update holds the write lock for all of fn,

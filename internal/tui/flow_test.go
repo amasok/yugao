@@ -74,12 +74,14 @@ func TestMainFlow(t *testing.T) {
 	}
 	r.waitFor("エージェントがレビューを頼みました (ラウンド 1)")
 	r.waitFor("番: あなた")
-	r.waitFor("◆ エージェントのまとめ (ラウンド 1): 直しました")
+	r.waitFor("◆ エージェントのまとめ (ラウンド 1):")
+	r.waitFor("直しました")
 
 	r.key("t")
 	r.waitFor("スレッド (1)")
 	r.key("enter")
 	r.waitFor("◆ agent:mcp:claude-code")
+	r.waitFor("\n   ● あなた 承認します[2J") // drawn as Markdown off the UI's goroutine
 	scr := r.screen()
 	// The agent's comment's heading is its author's; "● あなた" of its body is indented
 	// on a line of its own, below that heading.
@@ -89,7 +91,8 @@ func TestMainFlow(t *testing.T) {
 			heads++
 		}
 	}
-	if heads != 1 || !strings.Contains(scr, "\n   ● あなた\n   承認します[2J") {
+	// The body is drawn as Markdown: its two lines are one paragraph.
+	if heads != 1 || !strings.Contains(scr, "\n   ● あなた 承認します[2J") {
 		t.Fatalf("the agent's body is drawn as a heading (%d user headings):\n%s", heads, scr)
 	}
 	if strings.Contains(r.raw(), "\x1b[2J") {

@@ -195,7 +195,7 @@ func (d *diffState) build(m *Model) {
 	}
 	if f.Binary {
 		rows = append(rows, row{kind: rowInfo, text: "バイナリ"})
-		d.rows = append(rows, d.group("このファイルのスレッド", ths, w)...)
+		d.rows = append(rows, groupRows("このファイルのスレッド", ths, w)...)
 		return
 	}
 	n := 0
@@ -204,7 +204,7 @@ func (d *diffState) build(m *Model) {
 	}
 	if n > largeLines && !d.open[f.Path] {
 		rows = append(rows, row{kind: rowLarge, warn: true, text: "大きいので畳んだ (" + itoa(n) + " 行。enter で開く)"})
-		d.rows = append(rows, d.group("このファイルのスレッド", ths, w)...)
+		d.rows = append(rows, groupRows("このファイルのスレッド", ths, w)...)
 		return
 	}
 
@@ -245,13 +245,13 @@ func (d *diffState) build(m *Model) {
 			lost = append(lost, th)
 		}
 	}
-	rows = append(rows, d.group("outdated のスレッド", outdated, w)...)
-	rows = append(rows, d.group("差分の中にない行のスレッド", lost, w)...)
+	rows = append(rows, groupRows("outdated のスレッド", outdated, w)...)
+	rows = append(rows, groupRows("差分の中にない行のスレッド", lost, w)...)
 	d.rows = append(rows, body...)
 }
 
-// group is a title and ths folded to one row each.
-func (d *diffState) group(title string, ths []readmodel.Thread, w int) []row {
+// groupRows is a title and ths folded to one row each.
+func groupRows(title string, ths []readmodel.Thread, w int) []row {
 	if len(ths) == 0 {
 		return nil
 	}
@@ -290,7 +290,11 @@ func threadRows(th readmodel.Thread, fold bool, w int) []row {
 }
 
 func (m *Model) diffKeys() string {
-	return "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  n/N ファイル  f ファイル一覧  z スレッドを畳む  q 戻る"
+	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  n/N ファイル  f ファイル一覧  z スレッドを畳む"
+	if f := m.diffFile(); f != nil && isMarkdown(f.Path) && f.Status != "deleted" {
+		keys += "  p プレビュー"
+	}
+	return keys + "  q 戻る"
 }
 
 func (m *Model) renderDiff() string {
@@ -480,6 +484,8 @@ func (m *Model) diffKey(s string) tea.Cmd {
 		return m.openLineComment()
 	case "C":
 		return m.openWholeComment()
+	case "p":
+		return m.openPreview()
 	case "enter":
 		if d.cursor >= len(d.rows) {
 			return nil

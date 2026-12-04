@@ -37,6 +37,7 @@ type inputState struct {
 	quit    bool // asking before quitting the TUI
 	saving  bool
 	editing bool // the editor is open
+	preview bool // the body is shown drawn (ctrl+p), not the textarea
 	// raw is the text last put in the textarea and shown what the textarea made of it
 	// (the textarea turns tabs into spaces): while it is unchanged, raw is the body, so
 	// that tabs written in the editor or in a draft stay.
@@ -121,9 +122,12 @@ func (m *Model) openWholeComment() tea.Cmd {
 }
 
 func (m *Model) inputKeys() string {
-	keys := "ctrl+s 下書きとして保存  esc やめる"
+	if m.input != nil && m.input.preview {
+		return "ctrl+p 入力に戻る  ctrl+s 下書きとして保存  esc やめる"
+	}
+	keys := "ctrl+s 下書きとして保存  ctrl+p 整形の確認  esc やめる"
 	if m.opt.RunEditor != nil {
-		keys = "ctrl+s 下書きとして保存  ctrl+e $EDITOR  esc やめる"
+		keys = "ctrl+s 下書きとして保存  ctrl+e $EDITOR  ctrl+p 整形の確認  esc やめる"
 	}
 	return keys
 }
@@ -151,12 +155,25 @@ func (m *Model) renderInput() string {
 				under = under[len(under)-room:]
 			}
 		}
+	case scrPreview:
+		if p := m.prev; p != nil && p.doc != nil {
+			under = m.previewBody(max(m.height-in.ta.Height()-8, 1))
+		}
 	}
 	body := append(under, rule(in.title, w))
-	for _, l := range splitLines(in.ta.View()) {
-		body = append(body, l)
+	if in.preview {
+		lines := m.mdLines(in.body(), "  ", w-1, false)
+		if len(lines) > in.ta.Height() {
+			lines = append(lines[:in.ta.Height()-1], "  …")
+		}
+		body = append(body, lines...)
+	} else {
+		body = append(body, splitLines(in.ta.View())...)
 	}
 	header := "コメントを書く (Markdown のまま保存します)"
+	if in.preview {
+		header = "コメントを書く ─ 整形の確認 (ctrl+p で入力に戻る)"
+	}
 	keys := m.inputKeys()
 	switch {
 	case in.asking && in.quit:
@@ -211,7 +228,14 @@ func (m *Model) inputKey(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+s":
 		return m.save()
 	case "ctrl+e":
+		in.preview = false
 		return m.openEditor()
+	case "ctrl+p":
+		in.preview = !in.preview
+		return nil
+	}
+	if in.preview {
+		return nil // the textarea is not on the screen: nothing is written blind
 	}
 	return in.update(k)
 }
