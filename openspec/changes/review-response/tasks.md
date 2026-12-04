@@ -38,5 +38,5 @@
 - [ ] 4.5 本物で確かめる (使い捨てのリポジトリで 1 回。`mergeStateStatus` の値も確かめる)
 
 ## 5. 文書 (変えた段の PR に入れる)
-- [ ] 5.1 docs/tui.md・mcp.md・cli.md・agents.md・github.md・install.md (design.md 11 章。`sync_reviews` と早送りを含む)
-- [ ] 5.2 glossary・aggregates の第 2 段階の行・requirements の「未確認」
+- [x] 5.1 docs/tui.md・mcp.md・cli.md・agents.md・github.md・install.md (design.md 11 章。`sync_reviews` と早送りを含む)
+- [x] 5.2 glossary・aggregates の第 2 段階の行・requirements の「未確認」

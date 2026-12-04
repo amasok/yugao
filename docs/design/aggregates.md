@@ -107,12 +107,11 @@ id はすべて接頭辞と ULID の文字列。入り口ではそのまま、�
 
 ## 第 2・第 3 段階で足すもの (概要)
 
-詳しい不変条件は、その段階の openspec の変更で書く。
+詳しい不変条件は、その段階の openspec の変更で書く。第 2 段階のものは ADR と第 2 段階の design (`openspec/changes/review-response/design.md`) にある。
 
 | 段階 | 足すもの | 主な決まり |
 |---|---|---|
-| 2 | スレッドの取り込み (`Origin = github`、GitHub の node id) | GitHub が持ち主の値 (他者のコメント、解決の状態、outdated) は取り込みで GitHub に合わせ、ローカルの下書きと修正コミットの結び付けは消さない |
-| 2 | 返信の下書き (エージェントが書き、ユーザーが承認する GitHub 向けのコメント) | 承認の指紋に本文と結ぶコミットの oid を入れる。送る順番は「push → 返信 → (選べば) 解決 → レビューの再依頼」 |
-| 2 | merge の操作 | `mergePullRequest` に承認した head の oid (`expectedHeadOid`) を渡し、違えば GitHub が断る。merge の方法 (merge / squash / rebase) は承認の指紋に入れる |
+| 2 | 取り込み (GitHub のスレッド・会話のスレッド・PR の様子)・返信の下書き・PR の結び付きの署名 | [ADR 0108](adr/0108-pr-sync-ownership.md) (design の 2〜4 章) |
+| 2 | 返信・PR へのコメント・解決・再依頼・merge の送り出しの操作 (承認の種類 `respond_pr`・`merge_pr`) | [ADR 0109](adr/0109-respond-and-merge-outbox.md) (design の 3.3・6 章) |
 | 3 | 他者の PR の変更 (`Role = theirs`) | head はチェックアウトせず `refs/yugao/pr/<番号>` に取る。エージェントの下書きは GitHub 向けの `draft` で、ユーザーが 1 つずつ「送る / 送らない」を決める |
 | 3 | レビューの作成の操作 | `addPullRequestReview` を 1 回呼び、種類 (Comment / Approve / Request changes)・全体の本文・行のコメントをまとめて送って提出する。指紋に全部を入れる |

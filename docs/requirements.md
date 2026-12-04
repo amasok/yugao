@@ -148,5 +148,6 @@
 ## 8. 未確認
 
 - MCP の道具の呼び出しの待ち時間の上限 (クライアントごとに違う)。`wait_for_review` の既定の待ち時間は、Claude Code で確かめてから決める (仮に 300 秒)。
-- GitHub の `mergeStateStatus` の値 (preview の扱い。返らないときと、`UNSTABLE`・`HAS_HOOKS` の出方) と、`mergePullRequest` の断り方 (段 4 の本物の確認で確かめる)。
+- GitHub の `mergeStateStatus` の値 (preview の扱い。返らないときと、`UNSTABLE`・`HAS_HOOKS` の出方) と、`mergePullRequest` の断り方 (段 4 の本物の確認で確かめる)。今は、返らないときは空として扱い、`mergeable` と CI と必須のレビューで決める。
+- 返信の mutation (`addPullRequestReviewThreadReply`・`addComment`・`resolveReviewThread`・`requestReviews`) の断り方。スレッドが消えた・ロックされた・返信できなくなったときに GitHub が返すエラーの形と、「既に解決している」の返り方 (段 3 の本物の確認で確かめる)。今は、返信できない (`viewerCanReply` が偽) と分かるものを `failed` にし、ほかは第 1 段階と同じ分け方にしている。
 - GitHub の「1 人が持てる pending review は 1 つ」の制約で、ユーザーがブラウザで作った pending review があるときの、レビューの作成の失敗の形 (第 3 段階で確かめる)。
