@@ -31,6 +31,7 @@ func fullModel() *Model {
 	)
 	m.ov.Title, m.ov.Body, m.ov.LastRoundMessage = long, long+"\n"+long, long
 	m.ov.BaseOID, m.ov.HeadOID = strings.Repeat("a", 40), strings.Repeat("b", 40)
+	m.diff.BaseOID, m.diff.HeadOID = m.ov.BaseOID, m.ov.HeadOID // the diff of that head
 	m.commits = []readmodel.Commit{{OID: strings.Repeat("c", 40), Subject: long}}
 	m.board = []readmodel.BoardItem{m.ov.BoardItem}
 	m.boardOK = true

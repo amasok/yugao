@@ -294,26 +294,47 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	default:
 		bottom = append(bottom, "")
 	}
-	bottom = append(bottom, wrap(keys, " ", w)...)
-	room := h - len(top) - len(bottom)
+	bottom = append(bottom, m.keyLines(keys)...)
+	room := max(h-len(top)-len(bottom), 0)
 	if len(body) > room {
-		body = body[:max(room, 0)]
+		body = body[:room]
 	}
-	out := append(top, body...)
+	out := top
+	for _, l := range body {
+		out = append(out, cut(l, w))
+	}
 	for i := len(body); i < room; i++ {
 		out = append(out, "")
 	}
 	out = append(out, bottom...)
+	if len(out) > h {
+		out = out[:h]
+	}
 	return strings.Join(out, "\n")
+}
+
+// topLines is how many lines frame puts above the body.
+func (m *Model) topLines() int {
+	if m.banner != "" {
+		return 3
+	}
+	return 2
+}
+
+// keyLines are the keys wrapped to the width, as many as leave the body a line on a
+// small terminal.
+func (m *Model) keyLines(keys string) []string {
+	h := max(m.height, 6)
+	lines := wrap(keys, " ", max(m.width, 20))
+	if n := max(h-m.topLines()-3, 1); len(lines) > n {
+		lines = lines[:n]
+	}
+	return lines
 }
 
 // room is how many body lines frame has room for with keys.
 func (m *Model) room(keys string) int {
-	n := max(m.height, 6) - 4 - len(wrap(keys, " ", max(m.width, 20)))
-	if m.banner != "" {
-		n--
-	}
-	return max(n, 1)
+	return max(max(m.height, 6)-m.topLines()-2-len(m.keyLines(keys)), 1)
 }
 
 // scrollTo is the first line to show of n lines so that line cur shows in room lines,

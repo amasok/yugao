@@ -15,6 +15,7 @@ import (
 // listState is the list's cursor and filter.
 type listState struct {
 	cursor     int
+	sel        string // the id of the change under the cursor
 	off        int
 	filter     string
 	filtering  bool
@@ -79,12 +80,31 @@ func (l *listState) rows(m *Model) []listRow {
 	return out
 }
 
+// clamp keeps the cursor on the change it was on when the list is read again and its
+// order changes.
 func (l *listState) clamp(m *Model) {
-	n := len(l.rows(m))
-	l.cursor = max(min(l.cursor, n-1), 0)
+	rows := l.rows(m)
+	for i, r := range rows {
+		if r.item != nil && r.item.ID == l.sel {
+			l.cursor = i
+			return
+		}
+	}
+	l.cursor = max(min(l.cursor, len(rows)-1), 0)
+	if l.sel == "" && l.cursor < len(rows) && rows[l.cursor].item != nil {
+		l.sel = rows[l.cursor].item.ID
+	}
 }
 
 func (m *Model) listKey(s string) tea.Cmd {
+	defer func() {
+		m.list.cursor = max(m.list.cursor, 0)
+		if rows := m.list.rows(m); m.list.cursor < len(rows) && rows[m.list.cursor].item != nil {
+			m.list.sel = rows[m.list.cursor].item.ID
+		} else {
+			m.list.sel = ""
+		}
+	}()
 	rows := m.list.rows(m)
 	switch s {
 	case "q":

@@ -39,14 +39,46 @@ type row struct {
 
 // diffState is the diff screen's place.
 type diffState struct {
-	file   int
-	cursor int
-	off    int
-	anchor int // where the range V started (-1: no range)
-	fold   bool
-	open   map[string]bool // big files opened
-	rows   []row
-	key    string // what rows were made for
+	file     int
+	cursor   int
+	off      int
+	anchor   int // where the range V started (-1: no range)
+	fold     bool
+	open     map[string]bool // big files opened
+	rows     []row
+	key      string // what rows were made for
+	rowsPath string // the file rows were made of
+	rowsDiff *readmodel.Diff
+}
+
+// rowID is what a row is, apart from where it is: a line by its kind and numbers, a
+// thread by its id.
+type rowID struct {
+	kind     rowKind
+	lineKind string
+	old, new int
+	thread   string
+	text     string
+}
+
+func idOf(r row) rowID {
+	switch r.kind {
+	case rowLine:
+		return rowID{kind: rowLine, lineKind: r.line.Kind, old: r.line.Old, new: r.line.New}
+	case rowThread:
+		return rowID{kind: rowThread, thread: r.thread}
+	}
+	return rowID{kind: r.kind, text: r.text}
+}
+
+// find is the first row that is id (-1 when none is).
+func (d *diffState) find(id rowID) int {
+	for i, r := range d.rows {
+		if idOf(r) == id {
+			return i
+		}
+	}
+	return -1
 }
 
 func (d *diffState) clamp(m *Model) {
@@ -110,6 +142,37 @@ func (d *diffState) build(m *Model) {
 		return
 	}
 	d.key = key
+	// The cursor and the range's start stay on the same line when the rows are made
+	// again (a thread added above them, z, a new width), not on the same row number.
+	var cur, anc rowID
+	keep := d.rowsPath == f.Path && d.cursor < len(d.rows)
+	if keep {
+		cur = idOf(d.rows[d.cursor])
+		if d.anchor >= 0 && d.anchor < len(d.rows) {
+			anc = idOf(d.rows[d.anchor])
+		}
+	}
+	sameDiff := d.rowsDiff == m.diff
+	defer func() {
+		d.rowsPath, d.rowsDiff = f.Path, m.diff
+		if !keep {
+			return
+		}
+		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
+		if i := d.find(cur); i >= 0 {
+			d.cursor = i
+		}
+		if d.anchor < 0 {
+			return
+		}
+		d.anchor = -1
+		if i := d.find(anc); sameDiff && i >= 0 {
+			d.anchor = i
+		} else {
+			m.setStatus("差分が変わったので、範囲をやめました")
+		}
+	}()
+	d.rows = nil
 	var ths []readmodel.Thread
 	if m.ov != nil {
 		for _, th := range m.ov.Threads {
@@ -499,7 +562,7 @@ func (m *Model) renderFiles() string {
 	var body []string
 	for i := off; i < len(m.diff.Files) && i < off+room; i++ {
 		f := m.diff.Files[i]
-		add, del := fileStats(f)
+		add, del := m.fileStat(i)
 		p := f.Path
 		if f.OldPath != "" {
 			p = f.OldPath + " → " + f.Path

@@ -30,7 +30,7 @@ func (m *Model) openThread(id string) {
 
 func (m *Model) renderThreads() string {
 	w := max(m.width, 20)
-	keys := "j/k 動く  enter 開く  q 戻る"
+	keys := "j/k 動く  enter 開く  C 全体のコメント  q 戻る"
 	if m.ov == nil {
 		return m.frame("スレッド", []string{" 読み込み中…"}, keys)
 	}
@@ -191,8 +191,15 @@ func (m *Model) threadHeader(th readmodel.Thread) string {
 		switch {
 		case a.Outdated || a.Current == nil:
 			s += "  今: outdated"
-		case a.Current.Line != a.Line || a.Current.Path != a.Path:
-			s += "  今: " + a.Current.Path + ":" + itoa(a.Current.Line)
+		default:
+			s += "  今: "
+			if m.ov != nil {
+				s += shortOID(m.ov.HeadOID) + " の "
+			}
+			if a.Current.Path != a.Path {
+				s += a.Current.Path + " "
+			}
+			s += itoa(a.Current.Line) + " 行"
 		}
 	} else {
 		s += "全体のコメント"

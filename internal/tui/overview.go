@@ -30,16 +30,16 @@ func (m *Model) turnText(it readmodel.BoardItem) string {
 func (m *Model) overviewKeys() string {
 	ov := m.ov
 	if ov == nil || ov.State != "open" {
-		return "d 差分  t スレッド一覧  q 戻る"
+		return "d 差分  t スレッド一覧  j/k スクロール  q 戻る"
 	}
 	if ov.Turn == "agent" {
-		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す  X 閉じる  q 戻る"
+		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す  X 閉じる  j/k スクロール  q 戻る"
 	}
 	s := "d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す"
 	if ov.Drafts > 0 {
 		s += " (下書き " + itoa(ov.Drafts) + ")"
 	}
-	return s + "  X 閉じる  q 戻る"
+	return s + "  X 閉じる  j/k スクロール  q 戻る"
 }
 
 // fileStats are a diff file's added and removed lines.
@@ -57,14 +57,22 @@ func fileStats(f readmodel.DiffFile) (add, del int) {
 	return add, del
 }
 
-// unresolvedIn is how many unresolved threads point at path.
+// fileStat is file i's added and removed lines, counted once when the diff was read.
+func (m *Model) fileStat(i int) (add, del int) {
+	if i < len(m.stats) {
+		return m.stats[i][0], m.stats[i][1]
+	}
+	return fileStats(m.diff.Files[i])
+}
+
+// unresolvedIn is how many unresolved threads point at path now.
 func (m *Model) unresolvedIn(path string) int {
 	n := 0
 	if m.ov == nil {
 		return 0
 	}
 	for _, th := range m.ov.Threads {
-		if th.Anchor != nil && th.State != "resolved" && th.Anchor.Path == path {
+		if th.Anchor != nil && th.State != "resolved" && threadPath(th) == path {
 			n++
 		}
 	}
@@ -108,8 +116,8 @@ func (m *Model) overviewLines(w int) []string {
 	nfiles := 0
 	if m.diff != nil {
 		nfiles = len(m.diff.Files)
-		for _, f := range m.diff.Files {
-			add, del := fileStats(f)
+		for i, f := range m.diff.Files {
+			add, del := m.fileStat(i)
 			p := f.Path
 			if f.OldPath != "" {
 				p = f.OldPath + " → " + f.Path

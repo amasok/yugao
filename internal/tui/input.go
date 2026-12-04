@@ -34,9 +34,31 @@ type inputState struct {
 	target  app.CommentInput
 	ta      textarea.Model
 	asking  bool // "書きかけを捨てますか" is shown
+	quit    bool // asking before quitting the TUI
 	saving  bool
 	editing bool // the editor is open
+	// raw is the text last put in the textarea and shown what the textarea made of it
+	// (the textarea turns tabs into spaces): while it is unchanged, raw is the body, so
+	// that tabs written in the editor or in a draft stay.
+	raw, shown string
 }
+
+// setText puts s in the textarea.
+func (in *inputState) setText(s string) {
+	in.ta.SetValue(s)
+	in.raw, in.shown = s, in.ta.Value()
+}
+
+// body is what is written.
+func (in *inputState) body() string {
+	if v := in.ta.Value(); v != in.shown {
+		return v
+	}
+	return in.raw
+}
+
+// changed reports whether something was written since the input opened.
+func (in *inputState) changed() bool { return in.body() != in.initial }
 
 func (in *inputState) resize(w, h int) {
 	in.ta.SetWidth(max(w-2, 10))
@@ -57,7 +79,7 @@ func (m *Model) openInput(in inputState) tea.Cmd {
 	in.ta.MaxHeight = 0
 	in.ta.MaxWidth = 0
 	in.ta.CharLimit = 0
-	in.ta.SetValue(in.initial)
+	in.setText(in.initial)
 	in.resize(m.width, m.height)
 	m.input = &in
 	m.status = ""
@@ -68,6 +90,10 @@ func (m *Model) openInput(in inputState) tea.Cmd {
 func (m *Model) openLineComment() tea.Cmd {
 	if m.ov == nil || m.ov.State != "open" {
 		m.setStatus("この変更は開いていないので、コメントできません")
+		return nil
+	}
+	if m.diff == nil || m.diff.HeadOID != m.ov.HeadOID {
+		m.setStatus("差分を読み直しています。少し待ってから、もう一度押してください")
 		return nil
 	}
 	path, side, start, line, bad := m.lineTarget()
@@ -81,7 +107,8 @@ func (m *Model) openLineComment() tea.Cmd {
 	}
 	m.diffv.anchor = -1
 	return m.openInput(inputState{kind: inLine, title: path + " の " + where + " (" + side + ") に付けます",
-		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line}})
+		// The use case refuses it if the head moves before it is saved.
+		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: m.diff.HeadOID}})
 }
 
 // openWholeComment opens the textarea for a comment on the whole change.
@@ -131,7 +158,10 @@ func (m *Model) renderInput() string {
 	}
 	header := "コメントを書く (Markdown のまま保存します)"
 	keys := m.inputKeys()
-	if in.asking {
+	switch {
+	case in.asking && in.quit:
+		keys = "書きかけを捨てて終わりますか (y/N)"
+	case in.asking:
 		keys = "書きかけを捨てますか (y/N)"
 	}
 	return m.frame(header, body, keys)
@@ -159,17 +189,24 @@ func (m *Model) inputKey(k tea.KeyPressMsg) tea.Cmd {
 		in.asking = false
 		if s == "y" || s == "Y" {
 			m.input = nil
+			if in.quit {
+				return tea.Quit
+			}
 			m.setStatus("やめました")
 		}
+		in.quit = false
 		return nil
 	}
 	switch s {
-	case "esc":
-		if in.ta.Value() == in.initial {
+	case "esc", "ctrl+c":
+		if !in.changed() {
 			m.input = nil
+			if s == "ctrl+c" {
+				return tea.Quit
+			}
 			return nil
 		}
-		in.asking = true
+		in.asking, in.quit = true, s == "ctrl+c"
 		return nil
 	case "ctrl+s":
 		return m.save()
@@ -182,7 +219,7 @@ func (m *Model) inputKey(k tea.KeyPressMsg) tea.Cmd {
 // save writes the input through the use case, as a draft of the user's.
 func (m *Model) save() tea.Cmd {
 	in := m.input
-	body := in.ta.Value()
+	body := in.body()
 	if err := review.ValidateCommentBody(body); err != nil {
 		m.setErr(err)
 		return nil
@@ -235,7 +272,7 @@ func (m *Model) openEditor() tea.Cmd {
 	path := filepath.Join(dir, "comment.md")
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err == nil {
-		_, err = f.WriteString(in.ta.Value())
+		_, err = f.WriteString(in.body())
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}
@@ -272,9 +309,11 @@ func (m *Model) editorDone(msg editorDoneMsg) tea.Cmd {
 		m.setErr(err)
 		return nil
 	}
-	in.ta.SetValue(termsafe.String(string(b)))
 	if len(b) >= maxEditorBytes {
+		// Too long: keep what was there, rather than a cut text that might then fit.
 		m.setErr(review.ValidateCommentBody(string(b)))
+		return in.ta.Focus()
 	}
+	in.setText(termsafe.String(string(b)))
 	return in.ta.Focus()
 }

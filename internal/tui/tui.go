@@ -91,8 +91,14 @@ type Model struct {
 	isErr   bool
 	banner  string
 
+	seq      int // numbers the reads of the store
+	boardSeq int // the newest list read shown
+	ovSeq    int // the newest overview read shown
+	stats    [][2]int
+
 	dv      int64
 	dvKnown bool
+	dvLost  bool // reading data_version failed: read everything again once it works
 }
 
 // New makes the TUI on opt.
@@ -128,11 +134,15 @@ func (m *Model) pop() {
 
 // Messages.
 type (
+	// boardMsg and overviewMsg carry the number of the read, so that an older read that
+	// ends after a newer one does not put the screen back.
 	boardMsg struct {
+		seq   int
 		items []readmodel.BoardItem
 		err   error
 	}
 	overviewMsg struct {
+		seq int
 		id  string
 		ov  readmodel.Overview
 		err error
@@ -181,10 +191,11 @@ func (m *Model) readDV() tea.Cmd {
 }
 
 func (m *Model) loadBoard() tea.Cmd {
-	q := m.opt.Query
+	m.seq++
+	q, seq := m.opt.Query, m.seq
 	return func() tea.Msg {
 		items, err := q.Board(m.ctx, me)
-		return boardMsg{items: items, err: err}
+		return boardMsg{seq: seq, items: items, err: err}
 	}
 }
 
@@ -193,9 +204,11 @@ func (m *Model) loadOverview() tea.Cmd {
 	if id == "" {
 		return nil
 	}
+	m.seq++
+	seq := m.seq
 	return func() tea.Msg {
 		ov, err := q.Overview(m.ctx, me, id)
-		return overviewMsg{id: id, ov: ov, err: err}
+		return overviewMsg{seq: seq, id: id, ov: ov, err: err}
 	}
 }
 
@@ -229,7 +242,7 @@ func (m *Model) reload() tea.Cmd {
 // open opens the change id's overview.
 func (m *Model) open(id string) tea.Cmd {
 	if m.changeID != id {
-		m.ov, m.commits, m.diff, m.gitKey, m.gitBusy, m.gitErr = nil, nil, nil, "", "", ""
+		m.ov, m.commits, m.diff, m.stats, m.gitKey, m.gitBusy, m.gitErr = nil, nil, nil, nil, "", "", ""
 		m.diffv = diffState{anchor: -1}
 		m.ovOff = 0
 	}
@@ -252,6 +265,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case boardMsg:
+		if msg.seq < m.boardSeq {
+			return m, nil
+		}
+		m.boardSeq = msg.seq
 		if msg.err != nil {
 			m.setErr(msg.err)
 			return m, nil
@@ -259,9 +276,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotBoard(msg.items)
 		return m, nil
 	case overviewMsg:
-		if msg.id != m.changeID {
+		if msg.id != m.changeID || msg.seq < m.ovSeq {
 			return m, nil
 		}
+		m.ovSeq = msg.seq
 		if msg.err != nil {
 			m.setErr(msg.err)
 			return m, nil
@@ -284,17 +302,30 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		d := msg.diff
 		m.commits, m.diff, m.gitKey, m.gitErr = msg.commits, &d, msg.key, ""
+		m.stats = make([][2]int, len(d.Files))
+		for i, f := range d.Files {
+			add, del := fileStats(f)
+			m.stats[i] = [2]int{add, del}
+		}
 		m.diffv.clamp(m)
 		return m, nil
 	case tickMsg:
 		return m, m.readDV()
 	case dvMsg:
 		var cmd tea.Cmd
-		if msg.err == nil {
-			if m.dvKnown && msg.v != m.dv {
+		switch {
+		case msg.err != nil:
+			// The store reconnects, and data_version counts per connection: the next
+			// value is no change to compare, so read everything again then.
+			m.dvKnown = false
+		case !m.dvKnown || msg.v != m.dv:
+			if m.dvKnown || m.dvLost {
 				cmd = m.reload()
 			}
-			m.dv, m.dvKnown = msg.v, true
+			m.dv, m.dvKnown, m.dvLost = msg.v, true, false
+		}
+		if msg.err != nil {
+			m.dvLost = true
 		}
 		return m, tea.Batch(cmd, m.tick())
 	case doneMsg:
@@ -302,6 +333,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.input.saving = false
 		}
 		if msg.err != nil {
+			// A take-back that failed must not hide the agent's next request. The user
+			// writes one thing at a time, so a failed write clears the marks.
+			clear(m.tookBack)
 			m.setErr(msg.err)
 			return m, nil
 		}
@@ -347,7 +381,7 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 // key handles a key: the dialog on top first, then the screen's keys.
 func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
-	if s == "ctrl+c" {
+	if s == "ctrl+c" && m.input == nil { // with the input open, it asks first
 		return tea.Quit
 	}
 	if m.confirm != nil {

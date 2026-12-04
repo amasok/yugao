@@ -89,6 +89,7 @@ var external = map[string][]string{
 	"charm.land/bubbles/v2":           {"internal/tui"},
 	"charm.land/lipgloss/v2":          {"internal/tui"},
 	"github.com/charmbracelet/x/ansi": {"internal/tui"},
+	"github.com/charmbracelet/x/term": {"cmd/yugao"}, // is it a terminal, before the TUI opens the store
 }
 
 // domainForbidden are the standard library packages (and those below them) the domain may

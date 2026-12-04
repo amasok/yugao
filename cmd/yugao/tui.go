@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/yugao/internal/tui"
@@ -26,6 +27,10 @@ func tuiCommand() *cobra.Command {
 
 func runTUI(cmd *cobra.Command, _ []string) error {
 	ctx := cmd.Context()
+	// Before opening (making) the store: without a terminal, say what to do instead.
+	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
+		return errors.New("TUI は端末で開いてください。エージェントからは yugao review・yugao thread・yugao diff (または yugao mcp) を使います")
+	}
 	dir, err := os.Getwd()
 	if err != nil {
 		return err
