@@ -1,0 +1,153 @@
+package readmodel
+
+import (
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 7.2): the GitHub
+// threads and comments, the pull request as last read, and what a sync did.
+
+// CommentGitHub is what a comment copied from GitHub has besides a local one.
+type CommentGitHub struct {
+	URL         string  `json:"url,omitempty"` // made again by yugao from checked parts
+	Kind        string  `json:"kind"`
+	ReviewState *string `json:"review_state"`
+	AuthorType  string  `json:"author_type"`
+	Insider     bool    `json:"insider"`
+	Edited      bool    `json:"edited"`
+	Truncated   bool    `json:"truncated"`
+	HiddenHTML  bool    `json:"hidden_html"`
+}
+
+// ThreadGitHub is what a GitHub thread has besides a local one.
+type ThreadGitHub struct {
+	Subject        string `json:"subject"`
+	Path           string `json:"path,omitempty"` // a file thread's, or the path not used as a position
+	Resolved       bool   `json:"resolved"`
+	Outdated       bool   `json:"outdated"`
+	ChangedLocally bool   `json:"changed_locally"`
+	Gone           bool   `json:"gone"`
+	CanReply       bool   `json:"can_reply"`
+	CanResolve     bool   `json:"can_resolve"`
+	Awaiting       bool   `json:"awaiting"`
+	// The TUI's only: the user's choices and why a thread is kept from the agent.
+	ResolveOnSend bool   `json:"-"`
+	Mine          bool   `json:"-"` // the viewer started it: only then may the user resolve it
+	ResolveChosen bool   `json:"-"` // the store's choice as it is (to take one off another's thread)
+	Hold          string `json:"-"` // auto, hold or give
+	HoldReason    string `json:"-"` // "bot", "outsider" or "": who wrote (for hold auto)
+	Held          bool   `json:"-"` // the choice keeps it from the agent
+}
+
+// PRChecks is the head's checks: the rollup's state and those that failed.
+type PRChecks struct {
+	State   string   `json:"state"`
+	Failing []string `json:"failing"`
+}
+
+// PRReviewer is one person who reviewed or is asked to.
+type PRReviewer struct {
+	Login     string `json:"login"`
+	Insider   bool   `json:"insider"`
+	State     string `json:"state,omitempty"`
+	Requested bool   `json:"requested,omitempty"`
+}
+
+// PRState is a change's pull request as the last sync read it.
+type PRState struct {
+	Number         int      `json:"number"`
+	URL            string   `json:"url,omitempty"`
+	State          string   `json:"state"`
+	ReviewDecision string   `json:"review_decision,omitempty"`
+	Checks         PRChecks `json:"checks"`
+	GitHubHeadOID  string   `json:"github_head_oid"`
+	// The TUI's only (the agents get the fields of design.md 7.2).
+	IsDraft     bool         `json:"-"`
+	Mergeable   string       `json:"-"`
+	MergeState  string       `json:"-"`
+	Reviewers   []PRReviewer `json:"-"`
+	ViewerLogin string       `json:"-"`
+	ReadAt      string       `json:"read_at"`
+	SyncedAt    time.Time    `json:"-"` // this computer's time of the sync
+	Complete    bool         `json:"complete"`
+	NotHanded   int          `json:"not_handed"`
+}
+
+// SyncResult is what a sync did (sync_reviews, design.md 7.1): numbers and the pull
+// request's state, never another person's text.
+type SyncResult struct {
+	PR            *PRState `json:"pr"`
+	Fresh         bool     `json:"fresh"`
+	RetryAfterSec int      `json:"retry_after_sec,omitempty"`
+	NewThreads    int      `json:"new_threads"`
+	NewComments   int      `json:"new_comments"`
+	NotHanded     int      `json:"not_handed"`
+	Complete      bool     `json:"complete"`
+	// Dropped counts the values not copied for not being of their form.
+	Dropped int `json:"-"`
+	// Closed: the pull request was merged and the change closed.
+	Closed bool `json:"-"`
+	// Skipped: the change was synced less than 10 seconds ago; nothing was asked.
+	Skipped  bool     `json:"-"`
+	Warnings []string `json:"-"`
+}
+
+// FromSnapshot shows s, with the URL made from the repository's names and the number of
+// the GitHub threads not handed to the agent.
+func FromSnapshot(s review.PRSnapshot, url string, notHanded int) *PRState {
+	out := &PRState{Number: s.Number, URL: termsafe.String(url), State: termsafe.String(s.State), IsDraft: s.IsDraft,
+		ReviewDecision: termsafe.String(s.ReviewDecision), Mergeable: termsafe.String(s.Mergeable),
+		MergeState: termsafe.String(s.MergeState), GitHubHeadOID: termsafe.String(s.HeadOID),
+		ViewerLogin: termsafe.String(s.ViewerLogin), ReadAt: timeText(s.ReadAt), SyncedAt: s.SyncedAt,
+		Complete: s.Complete, NotHanded: notHanded,
+		Checks: PRChecks{State: termsafe.String(s.Checks.State), Failing: []string{}}}
+	for _, it := range s.Checks.Items {
+		out.Checks.Failing = append(out.Checks.Failing, termsafe.String(it.Name))
+	}
+	for _, r := range s.Reviewers {
+		out.Reviewers = append(out.Reviewers, PRReviewer{Login: termsafe.String(r.Login), Insider: r.Insider,
+			State: termsafe.String(r.State), Requested: r.Requested})
+	}
+	return out
+}
+
+// OriginCode is the code a thread was made on, as it was at the commit it was made on
+// (design.md 5.3: the lines above the review on the response screen). The texts went
+// through termsafe.Visible.
+type OriginCode struct {
+	// Missing is why there are no lines ("" when there are).
+	Missing string       `json:"missing,omitempty"`
+	Lines   []OriginLine `json:"lines"`
+}
+
+// OriginLine is one line of OriginCode.
+type OriginLine struct {
+	N      int    `json:"n"`
+	Text   string `json:"text"`
+	Target bool   `json:"target"` // a line the thread points at (not one of the lines before)
+	// Changed: a commit here since the thread's commit changed or removed the line (a fix).
+	Changed bool `json:"changed"`
+}
+
+// GHBoard is the pull request's side of a change in the TUI's list.
+type GHBoard struct {
+	State          string `json:"state,omitempty"` // OPEN, CLOSED, MERGED ("" before the first sync)
+	ReviewDecision string `json:"review_decision,omitempty"`
+	ChecksState    string `json:"checks_state,omitempty"`
+	MergeState     string `json:"-"`        // GitHub's mergeStateStatus (the TUI's only)
+	Threads        int    `json:"threads"`  // GitHub threads, the conversation included
+	Awaiting       int    `json:"awaiting"` // waiting for an answer
+	New            int    `json:"new"`      // with a comment the user has not seen
+	// LinkUnverified: the link to the pull request is not signed, or its signature does
+	// not check out (L links it again).
+	LinkUnverified bool `json:"link_unverified"`
+	NewComments    int  `json:"new_count"`   // comments the user has not seen
+	NeedsAgent     int  `json:"needs_agent"` // GitHub threads that wait for the agent (未対応)
+	Picked         int  `json:"picked"`      // reply drafts put in what to send (送る)
+	Held           int  `json:"held"`        // open GitHub threads kept from the agent (渡さない)
+	// SyncedAt is this computer's time of the last sync (nil before the first).
+	SyncedAt *time.Time `json:"-"`
+}

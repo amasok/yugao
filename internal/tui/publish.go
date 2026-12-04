@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -121,8 +120,17 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.setErr(errors.New(msg.res.Stopped))
 	case msg.res.Busy:
 		m.setStatus("別のプロセスが送っています")
+	case len(msg.res.Merged) > 0:
+		m.setStatus("merge しました")
+	case len(msg.res.Responded) > 0:
+		m.setStatus("返信を送りました")
 	}
-	return m.reload()
+	// What was sent is read back from GitHub at once (design.md 6.4).
+	cmds := []tea.Cmd{m.reload()}
+	for _, id := range msg.res.Responded {
+		cmds = append(cmds, m.syncWith(id, false, app.SyncOptions{Auto: true, Force: true}))
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m *Model) publishKeys() string {
@@ -209,13 +217,16 @@ func (m *Model) publishLines(w int) []string {
 // dimmed at the end so that the marks are not ones the user learns to skip. Only how they
 // are shown: all of them are listed and in the approval.
 func (m *Model) pushRunLines(w int) []string {
-	pv := m.pub.pv
+	return pushRunLines(m.pub.pv.PushRuns, m.pub.pv.MorePushRuns, w)
+}
+
+func pushRunLines(runs []readmodel.PushRun, more, w int) []string {
 	out := []string{rule("push のときに動くもの (承認の前に確かめてください)", w)}
-	if len(pv.PushRuns) == 0 {
+	if len(runs) == 0 {
 		return append(out, stDim.Render("   (なし)"))
 	}
 	usualShown := false
-	for _, r := range pv.PushRuns {
+	for _, r := range runs {
 		var line, where string
 		if r.Kind == "hook" {
 			line = "   フック  " + r.Name + "  (" + r.Value + ")"
@@ -249,22 +260,27 @@ func (m *Model) pushRunLines(w int) []string {
 			out = append(out, stDim.Render(cut("           "+where, w)))
 		}
 	}
-	if pv.MorePushRuns > 0 {
-		out = append(out, stDim.Render("   ほか "+itoa(pv.MorePushRuns)+" 件"))
+	if more > 0 {
+		out = append(out, stDim.Render("   ほか "+itoa(more)+" 件"))
 	}
 	return out
 }
 
 func (m *Model) pubDiffLines(w int) []string {
-	ps := m.pub
-	out := []string{rule("未レビューの差分 ("+shortOID(ps.pv.UnreviewedOf)+" から)", w)}
+	return unreviewedLines(m.pub.pv.UnreviewedOf, m.pub.diff, m.pub.diffErr, w)
+}
+
+// unreviewedLines are the lines of the unreviewed commits' diff d (from from), or of why
+// it is not there.
+func unreviewedLines(from string, d *readmodel.Diff, derr string, w int) []string {
+	out := []string{rule("未レビューの差分 ("+shortOID(from)+" から)", w)}
 	switch {
-	case ps.diffErr != "":
-		return append(out, stErr.Render(" "+ps.diffErr))
-	case ps.diff == nil:
+	case derr != "":
+		return append(out, stErr.Render(" "+derr))
+	case d == nil:
 		return append(out, " 読み込み中…")
 	}
-	for _, f := range ps.diff.Files {
+	for _, f := range d.Files {
 		p := f.Path
 		if f.OldPath != "" {
 			p = f.OldPath + " → " + f.Path
@@ -445,11 +461,13 @@ func (m *Model) overviewOutbox(w int) []string {
 	}
 	var parts []string
 	var notes []string
+	of, nth := map[string]int{}, map[string]int{}
 	for _, o := range ov.Outbox {
-		name := "push"
-		if o.Kind == "create_pr" {
-			name = "PR の作成"
-		}
+		of[o.Kind]++
+	}
+	for _, o := range ov.Outbox {
+		nth[o.Kind]++
+		name := opName(o, nth[o.Kind], of[o.Kind])
 		mark, said := "", ""
 		switch o.State {
 		case "done":
@@ -481,12 +499,19 @@ func (m *Model) overviewOutbox(w int) []string {
 			notes = append(notes, "⚠ "+o.Warning)
 		}
 	}
-	out := []string{rule("PR を出す", w), cut(" "+strings.Join(parts, " → "), w)}
+	title, again := "PR を出す", "P"
+	switch {
+	case m.responding():
+		title, again = "返信を送る", "S"
+	case m.merging():
+		title, again = "merge", "M"
+	}
+	out := []string{rule(title, w), cut(" "+strings.Join(parts, " → "), w)}
 	for _, n := range notes {
 		out = append(out, wrap(n, "   ", w)...)
 	}
 	if m.stuck() {
-		out = append(out, stWarn.Render(cut("   P 承認し直す  r もう一度 (失敗したとき)  x 捨てる", w)))
+		out = append(out, stWarn.Render(cut("   "+again+" 承認し直す  r もう一度 (失敗したとき)  x 捨てる", w)))
 	}
 	return out
 }
@@ -537,6 +562,28 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		return m.prepare(m.stuck(), nil, ""), true
+	case "S":
+		if m.opt.Publish == nil || ov.State != "published" {
+			return nil, false
+		}
+		if ov.Turn == "agent" {
+			m.setErr(app.ErrAgentTurnRespond)
+			return nil, true
+		}
+		if m.unfinishedOutbox() && !m.stuck() {
+			m.setStatus("送っている途中です。終わってから開いてください")
+			return nil, true
+		}
+		return m.prepareRespond(m.stuck(), ""), true
+	case "M":
+		if m.opt.Publish == nil || ov.State != "published" {
+			return nil, false
+		}
+		if m.unfinishedOutbox() && !m.stuck() {
+			m.setStatus("送っている途中です。終わってから開いてください")
+			return nil, true
+		}
+		return m.prepareMerge(), true
 	case "r":
 		if m.opt.Publish == nil {
 			return nil, true
@@ -567,7 +614,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		u := ov.PRURL
-		if !validPRURL(u, ov.PRNumber) {
+		if !validPRURL(u, ov.Repo, ov.PRNumber) {
 			m.setErr(errors.New("PR の URL が思った形ではないので開きません: " + termsafe.String(u)))
 			return nil, true
 		}
@@ -582,15 +629,11 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// prURLRE is a pull request's page on github.com: an owner and a repository of GitHub's
-// characters, and a number.
-var prURLRE = regexp.MustCompile(`^https://github\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}/pull/([1-9][0-9]{0,9})$`)
-
-// validPRURL reports whether u is https://github.com/<owner>/<name>/pull/<number>
-// (design.md 7.4 の 4). The names are not compared with the repository's: GitHub answers
-// with the new name after a rename, and the pull request was matched by the repository's
-// node id.
-func validPRURL(u string, number int) bool {
-	m := prURLRE.FindStringSubmatch(u)
-	return m != nil && m[1] == itoa(number) && !strings.Contains(u, "/../") && !strings.Contains(u, "/./")
+// validPRURL reports whether u is exactly https://github.com/<owner>/<name>/pull/<number>
+// of the repository repo ("owner/name"): taken apart, each part checked, and compared with
+// the URL made again from the repository's names (openspec/changes/archive/2026-12-04-review-response
+// design.md 2.3; the names compared without case).
+func validPRURL(u, repo string, number int) bool {
+	owner, name, ok := strings.Cut(repo, "/")
+	return ok && u != "" && review.CheckPullURL(u, owner, name, number) != ""
 }

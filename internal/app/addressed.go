@@ -126,7 +126,7 @@ func (r *Review) addressable(tx Tx, by actor.Actor, ref string, comment bool) (r
 	if !anyVisible(comments, by) {
 		return th, c, inputErr("thread", ErrThreadNotFound)
 	}
-	if err := c.CheckWritable(); err != nil {
+	if err := checkLocal(tx, c); err != nil {
 		return th, c, err
 	}
 	if comment && len(comments) >= review.MaxCommentsPerThread {

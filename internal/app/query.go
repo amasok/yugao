@@ -19,6 +19,43 @@ type changeView struct {
 	threads  []review.Thread
 	comments map[string][]review.Comment // all of each thread's, oldest first
 	links    map[string][]review.FixLink // each thread's fix commits, in the order linked
+	replies  map[string]*review.GHReply  // each GitHub thread's reply draft not sent
+	viewer   string                      // the pull request's viewer, as the last sync read it
+	prState  string                      // the pull request's state, as the last sync read it
+}
+
+// side is what the rules of GitHub thread id read besides it (its reply draft, the viewer).
+func (v *changeView) side(id string) review.GHSide {
+	return review.GHSide{Reply: v.replies[id], Viewer: v.viewer}
+}
+
+// sideOf is what the rules of GitHub thread th of change c read besides it (zero for a
+// local thread).
+func sideOf(tx Tx, c review.Change, th review.Thread) (review.GHSide, error) {
+	var side review.GHSide
+	if !th.IsGitHub() {
+		return side, nil
+	}
+	r, ok, err := tx.LiveReply(th.ID)
+	if err != nil {
+		return side, err
+	}
+	if ok {
+		side.Reply = &r
+	}
+	snap, ok, err := tx.PRSnapshot(c.ID)
+	if err != nil {
+		return side, err
+	}
+	if ok {
+		side.Viewer = snap.ViewerLogin
+	}
+	return side, nil
+}
+
+// thread shows th as viewer sees it.
+func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thread {
+	return readmodel.FromThread(th, v.comments[th.ID], viewer, v.side(th.ID))
 }
 
 func (v *changeView) visible(viewer actor.Actor) []review.Thread {
@@ -31,9 +68,14 @@ func (v *changeView) visible(viewer actor.Actor) []review.Thread {
 	return out
 }
 
+// counts are the local threads viewer may read, by state (the GitHub threads are counted
+// apart, ghBoard).
 func (v *changeView) counts(viewer actor.Actor) readmodel.ThreadCounts {
 	var n readmodel.ThreadCounts
 	for _, th := range v.visible(viewer) {
+		if th.IsGitHub() {
+			continue
+		}
 		switch th.State {
 		case review.ThreadOpen:
 			n.Open++
@@ -64,12 +106,31 @@ func loadView(tx Tx, c review.Change) (*changeView, error) {
 		return nil, err
 	}
 	v := &changeView{change: c, repo: m.Repo(), threads: ths, comments: map[string][]review.Comment{},
-		links: map[string][]review.FixLink{}}
+		links: map[string][]review.FixLink{}, replies: map[string]*review.GHReply{}}
 	for _, cm := range cms {
 		v.comments[cm.ThreadID] = append(v.comments[cm.ThreadID], cm)
 	}
 	for _, l := range links {
 		v.links[l.ThreadID] = append(v.links[l.ThreadID], l)
+	}
+	if c.PRNumber == 0 {
+		return v, nil
+	}
+	rps, err := tx.RepliesOfChange(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range rps {
+		if rps[i].State == review.ReplyDraft {
+			v.replies[rps[i].ThreadID] = &rps[i]
+		}
+	}
+	snap, ok, err := tx.PRSnapshot(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		v.viewer, v.prState = snap.ViewerLogin, snap.State
 	}
 	return v, nil
 }
@@ -170,9 +231,86 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		if ok && r.ClosedBy == review.ClosedByRequest {
 			d.LastRoundMessage = termsafe.String(r.Message)
 		}
+		if err != nil {
+			return err
+		}
+		d.PR, err = prState(tx, v)
 		return err
 	})
 	return d, err
+}
+
+// prState is the change's pull request as the last sync read it (nil before the first).
+func prState(tx Tx, v *changeView) (*readmodel.PRState, error) {
+	snap, ok, err := tx.PRSnapshot(v.change.ID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	m, _, err := tx.RepoMeta()
+	if err != nil {
+		return nil, err
+	}
+	return readmodel.FromSnapshot(snap, review.PullURL(m.Owner, m.Name, v.change.PRNumber), v.notHanded()), nil
+}
+
+// ghBoard is the pull request's side of a change for the TUI's list (nil without a pull
+// request).
+func (q *Query) ghBoard(tx Tx, v *changeView) (*readmodel.GHBoard, error) {
+	c := v.change
+	if c.PRNumber == 0 {
+		return nil, nil
+	}
+	// Not signed, or signed but not checking out (the key made again, or the link
+	// rewritten from a sandbox): L links it again (design.md 2.5).
+	unverified := c.PRLinkSig == ""
+	if q.verify != nil {
+		m, _, err := tx.RepoMeta()
+		if err != nil {
+			return nil, err
+		}
+		unverified = !linkVerified(q.verify, c, m)
+	}
+	out := &readmodel.GHBoard{LinkUnverified: unverified}
+	snap, ok, err := tx.PRSnapshot(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		out.State, out.ReviewDecision, out.ChecksState = snap.State, snap.ReviewDecision, snap.Checks.State
+		out.MergeState = termsafe.String(snap.MergeState)
+		at := snap.SyncedAt
+		out.SyncedAt = &at
+	}
+	for _, th := range v.threads {
+		if !th.IsGitHub() {
+			continue
+		}
+		out.Threads++
+		if th.GH.Awaiting {
+			out.Awaiting++
+		}
+		cms := v.comments[th.ID]
+		switch {
+		case review.NeedsAgent(th, cms, v.side(th.ID)):
+			out.NeedsAgent++
+		case th.State == review.ThreadOpen && !th.GH.Gone && review.Held(th, cms, v.viewer):
+			out.Held++
+		}
+		if r := v.replies[th.ID]; r != nil && r.Picked {
+			out.Picked++
+		}
+		unseen := 0
+		for _, cm := range v.comments[th.ID] {
+			if cm.IsGitHub() && !cm.Seen {
+				unseen++
+			}
+		}
+		if unseen > 0 {
+			out.New++
+			out.NewComments += unseen
+		}
+	}
+	return out, nil
 }
 
 // ThreadFilter picks threads: State is "open" (open and addressed, the default),
@@ -181,11 +319,16 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 type ThreadFilter struct {
 	State      string
 	NeedsAgent *bool
+	// Origin is "local", "github" or "all" ("" is all, design.md 7.1).
+	Origin string
 }
 
-var errBadState = errors.New("state は open・addressed・resolved・all のどれかです")
+var (
+	errBadState  = errors.New("state は open・addressed・resolved・all のどれかです")
+	errBadOrigin = errors.New("origin は local・github・all のどれかです")
+)
 
-func (f ThreadFilter) keep(th review.Thread, comments []review.Comment) (bool, error) {
+func (f ThreadFilter) keep(th review.Thread, comments []review.Comment, side review.GHSide) (bool, error) {
 	switch f.State {
 	case "", "open":
 		if th.State == review.ThreadResolved {
@@ -199,7 +342,7 @@ func (f ThreadFilter) keep(th review.Thread, comments []review.Comment) (bool, e
 	default:
 		return false, inputErr("state", errBadState)
 	}
-	if f.NeedsAgent != nil && review.NeedsAgent(th, comments) != *f.NeedsAgent {
+	if f.NeedsAgent != nil && review.NeedsAgent(th, comments, side) != *f.NeedsAgent {
 		return false, nil
 	}
 	return true, nil
@@ -208,8 +351,13 @@ func (f ThreadFilter) keep(th review.Thread, comments []review.Comment) (bool, e
 // Threads are a change's threads that viewer may read and f keeps, in the order they
 // were made. An agent never sees the user's drafts.
 func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef string, f ThreadFilter) ([]readmodel.Thread, error) {
-	if _, err := f.keep(review.Thread{}, nil); err != nil {
+	if _, err := f.keep(review.Thread{}, nil, review.GHSide{}); err != nil {
 		return nil, err
+	}
+	switch f.Origin {
+	case "", "all", string(review.OriginLocal), string(review.OriginGitHub):
+	default:
+		return nil, inputErr("origin", errBadOrigin)
 	}
 	v, err := q.view(ctx, changeRef)
 	if err != nil {
@@ -217,12 +365,15 @@ func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef strin
 	}
 	out := []readmodel.Thread{}
 	for _, th := range v.visible(viewer) {
-		ok, err := f.keep(th, v.comments[th.ID])
+		ok, err := f.keep(th, v.comments[th.ID], v.side(th.ID))
 		if err != nil {
 			return nil, err
 		}
+		if f.Origin == string(review.OriginGitHub) && !th.IsGitHub() || f.Origin == string(review.OriginLocal) && th.IsGitHub() {
+			ok = false
+		}
 		if ok {
-			out = append(out, readmodel.FromThread(th, v.comments[th.ID], viewer))
+			out = append(out, v.thread(th, viewer))
 		}
 	}
 	return out, q.withFixes(ctx, out, v.links)
@@ -233,7 +384,7 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 	var out readmodel.Thread
 	var links []review.FixLink
 	err := q.store.View(ctx, func(tx Tx) error {
-		th, _, err := loadThread(tx, threadRef)
+		th, c, err := loadThread(tx, threadRef)
 		if err != nil {
 			return err
 		}
@@ -244,7 +395,11 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 		if !anyVisible(cms, viewer) {
 			return inputErr("thread", ErrThreadNotFound)
 		}
-		out = readmodel.FromThread(th, cms, viewer)
+		side, err := sideOf(tx, c, th)
+		if err != nil {
+			return err
+		}
+		out = readmodel.FromThread(th, cms, viewer, side)
 		links, err = tx.FixLinks(th.ID)
 		return err
 	})

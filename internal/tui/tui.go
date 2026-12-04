@@ -31,6 +31,13 @@ type Options struct {
 	Query  *app.Query
 	// Publish makes the pull request (nil: the TUI opens no confirmation screen).
 	Publish *app.Publish
+	// Sync reads the pull requests on GitHub (nil: no sync, no L, no N).
+	Sync *app.Sync
+	// SyncPoll is how often the TUI looks for syncs to run by itself: 0 is every 10
+	// seconds, below 0 never (the tests). Each change is synced every 5 minutes at most.
+	SyncPoll time.Duration
+	// FastForward takes in the commits only GitHub's branch has (nil: no F).
+	FastForward *app.FastForward
 	// OpenURL opens a pull request's page (nil: the browser).
 	OpenURL func(url string) error
 	// DataVersion changes when another process writes the store (wire.Services).
@@ -61,7 +68,11 @@ const (
 	scrThreads
 	scrThread
 	scrPreview
-	scrPublish // the confirmation screen (design.md 3.7)
+	scrPublish     // the confirmation screen (design.md 3.7)
+	scrFastForward // the fast-forward's screen (design.md 5.7)
+	scrResponse    // a GitHub thread's response screen (design.md 5.3)
+	scrSend        // the screen to send the replies (design.md 5.4)
+	scrMerge       // the screen to merge (design.md 5.5)
 )
 
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
@@ -101,8 +112,15 @@ type Model struct {
 	mdr *mdrender.Renderer
 	md  mdState
 
-	pub     *pubState // the confirmation screen
-	sending bool      // the outbox is being sent
+	gh    ghState           // the pull requests (github.go)
+	resp  respState         // the response screen (response.go)
+	paste map[string]string // change id → the line to paste to the agent after a hand-off
+
+	pub     *pubState   // the confirmation screen
+	snd     *sendState  // the screen to send the replies (respond.go)
+	mrg     *mergeState // the screen to merge (merge.go)
+	ff      *ffState    // the fast-forward's screen
+	sending bool        // the outbox is being sent
 	input   *inputState
 	confirm *confirmState
 	help    bool
@@ -198,10 +216,11 @@ type (
 // that a write between the two is seen as a change on the next tick.
 // The approved operations not sent yet are sent too (design.md 7.4 の 3).
 func (m *Model) Init() tea.Cmd {
+	m.gh.init()
 	if m.opt.Poll < 0 || m.opt.DataVersion == nil {
-		return tea.Batch(m.loadBoard(), m.send())
+		return tea.Batch(m.loadBoard(), m.send(), m.syncTick())
 	}
-	return tea.Batch(tea.Sequence(m.readDV(), m.loadBoard()), m.send())
+	return tea.Batch(tea.Sequence(m.readDV(), m.loadBoard()), m.send(), m.syncTick())
 }
 
 func (m *Model) tick() tea.Cmd {
@@ -276,9 +295,12 @@ func (m *Model) open(id string) tea.Cmd {
 		m.ovOff = 0
 		m.prev = nil
 	}
+	if m.changeID != id {
+		m.gh.sel, m.gh.head, m.gh.headKey, m.gh.headErr = 0, nil, "", ""
+	}
 	m.changeID = id
 	m.push(scrOverview)
-	return m.loadOverview()
+	return tea.Batch(m.loadOverview(), m.syncOnOpen(id))
 }
 
 func (m *Model) setStatus(s string) { m.status, m.isErr = s, false }
@@ -319,6 +341,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.gotBoard(msg.items)
+		if !m.gh.started {
+			// The syncs at start (design.md 2.1), once the list says what is published.
+			m.gh.started = true
+			return m, m.dueSyncs()
+		}
 		return m, nil
 	case overviewMsg:
 		if msg.id != m.changeID || msg.seq < m.ovSeq {
@@ -333,7 +360,23 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ov = &ov
 		m.ovGen++
 		m.fillFixSubjects()
-		return m, tea.Batch(m.loadGit(false), m.loadRange(false))
+		if n := len(m.selectable()); m.gh.sel >= n {
+			m.gh.sel = max(n-1, 0)
+		}
+		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false))
+	case syncMsg:
+		return m, m.gotSync(msg)
+	case syncTickMsg:
+		return m, tea.Batch(m.dueSyncs(), m.syncTick())
+	case headMsg:
+		m.gotHead(msg)
+		return m, nil
+	case findLinkMsg:
+		return m, m.gotFindLink(msg)
+	case candidatesMsg:
+		return m, m.gotCandidates(msg)
+	case startedMsg:
+		return m, m.gotStarted(msg)
 	case rangeMsg:
 		return m, m.gotRange(msg)
 	case refreshedMsg:
@@ -402,7 +445,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setErr(msg.err)
 			return m, nil
 		}
-		m.setStatus(msg.status)
+		// A write that tells nothing (marking a thread seen) ends behind the user's back:
+		// it keeps what a key pressed meanwhile showed ("ここが端です", #22).
+		if msg.status != "" {
+			m.setStatus(msg.status)
+		}
 		if msg.after != nil {
 			msg.after(m)
 		}
@@ -416,6 +463,25 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotApproved(msg)
 	case sendMsg:
 		return m, m.gotSend(msg)
+	case respPrepMsg:
+		return m, m.gotRespPrep(msg)
+	case respApprovedMsg:
+		return m, m.gotRespApproved(msg)
+	case respDiffMsg:
+		m.gotRespDiff(msg)
+		return m, nil
+	case mergePrepMsg:
+		return m, m.gotMergePrep(msg)
+	case mergeApprovedMsg:
+		return m, m.gotMergeApproved(msg)
+	case ffPrepMsg:
+		return m, m.gotFFPrep(msg)
+	case fixDiffMsg:
+		return m, m.gotFixDiff(msg)
+	case originMsg:
+		return m, m.gotOrigin(msg)
+	case ffDoneMsg:
+		return m, m.gotFFDone(msg)
 	case pubDiffMsg:
 		if m.pub != nil {
 			if msg.err != nil {
@@ -446,9 +512,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // gotBoard keeps the list and tells when the agent gave a change back to the user.
 func (m *Model) gotBoard(items []readmodel.BoardItem) {
 	m.board, m.boardOK = items, true
+	m.noticeNew(items)
 	for _, it := range items {
 		before, seen := m.lastTurn[it.ID]
-		if seen && before == "agent" && it.Turn == "user" && it.State == "open" {
+		if it.Turn == "user" && before == "agent" {
+			delete(m.paste, it.ID) // the agent took it: the line is pasted
+		}
+		if seen && before == "agent" && it.Turn == "user" && (it.State == "open" || it.State == "published") {
 			if m.tookBack[it.ID] {
 				delete(m.tookBack, it.ID)
 			} else {
@@ -481,6 +551,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.help = false
 		return nil
 	}
+	if m.gh.pick != nil {
+		return m.pickKey(s)
+	}
 	if m.cur() == scrList && m.list.filtering {
 		return m.list.filterKey(m, k)
 	}
@@ -492,7 +565,12 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "ctrl+r":
 		// The approved operations are sent after the change is read again (design.md 7.3).
-		return m.refreshThen(func(m *Model) tea.Cmd { return m.send() })
+		// A published change's pull request is read again too.
+		var sync tea.Cmd
+		if m.ov != nil && m.cur() != scrList && m.ov.State == "published" && m.ov.GH != nil && !m.ov.GH.LinkUnverified {
+			sync = m.syncChange(m.ov.ID, false)
+		}
+		return tea.Batch(m.refreshThen(func(m *Model) tea.Cmd { return m.send() }), sync)
 	}
 	switch m.cur() {
 	case scrList:
@@ -511,6 +589,14 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.previewKey(s)
 	case scrPublish:
 		return m.publishKey(s)
+	case scrFastForward:
+		return m.fastForwardKey(s)
+	case scrResponse:
+		return m.responseKey(s)
+	case scrSend:
+		return m.sendKey(s)
+	case scrMerge:
+		return m.mergeKey(s)
 	}
 	return nil
 }

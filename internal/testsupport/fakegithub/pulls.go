@@ -33,6 +33,13 @@ type Pulls struct {
 	creates               []PR
 	now                   time.Time
 	onViewer              func()
+	reviews               map[int]*ReviewData // reviews.go
+	seq                   int
+	rateLimit             int
+	rateRemaining         int
+	writes                []Write      // respond.go
+	locked                map[int]bool // respond.go
+	merges                []Merge      // merge.go
 }
 
 // PR is one pull request. Draft and the fields of its author are those of the create
@@ -55,13 +62,18 @@ type PR struct {
 // repository owner/name (node id "R_1"), asked by viewer "U_me" ("me").
 func (s *Server) ServePulls(owner, name string) *Pulls {
 	p := &Pulls{owner: owner, name: name, repoID: "R_1", viewerID: "U_me", viewerLogin: "me",
-		now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+		now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), rateLimit: 5000, rateRemaining: 4999}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.funcs["Viewer"] = p.viewer
 	s.funcs["RepositoryID"] = p.repositoryID
 	s.funcs["CreatePullRequest"] = p.create
 	s.funcs["FindPullRequests"] = p.find
+	s.funcs["PullRequestReview"] = p.pullRequestReview
+	s.funcs["ThreadComments"] = p.threadComments
+	s.funcs["OpenPullRequests"] = p.openPullRequests
+	p.serveRespond(s)
+	p.serveMerge(s)
 	return p
 }
 
@@ -242,7 +254,7 @@ func str(q Query, k string) string { s, _ := q.Variables[k].(string); return s }
 // data is the answer {"data": d}, with the viewer and a rate limit.
 func (p *Pulls) data(d map[string]any) answer {
 	d["viewer"] = map[string]any{"id": p.viewerID, "login": p.viewerLogin}
-	d["rateLimit"] = map[string]any{"remaining": 4999, "resetAt": "2099-01-01T00:00:00Z", "cost": 1}
+	d["rateLimit"] = map[string]any{"limit": p.rateLimit, "remaining": p.rateRemaining, "resetAt": "2099-01-01T00:00:00Z", "cost": 1}
 	b, err := json.Marshal(d)
 	if err != nil {
 		panic("fakegithub: " + err.Error())

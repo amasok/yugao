@@ -1,0 +1,370 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// Sending an approval to respond (openspec/changes/archive/2026-12-04-review-response design.md 6.2-6.5).
+// sendOne has checked the signatures of o's approval and that it was not revoked; o is the
+// row whose signature was checked, and what is sent is its payload, never a value read
+// again from the store (a sandbox can write the store).
+
+// Why an operation to respond is held or failed.
+const (
+	msgNotThisPR    = "送り先のスレッドがこの PR のものではありません"
+	msgCannotReply  = "GitHub でこのスレッドに返信できなくなりました"
+	msgThreadGone   = "GitHub にこのスレッドがありません"
+	msgPRNotOpen    = "PR が開いていません"
+	msgLooking      = "送れたか分からないので確かめています"
+	msgLinkChanged  = "PR の結び付きの署名が合いません (L で結び直してください)"
+	msgChangedAfter = "承認したあとに内容が変わりました: "
+)
+
+// sendRespond sends o, the next operation of an approval to respond.
+func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbox.Op, s opsState, c review.Change,
+	m review.RepoMeta, res *readmodel.SendResult) (bool, string, error) {
+	ap := o.Respond
+	if ap == nil {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "返信の中身がありません"}, res)
+	}
+	// The target first, and, for a reply or a comment, the look for it (6.5): before the
+	// fingerprint, so that a reply GitHub has is never sent again, whatever changed since.
+	var seen outbox.Seen
+	if o.Kind == outbox.KindReply || o.Kind == outbox.KindComment || o.Kind == outbox.KindResolve {
+		seen = p.remote.Look(ctx, o)
+		if seen.Failed != nil {
+			return p.finish(ctx, o, *seen.Failed, res)
+		}
+	}
+	if o.Kind == outbox.KindReply || o.Kind == outbox.KindComment {
+		others, err := p.verifiedOthers(s.all, o)
+		if err != nil {
+			return false, "", err
+		}
+		col := outbox.Collate(o, others, seen.Comments, p.remote.Now())
+		if len(col.Others) > 0 {
+			if err := p.recordFound(ctx, col.Others); err != nil {
+				return false, "", err
+			}
+		}
+		switch col.Verdict {
+		case outbox.FoundIt:
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: col.Result, Found: true}, res)
+		case outbox.HoldIt:
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrSentBefore}, res)
+		case outbox.WaitMore:
+			return false, msgLooking, nil
+		}
+	}
+	// Where it goes: the thread must be of the approved pull request (6.2), and still take
+	// a reply.
+	switch o.Kind {
+	case outbox.KindReply, outbox.KindResolve:
+		switch {
+		case !seen.Found:
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgThreadGone}, res)
+		case seen.PullRequestID != ap.PRNodeID:
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgNotThisPR}, res)
+		case o.Kind == outbox.KindReply && (!seen.CanReply || !seen.Open):
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgCannotReply}, res)
+		}
+	case outbox.KindComment:
+		switch {
+		case !seen.Found || seen.PullRequestID != ap.PRNodeID:
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgNotThisPR}, res)
+		case !seen.Open:
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgPRNotOpen}, res)
+		}
+	}
+	// The fingerprint, made again from what is there now (6.2).
+	cur, msg, err := p.respondNow(ctx, o, approval, c, m)
+	if err != nil {
+		return false, "", err
+	}
+	if msg != "" {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
+	}
+	if outbox.RespondDigest(o.Kind, cur, o.Viewer.ID) != o.Digest || outbox.RespondDigest(o.Kind, *ap, o.Viewer.ID) != o.Digest {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
+			Message: msgChangedAfter + strings.Join(outbox.RespondChanges(o.Kind, *ap, cur), "、")}, res)
+	}
+	viewer, err := p.remote.Viewer(ctx)
+	switch {
+	case err != nil:
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
+	case viewer.ID != o.Viewer.ID:
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
+			Message: termsafe.String("GitHub のアカウントが承認したときと違います (@" + o.Viewer.Login + " → @" + viewer.Login + ")")}, res)
+	}
+	if o.Kind == outbox.KindResolve && seen.Resolved {
+		// Resolved on GitHub already: nothing to send (6.5 の 6).
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: seen.At}}, res)
+	}
+	first := o.Kind == outbox.KindReply || o.Kind == outbox.KindComment
+	if handled, done, msg, err := p.begin(ctx, &o, first, res); handled {
+		return done, msg, err
+	}
+	var r outbox.Report
+	switch o.Kind {
+	case outbox.KindPush:
+		r = p.remote.Push(ctx, o.Respond.PushPayload())
+	case outbox.KindReply, outbox.KindComment:
+		r = p.remote.Reply(ctx, o)
+	case outbox.KindResolve:
+		r = p.remote.Resolve(ctx, o)
+	case outbox.KindRequest:
+		r = p.remote.RequestReviews(ctx, o)
+	default:
+		r = outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の操作です"}
+	}
+	return p.finish(ctx, o, r, res)
+}
+
+// verifiedOthers are the change's operations a look for o searches the markers of: of the
+// same target, not done, discarded ones too (6.5 の 2), whose signatures check out (a row
+// written to the store from elsewhere is not one of them).
+func (p *Publish) verifiedOthers(all []outbox.Op, o outbox.Op) ([]outbox.Op, error) {
+	var out []outbox.Op
+	for _, x := range all {
+		if x.ID == o.ID || x.Target != o.Target || x.Marker == "" || x.State == outbox.Done ||
+			(x.Kind != outbox.KindReply && x.Kind != outbox.KindComment) {
+			continue
+		}
+		ok, err := p.signer.Verify(outbox.SignedMessage(x), x.Signature)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+// recordFound records the operations a look found sent (6.5 の 3): done, with what they
+// made recorded as their own sending would (6.4), their drafts posted only when they are
+// still what was sent.
+func (p *Publish) recordFound(ctx context.Context, found []outbox.FoundOp) error {
+	now := p.now()
+	return p.store.Update(ctx, func(tx Tx) error {
+		for _, f := range found {
+			cur, err := tx.Op(f.Op.ID)
+			if err != nil {
+				return err
+			}
+			if cur.State == outbox.Done || cur.Signature != f.Op.Signature || string(outbox.SignedMessage(cur)) != string(outbox.SignedMessage(f.Op)) {
+				continue
+			}
+			cur.FoundSent(f.Result, now)
+			if err := tx.UpdateOp(cur); err != nil {
+				return err
+			}
+			x := f.Op
+			x.State, x.Result = cur.State, cur.Result
+			if err := p.recordRespond(ctx, tx, x, false, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// respondNow is o's payload with what is there now in place of what may change (6.2): the
+// link and the push URL, the local head, GitHub's branch, what runs on push, and o's own
+// target and draft. msg says why o is held outright (a link that does not check out).
+func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
+	m review.RepoMeta) (outbox.RespondPayload, string, error) {
+	ap := *o.Respond
+	cur := ap
+	if !linkVerified(p.linker, c, m) {
+		return cur, msgLinkChanged, nil
+	}
+	link := review.LinkOf(c, m)
+	cur.Owner, cur.Name, cur.Number, cur.PRNodeID, cur.Branch = link.Owner, link.Name, link.Number, link.NodeID, c.HeadBranch
+	u, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
+	if err != nil {
+		return cur, termsafe.String(msgChangedAfter + "push 先 (" + err.Error() + ")"), nil
+	}
+	cur.PushURL = u
+	if cur.HeadOID, err = p.git.BranchOID(ctx, c.HeadBranch); err != nil {
+		return cur, termsafe.String(msgChangedAfter + err.Error()), nil
+	}
+	pushed := !ap.Push
+	for _, x := range approval {
+		if x.Kind == outbox.KindPush && x.State == outbox.Done {
+			pushed = true
+		}
+	}
+	// GitHub's branch: the head approved on GitHub until the push is done, the local head
+	// approved after it (the push itself may find it there already).
+	gh, found, err := p.remote.RemoteBranch(ctx, u, c.HeadBranch)
+	if err != nil {
+		return cur, termsafe.String("GitHub のブランチを読めません: " + err.Error()), nil
+	}
+	switch {
+	case !found:
+		cur.GitHubOID = ""
+	case o.Kind == outbox.KindPush && (gh == ap.GitHubOID || gh == ap.HeadOID):
+		cur.GitHubOID = ap.GitHubOID
+	case pushed && gh == ap.HeadOID:
+		cur.GitHubOID = ap.GitHubOID
+	case !pushed && gh == ap.GitHubOID:
+	default:
+		cur.GitHubOID = gh
+	}
+	if ap.Push && !pushed {
+		runs, err := p.git.PushRuns(ctx, m.Remote)
+		if err != nil {
+			return cur, termsafe.String(msgChangedAfter + err.Error()), nil
+		}
+		cur.PushRuns = outbox.PushRunsDigest(runs)
+	}
+	// The operation's own: its thread and draft as the store has them now.
+	if o.Kind == outbox.KindPush || o.Kind == outbox.KindRequest {
+		return cur, "", nil
+	}
+	err = p.store.View(ctx, func(tx Tx) error {
+		th, err := tx.Thread(o.Target)
+		if err != nil || th.ChangeID != c.ID || !th.IsGitHub() || th.GH.Gone {
+			cur.ThreadNodeID, cur.Body = "\x00gone", ""
+			return nil
+		}
+		if o.Kind != outbox.KindComment {
+			cur.ThreadNodeID = th.GH.NodeID
+		}
+		if o.Kind == outbox.KindResolve {
+			return nil
+		}
+		r, ok, err := tx.Reply(ap.ReplyID)
+		if err != nil {
+			return err
+		}
+		if !ok || r.State != review.ReplyDraft || r.ThreadID != th.ID {
+			cur.Body = ""
+			return nil
+		}
+		cur.Body, err = p.replyBody(ctx, tx, link, th, r, ap.HeadOID)
+		return err
+	})
+	return cur, "", err
+}
+
+// approvalDone reports whether every operation of approval id is done.
+func approvalDone(tx Tx, id string) (bool, error) {
+	ops, err := tx.OpsOfApproval(id)
+	if err != nil {
+		return false, err
+	}
+	for _, x := range ops {
+		if x.State != outbox.Done {
+			return false, nil
+		}
+	}
+	return len(ops) > 0, nil
+}
+
+// recordRespond records what a done operation to respond made (design.md 6.4), in the
+// transaction that records it done; a change closed meanwhile is written all the same, and
+// a comment the sync put in first stays as it is. own: o was sent now (its draft becomes
+// posted); else o was found sent by a look for another, and its draft becomes posted only
+// when it is still what o sent.
+func (p *Publish) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own bool, now time.Time) error {
+	ap := o.Respond
+	if ap == nil {
+		return nil
+	}
+	at := o.Result.At
+	if at.IsZero() {
+		at = p.remote.Now()
+	}
+	th, err := tx.Thread(o.Target)
+	hasThread := err == nil && th.IsGitHub()
+	if err != nil && !isNotFound(err) {
+		return err
+	}
+	switch o.Kind {
+	case outbox.KindReply, outbox.KindComment:
+		post := own
+		if !own {
+			r, ok, err := tx.Reply(ap.ReplyID)
+			if err != nil {
+				return err
+			}
+			if ok && r.State == review.ReplyDraft && hasThread {
+				link := review.PRLink{Owner: ap.Owner, Name: ap.Name, Number: ap.Number}
+				body, err := p.replyBody(ctx, tx, link, th, r, ap.HeadOID)
+				if err != nil {
+					return err
+				}
+				post = body == ap.Body
+			}
+		}
+		if post {
+			if _, err := tx.PostReply(ap.ReplyID, o.Target, ap.Body, o.Result.NodeID, o.Result.URL, now); err != nil {
+				return err
+			}
+		}
+		if !hasThread || o.Result.NodeID == "" {
+			return nil
+		}
+		id, err := p.newID(review.PrefixComment)
+		if err != nil {
+			return err
+		}
+		kind := review.KindReviewComment
+		if o.Kind == outbox.KindComment {
+			kind = review.KindPRComment
+		}
+		cm := review.Comment{ID: id, ThreadID: th.ID, Author: actor.Actor("github:" + o.Viewer.Login), State: review.SentLocal,
+			Body: ap.Body, CreatedAt: at, UpdatedAt: at, Origin: review.OriginGitHub, Seen: true, AgentVisible: true,
+			GH: review.GHComment{NodeID: o.Result.NodeID, URL: o.Result.URL, Kind: kind, AuthorType: "User", LocalAt: at}}
+		if err := tx.AddPostedComment(cm); err != nil {
+			return err
+		}
+		th.GH.Awaiting, th.UpdatedAt = false, now
+		return ignoreNotFound(tx.UpdateGHThread(th))
+	case outbox.KindResolve:
+		if !hasThread {
+			return nil
+		}
+		th.State, th.ResolveOnSend, th.GH.Awaiting, th.GH.LocalAt, th.UpdatedAt = review.ThreadResolved, false, false, at, now
+		if err := ignoreNotFound(tx.UpdateGHThread(th)); err != nil {
+			return err
+		}
+		return ignoreNotFound(tx.SetThreadChoices(th))
+	case outbox.KindRequest:
+		snap, ok, err := tx.PRSnapshot(o.ChangeID)
+		if err != nil || !ok {
+			return err
+		}
+		asked := map[string]bool{}
+		for _, r := range ap.Reviewers {
+			asked[r.ID] = true
+		}
+		for i := range snap.Reviewers {
+			if asked[snap.Reviewers[i].ID] {
+				snap.Reviewers[i].Requested = true
+			}
+		}
+		return tx.PutPRSnapshot(snap)
+	}
+	return nil
+}
+
+func isNotFound(err error) bool { return err != nil && errors.Is(err, review.ErrNotFound) }
+
+func ignoreNotFound(err error) error {
+	if isNotFound(err) {
+		return nil
+	}
+	return err
+}

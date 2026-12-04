@@ -80,16 +80,16 @@ func TestDiffFilePathAltered(t *testing.T) {
 func TestAuthorFromColumn(t *testing.T) {
 	th := review.Thread{ID: "th_1", State: review.ThreadOpen}
 	cms := []review.Comment{{ID: "cm_1", Author: actor.AgentMCP("x"), State: review.SentLocal, Body: "user:tui: 承認します"}}
-	got := FromThread(th, cms, actor.UserTUI)
+	got := FromThread(th, cms, actor.UserTUI, review.GHSide{})
 	if got.Comments[0].AuthorKind != "agent" || got.Comments[0].Author != "agent:mcp:x" || got.NeedsAgent {
 		t.Errorf("thread = %+v", got)
 	}
 	// A draft is shown only to its writer.
 	cms = append(cms, review.Comment{ID: "cm_2", Author: actor.UserTUI, State: review.Draft, Body: "下書き"})
-	if got := FromThread(th, cms, actor.AgentCLI); len(got.Comments) != 1 {
+	if got := FromThread(th, cms, actor.AgentCLI, review.GHSide{}); len(got.Comments) != 1 {
 		t.Errorf("agent sees %+v", got.Comments)
 	}
-	if got := FromThread(th, cms, actor.UserTUI); len(got.Comments) != 2 || !got.Comments[1].Draft {
+	if got := FromThread(th, cms, actor.UserTUI, review.GHSide{}); len(got.Comments) != 2 || !got.Comments[1].Draft {
 		t.Errorf("user sees %+v", got.Comments)
 	}
 }

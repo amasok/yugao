@@ -42,6 +42,38 @@ var selectorRules = []selectorRule{
 		why: "only the sender (internal/ghsync) pushes"},
 	{pkg: "", names: []string{"Approve"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/outbox"},
 		why: "only the TUI approves (the user)"},
+	// openspec/changes/archive/2026-12-04-review-response design.md 5.4, 6 章.
+	{pkg: "internal/github", names: []string{"AddThreadReply", "AddPRComment", "ResolveThread", "RequestReviews", "MergePullRequest"},
+		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
+	{pkg: "", names: []string{"ApproveRespond", "PrepareRespond", "ReadForSend"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI approves sending the replies (the user)"},
+	// openspec/changes/archive/2026-12-04-review-response design.md 5.5, 6.6.
+	{pkg: "", names: []string{"ApproveMerge", "PrepareMerge"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI approves a merge (the user)"},
+	{pkg: "", names: []string{"WithResponding"}, allowed: []string{"internal/wire", "internal/app"},
+		why: "the sender of replies is built for the TUI only"},
+	// openspec/changes/archive/2026-12-04-review-response design.md 9 章.
+	{pkg: "", names: []string{"LinkPR", "StartFromPR", "FindLink", "StartCandidates"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI links a pull request (the user signs the link)"},
+	{pkg: "", names: []string{"SyncPR"}, allowed: []string{"internal/tui", "internal/mcpserver", "internal/app"},
+		why: "only the TUI and the MCP server's sync_reviews sync (the CLI runs in the sandbox, with no token)"},
+	{pkg: "", names: []string{"PickReply", "DeleteReply", "SetResolveOnSend", "SetHold"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/review"},
+		why: "only the user chooses what is sent, resolved or held back (design.md 4.4, 9 章)"},
+	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
+		why: "the key that signs is built for the TUI only"},
+}
+
+// The MCP server is built without the key that signs approvals and links, and without the
+// sender (design.md 2.1, 9 章): cmd/yugao's mcp command uses wire.OpenMCP.
+func TestMCPGetsNoSigningKey(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "cmd", "yugao", "mcp.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "wire.OpenMCP(") || strings.Contains(string(src), "wire.Open(") ||
+		strings.Contains(string(src), "Publish") {
+		t.Error("cmd/yugao/mcp.go must build the server with wire.OpenMCP and give it no Publish")
+	}
 }
 
 func TestOnlyTheSenderWritesAndOnlyTheTUIApproves(t *testing.T) {

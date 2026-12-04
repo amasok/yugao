@@ -1,0 +1,97 @@
+package readmodel
+
+// RespondPreview is what the confirmation screen to respond shows (openspec/changes/archive/
+// 2026-12-04-review-response design.md 5.4): GitHub's values as the sync made when it opened read
+// them (kept in memory: the store's copy is not what is approved, 6.2), what is pushed,
+// and the replies, resolves and review requests to send. The screen changes only the
+// Selected and Resolve marks; the rest is what the approval is checked against.
+type RespondPreview struct {
+	ChangeID  string `json:"change_id"`
+	Repo      string `json:"repo"` // owner/name
+	Owner     string `json:"owner"`
+	Name      string `json:"name"`
+	Number    int    `json:"number"`
+	PRNodeID  string `json:"pr_node_id"`
+	Viewer    string `json:"viewer"`
+	ViewerID  string `json:"viewer_id"`
+	Remote    string `json:"remote"`
+	PushURL   string `json:"push_url"`
+	Head      string `json:"head"`       // the head branch
+	LocalOID  string `json:"local_oid"`  // refs/heads/<head>
+	GitHubOID string `json:"github_oid"` // GitHub's branch (ls-remote)
+	// Push: the local head is ahead of GitHub's, and is pushed first (it cannot be left
+	// out: the replies link to its commits).
+	Push         bool              `json:"push"`
+	Commits      []PublishCommit   `json:"commits"`
+	Unreviewed   int               `json:"unreviewed"`
+	UnreviewedOf string            `json:"unreviewed_of"`
+	PushRuns     []PushRun         `json:"push_runs"`
+	MorePushRuns int               `json:"more_push_runs,omitempty"`
+	PushRunsOf   string            `json:"push_runs_digest"`
+	Replies      []RespondItem     `json:"replies"`  // replies and the conversation's comment
+	Resolves     []RespondItem     `json:"resolves"` // resolves without a reply
+	Reviewers    []RespondReviewer `json:"reviewers"`
+	Warnings     []string          `json:"warnings"`
+	Reapprove    bool              `json:"reapprove"`
+	// Unshown counts the drafts and resolves left out for a thread GitHub does not have in
+	// this pull request (its node id was not read there).
+	Unshown int `json:"unshown,omitempty"`
+}
+
+// RespondItem is one reply (or the conversation's comment), or one resolve without a reply.
+type RespondItem struct {
+	ThreadID string `json:"thread_id"`
+	NodeID   string `json:"node_id,omitempty"` // the review thread's on GitHub ("" for the conversation)
+	Kind     string `json:"kind"`              // reply_thread, comment_pr, resolve_thread
+	Label    string `json:"label"`             // "a.go:2 (octocat)", "会話 (octocat)"
+	ReplyID  string `json:"reply_id,omitempty"`
+	// WrittenBy is who wrote the draft last; AuthorKind user or agent.
+	WrittenBy  string `json:"written_by,omitempty"`
+	AuthorKind string `json:"author_kind,omitempty"`
+	// Body is what is sent but the marker: the draft and the links to the fix commits.
+	Body string `json:"body,omitempty"`
+	// Hidden are the parts GitHub does not show, and the images it fetches from elsewhere.
+	Hidden     []string `json:"hidden,omitempty"`
+	CanSend    bool     `json:"can_send"`
+	Why        string   `json:"why,omitempty"` // why it cannot be sent
+	Selected   bool     `json:"selected"`
+	CanResolve bool     `json:"can_resolve"`
+	Resolve    bool     `json:"resolve"` // a reply's: resolve the thread too
+	// Mine: the viewer started the thread, as GitHub's reading says (only then is it
+	// resolved; the others' are resolved by who started them).
+	Mine bool `json:"mine"`
+}
+
+// RespondReviewer is one person who may be asked to review again.
+type RespondReviewer struct {
+	ID       string `json:"id"`
+	Login    string `json:"login"`
+	State    string `json:"state"` // their latest review's
+	Selected bool   `json:"selected"`
+	Left     int    `json:"left"` // their threads not answered by this approval
+}
+
+// Ops counts the operations the approval sends besides the push.
+func (p RespondPreview) Ops() int {
+	n := 0
+	for _, r := range p.Replies {
+		if r.Selected {
+			n++
+			if r.Resolve {
+				n++
+			}
+		}
+	}
+	for _, r := range p.Resolves {
+		if r.Selected {
+			n++
+		}
+	}
+	for _, r := range p.Reviewers {
+		if r.Selected {
+			n++
+			break
+		}
+	}
+	return n
+}

@@ -5,7 +5,8 @@ package store
 // migrations at the same time get the same number, so the leader decides the order they
 // are merged in.
 var migrations = []string{
-	// 1: the local review (openspec/changes/local-self-review design.md 2 章). The store is
+	// 1: the local review (openspec/changes/archive/2026-12-04-local-self-review design.md
+	// 2 章). The store is
 	// one per repository (ADR 0106), so the repository is one row of repo_meta.
 	`CREATE TABLE repo_meta (
   id          INTEGER PRIMARY KEY CHECK (id = 1),
@@ -93,4 +94,117 @@ CREATE TABLE fix_links (
   UNIQUE (approval_id, seq)
 );
 CREATE INDEX outbox_change ON outbox(change_id, state);`,
+	// 3: the pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1): the
+	// link's signature, the GitHub threads and comments the sync copies, the pull request
+	// as last read, and the pause after GitHub's rate limit. Columns are added; no table
+	// is made again.
+	`ALTER TABLE changes ADD COLUMN pr_link_sig TEXT;
+ALTER TABLE threads ADD COLUMN origin TEXT NOT NULL DEFAULT 'local' CHECK (origin IN ('local','github'));
+ALTER TABLE threads ADD COLUMN gh_node_id TEXT;
+ALTER TABLE threads ADD COLUMN gh_subject TEXT CHECK (gh_subject IN ('line','file','conversation'));
+ALTER TABLE threads ADD COLUMN gh_outdated_local INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN gh_can_reply INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN gh_can_resolve INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN gh_gone INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN gh_awaiting INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN gh_local_at TEXT;
+CREATE UNIQUE INDEX threads_gh ON threads(change_id, gh_node_id) WHERE gh_node_id IS NOT NULL;
+CREATE UNIQUE INDEX threads_conversation ON threads(change_id) WHERE gh_subject = 'conversation';
+CREATE INDEX threads_awaiting ON threads(gh_awaiting) WHERE gh_awaiting = 1;
+ALTER TABLE comments ADD COLUMN origin TEXT NOT NULL DEFAULT 'local' CHECK (origin IN ('local','github'));
+ALTER TABLE comments ADD COLUMN gh_node_id TEXT;
+ALTER TABLE comments ADD COLUMN gh_url TEXT;
+ALTER TABLE comments ADD COLUMN gh_kind TEXT CHECK (gh_kind IN ('review_comment','review_body','pr_comment'));
+ALTER TABLE comments ADD COLUMN gh_review_state TEXT;
+ALTER TABLE comments ADD COLUMN gh_author_type TEXT;
+ALTER TABLE comments ADD COLUMN gh_insider INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE comments ADD COLUMN gh_edited INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE comments ADD COLUMN gh_local_at TEXT;
+ALTER TABLE comments ADD COLUMN hidden_html INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE comments ADD COLUMN truncated INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE comments ADD COLUMN seen INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE comments ADD COLUMN agent_visible INTEGER NOT NULL DEFAULT 1;
+CREATE UNIQUE INDEX comments_gh ON comments(thread_id, gh_node_id) WHERE gh_node_id IS NOT NULL;
+CREATE TABLE pr_snapshots (
+  change_id       TEXT PRIMARY KEY REFERENCES changes(id),
+  number          INTEGER NOT NULL, node_id TEXT NOT NULL,
+  state           TEXT NOT NULL CHECK (state IN ('OPEN','CLOSED','MERGED')),
+  is_draft        INTEGER NOT NULL,
+  head_oid        TEXT NOT NULL,
+  base_branch     TEXT NOT NULL,
+  review_decision TEXT,
+  mergeable       TEXT, merge_state TEXT,
+  merge_methods   TEXT NOT NULL,
+  checks          TEXT NOT NULL,
+  reviewers       TEXT NOT NULL,
+  viewer_id       TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  complete        INTEGER NOT NULL,
+  read_at         TEXT NOT NULL,
+  synced_at       TEXT NOT NULL
+);
+CREATE TABLE gh_backoff (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  until_at    TEXT NOT NULL,
+  backoff_sec INTEGER NOT NULL CHECK (backoff_sec BETWEEN 60 AND 900)
+);`,
+	// 4: the round trip after the pull request (openspec/changes/archive/2026-12-04-review-response design.md
+	// 3.2): the replies to GitHub drafted here, the user's choices of resolving on sending
+	// and of holding a thread from the agent, and who closed a change (the sync closing a
+	// merged pull request's change is GitHub's, 2.4 の 10).
+	`CREATE TABLE gh_replies (
+  id             TEXT PRIMARY KEY,
+  change_id      TEXT NOT NULL REFERENCES changes(id),
+  thread_id      TEXT NOT NULL REFERENCES threads(id),
+  body           TEXT NOT NULL,
+  written_by     TEXT NOT NULL,
+  picked         INTEGER NOT NULL DEFAULT 0,
+  state          TEXT NOT NULL CHECK (state IN ('draft','posted')),
+  posted_node_id TEXT, posted_url TEXT,
+  created_at     TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX gh_replies_live ON gh_replies(thread_id) WHERE state = 'draft';
+CREATE INDEX gh_replies_change ON gh_replies(change_id);
+ALTER TABLE threads ADD COLUMN resolve_on_send INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE threads ADD COLUMN hold TEXT NOT NULL DEFAULT 'auto' CHECK (hold IN ('auto','hold','give'));
+ALTER TABLE changes ADD COLUMN closed_by TEXT;`,
+	// 5: the outbox made again for the kinds of operations of the second stage
+	// (openspec/changes/archive/2026-12-04-review-response design.md 3.3): SQLite cannot change a CHECK, so the
+	// table is made anew with the approval's kind and the operation's target, and the first
+	// stage's rows are copied as publish_pr with the same values (their signatures stay
+	// v1's). Nothing refers to the outbox, so no foreign key breaks.
+	`CREATE TABLE outbox_v2 (
+  id            TEXT PRIMARY KEY,
+  change_id     TEXT NOT NULL REFERENCES changes(id),
+  approval_id   TEXT NOT NULL,
+  approval_kind TEXT NOT NULL DEFAULT 'publish_pr',
+  seq           INTEGER NOT NULL,
+  kind          TEXT NOT NULL,
+  target        TEXT,
+  payload       TEXT NOT NULL,
+  digest        TEXT NOT NULL,
+  approved_by   TEXT NOT NULL CHECK (approved_by = 'user:tui'),
+  approved_at   TEXT NOT NULL,
+  viewer_id     TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('pending','sending','done','failed','held','discarded')),
+  verify        INTEGER NOT NULL DEFAULT 0,
+  marker        TEXT,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  first_sent_at TEXT,
+  result        TEXT,
+  signature     TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE (approval_id, seq),
+  CHECK ((approval_kind = 'publish_pr' AND kind IN ('push_branch','create_pr'))
+      OR (approval_kind = 'respond_pr' AND kind IN ('push_branch','reply_thread','comment_pr','resolve_thread','request_reviews'))
+      OR (approval_kind = 'merge_pr'   AND kind = 'merge_pr'))
+);
+INSERT INTO outbox_v2 (id, change_id, approval_id, approval_kind, seq, kind, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at)
+SELECT id, change_id, approval_id, 'publish_pr', seq, kind, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at
+FROM outbox;
+DROP TABLE outbox;
+ALTER TABLE outbox_v2 RENAME TO outbox;
+CREATE INDEX outbox_change ON outbox(change_id, state);
+CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;`,
 }

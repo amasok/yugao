@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 日付: 2026-12-04
-- 関係: [ADR 0101](0101-actor-by-entry-point.md)、第 1 段階の design (`openspec/changes/local-self-review/design.md`) の 5・6 章
+- 関係: [ADR 0101](0101-actor-by-entry-point.md)、第 1 段階の design (`openspec/changes/archive/2026-12-04-local-self-review/design.md`) の 5・6 章
 
 ## 背景
 

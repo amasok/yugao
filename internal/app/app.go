@@ -102,6 +102,34 @@ type Tx interface {
 	InsertFixLink(l review.FixLink) error // a link of the same thread and commit stays as it is
 	DeleteFixLink(threadID, oid string) error
 	SetFixLinkLost(threadID, oid string, lost bool) error
+
+	// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1). Only the
+	// sync writes the rows of origin github.
+	InsertGHThread(th review.Thread) error
+	UpdateGHThread(th review.Thread) error
+	InsertGHComment(c review.Comment) error
+	UpdateGHComment(c review.Comment) error
+	SetPRLink(changeID string, number int, nodeID, url, sig string, now time.Time) error
+	SetPRLinkSig(changeID, sig string) error
+	LiveChangesOfPR(number int) ([]review.Change, error)
+	PRSnapshot(changeID string) (review.PRSnapshot, bool, error)
+	PutPRSnapshot(s review.PRSnapshot) error
+	Backoff() (until time.Time, sec int, ok bool, err error)
+	SetBackoff(until time.Time, sec int) error
+	ClearBackoff() error
+
+	// The round trip after the pull request (design.md 3.2, 4 章).
+	SetThreadChoices(th review.Thread) error // resolve_on_send and hold of a GitHub thread
+	LiveReply(threadID string) (review.GHReply, bool, error)
+	RepliesOfChange(changeID string) ([]review.GHReply, error)
+	InsertReply(r review.GHReply) error
+	UpdateReply(r review.GHReply) error
+	DeleteReply(id string) error
+	PostedReplyNodes(changeID string) (map[string]bool, error)
+	ShowGitHubComments(threadID string, ids []string) error
+	Reply(id string) (review.GHReply, bool, error)
+	PostReply(id, threadID, body, nodeID, url string, now time.Time) (bool, error)
+	AddPostedComment(c review.Comment) error
 }
 
 // InputError is an input that is wrong, with the name of its field ("title", "body",
@@ -140,15 +168,34 @@ type deps struct {
 }
 
 // Review is the use cases that write.
-type Review struct{ deps }
+type Review struct {
+	deps
+	verify LinkVerifier // checks the PR links' signatures (nil: a link is unverified when not signed)
+}
+
+// WithLinkVerifier makes the use cases check the PR links' signatures with v (closing a
+// published change whose link does not check out, design.md 4.1).
+func (r *Review) WithLinkVerifier(v LinkVerifier) *Review {
+	r.verify = v
+	return r
+}
 
 // Query is the use cases that read.
-type Query struct{ deps }
+type Query struct {
+	deps
+	verify LinkVerifier // checks the PR links' signatures (nil: a link is unverified when not signed)
+}
+
+// WithLinkVerifier makes the query check the PR links' signatures with v.
+func (q *Query) WithLinkVerifier(v LinkVerifier) *Query {
+	q.verify = v
+	return q
+}
 
 // New makes the use cases on store and git.
 func New(store Store, git Git, clock Clock) (*Review, *Query) {
 	d := deps{store: store, git: git, clock: clock, rand: rand.Reader}
-	return &Review{d}, &Query{d}
+	return &Review{deps: d}, &Query{deps: d}
 }
 
 func (d *deps) now() time.Time { return d.clock.Now().UTC() }
@@ -219,6 +266,18 @@ func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
 		err := d.store.View(ctx, func(tx Tx) error {
 			var err error
 			id, err = resolveID(tx, review.PrefixChange, ref, ErrChangeNotFound)
+			if errors.Is(err, ErrChangeNotFound) && !review.ValidID(review.PrefixChange, ref) {
+				// A branch's name: its open or published change (design.md 4.6).
+				c, ok, err := tx.LiveChangeByHead(ref)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					return ErrChangeNotFound
+				}
+				id = c.ID
+				return nil
+			}
 			if err != nil {
 				return err
 			}
@@ -244,7 +303,7 @@ func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
 			return err
 		}
 		if !ok {
-			return inputErr("change", fmt.Errorf("今のブランチ (%s) のレビューがありません。yugao review start で始めるか、変更の id を指定してください", branch))
+			return inputErr("change", fmt.Errorf("このブランチのレビューがありません (%s)。yugao review start で始めるか、変更の id かブランチの名前を指定してください", branch))
 		}
 		id = c.ID
 		return nil

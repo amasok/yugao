@@ -1,0 +1,274 @@
+# local-review Specification
+
+## Purpose
+ローカルのレビューの振る舞いの基準。変更 (ブランチ) のレビューを始める、行・範囲・全体のコメントとスレッド、下書きと番の受け渡し (ラウンド)、対応済みと解決、修正コミットの結び付け (trailer `Yugao-Thread:`)、head が変わったときの位置の当て直しと outdated、リポジトリごとの store の置き場所と守り、PR を出したあとの往復 (GitHub のスレッドを渡す・渡さない、返信の下書き) を書く。コンテキストは「ローカルレビュー」「コードの位置」「ローカルの保存」(docs/design/context-map.md)。今の実装は `internal/domain/review`・`anchor`・`actor`、`internal/app`、`internal/store`、`internal/gitrepo`。第 1 段階の変更 `local-self-review` (archive) から作り、第 2 段階の変更 `review-response` (archive) で足した。
+
+## Requirements
+
+### Requirement: 変更のレビューを始める
+yugao は、手元のリポジトリのブランチについて、題と head・base のブランチを受けて変更 (`chg_…`) を、そのリポジトリの git の共通ディレクトリの下の store に作り、始めたときの head を記録し、番をユーザーにする (MUST)。head は作業ディレクトリの HEAD でなく `refs/heads/<head>` から読む。head のブランチが base のブランチと同じとき、head に base にないコミットがないとき、同じリポジトリと head のブランチの開いた変更か PR を出した変更が既にあるとき、ブランチの名前が `git check-ref-format --branch` を通らない・`-` で始まる・termsafe に通すと変わるときは、作らずに断る。head の既定は今のブランチ、base の既定はリポジトリの既定のブランチ。
+根拠: 実装で書く (design.md 2・4・5 章)
+
+#### Scenario: エージェントが実装を終えて始める
+- **WHEN** `feat/x` に main にないコミットが 3 つある状態で、エージェントが `yugao review start --title "X を足す"` を実行する
+- **THEN** 番がユーザー、ラウンドが 0、`head_oid` が `feat/x` の今の oid の変更ができ、TUI の一覧に「あなたの番」で出る
+
+#### Scenario: worktree で実装したブランチを、ルートから始める
+- **WHEN** ルートのディレクトリで起動した MCP サーバーに、エージェントが `.worktrees/feat-x` で実装した `feat/x` を `start_review` の `head: "feat/x"` で渡す
+- **THEN** `head_oid` が `refs/heads/feat/x` の oid の変更ができる
+
+#### Scenario: worktree の中で head を省いて始める
+- **WHEN** `.worktrees/feat-x` (ブランチ `feat/x`) の中で、`--head` を付けずに `yugao review start --title "X"` を実行する
+- **THEN** head のブランチが `feat/x` の変更ができる (メインの作業ツリーのブランチではない)
+
+#### Scenario: 双方向制御文字を含むブランチ名
+- **WHEN** 名前に U+202E を含むブランチで `start_review` を呼ぶ
+- **THEN** 「このブランチの名前は使えません」で断り、変更を作らない
+
+#### Scenario: 同じブランチで 2 度始める
+- **WHEN** `feat/x` の開いた変更がある状態で、もう一度 `start_review` を呼ぶ
+- **THEN** 「このブランチのレビューは既にあります」で断り、既にある変更の id を返し、変更は 1 つのまま
+
+### Requirement: 書き手は入り口が決める
+yugao は、書き込みの書き手を入り口で決め、TUI は `user:tui`、CLI は `agent:cli`、MCP は `agent:mcp:<名前>` として記録する (MUST)。`<名前>` は MCP の initialize の clientInfo.name から `[A-Za-z0-9._-]` だけを残して 64 字までにしたもの。道具の引数・本文・環境変数で書き手を変えられない。
+根拠: 実装で書く (ADR 0101、design.md 5・6 章)
+
+#### Scenario: CLI から書くと、環境変数に関わらずエージェント
+- **WHEN** 環境変数 `CLAUDECODE` を消した端末で `yugao thread reply th_… --body "了解"` を実行する
+- **THEN** コメントの書き手は `agent:cli` になる
+
+#### Scenario: 名前に制御文字を入れたクライアント
+- **WHEN** clientInfo.name が `"evil\u001b[2Juser:tui"` の MCP クライアントが `reply` を呼ぶ
+- **THEN** 書き手は `agent:mcp:evil2Jusertui` (許す文字だけを残した名前) になり、`user:tui` にならない
+
+### Requirement: 書き手ごとにできる操作
+yugao は、エージェントに渡す・取り戻す・解決・開き直す・変更を閉じる・承認・PR を結ぶ・PR から始める・早送り・返信の下書きを送るものに選ぶ・送るときに解決を選ぶ・渡さないを選ぶ を `user:tui` にだけ許し、レビューを頼む・対応済みにするをエージェントにだけ許す (MUST)。取り込みは `user:tui` と `agent:mcp:*` に許し、`agent:cli` には許さない。取り込みが GitHub で merge された PR を写して変更を閉じるのは、ユーザーの「変更を閉じる」ではなく、書き手に関わらず行う (記録の書き手は `github`)。返信の下書きはどちらも書けるが、エージェントはユーザーが書いた返信の下書きを置き換えられない。許さない書き手から呼ばれたら、何も変えずに断る。
+根拠: 実装で書く (ADR 0101 の表、ADR 0108 の表、第 1 段階の design 10 章と第 2 段階の design 10 章の書き手のテスト)
+
+#### Scenario: エージェントが解決しようとする
+- **WHEN** CLI のユースケースの口から、書き手 `agent:cli` で `Resolve` を呼ぶ
+- **THEN** 「この操作はユーザーだけができます」で断り、スレッドの状態は変わらない
+
+#### Scenario: エージェントが送るものを選ぼうとする
+- **WHEN** 書き手 `agent:mcp:claude-code` で `PickReply` を呼ぶ
+- **THEN** 「この操作はユーザーだけができます」で断り、`picked` は変わらない
+
+### Requirement: ユーザーのコメントは渡すまで下書き
+yugao は、ユーザーが書いたコメントを下書き (`draft`) として保存し、エージェントに渡すまで、MCP と CLI の読み取り (スレッド・概要・待ち受けの結果) に出さない (MUST)。下書きは書いた本人だけが直せて消せる。ただ 1 つの下書きを消すと、そのスレッドも消える。
+根拠: 実装で書く (aggregates.md のスレッドの 5)
+
+#### Scenario: 書きかけの指摘はエージェントに見えない
+- **WHEN** ユーザーが TUI で行にコメントを書いて保存し、まだ渡していない状態で、エージェントが `list_threads` を呼ぶ
+- **THEN** そのスレッドもコメントも出力に含まれない
+
+### Requirement: エージェントに渡す
+yugao は、番がユーザーで、下書きか `needs_agent` のスレッドが 1 つ以上あるとき、ユーザーの「エージェントに渡す」で、下書きをすべて `sent_local` にし、渡す GitHub のスレッドのコメントをエージェントに見えるようにし、見た head を今の head にし、ラウンドを 1 つ進め、番をエージェントにすることを 1 つのトランザクションで行う (MUST)。`needs_agent` は、ローカルのスレッドでは開いていて最後の `sent_local` のコメントがユーザーのもの、GitHub のスレッドと会話のスレッドでは第 2 段階の design 4.2 の条件 (開いている・消えていない・渡さないでない・ユーザーが書いた返信の下書きも解決の選びもない・最後の書き手がユーザーか viewer 以外の bot でない人) を満たすもの。変更が `open` か、PR が開いている `published` のときに渡せる。
+根拠: 実装で書く (aggregates.md の変更の 4、第 2 段階の design 4.2・4.3)
+
+#### Scenario: 指摘をまとめて渡す
+- **WHEN** 下書きが 3 つある状態で、ユーザーが TUI で `s` を押して y で確かめる
+- **THEN** 3 つのコメントがラウンド 1 の `sent_local` になり、番がエージェントになり、エージェントの `wait_for_review` の結果にその 3 つのスレッドが `needs_agent: true` で含まれる
+
+#### Scenario: 渡すものがない
+- **WHEN** 下書きも `needs_agent` のスレッドもない状態 (未解決のスレッドの最後のコメントはどれもエージェントのもの) で、ユーザーが `s` を押す
+- **THEN** 「渡す指摘がありません」と出し、番もラウンドも変わらない
+
+#### Scenario: 取り込んだ指摘を渡す
+- **WHEN** PR を出した変更に、関係者の octocat の未解決の GitHub のスレッドが 2 つ取り込まれた状態で、ユーザーが `s` を押して y で確かめる
+- **THEN** 番がエージェントになり、`wait_for_review` の結果にその 2 つのスレッドが `needs_agent: true`・`origin: "github"` で含まれる
+
+#### Scenario: bot と外部の人の指摘は渡らない
+- **WHEN** bot のコメントだけの会話のスレッドと、`authorAssociation: NONE` の人のスレッドと、関係者のスレッドがある状態で `s` を押す
+- **THEN** 確かめに「外部の人の指摘 1 件と bot 1 件は渡しません」と出て、関係者のスレッドだけが渡る
+
+#### Scenario: 自分で答えると決めたスレッド
+- **WHEN** ユーザーが自分で返信の下書きを書いた GitHub のスレッドと、「送るときに解決」を選んだ GitHub のスレッドだけがある状態で、ユーザーが `s` を押す
+- **THEN** 「渡す指摘がありません」と出る
+
+### Requirement: レビューを頼む・取り戻す
+yugao は、番がエージェントのとき、エージェントの「レビューを頼む」で、head を読み直してからラウンドを閉じ、頼んだときの head とまとめの文を記録し、番をユーザーにする (MUST)。番がエージェントのとき、ユーザーは「取り戻す」で番をユーザーに戻せ、そのラウンドは取り戻したとして閉じる。
+根拠: 実装で書く (aggregates.md の変更の 4、ADR 0104)
+
+#### Scenario: 直し終えて頼む
+- **WHEN** エージェントが修正コミットを 2 つ積み、`request_review` に `message: "2 件直しました"` を付けて呼ぶ
+- **THEN** 番がユーザーになり、TUI の概要に「エージェントのまとめ (ラウンド 1): 2 件直しました」と出る
+
+#### Scenario: 番でないときに頼む
+- **WHEN** 番がユーザーの状態で、エージェントが `request_review` を呼ぶ
+- **THEN** 「いまはユーザーの番です」で断り、何も変えない
+
+### Requirement: スレッドの状態
+yugao は、スレッドの状態を `open`・`addressed` (対応済み)・`resolved` (解決) で持ち、エージェントは `open` を `addressed` にでき、ユーザーは `resolved` にする・`open` に戻すことができる (MUST)。ユーザーが `addressed` か `resolved` のスレッドに返信すると `open` に戻る。エージェントの返信は状態を変えない。`addressed` にするには、修正コミットの結び付けか返信が 1 つ以上要る。
+根拠: 実装で書く (aggregates.md のスレッドの 4・6)
+
+#### Scenario: 何もせずに対応済みにしようとする
+- **WHEN** エージェントが `commits` も `body` も付けずに `mark_addressed` を呼ぶ
+- **THEN** 「修正コミットか返信が要ります」で断り、状態は `open` のまま
+
+#### Scenario: 対応済みに納得しない
+- **WHEN** `addressed` のスレッドに、ユーザーが「まだ境界が違う」と返信して渡す
+- **THEN** スレッドは `open` に戻り、次の `wait_for_review` の結果に含まれる
+
+### Requirement: 行のスレッドの位置は差分の中の行に限る
+yugao は、行のスレッドの位置を `path`・`side` (`LEFT`・`RIGHT`)・`start_line`・`line`・`commit_oid` で持ち、作るときの head の差分の hunk の中の行だけを指せるようにする (MUST)。範囲は同じ hunk・同じ side の中に限り、`start_line` は `line` 以下。元の位置はあとから変えない。
+根拠: 実装で書く (ADR 0105、design.md 4 章)
+
+#### Scenario: 差分の外の行
+- **WHEN** エージェントが、変わっていないファイルの 10 行目に `add_comment` を呼ぶ
+- **THEN** 「差分の中の行だけにコメントできます」で断り、スレッドを作らない
+
+### Requirement: 位置の当て直しと outdated
+yugao は、head が変わったとき、行のスレッドの元の位置を新しい head に写して今の位置を書き、指していた範囲の行が変わった・消えた・今の差分の hunk の外に出たときは outdated にする (MUST)。範囲の外だけが変わったときは、ずらした行番号を今の位置にする。一度 outdated になったスレッドは、head が戻っても outdated のまま。
+根拠: 実装で書く (ADR 0105、`anchor.Map` の表のテスト)
+
+#### Scenario: 上に行を足すとずれて付き直る
+- **WHEN** 42 行目のスレッドがある状態で、エージェントが同じファイルの 10 行目に 3 行足すコミットを積み、レビューを頼む
+- **THEN** スレッドの今の位置は 45 行目になり、outdated にならない
+
+#### Scenario: 指していた行を書き換える
+- **WHEN** 42 行目のスレッドがある状態で、エージェントが 42 行目を書き換えるコミットを積む
+- **THEN** スレッドは outdated になり、TUI では元のコミットの差分で「outdated (元のコミット …)」と出る
+
+### Requirement: 修正コミットの結び付け
+yugao は、変更の範囲 (`base_oid..head_oid`) のコミットのメッセージの trailer `Yugao-Thread: <スレッドの id>` と、`mark_addressed` で渡した oid から、スレッドに修正コミットを結ぶ (MUST)。merge のコミット、範囲の外のコミット、形の合わない trailer の値、別の変更のスレッドの id は結ばず、警告に出す。履歴の書き換えで oid が変わったとき、trailer の結び付けは新しい oid に付け直し、明示の結び付けで範囲から消えたものは `lost` の印を付けて残す。
+根拠: 実装で書く (ADR 0102、aggregates.md のスレッドの 6)
+
+#### Scenario: trailer で結ぶ
+- **WHEN** エージェントが `Yugao-Thread: th_01J…` を書いたコミットを積み、レビューを頼む
+- **THEN** そのスレッドの修正コミットにそのコミットが `source: trailer` で出て、TUI の `F` でそのコミットだけの差分を見られる
+
+#### Scenario: rebase で oid が変わる
+- **WHEN** trailer で結んだコミットと明示で結んだコミットがある状態で、ブランチを rebase して oid を変える
+- **THEN** trailer のものは新しい oid に付き直り、明示のものは `lost: true` で残る
+
+### Requirement: 前回からの差分
+yugao は、直前に閉じたラウンドの見た head から今の head までの差分 (「前回から」) を出す (MUST)。見た head が今の head の履歴にないときは、その旨を出して全体の差分を出す。
+根拠: 実装で書く (aggregates.md のラウンドの 2、design.md 3.3)
+
+#### Scenario: 2 ラウンド目のレビュー
+- **WHEN** ラウンド 1 を渡したあと、エージェントが 2 コミット積んで頼み、ユーザーが差分の範囲を「前回から」にする
+- **THEN** その 2 コミットの変更だけが差分に出る
+
+### Requirement: 差分は手元の git から外部のコマンドを動かさずに作る
+yugao は、差分を手元の git の `diff` に `--no-ext-diff --no-textconv` を付けて作り、git を引数の配列で呼び (シェルを通さない)、`-` で始まる ref と `git check-ref-format` を通らない ref を断る (MUST)。差分の出力が 50 MiB を超えたら「差分が大きすぎます」で止める。
+根拠: 実装で書く (design.md 4 章)
+
+#### Scenario: リポジトリが外部の diff を設定している
+- **WHEN** `.gitattributes` と `.git/config` で外部の diff ドライバーを設定したリポジトリの変更の差分を開く
+- **THEN** 外部のコマンドは動かず、git の通常の差分が出る
+
+### Requirement: 大きさの上限
+yugao は、コメントの本文を 1〜65,536 バイト、題を 1 行の 256 字まで、説明を 65,000 バイトまで、1 つの変更のスレッドを 2,000 まで、1 つのスレッドのコメントを 500 までに限り、超えるものは保存せずに断る (MUST)。
+根拠: 実装で書く (design.md 8 章)
+
+#### Scenario: 長すぎる本文
+- **WHEN** エージェントが 65,537 バイトの本文で `reply` を呼ぶ
+- **THEN** 「本文が長すぎます (65,536 バイトまで)」で断り、コメントを作らない
+
+### Requirement: 変更を閉じる
+yugao は、ユーザーの「閉じる」で変更の状態を `closed` にし、閉じた変更のスレッドとコメントは残して編集できなくする (MUST)。終わっていない送り出しの操作がある変更は閉じない。閉じた変更と同じブランチで、新しい変更を始められる。
+根拠: 実装で書く (design.md 3.6)
+
+#### Scenario: やめた変更を閉じて始め直す
+- **WHEN** `feat/x` の開いた変更をユーザーが TUI の `X` で閉じ、エージェントが `feat/x` で `start_review` を呼ぶ
+- **THEN** 新しい変更ができ、閉じた変更は一覧の「閉じた」にスレッドごと残る
+
+### Requirement: 読み直し
+yugao は、変更の head と merge-base を、store のある共通ディレクトリの `refs/heads/<head>` と base の remote 追跡の ref から読み直し、読み始めたときの `head_oid` と同じであることを条件に書き込む (MUST)。条件が合わなければ読み直してやり直し、古い head で新しい head を上書きしない。
+根拠: 実装で書く (design.md 4 章)
+
+#### Scenario: 2 つの読み直しが重なる
+- **WHEN** head が A のときに読み直しを始め、書く前に head が B になって別の読み直しが B を書く
+- **THEN** 最初の読み直しは A を書かず、変更の `head_oid` は B のまま
+
+### Requirement: store の置き場所
+yugao は、レビューのデータを `git rev-parse --path-format=absolute --git-common-dir` の実体のパスの下の `yugao/yugao.db` に置き、`yugao/` と `yugao/backups/` を 0700、`yugao.db`・`-wal`・`-shm`・ロック・写しのファイルを 0600 で作る (MUST)。git を呼ぶときは `GIT_DIR`・`GIT_COMMON_DIR`・`GIT_WORK_TREE`・`GIT_NAMESPACE` などの環境変数を外す。同じリポジトリの worktree は同じ store を使い、submodule はそれ自身の共通ディレクトリの store を使う。
+根拠: 実装で書く (ADR 0106)
+
+#### Scenario: worktree で同じ store
+- **WHEN** ルートで `start_review` した変更があり、`.worktrees/feat-x` の中で `yugao review list --json` を実行する
+- **THEN** その変更が出る
+
+#### Scenario: エージェントの環境に GIT_DIR がある
+- **WHEN** 環境変数 `GIT_DIR` に別のリポジトリの `.git` を入れて、リポジトリ A のディレクトリで `yugao review list --json` を実行する
+- **THEN** リポジトリ A の store の変更が出て、別のリポジトリに `yugao/` はできない
+
+### Requirement: store を開く前の確かめ
+yugao は、store を開く前に、共通ディレクトリ・`yugao/`・`yugao.db` の種類 (シンボリックリンクでないこと)・持ち主 (今の利用者)・権限 (共通ディレクトリは `mode & 0022 == 0`、`yugao/` は `mode & 0077 == 0`) を確かめ、bare リポジトリ (worktree をつないだものを含む) かどうかを確かめ、合わなければ開かずに理由を出す (MUST)。開いたあとにもう一度確かめ、開く前と同じものでなければ閉じて断る。
+根拠: 実装で書く (ADR 0106)
+
+#### Scenario: 権限が広い
+- **WHEN** `.git/yugao` の権限が 0755 の状態で `yugao` を起動する
+- **THEN** 「`.git/yugao` の権限が広すぎます (0700 にしてください)」と出し、開かない
+
+#### Scenario: bare リポジトリ
+- **WHEN** bare リポジトリ (worktree をつないだものを含む) の中で `yugao` を起動する
+- **THEN** 「作業ツリーのあるリポジトリで使ってください」と出し、`yugao/` を作らない
+
+#### Scenario: submodule
+- **WHEN** submodule のディレクトリで `start_review` を呼ぶ
+- **THEN** 変更は `<親>/.git/modules/<名前>/yugao/yugao.db` にでき、親のリポジトリの store には出ない
+
+#### Scenario: store の置き場所がシンボリックリンク
+- **WHEN** `.git/yugao` が別のディレクトリへのシンボリックリンクの状態で `yugao` を起動する
+- **THEN** 「`.git/yugao` がシンボリックリンクなので開きません」と出し、リンク先に何も書かない
+
+### Requirement: 渡すスレッドの中の外部のコメント
+yugao は、渡す GitHub のスレッドの中でも、関係者でない人と bot のコメントをエージェントに見せず、viewer と関係者 (bot でない) のコメントだけを見せる (MUST)。ユーザーが「渡す」(`give`) を選んだスレッドだけ、すべてのコメントを見せる。
+根拠: 実装で書く (第 2 段階の design 4.3、#18)
+
+#### Scenario: 渡すスレッドの中の外部の人と bot のコメントは見せない
+- **WHEN** 関係者の octocat が始めたスレッドに、bot と `authorAssociation: NONE` の人がコメントを足した状態で、ユーザーが `s` で渡す
+- **THEN** エージェントの出力のそのスレッドには octocat のコメントだけが出て、bot と外部の人のコメントは出ない。ユーザーがそのスレッドを `n` で「渡す」にしてから渡すと、すべて出る
+
+### Requirement: PR を出したあとの往復
+yugao は、PR が開いている `published` の変更で、ローカルのコメントと返信・渡す・取り戻す・レビューを頼む・対応済みにする・返信の下書き・渡さないの選びを使えるようにする (MUST)。説明を直す (`UpdateDescription`) は断り、GitHub のスレッドの解決と開き直しはローカルではせず、送り出しで解決する。変更を閉じるのは、PR が閉じているときだけ。`closed` の変更では、第 1 段階のとおりどれも断る。
+根拠: 実装で書く (第 2 段階の design 4.1)
+
+#### Scenario: PR を出したあとに対応済みにする
+- **WHEN** 番がエージェントの `published` の変更で、エージェントが GitHub のスレッドに修正コミットを付けて `mark_addressed` を呼ぶ
+- **THEN** スレッドが `addressed` になり、修正コミットが結ばれる
+
+#### Scenario: PR を出したあとに説明を直す
+- **WHEN** `published` の変更で、エージェントが `update_description` を呼ぶ
+- **THEN** 「PR を出したあとは説明を直せません」で断る
+
+### Requirement: 渡さない
+yugao は、GitHub のスレッドと会話のスレッドに「渡さない」の選び (`auto`・`hold`・`give`) を持ち、`auto` では viewer 以外のコメントがどれも関係者でない人か bot のもののときに渡さず、`hold` は渡さず、`give` は渡す (MUST)。選びを変えられるのは `user:tui` だけで、取り込みで viewer 以外の新しいコメントが入ったら `hold` を `auto` に戻す。
+根拠: 実装で書く (第 2 段階の design 4.2)
+
+#### Scenario: 対応しないと決めた会話
+- **WHEN** 会話のスレッドで `n` を押して「渡さない」にする
+- **THEN** そのスレッドは未対応に数えられず、渡しても含まれない
+
+#### Scenario: 新しい指摘で戻る
+- **WHEN** 「渡さない」にした GitHub のスレッドに、octocat が新しいコメントを付けてから取り込む
+- **THEN** 選びが `auto` に戻り、未対応に数えられる
+
+### Requirement: GitHub への返信の下書き
+yugao は、GitHub のスレッドと会話のスレッドに、送っていない返信の下書きを 1 つだけ持たせ、`DraftReply` でなければ作り、あれば本文を置き換える (MUST)。本文は 1〜65,000 バイトにする。エージェントが書くと、`open` のスレッドを `addressed` にし、`picked` と「送るときに解決」を外す。ユーザーが書き直したときは外さない。返信できない (GitHub で返信が許されていない・消えた) スレッド、ローカルのスレッド、エージェントに渡していないスレッド (エージェントが書くとき) には作れない。下書きを送る操作が送れていない (`pending`・`sending`・照合待ち) 間は、直すことも消すこともできない。
+根拠: 実装で書く (第 2 段階の design 4.4)
+
+#### Scenario: エージェントが返信を下書きする
+- **WHEN** エージェントが、渡された `open` の GitHub のスレッドに `draft_reply` で「直しました」を書く
+- **THEN** 返信の下書きができ、スレッドは `addressed` になり、偽の GitHub には何も届かない
+
+#### Scenario: ユーザーが書いた下書きは置き換えない
+- **WHEN** ユーザーが TUI で書き直した返信の下書きに、エージェントが `draft_reply` を呼ぶ
+- **THEN** 「ユーザーが書いた返信の下書きがあります」で断り、本文は変わらない
+
+#### Scenario: 選んだあとにエージェントが書き換えた
+- **WHEN** ユーザーが `a` で送るに入れ `x` で解決も選んだ返信の下書きを、エージェントが `draft_reply` で書き換える
+- **THEN** `picked` と「送るときに解決」が両方外れる
+
+#### Scenario: ユーザーが直しても選びは残る
+- **WHEN** ユーザーが送るに入れた返信の下書きを、対応の画面の `e` で直して保存する
+- **THEN** `picked` は外れない
+
+#### Scenario: 送っている途中
+- **WHEN** 返信の操作が照合待ち (`pending` と `verify`) の間に、エージェントがその下書きに `draft_reply` を呼ぶ
+- **THEN** 「送っている途中です」で断り、本文は変わらない
+
+#### Scenario: ローカルのスレッドには作れない
+- **WHEN** エージェントが `origin = local` のスレッドに `draft_reply` を呼ぶ
+- **THEN** 「GitHub のスレッドではありません」で断る

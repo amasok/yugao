@@ -26,6 +26,45 @@ func (r *Review) StartReview(ctx context.Context, by actor.Actor, in StartInput)
 	if err := actor.Check(by, actor.OpStartReview); err != nil {
 		return review.Change{}, err
 	}
+	c, meta, err := r.prepareStart(ctx, by, in)
+	if err != nil {
+		return review.Change{}, err
+	}
+	err = r.store.Update(ctx, func(tx Tx) error { return insertStart(tx, c, meta) })
+	return c, err
+}
+
+// prepareStart checks in and reads git for a new change by by (outside any transaction):
+// the change to insert, and the repository's row to write if there is none yet.
+func (d *deps) prepareStart(ctx context.Context, by actor.Actor, in StartInput) (review.Change, review.RepoMeta, error) {
+	c, err := d.newChange(ctx, by, in)
+	if err != nil {
+		return c, review.RepoMeta{}, err
+	}
+	remote, err := d.remote(ctx)
+	if err != nil {
+		return c, review.RepoMeta{}, err
+	}
+	owner, name := d.git.Identity(ctx, remote)
+	return c, review.RepoMeta{Owner: owner, Name: name, Remote: remote, UpdatedAt: c.CreatedAt}, nil
+}
+
+// insertStart inserts c (and m when the repository has no row yet), refusing a second
+// live change of its head branch.
+func insertStart(tx Tx, c review.Change, m review.RepoMeta) error {
+	if live, ok, err := tx.LiveChangeByHead(c.HeadBranch); err != nil {
+		return err
+	} else if ok {
+		return &ExistsError{ID: live.ID}
+	}
+	if err := tx.InitRepoMeta(m); err != nil {
+		return err
+	}
+	return tx.InsertChange(c)
+}
+
+// newChange checks in and reads git for the new change.
+func (r *deps) newChange(ctx context.Context, by actor.Actor, in StartInput) (review.Change, error) {
 	if err := review.ValidateTitle(in.Title); err != nil {
 		return review.Change{}, inputErr("title", err)
 	}
@@ -67,29 +106,16 @@ func (r *Review) StartReview(ctx context.Context, by actor.Actor, in StartInput)
 	if baseOID == headOID {
 		return review.Change{}, inputErr("head", review.ErrNoCommits)
 	}
-	owner, name := r.git.Identity(ctx, remote)
 	id, err := r.newID(review.PrefixChange)
 	if err != nil {
 		return review.Change{}, err
 	}
 	now := r.now()
-	c := review.Change{
+	return review.Change{
 		ID: id, Role: review.RoleMine, BaseBranch: base, HeadBranch: head, StartOID: headOID, BaseOID: baseOID,
 		HeadOID: headOID, Turn: review.TurnUser, State: review.StateOpen, Title: in.Title, Body: in.Body,
 		CreatedBy: by, CreatedAt: now, UpdatedAt: now,
-	}
-	err = r.store.Update(ctx, func(tx Tx) error {
-		if live, ok, err := tx.LiveChangeByHead(head); err != nil {
-			return err
-		} else if ok {
-			return &ExistsError{ID: live.ID}
-		}
-		if err := tx.InitRepoMeta(review.RepoMeta{Owner: owner, Name: name, Remote: remote, UpdatedAt: now}); err != nil {
-			return err
-		}
-		return tx.InsertChange(c)
-	})
-	return c, err
+	}, nil
 }
 
 // remote is the remote recorded in the store, or (before the first review) the one git
@@ -172,12 +198,11 @@ func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput
 	var c review.Change
 	if err := r.store.View(ctx, func(tx Tx) error {
 		var err error
-		c, err = tx.Change(id)
-		return err
+		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		return checkLocal(tx, c)
 	}); err != nil {
-		return review.Thread{}, err
-	}
-	if err := c.CheckWritable(); err != nil {
 		return review.Thread{}, err
 	}
 	if a != nil && in.HeadOID != "" && in.HeadOID != c.HeadOID {
@@ -218,7 +243,7 @@ func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput
 		if err != nil {
 			return err
 		}
-		if err := cur.CheckWritable(); err != nil {
+		if err := checkLocal(tx, cur); err != nil {
 			return err
 		}
 		if a != nil && (cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID) {
@@ -270,7 +295,7 @@ func (r *Review) Reply(ctx context.Context, by actor.Actor, threadRef, body stri
 		if !anyVisible(comments, by) {
 			return inputErr("thread", ErrThreadNotFound)
 		}
-		if err := c.CheckWritable(); err != nil {
+		if err := checkLocal(tx, c); err != nil {
 			return err
 		}
 		if len(comments) >= review.MaxCommentsPerThread {
@@ -330,7 +355,30 @@ func draftOf(tx Tx, by actor.Actor, ref string) (review.Comment, error) {
 	if err != nil {
 		return cm, err
 	}
-	return cm, c.CheckWritable()
+	return cm, checkLocal(tx, c)
+}
+
+// prStateOf is the state of the published change's pull request as the last sync read it
+// ("" before the first sync, and for a change not published).
+func prStateOf(tx Tx, c review.Change) (string, error) {
+	if c.State != review.StatePublished {
+		return "", nil
+	}
+	s, ok, err := tx.PRSnapshot(c.ID)
+	if err != nil || !ok {
+		return "", err
+	}
+	return s.State, nil
+}
+
+// checkLocal is nil when the change's local round trip may go on: open, or published with
+// its pull request open (design.md 4.1).
+func checkLocal(tx Tx, c review.Change) error {
+	st, err := prStateOf(tx, c)
+	if err != nil {
+		return err
+	}
+	return c.CheckLocal(st)
 }
 
 // EditDraft sets the body of a draft of by's.
@@ -380,7 +428,10 @@ func (r *Review) DeleteDraft(ctx context.Context, by actor.Actor, commentRef str
 }
 
 // HandOff hands the user's drafts to the agent and passes the turn (spec: エージェントに
-// 渡す), all in one transaction. A thread that gets a reply of the user's opens again.
+// 渡す), all in one transaction. A thread that gets a reply of the user's opens again. The
+// GitHub threads handed (those that need the agent once the drafts are sent, and those the
+// user asked the agent about) show their GitHub comments to the agent from now on
+// (design.md 4.3): those that come in later stay hidden until the next hand-off.
 func (r *Review) HandOff(ctx context.Context, by actor.Actor, changeRef string) (review.Round, error) {
 	if err := actor.Check(by, actor.OpHandOff); err != nil {
 		return review.Round{}, err
@@ -395,26 +446,21 @@ func (r *Review) HandOff(ctx context.Context, by actor.Actor, changeRef string) 
 		if err != nil {
 			return err
 		}
-		ths, err := tx.Threads(id)
-		if err != nil {
+		if err := checkLocal(tx, c); err != nil {
 			return err
 		}
-		comments, err := tx.CommentsOfChange(id)
+		v, err := loadView(tx, c)
 		if err != nil {
 			return err
-		}
-		byThread := map[string][]review.Comment{}
-		for _, cm := range comments {
-			byThread[cm.ThreadID] = append(byThread[cm.ThreadID], cm)
 		}
 		hasWork := false
-		for _, th := range ths {
-			for _, cm := range byThread[th.ID] {
+		for _, th := range v.threads {
+			for _, cm := range v.comments[th.ID] {
 				if cm.State == review.Draft && cm.Author.IsUser() {
 					hasWork = true
 				}
 			}
-			if review.NeedsAgent(th, byThread[th.ID]) {
+			if review.NeedsAgent(th, v.comments[th.ID], v.side(th.ID)) {
 				hasWork = true
 			}
 		}
@@ -422,9 +468,10 @@ func (r *Review) HandOff(ctx context.Context, by actor.Actor, changeRef string) 
 		if round, err = c.HandOff(hasWork, now); err != nil {
 			return err
 		}
-		for _, th := range ths {
+		for _, th := range v.threads {
 			sent := false
-			for _, cm := range byThread[th.ID] {
+			cms := v.comments[th.ID]
+			for i, cm := range cms {
 				if cm.State != review.Draft || !cm.Author.IsUser() {
 					continue
 				}
@@ -432,10 +479,22 @@ func (r *Review) HandOff(ctx context.Context, by actor.Actor, changeRef string) 
 				if err := tx.UpdateComment(cm); err != nil {
 					return err
 				}
+				cms[i] = cm
 				sent = true
 			}
 			if sent && th.ReopenForUserReply(now) {
 				if err := tx.UpdateThread(th); err != nil {
+					return err
+				}
+			}
+			// A GitHub thread's comments go to the agent only when it is not held back (by
+			// the user's n, or for having only bots' and outsiders' comments): a local
+			// question on a held thread hands the question alone (design.md 4.2, 4.3).
+			side := v.side(th.ID)
+			// Within a handed thread, a comment of a bot or of someone who is not the
+			// repository's goes only when the user gave the thread explicitly (#18).
+			if th.IsGitHub() && !review.Held(th, cms, side.Viewer) && (sent || review.NeedsAgent(th, cms, side)) {
+				if err := tx.ShowGitHubComments(th.ID, review.HandedComments(th, cms, side.Viewer)); err != nil {
 					return err
 				}
 			}
@@ -500,7 +559,7 @@ func (r *Review) RequestReview(ctx context.Context, by actor.Actor, changeRef, m
 		if err != nil {
 			return err
 		}
-		if err := c.CheckWritable(); err != nil {
+		if err := checkLocal(tx, c); err != nil {
 			return err
 		}
 		if c.Turn != review.TurnAgent {
@@ -549,7 +608,7 @@ func (r *Review) threadOp(ctx context.Context, threadRef string, fn func(*review
 		if th, c, err = loadThread(tx, threadRef); err != nil {
 			return err
 		}
-		if err := c.CheckWritable(); err != nil {
+		if err := checkLocal(tx, c); err != nil {
 			return err
 		}
 		if err := fn(&th); err != nil {
@@ -601,9 +660,27 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 		if s.unfinished() {
 			return ErrUnfinished
 		}
+		// A published change only when its pull request is not open on GitHub, or its link
+		// does not check out (design.md 4.1).
+		st, err := prStateOf(tx, c)
+		if err != nil {
+			return err
+		}
+		m, _, err := tx.RepoMeta()
+		if err != nil {
+			return err
+		}
+		linkOK := c.PRLinkSig != ""
+		if r.verify != nil {
+			linkOK = linkVerified(r.verify, c, m)
+		}
+		if err := c.CheckClosable(st, linkOK); err != nil {
+			return err
+		}
 		if err := c.Close(r.now()); err != nil {
 			return err
 		}
+		c.ClosedBy = string(by)
 		return tx.UpdateChange(c)
 	})
 }

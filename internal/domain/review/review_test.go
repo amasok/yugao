@@ -108,15 +108,15 @@ func TestComments(t *testing.T) {
 		t.Errorf("edit a sent comment = %v", err)
 	}
 	th := Thread{State: ThreadOpen}
-	if NeedsAgent(th, []Comment{user}) {
+	if NeedsAgent(th, []Comment{user}, GHSide{}) {
 		t.Error("a draft makes the thread need the agent")
 	}
 	user.Send(1, t0)
-	if !NeedsAgent(th, []Comment{agent, user}) || NeedsAgent(th, []Comment{user, agent}) {
+	if !NeedsAgent(th, []Comment{agent, user}, GHSide{}) || NeedsAgent(th, []Comment{user, agent}, GHSide{}) {
 		t.Error("NeedsAgent by the last sent comment")
 	}
 	th.State = ThreadAddressed
-	if NeedsAgent(th, []Comment{agent, user}) {
+	if NeedsAgent(th, []Comment{agent, user}, GHSide{}) {
 		t.Error("an addressed thread needs the agent")
 	}
 }

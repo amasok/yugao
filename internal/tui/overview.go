@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -30,15 +31,51 @@ func (m *Model) turnText(it readmodel.BoardItem) string {
 func (m *Model) overviewKeys() string {
 	ov := m.ov
 	if ov != nil && ov.State == "published" {
-		return "d 差分  t スレッド一覧  o PR をブラウザで開く  j/k スクロール  q 戻る"
+		s := "j/k 選ぶ  enter 開く  n 渡さない  g 取り込む"
+		switch {
+		case m.prClosed():
+		case ov.Turn == "agent":
+			s += "  T 取り戻す"
+		default:
+			s += "  s 渡す"
+			if m.opt.Publish != nil {
+				switch {
+				case m.stuck() && m.merging():
+					s += "  M 承認し直す  r もう一度  x 捨てる"
+				case m.stuck():
+					s += "  S 承認し直す  r もう一度  x 捨てる"
+				case !m.unfinishedOutbox():
+					s += "  S 返信を送る  M merge"
+				}
+			}
+		}
+		if m.paste[ov.ID] != "" {
+			s += "  c 貼る 1 行を写す"
+		}
+		s += "  d 差分  t スレッド一覧"
+		if m.opt.FastForward != nil {
+			s += "  F 早送り"
+		}
+		s += "  o PR を開く"
+		if ov.GH != nil && ov.GH.LinkUnverified {
+			s += "  L 結び直す"
+		}
+		if m.prClosed() || (ov.GH != nil && ov.GH.LinkUnverified) {
+			s += "  X 閉じる"
+		}
+		return s + "  q 戻る"
 	}
 	if ov == nil || ov.State != "open" {
 		return "d 差分  t スレッド一覧  m 整形 / 生  j/k スクロール  q 戻る"
 	}
-	if ov.Turn == "agent" {
-		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
+	link := ""
+	if m.opt.Sync != nil {
+		link = "  L PR を結ぶ"
 	}
-	s := "d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す"
+	if ov.Turn == "agent" {
+		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す" + link + "  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
+	}
+	s := "d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す" + link
 	if ov.Drafts > 0 {
 		s += " (下書き " + itoa(ov.Drafts) + ")"
 	}
@@ -124,6 +161,13 @@ func (m *Model) overviewLines(w int) []string {
 	ov := m.ov
 	var body []string
 	body = append(body, spread(" "+ov.Title, whoMade(ov.BoardItem), w-1))
+	published := ov.State == "published"
+	if published {
+		if ov.PRURL != "" {
+			body = append(body, cut("   ⟨"+ov.PRURL+"⟩", w))
+		}
+		body = append(body, m.ghLines(w)...)
+	}
 	raw := m.rawMD(scrOverview)
 	if ov.Body != "" {
 		lines := m.mdLines(ov.Body, "   ", w, raw)
@@ -185,6 +229,9 @@ func (m *Model) overviewLines(w int) []string {
 	// Counted as the CLI counts them (review show): an addressed thread is not unresolved.
 	unresolved, addressed := 0, 0
 	for _, th := range ov.Threads {
+		if th.IsGitHub() {
+			continue // in the GitHub part
+		}
 		switch {
 		case onlyDrafts(th):
 		case th.State == "open":
@@ -199,7 +246,15 @@ func (m *Model) overviewLines(w int) []string {
 	if addressed > 0 {
 		ttitle += "・対応済み " + itoa(addressed)
 	}
-	ttitle += " / 全 " + itoa(len(ov.Threads)) + ")"
+	ttitle += " / 全 " + itoa(len(threads)) + ")"
+	if published {
+		// The threads are listed above, GitHub's and the local ones apart.
+		body = append(body, rule(ftitle, w))
+		for _, f := range files {
+			body = append(body, cut(f, w))
+		}
+		return body
+	}
 	if w >= 100 {
 		lw := w / 2
 		body = append(body, rule(ftitle, lw)+stDim.Render("┬")+rule(ttitle, w-lw-1))
@@ -237,9 +292,21 @@ func (m *Model) renderOverview() string {
 	if ov.Repo != "" {
 		head += " (" + ov.Repo + ")"
 	}
+	if ov.PR != nil && ov.PR.ViewerLogin != "" {
+		head += "  @" + ov.PR.ViewerLogin
+	}
 	header := spread(head, m.turnText(ov.BoardItem), w-1)
 	lines := m.overviewLines(w)
 	room := m.room(keys)
+	// The selected thread stays on the screen.
+	if l := m.gh.selLine; ov.State == "published" && l >= 0 && m.gh.selMoved {
+		m.gh.selMoved = false
+		if l < m.ovOff {
+			m.ovOff = l
+		} else if l >= m.ovOff+room {
+			m.ovOff = l - room + 1
+		}
+	}
 	m.ovOff = max(min(m.ovOff, len(lines)-room), 0)
 	return m.frame(header, lines[m.ovOff:], keys)
 }
@@ -249,6 +316,13 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	case "q", "esc":
 		m.pop()
 		return nil
+	}
+	if m.ov != nil {
+		if cmd, ok := m.ghOverviewKey(s); ok {
+			return cmd
+		}
+	}
+	switch s {
 	case "j", "down":
 		m.ovOff++
 		return nil
@@ -266,6 +340,9 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	if cmd, ok := m.publishOverviewKey(s); ok {
 		return cmd
 	}
+	if cmd, ok := m.ffOverviewKey(s); ok {
+		return cmd
+	}
 	switch s {
 	case "d":
 		m.push(scrDiff)
@@ -278,7 +355,7 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	case "s":
 		return m.askHandOff()
 	case "T":
-		if ov.State != "open" || ov.Turn != "agent" {
+		if !m.localWritable() || ov.Turn != "agent" {
 			m.setStatus("番がエージェントのときだけ取り戻せます")
 			return nil
 		}
@@ -305,14 +382,45 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 // handedOff is the status after a hand-off; the agent's request clears it.
 const handedOff = "エージェントに渡しました"
 
-// askHandOff asks before handing the drafts to the agent (design.md 3.6).
+// localWritable reports whether the open change takes the local exchange: open, or
+// published with its pull request not closed (design.md 4.1).
+func (m *Model) localWritable() bool {
+	return m.ov != nil && (m.ov.State == "open" || (m.ov.State == "published" && !m.prClosed()))
+}
+
+// pasteLine is what the user pastes to a new agent session after handing a published
+// change (design.md 4.6).
+func pasteLine(ov *readmodel.Overview) string {
+	return "yugao の変更 " + ov.Head + " (" + ov.ID + ") の指摘を `wait_for_review` (`change: \"" + ov.Head +
+		"\"`) で受け取って対応して"
+}
+
+// askHandOff asks before handing the drafts and the threads that wait for the agent
+// (design.md 3.6); for a published change, it lists the GitHub threads not handed too.
 func (m *Model) askHandOff() tea.Cmd {
 	ov := m.ov
-	if ov.State != "open" || ov.Turn != "user" {
+	if !m.localWritable() || ov.Turn != "user" {
 		m.setStatus("あなたの番のときだけ渡せます")
 		return nil
 	}
-	if ov.Drafts == 0 && ov.NeedsAgent == 0 {
+	ghNeeds, outsiders, bots, own := 0, 0, 0, 0
+	if ov.State == "published" {
+		for _, th := range m.ghThreads() {
+			g := th.GitHub
+			switch {
+			case th.NeedsAgent:
+				ghNeeds++
+			case g == nil || th.State != "open" || g.Gone || !g.Held || g.Hold == string(review.HoldHold):
+			case g.HoldReason == "bot":
+				bots++
+			case g.HoldReason == "outsider":
+				outsiders++
+			case g.HoldReason == "own":
+				own++
+			}
+		}
+	}
+	if ov.Drafts == 0 && ov.NeedsAgent == 0 && ghNeeds == 0 {
 		m.setStatus("渡すものがありません (下書きか、エージェントの返事を待つスレッドが要ります)")
 		return nil
 	}
@@ -323,12 +431,37 @@ func (m *Model) askHandOff() tea.Cmd {
 	if ov.NeedsAgent > 0 {
 		parts = append(parts, "エージェントの返事を待つスレッド "+itoa(ov.NeedsAgent)+" 件")
 	}
-	id := ov.ID
-	m.ask(strings.Join(parts, "と、")+"を渡します。よろしいですか (y/N)", func() tea.Cmd {
+	if ghNeeds > 0 {
+		parts = append(parts, "GitHub の指摘 "+itoa(ghNeeds)+" 件")
+	}
+	text := strings.Join(parts, "と、") + "を渡します"
+	var kept []string
+	if outsiders > 0 {
+		kept = append(kept, "外部の人 "+itoa(outsiders)+" 件")
+	}
+	if bots > 0 {
+		kept = append(kept, "bot "+itoa(bots)+" 件")
+	}
+	if own > 0 {
+		kept = append(kept, "ほかの人のコメントがないもの "+itoa(own)+" 件")
+	}
+	if len(kept) > 0 {
+		text += " (渡さない: " + strings.Join(kept, "・") + "。渡すならスレッドで n)"
+	}
+	id, published := ov.ID, ov.State == "published"
+	line := pasteLine(ov)
+	m.ask(text+"。よろしいですか (y/N)", func() tea.Cmd {
 		return m.write(handedOff, func(ctx context.Context) error {
 			_, err := m.opt.Review.HandOff(ctx, me, id)
 			return err
-		}, nil)
+		}, func(m *Model) {
+			if published {
+				if m.paste == nil {
+					m.paste = map[string]string{}
+				}
+				m.paste[id] = line
+			}
+		})
 	})
 	return nil
 }

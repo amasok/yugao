@@ -1,0 +1,84 @@
+package approvalkey
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// The link's signature is made with a key derived from the approvals' key: it checks with
+// the verifier, it is not an approval's signature, and the verifier makes no key
+// (openspec/changes/archive/2026-12-04-review-response design.md 2.5).
+func TestLinkSignature(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	v := NewLinkVerifier(New(path))
+	if _, err := v.VerifyLink([]byte("m"), "x"); !errors.Is(err, ErrNoKey) {
+		t.Fatalf("no key: %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the verifier made a key")
+	}
+	k := New(path)
+	sig, err := k.SignLink([]byte("link"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := NewLinkVerifier(New(path)).VerifyLink([]byte("link"), sig); err != nil || !ok {
+		t.Errorf("verify = %v, %v", ok, err)
+	}
+	if ok, _ := k.VerifyLink([]byte("other"), sig); ok {
+		t.Error("another message verified")
+	}
+	approval, err := k.Sign([]byte("link"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if approval == sig {
+		t.Error("the link's signature is the approval's")
+	}
+	if ok, _ := k.Verify([]byte("link"), sig); ok {
+		t.Error("a link's signature passed as an approval")
+	}
+	if ok, _ := k.VerifyLink([]byte("link"), approval); ok {
+		t.Error("an approval's signature passed as a link's")
+	}
+}
+
+// The agents' syncs: 30 an hour, counted in a file, times ahead of now counted as now.
+func TestAgentSyncs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state", AgentSyncFile)
+	a := NewAgentSyncs(path)
+	for i := range AgentSyncsPerHour {
+		if err := a.Take(); err != nil {
+			t.Fatalf("sync %d: %v", i+1, err)
+		}
+	}
+	var lim *ErrAgentSyncLimit
+	if err := NewAgentSyncs(path).Take(); !errors.As(err, &lim) || lim.RetryAfter <= 0 || lim.RetryAfter > time.Hour {
+		t.Fatalf("31st: %v", err)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("file = %v, %v", fi, err)
+	}
+	// Times far ahead (written to stop the agents for ever) count as now: an hour later
+	// they are gone.
+	ahead := make([]time.Time, AgentSyncsPerHour)
+	for i := range ahead {
+		ahead[i] = time.Now().Add(1000 * time.Hour)
+	}
+	b, _ := json.Marshal(map[string]any{"times": ahead})
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewAgentSyncs(path).Take(); !errors.As(err, &lim) {
+		t.Fatalf("30 times ahead: %v", err)
+	}
+	a = NewAgentSyncs(path)
+	a.now = func() time.Time { return time.Now().Add(61 * time.Minute) }
+	if err := a.Take(); err != nil {
+		t.Errorf("an hour later: %v", err)
+	}
+}

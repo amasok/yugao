@@ -9,6 +9,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
@@ -23,8 +25,12 @@ import (
 type Services struct {
 	Review  *app.Review
 	Query   *app.Query
-	Publish *app.Publish
-	store   *store.Store
+	Publish *app.Publish // nil for the MCP server
+	Sync    *app.Sync
+	// FastForward takes in the commits only GitHub's branch has (design.md 5.7; nil for
+	// the MCP server).
+	FastForward *app.FastForward
+	store       *store.Store
 }
 
 // Close closes the store.
@@ -35,6 +41,20 @@ type Option func(*options)
 
 type options struct {
 	client func(ctx context.Context) (*github.Client, error)
+	agent  bool
+	links  app.PRLinks
+	sender []ghsync.Option
+}
+
+// WithWriteGap keeps GitHub's writes d apart instead of a second (the tests).
+func WithWriteGap(d time.Duration) Option {
+	return func(o *options) { o.sender = append(o.sender, ghsync.WithWriteGap(d)) }
+}
+
+// WithPRLinks makes the fast-forward read the changes' PR links from links instead of the
+// signed links of the store (the tests).
+func WithPRLinks(links app.PRLinks) Option {
+	return func(o *options) { o.links = links }
 }
 
 // WithGitHubClient makes the GitHub client with newClient instead of `gh auth token` and
@@ -71,10 +91,115 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		st.Close()
 		return nil, err
 	}
-	key := keyAdapter{approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName), top, repo.CommonDir())}
+	ak := approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName), top, repo.CommonDir())
+	var iopts []ghsync.ImporterOption
+	if o.client != nil {
+		iopts = append(iopts, ghsync.ImportWith(o.client))
+	}
+	reader := ghsync.NewImporter(iopts...)
+	s := &Services{Review: rv, Query: q, store: st}
+	if o.agent {
+		// The MCP server: no publishing, and only the check of a link's signature — the
+		// key that signs approvals is never loaded (design.md 2.5). The agents' syncs are
+		// counted outside the repository, for all repositories and processes (2.1).
+		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(xdg.StateDir(), approvalkey.AgentSyncFile), top,
+			repo.CommonDir())}
+		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
+		q.WithLinkVerifier(verify)
+		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count)
+		return s, nil
+	}
+	key := keyAdapter{ak}
+	// The list is read again every time the store changes: the links' checks are kept,
+	// not read from approval.key each time (#16).
+	checked := &verifiedLinks{v: key, seen: map[string]bool{}}
+	q.WithLinkVerifier(checked)
+	rv.WithLinkVerifier(checked)
 	home, _ := os.UserHomeDir()
-	pub := app.NewPublish(sa, repo, app.SystemClock{}, ghsync.New(repo, sopts...), sa, key).WithHome(home)
-	return &Services{Review: rv, Query: q, Publish: pub, store: st}, nil
+	sender := ghsync.New(repo, append(sopts, o.sender...)...)
+	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key)
+	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync)
+	// The fast-forward reads the link only when its signature checks out (design.md 2.5).
+	var links app.PRLinks = s.Sync
+	if o.links != nil {
+		links = o.links
+	}
+	s.FastForward = app.NewFastForward(sa, repo, repo, app.SystemClock{}, sender, links, sa, home)
+	return s, nil
+}
+
+// OpenMCP is Open for the MCP server (an agent's entry point): Publish is nil, and Sync
+// checks links without the key that signs and counts the agents' syncs.
+func OpenMCP(ctx context.Context, dir string, opts ...Option) (*Services, error) {
+	return Open(ctx, dir, append(opts, func(o *options) { o.agent = true })...)
+}
+
+// SignLink and VerifyLink make the key an app.LinkSigner.
+func (a keyAdapter) SignLink(msg []byte) (string, error) { return a.k.SignLink(msg) }
+
+func (a keyAdapter) VerifyLink(msg []byte, sig string) (bool, error) {
+	ok, err := a.k.VerifyLink(msg, sig)
+	if errors.Is(err, approvalkey.ErrNoKey) {
+		return false, nil
+	}
+	return ok, err
+}
+
+// verifiedLinks keeps what v answered for each signed link. The key it checks with does
+// not change while the TUI runs (approval.key is made once and never written again), so a
+// link's answer stays; a link the store changes is another message. Nothing is kept when v
+// fails, or when there is no key yet (it may be made later).
+type verifiedLinks struct {
+	v    app.LinkVerifier
+	mu   sync.Mutex
+	seen map[string]bool
+}
+
+func (c *verifiedLinks) VerifyLink(msg []byte, sig string) (bool, error) {
+	k := sig + "\x00" + string(msg)
+	c.mu.Lock()
+	ok, hit := c.seen[k]
+	c.mu.Unlock()
+	if hit {
+		return ok, nil
+	}
+	ok, err := c.v.VerifyLink(msg, sig)
+	if err != nil || !ok {
+		return ok, err
+	}
+	c.mu.Lock()
+	if len(c.seen) >= maxVerifiedLinks {
+		clear(c.seen)
+	}
+	c.seen[k] = true
+	c.mu.Unlock()
+	return true, nil
+}
+
+// maxVerifiedLinks bounds what verifiedLinks keeps.
+const maxVerifiedLinks = 4096
+
+// linkVerifier makes approvalkey.LinkVerifier an app.LinkVerifier.
+type linkVerifier struct{ v *approvalkey.LinkVerifier }
+
+func (a linkVerifier) VerifyLink(msg []byte, sig string) (bool, error) {
+	ok, err := a.v.VerifyLink(msg, sig)
+	if errors.Is(err, approvalkey.ErrNoKey) {
+		return false, app.ErrNoKey
+	}
+	return ok, err
+}
+
+// agentCounter makes the agents' count an app.AgentSyncCounter.
+type agentCounter struct{ c *approvalkey.AgentSyncs }
+
+func (a agentCounter) Take() error {
+	err := a.c.Take()
+	var lim *approvalkey.ErrAgentSyncLimit
+	if errors.As(err, &lim) {
+		return &app.AgentLimitError{Message: lim.Error(), RetryAfter: lim.RetryAfter}
+	}
+	return err
 }
 
 // keyAdapter makes the approval key an app.Signer: no key yet is no valid signature.
@@ -102,9 +227,14 @@ var (
 	_ app.Git           = (*gitrepo.Repo)(nil)
 	_ app.PublishGit    = (*gitrepo.Repo)(nil)
 	_ app.Remote        = (*ghsync.Sender)(nil)
+	_ app.FFGit         = (*gitrepo.Repo)(nil)
+	_ app.FFRemote      = (*ghsync.Sender)(nil)
 	_ app.DataVersioner = storeAdapter{}
 	_ app.SendLock      = storeAdapter{}
 	_ app.Signer        = keyAdapter{}
+	_ app.LinkSigner    = keyAdapter{}
+	_ app.LinkVerifier  = linkVerifier{}
+	_ app.PRReader      = (*ghsync.Importer)(nil)
 )
 
 func (a storeAdapter) Update(ctx context.Context, fn func(app.Tx) error) error {

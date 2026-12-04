@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/github"
@@ -49,7 +50,7 @@ func newPubFixture(t *testing.T) *pubFixture {
 	f.pulls = f.fake.ServePulls("octo", "hello")
 	f.fixture = openFixture(t, r)
 	// The TUI's services, with the fake GitHub.
-	s, err := wire.Open(context.Background(), r.Dir, wire.WithGitHubClient(f.client))
+	s, err := wire.Open(context.Background(), r.Dir, wire.WithGitHubClient(f.client), wire.WithWriteGap(time.Millisecond))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +113,7 @@ func TestPublishFlow(t *testing.T) {
 		t.Errorf("opened %q", opened)
 	}
 	r.key("q")
-	r.waitFor("✓ PR #1")
+	r.waitFor("PR #1 ")
 }
 
 // The confirmation screen draws the description as GitHub will, and m shows the raw text
@@ -336,7 +337,11 @@ func TestOpenURLChecked(t *testing.T) {
 	}{
 		{"https://github.com/octo/hello/pull/3", true},
 		{"https://github.com/Octo/Hello/pull/3", true},
-		{"https://github.com/octo/renamed/pull/3", true}, // after a rename
+		{"https://github.com/octo/renamed/pull/3", false}, // not the link's repository (2.3)
+		{"https://user@github.com/octo/hello/pull/3", false},
+		{"https://github.com/octo/%2e%2e/pull/3", false},
+		{"https://github.com/octo/hello/pull/3#x", false},
+		{"https://github.com:443/octo/hello/pull/3", false},
 		{"https://github.com/octo/hello/pull/4", false},
 		{"https://github.com/octo/hello/pull/03", false},
 		{"https://github.com/octo/hello/pull/3/files", false},
@@ -348,7 +353,7 @@ func TestOpenURLChecked(t *testing.T) {
 		{"https://github.com/octo/hello/pull/3?x=1", false},
 		{"https://github.com/octo/hello/pull/3\n", false},
 	} {
-		if got := validPRURL(tc.u, 3); got != tc.ok {
+		if got := validPRURL(tc.u, "octo/hello", 3); got != tc.ok {
 			t.Errorf("validPRURL(%q) = %v", tc.u, got)
 		}
 	}

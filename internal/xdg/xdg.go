@@ -29,6 +29,13 @@ func ConfigHome() string { return base("XDG_CONFIG_HOME", ".config") }
 func DataHome() string   { return base("XDG_DATA_HOME", filepath.Join(".local", "share")) }
 func CacheHome() string  { return base("XDG_CACHE_HOME", ".cache") }
 
+// StateHome is $XDG_STATE_HOME or ~/.local/state.
+func StateHome() string { return base("XDG_STATE_HOME", filepath.Join(".local", "state")) }
+
+// StateDir is $XDG_STATE_HOME/yugao or ~/.local/state/yugao (state kept across runs, such
+// as how many syncs the agents asked for).
+func StateDir() string { return filepath.Join(StateHome(), AppName) }
+
 // ConfigDir is $XDG_CONFIG_HOME/yugao or ~/.config/yugao.
 func ConfigDir() string { return filepath.Join(ConfigHome(), AppName) }
 
@@ -85,12 +92,13 @@ func userDirs() []string {
 		homes = append(homes, u.HomeDir)
 	}
 	for _, h := range homes {
-		bases = append(bases, filepath.Join(h, ".config"), filepath.Join(h, ".local", "share"), filepath.Join(h, ".cache"))
+		bases = append(bases, filepath.Join(h, ".config"), filepath.Join(h, ".local", "share"), filepath.Join(h, ".cache"),
+			filepath.Join(h, ".local", "state"))
 	}
 	// A process started by a guarded test (testguard) inherits the test's XDG folders:
 	// they are temporary, not the user's.
 	if os.Getenv(TestguardEnv) == "" {
-		for _, env := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
+		for _, env := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
 			if v := os.Getenv(env); v != "" {
 				bases = append(bases, v)
 			}

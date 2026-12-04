@@ -39,15 +39,16 @@ var errWaitTimeout = errors.New("時間内にエージェントの番になり�
 
 func (c *commands) reviewWait() *cobra.Command {
 	var timeout int
-	var asJSON bool
+	var asJSON, afterPublish bool
 	cmd := &cobra.Command{
-		Use:   "wait [<change>] [--timeout <秒>]",
+		Use:   "wait [<change>] [--timeout <秒>] [--after-publish]",
 		Short: "エージェントの番になるまで待つ (時間切れは終了コード 3)",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return c.run(cmd, func(s *Services) error {
 				// timeout_sec is the MCP argument's name; the flag is --timeout.
-				res, err := s.Query.Wait(cmd.Context(), by, argOr(args), time.Duration(timeout)*time.Second)
+				res, err := s.Query.Wait(cmd.Context(), by, argOr(args), time.Duration(timeout)*time.Second,
+					app.WaitOptions{AfterPublish: afterPublish})
 				var ie *app.InputError
 				if errors.As(err, &ie) && ie.Field == "timeout_sec" {
 					return fmt.Errorf("--timeout: %w", errors.New("1〜1800 秒です"))
@@ -55,7 +56,7 @@ func (c *commands) reviewWait() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				res.NextAction = waitNextAction(res.Status)
+				res.NextAction = waitNextActionOf(res)
 				if asJSON {
 					if err := writeJSON(cmd, res); err != nil {
 						return err
@@ -71,6 +72,7 @@ func (c *commands) reviewWait() *cobra.Command {
 		},
 	}
 	cmd.Flags().IntVar(&timeout, "timeout", int(app.DefaultWait/time.Second), "待つ秒数 (1〜1800)")
+	cmd.Flags().BoolVar(&afterPublish, "after-publish", false, "PR を出した変更でも、ユーザーが指摘を渡すまで待つ")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
 	return cmd
 }

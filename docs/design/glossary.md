@@ -31,6 +31,21 @@
 | 整形 / 生 | rendered / raw | Markdown を glamour で描いた表示と、元の文字のままの表示。`m` で切り替える |
 | 外部のコメント | external comment / `Comment.External` | GitHub から取り込んだ他者のコメント。信用できない入力として扱う (第 2 段階から) |
 
+## 受けたレビューへの対応 (第 2 段階)
+
+| 用語 | 英語 / コードの名前 | 意味 |
+|---|---|---|
+| 取り込み | sync / `app.SyncPR` | GitHub の PR の状態・レビュー・スレッド・コメントを読んで、ローカルに写すこと。GitHub には書かない ([ADR 0108](adr/0108-pr-sync-ownership.md)) |
+| GitHub のスレッド | GitHub thread / `Thread.Origin = github` | GitHub の review thread を写したスレッド。GitHub の node id を持つ |
+| 会話のスレッド | conversation / `gh_subject = conversation` | PR の会話 (PR へのコメントとレビューの本文) を、1 つの変更に 1 つだけのスレッドにまとめたもの |
+| 返信の下書き | reply draft / `GHReply` | GitHub のスレッド (と会話のスレッド) に送るための下書き。エージェントかユーザーが書き、ユーザーが承認して送る。ローカルのやりとりのコメント (`sent_local`) とは別のもの |
+| 送るもの | picked | ユーザーが対応の画面で「送る」に入れた返信の下書き。確認の画面の初めの選択になる |
+| 渡さない | hold | ユーザーが「エージェントに渡さない (対応しない)」と決めた GitHub のスレッド。関係者でない人と bot だけのスレッドは初めから渡さない |
+| 返事がまだ | awaiting / `gh_awaiting` | 解決されておらず、GitHub の最後のコメントが viewer 以外の人のものである GitHub のスレッド。GitHub の値だけで決まる |
+| PR の結び付き | PR link / `pr_link_sig` | ローカルの変更と GitHub の PR の対応。ユーザーが結んだ (PR を作った・`L` で結んだ) ときに承認の鍵で署名する |
+| 早送り | fast-forward / `app.FastForward` | GitHub のブランチにだけあるコミットを fetch し、手元のブランチ (と、それをチェックアウトしている作業ツリー) を進めること。手元にだけあるコミットがあるとき (分かれた) はしない ([ADR 0110](adr/0110-fast-forward-without-repo-commands.md)) |
+| 対応の画面 | respond view | GitHub のスレッドごとに「指摘 → ローカルのやりとり → 返信の下書き → 修正の差分」を縦に並べて見る画面 |
+
 ## コードの位置
 
 | 用語 | 英語 / コードの名前 | 意味 |

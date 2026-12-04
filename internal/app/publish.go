@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -32,6 +33,8 @@ type Remote interface {
 	Find(ctx context.Context, o outbox.Op, tokens []string, firstSent time.Time) outbox.Lookup
 	// Now is GitHub's time now (first_sent_at).
 	Now() time.Time
+	RespondRemote
+	MergeRemote
 }
 
 // PublishGit is what publishing reads of git besides Git (gitrepo.Repo).
@@ -97,7 +100,39 @@ type Publish struct {
 	remote Remote
 	lock   SendLock
 	signer Signer
-	home   string // the user's home folder, shown as ~
+	linker LinkSigner // signs the link to a pull request a create made (nil: none)
+	home   string     // the user's home folder, shown as ~
+	sync   *Sync      // reads the pull request for the screen to respond (nil: none)
+
+	// mine is, by change, the review threads (node ids) the viewer started as GitHub said
+	// when the screen to respond last opened: only those are resolved (design.md 6.2,
+	// 決めたこと 7). It is this process's memory, never the store's.
+	mineMu sync.Mutex
+	mine   map[string]map[string]bool
+}
+
+// keepMine remembers the threads read started by the viewer, for change id.
+func (p *Publish) keepMine(id string, read review.PRRead) {
+	set := map[string]bool{}
+	for _, t := range read.Threads {
+		if t.NodeID != "" && t.StartedBy(read.Snapshot.ViewerLogin) {
+			set[t.NodeID] = true
+		}
+	}
+	p.mineMu.Lock()
+	defer p.mineMu.Unlock()
+	if p.mine == nil {
+		p.mine = map[string]map[string]bool{}
+	}
+	p.mine[id] = set
+}
+
+// isMine reports whether the screen to respond of change id read thread nodeID as the
+// viewer's.
+func (p *Publish) isMine(id, nodeID string) bool {
+	p.mineMu.Lock()
+	defer p.mineMu.Unlock()
+	return nodeID != "" && p.mine[id][nodeID]
 }
 
 // WithHome makes the confirmation screen show paths under home as ~.
@@ -160,6 +195,77 @@ func (s opsState) unfinished() bool {
 		}
 	}
 	return false
+}
+
+// keyedError is a refusal in words that name the key to press next (#24); errors.Is still
+// finds the error it stands for.
+type keyedError struct {
+	err error
+	msg string
+}
+
+func (e *keyedError) Error() string { return e.msg }
+func (e *keyedError) Unwrap() error { return e.err }
+
+// stuckWords names the held and failed operations ("保留の merge", "失敗した送り出しの操作"),
+// whether they are all a merge's, and whether one failed ("" when there are none).
+func (s opsState) stuckWords() (what string, merge, failed bool) {
+	if len(s.stuck) == 0 {
+		return "", false, false
+	}
+	held := false
+	merge = true
+	for _, o := range s.stuck {
+		if o.State == outbox.Failed {
+			failed = true
+		} else {
+			held = true
+		}
+		if o.ApprovalKind != outbox.ApprovalMerge {
+			merge = false
+		}
+	}
+	switch {
+	case held && failed:
+		what = "保留・失敗の"
+	case failed:
+		what = "失敗した"
+	default:
+		what = "保留の"
+	}
+	if merge {
+		return what + " merge", merge, failed
+	}
+	return what + "送り出しの操作", merge, failed
+}
+
+// stuckGuide is how to get the held and failed operations out of the way before then
+// ("" when there are none): x discards them (the user's choice only, never on its own); a
+// failed one of another approval may also be sent again with r.
+func (s opsState) stuckGuide(then string) string {
+	what, merge, failed := s.stuckWords()
+	if what == "" {
+		return ""
+	}
+	if merge {
+		what += " " // "merge を", not "mergeを"
+	}
+	g := what + "があります。"
+	if failed && !merge {
+		g += "r でもう一度送るか、"
+	}
+	return g + "x で" + what + "を捨ててから" + then
+}
+
+// unfinishedErr is ErrUnfinished in words that say what to press next, before then (#24).
+func unfinishedErr(s opsState, then string) error {
+	if s.blocking {
+		return &keyedError{ErrUnfinished, "送り出しの途中です。送り終えてから" + then + " (止まっているときは r で送る)"}
+	}
+	if g := s.stuckGuide(then); g != "" {
+		return &keyedError{ErrUnfinished, g}
+	}
+	return ErrUnfinished
 }
 
 // tokens are the markers of every create of the change (discarded ones too).
@@ -706,6 +812,15 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 		}
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 	}
+	if o.ApprovalKind == outbox.ApprovalRespond {
+		return p.sendRespond(ctx, o, approval, s, c, m, res)
+	}
+	if o.ApprovalKind == outbox.ApprovalMerge {
+		return p.sendMerge(ctx, o, c, m, res)
+	}
+	if o.ApprovalKind != outbox.ApprovalPublish && o.ApprovalKind != "" {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の承認です"}, res)
+	}
 
 	// A create that may have been made is looked for before anything else: a pull request
 	// yugao made is never lost, even when what was approved changed since.
@@ -748,36 +863,8 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 			Message: termsafe.String("GitHub のアカウントが承認したときと違います (@" + o.Viewer.Login + " → @" + viewer.Login + ")")}, res)
 	}
 
-	// Sending: recorded first, so that a process that ends now leaves it to be looked for.
-	// What is sent is o, whose signature was checked; the row read again here gives only
-	// its state, and must be what was checked (it may have been written meanwhile, while
-	// git was read and GitHub asked).
-	sentAt := p.remote.Now()
-	if err := p.store.Update(ctx, func(tx Tx) error {
-		cur, err := tx.Op(o.ID)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(outbox.SignedMessage(cur), outbox.SignedMessage(o)) || cur.Signature != o.Signature {
-			return outbox.ErrBadSignature
-		}
-		if err := cur.BeginSend(p.now()); err != nil {
-			return err
-		}
-		if cur.Kind == outbox.KindCreatePR {
-			cur.SentFirst(sentAt)
-		}
-		o.State, o.Verify, o.Attempts, o.FirstSentAt, o.Result, o.UpdatedAt =
-			cur.State, cur.Verify, cur.Attempts, cur.FirstSentAt, cur.Result, cur.UpdatedAt
-		return tx.UpdateOp(o)
-	}); err != nil {
-		switch {
-		case errors.Is(err, outbox.ErrNotPending):
-			return false, "", nil // discarded meanwhile
-		case errors.Is(err, outbox.ErrBadSignature):
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrBadSignature.Error()}, res)
-		}
-		return false, "", err
+	if handled, done, msg, err := p.begin(ctx, &o, o.Kind == outbox.KindCreatePR, res); handled {
+		return done, msg, err
 	}
 	var r outbox.Report
 	switch o.Kind {
@@ -791,10 +878,49 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	return p.finish(ctx, o, r, res)
 }
 
+// begin records o as being sent, first, so that a process that ends now leaves it to be
+// looked for (first: and when it was first sent, GitHub's time). What is sent is o, whose
+// signature was checked; the row read again here gives only its state, and must be what
+// was checked (it may have been written meanwhile, while git was read and GitHub asked).
+// handled: o is not to be sent, and done, msg and err are what sendOne returns.
+func (p *Publish) begin(ctx context.Context, o *outbox.Op, first bool, res *readmodel.SendResult) (handled, done bool, msg string, err error) {
+	sentAt := p.remote.Now()
+	if err := p.store.Update(ctx, func(tx Tx) error {
+		cur, err := tx.Op(o.ID)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(outbox.SignedMessage(cur), outbox.SignedMessage(*o)) || cur.Signature != o.Signature {
+			return outbox.ErrBadSignature
+		}
+		if err := cur.BeginSend(p.now()); err != nil {
+			return err
+		}
+		if first {
+			cur.SentFirst(sentAt)
+		}
+		o.State, o.Verify, o.Attempts, o.FirstSentAt, o.Result, o.UpdatedAt =
+			cur.State, cur.Verify, cur.Attempts, cur.FirstSentAt, cur.Result, cur.UpdatedAt
+		return tx.UpdateOp(*o)
+	}); err != nil {
+		switch {
+		case errors.Is(err, outbox.ErrNotPending):
+			return true, false, "", nil // discarded meanwhile
+		case errors.Is(err, outbox.ErrBadSignature):
+			done, msg, err := p.finish(ctx, *o, outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrBadSignature.Error()}, res)
+			return true, done, msg, err
+		}
+		return true, false, "", err
+	}
+	return false, false, "", nil
+}
+
 // finish records what came of o, and links the change to the pull request a create made,
 // in the same transaction.
 func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *readmodel.SendResult) (bool, string, error) {
 	now := p.now()
+	through := false // the whole approval to respond is done
+	merged := false  // the merge is done
 	err := p.store.Update(ctx, func(tx Tx) error {
 		cur, err := tx.Op(o.ID)
 		if err != nil {
@@ -809,8 +935,27 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 		if err := tx.UpdateOp(cur); err != nil {
 			return err
 		}
+		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalRespond {
+			// What was sent is o's payload, whose signature was checked.
+			o.State, o.Result = cur.State, cur.Result
+			if err := p.recordRespond(ctx, tx, o, true, now); err != nil {
+				return err
+			}
+			if through, err = approvalDone(tx, cur.ApprovalID); err != nil {
+				return err
+			}
+		}
+		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalMerge {
+			if err := recordMerged(tx, cur.ChangeID, now); err != nil {
+				return err
+			}
+			merged = true
+		}
 		if cur.State == outbox.Done && cur.Kind == outbox.KindCreatePR {
 			if err := tx.SetPublished(cur.ChangeID, r.Result.Number, r.Result.NodeID, r.Result.URL, now); err != nil {
+				return err
+			}
+			if err := p.signLink(tx, cur.ChangeID); err != nil {
 				return err
 			}
 		}
@@ -822,6 +967,14 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 	}
 	if o.State == outbox.Done {
 		res.Sent++
+		if through {
+			_ = p.signer.Revoke(o.ApprovalID)
+			res.Responded = append(res.Responded, o.ChangeID)
+		}
+		if merged {
+			_ = p.signer.Revoke(o.ApprovalID)
+			res.Merged = append(res.Merged, o.ChangeID)
+		}
 		if o.Kind == outbox.KindCreatePR {
 			// The approval is through: none of it is to be sent again. Failing to note it
 			// leaves only what the store's states guard.
@@ -831,6 +984,39 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 		return true, "", nil
 	}
 	return false, termsafe.String(o.Result.Message), nil
+}
+
+// signLink signs the link of the change to the pull request its create just made, in the
+// transaction that records the create done (openspec/changes/archive/2026-12-04-review-response design.md
+// 2.5: the user approved it). A key that cannot sign leaves the link unsigned: the user
+// links it again with L.
+func (p *Publish) signLink(tx Tx, changeID string) error {
+	if p.linker == nil {
+		return nil
+	}
+	c, err := tx.Change(changeID)
+	if err != nil {
+		return err
+	}
+	m, _, err := tx.RepoMeta()
+	if err != nil {
+		return err
+	}
+	link := review.LinkOf(c, m)
+	if !link.Complete() {
+		return nil
+	}
+	sig, err := p.linker.SignLink(link.Message())
+	if err != nil {
+		return nil
+	}
+	return tx.SetPRLinkSig(changeID, sig)
+}
+
+// WithLinkSigner makes a pull request made by a create be linked with a signature.
+func (p *Publish) WithLinkSigner(l LinkSigner) *Publish {
+	p.linker = l
+	return p
 }
 
 // UnreviewedDiff is the diff of the commits after the head the agent last asked the user

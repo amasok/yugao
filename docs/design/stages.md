@@ -2,7 +2,7 @@
 
 yugao を 3 つの段階で作る。段階は [要件](../requirements.md) の 3 つの流れに対応する。各段階は、下の表の 1 行を 1 つの Issue にし、1 つの Issue を 1〜2 つの PR にする。どの PR も `go build ./... && go vet ./... && go test -race ./...` が通る単位にする。
 
-詳しい仕様 (openspec の変更) を書くのは、その段階に入るときだけ。いま詳しく書いてあるのは第 1 段階 (`openspec/changes/local-self-review/`) だけで、第 2・第 3 段階はここの概要と、[集約](aggregates.md) の最後の節だけ。
+詳しい仕様 (openspec の変更) を書くのは、その段階に入るときだけ。いま詳しく書いてあるのは第 1 段階 (`openspec/changes/archive/2026-12-04-local-self-review/`) と第 2 段階 (`openspec/changes/archive/2026-12-04-review-response/`) で、第 3 段階はここの概要と、[集約](aggregates.md) の最後の節だけ。
 
 ## 第 1 段階: 自分のエージェントの実装をローカルでレビューする (流れ 1)
 
@@ -19,7 +19,7 @@ openspec の変更: `local-self-review`。tasks.md の 1〜6 がこの表の 1-1
 
 ## 第 2 段階: 受けたレビューに対応して merge する (流れ 2)
 
-openspec の変更は、第 2 段階に入るときに書く (仮の名前 `respond-to-review`)。
+openspec の変更: `review-response` (`openspec/changes/archive/2026-12-04-review-response/`)。tasks.md の 1〜4 がこの表の 2-1〜2-4 にあたる。下の表は概要で、詳しい範囲は変更の design.md にある。
 
 | Issue | 範囲 (概要) |
 |---|---|

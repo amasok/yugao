@@ -1,0 +1,221 @@
+package store
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The pull request's side of a change (openspec/changes/archive/2026-12-04-review-response design.md 3.1):
+// the GitHub threads and comments the sync copies, the pull request as last read, the
+// link's signature and the pause after GitHub's rate limit. Only the sync (and, later, the
+// outbox's results) writes the rows of origin github; the use cases write local ones.
+
+func ghThreadArgs(th review.Thread) []any {
+	path, side, start, line, commit, curPath, curStart, curLine := threadArgs(th)
+	if th.Anchor == nil && th.GH.Path != "" {
+		path = th.GH.Path
+	}
+	var nodeID, subject any
+	if th.GH.NodeID != "" {
+		nodeID = th.GH.NodeID
+	}
+	if th.GH.Subject != "" {
+		subject = string(th.GH.Subject)
+	}
+	return []any{path, side, start, line, commit, curPath, curStart, curLine, th.Outdated, nodeID, subject,
+		th.GH.OutdatedLocal, th.GH.CanReply, th.GH.CanResolve, th.GH.Gone, th.GH.Awaiting, nullTime(th.GH.LocalAt)}
+}
+
+// InsertGHThread adds th as a GitHub thread (origin github).
+func (t *Tx) InsertGHThread(th review.Thread) error {
+	args := append([]any{th.ID, th.ChangeID, string(th.State), string(th.CreatedBy), fmtTime(th.CreatedAt), fmtTime(th.UpdatedAt)},
+		ghThreadArgs(th)...)
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at, origin,
+  path, side, start_line, line, commit_oid, cur_path, cur_start_line, cur_line, outdated, gh_node_id, gh_subject,
+  gh_outdated_local, gh_can_reply, gh_can_resolve, gh_gone, gh_awaiting, gh_local_at)
+  VALUES (?,?,?,?,?,?,'github',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, args...)
+	return err
+}
+
+// UpdateGHThread writes what the sync copies of a GitHub thread: its state, its original
+// and current positions, outdated and the columns of GitHub. A local thread is not
+// touched (review.ErrNotFound).
+func (t *Tx) UpdateGHThread(th review.Thread) error {
+	args := append([]any{string(th.State), fmtTime(th.UpdatedAt)}, ghThreadArgs(th)...)
+	args = append(args, th.ID)
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE threads SET state = ?, updated_at = ?,
+  path = ?, side = ?, start_line = ?, line = ?, commit_oid = ?, cur_path = ?, cur_start_line = ?, cur_line = ?, outdated = ?,
+  gh_node_id = ?, gh_subject = ?, gh_outdated_local = ?, gh_can_reply = ?, gh_can_resolve = ?, gh_gone = ?, gh_awaiting = ?,
+  gh_local_at = ?
+  WHERE id = ? AND origin = 'github'`, args...)
+	return affectedOne(res, err)
+}
+
+func ghCommentArgs(c review.Comment) []any {
+	return []any{nullStr(c.GH.NodeID), nullStr(c.GH.URL), nullStr(c.GH.Kind), nullStr(c.GH.ReviewState), nullStr(c.GH.AuthorType),
+		c.GH.Insider, c.GH.Edited, nullTime(c.GH.LocalAt), c.GH.HiddenHTML, c.GH.Truncated, c.Seen, c.AgentVisible}
+}
+
+// InsertGHComment adds c as a GitHub comment (origin github, sent).
+func (t *Tx) InsertGHComment(c review.Comment) error {
+	args := append([]any{c.ID, c.ThreadID, string(c.Author), c.Body, fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt)}, ghCommentArgs(c)...)
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO comments (id, thread_id, author, state, body, created_at, updated_at, origin,
+  gh_node_id, gh_url, gh_kind, gh_review_state, gh_author_type, gh_insider, gh_edited, gh_local_at, hidden_html, truncated,
+  seen, agent_visible)
+  VALUES (?,?,?,'sent_local',?,?,?,'github',?,?,?,?,?,?,?,?,?,?,?,?)`, args...)
+	return err
+}
+
+// UpdateGHComment writes what the sync copies of a GitHub comment. A local comment is not
+// touched (review.ErrNotFound).
+func (t *Tx) UpdateGHComment(c review.Comment) error {
+	args := append([]any{string(c.Author), c.Body, fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt)}, ghCommentArgs(c)...)
+	args = append(args, c.ID)
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE comments SET author = ?, body = ?, created_at = ?, updated_at = ?,
+  gh_node_id = ?, gh_url = ?, gh_kind = ?, gh_review_state = ?, gh_author_type = ?, gh_insider = ?, gh_edited = ?, gh_local_at = ?,
+  hidden_html = ?, truncated = ?, seen = ?, agent_visible = ?
+  WHERE id = ? AND origin = 'github'`, args...)
+	return affectedOne(res, err)
+}
+
+// SetPRLink links a change (open, or published) to a pull request with the link's
+// signature and marks it published (the user's L and N, design.md 2.5).
+func (t *Tx) SetPRLink(changeID string, number int, nodeID, url, sig string, now time.Time) error {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET state = 'published', pr_number = ?, pr_node_id = ?, pr_url = ?,
+  pr_link_sig = ?, updated_at = ? WHERE id = ? AND state IN ('open','published')`, number, nodeID, url, sig, fmtTime(now), changeID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return review.ErrChangeClosed
+	}
+	return nil
+}
+
+// SetPRLinkSig writes the signature of the change's link to its pull request.
+func (t *Tx) SetPRLinkSig(changeID, sig string) error {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET pr_link_sig = ? WHERE id = ?`, sig, changeID)
+	return affectedOne(res, err)
+}
+
+// LiveChangesOfPR are the open and published changes linked to pull request number.
+func (t *Tx) LiveChangesOfPR(number int) ([]review.Change, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+changeSelect+` FROM changes WHERE pr_number = ? AND state IN ('open','published')`, number)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []review.Change
+	for rows.Next() {
+		c, err := scanChange(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+const snapshotCols = `change_id, number, node_id, state, is_draft, head_oid, base_branch, review_decision, mergeable, merge_state,
+  merge_methods, checks, reviewers, viewer_id, viewer_login, complete, read_at, synced_at`
+
+// PRSnapshot is the change's pull request as last read, if it was.
+func (t *Tx) PRSnapshot(changeID string) (review.PRSnapshot, bool, error) {
+	var s review.PRSnapshot
+	var decision, mergeable, mergeState sql.NullString
+	var methods, checks, reviewers, readAt, syncedAt string
+	err := t.tx.QueryRowContext(t.ctx, `SELECT `+snapshotCols+` FROM pr_snapshots WHERE change_id = ?`, changeID).Scan(
+		&s.ChangeID, &s.Number, &s.NodeID, &s.State, &s.IsDraft, &s.HeadOID, &s.BaseBranch, &decision, &mergeable, &mergeState,
+		&methods, &checks, &reviewers, &s.ViewerID, &s.ViewerLogin, &s.Complete, &readAt, &syncedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return s, false, nil
+	}
+	if err != nil {
+		return s, false, err
+	}
+	s.ReviewDecision, s.Mergeable, s.MergeState = decision.String, mergeable.String, mergeState.String
+	s.ReadAt, s.SyncedAt = parseTime(readAt), parseTime(syncedAt)
+	// The JSON columns are decoded through termsafe (a \u escape is a control character
+	// only once decoded). A column that does not decode is left empty: the next sync
+	// writes it again.
+	_ = termsafe.Unmarshal([]byte(methods), &s.MergeMethods)
+	_ = termsafe.Unmarshal([]byte(checks), &s.Checks)
+	_ = termsafe.Unmarshal([]byte(reviewers), &s.Reviewers)
+	return s, true, nil
+}
+
+// PutPRSnapshot writes the change's pull request as read (one row per change).
+func (t *Tx) PutPRSnapshot(s review.PRSnapshot) error {
+	methods, err := json.Marshal(nonNil(s.MergeMethods))
+	if err != nil {
+		return err
+	}
+	if s.Checks.Items == nil {
+		s.Checks.Items = []review.CheckItem{}
+	}
+	checks, err := json.Marshal(s.Checks)
+	if err != nil {
+		return err
+	}
+	if s.Reviewers == nil {
+		s.Reviewers = []review.Reviewer{}
+	}
+	reviewers, err := json.Marshal(s.Reviewers)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.ExecContext(t.ctx, `INSERT INTO pr_snapshots (`+snapshotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  ON CONFLICT (change_id) DO UPDATE SET number = excluded.number, node_id = excluded.node_id, state = excluded.state,
+  is_draft = excluded.is_draft, head_oid = excluded.head_oid, base_branch = excluded.base_branch,
+  review_decision = excluded.review_decision, mergeable = excluded.mergeable, merge_state = excluded.merge_state,
+  merge_methods = excluded.merge_methods, checks = excluded.checks, reviewers = excluded.reviewers,
+  viewer_id = excluded.viewer_id, viewer_login = excluded.viewer_login, complete = excluded.complete,
+  read_at = excluded.read_at, synced_at = excluded.synced_at`,
+		s.ChangeID, s.Number, s.NodeID, s.State, s.IsDraft, s.HeadOID, s.BaseBranch, nullStr(s.ReviewDecision),
+		nullStr(s.Mergeable), nullStr(s.MergeState), string(methods), string(checks), string(reviewers),
+		s.ViewerID, s.ViewerLogin, s.Complete, fmtTime(s.ReadAt), fmtTime(s.SyncedAt))
+	return err
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// Backoff is the pause after GitHub's rate limit that the processes share (design.md
+// 2.1), if there is one: until when, and how long the last pause was.
+func (t *Tx) Backoff() (until time.Time, sec int, ok bool, err error) {
+	var at string
+	err = t.tx.QueryRowContext(t.ctx, `SELECT until_at, backoff_sec FROM gh_backoff WHERE id = 1`).Scan(&at, &sec)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, 0, false, nil
+	}
+	if err != nil {
+		return time.Time{}, 0, false, err
+	}
+	return parseTime(at), sec, true, nil
+}
+
+// SetBackoff writes the pause: no sync until until; sec (60 to 900) is how long it is.
+func (t *Tx) SetBackoff(until time.Time, sec int) error {
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO gh_backoff (id, until_at, backoff_sec) VALUES (1, ?, ?)
+  ON CONFLICT (id) DO UPDATE SET until_at = excluded.until_at, backoff_sec = excluded.backoff_sec`, fmtTime(until), sec)
+	return err
+}
+
+// ClearBackoff takes the pause away (a sync went through).
+func (t *Tx) ClearBackoff() error {
+	_, err := t.tx.ExecContext(t.ctx, `DELETE FROM gh_backoff WHERE id = 1`)
+	return err
+}

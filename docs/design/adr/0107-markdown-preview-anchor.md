@@ -2,7 +2,7 @@
 
 - 状態: 採用
 - 日付: 2026-12-04
-- 関係: [ADR 0105](0105-anchor-and-outdated.md)、第 1 段階の design (`openspec/changes/local-self-review/design.md`) の 3.9・3.10
+- 関係: [ADR 0105](0105-anchor-and-outdated.md)、第 1 段階の design (`openspec/changes/archive/2026-12-04-local-self-review/design.md`) の 3.9・3.10
 
 ## 背景
 

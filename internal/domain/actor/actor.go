@@ -104,12 +104,37 @@ const (
 	OpApprove           Op = "approve"
 	// OpRefresh reads the head again and moves the threads and their fix commits to it.
 	OpRefresh Op = "refresh"
+	// OpSync reads the pull request on GitHub and copies it (openspec/changes/archive/2026-12-04-review-response
+	// design.md 2.1): the TUI and the MCP server, not the CLI (which runs inside the sandbox,
+	// without a token).
+	OpSync Op = "sync"
+	// OpLinkPR links a change to a pull request made outside yugao (design.md 2.5).
+	OpLinkPR Op = "link_pr"
+	// OpMarkSeen marks the GitHub comments of a thread seen (design.md 5.2: the user opened
+	// it).
+	OpMarkSeen Op = "mark_seen"
+	// OpFastForward moves the local branch forward to GitHub's (design.md 5.7).
+	OpFastForward Op = "fast_forward"
+	// OpDraftReply writes a reply to a GitHub thread to send later (design.md 4.4): both,
+	// but an agent may not replace the user's.
+	OpDraftReply Op = "draft_reply"
+	// OpPickReply is the user's choices of what reaches GitHub: putting a reply in what to
+	// send, resolving on sending, holding a thread from the agent, removing a reply.
+	OpPickReply Op = "pick_reply"
+	// OpApproveRespond approves sending replies, comments, resolves and review requests to
+	// GitHub (openspec/changes/archive/2026-12-04-review-response design.md 5.4, 6 章).
+	OpApproveRespond Op = "approve_respond"
+	// OpApproveMerge approves merging the pull request (openspec/changes/archive/2026-12-04-review-response
+	// design.md 5.5, 6.6).
+	OpApproveMerge Op = "approve_merge"
 )
 
 // Ops are all the operations, for the tests of the table.
 var Ops = []Op{
 	OpStartReview, OpUpdateDescription, OpComment, OpEditDraft, OpDeleteDraft, OpMarkAddressed,
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
+	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
+	OpApproveMerge,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -130,10 +155,24 @@ var table = map[Op][]Kind{
 	OpClose:             {KindUser},
 	OpApprove:           {KindUser},
 	OpRefresh:           {KindUser, KindAgent},
+	OpSync:              {KindUser, KindAgent}, // not agent:cli (Can)
+	OpLinkPR:            {KindUser},
+	OpMarkSeen:          {KindUser},
+	OpFastForward:       {KindUser},
+	OpDraftReply:        {KindUser, KindAgent},
+	OpPickReply:         {KindUser},
+	OpApproveRespond:    {KindUser},
+	OpApproveMerge:      {KindUser},
 }
+
+// ErrNoSyncFromCLI is why the CLI may not sync: it runs inside the sandbox, without a token.
+var ErrNoSyncFromCLI = errors.New("CLI からは GitHub を取り込めません (TUI か MCP の sync_reviews を使ってください)")
 
 // Can reports whether a may do op.
 func (a Actor) Can(op Op) bool {
+	if op == OpSync && a == AgentCLI {
+		return false
+	}
 	k := a.Kind()
 	for _, ok := range table[op] {
 		if ok == k {
@@ -156,6 +195,9 @@ var (
 func Check(a Actor, op Op) error {
 	if a.Can(op) {
 		return nil
+	}
+	if op == OpSync && a == AgentCLI {
+		return ErrNoSyncFromCLI
 	}
 	kinds := table[op]
 	switch {
