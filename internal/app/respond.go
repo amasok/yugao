@@ -157,6 +157,7 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if err != nil {
 		return out, err
 	}
+	p.keepMine(id, read)
 	if c, m, s, err = p.load(ctx, id); err != nil {
 		return out, err
 	}
@@ -368,6 +369,8 @@ func (p *Publish) respondItems(ctx context.Context, c review.Change, link review
 			item.CanSend = item.CanResolve
 			switch {
 			case item.CanSend:
+			case conv:
+				item.Why = "会話は解決できません"
 			case !mine:
 				item.Why = review.ErrNotStarter.Error()
 			default:
@@ -477,6 +480,13 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 	}
 	if len(reviewers) > maxReviewers {
 		return nil, fmt.Errorf("一度に頼めるのは %d 人までです", maxReviewers)
+	}
+	// Only a thread the screen read on GitHub as the viewer's is resolved, whatever the
+	// values handed back say (決めたこと 7).
+	for _, w := range wants {
+		if w.kind == outbox.KindResolve && !p.isMine(id, w.item.NodeID) {
+			return nil, ErrChanged
+		}
 	}
 	ids := make([]string, len(wants)+2) // the approval, the request, then each of wants
 	for i := range ids {

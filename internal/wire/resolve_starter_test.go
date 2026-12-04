@@ -117,7 +117,11 @@ func TestAttackResolveOthersThreadWrittenInStore(t *testing.T) {
 				if r.CanResolve || r.Resolve || r.Mine {
 					t.Errorf("offered to resolve rev's thread: %+v", r)
 				}
-				if r.Kind == "resolve_thread" && (r.Selected || r.CanSend || r.Why != review.ErrNotStarter.Error()) {
+				why := review.ErrNotStarter.Error()
+				if r.NodeID == "" {
+					why = "会話は解決できません"
+				}
+				if r.Kind == "resolve_thread" && (r.Selected || r.CanSend || r.Why != why) {
 					t.Errorf("resolve item = %+v", r)
 				}
 			}

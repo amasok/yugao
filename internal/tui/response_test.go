@@ -139,6 +139,36 @@ func TestResolveOwnThreadOnScreen(t *testing.T) {
 	r.waitFor("[  解決も]")
 }
 
+// A resolve on sending left on rev's thread (written into the store) is not shown, and x
+// takes it off instead of refusing (design.md 5.3).
+func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newPubFixture(t)
+	r := start(t, f.syncOptions())
+	reviewedOnScreen(t, f, r)
+	db := f.rawStore(t)
+	if _, err := db.Exec(`UPDATE threads SET resolve_on_send = 1 WHERE origin = 'github' AND gh_subject <> 'conversation'`); err != nil {
+		t.Fatal(err)
+	}
+	// The overview reads the store again (another process's write) and shows nothing of it.
+	time.Sleep(1500 * time.Millisecond)
+	r.key("enter")
+	r.waitFor("指摘 (GitHub)")
+	if s := r.screen(); strings.Contains(s, "解決も") {
+		t.Errorf("rev's thread shows a resolve:\n%s", s)
+	}
+	r.key("x")
+	r.waitFor("送るときに解決しません")
+	r.waitUntil("the choice taken off", 5*time.Second, func(string) bool {
+		var n int
+		err := db.QueryRow(`SELECT COUNT(*) FROM threads WHERE resolve_on_send = 1`).Scan(&n)
+		return err == nil && n == 0
+	})
+	time.Sleep(1500 * time.Millisecond) // the screen reads the thread again
+	r.key("x")
+	r.waitFor("解決はスレッドを立てた人が行います")
+}
+
 // ] and [ go through the GitHub threads; the bot's conversation shows its writer's kind and
 // is not handed by itself.
 func TestResponseStepsOnScreen(t *testing.T) {

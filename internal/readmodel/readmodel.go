@@ -236,7 +236,8 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 			Resolved: th.State == review.ThreadResolved, Outdated: th.Outdated, ChangedLocally: th.GH.OutdatedLocal,
 			Gone: th.GH.Gone, CanReply: th.GH.CanReply, CanResolve: th.GH.CanResolve, Awaiting: th.GH.Awaiting,
 			ResolveOnSend: review.ResolvesOnSend(th, comments, side.Viewer), Mine: review.StartedBy(comments, side.Viewer),
-			Hold: string(hold), HoldReason: review.HoldReason(comments, side.Viewer),
+			ResolveChosen: th.ResolveOnSend,
+			Hold:          string(hold), HoldReason: review.HoldReason(comments, side.Viewer),
 			Held: review.Held(th, comments, side.Viewer)}
 		if r := side.Reply; r != nil {
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.String(r.Body), WrittenBy: termsafe.String(string(r.WrittenBy)),

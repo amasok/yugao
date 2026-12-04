@@ -549,7 +549,9 @@ func (m *Model) responseKey(s string) tea.Cmd {
 			m.setStatus("会話は解決できません")
 			return nil
 		}
-		on := th.GitHub == nil || !th.GitHub.ResolveOnSend
+		// The store's choice decides the way: one left on another's thread (written into
+		// the store) is taken off.
+		on := th.GitHub == nil || !th.GitHub.ResolveChosen
 		if on && th.GitHub != nil && !th.GitHub.Mine {
 			m.setStatus(review.ErrNotStarter.Error())
 			return nil
