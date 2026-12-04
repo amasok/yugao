@@ -192,7 +192,8 @@ func TestThreadDiffIsOneFromFirstParentToLast(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if d.BaseOID != before || d.HeadOID != fix2 || len(d.Files) != 1 || !strings.Contains(d.Note, "ほかのコミット 1 個") {
+		if d.BaseOID != before || d.HeadOID != fix2 || len(d.Files) != 1 || !strings.Contains(d.Note, "ほかのコミット 1 個") ||
+			strings.Join(d.FixCommits, ",") != fix1+","+fix2 {
 			t.Fatalf("thread diff = %+v (fix1 %s)", d, fix1)
 		}
 		var added []string
@@ -208,6 +209,60 @@ func TestThreadDiffIsOneFromFirstParentToLast(t *testing.T) {
 		}
 	}
 	// Only the path asked.
+	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID, Path: "nope.go"})
+	if err != nil || len(d.Files) != 0 || d.HeadOID != fix2 {
+		t.Errorf("thread diff of another path = %+v, %v", d, err)
+	}
+}
+
+// main merged into the branch between two fix commits: the merge-base moves past main's
+// commits, but their changes are in the one diff, and the note says a merge is in it.
+func TestThreadDiffWithMainMergedBetween(t *testing.T) {
+	r, s, c, th := setup60(t)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	fix1 := r.Commit("fix: one\n\nYugao-Thread: " + th.ID)
+	r.Switch("main")
+	r.Write("b.go", "from main\n")
+	r.Commit("main work")
+	r.Switch("feat/x")
+	r.Git("merge", "--no-ff", "-q", "-m", "merge main", "main")
+	merge := r.Head()
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50", 58: "fixed 58"})))
+	fix2 := r.Commit("fix: two\n\nYugao-Thread: " + th.ID)
+	request(t, s, c)
+	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
+	if err != nil || d.BaseOID != r.OID(fix1+"^") || d.HeadOID != fix2 || len(d.Files) != 2 ||
+		!strings.Contains(d.Note, "マージ ("+review.Short(merge)+")") || strings.Contains(d.Note, "ほかのコミット") {
+		t.Fatalf("thread diff = %+v, %v", d, err)
+	}
+}
+
+// Fix commits on two lines merged later: the oldest is not an ancestor of the newest, so
+// the diff goes on to the change's head (which has both), with a note.
+func TestThreadDiffOfFixCommitsOnTwoLines(t *testing.T) {
+	r, s, c, th := setup60(t)
+	fork := r.Head()
+	r.Branch("side")
+	r.Write("a.go", lines(60, with(map[int]string{10: "fixed 10"})))
+	sideFix := r.Commit("fix: side\n\nYugao-Thread: " + th.ID)
+	r.Switch("feat/x")
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	mainFix := r.Commit("fix: main line\n\nYugao-Thread: " + th.ID)
+	r.Git("merge", "--no-ff", "-q", "-m", "merge side", "side")
+	head := r.Head()
+	request(t, s, c)
+	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
+	if err != nil || d.BaseOID != fork || d.HeadOID != head || len(d.FixCommits) != 2 || !strings.Contains(d.Note, "一本の線の上にない") {
+		t.Fatalf("thread diff = %+v, %v (side %s, main %s)", d, err, sideFix, mainFix)
+	}
+}
+
+// The path filter of the range thread keeps the diff's range.
+func TestThreadDiffPathKeepsRange(t *testing.T) {
+	r, s, c, th := setup60(t)
+	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
+	fix2 := r.Commit("fix: one\n\nYugao-Thread: " + th.ID)
+	request(t, s, c)
 	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID, Path: "nope.go"})
 	if err != nil || len(d.Files) != 0 || d.HeadOID != fix2 {
 		t.Errorf("thread diff of another path = %+v, %v", d, err)

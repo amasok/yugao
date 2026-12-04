@@ -196,14 +196,7 @@ func (d *diffState) build(m *Model) {
 	if m.rng.mode == app.RangeThread {
 		// The fix commits as one diff: the oldest's first parent to the newest (design.md 3.3).
 		th := m.findThread(m.rng.thread)
-		n := 0
-		if th != nil {
-			for _, fc := range th.FixCommits {
-				if !fc.Lost {
-					n++
-				}
-			}
-		}
+		n := len(sd.FixCommits) // those in the diff: not the lost ones, nor those out of the range
 		text := "修正コミット " + shortOID(sd.HeadOID) + " " + m.commitSubject(sd.HeadOID)
 		if n > 1 {
 			text = "修正コミット " + itoa(n) + " 個 " + shortOID(sd.BaseOID) + "…" + shortOID(sd.HeadOID) + " (最初の親から最後まで)"

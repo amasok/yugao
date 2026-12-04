@@ -211,7 +211,8 @@ func TestOverviewCommitsSinceReview(t *testing.T) {
 }
 
 // With more than one fix commit, the head row of the fix commits' diff says it is one diff
-// from the first one's parent to the last (design.md 3.3); a lost one is not counted.
+// from the first one's parent to the last (design.md 3.3). It counts the fix commits the
+// diff has, not the thread's (a lost one is not in the diff).
 func TestFixDiffOfManyCommits(t *testing.T) {
 	m := New(context.Background(), Options{Poll: -1})
 	base, fix1, fix2, lost := strings.Repeat("b", 40), strings.Repeat("1", 40), strings.Repeat("2", 40), strings.Repeat("9", 40)
@@ -222,7 +223,7 @@ func TestFixDiffOfManyCommits(t *testing.T) {
 	m.push(scrOverview)
 	m.push(scrDiff)
 	m.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
-		BaseOID: base, HeadOID: fix2, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}
+		BaseOID: base, HeadOID: fix2, FixCommits: []string{fix1, fix2}, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}
 	m.diffv.build(m)
 	want := "修正コミット 2 個 " + shortOID(base) + "…" + shortOID(fix2) + " (最初の親から最後まで)"
 	if len(m.diffv.rows) == 0 || !strings.Contains(m.diffv.rows[0].text, want) {

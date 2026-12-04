@@ -63,8 +63,10 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 	keep := func(f anchor.File) bool { return in.Path == "" || f.Path == in.Path || f.OldPath == in.Path }
 	switch rng {
 	case RangeThread:
-		out.BaseOID, out.HeadOID, out.Files, out.Note, err = q.fixDiff(ctx, c, links, keep)
-		return out, err
+		if err := q.fixDiff(ctx, c, links, keep, &out); err != nil {
+			return readmodel.Diff{}, err
+		}
+		return out, nil
 	case RangeSinceReview:
 		if out.BaseOID, out.Note, err = q.sinceReview(ctx, c); err != nil {
 			return readmodel.Diff{}, err
@@ -154,17 +156,18 @@ func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, strin
 }
 
 // fixDiff is the diff of the fix commits of links that are in the change's range, as one
-// (design.md 3.3): from the first parent of the oldest to the newest. It returns that
-// base and head, the files, and a note of the fix commits left out and of the commits in
-// between that are not the thread's fixes (their changes are in the diff too).
-func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.FixLink, keep func(anchor.File) bool) (base, head string, files []readmodel.DiffFile, note string, err error) {
-	files = []readmodel.DiffFile{}
+// (design.md 3.3): from the first parent of the oldest to the newest (to the change's head
+// when the newest does not have the oldest). It writes into out that base and head, the
+// fix commits it has, the files, and a note of the fix commits left out and of the commits
+// and merges in between that are not the thread's fixes (their changes are in it too).
+func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.FixLink, keep func(anchor.File) bool, out *readmodel.Diff) error {
 	if len(links) == 0 {
-		return c.BaseOID, c.HeadOID, files, "このスレッドには修正コミットがありません", nil
+		out.Note = "このスレッドには修正コミットがありません"
+		return nil
 	}
 	log, err := q.git.Log(ctx, c.BaseOID, c.HeadOID)
 	if err != nil {
-		return "", "", nil, "", err
+		return err
 	}
 	at := map[string]int{} // a commit's place in the range, oldest first
 	for i, lc := range log {
@@ -188,16 +191,49 @@ func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.Fix
 	if missing > 0 {
 		notes = append(notes, fmt.Sprintf("変更の範囲にない (履歴の書き換えで見失った) 修正コミット %d 個は出していません", missing))
 	}
+	defer func() { out.Note = strings.Join(notes, "。") }()
 	if first < 0 {
-		return c.BaseOID, c.HeadOID, files, strings.Join(notes, "。"), nil
+		return nil
 	}
-	if other := last - first + 1 - len(fix); other > 0 {
-		notes = append(notes, fmt.Sprintf("修正コミットのあいだにある、ほかのコミット %d 個の変更も含みます", other))
+	for i := first; i <= last; i++ {
+		if fix[i] {
+			out.FixCommits = append(out.FixCommits, log[i].OID)
+		}
 	}
-	base, head = log[first].Parents[0], log[last].OID
+	base, head := log[first].Parents[0], log[last].OID
+	// The log is in date order: the oldest fix commit is not always an ancestor of the
+	// newest (they may be on two lines merged later). Then the diff goes on to the change's
+	// head, which has both.
+	linear := first == last
+	if !linear {
+		if linear, err = q.git.IsAncestor(ctx, log[first].OID, head); err != nil {
+			return err
+		}
+	}
+	if linear {
+		other, merges := 0, []string{}
+		for i := first + 1; i < last; i++ {
+			switch {
+			case fix[i]:
+			case log[i].IsMerge():
+				merges = append(merges, review.Short(log[i].OID))
+			default:
+				other++
+			}
+		}
+		if other > 0 {
+			notes = append(notes, fmt.Sprintf("修正コミットのあいだにある、ほかのコミット %d 個の変更も含みます", other))
+		}
+		if len(merges) > 0 {
+			notes = append(notes, fmt.Sprintf("修正コミットのあいだにマージ (%s) があるので、マージで入った変更も含みます", strings.Join(merges, "、")))
+		}
+	} else {
+		head = c.HeadOID
+		notes = append(notes, "修正コミットが一本の線の上にないので、最初の修正コミットの親から変更の head まで (ほかのコミットの変更も含めて) 出します")
+	}
 	all, err := q.git.Diff(ctx, base, head)
 	if err != nil {
-		return "", "", nil, "", err
+		return err
 	}
 	kept := all[:0]
 	for _, f := range all {
@@ -205,5 +241,6 @@ func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.Fix
 			kept = append(kept, f)
 		}
 	}
-	return base, head, readmodel.FromDiff(kept), strings.Join(notes, "。"), nil
+	out.BaseOID, out.HeadOID, out.Files = base, head, readmodel.FromDiff(kept)
+	return nil
 }

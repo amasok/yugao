@@ -143,13 +143,15 @@ type DiffFile struct {
 // first parent of the oldest and HeadOID the newest. Note says what was shown instead of
 // what was asked (the whole diff when the head last seen is not in the history, …).
 type Diff struct {
-	BaseOID   string     `json:"base_oid"`
-	HeadOID   string     `json:"head_oid"`
-	Range     string     `json:"range,omitempty"`
-	Note      string     `json:"note,omitempty"`
-	Files     []DiffFile `json:"files"`
-	Truncated bool       `json:"truncated"`
-	Cursor    string     `json:"cursor,omitempty"`
+	BaseOID string `json:"base_oid"`
+	HeadOID string `json:"head_oid"`
+	Range   string `json:"range,omitempty"`
+	Note    string `json:"note,omitempty"`
+	// FixCommits are, with the range thread, the fix commits the diff has (oldest first).
+	FixCommits []string   `json:"fix_commits,omitempty"`
+	Files      []DiffFile `json:"files"`
+	Truncated  bool       `json:"truncated"`
+	Cursor     string     `json:"cursor,omitempty"`
 }
 
 // timeText is a time as the outputs write it.
