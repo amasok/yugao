@@ -82,6 +82,7 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id string) (readmodel.WaitResult, bool, error) {
 	var res readmodel.WaitResult
 	var done bool
+	var links map[string][]review.FixLink
 	err := q.store.View(ctx, func(tx Tx) error {
 		c, err := tx.Change(id)
 		if err != nil {
@@ -98,6 +99,7 @@ func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id string) (re
 			if err != nil {
 				return err
 			}
+			links = v.links
 			round := c.Round
 			res.Status, res.Round, done = readmodel.WaitYourTurn, &round, true
 			res.Threads = []readmodel.Thread{}
@@ -109,5 +111,8 @@ func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id string) (re
 		}
 		return nil
 	})
+	if err == nil && links != nil {
+		err = q.withFixes(ctx, res.Threads, links)
+	}
 	return res, done, err
 }

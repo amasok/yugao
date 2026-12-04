@@ -12,7 +12,59 @@ import (
 
 func (c *commands) thread() *cobra.Command {
 	cmd := &cobra.Command{Use: "thread", Short: "スレッド (指摘) を見る・書く"}
-	cmd.AddCommand(c.threadList(), c.threadComment(), c.threadReply())
+	cmd.AddCommand(c.threadList(), c.threadComment(), c.threadReply(), c.threadAddressed())
+	return cmd
+}
+
+func shortOID(oid string) string {
+	if len(oid) > 7 {
+		return oid[:7]
+	}
+	return oid
+}
+
+func (c *commands) threadAddressed() *cobra.Command {
+	var commits []string
+	var body bodyFlags
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "addressed <thread> [--commit <oid>]... [--body-file F]",
+		Short: "スレッドを対応済みにする (修正コミットか説明のどちらかが要る)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			b, _, err := body.read(cmd)
+			if err != nil {
+				return err
+			}
+			return c.run(cmd, func(s *Services) error {
+				th, err := s.Review.MarkAddressed(cmd.Context(), by, args[0], commits, b)
+				if err != nil {
+					return err
+				}
+				view, err := s.Query.Thread(cmd.Context(), by, th.ID)
+				if err != nil {
+					return err
+				}
+				sum, err := s.Query.Summary(cmd.Context(), by, th.ChangeID)
+				if err != nil {
+					return err
+				}
+				if asJSON {
+					return writeJSON(cmd, readmodel.AddressedResult{Thread: view, NextAction: nextAction(sum)})
+				}
+				w := out(cmd)
+				fmt.Fprintf(w, "対応済みにしました: %s\n", view.ID)
+				for _, f := range view.FixCommits {
+					fmt.Fprintf(w, "  修正コミット %s %s (%s)\n", shortOID(f.OID), f.Subject, f.Source)
+				}
+				fmt.Fprintf(w, "次に: %s\n", nextAction(sum))
+				return nil
+			})
+		},
+	}
+	cmd.Flags().StringArrayVar(&commits, "commit", nil, "直したコミットの oid (何度でも。trailer Yugao-Thread を書いたコミットは要らない)")
+	body.add(cmd, "直したことの説明")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
 	return cmd
 }
 
@@ -63,8 +115,15 @@ func writeThread(w io.Writer, th readmodel.Thread) {
 		} else {
 			where = fmt.Sprintf("%s:%d-%d (%s)", a.Path, a.StartLine, a.Line, a.Side)
 		}
-		if a.Outdated {
-			where += " outdated"
+		switch cur := a.Current; {
+		case a.Outdated:
+			where += fmt.Sprintf(" outdated (元のコミット %s)", shortOID(a.CommitOID))
+		case cur != nil && (cur.Path != a.Path || cur.StartLine != a.StartLine || cur.Line != a.Line):
+			if cur.StartLine == cur.Line {
+				where += fmt.Sprintf(" → 今は %s:%d", cur.Path, cur.Line)
+			} else {
+				where += fmt.Sprintf(" → 今は %s:%d-%d", cur.Path, cur.StartLine, cur.Line)
+			}
 		}
 	}
 	mark := ""
@@ -72,6 +131,13 @@ func writeThread(w io.Writer, th readmodel.Thread) {
 		mark = "  ← エージェントの対応待ち"
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s%s\n", th.ID, threadStateText(th.State), where, mark)
+	for _, f := range th.FixCommits {
+		lost := ""
+		if f.Lost {
+			lost = " [見失った]"
+		}
+		fmt.Fprintf(w, "  修正コミット %s %s (%s)%s\n", shortOID(f.OID), f.Subject, f.Source, lost)
+	}
 	for _, cm := range th.Comments {
 		who := cm.Author
 		if cm.AuthorKind == "user" {
@@ -164,15 +230,16 @@ func (c *commands) threadReply() *cobra.Command {
 }
 
 func (c *commands) diff() *cobra.Command {
-	var path string
+	var in app.DiffInput
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "diff [<change>] [--path P]",
-		Short: "変更の差分 (merge-base から head まで)",
+		Use:   "diff [<change>] [--range all|since_review|thread] [--thread <id>] [--path P]",
+		Short: "変更の差分 (既定は merge-base から head まで)",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			in.Change = argOr(args)
 			return c.run(cmd, func(s *Services) error {
-				d, err := s.Query.Diff(cmd.Context(), argOr(args), path)
+				d, err := s.Query.DiffRange(cmd.Context(), by, in)
 				if err != nil {
 					return err
 				}
@@ -180,7 +247,15 @@ func (c *commands) diff() *cobra.Command {
 					return writeJSON(cmd, d)
 				}
 				w := out(cmd)
+				if d.Note != "" {
+					fmt.Fprintf(w, "# %s\n", d.Note)
+				}
+				commit := ""
 				for _, f := range d.Files {
+					if f.Commit != commit {
+						commit = f.Commit
+						fmt.Fprintf(w, "# 修正コミット %s\n", commit)
+					}
 					old := f.Path
 					if f.OldPath != "" {
 						old = f.OldPath
@@ -207,7 +282,9 @@ func (c *commands) diff() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&path, "path", "", "このファイルだけ")
+	cmd.Flags().StringVar(&in.Range, "range", "all", "all (merge-base から)・since_review (前回見た head から)・thread (--thread の修正コミットごと)")
+	cmd.Flags().StringVar(&in.Thread, "thread", "", "--range thread のときのスレッド")
+	cmd.Flags().StringVar(&in.Path, "path", "", "このファイルだけ")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
 	return cmd
 }

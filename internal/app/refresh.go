@@ -61,19 +61,25 @@ func (d *deps) refresh(ctx context.Context, by actor.Actor, id string) ([]string
 		if err != nil {
 			return nil, err
 		}
-		if head == c.HeadOID && base == c.BaseOID {
-			return nil, nil
-		}
-		moved, err := d.remap(ctx, ths, base, head)
-		if err != nil {
-			return nil, err
-		}
 		commits, err := d.git.Log(ctx, base, head)
 		if err != nil {
 			return nil, err
 		}
 		var w review.Warnings
 		refs := review.TrailerRefs(commits, &w)
+		if head == c.HeadOID && base == c.BaseOID {
+			// Nothing to move or link (an earlier reading did), but the trailers that were
+			// not linked are still worth a warning.
+			err := d.store.View(ctx, func(tx Tx) error {
+				_, err := ownRefs(tx, id, refs, &w)
+				return err
+			})
+			return w.List(), err
+		}
+		moved, err := d.remap(ctx, ths, base, head)
+		if err != nil {
+			return nil, err
+		}
 		err = d.store.Update(ctx, func(tx Tx) error {
 			cur, err := tx.Change(id)
 			if err != nil {
@@ -257,6 +263,33 @@ func follow(th review.Thread, base, head string,
 	return m, true, nil
 }
 
+// ownRefs are the refs that name a thread of the change; the others (a thread that is not
+// there, or another change's) go to w.
+func ownRefs(tx Tx, changeID string, refs []review.TrailerRef, w *review.Warnings) ([]review.TrailerRef, error) {
+	ours := map[string]bool{}
+	var out []review.TrailerRef
+	for _, ref := range refs {
+		ok, seen := ours[ref.ThreadID]
+		if !seen {
+			th, err := tx.Thread(ref.ThreadID)
+			switch {
+			case errors.Is(err, review.ErrNotFound):
+			case err != nil:
+				return nil, err
+			default:
+				ok = th.ChangeID == changeID
+			}
+			ours[ref.ThreadID] = ok
+		}
+		if !ok {
+			w.Add("コミット %s の %s: %s はこの変更のスレッドではないので結びません", review.Short(ref.OID), review.TrailerKey, ref.ThreadID)
+			continue
+		}
+		out = append(out, ref)
+	}
+	return out, nil
+}
+
 // syncLinks makes the change's fix links what the commits of its range say (ADR 0102 の 2・5):
 // a trailer link for each thread of the change a commit's trailer names (the others go to
 // w), no trailer link a trailer no longer names (the history was rewritten), and the
@@ -269,30 +302,13 @@ func syncLinks(tx Tx, by actor.Actor, changeID string, commits []review.LogCommi
 			inRange[c.OID] = true
 		}
 	}
-	ours := map[string]bool{}
+	wanted, err := ownRefs(tx, changeID, refs, w)
+	if err != nil {
+		return err
+	}
 	want := map[review.TrailerRef]bool{}
-	var wanted []review.TrailerRef
-	for _, ref := range refs {
-		ok, seen := ours[ref.ThreadID]
-		if !seen {
-			th, err := tx.Thread(ref.ThreadID)
-			switch {
-			case errors.Is(err, review.ErrNotFound):
-			case err != nil:
-				return err
-			default:
-				ok = th.ChangeID == changeID
-			}
-			ours[ref.ThreadID] = ok
-		}
-		if !ok {
-			w.Add("コミット %s の %s: %s はこの変更のスレッドではないので結びません", review.Short(ref.OID), review.TrailerKey, ref.ThreadID)
-			continue
-		}
-		if !want[ref] {
-			want[ref] = true
-			wanted = append(wanted, ref)
-		}
+	for _, ref := range wanted {
+		want[ref] = true
 	}
 	links, err := tx.FixLinksOfChange(changeID)
 	if err != nil {

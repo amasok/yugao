@@ -233,6 +233,14 @@ func TestWriterTable(t *testing.T) {
 		{actor.OpClose, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {
 			return s.Review.Close(ctx, by, c.ID)
 		}},
+		{actor.OpRefresh, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {
+			_, err := s.Review.Refresh(ctx, by, c.ID)
+			return err
+		}},
+		{actor.OpMarkAddressed, func(s *Services, by actor.Actor, _ review.Change, th review.Thread, _ string) error {
+			_, err := s.Review.MarkAddressed(ctx, by, th.ID, nil, "直しました")
+			return err
+		}},
 	}
 	for _, uc := range cases {
 		for _, by := range []actor.Actor{user, agent, mcp} {

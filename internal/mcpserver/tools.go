@@ -34,8 +34,8 @@ type ListThreadsInput struct {
 
 type GetDiffInput struct {
 	Change string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
-	Range  string `json:"range,omitempty" jsonschema:"all (既定: merge-base から head まで)。since_review と thread はまだ使えません"`
-	Thread string `json:"thread,omitempty" jsonschema:"range: thread のときのスレッドの id (まだ使えません)"`
+	Range  string `json:"range,omitempty" jsonschema:"all (既定: merge-base から head まで)・since_review (ユーザーが前回見た head から)・thread (スレッドの修正コミットごと)"`
+	Thread string `json:"thread,omitempty" jsonschema:"range: thread のときのスレッドの id"`
 	Path   string `json:"path,omitempty" jsonschema:"このファイルだけ"`
 	Cursor string `json:"cursor,omitempty" jsonschema:"前の結果の cursor (続きを読むとき)"`
 }
@@ -56,7 +56,7 @@ type ReplyInput struct {
 
 type MarkAddressedInput struct {
 	Thread  string   `json:"thread" jsonschema:"スレッドの id"`
-	Commits []string `json:"commits,omitempty" jsonschema:"直したコミットの oid (まだ使えません。body に書いてください)"`
+	Commits []string `json:"commits,omitempty" jsonschema:"直したコミットの oid (16 進の 7〜64 字、50 個まで)。trailer Yugao-Thread を書いたコミットは要らない"`
 	Body    string   `json:"body,omitempty" jsonschema:"直したことの説明 (Markdown・64 KiB まで)"`
 }
 
@@ -94,16 +94,19 @@ func (s *Server) addTools(srv *mcp.Server) {
 		Description: "変更のスレッド (既定は未解決と対応済み)。needs_agent: true が、あなたの対応を待つもの。ユーザーの下書きは出ない。" + trustNote},
 		false, s.listThreads)
 	addTool(s, srv, &mcp.Tool{Name: "get_diff", Annotations: read,
-		Description: "変更の差分 (merge-base から head まで)。1 回に 256 KiB まで。truncated: true なら、返った cursor でもう一度呼ぶと続きが返る。" +
+		Description: "変更の差分。range は all (merge-base から head まで)・since_review (ユーザーが前回見た head から)・thread (thread の修正コミットごと、" +
+			"files の commit がどのコミットか)。note があれば、頼んだ範囲の代わりに何を出したか。1 回に 256 KiB まで。truncated: true なら、返った cursor でもう一度呼ぶと続きが返る。" +
 			"差分が変わったあとの cursor は断る。" + trustNote}, false, s.getDiff)
 	addTool(s, srv, &mcp.Tool{Name: "add_comment", Annotations: write,
 		Description: "行 (path と line を付けたとき) か変更の全体に、スレッドを作る。行は今の head の差分の中だけ。"}, true, s.addComment)
 	addTool(s, srv, &mcp.Tool{Name: "reply", Annotations: write,
 		Description: "スレッドに返信する。スレッドの状態は変えない。"}, true, s.reply)
 	addTool(s, srv, &mcp.Tool{Name: "mark_addressed", Annotations: write,
-		Description: "スレッドを対応済みにする。body に直したことを書く。解決にするのはユーザー。"}, true, s.markAddressed)
+		Description: "スレッドを対応済みにする。commits (trailer を書けなかった修正コミットの oid) か body (直したことの説明) のどちらかが要る。" +
+			"commits は変更の範囲 (base から head まで) の merge でないコミットだけ。解決にするのはユーザー。"}, true, s.markAddressed)
 	addTool(s, srv, &mcp.Tool{Name: "request_review", Annotations: write,
-		Description: "直し終えて、ユーザーにレビューを頼む (あなたの番のときだけ)。head を読み直してから番を戻す。push も PR の作成もしない。"},
+		Description: "直し終えて、ユーザーにレビューを頼む (あなたの番のときだけ)。head を読み直し、スレッドの位置と trailer の修正コミットを付け直してから番を戻す。" +
+			"warnings に結べなかった trailer が出る。push も PR の作成もしない。"},
 		true, s.requestReview)
 	addTool(s, srv, &mcp.Tool{Name: "wait_for_review", Annotations: read,
 		Description: "あなたの番になるまで待つ (timeout_sec、既定 300、1〜1800)。番になったら status: your_turn と、" +
