@@ -252,10 +252,7 @@ func (c *Cross) wait(now time.Time) *WaitError {
 		return &WaitError{RetryAfter: c.until.Sub(now), Why: "GitHub の上限のため休んでいます"}
 	}
 	if c.rate.Low(now) {
-		reset := min64(c.rate.ResetAt, now.Add(crossMaxRateReset))
-		if now.Before(reset) {
-			return &WaitError{RetryAfter: reset.Sub(now), Why: "GitHub の残りが少ないので休んでいます"}
-		}
+		return &WaitError{RetryAfter: c.rate.ResetAt.Sub(now), Why: "GitHub の残りが少ないので休んでいます"}
 	}
 	return nil
 }
@@ -278,11 +275,13 @@ func (c *Cross) limited(now, githubUntil time.Time) *WaitError {
 	return &WaitError{RetryAfter: until.Sub(now), Why: "GitHub の上限のため休みます"}
 }
 
-// saw keeps GitHub's points as last seen.
+// saw keeps GitHub's points as last seen, their reset at most an hour after they were
+// seen.
 func (c *Cross) saw(r review.GitHubRate) {
 	if !r.Known {
 		return
 	}
+	r.ResetAt = min64(r.ResetAt, c.clock.Now().Add(crossMaxRateReset))
 	c.mu.Lock()
 	c.rate = r
 	c.mu.Unlock()
