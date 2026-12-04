@@ -1,0 +1,293 @@
+package tui
+
+import (
+	"context"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/github"
+	"github.com/amasok/yugao/internal/gitrepo"
+	"github.com/amasok/yugao/internal/testsupport/fakegithub"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/wire"
+)
+
+// The confirmation screen (design.md 3.7, spec pr-publish), on a repository whose origin
+// is github.com/octo/hello, pushed to a bare repository in a temporary folder, with a fake
+// GitHub.
+
+const originURL = "https://github.com/octo/hello.git"
+
+type pubFixture struct {
+	*fixture
+	bare   string
+	fake   *fakegithub.Server
+	pulls  *fakegithub.Pulls
+	opened []string
+	mu     sync.Mutex
+}
+
+func newPubFixture(t *testing.T) *pubFixture {
+	t.Helper()
+	r := gitfixture.New(t)
+	r.Write("a.go", "1\n2\n3\n4\n5\n")
+	r.Commit("base")
+	r.Git("remote", "add", "origin", originURL)
+	r.Git("update-ref", "refs/remotes/origin/main", r.OID("main"))
+	r.Feature("feat/x", "a.go", "1\n2\nthree\nfour\n5\n")
+	bare := filepath.Join(t.TempDir(), "remote.git")
+	if out, err := exec.Command("git", "init", "-q", "--bare", bare).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	gitrepo.RedirectForTests(t, originURL, bare)
+	f := &pubFixture{bare: bare, fake: fakegithub.New(t)}
+	f.pulls = f.fake.ServePulls("octo", "hello")
+	f.fixture = openFixture(t, r)
+	// The TUI's services, with the fake GitHub.
+	s, err := wire.Open(context.Background(), r.Dir, wire.WithGitHubClient(f.client))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	f.tui = s
+	return f
+}
+
+func (f *pubFixture) client(context.Context) (*github.Client, error) {
+	return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
+}
+
+func (f *pubFixture) options() Options {
+	o := f.fixture.options()
+	o.Publish = f.tui.Publish
+	o.OpenURL = func(u string) error {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.opened = append(f.opened, u)
+		return nil
+	}
+	return o
+}
+
+func (f *pubFixture) remoteOID(branch string) string {
+	out, _ := exec.Command("git", "--git-dir", f.bare, "rev-parse", "-q", "--verify", "refs/heads/"+branch).Output()
+	return strings.TrimSpace(string(out))
+}
+
+// Approve on the screen: the branch is pushed, one pull request made, the list says so,
+// and o opens it.
+func TestPublishFlow(t *testing.T) {
+	f := newPubFixture(t)
+	r := start(t, f.options())
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("P PR を出す")
+	r.key("P")
+	r.waitFor("PR を出す ─ octo/hello")
+	r.waitFor("@me として作る")
+	r.waitFor("リモートにブランチがない → 新しく作る")
+	r.waitFor("[ ] draft (既定はしない)")
+	r.waitFor("a.go の 3 行と 4 行を変える")
+	r.key("y")
+	r.waitFor("PR #1 を作りました")
+	r.waitFor("PR の作成 ✓ #1 https://github.com/octo/hello/pull/1")
+	if got := f.remoteOID("feat/x"); got != f.repo.OID("feat/x") {
+		t.Errorf("the bare repository has %q", got)
+	}
+	cs := f.pulls.Creates()
+	if len(cs) != 1 || cs[0].Draft {
+		t.Fatalf("creates = %+v", cs)
+	}
+	r.key("o")
+	r.waitFor("ブラウザで開きました")
+	f.mu.Lock()
+	opened := f.opened
+	f.mu.Unlock()
+	if len(opened) != 1 || opened[0] != "https://github.com/octo/hello/pull/1" {
+		t.Errorf("opened %q", opened)
+	}
+	r.key("q")
+	r.waitFor("✓ PR #1")
+}
+
+func TestPublishDraftKey(t *testing.T) {
+	f := newPubFixture(t)
+	r := start(t, f.options())
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("P PR を出す")
+	r.key("P")
+	r.waitFor("[ ] draft")
+	r.key("D")
+	r.waitFor("[x] draft")
+	r.key("y")
+	r.waitFor("PR #1 を作りました")
+	if cs := f.pulls.Creates(); len(cs) != 1 || !cs[0].Draft {
+		t.Errorf("creates = %+v", cs)
+	}
+}
+
+// The description changed by the agent after the screen opened: nothing is queued, and the
+// screen shows the new body.
+func TestPublishChangedWhileOpen(t *testing.T) {
+	f := newPubFixture(t)
+	r := start(t, f.options())
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("P PR を出す")
+	r.key("P")
+	r.waitFor("@me として作る")
+	body := "エージェントが書き換えた本文"
+	if _, err := f.other.Review.UpdateDescription(context.Background(), agent, f.change, nil, &body); err != nil {
+		t.Fatal(err)
+	}
+	r.key("y")
+	r.waitFor("画面を開いたあとに内容が変わりました")
+	r.waitFor(body)
+	if len(f.pulls.Creates()) != 0 {
+		t.Error("a pull request was made")
+	}
+	if got := f.remoteOID("feat/x"); got != "" {
+		t.Error("the branch was pushed")
+	}
+}
+
+// What to know before: an unreviewed commit and an unresolved thread.
+func TestPublishNotes(t *testing.T) {
+	f := newPubFixture(t)
+	ctx := context.Background()
+	if _, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "ここ"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.tui.Review.HandOff(ctx, me, f.change); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.other.Review.RequestReview(ctx, agent, f.change, "直した"); err != nil {
+		t.Fatal(err)
+	}
+	f.repo.Switch("feat/x")
+	f.repo.Write("b.go", "b\n")
+	f.repo.Commit("after the request")
+	r := start(t, f.options())
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("P PR を出す")
+	r.key("P")
+	r.waitFor("未解決のスレッドが 1 件あります (ローカルにだけ残り、PR には載りません)")
+	r.waitFor("レビューしていないコミットが 1 件あります")
+	r.waitFor("after the request  ← 最後に頼まれたあとのコミット (未レビュー)")
+	r.key("d")
+	r.waitFor("+b")
+	r.key("d")
+	r.waitFor("本文 (全文)")
+}
+
+// Not logged in with gh: the screen does not open, and says what to do.
+func TestPublishNotLoggedIn(t *testing.T) {
+	f := newPubFixture(t)
+	s, err := wire.Open(context.Background(), f.repo.Dir, wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
+		return nil, &github.GHError{Message: "not logged in"}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	o := f.options()
+	o.Publish = s.Publish
+	r := start(t, o)
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("P PR を出す")
+	r.key("P")
+	r.waitFor("GitHub にログインしていません。`gh auth login` を実行してください")
+	if strings.Contains(r.screen(), "として作る") {
+		t.Error("the screen opened")
+	}
+}
+
+// A held operation: the overview says so; P approves again, and the new head goes.
+func TestPublishHeldAndApproveAgain(t *testing.T) {
+	f := newPubFixture(t)
+	ctx := context.Background()
+	p, err := f.tui.Publish.Prepare(ctx, me, f.change, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.tui.Publish.Approve(ctx, me, app.ApproveInput{Change: p.ChangeID, PushURL: p.PushURL, BaseOID: p.BaseOID,
+		HeadOID: p.HeadOID, Title: p.Title, Body: p.Body, ViewerID: p.ViewerID, Viewer: p.Viewer, RepoID: p.RepoID}); err != nil {
+		t.Fatal(err)
+	}
+	f.repo.Switch("feat/x")
+	f.repo.Write("b.go", "b\n")
+	f.repo.Commit("more")
+	r := start(t, f.options()) // sends on start: held
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("⏸ 保留")
+	r.waitFor("承認したあとに内容が変わりました: head が")
+	r.key("P")
+	r.waitFor("承認し直す ─ octo/hello")
+	r.waitFor("承認したあとに変わった点")
+	r.key("y")
+	r.waitFor("PR #1 を作りました")
+	if got := f.remoteOID("feat/x"); got != f.repo.OID("feat/x") {
+		t.Errorf("the bare repository has %q", got)
+	}
+}
+
+// An answer lost: r looks first and links the pull request made, without a second.
+func TestPublishLostAnswerAndR(t *testing.T) {
+	f := newPubFixture(t)
+	f.fake.CutAfter("CreatePullRequest", 1)
+	r := start(t, f.options())
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("P PR を出す")
+	r.key("P")
+	r.waitFor("@me として作る")
+	r.key("y")
+	r.waitFor("送れたか分からないので確かめています")
+	r.key("r")
+	r.waitFor("PR #1 を作りました")
+	if n := len(f.pulls.Creates()); n != 1 {
+		t.Errorf("creates = %d", n)
+	}
+}
+
+// A pull request's URL not of the repository's form is not opened.
+func TestOpenURLChecked(t *testing.T) {
+	for _, tc := range []struct {
+		u    string
+		ok   bool
+		repo string
+	}{
+		{"https://github.com/octo/hello/pull/3", true, "octo/hello"},
+		{"https://github.com/Octo/Hello/pull/3", true, "octo/hello"},
+		{"https://github.com/octo/hello/pull/4", false, "octo/hello"},
+		{"https://github.com/octo/hello/pull/3/files", false, "octo/hello"},
+		{"https://evil.example/octo/hello/pull/3", false, "octo/hello"},
+		{"https://github.com/octo/hellox/pull/3", false, "octo/hello"},
+		{"https://github.com/octo/hello/pull/3", false, ""},
+	} {
+		if got := validPRURL(tc.u, tc.repo, 3); got != tc.ok {
+			t.Errorf("validPRURL(%q, %q) = %v", tc.u, tc.repo, got)
+		}
+	}
+}
+
+func TestSplitDescription(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"題\n\n本文\n続き": {"題", "本文\n続き"},
+		"題\n本文":       {"題", "本文"},
+		"題":           {"題", ""},
+		"題\r\n\r\n本文": {"題", "本文"},
+	} {
+		if t1, b := splitDescription(in); t1 != want[0] || b != want[1] {
+			t.Errorf("splitDescription(%q) = %q, %q", in, t1, b)
+		}
+	}
+}

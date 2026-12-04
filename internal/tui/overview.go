@@ -29,6 +29,9 @@ func (m *Model) turnText(it readmodel.BoardItem) string {
 
 func (m *Model) overviewKeys() string {
 	ov := m.ov
+	if ov != nil && ov.State == "published" {
+		return "d 差分  t スレッド一覧  o PR をブラウザで開く  j/k スクロール  q 戻る"
+	}
 	if ov == nil || ov.State != "open" {
 		return "d 差分  t スレッド一覧  j/k スクロール  q 戻る"
 	}
@@ -39,7 +42,25 @@ func (m *Model) overviewKeys() string {
 	if ov.Drafts > 0 {
 		s += " (下書き " + itoa(ov.Drafts) + ")"
 	}
+	if m.opt.Publish != nil {
+		switch {
+		case m.stuck():
+			s += "  P 承認し直す  r もう一度  x 捨てる"
+		case len(ov.Outbox) == 0 || !m.unfinishedOutbox():
+			s += "  P PR を出す"
+		}
+	}
 	return s + "  X 閉じる  j/k スクロール  q 戻る"
+}
+
+// unfinishedOutbox reports whether the latest approval has an operation not finished.
+func (m *Model) unfinishedOutbox() bool {
+	for _, o := range m.ov.Outbox {
+		if o.State != "done" && o.State != "discarded" {
+			return true
+		}
+	}
+	return false
 }
 
 // fileStats are a diff file's added and removed lines.
@@ -97,6 +118,7 @@ func (m *Model) overviewLines(w int) []string {
 		}
 		body = append(body, lines...)
 	}
+	body = append(body, m.overviewOutbox(w)...)
 	switch {
 	case m.gitErr != "":
 		body = append(body, stErr.Render(cut(" git を読めません: "+m.gitErr, w)))
@@ -193,6 +215,9 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	ov := m.ov
 	if ov == nil {
 		return nil
+	}
+	if cmd, ok := m.publishOverviewKey(s); ok {
+		return cmd
 	}
 	switch s {
 	case "d":

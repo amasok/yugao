@@ -721,6 +721,40 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 	return false, termsafe.String(o.Result.Message), nil
 }
 
+// UnreviewedDiff is the diff of the commits after the head the agent last asked the user
+// to review (or the start): what the confirmation screen's d shows. from must be a commit
+// of the change (the screen's UnreviewedOf).
+func (p *Publish) UnreviewedDiff(ctx context.Context, changeRef, from string) (readmodel.Diff, error) {
+	id, err := p.changeID(ctx, changeRef)
+	if err != nil {
+		return readmodel.Diff{}, err
+	}
+	var c review.Change
+	var since string
+	if err := p.store.View(ctx, func(tx Tx) error {
+		var err error
+		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		since = c.StartOID
+		r, ok, err := tx.LastRequestedRound(id)
+		if ok {
+			since = r.RequestedOID
+		}
+		return err
+	}); err != nil {
+		return readmodel.Diff{}, err
+	}
+	if from != since {
+		return readmodel.Diff{}, ErrChanged
+	}
+	files, err := p.git.Diff(ctx, since, c.HeadOID)
+	if err != nil {
+		return readmodel.Diff{}, err
+	}
+	return readmodel.Diff{BaseOID: since, HeadOID: c.HeadOID, Files: readmodel.FromDiff(files)}, nil
+}
+
 // OpsOf are the operations of a change's latest approval (the overview's progress).
 func (q *Query) opsOf(tx Tx, changeID string) ([]readmodel.PublishOp, error) {
 	s, err := readOps(tx, changeID)

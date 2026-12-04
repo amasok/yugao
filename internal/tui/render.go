@@ -367,6 +367,8 @@ func (m *Model) render() string {
 		return m.renderThreads()
 	case scrThread:
 		return m.renderThread()
+	case scrPublish:
+		return m.renderPublish()
 	}
 	return m.renderList()
 }
@@ -379,7 +381,12 @@ func helpLines(s screen) []string {
 	case scrList:
 		lines = []string{" 一覧       j/k 動く  enter 開く  / 絞り込み"}
 	case scrOverview:
-		lines = []string{" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  j/k スクロール"}
+		lines = []string{
+			" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  j/k スクロール",
+			"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く",
+		}
+	case scrPublish:
+		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  d 未レビューの差分  j/k スクロール  esc やめる"}
 	case scrDiff:
 		lines = []string{
 			" 差分       j/k 行  ctrl+d/ctrl+u 半画面  g/G 先頭/末尾  n/N ファイル  ]/[ スレッド",

@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/browser"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -27,6 +28,10 @@ const me = actor.UserTUI
 type Options struct {
 	Review *app.Review
 	Query  *app.Query
+	// Publish makes the pull request (nil: the TUI opens no confirmation screen).
+	Publish *app.Publish
+	// OpenURL opens a pull request's page (nil: the browser).
+	OpenURL func(url string) error
 	// DataVersion changes when another process writes the store (wire.Services).
 	DataVersion func(ctx context.Context) (int64, error)
 	// Poll is how often DataVersion is read: 0 is every second, below 0 never.
@@ -50,6 +55,7 @@ const (
 	scrFiles
 	scrThreads
 	scrThread
+	scrPublish // the confirmation screen (design.md 3.7)
 )
 
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
@@ -84,6 +90,8 @@ type Model struct {
 	threadOf int // the thread screen's scroll
 	ovOff    int // the overview's scroll
 
+	pub     *pubState // the confirmation screen
+	sending bool      // the outbox is being sent
 	input   *inputState
 	confirm *confirmState
 	help    bool
@@ -108,6 +116,9 @@ func New(ctx context.Context, opt Options) *Model {
 	}
 	if opt.Poll == 0 {
 		opt.Poll = time.Second
+	}
+	if opt.OpenURL == nil {
+		opt.OpenURL = browser.Open
 	}
 	return &Model{opt: opt, ctx: ctx, width: 80, height: 24, stack: []screen{scrList},
 		lastTurn: map[string]string{}, tookBack: map[string]bool{}, diffv: diffState{anchor: -1}}
@@ -162,18 +173,20 @@ type (
 	doneMsg struct {
 		status string
 		err    error
-		after  func(*Model) // what to do once it worked (on the UI's goroutine)
-		saved  bool         // the end of saving the input (which stays open on an error)
+		after  func(*Model)         // what to do once it worked (on the UI's goroutine)
+		saved  bool                 // the end of saving the input (which stays open on an error)
+		then   func(*Model) tea.Cmd // what to run next once it worked
 	}
 )
 
 // Init starts watching the store and reads the list. data_version is read first, so
 // that a write between the two is seen as a change on the next tick.
+// The approved operations not sent yet are sent too (design.md 7.4 の 3).
 func (m *Model) Init() tea.Cmd {
 	if m.opt.Poll < 0 || m.opt.DataVersion == nil {
-		return m.loadBoard()
+		return tea.Batch(m.loadBoard(), m.send())
 	}
-	return tea.Sequence(m.readDV(), m.loadBoard())
+	return tea.Batch(tea.Sequence(m.readDV(), m.loadBoard()), m.send())
 }
 
 func (m *Model) tick() tea.Cmd {
@@ -352,7 +365,26 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.after != nil {
 			msg.after(m)
 		}
+		if msg.then != nil {
+			return m, tea.Batch(m.reload(), msg.then(m))
+		}
 		return m, m.reload()
+	case prepMsg:
+		return m, m.gotPrep(msg)
+	case approvedMsg:
+		return m, m.gotApproved(msg)
+	case sendMsg:
+		return m, m.gotSend(msg)
+	case pubDiffMsg:
+		if m.pub != nil {
+			if msg.err != nil {
+				m.pub.diffErr = termsafe.String(msg.err.Error())
+			} else {
+				d := msg.d
+				m.pub.diff = &d
+			}
+		}
+		return m, nil
 	case editorDoneMsg:
 		return m, m.editorDone(msg)
 	case tea.PasteMsg:
@@ -414,7 +446,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "ctrl+r":
 		m.setStatus("読み直しました")
-		return tea.Batch(m.reload(), m.loadGit(true))
+		return tea.Batch(m.reload(), m.loadGit(true), m.send())
 	}
 	switch m.cur() {
 	case scrList:
@@ -429,6 +461,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.threadsKey(s)
 	case scrThread:
 		return m.threadKey(s)
+	case scrPublish:
+		return m.publishKey(s)
 	}
 	return nil
 }
