@@ -134,6 +134,9 @@ type DiffFile struct {
 	Binary  bool       `json:"binary"`
 	Hunks   []DiffHunk `json:"hunks"`
 	Commit  string     `json:"commit,omitempty"` // range thread: the fix commit this file's diff is of
+	// Marked is whether the path, the old path or a line has a direction control or a tag
+	// character, shown as ⟨U+XXXX⟩ (judged on the text itself, not on what is shown).
+	Marked bool `json:"marked,omitempty"`
 }
 
 // Diff is a change's diff (get_diff). With the range since_review, BaseOID is the head the
@@ -233,11 +236,12 @@ func FromDiff(files []anchor.File) []DiffFile {
 	out := make([]DiffFile, 0, len(files))
 	for _, f := range files {
 		df := DiffFile{Path: termsafe.Visible(f.Path), OldPath: termsafe.Visible(f.OldPath), Status: string(f.Status),
-			Binary: f.Binary, Hunks: make([]DiffHunk, 0, len(f.Hunks))}
+			Binary: f.Binary, Hunks: make([]DiffHunk, 0, len(f.Hunks)), Marked: termsafe.Marked(f.Path) || termsafe.Marked(f.OldPath)}
 		for _, h := range f.Hunks {
 			dh := DiffHunk{OldStart: h.OldStart, OldLines: h.OldLines, NewStart: h.NewStart, NewLines: h.NewLines,
 				Lines: make([]DiffLine, 0, len(h.Lines))}
 			for _, l := range h.Lines {
+				df.Marked = df.Marked || termsafe.Marked(l.Text)
 				dh.Lines = append(dh.Lines, DiffLine{Kind: string(l.Kind), Old: l.Old, New: l.New, Text: termsafe.Visible(l.Text)})
 			}
 			df.Hunks = append(df.Hunks, dh)

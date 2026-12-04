@@ -25,6 +25,23 @@ func TestVisible(t *testing.T) {
 	}
 }
 
+// Marked is whether Visible shows a ⟨U+XXXX⟩ for s's own characters: text that already
+// reads ⟨U+202E⟩ is not marked, and the edges of the ranges are exact.
+func TestMarked(t *testing.T) {
+	for in, want := range map[string]bool{
+		"plain": false, "⟨U+202E⟩": false, "x\x1b[2J": false,
+		"a‪b": true, "a‮b": true, "⁦": true, "⁩": true, "\U000E0000": true, "\U000E007F": true,
+		" ": false, " ": false, "⁥": false, "⁪": false, "\U000DFFFF": false, "\U000E0080": false,
+	} {
+		if got := Marked(in); got != want {
+			t.Errorf("Marked(%q) = %v, want %v", in, got, want)
+		}
+		if got := Visible(in) != String(in); got != want {
+			t.Errorf("Visible(%q) differs from String: %v, Marked says %v", in, got, want)
+		}
+	}
+}
+
 // The edges of the dropped ranges: the code point right outside stays.
 func TestStringAttackBidiAndTagEdges(t *testing.T) {
 	drop := []rune{0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069, 0xe0000, 0xe0001, 0xe007f}

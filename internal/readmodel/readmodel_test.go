@@ -23,6 +23,32 @@ func TestShownTextIsSafe(t *testing.T) {
 	}
 }
 
+// Marked is judged on the file's own characters: a direction control or a tag character
+// in the path, the old path or a line marks the file; a file whose text already reads
+// "⟨U+202E⟩" does not.
+func TestDiffFileMarked(t *testing.T) {
+	line := func(s string) []anchor.Hunk {
+		return []anchor.Hunk{{Lines: []anchor.Line{{Kind: anchor.Add, New: 1, Text: s}}}}
+	}
+	for _, tc := range []struct {
+		name string
+		f    anchor.File
+		want bool
+	}{
+		{"line", anchor.File{Path: "a.go", Hunks: line("if admin‮ {")}, true},
+		{"tag", anchor.File{Path: "a.go", Hunks: line("x\U000E0041")}, true},
+		{"isolate", anchor.File{Path: "a.go", Hunks: line("x⁦")}, true},
+		{"path", anchor.File{Path: "a‮.go"}, true},
+		{"old path", anchor.File{Path: "b.go", OldPath: "a‮.go"}, true},
+		{"written as text", anchor.File{Path: "a⟨U+202E⟩.go", Hunks: line("// shows ⟨U+202E⟩ and ⟨U+E0041⟩")}, false},
+		{"plain", anchor.File{Path: "a.go", Hunks: line("x")}, false},
+	} {
+		if got := FromDiff([]anchor.File{tc.f})[0].Marked; got != tc.want {
+			t.Errorf("%s: Marked = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // The writer's kind comes from the column: a body that claims to be the user changes nothing.
 func TestAuthorFromColumn(t *testing.T) {
 	th := review.Thread{ID: "th_1", State: review.ThreadOpen}

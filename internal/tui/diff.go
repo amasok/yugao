@@ -105,21 +105,6 @@ func (m *Model) diffFile() *readmodel.DiffFile {
 	return &sd.Files[max(min(m.diffv.file, len(sd.Files)-1), 0)]
 }
 
-// hasVisibleMark reports whether f's path or code shows a direction control.
-func hasVisibleMark(f *readmodel.DiffFile) bool {
-	if visibleMark.MatchString(f.Path) || visibleMark.MatchString(f.OldPath) {
-		return true
-	}
-	for _, h := range f.Hunks {
-		for _, l := range h.Lines {
-			if visibleMark.MatchString(l.Text) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // threadPath is the path a thread points at now.
 func threadPath(th readmodel.Thread) string {
 	if th.Anchor.Current != nil {
@@ -204,7 +189,9 @@ func (d *diffState) build(m *Model) {
 		}
 		rows = append(rows, row{kind: rowInfo, text: text})
 	}
-	if hasVisibleMark(f) {
+	// Judged on the file's own characters (readmodel), not on the ⟨U+202E⟩ shown: a file
+	// that has that text written in it is not warned of.
+	if f.Marked {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ 双方向制御文字を含む (⟨U+202E⟩ のように見える形で出す)"})
 	}
 	if f.OldPath != "" {
