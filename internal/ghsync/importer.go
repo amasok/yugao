@@ -182,17 +182,30 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 	s.Checks = checksOf(pr)
 	s.Reviewers = reviewersOf(pr)
 
+	// An id GitHub gives twice is kept once (the store keeps one row per id).
+	seenThread := map[string]bool{}
 	for _, th := range got.Threads {
 		t, ok, dropped := threadOf(th, link)
 		out.Dropped += dropped
+		if ok && seenThread[t.NodeID] {
+			out.Dropped++
+			continue
+		}
 		if ok {
+			seenThread[t.NodeID] = true
 			out.Threads = append(out.Threads, t)
 		}
 	}
+	seenConv := map[string]bool{}
 	for _, c := range got.Comments {
 		cm, ok, dropped := commentOf(c.ID, c.URL, c.Body, c.AuthorAssociation, c.Author, c.CreatedAt, c.LastEditedAt, link)
 		out.Dropped += dropped
+		if ok && seenConv[cm.NodeID] {
+			out.Dropped++
+			continue
+		}
 		if ok {
+			seenConv[cm.NodeID] = true
 			cm.Kind = review.KindPRComment
 			out.Conversation = append(out.Conversation, cm)
 		}
@@ -203,7 +216,12 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 		}
 		cm, ok, dropped := commentOf(r.ID, r.URL, r.Body, r.AuthorAssociation, r.Author, r.SubmittedAt, time.Time{}, link)
 		out.Dropped += dropped
+		if ok && seenConv[cm.NodeID] {
+			out.Dropped++
+			continue
+		}
 		if ok {
+			seenConv[cm.NodeID] = true
 			cm.Kind = review.KindReviewBody
 			cm.ReviewState = enum(r.State, "APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED")
 			out.Conversation = append(out.Conversation, cm)
@@ -228,6 +246,7 @@ func threadOf(th github.ReviewThread, link review.PRLink) (review.GHThreadRead, 
 	if th.SubjectType == "FILE" {
 		t.Subject = review.SubjectFile
 	}
+	seen := map[string]bool{}
 	for _, c := range th.Comments {
 		if c.Pending() {
 			continue
@@ -237,6 +256,11 @@ func threadOf(th github.ReviewThread, link review.PRLink) (review.GHThreadRead, 
 		if !ok {
 			continue
 		}
+		if seen[cm.NodeID] {
+			dropped++
+			continue
+		}
+		seen[cm.NodeID] = true
 		cm.Kind = review.KindReviewComment
 		t.Comments = append(t.Comments, cm)
 	}

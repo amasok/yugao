@@ -352,9 +352,9 @@ type reviewReading struct {
 	headMoved bool
 }
 
-func (c *Client) readReview(ctx context.Context, owner, name string, number int) (reviewReading, error) {
+// The results are named so that the deferred function fills in the answer returned.
+func (c *Client) readReview(ctx context.Context, owner, name string, number int) (out reviewReading, err error) {
 	r := &reader{c: c, nThreads: firstThreadPage, nComments: firstCommentPage}
-	var out reviewReading
 	out.Complete = true
 	var threads, comments, reviews *string
 	first := true
