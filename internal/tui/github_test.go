@@ -109,6 +109,7 @@ func TestLinkOnScreen(t *testing.T) {
 	r.waitFor("L PR を結ぶ")
 	r.key("L")
 	r.waitFor("made in the browser")
+	r.waitFor("octo/hello の PR #1") // the repository it signs a link to (design.md 2.5)
 	r.key("y")
 	r.waitFor("取り込みました")
 	r.waitFor("GitHub ─ 取り込んだ")

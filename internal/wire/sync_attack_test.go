@@ -132,8 +132,10 @@ func TestSyncAttackOldReadingDoesNotRevert(t *testing.T) {
 		r.Threads[0].Comments[0].EditedAt = time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
 	})
 	f.sync(t)
-	// The snapshot says it was read far ahead (as if a later reading finished first).
-	if _, err := f.db(t).Exec(`UPDATE pr_snapshots SET read_at = '2099-01-01T00:00:00Z', synced_at = '2000-01-01T00:00:00Z'`); err != nil {
+	// The snapshot says it was read a little ahead (as if a later reading finished first;
+	// far ahead is a sandbox's, TestSyncFutureReadAt).
+	ahead := time.Now().Add(5 * time.Minute).UTC().Format(time.RFC3339Nano)
+	if _, err := f.db(t).Exec(`UPDATE pr_snapshots SET read_at = ?, synced_at = '2000-01-01T00:00:00Z'`, ahead); err != nil {
 		t.Fatal(err)
 	}
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {

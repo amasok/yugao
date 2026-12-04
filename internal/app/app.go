@@ -158,12 +158,21 @@ type deps struct {
 type Review struct{ deps }
 
 // Query is the use cases that read.
-type Query struct{ deps }
+type Query struct {
+	deps
+	verify LinkVerifier // checks the PR links' signatures (nil: a link is unverified when not signed)
+}
+
+// WithLinkVerifier makes the query check the PR links' signatures with v.
+func (q *Query) WithLinkVerifier(v LinkVerifier) *Query {
+	q.verify = v
+	return q
+}
 
 // New makes the use cases on store and git.
 func New(store Store, git Git, clock Clock) (*Review, *Query) {
 	d := deps{store: store, git: git, clock: clock, rand: rand.Reader}
-	return &Review{d}, &Query{d}
+	return &Review{d}, &Query{deps: d}
 }
 
 func (d *deps) now() time.Time { return d.clock.Now().UTC() }

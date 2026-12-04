@@ -538,7 +538,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		// The approved operations are sent after the change is read again (design.md 7.3).
 		// A published change's pull request is read again too.
 		var sync tea.Cmd
-		if m.ov != nil && m.cur() != scrList && m.ov.State == "published" && m.ov.GH != nil && !m.ov.GH.Unsigned {
+		if m.ov != nil && m.cur() != scrList && m.ov.State == "published" && m.ov.GH != nil && !m.ov.GH.LinkUnverified {
 			sync = m.syncChange(m.ov.ID, false)
 		}
 		return tea.Batch(m.refreshThen(func(m *Model) tea.Cmd { return m.send() }), sync)

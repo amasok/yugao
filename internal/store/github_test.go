@@ -10,6 +10,68 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
+// Migration 3 moves a store of the first stage on: its threads and comments are local, its
+// comments seen and handed to the agents as before, and a published change has no signed
+// link (it is not synced until L links it again).
+func TestMigration3KeepsTheFirstStage(t *testing.T) {
+	all := migrations
+	withMigrations(t, all[:2])
+	path := filepath.Join(t.TempDir(), "s.db")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := fmtTime(t0)
+	for _, q := range []string{
+		`INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, state, title, pr_number,
+  pr_node_id, pr_url, created_by, created_at, updated_at) VALUES ('` + chg1 + `', 'mine', 'main', 'feat/x', '` + oid("a") + `', '` +
+			oid("b") + `', '` + oid("a") + `', 'user', 'published', '題', 1, 'PR_1', 'https://github.com/octocat/hello/pull/1',
+  'agent:cli', '` + ts + `', '` + ts + `')`,
+		`INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) VALUES ('` + th1 + `', '` + chg1 +
+			`', 'open', 'user:tui', '` + ts + `', '` + ts + `')`,
+		`INSERT INTO comments (id, thread_id, author, state, body, round, created_at, updated_at) VALUES ('` + cm1 + `', '` + th1 +
+			`', 'agent:cli', 'sent_local', 'はい', 1, '` + ts + `', '` + ts + `')`,
+	} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+	migrations = all
+	s, err = Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	err = s.View(ctx, func(tx *Tx) error {
+		c, err := tx.Change(chg1)
+		if err != nil {
+			return err
+		}
+		if c.State != review.StatePublished || c.PRNumber != 1 || c.PRLinkSig != "" {
+			t.Errorf("change = %+v", c)
+		}
+		th, err := tx.Thread(th1)
+		if err != nil {
+			return err
+		}
+		if th.IsGitHub() {
+			t.Errorf("thread = %+v", th)
+		}
+		cms, err := tx.Comments(th1)
+		if err != nil {
+			return err
+		}
+		if len(cms) != 1 || cms[0].IsGitHub() || !cms[0].Seen || !cms[0].AgentVisible {
+			t.Errorf("comments = %+v", cms)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Migration 3 (openspec/changes/review-response design.md 3.1): the GitHub rows, the pull
 // request's snapshot and the pause, written and read back; the GitHub text goes through
 // termsafe like any other.

@@ -108,7 +108,7 @@ func (m *Model) syncTick() tea.Cmd {
 
 // syncable reports whether the TUI may sync it: published, with a signed link.
 func syncable(it readmodel.BoardItem) bool {
-	return it.State == "published" && it.GH != nil && !it.GH.Unsigned
+	return it.State == "published" && it.GH != nil && !it.GH.LinkUnverified
 }
 
 // syncChange syncs change id (manual: the user's g, which says what happened).
@@ -127,8 +127,8 @@ func (m *Model) syncChange(id string, manual bool) tea.Cmd {
 }
 
 // dueSyncs are the syncs the TUI runs by itself now: each published change at start,
-// then every 5 minutes, every 30 seconds while its checks run; none while GitHub's rate
-// limit is waited out.
+// then every 5 minutes (not a closed pull request), every 30 seconds while its overview is
+// open and its checks run; none while GitHub's rate limit is waited out.
 func (m *Model) dueSyncs() tea.Cmd {
 	m.gh.init()
 	now := m.opt.Now()
@@ -140,11 +140,19 @@ func (m *Model) dueSyncs() tea.Cmd {
 		if !syncable(it) {
 			continue
 		}
+		last, ok := m.gh.synced[it.ID]
+		// A closed pull request is read once at start, then only on g or when its
+		// overview opens.
+		if ok && (it.GH.State == "CLOSED" || it.GH.State == "MERGED") {
+			continue
+		}
 		every := syncEvery
-		if it.GH.ChecksState == "PENDING" || it.GH.ChecksState == "EXPECTED" {
+		// Every 30 seconds only while its overview is open and its checks run.
+		open := m.ov != nil && m.ov.ID == it.ID && m.cur() == scrOverview
+		if open && (it.GH.ChecksState == "PENDING" || it.GH.ChecksState == "EXPECTED") {
 			every = syncEveryPending
 		}
-		if last, ok := m.gh.synced[it.ID]; ok && now.Sub(last) < every {
+		if ok && now.Sub(last) < every {
 			continue
 		}
 		cmds = append(cmds, m.syncChange(it.ID, false))
@@ -525,7 +533,7 @@ func (m *Model) ghLines(w int) []string {
 		title += " ─ 取り込み中…"
 	}
 	body = append(body, rule(title, w))
-	if ov.GH != nil && ov.GH.Unsigned {
+	if ov.GH != nil && ov.GH.LinkUnverified {
 		body = append(body, stWarn.Render(cut("   PR の結び付きが確かめられません。L で結び直してください", w)))
 	}
 	if f, ok := m.gh.fail[ov.ID]; ok {
@@ -651,7 +659,7 @@ func (m *Model) ghOverviewKey(s string) (tea.Cmd, bool) {
 		if !published {
 			return nil, false
 		}
-		if ov.GH != nil && ov.GH.Unsigned {
+		if ov.GH != nil && ov.GH.LinkUnverified {
 			m.setErr(review.ErrLinkUnverified)
 			return nil, true
 		}
@@ -661,7 +669,7 @@ func (m *Model) ghOverviewKey(s string) (tea.Cmd, bool) {
 		if m.opt.Sync == nil {
 			return nil, true
 		}
-		if !(ov.State == "open" || (published && ov.GH != nil && ov.GH.Unsigned)) {
+		if !(ov.State == "open" || (published && ov.GH != nil && ov.GH.LinkUnverified)) {
 			m.setStatus("PR を結べるのは、開いた変更と、結び付きの確かめられない PR を出した変更だけです")
 			return nil, true
 		}
@@ -697,7 +705,9 @@ func (m *Model) gotFindLink(msg findLinkMsg) tea.Cmd {
 	}
 	m.status = ""
 	c := msg.cand
-	text := "PR #" + itoa(c.PR.Number) + "「" + termsafe.String(c.PR.Title) + "」(" + c.PR.Head + " → " + c.PR.Base + ")"
+	// The repository first: its names come from the store, which a sandbox can write
+	// (design.md 2.5).
+	text := termsafe.Visible(c.Repo) + " の PR #" + itoa(c.PR.Number) + "「" + termsafe.String(c.PR.Title) + "」(" + c.PR.Head + " → " + c.PR.Base + ")"
 	if c.PR.AuthorLogin != "" {
 		text += " ・ 作った人 " + c.PR.AuthorLogin
 	}
@@ -805,7 +815,7 @@ func listGH(it readmodel.BoardItem) string {
 	if g == nil {
 		return s
 	}
-	if g.Unsigned {
+	if g.LinkUnverified {
 		return s + "  結び付きを確かめられません (L)"
 	}
 	if d := decisionWord(g.ReviewDecision); d != "" {

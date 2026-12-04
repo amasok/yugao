@@ -180,6 +180,82 @@ func TestSyncFutureSyncedAt(t *testing.T) {
 	}
 }
 
+// A pending review (not submitted yet) and its comments are not copied.
+func TestSyncSkipsPending(t *testing.T) {
+	f := published(t)
+	f.reviewed(t)
+	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
+		r.Threads = append(r.Threads, fakegithub.Thread{Path: "a.go", Line: 1,
+			Comments: []fakegithub.Comment{{Author: "rev", Body: "まだ下書き", ReviewState: "PENDING"}}})
+		r.Reviews = append(r.Reviews, fakegithub.Review{Author: "rev", State: "PENDING", Body: "下書きの本文"})
+	})
+	f.sync(t)
+	if n := f.count(t, `SELECT count(*) FROM comments WHERE body LIKE '%下書き%'`); n != 0 {
+		t.Errorf("%d pending comments copied", n)
+	}
+	if n := len(f.ghThreads(t)); n != 2 {
+		t.Errorf("%d GitHub threads", n)
+	}
+}
+
+// What the reading does not have is removed with care: a comment the outbox added after
+// the reading began stays; a GitHub comment in a local thread (written from a sandbox) goes.
+func TestSyncRemovesWithCare(t *testing.T) {
+	f := published(t)
+	f.reviewed(t)
+	f.sync(t)
+	var line string
+	for _, th := range f.ghThreads(t) {
+		if th.GitHub.Subject == "line" {
+			line = th.ID
+		}
+	}
+	db := f.db(t)
+	local := "th_01J0000000000000000000LOC1"
+	if _, err := db.Exec(`INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at)
+  VALUES (?, ?, 'open', 'user:tui', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')`, local, f.change); err != nil {
+		t.Fatal(err)
+	}
+	ins := `INSERT INTO comments (id, thread_id, author, state, body, created_at, updated_at, origin, gh_node_id, gh_kind, gh_local_at)
+  VALUES (?, ?, 'github:me', 'sent_local', ?, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', 'github', ?, 'review_comment', ?)`
+	if _, err := db.Exec(ins, "cm_01J0000000000000000000OUT1", line, "送った返信", "PRRC_out", "2099-01-01T00:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ins, "cm_01J0000000000000000000FAK1", local, "偽の GitHub のコメント", "PRRC_fake", nil); err != nil {
+		t.Fatal(err)
+	}
+	f.sync(t)
+	if n := f.count(t, `SELECT count(*) FROM comments WHERE gh_node_id = 'PRRC_out'`); n != 1 {
+		t.Error("the outbox's comment was removed")
+	}
+	if n := f.count(t, `SELECT count(*) FROM comments WHERE gh_node_id = 'PRRC_fake'`); n != 0 {
+		t.Error("a GitHub comment in a local thread stayed")
+	}
+}
+
+// A read_at far ahead (written from a sandbox) does not make every later reading count as
+// older: the sync still copies.
+func TestSyncFutureReadAt(t *testing.T) {
+	f := published(t)
+	f.reviewed(t)
+	f.sync(t)
+	if _, err := f.db(t).Exec(`UPDATE pr_snapshots SET read_at = '2099-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
+		r.Threads[0].Comments[0].Body = "書き直した"
+		r.Threads[0].Comments[0].EditedAt = time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	})
+	if res := f.sync(t); !res.Fresh {
+		t.Fatalf("sync = %+v", res)
+	}
+	for _, th := range f.ghThreads(t) {
+		if th.GitHub.Subject == "line" && th.Comments[0].Body != "書き直した" {
+			t.Errorf("body = %q", th.Comments[0].Body)
+		}
+	}
+}
+
 // The agents' syncs are counted outside the repository: the 31st of the hour is refused,
 // by any MCP server.
 func TestSyncAgentHourLimit(t *testing.T) {

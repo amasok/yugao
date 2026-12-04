@@ -112,9 +112,11 @@ type GHBoard struct {
 	State          string `json:"state,omitempty"` // OPEN, CLOSED, MERGED ("" before the first sync)
 	ReviewDecision string `json:"review_decision,omitempty"`
 	ChecksState    string `json:"checks_state,omitempty"`
-	Threads        int    `json:"threads"`   // GitHub threads, the conversation included
-	Awaiting       int    `json:"awaiting"`  // waiting for an answer
-	New            int    `json:"new"`       // with a comment the user has not seen
-	Unsigned       bool   `json:"unsigned"`  // the link to the pull request was never signed
-	NewComments    int    `json:"new_count"` // comments the user has not seen
+	Threads        int    `json:"threads"`  // GitHub threads, the conversation included
+	Awaiting       int    `json:"awaiting"` // waiting for an answer
+	New            int    `json:"new"`      // with a comment the user has not seen
+	// LinkUnverified: the link to the pull request is not signed, or its signature does
+	// not check out (L links it again).
+	LinkUnverified bool `json:"link_unverified"`
+	NewComments    int  `json:"new_count"` // comments the user has not seen
 }

@@ -204,4 +204,20 @@ func TestSyncRefusesAnUnsignedLink(t *testing.T) {
 	if len(f.fake.Queries()) != before {
 		t.Error("GitHub was asked for an unsigned link")
 	}
+	// Signed but not checking out: the list and the overview say so, and L may link the
+	// change again (to pull request #1, of its branch).
+	ov, err := f.s.Query.Overview(ctx, user, f.change)
+	if err != nil || ov.GH == nil || !ov.GH.LinkUnverified {
+		t.Fatalf("overview = %+v, %v", ov.GH, err)
+	}
+	cand, err := f.s.Sync.FindLink(ctx, user, f.change)
+	if err != nil || cand.PR.Number != 1 {
+		t.Fatalf("L = %+v, %v", cand, err)
+	}
+	if _, err := f.s.Sync.LinkPR(ctx, user, cand); err != nil {
+		t.Fatal(err)
+	}
+	if ov, _ := f.s.Query.Overview(ctx, user, f.change); ov.GH == nil || ov.GH.LinkUnverified {
+		t.Errorf("after L: %+v", ov.GH)
+	}
 }

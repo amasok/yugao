@@ -199,12 +199,22 @@ func prState(tx Tx, v *changeView) (*readmodel.PRState, error) {
 
 // ghBoard is the pull request's side of a change for the TUI's list (nil without a pull
 // request).
-func ghBoard(tx Tx, v *changeView) (*readmodel.GHBoard, error) {
+func (q *Query) ghBoard(tx Tx, v *changeView) (*readmodel.GHBoard, error) {
 	c := v.change
 	if c.PRNumber == 0 {
 		return nil, nil
 	}
-	out := &readmodel.GHBoard{Unsigned: c.PRLinkSig == ""}
+	// Not signed, or signed but not checking out (the key made again, or the link
+	// rewritten from a sandbox): L links it again (design.md 2.5).
+	unverified := c.PRLinkSig == ""
+	if q.verify != nil {
+		m, _, err := tx.RepoMeta()
+		if err != nil {
+			return nil, err
+		}
+		unverified = !linkVerified(q.verify, c, m)
+	}
+	out := &readmodel.GHBoard{LinkUnverified: unverified}
 	snap, ok, err := tx.PRSnapshot(c.ID)
 	if err != nil {
 		return nil, err

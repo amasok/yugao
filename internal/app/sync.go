@@ -111,12 +111,16 @@ func (s *Sync) WithAgentCounter(c AgentSyncCounter) *Sync {
 
 // linkOK reports whether c's link to its pull request has a valid signature. No key yet
 // is no valid signature.
-func (s *Sync) linkOK(c review.Change, m review.RepoMeta) bool {
+func (s *Sync) linkOK(c review.Change, m review.RepoMeta) bool { return linkVerified(s.verify, c, m) }
+
+// linkVerified reports whether c's link to its pull request in m is whole and its
+// signature checks out with v.
+func linkVerified(v LinkVerifier, c review.Change, m review.RepoMeta) bool {
 	link := review.LinkOf(c, m)
-	if !link.Complete() || c.PRLinkSig == "" || s.verify == nil {
+	if !link.Complete() || c.PRLinkSig == "" || v == nil {
 		return false
 	}
-	ok, err := s.verify.VerifyLink(link.Message(), c.PRLinkSig)
+	ok, err := v.VerifyLink(link.Message(), c.PRLinkSig)
 	return err == nil && ok
 }
 
@@ -386,15 +390,15 @@ func (s *Sync) place(ctx context.Context, read review.PRRead, head string) (map[
 		}
 		if !diffed {
 			diffed = true
+			// A diff git cannot give (too large, say) leaves the positions out, marked as
+			// changed locally (2.4 の 4): only a cancel stops the sync.
 			ok, err := s.git.HasCommit(ctx, ghHead)
-			if err != nil {
-				return nil, err
+			if err == nil && ok {
+				files, err = s.git.Diff(ctx, ghHead, head)
+				have = err == nil
 			}
-			if ok {
-				if files, err = s.git.Diff(ctx, ghHead, head); err != nil {
-					return nil, err
-				}
-				have = true
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
 			}
 		}
 		if !have {
@@ -407,11 +411,16 @@ func (s *Sync) place(ctx context.Context, read review.PRRead, head string) (map[
 			out[t.NodeID] = placed{changed: true}
 			continue
 		}
+		// Carried over: the mark is only for a position that could not be (2.4 の 4).
 		mp := review.Position{Path: m.Path, StartLine: m.StartLine, Line: m.Line}
-		out[t.NodeID] = placed{cur: &mp, changed: mp != pos}
+		out[t.NodeID] = placed{cur: &mp}
 	}
 	return out, nil
 }
+
+// maxReadAtAhead is how far a stored reading's read_at may be ahead of a new reading's
+// and still count as newer: more than any reading takes.
+const maxReadAtAhead = 10 * time.Minute
 
 // errStaleHead is the change's head moving while the positions were worked out.
 var errStaleHead = errors.New("sync: the head moved")
@@ -465,8 +474,9 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	}
 	if old, ok, err := tx.PRSnapshot(c.ID); err != nil {
 		return res, err
-	} else if ok && old.ReadAt.After(read.ReadAt) {
-		// A newer reading was written meanwhile: an older one does not put it back.
+	} else if ok && old.ReadAt.After(read.ReadAt) && !old.ReadAt.After(read.ReadAt.Add(maxReadAtAhead)) {
+		// A newer reading was written meanwhile: an older one does not put it back. A
+		// read_at far ahead of this reading (written from a sandbox) is not a reading's.
 		res.Fresh = false
 		return res, nil
 	}
@@ -559,6 +569,9 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 		}
 		total++
 	}
+	if len(read.Conversation) > 0 && conv == nil {
+		res.Complete = false // no room for the conversation's thread
+	}
 	if conv != nil {
 		newOthers, err := s.syncComments(tx, conv.ID, byThread[conv.ID], read.Conversation, viewer, now, &res)
 		if err != nil {
@@ -578,7 +591,7 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 		if err := s.removeGone(tx, ths, seenNodes, readComments, read.ReadAt, now); err != nil {
 			return res, err
 		}
-	} else if !read.Complete {
+	} else {
 		res.Warnings = append(res.Warnings, "大きいので一部だけ取り込みました")
 	}
 	if read.Dropped > 0 {

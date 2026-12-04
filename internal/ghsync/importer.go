@@ -464,7 +464,8 @@ func (i *Importer) FindOpenPRs(ctx context.Context, owner, name, head, base stri
 	i.saw(got.Date)
 	var out []review.OpenPR
 	for _, p := range got.Pulls {
-		if p.State != review.PROpen {
+		// The node id goes into the signed link: of its form, like OpenPRs's.
+		if p.State != review.PROpen || !github.ValidNodeID(p.ID) || p.Number <= 0 {
 			continue
 		}
 		o := review.OpenPR{NodeID: p.ID, Number: p.Number, URL: review.PullURL(owner, name, p.Number), Title: termsafe.String(p.Title),

@@ -96,11 +96,13 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		// counted outside the repository, for all repositories and processes (2.1).
 		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(xdg.StateDir(), approvalkey.AgentSyncFile), top,
 			repo.CommonDir())}
-		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, linkVerifier{approvalkey.NewLinkVerifier(ak)}).
-			WithAgentCounter(count)
+		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
+		q.WithLinkVerifier(verify)
+		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count)
 		return s, nil
 	}
 	key := keyAdapter{ak}
+	q.WithLinkVerifier(key)
 	home, _ := os.UserHomeDir()
 	sender := ghsync.New(repo, sopts...)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key)

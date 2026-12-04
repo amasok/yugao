@@ -35,7 +35,7 @@ func (m *Model) overviewKeys() string {
 			s += "  F 早送り"
 		}
 		s += "  o PR を開く"
-		if ov.GH != nil && ov.GH.Unsigned {
+		if ov.GH != nil && ov.GH.LinkUnverified {
 			s += "  L 結び直す"
 		}
 		if m.prClosed() {
