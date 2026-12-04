@@ -231,6 +231,45 @@ func TestDocSourceAttackManyDefinitionsLongBlock(t *testing.T) {
 	}
 }
 
+// The definitions added to a block stop at MaxBodyBytes: 676 long definitions that each of
+// 150 paragraphs mentions would otherwise make every block's source about 420 KB (60 MB in
+// all, cleaned on every layout of the preview).
+func TestDocSourceAttackDefinitionsBounded(t *testing.T) {
+	var b, para strings.Builder
+	url := strings.Repeat("u", 600)
+	for x := 'a'; x <= 'z'; x++ {
+		for y := 'a'; y <= 'z'; y++ {
+			label := string([]rune{x, y})
+			b.WriteString("[" + label + "]: https://e.example/" + url + "\n")
+			para.WriteString("[" + label + "] ")
+		}
+	}
+	for range 150 {
+		b.WriteString("\n" + para.String() + "\n")
+	}
+	d, err := NewDoc([]byte(b.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	total, refs := 0, 0
+	for i, blk := range d.Blocks {
+		s := d.Source(i)
+		total += len(s)
+		if blk.Kind == KindParagraph {
+			refs++
+			if len(s) > MaxBodyBytes {
+				t.Fatalf("block %d's source is %d bytes", i, len(s))
+			}
+			if !strings.Contains(s, "[aa]: https://e.example/") {
+				t.Fatalf("block %d has not even the first definition", i)
+			}
+		}
+	}
+	if refs != 150 || total > 150*MaxBodyBytes+1<<20 {
+		t.Errorf("%d paragraphs, %d bytes of sources", refs, total)
+	}
+}
+
 func TestRenumber(t *testing.T) {
 	tests := []struct {
 		lines []string

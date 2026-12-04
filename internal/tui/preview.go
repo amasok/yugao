@@ -199,6 +199,10 @@ func (m *Model) gotPreview(msg previewMsg) tea.Cmd {
 		p.doc, p.srcs, p.headOID, p.err = nil, nil, "", previewErr(msg.err)
 		return nil
 	}
+	// Read again (the head moved): stay on the block at the same line, not the same number.
+	if p.doc != nil && p.wantLine == 0 && p.block < len(p.doc.Blocks) {
+		p.wantLine = p.doc.Blocks[p.block].StartLine
+	}
 	p.err, p.doc, p.srcs, p.headOID = "", msg.doc, msg.srcs, msg.head
 	if p.wantLine > 0 {
 		p.block, p.thread, p.wantLine = blockAt(p.doc.Blocks, p.wantLine), "", 0

@@ -87,12 +87,17 @@ func TestPreviewCommentShowsOnTheDiff(t *testing.T) {
 	r.waitFor("プレビュー (head ")
 	r.waitFor("✎ あなた (下書き)")
 	lines = strings.Split(r.screen(), "\n")
+	found = false
 	for i, l := range lines {
 		if strings.Contains(l, "足した段落の二行目。") {
+			found = true
 			if i+1 >= len(lines) || !strings.Contains(lines[i+1], "✎ あなた (下書き)") {
 				t.Fatalf("the thread is not under its block in the preview:\n%s", r.screen())
 			}
 		}
+	}
+	if !found {
+		t.Fatalf("the block is not in the preview:\n%s", r.screen())
 	}
 }
 
