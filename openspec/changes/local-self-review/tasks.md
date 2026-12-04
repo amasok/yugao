@@ -20,18 +20,18 @@
 - [ ] 2.5 テスト: 修正コミットを積むと位置が付き直る、rebase で oid が変わると trailer の結び付けが付き直り明示のものが `lost` になる、trailer の偽の値
 
 ## 3. MCP サーバー (段 3)
-- [ ] 3.1 `yugao mcp` (go-sdk、stdio)。書き手 `agent:mcp:<名前>`。既定の変更 (起動したディレクトリの今のブランチ)
-- [ ] 3.2 道具 10 個 (design.md 6 章)。出力の型を CLI の `--json` と共有する。ReadOnlyHint。instructions と `next_action` の表。`wait_for_review` は開いている・対応済みのスレッドを `needs_agent` の印つきで返す
-- [ ] 3.3 `wait_for_review` (`data_version` を 1 秒ごと、`timeout_sec` 1〜1800)。CLI `review wait` (時間切れは終了コード 3)
-- [ ] 3.4 出力の上限 (512 KiB・`get_diff` の 256 KiB と hunk の単位の `cursor`、差分が変わったら断る)、termsafe の JSON、双方向制御文字を見える形に、書き込みの回数の上限
-- [ ] 3.5 テスト: メモリの transport で道具の一覧 (承認・送り出し・解決・渡すがない)・スキーマ・待ち受けの時間切れと受け取り・書き手を引数で変えられないこと
+- [x] 3.1 `yugao mcp` (go-sdk、stdio)。書き手 `agent:mcp:<名前>`。既定の変更 (起動したディレクトリの今のブランチ)
+- [x] 3.2 道具 10 個 (design.md 6 章)。出力の型を CLI の `--json` と共有する。ReadOnlyHint。instructions と `next_action` の表。`wait_for_review` は開いている・対応済みのスレッドを `needs_agent` の印つきで返す
+- [x] 3.3 `wait_for_review` (`data_version` を 1 秒ごと、`timeout_sec` 1〜1800)。CLI `review wait` (時間切れは終了コード 3)
+- [x] 3.4 出力の上限 (512 KiB・`get_diff` の 256 KiB と hunk の単位の `cursor`、差分が変わったら断る)、termsafe の JSON、双方向制御文字を見える形に、書き込みの回数の上限
+- [x] 3.5 テスト: メモリの transport で道具の一覧 (承認・送り出し・解決・渡すがない)・スキーマ・待ち受けの時間切れと受け取り・書き手を引数で変えられないこと
 
 ## 4. TUI (段 4)
-- [ ] 4.1 一覧 (このリポジトリ、番の順)・概要 (説明・まとめ・コミット・ファイル・スレッド)
-- [ ] 4.2 差分 (unified・行番号・スレッドの差し込み・範囲の切り替え・修正コミット・大きなファイルとバイナリと改名・双方向制御文字の警告)・ファイル一覧
-- [ ] 4.3 行と範囲の選択・コメントの入力 (textarea・`$EDITOR`)・全体のコメント・スレッドの画面 (返信・下書きを直す・消す・解決・開き直す)
-- [ ] 4.4 渡す (確かめる)・取り戻す・閉じる・番の表示・他プロセスの書き込みの反映 (`data_version`)・知らせ
-- [ ] 4.5 テスト: teatest で主な流れ、書き手の印が本文に左右されないこと、制御文字が端末に出ないこと
+- [x] 4.1 一覧 (このリポジトリ、番の順)・概要 (説明・まとめ・コミット・ファイル・スレッド)
+- [x] 4.2 差分 (unified・行番号・スレッドの差し込み・範囲の切り替え・修正コミット・大きなファイルとバイナリと改名・双方向制御文字の警告)・ファイル一覧
+- [x] 4.3 行と範囲の選択・コメントの入力 (textarea・`$EDITOR`)・全体のコメント・スレッドの画面 (返信・下書きを直す・消す・解決・開き直す)
+- [x] 4.4 渡す (確かめる)・取り戻す・閉じる・番の表示・他プロセスの書き込みの反映 (`data_version`)・知らせ
+- [x] 4.5 テスト: teatest で主な流れ、書き手の印が本文に左右されないこと、制御文字が端末に出ないこと
 
 ## 5. PR を出す (段 5)
 - [ ] 5.1 `internal/github`: asagao の client (トークンを `gh` から借りる・リダイレクトを拒む・上限・エラーの型・Date) を持ってくる。`Viewer`・`CreatePullRequest`・`FindPullRequests`。`testsupport/fakegithub`

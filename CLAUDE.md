@@ -13,6 +13,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/app` | ユースケース (`Review`) と読み取り (`Query`)。store・git・時計はここで定義したポート (ADR 0005) |
 | `internal/readmodel` | CLI の `--json` (と、のちの MCP・TUI) が出す型。文字列はすべて termsafe を通す (コードとパスは `termsafe.Visible`) |
 | `internal/cli` | エージェント向けの CLI (`review`・`thread`・`diff`)。書き手は常に `agent:cli` |
+| `internal/tui` | ユーザーの TUI (`yugao` / `yugao tui`、Bubble Tea v2)。一覧・概要・差分・スレッド・入力欄。書き手は常に `user:tui` で、書くのはユースケースを通してだけ。`data_version` を 1 秒ごとに見て、他のプロセスの書き込みを出す。`$EDITOR` は `cmd/yugao` が `tea.ExecProcess` で動かす (入り口は `os/exec` を使わない) |
 | `internal/mcpserver` | `yugao mcp` (stdio の MCP サーバー、go-sdk)。道具 10 個、書き手は `agent:mcp:<クライアントの名前>`。結果は readmodel の型を termsafe の JSON で 512 KiB まで、`get_diff` は 256 KiB ずつ `cursor` で。書き込みは 1 時間に 600 回まで |
 | `internal/wire` | gitrepo・store・時計からユースケースを組み立てる |
 | `internal/store` | ローカルの SQLite。置き場所はリポジトリごとの `<git の共通ディレクトリ>/yugao/yugao.db` で、開く前に種類・持ち主・権限を確かめる (`location.go`、ADR 0106)。マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`) |

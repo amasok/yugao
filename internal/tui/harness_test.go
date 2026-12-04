@@ -1,0 +1,155 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/exp/teatest/v2"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/testguard"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/wire"
+)
+
+func TestMain(m *testing.M) { testguard.Main(m) }
+
+// agent is the agent that writes from "another process" in the tests.
+var agent = actor.AgentMCP("claude-code")
+
+// fixture is a repository with a review started by the agent on feat/x, and two sets of
+// use cases on its store: one for the TUI, and one standing for another process (the
+// MCP server), with a connection of its own.
+type fixture struct {
+	repo   *gitfixture.Repo
+	tui    *wire.Services
+	other  *wire.Services
+	change string
+}
+
+// newFixture changes a.go on feat/x: lines 3 and 4 become "three" and "four".
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	r := gitfixture.New(t)
+	r.Write("a.go", "1\n2\n3\n4\n5\n")
+	r.Commit("base")
+	r.Feature("feat/x", "a.go", "1\n2\nthree\nfour\n5\n")
+	return openFixture(t, r)
+}
+
+func openFixture(t *testing.T, r *gitfixture.Repo) *fixture {
+	t.Helper()
+	ctx := context.Background()
+	f := &fixture{repo: r}
+	var err error
+	if f.other, err = wire.Open(ctx, r.Dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.other.Close() })
+	c, err := f.other.Review.StartReview(ctx, agent, app.StartInput{Head: "feat/x", Title: "三と四を英語に", Body: "a.go の 3 行と 4 行を変える"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.change = c.ID
+	if f.tui, err = wire.Open(ctx, r.Dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.tui.Close() })
+	return f
+}
+
+func (f *fixture) options() Options {
+	return Options{Review: f.tui.Review, Query: f.tui.Query, DataVersion: f.tui.DataVersion,
+		TempDir: "", Now: time.Now}
+}
+
+// probe wraps the model to keep what it last drew, so that the tests read the whole
+// screen (the renderer writes only what changed to the terminal).
+type probe struct {
+	m      *Model
+	screen *atomic.Value // the screen without colors
+	raw    *atomic.Value // the screen as drawn
+}
+
+func (p probe) Init() tea.Cmd { return p.m.Init() }
+
+func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	_, cmd := p.m.Update(msg)
+	return p, cmd
+}
+
+func (p probe) View() tea.View {
+	v := p.m.View()
+	p.raw.Store(v.Content)
+	p.screen.Store(ansi.Strip(v.Content))
+	return v
+}
+
+// run is the TUI running in teatest.
+type run struct {
+	t  *testing.T
+	tm *teatest.TestModel
+	p  probe
+}
+
+func start(t *testing.T, opt Options) *run {
+	t.Helper()
+	p := probe{m: New(context.Background(), opt), screen: &atomic.Value{}, raw: &atomic.Value{}}
+	p.screen.Store("")
+	p.raw.Store("")
+	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(120, 40))
+	r := &run{t: t, tm: tm, p: p}
+	t.Cleanup(func() { _ = tm.Quit() })
+	return r
+}
+
+func (r *run) screen() string { return r.p.screen.Load().(string) }
+func (r *run) raw() string    { return r.p.raw.Load().(string) }
+
+// waitFor waits until the screen has want, or fails.
+func (r *run) waitFor(want string) {
+	r.t.Helper()
+	r.waitUntil(want, 5*time.Second, func(s string) bool { return strings.Contains(s, want) })
+}
+
+func (r *run) waitUntil(what string, d time.Duration, ok func(string) bool) {
+	r.t.Helper()
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		if ok(r.screen()) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r.t.Fatalf("the screen did not show %q in %v:\n%s", what, d, r.screen())
+}
+
+func (r *run) key(keys ...string) {
+	for _, k := range keys {
+		r.tm.Send(keyMsg(k))
+	}
+}
+
+func (r *run) typeText(s string) { r.tm.Type(s) }
+
+// keyMsg is the key press k ("j", "V", "enter", "esc", "ctrl+s").
+func keyMsg(k string) tea.KeyPressMsg {
+	switch k {
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "esc":
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "backspace":
+		return tea.KeyPressMsg{Code: tea.KeyBackspace}
+	}
+	if c, ok := strings.CutPrefix(k, "ctrl+"); ok {
+		return tea.KeyPressMsg{Code: rune(c[0]), Mod: tea.ModCtrl}
+	}
+	return tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
+}
