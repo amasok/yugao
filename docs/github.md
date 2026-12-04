@@ -53,6 +53,18 @@ yugao が GitHub に送るのは、ユーザーが TUI の確認の画面で承�
 - 残るもの: 値が複数になる設定 (`credential.helper`・`url.*.insteadOf`) とフックの中身は固定できず、直前に読み直してから git がそれらを読むまでの、ごく短い間に書き換えられると防げません。フックがワークツリーのファイル (sandbox が書ける) を呼ぶとき (husky など) は、その中身も確かめられません。`⚠ リポジトリの中` のフックがあるときは、承認の前に中身と、それが呼ぶものを確かめてください。
 - 残るもの: 保留・失敗のままの承認は、DB の状態を書き換えれば送り直させられます (送られるのはユーザーが承認した内容だけで、同じ PR の二重作成は照合で防ぎます)。sandbox の外の、同じ OS ユーザーのプロセスは境界ではありません。
 
+## GitHub にだけあるコミットの早送り
+
+TUI の `F` ([tui.md](tui.md#早送り-github-にだけあるコミットを取り込む)) で、GitHub のブランチにだけあるコミットを取り込みます。sandbox の中のエージェントが `.git/config`・`.git/hooks`・`.gitattributes`・`.git/worktrees/*/gitdir`・作業ツリーを書き換えられる前提で、ホストでリポジトリの中の設定が決めるコマンドが動かない形にしています (ADR 0110)。
+
+- **通信は一時のリポジトリでだけ**: リポジトリの外の一時のフォルダ (`yugao-ff-*`) に bare のリポジトリを作り (手元の object を alternates で借りる)、そこで `git fetch` します。手元のリポジトリでは fetch しないので、リポジトリの中の `remote.*`・`url.*.insteadOf`・`credential.helper`・`core.gitProxy`・`protocol.*` は読まれません。受け取ったコミットは pack として手元に流し (`index-pack`)、ブランチは画面に出した oid を名指しして進めます。
+- **取り先**: PR の結び付き (署名を確かめたもの) から yugao が作る `https://github.com/<owner>/<name>.git` か `git@github.com:<owner>/<name>.git` だけです (どちらにするかは push 先の remote の URL の形で決めます)。リポジトリの外の `insteadOf` がほかの場所に向けるときは取り込みません。PR の head がフォークのブランチのときも取り込みません。
+- **使う設定**: 値が 1 つの通信の設定 (`core.sshCommand`・`http.proxy`・`http.ssl*` など) は、確認の画面に出した値を `-c` で付けます。リポジトリの中のものは `⚠ リポジトリの中` と出します (ユーザーごとの鍵の指定などに要るため)。値が複数になる設定のうちリポジトリの中のものは使わず、「使わない」と出します。リポジトリの外 (`~/.gitconfig` など) のものは、git がそのまま読みます。
+- **動かさないもの**: フックはどの手順でも動かしません (`core.hooksPath` を yugao の空のフォルダにします)。`core.fsmonitor`・自動の maintenance と gc・署名の確かめ・外部の diff も止めます。husky などの `post-merge` に頼るリポジトリでは、その処理は走りません。
+- **作業ツリー**: ブランチをチェックアウトしている作業ツリーは、場所 (作業ツリーの `.git` と `.git/worktrees/<id>/gitdir` の指し返し・`commondir`・持ち主・シンボリックリンクがないこと) を確かめ、git に `--git-dir` と `--work-tree` を渡して動かします (`core.worktree` に頼りません)。きれいで、途中の操作がなく、取り込むコミットが足すパスに手元のファイル (ignore されたものを含む) がなく、リポジトリの中に `filter.*`・`lfs.*`・`hook.*` の設定がないときだけ、`git merge --ff-only` で進めます。リポジトリの中に `hook.*` があるときは、チェックアウトしていないブランチも進めません。
+- 早送りは送り出しのロック (`.git/yugao/send.lock`) を持って動くので、push と重なりません。
+- 残るもの: object の置き場所は信じます。sandbox が GitHub の head と同じ oid の object を先に置けば、それが使われます。新しいコミットの中のパスとシンボリックリンクの扱いは、`core.protectHFS`・`core.protectNTFS` を固定したうえで git の守りに任せます (`git pull` と同じ)。
+
 ## ローカルの store の写し
 
 yugao の版を上げて store の形が変わるとき、移行の前に `.git/yugao/backups/` に写しを作ります (移行は元に戻せず、古い yugao は新しい store を開けないため)。

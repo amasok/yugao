@@ -24,7 +24,9 @@ type Services struct {
 	Review  *app.Review
 	Query   *app.Query
 	Publish *app.Publish
-	store   *store.Store
+	// FastForward takes in the commits only GitHub's branch has (design.md 5.7).
+	FastForward *app.FastForward
+	store       *store.Store
 }
 
 // Close closes the store.
@@ -35,6 +37,20 @@ type Option func(*options)
 
 type options struct {
 	client func(ctx context.Context) (*github.Client, error)
+	links  app.PRLinks
+}
+
+// WithPRLinks makes the fast-forward read the changes' PR links from links (the tests).
+func WithPRLinks(links app.PRLinks) Option {
+	return func(o *options) { o.links = links }
+}
+
+// noLinks reads no signed PR link: the fast-forward refuses until the links are signed
+// (design.md 2.5).
+type noLinks struct{}
+
+func (noLinks) LinkedPR(context.Context, string) (app.PRLink, error) {
+	return app.PRLink{}, app.ErrNoPRLink
 }
 
 // WithGitHubClient makes the GitHub client with newClient instead of `gh auth token` and
@@ -73,8 +89,14 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	key := keyAdapter{approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName), top, repo.CommonDir())}
 	home, _ := os.UserHomeDir()
-	pub := app.NewPublish(sa, repo, app.SystemClock{}, ghsync.New(repo, sopts...), sa, key).WithHome(home)
-	return &Services{Review: rv, Query: q, Publish: pub, store: st}, nil
+	sender := ghsync.New(repo, sopts...)
+	pub := app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home)
+	var links app.PRLinks = noLinks{}
+	if o.links != nil {
+		links = o.links
+	}
+	ff := app.NewFastForward(sa, repo, repo, app.SystemClock{}, sender, links, sa, home)
+	return &Services{Review: rv, Query: q, Publish: pub, FastForward: ff, store: st}, nil
 }
 
 // keyAdapter makes the approval key an app.Signer: no key yet is no valid signature.
@@ -102,6 +124,8 @@ var (
 	_ app.Git           = (*gitrepo.Repo)(nil)
 	_ app.PublishGit    = (*gitrepo.Repo)(nil)
 	_ app.Remote        = (*ghsync.Sender)(nil)
+	_ app.FFGit         = (*gitrepo.Repo)(nil)
+	_ app.FFRemote      = (*ghsync.Sender)(nil)
 	_ app.DataVersioner = storeAdapter{}
 	_ app.SendLock      = storeAdapter{}
 	_ app.Signer        = keyAdapter{}

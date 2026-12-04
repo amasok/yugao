@@ -396,6 +396,8 @@ func (m *Model) render() string {
 		return m.renderPreview()
 	case scrPublish:
 		return m.renderPublish()
+	case scrFastForward:
+		return m.renderFastForward()
 	}
 	return m.renderList()
 }
@@ -411,7 +413,10 @@ func helpLines(s screen) []string {
 		lines = []string{
 			" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
 			"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く",
+			"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
 		}
+	case scrFastForward:
+		lines = []string{" 早送り     y 取り込む  j/k スクロール  esc やめる"}
 	case scrPublish:
 		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  d 未レビューの差分  m 本文の整形 / 生  j/k スクロール  esc やめる"}
 	case scrDiff:

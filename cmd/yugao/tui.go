@@ -50,6 +50,7 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 		Review:      s.Review,
 		Query:       s.Query,
 		Publish:     s.Publish,
+		FastForward: s.FastForward,
 		DataVersion: s.DataVersion,
 		RunEditor:   runEditor,
 		Theme:       theme,

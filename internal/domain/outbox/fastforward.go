@@ -138,6 +138,25 @@ type FFRequest struct {
 	Runs      []PushRun // the settings as the screen showed them
 }
 
+// FFHead is a pull request read again from GitHub for the fast-forward's screen: whether
+// it is open, its head branch and commit, its last commits (oldest first, at most
+// MaxFFListed) and their total.
+type FFHead struct {
+	Open       bool
+	HeadBranch string
+	HeadOID    string
+	Commits    []FFCommit
+	Total      int
+}
+
+// FFCommit is one of a pull request's commits: its oid, headline (terminal-safe, one
+// line) and its author's GitHub login ("" when none).
+type FFCommit struct {
+	OID      string
+	Headline string
+	Author   string
+}
+
 // FFWorktree is where the branch is checked out, as found and checked (design.md 5.7 の
 // 5 の a).
 type FFWorktree struct {
