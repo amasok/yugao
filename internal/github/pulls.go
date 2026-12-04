@@ -213,6 +213,9 @@ type FoundPullRequests struct {
 	Date     time.Time
 	// RepositoryID is the node id of the repository looked in (the same after a rename).
 	RepositoryID string
+	// Oldest is when the oldest pull request read was made, of those left out (from a
+	// fork, of another base) too: every one made since then was read.
+	Oldest time.Time
 }
 
 const findPullRequestsQuery = `query FindPullRequests($o: String!, $n: String!, $head: String!, $base: String!) {
@@ -288,6 +291,9 @@ func (c *Client) FindPullRequests(ctx context.Context, owner, name, head, base s
 	}
 	out := FoundPullRequests{Viewer: v, Complete: !d.Repo.PRs.PageInfo.HasPrevious, Date: r.Date, RepositoryID: d.Repo.ID}
 	for _, n := range d.Repo.PRs.Nodes {
+		if n != nil && !n.CreatedAt.IsZero() && (out.Oldest.IsZero() || n.CreatedAt.Before(out.Oldest)) {
+			out.Oldest = n.CreatedAt
+		}
 		if n == nil || n.Cross || n.Head != head || n.Base != base {
 			continue
 		}

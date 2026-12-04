@@ -81,6 +81,22 @@ func TestFindManyPullRequests(t *testing.T) {
 	}
 }
 
+// The newest 20 of the head's name are all from forks: none is kept, yet they are older
+// than the first send, so every pull request made since was read.
+func TestFindForksFillThePage(t *testing.T) {
+	s, p := sender(t)
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < 25; i++ {
+		p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: "n", Cross: true, CreatedAt: old.Add(time.Duration(i) * time.Hour)})
+	}
+	if got := s.Find(ctx, createOp(), []string{tok}, old.Add(30*time.Hour)); !got.Complete || got.Found != nil {
+		t.Errorf("forks only: %+v", got)
+	}
+	if got := s.Find(ctx, createOp(), []string{tok}, old.Add(2*time.Hour)); got.Complete {
+		t.Errorf("sent before the oldest read: %+v", got)
+	}
+}
+
 func TestLoginErrors(t *testing.T) {
 	for _, tc := range []struct {
 		err  error

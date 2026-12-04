@@ -325,9 +325,6 @@ func TestAttackSendLockSymlink(t *testing.T) {
 func TestAttackSendLockLeftBehind(t *testing.T) {
 	for name, content := range map[string][]byte{"empty": nil, "junk": []byte("not a database, left by a crash\x00\x01")} {
 		t.Run(name, func(t *testing.T) {
-			if name == "junk" {
-				t.Skip("BUG (low): a send.lock with junk in it (a sandboxed agent can write .git) makes every Send fail with 'file is not a database'")
-			}
 			f := newPubFixture(t)
 			f.approve(t)
 			lock := filepath.Join(f.repo.Dir, ".git", "yugao", store.LockFile)

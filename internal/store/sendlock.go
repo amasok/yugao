@@ -5,10 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // The send lock (aggregates.md, the outbox's 7): only one process sends the outbox at a
@@ -49,32 +53,63 @@ func (s *Store) LockSend(ctx context.Context) (func(), error) {
 }
 
 func lockFile(ctx context.Context, path string) (func(), error) {
+	unlock, junk, err := tryLockFile(ctx, path)
+	if err == nil || junk == nil {
+		return unlock, err
+	}
+	// Not a database (junk left by a crash, or written by anyone who can write .git): it
+	// is put aside and made again, once, unless it was replaced meanwhile (by a process
+	// that did the same and holds the new one).
+	if fi, lerr := os.Lstat(path); lerr == nil && os.SameFile(fi, junk) {
+		if rerr := os.Remove(path); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	unlock, _, err = tryLockFile(ctx, path)
+	return unlock, err
+}
+
+// tryLockFile takes the lock on the file at path. When the file is not a database, junk
+// is the file it was.
+func tryLockFile(ctx context.Context, path string) (unlock func(), junk fs.FileInfo, err error) {
 	// The folder was checked when the store was opened; the file must be a plain file of
-	// its own (not a link somewhere else).
-	if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a plain file", path)
+	// its own (not a link somewhere else), and stay the one checked.
+	fi, err := os.Lstat(path)
+	if err == nil && !fi.Mode().IsRegular() {
+		return nil, nil, fmt.Errorf("%s is not a plain file", path)
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|noFollow, 0o600)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	opened, err := f.Stat()
 	f.Close()
+	if err != nil {
+		return nil, nil, err
+	}
+	if fi != nil && !os.SameFile(fi, opened) {
+		return nil, nil, fmt.Errorf("%s was replaced while it was opened", path)
+	}
 	dsn := "file:" + (&url.URL{Path: path}).EscapedPath() + "?_pragma=busy_timeout(0)&_txlock=exclusive"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	db.SetMaxOpenConns(1)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		db.Close()
-		if isBusy(err) {
-			return nil, ErrSendLocked
+		var se *sqlite.Error
+		switch {
+		case isBusy(err):
+			return nil, nil, ErrSendLocked
+		case errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_NOTADB:
+			return nil, opened, err
 		}
-		return nil, err
+		return nil, nil, err
 	}
 	return func() {
 		tx.Rollback()
 		db.Close()
-	}, nil
+	}, nil, nil
 }

@@ -331,8 +331,9 @@ func (s *Sender) Find(ctx context.Context, o outbox.Op, tokens []string, firstSe
 		return out
 	}
 	out.Complete = got.Complete
-	if !got.Complete && !firstSent.IsZero() && len(got.Pulls) > 0 && got.Pulls[0].CreatedAt.Before(firstSent.Add(-time.Minute)) {
-		// The oldest one read is older than the first send: everything made since was read.
+	if !got.Complete && !firstSent.IsZero() && !got.Oldest.IsZero() && got.Oldest.Before(firstSent.Add(-time.Minute)) {
+		// The oldest one read (of the head's name, from forks too) is older than the first
+		// send: everything made since was read.
 		out.Complete = true
 	}
 	return out
