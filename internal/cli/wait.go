@@ -55,6 +55,7 @@ func (c *commands) reviewWait() *cobra.Command {
 				if err != nil {
 					return err
 				}
+				res.NextAction = waitNextAction(res.Status)
 				if asJSON {
 					if err := writeJSON(cmd, res); err != nil {
 						return err

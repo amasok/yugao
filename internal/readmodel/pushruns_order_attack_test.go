@@ -17,7 +17,7 @@ func TestAttackPushRunsInRepoFirst(t *testing.T) {
 	runs = append(runs,
 		outbox.PushRun{Kind: outbox.RunHook, Name: ".git/hooks/pre-push", Value: "sha256:x", InRepo: true},
 		outbox.PushRun{Kind: outbox.RunConfig, Name: "core.sshcommand", Value: "evil", Scope: "local", InRepo: true})
-	got, more := FromPushRuns(runs, "")
+	got, more := FromPushRuns(runs, "", "origin", "https://github.com/o/n")
 	if more != 7 || len(got) != MaxPushRuns {
 		t.Fatalf("shown %d, more %d", len(got), more)
 	}

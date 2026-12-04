@@ -270,3 +270,14 @@ func NextAction(state review.State, turn review.Turn) string {
 	}
 	return "ユーザーがレビューしています。wait_for_review で待ってください。PR を出すのはユーザーが TUI で承認したときで、あなたは push も PR の作成もしません"
 }
+
+// NextActionCLI is NextAction with the CLI's commands in place of the MCP tools' names.
+func NextActionCLI(state review.State, turn review.Turn) string {
+	switch {
+	case state == review.StatePublished || state == review.StateClosed:
+		return NextAction(state, turn)
+	case turn == review.TurnAgent:
+		return "needs_agent のスレッド (yugao thread list --needs-agent) を 1 指摘 1 コミットで直し (trailer Yugao-Thread:)、yugao thread addressed か yugao thread reply をしてから yugao review request を実行してください"
+	}
+	return "ユーザーがレビューしています。yugao review wait で待ってください。PR を出すのはユーザーが TUI で承認したときで、あなたは push も PR の作成もしません"
+}

@@ -59,6 +59,12 @@ type PushRun struct {
 	Scope  string `json:"scope,omitempty"`
 	Origin string `json:"origin,omitempty"`
 	InRepo bool   `json:"in_repo"` // set in the repository (a sandboxed agent can change it)
+	// Usual is a value every clone has (the push remote's url as the push URL, its default
+	// fetch refspec) or an include set outside the repository: shown, not marked. Only how
+	// it is shown: it stays in the list and its digest (design.md 3.7).
+	Usual bool `json:"usual,omitempty"`
+	// Command is a hook, or a setting that names a command git may run on push.
+	Command bool `json:"command,omitempty"`
 }
 
 // MaxPushRuns and MaxPushRunText bound what the confirmation screen shows of them.
@@ -69,19 +75,22 @@ const (
 
 // FromPushRuns are runs as the screen shows them: terminal-safe, cut, the home folder as
 // ~, the values of settings that may hold a secret hidden; and how many more there are.
-// Those set in the repository (which a sandboxed agent can write) come first, so that the
-// others cannot push them off the screen. (More than MaxPushRuns cannot be approved.)
-func FromPushRuns(runs []outbox.PushRun, home string) ([]PushRun, int) {
+// remote and pushURL are the push's remote and URL (for Usual). Those set in the
+// repository (which a sandboxed agent can write) and not usual come first, so that the
+// others cannot push them off the screen, and the usual ones last. (More than MaxPushRuns
+// cannot be approved.)
+func FromPushRuns(runs []outbox.PushRun, home, remote, pushURL string) ([]PushRun, int) {
 	runs = slices.Clone(runs)
-	slices.SortStableFunc(runs, func(a, b outbox.PushRun) int {
+	rank := func(r outbox.PushRun) int {
 		switch {
-		case a.InRepo == b.InRepo:
+		case usualRun(r, remote, pushURL):
+			return 2
+		case r.InRepo:
 			return 0
-		case a.InRepo:
-			return -1
 		}
 		return 1
-	})
+	}
+	slices.SortStableFunc(runs, func(a, b outbox.PushRun) int { return rank(a) - rank(b) })
 	out := []PushRun{}
 	for i, r := range runs {
 		if i == MaxPushRuns {
@@ -89,7 +98,8 @@ func FromPushRuns(runs []outbox.PushRun, home string) ([]PushRun, int) {
 		}
 		p := PushRun{Kind: r.Kind, Name: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Name, home))), MaxPushRunText),
 			Value: clipRunes(termsafe.Visible(noUserinfo(r.Value)), MaxPushRunText), Scope: termsafe.Visible(r.Scope),
-			Origin: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo}
+			Origin: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo,
+			Usual: usualRun(r, remote, pushURL), Command: r.Kind == outbox.RunHook || (r.Kind == outbox.RunConfig && commandKeyRE.MatchString(r.Name))}
 		if r.Kind == outbox.RunConfig && secretKey(r.Name) {
 			p.Value, p.Hidden = "", true
 		}
@@ -97,6 +107,34 @@ func FromPushRuns(runs []outbox.PushRun, home string) ([]PushRun, int) {
 	}
 	return out, 0
 }
+
+// usualRun reports whether r is a setting every clone has, or one the user set outside the
+// repository only to read other files (include.*, includeIf.*: what those files set is
+// listed on its own, with where): the push remote's url when it is the push URL shown at
+// the top, and its default fetch refspec. Anything else in the repository is not usual.
+func usualRun(r outbox.PushRun, remote, pushURL string) bool {
+	if r.Kind != outbox.RunConfig {
+		return false
+	}
+	lower := strings.ToLower(r.Name)
+	if !r.InRepo && (strings.HasPrefix(lower, "include.") || strings.HasPrefix(lower, "includeif.")) {
+		return true
+	}
+	if remote == "" {
+		return false
+	}
+	switch r.Name {
+	case "remote." + remote + ".url":
+		return pushURL != "" && r.Value == pushURL
+	case "remote." + remote + ".fetch":
+		return r.Value == "+refs/heads/*:refs/remotes/"+remote+"/*"
+	}
+	return false
+}
+
+// commandKeyRE matches the settings that name a command git may run on push (a hook is
+// always one).
+var commandKeyRE = regexp.MustCompile(`(?i)^(core\.(sshcommand|askpass|gitproxy|hookspath)|credential\.(.*\.)?helper|gpg\.(.*\.)?program|gpg\.ssh\.defaultkeycommand|hook\..*|remote\..*\.(receivepack|uploadpack|vcs)|protocol\.(.*\.)?allow)$`)
 
 // userinfoRE is the user (and password or token) of a URL: scheme://user:token@host. Up to
 // the last @ before a space: a password with an @ or a / in it is hidden whole, at the cost
@@ -166,6 +204,7 @@ type SendResult struct {
 	Sent     int    `json:"sent"`      // operations done
 	PRNumber int    `json:"pr_number"` // the pull request made (or found), 0 when none
 	PRURL    string `json:"pr_url,omitempty"`
-	Stopped  string `json:"stopped,omitempty"` // why an operation did not go on (held, failed, waiting)
-	Busy     bool   `json:"busy,omitempty"`    // another process was sending
+	PRFound  bool   `json:"pr_found,omitempty"` // the pull request was found and linked (an earlier send made it), not made now
+	Stopped  string `json:"stopped,omitempty"`  // why an operation did not go on (held, failed, waiting)
+	Busy     bool   `json:"busy,omitempty"`     // another process was sending
 }

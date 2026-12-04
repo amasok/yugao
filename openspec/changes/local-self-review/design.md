@@ -243,9 +243,12 @@ unified の表示。左に base の行番号、右に head の行番号。スレ
    …
  ⚠ 9f8e7d6  fix: include range end            ← 最後に頼まれたあとのコミット (未レビュー)
  ─ push のときに動くもの (承認の前に確かめてください) ───────────────────────────────
-   フック  .git/hooks/pre-push  (sha256 3f2a9c1e, 412 バイト)         ⚠ リポジトリの中
-   設定    core.sshcommand = ssh -i ~/.ssh/work                    (global ~/.gitconfig)
+   フック  .git/hooks/pre-push  (sha256 3f2a9c1e, 412 バイト)         ⚠ リポジトリの中・コマンドを動かす
    設定    url.git@github.com:.insteadof = https://github.com/      ⚠ リポジトリの中 (local .git/config)
+   設定    core.sshcommand = ssh -i ~/.ssh/work                    (global ~/.gitconfig)
+   ふつうの設定 (どのリポジトリにもあるもの・ほかのファイルの読み込み)
+   設定    remote.origin.url = https://github.com/amasok/yugao.git  (local .git/config)
+   設定    remote.origin.fetch = +refs/heads/*:refs/remotes/origin/*  (local .git/config)
  ─ 本文 (全文。j/k でスクロール、m で整形 / 生) ─────────────────────────────────────
    anchor.Map を足し、Refresh で今の位置を計算し直す。
    Closes #3
@@ -261,7 +264,7 @@ unified の表示。左に base の行番号、右に head の行番号。スレ
 - 「レビューしていないコミット」は、最後に頼まれたときの head (`rounds.requested_oid`、ラウンドがなければ始めたときの head `changes.start_oid`) より後のコミット。`d` でその差分を見られる。止めはしない (注意だけ)。
 - `e` で題と本文を直す (`$EDITOR` か textarea)。直すと説明 (`changes.title`・`body`) も変わり、書き手は `user:tui`。
 - 未解決のスレッドがあっても止めない (注意を出す)。
-- 「push のときに動くもの」は 7.5 の一覧。何もなければ「(なし)」と出す。リポジトリの中 (scope が `local`・`worktree`、または `.git` かワークツリーの中のファイル) で決まっているものに「⚠ リポジトリの中」と付ける (sandbox のエージェントが書き換えられるため)。値に秘密が入りうる設定 (`http.*.extraheader`、名前に `password`・`token` を含むもの) は値を隠す。
+- 「push のときに動くもの」は 7.5 の一覧。何もなければ「(なし)」と出す。リポジトリの中 (scope が `local`・`worktree`、または `.git` かワークツリーの中のファイル) で決まっているものに「⚠ リポジトリの中」と付けて先頭に出す (sandbox のエージェントが書き換えられるため)。フックとコマンドを名指す設定 (`core.sshcommand`・`credential.*.helper`・`gpg.*.program`・`remote.*.receivepack` など) には「・コマンドを動かす」も付ける。警告に慣れないよう、どのリポジトリにもある値 (push 先の remote の `url` が push 先と同じとき、`fetch` が既定の `+refs/heads/*:refs/remotes/<remote>/*` のとき) と、リポジトリの外の `include.*`・`includeif.*` は「ふつうの設定」として最後に薄く出し、印を付けない。見せ方だけで、一覧に入るもの・指紋・`held` の条件は変えない。値に秘密が入りうる設定 (`http.*.extraheader`、名前に `password`・`token` を含むもの) は値を隠す。
 - `y` で `Approve` → すぐ送る。進み具合を出す: `push ✓ → PR の作成 ✓ #13 https://github.com/…`。分からないときは「送れたか分からないので確かめています」、断られたときは GitHub の文 (200 字まで、termsafe) と次にできること。
 - 送れたら変更の状態を `published` にし、一覧に `✓ PR #13` と出す。`o` でブラウザで開く (7.4 の 4)。
 

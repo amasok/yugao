@@ -481,6 +481,7 @@ type Report struct {
 	Outcome Outcome
 	Message string // why, in words (terminal-safe, ≤200 characters)
 	Result  Result // what was made (Sent)
+	Found   bool   // Sent: the pull request was found (an earlier send made it), not made now
 }
 
 // Lookup is what a look for a create's pull request found (design.md 7.3 の 7).

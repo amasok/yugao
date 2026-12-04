@@ -182,15 +182,24 @@ func (m *Model) overviewLines(w int) []string {
 			files = append(files, "   "+statusLetter(f.Status)+" "+p+"  +"+itoa(add)+" -"+itoa(del))
 		}
 	}
-	unresolved := 0
+	// Counted as the CLI counts them (review show): an addressed thread is not unresolved.
+	unresolved, addressed := 0, 0
 	for _, th := range ov.Threads {
-		if th.State != "resolved" && !onlyDrafts(th) {
+		switch {
+		case onlyDrafts(th):
+		case th.State == "open":
 			unresolved++
+		case th.State == "addressed":
+			addressed++
 		}
 		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(th))
 	}
 	ftitle := "ファイル (" + itoa(nfiles) + ")"
-	ttitle := "スレッド (未解決 " + itoa(unresolved) + " / 全 " + itoa(len(ov.Threads)) + ")"
+	ttitle := "スレッド (未解決 " + itoa(unresolved)
+	if addressed > 0 {
+		ttitle += "・対応済み " + itoa(addressed)
+	}
+	ttitle += " / 全 " + itoa(len(ov.Threads)) + ")"
 	if w >= 100 {
 		lw := w / 2
 		body = append(body, rule(ftitle, lw)+stDim.Render("┬")+rule(ttitle, w-lw-1))
@@ -293,6 +302,9 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	return nil
 }
 
+// handedOff is the status after a hand-off; the agent's request clears it.
+const handedOff = "エージェントに渡しました"
+
 // askHandOff asks before handing the drafts to the agent (design.md 3.6).
 func (m *Model) askHandOff() tea.Cmd {
 	ov := m.ov
@@ -313,7 +325,7 @@ func (m *Model) askHandOff() tea.Cmd {
 	}
 	id := ov.ID
 	m.ask(strings.Join(parts, "と、")+"を渡します。よろしいですか (y/N)", func() tea.Cmd {
-		return m.write("エージェントに渡しました", func(ctx context.Context) error {
+		return m.write(handedOff, func(ctx context.Context) error {
 			_, err := m.opt.Review.HandOff(ctx, me, id)
 			return err
 		}, nil)

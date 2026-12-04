@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -111,7 +112,11 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	case msg.err != nil:
 		m.setErr(msg.err)
 	case msg.res.PRNumber > 0:
-		m.setStatus("PR #" + itoa(msg.res.PRNumber) + " を作りました " + msg.res.PRURL + " (o でブラウザで開く)")
+		did := " を作りました "
+		if msg.res.PRFound {
+			did = " を見つけて結び付けました "
+		}
+		m.setStatus("PR #" + itoa(msg.res.PRNumber) + did + msg.res.PRURL + " (o でブラウザで開く)")
 	case msg.res.Stopped != "":
 		m.setErr(errors.New(msg.res.Stopped))
 	case msg.res.Busy:
@@ -198,14 +203,18 @@ func (m *Model) publishLines(w int) []string {
 	return out
 }
 
-// pushRunLines are the hooks and git settings that run on push (design.md 3.7・7.5), the
-// repository's marked: a sandboxed agent can change them.
+// pushRunLines are the hooks and git settings that run on push (design.md 3.7・7.5). The
+// repository's are marked, a sandboxed agent can change them, and those that run a command
+// say so; the usual ones (every clone's remote url and fetch, the user's includes) are
+// dimmed at the end so that the marks are not ones the user learns to skip. Only how they
+// are shown: all of them are listed and in the approval.
 func (m *Model) pushRunLines(w int) []string {
 	pv := m.pub.pv
 	out := []string{rule("push のときに動くもの (承認の前に確かめてください)", w)}
 	if len(pv.PushRuns) == 0 {
 		return append(out, stDim.Render("   (なし)"))
 	}
+	usualShown := false
 	for _, r := range pv.PushRuns {
 		var line, where string
 		if r.Kind == "hook" {
@@ -218,9 +227,21 @@ func (m *Model) pushRunLines(w int) []string {
 			line = "   設定    " + r.Name + " = " + v
 			where = "(" + r.Scope + " " + r.Origin + ")"
 		}
+		if r.Usual {
+			if !usualShown {
+				out = append(out, stDim.Render("   ふつうの設定 (どのリポジトリにもあるもの・ほかのファイルの読み込み)"))
+				usualShown = true
+			}
+			out = append(out, stDim.Render(cut(line+"  "+where, w)))
+			continue
+		}
 		if r.InRepo {
+			mark := "           ⚠ リポジトリの中"
+			if r.Command {
+				mark += "・コマンドを動かす"
+			}
 			out = append(out, stWarn.Render(cut(line, w)))
-			out = append(out, stWarn.Render(cut("           ⚠ リポジトリの中 "+where, w)))
+			out = append(out, stWarn.Render(cut(mark+" "+where, w)))
 			continue
 		}
 		out = append(out, cut(line, w))
@@ -429,7 +450,7 @@ func (m *Model) overviewOutbox(w int) []string {
 		if o.Kind == "create_pr" {
 			name = "PR の作成"
 		}
-		mark := ""
+		mark, said := "", ""
 		switch o.State {
 		case "done":
 			mark = " ✓"
@@ -439,7 +460,8 @@ func (m *Model) overviewOutbox(w int) []string {
 		case "pending":
 			mark = " …"
 			if o.Verify {
-				mark = " (送れたか分からないので確かめています)"
+				said = "送れたか分からないので確かめています"
+				mark = " (" + said + ")"
 			}
 		case "sending":
 			mark = " (送っています)"
@@ -451,10 +473,11 @@ func (m *Model) overviewOutbox(w int) []string {
 			mark = " (捨てた)"
 		}
 		parts = append(parts, name+mark)
-		if o.Message != "" && o.State != "done" {
+		// What the progress line says already, or a note said once, is not said again.
+		if o.Message != "" && o.State != "done" && o.Message != said && !slices.Contains(notes, o.Message) {
 			notes = append(notes, o.Message)
 		}
-		if o.Warning != "" {
+		if o.Warning != "" && !slices.Contains(notes, "⚠ "+o.Warning) {
 			notes = append(notes, "⚠ "+o.Warning)
 		}
 	}

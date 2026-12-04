@@ -221,6 +221,7 @@ func TestPublishShowsPushRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.repo.Git("config", "core.sshCommand", "ssh -i key")
+	f.repo.Git("config", "http.postBuffer", "1048576")
 	r := start(t, f.options())
 	r.waitFor("feat/x → main")
 	r.key("enter")
@@ -230,7 +231,21 @@ func TestPublishShowsPushRuns(t *testing.T) {
 	r.waitFor("フック  ")
 	r.waitFor("pre-push  (sha256:")
 	r.waitFor("設定    core.sshcommand = ssh -i key")
+	r.waitFor("⚠ リポジトリの中・コマンドを動かす (local")
+	r.waitFor("設定    http.postbuffer = 1048576")
 	r.waitFor("⚠ リポジトリの中 (local")
+	// Every clone's remote url and fetch are listed, dimmed at the end, not marked: the
+	// marks are the hook and the two settings only (issue #14).
+	r.waitFor("ふつうの設定")
+	r.waitFor("remote.origin.fetch = +refs/heads/*:refs/remotes/origin/*  (local")
+	s := r.screen()
+	if n := strings.Count(s, "⚠ リポジトリの中"); n != 3 {
+		t.Errorf("%d marks, want 3:\n%s", n, s)
+	}
+	if strings.Index(s, "ふつうの設定") < strings.Index(s, "http.postbuffer") ||
+		!strings.Contains(s, "remote.origin.url = https://github.com/octo/hello.git  (local") {
+		t.Errorf("the usual ones are not dimmed at the end:\n%s", s)
+	}
 }
 
 // Not logged in with gh: the screen does not open, and says what to do.
@@ -298,9 +313,16 @@ func TestPublishLostAnswerAndR(t *testing.T) {
 	r.key("P")
 	r.waitFor("@me として作る")
 	r.key("y")
-	r.waitFor("送れたか分からないので確かめています")
+	r.waitFor("PR の作成 (送れたか分からないので確かめています)")
+	// The progress line says it; no note under it says it again (issue #14).
+	s := r.screen()
+	if i, j := strings.Index(s, "─ PR を出す"), strings.Index(s, "─ コミット"); i < 0 || j < i ||
+		strings.Count(s[i:j], "送れたか分からないので確かめています") != 1 {
+		t.Errorf("said twice:\n%s", s)
+	}
 	r.key("r")
-	r.waitFor("PR #1 を作りました")
+	// Found, not made: the status says so (issue #14).
+	r.waitFor("PR #1 を見つけて結び付けました")
 	if n := len(f.pulls.Creates()); n != 1 {
 		t.Errorf("creates = %d", n)
 	}

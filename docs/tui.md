@@ -59,9 +59,13 @@
  ⚠ 9a8b7c6  after the request  ← 最後に頼まれたあとのコミット (未レビュー)
 ── push のときに動くもの (承認の前に確かめてください) ──
    フック  .git/hooks/pre-push  (sha256:3f2a…, 412 バイト)
-           ⚠ リポジトリの中
+           ⚠ リポジトリの中・コマンドを動かす
    設定    core.sshcommand = ssh -i ~/.ssh/work
            (global ~/.gitconfig)
+   ふつうの設定 (どのリポジトリにもあるもの・ほかのファイルの読み込み)
+   設定    remote.origin.url = https://github.com/octo/hello.git  (local .git/config)
+   設定    remote.origin.fetch = +refs/heads/*:refs/remotes/origin/*  (local .git/config)
+   設定    includeif.gitdir:~/work/.path = ~/.gitconfig-work  (global ~/.gitconfig)
 ── 本文 (全文) ────────────────────
    …
 ── 注意 ───────────────────────────
@@ -79,7 +83,7 @@
 | `j`/`k`・`ctrl+d`/`ctrl+u` | スクロール |
 | `esc` | やめる (何も積みません) |
 
-- 「push のときに動くもの」は、push のときに動くフックと、コマンドを動かす・送り先を変える git の設定です。`⚠ リポジトリの中` のものは、sandbox の中のエージェントも書き換えられるので、承認の前に中身を確かめてください ([github.md](github.md#sandbox-の中のエージェントから守ること))。
+- 「push のときに動くもの」は、push のときに動くフックと、コマンドを動かす・送り先を変える git の設定です。`⚠ リポジトリの中` のものは、sandbox の中のエージェントも書き換えられるので、承認の前に中身を確かめてください ([github.md](github.md#sandbox-の中のエージェントから守ること))。フックとコマンドを名指す設定 (`core.sshCommand`・`credential.*.helper` など) には `・コマンドを動かす` と付きます。どのリポジトリにもある値 (push 先の remote の `url` が上の push 先と同じとき、既定の `fetch`) と、リポジトリの外の `include.*`・`includeIf.*` は、「ふつうの設定」として最後に薄く出し、印を付けません。見せ方だけで、一覧には全部が入り、承認の指紋にも入ります。
 - 画面を開いたあとに、題・本文・head などが変わっていたら、承認せずに「画面を開いたあとに内容が変わりました」と出して、新しい内容で出し直します。
 - 承認したものは手元に積まれ、送れなかった分は、次に TUI を開いたときと `ctrl+r` で送ります。
 - 送り方と、送れたか分からないときの照合は [github.md](github.md) にあります。

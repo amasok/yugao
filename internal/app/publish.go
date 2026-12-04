@@ -296,7 +296,7 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 		Head: c.HeadBranch, HeadOID: cur.HeadOID, Title: termsafe.String(c.Title), Body: termsafe.String(c.Body),
 		Commits: []readmodel.PublishCommit{}, Warnings: []string{}, Reapprove: again, PushRunsOf: cur.PushRuns,
 	}
-	out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home)
+	out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home, m.Remote, cur.PushURL)
 	if out.MorePushRuns > 0 {
 		out.Warnings = append(out.Warnings, ErrTooManyPushRuns.Error())
 	}
@@ -713,7 +713,7 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 		lk := p.remote.Find(ctx, o, s.tokens(), o.FirstSentAt)
 		switch {
 		case lk.Found != nil:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: *lk.Found}, res)
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: *lk.Found, Found: true}, res)
 		case lk.Failed != nil:
 			return p.finish(ctx, o, *lk.Failed, res)
 		case lk.Moved:
@@ -826,7 +826,7 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 			// The approval is through: none of it is to be sent again. Failing to note it
 			// leaves only what the store's states guard.
 			_ = p.signer.Revoke(o.ApprovalID)
-			res.PRNumber, res.PRURL = o.Result.Number, termsafe.String(o.Result.URL)
+			res.PRNumber, res.PRURL, res.PRFound = o.Result.Number, termsafe.String(o.Result.URL), r.Found
 		}
 		return true, "", nil
 	}
