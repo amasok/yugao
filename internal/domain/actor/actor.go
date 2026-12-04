@@ -128,7 +128,7 @@ const (
 	// design.md 5.5, 6.6).
 	OpApproveMerge Op = "approve_merge"
 	// OpRegisterRepo registers or unregisters a repository of a folder for the cross-repo
-	// view (openspec/changes/cross-repo-view design.md 3.3): the TUI's a and x only.
+	// view (openspec/changes/archive/2026-12-05-cross-repo-view design.md 3.3): the TUI's a and x only.
 	OpRegisterRepo Op = "register_repo"
 )
 

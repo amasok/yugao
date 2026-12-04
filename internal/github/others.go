@@ -10,7 +10,7 @@ import (
 )
 
 // The other people's open pull requests of the repositories the cross-repo view
-// registered (openspec/changes/cross-repo-view design.md 6.2): queries only. The values
+// registered (openspec/changes/archive/2026-12-05-cross-repo-view design.md 6.2): queries only. The values
 // are handed on as GitHub gave them; ghsync checks their form.
 
 // The bounds of the queries.

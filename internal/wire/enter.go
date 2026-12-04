@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// Where yugao starts (openspec/changes/cross-repo-view design.md 2 章) and the way from
+// Where yugao starts (openspec/changes/archive/2026-12-05-cross-repo-view design.md 2 章) and the way from
 // the cross-repo view into one of its repositories (8.4, 8.5).
 
 // Place is where `yugao` (the TUI) was started.

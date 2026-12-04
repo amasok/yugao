@@ -74,7 +74,7 @@ func repoOptions(s *wire.Services, theme mdrender.Theme) tui.Options {
 	}
 }
 
-// runCross runs the cross-repo view of the folder (openspec/changes/cross-repo-view
+// runCross runs the cross-repo view of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
 // design.md 2 章), with the way into one of its repositories (8.4, 8.5).
 func runCross(ctx context.Context, place wire.Place, theme mdrender.Theme) error {
 	cs, err := wire.OpenCross(ctx, place.Folder)

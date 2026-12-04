@@ -44,7 +44,7 @@ func TestPlaceWithoutDiff(t *testing.T) {
 	}
 }
 
-// With NoPlace no git runs (openspec/changes/cross-repo-view design.md 5.4): a position
+// With NoPlace no git runs (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.4): a position
 // that needs git is left to keep; one that does not (the same heads, the left side) is
 // placed as before.
 func TestPlaceWithoutGit(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The cross-repo view (openspec/changes/cross-repo-view design.md 5.2, 7 章, 8.1): the
+// The cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.2, 7 章, 8.1): the
 // registered repositories of a folder, each read from its store opened only to read, and
 // the other people's open pull requests read from GitHub. Every value read from a store
 // may have been written from a sandbox: texts pass termsafe and are cut, numbers are

@@ -49,7 +49,7 @@ type options struct {
 	links  app.PRLinks
 	sender []ghsync.Option
 
-	// The way in from the cross-repo view (openspec/changes/cross-repo-view design.md
+	// The way in from the cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md
 	// 8.4, 8.5).
 	common      string // the common directory git must find ("" any)
 	noMigrate   bool   // open the store only when it is there and of this version

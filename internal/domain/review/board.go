@@ -3,7 +3,7 @@ package review
 import "time"
 
 // CrossChange is one change as the cross-repo view reads it from a store opened only to
-// read (openspec/changes/cross-repo-view design.md 5.2). Its values are as the store
+// read (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.2). Its values are as the store
 // holds them (a sandbox may have written any of them): they are checked when shown
 // (readmodel.CrossRowOf), never trusted.
 type CrossChange struct {
@@ -33,7 +33,7 @@ type CrossSummary struct {
 const MaxCrossChanges = 50
 
 // The groups of the list of changes (the repository's list and the cross-repo view share
-// them: openspec/changes/cross-repo-view design.md 7 章).
+// them: openspec/changes/archive/2026-12-05-cross-repo-view design.md 7 章).
 const (
 	GroupUser     = 0 // the user's turn (a published change waiting for its review too)
 	GroupAgent    = 1 // the agent's turn

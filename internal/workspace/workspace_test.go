@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// The registration and what is right under the folder (openspec/changes/cross-repo-view
+// The registration and what is right under the folder (openspec/changes/archive/2026-12-05-cross-repo-view
 // design.md 3-4 章). The folder and the settings are temporary folders.
 
 type fixture struct {

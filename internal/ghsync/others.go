@@ -13,7 +13,7 @@ import (
 )
 
 // The other people's open pull requests of the cross-repo view's registered repositories
-// (openspec/changes/cross-repo-view design.md 6 章): read only, with queries, checked for
+// (openspec/changes/archive/2026-12-05-cross-repo-view design.md 6 章): read only, with queries, checked for
 // their form, and kept in memory only.
 
 // The bounds of a reading (6.4).

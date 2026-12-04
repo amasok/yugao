@@ -20,7 +20,7 @@ import (
 )
 
 // Opening a store that is already there, without making, migrating or mending anything
-// (openspec/changes/cross-repo-view design.md 5.1, 5.3, 8.5): the cross-repo view opens
+// (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.1, 5.3, 8.5): the cross-repo view opens
 // the stores of other repositories, whose folders a sandbox can write, so every check of
 // OpenInRepo is made without its MkdirAll, O_CREATE and chmod, and SQLite's own idea of
 // the file it opened is checked against the file that was checked.

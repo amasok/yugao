@@ -2,7 +2,7 @@
 
 GitHub の PR レビューを、エージェント (Claude Code など) とユーザーがまず「ローカルで」行い、ユーザーが承認したものだけを GitHub に反映する Go 製ツール。TUI (Bubble Tea v2)・CLI (cobra)・MCP サーバー (stdio) の 3 つの入り口を持つ予定。兄弟のリポジトリ asagao (Asana をローカルにキャッシュするツール) の開発スタイルにならう。
 
-機能の設計は `openspec/` と `docs/design/` にある。今あるのは土台と第 1 段階 (自分のエージェントの実装をローカルでレビューし、承認して PR を出す。`openspec/changes/archive/2026-12-04-local-self-review/`) と第 2 段階 (受けたレビューに対応して merge する。`openspec/changes/archive/2026-12-04-review-response/`)。今の振る舞いの基準は `openspec/specs/`。
+機能の設計は `openspec/` と `docs/design/` にある。今あるのは土台と第 1 段階 (自分のエージェントの実装をローカルでレビューし、承認して PR を出す。`openspec/changes/archive/2026-12-04-local-self-review/`) と第 2 段階 (受けたレビューに対応して merge する。`openspec/changes/archive/2026-12-04-review-response/`) と横断の画面 (#15。フォルダの下の登録したリポジトリを 1 つの一覧に出す。`openspec/changes/archive/2026-12-05-cross-repo-view/`)。今の振る舞いの基準は `openspec/specs/`。
 
 ## パッケージ
 

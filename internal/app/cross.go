@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The cross-repo view (openspec/changes/cross-repo-view design.md 7 章): the registered
+// The cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md 7 章): the registered
 // repositories of a folder, each read from its store opened only to read; the other
 // people's open pull requests, read from GitHub; and the sync of the user's own pull
 // requests into the stores that are there and of this build's version. It writes the

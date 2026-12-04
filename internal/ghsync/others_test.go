@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The other people's open pull requests (openspec/changes/cross-repo-view design.md 6 章),
+// The other people's open pull requests (openspec/changes/archive/2026-12-05-cross-repo-view design.md 6 章),
 // read from the fake GitHub.
 
 func othersImporter(t *testing.T) (*Importer, *fakegithub.Server, *fakegithub.Others) {
