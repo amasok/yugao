@@ -301,6 +301,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		d := msg.diff
+		// Stay on the same file when the new diff has it at another place.
+		if f := m.diffFile(); f != nil {
+			for i := range d.Files {
+				if d.Files[i].Path == f.Path {
+					m.diffv.file = i
+					break
+				}
+			}
+		}
 		m.commits, m.diff, m.gitKey, m.gitErr = msg.commits, &d, msg.key, ""
 		m.stats = make([][2]int, len(d.Files))
 		for i, f := range d.Files {

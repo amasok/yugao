@@ -156,6 +156,11 @@ func (d *diffState) build(m *Model) {
 	defer func() {
 		d.rowsPath, d.rowsDiff = f.Path, m.diff
 		if !keep {
+			// Another file: a range on the file before means nothing here.
+			if d.anchor >= 0 {
+				d.anchor = -1
+				m.setStatus("差分が変わったので、範囲をやめました")
+			}
 			return
 		}
 		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
