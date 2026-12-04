@@ -55,6 +55,9 @@ type Options struct {
 	Theme mdrender.Theme
 	// Markdown draws the Markdown (nil: a new one).
 	Markdown *mdrender.Renderer
+	// Crumb is put left of every heading when the repository was gone into from the
+	// cross-repo view ("acme ›"); esc on the list then goes back to it (cross.go).
+	Crumb string
 }
 
 // screen is one of the TUI's screens.

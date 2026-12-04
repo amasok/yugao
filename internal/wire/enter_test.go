@@ -1,0 +1,106 @@
+package wire
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/amasok/yugao/internal/gitrepo"
+	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+)
+
+// Where `yugao` starts (openspec/changes/cross-repo-view design.md 2 章, 11 章 の「起動」)
+// and the way into a registered repository (8.4).
+
+func mkRepo(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := gitfixture.At(t, dir)
+	r.Git("init", "-q", "-b", "main")
+	r.Write("README", "x\n")
+	r.Commit("init")
+}
+
+func TestLocate(t *testing.T) {
+	r := gitfixture.New(t)
+	// In a repository: its screen.
+	if p, err := Locate(ctx, r.Dir); err != nil || p.Cross {
+		t.Errorf("Locate(repo) = %+v, %v", p, err)
+	}
+	// Outside any: the view.
+	out, _ := filepath.EvalSymlinks(t.TempDir())
+	if p, err := Locate(ctx, out); err != nil || !p.Cross || p.Folder != out || p.Upper != "" {
+		t.Errorf("Locate(outside) = %+v, %v", p, err)
+	}
+	// Under a repository, a folder with repositories right under it: the view, and the
+	// repository above gets no store.
+	org := filepath.Join(r.Dir, "org")
+	mkRepo(t, filepath.Join(org, "api"))
+	if p, err := Locate(ctx, org); err != nil || !p.Cross || p.Folder != org || p.Upper != "repo" {
+		t.Errorf("Locate(org under a repo) = %+v, %v", p, err)
+	}
+	// Under a repository, a folder without: the repository above, as before.
+	plain := filepath.Join(r.Dir, "plain")
+	if err := os.Mkdir(plain, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := Locate(ctx, plain); err != nil || p.Cross {
+		t.Errorf("Locate(plain under a repo) = %+v, %v", p, err)
+	}
+	if _, err := os.Lstat(filepath.Join(r.Dir, ".git", "yugao")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the repository above got .git/yugao: %v", err)
+	}
+	// A bare repository: the error, no view.
+	bare := filepath.Join(filepath.Dir(r.Dir), "bare.git")
+	r.Git("clone", "-q", "--bare", r.Dir, bare)
+	if p, err := Locate(ctx, bare); !errors.Is(err, gitrepo.ErrBare) || p.Cross {
+		t.Errorf("Locate(bare) = %+v, %v", p, err)
+	}
+	// No git: the error, no view.
+	t.Setenv("PATH", "")
+	if p, err := Locate(ctx, out); err == nil || p.Cross {
+		t.Errorf("Locate(no git) = %+v, %v", p, err)
+	}
+}
+
+// The way in opens only the store of the .git the view read, without making or migrating
+// it (design.md 8.4).
+func TestOpenWithCommonDirAndWithoutMigrate(t *testing.T) {
+	r := gitfixture.New(t)
+	child := filepath.Join(r.Dir, "org", "api")
+	mkRepo(t, child)
+	common, err := filepath.EvalSymlinks(filepath.Join(child, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No store: not made.
+	if _, err := Open(ctx, child, WithCommonDir(common), WithoutMigrate()); !errors.Is(err, store.ErrNoData) {
+		t.Errorf("Open(no store) = %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(common, "yugao")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf(".git/yugao made: %v", err)
+	}
+	// Another common directory than the one read: refused before any store is opened.
+	other, err := filepath.EvalSymlinks(filepath.Join(r.Dir, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(ctx, child, WithCommonDir(other)); !errors.Is(err, ErrOtherCommonDir) {
+		t.Errorf("Open(other common) = %v", err)
+	}
+	// .git taken away after it was read: git finds the repository above, which is refused
+	// and gets no store.
+	if err := os.RemoveAll(filepath.Join(child, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(ctx, child, WithCommonDir(common)); !errors.Is(err, ErrOtherCommonDir) {
+		t.Errorf("Open(.git taken away) = %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(r.Dir, ".git", "yugao")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the repository above got .git/yugao: %v", err)
+	}
+}

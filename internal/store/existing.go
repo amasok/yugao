@@ -42,6 +42,9 @@ var (
 	ErrTimeout = errors.New("時間切れ")
 	// ErrBusy is a store another yugao holds the write lock of.
 	ErrBusy = errors.New("ほかの yugao が使っています")
+	// ErrBackup is the copy to backups/ before migrating that could not be made: nothing
+	// was migrated.
+	ErrBackup = errors.New("the copy before migrating")
 	// ErrVersionChanged is a store whose version is no longer the one shown.
 	ErrVersionChanged = errors.New("版が変わりました")
 	// ErrVersion matches every *VersionError.

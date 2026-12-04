@@ -31,6 +31,7 @@ type CrossServices struct {
 	Cross *app.Cross
 	// Folder is the folder's real path.
 	Folder string
+	folder *workspace.Folder
 }
 
 // OpenCross builds the cross-repo view of folder (a folder that is not a repository).
@@ -51,7 +52,7 @@ func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServic
 	reader := ghsync.NewImporter(iopts...)
 	cross := app.NewCross(folders{f}, peeker{f}, othersReader{reader}, syncers{f: f, key: filepath.Join(cfg, approvalkey.FileName),
 		reader: reader}, app.SystemClock{})
-	return &CrossServices{Cross: cross, Folder: f.Path()}, nil
+	return &CrossServices{Cross: cross, Folder: f.Path(), folder: f}, nil
 }
 
 var (

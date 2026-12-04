@@ -33,6 +33,10 @@ type Services struct {
 	store       *store.Store
 }
 
+// ErrOtherCommonDir is a repository whose common directory git finds is not the one
+// expected (WithCommonDir).
+var ErrOtherCommonDir = errors.New("git が見つけた .git が、横断の画面で読んだものと違います")
+
 // Close closes the store.
 func (s *Services) Close() error { return s.store.Close() }
 
@@ -44,6 +48,35 @@ type options struct {
 	agent  bool
 	links  app.PRLinks
 	sender []ghsync.Option
+
+	// The way in from the cross-repo view (openspec/changes/cross-repo-view design.md
+	// 8.4, 8.5).
+	common      string // the common directory git must find ("" any)
+	noMigrate   bool   // open the store only when it is there and of this version
+	migrate     bool   // migrate it from migrateFrom only
+	migrateFrom int
+}
+
+// WithCommonDir refuses, before any store is opened, a repository whose common directory
+// git finds is not common (its real path): the .git the cross-repo view read, not one a
+// sandbox points elsewhere with .git/commondir, nor the repository above once .git is
+// taken away (design.md 8.4).
+func WithCommonDir(common string) Option {
+	return func(o *options) { o.common = common }
+}
+
+// WithoutMigrate opens the store as store.OpenExisting does: neither made nor migrated
+// nor its permissions mended. A store that is not there, of another version or of
+// another form is refused (design.md 8.4).
+func WithoutMigrate() Option {
+	return func(o *options) { o.noMigrate = true }
+}
+
+// WithMigrateFrom opens the store migrating it from version from only, the one the user
+// was shown and said yes to (store.OpenMigrateFrom, design.md 8.5). Only the cross-repo
+// view's way in after its confirmation uses it.
+func WithMigrateFrom(from int) Option {
+	return func(o *options) { o.migrate, o.migrateFrom = true, from }
 }
 
 // WithWriteGap keeps GitHub's writes d apart instead of a second (the tests).
@@ -74,7 +107,21 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := store.OpenInRepo(ctx, repo.CommonDir())
+	if o.common != "" {
+		want, err := filepath.EvalSymlinks(o.common)
+		if err != nil || want != repo.CommonDir() {
+			return nil, ErrOtherCommonDir
+		}
+	}
+	var st *store.Store
+	switch {
+	case o.migrate:
+		st, err = store.OpenMigrateFrom(ctx, repo.CommonDir(), o.migrateFrom)
+	case o.noMigrate:
+		st, err = store.OpenExisting(ctx, repo.CommonDir())
+	default:
+		st, err = store.OpenInRepo(ctx, repo.CommonDir())
+	}
 	if err != nil {
 		return nil, err
 	}
