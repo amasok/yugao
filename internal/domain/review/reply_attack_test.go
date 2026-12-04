@@ -117,13 +117,13 @@ func TestAttackThreadChoices(t *testing.T) {
 	conv := ghThread()
 	conv.GH.Subject = SubjectConversation
 	local := Thread{ID: "th_l", State: ThreadOpen}
-	if err := conv.SetResolveOnSend(true, r0); err != ErrCannotResolve {
+	if err := conv.SetResolveOnSend(true, true, r0); err != ErrCannotResolve {
 		t.Errorf("conversation: %v", err)
 	}
-	if err := conv.SetResolveOnSend(false, r0); err != nil {
+	if err := conv.SetResolveOnSend(false, true, r0); err != nil {
 		t.Errorf("turning it off on a conversation: %v", err)
 	}
-	if err := local.SetResolveOnSend(false, r0); err != ErrNotGitHubThread {
+	if err := local.SetResolveOnSend(false, true, r0); err != ErrNotGitHubThread {
 		t.Errorf("local: %v", err)
 	}
 	if err := local.SetHold(HoldHold, r0); err != ErrNotGitHubThread {
@@ -131,17 +131,17 @@ func TestAttackThreadChoices(t *testing.T) {
 	}
 	gone := ghThread()
 	gone.GH.Gone = true
-	if err := gone.SetResolveOnSend(true, r0); err != ErrCannotResolve {
+	if err := gone.SetResolveOnSend(true, true, r0); err != ErrCannotResolve {
 		t.Errorf("gone: %v", err)
 	}
 	noResolve := ghThread()
 	noResolve.GH.CanResolve = false
-	if err := noResolve.SetResolveOnSend(true, r0); err != ErrCannotResolve {
+	if err := noResolve.SetResolveOnSend(true, true, r0); err != ErrCannotResolve {
 		t.Errorf("cannot resolve: %v", err)
 	}
 	done := ghThread()
 	done.State = ThreadResolved
-	if err := done.SetResolveOnSend(true, r0); err != ErrAlreadyResolved {
+	if err := done.SetResolveOnSend(true, true, r0); err != ErrAlreadyResolved {
 		t.Errorf("resolved: %v", err)
 	}
 	if err := line.SetHold("nope", r0); err == nil {

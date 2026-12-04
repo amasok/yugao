@@ -57,6 +57,9 @@ type RespondItem struct {
 	Selected   bool     `json:"selected"`
 	CanResolve bool     `json:"can_resolve"`
 	Resolve    bool     `json:"resolve"` // a reply's: resolve the thread too
+	// Mine: the viewer started the thread, as GitHub's reading says (only then is it
+	// resolved; the others' are resolved by who started them).
+	Mine bool `json:"mine"`
 }
 
 // RespondReviewer is one person who may be asked to review again.

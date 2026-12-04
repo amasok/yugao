@@ -327,7 +327,16 @@ type GHThreadRead struct {
 	Outdated   bool
 	CanReply   bool
 	CanResolve bool
-	Comments   []GHCommentRead
+	// Starter is who wrote the thread's first comment on GitHub ("" when that comment was
+	// not kept: pending, or not of its form).
+	Starter  actor.Actor
+	Comments []GHCommentRead
+}
+
+// StartedBy reports whether viewer started the thread on GitHub (its first comment is
+// viewer's). Only the one who started a thread resolves it (design.md 5.3).
+func (t GHThreadRead) StartedBy(viewer string) bool {
+	return isViewer(LoginOf(t.Starter), viewer)
 }
 
 // GHCommentRead is one GitHub comment as read.

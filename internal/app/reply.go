@@ -174,11 +174,23 @@ func (r *Review) SetResolveOnSend(ctx context.Context, by actor.Actor, threadRef
 	}
 	var out review.Thread
 	err := r.store.Update(ctx, func(tx Tx) error {
-		th, _, err := githubThread(tx, by, threadRef)
+		th, c, err := githubThread(tx, by, threadRef)
 		if err != nil {
 			return err
 		}
-		if err := th.SetResolveOnSend(on, r.now()); err != nil {
+		starter := false
+		if on {
+			cms, err := tx.Comments(th.ID)
+			if err != nil {
+				return err
+			}
+			snap, _, err := tx.PRSnapshot(c.ID)
+			if err != nil {
+				return err
+			}
+			starter = review.StartedBy(cms, snap.ViewerLogin)
+		}
+		if err := th.SetResolveOnSend(on, starter, r.now()); err != nil {
 			return err
 		}
 		out = th

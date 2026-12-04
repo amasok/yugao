@@ -79,7 +79,7 @@ func TestAttackReplyAgentsCannotChoose(t *testing.T) {
 // Another agent writer name cannot replace the user's draft either, and the agent rewriting
 // takes back both the pick and the resolve on sending.
 func TestAttackReplyRewriteTakesChoicesBack(t *testing.T) {
-	f := handedOff(t)
+	f := handedOffMine(t)
 	line := f.lineThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, mcp, line.ID, "一つ目"); err != nil {
 		t.Fatal(err)

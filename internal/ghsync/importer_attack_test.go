@@ -77,6 +77,32 @@ func TestImporterChecksValues(t *testing.T) {
 }
 
 // A pull request whose branches or repository are not the link's is not copied.
+// Who started a thread is the author of GitHub's first comment, and nobody when that
+// comment was not kept: a later comment of the viewer's does not make the thread theirs
+// (only the one who started a thread resolves it, design.md 5.3).
+func TestImporterStarter(t *testing.T) {
+	imp, _, pulls, link := newImporter(t)
+	pulls.EditReview(1, func(r *fakegithub.ReviewData) {
+		r.Threads = []fakegithub.Thread{
+			{Path: "a.go", Line: 1, Comments: []fakegithub.Comment{{Author: "me", Body: "メモ"}, {Author: "rev", Body: "x"}}},
+			{Path: "a.go", Line: 2, Comments: []fakegithub.Comment{{Author: "rev", Body: "x"}, {Author: "me", Body: "直しました"}}},
+			{Path: "a.go", Line: 3, Comments: []fakegithub.Comment{{ID: "not an id", Author: "rev", Body: "x"}, {Author: "me", Body: "直しました"}}},
+		}
+	})
+	got, _, err := imp.ReadPR(context.Background(), link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Threads) != 3 {
+		t.Fatalf("threads = %+v", got.Threads)
+	}
+	for i, want := range []bool{true, false, false} {
+		if th := got.Threads[i]; th.StartedBy("me") != want {
+			t.Errorf("thread %d: started by me = %v, want %v (starter %q, comments %d)", i, !want, want, th.Starter, len(th.Comments))
+		}
+	}
+}
+
 func TestImporterRefusesAnotherBranch(t *testing.T) {
 	for name, edit := range map[string]func(r *fakegithub.ReviewData){
 		"fork":       func(r *fakegithub.ReviewData) { r.HeadRepo = "evil/hello" },
