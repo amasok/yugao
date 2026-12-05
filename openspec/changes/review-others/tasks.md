@@ -13,6 +13,7 @@
 - [ ] 1.8 `internal/tui/respond.go` (`renderSend`・`sendLines`・`sendKey` の `p`、進み具合)
 - [ ] 1.9 `internal/testsupport/fakegithub`: pending review (viewer に 1 つ、作る・足す・本文・断り)
 - [ ] 1.10 テスト: design-pending.md 7 章。文書: `docs/tui.md` (送り方と `p`)、`docs/agents.md`・設定の書き方 (`[review] send`)
+- [ ] 1.11 `docs/design/adr/0103-github-api.md` を改訂する: pending review を使う条件 (送り方が pending のとき・既にあるものに追記)、照合 (印・読み直した id)、ブラウザの下書きとの関係 (作って提出は断る・足す)。「pending review は使わない」の決まりを置き換える
 
 ## 2. 段 2: ほかの人の PR を取ってきて読む (design-theirs.md)
 - [ ] 2.1 `internal/domain/review/review.go` (`Role` の `RoleTheirs`、`Change` の操作の可否)・`internal/domain/actor` (`Can` の表)
@@ -22,7 +23,7 @@
 - [ ] 2.5 `internal/ghsync`: `fastforward.go` に並べて PR を取ってくる関数、結び付きの署名 (`role` 入り)
 - [ ] 2.6 `internal/app`: `review.go` に `StartTheirs(ctx, actor, number)`、`sync.go` で head が変わったら取ってきて `Refresh`、閉じたら ref を消す。`cross.go` (`Cross.Others` を 1 つのリポジトリで使う口、`theirs` の行の印)
 - [ ] 2.7 `internal/readmodel`・`internal/mcpserver/tools.go` (`startReview` の `pr`、`external`、断る道具)・`internal/cli/review.go` (`reviewStart` の `--pr` を断る、`pr:<番号>`)
-- [ ] 2.8 `internal/tui`: `cross_view.go` の行の `enter` (確かめの 1 行と開く)、一覧の `P` と `theirs` の段、概要の PR の作者・本文 (外部の印)
+- [ ] 2.8 `internal/tui`: `cross_view.go` の行の `enter` (確かめの 1 行と開く)、一覧の `O` と `theirs` の段、概要の PR の作者・本文 (外部の印)
 - [ ] 2.9 `internal/wire`: 取ってくる部品をつなぐ
 - [ ] 2.10 テスト: design-theirs.md 5 章。文書: `docs/tui.md`・`docs/agents.md`・`docs/mcp.md`・`docs/cli.md`、`docs/design/stages.md` の第 3 段階の表、CLAUDE.md
 

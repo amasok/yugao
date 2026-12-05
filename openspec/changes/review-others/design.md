@@ -26,7 +26,7 @@
 | 段 | 範囲 | 主な spec | 前の段 |
 |---|---|---|---|
 | 1 (#29) | 返信を送る確認の画面で「下書きのレビューに積む」を選べる。設定 `[review] send`。pending review を探す・作る操作、返信を pending review に足す、PR の会話への返事をレビューの本文に積む。積んだ返信の表示と取り込み | pr-publish・pr-sync | なし |
-| 2 | ほかの人の PR の変更 (`theirs`) を作り、head を取ってきて、差分とスレッドを読む。横断の画面の `enter`・リポジトリの画面の `P`・MCP の `start_review` の `pr`。エージェントは差分と本文を読み、ローカルのやりとりができる (まだ送らない) | local-review・pr-sync・cross-repo-view・agent-interface | なし (段 1 と並べてよい) |
+| 2 | ほかの人の PR の変更 (`theirs`) を作り、head を取ってきて、差分とスレッドを読む。横断の画面の `enter`・リポジトリの画面の一覧の `O`・MCP の `start_review` の `pr`。エージェントは差分と本文を読み、ローカルのやりとりができる (まだ送らない) | local-review・pr-sync・cross-repo-view・agent-interface | なし (段 1 と並べてよい) |
 | 3 | GitHub に送る下書き (行と全体)、レビューの確認の画面 (種類の選び・位置の確かめ直し)、`submit_review` (作って提出) と pending のときの `review_thread` | local-review・pr-publish・review-tui・agent-interface | 1・2 |
 | 4 | 自分が立てたスレッドの「返事あり」・対応の画面の修正の差分・解決 (`resolve_thread`) と他者のスレッドへの返信を、レビューの確認の画面から送る。横断の画面の印 | pr-sync・pr-publish・review-tui・cross-repo-view | 3 |
 
@@ -89,9 +89,9 @@
 | 操作 | 送る前の照合 | 再送 |
 |---|---|---|
 | `reply_thread` (すぐ・pending) | スレッドの `comments(last: 100)` で viewer の印を探す (第 2 段階の 6.5)。pending の返信も viewer には見えるので同じ問い合わせで見つかる | 印が見つからず 1 分たっていれば |
-| `submit_review` | PR の viewer のレビュー (`reviews(last: 50, author: <viewer>)`) の本文の印を探す | 同じ |
-| `review_thread` | viewer の pending review の `comments(first: 100)` (ページを送る) で印を探す | 同じ |
-| `review_body` | viewer の pending review の本文に印があれば `done` | 同じ |
+| `submit_review` | PR のレビュー (`reviews(last: 50)` のうち書き手が viewer のもの) の本文の印を探す。見つかったレビューの状態が承認した種類 (`COMMENTED`・`APPROVED`・`CHANGES_REQUESTED`) なら `done`、`PENDING` なら `held` (「GitHub に提出されていない下書きのレビューが残っています。GitHub で確かめてください」) | 同じ |
+| `review_thread` | PR の `reviewThreads` の viewer のコメント (pending と提出済みの両方) で、6.5 の 2 と同じ範囲 (同じ下書きの、まだ `done` でない操作) の印を探す。前の pending review が Submit された・承認し直したあとでも見つける | 同じ |
+| `review_body` | pending review と viewer の提出済みのレビューの本文で、同じ範囲の印を探す。この範囲の印なら `done`、ほかの印や文なら `held` (design-pending.md 3 章) | 同じ |
 | `pending_review` | viewer の pending review があれば、それを使う (作らない)。GitHub は 1 人 1 つしか許さないので、二重には作れない | 可 |
 | `resolve_thread` | 今のまま (照合しない、「既に解決」は `done`) | 可 |
 
@@ -104,7 +104,7 @@
 1. **既に pending review があるとき** → **おすすめ: 追記する**。「1 件ずつ承認して最後に GitHub で Submit する」運用では、2 回目の承認が 1 回目に yugao が作った pending review にぶつかるので、断ると使えない。ブラウザで作った pending review にも足す。確認の画面に「GitHub の下書きのレビュー (コメント n 件) に足します」と出す。他の案: 断る (ブラウザのものだけ断る、も含む)。
 2. **送り方の既定** → **おすすめ: 設定 `[review] send = "submit"` (既定)・`"pending"` を 1 つ持ち、確認の画面の `p` でその承認だけ切り替える**。返信 (第 2 段階) とレビュー (第 3 段階) で同じ設定を使う。他の案: 2 つの設定に分ける。
 3. **pending のときの PR の会話への返事** (第 2 段階の `comment_pr`) → **おすすめ: pending review の本文に積む** (`review_body`)。PR のコメントは pending にできないため。pending review に既に本文があれば、置き換えずに `held` にする (「GitHub の下書きのレビューに本文があります」)。他の案: pending でも `comment_pr` ですぐ送る (画面に「すぐ届きます」)。
-4. **ほかの人の PR を始められる入り口** → **おすすめ: TUI (横断の画面の `enter`・リポジトリの画面の `P`) と MCP (`start_review` の `pr`)**。CLI は sandbox で動き GitHub に届かないので、第 2 段階の `sync_reviews` と同じく MCP だけにする (CLI は「TUI か MCP で始めてください」)。取ってくる通信は、どちらもホストのプロセスが、リポジトリの外の設定だけで行う。MCP は取り込みの上限 (1 時間 30 回) を分け合う。
+4. **ほかの人の PR を始められる入り口** → **おすすめ: TUI (横断の画面の `enter`・リポジトリの画面の一覧の `O`) と MCP (`start_review` の `pr`)**。CLI は sandbox で動き GitHub に届かないので、第 2 段階の `sync_reviews` と同じく MCP だけにする (CLI は「TUI か MCP で始めてください」)。取ってくる通信は、どちらもホストのプロセスが、リポジトリの外の設定だけで行う。MCP は取り込みの上限 (1 時間 30 回) を分け合う。
 5. **エージェントに見せる他者の文** → **おすすめ: PR の題・本文・差分・コミットのメッセージは見せる (external の印付き)、他者のコメントは第 2 段階のまま渡したものだけ** (2.2)。他の案: 作者が関係者でない PR では本文も渡すまで見せない。
 6. **レビューの種類 (コメント・承認・変更の依頼) を選ぶ人** → **おすすめ: ユーザーだけ** (確認の画面の `v`。初めはコメント)。エージェントは全体の下書きの文で意見を書く。pending のときは種類を選ばない (Submit のときに GitHub で選ぶ)。
 7. **pending のときの解決と再依頼** → #29 のとおり今のまますぐ送る。確認の画面に「解決はすぐ届きます (返信は Submit するまで相手に見えません)」と注を出す。
@@ -118,3 +118,7 @@
 5. `addPullRequestReview` の `threads` の行 (複数行・LEFT) と `commitOID` が古い (他者が push した) ときの断り方。
 6. `fetch` で `refs/pull/<番号>/head` を取れること (fork の PR を含む)。
 7. COMMENT・REQUEST_CHANGES で本文も行のコメントもないときの断り方。
+8. `addPullRequestReview` の `threads` の 1 つが断られたとき、PENDING のレビューが残らないか (ADR 0103 の前提。残るなら照合が `held` にする)。
+9. `addPullRequestReviewThread` の位置が、pending review のコミットで読まれるか。
+10. pending のコメントの node id が、Submit のあとも変わらないか (`on_pending` を 0 に戻す判定に使う)。
+11. `reviews(author:)` の絞り込みが使えるか (使えなければ書き手で絞る)。

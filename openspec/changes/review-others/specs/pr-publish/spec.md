@@ -33,8 +33,12 @@ yugao は、pending review に足す操作を送る直前に viewer の pending 
 - **THEN** 次の送り出しで `addPullRequestReview` は二度届かず、返信はその pending review に足される
 
 ### Requirement: pending の本文は空のときだけ置く
-yugao は、pending のときの PR の会話への返事を、読み直した pending review の本文が空のときだけ `updatePullRequestReview` で置き、本文に yugao の印があれば `done` にし、ほかの本文があれば `held` にする (MUST)。確認の画面は、本文のある pending review があるとき会話の返事を選べなくする。
+yugao は、pending のときの PR の会話への返事を、読み直した pending review の本文が空のときだけ `updatePullRequestReview` で置き、本文にその操作 (と同じ会話のスレッドへのまだ済んでいない操作) の印があればその操作を `done` にし、ほかの印やほかの本文があれば `held` にする (MUST)。確認の画面は、本文のある pending review があるとき会話の返事を選べなくする。
 根拠: 実装で書く (design-pending.md 3・4 章)
+
+#### Scenario: 前の承認の返事が本文にある
+- **WHEN** 1 回目の承認で会話の返事 A を pending review の本文に置き、2 回目の承認で返事 B を積む
+- **THEN** B の操作は `held` になり、B の下書きは `posted` にならない
 
 #### Scenario: ユーザーが本文を書いた pending review
 - **WHEN** pending review の本文が「途中」で、会話の返事を含めて承認しようとする
@@ -57,12 +61,20 @@ TUI は、`theirs` の変更の概要の `S` でレビューの確認の画面�
 - **THEN** `addPullRequestReviewThread` が 2 回 pending review の id 付きで届き、`submitPullRequestReview` と `event` 付きの `addPullRequestReview` は届かない
 
 ### Requirement: レビューの送り出しは照合し、作者の push で止まる
-yugao は、`submit_review`・`review_thread`・`review_body` を送る前ごとに印で GitHub を照合し、見つかれば送らずに `done` にする (MUST)。`submit_review` は本文が空でも印を付けて送る。送る前に GitHub の head が承認した head と違えば `held` にする。`submit_review` が断られたら、同じ承認の後ろの返信と解決は送らない。
+yugao は、`submit_review`・`review_thread`・`review_body` を送る前ごとに印で GitHub を照合し (`review_thread` は PR の viewer のコメントを pending と提出済みの両方で探す)、見つかれば送らずに `done` にする (MUST)。`submit_review` の印が `PENDING` のレビューで見つかったら `held` にする。pending review のコミットが承認した head と違えば、行のコメントを積まない。`submit_review` は本文が空でも印を付けて送る。送る前に GitHub の head が承認した head と違えば `held` にする。`submit_review` が断られたら、同じ承認の後ろの返信と解決は送らない。
 根拠: 実装で書く (design.md 3.3、design-review.md 3 章)
 
 #### Scenario: 済んだレビューを DB で戻す
 - **WHEN** `submit_review` が済んだあと、store でその操作を `pending` に戻して送り出しを動かす
 - **THEN** `addPullRequestReview` は二度届かない
+
+#### Scenario: 提出されずに残ったレビュー
+- **WHEN** 照合で、印のあるレビューが `PENDING` のまま見つかる
+- **THEN** `submit_review` は `held` になり「レビューを送りました」とは出ない
+
+#### Scenario: 古いコミットの pending review に行のコメントを足そうとする
+- **WHEN** viewer の pending review のコミットが今の head と違う PR で、pending の確認の画面を開く
+- **THEN** 行のコメントは選べず「GitHub の下書きのレビューは古いコミット … のものです」と出て、`addPullRequestReviewThread` は届かない
 
 #### Scenario: 承認のあとに作者が push する
 - **WHEN** 承認のあと送る前に、偽の GitHub の PR の head が進む

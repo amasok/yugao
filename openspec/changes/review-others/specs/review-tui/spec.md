@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: ほかの人の PR を一覧から始める
-TUI のリポジトリの画面は、一覧の `P` でこのリポジトリの viewer 以外が開いた PR を GitHub から読んで並べ、行の `enter` で「head を取ってきます (チェックアウトしません)」の確かめを出し、`y` で `theirs` の変更を作って概要を開く (MUST)。一覧の `theirs` の変更は自分の変更と別の段に、作者と PR の番号の印で出す。概要は PR の作者・題・本文を外部の印つきで出す。
+TUI のリポジトリの画面は、一覧の `O` でこのリポジトリの viewer 以外が開いた PR を GitHub から読んで並べ、行の `enter` で「head を取ってきます (チェックアウトしません)」の確かめを出し、`y` で `theirs` の変更を作って概要を開く (MUST)。一覧の `theirs` の変更は自分の変更と別の段に、作者と PR の番号の印で出す。概要は PR の作者・題・本文を外部の印つきで出す。
 根拠: 実装で書く (design-theirs.md 3.2)
 
 #### Scenario: 一覧から始める
-- **WHEN** 一覧で `P` を押し、octocat の PR #34 の行で `enter`、`y` を押す
+- **WHEN** 一覧で `O` を押し、octocat の PR #34 の行で `enter`、`y` を押す
 - **THEN** `theirs` の変更ができて概要が開き、作者 `○ github:octocat` と本文に外部の印が付く
 
 ### Requirement: 差分の画面から行の下書きを書く

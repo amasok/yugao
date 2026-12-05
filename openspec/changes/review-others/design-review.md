@@ -69,7 +69,7 @@
 
 ### 3.2 `submit_review`
 
-`addPullRequestReview(pullRequestId, commitOID: <承認した head>, event, body: <本文 + 印>, threads: [{path, line, side, startLine?, startSide?, body: <本文 + 印>}])`。作成と提出を 1 回で行い、途中で失敗しても GitHub に pending のものが残らない (ADR 0103)。
+`addPullRequestReview(pullRequestId, commitOID: <承認した head>, event, body: <本文 + 印>, threads: [{path, line, side, startLine?, startSide?, body: <本文 + 印>}])`。作成と提出を 1 回で行う (ADR 0103)。途中で失敗しても pending のものが残らない前提は未確認 (design.md 5 章の 8) で、残っていれば照合が `held` にする (design.md 3.3)。
 
 - 送る前に: 照合 (design.md 3.3、本文の印でレビューを探す) → 署名・指紋・結び付き・viewer → GitHub の head が承認した head と同じ (違えば `held`「作者が push しました。もう一度 S で」)。
 - 本文が空でも印だけの本文を送る (照合のため。GitHub の画面では見えない)。
@@ -78,7 +78,10 @@
 
 ### 3.3 `review_thread` (pending)
 
-`addPullRequestReviewThread(pullRequestReviewId: <読み直した id>, path, line, side, startLine?, startSide?, body: <本文 + 印>)`。照合は pending review のコメントの印。
+`addPullRequestReviewThread(pullRequestReviewId: <読み直した id>, path, line, side, startLine?, startSide?, body: <本文 + 印>)`。照合は design.md 3.3 (PR の `reviewThreads` の viewer のコメントの印)。
+
+- `addPullRequestReviewThread` は `commitOID` を受け取らず、位置は足す先の pending review のコミットで読まれる (design.md 5 章の 9)。そこで、確認の画面で読んだ pending review のコミット (design-pending.md 2 章) が承認する head と違えば、行のコメントを選べなくし「GitHub の下書きのレビューは古いコミット 1a2b3c4 のものです。GitHub で Submit か削除をしてから」と出す (返信と本文は積める)。送る前にも読み直し、違えば `held`。
+- yugao が作る pending review は、承認した head を `commitOID` にする。
 
 ### 3.4 送れたあと
 

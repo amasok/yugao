@@ -35,12 +35,21 @@ CREATE UNIQUE INDEX changes_live_head ON changes(head_branch) WHERE role = 'mine
 CREATE UNIQUE INDEX changes_live_pr ON changes(pr_number) WHERE role = 'theirs' AND state = 'open';
 ```
 
-- `threads`・`rounds`・`outbox`・`pr_snapshots` が `changes(id)` を参照しているので、この移行だけは外部キーを止めて行う: トランザクションの外で `PRAGMA foreign_keys = OFF`、移行のトランザクションの最後に `PRAGMA foreign_key_check` が空なことを確かめてから commit、そのあと `ON` に戻す (SQLite の文書の手順)。`internal/store` の移行の仕組みに「外部キーを止める移行」の印を足す。移行の前の写し (`backups/`) は今のまま。
+- `threads`・`rounds`・`outbox`・`pr_snapshots` が `changes(id)` を参照しているので、この移行だけは外部キーを止めて行う (SQLite の文書の手順)。外部キーは DSN の `_pragma=foreign_keys(1)` で接続ごとに付くので、`internal/store` の移行の仕組みに「外部キーを止める移行」の印を足し、その移行は次の順で行う:
+  1. `db.Conn(ctx)` で接続を 1 つに固定する (プールの別の接続で動かない)。
+  2. その接続で `PRAGMA foreign_keys = OFF` を打ち、`PRAGMA foreign_keys` が 0 を返すことを確かめる (0 でなければ移行しない)。
+  3. 同じ接続で `BeginTx` → 作り直し (`INSERT … SELECT` の列は名前を並べて書く。`*` を使わない) → `PRAGMA foreign_key_check` が空 (空でなければ rollback) → `user_version` → commit。
+  4. 同じ接続で `PRAGMA foreign_keys = ON` に戻してから接続を返す。
+- 移行の前の写し (`backups/`) は今のまま。
 - 第 2 段階の 3.4 の問い合わせと横断の画面の読み取りは `role = 'mine'` を足して今の意味のままにする。
 
 ### 1.3 PR の結び付きの署名
 
-始めるときに GitHub から読んだ `owner/name`・番号・PR の node id・`theirs` を、承認の鍵で署名して `pr_link_sig` に書く (第 2 段階の 2.5 と同じ鍵と並びに `role` を足す)。取り込み・取ってくる・確認の画面の前に確かめ、合わなければ何もしない (「PR の結び付きが確かめられません」)。署名するのは、TUI と MCP のプロセス (どちらもホスト) が GitHub から読んだ値だけ。
+始めるときに GitHub から読んだ `owner/name`・番号・PR の node id・`role` を、結び付きの鍵 (承認の鍵から派生した鍵、`approvalkey` の `LinkVerifier` が持つもの) で署名して `pr_link_sig` に書く。
+
+- 並びは新しい版 `yugao-pr-link-v2` (`role` を含む)。`mine` は今の `yugao-pr-link-v1` のまま (出した PR の結び直しは要らない)。`mine` の確かめは v1 だけ、`theirs` の確かめは v2 だけを受け付ける。DB で `role` を書き換えると結び付きが合わず、PR を出す画面・merge の画面・確認の画面のどれも開かない。
+- MCP のプロセスは承認の鍵を読まない (第 2 段階の決まりのまま)。`LinkVerifier` に、派生した鍵で v2 に署名する口 (`SignTheirs`) を足す。派生した鍵がまだないとき (TUI で一度も結んでいない) は「TUI で一度ほかの人の PR を始めてください」で断る。
+- 署名するのは、TUI と MCP のプロセス (どちらもホスト) が GitHub から読んだ値だけ。取り込み・取ってくる・確認の画面の前に確かめ、合わなければ何もしない (「PR の結び付きが確かめられません」)。
 
 ## 2. 取ってくる (fetch)
 
@@ -48,16 +57,19 @@ CREATE UNIQUE INDEX changes_live_pr ON changes(pr_number) WHERE role = 'theirs' 
 
 1. GitHub から PR を読む (第 2 段階の 2.2 のクエリに `author { __typename login }`・`baseRefOid`・`title`・`body`・`viewerDidAuthor`・`changedFiles`・`additions`・`deletions`・`commits { totalCount }` を足す)。確かめ: 開いている、作者が viewer でない (`viewerDidAuthor` が偽)、`baseRepository` が結び付きの `owner/name`、oid の形。fork の PR でもよい (取り先は base のリポジトリの `refs/pull/<番号>/head`)。
 2. 取り先の URL は、リポジトリの登録の `owner/name` から yugao が作る (第 2 段階の 5.7 の 2)。
-3. リポジトリの中の通信の設定 (第 2 段階の 5.7 の 3) を読む。リポジトリの中の値が 1 つの設定があるとき、TUI は小さな確認の画面 (「⚠ リポジトリの中 core.sshcommand = … を使って取ってきます」、`y`・`esc`) を出す。MCP はそのときは断る (「リポジトリの中の設定が要るので、TUI で始めてください」)。ないときは確認なしで進める (読むだけなので)。
+3. リポジトリの中の通信の設定 (第 2 段階の 5.7 の 3) を読む。**リポジトリの中の値を `-c` に渡すのは、TUI で利用者が始めた・`F` を押した 1 回ごとの確かめのあとだけ** (ADR 0110 の 1・3)。
+   - TUI で始めるとき・概要の `F` (取ってくる): リポジトリの中の値が 1 つの設定があれば、小さな確認の画面 (「⚠ リポジトリの中 core.sshcommand = … を使って取ってきます」、`y`・`esc`) を出す。確かめは 1 回ごとで覚えない。値は画面を開いたときにメモリに持ち、fetch の直前に読み直して違えば何もせず画面を開き直す。
+   - 確かめのない経路 (MCP の `start_review`・`sync_reviews`、TUI の自動の取り込み (開いたとき・5 分ごと・`g`・`S` を開くとき)): リポジトリの中の値を一切 `-c` に渡さない。リポジトリの中の値が 1 つの設定があるときは取ってこず、MCP は「リポジトリの中の設定が要るので、TUI で始めてください」で断り、自動の取り込みは「新しい push があります。F で取ってきます」と出す。
+   - ないときは確認なしで進める (読むだけなので)。
 4. 一時の bare リポジトリ (接頭辞 `yugao-pr-`、alternates で手元の object を借りる) で `fetch --no-tags --no-recurse-submodules --no-write-fetch-head --no-auto-maintenance <URL> +refs/pull/<番号>/head:refs/incoming/head +refs/heads/<base>:refs/incoming/base` (`-c` と環境変数は第 2 段階の 5.7 の 4 のまま。`<base>` は `baseRefName` で、`refname` の形を `git check-ref-format` と同じ決まりで確かめる)。受け取った head と base が 1 の `headRefOid`・`baseRefOid` と違えば (読んでいる間に push された)、1 から 1 回だけ読み直す。
-5. 取り込むコミットは 1,000 まで (`rev-list --count`)、pack は 512 MiB まで。超えたら断る (「大きすぎる PR です。GitHub で読んでください」)。
-6. pack を手元に `index-pack --stdin --fix-thin --strict` で流し、`update-ref refs/yugao/pr/<番号>/head <oid> <旧>` と、base の oid を `refs/yugao/pr/<番号>/base` に名指しで書く (フックなし)。ブランチ・HEAD・作業ツリー・index には触らない。一時のリポジトリは消す (開いたときにも、残った `yugao-pr-` を第 2 段階の 5.7 の 6 と同じ決まりで消す)。
+5. PR のコミット (`rev-list --count incoming/base..incoming/head`) は 1,000 まで、手元に移す pack (手元にない object だけ) は 512 MiB まで。超えたら断る (「大きすぎる PR です。GitHub で読んでください」)。base の履歴の量は pack の大きさで縛る。
+6. pack を手元に `index-pack --stdin --fix-thin --strict` で流し、`refs/yugao/pr/<番号>/head` と、base の oid を `refs/yugao/pr/<番号>/base` に名指しで書く (フックなし)。yugao の ref の今の値は sandbox が書き換えうるので信じず、古い値を確かめずに書き直す (DB の `head_oid` を正とする)。ブランチ・HEAD・作業ツリー・index には触らない。一時のリポジトリは消す (開いたときにも、残った `yugao-pr-` を第 2 段階の 5.7 の 6 と同じ決まりで消す)。
 7. 送り出しのロック (`send.lock`) を持って行う (push と早送りとぶつからない)。
 
 ### 2.1 head が変わったとき (作者が push した)
 
-- 取り込み (TUI の開いたとき・`g`・5 分ごと、MCP の `sync_reviews`) で `headRefOid` が `head_oid` と違えば、2 の手順で取ってきて、第 1 段階の `Refresh` (位置の当て直し、`anchor.Map`・`Follow`) で `head_oid` を進める。force push で前の head が祖先でなくても、2 つの oid の差分で当て直す (ADR 0105)。
-- 前の head の object を消されないよう、ローカルのスレッドの `commit_oid` と `reviewed_oid` が指す oid を `refs/yugao/pr/<番号>/keep/<oid>` に残す (変更ごとに 50 まで。古いものから消す)。変更を閉じたら `refs/yugao/pr/<番号>/` の下を全部消す。
+- 取り込み (TUI の開いたとき・`g`・5 分ごと、MCP の `sync_reviews`) で `headRefOid` が `head_oid` と違えば、2 の手順 (確かめのない経路の決まり、2 の 3) で取ってきて、第 1 段階の `Refresh` (位置の当て直し、`anchor.Map`・`Follow`) で `head_oid` を進める。force push で前の head が祖先でなくても、2 つの oid の差分で当て直す (ADR 0105)。
+- 前の head の object を消されないよう、ローカルのスレッドの `commit_oid`・`reviewed_oid`・viewer が立てた GitHub のスレッドの最初のコメントの `originalCommit` (段 4 の修正の差分) が指す oid を `refs/yugao/pr/<番号>/keep/<oid>` に残す (変更ごとに 50 まで。古いものから消す)。変更を閉じたら `refs/yugao/pr/<番号>/` の下を全部消す。
 - 一覧と概要に「新しい push (3 コミット)」の印を出す。
 
 ### 2.2 閉じる
@@ -77,7 +89,7 @@ CREATE UNIQUE INDEX changes_live_pr ON changes(pr_number) WHERE role = 'theirs' 
 
 ### 3.2 リポジトリの画面
 
-一覧の `P`: このリポジトリの、viewer 以外が開いた PR を GitHub から読んで並べる (横断の画面の `Cross.Others` を 1 つのリポジトリで使う。依頼のされ方の 3 つの分け方も同じ)。行の `enter` で 3.1 と同じ確かめから始める。一覧の変更の行には `theirs` の印 (`○ PR #34 octocat`) を出し、自分の変更と分ける (自分の変更の下の段)。
+一覧の `O`: (概要の `P` (PR を出す) と分けるため `O`。others の O) このリポジトリの、viewer 以外が開いた PR を GitHub から読んで並べる (横断の画面の `Cross.Others` を 1 つのリポジトリで使う。依頼のされ方の 3 つの分け方も同じ)。行の `enter` で 3.1 と同じ確かめから始める。一覧の変更の行には `theirs` の印 (`○ PR #34 octocat`) を出し、自分の変更と分ける (自分の変更の下の段)。
 
 ### 3.3 エージェント (MCP・CLI)
 

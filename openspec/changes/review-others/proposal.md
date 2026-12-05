@@ -11,7 +11,7 @@
 ## 何を変えるか
 
 1. **下書きのレビューとして積む送り方** (段 1、#29。spec `pr-publish`・`pr-sync`): 確認の画面で「すぐ送る」と「下書きのレビューに積む (pending)」を選べる。既定は設定 `[review] send`。積むときは自分の pending review を探し、なければ作り、返信を `addPullRequestReviewThreadReply` の `pullRequestReviewId` 付きで足す。submit はしない。既にある pending review には追記する。解決と再依頼は今のまま (すぐ届く)。
-2. **ほかの人の PR を取ってきて読む** (段 2。spec `local-review`・`pr-sync`・`cross-repo-view`・`agent-interface`): 横断の画面の行の `enter`、リポジトリの画面の `P`、MCP の `start_review` の `pr` で、ほかの人の PR の変更 (`role = theirs`) を作る。PR の head と base は、リポジトリの外の一時のリポジトリで fetch し (ADR 0110 の形)、手元には `refs/yugao/pr/<番号>/head` だけを書く。チェックアウトせず、リポジトリの中の設定のコマンドもフックも動かさない。差分は第 1 段階の差分の画面で読み、既にあるスレッドは第 2 段階の取り込みで写す。
+2. **ほかの人の PR を取ってきて読む** (段 2。spec `local-review`・`pr-sync`・`cross-repo-view`・`agent-interface`): 横断の画面の行の `enter`、リポジトリの画面の一覧の `O`、MCP の `start_review` の `pr` で、ほかの人の PR の変更 (`role = theirs`) を作る。PR の head と base は、リポジトリの外の一時のリポジトリで fetch し (ADR 0110 の形)、手元には `refs/yugao/pr/<番号>/head` だけを書く。チェックアウトせず、リポジトリの中の設定のコマンドもフックも動かさない。差分は第 1 段階の差分の画面で読み、既にあるスレッドは第 2 段階の取り込みで写す。
 3. **下書きとレビューの送り出し** (段 3。spec `local-review`・`pr-publish`・`review-tui`・`agent-interface`): エージェントとユーザーが、行と全体の「GitHub に送る下書き」を書く (第 2 段階の返信の下書き `gh_replies` を使い回す)。確認の画面で、送る下書きと種類 (コメント・承認・変更の依頼) を選んで承認すると、`addPullRequestReview` 1 回で作って提出する。pending を選んだときは、自分の pending review に行のスレッドを足すだけで提出しない (#26 のコメント)。
 4. **自分のスレッドの返事と修正を確かめて解決する** (段 4。spec `pr-sync`・`pr-publish`・`review-tui`・`cross-repo-view`): 自分が立てたスレッドに相手の返事か新しい push があれば「返事あり」と出す。対応の画面に、相手の返信と、スレッドを立てたときからの、そのファイルの修正の差分を並べる。確かめたら「送るときに解決」を選び、確認の画面の承認で解決する。
 
