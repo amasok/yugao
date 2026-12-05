@@ -85,11 +85,18 @@ type UpdateDescriptionInput struct {
 	Body   *string `json:"body,omitempty" jsonschema:"新しい説明 (Markdown)"`
 }
 
+// ProposeReviewersInput is propose_reviewers' input (openspec/changes/archive/2026-12-05-request-reviewers
+// design.md 7 章).
+type ProposeReviewersInput struct {
+	Change    string   `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
+	Reviewers []string `json:"reviewers" jsonschema:"GitHub でレビューを頼みたいユーザーのログイン名か、リポジトリの持ち主の組織のチーム (<組織>/<チーム>)。15 まで。今の案を丸ごと置き換え、[] で消す"`
+}
+
 // ToolNames are the tools, in the order they are added.
 var ToolNames = []string{
 	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
-	"get_status",
+	"get_status", "propose_reviewers",
 }
 
 // StatusInput is get_status's input: none. It takes no change, path or folder, so it
@@ -142,6 +149,24 @@ func (s *Server) addTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "get_status", Annotations: read,
 		Description: "このリポジトリの変更と送り出しの状態 (読むだけ)。yugao status --json と同じ形 (schema_version つき)。" +
 			"ほかのリポジトリは出さない。totals.needs_you は、ユーザーが TUI で開いて承認などをするものの数。"}, false, s.getStatus)
+	addTool(s, srv, &mcp.Tool{Name: "propose_reviewers", Annotations: write,
+		Description: "GitHub でレビューを頼みたいユーザー・チームの案を変更に置く (今の案を丸ごと置き換える。[] で消す)。" +
+			"GitHub には問い合わせも送りもしない: ユーザーが TUI の確認の画面で選んで承認したときだけ頼む。" +
+			"形の違う名前・16 以上・別の組織のチーム・閉じた変更は全部断り、何も書かない。返すのは get_review と同じ形の変更 (proposed_reviewers つき)。"},
+		true, s.proposeReviewers)
+}
+
+func (s *Server) proposeReviewers(ctx context.Context, by actor.Actor, in ProposeReviewersInput) (readmodel.ProposeResult, error) {
+	names := in.Reviewers
+	if names == nil {
+		names = []string{}
+	}
+	c, err := s.Review.ProposeReviewers(ctx, by, in.Change, names)
+	if err != nil {
+		return readmodel.ProposeResult{}, err
+	}
+	d, err := s.Query.Detail(ctx, by, c.ID)
+	return readmodel.ProposeResult{Change: d}, err
 }
 
 var errNoStatus = errors.New("このサーバーでは状態を読めません")

@@ -269,25 +269,31 @@ func (c *Client) ResolveThread(ctx context.Context, threadID string) (time.Time,
 	return r.Date, nil
 }
 
-const requestReviewsMutation = `mutation RequestReviews($p: ID!, $u: [ID!]!) {
-  requestReviews(input: {pullRequestId: $p, userIds: $u, union: true}) { pullRequest { id } }
+const requestReviewsMutation = `mutation RequestReviews($p: ID!, $u: [ID!]!, $t: [ID!]!) {
+  requestReviews(input: {pullRequestId: $p, userIds: $u, teamIds: $t, union: true}) { pullRequest { id } }
 }`
 
-// MaxReviewers is how many people one request asks.
+// MaxReviewers is how many users and teams one request asks.
 const MaxReviewers = 50
 
-// RequestReviews asks users (node ids) to review pull request prID again, keeping those
-// asked already (union).
-func (c *Client) RequestReviews(ctx context.Context, prID string, users []string) (time.Time, error) {
-	if !ValidNodeID(prID) || len(users) == 0 || len(users) > MaxReviewers {
+// RequestReviews asks users and teams (node ids) to review pull request prID, keeping those
+// asked already (union): 1 to MaxReviewers together.
+func (c *Client) RequestReviews(ctx context.Context, prID string, users, teams []string) (time.Time, error) {
+	if !ValidNodeID(prID) || len(users)+len(teams) == 0 || len(users)+len(teams) > MaxReviewers {
 		return time.Time{}, fmt.Errorf("%w: a review request", ErrInvalid)
 	}
-	for _, u := range users {
-		if !ValidNodeID(u) {
+	for _, id := range append(append([]string(nil), users...), teams...) {
+		if !ValidNodeID(id) {
 			return time.Time{}, fmt.Errorf("%w: a reviewer's id", ErrInvalid)
 		}
 	}
-	r, err := c.Query(ctx, requestReviewsMutation, map[string]any{"p": prID, "u": users})
+	if users == nil {
+		users = []string{}
+	}
+	if teams == nil {
+		teams = []string{}
+	}
+	r, err := c.Query(ctx, requestReviewsMutation, map[string]any{"p": prID, "u": users, "t": teams})
 	if err != nil {
 		return time.Time{}, err
 	}

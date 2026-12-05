@@ -51,6 +51,8 @@ type options struct {
 	agent  bool
 	links  app.PRLinks
 	sender []ghsync.Option
+	// reviewers are the settings' [review] reviewers, offered on the confirmation screens.
+	reviewers []string
 
 	// The way in from the cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md
 	// 8.4, 8.5).
@@ -80,6 +82,12 @@ func WithoutMigrate() Option {
 // view's way in after its confirmation uses it.
 func WithMigrateFrom(from int) Option {
 	return func(o *options) { o.migrate, o.migrateFrom = true, from }
+}
+
+// WithReviewers makes the confirmation screens offer names (the settings' [review]
+// reviewers, openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2), not picked to begin with.
+func WithReviewers(names []string) Option {
+	return func(o *options) { o.reviewers = append([]string(nil), names...) }
 }
 
 // WithWriteGap keeps GitHub's writes d apart instead of a second (the tests).
@@ -169,7 +177,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	home, _ := os.UserHomeDir()
 	sender := ghsync.New(repo, append(sopts, o.sender...)...)
 	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key)
-	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync)
+	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
+		WithReviewers(o.reviewers)
 	// The fast-forward reads the link only when its signature checks out (design.md 2.5).
 	var links app.PRLinks = s.Sync
 	if o.links != nil {

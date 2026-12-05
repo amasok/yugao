@@ -49,10 +49,13 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	// The settings' reviewers are offered (not picked) on the confirmation screens
+	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
+	reviewers := wire.WithReviewers(cfg.Review.Reviewers)
 	if place.Cross {
-		return runCross(ctx, place, theme)
+		return runCross(ctx, place, theme, reviewers)
 	}
-	s, err := wire.Open(ctx, dir)
+	s, err := wire.Open(ctx, dir, reviewers)
 	if err != nil {
 		return err
 	}
@@ -76,7 +79,7 @@ func repoOptions(s *wire.Services, theme mdrender.Theme) tui.Options {
 
 // runCross runs the cross-repo view of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
 // design.md 2 章), with the way into one of its repositories (8.4, 8.5).
-func runCross(ctx context.Context, place wire.Place, theme mdrender.Theme) error {
+func runCross(ctx context.Context, place wire.Place, theme mdrender.Theme, extra ...wire.Option) error {
 	cs, err := wire.OpenCross(ctx, place.Folder)
 	if err != nil {
 		return err
@@ -87,7 +90,7 @@ func runCross(ctx context.Context, place wire.Place, theme mdrender.Theme) error
 		Upper:      place.Upper,
 		ConfigFile: homeShort(cs.ConfigFile()),
 		Version:    wire.StoreVersion(),
-		Enter:      enterFunc(cs, theme),
+		Enter:      enterFunc(cs, theme, extra...),
 		Stamp:      cs.Stamp,
 	})
 }
@@ -95,7 +98,7 @@ func runCross(ctx context.Context, place wire.Place, theme mdrender.Theme) error
 // enterFunc builds the screen of a registered repository: checked again, its common
 // directory the one the view read, its store opened without migrating it or, after the
 // user said yes to it, migrated from the version shown only (design.md 8.4, 8.5).
-func enterFunc(cs *wire.CrossServices, theme mdrender.Theme) func(ctx context.Context, name string, migrate bool, from int) (tui.Options, func() error, error) {
+func enterFunc(cs *wire.CrossServices, theme mdrender.Theme, extra ...wire.Option) func(ctx context.Context, name string, migrate bool, from int) (tui.Options, func() error, error) {
 	return func(ctx context.Context, name string, migrate bool, from int) (tui.Options, func() error, error) {
 		fail := func(err error) (tui.Options, func() error, error) {
 			return tui.Options{}, nil, errors.New(cs.EnterError(name, migrate, err))
@@ -108,7 +111,7 @@ func enterFunc(cs *wire.CrossServices, theme mdrender.Theme) func(ctx context.Co
 		if migrate {
 			opts = []wire.Option{wire.WithCommonDir(common), wire.WithMigrateFrom(from)}
 		}
-		s, err := wire.Open(ctx, dir, opts...)
+		s, err := wire.Open(ctx, dir, append(opts, extra...)...)
 		if err != nil {
 			return fail(err)
 		}

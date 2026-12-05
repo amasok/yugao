@@ -32,6 +32,7 @@ type ReviewData struct {
 	ChecksState      string // the rollup's (none when "")
 	Checks           []Check
 	Requested        []string // the logins asked to review
+	RequestedTeams   []string // the teams asked to review ("<org>/<slug>")
 	Latest           []Review // each reviewer's latest review
 	Threads          []Thread
 	Reviews          []Review
@@ -300,6 +301,10 @@ func (p *Pulls) pullRequestReview(q Query) answer {
 	for _, l := range r.Requested {
 		requested = append(requested, map[string]any{"requestedReviewer": map[string]any{"__typename": "User", "id": "U_" + l, "login": l}})
 	}
+	for _, slug := range r.RequestedTeams {
+		requested = append(requested, map[string]any{"requestedReviewer": map[string]any{"__typename": "Team",
+			"id": p.teamID(slug), "combinedSlug": slug}})
+	}
 	var latest []any
 	for _, v := range r.Latest {
 		latest = append(latest, map[string]any{"author": authorOf(v.Author, v.AuthorType), "authorAssociation": or(v.Association, "NONE"),
@@ -334,7 +339,8 @@ func (p *Pulls) pullRequestReview(q Query) answer {
 	if r.NoMergeState {
 		prData["mergeStateStatus"] = nil
 	}
-	return p.data(map[string]any{"repository": map[string]any{"mergeCommitAllowed": !r.NoMerge, "squashMergeAllowed": !r.NoSquash,
+	return p.data(map[string]any{"repository": map[string]any{"owner": map[string]any{"__typename": p.ownerType()},
+		"mergeCommitAllowed": !r.NoMerge, "squashMergeAllowed": !r.NoSquash,
 		"rebaseMergeAllowed": !r.NoRebase, "pullRequest": prData}})
 }
 

@@ -445,11 +445,11 @@ func helpLines(s screen) []string {
 			"            m 整形 / 生  o GitHub で開く  j/k・ctrl+d/ctrl+u・g/G スクロール",
 		}
 	case scrSend:
-		lines = []string{" 返信を送る y 承認して送る  space 入れる / 外す  e 本文を直す  d 未レビューの差分  m 整形 / 生  j/k  esc やめる"}
+		lines = []string{" 返信を送る y 承認して送る  space 入れる / 外す  + レビュアーを足す  e 本文を直す  d 未レビューの差分  m 整形 / 生  j/k  esc やめる"}
 	case scrMerge:
 		lines = []string{" merge     y 承認して merge する  1/2/3 方法 (merge commit・squash・rebase)  j/k スクロール  esc やめる"}
 	case scrPublish:
-		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  d 未レビューの差分  m 本文の整形 / 生  j/k スクロール  esc やめる"}
+		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアー (space 入れる / 外す)  + 足す  d 未レビューの差分  m 本文の整形 / 生  j/k スクロール  esc やめる"}
 	case scrDiff:
 		lines = []string{
 			" 差分       j/k 行  ctrl+d/ctrl+u 半画面  g/G 先頭/末尾  n/N ファイル  ]/[ スレッド",

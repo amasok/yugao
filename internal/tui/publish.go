@@ -28,6 +28,14 @@ type pubState struct {
 	showDiff bool // d: the unreviewed commits' diff in place of the body
 	diff     *readmodel.Diff
 	diffErr  string
+	// The reviewers' section (openspec/changes/archive/2026-12-05-request-reviewers design.md 9.1): revOn
+	// while r has the cursor in it, on row revSel (drawn on line revLine); add is the +
+	// line.
+	revOn   bool
+	revSel  int
+	revLine int
+	add     *nameInput
+	addLine int // the line of the + line, kept on the screen with why under it
 }
 
 type (
@@ -91,14 +99,47 @@ func (ps *pubState) taskLines(label func(k, v string) string, w int) []string {
 // pubKeep are the user's choices on the confirmation screen, kept when it is read again.
 // hadLink: the screen had a task's link to leave in or out (only then is taskOff the
 // user's choice, over the screen's own).
-type pubKeep struct{ draft, taskOff, hadLink bool }
+// picks: the reviewers' rows picked or not, by reviewerPick; typed: the names added with +
+// (looked up again only with +: the screen read again offers what it reads).
+type pubKeep struct {
+	draft, taskOff, hadLink bool
+	picks                   map[string]bool
+	typed                   []string
+}
+
+// reviewerPick is a reviewer row's key in pubKeep.picks.
+func reviewerPick(team bool, name string) string {
+	if team {
+		return "t:" + strings.ToLower(name)
+	}
+	return "u:" + strings.ToLower(name)
+}
+
+// lostTyped reports whether one of the names typed (reviewerPick) is not a row of ps.
+func (ps *pubState) lostTyped(typed []string) bool {
+	for _, k := range typed {
+		if !slices.ContainsFunc(ps.pv.Reviewers, func(r readmodel.PublishReviewer) bool { return reviewerPick(r.Team, r.Name) == k }) {
+			return true
+		}
+	}
+	return false
+}
 
 // keepPub is what the open confirmation screen's user chose.
 func (m *Model) keepPub() *pubKeep {
 	if m.pub == nil {
 		return &pubKeep{}
 	}
-	return &pubKeep{draft: m.pub.draft, taskOff: m.pub.taskOff, hadLink: m.pub.pv.TaskLink != ""}
+	k := &pubKeep{draft: m.pub.draft, taskOff: m.pub.taskOff, hadLink: m.pub.pv.TaskLink != "", picks: map[string]bool{}}
+	for _, r := range m.pub.pv.Reviewers {
+		if r.CanPick() {
+			k.picks[reviewerPick(r.Team, r.Name)] = r.Selected
+		}
+		if r.Source == readmodel.SourceTyped {
+			k.typed = append(k.typed, reviewerPick(r.Team, r.Name))
+		}
+	}
+	return k
 }
 
 // prepare reads the confirmation screen of the open change.
@@ -131,13 +172,28 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 		if msg.keep.hadLink {
 			ps.taskOff = msg.keep.taskOff
 		}
+		for i := range ps.pv.Reviewers {
+			r := &ps.pv.Reviewers[i]
+			if on, ok := msg.keep.picks[reviewerPick(r.Team, r.Name)]; ok && r.CanPick() {
+				r.Selected = on
+			}
+		}
 	}
 	m.pub = ps
 	if m.cur() != scrPublish {
 		m.push(scrPublish)
 	}
-	if msg.note != "" {
-		m.setErr(errors.New(msg.note))
+	note := msg.note
+	if msg.keep != nil && ps.lostTyped(msg.keep.typed) {
+		lost := "+ で足した名前は、もう一度 + で足してください"
+		if note == "" {
+			note = lost
+		} else {
+			note += "。" + lost
+		}
+	}
+	if note != "" {
+		m.setErr(errors.New(note))
 	} else {
 		m.status = ""
 	}
@@ -189,6 +245,12 @@ func (m *Model) publishKeys() string {
 	if m.pub == nil {
 		return "esc やめる"
 	}
+	if m.pub.add != nil {
+		return addNameKeys
+	}
+	if m.pub.revOn {
+		return "j/k 動く  space 入れる / 外す  + 足す  r/esc 段から出る"
+	}
 	if m.pub.showDiff {
 		return "d 本文に戻る  j/k スクロール  esc やめる"
 	}
@@ -196,6 +258,7 @@ func (m *Model) publishKeys() string {
 	if m.pub.pv.TaskLink != "" {
 		s += "  t Asana"
 	}
+	s += "  r レビュアー  + 足す"
 	if m.pub.pv.Unreviewed > 0 {
 		s += "  d 未レビューの差分"
 	}
@@ -226,6 +289,7 @@ func (m *Model) publishLines(w int) []string {
 	out = append(out, spread(label("種類", box+" draft (既定はしない)"), "(D で切り替え) ", w))
 	out = append(out, label("題", pv.Title))
 	out = append(out, ps.taskLines(label, w)...)
+	out = append(out, ps.reviewerLines(len(out), w)...)
 	if pv.Reapprove && len(pv.Changed) > 0 {
 		out = append(out, rule("承認したあとに変わった点", w))
 		for _, c := range pv.Changed {
@@ -265,6 +329,76 @@ func (m *Model) publishLines(w int) []string {
 		}
 	}
 	return out
+}
+
+// reviewerLines are the section of who to ask to review once the pull request is made
+// (openspec/changes/archive/2026-12-05-request-reviewers design.md 9.1), starting on line at of the screen.
+func (ps *pubState) reviewerLines(at, w int) []string {
+	rows := ps.pv.Reviewers
+	n := pickedCount(rows, func(r readmodel.PublishReviewer) bool { return r.Selected })
+	out := []string{rule("レビューを頼む ("+itoa(n)+") ─ r で選ぶ ─ + で足す", w)}
+	ps.revSel = max(min(ps.revSel, len(rows)-1), 0)
+	for i, r := range rows {
+		cur := ps.revOn && i == ps.revSel
+		if cur {
+			ps.revLine = at + len(out)
+		}
+		out = append(out, reviewerLine(r.Name, r.Source, r.Team, r.Selected, r.CanPick(), r.Why, cur, w))
+	}
+	if len(rows) == 0 {
+		out = append(out, stDim.Render("   (なし。+ で足せます)"))
+	}
+	if ps.add != nil {
+		ps.addLine = at + len(out)
+		out = append(out, ps.add.lines(w)...)
+	}
+	return out
+}
+
+// publishRevKey handles a key in the reviewers' section.
+func (m *Model) publishRevKey(s string) tea.Cmd {
+	ps := m.pub
+	rows := ps.pv.Reviewers
+	switch s {
+	case "r", "esc":
+		ps.revOn = false
+	case "j", "down":
+		ps.revSel = min(ps.revSel+1, max(len(rows)-1, 0))
+	case "k", "up":
+		ps.revSel = max(ps.revSel-1, 0)
+	case "space", " ":
+		if len(rows) == 0 {
+			return nil
+		}
+		r := &rows[ps.revSel]
+		if !r.CanPick() {
+			m.setStatus("この行は選べません: " + termsafe.String(r.Why))
+			return nil
+		}
+		r.Selected = !r.Selected
+	case "+":
+		ps.add = &nameInput{}
+	}
+	return nil
+}
+
+// publishNameKey handles a key on the + line of the screen to publish.
+func (m *Model) publishNameKey(s string) tea.Cmd {
+	ps := m.pub
+	return m.nameKey(&ps.add, s, ps.pv.ChangeID, false, func(n review.ReviewerName) (bool, string) {
+		for i := range ps.pv.Reviewers {
+			r := &ps.pv.Reviewers[i]
+			if r.Team != n.Team || !strings.EqualFold(r.Name, n.Name) {
+				continue
+			}
+			if !r.CanPick() {
+				return true, "選べない名前です: " + termsafe.String(r.Why)
+			}
+			r.Selected, ps.revSel = true, i
+			return true, ""
+		}
+		return false, ""
+	})
 }
 
 // pushRunLines are the hooks and git settings that run on push (design.md 3.7・7.5). The
@@ -375,6 +509,15 @@ func (m *Model) renderPublish() string {
 	}
 	lines := m.publishLines(w)
 	room := m.room(keys)
+	if ps := m.pub; !ps.showDiff {
+		switch {
+		case ps.add != nil:
+			// The + line and why under it (two lines) are kept on the screen.
+			ps.off = showLines(ps.off, ps.addLine, 2, room)
+		case ps.revOn:
+			ps.off = showLines(ps.off, ps.revLine, 1, room)
+		}
+	}
 	m.pub.off = max(min(m.pub.off, len(lines)-room), 0)
 	return m.frame(head, lines[m.pub.off:], keys)
 }
@@ -383,6 +526,12 @@ func (m *Model) publishKey(s string) tea.Cmd {
 	ps := m.pub
 	if ps != nil && ps.busy {
 		return nil // approving: what comes of it closes the screen
+	}
+	if ps != nil && ps.add != nil {
+		return m.publishNameKey(s)
+	}
+	if ps != nil && ps.revOn && !ps.showDiff {
+		return m.publishRevKey(s)
 	}
 	switch s {
 	case "esc", "q":
@@ -424,6 +573,14 @@ func (m *Model) publishKey(s string) tea.Cmd {
 				return pubDiffMsg{d: d, err: err}
 			}
 		}
+	case "r":
+		if !ps.showDiff {
+			ps.revOn = true
+		}
+	case "+":
+		if !ps.showDiff {
+			ps.add = &nameInput{}
+		}
 	case "e":
 		return m.openDescription()
 	case "y":
@@ -438,7 +595,7 @@ func (m *Model) approve() tea.Cmd {
 	pv := ps.pv
 	in := app.ApproveInput{Change: pv.ChangeID, PushURL: pv.PushURL, BaseOID: pv.BaseOID, HeadOID: pv.HeadOID,
 		Title: pv.Title, Body: pv.Body, Draft: ps.draft, ViewerID: pv.ViewerID, Viewer: pv.Viewer, RepoID: pv.RepoID,
-		PushRuns: pv.PushRunsOf, TaskLink: ps.taskLink(), Again: pv.Reapprove}
+		PushRuns: pv.PushRunsOf, TaskLink: ps.taskLink(), Again: pv.Reapprove, Reviewers: slices.Clone(pv.Reviewers)}
 	ps.busy = true
 	m.setStatus("承認しています…")
 	p := m.opt.Publish

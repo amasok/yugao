@@ -182,6 +182,8 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 	}
 	s.Checks = checksOf(pr)
 	s.Reviewers = reviewersOf(pr)
+	out.RequestedTeams = teamsOf(pr)
+	out.OwnerIsUser = got.OwnerType == "User"
 
 	// An id GitHub gives twice is kept once (the store keeps one row per id).
 	seenThread := map[string]bool{}
@@ -420,6 +422,21 @@ func reviewersOf(pr github.PRDetail) []review.Reviewer {
 		if p := add(&pr.ReviewRequests[i], ""); p != nil {
 			p.Requested = true
 		}
+	}
+	return out
+}
+
+// teamsOf are the Teams asked to review, of their form (openspec/changes/archive/2026-12-05-request-reviewers
+// design.md 2.2): an id and "<org>/<slug>", each once. They are kept in memory only.
+func teamsOf(pr github.PRDetail) []review.RequestedTeam {
+	var out []review.RequestedTeam
+	seen := map[string]bool{}
+	for _, t := range pr.TeamRequests {
+		if t.Typename != "Team" || !github.ValidNodeID(t.ID) || !review.ValidTeamName(t.Slug) || seen[t.ID] || len(out) >= maxReviewers {
+			continue
+		}
+		seen[t.ID] = true
+		out = append(out, review.RequestedTeam{ID: t.ID, Slug: t.Slug})
 	}
 	return out
 }

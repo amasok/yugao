@@ -62,14 +62,25 @@ type RespondItem struct {
 	Mine bool `json:"mine"`
 }
 
-// RespondReviewer is one person who may be asked to review again.
+// RespondReviewer is one user or team who may be asked to review (again): the pull
+// request's reviewers, and the agent's proposals, the settings' names and those typed on
+// the screen (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 type RespondReviewer struct {
 	ID       string `json:"id"`
-	Login    string `json:"login"`
-	State    string `json:"state"` // their latest review's
+	Login    string `json:"login"` // a team's "<org>/<slug>"
+	Team     bool   `json:"team,omitempty"`
+	Source   string `json:"source,omitempty"` // "" for one who reviewed, else Source*
+	State    string `json:"state"`            // their latest review's
 	Selected bool   `json:"selected"`
 	Left     int    `json:"left"` // their threads not answered by this approval
+	// Requested: GitHub asks them already (shown, not picked).
+	Requested bool `json:"requested,omitempty"`
+	// Why it cannot be picked ("" when it can).
+	Why string `json:"why,omitempty"`
 }
+
+// CanPick reports whether r may be picked.
+func (r RespondReviewer) CanPick() bool { return r.ID != "" && r.Why == "" && !r.Requested }
 
 // Ops counts the operations the approval sends besides the push.
 func (p RespondPreview) Ops() int {

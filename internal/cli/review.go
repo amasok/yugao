@@ -39,7 +39,56 @@ func waitNextActionOf(res readmodel.WaitResult) string {
 
 func (c *commands) review() *cobra.Command {
 	cmd := &cobra.Command{Use: "review", Short: "ローカルのレビュー (変更) を始める・見る"}
-	cmd.AddCommand(c.reviewStart(), c.reviewList(), c.reviewShow(), c.reviewDescribe(), c.reviewRequest(), c.reviewWait())
+	cmd.AddCommand(c.reviewStart(), c.reviewList(), c.reviewShow(), c.reviewDescribe(), c.reviewRequest(), c.reviewWait(),
+		c.reviewReviewers())
+	return cmd
+}
+
+// reviewReviewers puts the agent's proposals of who to ask to review on GitHub
+// (openspec/changes/archive/2026-12-05-request-reviewers design.md 7 章): nothing is sent or asked of GitHub.
+func (c *commands) reviewReviewers() *cobra.Command {
+	var names []string
+	var clear, asJSON bool
+	cmd := &cobra.Command{
+		Use:   "reviewers [<change>] [--reviewer <名前>]... [--clear]",
+		Short: "GitHub でレビューを頼む人・チームの案を置く (送らない。ユーザーが確認の画面で選んで承認したときに頼む)",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			switch {
+			case clear && len(names) > 0:
+				return fmt.Errorf("--reviewer と --clear は一緒に使えません")
+			case !clear && len(names) == 0:
+				return fmt.Errorf("--reviewer <名前> か --clear を指定してください")
+			}
+			if names == nil {
+				names = []string{}
+			}
+			return c.run(cmd, func(s *Services) error {
+				ch, err := s.Review.ProposeReviewers(cmd.Context(), by, argOr(args), names)
+				if err != nil {
+					return err
+				}
+				d, err := s.Query.Detail(cmd.Context(), by, ch.ID)
+				if err != nil {
+					return err
+				}
+				if asJSON {
+					return writeJSON(cmd, readmodel.ProposeResult{Change: d})
+				}
+				w := out(cmd)
+				if len(d.ProposedReviewers) == 0 {
+					fmt.Fprintf(w, "レビュアーの案を消しました: %s\n", d.ID)
+					return nil
+				}
+				fmt.Fprintf(w, "レビュアーの案を置きました: %s (%s)\n", d.ID, strings.Join(d.ProposedReviewers, ", "))
+				fmt.Fprintln(w, "GitHub には送っていません。ユーザーが確認の画面で選んで承認したときに頼みます")
+				return nil
+			})
+		},
+	}
+	cmd.Flags().StringArrayVar(&names, "reviewer", nil, "ログイン名か <組織>/<チーム> (くり返して 15 まで)")
+	cmd.Flags().BoolVar(&clear, "clear", false, "案を消す")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
 	return cmd
 }
 

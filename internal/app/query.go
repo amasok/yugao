@@ -234,10 +234,23 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		if err != nil {
 			return err
 		}
+		if d.ProposedReviewers, err = proposedNames(tx, c.ID); err != nil {
+			return err
+		}
 		d.PR, err = prState(tx, v)
 		return err
 	})
 	return d, err
+}
+
+// proposedNames are change id's stored proposals that are of their form (never nil).
+func proposedNames(tx Tx, id string) ([]string, error) {
+	kept, _, err := proposals(tx, id)
+	out := make([]string, 0, len(kept))
+	for _, n := range kept {
+		out = append(out, n.Name)
+	}
+	return out, err
 }
 
 // prState is the change's pull request as the last sync read it (nil before the first).

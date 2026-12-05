@@ -33,6 +33,8 @@ type Author struct {
 	Typename string `json:"__typename"`
 	Login    string `json:"login"`
 	ID       string `json:"id"`
+	// Slug is a Team's "<org>/<slug>" (combinedSlug), of a review request only.
+	Slug string `json:"combinedSlug,omitempty"`
 }
 
 // ThreadComment is one comment of a review thread.
@@ -146,7 +148,8 @@ type PRDetail struct {
 	ReviewDecision   string
 	Mergeable        string
 	MergeStateStatus string
-	ReviewRequests   []Author // the Users asked to review (teams are left out)
+	ReviewRequests   []Author // the Users asked to review
+	TeamRequests     []Author // the Teams asked to review (ID and Slug; openspec/changes/archive/2026-12-05-request-reviewers 2.2)
 	LatestReviews    []LatestReview
 	ChecksState      string // the head's rollup state ("" when there are no checks)
 	Checks           []Check
@@ -156,10 +159,12 @@ type PRDetail struct {
 type PRReview struct {
 	Viewer                                                     Viewer
 	MergeCommitAllowed, SquashMergeAllowed, RebaseMergeAllowed bool
-	PR                                                         PRDetail
-	Threads                                                    []ReviewThread
-	Reviews                                                    []Review
-	Comments                                                   []IssueComment
+	// OwnerType is the repository owner's __typename (User, Organization; "" not read).
+	OwnerType string
+	PR        PRDetail
+	Threads   []ReviewThread
+	Reviews   []Review
+	Comments  []IssueComment
 	// Complete: everything was read (no bound was met).
 	Complete bool
 	// Queries is how many queries were sent.
@@ -174,12 +179,13 @@ const pullRequestReviewQuery = `query PullRequestReview($owner: String!, $name: 
   viewer { id login }
   rateLimit { limit remaining resetAt cost }
   repository(owner: $owner, name: $name) {
+    owner { __typename }
     mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed
     pullRequest(number: $number) {
       id number url state isDraft headRefName headRefOid baseRefName
       headRepository { nameWithOwner } baseRepository { nameWithOwner }
       reviewDecision mergeable mergeStateStatus
-      reviewRequests(first: 50) { nodes { requestedReviewer { __typename ... on User { id login } } } }
+      reviewRequests(first: 50) { nodes { requestedReviewer { __typename ... on User { id login } ... on Team { id combinedSlug } } } }
       latestReviews(first: 50) { nodes { author { __typename login ... on User { id } } authorAssociation state submittedAt } }
       commits(last: 1) { nodes { commit { oid statusCheckRollup { state
         contexts(first: 100) { nodes { __typename
@@ -213,6 +219,9 @@ type prPage struct {
 		Login string `json:"login"`
 	} `json:"viewer"`
 	Repo *struct {
+		Owner *struct {
+			Typename string `json:"__typename"`
+		} `json:"owner"`
 		MergeCommitAllowed bool `json:"mergeCommitAllowed"`
 		SquashMergeAllowed bool `json:"squashMergeAllowed"`
 		RebaseMergeAllowed bool `json:"rebaseMergeAllowed"`
@@ -394,6 +403,9 @@ func (c *Client) readReview(ctx context.Context, owner, name string, number int)
 			}
 			out.MergeCommitAllowed, out.SquashMergeAllowed, out.RebaseMergeAllowed =
 				d.Repo.MergeCommitAllowed, d.Repo.SquashMergeAllowed, d.Repo.RebaseMergeAllowed
+			if d.Repo.Owner != nil {
+				out.OwnerType = clip(d.Repo.Owner.Typename, 64)
+			}
 			out.PR = PRDetail{ID: pr.ID, Number: pr.Number, URL: pr.URL, State: pr.State, IsDraft: pr.IsDraft,
 				HeadRefName: pr.HeadRefName, HeadRefOID: pr.HeadRefOID, BaseRefName: pr.BaseRefName,
 				ReviewDecision: pr.ReviewDecision, Mergeable: pr.Mergeable, MergeStateStatus: pr.MergeStateStatus}
@@ -404,8 +416,12 @@ func (c *Client) readReview(ctx context.Context, owner, name string, number int)
 				out.PR.BaseRepository = pr.BaseRepo.NameWithOwner
 			}
 			for _, n := range pr.ReviewRequests.Nodes {
-				if n != nil && n.Reviewer != nil && n.Reviewer.Typename == "User" {
+				switch {
+				case n == nil || n.Reviewer == nil:
+				case n.Reviewer.Typename == "User":
 					out.PR.ReviewRequests = append(out.PR.ReviewRequests, *n.Reviewer)
+				case n.Reviewer.Typename == "Team":
+					out.PR.TeamRequests = append(out.PR.TeamRequests, *n.Reviewer)
 				}
 			}
 			for _, n := range pr.LatestReviews.Nodes {

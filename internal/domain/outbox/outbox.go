@@ -52,7 +52,9 @@ const (
 func KindOf(a ApprovalKind, k Kind) bool {
 	switch a {
 	case ApprovalPublish, "":
-		return k == KindPush || k == KindCreatePR
+		// The review request after the pull request is made (openspec/changes/archive/2026-12-05-request-reviewers
+		// design.md 4.3).
+		return k == KindPush || k == KindCreatePR || k == KindRequest
 	case ApprovalRespond:
 		return k == KindPush || k == KindReply || k == KindComment || k == KindResolve || k == KindRequest
 	case ApprovalMerge:
@@ -224,9 +226,11 @@ func toAny(runs []PushRun) []any {
 //
 // An operation of the first stage's approval (publish_pr) is signed as it was then
 // (yugao-approval-v1), so that the stores moved to migration 5 still check; the others are
-// signed with their approval's kind and target (yugao-approval-v2, design.md 6.2).
+// signed with their approval's kind and target (yugao-approval-v2, design.md 6.2), and so
+// is the review request of an approval to publish (openspec/changes/archive/2026-12-05-request-reviewers
+// design.md 4.3): its push and create stay v1's.
 func SignedMessage(o Op) []byte {
-	if o.ApprovalKind != ApprovalPublish && o.ApprovalKind != "" {
+	if (o.ApprovalKind != ApprovalPublish && o.ApprovalKind != "") || o.Kind == KindRequest {
 		return signedV2(o)
 	}
 	var payload any = o.Push
@@ -314,6 +318,7 @@ type Op struct {
 	Create      *CreatePayload  // KindCreatePR
 	Respond     *RespondPayload // every operation of respond_pr
 	Merge       *MergePayload   // the operation of merge_pr
+	Request     *RequestPayload // KindRequest of publish_pr
 	Digest      string
 	ApprovedBy  actor.Actor
 	ApprovedAt  time.Time
@@ -352,10 +357,16 @@ type Approval struct {
 	RepoID     string
 	Viewer     Viewer
 	Values     Fingerprint
+	// RequestID, Users and Teams are the review request after the pull request is made
+	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 4.4): none when no one is picked.
+	RequestID string
+	Users     []Reviewer
+	Teams     []TeamReviewer
 }
 
-// NewApproval is the two operations of an approval, pending: the push (seq 1) and the
-// create (seq 2), with the same fingerprint. Only the user may approve (ADR 0101).
+// NewApproval is the operations of an approval, pending: the push (seq 1) and the create
+// (seq 2), with the same fingerprint, then the review request (seq 3) when reviewers are
+// picked, with its own. Only the user may approve (ADR 0101).
 func NewApproval(a Approval) ([]Op, error) {
 	if err := actor.Check(a.By, actor.OpApprove); err != nil {
 		return nil, err
@@ -377,7 +388,22 @@ func NewApproval(a Approval) ([]Op, error) {
 	create.ID, create.Seq, create.Kind, create.Marker = a.CreateID, 2, KindCreatePR, a.Token
 	create.Create = &CreatePayload{PushURL: v.PushURL, Owner: v.Owner, Name: v.Name, RepoID: a.RepoID, Base: v.BaseBranch, BaseOID: v.BaseOID,
 		Head: v.HeadBranch, HeadOID: v.HeadOID, Title: v.Title, Body: v.Body, Draft: v.Draft, PushRuns: v.PushRuns, TaskLink: v.TaskLink}
-	return []Op{push, create}, nil
+	if len(a.Users) == 0 && len(a.Teams) == 0 {
+		return []Op{push, create}, nil
+	}
+	users, teams, err := CheckReviewers(a.Users, a.Teams)
+	if err != nil {
+		return nil, err
+	}
+	if a.RequestID == "" || a.RequestID == a.PushID || a.RequestID == a.CreateID {
+		return nil, errors.New("outbox: the review request has no id of its own")
+	}
+	req := base
+	req.ApprovalKind = ApprovalPublish // signed as v2, which has the approval's kind (the store reads it so)
+	req.ID, req.Seq, req.Kind = a.RequestID, 3, KindRequest
+	req.Request = &RequestPayload{Owner: v.Owner, Name: v.Name, Users: users, Teams: teams}
+	req.Digest = RequestDigest(*req.Request, a.Viewer.ID)
+	return []Op{push, create, req}, nil
 }
 
 // Approved is the fingerprint an approval's operations hold (the push's and the create's
