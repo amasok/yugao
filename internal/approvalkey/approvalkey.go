@@ -260,7 +260,17 @@ func (k *Key) read() ([]byte, error) {
 	return b, nil
 }
 
-// create writes a new random key, only the user's.
+// writeKey writes the new key to its temporary file (a variable so that a test can look
+// at the key's place while it is being written).
+var writeKey = func(f *os.File, key []byte) error {
+	_, err := f.Write(key)
+	return err
+}
+
+// create writes a new random key, only the user's. The key is written whole to a
+// temporary file first and then linked to its name, which fails if the name is taken:
+// another process never sees a half-written key, and when several make one at once, one
+// key wins and all of them read it (Issue #33).
 func (k *Key) create() error {
 	dir := filepath.Dir(k.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -277,18 +287,38 @@ func (k *Key) create() error {
 	if _, err := rand.Read(key); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(k.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|noFollow, 0o600)
+	defer zero(key)
+	// CreateTemp opens a new name with O_EXCL (never through a link) and mode 0600.
+	f, err := os.CreateTemp(dir, "."+FileName+".tmp-*")
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(key)
+	tmp := f.Name()
+	defer os.Remove(tmp)
+	err = writeKey(f, key)
+	if err == nil {
+		err = f.Sync()
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		os.Remove(k.path)
+		return err
 	}
-	return err
+	// link does not replace a name that is taken, even by a dangling link (ErrExist).
+	if err := os.Link(tmp, k.path); err != nil {
+		return err
+	}
+	syncDir(dir)
+	return nil
+}
+
+// syncDir makes the folder's new entry durable, where the system allows it.
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		d.Sync()
+		d.Close()
+	}
 }
 
 func checkDir(dir string, fi fs.FileInfo) error {
