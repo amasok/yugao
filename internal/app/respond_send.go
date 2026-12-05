@@ -149,7 +149,7 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 func (p *Publish) verifiedOthers(all []outbox.Op, o outbox.Op) ([]outbox.Op, error) {
 	var out []outbox.Op
 	for _, x := range all {
-		if x.ID == o.ID || x.Target != o.Target || x.Marker == "" || x.State == outbox.Done ||
+		if x.ID == o.ID || (x.Target != o.Target && !outbox.ShareDrafts(x, o)) || x.Marker == "" || x.State == outbox.Done ||
 			(x.Kind != outbox.KindReply && x.Kind != outbox.KindComment && x.Kind != outbox.KindReviewBody &&
 				x.Kind != outbox.KindSubmitReview && x.Kind != outbox.KindReviewThread) {
 			continue

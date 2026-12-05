@@ -468,6 +468,8 @@ const (
 type FoundOp struct {
 	Op     Op
 	Result Result
+	// Pending: found in the viewer's pending review (not submitted).
+	Pending bool
 }
 
 // Collation is what a look for reply o found.
@@ -518,7 +520,7 @@ const ErrSentBefore = "前に送った返信が GitHub に届いていました�
 func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
 	byToken := map[string]Op{}
 	for _, x := range others {
-		if x.ID != o.ID && x.Marker != "" && x.State != Done && x.Target == o.Target && x.ChangeID == o.ChangeID {
+		if x.ID != o.ID && x.Marker != "" && x.State != Done && (x.Target == o.Target || ShareDrafts(x, o)) && x.ChangeID == o.ChangeID {
 			byToken[x.Marker] = x
 		}
 	}
@@ -538,7 +540,8 @@ func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
 			continue
 		}
 		if x, ok := byToken[tok]; ok {
-			out.Others = append(out.Others, FoundOp{Op: x, Result: Result{NodeID: c.NodeID, URL: c.URL, At: c.CreatedAt}})
+			out.Others = append(out.Others, FoundOp{Op: x, Result: Result{NodeID: c.NodeID, URL: c.URL, At: c.CreatedAt},
+				Pending: c.State == "PENDING"})
 			delete(byToken, tok)
 		}
 	}
@@ -548,6 +551,9 @@ func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
 	case len(out.Others) > 0:
 		out.Verdict = HoldIt
 		for _, f := range out.Others {
+			if f.Pending && f.Op.Kind == KindSubmitReview {
+				out.Why = ErrSubmitPending
+			}
 			if sameDraft(f.Op, o) {
 				out.Verdict, out.Result = FoundIt, f.Result
 				break

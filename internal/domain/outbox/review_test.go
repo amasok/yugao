@@ -154,3 +154,45 @@ func TestCollateSubmit(t *testing.T) {
 		t.Errorf("in flight / drafts: %v", o.Drafts())
 	}
 }
+
+// A submit_review whose line was left in the pending review (its answer lost), then approved
+// again stacked: the review_thread of the same draft finds the earlier marker and is held,
+// and the earlier submit_review is not recorded done (it was not submitted).
+func TestCollateThreadFindsAnEarlierSubmit(t *testing.T) {
+	sub, _ := NewReviewApproval(reviewApproval(ModeSubmit, EventComment, 1, false))
+	a := sub[0]
+	again := reviewApproval(ModePending, "", 1, false)
+	again.ApprovalID = "apv_2"
+	for i := range again.OpIDs {
+		again.OpIDs[i] += "2"
+	}
+	for i := range again.Tokens {
+		again.Tokens[i] = strings.Repeat(string(rune('a'+i)), 22)
+	}
+	ops, err := NewReviewApproval(again)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := ops[1]
+	if o.Kind != KindReviewThread || o.Target == a.Target {
+		t.Fatalf("ops = %+v", ops)
+	}
+	if !ShareDrafts(a, o) {
+		t.Fatal("the same draft is not shared")
+	}
+	now := time.Unix(1000, 0)
+	seen := []Posted{{NodeID: "PRRC_1", AuthorID: "U_v", Body: "line\n\n" + Marker(a.Marker), State: "PENDING"}}
+	c := Collate(o, []Op{a}, seen, now)
+	if c.Verdict != HoldIt || c.Why != ErrSubmitPending {
+		t.Errorf("collation = %+v", c)
+	}
+	if len(c.Recordable()) != 0 {
+		t.Errorf("the pending submit is recorded: %+v", c.Recordable())
+	}
+	// Submitted (no more pending): recorded, and the thread held as sent before.
+	seen[0].State = ""
+	c = Collate(o, []Op{a}, seen, now)
+	if c.Verdict != HoldIt || len(c.Recordable()) != 1 {
+		t.Errorf("submitted: %+v", c)
+	}
+}

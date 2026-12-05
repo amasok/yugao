@@ -41,17 +41,6 @@ func ValidEvent(e string) bool {
 	return e == EventComment || e == EventApprove || e == EventRequestChanges
 }
 
-// eventState is the state of a review submitted with event e.
-func eventState(e string) string {
-	switch e {
-	case EventApprove:
-		return "APPROVED"
-	case EventRequestChanges:
-		return "CHANGES_REQUESTED"
-	}
-	return "COMMENTED"
-}
-
 // ModeSubmit is ReviewPayload.Mode making and submitting the review at once.
 const ModeSubmit = "submit"
 
@@ -356,17 +345,45 @@ func CollateSubmit(o Op, others []Op, reviews []Posted, pending *PendingReview, 
 	if col.Verdict == FoundIt {
 		for _, b := range bodies {
 			if b.NodeID == col.Result.NodeID && b.State == "PENDING" {
-				return Collation{Verdict: HoldIt, Why: ErrSubmitPending, Others: col.Others}
+				return Collation{Verdict: HoldIt, Why: ErrSubmitPending, Others: col.Recordable()}
 			}
 		}
 	}
 	return col
 }
 
-// SubmittedAs reports whether a review found of state s is what o approved (its event's
-// state).
-func SubmittedAs(o Op, s string) bool {
-	return o.Review != nil && eventState(o.Review.Event) == s
+// ShareDrafts reports whether operations a and b, of the review of another person's pull
+// request, send a draft in common: a review_thread is looked for also by the marker of an
+// earlier submit_review that held its line (design.md 3.3).
+func ShareDrafts(a, b Op) bool {
+	if a.Review == nil || b.Review == nil {
+		return false
+	}
+	ids := map[string]bool{}
+	for _, d := range a.Drafts() {
+		if d != "" {
+			ids[d] = true
+		}
+	}
+	for _, d := range b.Drafts() {
+		if ids[d] {
+			return true
+		}
+	}
+	return false
+}
+
+// Recordable are the other operations c found that may be recorded done: a submit_review
+// found in the viewer's pending review was not submitted, so it is not.
+func (c Collation) Recordable() []FoundOp {
+	var out []FoundOp
+	for _, f := range c.Others {
+		if f.Pending && f.Op.Kind == KindSubmitReview {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // Drafts are the reply drafts operation o sends (their ids).

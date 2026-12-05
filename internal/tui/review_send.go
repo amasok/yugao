@@ -234,9 +234,10 @@ func (m *Model) renderReviewSend() string {
 	}
 	w := max(m.width, 20)
 	pv := m.rsnd.pv
-	head := "レビューを送る ─ " + pv.Repo + " PR #" + itoa(pv.Number)
+	pr := pv.Repo + " " + theirsLabel(pv.Number, pv.Author, pv.Title)
+	head := "レビューを送る ─ " + pr
 	if pv.Reapprove {
-		head = "承認し直す ─ " + pv.Repo + " PR #" + itoa(pv.Number)
+		head = "承認し直す ─ " + pr
 	}
 	lines := m.reviewSendLines(w)
 	room := m.room(keys)

@@ -253,11 +253,15 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 		event = ""
 	}
 	var lines []readmodel.ReviewItem
+	seenThread := map[string]bool{}
 	for _, l := range pv.Lines {
 		if l.Selected {
-			if !l.CanSend {
+			// A thread (and its draft) goes once: the screen's values are not trusted to
+			// hold each once.
+			if !l.CanSend || seenThread[l.ThreadID] || (pv.Body != nil && l.ThreadID == pv.Body.ThreadID) {
 				return nil, ErrChanged
 			}
+			seenThread[l.ThreadID] = true
 			lines = append(lines, l)
 		}
 	}
@@ -446,10 +450,16 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 		default:
 			col = outbox.Collate(o, others, seen.Comments, p.remote.Now())
 		}
-		if len(col.Others) > 0 {
-			if err := p.recordFound(ctx, col.Others); err != nil {
+		// A submit_review found in the pending review was not submitted: not recorded.
+		if found := col.Recordable(); len(found) > 0 {
+			if err := p.recordFound(ctx, found); err != nil {
 				return false, "", err
 			}
+		}
+		// A pending review of the viewer's appeared after the approval (made in the browser):
+		// GitHub allows one, so the review is held, not failed (design-review.md 3.3).
+		if o.Kind == outbox.KindSubmitReview && col.Verdict == outbox.SendNow && seen.Pending != nil {
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: ErrPendingExists.Error()}, res)
 		}
 		switch col.Verdict {
 		case outbox.FoundIt:

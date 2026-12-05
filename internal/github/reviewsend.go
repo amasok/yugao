@@ -216,9 +216,13 @@ func (c *Client) ReadThreadMarks(ctx context.Context, owner, name string, number
 	}
 	out.Pending = c.pendingOf(nodes, out.ViewerID)
 	var cs []recentComment
+	pendingIDs := map[string]bool{}
 	for _, n := range pr.Pending.Nodes {
 		if n != nil && out.Pending != nil && n.ID == out.Pending.ID && n.PendingComments != nil {
 			cs = append(cs, n.PendingComments.Nodes...)
+			for _, x := range n.PendingComments.Nodes {
+				pendingIDs[x.ID] = true
+			}
 		}
 	}
 	for _, t := range pr.Threads.Nodes {
@@ -227,6 +231,10 @@ func (c *Client) ReadThreadMarks(ctx context.Context, owner, name string, number
 		}
 	}
 	for _, p := range c.posted(cs) {
+		// The pending review's comments are not submitted: marked so (design.md 3.3).
+		if pendingIDs[p.ID] {
+			p.State = "PENDING"
+		}
 		if p.AuthorID == out.ViewerID {
 			out.Comments = append(out.Comments, p)
 		}
