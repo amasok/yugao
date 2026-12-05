@@ -429,6 +429,15 @@ func TestAttackReplacedByACopy(t *testing.T) {
 	}
 }
 
+// skipWithoutBorn は、作られた時刻を持たないファイルシステム (古い tmpfs、NFS など) では
+// テストを飛ばす。そこでは inode の番号だけで見分けるので、使い回された番号は見分けられない。
+func skipWithoutBorn(t *testing.T, p *place) {
+	t.Helper()
+	if !p.dirBorn.ok || !p.fileBorn.ok {
+		t.Skip("このファイルシステムは、ファイルが作られた時刻を持たない")
+	}
+}
+
 // 写しに置き換えた yugao.db が、消したものと同じ inode の番号を持っていても (Linux は消した
 // ばかりの番号を次のファイルに使い回す)、すり替わりと分かる。macOS では番号が使い回されない
 // ので、使い回されたことにして (p.fi を写しの Lstat にして) 確かめる。
@@ -438,6 +447,7 @@ func TestAttackReplacedByACopyWithTheSameInode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	skipWithoutBorn(t, p)
 	b, err := os.ReadFile(p.path)
 	if err != nil {
 		t.Fatal(err)
@@ -465,6 +475,7 @@ func TestAttackDirRemadeWithTheSameInode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	skipWithoutBorn(t, p)
 	b, err := os.ReadFile(p.path)
 	if err != nil {
 		t.Fatal(err)
