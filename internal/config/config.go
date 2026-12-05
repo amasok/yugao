@@ -12,6 +12,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/xdg"
@@ -78,6 +79,12 @@ func readFile(path string) ([]byte, error) {
 func validate(c Config) error {
 	if !slices.Contains(settings.Themes, c.UI.Theme) {
 		return fmt.Errorf("ui.theme: unknown value %q (want auto, dark or light)", termsafe.String(c.UI.Theme))
+	}
+	// The names' form and how many (openspec/changes/request-reviewers design.md 8 章): which
+	// one and its name (quoted, 64 bytes) are in the error. Any organization's team may be
+	// listed; the screens offer those of the repository's owner.
+	if _, err := review.ParseReviewers(c.Review.Reviewers, "", review.MaxReviewerSettings); err != nil {
+		return fmt.Errorf("review.reviewers: %s", termsafe.String(err.Error()))
 	}
 	return nil
 }

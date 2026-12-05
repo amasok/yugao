@@ -153,12 +153,28 @@ func (s *Sender) Resolve(ctx context.Context, o outbox.Op) outbox.Report {
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: date.UTC()}}
 }
 
-// RequestReviews asks the reviewers of request o's payload to review again.
+// RequestReviews asks the reviewers (users and teams) of request o's payload, of an
+// approval to respond, to review again.
 func (s *Sender) RequestReviews(ctx context.Context, o outbox.Op) outbox.Report {
 	p := o.Respond
-	if p == nil || o.Kind != outbox.KindRequest || len(p.Reviewers) == 0 {
+	if p == nil || o.Kind != outbox.KindRequest || len(p.Reviewers)+len(p.Teams) == 0 {
 		return outbox.Report{Outcome: outbox.Refused, Message: "再依頼の中身がありません"}
 	}
+	return s.requestReviews(ctx, p.PRNodeID, p.Reviewers, p.Teams)
+}
+
+// RequestPublished asks the reviewers of request o of an approval to publish (its third
+// operation, openspec/changes/request-reviewers design.md 5.2) to review pull request
+// prID: the change's signed link, which the use case checked against the approval.
+func (s *Sender) RequestPublished(ctx context.Context, o outbox.Op, prID string) outbox.Report {
+	p := o.Request
+	if p == nil || o.Kind != outbox.KindRequest || len(p.Users)+len(p.Teams) == 0 || !github.ValidNodeID(prID) {
+		return outbox.Report{Outcome: outbox.Refused, Message: "レビューの依頼の中身がありません"}
+	}
+	return s.requestReviews(ctx, prID, p.Users, p.Teams)
+}
+
+func (s *Sender) requestReviews(ctx context.Context, prID string, users []outbox.Reviewer, teams []outbox.TeamReviewer) outbox.Report {
 	gh, err := s.gh(ctx)
 	if err != nil {
 		return clientReport(err)
@@ -166,11 +182,15 @@ func (s *Sender) RequestReviews(ctx context.Context, o outbox.Op) outbox.Report 
 	if err := s.pace(ctx); err != nil {
 		return outbox.Report{Outcome: outbox.NotSent, Message: clip(err.Error())}
 	}
-	ids := make([]string, 0, len(p.Reviewers))
-	for _, r := range p.Reviewers {
+	ids := make([]string, 0, len(users))
+	for _, r := range users {
 		ids = append(ids, r.ID)
 	}
-	date, err := gh.RequestReviews(ctx, p.PRNodeID, ids)
+	var tids []string
+	for _, t := range teams {
+		tids = append(tids, t.ID)
+	}
+	date, err := gh.RequestReviews(ctx, prID, ids, tids)
 	s.wroteNow()
 	if err != nil {
 		s.forget(err)

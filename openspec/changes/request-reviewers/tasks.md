@@ -3,14 +3,14 @@
 設計のレビューと、利用者の確認 (`APPROVED`) のあとに実装する。段階ごとに `go build ./... && go vet ./...` と変えたパッケージの `go test -race` が通る単位にする。リポジトリは一時ディレクトリの `gitfixture`、`XDG_CONFIG_HOME` も一時ディレクトリにし、利用者の store と設定には触らない。GitHub は偽のサーバーだけ。
 
 ## 1. 形・承認・送る部品 (domain・store・github・ghsync・設定)
-- [ ] 1.1 `internal/domain/review`: `ReviewerName` (種類・小文字の名前)・`ParseReviewerName`・`ParseReviewers` (前後の空白と `@`、15 まで、重なり、org と持ち主の比べ)、`MaxReviewers = 15` (design.md 2.1)
-- [ ] 1.2 `internal/domain/outbox` (`outbox.go`・`respond.go`): `TeamReviewer`、`RespondPayload.Teams` と `own()` のチームの足し方、`RequestPayload`・`RequestDigest`、`KindOf(ApprovalPublish, KindRequest)`、`SignedMessage` で `publish_pr` の `request_reviews` を v2 に、`NewApproval` の確かめ、`Op.Request *RequestPayload`、`NewRespondApproval` で全体の値から `Teams` を消す (`Reviewers` と同じ)、`RespondChanges` にチーム (4 章)
-- [ ] 1.3 `internal/domain/actor`: `Can` の表に「案を置く」(エージェントだけ)
-- [ ] 1.4 `internal/store/schema.go`: マイグレーション 6 (outbox の作り直しで CHECK に `('publish_pr','request_reviews')`、`changes.proposed_reviewers`)。store の変更の読み書き (`proposed_reviewers` の JSON、4 KiB、`termsafe.Unmarshal`)、`internal/store/outbox.go` の payload の読み書きの分け方 (`publish_pr` の `request_reviews` は `RequestPayload`、`termsafe.Unmarshal`)、依頼が `done` のときに案を空にする書き込み (2.2・6 章)
-- [ ] 1.5 `internal/github/respond.go`: `RequestReviews(ctx, prID, users, teams)` と `teamIds`。新しい `reviewers.go` に名前を id に直す問い合わせ (ユーザーとチームを別に、`errors` の `path` ごとの扱い、3 章)。`review.go` の PR の読み取りの `reviewRequests` に `... on Team { id combinedSlug }`、持ち主の `__typename`
-- [ ] 1.6 `internal/ghsync/respond.go`: `Sender.RequestReviews` のチーム、`publish_pr` の依頼を送る関数、`LookupReviewers` の確かめ (`ValidNodeID`・名前が同じか)、`review.PRRead` に頼まれているチーム (メモリだけ)
-- [ ] 1.7 `internal/settings/settings.go`・`internal/config/config.go`: `[review] reviewers` と `validate` (50 まで、形)
-- [ ] 1.8 `internal/testsupport/fakegithub` (`respond.go`・`pulls.go`): `user`・`organization.team` の問い合わせ、`requestReviews` の `teamIds`、`reviewRequests` のチーム、`NOT_FOUND`・`INSUFFICIENT_SCOPES` の部分的な失敗、依頼を断る設定
+- [x] 1.1 `internal/domain/review`: `ReviewerName` (種類・小文字の名前)・`ParseReviewerName`・`ParseReviewers` (前後の空白と `@`、15 まで、重なり、org と持ち主の比べ)、`MaxReviewers = 15` (design.md 2.1)
+- [x] 1.2 `internal/domain/outbox` (`outbox.go`・`respond.go`): `TeamReviewer`、`RespondPayload.Teams` と `own()` のチームの足し方、`RequestPayload`・`RequestDigest`、`KindOf(ApprovalPublish, KindRequest)`、`SignedMessage` で `publish_pr` の `request_reviews` を v2 に、`NewApproval` の確かめ、`Op.Request *RequestPayload`、`NewRespondApproval` で全体の値から `Teams` を消す (`Reviewers` と同じ)、`RespondChanges` にチーム (4 章)
+- [x] 1.3 `internal/domain/actor`: `Can` の表に「案を置く」(エージェントだけ)
+- [x] 1.4 `internal/store/schema.go`: マイグレーション 6 (outbox の作り直しで CHECK に `('publish_pr','request_reviews')`、`changes.proposed_reviewers`)。store の変更の読み書き (`proposed_reviewers` の JSON、4 KiB、`termsafe.Unmarshal`)、`internal/store/outbox.go` の payload の読み書きの分け方 (`publish_pr` の `request_reviews` は `RequestPayload`、`termsafe.Unmarshal`)、依頼が `done` のときに案を空にする書き込み (2.2・6 章)
+- [x] 1.5 `internal/github/respond.go`: `RequestReviews(ctx, prID, users, teams)` と `teamIds`。新しい `reviewers.go` に名前を id に直す問い合わせ (ユーザーとチームを別に、`errors` の `path` ごとの扱い、3 章)。`review.go` の PR の読み取りの `reviewRequests` に `... on Team { id combinedSlug }`、持ち主の `__typename`
+- [x] 1.6 `internal/ghsync/respond.go`: `Sender.RequestReviews` のチーム、`publish_pr` の依頼を送る関数、`LookupReviewers` の確かめ (`ValidNodeID`・名前が同じか)、`review.PRRead` に頼まれているチーム (メモリだけ)
+- [x] 1.7 `internal/settings/settings.go`・`internal/config/config.go`: `[review] reviewers` と `validate` (50 まで、形)
+- [x] 1.8 `internal/testsupport/fakegithub` (`respond.go`・`pulls.go`): `user`・`organization.team` の問い合わせ、`requestReviews` の `teamIds`、`reviewRequests` のチーム、`NOT_FOUND`・`INSUFFICIENT_SCOPES` の部分的な失敗、依頼を断る設定
 - [ ] 1.9 テスト: design.md 10 章の domain・store・ghsync/github・設定
 
 ## 2. ユースケースとエージェントの道具 (app・readmodel・MCP・CLI)

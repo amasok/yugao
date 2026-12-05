@@ -46,6 +46,10 @@ type RespondPayload struct {
 	ReplyID      string     `json:"reply_id,omitempty"`       // reply_thread, comment_pr: the draft
 	Body         string     `json:"body,omitempty"`           // reply_thread, comment_pr: what is sent, but the marker
 	Reviewers    []Reviewer `json:"reviewers,omitempty"`      // request_reviews
+	// Teams are the teams a request_reviews asks (openspec/changes/request-reviewers
+	// design.md 4.1): left out when there are none, so that an approval without teams is
+	// the bytes it was before there were teams.
+	Teams []TeamReviewer `json:"teams,omitempty"`
 }
 
 // PushPayload is the push of an approval to respond.
@@ -77,7 +81,14 @@ func (p RespondPayload) own(k Kind) []any {
 		for _, r := range p.Reviewers {
 			rs = append(rs, []any{r.ID, r.Login})
 		}
-		return []any{string(k), rs}
+		if len(p.Teams) == 0 { // as it was before there were teams
+			return []any{string(k), rs}
+		}
+		ts := make([]any, 0, len(p.Teams))
+		for _, t := range p.Teams {
+			ts = append(ts, []any{t.ID, t.Slug})
+		}
+		return []any{string(k), rs, ts}
 	}
 	return []any{string(k)}
 }
@@ -124,7 +135,7 @@ func RespondChanges(k Kind, a, b RespondPayload) []string {
 			out = append(out, "解決するスレッド")
 		}
 	case KindRequest:
-		if fmt.Sprint(a.Reviewers) != fmt.Sprint(b.Reviewers) {
+		if fmt.Sprint(a.Reviewers) != fmt.Sprint(b.Reviewers) || fmt.Sprint(a.Teams) != fmt.Sprint(b.Teams) {
 			out = append(out, "レビューを頼む人")
 		}
 	}
@@ -135,10 +146,14 @@ func RespondChanges(k Kind, a, b RespondPayload) []string {
 // (design.md 6.2).
 func signedV2(o Op) []byte {
 	var payload any = o.Respond
-	if o.ApprovalKind == ApprovalMerge {
+	akind := o.ApprovalKind
+	switch {
+	case akind == ApprovalMerge:
 		payload = o.Merge
+	case akind == ApprovalPublish || akind == "": // its review request (openspec/changes/request-reviewers 4.3)
+		payload, akind = o.Request, ApprovalPublish
 	}
-	b, err := json.Marshal([]any{"yugao-approval-v2", string(o.ApprovalKind), o.ID, o.ApprovalID, o.ChangeID, o.Seq,
+	b, err := json.Marshal([]any{"yugao-approval-v2", string(akind), o.ID, o.ApprovalID, o.ChangeID, o.Seq,
 		string(o.Kind), o.Target, o.Marker, string(o.ApprovedBy), o.ApprovedAt.UTC().UnixNano(), o.Digest, o.Viewer.ID,
 		o.Viewer.Login, payload})
 	if err != nil {
@@ -213,6 +228,7 @@ type RespondOp struct {
 	ReplyID      string
 	Body         string
 	Reviewers    []Reviewer
+	Teams        []TeamReviewer
 }
 
 // RespondApproval is what NewRespondApproval needs.
@@ -266,7 +282,7 @@ func NewRespondApproval(a RespondApproval) ([]Op, error) {
 		}
 	}
 	whole := a.Whole
-	whole.ThreadNodeID, whole.ReplyID, whole.Body, whole.Reviewers = "", "", "", nil
+	whole.ThreadNodeID, whole.ReplyID, whole.Body, whole.Reviewers, whole.Teams = "", "", "", nil, nil
 	if !whole.Push {
 		whole.PushRuns = ""
 	}
@@ -305,7 +321,11 @@ func NewRespondApproval(a RespondApproval) ([]Op, error) {
 		case KindResolve:
 			p.ThreadNodeID = r.ThreadNodeID
 		case KindRequest:
-			p.Reviewers = append([]Reviewer(nil), r.Reviewers...)
+			users, teams, err := CheckReviewers(r.Reviewers, r.Teams)
+			if err != nil {
+				return nil, err
+			}
+			p.Reviewers, p.Teams = users, teams
 		}
 		seq++
 		o := base
