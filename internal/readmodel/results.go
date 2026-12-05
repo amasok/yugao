@@ -27,6 +27,12 @@ type DescribeResult struct {
 	Change ChangeSummary `json:"change"`
 }
 
+// ProposeResult is the result of propose_reviewers (review reviewers): the change as
+// get_review shows it, the same for the CLI and the MCP tool.
+type ProposeResult struct {
+	Change ChangeDetail `json:"change"`
+}
+
 // RequestResult is the result of request_review (review request).
 type RequestResult struct {
 	Change     ChangeSummary `json:"change"`

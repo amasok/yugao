@@ -40,6 +40,12 @@ type Pulls struct {
 	writes                []Write      // respond.go
 	locked                map[int]bool // respond.go
 	merges                []Merge      // merge.go
+	// The reviewers' lookups and requests (respond.go, openspec/changes/archive/2026-12-05-request-reviewers).
+	users          map[string]Person // by login in lower case
+	teams          map[string]Person // by slug (without the organization) in lower case
+	ownerIsUser    bool
+	teamsError     string // the type of the error every team lookup gets ("" none)
+	requestRefusal string // GitHub refuses every review request with this message ("" none)
 }
 
 // PR is one pull request. Draft and the fields of its author are those of the create
@@ -72,6 +78,8 @@ func (s *Server) ServePulls(owner, name string) *Pulls {
 	s.funcs["PullRequestReview"] = p.pullRequestReview
 	s.funcs["ThreadComments"] = p.threadComments
 	s.funcs["OpenPullRequests"] = p.openPullRequests
+	s.funcs["ReviewerUsers"] = p.reviewerUsers
+	s.funcs["ReviewerTeams"] = p.reviewerTeams
 	p.serveRespond(s)
 	p.serveMerge(s)
 	return p

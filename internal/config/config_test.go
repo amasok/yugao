@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -31,7 +32,7 @@ func writeConfig(t *testing.T, body string) string {
 func TestLoadMissingIsDefault(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg, err := Load()
-	if err != nil || cfg != settings.Default() {
+	if err != nil || !reflect.DeepEqual(cfg, settings.Default()) {
 		t.Fatalf("Load = %+v, %v", cfg, err)
 	}
 }

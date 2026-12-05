@@ -8,7 +8,16 @@ package settings
 
 // Config is all the settings.
 type Config struct {
-	UI UIConfig `toml:"ui"`
+	UI     UIConfig     `toml:"ui"`
+	Review ReviewConfig `toml:"review"`
+}
+
+// ReviewConfig is [review]: the reviews asked on GitHub.
+type ReviewConfig struct {
+	// Reviewers are the names offered (not picked) on the confirmation screens to ask to
+	// review: logins and "<org>/<slug>" teams, at most 50 (openspec/changes/archive/2026-12-05-request-reviewers
+	// design.md 2 章). A team is offered only for a repository of its organization.
+	Reviewers []string `toml:"reviewers"`
 }
 
 // UIConfig is [ui]: how the TUI looks and what it starts.

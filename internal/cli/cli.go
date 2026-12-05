@@ -62,6 +62,8 @@ func flagError(err error) error {
 	switch ie.Field {
 	case "change", "thread", "comment":
 		return fmt.Errorf("<%s>: %w", ie.Field, ie.Err)
+	case "reviewers": // the MCP argument's name; the flag is given once a name
+		return fmt.Errorf("--reviewer: %w", ie.Err)
 	}
 	return fmt.Errorf("--%s: %w", strings.ReplaceAll(ie.Field, "_", "-"), ie.Err)
 }

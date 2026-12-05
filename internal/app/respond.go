@@ -229,10 +229,26 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 			return out, err
 		}
 	}
+	// Who else may be asked (request-reviewers design.md 2.2・3 章): approving again, the
+	// requests held or failed are picked again (5.3).
+	var earlier []string
+	if again {
+		earlier = earlierNames(s.stuck)
+	}
+	cands, ws, err := p.candidates(ctx, c, m, again, earlier)
+	if err != nil {
+		return out, err
+	}
+	out.Warnings = append(out.Warnings, ws...)
+	cands = notViewer(cands, viewer.Login)
+	cands = notViewer(cands, read.Snapshot.ViewerLogin)
+	looked := p.lookup(ctx, m.Owner, cands)
 	if err := p.respondItems(ctx, c, link, read, local, &out); err != nil {
 		return out, err
 	}
-	if !out.Push && len(out.Replies) == 0 && len(out.Resolves) == 0 && len(out.Reviewers) == 0 {
+	keys := respondCandidates(cands, looked, read, &out)
+	p.keepCandidates(c.ID, viewer.Login, keys)
+	if !out.Push && len(out.Replies) == 0 && len(out.Resolves) == 0 && len(keys) == 0 {
 		return out, outbox.ErrNothingToSend
 	}
 	if read.Snapshot.Checks.State == "FAILURE" || read.Snapshot.Checks.State == "ERROR" {
@@ -476,13 +492,13 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 			wants = append(wants, want{r, outbox.KindResolve})
 		}
 	}
-	var reviewers []outbox.Reviewer
+	var picked []readmodel.RespondReviewer
 	for _, r := range pv.Reviewers {
 		if r.Selected {
-			reviewers = append(reviewers, outbox.Reviewer{ID: r.ID, Login: r.Login})
+			picked = append(picked, r)
 		}
 	}
-	if len(reviewers) > maxReviewers {
+	if len(picked) > maxReviewers {
 		return nil, fmt.Errorf("一度に頼めるのは %d 人までです", maxReviewers)
 	}
 	// Only a thread the screen read on GitHub as the viewer's is resolved, whatever the
@@ -595,8 +611,25 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 			}
 			rops = append(rops, op)
 		}
-		if len(reviewers) > 0 {
-			rops = append(rops, outbox.RespondOp{Kind: outbox.KindRequest, ID: ids[1], Reviewers: reviewers})
+		// Only who the screen showed as ones that may be asked, with the same id and name
+		// (request-reviewers design.md 4.4).
+		var users []outbox.Reviewer
+		var teams []outbox.TeamReviewer
+		for _, r := range picked {
+			if r.Requested {
+				return ErrPickedUnknown
+			}
+			if err := p.checkPicked(id, m.Owner, r.Team, r.ID, r.Login); err != nil {
+				return err
+			}
+			if r.Team {
+				teams = append(teams, outbox.TeamReviewer{ID: r.ID, Slug: r.Login})
+			} else {
+				users = append(users, outbox.Reviewer{ID: r.ID, Login: r.Login})
+			}
+		}
+		if len(users)+len(teams) > 0 {
+			rops = append(rops, outbox.RespondOp{Kind: outbox.KindRequest, ID: ids[1], Reviewers: users, Teams: teams})
 		}
 		for _, o := range s.all {
 			if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {

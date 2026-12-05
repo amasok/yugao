@@ -208,8 +208,15 @@ func (k *Key) Revoked(id string) (bool, error) {
 	return false, nil
 }
 
-// validID: an approval's id (apv_ and letters, digits).
+// validID: an approval's id (apv_ and letters, digits), or one of its operations, the
+// approval's id and "#<seq>" (openspec/changes/archive/2026-12-05-request-reviewers design.md 5.2).
 func validID(id string) bool {
+	if a, seq, ok := strings.Cut(id, "#"); ok {
+		if seq == "" || len(seq) > 2 || seq[0] == '0' || strings.Trim(seq, "0123456789") != "" {
+			return false
+		}
+		id = a
+	}
 	if !strings.HasPrefix(id, "apv_") || len(id) > 64 || len(id) <= 4 {
 		return false
 	}

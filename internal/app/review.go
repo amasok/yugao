@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -719,6 +720,55 @@ func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, changeRe
 			return err
 		}
 		return tx.SetDescription(c.ID, title, body, c.UpdatedAt)
+	})
+	return c, err
+}
+
+// maxProposeArgs bounds the names read from one call, before any is checked.
+const maxProposeArgs = 4 * review.MaxReviewers
+
+// ProposeReviewers replaces the change's proposals of reviewers with names
+// (openspec/changes/archive/2026-12-05-request-reviewers design.md 7 章): logins and "<org>/<slug>" teams of
+// the repository's owner, at most review.MaxReviewers. Nothing is asked of GitHub and
+// nothing is sent: the user picks on a confirmation screen. Any name refused refuses all,
+// and nothing is written. An empty list takes the proposals away. Any turn, not closed.
+func (r *Review) ProposeReviewers(ctx context.Context, by actor.Actor, changeRef string, names []string) (review.Change, error) {
+	if err := actor.Check(by, actor.OpProposeReviewers); err != nil {
+		return review.Change{}, err
+	}
+	if len(names) > maxProposeArgs {
+		return review.Change{}, inputErr("reviewers", fmt.Errorf("%w (%d 件まで)", review.ErrTooManyReviewers, review.MaxReviewers))
+	}
+	id, err := r.changeID(ctx, changeRef)
+	if err != nil {
+		return review.Change{}, err
+	}
+	var c review.Change
+	err = r.store.Update(ctx, func(tx Tx) error {
+		var err error
+		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		if c.State == review.StateClosed {
+			return review.ErrChangeClosed
+		}
+		m, _, err := tx.RepoMeta()
+		if err != nil {
+			return err
+		}
+		parsed, err := review.ParseReviewers(names, m.Owner, review.MaxReviewers)
+		if err != nil {
+			return inputErr("reviewers", err)
+		}
+		out := make([]string, 0, len(parsed))
+		for i, n := range parsed {
+			// Without a GitHub owner there is no organization to ask a team of.
+			if n.Team && m.Owner == "" {
+				return inputErr("reviewers", &review.ReviewerError{Index: i, Name: review.ShowName(n.Name), Err: review.ErrReviewerOrg})
+			}
+			out = append(out, n.Name)
+		}
+		return tx.SetProposedReviewers(c.ID, out, r.now())
 	})
 	return c, err
 }

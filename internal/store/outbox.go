@@ -44,6 +44,9 @@ func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
 	case o.ApprovalKind == outbox.ApprovalMerge:
 		o.Merge = &outbox.MergePayload{}
 		err = termsafe.Unmarshal([]byte(payload), o.Merge)
+	case o.Kind == outbox.KindRequest: // publish_pr's (KindOf allows no other)
+		o.Request = &outbox.RequestPayload{}
+		err = termsafe.Unmarshal([]byte(payload), o.Request)
 	case o.Kind == outbox.KindPush:
 		o.Push = &outbox.PushPayload{}
 		err = termsafe.Unmarshal([]byte(payload), o.Push)
@@ -77,6 +80,8 @@ func opPayload(o outbox.Op) (string, error) {
 		v = o.Merge
 	case o.ApprovalKind == outbox.ApprovalMerge:
 		return "", fmt.Errorf("store: an operation to merge without its payload")
+	case o.Kind == outbox.KindRequest && o.Request != nil:
+		v = o.Request
 	case o.Kind == outbox.KindPush && o.Push != nil:
 		v = o.Push
 	case o.Kind == outbox.KindCreatePR && o.Create != nil:
@@ -126,14 +131,30 @@ func (t *Tx) InsertOp(o outbox.Op) error {
 
 // UpdateOp writes what sending moves: the state, verify, the tries, the time first sent
 // and the result. The approval (payload, digest, viewer, marker) never changes.
+//
+// A review request that becomes done uses the agent's proposals up (openspec/changes/archive/2026-12-05-request-reviewers
+// design.md 2.2): when it asks one of the change's proposed names, the proposals are
+// emptied in the same transaction.
 func (t *Tx) UpdateOp(o outbox.Op) error {
 	result, err := opResult(o.Result)
 	if err != nil {
 		return err
 	}
+	var was outbox.Op // the stored request, read before it is written (its payload is the store's)
+	if o.Kind == outbox.KindRequest && o.State == outbox.Done {
+		if was, err = t.Op(o.ID); err != nil {
+			return err
+		}
+	}
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE outbox SET state = ?, verify = ?, attempts = ?, first_sent_at = ?, result = ?, updated_at = ?
   WHERE id = ?`, string(o.State), boolInt(o.Verify), o.Attempts, nullTime(o.FirstSentAt), result, fmtTime(o.UpdatedAt), o.ID)
-	return affectedOne(res, err)
+	if err := affectedOne(res, err); err != nil {
+		return err
+	}
+	if was.ID != "" && was.State != outbox.Done {
+		return t.useProposals(was.ChangeID, outbox.RequestNames(was))
+	}
+	return nil
 }
 
 // Op is the operation id.

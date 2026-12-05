@@ -1,7 +1,11 @@
 package fakegithub
 
 import (
+	"encoding/json"
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -16,6 +20,149 @@ type Write struct {
 	Target string // the thread's or the pull request's node id
 	Body   string
 	Users  []string
+	Teams  []string // the teams' node ids of a request
+}
+
+// Person is what GitHub answers for a user's login or a team's slug: its node id and its
+// name (a test may give another name, or an id not of its form).
+type Person struct {
+	ID   string
+	Name string
+}
+
+// AddUser makes login a user GitHub knows (node id "U_<login>"). A login it does not know
+// is answered with null and a NOT_FOUND error, as GitHub does.
+func (p *Pulls) AddUser(login string) { p.SetUser(login, Person{ID: "U_" + login, Name: login}) }
+
+// SetUser makes GitHub answer user(login) with who.
+func (p *Pulls) SetUser(login string, who Person) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.users == nil {
+		p.users = map[string]Person{}
+	}
+	p.users[strings.ToLower(login)] = who
+}
+
+// AddTeam makes slug (without the organization) a team of the repository's owner (node id
+// "T_<slug>"). A slug it does not know is answered with null, without an error.
+func (p *Pulls) AddTeam(slug string) { p.SetTeam(slug, Person{ID: "T_" + slug, Name: slug}) }
+
+// SetTeam makes GitHub answer team(slug) with who.
+func (p *Pulls) SetTeam(slug string, who Person) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.teams == nil {
+		p.teams = map[string]Person{}
+	}
+	p.teams[strings.ToLower(slug)] = who
+}
+
+// OwnerIsUser makes the repository's owner a user (it has no teams) or an organization
+// again (the default).
+func (p *Pulls) OwnerIsUser(user bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.ownerIsUser = user
+}
+
+// TeamsError makes every team lookup answer null with an error of type typ
+// (INSUFFICIENT_SCOPES for a token without read:org, FORBIDDEN); "" takes it away.
+func (p *Pulls) TeamsError(typ string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.teamsError = typ
+}
+
+// RefuseRequests makes GitHub refuse every review request with message (a reviewer who is
+// not a collaborator, say); "" takes it away.
+func (p *Pulls) RefuseRequests(message string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.requestRefusal = message
+}
+
+func (p *Pulls) ownerType() string {
+	if p.ownerIsUser {
+		return "User"
+	}
+	return "Organization"
+}
+
+// teamID is the node id of team "<org>/<slug>" (one AddTeam did not make is "T_<slug>").
+func (p *Pulls) teamID(combined string) string {
+	_, slug, _ := strings.Cut(combined, "/")
+	if t, ok := p.teams[strings.ToLower(slug)]; ok {
+		return t.ID
+	}
+	return "T_" + slug
+}
+
+// aliases are the variables of a lookup named prefix and a number, by their number.
+func aliases(q Query, prefix string) []string {
+	var out []string
+	for i := 0; ; i++ {
+		k := prefix + strconv.Itoa(i)
+		if _, ok := q.Variables[k]; !ok {
+			return out
+		}
+		out = append(out, k)
+	}
+}
+
+func (p *Pulls) reviewerUsers(q Query) answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d := map[string]any{}
+	var errs []any
+	for _, a := range aliases(q, "u") {
+		who, ok := p.users[strings.ToLower(str(q, a))]
+		if !ok {
+			d[a] = nil
+			errs = append(errs, map[string]any{"type": "NOT_FOUND", "path": []any{a},
+				"message": "Could not resolve to a User with the login of '" + str(q, a) + "'."})
+			continue
+		}
+		d[a] = map[string]any{"id": who.ID, "login": who.Name}
+	}
+	return p.withErrors(p.data(d), errs)
+}
+
+func (p *Pulls) reviewerTeams(q Query) answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !strings.EqualFold(str(q, "o"), p.owner) {
+		return p.refuse("owner", "NOT_FOUND", "Could not resolve to a RepositoryOwner with the login of '"+str(q, "o")+"'.")
+	}
+	if p.ownerIsUser {
+		return p.data(map[string]any{"owner": map[string]any{"__typename": "User"}})
+	}
+	owner := map[string]any{"__typename": "Organization"}
+	var errs []any
+	for _, a := range aliases(q, "t") {
+		if p.teamsError != "" {
+			owner[a] = nil
+			errs = append(errs, map[string]any{"type": p.teamsError, "path": []any{"owner", a},
+				"message": "Your token has not been granted the required scopes to execute this query."})
+			continue
+		}
+		who, ok := p.teams[strings.ToLower(str(q, a))]
+		if !ok {
+			owner[a] = nil
+			continue
+		}
+		owner[a] = map[string]any{"id": who.ID, "slug": who.Name}
+	}
+	return p.withErrors(p.data(map[string]any{"owner": owner}), errs)
+}
+
+// withErrors is a with errs as its GraphQL errors (none: a as it is).
+func (p *Pulls) withErrors(a answer, errs []any) answer {
+	if len(errs) > 0 {
+		b, _ := json.Marshal(errs)
+		a.errors = string(b)
+	}
+	return a
 }
 
 // Writes are the writes received so far (refused ones too), in order.
@@ -181,15 +328,19 @@ func (p *Pulls) requestReviews(q Query) answer {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	id := str(q, "p")
-	var users []string
-	if us, ok := q.Variables["u"].([]any); ok {
-		for _, u := range us {
-			if s, ok := u.(string); ok {
-				users = append(users, s)
+	list := func(k string) []string {
+		var out []string
+		if vs, ok := q.Variables[k].([]any); ok {
+			for _, v := range vs {
+				if s, ok := v.(string); ok {
+					out = append(out, s)
+				}
 			}
 		}
+		return out
 	}
-	p.writes = append(p.writes, Write{Op: "RequestReviews", Target: id, Users: users})
+	users, teams := list("u"), list("t")
+	p.writes = append(p.writes, Write{Op: "RequestReviews", Target: id, Users: users, Teams: teams})
 	var pr *PR
 	for i := range p.prs {
 		if p.prs[i].ID == id {
@@ -198,6 +349,9 @@ func (p *Pulls) requestReviews(q Query) answer {
 	}
 	if pr == nil {
 		return p.refuse("requestReviews", "NOT_FOUND", "Could not resolve to a node with the global id of '"+id+"'.")
+	}
+	if p.requestRefusal != "" {
+		return p.refuse("requestReviews", "UNPROCESSABLE", p.requestRefusal)
 	}
 	if p.reviews == nil {
 		p.reviews = map[int]*ReviewData{}
@@ -218,6 +372,17 @@ func (p *Pulls) requestReviews(q Query) answer {
 		}
 		if !have {
 			r.Requested = append(r.Requested, login)
+		}
+	}
+	for _, t := range teams {
+		combined := p.owner + "/" + strings.TrimPrefix(t, "T_")
+		for slug, who := range p.teams {
+			if who.ID == t {
+				combined = p.owner + "/" + slug
+			}
+		}
+		if !slices.Contains(r.RequestedTeams, combined) {
+			r.RequestedTeams = append(r.RequestedTeams, combined)
 		}
 	}
 	return p.data(map[string]any{"requestReviews": map[string]any{"pullRequest": map[string]any{"id": id}}})

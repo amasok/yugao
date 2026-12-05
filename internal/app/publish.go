@@ -35,6 +35,10 @@ type Remote interface {
 	Now() time.Time
 	RespondRemote
 	MergeRemote
+	ReviewerRemote
+	// RequestPublished asks the reviewers of o, the review request of an approval to
+	// publish, to review pull request prID (the change's signed link).
+	RequestPublished(ctx context.Context, o outbox.Op, prID string) outbox.Report
 }
 
 // PublishGit is what publishing reads of git besides Git (gitrepo.Repo).
@@ -113,6 +117,15 @@ type Publish struct {
 	// 決めたこと 7). It is this process's memory, never the store's.
 	mineMu sync.Mutex
 	mine   map[string]map[string]bool
+	// cands is, by change, the reviewers (reviewerKey) its confirmation screen showed as
+	// ones that may be asked (openspec/changes/archive/2026-12-05-request-reviewers design.md 4.4): memory only.
+	cands map[string]map[string]bool
+	// viewers is, by change, the viewer's login its confirmation screen was opened as.
+	viewers map[string]string
+	// lastLookup is when a name typed on a screen was last looked up.
+	lastLookup time.Time
+	// settings are the settings' names offered on the screens ([review] reviewers).
+	settings []string
 }
 
 // keepMine remembers the threads read started by the viewer, for change id.
@@ -480,6 +493,22 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	}); err != nil {
 		return out, err
 	}
+	// Who to ask once the pull request is made (design.md 2.2・3 章): approving again, the
+	// earlier approval's request is picked again (9.1).
+	var earlier []string
+	reapprove := again && len(s.stuck) > 0
+	if reapprove {
+		earlier = earlierNames(s.byApprov[s.stuck[0].ApprovalID])
+	}
+	cands, ws, err := p.candidates(ctx, c, m, reapprove, earlier)
+	if err != nil {
+		return out, err
+	}
+	out.Warnings = append(out.Warnings, ws...)
+	cands = notViewer(cands, viewer.Login)
+	var keys []string
+	out.Reviewers, keys = publishRows(cands, p.lookup(ctx, m.Owner, cands))
+	p.keepCandidates(c.ID, viewer.Login, keys)
 	return out, nil
 }
 
@@ -502,6 +531,10 @@ type ApproveInput struct {
 	// Again: approving again after a held or failed operation (its approval's remains are
 	// discarded in the same transaction).
 	Again bool
+	// Reviewers are the screen's rows: those Selected are asked to review once the pull
+	// request is made (openspec/changes/archive/2026-12-05-request-reviewers design.md 4.4), each one the
+	// screen showed as one that may be asked, with the same id and name.
+	Reviewers []readmodel.PublishReviewer
 }
 
 // Approve queues the push and the making of the pull request the user approved (spec: 承認は
@@ -520,14 +553,27 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 	if in.ViewerID == "" || in.RepoID == "" {
 		return nil, ErrChanged
 	}
+	var picked []readmodel.PublishReviewer
+	for _, r := range in.Reviewers {
+		if r.Selected {
+			picked = append(picked, r)
+		}
+	}
+	if len(picked) > outbox.MaxRequestReviewers {
+		return nil, fmt.Errorf("一度に頼めるのは %d までです", outbox.MaxRequestReviewers)
+	}
 	var ops []outbox.Op
 	now := p.now()
 	token, err := p.token()
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]string, 3)
-	for i, prefix := range []string{outbox.PrefixApproval, outbox.PrefixOp, outbox.PrefixOp} {
+	prefixes := []string{outbox.PrefixApproval, outbox.PrefixOp, outbox.PrefixOp}
+	if len(picked) > 0 { // the review request's (none without reviewers: as before)
+		prefixes = append(prefixes, outbox.PrefixOp)
+	}
+	ids := make([]string, 4)
+	for i, prefix := range prefixes {
 		if ids[i], err = p.newID(prefix); err != nil {
 			return nil, err
 		}
@@ -572,6 +618,18 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 		if shown.Digest() != cur.Digest() {
 			return ErrChanged
 		}
+		var users []outbox.Reviewer
+		var teams []outbox.TeamReviewer
+		for _, r := range picked {
+			if err := p.checkPicked(id, m.Owner, r.Team, r.ID, r.Name); err != nil {
+				return err
+			}
+			if r.Team {
+				teams = append(teams, outbox.TeamReviewer{ID: r.ID, Slug: r.Name})
+			} else {
+				users = append(users, outbox.Reviewer{ID: r.ID, Login: r.Name})
+			}
+		}
 		for _, o := range s.all {
 			if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
 				// Revoked first: should the transaction fail, the approval is held, not sent.
@@ -588,7 +646,8 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 		}
 		ops, err = outbox.NewApproval(outbox.Approval{ChangeID: id, ApprovalID: ids[0], PushID: ids[1], CreateID: ids[2],
 			Token: token, By: by, At: now, Remote: m.Remote, RepoID: in.RepoID,
-			Viewer: outbox.Viewer{ID: in.ViewerID, Login: in.Viewer}, Values: cur})
+			Viewer: outbox.Viewer{ID: in.ViewerID, Login: in.Viewer}, Values: cur,
+			RequestID: ids[3], Users: users, Teams: teams})
 		if err != nil {
 			return err
 		}
@@ -830,12 +889,17 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	}
 	// A signed approval the user discarded (or that was done), brought back by writing its
 	// state in the store, is not sent.
-	if revoked, err := p.signer.Revoked(o.ApprovalID); err != nil || revoked {
-		msg := ErrRevoked.Error()
-		if err != nil {
-			msg = termsafe.String(err.Error())
+	// Both the approval and the operation itself (design.md 5.2 of request-reviewers: the
+	// push and the create of an approval with a review request are revoked once the pull
+	// request is made, the approval when the request is through).
+	for _, rid := range []string{o.ApprovalID, opRevokeID(o)} {
+		if revoked, err := p.signer.Revoked(rid); err != nil || revoked {
+			msg := ErrRevoked.Error()
+			if err != nil {
+				msg = termsafe.String(err.Error())
+			}
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 		}
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 	}
 	if o.ApprovalKind == outbox.ApprovalRespond {
 		return p.sendRespond(ctx, o, approval, s, c, m, res)
@@ -845,6 +909,9 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	}
 	if o.ApprovalKind != outbox.ApprovalPublish && o.ApprovalKind != "" {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の承認です"}, res)
+	}
+	if o.Kind == outbox.KindRequest {
+		return p.sendPublishRequest(ctx, o, approval, c, m, res)
 	}
 
 	// A create that may have been made is looked for before anything else: a pull request
@@ -945,8 +1012,9 @@ func (p *Publish) begin(ctx context.Context, o *outbox.Op, first bool, res *read
 // in the same transaction.
 func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *readmodel.SendResult) (bool, string, error) {
 	now := p.now()
-	through := false // the whole approval to respond is done
-	merged := false  // the merge is done
+	through := false    // the whole approval to respond is done
+	merged := false     // the merge is done
+	hasRequest := false // the create's approval asks reviewers after it
 	err := p.store.Update(ctx, func(tx Tx) error {
 		cur, err := tx.Op(o.ID)
 		if err != nil {
@@ -984,6 +1052,9 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 			if err := p.signLink(tx, cur.ChangeID); err != nil {
 				return err
 			}
+			if hasRequest, err = approvalHasRequest(tx, cur.ApprovalID); err != nil {
+				return err
+			}
 		}
 		o = cur
 		return nil
@@ -1003,9 +1074,19 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 		}
 		if o.Kind == outbox.KindCreatePR {
 			// The approval is through: none of it is to be sent again. Failing to note it
-			// leaves only what the store's states guard.
-			_ = p.signer.Revoke(o.ApprovalID)
+			// leaves only what the store's states guard. With a review request after it, only
+			// the push and the create are (request-reviewers design.md 5.2), the approval
+			// when the request is through.
+			if hasRequest {
+				_ = p.signer.Revoke(revokeID(o.ApprovalID, 1))
+				_ = p.signer.Revoke(revokeID(o.ApprovalID, 2))
+			} else {
+				_ = p.signer.Revoke(o.ApprovalID)
+			}
 			res.PRNumber, res.PRURL, res.PRFound = o.Result.Number, termsafe.String(o.Result.URL), r.Found
+		}
+		if o.Kind == outbox.KindRequest && o.ApprovalKind != outbox.ApprovalRespond && o.ApprovalKind != outbox.ApprovalMerge {
+			_ = p.signer.Revoke(o.ApprovalID)
 		}
 		return true, "", nil
 	}
