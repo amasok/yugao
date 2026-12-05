@@ -23,8 +23,9 @@ claude mcp add yugao -- yugao mcp     # Claude Code の例
 | `update_description` | 書く | 題と説明を直す (PR を出したあとは断る) |
 | `sync_reviews` | 読む | PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub を読むだけで、書かない)。返すのは数と PR の様子だけで、他者の文は出さない。番は変えない |
 | `get_status` | 読む | このリポジトリの変更と送り出しの状態。`yugao status --json` と同じ形 ([cli.md](cli.md#status-読むだけ))。引数はなく、ほかのリポジトリ (横断の画面で登録したもの) は返さない。書き込みの回数に数えない |
+| `propose_reviewers` | 書く | PR を出すとき (と返信を送るとき) に GitHub でレビューを頼みたい人・チームの案を置く (`reviewers`、15 まで。今の案を丸ごと置き換え、`[]` で消す)。GitHub には問い合わせも送りもしない。頼むのは、ユーザーが TUI の確認の画面で選んで承認したときだけ |
 
-道具は 13 あります。GitHub に問い合わせるのは `sync_reviews` だけで、ほかの道具はローカルの store を読み書きするだけです。
+道具は 14 あります。GitHub に問い合わせるのは `sync_reviews` だけで、ほかの道具はローカルの store を読み書きするだけです。
 
 `get_status` がサーバーのリポジトリだけを返すのは、ホストの権限で動く MCP サーバーから、ほかのリポジトリの情報をエージェントに渡さないためです。sandbox の中で CLI の `yugao status` を動かせば、sandbox から見えるファイルは読めます。ほかのリポジトリをエージェントから隠すのは sandbox の役目 (どのフォルダと設定を見せるか) です。
 
@@ -54,7 +55,7 @@ claude mcp add yugao -- yugao mcp     # Claude Code の例
 
 ## PR を出すこと
 
-PR を出す道具も、返信を送る・スレッドを解決する・merge する道具もありません。GitHub に書くのは、ユーザーが TUI の確認の画面で承認したときだけです ([github.md](github.md))。返信は `draft_reply` で下書きまでです。
+PR を出す道具も、返信を送る・スレッドを解決する・レビューを頼む・merge する道具もありません。GitHub に書くのは、ユーザーが TUI の確認の画面で承認したときだけです ([github.md](github.md))。返信は `draft_reply` で下書きまで、レビュアーは `propose_reviewers` で案を置くまでです。
 
 ## Docker Sandboxes (sbx) の中の Claude Code から使う
 

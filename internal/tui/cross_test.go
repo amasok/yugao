@@ -185,6 +185,19 @@ func (cf *crossFolder) setVersion(t *testing.T, v int) {
 	}
 }
 
+// exec runs one statement on the store.
+func (cf *crossFolder) exec(t *testing.T, q string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+cf.dbPath()+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(q); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (cf *crossFolder) dbPath() string {
 	return filepath.Join(cf.f.repo.Dir, ".git", "yugao", "yugao.db")
 }
@@ -230,6 +243,8 @@ func TestCrossMigratesAfterConfirming(t *testing.T) {
 	cf := newCrossFolder(t)
 	want := wire.StoreVersion()
 	cf.setVersion(t, want-1)
+	// The last migration adds a column: a store of the version before has none.
+	cf.exec(t, "ALTER TABLE changes DROP COLUMN proposed_reviewers")
 	// The copies taken while the fixture's store was made are not the test's.
 	if err := os.RemoveAll(filepath.Join(cf.f.repo.Dir, ".git", "yugao", "backups")); err != nil {
 		t.Fatal(err)

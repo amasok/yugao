@@ -15,7 +15,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/readmodel` | CLI の `--json` (と、のちの MCP・TUI) が出す型。文字列はすべて termsafe を通す (コードとパスは `termsafe.Visible`) |
 | `internal/cli` | エージェント向けの CLI (`review`・`thread`・`diff`)。書き手は常に `agent:cli`。読むだけの `status` (`StatusCommand`、書き手なし、`wire.OpenStatus` で store を読むだけで開く) |
 | `internal/tui` | ユーザーの TUI (`yugao` / `yugao tui`、Bubble Tea v2)。一覧・概要・差分・スレッド・入力欄。書き手は常に `user:tui` で、書くのはユースケースを通してだけ。`data_version` を 1 秒ごとに見て、他のプロセスの書き込みを出す。`$EDITOR` は `cmd/yugao` が `tea.ExecProcess` で動かす (入り口は `os/exec` を使わない)。リポジトリでないフォルダでは横断の画面 (`cross*.go`、`app.Cross`) を開き、行からリポジトリの画面に入る・`esc` で戻る |
-| `internal/mcpserver` | `yugao mcp` (stdio の MCP サーバー、go-sdk)。道具 13 個 (`get_status` はサーバーのリポジトリだけを読む)、書き手は `agent:mcp:<クライアントの名前>`。結果は readmodel の型を termsafe の JSON で 512 KiB まで、`get_diff` は 256 KiB ずつ `cursor` で。書き込みは 1 時間に 600 回まで |
+| `internal/mcpserver` | `yugao mcp` (stdio の MCP サーバー、go-sdk)。道具 14 個 (`get_status` はサーバーのリポジトリだけを読む。`propose_reviewers` はレビュアーの案を置くだけで送らない)、書き手は `agent:mcp:<クライアントの名前>`。結果は readmodel の型を termsafe の JSON で 512 KiB まで、`get_diff` は 256 KiB ずつ `cursor` で。書き込みは 1 時間に 600 回まで |
 | `internal/ghsync` | `app.Publish` のポート `Remote` の実装。viewer・リポジトリの問い合わせ、push (`gitrepo`)、PR の作成と照合 (`github`)、GitHub の時計。adapter で `github` と `gitrepo` を import してよいのはここだけ |
 | `internal/workspace` | 横断の画面の登録 (`$XDG_CONFIG_HOME/yugao/folders.toml` の読み書きとロック) と、フォルダの直下のリポジトリの探し方 (`Lstat` と `.git/config` の読みだけ。git を動かさない)。import してよいのは `internal/wire` だけ (ADR 0111) |
 | `internal/approvalkey` | 承認に署名する鍵 (`$XDG_CONFIG_HOME/yugao/approval.key`、0600、リポジトリの外)。sbx の sandbox は `.git` を書けるので、DB に書き足された承認を送らないため (ADR 0100 の 7、design.md 7.5) |

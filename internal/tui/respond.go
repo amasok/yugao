@@ -2,11 +2,13 @@ package tui
 
 import (
 	"errors"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -27,6 +29,7 @@ type sendState struct {
 	diff     *readmodel.Diff
 	diffErr  string
 	selLine  int // the line of the cursor's row, to keep it on the screen
+	add      *nameInput
 }
 
 type (
@@ -108,10 +111,13 @@ func (m *Model) sendKeys() string {
 	if m.snd == nil {
 		return "esc やめる"
 	}
+	if m.snd.add != nil {
+		return addNameKeys
+	}
 	if m.snd.showDiff {
 		return "d 戻る  j/k スクロール  esc やめる"
 	}
-	s := "y 承認して送る  space 入れる / 外す  e 本文を直す"
+	s := "y 承認して送る  space 入れる / 外す  + レビュアーを足す  e 本文を直す"
 	if m.snd.pv.Unreviewed > 0 {
 		s += "  d 未レビューの差分"
 	}
@@ -199,15 +205,36 @@ func (m *Model) sendLines(w int) []string {
 			out = append(out, cursor(sendRow{1, i}, cut(line, w)))
 		}
 	}
-	if len(pv.Reviewers) > 0 {
-		out = append(out, rule("レビューの再依頼", w))
-		for i, r := range pv.Reviewers {
-			why := ""
-			if r.Left > 0 {
-				why = "  未対応が " + itoa(r.Left) + " 件残るので、初めは選びません"
+	n := pickedCount(pv.Reviewers, func(r readmodel.RespondReviewer) bool { return r.Selected })
+	out = append(out, rule("レビューを頼む ("+itoa(n)+") ─ + で足す", w))
+	for i, r := range pv.Reviewers {
+		if r.State == "" || r.Requested {
+			// The agent's proposals, the settings' names and those typed (design.md 9.2).
+			why := r.Why
+			if r.Requested {
+				why = "頼み済み"
 			}
-			out = append(out, cursor(sendRow{2, i}, cut(" "+check(r.Selected)+" "+fit(r.Login+" ("+reviewWord(r.State)+")", 28)+why, w)))
+			cur := len(rows) > 0 && rows[ss.sel] == (sendRow{2, i})
+			if cur {
+				ss.selLine = len(out)
+			}
+			out = append(out, reviewerLine(r.Login, r.Source, r.Team, r.Selected, r.CanPick(), why, cur, w))
+			continue
 		}
+		why := ""
+		if r.Left > 0 {
+			why = "  未対応が " + itoa(r.Left) + " 件残るので、初めは選びません"
+		}
+		if mk := sourceMark(r.Source); mk != "" {
+			why += "  " + mk
+		}
+		out = append(out, cursor(sendRow{2, i}, cut(" "+check(r.Selected)+" "+fit(termsafe.String(r.Login)+" ("+reviewWord(r.State)+")", 28)+why, w)))
+	}
+	if len(pv.Reviewers) == 0 {
+		out = append(out, stDim.Render("   (なし。+ で足せます)"))
+	}
+	if ss.add != nil {
+		out = append(out, ss.add.lines(w)...)
 	}
 	notes := append([]string{}, pv.Warnings...)
 	if pv.Unreviewed > 0 {
@@ -259,18 +286,43 @@ func (m *Model) sendKey(s string) tea.Cmd {
 	if ss != nil && ss.busy {
 		return nil
 	}
-	switch s {
-	case "esc", "q":
-		m.snd = nil
-		m.pop()
-		m.setStatus("やめました")
-		return nil
+	if ss == nil || ss.add == nil {
+		switch s {
+		case "esc", "q":
+			m.snd = nil
+			m.pop()
+			m.setStatus("やめました")
+			return nil
+		}
 	}
 	if ss == nil {
 		return nil
 	}
+	if ss.add != nil {
+		return m.nameKey(&ss.add, s, ss.pv.ChangeID, true, func(n review.ReviewerName) (bool, string) {
+			for i := range ss.pv.Reviewers {
+				r := &ss.pv.Reviewers[i]
+				if r.Team != n.Team || !strings.EqualFold(r.Login, n.Name) {
+					continue
+				}
+				switch {
+				case r.Requested:
+					return true, "頼み済みです: " + termsafe.String(r.Login)
+				case !r.CanPick():
+					return true, "選べない名前です: " + termsafe.String(r.Why)
+				}
+				r.Selected = true
+				return true, ""
+			}
+			return false, ""
+		})
+	}
 	rows := ss.rows()
 	switch s {
+	case "+":
+		if !ss.showDiff {
+			ss.add = &nameInput{}
+		}
 	case "j", "down":
 		if ss.showDiff || ss.sel >= len(rows)-1 {
 			ss.off++
@@ -309,7 +361,16 @@ func (m *Model) sendKey(s string) tea.Cmd {
 			}
 			it.Selected = !it.Selected
 		case 2:
-			ss.pv.Reviewers[r.i].Selected = !ss.pv.Reviewers[r.i].Selected
+			it := &ss.pv.Reviewers[r.i]
+			switch {
+			case it.Requested:
+				m.setStatus("頼み済みです")
+				return nil
+			case !it.CanPick():
+				m.setStatus("この行は選べません: " + termsafe.String(it.Why))
+				return nil
+			}
+			it.Selected = !it.Selected
 		}
 	case "e":
 		if len(rows) == 0 || rows[ss.sel].kind != 0 {
@@ -415,7 +476,11 @@ func opName(o readmodel.PublishOp, nth, of int) string {
 		}
 		return "解決"
 	case "request_reviews":
-		return "再依頼"
+		// Who it asks (openspec/changes/request-reviewers design.md 9.1).
+		if len(o.Reviewers) > 0 {
+			return "レビューの依頼 (" + strings.Join(o.Reviewers, ", ") + ")"
+		}
+		return "レビューの依頼"
 	case "merge_pr":
 		return "merge"
 	}

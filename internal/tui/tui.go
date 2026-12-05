@@ -474,6 +474,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotSend(msg)
 	case respPrepMsg:
 		return m, m.gotRespPrep(msg)
+	case revLookupMsg:
+		m.gotLookup(msg)
+		return m, nil
 	case respApprovedMsg:
 		return m, m.gotRespApproved(msg)
 	case respDiffMsg:
