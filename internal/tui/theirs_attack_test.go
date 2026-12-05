@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -33,7 +34,22 @@ func crossWithStub(t *testing.T) (*CrossModel, *enterCalls) {
 	}
 	c := NewCross(context.Background(), opt)
 	t.Cleanup(c.Close)
+	// The registration the pull requests were read of.
+	c.reg.Repos = []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}, {Name: "web", GitHub: "octo/web"}}
 	return c, calls
+}
+
+// A registered repository with no GitHub owner/name: nothing to check the start against,
+// so nothing is asked nor started.
+func TestAttackEnterOtherOfNoGitHubIsRefused(t *testing.T) {
+	c, calls := crossWithStub(t)
+	c.reg.Repos = []app.RegisteredRepo{{Name: "repo"}}
+	if cmd := c.enterItem(otherRow("repo", 7, "octocat", "Fix parser")); cmd != nil || c.confirm != nil || !c.isErr {
+		t.Errorf("cmd %v, confirm %v, status %q", cmd != nil, c.confirm, c.status)
+	}
+	if calls.names.Load() != 0 {
+		t.Error("entered")
+	}
 }
 
 func otherRow(repo string, n int, author, title string) crossItem {
@@ -88,7 +104,7 @@ func TestAttackEnterOtherYGoesIn(t *testing.T) {
 		t.Errorf("entered %d times, last %v", calls.names.Load(), calls.last.Load())
 	}
 	em, ok := msg.(enteredMsg)
-	if !ok || em.req.pr != 7 || em.req.change != "" {
+	if !ok || em.req.pr != 7 || em.req.change != "" || em.req.expect != "octo/hello" {
 		t.Fatalf("msg = %#v", msg)
 	}
 	if em.close != nil {

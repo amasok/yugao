@@ -117,8 +117,9 @@ type enterReq struct {
 	from         int
 	// pr is another person's pull request to start reviewing once in (label: how the
 	// confirmation named it).
-	pr    int
-	label string
+	pr     int
+	label  string
+	expect string // the registration's owner/name the pull request was read of
 }
 
 // NewCross makes the cross-repo view on opt.
@@ -533,7 +534,7 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	case msg.req.change != "":
 		cmds = append(cmds, in.open(msg.req.change))
 	case msg.req.pr > 0:
-		cmds = append(cmds, in.startTheirs(msg.req.pr, msg.req.label))
+		cmds = append(cmds, in.startTheirs(msg.req.pr, msg.req.label, msg.req.expect))
 	}
 	return c.wrap(c.gen, tea.Batch(cmds...))
 }

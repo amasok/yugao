@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The sync (openspec/changes/archive/2026-12-04-review-response design.md 2 章): reading a change's pull
@@ -739,7 +740,10 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if c.IsTheirs() {
 		// Another person's pull request: its title and body are GitHub's
 		// (design-theirs.md 1.1), and it is done with once merged or closed (2.2).
-		if t := read.Theirs; t != nil && (t.Title != c.Title || t.Body != c.Body) && strings.TrimSpace(t.Title) != "" {
+		// Compared as the store gives them back (through termsafe), not to write them on
+		// every sync.
+		if t := read.Theirs; t != nil && (termsafe.String(t.Title) != c.Title || termsafe.String(t.Body) != c.Body) &&
+			strings.TrimSpace(t.Title) != "" {
 			title, body := t.Title, t.Body
 			if err := tx.SetDescription(c.ID, &title, &body, now); err != nil {
 				return res, err

@@ -32,6 +32,7 @@ type (
 		number int
 		change string
 		label  string
+		expect string
 		shown  []string
 		runs   []outbox.PushRun
 		err    error
@@ -156,14 +157,15 @@ func (m *Model) askTheirs(number int, label string) tea.Cmd {
 		}
 	}
 	m.ask(label+" のレビューを始めます。head を取ってきます (チェックアウトしません)  y 始める  esc やめる", func() tea.Cmd {
-		return m.startTheirs(number, label)
+		return m.startTheirs(number, label, "")
 	})
 	return nil
 }
 
 // startTheirs starts the review of pull request number: the repository's settings the
 // fetch would use are read first, and asked about when there are some (2 の 3).
-func (m *Model) startTheirs(number int, label string) tea.Cmd {
+// expect: the owner/name the pull request was read of ("" when read of this repository).
+func (m *Model) startTheirs(number int, label, expect string) tea.Cmd {
 	if m.opt.Sync == nil {
 		m.setErr(app.ErrNoTheirs)
 		return nil
@@ -173,10 +175,10 @@ func (m *Model) startTheirs(number int, label string) tea.Cmd {
 	return m.track(func() tea.Msg {
 		shown, runs, err := sy.TheirsSettings(m.ctx)
 		if err == nil && len(shown) == 0 {
-			c, res, err := sy.StartTheirs(m.ctx, me, number, nil)
+			c, res, err := sy.StartTheirsOf(m.ctx, me, number, expect, nil)
 			return startedMsg{c: c, res: res, err: err}
 		}
-		return theirsSettingsMsg{number: number, label: label, shown: shown, runs: runs, err: err}
+		return theirsSettingsMsg{number: number, label: label, expect: expect, shown: shown, runs: runs, err: err}
 	})
 }
 
@@ -217,9 +219,9 @@ func (m *Model) gotTheirsSettings(msg theirsSettingsMsg) tea.Cmd {
 				return syncMsg{id: id, res: res, err: err, manual: true}
 			})
 		}
-		n := msg.number
+		n, expect := msg.number, msg.expect
 		return m.track(func() tea.Msg {
-			c, res, err := sy.StartTheirs(m.ctx, me, n, confirm)
+			c, res, err := sy.StartTheirsOf(m.ctx, me, n, expect, confirm)
 			return startedMsg{c: c, res: res, err: err}
 		})
 	})

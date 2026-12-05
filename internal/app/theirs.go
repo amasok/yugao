@@ -101,6 +101,13 @@ type TheirsConfirm struct {
 	Runs []outbox.PushRun
 }
 
+// StartTheirsOf is StartTheirs of a pull request the user picked from a list of expect's
+// (owner/name, the cross-repo view's registration, which the sandbox cannot write): the
+// repository this one is recorded as must be it, or nothing is read nor fetched.
+func (s *Sync) StartTheirsOf(ctx context.Context, by actor.Actor, number int, expect string, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
+	return s.startTheirs(ctx, by, number, expect, confirm)
+}
+
 // TheirsSettings are the settings of the repository's a fetch would give git with -c
 // ("key=value", empty when none): the TUI asks before using them; the others do not fetch
 // with them (design-theirs.md 2 の 3).
@@ -137,6 +144,10 @@ func (s *Sync) FindTheirs(ctx context.Context, number int) (string, bool, error)
 // of role theirs with its link signed, then synced. An open change of the pull request is
 // returned as it is. An agent's start is counted with its syncs.
 func (s *Sync) StartTheirs(ctx context.Context, by actor.Actor, number int, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
+	return s.startTheirs(ctx, by, number, "", confirm)
+}
+
+func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expect string, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
 	var res readmodel.SyncResult
 	if err := actor.Check(by, actor.OpStartReview); err != nil {
 		return review.Change{}, res, err
@@ -196,6 +207,11 @@ func (s *Sync) StartTheirs(ctx context.Context, by actor.Actor, number int, conf
 	}
 	if m.Owner == "" || m.Name == "" {
 		return review.Change{}, res, ErrNotRegistered
+	}
+	// The pull request the user confirmed is of expect: a repository recorded otherwise
+	// (the store's, which the sandbox can write) is not read nor fetched from.
+	if !repoOK(m, expect) {
+		return review.Change{}, res, ErrRepoMismatch
 	}
 	if paused > 0 {
 		return review.Change{}, res, &BackoffError{RetryAfter: paused}
@@ -274,7 +290,7 @@ func (s *Sync) StartTheirs(ctx context.Context, by actor.Actor, number int, conf
 		}
 		if cur, ok, err := tx.RepoMeta(); err != nil {
 			return err
-		} else if ok && !strings.EqualFold(cur.Repo(), m.Repo()) {
+		} else if ok && (!strings.EqualFold(cur.Repo(), m.Repo()) || !repoOK(cur, expect)) {
 			return ErrRepoMismatch
 		}
 		if err := tx.InitRepoMeta(m); err != nil {
@@ -379,7 +395,31 @@ func (s *Sync) fetchTheirs(ctx context.Context, m review.RepoMeta, number int, r
 	if errors.As(err, &stop) {
 		return &FetchStopError{Reason: stop.Reason, Detail: termsafe.Visible(stop.Detail)}
 	}
+	if err == nil {
+		// refs/yugao/pr/<n>/head moved: the open change's head (still the DB's until the
+		// sync moves it, which may fail) is kept under keep/ at once.
+		s.keepLive(ctx, number)
+	}
 	return err
+}
+
+// keepLive keeps the commits of the open change of pull request number, if any (the send
+// lock is held).
+func (s *Sync) keepLive(ctx context.Context, number int) {
+	var c review.Change
+	var ths []review.Thread
+	var ok bool
+	if s.store.View(ctx, func(tx Tx) error {
+		var err error
+		if c, ok, err = tx.LiveTheirs(number); err != nil || !ok {
+			return err
+		}
+		ths, err = tx.Threads(c.ID)
+		return err
+	}) != nil || !ok {
+		return
+	}
+	_ = s.theirs.git.KeepPRRefs(ctx, number, keepOIDs(c, ths))
 }
 
 // followTheirs fetches the new head of another person's pull request when the author
@@ -520,7 +560,7 @@ func (s *Sync) keepTheirs(ctx context.Context, id string, res *readmodel.SyncRes
 // review.MaxKeepRefs.
 func keepOIDs(c review.Change, ths []review.Thread) []string {
 	sort.SliceStable(ths, func(a, b int) bool { return ths[a].CreatedAt.After(ths[b].CreatedAt) })
-	seen := map[string]bool{c.HeadOID: true}
+	seen := map[string]bool{}
 	var out []string
 	add := func(o string) {
 		if len(out) < review.MaxKeepRefs && review.ValidOID(o) && !seen[o] {
@@ -528,6 +568,10 @@ func keepOIDs(c review.Change, ths []review.Thread) []string {
 			out = append(out, o)
 		}
 	}
+	// The change's own head and base first: refs/yugao/pr/<n>/head may already be a newer
+	// fetch's (the DB's head_oid is what is read).
+	add(c.HeadOID)
+	add(c.BaseOID)
 	add(c.ReviewedOID)
 	add(c.StartOID)
 	for _, th := range ths {

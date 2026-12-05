@@ -107,7 +107,8 @@ func (s *Sync) HeadRelation(ctx context.Context, changeRef string) (HeadRelation
 	if err != nil {
 		return h, err
 	}
-	if wf, ok := s.git.(WorktreeFinder); ok {
+	// Another person's branch name says nothing of the branches here.
+	if wf, ok := s.git.(WorktreeFinder); ok && !c.IsTheirs() {
 		if wt, err := wf.BranchWorktree(ctx, c.HeadBranch); err == nil && wt.CheckedOut {
 			h.Worktree = wt.Path
 		}

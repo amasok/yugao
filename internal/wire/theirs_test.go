@@ -206,13 +206,55 @@ func TestTheirsLinkRewrittenIsNotSynced(t *testing.T) {
 	w := newTheirs(t)
 	c := w.start(t)
 	db := w.rawDB(t)
-	// The role rewritten to mine: its v2 signature no longer checks out, and the change
-	// cannot be published either.
-	if _, err := db.Exec(`UPDATE changes SET role = 'mine' WHERE id = ?`, c.ID); err != nil {
+	// The role rewritten to mine (and published, as a synced one of one's own is): its v2
+	// signature does not check out as a v1 one.
+	if _, err := db.Exec(`UPDATE changes SET role = 'mine', state = 'published' WHERE id = ?`, c.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err == nil {
-		t.Error("synced a change whose link was rewritten")
+	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); !errors.Is(err, review.ErrLinkUnverified) {
+		t.Errorf("theirs made mine = %v", err)
+	}
+	if _, err := w.s.Publish.PrepareRespond(ctx, user, c.ID, false); err == nil {
+		t.Error("the response screen opened on a rewritten link")
+	}
+	if _, err := w.s.Publish.PrepareMerge(ctx, user, c.ID); err == nil {
+		t.Error("the merge screen opened on a rewritten link")
+	}
+
+	// The other way: one's own published change made theirs (and open).
+	w.approve(t)
+	w.send(t)
+	if _, err := db.Exec(`UPDATE changes SET role = 'theirs', state = 'open' WHERE id = ?`, w.change); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.s.Sync.SyncPR(ctx, user, w.change, app.SyncOptions{Force: true}); !errors.Is(err, review.ErrLinkUnverified) {
+		t.Errorf("mine made theirs = %v", err)
+	}
+}
+
+// The pull request read of another repository than the one confirmed (the store's
+// repo_meta rewritten from a sandbox) is not fetched nor signed.
+func TestStartTheirsOfAnotherRepositoryIsRefused(t *testing.T) {
+	w := newTheirs(t)
+	if _, _, err := w.s.Sync.StartTheirsOf(ctx, user, 2, "attacker/evil", nil); !errors.Is(err, app.ErrRepoMismatch) {
+		t.Fatalf("other repository = %v", err)
+	}
+	if w.ref(t, "refs/yugao/pr/2/head") != "" {
+		t.Error("fetched")
+	}
+	for _, q := range w.fake.Queries() {
+		if strings.Contains(q.Query, "pullRequest(") && q.Variables["number"] != nil {
+			t.Errorf("read GitHub: %s", q.Operation)
+		}
+	}
+	c, _, err := w.s.Sync.StartTheirsOf(ctx, user, 2, "OCTO/hello", nil)
+	if err != nil || c.Role != review.RoleTheirs {
+		t.Fatalf("same repository = %+v, %v", c, err)
+	}
+	// The head the change reads is kept apart from refs/yugao/pr/2/head, which a later
+	// fetch moves before the change does.
+	if w.ref(t, "refs/yugao/pr/2/keep/"+c.HeadOID) != c.HeadOID {
+		t.Error("the change's head is not kept")
 	}
 }
 

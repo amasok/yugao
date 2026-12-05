@@ -725,9 +725,21 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		}
 		label := theirsLabel(p.Number, p.Author, p.Title)
 		repo := it.repo
+		// The pull request was read of the registration's owner/name: the repository gone
+		// into must be recorded as that one.
+		expect := ""
+		for _, r := range c.reg.Repos {
+			if r.Name == repo {
+				expect = r.GitHub
+			}
+		}
+		if expect == "" {
+			c.status, c.isErr = name+" の GitHub のリポジトリが分かりません", true
+			return nil
+		}
 		c.confirm = &confirmState{text: label + " のレビューを始めます。head を取ってきます (チェックアウトしません)  y 始める  esc やめる",
 			yes: func() tea.Cmd {
-				return c.enter(enterReq{name: repo, pr: p.Number, label: label})
+				return c.enter(enterReq{name: repo, pr: p.Number, label: label, expect: expect})
 			}}
 		return nil
 	case itemChange:
