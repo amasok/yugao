@@ -307,7 +307,10 @@ func (k *Key) create() error {
 	}
 	// link does not replace a name that is taken, even by a dangling link (ErrExist).
 	if err := os.Link(tmp, k.path); err != nil {
-		return err
+		if errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		return fmt.Errorf("%w (承認の鍵のフォルダのファイルシステムがハードリンクを作れないかもしれません)", err)
 	}
 	syncDir(dir)
 	return nil
