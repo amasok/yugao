@@ -10,6 +10,8 @@
 4. 直したスレッドを `mark_addressed` (`yugao thread addressed`) で対応済みにする (trailer を書けなかったら `commits` で oid を、コミットがなければ `body` で説明を)。
 5. `request_review` (`yugao review request`) でレビューを頼み、2 に戻る。
 
+Asana のタスクと結ぶときは、作業する worktree の一番上に asagao の `.asana.json` (`{"task": "<タスクの gid>"}`) を置きます。ユーザーが PR を出す確認の画面で、タスクの URL が本文の末尾に入ります (外すかはユーザーが決めます)。説明に URL を書く必要はありません。
+
 ## PR を出したあと (受けたレビューに対応する)
 
 PR にレビューが届くと、ユーザーは TUI で取り込み、エージェントに渡すスレッドを選んで `s` で渡します。TUI に出る 1 行 (「yugao の変更 feat/x (chg_…) の指摘を `wait_for_review` (`change: "feat/x"`) で受け取って対応して」) を、新しいセッションのエージェントに貼ってください。

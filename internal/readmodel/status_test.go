@@ -1,0 +1,173 @@
+package readmodel
+
+import (
+	"encoding/json"
+	"reflect"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+// The promise of `yugao status --json` (openspec/changes/archive/2026-12-05-status-jsondesign.md 4 章): its
+// keys and the sets of its values, fixed here. A change of CrossRepo or CrossRow that makes
+// this fail breaks the promise: keep it, or raise StatusSchemaVersion and say so in
+// docs/cli.md.
+
+// statusKeys are the keys of a status, nested ones as parent.key.
+var statusKeys = []string{
+	"mode", "note", "read_at", "repos", "schema_version", "totals",
+	"repos.more", "repos.name", "repos.read_at", "repos.reason", "repos.rows", "repos.status", "repos.version",
+	"repos.rows.approval", "repos.rows.awaiting", "repos.rows.base", "repos.rows.change_id", "repos.rows.checks",
+	"repos.rows.handed_off_at", "repos.rows.head", "repos.rows.mark", "repos.rows.ops_failed", "repos.rows.ops_held",
+	"repos.rows.ops_pending", "repos.rows.pr_number", "repos.rows.pr_state", "repos.rows.repo", "repos.rows.review_decision",
+	"repos.rows.round", "repos.rows.state", "repos.rows.synced_at", "repos.rows.title", "repos.rows.turn",
+	"repos.rows.unresolved", "repos.rows.updated_at",
+	"totals.agent", "totals.awaiting", "totals.changes", "totals.failed", "totals.held", "totals.more", "totals.needs_you",
+	"totals.pr_closed", "totals.repos_unread", "totals.sending", "totals.user",
+}
+
+// statusValues are the sets of the values of a row's keys ("" where the key may be left
+// out, "?" a value of none of them).
+var statusValues = map[string][]string{
+	"turn":            {"user", "agent", "?"},
+	"state":           {"open", "published", "?"},
+	"approval":        {"", "publish_pr", "respond_pr", "merge_pr", "?"},
+	"pr_state":        {"", "OPEN", "CLOSED", "MERGED", "?"},
+	"review_decision": {"", "APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED", "?"},
+	"checks":          {"", "SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED", "?"},
+	"mark":            {"failed", "held", "sending", "user", "agent", "pr_closed"},
+}
+
+func keysOf(prefix string, v any, out map[string]bool) {
+	switch v := v.(type) {
+	case map[string]any:
+		for k, x := range v {
+			p := k
+			if prefix != "" {
+				p = prefix + "." + k
+			}
+			out[p] = true
+			keysOf(p, x, out)
+		}
+	case []any:
+		for _, x := range v {
+			keysOf(prefix, x, out)
+		}
+	}
+}
+
+// A status with every key there: its keys are the promised ones, no more, no fewer.
+func TestStatusKeys(t *testing.T) {
+	now := time.Date(2026, 12, 5, 9, 30, 0, 0, time.UTC)
+	row := CrossRowOf("api", review.CrossChange{ID: "c1", Head: "feat/x", Base: "main", Title: "t", Turn: "user", State: "published",
+		Round: 2, PRNumber: 41, UpdatedAt: now, Unresolved: 1, Awaiting: 2, ApprovalKind: "respond_pr", OpsHeld: 1,
+		PRState: "OPEN", ReviewDecision: "APPROVED", Checks: "SUCCESS", SyncedAt: now, HandedOffAt: now})
+	st := StatusOf(StatusFolder, []CrossRepo{{Name: "api", Status: CrossOlder, Reason: "r", Version: 3, Rows: []CrossRow{row}, More: 1, ReadAt: now, Stale: true}}, now, "n")
+	b, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	keysOf("", v, got)
+	var keys []string
+	for k := range got {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	want := slices.Clone(statusKeys)
+	sort.Strings(want)
+	if !reflect.DeepEqual(keys, want) {
+		t.Errorf("keys = %v\nwant %v", keys, want)
+	}
+	if st.SchemaVersion != 1 || strings.Contains(string(b), "stale") {
+		t.Errorf("status = %s", b)
+	}
+}
+
+// The values of a row are of their sets: each one kept, any other "?".
+func TestStatusValues(t *testing.T) {
+	set := func(c *review.CrossChange, key, v string) {
+		switch key {
+		case "turn":
+			c.Turn = v
+		case "state":
+			c.State = v
+		case "approval":
+			c.ApprovalKind = v
+		case "pr_state":
+			c.PRState = v
+		case "review_decision":
+			c.ReviewDecision = v
+		case "checks":
+			c.Checks = v
+		}
+	}
+	get := func(r CrossRow, key string) string {
+		return map[string]string{"turn": r.Turn, "state": r.State, "approval": r.Approval, "pr_state": r.PRState,
+			"review_decision": r.ReviewDecision, "checks": r.Checks}[key]
+	}
+	for key, values := range statusValues {
+		if key == "mark" {
+			continue
+		}
+		for _, v := range append(slices.Clone(values), "boss", "open\x1b") {
+			c := review.CrossChange{Turn: "user", State: "open"}
+			set(&c, key, v)
+			got := get(CrossRowOf("api", c), key)
+			if !slices.Contains(values, got) || (slices.Contains(values, v) && got != v) {
+				t.Errorf("%s %q = %q", key, v, got)
+			}
+			// A value an empty key does not take is "?".
+			if v == "" && !slices.Contains(values, "") && got != "?" {
+				t.Errorf("%s \"\" = %q", key, got)
+			}
+		}
+	}
+	var marks []string
+	for m := range markOrder {
+		marks = append(marks, m)
+	}
+	sort.Strings(marks)
+	want := slices.Clone(statusValues["mark"])
+	sort.Strings(want)
+	if !reflect.DeepEqual(marks, want) {
+		t.Errorf("marks = %v, want %v", marks, want)
+	}
+	statuses := []string{CrossOK, CrossMissing, CrossNoData, CrossUnreadable, CrossOlder, CrossNewer}
+	if !reflect.DeepEqual(statuses, []string{"ok", "missing", "nodata", "unreadable", "older", "newer"}) {
+		t.Errorf("statuses = %v", statuses)
+	}
+	if StatusRepo != "repo" || StatusFolder != "folder" {
+		t.Error("modes")
+	}
+}
+
+// The totals count the rows by their marks; needs_you is user, held and failed.
+func TestStatusTotals(t *testing.T) {
+	rows := []CrossRow{
+		{Mark: MarkUser, Awaiting: 2}, {Mark: MarkHeld}, {Mark: MarkAgent}, {Mark: MarkFailed},
+		{Mark: MarkSending}, {Mark: MarkPRClosed, Awaiting: 1},
+	}
+	st := StatusOf(StatusRepo, []CrossRepo{{Name: "a", Status: CrossOK, Rows: rows, More: 3}, {Name: "b", Status: CrossNoData}}, time.Now(), "")
+	want := StatusTotals{Changes: 6, NeedsYou: 3, User: 1, Agent: 1, Sending: 1, Held: 1, Failed: 1, PRClosed: 1, Awaiting: 3, More: 3, ReposUnread: 1}
+	if st.Totals != want {
+		t.Errorf("totals = %+v\nwant %+v", st.Totals, want)
+	}
+	if st.Repos[1].Rows == nil {
+		t.Error("rows of b are null, not []")
+	}
+	// Every time is UTC (design.md 4 章).
+	tokyo := time.FixedZone("JST", 9*3600)
+	st = StatusOf(StatusRepo, []CrossRepo{{Name: "a", Status: CrossOK, ReadAt: time.Now().In(tokyo)}}, time.Now().In(tokyo), "")
+	if st.ReadAt.Location() != time.UTC || st.Repos[0].ReadAt.Location() != time.UTC {
+		t.Errorf("read_at = %v, %v", st.ReadAt, st.Repos[0].ReadAt)
+	}
+}

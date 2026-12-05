@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/wire"
@@ -97,6 +98,16 @@ func openServices(ctx context.Context) (*cli.Services, error) {
 	return &cli.Services{Review: s.Review, Query: s.Query, Close: s.Close}, nil
 }
 
+// openStatus is the status of the current directory: nothing is opened to write, made or
+// migrated (openspec/changes/archive/2026-12-05-status-jsondesign.md 1 章).
+func openStatus(ctx context.Context) (*app.Status, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	return wire.OpenStatus(ctx, dir)
+}
+
 // newRoot is the root command, writing to out and errOut.
 func newRoot(out, errOut io.Writer) *cobra.Command {
 	root := &cobra.Command{
@@ -109,6 +120,7 @@ func newRoot(out, errOut io.Writer) *cobra.Command {
 	root.SetOut(out)
 	root.SetErr(termsafe.Writer(errOut))
 	root.AddCommand(cli.Commands(openServices)...)
+	root.AddCommand(cli.StatusCommand(openStatus))
 	root.Args, root.RunE = cobra.NoArgs, runTUI // `yugao` alone opens the TUI
 	root.AddCommand(tuiCommand())
 	root.AddCommand(mcpCommand())

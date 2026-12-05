@@ -25,7 +25,7 @@ func mcpCommand() *cobra.Command {
 				return err
 			}
 			defer s.Close()
-			srv := &mcpserver.Server{Review: s.Review, Query: s.Query, Sync: s.Sync, Version: versionString()}
+			srv := &mcpserver.Server{Review: s.Review, Query: s.Query, Sync: s.Sync, Status: s.Status, Version: versionString()}
 			return srv.Run(cmd.Context())
 		},
 	}
