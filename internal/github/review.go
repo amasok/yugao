@@ -149,7 +149,7 @@ type PRDetail struct {
 	Mergeable        string
 	MergeStateStatus string
 	ReviewRequests   []Author // the Users asked to review
-	TeamRequests     []Author // the Teams asked to review (ID and Slug; openspec/changes/request-reviewers 2.2)
+	TeamRequests     []Author // the Teams asked to review (ID and Slug; openspec/changes/archive/2026-12-05-request-reviewers 2.2)
 	LatestReviews    []LatestReview
 	ChecksState      string // the head's rollup state ("" when there are no checks)
 	Checks           []Check

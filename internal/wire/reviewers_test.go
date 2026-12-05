@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The reviewers asked when the pull request is made (openspec/changes/request-reviewers):
+// The reviewers asked when the pull request is made (openspec/changes/archive/2026-12-05-request-reviewers):
 // the agent proposes, the user approves on the confirmation screen, and the request goes
 // after the create.
 

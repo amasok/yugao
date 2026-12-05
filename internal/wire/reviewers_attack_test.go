@@ -26,7 +26,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Attacks on asking reviewers (openspec/changes/request-reviewers, stage 2).
+// Attacks on asking reviewers (openspec/changes/archive/2026-12-05-request-reviewers, stage 2).
 
 // knows makes GitHub know the names (a "<org>/<slug>" is a team of the owner).
 func (f *pubFixture) knows(names ...string) {

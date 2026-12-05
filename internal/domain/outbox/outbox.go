@@ -52,7 +52,7 @@ const (
 func KindOf(a ApprovalKind, k Kind) bool {
 	switch a {
 	case ApprovalPublish, "":
-		// The review request after the pull request is made (openspec/changes/request-reviewers
+		// The review request after the pull request is made (openspec/changes/archive/2026-12-05-request-reviewers
 		// design.md 4.3).
 		return k == KindPush || k == KindCreatePR || k == KindRequest
 	case ApprovalRespond:
@@ -227,7 +227,7 @@ func toAny(runs []PushRun) []any {
 // An operation of the first stage's approval (publish_pr) is signed as it was then
 // (yugao-approval-v1), so that the stores moved to migration 5 still check; the others are
 // signed with their approval's kind and target (yugao-approval-v2, design.md 6.2), and so
-// is the review request of an approval to publish (openspec/changes/request-reviewers
+// is the review request of an approval to publish (openspec/changes/archive/2026-12-05-request-reviewers
 // design.md 4.3): its push and create stay v1's.
 func SignedMessage(o Op) []byte {
 	if (o.ApprovalKind != ApprovalPublish && o.ApprovalKind != "") || o.Kind == KindRequest {
@@ -358,7 +358,7 @@ type Approval struct {
 	Viewer     Viewer
 	Values     Fingerprint
 	// RequestID, Users and Teams are the review request after the pull request is made
-	// (openspec/changes/request-reviewers design.md 4.4): none when no one is picked.
+	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 4.4): none when no one is picked.
 	RequestID string
 	Users     []Reviewer
 	Teams     []TeamReviewer

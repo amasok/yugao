@@ -10,7 +10,7 @@ import (
 )
 
 // LookupReviewers turns names into GitHub's node ids for the confirmation screens
-// (openspec/changes/request-reviewers design.md 3 章), reading only: one query for the
+// (openspec/changes/archive/2026-12-05-request-reviewers design.md 3 章), reading only: one query for the
 // users and one for the teams of owner's organization. Every name gets a row, in the order
 // given: with GitHub's id and name when GitHub gave a node of its form whose name is the
 // one asked (in lower case), else with why it cannot be asked. A failure (offline, a

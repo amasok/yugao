@@ -50,7 +50,7 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	// The settings' reviewers are offered (not picked) on the confirmation screens
-	// (openspec/changes/request-reviewers design.md 2.2).
+	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 	reviewers := wire.WithReviewers(cfg.Review.Reviewers)
 	if place.Cross {
 		return runCross(ctx, place, theme, reviewers)

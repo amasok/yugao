@@ -85,7 +85,7 @@ type UpdateDescriptionInput struct {
 	Body   *string `json:"body,omitempty" jsonschema:"新しい説明 (Markdown)"`
 }
 
-// ProposeReviewersInput is propose_reviewers' input (openspec/changes/request-reviewers
+// ProposeReviewersInput is propose_reviewers' input (openspec/changes/archive/2026-12-05-request-reviewers
 // design.md 7 章).
 type ProposeReviewersInput struct {
 	Change    string   `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`

@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// The names of the reviewers to ask (openspec/changes/request-reviewers design.md 2.1): a
+// The names of the reviewers to ask (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.1): a
 // user's login, or a team as <org>/<slug>. They come from the agent's proposals, the
 // settings and the confirmation screen; GitHub turns them into node ids before they are
 // approved (ghsync).

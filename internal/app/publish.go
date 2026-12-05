@@ -118,7 +118,7 @@ type Publish struct {
 	mineMu sync.Mutex
 	mine   map[string]map[string]bool
 	// cands is, by change, the reviewers (reviewerKey) its confirmation screen showed as
-	// ones that may be asked (openspec/changes/request-reviewers design.md 4.4): memory only.
+	// ones that may be asked (openspec/changes/archive/2026-12-05-request-reviewers design.md 4.4): memory only.
 	cands map[string]map[string]bool
 	// viewers is, by change, the viewer's login its confirmation screen was opened as.
 	viewers map[string]string
@@ -532,7 +532,7 @@ type ApproveInput struct {
 	// discarded in the same transaction).
 	Again bool
 	// Reviewers are the screen's rows: those Selected are asked to review once the pull
-	// request is made (openspec/changes/request-reviewers design.md 4.4), each one the
+	// request is made (openspec/changes/archive/2026-12-05-request-reviewers design.md 4.4), each one the
 	// screen showed as one that may be asked, with the same id and name.
 	Reviewers []readmodel.PublishReviewer
 }

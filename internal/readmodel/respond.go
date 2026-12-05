@@ -64,7 +64,7 @@ type RespondItem struct {
 
 // RespondReviewer is one user or team who may be asked to review (again): the pull
 // request's reviewers, and the agent's proposals, the settings' names and those typed on
-// the screen (openspec/changes/request-reviewers design.md 2.2).
+// the screen (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 type RespondReviewer struct {
 	ID       string `json:"id"`
 	Login    string `json:"login"` // a team's "<org>/<slug>"

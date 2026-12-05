@@ -28,7 +28,7 @@ type pubState struct {
 	showDiff bool // d: the unreviewed commits' diff in place of the body
 	diff     *readmodel.Diff
 	diffErr  string
-	// The reviewers' section (openspec/changes/request-reviewers design.md 9.1): revOn
+	// The reviewers' section (openspec/changes/archive/2026-12-05-request-reviewers design.md 9.1): revOn
 	// while r has the cursor in it, on row revSel (drawn on line revLine); add is the +
 	// line.
 	revOn   bool
@@ -332,7 +332,7 @@ func (m *Model) publishLines(w int) []string {
 }
 
 // reviewerLines are the section of who to ask to review once the pull request is made
-// (openspec/changes/request-reviewers design.md 9.1), starting on line at of the screen.
+// (openspec/changes/archive/2026-12-05-request-reviewers design.md 9.1), starting on line at of the screen.
 func (ps *pubState) reviewerLines(at, w int) []string {
 	rows := ps.pv.Reviewers
 	n := pickedCount(rows, func(r readmodel.PublishReviewer) bool { return r.Selected })

@@ -85,7 +85,7 @@ func WithMigrateFrom(from int) Option {
 }
 
 // WithReviewers makes the confirmation screens offer names (the settings' [review]
-// reviewers, openspec/changes/request-reviewers design.md 2.2), not picked to begin with.
+// reviewers, openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2), not picked to begin with.
 func WithReviewers(names []string) Option {
 	return func(o *options) { o.reviewers = append([]string(nil), names...) }
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The reviewers the confirmation screens offer (openspec/changes/request-reviewers design.md
+// The reviewers the confirmation screens offer (openspec/changes/archive/2026-12-05-request-reviewers design.md
 // 2.2・3・4.4): the agent's proposals, the settings' names, the request of an approval being
 // approved again and the names typed on the screen, looked up on GitHub when the screen
 // opens. What the lookup gave is kept in this process's memory, by change: an approval asks

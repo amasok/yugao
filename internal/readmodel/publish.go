@@ -61,12 +61,12 @@ type PublishPreview struct {
 	BodyWithTask string `json:"body_with_task,omitempty"`
 
 	// Reviewers are who may be asked to review once the pull request is made
-	// (openspec/changes/request-reviewers design.md 2.2・9.1): the agent's proposals, the
+	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2・9.1): the agent's proposals, the
 	// settings' names and those typed on the screen, looked up on GitHub.
 	Reviewers []PublishReviewer `json:"reviewers"`
 }
 
-// Where a reviewer on a confirmation screen comes from (openspec/changes/request-reviewers
+// Where a reviewer on a confirmation screen comes from (openspec/changes/archive/2026-12-05-request-reviewers
 // design.md 2.2).
 const (
 	SourceAgent    = "agent"    // the agent's proposals (picked to begin with)

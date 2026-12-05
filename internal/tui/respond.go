@@ -480,7 +480,7 @@ func opName(o readmodel.PublishOp, nth, of int) string {
 		}
 		return "解決"
 	case "request_reviews":
-		// Who it asks (openspec/changes/request-reviewers design.md 9.1).
+		// Who it asks (openspec/changes/archive/2026-12-05-request-reviewers design.md 9.1).
 		if len(o.Reviewers) > 0 {
 			return "レビューの依頼 (" + strings.Join(o.Reviewers, ", ") + ")"
 		}

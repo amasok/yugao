@@ -25,5 +25,5 @@
 ## 3. 画面と文書
 - [x] 3.1 `internal/tui/publish.go`: 「レビューを頼む」の段 (`renderPublish`・`publishLines`・`publishKey` の `r`・`space`・`+`、`approve` で渡す値)、進み具合の「レビューの依頼」(9.1)
 - [x] 3.2 `internal/tui/respond.go`: 段の名前と行 (チーム・出どころ・頼み済み)、`+`、何も選ばない `y` (9.2)
-- [ ] 3.3 テスト: design.md 10 章の TUI
+- [x] 3.3 テスト: design.md 10 章の TUI
 - [x] 3.4 文書: `docs/tui.md` (2 つの確認の画面の段とキー)、`docs/agents.md`・`docs/mcp.md`・`docs/cli.md` (`propose_reviewers` / `yugao review reviewers`、案は送られないこと)、設定の書き方 (`[review] reviewers`)、CLAUDE.md の MCP の道具の数

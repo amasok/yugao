@@ -46,7 +46,7 @@ type RespondPayload struct {
 	ReplyID      string     `json:"reply_id,omitempty"`       // reply_thread, comment_pr: the draft
 	Body         string     `json:"body,omitempty"`           // reply_thread, comment_pr: what is sent, but the marker
 	Reviewers    []Reviewer `json:"reviewers,omitempty"`      // request_reviews
-	// Teams are the teams a request_reviews asks (openspec/changes/request-reviewers
+	// Teams are the teams a request_reviews asks (openspec/changes/archive/2026-12-05-request-reviewers
 	// design.md 4.1): left out when there are none, so that an approval without teams is
 	// the bytes it was before there were teams.
 	Teams []TeamReviewer `json:"teams,omitempty"`
@@ -150,7 +150,7 @@ func signedV2(o Op) []byte {
 	switch {
 	case akind == ApprovalMerge:
 		payload = o.Merge
-	case akind == ApprovalPublish || akind == "": // its review request (openspec/changes/request-reviewers 4.3)
+	case akind == ApprovalPublish || akind == "": // its review request (openspec/changes/archive/2026-12-05-request-reviewers 4.3)
 		payload, akind = o.Request, ApprovalPublish
 	}
 	b, err := json.Marshal([]any{"yugao-approval-v2", string(akind), o.ID, o.ApprovalID, o.ChangeID, o.Seq,

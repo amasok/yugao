@@ -131,7 +131,7 @@ const (
 	// view (openspec/changes/archive/2026-12-05-cross-repo-view design.md 3.3): the TUI's a and x only.
 	OpRegisterRepo Op = "register_repo"
 	// OpProposeReviewers puts the names an agent proposes to ask to review on a change
-	// (openspec/changes/request-reviewers design.md 7 章): nothing is sent; the user picks
+	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 7 章): nothing is sent; the user picks
 	// on the confirmation screen.
 	OpProposeReviewers Op = "propose_reviewers"
 )

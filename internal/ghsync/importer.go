@@ -426,7 +426,7 @@ func reviewersOf(pr github.PRDetail) []review.Reviewer {
 	return out
 }
 
-// teamsOf are the Teams asked to review, of their form (openspec/changes/request-reviewers
+// teamsOf are the Teams asked to review, of their form (openspec/changes/archive/2026-12-05-request-reviewers
 // design.md 2.2): an id and "<org>/<slug>", each once. They are kept in memory only.
 func teamsOf(pr github.PRDetail) []review.RequestedTeam {
 	var out []review.RequestedTeam

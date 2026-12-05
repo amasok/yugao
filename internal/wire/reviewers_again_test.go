@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Approving again keeps the earlier approval's choice (openspec/changes/request-reviewers
+// Approving again keeps the earlier approval's choice (openspec/changes/archive/2026-12-05-request-reviewers
 // design.md 9.1): a proposal the user left out then is not picked again.
 func TestReapproveKeepsProposalLeftOut(t *testing.T) {
 	f := newPubFixture(t)

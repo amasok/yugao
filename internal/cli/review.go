@@ -45,7 +45,7 @@ func (c *commands) review() *cobra.Command {
 }
 
 // reviewReviewers puts the agent's proposals of who to ask to review on GitHub
-// (openspec/changes/request-reviewers design.md 7 章): nothing is sent or asked of GitHub.
+// (openspec/changes/archive/2026-12-05-request-reviewers design.md 7 章): nothing is sent or asked of GitHub.
 func (c *commands) reviewReviewers() *cobra.Command {
 	var names []string
 	var clear, asJSON bool

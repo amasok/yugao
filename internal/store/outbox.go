@@ -132,7 +132,7 @@ func (t *Tx) InsertOp(o outbox.Op) error {
 // UpdateOp writes what sending moves: the state, verify, the tries, the time first sent
 // and the result. The approval (payload, digest, viewer, marker) never changes.
 //
-// A review request that becomes done uses the agent's proposals up (openspec/changes/request-reviewers
+// A review request that becomes done uses the agent's proposals up (openspec/changes/archive/2026-12-05-request-reviewers
 // design.md 2.2): when it asks one of the change's proposed names, the proposals are
 // emptied in the same transaction.
 func (t *Tx) UpdateOp(o outbox.Op) error {

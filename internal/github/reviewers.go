@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// The reviewers' names turned into node ids (openspec/changes/request-reviewers design.md
+// The reviewers' names turned into node ids (openspec/changes/archive/2026-12-05-request-reviewers design.md
 // 3 章): users and teams in queries of their own (a team's failure, a token without
 // read:org, does not lose the users), each name an alias (u0, t0, ...) whose value is a
 // variable: no name is put in the query's text. It only reads.

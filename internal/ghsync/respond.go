@@ -164,7 +164,7 @@ func (s *Sender) RequestReviews(ctx context.Context, o outbox.Op) outbox.Report 
 }
 
 // RequestPublished asks the reviewers of request o of an approval to publish (its third
-// operation, openspec/changes/request-reviewers design.md 5.2) to review pull request
+// operation, openspec/changes/archive/2026-12-05-request-reviewers design.md 5.2) to review pull request
 // prID: the change's signed link, which the use case checked against the approval.
 func (s *Sender) RequestPublished(ctx context.Context, o outbox.Op, prID string) outbox.Report {
 	p := o.Request

@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// The reviewers' section of the two confirmation screens (openspec/changes/request-reviewers
+// The reviewers' section of the two confirmation screens (openspec/changes/archive/2026-12-05-request-reviewers
 // design.md 9 章): the rows, space, the + line, and what the approval hands on.
 
 // newRevFixture is newPubFixture whose TUI offers the settings' names too.

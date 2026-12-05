@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The review requests (openspec/changes/request-reviewers design.md 4 章): users and teams,
+// The review requests (openspec/changes/archive/2026-12-05-request-reviewers design.md 4 章): users and teams,
 // each with GitHub's node id and its name, both in the fingerprint and the signature. The
 // approval to publish asks them after the pull request is made (its third operation); the
 // approval to respond asks them last.

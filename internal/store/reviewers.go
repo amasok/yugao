@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The names an agent proposed to ask to review (openspec/changes/request-reviewers
+// The names an agent proposed to ask to review (openspec/changes/archive/2026-12-05-request-reviewers
 // design.md 6 章): changes.proposed_reviewers, a JSON list of strings. Anyone who can write
 // the .git directory can write it, so what is read is checked again by the use case
 // (review.FilterReviewers) and is never more than a proposal the user approves or not.

@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The reviewers' section of the two confirmation screens (openspec/changes/request-reviewers
+// The reviewers' section of the two confirmation screens (openspec/changes/archive/2026-12-05-request-reviewers
 // design.md 9 章): the rows the screen read, picked or not with space, and + to type a name
 // that is looked up on GitHub (reading only) and added as a row. Only the screen's choice:
 // the store's proposals stay as they are.

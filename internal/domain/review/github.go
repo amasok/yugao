@@ -314,7 +314,7 @@ type PRRead struct {
 	// Dropped counts the values not copied for not being of their form.
 	Dropped int
 	// RequestedTeams are the teams asked to review (memory only: the confirmation screen
-	// shows them as asked, openspec/changes/request-reviewers design.md 2.2).
+	// shows them as asked, openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 	RequestedTeams []RequestedTeam
 	// OwnerIsUser: the repository's owner is a user, not an organization (it has no teams).
 	OwnerIsUser bool

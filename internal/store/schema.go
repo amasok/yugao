@@ -207,7 +207,7 @@ DROP TABLE outbox;
 ALTER TABLE outbox_v2 RENAME TO outbox;
 CREATE INDEX outbox_change ON outbox(change_id, state);
 CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;`,
-	// 6: the reviewers to ask (openspec/changes/request-reviewers design.md 6 章): the
+	// 6: the reviewers to ask (openspec/changes/archive/2026-12-05-request-reviewers design.md 6 章): the
 	// approval to publish may end with a review request, so the outbox is made again (as in
 	// 5) with ('publish_pr', 'request_reviews') in its CHECK, every row copied as it is; and
 	// a change keeps the names an agent proposed (a JSON list of strings).

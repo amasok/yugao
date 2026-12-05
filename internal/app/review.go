@@ -728,7 +728,7 @@ func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, changeRe
 const maxProposeArgs = 4 * review.MaxReviewers
 
 // ProposeReviewers replaces the change's proposals of reviewers with names
-// (openspec/changes/request-reviewers design.md 7 章): logins and "<org>/<slug>" teams of
+// (openspec/changes/archive/2026-12-05-request-reviewers design.md 7 章): logins and "<org>/<slug>" teams of
 // the repository's owner, at most review.MaxReviewers. Nothing is asked of GitHub and
 // nothing is sent: the user picks on a confirmation screen. Any name refused refuses all,
 // and nothing is written. An empty list takes the proposals away. Any turn, not closed.

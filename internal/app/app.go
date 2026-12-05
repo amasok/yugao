@@ -131,7 +131,7 @@ type Tx interface {
 	PostReply(id, threadID, body, nodeID, url string, now time.Time) (bool, error)
 	AddPostedComment(c review.Comment) error
 
-	// The agent's proposals of reviewers (openspec/changes/request-reviewers design.md 6
+	// The agent's proposals of reviewers (openspec/changes/archive/2026-12-05-request-reviewers design.md 6
 	// 章): as stored, checked by the caller (review.FilterReviewers) before use.
 	ProposedReviewers(id string) (names []string, unread bool, err error)
 	SetProposedReviewers(id string, names []string, now time.Time) error
