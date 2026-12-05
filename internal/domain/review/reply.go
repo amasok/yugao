@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
 )
 
 // The round trip after the pull request (openspec/changes/archive/2026-12-04-review-response design.md 4 章):
@@ -263,6 +264,80 @@ func WriteReply(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight b
 	if err := t.CheckReplyable(); err != nil {
 		return GHReply{}, err
 	}
+	return writeDraft(t, cur, by, body, inFlight, id, now)
+}
+
+// The drafts of the review of another person's pull request (openspec/changes/review-others
+// design-review.md 1 章): on a local line thread (sent as a line comment of the review, a
+// new GitHub thread), and on the conversation (sent as the review's body).
+const (
+	// MaxLineDrafts is the most line drafts not sent of one change.
+	MaxLineDrafts = 100
+	// MaxLineDraftsPerApproval is the most line comments one approval sends.
+	MaxLineDraftsPerApproval = 50
+)
+
+var (
+	// ErrTooManyLineDrafts is a line draft past MaxLineDrafts.
+	ErrTooManyLineDrafts = errors.New("GitHub に送る行の下書きは 1 つの変更に 100 までです")
+	// ErrNotDraftable is a thread no draft to GitHub may be written on.
+	ErrNotDraftable = errors.New("このスレッドには GitHub に送る下書きを書けません")
+	// ErrReplyStage4 is a reply to a GitHub thread of another person's pull request (stage 4).
+	ErrReplyStage4 = errors.New("ほかの人の PR の GitHub のスレッドへの返信は、まだ書けません")
+)
+
+// IsLineDraftThread reports whether t is a local line thread of change c whose draft goes
+// to GitHub as a line comment of the review: on another person's pull request, with a
+// position.
+func (t Thread) IsLineDraftThread(c Change) bool {
+	return c.IsTheirs() && !t.IsGitHub() && t.Anchor != nil && t.ChangeID == c.ID
+}
+
+// CheckDraftable is nil when a draft to GitHub may be written on t, a thread of change c:
+// on one's own pull request a GitHub thread that takes a reply (CheckReplyable); on another
+// person's, the conversation (the review's body) and a local line thread not resolved
+// (resolved, its draft was sent). A GitHub review thread of another person's pull request
+// is the fourth stage's.
+func (t Thread) CheckDraftable(c Change) error {
+	if !c.IsTheirs() {
+		return t.CheckReplyable()
+	}
+	if t.IsGitHub() {
+		if t.GH.Subject != SubjectConversation {
+			return ErrReplyStage4
+		}
+		return t.CheckReplyable()
+	}
+	if !t.IsLineDraftThread(c) || t.State == ThreadResolved {
+		return ErrNotDraftable
+	}
+	return nil
+}
+
+// NewLineDraftThread is the local thread a line draft is written on (design-review.md 1 章):
+// no comment, on position a of the diff of change c's head (checked by the caller).
+func NewLineDraftThread(id string, c Change, a anchor.Anchor, by actor.Actor, now time.Time) Thread {
+	a.CommitOID = c.HeadOID
+	return Thread{ID: id, ChangeID: c.ID, State: ThreadOpen, Anchor: &a, BaseOID: c.BaseOID,
+		Current: &Position{Path: a.Path, StartLine: a.StartLine, Line: a.Line}, CreatedBy: by, CreatedAt: now, UpdatedAt: now}
+}
+
+// WriteDraft writes body as the draft to GitHub of thread t of change c (CheckDraftable),
+// as WriteReply does; a local line thread stays open (it has nothing to answer).
+func WriteDraft(t *Thread, c Change, cur *GHReply, by actor.Actor, body string, inFlight bool, id string, now time.Time) (GHReply, error) {
+	if err := t.CheckDraftable(c); err != nil {
+		return GHReply{}, err
+	}
+	if !t.IsGitHub() {
+		state := t.State
+		r, err := writeDraft(t, cur, by, body, inFlight, id, now)
+		t.State = state
+		return r, err
+	}
+	return writeDraft(t, cur, by, body, inFlight, id, now)
+}
+
+func writeDraft(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight bool, id string, now time.Time) (GHReply, error) {
 	if err := ValidateReplyBody(body); err != nil {
 		return GHReply{}, err
 	}
@@ -301,6 +376,20 @@ func (r *GHReply) SetPicked(t Thread, on, inFlight bool, now time.Time) error {
 	}
 	if on {
 		if err := t.CheckReplyable(); err != nil {
+			return err
+		}
+	}
+	r.Picked, r.UpdatedAt = on, now
+	return nil
+}
+
+// SetPickedDraft is SetPicked for the draft of thread t of change c (CheckDraftable).
+func (r *GHReply) SetPickedDraft(t Thread, c Change, on, inFlight bool, now time.Time) error {
+	if inFlight {
+		return ErrReplySending
+	}
+	if on {
+		if err := t.CheckDraftable(c); err != nil {
 			return err
 		}
 	}

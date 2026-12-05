@@ -64,6 +64,10 @@ func KindOf(a ApprovalKind, k Kind) bool {
 			k == KindPendingReview || k == KindReviewBody
 	case ApprovalMerge:
 		return k == KindMerge
+	case ApprovalReview:
+		// openspec/changes/review-others design.md 3.1 (the replies and resolves are stage 4's).
+		return k == KindReply || k == KindResolve || k == KindSubmitReview || k == KindPendingReview ||
+			k == KindReviewThread || k == KindReviewBody
 	}
 	return false
 }
@@ -324,6 +328,7 @@ type Op struct {
 	Respond     *RespondPayload // every operation of respond_pr
 	Merge       *MergePayload   // the operation of merge_pr
 	Request     *RequestPayload // KindRequest of publish_pr
+	Review      *ReviewPayload  // every operation of review_pr
 	Digest      string
 	ApprovedBy  actor.Actor
 	ApprovedAt  time.Time

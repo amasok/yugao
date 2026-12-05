@@ -181,6 +181,8 @@ func signedV2(o Op) []byte {
 	switch {
 	case akind == ApprovalMerge:
 		payload = o.Merge
+	case akind == ApprovalReview:
+		payload = o.Review
 	case akind == ApprovalPublish || akind == "": // its review request (openspec/changes/archive/2026-12-05-request-reviewers 4.3)
 		payload, akind = o.Request, ApprovalPublish
 	}
@@ -426,6 +428,10 @@ type Seen struct {
 	// review body (design-pending.md 3 章): nil when there is none. Comments are then the
 	// bodies of the viewer's submitted reviews.
 	Pending *PendingReview
+	// HeadOID is the pull request's head on GitHub, read by a look for an operation of an
+	// approval to review (openspec/changes/review-others design-review.md 3.2): "" when not
+	// of an oid's form.
+	HeadOID string
 }
 
 // PendingReview is the viewer's pending review as read on GitHub (design-pending.md 2 章).
@@ -444,6 +450,8 @@ type Posted struct {
 	AuthorID  string
 	Body      string
 	CreatedAt time.Time
+	// State is a review's (a look for a submitted review, design.md 3.3): "" for a comment.
+	State string
 }
 
 // Verdict is what a look for a reply or a comment says to do (design.md 6.5 の 3).
@@ -540,7 +548,7 @@ func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
 	case len(out.Others) > 0:
 		out.Verdict = HoldIt
 		for _, f := range out.Others {
-			if f.Op.Respond != nil && o.Respond != nil && f.Op.Respond.ReplyID == o.Respond.ReplyID && f.Op.Respond.Body == o.Respond.Body {
+			if sameDraft(f.Op, o) {
 				out.Verdict, out.Result = FoundIt, f.Result
 				break
 			}
@@ -556,7 +564,8 @@ func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
 // InFlight reports whether o, an operation sending a reply, keeps its draft from changing
 // (design.md 4.4): pending or sending, or not discarded and to be looked for.
 func InFlight(o Op) bool {
-	if o.Kind != KindReply && o.Kind != KindComment && o.Kind != KindReviewBody {
+	if o.Kind != KindReply && o.Kind != KindComment && o.Kind != KindReviewBody && o.Kind != KindSubmitReview &&
+		o.Kind != KindReviewThread {
 		return false
 	}
 	switch o.State {

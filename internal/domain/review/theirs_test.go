@@ -15,7 +15,7 @@ func TestTheirsRefusesTheOperationsOfOnesOwn(t *testing.T) {
 	theirs := Change{Role: RoleTheirs, State: StateOpen}
 	mine := Change{Role: RoleMine, State: StateOpen}
 	for _, op := range []actor.Op{actor.OpUpdateDescription, actor.OpProposeReviewers, actor.OpApprove, actor.OpApproveMerge,
-		actor.OpFastForward, actor.OpLinkPR, actor.OpDraftReply, actor.OpPickReply, actor.OpApproveRespond} {
+		actor.OpFastForward, actor.OpLinkPR, actor.OpApproveRespond} {
 		if err := theirs.CheckOp(op); !errors.Is(err, ErrTheirs) {
 			t.Errorf("theirs %s: %v", op, err)
 		}
@@ -23,8 +23,13 @@ func TestTheirsRefusesTheOperationsOfOnesOwn(t *testing.T) {
 			t.Errorf("mine %s: %v", op, err)
 		}
 	}
+	// The review of another person's pull request is theirs only (stage 3).
+	if err := mine.CheckOp(actor.OpApproveReview); !errors.Is(err, ErrNotTheirs) {
+		t.Errorf("mine approve_review: %v", err)
+	}
 	for _, op := range []actor.Op{actor.OpComment, actor.OpHandOff, actor.OpRequestReview, actor.OpMarkAddressed, actor.OpClose,
-		actor.OpTakeBack, actor.OpResolve, actor.OpReopen, actor.OpSync, actor.OpRefresh, actor.OpStartReview} {
+		actor.OpTakeBack, actor.OpResolve, actor.OpReopen, actor.OpSync, actor.OpRefresh, actor.OpStartReview,
+		actor.OpDraftReply, actor.OpPickReply, actor.OpApproveReview} {
 		if err := theirs.CheckOp(op); err != nil {
 			t.Errorf("theirs %s: %v", op, err)
 		}

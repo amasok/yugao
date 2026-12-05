@@ -326,6 +326,47 @@ ALTER TABLE changes_v2 RENAME TO changes;
 CREATE UNIQUE INDEX changes_live_head ON changes(head_branch) WHERE role = 'mine' AND state IN ('open','published');
 CREATE UNIQUE INDEX changes_live_pr ON changes(pr_number) WHERE role = 'theirs' AND state = 'open';
 ALTER TABLE pr_snapshots ADD COLUMN author TEXT NOT NULL DEFAULT '';`,
+	// 9: the review of another person's pull request (openspec/changes/review-others
+	// design-review.md 3.4): the outbox made again (as in 7) with ('review_pr', its kinds) in
+	// its CHECK, every column and row copied as it is.
+	`CREATE TABLE outbox_v5 (
+  id            TEXT PRIMARY KEY,
+  change_id     TEXT NOT NULL REFERENCES changes(id),
+  approval_id   TEXT NOT NULL,
+  approval_kind TEXT NOT NULL DEFAULT 'publish_pr',
+  seq           INTEGER NOT NULL,
+  kind          TEXT NOT NULL,
+  target        TEXT,
+  payload       TEXT NOT NULL,
+  digest        TEXT NOT NULL,
+  approved_by   TEXT NOT NULL CHECK (approved_by = 'user:tui'),
+  approved_at   TEXT NOT NULL,
+  viewer_id     TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('pending','sending','done','failed','held','discarded')),
+  verify        INTEGER NOT NULL DEFAULT 0,
+  marker        TEXT,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  first_sent_at TEXT,
+  result        TEXT,
+  signature     TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE (approval_id, seq),
+  CHECK ((approval_kind = 'publish_pr' AND kind IN ('push_branch','create_pr','request_reviews'))
+      OR (approval_kind = 'respond_pr' AND kind IN ('push_branch','reply_thread','comment_pr','resolve_thread',
+                                                     'request_reviews','pending_review','review_body'))
+      OR (approval_kind = 'merge_pr'   AND kind = 'merge_pr')
+      OR (approval_kind = 'review_pr'  AND kind IN ('reply_thread','resolve_thread','submit_review','pending_review',
+                                                     'review_thread','review_body')))
+);
+INSERT INTO outbox_v5 (id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at)
+SELECT id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at
+FROM outbox;
+DROP TABLE outbox;
+ALTER TABLE outbox_v5 RENAME TO outbox;
+CREATE INDEX outbox_change ON outbox(change_id, state);
+CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

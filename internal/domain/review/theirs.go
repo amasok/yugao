@@ -57,8 +57,14 @@ func (c *Change) CheckOp(op actor.Op) error {
 	if c.IsTheirs() && actor.MineOnly(op) {
 		return ErrTheirs
 	}
+	if !c.IsTheirs() && op == actor.OpApproveReview {
+		return ErrNotTheirs
+	}
 	return nil
 }
+
+// ErrNotTheirs is the review of another person's pull request asked of one's own.
+var ErrNotTheirs = errors.New("ほかの人の PR ではありません")
 
 // CloseTheirs closes a theirs change whose pull request was merged or closed on GitHub
 // (design-theirs.md 2.2). A change closed already is left as it is (true: closed by now).

@@ -134,6 +134,10 @@ const (
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 7 章): nothing is sent; the user picks
 	// on the confirmation screen.
 	OpProposeReviewers Op = "propose_reviewers"
+	// OpApproveReview approves sending the review of another person's pull request
+	// (openspec/changes/review-others design-review.md 2・3 章): the TUI's user only, who
+	// also chooses its kind (comment, approve, request changes).
+	OpApproveReview Op = "approve_review"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -141,7 +145,7 @@ var Ops = []Op{
 	OpStartReview, OpUpdateDescription, OpComment, OpEditDraft, OpDeleteDraft, OpMarkAddressed,
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
 	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
-	OpApproveMerge, OpRegisterRepo, OpProposeReviewers,
+	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -172,12 +176,14 @@ var table = map[Op][]Kind{
 	OpApproveMerge:      {KindUser},
 	OpRegisterRepo:      {KindUser},
 	OpProposeReviewers:  {KindAgent},
+	OpApproveReview:     {KindUser},
 }
 
 // mineOnly are the operations of one's own pull request: they are refused on another
 // person's (a change of role theirs, openspec/changes/review-others design-theirs.md 1.1),
-// whoever the writer is. Sending replies to GitHub is among them until the third stage
-// sends the review of another person's pull request.
+// whoever the writer is. The drafts to GitHub and the user's picks of them are not: on
+// another person's pull request they are the review sent with OpApproveReview
+// (openspec/changes/review-others design-review.md 1 章), which only theirs has.
 var mineOnly = map[Op]bool{
 	OpUpdateDescription: true,
 	OpProposeReviewers:  true,
@@ -185,8 +191,6 @@ var mineOnly = map[Op]bool{
 	OpApproveMerge:      true,
 	OpFastForward:       true,
 	OpLinkPR:            true,
-	OpDraftReply:        true,
-	OpPickReply:         true,
 	OpApproveRespond:    true,
 }
 
