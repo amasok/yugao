@@ -55,7 +55,7 @@ func TestAttackTaskLinkBodyBound(t *testing.T) {
 }
 
 // The gitdir of a linked work tree, written over (an agent can write .git) to name another
-// folder it cannot write: that folder's .asana.json is not read, nor the work tree's own,
+// folder taken to be one it cannot write: that folder's .asana.json is not read, nor the work tree's own,
 // whatever the other folder's .git says if it does not name this git directory back. The
 // folder's path has no link in it (macOS's t.TempDir is under /var, a link, which would
 // stop the check for another reason).
