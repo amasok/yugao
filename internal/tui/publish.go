@@ -231,12 +231,12 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	case len(msg.res.Merged) > 0:
 		m.setStatus("merge しました")
 	case len(msg.res.Reviewed) > 0 && msg.res.Stacked:
-		// openspec/changes/review-others design-review.md 2 章.
+		// openspec/changes/archive/2026-12-06-review-others design-review.md 2 章.
 		m.setStatus("GitHub の下書きのレビューに積みました。Submit は GitHub で")
 	case len(msg.res.Reviewed) > 0:
 		m.setStatus("レビューを送りました")
 	case len(msg.res.Responded) > 0 && msg.res.Stacked:
-		// openspec/changes/review-others design-pending.md 4 章.
+		// openspec/changes/archive/2026-12-06-review-others design-pending.md 4 章.
 		m.setStatus("GitHub の下書きのレビューに積みました。Submit は GitHub で (o で開く)")
 	case len(msg.res.Responded) > 0:
 		m.setStatus("返信を送りました")

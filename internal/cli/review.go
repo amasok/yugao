@@ -107,7 +107,7 @@ func (c *commands) reviewStart() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if cmd.Flags().Changed("pr") {
 				// The CLI runs in the sandbox, with no way to GitHub
-				// (openspec/changes/review-others design-theirs.md 3.3).
+				// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3).
 				return errPRFromCLI
 			}
 			if in.Title == "" {

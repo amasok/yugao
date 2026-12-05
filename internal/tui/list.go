@@ -44,7 +44,7 @@ func group(it readmodel.BoardItem) int {
 func isTheirs(it readmodel.BoardItem) bool { return it.Role == string(review.RoleTheirs) }
 
 // sortGroup is group with other people's pull requests in a section of their own, below
-// one's own changes and above the closed ones (openspec/changes/review-others
+// one's own changes and above the closed ones (openspec/changes/archive/2026-12-06-review-others
 // design-theirs.md 3.2).
 func sortGroup(it readmodel.BoardItem) float64 {
 	g := group(it)

@@ -189,7 +189,7 @@ func (t *Tx) LiveChangeByHead(branch string) (review.Change, bool, error) {
 }
 
 // LiveTheirs is the open change of another person's pull request number, if any
-// (openspec/changes/review-others design-theirs.md 1.1: one per pull request).
+// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 1.1: one per pull request).
 func (t *Tx) LiveTheirs(number int) (review.Change, bool, error) {
 	c, err := scanChange(t.tx.QueryRowContext(t.ctx,
 		`SELECT `+changeSelect+` FROM changes WHERE pr_number = ? AND role = 'theirs' AND state = 'open'`, number))

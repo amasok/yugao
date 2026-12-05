@@ -143,7 +143,7 @@ func (q *Query) diffSubject(ctx context.Context, viewer actor.Actor, in DiffInpu
 }
 
 // sinceThread is, on another person's pull request, what changed in thread th's file since
-// the thread was made (openspec/changes/review-others design-review.md 4.2): the diff of the
+// the thread was made (openspec/changes/archive/2026-12-06-review-others design-review.md 4.2): the diff of the
 // commit its first comment was made on (GitHub's originalCommit) to the head, of the files
 // whose path is the thread's. The thread's path (from GitHub) is compared, never given to git
 // as a pathspec. A commit not here (gone with a force push) gives only a note.

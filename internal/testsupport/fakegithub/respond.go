@@ -285,7 +285,7 @@ func (p *Pulls) addThreadReply(q Query) answer {
 	}
 	if review != "" {
 		// Added to the viewer's pending review: only to the pending review of the thread's
-		// pull request (openspec/changes/review-others design-pending.md 3 章).
+		// pull request (openspec/changes/archive/2026-12-06-review-others design-pending.md 3 章).
 		if rn, _ := p.pendingFor(review); rn != n {
 			return p.refuse("addPullRequestReviewThreadReply", "NOT_FOUND", "Could not resolve to a node with the global id of '"+review+"'.")
 		}

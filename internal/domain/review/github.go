@@ -192,7 +192,7 @@ type PRLink struct {
 	ChangeID    string
 	// Theirs: the change is another person's pull request (role theirs). Its link is
 	// signed over the second form of the message, which names the role
-	// (openspec/changes/review-others design-theirs.md 1.3): a role written over in the
+	// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 1.3): a role written over in the
 	// store makes the link not check out.
 	Theirs bool
 }
@@ -344,7 +344,7 @@ type PRRead struct {
 	// OwnerIsUser: the repository's owner is a user, not an organization (it has no teams).
 	OwnerIsUser bool
 	// Pending is the viewer's pending review (nil: none; memory only: the confirmation
-	// screen shows it, and the sync tells the replies stacked on it, openspec/changes/review-others
+	// screen shows it, and the sync tells the replies stacked on it, openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 2・5 章). Its contents are not copied.
 	Pending *PendingReview
 	// Theirs is what another person's pull request is reviewed with (nil for one's own).
@@ -433,7 +433,7 @@ func (t *Thread) SyncState(resolved, newOthers bool, readAt, now time.Time) bool
 }
 
 // AwaitingOf is Awaiting for thread t of change c: on another person's pull request only a
-// review thread the viewer started counts (openspec/changes/review-others design-review.md
+// review thread the viewer started counts (openspec/changes/archive/2026-12-06-review-others design-review.md
 // 4.1: someone answered the viewer's comment), never the conversation.
 func AwaitingOf(c Change, t Thread, comments []Comment, viewerLogin string) bool {
 	if c.IsTheirs() && (t.GH.Subject == SubjectConversation || !StartedBy(comments, viewerLogin)) {

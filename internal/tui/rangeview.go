@@ -178,7 +178,7 @@ func (m *Model) showFixes(id string, fromThread bool) tea.Cmd {
 	}
 	if theirsThread(*th) {
 		// Another person's pull request: the diff of the thread's file since it was made
-		// (openspec/changes/review-others design-review.md 4.2).
+		// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.2).
 		if m.fixKey(*th) == "" {
 			m.setStatus("スレッドを立てたときのコミットが分かりません")
 			return nil

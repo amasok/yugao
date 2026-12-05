@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// start_review's pr (openspec/changes/review-others design-theirs.md 3.3): alone, and only
+// start_review's pr (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3): alone, and only
 // where the server can read GitHub.
 func TestStartReviewPRIsAlone(t *testing.T) {
 	f := newFixture(t, "claude", "1\n2\nthree\n4\n5\n")

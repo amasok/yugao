@@ -31,7 +31,7 @@ type CrossSummary struct {
 	// (at most MaxOpenTheirs): the cross-repo view marks their rows.
 	Theirs map[int]string
 	// TheirsAwaiting are, by the pull request's number, how many of the threads the viewer
-	// started there someone answered (openspec/changes/review-others design-review.md 4.1:
+	// started there someone answered (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1:
 	// 返事あり); a number with none is left out.
 	TheirsAwaiting map[int]int64
 }

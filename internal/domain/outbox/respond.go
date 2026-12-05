@@ -41,7 +41,7 @@ type RespondPayload struct {
 	GitHubOID string `json:"github_oid"` // GitHub's head when approved
 	Push      bool   `json:"push"`       // the approval pushes HeadOID first
 	PushRuns  string `json:"push_runs,omitempty"`
-	// Mode is how the approval sends its replies (openspec/changes/review-others
+	// Mode is how the approval sends its replies (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 1・3 章): "" at once, ModePending stacked on the viewer's pending
 	// review. Left out at once, so that such an approval is the bytes it was before.
 	Mode string `json:"send_mode,omitempty"`
@@ -429,7 +429,7 @@ type Seen struct {
 	// bodies of the viewer's submitted reviews.
 	Pending *PendingReview
 	// HeadOID is the pull request's head on GitHub, read by a look for an operation of an
-	// approval to review (openspec/changes/review-others design-review.md 3.2): "" when not
+	// approval to review (openspec/changes/archive/2026-12-06-review-others design-review.md 3.2): "" when not
 	// of an oid's form.
 	HeadOID string
 	// StarterID is the node id of who wrote a review thread's first comment ("" when not a

@@ -37,7 +37,7 @@ type CrossRepo struct {
 	// reading that worked, of ReadAt.
 	Stale bool `json:"stale,omitempty"`
 	// Theirs are the open changes of other people's pull requests here: the pull
-	// request's number to the change's id (openspec/changes/review-others design-theirs.md
+	// request's number to the change's id (openspec/changes/archive/2026-12-06-review-others design-theirs.md
 	// 3.1: the row's ▸ レビュー中, and enter opens it).
 	Theirs map[int]string `json:"-"` // the TUI's only
 	// TheirsAwaiting are, by the pull request's number, how many threads of the viewer's

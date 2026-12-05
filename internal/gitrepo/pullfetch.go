@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Fetching another person's pull request (openspec/changes/review-others design-theirs.md
+// Fetching another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md
 // 2 章): its code is not trusted, so it is never checked out and nothing of it runs. The
 // fetch is the fast-forward's (ADR 0110): in a temporary bare repository outside the
 // repository, borrowing the local objects, with no hook and no setting of the repository's

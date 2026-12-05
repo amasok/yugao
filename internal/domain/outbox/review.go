@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// The review of another person's pull request (openspec/changes/review-others design.md 3 章,
+// The review of another person's pull request (openspec/changes/archive/2026-12-06-review-others design.md 3 章,
 // design-review.md 3 章): made and submitted at once (submit_review), or stacked on the
 // viewer's pending review (pending_review, then review_thread for each line comment and
 // review_body for the body). Its kind (comment, approve, request changes) is the user's

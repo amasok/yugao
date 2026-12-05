@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The replies and the resolves of an approval to review (openspec/changes/review-others
+// The replies and the resolves of an approval to review (openspec/changes/archive/2026-12-06-review-others
 // design-review.md 3.1, 4.3).
 
 func withThreads(a ReviewApproval, replies, resolves int) ReviewApproval {

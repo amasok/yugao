@@ -1,7 +1,7 @@
 package readmodel
 
 // ReviewPreview is what the confirmation screen to send the review of another person's pull
-// request shows (openspec/changes/review-others design-review.md 2 章): GitHub's values as
+// request shows (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章): GitHub's values as
 // the sync made when it opened read them (kept in memory), the body and the line comments
 // drafted here. The screen changes only SendMode, Event and the Selected marks; the rest is
 // what the approval is checked against. Only the user picks Event (the kind of review).

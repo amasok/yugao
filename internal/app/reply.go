@@ -191,7 +191,7 @@ func (r *Review) DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInp
 }
 
 // draftThread loads the thread ref names for a draft to GitHub by `by` (design.md 4.4,
-// openspec/changes/review-others design-review.md 1 章): a GitHub thread as githubThread;
+// openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): a GitHub thread as githubThread;
 // on another person's pull request also a local line thread (its draft is a line comment of
 // the review) and the conversation (the review's body), which an agent reaches whether or
 // not they were handed to it. A GitHub review thread (of either) an agent reaches only when

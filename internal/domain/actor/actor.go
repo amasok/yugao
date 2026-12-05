@@ -135,7 +135,7 @@ const (
 	// on the confirmation screen.
 	OpProposeReviewers Op = "propose_reviewers"
 	// OpApproveReview approves sending the review of another person's pull request
-	// (openspec/changes/review-others design-review.md 2・3 章): the TUI's user only, who
+	// (openspec/changes/archive/2026-12-06-review-others design-review.md 2・3 章): the TUI's user only, who
 	// also chooses its kind (comment, approve, request changes).
 	OpApproveReview Op = "approve_review"
 )
@@ -180,10 +180,10 @@ var table = map[Op][]Kind{
 }
 
 // mineOnly are the operations of one's own pull request: they are refused on another
-// person's (a change of role theirs, openspec/changes/review-others design-theirs.md 1.1),
+// person's (a change of role theirs, openspec/changes/archive/2026-12-06-review-others design-theirs.md 1.1),
 // whoever the writer is. The drafts to GitHub and the user's picks of them are not: on
 // another person's pull request they are the review sent with OpApproveReview
-// (openspec/changes/review-others design-review.md 1 章), which only theirs has.
+// (openspec/changes/archive/2026-12-06-review-others design-review.md 1 章), which only theirs has.
 var mineOnly = map[Op]bool{
 	OpUpdateDescription: true,
 	OpProposeReviewers:  true,

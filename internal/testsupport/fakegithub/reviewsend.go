@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// The review of another person's pull request (openspec/changes/review-others
+// The review of another person's pull request (openspec/changes/archive/2026-12-06-review-others
 // design-review.md 3 章): SubmitReview makes and submits a review with its line comments at
 // once (refused when the viewer has a pending review, as GitHub does), AddReviewThread adds
 // a line comment to the viewer's pending review (a thread whose comment is PENDING), and

@@ -49,17 +49,17 @@ type GHSide struct {
 	Reply  *GHReply
 	Viewer string
 	// Stacked is the thread's latest reply stacked on the viewer's pending review and not
-	// submitted (OnPending StackedPending; nil: none, openspec/changes/review-others
+	// submitted (OnPending StackedPending; nil: none, openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 5 章): the user answered it.
 	Stacked *GHReply
 	// Lost is the thread's latest reply when it was stacked and the pending review is gone
 	// (OnPending GonePending): shown, not counted as an answer (it never reached).
 	Lost *GHReply
 	// Posted is a local line thread's draft sent to GitHub as a line comment of the review of
-	// another person's pull request (openspec/changes/review-others design-review.md 3.4).
+	// another person's pull request (openspec/changes/archive/2026-12-06-review-others design-review.md 3.4).
 	Posted *GHReply
 	// Head is another person's pull request's head (the change's) the viewer's threads are
-	// marked against (openspec/changes/review-others design-review.md 4.1): "" for one's
+	// marked against (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1): "" for one's
 	// own.
 	Head string
 }
@@ -274,7 +274,7 @@ func WriteReply(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight b
 	return writeDraft(t, cur, by, body, inFlight, id, now)
 }
 
-// The drafts of the review of another person's pull request (openspec/changes/review-others
+// The drafts of the review of another person's pull request (openspec/changes/archive/2026-12-06-review-others
 // design-review.md 1 章): on a local line thread (sent as a line comment of the review, a
 // new GitHub thread), and on the conversation (sent as the review's body).
 const (

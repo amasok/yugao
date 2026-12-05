@@ -350,7 +350,7 @@ func (p *Pulls) pullRequestReview(q Query) answer {
 	if r.NoMergeState {
 		prData["mergeStateStatus"] = nil
 	}
-	// What another person's pull request is read with (openspec/changes/review-others
+	// What another person's pull request is read with (openspec/changes/archive/2026-12-06-review-others
 	// design-theirs.md 2 の 1).
 	prData["baseRefOid"] = r.BaseOID
 	prData["author"] = authorOf(pr.AuthorLogin, r.AuthorType)

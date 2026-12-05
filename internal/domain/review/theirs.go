@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// Another person's pull request reviewed here (openspec/changes/review-others
+// Another person's pull request reviewed here (openspec/changes/archive/2026-12-06-review-others
 // design-theirs.md): a change of role theirs, made from a pull request read on GitHub and
 // fetched, never from a local branch. Its title, body, code, commit messages and file names
 // are the author's and are not trusted (design.md 2 章).

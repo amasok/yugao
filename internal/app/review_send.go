@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Sending the review of another person's pull request (openspec/changes/review-others
+// Sending the review of another person's pull request (openspec/changes/archive/2026-12-06-review-others
 // design.md 3 章, design-review.md 2・3 章): the confirmation screen (PrepareReview) made from
 // what the sync it runs read on GitHub, kept in memory; the user's approval of what it
 // shows, with the kind of review only the user picks (ApproveReview); and the sending of its

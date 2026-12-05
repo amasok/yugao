@@ -34,7 +34,7 @@ openspec の変更: `review-response` (`openspec/changes/archive/2026-12-04-revi
 
 ## 第 3 段階: 他者の PR をレビューする (流れ 3)
 
-openspec の変更は `openspec/changes/review-others/` (段 1〜4)。段 2 (ほかの人の PR を取ってきて読む、#26) まで入った。
+openspec の変更は `openspec/changes/archive/2026-12-06-review-others/` (段 1〜4)。段 4 (自分のスレッドを確かめて解決する) まで入った (#26・#29)。
 
 | Issue | 範囲 (概要) |
 |---|---|

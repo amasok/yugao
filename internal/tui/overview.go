@@ -354,7 +354,7 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 		return nil
 	}
 	if isTheirs(ov.BoardItem) {
-		// Another person's pull request (openspec/changes/review-others design-theirs.md):
+		// Another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md):
 		// F fetches its new push, g syncs it; what is one's own PR's is not offered.
 		switch s {
 		case "F":
@@ -366,7 +366,7 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 		case "g":
 			return m.syncChange(ov.ID, true)
 		case "S":
-			// The review to send (openspec/changes/review-others design-review.md 2 章).
+			// The review to send (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
 			switch {
 			case m.opt.Publish == nil:
 				return nil

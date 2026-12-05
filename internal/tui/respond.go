@@ -147,7 +147,7 @@ func (m *Model) sendLines(w int) []string {
 	pv := ss.pv
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	out := []string{label("GitHub", "@"+pv.Viewer+" として送る")}
-	// How the replies go (openspec/changes/review-others design-pending.md 4 章).
+	// How the replies go (openspec/changes/archive/2026-12-06-review-others design-pending.md 4 章).
 	if pv.IsPending() {
 		out = append(out, label("送り方", "◉ 下書きのレビューに積む (pending)   ○ すぐ送る           p で切り替え"))
 		pr := "GitHub の下書きのレビュー: なし (作ります)"

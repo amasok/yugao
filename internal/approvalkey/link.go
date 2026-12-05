@@ -104,7 +104,7 @@ func (v *LinkVerifier) VerifyLink(msg []byte, sig string) (bool, error) {
 }
 
 // theirsLink is the start and end of the message of another person's pull request's link
-// (review.PRLink.Message with Theirs: openspec/changes/review-others design-theirs.md 1.3).
+// (review.PRLink.Message with Theirs: openspec/changes/archive/2026-12-06-review-others design-theirs.md 1.3).
 const (
 	theirsStart = "yugao-pr-link-v2\x00"
 	theirsEnd   = "\x00theirs"

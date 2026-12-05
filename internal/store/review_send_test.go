@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 9 (openspec/changes/review-others design-review.md 3.4) copies every outbox row
+// Migration 9 (openspec/changes/archive/2026-12-06-review-others design-review.md 3.4) copies every outbox row
 // as it is, lets the kinds of review_pr in, and still refuses them elsewhere.
 func TestMigration9KeepsOutbox(t *testing.T) {
 	all := migrations

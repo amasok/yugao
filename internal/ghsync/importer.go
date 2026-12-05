@@ -252,7 +252,7 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 }
 
 // theirsOf checks what another person's pull request is reviewed with
-// (openspec/changes/review-others design-theirs.md 2 の 1): the base's oid, the author (a
+// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 2 の 1): the base's oid, the author (a
 // login of its form, else none), the title (at most review.MaxPRTitle characters) and the
 // body (cut at review.MaxImportedBody), the counts. viewer is the viewer's login.
 func theirsOf(pr github.PRDetail, viewer string) (*review.TheirsRead, error) {

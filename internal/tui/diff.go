@@ -196,7 +196,7 @@ func (d *diffState) build(m *Model) {
 		text := "修正コミット " + shortOID(sd.HeadOID) + " " + m.commitSubject(sd.HeadOID)
 		switch {
 		case th != nil && theirsThread(*th):
-			// openspec/changes/review-others design-review.md 4.2.
+			// openspec/changes/archive/2026-12-06-review-others design-review.md 4.2.
 			text = "スレッドを立てた " + shortOID(sd.BaseOID) + " から今の head " + shortOID(sd.HeadOID) + " まで (このファイルだけ)"
 		case n > 1:
 			text = "修正コミット " + itoa(n) + " 個 " + shortOID(sd.BaseOID) + "…" + shortOID(sd.HeadOID) + " (最初の親から最後まで)"

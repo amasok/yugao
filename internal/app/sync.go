@@ -377,7 +377,7 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run sync
 	var pre readmodel.SyncResult
 	if c.IsTheirs() && s.theirs != nil && !run.noPlace {
 		// The author pushed: the new head is fetched and the threads moved to it first
-		// (openspec/changes/review-others design-theirs.md 2.1).
+		// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 2.1).
 		c = s.followTheirs(ctx, by, c, m, read, &pre)
 	}
 	res, err := s.write(ctx, by, c, link, read, run)
@@ -864,7 +864,7 @@ func sameGH(a, b review.Comment) bool {
 }
 
 // syncPending tells where the replies stacked on the viewer's pending review are
-// (openspec/changes/review-others design-pending.md 5 章): submitted (0) when what they made
+// (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章): submitted (0) when what they made
 // was read as a submitted comment (a reply) or review (a review body, by its review's node
 // id); gone (2) when a complete reading found no pending review of the viewer's and not
 // them either. Nothing is sent again.
@@ -959,7 +959,7 @@ func (s *Sync) removeGone(tx Tx, ths []review.Thread, seen map[string]bool, read
 
 // writeAwaiting works out which GitHub threads wait for an answer (design.md 2.4 の 9; on
 // another person's pull request, the threads the viewer started that someone answered,
-// openspec/changes/review-others design-review.md 4.1).
+// openspec/changes/archive/2026-12-06-review-others design-review.md 4.1).
 func (s *Sync) writeAwaiting(tx Tx, c review.Change, viewer string, now time.Time) error {
 	ths, err := tx.Threads(c.ID)
 	if err != nil {

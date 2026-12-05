@@ -77,7 +77,7 @@ const (
 	scrSend        // the screen to send the replies (design.md 5.4)
 	scrMerge       // the screen to merge (design.md 5.5)
 	// scrReviewSend is the screen to send the review of another person's pull request
-	// (openspec/changes/review-others design-review.md 2 章).
+	// (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
 	scrReviewSend
 )
 

@@ -34,7 +34,7 @@ type ThreadGitHub struct {
 	CanResolve     bool   `json:"can_resolve"`
 	Awaiting       bool   `json:"awaiting"`
 	// NewPush: a thread the viewer started on another person's pull request, made on
-	// another commit than the head now (openspec/changes/review-others design-review.md 4.1).
+	// another commit than the head now (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1).
 	NewPush bool `json:"new_push,omitempty"`
 	// Theirs: the thread is of another person's pull request (the TUI's only).
 	Theirs bool `json:"-"`
@@ -70,10 +70,10 @@ type PRState struct {
 	Checks         PRChecks `json:"checks"`
 	GitHubHeadOID  string   `json:"github_head_oid"`
 	// SendMode is how the user's approval sends the replies at first, as the settings say
-	// (submit or pending, openspec/changes/review-others design-pending.md 1 章): the user
+	// (submit or pending, openspec/changes/archive/2026-12-06-review-others design-pending.md 1 章): the user
 	// may change it on the confirmation screen.
 	SendMode string `json:"send_mode,omitempty"`
-	// Another person's pull request (openspec/changes/review-others design-theirs.md 3.3):
+	// Another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3):
 	// its author, title and body (the author's, External), whether the body hides HTML,
 	// how many commits came since the last review, and whether GitHub's head is not
 	// fetched yet.
@@ -85,7 +85,7 @@ type PRState struct {
 	NewPush     int       `json:"new_push,omitempty"`
 	FetchNeeded bool      `json:"fetch_needed,omitempty"`
 	// Drafts is how many drafts to GitHub of the review of another person's pull request are
-	// not sent (the line comments and the body, openspec/changes/review-others design-review.md 5 章).
+	// not sent (the line comments and the body, openspec/changes/archive/2026-12-06-review-others design-review.md 5 章).
 	Drafts int `json:"drafts,omitempty"`
 	// The TUI's only (the agents get the fields of design.md 7.2).
 	IsDraft     bool         `json:"-"`

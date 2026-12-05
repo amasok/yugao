@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Another person's pull request end to end (openspec/changes/review-others
+// Another person's pull request end to end (openspec/changes/archive/2026-12-06-review-others
 // design-theirs.md 5 章 app・MCP): started from its number, fetched into
 // refs/yugao/pr/<n>/ through the redirected GitHub, followed when its author pushes, and
 // done with when it closes. Nothing is written to GitHub.

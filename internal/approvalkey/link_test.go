@@ -10,7 +10,7 @@ import (
 )
 
 // The MCP server signs the link of another person's pull request only (v2 with theirs),
-// never one's own (v1), and makes no key (openspec/changes/review-others design.md 1.3).
+// never one's own (v1), and makes no key (openspec/changes/archive/2026-12-06-review-others design.md 1.3).
 func TestSignTheirsOnly(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	v := NewLinkVerifier(New(path))

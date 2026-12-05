@@ -19,7 +19,7 @@ type ReviewConfig struct {
 	// design.md 2 章). A team is offered only for a repository of its organization.
 	Reviewers []string `toml:"reviewers"`
 	// Send is how an approved reply goes to GitHub at first on the confirmation screen
-	// (openspec/changes/review-others design-pending.md 1 章): "submit" at once, or "pending"
+	// (openspec/changes/archive/2026-12-06-review-others design-pending.md 1 章): "submit" at once, or "pending"
 	// stacked on the viewer's pending review ("" is "submit"). The screen's p changes it
 	// for that approval only.
 	Send string `toml:"send"`

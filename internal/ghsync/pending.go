@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 )
 
-// The viewer's pending review (openspec/changes/review-others design-pending.md 2・3 章):
+// The viewer's pending review (openspec/changes/archive/2026-12-06-review-others design-pending.md 2・3 章):
 // found or made by pending_review, read again before each operation stacked on it, and its
 // body written by review_body. The id the store keeps is never used: what is stacked goes
 // to the pending review GitHub gives now. An approval to respond and an approval to review

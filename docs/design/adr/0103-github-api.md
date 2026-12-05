@@ -1,7 +1,7 @@
 # ADR 0103: GitHub には GraphQL だけで届き、差分は手元の git で作り、pending review は送り方で選んだときだけ使う
 
 - 状態: 採用
-- 日付: 2026-12-04 (2026-12-06 改訂: pending review を送り方で選べるようにした。[review-others の design-pending.md](../../../openspec/changes/review-others/design-pending.md)、#29)
+- 日付: 2026-12-04 (2026-12-06 改訂: pending review を送り方で選べるようにした。[review-others の design-pending.md](../../../openspec/changes/archive/2026-12-06-review-others/design-pending.md)、#29)
 - 関係: [コンテキストマップ](../context-map.md) の「GitHub 連携」、asagao の ADR 0012 と `internal/github`
 
 ## 背景

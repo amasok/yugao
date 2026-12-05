@@ -188,12 +188,12 @@ const (
 	FFFailed           FFReason = "failed"             // git failed
 	// FFNeedsConfirm: a setting of the repository's is needed for the connection, and no
 	// one confirmed it (fetching another person's pull request without the user,
-	// openspec/changes/review-others design-theirs.md 2 の 3).
+	// openspec/changes/archive/2026-12-06-review-others design-theirs.md 2 の 3).
 	FFNeedsConfirm FFReason = "needs_confirm"
 )
 
 // PRFetchRequest is another person's pull request to fetch into refs/yugao/pr/<Number>/
-// (openspec/changes/review-others design-theirs.md 2 章).
+// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 2 章).
 type PRFetchRequest struct {
 	Number  int
 	URL     string   // made by yugao from the registered owner/name

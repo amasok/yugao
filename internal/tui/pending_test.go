@@ -19,7 +19,7 @@ func writeOps(ws []fakegithub.Write) string {
 	return strings.Join(s, ",")
 }
 
-// The send mode on the screen to send the replies (openspec/changes/review-others
+// The send mode on the screen to send the replies (openspec/changes/archive/2026-12-06-review-others
 // design-pending.md 1・4 章): p stacks the replies on the pending review for this approval,
 // and the progress and the end say so.
 func TestSendPendingOnScreen(t *testing.T) {

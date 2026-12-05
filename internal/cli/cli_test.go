@@ -55,7 +55,7 @@ func TestBodyFlags(t *testing.T) {
 }
 
 // review start --pr is refused: the CLI runs in the sandbox, with no way to GitHub
-// (openspec/changes/review-others design-theirs.md 3.3). Nothing is opened.
+// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3). Nothing is opened.
 func TestReviewStartRefusesPR(t *testing.T) {
 	root := &cobra.Command{Use: "yugao"}
 	root.AddCommand(Commands(nil)...)

@@ -38,7 +38,7 @@ type RespondRemote interface {
 	Reply(ctx context.Context, o outbox.Op) outbox.Report
 	Resolve(ctx context.Context, o outbox.Op) outbox.Report
 	RequestReviews(ctx context.Context, o outbox.Op) outbox.Report
-	// EnsurePending finds or makes the viewer's pending review (openspec/changes/review-others
+	// EnsurePending finds or makes the viewer's pending review (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 2 章); ReviewBody puts a review body on it (3 章). Both read the
 	// pending review on GitHub first.
 	EnsurePending(ctx context.Context, o outbox.Op) outbox.Report

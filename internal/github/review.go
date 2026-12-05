@@ -153,7 +153,7 @@ type PRDetail struct {
 	LatestReviews    []LatestReview
 	ChecksState      string // the head's rollup state ("" when there are no checks)
 	Checks           []Check
-	// The values another person's pull request is reviewed with (openspec/changes/review-others
+	// The values another person's pull request is reviewed with (openspec/changes/archive/2026-12-06-review-others
 	// design-theirs.md 2 の 1). Title and Body are its author's: not trusted.
 	BaseRefOID        string
 	Author            *Author // nil: a deleted account
@@ -176,7 +176,7 @@ type PRReview struct {
 	Threads   []ReviewThread
 	Reviews   []Review
 	Comments  []IssueComment
-	// Pending is the viewer's pending review (nil: none; openspec/changes/review-others
+	// Pending is the viewer's pending review (nil: none; openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 2 章).
 	Pending *PendingReview
 	// Complete: everything was read (no bound was met).

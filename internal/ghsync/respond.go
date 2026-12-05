@@ -45,7 +45,7 @@ func (s *Sender) wroteNow() {
 }
 
 // respondOf is the payload a reply, a comment or a resolve is sent with: an approval to
-// respond's, or a reply or a resolve of an approval to review's (openspec/changes/review-others
+// respond's, or a reply or a resolve of an approval to review's (openspec/changes/archive/2026-12-06-review-others
 // design-review.md 4.3) as one (nil: neither).
 func respondOf(o outbox.Op) *outbox.RespondPayload {
 	switch {

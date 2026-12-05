@@ -9,7 +9,7 @@ import (
 
 // On another person's pull request, 返事あり is only the viewer's threads someone answered,
 // and 新しい push a viewer's thread made on another commit than the head
-// (openspec/changes/review-others design-review.md 4.1).
+// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1).
 func TestAwaitingOfTheirs(t *testing.T) {
 	theirs := Change{ID: "chg_1", Role: RoleTheirs}
 	mine := Change{ID: "chg_2", Role: RoleMine}

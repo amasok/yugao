@@ -51,7 +51,7 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	}
 	// The settings' reviewers are offered (not picked) on the confirmation screens
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
-	// The settings' send mode is the screen's at first (openspec/changes/review-others
+	// The settings' send mode is the screen's at first (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 1 章).
 	settings := []wire.Option{wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send)}
 	if place.Cross {

@@ -722,7 +722,7 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	name := termsafe.Visible(it.repo)
 	switch it.kind {
 	case itemOther:
-		// Another person's pull request (openspec/changes/review-others design-theirs.md
+		// Another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md
 		// 3.1): its open change is opened; else it is started once the user says y.
 		p := *it.pr
 		if id := c.theirsOf(it.repo, p.Number); id != "" {

@@ -212,7 +212,7 @@ const addPendingThreadReplyMutation = `mutation AddThreadReply($t: ID!, $b: Stri
 }`
 
 // AddThreadReply replies body to review thread id: at once, or, with reviewID (the viewer's
-// pending review, openspec/changes/review-others design-pending.md 3 章), added to that
+// pending review, openspec/changes/archive/2026-12-06-review-others design-pending.md 3 章), added to that
 // review and not seen by others until it is submitted.
 func (c *Client) AddThreadReply(ctx context.Context, threadID, body, reviewID string) (PostedComment, error) {
 	if !ValidNodeID(threadID) || body == "" || !ValidBody(body) || (reviewID != "" && !ValidNodeID(reviewID)) {

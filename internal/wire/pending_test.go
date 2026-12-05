@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Stacking the replies on the viewer's pending review (openspec/changes/review-others
+// Stacking the replies on the viewer's pending review (openspec/changes/archive/2026-12-06-review-others
 // design-pending.md, tasks 1.1〜1.10), through the fake GitHub.
 
 // preparePending opens the screen to respond and switches it to the pending review (the

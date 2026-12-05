@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 7 (openspec/changes/review-others design-pending.md 6 章) copies every outbox
+// Migration 7 (openspec/changes/archive/2026-12-06-review-others design-pending.md 6 章) copies every outbox
 // row as it is, lets ('respond_pr','pending_review') and ('respond_pr','review_body') in,
 // still refuses them elsewhere, and gives the replies on_pending 0.
 func TestMigration7KeepsOutboxAndReplies(t *testing.T) {

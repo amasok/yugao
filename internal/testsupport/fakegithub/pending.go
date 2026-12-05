@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The viewer's pending review (openspec/changes/review-others design-pending.md 2・3 章):
+// The viewer's pending review (openspec/changes/archive/2026-12-06-review-others design-pending.md 2・3 章):
 // PullRequestReview and PendingReview read it, AddPendingReview makes it (refused when
 // there is one already, as GitHub does: one per user and pull request), AddThreadReply with
 // its id adds a comment to it (ReviewState PENDING, seen by the viewer only), and

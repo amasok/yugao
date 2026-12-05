@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The review of another person's pull request (openspec/changes/review-others design-review.md
+// The review of another person's pull request (openspec/changes/archive/2026-12-06-review-others design-review.md
 // 3.2・3.3): made and submitted at once with its line comments, or a line comment added to
 // the viewer's pending review; and the read a line comment is looked for with before it is
 // sent (design.md 3.3). Only internal/ghsync calls the writing functions (archtest).

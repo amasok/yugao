@@ -44,4 +44,4 @@
 - [x] 4.3 `internal/tui`: 対応の画面の修正の差分 (`originalCommit` から、パスの一致で絞る)、一覧・概要・横断の画面 (`cross_view.go`) の「返事あり n」
 - [x] 4.4 `internal/app/cross.go`・`internal/store` の横断の読み取りに `theirs` の数
 - [x] 4.5 テスト: design-review.md 6 章の段 4 の分。文書: `docs/tui.md`、`docs/requirements.md` の未確認の項目を、本物で確かめた結果で直す
-- [ ] 4.6 archive (yugao-coder の 6)
+- [x] 4.6 archive (yugao-coder の 6)

@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The viewer's own threads on another person's pull request (openspec/changes/review-others
+// The viewer's own threads on another person's pull request (openspec/changes/archive/2026-12-06-review-others
 // design-review.md 4 章, tasks 4.1〜4.5): someone's answer marks them, the author's push
 // after them is shown as the diff of the thread's file since, and the user replies and
 // resolves them from the confirmation screen to review, only the threads GitHub says the

@@ -680,7 +680,7 @@ func clipReason(s string) string {
 }
 
 // NewRepoOthers is Others for one repository, github (owner/name), shown as name: the
-// repository screen's O (openspec/changes/review-others design-theirs.md 3.2), with the
+// repository screen's O (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.2), with the
 // same bounds and the same three ways of being asked. It registers nothing, reads no
 // store and syncs nothing.
 func NewRepoOthers(name, github string, others OthersPRs, clock Clock) *Cross {

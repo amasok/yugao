@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Sending the review of another person's pull request (openspec/changes/review-others
+// Sending the review of another person's pull request (openspec/changes/archive/2026-12-06-review-others
 // design-review.md, tasks 3.1〜3.9), through the fake GitHub: the agent drafts line comments,
 // only the user picks the kind and approves, and GitHub gets it once.
 

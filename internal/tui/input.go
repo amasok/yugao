@@ -24,7 +24,7 @@ const (
 	inDescription                  // the change's title and description (the confirmation screen's e)
 	inGHReply                      // the reply to a GitHub thread, sent only once the user approves it
 	// inLineDraft is a line comment of the review of another person's pull request, drafted
-	// on lines of the diff (W, openspec/changes/review-others design-review.md 1 章): sent only
+	// on lines of the diff (W, openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): sent only
 	// once the user approves the review.
 	inLineDraft
 )

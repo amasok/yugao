@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 8 (openspec/changes/review-others design-theirs.md 1.2) makes changes again with
+// Migration 8 (openspec/changes/archive/2026-12-06-review-others design-theirs.md 1.2) makes changes again with
 // the foreign keys off: every row of changes and of the tables that refer to it stays,
 // foreign_key_check is empty, the foreign keys are on again, the live head branch is still
 // unique among one's own changes, and an open theirs change is one per pull request.

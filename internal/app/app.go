@@ -67,7 +67,7 @@ type Tx interface {
 	InsertChange(c review.Change) error
 	Change(id string) (review.Change, error)
 	LiveChangeByHead(branch string) (review.Change, bool, error) // one's own only
-	// Other people's pull requests (openspec/changes/review-others design-theirs.md 1 章).
+	// Other people's pull requests (openspec/changes/archive/2026-12-06-review-others design-theirs.md 1 章).
 	LiveTheirs(number int) (review.Change, bool, error)
 	OpenTheirsCount() (int, error)
 	InsertTheirs(c review.Change) error // with its link's signature
@@ -210,7 +210,7 @@ type Query struct {
 	deps
 	verify LinkVerifier // checks the PR links' signatures (nil: a link is unverified when not signed)
 	// sendMode is the settings' [review] send, shown to the agents as pr.send_mode
-	// (openspec/changes/review-others design-pending.md 1 章).
+	// (openspec/changes/archive/2026-12-06-review-others design-pending.md 1 章).
 	sendMode string
 }
 
@@ -297,7 +297,7 @@ func resolveID(tx Tx, prefix, ref string, notFound error) (string, error) {
 func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
 	if n, ok := strings.CutPrefix(ref, "pr:"); ok {
 		// Another person's pull request by its number: its open change
-		// (openspec/changes/review-others design-theirs.md 3.3).
+		// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3).
 		num, err := strconv.Atoi(n)
 		if err != nil || !review.ValidPRNumber(num) || n != strconv.Itoa(num) {
 			return "", inputErr("change", review.ErrBadPRNumber)

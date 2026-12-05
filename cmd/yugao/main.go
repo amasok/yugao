@@ -100,7 +100,7 @@ func openServices(ctx context.Context) (*cli.Services, error) {
 }
 
 // sendModeSetting is the settings' [review] send for get_review's pr.send_mode
-// (openspec/changes/review-others design-pending.md 1 章). The agents' entry points only
+// (openspec/changes/archive/2026-12-06-review-others design-pending.md 1 章). The agents' entry points only
 // show it: settings that cannot be read are the default (submit), not an error.
 func sendModeSetting() wire.Option {
 	cfg, err := config.Load()

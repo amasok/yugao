@@ -79,7 +79,7 @@ type DraftReplyInput struct {
 	Thread string `json:"thread,omitempty" jsonschema:"GitHub のスレッド (origin: github)、ほかの人の PR では会話か行のローカルのスレッドの id。位置 (path・line) とは一緒に渡さない"`
 	Body   string `json:"body" jsonschema:"GitHub に送る文 (Markdown・65,000 バイトまで)。修正コミットへのリンクは yugao が足すので書かない。見えない部分 (リンクの参照の定義・HTML のコメント) や外の画像を入れない"`
 	// The place of a line comment of the review of another person's pull request
-	// (openspec/changes/review-others design-review.md 1 章): a local thread is made there.
+	// (openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): a local thread is made there.
 	Change    string `json:"change,omitempty" jsonschema:"位置を渡すときの変更の id (ほかの人の PR、role: theirs)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
 	Path      string `json:"path,omitempty" jsonschema:"ほかの人の PR の行のコメント: 差分のファイルのパス"`
 	Line      int    `json:"line,omitempty" jsonschema:"行のコメントの行 (範囲の最後)。差分の hunk の中の行だけ"`
@@ -245,7 +245,7 @@ func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReview
 	var err error
 	switch {
 	case in.PR != 0:
-		// Another person's pull request (openspec/changes/review-others design-theirs.md 3.3).
+		// Another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3).
 		if in.Head != "" || in.Base != "" || in.Title != "" || in.Body != "" {
 			return readmodel.ChangeResult{}, errPRAlone
 		}

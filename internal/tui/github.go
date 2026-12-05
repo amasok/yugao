@@ -372,7 +372,7 @@ func ghStateWord(th readmodel.Thread) string {
 		parts = append(parts, "解決")
 	case g.Awaiting && g.Theirs:
 		// Another person's pull request: someone answered the viewer's thread
-		// (openspec/changes/review-others design-review.md 4.1).
+		// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1).
 		parts = append(parts, "返事あり")
 	case g.Awaiting:
 		parts = append(parts, "返事がまだ")
@@ -435,7 +435,7 @@ func ghThreadLine(th readmodel.Thread, w int) string {
 func ghResponseWords(th readmodel.Thread) string {
 	var parts []string
 	if th.Stacked() != nil {
-		// openspec/changes/review-others design-pending.md 5 章.
+		// openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章.
 		parts = append(parts, "GitHub の下書きのレビューに積んだ (未提出)")
 	}
 	if th.Lost() != nil {

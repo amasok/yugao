@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Other people's pull requests in the repository's screen (openspec/changes/review-others
+// Other people's pull requests in the repository's screen (openspec/changes/archive/2026-12-06-review-others
 // design-theirs.md 3.1, 3.2): the list's O, starting one (fetched, never checked out),
 // and the overview's F.
 

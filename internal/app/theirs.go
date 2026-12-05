@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Another person's pull request reviewed here (openspec/changes/review-others
+// Another person's pull request reviewed here (openspec/changes/archive/2026-12-06-review-others
 // design-theirs.md): started from its number, fetched into refs/yugao/pr/<n>/ (never
 // checked out), and followed by the sync when its author pushes. Nothing is written to
 // GitHub in this stage.

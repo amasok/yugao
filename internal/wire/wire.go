@@ -92,7 +92,7 @@ func WithReviewers(names []string) Option {
 	return func(o *options) { o.reviewers = append([]string(nil), names...) }
 }
 
-// WithSendMode is the settings' [review] send (openspec/changes/review-others
+// WithSendMode is the settings' [review] send (openspec/changes/archive/2026-12-06-review-others
 // design-pending.md 1 章): how the screen to respond sends the replies at first, and what
 // get_review shows the agents as pr.send_mode.
 func WithSendMode(mode string) Option {

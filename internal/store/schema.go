@@ -247,7 +247,7 @@ ALTER TABLE outbox_v3 RENAME TO outbox;
 CREATE INDEX outbox_change ON outbox(change_id, state);
 CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;
 ALTER TABLE changes ADD COLUMN proposed_reviewers TEXT NOT NULL DEFAULT '[]';`,
-	// 7: the replies stacked on the pending review (openspec/changes/review-others
+	// 7: the replies stacked on the pending review (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 6 章): the outbox made again (as in 5) with ('respond_pr',
 	// 'pending_review') and ('respond_pr', 'review_body') in its CHECK, every row copied as it
 	// is; and a sent reply says whether it is on the viewer's pending review (1: stacked, not
@@ -289,7 +289,7 @@ ALTER TABLE outbox_v4 RENAME TO outbox;
 CREATE INDEX outbox_change ON outbox(change_id, state);
 CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;
 ALTER TABLE gh_replies ADD COLUMN on_pending INTEGER NOT NULL DEFAULT 0 CHECK (on_pending IN (0,1,2));`,
-	// 8: another person's pull request reviewed here (openspec/changes/review-others
+	// 8: another person's pull request reviewed here (openspec/changes/archive/2026-12-06-review-others
 	// design-theirs.md 1.2): changes made again with ('mine','theirs') in role's CHECK, every
 	// column and row copied as it is; a live head branch is unique among one's own changes,
 	// an open pull request among the theirs ones. threads, rounds, outbox, gh_replies and
@@ -326,7 +326,7 @@ ALTER TABLE changes_v2 RENAME TO changes;
 CREATE UNIQUE INDEX changes_live_head ON changes(head_branch) WHERE role = 'mine' AND state IN ('open','published');
 CREATE UNIQUE INDEX changes_live_pr ON changes(pr_number) WHERE role = 'theirs' AND state = 'open';
 ALTER TABLE pr_snapshots ADD COLUMN author TEXT NOT NULL DEFAULT '';`,
-	// 9: the review of another person's pull request (openspec/changes/review-others
+	// 9: the review of another person's pull request (openspec/changes/archive/2026-12-06-review-others
 	// design-review.md 3.4): the outbox made again (as in 7) with ('review_pr', its kinds) in
 	// its CHECK, every column and row copied as it is.
 	`CREATE TABLE outbox_v5 (

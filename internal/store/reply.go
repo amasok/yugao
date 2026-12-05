@@ -121,7 +121,7 @@ func (t *Tx) Reply(id string) (review.GHReply, bool, error) {
 // PostReply marks reply id of thread threadID sent (design.md 6.4): posted, with the body
 // that was sent and GitHub's comment. Only a draft of that thread is changed; it reports
 // whether one was. onPending: it was stacked on the viewer's pending review
-// (openspec/changes/review-others design-pending.md 5 章).
+// (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
 func (t *Tx) PostReply(id, threadID, body, nodeID, url string, onPending bool, now time.Time) (bool, error) {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET state = 'posted', body = ?, picked = 0, posted_node_id = ?,
   posted_url = ?, on_pending = ?, updated_at = ? WHERE id = ? AND thread_id = ? AND state = 'draft'`,

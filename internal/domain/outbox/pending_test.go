@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The approval stacked on the pending review (openspec/changes/review-others
+// The approval stacked on the pending review (openspec/changes/archive/2026-12-06-review-others
 // design-pending.md 2・3 章): the pending review after the push, the replies (pending),
 // the review body, the resolves, the request.
 func TestNewRespondApprovalPendingOrder(t *testing.T) {

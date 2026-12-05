@@ -36,7 +36,7 @@ type RespondPreview struct {
 	// Unshown counts the drafts and resolves left out for a thread GitHub does not have in
 	// this pull request (its node id was not read there).
 	Unshown int `json:"unshown,omitempty"`
-	// SendMode is how the approval sends the replies (openspec/changes/review-others
+	// SendMode is how the approval sends the replies (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 1 章): SendSubmit at once, SendPending stacked on the viewer's
 	// pending review. The settings' at first; the screen's p changes it.
 	SendMode string `json:"send_mode"`

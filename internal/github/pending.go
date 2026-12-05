@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// The viewer's pending review (openspec/changes/review-others design-pending.md 2・3 章):
+// The viewer's pending review (openspec/changes/archive/2026-12-06-review-others design-pending.md 2・3 章):
 // read with the pull request, read again before each operation stacked on it, made
 // without an event (it stays pending), and its body. Only internal/ghsync calls the
 // writing functions (archtest). What GitHub gives is not trusted: a pending review is the

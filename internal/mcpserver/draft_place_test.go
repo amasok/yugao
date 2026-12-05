@@ -7,7 +7,7 @@ import (
 
 // draft_reply with a place: refused on one's own change (only another person's pull request
 // takes a line draft), and a place with a thread is refused before anything is written
-// (openspec/changes/review-others design-review.md 1 章).
+// (openspec/changes/archive/2026-12-06-review-others design-review.md 1 章).
 func TestDraftReplyPlace(t *testing.T) {
 	f := newFixture(t, "claude", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)

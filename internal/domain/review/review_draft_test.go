@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/anchor"
 )
 
-// The drafts of the review of another person's pull request (openspec/changes/review-others
+// The drafts of the review of another person's pull request (openspec/changes/archive/2026-12-06-review-others
 // design-review.md 1 章).
 func TestLineDraftThreads(t *testing.T) {
 	theirs := Change{ID: "chg_t", Role: RoleTheirs, State: StateOpen, BaseOID: "b", HeadOID: "h"}

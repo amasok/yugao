@@ -32,7 +32,7 @@ const (
 const maxFixLines = 200
 
 // maxSinceBytes is how much of the diff since a thread of another person's pull request the
-// screen shows (openspec/changes/review-others design-review.md 4.2; F shows all of it).
+// screen shows (openspec/changes/archive/2026-12-06-review-others design-review.md 4.2; F shows all of it).
 const maxSinceBytes = 64 << 10
 
 // theirsThread reports whether th is a review thread of another person's pull request.
@@ -145,7 +145,7 @@ func (m *Model) markSeen(id string) tea.Cmd {
 func (m *Model) fixKey(th readmodel.Thread) string {
 	if theirsThread(th) {
 		// Another person's pull request: what changed in the thread's file since it was made
-		// (openspec/changes/review-others design-review.md 4.2).
+		// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.2).
 		if th.Anchor == nil || th.Anchor.CommitOID == "" || m.ov == nil {
 			return ""
 		}
@@ -426,7 +426,7 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 			}
 		}
 	} else if stacked != nil {
-		// Stacked on the pending review (openspec/changes/review-others design-pending.md 5 章).
+		// Stacked on the pending review (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
 		out = append(out, stDim.Render(cut("   GitHub の下書きのレビューに積んだ返信 (未提出。Submit は GitHub で。e で次の返信を書けます)", w-1)))
 		out = append(out, m.mdLines(stacked.Body, "   ", w-1, raw)...)
 	} else if lost := th.Lost(); lost != nil {

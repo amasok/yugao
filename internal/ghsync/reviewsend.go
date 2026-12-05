@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 )
 
-// The review of another person's pull request (openspec/changes/review-others design-review.md
+// The review of another person's pull request (openspec/changes/archive/2026-12-06-review-others design-review.md
 // 3 章): the look before each operation (the pull request, its head, the viewer's pending
 // review and the viewer's reviews or line comments, design.md 3.3), the review made and
 // submitted at once, and a line comment added to the pending review. What is sent is the
