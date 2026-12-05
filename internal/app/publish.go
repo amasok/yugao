@@ -47,7 +47,7 @@ type PublishGit interface {
 	// hooks and the git settings, design.md 7.5).
 	PushRuns(ctx context.Context, remote string) ([]outbox.PushRun, error)
 	// TaskFile is the .asana.json at the top of the work tree branch is checked out in
-	// (openspec/changes/asana-task-link design.md 2・3 章): outbox.ErrNoTaskFile when there
+	// (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 2・3 章): outbox.ErrNoTaskFile when there
 	// is none to read, an *outbox.TaskFileError when it is there and may not be read.
 	TaskFile(ctx context.Context, branch string) (outbox.TaskFile, error)
 }

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// `yugao status` in a folder that is not a repository (openspec/changes/status-json
+// `yugao status` in a folder that is not a repository (openspec/changes/archive/2026-12-05-status-json
 // design.md 2 章): a registration that is missing or unusable is a note and exit 0, and
 // nothing is written.
 

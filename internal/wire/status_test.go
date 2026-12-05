@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// The status, only read (openspec/changes/status-json design.md 2・3・8 章).
+// The status, only read (openspec/changes/archive/2026-12-05-status-jsondesign.md 2・3・8 章).
 
 func readStatus(t *testing.T, dir string) readmodel.Status {
 	t.Helper()

@@ -17,7 +17,7 @@ import (
 )
 
 // The .asana.json of the head's work tree, read as a file a sandbox can write
-// (openspec/changes/asana-task-link design.md 3 章).
+// (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 3 章).
 
 func taskRepo(t *testing.T) (*gitfixture.Repo, *Repo) {
 	t.Helper()

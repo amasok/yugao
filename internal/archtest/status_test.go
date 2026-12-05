@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// The status (openspec/changes/status-json design.md 6・6a 章): its building opens no
+// The status (openspec/changes/archive/2026-12-05-status-jsondesign.md 6・6a 章): its building opens no
 // store to write, makes no GitHub client and loads no approval key; the MCP server's
 // (RepoStatus) reads no registration.
 func TestStatusOnlyReads(t *testing.T) {

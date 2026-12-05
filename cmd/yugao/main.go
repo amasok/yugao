@@ -99,7 +99,7 @@ func openServices(ctx context.Context) (*cli.Services, error) {
 }
 
 // openStatus is the status of the current directory: nothing is opened to write, made or
-// migrated (openspec/changes/status-json design.md 1 章).
+// migrated (openspec/changes/archive/2026-12-05-status-jsondesign.md 1 章).
 func openStatus(ctx context.Context) (*app.Status, error) {
 	dir, err := os.Getwd()
 	if err != nil {

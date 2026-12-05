@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on `yugao status` (openspec/changes/status-json design.md 3・5 章): a store a
+// Attacks on `yugao status` (openspec/changes/archive/2026-12-05-status-jsondesign.md 3・5 章): a store a
 // sandbox swapped or filled with hostile content is read as the cross-repo view reads it,
 // and nothing is written.
 

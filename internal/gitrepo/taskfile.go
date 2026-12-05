@@ -13,7 +13,7 @@ import (
 )
 
 // TaskFile reads asagao's .asana.json at the top of the work tree branch is checked out in
-// (openspec/changes/asana-task-link design.md 2・3 章), as a file a sandboxed agent can
+// (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 2・3 章), as a file a sandboxed agent can
 // write: the work tree found and checked as the fast-forward finds it (BranchWorktree);
 // the file not a link, a plain file of the user's, at most outbox.MaxTaskFile, opened
 // without following a link or waiting on a FIFO and checked to be the file looked at. No

@@ -11,7 +11,7 @@ import (
 )
 
 // StatusOpener builds the status of where the command runs, opening nothing to write
-// (openspec/changes/status-json design.md 1・6 章).
+// (openspec/changes/archive/2026-12-05-status-jsondesign.md 1・6 章).
 type StatusOpener func(ctx context.Context) (*app.Status, error)
 
 // StatusCommand is `yugao status [--json]`: the state of the changes and their

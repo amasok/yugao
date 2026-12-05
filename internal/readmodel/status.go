@@ -3,7 +3,7 @@ package readmodel
 import "time"
 
 // The state of the changes and their operations, read only (`yugao status`, MCP
-// get_status; openspec/changes/status-json design.md 4 章). Its repositories and rows are
+// get_status; openspec/changes/archive/2026-12-05-status-jsondesign.md 4 章). Its repositories and rows are
 // the cross-repo view's CrossRepo and CrossRow; the keys and the sets of values are a
 // promise to other screens for as long as StatusSchemaVersion stays (status_test.go fixes
 // them).

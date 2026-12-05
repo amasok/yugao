@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Attacks on the Asana task's link (openspec/changes/asana-task-link design.md 3〜7 章).
+// Attacks on the Asana task's link (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 3〜7 章).
 
 // The body at the bound with the link is offered and sent whole; one byte more leaves the
 // link out with a note, and the description is never changed.

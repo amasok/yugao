@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-// The Asana task's link in a pull request's body (openspec/changes/asana-task-link
+// The Asana task's link in a pull request's body (openspec/changes/archive/2026-12-05-asana-task-link
 // design.md 1・3・4 章). The task is read from asagao's .asana.json at the top of the work
 // tree the head branch is checked out in: a file a sandboxed agent can write. Only the
 // digits of its task's gid are used, and the link is made of them here: no text of the

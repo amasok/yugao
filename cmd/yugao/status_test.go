@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// `yugao status` (openspec/changes/status-json design.md 1・4・5 章): read only, the JSON
+// `yugao status` (openspec/changes/archive/2026-12-05-status-jsondesign.md 1・4・5 章): read only, the JSON
 // of the promised shape, and short lines without --json.
 func TestStatusCommand(t *testing.T) {
 	r := gitfixture.New(t)

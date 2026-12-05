@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 )
 
-// The Asana task's link in the pull request's body (openspec/changes/asana-task-link
+// The Asana task's link in the pull request's body (openspec/changes/archive/2026-12-05-asana-task-link
 // design.md 7 章), end to end with the fake GitHub.
 
 const taskGID = "1203455468597469"

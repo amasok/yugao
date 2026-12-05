@@ -49,7 +49,7 @@ type PublishPreview struct {
 	MorePushRuns int             `json:"more_push_runs,omitempty"`
 	PushRunsOf   string          `json:"push_runs_digest"` // the digest of all of them (raw), for the approval
 
-	// The Asana task's link (openspec/changes/asana-task-link design.md 4〜6 章): the link
+	// The Asana task's link (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 4〜6 章): the link
 	// that may be put at the body's end (yugao made it of a gid), where it was read, the
 	// body with it, and TaskOff when it is left out to begin with (approving again an
 	// approval that had none). TaskNote says why there is no link ("" with no TaskLink: no

@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// The status's reading (openspec/changes/status-json design.md 2・3 章).
+// The status's reading (openspec/changes/archive/2026-12-05-status-jsondesign.md 2・3 章).
 
 func newStatusPeeker(repos map[string]readmodel.CrossRepo) *fakePeeker {
 	return &fakePeeker{repos: repos, fail: map[string]error{}, block: map[string]chan struct{}{}, calls: map[string]int{}}

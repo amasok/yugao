@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The Asana line of the confirmation screen and t (openspec/changes/asana-task-link
+// The Asana line of the confirmation screen and t (openspec/changes/archive/2026-12-05-asana-task-link
 // design.md 6 章).
 func TestPublishTaskLinkKey(t *testing.T) {
 	f := newPubFixture(t)

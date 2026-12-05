@@ -93,7 +93,7 @@ var ToolNames = []string{
 }
 
 // StatusInput is get_status's input: none. It takes no change, path or folder, so it
-// reads no repository but the server's (openspec/changes/status-json design.md 6a 章).
+// reads no repository but the server's (openspec/changes/archive/2026-12-05-status-jsondesign.md 6a 章).
 type StatusInput struct{}
 
 func (s *Server) addTools(srv *mcp.Server) {

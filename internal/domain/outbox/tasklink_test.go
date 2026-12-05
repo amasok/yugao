@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The Asana task's link (openspec/changes/asana-task-link design.md 3〜5 章).
+// The Asana task's link (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 3〜5 章).
 
 func TestTaskGID(t *testing.T) {
 	for _, tc := range []struct {

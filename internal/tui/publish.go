@@ -62,7 +62,7 @@ func (ps *pubState) taskLink() string {
 }
 
 // body is the body the approval sends: the description, with the task's link at its end
-// when it is left in (openspec/changes/asana-task-link design.md 4・6 章).
+// when it is left in (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 4・6 章).
 func (ps *pubState) body() string {
 	if ps.taskLink() != "" {
 		return ps.pv.BodyWithTask

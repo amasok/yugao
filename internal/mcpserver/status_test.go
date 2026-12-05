@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// get_status (openspec/changes/status-json design.md 6a 章): the shape of `yugao status
+// get_status (openspec/changes/archive/2026-12-05-status-jsondesign.md 6a 章): the shape of `yugao status
 // --json`, the server's repository only, read only and not counted as a write.
 func TestGetStatus(t *testing.T) {
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The status, only read (openspec/changes/status-json design.md 2・3・6 章): the stores are
+// The status, only read (openspec/changes/archive/2026-12-05-status-jsondesign.md 2・3・6 章): the stores are
 // opened as the cross-repo view's rows are (store.OpenReadOnly), never made, migrated or
 // mended. No GitHub client, no approval key, and no git but Locate's rev-parse.
 

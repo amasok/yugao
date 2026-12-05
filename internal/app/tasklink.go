@@ -10,7 +10,7 @@ import (
 )
 
 // taskLink is the Asana task's link that may be put at the end of change c's body
-// (openspec/changes/asana-task-link design.md 2〜4 章): read from the .asana.json of the
+// (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 2〜4 章): read from the .asana.json of the
 // work tree its head is checked out in, made of the gid alone. "" with a note says why
 // there is none; "" without one: nothing to show. where is the file, to show.
 func (p *Publish) taskLink(ctx context.Context, c review.Change) (link, note, where string) {

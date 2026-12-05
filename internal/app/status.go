@@ -9,7 +9,7 @@ import (
 )
 
 // Status reads the state of the changes and their operations, only to read (`yugao
-// status`, MCP get_status; openspec/changes/status-json design.md 2・3 章): the
+// status`, MCP get_status; openspec/changes/archive/2026-12-05-status-jsondesign.md 2・3 章): the
 // repository it runs in, or the folder's registered repositories. It writes nothing,
 // asks GitHub nothing and has no writer: every entry point gets the same.
 type Status struct {

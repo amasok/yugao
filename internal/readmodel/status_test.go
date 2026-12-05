@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The promise of `yugao status --json` (openspec/changes/status-json design.md 4 章): its
+// The promise of `yugao status --json` (openspec/changes/archive/2026-12-05-status-jsondesign.md 4 章): its
 // keys and the sets of its values, fixed here. A change of CrossRepo or CrossRow that makes
 // this fail breaks the promise: keep it, or raise StatusSchemaVersion and say so in
 // docs/cli.md.
