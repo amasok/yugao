@@ -8,6 +8,7 @@
 # 通すもの:
 #   - cmd/・internal/ の外のファイル、.go 以外のファイル
 #   - ブランチ名が fix- / fix/ で始まる (不具合の修正。設計は要らない)
+#   - ブランチ名が mut- で始まる (/mutation スキルの一時の worktree。わざと壊して、捨てる)
 #   - マージの途中 (MERGE_HEAD がある。ぶつかったところの解決)
 #   - main と比べて openspec/changes/**/APPROVED が足されている
 #     (コミット済み・未コミット・アーカイブ後の archive/ の下のどれでもよい)
@@ -46,7 +47,7 @@ case "$file" in
 esac
 
 branch=$(git -C "$top" branch --show-current 2>/dev/null)
-case "$branch" in fix-* | fix/*) exit 0 ;; esac
+case "$branch" in fix-* | fix/* | mut-*) exit 0 ;; esac
 
 gitdir=$(git -C "$top" rev-parse --git-dir 2>/dev/null)
 case "$gitdir" in /*) ;; *) gitdir="$top/$gitdir" ;; esac
@@ -54,7 +55,8 @@ case "$gitdir" in /*) ;; *) gitdir="$top/$gitdir" ;; esac
 
 approved=$(
 	{
-		git -C "$top" diff --name-only main -- openspec/changes 2>/dev/null
+		# 足したものだけを見る (main にあってこのブランチに無い APPROVED は、消したものとして出るので除く)。
+		git -C "$top" diff --name-only --diff-filter=ACMR main -- openspec/changes 2>/dev/null
 		git -C "$top" ls-files --others --exclude-standard -- openspec/changes 2>/dev/null
 	} | grep -E '(^|/)APPROVED$' | head -1
 )
@@ -68,7 +70,7 @@ for f in "$top"/openspec/changes/*/APPROVED; do
 	case "$branch" in "$change" | "$change"-*) exit 0 ;; esac
 done
 
-reason="openspec-guard: ブランチ ${branch:-(不明)} には、承認済みの設計 (openspec/changes/<変更>/APPROVED) がありません。機能の作業は、openspec で設計を書いてレビューし、ユーザーが確かめてリーダーが APPROVED を置いてから実装します。承認済みの変更を実装するなら、ブランチ名を <変更>-… (例: local-self-review-1-1) にしてください。不具合の修正なら、ブランチ名を fix-<Issue 番号> にしてください。止まった理由が分からなければ、リーダーに SendMessage で聞いてください。"
+reason="openspec-guard: ブランチ ${branch:-(不明)} には、承認済みの設計 (openspec/changes/<変更>/APPROVED) がありません。機能の作業は、openspec で設計を書いてレビューし、ユーザーが確かめてリーダーが APPROVED を置いてから実装します。承認済みの変更を実装するなら、ブランチ名を <変更>-… (例: local-self-review-1-1) にしてください。不具合の修正なら、ブランチ名を fix-<Issue 番号> にしてください。/mutation の一時の worktree なら、--detach ではなく -b mut-<元のブランチ> で作ってください。止まった理由が分からなければ、リーダーに SendMessage で聞いてください。"
 
 python3 -c 'import json,sys
 print(json.dumps({"hookSpecificOutput": {
