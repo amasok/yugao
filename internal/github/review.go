@@ -153,6 +153,17 @@ type PRDetail struct {
 	LatestReviews    []LatestReview
 	ChecksState      string // the head's rollup state ("" when there are no checks)
 	Checks           []Check
+	// The values another person's pull request is reviewed with (openspec/changes/review-others
+	// design-theirs.md 2 の 1). Title and Body are its author's: not trusted.
+	BaseRefOID        string
+	Author            *Author // nil: a deleted account
+	AuthorAssociation string
+	ViewerDidAuthor   bool
+	Title, Body       string
+	ChangedFiles      int
+	Additions         int
+	Deletions         int
+	Commits           int
 }
 
 // PRReview is what one reading of a pull request gave.
@@ -185,7 +196,9 @@ const pullRequestReviewQuery = `query PullRequestReview($owner: String!, $name: 
     owner { __typename }
     mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed
     pullRequest(number: $number) {
-      id number url state isDraft headRefName headRefOid baseRefName
+      id number url state isDraft headRefName headRefOid baseRefName baseRefOid
+      author { __typename login } authorAssociation viewerDidAuthor title body
+      changedFiles additions deletions commitCount: commits { totalCount }
       headRepository { nameWithOwner } baseRepository { nameWithOwner }
       reviewDecision mergeable mergeStateStatus
       reviewRequests(first: 50) { nodes { requestedReviewer { __typename ... on User { id login } ... on Team { id combinedSlug } } } }
@@ -230,15 +243,27 @@ type prPage struct {
 		SquashMergeAllowed bool `json:"squashMergeAllowed"`
 		RebaseMergeAllowed bool `json:"rebaseMergeAllowed"`
 		PR                 *struct {
-			ID          string `json:"id"`
-			Number      int    `json:"number"`
-			URL         string `json:"url"`
-			State       string `json:"state"`
-			IsDraft     bool   `json:"isDraft"`
-			HeadRefName string `json:"headRefName"`
-			HeadRefOID  string `json:"headRefOid"`
-			BaseRefName string `json:"baseRefName"`
-			HeadRepo    *struct {
+			ID          string  `json:"id"`
+			Number      int     `json:"number"`
+			URL         string  `json:"url"`
+			State       string  `json:"state"`
+			IsDraft     bool    `json:"isDraft"`
+			HeadRefName string  `json:"headRefName"`
+			HeadRefOID  string  `json:"headRefOid"`
+			BaseRefName string  `json:"baseRefName"`
+			BaseRefOID  string  `json:"baseRefOid"`
+			Author      *Author `json:"author"`
+			AuthorAssoc string  `json:"authorAssociation"`
+			ViewerDid   bool    `json:"viewerDidAuthor"`
+			Title       string  `json:"title"`
+			Body        string  `json:"body"`
+			Changed     int     `json:"changedFiles"`
+			Additions   int     `json:"additions"`
+			Deletions   int     `json:"deletions"`
+			CommitCount struct {
+				Total int `json:"totalCount"`
+			} `json:"commitCount"`
+			HeadRepo *struct {
 				NameWithOwner string `json:"nameWithOwner"`
 			} `json:"headRepository"`
 			BaseRepo *struct {
@@ -415,7 +440,13 @@ func (c *Client) readReview(ctx context.Context, owner, name string, number int)
 			}
 			out.PR = PRDetail{ID: pr.ID, Number: pr.Number, URL: pr.URL, State: pr.State, IsDraft: pr.IsDraft,
 				HeadRefName: pr.HeadRefName, HeadRefOID: pr.HeadRefOID, BaseRefName: pr.BaseRefName,
-				ReviewDecision: pr.ReviewDecision, Mergeable: pr.Mergeable, MergeStateStatus: pr.MergeStateStatus}
+				ReviewDecision: pr.ReviewDecision, Mergeable: pr.Mergeable, MergeStateStatus: pr.MergeStateStatus,
+				BaseRefOID: pr.BaseRefOID, AuthorAssociation: pr.AuthorAssoc, ViewerDidAuthor: pr.ViewerDid,
+				Title: pr.Title, Body: pr.Body, ChangedFiles: pr.Changed, Additions: pr.Additions, Deletions: pr.Deletions,
+				Commits: pr.CommitCount.Total}
+			if pr.Author != nil {
+				out.PR.Author = &Author{Typename: pr.Author.Typename, Login: pr.Author.Login}
+			}
 			if pr.HeadRepo != nil {
 				out.PR.HeadRepository = pr.HeadRepo.NameWithOwner
 			}

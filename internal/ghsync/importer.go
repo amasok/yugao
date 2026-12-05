@@ -147,7 +147,9 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 	switch {
 	case pr.ID != link.NodeID || pr.Number != link.Number:
 		return review.PRRead{}, &review.BranchChangedError{Why: "結んだ PR と違う PR です"}
-	case !strings.EqualFold(pr.HeadRepository, repo):
+	case !link.Theirs && !strings.EqualFold(pr.HeadRepository, repo):
+		// Another person's pull request may come from a fork: it is fetched from the base
+		// repository's refs/pull/<n>/head.
 		return review.PRRead{}, &review.BranchChangedError{Why: "head が " + clip(termsafe.Visible(pr.HeadRepository)) + " のブランチです"}
 	case !strings.EqualFold(pr.BaseRepository, repo):
 		return review.PRRead{}, &review.BranchChangedError{Why: "base が " + clip(termsafe.Visible(pr.BaseRepository)) + " です"}
@@ -184,6 +186,15 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 	s.Reviewers = reviewersOf(pr)
 	out.RequestedTeams = teamsOf(pr)
 	out.OwnerIsUser = got.OwnerType == "User"
+	if link.Theirs {
+		t, err := theirsOf(pr, got.Viewer.Login)
+		if err != nil {
+			return review.PRRead{}, err
+		}
+		out.Theirs = t
+		a := t.Author
+		s.Author = &a
+	}
 	if p := got.Pending; p != nil && github.ValidNodeID(p.ID) {
 		out.Pending = &review.PendingReview{NodeID: p.ID, CommitOID: p.CommitOID, Comments: min(p.Comments, 1_000_000),
 			HasBody: strings.TrimSpace(p.Body) != ""}
@@ -238,6 +249,85 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 		return out.Conversation[a].CreatedAt.Before(out.Conversation[b].CreatedAt)
 	})
 	return out, nil
+}
+
+// theirsOf checks what another person's pull request is reviewed with
+// (openspec/changes/review-others design-theirs.md 2 の 1): the base's oid, the author (a
+// login of its form, else none), the title (at most review.MaxPRTitle characters) and the
+// body (cut at review.MaxImportedBody), the counts. viewer is the viewer's login.
+func theirsOf(pr github.PRDetail, viewer string) (*review.TheirsRead, error) {
+	if !review.ValidOID(pr.BaseRefOID) {
+		return nil, errors.New("GitHub の PR の base が読めません")
+	}
+	t := &review.TheirsRead{BaseOID: pr.BaseRefOID, HeadRef: pr.HeadRefName, HeadRepo: clip(termsafe.Visible(pr.HeadRepository)),
+		ViewerDidAuthor: pr.ViewerDidAuthor, ChangedFiles: bound(pr.ChangedFiles), Additions: bound(pr.Additions),
+		Deletions: bound(pr.Deletions), Commits: bound(pr.Commits)}
+	if a := pr.Author; a != nil {
+		if review.ValidLogin(a.Login) {
+			t.Author.Login = a.Login
+		}
+		t.Author.Bot = a.Typename == "Bot"
+	}
+	t.Author.Insider = review.Insider(pr.AuthorAssociation)
+	// The viewer's own pull request is never another person's, whatever viewerDidAuthor
+	// says.
+	if t.Author.Login != "" && strings.EqualFold(t.Author.Login, viewer) {
+		t.ViewerDidAuthor = true
+	}
+	t.Title = clipRunes(strings.ToValidUTF8(pr.Title, "�"), review.MaxPRTitle)
+	body := strings.ToValidUTF8(pr.Body, "�")
+	if len(body) > review.MaxImportedBody {
+		cut := review.MaxImportedBody
+		for cut > 0 && !utf8.RuneStart(body[cut]) {
+			cut--
+		}
+		body, t.BodyTruncated = body[:cut], true
+	}
+	t.Body = body
+	return t, nil
+}
+
+// bound is a count GitHub gave, between 0 and a billion.
+func bound(n int) int { return min(max(n, 0), 1_000_000_000) }
+
+// ReadTheirs reads pull request number of owner/name to review it as another person's
+// (design-theirs.md 2 の 1): it must be of that repository, with values of their forms;
+// whether it is open and the viewer's is the caller's to check. The link it is read with
+// (no change yet) is made from what was read.
+func (i *Importer) ReadTheirs(ctx context.Context, owner, name string, number int) (review.PRRead, Rate, error) {
+	if !review.ValidPRNumber(number) {
+		return review.PRRead{}, Rate{}, review.ErrBadPRNumber
+	}
+	c, err := i.gh(ctx)
+	if err != nil {
+		return review.PRRead{}, Rate{}, err
+	}
+	readAt := i.Now()
+	got, err := c.PullRequestReview(ctx, owner, name, number)
+	i.saw(got.Date)
+	rate := Rate{Limit: got.Rate.Limit, Remaining: got.Rate.Remaining, ResetAt: got.Rate.ResetAt, Known: got.Rate.Known}
+	if err != nil {
+		return review.PRRead{}, rate, i.failed(err)
+	}
+	pr := got.PR
+	if !github.ValidNodeID(pr.ID) || pr.Number != number || !theirsRef(pr.HeadRefName) || !theirsRef(pr.BaseRefName) {
+		return review.PRRead{}, rate, errors.New("GitHub の PR が読めません")
+	}
+	link := review.PRLink{Owner: owner, Name: name, Number: number, NodeID: pr.ID, Head: pr.HeadRefName, Base: pr.BaseRefName,
+		ChangeID: "-", Theirs: true}
+	out, err := checkRead(got, link)
+	if err != nil {
+		return review.PRRead{}, rate, err
+	}
+	out.ReadAt = readAt
+	return out, rate, nil
+}
+
+// theirsRef: a branch's name kept for another person's pull request (shown, signed in the
+// link, the base's given to git after gitrepo checks it again): 1-255 bytes of valid UTF-8,
+// terminal-safe, no NUL, not starting with '-'.
+func theirsRef(s string) bool {
+	return s != "" && len(s) <= 255 && s[0] != '-' && utf8.ValidString(s) && termsafe.Safe(s) && !strings.ContainsAny(s, "\x00 \t\n")
 }
 
 // threadOf checks one review thread. A thread whose id is not of its form, or that has no

@@ -288,6 +288,8 @@ func (c *Change) Synced() bool { return c.CheckSyncable() == nil }
 // a valid link (sigOK false).
 func (c *Change) CheckLinkable(sigOK bool) error {
 	switch {
+	case c.IsTheirs():
+		return ErrTheirs // linked when it was started, and never again
 	case c.State == StateOpen:
 		return nil
 	case c.State == StatePublished && !sigOK:
@@ -345,6 +347,8 @@ type PRRead struct {
 	// screen shows it, and the sync tells the replies stacked on it, openspec/changes/review-others
 	// design-pending.md 2・5 章). Its contents are not copied.
 	Pending *PendingReview
+	// Theirs is what another person's pull request is reviewed with (nil for one's own).
+	Theirs *TheirsRead
 }
 
 // PendingReview is the viewer's pending review as a reading saw it.

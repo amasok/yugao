@@ -5,6 +5,8 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"strings"
 	"sync"
 )
 
@@ -99,4 +101,53 @@ func (v *LinkVerifier) VerifyLink(msg []byte, sig string) (bool, error) {
 		v.key = lk
 	}
 	return verifyMAC(v.key, msg, sig), nil
+}
+
+// theirsLink is the start and end of the message of another person's pull request's link
+// (review.PRLink.Message with Theirs: openspec/changes/review-others design-theirs.md 1.3).
+const (
+	theirsStart = "yugao-pr-link-v2\x00"
+	theirsEnd   = "\x00theirs"
+)
+
+// ErrNotTheirs is a message SignTheirs does not sign: not of another person's pull request.
+var ErrNotTheirs = errors.New("approvalkey: only the link of another person's pull request is signed here")
+
+// SignTheirs is msg's signature with the link key, for the link of another person's pull
+// request only (the MCP server starts their reviews too): a link of one's own pull request
+// (v1) is never signed here. With no key yet, nothing is signed (ErrNoKey): the key is made
+// in the TUI.
+func (v *LinkVerifier) SignTheirs(msg []byte) (string, error) {
+	if !isTheirs(msg) {
+		return "", ErrNotTheirs
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.key == nil {
+		key, err := v.k.load(false)
+		if err != nil {
+			return "", err
+		}
+		lk, err := linkKey(key)
+		zero(key)
+		if err != nil {
+			return "", err
+		}
+		v.key = lk
+	}
+	return mac(v.key, msg), nil
+}
+
+// SignTheirs is SignLink for the link of another person's pull request only (the TUI's:
+// it makes the key when there is none).
+func (k *Key) SignTheirs(msg []byte) (string, error) {
+	if !isTheirs(msg) {
+		return "", ErrNotTheirs
+	}
+	return k.SignLink(msg)
+}
+
+func isTheirs(msg []byte) bool {
+	s := string(msg)
+	return strings.HasPrefix(s, theirsStart) && strings.HasSuffix(s, theirsEnd) && len(s) > len(theirsStart)+len(theirsEnd)
 }

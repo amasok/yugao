@@ -9,6 +9,41 @@ import (
 	"time"
 )
 
+// The MCP server signs the link of another person's pull request only (v2 with theirs),
+// never one's own (v1), and makes no key (openspec/changes/review-others design.md 1.3).
+func TestSignTheirsOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	v := NewLinkVerifier(New(path))
+	theirs := []byte("yugao-pr-link-v2\x00octo/hello\x002\x00PR_2\x00theirs")
+	if _, err := v.SignTheirs(theirs); !errors.Is(err, ErrNoKey) {
+		t.Fatalf("no key: %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the verifier made a key")
+	}
+	k := New(path)
+	for _, msg := range []string{"yugao-pr-link-v1\x00octo/hello\x001", "yugao-pr-link-v2\x00octo/hello\x002", "yugao-pr-link-v2\x00\x00theirs", ""} {
+		if _, err := k.SignTheirs([]byte(msg)); !errors.Is(err, ErrNotTheirs) {
+			t.Errorf("key %q: %v", msg, err)
+		}
+	}
+	sig, err := k.SignTheirs(theirs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v = NewLinkVerifier(New(path))
+	if _, err := v.SignTheirs([]byte("yugao-pr-link-v1\x00octo/hello\x001")); !errors.Is(err, ErrNotTheirs) {
+		t.Errorf("v1 = %v", err)
+	}
+	got, err := v.SignTheirs(theirs)
+	if err != nil || got != sig {
+		t.Errorf("verifier's = %q, %v; key's %q", got, err, sig)
+	}
+	if ok, err := v.VerifyLink(theirs, sig); !ok || err != nil {
+		t.Errorf("verify = %v, %v", ok, err)
+	}
+}
+
 // The link's signature is made with a key derived from the approvals' key: it checks with
 // the verifier, it is not an approval's signature, and the verifier makes no key
 // (openspec/changes/archive/2026-12-04-review-response design.md 2.5).

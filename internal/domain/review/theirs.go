@@ -88,6 +88,7 @@ type TheirsRead struct {
 	Author          PRAuthor
 	ViewerDidAuthor bool
 	BaseOID         string
+	HeadRef         string // the head branch's name (shown only; never given to git)
 	HeadRepo        string // owner/name of the head's repository (a fork's)
 	Title           string // at most MaxPRTitle characters
 	Body            string // at most MaxImportedBody bytes
