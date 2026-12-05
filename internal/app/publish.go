@@ -34,6 +34,7 @@ type Remote interface {
 	// Now is GitHub's time now (first_sent_at).
 	Now() time.Time
 	RespondRemote
+	ReviewRemote
 	MergeRemote
 	ReviewerRemote
 	// RequestPublished asks the reviewers of o, the review request of an approval to
@@ -912,6 +913,9 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	if o.ApprovalKind == outbox.ApprovalMerge {
 		return p.sendMerge(ctx, o, c, m, res)
 	}
+	if o.ApprovalKind == outbox.ApprovalReview {
+		return p.sendReview(ctx, o, s, c, m, res)
+	}
 	if o.ApprovalKind != outbox.ApprovalPublish && o.ApprovalKind != "" {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の承認です"}, res)
 	}
@@ -1020,6 +1024,7 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 	through := false    // the whole approval to respond is done
 	merged := false     // the merge is done
 	hasRequest := false // the create's approval asks reviewers after it
+	reviewed := false   // the whole approval to review is done
 	err := p.store.Update(ctx, func(tx Tx) error {
 		cur, err := tx.Op(o.ID)
 		if err != nil {
@@ -1042,6 +1047,21 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 			}
 			if through, err = approvalDone(tx, cur.ApprovalID); err != nil {
 				return err
+			}
+		}
+		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalReview {
+			// What was sent is o's payload, whose signature was checked.
+			o.State, o.Result = cur.State, cur.Result
+			if err := p.recordReview(tx, o, true, now); err != nil {
+				return err
+			}
+			if reviewed, err = approvalDone(tx, cur.ApprovalID); err != nil {
+				return err
+			}
+			if reviewed {
+				if err := recordReviewed(tx, o, now); err != nil {
+					return err
+				}
 			}
 		}
 		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalMerge {
@@ -1077,6 +1097,11 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 		if merged {
 			_ = p.signer.Revoke(o.ApprovalID)
 			res.Merged = append(res.Merged, o.ChangeID)
+		}
+		if reviewed {
+			_ = p.signer.Revoke(o.ApprovalID)
+			res.Reviewed = append(res.Reviewed, o.ChangeID)
+			res.Stacked = res.Stacked || (o.Review != nil && o.Review.IsPending())
 		}
 		if o.Kind == outbox.KindCreatePR {
 			// The approval is through: none of it is to be sent again. Failing to note it

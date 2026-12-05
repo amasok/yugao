@@ -79,6 +79,9 @@ type PRState struct {
 	HiddenHTML  bool      `json:"hidden_html,omitempty"`
 	NewPush     int       `json:"new_push,omitempty"`
 	FetchNeeded bool      `json:"fetch_needed,omitempty"`
+	// Drafts is how many drafts to GitHub of the review of another person's pull request are
+	// not sent (the line comments and the body, openspec/changes/review-others design-review.md 5 章).
+	Drafts int `json:"drafts,omitempty"`
 	// The TUI's only (the agents get the fields of design.md 7.2).
 	IsDraft     bool         `json:"-"`
 	Mergeable   string       `json:"-"`

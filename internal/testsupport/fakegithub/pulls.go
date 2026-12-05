@@ -37,9 +37,10 @@ type Pulls struct {
 	seq                   int
 	rateLimit             int
 	rateRemaining         int
-	writes                []Write      // respond.go
-	locked                map[int]bool // respond.go
-	merges                []Merge      // merge.go
+	writes                []Write       // respond.go
+	reviewWrites          []ReviewWrite // reviewsend.go
+	locked                map[int]bool  // respond.go
+	merges                []Merge       // merge.go
 	// The reviewers' lookups and requests (respond.go, openspec/changes/archive/2026-12-05-request-reviewers).
 	users          map[string]Person // by login in lower case
 	teams          map[string]Person // by slug (without the organization) in lower case

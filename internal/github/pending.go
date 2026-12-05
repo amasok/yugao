@@ -73,6 +73,7 @@ type PendingRead struct {
 	State         string
 	Locked        bool
 	ViewerID      string
+	HeadOID       string // the pull request's head ("" when not of an oid's form)
 	Pending       *PendingReview
 	Submitted     []PostedComment // the viewer's, not pending, with their bodies
 	Date          time.Time
@@ -84,7 +85,7 @@ const MaxLookReviews = 50
 const pendingQuery = `query PendingReview($o: String!, $n: String!, $number: Int!, $k: Int!) {
   viewer { id login }
   rateLimit { limit remaining resetAt cost }
-  repository(owner: $o, name: $n) { pullRequest(number: $number) { id state locked
+  repository(owner: $o, name: $n) { pullRequest(number: $number) { id state locked headRefOid
     viewerPending: reviews(first: 1, states: [PENDING]) { nodes { ` + pendingReviewFields + ` } }
     reviews(last: $k) { nodes { id url body state submittedAt author { __typename login ... on User { id } } } } } }
 }`
@@ -108,6 +109,7 @@ func (c *Client) ReadPending(ctx context.Context, owner, name string, number int
 				ID      string `json:"id"`
 				State   string `json:"state"`
 				Locked  bool   `json:"locked"`
+				Head    string `json:"headRefOid"`
 				Pending *struct {
 					Nodes []*pendingNode `json:"nodes"`
 				} `json:"viewerPending"`
@@ -140,6 +142,9 @@ func (c *Client) ReadPending(ctx context.Context, owner, name string, number int
 	}
 	pr := d.Repo.PR
 	out.Found, out.PullRequestID, out.State, out.Locked = true, pr.ID, pr.State, pr.Locked
+	if oidForm.MatchString(pr.Head) {
+		out.HeadOID = pr.Head
+	}
 	out.Pending = c.pendingOf(pr.Pending.Nodes, out.ViewerID)
 	for _, n := range pr.Reviews.Nodes {
 		if n == nil || n.State == "PENDING" || !ValidNodeID(n.ID) || n.Author == nil || n.Author.Typename != "User" ||
@@ -147,7 +152,7 @@ func (c *Client) ReadPending(ctx context.Context, owner, name string, number int
 			continue
 		}
 		out.Submitted = append(out.Submitted, PostedComment{ID: n.ID, URL: n.URL, Body: c.clipBody(n.Body), AuthorID: n.Author.ID,
-			CreatedAt: n.SubmittedAt})
+			CreatedAt: n.SubmittedAt, State: n.State})
 	}
 	return out, nil
 }

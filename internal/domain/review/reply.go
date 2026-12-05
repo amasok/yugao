@@ -55,6 +55,9 @@ type GHSide struct {
 	// Lost is the thread's latest reply when it was stacked and the pending review is gone
 	// (OnPending GonePending): shown, not counted as an answer (it never reached).
 	Lost *GHReply
+	// Posted is a local line thread's draft sent to GitHub as a line comment of the review of
+	// another person's pull request (openspec/changes/review-others design-review.md 3.4).
+	Posted *GHReply
 }
 
 func isViewer(login, viewer string) bool { return viewer != "" && strings.EqualFold(login, viewer) }

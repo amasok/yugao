@@ -25,6 +25,7 @@ type PostedComment struct {
 	AuthorID  string // "" for an account that is not a User (or is gone)
 	CreatedAt time.Time
 	Date      time.Time // GitHub's time of the answer that made it
+	State     string    // a review's state (a review read by a look); "" for a comment
 }
 
 // Recent are the latest comments of a review thread or of a pull request's conversation,

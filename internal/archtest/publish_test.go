@@ -50,6 +50,11 @@ var selectorRules = []selectorRule{
 	// openspec/changes/archive/2026-12-04-review-response design.md 5.5, 6.6.
 	{pkg: "", names: []string{"ApproveMerge", "PrepareMerge"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves a merge (the user)"},
+	// openspec/changes/review-others design.md 0 章の 2, design-review.md 2・3 章.
+	{pkg: "internal/github", names: []string{"SubmitReview", "AddReviewThread", "AddPendingReview", "UpdateReviewBody"},
+		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
+	{pkg: "", names: []string{"ApproveReview", "PrepareReview"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI approves sending a review, and only the user picks its kind"},
 	{pkg: "", names: []string{"WithResponding"}, allowed: []string{"internal/wire", "internal/app"},
 		why: "the sender of replies is built for the TUI only"},
 	// openspec/changes/archive/2026-12-04-review-response design.md 9 章.

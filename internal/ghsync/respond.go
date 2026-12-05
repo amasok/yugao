@@ -113,7 +113,8 @@ func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
 	// has it now, never to an id the store keeps (design-pending.md 2 章).
 	reviewID := ""
 	if o.Kind == outbox.KindReply && p.Pending {
-		pr, rep := s.readPending(ctx, gh, p)
+		ref, _ := refOf(o)
+		pr, rep := s.readPending(ctx, gh, ref)
 		switch {
 		case rep != nil:
 			return *rep

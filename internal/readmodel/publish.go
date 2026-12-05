@@ -273,4 +273,8 @@ type SendResult struct {
 	Stacked bool `json:"stacked,omitempty"`
 	// Merged are the changes whose pull request a merge merged (or found merged).
 	Merged []string `json:"merged,omitempty"`
+	// Reviewed are the theirs changes whose approval to review was sent through (the TUI
+	// syncs them at once, openspec/changes/review-others design-review.md 3.4); Stacked
+	// tells when it was stacked on the pending review.
+	Reviewed []string `json:"reviewed,omitempty"`
 }

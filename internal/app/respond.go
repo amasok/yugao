@@ -735,8 +735,13 @@ func replyInFlight(tx Tx, r review.GHReply) (bool, error) {
 		return false, err
 	}
 	for _, o := range ops {
-		if o.Respond != nil && o.Respond.ReplyID == r.ID && outbox.InFlight(o) {
-			return true, nil
+		if !outbox.InFlight(o) {
+			continue
+		}
+		for _, id := range o.Drafts() {
+			if id == r.ID {
+				return true, nil
+			}
 		}
 	}
 	return false, nil

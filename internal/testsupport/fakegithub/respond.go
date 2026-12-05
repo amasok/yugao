@@ -191,6 +191,7 @@ func (p *Pulls) serveRespond(s *Server) {
 	s.funcs["ResolveThread"] = p.resolveThread
 	s.funcs["RequestReviews"] = p.requestReviews
 	p.servePending(s)
+	p.serveReviewSend(s)
 }
 
 // thread finds review thread id: its pull request's number and the thread.

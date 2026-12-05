@@ -150,7 +150,8 @@ func (p *Publish) verifiedOthers(all []outbox.Op, o outbox.Op) ([]outbox.Op, err
 	var out []outbox.Op
 	for _, x := range all {
 		if x.ID == o.ID || x.Target != o.Target || x.Marker == "" || x.State == outbox.Done ||
-			(x.Kind != outbox.KindReply && x.Kind != outbox.KindComment && x.Kind != outbox.KindReviewBody) {
+			(x.Kind != outbox.KindReply && x.Kind != outbox.KindComment && x.Kind != outbox.KindReviewBody &&
+				x.Kind != outbox.KindSubmitReview && x.Kind != outbox.KindReviewThread) {
 			continue
 		}
 		ok, err := p.signer.Verify(outbox.SignedMessage(x), x.Signature)
@@ -184,6 +185,12 @@ func (p *Publish) recordFound(ctx context.Context, found []outbox.FoundOp) error
 			}
 			x := f.Op
 			x.State, x.Result = cur.State, cur.Result
+			if x.ApprovalKind == outbox.ApprovalReview {
+				if err := p.recordReview(tx, x, false, now); err != nil {
+					return err
+				}
+				continue
+			}
 			if err := p.recordRespond(ctx, tx, x, false, now); err != nil {
 				return err
 			}

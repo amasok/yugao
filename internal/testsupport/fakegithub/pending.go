@@ -154,7 +154,7 @@ func (p *Pulls) pendingReview(q Query) answer {
 		reviews = reviews[len(reviews)-k:]
 	}
 	return p.data(map[string]any{"repository": map[string]any{"pullRequest": map[string]any{"id": pr.ID, "state": pr.State,
-		"locked": p.locked[n], "viewerPending": map[string]any{"nodes": p.pendingNodes(r)},
+		"locked": p.locked[n], "headRefOid": r.HeadOID, "viewerPending": map[string]any{"nodes": p.pendingNodes(r)},
 		"reviews": map[string]any{"nodes": nonNil(reviews)}}}})
 }
 
