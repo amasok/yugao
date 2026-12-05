@@ -45,6 +45,8 @@ type Recent struct {
 	// StarterID is the node id of the user who wrote a review thread's first comment (""
 	// for an account that is not a User, or for a pull request).
 	StarterID string
+	// StarterCommentID is the node id of that first comment ("" when not of its form).
+	StarterCommentID string
 }
 
 // MaxLook is how many of the latest comments a look reads (design.md 6.5).
@@ -55,7 +57,7 @@ const threadRecentQuery = `query ThreadRecent($id: ID!, $n: Int!) {
   node(id: $id) { __typename ... on PullRequestReviewThread {
     isResolved viewerCanReply
     pullRequest { id state locked }
-    starter: comments(first: 1) { nodes { author { __typename ... on User { id } } } }
+    starter: comments(first: 1) { nodes { id author { __typename ... on User { id } } } }
     comments(last: $n) { nodes { id url body createdAt author { __typename login ... on User { id } } } } } }
 }`
 
@@ -116,6 +118,7 @@ func (c *Client) ThreadComments(ctx context.Context, id string) (Recent, error) 
 			} `json:"comments"`
 			Starter *struct {
 				Nodes []struct {
+					ID     string  `json:"id"`
 					Author *Author `json:"author"`
 				} `json:"nodes"`
 			} `json:"starter"`
@@ -141,6 +144,9 @@ func (c *Client) ThreadComments(ctx context.Context, id string) (Recent, error) 
 	if s := d.Node.Starter; s != nil && len(s.Nodes) > 0 {
 		if a := s.Nodes[0].Author; a != nil && a.Typename == "User" && ValidNodeID(a.ID) {
 			out.StarterID = a.ID
+		}
+		if ValidNodeID(s.Nodes[0].ID) {
+			out.StarterCommentID = s.Nodes[0].ID
 		}
 	}
 	return out, nil

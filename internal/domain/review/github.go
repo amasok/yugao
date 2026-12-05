@@ -46,6 +46,38 @@ type GHThread struct {
 	// thread whose path was not one yugao uses (a control character, too long), the path as
 	// termsafe.Visible shows it. "" for a thread with a position and the conversation.
 	Path string
+	// FirstComment is the node id of the thread's first comment as the sync first read it
+	// ("" until read): kept as it is afterwards, so that a thread whose first comment was
+	// deleted on GitHub (and so starts now with a reply) is not taken for its replier's
+	// (StarterRecorded).
+	FirstComment string
+}
+
+// StarterRecorded reports whether firstID, the node id GitHub gives now as thread t's first
+// comment, is the one yugao knows as its start: the first comment the sync recorded for
+// it, or a line comment yugao itself sent to start a thread of the change (a reply posted
+// from one of its local threads). When it is neither — not recorded, or another — the
+// thread is not resolved: its first comment may have been deleted, so that a reply heads
+// it now. threads and replies are the change's.
+func StarterRecorded(t Thread, firstID string, threads []Thread, replies []GHReply) bool {
+	if firstID == "" || !t.IsGitHub() {
+		return false
+	}
+	if t.GH.FirstComment != "" {
+		return t.GH.FirstComment == firstID
+	}
+	local := map[string]bool{}
+	for _, x := range threads {
+		if x.ChangeID == t.ChangeID && !x.IsGitHub() {
+			local[x.ID] = true
+		}
+	}
+	for _, r := range replies {
+		if r.ChangeID == t.ChangeID && r.State == ReplyPosted && r.PostedNodeID == firstID && local[r.ThreadID] {
+			return true
+		}
+	}
+	return false
 }
 
 // BadPath reports whether a line thread has no position because GitHub's path or lines
@@ -373,8 +405,10 @@ type GHThreadRead struct {
 	CanResolve bool
 	// Starter is who wrote the thread's first comment on GitHub ("" when that comment was
 	// not kept: pending, or not of its form).
-	Starter  actor.Actor
-	Comments []GHCommentRead
+	Starter actor.Actor
+	// FirstCommentID is the node id of that first comment ("" when it was not kept).
+	FirstCommentID string
+	Comments       []GHCommentRead
 }
 
 // StartedBy reports whether viewer started the thread on GitHub (its first comment is

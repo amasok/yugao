@@ -367,6 +367,16 @@ DROP TABLE outbox;
 ALTER TABLE outbox_v5 RENAME TO outbox;
 CREATE INDEX outbox_change ON outbox(change_id, state);
 CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;`,
+	// 10: a GitHub review thread's first comment as first read (review.StarterRecorded): a
+	// thread whose first comment is another on GitHub now (the first deleted, so that a reply
+	// heads it) is not resolved. Filled from the oldest GitHub comment the store has of each
+	// review thread; the sync fills the others and never writes it again.
+	`ALTER TABLE threads ADD COLUMN gh_first_comment TEXT;
+UPDATE threads SET gh_first_comment = (
+  SELECT c.gh_node_id FROM comments c
+  WHERE c.thread_id = threads.id AND c.origin = 'github' AND c.gh_node_id IS NOT NULL AND c.gh_node_id <> ''
+  ORDER BY c.created_at, c.rowid LIMIT 1)
+WHERE origin = 'github' AND gh_subject IN ('line','file');`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

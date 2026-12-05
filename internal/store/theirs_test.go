@@ -55,7 +55,7 @@ func TestMigration8KeepsTheRowsAndTheForeignKeys(t *testing.T) {
 	snap := rowsOf(t, s.db, `SELECT * FROM pr_snapshots`)
 	s.Close()
 
-	migrations = all
+	migrations = all[:9] // up to 9: 10 adds a column to threads
 	s, err = Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)

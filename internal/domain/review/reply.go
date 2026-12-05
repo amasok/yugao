@@ -231,6 +231,9 @@ var (
 	ErrCannotResolve   = errors.New("このスレッドは GitHub で解決できません")
 	// ErrNotStarter: the one who started a thread reads the answer and resolves it.
 	ErrNotStarter = errors.New("解決はスレッドを立てた人が行います")
+	// ErrStarterUnknown: GitHub's first comment of the thread is not the one yugao recorded
+	// as its start (deleted, say, so that a reply heads it now): not resolved.
+	ErrStarterUnknown = errors.New("スレッドの最初のコメントが、前に読んだときと違うか記録がないため、解決しません")
 )
 
 // ValidateReplyBody checks a reply's body: 1 to 65,000 bytes of valid UTF-8, not only

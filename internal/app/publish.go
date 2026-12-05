@@ -131,13 +131,37 @@ type Publish struct {
 	sendMode string
 }
 
-// keepMine remembers the threads read started by the viewer, for change id.
-func (p *Publish) keepMine(id string, read review.PRRead) {
+// keepMine remembers the threads read started by the viewer, for change id: GitHub's first
+// comment of each is the viewer's, and it is the one the store recorded as the thread's
+// start (review.StarterRecorded).
+func (p *Publish) keepMine(ctx context.Context, id string, read review.PRRead) error {
 	set := map[string]bool{}
-	for _, t := range read.Threads {
-		if t.NodeID != "" && t.StartedBy(read.Snapshot.ViewerLogin) {
-			set[t.NodeID] = true
+	err := p.store.View(ctx, func(tx Tx) error {
+		ths, err := tx.Threads(id)
+		if err != nil {
+			return err
 		}
+		replies, err := tx.RepliesOfChange(id)
+		if err != nil {
+			return err
+		}
+		byNode := map[string]review.Thread{}
+		for _, th := range ths {
+			if th.IsGitHub() && th.GH.NodeID != "" {
+				byNode[th.GH.NodeID] = th
+			}
+		}
+		for _, t := range read.Threads {
+			th, ok := byNode[t.NodeID]
+			if ok && t.NodeID != "" && t.StartedBy(read.Snapshot.ViewerLogin) &&
+				review.StarterRecorded(th, t.FirstCommentID, ths, replies) {
+				set[t.NodeID] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	p.mineMu.Lock()
 	defer p.mineMu.Unlock()
@@ -145,6 +169,7 @@ func (p *Publish) keepMine(id string, read review.PRRead) {
 		p.mine = map[string]map[string]bool{}
 	}
 	p.mine[id] = set
+	return nil
 }
 
 // isMine reports whether the screen to respond of change id read thread nodeID as the

@@ -233,7 +233,7 @@ func (p *Pulls) threadRecent(q Query) answer {
 	if len(t.Comments) > 0 {
 		first := p.recent(t.Comments[:1])
 		if m, ok := first[0].(map[string]any); ok {
-			starter = append(starter, map[string]any{"author": m["author"]})
+			starter = append(starter, map[string]any{"id": m["id"], "author": m["author"]})
 		}
 	}
 	return p.data(map[string]any{"node": map[string]any{"__typename": "PullRequestReviewThread",

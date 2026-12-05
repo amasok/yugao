@@ -28,7 +28,8 @@ func ghThreadArgs(th review.Thread) []any {
 		subject = string(th.GH.Subject)
 	}
 	return []any{path, side, start, line, commit, curPath, curStart, curLine, th.Outdated, nodeID, subject,
-		th.GH.OutdatedLocal, th.GH.CanReply, th.GH.CanResolve, th.GH.Gone, th.GH.Awaiting, nullTime(th.GH.LocalAt)}
+		th.GH.OutdatedLocal, th.GH.CanReply, th.GH.CanResolve, th.GH.Gone, th.GH.Awaiting, nullTime(th.GH.LocalAt),
+		nullStr(th.GH.FirstComment)}
 }
 
 // InsertGHThread adds th as a GitHub thread (origin github).
@@ -37,21 +38,21 @@ func (t *Tx) InsertGHThread(th review.Thread) error {
 		ghThreadArgs(th)...)
 	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at, origin,
   path, side, start_line, line, commit_oid, cur_path, cur_start_line, cur_line, outdated, gh_node_id, gh_subject,
-  gh_outdated_local, gh_can_reply, gh_can_resolve, gh_gone, gh_awaiting, gh_local_at)
-  VALUES (?,?,?,?,?,?,'github',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, args...)
+  gh_outdated_local, gh_can_reply, gh_can_resolve, gh_gone, gh_awaiting, gh_local_at, gh_first_comment)
+  VALUES (?,?,?,?,?,?,'github',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, args...)
 	return err
 }
 
 // UpdateGHThread writes what the sync copies of a GitHub thread: its state, its original
 // and current positions, outdated and the columns of GitHub. A local thread is not
-// touched (review.ErrNotFound).
+// touched (review.ErrNotFound). The first comment, once recorded, is never written again.
 func (t *Tx) UpdateGHThread(th review.Thread) error {
 	args := append([]any{string(th.State), fmtTime(th.UpdatedAt)}, ghThreadArgs(th)...)
 	args = append(args, th.ID)
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE threads SET state = ?, updated_at = ?,
   path = ?, side = ?, start_line = ?, line = ?, commit_oid = ?, cur_path = ?, cur_start_line = ?, cur_line = ?, outdated = ?,
   gh_node_id = ?, gh_subject = ?, gh_outdated_local = ?, gh_can_reply = ?, gh_can_resolve = ?, gh_gone = ?, gh_awaiting = ?,
-  gh_local_at = ?
+  gh_local_at = ?, gh_first_comment = COALESCE(gh_first_comment, ?)
   WHERE id = ? AND origin = 'github'`, args...)
 	return affectedOne(res, err)
 }

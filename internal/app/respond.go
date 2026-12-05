@@ -184,7 +184,9 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if err != nil {
 		return out, err
 	}
-	p.keepMine(id, read)
+	if err := p.keepMine(ctx, id, read); err != nil {
+		return out, err
+	}
 	if c, m, s, err = p.load(ctx, id); err != nil {
 		return out, err
 	}
@@ -387,7 +389,12 @@ func (p *Publish) respondItems(ctx context.Context, c review.Change, link review
 			}
 			// Resolved only when the viewer started the thread, as GitHub's reading says (the
 			// store's choice may have been written by another process, design.md 5.3).
-			mine := !conv && gt.StartedBy(read.Snapshot.ViewerLogin)
+			// And only when that first comment is the one the store recorded as the thread's
+			// start (review.StarterRecorded): else it is not the viewer's for the approval
+			// either.
+			started := !conv && gt.StartedBy(read.Snapshot.ViewerLogin)
+			recorded := !conv && review.StarterRecorded(th, gt.FirstCommentID, v.threads, replies)
+			mine := started && recorded
 			item := readmodel.RespondItem{ThreadID: th.ID, NodeID: gt.NodeID, Label: threadLabel(th, first),
 				CanResolve: !conv && gt.CanResolve && !gt.Resolved && mine, Mine: mine}
 			if picked {
@@ -422,8 +429,10 @@ func (p *Publish) respondItems(ctx context.Context, c review.Change, link review
 			case item.CanSend:
 			case conv:
 				item.Why = "会話は解決できません"
-			case !mine:
+			case !started:
 				item.Why = review.ErrNotStarter.Error()
+			case !recorded:
+				item.Why = review.ErrStarterUnknown.Error()
 			default:
 				item.Why = "GitHub でこのスレッドを解決できません"
 			}

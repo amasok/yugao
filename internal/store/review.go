@@ -324,24 +324,24 @@ const threadCols = `id, change_id, state, path, side, start_line, line, commit_o
 // threadSelect is threadCols with the columns of a GitHub thread (written only by the
 // sync, githubThreadCols).
 const threadSelect = threadCols + `, origin, gh_node_id, gh_subject, gh_outdated_local, gh_can_reply, gh_can_resolve,
-  gh_gone, gh_awaiting, gh_local_at, resolve_on_send, hold`
+  gh_gone, gh_awaiting, gh_local_at, resolve_on_send, hold, gh_first_comment`
 
 func scanThread(sc interface{ Scan(...any) error }) (review.Thread, error) {
 	var th review.Thread
-	var path, side, commit, base, curPath, origin, nodeID, subject, localAt sql.NullString
+	var path, side, commit, base, curPath, origin, nodeID, subject, localAt, first sql.NullString
 	var start, line, curStart, curLine sql.NullInt64
 	var state, by, created, updated, hold string
 	err := sc.Scan(&th.ID, &th.ChangeID, &state, &path, &side, &start, &line, &commit, &base,
 		&curPath, &curStart, &curLine, &th.Outdated, &by, &created, &updated,
 		&origin, &nodeID, &subject, &th.GH.OutdatedLocal, &th.GH.CanReply, &th.GH.CanResolve, &th.GH.Gone, &th.GH.Awaiting, &localAt,
-		&th.ResolveOnSend, &hold)
+		&th.ResolveOnSend, &hold, &first)
 	if err != nil {
 		return th, err
 	}
 	th.State, th.CreatedBy, th.Hold = review.ThreadState(state), actor.Actor(by), review.Hold(hold)
 	th.BaseOID = base.String
 	th.Origin = review.Origin(origin.String)
-	th.GH.NodeID, th.GH.Subject = nodeID.String, review.GHSubject(subject.String)
+	th.GH.NodeID, th.GH.Subject, th.GH.FirstComment = nodeID.String, review.GHSubject(subject.String), first.String
 	if localAt.Valid {
 		th.GH.LocalAt = parseTime(localAt.String)
 	}

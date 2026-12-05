@@ -90,7 +90,8 @@ func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
 	}
 	s.saw(got.Date)
 	out := outbox.Seen{Found: got.Found, PullRequestID: got.PullRequestID, Open: got.State == "OPEN" && !got.Locked,
-		CanReply: got.CanReply && !got.Locked, Resolved: got.Resolved, At: got.Date, StarterID: got.StarterID}
+		CanReply: got.CanReply && !got.Locked, Resolved: got.Resolved, At: got.Date, StarterID: got.StarterID,
+		StarterCommentID: got.StarterCommentID}
 	for _, c := range got.Comments {
 		out.Comments = append(out.Comments, outbox.Posted{NodeID: c.ID, URL: review.CheckCommentURL(c.URL, p.Owner, p.Name, p.Number),
 			AuthorID: c.AuthorID, Body: c.Body, CreatedAt: c.CreatedAt})

@@ -271,7 +271,12 @@ func (p *Publish) reviewThreadItems(ctx context.Context, c review.Change, read r
 			// is sent goes to that node, whatever the store says of it.
 			shown := th
 			shown.Anchor, shown.GH.Path, shown.GH.Subject = gt.Anchor, gt.Path, gt.Subject
-			mine := gt.StartedBy(viewer)
+			// The viewer's: GitHub's first comment is the viewer's, and it is the one the store
+			// recorded as the thread's start (else it may be a reply heading the thread now
+			// that its first comment was deleted).
+			started := gt.StartedBy(viewer)
+			recorded := review.StarterRecorded(th, gt.FirstCommentID, v.threads, replies)
+			mine := started && recorded
 			item := readmodel.RespondItem{ThreadID: th.ID, NodeID: gt.NodeID, Label: threadLabel(shown, review.LoginOf(gt.Starter)),
 				CanResolve: gt.CanResolve && !gt.Resolved && mine, Mine: mine}
 			if picked {
@@ -307,8 +312,10 @@ func (p *Publish) reviewThreadItems(ctx context.Context, c review.Change, read r
 			item.CanSend = item.CanResolve
 			switch {
 			case item.CanSend:
-			case !mine:
+			case !started:
 				item.Why = review.ErrNotStarter.Error()
+			case !recorded:
+				item.Why = review.ErrStarterUnknown.Error()
 			case gt.Resolved:
 				item.Why = "GitHub で解決済みです"
 			default:
@@ -750,6 +757,17 @@ func (p *Publish) sendReviewThread(ctx context.Context, o outbox.Op, s opsState,
 	case !reply && (seen.StarterID == "" || seen.StarterID != o.Viewer.ID):
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: review.ErrNotStarter.Error()}, res)
 	}
+	if !reply {
+		// The first comment GitHub has now must be the one recorded as the thread's start:
+		// one deleted leaves a reply (the viewer's, say) heading another's thread.
+		ok, err := p.starterRecorded(ctx, c, o.Target, seen.StarterCommentID)
+		if err != nil {
+			return false, "", err
+		}
+		if !ok {
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: review.ErrStarterUnknown.Error()}, res)
+		}
+	}
 	cur, msg, err := p.reviewNow(ctx, o, c, m)
 	if err != nil {
 		return false, "", err
@@ -783,6 +801,30 @@ func (p *Publish) sendReviewThread(ctx context.Context, o outbox.Op, s opsState,
 		r = p.remote.Resolve(ctx, o)
 	}
 	return p.finish(ctx, o, r, res)
+}
+
+// starterRecorded reports whether firstID, the first comment GitHub has now of the store's
+// thread threadID of change c, is the one the store knows as its start
+// (review.StarterRecorded).
+func (p *Publish) starterRecorded(ctx context.Context, c review.Change, threadID, firstID string) (bool, error) {
+	ok := false
+	err := p.store.View(ctx, func(tx Tx) error {
+		th, err := tx.Thread(threadID)
+		if err != nil || th.ChangeID != c.ID {
+			return ignoreNotFound(err)
+		}
+		threads, err := tx.Threads(c.ID)
+		if err != nil {
+			return err
+		}
+		replies, err := tx.RepliesOfChange(c.ID)
+		if err != nil {
+			return err
+		}
+		ok = review.StarterRecorded(th, firstID, threads, replies)
+		return nil
+	})
+	return ok, err
 }
 
 // reviewNow is o's payload with what is there now in place of what may change: the link,

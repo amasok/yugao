@@ -643,6 +643,10 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 		th.Anchor, th.Outdated = t.Anchor, t.Outdated
 		th.GH.NodeID, th.GH.Subject, th.GH.Path = t.NodeID, t.Subject, t.Path
 		th.GH.CanReply, th.GH.CanResolve, th.GH.Gone = t.CanReply, t.CanResolve, false
+		if th.GH.FirstComment == "" {
+			// The first comment as first read, kept afterwards (review.StarterRecorded).
+			th.GH.FirstComment = t.FirstCommentID
+		}
 		p := pos[t.NodeID]
 		if !p.keep || !exists {
 			th.Current, th.GH.OutdatedLocal = p.cur, p.changed

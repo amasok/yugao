@@ -356,7 +356,7 @@ func threadOf(th github.ReviewThread, link review.PRLink) (review.GHThreadRead, 
 		if i == 0 {
 			// Who started the thread: GitHub's first comment, only when it was kept (else
 			// nobody, and the viewer may not resolve it, design.md 5.3).
-			t.Starter = cm.Author
+			t.Starter, t.FirstCommentID = cm.Author, cm.NodeID
 		}
 		if seen[cm.NodeID] {
 			dropped++
