@@ -12,4 +12,4 @@
 
 ## 2. テストと文書
 - [ ] 2.1 テスト: design.md 8 章
-- [ ] 2.2 文書: `docs/mcp.md` (道具 13 個と `get_status`)、`docs/cli.md` に `yugao status` と JSON のキーの一覧と約束 (design.md 4 章) と、外の画面でのエスケープの注意。CLAUDE.md の `internal/cli`・`internal/mcpserver` の行 (道具 13 個)
+- [ ] 2.2 文書: `docs/mcp.md` (道具 13 個と `get_status`、6a 章の CLI との関係の前提)、`docs/cli.md` に `yugao status` と JSON のキーの一覧と約束 (design.md 4 章) と、外の画面でのエスケープの注意。CLAUDE.md の `internal/cli`・`internal/mcpserver` の行 (道具 13 個)

@@ -125,10 +125,12 @@ web   版が違います (古い yugao のデータ)。yugao で開くと移せ�
 - 名前は `get_status`。引数は持たない (`change`・パス・フォルダを受け取らない)。道具は 13 個になり、spec `agent-interface` の「MCP の道具の一覧」を書き換える。
 - **範囲はその MCP サーバーが受け持つリポジトリだけ**: `yugao mcp` を起動したリポジトリの共通ディレクトリについて、`repo` のときの読み方 (3 章) をそのまま使う。`mode` は常に `repo`。起動した場所がリポジトリでないフォルダのときは、今までどおり MCP サーバーそのものが動かない (横断の口にしない)。`folders.toml` を読まず、`workspace` を使わない。sandbox のエージェントに、横断で登録したほかのリポジトリの名前・変更・状態を渡さないため。
 - 返すのは CLI の `yugao status --json` と同じ型 (`readmodel.Status`、`schema_version` つき) を termsafe の JSON で。今の MCP の道具と同じく 512 KiB の上限の中 (1 つのリポジトリは 50 行までなので、ふつうは数 KiB)。
+- MCP サーバーは起動するときに今までどおり store を開いて移す (`wire.Open`) ので、`get_status` のときの store はいつも今の版で、`status` は `ok` か `unreadable` だけになる (`nodata`・`older`・`newer` は CLI でだけ起こる)。
 - 何も書かない: 書き込みの回数の上限 (1 時間に 600 回) に数えない。書き手 (`agent:mcp:<名前>`) を使う場所がない。GitHub に問い合わせない (`sync` を含まない名前で、spec の「`sync` を含むのは `sync_reviews` だけ」も守る)。
 - store は、MCP サーバーがほかの道具のために開いている書き込みの接続ではなく、CLI と同じ読むだけの開き方 (`OpenReadOnly`) で開く。CLI と MCP で出力を同じにするため (spec「MCP と CLI の出力の形をそろえる」)。
 - 組み立て: `internal/mcpserver` は `app.Status` だけを受け取り、`wire` が MCP サーバーのリポジトリの共通ディレクトリで `repo` の `Status` を作って渡す (`wire.OpenStatus` に「リポジトリだけ」の作り方を足す。`mcpserver` には `workspace`・`Folders` を渡さない)。archtest で、`mcpserver` の組み立てが `workspace` を使わないことを確かめる。
 - エージェントへの案内 (`next_action`) は持たない。`get_review` の `next_action` は今のまま。
+- **CLI との関係 (前提)**: CLI の `yugao status` は、リポジトリでないフォルダでは `folders.toml` に登録したリポジトリを読む (2 章)。エージェントが親のフォルダに移って CLI を動かせば、ほかのリポジトリを読めるように見えるが、CLI は呼んだプロセスの権限で、そのプロセスがもう読めるファイル (`$XDG_CONFIG_HOME/yugao/folders.toml` と各リポジトリの `.git/yugao/yugao.db`) を読むだけで、新しく見えるようになるものはない。sandbox からそれらが見えなければ、CLI も読めない。だから、ほかのリポジトリをエージェントから隠すのは sandbox の役目 (どのフォルダと設定を見せるか) とし、MCP の `get_status` がほかのリポジトリを読まないのは、sandbox の外で動く MCP サーバー (ホストの権限で動かすことがある) から渡さないための守りと位置づける。`docs/mcp.md` と `docs/cli.md` にこの前提を書く。
 
 ## 7. 中身を信用しない
 
@@ -147,7 +149,7 @@ web   版が違います (古い yugao のデータ)。yugao で開くと移せ�
 - `totals` の数え方 (`needs_you` が `user`・`held`・`failed` の和、`changes` が `more` を含まない)。
 - 約束の固定: 4 章のキーの集合と値の集合の表のテスト。
 - 書き手を持たない: `status` の組み立てに `actor` の値が渡らない (archtest か、型で)。
-- MCP (`get_status`): `tools/list` が 13 個で、`get_status` の結果が同じリポジトリでの `yugao status --json` とキーも値も同じ (`read_at` を除く)。`folders.toml` にほかのリポジトリを登録した状態でも、結果は MCP サーバーのリポジトリだけで、ほかのリポジトリの名前が出力のどこにも出ない。store のないリポジトリで呼んでも `.git/yugao` を作らない・書き込みの回数に数えない・偽の GitHub に何も届かない。
+- MCP (`get_status`): `tools/list` が 13 個で、`get_status` の結果が同じリポジトリでの `yugao status --json` とキーも値も同じ (`read_at` を除く)。`folders.toml` にほかのリポジトリを登録した状態でも、結果は MCP サーバーのリポジトリだけで、ほかのリポジトリの名前が出力のどこにも出ない。起動して store ができたあと 700 回呼んでも書き込みの回数の上限に当たらず、そのあいだ store の `data_version`・`user_version` と `yugao.db` の中身が変わらず、偽の GitHub に何も届かない。
 
 ## 9. 決めること
 

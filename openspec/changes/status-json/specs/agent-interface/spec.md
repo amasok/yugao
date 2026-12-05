@@ -31,5 +31,5 @@ MCP の `get_status` は引数を持たず、その MCP サーバーを起動し
 - **THEN** 結果の `repos` は MCP サーバーのリポジトリ 1 つだけで、出力のどこにも `web` の名前や変更が出ない
 
 #### Scenario: 何も書かない
-- **WHEN** store のないリポジトリで起動した MCP サーバーで `get_status` を 700 回呼ぶ
-- **THEN** どれも `nodata` を返して書き込みの回数の上限に当たらず、`.git/yugao` はできない
+- **WHEN** 起動した MCP サーバーで `get_status` を 700 回呼ぶ
+- **THEN** どれも書き込みの回数の上限に当たらずに返り、そのあいだ store の `data_version`・`user_version` と `yugao.db` の中身は変わらず、偽の GitHub には何も届かない
