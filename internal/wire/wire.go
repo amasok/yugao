@@ -53,6 +53,8 @@ type options struct {
 	sender []ghsync.Option
 	// reviewers are the settings' [review] reviewers, offered on the confirmation screens.
 	reviewers []string
+	// sendMode is the settings' [review] send.
+	sendMode string
 
 	// The way in from the cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md
 	// 8.4, 8.5).
@@ -88,6 +90,13 @@ func WithMigrateFrom(from int) Option {
 // reviewers, openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2), not picked to begin with.
 func WithReviewers(names []string) Option {
 	return func(o *options) { o.reviewers = append([]string(nil), names...) }
+}
+
+// WithSendMode is the settings' [review] send (openspec/changes/review-others
+// design-pending.md 1 章): how the screen to respond sends the replies at first, and what
+// get_review shows the agents as pr.send_mode.
+func WithSendMode(mode string) Option {
+	return func(o *options) { o.sendMode = mode }
 }
 
 // WithWriteGap keeps GitHub's writes d apart instead of a second (the tests).
@@ -142,6 +151,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	sa := storeAdapter{st}
 	rv, q := app.New(sa, repo, app.SystemClock{})
+	q.WithSendMode(o.sendMode)
 	// The approvals' key lives outside the repository (design.md 7.5): a sandboxed agent
 	// can write the work tree and .git, not yugao's config folder.
 	top, err := gitrepo.TopLevel(ctx, dir)
@@ -178,7 +188,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	sender := ghsync.New(repo, append(sopts, o.sender...)...)
 	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
-		WithReviewers(o.reviewers)
+		WithReviewers(o.reviewers).WithSendMode(o.sendMode)
 	// The fast-forward reads the link only when its signature checks out (design.md 2.5).
 	var links app.PRLinks = s.Sync
 	if o.links != nil {

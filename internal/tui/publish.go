@@ -230,6 +230,9 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.setStatus("別のプロセスが送っています")
 	case len(msg.res.Merged) > 0:
 		m.setStatus("merge しました")
+	case len(msg.res.Responded) > 0 && msg.res.Stacked:
+		// openspec/changes/review-others design-pending.md 4 章.
+		m.setStatus("GitHub の下書きのレビューに積みました。Submit は GitHub で (o で開く)")
 	case len(msg.res.Responded) > 0:
 		m.setStatus("返信を送りました")
 	}

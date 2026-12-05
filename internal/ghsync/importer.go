@@ -184,6 +184,10 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 	s.Reviewers = reviewersOf(pr)
 	out.RequestedTeams = teamsOf(pr)
 	out.OwnerIsUser = got.OwnerType == "User"
+	if p := got.Pending; p != nil && github.ValidNodeID(p.ID) {
+		out.Pending = &review.PendingReview{NodeID: p.ID, CommitOID: p.CommitOID, Comments: min(p.Comments, 1_000_000),
+			HasBody: strings.TrimSpace(p.Body) != ""}
+	}
 
 	// An id GitHub gives twice is kept once (the store keeps one row per id).
 	seenThread := map[string]bool{}

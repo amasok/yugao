@@ -126,6 +126,8 @@ type Publish struct {
 	lastLookup time.Time
 	// settings are the settings' names offered on the screens ([review] reviewers).
 	settings []string
+	// sendMode is how the screen to respond sends the replies at first ([review] send).
+	sendMode string
 }
 
 // keepMine remembers the threads read started by the viewer, for change id.
@@ -1067,6 +1069,7 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 		if through {
 			_ = p.signer.Revoke(o.ApprovalID)
 			res.Responded = append(res.Responded, o.ChangeID)
+			res.Stacked = res.Stacked || (o.Respond != nil && o.Respond.IsPending())
 		}
 		if merged {
 			_ = p.signer.Revoke(o.ApprovalID)

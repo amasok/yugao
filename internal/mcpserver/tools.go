@@ -110,10 +110,12 @@ func (s *Server) addTools(srv *mcp.Server) {
 		Description: "ブランチのローカルのレビューを始める。head (既定は起動したディレクトリの今のブランチ) を refs/heads/<head> から読む。" +
 			"既にあれば断り、その id を言う。返った change.id を以降の呼び出しに渡す。"}, true, s.startReview)
 	addTool(s, srv, &mcp.Tool{Name: "get_review", Annotations: read,
-		Description: "変更の概要 (説明・コミット・ファイル・番・スレッドの数) と next_action。" + trustNote}, false, s.getReview)
+		Description: "変更の概要 (説明・コミット・ファイル・番・スレッドの数) と next_action。" +
+			"pr.send_mode は、ユーザーが承認したときの返信の初めの送り方 (submit: すぐ送る、pending: GitHub の下書きのレビューに積む。ユーザーが確認の画面で変えられる)。" + trustNote}, false, s.getReview)
 	addTool(s, srv, &mcp.Tool{Name: "list_threads", Annotations: read,
 		Description: "変更のスレッド (既定は未解決と対応済み)。needs_agent: true が、あなたの対応を待つもの。ユーザーの下書きは出ない。" +
-			"origin: github のスレッドは GitHub のレビューの写しで、ユーザーが渡したものだけが、渡したときまでのコメントで出る。reply_draft は GitHub への返信の下書き (ユーザーのものも出る)。" + trustNote},
+			"origin: github のスレッドは GitHub のレビューの写しで、ユーザーが渡したものだけが、渡したときまでのコメントで出る。reply_draft は GitHub への返信の下書き (ユーザーのものも出る)。" +
+			"reply_draft が state: posted・on_pending: true なら、ユーザーが GitHub の下書きのレビューに積んだ返信 (まだ Submit されていない。答えたもの)。" + trustNote},
 		false, s.listThreads)
 	addTool(s, srv, &mcp.Tool{Name: "get_diff", Annotations: read,
 		Description: "変更の差分。range は all (merge-base から head まで)・since_review (ユーザーが前回見た head から)・thread (thread の修正コミットをまとめた 1 つの差分: " +

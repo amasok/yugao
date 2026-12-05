@@ -165,6 +165,9 @@ type PRReview struct {
 	Threads   []ReviewThread
 	Reviews   []Review
 	Comments  []IssueComment
+	// Pending is the viewer's pending review (nil: none; openspec/changes/review-others
+	// design-pending.md 2 章).
+	Pending *PendingReview
 	// Complete: everything was read (no bound was met).
 	Complete bool
 	// Queries is how many queries were sent.
@@ -197,6 +200,7 @@ const pullRequestReviewQuery = `query PullRequestReview($owner: String!, $name: 
         comments(first: $nComments) { pageInfo { hasNextPage endCursor } nodes {
           id url body createdAt lastEditedAt authorAssociation author { __typename login }
           originalCommit { oid } pullRequestReview { state } } } } }
+      viewerPending: reviews(first: 1, states: [PENDING]) { nodes { ` + pendingReviewFields + ` } }
       reviews(first: $nComments, after: $reviews) { pageInfo { hasNextPage endCursor } nodes {
         id url body state submittedAt authorAssociation author { __typename login } } }
       comments(first: $nComments, after: $comments) { pageInfo { hasNextPage endCursor } nodes {
@@ -274,6 +278,9 @@ type prPage struct {
 					} `json:"comments"`
 				} `json:"nodes"`
 			} `json:"reviewThreads"`
+			Pending struct {
+				Nodes []*pendingNode `json:"nodes"`
+			} `json:"viewerPending"`
 			Reviews struct {
 				PageInfo pageInfo `json:"pageInfo"`
 				Nodes    []Review `json:"nodes"`
@@ -441,6 +448,7 @@ func (c *Client) readReview(ctx context.Context, owner, name string, number int)
 				}
 			}
 			headOID = pr.HeadRefOID
+			out.Pending = c.pendingOf(pr.Pending.Nodes, out.Viewer.ID)
 		} else if pr.HeadRefOID != headOID {
 			out.headMoved = true
 		}

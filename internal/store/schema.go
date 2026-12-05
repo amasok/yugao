@@ -247,4 +247,46 @@ ALTER TABLE outbox_v3 RENAME TO outbox;
 CREATE INDEX outbox_change ON outbox(change_id, state);
 CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;
 ALTER TABLE changes ADD COLUMN proposed_reviewers TEXT NOT NULL DEFAULT '[]';`,
+	// 7: the replies stacked on the pending review (openspec/changes/review-others
+	// design-pending.md 6 章): the outbox made again (as in 5) with ('respond_pr',
+	// 'pending_review') and ('respond_pr', 'review_body') in its CHECK, every row copied as it
+	// is; and a sent reply says whether it is on the viewer's pending review (1: stacked, not
+	// submitted; 2: gone from it; 0: submitted, or sent at once).
+	`CREATE TABLE outbox_v4 (
+  id            TEXT PRIMARY KEY,
+  change_id     TEXT NOT NULL REFERENCES changes(id),
+  approval_id   TEXT NOT NULL,
+  approval_kind TEXT NOT NULL DEFAULT 'publish_pr',
+  seq           INTEGER NOT NULL,
+  kind          TEXT NOT NULL,
+  target        TEXT,
+  payload       TEXT NOT NULL,
+  digest        TEXT NOT NULL,
+  approved_by   TEXT NOT NULL CHECK (approved_by = 'user:tui'),
+  approved_at   TEXT NOT NULL,
+  viewer_id     TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('pending','sending','done','failed','held','discarded')),
+  verify        INTEGER NOT NULL DEFAULT 0,
+  marker        TEXT,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  first_sent_at TEXT,
+  result        TEXT,
+  signature     TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE (approval_id, seq),
+  CHECK ((approval_kind = 'publish_pr' AND kind IN ('push_branch','create_pr','request_reviews'))
+      OR (approval_kind = 'respond_pr' AND kind IN ('push_branch','reply_thread','comment_pr','resolve_thread',
+                                                     'request_reviews','pending_review','review_body'))
+      OR (approval_kind = 'merge_pr'   AND kind = 'merge_pr'))
+);
+INSERT INTO outbox_v4 (id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at)
+SELECT id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at
+FROM outbox;
+DROP TABLE outbox;
+ALTER TABLE outbox_v4 RENAME TO outbox;
+CREATE INDEX outbox_change ON outbox(change_id, state);
+CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;
+ALTER TABLE gh_replies ADD COLUMN on_pending INTEGER NOT NULL DEFAULT 0 CHECK (on_pending IN (0,1,2));`,
 }

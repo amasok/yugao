@@ -52,6 +52,22 @@ func TestLoadReadsTheFile(t *testing.T) {
 	}
 }
 
+// [review] send is "submit" by default, and "pending" is read (design-pending.md 1 章).
+func TestLoadReviewSend(t *testing.T) {
+	if d := settings.Default(); d.Review.Send != settings.SendSubmit || d.Review.Pending() {
+		t.Errorf("default send = %q", d.Review.Send)
+	}
+	writeConfig(t, "[review]\nsend = \"pending\"\n")
+	cfg, err := Load()
+	if err != nil || !cfg.Review.Pending() {
+		t.Fatalf("cfg = %+v, %v", cfg.Review, err)
+	}
+	writeConfig(t, "[review]\nsend = \"submit\"\n")
+	if cfg, err = Load(); err != nil || cfg.Review.Pending() {
+		t.Fatalf("cfg = %+v, %v", cfg.Review, err)
+	}
+}
+
 // A broken file, an unknown value, a file too large or not a regular file is an error,
 // and the error is terminal-safe.
 func TestLoadErrors(t *testing.T) {
@@ -59,6 +75,7 @@ func TestLoadErrors(t *testing.T) {
 		"not TOML":      "[ui\n",
 		"wrong type":    "[ui]\ntheme = 1\n",
 		"unknown theme": "[ui]\ntheme = \"neon\x1b]52;c;x\x07\"\n",
+		"unknown send":  "[review]\nsend = \"draft\x1b]52;c;x\x07\"\n",
 		"too large":     "# " + strings.Repeat("x", MaxFileSize) + "\n",
 	} {
 		t.Run(name, func(t *testing.T) {

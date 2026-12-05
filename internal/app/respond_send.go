@@ -39,18 +39,25 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 	// The target first, and, for a reply or a comment, the look for it (6.5): before the
 	// fingerprint, so that a reply GitHub has is never sent again, whatever changed since.
 	var seen outbox.Seen
-	if o.Kind == outbox.KindReply || o.Kind == outbox.KindComment || o.Kind == outbox.KindResolve {
+	marked := o.Kind == outbox.KindReply || o.Kind == outbox.KindComment || o.Kind == outbox.KindReviewBody
+	if marked || o.Kind == outbox.KindResolve {
 		seen = p.remote.Look(ctx, o)
 		if seen.Failed != nil {
 			return p.finish(ctx, o, *seen.Failed, res)
 		}
 	}
-	if o.Kind == outbox.KindReply || o.Kind == outbox.KindComment {
+	if marked {
 		others, err := p.verifiedOthers(s.all, o)
 		if err != nil {
 			return false, "", err
 		}
-		col := outbox.Collate(o, others, seen.Comments, p.remote.Now())
+		var col outbox.Collation
+		if o.Kind == outbox.KindReviewBody {
+			// The pending review's body and the viewer's submitted reviews (design-pending.md 3 章).
+			col = outbox.CollateBody(o, others, seen.Pending, seen.Comments, p.remote.Now())
+		} else {
+			col = outbox.Collate(o, others, seen.Comments, p.remote.Now())
+		}
 		if len(col.Others) > 0 {
 			if err := p.recordFound(ctx, col.Others); err != nil {
 				return false, "", err
@@ -60,7 +67,11 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 		case outbox.FoundIt:
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: col.Result, Found: true}, res)
 		case outbox.HoldIt:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrSentBefore}, res)
+			msg := outbox.ErrSentBefore
+			if col.Why != "" {
+				msg = col.Why
+			}
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 		case outbox.WaitMore:
 			return false, msgLooking, nil
 		}
@@ -77,7 +88,7 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 		case o.Kind == outbox.KindReply && (!seen.CanReply || !seen.Open):
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgCannotReply}, res)
 		}
-	case outbox.KindComment:
+	case outbox.KindComment, outbox.KindReviewBody:
 		switch {
 		case !seen.Found || seen.PullRequestID != ap.PRNodeID:
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgNotThisPR}, res)
@@ -109,14 +120,17 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 		// Resolved on GitHub already: nothing to send (6.5 の 6).
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: seen.At}}, res)
 	}
-	first := o.Kind == outbox.KindReply || o.Kind == outbox.KindComment
-	if handled, done, msg, err := p.begin(ctx, &o, first, res); handled {
+	if handled, done, msg, err := p.begin(ctx, &o, marked, res); handled {
 		return done, msg, err
 	}
 	var r outbox.Report
 	switch o.Kind {
 	case outbox.KindPush:
 		r = p.remote.Push(ctx, o.Respond.PushPayload())
+	case outbox.KindPendingReview:
+		r = p.remote.EnsurePending(ctx, o)
+	case outbox.KindReviewBody:
+		r = p.remote.ReviewBody(ctx, o)
 	case outbox.KindReply, outbox.KindComment:
 		r = p.remote.Reply(ctx, o)
 	case outbox.KindResolve:
@@ -136,7 +150,7 @@ func (p *Publish) verifiedOthers(all []outbox.Op, o outbox.Op) ([]outbox.Op, err
 	var out []outbox.Op
 	for _, x := range all {
 		if x.ID == o.ID || x.Target != o.Target || x.Marker == "" || x.State == outbox.Done ||
-			(x.Kind != outbox.KindReply && x.Kind != outbox.KindComment) {
+			(x.Kind != outbox.KindReply && x.Kind != outbox.KindComment && x.Kind != outbox.KindReviewBody) {
 			continue
 		}
 		ok, err := p.signer.Verify(outbox.SignedMessage(x), x.Signature)
@@ -229,7 +243,7 @@ func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox
 		cur.PushRuns = outbox.PushRunsDigest(runs)
 	}
 	// The operation's own: its thread and draft as the store has them now.
-	if o.Kind == outbox.KindPush || o.Kind == outbox.KindRequest {
+	if o.Kind == outbox.KindPush || o.Kind == outbox.KindRequest || o.Kind == outbox.KindPendingReview {
 		return cur, "", nil
 	}
 	err = p.store.View(ctx, func(tx Tx) error {
@@ -238,7 +252,7 @@ func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox
 			cur.ThreadNodeID, cur.Body = "\x00gone", ""
 			return nil
 		}
-		if o.Kind != outbox.KindComment {
+		if o.Kind != outbox.KindComment && o.Kind != outbox.KindReviewBody {
 			cur.ThreadNodeID = th.GH.NodeID
 		}
 		if o.Kind == outbox.KindResolve {
@@ -292,7 +306,11 @@ func (p *Publish) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own boo
 		return err
 	}
 	switch o.Kind {
-	case outbox.KindReply, outbox.KindComment:
+	case outbox.KindReply, outbox.KindComment, outbox.KindReviewBody:
+		// Stacked on the pending review (design-pending.md 5 章): posted and on_pending, its
+		// node id the comment's (a review body's: the pending review's); not a comment of the
+		// thread (the sync does not copy the viewer's pending ones) and nobody is answered yet.
+		stacked := o.Kind == outbox.KindReviewBody || ap.Pending
 		post := own
 		if !own {
 			r, ok, err := tx.Reply(ap.ReplyID)
@@ -309,11 +327,11 @@ func (p *Publish) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own boo
 			}
 		}
 		if post {
-			if _, err := tx.PostReply(ap.ReplyID, o.Target, ap.Body, o.Result.NodeID, o.Result.URL, now); err != nil {
+			if _, err := tx.PostReply(ap.ReplyID, o.Target, ap.Body, o.Result.NodeID, o.Result.URL, stacked, now); err != nil {
 				return err
 			}
 		}
-		if !hasThread || o.Result.NodeID == "" {
+		if stacked || !hasThread || o.Result.NodeID == "" {
 			return nil
 		}
 		id, err := p.newID(review.PrefixComment)

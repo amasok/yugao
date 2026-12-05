@@ -318,6 +318,18 @@ type PRRead struct {
 	RequestedTeams []RequestedTeam
 	// OwnerIsUser: the repository's owner is a user, not an organization (it has no teams).
 	OwnerIsUser bool
+	// Pending is the viewer's pending review (nil: none; memory only: the confirmation
+	// screen shows it, and the sync tells the replies stacked on it, openspec/changes/review-others
+	// design-pending.md 2・5 章). Its contents are not copied.
+	Pending *PendingReview
+}
+
+// PendingReview is the viewer's pending review as a reading saw it.
+type PendingReview struct {
+	NodeID    string
+	CommitOID string // "" when GitHub's was not of an oid's form
+	Comments  int    // how many comments it has
+	HasBody   bool   // its body is not empty (a review body is not put on it)
 }
 
 // GHThreadRead is one review thread as read.

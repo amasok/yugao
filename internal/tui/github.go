@@ -425,7 +425,11 @@ func ghThreadLine(th readmodel.Thread, w int) string {
 // sent and resolved, or that it waits for the agent or is held back.
 func ghResponseWords(th readmodel.Thread) string {
 	var parts []string
-	if r := th.ReplyDraft; r != nil {
+	if th.Stacked() != nil {
+		// openspec/changes/review-others design-pending.md 5 章.
+		parts = append(parts, "GitHub の下書きのレビューに積んだ (未提出)")
+	}
+	if r := th.Draft(); r != nil {
 		s := "● あなたの下書き"
 		if r.AuthorKind == "agent" {
 			s = "◆ 返信の下書き"

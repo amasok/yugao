@@ -12,17 +12,18 @@ import (
 // The replies to GitHub drafted here (openspec/changes/archive/2026-12-04-review-response design.md 3.2, 4.4):
 // one draft not sent per thread.
 
-const replyCols = `id, change_id, thread_id, body, written_by, picked, state, posted_node_id, posted_url, created_at, updated_at`
+const replyCols = `id, change_id, thread_id, body, written_by, picked, state, posted_node_id, posted_url, on_pending, created_at, updated_at`
 
 func scanReply(sc interface{ Scan(...any) error }) (review.GHReply, error) {
 	var r review.GHReply
 	var by, state, created, updated string
 	var nodeID, url sql.NullString
-	err := sc.Scan(&r.ID, &r.ChangeID, &r.ThreadID, &r.Body, &by, &r.Picked, &state, &nodeID, &url, &created, &updated)
+	var onPending int
+	err := sc.Scan(&r.ID, &r.ChangeID, &r.ThreadID, &r.Body, &by, &r.Picked, &state, &nodeID, &url, &onPending, &created, &updated)
 	if err != nil {
 		return r, err
 	}
-	r.WrittenBy, r.State = actor.Actor(by), review.ReplyState(state)
+	r.WrittenBy, r.State, r.OnPending = actor.Actor(by), review.ReplyState(state), review.PendingState(onPending)
 	r.PostedNodeID, r.PostedURL = nodeID.String, url.String
 	r.CreatedAt, r.UpdatedAt = parseTime(created), parseTime(updated)
 	return r, nil
@@ -119,15 +120,28 @@ func (t *Tx) Reply(id string) (review.GHReply, bool, error) {
 
 // PostReply marks reply id of thread threadID sent (design.md 6.4): posted, with the body
 // that was sent and GitHub's comment. Only a draft of that thread is changed; it reports
-// whether one was.
-func (t *Tx) PostReply(id, threadID, body, nodeID, url string, now time.Time) (bool, error) {
+// whether one was. onPending: it was stacked on the viewer's pending review
+// (openspec/changes/review-others design-pending.md 5 章).
+func (t *Tx) PostReply(id, threadID, body, nodeID, url string, onPending bool, now time.Time) (bool, error) {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET state = 'posted', body = ?, picked = 0, posted_node_id = ?,
-  posted_url = ?, updated_at = ? WHERE id = ? AND thread_id = ? AND state = 'draft'`, body, nullStr(nodeID), nullStr(url), fmtTime(now), id, threadID)
+  posted_url = ?, on_pending = ?, updated_at = ? WHERE id = ? AND thread_id = ? AND state = 'draft'`,
+		body, nullStr(nodeID), nullStr(url), boolInt(onPending), fmtTime(now), id, threadID)
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+// SetReplyPending writes where posted reply id is on the viewer's pending review (the sync,
+// design-pending.md 5 章). Only a posted reply that was stacked (on_pending not 0) changes.
+func (t *Tx) SetReplyPending(id string, s review.PendingState, now time.Time) error {
+	if s != review.NotPending && s != review.StackedPending && s != review.GonePending {
+		return errors.New("store: an unknown pending state")
+	}
+	_, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET on_pending = ?, updated_at = ? WHERE id = ? AND state = 'posted'
+  AND on_pending != 0`, int(s), fmtTime(now), id)
+	return err
 }
 
 // AddPostedComment adds the comment the outbox sent to a GitHub thread (design.md 6.4),

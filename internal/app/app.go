@@ -128,7 +128,8 @@ type Tx interface {
 	PostedReplyNodes(changeID string) (map[string]bool, error)
 	ShowGitHubComments(threadID string, ids []string) error
 	Reply(id string) (review.GHReply, bool, error)
-	PostReply(id, threadID, body, nodeID, url string, now time.Time) (bool, error)
+	PostReply(id, threadID, body, nodeID, url string, onPending bool, now time.Time) (bool, error)
+	SetReplyPending(id string, s review.PendingState, now time.Time) error
 	AddPostedComment(c review.Comment) error
 
 	// The agent's proposals of reviewers (openspec/changes/archive/2026-12-05-request-reviewers design.md 6
@@ -189,6 +190,15 @@ func (r *Review) WithLinkVerifier(v LinkVerifier) *Review {
 type Query struct {
 	deps
 	verify LinkVerifier // checks the PR links' signatures (nil: a link is unverified when not signed)
+	// sendMode is the settings' [review] send, shown to the agents as pr.send_mode
+	// (openspec/changes/review-others design-pending.md 1 章).
+	sendMode string
+}
+
+// WithSendMode makes get_review show how the user's approval sends the replies at first.
+func (q *Query) WithSendMode(mode string) *Query {
+	q.sendMode = sendModeOf(mode)
+	return q
 }
 
 // WithLinkVerifier makes the query check the PR links' signatures with v.

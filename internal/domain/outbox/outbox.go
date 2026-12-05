@@ -35,6 +35,10 @@ const (
 	KindResolve Kind = "resolve_thread"  // resolveReviewThread
 	KindRequest Kind = "request_reviews" // requestReviews (union)
 	KindMerge   Kind = "merge_pr"        // mergePullRequest (stage 4)
+	// The kinds that stack an approval to respond on the viewer's pending review
+	// (openspec/changes/review-others design-pending.md 2・3 章).
+	KindPendingReview Kind = "pending_review" // find the viewer's pending review, or addPullRequestReview without an event
+	KindReviewBody    Kind = "review_body"    // updatePullRequestReview: the conversation's reply as the pending review's body
 )
 
 // ApprovalKind is what an approval is for (design.md 3.3): the kinds of operations it may
@@ -56,7 +60,8 @@ func KindOf(a ApprovalKind, k Kind) bool {
 		// design.md 4.3).
 		return k == KindPush || k == KindCreatePR || k == KindRequest
 	case ApprovalRespond:
-		return k == KindPush || k == KindReply || k == KindComment || k == KindResolve || k == KindRequest
+		return k == KindPush || k == KindReply || k == KindComment || k == KindResolve || k == KindRequest ||
+			k == KindPendingReview || k == KindReviewBody
 	case ApprovalMerge:
 		return k == KindMerge
 	}

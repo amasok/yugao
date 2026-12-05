@@ -693,6 +693,9 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 			return res, err
 		}
 	}
+	if err := syncPending(tx, c.ID, read, now); err != nil {
+		return res, err
+	}
 	if res.Complete {
 		if err := s.removeGone(tx, ths, seenNodes, readComments, read.ReadAt, now); err != nil {
 			return res, err
@@ -822,6 +825,42 @@ func sameGH(a, b review.Comment) bool {
 	return a.Author == b.Author && a.CreatedAt.Equal(b.CreatedAt) && a.GH.URL == b.GH.URL && a.GH.Kind == b.GH.Kind &&
 		a.GH.ReviewState == b.GH.ReviewState && a.GH.AuthorType == b.GH.AuthorType && a.GH.Insider == b.GH.Insider &&
 		a.GH.HiddenHTML == b.GH.HiddenHTML && a.GH.Truncated == b.GH.Truncated
+}
+
+// syncPending tells where the replies stacked on the viewer's pending review are
+// (openspec/changes/review-others design-pending.md 5 章): submitted (0) when what they made
+// was read as a submitted comment (a reply) or review (a review body, by its review's node
+// id); gone (2) when a complete reading found no pending review of the viewer's and not
+// them either. Nothing is sent again.
+func syncPending(tx Tx, changeID string, read review.PRRead, now time.Time) error {
+	rps, err := tx.RepliesOfChange(changeID)
+	if err != nil {
+		return err
+	}
+	submitted := map[string]bool{}
+	for _, t := range read.Threads {
+		for _, cm := range t.Comments {
+			submitted[cm.NodeID] = true
+		}
+	}
+	for _, cm := range read.Conversation {
+		submitted[cm.NodeID] = true
+	}
+	for _, r := range rps {
+		if r.State != review.ReplyPosted || r.OnPending == review.NotPending || r.PostedNodeID == "" {
+			continue
+		}
+		switch {
+		case submitted[r.PostedNodeID]:
+			err = tx.SetReplyPending(r.ID, review.NotPending, now)
+		case r.OnPending == review.StackedPending && read.Complete && read.Pending == nil:
+			err = tx.SetReplyPending(r.ID, review.GonePending, now)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // removeGone handles what is no longer on GitHub, after a complete reading (design.md 2.4

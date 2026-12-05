@@ -57,6 +57,9 @@ func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
 		r := clientReport(err)
 		return outbox.Seen{Failed: &r}
 	}
+	if o.Kind == outbox.KindReviewBody {
+		return s.lookPending(ctx, gh, o)
+	}
 	var got github.Recent
 	if o.Kind == outbox.KindComment {
 		got, err = gh.PRComments(ctx, p.Owner, p.Name, p.Number)
@@ -106,12 +109,25 @@ func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
 	if err := s.pace(ctx); err != nil {
 		return outbox.Report{Outcome: outbox.NotSent, Message: clip(err.Error())}
 	}
+	// A reply stacked on the pending review goes to the viewer's pending review as GitHub
+	// has it now, never to an id the store keeps (design-pending.md 2 章).
+	reviewID := ""
+	if o.Kind == outbox.KindReply && p.Pending {
+		pr, rep := s.readPending(ctx, gh, p)
+		switch {
+		case rep != nil:
+			return *rep
+		case pr.Pending == nil:
+			return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingGone}
+		}
+		reviewID = pr.Pending.ID
+	}
 	body := outbox.WithMarker(p.Body, o.Marker)
 	var made github.PostedComment
 	if o.Kind == outbox.KindComment {
 		made, err = gh.AddPRComment(ctx, p.PRNodeID, body)
 	} else {
-		made, err = gh.AddThreadReply(ctx, p.ThreadNodeID, body)
+		made, err = gh.AddThreadReply(ctx, p.ThreadNodeID, body, reviewID)
 	}
 	s.wroteNow()
 	if err != nil {

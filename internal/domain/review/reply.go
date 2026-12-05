@@ -47,6 +47,10 @@ func ValidHold(h Hold) bool { return h == HoldAuto || h == HoldHold || h == Hold
 type GHSide struct {
 	Reply  *GHReply
 	Viewer string
+	// Stacked is the thread's latest reply stacked on the viewer's pending review and not
+	// submitted (OnPending StackedPending; nil: none, openspec/changes/review-others
+	// design-pending.md 5 章): the user answered it.
+	Stacked *GHReply
 }
 
 func isViewer(login, viewer string) bool { return viewer != "" && strings.EqualFold(login, viewer) }
@@ -137,14 +141,15 @@ func HandedComments(t Thread, comments []Comment, viewer string) []string {
 
 // NeedsAgentGH reports whether a GitHub thread (or the conversation) waits for the agent
 // (design.md 4.2): open and not gone; not held; the user has not chosen to answer it (no
-// reply draft of the user's, no resolve on sending); and the last of its sent comments,
+// reply draft of the user's, no resolve on sending, no reply stacked on the pending review,
+// design-pending.md 5 章); and the last of its sent comments,
 // local and GitHub's in time order, is the user's or someone's on GitHub other than the
 // viewer and not a bot (a review body that asks nothing does not count).
 func NeedsAgentGH(t Thread, comments []Comment, side GHSide) bool {
 	if t.State != ThreadOpen || t.GH.Gone || Held(t, comments, side.Viewer) {
 		return false
 	}
-	if ResolvesOnSend(t, comments, side.Viewer) || (side.Reply != nil && side.Reply.WrittenBy.IsUser()) {
+	if ResolvesOnSend(t, comments, side.Viewer) || (side.Reply != nil && side.Reply.WrittenBy.IsUser()) || side.Stacked != nil {
 		return false
 	}
 	order := make([]int, 0, len(comments))
@@ -183,10 +188,23 @@ type GHReply struct {
 	WrittenBy actor.Actor // who wrote it last
 	Picked    bool        // the user put it in what to send
 	State     ReplyState
-	// PostedNodeID and PostedURL are GitHub's comment, once sent.
+	// PostedNodeID and PostedURL are GitHub's comment, once sent (a review body's: the
+	// pending review's node id, design-pending.md 5 章).
 	PostedNodeID, PostedURL string
-	CreatedAt, UpdatedAt    time.Time
+	// OnPending is where a posted reply is on the viewer's pending review.
+	OnPending            PendingState
+	CreatedAt, UpdatedAt time.Time
 }
+
+// PendingState is where a reply sent to the viewer's pending review is (design-pending.md
+// 5 章, the store's gh_replies.on_pending).
+type PendingState int
+
+const (
+	NotPending     PendingState = 0 // sent at once, or submitted on GitHub
+	StackedPending PendingState = 1 // stacked on the pending review, not submitted
+	GonePending    PendingState = 2 // the pending review lost it (deleted, say): shown only
+)
 
 // MaxReplyBytes is the most a reply may be (GitHub's 65,536, less room for yugao's marker
 // and the links to the fix commits, design.md 8 章).

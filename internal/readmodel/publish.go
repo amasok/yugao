@@ -268,6 +268,9 @@ type SendResult struct {
 	// Responded are the changes whose approval to respond was sent through (the TUI syncs
 	// them at once).
 	Responded []string `json:"responded,omitempty"`
+	// Stacked: an approval sent through stacked its replies on the pending review
+	// (openspec/changes/review-others design-pending.md 4 章): they wait for the Submit.
+	Stacked bool `json:"stacked,omitempty"`
 	// Merged are the changes whose pull request a merge merged (or found merged).
 	Merged []string `json:"merged,omitempty"`
 }

@@ -37,6 +37,9 @@ type ReviewData struct {
 	Threads          []Thread
 	Reviews          []Review
 	Comments         []Comment // the pull request's conversation
+	// Pending is the viewer's pending review (pending.go): its comments are the threads'
+	// comments of ReviewState PENDING.
+	Pending *Pending
 	// NoMerge, NoSquash, NoRebase turn the merge methods off.
 	NoMerge, NoSquash, NoRebase bool
 	// MergeRefusal makes GitHub refuse a merge with this message (merge.go).
@@ -334,6 +337,7 @@ func (p *Pulls) pullRequestReview(q Query) answer {
 		"commits":          map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{"oid": r.HeadOID, "statusCheckRollup": rollup}}}},
 		"reviewThreads":    map[string]any{"pageInfo": tinfo, "nodes": nonNil(threads)},
 		"reviews":          map[string]any{"pageInfo": rinfo, "nodes": nonNil(reviews)},
+		"viewerPending":    map[string]any{"nodes": p.pendingNodes(r)},
 		"comments":         map[string]any{"pageInfo": cinfo, "nodes": nonNil(comments)},
 	}
 	if r.NoMergeState {

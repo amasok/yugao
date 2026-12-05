@@ -3,17 +3,17 @@
 設計のレビューと、利用者の確認 (`APPROVED`) のあとに実装する。段ごとに Issue と PR にし、`go build ./... && go vet ./...` と変えたパッケージの `go test -race` が通る単位にする。リポジトリは一時ディレクトリの `gitfixture`、`XDG_CONFIG_HOME` も一時ディレクトリにし、利用者の store と設定には触らない。GitHub は偽のサーバーだけ。移行の番号 (7・8・9) は取り込む順で決まるので、段 1 と段 2 を並べるときはリーダーが順を決める。
 
 ## 1. 段 1: 下書きのレビューとして積む (#29、design-pending.md)
-- [ ] 1.1 `internal/settings/settings.go` (`ReviewConfig.Send`)・`internal/config/config.go` (`validate` で `submit`・`pending` だけ)
-- [ ] 1.2 `internal/domain/outbox` (`outbox.go` の Kind に `KindPendingReview`・`KindReviewBody`、`KindOf`・`SignedMessage`、`respond.go` の `RespondPayload.Mode`・`RespondOp` の `Pending`・`RespondDigest`): 送り方と seq の順 (design-pending.md 2・3 章)
-- [ ] 1.3 `internal/store/schema.go`: 移行 7 (outbox の作り直し・`gh_replies.on_pending`)。`internal/store/reply.go` の `posted` の書き込みに `on_pending`、`internal/store/outbox.go` の payload の読み分け
-- [ ] 1.4 `internal/github`: `review.go` の PR の読み取りに viewer の pending review (`reviews(first:1, states:[PENDING])`)、`respond.go` に `AddPendingReview`・`AddThreadReply` の `pullRequestReviewId`・`UpdateReviewBody`・pending review の読み直しと印の照合の問い合わせ
-- [ ] 1.5 `internal/ghsync/respond.go` (`Reply`・`Look`・新しい `EnsurePending`・`ReviewBody`)
-- [ ] 1.6 `internal/app/respond.go` (`PrepareRespond` に pending review の有無、`respondItems`・`ApproveRespond` の送り方)・`respond_send.go` (`sendRespond`・`respondNow`・`recordRespond`・`verifiedOthers` の pending)・`internal/app/sync.go` (`on_pending` を 0・2 にする)、`internal/domain/review/reply.go` の `NeedsAgentGH` (積んだ返信)
-- [ ] 1.7 `internal/readmodel`・`internal/mcpserver/tools.go`・`internal/cli`: `reply_draft.on_pending`、`pr.send_mode`、`next_action` の文
-- [ ] 1.8 `internal/tui/respond.go` (`renderSend`・`sendLines`・`sendKey` の `p`、進み具合)
-- [ ] 1.9 `internal/testsupport/fakegithub`: pending review (viewer に 1 つ、作る・足す・本文・断り)
-- [ ] 1.10 テスト: design-pending.md 7 章。文書: `docs/tui.md` (送り方と `p`)、`docs/agents.md`・設定の書き方 (`[review] send`)
-- [ ] 1.11 `docs/design/adr/0103-github-api.md` を改訂する: pending review を使う条件 (送り方が pending のとき・既にあるものに追記)、照合 (印・読み直した id)、ブラウザの下書きとの関係 (作って提出は断る・足す)。「pending review は使わない」の決まりを置き換える
+- [x] 1.1 `internal/settings/settings.go` (`ReviewConfig.Send`)・`internal/config/config.go` (`validate` で `submit`・`pending` だけ)
+- [x] 1.2 `internal/domain/outbox` (`outbox.go` の Kind に `KindPendingReview`・`KindReviewBody`、`KindOf`・`SignedMessage`、`respond.go` の `RespondPayload.Mode`・`RespondOp` の `Pending`・`RespondDigest`): 送り方と seq の順 (design-pending.md 2・3 章)
+- [x] 1.3 `internal/store/schema.go`: 移行 7 (outbox の作り直し・`gh_replies.on_pending`)。`internal/store/reply.go` の `posted` の書き込みに `on_pending`、`internal/store/outbox.go` の payload の読み分け
+- [x] 1.4 `internal/github`: `review.go` の PR の読み取りに viewer の pending review (`reviews(first:1, states:[PENDING])`)、`respond.go` に `AddPendingReview`・`AddThreadReply` の `pullRequestReviewId`・`UpdateReviewBody`・pending review の読み直しと印の照合の問い合わせ
+- [x] 1.5 `internal/ghsync/respond.go` (`Reply`・`Look`・新しい `EnsurePending`・`ReviewBody`)
+- [x] 1.6 `internal/app/respond.go` (`PrepareRespond` に pending review の有無、`respondItems`・`ApproveRespond` の送り方)・`respond_send.go` (`sendRespond`・`respondNow`・`recordRespond`・`verifiedOthers` の pending)・`internal/app/sync.go` (`on_pending` を 0・2 にする)、`internal/domain/review/reply.go` の `NeedsAgentGH` (積んだ返信)
+- [x] 1.7 `internal/readmodel`・`internal/mcpserver/tools.go`・`internal/cli`: `reply_draft.on_pending`、`pr.send_mode`、`next_action` の文
+- [x] 1.8 `internal/tui/respond.go` (`renderSend`・`sendLines`・`sendKey` の `p`、進み具合)
+- [x] 1.9 `internal/testsupport/fakegithub`: pending review (viewer に 1 つ、作る・足す・本文・断り)
+- [x] 1.10 テスト: design-pending.md 7 章。文書: `docs/tui.md` (送り方と `p`)、`docs/agents.md`・設定の書き方 (`[review] send`)
+- [x] 1.11 `docs/design/adr/0103-github-api.md` を改訂する: pending review を使う条件 (送り方が pending のとき・既にあるものに追記)、照合 (印・読み直した id)、ブラウザの下書きとの関係 (作って提出は断る・足す)。「pending review は使わない」の決まりを置き換える
 
 ## 2. 段 2: ほかの人の PR を取ってきて読む (design-theirs.md)
 - [ ] 2.1 `internal/domain/review/review.go` (`Role` の `RoleTheirs`、`Change` の操作の可否)・`internal/domain/actor` (`Can` の表)

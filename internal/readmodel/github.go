@@ -64,6 +64,10 @@ type PRState struct {
 	ReviewDecision string   `json:"review_decision,omitempty"`
 	Checks         PRChecks `json:"checks"`
 	GitHubHeadOID  string   `json:"github_head_oid"`
+	// SendMode is how the user's approval sends the replies at first, as the settings say
+	// (submit or pending, openspec/changes/review-others design-pending.md 1 章): the user
+	// may change it on the confirmation screen.
+	SendMode string `json:"send_mode,omitempty"`
 	// The TUI's only (the agents get the fields of design.md 7.2).
 	IsDraft     bool         `json:"-"`
 	Mergeable   string       `json:"-"`

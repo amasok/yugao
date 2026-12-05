@@ -190,12 +190,24 @@ const addThreadReplyMutation = `mutation AddThreadReply($t: ID!, $b: String!) {
   }
 }`
 
-// AddThreadReply replies body to review thread id.
-func (c *Client) AddThreadReply(ctx context.Context, threadID, body string) (PostedComment, error) {
-	if !ValidNodeID(threadID) || body == "" || !ValidBody(body) {
+const addPendingThreadReplyMutation = `mutation AddThreadReply($t: ID!, $b: String!, $r: ID!) {
+  addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $t, body: $b, pullRequestReviewId: $r}) {
+    comment { id url createdAt }
+  }
+}`
+
+// AddThreadReply replies body to review thread id: at once, or, with reviewID (the viewer's
+// pending review, openspec/changes/review-others design-pending.md 3 章), added to that
+// review and not seen by others until it is submitted.
+func (c *Client) AddThreadReply(ctx context.Context, threadID, body, reviewID string) (PostedComment, error) {
+	if !ValidNodeID(threadID) || body == "" || !ValidBody(body) || (reviewID != "" && !ValidNodeID(reviewID)) {
 		return PostedComment{}, fmt.Errorf("%w: a reply", ErrInvalid)
 	}
-	r, err := c.Query(ctx, addThreadReplyMutation, map[string]any{"t": threadID, "b": body})
+	q, vars := addThreadReplyMutation, map[string]any{"t": threadID, "b": body}
+	if reviewID != "" {
+		q, vars["r"] = addPendingThreadReplyMutation, reviewID
+	}
+	r, err := c.Query(ctx, q, vars)
 	if err != nil {
 		return PostedComment{}, createErr(err)
 	}

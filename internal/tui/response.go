@@ -385,7 +385,8 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 	}
 
 	title := "返信の下書き (GitHub に送るもの)"
-	r := th.ReplyDraft
+	r := th.Draft()
+	stacked := th.Stacked()
 	if r != nil {
 		mark := "● あなた"
 		if r.AuthorKind == "agent" {
@@ -407,6 +408,10 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 				out = append(out, stDim.Render(cut("   + Fixed in "+shortOID(f.OID)+" (送るときに yugao が足します)", w-1)))
 			}
 		}
+	} else if stacked != nil {
+		// Stacked on the pending review (openspec/changes/review-others design-pending.md 5 章).
+		out = append(out, stDim.Render(cut("   GitHub の下書きのレビューに積んだ返信 (未提出。Submit は GitHub で。e で次の返信を書けます)", w-1)))
+		out = append(out, m.mdLines(stacked.Body, "   ", w-1, raw)...)
 	} else {
 		out = append(out, stDim.Render("   (なし。e で書けます)"))
 	}
@@ -590,7 +595,7 @@ func (m *Model) responseKey(s string) tea.Cmd {
 		m.resp.off = m.resp.starts[m.resp.sec]
 		return nil
 	case "a":
-		r := th.ReplyDraft
+		r := th.Draft()
 		if r == nil {
 			m.setStatus("返信の下書きがありません (e で書けます)")
 			return nil
@@ -659,8 +664,8 @@ func (m *Model) responseKey(s string) tea.Cmd {
 			return nil
 		}
 		initial := ""
-		if th.ReplyDraft != nil {
-			initial = th.ReplyDraft.Body
+		if d := th.Draft(); d != nil {
+			initial = d.Body
 		}
 		return m.openInput(inputState{kind: inGHReply, thread: id, title: "返信の下書き (" + short(id) + ")", initial: initial,
 			header: "GitHub に送る返信 (承認するまで送りません)"})
@@ -680,7 +685,7 @@ func (m *Model) responseKey(s string) tea.Cmd {
 			})
 			return nil
 		}
-		if th.ReplyDraft == nil {
+		if th.Draft() == nil {
 			m.setStatus("消せる返信の下書きがありません")
 			return nil
 		}

@@ -244,7 +244,7 @@ func TestCrossMigratesAfterConfirming(t *testing.T) {
 	want := wire.StoreVersion()
 	cf.setVersion(t, want-1)
 	// The last migration adds a column: a store of the version before has none.
-	cf.exec(t, "ALTER TABLE changes DROP COLUMN proposed_reviewers")
+	cf.exec(t, "ALTER TABLE gh_replies DROP COLUMN on_pending")
 	// The copies taken while the fixture's store was made are not the test's.
 	if err := os.RemoveAll(filepath.Join(cf.f.repo.Dir, ".git", "yugao", "backups")); err != nil {
 		t.Fatal(err)

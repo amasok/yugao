@@ -20,13 +20,26 @@ type changeView struct {
 	comments map[string][]review.Comment // all of each thread's, oldest first
 	links    map[string][]review.FixLink // each thread's fix commits, in the order linked
 	replies  map[string]*review.GHReply  // each GitHub thread's reply draft not sent
+	stacked  map[string]*review.GHReply  // each GitHub thread's latest reply stacked on the pending review
 	viewer   string                      // the pull request's viewer, as the last sync read it
 	prState  string                      // the pull request's state, as the last sync read it
 }
 
 // side is what the rules of GitHub thread id read besides it (its reply draft, the viewer).
 func (v *changeView) side(id string) review.GHSide {
-	return review.GHSide{Reply: v.replies[id], Viewer: v.viewer}
+	return review.GHSide{Reply: v.replies[id], Viewer: v.viewer, Stacked: v.stacked[id]}
+}
+
+// stackedOf is, by thread, the latest of replies stacked on the viewer's pending review
+// and not submitted (openspec/changes/review-others design-pending.md 5 章).
+func stackedOf(rps []review.GHReply) map[string]*review.GHReply {
+	out := map[string]*review.GHReply{}
+	for i := range rps {
+		if rps[i].State == review.ReplyPosted && rps[i].OnPending == review.StackedPending {
+			out[rps[i].ThreadID] = &rps[i] // in the order made: the latest stays
+		}
+	}
+	return out
 }
 
 // sideOf is what the rules of GitHub thread th of change c read besides it (zero for a
@@ -43,6 +56,11 @@ func sideOf(tx Tx, c review.Change, th review.Thread) (review.GHSide, error) {
 	if ok {
 		side.Reply = &r
 	}
+	rps, err := tx.RepliesOfChange(c.ID)
+	if err != nil {
+		return side, err
+	}
+	side.Stacked = stackedOf(rps)[th.ID]
 	snap, ok, err := tx.PRSnapshot(c.ID)
 	if err != nil {
 		return side, err
@@ -125,6 +143,7 @@ func loadView(tx Tx, c review.Change) (*changeView, error) {
 			v.replies[rps[i].ThreadID] = &rps[i]
 		}
 	}
+	v.stacked = stackedOf(rps)
 	snap, ok, err := tx.PRSnapshot(c.ID)
 	if err != nil {
 		return nil, err
@@ -237,7 +256,9 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		if d.ProposedReviewers, err = proposedNames(tx, c.ID); err != nil {
 			return err
 		}
-		d.PR, err = prState(tx, v)
+		if d.PR, err = prState(tx, v); err == nil && d.PR != nil {
+			d.PR.SendMode = sendModeOf(q.sendMode)
+		}
 		return err
 	})
 	return d, err
