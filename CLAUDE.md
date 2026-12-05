@@ -2,7 +2,7 @@
 
 GitHub の PR レビューを、エージェント (Claude Code など) とユーザーがまず「ローカルで」行い、ユーザーが承認したものだけを GitHub に反映する Go 製ツール。TUI (Bubble Tea v2)・CLI (cobra)・MCP サーバー (stdio) の 3 つの入り口を持つ予定。兄弟のリポジトリ asagao (Asana をローカルにキャッシュするツール) の開発スタイルにならう。
 
-機能の設計は `openspec/` と `docs/design/` にある。今あるのは土台と第 1 段階 (自分のエージェントの実装をローカルでレビューし、承認して PR を出す。`openspec/changes/archive/2026-12-04-local-self-review/`) と第 2 段階 (受けたレビューに対応して merge する。`openspec/changes/archive/2026-12-04-review-response/`) と横断の画面 (#15。フォルダの下の登録したリポジトリを 1 つの一覧に出す。`openspec/changes/archive/2026-12-05-cross-repo-view/`) と、読むだけの状態のコマンド (#30。`yugao status --json` と MCP の `get_status`。`openspec/changes/archive/2026-12-05-status-json/`) と、PR の本文の Asana のタスクのリンク (#32。`openspec/changes/archive/2026-12-05-asana-task-link/`) と、レビューを頼む人とチームの指定 (#31。エージェントの案・設定・確認の画面で選んで承認したときだけ頼む。`openspec/changes/archive/2026-12-05-request-reviewers/`)。今の振る舞いの基準は `openspec/specs/`。
+機能の設計は `openspec/` と `docs/design/` にある。今あるのは土台と第 1 段階 (自分のエージェントの実装をローカルでレビューし、承認して PR を出す。`openspec/changes/archive/2026-12-04-local-self-review/`) と第 2 段階 (受けたレビューに対応して merge する。`openspec/changes/archive/2026-12-04-review-response/`) と横断の画面 (#15。フォルダの下の登録したリポジトリを 1 つの一覧に出す。`openspec/changes/archive/2026-12-05-cross-repo-view/`) と、読むだけの状態のコマンド (#30。`yugao status --json` と MCP の `get_status`。`openspec/changes/archive/2026-12-05-status-json/`) と、PR の本文の Asana のタスクのリンク (#32。`openspec/changes/archive/2026-12-05-asana-task-link/`) と、レビューを頼む人とチームの指定 (#31。エージェントの案・設定・確認の画面で選んで承認したときだけ頼む。`openspec/changes/archive/2026-12-05-request-reviewers/`) と、第 3 段階の途中 (#26。ほかの人の PR を `refs/yugao/pr/<番号>/` に取ってきて (チェックアウトしない) ローカルで読む `role = theirs` の変更。`openspec/changes/review-others/`、段 2 まで)。今の振る舞いの基準は `openspec/specs/`。
 
 ## パッケージ
 
@@ -22,7 +22,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/wire` | gitrepo・store・ghsync・approvalkey・時計からユースケースを組み立てる |
 | `internal/store` | ローカルの SQLite。置き場所はリポジトリごとの `<git の共通ディレクトリ>/yugao/yugao.db` で、開く前に種類・持ち主・権限を確かめる (`location.go`、ADR 0106)。マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`)。移行の前に `backups/` へ写しを作る。送り出しのロック (`send.lock`) |
 | `internal/github` | GitHub の GraphQL クライアントの土台。トークンは api.github.com だけに送り、リダイレクトに従わない。`gh auth token` を借りる (`gh.go`)。入り口は import しない |
-| `internal/gitrepo` | git のコマンドを動かす (共通ディレクトリを `--git-dir` で、`GIT_DIR` などの環境変数を外して、30 秒と出力の上限つき)。差分の解析・ブランチと oid・merge-base・コミットの trailer (`Log`)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
+| `internal/gitrepo` | git のコマンドを動かす (共通ディレクトリを `--git-dir` で、`GIT_DIR` などの環境変数を外して、30 秒と出力の上限つき)。差分の解析・ブランチと oid・merge-base・コミットの trailer (`Log`)。早送りとほかの人の PR の取り込み (`FetchPR`、`pullfetch.go`) は、リポジトリの外の一時の bare リポジトリでフックと中の設定を使わずに fetch し、pack だけを手元に移す (ADR 0110)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
 | `internal/browser` | URL (https だけ) をブラウザで開く |
 | `internal/config` / `internal/settings` | 設定ファイル (`$XDG_CONFIG_HOME/yugao/config.toml`) の読み込みと、設定の型 |
 | `internal/mdrender` | Markdown を glamour で描く (描く前後の termsafe と SGR 以外のエスケープの除去、リンクは `文字 ⟨URL⟩`、上限、同時に 1 つ) と、ファイルのプレビューのブロック (`Blocks`)。入り口の共通の層 |

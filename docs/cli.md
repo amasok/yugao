@@ -2,13 +2,13 @@
 
 エージェントが使うコマンドです。書き手は常に `agent:cli` です。どのコマンドも `--json` で readmodel の JSON を出します (文字列は端末の制御文字を取り除いたもの)。くわしい旗は `yugao <コマンド> --help` を見てください。
 
-`<change>` は変更の id (末尾の 6 字でもよい) か、ブランチの名前。省くと今のブランチの変更 (開いたものか、PR を出したもの) です。
+`<change>` は変更の id (末尾の 6 字でもよい) か、ブランチの名前か、`pr:<番号>` (ほかの人の PR の開いた変更)。省くと今のブランチの変更 (開いたものか、PR を出したもの。ほかの人の PR の変更は選ばれない) です。
 
 ## review
 
 | コマンド | すること |
 |---|---|
-| `yugao review start` | ブランチのレビューを始める (head の既定は今のブランチ、`--title`・`--body`) |
+| `yugao review start` | ブランチのレビューを始める (head の既定は今のブランチ、`--title`・`--body`)。`--pr` (ほかの人の PR) は「GitHub から取ってくるのは TUI か MCP で」で断る (CLI は sandbox で動き、GitHub に届かない) |
 | `yugao review list` | このリポジトリの変更の一覧 |
 | `yugao review show [<change>]` | 変更の概要と、次にすること |
 | `yugao review describe [<change>]` | 題と説明を直す (PR を出したあとは断る) |

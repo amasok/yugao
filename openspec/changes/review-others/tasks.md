@@ -16,16 +16,16 @@
 - [x] 1.11 `docs/design/adr/0103-github-api.md` を改訂する: pending review を使う条件 (送り方が pending のとき・既にあるものに追記)、照合 (印・読み直した id)、ブラウザの下書きとの関係 (作って提出は断る・足す)。「pending review は使わない」の決まりを置き換える
 
 ## 2. 段 2: ほかの人の PR を取ってきて読む (design-theirs.md)
-- [ ] 2.1 `internal/domain/review/review.go` (`Role` の `RoleTheirs`、`Change` の操作の可否)・`internal/domain/actor` (`Can` の表)
-- [ ] 2.2 `internal/store/schema.go`: 移行 8 (`changes` の作り直し、外部キーを止める移行の印と `foreign_key_check`)。`internal/store/review.go` (`InsertChange`・読み取りの `role`、`pr:<番号>` での引き方)、横断の読み取りに `role = 'mine'`
-- [ ] 2.3 `internal/gitrepo/fastforward.go` の一時のリポジトリ・fetch・pack の部品を、PR の取り込み (`FetchPR`: `refs/pull/<n>/head` と base、1,000 コミット・512 MiB) で使えるよう分ける。`refs/yugao/pr/<n>/{head,base,keep/*}` の書き込みと消し方
-- [ ] 2.4 `internal/github/review.go`: PR の読み取りに作者・`baseRefOid`・`viewerDidAuthor`・題・本文・数
-- [ ] 2.5 `internal/ghsync`: `fastforward.go` に並べて PR を取ってくる関数、結び付きの署名 (`role` 入り)
-- [ ] 2.6 `internal/app`: `review.go` に `StartTheirs(ctx, actor, number)`、`sync.go` で head が変わったら取ってきて `Refresh`、閉じたら ref を消す。`cross.go` (`Cross.Others` を 1 つのリポジトリで使う口、`theirs` の行の印)
-- [ ] 2.7 `internal/readmodel`・`internal/mcpserver/tools.go` (`startReview` の `pr`、`external`、断る道具)・`internal/cli/review.go` (`reviewStart` の `--pr` を断る、`pr:<番号>`)
-- [ ] 2.8 `internal/tui`: `cross_view.go` の行の `enter` (確かめの 1 行と開く)、一覧の `O` と `theirs` の段、概要の PR の作者・本文 (外部の印)
-- [ ] 2.9 `internal/wire`: 取ってくる部品をつなぐ
-- [ ] 2.10 テスト: design-theirs.md 5 章。文書: `docs/tui.md`・`docs/agents.md`・`docs/mcp.md`・`docs/cli.md`、`docs/design/stages.md` の第 3 段階の表、CLAUDE.md
+- [x] 2.1 `internal/domain/review/review.go` (`Role` の `RoleTheirs`、`Change` の操作の可否)・`internal/domain/actor` (`Can` の表)
+- [x] 2.2 `internal/store/schema.go`: 移行 8 (`changes` の作り直し、外部キーを止める移行の印と `foreign_key_check`)。`internal/store/review.go` (`InsertChange`・読み取りの `role`、`pr:<番号>` での引き方)、横断の読み取りに `role = 'mine'`
+- [x] 2.3 `internal/gitrepo/fastforward.go` の一時のリポジトリ・fetch・pack の部品を、PR の取り込み (`FetchPR`: `refs/pull/<n>/head` と base、1,000 コミット・512 MiB) で使えるよう分ける。`refs/yugao/pr/<n>/{head,base,keep/*}` の書き込みと消し方
+- [x] 2.4 `internal/github/review.go`: PR の読み取りに作者・`baseRefOid`・`viewerDidAuthor`・題・本文・数
+- [x] 2.5 `internal/ghsync`: `fastforward.go` に並べて PR を取ってくる関数、結び付きの署名 (`role` 入り)
+- [x] 2.6 `internal/app`: `review.go` に `StartTheirs(ctx, actor, number)`、`sync.go` で head が変わったら取ってきて `Refresh`、閉じたら ref を消す。`cross.go` (`Cross.Others` を 1 つのリポジトリで使う口、`theirs` の行の印)
+- [x] 2.7 `internal/readmodel`・`internal/mcpserver/tools.go` (`startReview` の `pr`、`external`、断る道具)・`internal/cli/review.go` (`reviewStart` の `--pr` を断る、`pr:<番号>`)
+- [x] 2.8 `internal/tui`: `cross_view.go` の行の `enter` (確かめの 1 行と開く)、一覧の `O` と `theirs` の段、概要の PR の作者・本文 (外部の印)
+- [x] 2.9 `internal/wire`: 取ってくる部品をつなぐ
+- [x] 2.10 テスト: design-theirs.md 5 章。文書: `docs/tui.md`・`docs/agents.md`・`docs/mcp.md`・`docs/cli.md`、`docs/design/stages.md` の第 3 段階の表、CLAUDE.md
 
 ## 3. 段 3: 下書きとレビューの送り出し (design-review.md 1〜3 章)
 - [ ] 3.1 `internal/domain/review/reply.go` (位置つきの下書き、コメント 0 のローカルのスレッド、`theirs` での書ける場所、上限)・`internal/domain/outbox` (`ApprovalReview`・`KindSubmitReview`・`KindReviewThread`、`ReviewPayload`・`ReviewDigest`)

@@ -34,11 +34,11 @@ openspec の変更: `review-response` (`openspec/changes/archive/2026-12-04-revi
 
 ## 第 3 段階: 他者の PR をレビューする (流れ 3)
 
-openspec の変更は、第 3 段階に入るときに書く (仮の名前 `review-others`)。
+openspec の変更は `openspec/changes/review-others/` (段 1〜4)。段 2 (ほかの人の PR を取ってきて読む、#26) まで入った。
 
 | Issue | 範囲 (概要) |
 |---|---|
-| 3-1 他者の PR を取ってくる | レビューを頼まれた PR の一覧、PR の head を `refs/yugao/pr/<番号>` に取る (チェックアウトしない)、`Role = theirs` の変更、既存のスレッドの取り込み (2-1 を使う) |
+| 3-1 他者の PR を取ってくる | 済み (段 1・2)。横断の画面の行の `enter` と一覧の `O` で始める、PR の head を `refs/yugao/pr/<番号>/` に取る (チェックアウトしない、一時のリポジトリでフックと中の設定を使わない)、`role = theirs` の変更 (移行 8)、結び付きの署名 v2、push の追従と閉じたときの片付け、MCP の `start_review` の `pr` |
 | 3-2 エージェントの下書き | エージェントが行・全体の下書きを書く (`draft`、GitHub 向け)。ユーザーは下書きごとに質問・修正の依頼・送る / 送らないを決め、自分でも書き足す。種類 (Comment / Approve / Request changes) を選ぶ |
 | 3-3 レビューを送る | `addPullRequestReview` 1 回で作成と提出。送る前に、今の head の差分の中に位置があるかを確かめ直す。pending review がぶつかったときの案内。照合 |
 
