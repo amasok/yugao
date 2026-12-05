@@ -164,4 +164,10 @@ func TestStatusTotals(t *testing.T) {
 	if st.Repos[1].Rows == nil {
 		t.Error("rows of b are null, not []")
 	}
+	// Every time is UTC (design.md 4 章).
+	tokyo := time.FixedZone("JST", 9*3600)
+	st = StatusOf(StatusRepo, []CrossRepo{{Name: "a", Status: CrossOK, ReadAt: time.Now().In(tokyo)}}, time.Now().In(tokyo), "")
+	if st.ReadAt.Location() != time.UTC || st.Repos[0].ReadAt.Location() != time.UTC {
+		t.Errorf("read_at = %v, %v", st.ReadAt, st.Repos[0].ReadAt)
+	}
 }

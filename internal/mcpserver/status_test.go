@@ -71,11 +71,13 @@ func TestGetStatusWithoutStatus(t *testing.T) {
 	}
 }
 
+// fileSum is the SHA-256 of the store p and its -wal (a write in WAL mode goes there).
 func fileSum(t *testing.T, p string) string {
 	t.Helper()
 	b, err := os.ReadFile(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return fmt.Sprintf("%x", sha256.Sum256(b))
+	wal, _ := os.ReadFile(p + "-wal")
+	return fmt.Sprintf("%x %x", sha256.Sum256(b), sha256.Sum256(wal))
 }

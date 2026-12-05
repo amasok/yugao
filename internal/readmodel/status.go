@@ -53,6 +53,7 @@ func StatusOf(mode string, repos []CrossRepo, readAt time.Time, note string) Sta
 	for i := range repos {
 		r := &repos[i]
 		r.Stale = false // a status reads once: no last reading is kept
+		r.ReadAt = r.ReadAt.UTC()
 		if r.Rows == nil {
 			r.Rows = []CrossRow{}
 		}
