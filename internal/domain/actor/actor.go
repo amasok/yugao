@@ -174,6 +174,26 @@ var table = map[Op][]Kind{
 	OpProposeReviewers:  {KindAgent},
 }
 
+// mineOnly are the operations of one's own pull request: they are refused on another
+// person's (a change of role theirs, openspec/changes/review-others design-theirs.md 1.1),
+// whoever the writer is. Sending replies to GitHub is among them until the third stage
+// sends the review of another person's pull request.
+var mineOnly = map[Op]bool{
+	OpUpdateDescription: true,
+	OpProposeReviewers:  true,
+	OpApprove:           true, // publishing a pull request
+	OpApproveMerge:      true,
+	OpFastForward:       true,
+	OpLinkPR:            true,
+	OpDraftReply:        true,
+	OpPickReply:         true,
+	OpApproveRespond:    true,
+}
+
+// MineOnly reports whether op is an operation of one's own pull request only (the domain's
+// Change.CheckOp refuses it on another person's).
+func MineOnly(op Op) bool { return mineOnly[op] }
+
 // ErrNoSyncFromCLI is why the CLI may not sync: it runs inside the sandbox, without a token.
 var ErrNoSyncFromCLI = errors.New("CLI からは GitHub を取り込めません (TUI か MCP の sync_reviews を使ってください)")
 

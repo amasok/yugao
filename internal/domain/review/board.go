@@ -25,8 +25,11 @@ type CrossChange struct {
 // CrossSummary is what the cross-repo view reads of one store: at most MaxCrossChanges
 // live changes, the newest first, and how many more there are.
 type CrossSummary struct {
-	Changes []CrossChange
+	Changes []CrossChange // one's own changes only
 	More    int64
+	// Theirs are the pull requests of other people with an open change here, by number
+	// (at most MaxOpenTheirs): the cross-repo view marks their rows.
+	Theirs map[int]string
 }
 
 // MaxCrossChanges is how many changes of one store the cross-repo view reads.

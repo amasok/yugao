@@ -107,9 +107,10 @@ func (t *Tx) SetPRLinkSig(changeID, sig string) error {
 	return affectedOne(res, err)
 }
 
-// LiveChangesOfPR are the open and published changes linked to pull request number.
+// LiveChangesOfPR are one's own open and published changes linked to pull request number
+// (another person's pull request is LiveTheirs).
 func (t *Tx) LiveChangesOfPR(number int) ([]review.Change, error) {
-	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+changeSelect+` FROM changes WHERE pr_number = ? AND state IN ('open','published')`, number)
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+changeSelect+` FROM changes WHERE pr_number = ? AND role = 'mine' AND state IN ('open','published')`, number)
 	if err != nil {
 		return nil, err
 	}
@@ -126,16 +127,16 @@ func (t *Tx) LiveChangesOfPR(number int) ([]review.Change, error) {
 }
 
 const snapshotCols = `change_id, number, node_id, state, is_draft, head_oid, base_branch, review_decision, mergeable, merge_state,
-  merge_methods, checks, reviewers, viewer_id, viewer_login, complete, read_at, synced_at`
+  merge_methods, checks, reviewers, viewer_id, viewer_login, complete, read_at, synced_at, author`
 
 // PRSnapshot is the change's pull request as last read, if it was.
 func (t *Tx) PRSnapshot(changeID string) (review.PRSnapshot, bool, error) {
 	var s review.PRSnapshot
 	var decision, mergeable, mergeState sql.NullString
-	var methods, checks, reviewers, readAt, syncedAt string
+	var methods, checks, reviewers, readAt, syncedAt, author string
 	err := t.tx.QueryRowContext(t.ctx, `SELECT `+snapshotCols+` FROM pr_snapshots WHERE change_id = ?`, changeID).Scan(
 		&s.ChangeID, &s.Number, &s.NodeID, &s.State, &s.IsDraft, &s.HeadOID, &s.BaseBranch, &decision, &mergeable, &mergeState,
-		&methods, &checks, &reviewers, &s.ViewerID, &s.ViewerLogin, &s.Complete, &readAt, &syncedAt)
+		&methods, &checks, &reviewers, &s.ViewerID, &s.ViewerLogin, &s.Complete, &readAt, &syncedAt, &author)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, false, nil
 	}
@@ -150,6 +151,15 @@ func (t *Tx) PRSnapshot(changeID string) (review.PRSnapshot, bool, error) {
 	_ = termsafe.Unmarshal([]byte(methods), &s.MergeMethods)
 	_ = termsafe.Unmarshal([]byte(checks), &s.Checks)
 	_ = termsafe.Unmarshal([]byte(reviewers), &s.Reviewers)
+	if author != "" {
+		var a review.PRAuthor
+		if termsafe.Unmarshal([]byte(author), &a) == nil {
+			if !review.ValidLogin(a.Login) {
+				a.Login = ""
+			}
+			s.Author = &a
+		}
+	}
 	return s, true, nil
 }
 
@@ -173,16 +183,24 @@ func (t *Tx) PutPRSnapshot(s review.PRSnapshot) error {
 	if err != nil {
 		return err
 	}
-	_, err = t.tx.ExecContext(t.ctx, `INSERT INTO pr_snapshots (`+snapshotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	author := ""
+	if s.Author != nil {
+		b, err := json.Marshal(s.Author)
+		if err != nil {
+			return err
+		}
+		author = string(b)
+	}
+	_, err = t.tx.ExecContext(t.ctx, `INSERT INTO pr_snapshots (`+snapshotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
   ON CONFLICT (change_id) DO UPDATE SET number = excluded.number, node_id = excluded.node_id, state = excluded.state,
   is_draft = excluded.is_draft, head_oid = excluded.head_oid, base_branch = excluded.base_branch,
   review_decision = excluded.review_decision, mergeable = excluded.mergeable, merge_state = excluded.merge_state,
   merge_methods = excluded.merge_methods, checks = excluded.checks, reviewers = excluded.reviewers,
   viewer_id = excluded.viewer_id, viewer_login = excluded.viewer_login, complete = excluded.complete,
-  read_at = excluded.read_at, synced_at = excluded.synced_at`,
+  read_at = excluded.read_at, synced_at = excluded.synced_at, author = excluded.author`,
 		s.ChangeID, s.Number, s.NodeID, s.State, s.IsDraft, s.HeadOID, s.BaseBranch, nullStr(s.ReviewDecision),
 		nullStr(s.Mergeable), nullStr(s.MergeState), string(methods), string(checks), string(reviewers),
-		s.ViewerID, s.ViewerLogin, s.Complete, fmtTime(s.ReadAt), fmtTime(s.SyncedAt))
+		s.ViewerID, s.ViewerLogin, s.Complete, fmtTime(s.ReadAt), fmtTime(s.SyncedAt), author)
 	return err
 }
 

@@ -143,9 +143,12 @@ type PRSnapshot struct {
 	Reviewers      []Reviewer
 	ViewerID       string
 	ViewerLogin    string
-	Complete       bool
-	ReadAt         time.Time // GitHub's clock when the reading began
-	SyncedAt       time.Time // this computer's clock when it was written
+	// Author is the pull request's author, kept for another person's pull request (nil
+	// for one's own).
+	Author   *PRAuthor
+	Complete bool
+	ReadAt   time.Time // GitHub's clock when the reading began
+	SyncedAt time.Time // this computer's clock when it was written
 }
 
 // The pull request's states.
@@ -187,20 +190,36 @@ type PRLink struct {
 	NodeID      string
 	Head, Base  string
 	ChangeID    string
+	// Theirs: the change is another person's pull request (role theirs). Its link is
+	// signed over the second form of the message, which names the role
+	// (openspec/changes/review-others design-theirs.md 1.3): a role written over in the
+	// store makes the link not check out.
+	Theirs bool
 }
 
 // LinkOf is the link c has with the repository m (the values the store has now).
 func LinkOf(c Change, m RepoMeta) PRLink {
 	return PRLink{Owner: m.Owner, Name: m.Name, Number: c.PRNumber, NodeID: c.PRNodeID, Head: c.HeadBranch,
-		Base: c.BaseBranch, ChangeID: c.ID}
+		Base: c.BaseBranch, ChangeID: c.ID, Theirs: c.Role == RoleTheirs}
 }
+
+// The forms of the link's message: v1 for one's own pull requests (as before), v2 for
+// another person's, with the role in it.
+const (
+	LinkV1 = "yugao-pr-link-v1"
+	LinkV2 = "yugao-pr-link-v2"
+)
 
 // Message is what the link's signature is made over. GitHub's names are compared without
 // case, so the owner and the name are lower-cased. The fields are separated by a NUL,
 // which none of them may hold.
 func (l PRLink) Message() []byte {
-	parts := []string{"yugao-pr-link-v1", strings.ToLower(l.Owner), strings.ToLower(l.Name), strconv.Itoa(l.Number),
+	parts := []string{LinkV1, strings.ToLower(l.Owner), strings.ToLower(l.Name), strconv.Itoa(l.Number),
 		l.NodeID, l.Head, l.Base, l.ChangeID}
+	if l.Theirs {
+		parts[0] = LinkV2
+		parts = append(parts, string(RoleTheirs))
+	}
 	return []byte(strings.Join(parts, "\x00"))
 }
 
@@ -249,17 +268,21 @@ var (
 	ErrNotPublished = errors.New("この変更はまだ PR を出していません")
 )
 
-// CheckSyncable is nil when c's pull request may be read: it is published (closed changes
-// are not read again: their pull request is done with).
+// CheckSyncable is nil when c's pull request may be read: it is published, or another
+// person's open one (closed changes are not read again: their pull request is done with).
 func (c *Change) CheckSyncable() error {
-	switch c.State {
-	case StatePublished:
+	switch {
+	case c.State == StatePublished && !c.IsTheirs(), c.State == StateOpen && c.IsTheirs():
 		return nil
-	case StateClosed:
+	case c.State == StateClosed:
 		return ErrChangeClosed
 	}
 	return ErrNotPublished
 }
+
+// Synced reports whether c is a change whose pull request the sync reads: a published
+// one of one's own, or another person's open one.
+func (c *Change) Synced() bool { return c.CheckSyncable() == nil }
 
 // CheckLinkable is nil when c may be linked to a pull request: open, or published without
 // a valid link (sigOK false).

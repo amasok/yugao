@@ -72,7 +72,7 @@ func (r *ReadOnly) Version(ctx context.Context) (int, error) {
 
 // crossColumns are the tables and columns CrossSummary reads.
 var crossColumns = map[string][]string{
-	"changes":      {"id", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at"},
+	"changes":      {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at"},
 	"threads":      {"change_id", "origin", "state", "gh_awaiting", "hold"},
 	"outbox":       {"change_id", "approval_id", "approval_kind", "state", "created_at"},
 	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at"},
@@ -127,7 +127,7 @@ func (r *ReadOnly) crossSummary(ctx context.Context) (review.CrossSummary, error
 	rows, err := tx.QueryContext(ctx, `SELECT `+txt("id", "64")+`, `+txt("head_branch", "?1")+`, `+txt("base_branch", "?1")+`,
   `+txt("title", "?1")+`, `+txt("turn", "16")+`, CASE WHEN typeof(round) = 'integer' THEN round ELSE -1 END, `+txt("state", "16")+`,
   CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`
-FROM changes WHERE state IN ('open', 'published') ORDER BY updated_at DESC LIMIT ?2`, maxCrossText, review.MaxCrossChanges+1)
+FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY updated_at DESC LIMIT ?2`, maxCrossText, review.MaxCrossChanges+1)
 	if err != nil {
 		return out, err
 	}
@@ -149,11 +149,37 @@ FROM changes WHERE state IN ('open', 'published') ORDER BY updated_at DESC LIMIT
 	if len(out.Changes) > review.MaxCrossChanges {
 		out.Changes = out.Changes[:review.MaxCrossChanges]
 		var n int64
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM changes WHERE state IN ('open', 'published')`).Scan(&n); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM changes WHERE role = 'mine' AND state IN ('open', 'published')`).Scan(&n); err != nil {
 			return out, err
 		}
 		out.More = max(n-review.MaxCrossChanges, 0)
 	}
+	// Other people's pull requests under review here (design-theirs.md 3.1: their rows
+	// in the cross-repo view are marked).
+	trows, err := tx.QueryContext(ctx, `SELECT CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("id", "64")+`
+FROM changes WHERE role = 'theirs' AND state = 'open' LIMIT ?`, review.MaxOpenTheirs)
+	if err != nil {
+		return out, err
+	}
+	for trows.Next() {
+		var n int
+		var id string
+		if err := trows.Scan(&n, &id); err != nil {
+			trows.Close()
+			return out, err
+		}
+		if review.ValidPRNumber(n) && review.ValidID(review.PrefixChange, id) {
+			if out.Theirs == nil {
+				out.Theirs = map[int]string{}
+			}
+			out.Theirs[n] = id
+		}
+	}
+	if err := trows.Err(); err != nil {
+		trows.Close()
+		return out, err
+	}
+	trows.Close()
 	for i := range out.Changes {
 		if err := crossCounts(ctx, tx, &out.Changes[i]); err != nil {
 			return out, err

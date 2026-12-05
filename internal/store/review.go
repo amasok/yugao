@@ -177,14 +177,45 @@ func (t *Tx) Change(id string) (review.Change, error) {
 	return c, notFound(err)
 }
 
-// LiveChangeByHead is the open or published change of the head branch, if any.
+// LiveChangeByHead is one's own open or published change of the head branch, if any
+// (another person's pull request may have a branch of the same name).
 func (t *Tx) LiveChangeByHead(branch string) (review.Change, bool, error) {
 	c, err := scanChange(t.tx.QueryRowContext(t.ctx,
-		`SELECT `+changeSelect+` FROM changes WHERE head_branch = ? AND state IN ('open','published')`, branch))
+		`SELECT `+changeSelect+` FROM changes WHERE head_branch = ? AND role = 'mine' AND state IN ('open','published')`, branch))
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
 	}
 	return c, err == nil, err
+}
+
+// LiveTheirs is the open change of another person's pull request number, if any
+// (openspec/changes/review-others design-theirs.md 1.1: one per pull request).
+func (t *Tx) LiveTheirs(number int) (review.Change, bool, error) {
+	c, err := scanChange(t.tx.QueryRowContext(t.ctx,
+		`SELECT `+changeSelect+` FROM changes WHERE pr_number = ? AND role = 'theirs' AND state = 'open'`, number))
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, false, nil
+	}
+	return c, err == nil, err
+}
+
+// OpenTheirsCount is how many changes of other people's pull requests are open.
+func (t *Tx) OpenTheirsCount() (int, error) {
+	var n int
+	err := t.tx.QueryRowContext(t.ctx, `SELECT count(*) FROM changes WHERE role = 'theirs' AND state = 'open'`).Scan(&n)
+	return n, err
+}
+
+// InsertTheirs adds c, another person's pull request with its signed link. A second open
+// change of the same pull request makes it fail with review.ErrChangeExists.
+func (t *Tx) InsertTheirs(c review.Change) error {
+	if c.Role != review.RoleTheirs {
+		return errors.New("store: not a change of another person's pull request")
+	}
+	if err := t.InsertChange(c); err != nil {
+		return err
+	}
+	return t.SetPRLinkSig(c.ID, c.PRLinkSig)
 }
 
 // Changes are all the changes, the newest first.

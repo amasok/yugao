@@ -289,4 +289,46 @@ ALTER TABLE outbox_v4 RENAME TO outbox;
 CREATE INDEX outbox_change ON outbox(change_id, state);
 CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;
 ALTER TABLE gh_replies ADD COLUMN on_pending INTEGER NOT NULL DEFAULT 0 CHECK (on_pending IN (0,1,2));`,
+	// 8: another person's pull request reviewed here (openspec/changes/review-others
+	// design-theirs.md 1.2): changes made again with ('mine','theirs') in role's CHECK, every
+	// column and row copied as it is; a live head branch is unique among one's own changes,
+	// an open pull request among the theirs ones. threads, rounds, outbox, gh_replies and
+	// pr_snapshots refer to changes, so the foreign keys are off while it runs (fkOff) and
+	// checked before it commits. The snapshot keeps the author of a theirs pull request.
+	fkOff + `CREATE TABLE changes_v2 (
+  id                 TEXT PRIMARY KEY,
+  role               TEXT NOT NULL CHECK (role IN ('mine','theirs')),
+  base_branch        TEXT NOT NULL,
+  head_branch        TEXT NOT NULL,
+  start_oid          TEXT NOT NULL,
+  base_oid           TEXT NOT NULL,
+  head_oid           TEXT NOT NULL,
+  reviewed_oid       TEXT,
+  turn               TEXT NOT NULL CHECK (turn IN ('user','agent')),
+  round              INTEGER NOT NULL DEFAULT 0,
+  state              TEXT NOT NULL CHECK (state IN ('open','published','closed')),
+  title              TEXT NOT NULL,
+  body               TEXT NOT NULL DEFAULT '',
+  pr_number          INTEGER, pr_node_id TEXT, pr_url TEXT,
+  created_by         TEXT NOT NULL,
+  created_at         TEXT NOT NULL, updated_at TEXT NOT NULL,
+  pr_link_sig        TEXT,
+  closed_by          TEXT,
+  proposed_reviewers TEXT NOT NULL DEFAULT '[]'
+);
+INSERT INTO changes_v2 (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, reviewed_oid, turn, round, state,
+  title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at, pr_link_sig, closed_by, proposed_reviewers)
+SELECT id, role, base_branch, head_branch, start_oid, base_oid, head_oid, reviewed_oid, turn, round, state,
+  title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at, pr_link_sig, closed_by, proposed_reviewers
+FROM changes;
+DROP TABLE changes;
+ALTER TABLE changes_v2 RENAME TO changes;
+CREATE UNIQUE INDEX changes_live_head ON changes(head_branch) WHERE role = 'mine' AND state IN ('open','published');
+CREATE UNIQUE INDEX changes_live_pr ON changes(pr_number) WHERE role = 'theirs' AND state = 'open';
+ALTER TABLE pr_snapshots ADD COLUMN author TEXT NOT NULL DEFAULT '';`,
 }
+
+// fkOff starts a migration that makes a table others refer to again: it runs with the
+// foreign keys off on its connection, and commits only when PRAGMA foreign_key_check finds
+// nothing (store.go, migrateWith).
+const fkOff = "-- yugao: foreign keys off\n"
