@@ -54,29 +54,77 @@ func TestAttackTaskLinkBodyBound(t *testing.T) {
 	}
 }
 
-// The gitdir of a linked work tree, written over to name another folder: that folder's
-// .asana.json is not read.
+// The gitdir of a linked work tree, written over (an agent can write .git) to name another
+// folder it cannot write: that folder's .asana.json is not read, nor the work tree's own,
+// whatever the other folder's .git says if it does not name this git directory back. The
+// folder's path has no link in it (macOS's t.TempDir is under /var, a link, which would
+// stop the check for another reason).
 func TestAttackTaskLinkGitdirRewritten(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		dotgit func(t *testing.T, f *pubFixture, other string)
+	}{
+		{"no .git", func(*testing.T, *pubFixture, string) {}},
+		{".git names another work tree's git directory", func(t *testing.T, f *pubFixture, other string) {
+			f.repo.Git("worktree", "add", "-q", "-b", "feat/y", filepath.Join(f.repo.Dir, ".worktrees", "feat-y"), "main")
+			write(t, filepath.Join(other, ".git"), "gitdir: "+filepath.Join(f.repo.Dir, ".git", "worktrees", "feat-y")+"\n")
+		}},
+		{".git is a folder", func(t *testing.T, _ *pubFixture, other string) {
+			if err := os.Mkdir(filepath.Join(other, ".git"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPubFixture(t)
+			f.repo.Switch("main")
+			wt := filepath.Join(f.repo.Dir, ".worktrees", "feat-x")
+			f.repo.Git("worktree", "add", "-q", wt, "feat/x")
+			other := realTempDir(t)
+			write(t, filepath.Join(other, ".asana.json"), `{"task": "666"}`)
+			tc.dotgit(t, f, other)
+			write(t, filepath.Join(f.repo.Dir, ".git", "worktrees", "feat-x", "gitdir"), filepath.Join(other, ".git")+"\n")
+			writeTask(t, wt, `{"task": "222"}`)
+			p := f.prepare(t)
+			if p.TaskLink != "" || p.TaskFrom != "" || p.TaskNote != outbox.TaskNoWorktree {
+				t.Errorf("link %q from %q, note %q", p.TaskLink, p.TaskFrom, p.TaskNote)
+			}
+		})
+	}
+}
+
+// A work tree moved with `git worktree move` (gitdir and its .git name each other again)
+// is the head's work tree: its .asana.json is read. A gitdir written over to name a folder
+// whose .git names this git directory back is the same on disk, so it is read too; making
+// that needs writing the folder itself, which could as well write the work tree's file.
+func TestTaskLinkWorktreeMoved(t *testing.T) {
 	f := newPubFixture(t)
 	f.repo.Switch("main")
 	wt := filepath.Join(f.repo.Dir, ".worktrees", "feat-x")
 	f.repo.Git("worktree", "add", "-q", wt, "feat/x")
-	other := t.TempDir()
-	os.WriteFile(filepath.Join(other, ".asana.json"), []byte(`{"task": "666"}`), 0o600)
-	os.WriteFile(filepath.Join(other, ".git"), []byte("gitdir: "+filepath.Join(f.repo.Dir, ".git", "worktrees", "feat-x")+"\n"), 0o600)
-	gd := filepath.Join(f.repo.Dir, ".git", "worktrees", "feat-x", "gitdir")
-	if err := os.WriteFile(gd, []byte(filepath.Join(other, ".git")+"\n"), 0o600); err != nil {
+	writeTask(t, wt, `{"task": "222"}`)
+	moved := filepath.Join(realTempDir(t), "moved")
+	f.repo.Git("worktree", "move", wt, moved)
+	p := f.prepare(t)
+	if p.TaskLink != outbox.TaskURL("222") || p.TaskFrom != "moved/.asana.json" {
+		t.Errorf("link %q from %q, note %q", p.TaskLink, p.TaskFrom, p.TaskNote)
+	}
+}
+
+// realTempDir is t.TempDir without links in its path.
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	d, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
-	p := f.prepare(t)
-	if strings.Contains(p.TaskLink, "666") {
-		t.Errorf("read another folder: %+v", p)
-	}
-	// The work tree itself holds one: also not used through the rewritten pointer.
-	writeTask(t, wt, `{"task": "222"}`)
-	p = f.prepare(t)
-	if strings.Contains(p.TaskLink, "666") {
-		t.Errorf("read another folder: %+v", p)
+	return d
+}
+
+func write(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 
