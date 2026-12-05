@@ -371,8 +371,8 @@ func (m *Model) reviewSendKey(s string) tea.Cmd {
 		}
 		ti, reply := ss.threadItem(rows[ss.sel])
 		switch {
-		case ti == nil || !reply:
-			m.setStatus("返信の行で、解決もするかを切り替えます")
+		case ti == nil || !reply || !ti.CanSend:
+			m.setStatus("送れる返信の行で、解決もするかを切り替えます")
 		case !ti.Mine:
 			m.setStatus(review.ErrNotStarter.Error())
 		case !ti.CanResolve:

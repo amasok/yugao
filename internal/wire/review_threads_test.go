@@ -170,6 +170,49 @@ func TestTheirsReplyAndResolveWithoutReview(t *testing.T) {
 	}
 }
 
+// A reply GitHub will not take (the thread cannot be replied to now) is shown unsent, and the
+// thread's resolve chosen with it is not hidden on that row: it is a resolve row of its own,
+// shown and sent on its own.
+func TestTheirsUnsendableReplyKeepsResolveVisible(t *testing.T) {
+	w := newThreadsFixture(t)
+	mine := w.thread(t, "PRRT_mine")
+	if _, err := w.s.Review.DraftReply(ctx, user, mine.ID, "確認しました"); err != nil {
+		t.Fatalf("draft: %v", err)
+	}
+	if _, err := w.s.Review.PickReply(ctx, user, mine.ID, true); err != nil {
+		t.Fatalf("pick: %v", err)
+	}
+	if _, err := w.s.Review.SetResolveOnSend(ctx, user, mine.ID, true); err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) {
+		for i := range r.Threads {
+			if r.Threads[i].ID == "PRRT_mine" {
+				r.Threads[i].CannotReply = true
+			}
+		}
+	})
+	pv := w.prepareReview(t, w.id)
+	if len(pv.Replies) != 1 || pv.Replies[0].CanSend || pv.Replies[0].Selected || pv.Replies[0].Resolve {
+		t.Fatalf("replies = %+v", pv.Replies)
+	}
+	if len(pv.Resolves) != 1 || !pv.Resolves[0].Selected || pv.Resolves[0].NodeID != "PRRT_mine" {
+		t.Fatalf("resolves = %+v", pv.Resolves)
+	}
+	ops, err := w.s.Publish.ApproveReview(ctx, user, pv)
+	if err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	if len(ops) != 1 || ops[0].Kind != outbox.KindResolve {
+		t.Fatalf("ops = %+v", ops)
+	}
+	w.send(t)
+	ws := w.pulls.Writes()
+	if len(ws) != 1 || ws[0].Op != "ResolveThread" || ws[0].Target != "PRRT_mine" {
+		t.Fatalf("writes = %+v", ws)
+	}
+}
+
 // A resolve of alice's thread slipped into the screen (as a process that writes the screen's
 // values could) is not sent: GitHub says the viewer did not start it.
 func TestTheirsResolveOthersThreadNotSent(t *testing.T) {

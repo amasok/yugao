@@ -267,15 +267,12 @@ func (p *Publish) reviewThreadItems(ctx context.Context, c review.Change, read r
 				unshown++
 				continue
 			}
-			first := ""
-			for _, cm := range v.comments[th.ID] {
-				if cm.IsGitHub() {
-					first = review.LoginOf(cm.Author)
-					break
-				}
-			}
+			// The label is GitHub's thread as read now (its place and who started it): what
+			// is sent goes to that node, whatever the store says of it.
+			shown := th
+			shown.Anchor, shown.GH.Path, shown.GH.Subject = gt.Anchor, gt.Path, gt.Subject
 			mine := gt.StartedBy(viewer)
-			item := readmodel.RespondItem{ThreadID: th.ID, NodeID: gt.NodeID, Label: threadLabel(th, first),
+			item := readmodel.RespondItem{ThreadID: th.ID, NodeID: gt.NodeID, Label: threadLabel(shown, review.LoginOf(gt.Starter)),
 				CanResolve: gt.CanResolve && !gt.Resolved && mine, Mine: mine}
 			if picked {
 				body := draftBody(r)
@@ -292,9 +289,19 @@ func (p *Publish) reviewThreadItems(ctx context.Context, c review.Change, read r
 					item.CanSend, item.Why = false, outbox.ErrBodyTooLong.Error()
 				}
 				item.Selected = item.CanSend
-				item.Resolve = th.ResolveOnSend && item.CanResolve
+				if item.CanSend {
+					item.Resolve = th.ResolveOnSend && item.CanResolve
+					out.Replies = append(out.Replies, item)
+					continue
+				}
+				// A reply that cannot go is shown as it is, and its thread's resolve, when
+				// chosen, as a resolve of its own row (shown, and put out with space).
 				out.Replies = append(out.Replies, item)
-				continue
+				if !th.ResolveOnSend {
+					continue
+				}
+				item = readmodel.RespondItem{ThreadID: item.ThreadID, NodeID: item.NodeID, Label: item.Label,
+					CanResolve: item.CanResolve, Mine: item.Mine}
 			}
 			item.Kind = string(outbox.KindResolve)
 			item.CanSend = item.CanResolve
@@ -936,7 +943,8 @@ func (p *Publish) recordReview(ctx context.Context, tx Tx, o outbox.Op, own bool
 
 // recordReviewed is the end of an approval to review sent through: the change's reviewed
 // head is the one the review was of. An approval of only replies and resolves is no review
-// of the head (design-review.md 3.4: submit_review, or the pending review's).
+// of the head (design-review.md 3.4: submit_review, or a line comment or the body stacked
+// on the pending review; a pending review made only to stack replies is not).
 func recordReviewed(tx Tx, o outbox.Op, now time.Time) error {
 	if o.Review == nil {
 		return nil
@@ -947,7 +955,7 @@ func recordReviewed(tx Tx, o outbox.Op, now time.Time) error {
 	}
 	reviewed := false
 	for _, x := range ops {
-		reviewed = reviewed || x.Kind == outbox.KindSubmitReview || x.Kind == outbox.KindPendingReview
+		reviewed = reviewed || x.Kind == outbox.KindSubmitReview || x.Kind == outbox.KindReviewThread || x.Kind == outbox.KindReviewBody
 	}
 	if !reviewed {
 		return nil
