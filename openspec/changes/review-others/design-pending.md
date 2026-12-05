@@ -56,7 +56,7 @@
 
 - `reply_thread` (pending)・`review_body` が `done`: 返信の下書きを `posted` にし、`gh_replies.on_pending = 1` を書く (移行 7)。`posted_node_id` には、返信はコメントの node id、`review_body` は pending review の node id を書く (本文はコメントでないため)。GitHub のコメントとしてスレッドには足さない (取り込みは viewer の PENDING のコメントを写さないので、写しと食い違わないように)。`gh_awaiting` は変えない (相手にはまだ見えない)。
 - 対応の画面と概要: 積んだ返信を「GitHub の下書きのレビューに積んだ (未提出)」の印で出す。スレッドの `needs_agent` は、積んだ返信があれば偽 (第 2 段階の 4.2 の 3 に足す。ユーザーが答えたもの)。
-- 取り込み (第 2 段階の 2.4) で、`on_pending = 1` の返信の `posted_node_id` が PENDING でないコメントとして写ったら (Submit された)、`on_pending = 0` にする。`review_body` の分は、その node id のレビューが PENDING でない状態で `reviews` に見つかれば 0 にする。全部読めた取り込みで viewer の pending review がなく、そのコメント (本文はそのレビュー) も見つからないときは `on_pending = 2` (「GitHub の下書きのレビューから消えました」) にし、表示だけ変える。送り直さない。消えた返信は答えたものに数えない (`needs_agent` は積む前と同じ決まりで決まる)。TUI は「GitHub の下書きのレビューから消えました」と本文を出し、`e` でその本文から書き直せる。エージェントには `reply_draft` の `"state": "posted"`・`"pending_gone": true` で出す。
+- 取り込み (第 2 段階の 2.4) で、`on_pending = 1` の返信の `posted_node_id` が PENDING でないコメントとして写ったら (Submit された)、`on_pending = 0` にする。`review_body` の分は、その node id のレビューが PENDING でない状態で `reviews` に見つかれば 0 にする。全部読めた取り込みで viewer の pending review がなく、そのコメント (本文はそのレビュー) も見つからないときは `on_pending = 2` (「GitHub の下書きのレビューから消えました」) にし、表示だけ変える。送り直さない。消えた返信は答えたものに数えない (`needs_agent` は積む前と同じ決まりで決まる)。TUI は「GitHub の下書きのレビューから消えました」と本文を出し、`e` で書き直せる (本文は引き継がない。送った本文には修正コミットのリンクと印が入っているため)。エージェントには `reply_draft` の `"state": "posted"`・`"pending_gone": true` で出す。
 - エージェントへの出力: `reply_draft` に `"state": "posted"`・`"on_pending": true` を出す (第 2 段階の 7.2 に足す欄)。
 
 ## 6. 表 (移行 7)

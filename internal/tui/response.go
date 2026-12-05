@@ -670,8 +670,6 @@ func (m *Model) responseKey(s string) tea.Cmd {
 		initial := ""
 		if d := th.Draft(); d != nil {
 			initial = d.Body
-		} else if l := th.Lost(); l != nil {
-			initial = l.Body // written again from the one that never reached
 		}
 		return m.openInput(inputState{kind: inGHReply, thread: id, title: "返信の下書き (" + short(id) + ")", initial: initial,
 			header: "GitHub に送る返信 (承認するまで送りません)"})
