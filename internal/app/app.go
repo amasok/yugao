@@ -130,6 +130,11 @@ type Tx interface {
 	Reply(id string) (review.GHReply, bool, error)
 	PostReply(id, threadID, body, nodeID, url string, now time.Time) (bool, error)
 	AddPostedComment(c review.Comment) error
+
+	// The agent's proposals of reviewers (openspec/changes/request-reviewers design.md 6
+	// 章): as stored, checked by the caller (review.FilterReviewers) before use.
+	ProposedReviewers(id string) (names []string, unread bool, err error)
+	SetProposedReviewers(id string, names []string, now time.Time) error
 }
 
 // InputError is an input that is wrong, with the name of its field ("title", "body",

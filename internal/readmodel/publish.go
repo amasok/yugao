@@ -59,7 +59,36 @@ type PublishPreview struct {
 	TaskNote     string `json:"task_note,omitempty"`
 	TaskOff      bool   `json:"task_off,omitempty"`
 	BodyWithTask string `json:"body_with_task,omitempty"`
+
+	// Reviewers are who may be asked to review once the pull request is made
+	// (openspec/changes/request-reviewers design.md 2.2・9.1): the agent's proposals, the
+	// settings' names and those typed on the screen, looked up on GitHub.
+	Reviewers []PublishReviewer `json:"reviewers"`
 }
+
+// Where a reviewer on a confirmation screen comes from (openspec/changes/request-reviewers
+// design.md 2.2).
+const (
+	SourceAgent    = "agent"    // the agent's proposals (picked to begin with)
+	SourceSettings = "settings" // [review] reviewers (not picked to begin with)
+	SourceTyped    = "typed"    // typed on the screen (+)
+	SourceEarlier  = "earlier"  // the request of the approval being approved again
+)
+
+// PublishReviewer is one user or team who may be asked to review: GitHub's node id and
+// name (a login, or "<org>/<slug>"), or why it cannot be asked.
+type PublishReviewer struct {
+	ID       string `json:"id,omitempty"`
+	Name     string `json:"name"`
+	Team     bool   `json:"team,omitempty"`
+	Source   string `json:"source"`
+	Selected bool   `json:"selected"`
+	// Why it cannot be picked ("" when it can).
+	Why string `json:"why,omitempty"`
+}
+
+// CanPick reports whether r may be picked.
+func (r PublishReviewer) CanPick() bool { return r.ID != "" && r.Why == "" }
 
 // PushRun is a hook or a git setting that runs, or changes where git sends, on push.
 type PushRun struct {
@@ -202,6 +231,8 @@ type PublishOp struct {
 	PRNumber int    `json:"pr_number,omitempty"`
 	PRURL    string `json:"pr_url,omitempty"`
 	Draft    bool   `json:"draft,omitempty"`
+	// Reviewers are who a review request asks (logins and "<org>/<slug>").
+	Reviewers []string `json:"reviewers,omitempty"`
 }
 
 // FromOps shows the operations of an approval.
@@ -217,6 +248,9 @@ func FromOps(ops []outbox.Op) []PublishOp {
 			PRNumber: o.Result.Number, PRURL: termsafe.String(o.Result.URL)}
 		if o.Create != nil {
 			p.Draft = o.Create.Draft
+		}
+		for _, n := range outbox.RequestNames(o) {
+			p.Reviewers = append(p.Reviewers, termsafe.String(n))
 		}
 		out = append(out, p)
 	}
