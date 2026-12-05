@@ -11,7 +11,7 @@
 - [x] 1.6 `internal/ghsync/respond.go`: `Sender.RequestReviews` のチーム、`publish_pr` の依頼を送る関数、`LookupReviewers` の確かめ (`ValidNodeID`・名前が同じか)、`review.PRRead` に頼まれているチーム (メモリだけ)
 - [x] 1.7 `internal/settings/settings.go`・`internal/config/config.go`: `[review] reviewers` と `validate` (50 まで、形)
 - [x] 1.8 `internal/testsupport/fakegithub` (`respond.go`・`pulls.go`): `user`・`organization.team` の問い合わせ、`requestReviews` の `teamIds`、`reviewRequests` のチーム、`NOT_FOUND`・`INSUFFICIENT_SCOPES` の部分的な失敗、依頼を断る設定
-- [ ] 1.9 テスト: design.md 10 章の domain・store・ghsync/github・設定
+- [x] 1.9 テスト: design.md 10 章の domain・store・ghsync/github・設定
 
 ## 2. ユースケースとエージェントの道具 (app・readmodel・MCP・CLI)
 - [ ] 2.1 `internal/app/publish.go`: `Remote` に `LookupReviewers`、`Prepare` で候補を作る (`PublishPreview.Reviewers`)、`ApproveInput.Reviewers` と `Approve` の確かめと seq 3、`Send`・`sendOne` の依頼 (送り先は署名した PR の結び付き)、`finish` の取り消しを操作の単位に (`<承認>#<seq>`、`sendOne` は両方を確かめる、5.2)、承認し直しでの選びの引き継ぎ (9.1)
