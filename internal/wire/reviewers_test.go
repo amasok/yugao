@@ -92,6 +92,28 @@ func TestPublishRefusesReviewerNotShown(t *testing.T) {
 	}
 }
 
+// The viewer (who makes the pull request) is never offered: GitHub refuses to ask the
+// author, and the whole request would fail.
+func TestPublishLeavesTheViewerOut(t *testing.T) {
+	f := newPubFixture(t)
+	f.pulls.AddUser("me")
+	f.pulls.AddUser("octocat")
+	f.s.Publish.WithReviewers([]string{"ME"})
+	if _, err := f.s.Publish.LookupReviewer(ctx, user, f.change, "octocat"); !errors.Is(err, app.ErrPickedUnknown) {
+		t.Errorf("typed before the screen opened: %v", err)
+	}
+	if _, err := f.s.Review.ProposeReviewers(ctx, agent, f.change, []string{"me", "octocat"}); err != nil {
+		t.Fatal(err)
+	}
+	p := f.prepare(t)
+	if len(p.Reviewers) != 1 || p.Reviewers[0].Name != "octocat" {
+		t.Fatalf("reviewers = %+v", p.Reviewers)
+	}
+	if _, err := f.s.Publish.LookupReviewer(ctx, user, f.change, "@Me"); !errors.Is(err, app.ErrAskSelf) {
+		t.Errorf("typed the viewer: %v", err)
+	}
+}
+
 func TestProposeReviewersRefusesAll(t *testing.T) {
 	f := newPubFixture(t)
 	if _, err := f.s.Review.ProposeReviewers(ctx, agent, f.change, []string{"octocat"}); err != nil {

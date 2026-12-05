@@ -14,13 +14,13 @@
 - [x] 1.9 テスト: design.md 10 章の domain・store・ghsync/github・設定
 
 ## 2. ユースケースとエージェントの道具 (app・readmodel・MCP・CLI)
-- [ ] 2.1 `internal/app/publish.go`: `Remote` に `LookupReviewers`、`Prepare` で候補を作る (`PublishPreview.Reviewers`)、`ApproveInput.Reviewers` と `Approve` の確かめと seq 3、`Send`・`sendOne` の依頼 (送り先は署名した PR の結び付き)、`finish` の取り消しを操作の単位に (`<承認>#<seq>`、`sendOne` は両方を確かめる、5.2)、承認し直しでの選びの引き継ぎ (9.1)
-- [ ] 2.2 `internal/app/respond.go`・`respond_send.go`: `respondItems` の候補 (案・設定・頼み済み)、開く条件 (`ErrNothingToSend`)、前の依頼のレビュアーを初めから選ぶ (5.3)、前にレビューした人と案のまとめ方 (2.2)、`ApproveRespond` のチーム。`internal/app/publish.go` の `Query.opsOf` と進み具合に `publish_pr` の依頼
-- [ ] 2.3 `internal/app/review.go`: `ProposeReviewers(ctx, actor, change, names)` (7 章)。`next_action` の文
-- [ ] 2.4 `internal/readmodel`: 変更に `proposed_reviewers`、確認の画面の候補の行 (`PublishReviewer`・`RespondReviewer` にチームと出どころ)
-- [ ] 2.5 `internal/mcpserver/tools.go`: `propose_reviewers` (14 個目)。`internal/cli/review.go`: `reviewers` の下位コマンド
-- [ ] 2.6 `internal/wire`: 設定の候補と `LookupReviewers` をつなぐ
-- [ ] 2.7 テスト: design.md 10 章の app とエージェント (偽の GitHub に届く順、`held` の場面、道具が何も送らないこと)
+- [x] 2.1 `internal/app/publish.go`: `Remote` に `LookupReviewers`、`Prepare` で候補を作る (`PublishPreview.Reviewers`)、`ApproveInput.Reviewers` と `Approve` の確かめと seq 3、`Send`・`sendOne` の依頼 (送り先は署名した PR の結び付き)、`finish` の取り消しを操作の単位に (`<承認>#<seq>`、`sendOne` は両方を確かめる、5.2)、承認し直しでの選びの引き継ぎ (9.1)
+- [x] 2.2 `internal/app/respond.go`・`respond_send.go`: `respondItems` の候補 (案・設定・頼み済み)、開く条件 (`ErrNothingToSend`)、前の依頼のレビュアーを初めから選ぶ (5.3)、前にレビューした人と案のまとめ方 (2.2)、`ApproveRespond` のチーム。`internal/app/publish.go` の `Query.opsOf` と進み具合に `publish_pr` の依頼
+- [x] 2.3 `internal/app/review.go`: `ProposeReviewers(ctx, actor, change, names)` (7 章)。`next_action` の文
+- [x] 2.4 `internal/readmodel`: 変更に `proposed_reviewers`、確認の画面の候補の行 (`PublishReviewer`・`RespondReviewer` にチームと出どころ)
+- [x] 2.5 `internal/mcpserver/tools.go`: `propose_reviewers` (14 個目)。`internal/cli/review.go`: `reviewers` の下位コマンド
+- [x] 2.6 `internal/wire`: 設定の候補と `LookupReviewers` をつなぐ
+- [x] 2.7 テスト: design.md 10 章の app とエージェント (偽の GitHub に届く順、`held` の場面、道具が何も送らないこと)
 
 ## 3. 画面と文書
 - [ ] 3.1 `internal/tui/publish.go`: 「レビューを頼む」の段 (`renderPublish`・`publishLines`・`publishKey` の `r`・`space`・`+`、`approve` で渡す値)、進み具合の「レビューの依頼」(9.1)

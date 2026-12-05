@@ -240,12 +240,14 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 		return out, err
 	}
 	out.Warnings = append(out.Warnings, ws...)
+	cands = notViewer(cands, viewer.Login)
+	cands = notViewer(cands, read.Snapshot.ViewerLogin)
 	looked := p.lookup(ctx, m.Owner, cands)
 	if err := p.respondItems(ctx, c, link, read, local, &out); err != nil {
 		return out, err
 	}
 	keys := respondCandidates(cands, looked, read, &out)
-	p.keepCandidates(c.ID, keys)
+	p.keepCandidates(c.ID, viewer.Login, keys)
 	if !out.Push && len(out.Replies) == 0 && len(out.Resolves) == 0 && len(keys) == 0 {
 		return out, outbox.ErrNothingToSend
 	}

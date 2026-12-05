@@ -184,8 +184,9 @@ func reviewerKey(team bool, id, name string) string {
 	return kind + "\x00" + id + "\x00" + strings.ToLower(name)
 }
 
-// keepCandidates replaces what change id's screen may ask with keys.
-func (p *Publish) keepCandidates(id string, keys []string) {
+// keepCandidates replaces what change id's screen may ask with keys, and keeps the viewer
+// (login) the screen was opened as: a name typed on it is never the viewer.
+func (p *Publish) keepCandidates(id, viewer string, keys []string) {
 	set := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		set[k] = true
@@ -194,9 +195,27 @@ func (p *Publish) keepCandidates(id string, keys []string) {
 	defer p.mineMu.Unlock()
 	if p.cands == nil {
 		p.cands = map[string]map[string]bool{}
+		p.viewers = map[string]string{}
 	}
-	p.cands[id] = set
+	p.cands[id], p.viewers[id] = set, viewer
 }
+
+// notViewer leaves out of cs the users that are viewer (design.md 2.2: GitHub refuses to
+// ask the pull request's author, who is the viewer when yugao made it, and the whole
+// request would fail).
+func notViewer(cs []candidate, viewer string) []candidate {
+	out := cs[:0:0]
+	for _, c := range cs {
+		if !c.name.Team && strings.EqualFold(c.name.Name, viewer) {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// ErrAskSelf is the viewer typed on a confirmation screen.
+var ErrAskSelf = errors.New("自分 (GitHub のアカウント) にはレビューを頼めません")
 
 // addCandidate adds a key to what change id's screen may ask.
 func (p *Publish) addCandidate(id, key string) {
@@ -351,6 +370,16 @@ func (p *Publish) LookupReviewer(ctx context.Context, by actor.Actor, changeRef,
 		return out, inputErr("reviewer", &review.ReviewerError{Name: review.ShowName(n.Name), Err: review.ErrReviewerOrg})
 	}
 	p.mineMu.Lock()
+	viewer, opened := p.viewers[id]
+	if !opened {
+		// Typed only on a screen that was opened: it is not the viewer then.
+		p.mineMu.Unlock()
+		return out, ErrPickedUnknown
+	}
+	if !n.Team && strings.EqualFold(n.Name, viewer) {
+		p.mineMu.Unlock()
+		return out, ErrAskSelf
+	}
 	now := p.clock.Now()
 	if d := now.Sub(p.lastLookup); !p.lastLookup.IsZero() && d < lookupGap && d > -lookupGap {
 		p.mineMu.Unlock()

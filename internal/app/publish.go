@@ -120,6 +120,8 @@ type Publish struct {
 	// cands is, by change, the reviewers (reviewerKey) its confirmation screen showed as
 	// ones that may be asked (openspec/changes/request-reviewers design.md 4.4): memory only.
 	cands map[string]map[string]bool
+	// viewers is, by change, the viewer's login its confirmation screen was opened as.
+	viewers map[string]string
 	// lastLookup is when a name typed on a screen was last looked up.
 	lastLookup time.Time
 	// settings are the settings' names offered on the screens ([review] reviewers).
@@ -502,9 +504,10 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 		return out, err
 	}
 	out.Warnings = append(out.Warnings, ws...)
+	cands = notViewer(cands, viewer.Login)
 	var keys []string
 	out.Reviewers, keys = publishRows(cands, p.lookup(ctx, m.Owner, cands))
-	p.keepCandidates(c.ID, keys)
+	p.keepCandidates(c.ID, viewer.Login, keys)
 	return out, nil
 }
 
