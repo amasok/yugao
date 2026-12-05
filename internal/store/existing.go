@@ -83,7 +83,27 @@ const MaxExistingSize = 256 << 20
 type place struct {
 	common, dir, path string
 	di, fi            fs.FileInfo
+	dirBorn, fileBorn born   // yugao/ と yugao.db が作られた時刻 (Lstat の前に読んだもの)
 	want              string // the file SQLite should say it opened (the real path)
+}
+
+// born は、ファイルかフォルダが作られた時刻 (ok は、その時刻を読めたか)。inode の番号は
+// 消したあとに使い回されるので (Linux)、同じ場所に置き直したものを os.SameFile だけでは
+// 見分けられない。作られた時刻も比べる。
+type born struct {
+	sec, nsec int64
+	ok        bool
+}
+
+// bornBefore は、path の Lstat の前に読む、作られた時刻。Lstat の前に読むので、その間に
+// 置き換えられても、still が見るものと比べて分かる。まだないもの (Lstat が ErrNoData に
+// する) は zero の born にする。
+func bornBefore(path string) (born, error) {
+	b, err := bornOf(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return born{}, nil
+	}
+	return b, err
 }
 
 // checkExisting checks the store of the repository whose git folder is common (its
@@ -111,12 +131,18 @@ func checkExisting(common string) (*place, error) {
 
 	p := &place{common: common, dir: filepath.Join(common, DirName)}
 	p.path = filepath.Join(p.dir, FileName)
+	if p.dirBorn, err = bornBefore(p.dir); err != nil {
+		return nil, err
+	}
 	if p.di, err = os.Lstat(p.dir); errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNoData
 	} else if err != nil {
 		return nil, err
 	}
 	if err := placeErr(".git/"+DirName, checkDir(p.dir, p.di)); err != nil {
+		return nil, err
+	}
+	if p.fileBorn, err = bornBefore(p.path); err != nil {
 		return nil, err
 	}
 	if p.fi, err = os.Lstat(p.path); errors.Is(err, fs.ErrNotExist) {
@@ -225,6 +251,12 @@ func (p *place) still(ctx context.Context, c sqliteConn) error {
 	di, err1 := os.Lstat(p.dir)
 	fi, err2 := os.Lstat(p.path)
 	if err1 != nil || err2 != nil || !os.SameFile(p.di, di) || !os.SameFile(p.fi, fi) {
+		return ErrSwapped
+	}
+	// 消して置き直したものは inode の番号が同じことがある (Linux) ので、作られた時刻も比べる。
+	db, err1 := bornOf(p.dir)
+	fb, err2 := bornOf(p.path)
+	if err1 != nil || err2 != nil || db != p.dirBorn || fb != p.fileBorn {
 		return ErrSwapped
 	}
 	rows, err := c.QueryContext(ctx, "PRAGMA database_list", nil)

@@ -91,6 +91,7 @@ var adapterImports = map[string][]string{
 // (ADR 0004). A module's packages ("modernc.org/sqlite/lib") count as the module.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
+	"golang.org/x/sys":                {"internal/store"},
 	"github.com/pelletier/go-toml/v2": {"internal/config", "internal/workspace"},
 	"github.com/spf13/cobra":          {"cmd/yugao", "internal/cli"},
 	"charm.land/glamour/v2":           {"internal/mdrender"},

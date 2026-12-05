@@ -429,6 +429,69 @@ func TestAttackReplacedByACopy(t *testing.T) {
 	}
 }
 
+// 写しに置き換えた yugao.db が、消したものと同じ inode の番号を持っていても (Linux は消した
+// ばかりの番号を次のファイルに使い回す)、すり替わりと分かる。macOS では番号が使い回されない
+// ので、使い回されたことにして (p.fi を写しの Lstat にして) 確かめる。
+func TestAttackReplacedByACopyWithTheSameInode(t *testing.T) {
+	c := gitDir(t, true)
+	p, err := checkExisting(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(p.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(p.path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p.path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p.fi, err = os.Lstat(p.path); err != nil {
+		t.Fatal(err)
+	}
+	db := openChecked(p, existingParams()...)
+	defer db.Close()
+	if err := db.PingContext(bg); !errors.Is(err, ErrSwapped) {
+		t.Errorf("err = %v, want ErrSwapped", err)
+	}
+}
+
+// yugao/ を消して作り直しても (中身は写し)、inode の番号が同じでもすり替わりと分かる。
+func TestAttackDirRemadeWithTheSameInode(t *testing.T) {
+	c := gitDir(t, true)
+	p, err := checkExisting(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(p.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(p.dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(p.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p.path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p.di, err = os.Lstat(p.dir); err != nil {
+		t.Fatal(err)
+	}
+	if p.fi, err = os.Lstat(p.path); err != nil {
+		t.Fatal(err)
+	}
+	p.fileBorn, _ = bornOf(p.path) // yugao.db は確かめたものとする: yugao/ だけで見分ける
+	db := openChecked(p, existingParams()...)
+	defer db.Close()
+	if err := db.PingContext(bg); !errors.Is(err, ErrSwapped) {
+		t.Errorf("err = %v, want ErrSwapped", err)
+	}
+}
+
 // The values of a store's own columns, read as a sandbox could have written them.
 func TestAttackCrossSummaryValues(t *testing.T) {
 	c := gitDir(t, true)
