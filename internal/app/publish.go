@@ -496,10 +496,11 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	// Who to ask once the pull request is made (design.md 2.2・3 章): approving again, the
 	// earlier approval's request is picked again (9.1).
 	var earlier []string
-	if again && len(s.stuck) > 0 {
+	reapprove := again && len(s.stuck) > 0
+	if reapprove {
 		earlier = earlierNames(s.byApprov[s.stuck[0].ApprovalID])
 	}
-	cands, ws, err := p.candidates(ctx, c, m, earlier)
+	cands, ws, err := p.candidates(ctx, c, m, reapprove, earlier)
 	if err != nil {
 		return out, err
 	}

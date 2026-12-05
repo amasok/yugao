@@ -235,7 +235,7 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if again {
 		earlier = earlierNames(s.stuck)
 	}
-	cands, ws, err := p.candidates(ctx, c, m, earlier)
+	cands, ws, err := p.candidates(ctx, c, m, again, earlier)
 	if err != nil {
 		return out, err
 	}

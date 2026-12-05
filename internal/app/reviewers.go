@@ -89,7 +89,16 @@ func proposalWarning(dropped int) string {
 // candidates are the names change c's screen offers, in order and once each (design.md
 // 2.2): the agent's proposals (picked), earlier (the request of the approval approved
 // again, picked), then the settings' names of the repository's owner (not picked).
-func (p *Publish) candidates(ctx context.Context, c review.Change, m review.RepoMeta, earlier []string) ([]candidate, []string, error) {
+// Approving again (again), a proposal is picked only when the earlier request asked it:
+// one the user left out then stays out (9.1).
+func (p *Publish) candidates(ctx context.Context, c review.Change, m review.RepoMeta, again bool, earlier []string) ([]candidate, []string, error) {
+	asked := map[string]bool{}
+	if again {
+		ea, _ := review.FilterReviewers(earlier, m.Owner, outbox.MaxRequestReviewers)
+		for _, n := range ea {
+			asked[n.Name] = true
+		}
+	}
 	var out []candidate
 	var warnings []string
 	at := map[string]int{}
@@ -107,7 +116,7 @@ func (p *Publish) candidates(ctx context.Context, c review.Change, m review.Repo
 			return err
 		}
 		for _, n := range kept {
-			add(n, readmodel.SourceAgent, true)
+			add(n, readmodel.SourceAgent, !again || asked[n.Name])
 		}
 		if w := proposalWarning(dropped); w != "" {
 			warnings = append(warnings, w)

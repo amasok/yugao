@@ -30,6 +30,7 @@ type sendState struct {
 	diffErr  string
 	selLine  int // the line of the cursor's row, to keep it on the screen
 	add      *nameInput
+	addLine  int // the line of the + line, kept on the screen with why under it
 }
 
 type (
@@ -234,6 +235,7 @@ func (m *Model) sendLines(w int) []string {
 		out = append(out, stDim.Render("   (なし。+ で足せます)"))
 	}
 	if ss.add != nil {
+		ss.addLine = len(out)
 		out = append(out, ss.add.lines(w)...)
 	}
 	notes := append([]string{}, pv.Warnings...)
@@ -266,7 +268,9 @@ func (m *Model) renderSend() string {
 	lines := m.sendLines(w)
 	room := m.room(keys)
 	ss := m.snd
-	if ss.selMoved() {
+	if ss.add != nil && !ss.showDiff {
+		ss.off = showLines(ss.off, ss.addLine, 2, room)
+	} else if ss.selMoved() {
 		if ss.selLine < ss.off {
 			ss.off = ss.selLine
 		} else if ss.selLine >= ss.off+room {

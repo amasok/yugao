@@ -35,6 +35,7 @@ type pubState struct {
 	revSel  int
 	revLine int
 	add     *nameInput
+	addLine int // the line of the + line, kept on the screen with why under it
 }
 
 type (
@@ -348,6 +349,7 @@ func (ps *pubState) reviewerLines(at, w int) []string {
 		out = append(out, stDim.Render("   (なし。+ で足せます)"))
 	}
 	if ps.add != nil {
+		ps.addLine = at + len(out)
 		out = append(out, ps.add.lines(w)...)
 	}
 	return out
@@ -507,11 +509,13 @@ func (m *Model) renderPublish() string {
 	}
 	lines := m.publishLines(w)
 	room := m.room(keys)
-	if ps := m.pub; ps.revOn && !ps.showDiff {
-		if ps.revLine < ps.off {
-			ps.off = ps.revLine
-		} else if ps.revLine >= ps.off+room {
-			ps.off = ps.revLine - room + 1
+	if ps := m.pub; !ps.showDiff {
+		switch {
+		case ps.add != nil:
+			// The + line and why under it (two lines) are kept on the screen.
+			ps.off = showLines(ps.off, ps.addLine, 2, room)
+		case ps.revOn:
+			ps.off = showLines(ps.off, ps.revLine, 1, room)
 		}
 	}
 	m.pub.off = max(min(m.pub.off, len(lines)-room), 0)

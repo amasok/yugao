@@ -239,6 +239,18 @@ func (m *Model) nameKey(in **nameInput, s, id string, send bool, local func(revi
 	return m.lookupName(id, n.Name, send)
 }
 
+// showLines is the scroll off moved so that n lines from line are on a screen of room
+// lines.
+func showLines(off, line, n, room int) int {
+	if line+n > off+room {
+		off = line + n - room
+	}
+	if line < off {
+		off = line
+	}
+	return off
+}
+
 // pickedCount is how many rows are picked.
 func pickedCount[R any](rows []R, picked func(R) bool) int {
 	n := 0
