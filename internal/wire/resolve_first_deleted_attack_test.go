@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
@@ -157,5 +158,102 @@ func TestResolveThreadWhoseFirstCommentIsRecorded(t *testing.T) {
 	ws := w.pulls.Writes()
 	if len(ws) != 1 || ws[0].Op != "ResolveThread" || ws[0].Target != "PRRT_mine" {
 		t.Fatalf("writes = %+v", ws)
+	}
+}
+
+// deleteFirst deletes the first comment of the line thread of pull request #1 on GitHub.
+func (f *pubFixture) deleteFirst() {
+	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
+		r.Threads[0].Comments = r.Threads[0].Comments[1:]
+	})
+}
+
+// On one's own pull request (the screen to respond): rev's thread the viewer answered, rev's
+// comment deleted, is not offered to resolve, and says why.
+func TestAttackRespondResolveFirstCommentDeleted(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	f := handOffWith(t, func(rev fakegithub.Comment) []fakegithub.Comment {
+		return []fakegithub.Comment{rev, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Hour)}}
+	})
+	f.deleteFirst()
+	pv, n := f.resolveAlone(t)
+	if n != 0 {
+		t.Fatalf("rev's thread was resolved %d times: %+v", n, f.pulls.Writes())
+	}
+	found := false
+	for _, r := range pv.Resolves {
+		if r.NodeID != "" {
+			found = true
+			if r.Selected || r.CanSend || r.Mine || r.Why != review.ErrStarterUnknown.Error() {
+				t.Errorf("resolve item = %+v", r)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("resolves = %+v", pv.Resolves)
+	}
+}
+
+// Approved on the viewer's thread, its first comment deleted before it is sent (a later
+// one of the viewer's heads it now): the resolve is refused with the reason.
+func TestAttackRespondResolveRefusedWhenFirstCommentDeletedBeforeSend(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	f := handOffWith(t, func(rev fakegithub.Comment) []fakegithub.Comment {
+		return []fakegithub.Comment{{Author: "me", Body: "メモ", CreatedAt: at}, {Author: "me", Body: "追記", CreatedAt: at.Add(time.Minute)}, rev}
+	})
+	if _, err := f.rawDB(t).Exec(`UPDATE threads SET resolve_on_send = 1`); err != nil {
+		t.Fatal(err)
+	}
+	pv := f.prepareRespond(t)
+	if len(pv.Resolves) == 0 || pv.Resolves[0].NodeID == "" || !pv.Resolves[0].Selected {
+		t.Fatalf("resolves = %+v", pv.Resolves)
+	}
+	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	f.deleteFirst()
+	f.send(t)
+	if n := countWrites(f, "ResolveThread"); n != 0 {
+		t.Fatalf("resolved %d times: %+v", n, f.pulls.Writes())
+	}
+	ov, err := f.s.Query.Overview(ctx, user, f.change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := false
+	for _, o := range ov.Outbox {
+		refused = refused || o.Kind == "resolve_thread" && o.State == "failed" && o.Message == review.ErrStarterUnknown.Error()
+	}
+	if !refused {
+		t.Fatalf("outbox = %+v", ov.Outbox)
+	}
+}
+
+// A thread copied before its first comment was recorded, whose first comment GitHub has now
+// is another writer's than the one who started it as first copied, gets no record: it is
+// not resolved.
+func TestAttackRecordNotTakenFromAnotherWriter(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	f := handOffWith(t, func(rev fakegithub.Comment) []fakegithub.Comment {
+		return []fakegithub.Comment{rev, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Hour)}}
+	})
+	// As a store migrated with no record for it (rev's comment gone before).
+	if _, err := f.rawDB(t).Exec(`UPDATE threads SET gh_first_comment = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	f.deleteFirst()
+	time.Sleep(1100 * time.Millisecond) // GitHub's time is known to the second
+	if res := f.sync(t); !res.Fresh {
+		t.Fatalf("sync = %+v", res)
+	}
+	if _, n := f.resolveAlone(t); n != 0 {
+		t.Fatalf("rev's thread was resolved %d times: %+v", n, f.pulls.Writes())
+	}
+	var first sql.NullString
+	if err := f.rawDB(t).QueryRow(`SELECT gh_first_comment FROM threads WHERE gh_node_id IS NOT NULL AND gh_subject = 'line'`).Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	if first.Valid {
+		t.Errorf("recorded %q", first.String)
 	}
 }

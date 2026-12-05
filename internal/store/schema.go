@@ -370,12 +370,17 @@ CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;`,
 	// 10: a GitHub review thread's first comment as first read (review.StarterRecorded): a
 	// thread whose first comment is another on GitHub now (the first deleted, so that a reply
 	// heads it) is not resolved. Filled from the oldest GitHub comment the store has of each
-	// review thread; the sync fills the others and never writes it again.
+	// review thread, when its writer is the one who started the thread as first copied
+	// (created_by): else that first comment may have been deleted already. The sync fills
+	// the others (on the same condition) and never writes it again.
 	`ALTER TABLE threads ADD COLUMN gh_first_comment TEXT;
 UPDATE threads SET gh_first_comment = (
   SELECT c.gh_node_id FROM comments c
   WHERE c.thread_id = threads.id AND c.origin = 'github' AND c.gh_node_id IS NOT NULL AND c.gh_node_id <> ''
-  ORDER BY c.created_at, c.rowid LIMIT 1)
+    AND c.author = threads.created_by
+    AND NOT EXISTS (SELECT 1 FROM comments o WHERE o.thread_id = threads.id AND o.origin = 'github' AND o.rowid <> c.rowid
+      AND (o.created_at < c.created_at OR (o.created_at = c.created_at AND o.rowid < c.rowid)))
+  LIMIT 1)
 WHERE origin = 'github' AND gh_subject IN ('line','file');`,
 }
 

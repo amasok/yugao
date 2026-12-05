@@ -643,8 +643,11 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 		th.Anchor, th.Outdated = t.Anchor, t.Outdated
 		th.GH.NodeID, th.GH.Subject, th.GH.Path = t.NodeID, t.Subject, t.Path
 		th.GH.CanReply, th.GH.CanResolve, th.GH.Gone = t.CanReply, t.CanResolve, false
-		if th.GH.FirstComment == "" {
-			// The first comment as first read, kept afterwards (review.StarterRecorded).
+		if th.GH.FirstComment == "" && (!exists || (t.Starter != "" && t.Starter == th.CreatedBy)) {
+			// The first comment as first read, kept afterwards (review.StarterRecorded). A
+			// thread made before it was recorded gets it only when its writer is the one
+			// who started the thread as first copied: else its first comment may be
+			// another now (deleted), and none is recorded, so it is not resolved.
 			th.GH.FirstComment = t.FirstCommentID
 		}
 		p := pos[t.NodeID]

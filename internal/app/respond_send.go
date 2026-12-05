@@ -87,6 +87,19 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgNotThisPR}, res)
 		case o.Kind == outbox.KindReply && (!seen.CanReply || !seen.Open):
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgCannotReply}, res)
+		case o.Kind == outbox.KindResolve && (seen.StarterID == "" || seen.StarterID != o.Viewer.ID):
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: review.ErrNotStarter.Error()}, res)
+		}
+		if o.Kind == outbox.KindResolve {
+			// The first comment GitHub has now must be the one recorded as the thread's
+			// start (review.StarterRecorded).
+			ok, err := p.starterRecorded(ctx, c, o.Target, seen.StarterCommentID)
+			if err != nil {
+				return false, "", err
+			}
+			if !ok {
+				return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: review.ErrStarterUnknown.Error()}, res)
+			}
 		}
 	case outbox.KindComment, outbox.KindReviewBody:
 		switch {

@@ -21,6 +21,7 @@ func TestMigration10RecordsTheFirstCommentAndKeepsIt(t *testing.T) {
 	}
 	ts, later := fmtTime(t0), fmtTime(t0.Add(1))
 	const thLocal, thConv, thEmpty = "th_01J00000000000000000000002", "th_01J00000000000000000000003", "th_01J00000000000000000000004"
+	const thDeleted = "th_01J00000000000000000000005"
 	for _, q := range []string{
 		`INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title, body,
   created_by, created_at, updated_at) VALUES ('` + chg1 + `', 'theirs', 'main', 'feat/x', '` + oid("a") + `', '` + oid("b") + `', '` +
@@ -33,6 +34,12 @@ func TestMigration10RecordsTheFirstCommentAndKeepsIt(t *testing.T) {
 			thConv + `', '` + chg1 + `', 'open', 'github:rev', '` + ts + `', '` + ts + `', 'github', 'conversation')`,
 		`INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at, origin, gh_node_id, gh_subject) VALUES ('` +
 			thEmpty + `', '` + chg1 + `', 'open', 'github:rev', '` + ts + `', '` + ts + `', 'github', 'PRRT_4', 'file')`,
+		// rev started it, but the store has only the viewer's reply now (rev's comment
+		// deleted and the sync dropped it): nothing is recorded.
+		`INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at, origin, gh_node_id, gh_subject) VALUES ('` +
+			thDeleted + `', '` + chg1 + `', 'open', 'github:rev', '` + ts + `', '` + ts + `', 'github', 'PRRT_5', 'line')`,
+		`INSERT INTO comments (id, thread_id, author, state, body, created_at, updated_at, origin, gh_node_id) VALUES ('cm_5', '` +
+			thDeleted + `', 'github:me', 'sent_local', '返信', '` + later + `', '` + later + `', 'github', 'PRRC_mine')`,
 		// The reply is inserted first (its rowid is lower): the oldest by time is recorded.
 		`INSERT INTO comments (id, thread_id, author, state, body, created_at, updated_at, origin, gh_node_id) VALUES ('cm_2', '` +
 			th1 + `', 'github:me', 'sent_local', '返信', '` + later + `', '` + later + `', 'github', 'PRRC_reply')`,
@@ -55,7 +62,7 @@ func TestMigration10RecordsTheFirstCommentAndKeepsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	want := map[string]string{th1: "PRRC_first", thLocal: "", thConv: "", thEmpty: ""}
+	want := map[string]string{th1: "PRRC_first", thLocal: "", thConv: "", thEmpty: "", thDeleted: ""}
 	got := map[string]string{}
 	err = s.Update(ctx, func(tx *Tx) error {
 		ths, err := tx.Threads(chg1)
