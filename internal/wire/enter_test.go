@@ -17,6 +17,8 @@ import (
 
 func mkRepo(t *testing.T, dir string) {
 	t.Helper()
+	// git の利用者の名前とメールなどを決める (CI には git の設定がない)。
+	gitfixture.Env(t)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
