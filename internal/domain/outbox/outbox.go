@@ -65,7 +65,7 @@ func KindOf(a ApprovalKind, k Kind) bool {
 	case ApprovalMerge:
 		return k == KindMerge
 	case ApprovalReview:
-		// openspec/changes/review-others design.md 3.1 (the replies and resolves are stage 4's).
+		// openspec/changes/review-others design.md 3.1, design-review.md 3.1・4.3.
 		return k == KindReply || k == KindResolve || k == KindSubmitReview || k == KindPendingReview ||
 			k == KindReviewThread || k == KindReviewBody
 	}

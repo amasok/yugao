@@ -27,8 +27,13 @@ type ReviewPreview struct {
 	PendingReview *RespondPending `json:"pending_review,omitempty"`
 	Body          *ReviewItem     `json:"body,omitempty"` // the conversation's draft (nil: none)
 	Lines         []ReviewItem    `json:"lines"`
-	Warnings      []string        `json:"warnings"`
-	Reapprove     bool            `json:"reapprove"`
+	// Replies are the replies drafted to GitHub threads (design-review.md 4.3) and Resolves
+	// the viewer's threads to resolve without a reply: GitHub's values as read when the
+	// screen opened (Mine and CanResolve are GitHub's, never the store's).
+	Replies   []RespondItem `json:"replies"`
+	Resolves  []RespondItem `json:"resolves"`
+	Warnings  []string      `json:"warnings"`
+	Reapprove bool          `json:"reapprove"`
 }
 
 // The kinds of a submitted review (GitHub's events).
@@ -97,4 +102,29 @@ func (p ReviewPreview) Picked() (lines int, body bool) {
 		}
 	}
 	return lines, p.Body != nil && p.Body.Selected
+}
+
+// PickedThreads are how many replies and resolves are selected (a reply's resolve counted).
+func (p ReviewPreview) PickedThreads() (replies, resolves int) {
+	for _, r := range p.Replies {
+		if r.Selected {
+			replies++
+		}
+		if r.Resolve && r.CanResolve {
+			resolves++
+		}
+	}
+	for _, r := range p.Resolves {
+		if r.Selected {
+			resolves++
+		}
+	}
+	return replies, resolves
+}
+
+// HasReview reports whether the screen sends a review of its own (not only replies and
+// resolves): a body, a line comment, or an approval when made and submitted.
+func (p ReviewPreview) HasReview() bool {
+	lines, body := p.Picked()
+	return lines > 0 || body || (!p.IsPending() && p.Event == ReviewApprove)
 }

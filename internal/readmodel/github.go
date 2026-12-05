@@ -33,6 +33,11 @@ type ThreadGitHub struct {
 	CanReply       bool   `json:"can_reply"`
 	CanResolve     bool   `json:"can_resolve"`
 	Awaiting       bool   `json:"awaiting"`
+	// NewPush: a thread the viewer started on another person's pull request, made on
+	// another commit than the head now (openspec/changes/review-others design-review.md 4.1).
+	NewPush bool `json:"new_push,omitempty"`
+	// Theirs: the thread is of another person's pull request (the TUI's only).
+	Theirs bool `json:"-"`
 	// The TUI's only: the user's choices and why a thread is kept from the agent.
 	ResolveOnSend bool   `json:"-"`
 	Mine          bool   `json:"-"` // the viewer started it: only then may the user resolve it

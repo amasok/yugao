@@ -1025,6 +1025,7 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 	merged := false     // the merge is done
 	hasRequest := false // the create's approval asks reviewers after it
 	reviewed := false   // the whole approval to review is done
+	reviewStacked := false
 	err := p.store.Update(ctx, func(tx Tx) error {
 		cur, err := tx.Op(o.ID)
 		if err != nil {
@@ -1052,7 +1053,7 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalReview {
 			// What was sent is o's payload, whose signature was checked.
 			o.State, o.Result = cur.State, cur.Result
-			if err := p.recordReview(tx, o, true, now); err != nil {
+			if err := p.recordReview(ctx, tx, o, true, now); err != nil {
 				return err
 			}
 			if reviewed, err = approvalDone(tx, cur.ApprovalID); err != nil {
@@ -1061,6 +1062,14 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 			if reviewed {
 				if err := recordReviewed(tx, o, now); err != nil {
 					return err
+				}
+				// Stacked: the approval had a pending review (only resolves reach at once).
+				ops, err := tx.OpsOfApproval(cur.ApprovalID)
+				if err != nil {
+					return err
+				}
+				for _, x := range ops {
+					reviewStacked = reviewStacked || x.Kind == outbox.KindPendingReview
 				}
 			}
 		}
@@ -1101,7 +1110,7 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 		if reviewed {
 			_ = p.signer.Revoke(o.ApprovalID)
 			res.Reviewed = append(res.Reviewed, o.ChangeID)
-			res.Stacked = res.Stacked || (o.Review != nil && o.Review.IsPending())
+			res.Stacked = res.Stacked || reviewStacked
 		}
 		if o.Kind == outbox.KindCreatePR {
 			// The approval is through: none of it is to be sent again. Failing to note it

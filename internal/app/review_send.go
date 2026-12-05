@@ -150,7 +150,7 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 	out = readmodel.ReviewPreview{ChangeID: c.ID, Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name, Number: link.Number,
 		PRNodeID: link.NodeID, Title: termsafe.String(c.Title), Viewer: termsafe.String(viewer.Login), ViewerID: viewer.ID,
 		HeadOID: c.HeadOID, SendMode: sendModeOf(p.sendMode), Event: readmodel.ReviewComment, Lines: []readmodel.ReviewItem{},
-		Warnings: []string{}, Reapprove: again}
+		Replies: []readmodel.RespondItem{}, Resolves: []readmodel.RespondItem{}, Warnings: []string{}, Reapprove: again}
 	if read.Theirs != nil {
 		out.Author = termsafe.String(read.Theirs.Author.Login)
 	}
@@ -214,6 +214,9 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 	if err != nil {
 		return out, err
 	}
+	if err := p.reviewThreadItems(ctx, c, read, viewer.Login, &out); err != nil {
+		return out, err
+	}
 	if n := len(out.Lines); n > outbox.MaxReviewLines {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("行のコメントは一度に %d までです (下書きは %d)", outbox.MaxReviewLines, n))
 	}
@@ -221,6 +224,97 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 		out.Warnings = append(out.Warnings, fmt.Sprintf("GitHub に下書きのレビューがあります (コメント %d 件)", out.PendingReview.Comments))
 	}
 	return out, nil
+}
+
+// reviewThreadItems are the screen's replies to GitHub review threads and its resolves
+// (design-review.md 4.3): a thread with a draft picked or the user's choice to resolve it,
+// found in what the sync read on GitHub now. Whether it is the viewer's (and so may be
+// resolved) is what GitHub said of its first comment, never the store's (another process
+// may have written the choice into it).
+func (p *Publish) reviewThreadItems(ctx context.Context, c review.Change, read review.PRRead, viewer string,
+	out *readmodel.ReviewPreview) error {
+	byNode := map[string]review.GHThreadRead{}
+	for _, t := range read.Threads {
+		byNode[t.NodeID] = t
+	}
+	return p.store.View(ctx, func(tx Tx) error {
+		v, err := loadView(tx, c)
+		if err != nil {
+			return err
+		}
+		replies, err := tx.RepliesOfChange(c.ID)
+		if err != nil {
+			return err
+		}
+		live := map[string]review.GHReply{}
+		for _, r := range replies {
+			if r.State == review.ReplyDraft && r.ChangeID == c.ID {
+				live[r.ThreadID] = r
+			}
+		}
+		unshown := 0
+		for _, th := range v.threads {
+			if !th.IsGitHub() || th.GH.Gone || th.GH.Subject == review.SubjectConversation {
+				continue
+			}
+			r, hasReply := live[th.ID]
+			picked := hasReply && r.Picked
+			if !picked && !th.ResolveOnSend {
+				continue
+			}
+			gt, ok := byNode[th.GH.NodeID]
+			if !ok || th.GH.NodeID == "" {
+				unshown++
+				continue
+			}
+			first := ""
+			for _, cm := range v.comments[th.ID] {
+				if cm.IsGitHub() {
+					first = review.LoginOf(cm.Author)
+					break
+				}
+			}
+			mine := gt.StartedBy(viewer)
+			item := readmodel.RespondItem{ThreadID: th.ID, NodeID: gt.NodeID, Label: threadLabel(th, first),
+				CanResolve: gt.CanResolve && !gt.Resolved && mine, Mine: mine}
+			if picked {
+				body := draftBody(r)
+				item.Kind, item.ReplyID = string(outbox.KindReply), r.ID
+				item.WrittenBy, item.AuthorKind = termsafe.String(string(r.WrittenBy)), string(r.WrittenBy.Kind())
+				item.Body, item.Hidden = body, review.HiddenParts(body)
+				item.CanSend = gt.CanReply
+				switch {
+				case !item.CanSend:
+					item.Why = "GitHub でこのスレッドに返信できません"
+				case strings.TrimSpace(body) == "":
+					item.CanSend, item.Why = false, "返信が空です"
+				case outbox.CheckSent(body) != nil:
+					item.CanSend, item.Why = false, outbox.ErrBodyTooLong.Error()
+				}
+				item.Selected = item.CanSend
+				item.Resolve = th.ResolveOnSend && item.CanResolve
+				out.Replies = append(out.Replies, item)
+				continue
+			}
+			item.Kind = string(outbox.KindResolve)
+			item.CanSend = item.CanResolve
+			switch {
+			case item.CanSend:
+			case !mine:
+				item.Why = review.ErrNotStarter.Error()
+			case gt.Resolved:
+				item.Why = "GitHub で解決済みです"
+			default:
+				item.Why = "GitHub でこのスレッドを解決できません"
+			}
+			item.Selected = item.CanSend
+			out.Resolves = append(out.Resolves, item)
+		}
+		if unshown > 0 {
+			out.Warnings = append(out.Warnings, fmt.Sprintf("GitHub のこの PR に見つからないスレッドの返信・解決 %d 件は出していません", unshown))
+		}
+		return nil
+	})
 }
 
 // ApproveReview queues the review the confirmation screen showed, with the kind and the
@@ -272,6 +366,41 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 		}
 		body = pv.Body
 	}
+	// The replies and the resolves (design-review.md 4.3): a thread once each, and resolved
+	// only when GitHub said, as the screen opened, that the viewer started it.
+	var replies, resolves []readmodel.RespondItem
+	seenReply, seenResolve := map[string]bool{}, map[string]bool{}
+	resolve := func(it readmodel.RespondItem) error {
+		if !it.CanResolve || !it.Mine || it.NodeID == "" || seenResolve[it.ThreadID] {
+			return ErrChanged
+		}
+		seenResolve[it.ThreadID] = true
+		resolves = append(resolves, it)
+		return nil
+	}
+	for _, it := range pv.Replies {
+		if it.Selected {
+			if !it.CanSend || it.NodeID == "" || it.ReplyID == "" || seenReply[it.ThreadID] || seenThread[it.ThreadID] {
+				return nil, ErrChanged
+			}
+			seenReply[it.ThreadID] = true
+			replies = append(replies, it)
+		}
+		if it.Resolve {
+			if err := resolve(it); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for _, it := range pv.Resolves {
+		if it.Selected {
+			if err := resolve(it); err != nil {
+				return nil, err
+			}
+		}
+	}
+	review0 := event == outbox.EventApprove || body != nil || len(lines) > 0
+	threads := len(replies) + len(resolves)
 	switch {
 	case len(lines) > outbox.MaxReviewLines:
 		return nil, outbox.ErrTooManyLines
@@ -279,10 +408,12 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 		return nil, ErrLinesBlocked
 	case body != nil && pv.BodyBlocked():
 		return nil, ErrPendingHasBody
-	case !pending && event != outbox.EventApprove && body == nil && len(lines) == 0:
+	case !pending && !review0 && (event != outbox.EventComment || threads == 0):
 		return nil, outbox.ErrReviewEmpty
-	case pending && body == nil && len(lines) == 0:
+	case pending && body == nil && len(lines) == 0 && threads == 0:
 		return nil, outbox.ErrNothingToSend
+	case len(lines)+threads+2 > outbox.MaxReviewOps:
+		return nil, outbox.ErrTooManyReviewOps
 	}
 	var c0 review.Change
 	if err := p.store.View(ctx, func(tx Tx) error {
@@ -308,6 +439,18 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 	tokens := make([]string, len(lines)+1)
 	for i := range tokens {
 		if tokens[i], err = p.token(); err != nil {
+			return nil, err
+		}
+	}
+	threadIDs := make([]string, threads)
+	for i := range threadIDs {
+		if threadIDs[i], err = p.newID(outbox.PrefixOp); err != nil {
+			return nil, err
+		}
+	}
+	replyTokens := make([]string, len(replies))
+	for i := range replyTokens {
+		if replyTokens[i], err = p.token(); err != nil {
 			return nil, err
 		}
 	}
@@ -373,6 +516,40 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 			}
 			rb = &outbox.ReviewBody{ThreadID: th.ID, ReplyID: r.ID, Body: body.Body}
 		}
+		// A reply's and a resolve's thread: the change's review thread on GitHub, still the
+		// node the screen read (its id is GitHub's, not the store's).
+		ghThreadOf := func(it readmodel.RespondItem) (review.Thread, error) {
+			th, err := tx.Thread(it.ThreadID)
+			if err != nil || th.ChangeID != c.ID || !th.IsGitHub() || th.GH.Subject == review.SubjectConversation ||
+				th.GH.Gone || th.GH.NodeID != it.NodeID {
+				return th, ErrChanged
+			}
+			return th, nil
+		}
+		var rrs []outbox.ReviewReply
+		for i, it := range replies {
+			th, err := ghThreadOf(it)
+			if err != nil {
+				return err
+			}
+			r, ok, err := tx.Reply(it.ReplyID)
+			if err != nil {
+				return err
+			}
+			if !ok || r.State != review.ReplyDraft || r.ThreadID != th.ID || r.ChangeID != c.ID || draftBody(r) != it.Body {
+				return ErrChanged
+			}
+			rrs = append(rrs, outbox.ReviewReply{ThreadID: th.ID, ThreadNodeID: it.NodeID, ReplyID: r.ID, Body: it.Body,
+				ID: threadIDs[i], Token: replyTokens[i]})
+		}
+		var rss []outbox.ReviewResolve
+		for i, it := range resolves {
+			th, err := ghThreadOf(it)
+			if err != nil {
+				return err
+			}
+			rss = append(rss, outbox.ReviewResolve{ThreadID: th.ID, ThreadNodeID: it.NodeID, ID: threadIDs[len(replies)+i]})
+		}
 		whole := outbox.ReviewPayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID, HeadOID: c.HeadOID,
 			Mode: outbox.ModeSubmit}
 		if pending {
@@ -397,7 +574,7 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 		}
 		ops, err = outbox.NewReviewApproval(outbox.ReviewApproval{ChangeID: c.ID, ApprovalID: approvalID, By: by, At: now,
 			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer}, Whole: whole, Event: event, Body: rb, Lines: rls,
-			OpIDs: opIDs, Tokens: tokens})
+			Replies: rrs, Resolves: rss, OpIDs: opIDs, Tokens: tokens})
 		if err != nil {
 			return err
 		}
@@ -425,9 +602,10 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 	}
 	switch o.Kind {
 	case outbox.KindSubmitReview, outbox.KindPendingReview, outbox.KindReviewThread, outbox.KindReviewBody:
+	case outbox.KindReply, outbox.KindResolve:
+		return p.sendReviewThread(ctx, o, s, c, m, res)
 	default:
-		// The replies and the resolves of another person's pull request are stage 4's.
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "この種類の操作はまだ送れません"}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の操作です"}, res)
 	}
 	// The look first (design.md 3.3): before the fingerprint, so that what GitHub has is
 	// never sent again, whatever changed since.
@@ -518,6 +696,88 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 	return p.finish(ctx, o, r, res)
 }
 
+// sendReviewThread sends o, a reply to a GitHub review thread or a resolve of one, of an
+// approval to review (design-review.md 4.3). A reply is looked for on GitHub first (design.md
+// 3.3), so that one GitHub has is never sent again; either goes only to a thread of the
+// approved pull request, and a resolve only of a thread GitHub says now the viewer started
+// (design.md 0 章の 5). The fingerprint is made again from what is there now.
+func (p *Publish) sendReviewThread(ctx context.Context, o outbox.Op, s opsState, c review.Change, m review.RepoMeta,
+	res *readmodel.SendResult) (bool, string, error) {
+	ap := o.Review
+	seen := p.remote.Look(ctx, o)
+	if seen.Failed != nil {
+		return p.finish(ctx, o, *seen.Failed, res)
+	}
+	reply := o.Kind == outbox.KindReply
+	if reply {
+		others, err := p.verifiedOthers(s.all, o)
+		if err != nil {
+			return false, "", err
+		}
+		col := outbox.Collate(o, others, seen.Comments, p.remote.Now())
+		if found := col.Recordable(); len(found) > 0 {
+			if err := p.recordFound(ctx, found); err != nil {
+				return false, "", err
+			}
+		}
+		switch col.Verdict {
+		case outbox.FoundIt:
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: col.Result, Found: true}, res)
+		case outbox.HoldIt:
+			msg := outbox.ErrSentBefore
+			if col.Why != "" {
+				msg = col.Why
+			}
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
+		case outbox.WaitMore:
+			return false, msgLooking, nil
+		}
+	}
+	switch {
+	case !seen.Found:
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgThreadGone}, res)
+	case seen.PullRequestID != ap.PRNodeID:
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgNotThisPR}, res)
+	case reply && (!seen.CanReply || !seen.Open):
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgCannotReply}, res)
+	case !reply && (seen.StarterID == "" || seen.StarterID != o.Viewer.ID):
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: review.ErrNotStarter.Error()}, res)
+	}
+	cur, msg, err := p.reviewNow(ctx, o, c, m)
+	if err != nil {
+		return false, "", err
+	}
+	if msg != "" {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
+	}
+	if outbox.ReviewDigest(o.Kind, cur, o.Viewer.ID) != o.Digest || outbox.ReviewDigest(o.Kind, *ap, o.Viewer.ID) != o.Digest {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
+			Message: msgChangedAfter + strings.Join(outbox.ReviewChanges(o.Kind, *ap, cur), "、")}, res)
+	}
+	viewer, err := p.remote.Viewer(ctx)
+	switch {
+	case err != nil:
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
+	case viewer.ID != o.Viewer.ID:
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
+			Message: termsafe.String("GitHub のアカウントが承認したときと違います (@" + o.Viewer.Login + " → @" + viewer.Login + ")")}, res)
+	}
+	if !reply && seen.Resolved {
+		// Resolved on GitHub already: nothing to send.
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: seen.At}}, res)
+	}
+	if handled, done, msg, err := p.begin(ctx, &o, reply, res); handled {
+		return done, msg, err
+	}
+	var r outbox.Report
+	if reply {
+		r = p.remote.Reply(ctx, o)
+	} else {
+		r = p.remote.Resolve(ctx, o)
+	}
+	return p.finish(ctx, o, r, res)
+}
+
 // reviewNow is o's payload with what is there now in place of what may change: the link,
 // the change's head, and o's own drafts — each line's place on the head's diff and each
 // draft's body as the store has them. msg says why o is held outright.
@@ -538,6 +798,27 @@ func (p *Publish) reviewNow(ctx context.Context, o outbox.Op, c review.Change, m
 		}
 	}
 	err := p.store.View(ctx, func(tx Tx) error {
+		if o.Kind == outbox.KindReply || o.Kind == outbox.KindResolve {
+			// The thread o goes to and, for a reply, its draft, as the store has them now.
+			th, err := tx.Thread(o.Target)
+			if err != nil || th.ChangeID != c.ID || !th.IsGitHub() || th.GH.Subject == review.SubjectConversation || th.GH.Gone {
+				cur.ThreadNodeID, cur.Body = "\x00gone", ""
+				return nil
+			}
+			cur.ThreadNodeID = th.GH.NodeID
+			if o.Kind == outbox.KindResolve {
+				return nil
+			}
+			cur.Body = ""
+			r, ok, err := tx.Reply(ap.ReplyID)
+			if err != nil {
+				return err
+			}
+			if ok && r.State == review.ReplyDraft && r.ThreadID == th.ID && r.ChangeID == c.ID {
+				cur.Body = draftBody(r)
+			}
+			return nil
+		}
 		lineNow := func(l outbox.ReviewLine) (outbox.ReviewLine, error) {
 			gone := outbox.ReviewLine{ThreadID: l.ThreadID, ReplyID: l.ReplyID}
 			th, err := tx.Thread(l.ThreadID)
@@ -593,11 +874,18 @@ func (p *Publish) reviewNow(ctx context.Context, o outbox.Op, c review.Change, m
 // transaction that records it done: its drafts posted (stacked on the pending review, but
 // for a submitted review) and the local line threads resolved. own: o was sent now; else o
 // was found sent by a look for another, and a draft becomes posted only when it is still
-// what o sent.
-func (p *Publish) recordReview(tx Tx, o outbox.Op, own bool, now time.Time) error {
+// what o sent. A reply to a GitHub thread and a resolve are recorded as those of an approval
+// to respond are (the reply's draft posted, the thread answered or resolved).
+func (p *Publish) recordReview(ctx context.Context, tx Tx, o outbox.Op, own bool, now time.Time) error {
 	ap := o.Review
 	if ap == nil {
 		return nil
+	}
+	if o.Kind == outbox.KindReply || o.Kind == outbox.KindResolve {
+		x := o
+		rp := ap.AsRespond()
+		x.Respond = &rp
+		return p.recordRespond(ctx, tx, x, own, now)
 	}
 	stacked := o.Kind != outbox.KindSubmitReview
 	post := func(replyID, sent string, line bool) error {
@@ -647,9 +935,21 @@ func (p *Publish) recordReview(tx Tx, o outbox.Op, own bool, now time.Time) erro
 }
 
 // recordReviewed is the end of an approval to review sent through: the change's reviewed
-// head is the one the review was of.
+// head is the one the review was of. An approval of only replies and resolves is no review
+// of the head (design-review.md 3.4: submit_review, or the pending review's).
 func recordReviewed(tx Tx, o outbox.Op, now time.Time) error {
 	if o.Review == nil {
+		return nil
+	}
+	ops, err := tx.OpsOfApproval(o.ApprovalID)
+	if err != nil {
+		return err
+	}
+	reviewed := false
+	for _, x := range ops {
+		reviewed = reviewed || x.Kind == outbox.KindSubmitReview || x.Kind == outbox.KindPendingReview
+	}
+	if !reviewed {
 		return nil
 	}
 	c, err := tx.Change(o.ChangeID)

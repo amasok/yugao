@@ -38,11 +38,6 @@ func githubThread(tx Tx, by actor.Actor, ref string) (review.Thread, review.Chan
 	if !th.IsGitHub() {
 		return th, c, inputErr("thread", review.ErrNotGitHubThread)
 	}
-	// The choices of a GitHub thread of another person's pull request (resolving it, handing
-	// it) come with the fourth stage.
-	if c.IsTheirs() {
-		return th, c, review.ErrTheirs
-	}
 	return th, c, checkLocal(tx, c)
 }
 
@@ -199,8 +194,8 @@ func (r *Review) DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInp
 // openspec/changes/review-others design-review.md 1 章): a GitHub thread as githubThread;
 // on another person's pull request also a local line thread (its draft is a line comment of
 // the review) and the conversation (the review's body), which an agent reaches whether or
-// not they were handed to it. A GitHub review thread of another person's pull request is the
-// fourth stage's.
+// not they were handed to it. A GitHub review thread (of either) an agent reaches only when
+// it was handed to it (design-review.md 1 章: as it is).
 func draftThread(tx Tx, by actor.Actor, ref string) (review.Thread, review.Change, error) {
 	th, c, err := loadThread(tx, ref)
 	if err != nil {
@@ -222,8 +217,6 @@ func draftThread(tx Tx, by actor.Actor, ref string) (review.Thread, review.Chang
 	switch {
 	case !th.IsGitHub() && !th.IsLineDraftThread(c):
 		return th, c, inputErr("thread", review.ErrNotGitHubThread)
-	case c.IsTheirs() && th.IsGitHub() && !conv:
-		return th, c, inputErr("thread", review.ErrReplyStage4)
 	}
 	if err := c.CheckOp(actor.OpDraftReply); err != nil {
 		return th, c, err

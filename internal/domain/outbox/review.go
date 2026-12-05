@@ -84,10 +84,24 @@ type ReviewPayload struct {
 	Body    string       `json:"body,omitempty"`     // review_body, submit_review: the body but the marker
 	Line    *ReviewLine  `json:"line,omitempty"`     // review_thread
 	Lines   []ReviewLine `json:"lines,omitempty"`    // submit_review
+	// ThreadNodeID is the GitHub thread a reply_thread answers or a resolve_thread resolves
+	// (design-review.md 4.3), as GitHub gave it when the screen opened; ReplyID and Body are
+	// a reply_thread's draft, and Pending that it is stacked on the pending review.
+	ThreadNodeID string `json:"thread_node_id,omitempty"`
+	Pending      bool   `json:"pending,omitempty"`
 }
 
 // IsPending reports whether the approval stacks the review on the pending review.
 func (p ReviewPayload) IsPending() bool { return p.Mode == ModePending }
+
+// AsRespond is reply_thread or resolve_thread p as the payload of an approval to respond,
+// which GitHub's reads and writes of a reply and a resolve take (they use the pull request,
+// the thread, the draft and how it is sent, nothing else).
+func (p ReviewPayload) AsRespond() RespondPayload {
+	return RespondPayload{Owner: p.Owner, Name: p.Name, Number: p.Number, PRNodeID: p.PRNodeID, HeadOID: p.HeadOID,
+		GitHubOID: p.HeadOID, Mode: p.Mode, PendingCommit: p.PendingCommit, ThreadNodeID: p.ThreadNodeID, ReplyID: p.ReplyID,
+		Body: p.Body, Pending: p.Pending}
+}
 
 func (p ReviewPayload) whole(viewerID string) []any {
 	return []any{"review_pr", strings.ToLower(p.Owner), strings.ToLower(p.Name), p.Number, p.PRNodeID, p.HeadOID,
@@ -113,6 +127,10 @@ func (p ReviewPayload) own(k Kind) []any {
 		return []any{string(k), lineVals(*p.Line)}
 	case KindReviewBody:
 		return []any{string(k), p.ReplyID, p.Body}
+	case KindReply:
+		return []any{string(k), p.ThreadNodeID, p.ReplyID, p.Body, p.Pending}
+	case KindResolve:
+		return []any{string(k), p.ThreadNodeID}
 	}
 	return []any{string(k)}
 }
@@ -143,8 +161,18 @@ func ReviewChanges(k Kind, a, b ReviewPayload) []string {
 	if a.Event != b.Event {
 		out = append(out, "レビューの種類")
 	}
+	if a.ThreadNodeID != b.ThreadNodeID {
+		out = append(out, "送り先のスレッド")
+	}
+	if a.Pending != b.Pending {
+		out = append(out, "送り方")
+	}
 	if a.ReplyID != b.ReplyID || a.Body != b.Body {
-		out = append(out, "本文")
+		if k == KindReply {
+			out = append(out, "返信の本文")
+		} else {
+			out = append(out, "本文")
+		}
 	}
 	switch k {
 	case KindSubmitReview:
@@ -187,9 +215,28 @@ type ReviewBody struct {
 	Body     string
 }
 
-// ReviewApproval is what NewReviewApproval needs. OpIDs has an id for each operation (at
-// least len(Lines)+2) and Tokens a marker's token for each (at least len(Lines)+1): made by
-// the caller.
+// ReviewReply is a reply to a GitHub thread of the review (design-review.md 4.3): the thread
+// (its node id as GitHub gave it), the draft, and the operation's id and marker's token.
+type ReviewReply struct {
+	ThreadID     string
+	ThreadNodeID string
+	ReplyID      string
+	Body         string
+	ID           string
+	Token        string
+}
+
+// ReviewResolve is a GitHub thread the review resolves: one the viewer started, as GitHub
+// said when the screen opened (design-review.md 4.3), with the operation's id.
+type ReviewResolve struct {
+	ThreadID     string
+	ThreadNodeID string
+	ID           string
+}
+
+// ReviewApproval is what NewReviewApproval needs. OpIDs has an id for each operation of the
+// review (at least len(Lines)+2) and Tokens a marker's token for each (at least
+// len(Lines)+1): made by the caller; a reply and a resolve carry their own.
 type ReviewApproval struct {
 	ChangeID   string
 	ApprovalID string
@@ -200,6 +247,8 @@ type ReviewApproval struct {
 	Event      string        // ModeSubmit's: the user's choice
 	Body       *ReviewBody   // nil: no body
 	Lines      []ReviewLine
+	Replies    []ReviewReply
+	Resolves   []ReviewResolve
 	OpIDs      []string
 	Tokens     []string
 }
@@ -230,9 +279,11 @@ func checkLine(l ReviewLine) error {
 
 // NewReviewApproval is the operations of an approval to review, pending, in the order they
 // are sent (design-review.md 3.1): with Whole.Mode ModeSubmit one submit_review with the
-// event, the body and every line comment; with ModePending, pending_review, a review_thread
-// for each line comment and a review_body. Only the user approves, and only the user picks
-// the event (ADR 0101).
+// event, the body and every line comment (none when only replies and resolves go, as a
+// comment, 4.3), then a reply_thread for each reply and a resolve_thread for each resolve;
+// with ModePending, pending_review, a review_thread for each line comment, a reply_thread
+// stacked for each reply, a review_body, then the resolves (which reach at once). Only the
+// user approves, and only the user picks the event (ADR 0101).
 func NewReviewApproval(a ReviewApproval) ([]Op, error) {
 	if err := actor.Check(a.By, actor.OpApproveReview); err != nil {
 		return nil, err
@@ -245,6 +296,7 @@ func NewReviewApproval(a ReviewApproval) ([]Op, error) {
 	}
 	whole := a.Whole
 	whole.Event, whole.ReplyID, whole.Body, whole.Line, whole.Lines = "", "", "", nil, nil
+	whole.ThreadNodeID, whole.Pending = "", false
 	pending := whole.IsPending()
 	switch {
 	case whole.Mode != ModeSubmit && !pending:
@@ -274,60 +326,117 @@ func NewReviewApproval(a ReviewApproval) ([]Op, error) {
 			return nil, ErrBadToken
 		}
 	}
+	if err := checkThreadOps(a.Replies, a.Resolves); err != nil {
+		return nil, err
+	}
 	base := Op{ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, ApprovalKind: ApprovalReview, ApprovedBy: a.By,
 		ApprovedAt: a.At, Viewer: a.Viewer, State: Pending, CreatedAt: a.At, UpdatedAt: a.At}
-	if !pending {
-		if a.Event != EventApprove && a.Body == nil && len(a.Lines) == 0 {
-			return nil, ErrReviewEmpty
-		}
-		p := whole
-		p.Event, p.Lines = a.Event, append([]ReviewLine(nil), a.Lines...)
-		if a.Body != nil {
-			p.ReplyID, p.Body = a.Body.ReplyID, a.Body.Body
-		}
-		o := base
-		o.ID, o.Seq, o.Kind, o.Marker, o.Review = a.OpIDs[0], 1, KindSubmitReview, a.Tokens[0], &p
-		o.Digest = ReviewDigest(KindSubmitReview, p, a.Viewer.ID)
-		return []Op{o}, nil
-	}
-	if a.Body == nil && len(a.Lines) == 0 {
-		return nil, ErrNothingToSend
-	}
-	if len(a.Lines)+2 > MaxReviewOps {
-		return nil, ErrTooManyLines
-	}
 	var out []Op
-	seq := 1
-	pr := base
-	pw := whole
-	pr.ID, pr.Seq, pr.Kind, pr.Review = a.OpIDs[0], seq, KindPendingReview, &pw
-	pr.Digest = ReviewDigest(KindPendingReview, pw, a.Viewer.ID)
-	out = append(out, pr)
-	for i, l := range a.Lines {
-		seq++
-		p := whole
-		line := l
-		p.Line = &line
-		o := base
-		o.ID, o.Seq, o.Kind, o.Target, o.Marker, o.Review = a.OpIDs[1+i], seq, KindReviewThread, l.ThreadID, a.Tokens[i], &p
-		o.Digest = ReviewDigest(KindReviewThread, p, a.Viewer.ID)
+	add := func(o Op, p ReviewPayload) {
+		o.Seq, o.Review = len(out)+1, &p
+		o.Digest = ReviewDigest(o.Kind, p, a.Viewer.ID)
 		out = append(out, o)
 	}
-	if b := a.Body; b != nil {
-		seq++
+	threads := len(a.Replies) + len(a.Resolves)
+	if !pending {
+		// A review of a kind, or, with neither a body nor a line comment, only the replies
+		// and the resolves when it is a comment (design-review.md 4.3).
+		submit := a.Event == EventApprove || a.Body != nil || len(a.Lines) > 0
+		if !submit && (a.Event != EventComment || threads == 0) {
+			return nil, ErrReviewEmpty
+		}
+		if submit {
+			p := whole
+			p.Event, p.Lines = a.Event, append([]ReviewLine(nil), a.Lines...)
+			if a.Body != nil {
+				p.ReplyID, p.Body = a.Body.ReplyID, a.Body.Body
+			}
+			o := base
+			o.ID, o.Kind, o.Marker = a.OpIDs[0], KindSubmitReview, a.Tokens[0]
+			add(o, p)
+		}
+	} else {
+		// The replies are stacked on the pending review too; the resolves reach at once.
+		stacked := a.Body != nil || len(a.Lines) > 0 || len(a.Replies) > 0
+		if !stacked && len(a.Resolves) == 0 {
+			return nil, ErrNothingToSend
+		}
+		if stacked {
+			o := base
+			o.ID, o.Kind = a.OpIDs[0], KindPendingReview
+			add(o, whole)
+		}
+		for i, l := range a.Lines {
+			p := whole
+			line := l
+			p.Line = &line
+			o := base
+			o.ID, o.Kind, o.Target, o.Marker = a.OpIDs[1+i], KindReviewThread, l.ThreadID, a.Tokens[i]
+			add(o, p)
+		}
+	}
+	for _, r := range a.Replies {
+		p := whole
+		p.ThreadNodeID, p.ReplyID, p.Body, p.Pending = r.ThreadNodeID, r.ReplyID, r.Body, pending
+		o := base
+		o.ID, o.Kind, o.Target, o.Marker = r.ID, KindReply, r.ThreadID, r.Token
+		add(o, p)
+	}
+	if b := a.Body; b != nil && pending {
 		p := whole
 		p.ReplyID, p.Body = b.ReplyID, b.Body
 		o := base
-		o.ID, o.Seq, o.Kind, o.Target, o.Marker, o.Review = a.OpIDs[len(a.Lines)+1], seq, KindReviewBody, b.ThreadID, a.Tokens[len(a.Lines)], &p
-		o.Digest = ReviewDigest(KindReviewBody, p, a.Viewer.ID)
-		out = append(out, o)
+		o.ID, o.Kind, o.Target, o.Marker = a.OpIDs[len(a.Lines)+1], KindReviewBody, b.ThreadID, a.Tokens[len(a.Lines)]
+		add(o, p)
 	}
-	for i := 1; i < len(out); i++ {
-		if out[i].ID == "" || out[i].ID == out[0].ID {
+	for _, r := range a.Resolves {
+		p := whole
+		p.ThreadNodeID = r.ThreadNodeID
+		o := base
+		o.ID, o.Kind, o.Target = r.ID, KindResolve, r.ThreadID
+		add(o, p)
+	}
+	if len(out) > MaxReviewOps {
+		return nil, ErrTooManyReviewOps
+	}
+	ids := map[string]bool{}
+	for _, o := range out {
+		if o.ID == "" || ids[o.ID] {
 			return nil, errors.New("outbox: an operation of the review has no id of its own")
 		}
+		ids[o.ID] = true
 	}
 	return out, nil
+}
+
+// ErrTooManyReviewOps is an approval to review of more operations than MaxReviewOps.
+var ErrTooManyReviewOps = fmt.Errorf("一度に送れるのは %d 件までです。いくつか外してください", MaxReviewOps)
+
+// checkThreadOps is nil when replies and resolves may be sent: each to a thread of its own
+// (one reply and one resolve a thread), with a node id, a draft that fits and a marker.
+func checkThreadOps(replies []ReviewReply, resolves []ReviewResolve) error {
+	replied, resolved := map[string]bool{}, map[string]bool{}
+	for _, r := range replies {
+		switch {
+		case r.ThreadID == "" || r.ThreadNodeID == "" || len(r.ThreadNodeID) > 256 || r.ReplyID == "" || replied[r.ThreadID]:
+			return errors.New("outbox: a reply without its thread")
+		case strings.TrimSpace(r.Body) == "":
+			return errors.New("outbox: a reply without its draft")
+		case !ValidToken(r.Token):
+			return ErrBadToken
+		}
+		if err := CheckSent(r.Body); err != nil {
+			return err
+		}
+		replied[r.ThreadID] = true
+	}
+	for _, r := range resolves {
+		if r.ThreadID == "" || r.ThreadNodeID == "" || len(r.ThreadNodeID) > 256 || resolved[r.ThreadID] {
+			return errors.New("outbox: a resolve without its thread")
+		}
+		resolved[r.ThreadID] = true
+	}
+	return nil
 }
 
 // ErrSubmitPending is why a review found pending (made, not submitted) is held.

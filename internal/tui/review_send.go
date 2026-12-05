@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -38,23 +39,43 @@ type (
 	}
 )
 
-// reviewRow is one row the cursor moves over: the body (-1) or a line comment.
+// rows are the rows the cursor moves over: the body (-1), the line comments (0 to
+// len(Lines)-1), then the replies and the resolves (design-review.md 4.3), numbered on.
 func (s *reviewSendState) rows() []int {
 	var out []int
 	if s.pv.Body != nil {
 		out = append(out, -1)
 	}
-	for i := range s.pv.Lines {
+	for i := range len(s.pv.Lines) + len(s.pv.Replies) + len(s.pv.Resolves) {
 		out = append(out, i)
 	}
 	return out
 }
 
+// item is row r's body or line comment (nil for a reply or a resolve).
 func (s *reviewSendState) item(r int) *readmodel.ReviewItem {
-	if r < 0 {
+	switch {
+	case r < 0:
 		return s.pv.Body
+	case r < len(s.pv.Lines):
+		return &s.pv.Lines[r]
 	}
-	return &s.pv.Lines[r]
+	return nil
+}
+
+// threadItem is row r's reply or resolve (nil for the body or a line comment); reply: it is
+// a reply.
+func (s *reviewSendState) threadItem(r int) (it *readmodel.RespondItem, reply bool) {
+	r -= len(s.pv.Lines)
+	switch {
+	case r < 0:
+		return nil, false
+	case r < len(s.pv.Replies):
+		return &s.pv.Replies[r], true
+	case r-len(s.pv.Replies) < len(s.pv.Resolves):
+		return &s.pv.Resolves[r-len(s.pv.Replies)], false
+	}
+	return nil, false
 }
 
 // prepareReview opens (or reads again) the screen of the open change.
@@ -133,10 +154,14 @@ func (m *Model) reviewSendKeys() string {
 	if m.rsnd == nil {
 		return "esc やめる"
 	}
-	if m.rsnd.pv.IsPending() {
-		return "y 承認して積む  p 送り方  space 入れる / 外す  e 本文を直す  m 整形 / 生  j/k  esc やめる"
+	x := ""
+	if len(m.rsnd.pv.Replies) > 0 {
+		x = "  x 解決も"
 	}
-	return "y 承認して送る  p 送り方  v 種類  space 入れる / 外す  e 本文を直す  m 整形 / 生  j/k  esc やめる"
+	if m.rsnd.pv.IsPending() {
+		return "y 承認して積む  p 送り方  space 入れる / 外す" + x + "  e 本文を直す  m 整形 / 生  j/k  esc やめる"
+	}
+	return "y 承認して送る  p 送り方  v 種類  space 入れる / 外す" + x + "  e 本文を直す  m 整形 / 生  j/k  esc やめる"
 }
 
 func (m *Model) reviewSendLines(w int) []string {
@@ -203,7 +228,54 @@ func (m *Model) reviewSendLines(w int) []string {
 	if len(pv.Lines) == 0 {
 		out = append(out, stDim.Render("   (なし。差分の画面の W で書けます)"))
 	}
+	// The replies to GitHub threads and the resolves (design-review.md 4.3).
+	threadLine := func(r int, it readmodel.RespondItem, reply bool) {
+		label := it.Label
+		if it.Mine {
+			label += " (あなたのスレッド)"
+		}
+		line := " " + check(it.Selected) + " " + fit(label, 40)
+		if reply {
+			who := "● あなたの下書き"
+			if it.AuthorKind == "agent" {
+				who = "◆ agent の下書き"
+			}
+			line += " " + who
+			if it.CanResolve {
+				line = spread(line, "解決も "+check(it.Resolve), w)
+			}
+		}
+		if !it.CanSend {
+			line = stDim.Render(cut(" [-] "+label+"  "+it.Why, w))
+		}
+		out = append(out, cursor(r, line))
+		if reply {
+			out = append(out, m.mdLines(it.Body, "     ", w, !ss.drawn)...)
+			if len(it.Hidden) > 0 {
+				out = append(out, stWarn.Render(cut("     "+hiddenPartsWarn(it.Hidden), w)))
+			}
+		}
+	}
+	nr, nx := pv.PickedThreads()
+	if len(pv.Replies) > 0 {
+		out = append(out, rule("返信 ("+itoa(nr)+"/"+itoa(len(pv.Replies))+") ─ space で外す  x で解決も", w))
+		for i, it := range pv.Replies {
+			threadLine(len(pv.Lines)+i, it, true)
+		}
+	}
+	if len(pv.Resolves) > 0 {
+		out = append(out, rule("解決だけ ("+itoa(len(pv.Resolves))+") ─ space で外す", w))
+		for i, it := range pv.Resolves {
+			threadLine(len(pv.Lines)+len(pv.Replies)+i, it, false)
+		}
+	}
 	notes := append([]string{}, pv.Warnings...)
+	if pv.IsPending() && nx > 0 {
+		notes = append(notes, "解決は下書きのレビューに積まず、すぐ届きます")
+	}
+	if !pv.HasReview() && nr+nx > 0 && !pv.IsPending() && pv.Event == readmodel.ReviewComment {
+		notes = append(notes, "本文と行のコメントがないので、レビューは作らずに返信と解決だけを送ります")
+	}
 	switch {
 	case pv.SubmitBlocked():
 		notes = append(notes, app.ErrPendingExists.Error())
@@ -292,8 +364,33 @@ func (m *Model) reviewSendKey(s string) tea.Cmd {
 		}
 		ss.pv.Event = readmodel.NextEvent(ss.pv.Event)
 		m.setStatus("種類: " + eventText(ss.pv.Event))
+	case "x":
+		// A reply's thread resolved too: only one GitHub said the viewer started (4.3).
+		if len(rows) == 0 {
+			return nil
+		}
+		ti, reply := ss.threadItem(rows[ss.sel])
+		switch {
+		case ti == nil || !reply:
+			m.setStatus("返信の行で、解決もするかを切り替えます")
+		case !ti.Mine:
+			m.setStatus(review.ErrNotStarter.Error())
+		case !ti.CanResolve:
+			m.setStatus("GitHub でこのスレッドを解決できません")
+		default:
+			ti.Resolve = !ti.Resolve
+		}
+		return nil
 	case "space", " ":
 		if len(rows) == 0 {
+			return nil
+		}
+		if ti, _ := ss.threadItem(rows[ss.sel]); ti != nil {
+			if !ti.CanSend {
+				m.setStatus(ti.Why)
+				return nil
+			}
+			ti.Selected = !ti.Selected
 			return nil
 		}
 		it := ss.item(rows[ss.sel])
@@ -314,11 +411,21 @@ func (m *Model) reviewSendKey(s string) tea.Cmd {
 			m.setStatus("直せる下書きがありません")
 			return nil
 		}
+		if ti, reply := ss.threadItem(rows[ss.sel]); ti != nil {
+			if !reply {
+				m.setStatus("解決だけの行です (返信はスレッドの画面で書けます)")
+				return nil
+			}
+			return m.openInput(inputState{kind: inGHReply, thread: ti.ThreadID, title: "返信の下書き (" + ti.Label + ")",
+				initial: ti.Body, header: "GitHub に送る返信 (承認するまで送りません)"})
+		}
 		it := ss.item(rows[ss.sel])
 		return m.openInput(inputState{kind: inGHReply, thread: it.ThreadID, title: "レビューの下書き (" + it.Label + ")",
 			initial: it.Body, header: "GitHub に送るレビューの下書き (承認するまで送りません)"})
 	case "y":
-		lines, body := ss.pv.Picked()
+		lines, _ := ss.pv.Picked()
+		replies, resolves := ss.pv.PickedThreads()
+		threads := replies + resolves
 		switch {
 		case ss.pv.SubmitBlocked():
 			m.setErr(app.ErrPendingExists)
@@ -326,8 +433,9 @@ func (m *Model) reviewSendKey(s string) tea.Cmd {
 		case lines > outbox.MaxReviewLines:
 			m.setErr(outbox.ErrTooManyLines)
 			return nil
-		case lines == 0 && !body && (ss.pv.IsPending() || ss.pv.Event != readmodel.ReviewApprove):
-			// Only an approval may be sent with nothing written.
+		case !ss.pv.HasReview() && (threads == 0 || (!ss.pv.IsPending() && ss.pv.Event != readmodel.ReviewComment)):
+			// Only an approval may be sent with nothing written; replies and resolves alone go
+			// as a comment (design-review.md 4.3).
 			m.setErr(outbox.ErrReviewEmpty)
 			return nil
 		}

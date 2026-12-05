@@ -432,6 +432,26 @@ func (t *Thread) SyncState(resolved, newOthers bool, readAt, now time.Time) bool
 	return false
 }
 
+// AwaitingOf is Awaiting for thread t of change c: on another person's pull request only a
+// review thread the viewer started counts (openspec/changes/review-others design-review.md
+// 4.1: someone answered the viewer's comment), never the conversation.
+func AwaitingOf(c Change, t Thread, comments []Comment, viewerLogin string) bool {
+	if c.IsTheirs() && (t.GH.Subject == SubjectConversation || !StartedBy(comments, viewerLogin)) {
+		return false
+	}
+	return Awaiting(t, comments, viewerLogin)
+}
+
+// NewPushSince reports whether a GitHub thread the viewer started on another person's pull
+// request was made on another commit than head, the change's head now (design-review.md
+// 4.1: the author pushed after it). A thread without the commit it was made on is not.
+func NewPushSince(t Thread, comments []Comment, viewerLogin, head string) bool {
+	if !t.IsGitHub() || t.Anchor == nil || t.Anchor.CommitOID == "" || head == "" || t.GH.Gone || t.State == ThreadResolved {
+		return false
+	}
+	return StartedBy(comments, viewerLogin) && !strings.EqualFold(t.Anchor.CommitOID, head)
+}
+
 // Awaiting reports whether a GitHub thread waits for an answer (2.4 の 9): not resolved,
 // not gone, and the last of its GitHub comments (oldest first) is by neither the viewer
 // nor a bot. In the conversation, a review body that is empty or an approval does not

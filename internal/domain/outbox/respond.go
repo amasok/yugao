@@ -432,6 +432,9 @@ type Seen struct {
 	// approval to review (openspec/changes/review-others design-review.md 3.2): "" when not
 	// of an oid's form.
 	HeadOID string
+	// StarterID is the node id of who wrote a review thread's first comment ("" when not a
+	// user, or not read): only the viewer's thread is resolved (design-review.md 4.3).
+	StarterID string
 }
 
 // PendingReview is the viewer's pending review as read on GitHub (design-pending.md 2 章).

@@ -157,5 +157,13 @@
   - `read:org` のないトークンで、チームの判定がどうなるか (失敗するか、黙って直接の依頼だけを返すか)。
   - 今は、検索が失敗したときは、チームの依頼のある PR を「指定なし」に `チーム?` の印で出す。
 - GitHub の「1 人が持てる pending review は 1 つ」の制約で、ユーザーがブラウザで作った pending review があるときの、レビューの作成の失敗の形 (第 3 段階で確かめる)。
+- 第 3 段階 (ほかの人の PR のレビュー、`openspec/changes/review-others/`) は、偽の GitHub でだけ確かめている。本物の GitHub で確かめる点 (利用者の承認のあと、確認用のリポジトリで):
+  - `addPullRequestReviewThreadReply` に `pullRequestReviewId` を渡すと、その pending review の返信として積まれ、Submit するまで相手に見えないこと (#29)。
+  - `reviews(states: PENDING)` が viewer の pending review だけを返し、`reviewThreads` の comments に pending のものが `pullRequestReview.state = PENDING` で入ること。pending のコメントの node id が Submit のあとも変わらないか。
+  - `addPullRequestReview` の `threads` (複数行・LEFT) の受け付け方と、`commitOID` が古い (作者が push した) とき・`threads` の 1 つが断られたとき・本文も行のコメントもないコメントと変更の依頼の断り方。途中で断られたときに PENDING のレビューが残らないか。
+  - `addPullRequestReviewThread` の位置が、pending review のコミットで読まれるか。
+  - fork の PR を含めて、`refs/pull/<番号>/head` を取ってこられること。
+  - スレッドの `comments(first: 1)` の書き手 (解決してよいかを送る直前に確かめるのに使う) が、最初のコメントが pending だった・消されたときにどう返るか。
+  - viewer が立てたスレッドへの返信と解決を、レビューを作らずに (返信と解決だけ) 送れること。force push で元のコミットが消えたあとの「修正の差分」の出方。
 
 第 2 段階の機能のうち、返信・PR へのコメント・viewer が立てたスレッドの解決・照合 (GitHub に届いたあと、手元に記録する前に止まった状態から送り直しても、二重に付かない)・早送り・squash の merge は、本物の GitHub で設計どおりに動くことを確かめた (2026-12-04)。

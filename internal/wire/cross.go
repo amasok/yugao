@@ -139,6 +139,15 @@ func peekStore(ctx context.Context, out readmodel.CrossRepo, common string) (rea
 	if len(sum.Theirs) > 0 {
 		out.Theirs = sum.Theirs
 	}
+	for n, k := range sum.TheirsAwaiting {
+		if _, ok := sum.Theirs[n]; !ok || k <= 0 {
+			continue
+		}
+		if out.TheirsAwaiting == nil {
+			out.TheirsAwaiting = map[int]int{}
+		}
+		out.TheirsAwaiting[n] = int(min(k, readmodel.MaxCount+1))
+	}
 	return out, nil
 }
 

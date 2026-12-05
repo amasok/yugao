@@ -58,6 +58,10 @@ type GHSide struct {
 	// Posted is a local line thread's draft sent to GitHub as a line comment of the review of
 	// another person's pull request (openspec/changes/review-others design-review.md 3.4).
 	Posted *GHReply
+	// Head is another person's pull request's head (the change's) the viewer's threads are
+	// marked against (openspec/changes/review-others design-review.md 4.1): "" for one's
+	// own.
+	Head string
 }
 
 func isViewer(login, viewer string) bool { return viewer != "" && strings.EqualFold(login, viewer) }
@@ -285,8 +289,6 @@ var (
 	ErrTooManyLineDrafts = errors.New("GitHub に送る行の下書きは 1 つの変更に 100 までです")
 	// ErrNotDraftable is a thread no draft to GitHub may be written on.
 	ErrNotDraftable = errors.New("このスレッドには GitHub に送る下書きを書けません")
-	// ErrReplyStage4 is a reply to a GitHub thread of another person's pull request (stage 4).
-	ErrReplyStage4 = errors.New("ほかの人の PR の GitHub のスレッドへの返信は、まだ書けません")
 )
 
 // IsLineDraftThread reports whether t is a local line thread of change c whose draft goes
@@ -297,18 +299,12 @@ func (t Thread) IsLineDraftThread(c Change) bool {
 }
 
 // CheckDraftable is nil when a draft to GitHub may be written on t, a thread of change c:
-// on one's own pull request a GitHub thread that takes a reply (CheckReplyable); on another
-// person's, the conversation (the review's body) and a local line thread not resolved
-// (resolved, its draft was sent). A GitHub review thread of another person's pull request
-// is the fourth stage's.
+// a GitHub thread that takes a reply (CheckReplyable; on another person's pull request the
+// conversation's draft is the review's body, and a review thread's a reply, design-review.md
+// 1 章・4 章); on another person's also a local line thread not resolved (resolved, its
+// draft was sent).
 func (t Thread) CheckDraftable(c Change) error {
-	if !c.IsTheirs() {
-		return t.CheckReplyable()
-	}
-	if t.IsGitHub() {
-		if t.GH.Subject != SubjectConversation {
-			return ErrReplyStage4
-		}
+	if !c.IsTheirs() || t.IsGitHub() {
 		return t.CheckReplyable()
 	}
 	if !t.IsLineDraftThread(c) || t.State == ThreadResolved {

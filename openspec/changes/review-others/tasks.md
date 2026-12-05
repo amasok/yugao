@@ -39,9 +39,9 @@
 - [x] 3.9 テスト: design-review.md 6 章の段 3 の分。文書: `docs/tui.md`・`docs/agents.md`
 
 ## 4. 段 4: 自分のスレッドを確かめて解決する (design-review.md 4 章)
-- [ ] 4.1 `internal/app/sync.go`: `theirs` の「返事あり」(`gh_awaiting`) と「新しい push」
-- [ ] 4.2 `internal/app/review_send.go`: 返信と解決の段 (viewer が立てたスレッドだけ、GitHub から読んだ値で)、レビューなしで返信と解決だけ
-- [ ] 4.3 `internal/tui`: 対応の画面の修正の差分 (`originalCommit` から、パスの一致で絞る)、一覧・概要・横断の画面 (`cross_view.go`) の「返事あり n」
-- [ ] 4.4 `internal/app/cross.go`・`internal/store` の横断の読み取りに `theirs` の数
-- [ ] 4.5 テスト: design-review.md 6 章の段 4 の分。文書: `docs/tui.md`、`docs/requirements.md` の未確認の項目を、本物で確かめた結果で直す
+- [x] 4.1 `internal/app/sync.go`: `theirs` の「返事あり」(`gh_awaiting`) と「新しい push」
+- [x] 4.2 `internal/app/review_send.go`: 返信と解決の段 (viewer が立てたスレッドだけ、GitHub から読んだ値で)、レビューなしで返信と解決だけ
+- [x] 4.3 `internal/tui`: 対応の画面の修正の差分 (`originalCommit` から、パスの一致で絞る)、一覧・概要・横断の画面 (`cross_view.go`) の「返事あり n」
+- [x] 4.4 `internal/app/cross.go`・`internal/store` の横断の読み取りに `theirs` の数
+- [x] 4.5 テスト: design-review.md 6 章の段 4 の分。文書: `docs/tui.md`、`docs/requirements.md` の未確認の項目を、本物で確かめた結果で直す
 - [ ] 4.6 archive (yugao-coder の 6)

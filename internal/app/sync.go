@@ -723,7 +723,7 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if read.Dropped > 0 {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("形の違う値を %d 件写しませんでした", read.Dropped))
 	}
-	if err := s.writeAwaiting(tx, c.ID, viewer, now); err != nil {
+	if err := s.writeAwaiting(tx, c, viewer, now); err != nil {
 		return res, err
 	}
 	snap := read.Snapshot
@@ -957,9 +957,11 @@ func (s *Sync) removeGone(tx Tx, ths []review.Thread, seen map[string]bool, read
 	return nil
 }
 
-// writeAwaiting works out which GitHub threads wait for an answer (design.md 2.4 の 9).
-func (s *Sync) writeAwaiting(tx Tx, changeID, viewer string, now time.Time) error {
-	ths, err := tx.Threads(changeID)
+// writeAwaiting works out which GitHub threads wait for an answer (design.md 2.4 の 9; on
+// another person's pull request, the threads the viewer started that someone answered,
+// openspec/changes/review-others design-review.md 4.1).
+func (s *Sync) writeAwaiting(tx Tx, c review.Change, viewer string, now time.Time) error {
+	ths, err := tx.Threads(c.ID)
 	if err != nil {
 		return err
 	}
@@ -971,7 +973,7 @@ func (s *Sync) writeAwaiting(tx Tx, changeID, viewer string, now time.Time) erro
 		if err != nil {
 			return err
 		}
-		aw := review.Awaiting(th, cms, viewer)
+		aw := review.AwaitingOf(c, th, cms, viewer)
 		if aw == th.GH.Awaiting {
 			continue
 		}

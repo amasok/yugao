@@ -186,7 +186,7 @@ func (p *Publish) recordFound(ctx context.Context, found []outbox.FoundOp) error
 			x := f.Op
 			x.State, x.Result = cur.State, cur.Result
 			if x.ApprovalKind == outbox.ApprovalReview {
-				if err := p.recordReview(tx, x, false, now); err != nil {
+				if err := p.recordReview(ctx, tx, x, false, now); err != nil {
 					return err
 				}
 				continue
@@ -325,10 +325,13 @@ func (p *Publish) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own boo
 				return err
 			}
 			if ok && r.State == review.ReplyDraft && hasThread {
-				link := review.PRLink{Owner: ap.Owner, Name: ap.Name, Number: ap.Number}
-				body, err := p.replyBody(ctx, tx, link, th, r, ap.HeadOID)
-				if err != nil {
-					return err
+				// An approval to review's reply is its draft as it is (no fix commits, design-review.md 4.3).
+				body := draftBody(r)
+				if o.ApprovalKind != outbox.ApprovalReview {
+					link := review.PRLink{Owner: ap.Owner, Name: ap.Name, Number: ap.Number}
+					if body, err = p.replyBody(ctx, tx, link, th, r, ap.HeadOID); err != nil {
+						return err
+					}
 				}
 				post = body == ap.Body
 			}

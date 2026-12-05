@@ -42,6 +42,9 @@ type Recent struct {
 	Locked        bool   // the pull request's
 	Comments      []PostedComment
 	Date          time.Time
+	// StarterID is the node id of the user who wrote a review thread's first comment (""
+	// for an account that is not a User, or for a pull request).
+	StarterID string
 }
 
 // MaxLook is how many of the latest comments a look reads (design.md 6.5).
@@ -52,6 +55,7 @@ const threadRecentQuery = `query ThreadRecent($id: ID!, $n: Int!) {
   node(id: $id) { __typename ... on PullRequestReviewThread {
     isResolved viewerCanReply
     pullRequest { id state locked }
+    starter: comments(first: 1) { nodes { author { __typename ... on User { id } } } }
     comments(last: $n) { nodes { id url body createdAt author { __typename login ... on User { id } } } } } }
 }`
 
@@ -110,6 +114,11 @@ func (c *Client) ThreadComments(ctx context.Context, id string) (Recent, error) 
 			Comments *struct {
 				Nodes []recentComment `json:"nodes"`
 			} `json:"comments"`
+			Starter *struct {
+				Nodes []struct {
+					Author *Author `json:"author"`
+				} `json:"nodes"`
+			} `json:"starter"`
 		} `json:"node"`
 	}
 	if err := json.Unmarshal(r.Data, &d); err != nil {
@@ -129,6 +138,11 @@ func (c *Client) ThreadComments(ctx context.Context, id string) (Recent, error) 
 	out.PullRequestID, out.State, out.Locked = d.Node.PullRequest.ID, d.Node.PullRequest.State, d.Node.PullRequest.Locked
 	out.Resolved, out.CanReply = d.Node.IsResolved, d.Node.ViewerCanReply
 	out.Comments = c.posted(d.Node.Comments.Nodes)
+	if s := d.Node.Starter; s != nil && len(s.Nodes) > 0 {
+		if a := s.Nodes[0].Author; a != nil && a.Typename == "User" && ValidNodeID(a.ID) {
+			out.StarterID = a.ID
+		}
+	}
 	return out, nil
 }
 

@@ -44,10 +44,24 @@ func (s *Sender) wroteNow() {
 	s.mu.Unlock()
 }
 
+// respondOf is the payload a reply, a comment or a resolve is sent with: an approval to
+// respond's, or a reply or a resolve of an approval to review's (openspec/changes/review-others
+// design-review.md 4.3) as one (nil: neither).
+func respondOf(o outbox.Op) *outbox.RespondPayload {
+	switch {
+	case o.Respond != nil:
+		return o.Respond
+	case o.Review != nil && o.ApprovalKind == outbox.ApprovalReview && (o.Kind == outbox.KindReply || o.Kind == outbox.KindResolve):
+		p := o.Review.AsRespond()
+		return &p
+	}
+	return nil
+}
+
 // Look reads the target of reply, comment or resolve o on GitHub: the review thread of its
 // payload (or the pull request, for a comment), with its latest comments (design.md 6.5 の 1).
 func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
-	p := o.Respond
+	p := respondOf(o)
 	if p == nil {
 		r := outbox.Report{Outcome: outbox.Refused, Message: "返信の中身がありません"}
 		return outbox.Seen{Failed: &r}
@@ -76,7 +90,7 @@ func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
 	}
 	s.saw(got.Date)
 	out := outbox.Seen{Found: got.Found, PullRequestID: got.PullRequestID, Open: got.State == "OPEN" && !got.Locked,
-		CanReply: got.CanReply && !got.Locked, Resolved: got.Resolved, At: got.Date}
+		CanReply: got.CanReply && !got.Locked, Resolved: got.Resolved, At: got.Date, StarterID: got.StarterID}
 	for _, c := range got.Comments {
 		out.Comments = append(out.Comments, outbox.Posted{NodeID: c.ID, URL: review.CheckCommentURL(c.URL, p.Owner, p.Name, p.Number),
 			AuthorID: c.AuthorID, Body: c.Body, CreatedAt: c.CreatedAt})
@@ -98,7 +112,7 @@ func writeReport(err error) outbox.Report {
 // Reply sends reply or comment o: its payload's body with its marker at the end, to the
 // thread of its payload (or the pull request).
 func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
-	p := o.Respond
+	p := respondOf(o)
 	if p == nil || (o.Kind != outbox.KindReply && o.Kind != outbox.KindComment) {
 		return outbox.Report{Outcome: outbox.Refused, Message: "返信の中身がありません"}
 	}
@@ -146,7 +160,7 @@ func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
 
 // Resolve resolves the thread of resolve o's payload.
 func (s *Sender) Resolve(ctx context.Context, o outbox.Op) outbox.Report {
-	p := o.Respond
+	p := respondOf(o)
 	if p == nil || o.Kind != outbox.KindResolve {
 		return outbox.Report{Outcome: outbox.Refused, Message: "解決の中身がありません"}
 	}

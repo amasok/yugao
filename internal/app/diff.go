@@ -55,19 +55,24 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 	if rng == RangeThread && in.Thread == "" {
 		return readmodel.Diff{}, inputErr("thread", errRangeNeedsThread)
 	}
-	c, links, err := q.diffSubject(ctx, viewer, in, rng)
+	c, th, links, err := q.diffSubject(ctx, viewer, in, rng)
 	if err != nil {
 		return readmodel.Diff{}, err
 	}
 	out := readmodel.Diff{BaseOID: c.BaseOID, HeadOID: c.HeadOID, Range: rng, Files: []readmodel.DiffFile{}, External: c.IsTheirs()}
 	keep := func(f anchor.File) bool { return in.Path == "" || f.Path == in.Path || f.OldPath == in.Path }
-	switch rng {
-	case RangeThread:
+	switch {
+	case rng == RangeThread && c.IsTheirs():
+		if err := q.sinceThread(ctx, c, th, keep, &out); err != nil {
+			return readmodel.Diff{}, err
+		}
+		return out, nil
+	case rng == RangeThread:
 		if err := q.fixDiff(ctx, c, links, keep, &out); err != nil {
 			return readmodel.Diff{}, err
 		}
 		return out, nil
-	case RangeSinceReview:
+	case rng == RangeSinceReview:
 		if out.BaseOID, out.Note, err = q.sinceReview(ctx, c); err != nil {
 			return readmodel.Diff{}, err
 		}
@@ -90,12 +95,14 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 }
 
 // diffSubject is the change in.Change names, or with the range thread the change of the
-// thread in.Thread names (which must be in.Change's when that is given) with its links.
-func (q *Query) diffSubject(ctx context.Context, viewer actor.Actor, in DiffInput, rng string) (review.Change, []review.FixLink, error) {
+// thread in.Thread names (which must be in.Change's when that is given) with the thread and
+// its links.
+func (q *Query) diffSubject(ctx context.Context, viewer actor.Actor, in DiffInput, rng string) (review.Change, review.Thread,
+	[]review.FixLink, error) {
 	if rng != RangeThread {
 		id, err := q.changeID(ctx, in.Change)
 		if err != nil {
-			return review.Change{}, nil, err
+			return review.Change{}, review.Thread{}, nil, err
 		}
 		var c review.Change
 		err = q.store.View(ctx, func(tx Tx) error {
@@ -103,22 +110,24 @@ func (q *Query) diffSubject(ctx context.Context, viewer actor.Actor, in DiffInpu
 			c, err = tx.Change(id)
 			return err
 		})
-		return c, nil, err
+		return c, review.Thread{}, nil, err
 	}
 	want := ""
 	if in.Change != "" {
 		var err error
 		if want, err = q.changeID(ctx, in.Change); err != nil {
-			return review.Change{}, nil, err
+			return review.Change{}, review.Thread{}, nil, err
 		}
 	}
 	var c review.Change
+	var thread review.Thread
 	var links []review.FixLink
 	err := q.store.View(ctx, func(tx Tx) error {
 		th, ch, err := loadThread(tx, in.Thread)
 		if err != nil {
 			return err
 		}
+		thread = th
 		cms, err := tx.Comments(th.ID)
 		if err != nil {
 			return err
@@ -130,7 +139,58 @@ func (q *Query) diffSubject(ctx context.Context, viewer actor.Actor, in DiffInpu
 		links, err = tx.FixLinks(th.ID)
 		return err
 	})
-	return c, links, err
+	return c, thread, links, err
+}
+
+// sinceThread is, on another person's pull request, what changed in thread th's file since
+// the thread was made (openspec/changes/review-others design-review.md 4.2): the diff of the
+// commit its first comment was made on (GitHub's originalCommit) to the head, of the files
+// whose path is the thread's. The thread's path (from GitHub) is compared, never given to git
+// as a pathspec. A commit not here (gone with a force push) gives only a note.
+func (q *Query) sinceThread(ctx context.Context, c review.Change, th review.Thread, keep func(anchor.File) bool,
+	out *readmodel.Diff) error {
+	path := th.GH.Path
+	from := ""
+	if th.Anchor != nil {
+		path, from = th.Anchor.Path, strings.ToLower(th.Anchor.CommitOID)
+	}
+	switch {
+	case !th.IsGitHub() || path == "":
+		out.Note = "このスレッドにはファイルの位置がありません"
+		return nil
+	case !review.ValidOID(from):
+		out.Note = "スレッドを立てたときのコミットが分かりません"
+		return nil
+	}
+	ok, err := q.git.HasCommit(ctx, from)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		out.Note = "元のコミットが手元にありません (" + review.Short(from) + "。force push で消えたかもしれません)"
+		return nil
+	}
+	out.BaseOID = from
+	if from == c.HeadOID {
+		out.Note = "スレッドを立てたあとの push はありません"
+		return nil
+	}
+	all, err := q.git.Diff(ctx, from, c.HeadOID)
+	if err != nil {
+		return err
+	}
+	var kept []anchor.File
+	for _, f := range all {
+		if (f.Path == path || f.OldPath == path) && keep(f) {
+			kept = append(kept, f)
+		}
+	}
+	if len(kept) == 0 {
+		out.Note = "スレッドを立てたあと、このファイルは変わっていません"
+		return nil
+	}
+	out.Files = readmodel.FromDiff(kept)
+	return nil
 }
 
 // sinceReview is where "since the last review" starts: the head the user saw when last

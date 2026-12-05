@@ -370,8 +370,15 @@ func ghStateWord(th readmodel.Thread) string {
 		parts = append(parts, "GitHub で消えた")
 	case g.Resolved:
 		parts = append(parts, "解決")
+	case g.Awaiting && g.Theirs:
+		// Another person's pull request: someone answered the viewer's thread
+		// (openspec/changes/review-others design-review.md 4.1).
+		parts = append(parts, "返事あり")
 	case g.Awaiting:
 		parts = append(parts, "返事がまだ")
+	}
+	if g.NewPush {
+		parts = append(parts, "新しい push")
 	}
 	if g.Outdated {
 		parts = append(parts, "outdated")

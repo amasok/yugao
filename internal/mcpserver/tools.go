@@ -37,7 +37,7 @@ type ListThreadsInput struct {
 
 type GetDiffInput struct {
 	Change string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
-	Range  string `json:"range,omitempty" jsonschema:"all (既定: merge-base から head まで)・since_review (ユーザーが前回見た head から)・thread (スレッドの修正コミットをまとめた差分)"`
+	Range  string `json:"range,omitempty" jsonschema:"all (既定: merge-base から head まで)・since_review (ユーザーが前回見た head から)・thread (スレッドの修正コミットをまとめた差分。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分)"`
 	Thread string `json:"thread,omitempty" jsonschema:"range: thread のときのスレッドの id"`
 	Path   string `json:"path,omitempty" jsonschema:"このファイルだけ"`
 	Cursor string `json:"cursor,omitempty" jsonschema:"前の結果の cursor (続きを読むとき)"`
@@ -130,7 +130,7 @@ func (s *Server) addTools(srv *mcp.Server) {
 		false, s.listThreads)
 	addTool(s, srv, &mcp.Tool{Name: "get_diff", Annotations: read,
 		Description: "変更の差分。range は all (merge-base から head まで)・since_review (ユーザーが前回見た head から)・thread (thread の修正コミットをまとめた 1 つの差分: " +
-			"base_oid は最初の修正コミットの親、head_oid は最後の修正コミット)。note があれば、頼んだ範囲の代わりに何を出したか。1 回に 256 KiB まで。truncated: true なら、返った cursor でもう一度呼ぶと続きが返る。" +
+			"base_oid は最初の修正コミットの親、head_oid は最後の修正コミット。ほかの人の PR の GitHub のスレッドでは、スレッドを立てたコミットから今の head までの、そのファイルだけの差分)。note があれば、頼んだ範囲の代わりに何を出したか。1 回に 256 KiB まで。truncated: true なら、返った cursor でもう一度呼ぶと続きが返る。" +
 			"差分が変わったあとの cursor は断る。" + trustNote}, false, s.getDiff)
 	addTool(s, srv, &mcp.Tool{Name: "add_comment", Annotations: write,
 		Description: "行 (path と line を付けたとき) か変更の全体に、スレッドを作る。行は今の head の差分の中だけ。"}, true, s.addComment)

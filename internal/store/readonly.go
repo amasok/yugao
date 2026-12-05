@@ -156,15 +156,20 @@ FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY upd
 	}
 	// Other people's pull requests under review here (design-theirs.md 3.1: their rows
 	// in the cross-repo view are marked).
-	trows, err := tx.QueryContext(ctx, `SELECT CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("id", "64")+`
-FROM changes WHERE role = 'theirs' AND state = 'open' LIMIT ?`, review.MaxOpenTheirs)
+	// With each, how many of the viewer's threads someone answered (design-review.md 4.1:
+	// the sync writes gh_awaiting only on those), not those kept from the agent, as one's own
+	// pull request counts them.
+	trows, err := tx.QueryContext(ctx, `SELECT CASE WHEN typeof(c.pr_number) = 'integer' THEN c.pr_number ELSE 0 END, `+txt("c.id", "64")+`,
+  (SELECT count(*) FROM threads t WHERE t.change_id = c.id AND t.gh_awaiting = 1 AND t.hold <> 'hold')
+FROM changes c WHERE c.role = 'theirs' AND c.state = 'open' LIMIT ?`, review.MaxOpenTheirs)
 	if err != nil {
 		return out, err
 	}
 	for trows.Next() {
 		var n int
 		var id string
-		if err := trows.Scan(&n, &id); err != nil {
+		var awaiting int64
+		if err := trows.Scan(&n, &id, &awaiting); err != nil {
 			trows.Close()
 			return out, err
 		}
@@ -173,6 +178,12 @@ FROM changes WHERE role = 'theirs' AND state = 'open' LIMIT ?`, review.MaxOpenTh
 				out.Theirs = map[int]string{}
 			}
 			out.Theirs[n] = id
+			if awaiting > 0 {
+				if out.TheirsAwaiting == nil {
+					out.TheirsAwaiting = map[int]int64{}
+				}
+				out.TheirsAwaiting[n] = awaiting
+			}
 		}
 	}
 	if err := trows.Err(); err != nil {

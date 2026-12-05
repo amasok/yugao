@@ -194,7 +194,11 @@ func (d *diffState) build(m *Model) {
 		th := m.findThread(m.rng.thread)
 		n := len(sd.FixCommits) // those in the diff: not the lost ones, nor those out of the range
 		text := "修正コミット " + shortOID(sd.HeadOID) + " " + m.commitSubject(sd.HeadOID)
-		if n > 1 {
+		switch {
+		case th != nil && theirsThread(*th):
+			// openspec/changes/review-others design-review.md 4.2.
+			text = "スレッドを立てた " + shortOID(sd.BaseOID) + " から今の head " + shortOID(sd.HeadOID) + " まで (このファイルだけ)"
+		case n > 1:
 			text = "修正コミット " + itoa(n) + " 個 " + shortOID(sd.BaseOID) + "…" + shortOID(sd.HeadOID) + " (最初の親から最後まで)"
 		}
 		if th != nil {

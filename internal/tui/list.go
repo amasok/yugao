@@ -280,6 +280,10 @@ func (m *Model) listLine(r listRow, now time.Time, w int) string {
 		who = "○ PR #" + itoa(it.PRNumber) + " " + termsafe.Visible(author)
 		branch = it.Title
 		counts = "未解決 " + itoa(it.Unresolved)
+		if it.GH != nil && it.GH.Awaiting > 0 {
+			// Someone answered the viewer's threads (design-review.md 4.1).
+			counts += "  返事あり " + itoa(it.GH.Awaiting)
+		}
 		if it.Drafts > 0 {
 			counts += "  下書き " + itoa(it.Drafts)
 		}

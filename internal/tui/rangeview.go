@@ -176,7 +176,14 @@ func (m *Model) showFixes(id string, fromThread bool) tea.Cmd {
 	if th == nil {
 		return nil
 	}
-	if len(th.FixCommits) == 0 {
+	if theirsThread(*th) {
+		// Another person's pull request: the diff of the thread's file since it was made
+		// (openspec/changes/review-others design-review.md 4.2).
+		if m.fixKey(*th) == "" {
+			m.setStatus("スレッドを立てたときのコミットが分かりません")
+			return nil
+		}
+	} else if len(th.FixCommits) == 0 {
 		m.setStatus("このスレッドには修正コミットがありません")
 		return nil
 	}
@@ -225,6 +232,9 @@ func (m *Model) rangeTitle() string {
 		}
 		return "範囲: [前回から] " + shortOID(from) + "…" + shortOID(ov.HeadOID)
 	case app.RangeThread:
+		if th := m.findThread(m.rng.thread); th != nil && theirsThread(*th) {
+			return "範囲: [スレッドのあと " + short(m.rng.thread) + "] (esc で戻る)"
+		}
 		return "範囲: [修正コミット " + short(m.rng.thread) + "] (esc で戻る)"
 	}
 	return "範囲: [全体] " + shortOID(ov.BaseOID) + "…" + shortOID(ov.HeadOID)

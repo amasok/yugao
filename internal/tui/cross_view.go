@@ -411,6 +411,11 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int) st
 	var tags []string
 	if c.theirsOf(p.Repo, p.Number) != "" {
 		tags = append(tags, "▸ レビュー中")
+		// Someone answered the threads the viewer started there (design-review.md 4.1),
+		// counted from the store only.
+		if n := c.theirsAwaiting(p.Repo, p.Number); n > 0 {
+			tags = append(tags, "返事あり "+countWord(n))
+		}
 	}
 	if len(p.Teams) > 0 {
 		tags = append(tags, strings.Join(p.Teams, ","))
@@ -421,9 +426,9 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int) st
 	if p.Draft {
 		tags = append(tags, "下書き")
 	}
-	tw := max(w-2-(nw+1)-7-1-17-18-10, 12)
+	tw := max(w-2-(nw+1)-7-1-17-25-10, 12)
 	line := "  " + fit(termsafe.Visible(p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
-		fit(author, 16) + " " + fit(strings.Join(tags, " "), 17) + " " + ago(now, p.UpdatedAt)
+		fit(author, 16) + " " + fit(strings.Join(tags, " "), 24) + " " + ago(now, p.UpdatedAt)
 	return cut(line, w)
 }
 
@@ -774,6 +779,15 @@ func (c *CrossModel) theirsOf(name string, number int) string {
 		return r.Theirs[number]
 	}
 	return ""
+}
+
+// theirsAwaiting is how many threads of the viewer's someone answered on pull request
+// number of the registered repository name, as its store was last read.
+func (c *CrossModel) theirsAwaiting(name string, number int) int {
+	if r, ok := c.repos[name]; ok {
+		return r.TheirsAwaiting[number]
+	}
+	return 0
 }
 
 // migPeek reads the store again (only to read) before the migration's confirmation

@@ -284,7 +284,9 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 			ResolveOnSend: review.ResolvesOnSend(th, comments, side.Viewer), Mine: review.StartedBy(comments, side.Viewer),
 			ResolveChosen: th.ResolveOnSend,
 			Hold:          string(hold), HoldReason: review.HoldReason(comments, side.Viewer),
-			Held: review.Held(th, comments, side.Viewer)}
+			Held:    review.Held(th, comments, side.Viewer),
+			NewPush: side.Head != "" && review.NewPushSince(th, comments, side.Viewer, side.Head),
+			Theirs:  side.Head != ""}
 		if r := side.Reply; r != nil {
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.String(r.Body), WrittenBy: termsafe.String(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, State: string(review.ReplyDraft)}

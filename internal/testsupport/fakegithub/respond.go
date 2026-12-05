@@ -228,9 +228,18 @@ func (p *Pulls) threadRecent(q Query) answer {
 	if t == nil || pr == nil {
 		return p.data(map[string]any{"node": nil})
 	}
+	// starter: the thread's first comment's author (comments(first: 1)).
+	starter := []any{}
+	if len(t.Comments) > 0 {
+		first := p.recent(t.Comments[:1])
+		if m, ok := first[0].(map[string]any); ok {
+			starter = append(starter, map[string]any{"author": m["author"]})
+		}
+	}
 	return p.data(map[string]any{"node": map[string]any{"__typename": "PullRequestReviewThread",
 		"isResolved": t.Resolved, "viewerCanReply": !t.CannotReply,
 		"pullRequest": map[string]any{"id": pr.ID, "state": pr.State, "locked": p.locked[n]},
+		"starter":     map[string]any{"nodes": starter},
 		"comments":    map[string]any{"nodes": p.recent(t.Comments)}}})
 }
 

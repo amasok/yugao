@@ -29,7 +29,11 @@ type changeView struct {
 
 // side is what the rules of GitHub thread id read besides it (its reply draft, the viewer).
 func (v *changeView) side(id string) review.GHSide {
-	return review.GHSide{Reply: v.replies[id], Viewer: v.viewer, Stacked: v.stacked[id], Lost: v.lost[id], Posted: v.posted[id]}
+	s := review.GHSide{Reply: v.replies[id], Viewer: v.viewer, Stacked: v.stacked[id], Lost: v.lost[id], Posted: v.posted[id]}
+	if v.change.IsTheirs() {
+		s.Head = v.change.HeadOID
+	}
+	return s
 }
 
 // postedOf is, by thread, the latest reply sent.

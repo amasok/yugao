@@ -36,10 +36,16 @@ func TestLineDraftThreads(t *testing.T) {
 	if err := whole.CheckDraftable(theirs); !errors.Is(err, ErrNotDraftable) {
 		t.Errorf("whole change: %v", err)
 	}
-	// Another person's GitHub review thread: stage 4. The conversation: the review's body.
+	// Another person's GitHub review thread takes a reply (stage 4); the conversation's
+	// draft is the review's body.
 	gh := ghThread()
-	if err := gh.CheckDraftable(theirs); !errors.Is(err, ErrReplyStage4) {
+	if err := gh.CheckDraftable(theirs); err != nil {
 		t.Errorf("theirs GitHub thread: %v", err)
+	}
+	gone := ghThread()
+	gone.GH.Gone = true
+	if err := gone.CheckDraftable(theirs); err == nil {
+		t.Errorf("theirs GitHub thread gone: drafted")
 	}
 	conv := ghThread()
 	conv.GH.Subject = SubjectConversation
