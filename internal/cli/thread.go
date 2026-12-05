@@ -174,6 +174,9 @@ func writeThread(w io.Writer, th readmodel.Thread) {
 		if th.Stacked() != nil {
 			what = "GitHub の下書きのレビューに積んだ返信 (未提出)"
 		}
+		if th.Lost() != nil {
+			what = "GitHub の下書きのレビューから消えた返信 (届いていない)"
+		}
 		fmt.Fprintf(w, "  ── %s (%s)%s\n", what, r.WrittenBy, picked)
 		for _, line := range strings.Split(strings.TrimRight(r.Body, "\n"), "\n") {
 			fmt.Fprintf(w, "     %s\n", line)

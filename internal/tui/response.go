@@ -412,6 +412,10 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 		// Stacked on the pending review (openspec/changes/review-others design-pending.md 5 章).
 		out = append(out, stDim.Render(cut("   GitHub の下書きのレビューに積んだ返信 (未提出。Submit は GitHub で。e で次の返信を書けます)", w-1)))
 		out = append(out, m.mdLines(stacked.Body, "   ", w-1, raw)...)
+	} else if lost := th.Lost(); lost != nil {
+		// The pending review it was stacked on is gone: it never reached (design-pending.md 5 章).
+		out = append(out, stWarn.Render(cut("   GitHub の下書きのレビューから消えました (届いていません。e で書き直せます)", w-1)))
+		out = append(out, m.mdLines(lost.Body, "   ", w-1, raw)...)
 	} else {
 		out = append(out, stDim.Render("   (なし。e で書けます)"))
 	}
@@ -666,6 +670,8 @@ func (m *Model) responseKey(s string) tea.Cmd {
 		initial := ""
 		if d := th.Draft(); d != nil {
 			initial = d.Body
+		} else if l := th.Lost(); l != nil {
+			initial = l.Body // written again from the one that never reached
 		}
 		return m.openInput(inputState{kind: inGHReply, thread: id, title: "返信の下書き (" + short(id) + ")", initial: initial,
 			header: "GitHub に送る返信 (承認するまで送りません)"})

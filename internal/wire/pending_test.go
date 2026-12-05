@@ -339,6 +339,20 @@ func TestPendingDeletedMarksGone(t *testing.T) {
 	if got := f.onPending(t, line.ID); got != int(review.GonePending) {
 		t.Errorf("on_pending = %d", got)
 	}
+	// It is shown as gone (not answered), to the user and the agent.
+	ths, err := f.s.Query.Threads(ctx, agent, f.change, app.ThreadFilter{State: "all", Origin: "github"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := false
+	for _, th := range ths {
+		if l := th.Lost(); l != nil && l.State == "posted" && l.Body != "" && th.Stacked() == nil && th.Draft() == nil {
+			shown = true
+		}
+	}
+	if !shown {
+		t.Errorf("the gone reply is not shown: %+v", ths)
+	}
 	f.send(t)
 	if len(f.pulls.Writes()) != n {
 		t.Errorf("sent again: %s", writeOps(f.pulls.Writes()))

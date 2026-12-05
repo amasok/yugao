@@ -51,6 +51,9 @@ type GHSide struct {
 	// submitted (OnPending StackedPending; nil: none, openspec/changes/review-others
 	// design-pending.md 5 章): the user answered it.
 	Stacked *GHReply
+	// Lost is the thread's latest reply when it was stacked and the pending review is gone
+	// (OnPending GonePending): shown, not counted as an answer (it never reached).
+	Lost *GHReply
 }
 
 func isViewer(login, viewer string) bool { return viewer != "" && strings.EqualFold(login, viewer) }

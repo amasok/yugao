@@ -1,9 +1,13 @@
 package tui
 
 import (
+	"context"
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
@@ -42,6 +46,62 @@ func TestSendPendingOnScreen(t *testing.T) {
 		t.Fatalf("pending = %+v, reply to %q", pr, ws[1].Review)
 	}
 	r.waitFor("GitHub の下書きのレビューに積んだ (未提出)")
+}
+
+// The mode chosen with p holds when the screen is made again (the draft changed after it
+// opened): y then still stacks, it does not send at once.
+func TestSendPendingKeptWhenMadeAgain(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newPubFixture(t)
+	r := start(t, f.syncOptions())
+	draftedOnScreen(t, f, r)
+	r.key("S")
+	r.waitFor("◉ すぐ送る")
+	r.key("p")
+	r.waitFor("◉ 下書きのレビューに積む (pending)")
+	ths, err := f.other.Query.Threads(context.Background(), actor.UserTUI, "feat/x", app.ThreadFilter{State: "all", Origin: "github"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ""
+	for _, th := range ths {
+		if th.ReplyDraft != nil {
+			id = th.ID
+		}
+	}
+	if _, err := f.other.Review.DraftReply(context.Background(), actor.UserTUI, id, "4 にしました"); err != nil {
+		t.Fatal(err)
+	}
+	r.key("y")
+	r.waitFor("新しい内容で出し直しました")
+	r.waitFor("4 にしました")
+	r.waitFor("◉ 下書きのレビューに積む (pending)")
+	r.key("y")
+	r.waitFor("GitHub の下書きのレビューに積みました")
+	if got := writeOps(f.pulls.Writes()); got != "AddPendingReview,AddThreadReply" {
+		t.Fatalf("writes = %s", got)
+	}
+}
+
+// A conversation's reply that cannot go on the pending review's body is put out when the
+// screen is made (the settings' pending), and space may put it out but not in.
+func TestSendPendingBodyBlockedUnpicked(t *testing.T) {
+	pv := readmodel.RespondPreview{SendMode: readmodel.SendPending,
+		PendingReview: &readmodel.RespondPending{NodeID: "PRR_b", HasBody: true},
+		Replies: []readmodel.RespondItem{
+			{Kind: "reply_thread", Selected: true, CanSend: true},
+			{Kind: "comment_pr", Selected: true, CanSend: true},
+		}}
+	unpickBlocked(&pv)
+	if !pv.Replies[0].Selected || pv.Replies[1].Selected {
+		t.Fatalf("selected = %v, %v", pv.Replies[0].Selected, pv.Replies[1].Selected)
+	}
+	pv.SendMode = readmodel.SendSubmit
+	pv.Replies[1].Selected = true
+	unpickBlocked(&pv)
+	if !pv.Replies[1].Selected {
+		t.Error("sent at once, the conversation's reply was put out")
+	}
 }
 
 // The settings' "pending" opens the screen stacking; p sends at once; a pending review there

@@ -21,25 +21,36 @@ type changeView struct {
 	links    map[string][]review.FixLink // each thread's fix commits, in the order linked
 	replies  map[string]*review.GHReply  // each GitHub thread's reply draft not sent
 	stacked  map[string]*review.GHReply  // each GitHub thread's latest reply stacked on the pending review
+	lost     map[string]*review.GHReply  // each GitHub thread's latest reply stacked and gone with the pending review
 	viewer   string                      // the pull request's viewer, as the last sync read it
 	prState  string                      // the pull request's state, as the last sync read it
 }
 
 // side is what the rules of GitHub thread id read besides it (its reply draft, the viewer).
 func (v *changeView) side(id string) review.GHSide {
-	return review.GHSide{Reply: v.replies[id], Viewer: v.viewer, Stacked: v.stacked[id]}
+	return review.GHSide{Reply: v.replies[id], Viewer: v.viewer, Stacked: v.stacked[id], Lost: v.lost[id]}
 }
 
-// stackedOf is, by thread, the latest of replies stacked on the viewer's pending review
-// and not submitted (openspec/changes/review-others design-pending.md 5 章).
-func stackedOf(rps []review.GHReply) map[string]*review.GHReply {
-	out := map[string]*review.GHReply{}
+// stackedOf is, by thread, the latest reply sent when it is stacked on the viewer's pending
+// review and not submitted, and lost: when it was stacked and the pending review is gone
+// (openspec/changes/review-others design-pending.md 5 章).
+func stackedOf(rps []review.GHReply) (stacked, lost map[string]*review.GHReply) {
+	latest := map[string]*review.GHReply{}
 	for i := range rps {
-		if rps[i].State == review.ReplyPosted && rps[i].OnPending == review.StackedPending {
-			out[rps[i].ThreadID] = &rps[i] // in the order made: the latest stays
+		if rps[i].State == review.ReplyPosted {
+			latest[rps[i].ThreadID] = &rps[i] // in the order made: the latest stays
 		}
 	}
-	return out
+	stacked, lost = map[string]*review.GHReply{}, map[string]*review.GHReply{}
+	for id, r := range latest {
+		switch r.OnPending {
+		case review.StackedPending:
+			stacked[id] = r
+		case review.GonePending:
+			lost[id] = r
+		}
+	}
+	return stacked, lost
 }
 
 // sideOf is what the rules of GitHub thread th of change c read besides it (zero for a
@@ -60,7 +71,8 @@ func sideOf(tx Tx, c review.Change, th review.Thread) (review.GHSide, error) {
 	if err != nil {
 		return side, err
 	}
-	side.Stacked = stackedOf(rps)[th.ID]
+	stacked, lost := stackedOf(rps)
+	side.Stacked, side.Lost = stacked[th.ID], lost[th.ID]
 	snap, ok, err := tx.PRSnapshot(c.ID)
 	if err != nil {
 		return side, err
@@ -143,7 +155,7 @@ func loadView(tx Tx, c review.Change) (*changeView, error) {
 			v.replies[rps[i].ThreadID] = &rps[i]
 		}
 	}
-	v.stacked = stackedOf(rps)
+	v.stacked, v.lost = stackedOf(rps)
 	snap, ok, err := tx.PRSnapshot(c.ID)
 	if err != nil {
 		return nil, err

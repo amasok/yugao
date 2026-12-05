@@ -429,6 +429,9 @@ func ghResponseWords(th readmodel.Thread) string {
 		// openspec/changes/review-others design-pending.md 5 章.
 		parts = append(parts, "GitHub の下書きのレビューに積んだ (未提出)")
 	}
+	if th.Lost() != nil {
+		parts = append(parts, "GitHub の下書きのレビューから消えました")
+	}
 	if r := th.Draft(); r != nil {
 		s := "● あなたの下書き"
 		if r.AuthorKind == "agent" {

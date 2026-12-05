@@ -96,7 +96,14 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 		return m.reload()
 	}
 	drawn := m.snd != nil && m.snd.drawn
-	m.snd = &sendState{pv: msg.pv, drawn: drawn}
+	pv := msg.pv
+	// The mode chosen with p holds while the screen is open, also when it is made again
+	// (e, a change seen at the approval) (design-pending.md 1 章).
+	if m.snd != nil && m.cur() == scrSend && m.snd.pv.SendMode != "" {
+		pv.SendMode = m.snd.pv.SendMode
+	}
+	unpickBlocked(&pv)
+	m.snd = &sendState{pv: pv, drawn: drawn}
 	if m.cur() != scrSend {
 		m.push(scrSend)
 	}
@@ -387,11 +394,7 @@ func (m *Model) sendKey(s string) tea.Cmd {
 			return nil
 		}
 		ss.pv.SendMode = readmodel.SendPending
-		for i := range ss.pv.Replies {
-			if blockedBody(ss.pv, ss.pv.Replies[i]) {
-				ss.pv.Replies[i].Selected = false
-			}
-		}
+		unpickBlocked(&ss.pv)
 		m.setStatus("GitHub の下書きのレビューに積みます")
 	case "space", " ":
 		if len(rows) == 0 {
@@ -404,7 +407,7 @@ func (m *Model) sendKey(s string) tea.Cmd {
 				m.setStatus(it.Why)
 				return nil
 			}
-			if blockedBody(ss.pv, *it) {
+			if !it.Selected && blockedBody(ss.pv, *it) {
 				m.setStatus(msgPendingBody)
 				return nil
 			}
@@ -521,6 +524,15 @@ const msgPendingBody = "GitHub の下書きのレビューに本文がありま�
 // pending review whose body is not empty.
 func blockedBody(pv readmodel.RespondPreview, r readmodel.RespondItem) bool {
 	return r.Kind == string(outbox.KindComment) && pv.BodyBlocked()
+}
+
+// unpickBlocked puts out the conversation's reply that cannot be stacked.
+func unpickBlocked(pv *readmodel.RespondPreview) {
+	for i := range pv.Replies {
+		if blockedBody(*pv, pv.Replies[i]) {
+			pv.Replies[i].Selected = false
+		}
+	}
 }
 
 // opName is an operation's name in the progress (design.md 5.4).

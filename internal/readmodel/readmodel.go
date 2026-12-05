@@ -87,12 +87,23 @@ type ReplyDraft struct {
 	// and not submitted (OnPending, openspec/changes/review-others design-pending.md 5 章).
 	State     string `json:"state"`
 	OnPending bool   `json:"on_pending,omitempty"`
+	// PendingGone: posted, it was stacked and the pending review was deleted or lost on
+	// GitHub (never reached; the thread is not answered).
+	PendingGone bool `json:"pending_gone,omitempty"`
 }
 
 // Draft is t's reply draft not sent (nil: none, or what it shows is a reply stacked on the
-// pending review).
+// pending review or gone with it).
 func (t Thread) Draft() *ReplyDraft {
-	if t.ReplyDraft == nil || t.ReplyDraft.OnPending {
+	if t.ReplyDraft == nil || t.ReplyDraft.OnPending || t.ReplyDraft.PendingGone {
+		return nil
+	}
+	return t.ReplyDraft
+}
+
+// Lost is t's reply stacked on the pending review that is gone (nil: none).
+func (t Thread) Lost() *ReplyDraft {
+	if t.ReplyDraft == nil || !t.ReplyDraft.PendingGone {
 		return nil
 	}
 	return t.ReplyDraft
@@ -272,6 +283,10 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 			// design-pending.md 5 章): the agent sees it is answered.
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.String(r.Body), WrittenBy: termsafe.String(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), State: string(review.ReplyPosted), OnPending: true}
+		} else if r := side.Lost; r != nil {
+			// The pending review it was stacked on is gone: shown so that it can be written again.
+			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.String(r.Body), WrittenBy: termsafe.String(string(r.WrittenBy)),
+				AuthorKind: string(r.WrittenBy.Kind()), State: string(review.ReplyPosted), PendingGone: true}
 		}
 	}
 	for _, c := range comments {
