@@ -48,6 +48,17 @@ type PublishPreview struct {
 	PushRuns     []PushRun       `json:"push_runs"`         // what runs on push (design.md 7.5)
 	MorePushRuns int             `json:"more_push_runs,omitempty"`
 	PushRunsOf   string          `json:"push_runs_digest"` // the digest of all of them (raw), for the approval
+
+	// The Asana task's link (openspec/changes/asana-task-link design.md 4〜6 章): the link
+	// that may be put at the body's end (yugao made it of a gid), where it was read, the
+	// body with it, and TaskOff when it is left out to begin with (approving again an
+	// approval that had none). TaskNote says why there is no link ("" with no TaskLink: no
+	// line is shown).
+	TaskLink     string `json:"task_link,omitempty"`
+	TaskFrom     string `json:"task_from,omitempty"`
+	TaskNote     string `json:"task_note,omitempty"`
+	TaskOff      bool   `json:"task_off,omitempty"`
+	BodyWithTask string `json:"body_with_task,omitempty"`
 }
 
 // PushRun is a hook or a git setting that runs, or changes where git sends, on push.

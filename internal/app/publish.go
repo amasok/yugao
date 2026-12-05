@@ -46,6 +46,10 @@ type PublishGit interface {
 	// PushRuns is what runs, or changes where git sends, when pushing to remote (the
 	// hooks and the git settings, design.md 7.5).
 	PushRuns(ctx context.Context, remote string) ([]outbox.PushRun, error)
+	// TaskFile is the .asana.json at the top of the work tree branch is checked out in
+	// (openspec/changes/asana-task-link design.md 2・3 章): outbox.ErrNoTaskFile when there
+	// is none to read, an *outbox.TaskFileError when it is there and may not be read.
+	TaskFile(ctx context.Context, branch string) (outbox.TaskFile, error)
 }
 
 // Signer signs an approval's operations with a key only the host has, and checks them
@@ -402,6 +406,12 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 		Head: c.HeadBranch, HeadOID: cur.HeadOID, Title: termsafe.String(c.Title), Body: termsafe.String(c.Body),
 		Commits: []readmodel.PublishCommit{}, Warnings: []string{}, Reapprove: again, PushRunsOf: cur.PushRuns,
 	}
+	link, note, where := p.taskLink(ctx, c)
+	out.TaskLink, out.TaskNote, out.TaskFrom = link, note, where
+	if link != "" {
+		out.BodyWithTask = termsafe.String(outbox.WithTaskLink(c.Body, link))
+	}
+	cur.TaskLink = link
 	out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home, m.Remote, cur.PushURL)
 	if out.MorePushRuns > 0 {
 		out.Warnings = append(out.Warnings, ErrTooManyPushRuns.Error())
@@ -410,6 +420,10 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 		earlier := outbox.Approved(s.byApprov[s.stuck[0].ApprovalID])
 		out.Draft = earlier.Draft
 		cur.Draft, cur.ViewerID = earlier.Draft, viewer.ID
+		// The link left out of the earlier approval stays out (design.md 5 章).
+		if earlier.TaskLink == "" && link != "" {
+			out.TaskOff, cur.TaskLink = true, ""
+		}
 		for _, ch := range outbox.Changes(earlier, cur) {
 			out.Changed = append(out.Changed, termsafe.String(ch))
 		}
@@ -482,6 +496,9 @@ type ApproveInput struct {
 	Viewer   string // login
 	RepoID   string
 	PushRuns string // the digest of what runs on push the screen showed (PushRunsOf)
+	// TaskLink is the Asana task's link the screen showed and the user left in ("" left
+	// out, or none).
+	TaskLink string
 	// Again: approving again after a held or failed operation (its approval's remains are
 	// discarded in the same transaction).
 	Again bool
@@ -541,6 +558,14 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 			return ErrTooManyPushRuns
 		}
 		cur.Draft, cur.ViewerID = in.Draft, in.ViewerID
+		// The link is the user's choice of what the screen showed: left in, it must be the
+		// one the .asana.json gives now (design.md 5 章).
+		if in.TaskLink != "" {
+			if link, _, _ := p.taskLink(ctx, c); !outbox.ValidTaskLink(in.TaskLink) || link != in.TaskLink {
+				return ErrChanged
+			}
+		}
+		cur.TaskLink = in.TaskLink
 		shown := cur
 		shown.PushURL, shown.BaseOID, shown.HeadOID, shown.Title, shown.Body = in.PushURL, in.BaseOID, in.HeadOID, in.Title, in.Body
 		shown.PushRuns = in.PushRuns
@@ -846,7 +871,8 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 
 	cur, _, err := p.current(ctx, c, m)
 	approved := outbox.Approved(approval)
-	cur.Draft, cur.ViewerID = approved.Draft, approved.ViewerID
+	// The link is the approved one: .asana.json is not read again (design.md 5 章).
+	cur.Draft, cur.ViewerID, cur.TaskLink = approved.Draft, approved.ViewerID, approved.TaskLink
 	switch {
 	case err != nil:
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: termsafe.String("承認したあとに内容が変わりました: " + err.Error())}, res)

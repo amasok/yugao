@@ -116,12 +116,20 @@ type Fingerprint struct {
 	Draft       bool
 	ViewerID    string
 	PushRuns    string // the digest of what runs on push (PushRunsDigest)
+	// TaskLink is the Asana task's link the user left in the body ("" none): put at the
+	// body's end when the pull request is made (WithTaskLink).
+	TaskLink string
 }
 
-// Digest is the SHA-256 of f's values in a fixed order, as hex.
+// Digest is the SHA-256 of f's values in a fixed order, as hex. Without a TaskLink it is
+// what it was before there was one: the approvals queued then still match.
 func (f Fingerprint) Digest() string {
-	b, err := json.Marshal([]any{"publish_pr", f.Owner, f.Name, f.PushURL, f.BaseBranch, f.BaseOID,
-		f.HeadBranch, f.HeadOID, f.Title, f.Body, f.Draft, f.ViewerID, f.PushRuns})
+	vals := []any{"publish_pr", f.Owner, f.Name, f.PushURL, f.BaseBranch, f.BaseOID,
+		f.HeadBranch, f.HeadOID, f.Title, f.Body, f.Draft, f.ViewerID, f.PushRuns}
+	if f.TaskLink != "" {
+		vals = append(vals, f.TaskLink)
+	}
+	b, err := json.Marshal(vals)
 	if err != nil {
 		panic("outbox: " + err.Error()) // strings and a bool always marshal
 	}
@@ -158,6 +166,9 @@ func Changes(a, b Fingerprint) []string {
 	}
 	if a.PushRuns != b.PushRuns {
 		out = append(out, "push のときに動くもの")
+	}
+	if a.TaskLink != b.TaskLink {
+		out = append(out, "Asana のタスク")
 	}
 	return out
 }
@@ -271,6 +282,10 @@ type CreatePayload struct {
 	Draft   bool   `json:"draft"`
 	// PushRuns is the approved digest of what runs on push.
 	PushRuns string `json:"push_runs"`
+	// TaskLink is the Asana task's link approved at the body's end: left out when there is
+	// none, so that the payloads (and their signatures) of the approvals without one are
+	// what they were before there was one.
+	TaskLink string `json:"task_link,omitempty"`
 }
 
 // Result is what came of an operation: the pull request made, or why it stopped.
@@ -349,6 +364,9 @@ func NewApproval(a Approval) ([]Op, error) {
 		return nil, ErrBadToken
 	}
 	v := a.Values
+	if v.TaskLink != "" && !ValidTaskLink(v.TaskLink) {
+		return nil, ErrBadTaskLink
+	}
 	d := v.Digest()
 	base := Op{ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, Digest: d, ApprovedBy: a.By, ApprovedAt: a.At,
 		Viewer: a.Viewer, State: Pending, CreatedAt: a.At, UpdatedAt: a.At}
@@ -358,7 +376,7 @@ func NewApproval(a Approval) ([]Op, error) {
 	create := base
 	create.ID, create.Seq, create.Kind, create.Marker = a.CreateID, 2, KindCreatePR, a.Token
 	create.Create = &CreatePayload{PushURL: v.PushURL, Owner: v.Owner, Name: v.Name, RepoID: a.RepoID, Base: v.BaseBranch, BaseOID: v.BaseOID,
-		Head: v.HeadBranch, HeadOID: v.HeadOID, Title: v.Title, Body: v.Body, Draft: v.Draft, PushRuns: v.PushRuns}
+		Head: v.HeadBranch, HeadOID: v.HeadOID, Title: v.Title, Body: v.Body, Draft: v.Draft, PushRuns: v.PushRuns, TaskLink: v.TaskLink}
 	return []Op{push, create}, nil
 }
 
@@ -376,6 +394,7 @@ func Approved(ops []Op) Fingerprint {
 			f.PushURL, f.PushRuns = c.PushURL, c.PushRuns
 			f.Owner, f.Name, f.BaseBranch, f.BaseOID = c.Owner, c.Name, c.Base, c.BaseOID
 			f.HeadBranch, f.HeadOID, f.Title, f.Body, f.Draft = c.Head, c.HeadOID, c.Title, c.Body, c.Draft
+			f.TaskLink = c.TaskLink
 		}
 	}
 	return f

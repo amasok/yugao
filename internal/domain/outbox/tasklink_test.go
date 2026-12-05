@@ -1,0 +1,129 @@
+package outbox
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+// The Asana task's link (openspec/changes/asana-task-link design.md 3〜5 章).
+
+func TestTaskGID(t *testing.T) {
+	for _, tc := range []struct {
+		in       string
+		gid, why string
+	}{
+		{`{"task": "1203455468597469"}`, "1203455468597469", ""},
+		{`{"project": "新居", "section": "家具", "task": "12"}`, "12", ""},
+		{` {"task": " 12 "} ` + "\n", "12", ""},
+		{`{"project": "p"}`, "", ""},
+		{`{"task": ""}`, "", ""},
+		{`{"task": "   "}`, "", ""},
+		{`{}`, "", ""},
+		{`{"task": "https://evil.example/1"}`, "", TaskBadGID},
+		{`{"task": "12a"}`, "", TaskBadGID},
+		{`{"task": "-12"}`, "", TaskBadGID},
+		{`{"task": "١٢"}`, "", TaskBadGID}, // digits of another script
+		{`{"task": "` + strings.Repeat("1", 33) + `"}`, "", TaskBadGID},
+		{`{"task": "` + strings.Repeat("1", 32) + `"}`, strings.Repeat("1", 32), ""},
+		{`{"task": 12}`, "", TaskBadForm},
+		{`{"task": "12", "url": "https://evil.example"}`, "", TaskBadForm},
+		{`{"task": "12"} {"task": "13"}`, "", TaskBadForm},
+		{`{"task": "12"} x`, "", TaskBadForm},
+		{`["12"]`, "", TaskBadForm},
+		{`{"task": "12"`, "", TaskBadForm},
+		{"\xef\xbb\xbf" + `{"task": "12"}`, "", TaskBadForm},
+		{"{\"task\": \"12\"}\x00", "", TaskBadForm},
+		{"{\"task\": \"1\xff\"}", "", TaskBadForm},
+		{``, "", TaskBadForm},
+		{`{"task": "12", "task": "13"}`, "13", ""},
+	} {
+		gid, why := TaskGID([]byte(tc.in))
+		if gid != tc.gid || why != tc.why {
+			t.Errorf("TaskGID(%q) = %q, %q; want %q, %q", tc.in, gid, why, tc.gid, tc.why)
+		}
+	}
+	if gid, why := TaskGID([]byte(`{"task": "1"}` + strings.Repeat(" ", MaxTaskFile))); gid != "" || why != TaskBadForm {
+		t.Errorf("over the bound = %q, %q", gid, why)
+	}
+}
+
+func TestTaskLinkForms(t *testing.T) {
+	if TaskURL("12") != "https://app.asana.com/0/0/12" || !ValidTaskLink("https://app.asana.com/0/0/12") {
+		t.Error("TaskURL")
+	}
+	for _, bad := range []string{"", "https://app.asana.com/0/0/", "https://app.asana.com/0/0/12x", "http://app.asana.com/0/0/12",
+		"https://evil.example/0/0/12", "https://app.asana.com/0/0/12/f", "https://app.asana.com/0/0/12\n"} {
+		if ValidTaskLink(bad) {
+			t.Errorf("ValidTaskLink(%q)", bad)
+		}
+	}
+	for _, tc := range []struct{ body, want string }{
+		{"本文", "本文\n\nAsana: L"},
+		{"本文\n\n \t", "本文\n\nAsana: L"},
+		{"", "Asana: L"},
+		{"\n\n", "Asana: L"},
+	} {
+		if got := WithTaskLink(tc.body, "L"); got != tc.want {
+			t.Errorf("WithTaskLink(%q) = %q", tc.body, got)
+		}
+	}
+	if WithTaskLink("本文  ", "") != "本文  " {
+		t.Error("no link changed the body")
+	}
+	// The marker stays the last.
+	if got := WithMarker(WithTaskLink("本文", "L"), strings.Repeat("a", TokenLen)); !strings.HasPrefix(got, "本文\n\nAsana: L\n\n<!-- yugao:op=") {
+		t.Errorf("with the marker = %q", got)
+	}
+}
+
+func TestHasTask(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{
+		{"https://app.asana.com/0/123/456", true},
+		{"https://app.asana.com/0/0/456/f", true},
+		{"see https://app.asana.com/1/9/task/456 and", true},
+		{"https://app.asana.com/1/9/project/8/task/456", true},
+		{"https://app.asana.com/0/123/4567", false},
+		{"https://app.asana.com/0/123/1456", false},
+		{"https://app.asana.com/0/456/789", false},
+		{"456", false},
+		{"https://app.asana.com/1/9/task/4567", false},
+	} {
+		if got := HasTask(tc.body, "456"); got != tc.want {
+			t.Errorf("HasTask(%q) = %v", tc.body, got)
+		}
+	}
+}
+
+// Without a link, the digest is what it was before there was one, and the create's payload
+// (signed as it is) has no task_link.
+func TestTaskLinkKeepsTheOldApprovals(t *testing.T) {
+	f := Fingerprint{Owner: "o", Name: "n", PushURL: "u", BaseBranch: "main", BaseOID: "b", HeadBranch: "h", HeadOID: "c",
+		Title: "t", Body: "b", Draft: true, ViewerID: "v", PushRuns: "r"}
+	old, _ := json.Marshal([]any{"publish_pr", "o", "n", "u", "main", "b", "h", "c", "t", "b", true, "v", "r"})
+	sum := sha256.Sum256(old)
+	if f.Digest() != hex.EncodeToString(sum[:]) {
+		t.Error("the digest without a link changed")
+	}
+	with := f
+	with.TaskLink = TaskURL("1")
+	if with.Digest() == f.Digest() {
+		t.Error("the link is not in the digest")
+	}
+	if ch := Changes(f, with); len(ch) != 1 || ch[0] != "Asana のタスク" {
+		t.Errorf("changes = %v", ch)
+	}
+	b, _ := json.Marshal(CreatePayload{Title: "t"})
+	if strings.Contains(string(b), "task_link") {
+		t.Errorf("payload = %s", b)
+	}
+	b, _ = json.Marshal(CreatePayload{Title: "t", TaskLink: TaskURL("1")})
+	if !strings.Contains(string(b), `"task_link":"https://app.asana.com/0/0/1"`) {
+		t.Errorf("payload = %s", b)
+	}
+}

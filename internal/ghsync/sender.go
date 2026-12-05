@@ -272,7 +272,7 @@ func (s *Sender) Create(ctx context.Context, o outbox.Op, tokens []string) outbo
 		return clientReport(err)
 	}
 	made, err := gh.CreatePullRequest(ctx, github.NewPullRequest{Owner: c.Owner, Name: c.Name, RepositoryID: c.RepoID,
-		Base: c.Base, Head: c.Head, Title: c.Title, Body: outbox.WithMarker(c.Body, o.Marker), Draft: c.Draft})
+		Base: c.Base, Head: c.Head, Title: c.Title, Body: outbox.WithMarker(outbox.WithTaskLink(c.Body, c.TaskLink), o.Marker), Draft: c.Draft})
 	if err == nil {
 		s.saw(made.Date)
 		return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{Number: made.Number, NodeID: made.ID, URL: made.URL}}

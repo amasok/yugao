@@ -22,6 +22,7 @@ import (
 type pubState struct {
 	pv       readmodel.PublishPreview
 	draft    bool
+	taskOff  bool // t: the Asana task's link left out of the body
 	off      int  // the scroll
 	busy     bool // approving
 	showDiff bool // d: the unreviewed commits' diff in place of the body
@@ -33,7 +34,7 @@ type (
 	prepMsg struct {
 		id    string
 		again bool
-		draft *bool // the draft to keep when the screen is read again
+		keep  *pubKeep // the choices to keep when the screen is read again
 		pv    readmodel.PublishPreview
 		err   error
 		note  string // what to say once it opened ("画面を開いたあとに内容が変わりました")
@@ -52,8 +53,54 @@ type (
 	}
 )
 
+// taskLink is the Asana task's link the user leaves in ("" none, or left out).
+func (ps *pubState) taskLink() string {
+	if ps.taskOff {
+		return ""
+	}
+	return ps.pv.TaskLink
+}
+
+// body is the body the approval sends: the description, with the task's link at its end
+// when it is left in (openspec/changes/asana-task-link design.md 4・6 章).
+func (ps *pubState) body() string {
+	if ps.taskLink() != "" {
+		return ps.pv.BodyWithTask
+	}
+	return ps.pv.Body
+}
+
+// taskLines are the screen's Asana line: none without a .asana.json to read.
+func (ps *pubState) taskLines(label func(k, v string) string, w int) []string {
+	pv := ps.pv
+	switch {
+	case pv.TaskLink != "" && ps.taskOff:
+		return []string{spread(label("Asana", "[ ] 外しました"), "(t で戻す) ", w)}
+	case pv.TaskLink != "":
+		out := []string{spread(label("Asana", "[x] "+pv.TaskLink), "(t で外す) ", w)}
+		if pv.TaskFrom != "" {
+			out = append(out, stDim.Render("            "+pv.TaskFrom+" から"))
+		}
+		return out
+	case pv.TaskNote != "":
+		return []string{label("Asana", stDim.Render(pv.TaskNote))}
+	}
+	return nil
+}
+
+// pubKeep are the user's choices on the confirmation screen, kept when it is read again.
+type pubKeep struct{ draft, taskOff bool }
+
+// keepPub is what the open confirmation screen's user chose.
+func (m *Model) keepPub() *pubKeep {
+	if m.pub == nil {
+		return &pubKeep{}
+	}
+	return &pubKeep{draft: m.pub.draft, taskOff: m.pub.taskOff}
+}
+
 // prepare reads the confirmation screen of the open change.
-func (m *Model) prepare(again bool, draft *bool, note string) tea.Cmd {
+func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 	if m.opt.Publish == nil || m.ov == nil {
 		return nil
 	}
@@ -61,7 +108,7 @@ func (m *Model) prepare(again bool, draft *bool, note string) tea.Cmd {
 	m.setStatus("GitHub に問い合わせています…")
 	return func() tea.Msg {
 		pv, err := p.Prepare(m.ctx, me, id, again)
-		return prepMsg{id: id, again: again, draft: draft, pv: pv, err: err, note: note}
+		return prepMsg{id: id, again: again, keep: keep, pv: pv, err: err, note: note}
 	}
 }
 
@@ -76,9 +123,9 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 		m.setErr(msg.err)
 		return nil
 	}
-	ps := &pubState{pv: msg.pv, draft: msg.pv.Draft}
-	if msg.draft != nil {
-		ps.draft = *msg.draft
+	ps := &pubState{pv: msg.pv, draft: msg.pv.Draft, taskOff: msg.pv.TaskOff}
+	if msg.keep != nil {
+		ps.draft, ps.taskOff = msg.keep.draft, msg.keep.taskOff
 	}
 	m.pub = ps
 	if m.cur() != scrPublish {
@@ -141,6 +188,9 @@ func (m *Model) publishKeys() string {
 		return "d 本文に戻る  j/k スクロール  esc やめる"
 	}
 	s := "y 承認して送る  e 題と本文を直す  D draft"
+	if m.pub.pv.TaskLink != "" {
+		s += "  t Asana"
+	}
 	if m.pub.pv.Unreviewed > 0 {
 		s += "  d 未レビューの差分"
 	}
@@ -170,6 +220,7 @@ func (m *Model) publishLines(w int) []string {
 	}
 	out = append(out, spread(label("種類", box+" draft (既定はしない)"), "(D で切り替え) ", w))
 	out = append(out, label("題", pv.Title))
+	out = append(out, ps.taskLines(label, w)...)
 	if pv.Reapprove && len(pv.Changed) > 0 {
 		out = append(out, rule("承認したあとに変わった点", w))
 		for _, c := range pv.Changed {
@@ -189,11 +240,11 @@ func (m *Model) publishLines(w int) []string {
 	}
 	out = append(out, m.pushRunLines(w)...)
 	out = append(out, rule("本文 (全文)", w))
-	if strings.TrimSpace(pv.Body) == "" {
+	if body := ps.body(); strings.TrimSpace(body) == "" {
 		out = append(out, stDim.Render("   (本文なし)"))
 	} else {
 		// Drawn as GitHub will show it, or raw with m: what is approved is the raw text.
-		out = append(out, m.mdLines(pv.Body, "   ", w, m.rawMD(scrPublish))...)
+		out = append(out, m.mdLines(body, "   ", w, m.rawMD(scrPublish))...)
 	}
 	var notes []string
 	if pv.Unresolved > 0 {
@@ -349,6 +400,10 @@ func (m *Model) publishKey(s string) tea.Cmd {
 		ps.off = max(ps.off-m.room(m.publishKeys())/2, 0)
 	case "D":
 		ps.draft = !ps.draft
+	case "t":
+		if ps.pv.TaskLink != "" {
+			ps.taskOff = !ps.taskOff
+		}
 	case "m":
 		m.toggleRaw(scrPublish)
 	case "d":
@@ -378,7 +433,7 @@ func (m *Model) approve() tea.Cmd {
 	pv := ps.pv
 	in := app.ApproveInput{Change: pv.ChangeID, PushURL: pv.PushURL, BaseOID: pv.BaseOID, HeadOID: pv.HeadOID,
 		Title: pv.Title, Body: pv.Body, Draft: ps.draft, ViewerID: pv.ViewerID, Viewer: pv.Viewer, RepoID: pv.RepoID,
-		PushRuns: pv.PushRunsOf, Again: pv.Reapprove}
+		PushRuns: pv.PushRunsOf, TaskLink: ps.taskLink(), Again: pv.Reapprove}
 	ps.busy = true
 	m.setStatus("承認しています…")
 	p := m.opt.Publish
@@ -394,9 +449,8 @@ func (m *Model) gotApproved(msg approvedMsg) tea.Cmd {
 	}
 	switch {
 	case errors.Is(msg.err, app.ErrChanged):
-		draft := m.pub != nil && m.pub.draft
 		again := m.pub != nil && m.pub.pv.Reapprove
-		return m.prepare(again, &draft, app.ErrChanged.Error()+"。新しい内容で出し直しました")
+		return m.prepare(again, m.keepPub(), app.ErrChanged.Error()+"。新しい内容で出し直しました")
 	case msg.err != nil:
 		m.pub = nil
 		if m.cur() == scrPublish {
@@ -442,13 +496,13 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 	}
 	m.input.saving = true
 	id, rv := m.input.change, m.opt.Review
-	draft := m.pub != nil && m.pub.draft
+	keep := m.keepPub()
 	again := m.pub != nil && m.pub.pv.Reapprove
 	return func() tea.Msg {
 		_, err := rv.UpdateDescription(m.ctx, me, id, &title, &body)
 		return doneMsg{status: "題と本文を直しました", err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
-			then:  func(m *Model) tea.Cmd { return m.prepare(again, &draft, "") }}
+			then:  func(m *Model) tea.Cmd { return m.prepare(again, keep, "") }}
 	}
 }
 
