@@ -186,7 +186,39 @@ const (
 	FFTooMany          FFReason = "too_many"           // more commits than MaxFFCommits
 	FFNotTheRepository FFReason = "not_the_repository" // git would fetch from elsewhere (insteadOf)
 	FFFailed           FFReason = "failed"             // git failed
+	// FFNeedsConfirm: a setting of the repository's is needed for the connection, and no
+	// one confirmed it (fetching another person's pull request without the user,
+	// openspec/changes/review-others design-theirs.md 2 の 3).
+	FFNeedsConfirm FFReason = "needs_confirm"
 )
+
+// PRFetchRequest is another person's pull request to fetch into refs/yugao/pr/<Number>/
+// (openspec/changes/review-others design-theirs.md 2 章).
+type PRFetchRequest struct {
+	Number  int
+	URL     string   // made by yugao from the registered owner/name
+	Allowed []string // what URL may become after git's rewriting rules
+	// HeadOID and BaseOID are GitHub's head and base as read: what is fetched must be them.
+	HeadOID, BaseOID string
+	BaseRef          string // the base branch's name (baseRefName)
+	// Confirmed: the user confirmed Runs, the settings of the repository's given to the
+	// fetch with -c (the TUI). Without it none is given, and one the connection would need
+	// stops the fetch (FFNeedsConfirm).
+	Confirmed bool
+	Runs      []PushRun
+}
+
+// InRepoPins are the settings among runs given to the fetch with -c that are set in the
+// repository (what the user must confirm).
+func InRepoPins(runs []PushRun) []string {
+	var pins []string
+	for i, u := range FFUses(runs) {
+		if u == FFPinned && runs[i].InRepo {
+			pins = append(pins, strings.ToLower(runs[i].Name)+"="+runs[i].Value)
+		}
+	}
+	return pins
+}
 
 // FFStop is a fast-forward that stopped with the branch and the work tree as they were.
 // Detail is terminal-safe, at most about 200 characters (git's words, a setting's key or a
