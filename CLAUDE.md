@@ -2,7 +2,7 @@
 
 GitHub の PR レビューを、エージェント (Claude Code など) とユーザーがまず「ローカルで」行い、ユーザーが承認したものだけを GitHub に反映する Go 製ツール。TUI (Bubble Tea v2)・CLI (cobra)・MCP サーバー (stdio) の 3 つの入り口を持つ予定。兄弟のリポジトリ asagao (Asana をローカルにキャッシュするツール) の開発スタイルにならう。
 
-機能の設計は `openspec/` と `docs/design/` にある。今あるのは土台と第 1 段階 (自分のエージェントの実装をローカルでレビューし、承認して PR を出す。`openspec/changes/archive/2026-12-04-local-self-review/`) と第 2 段階 (受けたレビューに対応して merge する。`openspec/changes/archive/2026-12-04-review-response/`) と横断の画面 (#15。フォルダの下の登録したリポジトリを 1 つの一覧に出す。`openspec/changes/archive/2026-12-05-cross-repo-view/`)。今の振る舞いの基準は `openspec/specs/`。
+機能の設計は `openspec/` と `docs/design/` にある。今あるのは土台と第 1 段階 (自分のエージェントの実装をローカルでレビューし、承認して PR を出す。`openspec/changes/archive/2026-12-04-local-self-review/`) と第 2 段階 (受けたレビューに対応して merge する。`openspec/changes/archive/2026-12-04-review-response/`) と横断の画面 (#15。フォルダの下の登録したリポジトリを 1 つの一覧に出す。`openspec/changes/archive/2026-12-05-cross-repo-view/`) と、読むだけの状態のコマンド (#30。`yugao status --json` と MCP の `get_status`。`openspec/changes/archive/2026-12-05-status-json/`) と、PR の本文の Asana のタスクのリンク (#32。`openspec/changes/archive/2026-12-05-asana-task-link/`)。今の振る舞いの基準は `openspec/specs/`。
 
 ## パッケージ
 
@@ -13,9 +13,9 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/domain/outbox` | GitHub に送る操作 (`push_branch`・`create_pr`) の状態の移り方・承認の指紋 (`Fingerprint.Digest`)・送り直してよいか・PR の本文の印 (design.md 7 章、ADR 0100) |
 | `internal/app` | ユースケース (`Review`・PR を出す `Publish`) と読み取り (`Query`)。store・git・時計はここで定義したポート (ADR 0005) |
 | `internal/readmodel` | CLI の `--json` (と、のちの MCP・TUI) が出す型。文字列はすべて termsafe を通す (コードとパスは `termsafe.Visible`) |
-| `internal/cli` | エージェント向けの CLI (`review`・`thread`・`diff`)。書き手は常に `agent:cli` |
+| `internal/cli` | エージェント向けの CLI (`review`・`thread`・`diff`)。書き手は常に `agent:cli`。読むだけの `status` (`StatusCommand`、書き手なし、`wire.OpenStatus` で store を読むだけで開く) |
 | `internal/tui` | ユーザーの TUI (`yugao` / `yugao tui`、Bubble Tea v2)。一覧・概要・差分・スレッド・入力欄。書き手は常に `user:tui` で、書くのはユースケースを通してだけ。`data_version` を 1 秒ごとに見て、他のプロセスの書き込みを出す。`$EDITOR` は `cmd/yugao` が `tea.ExecProcess` で動かす (入り口は `os/exec` を使わない)。リポジトリでないフォルダでは横断の画面 (`cross*.go`、`app.Cross`) を開き、行からリポジトリの画面に入る・`esc` で戻る |
-| `internal/mcpserver` | `yugao mcp` (stdio の MCP サーバー、go-sdk)。道具 12 個、書き手は `agent:mcp:<クライアントの名前>`。結果は readmodel の型を termsafe の JSON で 512 KiB まで、`get_diff` は 256 KiB ずつ `cursor` で。書き込みは 1 時間に 600 回まで |
+| `internal/mcpserver` | `yugao mcp` (stdio の MCP サーバー、go-sdk)。道具 13 個 (`get_status` はサーバーのリポジトリだけを読む)、書き手は `agent:mcp:<クライアントの名前>`。結果は readmodel の型を termsafe の JSON で 512 KiB まで、`get_diff` は 256 KiB ずつ `cursor` で。書き込みは 1 時間に 600 回まで |
 | `internal/ghsync` | `app.Publish` のポート `Remote` の実装。viewer・リポジトリの問い合わせ、push (`gitrepo`)、PR の作成と照合 (`github`)、GitHub の時計。adapter で `github` と `gitrepo` を import してよいのはここだけ |
 | `internal/workspace` | 横断の画面の登録 (`$XDG_CONFIG_HOME/yugao/folders.toml` の読み書きとロック) と、フォルダの直下のリポジトリの探し方 (`Lstat` と `.git/config` の読みだけ。git を動かさない)。import してよいのは `internal/wire` だけ (ADR 0111) |
 | `internal/approvalkey` | 承認に署名する鍵 (`$XDG_CONFIG_HOME/yugao/approval.key`、0600、リポジトリの外)。sbx の sandbox は `.git` を書けるので、DB に書き足された承認を送らないため (ADR 0100 の 7、design.md 7.5) |
@@ -41,19 +41,21 @@ go build ./... && go vet ./... && go test -race ./...
 npm run -s spec:validate    # 仕様 (openspec/) を変えたとき
 ```
 
-CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存の脆弱性)・仕様の検証・`scripts/land_test.sh` を回す (文書だけの変更では回らない)。macOS は週に 1 回と手動 (`gh workflow run CI`) だけ。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
+`.claude/settings.json` の `env` で、Bash の既定の上限を 10 分 (`BASH_DEFAULT_TIMEOUT_MS`)、`go test` の上限を 20 分 (`GOFLAGS=-timeout=20m`) にしてある。`-timeout` や Bash の `timeout` は付けなくてよい。
+
+CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存の脆弱性)・仕様の検証 (design.md の大きさを含む)・`scripts/land_test.sh` とフックのテストを回す (文書だけの変更では回らない)。macOS は週に 1 回と手動 (`gh workflow run CI`) だけ。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
 
 - **コミットの前に `gofmt -w` をかける。** CI は gofmt を検査しない。`gofmt -l ./cmd ./internal` が空になってからコミットする。
 
 ## 守ること
 
 - **機能は、設計を承認してから実装する。** 使い勝手が変わる機能の Issue は、いきなりコードを書かない。
-  1. `openspec/changes/<変更>/` に proposal・design (画面のモック付き)・tasks・specs を書き、`openspec validate <変更> --strict` を通す。
-  2. 名前を付けないレビューのサブエージェント (使い勝手・データの安全性など、観点ごと) に見てもらい、high/medium を直す。
+  1. `openspec/changes/<変更>/` に proposal・design (画面のモック付き)・tasks・specs を書き、`openspec validate <変更> --strict` を通す。design.md は 25KB まで。超えるなら段階ごとのファイル (`design-<段階>.md`) に分ける (`npm run spec:validate` の `scripts/check_design_size.sh` が確かめる)。
+  2. 名前を付けないレビューのサブエージェント 1 人に、観点 (使い勝手・データの安全性など) を並べて渡して見てもらい、high/medium を直す。
   3. リーダーが要点と「決めること」をユーザーに見せる。ユーザーが確かめたら、リーダーが `openspec/changes/<変更>/APPROVED` (日付と「ユーザー承認」) を置く。実装担当は自分で置かない。
   4. 実装・テスト・レビュー。
-  - `scripts/hooks/openspec-guard.sh` (`.claude/settings.json` の PreToolUse フック) が、APPROVED を足していないブランチでの `cmd/`・`internal/` の `.go` の書き換えを止める。設計を main に取り込み済みなら、ブランチ名を `<変更>-…` (例: `local-self-review-1-1`) にすれば止まらない。不具合の修正はブランチ名を `fix-<Issue 番号>` にすれば止まらない。マージの途中 (ぶつかったところの解決) も止まらない。
-  - `.go` は Edit / Write で書き換える。sed -i・リダイレクト・tee・python の書き込みなど、シェルでの書き換えは `scripts/hooks/no-shell-go-edit.sh` (Bash の PreToolUse フック) が止める。たくさんの箇所を同じように直すときは、Edit の `replace_all` を使う。`gofmt -w` は通る。
+  - `scripts/hooks/openspec-guard.sh` (`.claude/settings.json` の PreToolUse フック) が、APPROVED を足していないブランチでの `cmd/`・`internal/` の `.go` の書き換えを止める。設計を main に取り込み済みなら、ブランチ名を `<変更>-…` (例: `local-self-review-1-1`) にすれば止まらない。不具合の修正はブランチ名を `fix-<Issue 番号>` にすれば止まらない。`/mutation` の一時の worktree (ブランチ `mut-<branch>`) とマージの途中 (ぶつかったところの解決) も止まらない。
+  - `cmd/`・`internal/` の `.go` は Edit / Write で書き換える。sed -i・リダイレクト・tee・python の書き込みなど、シェルでの書き換えは `scripts/hooks/no-shell-go-edit.sh` (Bash の PreToolUse フック) が止める。新しいファイルは Write、名前の変更は `git mv`、たくさんの箇所を同じように直すときは Edit の `replace_all` を使う。`gofmt -w`・`git mv`・リポジトリの外 (スクラッチパッドなど) への書き込みは通る。
   - 設計のレビューは 1 回にする。直したあとの確認は、high と medium の箇所だけを 1 人に見てもらう。
 - **信用できない入力を扱う変更は、レビューにセキュリティの観点を入れる。** agent (MCP・CLI) からの入力、ファイル・パス、外の URL、GitHub から来た文字列 (PR の本文・コメント・差分・ファイル名) を扱う変更が対象。大きさの上限、書き手の詐称、シンボリックリンク、端末の制御文字、GitHub (api.github.com) 以外へトークンを送らないことを見る。
 - **リリースの前に、全体のセキュリティレビューを 1 回する** (名前を付けないサブエージェント)。
@@ -67,6 +69,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
   - commit や push は、頼まれたときだけ。
   - `git add -A` は使わない。ほかの人の未コミットのファイルを巻き込むので、ファイルを指定する。
   - 並行して作業するときは `.worktrees/<branch>` に worktree を切る。
+  - worktree に `node_modules` のリンクを置かない。openspec は PATH に入っているので、worktree の中でもそのまま `npm run -s spec:validate` が動く。未追跡のリンクが残ると、`scripts/land.sh merge` が「未コミットの変更がある」として止まる。
   - `git checkout -- .` や `reset --hard` は、自分専用の worktree の中でだけ使う。
 - 依存を足すときは、理由をコミットメッセージに書く。
 - **エージェントの署名**: `git log`・PR・Issue (コメント含む) で書き込み元が分かるよう、Claude Code は system-reminder 指定の `Co-Authored-By` (`LAND_TRAILERS` 含む) と `🤖 Generated with [Claude Code](https://claude.com/claude-code)` を必ず付ける (Gemini 側は `Co-Authored-By: Gemini (Antigravity) <noreply@google.com>` と `🤖 Generated with Gemini (Antigravity)` を使う)。セッション URL は載せない。
@@ -82,6 +85,6 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
 - 全パッケージの `go test -race ./...` は、`scripts/land.sh merge` の 1 回だけにする。実装担当とテスト担当は、変えたパッケージだけを回す。
 - 同じ文書 (docs/*.md など) を書き換える作業を並行させない。並行するなら、文書は片方のブランチにまとめる。
 
-- `/land`: ブランチを取り込み、確認して PR を作る
+- `/land`: ブランチを取り込み、確認して PR を作る。`scripts/land.sh status` で worktree・origin との差・開いている PR と CI を 1 回で見る
 - `/issue`: Issue を作る
 - `/mutation`: テストの強さを確かめる

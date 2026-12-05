@@ -52,4 +52,9 @@ git -C "$repo" checkout -q feature
 git -C "$repo" checkout -q -b fix-12
 [ "$(decide "$repo/internal/store/x.go")" = allow ] || fail "fix- のブランチで止まった"
 
+git -C "$repo" checkout -q -b mut-feature feature
+[ "$(decide "$repo/internal/store/x.go")" = allow ] || fail "mut- のブランチ (/mutation) で止まった"
+git -C "$repo" checkout -q --detach feature
+[ "$(decide "$repo/internal/store/x.go")" = deny ] || fail "ブランチの無い (detach) worktree で通った"
+
 echo "ok: openspec-guard"

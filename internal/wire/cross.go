@@ -113,7 +113,14 @@ func (a peeker) Peek(ctx context.Context, name string) (readmodel.CrossRepo, err
 		}
 		return out, nil
 	}
-	ro, err := store.OpenReadOnly(ctx, filepath.Join(a.f.RepoDir(name), ".git"))
+	return peekStore(ctx, out, filepath.Join(a.f.RepoDir(name), ".git"))
+}
+
+// peekStore reads the store of the repository whose git folder is common only to read
+// into out (design.md 5.1, 5.2).
+func peekStore(ctx context.Context, out readmodel.CrossRepo, common string) (readmodel.CrossRepo, error) {
+	var a peeker
+	ro, err := store.OpenReadOnly(ctx, common)
 	if err != nil {
 		return a.failed(out, err)
 	}

@@ -30,7 +30,10 @@ type Services struct {
 	// FastForward takes in the commits only GitHub's branch has (design.md 5.7; nil for
 	// the MCP server).
 	FastForward *app.FastForward
-	store       *store.Store
+	// Status is the MCP server's get_status: this repository only, read as `yugao status`
+	// reads it (nil but for the MCP server).
+	Status *app.Status
+	store  *store.Store
 }
 
 // ErrOtherCommonDir is a repository whose common directory git finds is not the one
@@ -154,6 +157,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
 		q.WithLinkVerifier(verify)
 		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count)
+		s.Status = RepoStatus(repo.CommonDir())
 		return s, nil
 	}
 	key := keyAdapter{ak}
