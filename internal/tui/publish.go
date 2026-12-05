@@ -89,14 +89,16 @@ func (ps *pubState) taskLines(label func(k, v string) string, w int) []string {
 }
 
 // pubKeep are the user's choices on the confirmation screen, kept when it is read again.
-type pubKeep struct{ draft, taskOff bool }
+// hadLink: the screen had a task's link to leave in or out (only then is taskOff the
+// user's choice, over the screen's own).
+type pubKeep struct{ draft, taskOff, hadLink bool }
 
 // keepPub is what the open confirmation screen's user chose.
 func (m *Model) keepPub() *pubKeep {
 	if m.pub == nil {
 		return &pubKeep{}
 	}
-	return &pubKeep{draft: m.pub.draft, taskOff: m.pub.taskOff}
+	return &pubKeep{draft: m.pub.draft, taskOff: m.pub.taskOff, hadLink: m.pub.pv.TaskLink != ""}
 }
 
 // prepare reads the confirmation screen of the open change.
@@ -125,7 +127,10 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 	}
 	ps := &pubState{pv: msg.pv, draft: msg.pv.Draft, taskOff: msg.pv.TaskOff}
 	if msg.keep != nil {
-		ps.draft, ps.taskOff = msg.keep.draft, msg.keep.taskOff
+		ps.draft = msg.keep.draft
+		if msg.keep.hadLink {
+			ps.taskOff = msg.keep.taskOff
+		}
 	}
 	m.pub = ps
 	if m.cur() != scrPublish {
