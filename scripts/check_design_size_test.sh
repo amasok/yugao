@@ -3,8 +3,9 @@
 set -euo pipefail
 
 check="$(cd "$(dirname "$0")" && pwd)/check_design_size.sh"
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+base=$(mktemp -d)
+trap 'rm -rf "$base"' EXIT
+tmp="$base/re[po] *" # グロブの文字を含むパスでも archive を除けるか
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 big() { mkdir -p "$(dirname "$1")"; head -c 25601 /dev/zero | tr '\0' 'x' >"$1"; }

@@ -14,11 +14,13 @@ dir="$root/openspec/changes"
 [ -d "$dir" ] || exit 0
 
 bad=0
+# -path にはグロブとして渡るので、パスに [ や * があっても効くよう、changes の中から相対で探す。
+cd "$dir"
 while IFS= read -r -d '' f; do
 	size=$(wc -c <"$f" | tr -d ' ')
 	if [ "$size" -gt "$limit" ]; then
-		echo "design-size: ${f#"$root"/} は ${size} バイトで、上限の ${limit} バイトを超えています。段階ごとのファイル (design-<段階>.md) に分けてください。" >&2
+		echo "design-size: openspec/changes/${f#./} は ${size} バイトで、上限の ${limit} バイトを超えています。段階ごとのファイル (design-<段階>.md) に分けてください。" >&2
 		bad=1
 	fi
-done < <(find "$dir" -path "$dir/archive" -prune -o -type f \( -name design.md -o -name 'design-*.md' \) -print0)
+done < <(find . -path ./archive -prune -o -type f \( -name design.md -o -name 'design-*.md' \) -print0)
 exit "$bad"

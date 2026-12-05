@@ -59,6 +59,17 @@ deny "$repo" "python3 -c 'open(\"internal/store/x.go\", \"w\").write(\"x\")'"
 deny "$repo" "python3 - <<'EOF'${nl}import pathlib${nl}pathlib.Path('internal/store/x.go').write_text('x')${nl}EOF"
 deny "$repo" "python3 -c 'import glob${nl}for p in glob.glob(\"internal/**/*.go\"): open(p, \"w\")'"
 deny "$repo" "for f in internal/store/*.go; do sed 's/a/b/' \$f > \$f.tmp && cat \$f.tmp > \$f; done"
+# .go の文字が無い一括置換
+deny "$repo" "grep -rl foo internal | xargs sed -i 's/a/b/'"
+deny "$repo" "grep -rl foo internal | xargs perl -pi -e 's/a/b/'"
+deny "$repo" "grep -rl foo . | xargs sed -i 's/a/b/'"
+deny "$repo" "for f in \$(git ls-files internal); do sed -i 's/a/b/' \$f; done"
+deny "$repo" "sed -i 's/a/b/' internal/store/*"
+# sh -c・eval の中
+deny "$repo" "bash -c \"sed -i 's/a/b/' internal/store/x.go\""
+deny "$repo" "sh -c 'echo x > internal/store/x.go'"
+deny "$repo" "eval \"echo x > internal/store/x.go\""
+deny "$repo" "find internal -name '*.go' -exec sh -c 'sed s/a/b/ \"\$1\" > \"\$1.tmp\" && mv \"\$1.tmp\" \"\$1\"' _ {} \\;"
 
 # 通すもの
 allow "$repo" "gofmt -w internal/store/x.go"
@@ -81,5 +92,10 @@ allow "$repo" "go vet ./internal/... 2>&1 | grep x.go"
 allow "$tmp/mut-feature" "sed -i 's/a/b/' internal/store/x.go"
 allow "$repo" "sed -i 's/a/b/' $tmp/mut-feature/internal/store/x.go"
 allow "$other" "sed -i 's/a/b/' internal/x.go"
+allow "$repo" "grep -rl foo docs | xargs sed -i 's/a/b/'"
+allow "$repo" "sed -i 's/a*/b/' docs/*.md"
+allow "$repo" "cd internal/store && sed -i '' 's/a*/b/' notes.md"
+allow "$repo" "bash scripts/land_test.sh > $scratch/out.txt 2>&1"
+allow "$repo" "bash -c 'go test ./internal/... > $scratch/out.txt'"
 
 echo "ok: no-shell-go-edit"

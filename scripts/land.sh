@@ -85,23 +85,16 @@ status() {
 	fi
 
 	echo "== 開いている PR"
-	local prs
-	if ! prs=$(gh pr list --state open --json number,title,headRefName,statusCheckRollup 2>/dev/null); then
-		echo "  gh で取れませんでした"
-		return 0
-	fi
-	if ! command -v jq >/dev/null; then
-		echo "  jq がありません"
-		return 0
-	fi
-	printf '%s' "$prs" | jq -r '
+	# jq は gh に入っているものを使う (--jq)。
+	gh pr list --state open --json number,title,headRefName,statusCheckRollup --jq '
 		if length == 0 then "  なし" else .[] |
 		([.statusCheckRollup[]? | (.conclusion // .state // "") | ascii_upcase]) as $c |
 		(if ($c | length) == 0 then "none"
 		 elif any($c[]; . == "FAILURE" or . == "ERROR" or . == "CANCELLED" or . == "TIMED_OUT" or . == "ACTION_REQUIRED" or . == "STARTUP_FAILURE") then "fail"
 		 elif any($c[]; . == "" or . == "PENDING" or . == "EXPECTED" or . == "QUEUED" or . == "IN_PROGRESS") then "pending"
 		 else "pass" end) as $ci |
-		"  #\(.number) [\(.headRefName)] \(.title) CI: \($ci)" end'
+		"  #\(.number) [\(.headRefName)] \(.title) CI: \($ci)" end' 2>/dev/null ||
+		echo "  gh で取れませんでした"
 }
 
 cmd=${1:-}; shift || true
@@ -111,6 +104,7 @@ merge)
 	[ "$(git branch --show-current)" = main ] || die "main にいません"
 	[ -z "$(git status --porcelain --untracked-files=no)" ] || die "main に未コミットの変更があります"
 	trailers=${LAND_TRAILERS:-$LAND_DEFAULT_TRAILER}
+	[ -n "${LAND_TRAILERS:-}" ] || echo "land: LAND_TRAILERS が空なので、既定の trailer ($LAND_DEFAULT_TRAILER) を付けます" >&2
 	for b in "$@"; do
 		wt=$(worktree_of "$b")
 		if [ -n "$wt" ] && [ "$wt" != "$root" ] && [ -n "$(git -C "$wt" status --porcelain)" ]; then
@@ -126,7 +120,7 @@ merge)
 	for b in "$@"; do
 		wt=$(worktree_of "$b")
 		if [ -n "$wt" ] && [ "$wt" != "$root" ]; then
-			git worktree remove "$wt"
+			git worktree remove "$wt" || die "$wt を片付けられませんでした (lock されている?)。手で消してから、ブランチ $b を消してください"
 		fi
 		# -d は upstream (origin/main) に入っているかで判定し、push 前は失敗する。
 		# main に取り込めたことを確かめてから -D で消す。

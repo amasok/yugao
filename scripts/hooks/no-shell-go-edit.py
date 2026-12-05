@@ -157,17 +157,60 @@ def in_place(tool, args):
     return False
 
 
-def decide(cmd, cwd):
-    """止める理由 (True) か、通す (False)。"""
-    try:
-        tokens = tokenize(strip_heredocs(cmd))
-    except ValueError:
-        return fallback(cmd, cwd)
+def file_args(tool, args):
+    """sed・perl などの引数のうち、ファイルを指すもの (スクリプトの部分を除く)。"""
+    files, skip, script_opt = [], False, False
+    for a in args:
+        if skip:
+            skip = False
+            continue
+        if a.startswith("-"):
+            if re.fullmatch(r"-[A-Za-z]*[ef]|--expression|--file", a):
+                skip = script_opt = True
+            continue
+        if a:  # macOS の sed -i '' の空の拡張子は除く
+            files.append(a)
+    if tool in ("sed", "gsed", "awk", "gawk") and not script_opt and files:
+        files = files[1:]  # 最初の引数はスクリプト
+    return files
 
-    cwds = [cwd]
-    dynamic = False
-    here = cwd
-    for seg in segments(tokens):
+
+class Hit(Exception):
+    """止めると決まった。"""
+
+
+def guarded_glob(p, cwd):
+    """internal/store/* のようなグロブが、cmd/・internal/ の下を指すか。"""
+    if not re.search(r"[*?\[]", p) or p.endswith(".go"):
+        return False
+    d = os.path.dirname(p.split("*")[0].split("?")[0].split("[")[0]) or "."
+    path = resolve(d, cwd)
+    top = watched_top(path)
+    return top is not None and first_part(path, top) in GUARDED
+
+
+class Scan:
+    def __init__(self, root_cmd):
+        self.root_cmd = root_cmd  # 一番外のコマンド (.go を含むかを見る)
+        self.cwds = []
+        self.tokens = []
+        self.dynamic = False
+
+    def run(self, cmd, cwd, depth=0):
+        """書き込みを見つけたら Hit を投げる。書き込む先が分からなければ dynamic を立てる。"""
+        try:
+            tokens = tokenize(strip_heredocs(cmd))
+        except ValueError:
+            if fallback(cmd, cwd):
+                raise Hit()
+            return
+        self.tokens += tokens
+        self.cwds.append(cwd)
+        here = cwd
+        for seg in segments(tokens):
+            here = self.segment(seg, here, depth)
+
+    def segment(self, seg, here, depth):
         words = [t for t in seg if re.fullmatch(r"[<>&|]+", t) is None]
         # 先頭の NAME=value を飛ばす。
         i = 0
@@ -176,31 +219,53 @@ def decide(cmd, cwd):
         head = os.path.basename(words[i]) if i < len(words) else ""
         if head in ("cd", "pushd") and i + 1 < len(words) and words[i + 1] != "-":
             here = resolve(words[i + 1], here)
-            cwds.append(here)
-            continue
+            self.cwds.append(here)
+            return here
 
         # リダイレクト: > x.go・>> x.go・&> x.go
         for j, t in enumerate(seg):
             if is_redirect(t) and j + 1 < len(seg):
                 target = seg[j + 1]
                 if target.endswith(".go") and guarded_file(target, here):
-                    return True
-                if "$" in target and ".go" in cmd:
-                    dynamic = True
+                    raise Hit()
+                if "$" in target and (target.endswith(".go") or ".go" in self.root_cmd):
+                    self.dynamic = True
 
         names = [os.path.basename(w) for w in words]
         for k, name in enumerate(names):
             args = words[k + 1:]
             if name == "tee":
                 if any(a.endswith(".go") and not a.startswith("-") and guarded_file(a, here) for a in args):
-                    return True
+                    raise Hit()
             elif name in ("sed", "gsed", "perl", "ruby", "awk", "gawk") and in_place(name, args):
-                targets = [a for a in args if a.endswith(".go") and not a.startswith("-")]
-                if any(guarded_file(a, here) for a in targets):
-                    return True
-                if "{}" in args or "xargs" in names[:k] or any("$" in a for a in targets):
-                    dynamic = True
+                files = file_args(name, args)
+                if any(guarded_file(a, here) or guarded_glob(a, here) for a in files):
+                    raise Hit()
+                if "{}" in args or "xargs" in names[:k] or any("$" in a for a in files):
+                    self.dynamic = True
                 break
+            elif depth < 2 and name in ("sh", "bash", "zsh", "dash") and "-c" in args:
+                # sh -c '...' の中身も、同じように見る。
+                c = args.index("-c")
+                if c + 1 < len(args):
+                    self.run(args[c + 1], here, depth + 1)
+                    if re.search(r"\$[1-9@*]|\{\}", args[c + 1]) or "{}" in args:
+                        self.dynamic = True
+                break
+            elif depth < 2 and name == "eval":
+                self.run(" ".join(args), here, depth + 1)
+                break
+        return here
+
+
+def decide(cmd, cwd):
+    """止める (True) か、通す (False)。"""
+    scan = Scan(cmd)
+    try:
+        scan.run(cmd, cwd)
+    except Hit:
+        return True
+    tokens, cwds, dynamic = scan.tokens, scan.cwds or [cwd], scan.dynamic
 
     # スクリプト (python -c・ヒアドキュメントなど) での書き込み。
     if any(os.path.basename(t) in INTERPRETERS for t in tokens) and SCRIPT_WRITE.search(cmd):
@@ -213,8 +278,7 @@ def decide(cmd, cwd):
 
     if dynamic:
         paths = [t for t in tokens if not t.startswith("-") and not is_sep(t)]
-        hits = [p for c in cwds for p in paths
-                if ("/" in p or p == ".") and os.path.exists(resolve(p, c))]
+        hits = [p for c in cwds for p in paths if p and os.path.exists(resolve(p, c))]
         if any(guarded_area(p, c) for c in cwds for p in hits):
             return True
         if not hits and any(guarded_area(".", c) for c in cwds):
@@ -246,10 +310,19 @@ def main():
     except Exception:
         return
     cmd = (d.get("tool_input") or {}).get("command", "") or ""
-    if ".go" not in cmd:
+    # .go の文字が無くても、その場で書き換える道具 (xargs sed -i など) と sh -c・eval は見る。
+    if ".go" not in cmd and not re.search(r"\b(sed|gsed|perl|ruby|awk|gawk|sh|bash|zsh|dash|eval)\b", cmd):
         return
-    cwd = os.path.realpath(d.get("cwd") or os.getcwd())
-    if not decide(cmd, cwd):
+    try:
+        cwd = os.path.realpath(d.get("cwd") or os.getcwd())
+        hit = decide(cmd, cwd)
+    except Exception:
+        # 思わぬ入力で落ちたときは、通さずに正規表現だけで決める。
+        try:
+            hit = fallback(cmd, d.get("cwd") or os.getcwd())
+        except Exception:
+            hit = True
+    if not hit:
         return
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",

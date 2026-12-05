@@ -35,9 +35,16 @@ if [ "${1:-}" = "pr" ] && [ "${2:-}" = "create" ]; then
 fi
 
 if [ "${1:-}" = "pr" ] && [ "${2:-}" = "list" ]; then
+	# --jq は本物の gh と同じように、jq -r で当てる。
+	expr="."
+	prev=""
+	for arg in "$@"; do
+		[ "$prev" = "--jq" ] && expr=$arg
+		prev=$arg
+	done
 	case "${MOCK_GH_CASE:-}" in
 	status)
-		cat <<'JSON'
+		cat <<'JSON' | jq -r "$expr"
 [{"number":7,"title":"Add a","headRefName":"pr-a","statusCheckRollup":[{"conclusion":"SUCCESS"},{"conclusion":"FAILURE"}]},
  {"number":8,"title":"Add b","headRefName":"pr-b","statusCheckRollup":[{"conclusion":"SUCCESS"},{"conclusion":"","status":"IN_PROGRESS"}]},
  {"number":9,"title":"Add c","headRefName":"pr-c","statusCheckRollup":[{"conclusion":"SUCCESS"},{"state":"SUCCESS"}]},
@@ -46,7 +53,7 @@ JSON
 		exit 0
 		;;
 	status_empty)
-		echo '[]'
+		echo '[]' | jq -r "$expr"
 		exit 0
 		;;
 	esac
@@ -219,6 +226,7 @@ if git -C "$tmpdir/repo" rev-parse -q --verify refs/heads/feat-x >/dev/null; the
 msg=$(git -C "$tmpdir/repo" log -1 --format=%B)
 assert_contains "$msg" "Merge branch 'feat-x'" "Case 5 (merge)"
 assert_contains "$msg" "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" "Case 5 (既定の trailer)"
+assert_contains "$RUN_OUTPUT" "LAND_TRAILERS が空なので" "Case 5 (既定の trailer の知らせ)"
 
 # Case 6: LAND_TRAILERS を渡したら、そちらを付ける。worktree の無いブランチも取り込める。
 git -C "$tmpdir/repo" branch feat-y
@@ -242,6 +250,16 @@ assert_contains "$RUN_OUTPUT" "未コミットの変更があります" "Case 7 
 [ "$(git -C "$tmpdir/repo" rev-parse main)" = "$before" ] || fail "Case 7 (dirty): main が動いた"
 [ -d "$tmpdir/repo/.worktrees/elsewhere" ] || fail "Case 7 (dirty): worktree が消えた"
 
+# Case 7b: lock された worktree は、知らせて止まる (main への取り込みは済んでいる)。
+rm "$tmpdir/repo/.worktrees/elsewhere/dirty.txt"
+git -C "$tmpdir/repo" worktree lock "$tmpdir/repo/.worktrees/elsewhere"
+run_land -- merge feat-z
+[ "$RUN_STATUS" -eq 1 ] || fail "Case 7b (locked): expected exit 1, got $RUN_STATUS\n$RUN_OUTPUT"
+assert_contains "$RUN_OUTPUT" "片付けられませんでした" "Case 7b (locked)"
+git -C "$tmpdir/repo" worktree unlock "$tmpdir/repo/.worktrees/elsewhere"
+git -C "$tmpdir/repo" reset -q --hard "$before" # 次の status の数を揃えるため、取り込みを戻す
+printf 'dirty\n' >"$tmpdir/repo/.worktrees/elsewhere/dirty.txt"
+
 # Case 8: status は worktree・origin との差・PR と CI をまとめて出す。
 run_land MOCK_GH_CASE=status -- status
 [ "$RUN_STATUS" -eq 0 ] || fail "Case 8 (status): expected exit 0, got $RUN_STATUS\n$RUN_OUTPUT"
@@ -261,4 +279,4 @@ run_land MOCK_GH_CASE=offline -- status
 [ "$RUN_STATUS" -eq 0 ] || fail "Case 9 (status offline): expected exit 0, got $RUN_STATUS\n$RUN_OUTPUT"
 assert_contains "$RUN_OUTPUT" "gh で取れませんでした" "Case 9 (status offline)"
 
-echo "ok: all 9 cases passed"
+echo "ok: land_test"
