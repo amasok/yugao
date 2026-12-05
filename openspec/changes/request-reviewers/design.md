@@ -89,7 +89,7 @@ type RequestPayload struct {
 }
 ```
 
-- ユーザーもチームも、承認のときに `ValidNodeID`・2.1 の形・数 (合計 1〜15) を domain の関数で確かめ、名前の小文字で並べ替えてから payload に入れる (同じ選びは同じバイトになる)。
+- ユーザーもチームも、承認のときに `ValidNodeID`・2.1 の形・数 (合計 1〜50) を domain の関数で確かめ、名前の小文字で並べ替えてから payload に入れる (同じ選びは同じバイトになる)。
 - `RespondPayload.Teams` は `omitempty` なので、チームのない承認の payload と署名は今と同じバイト。
 
 ### 4.2 指紋
@@ -228,7 +228,7 @@ ALTER TABLE changes ADD COLUMN proposed_reviewers TEXT NOT NULL DEFAULT '[]';
 | 1 | エージェントの案を初めから選ぶか | **選ぶ** (案を置くのはそのため。送る前に人が画面で見て承認する) | 選ばない (毎回人が入れる。安全だが手間) |
 | 2 | 設定の候補を初めから選ぶか | **選ばない** (設定はリポジトリをまたぐ 1 つの一覧なので、どのリポジトリでも同じ人に頼んでしまう) | 選ぶ。設定に `default = true` のような印を付ける |
 | 3 | PR を出すときの依頼の送り方 | **同じ承認の 3 つ目の操作** (1 回の `y` で済む。PR ができてから送る) | PR を出したあとに `S` で別に承認する (今のまま。手間が残る) |
-| 4 | 上限 | **1 回の承認・案は 15、設定は 50** | GitHub の上限まで |
+| 4 | 上限 | **案は 15、設定と 1 回の承認は 50** | GitHub の上限まで |
 | 5 | エージェントの道具の名前 | **`propose_reviewers`** / `yugao review reviewers` | `update_description` に `reviewers` の引数を足す |
 
 ## 12. 残る確かめ
