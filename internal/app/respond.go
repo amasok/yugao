@@ -74,6 +74,9 @@ func (p *Publish) WithResponding(sync *Sync) *Publish {
 // canRespond is nil when the change may get an approval to respond: published, the user's
 // turn, and no operation unfinished (or, approving again, none being sent).
 func canRespond(c review.Change, s opsState, again bool) error {
+	if err := c.CheckOp(actor.OpApproveRespond); err != nil {
+		return err
+	}
 	switch c.State {
 	case review.StateOpen:
 		return ErrNotPublished

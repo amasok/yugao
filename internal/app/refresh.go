@@ -35,9 +35,23 @@ func (r *Review) Refresh(ctx context.Context, by actor.Actor, changeRef string) 
 // began reading from (design.md 4 章): when another writer moved them, or made a line
 // thread, meanwhile, it reads again.
 func (d *deps) refresh(ctx context.Context, by actor.Actor, id string) ([]string, error) {
-	remote, err := d.remote(ctx)
-	if err != nil {
-		return nil, err
+	return d.refreshTo(ctx, by, id, nil)
+}
+
+// headTo is the head another person's pull request moves to (fetched by the sync): from
+// the head the change had, to head with merge-base base.
+type headTo struct{ from, head, base string }
+
+// refreshTo is refresh. Another person's pull request has no branch to read: its head
+// moves only to what the sync fetched (to), from the head it had, and the trailers of its
+// author's commits link nothing (they are not trusted). With to nil it is left as it is.
+func (d *deps) refreshTo(ctx context.Context, by actor.Actor, id string, to *headTo) ([]string, error) {
+	var remote string
+	if to == nil {
+		var err error
+		if remote, err = d.remote(ctx); err != nil {
+			return nil, err
+		}
 	}
 	for range 3 {
 		var c review.Change
@@ -55,20 +69,36 @@ func (d *deps) refresh(ctx context.Context, by actor.Actor, id string) ([]string
 		if c.State == review.StateClosed {
 			return nil, nil
 		}
-		head, err := d.git.BranchOID(ctx, c.HeadBranch)
-		if err != nil {
-			return nil, err
+		theirs := c.IsTheirs()
+		if theirs && (to == nil || c.HeadOID != to.from) {
+			return nil, nil
 		}
-		base, err := d.git.MergeBase(ctx, remote, c.BaseBranch, head)
-		if err != nil {
-			return nil, err
+		if !theirs && to != nil {
+			return nil, errors.New("refresh: a head to move to is for another person's pull request only")
 		}
-		commits, err := d.git.Log(ctx, base, head)
-		if err != nil {
-			return nil, err
-		}
+		var head, base string
+		var commits []review.LogCommit
 		var w review.Warnings
-		refs, complete := review.TrailerRefs(commits, &w)
+		var refs []review.TrailerRef
+		complete := true
+		if theirs {
+			head, base = to.head, to.base
+		} else {
+			var err error
+			if head, err = d.git.BranchOID(ctx, c.HeadBranch); err != nil {
+				return nil, err
+			}
+			if base, err = d.git.MergeBase(ctx, remote, c.BaseBranch, head); err != nil {
+				return nil, err
+			}
+			if commits, err = d.git.Log(ctx, base, head); err != nil {
+				return nil, err
+			}
+			refs, complete = review.TrailerRefs(commits, &w)
+		}
+		if theirs && head == c.HeadOID && base == c.BaseOID {
+			return nil, nil
+		}
 		if head == c.HeadOID && base == c.BaseOID {
 			// Nothing to move or link (an earlier reading did), but the trailers that were
 			// not linked are still worth a warning.
@@ -119,6 +149,9 @@ func (d *deps) refresh(ctx context.Context, by actor.Actor, id string) ([]string
 				if err := tx.UpdateThread(th); err != nil {
 					return err
 				}
+			}
+			if theirs {
+				return nil
 			}
 			return syncLinks(tx, by, id, commits, refs, complete, &w, now)
 		})

@@ -392,6 +392,9 @@ func (m *Model) render() string {
 	if m.gh.pick != nil {
 		return m.renderPick()
 	}
+	if m.others != nil {
+		return m.renderOthers()
+	}
 	switch m.cur() {
 	case scrOverview:
 		return m.renderOverview()
@@ -425,7 +428,7 @@ func helpLines(s screen) []string {
 	var lines []string
 	switch s {
 	case scrList:
-		lines = []string{" 一覧       j/k 動く  enter 開く  / 絞り込み  g PR を取り込む  N 既にある PR から始める"}
+		lines = []string{" 一覧       j/k 動く  enter 開く  / 絞り込み  g PR を取り込む  N 既にある PR から始める  O ほかの人の PR"}
 	case scrOverview:
 		lines = []string{
 			" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
@@ -435,6 +438,7 @@ func helpLines(s screen) []string {
 			"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)",
 			"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)",
 			"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
+			" ほかの人の PR  g 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
 		}
 	case scrFastForward:
 		lines = []string{" 早送り     y 取り込む  j/k スクロール  esc やめる"}

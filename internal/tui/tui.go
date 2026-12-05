@@ -115,9 +115,10 @@ type Model struct {
 	mdr *mdrender.Renderer
 	md  mdState
 
-	gh    ghState           // the pull requests (github.go)
-	resp  respState         // the response screen (response.go)
-	paste map[string]string // change id → the line to paste to the agent after a hand-off
+	gh     ghState           // the pull requests (github.go)
+	others *othersPick       // O's list of the others' pull requests (theirs.go)
+	resp   respState         // the response screen (response.go)
+	paste  map[string]string // change id → the line to paste to the agent after a hand-off
 
 	pub     *pubState   // the confirmation screen
 	snd     *sendState  // the screen to send the replies (respond.go)
@@ -386,6 +387,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotCandidates(msg)
 	case startedMsg:
 		return m, m.gotStarted(msg)
+	case othersReadMsg:
+		return m, m.gotOthers(msg)
+	case theirsSettingsMsg:
+		return m, m.gotTheirsSettings(msg)
 	case rangeMsg:
 		return m, m.gotRange(msg)
 	case refreshedMsg:
@@ -565,6 +570,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if m.gh.pick != nil {
 		return m.pickKey(s)
+	}
+	if m.others != nil {
+		return m.othersKey(s)
 	}
 	if m.cur() == scrList && m.list.filtering {
 		return m.list.filterKey(m, k)

@@ -268,12 +268,40 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		if d.ProposedReviewers, err = proposedNames(tx, c.ID); err != nil {
 			return err
 		}
-		if d.PR, err = prState(tx, v); err == nil && d.PR != nil {
+		if d.PR, err = prState(tx, v); err == nil && d.PR != nil && !c.IsTheirs() {
 			d.PR.SendMode = sendModeOf(q.sendMode)
 		}
 		return err
 	})
+	if err == nil && c.IsTheirs() {
+		err = q.withTheirs(ctx, c, &d)
+	}
 	return d, err
+}
+
+// withTheirs adds what another person's pull request shows to d (design-theirs.md 3.3):
+// its author, title and body, and the commits since the last review.
+func (q *Query) withTheirs(ctx context.Context, c review.Change, d *readmodel.ChangeDetail) error {
+	var snap review.PRSnapshot
+	var ok bool
+	if err := q.store.View(ctx, func(tx Tx) error {
+		var err error
+		snap, ok, err = tx.PRSnapshot(c.ID)
+		return err
+	}); err != nil {
+		return err
+	}
+	if !ok || d.PR == nil {
+		return nil
+	}
+	newPush := 0
+	if c.ReviewedOID != "" && c.ReviewedOID != c.HeadOID {
+		if cs, err := q.git.Commits(ctx, c.ReviewedOID, c.HeadOID); err == nil {
+			newPush = len(cs)
+		}
+	}
+	d.PR.WithTheirs(c, snap, newPush)
+	return nil
 }
 
 // proposedNames are change id's stored proposals that are of their form (never nil).
@@ -326,6 +354,12 @@ func (q *Query) ghBoard(tx Tx, v *changeView) (*readmodel.GHBoard, error) {
 		out.MergeState = termsafe.String(snap.MergeState)
 		at := snap.SyncedAt
 		out.SyncedAt = &at
+		if c.IsTheirs() {
+			if snap.Author != nil {
+				out.Author = termsafe.String(snap.Author.Login)
+			}
+			out.FetchNeeded = snap.State == review.PROpen && review.ValidOID(snap.HeadOID) && snap.HeadOID != c.HeadOID
+		}
 	}
 	for _, th := range v.threads {
 		if !th.IsGitHub() {

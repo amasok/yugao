@@ -106,9 +106,11 @@ func (m *Model) syncTick() tea.Cmd {
 	return tea.Tick(every, func(time.Time) tea.Msg { return syncTickMsg{} })
 }
 
-// syncable reports whether the TUI may sync it: published, with a signed link.
+// syncable reports whether the TUI may sync it: published (another person's pull request:
+// open), with a signed link.
 func syncable(it readmodel.BoardItem) bool {
-	return it.State == "published" && it.GH != nil && !it.GH.LinkUnverified
+	live := it.State == "published" || (isTheirs(it) && it.State == "open")
+	return live && it.GH != nil && !it.GH.LinkUnverified
 }
 
 // syncChange syncs change id (manual: the user's g, which says what happened).

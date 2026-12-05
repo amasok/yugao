@@ -174,7 +174,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 			repo.CommonDir())}
 		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
 		q.WithLinkVerifier(verify)
-		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count)
+		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count).
+			WithTheirs(repo, reader, verify, sa)
 		s.Status = RepoStatus(repo.CommonDir())
 		return s, nil
 	}
@@ -186,7 +187,9 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	rv.WithLinkVerifier(checked)
 	home, _ := os.UserHomeDir()
 	sender := ghsync.New(repo, append(sopts, o.sender...)...)
-	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key)
+	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key).WithTheirs(repo, reader, key, sa).
+		WithOthers(othersReader{reader})
+	rv.WithPRRefs(repo)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
 		WithReviewers(o.reviewers).WithSendMode(o.sendMode)
 	// The fast-forward reads the link only when its signature checks out (design.md 2.5).
@@ -206,6 +209,9 @@ func OpenMCP(ctx context.Context, dir string, opts ...Option) (*Services, error)
 
 // SignLink and VerifyLink make the key an app.LinkSigner.
 func (a keyAdapter) SignLink(msg []byte) (string, error) { return a.k.SignLink(msg) }
+
+// SignTheirs makes the key an app.TheirsSigner (the TUI's).
+func (a keyAdapter) SignTheirs(msg []byte) (string, error) { return a.k.SignTheirs(msg) }
 
 func (a keyAdapter) VerifyLink(msg []byte, sig string) (bool, error) {
 	ok, err := a.k.VerifyLink(msg, sig)
@@ -251,6 +257,16 @@ const maxVerifiedLinks = 4096
 
 // linkVerifier makes approvalkey.LinkVerifier an app.LinkVerifier.
 type linkVerifier struct{ v *approvalkey.LinkVerifier }
+
+// SignTheirs signs the link of another person's pull request with the link key only (the
+// MCP server's: it never makes a key).
+func (a linkVerifier) SignTheirs(msg []byte) (string, error) {
+	sig, err := a.v.SignTheirs(msg)
+	if errors.Is(err, approvalkey.ErrNoKey) {
+		return "", app.ErrNoKey
+	}
+	return sig, err
+}
 
 func (a linkVerifier) VerifyLink(msg []byte, sig string) (bool, error) {
 	ok, err := a.v.VerifyLink(msg, sig)
@@ -305,6 +321,10 @@ var (
 	_ app.LinkSigner    = keyAdapter{}
 	_ app.LinkVerifier  = linkVerifier{}
 	_ app.PRReader      = (*ghsync.Importer)(nil)
+	_ app.TheirsGit     = (*gitrepo.Repo)(nil)
+	_ app.TheirsReader  = (*ghsync.Importer)(nil)
+	_ app.TheirsSigner  = keyAdapter{}
+	_ app.TheirsSigner  = linkVerifier{}
 )
 
 func (a storeAdapter) Update(ctx context.Context, fn func(app.Tx) error) error {

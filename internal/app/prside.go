@@ -91,9 +91,13 @@ func (s *Sync) HeadRelation(ctx context.Context, changeRef string) (HeadRelation
 	if !ok || !review.ValidOID(snap.HeadOID) {
 		return HeadRelation{}, nil
 	}
-	local, err := s.git.BranchOID(ctx, c.HeadBranch)
-	if err != nil {
-		return HeadRelation{}, err
+	// Another person's pull request has no branch here: its head is what was fetched.
+	local := c.HeadOID
+	if !c.IsTheirs() {
+		var err error
+		if local, err = s.git.BranchOID(ctx, c.HeadBranch); err != nil {
+			return HeadRelation{}, err
+		}
 	}
 	h := HeadRelation{Known: true, GitHubOID: snap.HeadOID, LocalOID: local}
 	if h.Same() {

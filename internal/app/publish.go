@@ -301,6 +301,9 @@ func (s opsState) tokens() []string {
 // canApprove is nil when the change may get an approval: open, the user's turn, and no
 // operation unfinished (or, approving again, none being sent or ready to be sent).
 func canApprove(c review.Change, s opsState, again bool) error {
+	if err := c.CheckOp(actor.OpApprove); err != nil {
+		return err
+	}
 	switch c.State {
 	case review.StatePublished:
 		return review.ErrChangePublished

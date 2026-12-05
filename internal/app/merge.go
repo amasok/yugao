@@ -81,6 +81,9 @@ func mergeOps(s opsState) (again, blocked bool) {
 
 // canMergeChange is nil when the change is published (and not closed).
 func canMergeChange(c review.Change) error {
+	if err := c.CheckOp(actor.OpApproveMerge); err != nil {
+		return err
+	}
 	switch c.State {
 	case review.StateOpen:
 		return ErrNotPublished

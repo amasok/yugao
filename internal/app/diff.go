@@ -59,7 +59,7 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 	if err != nil {
 		return readmodel.Diff{}, err
 	}
-	out := readmodel.Diff{BaseOID: c.BaseOID, HeadOID: c.HeadOID, Range: rng, Files: []readmodel.DiffFile{}}
+	out := readmodel.Diff{BaseOID: c.BaseOID, HeadOID: c.HeadOID, Range: rng, Files: []readmodel.DiffFile{}, External: c.IsTheirs()}
 	keep := func(f anchor.File) bool { return in.Path == "" || f.Path == in.Path || f.OldPath == in.Path }
 	switch rng {
 	case RangeThread:

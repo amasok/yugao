@@ -40,6 +40,20 @@ func group(it readmodel.BoardItem) int {
 	return review.BoardGroup(it.State, it.Turn, pr)
 }
 
+// isTheirs reports whether it is another person's pull request.
+func isTheirs(it readmodel.BoardItem) bool { return it.Role == string(review.RoleTheirs) }
+
+// sortGroup is group with other people's pull requests in a section of their own, below
+// one's own changes and above the closed ones (openspec/changes/review-others
+// design-theirs.md 3.2).
+func sortGroup(it readmodel.BoardItem) float64 {
+	g := group(it)
+	if g != 3 && isTheirs(it) {
+		return 2.5
+	}
+	return float64(g)
+}
+
 // rows are the list's rows, filtered, in order.
 func (l *listState) rows(m *Model) []listRow {
 	items := make([]readmodel.BoardItem, 0, len(m.board))
@@ -51,7 +65,7 @@ func (l *listState) rows(m *Model) []listRow {
 		items = append(items, it)
 	}
 	sort.SliceStable(items, func(i, j int) bool {
-		gi, gj := group(items[i]), group(items[j])
+		gi, gj := sortGroup(items[i]), sortGroup(items[j])
 		if gi != gj {
 			return gi < gj
 		}
@@ -118,6 +132,8 @@ func (m *Model) listKey(s string) tea.Cmd {
 		return m.syncAll()
 	case "N":
 		return m.startFromPR()
+	case "O":
+		return m.readOthers()
 	case "G", "end":
 		m.list.cursor = max(len(rows)-1, 0)
 	case "/":
@@ -182,7 +198,7 @@ func (m *Model) renderList() string {
 	header := spread(title, "あなたの番 "+itoa(user)+" ・ エージェントの番 "+itoa(agent), w-1)
 	keys := "enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
 	if m.opt.Sync != nil {
-		keys = "enter 開く  N PR から始める  g 取り込む  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
+		keys = "enter 開く  N PR から始める  O ほかの人の PR  g 取り込む  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
 	}
 	if m.opt.Crumb != "" {
 		keys = "esc 横断に戻る  " + keys
@@ -255,6 +271,23 @@ func (m *Model) listLine(r listRow, now time.Time, w int) string {
 		}
 	}
 	branch := it.Head + " → " + it.Base
+	if isTheirs(*it) && group(*it) != 3 {
+		// ○ PR #34 octocat  Fix parser  (another person's: its author's words, shown only)
+		author := "?"
+		if it.GH != nil && it.GH.Author != "" {
+			author = it.GH.Author
+		}
+		who = "○ PR #" + itoa(it.PRNumber) + " " + termsafe.Visible(author)
+		branch = it.Title
+		counts = "未解決 " + itoa(it.Unresolved)
+		if it.Drafts > 0 {
+			counts += "  下書き " + itoa(it.Drafts)
+		}
+		if it.GH != nil && it.GH.FetchNeeded {
+			counts += "  新しい push"
+		}
+		when = ago(now, it.UpdatedAt)
+	}
 	cw := 30
 	if w >= 110 {
 		cw = 44 // room for the pull request's state

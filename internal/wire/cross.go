@@ -136,6 +136,9 @@ func peekStore(ctx context.Context, out readmodel.CrossRepo, common string) (rea
 	}
 	readmodel.SortCrossRows(out.Rows)
 	out.More = int(min(sum.More, readmodel.MaxCount+1))
+	if len(sum.Theirs) > 0 {
+		out.Theirs = sum.Theirs
+	}
 	return out, nil
 }
 

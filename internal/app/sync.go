@@ -93,6 +93,11 @@ type Sync struct {
 	verify LinkVerifier
 	signer LinkSigner       // nil: no linking (the MCP server)
 	agents AgentSyncCounter // nil: agents may not sync
+	theirs *theirsDeps      // nil: other people's pull requests are not started nor fetched
+	others OthersPRs        // nil: no list of the others' pull requests (O)
+	// repoOthers reads others for this repository (othersRepo), with Cross's bounds.
+	repoOthers *Cross
+	othersRepo string
 
 	mu      sync.Mutex
 	until   time.Time            // the pause this process knows of (kept when the store's row is removed)
@@ -368,9 +373,19 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run sync
 	if err != nil {
 		return readmodel.SyncResult{}, nil, err
 	}
+	var pre readmodel.SyncResult
+	if c.IsTheirs() && s.theirs != nil && !run.noPlace {
+		// The author pushed: the new head is fetched and the threads moved to it first
+		// (openspec/changes/review-others design-theirs.md 2.1).
+		c = s.followTheirs(ctx, by, c, m, read, &pre)
+	}
 	res, err := s.write(ctx, by, c, link, read, run)
+	res.Warnings = append(pre.Warnings, res.Warnings...)
 	if rate.Known {
 		res.GitHubRate = rate
+	}
+	if err == nil && c.IsTheirs() && !run.noPlace {
+		s.keepTheirs(ctx, c.ID, &res)
 	}
 	return res, &read, err
 }
@@ -560,8 +575,9 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if err != nil {
 		return res, err
 	}
-	// The change must still be published, with the same link (signature, number, node id).
-	if c.State != review.StatePublished || c.PRLinkSig != c0.PRLinkSig || review.LinkOf(c, m) != link {
+	// The change must still be published (another person's: open), with the same link
+	// (signature, number, node id, role).
+	if !c.Synced() || c.PRLinkSig != c0.PRLinkSig || review.LinkOf(c, m) != link {
 		return res, review.ErrLinkUnverified
 	}
 	if !repoOK(m, expect) {
@@ -720,9 +736,25 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	s.mu.Lock()
 	s.until, s.backoff = time.Time{}, 0
 	s.mu.Unlock()
+	if c.IsTheirs() {
+		// Another person's pull request: its title and body are GitHub's
+		// (design-theirs.md 1.1), and it is done with once merged or closed (2.2).
+		if t := read.Theirs; t != nil && (t.Title != c.Title || t.Body != c.Body) && strings.TrimSpace(t.Title) != "" {
+			title, body := t.Title, t.Body
+			if err := tx.SetDescription(c.ID, &title, &body, now); err != nil {
+				return res, err
+			}
+		}
+		if snap.State != review.PROpen && c.CloseTheirs(now) {
+			if err := tx.UpdateChange(c); err != nil {
+				return res, err
+			}
+			res.Closed = true
+		}
+	}
 	// The pull request merged on GitHub closes the change, unless something is still to
 	// be sent (design.md 2.4 の 10). It copies GitHub's state, whoever synced.
-	if snap.State == review.PRMerged {
+	if snap.State == review.PRMerged && !c.IsTheirs() {
 		unfinished, err := unfinishedOps(tx, c.ID)
 		if err != nil {
 			return res, err

@@ -34,6 +34,10 @@ func githubThread(tx Tx, by actor.Actor, ref string) (review.Thread, review.Chan
 	if !th.IsGitHub() {
 		return th, c, inputErr("thread", review.ErrNotGitHubThread)
 	}
+	// Replies to GitHub on another person's pull request come with the third stage.
+	if err := c.CheckOp(actor.OpDraftReply); err != nil {
+		return th, c, err
+	}
 	return th, c, checkLocal(tx, c)
 }
 

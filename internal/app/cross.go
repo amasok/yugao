@@ -678,3 +678,23 @@ func clipReason(s string) string {
 	}
 	return string([]rune(s)[:maxCrossSyncReason-1]) + "…"
 }
+
+// NewRepoOthers is Others for one repository, github (owner/name), shown as name: the
+// repository screen's O (openspec/changes/review-others design-theirs.md 3.2), with the
+// same bounds and the same three ways of being asked. It registers nothing, reads no
+// store and syncs nothing.
+func NewRepoOthers(name, github string, others OthersPRs, clock Clock) *Cross {
+	return NewCross(oneRepo{RegisteredRepo{Name: name, GitHub: github}}, nil, others, nil, clock)
+}
+
+// oneRepo is a registration of one repository, kept in memory.
+type oneRepo struct{ r RegisteredRepo }
+
+var errOneRepo = errors.New("1 つのリポジトリの画面では登録しません")
+
+func (o oneRepo) Load(context.Context) (Registration, error) {
+	return Registration{Repos: []RegisteredRepo{o.r}, Refused: errOneRepo.Error()}, nil
+}
+func (oneRepo) Scan(context.Context) (Candidates, error)    { return Candidates{}, errOneRepo }
+func (oneRepo) Add(context.Context, []RegisteredRepo) error { return errOneRepo }
+func (oneRepo) Remove(context.Context, string) error        { return errOneRepo }

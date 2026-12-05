@@ -187,6 +187,9 @@ func (f *FastForward) loadFF(ctx context.Context, id string) (review.Change, rev
 		if c, err = tx.Change(id); err != nil {
 			return err
 		}
+		if err := c.CheckOp(actor.OpFastForward); err != nil {
+			return err
+		}
 		if m, _, err = tx.RepoMeta(); err != nil {
 			return err
 		}
@@ -215,7 +218,9 @@ func (f *FastForward) loadFF(ctx context.Context, id string) (review.Change, rev
 // fetchURL is where to fetch from (design.md 5.7 の 2): the repository of the PR's signed
 // link on github.com, over ssh when the push remote's URL is ssh, else https; and the two
 // URLs git's rewriting rules may leave it as.
-func fetchURL(ctx context.Context, git FFGit, m review.RepoMeta, link PRLink) (string, []string) {
+func fetchURL(ctx context.Context, git interface {
+	PushURL(ctx context.Context, remote, owner, name string) (string, error)
+}, m review.RepoMeta, link PRLink) (string, []string) {
 	https := "https://github.com/" + link.Owner + "/" + link.Name + ".git"
 	ssh := "git@github.com:" + link.Owner + "/" + link.Name + ".git"
 	url := https

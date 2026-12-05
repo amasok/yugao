@@ -109,6 +109,15 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		if out.PR, err = prState(tx, v); err != nil {
 			return err
 		}
+		if c.IsTheirs() && out.PR != nil {
+			// Another person's pull request: its author, title and body (the TUI shows
+			// them with the external mark, design-theirs.md 3.1).
+			snap, _, err := tx.PRSnapshot(c.ID)
+			if err != nil {
+				return err
+			}
+			out.PR.WithTheirs(c, snap, 0)
+		}
 		out.Outbox, err = q.opsOf(tx, c.ID)
 		return err
 	})

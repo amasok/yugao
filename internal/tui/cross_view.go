@@ -409,6 +409,9 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int) st
 		author = "@" + author
 	}
 	var tags []string
+	if c.theirsOf(p.Repo, p.Number) != "" {
+		tags = append(tags, "▸ レビュー中")
+	}
 	if len(p.Teams) > 0 {
 		tags = append(tags, strings.Join(p.Teams, ","))
 	}
@@ -520,7 +523,7 @@ func (c *CrossModel) render() string {
 }
 
 var crossHelp = []string{
-	" 横断の画面  j/k 動く  enter 開く (変更の行は概要、状態の行は一覧)  a 登録  x 登録を外す (データは消えません)",
+	" 横断の画面  j/k 動く  enter 開く (変更の行は概要、状態の行は一覧、ほかの人の PR はレビューを始める)  a 登録  x 登録を外す (データは消えません)",
 	"             g GitHub から読み直す (ほかの人の PR と自分の PR の取り込み。60 秒に 1 回)",
 	"             / 絞り込み  ctrl+r store を読み直す (GitHub には問い合わせない)  q 終わる",
 	" 入ったリポジトリの一覧で esc を押すと、この画面に戻ります。",
@@ -714,7 +717,18 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	name := termsafe.Visible(it.repo)
 	switch it.kind {
 	case itemOther:
-		c.setStatus("この PR のレビューは第 3 段階 (#26) で入れます")
+		// Another person's pull request (openspec/changes/review-others design-theirs.md
+		// 3.1): its open change is opened; else it is started once the user says y.
+		p := *it.pr
+		if id := c.theirsOf(it.repo, p.Number); id != "" {
+			return c.enter(enterReq{name: it.repo, change: id})
+		}
+		label := theirsLabel(p.Number, p.Author, p.Title)
+		repo := it.repo
+		c.confirm = &confirmState{text: label + " のレビューを始めます。head を取ってきます (チェックアウトしません)  y 始める  esc やめる",
+			yes: func() tea.Cmd {
+				return c.enter(enterReq{name: repo, pr: p.Number, label: label})
+			}}
 		return nil
 	case itemChange:
 		return c.enter(enterReq{name: it.repo, change: it.row.ChangeID})
@@ -739,6 +753,15 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		c.status, c.isErr = name+": "+cr.Reason, true
 	}
 	return nil
+}
+
+// theirsOf is the open change of pull request number of the registered repository name,
+// as its store was last read ("" when none).
+func (c *CrossModel) theirsOf(name string, number int) string {
+	if r, ok := c.repos[name]; ok {
+		return r.Theirs[number]
+	}
+	return ""
 }
 
 // migPeek reads the store again (only to read) before the migration's confirmation

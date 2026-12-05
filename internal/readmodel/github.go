@@ -68,6 +68,17 @@ type PRState struct {
 	// (submit or pending, openspec/changes/review-others design-pending.md 1 章): the user
 	// may change it on the confirmation screen.
 	SendMode string `json:"send_mode,omitempty"`
+	// Another person's pull request (openspec/changes/review-others design-theirs.md 3.3):
+	// its author, title and body (the author's, External), whether the body hides HTML,
+	// how many commits came since the last review, and whether GitHub's head is not
+	// fetched yet.
+	Author      *PRAuthor `json:"author,omitempty"`
+	Title       string    `json:"title,omitempty"`
+	Body        string    `json:"body,omitempty"`
+	External    bool      `json:"external,omitempty"`
+	HiddenHTML  bool      `json:"hidden_html,omitempty"`
+	NewPush     int       `json:"new_push,omitempty"`
+	FetchNeeded bool      `json:"fetch_needed,omitempty"`
 	// The TUI's only (the agents get the fields of design.md 7.2).
 	IsDraft     bool         `json:"-"`
 	Mergeable   string       `json:"-"`
@@ -100,6 +111,27 @@ type SyncResult struct {
 	// GitHubRate is GitHub's points left as this sync's reading saw them (not Known when
 	// it read nothing).
 	GitHubRate review.GitHubRate `json:"-"`
+}
+
+// PRAuthor is another person's pull request's author: a login ("" when not known), and
+// whether they are one of the repository's people or a bot.
+type PRAuthor struct {
+	Login   string `json:"login"`
+	Insider bool   `json:"insider"`
+	Bot     bool   `json:"bot"`
+}
+
+// WithTheirs adds what another person's pull request shows: c's title and body (the
+// author's), s's author, and newPush, the commits since the last review.
+func (p *PRState) WithTheirs(c review.Change, s review.PRSnapshot, newPush int) {
+	p.External = true
+	p.Title, p.Body = termsafe.String(c.Title), termsafe.String(c.Body)
+	p.HiddenHTML = len(review.HiddenParts(c.Body)) > 0
+	if a := s.Author; a != nil {
+		p.Author = &PRAuthor{Login: termsafe.String(a.Login), Insider: a.Insider, Bot: a.Bot}
+	}
+	p.NewPush = newPush
+	p.FetchNeeded = s.State == review.PROpen && review.ValidOID(s.HeadOID) && s.HeadOID != c.HeadOID
 }
 
 // FromSnapshot shows s, with the URL made from the repository's names and the number of
@@ -157,4 +189,8 @@ type GHBoard struct {
 	Held           int  `json:"held"`        // open GitHub threads kept from the agent (渡さない)
 	// SyncedAt is this computer's time of the last sync (nil before the first).
 	SyncedAt *time.Time `json:"-"`
+	// Another person's pull request: its author's login, and whether GitHub has a head
+	// not fetched yet (新しい push, F).
+	Author      string `json:"author,omitempty"`
+	FetchNeeded bool   `json:"fetch_needed,omitempty"`
 }
