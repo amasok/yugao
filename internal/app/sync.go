@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -56,8 +57,18 @@ type AgentLimitError struct {
 
 func (e *AgentLimitError) Error() string { return e.Message }
 
-// BackoffError is a sync refused while GitHub's rate limit is waited out.
-type BackoffError struct{ RetryAfter time.Duration }
+// BackoffError is a sync refused while GitHub's rate limit is waited out. Received: this
+// very call was refused by GitHub (a 429 or a secondary rate limit), not by a pause
+// already recorded (in this process or in the store, which a sandbox can write).
+type BackoffError struct {
+	RetryAfter time.Duration
+	Received   bool
+}
+
+// ErrRepoMismatch is a change whose repository (the store's repo_meta) is not the one it
+// was expected to be (the cross-repo view's registered owner/name): nothing is read or
+// written for it (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.4 の 5).
+var ErrRepoMismatch = errors.New("GitHub の名前が登録と違います")
 
 func (e *BackoffError) Error() string {
 	m := int((e.RetryAfter + time.Minute - 1) / time.Minute)
@@ -171,6 +182,25 @@ type SyncOptions struct {
 	// Force: read even soon after another sync (the TUI's, after its replies were sent:
 	// design.md 6.4). An agent's sync is not forced.
 	Force bool
+	// NoPlace: run no git (the cross-repo view, openspec/changes/archive/2026-12-05-cross-repo-view design.md
+	// 5.4). The threads whose position on the change's head needs git keep the position
+	// and mark stored (a new one gets none, marked as changed locally).
+	NoPlace bool
+	// ExpectRepo: the repository (owner/name) the change must be of, compared, ignoring
+	// case, before GitHub is read and again in the write transaction.
+	ExpectRepo string
+}
+
+// syncRun is what a sync's options change in syncRead.
+type syncRun struct {
+	force   bool
+	noPlace bool
+	expect  string
+}
+
+// repoOK reports whether m is the repository expect names ("" expects none).
+func repoOK(m review.RepoMeta, expect string) bool {
+	return expect == "" || strings.EqualFold(m.Owner+"/"+m.Name, expect)
 }
 
 // SyncPR reads the pull request of the change changeRef names and copies it (design.md
@@ -186,7 +216,7 @@ func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt
 	if err != nil {
 		return readmodel.SyncResult{}, err
 	}
-	res, _, err := s.syncRead(ctx, by, id, opt.Force && by.IsUser())
+	res, _, err := s.syncRead(ctx, by, id, syncRun{force: opt.Force && by.IsUser(), noPlace: opt.NoPlace, expect: opt.ExpectRepo})
 	return res, err
 }
 
@@ -217,7 +247,7 @@ func (s *Sync) LinkedPR(ctx context.Context, changeID string) (PRLink, error) {
 }
 
 func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id string) (readmodel.SyncResult, error) {
-	res, _, err := s.syncRead(ctx, by, id, false)
+	res, _, err := s.syncRead(ctx, by, id, syncRun{})
 	return res, err
 }
 
@@ -228,7 +258,7 @@ func (s *Sync) ReadForSend(ctx context.Context, by actor.Actor, id string) (read
 	if err := actor.Check(by, actor.OpApproveRespond); err != nil {
 		return readmodel.SyncResult{}, review.PRRead{}, err
 	}
-	res, read, err := s.syncRead(ctx, by, id, true)
+	res, read, err := s.syncRead(ctx, by, id, syncRun{force: true})
 	if err != nil {
 		return res, review.PRRead{}, err
 	}
@@ -238,9 +268,10 @@ func (s *Sync) ReadForSend(ctx context.Context, by actor.Actor, id string) (read
 	return res, *read, nil
 }
 
-// syncRead is a sync, and what it read (nil when it read nothing). force: read even when
-// the change was synced less than syncGap ago (the user's own syncs only).
-func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, force bool) (readmodel.SyncResult, *review.PRRead, error) {
+// syncRead is a sync, and what it read (nil when it read nothing). run.force: read even
+// when the change was synced less than syncGap ago (the user's own syncs only).
+func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run syncRun) (readmodel.SyncResult, *review.PRRead, error) {
+	force := run.force
 	var c review.Change
 	var m review.RepoMeta
 	var snap review.PRSnapshot
@@ -273,6 +304,11 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, force bo
 			return readmodel.SyncResult{}, nil, ErrNoLinkKey
 		}
 		return readmodel.SyncResult{}, nil, review.ErrLinkUnverified
+	}
+	// The link's signature binds no repository: a change copied in from another
+	// repository's store is not read for this one (the cross-repo view).
+	if !repoOK(m, run.expect) {
+		return readmodel.SyncResult{}, nil, ErrRepoMismatch
 	}
 	if paused > 0 {
 		return readmodel.SyncResult{}, nil, &BackoffError{RetryAfter: paused}
@@ -332,7 +368,10 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, force bo
 	if err != nil {
 		return readmodel.SyncResult{}, nil, err
 	}
-	res, err := s.write(ctx, by, c, link, read)
+	res, err := s.write(ctx, by, c, link, read, run)
+	if rate.Known {
+		res.GitHubRate = rate
+	}
 	return res, &read, err
 }
 
@@ -355,7 +394,7 @@ func (s *Sync) paused(ctx context.Context, githubUntil time.Time) error {
 	_ = s.store.Update(ctx, func(tx Tx) error {
 		return tx.SetBackoff(until, int(d/time.Second))
 	})
-	return &BackoffError{RetryAfter: until.Sub(now)}
+	return &BackoffError{RetryAfter: until.Sub(now), Received: true}
 }
 
 func min64(a, b time.Time) time.Time {
@@ -397,13 +436,16 @@ func (s *Sync) current(ctx context.Context, id string) (readmodel.SyncResult, er
 type placed struct {
 	cur     *review.Position
 	changed bool // gh_outdated_local
+	// keep: the position needs git, which was not run (SyncOptions.NoPlace): a thread
+	// already there keeps its stored position and mark.
+	keep bool
 }
 
 // place moves the GitHub threads' lines on GitHub's head to the change's head (head): the
 // same lines when the heads are the same; through the diff between them when GitHub's
 // head is here; else none, marked as changed locally. It runs git, outside any
-// transaction.
-func (s *Sync) place(ctx context.Context, read review.PRRead, head string) (map[string]placed, error) {
+// transaction. With noPlace it runs no git: the positions that need it are left to keep.
+func (s *Sync) place(ctx context.Context, read review.PRRead, head string, noPlace bool) (map[string]placed, error) {
 	out := map[string]placed{}
 	ghHead := read.Snapshot.HeadOID
 	var files []anchor.File
@@ -415,6 +457,10 @@ func (s *Sync) place(ctx context.Context, read review.PRRead, head string) (map[
 		pos := review.Position{Path: t.Anchor.Path, StartLine: t.HeadStart, Line: t.HeadLine}
 		if t.Anchor.Side == anchor.Left || ghHead == head {
 			out[t.NodeID] = placed{cur: &pos}
+			continue
+		}
+		if noPlace {
+			out[t.NodeID] = placed{changed: true, keep: true}
 			continue
 		}
 		if !diffed {
@@ -455,16 +501,19 @@ const maxReadAtAhead = 10 * time.Minute
 var errStaleHead = errors.New("sync: the head moved")
 
 // write writes what was read in one transaction, working the positions out first.
-func (s *Sync) write(ctx context.Context, by actor.Actor, c review.Change, link review.PRLink, read review.PRRead) (readmodel.SyncResult, error) {
+func (s *Sync) write(ctx context.Context, by actor.Actor, c review.Change, link review.PRLink, read review.PRRead, run syncRun) (readmodel.SyncResult, error) {
 	for range syncRetries {
-		pos, err := s.place(ctx, read, c.HeadOID)
+		pos, err := s.place(ctx, read, c.HeadOID, run.noPlace)
 		if err != nil {
 			return readmodel.SyncResult{}, err
+		}
+		if applyHook != nil {
+			applyHook()
 		}
 		var res readmodel.SyncResult
 		err = s.store.Update(ctx, func(tx Tx) error {
 			var err error
-			res, err = s.apply(tx, c, link, read, pos)
+			res, err = s.apply(tx, c, link, read, pos, run.expect)
 			return err
 		})
 		if errors.Is(err, errStaleHead) {
@@ -482,8 +531,25 @@ func (s *Sync) write(ctx context.Context, by actor.Actor, c review.Change, link 
 	return readmodel.SyncResult{}, ErrHeadMoved
 }
 
-// apply is the transaction of a sync (design.md 2.4 の 3-12).
-func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PRRead, pos map[string]placed) (readmodel.SyncResult, error) {
+// applyHook, when set (by a test), runs after GitHub was read and before the write
+// transaction.
+var applyHook func()
+
+// ApplyHookForTests makes every sync run f after GitHub was read and before its write
+// transaction, until the test tb ends: for a test to change the store from a sandbox
+// meanwhile. It panics outside the tests.
+func ApplyHookForTests(tb testing.TB, f func()) {
+	if !testing.Testing() {
+		panic("app: ApplyHookForTests outside the tests")
+	}
+	tb.Helper()
+	applyHook = f
+	tb.Cleanup(func() { applyHook = nil })
+}
+
+// apply is the transaction of a sync (design.md 2.4 の 3-12). expect is the repository
+// the change must be of ("" for any).
+func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PRRead, pos map[string]placed, expect string) (readmodel.SyncResult, error) {
 	res := readmodel.SyncResult{Fresh: true, Complete: read.Complete, Dropped: read.Dropped}
 	now := s.now()
 	c, err := tx.Change(c0.ID)
@@ -497,6 +563,9 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	// The change must still be published, with the same link (signature, number, node id).
 	if c.State != review.StatePublished || c.PRLinkSig != c0.PRLinkSig || review.LinkOf(c, m) != link {
 		return res, review.ErrLinkUnverified
+	}
+	if !repoOK(m, expect) {
+		return res, ErrRepoMismatch
 	}
 	if c.HeadOID != c0.HeadOID {
 		return res, errStaleHead
@@ -558,7 +627,9 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 		th.GH.NodeID, th.GH.Subject, th.GH.Path = t.NodeID, t.Subject, t.Path
 		th.GH.CanReply, th.GH.CanResolve, th.GH.Gone = t.CanReply, t.CanResolve, false
 		p := pos[t.NodeID]
-		th.Current, th.GH.OutdatedLocal = p.cur, p.changed
+		if !p.keep || !exists {
+			th.Current, th.GH.OutdatedLocal = p.cur, p.changed
+		}
 		if t.Anchor != nil && t.HeadLine == 0 {
 			th.Current = nil
 		}

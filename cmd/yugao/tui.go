@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/yugao/internal/config"
+	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/tui"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -41,12 +44,25 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	theme := tui.ThemeFor(cfg.UI.Theme) // before the TUI takes the terminal
+	// Where it started decides the screen, before any store is opened (made).
+	place, err := wire.Locate(ctx, dir)
+	if err != nil {
+		return err
+	}
+	if place.Cross {
+		return runCross(ctx, place, theme)
+	}
 	s, err := wire.Open(ctx, dir)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	return tui.Run(ctx, tui.Options{
+	return tui.Run(ctx, repoOptions(s, theme))
+}
+
+// repoOptions are the TUI's options on a repository's services.
+func repoOptions(s *wire.Services, theme mdrender.Theme) tui.Options {
+	return tui.Options{
 		Review:      s.Review,
 		Query:       s.Query,
 		Publish:     s.Publish,
@@ -55,7 +71,61 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 		DataVersion: s.DataVersion,
 		RunEditor:   runEditor,
 		Theme:       theme,
+	}
+}
+
+// runCross runs the cross-repo view of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
+// design.md 2 章), with the way into one of its repositories (8.4, 8.5).
+func runCross(ctx context.Context, place wire.Place, theme mdrender.Theme) error {
+	cs, err := wire.OpenCross(ctx, place.Folder)
+	if err != nil {
+		return err
+	}
+	return tui.RunCross(ctx, tui.CrossOptions{
+		Cross:      cs.Cross,
+		Folder:     cs.Folder,
+		Upper:      place.Upper,
+		ConfigFile: homeShort(cs.ConfigFile()),
+		Version:    wire.StoreVersion(),
+		Enter:      enterFunc(cs, theme),
+		Stamp:      cs.Stamp,
 	})
+}
+
+// enterFunc builds the screen of a registered repository: checked again, its common
+// directory the one the view read, its store opened without migrating it or, after the
+// user said yes to it, migrated from the version shown only (design.md 8.4, 8.5).
+func enterFunc(cs *wire.CrossServices, theme mdrender.Theme) func(ctx context.Context, name string, migrate bool, from int) (tui.Options, func() error, error) {
+	return func(ctx context.Context, name string, migrate bool, from int) (tui.Options, func() error, error) {
+		fail := func(err error) (tui.Options, func() error, error) {
+			return tui.Options{}, nil, errors.New(cs.EnterError(name, migrate, err))
+		}
+		dir, common, err := cs.Repo(name)
+		if err != nil {
+			return fail(err)
+		}
+		opts := []wire.Option{wire.WithCommonDir(common), wire.WithoutMigrate()}
+		if migrate {
+			opts = []wire.Option{wire.WithCommonDir(common), wire.WithMigrateFrom(from)}
+		}
+		s, err := wire.Open(ctx, dir, opts...)
+		if err != nil {
+			return fail(err)
+		}
+		return repoOptions(s, theme), s.Close, nil
+	}
+}
+
+// homeShort is p with the home folder written ~.
+func homeShort(p string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return p
+	}
+	if rest, ok := strings.CutPrefix(p, home+string(filepath.Separator)); ok {
+		return "~" + string(filepath.Separator) + rest
+	}
+	return p
 }
 
 // editorCommand is $VISUAL, $EDITOR or vi, split on spaces ("code --wait").

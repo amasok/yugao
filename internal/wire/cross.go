@@ -1,0 +1,199 @@
+package wire
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/approvalkey"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/ghsync"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/workspace"
+	"github.com/amasok/yugao/internal/xdg"
+)
+
+// The cross-repo view of a folder (openspec/changes/archive/2026-12-05-cross-repo-view design.md 7 章, 10 章):
+// its registration in the host's settings (workspace), the registered repositories'
+// stores opened only to read for the rows (store.OpenReadOnly), opened to write without
+// making or migrating them for the sync of the user's own pull requests
+// (store.OpenExisting), and one GitHub client that only reads. No git runs, and the key
+// that signs approvals is never loaded: only the link key, to check links.
+
+// CrossServices are the cross-repo view's use case of one folder.
+type CrossServices struct {
+	Cross *app.Cross
+	// Folder is the folder's real path.
+	Folder string
+	folder *workspace.Folder
+}
+
+// OpenCross builds the cross-repo view of folder (a folder that is not a repository).
+func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServices, error) {
+	var o options
+	for _, f := range opts {
+		f(&o)
+	}
+	cfg := xdg.ConfigDir()
+	f, err := workspace.New(cfg, folder)
+	if err != nil {
+		return nil, err
+	}
+	var iopts []ghsync.ImporterOption
+	if o.client != nil {
+		iopts = append(iopts, ghsync.ImportWith(o.client))
+	}
+	reader := ghsync.NewImporter(iopts...)
+	cross := app.NewCross(folders{f}, peeker{f}, othersReader{reader}, syncers{f: f, key: filepath.Join(cfg, approvalkey.FileName),
+		reader: reader}, app.SystemClock{})
+	return &CrossServices{Cross: cross, Folder: f.Path(), folder: f}, nil
+}
+
+var (
+	_ app.Folders   = folders{}
+	_ app.Peeker    = peeker{}
+	_ app.OthersPRs = othersReader{}
+	_ app.Syncers   = syncers{}
+	_ app.Git       = app.NoGit{}
+)
+
+// folders makes workspace.Folder an app.Folders.
+type folders struct{ f *workspace.Folder }
+
+func (a folders) Load(context.Context) (app.Registration, error) {
+	reg, err := a.f.Load()
+	if err != nil {
+		return app.Registration{}, err
+	}
+	out := app.Registration{Skipped: reg.Skipped, Refused: reg.Refused}
+	for _, r := range reg.Repos {
+		out.Repos = append(out.Repos, app.RegisteredRepo{Name: r.Name, GitHub: r.GitHub})
+	}
+	return out, nil
+}
+
+func (a folders) Scan(context.Context) (app.Candidates, error) {
+	s, err := a.f.Scan()
+	if err != nil {
+		return app.Candidates{}, err
+	}
+	out := app.Candidates{Excluded: s.Excluded, Truncated: s.Truncated}
+	for _, c := range s.Candidates {
+		out.List = append(out.List, app.Candidate{Name: c.Name, GitHub: c.GitHub, HasData: c.HasData})
+	}
+	return out, nil
+}
+
+func (a folders) Add(_ context.Context, repos []app.RegisteredRepo) error {
+	rs := make([]workspace.Repo, len(repos))
+	for i, r := range repos {
+		rs[i] = workspace.Repo{Name: r.Name, GitHub: r.GitHub}
+	}
+	return a.f.Add(rs)
+}
+
+func (a folders) Remove(_ context.Context, name string) error { return a.f.Remove(name) }
+
+// peeker reads a registered repository's store only to read (design.md 5.1, 5.2).
+type peeker struct{ f *workspace.Folder }
+
+func (a peeker) Peek(ctx context.Context, name string) (readmodel.CrossRepo, error) {
+	out := readmodel.CrossRepo{Name: termsafe.Visible(name), ReadAt: time.Now()}
+	if err := a.f.CheckRepo(name); err != nil {
+		if errors.Is(err, workspace.ErrMissing) {
+			out.Status, out.Reason = readmodel.CrossMissing, "見つかりません"
+		} else {
+			out.Status, out.Reason = readmodel.CrossUnreadable, "読めません: "+reason(err)
+		}
+		return out, nil
+	}
+	ro, err := store.OpenReadOnly(ctx, filepath.Join(a.f.RepoDir(name), ".git"))
+	if err != nil {
+		return a.failed(out, err)
+	}
+	defer ro.Close()
+	sum, err := ro.CrossSummary(ctx)
+	if err != nil {
+		return a.failed(out, err)
+	}
+	out.Status = readmodel.CrossOK
+	out.Rows = make([]readmodel.CrossRow, 0, len(sum.Changes))
+	for _, c := range sum.Changes {
+		out.Rows = append(out.Rows, readmodel.CrossRowOf(out.Name, c))
+	}
+	readmodel.SortCrossRows(out.Rows)
+	out.More = int(min(sum.More, readmodel.MaxCount+1))
+	return out, nil
+}
+
+// failed is the status row of a store that could not be read; busy and out of time are
+// worth trying again, and are the error.
+func (peeker) failed(out readmodel.CrossRepo, err error) (readmodel.CrossRepo, error) {
+	var ve *store.VersionError
+	switch {
+	case errors.Is(err, store.ErrNoData):
+		out.Status, out.Reason = readmodel.CrossNoData, "データなし"
+	case errors.As(err, &ve) && ve.Older():
+		out.Status, out.Version = readmodel.CrossOlder, ve.Have
+		out.Reason = "版が違います (古い yugao のデータ)。enter で移して開けます"
+	case errors.As(err, &ve):
+		out.Status, out.Version = readmodel.CrossNewer, ve.Have
+		out.Reason = "版が違います (新しい yugao のデータ)。新しい yugao で開いてください"
+	case errors.Is(err, store.ErrBusy), errors.Is(err, store.ErrTimeout):
+		out.Status, out.Reason = readmodel.CrossUnreadable, "読めません: "+reason(err)
+		return out, err
+	default:
+		out.Status, out.Reason = readmodel.CrossUnreadable, "読めません: "+reason(err)
+	}
+	return out, nil
+}
+
+// reason is err shown on one line, made safe, at most 200 characters.
+func reason(err error) string {
+	s := strings.Join(strings.Fields(termsafe.Visible(termsafe.String(err.Error()))), " ")
+	if r := []rune(s); len(r) > 200 {
+		s = string(r[:199]) + "…"
+	}
+	return s
+}
+
+// othersReader makes ghsync.Importer an app.OthersPRs.
+type othersReader struct{ imp *ghsync.Importer }
+
+func (a othersReader) Read(ctx context.Context, repos []string) (review.OthersRead, review.GitHubRate, error) {
+	return a.imp.OthersPRs(ctx, repos)
+}
+
+// syncers open a registered repository's store for the sync of the user's own pull
+// requests, only when it may be written (design.md 5.4 の 1-3).
+type syncers struct {
+	f      *workspace.Folder
+	key    string // approval.key, whose link key checks the links
+	reader *ghsync.Importer
+}
+
+func (a syncers) Open(ctx context.Context, name, _ string) (*app.Sync, func(), error) {
+	if err := a.f.CheckRepo(name); err != nil {
+		if errors.Is(err, workspace.ErrMissing) {
+			return nil, nil, errors.New("見つかりません")
+		}
+		return nil, nil, fmt.Errorf("%s", reason(err))
+	}
+	repo := a.f.RepoDir(name)
+	git := filepath.Join(repo, ".git")
+	st, err := store.OpenExisting(ctx, git)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s", reason(err))
+	}
+	// The key may be in neither the opened folder nor the repository (a sandbox can write
+	// them).
+	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, a.f.Path(), repo, git))}
+	s := app.NewSync(storeAdapter{st}, app.NoGit{}, app.SystemClock{}, a.reader, verify)
+	return s, func() { st.Close() }, nil
+}

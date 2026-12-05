@@ -1,0 +1,44 @@
+package review
+
+import "time"
+
+// Ask is how the viewer was asked to review another person's pull request
+// (openspec/changes/archive/2026-12-05-cross-repo-view design.md 6.1).
+type Ask string
+
+const (
+	AskDirect Ask = "direct" // the viewer was asked
+	AskTeam   Ask = "team"   // a team the viewer is in was asked
+	AskNone   Ask = "none"   // neither (to look at only)
+)
+
+// OtherPR is an open pull request of another person in a registered repository, as
+// ghsync read and checked it from GitHub. It is kept in memory only.
+type OtherPR struct {
+	Repo      string // the registered owner/name it was read for
+	Number    int
+	Title     string
+	Author    string // a login, or "?"
+	Draft     bool
+	UpdatedAt time.Time
+	Ask       Ask
+	Teams     []string // the teams asked (owner/slug, or "?")
+	// TeamUnsure: whether a team the viewer is in was asked could not be told (the
+	// search failed or had more than it gave), and a team was asked.
+	TeamUnsure bool
+}
+
+// OthersRead is one reading of the other people's open pull requests of the registered
+// repositories.
+type OthersRead struct {
+	PRs []OtherPR // direct, then team, then none; each newest first
+	// RepoErrs are the repositories (owner/name) that could not be read, with why.
+	RepoErrs map[string]string
+	// RepoMore are the repositories with more open pull requests than were read.
+	RepoMore map[string]int
+	// DirectErr and TeamErr say why the searches for the viewer's and the teams' requests
+	// failed ("" when they did not).
+	DirectErr, TeamErr string
+	// DirectMore and TeamMore are how many requests the searches had beyond those given.
+	DirectMore, TeamMore int
+}

@@ -96,3 +96,5 @@
 | 入り口 | entry point | TUI (`internal/tui`)・CLI (`internal/cli`)・MCP サーバー (`internal/mcpserver`)。将来の Web UI もここに並ぶ |
 | ユースケース | use case | 入り口が呼ぶ app 層の操作 (`internal/app`)。入り口に依存しない |
 | 読み取りモデル | read model / `readmodel` | 入り口が表示に使う型。store が返す |
+| 横断の画面 | cross-repo view / `app.Cross`・`tui.CrossModel` | リポジトリでないフォルダ (org のフォルダ) で TUI を開いたときの画面。登録したリポジトリの store を読むだけで開いて、変更を 1 つの一覧に出す。書くのは自分の PR の取り込みと、利用者が確かめた移行だけ (ADR 0111) |
+| 登録 (フォルダの) | registration / `workspace.Folder`・`app.Registration` | 横断の画面に出すリポジトリの一覧。フォルダの実体のパスごとに、直下の名前と GitHub の `owner/name` をホストの設定 (`$XDG_CONFIG_HOME/yugao/folders.toml`) に持つ。フォルダとリポジトリには何も置かない |

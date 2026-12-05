@@ -43,6 +43,14 @@ go install github.com/amasok/yugao/cmd/yugao@latest
 - 戻したいときは、yugao (TUI と MCP サーバー) をすべて止めてから古い版に戻し、`yugao.db` と隣の `yugao.db-wal`・`yugao.db-shm` をよけて、`backups/` の写しを `yugao.db` の名前で置きます (移行のあとに書いたものは消えます)。
 - sbx の sandbox の中に別の版の yugao を入れて、同じ store を開かないでください ([mcp.md](mcp.md#注意))。
 
+## 横断の画面の登録 (`folders.toml`)
+
+リポジトリでないフォルダで `yugao` を開いたときの[横断の画面](tui.md#横断の画面)は、登録したリポジトリを `$XDG_CONFIG_HOME/yugao/folders.toml` (ふつうは `~/.config/yugao/folders.toml`、0600) に持ちます。フォルダの実体のパスと、直下のリポジトリの名前と GitHub の `owner/name` だけを書き、フォルダとリポジトリの中には何も置きません。
+
+- 横断の画面の `a`・`x` で書き換えます。手で直してもかまいません (yugao が書き換えると、コメントは消えます)。
+- 設定のフォルダ (`$XDG_CONFIG_HOME/yugao`) を、開くフォルダや登録したリポジトリの中に置くと、登録を使いません (sandbox から書けるため)。
+- フォルダを動かす・名前を変えると、そのフォルダの登録は引けなくなります (古い登録は残りますが、害はありません)。
+
 ## リリースの作り方 (開発者向け)
 
 `v*` のタグを push すると、`.github/workflows/release.yml` が goreleaser (`.goreleaser.yaml`) でバイナリを作り、GitHub のリリースに載せます。使う秘密は、その実行の `GITHUB_TOKEN` だけです。

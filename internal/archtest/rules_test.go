@@ -51,6 +51,7 @@ var layers = map[string]layer{
 	"internal/ghsync":  layerAdapter,
 
 	"internal/approvalkey": layerAdapter,
+	"internal/workspace":   layerAdapter,
 
 	"internal/settings":  layerShared,
 	"internal/readmodel": layerShared,
@@ -90,7 +91,8 @@ var adapterImports = map[string][]string{
 // (ADR 0004). A module's packages ("modernc.org/sqlite/lib") count as the module.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
-	"github.com/pelletier/go-toml/v2": {"internal/config"},
+	"golang.org/x/sys":                {"internal/store"},
+	"github.com/pelletier/go-toml/v2": {"internal/config", "internal/workspace"},
 	"github.com/spf13/cobra":          {"cmd/yugao", "internal/cli"},
 	"charm.land/glamour/v2":           {"internal/mdrender"},
 	"github.com/yuin/goldmark":        {"internal/mdrender"},

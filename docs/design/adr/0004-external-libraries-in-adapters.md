@@ -15,6 +15,7 @@
    | ライブラリ | パッケージ |
    |---|---|
    | modernc.org/sqlite | `internal/store` |
+   | golang.org/x/sys | `internal/store` (Linux でファイルが作られた時刻を読む `statx`) |
    | github.com/pelletier/go-toml/v2 | `internal/config` |
    | github.com/spf13/cobra | `cmd/yugao`、`internal/cli` |
    | charm.land/glamour/v2・github.com/yuin/goldmark | `internal/mdrender` |

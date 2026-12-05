@@ -55,6 +55,9 @@ type Options struct {
 	Theme mdrender.Theme
 	// Markdown draws the Markdown (nil: a new one).
 	Markdown *mdrender.Renderer
+	// Crumb is put left of every heading when the repository was gone into from the
+	// cross-repo view ("acme ›"); esc on the list then goes back to it (cross.go).
+	Crumb string
 }
 
 // screen is one of the TUI's screens.
@@ -121,12 +124,15 @@ type Model struct {
 	mrg     *mergeState // the screen to merge (merge.go)
 	ff      *ffState    // the fast-forward's screen
 	sending bool        // the outbox is being sent
-	input   *inputState
-	confirm *confirmState
-	help    bool
-	status  string
-	isErr   bool
-	banner  string
+	// inflight counts the writes running (track): going back to the cross-repo view waits
+	// for them.
+	inflight int
+	input    *inputState
+	confirm  *confirmState
+	help     bool
+	status   string
+	isErr    bool
+	banner   string
 
 	seq      int // numbers the reads of the store
 	boardSeq int // the newest list read shown
@@ -318,6 +324,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case trackedMsg:
+		m.inflight--
+		return m.update(msg.msg)
 	case mdDoneMsg:
 		return m, m.mdDone(msg)
 	case mdRetryMsg:
@@ -621,9 +630,18 @@ func (m *Model) confirmKey(s string) tea.Cmd {
 
 // write runs fn (a use case) off the UI's goroutine and reports with status.
 func (m *Model) write(status string, fn func(ctx context.Context) error, after func(*Model)) tea.Cmd {
-	return func() tea.Msg {
+	return m.track(func() tea.Msg {
 		return doneMsg{status: status, err: fn(m.ctx), after: after}
-	}
+	})
+}
+
+// trackedMsg is the message of a write that track counted.
+type trackedMsg struct{ msg tea.Msg }
+
+// track counts cmd as a write running until its message comes back.
+func (m *Model) track(cmd tea.Cmd) tea.Cmd {
+	m.inflight++
+	return func() tea.Msg { return trackedMsg{cmd()} }
 }
 
 // View draws the screen.

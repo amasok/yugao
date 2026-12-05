@@ -1,6 +1,7 @@
 package approvalkey
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -26,6 +27,55 @@ func TestAttackConcurrentFirstUse(t *testing.T) {
 		if errs[i] != nil || sigs[i] != sigs[0] {
 			t.Errorf("%d: %q %v (first %q)", i, sigs[i], errs[i], sigs[0])
 		}
+	}
+	// The losers' temporary files are gone: only the key is left.
+	left, _ := os.ReadDir(filepath.Dir(path))
+	if len(left) != 1 || left[0].Name() != FileName {
+		t.Errorf("left in the key's folder: %v", left)
+	}
+}
+
+// While a key is being written, another process does not see it half-written: to it there
+// is no key yet (Issue #33).
+func TestAttackHalfWrittenKeyIsNotSeen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "yugao", FileName)
+	orig := writeKey
+	t.Cleanup(func() { writeKey = orig })
+	var seen error
+	writeKey = func(f *os.File, key []byte) error {
+		if _, err := f.Write(key[:Size/2]); err != nil {
+			return err
+		}
+		_, seen = New(path).Verify([]byte("m"), "00")
+		_, err := f.Write(key[Size/2:])
+		return err
+	}
+	if _, err := New(path).Sign([]byte("m")); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(seen, ErrNoKey) {
+		t.Errorf("a key half written was seen as %v, want ErrNoKey", seen)
+	}
+}
+
+// A key that fails to be written leaves nothing behind, and the next use makes one.
+func TestAttackFailedWriteLeavesNoKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "yugao", FileName)
+	orig := writeKey
+	t.Cleanup(func() { writeKey = orig })
+	writeKey = func(f *os.File, key []byte) error {
+		f.Write(key[:1])
+		return errors.New("disk full")
+	}
+	if _, err := New(path).Sign([]byte("m")); err == nil {
+		t.Fatal("signed with a key that was not written")
+	}
+	if left, _ := os.ReadDir(filepath.Dir(path)); len(left) != 0 {
+		t.Errorf("left in the key's folder: %v", left)
+	}
+	writeKey = orig
+	if _, err := New(path).Sign([]byte("m")); err != nil {
+		t.Errorf("the next use made no key: %v", err)
 	}
 }
 

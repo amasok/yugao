@@ -28,6 +28,9 @@ import (
 type Store struct {
 	db   *sql.DB
 	path string // the database file
+	// guard: every write transaction first checks the schema has no views or triggers
+	// (a store opened by OpenExisting, which a sandbox can write: existing.go).
+	guard bool
 
 	dvMu   sync.Mutex
 	dvConn *sql.Conn // the connection DataVersion reads on (data_version is per connection)
@@ -166,15 +169,21 @@ const BackupDir = "backups"
 // put a link in place of backups/ at any moment: the copy is made in a private folder
 // outside the repository, and written into backups/ through the folder opened once (and
 // found to be the folder, not a link), never by its path again.
-func (s *Store) backup(ctx context.Context, version int) (err error) {
+func (s *Store) backup(ctx context.Context, version int) error {
+	_, err := s.backupNamed(ctx, version)
+	return err
+}
+
+// backupNamed is backup, giving the name of the copy in backups/.
+func (s *Store) backupNamed(ctx context.Context, version int) (_ string, err error) {
 	defer func() {
 		if err != nil {
-			err = fmt.Errorf("the copy before migrating: %w", err)
+			err = fmt.Errorf("%w: %w", ErrBackup, err)
 		}
 	}()
 	dir, err := openBackupDir(filepath.Dir(s.path))
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer dir.Close()
 	if backupHook != nil {
@@ -183,27 +192,27 @@ func (s *Store) backup(ctx context.Context, version int) (err error) {
 
 	tmp, err := os.MkdirTemp("", "yugao-backup-*")
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer os.RemoveAll(tmp)
 	copyPath := filepath.Join(tmp, "copy.db")
 	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", copyPath); err != nil {
-		return err
+		return "", err
 	}
 	src, err := os.Open(copyPath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer src.Close()
 
 	var rnd [6]byte
 	if _, err := rand.Read(rnd[:]); err != nil {
-		return err
+		return "", err
 	}
 	name := fmt.Sprintf("yugao-v%d-%s-%s.db", version, time.Now().UTC().Format("20060102T150405Z"), hex.EncodeToString(rnd[:]))
 	dst, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return err
+		return "", err
 	}
 	_, err = io.Copy(dst, src)
 	if err == nil {
@@ -214,9 +223,9 @@ func (s *Store) backup(ctx context.Context, version int) (err error) {
 	}
 	if err != nil {
 		dir.Remove(name)
-		return err
+		return "", err
 	}
-	return nil
+	return name, nil
 }
 
 // backupHook, when set (by a test), runs after backups/ is opened and before the copy.

@@ -74,7 +74,7 @@ func TestGraphChecks(t *testing.T) {
 		imports: map[string]map[string]bool{
 			"internal/new":      {},
 			"internal/settings": {modulePath + "/internal/xdg": true},
-			"internal/store":    {"strings": true},
+			"internal/store":    {"strings": true, "golang.org/x/sys/unix": true},
 		},
 		deps: map[string]map[string]bool{
 			"internal/settings": {"github.com/x/y": true, "strings": true},

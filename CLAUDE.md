@@ -2,7 +2,7 @@
 
 GitHub の PR レビューを、エージェント (Claude Code など) とユーザーがまず「ローカルで」行い、ユーザーが承認したものだけを GitHub に反映する Go 製ツール。TUI (Bubble Tea v2)・CLI (cobra)・MCP サーバー (stdio) の 3 つの入り口を持つ予定。兄弟のリポジトリ asagao (Asana をローカルにキャッシュするツール) の開発スタイルにならう。
 
-機能の設計は `openspec/` と `docs/design/` にある。今あるのは土台と第 1 段階 (自分のエージェントの実装をローカルでレビューし、承認して PR を出す。`openspec/changes/archive/2026-12-04-local-self-review/`) と第 2 段階 (受けたレビューに対応して merge する。`openspec/changes/archive/2026-12-04-review-response/`)。今の振る舞いの基準は `openspec/specs/`。
+機能の設計は `openspec/` と `docs/design/` にある。今あるのは土台と第 1 段階 (自分のエージェントの実装をローカルでレビューし、承認して PR を出す。`openspec/changes/archive/2026-12-04-local-self-review/`) と第 2 段階 (受けたレビューに対応して merge する。`openspec/changes/archive/2026-12-04-review-response/`) と横断の画面 (#15。フォルダの下の登録したリポジトリを 1 つの一覧に出す。`openspec/changes/archive/2026-12-05-cross-repo-view/`)。今の振る舞いの基準は `openspec/specs/`。
 
 ## パッケージ
 
@@ -14,9 +14,10 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/app` | ユースケース (`Review`・PR を出す `Publish`) と読み取り (`Query`)。store・git・時計はここで定義したポート (ADR 0005) |
 | `internal/readmodel` | CLI の `--json` (と、のちの MCP・TUI) が出す型。文字列はすべて termsafe を通す (コードとパスは `termsafe.Visible`) |
 | `internal/cli` | エージェント向けの CLI (`review`・`thread`・`diff`)。書き手は常に `agent:cli` |
-| `internal/tui` | ユーザーの TUI (`yugao` / `yugao tui`、Bubble Tea v2)。一覧・概要・差分・スレッド・入力欄。書き手は常に `user:tui` で、書くのはユースケースを通してだけ。`data_version` を 1 秒ごとに見て、他のプロセスの書き込みを出す。`$EDITOR` は `cmd/yugao` が `tea.ExecProcess` で動かす (入り口は `os/exec` を使わない) |
+| `internal/tui` | ユーザーの TUI (`yugao` / `yugao tui`、Bubble Tea v2)。一覧・概要・差分・スレッド・入力欄。書き手は常に `user:tui` で、書くのはユースケースを通してだけ。`data_version` を 1 秒ごとに見て、他のプロセスの書き込みを出す。`$EDITOR` は `cmd/yugao` が `tea.ExecProcess` で動かす (入り口は `os/exec` を使わない)。リポジトリでないフォルダでは横断の画面 (`cross*.go`、`app.Cross`) を開き、行からリポジトリの画面に入る・`esc` で戻る |
 | `internal/mcpserver` | `yugao mcp` (stdio の MCP サーバー、go-sdk)。道具 12 個、書き手は `agent:mcp:<クライアントの名前>`。結果は readmodel の型を termsafe の JSON で 512 KiB まで、`get_diff` は 256 KiB ずつ `cursor` で。書き込みは 1 時間に 600 回まで |
 | `internal/ghsync` | `app.Publish` のポート `Remote` の実装。viewer・リポジトリの問い合わせ、push (`gitrepo`)、PR の作成と照合 (`github`)、GitHub の時計。adapter で `github` と `gitrepo` を import してよいのはここだけ |
+| `internal/workspace` | 横断の画面の登録 (`$XDG_CONFIG_HOME/yugao/folders.toml` の読み書きとロック) と、フォルダの直下のリポジトリの探し方 (`Lstat` と `.git/config` の読みだけ。git を動かさない)。import してよいのは `internal/wire` だけ (ADR 0111) |
 | `internal/approvalkey` | 承認に署名する鍵 (`$XDG_CONFIG_HOME/yugao/approval.key`、0600、リポジトリの外)。sbx の sandbox は `.git` を書けるので、DB に書き足された承認を送らないため (ADR 0100 の 7、design.md 7.5) |
 | `internal/wire` | gitrepo・store・ghsync・approvalkey・時計からユースケースを組み立てる |
 | `internal/store` | ローカルの SQLite。置き場所はリポジトリごとの `<git の共通ディレクトリ>/yugao/yugao.db` で、開く前に種類・持ち主・権限を確かめる (`location.go`、ADR 0106)。マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`)。移行の前に `backups/` へ写しを作る。送り出しのロック (`send.lock`) |

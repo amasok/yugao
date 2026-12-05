@@ -302,6 +302,14 @@ func statusLetter(s string) string {
 // or the question, and the keys.
 func (m *Model) frame(header string, body []string, keys string) string {
 	w, h := max(m.width, 20), max(m.height, 6)
+	if c := m.opt.Crumb; c != "" {
+		// The crumb takes the room of the spaces between the heading's two sides.
+		cw := ansi.StringWidth(c) + 1
+		if i := strings.Index(header, strings.Repeat(" ", cw+1)); i >= 0 {
+			header = header[:i] + header[i+cw:]
+		}
+		header = c + " " + header
+	}
 	var top []string
 	top = append(top, stHeader.Render(cut(header, w)), rule("", w))
 	if m.banner != "" {

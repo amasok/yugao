@@ -110,13 +110,23 @@ func runNoFetch(ctx context.Context, dir string, limit int, args ...string) ([]b
 	return runEnv(ctx, dir, limit, true, args...)
 }
 
+// runC is run with git's messages in English (LC_ALL=C), for a caller that tells its
+// failures apart by their text (Locate).
+func runC(ctx context.Context, dir string, limit int, args ...string) ([]byte, error) {
+	return runWith(ctx, dir, limit, append(env(false), "LC_ALL=C", "LANGUAGE="), args...)
+}
+
 func runEnv(ctx context.Context, dir string, limit int, noFetch bool, args ...string) ([]byte, error) {
+	return runWith(ctx, dir, limit, env(noFetch), args...)
+}
+
+func runWith(ctx context.Context, dir string, limit int, environ []string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	full := append(append([]string{}, safetyArgs...), args...)
 	c := exec.CommandContext(ctx, "git", full...)
 	c.Dir = dir
-	c.Env = env(noFetch)
+	c.Env = environ
 	c.WaitDelay = 5 * time.Second // a child that keeps the output open does not outlast the timeout
 	stdout := &limitedBuffer{max: limit}
 	stderr := &limitedBuffer{max: 64 << 10}

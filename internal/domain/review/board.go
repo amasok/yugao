@@ -1,0 +1,58 @@
+package review
+
+import "time"
+
+// CrossChange is one change as the cross-repo view reads it from a store opened only to
+// read (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.2). Its values are as the store
+// holds them (a sandbox may have written any of them): they are checked when shown
+// (readmodel.CrossRowOf), never trusted.
+type CrossChange struct {
+	ID, Head, Base, Title string
+	Turn, State           string
+	Round, PRNumber       int64
+	UpdatedAt             time.Time
+	Unresolved            int64 // the local threads open or addressed
+	Awaiting              int64 // GitHub's threads waiting for an answer (not held from the agent)
+	// The latest approval: its kind and how many of its operations are in each state.
+	ApprovalKind                   string
+	OpsPending, OpsHeld, OpsFailed int64
+	// The pull request as last synced ("" before the first sync).
+	PRState, ReviewDecision, Checks string
+	SyncedAt                        time.Time
+	HandedOffAt                     time.Time // the open round's
+}
+
+// CrossSummary is what the cross-repo view reads of one store: at most MaxCrossChanges
+// live changes, the newest first, and how many more there are.
+type CrossSummary struct {
+	Changes []CrossChange
+	More    int64
+}
+
+// MaxCrossChanges is how many changes of one store the cross-repo view reads.
+const MaxCrossChanges = 50
+
+// The groups of the list of changes (the repository's list and the cross-repo view share
+// them: openspec/changes/archive/2026-12-05-cross-repo-view design.md 7 章).
+const (
+	GroupUser     = 0 // the user's turn (a published change waiting for its review too)
+	GroupAgent    = 1 // the agent's turn
+	GroupPRClosed = 2 // published, its pull request closed or merged on GitHub
+	GroupClosed   = 3 // closed (merged ones too), or a state yugao does not know
+)
+
+// BoardGroup is the group of a change in state with turn whose pull request was last
+// read as prState ("" before the first sync). A published change whose pull request is
+// open is in its turn's group (openspec/changes/archive/2026-12-04-review-response design.md 5.1).
+func BoardGroup(state, turn, prState string) int {
+	live := state == string(StateOpen) || state == string(StatePublished)
+	switch {
+	case state == string(StatePublished) && (prState == PRClosed || prState == PRMerged):
+		return GroupPRClosed
+	case live && turn == string(TurnUser):
+		return GroupUser
+	case live:
+		return GroupAgent
+	}
+	return GroupClosed
+}

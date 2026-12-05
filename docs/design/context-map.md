@@ -15,7 +15,7 @@ yugao を、言葉と決まりがまとまる単位 (境界づけられたコン
 | **git 連携** (腐敗防止層) | git CLI の呼び出し、差分の解析、コミットと trailer の読み取り、ref の取得、fast-forward の push | `internal/gitrepo` | 1 |
 | **GitHub 連携** (腐敗防止層) | GraphQL のクエリと mutation、トークン (`gh` から借りる)、上限、エラーの見分け、GitHub の JSON の型 | `internal/github` (型は `internal/github/model`) | 1 |
 | **PR の同期** | PR・レビュー・スレッドの取り込み、GitHub のスレッドとローカルのスレッドの対応、取り込みの頻度 | `internal/ghsync` | 2 |
-| **ローカルの保存** | リポジトリごとの SQLite (`<git の共通ディレクトリ>/yugao/`、ADR 0106)、置き場所の確かめ (権限・シンボリックリンク)、開き方・移行・排他、読み取りモデルへの写し | `internal/store` (表示用の型は `internal/readmodel`) | 1 |
+| **ローカルの保存** | リポジトリごとの SQLite (`<git の共通ディレクトリ>/yugao/`、ADR 0106)、置き場所の確かめ (権限・シンボリックリンク)、開き方・移行・排他、読み取りモデルへの写し。横断の画面のための、読むだけで開く口 (`OpenReadOnly`) と、既にある store を作らず移さずに開く口 (`OpenExisting`)、見せた版からだけ移す口 (`OpenMigrateFrom`) (ADR 0111) | `internal/store` (表示用の型は `internal/readmodel`)、登録と直下の探し方は `internal/workspace` | 1 |
 | **エージェント向け** | MCP の道具、CLI の JSON、待ち受け、信用できない内容の示し方 | `internal/mcpserver`, `internal/cli` | 1 |
 | **表示** (入り口) | TUI の画面とキー、差分の描き方、Markdown の整形とプレビュー、利用者への知らせ方 | `internal/tui` (入り口の共通: 日本語の表示名は `internal/ui/format`、Markdown は `internal/mdrender`) | 1 |
 | 組み立て | store・gitrepo・github のクライアントを作って入り口に渡す | `internal/wire` | 1 |

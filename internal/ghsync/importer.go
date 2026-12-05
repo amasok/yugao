@@ -26,6 +26,7 @@ type Importer struct {
 	cached *github.Client
 	date   time.Time
 	at     time.Time
+	viewer string // the token's login, once asked (OthersPRs)
 }
 
 // ImporterOption changes an Importer.
@@ -65,7 +66,7 @@ func (i *Importer) gh(ctx context.Context) (*github.Client, error) {
 func (i *Importer) failed(err error) error {
 	if errors.Is(err, github.ErrUnauthorized) {
 		i.mu.Lock()
-		i.cached = nil
+		i.cached, i.viewer = nil, ""
 		i.mu.Unlock()
 	}
 	var rl *github.RateLimitedError

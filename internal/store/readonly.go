@@ -1,0 +1,245 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+// ReadOnly is a store opened only to read, for the cross-repo view
+// (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.1). It has no function that writes.
+type ReadOnly struct {
+	db   *sql.DB
+	conn *sql.Conn // the one connection, its length limit lowered
+	path string
+}
+
+// The bounds of a reading of the cross-repo view (design.md 5.1, 5.2).
+const (
+	CrossTimeout   = 2 * time.Second
+	maxValueLength = 1 << 20 // SQLITE_LIMIT_LENGTH of the connection
+	maxCrossText   = 256     // characters of a branch or a title read
+)
+
+// OpenReadOnly opens the store of the repository whose git folder is common (a plain
+// clone's .git) only to read: it makes nothing, migrates nothing, mends no permission and
+// takes no copy (design.md 5.1). The checks before and after opening are OpenExisting's;
+// the connection is read-only (mode=ro, query_only) with the schema not trusted, and
+// reads no value longer than 1 MiB. Its version is checked by CrossSummary, in the
+// transaction it reads in. SQLite may make -shm (and -wal) in the existing .git/yugao, as
+// for any reader of a store in WAL mode.
+func OpenReadOnly(ctx context.Context, common string) (*ReadOnly, error) {
+	p, err := checkExisting(common)
+	if err != nil {
+		return nil, err
+	}
+	db := openChecked(p, "mode=ro", "_pragma=query_only(1)", "_pragma=trusted_schema(0)", "_pragma=busy_timeout(500)")
+	db.SetMaxOpenConns(1)
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		db.Close()
+		return nil, openErr(err)
+	}
+	// No longer values, and no other database attached (ATTACH would make its file).
+	for _, l := range []struct{ id, v int }{{sqlite3.SQLITE_LIMIT_LENGTH, maxValueLength}, {sqlite3.SQLITE_LIMIT_ATTACHED, 0}} {
+		if _, err := sqlite.Limit(conn, l.id, l.v); err != nil {
+			conn.Close()
+			db.Close()
+			return nil, err
+		}
+	}
+	return &ReadOnly{db: db, conn: conn, path: p.path}, nil
+}
+
+// Close closes the store.
+func (r *ReadOnly) Close() error {
+	r.conn.Close()
+	return r.db.Close()
+}
+
+// Version is the store's version (PRAGMA user_version).
+func (r *ReadOnly) Version(ctx context.Context) (int, error) {
+	var v int
+	err := r.conn.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v)
+	return v, openErr(err)
+}
+
+// crossColumns are the tables and columns CrossSummary reads.
+var crossColumns = map[string][]string{
+	"changes":      {"id", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at"},
+	"threads":      {"change_id", "origin", "state", "gh_awaiting", "hold"},
+	"outbox":       {"change_id", "approval_id", "approval_kind", "state", "created_at"},
+	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at"},
+	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
+}
+
+// CrossSummary reads what the cross-repo view shows of the store (design.md 5.2), in one
+// read transaction of at most CrossTimeout: first that the store is of this build's
+// version (else a *VersionError: an older store is not migrated here) with no views or
+// triggers and the tables and columns it reads (else ErrShape), then the live changes,
+// the newest first, at most review.MaxCrossChanges of them with their counts, and how
+// many more there are. Texts are cut in the SQL; nothing else is read (no bodies, no
+// comments, no URLs).
+func (r *ReadOnly) CrossSummary(ctx context.Context) (review.CrossSummary, error) {
+	ctx, cancel := context.WithTimeout(ctx, CrossTimeout)
+	defer cancel()
+	out, err := r.crossSummary(ctx)
+	if err != nil && ctx.Err() != nil {
+		return review.CrossSummary{}, ErrTimeout
+	}
+	var ve *VersionError
+	if err != nil && !errors.As(err, &ve) && !errors.Is(err, ErrShape) {
+		err = openErr(err)
+	}
+	return out, err
+}
+
+func (r *ReadOnly) crossSummary(ctx context.Context) (review.CrossSummary, error) {
+	var out review.CrossSummary
+	tx, err := r.conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return out, err
+	}
+	defer tx.Rollback()
+	var v int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
+		return out, err
+	}
+	if err := noViewsOrTriggers(ctx, tx); err != nil {
+		return out, err
+	}
+	if v != len(migrations) {
+		// An older store lacks the columns read below: only its version is said.
+		return out, &VersionError{Have: v, Want: len(migrations)}
+	}
+	for table, cols := range crossColumns {
+		if err := hasColumns(ctx, tx, table, cols); err != nil {
+			return out, err
+		}
+	}
+
+	rows, err := tx.QueryContext(ctx, `SELECT `+txt("id", "64")+`, `+txt("head_branch", "?1")+`, `+txt("base_branch", "?1")+`,
+  `+txt("title", "?1")+`, `+txt("turn", "16")+`, CASE WHEN typeof(round) = 'integer' THEN round ELSE -1 END, `+txt("state", "16")+`,
+  CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`
+FROM changes WHERE state IN ('open', 'published') ORDER BY updated_at DESC LIMIT ?2`, maxCrossText, review.MaxCrossChanges+1)
+	if err != nil {
+		return out, err
+	}
+	for rows.Next() {
+		var c review.CrossChange
+		var updated string
+		if err := rows.Scan(&c.ID, &c.Head, &c.Base, &c.Title, &c.Turn, &c.Round, &c.State, &c.PRNumber, &updated); err != nil {
+			rows.Close()
+			return out, err
+		}
+		c.UpdatedAt = parseTime(updated)
+		out.Changes = append(out.Changes, c)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return out, err
+	}
+	rows.Close()
+	if len(out.Changes) > review.MaxCrossChanges {
+		out.Changes = out.Changes[:review.MaxCrossChanges]
+		var n int64
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM changes WHERE state IN ('open', 'published')`).Scan(&n); err != nil {
+			return out, err
+		}
+		out.More = max(n-review.MaxCrossChanges, 0)
+	}
+	for i := range out.Changes {
+		if err := crossCounts(ctx, tx, &out.Changes[i]); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// txt is the SQL of column col as text cut to n characters ("" when NULL): no long value
+// is read whole, and no blob passes as text past the driver's termsafe.
+func txt(col, n string) string { return "ifnull(substr(CAST(" + col + " AS TEXT), 1, " + n + "), '')" }
+
+// hasColumns is ErrShape unless table is a plain table with cols.
+func hasColumns(ctx context.Context, tx *sql.Tx, table string, cols []string) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = ? AND sql LIKE 'CREATE TABLE%'`,
+		table).Scan(&n); err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrShape
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT name FROM pragma_table_info(?)`, table)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	have := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return err
+		}
+		have[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, c := range cols {
+		if !have[c] {
+			return ErrShape
+		}
+	}
+	return nil
+}
+
+// crossCounts reads the counts of change c (design.md 5.2 の 2).
+func crossCounts(ctx context.Context, tx *sql.Tx, c *review.CrossChange) error {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM threads WHERE change_id = ? AND origin = 'local' AND state IN ('open', 'addressed')`,
+		c.ID).Scan(&c.Unresolved); err != nil {
+		return err
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM threads t JOIN changes c ON c.id = t.change_id
+WHERE t.change_id = ? AND c.state = 'published' AND t.gh_awaiting = 1 AND t.hold <> 'hold'`, c.ID).Scan(&c.Awaiting); err != nil {
+		return err
+	}
+	err := tx.QueryRowContext(ctx, `SELECT `+txt("o.approval_kind", "32")+`,
+  (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state IN ('pending', 'sending')),
+  (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state = 'held'),
+  (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state = 'failed')
+FROM outbox o WHERE o.change_id = ? ORDER BY o.created_at DESC, o.approval_id DESC LIMIT 1`, c.ID).
+		Scan(&c.ApprovalKind, &c.OpsPending, &c.OpsHeld, &c.OpsFailed)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	var synced sql.NullString
+	var decision, checks sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT `+txt("state", "16")+`, substr(CAST(review_decision AS TEXT), 1, 32),
+  CASE WHEN json_valid(checks) THEN substr(CAST(json_extract(checks, '$.state') AS TEXT), 1, 32) END,
+  substr(CAST(synced_at AS TEXT), 1, 64)
+FROM pr_snapshots WHERE change_id = ?`, c.ID).Scan(&c.PRState, &decision, &checks, &synced)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	c.ReviewDecision, c.Checks = decision.String, checks.String
+	if synced.Valid {
+		c.SyncedAt = parseTime(synced.String)
+	}
+	var handed sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT substr(CAST(handed_off_at AS TEXT), 1, 64) FROM rounds
+WHERE change_id = ? AND closed_by IS NULL ORDER BY number DESC LIMIT 1`, c.ID).Scan(&handed)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if handed.Valid {
+		c.HandedOffAt = parseTime(handed.String)
+	}
+	return nil
+}

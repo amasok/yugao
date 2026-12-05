@@ -28,6 +28,10 @@ openspec の変更: `review-response` (`openspec/changes/archive/2026-12-04-revi
 | 2-3 送る | 承認した返信をまとめて送る: fast-forward の push → 返信 (印つき、修正コミットへのリンク) → (選べば) スレッドの解決 → (選べば) レビューの再依頼。送れたか分からない返信の照合 |
 | 2-4 merge | approve されて CI が通った PR を、TUI で merge する。merge の方法を選び、`expectedHeadOid` で見た head のときだけ merge する。merge したら変更を閉じる |
 
+## 段階のあいだ: 横断の画面 (#15)
+
+リポジトリでないフォルダ (org のフォルダ) で開くと、登録したリポジトリの変更を 1 つの一覧に出す。一覧は読むだけで作り、書くのは自分の PR の取り込みと、利用者が確かめた版の古い store の移行だけ。ほかの人の開いている PR を、依頼のされ方で分けて出す (表示だけ。レビューは第 3 段階)。もとは「段階をまたいで後回しにしたもの」にあった (store がリポジトリごと。ADR 0106)。設計は `openspec/changes/archive/2026-12-05-cross-repo-view/`、判断は [ADR 0111](adr/0111-cross-repo-view.md)。
+
 ## 第 3 段階: 他者の PR をレビューする (流れ 3)
 
 openspec の変更は、第 3 段階に入るときに書く (仮の名前 `review-others`)。
@@ -44,5 +48,4 @@ openspec の変更は、第 3 段階に入るときに書く (仮の名前 `revi
 - force push (ADR 0102 の 4 で形だけを決めた)
 - PR を出す前の autosquash の整理 (ADR 0102 の 5)
 - 人が CLI でユーザーとして書くこと (ADR 0101 の 2)
-- リポジトリを横断する一覧 (store がリポジトリごと。ADR 0106)
 - Web UI (別リポジトリ)
