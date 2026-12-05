@@ -24,14 +24,15 @@ store に触る前に、TUI と同じ `wire.Locate` で起動したフォルダ�
 
 - `repo` のとき、リポジトリの名前は共通ディレクトリの親フォルダの名前 (`termsafe.Visible` を通す)。store は git の共通ディレクトリの `yugao/yugao.db`。
 - `folder` のとき、登録の読み方は #15 の design 3.2 と同じ (`workspace.Folder.Load`)。登録がなければ `repos` は空で、`note` に「このフォルダには、まだ登録したリポジトリがありません」を入れ、終了コード 0。登録を使えないとき (`Refused`) は、そのわけを `note` に入れ、`repos` は空で終了コード 0。
-- 直下のリポジトリを探すこと (`Scan`) はしない。登録したものだけを読む。
+- 行き先を決める `wire.Locate` (リポジトリの下のフォルダで直下を見る) のほかに、直下のリポジトリを探すこと (`Scan`) はしない。登録したものだけを読む。
 
 ## 3. 読み方 (何も書かない)
 
 リポジトリごとに、#15 の design 5.1・5.2 の読み方をそのまま使う (`store.OpenReadOnly` と `ReadOnly.CrossSummary`)。`wire` の `peeker` (今は横断の画面だけが使う) を、`repo` のときは 1 つの共通ディレクトリについて動かせるように分ける。
 
-- 作らない・移さない・直さない。store がなければ `status: "nodata"` (`.git/yugao` を作らない)。版が違えば `older` / `newer` (移さない)。確かめに通らなければ `unreadable` とわけ。1 つのリポジトリが読めなくても、ほかは続けて読む。
+- 作らない・移さない・直さない。フォルダがなければ `missing`、store がなければ `status: "nodata"` (`.git/yugao` を作らない)。版が違えば `older` / `newer` (移さない)。確かめに通らなければ `unreadable` とわけ。1 つのリポジトリが読めなくても、ほかは続けて読む。
 - 1 つの store は 2 秒で打ち切る (#15 の design 5.2)。`folder` のときは横断の画面と同じく 4 つまで同時に読む (`app.CrossPeekers`)。全体で 30 秒を超えたら、読めていないリポジトリを `unreadable` (「時間切れ」) にして出す。
+- `reason` の文は status 用に決める (横断の画面の「enter で移して開けます」は出さない)。`older` は「版が違います (古い yugao のデータ)。yugao で開くと移せます」、`newer` は「版が違います (新しい yugao のデータ)」。
 - 読み直し・前の読みの保持 (`stale`) はしない。1 回動いて終わるので、読めなければその回は `unreadable`。
 - GitHub に問い合わせない。PR の様子は、最後に取り込んだときの値 (`pr_snapshots`) だけ。
 - 承認の鍵・登録の鍵 (`approvalkey`) を読まない。git は `repo` のときの `wire.Locate` (`rev-parse`) のほかに動かさない。
@@ -82,9 +83,12 @@ store に触る前に、TUI と同じ `wire.Locate` で起動したフォルダ�
 
 - `repos[]` は `readmodel.CrossRepo`、`rows[]` は `readmodel.CrossRow` をそのまま使う (キーも値の集合も横断の画面と同じ)。`stale` は出さない (3 章)。値の決まりは #15 の design 5.2 のとおり: 文字列は termsafe と `termsafe.Visible` を通して 256 文字まで、数は 0〜9,999 (超えたら 10,000)、決まった集合の値でなければ `"?"`。
 - 新しく作る型は外側の `readmodel.Status` (`schema_version`・`mode`・`read_at`・`note`・`totals`・`repos`) と `readmodel.StatusTotals` だけ。
-- `totals` は、読めたリポジトリの `rows` を印 (`mark`) ごとに数えたもの。`needs_you` は「あなたが TUI で開いて承認・承認し直す・確かめる必要がある」数で、`user`・`held`・`failed` の和 (Issue の「承認待ちの件数」)。`awaiting` は `rows` の `awaiting` の和。`more` は 50 件を超えて行にしなかった変更の数の和 (印ごとには数えない)。`repos_unread` は `status` が `ok` でないリポジトリの数。
+- `status` の値の集合は `ok`・`missing`・`nodata`・`unreadable`・`older`・`newer`。
+- `totals` は、読めたリポジトリの `rows` を印 (`mark`) ごとに数えたもの。`changes` は `rows` の数の和で、`more` を含まない。`needs_you` は「あなたが TUI で開いて承認・承認し直す・確かめる必要がある」数で、`user`・`held`・`failed` の和 (Issue の「承認待ちの件数」)。`awaiting` は `rows` の `awaiting` の和。`more` は 50 件を超えて行にしなかった変更の数の和 (印ごとには数えない)。`repos_unread` は `status` が `ok` でないリポジトリの数。
+- 終了コード: JSON (または文) を出せたら 0。`repo` で store が読めなかった (`unreadable` など) ときも 0 で、`repos[0].status` で分かる。1 は 2 章の git の失敗と、出力を作れなかったときだけ。
 - 時刻は RFC 3339 (UTC)。`omitempty` / `omitzero` の付いたキーは、値がないときに出ない (今の型のまま)。
 - **約束**: `schema_version` が同じあいだは、この章のキーを消さない・名前を変えない・意味と値の集合を変えない。足すことはある (外の画面は知らないキーを無視する)。消す・変えるときは `schema_version` を上げる。キーの一覧は `docs/cli.md` に書く。
+- **約束を Go のテストで固定する**: `repos[]`・`rows[]` は横断の画面と同じ型なので、TUI の都合で型を変えると約束が破れうる。`internal/readmodel` に、`status` の出力のキーの集合 (入れ子を含む) と、`mode`・`status`・`turn`・`state`・`mark`・`approval`・`pr_state`・`review_decision`・`checks` の値の集合を表で固定したテストを置き、`CrossRepo`・`CrossRow` を変えたら落ちるようにする (落ちたら、約束を守るか `schema_version` を上げるかを決める)。
 - PR の URL・変更の説明・コメントの本文・差分は出さない (#15 の design 5.2 の 3 と同じ。store の中の URL は sandbox から書き換えられるので、外の画面が開く URL を作らない)。
 
 ### 4.1 大きさ
@@ -109,7 +113,7 @@ web   版が違います (古い yugao のデータ)。yugao で開くと移せ�
 
 - `internal/readmodel`: `Status`・`StatusTotals` と、`[]CrossRepo` から `totals` を作る関数。
 - `internal/app`: `Status` (ユースケース、読むだけ)。ポートは #15 の `Folders` の `Load` と `Peeker`。`repo` のときは登録の代わりに 1 つの名前を渡す。
-- `internal/wire`: `OpenStatus(ctx, dir)`。`Locate` で分け、`repo` は共通ディレクトリの `peeker`、`folder` は `workspace.Folder` と `peeker`。GitHub の client・`approvalkey`・`ghsync` を作らない。
+- `internal/wire`: `OpenStatus(ctx, dir)`。`Locate` で分け (`wire.Place` は共通ディレクトリを持たないので、`repo` のときは `gitrepo.Locate` の `Common` を使う)、`repo` は共通ディレクトリの `peeker`、`folder` は `workspace.Folder` と `peeker`。GitHub の client・`approvalkey`・`ghsync` を作らない。
 - `internal/cli`: `StatusCommand(open StatusOpener)`。`cmd/yugao` がルートに足す。
 - archtest: `wire.OpenStatus` は `internal/store` の書く口 (`Open`・`OpenInRepo`・`OpenExisting`) と `internal/github`・`ghsync`・`approvalkey` を使わない。`internal/cli` は今までどおり `internal/store` を import しない。
 
@@ -126,8 +130,9 @@ web   版が違います (古い yugao のデータ)。yugao で開くと移せ�
 - `repo`: store のないリポジトリで動かしても `.git/yugao` ができない。版の古い store を移さない (`user_version` が変わらない、`backups/` ができない)。`--json` の出力が 4 章のキーを持ち、`schema_version` が 1。
 - `folder`: 登録した 3 つ (ok・nodata・older) を読み、1 つが読めなくても残りを出す。登録のないフォルダで `repos` が空で終了コード 0。
 - 中身を信用しない: 題に制御文字・向きを変える文字、`turn` に知らない値、数に負と巨大な値を入れた store で、出力が洗われる (`?`・0・10,000)。`yugao.db` をシンボリックリンクにした store を読まない。
-- 何も書かない: 動かす前後で、各リポジトリの `.git` の下のファイルの一覧と中身 (`-shm` を除く) と `folders.toml` が変わらない。偽の GitHub に何も届かない。
-- `totals` の数え方 (`needs_you` が `user`・`held`・`failed` の和)。
+- 何も書かない: 動かす前後で、各リポジトリの `.git` の下のファイルの一覧と中身 (SQLite が既にある `.git/yugao` の中に作ることのある `-shm`・`-wal` を除く) と `folders.toml` が変わらない。偽の GitHub に何も届かない。
+- `totals` の数え方 (`needs_you` が `user`・`held`・`failed` の和、`changes` が `more` を含まない)。
+- 約束の固定: 4 章のキーの集合と値の集合の表のテスト。
 - 書き手を持たない: `status` の組み立てに `actor` の値が渡らない (archtest か、型で)。
 
 ## 9. 決めること

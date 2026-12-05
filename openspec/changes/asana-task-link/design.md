@@ -27,12 +27,13 @@ yugao は `task` だけを使う。`project`・`section` は形を確かめる�
 
 | 順 | 確かめること | 当たったときの画面の行 |
 |---|---|---|
+| 0 | 2 章の 1 の `BranchWorktree` がエラー (head が rebase・bisect の途中、2 つ以上の worktree に開いている、`<common>/worktrees/*` に普通のファイルでないもの、worktree の場所の確かめに通らない) | 「head の worktree を確かめられません」(URL を作らない。確認の画面を開くことと承認は止めない。`Prepare` と `Approve` で同じ扱い) |
 | 1 | `Lstat(<W>/.asana.json)` がない | 行を出さない |
 | 2 | シンボリックリンクでない・普通のファイル・持ち主が今の利用者・64 KiB 以下 | 「.asana.json を読めません: <わけ> (シンボリックリンク・普通のファイルでない・持ち主が違う・大きすぎる)」 |
 | 3 | `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` で開き、`f.Stat()` が 2 と `os.SameFile` で同じ・普通のファイル。`LimitReader` で 64 KiB + 1 バイトまで読み、超えたら止める | 「.asana.json を読めません: 読む間に変わりました / 大きすぎる」 |
 | 4 | 正しい UTF-8 で、JSON のオブジェクト 1 つ (あとに空白のほか何もない)、キーは `project`・`section`・`task` だけ、値はどれも文字列 (`DisallowUnknownFields`) | 「.asana.json を読めません: 形が違います」 |
-| 5 | `task` がある | 行を出さない (タスクの指定がない。`project` だけのときなど) |
-| 6 | `task` が ASCII の数字だけで 1〜32 文字 | 「.asana.json を読めません: task が gid の形ではありません」 |
+| 5 | `task` の前後の空白を落として空でない (asagao と同じく、`""` は指定なし) | 行を出さない (タスクの指定がない。`project` だけのときなど) |
+| 6 | 空白を落とした `task` が ASCII の数字だけで 1〜32 文字 | 「.asana.json を読めません: task が gid の形ではありません」 |
 
 - 使うのは 6 を通った gid の数字だけ。URL は yugao が `https://app.asana.com/0/0/<gid>` と作る (8 章の 2)。ファイルの中の文字列を URL・本文・画面の文として使わない。わけの文は yugao の決まった文だけ (ファイルの中身を出さない)。
 - 読むのは確認の画面を開くたびの 1 回。Asana・ネットワークには出ない。
@@ -50,7 +51,7 @@ Asana: https://app.asana.com/0/0/1203455468597469
 
 - 説明が空なら `Asana: <URL>` の 1 行だけ。送るときは今までどおり、そのあとに yugao の印 (`<!-- yugao:op=… -->`) が付く (`outbox.WithMarker`)。印は末尾のままなので、送れたか分からないときの照合は変わらない。
 - 次のときは足さない (画面の行にわけを出す。`t` は効かない):
-  - 説明にもう `app.asana.com/` を含み、同じ gid を含む URL がある: 「本文にもう入っています」。
+  - 説明にもう同じタスクの URL がある: 「本文にもう入っています」。判定は asagao が本文からタスクを拾う形 (1 章の最後) で URL を切り出し、その task の gid がちょうど同じときだけ (`123` は `…/1234` に当たらない)。
   - 足すと本文が `review.MaxDescriptionBytes` (65,000 バイト) を超える: 「本文が長いので入れられません」。
 - `changes.body` は書き換えない。行を足すのは、確認の画面の値と、承認の payload の本文だけ。
 
@@ -58,10 +59,11 @@ Asana: https://app.asana.com/0/0/1203455468597469
 
 外したかどうかは `D` (draft) と同じ、利用者が確認の画面で選ぶ値として扱う。
 
-- 確認の画面の値 (`PublishPreview`) に `TaskLink` (URL か空) と、行のわけを足す。承認 (`Approve`) には、画面に出した `TaskLink` (外したときは空) を渡す。
+- 確認の画面の値 (`PublishPreview`) に `TaskLink` (URL か空) と、行のわけを足す。
+- `held`・`failed` から承認し直すとき (`again`) は、前の承認の選びを引き継ぐ (`Draft` と同じ): 前の承認の `TaskLink` が空で今は URL があれば、既定を「外した」(`☐`) にする。前の承認の URL と今の URL が違えば、既定は今の URL を入れた形にして、今と同じく `Changes` に「Asana のタスク」と出す。承認 (`Approve`) には、画面に出した `TaskLink` (外したときは空) を渡す。
 - `Approve` は、渡された `TaskLink` が空か、3 章の手順で今読み直した URL とちょうど同じことを確かめる。違えば (画面を開いたあとに `.asana.json` が変わった、など) `ErrChanged` で積まずに画面を出し直す (今の「承認は内容に結ぶ」と同じ)。URL の形 (`https://app.asana.com/0/0/` + 1〜32 桁の数字) も domain の関数でもう一度確かめる。
 - `outbox.Fingerprint` に `TaskLink` を足す。`Digest` は、`TaskLink` が空のときは今と同じ並びのまま (今までに積んだ承認の指紋が変わらないよう)、空でないときだけ末尾に足す。`Changes` は違いを「Asana のタスク」と言う。
-- `outbox.CreatePayload` に `task_link` (省略可) を足す。署名は payload ごとなので、あとから DB で書き足された `task_link` は署名が合わずに `held` になる (今の「承認に署名し、送る前に確かめる」のまま)。
+- `outbox.CreatePayload` に `task_link` を `json:"task_link,omitempty"` で足す。署名 (`SignedMessage`) は payload の JSON ごとなので、`omitempty` で、URL を入れない承認の payload とその署名が今と同じバイトになるようにする (前から積んである承認の指紋も署名も合う)。また、あとから DB で書き足された `task_link` は署名が合わずに `held` になる (今の「承認に署名し、送る前に確かめる」のまま)。
 - 送る直前の指紋の作り直しでは、`.asana.json` を読み直さない。`TaskLink` は承認した値 (`approved.TaskLink`) を使う (`Draft` と同じ)。送る本文は `WithMarker(WithTaskLink(c.Body, c.TaskLink), marker)`。
 
 ## 6. 画面
@@ -89,10 +91,10 @@ Asana: https://app.asana.com/0/0/1203455468597469
 
 ## 7. テスト
 
-- 読み方 (`internal/gitrepo`): 3 章の表の各行 (シンボリックリンク・FIFO・ディレクトリ・ほかの人の持ち物は Unix だけ・64 KiB + 1・壊れた JSON・知らないキー・JSON のあとの余計なもの・`task` が数字でない・33 桁・`task` なし・BOM・NUL)。どれでも確認の画面が開き、URL を作らない。FIFO で待ち続けない。
+- 読み方 (`internal/gitrepo`): 3 章の表の各行 (head が 2 つの worktree に開いている・rebase の途中、`task` が `""` と前後の空白つき、シンボリックリンク・FIFO・ディレクトリ・ほかの人の持ち物は Unix だけ・64 KiB + 1・壊れた JSON・知らないキー・JSON のあとの余計なもの・`task` が数字でない・33 桁・`task` なし・BOM・NUL)。どれでも確認の画面が開き、URL を作らない。FIFO で待ち続けない。
 - worktree: head が `.worktrees/<branch>` に開いているとき、そこの `.asana.json` を読み、TUI を開いた main の worktree の `.asana.json` は読まない。head がどこにも開いていなければ読まない。
-- 本文: 末尾の空白を落として 1 行足す。説明が空。同じ gid がもうある。65,000 バイトを超える。`changes.body` が変わらない。
-- 承認: `t` で外して承認すると偽の GitHub の `createPullRequest` の本文に URL がない。入れて承認すると本文の印の前に `Asana: <URL>` がある。確認の画面を開いたあとに `.asana.json` の gid を変えると `ErrChanged`。承認したあとに `.asana.json` を変えても送る本文は承認した URL のまま。payload の `task_link` を DB で書き換えると `held`。`TaskLink` が空の指紋が今と同じ値になる (前から積んである承認が `held` にならない)。
+- 本文: 末尾の空白を落として 1 行足す。説明が空。同じ gid がもうある (`…/1234` は `123` と別)。65,000 バイトを超える。`changes.body` が変わらない。
+- 承認: `t` で外して承認すると偽の GitHub の `createPullRequest` の本文に URL がない。入れて承認すると本文の印の前に `Asana: <URL>` がある。確認の画面を開いたあとに `.asana.json` の gid を変えると `ErrChanged`。承認したあとに `.asana.json` を変えても送る本文は承認した URL のまま。payload の `task_link` を DB で書き換えると `held`。`TaskLink` が空の指紋と payload の署名が今と同じ値になる (前から積んである承認が `held` にならない)。`t` で外して承認し、`held` になったあと承認し直すと、既定が外したままになる。
 - 送れたか分からない作成の照合が、URL を入れた本文でも末尾の印で合う。
 
 ## 8. 決めること

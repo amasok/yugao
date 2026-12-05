@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 状態を読むだけのコマンド
-yugao は `yugao status [--json]` を持ち、起動した場所のリポジトリ (リポジトリでないフォルダでは、横断の画面で登録したリポジトリ) の変更ごとの番・状態・送り出しの状態・未解決と返事がまだのスレッドの数と、全体の数を出す (MUST)。このコマンドは何も書かない: store を作らない・移さない・直さない、`folders.toml` を書かない、GitHub に問い合わせない、書き手を持たない。store は横断の画面と同じ読むだけの開き方で開き、store のないリポジトリは `nodata`、版の違う store は `older` / `newer` として出す。
+yugao は `yugao status [--json]` を持ち、起動した場所のリポジトリ (リポジトリでないフォルダでは、横断の画面で登録したリポジトリ) の変更ごとの番・状態・送り出しの状態・未解決と返事がまだのスレッドの数と、全体の数を出す (MUST)。このコマンドは何も書かない: store を作らない・移さない・直さない (SQLite が既にある `.git/yugao` の中に作る `-shm`・`-wal` のほか、ファイルを作らない・変えない)、`folders.toml` を書かない、GitHub に問い合わせない、書き手を持たない。store は横断の画面と同じ読むだけの開き方で開き、store のないリポジトリは `nodata`、版の違う store は `older` / `newer` として出す。
 根拠: 実装で書く (design.md 1〜3 章)
 
 #### Scenario: store のないリポジトリ
@@ -34,7 +34,7 @@ yugao は `yugao status [--json]` を持ち、起動した場所のリポジト�
 
 #### Scenario: 形の版
 - **WHEN** `yugao status --json` を動かす
-- **THEN** 出力の `schema_version` が 1 で、`docs/cli.md` に書いたキーがすべてある
+- **THEN** 出力の `schema_version` が 1 で、キーの集合 (入れ子を含む) と `status`・`turn`・`state`・`mark` などの値の集合が、テストで固定した表とちょうど同じ
 
 ### Requirement: 状態の出力でも store の中身を信用しない
 `yugao status` は、各 store の中身を sandbox から書き換えられたものとして扱い、横断の画面と同じ確かめ (開く前後の種類・持ち主・権限・すり替え・大きさ) を通ったものだけを読み、文字列を termsafe で洗って 256 文字で切り、数を 0〜9,999 (超えたら 10,000) に収め、決まった集合にない値を `"?"` にして出す (MUST)。PR の URL・説明・コメントの本文・差分は出さない。1 つのリポジトリが読めなくても、ほかのリポジトリは出す。

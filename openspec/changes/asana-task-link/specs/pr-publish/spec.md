@@ -16,6 +16,10 @@ TUI の確認の画面は、開くときに head のブランチを開いてい�
 - **WHEN** head のブランチがどの worktree にも開いておらず、TUI を開いた worktree に `.asana.json` がある
 - **THEN** 確認の画面に Asana の行は出ず、本文に URL は入らない
 
+#### Scenario: head の worktree を確かめられない
+- **WHEN** head のブランチが 2 つの worktree に開いている状態で、確認の画面を開く
+- **THEN** 確認の画面は開き、「head の worktree を確かめられません」と出て、本文に URL は入らず、承認はできる
+
 #### Scenario: もう入っている
 - **WHEN** 変更の説明に `https://app.asana.com/0/123/1203455468597469` がある
 - **THEN** 行は足されず、確認の画面に「本文にもう入っています」と出る
@@ -37,7 +41,7 @@ yugao は `.asana.json` を sandbox のエージェントが書けるファイ�
 - **THEN** 確認の画面は待たずに開き、「.asana.json を読めません」と出る
 
 ### Requirement: Asana のタスクの URL を承認に結ぶ
-yugao は、確認の画面で入れた (または外した) Asana のタスクの URL を承認の値として扱い、承認するときに `.asana.json` を読み直した値と違えば積まずに画面を出し直し、積むときは指紋と署名した payload に入れる (MUST)。送る直前は `.asana.json` を読み直さず、承認した値で本文を作る。URL を入れない承認の指紋は、この変更の前と同じ値にする。
+yugao は、確認の画面で入れた (または外した) Asana のタスクの URL を承認の値として扱い、承認するときに `.asana.json` を読み直した値と違えば積まずに画面を出し直し、積むときは指紋と署名した payload に入れる (MUST)。送る直前は `.asana.json` を読み直さず、承認した値で本文を作る。URL を入れない承認の指紋と payload の署名は、この変更の前と同じ値にする。承認し直すときは、前の承認で外したことを引き継ぐ。
 根拠: 実装で書く (design.md 5 章、ADR 0100)
 
 #### Scenario: 画面を開いたあとに gid が変わる
@@ -51,6 +55,10 @@ yugao は、確認の画面で入れた (または外した) Asana のタスク�
 #### Scenario: payload の URL を書き換える
 - **WHEN** 承認したあと、送る前に DB の payload の `task_link` を別の URL に書き換える
 - **THEN** 送らずに `held` になる
+
+#### Scenario: 外して承認し直す
+- **WHEN** `t` で外して承認した `create_pr` が `held` になり、承認し直す確認の画面を開く
+- **THEN** Asana の行は「外しました」のままで、本文に URL は入っていない
 
 #### Scenario: 前から積んである承認
 - **WHEN** この変更の前のビルドで承認して積んだ `create_pr` を、この変更のビルドで送る
