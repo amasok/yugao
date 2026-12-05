@@ -1,0 +1,84 @@
+package readmodel
+
+import "time"
+
+// The state of the changes and their operations, read only (`yugao status`, MCP
+// get_status; openspec/changes/status-json design.md 4 章). Its repositories and rows are
+// the cross-repo view's CrossRepo and CrossRow; the keys and the sets of values are a
+// promise to other screens for as long as StatusSchemaVersion stays (status_test.go fixes
+// them).
+
+// StatusSchemaVersion is the version of the promised shape.
+const StatusSchemaVersion = 1
+
+// The modes of a status: the repository it ran in, or the folder's registered ones.
+const (
+	StatusRepo   = "repo"
+	StatusFolder = "folder"
+)
+
+// Status is what `yugao status --json` and get_status give.
+type Status struct {
+	SchemaVersion int          `json:"schema_version"`
+	Mode          string       `json:"mode"`
+	ReadAt        time.Time    `json:"read_at"`
+	Note          string       `json:"note"`
+	Totals        StatusTotals `json:"totals"`
+	Repos         []CrossRepo  `json:"repos"`
+}
+
+// StatusTotals are the rows read counted by their marks.
+type StatusTotals struct {
+	Changes  int `json:"changes"`   // rows (not More)
+	NeedsYou int `json:"needs_you"` // user + held + failed: to open in the TUI
+	User     int `json:"user"`
+	Agent    int `json:"agent"`
+	Sending  int `json:"sending"`
+	Held     int `json:"held"`
+	Failed   int `json:"failed"`
+	PRClosed int `json:"pr_closed"`
+	Awaiting int `json:"awaiting"` // GitHub's threads waiting for an answer
+	More     int `json:"more"`     // live changes beyond the rows
+	// ReposUnread are the repositories whose status is not ok.
+	ReposUnread int `json:"repos_unread"`
+}
+
+// StatusOf is the status of repos read at readAt, with their totals.
+func StatusOf(mode string, repos []CrossRepo, readAt time.Time, note string) Status {
+	if repos == nil {
+		repos = []CrossRepo{}
+	}
+	s := Status{SchemaVersion: StatusSchemaVersion, Mode: mode, ReadAt: readAt.UTC(), Note: note, Repos: repos}
+	t := &s.Totals
+	for i := range repos {
+		r := &repos[i]
+		r.Stale = false // a status reads once: no last reading is kept
+		if r.Rows == nil {
+			r.Rows = []CrossRow{}
+		}
+		if r.Status != CrossOK {
+			t.ReposUnread++
+		}
+		t.More += r.More
+		for _, row := range r.Rows {
+			t.Changes++
+			t.Awaiting += row.Awaiting
+			switch row.Mark {
+			case MarkUser:
+				t.User++
+			case MarkAgent:
+				t.Agent++
+			case MarkSending:
+				t.Sending++
+			case MarkHeld:
+				t.Held++
+			case MarkFailed:
+				t.Failed++
+			case MarkPRClosed:
+				t.PRClosed++
+			}
+		}
+	}
+	t.NeedsYou = t.User + t.Held + t.Failed
+	return s
+}

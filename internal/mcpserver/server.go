@@ -64,6 +64,9 @@ type Server struct {
 	Query  *app.Query
 	// Sync is the sync of sync_reviews (built without the key that signs approvals).
 	Sync *app.Sync
+	// Status is get_status's: the server's repository only, read as `yugao status` reads
+	// it.
+	Status *app.Status
 	// Version is yugao's version, told to the client.
 	Version string
 	// Now is the clock of the write limit (time.Now when nil).

@@ -118,7 +118,7 @@ func (f *fixture) handOff(t *testing.T, body string) string {
 	return th.ID
 }
 
-// The twelve tools and no more (sync_reviews the only one to reach GitHub, to read): none approves, publishes, resolves or hands off (spec: 道具の一覧に承認がない).
+// The thirteen tools and no more (sync_reviews the only one to reach GitHub, to read): none approves, publishes, resolves or hands off (spec: 道具の一覧に承認がない).
 func TestToolList(t *testing.T) {
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
 	res, err := f.cs.ListTools(context.Background(), nil)
@@ -126,7 +126,7 @@ func TestToolList(t *testing.T) {
 		t.Fatal(err)
 	}
 	var names []string
-	readOnly := map[string]bool{"get_review": true, "list_threads": true, "get_diff": true, "wait_for_review": true}
+	readOnly := map[string]bool{"get_review": true, "list_threads": true, "get_diff": true, "wait_for_review": true, "get_status": true}
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 		for _, bad := range []string{"approve", "publish", "resolve", "hand_off", "reopen", "take_back", "send", "merge", "fast_forward", "pick", "hold"} {
@@ -157,8 +157,8 @@ func TestToolList(t *testing.T) {
 		t.Fatalf("tools = %v", names)
 	}
 	init := f.cs.InitializeResult()
-	if len(names) != 12 || !strings.Contains(strings.Join(names, ","), "draft_reply") {
-		t.Errorf("tools = %v, want the twelve with draft_reply", names)
+	if len(names) != 13 || !strings.Contains(strings.Join(names, ","), "draft_reply") || !strings.Contains(strings.Join(names, ","), "get_status") {
+		t.Errorf("tools = %v, want the thirteen with draft_reply and get_status", names)
 	}
 	if !strings.Contains(init.Instructions, "author_kind") || !strings.Contains(init.Instructions, "wait_for_review") ||
 		!strings.Contains(init.Instructions, "draft_reply") {

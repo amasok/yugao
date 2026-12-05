@@ -33,6 +33,32 @@
 - `since_review`: ユーザーが前回見た head から
 - `thread`: スレッドの修正コミットごと
 
+## status (読むだけ)
+
+`yugao status [--json]` は、変更と送り出しの状態を出します。何も書きません (store を作らない・移さない、GitHub に問い合わせない、書き手を持たない)。ダッシュボードなどの外の画面から読むための口です。承認は TUI (`yugao`) で開きます。
+
+- リポジトリの中では、そのリポジトリ (`mode: "repo"`)。リポジトリでないフォルダでは、横断の画面で登録したリポジトリ (`mode: "folder"`)。TUI と同じ分かれ道です。
+- 終了コードは、出せたら 0 です (読めないリポジトリがあっても、その `status` で分かります)。git が失敗したときだけ 1。
+- CLI は、呼んだプロセスがもう読めるファイル (`$XDG_CONFIG_HOME/yugao/folders.toml` と各リポジトリの `.git/yugao/yugao.db`) を読むだけです。ほかのリポジトリをエージェントから隠すのは sandbox の役目です。MCP の `get_status` は、サーバーのリポジトリだけを返します。
+
+### `--json` の形 (約束)
+
+`schema_version` (今は 1) が同じあいだは、下のキーを消さない・名前を変えない・意味と値の集合を変えません。キーを足すことはあります (知らないキーは無視してください)。消す・変えるときは `schema_version` を上げます。
+
+| キー | 値 |
+|---|---|
+| `schema_version` | 1 |
+| `mode` | `repo`・`folder` |
+| `read_at` | 読んだ時刻 (RFC 3339、UTC) |
+| `note` | 登録がない・登録を使えないときのわけ (なければ `""`) |
+| `totals` | `changes` (行の数。`more` を含まない)・`needs_you` (`user` + `held` + `failed`: TUI で開いて承認などをするもの)・`user`・`agent`・`sending`・`held`・`failed`・`pr_closed`・`awaiting` (返事がまだの GitHub のスレッドの数の和)・`more` (50 件を超えて行にしなかった変更の数)・`repos_unread` (`status` が `ok` でないリポジトリの数) |
+| `repos[]` | `name`・`status` (`ok`・`missing`・`nodata`・`unreadable`・`older`・`newer`)・`reason` (`ok` でないときのわけ)・`version` (`older`・`newer` の store の版)・`rows`・`more`・`read_at` |
+| `repos[].rows[]` | `repo`・`change_id`・`head`・`base`・`title`・`turn` (`user`・`agent`・`?`)・`state` (`open`・`published`・`?`)・`round`・`pr_number`・`updated_at`・`unresolved`・`awaiting`・`approval` (`publish_pr`・`respond_pr`・`merge_pr`・`?`)・`ops_pending`・`ops_held`・`ops_failed`・`pr_state` (`OPEN`・`CLOSED`・`MERGED`・`?`)・`review_decision` (`APPROVED`・`CHANGES_REQUESTED`・`REVIEW_REQUIRED`・`?`)・`checks` (`SUCCESS`・`FAILURE`・`ERROR`・`PENDING`・`EXPECTED`・`?`)・`synced_at`・`handed_off_at`・`mark` (`failed`・`held`・`sending`・`user`・`agent`・`pr_closed`) |
+
+- 値がないときに出ないキーがあります (`reason`・`version`・`more`・`pr_number`・`approval`・`pr_state`・`review_decision`・`checks`・`synced_at`・`handed_off_at`)。
+- 文字列は端末の制御文字を取り除き、256 文字までにしています。数は 0〜9,999 で、超えたら 10,000 です。決まった集合にない値は `?` です。各 store は sandbox から書き換えられる前提で読んでいます。HTML に出すときのエスケープは、外の画面で行ってください。
+- PR の URL・説明・コメントの本文・差分は出しません。
+
 ## GitHub の取り込み
 
 CLI には GitHub を取り込むコマンドはありません。sbx では CLI が sandbox の中で動き、トークンがないためです。取り込みは TUI と MCP の `sync_reviews` ([mcp.md](mcp.md#sync_reviews)) で行います。

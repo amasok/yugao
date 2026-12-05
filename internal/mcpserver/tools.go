@@ -89,7 +89,12 @@ type UpdateDescriptionInput struct {
 var ToolNames = []string{
 	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
+	"get_status",
 }
+
+// StatusInput is get_status's input: none. It takes no change, path or folder, so it
+// reads no repository but the server's (openspec/changes/status-json design.md 6a 章).
+type StatusInput struct{}
 
 func (s *Server) addTools(srv *mcp.Server) {
 	read := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)}
@@ -134,6 +139,18 @@ func (s *Server) addTools(srv *mcp.Server) {
 		Description: "PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub は読むだけ)。同じ変更は 60 秒に 1 回まで (それより早いと問い合わせずに fresh: false と retry_after_sec)。" +
 			"結果は数と PR の様子だけで、指摘の中身は出さない。中身は、ユーザーが TUI で読んで渡したものだけが wait_for_review で届く。番は変えない。"},
 		false, s.syncReviews)
+	addTool(s, srv, &mcp.Tool{Name: "get_status", Annotations: read,
+		Description: "このリポジトリの変更と送り出しの状態 (読むだけ)。yugao status --json と同じ形 (schema_version つき)。" +
+			"ほかのリポジトリは出さない。totals.needs_you は、ユーザーが TUI で開いて承認などをするものの数。"}, false, s.getStatus)
+}
+
+var errNoStatus = errors.New("このサーバーでは状態を読めません")
+
+func (s *Server) getStatus(ctx context.Context, _ actor.Actor, _ StatusInput) (readmodel.Status, error) {
+	if s.Status == nil {
+		return readmodel.Status{}, errNoStatus
+	}
+	return s.Status.Read(ctx)
 }
 
 var errNoSync = errors.New("このサーバーでは取り込めません")
