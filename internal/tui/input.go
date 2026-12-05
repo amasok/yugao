@@ -23,6 +23,10 @@ const (
 	inEdit                         // a draft's new body
 	inDescription                  // the change's title and description (the confirmation screen's e)
 	inGHReply                      // the reply to a GitHub thread, sent only once the user approves it
+	// inLineDraft is a line comment of the review of another person's pull request, drafted
+	// on lines of the diff (W, openspec/changes/review-others design-review.md 1 章): sent only
+	// once the user approves the review.
+	inLineDraft
 )
 
 // inputState is the comment being written: a textarea on the lower half of the screen
@@ -124,6 +128,42 @@ func (m *Model) openWholeComment() tea.Cmd {
 		return nil
 	}
 	return m.openInput(inputState{kind: inWhole, title: "全体のコメント", target: app.CommentInput{Change: m.ov.ID}})
+}
+
+// openLineDraft opens the textarea for a line comment of the review of another person's
+// pull request on the line (or range) the cursor is on (W): a local thread with the draft is
+// made when it is saved; GitHub gets it only when the user approves the review (S).
+func (m *Model) openLineDraft() tea.Cmd {
+	if m.ov == nil || !isTheirs(m.ov.BoardItem) {
+		m.setStatus("GitHub に送る行の下書きは、ほかの人の PR で書きます (自分の変更は c)")
+		return nil
+	}
+	if m.ov.State != "open" {
+		m.setStatus("この変更は開いていないので、書けません")
+		return nil
+	}
+	sd := m.shown()
+	if sd == nil || sd.HeadOID != m.ov.HeadOID || (m.inRange() && (m.diff == nil || m.diff.HeadOID != m.ov.HeadOID)) {
+		m.setStatus("差分を読み直しています。少し待ってから、もう一度押してください")
+		return nil
+	}
+	if m.inRange() {
+		m.setStatus("GitHub に送る行の下書きは、PR の全体の差分で書きます")
+		return nil
+	}
+	path, side, start, line, bad := m.lineTarget()
+	if bad != "" {
+		m.setStatus(bad)
+		return nil
+	}
+	where := itoa(line) + " 行"
+	if start != line {
+		where = itoa(start) + "〜" + itoa(line) + " 行"
+	}
+	m.diffv.anchor = -1
+	return m.openInput(inputState{kind: inLineDraft, title: path + " の " + where + " (" + side + ")",
+		header: "GitHub に送る行のコメントの下書き (S で承認するまで送りません)",
+		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
 
 func (m *Model) inputKeys() string {
@@ -267,7 +307,7 @@ func (m *Model) save() tea.Cmd {
 		return m.saveDescription(body)
 	}
 	validate := review.ValidateCommentBody
-	if in.kind == inGHReply {
+	if in.kind == inGHReply || in.kind == inLineDraft {
 		validate = review.ValidateReplyBody
 	}
 	if err := validate(body); err != nil {
@@ -293,15 +333,22 @@ func (m *Model) save() tea.Cmd {
 		case inGHReply:
 			_, err = rv.DraftReply(ctx, me, thread, body)
 			status = "返信の下書きを保存しました (GitHub に送るのは、確かめて承認したときだけです)"
+		case inLineDraft:
+			_, _, err = rv.DraftReplyAt(ctx, me, app.DraftAtInput{Change: target.Change, Path: target.Path, Side: target.Side,
+				StartLine: target.StartLine, Line: target.Line, Body: body, HeadOID: target.HeadOID})
+			status = "行の下書きを保存しました (GitHub に送るのは、S で確かめて承認したときだけです)"
 		}
 		done := doneMsg{status: status, err: err, after: func(m *Model) { m.input = nil }, saved: true}
 		if kind == inGHReply {
 			// Written from the screen to send: the screen is read again with the new body.
 			done.then = func(m *Model) tea.Cmd {
-				if m.cur() != scrSend || m.snd == nil {
-					return nil
+				switch {
+				case m.cur() == scrSend && m.snd != nil:
+					return m.prepareRespond(m.snd.pv.Reapprove, "")
+				case m.cur() == scrReviewSend && m.rsnd != nil:
+					return m.prepareReview(m.rsnd.pv.Reapprove, "")
 				}
-				return m.prepareRespond(m.snd.pv.Reapprove, "")
+				return nil
 			}
 		}
 		return done

@@ -230,6 +230,11 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.setStatus("別のプロセスが送っています")
 	case len(msg.res.Merged) > 0:
 		m.setStatus("merge しました")
+	case len(msg.res.Reviewed) > 0 && msg.res.Stacked:
+		// openspec/changes/review-others design-review.md 2 章.
+		m.setStatus("GitHub の下書きのレビューに積みました。Submit は GitHub で")
+	case len(msg.res.Reviewed) > 0:
+		m.setStatus("レビューを送りました")
 	case len(msg.res.Responded) > 0 && msg.res.Stacked:
 		// openspec/changes/review-others design-pending.md 4 章.
 		m.setStatus("GitHub の下書きのレビューに積みました。Submit は GitHub で (o で開く)")
@@ -238,7 +243,7 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	}
 	// What was sent is read back from GitHub at once (design.md 6.4).
 	cmds := []tea.Cmd{m.reload()}
-	for _, id := range msg.res.Responded {
+	for _, id := range append(append([]string{}, msg.res.Responded...), msg.res.Reviewed...) {
 		cmds = append(cmds, m.syncWith(id, false, app.SyncOptions{Auto: true, Force: true}))
 	}
 	return tea.Batch(cmds...)

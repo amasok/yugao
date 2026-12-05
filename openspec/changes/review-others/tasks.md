@@ -28,15 +28,15 @@
 - [x] 2.10 テスト: design-theirs.md 5 章。文書: `docs/tui.md`・`docs/agents.md`・`docs/mcp.md`・`docs/cli.md`、`docs/design/stages.md` の第 3 段階の表、CLAUDE.md
 
 ## 3. 段 3: 下書きとレビューの送り出し (design-review.md 1〜3 章)
-- [ ] 3.1 `internal/domain/review/reply.go` (位置つきの下書き、コメント 0 のローカルのスレッド、`theirs` での書ける場所、上限)・`internal/domain/outbox` (`ApprovalReview`・`KindSubmitReview`・`KindReviewThread`、`ReviewPayload`・`ReviewDigest`)
-- [ ] 3.2 `internal/store/schema.go`: 移行 9 (outbox の CHECK に `review_pr`)。`internal/store/outbox.go` の payload の読み分け
-- [ ] 3.3 `internal/github`: `SubmitReview` (`addPullRequestReview` の event・threads)・`AddReviewThread`・viewer のレビューの印の照合
-- [ ] 3.4 `internal/ghsync`: レビューの送り出しと照合
-- [ ] 3.5 `internal/app`: 新しい `review_send.go` (`PrepareReview`・`ApproveReview`・送る・記録)、`review.go` の `DraftReply` の位置
-- [ ] 3.6 `internal/mcpserver/tools.go` (`draft_reply` の位置)・`internal/cli/thread.go` (`draft-reply` の `--path`・`--line`)・`internal/readmodel`
-- [ ] 3.7 `internal/tui`: 新しい `review_send.go` (確認の画面、`p`・`v`)、差分の画面の `W`、概要の `S`
-- [ ] 3.8 `internal/testsupport/fakegithub`: `addPullRequestReview` (event・threads)・`addPullRequestReviewThread`・viewer のレビューの一覧
-- [ ] 3.9 テスト: design-review.md 6 章の段 3 の分。文書: `docs/tui.md`・`docs/agents.md`
+- [x] 3.1 `internal/domain/review/reply.go` (位置つきの下書き、コメント 0 のローカルのスレッド、`theirs` での書ける場所、上限)・`internal/domain/outbox` (`ApprovalReview`・`KindSubmitReview`・`KindReviewThread`、`ReviewPayload`・`ReviewDigest`)
+- [x] 3.2 `internal/store/schema.go`: 移行 9 (outbox の CHECK に `review_pr`)。`internal/store/outbox.go` の payload の読み分け
+- [x] 3.3 `internal/github`: `SubmitReview` (`addPullRequestReview` の event・threads)・`AddReviewThread`・viewer のレビューの印の照合
+- [x] 3.4 `internal/ghsync`: レビューの送り出しと照合
+- [x] 3.5 `internal/app`: 新しい `review_send.go` (`PrepareReview`・`ApproveReview`・送る・記録)、`review.go` の `DraftReply` の位置
+- [x] 3.6 `internal/mcpserver/tools.go` (`draft_reply` の位置)・`internal/cli/thread.go` (`draft-reply` の `--path`・`--line`)・`internal/readmodel`
+- [x] 3.7 `internal/tui`: 新しい `review_send.go` (確認の画面、`p`・`v`)、差分の画面の `W`、概要の `S`
+- [x] 3.8 `internal/testsupport/fakegithub`: `addPullRequestReview` (event・threads)・`addPullRequestReviewThread`・viewer のレビューの一覧
+- [x] 3.9 テスト: design-review.md 6 章の段 3 の分。文書: `docs/tui.md`・`docs/agents.md`
 
 ## 4. 段 4: 自分のスレッドを確かめて解決する (design-review.md 4 章)
 - [ ] 4.1 `internal/app/sync.go`: `theirs` の「返事あり」(`gh_awaiting`) と「新しい push」

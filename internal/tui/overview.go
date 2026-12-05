@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -364,7 +365,28 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 			return m.fetchTheirs(ov.ID)
 		case "g":
 			return m.syncChange(ov.ID, true)
-		case "P", "L", "S", "M", "r", "x", "o":
+		case "S":
+			// The review to send (openspec/changes/review-others design-review.md 2 章).
+			switch {
+			case m.opt.Publish == nil:
+				return nil
+			case ov.State != "open":
+				m.setStatus("この変更は開いていません")
+				return nil
+			case ov.Turn == "agent":
+				m.setErr(app.ErrAgentTurnRespond)
+				return nil
+			case m.unfinishedOutbox() && !m.stuck():
+				m.setStatus("送っている途中です。終わってから開いてください")
+				return nil
+			}
+			return m.prepareReview(m.stuck(), "")
+		case "r", "x", "o":
+			if cmd, ok := m.publishOverviewKey(s); ok {
+				return cmd
+			}
+			return nil
+		case "P", "L", "M":
 			m.setStatus("ほかの人の PR では使えません")
 			return nil
 		}

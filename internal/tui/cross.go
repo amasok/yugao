@@ -661,7 +661,7 @@ func (m *Model) atTop() bool {
 // approval, the fast-forward).
 func (m *Model) sendingNow() bool {
 	return m.sending || (m.ff != nil && m.ff.busy) || (m.mrg != nil && m.mrg.busy) || (m.pub != nil && m.pub.busy) ||
-		(m.snd != nil && m.snd.busy)
+		(m.snd != nil && m.snd.busy) || (m.rsnd != nil && m.rsnd.busy)
 }
 
 // syncingNow reports whether a pull request is being synced.

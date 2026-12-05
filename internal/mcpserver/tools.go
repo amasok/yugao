@@ -76,9 +76,18 @@ type WaitInput struct {
 }
 
 type DraftReplyInput struct {
-	Thread string `json:"thread" jsonschema:"GitHub のスレッド (origin: github) の id"`
-	Body   string `json:"body" jsonschema:"GitHub に返す文 (Markdown・65,000 バイトまで)。修正コミットへのリンクは yugao が足すので書かない。見えない部分 (リンクの参照の定義・HTML のコメント) や外の画像を入れない"`
+	Thread string `json:"thread,omitempty" jsonschema:"GitHub のスレッド (origin: github)、ほかの人の PR では会話か行のローカルのスレッドの id。位置 (path・line) とは一緒に渡さない"`
+	Body   string `json:"body" jsonschema:"GitHub に送る文 (Markdown・65,000 バイトまで)。修正コミットへのリンクは yugao が足すので書かない。見えない部分 (リンクの参照の定義・HTML のコメント) や外の画像を入れない"`
+	// The place of a line comment of the review of another person's pull request
+	// (openspec/changes/review-others design-review.md 1 章): a local thread is made there.
+	Change    string `json:"change,omitempty" jsonschema:"位置を渡すときの変更の id (ほかの人の PR、role: theirs)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
+	Path      string `json:"path,omitempty" jsonschema:"ほかの人の PR の行のコメント: 差分のファイルのパス"`
+	Line      int    `json:"line,omitempty" jsonschema:"行のコメントの行 (範囲の最後)。差分の hunk の中の行だけ"`
+	StartLine int    `json:"start_line,omitempty" jsonschema:"範囲の最初の行 (省くと line の 1 行)。同じ hunk の中"`
+	Side      string `json:"side,omitempty" jsonschema:"RIGHT (新しい側、既定) か LEFT (消した行)"`
 }
+
+var errThreadAndPlace = errors.New("thread と位置 (path・line) は一緒に渡せません。どちらか 1 つにしてください")
 
 type UpdateDescriptionInput struct {
 	Change string  `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
@@ -144,7 +153,9 @@ func (s *Server) addTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "draft_reply", Annotations: write,
 		Description: "ユーザーが渡した GitHub のスレッド (origin: github、会話を含む) に、GitHub への返信を下書きする (あれば置き換える)。" +
 			"GitHub には送らない: 送るのはユーザーが TUI で承認したとき。open のスレッドは対応済みになる。ユーザーが書いた下書きは置き換えられない (reply でユーザーに伝える)。" +
-			"修正コミットへのリンクは yugao が足すので、本文に書かなくてよい。"}, true, s.draftReply)
+			"修正コミットへのリンクは yugao が足すので、本文に書かなくてよい。" +
+			"ほかの人の PR (role: theirs) では、thread の代わりに位置 (path・line・start_line・side) を渡すと、その行にレビューの行のコメントの下書きを作る (差分の中の行だけ)。" +
+			"会話のスレッドへの下書きはレビューの本文になる。送るか、レビューの種類 (コメント・承認・変更の依頼) を決めるのはユーザーだけ。" + trustNote}, true, s.draftReply)
 	addTool(s, srv, &mcp.Tool{Name: "sync_reviews",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)},
 		Description: "PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub は読むだけ)。同じ変更は 60 秒に 1 回まで (それより早いと問い合わせずに fresh: false と retry_after_sec)。" +
@@ -203,10 +214,24 @@ func nextAction(c readmodel.ChangeSummary) string {
 }
 
 func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyInput) (readmodel.ThreadResult, error) {
-	if _, err := s.Review.DraftReply(ctx, by, in.Thread, in.Body); err != nil {
-		return readmodel.ThreadResult{}, err
+	placed := in.Path != "" || in.Line != 0 || in.StartLine != 0 || in.Side != ""
+	thread := in.Thread
+	switch {
+	case placed && in.Thread != "":
+		return readmodel.ThreadResult{}, errThreadAndPlace
+	case placed:
+		th, _, err := s.Review.DraftReplyAt(ctx, by, app.DraftAtInput{Change: in.Change, Path: in.Path, Line: in.Line,
+			StartLine: in.StartLine, Side: in.Side, Body: in.Body})
+		if err != nil {
+			return readmodel.ThreadResult{}, err
+		}
+		thread = th.ID
+	default:
+		if _, err := s.Review.DraftReply(ctx, by, in.Thread, in.Body); err != nil {
+			return readmodel.ThreadResult{}, err
+		}
 	}
-	view, err := s.Query.Thread(ctx, by, in.Thread)
+	view, err := s.Query.Thread(ctx, by, thread)
 	return readmodel.ThreadResult{Thread: view}, err
 }
 

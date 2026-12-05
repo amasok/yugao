@@ -187,10 +187,11 @@ func writeThread(w io.Writer, th readmodel.Thread) {
 func (c *commands) threadDraftReply() *cobra.Command {
 	var body bodyFlags
 	var asJSON bool
+	var at app.DraftAtInput
 	cmd := &cobra.Command{
-		Use:   "draft-reply <thread> --body-file F",
-		Short: "GitHub のスレッドに返信を下書きする (送るのはユーザー)",
-		Args:  cobra.ExactArgs(1),
+		Use:   "draft-reply <thread> --body-file F\n  draft-reply [<change>] --path P --line N [--start-line M] [--side LEFT|RIGHT] --body-file F",
+		Short: "GitHub のスレッドに返信を、ほかの人の PR の行にレビューの行のコメントを下書きする (送るのはユーザー)",
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			b, set, err := body.read(cmd)
 			if err != nil {
@@ -199,11 +200,30 @@ func (c *commands) threadDraftReply() *cobra.Command {
 			if !set {
 				return fmt.Errorf("--body か --body-file が要ります")
 			}
+			placed := at.Path != "" || at.Line != 0 || at.StartLine != 0 || at.Side != ""
+			if !placed && len(args) == 0 {
+				return fmt.Errorf("スレッドの id か、--path と --line が要ります")
+			}
 			return c.run(cmd, func(s *Services) error {
-				if _, err := s.Review.DraftReply(cmd.Context(), by, args[0], b); err != nil {
-					return err
+				thread := ""
+				if placed {
+					in := at
+					in.Body = b
+					if len(args) == 1 {
+						in.Change = args[0]
+					}
+					th, _, err := s.Review.DraftReplyAt(cmd.Context(), by, in)
+					if err != nil {
+						return err
+					}
+					thread = th.ID
+				} else {
+					thread = args[0]
+					if _, err := s.Review.DraftReply(cmd.Context(), by, thread, b); err != nil {
+						return err
+					}
 				}
-				view, err := s.Query.Thread(cmd.Context(), by, args[0])
+				view, err := s.Query.Thread(cmd.Context(), by, thread)
 				if err != nil {
 					return err
 				}
@@ -215,8 +235,12 @@ func (c *commands) threadDraftReply() *cobra.Command {
 			})
 		},
 	}
-	body.add(cmd, "GitHub に返す文")
+	body.add(cmd, "GitHub に送る文")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
+	cmd.Flags().StringVar(&at.Path, "path", "", "ほかの人の PR の行のコメント: 差分のファイルのパス")
+	cmd.Flags().IntVar(&at.Line, "line", 0, "行 (範囲の最後)。差分の hunk の中の行だけ")
+	cmd.Flags().IntVar(&at.StartLine, "start-line", 0, "範囲の最初の行 (省くと --line の 1 行)")
+	cmd.Flags().StringVar(&at.Side, "side", "", "RIGHT (新しい側、既定) か LEFT (消した行)")
 	return cmd
 }
 

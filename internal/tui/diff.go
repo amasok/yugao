@@ -321,6 +321,9 @@ func (m *Model) diffKeys() string {
 		return "j/k 行  n/N ファイル  f ファイル一覧  R 全体に  esc 戻る"
 	}
 	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  n/N ファイル  R 範囲  F 修正コミット  f ファイル一覧  z スレッドを畳む"
+	if m.ov != nil && isTheirs(m.ov.BoardItem) {
+		keys += "  W GitHub に送る行の下書き"
+	}
 	if f := m.diffFile(); f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" {
 		keys += "  p プレビュー"
 	}
@@ -539,6 +542,8 @@ func (m *Model) diffKey(s string) tea.Cmd {
 		}
 	case "c":
 		return m.openLineComment()
+	case "W":
+		return m.openLineDraft()
 	case "C":
 		return m.openWholeComment()
 	case "p":
