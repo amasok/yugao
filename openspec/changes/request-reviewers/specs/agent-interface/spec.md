@@ -16,11 +16,19 @@ MCP の `propose_reviewers` (`change`・`reviewers`) と CLI の `yugao review r
 - **WHEN** エージェントが `["octocat", "-bad\u001b[31m"]` を置く
 - **THEN** 断られ、案は前のまま変わらない
 
+### Requirement: MCP に承認と送り出しの道具を出さない
+`yugao mcp` は、承認・送り出し・解決・開き直し・エージェントに渡す・取り戻す・送るものの選び・merge・早送りの道具を出さない (MUST)。GitHub に問い合わせるのは `sync_reviews` の読む問い合わせだけで、どの道具も GitHub に書かない。`propose_reviewers` で置いた案も、ユーザーが確認の画面で承認するまで GitHub に届かない。
+根拠: 実装で書く (ADR 0104・0108、第 1 段階の design 6 章、第 2 段階の design 7.1、request-reviewers の design 7 章)
+
+#### Scenario: どの道具を呼んでも GitHub に書かない
+- **WHEN** エージェントが `propose_reviewers` を含む 14 のすべての道具を呼び、ユーザーは確認の画面を開かない
+- **THEN** 偽の GitHub に mutation は届かない
+
 ## MODIFIED Requirements
 
 ### Requirement: MCP の道具の一覧
-`yugao mcp` は stdio の MCP サーバーとして、`start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply`・`sync_reviews`・`get_status`・`propose_reviewers` の 14 の道具を出す (MUST)。承認・送り出し・merge などの道具は出さない。GitHub に問い合わせるのは `sync_reviews` の読む問い合わせだけで、どの道具も GitHub に書かない。
-根拠: 実装で書く (ADR 0104・0108、request-reviewers の design 7 章)
+`yugao mcp` は stdio の MCP サーバーとして、`start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply`・`sync_reviews`・`get_status`・`propose_reviewers` の 14 の道具を出す (MUST)。出さない道具は「MCP に承認と送り出しの道具を出さない」に書く。
+根拠: 実装で書く (ADR 0104・0108、第 1 段階の design 6 章、第 2 段階の design 7.1、status-json の design 6a 章、request-reviewers の design 7 章)
 
 #### Scenario: 道具の一覧に承認がない
 - **WHEN** MCP のクライアントが `tools/list` を呼ぶ

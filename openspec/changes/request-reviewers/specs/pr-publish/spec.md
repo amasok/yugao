@@ -16,6 +16,14 @@ TUI の PR を出す確認の画面は「レビューを頼む」の段を出し
 - **WHEN** 協力者でない人を選んで承認し、偽の GitHub が `requestReviews` を断る
 - **THEN** PR はでき、依頼の操作は `failed` になり、概要に「PR は出しました。レビューの依頼は送れませんでした」と出る
 
+#### Scenario: 済んだ操作を DB で戻しても二度届かない
+- **WHEN** push・PR の作成・依頼が済んだあと、store でその 3 つの操作を `pending` に戻して送り出しを動かす
+- **THEN** 偽の GitHub に push・`createPullRequest`・`requestReviews` はどれも二度届かない
+
+#### Scenario: 案は 1 回だけ使う
+- **WHEN** 案の `octocat` に頼む依頼が `done` になったあと、次のラウンドで `S` を押す
+- **THEN** 案は空で、`octocat` は案として初めから選ばれていない
+
 ### Requirement: レビュアーの名前を確かめて id に直す
 yugao は、レビュアーの名前を、ユーザーはログイン名の形 (1〜39 文字の ASCII の英数字と先頭でない `-`)、チームは `<org>/<slug>` の形で、org がリポジトリの持ち主と同じものだけ使い、1 つの一覧 (案・1 回の承認) は 15、設定は 50 までにする (MUST)。確認の画面を開くとき (と `+` で打ったとき) に、名前を GitHub の読む問い合わせで node id に直し、返った id が node id の形で、名前が問い合わせたものと大文字小文字を無視して同じときだけ選べる行にする。直せない行は灰色でわけを出して選べない。問い合わせの結果はメモリにだけ持ち、承認には画面に出した (id, 名前) とちょうど同じものだけを渡せる。
 根拠: 実装で書く (design.md 2.1・3・8)
@@ -23,6 +31,10 @@ yugao は、レビュアーの名前を、ユーザーはログイン名の形 (
 #### Scenario: GitHub にいない名前
 - **WHEN** 案に `ghost` があり、偽の GitHub の `user(login: "ghost")` が `null` を返す
 - **THEN** 確認の画面に `ghost` が灰色で「GitHub にいません」と出て、選べず、承認しても依頼に入らない
+
+#### Scenario: 一部の名前が見つからない
+- **WHEN** 案に `ghost` と `octocat` があり、偽の GitHub が `ghost` の別名だけを `null` にして `NOT_FOUND` の errors を返す
+- **THEN** 確認の画面は開き、`octocat` は選べる
 
 #### Scenario: 違う名前を返す GitHub
 - **WHEN** 偽の GitHub が `user(login: "octocat")` に `login: "hubot"` を返す
@@ -53,7 +65,7 @@ yugao は、PR を出す承認の `request_reviews` の指紋を、リポジト�
 - **THEN** 署名と指紋が合い、`requestReviews` が届く
 
 ### Requirement: 送れなかった PR を出すときの依頼から頼み直す
-返信を送る確認の画面は、終わっていない送り出しの操作が、PR を出す承認の `request_reviews` の `held`・`failed` だけのときも開き、その操作のレビュアーを初めから選んだ状態で出す (MUST)。その画面で承認すると、同じトランザクションでその操作を `discarded` にする。
+返信を送る確認の画面は、PR を出す承認の `request_reviews` が `held`・`failed` のとき、今の承認し直しとして開き、その操作のレビュアーを初めから選んだ状態で出す (MUST)。承認すると、今の承認し直しと同じく、その操作は `discarded` になる。
 根拠: 実装で書く (design.md 5.3)
 
 #### Scenario: 断られた依頼を頼み直す
@@ -63,7 +75,7 @@ yugao は、PR を出す承認の `request_reviews` の指紋を、リポジト�
 ## MODIFIED Requirements
 
 ### Requirement: 返信を送る確認の画面
-TUI の返信を送る確認の画面は、開くときに取り込み・head の読み直し・viewer とレビュアーの名前の問い合わせ・`git ls-remote` をして、viewer・push するコミット (未レビューの印つき) と push のときに動くもの・送る返信の全文・解決するスレッド・レビューを頼む候補 (ユーザーとチーム)・注意を出す (MUST)。手元の head が GitHub の head より先なら push を必ず含める。PR の結び付きの署名が合わない・PR が開いていない・GitHub のブランチに手元にないコミットがある・選べるものも push するものもない・番がエージェント・終わっていない送り出しの操作がある (PR を出す承認の依頼だけのときを除く) ときは開かない。何も選ばない `y` と、21 以上の操作は積まない。
+TUI の返信を送る確認の画面は、開くときに取り込み・head の読み直し・viewer とレビュアーの名前の問い合わせ・`git ls-remote` をして、viewer・push するコミット (未レビューの印つき) と push のときに動くもの・送る返信の全文・解決するスレッド・レビューを頼む候補 (ユーザーとチーム)・注意を出す (MUST)。手元の head が GitHub の head より先なら push を必ず含める。PR の結び付きの署名が合わない・PR が開いていない・GitHub のブランチに手元にないコミットがある・選べるものも push するものもない・番がエージェント・`pending`・`sending` の送り出しの操作があるときは開かない (`held`・`failed` だけなら承認し直しとして開き、承認でそれらを捨てる。今のまま)。何も選ばない `y` と、21 以上の操作は積まない。
 根拠: 実装で書く (第 2 段階の design 5.4、request-reviewers の design 5.3・9.2)
 
 #### Scenario: 選んだものだけを送る
