@@ -78,6 +78,7 @@ type AskRange struct {
     Path, Side      string // Side は LEFT か RIGHT
     StartLine, Line int
     HeadOID         string // 選んだときの head。今の head と違えば断る
+    Mode            string // 見ていた範囲の種類 (all・since_review)。DiffRange で同じ差分を作る
 }
 type AskInput struct {
     Target   AskTarget
@@ -86,7 +87,7 @@ type AskInput struct {
 func (q *Query) AskText(ctx context.Context, viewer actor.Actor, in AskInput) (string, error)
 ```
 
-- **読み方は今の読み取りを通す**: 変更は `Detail`、スレッドは `Thread`、行は `OriginCode` と `Diff`。`viewer` が見られないものは入れない。TUI (`user:tui`) はすべてを見る。CLI (`agent:cli`) は今の読み取り (`Thread` の `VisibleTo`) を通るので、渡していないコメント (`agent_visible` が偽) は入らず、見えるコメントがないスレッドは「見つかりません」になる (`hold` は「これから渡すか」なので、一度渡したコメントは見えたまま。今の `get_thread` と同じ)。MCP は材料を入れない (design-entry.md 7 章)。
+- **読み方は今の読み取りを通す**: 変更は `Detail`、スレッドは `Thread`、行は `OriginCode` と `DiffRange`。`viewer` が見られないものは入れない。TUI (`user:tui`) はすべてを見る。CLI (`agent:cli`) は今の読み取り (`Thread` の `VisibleTo`) を通るので、渡していないコメント (`agent_visible` が偽) は入らず、見えるコメントがないスレッドは「見つかりません」になる (`hold` は「これから渡すか」なので、一度渡したコメントは見えたまま。今の `get_thread` と同じ)。MCP は材料を入れない (design-entry.md 7 章)。
 - **材料ごとの中身**:
   - 共通 (変更): 題・説明・役割 (`mine` / `theirs`)・ブランチと base・head の oid (短く)・PR の番号と作者 (あれば)・変わったファイルの一覧と行数。
   - 差分の範囲: 選んだ行を含む hunk を、選んだ行に `>` を付けて入れる (hunk が 400 行を超えるときは、選んだ行の前後 200 行まで)。`HeadOID` が今の head と違えば「差分が新しくなりました。選び直してください」で断る。
