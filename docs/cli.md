@@ -1,6 +1,6 @@
 # CLI (エージェント向け)
 
-エージェントが使うコマンドです。書き手は常に `agent:cli` です。どのコマンドも `--json` で readmodel の JSON を出します (文字列は端末の制御文字を取り除いたもの)。くわしい旗は `yugao <コマンド> --help` を見てください。エージェントに渡す進め方は [agents.md](agents.md)、通しの流れは [使い方の流れ](workflow.md) にあります。
+エージェントが使うコマンドです。書き手は常に `agent:cli` です。どのコマンドも `--json` で readmodel の JSON を出します (文字列は端末の制御文字を取り除いたもの)。くわしい旗・`--json` の主な欄・使い方の例は `yugao <コマンド> --help` (英語) にあります。エージェントに渡す進め方は [agents.md](agents.md)、通しの流れは [使い方の流れ](workflow.md) にあります。
 
 `<change>` は変更の id (末尾の 6 字でもよい) か、ブランチの名前か、`pr:<番号>` (ほかの人の PR の開いた変更)。省くと今のブランチの変更 (開いたものか、PR を出したもの。ほかの人の PR の変更は選ばれない) です。
 
@@ -27,7 +27,7 @@
 - 人が端末から聞くときは、エージェントをリポジトリの外で、道具なしで動かしてください:
 
 ```sh
-yugao review ask --thread 3f9a -q "返し方の案は？" | (cd "$(mktemp -d)" && claude -p --tools "" --strict-mcp-config)
+yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)" && claude -p --tools "" --strict-mcp-config)
 ```
 
 道具を持つ `claude -p` をリポジトリの中で動かすと、TUI が付けている守り (空の一時フォルダ・道具なし・トークンを外した環境) を自分で外すことになります。材料にはほかの人の PR の文章が入ります。
@@ -36,11 +36,12 @@ yugao review ask --thread 3f9a -q "返し方の案は？" | (cd "$(mktemp -d)" &
 
 | コマンド | すること |
 |---|---|
-| `yugao thread list [<change>] [--origin all\|local\|github]` | スレッド (既定は未解決と対応済み)。`needs_agent: true` があなたの対応を待つもの。`github` は GitHub のレビューの写し (ユーザーが渡したものだけ) |
-| `yugao thread comment` | 行 (`--path` を付けたとき) か変更の全体にスレッドを作る |
-| `yugao thread reply <thread>` | 返信する |
-| `yugao thread addressed <thread>` | 対応済みにする (修正コミットか説明のどちらかが要る) |
+| `yugao thread list [<change>] [--state open\|addressed\|resolved\|all] [--needs-agent] [--origin all\|local\|github]` | スレッド (既定の `--state open` は未解決と対応済み)。`--needs-agent` はあなたの対応を待つものだけ。`needs_agent: true` があなたの対応を待つもの。`github` は GitHub のレビューの写し (ユーザーが渡したものだけ) |
+| `yugao thread comment [<change>] [--path P --line N [--start-line M] [--side LEFT\|RIGHT]] (--body B \| --body-file F)` | 行 (`--path` を付けたとき) か変更の全体にスレッドを作る (GitHub には送らない) |
+| `yugao thread reply <thread> (--body B \| --body-file F)` | yugao の中のスレッドに返信する (GitHub には送らない。GitHub のスレッドへの返信は `draft-reply`) |
+| `yugao thread addressed <thread> [--commit <oid>]... [--body B \| --body-file F]` | 対応済みにする (修正コミットか説明のどちらかが要る。trailer `Yugao-Thread:` を書いたコミットは `review request` のときに結び付くので、`--commit` は要らない) |
 | `yugao thread draft-reply <thread> (--body B \| --body-file F)` | GitHub のスレッド (と会話のスレッド) に返信を下書きする。渡されたスレッドだけ。送るのはユーザーが承認したとき。ユーザーが書いた返信の下書きは置き換えられない |
+| `yugao thread draft-reply [<change>] --path P --line N [--start-line M] [--side LEFT\|RIGHT] (--body B \| --body-file F)` | ほかの人の PR (`pr:<番号>`) の差分の行に、レビューの行のコメントを下書きする。行は差分の hunk の中だけ。送るのはユーザーが承認したとき |
 
 ## diff
 
@@ -48,7 +49,7 @@ yugao review ask --thread 3f9a -q "返し方の案は？" | (cd "$(mktemp -d)" &
 
 - `all`: merge-base から head まで (既定)
 - `since_review`: ユーザーが前回見た head から
-- `thread`: スレッドの修正コミットごと
+- `thread`: `--thread` のスレッドの修正コミットをまとめた差分 (いちばん古いものの最初の親から、いちばん新しいものまで)。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分
 
 ## status (読むだけ)
 

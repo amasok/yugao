@@ -20,8 +20,27 @@ func StatusCommand(open StatusOpener) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "変更と送り出しの状態を出す (読むだけ。リポジトリの外では登録したリポジトリ)",
-		Args:  cobra.NoArgs,
+		Short: "Show the state of the changes and what is being sent (read only)",
+		Long: `Show the changes and the state of what is being sent to GitHub, one a line, for
+dashboards and shell prompts. It writes nothing: it does not make or migrate a store,
+asks nothing of GitHub, and has no writer. Approving is done in the TUI (yugao).
+
+Inside a repository it shows that repository (mode "repo"); in a folder that is not a
+repository, the repositories registered in the cross-repo view (mode "folder").
+
+The exit code is 0 when it could print, even when a repository could not be read (its
+status says so); 1 only when git fails.
+
+--json prints {"schema_version": 1, "mode", "read_at", "note", "totals": {...},
+"repos": [{name, status, reason, rows: [...], more}]}. totals.needs_you counts the
+changes waiting for the user (user + held + failed). Each row has repo, change_id, head,
+base, title, turn, state, round, pr_number, unresolved, awaiting, pr_state, checks and
+mark, among others. While schema_version stays 1, no key is removed or renamed and no
+meaning changes; keys may be added (ignore the ones you do not know).`,
+		Example: `  yugao status
+  yugao status --json
+  cd ~/src && yugao status --json`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := open(cmd.Context())
 			if err != nil {
@@ -38,7 +57,7 @@ func StatusCommand(open StatusOpener) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the status as JSON (the same shape as the MCP tool get_status)")
 	return cmd
 }
 

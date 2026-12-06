@@ -123,8 +123,27 @@ func openStatus(ctx context.Context) (*app.Status, error) {
 // newRoot is the root command, writing to out and errOut.
 func newRoot(out, errOut io.Writer) *cobra.Command {
 	root := &cobra.Command{
-		Use:           "yugao",
-		Short:         "GitHub の PR レビューを、まずローカルで行うツール",
+		Use:   "yugao",
+		Short: "Review GitHub pull requests locally first",
+		Long: `yugao lets an agent and you review a pull request on this computer first. Only what
+you approve in the TUI is sent to GitHub: the push, the pull request, replies,
+resolving threads and the merge.
+
+Run yugao with no command to open the TUI on the repository of the current directory
+(in a folder that is not a repository, the cross-repo view).
+
+Agents use the commands review, thread and diff, or the MCP server (yugao mcp). The
+CLI always writes as agent:cli and cannot send anything to GitHub. Add --json to get
+the same JSON as the MCP tools; its next_action says what to do next. Strings in the
+output have the terminal's control characters removed.
+
+Exit codes: 0 done, 1 failed (the message says why and what to do), 3 review wait ran
+out of time.`,
+		Example: `  yugao
+  yugao review start --title "Retry the upload" --json
+  yugao review wait --json
+  yugao thread list --needs-agent --json
+  yugao status --json`,
 		Version:       versionString(),
 		SilenceUsage:  true,
 		SilenceErrors: false,
@@ -139,8 +158,11 @@ func newRoot(out, errOut io.Writer) *cobra.Command {
 	root.SetVersionTemplate("yugao version {{.Version}}\n")
 	root.AddCommand(&cobra.Command{
 		Use:   "version",
-		Short: "版を表示する",
-		Args:  cobra.NoArgs,
+		Short: "Print the version",
+		Long: `Print the version of yugao, with the commit and the date of the build when they are
+known (the same as yugao --version).`,
+		Example: `  yugao version`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, err := fmt.Fprintf(cmd.OutOrStdout(), "yugao version %s\n", versionString())
 			return err

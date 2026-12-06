@@ -100,10 +100,19 @@ type bodyFlags struct {
 	file string
 }
 
+// add adds --body and --body-file to cmd; what names the text (e.g. "the description").
 func (b *bodyFlags) add(cmd *cobra.Command, what string) {
-	cmd.Flags().StringVar(&b.body, "body", "", what)
-	cmd.Flags().StringVar(&b.file, "body-file", "", what+"を読むファイル (- で標準入力)")
+	cmd.Flags().StringVar(&b.body, "body", "", what+" (Markdown; not with --body-file)")
+	cmd.Flags().StringVar(&b.file, "body-file", "", "read "+what+" from this file (- for stdin, up to 1 MiB; not with --body)")
 }
+
+// changeArgHelp is how a command's [<change>] argument is read, for the help.
+const changeArgHelp = `<change> is a change's id (chg_…, or its last 6 characters), a branch name, or
+pr:<number> (the open change of another person's pull request). Without it, the change
+of the current branch (open or published; never another person's pull request).`
+
+// jsonHelp is the usage of --json.
+const jsonHelp = "print the result as JSON (the same shape as the MCP tool)"
 
 // read is the body given, and whether one was.
 func (b *bodyFlags) read(cmd *cobra.Command) (string, bool, error) {

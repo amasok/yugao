@@ -26,9 +26,18 @@ import (
 func tuiCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "tui",
-		Short: "このリポジトリのレビューを TUI で開く",
-		Args:  cobra.NoArgs,
-		RunE:  runTUI,
+		Short: "Open the review of this repository in the TUI (the same as yugao alone)",
+		Long: `Open the TUI, the user's screen: the changes, their diffs and threads, and the
+confirmation screen where pushing, the pull request, replies and merges to GitHub are
+approved. It writes as user:tui. Press ? on any screen for its keys.
+
+In a folder that is not a repository, it opens the cross-repo view of the repositories
+under it that are registered. It needs a terminal: agents use yugao review, yugao
+thread and yugao diff (or yugao mcp) instead.`,
+		Example: `  yugao tui
+  cd ~/src && yugao`,
+		Args: cobra.NoArgs,
+		RunE: runTUI,
 	}
 }
 
