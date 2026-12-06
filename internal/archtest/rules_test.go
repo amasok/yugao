@@ -52,6 +52,7 @@ var layers = map[string]layer{
 
 	"internal/approvalkey": layerAdapter,
 	"internal/workspace":   layerAdapter,
+	"internal/agentask":    layerAdapter,
 
 	"internal/settings":  layerShared,
 	"internal/readmodel": layerShared,
@@ -76,8 +77,11 @@ var layers = map[string]layer{
 
 // entryAdapters are the adapters an entry point may import directly. The others (store,
 // github, gitrepo, config) reach the entry points through the use cases and the wiring.
+// agentask: the TUI holds the Asker that runs [agent] command (openspec/changes/ask-agent
+// design-command.md 4 章); os/exec stays inside agentask.
 var entryAdapters = map[string]bool{
-	"internal/browser": true,
+	"internal/browser":  true,
+	"internal/agentask": true,
 }
 
 // adapterImports are the other adapters an adapter may import. The sender of the outbox

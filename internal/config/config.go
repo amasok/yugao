@@ -33,7 +33,7 @@ func Load() (Config, error) {
 // LoadFile reads the settings at path (see Load).
 func LoadFile(path string) (Config, error) {
 	cfg := settings.Default()
-	b, err := readFile(path)
+	b, fi, err := readFile(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return cfg, nil
@@ -43,37 +43,48 @@ func LoadFile(path string) (Config, error) {
 	if err := toml.Unmarshal(b, &cfg); err != nil {
 		return settings.Default(), fmt.Errorf("parse %s: %s", path, termsafe.String(err.Error()))
 	}
-	return cfg, validate(cfg)
+	if err := validate(cfg); err != nil {
+		cfg.Agent.Command = nil // not run from settings that were refused
+		return cfg, err
+	}
+	// [agent] command is run by yugao: only from a config.toml that no one else can have
+	// written (openspec/changes/ask-agent design.md 2 章). The owner and mode are of the
+	// file that was read.
+	if len(cfg.Agent.Command) > 0 && writableByOthers(fi) {
+		cfg.Agent.Command, cfg.AgentRefused = nil, agentRefusedText
+	}
+	return cfg, nil
 }
 
-// readFile reads path, a regular file of at most MaxFileSize bytes.
-func readFile(path string) ([]byte, error) {
+// readFile reads path, a regular file of at most MaxFileSize bytes, with what the open
+// file is (its owner and mode, for [agent] command).
+func readFile(path string) ([]byte, fs.FileInfo, error) {
 	// Checked before opening too: opening a FIFO would wait for a writer.
 	if fi, err := os.Stat(path); err != nil {
-		return nil, err
+		return nil, nil, err
 	} else if !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", path)
+		return nil, nil, fmt.Errorf("%s is not a regular file", path)
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", path)
+		return nil, nil, fmt.Errorf("%s is not a regular file", path)
 	}
 	b, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(b) > MaxFileSize {
-		return nil, fmt.Errorf("%s is larger than %d bytes", path, MaxFileSize)
+		return nil, nil, fmt.Errorf("%s is larger than %d bytes", path, MaxFileSize)
 	}
-	return b, nil
+	return b, fi, nil
 }
 
 func validate(c Config) error {
@@ -89,7 +100,7 @@ func validate(c Config) error {
 	if _, err := review.ParseReviewers(c.Review.Reviewers, "", review.MaxReviewerSettings); err != nil {
 		return fmt.Errorf("review.reviewers: %s", termsafe.String(err.Error()))
 	}
-	return nil
+	return validateAgent(c.Agent)
 }
 
 // ConfigDir follows XDG: $XDG_CONFIG_HOME/yugao or ~/.config/yugao (also on macOS).
