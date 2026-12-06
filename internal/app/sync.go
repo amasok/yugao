@@ -28,7 +28,7 @@ type PRReader interface {
 	ReadPR(ctx context.Context, link review.PRLink) (review.PRRead, review.GitHubRate, error)
 	FindOpenPRs(ctx context.Context, owner, name, head, base string) ([]review.OpenPR, error)
 	OpenPRs(ctx context.Context, owner, name string) ([]review.OpenPR, error)
-	// Now is GitHub's time now (the read_at of a sync).
+	// Now is GitHub's time now.
 	Now() time.Time
 }
 

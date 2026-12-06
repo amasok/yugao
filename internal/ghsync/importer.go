@@ -26,7 +26,8 @@ type Importer struct {
 	cached *github.Client
 	date   time.Time
 	at     time.Time
-	viewer string // the token's login, once asked (OthersPRs)
+	last   time.Time // the latest time Now gave
+	viewer string    // the token's login, once asked (OthersPRs)
 }
 
 // ImporterOption changes an Importer.
@@ -84,24 +85,40 @@ func (i *Importer) failed(err error) error {
 	return err
 }
 
+// saw takes GitHub's time from an answer's Date, when it is ahead of the time kept. A
+// Date is in whole seconds, up to a second behind GitHub's time, so a later answer's may be
+// behind what was kept: taken, it would put the clock back, and a sync's read_at after an
+// earlier one's would look older, its reading dropped (#41).
 func (i *Importer) saw(date time.Time) {
 	if date.IsZero() {
 		return
 	}
+	now := time.Now()
 	i.mu.Lock()
-	i.date, i.at = date, time.Now()
+	if i.date.IsZero() || date.After(i.date.Add(now.Sub(i.at))) {
+		i.date, i.at = date, now
+	}
 	i.mu.Unlock()
 }
 
-// Now is GitHub's time now (its last answer's Date and the monotonic time since), this
-// computer's before any answer: the read_at of a sync (2.4 の 1).
+// Now is GitHub's time now (its answers' Date and the monotonic time since), this
+// computer's before any answer: the read_at of a sync (2.4 の 1). It never goes back from
+// a time it gave: the first reading's (this computer's, with fractions of a second) may be
+// ahead of the Date of its answer (whole seconds), and a sync's read_at behind the stored
+// reading's is dropped as older (#41).
 func (i *Importer) Now() time.Time {
+	now := time.Now()
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if i.date.IsZero() {
-		return time.Now().UTC()
+	t := now.UTC()
+	if !i.date.IsZero() {
+		t = i.date.Add(now.Sub(i.at)).UTC()
 	}
-	return i.date.Add(time.Since(i.at)).UTC()
+	if t.Before(i.last) {
+		t = i.last
+	}
+	i.last = t
+	return t
 }
 
 // The bounds of the values kept (2.3).
