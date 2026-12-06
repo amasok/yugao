@@ -95,7 +95,10 @@ type Sync struct {
 	signer LinkSigner       // nil: no linking (the MCP server)
 	agents AgentSyncCounter // nil: agents may not sync
 	theirs *theirsDeps      // nil: other people's pull requests are not started nor fetched
-	others OthersPRs        // nil: no list of the others' pull requests (O)
+	// registered is the repository's owner/name the user registered (nil: none, and an
+	// agent starts no other person's pull request).
+	registered RepoRegistry
+	others     OthersPRs // nil: no list of the others' pull requests (O)
 	// repoOthers reads others for this repository (othersRepo), with Cross's bounds.
 	repoOthers *Cross
 	othersRepo string
