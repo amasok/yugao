@@ -45,10 +45,14 @@ var strippedEnv = []string{
 }
 
 // env is the environment git runs with: this process's, without strippedEnv (and the
-// GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs), never prompting. With noFetch, git does
-// not fetch what a partial clone left out (GIT_NO_LAZY_FETCH, git 2.44; the last value of
-// a variable is the one used).
-func env(noFetch bool) []string {
+// GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs), never prompting, and never fetching (the
+// last value of a variable is the one used). These gits only read: what a partial clone
+// left out is not fetched from its promisor remote (#49), as the fetch would run what the
+// repository's settings name (an upload-pack, an ssh command, a remote helper) with the
+// user's rights. GIT_NO_LAZY_FETCH says so to git 2.44 and later; GIT_ALLOW_PROTOCOL=none
+// (no protocol is allowed) stops the fetch's transport before it runs anything, in any
+// git. A read that needs what is missing fails with ErrNotFetched.
+func env() []string {
 	var out []string
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
@@ -56,11 +60,7 @@ func env(noFetch bool) []string {
 			out = append(out, kv)
 		}
 	}
-	out = append(out, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
-	if noFetch {
-		out = append(out, "GIT_NO_LAZY_FETCH=1")
-	}
-	return out
+	return append(out, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none")
 }
 
 func keep(k string) bool {
@@ -99,30 +99,44 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 // reading at most limit bytes of output. Its error output, terminal-safe and cut short,
 // goes into the error.
 func run(ctx context.Context, dir string, limit int, args ...string) ([]byte, error) {
-	return runEnv(ctx, dir, limit, false, args...)
-}
-
-// runNoFetch is run for the reads of a file's blob (cat-file): in a partial clone, a blob
-// the clone left out is not fetched from the remote (the preview reads a file at a commit
-// the user picks; it fails instead of reaching the network). The other reads may fetch: a
-// diff in a blob:none clone needs the merge-base's blobs, which the clone did not check out.
-func runNoFetch(ctx context.Context, dir string, limit int, args ...string) ([]byte, error) {
-	return runEnv(ctx, dir, limit, true, args...)
+	return runWith(ctx, dir, limit, env(), args...)
 }
 
 // runC is run with git's messages in English (LC_ALL=C), for a caller that tells its
 // failures apart by their text (Locate).
 func runC(ctx context.Context, dir string, limit int, args ...string) ([]byte, error) {
-	return runWith(ctx, dir, limit, append(env(false), "LC_ALL=C", "LANGUAGE="), args...)
-}
-
-func runEnv(ctx context.Context, dir string, limit int, noFetch bool, args ...string) ([]byte, error) {
-	return runWith(ctx, dir, limit, env(noFetch), args...)
+	return runWith(ctx, dir, limit, append(env(), "LC_ALL=C", "LANGUAGE="), args...)
 }
 
 func runWith(ctx context.Context, dir string, limit int, environ []string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
+	stdout, stderr, err := exec1(ctx, dir, limit, environ, args)
+	if errors.Is(err, ErrTooLarge) {
+		return nil, ErrTooLarge
+	}
+	if err != nil {
+		cmd := clip(termsafe.String(strings.Join(args, " ")))
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, fmt.Errorf("git %s: %s で打ち切りました", cmd, callTimeout)
+		}
+		msg := strings.TrimSpace(stderr)
+		ge := &Error{Args: cmd, Exit: exitCode(err)}
+		// git said why (a missing object, for one): in a partial clone, what it did not
+		// fetch may be why.
+		ge.NotFetched = msg != "" && partialClone(ctx, dir, environ, args)
+		if msg == "" {
+			msg = err.Error()
+		}
+		ge.Msg = clip(termsafe.String(msg))
+		return nil, ge
+	}
+	return stdout, nil
+}
+
+// exec1 runs git once (after safetyArgs) in dir with environ, reading at most limit bytes
+// of output (more is ErrTooLarge) and 64 KiB of its error output.
+func exec1(ctx context.Context, dir string, limit int, environ []string, args []string) ([]byte, string, error) {
 	full := append(append([]string{}, safetyArgs...), args...)
 	c := exec.CommandContext(ctx, "git", full...)
 	c.Dir = dir
@@ -133,30 +147,70 @@ func runWith(ctx context.Context, dir string, limit int, environ []string, args 
 	c.Stdout, c.Stderr = stdout, stderr
 	err := c.Run()
 	if stdout.over {
-		return nil, ErrTooLarge
+		return nil, "", ErrTooLarge
 	}
-	if err != nil {
-		cmd := clip(termsafe.String(strings.Join(args, " ")))
-		if ctx.Err() == context.DeadlineExceeded {
-			return nil, fmt.Errorf("git %s: %s で打ち切りました", cmd, callTimeout)
-		}
-		msg := strings.TrimSpace(stderr.buf.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return nil, &Error{Args: cmd, Msg: clip(termsafe.String(msg)), Exit: exitCode(err)}
-	}
-	return stdout.buf.Bytes(), nil
+	return stdout.buf.Bytes(), stderr.buf.String(), err
 }
+
+// partialClone reports whether the repository a failed git call read (its --git-dir, or
+// dir) is a partial clone: it has extensions.partialClone, or a remote that is a promisor.
+func partialClone(ctx context.Context, dir string, environ []string, args []string) bool {
+	var pre []string
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			break
+		}
+		if strings.HasPrefix(a, "--git-dir=") {
+			pre = []string{a}
+		}
+	}
+	out, _, err := exec1(ctx, dir, maxOutput, environ, append(pre, "config", "-z", "--get-regexp", `^(extensions\.partialclone|remote\..*\.promisor)$`))
+	if err != nil {
+		return false
+	}
+	for _, kv := range strings.Split(string(out), "\x00") {
+		k, v, _ := strings.Cut(kv, "\n")
+		if k == "extensions.partialclone" && v != "" {
+			return true
+		}
+		if strings.HasPrefix(k, "remote.") {
+			switch strings.ToLower(v) {
+			case "", "true", "yes", "on", "1":
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ErrNotFetched is why a read failed in a partial clone: git may need what the clone left
+// out, and yugao does not fetch it while reading (#49).
+var ErrNotFetched = errors.New("部分クローンで手元にないオブジェクトを読もうとしました。yugao は読むときに取得しません。git で取ってきてから (例: 同じ差分を git diff で一度表示する)、やり直してください")
 
 // Error is a git command that failed.
 type Error struct {
 	Args string // the command's arguments, terminal-safe, at most 200 characters
 	Msg  string // its error output, terminal-safe, at most 200 characters
 	Exit int    // its exit code (-1 when it did not exit)
+	// NotFetched: the repository is a partial clone, so git may have failed for what the
+	// clone left out (errors.Is(err, ErrNotFetched)).
+	NotFetched bool
 }
 
-func (e *Error) Error() string { return fmt.Sprintf("git %s: %s", e.Args, e.Msg) }
+func (e *Error) Error() string {
+	if e.NotFetched {
+		return fmt.Sprintf("%s (git %s: %s)", ErrNotFetched, e.Args, e.Msg)
+	}
+	return fmt.Sprintf("git %s: %s", e.Args, e.Msg)
+}
+
+// Unwrap is ErrNotFetched for a failure in a partial clone.
+func (e *Error) Unwrap() error {
+	if e.NotFetched {
+		return ErrNotFetched
+	}
+	return nil
+}
 
 func exitCode(err error) int {
 	var ee *exec.ExitError
