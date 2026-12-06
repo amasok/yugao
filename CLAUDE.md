@@ -77,6 +77,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
 - **エージェントの署名**: `git log`・PR・Issue (コメント含む) で書き込み元が分かるよう、Claude Code は system-reminder 指定の `Co-Authored-By` (`LAND_TRAILERS` 含む) と `🤖 Generated with [Claude Code](https://claude.com/claude-code)` を必ず付ける (Gemini 側は `Co-Authored-By: Gemini (Antigravity) <noreply@google.com>` と `🤖 Generated with Gemini (Antigravity)` を使う)。セッション URL は載せない。
   - PR の本文と Issue (コメント含む) は日本語で書く。コミットのメッセージと PR のタイトルは英語でよい。
 - 個人の情報 (名前・メールアドレス) をファイル・Issue・PR に書かない。
+- 使う人向けの文書は、日本語版 (README.ja.md・docs/*.md) が原本で、英語版 (README.md・docs/en/) はその翻訳。日本語版を変えたら、同じブランチで英語版も直す。設計の文書 (docs/requirements.md・docs/design/・openspec/) は日本語だけ。
 
 ## チームで作業するとき
 
