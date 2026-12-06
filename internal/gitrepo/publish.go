@@ -3,6 +3,8 @@ package gitrepo
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -89,7 +91,37 @@ func (r *Repo) SetUpstream(ctx context.Context, remote, branch, oid string, pins
 var (
 	testMu      sync.Mutex
 	testRemotes = map[string]string{}
+	// testRepoRemotes are RedirectRepoForTests's: by the repository's folder (its real
+	// path) and the URL.
+	testRepoRemotes = map[[2]string]string{}
 )
+
+// RedirectRepoForTests is RedirectForTests for the repository in folder repo only, so that
+// tests running at once, each with a repository of its own, may each send the same URL to
+// a folder of their own. While one is set, a repository with none for the URL is sent to
+// a folder that is not there, never to the URL.
+func RedirectRepoForTests(tb testing.TB, repo, url, dir string) {
+	if !testing.Testing() {
+		panic("gitrepo: RedirectRepoForTests outside the tests")
+	}
+	tb.Helper()
+	key := [2]string{realDir(repo), url}
+	testMu.Lock()
+	testRepoRemotes[key] = dir
+	testMu.Unlock()
+	tb.Cleanup(func() {
+		testMu.Lock()
+		delete(testRepoRemotes, key)
+		testMu.Unlock()
+	})
+}
+
+func realDir(d string) string {
+	if r, err := filepath.EvalSymlinks(d); err == nil {
+		return r
+	}
+	return filepath.Clean(d)
+}
 
 // RedirectForTests makes git use folder dir for remote URL url until the test ends.
 func RedirectForTests(tb testing.TB, url, dir string) {
@@ -107,10 +139,26 @@ func RedirectForTests(tb testing.TB, url, dir string) {
 	})
 }
 
-// testTarget is where git goes for url: the folder a test put for it, else url.
-func testTarget(url string) string {
+// testTarget is where git goes for url from the repository in folder repo: the folder a
+// test put for it, else url.
+func testTarget(repo, url string) string {
 	testMu.Lock()
 	defer testMu.Unlock()
+	if len(testRepoRemotes) > 0 {
+		if repo != "" {
+			if dir, ok := testRepoRemotes[[2]string{realDir(repo), url}]; ok {
+				return dir
+			}
+		}
+		if _, ok := testRemotes[url]; !ok {
+			for k := range testRepoRemotes {
+				if k[1] == url {
+					// Another test's: never the URL itself.
+					return filepath.Join(os.TempDir(), "yugao-no-redirect-for-this-repository")
+				}
+			}
+		}
+	}
 	if dir, ok := testRemotes[url]; ok {
 		return dir
 	}
@@ -120,5 +168,5 @@ func testTarget(url string) string {
 func redirecting() bool {
 	testMu.Lock()
 	defer testMu.Unlock()
-	return len(testRemotes) > 0
+	return len(testRemotes) > 0 || len(testRepoRemotes) > 0
 }

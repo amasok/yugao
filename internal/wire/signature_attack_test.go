@@ -41,6 +41,7 @@ func (f *pubFixture) noSend(t *testing.T) {
 
 // A row of the outbox written or changed from elsewhere is not sent.
 func TestAttackSignatureTamperedRows(t *testing.T) {
+	parallel(t)
 	zeros := strings.Repeat("0", 64)
 	for _, tc := range []struct {
 		name string
@@ -350,6 +351,7 @@ func TestAttackNoSecretOnTheScreen(t *testing.T) {
 // The screen's list of what runs on push is bounded, and a hook or a setting that is too big
 // does not hang or crash the screen.
 func TestAttackPushRunsBounds(t *testing.T) {
+	parallel(t)
 	t.Run("many settings", func(t *testing.T) {
 		f := newPubFixture(t)
 		for i := 0; i < 300; i++ {

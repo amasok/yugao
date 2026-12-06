@@ -49,6 +49,7 @@ func TestAttackTheirsBadNumbers(t *testing.T) {
 // The role, the number and the signature of a theirs change rewritten in the store: nothing
 // is fetched, synced or published for it.
 func TestAttackTheirsRewrittenLink(t *testing.T) {
+	parallel(t)
 	for name, q := range map[string]string{
 		"role mine":       `UPDATE changes SET role = 'mine' WHERE id = ?`,
 		"pr_number":       `UPDATE changes SET pr_number = 3 WHERE id = ?`,
@@ -323,6 +324,7 @@ func TestAttackStartClosedPR(t *testing.T) {
 // A bad oid from GitHub (no form, short, upper case, the null oid) is refused and nothing is
 // written.
 func TestAttackGitHubSendsBadOIDs(t *testing.T) {
+	parallel(t)
 	for name, edit := range map[string]func(r *fakegithub.ReviewData){
 		"head short":   func(r *fakegithub.ReviewData) { r.HeadOID = "abc123" },
 		"head upper":   func(r *fakegithub.ReviewData) { r.HeadOID = strings.ToUpper(r.HeadOID) },

@@ -24,6 +24,7 @@ import (
 // Every writer that is not exactly user:tui may do none of the user's operations, whatever
 // name it carries; and a writer of no known kind may do nothing at all.
 func TestAttackSpoofedWriters(t *testing.T) {
+	parallel(t)
 	spoofs := []actor.Actor{
 		agent,
 		mcp,
@@ -1015,6 +1016,7 @@ func both(a, b func() error) (error, error) {
 }
 
 func TestAttackHandOffTwice(t *testing.T) {
+	parallel(t)
 	for _, twoServices := range []bool{false, true} {
 		t.Run(fmt.Sprintf("two services %v", twoServices), func(t *testing.T) {
 			for i := 0; i < 5; i++ {
@@ -1075,6 +1077,7 @@ func checkRounds(t *testing.T, s *Services, id string, n, open int) {
 }
 
 func TestAttackRequestReviewTwice(t *testing.T) {
+	parallel(t)
 	for _, twoServices := range []bool{false, true} {
 		t.Run(fmt.Sprintf("two services %v", twoServices), func(t *testing.T) {
 			for i := 0; i < 5; i++ {

@@ -154,6 +154,7 @@ func TestAttackConcurrentSendsOnePullRequest(t *testing.T) {
 
 // What is approved but then changed is held, whatever changed: the base, the description.
 func TestAttackHeldAfterOtherChanges(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name  string
 		after func(t *testing.T, f *pubFixture)
@@ -221,6 +222,7 @@ func TestAttackBranchDeletedAfterPush(t *testing.T) {
 
 // What GitHub says (a refusal, a URL) is never read by a terminal as it is.
 func TestAttackTerminalSafeFromGitHub(t *testing.T) {
+	parallel(t)
 	bad := func(s string) bool {
 		for _, r := range s {
 			if unicode.IsControl(r) && r != '\n' || r == 0x1b || (r >= 0x202a && r <= 0x202e) || (r >= 0xe0000 && r <= 0xe007f) {
@@ -323,6 +325,7 @@ func TestAttackSendLockSymlink(t *testing.T) {
 // A lock file a dead process (or anyone) left, even with junk in it, does not keep the
 // outbox from being sent.
 func TestAttackSendLockLeftBehind(t *testing.T) {
+	parallel(t)
 	for name, content := range map[string][]byte{"empty": nil, "junk": []byte("not a database, left by a crash\x00\x01")} {
 		t.Run(name, func(t *testing.T) {
 			f := newPubFixture(t)

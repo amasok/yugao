@@ -17,6 +17,7 @@ import (
 // and nothing is written.
 
 func TestAttackStatusSwapsRefused(t *testing.T) {
+	parallel(t)
 	cases := map[string]func(t *testing.T, repo string){
 		"db is a link": func(t *testing.T, repo string) {
 			p := filepath.Join(repo, ".git", "yugao", "yugao.db")
@@ -97,6 +98,7 @@ func TestAttackMCPStatusHidesOtherRepositories(t *testing.T) {
 }
 
 func TestAttackStatusHostileStoreContent(t *testing.T) {
+	parallel(t)
 	cases := map[string][]string{
 		"control title":   {"UPDATE changes SET title = char(27) || ']52;c;aGk=' || char(7) || char(8238) || 'x' || char(0x2066) || char(0x85)"},
 		"control branch":  {"UPDATE changes SET head_branch = char(27) || '[2J' || char(7), base_branch = char(155) || 'x'"},

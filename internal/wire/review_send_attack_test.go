@@ -173,6 +173,7 @@ func TestAttackFiftyLinesPending(t *testing.T) {
 // Whatever the screen hands back is checked against what was drafted: another body, place,
 // head or kind is not approved, and a line picked twice is sent once.
 func TestAttackTamperedPreview(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name string
 		edit func(*readmodel.ReviewPreview)
@@ -478,6 +479,7 @@ func TestAttackPendingHeldWhenPushed(t *testing.T) {
 // an approved row changed (the event raised from COMMENT to APPROVE, a line's body changed,
 // the head changed).
 func TestAttackReviewRowsTampered(t *testing.T) {
+	parallel(t)
 	zeros := strings.Repeat("0", 64)
 	for _, tc := range []struct {
 		name string

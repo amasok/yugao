@@ -228,6 +228,7 @@ func TestPendingAttackNoSendAfterSubmit(t *testing.T) {
 // What the approval says about how it sends is signed: the rows written from elsewhere to
 // send at once, to another commit, or to stack as another kind are not sent.
 func TestPendingAttackSendModeTampered(t *testing.T) {
+	parallel(t)
 	for name, q := range map[string]string{
 		"send mode removed":     `UPDATE outbox SET payload = json_remove(payload, '$.send_mode')`,
 		"send mode submit":      `UPDATE outbox SET payload = json_set(payload, '$.send_mode', 'submit')`,

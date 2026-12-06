@@ -597,7 +597,7 @@ func (f *ffRun) fetch(ctx context.Context, req outbox.FFRequest, pinArgs []strin
 		return err
 	}
 	args := append(append([]string{}, pinArgs...), "fetch", "-q", "--no-tags", "--no-recurse-submodules",
-		"--no-write-fetch-head", "--no-auto-maintenance", "--", testTarget(req.URL), "+refs/heads/"+req.Branch+":refs/incoming")
+		"--no-write-fetch-head", "--no-auto-maintenance", "--", testTarget(f.r.dir, req.URL), "+refs/heads/"+req.Branch+":refs/incoming")
 	if _, err := f.git(ctx, ffFetchTimeout, f.tmp, "", false, nil, args...); err != nil {
 		return err
 	}

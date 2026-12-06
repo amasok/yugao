@@ -12,18 +12,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
-// Env sets, for the rest of the test, the environment every git of the test runs with.
-// It uses t.Setenv, so the test may not be parallel.
-func Env(tb testing.TB) {
-	tb.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		tb.Skip("no git")
-	}
-	set := tb.(interface{ Setenv(k, v string) })
-	for k, v := range map[string]string{
+// gitEnv is the environment every git of a test runs with; unset are taken away.
+var (
+	gitEnv = map[string]string{
 		"GIT_CONFIG_GLOBAL":   os.DevNull,
 		"GIT_CONFIG_NOSYSTEM": "1",
 		"GIT_AUTHOR_NAME":     "octocat",
@@ -32,10 +27,46 @@ func Env(tb testing.TB) {
 		"GIT_COMMITTER_EMAIL": "octocat@example.com",
 		"GIT_AUTHOR_DATE":     "2026-01-01T00:00:00Z",
 		"GIT_COMMITTER_DATE":  "2026-01-01T00:00:00Z",
-	} {
+	}
+	unset = []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"}
+	// processWide: ProcessEnv set it for the whole process.
+	processWide atomic.Bool
+)
+
+// ProcessEnv sets Env's environment for the whole test binary, from a TestMain before the
+// tests run: for a package whose tests run in parallel, which cannot use t.Setenv. Env
+// then sets nothing (a test that changes one of these with t.Setenv has it back after).
+func ProcessEnv() error {
+	for k, v := range gitEnv {
+		if err := os.Setenv(k, v); err != nil {
+			return err
+		}
+	}
+	for _, k := range unset {
+		if err := os.Unsetenv(k); err != nil {
+			return err
+		}
+	}
+	processWide.Store(true)
+	return nil
+}
+
+// Env sets, for the rest of the test, the environment every git of the test runs with.
+// It uses t.Setenv, so the test may not be parallel — unless ProcessEnv set it for the
+// process already, when it sets nothing.
+func Env(tb testing.TB) {
+	tb.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		tb.Skip("no git")
+	}
+	if processWide.Load() {
+		return
+	}
+	set := tb.(interface{ Setenv(k, v string) })
+	for k, v := range gitEnv {
 		set.Setenv(k, v)
 	}
-	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"} {
+	for _, k := range unset {
 		set.Setenv(k, "")
 		os.Unsetenv(k)
 	}

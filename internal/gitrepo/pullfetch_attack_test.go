@@ -278,7 +278,7 @@ func TestAttackMovePackIsBounded(t *testing.T) {
 		if err := r.prepare(ctx, ffURL, ffAllowed, nil); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.git(ctx, ffFetchTimeout, r.tmp, "", false, nil, "fetch", "-q", "--no-tags", "--", testTarget(ffURL),
+		if _, err := r.git(ctx, ffFetchTimeout, r.tmp, "", false, nil, "fetch", "-q", "--no-tags", "--", testTarget(r.r.dir, ffURL),
 			"+refs/pull/7/head:refs/incoming/head", "+refs/heads/main:refs/incoming/base"); err != nil {
 			t.Fatal(err)
 		}

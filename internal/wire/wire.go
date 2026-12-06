@@ -62,6 +62,10 @@ type options struct {
 	noMigrate   bool   // open the store only when it is there and of this version
 	migrate     bool   // migrate it from migrateFrom only
 	migrateFrom int
+
+	// stateDir is where the agents' syncs are counted ("": xdg.StateDir()). Only this
+	// package's tests set it, so that each counts its own while they run at once.
+	stateDir string
 }
 
 // WithCommonDir refuses, before any store is opened, a repository whose common directory
@@ -170,7 +174,11 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		// The MCP server: no publishing, and only the check of a link's signature — the
 		// key that signs approvals is never loaded (design.md 2.5). The agents' syncs are
 		// counted outside the repository, for all repositories and processes (2.1).
-		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(xdg.StateDir(), approvalkey.AgentSyncFile), top,
+		state := xdg.StateDir()
+		if o.stateDir != "" {
+			state = o.stateDir
+		}
+		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile), top,
 			repo.CommonDir())}
 		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
 		q.WithLinkVerifier(verify)

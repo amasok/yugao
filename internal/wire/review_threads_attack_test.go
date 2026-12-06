@@ -80,6 +80,7 @@ func TestAttackThreadsResolveOnSendForgedInStore(t *testing.T) {
 // A resolve whose thread and node id do not go together (alice's thread with the viewer's
 // node, or the reverse) is refused when approving.
 func TestAttackThreadsCrossedNodeIDs(t *testing.T) {
+	parallel(t)
 	w := newThreadsFixture(t)
 	mine, alice := w.thread(t, "PRRT_mine"), w.thread(t, "PRRT_alice")
 	for _, tc := range []struct{ name, thread, node string }{
@@ -128,6 +129,7 @@ func TestAttackThreadsResolveFlagOnAlicesReply(t *testing.T) {
 
 // What GitHub says at send time, not the store's and not the screen's, decides.
 func TestAttackThreadsGitHubChangedAfterApproval(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name         string
 		change       func(t *testing.T, w *threadsFixture)
@@ -181,6 +183,7 @@ func TestAttackThreadsGitHubChangedAfterApproval(t *testing.T) {
 
 // The same reply or resolve twice on the screen (a forged one) is refused or sent once.
 func TestAttackThreadsDuplicateItems(t *testing.T) {
+	parallel(t)
 	for _, what := range []string{"reply", "resolve", "both"} {
 		t.Run(what, func(t *testing.T) {
 			w := newThreadsFixture(t)
@@ -316,6 +319,7 @@ func TestAttackThreadsApproveTwiceSendTwice(t *testing.T) {
 // Pending mode: the reply goes onto the pending review, the resolve at once; again and with
 // a lost answer, not twice.
 func TestAttackThreadsPendingMode(t *testing.T) {
+	parallel(t)
 	for _, cut := range []string{"", "AddPendingReview", "AddThreadReply", "ResolveThread"} {
 		t.Run("cut "+cut, func(t *testing.T) {
 			w := newThreadsFixture(t)
@@ -503,6 +507,7 @@ func (w *theirsFixture) sinceThread(t *testing.T, id string) (readmodel.Diff, er
 // Paths that a pathspec would mangle (a space, a glob, a magic prefix, a leading dash, a
 // non-ASCII name, quotes) are compared as strings: the thread's file and only it.
 func TestAttackThreadsDiffSpecialPaths(t *testing.T) {
+	parallel(t)
 	for i, p := range []string{"sp ace.go", "a*b.go", "-n.go", ":x.go", "日本語.go", "q\"uote.go", "dir/sub dir/x.go", "[a].go"} {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			w, id, first := pathFixture(t, p, "")

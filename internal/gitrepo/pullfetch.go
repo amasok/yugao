@@ -96,7 +96,7 @@ func (r *Repo) FetchPR(ctx context.Context, req outbox.PRFetchRequest) error {
 		return failed(err)
 	}
 	args := append(append([]string{}, pinArgs...), "fetch", "-q", "--no-tags", "--no-recurse-submodules",
-		"--no-write-fetch-head", "--no-auto-maintenance", "--", testTarget(req.URL),
+		"--no-write-fetch-head", "--no-auto-maintenance", "--", testTarget(f.r.dir, req.URL),
 		"+refs/pull/"+strconv.Itoa(req.Number)+"/head:refs/incoming/head", "+refs/heads/"+req.BaseRef+":refs/incoming/base")
 	if _, err := f.git(ctx, ffFetchTimeout, f.tmp, "", false, nil, args...); err != nil {
 		return failed(err)

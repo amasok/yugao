@@ -44,10 +44,12 @@ func lines(n int, change map[int]string) string {
 // with its services open.
 func setup(t *testing.T) (*gitfixture.Repo, *Services) {
 	t.Helper()
+	parallel(t)
 	r := gitfixture.New(t)
 	r.Write("a.go", lines(30, nil))
 	r.Commit("base")
 	r.Feature("feat/x", "a.go", lines(30, map[int]string{10: "changed 10"}))
+	newStore(t, r.Dir)
 	return r, open(t, r.Dir)
 }
 
@@ -186,6 +188,7 @@ func ptr[T any](v T) *T { return &v }
 
 // The table of ADR 0101 over every use case and three writers (design.md 10 章).
 func TestWriterTable(t *testing.T) {
+	parallel(t)
 	type useCase struct {
 		op  actor.Op
 		run func(s *Services, by actor.Actor, c review.Change, th review.Thread, draft string) error

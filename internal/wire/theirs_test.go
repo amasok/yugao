@@ -30,7 +30,6 @@ type theirsFixture struct {
 // from a fork.
 func newTheirs(t *testing.T) *theirsFixture {
 	t.Helper()
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	f := newPubFixture(t)
 	gitRun(t, f.repo.Dir, "push", "-q", f.bare, "main")
 	w := &theirsFixture{pubFixture: f, other: filepath.Join(t.TempDir(), "other")}

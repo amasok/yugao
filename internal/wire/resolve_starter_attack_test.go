@@ -56,6 +56,7 @@ func (f *pubFixture) resolveAlone(t *testing.T) (pv readmodel.RespondPreview, re
 // whatever the viewer wrote later or the store says; the viewer's login in another case
 // is the viewer's.
 func TestAttackResolveStarterFromGitHub(t *testing.T) {
+	parallel(t)
 	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name string
