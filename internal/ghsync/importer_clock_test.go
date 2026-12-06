@@ -35,22 +35,34 @@ func (d *dateTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// A sync's read_at is GitHub's time, from the first reading on, and does not go back when
-// an answer's Date (whole seconds) is behind the time kept (#41): else a sync soon after
-// another, the one after sending, looks older than the reading stored and is dropped.
-func TestReadAtIsGitHubsAndDoesNotGoBack(t *testing.T) {
-	for _, theirs := range []bool{false, true} {
-		t.Run(map[bool]string{false: "ReadPR", true: "ReadTheirs"}[theirs], func(t *testing.T) {
-			testReadAt(t, theirs)
-		})
+// A sync's read_at does not go back (#41): not from the first reading's (this computer's
+// time, with fractions of a second) to GitHub's Date of its answer (whole seconds, so up to
+// a second behind), nor when a later answer's Date is behind the time kept. Else a sync
+// soon after another, the one after sending, looks older than the reading stored and is
+// dropped.
+func TestReadAtDoesNotGoBack(t *testing.T) {
+	now := time.Now().UTC()
+	behind := now.Add(-2 * time.Second).Truncate(time.Second)
+	ahead := time.Date(2030, 1, 1, 0, 0, 5, 0, time.UTC)
+	for _, tc := range []struct {
+		name  string
+		dates []time.Time
+	}{
+		{"GitHub's Date behind this computer's time", []time.Time{behind}},
+		{"a later Date behind the one kept", []time.Time{ahead, ahead, ahead.Add(-time.Second), ahead.Add(-time.Second)}},
+	} {
+		for _, theirs := range []bool{false, true} {
+			t.Run(tc.name+map[bool]string{false: " ReadPR", true: " ReadTheirs"}[theirs], func(t *testing.T) {
+				testReadAt(t, theirs, tc.dates)
+			})
+		}
 	}
 }
 
-func testReadAt(t *testing.T, theirs bool) {
+func testReadAt(t *testing.T, theirs bool, dates []time.Time) {
 	_, f, pulls, link := newImporter(t)
 	pulls.EditReview(link.Number, func(r *fakegithub.ReviewData) { r.BaseOID = goodOID })
-	gh := time.Date(2030, 1, 1, 0, 0, 5, 0, time.UTC)
-	tr := &dateTransport{next: f.Client().Transport, dates: []time.Time{gh, gh, gh.Add(-time.Second), gh.Add(-time.Second)}}
+	tr := &dateTransport{next: f.Client().Transport, dates: dates}
 	if tr.next == nil {
 		tr.next = http.DefaultTransport
 	}
@@ -68,9 +80,6 @@ func testReadAt(t *testing.T, theirs bool) {
 		}
 		if err != nil {
 			t.Fatal(err)
-		}
-		if got.ReadAt.Before(gh.Add(-time.Minute)) || got.ReadAt.After(gh.Add(time.Minute)) {
-			t.Errorf("reading %d: read_at %v is not GitHub's time (%v)", n, got.ReadAt, gh)
 		}
 		if got.ReadAt.Before(last) {
 			t.Errorf("reading %d: read_at %v went back from %v", n, got.ReadAt, last)
