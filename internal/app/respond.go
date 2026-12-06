@@ -151,18 +151,18 @@ func threadLabel(th review.Thread, first string) string {
 	switch {
 	case th.GH.Subject == review.SubjectConversation:
 	case th.Anchor != nil && th.Anchor.Line > 0:
-		place = fmt.Sprintf("%s:%d", th.Anchor.Path, th.Anchor.Line)
+		place = fmt.Sprintf("%s:%d", termsafe.Path(th.Anchor.Path), th.Anchor.Line)
 	case th.Anchor != nil:
-		place = th.Anchor.Path
+		place = termsafe.Path(th.Anchor.Path)
 	case th.GH.Path != "":
-		place = th.GH.Path
+		place = termsafe.Path(th.GH.Path)
 	default:
 		place = "スレッド"
 	}
 	if first != "" {
-		place += " (" + first + ")"
+		place += " (" + termsafe.String(first) + ")"
 	}
-	return termsafe.String(place)
+	return place
 }
 
 // PrepareRespond is the confirmation screen to respond (design.md 5.4): it syncs the pull

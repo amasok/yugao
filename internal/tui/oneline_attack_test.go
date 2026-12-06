@@ -22,4 +22,8 @@ func TestAttackFitCutOneLine(t *testing.T) {
 	if got := cut(in, 40); got != "fix ● PR #9  ok" {
 		t.Errorf("cut = %+q", got)
 	}
+	// spread too, when the two fit without cut.
+	if got := spread(in, "r\nx", 40); strings.ContainsAny(got, "\n\r\t") || ansi.StringWidth(got) != 40 {
+		t.Errorf("spread = %+q (width %d)", got, ansi.StringWidth(got))
+	}
 }

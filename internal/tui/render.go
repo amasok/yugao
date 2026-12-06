@@ -79,6 +79,7 @@ func cut(s string, w int) string {
 
 // spread is left and right on one line of w cells, right flush right.
 func spread(left, right string, w int) string {
+	left, right = oneLine(left), oneLine(right)
 	lw, rw := ansi.StringWidth(left), ansi.StringWidth(right)
 	if lw+rw+1 > w {
 		return cut(left+" "+right, w)

@@ -209,7 +209,7 @@ func (d *diffState) build(m *Model) {
 	// Judged on the file's own characters (readmodel), not on the ⟨U+202E⟩ shown: a file
 	// that has that text written in it is not warned of.
 	if f.Marked {
-		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ 双方向制御文字を含む (⟨U+202E⟩ のように見える形で出す)"})
+		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ 見えない文字・向きを変える文字・改行などを含む (⟨U+202E⟩ のように見える形で出す)"})
 	}
 	if f.OldPath != "" {
 		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + f.OldPath + " → " + f.Path})
