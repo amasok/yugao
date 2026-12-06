@@ -1,5 +1,7 @@
 # MCP サーバー
 
+[English](en/mcp.md)
+
 `yugao mcp` は stdio の MCP サーバーです。起動したディレクトリのリポジトリを扱います。書き手は `agent:mcp:<クライアントの名前>` です。
 
 ```sh

@@ -1,5 +1,7 @@
 # エージェントに渡す進め方
 
+[English](en/agents.md)
+
 エージェント (Claude Code など) に yugao を使わせるための説明です。MCP の道具でも CLI でも同じことができます (道具の名前は [mcp.md](mcp.md)、コマンドは [cli.md](cli.md))。どちらでも、エージェントは GitHub に書けず、ユーザーの下書きも見えません。
 
 ## CLAUDE.md に貼るブロック

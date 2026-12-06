@@ -1,0 +1,385 @@
+# TUI
+
+[日本語](../tui.md)
+
+`yugao` (or `yugao tui`) opens the reviews of the repository in the directory you start it in. The author is always `user:tui`. Comments are saved as drafts, and the agent cannot see them until you hand them over with `s`. Press `?` on any screen to see its keys. The first run is in [Getting started](getting-started.md), and the flow of each stage in [Workflow](workflow.md).
+
+The screens are in Japanese for now. This page quotes the Japanese on the screen and gives the meaning in English.
+
+Opened in a folder that is not a repository (an org folder such as ghq's `github.com/acme`), it shows the [cross-repository screen](#cross-repository-screen).
+
+## Cross-repository screen
+
+Run `yugao` in a folder outside a repository, and the changes of the repositories you registered directly under that folder are shown in one list (the design is in `openspec/changes/archive/2026-12-05-cross-repo-view/`, ADR 0111).
+
+- **Opening it**: run `yugao` in a folder outside a repository. Even if a parent folder is a repository (for example, a home folder that is a dotfiles repository), the cross-repository screen opens if there are repositories directly under the current folder, and it says so. If there are none, the parent repository is opened as before. Without git, when `safe.directory` refuses, or in a bare repository, it stops and says why. `yugao mcp` and the CLI do not change (they stop outside a repository).
+- **Registering (`a`, `x`)**: empty at first. `a` opens a screen to choose repositories directly under the folder (not symbolic links, owned by you, with `.git` as a folder). Look at the GitHub `owner/name` read from the remote in `.git/config`, choose with `space` and register with `enter`. The registration is written only in this computer's settings (`$XDG_CONFIG_HOME/yugao/folders.toml`); nothing is written to the folder or the repositories. `x` unregisters the repository of the selected line (its data is not deleted).
+- **Lines**: one line per change. The marks are ordered `✗ 失敗` (failed), `⏸ 保留` (held), `⇡ 送り出し中` (sending), `● あなたの番` (your turn), `◆ エージェント` (the agent's), `✗ PR 閉じた` (PR closed). Within the same mark, lines with "awaiting your reply" (`返事がまだ`: threads on GitHub where the other side is waiting for your reply) come first. Repositories without changes are shown in the lower section with 「変更なし」 (no changes) or a reason (the table below). Each repository's store is checked every 2 seconds by size and time only, and only the changed ones are read again (writes by other processes show up within seconds). `ctrl+r` reads everything again (without asking GitHub).
+- **`enter`**: on a change's line, enters that repository and opens the overview. On 「変更なし」 (no changes) and 「ほか n 件」 (n more) lines, opens the list. In the list of a repository you entered, `esc` (with no filter) goes back to the cross-repository screen. It does not go back while sending. If a background pull-in is running, it waits for it to finish before going back. `q` quits yugao.
+- **State lines**:
+
+| Line | `enter` |
+|---|---|
+| データなし (no data) | Does not enter (no store is created until the agent starts with `yugao review start`) |
+| 版が違います (古い yugao のデータ) (different version: data from an older yugao) | Shows a confirmation screen, migrates with `y`, then enters ("Migrating an old-version store and entering" below) |
+| 版が違います (新しい yugao のデータ) (different version: data from a newer yugao) | Does not enter. Open it with a newer yugao |
+| 読めません: <reason> (cannot read), 見つかりません (not found) | Does not enter (a symbolic link, a different owner, `.git` is a file, `.git/commondir` exists, permissions too wide, too large, wrong shape, timeout, and so on) |
+
+- **Pulling in your own PRs**: when the cross-repository screen opens, on `g`, and every 5 minutes while it is open, it pulls in the changes with opened PRs (PRs that are open) in the registered repositories. It writes only to stores whose version is exactly this yugao's, that already exist, and that have no views or triggers (it does not create or migrate them). It runs no git commands. Changes pulled in (by any process) less than 4 minutes ago (automatically) or 60 seconds ago (`g`) are skipped. Up to 30 changes at a time, one by one. It does not pull in a change whose `owner/name` differs from the registration or whose PR link signature does not match (the reason is shown at the right of the line). The positions of threads whose local head differs from GitHub's head are fixed by the pull-in when you enter that repository.
+- **Other people's PRs**: the lower section shows open PRs by other people in the registered repositories (those with a GitHub `owner/name`), split into 「あなたに依頼」 (requested from you), 「チームに依頼」 (requested from your team) and 「指定なし・見るだけ」 (no request, view only). They are only read from GitHub and saved nowhere. They are read on opening, on `g` and every 5 minutes; `g` within 60 seconds is refused. Team requests are decided with GitHub's search `review-requested:@me`, so without the `read:org` scope on the gh token they may not be confirmable (then they are shown under "no request" with a `チーム?` (team?) mark, and the section heading says why; run `gh auth refresh -s read:org`). `enter` on a line starts reviewing that PR ("Reviewing other people's PRs" below). If you already have an open change for that PR, the line shows `▸ レビュー中` (reviewing), and `enter` enters that repository and opens the overview. There is no key to open it in the browser.
+- When GitHub's rate limits (429, secondary limits) are hit, pulling in your PRs and reading other people's PRs together pause, starting at 1 minute and doubling up to 15 minutes. When less than 20% of the quota is left, the cross-repository screen stops asking until the reset time.
+
+### Migrating an old-version store and entering
+
+Pressing `enter` on a 「版が違います (古い yugao のデータ)」 (data from an older yugao) line shows the current version and the version it will be migrated to, that an older yugao cannot open it after the migration, and that a copy is kept in `<repository>/.git/yugao/backups/`. Only on `y`, it checks the path, `.git/commondir`, the common directory git found, the store's type and permissions, the opened file, that there are no views or triggers, and that the version is the one it showed; then it makes the copy, migrates, and opens that repository's list. No keys are accepted while migrating.
+
+- If the copy cannot be made, nothing is migrated. If a migration step fails, it shows which version it got to and the copy's file name, and does not enter. If another yugao holds the write lock, it does not migrate. If the version changed after the confirmation screen, it does not migrate.
+- To go back: stop every yugao (the TUI and MCP servers, including those inside a sandbox), move that repository's `.git/yugao/yugao.db` and the `yugao.db-wal` and `yugao.db-shm` next to it out of the way, and put the copy from `backups/` in place under the name `yugao.db` (anything written after the migration is lost). If an agent inside a sandbox uses an old yugao, upgrade that first.
+
+## Reviewing other people's PRs
+
+Fetch a PR someone else opened and review it locally (the design is in `openspec/changes/archive/2026-12-06-review-others/design-theirs.md`). The only things written to GitHub are the reviews, replies and resolutions you approve on the `S` confirmation screen (the design is in `design-review.md`).
+
+- **Starting**: `enter` on another person's PR line on the cross-repository screen, or `O` in a repository's list (reads this repository's open PRs by other people from GitHub and lists them, split by how you were asked, the same as on the cross-repository screen), then choose one and `enter`. At the confirmation 「PR #34 (octocat: Fix parser) のレビューを始めます。head を取ってきます (チェックアウトしません)」 ("Start reviewing PR #34 (octocat: Fix parser). The head will be fetched (not checked out)"), press `y`; the PR's head is fetched, a change is created and the overview opens. If an open change already exists, it opens without asking.
+- **Fetching**: the PR's head and base are fetched to `refs/yugao/pr/<number>/{head,base}`. Branches, HEAD, the working tree and the index are not touched (nothing is checked out). The fetch happens in a temporary repository outside yours, so your repository's hooks and `filter.*` do not run. When your repository's own network settings (`core.sshCommand`, `url.*.insteadOf` and so on) would be used, it asks each time with 「⚠ リポジトリの中の設定 … を使って取ってきます」 ("will fetch using the repository's setting …"). A PR with more than 1,000 commits, or a pack larger than 512 MiB, is refused with 「大きすぎる PR です」 (the PR is too large). Up to 50 open changes per repository. A PR whose author is you is refused (start your own PRs with `N`).
+- **List**: listed under your own changes with a mark like `○ PR #34 octocat`. When the author pushes, it shows 「新しい push」 (new push).
+- **Overview**: shows the PR number, its author (a member of the repository, an outside person, or a bot) and the URL, and the mark 「⚠ 外部: 題・本文・コード・コミットメッセージは PR の作者が書いたもの」 ("⚠ External: the title, body, code and commit messages were written by the PR's author"). If the body has parts not visible on GitHub's page, it says so (`m` shows the raw text). The title and body are GitHub's and cannot be edited. You can write threads and hand them to the agent with `s`. `g` pulls in, and `F` fetches a new push. `P`, `L` and `M` (keys for your own PRs) are not available.
+- **When the author pushes**: if pulling in (on opening, every 5 minutes, `g`) finds that the head on GitHub has changed, the new head is fetched and the threads' positions are moved onto it. The previous head and the commits threads point to are kept in `refs/yugao/pr/<number>/keep/` (up to 50). When your repository's own network settings are needed, it does not fetch automatically and shows 「新しい push があります。F で取ってきます」 ("There is a new push. Fetch it with F").
+- **Drafting a review**: `W` on the diff screen drafts a line comment to send to GitHub on the cursor's line (or the `V` range) (its content becomes a local thread; only on the PR's whole diff). Your overall opinion goes into a reply draft to the conversation thread (the review body). The conversation thread is created from the start even for PRs whose conversation has no comments yet, so you can write a body in your first review (write a reply from "conversation" (`会話`) in the thread list). A review with only a body and no line comments (comment, approve, request changes) can also be sent. `C` on the diff screen (a comment on the whole change) is a local thread and is not sent to GitHub. The agent can draft the same way with `draft_reply`, but cannot send.
+- **Sending the review (`S`)**: `S` on the overview pulls in from GitHub and then opens the confirmation screen. It does not open if the author has pushed something new (fetch it with `F` first).
+  - `p`, the way to send: send right away (create one review and submit it), or add to your pending review on GitHub (submit on GitHub). It starts with the way set in the settings.
+  - `v`, the type: comment → approve → request changes (only when sending right away; it starts as comment). Only you can choose the type.
+  - `space` includes or excludes line comments and the body, `e` edits the body, `m` switches rendered / raw, and `y` approves and sends. A comment or a change request with no body and no line comments cannot be sent (only an approval can be empty). Up to 50 line comments are sent at a time.
+  - If you have a pending review on GitHub, sending right away is not possible (switch to adding with `p`, or submit or delete it on GitHub). Line comments cannot be added to a pending review on an old commit.
+  - After approval, and again just before sending, it checks the head, positions and body; if the author has pushed, it does not send and holds it (approve again with `S`). When it is unclear whether it was sent, it looks for the mark in the body on GitHub to reconcile, and never sends twice.
+- **Replies and fixes on your threads** (the design is chapter 4 of `design-review.md`): when someone else (such as the author) replies to a GitHub thread you started, it gets a "replied" mark (「返事あり n」 on the list line, the overview, and the `▸ レビュー中` line on the cross-repository screen). Only threads you started whose last comment is not yours are counted (threads others started are not). If the author pushed after you started a thread, the thread shows 「新しい push」 (new push).
+  - `enter` on a thread opens the response screen. The "diff of the fix" (`修正の差分`) at the bottom is the diff of that thread's file only, from the commit when the thread was started (GitHub's `originalCommit`) to the current head (up to 64 KiB; `F` shows all of it on the diff screen). If the original commit is not on your machine (lost to a force push), it only says 「元のコミットが手元にありません」 (the original commit is not here).
+  - `e` drafts a reply and `a` puts it in "send". `x` chooses "resolve too" (`解決も`; only threads you started; threads others started are resolved by whoever started them). You can also resolve without replying. If you hand it to the agent (`s`), the agent can read the other person's reply and the diff and answer "it is fixed / not yet", but it cannot choose to resolve.
+  - Sending is done from the `S` confirmation screen. Items appear in the "replies" (`返信`) and "resolve only" (`解決だけ`) sections; `space` includes or excludes them and `x` toggles "resolve too" on a reply line. A resolution can be added only for threads that, when GitHub was read again on opening the screen, turned out to have been started by you (local records alone are not enough; just before sending, GitHub is asked again who started it). If there is no body or line comment and the type is comment, it sends only the replies and resolutions without creating a review. When adding to a pending review, the replies are added to it and resolutions arrive right away.
+- **Closing**: when the PR is merged or closed, pulling in closes the change and deletes `refs/yugao/pr/<number>/`. `X` closes it at any time.
+
+## Keys
+
+| Screen | Keys |
+|---|---|
+| Everywhere | `?` help, `q` back (quits in the list), `ctrl+r` reload (reads the open change's head again and sends approved operations that have not been sent), `ctrl+c` quit |
+| List | `j`/`k`, `enter` open, `/` filter, `g` pull in PRs, `N` start from an existing PR, `O` other people's PRs (choose one to start reviewing) |
+| Overview | `A` ask (about the whole change; "Asking an agent" below), `d` diff, `t` thread list, `C` comment on the whole change, `s` hand over to the agent, `T` take back, `X` close the change, `m` rendered / raw description and summary, `P` open a PR (approve again when held or failed), `r` send / retry, `x` discard a held or failed operation, `o` open the PR in the browser, `L` link an existing PR (for open changes, and changes whose PR link cannot be confirmed). On changes for other people's PRs: `g` pull in, `F` fetch a new push, `S` send the review |
+| Diff | `A` ask (the cursor's line, the `V` range, or a thread line; on a fix-commit diff, the thread you are looking at), `j`/`k`/`ctrl+d`/`ctrl+u`/`g`/`G`, `n`/`N` file, `]`/`[` thread, `V` range, `c` comment, `C` comment on the whole change, `enter` thread, `R` range (whole / since last time), `F` diff of the thread's fix commits (on other people's PRs, the diff of that file since the thread was started; `esc` goes back), `f` file list, `z` fold threads, `p` Markdown preview (for `.md` and `.markdown`), `W` draft a line comment to send to GitHub (other people's PRs) |
+| Preview | `j`/`k` block, `ctrl+d`/`ctrl+u`/`g`/`G`, `c` comment on a block, `C` comment on the whole change, `enter` thread, `]`/`[` thread, `m` rendered / raw, `p` back to the diff |
+| Thread | `A` ask (about this thread), `r` reply, `e` edit a draft, `D` delete a draft, `x` resolve / reopen, `F` diff of the fix commits, `m` rendered / raw |
+| Confirmation screen | `y` approve and send, `e` edit title and body, `D` draft PR or not, `t` include / remove the Asana link, `r` enter / leave the reviewers section (inside it, `j`/`k` and `space` include / exclude), `+` add a reviewer, `d` unreviewed diff / back to the body, `m` rendered / raw body, `j`/`k`/`ctrl+d`/`ctrl+u`, `esc` cancel |
+| Input box | `ctrl+s` save as draft (sends, for a question to the agent), `ctrl+e` `$EDITOR`, `ctrl+p` check the rendering / back to input, `esc` cancel |
+| Overview (change with an opened PR) | `j`/`k` choose a thread, `enter` open (a GitHub thread opens the response screen), `n` don't hand over (auto → don't hand over → hand over), `g` pull in, `s` hand over (also shows the number of threads not handed over; after handing over, shows one line to paste to the agent), `c` copy that line, `T` take back, `S` send replies (approve again when held or failed), `o` open the PR, `X` close the change (when the PR was closed or merged, or its link cannot be confirmed; unsent operations are discarded), `F` fast-forward (pull in commits that exist only on the GitHub branch), `M` merge (the confirmation screen opens only when the conditions are met; approve again when held or failed) |
+| Sending replies | `y` approve and send, `space` include / exclude, `+` add a reviewer, `e` edit the body, `d` unreviewed diff, `m` rendered / raw, `j`/`k` scroll, `esc` cancel |
+| Sending a review (other people's PRs) | `y` approve and send (or add), `p` way to send, `v` type (comment, approve, request changes), `space` include / exclude, `x` "resolve too" on a reply line, `e` edit the body or a reply, `m` rendered / raw, `j`/`k`, `esc` cancel |
+| merge | `y` approve and merge, `1`/`2`/`3` method (merge commit, squash, rebase), `j`/`k` scroll, `esc` cancel |
+| Response screen | `A` ask (about this thread). Shows, from top to bottom, the comment (GitHub), the local discussion, the reply draft and the fix (up to 200 lines). `a` include in / exclude from "send", `x` resolve too when sending (only threads you started; threads others started are resolved by whoever started them, so pressing it shows 「解決はスレッドを立てた人が行います」, "the person who started the thread resolves it"), `e` edit (in the reply section, the reply to send to GitHub; writes one if there is none), `r` ask the agent (local; not sent to GitHub), `D` delete, `s` hand over, `n` don't hand over, `tab` section, `F` the whole diff of the fix, `]`/`[` next / previous thread, `m` rendered / raw, `o` open on GitHub, `j`/`k`/`ctrl+d`/`ctrl+u`/`g`/`G` scroll. External comments show the kind of author (collaborator, outside person, bot) and a note; HTML comments that are not visible on GitHub are marked ⚠ |
+| Fast-forward | `y` pull in, `j`/`k` scroll, `esc` cancel |
+| Agent's answer | `j`/`k`/`ctrl+d`/`ctrl+u`/`g` scroll, `d` turn it into a reply draft (when you asked about a thread), `a` ask again with the same material, `esc` close (while waiting, `esc` cancels) |
+
+## Asking an agent (`A`)
+
+`A` on the overview, diff, thread and response screens asks a question to the agent set in `[agent]` ([agents.md](agents.md#asking-an-agent-about-a-review-agent)). The key hints show the command's name, as in `A 相談 (claude)` (ask). Without a usable `[agent]`, pressing it shows the reason on the bottom line.
+
+- **The material is decided by where you press it**: on the overview, the whole change; on the diff, the cursor's line or the `V` range (chosen the same way as `c`); on a thread line in the diff, the thread screen or the response screen, that thread; on a fix-commit diff (`F`), the thread you are looking at. The material (change, thread, lines) is fixed when the input box opens, and does not become something else even if the screen changes while you wait. The text is assembled from the content at the time you send. Only for a diff range is the head at selection time also fixed; if the head moves after that, you get 「差分が新しくなりました。選び直してください」 ("The diff is newer. Choose again").
+- The material from the TUI is everything visible on the screen, including comments not yet handed to the agent (your drafts).
+- Write a question in the input box and send it with `ctrl+s`; the waiting screen appears (`エージェントに相談中 (claude)`, "asking the agent", with the seconds passed and the limit). While waiting, no keys work except `esc` (cancel). `esc` stops the command. Until the stopped question comes back, `A` shows 「前の質問を止めています」 ("stopping the previous question").
+- The answer is rendered as Markdown, with terminal control characters removed. Answers are not saved; they are discarded when you close the screen. On failure, it shows the reason (and the end of the command's standard error).
+- `a` lets you write a new question about the same material (the previous question and answer are not passed on).
+- **`d` turns it into a reply draft** (only when you asked about a thread and an answer came back): opens a reply input box with the answer in it. For a GitHub thread, it is a draft of the reply to send to GitHub (the same as `e` on the response screen; it is sent only when you approve it on the sending replies screen. On threads that cannot be replied to, `d` is not in the hints, and pressing it only shows the reason). For a local thread, it is your local reply (the same as `r` on the thread screen; the agent sees it only after you hand it over with `s`). If the GitHub thread already has a reply draft, it asks first whether to replace it. If the answer exceeds the reply limit (65,000 bytes for GitHub, 65,536 bytes locally), it is cut without splitting a character, and it says so.
+  - Edit it, then save with `ctrl+s`. Nothing is written until you save. **The author of the saved reply is you (`user:tui`)** (even though it is the agent's answer, it appears as your draft on the confirmation screens). Check the content before saving.
+  - Saving closes the answer screen and shows the thread. Closing the input box with `esc` goes back to the answer screen.
+- When you close the TUI (including going back to the cross-repository screen), a command still answering is stopped, and the TUI waits up to 5 seconds before quitting.
+
+## Reloading, diff ranges and fix commits
+
+- `ctrl+r` reads the head and merge-base of the open change's branch again. If they moved, the threads are moved to the positions in the new head (threads that cannot be placed become outdated), and fix commits are linked from commit trailers (`Yugao-Thread: th_…`). Trailers that could not be linked are shown with ⚠ on the bottom line. yugao does not fetch.
+- `R` on the diff screen switches the range between "whole" (`全体`: merge-base to head) and "since last time" (`前回から`: from the head when you last handed it to the agent to the current head). Before you have handed it over, "since last time" is not available. If the previous head is not in the current head's history (the history was rewritten), it shows the whole diff and says so.
+- In the "since last time" range, threads are shown at their current positions; threads on lines outside the range and threads on the deleted side (LEFT) are not shown (switch to whole to see them). Comments can be added only to added lines that are also in the diff of the whole change.
+- Outdated threads are gathered under "outdated threads" at the top of the file, and every screen shows `outdated` before their state.
+- Fix commits are shown under the thread, on the thread screen, and in the overview's commit list (`→ th_…`). `F` on a thread (or on the thread screen) shows one diff that combines that thread's fix commits (from the parent of the first fix commit to the last fix commit; if other commits are in between, a note says their changes are included), and `esc` returns to the previous range and place. Comments cannot be added to a fix-commit diff. The preview (`p`) is available only when the range is whole.
+
+## Markdown rendering
+
+Thread comments, change descriptions and the agent's summaries are shown as rendered Markdown. `m` switches to raw Markdown (remembered per screen). Input boxes take raw Markdown; `ctrl+p` shows how it will look rendered.
+
+- Links are not turned into terminal hyperlinks; the URL is always shown, as `text ⟨URL⟩`. Images are not fetched and are shown as `[画像: alt] ⟨URL⟩` (`画像` = image); HTML is shown as text.
+- Rendering happens in the background. Until it finishes, the raw text is shown. Bodies over 65,536 bytes, nested more than 20 levels, or taking more than 2 seconds to render are shown as raw text.
+- The style is set with `ui.theme` in the settings (`$XDG_CONFIG_HOME/yugao/config.toml`). `auto` (the default) follows the terminal's background; `dark` and `light` fix it. Environment variables and style files in the repository are not read.
+
+## Markdown file preview
+
+While looking at a Markdown file on the diff screen, `p` switches to a rendered preview of the whole file on the head side. `p` again goes back to the diff (to the lines of the block under the cursor).
+
+- The cursor moves by Markdown block (paragraph, heading, code block, table, quote, horizontal rule; top-level lists by item).
+- Marks on the left: `┃+` a block with added lines, `┃~` a block with changed lines (deleted and added lines next to each other), `┃ ` a block that overlaps only the context lines of the diff. Places where lines were only deleted show 「消えた n 行」 (n lines removed) between blocks.
+- `c` adds a head-side (RIGHT) comment to the lines of the block that overlap a hunk of the (whole) diff. If two or more hunks overlap, it goes to the hunk with more added lines. The top of the input box says, for example, 「docs/design.md の 41〜42 行 (RIGHT) に付けます」 ("will be added to lines 41–42 (RIGHT) of docs/design.md"). Blocks without a mark cannot take line comments (use `C` for a comment on the whole change).
+- Threads added in the preview appear on the same lines on the diff screen, and threads added on the diff screen appear under their block in the preview. Base-side (LEFT) threads appear under 「消えた n 行」, and outdated threads are gathered at the top.
+- Files over 1 MiB and files with more than 5,000 blocks are not previewed. The file is read directly from git (`git cat-file`), without filters or text conversion.
+
+## Confirmation screen (opening a PR)
+
+Pressing `P` on the overview asks GitHub, then shows everything that approval will send.
+
+```
+ PR を出す ─ octo/hello
+ GitHub     @you として作る
+ push 先    https://github.com/octo/hello.git  リモートにブランチがない → 新しく作る
+ base       main @ 1a2b3c4 (origin/main)
+            ⚠ 手元の main は origin/main より 2 コミット後ろ
+ head       feat/x @ 5d6e7f8
+ 種類       [ ] draft (既定はしない)                    (D で切り替え)
+ 題         a.go の 3 行と 4 行を変える
+ Asana      [x] https://app.asana.com/0/0/1203455468597469   (t で外す)
+            .worktrees/feat-x/.asana.json から
+── レビューを頼む (2) ─ r で選ぶ ─ + で足す ──
+  [✓] octocat                ◆ agent の案
+  [✓] octo/core              ◆ agent の案     チーム
+  [ ] hubot                  設定
+      ghost                  ◆ agent の案            GitHub にいません
+── push するコミット (2) ──────────
+   5d6e7f8  three と four
+ ⚠ 9a8b7c6  after the request  ← 最後に頼まれたあとのコミット (未レビュー)
+── push のときに動くもの (承認の前に確かめてください) ──
+   フック  .git/hooks/pre-push  (sha256:3f2a…, 412 バイト)
+           ⚠ リポジトリの中・コマンドを動かす
+   設定    core.sshcommand = ssh -i ~/.ssh/work
+           (global ~/.gitconfig)
+   ふつうの設定 (どのリポジトリにもあるもの・ほかのファイルの読み込み)
+   設定    remote.origin.url = https://github.com/octo/hello.git  (local .git/config)
+   設定    remote.origin.fetch = +refs/heads/*:refs/remotes/origin/*  (local .git/config)
+   設定    includeif.gitdir:~/work/.path = ~/.gitconfig-work  (global ~/.gitconfig)
+── 本文 (全文) ────────────────────
+   …
+── 注意 ───────────────────────────
+   未解決のスレッドが 1 件あります (ローカルにだけ残り、PR には載りません)
+   レビューしていないコミットが 1 件あります
+```
+
+The rows are: `PR を出す` (open a PR), `GitHub` (created as @you), `push 先` (push target; no branch on the remote → create one), `base` (⚠ your local main is 2 commits behind origin/main), `head`, `種類` (type: draft, off by default), `題` (title), `Asana` (from `.worktrees/feat-x/.asana.json`), `レビューを頼む` (request reviews: `agent の案` = proposed by the agent, `チーム` = team, `設定` = from the settings, `GitHub にいません` = not on GitHub), `push するコミット` (commits to push; ⚠ marks a commit after the last request, not reviewed), `push のときに動くもの` (what runs on push, check before approving: `フック` = hook, `リポジトリの中・コマンドを動かす` = inside the repository, runs a command, `設定` = setting, `ふつうの設定` = ordinary settings), `本文 (全文)` (body, in full) and `注意` (notes: 1 unresolved thread, kept only locally and not put on the PR; 1 commit not reviewed).
+
+| Key | What it does |
+|---|---|
+| `y` | Approve and send right away (or add, when adding to a pending review) |
+| `p` | Switch the way to send (right away / add to your pending review on GitHub; only for this approval) |
+| `e` | Edit the title and body (the first line is the title; after a blank line, the body. `ctrl+e` opens `$EDITOR`) |
+| `D` | Make it a draft PR or not |
+| `t` | Include / remove the Asana task URL in the body (only when there is an `Asana` row) |
+| `r` | Enter / leave the reviewers section. Inside it, move with `j`/`k` and include / exclude with `space`. `r` or `esc` leaves the section (`esc` inside the section does not close the screen) |
+| `+` | Type a person (`octocat`) or a team (`octo/core`) to ask for review and press `enter` to add. yugao asks GitHub about the name (read only, at most once a second); if it can be asked, it is added as a selected line. If the form is wrong, it is not found, or it is you, the reason is shown under the input |
+| `d` | Diff of the unreviewed commits / back to the body |
+| `m` | Rendered / raw body (what you approve is the raw body) |
+| `j`/`k`, `ctrl+d`/`ctrl+u` | Scroll |
+| `esc` | Cancel (nothing is queued) |
+
+- "What runs on push" (`push のときに動くもの`) is the hooks that run on push and the git settings that run commands or change where things are sent. Items marked `⚠ リポジトリの中` (inside the repository) can be rewritten by an agent inside a sandbox, so check their content before approving ([github.md](github.md#protecting-against-an-agent-inside-a-sandbox)). Hooks and settings that name a command (`core.sshCommand`, `credential.*.helper` and so on) are marked `・コマンドを動かす` (runs a command). Values every repository has (the push remote's `url` when it is the same as the push target above, the default `fetch`) and `include.*` and `includeIf.*` outside the repository are shown last and dimmed as "ordinary settings" (`ふつうの設定`), without marks. This affects only how they are shown: the list contains everything, and everything goes into the approval's fingerprint.
+- The `Asana` row: if the top of the worktree that has the head branch checked out contains asagao's `.asana.json` (`{"task": "<task gid>"}`), yugao builds `https://app.asana.com/0/0/<gid>` from the gid and shows the body with an `Asana: <URL>` line added at the end (included by default). The change's description itself is not rewritten. If the description already contains the same task's URL, it is not added. Because agents can also write `.asana.json`, symbolic links, files that are not regular files, files over 64 KiB, files of the wrong shape, and gids that are not numbers are not used; only the reason is shown (you can still approve). If you remove it with `t` and approve again, it stays removed. Even if `.asana.json` changes after approval, the URL sent is the approved one.
+- The "request reviews" (`レビューを頼む`) section: the people and teams asked on GitHub to review after the PR is created. They come from the agent's proposals (`◆ agent の案`, set with `propose_reviewers` / `yugao review reviewers`; selected from the start), `[review] reviewers` in the settings (`設定`; not selected at first), and names added with `+` (selected). Names that are not on GitHub or cannot be asked are grey, show the reason, and cannot be selected. You yourself are not shown. Only teams of the organization that owns the repository are shown.
+- Only selected lines go into the approval. If none are selected, no review is requested and only the push and PR creation are sent. The selection lives only on the screen; the agent's proposals are not rewritten. A proposal disappears once a request for that name has been sent.
+- If GitHub refuses the review request, the PR stays created and only the request becomes `✗ 失敗` (failed) (「PR は出しました。レビューの依頼は送れませんでした…」, "The PR was opened. The review request could not be sent…"). Approving again with `P` opens the screen with the previous approval's selection carried over (names asked in the previous approval are selected as `前の承認` (previous approval), and agent proposals you excluded then are shown unselected).
+- If the title, body, head or anything else changed after the screen was opened, it does not approve; it says 「画面を開いたあとに内容が変わりました」 ("the content changed after the screen was opened") and shows the screen again with the new content.
+- Approved operations are queued locally; whatever could not be sent is sent the next time you open the TUI and on `ctrl+r`.
+- How things are sent, and reconciling when it is unclear whether something was sent, are in [github.md](github.md).
+
+### Reviewer settings
+
+People and teams you always ask can be written in the settings (`$XDG_CONFIG_HOME/yugao/config.toml`, outside the repository); they then appear as candidates on both confirmation screens (not selected at first).
+
+```toml
+[review]
+reviewers = ["octocat", "octo/core"]
+```
+
+- Users are login names (a leading `@` is allowed); teams are `<organization>/<team>`. Up to 50. Names of the wrong form, or 51 or more, are a loading error.
+- The setting applies to all repositories. Only teams of the organization that owns the repository become candidates (teams of other organizations are not shown).
+- The names are checked with GitHub every time the screen opens (read only).
+
+### Send mode setting
+
+The initial way to send on the sending replies confirmation screen can be written in the same settings.
+
+```toml
+[review]
+send = "pending"   # "submit" (default, send right away) or "pending" (add to your pending review on GitHub)
+```
+
+- Values other than `"submit"` and `"pending"` are a loading error.
+- `p` on the screen switches it for that approval only (it is written neither to the settings nor to the DB).
+- This value appears in the agent's `get_review` as `pr.send_mode` (the agent cannot choose the way to send).
+
+### Sending progress (overview)
+
+After approval, the overview shows the sending progress.
+
+```
+── PR を出す ──────────────────────
+ push ✓ → PR の作成 ✓ #13 https://github.com/octo/hello/pull/13 → レビューの依頼 (octocat, octo/core) ✓
+```
+
+(`PR を出す` = open a PR, `PR の作成` = create the PR, `レビューの依頼` = review request.)
+
+`⏸ 保留` (held; for example, the content changed after approval) and `✗ 失敗` (failed; GitHub refused, or it could not be sent in 5 tries) come with a reason. Approve the current content again with `P`, or discard it with `x`.
+
+## After opening a PR (responding to reviews)
+
+A change with an opened PR shows the PR's state and threads pulled in from GitHub (when it pulls in, and the limits, are in [github.md](github.md#pulling-in-reading-github)).
+
+### List
+
+```
+ ▶ ● あなたの番    feat/anchor-map → main   PR #12  変更の依頼  未対応 3  送る 2  CI ✗  3 分前
+   ◆ エージェント   fix/termsafe → main      PR #15  レビュー待ち  未対応 0  CI ✓       12 分前に渡した
+   ✗ PR 閉じた     feat/old → main          PR #10                                   3 日前
+   ✓ merge 済み    feat/store → main        PR #9                                    昨日
+```
+
+- The verdict is `変更の依頼` (changes requested), `承認済み` (approved) or `レビュー待ち` (review pending). `未対応` (open) is the number of GitHub threads waiting for the agent, `送る` (send) is the number of reply drafts put in "send", and `CI` is `✓` success, `✗` failure, `…` running. `✓ merge 済み` means merged.
+- When the PR link cannot be confirmed, it shows `結び付きを確かめられません (L)` (cannot confirm the link).
+- When a background pull-in (including the agent's `sync_reviews`) brings in new comments from others, the top of the screen shows 「PR #12 に新しい指摘が 2 件」 (2 new comments on PR #12).
+
+### Linking an existing PR (`L`) and starting from a PR (`N`)
+
+PRs created outside yugao (in the browser or with `gh pr create`) can be handled too. Nothing is written to GitHub.
+
+- `L` on an open change's overview: looks for an open PR in this repository with the same head and base branches, and asks 「… の PR #12「題」(feat/x → main) ・ 作った人 … と結び、取り込みます (y/N)」 ("Link to … PR #12 "title" (feat/x → main), created by …, and pull it in (y/N)"). If none or more than one is found, it says so. PRs from forks and PRs linked to other changes are not linked.
+- Changes whose PR was opened by the stage-1 version have no link signature, so the overview shows 「PR の結び付きが確かめられません。L で結び直してください」 ("The PR link cannot be confirmed. Link it again with L"). They are not pulled in until you link them again with `L`.
+- `N` in the list: lists open PRs that you created from branches of this repository and that are not linked yet (if there is only one, it asks y/N). Choosing one starts a change with the PR's title, links it, and pulls it in. No detour of asking the agent to `start_review` is needed.
+
+### Overview
+
+```
+ ─ GitHub ─ 取り込んだ 2 分前 ──────────────────────────────────────────────
+   状態     開いている ・ 変更の依頼 (○ github:octocat)  ・ 承認 (○ github:hubot)
+   CI       ✗ 失敗 2: test (ubuntu-latest) ✗、lint ✗
+   head     GitHub 9f8e7d6 ・ 手元 c4d5e6f (2 コミット先、未 push)
+ ─ GitHub のスレッド (未対応 1 / 送る 2 / 対応済み 1 / 渡さない 2 / 解決 4) ─────────
+ ▶ ○ map.go:42       octocat  範囲の端が含まれていない…   ◆ 返信の下書き ✓送る ・ 修正 1   新
+   ○ 会話            octocat  (変更の依頼) 全体として…     未対応                          新
+ ─ ローカルのスレッド (未解決 1) ─────────────────────────────────────────────
+```
+
+(`取り込んだ 2 分前` = pulled in 2 minutes ago; `状態` = state: open, changes requested, approved; `CI ✗ 失敗 2` = 2 failed; `head`: GitHub vs local (`手元`), 2 commits ahead, not pushed; `GitHub のスレッド` = GitHub threads (open / send / addressed / don't hand over / resolved); `返信の下書き` = reply draft, `修正 1` = 1 fix, `新` = new; `会話` = conversation; `ローカルのスレッド` = local threads (1 unresolved).)
+
+- Above the stage-1 overview (description, summary, commits, files), it shows a GitHub section and the threads, split into GitHub and local.
+- The "head" row shows whether the local and GitHub heads are the same, local is ahead (not pushed), GitHub is ahead, or they have diverged. When commits exist only on GitHub, the sending replies and merge confirmation screens do not open, and it suggests `F` (fast-forward). When they have diverged or the working tree is dirty, it suggests commands to type yourself (such as `git pull --rebase`).
+- Comments on the whole PR and review bodies are gathered into one "conversation" (`会話`) thread. Line comments are answered with a reply to their thread; the conversation is answered with a comment on the PR.
+- "New" (`新`) marks threads with comments from others you have not opened yet (newly arrived or edited). It disappears when you open the response screen.
+- Threads from bots, outside people, and approvals with no body start as "don't hand over". `n` cycles auto → don't hand over → hand over. A thread set to "don't hand over" goes back to auto when a new comment from others arrives.
+- Handing over with `s` shows one line at the top of the screen to paste to the agent (`c` copies it). Paste it to an agent in a new session ([agents.md](agents.md#after-opening-a-pr-responding-to-reviews)).
+
+### Response screen
+
+`enter` on a GitHub thread. It shows, from top to bottom, the comment (GitHub), the local discussion (talking with the agent), the reply draft, and the diff of the fix; `tab` moves between sections.
+
+- Reply drafts are written by the agent (`draft_reply`) or by you (`e`). The ones you put in "send" with `a` are the initial selection on the sending replies confirmation screen.
+- `r` is a question to the agent and stays only locally (it is not sent to GitHub).
+- `x` (resolve too when sending) can be chosen only for threads you started. Threads others started are resolved by whoever started them, after reading the reply.
+- Replies added to your pending review on GitHub show as 「GitHub の下書きのレビューに積んだ (未提出)」 ("added to the pending review on GitHub (not submitted)"). The other side cannot see them yet. When you submit on GitHub, the next pull-in brings them into the thread as GitHub comments. If you delete the pending review in the browser, the pull-in shows the body with 「GitHub の下書きのレビューから消えました」 ("removed from the pending review on GitHub") and puts it back to unanswered (it is not sent again; you can rewrite it with `e`). Threads with replies added to a pending review are not counted as waiting for the agent.
+
+## Sending replies
+
+`S` on the overview of a change with an opened PR. On opening, it always pulls in from GitHub and builds the screen from the result (it does not use the copy in the local DB).
+
+```
+ 返信を送る ─ amasok/yugao PR #12
+ GitHub     @you として送る
+ 送り方     ○ 下書きのレビューに積む (pending)   ◉ すぐ送る           p で切り替え
+ push       feat/anchor-map  GitHub 9f8e7d6 → 手元 c4d5e6f (2 コミット、fast-forward)
+ ─ push するコミット (2) ──────────────────────────────────────────────
+   b7c8d9e  fix: include range end
+ ⚠ c4d5e6f  test: add boundary cases       ← 最後に頼まれたあとのコミット (未レビュー)
+ ─ push のときに動くもの ─ (PR を出すときと同じ一覧) ──────────────────────
+ ─ 返信 (3) ─ 生の文字で表示 (m で整形) ─ space で外す ─────────────────────
+ [✓] map.go:42 (octocat)   ◆ agent の下書き                    解決も [ ]
+     ご指摘ありがとうございます。範囲の端を含めるよう直しました。
+
+     Fixed in [b7c8d9e](https://github.com/amasok/yugao/pull/12/commits/b7c8d9e…)
+ [✓] 会話 (octocat)        ● あなたの下書き                     (解決できない)
+ [✓] util.go:7 (octocat)   ◆ agent の下書き                  (解決は立てた人)
+ ─ 解決だけ (1) ─────────────────────────────────────────────────────
+ ─ レビューを頼む (1) ─ + で足す ────────────────────────────────────
+ [ ] octocat (変更の依頼)      未対応が 1 件残るので、初めは選びません
+   [✓] octo/core              ◆ agent の案     チーム
+       hubot                  設定                    頼み済み
+ ─ 注意 ────────────────────────────────────────────────────────────
+```
+
+(`返信を送る` = send replies; `送り方` = way to send: add to pending review / send right away; `push するコミット` = commits to push; `返信` = replies (shown as raw text, `m` renders), with `agent の下書き` = drafted by the agent, `あなたの下書き` = your draft, `解決も` = resolve too, `解決できない` = cannot be resolved, `解決は立てた人` = resolved by whoever started it; the first reply says "Thank you for pointing this out. I fixed it to include the end of the range."; `解決だけ` = resolve only; `レビューを頼む` = request reviews: octocat is not selected at first because 1 open item remains, `頼み済み` = already requested; `注意` = notes.)
+
+| Key | What it does |
+|---|---|
+| `y` | Approve and send right away |
+| `space` | Include / exclude (only on this screen; next time it starts from what you chose on the response screen) |
+| `+` | Add a person or team to ask for review (the same as `+` on the PR confirmation screen) |
+| `e` | Edit a reply's body |
+| `d` | Diff of the unreviewed commits |
+| `m` | Rendered / raw body (raw text by default; what is sent is the raw body) |
+| `j`/`k` | Scroll |
+| `esc` | Cancel |
+
+- It does not open when: there is no connection, it is the agent's turn, a sending operation has not finished, the PR link cannot be confirmed, the PR is closed, the PR's branch does not exist on GitHub, commits exist only on GitHub (pull them in with `F` first), or there is nothing to send (including selectable reviewer candidates) and no commits to push. If there are agent proposals or reviewers from the settings, it opens just to request reviews. If you press `y` without choosing anything, it says 「送るものがありません」 (nothing to send) and queues nothing.
+- Replies are shown in full. What is sent is "body + link to the fix commit (`Fixed in …`) + reconciliation mark", and the screen shows everything except the mark. Parts not visible on GitHub's page (link reference definitions, HTML comments, `<details>`) and image URLs not on github.com are marked ⚠.
+- If the local head is ahead of GitHub's head, a push is always included (because the replies point to the fix commits).
+- Resolving can be chosen only for threads that, according to what was read from GitHub on opening, you started.
+- The "request reviews" section lists people who reviewed before (collaborators who left a "changes requested" or "comment" review; only those with no open items left in their threads after sending are selected at first), together with the agent's proposals, the settings, and names and teams added with `+`. If someone who reviewed before is also proposed, they are merged into one line and the rule for previous reviewers applies. People and teams GitHub is currently asking are grey with 「頼み済み」 (already requested) and cannot be selected. The PR's author and you yourself are not shown.
+- Adding to a pending review (`p`, or `[review] send = "pending"` in the settings): replies are added to your pending review on GitHub. The other side cannot see them until you submit on GitHub.
+  - The screen shows either 「GitHub の下書きのレビュー: なし (作ります)」 ("pending review on GitHub: none (will create one)") or 「あり (コメント n 件、コミット 1a2b3c4 のもの) → 足します。Submit は GitHub で」 ("exists (n comments, on commit 1a2b3c4) → will add to it; submit on GitHub"). It also adds to pending reviews created in the browser.
+  - A reply to the conversation is put in the pending review's body instead of a comment on the PR (「→ 下書きのレビューの本文に置きます」, "→ will be put in the pending review's body"). If a pending review already exists, that line is grey and cannot be selected. If it has a body, it says 「GitHub の下書きのレビューに本文があります」 ("the pending review on GitHub has a body"); if its body is empty, 「GitHub の下書きのレビューに本文がないため、本文は積めません。すぐ送るか、GitHub の画面で書いてください」 ("the pending review on GitHub has no body, so a body cannot be added. Send right away, or write it on GitHub") (GitHub does not let you add a body later to a pending review created without one). Switch to sending right away, or submit or write it on GitHub. The same applies to review bodies on other people's PRs.
+  - Resolutions and review requests still arrive right away (the notes section says 「解決とレビューの依頼はすぐ届きます。返信は GitHub で Submit するまで相手に見えません」, "Resolutions and review requests arrive right away. Replies are not visible to the other side until you submit on GitHub").
+  - Progress shows as `push ✓ → 下書きのレビュー ✓ → 返信 1/2 ✓ … → 本文 ✓ → 解決 ✓` (pending review, reply, body, resolve), and when done it says 「GitHub の下書きのレビューに積みました。Submit は GitHub で (o で開く)」 ("Added to the pending review on GitHub. Submit on GitHub (open with o)").
+  - If you delete or submit the pending review in the browser before sending, the remaining replies become `保留` (held) (「GitHub の下書きのレビューがなくなりました。承認し直してください」, "The pending review on GitHub is gone. Approve again"). Approving again starts over from looking for the pending review.
+- Up to 20 operations are sent at a time. Progress shows on the overview as `push ✓ → 返信 1/2 ✓ → 返信 2/2 … → 解決 ✓ → レビューの依頼 (octocat) ✓` (reply, resolve, review request). How they are sent and reconciled is in [github.md](github.md#sending-replies).
+
+## merge
+
+`M` on the overview of a change with an opened PR. On opening, it always pulls in from GitHub and decides from the result (it does not use the copy in the local DB). It opens only when all of the following hold; otherwise it lists what is missing.
+
+- The PR link signature matches, and the PR is open and not a draft
+- It is your turn (if it is the agent's, take it back with `T` first)
+- The local head and GitHub's head are the same (send unpushed commits with `S` first; pull in commits that exist only on GitHub with `F` first)
+- No sending operations are unfinished (a held or failed merge is discarded when you approve again)
+- No change requests (`CHANGES_REQUESTED`) remain
+- GitHub's merge verdict (`mergeStateStatus`) is `CLEAN`, `HAS_HOOKS`, or `UNSTABLE` (a non-required check failed; it opens with a warning). It does not open on `BLOCKED` (protection rules), `BEHIND` (behind base), `DIRTY` (conflict), `DRAFT`, or `UNKNOWN` (GitHub is still computing; wait a little. While the overview is open, it pulls in every 30 seconds). When no verdict is returned, it opens only when `mergeable` is `MERGEABLE`, CI succeeded or there is no CI, and no required reviews remain
+
+```
+ merge ─ octo/hello PR #12  feat/anchor-map → main
+ GitHub     @me として merge する
+ head       9f8e7d6 (GitHub と手元が同じ。この head のときだけ merge します)
+ base       main (octo/hello)
+ レビュー   承認済み (○ github:octocat)    CI ✓ 成功    merge できる (CLEAN)
+ 方法       ( ) merge commit   (●) squash   ( ) rebase                    (1・2・3 で選ぶ)
+ ─ 注意 ─────────────────────────────────
+   未解決のローカルのスレッドが 1 件あります (ローカルにだけ残ります)
+   merge したあと、ブランチは消しません (GitHub の設定に任せます)
+```
+
+(`head`: GitHub and local are the same; merges only at this head. `レビュー` = review: approved, CI success, can be merged. `方法` = method, chosen with 1, 2, 3. `注意` = notes: 1 unresolved local thread (kept only locally); the branch is not deleted after the merge (left to GitHub's settings).)
+
+- Only methods the repository allows can be chosen. The default is squash (if it is not allowed, the first allowed one). The commit message is GitHub's default.
+- Approving with `y` sends right away. Once merged, the change is closed and it says 「merge しました」 (merged). How it is sent is in [github.md](github.md#merge).
+
+## Fast-forward (pulling in commits that exist only on GitHub)
+
+When a commit was made only on the GitHub branch (for example with "Commit suggestion" on GitHub), pressing `F` on the overview of a change with an opened PR shows a confirmation screen.
+
+```
+ GitHub のコミットを取り込む (早送り) ─ feat/x (octo/hello PR #12)
+ ─ 取り込むコミット (1) ─────────────────────────────
+   手元         c4d5e6f → GitHub 9f8e7d6
+   9f8e7d6  Apply suggestions from code review        ○ github:octocat
+ ─ 取り込み先 ──────────────────────────────────────
+   ブランチ     feat/x
+   作業ツリー   ~/src/hello (きれい)
+   取り先       https://github.com/octo/hello.git (PR の結び付きから)
+ ─ 動くもの (確かめてから y) ─────────────────────────
+   ⚠ リポジトリの中  core.sshcommand = ssh -i ~/.ssh/work  (.git/config)  ・コマンドを動かす
+   使わない: credential.helper (.git/config)
+   フックは動かしません (post-merge・post-checkout・reference-transaction など)
+```
+
+(`GitHub のコミットを取り込む (早送り)` = pull in GitHub's commits (fast-forward); `取り込むコミット` = commits to pull in; `取り込み先` = destination: branch, working tree (clean), fetched from (from the PR link); `動くもの` = what runs (check before y): a setting inside the repository that runs a command; `使わない` = not used; hooks are not run.)
+
+- `y` pulls them in. Your local branch (and the working tree that has it checked out, if any) moves to the GitHub head shown on the screen. Nothing is written to GitHub.
+- When it cannot fast-forward, the screen shows the reason and a command to type yourself: you also have unpushed commits (`git pull --rebase`); the working tree has uncommitted changes or an operation in progress (such as a rebase); a path added by the incoming commits has a local file (such as an ignored `.env`); or the repository has `filter`, `lfs.*` or `hook.*` settings (`git pull --ff-only`).
+- If the settings change after the screen opens, it does nothing and reopens the screen with 「設定が変わりました」 ("the settings changed"). What runs and what does not is in [github.md](github.md#fast-forwarding-commits-that-exist-only-on-github).
