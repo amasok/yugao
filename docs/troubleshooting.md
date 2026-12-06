@@ -93,7 +93,7 @@ TUI で書いたコメントは下書きで、概要の `s` で渡すまでエ�
 
 - 概要に「送れたか分からないので確かめています」と出ているあいだは、待つか `ctrl+r` を押します。
 - PR の作成は、本文の末尾の印 (`<!-- yugao:op=… -->`) で GitHub の PR を探し、見つかれば「PR #n を見つけて結び付けました」と出して結びます。見つからず、最初に送ってから 1 分たっていれば送り直します。
-- 返信と PR へのコメントは、送れたか分からないときに限らず、送る前に必ず GitHub の最後の 100 件を見て照合します。同じ返信を二度送りません。
+- 返信と PR へのコメントは、送れたか分からないときに限らず、送る前に必ず GitHub の最後の 100 件を見て照合し、同じ返信を二度送らないようにします。
 
 くわしくは [送れたか分からないとき (照合)](github.md#送れたか分からないとき-照合) にあります。
 
@@ -140,14 +140,16 @@ TUI で書いたコメントは下書きで、概要の `s` で渡すまでエ�
 
 | もの | 場所 | 中身 |
 |---|---|---|
-| store | `<リポジトリ>/.git/yugao/yugao.db` (と `-wal`・`-shm`) | 変更・スレッド・コメント・送り出しの操作。リポジトリごとに 1 つ (worktree は共通の `.git` を使う) |
+| store | `<リポジトリ>/.git/yugao/yugao.db` (と `-wal`・`-shm`) | 変更・スレッド・コメント・送り出しの操作。リポジトリごとに 1 つ |
 | store の写し | `<リポジトリ>/.git/yugao/backups/yugao-v<版>-<時刻>-<乱数>.db` | store の形を移す前の写し |
 | 送り出しのロック | `<リポジトリ>/.git/yugao/send.lock` | 同時に 1 つのプロセスだけが送るため |
-| ほかの人の PR | `<リポジトリ>/.git/refs/yugao/pr/<番号>/` (`git for-each-ref refs/yugao/` で見る) | 取ってきた head と base、前の head (`keep/`) |
+| ほかの人の PR | ref `refs/yugao/pr/<番号>/` (`git for-each-ref refs/yugao/` で見る) | 取ってきた head と base、前の head (`keep/`) |
 | 設定 | `$XDG_CONFIG_HOME/yugao/config.toml` (ふつうは `~/.config/yugao/config.toml`) | `[ui] theme`・`[review] reviewers`・`[review] send`・`[agent]` |
 | 横断の画面の登録 | `$XDG_CONFIG_HOME/yugao/folders.toml` | フォルダと、直下のリポジトリの名前と `owner/name` |
 | 承認の鍵 | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) と隣の `revoked-approvals` | 承認と PR の結び付きの署名。初めて承認するときに作る |
 | エージェントの取り込みの数 | `$XDG_STATE_HOME/yugao/agent-sync.json` (ふつうは `~/.local/state/yugao/`) | `sync_reviews` の 1 時間 30 回を数える |
+
+`.git/yugao/` は、正しくは git の共通ディレクトリの下です。worktree やサブフォルダでは `.git` が別の場所を指すので、場所は `git rev-parse --git-common-dir` で確かめます (下のコマンドはこれを使っています)。
 
 GitHub のトークンは保存しません (`gh` が持っています)。
 
@@ -162,8 +164,8 @@ GitHub のトークンは保存しません (`gh` が持っています)。
 ### 1 つのリポジトリのデータを全部消す
 
 ```sh
-rm -rf .git/yugao                                       # store・写し・ロック
-git for-each-ref --format='%(refname)' refs/yugao/ | xargs -n 1 git update-ref -d   # ほかの人の PR の ref
+d="$(git rev-parse --path-format=absolute --git-common-dir)/yugao" && ls "$d" && rm -rf "$d"   # store・写し・ロック
+git for-each-ref --format='delete %(refname)' refs/yugao/ | git update-ref --stdin            # ほかの人の PR の ref
 ```
 
 - 承認して送れていない操作も消えます。GitHub に出した PR・返信はそのまま残ります。
@@ -171,7 +173,7 @@ git for-each-ref --format='%(refname)' refs/yugao/ | xargs -n 1 git update-ref -
 
 ### 前の版に戻す
 
-store の形を移したあとは、古い版の yugao では開けません。yugao をすべて止めてから古い版に戻し、`.git/yugao/yugao.db` と隣の `yugao.db-wal`・`yugao.db-shm` をよけて、`.git/yugao/backups/` の写しを `yugao.db` の名前で置きます。移したあとに書いたものは消えます ([版を上げるとき](install.md#版を上げるとき-store-の形))。
+store の形を移したあとは、古い版の yugao では開けません。yugao をすべて止めてから古い版に戻し、`$(git rev-parse --git-common-dir)/yugao/` の `yugao.db` と隣の `yugao.db-wal`・`yugao.db-shm` をよけて、`backups/` の写しを `yugao.db` の名前で置きます。移したあとに書いたものは消えます ([版を上げるとき](install.md#版を上げるとき-store-の形))。
 
 ### 承認の鍵を作り直す
 

@@ -85,16 +85,17 @@ th_01M95E414DCM96H7M52Q521MJ2  [未解決]  main.go:5 (RIGHT)  ← エージェ�
      感嘆符も付けて
 ```
 
-直して、コミットの trailer にスレッドの id を書き、対応済みにしてから頼み直します。id は末尾の 6 字でも指せます (下の `521MJ2` は、上の出力の id に合わせて読み替えてください)。`thread addressed` には、直したことの説明 (`--body`) か、trailer を書けなかった修正コミットの oid (`--commit`) のどちらかが要ります。trailer のコミットは、`review request` のときに修正コミットとして結ばれます。
+直して、コミットの trailer にスレッドの id を書き、対応済みにしてから頼み直します。trailer には id を全部 (`th_` から) 書きます (末尾の 6 字では結ばれません)。下では、上の出力の id を変数に受けています (`jq` がなければ、出力の id を全部写して `TH=th_…` とします)。`thread addressed` には、直したことの説明 (`--body`) か、trailer を書けなかった修正コミットの oid (`--commit`) のどちらかが要ります。trailer のコミットは、`review request` のときに修正コミットとして結ばれます。
 
 ```sh
 printf 'package main\n\nimport "fmt"\n\nfunc main() { fmt.Println("hello!") }\n' > main.go
-git commit -am "Add an exclamation mark" -m "Yugao-Thread: th_01M95E414DCM96H7M52Q521MJ2"
-yugao thread addressed 521MJ2 --body "感嘆符を足しました"
+TH=$(yugao thread list --needs-agent --json | jq -r '.threads[0].id')
+git commit -am "Add an exclamation mark" -m "Yugao-Thread: $TH"
+yugao thread addressed "$TH" --body "感嘆符を足しました"
 yugao review request --message "感嘆符を足しました"
 ```
 
-TUI の概要には、エージェントのまとめと、修正コミット (`→ th_521MJ2`) が出ます。差分の画面の `R` で「前回から」の範囲にすると、渡したあとの変更だけを読めます。スレッドを開いて (`t` → `enter`) 良ければ `x` で解決します。
+TUI の概要には、エージェントのまとめと、修正コミット (`→ th_521MJ2` のように、id の末尾 6 字) が出ます。差分の画面の `R` で「前回から」の範囲にすると、渡したあとの変更だけを読めます。スレッドを開いて (`t` → `enter`) 良ければ `x` で解決します。
 
 ## 5. PR を出す
 
