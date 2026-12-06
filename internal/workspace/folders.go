@@ -35,7 +35,6 @@ const (
 	MaxRepos      = 100
 	maxNameBytes  = 255
 	lockWait      = 5 * time.Second
-	staleLock     = 10 * time.Second
 	foldersHeader = "# yugao が横断の画面の a / x で書き換える。手で直してもよい (書き換えるとコメントは消える)。\n"
 )
 
@@ -400,23 +399,45 @@ func writeFile(dir, name string, b []byte) error {
 	return err
 }
 
-// lockFile takes the lock path (a file made with O_EXCL, not through a link), waiting up
-// to lockWait; a lock older than staleLock (its holder died) is taken over.
+// lockFile takes the lock path, waiting up to lockWait. The lock is the system's lock on
+// the open file (flock; LockFileEx on Windows), not the file's being there: the system
+// lets it go when its holder dies, so a lock left by a dead yugao is free with no
+// guessing from its age (a takeover by age let two waiters both remove the lock and both
+// hold it, and a write was lost: issue #39). The file is opened not through a link and
+// must be a regular one. A holder removes the file before it lets the lock go, so a
+// waiter that locks a file no longer at path (or no longer the one there) tries again.
 func lockFile(path string) (func(), error) {
 	deadline := time.Now().Add(lockWait)
 	for {
-		fd, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|noFollow, 0o600)
-		if err == nil {
-			fd.Close()
-			return func() { os.Remove(path) }, nil
-		}
-		if !errors.Is(err, fs.ErrExist) {
+		fd, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|noFollow, 0o600)
+		if err != nil {
 			return nil, err
 		}
-		if fi, err := os.Lstat(path); err == nil && fi.Mode().IsRegular() && time.Since(fi.ModTime()) > staleLock {
-			os.Remove(path)
+		fi, err := fd.Stat()
+		if err == nil && !fi.Mode().IsRegular() {
+			err = errors.New("folders.lock が普通のファイルではありません")
+		}
+		var locked bool
+		if err == nil {
+			locked, err = tryLock(fd)
+		}
+		if err != nil {
+			fd.Close()
+			return nil, err
+		}
+		if locked {
+			if pi, err := os.Lstat(path); err == nil && os.SameFile(fi, pi) {
+				return func() {
+					if removeOnUnlock {
+						os.Remove(path)
+					}
+					fd.Close()
+				}, nil
+			}
+			fd.Close() // the holder before removed it: lock the one at path now
 			continue
 		}
+		fd.Close()
 		if time.Now().After(deadline) {
 			return nil, errors.New("folders.toml を、ほかの yugao が書き換えています。しばらくしてからもう一度")
 		}
