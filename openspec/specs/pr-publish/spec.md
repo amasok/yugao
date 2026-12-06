@@ -170,7 +170,7 @@ TUI の返信を送る確認の画面は、開くときに取り込み・head �
 - **THEN** 偽の GitHub に `requestReviews` (teamIds に core の id) だけが届く
 
 ### Requirement: 確認の画面の初めの選択と見せ方
-返信を送る確認の画面は、返信は送るに入れた下書き、解決は送るときに解決を選んだスレッドのうち、画面を開くときに GitHub から読んだスレッドの最初のコメントの書き手が viewer のもの (viewer が立てたスレッド) を初めに選び、レビューの再依頼は、変更の依頼かコメントのレビューをした関係者のうち、この承認を送ったあとにその人のスレッドに未対応が残らない人だけを初めに選ぶ (MUST)。エージェントの案は初めに選び、設定の候補は選ばない。今頼まれている人とチームは灰色で「頼み済み」と出して選べない。画面での入れ外しは DB の選びと案を変えない。返信の本文は、書き手に関わらず全文を生の文字で既定にして出し (`m` で整形)、GitHub の画面で見えない部分 (リンクの参照の定義・HTML のコメント・`<details>`) と github.com でない画像の URL に印を付ける。
+返信を送る確認の画面は、返信は送るに入れた下書き、解決は送るときに解決を選んだスレッドのうち、画面を開くときに GitHub から読んだ最初のコメントの書き手が viewer で、その id が手元の記録と同じスレッドを初めに選び、レビューの再依頼は、変更の依頼かコメントのレビューをした関係者のうち、この承認を送ったあとにその人のスレッドに未対応が残らない人だけを初めに選ぶ (MUST)。エージェントの案は初めに選び、設定の候補は選ばない。今頼まれている人とチームは灰色で「頼み済み」と出して選べない。画面での入れ外しは DB の選びと案を変えない。返信の本文は、書き手に関わらず全文を生の文字で既定にして出し (`m` で整形)、GitHub の画面で見えない部分 (リンクの参照の定義・HTML のコメント・`<details>`) と github.com でない画像の URL に印を付ける。
 根拠: 実装で書く (第 2 段階の design 5.4、8 章の秘密の持ち出し、request-reviewers の design 2.2)
 
 #### Scenario: 未対応が残るときは再依頼を選ばない
@@ -437,6 +437,14 @@ yugao は、PR を出す承認の `request_reviews` の指紋を、リポジト�
 - **WHEN** viewer の pending review (コメント 2 件) がある PR で、pending の承認をする
 - **THEN** 画面に「あり (コメント 2 件) → 足します」と出て、`addPullRequestReview` は届かず、返信はその pending review の id 付きで届く
 
+#### Scenario: pending review があるときにすぐ送る
+- **WHEN** viewer の pending review がある PR で、送り方をすぐ送るのまま行のスレッドへの返信を選んで `y` を押す
+- **THEN** 「GitHub に下書きのレビューがあります」と出て承認されない (GitHub は `pullRequestReviewId` のない返信もその pending review に積むため)
+
+#### Scenario: 承認のあとに pending review ができた
+- **WHEN** すぐ送るで返信を承認したあと、送る前にブラウザで pending review が作られ、返信の応答の `pullRequestReview.state` が `PENDING` になる
+- **THEN** 返信は一度だけ届き、下書きは積んだもの (`on_pending`) として記録され、「GitHub の下書きのレビューに積みました」と出る
+
 #### Scenario: 設定で初めから pending
 - **WHEN** 設定が `[review] send = "pending"` で確認の画面を開く
 - **THEN** 送り方は pending が選ばれていて、`p` を押すと「すぐ送る」になる
@@ -457,9 +465,21 @@ yugao は、pending review に足す操作を送る直前に viewer の pending 
 - **WHEN** `addPullRequestReview` の応答が途中で切れ、偽の GitHub には pending review ができている
 - **THEN** 次の送り出しで `addPullRequestReview` は二度届かず、返信はその pending review に足される
 
-### Requirement: pending の本文は空のときだけ置く
-yugao は、pending のときの PR の会話への返事を、読み直した pending review の本文が空のときだけ `updatePullRequestReview` で置き、本文にその操作 (と同じ会話のスレッドへのまだ済んでいない操作) の印があればその操作を `done` にし、ほかの印やほかの本文があれば `held` にする (MUST)。確認の画面は、本文のある pending review があるとき会話の返事を選べなくする。
-根拠: 実装で書く (design-pending.md 3・4 章)
+### Requirement: pending の本文は作るときだけ置く
+yugao は、pending のときの PR の会話への返事 (とほかの人の PR のレビューの本文) を、yugao が pending review を作る `addPullRequestReview` の `body` に印を付けて置き、`updatePullRequestReview` は送らない (MUST)。GitHub は本文なしで作った pending review に本文を置かせない (`Could not edit a review with a missing body.`) ため。本文の操作は、pending review と viewer の提出済みのレビューの本文でその操作の印を探し、あれば `done`、なければ `held` にする。確認の画面は、viewer の pending review が既にあるとき (本文が空でも) 本文の行を選べなくし、理由を出す。
+根拠: 実装で書く (design-pending.md 3・4 章)、2026-12-06 の本物の GitHub での確認 (#37)
+
+#### Scenario: 作るときに本文を付ける
+- **WHEN** viewer の pending review がない PR で、送り方を pending にして会話の返事と返信を承認する
+- **THEN** 偽の GitHub に `body` (末尾に印) 付きで `event` のない `addPullRequestReview` が 1 回届き、`updatePullRequestReview` は届かず、会話の返事の操作は `done` になる
+
+#### Scenario: 本文が空の pending review
+- **WHEN** 本文が空の viewer の pending review がある PR で、送り方を pending にする
+- **THEN** 会話の返事の行は灰色で「GitHub の下書きのレビューに本文がないため、本文は積めません。すぐ送るか、GitHub の画面で書いてください」と出て選べず、`updatePullRequestReview` は届かない
+
+#### Scenario: 承認のあとにブラウザで pending review が作られた
+- **WHEN** pending のときの会話の返事を承認したあと、送る前に本文が空の viewer の pending review がブラウザで作られる
+- **THEN** `addPullRequestReview` も `updatePullRequestReview` も届かず、会話の返事の操作は同じ理由で `held` になる
 
 #### Scenario: 前の承認の返事が本文にある
 - **WHEN** 1 回目の承認で会話の返事 A を pending review の本文に置き、2 回目の承認で返事 B を積む
@@ -506,7 +526,7 @@ yugao は、`submit_review`・`review_thread`・`review_body` を送る前ごと
 - **THEN** `submit_review` は `held` になり、何も届かない
 
 ### Requirement: ほかの人の PR では自分が立てたスレッドだけを解決する
-yugao は、`review_pr` の承認に `resolve_thread` を積むのを、確認の画面を開くときに GitHub から読んだ値で viewer が最初のコメントを書いたスレッドだけにし、DB の選びや写しだけでは積まない (MUST)。行のコメントと本文がなく種類がコメントなら、`submit_review` なしで返信と解決だけを送れる。
+yugao は、`review_pr` の承認に `resolve_thread` を積むのを、確認の画面を開くときと送る直前に GitHub から読んだ値で、最初のコメントの書き手が viewer で、かつその id が手元が前にそのスレッドの最初のコメントとして記録した id (`threads.gh_first_comment`、記録がなければ yugao が行のコメントとして送って記録したコメントの id) と同じスレッドだけにし、DB の選びや写しだけでは積まない (MUST)。最初のコメントが消されて viewer の返信が先頭になったスレッドは、記録と食い違うので解決を断り、理由を出す。行のコメントと本文がなく種類がコメントなら、`submit_review` なしで返信と解決だけを送れる。
 根拠: 実装で書く (design-review.md 4.3)
 
 #### Scenario: 他者のスレッドの解決を DB に書き足す
