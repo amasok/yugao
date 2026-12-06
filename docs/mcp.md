@@ -6,6 +6,8 @@
 claude mcp add yugao -- yugao mcp     # Claude Code の例
 ```
 
+エージェントに渡す進め方 (CLAUDE.md に貼るブロック) と、毎回の確認を省く許可の設定は [agents.md](agents.md) にあります。
+
 ## 道具
 
 | 道具 | 読む/書く | すること |
@@ -78,7 +80,7 @@ PR を出す道具も、返信を送る・スレッドを解決する・レビ�
 
 ## Docker Sandboxes (sbx) の中の Claude Code から使う
 
-[Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`) の sandbox の中のエージェントからも使えます。yugao は sandbox の中には入れず、**ホストで動かして、sandbox の MCP gateway 越しに見せます** (`sbx mcp add --command` で登録した stdio のサーバーは、ホストで動きます)。
+[Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`) の sandbox の中のエージェントからも使えます (しくみの図・許可・守ることは [agents.md](agents.md#docker-sandboxes-sbx-で使う) にあります)。yugao は sandbox の中には入れず、**ホストで動かして、sandbox の MCP gateway 越しに見せます** (`sbx mcp add --command` で登録した stdio のサーバーは、ホストで動きます)。
 
 ```sh
 # 1. ホストで登録する (コマンドは絶対パスで。--dir はレビューするリポジトリ)
