@@ -1,12 +1,15 @@
 package gitrepo
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -18,30 +21,109 @@ import (
 // design-theirs.md 2 章 and 5 章).
 
 // importCommit makes a commit on GitHub's bare repository gh at refs/pull/7/head (and
-// refs/heads/evil) on top of base, holding the given files, and returns its oid.
+// refs/heads/evil) on top of base, holding base's files and the given ones (a mode in modes,
+// 100644 when none), and returns its oid.
+//
+// The trees are written by hand (hash-object --literally), not with fast-import or
+// mktree: the git of some systems (Linux's on CI) refuses there the very paths a pull
+// request may hold (.GIT/config, GIT~1/config, .git/hooks/x, ..), and the attack is to be
+// tried on every system all the same (issue #39).
 func (f *prFixture) importCommit(t *testing.T, files map[string]string, modes map[string]string) string {
 	t.Helper()
-	var b strings.Builder
-	fmt.Fprintf(&b, "commit refs/heads/evil\ncommitter t <t@example.com> 1700000000 +0000\ndata 4\nevil\nfrom %s\n", f.base)
+	root := &fakeTree{}
+	ls := gitStdin(t, f.gh, nil, "ls-tree", "-r", "-z", "--full-tree", f.base)
+	for _, rec := range strings.Split(strings.TrimSuffix(ls, "\x00"), "\x00") {
+		meta, p, ok := strings.Cut(rec, "\t")
+		fields := strings.Fields(meta)
+		if !ok || len(fields) != 3 {
+			t.Fatalf("ls-tree: %q", rec)
+		}
+		root.put(t, strings.Split(p, "/"), fields[0], fields[2])
+	}
 	for p, content := range files {
 		mode := "100644"
 		if m, ok := modes[p]; ok {
 			mode = m
 		}
-		fmt.Fprintf(&b, "M %s inline %s\ndata %d\n%s\n", mode, quote(p), len(content), content)
+		oid := gitStdin(t, f.gh, []byte(content), "hash-object", "-w", "--stdin")
+		root.put(t, strings.Split(p, "/"), mode, oid)
 	}
-	c := exec.Command("git", "-C", f.gh, "fast-import", "--quiet", "--force")
-	c.Stdin = strings.NewReader(b.String())
-	if out, err := c.CombinedOutput(); err != nil {
-		t.Fatalf("fast-import: %v\n%s", err, out)
-	}
-	oid := gitIn(t, f.gh, "rev-parse", "refs/heads/evil")
+	tree := root.write(t, f.gh)
+	oid := gitStdin(t, f.gh, []byte("evil\n"), "-c", "user.name=t", "-c", "user.email=t@example.com",
+		"commit-tree", tree, "-p", f.base)
+	gitIn(t, f.gh, "update-ref", "refs/heads/evil", oid)
 	gitIn(t, f.gh, "update-ref", "refs/pull/7/head", oid)
 	return oid
 }
 
-func quote(p string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(p) + `"`
+// fakeTree is a tree being built: its files (mode and oid by name) and its trees.
+type fakeTree struct {
+	files map[string][2]string
+	trees map[string]*fakeTree
+}
+
+func (d *fakeTree) put(t *testing.T, parts []string, mode, oid string) {
+	t.Helper()
+	if d.files == nil {
+		d.files, d.trees = map[string][2]string{}, map[string]*fakeTree{}
+	}
+	if len(parts) == 1 {
+		d.files[parts[0]] = [2]string{mode, oid}
+		return
+	}
+	sub := d.trees[parts[0]]
+	if sub == nil {
+		sub = &fakeTree{}
+		d.trees[parts[0]] = sub
+	}
+	sub.put(t, parts[1:], mode, oid)
+}
+
+// write writes the tree and those under it into the repository dir, with no check of the
+// names, and returns its oid.
+func (d *fakeTree) write(t *testing.T, dir string) string {
+	t.Helper()
+	type entry struct{ mode, name, oid string }
+	var es []entry
+	for name, mo := range d.files {
+		es = append(es, entry{mo[0], name, mo[1]})
+	}
+	for name, sub := range d.trees {
+		es = append(es, entry{"40000", name, sub.write(t, dir)})
+	}
+	// git's order: by name, a tree's name taken as if it ended with "/".
+	key := func(e entry) string {
+		if e.mode == "40000" {
+			return e.name + "/"
+		}
+		return e.name
+	}
+	sort.Slice(es, func(i, j int) bool { return key(es[i]) < key(es[j]) })
+	var b bytes.Buffer
+	for _, e := range es {
+		raw, err := hex.DecodeString(e.oid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&b, "%s %s\x00", e.mode, e.name)
+		b.Write(raw)
+	}
+	return gitStdin(t, dir, b.Bytes(), "hash-object", "-w", "-t", "tree", "--literally", "--stdin")
+}
+
+// gitStdin runs git in dir with in on its standard input and returns its output, the
+// line's end taken off.
+func gitStdin(t *testing.T, dir string, in []byte, args ...string) string {
+	t.Helper()
+	c := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	c.Stdin = bytes.NewReader(in)
+	var errb bytes.Buffer
+	c.Stderr = &errb
+	out, err := c.Output()
+	if err != nil {
+		t.Fatalf("git %q: %v\n%s", args, err, errb.Bytes())
+	}
+	return strings.TrimSuffix(string(out), "\n")
 }
 
 // A pull request holding what would attack a checkout (a .git entry, .gitmodules with an
