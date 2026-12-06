@@ -339,6 +339,8 @@ func (m *Model) askScreenKey(s string) tea.Cmd {
 		return nil // (nothing else works while waiting)
 	}
 	switch s {
+	case "?":
+		m.help = true
 	case "esc", "q":
 		m.closeAsk()
 	case "j", "down":
@@ -361,16 +363,27 @@ func (m *Model) askScreenKey(s string) tea.Cmd {
 	return nil
 }
 
+// threadAnswered reports whether the answer on show is one about a thread, not a failure.
+func (m *Model) threadAnswered() bool {
+	return m.aq.phase == askAnswered && m.aq.err == nil && m.aq.target.Thread != ""
+}
+
 // canDraft reports whether d works on the answer: one about a thread, not a failure.
 func (m *Model) canDraft() bool {
-	return m.aq.phase == askAnswered && m.aq.err == nil && m.aq.target.Thread != ""
+	if !m.threadAnswered() {
+		return false
+	}
+	// (a GitHub thread that cannot be replied to has no d on the keys' line; pressed, it
+	// says why)
+	th := m.findThread(m.aq.target.Thread)
+	return th == nil || !th.IsGitHub() || th.GitHub == nil || th.GitHub.CanReply
 }
 
 // draftAnswer opens the input of a reply to the thread asked about, with the answer in it
 // (design.md 6 章「下書きにする」): a GitHub thread's reply (sent only once approved), or a
 // local thread's reply. Nothing is written until the user saves it.
 func (m *Model) draftAnswer() tea.Cmd {
-	if !m.canDraft() {
+	if !m.threadAnswered() {
 		return nil
 	}
 	id := m.aq.target.Thread

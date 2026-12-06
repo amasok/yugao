@@ -278,3 +278,24 @@ func TestAskStopAsks(t *testing.T) {
 		t.Fatal("not stopped")
 	}
 }
+
+// The answer about a GitHub thread that cannot be replied to has no d on its keys' line,
+// and ? shows the answer's keys.
+func TestAskKeysCannotReply(t *testing.T) {
+	th := readmodel.Thread{ID: "thr_000005", State: "open", Origin: string(review.OriginGitHub),
+		GitHub: &readmodel.ThreadGitHub{CanReply: false}}
+	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
+	m.aq = askState{phase: askAnswered, seq: 1, target: app.AskTarget{Change: "chg_x", Thread: th.ID}, answer: agentask.Answer{Text: "答え"}}
+	m.push(scrAsk)
+	if s := screenOf(m); strings.Contains(s, "d 返信の下書きにする") || !strings.Contains(s, "a もう一度聞く") {
+		t.Fatalf("keys:\n%s", s)
+	}
+	m.findThread(th.ID).GitHub.CanReply = true
+	if s := screenOf(m); !strings.Contains(s, "d 返信の下書きにする") {
+		t.Fatalf("keys:\n%s", s)
+	}
+	press(m, "?")
+	if s := screenOf(m); !strings.Contains(s, "相談の答え") {
+		t.Fatalf("help:\n%s", s)
+	}
+}
