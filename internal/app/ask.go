@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -124,12 +125,10 @@ func (q *Query) AskText(ctx context.Context, viewer actor.Actor, in AskInput) (s
 	}
 	m := askMaterial{}
 	changeRef := t.Change
+	var th readmodel.Thread
 	if t.Thread != "" {
-		th, err := q.Thread(ctx, viewer, t.Thread)
+		th, err = q.Thread(ctx, viewer, t.Thread)
 		if err != nil {
-			return "", err
-		}
-		if err := q.askThread(ctx, viewer, th, &m); err != nil {
 			return "", err
 		}
 		// The thread's own change (the reference given is checked against it).
@@ -152,8 +151,12 @@ func (q *Query) AskText(ctx context.Context, viewer actor.Actor, in AskInput) (s
 	if err != nil {
 		return "", err
 	}
-	m.change(d)
+	m.change(d) // (first: the thread's code is marked as the change's is)
 	switch {
+	case t.Thread != "":
+		if err := q.askThread(ctx, viewer, th, &m); err != nil {
+			return "", err
+		}
 	case t.Range != nil:
 		if err := q.askRange(ctx, viewer, d, *t.Range, &m); err != nil {
 			return "", err
@@ -350,7 +353,7 @@ func (q *Query) askThread(ctx context.Context, viewer actor.Actor, th readmodel.
 		case code.Missing != "":
 			fmt.Fprintf(&b, "(コード: %s)\n", code.Missing)
 		case len(code.Lines) > 0:
-			b.WriteString("#### その位置のコード\n")
+			b.WriteString("#### その位置のコード\n" + m.external)
 			for _, l := range code.Lines {
 				mark := "  "
 				if l.Target {
@@ -368,7 +371,16 @@ func (q *Query) askThread(ctx context.Context, viewer actor.Actor, th readmodel.
 	}
 	if r := th.ReplyDraft; r != nil {
 		var rb strings.Builder
-		fmt.Fprintf(&rb, "#### 返信の下書き (未送信、書き手: %s)\n%s\n", oneLine(r.WrittenBy), strings.TrimSpace(r.Body))
+		state := "未送信"
+		switch {
+		case r.PendingGone:
+			state = "送ったが、GitHub の保留中のレビューが消えて届いていない"
+		case r.OnPending:
+			state = "GitHub の保留中のレビューに置いた (まだ出していない)"
+		case r.State != string(review.ReplyDraft):
+			state = oneLine(r.State)
+		}
+		fmt.Fprintf(&rb, "#### 返信の下書き (%s、書き手: %s)\n%s\n", state, oneLine(r.WrittenBy), strings.TrimSpace(r.Body))
 		m.threadTail = rb.String()
 	}
 	if len(th.FixCommits) > 0 {
@@ -392,7 +404,7 @@ func (q *Query) askThread(ctx context.Context, viewer actor.Actor, th readmodel.
 			if diff.Note != "" {
 				fb.WriteString("(" + oneLine(diff.Note) + ")\n")
 			}
-			fb.WriteString(s)
+			fb.WriteString(m.external + s)
 		}
 		m.threadTail += fb.String()
 	}
@@ -573,21 +585,37 @@ func (m *askMaterial) text(question, nonce string) string {
 		return b.String()
 	}
 
+	// The text is put together a few times only: how much to leave out is counted from the
+	// parts' lengths (a large pull request is not built again for each file left out).
 	full := len(m.files)
 	s := build(full, 0, m.body)
-	// (1) The whole change's diff, from the last file.
-	for len(s) > MaxAskText && full > 0 {
-		full--
+	// (1) The whole change's diff, from the last file: the most files from the front
+	// whose diffs fit (the note's length counted as at most noteRoom).
+	if len(s) > MaxAskText && full > 0 {
+		const noteRoom = 128
+		room := MaxAskText - len(build(0, 0, m.body)) - noteRoom
+		full = 0
+		for full < len(m.files) {
+			grow := len(m.files[full]) - len(m.fileNames[full])
+			if grow > room {
+				break
+			}
+			room -= grow
+			full++
+		}
 		s = build(full, 0, m.body)
 	}
-	// (2) The thread's old comments.
+	// (2) The thread's old comments (the first and the last askKeepLast stay).
 	most := max(len(m.comments)-1-askKeepLast, 0)
-	for omitted := 1; len(s) > MaxAskText && omitted <= most; omitted++ {
-		s = build(full, omitted, m.body)
-	}
 	omitted := 0
-	if len(s) > MaxAskText {
-		omitted = most
+	if len(s) > MaxAskText && most > 0 {
+		const noteRoom = 64
+		over := len(s) - MaxAskText + noteRoom
+		for omitted < most && over > 0 {
+			over -= len(m.comments[1+omitted])
+			omitted++
+		}
+		s = build(full, omitted, m.body)
 	}
 	// (3) The description.
 	if len(s) > MaxAskText && m.body != "" {
