@@ -77,6 +77,7 @@ var (
 	errAskBadLines    = errors.New("行は 1 以上で、start_line は line 以下にしてください")
 	errAskBadMode     = errors.New("範囲の種類は all か since_review です")
 	errAskEmpty       = errors.New("質問が空です")
+	errAskNoPath      = errors.New("差分のファイルのパスが要ります")
 )
 
 // AskQuestion is the question as it goes into the text: without control characters
@@ -245,6 +246,9 @@ func (q *Query) threadChange(ctx context.Context, id string) (string, error) {
 // askRange puts the hunk of the lines picked into m: from the diff as it was shown (its
 // range), refused when the head moved or the lines are not in it.
 func (q *Query) askRange(ctx context.Context, viewer actor.Actor, d readmodel.ChangeDetail, r AskRange, m *askMaterial) error {
+	if r.Path == "" { // (a file not renamed has no old path: "" would be any)
+		return inputErr("path", errAskNoPath)
+	}
 	side := r.Side
 	switch side {
 	case "":

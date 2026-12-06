@@ -12,8 +12,9 @@ import (
 )
 
 // maxQuestionInput is the most read of a question from the standard input (the use case
-// has the exact limit, in characters).
-const maxQuestionInput = app.MaxAskQuestion * utf8.UTFMax
+// has the exact limit, in characters, after the spaces around it are dropped: room is
+// left for them and for the control characters it drops).
+const maxQuestionInput = app.MaxAskQuestion*utf8.UTFMax + 64<<10
 
 var (
 	errAskNoQuestion = errors.New("--question か、標準入力の質問が要ります")
