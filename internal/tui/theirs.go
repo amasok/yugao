@@ -100,7 +100,7 @@ func (m *Model) renderOthers() string {
 		line := cut("   #"+itoa(pr.Number)+"  "+fit(termsafe.String(pr.Title), max(w/2, 20))+"  "+
 			fit(termsafe.Visible(pr.Author), 16)+" "+ask, w)
 		if i == m.others.cursor {
-			line = stCursor.Render(fit("▶"+line[1:], w))
+			line = cursorLine(line, w)
 		}
 		body = append(body, line)
 	}

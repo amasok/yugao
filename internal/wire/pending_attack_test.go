@@ -97,13 +97,22 @@ func TestPendingAttackLostBodyAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.approvePending(t, false)
-	f.fake.CutAfter("UpdateReviewBody", 1)
+	// The body goes with the pending review's make (#37): its answer is lost.
+	f.fake.CutAfter("AddPendingReview", 1)
 	f.send(t)
 	for i := 0; i < 2; i++ {
 		f.send(t)
 	}
-	if n := countWrites(f, "UpdateReviewBody"); n != 1 {
+	if n := countWrites(f, "AddPendingReview"); n != 1 {
+		t.Errorf("made %d times (%s)", n, f.states(t))
+	}
+	if n := countWrites(f, "UpdateReviewBody"); n != 0 {
 		t.Errorf("wrote the body %d times (%s)", n, f.states(t))
+	}
+	for _, o := range f.ops(t) {
+		if o.Kind == string(outbox.KindReviewBody) && o.State != "done" {
+			t.Errorf("review body = %+v", o)
+		}
 	}
 	pr := f.pulls.PendingOf(1)
 	if pr == nil || strings.Count(pr.Body, "全体へのお返事") != 1 {

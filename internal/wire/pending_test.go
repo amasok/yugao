@@ -261,13 +261,20 @@ func TestPendingReviewBody(t *testing.T) {
 	if res := f.send(t); len(res.Responded) == 0 {
 		t.Fatalf("send = %+v (%s)", res, f.states(t))
 	}
+	// The body goes as the pending review is made (#37: GitHub refuses to put one on a
+	// pending review made without it); nothing writes it afterwards.
 	ws := f.pulls.Writes()
-	if got := writeOps(ws); got != "AddPendingReview,AddThreadReply,UpdateReviewBody,ResolveThread,RequestReviews" {
+	if got := writeOps(ws); got != "AddPendingReview,AddThreadReply,ResolveThread,RequestReviews" {
 		t.Fatalf("writes = %s", got)
 	}
 	pr := f.pulls.PendingOf(1)
-	if ws[2].Target != pr.ID || !strings.HasPrefix(pr.Body, "全体へのお返事\n\n<!-- yugao:op=") {
-		t.Errorf("body = %+v / %+v", ws[2], pr)
+	if pr == nil || !strings.HasPrefix(pr.Body, "全体へのお返事\n\n<!-- yugao:op=") {
+		t.Errorf("pending = %+v", pr)
+	}
+	for _, o := range f.ops(t) {
+		if o.Kind == string(outbox.KindReviewBody) && o.State != "done" {
+			t.Errorf("review body = %+v", o)
+		}
 	}
 	var nodeID string
 	if err := f.rawDB(t).QueryRow(`SELECT posted_node_id FROM gh_replies WHERE thread_id = ? AND state = 'posted'`, conv.ID).Scan(&nodeID); err != nil || nodeID != pr.ID {
@@ -303,10 +310,19 @@ func TestPendingReviewBodyNotOverAnother(t *testing.T) {
 	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); !errors.Is(err, app.ErrPendingHasBody) {
 		t.Fatalf("approve = %v", err)
 	}
-	// Empty when approved, written in the browser before it is sent.
+	// An empty one is blocked too (#37): GitHub would refuse to put a body on it.
 	f.pulls.SetPending(1, &fakegithub.Pending{ID: "PRR_b"})
+	pv = f.preparePending(t, false)
+	if !pv.BodyBlocked() || !strings.Contains(pv.BodyWhy(), "本文がないため") {
+		t.Fatalf("pending = %+v, why %q", pv.PendingReview, pv.BodyWhy())
+	}
+	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); !errors.Is(err, app.ErrPendingNoBody) {
+		t.Fatalf("approve = %v", err)
+	}
+	// None when approved, made with a body in the browser before it is sent.
+	f.pulls.SetPending(1, nil)
 	f.approvePending(t, false)
-	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.Pending.Body = "あとから書いた" })
+	f.pulls.SetPending(1, &fakegithub.Pending{ID: "PRR_b", Body: "あとから書いた"})
 	f.send(t)
 	if n := countWrites(f, "UpdateReviewBody"); n != 0 {
 		t.Fatalf("wrote the body %d times", n)

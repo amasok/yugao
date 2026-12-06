@@ -490,13 +490,18 @@ type Collation struct {
 const (
 	ErrPendingGone = "GitHub の下書きのレビューがなくなりました。承認し直してください"
 	ErrPendingBody = "GitHub の下書きのレビューに本文があります。GitHub で Submit するか本文を消すか、すぐ送るに切り替えてください"
+	// ErrPendingNoBody: GitHub refuses to put a body on a pending review made without one
+	// ("Could not edit a review with a missing body."); a body goes only with the pending
+	// review yugao makes.
+	ErrPendingNoBody = "GitHub の下書きのレビューに本文がないため、本文は積めません。すぐ送るか、GitHub の画面で書いてください"
 )
 
 // CollateBody looks for review body o (design-pending.md 3 章) in the viewer's pending
 // review (pending, nil when there is none) and in the bodies of the viewer's submitted
-// reviews: found as Collate finds a reply. Not found, it is sent only to a pending review
-// whose body is empty; else it is held (the review is gone, or its body is someone's
-// writing or another approval's).
+// reviews: found as Collate finds a reply. A body goes on GitHub only with the pending
+// review made for it (pending_review), so one not found is never sent: it is held (the
+// review is gone, has no body GitHub lets be put, or its body is someone's writing or
+// another approval's).
 func CollateBody(o Op, others []Op, pending *PendingReview, submitted []Posted, now time.Time) Collation {
 	bodies := append([]Posted(nil), submitted...)
 	if pending != nil {
@@ -511,6 +516,8 @@ func CollateBody(o Op, others []Op, pending *PendingReview, submitted []Posted, 
 		col.Verdict, col.Why = HoldIt, ErrPendingGone
 	case strings.TrimSpace(pending.Body) != "":
 		col.Verdict, col.Why = HoldIt, ErrPendingBody
+	default:
+		col.Verdict, col.Why = HoldIt, ErrPendingNoBody
 	}
 	return col
 }

@@ -39,15 +39,29 @@ type RespondRemote interface {
 	Resolve(ctx context.Context, o outbox.Op) outbox.Report
 	RequestReviews(ctx context.Context, o outbox.Op) outbox.Report
 	// EnsurePending finds or makes the viewer's pending review (openspec/changes/archive/2026-12-06-review-others
-	// design-pending.md 2 章); ReviewBody puts a review body on it (3 章). Both read the
-	// pending review on GitHub first.
-	EnsurePending(ctx context.Context, o outbox.Op) outbox.Report
+	// design-pending.md 2 章), with body (the approval's review body, nil none) when it makes
+	// one: GitHub lets a body be put on a pending review only as it is made. ReviewBody
+	// writes nothing: it finds the body by its marker, or holds it. Both read the pending
+	// review on GitHub first.
+	EnsurePending(ctx context.Context, o outbox.Op, body *outbox.Op) outbox.Report
 	ReviewBody(ctx context.Context, o outbox.Op) outbox.Report
 }
 
 // ErrPendingHasBody is the conversation's reply stacked on a pending review whose body is
 // not empty (design-pending.md 4 章).
 var ErrPendingHasBody = errors.New("GitHub の下書きのレビューに本文があります。会話への返事を外すか、すぐ送るに切り替えてください")
+
+// ErrPendingNoBody is a body stacked on a pending review there already whose body is empty:
+// GitHub refuses to put one on it ("Could not edit a review with a missing body.").
+var ErrPendingNoBody = errors.New(outbox.ErrPendingNoBody)
+
+// bodyBlockedErr is why a body cannot be stacked on pending review pr (there already).
+func bodyBlockedErr(pr *readmodel.RespondPending) error {
+	if pr != nil && pr.HasBody {
+		return ErrPendingHasBody
+	}
+	return ErrPendingNoBody
+}
 
 // WithSendMode sets how the screen to respond sends the replies at first (the settings'
 // [review] send, design-pending.md 1 章): readmodel.SendPending stacks them on the pending
@@ -508,6 +522,11 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 		return nil, ErrChanged
 	}
 	pending := pv.IsPending()
+	if pv.SubmitBlocked() {
+		// A reply sent at once would go to the viewer's pending review (GitHub adds a reply
+		// without a review's id to it), as the review of another person's pull request.
+		return nil, ErrPendingExists
+	}
 	type want struct {
 		item readmodel.RespondItem
 		kind outbox.Kind
@@ -524,7 +543,7 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 		if k == outbox.KindComment && pending {
 			// The conversation's reply is the pending review's body (design-pending.md 3 章).
 			if pv.BodyBlocked() {
-				return nil, ErrPendingHasBody
+				return nil, bodyBlockedErr(pv.PendingReview)
 			}
 			k = outbox.KindReviewBody
 		}

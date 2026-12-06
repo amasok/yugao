@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -40,6 +41,15 @@ func fit(s string, w int) string {
 		s += strings.Repeat(" ", pad)
 	}
 	return s
+}
+
+// cursorLine is line as the cursor's row of w cells: its first cell replaced by ▶, in the
+// cursor's style. The line's own styles are taken off first: cutting the first byte of a
+// styled line would leave the rest of its escape sequence ("[2m") as text.
+func cursorLine(line string, w int) string {
+	plain := ansi.Strip(line)
+	_, size := utf8.DecodeRuneInString(plain)
+	return stCursor.Render(fit("▶"+plain[size:], w))
 }
 
 // cut is s cut to w cells (not padded).

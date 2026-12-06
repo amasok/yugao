@@ -151,8 +151,10 @@ func FromSnapshot(s review.PRSnapshot, url string, notHanded int) *PRState {
 		ViewerLogin: termsafe.String(s.ViewerLogin), ReadAt: timeText(s.ReadAt), SyncedAt: s.SyncedAt,
 		Complete: s.Complete, NotHanded: notHanded,
 		Checks: PRChecks{State: termsafe.String(s.Checks.State), Failing: []string{}}}
-	for _, it := range s.Checks.Items {
-		out.Checks.Failing = append(out.Checks.Failing, termsafe.String(it.Name))
+	// Only those that failed: a check still running is not failing (GitHub's merge state is
+	// UNSTABLE meanwhile all the same).
+	for _, name := range s.Checks.Failed() {
+		out.Checks.Failing = append(out.Checks.Failing, termsafe.String(name))
 	}
 	for _, r := range s.Reviewers {
 		out.Reviewers = append(out.Reviewers, PRReviewer{Login: termsafe.String(r.Login), Insider: r.Insider,

@@ -203,6 +203,37 @@ type CheckItem struct {
 	State string `json:"state"`
 }
 
+// Running reports whether the check has not finished (it has not failed).
+func (c CheckItem) Running() bool {
+	switch c.State {
+	case "PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED":
+		return true
+	}
+	return false
+}
+
+// Failed are the names of the checks that failed (not those still running).
+func (c Checks) Failed() []string {
+	var out []string
+	for _, ci := range c.Items {
+		if !ci.Running() {
+			out = append(out, ci.Name)
+		}
+	}
+	return out
+}
+
+// Running are the names of the checks still running.
+func (c Checks) Running() []string {
+	var out []string
+	for _, ci := range c.Items {
+		if ci.Running() {
+			out = append(out, ci.Name)
+		}
+	}
+	return out
+}
+
 // Reviewer is one person who reviewed, or is asked to (Users only).
 type Reviewer struct {
 	ID          string    `json:"id"`

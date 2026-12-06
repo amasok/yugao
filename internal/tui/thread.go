@@ -50,7 +50,7 @@ func (m *Model) renderThreads() string {
 		th := ths[i]
 		line := spread("  "+threadMark(th)+" "+short(th.ID)+"  "+fit(where(th), 24)+" "+firstLine(th), threadState(th), w-1)
 		if i == m.threads {
-			line = stCursor.Render(fit("▶"+line[1:], w-1))
+			line = cursorLine(line, w-1)
 		}
 		body = append(body, line)
 	}

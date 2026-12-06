@@ -85,9 +85,18 @@ func (p ReviewPreview) LinesBlocked() bool {
 	return p.IsPending() && p.PendingReview != nil && p.PendingReview.CommitOID != p.HeadOID
 }
 
-// BodyBlocked reports whether the body cannot be stacked: the pending review has one.
+// BodyBlocked reports whether the body cannot be stacked: on a pending review there already
+// (GitHub refuses to put a body on one made without it; one there is someone's writing).
 func (p ReviewPreview) BodyBlocked() bool {
-	return p.IsPending() && p.PendingReview != nil && p.PendingReview.HasBody
+	return p.IsPending() && p.PendingReview != nil
+}
+
+// BodyWhy is why the body cannot be stacked ("" when it can).
+func (p ReviewPreview) BodyWhy() string {
+	if !p.BodyBlocked() {
+		return ""
+	}
+	return PendingBodyWhy(p.PendingReview)
 }
 
 // SubmitBlocked reports whether the review cannot be made and submitted: the viewer has a

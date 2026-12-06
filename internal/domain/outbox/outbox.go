@@ -310,6 +310,9 @@ type Result struct {
 	Warning string `json:"warning,omitempty"` // done, with something to know (two pull requests found, no upstream)
 	// At is GitHub's time of what was made (a reply's, a comment's) or done.
 	At time.Time `json:"at,omitzero"`
+	// Pending: a reply sent at once went to the viewer's pending review all the same (GitHub
+	// adds a reply without a review's id to it): stacked, not seen by others until the Submit.
+	Pending bool `json:"pending,omitempty"`
 }
 
 // Op is one operation of an approval.

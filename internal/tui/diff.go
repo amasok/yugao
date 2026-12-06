@@ -689,7 +689,7 @@ func (m *Model) renderFiles() string {
 		}
 		line := spread("  "+statusLetter(f.Status)+" "+p, extra, w-1)
 		if i == m.files {
-			line = stCursor.Render(fit("▶"+line[1:], w-1))
+			line = cursorLine(line, w-1)
 		}
 		body = append(body, line)
 	}

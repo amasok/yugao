@@ -161,13 +161,23 @@ const addPendingReviewMutation = `mutation AddPendingReview($p: ID!, $c: GitObje
   addPullRequestReview(input: {pullRequestId: $p, commitOID: $c}) { pullRequestReview { id state } }
 }`
 
-// AddPendingReview makes a review of pull request prID on commit oid without an event, body
-// or threads: it stays pending, the viewer's. It returns its id and GitHub's time.
-func (c *Client) AddPendingReview(ctx context.Context, prID, oid string) (string, time.Time, error) {
-	if !ValidNodeID(prID) || !oidForm.MatchString(oid) {
+const addPendingReviewBodyMutation = `mutation AddPendingReview($p: ID!, $c: GitObjectID!, $b: String!) {
+  addPullRequestReview(input: {pullRequestId: $p, commitOID: $c, body: $b}) { pullRequestReview { id state } }
+}`
+
+// AddPendingReview makes a review of pull request prID on commit oid without an event or
+// threads, with body ("" none): it stays pending, the viewer's. It returns its id and
+// GitHub's time. GitHub refuses to put a body on a pending review made without one ("Could
+// not edit a review with a missing body."), so a body goes only as the review is made.
+func (c *Client) AddPendingReview(ctx context.Context, prID, oid, body string) (string, time.Time, error) {
+	if !ValidNodeID(prID) || !oidForm.MatchString(oid) || (body != "" && !ValidBody(body)) {
 		return "", time.Time{}, fmt.Errorf("%w: a pending review", ErrInvalid)
 	}
-	r, err := c.Query(ctx, addPendingReviewMutation, map[string]any{"p": prID, "c": oid})
+	q, vars := addPendingReviewMutation, map[string]any{"p": prID, "c": oid}
+	if body != "" {
+		q, vars["b"] = addPendingReviewBodyMutation, body
+	}
+	r, err := c.Query(ctx, q, vars)
 	if err != nil {
 		return "", time.Time{}, createErr(err)
 	}
@@ -184,34 +194,6 @@ func (c *Client) AddPendingReview(ctx context.Context, prID, oid string) (string
 		return "", time.Time{}, &APIError{Status: http.StatusOK, Message: "the review made is not a pending one"}
 	}
 	return d.Review.ID, r.Date, nil
-}
-
-const updateReviewBodyMutation = `mutation UpdateReviewBody($r: ID!, $b: String!) {
-  updatePullRequestReview(input: {pullRequestReviewId: $r, body: $b}) { pullRequestReview { id } }
-}`
-
-// UpdateReviewBody puts body on review id (the viewer's pending review). Date is GitHub's
-// time of the answer.
-func (c *Client) UpdateReviewBody(ctx context.Context, reviewID, body string) (time.Time, error) {
-	if !ValidNodeID(reviewID) || body == "" || !ValidBody(body) {
-		return time.Time{}, fmt.Errorf("%w: a review's body", ErrInvalid)
-	}
-	r, err := c.Query(ctx, updateReviewBodyMutation, map[string]any{"r": reviewID, "b": body})
-	if err != nil {
-		return time.Time{}, createErr(err)
-	}
-	var d struct {
-		Review *struct {
-			ID string `json:"id"`
-		} `json:"pullRequestReview"`
-	}
-	if err := mutationResult(r, "updatePullRequestReview", &d); err != nil {
-		return time.Time{}, createErr(err)
-	}
-	if d.Review == nil || d.Review.ID != reviewID {
-		return time.Time{}, &APIError{Status: http.StatusOK, Message: "GitHub did not say it was written"}
-	}
-	return r.Date, nil
 }
 
 // IsPendingExists reports whether err is GitHub refusing a review because the viewer has a

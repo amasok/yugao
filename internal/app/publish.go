@@ -1123,6 +1123,9 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 	}
 	if o.State == outbox.Done {
 		res.Sent++
+		// A reply sent at once that GitHub added to the viewer's pending review: the user is
+		// told it was stacked, as when it was sent so.
+		res.Stacked = res.Stacked || o.Result.Pending
 		if through {
 			_ = p.signer.Revoke(o.ApprovalID)
 			res.Responded = append(res.Responded, o.ChangeID)

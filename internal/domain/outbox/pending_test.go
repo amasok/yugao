@@ -121,7 +121,8 @@ func TestRespondDigestSendMode(t *testing.T) {
 }
 
 // A review body is looked for in the pending review and the submitted reviews; not found,
-// it is sent only to a pending review whose body is empty (design-pending.md 3 章).
+// it is never sent: GitHub puts a body only on a pending review made with it, so an empty
+// pending review holds it too (ErrPendingNoBody).
 func TestCollateBody(t *testing.T) {
 	now := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
 	o := Op{ID: "op_b", ChangeID: "chg_1", Kind: KindReviewBody, Target: "thr_c", Marker: token, Viewer: Viewer{ID: "U_me"},
@@ -136,7 +137,7 @@ func TestCollateBody(t *testing.T) {
 		want      Verdict
 		why       string
 	}{
-		"empty":        {pending: empty, want: SendNow},
+		"empty":        {pending: empty, want: HoldIt, why: ErrPendingNoBody},
 		"gone":         {want: HoldIt, why: ErrPendingGone},
 		"someone's":    {pending: &PendingReview{ID: "PRR_1", Body: "my notes"}, want: HoldIt, why: ErrPendingBody},
 		"done before":  {pending: &PendingReview{ID: "PRR_1", Body: "x " + Marker("zzzzzzzzzzABCDEFGHIJ09")}, want: HoldIt, why: ErrPendingBody},

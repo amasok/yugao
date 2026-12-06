@@ -207,19 +207,21 @@ func (c *Client) PRComments(ctx context.Context, owner, name string, number int)
 
 const addThreadReplyMutation = `mutation AddThreadReply($t: ID!, $b: String!) {
   addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $t, body: $b}) {
-    comment { id url createdAt }
+    comment { id url createdAt pullRequestReview { state } }
   }
 }`
 
 const addPendingThreadReplyMutation = `mutation AddThreadReply($t: ID!, $b: String!, $r: ID!) {
   addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $t, body: $b, pullRequestReviewId: $r}) {
-    comment { id url createdAt }
+    comment { id url createdAt pullRequestReview { state } }
   }
 }`
 
 // AddThreadReply replies body to review thread id: at once, or, with reviewID (the viewer's
 // pending review, openspec/changes/archive/2026-12-06-review-others design-pending.md 3 章), added to that
-// review and not seen by others until it is submitted.
+// review and not seen by others until it is submitted. Without reviewID, GitHub adds the
+// reply to the viewer's pending review when there is one: State is then "PENDING" (the
+// state of the review the reply went to, "" when GitHub did not give it).
 func (c *Client) AddThreadReply(ctx context.Context, threadID, body, reviewID string) (PostedComment, error) {
 	if !ValidNodeID(threadID) || body == "" || !ValidBody(body) || (reviewID != "" && !ValidNodeID(reviewID)) {
 		return PostedComment{}, fmt.Errorf("%w: a reply", ErrInvalid)
@@ -233,7 +235,12 @@ func (c *Client) AddThreadReply(ctx context.Context, threadID, body, reviewID st
 		return PostedComment{}, createErr(err)
 	}
 	var d struct {
-		Comment *recentComment `json:"comment"`
+		Comment *struct {
+			recentComment
+			Review *struct {
+				State string `json:"state"`
+			} `json:"pullRequestReview"`
+		} `json:"comment"`
 	}
 	if err := mutationResult(r, "addPullRequestReviewThreadReply", &d); err != nil {
 		return PostedComment{}, createErr(err)
@@ -241,7 +248,12 @@ func (c *Client) AddThreadReply(ctx context.Context, threadID, body, reviewID st
 	if d.Comment == nil || !ValidNodeID(d.Comment.ID) {
 		return PostedComment{}, &APIError{Status: http.StatusOK, Message: "the reply made is not of its form"}
 	}
-	return PostedComment{ID: d.Comment.ID, URL: d.Comment.URL, CreatedAt: d.Comment.CreatedAt, Body: body, Date: r.Date}, nil
+	state := ""
+	if d.Comment.Review != nil && d.Comment.Review.State == "PENDING" {
+		state = "PENDING"
+	}
+	return PostedComment{ID: d.Comment.ID, URL: d.Comment.URL, CreatedAt: d.Comment.CreatedAt, Body: body, Date: r.Date,
+		State: state}, nil
 }
 
 const addCommentMutation = `mutation AddPRComment($s: ID!, $b: String!) {

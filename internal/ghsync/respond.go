@@ -155,8 +155,11 @@ func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
 	if at.IsZero() {
 		at = made.Date
 	}
+	// Sent at once while the viewer has a pending review (made in the browser after the
+	// approval): GitHub added it to that review. It is stacked, not seen by others.
+	stacked := o.Kind == outbox.KindReply && reviewID == "" && made.State == "PENDING"
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: made.ID,
-		URL: review.CheckCommentURL(made.URL, p.Owner, p.Name, p.Number), At: at.UTC()}}
+		URL: review.CheckCommentURL(made.URL, p.Owner, p.Name, p.Number), At: at.UTC(), Pending: stacked}}
 }
 
 // Resolve resolves the thread of resolve o's payload.

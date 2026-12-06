@@ -187,7 +187,7 @@ func (m *Model) sendLines(w int) []string {
 	cursor := func(r sendRow, line string) string {
 		if len(rows) > 0 && rows[ss.sel] == r {
 			ss.selLine = len(out)
-			return stCursor.Render(fit("▶"+line[1:], w))
+			return cursorLine(line, w)
 		}
 		return line
 	}
@@ -219,7 +219,7 @@ func (m *Model) sendLines(w int) []string {
 		case !r.CanSend:
 			line = stDim.Render(cut(" [-] "+r.Label+"  "+r.Why, w))
 		case blockedBody(pv, r):
-			line = stDim.Render(cut(" [-] "+r.Label+"  "+msgPendingBody, w))
+			line = stDim.Render(cut(" [-] "+r.Label+"  "+pv.BodyWhy(), w))
 		}
 		out = append(out, cursor(sendRow{0, i}, line))
 		out = append(out, m.mdLines(r.Body, "     ", w, !ss.drawn)...)
@@ -277,8 +277,15 @@ func (m *Model) sendLines(w int) []string {
 		out = append(out, ss.add.lines(w)...)
 	}
 	notes := append([]string{}, pv.Warnings...)
+	if pv.SubmitBlocked() {
+		// A reply sent at once would go to the viewer's pending review all the same.
+		notes = append(notes, app.ErrPendingExists.Error())
+	}
 	if pv.IsPending() {
 		notes = append(notes, "解決とレビューの依頼はすぐ届きます。返信は GitHub で Submit するまで相手に見えません")
+	}
+	if why := pv.BodyWhy(); why != "" && hasConversation(pv) {
+		notes = append(notes, why)
 	}
 	if pv.Unreviewed > 0 {
 		notes = append(notes, "レビューしていないコミットが "+itoa(pv.Unreviewed)+" 件あります")
@@ -408,7 +415,7 @@ func (m *Model) sendKey(s string) tea.Cmd {
 				return nil
 			}
 			if !it.Selected && blockedBody(ss.pv, *it) {
-				m.setStatus(msgPendingBody)
+				m.setStatus(ss.pv.BodyWhy())
 				return nil
 			}
 			it.Selected = !it.Selected
@@ -461,6 +468,10 @@ func (m *Model) sendKey(s string) tea.Cmd {
 			}
 		}
 	case "y":
+		if ss.pv.SubmitBlocked() {
+			m.setErr(app.ErrPendingExists)
+			return nil
+		}
 		if n := ss.pv.Ops(); n > outbox.MaxRespondOps {
 			m.setErr(outbox.ErrTooManyOps)
 			return nil
@@ -517,11 +528,18 @@ func (m *Model) gotRespDiff(msg respDiffMsg) {
 	m.snd.diff = &d
 }
 
-// msgPendingBody is why the conversation's reply cannot be stacked (design-pending.md 4 章).
-const msgPendingBody = "GitHub の下書きのレビューに本文があります"
+// hasConversation reports whether the screen has the conversation's reply.
+func hasConversation(pv readmodel.RespondPreview) bool {
+	for _, r := range pv.Replies {
+		if r.Kind == string(outbox.KindComment) {
+			return true
+		}
+	}
+	return false
+}
 
 // blockedBody reports whether reply r is the conversation's, which cannot be stacked on a
-// pending review whose body is not empty.
+// pending review there already (pv.BodyWhy says why).
 func blockedBody(pv readmodel.RespondPreview, r readmodel.RespondItem) bool {
 	return r.Kind == string(outbox.KindComment) && pv.BodyBlocked()
 }

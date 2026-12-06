@@ -672,7 +672,7 @@ func (m *Model) ghLines(w int) []string {
 		line := cut(ghThreadLine(th, w), w)
 		if i == sel {
 			m.gh.selLine = len(body)
-			line = stCursor.Render(fit("▶"+line[1:], w))
+			line = cursorLine(line, w)
 		}
 		body = append(body, line)
 	}
@@ -691,7 +691,7 @@ func (m *Model) ghLines(w int) []string {
 		line := cut("   "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(th), w)
 		if len(gh)+i == sel {
 			m.gh.selLine = len(body)
-			line = stCursor.Render(fit("▶"+line[1:], w))
+			line = cursorLine(line, w)
 		}
 		body = append(body, line)
 	}
@@ -920,7 +920,7 @@ func (m *Model) renderPick() string {
 	for i, pr := range m.gh.pick.prs {
 		line := cut("   #"+itoa(pr.Number)+"  "+fit(termsafe.String(pr.Title), max(w/2, 20))+"  "+pr.Head+" → "+pr.Base, w)
 		if i == m.gh.pick.cursor {
-			line = stCursor.Render(fit("▶"+line[1:], w))
+			line = cursorLine(line, w)
 		}
 		body = append(body, line)
 	}

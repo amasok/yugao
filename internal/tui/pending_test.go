@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -104,8 +106,9 @@ func TestSendPendingBodyBlockedUnpicked(t *testing.T) {
 	}
 }
 
-// The settings' "pending" opens the screen stacking; p sends at once; a pending review there
-// is shown with its comments and commit.
+// The settings' "pending" opens the screen stacking; a pending review there is shown with
+// its comments and commit. p sends at once, which a pending review of the viewer's stops
+// (GitHub adds a reply without a review's id to it, #37): y is refused, nothing is sent.
 func TestSendPendingFromSettings(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	f := newPubFixture(t)
@@ -118,12 +121,53 @@ func TestSendPendingFromSettings(t *testing.T) {
 	r.waitFor("あり (コメント 0 件、コミット 1a2b3c4 のもの) → 足します")
 	r.key("p")
 	r.waitFor("◉ すぐ送る")
+	r.waitFor("GitHub に下書きのレビューがあります")
 	r.key("y")
-	r.waitFor("返信を送りました")
-	if got := writeOps(f.pulls.Writes()); got != "AddThreadReply" {
-		t.Fatalf("writes = %s", got)
+	r.waitFor("p で積むに切り替えるか")
+	if ws := f.pulls.Writes(); len(ws) != 0 {
+		t.Fatalf("writes = %s", writeOps(ws))
 	}
-	if ws := f.pulls.Writes(); ws[0].Review != "" {
-		t.Errorf("sent at once went to %q", ws[0].Review)
+	// Stacking goes.
+	r.key("p")
+	r.waitFor("◉ 下書きのレビューに積む (pending)")
+	r.key("y")
+	r.waitFor("GitHub の下書きのレビューに積みました")
+	if ws := f.pulls.Writes(); writeOps(ws) != "AddThreadReply" || ws[0].Review != "PRR_b" {
+		t.Fatalf("writes = %s / %+v", writeOps(ws), ws)
+	}
+}
+
+// A conversation's reply cannot go on a pending review there already, even with an empty
+// body (GitHub refuses to put a body on one made without it, #37): put out, with why.
+func TestSendPendingEmptyBodyBlocked(t *testing.T) {
+	pv := readmodel.RespondPreview{SendMode: readmodel.SendPending,
+		PendingReview: &readmodel.RespondPending{NodeID: "PRR_b"},
+		Replies: []readmodel.RespondItem{
+			{Kind: "reply_thread", Selected: true, CanSend: true},
+			{Kind: "comment_pr", Selected: true, CanSend: true},
+		}}
+	unpickBlocked(&pv)
+	if !pv.Replies[0].Selected || pv.Replies[1].Selected {
+		t.Fatalf("selected = %v, %v", pv.Replies[0].Selected, pv.Replies[1].Selected)
+	}
+	if !strings.Contains(pv.BodyWhy(), "本文がないため、本文は積めません") {
+		t.Errorf("why = %q", pv.BodyWhy())
+	}
+	pv.PendingReview.HasBody = true
+	if pv.BodyWhy() != readmodel.MsgPendingHasBody {
+		t.Errorf("why = %q", pv.BodyWhy())
+	}
+}
+
+// The cursor's row of a dimmed line shows no part of its escape sequence (#37 L5): the
+// first byte of "\x1b[2m" was cut, leaving "[2m" as text.
+func TestCursorLineStyled(t *testing.T) {
+	got := cursorLine(stDim.Render(" [-] calc/calc.go:13  why"), 40)
+	plain := ansi.Strip(got)
+	if strings.Contains(plain, "[2m") || strings.Contains(plain, "\x1b") || !strings.HasPrefix(plain, "▶[-] calc/calc.go:13") {
+		t.Fatalf("cursor line = %q", plain)
+	}
+	if w := ansi.StringWidth(got); w != 40 {
+		t.Errorf("width = %d", w)
 	}
 }
