@@ -88,6 +88,9 @@ var (
 	ErrBadRange = errors.New("行の範囲が正しくありません (start_line は 1 以上で line 以下)")
 	// ErrBadSide is why a side other than LEFT and RIGHT is refused.
 	ErrBadSide = errors.New("side は LEFT か RIGHT です")
+	// ErrDiffTooLarge is why a diff of more than 16 MiB or 200,000 lines is not read (#53).
+	// The git adapter returns it; the use cases tell it from other failures by it.
+	ErrDiffTooLarge = errors.New("差分が大きすぎるので読みません (16 MiB・20 万行まで)。git diff で見てください")
 )
 
 // Validate is nil when a points at lines inside one hunk of files (the diff of the head

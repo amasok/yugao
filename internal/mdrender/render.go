@@ -11,8 +11,10 @@
 //   - a link is shown as "text ⟨URL⟩" (the URL is always visible and never a terminal
 //     hyperlink), an image as "[画像: alt] ⟨URL⟩" (nothing is fetched), raw HTML as text;
 //   - the style is fixed (no environment variables, no style files) and code is not colored;
-//   - a body over 65,536 bytes, nested deeper than 20 lists or quotes, or that once took more
-//     than 2 seconds to draw is shown raw. One body is drawn at a time.
+//   - a body over 65,536 bytes, nested deeper than 20 lists or quotes, with a table of more
+//     than 64 columns or 10,000 cells, with more to draw than about a second's work at its
+//     width (lines of blocks × nesting × width, #53), or that once took more than 2 seconds
+//     to draw is shown raw. One body is drawn at a time.
 //
 // It is shared by the entry points (the TUI) and imports neither the use cases nor the
 // adapters.
@@ -33,6 +35,24 @@ const (
 	MaxBodyBytes = 65536 // a longer body is shown raw
 	MaxNesting   = 20    // lists and quotes nested deeper are shown raw
 	MaxURLRunes  = 2048  // a longer URL is cut
+	// A table with more columns or cells is shown raw (#53): glamour's time grows faster
+	// than the number of columns.
+	MaxTableColumns = 64
+	MaxTableCells   = 10000
+)
+
+// maxDrawCost bounds the output glamour would write, as block lines × (nesting + 1) ×
+// width (tooMuch); a body over it is shown raw. At this cost the slowest shapes (many short
+// paragraphs) take about two thirds of a second.
+const maxDrawCost = 1_500_000
+
+const (
+	// costMinWidth is the narrowest width tooMuch counts with: below it, glamour's work per
+	// line and per block does not shrink with the width.
+	costMinWidth = 80
+	// maxLinkOpeners is how many "](" a body may have: the parser takes time growing with
+	// the square of the links left open ("[a](" over and over takes 2 seconds in 64 KiB).
+	maxLinkOpeners = 3000
 )
 
 const (
@@ -66,6 +86,7 @@ const (
 	TooSlow                // took longer than 2 seconds once: never drawn again
 	Waiting                // not drawn within 2 seconds (still queued or drawing): ask again later
 	Failed                 // glamour failed
+	TooMuch                // too many table columns or cells, or too much to draw (#53)
 )
 
 // Result is a body to print. Text is safe for the terminal: when it was drawn it holds only

@@ -27,8 +27,12 @@ const (
 	callTimeout = 30 * time.Second
 	// maxOutput is the most output read from one git call (the diff has its own limit).
 	maxOutput = 4 << 20
-	// maxDiffOutput is the most output of a diff.
-	maxDiffOutput = 50 << 20
+	// maxDiffOutput is the most output of a diff (#53: with maxDiffLines, what one diff may
+	// hold in memory once parsed).
+	maxDiffOutput = 16 << 20
+	// maxDiffLines is the most lines of a diff ParseDiff reads: every line becomes an
+	// anchor.Line, so a diff of many short lines costs far more than its bytes.
+	maxDiffLines = 200_000
 	// maxErrRunes is how much of git's error output goes into an error.
 	maxErrRunes = 200
 )
