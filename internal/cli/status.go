@@ -21,9 +21,9 @@ func StatusCommand(open StatusOpener) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show the state of the changes and what is being sent (read only)",
-		Long: `Show the changes and the state of what is being sent to GitHub, one a line, for
-dashboards and shell prompts. It writes nothing: it does not make or migrate a store,
-asks nothing of GitHub, and has no writer. Approving is done in the TUI (yugao).
+		Long: `Show the changes and the state of what is being sent to GitHub, one per line,
+for dashboards and shell prompts. It writes nothing: it does not create or migrate a
+store, does not query GitHub, and has no writer. Approving is done in the TUI (yugao).
 
 Inside a repository it shows that repository (mode "repo"); in a folder that is not a
 repository, the repositories registered in the cross-repo view (mode "folder").

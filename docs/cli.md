@@ -12,7 +12,7 @@
 | `yugao review list` | このリポジトリの変更の一覧 |
 | `yugao review show [<change>]` | 変更の概要と、次にすること |
 | `yugao review describe [<change>]` | 題と説明を直す (PR を出したあとは断る) |
-| `yugao review reviewers [<change>] [--reviewer <名前>]... [--clear]` | GitHub でレビューを頼みたい人 (`octocat`) かチーム (`<組織>/<チーム>`) の案を置く。15 まで、今の案を丸ごと置き換え、`--clear` で消す。送らない (頼むのは、ユーザーが TUI の確認の画面で選んで承認したとき)。形の違う名前・16 以上・ほかの組織のチーム・閉じた変更は全部断り、何も書かない |
+| `yugao review reviewers [<change>] (--reviewer <名前>... \| --clear)` | GitHub でレビューを頼みたい人 (`octocat`) かチーム (`<組織>/<チーム>`) の案を置く。15 まで、今の案を丸ごと置き換え、`--clear` で消す。送らない (頼むのは、ユーザーが TUI の確認の画面で選んで承認したとき)。形の違う名前・16 以上・ほかの組織のチーム・閉じた変更は全部断り、何も書かない |
 | `yugao review request [<change>]` | 直し終えて、ユーザーにレビューを頼む (エージェントの番のときだけ) |
 | `yugao review wait [<change>] [--timeout <秒>] [--after-publish]` | エージェントの番になるまで待つ。`--after-publish` は、PR を出した変更でもユーザーが指摘を渡すまで待つ |
 | `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | エージェントに聞く文章 (質問と材料) を出す。設定のコマンドは動かさない (下の「review ask」) |
@@ -36,12 +36,12 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 | コマンド | すること |
 |---|---|
-| `yugao thread list [<change>] [--state open\|addressed\|resolved\|all] [--needs-agent] [--origin all\|local\|github]` | スレッド (既定の `--state open` は未解決と対応済み)。`--needs-agent` はあなたの対応を待つものだけ。`needs_agent: true` があなたの対応を待つもの。`github` は GitHub のレビューの写し (ユーザーが渡したものだけ) |
+| `yugao thread list [<change>] [--state open\|addressed\|resolved\|all] [--needs-agent] [--origin all\|local\|github]` | スレッド (既定の `--state open` は未解決と対応済み)。`needs_agent: true` があなたの対応を待つもので、`--needs-agent` でそれだけにする。`github` は GitHub のレビューの写し (ユーザーが渡したものだけ) |
 | `yugao thread comment [<change>] [--path P --line N [--start-line M] [--side LEFT\|RIGHT]] (--body B \| --body-file F)` | 行 (`--path` を付けたとき) か変更の全体にスレッドを作る (GitHub には送らない) |
 | `yugao thread reply <thread> (--body B \| --body-file F)` | yugao の中のスレッドに返信する (GitHub には送らない。GitHub のスレッドへの返信は `draft-reply`) |
 | `yugao thread addressed <thread> [--commit <oid>]... [--body B \| --body-file F]` | 対応済みにする (修正コミットか説明のどちらかが要る。trailer `Yugao-Thread:` を書いたコミットは `review request` のときに結び付くので、`--commit` は要らない) |
-| `yugao thread draft-reply <thread> (--body B \| --body-file F)` | GitHub のスレッド (と会話のスレッド) に返信を下書きする。渡されたスレッドだけ。送るのはユーザーが承認したとき。ユーザーが書いた返信の下書きは置き換えられない |
-| `yugao thread draft-reply [<change>] --path P --line N [--start-line M] [--side LEFT\|RIGHT] (--body B \| --body-file F)` | ほかの人の PR (`pr:<番号>`) の差分の行に、レビューの行のコメントを下書きする。行は差分の hunk の中だけ。送るのはユーザーが承認したとき |
+| `yugao thread draft-reply <thread> (--body B \| --body-file F)` | GitHub のスレッド (と会話のスレッド) に返信を下書きする。渡されたスレッドだけ。送るのはユーザーが承認したとき。ユーザーが書いた返信の下書きは置き換えられない。開いたスレッドは対応済みになる |
+| `yugao thread draft-reply pr:<番号> --path P --line N [--start-line M] [--side LEFT\|RIGHT] (--body B \| --body-file F)` | ほかの人の PR の差分の行に、レビューの行のコメントを下書きする。`pr:<番号>` (か変更の id) を渡す (省くと今のブランチの自分の変更になる)。行は差分の hunk の中だけ。送るのはユーザーが承認したとき |
 
 ## diff
 

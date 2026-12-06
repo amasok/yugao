@@ -26,7 +26,7 @@ import (
 func tuiCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "tui",
-		Short: "Open the review of this repository in the TUI (the same as yugao alone)",
+		Short: "Open the review of this repository in the TUI (same as running yugao with no command)",
 		Long: `Open the TUI, the user's screen: the changes, their diffs and threads, and the
 confirmation screen where pushing, the pull request, replies and merges to GitHub are
 approved. It writes as user:tui. Press ? on any screen for its keys.

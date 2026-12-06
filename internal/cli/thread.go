@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/spf13/cobra"
 )
@@ -89,7 +90,7 @@ has it, with its fix_commits ([{oid, subject, source, lost}]).`,
 		},
 	}
 	cmd.Flags().StringArrayVar(&commits, "commit", nil, "the oid of a fixing commit (7 to 64 hex digits; repeat it, up to 50)")
-	body.add(cmd, "the explanation of what was done")
+	body.add(cmd, "the explanation of what was done", review.MaxCommentBytes)
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	return cmd
 }
@@ -229,7 +230,7 @@ func (c *commands) threadDraftReply() *cobra.Command {
 	var asJSON bool
 	var at app.DraftAtInput
 	cmd := &cobra.Command{
-		Use:   "draft-reply <thread> --body-file F\n  draft-reply [<change>] --path P --line N [--start-line M] [--side LEFT|RIGHT] --body-file F",
+		Use:   "draft-reply <thread> --body-file F\n  yugao thread draft-reply pr:<number> --path P --line N [--start-line M] [--side LEFT|RIGHT] --body-file F",
 		Short: "Draft a reply to a GitHub thread, or a line comment on another person's PR (the user sends it)",
 		Long: `Draft text for GitHub. Nothing is sent: the user sends it after approving it in the
 TUI's confirmation screen.
@@ -237,10 +238,12 @@ TUI's confirmation screen.
   draft-reply <thread> --body-file F
       a reply to a GitHub thread (or the conversation thread) the user handed over. It
       replaces the agent's earlier draft of that thread; a draft the user wrote is not
-      replaced.
-  draft-reply [<change>] --path P --line N ... --body-file F
-      a line comment of the review of another person's pull request (pr:<number>), on
-      lines inside a hunk of the diff.
+      replaced. An open thread becomes addressed, and the user's choices to send the
+      draft and to resolve the thread are taken back.
+  draft-reply pr:<number> --path P --line N ... --body-file F
+      a line comment in your review of another person's pull request, on lines inside
+      a hunk of the diff. Give pr:<number> (or the change's id): without it, the change
+      of the current branch is taken, which is never another person's pull request.
 
 ` + changeArgHelp + `
 
@@ -293,7 +296,7 @@ in reply_draft.`,
 			})
 		},
 	}
-	body.add(cmd, "the text to send to GitHub")
+	body.add(cmd, "the text to send to GitHub", review.MaxReplyBytes)
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	cmd.Flags().StringVar(&at.Path, "path", "", "a line comment on another person's PR: the file's path in the diff")
 	cmd.Flags().IntVar(&at.Line, "line", 0, "the last line of the range (a line inside a hunk of the diff)")
@@ -350,7 +353,7 @@ sent to GitHub.
 	cmd.Flags().IntVar(&in.Line, "line", 0, "the last line of the range (needed with --path)")
 	cmd.Flags().IntVar(&in.StartLine, "start-line", 0, "the first line of the range (default: --line, one line)")
 	cmd.Flags().StringVar(&in.Side, "side", "", "RIGHT (a line of the head, the default) or LEFT (a line of the base)")
-	body.add(cmd, "the comment (required)")
+	body.add(cmd, "the comment (required)", review.MaxCommentBytes)
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	return cmd
 }
@@ -390,7 +393,7 @@ draft-reply.
 			})
 		},
 	}
-	body.add(cmd, "the reply (required)")
+	body.add(cmd, "the reply (required)", review.MaxCommentBytes)
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	return cmd
 }

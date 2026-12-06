@@ -100,10 +100,12 @@ type bodyFlags struct {
 	file string
 }
 
-// add adds --body and --body-file to cmd; what names the text (e.g. "the description").
-func (b *bodyFlags) add(cmd *cobra.Command, what string) {
-	cmd.Flags().StringVar(&b.body, "body", "", what+" (Markdown; not with --body-file)")
-	cmd.Flags().StringVar(&b.file, "body-file", "", "read "+what+" from this file (- for stdin, up to 1 MiB; not with --body)")
+// add adds --body and --body-file to cmd; what names the text (e.g. "the description")
+// and limit is its most, in bytes.
+func (b *bodyFlags) add(cmd *cobra.Command, what string, limit int) {
+	max := fmt.Sprintf("up to %d bytes", limit)
+	cmd.Flags().StringVar(&b.body, "body", "", what+" (Markdown, "+max+"; not with --body-file)")
+	cmd.Flags().StringVar(&b.file, "body-file", "", "read "+what+" from this file (- for stdin; "+max+"; not with --body)")
 }
 
 // changeArgHelp is how a command's [<change>] argument is read, for the help.

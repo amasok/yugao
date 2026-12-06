@@ -52,8 +52,9 @@ The loop for an agent:
   1. yugao review start --title T     start the review of the current branch (the user's turn)
   2. yugao review wait                wait until it is the agent's turn
   3. yugao thread list --needs-agent  read what to fix
-  4. fix each thread in its own commit, with the trailer "Yugao-Thread: <th_… id>",
-     then yugao thread addressed <thread> (or yugao thread reply <thread>)
+  4. fix each thread in its own commit, with the trailer "Yugao-Thread: <th_… id>"
+     (the whole id, not its last 6 characters), then
+     yugao thread addressed <thread> --body B (or yugao thread reply <thread> --body B)
   5. yugao review request --message M hand it back to the user, and go to 2
 
 Every --json result that has next_action says what to do next. The agent never
@@ -80,7 +81,7 @@ on GitHub. Nothing is sent and no one is asked: the user picks from the proposal
 TUI's confirmation screen and approves it.
 
 Give --reviewer once per name, up to 15. The proposal replaces the one there was;
---clear removes it. Names of the wrong form, more than 15, teams of another organization
+--clear removes it. Malformed names, more than 15, teams of another organization
 and closed changes are all refused, and nothing is written.
 
 ` + changeArgHelp + `
@@ -189,8 +190,8 @@ head_oid, base_oid, turn ("user" or "agent"), round, state ("open", "published" 
 	}
 	cmd.Flags().StringVar(&in.Title, "title", "", "the title (required; one line, up to 256 characters)")
 	cmd.Flags().StringVar(&in.Head, "head", "", "the branch to review (default: the current branch)")
-	cmd.Flags().StringVar(&in.Base, "base", "", "the branch it goes into (default: the repository's default branch)")
-	body.add(cmd, "the description")
+	cmd.Flags().StringVar(&in.Base, "base", "", "the branch to merge into (default: the repository's default branch)")
+	body.add(cmd, "the description", review.MaxDescriptionBytes)
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	var pr int
 	cmd.Flags().IntVar(&pr, "pr", 0, "refused in the CLI (fetch another person's pull request from the TUI or MCP)")
@@ -204,7 +205,7 @@ func (c *commands) reviewList() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the changes of this repository",
-		Long: `List the changes of this repository, one a line: id, state, whose turn, head → base,
+		Long: `List the changes of this repository, one per line: id, state, whose turn, head → base,
 title and the thread counts (open, addressed, resolved).
 
 --json prints {"changes": [...]}, each change as review start --json has it.`,
@@ -232,7 +233,7 @@ title and the thread counts (open, addressed, resolved).
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	cmd.Flags().BoolVar(&asJSON, "json", false, `print the result as JSON ({"changes": [...]})`)
 	return cmd
 }
 
@@ -344,7 +345,7 @@ Only what is given is changed.
 		},
 	}
 	cmd.Flags().StringVar(&title, "title", "", "the new title (one line, up to 256 characters)")
-	body.add(cmd, "the new description")
+	body.add(cmd, "the new description", review.MaxDescriptionBytes)
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	return cmd
 }

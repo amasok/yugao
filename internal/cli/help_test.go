@@ -3,12 +3,14 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
 	"unicode"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -191,6 +193,30 @@ func checkHelp(t *testing.T, newRoot func() *cobra.Command, skip func(*cobra.Com
 // output and examples, in English, and the examples are real command lines (Issue #21).
 func TestHelp(t *testing.T) {
 	checkHelp(t, helpRoot, func(c *cobra.Command) bool { return !c.HasParent() })
+}
+
+// --body and --body-file say the limit the use case checks, not how much is read.
+func TestBodyFlagsShowTheLimits(t *testing.T) {
+	root := helpRoot()
+	for path, limit := range map[string]int{
+		"review start":       review.MaxDescriptionBytes,
+		"review describe":    review.MaxDescriptionBytes,
+		"thread comment":     review.MaxCommentBytes,
+		"thread reply":       review.MaxCommentBytes,
+		"thread addressed":   review.MaxCommentBytes,
+		"thread draft-reply": review.MaxReplyBytes,
+	} {
+		c, _, err := root.Find(strings.Fields(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf("up to %d bytes", limit)
+		for _, name := range []string{"body", "body-file"} {
+			if u := c.Flags().Lookup(name).Usage; !strings.Contains(u, want) {
+				t.Errorf("%s --%s: %q does not say %q", path, name, u, want)
+			}
+		}
+	}
 }
 
 // docs/cli.md names only commands and flags that exist, and names every command.

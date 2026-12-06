@@ -50,7 +50,8 @@ up to ` + fmt.Sprint(app.MaxAskQuestion) + ` characters.
 It reads as agent:cli: only what the agents may see (comments the user handed over) is
 in the text, even when a person runs it. Use the TUI's A to ask with everything.
 
-` + changeArgHelp + `
+` + changeArgHelp + ` With --thread, the thread's change is
+taken when <change> is left out.
 
 Run the agent outside the repository and without tools, as the first example does: the
 material holds text of other people's pull requests.`,
