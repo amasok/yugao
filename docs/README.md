@@ -1,5 +1,7 @@
 # yugao の文書
 
+English: [en/README.md](en/README.md) (getting started, install, workflow, TUI, CLI, MCP, working with agents, GitHub, troubleshooting)
+
 最初の 1 回の通し方 → 流れ → 入り口ごと → しくみ → 困ったとき、の順に並べています。初めてなら [はじめる](getting-started.md) から読んでください。
 
 ## はじめる

@@ -1,5 +1,7 @@
 # 使い方の流れ
 
+[English](en/workflow.md)
+
 yugao での 1 つの変更の一生を、始めから終わりまで通しで説明します。キーの細かい動きは [TUI](tui.md)、エージェントの道具は [MCP サーバー](mcp.md)・[CLI](cli.md)、GitHub に送るときの決まりは [GitHub とのやりとり](github.md) にあります。
 
 | 段階 | すること | 主な画面とキー |

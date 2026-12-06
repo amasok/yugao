@@ -1,0 +1,98 @@
+# Workflow
+
+[日本語](../workflow.md)
+
+This page follows the life of one change in yugao from start to finish. The details of each key are in [TUI](tui.md), the agent's tools in [MCP server](mcp.md) and [CLI](cli.md), and the rules for sending to GitHub in [Working with GitHub](github.md).
+
+| Stage | What you do | Main screens and keys |
+|---|---|---|
+| [Stage 1](#stage-1-self-review-and-open-a-pr) | Review your own agent's change locally, approve it and open a PR | diff `c`, overview `s` and `P` |
+| [Stage 2](#stage-2-respond-to-incoming-reviews-and-merge) | Pull in the reviews that arrived on the PR, have the agent fix things, send replies, merge | overview `g` and `s`, the response screen, `S`, `M` |
+| [Stage 3](#stage-3-review-other-peoples-prs) | Fetch someone else's PR, read it locally and send a review | list `O`, diff `W`, overview `S` |
+
+## Turns, and what is written to GitHub
+
+A change (a review) always has a "turn". During your turn you read and write; when you hand it over with `s`, it becomes the agent's turn. The agent fixes things and gives the turn back with `request_review` (`yugao review request`).
+
+```mermaid
+sequenceDiagram
+    participant A as Agent (CLI, MCP)
+    participant Y as yugao (.git/yugao/yugao.db)
+    participant U as You (TUI)
+    participant G as GitHub
+    A->>Y: start_review (turn goes to you)
+    U->>Y: comment on the diff (drafts)
+    U->>Y: hand over with s (turn goes to the agent)
+    A->>Y: receive with wait_for_review
+    A->>Y: fix and commit, mark_addressed, request_review
+    U->>Y: read the diff since last time, resolve
+    U->>G: P → y on the confirmation screen (push and create the PR)
+```
+
+- **The agent's ways in cannot write to GitHub.** Pushes, creating PRs, replies, resolving, review requests and merges are sent only when you press `y` on a confirmation screen in the TUI. The most the agent can do is draft replies (`draft_reply`) and propose reviewers (`propose_reviewers`).
+- **The agent cannot see your drafts until you hand them over.** You can write several notes and hand them over together with `s`. `T` takes the turn back.
+- If the content (commits, body, what runs on push, the GitHub account) changes after you approved, yugao does not send it and marks it `⏸ 保留` (held). Approve again with the current content, or discard it ([Troubleshooting](troubleshooting.md#held)).
+
+## Stage 1: self-review and open a PR
+
+This is the same round you went through with a repository in a temporary folder in [Getting started](getting-started.md).
+
+1. **The agent starts.** It works on a branch, commits, and starts a review with `start_review` (`yugao review start --title … --body …`). If it worked in a worktree, it passes the branch in `head` (`--head`).
+2. **You read.** Open the list with `yugao` and press `enter` on the change's line. The overview shows the title, description, commits, files and threads. Press `d` to open the diff, `c` on a line (for a range, select it with `V` first, then `c`), and `C` for a comment on the whole change. For Markdown files, `p` switches to a rendered preview where you can comment on blocks.
+3. **Hand it over.** On the overview, `s` → `y`. It becomes the agent's turn.
+4. **The agent fixes things.** It receives the review with `wait_for_review` (`yugao review wait`) and fixes each thread with `needs_agent: true`, one commit per comment. Writing a `Yugao-Thread: <thread id>` trailer in the commit message links the commit as a fix commit. It marks fixed threads addressed with `mark_addressed` (`yugao thread addressed`), writes the reason with `reply` for the ones it will not fix, and asks again with `request_review` (`yugao review request --message …`).
+5. **Read what changed since last time.** The overview shows the agent's summary and the fix commits (`→ th_…`). Press `R` on the diff screen to switch to "since last time" (from the head when you last handed it over to the current head) and read only the fixes. Press `F` on a thread to see the diff of that thread's fix commits only. If it is good, resolve the thread with `x` on the thread screen; if not, reply (`r`) and hand it over again with `s`.
+6. **Open a PR.** On the overview, `P`. On the confirmation screen, check the push target, base and head, title and body (in full), the commits to push (commits after the last request that you have not read are marked ⚠), what runs on push, and the people asked to review, then press `y`. The branch is pushed, the PR is created, and the people you chose are asked to review.
+
+After the PR is opened, the local threads and comments stay only on your machine and do not appear on the PR.
+
+- The people to ask for review appear as candidates on the confirmation screen if the agent proposed them with `propose_reviewers` or you listed them under `[review] reviewers` in the settings ([Reviewer settings](tui.md#reviewer-settings)).
+- If the top of the worktree you worked in has asagao's `.asana.json`, the confirmation screen shows the body with the Asana task URL at the end (`t` removes it).
+- When unsure, press `A` to ask the agent set in `[agent]` about the whole change, a diff line or a thread (the answer is only shown on screen; [Asking an agent](tui.md#asking-an-agent-a)).
+
+## Stage 2: respond to incoming reviews and merge
+
+A change with an opened PR stays in the list with the PR number, the verdict (`変更の依頼` changes requested, `承認済み` approved, `レビュー待ち` review pending), the number of open items, and the CI result. PRs created outside yugao (in the browser or with `gh pr create`) can be handled the same way with `L` on the overview (link to the open change) or `N` in the list (start from a PR).
+
+1. **Pull in.** The TUI reads the PR's state, reviews, threads and CI results from GitHub at startup, when you open the overview, every 5 minutes while it is open, and on `g` (reading only). When new comments from others come in, the top of the screen shows something like 「PR #12 に新しい指摘が 2 件」 (2 new comments on PR #12).
+2. **Choose the threads to hand over.** In the overview's "GitHub threads" (`GitHub のスレッド`), choose the ones you want the agent to fix. `n` cycles auto → don't hand over → hand over. Threads from bots, outside people, and approvals with no body start as "don't hand over".
+3. **Hand it over.** On the overview, `s`. The top of the screen shows one line to paste to the agent (`c` copies it). Paste it to an agent in a new session.
+
+   ```text
+   yugao の変更 feat/x (chg_…) の指摘を `wait_for_review` (`change: "feat/x"`) で受け取って対応して
+   ```
+
+   ("Receive the comments on yugao change feat/x (chg_…) with `wait_for_review` (`change: "feat/x"`) and deal with them.")
+
+4. **The agent fixes things and drafts replies.** It receives them with `wait_for_review` (`after_publish: true`), reads the comments with `list_threads` (`origin: "github"`), and fixes them one commit per comment (it does not push). It drafts the text to send back to GitHub with `draft_reply` (`yugao thread draft-reply`) and gives the turn back with `request_review` ([After opening a PR](agents.md#after-opening-a-pr-responding-to-reviews)).
+5. **Read the replies and choose.** Press `enter` on a GitHub thread; the response screen shows the comment, the local discussion, the drafted reply and the diff of the fix, from top to bottom. `e` edits the reply and `a` puts it in "send". For threads you started, `x` chooses "resolve too" (threads others started are resolved by whoever started them).
+6. **Send the replies.** On the overview, `S`. On opening, it pulls in from GitHub again and shows the commits to push, the full replies, resolutions, and who to ask for review again. `p` chooses whether to send right away or add to your pending review on GitHub. `y` sends in this order: push (if your branch is ahead) → replies → resolutions → review requests ([Sending replies](tui.md#sending-replies)).
+7. **Repeat.** When a new review arrives, go back to step 1. If a commit was made only on the GitHub branch (for example with "Commit suggestion" on GitHub), pull it in with `F` (fast-forward) on the overview before continuing ([Fast-forward](tui.md#fast-forward-pulling-in-commits-that-exist-only-on-github)).
+8. **Merge.** When approval and CI are in place, `M` on the overview. On opening, it pulls in from GitHub again; if anything is missing (changes still requested, CI failing, behind base, conflicts, and so on), it lists them. On the confirmation screen, choose the method (merge commit, squash, rebase) with `1`, `2` and `3`, and merge with `y`. Once merged, the change is closed. The branch is not deleted ([merge](tui.md#merge)).
+
+When the PR is closed on GitHub, the list shows `✗ PR 閉じた` (PR closed). Close the change with `X` on the overview.
+
+## Stage 3: review other people's PRs
+
+Fetch a PR someone else opened to your machine without checking it out, read it, and send a review.
+
+1. **Start.** Press `O` in a repository's list; the open PRs by other people in this repository are listed, split into "requested from you" (`あなたに依頼`), "requested from your team" (`チームに依頼`) and "no request, view only" (`指定なし・見るだけ`). Choose one and press `enter` → `y`; the PR's head and base are fetched to `refs/yugao/pr/<number>/` and a change is created. Branches, the working tree and the index are not touched. You can also start from a line on the [cross-repository screen](tui.md#cross-repository-screen) opened in a folder that is not a repository. To have an agent do it, it passes `pr` (the number) to `start_review` (this cannot be started from the CLI).
+2. **Read.** The overview shows the PR's author (a member of the repository, an outside person, or a bot) and the 「⚠ 外部」 (external) mark. The title, body, code and commit messages were written by the PR's author. Read it on the diff screen; you can also ask the agent with `A`.
+3. **Draft.** On the diff screen, `W` drafts a line comment to send to GitHub on the cursor's line (or the `V` range). Your overall opinion goes into a reply draft to the "conversation" (`会話`) thread in the thread list (the review body). What you write with `c` and `C` becomes local threads and are not sent to GitHub. To have the agent read them, hand them over with `s`. The agent can also draft line comments and the body with `draft_reply`, but it cannot send them.
+4. **Send the review.** On the overview, `S`. It pulls in from GitHub again, then opens the confirmation screen. `v` chooses the type (comment → approve → request changes), `p` the way to send (right away, or add to your pending review), `space` includes or excludes line comments and the body, and `y` sends. Only you can choose the type.
+5. **When the author pushes.** If pulling in (`g`, every 5 minutes) finds that the head on GitHub has changed, the new head is fetched and the threads' positions are moved onto it (if the repository's own network settings are needed, fetch it with `F`). When the author replies to a thread you started, it gets a "replied" (`返事あり`) mark. Check whether it was fixed in the "diff of the fix" on the response screen, and send replies and resolutions with `S`.
+6. **Close.** When the PR is merged or closed, pulling in closes the change and deletes `refs/yugao/pr/<number>/`. `X` closes it at any time.
+
+More is in [Reviewing other people's PRs](tui.md#reviewing-other-peoples-prs) and, on the agent's side, [Reading other people's PRs](agents.md#reading-other-peoples-prs).
+
+## Watching the state from outside
+
+`yugao status` (and `--json`) only prints the state of changes and of sending (it writes nothing and does not ask GitHub). Inside a repository it shows that repository; in a folder that is not a repository it shows the repositories registered on the cross-repository screen. It is meant to be read from dashboards and shell prompts ([status](cli.md#status-read-only)).
+
+```text
+● あなたの番  feat/greet  あいさつを出す
+
+あなたの番・保留・失敗 1 件 (エージェント 0・送り出し中 0)。承認は yugao (TUI) で開きます
+```
+
+("Your turn  feat/greet  Say hello / 1 on your turn, held or failed (agent 0, sending 0). Open yugao (TUI) to approve.")
