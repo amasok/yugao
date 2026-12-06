@@ -13,8 +13,8 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// ErrDiffTooLarge is why a diff of more than 50 MiB is not read.
-var ErrDiffTooLarge = errors.New("差分が大きすぎます")
+// ErrDiffTooLarge is why a diff of more than 16 MiB or 200,000 lines is not read.
+var ErrDiffTooLarge = errors.New("差分が大きすぎるので読みません (16 MiB・20 万行まで)。git diff で見てください")
 
 // Diff is the diff of base..head, parsed. git runs no external diff and no text
 // conversion whatever the repository's settings say, and the output's form is fixed on the
@@ -41,8 +41,16 @@ func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, erro
 }
 
 // ParseDiff parses the output of git diff (unified, with a/ and b/ prefixes, quoted paths
-// as core.quotepath=off writes them).
+// as core.quotepath=off writes them). A diff of more than maxDiffLines lines is
+// ErrDiffTooLarge, counted before anything is parsed.
 func ParseDiff(out []byte) ([]anchor.File, error) {
+	lines := bytes.Count(out, []byte{'\n'})
+	if len(out) > 0 && out[len(out)-1] != '\n' {
+		lines++ // the last line has no line break
+	}
+	if lines > maxDiffLines {
+		return nil, ErrDiffTooLarge
+	}
 	var files []anchor.File
 	var f *anchor.File
 	var h *anchor.Hunk
