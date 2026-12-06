@@ -185,7 +185,7 @@ func partialClone(ctx context.Context, dir string, environ []string, args []stri
 
 // ErrNotFetched is why a read failed in a partial clone: git may need what the clone left
 // out, and yugao does not fetch it while reading (#49).
-var ErrNotFetched = errors.New("部分クローンで手元にないオブジェクトを読もうとしました。yugao は読むときに取得しません。git で取ってきてから (例: 同じ差分を git diff で一度表示する)、やり直してください")
+var ErrNotFetched = errors.New("部分クローンで手元にないオブジェクトを読もうとしました。yugao は読むときに取得しません。git で取ってきてから (例: 同じ差分を git diff で、同じファイルを git show <コミット>:<パス> で一度表示する)、やり直してください")
 
 // Error is a git command that failed.
 type Error struct {
