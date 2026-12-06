@@ -115,6 +115,11 @@ type enterReq struct {
 	name, change string
 	migrate      bool
 	from         int
+	// pr is another person's pull request to start reviewing once in (label: how the
+	// confirmation named it).
+	pr     int
+	label  string
+	expect string // the registration's owner/name the pull request was read of
 }
 
 // NewCross makes the cross-repo view on opt.
@@ -525,8 +530,11 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
 	c.status = ""
 	cmds := []tea.Cmd{in.Init()}
-	if msg.req.change != "" {
+	switch {
+	case msg.req.change != "":
 		cmds = append(cmds, in.open(msg.req.change))
+	case msg.req.pr > 0:
+		cmds = append(cmds, in.startTheirs(msg.req.pr, msg.req.label, msg.req.expect))
 	}
 	return c.wrap(c.gen, tea.Batch(cmds...))
 }
@@ -645,7 +653,7 @@ func (c *CrossModel) View() tea.View {
 // atTop reports whether the screen is the list with nothing on top of it and no filter:
 // esc there goes back to the cross-repo view.
 func (m *Model) atTop() bool {
-	return m.cur() == scrList && m.confirm == nil && m.input == nil && !m.help && m.gh.pick == nil &&
+	return m.cur() == scrList && m.confirm == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil &&
 		!m.list.filtering && m.list.filter == ""
 }
 
@@ -653,7 +661,7 @@ func (m *Model) atTop() bool {
 // approval, the fast-forward).
 func (m *Model) sendingNow() bool {
 	return m.sending || (m.ff != nil && m.ff.busy) || (m.mrg != nil && m.mrg.busy) || (m.pub != nil && m.pub.busy) ||
-		(m.snd != nil && m.snd.busy)
+		(m.snd != nil && m.snd.busy) || (m.rsnd != nil && m.rsnd.busy)
 }
 
 // syncingNow reports whether a pull request is being synced.

@@ -80,6 +80,9 @@ func validate(c Config) error {
 	if !slices.Contains(settings.Themes, c.UI.Theme) {
 		return fmt.Errorf("ui.theme: unknown value %q (want auto, dark or light)", termsafe.String(c.UI.Theme))
 	}
+	if !slices.Contains(settings.SendModes, c.Review.Send) {
+		return fmt.Errorf("review.send: unknown value %q (want submit or pending)", termsafe.String(c.Review.Send))
+	}
 	// The names' form and how many (openspec/changes/archive/2026-12-05-request-reviewers design.md 8 章): which
 	// one and its name (quoted, 64 bytes) are in the error. Any organization's team may be
 	// listed; the screens offer those of the repository's owner.

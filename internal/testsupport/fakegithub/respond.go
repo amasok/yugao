@@ -21,6 +21,7 @@ type Write struct {
 	Body   string
 	Users  []string
 	Teams  []string // the teams' node ids of a request
+	Review string   // AddThreadReply's pending review ("" sent at once)
 }
 
 // Person is what GitHub answers for a user's login or a team's slug: its node id and its
@@ -189,6 +190,8 @@ func (p *Pulls) serveRespond(s *Server) {
 	s.funcs["AddPRComment"] = p.addPRComment
 	s.funcs["ResolveThread"] = p.resolveThread
 	s.funcs["RequestReviews"] = p.requestReviews
+	p.servePending(s)
+	p.serveReviewSend(s)
 }
 
 // thread finds review thread id: its pull request's number and the thread.
@@ -225,9 +228,18 @@ func (p *Pulls) threadRecent(q Query) answer {
 	if t == nil || pr == nil {
 		return p.data(map[string]any{"node": nil})
 	}
+	// starter: the thread's first comment's author (comments(first: 1)).
+	starter := []any{}
+	if len(t.Comments) > 0 {
+		first := p.recent(t.Comments[:1])
+		if m, ok := first[0].(map[string]any); ok {
+			starter = append(starter, map[string]any{"id": m["id"], "author": m["author"]})
+		}
+	}
 	return p.data(map[string]any{"node": map[string]any{"__typename": "PullRequestReviewThread",
 		"isResolved": t.Resolved, "viewerCanReply": !t.CannotReply,
 		"pullRequest": map[string]any{"id": pr.ID, "state": pr.State, "locked": p.locked[n]},
+		"starter":     map[string]any{"nodes": starter},
 		"comments":    map[string]any{"nodes": p.recent(t.Comments)}}})
 }
 
@@ -261,8 +273,8 @@ func (p *Pulls) made(url, prefix, body string) Comment {
 func (p *Pulls) addThreadReply(q Query) answer {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	id, body := str(q, "t"), str(q, "b")
-	p.writes = append(p.writes, Write{Op: "AddThreadReply", Target: id, Body: body})
+	id, body, review := str(q, "t"), str(q, "b"), str(q, "r")
+	p.writes = append(p.writes, Write{Op: "AddThreadReply", Target: id, Body: body, Review: review})
 	n, t := p.thread(id)
 	pr := p.pr(n)
 	switch {
@@ -271,7 +283,17 @@ func (p *Pulls) addThreadReply(q Query) answer {
 	case t.CannotReply || p.locked[n]:
 		return p.refuse("addPullRequestReviewThreadReply", "FORBIDDEN", "Unable to reply to this thread.")
 	}
+	if review != "" {
+		// Added to the viewer's pending review: only to the pending review of the thread's
+		// pull request (openspec/changes/archive/2026-12-06-review-others design-pending.md 3 章).
+		if rn, _ := p.pendingFor(review); rn != n {
+			return p.refuse("addPullRequestReviewThreadReply", "NOT_FOUND", "Could not resolve to a node with the global id of '"+review+"'.")
+		}
+	}
 	c := p.made(pr.URL+"#discussion_r%d", "PRRC", body)
+	if review != "" {
+		c.ReviewState = "PENDING"
+	}
 	t.Comments = append(t.Comments, c)
 	return p.data(map[string]any{"addPullRequestReviewThreadReply": map[string]any{"comment": map[string]any{
 		"id": c.ID, "url": c.URL, "createdAt": c.CreatedAt.UTC().Format(time.RFC3339)}}})

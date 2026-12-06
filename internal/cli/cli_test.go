@@ -54,6 +54,23 @@ func TestBodyFlags(t *testing.T) {
 	}
 }
 
+// review start --pr is refused: the CLI runs in the sandbox, with no way to GitHub
+// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3). Nothing is opened.
+func TestReviewStartRefusesPR(t *testing.T) {
+	root := &cobra.Command{Use: "yugao"}
+	root.AddCommand(Commands(nil)...)
+	root.SetArgs([]string{"review", "start", "--pr", "2"})
+	root.SetOut(new(strings.Builder))
+	root.SetErr(new(strings.Builder))
+	if err := root.Execute(); !errors.Is(err, errPRFromCLI) {
+		t.Errorf("--pr = %v", err)
+	}
+	if got := readmodel.NextActionOfCLI(readmodel.ChangeSummary{Role: "theirs", State: "open", Turn: "agent"}); !strings.Contains(got, "従わない") ||
+		strings.Contains(got, "request_review") {
+		t.Errorf("theirs next action = %q", got)
+	}
+}
+
 // The CLI has no command that only the user may run (ADR 0101).
 func TestNoUserCommands(t *testing.T) {
 	var names []string

@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -264,6 +265,61 @@ type migrator interface {
 	BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
 }
 
+// isFKOff reports whether migration m runs with the foreign keys off (schema.go's fkOff).
+func isFKOff(m string) bool { return strings.HasPrefix(m, fkOff) }
+
+func anyFKOff(migs []string) bool {
+	for _, m := range migs {
+		if isFKOff(m) {
+			return true
+		}
+	}
+	return false
+}
+
+// foreignKeysOff turns the foreign keys off on conn (outside any transaction: SQLite
+// ignores the pragma inside one) and checks they are off. restore turns them on again, and
+// makes the pool discard conn when that fails: no pooled connection keeps them off.
+func foreignKeysOff(ctx context.Context, conn *sql.Conn) (restore func(), err error) {
+	restore = func() {
+		var on int
+		_, err := conn.ExecContext(context.Background(), "PRAGMA foreign_keys = ON")
+		if err == nil {
+			err = conn.QueryRowContext(context.Background(), "PRAGMA foreign_keys").Scan(&on)
+		}
+		if err != nil || on != 1 {
+			conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
+	}
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		restore()
+		return nil, err
+	}
+	var on int
+	if err := conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&on); err != nil {
+		restore()
+		return nil, err
+	}
+	if on != 0 {
+		restore()
+		return nil, errors.New("store: the foreign keys did not turn off for the migration")
+	}
+	return restore, nil
+}
+
+// fkCheck is an error when PRAGMA foreign_key_check finds a row that refers to nothing.
+func fkCheck(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	if rows.Next() {
+		return errors.New("a foreign key refers to nothing after the migration")
+	}
+	return rows.Err()
+}
+
 func checkSchemaVersion(v int, migs []string) error {
 	if v > len(migs) {
 		return fmt.Errorf("%w (db=%d, supported=%d)", ErrNewerSchema, v, len(migs))
@@ -292,6 +348,28 @@ func migrateWith(ctx context.Context, db migrator, migs []string, before func(ct
 	}
 	if version == len(migs) {
 		return nil // up to date: no need for the write lock
+	}
+	if anyFKOff(migs[version:]) {
+		// The foreign keys are turned off on one connection, outside a transaction (where
+		// SQLite ignores the pragma), and on again before the connection is handed back.
+		conn, ok := db.(*sql.Conn)
+		if !ok {
+			d, ok := db.(*sql.DB)
+			if !ok {
+				return errors.New("store: a migration with the foreign keys off needs one connection")
+			}
+			c, err := d.Conn(ctx)
+			if err != nil {
+				return err
+			}
+			defer c.Close()
+			return migrateWith(ctx, c, migs, before)
+		}
+		restore, err := foreignKeysOff(ctx, conn)
+		if err != nil {
+			return err
+		}
+		defer restore()
 	}
 	for {
 		// The version is read under the write lock: another process opening the same file
@@ -325,6 +403,12 @@ func migrateWith(ctx context.Context, db migrator, migs []string, before func(ct
 		if _, err := tx.ExecContext(ctx, migs[i]); err != nil {
 			tx.Rollback()
 			return fmt.Errorf("migration %d: %w", i+1, err)
+		}
+		if isFKOff(migs[i]) {
+			if err := fkCheck(ctx, tx); err != nil {
+				tx.Rollback()
+				return fmt.Errorf("migration %d: %w", i+1, err)
+			}
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
 			tx.Rollback()

@@ -392,6 +392,9 @@ func (m *Model) render() string {
 	if m.gh.pick != nil {
 		return m.renderPick()
 	}
+	if m.others != nil {
+		return m.renderOthers()
+	}
 	switch m.cur() {
 	case scrOverview:
 		return m.renderOverview()
@@ -415,6 +418,8 @@ func (m *Model) render() string {
 		return m.renderSend()
 	case scrMerge:
 		return m.renderMerge()
+	case scrReviewSend:
+		return m.renderReviewSend()
 	}
 	return m.renderList()
 }
@@ -425,7 +430,7 @@ func helpLines(s screen) []string {
 	var lines []string
 	switch s {
 	case scrList:
-		lines = []string{" 一覧       j/k 動く  enter 開く  / 絞り込み  g PR を取り込む  N 既にある PR から始める"}
+		lines = []string{" 一覧       j/k 動く  enter 開く  / 絞り込み  g PR を取り込む  N 既にある PR から始める  O ほかの人の PR"}
 	case scrOverview:
 		lines = []string{
 			" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
@@ -435,6 +440,7 @@ func helpLines(s screen) []string {
 			"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)",
 			"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)",
 			"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
+			" ほかの人の PR  g 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
 		}
 	case scrFastForward:
 		lines = []string{" 早送り     y 取り込む  j/k スクロール  esc やめる"}
@@ -446,8 +452,10 @@ func helpLines(s screen) []string {
 		}
 	case scrSend:
 		lines = []string{" 返信を送る y 承認して送る  space 入れる / 外す  + レビュアーを足す  e 本文を直す  d 未レビューの差分  m 整形 / 生  j/k  esc やめる"}
+	case scrReviewSend:
+		lines = []string{" レビューを送る y 承認して送る (積む)  p 送り方  v 種類 (コメント・承認・変更を求める)  space 入れる / 外す  e 本文を直す  m 整形 / 生  j/k  esc やめる"}
 	case scrMerge:
-		lines = []string{" merge     y 承認して merge する  1/2/3 方法 (merge commit・squash・rebase)  j/k スクロール  esc やめる"}
+		lines = []string{" merge    y 承認して merge する  1/2/3 方法 (merge commit・squash・rebase)  j/k スクロール  esc やめる"}
 	case scrPublish:
 		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアー (space 入れる / 外す)  + 足す  d 未レビューの差分  m 本文の整形 / 生  j/k スクロール  esc やめる"}
 	case scrDiff:

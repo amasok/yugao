@@ -298,6 +298,7 @@ func TestRespondDoneSetPendingAgain(t *testing.T) {
 // What the store says the reply goes to, rewritten after the approval, is not where it
 // goes: the payload is signed, and the thread's node id that differs holds it.
 func TestRespondTargetRewritten(t *testing.T) {
+	parallel(t)
 	for name, q := range map[string]string{
 		"payload": `UPDATE outbox SET payload = replace(payload, 'PRRT_', 'PRRT_9') WHERE kind = 'reply_thread'`,
 		"thread":  `UPDATE threads SET gh_node_id = 'PRRT_other' WHERE gh_node_id IS NOT NULL AND gh_subject = 'line'`,

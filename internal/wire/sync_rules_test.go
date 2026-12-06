@@ -267,7 +267,7 @@ func TestSyncAgentHourLimit(t *testing.T) {
 		times[i] = now.Add(-time.Duration(i) * time.Minute)
 	}
 	b, _ := json.Marshal(map[string]any{"times": times})
-	path := filepath.Join(xdg.StateDir(), approvalkey.AgentSyncFile)
+	path := filepath.Join(f.stateDir, approvalkey.AgentSyncFile)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}

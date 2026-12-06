@@ -106,9 +106,11 @@ func (m *Model) syncTick() tea.Cmd {
 	return tea.Tick(every, func(time.Time) tea.Msg { return syncTickMsg{} })
 }
 
-// syncable reports whether the TUI may sync it: published, with a signed link.
+// syncable reports whether the TUI may sync it: published (another person's pull request:
+// open), with a signed link.
 func syncable(it readmodel.BoardItem) bool {
-	return it.State == "published" && it.GH != nil && !it.GH.LinkUnverified
+	live := it.State == "published" || (isTheirs(it) && it.State == "open")
+	return live && it.GH != nil && !it.GH.LinkUnverified
 }
 
 // syncChange syncs change id (manual: the user's g, which says what happened).
@@ -368,8 +370,15 @@ func ghStateWord(th readmodel.Thread) string {
 		parts = append(parts, "GitHub で消えた")
 	case g.Resolved:
 		parts = append(parts, "解決")
+	case g.Awaiting && g.Theirs:
+		// Another person's pull request: someone answered the viewer's thread
+		// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1).
+		parts = append(parts, "返事あり")
 	case g.Awaiting:
 		parts = append(parts, "返事がまだ")
+	}
+	if g.NewPush {
+		parts = append(parts, "新しい push")
 	}
 	if g.Outdated {
 		parts = append(parts, "outdated")
@@ -425,7 +434,14 @@ func ghThreadLine(th readmodel.Thread, w int) string {
 // sent and resolved, or that it waits for the agent or is held back.
 func ghResponseWords(th readmodel.Thread) string {
 	var parts []string
-	if r := th.ReplyDraft; r != nil {
+	if th.Stacked() != nil {
+		// openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章.
+		parts = append(parts, "GitHub の下書きのレビューに積んだ (未提出)")
+	}
+	if th.Lost() != nil {
+		parts = append(parts, "GitHub の下書きのレビューから消えました")
+	}
+	if r := th.Draft(); r != nil {
 		s := "● あなたの下書き"
 		if r.AuthorKind == "agent" {
 			s = "◆ 返信の下書き"

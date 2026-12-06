@@ -126,7 +126,7 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 	// branch behind it did not fix anything). A diff that cannot be read leaves the lines
 	// unmarked rather than hiding them.
 	var fixes []anchor.File
-	if a.Side == anchor.Right {
+	if a.Side == anchor.Right && !c.IsTheirs() { // another person's pull request has no branch here
 		local, err := q.git.BranchOID(ctx, c.HeadBranch)
 		if err == nil && local != oid {
 			if ok, err := q.git.IsAncestor(ctx, oid, local); err == nil && ok {

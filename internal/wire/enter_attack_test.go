@@ -77,6 +77,7 @@ func (m migRepo) migrate(from int) (*Services, error) {
 }
 
 func TestAttackMigrateRefusesAndChangesNothing(t *testing.T) {
+	parallel(t)
 	old := StoreVersion() - 1
 	cases := map[string]func(t *testing.T, m migRepo){
 		"trigger added": func(t *testing.T, m migRepo) {

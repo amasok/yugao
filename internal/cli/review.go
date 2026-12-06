@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -11,7 +12,7 @@ import (
 )
 
 func nextAction(s readmodel.ChangeSummary) string {
-	return readmodel.NextActionCLI(review.State(s.State), review.Turn(s.Turn), s.ClosedBy)
+	return readmodel.NextActionOfCLI(s)
 }
 
 // waitNextAction is the CLI's next action after a wait of an open change, by how it ended
@@ -31,6 +32,9 @@ func waitNextAction(status string) string {
 // waitNextActionOf is the CLI's next action after the wait res, by the change's state when
 // it ended.
 func waitNextActionOf(res readmodel.WaitResult) string {
+	if res.External && res.ChangeState != string(review.StateClosed) {
+		return readmodel.NextActionOfCLI(readmodel.ChangeSummary{Role: string(review.RoleTheirs), State: res.ChangeState, Turn: res.Turn})
+	}
 	if res.ChangeState == "" || res.ChangeState == string(review.StateOpen) {
 		return waitNextAction(res.Status)
 	}
@@ -101,6 +105,14 @@ func (c *commands) reviewStart() *cobra.Command {
 		Short: "ブランチのレビューを始める (head の既定は今のブランチ)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Flags().Changed("pr") {
+				// The CLI runs in the sandbox, with no way to GitHub
+				// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3).
+				return errPRFromCLI
+			}
+			if in.Title == "" {
+				return fmt.Errorf("--title が要ります")
+			}
 			b, _, err := body.read(cmd)
 			if err != nil {
 				return err
@@ -130,9 +142,12 @@ func (c *commands) reviewStart() *cobra.Command {
 	cmd.Flags().StringVar(&in.Base, "base", "", "base のブランチ (既定はリポジトリの既定のブランチ)")
 	body.add(cmd, "説明")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
-	cmd.MarkFlagRequired("title")
+	var pr int
+	cmd.Flags().IntVar(&pr, "pr", 0, "使えません (ほかの人の PR を GitHub から取ってくるのは TUI か MCP で)")
 	return cmd
 }
+
+var errPRFromCLI = errors.New("GitHub から取ってくるのは TUI か MCP で")
 
 func (c *commands) reviewList() *cobra.Command {
 	var asJSON bool

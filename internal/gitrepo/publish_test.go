@@ -52,7 +52,36 @@ func TestRedirectForTests(t *testing.T) {
 	if got := gitIn(t, bare, "rev-parse", "refs/heads/feat/x"); got != oid {
 		t.Errorf("the bare repository has %s", got)
 	}
-	if testTarget("https://github.com/octo/other.git") != "https://github.com/octo/other.git" {
+	if testTarget(work, "https://github.com/octo/other.git") != "https://github.com/octo/other.git" {
 		t.Error("another URL was redirected")
+	}
+}
+
+// A redirect for one repository sends its URL to its folder only: another repository's
+// pushes of the same URL go to its own folder, and one with none to a folder that is not
+// there, never to the URL.
+func TestRedirectRepoForTests(t *testing.T) {
+	ctx := context.Background()
+	work, bare := repos(t)
+	work2, bare2 := repos(t)
+	localRemotes = false
+	const u = "https://github.com/octo/hello.git"
+	RedirectRepoForTests(t, work, u, bare)
+	RedirectRepoForTests(t, work2, u, bare2)
+	oid := gitIn(t, work, "rev-parse", "HEAD")
+	if err := Push(ctx, work, u, oid, "feat/x"); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, bare, "rev-parse", "refs/heads/feat/x"); got != oid {
+		t.Errorf("the first bare repository has %s", got)
+	}
+	if _, found, err := LsRemote(ctx, work2, u, "feat/x"); err != nil || found {
+		t.Errorf("the second repository's folder has the push: %v %v", found, err)
+	}
+	if got := testTarget(t.TempDir(), u); got == u || got == bare || got == bare2 {
+		t.Errorf("a repository with no redirect goes to %s", got)
+	}
+	if got := testTarget(work, "https://github.com/octo/other.git"); got != "https://github.com/octo/other.git" {
+		t.Errorf("another URL went to %s", got)
 	}
 }

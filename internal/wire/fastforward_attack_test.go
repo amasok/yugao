@@ -53,6 +53,7 @@ func TestAttackFastForwardRunRefusals(t *testing.T) {
 
 // A request changed after the screen: another URL or commit is not taken in.
 func TestAttackFastForwardTamperedRequest(t *testing.T) {
+	parallel(t)
 	for name, mod := range map[string]func(p *readmodel.FFPreview, w *ffWire){
 		"url elsewhere": func(p *readmodel.FFPreview, w *ffWire) { p.Request.URL = "https://evil.example/octo/hello.git" },
 		"url a folder":  func(p *readmodel.FFPreview, w *ffWire) { p.Request.URL = w.bare },
@@ -86,6 +87,7 @@ func TestAttackFastForwardTamperedRequest(t *testing.T) {
 
 // GitHub's answers that are not to be trusted: the screen does not open.
 func TestAttackFastForwardUntrustedAnswers(t *testing.T) {
+	parallel(t)
 	t.Run("head branch of another name", func(t *testing.T) {
 		w := newFFWire(t)
 		w.answerRaw(t, func(pr map[string]any) { pr["headRefName"] = "feat/y" })
@@ -161,6 +163,7 @@ func (w *ffWire) answerRaw(t *testing.T, mod func(pr map[string]any)) {
 
 // After the screen, the change is closed or the user's push is waiting: not run.
 func TestAttackFastForwardAfterScreen(t *testing.T) {
+	parallel(t)
 	t.Run("change closed", func(t *testing.T) {
 		w := newFFWire(t)
 		pv, err := w.s.FastForward.PrepareFastForward(ctx, user, w.change)

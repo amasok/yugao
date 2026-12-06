@@ -14,6 +14,7 @@ import (
 // (while yugao reads git and asks GitHub who the viewer is) is not what is sent: what is
 // sent is the row whose signature was checked, and a row changed meanwhile is held.
 func TestAttackRowRewrittenWhileSending(t *testing.T) {
+	parallel(t)
 	const evilURL = "https://github.com/evil/hello.git"
 	for _, tc := range []struct {
 		name string
@@ -33,7 +34,7 @@ func TestAttackRowRewrittenWhileSending(t *testing.T) {
 			if out, err := exec.Command("git", "init", "-q", "--bare", evil).CombinedOutput(); err != nil {
 				t.Fatalf("%v %s", err, out)
 			}
-			gitrepo.RedirectForTests(t, evilURL, evil)
+			gitrepo.RedirectRepoForTests(t, f.repo.Dir, evilURL, evil)
 			f.approve(t)
 			db := f.rawDB(t)
 			var mu sync.Mutex

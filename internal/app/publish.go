@@ -34,6 +34,7 @@ type Remote interface {
 	// Now is GitHub's time now (first_sent_at).
 	Now() time.Time
 	RespondRemote
+	ReviewRemote
 	MergeRemote
 	ReviewerRemote
 	// RequestPublished asks the reviewers of o, the review request of an approval to
@@ -126,15 +127,41 @@ type Publish struct {
 	lastLookup time.Time
 	// settings are the settings' names offered on the screens ([review] reviewers).
 	settings []string
+	// sendMode is how the screen to respond sends the replies at first ([review] send).
+	sendMode string
 }
 
-// keepMine remembers the threads read started by the viewer, for change id.
-func (p *Publish) keepMine(id string, read review.PRRead) {
+// keepMine remembers the threads read started by the viewer, for change id: GitHub's first
+// comment of each is the viewer's, and it is the one the store recorded as the thread's
+// start (review.StarterRecorded).
+func (p *Publish) keepMine(ctx context.Context, id string, read review.PRRead) error {
 	set := map[string]bool{}
-	for _, t := range read.Threads {
-		if t.NodeID != "" && t.StartedBy(read.Snapshot.ViewerLogin) {
-			set[t.NodeID] = true
+	err := p.store.View(ctx, func(tx Tx) error {
+		ths, err := tx.Threads(id)
+		if err != nil {
+			return err
 		}
+		replies, err := tx.RepliesOfChange(id)
+		if err != nil {
+			return err
+		}
+		byNode := map[string]review.Thread{}
+		for _, th := range ths {
+			if th.IsGitHub() && th.GH.NodeID != "" {
+				byNode[th.GH.NodeID] = th
+			}
+		}
+		for _, t := range read.Threads {
+			th, ok := byNode[t.NodeID]
+			if ok && t.NodeID != "" && t.StartedBy(read.Snapshot.ViewerLogin) &&
+				review.StarterRecorded(th, t.FirstCommentID, ths, replies) {
+				set[t.NodeID] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	p.mineMu.Lock()
 	defer p.mineMu.Unlock()
@@ -142,6 +169,7 @@ func (p *Publish) keepMine(id string, read review.PRRead) {
 		p.mine = map[string]map[string]bool{}
 	}
 	p.mine[id] = set
+	return nil
 }
 
 // isMine reports whether the screen to respond of change id read thread nodeID as the
@@ -299,6 +327,9 @@ func (s opsState) tokens() []string {
 // canApprove is nil when the change may get an approval: open, the user's turn, and no
 // operation unfinished (or, approving again, none being sent or ready to be sent).
 func canApprove(c review.Change, s opsState, again bool) error {
+	if err := c.CheckOp(actor.OpApprove); err != nil {
+		return err
+	}
 	switch c.State {
 	case review.StatePublished:
 		return review.ErrChangePublished
@@ -907,6 +938,9 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	if o.ApprovalKind == outbox.ApprovalMerge {
 		return p.sendMerge(ctx, o, c, m, res)
 	}
+	if o.ApprovalKind == outbox.ApprovalReview {
+		return p.sendReview(ctx, o, s, c, m, res)
+	}
 	if o.ApprovalKind != outbox.ApprovalPublish && o.ApprovalKind != "" {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の承認です"}, res)
 	}
@@ -1015,6 +1049,8 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 	through := false    // the whole approval to respond is done
 	merged := false     // the merge is done
 	hasRequest := false // the create's approval asks reviewers after it
+	reviewed := false   // the whole approval to review is done
+	reviewStacked := false
 	err := p.store.Update(ctx, func(tx Tx) error {
 		cur, err := tx.Op(o.ID)
 		if err != nil {
@@ -1037,6 +1073,29 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 			}
 			if through, err = approvalDone(tx, cur.ApprovalID); err != nil {
 				return err
+			}
+		}
+		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalReview {
+			// What was sent is o's payload, whose signature was checked.
+			o.State, o.Result = cur.State, cur.Result
+			if err := p.recordReview(ctx, tx, o, true, now); err != nil {
+				return err
+			}
+			if reviewed, err = approvalDone(tx, cur.ApprovalID); err != nil {
+				return err
+			}
+			if reviewed {
+				if err := recordReviewed(tx, o, now); err != nil {
+					return err
+				}
+				// Stacked: the approval had a pending review (only resolves reach at once).
+				ops, err := tx.OpsOfApproval(cur.ApprovalID)
+				if err != nil {
+					return err
+				}
+				for _, x := range ops {
+					reviewStacked = reviewStacked || x.Kind == outbox.KindPendingReview
+				}
 			}
 		}
 		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalMerge {
@@ -1067,10 +1126,16 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 		if through {
 			_ = p.signer.Revoke(o.ApprovalID)
 			res.Responded = append(res.Responded, o.ChangeID)
+			res.Stacked = res.Stacked || (o.Respond != nil && o.Respond.IsPending())
 		}
 		if merged {
 			_ = p.signer.Revoke(o.ApprovalID)
 			res.Merged = append(res.Merged, o.ChangeID)
+		}
+		if reviewed {
+			_ = p.signer.Revoke(o.ApprovalID)
+			res.Reviewed = append(res.Reviewed, o.ChangeID)
+			res.Stacked = res.Stacked || reviewStacked
 		}
 		if o.Kind == outbox.KindCreatePR {
 			// The approval is through: none of it is to be sent again. Failing to note it

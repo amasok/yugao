@@ -25,6 +25,7 @@ type PostedComment struct {
 	AuthorID  string // "" for an account that is not a User (or is gone)
 	CreatedAt time.Time
 	Date      time.Time // GitHub's time of the answer that made it
+	State     string    // a review's state (a review read by a look); "" for a comment
 }
 
 // Recent are the latest comments of a review thread or of a pull request's conversation,
@@ -41,6 +42,11 @@ type Recent struct {
 	Locked        bool   // the pull request's
 	Comments      []PostedComment
 	Date          time.Time
+	// StarterID is the node id of the user who wrote a review thread's first comment (""
+	// for an account that is not a User, or for a pull request).
+	StarterID string
+	// StarterCommentID is the node id of that first comment ("" when not of its form).
+	StarterCommentID string
 }
 
 // MaxLook is how many of the latest comments a look reads (design.md 6.5).
@@ -51,6 +57,7 @@ const threadRecentQuery = `query ThreadRecent($id: ID!, $n: Int!) {
   node(id: $id) { __typename ... on PullRequestReviewThread {
     isResolved viewerCanReply
     pullRequest { id state locked }
+    starter: comments(first: 1) { nodes { id author { __typename ... on User { id } } } }
     comments(last: $n) { nodes { id url body createdAt author { __typename login ... on User { id } } } } } }
 }`
 
@@ -109,6 +116,12 @@ func (c *Client) ThreadComments(ctx context.Context, id string) (Recent, error) 
 			Comments *struct {
 				Nodes []recentComment `json:"nodes"`
 			} `json:"comments"`
+			Starter *struct {
+				Nodes []struct {
+					ID     string  `json:"id"`
+					Author *Author `json:"author"`
+				} `json:"nodes"`
+			} `json:"starter"`
 		} `json:"node"`
 	}
 	if err := json.Unmarshal(r.Data, &d); err != nil {
@@ -128,6 +141,14 @@ func (c *Client) ThreadComments(ctx context.Context, id string) (Recent, error) 
 	out.PullRequestID, out.State, out.Locked = d.Node.PullRequest.ID, d.Node.PullRequest.State, d.Node.PullRequest.Locked
 	out.Resolved, out.CanReply = d.Node.IsResolved, d.Node.ViewerCanReply
 	out.Comments = c.posted(d.Node.Comments.Nodes)
+	if s := d.Node.Starter; s != nil && len(s.Nodes) > 0 {
+		if a := s.Nodes[0].Author; a != nil && a.Typename == "User" && ValidNodeID(a.ID) {
+			out.StarterID = a.ID
+		}
+		if ValidNodeID(s.Nodes[0].ID) {
+			out.StarterCommentID = s.Nodes[0].ID
+		}
+	}
 	return out, nil
 }
 
@@ -190,12 +211,24 @@ const addThreadReplyMutation = `mutation AddThreadReply($t: ID!, $b: String!) {
   }
 }`
 
-// AddThreadReply replies body to review thread id.
-func (c *Client) AddThreadReply(ctx context.Context, threadID, body string) (PostedComment, error) {
-	if !ValidNodeID(threadID) || body == "" || !ValidBody(body) {
+const addPendingThreadReplyMutation = `mutation AddThreadReply($t: ID!, $b: String!, $r: ID!) {
+  addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $t, body: $b, pullRequestReviewId: $r}) {
+    comment { id url createdAt }
+  }
+}`
+
+// AddThreadReply replies body to review thread id: at once, or, with reviewID (the viewer's
+// pending review, openspec/changes/archive/2026-12-06-review-others design-pending.md 3 章), added to that
+// review and not seen by others until it is submitted.
+func (c *Client) AddThreadReply(ctx context.Context, threadID, body, reviewID string) (PostedComment, error) {
+	if !ValidNodeID(threadID) || body == "" || !ValidBody(body) || (reviewID != "" && !ValidNodeID(reviewID)) {
 		return PostedComment{}, fmt.Errorf("%w: a reply", ErrInvalid)
 	}
-	r, err := c.Query(ctx, addThreadReplyMutation, map[string]any{"t": threadID, "b": body})
+	q, vars := addThreadReplyMutation, map[string]any{"t": threadID, "b": body}
+	if reviewID != "" {
+		q, vars["r"] = addPendingThreadReplyMutation, reviewID
+	}
+	r, err := c.Query(ctx, q, vars)
 	if err != nil {
 		return PostedComment{}, createErr(err)
 	}

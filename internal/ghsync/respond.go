@@ -44,10 +44,24 @@ func (s *Sender) wroteNow() {
 	s.mu.Unlock()
 }
 
+// respondOf is the payload a reply, a comment or a resolve is sent with: an approval to
+// respond's, or a reply or a resolve of an approval to review's (openspec/changes/archive/2026-12-06-review-others
+// design-review.md 4.3) as one (nil: neither).
+func respondOf(o outbox.Op) *outbox.RespondPayload {
+	switch {
+	case o.Respond != nil:
+		return o.Respond
+	case o.Review != nil && o.ApprovalKind == outbox.ApprovalReview && (o.Kind == outbox.KindReply || o.Kind == outbox.KindResolve):
+		p := o.Review.AsRespond()
+		return &p
+	}
+	return nil
+}
+
 // Look reads the target of reply, comment or resolve o on GitHub: the review thread of its
 // payload (or the pull request, for a comment), with its latest comments (design.md 6.5 の 1).
 func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
-	p := o.Respond
+	p := respondOf(o)
 	if p == nil {
 		r := outbox.Report{Outcome: outbox.Refused, Message: "返信の中身がありません"}
 		return outbox.Seen{Failed: &r}
@@ -56,6 +70,9 @@ func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
 	if err != nil {
 		r := clientReport(err)
 		return outbox.Seen{Failed: &r}
+	}
+	if o.Kind == outbox.KindReviewBody {
+		return s.lookPending(ctx, gh, o)
 	}
 	var got github.Recent
 	if o.Kind == outbox.KindComment {
@@ -73,7 +90,8 @@ func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
 	}
 	s.saw(got.Date)
 	out := outbox.Seen{Found: got.Found, PullRequestID: got.PullRequestID, Open: got.State == "OPEN" && !got.Locked,
-		CanReply: got.CanReply && !got.Locked, Resolved: got.Resolved, At: got.Date}
+		CanReply: got.CanReply && !got.Locked, Resolved: got.Resolved, At: got.Date, StarterID: got.StarterID,
+		StarterCommentID: got.StarterCommentID}
 	for _, c := range got.Comments {
 		out.Comments = append(out.Comments, outbox.Posted{NodeID: c.ID, URL: review.CheckCommentURL(c.URL, p.Owner, p.Name, p.Number),
 			AuthorID: c.AuthorID, Body: c.Body, CreatedAt: c.CreatedAt})
@@ -95,7 +113,7 @@ func writeReport(err error) outbox.Report {
 // Reply sends reply or comment o: its payload's body with its marker at the end, to the
 // thread of its payload (or the pull request).
 func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
-	p := o.Respond
+	p := respondOf(o)
 	if p == nil || (o.Kind != outbox.KindReply && o.Kind != outbox.KindComment) {
 		return outbox.Report{Outcome: outbox.Refused, Message: "返信の中身がありません"}
 	}
@@ -106,12 +124,26 @@ func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
 	if err := s.pace(ctx); err != nil {
 		return outbox.Report{Outcome: outbox.NotSent, Message: clip(err.Error())}
 	}
+	// A reply stacked on the pending review goes to the viewer's pending review as GitHub
+	// has it now, never to an id the store keeps (design-pending.md 2 章).
+	reviewID := ""
+	if o.Kind == outbox.KindReply && p.Pending {
+		ref, _ := refOf(o)
+		pr, rep := s.readPending(ctx, gh, ref)
+		switch {
+		case rep != nil:
+			return *rep
+		case pr.Pending == nil:
+			return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingGone}
+		}
+		reviewID = pr.Pending.ID
+	}
 	body := outbox.WithMarker(p.Body, o.Marker)
 	var made github.PostedComment
 	if o.Kind == outbox.KindComment {
 		made, err = gh.AddPRComment(ctx, p.PRNodeID, body)
 	} else {
-		made, err = gh.AddThreadReply(ctx, p.ThreadNodeID, body)
+		made, err = gh.AddThreadReply(ctx, p.ThreadNodeID, body, reviewID)
 	}
 	s.wroteNow()
 	if err != nil {
@@ -129,7 +161,7 @@ func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
 
 // Resolve resolves the thread of resolve o's payload.
 func (s *Sender) Resolve(ctx context.Context, o outbox.Op) outbox.Report {
-	p := o.Respond
+	p := respondOf(o)
 	if p == nil || o.Kind != outbox.KindResolve {
 		return outbox.Report{Outcome: outbox.Refused, Message: "解決の中身がありません"}
 	}

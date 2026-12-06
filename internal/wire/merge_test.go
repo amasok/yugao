@@ -96,6 +96,7 @@ func TestMergeRoundTrip(t *testing.T) {
 
 // The screen opens only when everything is as it must be; else it says what is not.
 func TestMergeScreenConditions(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name string
 		edit func(*fakegithub.ReviewData)
@@ -158,6 +159,7 @@ func TestMergeScreenConditions(t *testing.T) {
 // The local side of the conditions: the agent's turn, commits not pushed, an operation not
 // finished; and the method when squash is not allowed.
 func TestMergeScreenLocalConditions(t *testing.T) {
+	parallel(t)
 	t.Run("agent's turn", func(t *testing.T) {
 		f := handedOff(t)
 		f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.ReviewDecision, r.ChecksState = "APPROVED", "SUCCESS" })
@@ -303,6 +305,7 @@ func TestMergeAnswerLost(t *testing.T) {
 // Merged already (by yugao, or by someone else): done without a merge; at another head,
 // done with a warning.
 func TestMergeAlreadyMerged(t *testing.T) {
+	parallel(t)
 	t.Run("same head", func(t *testing.T) {
 		f := mergeable(t)
 		f.approveMerge(t, "")
@@ -338,6 +341,7 @@ func TestMergeAlreadyMerged(t *testing.T) {
 
 // GitHub refusing the merge (a protection rule): failed, with GitHub's words; closed: failed.
 func TestMergeRefused(t *testing.T) {
+	parallel(t)
 	t.Run("protection", func(t *testing.T) {
 		f := mergeable(t)
 		f.approveMerge(t, "")

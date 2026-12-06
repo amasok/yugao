@@ -1,0 +1,584 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// Another person's pull request reviewed here (openspec/changes/archive/2026-12-06-review-others
+// design-theirs.md): started from its number, fetched into refs/yugao/pr/<n>/ (never
+// checked out), and followed by the sync when its author pushes. Nothing is written to
+// GitHub in this stage.
+
+// TheirsGit is what reviewing another person's pull request does of git (gitrepo.Repo).
+type TheirsGit interface {
+	PRFetchRuns(ctx context.Context) ([]outbox.PushRun, error)
+	FetchPR(ctx context.Context, req outbox.PRFetchRequest) error
+	KeepPRRefs(ctx context.Context, number int, oids []string) error
+	DropPRRefs(ctx context.Context, number int) error
+	MergeBaseOf(ctx context.Context, a, b string) (string, error)
+	PushURL(ctx context.Context, remote, owner, name string) (string, error)
+}
+
+// TheirsReader reads another person's pull request by its number (ghsync.Importer).
+type TheirsReader interface {
+	ReadTheirs(ctx context.Context, owner, name string, number int) (review.PRRead, review.GitHubRate, error)
+}
+
+// TheirsSigner signs the link of another person's pull request (v2 only for the MCP
+// server's, approvalkey.LinkVerifier.SignTheirs; the TUI's key signs any).
+type TheirsSigner interface {
+	SignTheirs(msg []byte) (string, error)
+}
+
+// theirsDeps are what Sync needs to review other people's pull requests (nil: it cannot).
+type theirsDeps struct {
+	git    TheirsGit
+	reader TheirsReader
+	signer TheirsSigner
+	lock   SendLock
+}
+
+// WithTheirs lets the sync start and follow other people's pull requests.
+func (s *Sync) WithTheirs(git TheirsGit, reader TheirsReader, signer TheirsSigner, lock SendLock) *Sync {
+	s.theirs = &theirsDeps{git: git, reader: reader, signer: signer, lock: lock}
+	return s
+}
+
+var (
+	// ErrNoTheirs is another person's pull request asked of a process that cannot fetch.
+	ErrNoTheirs = errors.New("ほかの人の PR は TUI か MCP で始めてください")
+	// ErrNoTheirsKey is the MCP server asked to start another person's pull request before
+	// the TUI made the key.
+	ErrNoTheirsKey = errors.New("PR の結び付きに署名する鍵がありません。TUI で一度ほかの人の PR を始めてください")
+	// ErrNeedsConfirm is a fetch that needs a setting of the repository's no one confirmed.
+	ErrNeedsConfirm = errors.New("リポジトリの中の設定が要るので、TUI で始めてください")
+	// ErrNotRegistered is a repository with no GitHub owner/name.
+	ErrNotRegistered = errors.New("GitHub のリポジトリが分かりません")
+)
+
+// FetchStopError is a fetch that stopped: why, in words.
+type FetchStopError struct {
+	Reason outbox.FFReason
+	Detail string
+}
+
+func (e *FetchStopError) Error() string {
+	switch e.Reason {
+	case outbox.FFTooMany:
+		return review.ErrPRTooLarge.Error()
+	case outbox.FFNeedsConfirm:
+		return ErrNeedsConfirm.Error() + " (" + e.Detail + ")"
+	case outbox.FFSettings:
+		return "リポジトリの中の設定 " + e.Detail + " がコマンドを動かすので、取ってきません"
+	case outbox.FFRunsChanged:
+		return "確かめたあとに設定が変わりました。もう一度始めてください"
+	case outbox.FFRemoteMoved:
+		return "読んでいる間に PR が変わりました。もう一度やり直してください"
+	case outbox.FFNotTheRepository:
+		return "取り先が GitHub のリポジトリではなくなります (" + e.Detail + ")"
+	}
+	if e.Detail != "" {
+		return "PR を取ってこられません: " + e.Detail
+	}
+	return "PR を取ってこられません"
+}
+
+// TheirsConfirm is what the user confirmed in the TUI before fetching: the settings of
+// git's configuration as shown (design-theirs.md 2 の 3). Only the user's confirmation
+// counts.
+type TheirsConfirm struct {
+	Runs []outbox.PushRun
+}
+
+// StartTheirsOf is StartTheirs of a pull request the user picked from a list of expect's
+// (owner/name, the cross-repo view's registration, which the sandbox cannot write): the
+// repository this one is recorded as must be it, or nothing is read nor fetched.
+func (s *Sync) StartTheirsOf(ctx context.Context, by actor.Actor, number int, expect string, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
+	return s.startTheirs(ctx, by, number, expect, confirm)
+}
+
+// TheirsSettings are the settings of the repository's a fetch would give git with -c
+// ("key=value", empty when none): the TUI asks before using them; the others do not fetch
+// with them (design-theirs.md 2 の 3).
+func (s *Sync) TheirsSettings(ctx context.Context) ([]string, []outbox.PushRun, error) {
+	if s.theirs == nil {
+		return nil, nil, ErrNoTheirs
+	}
+	runs, err := s.theirs.git.PRFetchRuns(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	var shown []string
+	for _, p := range outbox.InRepoPins(runs) {
+		shown = append(shown, termsafe.Visible(p))
+	}
+	return shown, runs, nil
+}
+
+// FindTheirs is the open change of another person's pull request number, if there is one.
+func (s *Sync) FindTheirs(ctx context.Context, number int) (string, bool, error) {
+	var id string
+	var ok bool
+	err := s.store.View(ctx, func(tx Tx) error {
+		c, found, err := tx.LiveTheirs(number)
+		id, ok = c.ID, found
+		return err
+	})
+	return id, ok, err
+}
+
+// StartTheirs starts reviewing another person's pull request number (design-theirs.md 2
+// 章): read from GitHub (open, not the viewer's, of the repository), fetched (confirm:
+// the user's confirmation of the repository's settings, nil for none), and made a change
+// of role theirs with its link signed, then synced. An open change of the pull request is
+// returned as it is. An agent's start is counted with its syncs.
+func (s *Sync) StartTheirs(ctx context.Context, by actor.Actor, number int, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
+	return s.startTheirs(ctx, by, number, "", confirm)
+}
+
+func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expect string, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
+	var res readmodel.SyncResult
+	if err := actor.Check(by, actor.OpStartReview); err != nil {
+		return review.Change{}, res, err
+	}
+	if err := actor.Check(by, actor.OpSync); err != nil {
+		return review.Change{}, res, err
+	}
+	if by.IsAgent() && s.agents == nil {
+		return review.Change{}, res, actor.ErrNoSyncFromCLI
+	}
+	if s.theirs == nil {
+		return review.Change{}, res, ErrNoTheirs
+	}
+	if confirm != nil && !by.IsUser() {
+		return review.Change{}, res, actor.ErrUserOnly
+	}
+	if !review.ValidPRNumber(number) {
+		return review.Change{}, res, inputErr("pr", review.ErrBadPRNumber)
+	}
+	var m review.RepoMeta
+	var hasMeta bool
+	var existing review.Change
+	var exists bool
+	var open int
+	var paused time.Duration
+	now := s.now()
+	err := s.store.View(ctx, func(tx Tx) error {
+		var err error
+		if existing, exists, err = tx.LiveTheirs(number); err != nil || exists {
+			return err
+		}
+		if m, hasMeta, err = tx.RepoMeta(); err != nil {
+			return err
+		}
+		if open, err = tx.OpenTheirsCount(); err != nil {
+			return err
+		}
+		paused, err = s.pause(tx, now)
+		return err
+	})
+	if err != nil {
+		return review.Change{}, res, err
+	}
+	if exists {
+		return existing, res, nil
+	}
+	if open >= review.MaxOpenTheirs {
+		return review.Change{}, res, review.ErrTooManyTheirs
+	}
+	if !hasMeta {
+		remote, err := s.remote(ctx)
+		if err != nil {
+			return review.Change{}, res, err
+		}
+		owner, name := s.git.Identity(ctx, remote)
+		m = review.RepoMeta{Owner: owner, Name: name, Remote: remote, UpdatedAt: now}
+	}
+	if m.Owner == "" || m.Name == "" {
+		return review.Change{}, res, ErrNotRegistered
+	}
+	// The pull request the user confirmed is of expect: a repository recorded otherwise
+	// (the store's, which the sandbox can write) is not read nor fetched from.
+	if !repoOK(m, expect) {
+		return review.Change{}, res, ErrRepoMismatch
+	}
+	if paused > 0 {
+		return review.Change{}, res, &BackoffError{RetryAfter: paused}
+	}
+	if by.IsAgent() {
+		if err := s.agentTake(now); err != nil {
+			return review.Change{}, res, err
+		}
+	}
+
+	var read review.PRRead
+	for attempt := 0; ; attempt++ {
+		read, err = s.readTheirs(ctx, m, number)
+		if err != nil {
+			return review.Change{}, res, err
+		}
+		t := read.Theirs
+		switch {
+		case read.Snapshot.State != review.PROpen:
+			return review.Change{}, res, ErrPRClosed
+		case t.ViewerDidAuthor:
+			return review.Change{}, res, review.ErrOwnPR
+		}
+		err = s.fetchTheirs(ctx, m, number, read, confirm)
+		var fs *FetchStopError
+		if errors.As(err, &fs) && fs.Reason == outbox.FFRemoteMoved && attempt == 0 {
+			continue // pushed while it was read: read once more
+		}
+		if err != nil {
+			return review.Change{}, res, err
+		}
+		break
+	}
+	t := read.Theirs
+	head := read.Snapshot.HeadOID
+	base, err := s.theirs.git.MergeBaseOf(ctx, t.BaseOID, head)
+	if err != nil {
+		return review.Change{}, res, err
+	}
+	id, err := s.newID(review.PrefixChange)
+	if err != nil {
+		return review.Change{}, res, err
+	}
+	now = s.now()
+	title := t.Title
+	if strings.TrimSpace(title) == "" {
+		title = fmt.Sprintf("PR #%d", number)
+	}
+	c := review.Change{ID: id, Role: review.RoleTheirs, BaseBranch: read.Snapshot.BaseBranch, HeadBranch: t.HeadRef,
+		StartOID: head, BaseOID: base, HeadOID: head, Turn: review.TurnUser, State: review.StateOpen, Title: title, Body: t.Body,
+		PRNumber: number, PRNodeID: read.Snapshot.NodeID, PRURL: review.PullURL(m.Owner, m.Name, number),
+		CreatedBy: by, CreatedAt: now, UpdatedAt: now}
+	link := review.LinkOf(c, m)
+	if !link.Complete() {
+		return review.Change{}, res, errors.New("PR の結び付きを作れません")
+	}
+	sig, err := s.theirs.signer.SignTheirs(link.Message())
+	if errors.Is(err, ErrNoKey) {
+		return review.Change{}, res, ErrNoTheirsKey
+	}
+	if err != nil {
+		return review.Change{}, res, err
+	}
+	c.PRLinkSig = sig
+	err = s.store.Update(ctx, func(tx Tx) error {
+		if cur, ok, err := tx.LiveTheirs(number); err != nil {
+			return err
+		} else if ok {
+			c = cur
+			return errTheirsExists
+		}
+		if n, err := tx.OpenTheirsCount(); err != nil {
+			return err
+		} else if n >= review.MaxOpenTheirs {
+			return review.ErrTooManyTheirs
+		}
+		if cur, ok, err := tx.RepoMeta(); err != nil {
+			return err
+		} else if ok && (!strings.EqualFold(cur.Repo(), m.Repo()) || !repoOK(cur, expect)) {
+			return ErrRepoMismatch
+		}
+		if err := tx.InitRepoMeta(m); err != nil {
+			return err
+		}
+		return tx.InsertTheirs(c)
+	})
+	if errors.Is(err, errTheirsExists) {
+		return c, res, nil
+	}
+	if err != nil {
+		return review.Change{}, res, err
+	}
+	s.mu.Lock()
+	s.last[c.ID] = now
+	s.mu.Unlock()
+	res, err = s.write(ctx, by, c, link, read, syncRun{})
+	if err != nil {
+		return c, res, err
+	}
+	s.keepTheirs(ctx, c.ID, &res)
+	return c, res, nil
+}
+
+var errTheirsExists = errors.New("theirs: already there")
+
+// WithOthers lets the repository's screen read the other people's open pull requests of
+// this repository (its O, design-theirs.md 3.2).
+func (s *Sync) WithOthers(o OthersPRs) *Sync {
+	s.others = o
+	return s
+}
+
+// Others are the other people's open pull requests of this repository (the O of the
+// repository's screen): Cross.Others for this one repository, with its bounds.
+func (s *Sync) Others(ctx context.Context) (readmodel.Others, error) {
+	if s.others == nil {
+		return readmodel.Others{}, ErrNoTheirs
+	}
+	owner, name, err := s.identity(ctx)
+	if err != nil {
+		return readmodel.Others{}, err
+	}
+	repo := owner + "/" + name
+	s.mu.Lock()
+	if s.repoOthers == nil || !strings.EqualFold(s.othersRepo, repo) {
+		s.repoOthers, s.othersRepo = NewRepoOthers(name, repo, s.others, s.clock), repo
+	}
+	c := s.repoOthers
+	s.mu.Unlock()
+	return c.Others(ctx)
+}
+
+// agentTake counts an agent's reading of GitHub (shared with its syncs).
+func (s *Sync) agentTake(now time.Time) error {
+	s.mu.Lock()
+	low := s.rate.Low(now)
+	s.mu.Unlock()
+	if low {
+		return &AgentLimitError{Message: "GitHub の残りが少ないので、TUI の取り込みに任せます"}
+	}
+	return s.agents.Take()
+}
+
+// readTheirs reads pull request number of m's repository, recording GitHub's rate.
+func (s *Sync) readTheirs(ctx context.Context, m review.RepoMeta, number int) (review.PRRead, error) {
+	read, rate, err := s.theirs.reader.ReadTheirs(ctx, m.Owner, m.Name, number)
+	if rate.Known {
+		s.mu.Lock()
+		s.rate = rate
+		s.mu.Unlock()
+	}
+	var rl *review.RateLimitedError
+	if errors.As(err, &rl) {
+		return read, s.paused(ctx, rl.Until)
+	}
+	if err != nil {
+		return read, err
+	}
+	if read.Theirs == nil {
+		return read, errors.New("GitHub の PR が読めません")
+	}
+	return read, nil
+}
+
+// fetchTheirs fetches what read gave of pull request number into refs/yugao/pr/<n>/,
+// holding the lock of the sending (a push or a fast-forward does not run meanwhile).
+func (s *Sync) fetchTheirs(ctx context.Context, m review.RepoMeta, number int, read review.PRRead, confirm *TheirsConfirm) error {
+	unlock, err := s.theirs.lock.LockSend(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	url, allowed := fetchURL(ctx, s.theirs.git, m, PRLink{Owner: m.Owner, Name: m.Name, Number: number})
+	req := outbox.PRFetchRequest{Number: number, URL: url, Allowed: allowed, HeadOID: read.Snapshot.HeadOID,
+		BaseOID: read.Theirs.BaseOID, BaseRef: read.Snapshot.BaseBranch}
+	if confirm != nil {
+		req.Confirmed, req.Runs = true, confirm.Runs
+	}
+	err = s.theirs.git.FetchPR(ctx, req)
+	var stop *outbox.FFStop
+	if errors.As(err, &stop) {
+		return &FetchStopError{Reason: stop.Reason, Detail: termsafe.Visible(stop.Detail)}
+	}
+	if err == nil {
+		// refs/yugao/pr/<n>/head moved: the open change's head (still the DB's until the
+		// sync moves it, which may fail) is kept under keep/ at once.
+		s.keepLive(ctx, number)
+	}
+	return err
+}
+
+// keepLive keeps the commits of the open change of pull request number, if any (the send
+// lock is held).
+func (s *Sync) keepLive(ctx context.Context, number int) {
+	var c review.Change
+	var ths []review.Thread
+	var ok bool
+	if s.store.View(ctx, func(tx Tx) error {
+		var err error
+		if c, ok, err = tx.LiveTheirs(number); err != nil || !ok {
+			return err
+		}
+		ths, err = tx.Threads(c.ID)
+		return err
+	}) != nil || !ok {
+		return
+	}
+	_ = s.theirs.git.KeepPRRefs(ctx, number, keepOIDs(c, ths))
+}
+
+// followTheirs fetches the new head of another person's pull request when the author
+// pushed (design-theirs.md 2.1), with no setting of the repository's, and moves the
+// change's threads to it. It returns the change as it is now; what could not be done is a
+// warning, and the sync goes on with the head it had.
+func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change, m review.RepoMeta, read review.PRRead,
+	res *readmodel.SyncResult) review.Change {
+	if read.Snapshot.State != review.PROpen || read.Theirs == nil || read.Snapshot.HeadOID == c.HeadOID {
+		return c
+	}
+	if err := s.fetchTheirs(ctx, m, c.PRNumber, read, nil); err != nil {
+		var fs *FetchStopError
+		if errors.As(err, &fs) && fs.Reason == outbox.FFNeedsConfirm {
+			res.Warnings = append(res.Warnings, "新しい push があります。F で取ってきます")
+		} else {
+			res.Warnings = append(res.Warnings, "新しい push を取ってこられません: "+termsafe.String(err.Error()))
+		}
+		return c
+	}
+	head := read.Snapshot.HeadOID
+	base, err := s.theirs.git.MergeBaseOf(ctx, read.Theirs.BaseOID, head)
+	if err != nil {
+		res.Warnings = append(res.Warnings, "新しい push の base が分かりません")
+		return c
+	}
+	warnings, err := s.refreshTo(ctx, by, c.ID, &headTo{from: c.HeadOID, head: head, base: base})
+	res.Warnings = append(res.Warnings, warnings...)
+	if err != nil {
+		res.Warnings = append(res.Warnings, "新しい head に当て直せませんでした: "+termsafe.String(err.Error()))
+	}
+	_ = s.store.View(ctx, func(tx Tx) error {
+		cur, err := tx.Change(c.ID)
+		if err == nil {
+			c = cur
+		}
+		return err
+	})
+	return c
+}
+
+// FetchTheirs is the TUI's F on another person's pull request: read it again and fetch its
+// head with the settings the user confirmed (design-theirs.md 2 の 3), then follow it.
+func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string, confirm *TheirsConfirm) (readmodel.SyncResult, error) {
+	var res readmodel.SyncResult
+	if err := actor.Check(by, actor.OpSync); err != nil {
+		return res, err
+	}
+	if !by.IsUser() {
+		return res, actor.ErrUserOnly
+	}
+	if s.theirs == nil {
+		return res, ErrNoTheirs
+	}
+	id, err := s.changeID(ctx, changeRef)
+	if err != nil {
+		return res, err
+	}
+	var c review.Change
+	var m review.RepoMeta
+	if err := s.store.View(ctx, func(tx Tx) error {
+		var err error
+		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		m, _, err = tx.RepoMeta()
+		return err
+	}); err != nil {
+		return res, err
+	}
+	if !c.IsTheirs() {
+		return res, errors.New("ほかの人の PR ではありません")
+	}
+	if err := c.CheckSyncable(); err != nil {
+		return res, err
+	}
+	if !s.linkOK(c, m) {
+		return res, review.ErrLinkUnverified
+	}
+	read, err := s.readTheirs(ctx, m, c.PRNumber)
+	if err != nil {
+		return res, err
+	}
+	if read.Snapshot.NodeID != c.PRNodeID {
+		return res, &review.BranchChangedError{Why: "結んだ PR と違う PR です"}
+	}
+	if read.Snapshot.State == review.PROpen && read.Snapshot.HeadOID != c.HeadOID {
+		if err := s.fetchTheirs(ctx, m, c.PRNumber, read, confirm); err != nil {
+			return res, err
+		}
+	}
+	return s.syncPR(ctx, by, id)
+}
+
+// keepTheirs keeps the commits the change's threads and reviews point at in
+// refs/yugao/pr/<n>/keep/ (design-theirs.md 2.1: at most review.MaxKeepRefs, the newest),
+// and removes the refs of a closed change.
+func (s *Sync) keepTheirs(ctx context.Context, id string, res *readmodel.SyncResult) {
+	if s.theirs == nil {
+		return
+	}
+	var c review.Change
+	var ths []review.Thread
+	var live bool
+	err := s.store.View(ctx, func(tx Tx) error {
+		var err error
+		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		if !c.IsTheirs() {
+			return nil
+		}
+		if c.State == review.StateClosed {
+			_, live, err = tx.LiveTheirs(c.PRNumber)
+			return err
+		}
+		ths, err = tx.Threads(id)
+		return err
+	})
+	if err != nil || !c.IsTheirs() || !review.ValidPRNumber(c.PRNumber) {
+		return
+	}
+	if c.State == review.StateClosed {
+		if !live {
+			if err := s.theirs.git.DropPRRefs(ctx, c.PRNumber); err != nil {
+				res.Warnings = append(res.Warnings, "PR の ref を消せませんでした")
+			}
+		}
+		return
+	}
+	if err := s.theirs.git.KeepPRRefs(ctx, c.PRNumber, keepOIDs(c, ths)); err != nil {
+		res.Warnings = append(res.Warnings, "前の head を残せませんでした")
+	}
+}
+
+// keepOIDs are the commits to keep of c: the reviewed head, the start, and those of its
+// threads (their commits and merge-bases), the newest threads first, at most
+// review.MaxKeepRefs.
+func keepOIDs(c review.Change, ths []review.Thread) []string {
+	sort.SliceStable(ths, func(a, b int) bool { return ths[a].CreatedAt.After(ths[b].CreatedAt) })
+	seen := map[string]bool{}
+	var out []string
+	add := func(o string) {
+		if len(out) < review.MaxKeepRefs && review.ValidOID(o) && !seen[o] {
+			seen[o] = true
+			out = append(out, o)
+		}
+	}
+	// The change's own head and base first: refs/yugao/pr/<n>/head may already be a newer
+	// fetch's (the DB's head_oid is what is read).
+	add(c.HeadOID)
+	add(c.BaseOID)
+	add(c.ReviewedOID)
+	add(c.StartOID)
+	for _, th := range ths {
+		if th.Anchor != nil {
+			add(th.Anchor.CommitOID)
+		}
+		add(th.BaseOID)
+	}
+	return out
+}

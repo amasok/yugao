@@ -20,7 +20,7 @@ func mcpCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s, err := wire.OpenMCP(cmd.Context(), dir)
+			s, err := wire.OpenMCP(cmd.Context(), dir, sendModeSetting())
 			if err != nil {
 				return err
 			}

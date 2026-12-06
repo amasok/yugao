@@ -17,10 +17,12 @@ import (
 // review started, a thread of the agent's on line 42 and the turn handed to the agent.
 func setup60(t *testing.T) (*gitfixture.Repo, *Services, review.Change, review.Thread) {
 	t.Helper()
+	parallel(t)
 	r := gitfixture.New(t)
 	r.Write("a.go", lines(60, nil))
 	r.Commit("base")
 	r.Feature("feat/x", "a.go", lines(60, map[int]string{42: "changed 42"}))
+	newStore(t, r.Dir)
 	s := open(t, r.Dir)
 	c := start(t, s)
 	th, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "42 行目", Path: "a.go", Line: 42})

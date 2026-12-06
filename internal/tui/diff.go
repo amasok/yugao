@@ -194,7 +194,11 @@ func (d *diffState) build(m *Model) {
 		th := m.findThread(m.rng.thread)
 		n := len(sd.FixCommits) // those in the diff: not the lost ones, nor those out of the range
 		text := "修正コミット " + shortOID(sd.HeadOID) + " " + m.commitSubject(sd.HeadOID)
-		if n > 1 {
+		switch {
+		case th != nil && theirsThread(*th):
+			// openspec/changes/archive/2026-12-06-review-others design-review.md 4.2.
+			text = "スレッドを立てた " + shortOID(sd.BaseOID) + " から今の head " + shortOID(sd.HeadOID) + " まで (このファイルだけ)"
+		case n > 1:
 			text = "修正コミット " + itoa(n) + " 個 " + shortOID(sd.BaseOID) + "…" + shortOID(sd.HeadOID) + " (最初の親から最後まで)"
 		}
 		if th != nil {
@@ -321,6 +325,9 @@ func (m *Model) diffKeys() string {
 		return "j/k 行  n/N ファイル  f ファイル一覧  R 全体に  esc 戻る"
 	}
 	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  n/N ファイル  R 範囲  F 修正コミット  f ファイル一覧  z スレッドを畳む"
+	if m.ov != nil && isTheirs(m.ov.BoardItem) {
+		keys += "  W GitHub に送る行の下書き"
+	}
 	if f := m.diffFile(); f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" {
 		keys += "  p プレビュー"
 	}
@@ -539,6 +546,8 @@ func (m *Model) diffKey(s string) tea.Cmd {
 		}
 	case "c":
 		return m.openLineComment()
+	case "W":
+		return m.openLineDraft()
 	case "C":
 		return m.openWholeComment()
 	case "p":

@@ -367,8 +367,12 @@ type ffRun struct {
 	tmp   string
 }
 
-func (r *Repo) newFFRun() (*ffRun, func(), error) {
-	root, err := os.MkdirTemp("", ffTempPrefix)
+func (r *Repo) newFFRun() (*ffRun, func(), error) { return r.newTempRun(ffTempPrefix) }
+
+// newTempRun is a temporary folder of yugao's for git, named with prefix (ffTempPrefix
+// for a fast-forward, prTempPrefix for fetching a pull request).
+func (r *Repo) newTempRun(prefix string) (*ffRun, func(), error) {
+	root, err := os.MkdirTemp("", prefix)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -528,7 +532,7 @@ func (r *Repo) FastForward(ctx context.Context, req outbox.FFRequest) error {
 	if err := same(); err != nil {
 		return err
 	}
-	if err := f.movePack(ctx, req); err != nil {
+	if err := f.movePack(ctx, req.RemoteOID+"\n^"+req.LocalOID+"\n", nil, maxFFPack); err != nil {
 		return failed(err)
 	}
 	ref := IncomingRefs + req.ChangeID
@@ -589,40 +593,11 @@ func checkFFRequest(req outbox.FFRequest) error {
 // would go for req.URL, and fetches GitHub's branch into refs/incoming, which must be
 // req.RemoteOID, with req.LocalOID among its ancestors and at most MaxFFCommits new.
 func (f *ffRun) fetch(ctx context.Context, req outbox.FFRequest, pinArgs []string) error {
-	r := f.r
-	format, err := r.git(ctx, "rev-parse", "--show-object-format")
-	if err != nil {
+	if err := f.prepare(ctx, req.URL, req.Allowed, pinArgs); err != nil {
 		return err
 	}
-	format = strings.TrimSpace(format)
-	if format != "sha1" && format != "sha256" {
-		return fmt.Errorf("object format %q", clipMsg(format))
-	}
-	if _, err := f.git(ctx, ffLocalTimeout, f.tmp, "", true, nil, "init", "-q", "--bare", "--template=", "--object-format="+format); err != nil {
-		return err
-	}
-	objects := filepath.Join(r.common, "objects")
-	if strings.ContainsAny(objects, "\n\r") {
-		return errors.New("the repository's path has a line break")
-	}
-	if err := os.WriteFile(filepath.Join(f.tmp, "objects", "info", "alternates"), []byte(objects+"\n"), 0o600); err != nil {
-		return err
-	}
-	args := append(append([]string{}, pinArgs...), "ls-remote", "--get-url", "--", req.URL)
-	out, err := f.git(ctx, ffLocalTimeout, f.tmp, "", false, nil, args...)
-	if err != nil {
-		return err
-	}
-	got := strings.TrimSpace(out)
-	allowed := false
-	for _, a := range req.Allowed {
-		allowed = allowed || got == a
-	}
-	if !allowed {
-		return stop(outbox.FFNotTheRepository, redactURL(got))
-	}
-	args = append(append([]string{}, pinArgs...), "fetch", "-q", "--no-tags", "--no-recurse-submodules",
-		"--no-write-fetch-head", "--no-auto-maintenance", "--", testTarget(req.URL), "+refs/heads/"+req.Branch+":refs/incoming")
+	args := append(append([]string{}, pinArgs...), "fetch", "-q", "--no-tags", "--no-recurse-submodules",
+		"--no-write-fetch-head", "--no-auto-maintenance", "--", testTarget(f.r.dir, req.URL), "+refs/heads/"+req.Branch+":refs/incoming")
 	if _, err := f.git(ctx, ffFetchTimeout, f.tmp, "", false, nil, args...); err != nil {
 		return err
 	}
@@ -647,17 +622,59 @@ func (f *ffRun) fetch(ctx context.Context, req outbox.FFRequest, pinArgs []strin
 	return nil
 }
 
+// prepare makes the temporary bare repository, borrowing the local objects (alternates),
+// and checks that git would go for url to one of allowed (after the rewriting rules git
+// reads outside the repository, and those of pinArgs).
+func (f *ffRun) prepare(ctx context.Context, url string, allowed []string, pinArgs []string) error {
+	r := f.r
+	format, err := r.git(ctx, "rev-parse", "--show-object-format")
+	if err != nil {
+		return err
+	}
+	format = strings.TrimSpace(format)
+	if format != "sha1" && format != "sha256" {
+		return fmt.Errorf("object format %q", clipMsg(format))
+	}
+	if _, err := f.git(ctx, ffLocalTimeout, f.tmp, "", true, nil, "init", "-q", "--bare", "--template=", "--object-format="+format); err != nil {
+		return err
+	}
+	objects := filepath.Join(r.common, "objects")
+	if strings.ContainsAny(objects, "\n\r") {
+		return errors.New("the repository's path has a line break")
+	}
+	if err := os.WriteFile(filepath.Join(f.tmp, "objects", "info", "alternates"), []byte(objects+"\n"), 0o600); err != nil {
+		return err
+	}
+	args := append(append([]string{}, pinArgs...), "ls-remote", "--get-url", "--", url)
+	out, err := f.git(ctx, ffLocalTimeout, f.tmp, "", false, nil, args...)
+	if err != nil {
+		return err
+	}
+	got := strings.TrimSpace(out)
+	ok := false
+	for _, a := range allowed {
+		ok = ok || got == a
+	}
+	if !ok {
+		return stop(outbox.FFNotTheRepository, redactURL(got))
+	}
+	return nil
+}
+
 // movePack streams the commits the local repository lacks from the temporary repository
-// (pack-objects) into the local one (index-pack): no network, no ref written.
-func (f *ffRun) movePack(ctx context.Context, req outbox.FFRequest) error {
+// (pack-objects, revs being its --revs input, with extra options) into the local one
+// (index-pack), at most limit bytes: no network, no ref written. A pack past limit is
+// errPackTooLarge.
+func (f *ffRun) movePack(ctx context.Context, revs string, extra []string, limit int64) error {
 	ctx, cancel := context.WithTimeout(ctx, ffPackTimeout)
 	defer cancel()
-	pack := f.cmd(ctx, f.tmp, "", true, "pack-objects", "--revs", "--thin", "--stdout", "-q", "--delta-base-offset")
-	pack.Stdin = strings.NewReader(req.RemoteOID + "\n^" + req.LocalOID + "\n")
+	args := append([]string{"pack-objects", "--revs", "--thin", "--stdout", "-q", "--delta-base-offset"}, extra...)
+	pack := f.cmd(ctx, f.tmp, "", true, args...)
+	pack.Stdin = strings.NewReader(revs)
 	index := f.cmd(ctx, f.r.common, "", true, "index-pack", "--stdin", "--fix-thin", "--strict")
 	pr, pw := io.Pipe()
 	pack.Stdout = pw
-	lim := &limitReader{r: pr, n: maxFFPack}
+	lim := &limitReader{r: pr, n: limit}
 	index.Stdin = lim
 	packErr, indexErr := &capped{max: maxNetStderr}, &capped{max: maxNetStderr}
 	pack.Stderr, index.Stderr = packErr, indexErr
@@ -683,7 +700,7 @@ func (f *ffRun) movePack(ctx context.Context, req outbox.FFRequest) error {
 	ierr := <-indexDone
 	switch {
 	case lim.over:
-		return fmt.Errorf("the pack is larger than %d bytes", maxFFPack)
+		return fmt.Errorf("%w (%d bytes)", errPackTooLarge, limit)
 	case ierr != nil:
 		return &gitErr{exit: exitCode(ierr), msg: clipMsg("git index-pack: " + firstOf(oneLine(indexErr.buf.String()), ierr.Error()))}
 	case perr != nil:
@@ -691,6 +708,9 @@ func (f *ffRun) movePack(ctx context.Context, req outbox.FFRequest) error {
 	}
 	return nil
 }
+
+// errPackTooLarge is a pack past the bound movePack was given.
+var errPackTooLarge = errors.New("the pack is larger than allowed")
 
 func firstOf(a, b string) string {
 	if a != "" {
@@ -889,7 +909,7 @@ func (r *Repo) CleanFastForward(ctx context.Context) error {
 		return nil
 	}
 	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), ffTempPrefix) {
+		if !strings.HasPrefix(e.Name(), ffTempPrefix) && !strings.HasPrefix(e.Name(), prTempPrefix) {
 			continue
 		}
 		p := filepath.Join(tmp, e.Name())

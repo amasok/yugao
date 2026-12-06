@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -40,11 +41,19 @@ type RespondPayload struct {
 	GitHubOID string `json:"github_oid"` // GitHub's head when approved
 	Push      bool   `json:"push"`       // the approval pushes HeadOID first
 	PushRuns  string `json:"push_runs,omitempty"`
+	// Mode is how the approval sends its replies (openspec/changes/archive/2026-12-06-review-others
+	// design-pending.md 1・3 章): "" at once, ModePending stacked on the viewer's pending
+	// review. Left out at once, so that such an approval is the bytes it was before.
+	Mode string `json:"send_mode,omitempty"`
+	// PendingCommit is the commit of the viewer's pending review the screen read ("" none):
+	// approved with the whole (design-pending.md 2 章), never used to send.
+	PendingCommit string `json:"pending_commit,omitempty"`
 
 	// The operation's own.
 	ThreadNodeID string     `json:"thread_node_id,omitempty"` // reply_thread, resolve_thread
-	ReplyID      string     `json:"reply_id,omitempty"`       // reply_thread, comment_pr: the draft
-	Body         string     `json:"body,omitempty"`           // reply_thread, comment_pr: what is sent, but the marker
+	ReplyID      string     `json:"reply_id,omitempty"`       // reply_thread, comment_pr, review_body: the draft
+	Body         string     `json:"body,omitempty"`           // reply_thread, comment_pr, review_body: what is sent, but the marker
+	Pending      bool       `json:"pending,omitempty"`        // reply_thread: added to the viewer's pending review
 	Reviewers    []Reviewer `json:"reviewers,omitempty"`      // request_reviews
 	// Teams are the teams a request_reviews asks (openspec/changes/archive/2026-12-05-request-reviewers
 	// design.md 4.1): left out when there are none, so that an approval without teams is
@@ -63,16 +72,29 @@ func (p RespondPayload) whole(viewerID string) []any {
 	if p.Push {
 		runs = p.PushRuns
 	}
-	return []any{"respond_pr", strings.ToLower(p.Owner), strings.ToLower(p.Name), p.Number, p.PRNodeID, p.PushURL,
+	w := []any{"respond_pr", strings.ToLower(p.Owner), strings.ToLower(p.Name), p.Number, p.PRNodeID, p.PushURL,
 		p.Branch, p.HeadOID, p.GitHubOID, p.Push, runs, viewerID}
+	if p.Mode != "" { // as it was before there was a send mode, when sent at once
+		w = append(w, "send_mode", p.Mode, p.PendingCommit)
+	}
+	return w
 }
+
+// ModePending is RespondPayload.Mode stacking the replies on the viewer's pending review.
+const ModePending = "pending"
+
+// IsPending reports whether the approval stacks its replies on the pending review.
+func (p RespondPayload) IsPending() bool { return p.Mode == ModePending }
 
 // own are the operation's own values.
 func (p RespondPayload) own(k Kind) []any {
 	switch k {
 	case KindReply:
+		if p.Pending {
+			return []any{string(k), p.ThreadNodeID, p.ReplyID, p.Body, "pending"}
+		}
 		return []any{string(k), p.ThreadNodeID, p.ReplyID, p.Body}
-	case KindComment:
+	case KindComment, KindReviewBody:
 		return []any{string(k), p.ReplyID, p.Body}
 	case KindResolve:
 		return []any{string(k), p.ThreadNodeID}
@@ -122,8 +144,17 @@ func RespondChanges(k Kind, a, b RespondPayload) []string {
 	if a.Push != b.Push || (a.Push && a.PushRuns != b.PushRuns) {
 		out = append(out, "push のときに動くもの")
 	}
+	if a.Mode != b.Mode {
+		out = append(out, "送り方")
+	}
+	if a.PendingCommit != b.PendingCommit {
+		out = append(out, "GitHub の下書きのレビュー")
+	}
 	switch k {
-	case KindReply, KindComment:
+	case KindReply, KindComment, KindReviewBody:
+		if a.Pending != b.Pending {
+			out = append(out, "送り方")
+		}
 		if a.ThreadNodeID != b.ThreadNodeID {
 			out = append(out, "送り先のスレッド")
 		}
@@ -150,6 +181,8 @@ func signedV2(o Op) []byte {
 	switch {
 	case akind == ApprovalMerge:
 		payload = o.Merge
+	case akind == ApprovalReview:
+		payload = o.Review
 	case akind == ApprovalPublish || akind == "": // its review request (openspec/changes/archive/2026-12-05-request-reviewers 4.3)
 		payload, akind = o.Request, ApprovalPublish
 	}
@@ -240,29 +273,42 @@ type RespondApproval struct {
 	Viewer     Viewer
 	Whole      RespondPayload // the whole approval's values (Push: PushID is used)
 	PushID     string
-	Ops        []RespondOp // in any order: they are put in the order they are sent
+	// PendingID is the id of the operation that finds or makes the viewer's pending review,
+	// used when Whole is ModePending and something is stacked on it (design-pending.md 2 章).
+	PendingID string
+	Ops       []RespondOp // in any order: they are put in the order they are sent
 }
 
-// sendOrder is where each kind goes in an approval to respond (design.md 6.1).
+// sendOrder is where each kind goes in an approval to respond (design.md 6.1; the pending
+// review after the push and before the replies, design-pending.md 2 章).
 func sendOrder(k Kind) int {
 	switch k {
 	case KindPush:
 		return 0
-	case KindReply:
+	case KindPendingReview:
 		return 1
-	case KindComment:
+	case KindReply:
 		return 2
-	case KindResolve:
+	case KindComment, KindReviewBody:
 		return 3
-	case KindRequest:
+	case KindResolve:
 		return 4
+	case KindRequest:
+		return 5
 	}
-	return 5
+	return 6
 }
+
+// ErrCommentPending is a comment on the pull request in an approval stacked on the pending
+// review: the conversation's reply goes to the pending review's body (review_body).
+var ErrCommentPending = errors.New("outbox: a comment on the pull request in an approval to the pending review")
 
 // NewRespondApproval is the operations of an approval to respond, pending, in the order
 // they are sent (design.md 6.1): the push (when Whole.Push), the replies, the comment, the
-// resolves, the review request. Only the user approves (ADR 0101).
+// resolves, the review request. Only the user approves (ADR 0101). With Whole.Mode
+// ModePending (design-pending.md 2・3 章), the operation finding or making the pending
+// review comes after the push, the replies are stacked on it (Pending), and the
+// conversation's reply is its body (review_body, never a comment).
 func NewRespondApproval(a RespondApproval) ([]Op, error) {
 	if err := actor.Check(a.By, actor.OpApproveRespond); err != nil {
 		return nil, err
@@ -273,18 +319,42 @@ func NewRespondApproval(a RespondApproval) ([]Op, error) {
 	if len(a.Ops) == 0 && !a.Whole.Push {
 		return nil, ErrNothingToSend
 	}
-	order := make([]RespondOp, len(a.Ops))
-	copy(order, a.Ops)
+	whole := a.Whole
+	whole.ThreadNodeID, whole.ReplyID, whole.Body, whole.Reviewers, whole.Teams, whole.Pending = "", "", "", nil, nil, false
+	if !whole.Push {
+		whole.PushRuns = ""
+	}
+	pending := whole.IsPending()
+	switch {
+	case whole.Mode != "" && !pending:
+		return nil, fmt.Errorf("outbox: a send mode %q", whole.Mode)
+	case !pending:
+		whole.PendingCommit = ""
+	}
+	order := make([]RespondOp, 0, len(a.Ops)+1)
+	stacked := false
+	for _, r := range a.Ops {
+		switch {
+		case r.Kind == KindPendingReview:
+			return nil, fmt.Errorf("outbox: an operation of kind %q given", r.Kind)
+		case r.Kind == KindComment && pending:
+			return nil, ErrCommentPending
+		case r.Kind == KindReviewBody && !pending:
+			return nil, fmt.Errorf("outbox: a review body sent at once")
+		case r.Kind == KindReply || r.Kind == KindReviewBody:
+			stacked = stacked || pending
+		}
+		order = append(order, r)
+	}
+	if stacked {
+		// The pending review is found or made first; nothing is stacked without one.
+		order = append(order, RespondOp{Kind: KindPendingReview, ID: a.PendingID})
+	}
 	// Stable by kind: the replies keep the order given.
 	for i := 1; i < len(order); i++ {
 		for j := i; j > 0 && sendOrder(order[j].Kind) < sendOrder(order[j-1].Kind); j-- {
 			order[j], order[j-1] = order[j-1], order[j]
 		}
-	}
-	whole := a.Whole
-	whole.ThreadNodeID, whole.ReplyID, whole.Body, whole.Reviewers, whole.Teams = "", "", "", nil, nil
-	if !whole.Push {
-		whole.PushRuns = ""
 	}
 	base := Op{ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, ApprovalKind: ApprovalRespond, ApprovedBy: a.By,
 		ApprovedAt: a.At, Viewer: a.Viewer, State: Pending, CreatedAt: a.At, UpdatedAt: a.At}
@@ -305,7 +375,11 @@ func NewRespondApproval(a RespondApproval) ([]Op, error) {
 		}
 		p := whole
 		switch r.Kind {
-		case KindReply, KindComment:
+		case KindPendingReview:
+			if r.ID == "" {
+				return nil, fmt.Errorf("outbox: the pending review's operation has no id")
+			}
+		case KindReply, KindComment, KindReviewBody:
 			if !ValidToken(r.Token) {
 				return nil, ErrBadToken
 			}
@@ -314,7 +388,7 @@ func NewRespondApproval(a RespondApproval) ([]Op, error) {
 			}
 			p.ReplyID, p.Body = r.ReplyID, r.Body
 			if r.Kind == KindReply {
-				p.ThreadNodeID = r.ThreadNodeID
+				p.ThreadNodeID, p.Pending = r.ThreadNodeID, pending
 			} else if comments++; comments > 1 {
 				return nil, fmt.Errorf("outbox: two comments on the pull request in one approval")
 			}
@@ -330,7 +404,7 @@ func NewRespondApproval(a RespondApproval) ([]Op, error) {
 		seq++
 		o := base
 		o.ID, o.Seq, o.Kind, o.Target, o.Respond = r.ID, seq, r.Kind, r.Target, &p
-		if r.Kind == KindReply || r.Kind == KindComment {
+		if r.Kind == KindReply || r.Kind == KindComment || r.Kind == KindReviewBody {
 			o.Marker = r.Token
 		}
 		o.Digest = RespondDigest(r.Kind, p, a.Viewer.ID)
@@ -350,6 +424,29 @@ type Seen struct {
 	Resolved      bool
 	Comments      []Posted
 	At            time.Time // GitHub's time of the answer
+	// Pending is the viewer's pending review as GitHub has it now, read by a look for a
+	// review body (design-pending.md 3 章): nil when there is none. Comments are then the
+	// bodies of the viewer's submitted reviews.
+	Pending *PendingReview
+	// HeadOID is the pull request's head on GitHub, read by a look for an operation of an
+	// approval to review (openspec/changes/archive/2026-12-06-review-others design-review.md 3.2): "" when not
+	// of an oid's form.
+	HeadOID string
+	// StarterID is the node id of who wrote a review thread's first comment ("" when not a
+	// user, or not read): only the viewer's thread is resolved (design-review.md 4.3).
+	StarterID string
+	// StarterCommentID is the node id of that first comment: a resolve goes only when it is
+	// the one the store recorded as the thread's start (review.StarterRecorded).
+	StarterCommentID string
+}
+
+// PendingReview is the viewer's pending review as read on GitHub (design-pending.md 2 章).
+// ID is what the operations stacked on it are added to; it is read again before each.
+type PendingReview struct {
+	ID       string
+	Body     string
+	CommitID string // its commit's oid ("" when not of its form)
+	Comments int    // how many comments it has
 }
 
 // Posted is one comment a look for a reply read on GitHub.
@@ -359,6 +456,8 @@ type Posted struct {
 	AuthorID  string
 	Body      string
 	CreatedAt time.Time
+	// State is a review's (a look for a submitted review, design.md 3.3): "" for a comment.
+	State string
 }
 
 // Verdict is what a look for a reply or a comment says to do (design.md 6.5 の 3).
@@ -375,6 +474,8 @@ const (
 type FoundOp struct {
 	Op     Op
 	Result Result
+	// Pending: found in the viewer's pending review (not submitted).
+	Pending bool
 }
 
 // Collation is what a look for reply o found.
@@ -382,6 +483,36 @@ type Collation struct {
 	Verdict Verdict
 	Result  Result    // FoundIt
 	Others  []FoundOp // the other operations found sent
+	Why     string    // HoldIt: why, when not ErrSentBefore
+}
+
+// Why a review body is held (design-pending.md 2・3 章).
+const (
+	ErrPendingGone = "GitHub の下書きのレビューがなくなりました。承認し直してください"
+	ErrPendingBody = "GitHub の下書きのレビューに本文があります。GitHub で Submit するか本文を消すか、すぐ送るに切り替えてください"
+)
+
+// CollateBody looks for review body o (design-pending.md 3 章) in the viewer's pending
+// review (pending, nil when there is none) and in the bodies of the viewer's submitted
+// reviews: found as Collate finds a reply. Not found, it is sent only to a pending review
+// whose body is empty; else it is held (the review is gone, or its body is someone's
+// writing or another approval's).
+func CollateBody(o Op, others []Op, pending *PendingReview, submitted []Posted, now time.Time) Collation {
+	bodies := append([]Posted(nil), submitted...)
+	if pending != nil {
+		bodies = append(bodies, Posted{NodeID: pending.ID, AuthorID: o.Viewer.ID, Body: pending.Body, CreatedAt: now})
+	}
+	col := Collate(o, others, bodies, now)
+	if col.Verdict != SendNow && col.Verdict != WaitMore {
+		return col
+	}
+	switch {
+	case pending == nil:
+		col.Verdict, col.Why = HoldIt, ErrPendingGone
+	case strings.TrimSpace(pending.Body) != "":
+		col.Verdict, col.Why = HoldIt, ErrPendingBody
+	}
+	return col
 }
 
 // ErrSentBefore is why a reply is held when an earlier approval's reply of another body
@@ -395,7 +526,7 @@ const ErrSentBefore = "前に送った返信が GitHub に届いていました�
 func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
 	byToken := map[string]Op{}
 	for _, x := range others {
-		if x.ID != o.ID && x.Marker != "" && x.State != Done && x.Target == o.Target && x.ChangeID == o.ChangeID {
+		if x.ID != o.ID && x.Marker != "" && x.State != Done && (x.Target == o.Target || ShareDrafts(x, o)) && x.ChangeID == o.ChangeID {
 			byToken[x.Marker] = x
 		}
 	}
@@ -415,7 +546,8 @@ func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
 			continue
 		}
 		if x, ok := byToken[tok]; ok {
-			out.Others = append(out.Others, FoundOp{Op: x, Result: Result{NodeID: c.NodeID, URL: c.URL, At: c.CreatedAt}})
+			out.Others = append(out.Others, FoundOp{Op: x, Result: Result{NodeID: c.NodeID, URL: c.URL, At: c.CreatedAt},
+				Pending: c.State == "PENDING"})
 			delete(byToken, tok)
 		}
 	}
@@ -425,7 +557,10 @@ func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
 	case len(out.Others) > 0:
 		out.Verdict = HoldIt
 		for _, f := range out.Others {
-			if f.Op.Respond != nil && o.Respond != nil && f.Op.Respond.ReplyID == o.Respond.ReplyID && f.Op.Respond.Body == o.Respond.Body {
+			if f.Pending && f.Op.Kind == KindSubmitReview {
+				out.Why = ErrSubmitPending
+			}
+			if sameDraft(f.Op, o) {
 				out.Verdict, out.Result = FoundIt, f.Result
 				break
 			}
@@ -441,7 +576,8 @@ func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
 // InFlight reports whether o, an operation sending a reply, keeps its draft from changing
 // (design.md 4.4): pending or sending, or not discarded and to be looked for.
 func InFlight(o Op) bool {
-	if o.Kind != KindReply && o.Kind != KindComment {
+	if o.Kind != KindReply && o.Kind != KindComment && o.Kind != KindReviewBody && o.Kind != KindSubmitReview &&
+		o.Kind != KindReviewThread {
 		return false
 	}
 	switch o.State {

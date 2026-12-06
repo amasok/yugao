@@ -13,6 +13,7 @@ import (
 // A local question on a GitHub thread the user held back (or that only outsiders wrote)
 // hands the question, never the GitHub comments (design.md 4.2, 4.3).
 func TestReplyQuestionOnHeldThread(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name  string
 		setup func(f *pubFixture, id string)

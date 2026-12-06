@@ -409,6 +409,14 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int) st
 		author = "@" + author
 	}
 	var tags []string
+	if c.theirsOf(p.Repo, p.Number) != "" {
+		tags = append(tags, "▸ レビュー中")
+		// Someone answered the threads the viewer started there (design-review.md 4.1),
+		// counted from the store only.
+		if n := c.theirsAwaiting(p.Repo, p.Number); n > 0 {
+			tags = append(tags, "返事あり "+countWord(n))
+		}
+	}
 	if len(p.Teams) > 0 {
 		tags = append(tags, strings.Join(p.Teams, ","))
 	}
@@ -418,9 +426,9 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int) st
 	if p.Draft {
 		tags = append(tags, "下書き")
 	}
-	tw := max(w-2-(nw+1)-7-1-17-18-10, 12)
+	tw := max(w-2-(nw+1)-7-1-17-25-10, 12)
 	line := "  " + fit(termsafe.Visible(p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
-		fit(author, 16) + " " + fit(strings.Join(tags, " "), 17) + " " + ago(now, p.UpdatedAt)
+		fit(author, 16) + " " + fit(strings.Join(tags, " "), 24) + " " + ago(now, p.UpdatedAt)
 	return cut(line, w)
 }
 
@@ -520,7 +528,7 @@ func (c *CrossModel) render() string {
 }
 
 var crossHelp = []string{
-	" 横断の画面  j/k 動く  enter 開く (変更の行は概要、状態の行は一覧)  a 登録  x 登録を外す (データは消えません)",
+	" 横断の画面  j/k 動く  enter 開く (変更の行は概要、状態の行は一覧、ほかの人の PR はレビューを始める)  a 登録  x 登録を外す (データは消えません)",
 	"             g GitHub から読み直す (ほかの人の PR と自分の PR の取り込み。60 秒に 1 回)",
 	"             / 絞り込み  ctrl+r store を読み直す (GitHub には問い合わせない)  q 終わる",
 	" 入ったリポジトリの一覧で esc を押すと、この画面に戻ります。",
@@ -714,7 +722,30 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	name := termsafe.Visible(it.repo)
 	switch it.kind {
 	case itemOther:
-		c.setStatus("この PR のレビューは第 3 段階 (#26) で入れます")
+		// Another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md
+		// 3.1): its open change is opened; else it is started once the user says y.
+		p := *it.pr
+		if id := c.theirsOf(it.repo, p.Number); id != "" {
+			return c.enter(enterReq{name: it.repo, change: id})
+		}
+		label := theirsLabel(p.Number, p.Author, p.Title)
+		repo := it.repo
+		// The pull request was read of the registration's owner/name: the repository gone
+		// into must be recorded as that one.
+		expect := ""
+		for _, r := range c.reg.Repos {
+			if r.Name == repo {
+				expect = r.GitHub
+			}
+		}
+		if expect == "" {
+			c.status, c.isErr = name+" の GitHub のリポジトリが分かりません", true
+			return nil
+		}
+		c.confirm = &confirmState{text: label + " のレビューを始めます。head を取ってきます (チェックアウトしません)  y 始める  esc やめる",
+			yes: func() tea.Cmd {
+				return c.enter(enterReq{name: repo, pr: p.Number, label: label, expect: expect})
+			}}
 		return nil
 	case itemChange:
 		return c.enter(enterReq{name: it.repo, change: it.row.ChangeID})
@@ -739,6 +770,24 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		c.status, c.isErr = name+": "+cr.Reason, true
 	}
 	return nil
+}
+
+// theirsOf is the open change of pull request number of the registered repository name,
+// as its store was last read ("" when none).
+func (c *CrossModel) theirsOf(name string, number int) string {
+	if r, ok := c.repos[name]; ok {
+		return r.Theirs[number]
+	}
+	return ""
+}
+
+// theirsAwaiting is how many threads of the viewer's someone answered on pull request
+// number of the registered repository name, as its store was last read.
+func (c *CrossModel) theirsAwaiting(name string, number int) int {
+	if r, ok := c.repos[name]; ok {
+		return r.TheirsAwaiting[number]
+	}
+	return 0
 }
 
 // migPeek reads the store again (only to read) before the migration's confirmation

@@ -14,7 +14,8 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// Role is whose change it is. Only "mine" in the first stage.
+// Role is whose change it is: "mine" (a branch of one's own), or "theirs" (another
+// person's pull request, theirs.go).
 type Role string
 
 const RoleMine Role = "mine"
@@ -144,6 +145,9 @@ func (c *Change) CheckLocal(prState string) error {
 // CheckDescribable is nil when the change's title and description may change: only while
 // it is open (a published change's pull request body is not updated).
 func (c *Change) CheckDescribable() error {
+	if c.IsTheirs() {
+		return ErrTheirs // the pull request's title and body are GitHub's
+	}
 	switch c.State {
 	case StateOpen:
 		return nil

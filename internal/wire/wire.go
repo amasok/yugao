@@ -53,6 +53,8 @@ type options struct {
 	sender []ghsync.Option
 	// reviewers are the settings' [review] reviewers, offered on the confirmation screens.
 	reviewers []string
+	// sendMode is the settings' [review] send.
+	sendMode string
 
 	// The way in from the cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md
 	// 8.4, 8.5).
@@ -60,6 +62,10 @@ type options struct {
 	noMigrate   bool   // open the store only when it is there and of this version
 	migrate     bool   // migrate it from migrateFrom only
 	migrateFrom int
+
+	// stateDir is where the agents' syncs are counted ("": xdg.StateDir()). Only this
+	// package's tests set it, so that each counts its own while they run at once.
+	stateDir string
 }
 
 // WithCommonDir refuses, before any store is opened, a repository whose common directory
@@ -88,6 +94,13 @@ func WithMigrateFrom(from int) Option {
 // reviewers, openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2), not picked to begin with.
 func WithReviewers(names []string) Option {
 	return func(o *options) { o.reviewers = append([]string(nil), names...) }
+}
+
+// WithSendMode is the settings' [review] send (openspec/changes/archive/2026-12-06-review-others
+// design-pending.md 1 章): how the screen to respond sends the replies at first, and what
+// get_review shows the agents as pr.send_mode.
+func WithSendMode(mode string) Option {
+	return func(o *options) { o.sendMode = mode }
 }
 
 // WithWriteGap keeps GitHub's writes d apart instead of a second (the tests).
@@ -142,6 +155,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	sa := storeAdapter{st}
 	rv, q := app.New(sa, repo, app.SystemClock{})
+	q.WithSendMode(o.sendMode)
 	// The approvals' key lives outside the repository (design.md 7.5): a sandboxed agent
 	// can write the work tree and .git, not yugao's config folder.
 	top, err := gitrepo.TopLevel(ctx, dir)
@@ -160,11 +174,16 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		// The MCP server: no publishing, and only the check of a link's signature — the
 		// key that signs approvals is never loaded (design.md 2.5). The agents' syncs are
 		// counted outside the repository, for all repositories and processes (2.1).
-		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(xdg.StateDir(), approvalkey.AgentSyncFile), top,
+		state := xdg.StateDir()
+		if o.stateDir != "" {
+			state = o.stateDir
+		}
+		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile), top,
 			repo.CommonDir())}
 		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
 		q.WithLinkVerifier(verify)
-		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count)
+		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count).
+			WithTheirs(repo, reader, verify, sa)
 		s.Status = RepoStatus(repo.CommonDir())
 		return s, nil
 	}
@@ -176,9 +195,11 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	rv.WithLinkVerifier(checked)
 	home, _ := os.UserHomeDir()
 	sender := ghsync.New(repo, append(sopts, o.sender...)...)
-	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key)
+	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key).WithTheirs(repo, reader, key, sa).
+		WithOthers(othersReader{reader})
+	rv.WithPRRefs(repo)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
-		WithReviewers(o.reviewers)
+		WithReviewers(o.reviewers).WithSendMode(o.sendMode)
 	// The fast-forward reads the link only when its signature checks out (design.md 2.5).
 	var links app.PRLinks = s.Sync
 	if o.links != nil {
@@ -196,6 +217,9 @@ func OpenMCP(ctx context.Context, dir string, opts ...Option) (*Services, error)
 
 // SignLink and VerifyLink make the key an app.LinkSigner.
 func (a keyAdapter) SignLink(msg []byte) (string, error) { return a.k.SignLink(msg) }
+
+// SignTheirs makes the key an app.TheirsSigner (the TUI's).
+func (a keyAdapter) SignTheirs(msg []byte) (string, error) { return a.k.SignTheirs(msg) }
 
 func (a keyAdapter) VerifyLink(msg []byte, sig string) (bool, error) {
 	ok, err := a.k.VerifyLink(msg, sig)
@@ -241,6 +265,16 @@ const maxVerifiedLinks = 4096
 
 // linkVerifier makes approvalkey.LinkVerifier an app.LinkVerifier.
 type linkVerifier struct{ v *approvalkey.LinkVerifier }
+
+// SignTheirs signs the link of another person's pull request with the link key only (the
+// MCP server's: it never makes a key).
+func (a linkVerifier) SignTheirs(msg []byte) (string, error) {
+	sig, err := a.v.SignTheirs(msg)
+	if errors.Is(err, approvalkey.ErrNoKey) {
+		return "", app.ErrNoKey
+	}
+	return sig, err
+}
 
 func (a linkVerifier) VerifyLink(msg []byte, sig string) (bool, error) {
 	ok, err := a.v.VerifyLink(msg, sig)
@@ -295,6 +329,10 @@ var (
 	_ app.LinkSigner    = keyAdapter{}
 	_ app.LinkVerifier  = linkVerifier{}
 	_ app.PRReader      = (*ghsync.Importer)(nil)
+	_ app.TheirsGit     = (*gitrepo.Repo)(nil)
+	_ app.TheirsReader  = (*ghsync.Importer)(nil)
+	_ app.TheirsSigner  = keyAdapter{}
+	_ app.TheirsSigner  = linkVerifier{}
 )
 
 func (a storeAdapter) Update(ctx context.Context, fn func(app.Tx) error) error {

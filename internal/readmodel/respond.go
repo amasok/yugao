@@ -36,6 +36,36 @@ type RespondPreview struct {
 	// Unshown counts the drafts and resolves left out for a thread GitHub does not have in
 	// this pull request (its node id was not read there).
 	Unshown int `json:"unshown,omitempty"`
+	// SendMode is how the approval sends the replies (openspec/changes/archive/2026-12-06-review-others
+	// design-pending.md 1 章): SendSubmit at once, SendPending stacked on the viewer's
+	// pending review. The settings' at first; the screen's p changes it.
+	SendMode string `json:"send_mode"`
+	// PendingReview is the viewer's pending review GitHub had when the screen opened (nil:
+	// none, one is made).
+	PendingReview *RespondPending `json:"pending_review,omitempty"`
+}
+
+// The send modes of RespondPreview.SendMode.
+const (
+	SendSubmit  = "submit"
+	SendPending = "pending"
+)
+
+// IsPending reports whether the screen stacks the replies on the pending review.
+func (p RespondPreview) IsPending() bool { return p.SendMode == SendPending }
+
+// BodyBlocked reports whether the conversation's reply cannot be sent: stacked, on a
+// pending review whose body is not empty (design-pending.md 4 章).
+func (p RespondPreview) BodyBlocked() bool {
+	return p.IsPending() && p.PendingReview != nil && p.PendingReview.HasBody
+}
+
+// RespondPending is the viewer's pending review on the screen.
+type RespondPending struct {
+	NodeID    string `json:"node_id"`
+	CommitOID string `json:"commit_oid,omitempty"`
+	Comments  int    `json:"comments"`
+	HasBody   bool   `json:"has_body"`
 }
 
 // RespondItem is one reply (or the conversation's comment), or one resolve without a reply.

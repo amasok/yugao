@@ -33,6 +33,11 @@ type ThreadGitHub struct {
 	CanReply       bool   `json:"can_reply"`
 	CanResolve     bool   `json:"can_resolve"`
 	Awaiting       bool   `json:"awaiting"`
+	// NewPush: a thread the viewer started on another person's pull request, made on
+	// another commit than the head now (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1).
+	NewPush bool `json:"new_push,omitempty"`
+	// Theirs: the thread is of another person's pull request (the TUI's only).
+	Theirs bool `json:"-"`
 	// The TUI's only: the user's choices and why a thread is kept from the agent.
 	ResolveOnSend bool   `json:"-"`
 	Mine          bool   `json:"-"` // the viewer started it: only then may the user resolve it
@@ -64,6 +69,24 @@ type PRState struct {
 	ReviewDecision string   `json:"review_decision,omitempty"`
 	Checks         PRChecks `json:"checks"`
 	GitHubHeadOID  string   `json:"github_head_oid"`
+	// SendMode is how the user's approval sends the replies at first, as the settings say
+	// (submit or pending, openspec/changes/archive/2026-12-06-review-others design-pending.md 1 章): the user
+	// may change it on the confirmation screen.
+	SendMode string `json:"send_mode,omitempty"`
+	// Another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3):
+	// its author, title and body (the author's, External), whether the body hides HTML,
+	// how many commits came since the last review, and whether GitHub's head is not
+	// fetched yet.
+	Author      *PRAuthor `json:"author,omitempty"`
+	Title       string    `json:"title,omitempty"`
+	Body        string    `json:"body,omitempty"`
+	External    bool      `json:"external,omitempty"`
+	HiddenHTML  bool      `json:"hidden_html,omitempty"`
+	NewPush     int       `json:"new_push,omitempty"`
+	FetchNeeded bool      `json:"fetch_needed,omitempty"`
+	// Drafts is how many drafts to GitHub of the review of another person's pull request are
+	// not sent (the line comments and the body, openspec/changes/archive/2026-12-06-review-others design-review.md 5 章).
+	Drafts int `json:"drafts,omitempty"`
 	// The TUI's only (the agents get the fields of design.md 7.2).
 	IsDraft     bool         `json:"-"`
 	Mergeable   string       `json:"-"`
@@ -96,6 +119,27 @@ type SyncResult struct {
 	// GitHubRate is GitHub's points left as this sync's reading saw them (not Known when
 	// it read nothing).
 	GitHubRate review.GitHubRate `json:"-"`
+}
+
+// PRAuthor is another person's pull request's author: a login ("" when not known), and
+// whether they are one of the repository's people or a bot.
+type PRAuthor struct {
+	Login   string `json:"login"`
+	Insider bool   `json:"insider"`
+	Bot     bool   `json:"bot"`
+}
+
+// WithTheirs adds what another person's pull request shows: c's title and body (the
+// author's), s's author, and newPush, the commits since the last review.
+func (p *PRState) WithTheirs(c review.Change, s review.PRSnapshot, newPush int) {
+	p.External = true
+	p.Title, p.Body = termsafe.String(c.Title), termsafe.String(c.Body)
+	p.HiddenHTML = len(review.HiddenParts(c.Body)) > 0
+	if a := s.Author; a != nil {
+		p.Author = &PRAuthor{Login: termsafe.String(a.Login), Insider: a.Insider, Bot: a.Bot}
+	}
+	p.NewPush = newPush
+	p.FetchNeeded = s.State == review.PROpen && review.ValidOID(s.HeadOID) && s.HeadOID != c.HeadOID
 }
 
 // FromSnapshot shows s, with the URL made from the repository's names and the number of
@@ -153,4 +197,8 @@ type GHBoard struct {
 	Held           int  `json:"held"`        // open GitHub threads kept from the agent (渡さない)
 	// SyncedAt is this computer's time of the last sync (nil before the first).
 	SyncedAt *time.Time `json:"-"`
+	// Another person's pull request: its author's login, and whether GitHub has a head
+	// not fetched yet (新しい push, F).
+	Author      string `json:"author,omitempty"`
+	FetchNeeded bool   `json:"fetch_needed,omitempty"`
 }

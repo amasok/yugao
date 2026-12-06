@@ -13,6 +13,7 @@ import (
 // The linker of a trailer link is the agent that last wrote on the thread; with none, the
 // agent that last wrote anywhere on the change (not the first thread's, not the user).
 func TestAttackTrailerLinkedByLatestAgents(t *testing.T) {
+	parallel(t)
 	r, s, c, th := setup60(t)
 	other := actor.AgentMCP("other-client")
 	if err := s.Review.TakeBack(ctx, user, c.ID); err != nil {

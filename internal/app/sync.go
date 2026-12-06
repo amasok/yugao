@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The sync (openspec/changes/archive/2026-12-04-review-response design.md 2 章): reading a change's pull
@@ -93,6 +94,11 @@ type Sync struct {
 	verify LinkVerifier
 	signer LinkSigner       // nil: no linking (the MCP server)
 	agents AgentSyncCounter // nil: agents may not sync
+	theirs *theirsDeps      // nil: other people's pull requests are not started nor fetched
+	others OthersPRs        // nil: no list of the others' pull requests (O)
+	// repoOthers reads others for this repository (othersRepo), with Cross's bounds.
+	repoOthers *Cross
+	othersRepo string
 
 	mu      sync.Mutex
 	until   time.Time            // the pause this process knows of (kept when the store's row is removed)
@@ -368,9 +374,19 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run sync
 	if err != nil {
 		return readmodel.SyncResult{}, nil, err
 	}
+	var pre readmodel.SyncResult
+	if c.IsTheirs() && s.theirs != nil && !run.noPlace {
+		// The author pushed: the new head is fetched and the threads moved to it first
+		// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 2.1).
+		c = s.followTheirs(ctx, by, c, m, read, &pre)
+	}
 	res, err := s.write(ctx, by, c, link, read, run)
+	res.Warnings = append(pre.Warnings, res.Warnings...)
 	if rate.Known {
 		res.GitHubRate = rate
+	}
+	if err == nil && c.IsTheirs() && !run.noPlace {
+		s.keepTheirs(ctx, c.ID, &res)
 	}
 	return res, &read, err
 }
@@ -560,8 +576,9 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if err != nil {
 		return res, err
 	}
-	// The change must still be published, with the same link (signature, number, node id).
-	if c.State != review.StatePublished || c.PRLinkSig != c0.PRLinkSig || review.LinkOf(c, m) != link {
+	// The change must still be published (another person's: open), with the same link
+	// (signature, number, node id, role).
+	if !c.Synced() || c.PRLinkSig != c0.PRLinkSig || review.LinkOf(c, m) != link {
 		return res, review.ErrLinkUnverified
 	}
 	if !repoOK(m, expect) {
@@ -626,6 +643,13 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 		th.Anchor, th.Outdated = t.Anchor, t.Outdated
 		th.GH.NodeID, th.GH.Subject, th.GH.Path = t.NodeID, t.Subject, t.Path
 		th.GH.CanReply, th.GH.CanResolve, th.GH.Gone = t.CanReply, t.CanResolve, false
+		if th.GH.FirstComment == "" && (!exists || (t.Starter != "" && t.Starter == th.CreatedBy)) {
+			// The first comment as first read, kept afterwards (review.StarterRecorded). A
+			// thread made before it was recorded gets it only when its writer is the one
+			// who started the thread as first copied: else its first comment may be
+			// another now (deleted), and none is recorded, so it is not resolved.
+			th.GH.FirstComment = t.FirstCommentID
+		}
 		p := pos[t.NodeID]
 		if !p.keep || !exists {
 			th.Current, th.GH.OutdatedLocal = p.cur, p.changed
@@ -693,6 +717,9 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 			return res, err
 		}
 	}
+	if err := syncPending(tx, c.ID, read, now); err != nil {
+		return res, err
+	}
 	if res.Complete {
 		if err := s.removeGone(tx, ths, seenNodes, readComments, read.ReadAt, now); err != nil {
 			return res, err
@@ -703,7 +730,7 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if read.Dropped > 0 {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("形の違う値を %d 件写しませんでした", read.Dropped))
 	}
-	if err := s.writeAwaiting(tx, c.ID, viewer, now); err != nil {
+	if err := s.writeAwaiting(tx, c, viewer, now); err != nil {
 		return res, err
 	}
 	snap := read.Snapshot
@@ -717,9 +744,28 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	s.mu.Lock()
 	s.until, s.backoff = time.Time{}, 0
 	s.mu.Unlock()
+	if c.IsTheirs() {
+		// Another person's pull request: its title and body are GitHub's
+		// (design-theirs.md 1.1), and it is done with once merged or closed (2.2).
+		// Compared as the store gives them back (through termsafe), not to write them on
+		// every sync.
+		if t := read.Theirs; t != nil && (termsafe.String(t.Title) != c.Title || termsafe.String(t.Body) != c.Body) &&
+			strings.TrimSpace(t.Title) != "" {
+			title, body := t.Title, t.Body
+			if err := tx.SetDescription(c.ID, &title, &body, now); err != nil {
+				return res, err
+			}
+		}
+		if snap.State != review.PROpen && c.CloseTheirs(now) {
+			if err := tx.UpdateChange(c); err != nil {
+				return res, err
+			}
+			res.Closed = true
+		}
+	}
 	// The pull request merged on GitHub closes the change, unless something is still to
 	// be sent (design.md 2.4 の 10). It copies GitHub's state, whoever synced.
-	if snap.State == review.PRMerged {
+	if snap.State == review.PRMerged && !c.IsTheirs() {
 		unfinished, err := unfinishedOps(tx, c.ID)
 		if err != nil {
 			return res, err
@@ -824,6 +870,42 @@ func sameGH(a, b review.Comment) bool {
 		a.GH.HiddenHTML == b.GH.HiddenHTML && a.GH.Truncated == b.GH.Truncated
 }
 
+// syncPending tells where the replies stacked on the viewer's pending review are
+// (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章): submitted (0) when what they made
+// was read as a submitted comment (a reply) or review (a review body, by its review's node
+// id); gone (2) when a complete reading found no pending review of the viewer's and not
+// them either. Nothing is sent again.
+func syncPending(tx Tx, changeID string, read review.PRRead, now time.Time) error {
+	rps, err := tx.RepliesOfChange(changeID)
+	if err != nil {
+		return err
+	}
+	submitted := map[string]bool{}
+	for _, t := range read.Threads {
+		for _, cm := range t.Comments {
+			submitted[cm.NodeID] = true
+		}
+	}
+	for _, cm := range read.Conversation {
+		submitted[cm.NodeID] = true
+	}
+	for _, r := range rps {
+		if r.State != review.ReplyPosted || r.OnPending == review.NotPending || r.PostedNodeID == "" {
+			continue
+		}
+		switch {
+		case submitted[r.PostedNodeID]:
+			err = tx.SetReplyPending(r.ID, review.NotPending, now)
+		case r.OnPending == review.StackedPending && read.Complete && read.Pending == nil:
+			err = tx.SetReplyPending(r.ID, review.GonePending, now)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // removeGone handles what is no longer on GitHub, after a complete reading (design.md 2.4
 // の 7): a GitHub thread not read is marked gone (it and its comments stay); a GitHub
 // comment not read is removed from the threads not gone and the conversation, unless the
@@ -882,9 +964,11 @@ func (s *Sync) removeGone(tx Tx, ths []review.Thread, seen map[string]bool, read
 	return nil
 }
 
-// writeAwaiting works out which GitHub threads wait for an answer (design.md 2.4 の 9).
-func (s *Sync) writeAwaiting(tx Tx, changeID, viewer string, now time.Time) error {
-	ths, err := tx.Threads(changeID)
+// writeAwaiting works out which GitHub threads wait for an answer (design.md 2.4 の 9; on
+// another person's pull request, the threads the viewer started that someone answered,
+// openspec/changes/archive/2026-12-06-review-others design-review.md 4.1).
+func (s *Sync) writeAwaiting(tx Tx, c review.Change, viewer string, now time.Time) error {
+	ths, err := tx.Threads(c.ID)
 	if err != nil {
 		return err
 	}
@@ -896,7 +980,7 @@ func (s *Sync) writeAwaiting(tx Tx, changeID, viewer string, now time.Time) erro
 		if err != nil {
 			return err
 		}
-		aw := review.Awaiting(th, cms, viewer)
+		aw := review.AwaitingOf(c, th, cms, viewer)
 		if aw == th.GH.Awaiting {
 			continue
 		}

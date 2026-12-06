@@ -223,6 +223,7 @@ func TestSyncAttackClosedPRKeepsChange(t *testing.T) {
 // What a sandbox can write in the store: none of it makes a sync read another pull
 // request, and the agent sees nothing without a hand off.
 func TestSyncAttackSandboxWrites(t *testing.T) {
+	parallel(t)
 	for name, stmt := range map[string]string{
 		"pr_number":   `UPDATE changes SET pr_number = 2`,
 		"pr_node_id":  `UPDATE changes SET pr_node_id = 'PR_evil'`,

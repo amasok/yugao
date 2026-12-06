@@ -28,16 +28,26 @@ const LockFile = "send.lock"
 // ErrSendLocked is another process (or another sender of this one) sending.
 var ErrSendLocked = errors.New("別のプロセスが送っています")
 
-// sendMu keeps two senders of one process apart before they reach the file.
-var sendMu sync.Mutex
+// sendMus keep two senders of one process apart before they reach the file: one mutex per
+// lock file (path → *sync.Mutex), so that the senders of different stores (the tests'
+// repositories running at once) do not keep each other waiting.
+var sendMus sync.Map
 
 // LockSend takes the send lock without waiting: ErrSendLocked when someone holds it. The
 // returned func lets go of it.
 func (s *Store) LockSend(ctx context.Context) (func(), error) {
+	path := filepath.Join(filepath.Dir(s.path), LockFile)
+	// One store by two names (a link to its folder) is one mutex: keyed by the folder's
+	// real path.
+	key := filepath.Dir(path)
+	if real, err := filepath.EvalSymlinks(key); err == nil {
+		key = real
+	}
+	m, _ := sendMus.LoadOrStore(key, &sync.Mutex{})
+	sendMu := m.(*sync.Mutex)
 	if !sendMu.TryLock() {
 		return nil, ErrSendLocked
 	}
-	path := filepath.Join(filepath.Dir(s.path), LockFile)
 	unlock, err := lockFile(ctx, path)
 	if err != nil {
 		sendMu.Unlock()

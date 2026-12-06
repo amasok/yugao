@@ -239,7 +239,7 @@ func LsRemote(ctx context.Context, dir, url, branch string) (oid string, found b
 	// Outside the repository (design.md 7.5): ls-remote needs only the URL, and so reads no
 	// setting of the repository's (a sandboxed agent can write .git/config) — the
 	// confirmation screen runs it before the user saw them.
-	out, _, err := netGit(ctx, "", "ls-remote", "--refs", "--", testTarget(url), ref)
+	out, _, err := netGit(ctx, "", "ls-remote", "--refs", "--", testTarget(dir, url), ref)
 	if err != nil {
 		return "", false, err
 	}
@@ -278,7 +278,7 @@ func Push(ctx context.Context, dir, url, oid, branch string, pins ...string) err
 		return &PushError{Message: "the commit " + oid[:12] + " is not in the repository"}
 	}
 	ref := "refs/heads/" + branch
-	out, errOut, err := netGit(ctx, dir, append(pinArgs, "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", testTarget(url), oid+":"+ref)...)
+	out, errOut, err := netGit(ctx, dir, append(pinArgs, "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", testTarget(dir, url), oid+":"+ref)...)
 	if err == nil {
 		return nil
 	}

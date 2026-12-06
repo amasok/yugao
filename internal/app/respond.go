@@ -38,6 +38,30 @@ type RespondRemote interface {
 	Reply(ctx context.Context, o outbox.Op) outbox.Report
 	Resolve(ctx context.Context, o outbox.Op) outbox.Report
 	RequestReviews(ctx context.Context, o outbox.Op) outbox.Report
+	// EnsurePending finds or makes the viewer's pending review (openspec/changes/archive/2026-12-06-review-others
+	// design-pending.md 2 章); ReviewBody puts a review body on it (3 章). Both read the
+	// pending review on GitHub first.
+	EnsurePending(ctx context.Context, o outbox.Op) outbox.Report
+	ReviewBody(ctx context.Context, o outbox.Op) outbox.Report
+}
+
+// ErrPendingHasBody is the conversation's reply stacked on a pending review whose body is
+// not empty (design-pending.md 4 章).
+var ErrPendingHasBody = errors.New("GitHub の下書きのレビューに本文があります。会話への返事を外すか、すぐ送るに切り替えてください")
+
+// WithSendMode sets how the screen to respond sends the replies at first (the settings'
+// [review] send, design-pending.md 1 章): readmodel.SendPending stacks them on the pending
+// review; anything else sends them at once.
+func (p *Publish) WithSendMode(mode string) *Publish {
+	p.sendMode = sendModeOf(mode)
+	return p
+}
+
+func sendModeOf(mode string) string {
+	if mode == readmodel.SendPending {
+		return readmodel.SendPending
+	}
+	return readmodel.SendSubmit
 }
 
 // WithResponding lets the publishing use cases respond to reviews: sync reads the pull
@@ -50,6 +74,9 @@ func (p *Publish) WithResponding(sync *Sync) *Publish {
 // canRespond is nil when the change may get an approval to respond: published, the user's
 // turn, and no operation unfinished (or, approving again, none being sent).
 func canRespond(c review.Change, s opsState, again bool) error {
+	if err := c.CheckOp(actor.OpApproveRespond); err != nil {
+		return err
+	}
 	switch c.State {
 	case review.StateOpen:
 		return ErrNotPublished
@@ -157,7 +184,9 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if err != nil {
 		return out, err
 	}
-	p.keepMine(id, read)
+	if err := p.keepMine(ctx, id, read); err != nil {
+		return out, err
+	}
 	if c, m, s, err = p.load(ctx, id); err != nil {
 		return out, err
 	}
@@ -214,7 +243,11 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 		Number: link.Number, PRNodeID: link.NodeID, Viewer: termsafe.String(viewer.Login), ViewerID: viewer.ID,
 		Remote: m.Remote, PushURL: termsafe.String(pushURL), Head: c.HeadBranch, LocalOID: local, GitHubOID: ghOID, Push: push,
 		Commits: []readmodel.PublishCommit{}, Replies: []readmodel.RespondItem{}, Resolves: []readmodel.RespondItem{},
-		Reviewers: []readmodel.RespondReviewer{}, Warnings: []string{}, Reapprove: again}
+		Reviewers: []readmodel.RespondReviewer{}, Warnings: []string{}, Reapprove: again, SendMode: sendModeOf(p.sendMode)}
+	if pr := read.Pending; pr != nil {
+		out.PendingReview = &readmodel.RespondPending{NodeID: pr.NodeID, CommitOID: pr.CommitOID, Comments: pr.Comments,
+			HasBody: pr.HasBody}
+	}
 	if push {
 		runs, err := p.git.PushRuns(ctx, m.Remote)
 		if err != nil {
@@ -356,7 +389,12 @@ func (p *Publish) respondItems(ctx context.Context, c review.Change, link review
 			}
 			// Resolved only when the viewer started the thread, as GitHub's reading says (the
 			// store's choice may have been written by another process, design.md 5.3).
-			mine := !conv && gt.StartedBy(read.Snapshot.ViewerLogin)
+			// And only when that first comment is the one the store recorded as the thread's
+			// start (review.StarterRecorded): else it is not the viewer's for the approval
+			// either.
+			started := !conv && gt.StartedBy(read.Snapshot.ViewerLogin)
+			recorded := !conv && review.StarterRecorded(th, gt.FirstCommentID, v.threads, replies)
+			mine := started && recorded
 			item := readmodel.RespondItem{ThreadID: th.ID, NodeID: gt.NodeID, Label: threadLabel(th, first),
 				CanResolve: !conv && gt.CanResolve && !gt.Resolved && mine, Mine: mine}
 			if picked {
@@ -391,8 +429,10 @@ func (p *Publish) respondItems(ctx context.Context, c review.Change, link review
 			case item.CanSend:
 			case conv:
 				item.Why = "会話は解決できません"
-			case !mine:
+			case !started:
 				item.Why = review.ErrNotStarter.Error()
+			case !recorded:
+				item.Why = review.ErrStarterUnknown.Error()
 			default:
 				item.Why = "GitHub でこのスレッドを解決できません"
 			}
@@ -464,6 +504,10 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 	if pv.ViewerID == "" || pv.PRNodeID == "" {
 		return nil, ErrChanged
 	}
+	if pv.SendMode != "" && pv.SendMode != readmodel.SendSubmit && pv.SendMode != readmodel.SendPending {
+		return nil, ErrChanged
+	}
+	pending := pv.IsPending()
 	type want struct {
 		item readmodel.RespondItem
 		kind outbox.Kind
@@ -476,7 +520,15 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 		if !r.CanSend {
 			return nil, ErrChanged
 		}
-		wants = append(wants, want{r, outbox.Kind(r.Kind)})
+		k := outbox.Kind(r.Kind)
+		if k == outbox.KindComment && pending {
+			// The conversation's reply is the pending review's body (design-pending.md 3 章).
+			if pv.BodyBlocked() {
+				return nil, ErrPendingHasBody
+			}
+			k = outbox.KindReviewBody
+		}
+		wants = append(wants, want{r, k})
 		if r.Resolve {
 			if !r.CanResolve {
 				return nil, ErrChanged
@@ -559,6 +611,12 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 		}
 		whole := outbox.RespondPayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
 			PushURL: pushURL, Remote: m.Remote, Branch: c.HeadBranch, HeadOID: local, GitHubOID: pv.GitHubOID, Push: pv.Push}
+		if pending {
+			whole.Mode = outbox.ModePending
+			if pv.PendingReview != nil {
+				whole.PendingCommit = pv.PendingReview.CommitOID
+			}
+		}
 		if pv.Push {
 			runs, err := p.git.PushRuns(ctx, m.Remote)
 			if err != nil {
@@ -583,8 +641,8 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 			}
 			op := outbox.RespondOp{Kind: w.kind, Target: th.ID, ID: ids[i+2], ThreadNodeID: w.item.NodeID}
 			switch w.kind {
-			case outbox.KindReply, outbox.KindComment:
-				if conv != (w.kind == outbox.KindComment) {
+			case outbox.KindReply, outbox.KindComment, outbox.KindReviewBody:
+				if conv != (w.kind == outbox.KindComment || w.kind == outbox.KindReviewBody) {
 					return ErrChanged
 				}
 				r, ok, err := tx.Reply(w.item.ReplyID)
@@ -649,8 +707,12 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 		if err != nil {
 			return err
 		}
+		pendingID, err := p.newID(outbox.PrefixOp)
+		if err != nil {
+			return err
+		}
 		ops, err = outbox.NewRespondApproval(outbox.RespondApproval{ChangeID: c.ID, ApprovalID: ids[0], By: by, At: now,
-			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer}, Whole: whole, PushID: pushID, Ops: rops})
+			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer}, Whole: whole, PushID: pushID, PendingID: pendingID, Ops: rops})
 		if err != nil {
 			return err
 		}
@@ -682,8 +744,13 @@ func replyInFlight(tx Tx, r review.GHReply) (bool, error) {
 		return false, err
 	}
 	for _, o := range ops {
-		if o.Respond != nil && o.Respond.ReplyID == r.ID && outbox.InFlight(o) {
-			return true, nil
+		if !outbox.InFlight(o) {
+			continue
+		}
+		for _, id := range o.Drafts() {
+			if id == r.ID {
+				return true, nil
+			}
 		}
 	}
 	return false, nil

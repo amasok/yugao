@@ -461,6 +461,13 @@ func (s *Store) migrateFrom(ctx context.Context, from int) error {
 		return openErr(err)
 	}
 	defer conn.Close()
+	if anyFKOff(migrations[from:]) {
+		restore, err := foreignKeysOff(ctx, conn)
+		if err != nil {
+			return openErr(err)
+		}
+		defer restore()
+	}
 	expect, backup := from, ""
 	for {
 		tx, err := conn.BeginTx(ctx, nil) // BEGIN IMMEDIATE: the write lock
@@ -493,6 +500,11 @@ func (s *Store) migrateFrom(ctx context.Context, from int) error {
 			}
 			if _, err := tx.ExecContext(ctx, migrations[v]); err != nil {
 				return false, &MigrateError{Reached: v, Step: v + 1, Backup: backup, Err: err}
+			}
+			if isFKOff(migrations[v]) {
+				if err := fkCheck(ctx, tx); err != nil {
+					return false, &MigrateError{Reached: v, Step: v + 1, Backup: backup, Err: err}
+				}
 			}
 			if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", v+1)); err != nil {
 				return false, &MigrateError{Reached: v, Step: v + 1, Backup: backup, Err: err}

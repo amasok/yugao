@@ -60,6 +60,7 @@ func TestAttackTaskLinkBodyBound(t *testing.T) {
 // folder's path has no link in it (macOS's t.TempDir is under /var, a link, which would
 // stop the check for another reason).
 func TestAttackTaskLinkGitdirRewritten(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name   string
 		dotgit func(t *testing.T, f *pubFixture, other string)
