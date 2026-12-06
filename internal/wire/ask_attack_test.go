@@ -368,6 +368,37 @@ func TestAskAttackOldCommentsLeftOut(t *testing.T) {
 	}
 }
 
+// Comments so large that even the first and the last 3 do not fit: all of the others are
+// left out (6 of 10, not one more), and the rest is cut after that.
+func TestAskAttackKeepFirstAndLastThree(t *testing.T) {
+	_, s := setup(t)
+	c := start(t, s)
+	th := comment(t, s, user, c, "C00 "+strings.Repeat("あ", 18000))
+	for i := 1; i < 10; i++ {
+		if _, err := s.Review.Reply(ctx, user, th.ID, fmt.Sprintf("C%02d %s", i, strings.Repeat("あ", 18000))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "q"})
+	if len(text) > app.MaxAskText {
+		t.Fatalf("len = %d", len(text))
+	}
+	checkFenced(t, text, "q")
+	if !strings.Contains(text, "(古いコメント 6 件を省きました)") {
+		t.Error("not exactly 6 comments were left out")
+	}
+	for _, want := range []string{"C00 あ", "C07 あ", "C08 あ"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	for _, gone := range []string{"C01 ", "C06 "} {
+		if strings.Contains(text, gone) {
+			t.Errorf("%q stays", gone)
+		}
+	}
+}
+
 // Over 200 KiB: after the comments (nothing to leave out: 4 only) the description is cut,
 // with a note, before the material itself.
 func TestAskAttackDescriptionCut(t *testing.T) {
