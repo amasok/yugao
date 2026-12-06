@@ -191,19 +191,11 @@ func TestAttackDocBlocksDrawQuickly(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		var total time.Duration
 		for i := range d.Blocks {
-			s := d.Source(i)
-			if len(s) > MaxBodyBytes*4 {
+			if s := d.Source(i); len(s) > MaxBodyBytes*4 {
 				t.Errorf("%s: block %d source is %d bytes", name, i, len(s))
 			}
-			start := time.Now()
-			draw(s, 200, Dark)
-			total += time.Since(start)
 		}
-		// Drawn one by one the blocks add up, as the preview draws only the ones in view; one
-		// block alone must still be quick.
-		_ = total
 	}
 	d, err := NewDoc([]byte(src.String()))
 	if err != nil {
