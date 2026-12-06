@@ -4,15 +4,15 @@
 
 ## 1. 設定・まとめた文章・コマンドでの受け渡し・CLI・MCP
 
-- [ ] 1.1 settings: `internal/settings/settings.go` に `AgentConfig` (`Command []string`・`ExchangeDir string`・`Timeout string`) と `Config.Agent` (`toml:"agent"`)・`Config.AgentRefused string`、`AgentConfig.TimeoutDuration()`・`ExpandedExchangeDir()`
-- [ ] 1.2 config: asagao の `internal/config/agent.go` (`validateAgent`・`checkSbx`) と settings の `ExpandedCommand` を写し、`internal/config/config.go` の `validate` から呼ぶ。`[agent]` の検査 (両方・空・NUL・相対パスの先頭・`timeout` の範囲・sbx の `-i` なしと `-t` あり。design.md 2 章)。`LoadFile` で `command` があるとき、設定ファイルの持ち主と `g+w`/`o+w` を見て、だめなら `Command` を空にして `AgentRefused` に理由を残す (unix だけ)
-- [ ] 1.3 app: 新しい `internal/app/ask.go` に `AskTarget`・`AskRange`・`AskInput`・`(*Query).AskText` (design.md 3 章。`Detail`・`Thread`・`OriginCode`・`DiffRange` (範囲の種類つき)・修正コミットの差分で読み、見せる決まりは今の読み取りに任せる。印の乱数、外部の印、200 KiB の省き方)、質問を整える `askQuestion`。乱数は app のポートか `crypto/rand` を app で使う (app は domain でないので使える)
-- [ ] 1.4 agentask: 新しい `internal/agentask` (asagao から `agentask.go`・`command_unix.go`・`command_other.go` を写す。`dropEnv` に `YUGAO_` を足す。`testmain_test.go` に `testguard`。design-command.md 4 章)
-- [ ] 1.5 archtest: `internal/archtest/rules_test.go` の `layers` に `"internal/agentask": layerAdapter`、`entryAdapters` に `internal/agentask`。CLAUDE.md のパッケージの表に足す
-- [ ] 1.6 wire: asagao の `internal/wire/agent.go` を写し、`internal/wire` に `Asker(cfg settings.Config) (agentask.Asker, error)` (`[agent]` がない・`AgentRefused`・段 1 の `exchange_dir` だけ、をそれぞれの文で断る)
-- [ ] 1.7 CLI: 新しい `internal/cli/ask.go` に `review ask` (`--thread`・`--path`・`--line`・`--start-line`・`--side`・`--question`、標準入力の質問)。`internal/cli/review.go` の `review` のコマンドに登録。設定のコマンドは動かさない
-- [ ] 1.8 MCP: 新しい `internal/mcpserver/prompt.go` にプロンプト `ask_review` (材料を入れず、質問・引けた id・決まった文だけ。design-entry.md 7 章。引数の指すものは `Query.Summary`・`Thread`・`DiffRange` で引けることを確かめる)、`server.go` でサーバーに登録。道具の数は 14 のまま
-- [ ] 1.9 テスト (design-entry.md 10 章の段 1)
+- [x] 1.1 settings: `internal/settings/settings.go` に `AgentConfig` (`Command []string`・`ExchangeDir string`・`Timeout string`) と `Config.Agent` (`toml:"agent"`)・`Config.AgentRefused string`、`AgentConfig.TimeoutDuration()`・`ExpandedExchangeDir()`
+- [x] 1.2 config: asagao の `internal/config/agent.go` (`validateAgent`・`checkSbx`) と settings の `ExpandedCommand` を写し、`internal/config/config.go` の `validate` から呼ぶ。`[agent]` の検査 (両方・空・NUL・相対パスの先頭・`timeout` の範囲・sbx の `-i` なしと `-t` あり。design.md 2 章)。`LoadFile` で `command` があるとき、設定ファイルの持ち主と `g+w`/`o+w` を見て、だめなら `Command` を空にして `AgentRefused` に理由を残す (unix だけ)
+- [x] 1.3 app: 新しい `internal/app/ask.go` に `AskTarget`・`AskRange`・`AskInput`・`(*Query).AskText` (design.md 3 章。`Detail`・`Thread`・`OriginCode`・`DiffRange` (範囲の種類つき)・修正コミットの差分で読み、見せる決まりは今の読み取りに任せる。印の乱数、外部の印、200 KiB の省き方)、質問を整える `askQuestion`。乱数は app のポートか `crypto/rand` を app で使う (app は domain でないので使える)
+- [x] 1.4 agentask: 新しい `internal/agentask` (asagao から `agentask.go`・`command_unix.go`・`command_other.go` を写す。`dropEnv` に `YUGAO_` を足す。`testmain_test.go` に `testguard`。design-command.md 4 章)
+- [x] 1.5 archtest: `internal/archtest/rules_test.go` の `layers` に `"internal/agentask": layerAdapter`、`entryAdapters` に `internal/agentask`。CLAUDE.md のパッケージの表に足す
+- [x] 1.6 wire: asagao の `internal/wire/agent.go` を写し、`internal/wire` に `Asker(cfg settings.Config) (agentask.Asker, error)` (`[agent]` がない・`AgentRefused`・段 1 の `exchange_dir` だけ、をそれぞれの文で断る)
+- [x] 1.7 CLI: 新しい `internal/cli/ask.go` に `review ask` (`--thread`・`--path`・`--line`・`--start-line`・`--side`・`--question`、標準入力の質問)。`internal/cli/review.go` の `review` のコマンドに登録。設定のコマンドは動かさない
+- [x] 1.8 MCP: 新しい `internal/mcpserver/prompt.go` にプロンプト `ask_review` (材料を入れず、質問・引けた id・決まった文だけ。design-entry.md 7 章。引数の指すものは `Query.Summary`・`Thread`・`DiffRange` で引けることを確かめる)、`server.go` でサーバーに登録。道具の数は 14 のまま
+- [x] 1.9 テスト (design-entry.md 10 章の段 1)
 
 ## 2. 共有フォルダでの受け渡し
 

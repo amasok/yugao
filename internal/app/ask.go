@@ -172,6 +172,62 @@ func (q *Query) AskText(ctx context.Context, viewer actor.Actor, in AskInput) (s
 	return m.text(question, nonce), nil
 }
 
+// AskPoint is what an AskTarget names, as viewer may read it: the ids and the place, not
+// the material (MCP's prompt ask_review, openspec/changes/ask-agent design-entry.md 7 章).
+type AskPoint struct {
+	Change string // the change's id
+	Thread string // the thread's id ("" when not asked about one)
+	// Range is the range of the diff, with the path as the diff shows it and the side
+	// ("" when not asked about one).
+	Range *AskRange
+}
+
+// AskPoint checks that t names what viewer may read (the change through Summary, the
+// thread through Thread, the lines through DiffRange), and is their ids.
+func (q *Query) AskPoint(ctx context.Context, viewer actor.Actor, t AskTarget) (AskPoint, error) {
+	if t.Thread != "" && t.Range != nil {
+		return AskPoint{}, inputErr("thread", ErrAskBothTargets)
+	}
+	var out AskPoint
+	changeRef := t.Change
+	if t.Thread != "" {
+		th, err := q.Thread(ctx, viewer, t.Thread)
+		if err != nil {
+			return AskPoint{}, err
+		}
+		id, err := q.threadChange(ctx, th.ID)
+		if err != nil {
+			return AskPoint{}, err
+		}
+		if changeRef != "" {
+			want, err := q.changeID(ctx, changeRef)
+			if err != nil {
+				return AskPoint{}, err
+			}
+			if want != id {
+				return AskPoint{}, inputErr("thread", ErrThreadNotFound)
+			}
+		}
+		out.Thread, changeRef = th.ID, id
+	}
+	s, err := q.Summary(ctx, viewer, changeRef)
+	if err != nil {
+		return AskPoint{}, err
+	}
+	out.Change = s.ID
+	if t.Range != nil {
+		d := readmodel.ChangeDetail{ChangeSummary: s}
+		var m askMaterial
+		if err := q.askRange(ctx, viewer, d, *t.Range, &m); err != nil {
+			return AskPoint{}, err
+		}
+		r := *t.Range
+		r.Path, r.Side, r.StartLine, r.HeadOID = m.rangePath, m.rangeSide, m.rangeStart, s.HeadOID
+		out.Range = &r
+	}
+	return out, nil
+}
+
 // threadChange is the id of thread id's change.
 func (q *Query) threadChange(ctx context.Context, id string) (string, error) {
 	var out string
@@ -374,6 +430,9 @@ type askMaterial struct {
 	files, fileNames []string
 
 	rangeSec string
+	// The range picked as the diff has it (AskPoint's).
+	rangePath, rangeSide string
+	rangeStart           int
 
 	threadHead, threadTail string
 	comments               []string
@@ -450,6 +509,7 @@ func (m *askMaterial) wholeDiff(d readmodel.ChangeDetail, diff readmodel.Diff) {
 // rangeSection puts the range picked into m.
 func (m *askMaterial) rangeSection(d readmodel.ChangeDetail, f readmodel.DiffFile, side string, start, end int, mode string,
 	h readmodel.DiffHunk, lines []string) {
+	m.rangePath, m.rangeSide, m.rangeStart = f.Path, side, start
 	var b strings.Builder
 	b.WriteString("### 差分の範囲\n")
 	fmt.Fprintf(&b, "ファイル: %s / 側: %s / 行: %s / 差分の範囲: %s\n", oneLine(f.Path), side, lineSpan(start, end), mode)
