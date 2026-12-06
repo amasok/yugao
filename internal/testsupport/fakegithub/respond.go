@@ -94,6 +94,14 @@ func (p *Pulls) Collaborators(logins ...string) {
 	}
 }
 
+// DropTeams makes a review request leave the teams asked out of the pull request's review
+// requests (as a team's automatic assignment may, putting users in its place).
+func (p *Pulls) DropTeams(drop bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.teamsDropped = drop
+}
+
 // OmitRequestList makes a review request's answer leave out the pull request's review
 // requests (an answer not of the expected form).
 func (p *Pulls) OmitRequestList(omit bool) {
@@ -440,6 +448,9 @@ func (p *Pulls) requestReviews(q Query) answer {
 		}
 	}
 	for _, t := range teams {
+		if p.teamsDropped {
+			break
+		}
 		combined := p.owner + "/" + strings.TrimPrefix(t, "T_")
 		for slug, who := range p.teams {
 			if who.ID == t {

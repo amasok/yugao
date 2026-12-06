@@ -233,17 +233,24 @@ func (s *Sender) requestReviews(ctx context.Context, prID, viewerID string, user
 		return writeReport(err)
 	}
 	s.saw(res.At)
-	if len(res.Missing) > 0 {
-		return outbox.Report{Outcome: outbox.Refused, Message: clip(droppedMessage(res.Missing, viewerID, users, teams))}
+	failed, msg, note := dropped(res.Missing, viewerID, users, teams)
+	if failed {
+		return outbox.Report{Outcome: outbox.Refused, Message: clip(msg), Dropped: true}
 	}
-	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: res.At.UTC()}}
+	r := outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: res.At.UTC()}}
+	if note != "" {
+		r.Result.Warning = clip(note)
+	}
+	return r
 }
 
-// droppedMessage says which of the reviewers asked GitHub dropped without an error (the
-// node ids missing from its answer) and why: a user who is not a collaborator of the
-// repository, the viewer (the pull request's author), or a team (docs/github.md の
-// requestReviews). The ones it did ask are named too, so a partial request is clear.
-func droppedMessage(missing []string, viewerID string, users []outbox.Reviewer, teams []outbox.TeamReviewer) string {
+// dropped says which of the reviewers asked GitHub left out of its answer (the node ids
+// missing) and why (docs/github.md の requestReviews). A user missing was dropped without
+// an error (not a collaborator of the repository, or the viewer: the pull request's
+// author): the request failed, msg says who and why, and names the ones it did ask. A team
+// missing is only noted (not checked on the real GitHub: a team's automatic assignment may
+// put users in its place): note says which, and is in msg too when the request failed.
+func dropped(missing []string, viewerID string, users []outbox.Reviewer, teams []outbox.TeamReviewer) (failed bool, msg, note string) {
 	gone := map[string]bool{}
 	for _, id := range missing {
 		gone[id] = true
@@ -262,10 +269,16 @@ func droppedMessage(missing []string, viewerID string, users []outbox.Reviewer, 
 	}
 	for _, t := range teams {
 		if gone[t.ID] {
-			lost = append(lost, t.Slug)
+			lost = append(lost, "@"+t.Slug)
 		} else {
-			asked = append(asked, t.Slug)
+			asked = append(asked, "@"+t.Slug)
 		}
+	}
+	if len(lost) > 0 {
+		note = "チーム " + strings.Join(lost, "・") + " は依頼の一覧に見当たりません (GitHub の自動割り当てで個人に置き換わった可能性があります)"
+	}
+	if len(outsiders)+len(self) == 0 {
+		return false, "", note
 	}
 	var parts []string
 	if len(outsiders) > 0 {
@@ -274,15 +287,12 @@ func droppedMessage(missing []string, viewerID string, users []outbox.Reviewer, 
 	if len(self) > 0 {
 		parts = append(parts, strings.Join(self, "・")+" は PR を出した本人のため、GitHub が依頼を受け付けませんでした")
 	}
-	if len(lost) > 0 {
-		parts = append(parts, "チーム "+strings.Join(lost, "・")+" への依頼を GitHub が受け付けませんでした")
-	}
-	if len(parts) == 0 { // an id GitHub dropped that was not asked: cannot happen
-		parts = append(parts, "GitHub が依頼の一部を受け付けませんでした")
-	}
-	msg := strings.Join(parts, "。")
+	msg = strings.Join(parts, "。")
 	if len(asked) > 0 {
 		msg += " (" + strings.Join(asked, "・") + " には頼みました)"
 	}
-	return msg
+	if note != "" {
+		msg += "。" + note
+	}
+	return true, msg, note
 }

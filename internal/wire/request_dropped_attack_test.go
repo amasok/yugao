@@ -33,6 +33,10 @@ func TestAttackPublishRequestOutsiderFails(t *testing.T) {
 	if o.State != "failed" || !strings.Contains(o.Message, "@octocat は協力者でないため、GitHub が依頼を受け付けませんでした") {
 		t.Fatalf("request = %+v", o)
 	}
+	// Asking the same again is dropped again: it does not say to ask again.
+	if strings.Contains(o.Message, "頼み直せます") {
+		t.Errorf("says to ask again: %q", o.Message)
+	}
 	if c := f.changeState(t); c.PRNumber != 1 {
 		t.Errorf("change = %+v", c)
 	}

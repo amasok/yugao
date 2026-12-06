@@ -51,6 +51,7 @@ type Pulls struct {
 	// request drops anyone else without an error.
 	collaborators    map[string]bool
 	requestsUnlisted bool // a review request's answer leaves out reviewRequests
+	teamsDropped     bool // a review request leaves the teams out
 }
 
 // PR is one pull request. Draft and the fields of its author are those of the create

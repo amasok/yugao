@@ -36,8 +36,9 @@ func TestAttackDroppedMessageIsTerminalSafe(t *testing.T) {
 		t.Errorf("not one line: %q", r.Message)
 	}
 	// The team's slug and the asked ones go through it too.
-	msg := clip(droppedMessage([]string{"T_c"}, "U_me", []outbox.Reviewer{{ID: "U_ok", Login: "a\x1b[2Jb"}},
-		[]outbox.TeamReviewer{{ID: "T_c", Slug: "o/c\x1b]0;x\x07"}}))
+	_, raw, _ := dropped([]string{"T_c", "U_x"}, "U_me", []outbox.Reviewer{{ID: "U_ok", Login: "a\x1b[2Jb"}, {ID: "U_x", Login: "x"}},
+		[]outbox.TeamReviewer{{ID: "T_c", Slug: "o/c\x1b]0;x\x07"}})
+	msg := clip(raw)
 	noControl(t, msg)
 	if strings.Contains(msg, "[2J") && strings.Contains(msg, "\x1b") {
 		t.Errorf("escape left: %q", msg)
@@ -94,7 +95,7 @@ func TestAttackRequestPartialTeamOnlyAndNoList(t *testing.T) {
 
 // Dropped in both ways at once (an outsider and the author) say both reasons.
 func TestAttackDroppedMessageBothReasons(t *testing.T) {
-	msg := droppedMessage([]string{"U_bob", "U_me"}, "U_me", []outbox.Reviewer{{ID: "U_bob", Login: "bob"}, {ID: "U_me", Login: "me"}}, nil)
+	_, msg, _ := dropped([]string{"U_bob", "U_me"}, "U_me", []outbox.Reviewer{{ID: "U_bob", Login: "bob"}, {ID: "U_me", Login: "me"}}, nil)
 	for _, want := range []string{"@bob は協力者でないため", "@me は PR を出した本人のため"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("%q lacks %q", msg, want)
