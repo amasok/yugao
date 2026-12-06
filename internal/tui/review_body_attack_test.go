@@ -42,7 +42,9 @@ func TestTheirsEmptyConversationBodyOnScreen(t *testing.T) {
 	// Go to the pull request's row.
 	r.key("j")
 	r.key("enter")
-	r.waitFor("octocat")
+	// The overview's own line, not the list's row or the "読み込み中…" frame (which shows
+	// the keys too): t before the overview is read does nothing.
+	r.waitFor("PR #2  作った人 octocat")
 	r.waitFor("t スレッド一覧")
 	r.key("t")
 	r.waitFor("スレッド (1)")
