@@ -1,5 +1,7 @@
 package readmodel
 
+import "github.com/amasok/yugao/internal/domain/outbox"
+
 // RespondPreview is what the confirmation screen to respond shows (openspec/changes/archive/
 // 2026-12-04-review-response design.md 5.4): GitHub's values as the sync made when it opened read
 // them (kept in memory: the store's copy is not what is approved, 6.2), what is pushed,
@@ -36,6 +38,74 @@ type RespondPreview struct {
 	// Unshown counts the drafts and resolves left out for a thread GitHub does not have in
 	// this pull request (its node id was not read there).
 	Unshown int `json:"unshown,omitempty"`
+	// SendMode is how the approval sends the replies (openspec/changes/archive/2026-12-06-review-others
+	// design-pending.md 1 章): SendSubmit at once, SendPending stacked on the viewer's
+	// pending review. The settings' at first; the screen's p changes it.
+	SendMode string `json:"send_mode"`
+	// PendingReview is the viewer's pending review GitHub had when the screen opened (nil:
+	// none, one is made).
+	PendingReview *RespondPending `json:"pending_review,omitempty"`
+}
+
+// The send modes of RespondPreview.SendMode.
+const (
+	SendSubmit  = "submit"
+	SendPending = "pending"
+)
+
+// IsPending reports whether the screen stacks the replies on the pending review.
+func (p RespondPreview) IsPending() bool { return p.SendMode == SendPending }
+
+// BodyBlocked reports whether the conversation's reply cannot be sent: stacked, on a
+// pending review there already (design-pending.md 4 章). A body goes only with the pending
+// review yugao makes: GitHub refuses to put one on a pending review made without one, and
+// one there is someone's writing.
+func (p RespondPreview) BodyBlocked() bool {
+	return p.IsPending() && p.PendingReview != nil
+}
+
+// BodyWhy is why the body cannot be stacked ("" when it can).
+func (p RespondPreview) BodyWhy() string {
+	if !p.BodyBlocked() {
+		return ""
+	}
+	return PendingBodyWhy(p.PendingReview)
+}
+
+// PendingBodyWhy is why a body cannot be stacked on pending review pr, there already.
+func PendingBodyWhy(pr *RespondPending) string {
+	if pr != nil && pr.HasBody {
+		return MsgPendingHasBody
+	}
+	return outbox.ErrPendingNoBody
+}
+
+// MsgPendingHasBody is why a body cannot be stacked on a pending review whose body is not
+// empty.
+const MsgPendingHasBody = "GitHub の下書きのレビューに本文があります"
+
+// SubmitBlocked reports whether the replies cannot be sent at once: the viewer has a pending
+// review, and GitHub adds a reply sent without a review's id to it (the reply would wait for
+// the Submit, unseen). Only when a reply to a review thread is picked: a comment, a resolve
+// and a review request do not go to the review.
+func (p RespondPreview) SubmitBlocked() bool {
+	if p.IsPending() || p.PendingReview == nil {
+		return false
+	}
+	for _, r := range p.Replies {
+		if r.Selected && r.Kind == string(outbox.KindReply) {
+			return true
+		}
+	}
+	return false
+}
+
+// RespondPending is the viewer's pending review on the screen.
+type RespondPending struct {
+	NodeID    string `json:"node_id"`
+	CommitOID string `json:"commit_oid,omitempty"`
+	Comments  int    `json:"comments"`
+	HasBody   bool   `json:"has_body"`
 }
 
 // RespondItem is one reply (or the conversation's comment), or one resolve without a reply.

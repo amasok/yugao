@@ -31,6 +31,15 @@ const (
 // maxFixLines is how much of the fix commits' diff the screen shows (F shows all of it).
 const maxFixLines = 200
 
+// maxSinceBytes is how much of the diff since a thread of another person's pull request the
+// screen shows (openspec/changes/archive/2026-12-06-review-others design-review.md 4.2; F shows all of it).
+const maxSinceBytes = 64 << 10
+
+// theirsThread reports whether th is a review thread of another person's pull request.
+func theirsThread(th readmodel.Thread) bool {
+	return th.GitHub != nil && th.GitHub.Theirs && th.GitHub.Subject != string(review.SubjectConversation)
+}
+
 // respState is the response screen's state.
 type respState struct {
 	id      string // the thread
@@ -134,6 +143,14 @@ func (m *Model) markSeen(id string) tea.Cmd {
 
 // fixKey is what the fix commits' diff is read for: the thread, its fix commits and the head.
 func (m *Model) fixKey(th readmodel.Thread) string {
+	if theirsThread(th) {
+		// Another person's pull request: what changed in the thread's file since it was made
+		// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.2).
+		if th.Anchor == nil || th.Anchor.CommitOID == "" || m.ov == nil {
+			return ""
+		}
+		return th.ID + "|" + th.Anchor.CommitOID + "|" + m.ov.HeadOID
+	}
 	var oids []string
 	for _, f := range th.FixCommits {
 		if !f.Lost {
@@ -385,7 +402,8 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 	}
 
 	title := "返信の下書き (GitHub に送るもの)"
-	r := th.ReplyDraft
+	r := th.Draft()
+	stacked := th.Stacked()
 	if r != nil {
 		mark := "● あなた"
 		if r.AuthorKind == "agent" {
@@ -407,6 +425,14 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 				out = append(out, stDim.Render(cut("   + Fixed in "+shortOID(f.OID)+" (送るときに yugao が足します)", w-1)))
 			}
 		}
+	} else if stacked != nil {
+		// Stacked on the pending review (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
+		out = append(out, stDim.Render(cut("   GitHub の下書きのレビューに積んだ返信 (未提出。Submit は GitHub で。e で次の返信を書けます)", w-1)))
+		out = append(out, m.mdLines(stacked.Body, "   ", w-1, raw)...)
+	} else if lost := th.Lost(); lost != nil {
+		// The pending review it was stacked on is gone: it never reached (design-pending.md 5 章).
+		out = append(out, stWarn.Render(cut("   GitHub の下書きのレビューから消えました (届いていません。e で書き直せます)", w-1)))
+		out = append(out, m.mdLines(lost.Body, "   ", w-1, raw)...)
 	} else {
 		out = append(out, stDim.Render("   (なし。e で書けます)"))
 	}
@@ -414,7 +440,14 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 		out = append(out, stDim.Render(cut("   エージェントに渡す: "+holdWord(th.GitHub)+" (n で変える)", w-1)))
 	}
 
-	if !conv {
+	if !conv && theirsThread(th) {
+		title := "修正の差分"
+		if th.Anchor != nil && th.Anchor.CommitOID != "" && m.ov != nil {
+			title += " (スレッドを立てた " + shortOID(th.Anchor.CommitOID) + " → 今の head " + shortOID(m.ov.HeadOID) + "、このファイルだけ)"
+		}
+		head(secFix, title)
+		out = append(out, m.sinceLines(th, w)...)
+	} else if !conv {
 		title := "修正"
 		var fixes []string
 		for _, f := range th.FixCommits {
@@ -438,6 +471,30 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 	return out
 }
 
+// sinceLines are the diff of a thread of another person's pull request since it was made,
+// up to maxSinceBytes, or why there is none (design-review.md 4.2).
+func (m *Model) sinceLines(th readmodel.Thread, w int) []string {
+	key := m.fixKey(th)
+	switch {
+	case key == "":
+		return []string{stDim.Render("   (スレッドを立てたときのコミットが分かりません)")}
+	case m.resp.fixKey != key || (m.resp.fix == nil && m.resp.fixErr == ""):
+		return []string{stDim.Render("   読み込み中…")}
+	case m.resp.fixErr != "":
+		return []string{stErr.Render(cut("   "+m.resp.fixErr, w-1))}
+	}
+	var out []string
+	if n := m.resp.fix.Note; n != "" {
+		out = append(out, stDim.Render(cut("   ("+n+")", w-1)))
+	}
+	body, more := diffLines(m.resp.fix.Files, w, 0, maxSinceBytes)
+	out = append(out, body...)
+	if more {
+		out = append(out, stDim.Render("   … (64 KiB まで。F で全部)"))
+	}
+	return out
+}
+
 // fixLines are the fix commits' diff, up to maxFixLines.
 func (m *Model) fixLines(th readmodel.Thread, w int) []string {
 	key := m.fixKey(th)
@@ -449,17 +506,34 @@ func (m *Model) fixLines(th readmodel.Thread, w int) []string {
 	case m.resp.fixErr != "":
 		return []string{stErr.Render(cut("   "+m.resp.fixErr, w-1))}
 	}
+	out, more := diffLines(m.resp.fix.Files, w, maxFixLines, 0)
+	if more {
+		out = append(out, stDim.Render("   … ("+itoa(maxFixLines)+" 行まで。F で全部)"))
+	}
+	if len(out) == 0 {
+		out = append(out, stDim.Render("   (差分はありません)"))
+	}
+	return out
+}
+
+// diffLines are files' diff as the response screen shows it, up to maxLines lines and
+// maxBytes bytes of their text (0: no bound); more: some were left out.
+func diffLines(files []readmodel.DiffFile, w, maxLines, maxBytes int) ([]string, bool) {
 	var out []string
-	more := false
-	for _, f := range m.resp.fix.Files {
-		if len(out) >= maxFixLines {
+	more, size := false, 0
+	full := func(text string) bool {
+		size += len(text)
+		return (maxLines > 0 && len(out) >= maxLines) || (maxBytes > 0 && size > maxBytes)
+	}
+	for _, f := range files {
+		if full(f.Path) {
 			more = true
 			break
 		}
 		out = append(out, stHeader.Render(cut("  "+f.Path, w-1)))
 		for _, h := range f.Hunks {
 			for _, l := range h.Lines {
-				if len(out) >= maxFixLines {
+				if full(l.Text) {
 					more = true
 					break
 				}
@@ -479,15 +553,15 @@ func (m *Model) fixLines(th readmodel.Thread, w int) []string {
 				}
 				out = append(out, text)
 			}
+			if more {
+				break
+			}
+		}
+		if more {
+			break
 		}
 	}
-	if more {
-		out = append(out, stDim.Render("   … ("+itoa(maxFixLines)+" 行まで。F で全部)"))
-	}
-	if len(out) == 0 {
-		out = append(out, stDim.Render("   (差分はありません)"))
-	}
-	return out
+	return out, more
 }
 
 func (m *Model) respKeys(th *readmodel.Thread) string {
@@ -499,7 +573,7 @@ func (m *Model) respKeys(th *readmodel.Thread) string {
 		s += "  x 解決も"
 	}
 	s += "  e 直す (なければ書く)  r エージェントに質問  D 消す  s 渡す  n 渡さない  tab 段"
-	if len(th.FixCommits) > 0 {
+	if len(th.FixCommits) > 0 || (theirsThread(*th) && m.fixKey(*th) != "") {
 		s += "  F 修正の差分を全部"
 	}
 	return s + "  ]/[ 次・前  m 整形 / 生  o GitHub で開く  q 戻る"
@@ -590,7 +664,7 @@ func (m *Model) responseKey(s string) tea.Cmd {
 		m.resp.off = m.resp.starts[m.resp.sec]
 		return nil
 	case "a":
-		r := th.ReplyDraft
+		r := th.Draft()
 		if r == nil {
 			m.setStatus("返信の下書きがありません (e で書けます)")
 			return nil
@@ -659,8 +733,8 @@ func (m *Model) responseKey(s string) tea.Cmd {
 			return nil
 		}
 		initial := ""
-		if th.ReplyDraft != nil {
-			initial = th.ReplyDraft.Body
+		if d := th.Draft(); d != nil {
+			initial = d.Body
 		}
 		return m.openInput(inputState{kind: inGHReply, thread: id, title: "返信の下書き (" + short(id) + ")", initial: initial,
 			header: "GitHub に送る返信 (承認するまで送りません)"})
@@ -680,7 +754,7 @@ func (m *Model) responseKey(s string) tea.Cmd {
 			})
 			return nil
 		}
-		if th.ReplyDraft == nil {
+		if th.Draft() == nil {
 			m.setStatus("消せる返信の下書きがありません")
 			return nil
 		}

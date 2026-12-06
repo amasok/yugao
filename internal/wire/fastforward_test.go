@@ -141,6 +141,7 @@ func TestFastForwardTakesInTheSuggestion(t *testing.T) {
 }
 
 func TestFastForwardRefusals(t *testing.T) {
+	parallel(t)
 	t.Run("agents", func(t *testing.T) {
 		w := newFFWire(t)
 		for _, a := range []actor.Actor{actor.AgentCLI, actor.AgentMCP("claude-code")} {
@@ -183,6 +184,7 @@ func TestFastForwardRefusals(t *testing.T) {
 }
 
 func TestFastForwardGuides(t *testing.T) {
+	parallel(t)
 	t.Run("diverged", func(t *testing.T) {
 		w := newFFWire(t)
 		w.repo.Write("a.go", "local fix\n")

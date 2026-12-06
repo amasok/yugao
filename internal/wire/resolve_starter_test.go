@@ -86,6 +86,7 @@ func TestResolveOwnThread(t *testing.T) {
 // A resolve on sending written into the store for rev's thread, with the thread's local
 // comments rewritten to look like the viewer's, is not sent: with a reply, or alone.
 func TestAttackResolveOthersThreadWrittenInStore(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name  string
 		reply bool

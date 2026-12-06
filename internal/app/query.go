@@ -20,20 +20,67 @@ type changeView struct {
 	comments map[string][]review.Comment // all of each thread's, oldest first
 	links    map[string][]review.FixLink // each thread's fix commits, in the order linked
 	replies  map[string]*review.GHReply  // each GitHub thread's reply draft not sent
+	stacked  map[string]*review.GHReply  // each GitHub thread's latest reply stacked on the pending review
+	lost     map[string]*review.GHReply  // each GitHub thread's latest reply stacked and gone with the pending review
+	posted   map[string]*review.GHReply  // each thread's latest reply sent (a local line thread's: its line comment)
 	viewer   string                      // the pull request's viewer, as the last sync read it
 	prState  string                      // the pull request's state, as the last sync read it
 }
 
 // side is what the rules of GitHub thread id read besides it (its reply draft, the viewer).
 func (v *changeView) side(id string) review.GHSide {
-	return review.GHSide{Reply: v.replies[id], Viewer: v.viewer}
+	s := review.GHSide{Reply: v.replies[id], Viewer: v.viewer, Stacked: v.stacked[id], Lost: v.lost[id], Posted: v.posted[id]}
+	if v.change.IsTheirs() {
+		s.Head = v.change.HeadOID
+	}
+	return s
+}
+
+// postedOf is, by thread, the latest reply sent.
+func postedOf(rps []review.GHReply) map[string]*review.GHReply {
+	out := map[string]*review.GHReply{}
+	for i := range rps {
+		if rps[i].State == review.ReplyPosted {
+			out[rps[i].ThreadID] = &rps[i]
+		}
+	}
+	return out
+}
+
+// draftOnly reports whether th is a local thread with no comment: a line draft's
+// (openspec/changes/archive/2026-12-06-review-others design-review.md 1 章), which every viewer reads (its
+// draft is shown as a GitHub thread's is).
+func draftOnly(th review.Thread, comments []review.Comment) bool {
+	return !th.IsGitHub() && th.Anchor != nil && len(comments) == 0
+}
+
+// stackedOf is, by thread, the latest reply sent when it is stacked on the viewer's pending
+// review and not submitted, and lost: when it was stacked and the pending review is gone
+// (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
+func stackedOf(rps []review.GHReply) (stacked, lost map[string]*review.GHReply) {
+	latest := map[string]*review.GHReply{}
+	for i := range rps {
+		if rps[i].State == review.ReplyPosted {
+			latest[rps[i].ThreadID] = &rps[i] // in the order made: the latest stays
+		}
+	}
+	stacked, lost = map[string]*review.GHReply{}, map[string]*review.GHReply{}
+	for id, r := range latest {
+		switch r.OnPending {
+		case review.StackedPending:
+			stacked[id] = r
+		case review.GonePending:
+			lost[id] = r
+		}
+	}
+	return stacked, lost
 }
 
 // sideOf is what the rules of GitHub thread th of change c read besides it (zero for a
 // local thread).
 func sideOf(tx Tx, c review.Change, th review.Thread) (review.GHSide, error) {
 	var side review.GHSide
-	if !th.IsGitHub() {
+	if !th.IsGitHub() && !th.IsLineDraftThread(c) {
 		return side, nil
 	}
 	r, ok, err := tx.LiveReply(th.ID)
@@ -43,6 +90,12 @@ func sideOf(tx Tx, c review.Change, th review.Thread) (review.GHSide, error) {
 	if ok {
 		side.Reply = &r
 	}
+	rps, err := tx.RepliesOfChange(c.ID)
+	if err != nil {
+		return side, err
+	}
+	stacked, lost := stackedOf(rps)
+	side.Stacked, side.Lost, side.Posted = stacked[th.ID], lost[th.ID], postedOf(rps)[th.ID]
 	snap, ok, err := tx.PRSnapshot(c.ID)
 	if err != nil {
 		return side, err
@@ -61,7 +114,7 @@ func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thre
 func (v *changeView) visible(viewer actor.Actor) []review.Thread {
 	var out []review.Thread
 	for _, th := range v.threads {
-		if anyVisible(v.comments[th.ID], viewer) {
+		if anyVisible(v.comments[th.ID], viewer) || draftOnly(th, v.comments[th.ID]) {
 			out = append(out, th)
 		}
 	}
@@ -125,6 +178,8 @@ func loadView(tx Tx, c review.Change) (*changeView, error) {
 			v.replies[rps[i].ThreadID] = &rps[i]
 		}
 	}
+	v.stacked, v.lost = stackedOf(rps)
+	v.posted = postedOf(rps)
 	snap, ok, err := tx.PRSnapshot(c.ID)
 	if err != nil {
 		return nil, err
@@ -237,10 +292,43 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		if d.ProposedReviewers, err = proposedNames(tx, c.ID); err != nil {
 			return err
 		}
-		d.PR, err = prState(tx, v)
+		if d.PR, err = prState(tx, v); err == nil && d.PR != nil {
+			d.PR.SendMode = sendModeOf(q.sendMode)
+			if c.IsTheirs() {
+				d.PR.Drafts = len(v.replies)
+			}
+		}
 		return err
 	})
+	if err == nil && c.IsTheirs() {
+		err = q.withTheirs(ctx, c, &d)
+	}
 	return d, err
+}
+
+// withTheirs adds what another person's pull request shows to d (design-theirs.md 3.3):
+// its author, title and body, and the commits since the last review.
+func (q *Query) withTheirs(ctx context.Context, c review.Change, d *readmodel.ChangeDetail) error {
+	var snap review.PRSnapshot
+	var ok bool
+	if err := q.store.View(ctx, func(tx Tx) error {
+		var err error
+		snap, ok, err = tx.PRSnapshot(c.ID)
+		return err
+	}); err != nil {
+		return err
+	}
+	if !ok || d.PR == nil {
+		return nil
+	}
+	newPush := 0
+	if c.ReviewedOID != "" && c.ReviewedOID != c.HeadOID {
+		if cs, err := q.git.Commits(ctx, c.ReviewedOID, c.HeadOID); err == nil {
+			newPush = len(cs)
+		}
+	}
+	d.PR.WithTheirs(c, snap, newPush)
+	return nil
 }
 
 // proposedNames are change id's stored proposals that are of their form (never nil).
@@ -293,6 +381,12 @@ func (q *Query) ghBoard(tx Tx, v *changeView) (*readmodel.GHBoard, error) {
 		out.MergeState = termsafe.String(snap.MergeState)
 		at := snap.SyncedAt
 		out.SyncedAt = &at
+		if c.IsTheirs() {
+			if snap.Author != nil {
+				out.Author = termsafe.String(snap.Author.Login)
+			}
+			out.FetchNeeded = snap.State == review.PROpen && review.ValidOID(snap.HeadOID) && snap.HeadOID != c.HeadOID
+		}
 	}
 	for _, th := range v.threads {
 		if !th.IsGitHub() {
@@ -405,7 +499,7 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 		if err != nil {
 			return err
 		}
-		if !anyVisible(cms, viewer) {
+		if !anyVisible(cms, viewer) && !draftOnly(th, cms) {
 			return inputErr("thread", ErrThreadNotFound)
 		}
 		side, err := sideOf(tx, c, th)

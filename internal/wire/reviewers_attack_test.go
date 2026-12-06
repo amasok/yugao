@@ -411,6 +411,7 @@ func TestAttackApprovePublishTooMany(t *testing.T) {
 
 // 3. What changed after the approval is not sent: held, or never reached.
 func TestAttackRequestChangedAfterApproval(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name string
 		do   func(f *pubFixture, t *testing.T)
@@ -523,6 +524,7 @@ func TestAttackRequestGoesAfterCreateDone(t *testing.T) {
 }
 
 func TestAttackReplayOfDoneApprovalWithRequest(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct{ name, where string }{
 		{"all three", ``},
 		{"only the request", ` WHERE kind = 'request_reviews'`},
@@ -926,6 +928,7 @@ func TestAttackLookupTeamScopesMissing(t *testing.T) {
 }
 
 func TestAttackLookupWholeFailure(t *testing.T) {
+	parallel(t)
 	for _, status := range []int{500, 429, 403, 401} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			f := newPubFixture(t)

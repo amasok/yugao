@@ -81,6 +81,9 @@ func mergeOps(s opsState) (again, blocked bool) {
 
 // canMergeChange is nil when the change is published (and not closed).
 func canMergeChange(c review.Change) error {
+	if err := c.CheckOp(actor.OpApproveMerge); err != nil {
+		return err
+	}
 	switch c.State {
 	case review.StateOpen:
 		return ErrNotPublished
@@ -121,12 +124,17 @@ func mergeJudge(snap review.PRSnapshot) (why []string, warn string) {
 	case "CLEAN", "HAS_HOOKS":
 		return nil, ""
 	case "UNSTABLE":
-		names := failedChecks(snap.Checks)
-		w := "必須でない check が失敗しています"
-		if len(names) > 0 {
-			w += ": " + strings.Join(names, "、")
+		// GitHub says UNSTABLE while a check that is not required is still running, too.
+		failed, running := snap.Checks.Failed(), snap.Checks.Running()
+		switch {
+		case len(failed) > 0:
+			return nil, "必須でない check が失敗しています: " + strings.Join(failed, "、")
+		case len(running) > 0:
+			return nil, "必須でない check が実行中です: " + strings.Join(running, "、")
+		case snap.Checks.State == "PENDING" || snap.Checks.State == "EXPECTED":
+			return nil, "必須でない check が実行中です"
 		}
-		return nil, w
+		return nil, "必須でない check が失敗しています"
 	case "BLOCKED":
 		return []string{whyBlocked}, ""
 	case "BEHIND":
@@ -150,20 +158,6 @@ func mergeJudge(snap review.PRSnapshot) (why []string, warn string) {
 		why = append(why, whyReviewRequired)
 	}
 	return why, ""
-}
-
-// failedChecks are the names of the checks that ended without success (not those still
-// running or waiting).
-func failedChecks(c review.Checks) []string {
-	var out []string
-	for _, ci := range c.Items {
-		switch ci.State {
-		case "PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED":
-			continue
-		}
-		out = append(out, ci.Name)
-	}
-	return out
 }
 
 // mergeMethods are the methods the repository allows, in GitHub's order, and the one
@@ -296,7 +290,7 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 			out.Approvers = append(out.Approvers, termsafe.String(r.Login))
 		}
 	}
-	for _, name := range failedChecks(snap.Checks) {
+	for _, name := range snap.Checks.Failed() {
 		out.FailedChecks = append(out.FailedChecks, termsafe.String(name))
 	}
 	if warn != "" {

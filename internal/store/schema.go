@@ -247,4 +247,144 @@ ALTER TABLE outbox_v3 RENAME TO outbox;
 CREATE INDEX outbox_change ON outbox(change_id, state);
 CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;
 ALTER TABLE changes ADD COLUMN proposed_reviewers TEXT NOT NULL DEFAULT '[]';`,
+	// 7: the replies stacked on the pending review (openspec/changes/archive/2026-12-06-review-others
+	// design-pending.md 6 章): the outbox made again (as in 5) with ('respond_pr',
+	// 'pending_review') and ('respond_pr', 'review_body') in its CHECK, every row copied as it
+	// is; and a sent reply says whether it is on the viewer's pending review (1: stacked, not
+	// submitted; 2: gone from it; 0: submitted, or sent at once).
+	`CREATE TABLE outbox_v4 (
+  id            TEXT PRIMARY KEY,
+  change_id     TEXT NOT NULL REFERENCES changes(id),
+  approval_id   TEXT NOT NULL,
+  approval_kind TEXT NOT NULL DEFAULT 'publish_pr',
+  seq           INTEGER NOT NULL,
+  kind          TEXT NOT NULL,
+  target        TEXT,
+  payload       TEXT NOT NULL,
+  digest        TEXT NOT NULL,
+  approved_by   TEXT NOT NULL CHECK (approved_by = 'user:tui'),
+  approved_at   TEXT NOT NULL,
+  viewer_id     TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('pending','sending','done','failed','held','discarded')),
+  verify        INTEGER NOT NULL DEFAULT 0,
+  marker        TEXT,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  first_sent_at TEXT,
+  result        TEXT,
+  signature     TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE (approval_id, seq),
+  CHECK ((approval_kind = 'publish_pr' AND kind IN ('push_branch','create_pr','request_reviews'))
+      OR (approval_kind = 'respond_pr' AND kind IN ('push_branch','reply_thread','comment_pr','resolve_thread',
+                                                     'request_reviews','pending_review','review_body'))
+      OR (approval_kind = 'merge_pr'   AND kind = 'merge_pr'))
+);
+INSERT INTO outbox_v4 (id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at)
+SELECT id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at
+FROM outbox;
+DROP TABLE outbox;
+ALTER TABLE outbox_v4 RENAME TO outbox;
+CREATE INDEX outbox_change ON outbox(change_id, state);
+CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;
+ALTER TABLE gh_replies ADD COLUMN on_pending INTEGER NOT NULL DEFAULT 0 CHECK (on_pending IN (0,1,2));`,
+	// 8: another person's pull request reviewed here (openspec/changes/archive/2026-12-06-review-others
+	// design-theirs.md 1.2): changes made again with ('mine','theirs') in role's CHECK, every
+	// column and row copied as it is; a live head branch is unique among one's own changes,
+	// an open pull request among the theirs ones. threads, rounds, outbox, gh_replies and
+	// pr_snapshots refer to changes, so the foreign keys are off while it runs (fkOff) and
+	// checked before it commits. The snapshot keeps the author of a theirs pull request.
+	fkOff + `CREATE TABLE changes_v2 (
+  id                 TEXT PRIMARY KEY,
+  role               TEXT NOT NULL CHECK (role IN ('mine','theirs')),
+  base_branch        TEXT NOT NULL,
+  head_branch        TEXT NOT NULL,
+  start_oid          TEXT NOT NULL,
+  base_oid           TEXT NOT NULL,
+  head_oid           TEXT NOT NULL,
+  reviewed_oid       TEXT,
+  turn               TEXT NOT NULL CHECK (turn IN ('user','agent')),
+  round              INTEGER NOT NULL DEFAULT 0,
+  state              TEXT NOT NULL CHECK (state IN ('open','published','closed')),
+  title              TEXT NOT NULL,
+  body               TEXT NOT NULL DEFAULT '',
+  pr_number          INTEGER, pr_node_id TEXT, pr_url TEXT,
+  created_by         TEXT NOT NULL,
+  created_at         TEXT NOT NULL, updated_at TEXT NOT NULL,
+  pr_link_sig        TEXT,
+  closed_by          TEXT,
+  proposed_reviewers TEXT NOT NULL DEFAULT '[]'
+);
+INSERT INTO changes_v2 (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, reviewed_oid, turn, round, state,
+  title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at, pr_link_sig, closed_by, proposed_reviewers)
+SELECT id, role, base_branch, head_branch, start_oid, base_oid, head_oid, reviewed_oid, turn, round, state,
+  title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at, pr_link_sig, closed_by, proposed_reviewers
+FROM changes;
+DROP TABLE changes;
+ALTER TABLE changes_v2 RENAME TO changes;
+CREATE UNIQUE INDEX changes_live_head ON changes(head_branch) WHERE role = 'mine' AND state IN ('open','published');
+CREATE UNIQUE INDEX changes_live_pr ON changes(pr_number) WHERE role = 'theirs' AND state = 'open';
+ALTER TABLE pr_snapshots ADD COLUMN author TEXT NOT NULL DEFAULT '';`,
+	// 9: the review of another person's pull request (openspec/changes/archive/2026-12-06-review-others
+	// design-review.md 3.4): the outbox made again (as in 7) with ('review_pr', its kinds) in
+	// its CHECK, every column and row copied as it is.
+	`CREATE TABLE outbox_v5 (
+  id            TEXT PRIMARY KEY,
+  change_id     TEXT NOT NULL REFERENCES changes(id),
+  approval_id   TEXT NOT NULL,
+  approval_kind TEXT NOT NULL DEFAULT 'publish_pr',
+  seq           INTEGER NOT NULL,
+  kind          TEXT NOT NULL,
+  target        TEXT,
+  payload       TEXT NOT NULL,
+  digest        TEXT NOT NULL,
+  approved_by   TEXT NOT NULL CHECK (approved_by = 'user:tui'),
+  approved_at   TEXT NOT NULL,
+  viewer_id     TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('pending','sending','done','failed','held','discarded')),
+  verify        INTEGER NOT NULL DEFAULT 0,
+  marker        TEXT,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  first_sent_at TEXT,
+  result        TEXT,
+  signature     TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE (approval_id, seq),
+  CHECK ((approval_kind = 'publish_pr' AND kind IN ('push_branch','create_pr','request_reviews'))
+      OR (approval_kind = 'respond_pr' AND kind IN ('push_branch','reply_thread','comment_pr','resolve_thread',
+                                                     'request_reviews','pending_review','review_body'))
+      OR (approval_kind = 'merge_pr'   AND kind = 'merge_pr')
+      OR (approval_kind = 'review_pr'  AND kind IN ('reply_thread','resolve_thread','submit_review','pending_review',
+                                                     'review_thread','review_body')))
+);
+INSERT INTO outbox_v5 (id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at)
+SELECT id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at
+FROM outbox;
+DROP TABLE outbox;
+ALTER TABLE outbox_v5 RENAME TO outbox;
+CREATE INDEX outbox_change ON outbox(change_id, state);
+CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;`,
+	// 10: a GitHub review thread's first comment as first read (review.StarterRecorded): a
+	// thread whose first comment is another on GitHub now (the first deleted, so that a reply
+	// heads it) is not resolved. Filled from the oldest GitHub comment the store has of each
+	// review thread, when its writer is the one who started the thread as first copied
+	// (created_by): else that first comment may have been deleted already. The sync fills
+	// the others (on the same condition) and never writes it again.
+	`ALTER TABLE threads ADD COLUMN gh_first_comment TEXT;
+UPDATE threads SET gh_first_comment = (
+  SELECT c.gh_node_id FROM comments c
+  WHERE c.thread_id = threads.id AND c.origin = 'github' AND c.gh_node_id IS NOT NULL AND c.gh_node_id <> ''
+    AND c.author = threads.created_by
+    AND NOT EXISTS (SELECT 1 FROM comments o WHERE o.thread_id = threads.id AND o.origin = 'github' AND o.rowid <> c.rowid
+      AND (o.created_at < c.created_at OR (o.created_at = c.created_at AND o.rowid < c.rowid)))
+  LIMIT 1)
+WHERE origin = 'github' AND gh_subject IN ('line','file');`,
 }
+
+// fkOff starts a migration that makes a table others refer to again: it runs with the
+// foreign keys off on its connection, and commits only when PRAGMA foreign_key_check finds
+// nothing (store.go, migrateWith).
+const fkOff = "-- yugao: foreign keys off\n"

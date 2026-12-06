@@ -23,8 +23,8 @@ import (
 // published is a pubFixture whose change was published (pull request #1, its link signed).
 func published(t *testing.T) *pubFixture {
 	t.Helper()
-	// The agents' syncs are counted per test (they are counted across processes).
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	// The agents' syncs are counted per test (they are counted across processes): in the
+	// fixture's stateDir.
 	f := newPubFixture(t)
 	f.approve(t)
 	if r := f.send(t); r.PRNumber != 1 {
@@ -38,7 +38,7 @@ func (f *pubFixture) openMCP(t *testing.T) *Services {
 	t.Helper()
 	s, err := OpenMCP(ctx, f.repo.Dir, WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
-	}))
+	}), func(o *options) { o.stateDir = f.stateDir })
 	if err != nil {
 		t.Fatal(err)
 	}

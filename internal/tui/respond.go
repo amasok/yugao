@@ -96,7 +96,14 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 		return m.reload()
 	}
 	drawn := m.snd != nil && m.snd.drawn
-	m.snd = &sendState{pv: msg.pv, drawn: drawn}
+	pv := msg.pv
+	// The mode chosen with p holds while the screen is open, also when it is made again
+	// (e, a change seen at the approval) (design-pending.md 1 章).
+	if m.snd != nil && m.cur() == scrSend && m.snd.pv.SendMode != "" {
+		pv.SendMode = m.snd.pv.SendMode
+	}
+	unpickBlocked(&pv)
+	m.snd = &sendState{pv: pv, drawn: drawn}
 	if m.cur() != scrSend {
 		m.push(scrSend)
 	}
@@ -118,7 +125,10 @@ func (m *Model) sendKeys() string {
 	if m.snd.showDiff {
 		return "d 戻る  j/k スクロール  esc やめる"
 	}
-	s := "y 承認して送る  space 入れる / 外す  + レビュアーを足す  e 本文を直す"
+	s := "y 承認して送る  p 送り方  space 入れる / 外す  + レビュアーを足す  e 本文を直す"
+	if m.snd.pv.IsPending() {
+		s = "y 承認して積む  p 送り方  space 入れる / 外す  + レビュアーを足す  e 本文を直す"
+	}
 	if m.snd.pv.Unreviewed > 0 {
 		s += "  d 未レビューの差分"
 	}
@@ -137,6 +147,21 @@ func (m *Model) sendLines(w int) []string {
 	pv := ss.pv
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	out := []string{label("GitHub", "@"+pv.Viewer+" として送る")}
+	// How the replies go (openspec/changes/archive/2026-12-06-review-others design-pending.md 4 章).
+	if pv.IsPending() {
+		out = append(out, label("送り方", "◉ 下書きのレビューに積む (pending)   ○ すぐ送る           p で切り替え"))
+		pr := "GitHub の下書きのレビュー: なし (作ります)"
+		if p := pv.PendingReview; p != nil {
+			pr = "GitHub の下書きのレビュー: あり (コメント " + itoa(p.Comments) + " 件"
+			if p.CommitOID != "" {
+				pr += "、コミット " + shortOID(p.CommitOID) + " のもの"
+			}
+			pr += ") → 足します。Submit は GitHub で"
+		}
+		out = append(out, label("", pr))
+	} else {
+		out = append(out, label("送り方", "○ 下書きのレビューに積む (pending)   ◉ すぐ送る           p で切り替え"))
+	}
 	if pv.Push {
 		out = append(out, label("push", pv.Head+"  GitHub "+shortOID(pv.GitHubOID)+" → 手元 "+shortOID(pv.LocalOID)+
 			" ("+itoa(len(pv.Commits))+" コミット、fast-forward)"))
@@ -162,7 +187,7 @@ func (m *Model) sendLines(w int) []string {
 	cursor := func(r sendRow, line string) string {
 		if len(rows) > 0 && rows[ss.sel] == r {
 			ss.selLine = len(out)
-			return stCursor.Render(fit("▶"+line[1:], w))
+			return cursorLine(line, w)
 		}
 		return line
 	}
@@ -170,7 +195,11 @@ func (m *Model) sendLines(w int) []string {
 	if ss.drawn {
 		shown = "整形して表示 (m で生の文字)"
 	}
-	out = append(out, rule("返信 ("+itoa(len(pv.Replies))+") ─ "+shown+" ─ space で外す", w))
+	how := ""
+	if pv.IsPending() {
+		how = " ─ 下書きのレビューに積む"
+	}
+	out = append(out, rule("返信 ("+itoa(len(pv.Replies))+")"+how+" ─ "+shown+" ─ space で外す", w))
 	for i, r := range pv.Replies {
 		who := "● あなたの下書き"
 		if r.AuthorKind == "agent" {
@@ -182,10 +211,15 @@ func (m *Model) sendLines(w int) []string {
 			right = "解決も " + check(r.Resolve)
 		case !r.Mine && r.Kind == "reply_thread":
 			right = "(解決は立てた人)"
+		case r.Kind == "comment_pr" && pv.IsPending():
+			right = "→ 下書きのレビューの本文に置きます"
 		}
 		line := spread(" "+check(r.Selected)+" "+fit(r.Label, 24)+" "+who, right+" ", w)
-		if !r.CanSend {
+		switch {
+		case !r.CanSend:
 			line = stDim.Render(cut(" [-] "+r.Label+"  "+r.Why, w))
+		case blockedBody(pv, r):
+			line = stDim.Render(cut(" [-] "+r.Label+"  "+pv.BodyWhy(), w))
 		}
 		out = append(out, cursor(sendRow{0, i}, line))
 		out = append(out, m.mdLines(r.Body, "     ", w, !ss.drawn)...)
@@ -197,7 +231,11 @@ func (m *Model) sendLines(w int) []string {
 		out = append(out, stDim.Render("   (なし)"))
 	}
 	if len(pv.Resolves) > 0 {
-		out = append(out, rule("解決だけ ("+itoa(len(pv.Resolves))+")", w))
+		at := ""
+		if pv.IsPending() {
+			at = " ─ すぐ届きます"
+		}
+		out = append(out, rule("解決だけ ("+itoa(len(pv.Resolves))+")"+at, w))
 		for i, r := range pv.Resolves {
 			line := " " + check(r.Selected) + " " + r.Label
 			if !r.CanSend {
@@ -239,6 +277,16 @@ func (m *Model) sendLines(w int) []string {
 		out = append(out, ss.add.lines(w)...)
 	}
 	notes := append([]string{}, pv.Warnings...)
+	if pv.SubmitBlocked() {
+		// A reply sent at once would go to the viewer's pending review all the same.
+		notes = append(notes, app.ErrPendingExists.Error())
+	}
+	if pv.IsPending() {
+		notes = append(notes, "解決とレビューの依頼はすぐ届きます。返信は GitHub で Submit するまで相手に見えません")
+	}
+	if why := pv.BodyWhy(); why != "" && hasConversation(pv) {
+		notes = append(notes, why)
+	}
 	if pv.Unreviewed > 0 {
 		notes = append(notes, "レビューしていないコミットが "+itoa(pv.Unreviewed)+" 件あります")
 	}
@@ -345,6 +393,16 @@ func (m *Model) sendKey(s string) tea.Cmd {
 		ss.off = max(ss.off-m.room(m.sendKeys())/2, 0)
 	case "m":
 		ss.drawn = !ss.drawn
+	case "p":
+		// The send mode, for this approval only: not written anywhere (design-pending.md 1 章).
+		if ss.pv.IsPending() {
+			ss.pv.SendMode = readmodel.SendSubmit
+			m.setStatus("すぐ送ります")
+			return nil
+		}
+		ss.pv.SendMode = readmodel.SendPending
+		unpickBlocked(&ss.pv)
+		m.setStatus("GitHub の下書きのレビューに積みます")
 	case "space", " ":
 		if len(rows) == 0 {
 			return nil
@@ -354,6 +412,10 @@ func (m *Model) sendKey(s string) tea.Cmd {
 			it := &ss.pv.Replies[r.i]
 			if !it.CanSend {
 				m.setStatus(it.Why)
+				return nil
+			}
+			if !it.Selected && blockedBody(ss.pv, *it) {
+				m.setStatus(ss.pv.BodyWhy())
 				return nil
 			}
 			it.Selected = !it.Selected
@@ -385,8 +447,8 @@ func (m *Model) sendKey(s string) tea.Cmd {
 		body := ""
 		if m.ov != nil {
 			for _, th := range m.ov.Threads {
-				if th.ID == it.ThreadID && th.ReplyDraft != nil {
-					body = th.ReplyDraft.Body
+				if d := th.Draft(); th.ID == it.ThreadID && d != nil {
+					body = d.Body
 				}
 			}
 		}
@@ -406,6 +468,10 @@ func (m *Model) sendKey(s string) tea.Cmd {
 			}
 		}
 	case "y":
+		if ss.pv.SubmitBlocked() {
+			m.setErr(app.ErrPendingExists)
+			return nil
+		}
 		if n := ss.pv.Ops(); n > outbox.MaxRespondOps {
 			m.setErr(outbox.ErrTooManyOps)
 			return nil
@@ -462,11 +528,40 @@ func (m *Model) gotRespDiff(msg respDiffMsg) {
 	m.snd.diff = &d
 }
 
+// hasConversation reports whether the screen has the conversation's reply.
+func hasConversation(pv readmodel.RespondPreview) bool {
+	for _, r := range pv.Replies {
+		if r.Kind == string(outbox.KindComment) {
+			return true
+		}
+	}
+	return false
+}
+
+// blockedBody reports whether reply r is the conversation's, which cannot be stacked on a
+// pending review there already (pv.BodyWhy says why).
+func blockedBody(pv readmodel.RespondPreview, r readmodel.RespondItem) bool {
+	return r.Kind == string(outbox.KindComment) && pv.BodyBlocked()
+}
+
+// unpickBlocked puts out the conversation's reply that cannot be stacked.
+func unpickBlocked(pv *readmodel.RespondPreview) {
+	for i := range pv.Replies {
+		if blockedBody(*pv, pv.Replies[i]) {
+			pv.Replies[i].Selected = false
+		}
+	}
+}
+
 // opName is an operation's name in the progress (design.md 5.4).
 func opName(o readmodel.PublishOp, nth, of int) string {
 	switch o.Kind {
 	case "create_pr":
 		return "PR の作成"
+	case "pending_review":
+		return "下書きのレビュー"
+	case "review_body":
+		return "本文"
 	case "reply_thread":
 		if of > 1 {
 			return "返信 " + itoa(nth) + "/" + itoa(of)

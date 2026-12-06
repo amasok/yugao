@@ -35,6 +35,10 @@ const (
 	KindResolve Kind = "resolve_thread"  // resolveReviewThread
 	KindRequest Kind = "request_reviews" // requestReviews (union)
 	KindMerge   Kind = "merge_pr"        // mergePullRequest (stage 4)
+	// The kinds that stack an approval to respond on the viewer's pending review
+	// (openspec/changes/archive/2026-12-06-review-others design-pending.md 2・3 章).
+	KindPendingReview Kind = "pending_review" // find the viewer's pending review, or addPullRequestReview without an event
+	KindReviewBody    Kind = "review_body"    // updatePullRequestReview: the conversation's reply as the pending review's body
 )
 
 // ApprovalKind is what an approval is for (design.md 3.3): the kinds of operations it may
@@ -56,9 +60,14 @@ func KindOf(a ApprovalKind, k Kind) bool {
 		// design.md 4.3).
 		return k == KindPush || k == KindCreatePR || k == KindRequest
 	case ApprovalRespond:
-		return k == KindPush || k == KindReply || k == KindComment || k == KindResolve || k == KindRequest
+		return k == KindPush || k == KindReply || k == KindComment || k == KindResolve || k == KindRequest ||
+			k == KindPendingReview || k == KindReviewBody
 	case ApprovalMerge:
 		return k == KindMerge
+	case ApprovalReview:
+		// openspec/changes/archive/2026-12-06-review-others design.md 3.1, design-review.md 3.1・4.3.
+		return k == KindReply || k == KindResolve || k == KindSubmitReview || k == KindPendingReview ||
+			k == KindReviewThread || k == KindReviewBody
 	}
 	return false
 }
@@ -301,6 +310,9 @@ type Result struct {
 	Warning string `json:"warning,omitempty"` // done, with something to know (two pull requests found, no upstream)
 	// At is GitHub's time of what was made (a reply's, a comment's) or done.
 	At time.Time `json:"at,omitzero"`
+	// Pending: a reply sent at once went to the viewer's pending review all the same (GitHub
+	// adds a reply without a review's id to it): stacked, not seen by others until the Submit.
+	Pending bool `json:"pending,omitempty"`
 }
 
 // Op is one operation of an approval.
@@ -319,6 +331,7 @@ type Op struct {
 	Respond     *RespondPayload // every operation of respond_pr
 	Merge       *MergePayload   // the operation of merge_pr
 	Request     *RequestPayload // KindRequest of publish_pr
+	Review      *ReviewPayload  // every operation of review_pr
 	Digest      string
 	ApprovedBy  actor.Actor
 	ApprovedAt  time.Time

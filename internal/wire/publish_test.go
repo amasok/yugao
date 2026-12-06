@@ -38,10 +38,13 @@ type pubFixture struct {
 	pulls  *fakegithub.Pulls
 	s      *Services
 	change string
+	// stateDir is where the MCP server's services count the agents' syncs: the test's own.
+	stateDir string
 }
 
 func newPubFixture(t *testing.T) *pubFixture {
 	t.Helper()
+	parallel(t)
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n2\n3\n")
 	r.Commit("base")
@@ -52,10 +55,11 @@ func newPubFixture(t *testing.T) *pubFixture {
 	if out, err := exec.Command("git", "init", "-q", "--bare", bare).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	gitrepo.RedirectForTests(t, originURL, bare)
-	f := &pubFixture{repo: r, bare: bare, fake: fakegithub.New(t)}
+	gitrepo.RedirectRepoForTests(t, r.Dir, originURL, bare)
+	f := &pubFixture{repo: r, bare: bare, fake: fakegithub.New(t), stateDir: filepath.Join(t.TempDir(), "yugao")}
 	f.pulls = f.fake.ServePulls("octo", "hello")
 	f.pulls.Branches(func(head string) bool { _, ok := f.remoteOID(head); return ok })
+	newStore(t, r.Dir)
 	f.s = f.open(t)
 	c, err := f.s.Review.StartReview(ctx, agent, app.StartInput{Head: "feat/x", Title: "二を英語に", Body: "a.go の 2 行目"})
 	if err != nil {
@@ -586,6 +590,7 @@ func TestCloseWithUnfinishedOps(t *testing.T) {
 
 // The screen does not open when it should not (spec: 確認の画面を開かないとき).
 func TestPrepareRefusals(t *testing.T) {
+	parallel(t)
 	t.Run("not logged in", func(t *testing.T) {
 		f := newPubFixture(t)
 		s, err := Open(ctx, f.repo.Dir, WithGitHubClient(func(context.Context) (*github.Client, error) {

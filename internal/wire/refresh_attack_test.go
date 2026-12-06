@@ -83,6 +83,7 @@ func TestAttackManyTrailers(t *testing.T) {
 
 // One commit names more threads than the per-thread cap allows commits: the cap holds.
 func TestAttackLinkCap(t *testing.T) {
+	parallel(t)
 	r, s, c, th := setup60(t)
 	for i := 0; i < review.MaxLinksPerThread+5; i++ {
 		r.Write("f.txt", fmt.Sprintf("%d\n", i))
@@ -299,6 +300,7 @@ func TestAttackSinceReviewNeverHandedOff(t *testing.T) {
 // moves. Whatever interleaving: no thread is lost, and every thread that is not outdated
 // points at the text it was made on.
 func TestAttackRefreshConcurrent(t *testing.T) {
+	parallel(t)
 	r, s1, c, th := setup60(t)
 	s2 := open(t, r.Dir)
 	content := lines(60, with(nil))

@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
 )
 
 // The round trip after the pull request (openspec/changes/archive/2026-12-04-review-response design.md 4 章):
@@ -47,6 +48,20 @@ func ValidHold(h Hold) bool { return h == HoldAuto || h == HoldHold || h == Hold
 type GHSide struct {
 	Reply  *GHReply
 	Viewer string
+	// Stacked is the thread's latest reply stacked on the viewer's pending review and not
+	// submitted (OnPending StackedPending; nil: none, openspec/changes/archive/2026-12-06-review-others
+	// design-pending.md 5 章): the user answered it.
+	Stacked *GHReply
+	// Lost is the thread's latest reply when it was stacked and the pending review is gone
+	// (OnPending GonePending): shown, not counted as an answer (it never reached).
+	Lost *GHReply
+	// Posted is a local line thread's draft sent to GitHub as a line comment of the review of
+	// another person's pull request (openspec/changes/archive/2026-12-06-review-others design-review.md 3.4).
+	Posted *GHReply
+	// Head is another person's pull request's head (the change's) the viewer's threads are
+	// marked against (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1): "" for one's
+	// own.
+	Head string
 }
 
 func isViewer(login, viewer string) bool { return viewer != "" && strings.EqualFold(login, viewer) }
@@ -137,14 +152,15 @@ func HandedComments(t Thread, comments []Comment, viewer string) []string {
 
 // NeedsAgentGH reports whether a GitHub thread (or the conversation) waits for the agent
 // (design.md 4.2): open and not gone; not held; the user has not chosen to answer it (no
-// reply draft of the user's, no resolve on sending); and the last of its sent comments,
+// reply draft of the user's, no resolve on sending, no reply stacked on the pending review,
+// design-pending.md 5 章); and the last of its sent comments,
 // local and GitHub's in time order, is the user's or someone's on GitHub other than the
 // viewer and not a bot (a review body that asks nothing does not count).
 func NeedsAgentGH(t Thread, comments []Comment, side GHSide) bool {
 	if t.State != ThreadOpen || t.GH.Gone || Held(t, comments, side.Viewer) {
 		return false
 	}
-	if ResolvesOnSend(t, comments, side.Viewer) || (side.Reply != nil && side.Reply.WrittenBy.IsUser()) {
+	if ResolvesOnSend(t, comments, side.Viewer) || (side.Reply != nil && side.Reply.WrittenBy.IsUser()) || side.Stacked != nil {
 		return false
 	}
 	order := make([]int, 0, len(comments))
@@ -183,10 +199,23 @@ type GHReply struct {
 	WrittenBy actor.Actor // who wrote it last
 	Picked    bool        // the user put it in what to send
 	State     ReplyState
-	// PostedNodeID and PostedURL are GitHub's comment, once sent.
+	// PostedNodeID and PostedURL are GitHub's comment, once sent (a review body's: the
+	// pending review's node id, design-pending.md 5 章).
 	PostedNodeID, PostedURL string
-	CreatedAt, UpdatedAt    time.Time
+	// OnPending is where a posted reply is on the viewer's pending review.
+	OnPending            PendingState
+	CreatedAt, UpdatedAt time.Time
 }
+
+// PendingState is where a reply sent to the viewer's pending review is (design-pending.md
+// 5 章, the store's gh_replies.on_pending).
+type PendingState int
+
+const (
+	NotPending     PendingState = 0 // sent at once, or submitted on GitHub
+	StackedPending PendingState = 1 // stacked on the pending review, not submitted
+	GonePending    PendingState = 2 // the pending review lost it (deleted, say): shown only
+)
 
 // MaxReplyBytes is the most a reply may be (GitHub's 65,536, less room for yugao's marker
 // and the links to the fix commits, design.md 8 章).
@@ -202,6 +231,9 @@ var (
 	ErrCannotResolve   = errors.New("このスレッドは GitHub で解決できません")
 	// ErrNotStarter: the one who started a thread reads the answer and resolves it.
 	ErrNotStarter = errors.New("解決はスレッドを立てた人が行います")
+	// ErrStarterUnknown: GitHub's first comment of the thread is not the one yugao recorded
+	// as its start (deleted, say, so that a reply heads it now): not resolved.
+	ErrStarterUnknown = errors.New("スレッドの最初のコメントが、前に読んだときと違うか記録がないため、解決しません")
 )
 
 // ValidateReplyBody checks a reply's body: 1 to 65,000 bytes of valid UTF-8, not only
@@ -242,6 +274,72 @@ func WriteReply(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight b
 	if err := t.CheckReplyable(); err != nil {
 		return GHReply{}, err
 	}
+	return writeDraft(t, cur, by, body, inFlight, id, now)
+}
+
+// The drafts of the review of another person's pull request (openspec/changes/archive/2026-12-06-review-others
+// design-review.md 1 章): on a local line thread (sent as a line comment of the review, a
+// new GitHub thread), and on the conversation (sent as the review's body).
+const (
+	// MaxLineDrafts is the most line drafts not sent of one change.
+	MaxLineDrafts = 100
+	// MaxLineDraftsPerApproval is the most line comments one approval sends.
+	MaxLineDraftsPerApproval = 50
+)
+
+var (
+	// ErrTooManyLineDrafts is a line draft past MaxLineDrafts.
+	ErrTooManyLineDrafts = errors.New("GitHub に送る行の下書きは 1 つの変更に 100 までです")
+	// ErrNotDraftable is a thread no draft to GitHub may be written on.
+	ErrNotDraftable = errors.New("このスレッドには GitHub に送る下書きを書けません")
+)
+
+// IsLineDraftThread reports whether t is a local line thread of change c whose draft goes
+// to GitHub as a line comment of the review: on another person's pull request, with a
+// position.
+func (t Thread) IsLineDraftThread(c Change) bool {
+	return c.IsTheirs() && !t.IsGitHub() && t.Anchor != nil && t.ChangeID == c.ID
+}
+
+// CheckDraftable is nil when a draft to GitHub may be written on t, a thread of change c:
+// a GitHub thread that takes a reply (CheckReplyable; on another person's pull request the
+// conversation's draft is the review's body, and a review thread's a reply, design-review.md
+// 1 章・4 章); on another person's also a local line thread not resolved (resolved, its
+// draft was sent).
+func (t Thread) CheckDraftable(c Change) error {
+	if !c.IsTheirs() || t.IsGitHub() {
+		return t.CheckReplyable()
+	}
+	if !t.IsLineDraftThread(c) || t.State == ThreadResolved {
+		return ErrNotDraftable
+	}
+	return nil
+}
+
+// NewLineDraftThread is the local thread a line draft is written on (design-review.md 1 章):
+// no comment, on position a of the diff of change c's head (checked by the caller).
+func NewLineDraftThread(id string, c Change, a anchor.Anchor, by actor.Actor, now time.Time) Thread {
+	a.CommitOID = c.HeadOID
+	return Thread{ID: id, ChangeID: c.ID, State: ThreadOpen, Anchor: &a, BaseOID: c.BaseOID,
+		Current: &Position{Path: a.Path, StartLine: a.StartLine, Line: a.Line}, CreatedBy: by, CreatedAt: now, UpdatedAt: now}
+}
+
+// WriteDraft writes body as the draft to GitHub of thread t of change c (CheckDraftable),
+// as WriteReply does; a local line thread stays open (it has nothing to answer).
+func WriteDraft(t *Thread, c Change, cur *GHReply, by actor.Actor, body string, inFlight bool, id string, now time.Time) (GHReply, error) {
+	if err := t.CheckDraftable(c); err != nil {
+		return GHReply{}, err
+	}
+	if !t.IsGitHub() {
+		state := t.State
+		r, err := writeDraft(t, cur, by, body, inFlight, id, now)
+		t.State = state
+		return r, err
+	}
+	return writeDraft(t, cur, by, body, inFlight, id, now)
+}
+
+func writeDraft(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight bool, id string, now time.Time) (GHReply, error) {
 	if err := ValidateReplyBody(body); err != nil {
 		return GHReply{}, err
 	}
@@ -280,6 +378,20 @@ func (r *GHReply) SetPicked(t Thread, on, inFlight bool, now time.Time) error {
 	}
 	if on {
 		if err := t.CheckReplyable(); err != nil {
+			return err
+		}
+	}
+	r.Picked, r.UpdatedAt = on, now
+	return nil
+}
+
+// SetPickedDraft is SetPicked for the draft of thread t of change c (CheckDraftable).
+func (r *GHReply) SetPickedDraft(t Thread, c Change, on, inFlight bool, now time.Time) error {
+	if inFlight {
+		return ErrReplySending
+	}
+	if on {
+		if err := t.CheckDraftable(c); err != nil {
 			return err
 		}
 	}

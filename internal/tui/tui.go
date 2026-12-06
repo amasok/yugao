@@ -76,6 +76,9 @@ const (
 	scrResponse    // a GitHub thread's response screen (design.md 5.3)
 	scrSend        // the screen to send the replies (design.md 5.4)
 	scrMerge       // the screen to merge (design.md 5.5)
+	// scrReviewSend is the screen to send the review of another person's pull request
+	// (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
+	scrReviewSend
 )
 
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
@@ -115,15 +118,17 @@ type Model struct {
 	mdr *mdrender.Renderer
 	md  mdState
 
-	gh    ghState           // the pull requests (github.go)
-	resp  respState         // the response screen (response.go)
-	paste map[string]string // change id → the line to paste to the agent after a hand-off
+	gh     ghState           // the pull requests (github.go)
+	others *othersPick       // O's list of the others' pull requests (theirs.go)
+	resp   respState         // the response screen (response.go)
+	paste  map[string]string // change id → the line to paste to the agent after a hand-off
 
-	pub     *pubState   // the confirmation screen
-	snd     *sendState  // the screen to send the replies (respond.go)
-	mrg     *mergeState // the screen to merge (merge.go)
-	ff      *ffState    // the fast-forward's screen
-	sending bool        // the outbox is being sent
+	pub     *pubState        // the confirmation screen
+	snd     *sendState       // the screen to send the replies (respond.go)
+	rsnd    *reviewSendState // the screen to send the review of another person's pull request (review_send.go)
+	mrg     *mergeState      // the screen to merge (merge.go)
+	ff      *ffState         // the fast-forward's screen
+	sending bool             // the outbox is being sent
 	// inflight counts the writes running (track): going back to the cross-repo view waits
 	// for them.
 	inflight int
@@ -386,6 +391,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotCandidates(msg)
 	case startedMsg:
 		return m, m.gotStarted(msg)
+	case othersReadMsg:
+		return m, m.gotOthers(msg)
+	case theirsSettingsMsg:
+		return m, m.gotTheirsSettings(msg)
 	case rangeMsg:
 		return m, m.gotRange(msg)
 	case refreshedMsg:
@@ -479,6 +488,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case respApprovedMsg:
 		return m, m.gotRespApproved(msg)
+	case reviewPrepMsg:
+		return m, m.gotReviewPrep(msg)
+	case reviewApprovedMsg:
+		return m, m.gotReviewApproved(msg)
 	case respDiffMsg:
 		m.gotRespDiff(msg)
 		return m, nil
@@ -566,6 +579,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if m.gh.pick != nil {
 		return m.pickKey(s)
 	}
+	if m.others != nil {
+		return m.othersKey(s)
+	}
 	if m.cur() == scrList && m.list.filtering {
 		return m.list.filterKey(m, k)
 	}
@@ -609,6 +625,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.sendKey(s)
 	case scrMerge:
 		return m.mergeKey(s)
+	case scrReviewSend:
+		return m.reviewSendKey(s)
 	}
 	return nil
 }

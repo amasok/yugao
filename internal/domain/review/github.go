@@ -46,6 +46,38 @@ type GHThread struct {
 	// thread whose path was not one yugao uses (a control character, too long), the path as
 	// termsafe.Visible shows it. "" for a thread with a position and the conversation.
 	Path string
+	// FirstComment is the node id of the thread's first comment as the sync first read it
+	// ("" until read): kept as it is afterwards, so that a thread whose first comment was
+	// deleted on GitHub (and so starts now with a reply) is not taken for its replier's
+	// (StarterRecorded).
+	FirstComment string
+}
+
+// StarterRecorded reports whether firstID, the node id GitHub gives now as thread t's first
+// comment, is the one yugao knows as its start: the first comment the sync recorded for
+// it, or a line comment yugao itself sent to start a thread of the change (a reply posted
+// from one of its local threads). When it is neither — not recorded, or another — the
+// thread is not resolved: its first comment may have been deleted, so that a reply heads
+// it now. threads and replies are the change's.
+func StarterRecorded(t Thread, firstID string, threads []Thread, replies []GHReply) bool {
+	if firstID == "" || !t.IsGitHub() {
+		return false
+	}
+	if t.GH.FirstComment != "" {
+		return t.GH.FirstComment == firstID
+	}
+	local := map[string]bool{}
+	for _, x := range threads {
+		if x.ChangeID == t.ChangeID && !x.IsGitHub() {
+			local[x.ID] = true
+		}
+	}
+	for _, r := range replies {
+		if r.ChangeID == t.ChangeID && r.State == ReplyPosted && r.PostedNodeID == firstID && local[r.ThreadID] {
+			return true
+		}
+	}
+	return false
 }
 
 // BadPath reports whether a line thread has no position because GitHub's path or lines
@@ -143,9 +175,12 @@ type PRSnapshot struct {
 	Reviewers      []Reviewer
 	ViewerID       string
 	ViewerLogin    string
-	Complete       bool
-	ReadAt         time.Time // GitHub's clock when the reading began
-	SyncedAt       time.Time // this computer's clock when it was written
+	// Author is the pull request's author, kept for another person's pull request (nil
+	// for one's own).
+	Author   *PRAuthor
+	Complete bool
+	ReadAt   time.Time // GitHub's clock when the reading began
+	SyncedAt time.Time // this computer's clock when it was written
 }
 
 // The pull request's states.
@@ -168,6 +203,37 @@ type CheckItem struct {
 	State string `json:"state"`
 }
 
+// Running reports whether the check has not finished (it has not failed).
+func (c CheckItem) Running() bool {
+	switch c.State {
+	case "PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED":
+		return true
+	}
+	return false
+}
+
+// Failed are the names of the checks that failed (not those still running).
+func (c Checks) Failed() []string {
+	var out []string
+	for _, ci := range c.Items {
+		if !ci.Running() {
+			out = append(out, ci.Name)
+		}
+	}
+	return out
+}
+
+// Running are the names of the checks still running.
+func (c Checks) Running() []string {
+	var out []string
+	for _, ci := range c.Items {
+		if ci.Running() {
+			out = append(out, ci.Name)
+		}
+	}
+	return out
+}
+
 // Reviewer is one person who reviewed, or is asked to (Users only).
 type Reviewer struct {
 	ID          string    `json:"id"`
@@ -187,20 +253,36 @@ type PRLink struct {
 	NodeID      string
 	Head, Base  string
 	ChangeID    string
+	// Theirs: the change is another person's pull request (role theirs). Its link is
+	// signed over the second form of the message, which names the role
+	// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 1.3): a role written over in the
+	// store makes the link not check out.
+	Theirs bool
 }
 
 // LinkOf is the link c has with the repository m (the values the store has now).
 func LinkOf(c Change, m RepoMeta) PRLink {
 	return PRLink{Owner: m.Owner, Name: m.Name, Number: c.PRNumber, NodeID: c.PRNodeID, Head: c.HeadBranch,
-		Base: c.BaseBranch, ChangeID: c.ID}
+		Base: c.BaseBranch, ChangeID: c.ID, Theirs: c.Role == RoleTheirs}
 }
+
+// The forms of the link's message: v1 for one's own pull requests (as before), v2 for
+// another person's, with the role in it.
+const (
+	LinkV1 = "yugao-pr-link-v1"
+	LinkV2 = "yugao-pr-link-v2"
+)
 
 // Message is what the link's signature is made over. GitHub's names are compared without
 // case, so the owner and the name are lower-cased. The fields are separated by a NUL,
 // which none of them may hold.
 func (l PRLink) Message() []byte {
-	parts := []string{"yugao-pr-link-v1", strings.ToLower(l.Owner), strings.ToLower(l.Name), strconv.Itoa(l.Number),
+	parts := []string{LinkV1, strings.ToLower(l.Owner), strings.ToLower(l.Name), strconv.Itoa(l.Number),
 		l.NodeID, l.Head, l.Base, l.ChangeID}
+	if l.Theirs {
+		parts[0] = LinkV2
+		parts = append(parts, string(RoleTheirs))
+	}
 	return []byte(strings.Join(parts, "\x00"))
 }
 
@@ -249,22 +331,28 @@ var (
 	ErrNotPublished = errors.New("この変更はまだ PR を出していません")
 )
 
-// CheckSyncable is nil when c's pull request may be read: it is published (closed changes
-// are not read again: their pull request is done with).
+// CheckSyncable is nil when c's pull request may be read: it is published, or another
+// person's open one (closed changes are not read again: their pull request is done with).
 func (c *Change) CheckSyncable() error {
-	switch c.State {
-	case StatePublished:
+	switch {
+	case c.State == StatePublished && !c.IsTheirs(), c.State == StateOpen && c.IsTheirs():
 		return nil
-	case StateClosed:
+	case c.State == StateClosed:
 		return ErrChangeClosed
 	}
 	return ErrNotPublished
 }
 
+// Synced reports whether c is a change whose pull request the sync reads: a published
+// one of one's own, or another person's open one.
+func (c *Change) Synced() bool { return c.CheckSyncable() == nil }
+
 // CheckLinkable is nil when c may be linked to a pull request: open, or published without
 // a valid link (sigOK false).
 func (c *Change) CheckLinkable(sigOK bool) error {
 	switch {
+	case c.IsTheirs():
+		return ErrTheirs // linked when it was started, and never again
 	case c.State == StateOpen:
 		return nil
 	case c.State == StatePublished && !sigOK:
@@ -318,6 +406,20 @@ type PRRead struct {
 	RequestedTeams []RequestedTeam
 	// OwnerIsUser: the repository's owner is a user, not an organization (it has no teams).
 	OwnerIsUser bool
+	// Pending is the viewer's pending review (nil: none; memory only: the confirmation
+	// screen shows it, and the sync tells the replies stacked on it, openspec/changes/archive/2026-12-06-review-others
+	// design-pending.md 2・5 章). Its contents are not copied.
+	Pending *PendingReview
+	// Theirs is what another person's pull request is reviewed with (nil for one's own).
+	Theirs *TheirsRead
+}
+
+// PendingReview is the viewer's pending review as a reading saw it.
+type PendingReview struct {
+	NodeID    string
+	CommitOID string // "" when GitHub's was not of an oid's form
+	Comments  int    // how many comments it has
+	HasBody   bool   // its body is not empty (a review body is not put on it)
 }
 
 // GHThreadRead is one review thread as read.
@@ -334,8 +436,10 @@ type GHThreadRead struct {
 	CanResolve bool
 	// Starter is who wrote the thread's first comment on GitHub ("" when that comment was
 	// not kept: pending, or not of its form).
-	Starter  actor.Actor
-	Comments []GHCommentRead
+	Starter actor.Actor
+	// FirstCommentID is the node id of that first comment ("" when it was not kept).
+	FirstCommentID string
+	Comments       []GHCommentRead
 }
 
 // StartedBy reports whether viewer started the thread on GitHub (its first comment is
@@ -391,6 +495,26 @@ func (t *Thread) SyncState(resolved, newOthers bool, readAt, now time.Time) bool
 		return true
 	}
 	return false
+}
+
+// AwaitingOf is Awaiting for thread t of change c: on another person's pull request only a
+// review thread the viewer started counts (openspec/changes/archive/2026-12-06-review-others design-review.md
+// 4.1: someone answered the viewer's comment), never the conversation.
+func AwaitingOf(c Change, t Thread, comments []Comment, viewerLogin string) bool {
+	if c.IsTheirs() && (t.GH.Subject == SubjectConversation || !StartedBy(comments, viewerLogin)) {
+		return false
+	}
+	return Awaiting(t, comments, viewerLogin)
+}
+
+// NewPushSince reports whether a GitHub thread the viewer started on another person's pull
+// request was made on another commit than head, the change's head now (design-review.md
+// 4.1: the author pushed after it). A thread without the commit it was made on is not.
+func NewPushSince(t Thread, comments []Comment, viewerLogin, head string) bool {
+	if !t.IsGitHub() || t.Anchor == nil || t.Anchor.CommitOID == "" || head == "" || t.GH.Gone || t.State == ThreadResolved {
+		return false
+	}
+	return StartedBy(comments, viewerLogin) && !strings.EqualFold(t.Anchor.CommitOID, head)
 }
 
 // Awaiting reports whether a GitHub thread waits for an answer (2.4 の 9): not resolved,

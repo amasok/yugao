@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/anchor"
@@ -64,7 +66,11 @@ type Tx interface {
 
 	InsertChange(c review.Change) error
 	Change(id string) (review.Change, error)
-	LiveChangeByHead(branch string) (review.Change, bool, error)
+	LiveChangeByHead(branch string) (review.Change, bool, error) // one's own only
+	// Other people's pull requests (openspec/changes/archive/2026-12-06-review-others design-theirs.md 1 章).
+	LiveTheirs(number int) (review.Change, bool, error)
+	OpenTheirsCount() (int, error)
+	InsertTheirs(c review.Change) error // with its link's signature
 	Changes() ([]review.Change, error)
 	FindIDs(prefix, suffix string) ([]string, error)
 	UpdateChange(c review.Change) error                                 // not the title and description
@@ -128,7 +134,8 @@ type Tx interface {
 	PostedReplyNodes(changeID string) (map[string]bool, error)
 	ShowGitHubComments(threadID string, ids []string) error
 	Reply(id string) (review.GHReply, bool, error)
-	PostReply(id, threadID, body, nodeID, url string, now time.Time) (bool, error)
+	PostReply(id, threadID, body, nodeID, url string, onPending bool, now time.Time) (bool, error)
+	SetReplyPending(id string, s review.PendingState, now time.Time) error
 	AddPostedComment(c review.Comment) error
 
 	// The agent's proposals of reviewers (openspec/changes/archive/2026-12-05-request-reviewers design.md 6
@@ -176,6 +183,19 @@ type deps struct {
 type Review struct {
 	deps
 	verify LinkVerifier // checks the PR links' signatures (nil: a link is unverified when not signed)
+	// prRefs removes the refs of another person's pull request when its change is closed
+	// (nil: they stay until the sync's next look).
+	prRefs interface {
+		DropPRRefs(ctx context.Context, number int) error
+	}
+}
+
+// WithPRRefs makes closing another person's pull request remove its refs with g.
+func (r *Review) WithPRRefs(g interface {
+	DropPRRefs(ctx context.Context, number int) error
+}) *Review {
+	r.prRefs = g
+	return r
 }
 
 // WithLinkVerifier makes the use cases check the PR links' signatures with v (closing a
@@ -189,6 +209,15 @@ func (r *Review) WithLinkVerifier(v LinkVerifier) *Review {
 type Query struct {
 	deps
 	verify LinkVerifier // checks the PR links' signatures (nil: a link is unverified when not signed)
+	// sendMode is the settings' [review] send, shown to the agents as pr.send_mode
+	// (openspec/changes/archive/2026-12-06-review-others design-pending.md 1 章).
+	sendMode string
+}
+
+// WithSendMode makes get_review show how the user's approval sends the replies at first.
+func (q *Query) WithSendMode(mode string) *Query {
+	q.sendMode = sendModeOf(mode)
+	return q
 }
 
 // WithLinkVerifier makes the query check the PR links' signatures with v.
@@ -266,6 +295,27 @@ func resolveID(tx Tx, prefix, ref string, notFound error) (string, error) {
 // changeRef finds the change ref names, or the live change of the current branch when
 // ref is "". It reads git outside any transaction.
 func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
+	if n, ok := strings.CutPrefix(ref, "pr:"); ok {
+		// Another person's pull request by its number: its open change
+		// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3).
+		num, err := strconv.Atoi(n)
+		if err != nil || !review.ValidPRNumber(num) || n != strconv.Itoa(num) {
+			return "", inputErr("change", review.ErrBadPRNumber)
+		}
+		var id string
+		err = d.store.View(ctx, func(tx Tx) error {
+			c, ok, err := tx.LiveTheirs(num)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return inputErr("change", ErrChangeNotFound)
+			}
+			id = c.ID
+			return nil
+		})
+		return id, err
+	}
 	if ref != "" {
 		var id string
 		err := d.store.View(ctx, func(tx Tx) error {

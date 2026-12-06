@@ -21,7 +21,7 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [0100](adr/0100-local-first-approval-gate.md) | レビューはローカルで行い、GitHub への書き込みはユーザーの承認のあと送り出し (outbox) からだけ行う |
 | [0101](adr/0101-actor-by-entry-point.md) | 書き手は入り口が決め (TUI は user:tui、CLI は agent:cli、MCP は agent:mcp:<名前>)、承認・解決・送り出しはユーザー (TUI) だけができる |
 | [0102](adr/0102-one-fix-one-commit.md) | 1 指摘 1 コミットは、修正を積んで trailer (Yugao-Thread:) で結び、公開した履歴は書き換えない (force push しない) |
-| [0103](adr/0103-github-api.md) | GitHub には GraphQL だけで届き、差分は手元の git で作り、pending review は使わない |
+| [0103](adr/0103-github-api.md) | GitHub には GraphQL だけで届き、差分は手元の git で作り、pending review は送り方で選んだときだけ使う |
 | [0104](adr/0104-agent-interface.md) | エージェントとは番の受け渡しで往復し、MCP と CLI に同じ道具を同じ形で出す |
 | [0105](adr/0105-anchor-and-outdated.md) | コードの位置は GitHub の review comment と同じ形にし、head が変わったら行を写して outdated を決める |
 | [0106](adr/0106-local-store.md) | レビューのデータはリポジトリごとに、git の共通ディレクトリの下の SQLite に置く |

@@ -35,7 +35,6 @@ const (
 	MaxRepos      = 100
 	maxNameBytes  = 255
 	lockWait      = 5 * time.Second
-	staleLock     = 10 * time.Second
 	foldersHeader = "# yugao が横断の画面の a / x で書き換える。手で直してもよい (書き換えるとコメントは消える)。\n"
 )
 
@@ -400,28 +399,78 @@ func writeFile(dir, name string, b []byte) error {
 	return err
 }
 
-// lockFile takes the lock path (a file made with O_EXCL, not through a link), waiting up
-// to lockWait; a lock older than staleLock (its holder died) is taken over.
+// lockFile takes the lock path, waiting up to lockWait. The lock is the system's lock on
+// the open file (flock; LockFileEx on Windows), not the file's being there: the system
+// lets it go when its holder dies, so a lock left by a dead yugao is free with no
+// guessing from its age (a takeover by age let two waiters both remove the lock and both
+// hold it, and a write was lost: issue #39). The file is opened not through a link and
+// must be a regular one. A holder removes the file before it lets the lock go, so a
+// waiter that locks a file no longer at path (or no longer the one there) tries again.
+// What is at path is looked at with Lstat before it is opened (Windows opens through a
+// link): a link or any other not regular file is refused.
 func lockFile(path string) (func(), error) {
 	deadline := time.Now().Add(lockWait)
 	for {
-		fd, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|noFollow, 0o600)
-		if err == nil {
-			fd.Close()
-			return func() { os.Remove(path) }, nil
-		}
-		if !errors.Is(err, fs.ErrExist) {
-			return nil, err
-		}
-		if fi, err := os.Lstat(path); err == nil && fi.Mode().IsRegular() && time.Since(fi.ModTime()) > staleLock {
-			os.Remove(path)
-			continue
+		unlock, err := tryLockFile(path)
+		if unlock != nil || err != nil {
+			return unlock, err
 		}
 		if time.Now().After(deadline) {
 			return nil, errors.New("folders.toml を、ほかの yugao が書き換えています。しばらくしてからもう一度")
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// tryLockFile tries the lock once: nil and no error when another holds it, or the file at
+// path changed while it was being opened (lockFile waits and tries again).
+func tryLockFile(path string) (func(), error) {
+	notRegular := errors.New("folders.lock が普通のファイルではありません")
+	before, err := os.Lstat(path)
+	switch {
+	case err == nil && !before.Mode().IsRegular():
+		return nil, notRegular
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return nil, err
+	}
+	flag := os.O_RDWR | noFollow
+	if before == nil {
+		flag |= os.O_CREATE | os.O_EXCL
+	}
+	fd, err := os.OpenFile(path, flag, 0o600)
+	if err != nil {
+		if errors.Is(err, fs.ErrExist) || errors.Is(err, fs.ErrNotExist) {
+			return nil, nil // made or removed by another in between
+		}
+		return nil, err
+	}
+	fi, err := fd.Stat()
+	if err == nil && !fi.Mode().IsRegular() {
+		err = notRegular
+	}
+	if err != nil {
+		fd.Close()
+		return nil, err
+	}
+	if before != nil && !os.SameFile(before, fi) {
+		fd.Close() // put in place of what was looked at (through a link on Windows)
+		return nil, nil
+	}
+	locked, err := tryLock(fd)
+	if err != nil || !locked {
+		fd.Close()
+		return nil, err
+	}
+	if pi, err := os.Lstat(path); err != nil || !os.SameFile(fi, pi) {
+		fd.Close() // the holder before removed it: lock the one at path next time
+		return nil, nil
+	}
+	return func() {
+		if removeOnUnlock {
+			os.Remove(path)
+		}
+		fd.Close()
+	}, nil
 }
 
 // realPath is p without symbolic links, as far as it exists: the part not made yet is

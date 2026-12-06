@@ -648,10 +648,14 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 	if err != nil {
 		return err
 	}
-	return r.store.Update(ctx, func(tx Tx) error {
+	drop := 0 // the pull request whose refs to remove (another person's)
+	err = r.store.Update(ctx, func(tx Tx) error {
 		c, err := tx.Change(id)
 		if err != nil {
 			return err
+		}
+		if c.IsTheirs() {
+			drop = c.PRNumber
 		}
 		// Not while something approved may still reach GitHub (aggregates.md, the change's 5).
 		s, err := readOps(tx, id)
@@ -684,6 +688,19 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 		c.ClosedBy = string(by)
 		return tx.UpdateChange(c)
 	})
+	if err == nil && drop > 0 && r.prRefs != nil {
+		// refs/yugao/pr/<n>/ goes with the change (design-theirs.md 2.1), unless another
+		// open change of the pull request was started meanwhile.
+		var live bool
+		if r.store.View(ctx, func(tx Tx) error {
+			var err error
+			_, live, err = tx.LiveTheirs(drop)
+			return err
+		}) == nil && !live {
+			_ = r.prRefs.DropPRRefs(ctx, drop)
+		}
+	}
+	return err
 }
 
 var errNothingToDescribe = errors.New("題か説明のどちらかを指定してください")
@@ -751,6 +768,9 @@ func (r *Review) ProposeReviewers(ctx context.Context, by actor.Actor, changeRef
 		}
 		if c.State == review.StateClosed {
 			return review.ErrChangeClosed
+		}
+		if err := c.CheckOp(actor.OpProposeReviewers); err != nil {
+			return err
 		}
 		m, _, err := tx.RepoMeta()
 		if err != nil {

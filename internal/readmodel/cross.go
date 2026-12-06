@@ -36,6 +36,13 @@ type CrossRepo struct {
 	// Stale: reading it again failed for a while (busy, a time out), and this is the last
 	// reading that worked, of ReadAt.
 	Stale bool `json:"stale,omitempty"`
+	// Theirs are the open changes of other people's pull requests here: the pull
+	// request's number to the change's id (openspec/changes/archive/2026-12-06-review-others design-theirs.md
+	// 3.1: the row's ▸ レビュー中, and enter opens it).
+	Theirs map[int]string `json:"-"` // the TUI's only
+	// TheirsAwaiting are, by the pull request's number, how many threads of the viewer's
+	// someone answered there (design-review.md 4.1: 返事あり n).
+	TheirsAwaiting map[int]int `json:"-"`
 }
 
 // The marks of a row of the cross-repo view, in the order they are shown (8.1).

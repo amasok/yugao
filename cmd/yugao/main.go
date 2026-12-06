@@ -15,6 +15,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/cli"
+	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/spf13/cobra"
@@ -91,11 +92,22 @@ func openServices(ctx context.Context) (*cli.Services, error) {
 	if err != nil {
 		return nil, err
 	}
-	s, err := wire.Open(ctx, dir)
+	s, err := wire.Open(ctx, dir, sendModeSetting())
 	if err != nil {
 		return nil, err
 	}
 	return &cli.Services{Review: s.Review, Query: s.Query, Close: s.Close}, nil
+}
+
+// sendModeSetting is the settings' [review] send for get_review's pr.send_mode
+// (openspec/changes/archive/2026-12-06-review-others design-pending.md 1 章). The agents' entry points only
+// show it: settings that cannot be read are the default (submit), not an error.
+func sendModeSetting() wire.Option {
+	cfg, err := config.Load()
+	if err != nil {
+		return wire.WithSendMode("")
+	}
+	return wire.WithSendMode(cfg.Review.Send)
 }
 
 // openStatus is the status of the current directory: nothing is opened to write, made or

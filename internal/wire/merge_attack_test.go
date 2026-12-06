@@ -24,6 +24,7 @@ func (f *pubFixture) noMerge(t *testing.T) {
 
 // A merge row written or changed from elsewhere is not sent.
 func TestAttackMergeTamperedRows(t *testing.T) {
+	parallel(t)
 	zeros := strings.Repeat("0", 64)
 	for _, tc := range []struct {
 		name string
@@ -65,6 +66,7 @@ func TestAttackMergeTamperedRows(t *testing.T) {
 
 // A merge discarded, or done, is not brought back to pending by writing its state.
 func TestAttackMergeStateRewrite(t *testing.T) {
+	parallel(t)
 	t.Run("discarded by approving again", func(t *testing.T) {
 		f := mergeable(t)
 		f.approveMerge(t, "")
@@ -117,6 +119,7 @@ func TestAttackMergeStateRewrite(t *testing.T) {
 // A sandbox writing the store's copy of the pull request, or the change's link, does not
 // make a merge reach another pull request or be held back from the real one.
 func TestAttackMergeStoreCopies(t *testing.T) {
+	parallel(t)
 	t.Run("snapshot says merged", func(t *testing.T) {
 		f := mergeable(t)
 		f.approveMerge(t, "")
@@ -267,6 +270,7 @@ func TestAttackMergeStateReadFails(t *testing.T) {
 // The pull request was merged on GitHub: sync, then send (or send, then sync) closes the
 // change; a closed change gets no second merge and no new approval.
 func TestAttackMergeSyncSendOrder(t *testing.T) {
+	parallel(t)
 	t.Run("sync first", func(t *testing.T) {
 		f := mergeable(t)
 		pv := f.approveMerge(t, "")
@@ -352,6 +356,7 @@ func TestAttackMergeBlockedByPendingReply(t *testing.T) {
 
 // Strings GitHub sends do not carry control characters to the screen's values or messages.
 func TestAttackMergeControlCharacters(t *testing.T) {
+	parallel(t)
 	const esc = "\x1b]52;c;aGk=\x07\x1b[31m‮"
 	bad := func(s string) bool { return strings.ContainsAny(s, "\x1b\x07‮") }
 	t.Run("check names", func(t *testing.T) {

@@ -96,6 +96,7 @@ func TestMergeRoundTrip(t *testing.T) {
 
 // The screen opens only when everything is as it must be; else it says what is not.
 func TestMergeScreenConditions(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name string
 		edit func(*fakegithub.ReviewData)
@@ -114,6 +115,11 @@ func TestMergeScreenConditions(t *testing.T) {
 			r.MergeState, r.ChecksState = "UNSTABLE", "PENDING"
 			r.Checks = []fakegithub.Check{{Name: "lint", Conclusion: "FAILURE"}, {Name: "e2e", Status: "IN_PROGRESS"}}
 		}, warn: "必須でない check が失敗しています: lint"},
+		// GitHub says UNSTABLE while a check not required is still running (#37).
+		{name: "unstable, only running", edit: func(r *fakegithub.ReviewData) {
+			r.MergeState, r.ChecksState = "UNSTABLE", "PENDING"
+			r.Checks = []fakegithub.Check{{Name: "e2e", Status: "IN_PROGRESS"}}
+		}, warn: "必須でない check が実行中です: e2e"},
 		{name: "blocked", edit: func(r *fakegithub.ReviewData) { r.MergeState = "BLOCKED" }, want: "保護のルールで止まっています"},
 		{name: "behind", edit: func(r *fakegithub.ReviewData) { r.MergeState = "BEHIND" }, want: "base より遅れています"},
 		{name: "dirty", edit: func(r *fakegithub.ReviewData) { r.MergeState, r.Mergeable = "DIRTY", "CONFLICTING" }, want: "conflict があります"},
@@ -158,6 +164,7 @@ func TestMergeScreenConditions(t *testing.T) {
 // The local side of the conditions: the agent's turn, commits not pushed, an operation not
 // finished; and the method when squash is not allowed.
 func TestMergeScreenLocalConditions(t *testing.T) {
+	parallel(t)
 	t.Run("agent's turn", func(t *testing.T) {
 		f := handedOff(t)
 		f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.ReviewDecision, r.ChecksState = "APPROVED", "SUCCESS" })
@@ -303,6 +310,7 @@ func TestMergeAnswerLost(t *testing.T) {
 // Merged already (by yugao, or by someone else): done without a merge; at another head,
 // done with a warning.
 func TestMergeAlreadyMerged(t *testing.T) {
+	parallel(t)
 	t.Run("same head", func(t *testing.T) {
 		f := mergeable(t)
 		f.approveMerge(t, "")
@@ -338,6 +346,7 @@ func TestMergeAlreadyMerged(t *testing.T) {
 
 // GitHub refusing the merge (a protection rule): failed, with GitHub's words; closed: failed.
 func TestMergeRefused(t *testing.T) {
+	parallel(t)
 	t.Run("protection", func(t *testing.T) {
 		f := mergeable(t)
 		f.approveMerge(t, "")

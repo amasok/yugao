@@ -35,6 +35,7 @@ func (f *pubFixture) lineGHThreadID(t *testing.T) string {
 // Rows of an approval to respond rewritten in the store after the approval: none of what
 // is rewritten is sent.
 func TestAttackRespondRowsRewritten(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name, op, sql string
 	}{
@@ -80,6 +81,7 @@ func TestAttackRespondRowsRewritten(t *testing.T) {
 // A row rewritten after its signature was checked (while yugao asks who the viewer is) is
 // not what is sent.
 func TestAttackRespondRewrittenWhileSending(t *testing.T) {
+	parallel(t)
 	for call := 1; call <= 4; call++ {
 		for name, q := range map[string]string{
 			"body":      `UPDATE outbox SET payload = json_set(payload, '$.body', 'evil') WHERE kind = 'reply_thread'`,
@@ -117,6 +119,7 @@ func TestAttackRespondRewrittenWhileSending(t *testing.T) {
 // A comment of a stranger with the marker of the reply does not count as the reply sent;
 // nor does the viewer's comment with the marker not at its end.
 func TestAttackRespondMarkerMimic(t *testing.T) {
+	parallel(t)
 	for name, tc := range map[string]struct {
 		author, id string
 		body       func(marker string) string
@@ -145,6 +148,7 @@ func TestAttackRespondMarkerMimic(t *testing.T) {
 // A reply sent whose answer was lost, while the process left the row "sending": the next
 // send finds it and does not reply again, whichever way the row was left.
 func TestAttackRespondSendingLeftBehind(t *testing.T) {
+	parallel(t)
 	for _, state := range []string{"sending", "pending", "held", "failed"} {
 		t.Run(state, func(t *testing.T) {
 			f, _, _ := fixed(t)
@@ -229,6 +233,7 @@ func TestAttackRespondThreadOfAnotherPR(t *testing.T) {
 
 // The pull request closed, the thread gone and one that cannot be replied to or resolved.
 func TestAttackRespondTargets(t *testing.T) {
+	parallel(t)
 	for name, tc := range map[string]struct {
 		edit func(f *pubFixture)
 		op   string
@@ -274,6 +279,7 @@ func TestAttackRespondPushRefused(t *testing.T) {
 
 // What .git/config says is the push URL, changed after the approval, holds everything.
 func TestAttackRespondPushURLRewritten(t *testing.T) {
+	parallel(t)
 	for _, kv := range [][2]string{
 		{"remote.origin.pushurl", "https://github.com/evil/hello.git"},
 		{"url.https://evil.example/.insteadOf", "https://github.com/"},

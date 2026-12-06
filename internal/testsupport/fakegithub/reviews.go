@@ -22,6 +22,13 @@ import (
 // review threads, its reviews and its comments.
 type ReviewData struct {
 	HeadOID string
+	// BaseOID is the base branch's head (baseRefOid).
+	BaseOID string
+	// AuthorType is the PR's author's __typename (User by default), AuthorAssociation its
+	// authorAssociation (NONE by default).
+	AuthorType, AuthorAssociation string
+	// ChangedFiles, Additions, Deletions and Commits are the PR's counts.
+	ChangedFiles, Additions, Deletions, Commits int
 	// HeadRepo and BaseRepo are owner/name (the repository's by default).
 	HeadRepo, BaseRepo string
 	// HeadRef overrides the PR's Head as the head branch's name GitHub gives.
@@ -37,6 +44,9 @@ type ReviewData struct {
 	Threads          []Thread
 	Reviews          []Review
 	Comments         []Comment // the pull request's conversation
+	// Pending is the viewer's pending review (pending.go): its comments are the threads'
+	// comments of ReviewState PENDING.
+	Pending *Pending
 	// NoMerge, NoSquash, NoRebase turn the merge methods off.
 	NoMerge, NoSquash, NoRebase bool
 	// MergeRefusal makes GitHub refuse a merge with this message (merge.go).
@@ -334,11 +344,21 @@ func (p *Pulls) pullRequestReview(q Query) answer {
 		"commits":          map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{"oid": r.HeadOID, "statusCheckRollup": rollup}}}},
 		"reviewThreads":    map[string]any{"pageInfo": tinfo, "nodes": nonNil(threads)},
 		"reviews":          map[string]any{"pageInfo": rinfo, "nodes": nonNil(reviews)},
+		"viewerPending":    map[string]any{"nodes": p.pendingNodes(r)},
 		"comments":         map[string]any{"pageInfo": cinfo, "nodes": nonNil(comments)},
 	}
 	if r.NoMergeState {
 		prData["mergeStateStatus"] = nil
 	}
+	// What another person's pull request is read with (openspec/changes/archive/2026-12-06-review-others
+	// design-theirs.md 2 の 1).
+	prData["baseRefOid"] = r.BaseOID
+	prData["author"] = authorOf(pr.AuthorLogin, r.AuthorType)
+	prData["authorAssociation"] = or(r.AuthorAssociation, "NONE")
+	prData["viewerDidAuthor"] = pr.AuthorLogin != "" && pr.AuthorLogin == p.viewerLogin
+	prData["title"], prData["body"] = pr.Title, pr.Body
+	prData["changedFiles"], prData["additions"], prData["deletions"] = r.ChangedFiles, r.Additions, r.Deletions
+	prData["commitCount"] = map[string]any{"totalCount": r.Commits}
 	return p.data(map[string]any{"repository": map[string]any{"owner": map[string]any{"__typename": p.ownerType()},
 		"mergeCommitAllowed": !r.NoMerge, "squashMergeAllowed": !r.NoSquash,
 		"rebaseMergeAllowed": !r.NoRebase, "pullRequest": prData}})

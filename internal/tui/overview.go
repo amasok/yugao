@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -67,6 +68,18 @@ func (m *Model) overviewKeys() string {
 	}
 	if ov == nil || ov.State != "open" {
 		return "d 差分  t スレッド一覧  m 整形 / 生  j/k スクロール  q 戻る"
+	}
+	if isTheirs(ov.BoardItem) {
+		s := "d 差分  t スレッド一覧  C 全体のコメント"
+		if ov.Turn == "agent" {
+			s += "  T 取り戻す"
+		} else {
+			s += "  s エージェントに渡す"
+		}
+		if m.opt.Sync != nil {
+			s += "  g 取り込む  F 新しい push を取ってくる"
+		}
+		return s + "  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
 	}
 	link := ""
 	if m.opt.Sync != nil {
@@ -169,6 +182,9 @@ func (m *Model) overviewLines(w int) []string {
 		body = append(body, m.ghLines(w)...)
 	}
 	raw := m.rawMD(scrOverview)
+	if isTheirs(ov.BoardItem) {
+		body = append(body, m.theirsLines(w)...)
+	}
 	if ov.Body != "" {
 		lines := m.mdLines(ov.Body, "   ", w, raw)
 		if len(lines) > 6 {
@@ -336,6 +352,44 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	ov := m.ov
 	if ov == nil {
 		return nil
+	}
+	if isTheirs(ov.BoardItem) {
+		// Another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md):
+		// F fetches its new push, g syncs it; what is one's own PR's is not offered.
+		switch s {
+		case "F":
+			if ov.State != "open" {
+				m.setStatus("この変更は開いていません")
+				return nil
+			}
+			return m.fetchTheirs(ov.ID)
+		case "g":
+			return m.syncChange(ov.ID, true)
+		case "S":
+			// The review to send (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
+			switch {
+			case m.opt.Publish == nil:
+				return nil
+			case ov.State != "open":
+				m.setStatus("この変更は開いていません")
+				return nil
+			case ov.Turn == "agent":
+				m.setErr(app.ErrAgentTurnRespond)
+				return nil
+			case m.unfinishedOutbox() && !m.stuck():
+				m.setStatus("送っている途中です。終わってから開いてください")
+				return nil
+			}
+			return m.prepareReview(m.stuck(), "")
+		case "r", "x", "o":
+			if cmd, ok := m.publishOverviewKey(s); ok {
+				return cmd
+			}
+			return nil
+		case "P", "L", "M":
+			m.setStatus("ほかの人の PR では使えません")
+			return nil
+		}
 	}
 	if cmd, ok := m.publishOverviewKey(s); ok {
 		return cmd
