@@ -29,7 +29,7 @@ gh auth status
 
 ## 3. Try it in a repository in a temporary folder
 
-First go once round in a repository you can throw away. yugao's data (the store) is created only in that repository's `.git/yugao/yugao.db`, so deleting the folder leaves nothing behind.
+First do one full round in a repository you can throw away. yugao's data (the store) is created only in that repository's `.git/yugao/yugao.db`, so deleting the folder leaves nothing behind.
 
 ```sh
 cd "$(mktemp -d)"

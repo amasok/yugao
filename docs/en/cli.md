@@ -59,7 +59,7 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 
 `yugao status [--json]` prints the state of changes and of sending. It writes nothing (it does not create or migrate stores, does not ask GitHub, and has no author). It is meant to be read from outside screens such as dashboards. Approvals are done by opening the TUI (`yugao`).
 
-- Inside a repository, that repository (`mode: "repo"`). In a folder that is not a repository, the repositories registered on the cross-repository screen (`mode: "folder"`). The same branch as the TUI.
+- Inside a repository, that repository (`mode: "repo"`). In a folder that is not a repository, the repositories registered on the cross-repository screen (`mode: "folder"`). It decides this the same way as the TUI.
 - The exit code is 0 when it could print (a repository it cannot read is reported in its `status`). It is 1 only when git fails.
 - The CLI only reads files the calling process can already read (`$XDG_CONFIG_HOME/yugao/folders.toml` and each repository's `.git/yugao/yugao.db`). Hiding other repositories from agents is the sandbox's job. MCP's `get_status` returns only the server's repository.
 
