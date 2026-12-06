@@ -23,10 +23,10 @@
 
 ## 3. TUI と文書
 
-- [ ] 3.1 つなぐ: `internal/tui` の `Options` に `Asker agentask.Asker`・`AskerErr error`・`AskerName string` (見出しに出すコマンドの名前)。`cmd/yugao` で `wire.Asker` から渡す
-- [ ] 3.2 キー: `internal/tui/overview.go` の `overviewKey`、`diff.go` の `diffKey`、`thread.go` の `threadKey`、`response.go` の対応の画面のキーに `A`。各画面の下のキーの案内と `?` の一覧 (`tui.go`) に `A 相談 (<コマンドの名前>)`
-- [ ] 3.3 入力欄: `internal/tui/input.go` の `inputKind` に `inAsk`、`inputState.ask` (材料 `app.AskTarget`)、`save` で `inAsk` のときは保存せず `startAsk`、案内の行を「ctrl+s 送る」に
-- [ ] 3.4 新しい `internal/tui/agentask.go` (写し元は asagao の `internal/tui/ask.go`): `askState` (材料・質問・`context` の止め方・始めた時刻・答え・失敗)、`startAsk` (`AskText` → `Asker.Ask` を `tea.Cmd` で)、`askDoneMsg`、画面 `scrAsk` の待つ・答えの描画 (`mdrender`) とキー (`j`/`k`・`d`・`a`・`esc`)、質問ごとの `seq` と前の `Ask` が戻るまで新しい質問を断る `askRuns`、`internal/tui/tui.go` の `Run` で `Program.Run` が戻ったあとに残りを止めて最大 5 秒待つ。差分の `A` 用の `askTarget` (`lineTarget` から選び方を共通の関数に分け、質問用の断る文。修正コミットの差分では見ているスレッド)。`m.ask` (y/N の確かめ) と名前がぶつからないようにする
-- [ ] 3.5 下書き: `d` で、GitHub のスレッドは `inGHReply`、ローカルは `inReply` の入力欄を `initial` = 答え (上限で切る) で開く。`ReplyDraft` があれば `m.ask` で確かめる。保存したら `scrAsk` を閉じる (design.md 6 章)
-- [ ] 3.6 文書: docs/agents.md (設定の例、ホストの例の引数の意味と限界、sbx の `-i`・`--no-input`、子が残りうる限界、共有フォルダと受け手のスクリプト、付け替えの約束、持ち主の前提)、docs/tui.md (`A`・答えの画面・`d`、`d` で保存した返信は書き手が利用者になること)、docs/cli.md (`review ask`、見えるものだけ、リポジトリの外で道具なしの例)、docs/mcp.md (`ask_review` と、答えるエージェントが道具を持つこと)
-- [ ] 3.7 テスト (design-entry.md 10 章の段 3)
+- [x] 3.1 つなぐ: `internal/tui` の `Options` に `Asker agentask.Asker`・`AskerErr error`・`AskerName string` (見出しに出すコマンドの名前)。`cmd/yugao` で `wire.Asker` から渡す
+- [x] 3.2 キー: `internal/tui/overview.go` の `overviewKey`、`diff.go` の `diffKey`、`thread.go` の `threadKey`、`response.go` の対応の画面のキーに `A`。各画面の下のキーの案内と `?` の一覧 (`tui.go`) に `A 相談 (<コマンドの名前>)`
+- [x] 3.3 入力欄: `internal/tui/input.go` の `inputKind` に `inAsk`、`inputState.ask` (材料 `app.AskTarget`)、`save` で `inAsk` のときは保存せず `startAsk`、案内の行を「ctrl+s 送る」に
+- [x] 3.4 新しい `internal/tui/agentask.go` (写し元は asagao の `internal/tui/ask.go`): `askState` (材料・質問・`context` の止め方・始めた時刻・答え・失敗)、`startAsk` (`AskText` → `Asker.Ask` を `tea.Cmd` で)、`askDoneMsg`、画面 `scrAsk` の待つ・答えの描画 (`mdrender`) とキー (`j`/`k`・`d`・`a`・`esc`)、質問ごとの `seq` と前の `Ask` が戻るまで新しい質問を断る `askRuns`、`internal/tui/tui.go` の `Run` で `Program.Run` が戻ったあとに残りを止めて最大 5 秒待つ。差分の `A` 用の `askTarget` (`lineTarget` から選び方を共通の関数に分け、質問用の断る文。修正コミットの差分では見ているスレッド)。`m.ask` (y/N の確かめ) と名前がぶつからないようにする
+- [x] 3.5 下書き: `d` で、GitHub のスレッドは `inGHReply`、ローカルは `inReply` の入力欄を `initial` = 答え (上限で切る) で開く。`ReplyDraft` があれば `m.ask` で確かめる。保存したら `scrAsk` を閉じる (design.md 6 章)
+- [x] 3.6 文書: docs/agents.md (設定の例、ホストの例の引数の意味と限界、sbx の `-i`・`--no-input`、子が残りうる限界、共有フォルダと受け手のスクリプト、付け替えの約束、持ち主の前提)、docs/tui.md (`A`・答えの画面・`d`、`d` で保存した返信は書き手が利用者になること)、docs/cli.md (`review ask`、見えるものだけ、リポジトリの外で道具なしの例)、docs/mcp.md (`ask_review` と、答えるエージェントが道具を持つこと)
+- [x] 3.7 テスト (design-entry.md 10 章の段 3)
