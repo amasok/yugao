@@ -14,7 +14,7 @@ import (
 )
 
 // ErrDiffTooLarge is why a diff of more than 16 MiB or 200,000 lines is not read.
-var ErrDiffTooLarge = errors.New("差分が大きすぎるので読みません (16 MiB・20 万行まで)。git diff で見てください")
+var ErrDiffTooLarge = anchor.ErrDiffTooLarge
 
 // Diff is the diff of base..head, parsed. git runs no external diff and no text
 // conversion whatever the repository's settings say, and the output's form is fixed on the

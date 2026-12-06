@@ -220,12 +220,21 @@ func (d *deps) remap(ctx context.Context, ths []review.Thread, base, head string
 		if th.Anchor == nil || th.Outdated || th.IsGitHub() {
 			continue
 		}
-		// The change's diff, read only when there is a line thread to move.
+		// The change's diff, read only when there is a line thread to move. A diff too
+		// large to read (#53) cannot place the line, which is then outdated: refusing would
+		// stop the change from moving on for good, as the diff only grows.
 		current, err := diff(base, head)
+		if errors.Is(err, anchor.ErrDiffTooLarge) {
+			out[th.ID] = placement{outdated: true}
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
 		m, ok, err := follow(th, base, head, diff, exists)
+		if errors.Is(err, anchor.ErrDiffTooLarge) {
+			ok, err = false, nil
+		}
 		if err != nil {
 			return nil, err
 		}
