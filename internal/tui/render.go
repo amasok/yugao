@@ -394,7 +394,7 @@ func scrollTo(off, cur, room, n int) int {
 
 func (m *Model) render() string {
 	if m.help {
-		return m.frame("yugao ─ キー", helpLines(m.cur()), "何かキーを押すと戻る")
+		return m.frame("yugao ─ キー", helpLines(m.cur(), m.askKey()), "何かキーを押すと戻る")
 	}
 	if m.input != nil {
 		return m.renderInput()
@@ -430,12 +430,14 @@ func (m *Model) render() string {
 		return m.renderMerge()
 	case scrReviewSend:
 		return m.renderReviewSend()
+	case scrAsk:
+		return m.renderAsk()
 	}
 	return m.renderList()
 }
 
-// helpLines are the keys of a screen (design.md 3.8).
-func helpLines(s screen) []string {
+// helpLines are the keys of a screen (design.md 3.8); ask is A's ("A 相談 (claude)").
+func helpLines(s screen, ask string) []string {
 	common := []string{" どこでも   ? ヘルプ  q 戻る (一覧では終わる)  ctrl+r 読み直す  ctrl+c 終わる", ""}
 	var lines []string
 	switch s {
@@ -487,7 +489,13 @@ func helpLines(s screen) []string {
 			"            c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る",
 			"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
 		}
+	case scrAsk:
+		lines = []string{" 相談の答え j/k 動く  d 返信の下書きにする (スレッドについて聞いたとき)  a もう一度聞く  esc 閉じる (待っているあいだは esc でやめる)"}
 	}
-	lines = append(lines, " 入力欄     ctrl+s 保存  ctrl+e $EDITOR  ctrl+p 整形の確認 / 入力に戻る  esc やめる")
+	switch s {
+	case scrOverview, scrDiff, scrThread, scrResponse:
+		lines = append(lines, " 相談       "+ask+": 変更全体 (概要)・差分の行や V の範囲・スレッドについてエージェントに聞く (答えは画面に出すだけ)")
+	}
+	lines = append(lines, " 入力欄     ctrl+s 保存 (相談では送る)  ctrl+e $EDITOR  ctrl+p 整形の確認 / 入力に戻る  esc やめる")
 	return append(common, lines...)
 }

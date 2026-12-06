@@ -27,6 +27,9 @@ const (
 	// on lines of the diff (W, openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): sent only
 	// once the user approves the review.
 	inLineDraft
+	// inAsk is a question to the agent of [agent] (A, openspec/changes/ask-agent design.md
+	// 6 章): ctrl+s asks it (agentask.go), nothing is saved.
+	inAsk
 )
 
 // inputState is the comment being written: a textarea on the lower half of the screen
@@ -38,8 +41,12 @@ type inputState struct {
 	comment string // inEdit: the draft
 	thread  string // inReply: the thread
 	target  app.CommentInput
-	change  string // inDescription: the change
-	header  string // where it is written ("" for a comment)
+	change  string        // inDescription: the change
+	header  string        // where it is written ("" for a comment)
+	ask     app.AskTarget // inAsk: what is asked about (title says it)
+	// fromAsk is the question whose answer the reply was opened with (d on scrAsk; 0: none):
+	// once saved, the answer's screen closes.
+	fromAsk int
 	ta      textarea.Model
 	asking  bool // "書きかけを捨てますか" is shown
 	quit    bool // asking before quitting the TUI
@@ -167,6 +174,9 @@ func (m *Model) openLineDraft() tea.Cmd {
 }
 
 func (m *Model) inputKeys() string {
+	if m.input != nil && m.input.kind == inAsk {
+		return "ctrl+s 送る  esc やめる   (コマンド: " + m.askerName() + ")"
+	}
 	if m.input != nil && m.input.preview {
 		return "ctrl+p 入力に戻る  ctrl+s 下書きとして保存  esc やめる"
 	}
@@ -306,6 +316,13 @@ func (m *Model) save() tea.Cmd {
 	if in.kind == inDescription {
 		return m.saveDescription(body)
 	}
+	if in.kind == inAsk {
+		cmd, ok := m.startAsk(in.ask, in.title, body)
+		if ok {
+			m.input = nil
+		}
+		return cmd
+	}
 	validate := review.ValidateCommentBody
 	if in.kind == inGHReply || in.kind == inLineDraft {
 		validate = review.ValidateReplyBody
@@ -316,7 +333,7 @@ func (m *Model) save() tea.Cmd {
 	}
 	in.saving = true
 	rv := m.opt.Review
-	kind, target, thread, comment := in.kind, in.target, in.thread, in.comment
+	kind, target, thread, comment, fromAsk := in.kind, in.target, in.thread, in.comment, in.fromAsk
 	target.Body = body
 	return func() tea.Msg {
 		ctx := m.ctx
@@ -350,6 +367,10 @@ func (m *Model) save() tea.Cmd {
 				}
 				return nil
 			}
+		}
+		if fromAsk != 0 {
+			// Opened with an agent's answer (d): its screen closes, the thread shows.
+			done.then = func(m *Model) tea.Cmd { return m.askDrafted(fromAsk, thread) }
 		}
 		return done
 	}

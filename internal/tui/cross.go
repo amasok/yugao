@@ -143,6 +143,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 func (c *CrossModel) Close() {
 	if c.inner != nil {
 		c.innerCancel()
+		c.inner.stopAsks(askStopWait) // (before its store is closed)
 		if c.innerClose != nil {
 			c.innerClose()
 		}
@@ -542,6 +543,7 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 // leave closes the repository's screen and goes back to the view, read again.
 func (c *CrossModel) leave() tea.Cmd {
 	c.innerCancel()
+	c.inner.stopAsks(askStopWait) // (before its store is closed)
 	if c.innerClose != nil {
 		if err := c.innerClose(); err != nil {
 			c.setErr(err)
