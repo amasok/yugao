@@ -33,7 +33,9 @@ func TestString(t *testing.T) {
 		{"ok\U000e0001\U000e0069\U000e0067\U000e006e\U000e007f", "ok"},
 		{"\U000e0000x\U000e007f", "x"},
 		// Kept: the zero width joiner (family emoji), the marks next to the ranges.
-		{"  ⁥⁪", "  ⁥⁪"},
+		{"  ⁥", "  ⁥"},
+		// U+206A–U+206F are format characters (Cf): dropped.
+		{"a⁪b⁯c", "abc"},
 		// Dropped: RLM (and the other invisible marks, TestStringAttackHidden).
 		{"a‏b", "ab"},
 		{"👨‍👩‍👧", "👨‍👩‍👧"},

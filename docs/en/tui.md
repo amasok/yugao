@@ -98,6 +98,7 @@ Fetch a PR someone else opened and review it locally (the design is in `openspec
 - `R` on the diff screen switches the range between "whole" (`全体`: merge-base to head) and "since last time" (`前回から`: from the head when you last handed it to the agent to the current head). Before you have handed it over, "since last time" is not available. If the previous head is not in the current head's history (the history was rewritten), it shows the whole diff and says so.
 - In the "since last time" range, threads are shown at their current positions; threads on lines outside the range and threads on the deleted side (LEFT) are not shown (switch to whole to see them). Comments can be added only to lines on the head side (RIGHT) that are also in the diff of the whole change.
 - Outdated threads are gathered under "outdated threads" at the top of the file, and every screen shows `outdated` before their state.
+- A diff is read up to 16 MiB and 200,000 lines. Beyond that, the diff screen, the CLI and MCP refuse it with 「差分が大きすぎるので読みません (16 MiB・20 万行まで)。git diff で見てください」 ("the diff is too large to read (up to 16 MiB and 200,000 lines); view it with git diff"). If the diff passes the limit when `ctrl+r` re-places threads, line threads become outdated and it moves on.
 - Fix commits are shown under the thread, on the thread screen, and in the overview's commit list (`→ th_…`). `F` on a thread (or on the thread screen) shows one diff that combines that thread's fix commits (from the parent of the first fix commit to the last fix commit; if other commits are in between, a note says their changes are included), and `esc` returns to the previous range and place. Comments cannot be added to a fix-commit diff. The preview (`p`) is available only when the range is whole.
 
 ## Markdown rendering
@@ -105,7 +106,7 @@ Fetch a PR someone else opened and review it locally (the design is in `openspec
 Thread comments, change descriptions and the agent's summaries are shown as rendered Markdown. `m` switches to raw Markdown (remembered per screen). Input boxes take raw Markdown; `ctrl+p` shows how it will look rendered.
 
 - Links are not turned into terminal hyperlinks; the URL is always shown, as `text ⟨URL⟩`. Images are not fetched and are shown as `[画像: alt] ⟨URL⟩` (`画像` = image); HTML is shown as text.
-- Rendering happens in the background. Until it finishes, the raw text is shown. Bodies over 65,536 bytes, nested more than 20 levels, or taking more than 2 seconds to render are shown as raw text.
+- Rendering happens in the background. Until it finishes, the raw text is shown. Bodies over 65,536 bytes, nested more than 20 levels, with a table of more than 64 columns or 10,000 cells, with too much to render (estimated as the wrapped lines of paragraphs, list items and other blocks × their nesting depth × the screen width), with more than 3,000 link openings `](`, or taking more than 2 seconds to render are shown as raw text.
 - The style is set with `ui.theme` in the settings (`$XDG_CONFIG_HOME/yugao/config.toml`). `auto` (the default) follows the terminal's background; `dark` and `light` fix it. Environment variables and style files in the repository are not read.
 
 ## Markdown file preview

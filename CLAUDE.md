@@ -22,7 +22,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/wire` | gitrepo・store・ghsync・approvalkey・時計からユースケースを組み立てる |
 | `internal/store` | ローカルの SQLite。置き場所はリポジトリごとの `<git の共通ディレクトリ>/yugao/yugao.db` で、開く前に種類・持ち主・権限を確かめる (`location.go`、ADR 0106)。マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`)。移行の前に `backups/` へ写しを作る。送り出しのロック (`send.lock`) |
 | `internal/github` | GitHub の GraphQL クライアントの土台。トークンは api.github.com だけに送り、リダイレクトに従わない。`gh auth token` を借りる (`gh.go`)。入り口は import しない |
-| `internal/gitrepo` | git のコマンドを動かす (共通ディレクトリを `--git-dir` で、`GIT_DIR` などの環境変数を外して、30 秒と出力の上限つき)。差分の解析・ブランチと oid・merge-base・コミットの trailer (`Log`)。早送りとほかの人の PR の取り込み (`FetchPR`、`pullfetch.go`) は、リポジトリの外の一時の bare リポジトリでフックと中の設定を使わずに fetch し、pack だけを手元に移す (ADR 0110)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
+| `internal/gitrepo` | git のコマンドを動かす (共通ディレクトリを `--git-dir` で、`GIT_DIR` などの環境変数を外して、30 秒と出力の上限つき)。読むための git は `GIT_NO_LAZY_FETCH=1` と `GIT_ALLOW_PROTOCOL=none` で動かし、部分クローンの欠けたオブジェクトを取りにいかない (#49。要るときは `ErrNotFetched`)。差分の解析・ブランチと oid・merge-base・コミットの trailer (`Log`)。早送りとほかの人の PR の取り込み (`FetchPR`、`pullfetch.go`) は、リポジトリの外の一時の bare リポジトリでフックと中の設定を使わずに fetch し、pack だけを手元に移す (ADR 0110)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
 | `internal/browser` | URL (https だけ) をブラウザで開く |
 | `internal/agentask` | `[agent]` のエージェントに質問を渡して答えを受ける (#35、`openspec/changes/archive/2026-12-06-ask-agent/`)。設定のコマンドをシェルなしで、空の一時フォルダ・新しいセッション・トークンを外した環境で動かし、まとめた文章は標準入力にだけ渡す。答えは 64 KiB まで、termsafe を通す (unix だけ)。`exchange_dir` のときは共有フォルダに `ask-<id>.question.md` を書き、`ask-<id>.answer.md` を待つ (`folder.go`、`privfile` を通す)。入り口では TUI だけが `Asker` を持つ |
 | `internal/privfile` | 共有フォルダ (`[agent] exchange_dir`) の検査 (`OpenDirAs`: `/`・ホーム・yugao のフォルダ・`.` で始まるフォルダ・`~/Library`・`.git` のあるフォルダ・ほかの人が書けるフォルダを断る) と、その中だけの読み書き (`os.Root`、0600、付け替え、シンボリックリンクと FIFO を読まない)。asagao から写した |
@@ -77,6 +77,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
 - **エージェントの署名**: `git log`・PR・Issue (コメント含む) で書き込み元が分かるよう、Claude Code は system-reminder 指定の `Co-Authored-By` (`LAND_TRAILERS` 含む) と `🤖 Generated with [Claude Code](https://claude.com/claude-code)` を必ず付ける (Gemini 側は `Co-Authored-By: Gemini (Antigravity) <noreply@google.com>` と `🤖 Generated with Gemini (Antigravity)` を使う)。セッション URL は載せない。
   - PR の本文と Issue (コメント含む) は日本語で書く。コミットのメッセージと PR のタイトルは英語でよい。
 - 個人の情報 (名前・メールアドレス) をファイル・Issue・PR に書かない。
+- 使う人向けの文書は、日本語版 (README.ja.md・docs/*.md) が原本で、英語版 (README.md・docs/en/) はその翻訳。日本語版を変えたら、同じブランチで英語版も直す。設計の文書 (docs/requirements.md・docs/design/・openspec/) は日本語だけ。
 
 ## チームで作業するとき
 

@@ -601,7 +601,7 @@ func (m *Model) publishKey(s string) tea.Cmd {
 func (m *Model) approve() tea.Cmd {
 	ps := m.pub
 	pv := ps.pv
-	in := app.ApproveInput{Change: pv.ChangeID, PushURL: pv.PushURL, BaseOID: pv.BaseOID, HeadOID: pv.HeadOID,
+	in := app.ApproveInput{Change: pv.ChangeID, Repo: pv.Repo, Head: pv.Head, Base: pv.Base, PushURL: pv.PushURL, BaseOID: pv.BaseOID, HeadOID: pv.HeadOID,
 		Title: pv.Title, Body: pv.Body, Draft: ps.draft, ViewerID: pv.ViewerID, Viewer: pv.Viewer, RepoID: pv.RepoID,
 		PushRuns: pv.PushRunsOf, TaskLink: ps.taskLink(), Again: pv.Reapprove, Reviewers: slices.Clone(pv.Reviewers)}
 	ps.busy = true

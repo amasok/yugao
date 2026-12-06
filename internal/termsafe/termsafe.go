@@ -7,20 +7,25 @@
 // invalid UTF-8 with U+FFFD. Dropping ESC and the C1 introducers is enough: what is left of an
 // escape sequence is plain, visible text.
 //
-// It also drops the characters that change the direction of text (the bidi embeddings and
-// overrides U+202A–U+202E, the isolates U+2066–U+2069, the marks LRM, RLM and ALM), which
-// can show a name or a date backwards, and invisible characters that can carry text: the
-// tag characters (U+E0000–U+E007F), the variation selectors (U+FE00–U+FE0F,
-// U+E0100–U+E01EF), the zero width space (U+200B), the word joiner and invisible operators
-// (U+2060–U+2064) and the BOM (U+FEFF). Text hidden in them would reach an agent through
-// MCP without anyone seeing it on the screen. The zero width joiner (U+200D) stays, and so
-// does one U+FE0E or U+FE0F right after a visible character: emoji need them.
+// It also drops the format characters (Unicode's general category Cf), among them the
+// characters that change the direction of text (the bidi embeddings and overrides
+// U+202A–U+202E, the isolates U+2066–U+2069, the marks LRM, RLM and ALM), which can show a
+// name or a date backwards, and invisible characters that can carry text: the zero width
+// space (U+200B), the soft hyphen (U+00AD), the word joiner and invisible operators
+// (U+2060–U+2064), the BOM (U+FEFF) and the tag characters (U+E0000–U+E007F). It drops as
+// well the other invisible characters that are not Cf: the variation selectors
+// (U+FE00–U+FE0F, U+E0100–U+E01EF, U+180B–U+180D, U+180F) and the Hangul fillers (U+115F,
+// U+1160, U+3164, U+FFA0). Text hidden in them would reach an agent through MCP without
+// anyone seeing it on the screen. The zero width joiner and non-joiner (U+200D, U+200C)
+// stay, and so does one U+FE0E or U+FE0F right after a visible character: emoji and some
+// scripts need them.
 package termsafe
 
 import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -44,11 +49,15 @@ func controlRune(r rune) bool {
 // String drops and Visible shows as ⟨U+XXXX⟩.
 func hiddenRune(r rune) bool {
 	switch {
-	case r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069: // bidi embeddings, overrides, isolates
-	case r == 0x200e || r == 0x200f || r == 0x061c: // LRM, RLM, ALM
-	case r == 0x200b || r >= 0x2060 && r <= 0x2064 || r == 0xfeff: // zero width space, word joiner, invisible operators, BOM
-	case r >= 0xe0000 && r <= 0xe007f: // tag characters
+	case r < 0xad: // ASCII and Latin-1 (the controls are controlRune's)
+		return false
+	case r == 0x200c || r == 0x200d: // ZWNJ and ZWJ: emoji sequences and some scripts need them
+		return false
+	case unicode.Is(unicode.Cf, r): // format characters: the direction controls, the zero width space, the soft hyphen, …
+	case r >= 0xe0000 && r <= 0xe007f: // tag characters (U+E0000 is not assigned, so not Cf)
 	case r >= 0xfe00 && r <= 0xfe0f, r >= 0xe0100 && r <= 0xe01ef: // variation selectors
+	case r >= 0x180b && r <= 0x180f: // Mongolian variation selectors and vowel separator
+	case r == 0x115f || r == 0x1160 || r == 0x3164 || r == 0xffa0: // Hangul fillers: blank, but not spaces
 	default:
 		return false
 	}
@@ -139,6 +148,42 @@ func Visible(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// Path is Visible for a file's path, which is shown on one line: the controls Visible
+// keeps or drops (\n, \t, \r, ESC, …) are shown as ⟨U+000A⟩ too, so that a path cannot
+// make a line of its own on the screen nor hide a part of itself.
+func Path(s string) string {
+	if Safe(s) && !strings.ContainsAny(s, "\n\t") {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 16)
+	prev := noPrev
+	for i, r := range s {
+		p := prev
+		prev = r
+		switch {
+		case r == utf8.RuneError:
+			if _, w := utf8.DecodeRuneInString(s[i:]); w == 1 {
+				b.WriteRune(utf8.RuneError)
+				continue
+			}
+			b.WriteRune(r)
+		case r < 0x20 || controlRune(r), hiddenRune(r) && !presentation(r, p):
+			fmt.Fprintf(&b, "⟨U+%04X⟩", r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// PathMarked reports whether Path shows a character of s as ⟨U+XXXX⟩ (a control, a
+// direction control, a tag character, …). Like Marked, it reads s itself.
+func PathMarked(s string) bool {
+	p := Path(s)
+	return p != s && p != String(s)
 }
 
 // Writer returns a writer that passes everything written to it through String. A multibyte

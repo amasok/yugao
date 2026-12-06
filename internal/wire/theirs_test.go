@@ -263,6 +263,7 @@ func TestMCPStartsTheirsAndTheCLIDoesNot(t *testing.T) {
 	if err := w.s.Review.Close(ctx, user, "pr:2"); err != nil {
 		t.Fatal(err)
 	}
+	w.register(t, "octo/hello")
 	m := w.openMCP(t)
 	c, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
 	if err != nil {

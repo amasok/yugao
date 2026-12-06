@@ -65,7 +65,7 @@ func linePlace(path string, side string, start, line int) string {
 	if start > 0 && start != line {
 		p = fmt.Sprintf("%s:%d-%d", path, start, line)
 	}
-	return termsafe.Visible(p) + " (" + side + ")"
+	return termsafe.Path(p) + " (" + side + ")"
 }
 
 // reviewLineOf is where the line draft of thread th goes on the diff of head (files): its

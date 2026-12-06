@@ -283,7 +283,7 @@ func otherOf(repo string, p github.OtherPull) (review.OtherPR, bool) {
 		return review.OtherPR{}, false
 	}
 	pr := review.OtherPR{Repo: repo, Number: p.Number, Draft: p.IsDraft, UpdatedAt: p.UpdatedAt,
-		Title: clipRunes(termsafe.Visible(termsafe.String(p.Title)), maxOtherTitle), Author: "?"}
+		Title: clipRunes(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(p.Title))), " "), maxOtherTitle), Author: "?"}
 	if p.Author != nil && github.ValidLogin(p.Author.Login) {
 		pr.Author = p.Author.Login
 	}

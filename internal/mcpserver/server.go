@@ -78,7 +78,7 @@ type Server struct {
 }
 
 // How many calls of the tools that hold the most may run at once: a wait holds a little
-// for up to 30 minutes, a diff may take up to git's 50 MiB.
+// for up to 30 minutes, a diff may take up to git's 16 MiB.
 const (
 	maxWaits = 4
 	maxDiffs = 2

@@ -188,7 +188,7 @@ func TestDiffFileKinds(t *testing.T) {
 		t.Fatalf("rename:\n%s", s)
 	}
 	press(m, "n")
-	if s := screenOf(m); !strings.Contains(s, "⚠ 双方向制御文字を含む") || !strings.Contains(s, "if admin⟨U+202E⟩ {") {
+	if s := screenOf(m); !strings.Contains(s, "⚠ 見えない文字・向きを変える文字・改行などを含む") || !strings.Contains(s, "if admin⟨U+202E⟩ {") {
 		t.Fatalf("bidi:\n%s", s)
 	}
 	press(m, "n", "j", "j", "c")

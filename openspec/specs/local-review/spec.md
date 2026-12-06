@@ -150,7 +150,7 @@ yugao は、直前に閉じたラウンドの見た head から今の head ま�
 - **THEN** その 2 コミットの変更だけが差分に出る
 
 ### Requirement: 差分は手元の git から外部のコマンドを動かさずに作る
-yugao は、差分を手元の git の `diff` に `--no-ext-diff --no-textconv` を付けて作り、git を引数の配列で呼び (シェルを通さない)、`-` で始まる ref と `git check-ref-format` を通らない ref を断る (MUST)。差分の出力が 50 MiB を超えたら「差分が大きすぎます」で止める。
+yugao は、差分を手元の git の `diff` に `--no-ext-diff --no-textconv` を付けて作り、git を引数の配列で呼び (シェルを通さない)、`-` で始まる ref と `git check-ref-format` を通らない ref を断る (MUST)。差分の出力が 16 MiB を超えたとき、または 200,000 行を超えたときは、解析せずに「差分が大きすぎるので読みません」で止める。
 根拠: 実装で書く (design.md 4 章)
 
 #### Scenario: リポジトリが外部の diff を設定している

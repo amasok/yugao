@@ -85,6 +85,21 @@ func TestNewApprovalOnlyUser(t *testing.T) {
 	}
 }
 
+// The push never goes to the base (#51), nor to no branch.
+func TestNewApprovalRefusesHeadIsBase(t *testing.T) {
+	for _, f := range []func(*Fingerprint){
+		func(v *Fingerprint) { v.HeadBranch = v.BaseBranch },
+		func(v *Fingerprint) { v.HeadBranch = "" },
+		func(v *Fingerprint) { v.BaseBranch = "" },
+	} {
+		a := approval(actor.UserTUI)
+		f(&a.Values)
+		if ops, err := NewApproval(a); !errors.Is(err, ErrSameBranch) || ops != nil {
+			t.Errorf("NewApproval(head %q, base %q) = %d ops, %v", a.Values.HeadBranch, a.Values.BaseBranch, len(ops), err)
+		}
+	}
+}
+
 func TestChanges(t *testing.T) {
 	a := values()
 	b := a

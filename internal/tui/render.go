@@ -29,11 +29,24 @@ var (
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-// fit is s cut or padded with spaces to w cells.
+// oneLine is s with its line breaks and tabs as spaces: a title or a name from GitHub
+// with a newline would make a line of its own on the screen, and a tab is wider than
+// ansi.StringWidth counts.
+func oneLine(s string) string {
+	if !strings.ContainsAny(s, "\n\r\t") {
+		return s
+	}
+	return lineBreaks.Replace(s)
+}
+
+var lineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
+
+// fit is s cut or padded with spaces to w cells, on one line (oneLine).
 func fit(s string, w int) string {
 	if w <= 0 {
 		return ""
 	}
+	s = oneLine(s)
 	if ansi.StringWidth(s) > w {
 		s = ansi.Truncate(s, w, "…")
 	}
@@ -52,11 +65,12 @@ func cursorLine(line string, w int) string {
 	return stCursor.Render(fit("▶"+plain[size:], w))
 }
 
-// cut is s cut to w cells (not padded).
+// cut is s cut to w cells (not padded), on one line (oneLine).
 func cut(s string, w int) string {
 	if w <= 0 {
 		return ""
 	}
+	s = oneLine(s)
 	if ansi.StringWidth(s) > w {
 		return ansi.Truncate(s, w, "…")
 	}
@@ -65,6 +79,7 @@ func cut(s string, w int) string {
 
 // spread is left and right on one line of w cells, right flush right.
 func spread(left, right string, w int) string {
+	left, right = oneLine(left), oneLine(right)
 	lw, rw := ansi.StringWidth(left), ansi.StringWidth(right)
 	if lw+rw+1 > w {
 		return cut(left+" "+right, w)
