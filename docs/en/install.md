@@ -1,0 +1,68 @@
+# Install
+
+[日本語](../install.md)
+
+yugao is a single Go binary. It runs on macOS and Linux (amd64, arm64). The first run after installing is in [Getting started](getting-started.md), and what to do when something does not work is in [Troubleshooting](troubleshooting.md).
+
+## Downloading a release
+
+[GitHub releases](https://github.com/amasok/yugao/releases) carry a `tar.gz` per OS and CPU, and a list of their SHA-256 sums (`yugao_<version>_checksums.txt`).
+
+```sh
+VERSION=0.1.0   # the version to install (without the leading v)
+OS=darwin       # darwin or linux
+ARCH=arm64      # arm64 or amd64
+curl -fsSLO "https://github.com/amasok/yugao/releases/download/v${VERSION}/yugao_${VERSION}_${OS}_${ARCH}.tar.gz"
+curl -fsSLO "https://github.com/amasok/yugao/releases/download/v${VERSION}/yugao_${VERSION}_checksums.txt"
+
+# Check the download against the list (on Linux: sha256sum -c --ignore-missing)
+shasum -a 256 -c --ignore-missing "yugao_${VERSION}_checksums.txt"
+
+tar -xzf "yugao_${VERSION}_${OS}_${ARCH}.tar.gz" yugao
+mkdir -p ~/.local/bin
+install -m 0755 yugao ~/.local/bin/   # somewhere on your PATH
+yugao version
+```
+
+- The binaries are neither signed nor notarized. If you download one with a browser on macOS, the first run is stopped with "the developer cannot be verified". Downloading with `curl` as above avoids that. If you downloaded it with a browser, check the contents and then remove the mark with `xattr -d com.apple.quarantine yugao`.
+- `yugao version` prints the version and the commit, as in `yugao version 0.1.0 (commit <12 characters>, <commit date and time>)`.
+
+## go install
+
+With Go (the version in `go.mod` or later), you can install from source.
+
+```sh
+go install github.com/amasok/yugao/cmd/yugao@latest
+```
+
+Installed this way, `yugao version` prints the module version (`0.1.0` for `@v0.1.0`, or a pseudo-version such as `0.0.0-<date and time>-<commit>` for an untagged commit). The commit and date are not shown.
+
+## Upgrading (the store format)
+
+The review data (the store) is in each repository's `.git/yugao/yugao.db`. When an upgrade changes the store format, the store is migrated the first time it is opened, and a copy is made beforehand at `.git/yugao/backups/yugao-v<previous format number>-<time>-<random>.db`.
+
+- **Migration cannot be undone.** Once migrated, the store cannot be opened by an older yugao (it stops with 「ローカルのストアが、この yugao より新しい版で作られています」, "the local store was created by a newer version than this yugao"). The version that handles incoming reviews (stage 2) moves the store format up to 5, so the version that only goes as far as opening PRs (stage 1) cannot open it as it is (to go back, use the copy as below).
+- To go back, stop every yugao (the TUI and MCP servers), go back to the older version, move `yugao.db` and the `yugao.db-wal` and `yugao.db-shm` next to it out of the way, and put the copy from `backups/` in place under the name `yugao.db` (anything written after the migration is lost).
+- Do not install a different version of yugao inside an sbx sandbox and open the same store with it ([mcp.md](mcp.md#caution)).
+
+## Registering for the cross-repository screen (`folders.toml`)
+
+The [cross-repository screen](tui.md#cross-repository-screen), which you get when you run `yugao` in a folder that is not a repository, keeps the registered repositories in `$XDG_CONFIG_HOME/yugao/folders.toml` (usually `~/.config/yugao/folders.toml`, mode 0600). It holds only the folder's real path, and the names and GitHub `owner/name` of the repositories directly under it; nothing is put inside the folder or the repositories.
+
+- Change it with `a` and `x` on the cross-repository screen. You may also edit it by hand (comments are lost when yugao rewrites it).
+- If the config folder (`$XDG_CONFIG_HOME/yugao`) is inside the folder you open or inside a registered repository, the registration is not used (because a sandbox could write to it).
+- If you move or rename a folder, its registration can no longer be found (the old registration stays, but does no harm).
+
+## Making a release (for developers)
+
+Pushing a `v*` tag makes `.github/workflows/release.yml` build the binaries with goreleaser (`.goreleaser.yaml`) and put them on a GitHub release. The only secret it uses is that run's `GITHUB_TOKEN`.
+
+To try it locally (nothing is published; the output goes to `./dist`, which git ignores):
+
+```sh
+go run github.com/goreleaser/goreleaser/v2@v2.20.2 check
+go run github.com/goreleaser/goreleaser/v2@v2.20.2 release --snapshot --clean
+./dist/yugao_$(go env GOOS)_$(go env GOARCH)*/yugao version
+```
+
+The goreleaser version is written in both `release.yml` and `.goreleaser.yaml`; change both when you upgrade it.

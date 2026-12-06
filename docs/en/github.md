@@ -1,0 +1,171 @@
+# Working with GitHub
+
+[日本語](../github.md)
+
+yugao writes to GitHub only what the user approves on a confirmation screen in the TUI: **pushing the branch**, **creating the PR**, **replies and comments on the PR**, **resolving threads**, **re-requesting reviews**, and **merging**. Local threads and comments from before the PR stay only on your machine and are not put on the PR.
+
+Reading from GitHub (**pulling in**) is done by the TUI and by the agent's `sync_reviews` (MCP). It only reads and writes nothing to GitHub.
+
+What to look at when something is held or failed is also in [Troubleshooting](troubleshooting.md#sending-to-github).
+
+Messages yugao shows are in Japanese for now; this page quotes them with their meaning in English.
+
+## Token
+
+- yugao borrows the token from `gh auth token`. It never stores a token itself. If you are not logged in, it says 「GitHub にログインしていません。`gh auth login` を実行してください」 ("Not logged in to GitHub. Run `gh auth login`").
+- The token is sent only to `https://api.github.com/graphql`. Redirects are not followed. A token GitHub rejected (401) is borrowed again from gh the next time.
+- Pushing is left to git. git's authentication (credential helper, SSH keys) is used as it is; yugao does not hand the token to git.
+- The token is borrowed by the host's TUI and by the host's MCP server (`yugao mcp`) when pulling in with `sync_reviews`. The MCP server uses it only for read queries, and never shows the token in tool output or errors. The CLI does not borrow the token. The token never enters an sbx sandbox.
+- Permissions needed: reading PRs and reviews, and replying, commenting on PRs, resolving threads, re-requesting reviews and merging. The default token from `gh auth login` (the `repo` scope) is enough. A merge may be refused by GitHub's protection rules or your repository permissions ("merge" below).
+
+## Pulling in (reading GitHub)
+
+For a change with an opened PR, yugao reads the PR's state, reviews, threads, comments and a summary of CI results, and copies them into the local store. It reads only PRs whose link signature (see "PR links" in "Protecting against an agent inside a sandbox" below) matches. If it does not match, it says 「PR の結び付きが確かめられません。概要の L で結び直してください」 ("The PR link cannot be confirmed. Link it again with L on the overview").
+
+- When the TUI pulls in: at startup (each change with an opened PR, one by one, including those with closed PRs), when you open the overview (if 60 seconds have passed since the last pull-in), on `g` in the list or overview, every 5 minutes while the TUI is open (for open PRs), and when opening the sending replies or merge confirmation screens (always). While the overview is open and CI is running or GitHub's merge verdict is `UNKNOWN`, it is every 30 seconds. The same change is not pulled in again within 10 seconds.
+- The agent's `sync_reviews`: once every 60 seconds for the same change, and up to 30 an hour across all repositories. It refuses when less than 20% of GitHub's quota is left ([mcp.md](mcp.md#sync_reviews)).
+- Limits of one pull-in: 40 queries, 2,000 threads, 500 comments per thread, 8 MiB per response (beyond that, it reads again with half as many per page). When a limit is hit, it copies what it could read and says 「大きいので一部だけ取り込みました」 ("it was large, so only part was pulled in"). Bodies are cut at 65,536 bytes and marked as cut.
+- When GitHub returns a rate limit (429, secondary limits), that pull-in stops, and automatic pull-ins, `g` and `sync_reviews` pause, starting at 1 minute and doubling up to 15 minutes (「GitHub の上限のため n 分休みます」, "pausing n minutes for GitHub's limits"). The pause time is written in the store and shared between the TUI and MCP processes.
+- When there is no connection or you are not logged in, what was pulled in before stays on screen, and the overview shows why.
+- GitHub owns other people's comments, resolution state, outdated state and the PR's state; pulling in brings them in line with GitHub. Your machine owns reply drafts, local discussions, links to fix commits, and the "send" and "don't hand over" choices; pulling in does not delete them (ADR 0108).
+- Reviews the viewer has not submitted yet (pending) are not copied. Only whether the viewer has a pending review (its id, number of comments, commit, and whether it has a body) is read, for the sending replies confirmation screen.
+- Other people's comments visible to the agent are only those in threads the user handed over in the TUI, pulled in up to the time they were handed over.
+
+## Queries from the cross-repository screen
+
+The [cross-repository screen](tui.md#cross-repository-screen), opened in a folder that is not a repository, also sends only read queries to GitHub.
+
+- **Pulling in your own PRs**: the same queries as above, for changes with opened PRs (PRs that are open) in the registered repositories. On opening, on `g`, and every 5 minutes while open. Changes pulled in less than 4 minutes ago (automatically) or 60 seconds ago (`g`) are skipped; up to 30 changes at a time, one by one (a 30-second deadline each, 3 minutes overall). It writes only to stores that already exist with exactly the same version, and runs no git.
+- **Other people's open PRs**: one query per 10 registered repositories (the 30 newest per repository, with their review requests), and one search per owner (`user-review-requested:@me` and `review-requested:@me`). On opening, on `g`, and every 5 minutes, at most once every 60 seconds. Each round as a whole has a 20-second deadline. What is read is kept only in memory.
+- Permissions: the default token (`repo`) can read these. The search that tells team requests apart may need `read:org` to read the organization's teams (when it cannot be confirmed, they are shown under "no request" with a `チーム?` (team?) mark).
+- Limits: on a 429 or a secondary limit, pulling in and reading other people's PRs together pause, starting at 1 minute and doubling up to 15 minutes. When less than 20% of the quota is left, the cross-repository screen stops asking until the reset time (at most an hour). A single store's `gh_backoff` is used only to skip that repository.
+
+## Opening a PR
+
+1. `P` on the overview. yugao asks GitHub about you (the viewer) and the repository, looks at the remote branch with `git ls-remote`, and shows the confirmation screen.
+2. When you approve with `y`, the values on the screen (the push target URL, base and head oids, title, body, draft, viewer, what runs on push) become a fingerprint, and two operations, push and PR creation, are queued locally.
+3. They are sent right away. Before each operation, the fingerprint is read again from git and the local DB and compared. If it differs, the operation is not sent and becomes `保留` (held) (commits after approval, a rewritten push target, changes to what runs on push, a different GitHub account, and so on). Before that, the approval's signature is checked ("Protecting against an agent inside a sandbox" below).
+4. Push: `git push --porcelain --no-follow-tags -- <push target> <oid>:refs/heads/<branch>`. If the remote already has the approved oid, nothing is sent.
+5. Creating the PR: first it checks that the remote branch is still at the approved oid (if not, `保留`). The PR is created with the mark `<!-- yugao:op=<22 characters> -->` at the end of the body. Once created, the change becomes `published`, and the PR's number and URL are recorded.
+6. The review request (only when people or teams were chosen in "request reviews" on the confirmation screen): `requestReviews` (`userIds`, `teamIds`; people currently requested are not removed) is sent to the signed PR link. The ids and names of the people asked are part of the approval's fingerprint, and rewriting them in the DB makes it `保留`. If GitHub refuses, the PR stays created and only the request becomes `失敗` (failed); approve again with `P`. It is also `失敗` when GitHub silently drops the request ("Requests dropped silently" below).
+
+### Requests dropped silently (requestReviews)
+
+This behavior was confirmed on real GitHub.
+
+- When you ask someone who is not a collaborator on the repository with `requestReviews`, GitHub succeeds without returning an error. But that person is not added to the PR's `reviewRequests`, and no request is made. The same happens with draft PRs and ordinary PRs. Asking yourself (the person who opened the PR) is dropped silently in the same way.
+  - The REST `POST .../requested_reviewers` refuses the same person with 422 `Reviews may only be requested from collaborators.`
+- So yugao reads the PR's `reviewRequests` (up to 100) from the `requestReviews` response, and compares by id whether all the people and teams asked are in it. If all are in, it is `✓`. If anyone is missing, the request operation becomes `失敗` and the reason is shown (for example, 「@someone は協力者でないため、GitHub が依頼を受け付けませんでした (@other には頼みました)」, "GitHub did not accept the request for @someone because they are not a collaborator (@other was asked)"). This is the same when opening a PR and when re-requesting in the reply flow, with the same wording in the TUI, CLI and MCP. Asking the same person again is dropped the same way, so in this case it does not suggest 「S で頼み直せます」 ("you can ask again with S").
+- When a team is missing, it does not become `失敗`; it stays `✓` with a note: 「チーム @org/x は依頼の一覧に見当たりません (GitHub の自動割り当てで個人に置き換わった可能性があります)」 ("team @org/x is not in the request list (GitHub's auto-assignment may have replaced it with individuals)"). Team behavior has not been confirmed on real GitHub, so it is only a note (with team review auto-assignment, the team may be removed from the request and replaced with individuals).
+- When the response's `reviewRequests` has more than 100 entries and cannot be read in full, it cannot compare, so it is `✓`.
+
+### Push uses your git settings as they are
+
+- Your repository's git settings, such as the `pre-push` hook, run as they are. yugao does not add `--no-verify`.
+- It does not push with `--force`. If the remote has moved ahead (non-fast-forward), it is refused and becomes `失敗`. Pull it in locally, then approve again.
+- The push target is the URL from `git remote get-url --push`, and only one pointing to `github.com/<owner>/<name>`.
+
+## Sending replies
+
+What you approve on the TUI's sending replies confirmation screen (`S`, [tui.md](tui.md#sending-replies)) is sent in the following order. If an earlier operation has not completed, later ones are not sent.
+
+1. Push (when the local head is ahead of GitHub's head, so that the fix commits the replies point to are on GitHub first). It is sent the same way as the push when opening a PR.
+2. Replies to line threads (`addPullRequestReviewThreadReply`).
+3. A comment on the PR (`addComment`; the reply to the "conversation thread" that gathers comments on the whole PR and review bodies; one per approval).
+4. Resolving threads (`resolveReviewThread`). Only threads you (the viewer) started ("Protecting against an agent inside a sandbox" below).
+5. Review requests (`requestReviews`: re-requests to people who reviewed before, plus the agent's proposals, the settings, and people and teams (`teamIds`) added on the screen; people currently requested are not removed).
+
+- Up to 20 operations, not counting the push, are sent per approval. Writes are at least 1 second apart.
+- If the viewer has a pending review, GitHub adds even replies without `pullRequestReviewId` to that pending review (the other side cannot see them until it is submitted; confirmed on real GitHub). So when sending right away with replies to line threads selected, if the viewer has a pending review at the time the confirmation screen opens, it cannot be approved (「GitHub に下書きのレビューがあります。p で積むに切り替えるか、GitHub で Submit か削除をしてから」, "There is a pending review on GitHub. Switch to adding with p, or submit or delete it on GitHub first"; the same as for reviews of other people's PRs). If a pending review appeared after approval, it reads `pullRequestReview.state` from the reply's response; if it is `PENDING`, the reply is recorded as added to the pending review (`on_pending`), and it says 「GitHub の下書きのレビューに積みました」 ("added to the pending review on GitHub"). It is not sent again.
+- At the end of a reply's body, after a blank line, yugao adds one line per fix commit linked to the thread (up to 10): `Fixed in [short oid](https://github.com/<owner>/<name>/pull/<number>/commits/<oid>)`. yugao builds the URL from the PR link and the oid. Comments on the conversation thread do not get these. Below them comes the mark `<!-- yugao:op=<22 characters> -->`.
+- The approval's fingerprint is made per operation. Before each send, it checks that the whole approval (PR, push target, head, GitHub's head, what runs on push, viewer) and what belongs to that operation alone (thread, the draft and the full body to send, the people re-requested) are the same as at approval; if not, it becomes `保留`. Before replies and resolutions, it also checks on GitHub that the thread belongs to this PR.
+- A reply that was sent marks its draft "sent" and is added to the thread as a GitHub comment. When everything has been sent, it pulls in right away.
+
+### Adding to a pending review
+
+When "add to pending review" is chosen on the confirmation screen (`p`, or `[review] send = "pending"` in the settings), replies are added to your (the viewer's) pending review on GitHub. The other side cannot see them until you submit on GitHub. The order is:
+
+1. Push (as above).
+2. Find or create the pending review: read the viewer's pending review (`reviews(first: 1, states: [PENDING])`) and use it if there is one (it also adds to ones created in the browser). If there is none, send `addPullRequestReview` without `event` or `threads` and leave it pending (its commit is the approved local head). If a reply to the conversation was approved, its body (with the mark at the end) is put in `body` when creating it. If GitHub refuses with "already exists", it reads again and uses that one.
+3. Replies to line threads (`addPullRequestReviewThreadReply` with `pullRequestReviewId`).
+4. The reply to the conversation: found by its mark in the body of the pending review created in step 2, and marked done. Nothing new is sent, and no comment on the PR is sent either.
+   - GitHub does not let you put a body later on a pending review created without one (`updatePullRequestReview` is refused with `Could not edit a review with a missing body.`; confirmed on real GitHub). A body can be put only by passing `body` when creating it.
+   - So when a pending review already exists (created in the browser, or by a previous approval), a reply to the conversation cannot be added, even if its body is empty. The confirmation screen greys that line out, makes it unselectable, and shows the reason (if the body is empty, 「GitHub の下書きのレビューに本文がないため、本文は積めません。すぐ送るか、GitHub の画面で書いてください」, "the pending review on GitHub has no body, so a body cannot be added. Send right away, or write it on GitHub"; if it has a body, 「GitHub の下書きのレビューに本文があります」, "the pending review on GitHub has a body"). The same applies to review bodies on other people's PRs.
+   - If a pending review appeared after approval, or the reply was rewritten after approval, it creates one without a body or uses the existing one, makes the reply to the conversation `保留`, and shows the same reason in the state (`yugao status --json`, MCP's `get_status`).
+5. Resolving threads and review requests (as above; they arrive right away).
+
+- The pending review's id is not used even if it is written in the DB. Just before sending replies and the body, it reads the viewer's pending review from GitHub again every time, and adds to that id. If it is gone (deleted or submitted in the browser), it becomes `保留`.
+- The operation for the reply to the conversation looks for this operation's mark in the pending review's body and in the bodies of the viewer's submitted reviews (the newest 50). If found, it is done; if another mark or other text is there, `保留` (「GitHub の下書きのレビューに本文があります」); if the body is empty, `保留` (the reason above). It never overwrites.
+- Added replies are marked "sent" with the added mark (`on_pending`). They are not added to the thread as GitHub comments (because pulling in does not copy the viewer's pending comments). When a pull-in can read that comment (its body being that review) as submitted, the mark is removed; if a complete pull-in finds no pending review for the viewer and cannot find the comment either, it becomes 「下書きのレビューから消えました」 ("removed from the pending review"). It is not sent again.
+
+## When it is unclear whether it was sent (reconciling)
+
+A response may be cut off, leaving it unclear whether the PR was created. To avoid creating the same PR twice, yugao checks GitHub to reconcile before sending again.
+
+- Among the PRs for the head branch, a PR created by the viewer, with the same base, and whose body ends with a mark matching one of this change's creation marks is taken as the created PR and linked (the TUI shows 「PR #n を見つけて結び付けました」, "found PR #n and linked it").
+- If none is found and a minute has passed since it was first sent, it sends again. If not, it checks again next time (the overview shows 「送れたか分からないので確かめています」, "checking, because it is unclear whether it was sent").
+- Time is counted with the `Date` of GitHub's responses.
+
+Replies and comments on the PR are **always reconciled before sending**, not only when it is unclear, because GitHub does not stop the same thing being created twice.
+
+- It looks at the last 100 comments in the target thread (the PR, for comments on the PR) whose author is the viewer and whose body ends with a mark.
+- If this operation's mark is there, it counts as sent. If the mark of another unfinished operation for the same target is there (one from before you approved again, or one you discarded), that operation is recorded as sent, and the current operation is done if its body is the same, or `保留` if it differs (「前に送った返信が GitHub に届いていました。内容を確かめて、要るなら承認し直してください」, "A reply sent earlier had reached GitHub. Check the content and approve again if needed"). The same reply is never sent twice.
+- If none is found, it sends (if less than a minute has passed since it was last sent, it checks again next time).
+- When the thread is gone or can no longer be replied to, it becomes `失敗` (「GitHub でこのスレッドに返信できなくなりました」, "this thread can no longer be replied to on GitHub"). Resolutions and re-requests are sent again without reconciling (if already resolved, it counts as done).
+
+## merge
+
+A merge approved with `M` in the TUI is sent with `mergePullRequest` ([tui.md](tui.md#merge)).
+
+- The approval's fingerprint contains the PR (repository, number, node id), the head branch and oid, the base branch and repository, the method, and the GitHub account.
+- Before sending, it reads the PR from GitHub again, before checking the fingerprint (so that reconciling does not stop after a merge in repositories that delete branches automatically).
+  - Merged at the approved head: it counts as done (yugao or someone else merged it). Merged at a different head: done, with a ⚠.
+  - Open, but the head, the base branch or the base repository differs from the approval: `保留`.
+  - Closed: `失敗`.
+- Next it checks that the local head, the PR link signature and the GitHub account are the same as at approval, and sends with the approved head as `expectedHeadOid`. GitHub does not merge if the head differs, so an unapproved head is never merged.
+- If the response is cut off, it reads again the next time it sends: if merged, it counts as done; if open with the same head, it sends again. If refused because of protection rules, conflicts, CI or permissions, it becomes `失敗` with GitHub's text.
+- Once merged, the change is closed. The branch is not deleted (left to GitHub's settings).
+
+## States
+
+| State | Meaning | What to do |
+|---|---|---|
+| `…` (pending) | Approved but not sent yet | Open the TUI or press `ctrl+r` to send |
+| `✓` (done) | Sent | |
+| `⏸ 保留` (held) | After approval, the content, what runs on push or the GitHub account changed; the approval signature does not match; the branch moved after the push; the PR's head or base changed before the merge | Approve the current content again with `P` (`S` for replies, `M` for merge), or discard with `x` |
+| `✗ 失敗` (failed) | GitHub or git refused (a PR without the mark already exists, non-fast-forward, and so on); it could not be sent in 5 tries, or could not finish reconciling | Fix it, then `r` (starts from reconciling) or `P`, or `x` |
+
+Only one process sends at a time (`.git/yugao/send.lock`). A change with unfinished sending operations cannot be closed.
+
+## Protecting against an agent inside a sandbox
+
+When the agent runs inside Docker Sandboxes ([mcp.md](mcp.md#using-it-from-claude-code-inside-docker-sandboxes-sbx)), the token does not enter the sandbox. But the sandbox can write the whole repository (including `.git/yugao/yugao.db`, `.git/config` and `.git/hooks`), so yugao keeps from sending anything you did not approve, as follows.
+
+- **Approval signatures**: operations queued by an approval carry an HMAC-SHA256 signature made with a key only the host has, `$XDG_CONFIG_HOME/yugao/approval.key` (32 bytes, 0600, created at the first approval). Before sending (right after approval, at TUI startup, on `ctrl+r`, on `r`), the signature is checked before anything else, including reconciling; operations with a mismatched or missing signature are not sent and become `保留` (「承認の署名が合いません」, "the approval signature does not match"). A key that is a symbolic link, belongs to another user, is not 0600, or is inside the repository is not used.
+- **What runs on push**: the confirmation screen shows the hooks that run on push (`pre-push`, `reference-transaction`, including the target of `core.hooksPath`) with path, size and SHA-256, and the git settings that run commands or change where things are sent (`core.sshCommand`, `credential.*`, `url.*.insteadOf`, `url.*.pushInsteadOf`, `http.*`, `remote.<remote>.*` and so on) with their scope and the file that sets them. Those set inside the repository are marked `⚠ リポジトリの中` (inside the repository) (and hooks and settings that name a command also `・コマンドを動かす`, runs a command), and are listed first. So that you do not get used to the warnings, values every repository has (the push remote's `url` when it is the same as the push target, the default `fetch`) and `include.*` and `includeIf.*` outside the repository are shown last, dimmed, as 「ふつうの設定」 (ordinary settings), without marks (this affects only how they are shown; the list and the fingerprint contain everything). Values of settings that may contain secrets (`http.*.extraheader` and the like) are hidden. This list is part of the approval's fingerprint, and it is read again and compared before each send operation and just before `git push` and setting the upstream. If a hook's content or a setting changes after approval, it becomes `保留`, and neither the push nor the hooks run.
+- `git ls-remote` runs outside the repository, so it does not read the repository's settings. For `git push` and setting the upstream, single-valued settings (`core.sshCommand`, `core.hooksPath` and so on) are pinned to their values at approval with `-c`.
+- When an approval is discarded, or the PR has been created, that approval is written to `revoked-approvals` next to the key, so it is not sent even if the DB's state is written back.
+- On the confirmation screen, `user:token@` in URLs inside setting names and values is hidden.
+- **PR links**: the link between a local change and its PR (`owner/name`, the PR's number and node id, head and base branches, the change id) carries an HMAC-SHA256 signature made with a link key derived from the approval key. It is written only when the user links them (when yugao has created the PR, and `L` and `N` in the TUI). It is always checked before pulling in and before approving replies or a merge, and nothing is done if it does not match. Even if the DB or `.git/config` is rewritten, it cannot make your token read or write a different PR. The MCP process is given only the link key to verify, never the key that can sign approvals. Changes without a signature (whose PR was opened by the stage-1 version) are not pulled in until linked again with `L`.
+- **Threads are resolved by whoever started them**: so that the person who started a thread reads the reply, looks at the fix if needed, and resolves it once satisfied. yugao sends a resolution (`resolveReviewThread`) only for threads you (the viewer) started. Who started a thread is decided by the author of its first comment, read from GitHub when the sending replies confirmation screen (`S`) opens. Even if "resolve when sending" or a comment's author is rewritten in the DB, a resolution of a thread someone else started is never queued.
+- Residual risk: multi-valued settings (`credential.helper`, `url.*.insteadOf`) and hook content cannot be pinned, so a rewrite in the very short time between the last re-read and git reading them cannot be prevented. When a hook calls files in the working tree (which the sandbox can write), as husky does, their content cannot be checked either. If there is a hook marked `⚠ リポジトリの中`, check its content and what it calls before approving.
+- Residual risk: approvals left held or failed can be made to send again by rewriting the DB's state (only content the user approved is sent, and creating the same PR twice is prevented by reconciling). Processes outside the sandbox running as the same OS user are not a boundary.
+
+## Fast-forwarding commits that exist only on GitHub
+
+`F` in the TUI ([tui.md](tui.md#fast-forward-pulling-in-commits-that-exist-only-on-github)) pulls in commits that exist only on the GitHub branch. It assumes an agent inside a sandbox can rewrite `.git/config`, `.git/hooks`, `.gitattributes`, `.git/worktrees/*/gitdir` and the working tree, and is built so that commands decided by the repository's own settings do not run on the host (ADR 0110).
+
+- **Network access only in a temporary repository**: a bare repository is created in a temporary folder outside the repository (`yugao-ff-*`, borrowing local objects through alternates), and `git fetch` runs there. Nothing is fetched in your repository, so the repository's `remote.*`, `url.*.insteadOf`, `credential.helper`, `core.gitProxy` and `protocol.*` are not read. The received commits are streamed into your repository as a pack (`index-pack`), and the branch is moved by naming the oid shown on the screen.
+- **Where it fetches from**: only `https://github.com/<owner>/<name>.git` or `git@github.com:<owner>/<name>.git`, built by yugao from the PR link (with a verified signature) (which one depends on the form of the push remote's URL). If an `insteadOf` outside the repository points it elsewhere, it does not pull in. It also does not pull in when the PR's head is a branch on a fork.
+- **Settings used**: single-valued network settings (`core.sshCommand`, `http.proxy`, `http.ssl*` and so on) are passed with `-c` using the values shown on the confirmation screen. Those inside the repository are shown as `⚠ リポジトリの中` (they are needed for things like per-user key settings). Multi-valued settings inside the repository are not used and are shown as 「使わない」 (not used). Those outside the repository (such as `~/.gitconfig`) are read by git as usual.
+- **What does not run**: hooks do not run at any step (`core.hooksPath` is set to an empty folder of yugao's). `core.fsmonitor`, automatic maintenance and gc, signature verification and external diff are also turned off. In repositories that rely on `post-merge` (husky and the like), that processing does not happen.
+- **Working tree**: for a working tree that has the branch checked out, it checks the location (the working tree's `.git` and the back-pointer `.git/worktrees/<id>/gitdir`, `commondir`, the owner, and that there are no symbolic links), and runs git with `--git-dir` and `--work-tree` (not relying on `core.worktree`). Only when it is clean, has no operation in progress, has no local files (including ignored ones) at paths the incoming commits add, and the repository has no `filter.*`, `lfs.*` or `hook.*` settings, does it advance with `git merge --ff-only`. When the repository has `hook.*` settings, it does not advance even branches that are not checked out.
+- Fast-forward runs holding the sending lock (`.git/yugao/send.lock`), so it does not overlap with a push.
+- For git commands that touch the working tree (`status`, `merge`), `credential.helper` (and `credential.<url>.helper` set inside the repository) is emptied, and only the ones outside the repository are put back. Even if a filter (git-lfs) in `~/.gitconfig` calls `git credential fill`, helpers inside the repository do not run.
+- A branch in the middle of a rebase or bisect (with HEAD detached) is not advanced, even if it looks checked out nowhere. If the branch was checked out (or the working tree changed) after the screen opened, it does nothing and reopens the screen.
+- Residual risk: the working tree's location is checked once more just before `merge`, but if the working tree or its git directory is swapped for a symbolic link in the very short time between that check and git opening the folder, it cannot be prevented (what is written is the content of GitHub's commits).
+- Residual risk: where objects are stored is trusted. If the sandbox places an object with the same oid as GitHub's head first, that object is used. Paths and symbolic links in the new commits are left to git's protections, with `core.protectHFS` and `core.protectNTFS` pinned (the same as `git pull`).
+
+## Copies of the local store
+
+When an upgrade of yugao changes the store format, a copy is made in `.git/yugao/backups/` before the migration (because the migration cannot be undone, and an older yugao cannot open a newer store).
