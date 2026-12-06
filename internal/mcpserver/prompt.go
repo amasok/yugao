@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The prompt ask_review (Issue #35, openspec/changes/ask-agent design-entry.md 7 章): the
+// The prompt ask_review (Issue #35, openspec/changes/archive/2026-12-06-ask-agent design-entry.md 7 章): the
 // user picks it in the client to ask the agent about a change, a thread or a range of the
 // diff. A prompt's text reaches the agent as the user's words, trusted more than a tool's
 // result: so it has none of the material (other people's text), only the question, the

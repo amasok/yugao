@@ -48,7 +48,7 @@ func LoadFile(path string) (Config, error) {
 		return cfg, err
 	}
 	// [agent] command is run by yugao: only from a config.toml that no one else can have
-	// written (openspec/changes/ask-agent design.md 2 章). The owner and mode are of the
+	// written (openspec/changes/archive/2026-12-06-ask-agent design.md 2 章). The owner and mode are of the
 	// file that was read.
 	if len(cfg.Agent.Command) > 0 && writableByOthers(fi) {
 		cfg.Agent.Command, cfg.AgentRefused = nil, agentRefusedText

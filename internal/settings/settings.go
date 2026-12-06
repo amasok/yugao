@@ -25,7 +25,7 @@ type Config struct {
 	AgentRefused string `toml:"-"`
 }
 
-// AgentConfig is [agent] (Issue #35, openspec/changes/ask-agent design.md 2 章): how a
+// AgentConfig is [agent] (Issue #35, openspec/changes/archive/2026-12-06-ask-agent design.md 2 章): how a
 // question is handed to an agent, by running Command (argv, no shell) or through the
 // shared folder ExchangeDir (one of the two), and how long the answer is waited for.
 type AgentConfig struct {

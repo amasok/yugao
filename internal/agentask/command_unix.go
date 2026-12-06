@@ -1,5 +1,5 @@
 // Written from asagao's internal/agentask/command_unix.go (YUGAO_ added to the dropped
-// environment, openspec/changes/ask-agent design-command.md 4 章).
+// environment, openspec/changes/archive/2026-12-06-ask-agent design-command.md 4 章).
 
 //go:build unix
 

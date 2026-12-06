@@ -1,5 +1,5 @@
 // Written from asagao's internal/config/agent.go (the same checks and the same refusals,
-// openspec/changes/ask-agent design.md 2 章).
+// openspec/changes/archive/2026-12-06-ask-agent design.md 2 章).
 
 package config
 

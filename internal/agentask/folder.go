@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/privfile"
 )
 
-// The shared folder ([agent] exchange_dir, openspec/changes/ask-agent design-command.md
+// The shared folder ([agent] exchange_dir, openspec/changes/archive/2026-12-06-ask-agent design-command.md
 // 5 章): for an agent in a sandbox that yugao cannot run a command in. yugao writes
 // ask-<id>.question.md (the text) and waits for ask-<id>.answer.md, which a script in the
 // sandbox writes. Whatever can write in the folder is not trusted: only names of the rule

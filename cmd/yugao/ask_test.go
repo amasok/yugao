@@ -42,7 +42,7 @@ func storeSum(t *testing.T, dir string) [32]byte {
 	return out
 }
 
-// review ask prints the text and runs nothing (openspec/changes/ask-agent design-entry.md
+// review ask prints the text and runs nothing (openspec/changes/archive/2026-12-06-ask-agent design-entry.md
 // 7 章): not the settings' [agent] command, and it writes nothing to the store.
 func TestCLIReviewAsk(t *testing.T) {
 	r := gitfixture.New(t)

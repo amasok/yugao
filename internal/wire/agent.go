@@ -16,7 +16,7 @@ var ErrNoAgent = errors.New("[agent] がありません。設定ファイルに 
 
 // Asker is the agent of [agent] in cfg (Issue #35): its command, run for each question,
 // or its shared folder (exchange_dir), checked for each question
-// (openspec/changes/ask-agent design-command.md 5 章). It refuses when there is none, and
+// (openspec/changes/archive/2026-12-06-ask-agent design-command.md 5 章). It refuses when there is none, and
 // when a command is set in a config.toml someone else can write (cfg.AgentRefused).
 func Asker(cfg settings.Config) (agentask.Asker, error) {
 	if cfg.AgentRefused != "" {

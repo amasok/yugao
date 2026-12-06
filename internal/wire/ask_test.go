@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 )
 
-// The text that asks an agent (Issue #35, openspec/changes/ask-agent design.md 3 章), read
+// The text that asks an agent (Issue #35, openspec/changes/archive/2026-12-06-ask-agent design.md 3 章), read
 // through the services of a repository made for the test.
 
 var askMarker = regexp.MustCompile(`<<<YUGAO-MATERIAL-([0-9a-f]{16})\n`)

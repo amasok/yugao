@@ -142,6 +142,8 @@ func (m *Model) showsMD() bool {
 	switch m.cur() {
 	case scrOverview, scrThread, scrPreview, scrResponse:
 		return true
+	case scrAsk:
+		return m.aq.phase == askAnswered && m.aq.err == nil
 	case scrPublish:
 		return m.pub != nil && !m.pub.showDiff
 	case scrSend:
