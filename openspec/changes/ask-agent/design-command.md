@@ -35,7 +35,7 @@ yugao の環境を写し、次を外す:
 
 `PATH`・`HOME`・`LANG` などはそのまま。yugao は GitHub のトークンを `gh auth token` から借りてプロセスの中にだけ持ち、環境変数に置かないので、子には渡らない。
 
-**限界** (docs/agents.md に書く): ホストで動くエージェントは利用者と同じ権限で、道具を持てば `gh auth token` を動かしたり `.git/yugao/yugao.db` を書いたりできる。yugao は渡さないだけで、取りにいくのを止められない。そこで設定の例は `--tools ""` (道具なし) と `--strict-mcp-config` (利用者の設定にある yugao の MCP サーバーを読ませない) を付ける。sandbox の中ならトークンはない。それでも GitHub に届くのは、署名した承認 (`approvalkey`) を通ったものだけ。
+**限界** (docs/agents.md に書く): ホストで動くエージェントは利用者と同じ権限で、道具を持てば `gh auth token` を動かしたり `.git/yugao/yugao.db` を書いたりできる。yugao は渡さないだけで、取りにいくのを止められない。そこで設定の例は `--tools ""` (道具なし) と `--strict-mcp-config` (利用者の設定にある yugao の MCP サーバーを読ませない) を、ホストにも sbx にも付ける。sandbox の中ならトークンはないが、sandbox は `.git/yugao` を書け、作業フォルダの `.mcp.json` で yugao の MCP を持ちうるので、道具を持たせると外部の人の PR の指示で store を書き換えられる (GitHub には届かない)。`SSH_AUTH_SOCK`・`GIT_ASKPASS` などは子に渡る (sbx や claude のログインに要ることがあるので外さない)。道具を持たせる設定では、git で push できてしまう。これも docs に書く。それでも GitHub に届くのは、署名した承認 (`approvalkey`) を通ったものだけ。
 
 ### 時間と大きさ・止め方と後始末
 

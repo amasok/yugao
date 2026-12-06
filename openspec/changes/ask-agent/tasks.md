@@ -5,13 +5,13 @@
 ## 1. 設定・まとめた文章・コマンドでの受け渡し・CLI・MCP
 
 - [ ] 1.1 settings: `internal/settings/settings.go` に `AgentConfig` (`Command []string`・`ExchangeDir string`・`Timeout string`) と `Config.Agent` (`toml:"agent"`)・`Config.AgentRefused string`、`AgentConfig.TimeoutDuration()`・`ExpandedExchangeDir()`
-- [ ] 1.2 config: `internal/config/config.go` の `validate` に `[agent]` の検査 (両方・空・NUL・相対パスの先頭・`timeout` の範囲・sbx の `-i` なしと `-t` あり。design.md 2 章)。`LoadFile` で `command` があるとき、設定ファイルの持ち主と `g+w`/`o+w` を見て、だめなら `Command` を空にして `AgentRefused` に理由を残す (unix だけ)
-- [ ] 1.3 app: 新しい `internal/app/ask.go` に `AskTarget`・`AskRange`・`AskInput`・`AskFor`・`(*Query).AskText` (design.md 3 章。`Detail`・`Thread`・`OriginCode`・`Diff` で読み、見せる決まりは今の読み取りに任せる。印の乱数、外部の印、200 KiB の省き方)、質問を整える `askQuestion`。乱数は app のポートか `crypto/rand` を app で使う (app は domain でないので使える)
+- [ ] 1.2 config: asagao の `internal/config/agent.go` (`validateAgent`・`checkSbx`) と settings の `ExpandedCommand` を写し、`internal/config/config.go` の `validate` から呼ぶ。`[agent]` の検査 (両方・空・NUL・相対パスの先頭・`timeout` の範囲・sbx の `-i` なしと `-t` あり。design.md 2 章)。`LoadFile` で `command` があるとき、設定ファイルの持ち主と `g+w`/`o+w` を見て、だめなら `Command` を空にして `AgentRefused` に理由を残す (unix だけ)
+- [ ] 1.3 app: 新しい `internal/app/ask.go` に `AskTarget`・`AskRange`・`AskInput`・`(*Query).AskText` (design.md 3 章。`Detail`・`Thread`・`OriginCode`・`DiffRange` (範囲の種類つき)・修正コミットの差分で読み、見せる決まりは今の読み取りに任せる。印の乱数、外部の印、200 KiB の省き方)、質問を整える `askQuestion`。乱数は app のポートか `crypto/rand` を app で使う (app は domain でないので使える)
 - [ ] 1.4 agentask: 新しい `internal/agentask` (asagao から `agentask.go`・`command_unix.go`・`command_other.go` を写す。`dropEnv` に `YUGAO_` を足す。`testmain_test.go` に `testguard`。design-command.md 4 章)
 - [ ] 1.5 archtest: `internal/archtest/rules_test.go` の `layers` に `"internal/agentask": layerAdapter`、`entryAdapters` に `internal/agentask`。CLAUDE.md のパッケージの表に足す
-- [ ] 1.6 wire: `internal/wire` に `Asker(cfg settings.Config) (agentask.Asker, error)` (`[agent]` がない・`AgentRefused`・段 1 の `exchange_dir` だけ、をそれぞれの文で断る)
+- [ ] 1.6 wire: asagao の `internal/wire/agent.go` を写し、`internal/wire` に `Asker(cfg settings.Config) (agentask.Asker, error)` (`[agent]` がない・`AgentRefused`・段 1 の `exchange_dir` だけ、をそれぞれの文で断る)
 - [ ] 1.7 CLI: 新しい `internal/cli/ask.go` に `review ask` (`--thread`・`--path`・`--line`・`--start-line`・`--side`・`--question`、標準入力の質問)。`internal/cli/review.go` の `review` のコマンドに登録。設定のコマンドは動かさない
-- [ ] 1.8 MCP: 新しい `internal/mcpserver/prompt.go` にプロンプト `ask_review` (`AskForMCP`)、`server.go` でサーバーに登録。道具の数は 14 のまま
+- [ ] 1.8 MCP: 新しい `internal/mcpserver/prompt.go` にプロンプト `ask_review` (材料を入れず、質問・引けた id・決まった文だけ。design-entry.md 7 章。引数の指すものは `Query.Summary`・`Thread`・`DiffRange` で引けることを確かめる)、`server.go` でサーバーに登録。道具の数は 14 のまま
 - [ ] 1.9 テスト (design-entry.md 10 章の段 1)
 
 ## 2. 共有フォルダでの受け渡し
@@ -24,9 +24,9 @@
 ## 3. TUI と文書
 
 - [ ] 3.1 つなぐ: `internal/tui` の `Options` に `Asker agentask.Asker`・`AskerErr error`・`AskerName string` (見出しに出すコマンドの名前)。`cmd/yugao` で `wire.Asker` から渡す
-- [ ] 3.2 キー: `internal/tui/overview.go` の `overviewKey`、`diff.go` の `diffKey`、`thread.go` の `threadKey`、`response.go` の対応の画面のキーに `A`。各画面の下のキーの案内と `?` の一覧 (`tui.go`) に `A 聞く`
+- [ ] 3.2 キー: `internal/tui/overview.go` の `overviewKey`、`diff.go` の `diffKey`、`thread.go` の `threadKey`、`response.go` の対応の画面のキーに `A`。各画面の下のキーの案内と `?` の一覧 (`tui.go`) に `A 相談 (<コマンドの名前>)`
 - [ ] 3.3 入力欄: `internal/tui/input.go` の `inputKind` に `inAsk`、`inputState.ask` (材料 `app.AskTarget`)、`save` で `inAsk` のときは保存せず `startAsk`、案内の行を「ctrl+s 送る」に
-- [ ] 3.4 新しい `internal/tui/agentask.go`: `askState` (材料・質問・`context` の止め方・始めた時刻・答え・失敗)、`startAsk` (`AskText` → `Asker.Ask` を `tea.Cmd` で)、`askDoneMsg`、画面 `scrAsk` の待つ・答えの描画 (`mdrender`) とキー (`j`/`k`・`d`・`a`・`esc`)、TUI の終わりで止めて最大 5 秒待つ。`m.ask` (y/N の確かめ) と名前がぶつからないようにする
+- [ ] 3.4 新しい `internal/tui/agentask.go` (写し元は asagao の `internal/tui/ask.go`): `askState` (材料・質問・`context` の止め方・始めた時刻・答え・失敗)、`startAsk` (`AskText` → `Asker.Ask` を `tea.Cmd` で)、`askDoneMsg`、画面 `scrAsk` の待つ・答えの描画 (`mdrender`) とキー (`j`/`k`・`d`・`a`・`esc`)、質問ごとの `seq` と前の `Ask` が戻るまで新しい質問を断る `askRuns`、`internal/tui/tui.go` の `Run` で `Program.Run` が戻ったあとに残りを止めて最大 5 秒待つ。差分の `A` 用の `askTarget` (`lineTarget` から選び方を共通の関数に分け、質問用の断る文。修正コミットの差分では見ているスレッド)。`m.ask` (y/N の確かめ) と名前がぶつからないようにする
 - [ ] 3.5 下書き: `d` で、GitHub のスレッドは `inGHReply`、ローカルは `inReply` の入力欄を `initial` = 答え (上限で切る) で開く。`ReplyDraft` があれば `m.ask` で確かめる。保存したら `scrAsk` を閉じる (design.md 6 章)
-- [ ] 3.6 文書: docs/agents.md (設定の例、ホストの例の引数の意味と限界、sbx の `-i`・`--no-input`、子が残りうる限界、共有フォルダと受け手のスクリプト、付け替えの約束、持ち主の前提)、docs/tui.md (`A`・答えの画面・`d`)、docs/cli.md (`review ask`)、docs/mcp.md (`ask_review` と、答えるエージェントが道具を持つこと)
+- [ ] 3.6 文書: docs/agents.md (設定の例、ホストの例の引数の意味と限界、sbx の `-i`・`--no-input`、子が残りうる限界、共有フォルダと受け手のスクリプト、付け替えの約束、持ち主の前提)、docs/tui.md (`A`・答えの画面・`d`、`d` で保存した返信は書き手が利用者になること)、docs/cli.md (`review ask`、見えるものだけ、リポジトリの外で道具なしの例)、docs/mcp.md (`ask_review` と、答えるエージェントが道具を持つこと)
 - [ ] 3.7 テスト (design-entry.md 10 章の段 3)
