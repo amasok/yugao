@@ -377,6 +377,9 @@ type Approval struct {
 	Teams     []TeamReviewer
 }
 
+// ErrSameBranch is an approval to push to the branch the pull request would go into.
+var ErrSameBranch = errors.New("head と base が同じブランチです")
+
 // NewApproval is the operations of an approval, pending: the push (seq 1) and the create
 // (seq 2), with the same fingerprint, then the review request (seq 3) when reviewers are
 // picked, with its own. Only the user may approve (ADR 0101).
@@ -388,6 +391,10 @@ func NewApproval(a Approval) ([]Op, error) {
 		return nil, ErrBadToken
 	}
 	v := a.Values
+	// The push never goes to the base: it would land the commits without a review.
+	if v.HeadBranch == "" || v.BaseBranch == "" || v.HeadBranch == v.BaseBranch {
+		return nil, ErrSameBranch
+	}
 	if v.TaskLink != "" && !ValidTaskLink(v.TaskLink) {
 		return nil, ErrBadTaskLink
 	}
