@@ -377,8 +377,10 @@ type Approval struct {
 	Teams     []TeamReviewer
 }
 
-// ErrSameBranch is an approval to push to the branch the pull request would go into.
-var ErrSameBranch = errors.New("head と base が同じブランチです")
+// ErrSameBranch is an approval to push to the branch the pull request would go into, or
+// without a head or a base (review.ErrSameBranch is the change's; outbox does not import
+// review).
+var ErrSameBranch = errors.New("head と base が同じか、どちらかが空です")
 
 // NewApproval is the operations of an approval, pending: the push (seq 1) and the create
 // (seq 2), with the same fingerprint, then the review request (seq 3) when reviewers are
