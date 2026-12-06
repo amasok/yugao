@@ -51,6 +51,12 @@ func TestReviewBodyWithoutConversation(t *testing.T) {
 			if len(conv.Comments) != 0 {
 				t.Fatalf("comments = %+v", conv.Comments)
 			}
+			// The empty conversation is not counted among the list's GitHub threads.
+			if ov, err := w.s.Query.Overview(ctx, user, c.ID); err != nil {
+				t.Fatal(err)
+			} else if ov.GH == nil || ov.GH.Threads != 0 {
+				t.Errorf("github threads = %+v", ov.GH)
+			}
 			// Synced again: still one.
 			if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
 				t.Fatal(err)

@@ -396,7 +396,9 @@ func (q *Query) ghBoard(tx Tx, v *changeView) (*readmodel.GHBoard, error) {
 		if !th.IsGitHub() {
 			continue
 		}
-		out.Threads++
+		if th.GH.Subject != review.SubjectConversation || len(v.comments[th.ID]) > 0 {
+			out.Threads++ // the conversation with nothing in it yet (#41) is not counted
+		}
 		if th.GH.Awaiting {
 			out.Awaiting++
 		}
