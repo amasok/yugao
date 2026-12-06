@@ -55,6 +55,11 @@ func heavyBodies() map[string]string {
 		"headings":             fill("", "# a\n\n", ""),
 		"rules":                fill("", "---\n\n", ""),
 		"code":                 fill("```\n", "x\n", "```\n"),
+		"open links":           fill("", "[a](", ""),
+		"open images":          fill("", "![a](", ""),
+		"long line in quotes":  fill(strings.Repeat("> ", 20), "ab ", ""),
+		"long line in a list":  fill(nestedList(20, "-")+strings.Repeat("  ", 20), "ab ", ""),
+		"empty items":          fill("", "-\n", ""),
 	}
 }
 
@@ -69,7 +74,7 @@ func TestHeavyBodiesDrawQuickly(t *testing.T) {
 		if len(body) > MaxBodyBytes {
 			t.Fatalf("%s: %d bytes", name, len(body))
 		}
-		for _, width := range []int{80, 500} {
+		for _, width := range []int{10, 40, 80, 500} {
 			start := time.Now()
 			res := draw(body, width, Dark)
 			if d := time.Since(start); d > budget {

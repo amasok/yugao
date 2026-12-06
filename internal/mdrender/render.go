@@ -47,6 +47,15 @@ const (
 const maxDrawCost = 1_500_000
 
 const (
+	// costMinWidth is the narrowest width tooMuch counts with: below it, glamour's work per
+	// line and per block does not shrink with the width.
+	costMinWidth = 80
+	// maxLinkOpeners is how many "](" a body may have: the parser takes time growing with
+	// the square of the links left open ("[a](" over and over takes 2 seconds in 64 KiB).
+	maxLinkOpeners = 3000
+)
+
+const (
 	defaultWait = 2 * time.Second // how long Render waits for its turn and the drawing
 	defaultSlow = 2 * time.Second // a body that took longer is never drawn again
 	// maxTreeDepth bounds the depth of the whole syntax tree (emphasis in emphasis...), so

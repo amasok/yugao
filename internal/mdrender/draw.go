@@ -64,6 +64,9 @@ func draw(text string, width int, theme Theme) Result {
 	if opensDeeper(text, MaxNesting) { // before parsing: opening many on one line is slow to parse
 		return Result{Text: text, Reason: TooDeep}
 	}
+	if strings.Count(text, "](") > maxLinkOpeners { // before parsing: the parser takes their square
+		return Result{Text: text, Reason: TooMuch}
+	}
 	src := []byte(strings.TrimPrefix(text, "\xef\xbb\xbf")) // a byte order mark would hide a heading
 	doc := newParser().Parse(gtext.NewReader(src))
 	if tooDeep(doc) {
@@ -111,11 +114,15 @@ func tooDeep(doc ast.Node) bool {
 // quote, code line, table row) writes its lines and a margin, each once more for every list
 // or quote it is in. So the output, and the time, grows with the number of block lines times
 // their nesting times the width: 16,000 one-word paragraphs in a quote (64 KiB) write 200 MB
-// at 500 cells and take 15 seconds. The cost counted is that product, an overestimate for a
-// paragraph that wraps into fewer lines than its source has.
+// at 500 cells and take 15 seconds. The cost counted is that product, where the lines of a
+// block are its source lines or, when more, the lines its text wraps into in the width left
+// after the indents of its nesting (one long line in 20 quotes wraps into thousands). A
+// block costs at least as much as at costMinWidth cells, as glamour does work for every
+// line and block that does not shrink with the width.
 //
 // doc is no deeper than maxTreeDepth (tooDeep), so the recursion stays shallow.
 func tooMuch(doc ast.Node, width int) bool {
+	costWidth := max(width, costMinWidth)
 	cost, cells := 0, 0
 	var visit func(n ast.Node, nesting int) bool
 	visit = func(n ast.Node, nesting int) bool {
@@ -133,11 +140,18 @@ func tooMuch(doc ast.Node, width int) bool {
 			nesting++
 		}
 		if n.Type() == ast.TypeBlock {
-			lines := 2 // the block's margin
+			lines := 0
 			if l := n.Lines(); l != nil {
-				lines += l.Len()
+				size := 0
+				for i := range l.Len() {
+					s := l.At(i)
+					size += s.Stop - s.Start
+				}
+				// glamour indents each list and quote by about 2 cells.
+				lines = max(l.Len(), size/max(1, width-2*nesting))
 			}
-			if cost += lines * (nesting + 1) * width; cost > maxDrawCost {
+			lines += 2 // the block's margin
+			if cost += lines * (nesting + 1) * costWidth; cost > maxDrawCost {
 				return true
 			}
 		}
