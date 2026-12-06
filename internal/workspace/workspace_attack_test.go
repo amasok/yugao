@@ -54,6 +54,39 @@ func TestAttackStaleLockTakeoverLosesNoWrite(t *testing.T) {
 	}
 }
 
+// A lock whose holder is alive is not taken over, however old its file looks: a takeover
+// by the file's age let a waiter remove the lock another had just taken (issue #39).
+func TestAttackLiveLockIsNotTakenOverByAge(t *testing.T) {
+	x := newFixture(t)
+	if err := os.MkdirAll(x.cfg, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(x.cfg, lockName)
+	unlock, err := lockFile(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(lock, old, old); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- x.f.Add([]Repo{{Name: "a"}}) }()
+	select {
+	case err := <-done:
+		unlock()
+		t.Fatalf("Add went on while the lock was held (err = %v)", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if reg, _ := x.f.Load(); len(reg.Repos) != 1 {
+		t.Errorf("reg = %+v", reg)
+	}
+}
+
 func TestAttackConcurrentAddRemoveKeepsFileValid(t *testing.T) {
 	x := newFixture(t)
 	var wg sync.WaitGroup
