@@ -11,7 +11,7 @@ import (
 )
 
 // agentaskImporters are the packages that may import internal/agentask: of the entry
-// points only the TUI holds an Asker (openspec/changes/ask-agent design-entry.md 7 章: the
+// points only the TUI holds an Asker (openspec/changes/archive/2026-12-06-ask-agent design-entry.md 7 章: the
 // CLI and MCP do not run the agent), with the wiring that makes it and cmd/yugao that hands
 // it to the TUI.
 var agentaskImporters = map[string]bool{

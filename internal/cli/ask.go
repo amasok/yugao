@@ -23,7 +23,7 @@ var (
 )
 
 // reviewAsk prints the text that asks an agent about a change, a range of its diff or a
-// thread (Issue #35, openspec/changes/ask-agent design-entry.md 7 章). It does not run
+// thread (Issue #35, openspec/changes/archive/2026-12-06-ask-agent design-entry.md 7 章). It does not run
 // the settings' [agent] command: the CLI is the agents' entry point, and an agent running
 // an agent would be a loop no one sees (design.md 9 章 3). It reads only, as agent:cli: the
 // text has only what has been handed to the agents.

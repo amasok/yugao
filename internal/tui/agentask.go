@@ -20,7 +20,7 @@ import (
 )
 
 // Asking the agent of [agent] about a change, a range of its diff or a thread (Issue #35,
-// openspec/changes/ask-agent design.md 6 章): A opens the question's input for what the
+// openspec/changes/archive/2026-12-06-ask-agent design.md 6 章): A opens the question's input for what the
 // cursor is on (fixed then: the change, the thread, the lines and the head they were
 // picked on); ctrl+s asks, and a screen (scrAsk) waits for the answer (esc stops the
 // agent) and then shows it. The answer is only shown: d opens the reply's input with it,

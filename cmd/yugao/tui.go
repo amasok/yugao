@@ -47,7 +47,7 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	theme := screenOptions{theme: tui.ThemeFor(cfg.UI.Theme)} // before the TUI takes the terminal
-	// The agent A asks (openspec/changes/ask-agent design.md 6 章): why there is none is
+	// The agent A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章): why there is none is
 	// said when A is pressed.
 	theme.asker, theme.askerErr = wire.Asker(cfg)
 	if errors.Is(theme.askerErr, wire.ErrNoAgent) {

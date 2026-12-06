@@ -2,7 +2,7 @@
 // [agent] exchange_dir uses).
 
 // Package privfile is a folder the user named for handing files over to and from another
-// side ([agent] exchange_dir, Issue #35, openspec/changes/ask-agent design-command.md 5 章):
+// side ([agent] exchange_dir, Issue #35, openspec/changes/archive/2026-12-06-ask-agent design-command.md 5 章):
 // checked before use (OpenDirAs), then read and written only inside it (os.Root), never
 // through a symbolic link, the files yugao writes readable by the user only (0600) and
 // given their names whole, so that a reader never sees one half written.

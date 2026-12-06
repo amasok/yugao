@@ -1,7 +1,7 @@
 // Written from asagao's internal/agentask/agentask.go.
 
 // Package agentask hands a question about a change, a diff range or a thread to the agent
-// of [agent] and takes its answer (Issue #35, openspec/changes/ask-agent
+// of [agent] and takes its answer (Issue #35, openspec/changes/archive/2026-12-06-ask-agent
 // design-command.md): by running the command of the settings (unix only), or through a
 // shared folder (design-command.md 5 章, NewFolder). The entry points do not run commands
 // themselves (os/exec): they ask through an Asker.

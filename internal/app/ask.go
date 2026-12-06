@@ -18,7 +18,7 @@ import (
 )
 
 // Asking an agent about a change, a range of its diff or a thread (Issue #35,
-// openspec/changes/ask-agent design.md 3 章): the question and the material as one text,
+// openspec/changes/archive/2026-12-06-ask-agent design.md 3 章): the question and the material as one text,
 // the same for every entry point that hands it over (the TUI's agent, the CLI's review
 // ask). The material is read through the reads there are (Detail, Thread, OriginCode,
 // DiffRange), so what viewer may not read is not in it. It holds other people's text: it
@@ -177,7 +177,7 @@ func (q *Query) AskText(ctx context.Context, viewer actor.Actor, in AskInput) (s
 }
 
 // AskPoint is what an AskTarget names, as viewer may read it: the ids and the place, not
-// the material (MCP's prompt ask_review, openspec/changes/ask-agent design-entry.md 7 章).
+// the material (MCP's prompt ask_review, openspec/changes/archive/2026-12-06-ask-agent design-entry.md 7 章).
 type AskPoint struct {
 	Change string // the change's id
 	Thread string // the thread's id ("" when not asked about one)

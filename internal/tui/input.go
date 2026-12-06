@@ -27,7 +27,7 @@ const (
 	// on lines of the diff (W, openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): sent only
 	// once the user approves the review.
 	inLineDraft
-	// inAsk is a question to the agent of [agent] (A, openspec/changes/ask-agent design.md
+	// inAsk is a question to the agent of [agent] (A, openspec/changes/archive/2026-12-06-ask-agent design.md
 	// 6 章): ctrl+s asks it (agentask.go), nothing is saved.
 	inAsk
 )

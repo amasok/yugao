@@ -59,7 +59,7 @@ type Options struct {
 	// Crumb is put left of every heading when the repository was gone into from the
 	// cross-repo view ("acme ›"); esc on the list then goes back to it (cross.go).
 	Crumb string
-	// Asker is the agent of [agent] that A asks (openspec/changes/ask-agent design.md 6 章).
+	// Asker is the agent of [agent] that A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章).
 	// nil: AskerErr says why there is none (nil: there is no [agent]).
 	Asker    agentask.Asker
 	AskerErr error
@@ -89,7 +89,7 @@ const (
 	// (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
 	scrReviewSend
 	// scrAsk is the question to the agent of [agent]: waiting, then its answer
-	// (openspec/changes/ask-agent design.md 6 章, agentask.go).
+	// (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章, agentask.go).
 	scrAsk
 )
 
