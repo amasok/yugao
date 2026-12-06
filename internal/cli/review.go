@@ -42,7 +42,27 @@ func waitNextActionOf(res readmodel.WaitResult) string {
 }
 
 func (c *commands) review() *cobra.Command {
-	cmd := &cobra.Command{Use: "review", Short: "ローカルのレビュー (変更) を始める・見る"}
+	cmd := &cobra.Command{
+		Use:   "review",
+		Short: "Start, read and hand back local reviews (changes)",
+		Long: `A change is the local review of one branch: its title and description, its threads, and
+whose turn it is (the user's or the agent's). The CLI always writes as agent:cli.
+
+The loop for an agent:
+  1. yugao review start --title T     start the review of the current branch (the user's turn)
+  2. yugao review wait                wait until it is the agent's turn
+  3. yugao thread list --needs-agent  read what to fix
+  4. fix each thread in its own commit, with the trailer "Yugao-Thread: <th_… id>"
+     (the whole id, not its last 6 characters), then
+     yugao thread addressed <thread> --body B (or yugao thread reply <thread> --body B)
+  5. yugao review request --message M hand it back to the user, and go to 2
+
+Every --json result that has next_action says what to do next. The agent never
+pushes, opens the pull request or writes to GitHub: the user approves that in the TUI.`,
+		Example: `  yugao review start --title "Retry the upload" --json
+  yugao review wait --json
+  yugao review request --message "Fixed both threads" --json`,
+	}
 	cmd.AddCommand(c.reviewStart(), c.reviewList(), c.reviewShow(), c.reviewDescribe(), c.reviewRequest(), c.reviewWait(),
 		c.reviewReviewers(), c.reviewAsk())
 	return cmd
@@ -54,9 +74,23 @@ func (c *commands) reviewReviewers() *cobra.Command {
 	var names []string
 	var clear, asJSON bool
 	cmd := &cobra.Command{
-		Use:   "reviewers [<change>] [--reviewer <名前>]... [--clear]",
-		Short: "GitHub でレビューを頼む人・チームの案を置く (送らない。ユーザーが確認の画面で選んで承認したときに頼む)",
-		Args:  cobra.MaximumNArgs(1),
+		Use:   "reviewers [<change>] (--reviewer <name>... | --clear)",
+		Short: "Propose who to ask for a review on GitHub (nothing is sent)",
+		Long: `Propose the people (a login, e.g. octocat) and teams (<org>/<team>) to ask for a review
+on GitHub. Nothing is sent and no one is asked: the user picks from the proposal in the
+TUI's confirmation screen and approves it.
+
+Give --reviewer once per name, up to 15. The proposal replaces the one there was;
+--clear removes it. Malformed names, more than 15, teams of another organization
+and closed changes are all refused, and nothing is written.
+
+` + changeArgHelp + `
+
+--json prints {"change": {...}}, the change as review show --json has it, with
+proposed_reviewers.`,
+		Example: `  yugao review reviewers --reviewer octocat --reviewer my-org/backend
+  yugao review reviewers chg_01JF3Q8Z5X6Y7W8V9T0S1R2P3N --clear --json`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch {
 			case clear && len(names) > 0:
@@ -90,9 +124,9 @@ func (c *commands) reviewReviewers() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringArrayVar(&names, "reviewer", nil, "ログイン名か <組織>/<チーム> (くり返して 15 まで)")
-	cmd.Flags().BoolVar(&clear, "clear", false, "案を消す")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
+	cmd.Flags().StringArrayVar(&names, "reviewer", nil, "a GitHub login or <org>/<team> (repeat it, up to 15)")
+	cmd.Flags().BoolVar(&clear, "clear", false, "remove the proposal (not with --reviewer)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	return cmd
 }
 
@@ -101,9 +135,26 @@ func (c *commands) reviewStart() *cobra.Command {
 	var body bodyFlags
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "start --title <題> [--head <branch>] [--base <branch>] [--body-file F]",
-		Short: "ブランチのレビューを始める (head の既定は今のブランチ)",
-		Args:  cobra.NoArgs,
+		Use:   "start --title <title> [--head <branch>] [--base <branch>] [--body B | --body-file F]",
+		Short: "Start the review of a branch (the head is the current branch by default)",
+		Long: `Start a local review (a change) of the branch --head against --base. What is reviewed is
+the diff from their merge-base to the head. Nothing is pushed or sent to GitHub.
+A branch that already has a change is refused, and the error names it.
+
+After the start it is the user's turn: run yugao review wait next. The title and the
+description become the pull request's when the user approves publishing it in the TUI.
+
+--pr (another person's pull request) is refused: the CLI runs in the sandbox, with no way
+to GitHub. Fetch another person's pull request from the TUI or MCP (start_review).
+
+--json prints {"change": {...}, "next_action": "..."}. change has id, repo, head, base,
+head_oid, base_oid, turn ("user" or "agent"), round, state ("open", "published" or
+"closed"), title, role ("mine" or "theirs") and threads ({"open", "addressed",
+"resolved"} counts).`,
+		Example: `  yugao review start --title "Retry the upload"
+  yugao review start --title "Retry the upload" --base develop --body-file notes.md --json
+  git log -1 --format=%b | yugao review start --title "Retry the upload" --body-file -`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if cmd.Flags().Changed("pr") {
 				// The CLI runs in the sandbox, with no way to GitHub
@@ -137,13 +188,13 @@ func (c *commands) reviewStart() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&in.Title, "title", "", "題 (1 行・256 字まで)")
-	cmd.Flags().StringVar(&in.Head, "head", "", "レビューするブランチ (既定は今のブランチ)")
-	cmd.Flags().StringVar(&in.Base, "base", "", "base のブランチ (既定はリポジトリの既定のブランチ)")
-	body.add(cmd, "説明")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
+	cmd.Flags().StringVar(&in.Title, "title", "", "the title (required; one line, up to 256 characters)")
+	cmd.Flags().StringVar(&in.Head, "head", "", "the branch to review (default: the current branch)")
+	cmd.Flags().StringVar(&in.Base, "base", "", "the branch to merge into (default: the repository's default branch)")
+	body.add(cmd, "the description", review.MaxDescriptionBytes)
+	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	var pr int
-	cmd.Flags().IntVar(&pr, "pr", 0, "使えません (ほかの人の PR を GitHub から取ってくるのは TUI か MCP で)")
+	cmd.Flags().IntVar(&pr, "pr", 0, "refused in the CLI (fetch another person's pull request from the TUI or MCP)")
 	return cmd
 }
 
@@ -153,8 +204,14 @@ func (c *commands) reviewList() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "このリポジトリの変更の一覧",
-		Args:  cobra.NoArgs,
+		Short: "List the changes of this repository",
+		Long: `List the changes of this repository, one per line: id, state, whose turn, head → base,
+title and the thread counts (open, addressed, resolved).
+
+--json prints {"changes": [...]}, each change as review start --json has it.`,
+		Example: `  yugao review list
+  yugao review list --json`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return c.run(cmd, func(s *Services) error {
 				cs, err := s.Query.Changes(cmd.Context(), by)
@@ -176,7 +233,7 @@ func (c *commands) reviewList() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
+	cmd.Flags().BoolVar(&asJSON, "json", false, `print the result as JSON ({"changes": [...]})`)
 	return cmd
 }
 
@@ -184,8 +241,21 @@ func (c *commands) reviewShow() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "show [<change>]",
-		Short: "変更の概要 (既定は今のブランチの変更)",
-		Args:  cobra.MaximumNArgs(1),
+		Short: "Show a change: its state, description, commits, files and what to do next",
+		Long: `Show a change: head → base, state, whose turn, round, the head and merge-base oids, the
+thread counts, the description, the agent's summary of the last round, the commits and
+the changed files, and what to do next.
+
+` + changeArgHelp + `
+
+--json prints {"change": {...}, "next_action": "..."}. change has the fields of review
+start --json and body, commits ([{oid, subject}]), files ([{path, old_path, status,
+additions, deletions}]), last_round_message, proposed_reviewers and, when there is a
+pull request, pr (number, url, state, review_decision, checks, ...).`,
+		Example: `  yugao review show
+  yugao review show feature/retry --json
+  yugao review show pr:123 --json`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return c.run(cmd, func(s *Services) error {
 				d, err := s.Query.Detail(cmd.Context(), by, argOr(args))
@@ -223,7 +293,7 @@ func (c *commands) reviewShow() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
+	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	return cmd
 }
 
@@ -232,9 +302,19 @@ func (c *commands) reviewDescribe() *cobra.Command {
 	var body bodyFlags
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "describe [<change>] [--title <題>] [--body-file F]",
-		Short: "変更の題と説明を直す",
-		Args:  cobra.MaximumNArgs(1),
+		Use:   "describe [<change>] [--title <title>] [--body B | --body-file F]",
+		Short: "Change the title and description of a change",
+		Long: `Change the title, the description or both. They become the pull request's when the user
+approves publishing it; once the pull request is made, they can no longer be changed.
+Only what is given is changed.
+
+` + changeArgHelp + `
+
+--json prints {"change": {...}}, the change as review start --json has it.`,
+		Example: `  yugao review describe --title "Retry the upload on a 503"
+  yugao review describe --body-file description.md --json
+  printf 'Why and how\n' | yugao review describe feature/retry --body-file -`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			b, bodySet, err := body.read(cmd)
 			if err != nil {
@@ -264,9 +344,9 @@ func (c *commands) reviewDescribe() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&title, "title", "", "題 (1 行・256 字まで)")
-	body.add(cmd, "説明")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
+	cmd.Flags().StringVar(&title, "title", "", "the new title (one line, up to 256 characters)")
+	body.add(cmd, "the new description", review.MaxDescriptionBytes)
+	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	return cmd
 }
 
@@ -274,9 +354,20 @@ func (c *commands) reviewRequest() *cobra.Command {
 	var message string
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "request [<change>] [--message <まとめ>]",
-		Short: "直し終えて、ユーザーにレビューを頼む (エージェントの番のときだけ)",
-		Args:  cobra.MaximumNArgs(1),
+		Use:   "request [<change>] [--message <summary>]",
+		Short: "Hand the change back to the user for review (only on the agent's turn)",
+		Long: `Finish the agent's turn: the head is read again, the fix commits are linked to their
+threads by their Yugao-Thread trailers, the round ends with --message as the agent's
+summary, and it becomes the user's turn. Refused when it is not the agent's turn.
+
+` + changeArgHelp + `
+
+--json prints {"change": {...}, "warnings": [...], "next_action": "..."}. change is as
+review start --json has it; warnings are the Yugao-Thread trailers that could not be
+linked (e.g. one that names no thread of the change).`,
+		Example: `  yugao review request --message "Retry on 503 only; added a test"
+  yugao review request feature/retry --json`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return c.run(cmd, func(s *Services) error {
 				ch, warnings, err := s.Review.RequestReview(cmd.Context(), by, argOr(args), message)
@@ -300,8 +391,8 @@ func (c *commands) reviewRequest() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&message, "message", "", "直したことのまとめ")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "JSON で出す")
+	cmd.Flags().StringVar(&message, "message", "", "a summary of what was fixed this round, for the user (up to 64 KiB)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	return cmd
 }
 

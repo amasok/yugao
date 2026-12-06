@@ -13,8 +13,16 @@ import (
 func mcpCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "mcp",
-		Short: "エージェント向けの MCP サーバー (stdio) を動かす",
-		Args:  cobra.NoArgs,
+		Short: "Run the MCP server for agents (stdio)",
+		Long: `Run the MCP server on stdin and stdout, on the repository of the current directory.
+Its tools do what the CLI does (start_review, get_review, list_threads, get_diff,
+add_comment, reply, mark_addressed, request_review, wait_for_review, ...) and return
+the same JSON shapes; it writes as agent:mcp:<client name>. Like the CLI, it never
+sends anything to GitHub without the user's approval in the TUI.
+
+Register it with the agent's MCP client; it is not meant to be run by hand.`,
+		Example: `  claude mcp add yugao -- yugao mcp`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dir, err := os.Getwd()
 			if err != nil {
