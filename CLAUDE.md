@@ -24,6 +24,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/github` | GitHub の GraphQL クライアントの土台。トークンは api.github.com だけに送り、リダイレクトに従わない。`gh auth token` を借りる (`gh.go`)。入り口は import しない |
 | `internal/gitrepo` | git のコマンドを動かす (共通ディレクトリを `--git-dir` で、`GIT_DIR` などの環境変数を外して、30 秒と出力の上限つき)。差分の解析・ブランチと oid・merge-base・コミットの trailer (`Log`)。早送りとほかの人の PR の取り込み (`FetchPR`、`pullfetch.go`) は、リポジトリの外の一時の bare リポジトリでフックと中の設定を使わずに fetch し、pack だけを手元に移す (ADR 0110)。入り口は `os/exec` で git を直接動かさない (`archtest`) |
 | `internal/browser` | URL (https だけ) をブラウザで開く |
+| `internal/agentask` | `[agent]` のエージェントに質問を渡して答えを受ける (#35、`openspec/changes/ask-agent/`)。設定のコマンドをシェルなしで、空の一時フォルダ・新しいセッション・トークンを外した環境で動かし、まとめた文章は標準入力にだけ渡す。答えは 64 KiB まで、termsafe を通す (unix だけ)。入り口では TUI だけが `Asker` を持つ |
 | `internal/config` / `internal/settings` | 設定ファイル (`$XDG_CONFIG_HOME/yugao/config.toml`) の読み込みと、設定の型 |
 | `internal/mdrender` | Markdown を glamour で描く (描く前後の termsafe と SGR 以外のエスケープの除去、リンクは `文字 ⟨URL⟩`、上限、同時に 1 つ) と、ファイルのプレビューのブロック (`Blocks`)。入り口の共通の層 |
 | `internal/termsafe` | 端末の制御文字・向きを変える文字・タグ文字を取り除く |

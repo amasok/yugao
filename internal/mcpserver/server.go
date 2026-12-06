@@ -127,6 +127,7 @@ func (s *Server) New() *mcp.Server {
 		&mcp.ServerOptions{Instructions: instructions})
 	srv.AddReceivingMiddleware(safeErrors)
 	s.addTools(srv)
+	s.addPrompts(srv)
 	return srv
 }
 
