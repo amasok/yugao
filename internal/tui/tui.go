@@ -14,6 +14,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/agentask"
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/browser"
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -58,6 +59,14 @@ type Options struct {
 	// Crumb is put left of every heading when the repository was gone into from the
 	// cross-repo view ("acme ›"); esc on the list then goes back to it (cross.go).
 	Crumb string
+	// Asker is the agent of [agent] that A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章).
+	// nil: AskerErr says why there is none (nil: there is no [agent]).
+	Asker    agentask.Asker
+	AskerErr error
+	// AskerName is what the screens call the agent (its command's name).
+	AskerName string
+	// AskerTimeout is how long an answer is waited for (shown while waiting; 0: not shown).
+	AskerTimeout time.Duration
 }
 
 // screen is one of the TUI's screens.
@@ -79,6 +88,9 @@ const (
 	// scrReviewSend is the screen to send the review of another person's pull request
 	// (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
 	scrReviewSend
+	// scrAsk is the question to the agent of [agent]: waiting, then its answer
+	// (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章, agentask.go).
+	scrAsk
 )
 
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
@@ -133,6 +145,8 @@ type Model struct {
 	// for them.
 	inflight int
 	input    *inputState
+	aq       askState // the question to the agent (agentask.go; m.ask is the footer's y/N)
+	asks     *askRuns // the questions not returned yet
 	confirm  *confirmState
 	help     bool
 	status   string
@@ -169,8 +183,11 @@ func New(ctx context.Context, opt Options) *Model {
 }
 
 // Run runs the TUI on the terminal until the user quits.
+// The questions still being asked are stopped then, waited for at most askStopWait.
 func Run(ctx context.Context, opt Options) error {
-	_, err := tea.NewProgram(New(ctx, opt), tea.WithContext(ctx)).Run()
+	m := New(ctx, opt)
+	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
+	m.stopAsks(askStopWait)
 	return err
 }
 
@@ -519,6 +536,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case editorDoneMsg:
 		return m, m.editorDone(msg)
+	case askDoneMsg, askTickMsg:
+		return m, m.gotAsk(msg)
 	case tea.PasteMsg:
 		if m.input != nil && !m.input.preview {
 			msg.Content = termsafe.String(msg.Content)
@@ -587,6 +606,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	m.banner = ""
 	m.status = ""
+	if m.cur() == scrAsk {
+		return m.askScreenKey(s)
+	}
 	switch s {
 	case "?":
 		m.help = true

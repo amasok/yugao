@@ -576,7 +576,7 @@ func (m *Model) respKeys(th *readmodel.Thread) string {
 	if len(th.FixCommits) > 0 || (theirsThread(*th) && m.fixKey(*th) != "") {
 		s += "  F 修正の差分を全部"
 	}
-	return s + "  ]/[ 次・前  m 整形 / 生  o GitHub で開く  q 戻る"
+	return s + "  ]/[ 次・前  m 整形 / 生  o GitHub で開く  " + m.askKey() + "  q 戻る"
 }
 
 func (m *Model) renderResponse() string {
@@ -650,6 +650,8 @@ func (m *Model) responseKey(s string) tea.Cmd {
 	id := th.ID
 	conv := th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation)
 	switch s {
+	case "A":
+		return m.askThread(id)
 	case "tab", "shift+tab":
 		d := 1
 		if s == "shift+tab" {

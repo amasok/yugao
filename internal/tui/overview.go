@@ -30,6 +30,13 @@ func (m *Model) turnText(it readmodel.BoardItem) string {
 }
 
 func (m *Model) overviewKeys() string {
+	if m.ov == nil {
+		return m.overviewKeysBase()
+	}
+	return m.withAsk(m.overviewKeysBase())
+}
+
+func (m *Model) overviewKeysBase() string {
 	ov := m.ov
 	if ov != nil && ov.State == "published" {
 		s := "j/k 選ぶ  enter 開く  n 渡さない  g 取り込む"
@@ -332,6 +339,8 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	case "q", "esc":
 		m.pop()
 		return nil
+	case "A":
+		return m.askChange()
 	}
 	if m.ov != nil {
 		if cmd, ok := m.ghOverviewKey(s); ok {

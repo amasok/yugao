@@ -7,13 +7,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"github.com/amasok/yugao/internal/agentask"
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/mdrender"
+	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/tui"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -43,7 +46,14 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	theme := tui.ThemeFor(cfg.UI.Theme) // before the TUI takes the terminal
+	theme := screenOptions{theme: tui.ThemeFor(cfg.UI.Theme)} // before the TUI takes the terminal
+	// The agent A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章): why there is none is
+	// said when A is pressed.
+	theme.asker, theme.askerErr = wire.Asker(cfg)
+	if errors.Is(theme.askerErr, wire.ErrNoAgent) {
+		theme.askerErr = nil // (the TUI says it its own way)
+	}
+	theme.askerName, theme.askerTimeout = agentName(cfg.Agent), cfg.Agent.TimeoutDuration()
 	// Where it started decides the screen, before any store is opened (made).
 	place, err := wire.Locate(ctx, dir)
 	if err != nil {
@@ -66,22 +76,48 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 }
 
 // repoOptions are the TUI's options on a repository's services.
-func repoOptions(s *wire.Services, theme mdrender.Theme) tui.Options {
+func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 	return tui.Options{
-		Review:      s.Review,
-		Query:       s.Query,
-		Publish:     s.Publish,
-		Sync:        s.Sync,
-		FastForward: s.FastForward,
-		DataVersion: s.DataVersion,
-		RunEditor:   runEditor,
-		Theme:       theme,
+		Review:       s.Review,
+		Query:        s.Query,
+		Publish:      s.Publish,
+		Sync:         s.Sync,
+		FastForward:  s.FastForward,
+		DataVersion:  s.DataVersion,
+		RunEditor:    runEditor,
+		Theme:        theme.theme,
+		Asker:        theme.asker,
+		AskerErr:     theme.askerErr,
+		AskerName:    theme.askerName,
+		AskerTimeout: theme.askerTimeout,
 	}
+}
+
+// screenOptions are the settings every repository's screen gets: the style, and the agent
+// of [agent].
+type screenOptions struct {
+	theme        mdrender.Theme
+	asker        agentask.Asker
+	askerErr     error
+	askerName    string
+	askerTimeout time.Duration
+}
+
+// agentName is what the screens call the agent of a: its command's name, or the shared
+// folder.
+func agentName(a settings.AgentConfig) string {
+	switch {
+	case len(a.Command) > 0:
+		return filepath.Base(a.Command[0])
+	case a.ExchangeDir != "":
+		return "共有フォルダ"
+	}
+	return ""
 }
 
 // runCross runs the cross-repo view of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
 // design.md 2 章), with the way into one of its repositories (8.4, 8.5).
-func runCross(ctx context.Context, place wire.Place, theme mdrender.Theme, extra ...wire.Option) error {
+func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra ...wire.Option) error {
 	cs, err := wire.OpenCross(ctx, place.Folder)
 	if err != nil {
 		return err
@@ -100,7 +136,7 @@ func runCross(ctx context.Context, place wire.Place, theme mdrender.Theme, extra
 // enterFunc builds the screen of a registered repository: checked again, its common
 // directory the one the view read, its store opened without migrating it or, after the
 // user said yes to it, migrated from the version shown only (design.md 8.4, 8.5).
-func enterFunc(cs *wire.CrossServices, theme mdrender.Theme, extra ...wire.Option) func(ctx context.Context, name string, migrate bool, from int) (tui.Options, func() error, error) {
+func enterFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option) func(ctx context.Context, name string, migrate bool, from int) (tui.Options, func() error, error) {
 	return func(ctx context.Context, name string, migrate bool, from int) (tui.Options, func() error, error) {
 		fail := func(err error) (tui.Options, func() error, error) {
 			return tui.Options{}, nil, errors.New(cs.EnterError(name, migrate, err))

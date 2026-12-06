@@ -103,7 +103,7 @@ func (m *Model) threadKeys(th *readmodel.Thread) string {
 	if len(th.FixCommits) > 0 {
 		s += "  F 修正コミットの差分"
 	}
-	return s + "  m 整形 / 生  j/k スクロール  q 戻る"
+	return s + "  m 整形 / 生  j/k スクロール  " + m.askKey() + "  q 戻る"
 }
 
 // codeLines are the lines of the diff a thread points at, with two lines before them.
@@ -255,6 +255,8 @@ func (m *Model) threadKey(s string) tea.Cmd {
 	}
 	id := th.ID
 	switch s {
+	case "A":
+		return m.askThread(id)
 	case "F":
 		return m.showFixes(id, true)
 	case "r":

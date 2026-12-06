@@ -320,7 +320,9 @@ func threadRows(th readmodel.Thread, fold bool, w int) []row {
 	return rows
 }
 
-func (m *Model) diffKeys() string {
+func (m *Model) diffKeys() string { return m.withAsk(m.diffKeysBase()) }
+
+func (m *Model) diffKeysBase() string {
 	if m.rng.mode == app.RangeThread {
 		return "j/k 行  n/N ファイル  f ファイル一覧  R 全体に  esc 戻る"
 	}
@@ -460,6 +462,9 @@ func (m *Model) diffKey(s string) tea.Cmd {
 	if s == "R" {
 		return m.cycleRange()
 	}
+	if s == "A" {
+		return m.askFromDiff()
+	}
 	if sd == nil {
 		if s == "q" || s == "esc" {
 			m.pop()
@@ -592,6 +597,26 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 	if m.rng.mode == app.RangeThread {
 		return "", "", 0, 0, "修正コミットの差分にはコメントを付けられません (esc で戻ってから付けてください)"
 	}
+	side, start, line = m.pickLines()
+	left := side == "LEFT"
+	// Since the last hand-off, the base's side is the head handed off; a comment goes on
+	// the change's diff (base…head), so the lines must be in one of its hunks too.
+	if m.sinceNarrowed() {
+		if left {
+			return "", "", 0, 0, "前回からの範囲では、消した行にはコメントを付けられません (R で全体に)"
+		}
+		if !m.inWholeDiff(f.Path, start, line) {
+			return "", "", 0, 0, "この行は変更全体の差分の中にないので、コメントを付けられません (R で全体に)"
+		}
+	}
+	return f.Path, side, start, line, ""
+}
+
+// pickLines are the lines the diff's cursor picks (c's and A's): the line under the
+// cursor, or the range V started, on rows of lines. A range is in one hunk; it is on the
+// head's side (RIGHT) unless it has removed lines and no added one (design.md 3.4).
+func (m *Model) pickLines() (side string, start, line int) {
+	d := &m.diffv
 	lo, hi := d.cursor, d.cursor
 	if d.anchor >= 0 {
 		lo, hi = min(d.anchor, d.cursor), max(d.anchor, d.cursor)
@@ -626,17 +651,7 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 		}
 		line = max(line, n)
 	}
-	// Since the last hand-off, the base's side is the head handed off; a comment goes on
-	// the change's diff (base…head), so the lines must be in one of its hunks too.
-	if m.sinceNarrowed() {
-		if left {
-			return "", "", 0, 0, "前回からの範囲では、消した行にはコメントを付けられません (R で全体に)"
-		}
-		if !m.inWholeDiff(f.Path, start, line) {
-			return "", "", 0, 0, "この行は変更全体の差分の中にないので、コメントを付けられません (R で全体に)"
-		}
-	}
-	return f.Path, side, start, line, ""
+	return side, start, line
 }
 
 // inWholeDiff reports whether the head's lines start to line of path are in one hunk of
