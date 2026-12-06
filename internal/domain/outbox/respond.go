@@ -553,14 +553,18 @@ func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
 			continue
 		}
 		if x, ok := byToken[tok]; ok {
-			out.Others = append(out.Others, FoundOp{Op: x, Result: Result{NodeID: c.NodeID, URL: c.URL, At: c.CreatedAt},
+			out.Others = append(out.Others, FoundOp{Op: x, Result: Result{NodeID: c.NodeID, URL: c.URL, At: c.CreatedAt,
+				Pending: x.Kind == KindReply && c.State == "PENDING"},
 				Pending: c.State == "PENDING"})
 			delete(byToken, tok)
 		}
 	}
 	switch {
 	case mine != nil:
-		out.Verdict, out.Result = FoundIt, Result{NodeID: mine.NodeID, URL: mine.URL, At: mine.CreatedAt}
+		// A reply found in the viewer's pending review (GitHub stacks one sent without a
+		// review's id there, #37) is recorded stacked.
+		out.Verdict, out.Result = FoundIt, Result{NodeID: mine.NodeID, URL: mine.URL, At: mine.CreatedAt,
+			Pending: o.Kind == KindReply && mine.State == "PENDING"}
 	case len(out.Others) > 0:
 		out.Verdict = HoldIt
 		for _, f := range out.Others {

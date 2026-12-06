@@ -214,8 +214,12 @@ func (p *Pulls) recent(cs []Comment) []any {
 		if m, ok := author.(map[string]any); ok && c.AuthorID != "" {
 			m["id"] = c.AuthorID
 		}
-		out = append(out, map[string]any{"id": c.ID, "url": c.URL, "body": c.Body,
-			"createdAt": c.CreatedAt.UTC().Format(time.RFC3339), "author": author})
+		node := map[string]any{"id": c.ID, "url": c.URL, "body": c.Body,
+			"createdAt": c.CreatedAt.UTC().Format(time.RFC3339), "author": author}
+		if c.ReviewState != "" {
+			node["pullRequestReview"] = map[string]any{"state": c.ReviewState}
+		}
+		out = append(out, node)
 	}
 	return out
 }

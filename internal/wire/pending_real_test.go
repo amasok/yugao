@@ -66,6 +66,27 @@ func TestSubmitRefusedWithPendingOnScreen(t *testing.T) {
 	}
 }
 
+// The same, with the reply's answer lost: the look finds it in the pending review and
+// records it stacked, not sent at once; it is not sent again.
+func TestSubmitStackedFoundByTheLook(t *testing.T) {
+	f, line, _ := fixed(t)
+	if _, err := f.s.Publish.ApproveRespond(ctx, user, f.prepareRespond(t)); err != nil {
+		t.Fatal(err)
+	}
+	f.pulls.SetPending(1, &fakegithub.Pending{ID: "PRR_b"})
+	f.fake.CutAfter("AddThreadReply", 1)
+	f.send(t)
+	for i := 0; i < 2; i++ {
+		f.send(t)
+	}
+	if n := countWrites(f, "AddThreadReply"); n != 1 {
+		t.Fatalf("replied %d times (%s)", n, f.states(t))
+	}
+	if n := f.onPending(t, line.ID); n != 1 {
+		t.Errorf("on_pending = %d (%s)", n, f.states(t))
+	}
+}
+
 // A pending review made after an approval to send at once: GitHub stacks the reply on it.
 // The reply is recorded stacked (on_pending) and the user told so; it is not sent twice.
 func TestSubmitStackedByAPendingAfterApproval(t *testing.T) {

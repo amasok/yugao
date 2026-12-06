@@ -94,7 +94,7 @@ func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
 		StarterCommentID: got.StarterCommentID}
 	for _, c := range got.Comments {
 		out.Comments = append(out.Comments, outbox.Posted{NodeID: c.ID, URL: review.CheckCommentURL(c.URL, p.Owner, p.Name, p.Number),
-			AuthorID: c.AuthorID, Body: c.Body, CreatedAt: c.CreatedAt})
+			AuthorID: c.AuthorID, Body: c.Body, CreatedAt: c.CreatedAt, State: c.State})
 	}
 	return out
 }

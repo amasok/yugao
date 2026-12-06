@@ -58,7 +58,8 @@ const threadRecentQuery = `query ThreadRecent($id: ID!, $n: Int!) {
     isResolved viewerCanReply
     pullRequest { id state locked }
     starter: comments(first: 1) { nodes { id author { __typename ... on User { id } } } }
-    comments(last: $n) { nodes { id url body createdAt author { __typename login ... on User { id } } } } } }
+    comments(last: $n) { nodes { id url body createdAt author { __typename login ... on User { id } }
+      pullRequestReview { state } } } } }
 }`
 
 type recentComment struct {
@@ -67,6 +68,10 @@ type recentComment struct {
 	Body      string    `json:"body"`
 	CreatedAt time.Time `json:"createdAt"`
 	Author    *Author   `json:"author"`
+	// Review is the review a review thread's comment is of (nil for a pull request's).
+	Review *struct {
+		State string `json:"state"`
+	} `json:"pullRequestReview"`
 }
 
 func (c *Client) posted(cs []recentComment) []PostedComment {
@@ -76,6 +81,10 @@ func (c *Client) posted(cs []recentComment) []PostedComment {
 			continue
 		}
 		p := PostedComment{ID: x.ID, URL: x.URL, Body: c.clipBody(x.Body), CreatedAt: x.CreatedAt}
+		if x.Review != nil && x.Review.State == "PENDING" {
+			// In the viewer's pending review: not seen by others until it is submitted.
+			p.State = "PENDING"
+		}
 		if x.Author != nil && x.Author.Typename == "User" && ValidNodeID(x.Author.ID) {
 			p.AuthorID = x.Author.ID
 		}
@@ -235,12 +244,7 @@ func (c *Client) AddThreadReply(ctx context.Context, threadID, body, reviewID st
 		return PostedComment{}, createErr(err)
 	}
 	var d struct {
-		Comment *struct {
-			recentComment
-			Review *struct {
-				State string `json:"state"`
-			} `json:"pullRequestReview"`
-		} `json:"comment"`
+		Comment *recentComment `json:"comment"`
 	}
 	if err := mutationResult(r, "addPullRequestReviewThreadReply", &d); err != nil {
 		return PostedComment{}, createErr(err)

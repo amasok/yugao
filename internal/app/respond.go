@@ -299,10 +299,7 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 		return out, outbox.ErrNothingToSend
 	}
 	if read.Snapshot.Checks.State == "FAILURE" || read.Snapshot.Checks.State == "ERROR" {
-		var names []string
-		for _, ci := range read.Snapshot.Checks.Items {
-			names = append(names, ci.Name)
-		}
+		names := read.Snapshot.Checks.Failed() // not those still running
 		w := "CI が失敗しています"
 		if len(names) > 0 {
 			w += " (" + strings.Join(names, "、") + ")"
