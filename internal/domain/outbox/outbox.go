@@ -598,6 +598,9 @@ type Report struct {
 	Message string // why, in words (terminal-safe, ≤200 characters)
 	Result  Result // what was made (Sent)
 	Found   bool   // Sent: the pull request was found (an earlier send made it), not made now
+	// Dropped: Refused because GitHub took a review request but dropped reviewers it will
+	// drop again (not collaborators, the author): asking again the same is no use.
+	Dropped bool
 }
 
 // Lookup is what a look for a create's pull request found (design.md 7.3 の 7).

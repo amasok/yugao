@@ -319,21 +319,34 @@ func (c *Client) ResolveThread(ctx context.Context, threadID string) (time.Time,
 }
 
 const requestReviewsMutation = `mutation RequestReviews($p: ID!, $u: [ID!]!, $t: [ID!]!) {
-  requestReviews(input: {pullRequestId: $p, userIds: $u, teamIds: $t, union: true}) { pullRequest { id } }
+  requestReviews(input: {pullRequestId: $p, userIds: $u, teamIds: $t, union: true}) {
+    pullRequest { id reviewRequests(first: 100) { totalCount nodes { requestedReviewer { __typename ... on User { id } ... on Team { id } } } } }
+  }
 }`
 
 // MaxReviewers is how many users and teams one request asks.
 const MaxReviewers = 50
 
+// RequestResult is what GitHub answered a review request with.
+type RequestResult struct {
+	At time.Time
+	// Missing are the node ids asked (users first, then teams, in the order given) that the
+	// pull request's review requests in the answer do not list: GitHub took the request
+	// without an error but dropped them (a user who is not a collaborator, or the pull
+	// request's author). Nil when the answer lists every request (or lists only part of
+	// them, so it cannot tell).
+	Missing []string
+}
+
 // RequestReviews asks users and teams (node ids) to review pull request prID, keeping those
 // asked already (union): 1 to MaxReviewers together.
-func (c *Client) RequestReviews(ctx context.Context, prID string, users, teams []string) (time.Time, error) {
+func (c *Client) RequestReviews(ctx context.Context, prID string, users, teams []string) (RequestResult, error) {
 	if !ValidNodeID(prID) || len(users)+len(teams) == 0 || len(users)+len(teams) > MaxReviewers {
-		return time.Time{}, fmt.Errorf("%w: a review request", ErrInvalid)
+		return RequestResult{}, fmt.Errorf("%w: a review request", ErrInvalid)
 	}
 	for _, id := range append(append([]string(nil), users...), teams...) {
 		if !ValidNodeID(id) {
-			return time.Time{}, fmt.Errorf("%w: a reviewer's id", ErrInvalid)
+			return RequestResult{}, fmt.Errorf("%w: a reviewer's id", ErrInvalid)
 		}
 	}
 	if users == nil {
@@ -344,20 +357,47 @@ func (c *Client) RequestReviews(ctx context.Context, prID string, users, teams [
 	}
 	r, err := c.Query(ctx, requestReviewsMutation, map[string]any{"p": prID, "u": users, "t": teams})
 	if err != nil {
-		return time.Time{}, err
+		return RequestResult{}, err
 	}
 	var d struct {
 		PR *struct {
-			ID string `json:"id"`
+			ID       string `json:"id"`
+			Requests *struct {
+				TotalCount int `json:"totalCount"`
+				Nodes      []struct {
+					Reviewer *struct {
+						ID string `json:"id"`
+					} `json:"requestedReviewer"`
+				} `json:"nodes"`
+			} `json:"reviewRequests"`
 		} `json:"pullRequest"`
 	}
 	if err := mutationResult(r, "requestReviews", &d); err != nil {
-		return time.Time{}, err
+		return RequestResult{}, err
 	}
 	if d.PR == nil || d.PR.ID != prID {
-		return time.Time{}, &APIError{Status: http.StatusOK, Message: "GitHub did not say it asked"}
+		return RequestResult{}, &APIError{Status: http.StatusOK, Message: "GitHub did not say it asked"}
 	}
-	return r.Date, nil
+	res := RequestResult{At: r.Date}
+	rq := d.PR.Requests
+	if rq == nil {
+		return RequestResult{}, &APIError{Status: http.StatusOK, Message: "GitHub did not say whom it asked"}
+	}
+	if rq.TotalCount > len(rq.Nodes) {
+		return res, nil // only part of the list: it cannot tell who was dropped
+	}
+	listed := map[string]bool{}
+	for _, n := range rq.Nodes {
+		if n.Reviewer != nil && n.Reviewer.ID != "" {
+			listed[n.Reviewer.ID] = true
+		}
+	}
+	for _, id := range append(append([]string(nil), users...), teams...) {
+		if !listed[id] {
+			res.Missing = append(res.Missing, id)
+		}
+	}
+	return res, nil
 }
 
 // IsAlreadyResolved reports whether err is GitHub refusing a resolve of a thread resolved

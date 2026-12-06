@@ -83,6 +83,33 @@ func (p *Pulls) RefuseRequests(message string) {
 	p.requestRefusal = message
 }
 
+// Collaborators makes logins the repository's only collaborators: a review request drops
+// any other user without an error, as GitHub does. Until it is called, every user is one.
+func (p *Pulls) Collaborators(logins ...string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.collaborators = map[string]bool{}
+	for _, l := range logins {
+		p.collaborators[strings.ToLower(l)] = true
+	}
+}
+
+// DropTeams makes a review request leave the teams asked out of the pull request's review
+// requests (as a team's automatic assignment may, putting users in its place).
+func (p *Pulls) DropTeams(drop bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.teamsDropped = drop
+}
+
+// OmitRequestList makes a review request's answer leave out the pull request's review
+// requests (an answer not of the expected form).
+func (p *Pulls) OmitRequestList(omit bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.requestsUnlisted = omit
+}
+
 func (p *Pulls) ownerType() string {
 	if p.ownerIsUser {
 		return "User"
@@ -393,10 +420,24 @@ func (p *Pulls) requestReviews(q Query) answer {
 		r = &ReviewData{}
 		p.reviews[pr.Number] = r
 	}
+	author := pr.AuthorID
+	if author == "" {
+		author = "U_me"
+	}
 	for _, u := range users {
 		login := u
 		if len(u) > 2 && u[:2] == "U_" {
 			login = u[2:]
+		}
+		for l, who := range p.users {
+			if who.ID == u {
+				login = l
+			}
+		}
+		// GitHub drops the pull request's author and, once the collaborators are set, a
+		// user who is not one, without an error (docs/github.md の requestReviews).
+		if u == author || (p.collaborators != nil && !p.collaborators[strings.ToLower(login)]) {
+			continue
 		}
 		have := false
 		for _, l := range r.Requested {
@@ -407,6 +448,9 @@ func (p *Pulls) requestReviews(q Query) answer {
 		}
 	}
 	for _, t := range teams {
+		if p.teamsDropped {
+			break
+		}
 		combined := p.owner + "/" + strings.TrimPrefix(t, "T_")
 		for slug, who := range p.teams {
 			if who.ID == t {
@@ -417,5 +461,25 @@ func (p *Pulls) requestReviews(q Query) answer {
 			r.RequestedTeams = append(r.RequestedTeams, combined)
 		}
 	}
-	return p.data(map[string]any{"requestReviews": map[string]any{"pullRequest": map[string]any{"id": id}}})
+	if p.requestsUnlisted {
+		return p.data(map[string]any{"requestReviews": map[string]any{"pullRequest": map[string]any{"id": id}}})
+	}
+	var nodes []any
+	for _, login := range r.Requested {
+		uid := "U_" + login
+		if who, ok := p.users[strings.ToLower(login)]; ok {
+			uid = who.ID
+		}
+		nodes = append(nodes, map[string]any{"requestedReviewer": map[string]any{"__typename": "User", "id": uid}})
+	}
+	for _, combined := range r.RequestedTeams {
+		slug := combined[strings.Index(combined, "/")+1:]
+		tid := "T_" + slug
+		if who, ok := p.teams[strings.ToLower(slug)]; ok {
+			tid = who.ID
+		}
+		nodes = append(nodes, map[string]any{"requestedReviewer": map[string]any{"__typename": "Team", "id": tid}})
+	}
+	return p.data(map[string]any{"requestReviews": map[string]any{"pullRequest": map[string]any{"id": id,
+		"reviewRequests": map[string]any{"totalCount": len(nodes), "nodes": nonNil(nodes)}}}})
 }
