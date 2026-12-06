@@ -49,9 +49,13 @@ func postedOf(rps []review.GHReply) map[string]*review.GHReply {
 
 // draftOnly reports whether th is a local thread with no comment: a line draft's
 // (openspec/changes/archive/2026-12-06-review-others design-review.md 1 章), which every viewer reads (its
-// draft is shown as a GitHub thread's is).
+// draft is shown as a GitHub thread's is), or the conversation with nothing in it yet,
+// made on another person's pull request for the review's body (#41).
 func draftOnly(th review.Thread, comments []review.Comment) bool {
-	return !th.IsGitHub() && th.Anchor != nil && len(comments) == 0
+	if len(comments) != 0 {
+		return false
+	}
+	return !th.IsGitHub() && th.Anchor != nil || th.IsGitHub() && th.GH.Subject == review.SubjectConversation
 }
 
 // stackedOf is, by thread, the latest reply sent when it is stacked on the viewer's pending
