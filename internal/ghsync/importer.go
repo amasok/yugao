@@ -291,7 +291,8 @@ func theirsOf(pr github.PRDetail, viewer string) (*review.TheirsRead, error) {
 	if t.Author.Login != "" && strings.EqualFold(t.Author.Login, viewer) {
 		t.ViewerDidAuthor = true
 	}
-	t.Title = clipRunes(strings.ToValidUTF8(pr.Title, "�"), review.MaxPRTitle)
+	// One line: a newline or a tab in the title would make a line of its own in a list.
+	t.Title = clipRunes(strings.Join(strings.Fields(strings.ToValidUTF8(pr.Title, "�")), " "), review.MaxPRTitle)
 	body := strings.ToValidUTF8(pr.Body, "�")
 	if len(body) > review.MaxImportedBody {
 		cut := review.MaxImportedBody
@@ -391,7 +392,7 @@ func threadOf(th github.ReviewThread, link review.PRLink) (review.GHThreadRead, 
 		!termsafe.Marked(th.Path) && review.ValidRepoPath(th.Path)
 	if !pathOK {
 		dropped++
-		t.Path = clipPath(termsafe.Visible(strings.ToValidUTF8(th.Path, "�")))
+		t.Path = clipPath(termsafe.Path(strings.ToValidUTF8(th.Path, "�")))
 		return t, true, dropped
 	}
 	if t.Subject == review.SubjectFile {

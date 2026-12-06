@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Every TEXT value read from the store passes through termsafe.String, so text from GitHub
+// Every TEXT (and BLOB) value read from the store passes through termsafe.String, so text from GitHub
 // (or written locally, e.g. by an MCP client) cannot reach a terminal as control characters,
 // whichever entry point shows it (TUI, CLI, MCP) and whenever it was stored. Doing it here,
 // at the one place all reads go through, means no query can forget it.
@@ -125,8 +125,16 @@ func (r safeRows) Next(dest []driver.Value) error {
 		return err
 	}
 	for i, v := range dest {
-		if s, ok := v.(string); ok {
-			dest[i] = safeText(s)
+		switch x := v.(type) {
+		case string:
+			dest[i] = safeText(x)
+		case []byte:
+			// A BLOB: no column is declared one and no read scans one as bytes, but a value
+			// written as a BLOB (by hand, or by a process that can write the file) scans into
+			// a string as it is. It stays []byte, made safe as text.
+			if s := string(x); !termsafe.Safe(s) {
+				dest[i] = []byte(safeText(s))
+			}
 		}
 	}
 	return nil

@@ -3,7 +3,8 @@
 // reads the same thing whichever entry point it uses.
 //
 // Every string here is terminal-safe: text goes through termsafe.String; code and paths
-// go through termsafe.Visible, so that a direction control in them is shown, not hidden.
+// go through termsafe.Visible, so that a direction control in them is shown, not hidden,
+// and paths through termsafe.Path, which shows a newline or a tab in them as well.
 package readmodel
 
 import (
@@ -278,7 +279,7 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 		if hold == "" {
 			hold = review.HoldAuto
 		}
-		out.GitHub = &ThreadGitHub{Subject: string(th.GH.Subject), Path: termsafe.Visible(th.GH.Path),
+		out.GitHub = &ThreadGitHub{Subject: string(th.GH.Subject), Path: termsafe.Path(th.GH.Path),
 			Resolved: th.State == review.ThreadResolved, Outdated: th.Outdated, ChangedLocally: th.GH.OutdatedLocal,
 			Gone: th.GH.Gone, CanReply: th.GH.CanReply, CanResolve: th.GH.CanResolve, Awaiting: th.GH.Awaiting,
 			ResolveOnSend: review.ResolvesOnSend(th, comments, side.Viewer), Mine: review.StartedBy(comments, side.Viewer),
@@ -320,10 +321,10 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 	}
 	out.NeedsAgent = review.NeedsAgent(th, comments, side)
 	if a := th.Anchor; a != nil {
-		out.Anchor = &Anchor{Path: termsafe.Visible(a.Path), Side: string(a.Side), StartLine: a.StartLine, Line: a.Line,
+		out.Anchor = &Anchor{Path: termsafe.Path(a.Path), Side: string(a.Side), StartLine: a.StartLine, Line: a.Line,
 			CommitOID: a.CommitOID, Outdated: th.Outdated}
 		if c := th.Current; c != nil && !th.Outdated {
-			out.Anchor.Current = &Position{Path: termsafe.Visible(c.Path), StartLine: c.StartLine, Line: c.Line}
+			out.Anchor.Current = &Position{Path: termsafe.Path(c.Path), StartLine: c.StartLine, Line: c.Line}
 		}
 	}
 	return out
@@ -366,7 +367,7 @@ func FromCommits(cs []review.Commit) []Commit {
 func FromFiles(files []anchor.File) []FileSummary {
 	out := make([]FileSummary, 0, len(files))
 	for _, f := range files {
-		out = append(out, FileSummary{Path: termsafe.Visible(f.Path), OldPath: termsafe.Visible(f.OldPath), Status: string(f.Status),
+		out = append(out, FileSummary{Path: termsafe.Path(f.Path), OldPath: termsafe.Path(f.OldPath), Status: string(f.Status),
 			Additions: f.Additions, Deletions: f.Deletions})
 	}
 	return out
@@ -376,8 +377,8 @@ func FromFiles(files []anchor.File) []FileSummary {
 func FromDiff(files []anchor.File) []DiffFile {
 	out := make([]DiffFile, 0, len(files))
 	for _, f := range files {
-		df := DiffFile{Path: termsafe.Visible(f.Path), OldPath: termsafe.Visible(f.OldPath), Status: string(f.Status),
-			Binary: f.Binary, Hunks: make([]DiffHunk, 0, len(f.Hunks)), Marked: termsafe.Marked(f.Path) || termsafe.Marked(f.OldPath)}
+		df := DiffFile{Path: termsafe.Path(f.Path), OldPath: termsafe.Path(f.OldPath), Status: string(f.Status),
+			Binary: f.Binary, Hunks: make([]DiffHunk, 0, len(f.Hunks)), Marked: termsafe.PathMarked(f.Path) || termsafe.PathMarked(f.OldPath)}
 		df.PathAltered = df.Path != f.Path || df.OldPath != f.OldPath
 		for _, h := range f.Hunks {
 			dh := DiffHunk{OldStart: h.OldStart, OldLines: h.OldLines, NewStart: h.NewStart, NewLines: h.NewLines,
