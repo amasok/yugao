@@ -83,7 +83,7 @@ TUI は、概要・差分・スレッド・対応の画面の `A` で質問の�
 根拠: Issue #35 (design.md 6 章、design-entry.md 7 章)
 
 #### Scenario: CLI でまとめた文章を出す
-- **WHEN** `[agent] command` がある設定で `yugao review ask --thread 3f9a -q "返し方の案は？"` を動かす
+- **WHEN** `[agent] command` がある設定で `yugao review ask --thread K7W2QX -q "返し方の案は？"` を動かす
 - **THEN** まとめた文章が標準出力に出て、設定のコマンドは動かず、store は変わらない
 
 #### Scenario: MCP のプロンプトに外部の文章を入れない
