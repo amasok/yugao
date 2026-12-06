@@ -12,7 +12,7 @@ func TestMarked(t *testing.T) {
 	for in, want := range map[string]bool{
 		"plain": false, "⟨U+202E⟩": false, "x\x1b[2J": false, "bad\xff": false, "": false,
 		"a\U0000202Ab": true, "a\U0000202Eb": true, "\U00002066": true, "\U00002069": true, "\U000E0000": true, "\U000E007F": true,
-		"\U00002029": false, "\U0000202F": false, "\U0000206A": false, "\U000DFFFF": false, "\U000E0080": false,
+		"\U00002029": false, "\U0000202F": false, "\U0000206A": true, "\U00002070": false, "\U000DFFFF": false, "\U000E0080": false,
 	} {
 		if got := Marked(in); got != want {
 			t.Errorf("Marked(%q) = %v, want %v", in, got, want)
