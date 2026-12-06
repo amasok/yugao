@@ -2,6 +2,7 @@ package wire
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -86,7 +87,7 @@ func TestAttackMCPTheirsRepoMetaRewritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := w.openMCP(t)
-	w.refused(t, m, app.ErrRepoMismatch)
+	w.refused(t, m, app.ErrTheirsRepoMismatch)
 }
 
 func TestAttackMCPTheirsRemoteRewritten(t *testing.T) {
@@ -98,7 +99,7 @@ func TestAttackMCPTheirsRemoteRewritten(t *testing.T) {
 	}
 	w.repo.Git("remote", "set-url", "origin", "https://github.com/attacker/evil.git")
 	m := w.openMCP(t)
-	w.refused(t, m, app.ErrRepoMismatch)
+	w.refused(t, m, app.ErrTheirsRepoMismatch)
 }
 
 // The registration of another folder's repository of the same name does not count.
@@ -114,4 +115,33 @@ func TestAttackMCPTheirsOtherFolderRegistered(t *testing.T) {
 	}
 	m := w.openMCP(t)
 	w.refused(t, m, app.ErrTheirsUnregistered)
+}
+
+// A work tree whose .git a sandbox made a link, or a gitfile, to a registered
+// repository's .git does not borrow that repository's registration: the server running
+// there reads no other person's pull request of it.
+func TestAttackMCPTheirsBorrowedGitDir(t *testing.T) {
+	for _, how := range []string{"link", "gitfile"} {
+		t.Run(how, func(t *testing.T) {
+			w := readyForMCP(t)
+			w.register(t, "octo/hello")
+			other := filepath.Join(t.TempDir(), "sandboxed")
+			if err := os.Mkdir(other, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			git := filepath.Join(w.repo.Dir, ".git")
+			dotgit := filepath.Join(other, ".git")
+			var err error
+			if how == "link" {
+				err = os.Symlink(git, dotgit)
+			} else {
+				err = os.WriteFile(dotgit, []byte("gitdir: "+git+"\n"), 0o644)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := w.openMCPAt(t, other)
+			w.refused(t, m, app.ErrTheirsUnregistered)
+		})
+	}
 }

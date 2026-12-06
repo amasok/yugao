@@ -183,7 +183,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
 		q.WithLinkVerifier(verify)
 		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count).
-			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir()})
+			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top})
 		s.Status = RepoStatus(repo.CommonDir())
 		return s, nil
 	}

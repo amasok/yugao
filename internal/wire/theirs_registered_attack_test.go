@@ -36,7 +36,7 @@ func TestAttackMCPTheirsRegistrationDiffersFromStore(t *testing.T) {
 	w := readyForMCP(t)
 	w.register(t, "other/hello")
 	m := w.openMCP(t)
-	w.refused(t, m, app.ErrRepoMismatch)
+	w.refused(t, m, app.ErrTheirsRepoMismatch)
 }
 
 // A registered name with a longer/shorter owner, or a prefix of the right one, is not it.
@@ -45,7 +45,7 @@ func TestAttackMCPTheirsRegistrationNotAPrefixMatch(t *testing.T) {
 		t.Run(gh, func(t *testing.T) {
 			w := readyForMCP(t)
 			w.register(t, gh)
-			w.refused(t, w.openMCP(t), app.ErrRepoMismatch)
+			w.refused(t, w.openMCP(t), app.ErrTheirsRepoMismatch)
 		})
 	}
 }
@@ -65,7 +65,7 @@ func TestAttackMCPTheirsRegistrationChangesWhileRunning(t *testing.T) {
 	}
 	w.refused(t, m, app.ErrTheirsUnregistered)
 	w.register(t, "attacker/evil")
-	w.refused(t, m, app.ErrRepoMismatch)
+	w.refused(t, m, app.ErrTheirsRepoMismatch)
 }
 
 // A repository registered under another case of its name is not the registered one.
