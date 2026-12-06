@@ -44,7 +44,7 @@ func waitNextActionOf(res readmodel.WaitResult) string {
 func (c *commands) review() *cobra.Command {
 	cmd := &cobra.Command{Use: "review", Short: "ローカルのレビュー (変更) を始める・見る"}
 	cmd.AddCommand(c.reviewStart(), c.reviewList(), c.reviewShow(), c.reviewDescribe(), c.reviewRequest(), c.reviewWait(),
-		c.reviewReviewers())
+		c.reviewReviewers(), c.reviewAsk())
 	return cmd
 }
 
