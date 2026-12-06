@@ -53,6 +53,7 @@ var layers = map[string]layer{
 	"internal/approvalkey": layerAdapter,
 	"internal/workspace":   layerAdapter,
 	"internal/agentask":    layerAdapter,
+	"internal/privfile":    layerAdapter,
 
 	"internal/settings":  layerShared,
 	"internal/readmodel": layerShared,
@@ -86,9 +87,12 @@ var entryAdapters = map[string]bool{
 
 // adapterImports are the other adapters an adapter may import. The sender of the outbox
 // (ghsync) is the one adapter that drives two others: GitHub and git's push (ADR 0100:
-// only it calls GitHub's writing functions and gitrepo's push).
+// only it calls GitHub's writing functions and gitrepo's push). agentask reads and writes
+// the shared folder of [agent] exchange_dir through privfile (openspec/changes/ask-agent
+// design-command.md 4・5 章).
 var adapterImports = map[string][]string{
-	"internal/ghsync": {"internal/github", "internal/gitrepo"},
+	"internal/ghsync":   {"internal/github", "internal/gitrepo"},
+	"internal/agentask": {"internal/privfile"},
 }
 
 // external lists, for each external module, the packages that may import it directly

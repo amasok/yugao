@@ -2,8 +2,9 @@
 
 // Package agentask hands a question about a change, a diff range or a thread to the agent
 // of [agent] and takes its answer (Issue #35, openspec/changes/ask-agent
-// design-command.md): by running the command of the settings (unix only). The entry
-// points do not run commands themselves (os/exec): they ask through an Asker.
+// design-command.md): by running the command of the settings (unix only), or through a
+// shared folder (design-command.md 5 章, NewFolder). The entry points do not run commands
+// themselves (os/exec): they ask through an Asker.
 //
 // Neither the text handed over (the pull request was written by other people) nor the
 // answer is trusted: the text only goes to the standard input, and the answer is cut to

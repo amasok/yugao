@@ -16,10 +16,10 @@
 
 ## 2. 共有フォルダでの受け渡し
 
-- [ ] 2.1 privfile: 新しい `internal/privfile` (asagao の `dir.go` から `Dir`・`OpenDirAs`・`Create`・`ReadFile`・`Lstat`・`Remove`・`Sweep`・`Path`、`owner_unix.go`・`owner_other.go`。`--out-dir` 用のものは写さない。`testguard`)。archtest の `layers` に `layerAdapter`、`adapterImports` に `"internal/agentask": {"internal/privfile"}`、CLAUDE.md の表
-- [ ] 2.2 agentask: 新しい `internal/agentask/folder.go` (asagao の `NewFolder` を写す。一時ファイルの名前は `.yugao-tmp-*`)
-- [ ] 2.3 wire: `wire.Asker` で `exchange_dir` のとき `privfile.OpenDirAs(dir, xdg.OwnDirs(), 呼び名)` を質問のたびに通す `NewFolder`
-- [ ] 2.4 テスト (design-entry.md 10 章の段 2)
+- [x] 2.1 privfile: 新しい `internal/privfile` (asagao の `dir.go` から `Dir`・`OpenDirAs`・`Create`・`ReadFile`・`Lstat`・`Remove`・`Sweep`・`Path`、`owner_unix.go`・`owner_other.go`。`--out-dir` 用のものは写さない。`testguard`)。archtest の `layers` に `layerAdapter`、`adapterImports` に `"internal/agentask": {"internal/privfile"}`、CLAUDE.md の表
+- [x] 2.2 agentask: 新しい `internal/agentask/folder.go` (asagao の `NewFolder` を写す。一時ファイルの名前は `.yugao-tmp-*`)
+- [x] 2.3 wire: `wire.Asker` で `exchange_dir` のとき `privfile.OpenDirAs(dir, xdg.OwnDirs(), 呼び名)` を質問のたびに通す `NewFolder`
+- [x] 2.4 テスト (design-entry.md 10 章の段 2)
 
 ## 3. TUI と文書
 
