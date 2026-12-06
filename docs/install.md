@@ -1,5 +1,7 @@
 # 入れ方
 
+[English](en/install.md)
+
 yugao は Go の 1 つのバイナリです。macOS と Linux (amd64・arm64) で動きます。入れたあとの最初の 1 回は [はじめる](getting-started.md) に、うまくいかないときは [困ったとき](troubleshooting.md) にあります。
 
 ## リリースから落とす
