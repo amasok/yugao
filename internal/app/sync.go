@@ -28,7 +28,7 @@ type PRReader interface {
 	ReadPR(ctx context.Context, link review.PRLink) (review.PRRead, review.GitHubRate, error)
 	FindOpenPRs(ctx context.Context, owner, name, head, base string) ([]review.OpenPR, error)
 	OpenPRs(ctx context.Context, owner, name string) ([]review.OpenPR, error)
-	// Now is GitHub's time now (the read_at of a sync).
+	// Now is GitHub's time now.
 	Now() time.Time
 }
 
@@ -682,14 +682,23 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 		}
 		byNode[t.NodeID] = th
 	}
-	// The conversation: one thread per change, made when there is something in it.
-	if len(read.Conversation) > 0 && conv == nil && total < review.MaxThreadsPerChange {
+	// The conversation: one thread per change, made when there is something in it, and on
+	// another person's pull request always: its draft is the review's body (#41), which the
+	// first review may have with nothing yet in the conversation.
+	if (len(read.Conversation) > 0 || c.IsTheirs()) && conv == nil && total < review.MaxThreadsPerChange {
 		id, err := s.newID(review.PrefixThread)
 		if err != nil {
 			return res, err
 		}
+		by := review.GitHubActor("")
+		switch {
+		case len(read.Conversation) > 0:
+			by = read.Conversation[0].Author
+		case read.Theirs != nil:
+			by = review.GitHubActor(read.Theirs.Author.Login) // the pull request's, whose conversation it is
+		}
 		conv = &review.Thread{ID: id, ChangeID: c.ID, State: review.ThreadOpen, Origin: review.OriginGitHub,
-			CreatedBy: read.Conversation[0].Author, CreatedAt: now, UpdatedAt: now,
+			CreatedBy: by, CreatedAt: now, UpdatedAt: now,
 			GH: review.GHThread{Subject: review.SubjectConversation, CanReply: true}}
 		if err := tx.InsertGHThread(*conv); err != nil {
 			return res, err

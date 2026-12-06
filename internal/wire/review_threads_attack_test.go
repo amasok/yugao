@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
@@ -496,7 +497,7 @@ func (w *theirsFixture) sinceThread(t *testing.T, id string) (readmodel.Diff, er
 		t.Fatal(err)
 	}
 	for _, th := range ths {
-		if th.GitHub != nil {
+		if th.GitHub != nil && th.GitHub.Subject != string(review.SubjectConversation) {
 			return w.s.Query.DiffRange(ctx, user, app.DiffInput{Change: id, Range: app.RangeThread, Thread: th.ID})
 		}
 	}

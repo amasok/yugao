@@ -2,6 +2,7 @@ package fakegithub
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -115,6 +116,9 @@ func (p *Pulls) submitReview(q Query) answer {
 		return p.refuse("addPullRequestReview", "UNPROCESSABLE", "User can only have one pending review per pull request")
 	case r.HeadOID != "" && w.Commit != r.HeadOID:
 		return p.refuse("addPullRequestReview", "UNPROCESSABLE", "commit_id is not part of the pull request")
+	case w.Event != "APPROVE" && strings.TrimSpace(w.Body) == "" && len(w.Threads) == 0:
+		// A comment or a request for changes needs a body or a line comment (#41).
+		return p.refuse("addPullRequestReview", "UNPROCESSABLE", "Review body is required")
 	}
 	for _, t := range w.Threads {
 		r.Threads = append(r.Threads, p.newThread(pr, t, eventState(w.Event)))

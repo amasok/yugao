@@ -479,7 +479,11 @@ func (p *Publish) sendPublishRequest(ctx context.Context, o outbox.Op, approval 
 		return done, msg, err
 	}
 	r := p.remote.RequestPublished(ctx, o, link.NodeID)
-	if r.Outcome == outbox.Refused {
+	switch {
+	case r.Outcome == outbox.Refused && r.Dropped:
+		// Asking the same again is dropped again: no "S で頼み直せます".
+		r.Message = termsafe.String(msgRequestRefused + r.Message)
+	case r.Outcome == outbox.Refused:
 		r.Message = termsafe.String(msgRequestRefused + r.Message + msgRequestAgain)
 	}
 	return p.finish(ctx, o, r, res)
