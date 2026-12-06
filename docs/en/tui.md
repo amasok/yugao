@@ -105,7 +105,7 @@ Fetch a PR someone else opened and review it locally (the design is in `openspec
 Thread comments, change descriptions and the agent's summaries are shown as rendered Markdown. `m` switches to raw Markdown (remembered per screen). Input boxes take raw Markdown; `ctrl+p` shows how it will look rendered.
 
 - Links are not turned into terminal hyperlinks; the URL is always shown, as `text ⟨URL⟩`. Images are not fetched and are shown as `[画像: alt] ⟨URL⟩` (`画像` = image); HTML is shown as text.
-- Rendering happens in the background. Until it finishes, the raw text is shown. Bodies over 65,536 bytes, nested more than 20 levels, or taking more than 2 seconds to render are shown as raw text.
+- Rendering happens in the background. Until it finishes, the raw text is shown. Bodies over 65,536 bytes, nested more than 20 levels, with a table of more than 64 columns or 10,000 cells, with too much to render (estimated as the lines of paragraphs, list items and other blocks × their nesting depth × the screen width), or taking more than 2 seconds to render are shown as raw text.
 - The style is set with `ui.theme` in the settings (`$XDG_CONFIG_HOME/yugao/config.toml`). `auto` (the default) follows the terminal's background; `dark` and `light` fix it. Environment variables and style files in the repository are not read.
 
 ## Markdown file preview

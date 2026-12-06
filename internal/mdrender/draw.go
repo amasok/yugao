@@ -69,6 +69,9 @@ func draw(text string, width int, theme Theme) Result {
 	if tooDeep(doc) {
 		return Result{Text: text, Reason: TooDeep}
 	}
+	if tooMuch(doc, clampWidth(width)) {
+		return Result{Text: text, Reason: TooMuch}
+	}
 	ext := makeSafe(doc, src)
 	r := renderer.NewRenderer(renderer.WithNodeRenderers(
 		util.Prioritized(ansi.NewRenderer(ansi.Options{WordWrap: width, Styles: styleFor(theme)}), 1000),
@@ -99,6 +102,53 @@ func tooDeep(doc ast.Node) bool {
 		return false
 	}
 	return visit(doc, 0, 0)
+}
+
+// tooMuch reports whether drawing doc at width would take too long (#53): a table with more
+// than MaxTableColumns columns or MaxTableCells cells, or more than maxDrawCost of output.
+//
+// glamour pads every line it writes to the width, and every block (paragraph, list item,
+// quote, code line, table row) writes its lines and a margin, each once more for every list
+// or quote it is in. So the output, and the time, grows with the number of block lines times
+// their nesting times the width: 16,000 one-word paragraphs in a quote (64 KiB) write 200 MB
+// at 500 cells and take 15 seconds. The cost counted is that product, an overestimate for a
+// paragraph that wraps into fewer lines than its source has.
+//
+// doc is no deeper than maxTreeDepth (tooDeep), so the recursion stays shallow.
+func tooMuch(doc ast.Node, width int) bool {
+	cost, cells := 0, 0
+	var visit func(n ast.Node, nesting int) bool
+	visit = func(n ast.Node, nesting int) bool {
+		switch n.Kind() {
+		case east.KindTable:
+			if t, ok := n.(*east.Table); ok && len(t.Alignments) > MaxTableColumns {
+				return true
+			}
+		case east.KindTableCell:
+			if cells++; cells > MaxTableCells {
+				return true
+			}
+			return false // its row is counted; what is in a cell is drawn on the row's line
+		case ast.KindList, ast.KindBlockquote:
+			nesting++
+		}
+		if n.Type() == ast.TypeBlock {
+			lines := 2 // the block's margin
+			if l := n.Lines(); l != nil {
+				lines += l.Len()
+			}
+			if cost += lines * (nesting + 1) * width; cost > maxDrawCost {
+				return true
+			}
+		}
+		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+			if visit(c, nesting) {
+				return true
+			}
+		}
+		return false
+	}
+	return visit(doc, 0)
 }
 
 // drawnKinds are the nodes glamour draws that may stay in the tree as they are. glamour
