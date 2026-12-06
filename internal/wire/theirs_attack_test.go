@@ -103,6 +103,7 @@ func TestAttackTheirsRewrittenPRURLIsNotShown(t *testing.T) {
 // refuses, and never writes a v1 (own PR) signature.
 func TestAttackMCPNeedsTheKeyAndNeverSignsV1(t *testing.T) {
 	w := newTheirs(t)
+	w.register(t, "octo/hello")
 	m := w.openMCP(t)
 	_, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
 	// Whether the key exists depends on the fixture (the TUI's open may have made it); when it
@@ -176,6 +177,7 @@ func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
 	if err := w.s.Review.Close(ctx, user, c.ID); err != nil {
 		t.Fatal(err)
 	}
+	w.register(t, "octo/hello")
 	m := w.openMCP(t)
 	if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); err == nil {
 		t.Error("the MCP server started with an in-repository setting")
@@ -435,6 +437,7 @@ func TestAttackCLIRefusesPRAndReadsTheirs(t *testing.T) {
 // A mutation never reaches GitHub through any path of the stage.
 func TestAttackNoMutationAnyPath(t *testing.T) {
 	w := newTheirs(t)
+	w.register(t, "octo/hello")
 	m := w.openMCP(t)
 	c := w.start(t)
 	_, _, _ = m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)

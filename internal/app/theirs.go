@@ -55,6 +55,21 @@ func (s *Sync) WithTheirs(git TheirsGit, reader TheirsReader, signer TheirsSigne
 	return s
 }
 
+// RepoRegistry tells the GitHub owner/name the user registered for this repository in
+// the host's settings (the cross-repo view's folders.toml, which a sandbox cannot write):
+// "" when it is not registered (or has no owner/name).
+type RepoRegistry interface {
+	RegisteredRepo(ctx context.Context) (string, error)
+}
+
+// WithRegisteredRepo lets agents start other people's pull requests of the repository
+// reg names, and of no other (#50): the store's repo_meta and .git/config, which say
+// which repository is read, can be written from a sandbox.
+func (s *Sync) WithRegisteredRepo(reg RepoRegistry) *Sync {
+	s.registered = reg
+	return s
+}
+
 var (
 	// ErrNoTheirs is another person's pull request asked of a process that cannot fetch.
 	ErrNoTheirs = errors.New("ほかの人の PR は TUI か MCP で始めてください")
@@ -65,6 +80,13 @@ var (
 	ErrNeedsConfirm = errors.New("リポジトリの中の設定が要るので、TUI で始めてください")
 	// ErrNotRegistered is a repository with no GitHub owner/name.
 	ErrNotRegistered = errors.New("GitHub のリポジトリが分かりません")
+	// ErrTheirsUnregistered is an agent's start of another person's pull request in a
+	// repository whose owner/name the user has not registered (#50).
+	ErrTheirsUnregistered = errors.New("このリポジトリの GitHub の名前を確かめられないので、エージェントからはほかの人の PR を始められません。" +
+		"TUI で始めるか、横断の画面でこのリポジトリを GitHub の名前とともに登録してください")
+	// ErrTheirsRepoMismatch is an agent's start in a repository recorded (in the store or
+	// .git/config) as another than the one the user registered (#50).
+	ErrTheirsRepoMismatch = fmt.Errorf("%w。エージェントからは始められないので、TUI で始めてください", ErrRepoMismatch)
 )
 
 // FetchStopError is a fetch that stopped: why, in words.
@@ -167,6 +189,26 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 	if !review.ValidPRNumber(number) {
 		return review.Change{}, res, inputErr("pr", review.ErrBadPRNumber)
 	}
+	// An agent reads only of the repository the user registered (#50): the store's
+	// repo_meta and .git/config, which name the repository read below with the user's
+	// token, can be written from a sandbox. The user of the TUI sees what they pick.
+	agentStart := by.IsAgent()
+	if agentStart {
+		reg := ""
+		if s.registered != nil {
+			var err error
+			if reg, err = s.registered.RegisteredRepo(ctx); err != nil {
+				return review.Change{}, res, err
+			}
+		}
+		if reg == "" {
+			return review.Change{}, res, ErrTheirsUnregistered
+		}
+		if expect != "" && !strings.EqualFold(expect, reg) {
+			return review.Change{}, res, ErrTheirsRepoMismatch
+		}
+		expect = reg
+	}
 	var m review.RepoMeta
 	var hasMeta bool
 	var existing review.Change
@@ -211,6 +253,9 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 	// The pull request the user confirmed is of expect: a repository recorded otherwise
 	// (the store's, which the sandbox can write) is not read nor fetched from.
 	if !repoOK(m, expect) {
+		if agentStart {
+			return review.Change{}, res, ErrTheirsRepoMismatch
+		}
 		return review.Change{}, res, ErrRepoMismatch
 	}
 	if paused > 0 {
