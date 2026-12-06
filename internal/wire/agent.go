@@ -1,5 +1,4 @@
-// Written from asagao's internal/wire/agent.go (stage 1 of openspec/changes/ask-agent:
-// the shared folder comes in stage 2).
+// Written from asagao's internal/wire/agent.go.
 
 package wire
 
@@ -7,19 +6,18 @@ import (
 	"errors"
 
 	"github.com/amasok/yugao/internal/agentask"
+	"github.com/amasok/yugao/internal/privfile"
 	"github.com/amasok/yugao/internal/settings"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // ErrNoAgent is a question asked without [agent] in the settings.
 var ErrNoAgent = errors.New("[agent] がありません。設定ファイルに command を書いてください (docs/agents.md)")
 
-// ErrNoExchangeDir is a question asked with only [agent] exchange_dir, before the shared
-// folder can be used (design.md 1 章: the settings are still read).
-var ErrNoExchangeDir = errors.New("共有フォルダでの受け渡しは、まだ使えません ([agent] command を使ってください)")
-
-// Asker is the agent of [agent] in cfg (Issue #35): its command, run for each question.
-// It refuses when there is none, when a command is set in a config.toml someone else can
-// write (cfg.AgentRefused), and for exchange_dir (not yet).
+// Asker is the agent of [agent] in cfg (Issue #35): its command, run for each question,
+// or its shared folder (exchange_dir), checked for each question
+// (openspec/changes/ask-agent design-command.md 5 章). It refuses when there is none, and
+// when a command is set in a config.toml someone else can write (cfg.AgentRefused).
 func Asker(cfg settings.Config) (agentask.Asker, error) {
 	if cfg.AgentRefused != "" {
 		return nil, errors.New(cfg.AgentRefused)
@@ -33,7 +31,19 @@ func Asker(cfg settings.Config) (agentask.Asker, error) {
 		return agentask.NewCommand(argv, a.TimeoutDuration()), nil
 	}
 	if a.ExchangeDir != "" {
-		return nil, ErrNoExchangeDir
+		dir := a.ExpandedExchangeDir()
+		if dir == "" {
+			return nil, errors.New("[agent] exchange_dir の ~/ を展開できません (ホームフォルダが分かりません)")
+		}
+		// checked for each question: the folder may be changed while yugao runs
+		open := func() (*privfile.Dir, error) { return privfile.OpenDirAs(dir, xdg.OwnDirs(), exchangeDir) }
+		return agentask.NewFolder(open, a.TimeoutDuration()), nil
 	}
 	return nil, ErrNoAgent
+}
+
+// exchangeDir is how the errors of the folder's checks call [agent] exchange_dir.
+var exchangeDir = privfile.Called{
+	Name:   "[agent] exchange_dir のフォルダ",
+	Advice: "受け渡し専用のフォルダを作って exchange_dir に書いてください",
 }

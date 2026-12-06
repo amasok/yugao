@@ -66,9 +66,23 @@ func TestAskWholeChange(t *testing.T) {
 }
 
 func TestAskThread(t *testing.T) {
-	_, s := setup(t)
+	r, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, user, c, "境界が違う")
+	// another change, on another branch: a thread of c given with it is not found
+	r.Branch("feat/y")
+	r.Write("y.txt", "y\n")
+	r.Commit("y")
+	other := start(t, s)
+	if other.ID == c.ID {
+		t.Fatal("the second change is the first")
+	}
+	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: other.ID, Thread: th.ID}, Question: "q"}); !errors.Is(err, app.ErrThreadNotFound) {
+		t.Errorf("a thread of another change was taken: %v", err)
+	}
+	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: c.ID, Thread: th.ID}, Question: "q"}); err != nil {
+		t.Errorf("the thread with its own change: %v", err)
+	}
 	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "返し方の案は？"})
 	checkFenced(t, text, "返し方の案は？")
 	for _, want := range []string{"### スレッド " + th.ID, "境界が違う", "user:tui", "> 10: changed 10", "題: X を足す"} {
@@ -76,9 +90,9 @@ func TestAskThread(t *testing.T) {
 			t.Errorf("no %q in %s", want, text)
 		}
 	}
-	// A thread with the change given must be the change's.
+	// A change that is not there.
 	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: "nosuch", Thread: th.ID}, Question: "q"}); err == nil {
-		t.Error("a thread of another change was taken")
+		t.Error("a change that is not there was taken")
 	}
 }
 
