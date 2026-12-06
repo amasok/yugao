@@ -421,7 +421,7 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 	case len(lines) > 0 && pv.LinesBlocked():
 		return nil, ErrLinesBlocked
 	case body != nil && pv.BodyBlocked():
-		return nil, ErrPendingHasBody
+		return nil, bodyBlockedErr(pv.PendingReview)
 	case !pending && !review0 && (event != outbox.EventComment || threads == 0):
 		return nil, outbox.ErrReviewEmpty
 	case pending && body == nil && len(lines) == 0 && threads == 0:
@@ -701,7 +701,11 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 	case outbox.KindSubmitReview:
 		r = p.remote.SubmitReview(ctx, o)
 	case outbox.KindPendingReview:
-		r = p.remote.EnsurePending(ctx, o)
+		body, err := p.bodyToMake(ctx, o, s.byApprov[o.ApprovalID], c, m)
+		if err != nil {
+			return false, "", err
+		}
+		r = p.remote.EnsurePending(ctx, o, body)
 	case outbox.KindReviewThread:
 		r = p.remote.AddReviewThread(ctx, o)
 	case outbox.KindReviewBody:

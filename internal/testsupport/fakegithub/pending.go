@@ -7,11 +7,12 @@ import (
 )
 
 // The viewer's pending review (openspec/changes/archive/2026-12-06-review-others design-pending.md 2・3 章):
-// PullRequestReview and PendingReview read it, AddPendingReview makes it (refused when
-// there is one already, as GitHub does: one per user and pull request), AddThreadReply with
-// its id adds a comment to it (ReviewState PENDING, seen by the viewer only), and
-// UpdateReviewBody writes its body. SubmitPending and DeletePending do what the user does
-// in the browser.
+// PullRequestReview and PendingReview read it, AddPendingReview makes it, with a body or
+// none (refused when there is one already, as GitHub does: one per user and pull request),
+// AddThreadReply with its id (or without one, while the viewer has it, as GitHub does) adds
+// a comment to it (ReviewState PENDING, seen by the viewer only), and UpdateReviewBody
+// writes its body (refused, as GitHub does, when it was made without one). SubmitPending
+// and DeletePending do what the user does in the browser.
 
 // Pending is a pending review. Author is the viewer's login by default (a test may give
 // another's, which GitHub would not).
@@ -161,7 +162,7 @@ func (p *Pulls) pendingReview(q Query) answer {
 func (p *Pulls) addPendingReview(q Query) answer {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	id, oid := str(q, "p"), str(q, "c")
+	id, oid, body := str(q, "p"), str(q, "c"), str(q, "b")
 	p.writes = append(p.writes, Write{Op: "AddPendingReview", Target: id, Body: oid})
 	var pr *PR
 	for i := range p.prs {
@@ -184,7 +185,7 @@ func (p *Pulls) addPendingReview(q Query) answer {
 		return p.refuse("addPullRequestReview", "UNPROCESSABLE", "User can only have one pending review per pull request")
 	}
 	p.seq++
-	r.Pending = &Pending{ID: fmt.Sprintf("PRR_%d", p.seq), Commit: oid}
+	r.Pending = &Pending{ID: fmt.Sprintf("PRR_%d", p.seq), Commit: oid, Body: body}
 	return p.data(map[string]any{"addPullRequestReview": map[string]any{"pullRequestReview": map[string]any{
 		"id": r.Pending.ID, "state": "PENDING"}}})
 }
@@ -195,8 +196,12 @@ func (p *Pulls) updateReviewBody(q Query) answer {
 	id, body := str(q, "r"), str(q, "b")
 	p.writes = append(p.writes, Write{Op: "UpdateReviewBody", Target: id, Body: body})
 	_, r := p.pendingFor(id)
-	if r == nil {
+	switch {
+	case r == nil:
 		return p.refuse("updatePullRequestReview", "NOT_FOUND", "Could not resolve to a node with the global id of '"+id+"'.")
+	case r.Pending.Body == "":
+		// As GitHub: a pending review made without a body takes none afterwards.
+		return p.refuse("updatePullRequestReview", "VALIDATION", "Could not edit a review with a missing body.")
 	}
 	r.Pending.Body = body
 	return p.data(map[string]any{"updatePullRequestReview": map[string]any{"pullRequestReview": map[string]any{"id": id}}})

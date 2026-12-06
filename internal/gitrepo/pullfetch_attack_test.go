@@ -121,6 +121,39 @@ func assertNoTemp(t *testing.T) {
 	}
 }
 
+// A yugao-pr- folder another process has in the shared $TMPDIR at the time (go test ./...
+// runs internal/wire, which fetches pull requests, alongside this package) is not taken
+// for one this test's FetchPR left: the fixture gives the test a temporary folder of its
+// own, and FetchPR makes its folder there.
+func TestFetchPRTempFolderIsTheTestsOwn(t *testing.T) {
+	shared := t.TempDir()
+	t.Setenv("TMPDIR", shared)
+	other, err := os.MkdirTemp(shared, prTempPrefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newPR(t)
+	if os.TempDir() == shared {
+		t.Fatal("the fixture shares the temporary folder")
+	}
+	if err := f.repo.FetchPR(context.Background(), f.req()); err != nil {
+		t.Fatal(err)
+	}
+	assertNoTemp(t)
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("the other process's folder: %v", err)
+	}
+	// The fetch's folders are made in the test's own one, where assertNoTemp looks.
+	run, done, err := f.repo.newTempRun(prTempPrefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	if filepath.Dir(run.root) != os.TempDir() {
+		t.Errorf("temporary folder %s is not under %s", run.root, os.TempDir())
+	}
+}
+
 // A pull request rewritten (force push): the next head is not a descendant of the previous
 // one and is fetched all the same, and the refs are written over.
 func TestAttackFetchPRForcePushedHead(t *testing.T) {

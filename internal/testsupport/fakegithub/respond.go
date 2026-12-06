@@ -214,8 +214,12 @@ func (p *Pulls) recent(cs []Comment) []any {
 		if m, ok := author.(map[string]any); ok && c.AuthorID != "" {
 			m["id"] = c.AuthorID
 		}
-		out = append(out, map[string]any{"id": c.ID, "url": c.URL, "body": c.Body,
-			"createdAt": c.CreatedAt.UTC().Format(time.RFC3339), "author": author})
+		node := map[string]any{"id": c.ID, "url": c.URL, "body": c.Body,
+			"createdAt": c.CreatedAt.UTC().Format(time.RFC3339), "author": author}
+		if c.ReviewState != "" {
+			node["pullRequestReview"] = map[string]any{"state": c.ReviewState}
+		}
+		out = append(out, node)
 	}
 	return out
 }
@@ -290,13 +294,19 @@ func (p *Pulls) addThreadReply(q Query) answer {
 			return p.refuse("addPullRequestReviewThreadReply", "NOT_FOUND", "Could not resolve to a node with the global id of '"+review+"'.")
 		}
 	}
+	if r := p.reviews[n]; review == "" && r != nil && r.Pending != nil && or(r.Pending.Author, p.viewerLogin) == p.viewerLogin {
+		// As GitHub: a reply without a review's id goes to the viewer's pending review.
+		review = r.Pending.ID
+	}
 	c := p.made(pr.URL+"#discussion_r%d", "PRRC", body)
+	state := "COMMENTED"
 	if review != "" {
-		c.ReviewState = "PENDING"
+		c.ReviewState, state = "PENDING", "PENDING"
 	}
 	t.Comments = append(t.Comments, c)
 	return p.data(map[string]any{"addPullRequestReviewThreadReply": map[string]any{"comment": map[string]any{
-		"id": c.ID, "url": c.URL, "createdAt": c.CreatedAt.UTC().Format(time.RFC3339)}}})
+		"id": c.ID, "url": c.URL, "createdAt": c.CreatedAt.UTC().Format(time.RFC3339),
+		"pullRequestReview": map[string]any{"state": state}}}})
 }
 
 func (p *Pulls) addPRComment(q Query) answer {

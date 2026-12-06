@@ -191,7 +191,7 @@ func (m *Model) reviewSendLines(w int) []string {
 	cursor := func(r int, line string) string {
 		if len(rows) > 0 && rows[ss.sel] == r {
 			ss.selLine = len(out)
-			return stCursor.Render(fit("▶"+line[1:], w))
+			return cursorLine(line, w)
 		}
 		return line
 	}
@@ -205,8 +205,11 @@ func (m *Model) reviewSendLines(w int) []string {
 			who = "◆ agent の下書き"
 		}
 		line := spread(" "+check(it.Selected)+" "+fit(it.Label, 32)+" "+who, " ", w)
-		if !it.CanSend {
+		switch {
+		case !it.CanSend:
 			line = stDim.Render(cut(" [-] "+it.Label+"  "+it.Why, w))
+		case r < 0 && pv.BodyBlocked():
+			line = stDim.Render(cut(" [-] "+it.Label+"  "+pv.BodyWhy(), w))
 		}
 		out = append(out, cursor(r, line))
 		out = append(out, m.mdLines(it.Body, "     ", w, !ss.drawn)...)
@@ -281,6 +284,9 @@ func (m *Model) reviewSendLines(w int) []string {
 		notes = append(notes, app.ErrPendingExists.Error())
 	case pv.LinesBlocked():
 		notes = append(notes, app.ErrLinesBlocked.Error())
+	}
+	if pv.Body != nil && pv.BodyBlocked() && pv.Body.CanSend {
+		notes = append(notes, pv.BodyWhy())
 	}
 	if pv.IsPending() {
 		notes = append(notes, "相手には GitHub で Submit するまで見えません")
@@ -402,7 +408,7 @@ func (m *Model) reviewSendKey(s string) tea.Cmd {
 			m.setErr(app.ErrLinesBlocked)
 			return nil
 		case !it.Selected && rows[ss.sel] < 0 && ss.pv.BodyBlocked():
-			m.setStatus(msgPendingBody)
+			m.setStatus(ss.pv.BodyWhy())
 			return nil
 		}
 		it.Selected = !it.Selected

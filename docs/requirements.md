@@ -166,4 +166,28 @@
   - スレッドの `comments(first: 1)` の書き手と id が、最初のコメントが pending だった・消されたときにどう返るか。解決してよいのは、確認の画面を開いたときと送る直前に GitHub から読み直した最初のコメントの書き手が viewer で、かつその id が、手元が前にそのスレッドの最初のコメントとして記録した id (移行 10 の `threads.gh_first_comment`。記録がなければ、yugao が行のコメントとして送って記録したコメントの id) と同じときだけにしている。最初のコメントが消されて viewer の返信が先頭になったスレッドは、記録と食い違うので解決を断り、理由を画面に出す (自分の PR への対応と、ほかの人の PR のレビューの両方)。記録は、スレッドを初めて写したときの最初のコメントで、あとから書き換えない。移行 10 より前に写したスレッドは、手元の一番古いコメントの書き手が、初めて写したときにスレッドを立てた人 (`threads.created_by`) と同じときだけ記録する。限界: yugao が一度も読まないうちに最初のコメントが消されていたスレッドは、見分けられない。
   - viewer が立てたスレッドへの返信と解決を、レビューを作らずに (返信と解決だけ) 送れること。force push で元のコミットが消えたあとの「修正の差分」の出方。
 
+第 3 段階は、2026-12-06 に、非公開の試験用リポジトリで 1 つのアカウントを使い、本物の GitHub で確かめた。
+
+- 想定どおりだったもの
+  - `event` なしの `addPullRequestReview` は PENDING のまま残り、`reviews(states: [PENDING])` で読める。2 つめの pending review は `User can only have one pending review per pull request` で断られる。
+  - `pullRequestReviewId` を付けた返信はその pending review に積まれ、保留中のコメントは `reviewThreads` に PENDING で出る。Submit の前後で、保留中のコメントの node id は変わらない。pending の間は `viewerCanResolve` が偽。yugao の取り込みは pending のコメントを写さない。
+  - 範囲と LEFT の値 (1 行のスレッドでは `startLine` は `line` と同じ値で、`originalStartLine` と `startDiffSide` は null。push で古くなると `line`・`startLine` が null)。yugao の取り込みは正しく読む。
+  - `addPullRequestReview` の `threads` は、1 つでも位置が悪いと全体が `Line could not be resolved` で断られ、PENDING は残らない。
+  - 自分の PR への APPROVE・REQUEST_CHANGES は断られる (`Can not approve your own pull request` など)。自分の PR では `authorAssociation: OWNER`・`viewerDidAuthor: true` で、MCP の `start_review` は自分の PR を断る。
+  - 最初のコメントを消すと、返信が先頭になる。yugao は記録と食い違うので解決を断る。コメントが 1 つだけのスレッドは、スレッドごと `NOT_FOUND` になる。
+  - `refs/pull/<番号>/head` の fetch と、`FetchPR` による `refs/yugao/pr/<番号>/head`・`base` の書き込み。
+  - 自分を依頼先にすると、GraphQL の `requestReviews` は黙って無視して成功を返し、REST は 422 で断る。yugao は自分を外している。
+  - 古い `expectedHeadOid` での merge は `Head branch was modified. Review and try the merge again.` で断られる。
+- 想定と違い、直したもの (#37)
+  - 本文なしで作った pending review には、あとから本文を置けない (`updatePullRequestReview` が `Could not edit a review with a missing body.` で断る。REST も 422)。作るときに `body` を付けた pending review なら書き換えられる。yugao は、会話への返事とレビューの本文を、pending review を作るときの `body` に付け、既にある pending review には積まないようにした。
+  - viewer の pending review があると、`pullRequestReviewId` なしの返信もその pending review に積まれる (`pullRequestReview.state = PENDING`)。yugao は、すぐ送るの確認の画面で止め、承認のあとにできていたときは応答の state を読んで「積んだ」ものとして記録するようにした。
+  - 必須でない status が実行中のときも `mergeStateStatus` は `UNSTABLE` になる。merge の画面の注意と MCP の `checks.failing` は、実行中のものを失敗と言わないようにした。
+- 害はないが、知っておくこと
+  - `resolveReviewThread` は、既に解決したスレッドでもエラーにならず、成功 (`isResolved: true`) を返す。`github.IsAlreadyResolved` の道は本物では通らない。
+  - `addPullRequestReviewThread` の位置は、pending review のコミットではなく PR の head で読まれる (コメントの `commit` は head で、pending review の `commit` は古いまま)。yugao は、pending review のコミットが head と違えば行のコメントを積まない (`LinesBlocked`)。
+  - PR の持ち主は、ロックした PR でも `viewerCanReply: true` で、返信・コメント・解決が通る。yugao は意図して、ロックした PR には返信しない (`CanReply` をロックで偽にする)。
+- まだ確かめていないもの
+  - 2 つめのアカウントか組織が要るもの: ほかの人の PR への APPROVE・REQUEST_CHANGES の送信、ほかの人の PR での `authorAssociation` と `viewerDidAuthor`、フォークからの PR の参照、チームへの依頼とトークンの範囲、協力者でない人への依頼を断る動き、draft の PR にほかの人を頼めるか、ほかの人の pending review が見えないこと、`pullRequestReviewId` で積んだ返信が Submit まで相手に見えないこと、最初のコメントがほかの人の pending のときの `comments(first: 1)`。
+  - 1 つのアカウントでできるが、まだしていないもの: `HAS_HOOKS` の出方、force push で元のコミットが消えたあとの「修正の差分」、`wait_for_review` の待ち時間の上限。
+
 第 2 段階の機能のうち、返信・PR へのコメント・viewer が立てたスレッドの解決・照合 (GitHub に届いたあと、手元に記録する前に止まった状態から送り直しても、二重に付かない)・早送り・squash の merge は、本物の GitHub で設計どおりに動くことを確かめた (2026-12-04)。

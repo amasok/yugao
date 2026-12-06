@@ -141,7 +141,11 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 	case outbox.KindPush:
 		r = p.remote.Push(ctx, o.Respond.PushPayload())
 	case outbox.KindPendingReview:
-		r = p.remote.EnsurePending(ctx, o)
+		body, err := p.bodyToMake(ctx, o, approval, c, m)
+		if err != nil {
+			return false, "", err
+		}
+		r = p.remote.EnsurePending(ctx, o, body)
 	case outbox.KindReviewBody:
 		r = p.remote.ReviewBody(ctx, o)
 	case outbox.KindReply, outbox.KindComment:
@@ -154,6 +158,46 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 		r = outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の操作です"}
 	}
 	return p.finish(ctx, o, r, res)
+}
+
+// bodyToMake is the review body of pending_review o's approval (whose signatures sendOne
+// checked) to put on the pending review it makes (nil: none). GitHub lets a body be put on a
+// pending review only as it is made ("Could not edit a review with a missing body."), so it
+// goes with it: only a review body not sent yet, still what was approved (its fingerprint
+// made again from what is there now). Else the pending review is made without one and the
+// review body is held by its own look.
+func (p *Publish) bodyToMake(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
+	m review.RepoMeta) (*outbox.Op, error) {
+	for _, x := range approval {
+		if x.Kind != outbox.KindReviewBody || x.ApprovalID != o.ApprovalID || x.State != outbox.Pending {
+			continue
+		}
+		switch {
+		case x.Respond != nil:
+			cur, msg, err := p.respondNow(ctx, x, approval, c, m)
+			if err != nil {
+				return nil, err
+			}
+			if msg != "" || outbox.RespondDigest(x.Kind, cur, x.Viewer.ID) != x.Digest ||
+				outbox.RespondDigest(x.Kind, *x.Respond, x.Viewer.ID) != x.Digest {
+				return nil, nil
+			}
+		case x.Review != nil:
+			cur, msg, err := p.reviewNow(ctx, x, c, m)
+			if err != nil {
+				return nil, err
+			}
+			if msg != "" || outbox.ReviewDigest(x.Kind, cur, x.Viewer.ID) != x.Digest ||
+				outbox.ReviewDigest(x.Kind, *x.Review, x.Viewer.ID) != x.Digest {
+				return nil, nil
+			}
+		default:
+			return nil, nil
+		}
+		b := x
+		return &b, nil
+	}
+	return nil, nil
 }
 
 // verifiedOthers are the change's operations a look for o searches the markers of: of the
@@ -330,7 +374,9 @@ func (p *Publish) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own boo
 		// Stacked on the pending review (design-pending.md 5 章): posted and on_pending, its
 		// node id the comment's (a review body's: the pending review's); not a comment of the
 		// thread (the sync does not copy the viewer's pending ones) and nobody is answered yet.
-		stacked := o.Kind == outbox.KindReviewBody || ap.Pending
+		// A reply sent at once that GitHub added to the viewer's pending review all the same
+		// (Result.Pending) is recorded as one stacked.
+		stacked := o.Kind == outbox.KindReviewBody || ap.Pending || o.Result.Pending
 		post := own
 		if !own {
 			r, ok, err := tx.Reply(ap.ReplyID)

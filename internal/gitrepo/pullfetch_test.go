@@ -29,6 +29,14 @@ func newPR(t *testing.T) *prFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A temporary folder of the test's own: assertNoTemp then sees only what this test's
+	// FetchPR left, not the yugao-pr- folders of the other test binaries go test ./... runs
+	// at the same time in the shared $TMPDIR (internal/wire fetches pull requests too).
+	tmp := filepath.Join(root, "tmp")
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", tmp)
 	f := &prFixture{root: root, work: filepath.Join(root, "work"), gh: filepath.Join(root, "gh.git")}
 	gitIn(t, root, "init", "-q", f.work)
 	gitIn(t, root, "init", "-q", "--bare", f.gh)

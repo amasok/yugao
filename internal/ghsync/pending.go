@@ -98,11 +98,23 @@ func (s *Sender) lookPending(ctx context.Context, gh *github.Client, o outbox.Op
 
 // EnsurePending finds the viewer's pending review of the pull request of pending_review o,
 // or makes one on the approved head (the push before it, if any, made it GitHub's): done,
-// with its id. GitHub refusing it as one there already is read again.
-func (s *Sender) EnsurePending(ctx context.Context, o outbox.Op) outbox.Report {
+// with its id. GitHub refusing it as one there already is read again. body is the review
+// body of the same approval to put on the review it makes (nil: none): GitHub lets a body
+// be put on a pending review only as it is made, so the review_body after it finds the body
+// by its marker. A pending review there already is used as it is (its body is not touched).
+func (s *Sender) EnsurePending(ctx context.Context, o outbox.Op, body *outbox.Op) outbox.Report {
 	p, ok := refOf(o)
 	if !ok || o.Kind != outbox.KindPendingReview || !p.Pending {
 		return outbox.Report{Outcome: outbox.Refused, Message: "下書きのレビューの中身がありません"}
+	}
+	text := ""
+	if body != nil {
+		b, ok := refOf(*body)
+		if !ok || body.Kind != outbox.KindReviewBody || body.ApprovalID != o.ApprovalID || !b.Pending ||
+			b.PRNodeID != p.PRNodeID || b.Body == "" || body.Marker == "" {
+			return outbox.Report{Outcome: outbox.Refused, Message: "下書きのレビューの本文の中身がありません"}
+		}
+		text = outbox.WithMarker(b.Body, body.Marker)
 	}
 	gh, err := s.gh(ctx)
 	if err != nil {
@@ -118,7 +130,7 @@ func (s *Sender) EnsurePending(ctx context.Context, o outbox.Op) outbox.Report {
 	if err := s.pace(ctx); err != nil {
 		return outbox.Report{Outcome: outbox.NotSent, Message: clip(err.Error())}
 	}
-	id, date, err := gh.AddPendingReview(ctx, p.PRNodeID, p.HeadOID)
+	id, date, err := gh.AddPendingReview(ctx, p.PRNodeID, p.HeadOID, text)
 	s.wroteNow()
 	if err != nil {
 		s.forget(err)
@@ -135,9 +147,11 @@ func (s *Sender) EnsurePending(ctx context.Context, o outbox.Op) outbox.Report {
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: id, At: date.UTC()}}
 }
 
-// ReviewBody puts the body of review body o, with its marker, on the viewer's pending
-// review as GitHub has it now: only when its body is still empty (the look before said
-// so; read again here, right before it is written).
+// ReviewBody is review body o, which writes nothing: GitHub refuses to put a body on a
+// pending review made without one, so the body goes only with the pending review
+// EnsurePending makes. It reads the viewer's pending review as GitHub has it now: done when
+// its body ends with o's marker, else held (the review is gone, has no body, or has
+// another).
 func (s *Sender) ReviewBody(ctx context.Context, o outbox.Op) outbox.Report {
 	p, ok := refOf(o)
 	if !ok || o.Kind != outbox.KindReviewBody || !p.Pending {
@@ -147,24 +161,18 @@ func (s *Sender) ReviewBody(ctx context.Context, o outbox.Op) outbox.Report {
 	if err != nil {
 		return clientReport(err)
 	}
-	if err := s.pace(ctx); err != nil {
-		return outbox.Report{Outcome: outbox.NotSent, Message: clip(err.Error())}
-	}
 	got, rep := s.readPending(ctx, gh, p)
 	switch {
 	case rep != nil:
 		return *rep
 	case got.Pending == nil:
 		return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingGone}
-	case strings.TrimSpace(got.Pending.Body) != "":
+	}
+	if tok, ok := outbox.MarkerAtEnd(got.Pending.Body); ok && tok == o.Marker {
+		return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: got.Pending.ID, At: got.Date.UTC()}, Found: true}
+	}
+	if strings.TrimSpace(got.Pending.Body) != "" {
 		return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingBody}
 	}
-	date, err := gh.UpdateReviewBody(ctx, got.Pending.ID, outbox.WithMarker(p.Body, o.Marker))
-	s.wroteNow()
-	if err != nil {
-		s.forget(err)
-		return writeReport(err)
-	}
-	s.saw(date)
-	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: got.Pending.ID, At: date.UTC()}}
+	return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingNoBody}
 }

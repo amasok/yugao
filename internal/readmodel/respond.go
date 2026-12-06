@@ -1,5 +1,7 @@
 package readmodel
 
+import "github.com/amasok/yugao/internal/domain/outbox"
+
 // RespondPreview is what the confirmation screen to respond shows (openspec/changes/archive/
 // 2026-12-04-review-response design.md 5.4): GitHub's values as the sync made when it opened read
 // them (kept in memory: the store's copy is not what is approved, 6.2), what is pushed,
@@ -55,9 +57,47 @@ const (
 func (p RespondPreview) IsPending() bool { return p.SendMode == SendPending }
 
 // BodyBlocked reports whether the conversation's reply cannot be sent: stacked, on a
-// pending review whose body is not empty (design-pending.md 4 章).
+// pending review there already (design-pending.md 4 章). A body goes only with the pending
+// review yugao makes: GitHub refuses to put one on a pending review made without one, and
+// one there is someone's writing.
 func (p RespondPreview) BodyBlocked() bool {
-	return p.IsPending() && p.PendingReview != nil && p.PendingReview.HasBody
+	return p.IsPending() && p.PendingReview != nil
+}
+
+// BodyWhy is why the body cannot be stacked ("" when it can).
+func (p RespondPreview) BodyWhy() string {
+	if !p.BodyBlocked() {
+		return ""
+	}
+	return PendingBodyWhy(p.PendingReview)
+}
+
+// PendingBodyWhy is why a body cannot be stacked on pending review pr, there already.
+func PendingBodyWhy(pr *RespondPending) string {
+	if pr != nil && pr.HasBody {
+		return MsgPendingHasBody
+	}
+	return outbox.ErrPendingNoBody
+}
+
+// MsgPendingHasBody is why a body cannot be stacked on a pending review whose body is not
+// empty.
+const MsgPendingHasBody = "GitHub の下書きのレビューに本文があります"
+
+// SubmitBlocked reports whether the replies cannot be sent at once: the viewer has a pending
+// review, and GitHub adds a reply sent without a review's id to it (the reply would wait for
+// the Submit, unseen). Only when a reply to a review thread is picked: a comment, a resolve
+// and a review request do not go to the review.
+func (p RespondPreview) SubmitBlocked() bool {
+	if p.IsPending() || p.PendingReview == nil {
+		return false
+	}
+	for _, r := range p.Replies {
+		if r.Selected && r.Kind == string(outbox.KindReply) {
+			return true
+		}
+	}
+	return false
 }
 
 // RespondPending is the viewer's pending review on the screen.

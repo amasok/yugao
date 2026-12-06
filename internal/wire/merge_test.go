@@ -115,6 +115,11 @@ func TestMergeScreenConditions(t *testing.T) {
 			r.MergeState, r.ChecksState = "UNSTABLE", "PENDING"
 			r.Checks = []fakegithub.Check{{Name: "lint", Conclusion: "FAILURE"}, {Name: "e2e", Status: "IN_PROGRESS"}}
 		}, warn: "必須でない check が失敗しています: lint"},
+		// GitHub says UNSTABLE while a check not required is still running (#37).
+		{name: "unstable, only running", edit: func(r *fakegithub.ReviewData) {
+			r.MergeState, r.ChecksState = "UNSTABLE", "PENDING"
+			r.Checks = []fakegithub.Check{{Name: "e2e", Status: "IN_PROGRESS"}}
+		}, warn: "必須でない check が実行中です: e2e"},
 		{name: "blocked", edit: func(r *fakegithub.ReviewData) { r.MergeState = "BLOCKED" }, want: "保護のルールで止まっています"},
 		{name: "behind", edit: func(r *fakegithub.ReviewData) { r.MergeState = "BEHIND" }, want: "base より遅れています"},
 		{name: "dirty", edit: func(r *fakegithub.ReviewData) { r.MergeState, r.Mergeable = "DIRTY", "CONFLICTING" }, want: "conflict があります"},

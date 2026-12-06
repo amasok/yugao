@@ -18,7 +18,7 @@
 3. **差分は手元の git で作る**。自分のブランチはそのまま、他者の PR は `git fetch <remote> pull/<番号>/head:refs/yugao/pr/<番号>` で取ってきて、`git diff --no-ext-diff --no-textconv <merge-base> <head>` で作る。GitHub の差分の API は使わない。GitHub の `diffSide`・`line` と同じ意味の行番号を、手元の差分から計算する ([ADR 0105](0105-anchor-and-outdated.md))。
 4. **pending review は、ユーザーが送り方で選んだときだけ使い、ローカルの下書きの置き場所にはしない**。下書きはローカルに置く。送り方は、確認の画面で「すぐ送る」(既定) か「下書きのレビューに積む」を選ぶ (設定 `[review] send`、画面の `p`)。
    - すぐ送る: 返信は 1 つずつすぐ送る。第 3 段階のレビューは `addPullRequestReview` に `commitOID`・`event` (COMMENT / APPROVE / REQUEST_CHANGES)・`body`・`threads` を渡して、作成と提出を 1 回で行う (途中で失敗しても、中途半端な pending review を残さない)。
-   - 下書きのレビューに積む: viewer の pending review (`reviews(first: 1, states: [PENDING])`) があれば、それに追記する (ブラウザで作ったものにも足す)。なければ `addPullRequestReview` を `event`・`body`・`threads` なしで送って作り、pending のまま残す。返信は `addPullRequestReviewThreadReply` に `pullRequestReviewId`、会話への返事は `updatePullRequestReview` で本文に置く (本文が空のときだけ。本文があれば上書きせず保留)。Submit はユーザーが GitHub で行う。解決とレビューの依頼は、今のまますぐ届く。
+   - 下書きのレビューに積む: viewer の pending review (`reviews(first: 1, states: [PENDING])`) があれば、それに追記する (ブラウザで作ったものにも足す)。なければ `addPullRequestReview` を `event`・`body`・`threads` なしで送って作り、pending のまま残す。返信は `addPullRequestReviewThreadReply` に `pullRequestReviewId`、会話への返事は、pending review を作るときの `body` に付ける (2026-12-06 に本物で確かめた: GitHub は本文なしで作った pending review への `updatePullRequestReview` を `Could not edit a review with a missing body.` で断る。そのため、既にある pending review には、本文が空でも積まず、確認の画面で選べなくし、承認のあとなら保留)。Submit はユーザーが GitHub で行う。解決とレビューの依頼は、今のまますぐ届く。
    - 照合: pending review の id は DB に書くが使わない。積む操作の直前に、毎回 GitHub から viewer の pending review を読み直し (書き手が viewer のものだけ)、その id に足す。なければ保留 (承認し直すと、探す・作るからやり直す)。積んだ返信は、スレッドの viewer のコメント (pending のものも viewer には見える) の印で、本文は pending review と viewer の提出済みのレビューの本文の印で探す。pending review を作る操作は、読み直してから作るので、応答が切れても 2 つ目を作らない (GitHub も 1 人 1 つしか許さない)。
    - ブラウザの下書きとの関係: 第 3 段階の「作って提出する」は、既に pending review があると GitHub が断る。yugao はそれを消さず、「ブラウザの下書きのレビューを提出するか消してから、もう一度」と案内する。積む送り方では、ブラウザのものに足す。
 5. **使う mutation** (段階ごとに足す):
@@ -33,7 +33,7 @@
    | 3 | レビューの作成と提出 | `addPullRequestReview` (`event` 付き) | viewer のレビューのうち、本文の末尾の印を持つものを探す |
    | 3 段 1 | 下書きのレビューを探す・作る | `addPullRequestReview` (`event` なし) | viewer の pending review を読み直し、あれば作らない |
    | 3 段 1 | 下書きのレビューへの返信 | `addPullRequestReviewThreadReply` (`pullRequestReviewId`) | スレッドの viewer のコメント (pending を含む) の印 |
-   | 3 段 1 | 下書きのレビューの本文 | `updatePullRequestReview` | pending review と viewer の提出済みのレビューの本文の印 |
+   | 3 段 1 | 下書きのレビューの本文 | (書き込みなし。作るときの `body`) | pending review と viewer の提出済みのレビューの本文の印 |
 
 6. **上限**: 書き込みは 1 秒以上あけ、secondary rate limit では 60 秒から倍々で最大 15 分休む。1 回の送信で書く操作は 20 まで (asagao と同じ値から始め、実際に使って直す)。
 
