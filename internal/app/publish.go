@@ -354,6 +354,10 @@ func (p *Publish) current(ctx context.Context, c review.Change, m review.RepoMet
 	if m.Owner == "" || m.Name == "" || m.Remote == "" {
 		return f, nil, ErrNotGitHub
 	}
+	// Checked when the change starts, and again here: the store may be written after that.
+	if c.HeadBranch == c.BaseBranch {
+		return f, nil, review.ErrSameBranch
+	}
 	u, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
 	if err != nil {
 		return f, nil, fmt.Errorf("%w (%s)", ErrRemoteChanged, termsafe.String(err.Error()))
@@ -546,6 +550,9 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 // ApproveInput is what the confirmation screen showed, which the user approves.
 type ApproveInput struct {
 	Change   string
+	Repo     string // owner/name
+	Head     string // the branch pushed
+	Base     string // the branch the pull request goes into
 	PushURL  string
 	BaseOID  string
 	HeadOID  string
@@ -644,6 +651,13 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 		}
 		cur.TaskLink = in.TaskLink
 		shown := cur
+		// The repository and the branches are the screen's too: the change's row may be
+		// written after the screen opened, and the push goes where the row says.
+		owner, name, ok := strings.Cut(in.Repo, "/")
+		if !ok || in.Head == "" || in.Base == "" {
+			return ErrChanged
+		}
+		shown.Owner, shown.Name, shown.HeadBranch, shown.BaseBranch = owner, name, in.Head, in.Base
 		shown.PushURL, shown.BaseOID, shown.HeadOID, shown.Title, shown.Body = in.PushURL, in.BaseOID, in.HeadOID, in.Title, in.Body
 		shown.PushRuns = in.PushRuns
 		if shown.Digest() != cur.Digest() {

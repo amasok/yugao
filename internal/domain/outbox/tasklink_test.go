@@ -103,12 +103,12 @@ func TestHasTask(t *testing.T) {
 // An approval with a link TaskURL does not make is refused.
 func TestNewApprovalRefusesABadTaskLink(t *testing.T) {
 	for _, link := range []string{"https://evil.example/0/0/1", "https://app.asana.com/0/0/1x", "javascript:alert(1)"} {
-		a := Approval{By: "user:tui", Token: strings.Repeat("a", TokenLen), Values: Fingerprint{TaskLink: link}}
+		a := Approval{By: "user:tui", Token: strings.Repeat("a", TokenLen), Values: Fingerprint{HeadBranch: "feat/x", BaseBranch: "main", TaskLink: link}}
 		if _, err := NewApproval(a); err != ErrBadTaskLink {
 			t.Errorf("%q: %v", link, err)
 		}
 	}
-	a := Approval{By: "user:tui", Token: strings.Repeat("a", TokenLen), Values: Fingerprint{TaskLink: TaskURL("12")}}
+	a := Approval{By: "user:tui", Token: strings.Repeat("a", TokenLen), Values: Fingerprint{HeadBranch: "feat/x", BaseBranch: "main", TaskLink: TaskURL("12")}}
 	ops, err := NewApproval(a)
 	if err != nil || ops[1].Create.TaskLink != TaskURL("12") || Approved(ops).TaskLink != TaskURL("12") {
 		t.Errorf("ops = %+v, %v", ops, err)
