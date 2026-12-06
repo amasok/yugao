@@ -84,24 +84,44 @@ func (i *Importer) failed(err error) error {
 	return err
 }
 
+// saw takes GitHub's time from an answer's Date, when it is ahead of the time kept. A
+// Date is in whole seconds, up to a second behind GitHub's time, so a later answer's may be
+// behind what was kept: taken, it would put the clock back, and a sync's read_at after an
+// earlier one's would look older, its reading dropped (#41).
 func (i *Importer) saw(date time.Time) {
 	if date.IsZero() {
 		return
 	}
+	now := time.Now()
 	i.mu.Lock()
-	i.date, i.at = date, time.Now()
+	if i.date.IsZero() || date.After(i.date.Add(now.Sub(i.at))) {
+		i.date, i.at = date, now
+	}
 	i.mu.Unlock()
 }
 
-// Now is GitHub's time now (its last answer's Date and the monotonic time since), this
-// computer's before any answer: the read_at of a sync (2.4 の 1).
+// Now is GitHub's time now (its answers' Date and the monotonic time since), this
+// computer's before any answer.
 func (i *Importer) Now() time.Time {
+	return i.timeAt(time.Now())
+}
+
+// timeAt is GitHub's time at the instant at of this computer (its monotonic clock), this
+// computer's when no answer was seen yet.
+func (i *Importer) timeAt(at time.Time) time.Time {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if i.date.IsZero() {
-		return time.Now().UTC()
+		return at.UTC()
 	}
-	return i.date.Add(time.Since(i.at)).UTC()
+	return i.date.Add(at.Sub(i.at)).UTC()
+}
+
+// readAt is the read_at of a reading begun at begin (design.md 2.4 の 1), worked out once
+// it is answered: GitHub's time at begin, also for the first reading, whose would else be
+// this computer's, which may be ahead of GitHub's and of the readings after it.
+func (i *Importer) readAt(begin time.Time) time.Time {
+	return i.timeAt(begin)
 }
 
 // The bounds of the values kept (2.3).
@@ -125,9 +145,10 @@ func (i *Importer) ReadPR(ctx context.Context, link review.PRLink) (review.PRRea
 	if err != nil {
 		return review.PRRead{}, Rate{}, err
 	}
-	readAt := i.Now()
+	begin := time.Now()
 	got, err := c.PullRequestReview(ctx, link.Owner, link.Name, link.Number)
 	i.saw(got.Date)
+	readAt := i.readAt(begin)
 	rate := Rate{Limit: got.Rate.Limit, Remaining: got.Rate.Remaining, ResetAt: got.Rate.ResetAt, Known: got.Rate.Known}
 	if err != nil {
 		return review.PRRead{}, rate, i.failed(err)
@@ -302,9 +323,10 @@ func (i *Importer) ReadTheirs(ctx context.Context, owner, name string, number in
 	if err != nil {
 		return review.PRRead{}, Rate{}, err
 	}
-	readAt := i.Now()
+	begin := time.Now()
 	got, err := c.PullRequestReview(ctx, owner, name, number)
 	i.saw(got.Date)
+	readAt := i.readAt(begin)
 	rate := Rate{Limit: got.Rate.Limit, Remaining: got.Rate.Remaining, ResetAt: got.Rate.ResetAt, Known: got.Rate.Known}
 	if err != nil {
 		return review.PRRead{}, rate, i.failed(err)
