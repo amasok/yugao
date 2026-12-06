@@ -47,6 +47,10 @@ type Pulls struct {
 	ownerIsUser    bool
 	teamsError     string // the type of the error every team lookup gets ("" none)
 	requestRefusal string // GitHub refuses every review request with this message ("" none)
+	// The repository's collaborators (logins in lower case; nil: everyone): a review
+	// request drops anyone else without an error.
+	collaborators    map[string]bool
+	requestsUnlisted bool // a review request's answer leaves out reviewRequests
 }
 
 // PR is one pull request. Draft and the fields of its author are those of the create

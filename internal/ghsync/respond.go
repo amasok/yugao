@@ -2,6 +2,7 @@ package ghsync
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -195,7 +196,7 @@ func (s *Sender) RequestReviews(ctx context.Context, o outbox.Op) outbox.Report 
 	if p == nil || o.Kind != outbox.KindRequest || len(p.Reviewers)+len(p.Teams) == 0 {
 		return outbox.Report{Outcome: outbox.Refused, Message: "再依頼の中身がありません"}
 	}
-	return s.requestReviews(ctx, p.PRNodeID, p.Reviewers, p.Teams)
+	return s.requestReviews(ctx, p.PRNodeID, o.Viewer.ID, p.Reviewers, p.Teams)
 }
 
 // RequestPublished asks the reviewers of request o of an approval to publish (its third
@@ -206,10 +207,10 @@ func (s *Sender) RequestPublished(ctx context.Context, o outbox.Op, prID string)
 	if p == nil || o.Kind != outbox.KindRequest || len(p.Users)+len(p.Teams) == 0 || !github.ValidNodeID(prID) {
 		return outbox.Report{Outcome: outbox.Refused, Message: "レビューの依頼の中身がありません"}
 	}
-	return s.requestReviews(ctx, prID, p.Users, p.Teams)
+	return s.requestReviews(ctx, prID, o.Viewer.ID, p.Users, p.Teams)
 }
 
-func (s *Sender) requestReviews(ctx context.Context, prID string, users []outbox.Reviewer, teams []outbox.TeamReviewer) outbox.Report {
+func (s *Sender) requestReviews(ctx context.Context, prID, viewerID string, users []outbox.Reviewer, teams []outbox.TeamReviewer) outbox.Report {
 	gh, err := s.gh(ctx)
 	if err != nil {
 		return clientReport(err)
@@ -225,12 +226,63 @@ func (s *Sender) requestReviews(ctx context.Context, prID string, users []outbox
 	for _, t := range teams {
 		tids = append(tids, t.ID)
 	}
-	date, err := gh.RequestReviews(ctx, prID, ids, tids)
+	res, err := gh.RequestReviews(ctx, prID, ids, tids)
 	s.wroteNow()
 	if err != nil {
 		s.forget(err)
 		return writeReport(err)
 	}
-	s.saw(date)
-	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: date.UTC()}}
+	s.saw(res.At)
+	if len(res.Missing) > 0 {
+		return outbox.Report{Outcome: outbox.Refused, Message: clip(droppedMessage(res.Missing, viewerID, users, teams))}
+	}
+	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: res.At.UTC()}}
+}
+
+// droppedMessage says which of the reviewers asked GitHub dropped without an error (the
+// node ids missing from its answer) and why: a user who is not a collaborator of the
+// repository, the viewer (the pull request's author), or a team (docs/github.md の
+// requestReviews). The ones it did ask are named too, so a partial request is clear.
+func droppedMessage(missing []string, viewerID string, users []outbox.Reviewer, teams []outbox.TeamReviewer) string {
+	gone := map[string]bool{}
+	for _, id := range missing {
+		gone[id] = true
+	}
+	var outsiders, self, lost, asked []string
+	for _, u := range users {
+		name := "@" + u.Login
+		switch {
+		case !gone[u.ID]:
+			asked = append(asked, name)
+		case u.ID == viewerID:
+			self = append(self, name)
+		default:
+			outsiders = append(outsiders, name)
+		}
+	}
+	for _, t := range teams {
+		if gone[t.ID] {
+			lost = append(lost, t.Slug)
+		} else {
+			asked = append(asked, t.Slug)
+		}
+	}
+	var parts []string
+	if len(outsiders) > 0 {
+		parts = append(parts, strings.Join(outsiders, "・")+" は協力者でないため、GitHub が依頼を受け付けませんでした")
+	}
+	if len(self) > 0 {
+		parts = append(parts, strings.Join(self, "・")+" は PR を出した本人のため、GitHub が依頼を受け付けませんでした")
+	}
+	if len(lost) > 0 {
+		parts = append(parts, "チーム "+strings.Join(lost, "・")+" への依頼を GitHub が受け付けませんでした")
+	}
+	if len(parts) == 0 { // an id GitHub dropped that was not asked: cannot happen
+		parts = append(parts, "GitHub が依頼の一部を受け付けませんでした")
+	}
+	msg := strings.Join(parts, "。")
+	if len(asked) > 0 {
+		msg += " (" + strings.Join(asked, "・") + " には頼みました)"
+	}
+	return msg
 }
