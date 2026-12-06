@@ -1,6 +1,6 @@
 # 入れ方
 
-yugao は Go の 1 つのバイナリです。macOS と Linux (amd64・arm64) で動きます。
+yugao は Go の 1 つのバイナリです。macOS と Linux (amd64・arm64) で動きます。入れたあとの最初の 1 回は [はじめる](getting-started.md) に、うまくいかないときは [困ったとき](troubleshooting.md) にあります。
 
 ## リリースから落とす
 
@@ -33,7 +33,7 @@ Go (`go.mod` の版以上) があれば、ソースから入れられます。
 go install github.com/amasok/yugao/cmd/yugao@latest
 ```
 
-この入れ方では版が埋め込まれないので、`yugao version` は `dev` と出ます。
+この入れ方では、`yugao version` はモジュールの版 (`@v0.1.0` なら `0.1.0`、タグのないコミットなら `0.0.0-<日時>-<コミット>` のような仮の版) を出します。コミットと日時は出ません。
 
 ## 版を上げるとき (store の形)
 

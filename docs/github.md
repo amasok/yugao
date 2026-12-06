@@ -4,6 +4,8 @@ yugao が GitHub に書くのは、ユーザーが TUI の確認の画面で承�
 
 GitHub から読むこと (**取り込み**) は、TUI と、エージェントの `sync_reviews` (MCP) が行います。読むだけで、GitHub には何も書きません。
 
+保留・失敗になったときの見方は [困ったとき](troubleshooting.md#送り出し-github-に送る) にもあります。
+
 ## トークン
 
 - `gh auth token` のトークンを借ります。yugao は自分ではトークンを保存しません。ログインしていなければ「GitHub にログインしていません。`gh auth login` を実行してください」と出します。
