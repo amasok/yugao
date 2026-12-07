@@ -1,0 +1,212 @@
+// Package webui is `yugao web` (openspec/changes/web-approval design.md, design-web.md): a
+// Web server on this computer's loopback only, where the user approves, with a passkey's
+// check (WebAuthn), the confirmation screens the TUI would open. It writes as user:web,
+// only through app.Publish's ApproveVerified.
+//
+// The server's guards (design-web.md 5 章): it listens on 127.0.0.1 and ::1 only; the
+// Host must be exactly localhost:<port> (DNS rebinding); a random token of the start moves
+// once into an HttpOnly, SameSite=Strict cookie named after the port; a POST needs the
+// cookie, the page's CSRF token in X-Yugao-CSRF, the exact Origin, Content-Type
+// application/json and, when sent, Sec-Fetch-Site same-origin; no CORS header is sent; the
+// page is embedded (go:embed), draws with textContent only, under a CSP of its own files.
+package webui
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/webauthn"
+)
+
+const (
+	// IdleTimeout is how long the server waits for a POST before it stops.
+	IdleTimeout = 15 * time.Minute
+	// ChallengeTTL is how long a passkey's challenge may be answered.
+	ChallengeTTL = 2 * time.Minute
+	// RefreshGap is the least time between two refreshes of the screens.
+	RefreshGap = 5 * time.Second
+	// MaxBody is the most bytes of a request's body.
+	MaxBody = 64 << 10
+	// maxResults is how many sessions' results are kept.
+	maxResults = 16
+)
+
+// Options are what the server runs on.
+type Options struct {
+	// Publish makes, binds and approves the screens (its WebCredentials connected).
+	Publish *app.Publish
+	// Credentials are the registered passkeys, read again at every check.
+	Credentials app.WebCredentials
+	// Log gets the details the browser is not told (why a passkey's check failed).
+	Log io.Writer
+	// Idle is IdleTimeout unless set (the tests).
+	Idle time.Duration
+	// Now is time.Now unless set (the tests).
+	Now func() time.Time
+}
+
+// Server is a running `yugao web`.
+type Server struct {
+	opt    Options
+	port   int
+	origin string
+	token  string // the start's token, used once
+	cookie string // the cookie's value after the token
+	csrf   string
+
+	ctx    context.Context // the server's: approvals and sends run on it
+	cancel context.CancelFunc
+	http   *http.Server
+	lns    []net.Listener
+	done   chan struct{}
+	idle   *time.Timer
+
+	mu          sync.Mutex
+	tokenUsed   bool
+	set         *screenSet
+	lastRefresh time.Time
+	session     *session
+	busy        bool
+	results     map[string]*outcome
+	resultOrder []string
+
+	buildMu sync.Mutex     // one making of the screens at a time
+	work    sync.WaitGroup // the approvals and sends running on ctx
+}
+
+// Start listens on 127.0.0.1 and ::1, on a port the system picks, and serves until ctx is
+// done, Close is called, or no POST came for Idle.
+func Start(ctx context.Context, opt Options) (*Server, error) {
+	if opt.Publish == nil || opt.Credentials == nil {
+		return nil, errors.New("webui: Publish and Credentials are needed")
+	}
+	if opt.Log == nil {
+		opt.Log = io.Discard
+	}
+	if opt.Idle <= 0 {
+		opt.Idle = IdleTimeout
+	}
+	if opt.Now == nil {
+		opt.Now = time.Now
+	}
+	lns, port, err := listenLoopback()
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{opt: opt, port: port, origin: "http://localhost:" + strconv.Itoa(port), token: random(32),
+		cookie: random(32), csrf: random(32), lns: lns, done: make(chan struct{}), results: map[string]*outcome{}}
+	s.ctx, s.cancel = context.WithCancel(ctx)
+	s.http = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
+		IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
+		BaseContext: func(net.Listener) context.Context { return s.ctx }}
+	s.idle = time.AfterFunc(opt.Idle, s.stop)
+	var wg sync.WaitGroup
+	for _, ln := range lns {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = s.http.Serve(ln)
+		}()
+	}
+	go func() {
+		<-s.ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = s.http.Shutdown(sctx)
+		cancel()
+		wg.Wait()
+		s.idle.Stop()
+		s.mu.Lock()
+		s.set, s.session, s.results = nil, nil, nil
+		s.mu.Unlock()
+		// The store is closed after Done: an approval or a send running (ctx done, it
+		// stops soon) ends first. No new one starts once results is nil.
+		s.work.Wait()
+		close(s.done)
+	}()
+	return s, nil
+}
+
+// listenLoopback listens on 127.0.0.1:0 and on ::1 at the same port. When ::1's port is
+// taken by another program, it tries another port: a browser that resolves localhost to ::1
+// must not reach someone else's server. A system without IPv6 listens on 127.0.0.1 only.
+func listenLoopback() ([]net.Listener, int, error) {
+	for range 10 {
+		v4, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			return nil, 0, err
+		}
+		port := v4.Addr().(*net.TCPAddr).Port
+		v6, err := net.Listen("tcp6", net.JoinHostPort("::1", strconv.Itoa(port)))
+		switch {
+		case err == nil:
+			return []net.Listener{v4, v6}, port, nil
+		case errors.Is(err, syscall.EADDRINUSE):
+			v4.Close()
+			continue
+		}
+		return []net.Listener{v4}, port, nil
+	}
+	return nil, 0, errors.New("待ち受ける port が見つかりません")
+}
+
+// URL is where the browser opens the server: the token goes in the query, once.
+func (s *Server) URL() string { return s.origin + "/?t=" + s.token }
+
+// Origin is http://localhost:<port>.
+func (s *Server) Origin() string { return s.origin }
+
+// Port is the port it listens on.
+func (s *Server) Port() int { return s.port }
+
+// Addrs are the addresses it listens on.
+func (s *Server) Addrs() []net.Addr {
+	out := make([]net.Addr, 0, len(s.lns))
+	for _, ln := range s.lns {
+		out = append(out, ln.Addr())
+	}
+	return out
+}
+
+// Done is closed when the server has stopped and dropped what it held.
+func (s *Server) Done() <-chan struct{} { return s.done }
+
+// Close stops the server and waits for it.
+func (s *Server) Close() {
+	s.stop()
+	<-s.done
+}
+
+func (s *Server) stop() { s.cancel() }
+
+// touch puts off the idle stop: a POST came.
+func (s *Server) touch() { s.idle.Reset(s.opt.Idle) }
+
+// webauthnConfig is what the assertions must come from.
+func (s *Server) webauthnConfig() webauthn.Config {
+	return webauthn.Config{RPID: "localhost", Origin: s.origin}
+}
+
+func (s *Server) logf(format string, args ...any) {
+	fmt.Fprintln(s.opt.Log, termsafe.String(fmt.Sprintf(format, args...)))
+}
+
+// random is n random bytes, base64url.
+func random(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err) // crypto/rand does not fail
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}

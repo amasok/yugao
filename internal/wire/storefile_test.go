@@ -60,6 +60,7 @@ var serialTests = map[string]bool{
 	"TestAttackGitEnvironment":              true,
 	"TestGitDirInEnvironment":               true,
 	"TestSyncNoKeyFromMCP":                  true,
+	"TestOpenWeb":                           true,
 	// It sets the sync's hook (app.ApplyHookForTests), which every sync of the process runs.
 	"TestCrossSyncChecksTheRepositoryInTheWrite": true,
 }

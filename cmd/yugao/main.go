@@ -166,6 +166,7 @@ out of time.`,
 	root.Args, root.RunE = cobra.NoArgs, runTUI // `yugao` alone opens the TUI
 	root.AddCommand(tuiCommand())
 	root.AddCommand(mcpCommand())
+	root.AddCommand(webCommand())
 	root.SetVersionTemplate("yugao version {{.Version}}\n")
 	root.AddCommand(&cobra.Command{
 		Use:   "version",
