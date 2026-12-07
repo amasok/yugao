@@ -72,6 +72,15 @@ func (f *pubFixture) ffOptions(t *testing.T) Options {
 	return o
 }
 
+// waitPublished waits until the overview has read the change back as published. "PR #1 を
+// 作りました" is shown before the reload that follows the send comes back; F before that
+// finds the change still open and only says so (#43 item 15: this failed under load).
+// "F 早送り" is in the overview's keys only once the change is published.
+func waitPublished(r *run) {
+	r.t.Helper()
+	r.waitFor("F 早送り")
+}
+
 func TestFastForwardFlow(t *testing.T) {
 	f := newPubFixture(t)
 	r := start(t, f.ffOptions(t))
@@ -82,6 +91,7 @@ func TestFastForwardFlow(t *testing.T) {
 	r.waitFor("PR を出す ─ octo/hello")
 	r.key("y")
 	r.waitFor("PR #1 を作りました")
+	waitPublished(r)
 	local := f.repo.OID("feat/x")
 	remote := f.suggest(t, local, false)
 	r.key("F")
@@ -109,6 +119,7 @@ func TestFastForwardGuideOnScreen(t *testing.T) {
 	r.waitFor("PR を出す ─ octo/hello")
 	r.key("y")
 	r.waitFor("PR #1 を作りました")
+	waitPublished(r)
 	local := f.repo.OID("feat/x")
 	f.suggest(t, local, false)
 	f.repo.Write("a.go", "dirty\n")

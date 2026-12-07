@@ -214,7 +214,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	sender := ghsync.New(repo, append(sopts, o.sender...)...)
 	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key).WithTheirs(repo, reader, key, sa).
 		WithOthers(othersReader{reader})
-	rv.WithPRRefs(repo)
+	rv.WithPRRefs(repo, sa)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
 		WithReviewers(o.reviewers).WithSendMode(o.sendMode)
 	// The fast-forward reads the link only when its signature checks out (design.md 2.5).

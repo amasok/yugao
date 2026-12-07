@@ -275,3 +275,22 @@ func TestKeepAndDropPRRefs(t *testing.T) {
 		t.Errorf("refs = %s", out)
 	}
 }
+
+// PRRefNumbers lists each pull request with refs once, and not names that are not one.
+func TestPRRefNumbers(t *testing.T) {
+	f := newPR(t)
+	ctx := context.Background()
+	if err := f.repo.FetchPR(ctx, f.req()); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"12/head", "12/keep/" + f.head, "007/head", "x/head", "0/head", "loose"} {
+		gitIn(t, f.work, "update-ref", PRRefs+ref, f.head)
+	}
+	got, err := f.repo.PRRefNumbers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got) != "[12 7]" {
+		t.Errorf("numbers = %v, want [12 7]", got)
+	}
+}
