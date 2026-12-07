@@ -98,6 +98,15 @@ When "add to pending review" is chosen on the confirmation screen (`p`, or `[rev
 - The operation for the reply to the conversation looks for this operation's mark in the pending review's body and in the bodies of the viewer's submitted reviews (the newest 50). If found, it is done; if another mark or other text is there, `保留` (「GitHub の下書きのレビューに本文があります」); if the body is empty, `保留` (the reason above). It never overwrites.
 - Added replies are marked "sent" with the added mark (`on_pending`). They are not added to the thread as GitHub comments (because pulling in does not copy the viewer's pending comments). When a pull-in can read that comment (its body being that review) as submitted, the mark is removed; if a complete pull-in finds no pending review for the viewer and cannot find the comment either, it becomes 「下書きのレビューから消えました」 ("removed from the pending review"). It is not sent again.
 
+### GitHub behaviours to keep in mind
+
+Behaviours confirmed on real GitHub, and how yugao handles them.
+
+- **Locked PRs**: GitHub lets the repository owner (and people with write access) reply, comment and review on a locked PR (`viewerCanReply` is `true`). But locking is meant to stop the conversation, so yugao does not send replies, PR comments or reviews to a locked PR, even for the owner; they become `失敗` (「GitHub でこのスレッドに返信できなくなりました」, "this thread can no longer be replied to on GitHub", or 「PR が開いていません」, "the PR is not open"). This keeps text drafted by an agent inside a sandbox out of a conversation that was meant to be stopped. To write, unlock the PR on GitHub, or write on GitHub's own page. Resolving a thread is still sent on a locked PR, when you started the thread.
+- **Resolving a resolved thread**: `resolveReviewThread` succeeds even on a thread that is already resolved. So sending a resolution again without reconciling does not do it twice.
+- **Where line comments go**: when a line comment is added to a pending review with `addPullRequestReviewThread`, GitHub reads its line on the diff of the PR's current head, not on the pending review's commit. yugao checks before each operation that GitHub's head is still the one approved, and holds (`保留`) when it is not, so a comment never lands on a line other than the approved diff's.
+- **A "comment" review with no body and no line comments**: GitHub refuses it with an error that `message` is empty. So when a review of another person's PR is of the comment kind and has no body and no line comments, yugao makes no review and sends only the replies and resolutions ([tui.md](tui.md#reviewing-other-peoples-prs)).
+
 ## When it is unclear whether it was sent (reconciling)
 
 A response may be cut off, leaving it unclear whether the PR was created. To avoid creating the same PR twice, yugao checks GitHub to reconcile before sending again.
@@ -111,7 +120,7 @@ Replies and comments on the PR are **always reconciled before sending**, not onl
 - It looks at the last 100 comments in the target thread (the PR, for comments on the PR) whose author is the viewer and whose body ends with a mark.
 - If this operation's mark is there, it counts as sent. If the mark of another unfinished operation for the same target is there (one from before you approved again, or one you discarded), that operation is recorded as sent, and the current operation is done if its body is the same, or `保留` if it differs (「前に送った返信が GitHub に届いていました。内容を確かめて、要るなら承認し直してください」, "A reply sent earlier had reached GitHub. Check the content and approve again if needed"). The same reply is never sent twice.
 - If none is found, it sends (if less than a minute has passed since it was last sent, it checks again next time).
-- When the thread is gone or can no longer be replied to, it becomes `失敗` (「GitHub でこのスレッドに返信できなくなりました」, "this thread can no longer be replied to on GitHub"). Resolutions and re-requests are sent again without reconciling (if already resolved, it counts as done).
+- When the thread is gone or can no longer be replied to, it becomes `失敗` (「GitHub でこのスレッドに返信できなくなりました」, "this thread can no longer be replied to on GitHub"). Resolutions and re-requests are sent again without reconciling (if already resolved, it counts as done; GitHub also returns success for resolving a resolved thread).
 
 ## merge
 

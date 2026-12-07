@@ -1,0 +1,19 @@
+# タスク
+
+設計のレビューと、利用者の確認 (`APPROVED`) のあとに実装する。1 つの PR で、`go build ./... && go vet ./... && go test -race ./...` が通る単位にする。リポジトリは一時ディレクトリの `gitfixture`、`XDG_CONFIG_HOME`・`XDG_STATE_HOME` も一時ディレクトリにし、GitHub は `fakegithub`。利用者の store・設定・トークンには触らない。マイグレーションは足さない。
+
+## 1. 読む口
+- [ ] 1.1 `internal/readmodel`: `StatusReviews`・`ReviewPR`・`ReviewCounts`、`Status.Reviews` (omitempty)、`ReviewsOf` (`Others` と `CrossRepo.Theirs`・`TheirsAwaiting` を合わせる、チーム 10 個・行 200 で切る。design.md 4・7 章)
+- [ ] 1.2 `internal/approvalkey`: `OthersGate` (`others-read.json`。`AgentSyncs` の置き場所の確かめとロック、64 件・64 KiB、壊れたものの置き換え。design.md 3.1)
+- [ ] 1.3 `internal/app`: ポート `StatusReviewsReader`・`OthersGate`、`Status.WithReviews` (store の読みと並べ、`ok`・`wait`・`unavailable`・`failed` に分ける)、CLI の `GatedOthers`、MCP の `Sync.AgentOthers` (登録の `owner/name`・`agentTake`・間隔。design.md 2・3 章)
+- [ ] 1.4 `internal/wire`: `status_reviews.go` (`WithStatusReviews`、`ghsync.Importer`・`OthersGate`・`registeredRepo`)、MCP の `s.Status` に読み手を付ける (design.md 9 章)
+
+## 2. 入り口
+- [ ] 2.1 `internal/cli`: `status --reviews` と design.md 5 章の文。`cmd/yugao` のつなぎ
+- [ ] 2.2 `internal/mcpserver`: `StatusInput{Reviews}`、注釈、説明 (design.md 3.3・7 章)
+- [ ] 2.3 `internal/archtest`: `wire/status.go` の今の決まりを保ち、`status_reviews.go` が `store`・署名の鍵を使わないこと
+
+## 3. テストと文書
+- [ ] 3.1 テスト: design.md 10 章
+- [ ] 3.2 文書: `docs/cli.md` (`--reviews`、`reviews` のキーの一覧と約束、60 秒の間隔とポーリングの目安、外の画面でのエスケープの注意)・`docs/mcp.md` (`get_status` の `reviews`)、英語版 (`docs/en/`)。CLAUDE.md の `internal/cli`・`internal/mcpserver`・`internal/approvalkey` の行
+- [ ] 3.3 archive のとき: `openspec/specs/status-report/spec.md` の Purpose の「GitHub にも問い合わせない」を「`--reviews` なしでは」に直す

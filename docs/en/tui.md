@@ -346,6 +346,7 @@ PRs created outside yugao (in the browser or with `gh pr create`) can be handled
 - No sending operations are unfinished (a held or failed merge is discarded when you approve again)
 - No change requests (`CHANGES_REQUESTED`) remain
 - GitHub's merge verdict (`mergeStateStatus`) is `CLEAN`, `HAS_HOOKS`, or `UNSTABLE` (a non-required check failed; it opens with a warning). It does not open on `BLOCKED` (protection rules), `BEHIND` (behind base), `DIRTY` (conflict), `DRAFT`, or `UNKNOWN` (GitHub is still computing; wait a little. While the overview is open, it pulls in every 30 seconds). When no verdict is returned, it opens only when `mergeable` is `MERGEABLE`, CI succeeded or there is no CI, and no required reviews remain
+- Even on a draft PR, GitHub may return `CLEAN` rather than `DRAFT` for `mergeStateStatus`. So whether the PR is a draft is checked apart from the verdict, with the PR's `isDraft` ("not a draft" above)
 
 ```
  merge ─ octo/hello PR #12  feat/anchor-map → main
