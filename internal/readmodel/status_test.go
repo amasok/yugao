@@ -35,7 +35,7 @@ var statusKeys = []string{
 var statusValues = map[string][]string{
 	"turn":            {"user", "agent", "?"},
 	"state":           {"open", "published", "?"},
-	"approval":        {"", "publish_pr", "respond_pr", "merge_pr", "?"},
+	"approval":        {"", "publish_pr", "respond_pr", "merge_pr", "review_pr", "?"},
 	"pr_state":        {"", "OPEN", "CLOSED", "MERGED", "?"},
 	"review_decision": {"", "APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED", "?"},
 	"checks":          {"", "SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED", "?"},
