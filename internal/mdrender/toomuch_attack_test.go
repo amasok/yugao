@@ -88,7 +88,8 @@ func attackBodies() map[string]string {
 }
 
 func TestAttackShapesDrawQuickly(t *testing.T) {
-	budget := 1500 * time.Millisecond
+	// A blowup takes far longer; 1.5 s was hit by a slow CI runner (1.57 s).
+	budget := 5 * time.Second
 	if raceEnabled {
 		budget *= 10
 	}
@@ -112,7 +113,8 @@ func TestAttackShapesDrawQuickly(t *testing.T) {
 
 func within(t *testing.T, name, body string, widths ...int) {
 	t.Helper()
-	budget := 1500 * time.Millisecond
+	// A blowup takes far longer; 1.5 s was hit by a slow CI runner (1.57 s).
+	budget := 5 * time.Second
 	if raceEnabled {
 		budget *= 10
 	}
@@ -170,7 +172,8 @@ func TestAttackOrdinaryReadmeIsDrawn(t *testing.T) {
 // The preview's blocks, each drawn alone, stay quick too: a block that uses many link
 // definitions gets them all added after it.
 func TestAttackDocBlocksDrawQuickly(t *testing.T) {
-	budget := 1500 * time.Millisecond
+	// A blowup takes far longer; 1.5 s was hit by a slow CI runner (1.57 s).
+	budget := 5 * time.Second
 	if raceEnabled {
 		budget *= 10
 	}
