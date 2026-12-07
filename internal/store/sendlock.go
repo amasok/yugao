@@ -36,21 +36,46 @@ var sendMus sync.Map
 // LockSend takes the send lock without waiting: ErrSendLocked when someone holds it. The
 // returned func lets go of it.
 func (s *Store) LockSend(ctx context.Context) (func(), error) {
-	path := filepath.Join(filepath.Dir(s.path), LockFile)
+	return s.lockNamed(ctx, LockFile, &sendMus, ErrSendLocked)
+}
+
+// WebLockFile is the lock of `yugao web`, next to the store: one Web server a repository
+// (openspec/changes/web-approval design.md 1 章).
+const WebLockFile = "web.lock"
+
+// ErrWebLocked is another `yugao web` running on the repository.
+var ErrWebLocked = errors.New("このリポジトリの yugao web はもう動いています")
+
+// webMus are sendMus for the Web lock.
+var webMus sync.Map
+
+// LockWeb takes the Web server's lock without waiting: ErrWebLocked when another holds
+// it. The returned func lets go of it; the system lets go of it when the process ends.
+func (s *Store) LockWeb(ctx context.Context) (func(), error) {
+	return s.lockNamed(ctx, WebLockFile, &webMus, ErrWebLocked)
+}
+
+// lockNamed takes the lock of file name next to the store without waiting: busy when
+// someone holds it.
+func (s *Store) lockNamed(ctx context.Context, name string, mus *sync.Map, busy error) (func(), error) {
+	path := filepath.Join(filepath.Dir(s.path), name)
 	// One store by two names (a link to its folder) is one mutex: keyed by the folder's
 	// real path.
 	key := filepath.Dir(path)
 	if real, err := filepath.EvalSymlinks(key); err == nil {
 		key = real
 	}
-	m, _ := sendMus.LoadOrStore(key, &sync.Mutex{})
+	m, _ := mus.LoadOrStore(key, &sync.Mutex{})
 	sendMu := m.(*sync.Mutex)
 	if !sendMu.TryLock() {
-		return nil, ErrSendLocked
+		return nil, busy
 	}
 	unlock, err := lockFile(ctx, path)
 	if err != nil {
 		sendMu.Unlock()
+		if errors.Is(err, ErrSendLocked) {
+			err = busy
+		}
 		return nil, err
 	}
 	var once sync.Once

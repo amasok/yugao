@@ -37,6 +37,8 @@ type Services struct {
 	// the store opened only to read on every call (nil but for the MCP server).
 	Approval *app.ApprovalShow
 	store    *store.Store
+	// approvalKey is the key that signs approvals (nil for the MCP server).
+	approvalKey *approvalkey.Key
 }
 
 // ErrOtherCommonDir is a repository whose common directory git finds is not the one
@@ -196,6 +198,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		s.Approval = RepoApproval(repo)
 		return s, nil
 	}
+	s.approvalKey = ak
 	key := keyAdapter{ak}
 	// The list is read again every time the store changes: the links' checks are kept,
 	// not read from approval.key each time (#16).

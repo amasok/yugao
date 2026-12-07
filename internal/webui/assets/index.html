@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="yugao-csrf" content="{{CSRF}}">
+<title>yugao · 承認</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>yugao · 承認 <span id="repo"></span></h1>
+  <div class="bar"><span id="read-at"></span> <button id="refresh" type="button">作り直す</button></div>
+</header>
+<main>
+  <p id="status" role="status"></p>
+  <section>
+    <h2 id="ok-title">承認できるもの</h2>
+    <ul id="ok-list" class="screens"></ul>
+  </section>
+  <section>
+    <h2 id="tui-title">TUI で承認してください</h2>
+    <ul id="tui-list" class="screens"></ul>
+  </section>
+  <section>
+    <h2 id="other-title">承認しないもの</h2>
+    <p id="other"></p>
+  </section>
+  <div class="actions"><button id="approve" type="button" disabled>選んだ画面を Touch ID で承認</button></div>
+  <section id="detail" hidden>
+    <h2 id="detail-title"></h2>
+    <div id="detail-body"></div>
+    <div class="actions"><button id="detail-close" type="button">閉じる</button> <label><input id="detail-pick" type="checkbox"> この画面を選ぶ</label></div>
+  </section>
+  <section id="results-box" hidden>
+    <h2>結果</h2>
+    <ul id="results"></ul>
+  </section>
+</main>
+<dialog id="confirm">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-merge" hidden>merge を含みます</p>
+  <ul id="confirm-list"></ul>
+  <ul id="confirm-excluded"></ul>
+  <p>承認すると、すぐに GitHub に送ります。</p>
+  <p>自分で押していない Touch ID の確かめには触れないでください。</p>
+  <div class="actions"><button id="confirm-cancel" type="button">やめる</button> <button id="confirm-ok" type="button">Touch ID で承認する</button></div>
+</dialog>
+</body>
+</html>

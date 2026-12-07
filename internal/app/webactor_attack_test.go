@@ -18,6 +18,8 @@ func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
 		// The browser's own (openspec/changes/web-approval design.md 4 章): binding a
 		// screen, and approving with the passkey's proof (user:web only).
 		"ApprovalDigests": true, "ApproveVerified": true,
+		// The browser's list: the screens made by Prepare* (design.md 4.1).
+		"WebScreens": true, "WebScreenAgain": true,
 	}
 	src, err := os.ReadFile("webactor_test.go")
 	if err != nil {

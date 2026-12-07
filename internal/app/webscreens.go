@@ -1,0 +1,223 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The screens `yugao web` shows (openspec/changes/web-approval design.md 4.1・6 章): the
+// confirmation screens the TUI may open now on the repository's changes, made by the
+// same two stages (Prepare*) as the browser's user, with what the screen is bound to
+// besides its fingerprint (the change's latest approval) and the threads every agent may
+// read (approval show's: the browser shows no more than the agents may read).
+
+// MaxWebChanges is how many changes the browser's list makes screens of.
+const MaxWebChanges = 50
+
+// WebScreenSet is the browser's list: the screens, and the changes left out because it is
+// the agent's turn (their heads).
+type WebScreenSet struct {
+	Screens     []WebScreenIn
+	NotYourTurn []string
+	// More counts the changes past MaxWebChanges.
+	More int
+}
+
+// WebScreenIn is one confirmation screen made for the browser.
+type WebScreenIn struct {
+	Change string
+	Head   string // the change's branch (or pr:<number> of another person's)
+	Kind   string // readmodel.Screen*
+	// Preview is the screen's data (readmodel.PublishPreview, ... as a value) when it
+	// opens, nil when it does not.
+	Preview any
+	Screen  readmodel.WebScreen
+	// LastApproval is the id of the change's latest approval ("" for none).
+	LastApproval string
+	// SignatureHeld: the latest approval has an operation held because its signature does
+	// not check (a row the TUI did not approve). Approving it again is the TUI's only
+	// (design.md 6.2).
+	SignatureHeld bool
+}
+
+// WebScreens makes the screens the TUI may open now on every live change of the
+// repository (up to MaxWebChanges), for by (user:web). A screen that does not open says
+// why; only the store failing, or ctx, is the error.
+func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet, error) {
+	var out WebScreenSet
+	if err := actor.Check(by, actor.OpApprove); err != nil {
+		return out, err
+	}
+	var cs []review.Change
+	err := p.store.View(ctx, func(tx ReadTx) error {
+		all, err := tx.Changes()
+		if err != nil {
+			return err
+		}
+		for _, c := range all {
+			if c.State == review.StateClosed {
+				continue
+			}
+			cs = append(cs, c)
+		}
+		return nil
+	})
+	if err != nil {
+		return out, err
+	}
+	for _, c := range cs {
+		// The agent's turn opens no screen but the merge of a published change.
+		if c.Turn != review.TurnUser && (c.State == review.StateOpen || c.IsTheirs()) {
+			out.NotYourTurn = append(out.NotYourTurn, headOf(c))
+			continue
+		}
+		if len(out.Screens) >= MaxWebChanges*2 || countChanges(out.Screens) >= MaxWebChanges {
+			out.More++
+			continue
+		}
+		for _, kind := range kindsOf(c) {
+			s, err := p.webScreen(ctx, by, c.ID, kind)
+			if err != nil {
+				return out, err
+			}
+			out.Screens = append(out.Screens, s)
+		}
+	}
+	return out, nil
+}
+
+// WebScreenAgain makes the screen of kind on change again, for by (user:web): what the
+// browser's choice is compared with before its passkey's check (design.md 4.2 の 1).
+func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, kind string) (WebScreenIn, error) {
+	if err := actor.Check(by, actor.OpApprove); err != nil {
+		return WebScreenIn{}, err
+	}
+	switch kind {
+	case readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview:
+	default:
+		return WebScreenIn{}, fmt.Errorf("承認できない画面です (%q)", kind)
+	}
+	return p.webScreen(ctx, by, change, kind)
+}
+
+func countChanges(ss []WebScreenIn) int {
+	n := 0
+	for i, s := range ss {
+		if i == 0 || ss[i-1].Change != s.Change {
+			n++
+		}
+	}
+	return n
+}
+
+func headOf(c review.Change) string {
+	if c.IsTheirs() {
+		return fmt.Sprintf("pr:%d", c.PRNumber)
+	}
+	return c.HeadBranch
+}
+
+// kindsOf are the screens the TUI may open on c (approval show's, design.md 3.3).
+func kindsOf(c review.Change) []string {
+	switch {
+	case c.State == review.StateClosed:
+		return nil
+	case c.IsTheirs():
+		return []string{readmodel.ScreenReview}
+	case c.State == review.StateOpen:
+		return []string{readmodel.ScreenPublish}
+	}
+	return []string{readmodel.ScreenRespond, readmodel.ScreenMerge}
+}
+
+// webScreen makes one screen of change as the TUI would open it now: approving again
+// when the latest approval has a held or a failed operation.
+func (p *Publish) webScreen(ctx context.Context, by actor.Actor, change, kind string) (WebScreenIn, error) {
+	out := WebScreenIn{Change: change, Kind: kind}
+	var again bool
+	err := p.store.View(ctx, func(tx ReadTx) error {
+		c, err := tx.Change(change)
+		if err != nil {
+			return err
+		}
+		out.Head = headOf(c)
+		s, err := readOps(tx, c.ID)
+		if err != nil {
+			return err
+		}
+		for _, o := range s.latest {
+			out.LastApproval = o.ApprovalID
+			if o.State == outbox.Held || o.State == outbox.Failed {
+				again = true
+			}
+			if o.State == outbox.Held && o.Result.Message == outbox.ErrBadSignature.Error() {
+				out.SignatureHeld = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return out, err
+	}
+	in := readmodel.ApprovalScreenIn{Kind: kind}
+	var perr error
+	switch kind {
+	case readmodel.ScreenPublish:
+		var pv readmodel.PublishPreview
+		if pv, perr = p.Prepare(ctx, by, change, again); perr == nil {
+			in.Publish, out.Preview = &pv, pv
+		}
+	case readmodel.ScreenRespond:
+		var pv readmodel.RespondPreview
+		if pv, perr = p.PrepareRespond(ctx, by, change, again); perr == nil {
+			in.Respond, out.Preview = &pv, pv
+		}
+	case readmodel.ScreenMerge:
+		var pv readmodel.MergePreview
+		if pv, perr = p.PrepareMerge(ctx, by, change); perr == nil {
+			in.Merge, out.Preview = &pv, pv
+		}
+	case readmodel.ScreenReview:
+		var pv readmodel.ReviewPreview
+		if pv, perr = p.PrepareReview(ctx, by, change, again); perr == nil {
+			in.Review, out.Preview = &pv, pv
+		}
+	}
+	if perr != nil {
+		if errors.Is(perr, actor.ErrTUIOnly) || errors.Is(perr, actor.ErrAgentOnly) {
+			return out, perr
+		}
+		why, err := whyNot(perr)
+		if err != nil {
+			return out, err
+		}
+		in.WhyNot = why
+	}
+	var visible map[string]bool
+	err = p.store.View(ctx, func(tx ReadTx) error {
+		c, err := tx.Change(change)
+		if err != nil {
+			return err
+		}
+		v, err := loadView(tx, c)
+		if err != nil {
+			return err
+		}
+		visible = v.visibleToAnyAgent()
+		return nil
+	})
+	if err != nil {
+		return out, err
+	}
+	out.Screen = readmodel.WebScreenOf(in, visible)
+	if !out.Screen.Opens {
+		out.Preview = nil
+	}
+	return out, nil
+}

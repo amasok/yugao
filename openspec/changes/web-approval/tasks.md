@@ -56,11 +56,18 @@
 - store: `Tx.InsertWebApproval`・`ReadTx.WebApproval(approvalID)` (`outbox.WebApproval`、値は base64url)。
 
 ## 4. Web サーバー
-- [ ] 4.1 `internal/webui` (新しい、`testguard`): サーバー (`127.0.0.1`・`::1`、port 0)、守り (design-web.md 5 章)、`/api/screens`・`refresh`・`approve/begin`・`approve/finish`・`results` (design-web.md 3 章)、画面の id に結ぶ 3 つと作り直し・1 変更 1 画面・6.2 の選べない画面 (design.md 4・6 章)、承認と送り出しはサーバーの ctx、`POST` が 15 分ないと止まる。同梱の `index.html`・`app.js`・`app.css` (`go:embed`、`textContent` だけ)
-- [ ] 4.2 `internal/wire`: `OpenWeb` (TUI と同じ `Publish`・`Respond`・`Merge`・`ReviewSend` の組み立て、`WebCredentials`、`web.lock`)
-- [ ] 4.3 `cmd/yugao`: `web` のサブコマンド (`enabled`・鍵・承認の鍵の確かめ、`OpenLoopback`、`--print-url`)
-- [ ] 4.4 `internal/archtest/publish_test.go`: `Prepare*`・`ReadForSend` を webui にも許す。`WithSigner`・`WithResponding` は wire と app のまま
+- [x] 4.1 `internal/webui` (新しい、`testguard`): サーバー (`127.0.0.1`・`::1`、port 0)、守り (design-web.md 5 章)、`/api/screens`・`refresh`・`approve/begin`・`approve/finish`・`results` (design-web.md 3 章)、画面の id に結ぶ 3 つと作り直し・1 変更 1 画面・6.2 の選べない画面 (design.md 4・6 章)、承認と送り出しはサーバーの ctx、`POST` が 15 分ないと止まる。同梱の `index.html`・`app.js`・`app.css` (`go:embed`、`textContent` だけ)
+- [x] 4.2 `internal/wire`: `OpenWeb` (TUI と同じ `Publish`・`Respond`・`Merge`・`ReviewSend` の組み立て、`WebCredentials`、`web.lock`)
+- [x] 4.3 `cmd/yugao`: `web` のサブコマンド (`enabled`・鍵・承認の鍵の確かめ、`OpenLoopback`、`--print-url`)
+- [x] 4.4 `internal/archtest/publish_test.go`: `Prepare*`・`ReadForSend` を webui にも許す。`WithSigner`・`WithResponding` は wire と app のまま
 - テスト: design-web.md 8 章の `internal/webui`・「承認」・「無効の設定」、`cmd/yugao` の `web` が `wire.OpenWeb` で組むこと
+
+段 4 からの申し送り:
+- 画面の一覧は `app.Publish.WebScreens(ctx, user:web)` (変更ごとに TUI と同じ `Prepare*` を `user:web` で呼び、`readmodel.WebScreenOf` とエージェントに見える範囲で描く。最後の承認の id と「署名が合わずに保留」(`SignatureHeld`) も返す)、begin の作り直しは `WebScreenAgain(ctx, user:web, change, kind)`。どちらも webui だけが呼ぶ。エージェントの番の自分の変更とほかの人の PR は作らず `NotYourTurn` に名前だけ。変更は 50 まで (`app.MaxWebChanges`)。
+- `internal/webui`: `Start(ctx, Options{Publish, Credentials, Log})` が `127.0.0.1:0` と同じ port の `::1` で待つ (`::1` の port がふさがっていれば port を選び直す。IPv6 のない機械は v4 だけ)。`URL()` (トークンつき)・`Origin()`・`Done()`・`Close()`。守りは `guard.go`、画面と 6.2 は `screens.go` (`whyNotWeb`。push のときに動くものは `in_repo` かつ `usual` でないものを TUI の印と同じに数える)、承認は `approve.go` (begin は 1 つだけ持ち、新しい begin で前の challenge を捨てる。finish は成否によらず 1 回、2 分。承認中の begin・finish は 409)。承認と送り出しはサーバーの ctx、結果は 16 セッションまで。送り出しのあとの `SyncPR` (TUI がする取り込み) はしない (`tuiOnly`)。
+- 段 5 の登録のサーバーは同じ守り (`guard.go` の `handler`・`postRefused`・`takeToken`) を使える形にしてある。登録では「トークンの 2 回目・cookie なし・CSRF/Origin 違い・2 つ目の登録」で取り消す (design.md 3.1 の 4) ので、`postRefused` などで断ったときに合図を出す口を足すこと。今の `yugao web` は断るだけで止まらない。
+- `wire.OpenWeb(ctx, dir, opts...)` は `WebServices{Services, Credentials}`。`web.lock` (`store.LockWeb`、`ErrWebRunning`)・`approvalkey.Key.Check` (足した)・`web-credentials.json` を `Load` して 1 つ以上、の順に確かめる。`cmd/yugao/web.go` は `[web_approval] enabled` を見て、断るときは終了コード 2 (`cli.ExitError`)。段 5 で TUI に `WebRegistrar` を渡すとき、`wire.Open` の `Services` に承認の鍵 (`approvalKey`、非公開の欄) があるので、そこから `approvalkey.NewWebCredentials` を作れる。
+- 残り: design.md 1 章の「store の版が合わなくなったとき止まる」は入れていない (止まらずに、各要求が store のエラーを返す)。`--print-url` のときはブラウザを開かない。ページ (`assets/app.js`) は本物のブラウザで動かしていない (テストは Go の HTTP で API だけ)。Safari の `http://localhost` での WebAuthn は段 5 の文書で確かめる。
 
 ## 5. TUI の鍵の登録と文書
 - [ ] 5.1 `internal/app`: ポート `WebRegistrar` (登録のサーバーを立て、受け付けた鍵と割り込みの合図を返す)。`internal/webui` に実装 (登録のページ、`navigator.webdriver`、登録の直後の `get`、design.md 3.1 の 4 の取り消し)、`internal/wire` でつなぎ、`cmd/yugao` が TUI に渡す (`Asker` と同じ)
