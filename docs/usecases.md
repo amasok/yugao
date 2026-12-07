@@ -8,7 +8,7 @@ yugao を使う場面ごとに、「誰が・何をしたいか」→「yugao �
 |---|---|---|
 | [1. エージェントの変更を PR の前に見る](#1-エージェントの変更を-pr-の前に見る) | エージェントに実装を任せている人 | TUI・CLI・MCP |
 | [2. PR に届いたレビューへの対応を任せる](#2-pr-に届いたレビューへの対応を任せる) | PR を出して、チームからレビューを受ける人 | TUI・CLI・MCP |
-| [3. チームメイトの PR をレビューする](#3-チームメイトの-pr-をレビューする) | レビューを頼まれた人 | TUI・MCP |
+| [3. チームメイトの PR をレビューする](#3-チームメイトの-pr-をレビューする) | レビューを頼まれた人 | TUI・CLI・MCP |
 | [4. sandbox の中のエージェントに任せる](#4-sandbox-の中のエージェントに任せる) | エージェントを Docker Sandboxes (sbx) で隔てて動かす人 | TUI (ホスト)・MCP |
 | [5. 迷ったところをエージェントに聞く](#5-迷ったところをエージェントに聞く) | 差分やスレッドの意味を確かめたい人 | TUI・CLI・MCP |
 | [6. いくつものリポジトリをまとめて見る](#6-いくつものリポジトリをまとめて見る) | org のフォルダの下で何本も並行している人 | TUI・CLI・MCP |
@@ -27,7 +27,7 @@ sequenceDiagram
     U->>Y: 差分の行に c でコメント (下書き)
     U->>Y: s で渡す
     A->>Y: wait_for_review → 1 指摘 1 コミットで直す → request_review
-    U->>Y: R で「前回から」だけ読み、x で解決
+    U->>Y: 差分の R で「前回から」だけ読み、スレッドで x で解決
     U->>G: P → 確認の画面で y (push と PR の作成)
 ```
 
@@ -55,7 +55,7 @@ sequenceDiagram
 | 1 | 概要で `g` (起動時と 5 分ごとにも取り込む)。「PR #12 に新しい指摘が 2 件」と出る | |
 | 2 | 「GitHub のスレッド」で渡すものを選ぶ (`n` で 自動 → 渡さない → 渡す) → `s` | |
 | 3 | 画面の上に出る 1 行を `c` で写し、エージェントに貼る | `wait_for_review` (`after_publish: true`)・`yugao review wait --after-publish` で受け取る |
-| 4 | | 1 指摘 1 コミットで直し (push はしない)、返す文を `draft_reply`・`yugao thread draft-reply` で下書き → `request_review` |
+| 4 | | 1 指摘 1 コミットで直し (push はしない)、返す文を `draft_reply`・`yugao thread draft-reply` で下書き → `request_review`・`yugao review request` |
 | 5 | スレッドで `enter` → 対応の画面で返信を読み、`e` で直し、`a` で「送る」に入れる | |
 | 6 | 概要 `S` → 確認の画面で `y` (手元が先なら push → 返信 → 解決 → レビューの依頼の順に送る) | |
 | 7 | 承認と CI がそろったら概要 `M` → 方法を選んで `y` で merge | |
@@ -76,7 +76,7 @@ sequenceDiagram
     G-->>Y: head と base を refs/yugao/pr/<番号>/ に取る (チェックアウトしない)
     opt エージェントにも読ませる
         U->>Y: s で渡す
-        A->>Y: 気づいたことを add_comment (ローカル) → request_review
+        A->>Y: 気づいたことを add_comment (ローカル)・draft_reply (GitHub に送る案) → request_review
     end
     U->>Y: 差分 W で行のコメント、「会話」のスレッドに本文を下書き
     U->>G: 概要 S → v で種類 (コメント・承認・変更を求める) → y
@@ -85,7 +85,7 @@ sequenceDiagram
 | すること | TUI | MCP | CLI |
 |---|---|---|---|
 | 始める | 一覧 `O` (横断の画面の行からも) | `start_review` に `pr` (横断の画面で登録したリポジトリだけ) | (始められない。始めたあとは `pr:<番号>` で指す) |
-| GitHub に送るコメントを下書きする | 差分 `W` (行)・「会話」のスレッドへの返信 (本文) | | `yugao thread draft-reply pr:<番号> --path … --line …` (送るのはあなた) |
+| GitHub に送るコメントを下書きする | 差分 `W` (行)・「会話」のスレッドへの返信 (本文) | `draft_reply` に `path`・`line` (行のコメント)、「会話」のスレッドへの `draft_reply` (本文)。送るのはあなた | `yugao thread draft-reply pr:<番号> --path … --line …` (送るのはあなた) |
 | ローカルで読みあう | `c`・`C` → `s` で渡す | `add_comment`・`request_review` | `yugao thread comment`・`yugao review request` |
 | 送る | 概要 `S` → `v`・`p`・`space` → `y` | (できない) | (できない) |
 

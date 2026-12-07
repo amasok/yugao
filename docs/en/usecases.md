@@ -8,7 +8,7 @@ For each scene where yugao is used, this page gives "who wants to do what" → "
 |---|---|---|
 | [1. Read the agent's change before the PR](#1-read-the-agents-change-before-the-pr) | People who hand implementation to an agent | TUI, CLI, MCP |
 | [2. Leave responding to PR reviews to the agent](#2-leave-responding-to-pr-reviews-to-the-agent) | People who open PRs and get reviews from their team | TUI, CLI, MCP |
-| [3. Review a teammate's PR](#3-review-a-teammates-pr) | People asked for a review | TUI, MCP |
+| [3. Review a teammate's PR](#3-review-a-teammates-pr) | People asked for a review | TUI, CLI, MCP |
 | [4. Leave it to an agent in a sandbox](#4-leave-it-to-an-agent-in-a-sandbox) | People who run the agent isolated in Docker Sandboxes (sbx) | TUI (host), MCP |
 | [5. Ask an agent where you are unsure](#5-ask-an-agent-where-you-are-unsure) | People who want to check what a diff or a thread means | TUI, CLI, MCP |
 | [6. See many repositories at once](#6-see-many-repositories-at-once) | People running several at once under an org's folder | TUI, CLI, MCP |
@@ -27,7 +27,7 @@ sequenceDiagram
     U->>Y: c on lines of the diff (drafts)
     U->>Y: hand over with s
     A->>Y: wait_for_review → one commit per comment → request_review
-    U->>Y: R to read only "since last time", x to resolve
+    U->>Y: R in the diff to read only "since last time", x on a thread to resolve
     U->>G: P → y on the confirmation screen (push and create the PR)
 ```
 
@@ -57,7 +57,7 @@ Threads and comments stay only in `.git/yugao/yugao.db` and never appear on the 
 | 1 | `g` on the overview (also pulled in at start and every 5 minutes). "PR #12 に新しい指摘が 2 件" (2 new comments on PR #12) appears | |
 | 2 | Choose what to hand over under "GitHub のスレッド" (GitHub threads; `n` cycles auto → don't hand over → hand over) → `s` | |
 | 3 | Copy the line shown at the top with `c` and paste it to the agent | Receives with `wait_for_review` (`after_publish: true`) or `yugao review wait --after-publish` |
-| 4 | | One commit per comment (no push), drafts what goes back with `draft_reply` or `yugao thread draft-reply` → `request_review` |
+| 4 | | One commit per comment (no push), drafts what goes back with `draft_reply` or `yugao thread draft-reply` → `request_review` or `yugao review request` |
 | 5 | `enter` on a thread → on the response screen read the reply, edit it with `e`, add it to what is sent with `a` | |
 | 6 | overview `S` → `y` on the confirmation screen (sent in order: push if the local branch is ahead → replies → resolving → review requests) | |
 | 7 | When approval and CI are in place, overview `M` → choose the method, `y` to merge | |
@@ -78,7 +78,7 @@ sequenceDiagram
     G-->>Y: head and base fetched to refs/yugao/pr/<number>/ (not checked out)
     opt Have the agent read it too
         U->>Y: hand over with s
-        A->>Y: notes with add_comment (local) → request_review
+        A->>Y: notes with add_comment (local), draft_reply (proposals for GitHub) → request_review
     end
     U->>Y: W in the diff for line comments, a draft body in the "会話" (conversation) thread
     U->>G: overview S → v for the kind (comment, approve, request changes) → y
@@ -87,7 +87,7 @@ sequenceDiagram
 | Step | TUI | MCP | CLI |
 |---|---|---|---|
 | Start | list `O` (also from a row of the cross-repository screen) | `start_review` with `pr` (only for repositories registered on the cross-repository screen) | (cannot start; afterwards, point at it with `pr:<number>`) |
-| Draft comments to send to GitHub | diff `W` (lines), a reply in the "会話" thread (the body) | | `yugao thread draft-reply pr:<number> --path … --line …` (you send it) |
+| Draft comments to send to GitHub | diff `W` (lines), a reply in the "会話" thread (the body) | `draft_reply` with `path` and `line` (line comments), `draft_reply` on the "会話" thread (the body); you send them | `yugao thread draft-reply pr:<number> --path … --line …` (you send it) |
 | Discuss it locally | `c`, `C` → hand over with `s` | `add_comment`, `request_review` | `yugao thread comment`, `yugao review request` |
 | Send | overview `S` → `v`, `p`, `space` → `y` | (cannot) | (cannot) |
 

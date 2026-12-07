@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -59,6 +60,34 @@ func TestRunMakesTheReviews(t *testing.T) {
 	}
 	if ov.LastRoundMessage == "" {
 		t.Error("feat/due-date has no summary of the agent")
+	}
+}
+
+// git's own variables of the environment (a hook's or a worktree's GIT_DIR) do not make
+// demodata write another repository.
+func TestRunLeavesTheRepositoryOfGitDirAlone(t *testing.T) {
+	other := filepath.Join(t.TempDir(), "other")
+	if out, err := exec.Command("git", "init", "-q", other).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	t.Setenv("GIT_WORK_TREE", other)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(other, ".git", "index"))
+	if err := run(context.Background(), filepath.Join(t.TempDir(), "work")); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := os.ReadDir(filepath.Join(other, ".git", "refs", "heads"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(refs) != 0 {
+		t.Errorf("branches were made in the repository of GIT_DIR: %v", refs)
+	}
+	if _, err := os.Stat(filepath.Join(other, ".git", "index")); err == nil {
+		t.Error("the index of the repository of GIT_DIR was written")
+	}
+	if entries, _ := os.ReadDir(other); len(entries) != 1 {
+		t.Errorf("files were written in the work tree of GIT_DIR: %v", entries)
 	}
 }
 

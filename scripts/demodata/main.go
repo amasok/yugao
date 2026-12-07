@@ -3,12 +3,9 @@
 // the repository has no remote, and the reviews are written through the use cases, as the
 // TUI (user:tui) and an agent through the CLI (agent:cli) write them.
 //
-//	tmp=$(mktemp -d)
-//	XDG_CONFIG_HOME=$tmp/config HOME=$tmp/home go run ./scripts/demodata -dir "$tmp/work"
-//	cd "$tmp/work/tasknote" && XDG_CONFIG_HOME=$tmp/config HOME=$tmp/home go run ./cmd/yugao
-//
-// Use scripts/demodata/env.sh (through screenshot.sh or try.sh), which does that in a
-// temporary directory. The folder given must not exist, and both it and $XDG_CONFIG_HOME
+// Use it through scripts/demodata/env.sh (sourced by screenshot.sh and try.sh), which
+// builds yugao and this command, points HOME and XDG_* at a temporary directory and runs
+// it there. The folder given must not exist, and both it and $XDG_CONFIG_HOME
 // must be in the temporary directory ($TMPDIR), so that no real repository or setting is
 // touched. The commits are by a made-up author, with git's global settings not read.
 package main
@@ -107,7 +104,7 @@ type gitRepo string
 func (g gitRepo) run(args ...string) error {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = string(g)
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(gitless(os.Environ()),
 		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_NAME=Demo Agent", "GIT_AUTHOR_EMAIL=agent@example.com",
 		"GIT_COMMITTER_NAME=Demo Agent", "GIT_COMMITTER_EMAIL=agent@example.com")
@@ -115,6 +112,18 @@ func (g gitRepo) run(args ...string) error {
 		return fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, out)
 	}
 	return nil
+}
+
+// gitless is env without git's own variables (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE…):
+// set by a hook or a worktree, they would make git write that repository, not the made-up one.
+func gitless(env []string) []string {
+	var out []string
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, "GIT_") {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // commit writes files (path → content) and commits them with msg on the current branch.
