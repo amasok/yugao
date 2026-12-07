@@ -28,6 +28,10 @@ type approvalLocal struct {
 	settings []string
 	// sendMode is how the screens to respond and to review send at first ([review] send).
 	sendMode string
+	// plan is the head read again and not written (approval show, design.md 3.1): the
+	// screen reads the change and its fix links as the plan would leave them. nil when
+	// the plan was written first (the TUI).
+	plan *headPlan
 }
 
 // local is p's local stage.
@@ -51,9 +55,11 @@ type publishLocal struct {
 
 // localPublish is the local stage of the screen to publish change c (Prepare): the checks
 // the store and git tell, what the push would send, the task's link, the commits, the
-// unresolved threads and the reviewers offered.
+// unresolved threads and the reviewers offered. hp is the head read again and not written
+// (nil when it was written).
 func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c review.Change, m review.RepoMeta, s opsState,
-	again bool) (publishLocal, error) {
+	again bool, hp *headPlan) (publishLocal, error) {
+	p.plan, c = hp, hp.on(c)
 	l := publishLocal{c: c, m: m, s: s}
 	if err := canApprove(c, s, again); err != nil {
 		return l, err
@@ -169,9 +175,12 @@ type respondLocal struct {
 
 // localRespond is the local stage of the screen to respond for change c (PrepareRespond),
 // from the pull request as read (read) and its head branch where gh says: the push and
-// its commits, the replies and the resolves, the reviewers offered.
+// its commits, the replies and the resolves, the reviewers offered. hp is the head read
+// again and not written (nil when it was written): the replies link the fix commits it
+// would link.
 func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m review.RepoMeta, s opsState, again bool,
-	read review.PRRead, gh remoteHead) (respondLocal, error) {
+	read review.PRRead, gh remoteHead, hp *headPlan) (respondLocal, error) {
+	p.plan, c = hp, hp.on(c)
 	var l respondLocal
 	if err := canRespond(c, s, again); err != nil {
 		return l, err

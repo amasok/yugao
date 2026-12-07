@@ -157,9 +157,9 @@ func TestToolList(t *testing.T) {
 		t.Fatalf("tools = %v", names)
 	}
 	init := f.cs.InitializeResult()
-	if len(names) != 14 || !strings.Contains(strings.Join(names, ","), "draft_reply") || !strings.Contains(strings.Join(names, ","), "get_status") ||
-		!strings.Contains(strings.Join(names, ","), "propose_reviewers") {
-		t.Errorf("tools = %v, want the fourteen with draft_reply, get_status and propose_reviewers", names)
+	if len(names) != 15 || !strings.Contains(strings.Join(names, ","), "draft_reply") || !strings.Contains(strings.Join(names, ","), "get_status") ||
+		!strings.Contains(strings.Join(names, ","), "propose_reviewers") || !strings.Contains(strings.Join(names, ","), "get_approval") {
+		t.Errorf("tools = %v, want the fifteen with draft_reply, get_status, propose_reviewers and get_approval", names)
 	}
 	if !strings.Contains(init.Instructions, "author_kind") || !strings.Contains(init.Instructions, "wait_for_review") ||
 		!strings.Contains(init.Instructions, "draft_reply") {

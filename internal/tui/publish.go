@@ -323,13 +323,8 @@ func (m *Model) publishLines(w int) []string {
 		// Drawn as GitHub will show it, or raw with m: what is approved is the raw text.
 		out = append(out, m.mdLines(body, "   ", w, m.rawMD(scrPublish))...)
 	}
-	var notes []string
-	if pv.Unresolved > 0 {
-		notes = append(notes, "未解決のスレッドが "+itoa(pv.Unresolved)+" 件あります (ローカルにだけ残り、PR には載りません)")
-	}
-	if pv.Unreviewed > 0 {
-		notes = append(notes, "レビューしていないコミットが "+itoa(pv.Unreviewed)+" 件あります")
-	}
+	// The same words approval show prints (readmodel.ApprovalOf).
+	notes := readmodel.PublishNotes(pv.Unresolved, pv.Unreviewed)
 	if len(notes) > 0 {
 		out = append(out, rule("注意", w))
 		for _, n := range notes {
@@ -730,7 +725,12 @@ func (m *Model) overviewOutbox(w int) []string {
 	case m.merging():
 		title, again = "merge", "M"
 	}
-	out := []string{rule(title, w), cut(" "+strings.Join(parts, " → "), w)}
+	progress := " " + strings.Join(parts, " → ")
+	if fp := ov.OutboxFingerprint; len(fp) >= 12 {
+		// The same digits approval show prints (design-output.md 3 章).
+		progress += "  指紋 " + fp[:12]
+	}
+	out := []string{rule(title, w), cut(progress, w)}
 	for _, n := range notes {
 		out = append(out, wrap(n, "   ", w)...)
 	}

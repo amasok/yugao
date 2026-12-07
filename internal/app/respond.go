@@ -116,6 +116,8 @@ func (p approvalLocal) fixesOf(ctx context.Context, tx ReadTx, threadID, head st
 	if err != nil {
 		return nil, err
 	}
+	// Not written yet, the links the head read would make (approval show: design.md 3.1).
+	links = p.plan.linksOf(threadID, links)
 	var out []string
 	for _, l := range links {
 		if l.Lost || !oidRE.MatchString(l.OID) || len(out) >= outbox.MaxFixLinks {
@@ -218,7 +220,7 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if err != nil {
 		return out, err
 	}
-	l, err := p.local().localRespond(ctx, c, m, s, again, read, p.remote.RemoteBranch)
+	l, err := p.local().localRespond(ctx, c, m, s, again, read, p.remote.RemoteBranch, nil)
 	if err != nil {
 		return out, err
 	}

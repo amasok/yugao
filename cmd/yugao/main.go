@@ -120,6 +120,16 @@ func openStatus(ctx context.Context) (*app.Status, error) {
 	return wire.OpenStatus(ctx, dir)
 }
 
+// openApproval is the approval reader of the current directory's repository: nothing is
+// opened to write, made or migrated (openspec/changes/approval-show design.md 2 章).
+func openApproval(ctx context.Context) (*app.ApprovalShow, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	return wire.OpenApproval(ctx, dir)
+}
+
 // newRoot is the root command, writing to out and errOut.
 func newRoot(out, errOut io.Writer) *cobra.Command {
 	root := &cobra.Command{
@@ -152,6 +162,7 @@ out of time.`,
 	root.SetErr(termsafe.Writer(errOut))
 	root.AddCommand(cli.Commands(openServices)...)
 	root.AddCommand(cli.StatusCommand(openStatus))
+	root.AddCommand(cli.ApprovalCommand(openApproval))
 	root.Args, root.RunE = cobra.NoArgs, runTUI // `yugao` alone opens the TUI
 	root.AddCommand(tuiCommand())
 	root.AddCommand(mcpCommand())
