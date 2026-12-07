@@ -137,6 +137,36 @@ func TestAttackSymlinkToOtherStore(t *testing.T) {
 	}
 }
 
+// yugao.db, -wal or -shm with another name elsewhere (a hard link, #63) is refused, and
+// the file is left as it was.
+func TestAttackHardLinkedStoreFiles(t *testing.T) {
+	for _, name := range []string{FileName, FileName + "-wal", FileName + "-shm"} {
+		t.Run(name, func(t *testing.T) {
+			c := common(t)
+			if err := openWithin(t, c); err != nil {
+				t.Fatal(err)
+			}
+			p := filepath.Join(c, DirName, name)
+			if name != FileName {
+				// Closing the store removed them: an empty one is what SQLite leaves too.
+				if err := os.WriteFile(p, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Link(p, filepath.Join(t.TempDir(), "elsewhere")); err != nil {
+				t.Fatal(err)
+			}
+			before, _ := os.ReadFile(p)
+			if err := openWithin(t, c); err == nil {
+				t.Error("opened with a hard link")
+			}
+			if after, _ := os.ReadFile(p); string(after) != string(before) {
+				t.Error("the linked file changed")
+			}
+		})
+	}
+}
+
 // Who may write the common directory: only the owner may.
 func TestAttackCommonDirModes(t *testing.T) {
 	for mode, ok := range map[os.FileMode]bool{

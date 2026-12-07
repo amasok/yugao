@@ -157,9 +157,6 @@ func checkExisting(common string) (*place, error) {
 	if checkPerms && p.fi.Mode().Perm()&0o077 != 0 {
 		return nil, &PlaceError{rel, "グループかほかの人に開いています (直しません)"}
 	}
-	if !singleLink(p.fi) {
-		return nil, &PlaceError{rel, "ハードリンクです"}
-	}
 	size := p.fi.Size()
 	for _, suffix := range []string{"-wal", "-shm"} {
 		si, err := os.Lstat(p.path + suffix)
@@ -171,9 +168,6 @@ func checkExisting(common string) (*place, error) {
 		}
 		if err := placeErr(rel+suffix, checkFile(p.path+suffix, si)); err != nil {
 			return nil, err
-		}
-		if !singleLink(si) {
-			return nil, &PlaceError{rel + suffix, "ハードリンクです"}
 		}
 		if suffix == "-wal" {
 			size += si.Size()
@@ -232,6 +226,8 @@ func placeErr(rel string, err error) error {
 		why = "ディレクトリではありません"
 	case strings.Contains(msg, "普通のファイルではない"):
 		why = "普通のファイルではありません"
+	case strings.Contains(msg, "ハードリンク"):
+		why = "ハードリンクです"
 	case strings.Contains(msg, "持ち主"):
 		why = "今の利用者のものではありません"
 	case strings.Contains(msg, "権限が広すぎます"):
@@ -297,6 +293,19 @@ func mainFile(ctx context.Context, c sqliteConn) (string, error) {
 // checked (fi, as Lstat saw it before opening), and ErrSwapped otherwise: a file that is
 // not there, a link (SQLite resolves links in the name it keeps, so it never names one)
 // or another file.
+//
+// It compares by name, not by the descriptor SQLite opened (#63): modernc.org/sqlite does
+// not hand out the descriptor (its file controls are only PERSIST_WAL and DATA_VERSION,
+// and the unix VFS keeps the fd inside the transpiled C), and reopening the name
+// ourselves would only check the name again. Looking for the fd among the process's own
+// (/dev/fd, /proc/self/fd) cannot tell SQLite's from the others reliably either: other
+// goroutines open files meanwhile, and the unix VFS reuses the descriptor of an inode it
+// still holds locks on. What is left is a file renamed or hard-linked onto yugao.db for
+// the moment SQLite opens it and put back before this Lstat. That needs writing yugao/,
+// which checkDir allows to the user alone (0700, theirs, not a link): the user, or a
+// sandbox of theirs that may write this .git (the cross-repo view, OpenExisting), which
+// can already write the store itself; and the window is the one between SQLite's open
+// and this check on the same connection.
 func sameOpened(name string, fi fs.FileInfo) error {
 	if name == "" || !filepath.IsAbs(name) {
 		return ErrSwapped // a temporary or in-memory database

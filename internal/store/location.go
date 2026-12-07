@@ -27,7 +27,7 @@ func Path(common string) string { return filepath.Join(common, DirName, FileName
 //   - yugao/: a directory (not a symbolic link) of the current user's that only they may
 //     read, write or enter (made 0700 when missing);
 //   - yugao.db and its -wal and -shm (when there): regular files of the current user's
-//     (yugao.db is made 0600 when missing).
+//     with one name only (no hard link; yugao.db is made 0600 when missing).
 //
 // After opening, it checks again that yugao/ and yugao.db are the same files it checked,
 // and every connection checks that the file SQLite says it opened (PRAGMA database_list)
@@ -145,6 +145,11 @@ func checkFile(path string, fi fs.FileInfo) error {
 	}
 	if !ownedByMe(fi) {
 		return fmt.Errorf("%s の持ち主が今の利用者ではないので開きません", path)
+	}
+	// A hard link to it elsewhere (#63) would let what yugao writes be read, or what is
+	// written there be read as the store, through another name the checks above never see.
+	if !singleLink(fi) {
+		return fmt.Errorf("%s がハードリンクなので開きません", path)
 	}
 	return nil
 }
