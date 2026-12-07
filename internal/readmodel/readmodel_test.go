@@ -90,6 +90,12 @@ func TestViewersOwnCommentIsMine(t *testing.T) {
 	if len(got.Comments) != 2 || got.Comments[0].GitHub.Mine || !got.Comments[1].GitHub.Mine || got.Comments[1].GitHub.Insider {
 		t.Fatalf("comments = %+v / %+v", got.Comments[0].GitHub, got.Comments[1].GitHub)
 	}
+	// A bot of the viewer's name is not the viewer.
+	bot := append([]review.Comment(nil), cms...)
+	bot[1].GH.AuthorType = "Bot"
+	if got := FromThread(th, bot, actor.UserTUI, review.GHSide{Viewer: "me"}); got.Comments[1].GitHub.Mine {
+		t.Errorf("a bot is mine")
+	}
 	// No viewer known: nobody's.
 	if got := FromThread(th, cms, actor.UserTUI, review.GHSide{}); got.Comments[1].GitHub.Mine {
 		t.Errorf("mine without a viewer")

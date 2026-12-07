@@ -318,7 +318,7 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 	for _, c := range comments {
 		if c.VisibleTo(viewer) {
 			cm := FromComment(c)
-			if cm.GitHub != nil && side.Viewer != "" && strings.EqualFold(review.LoginOf(c.Author), side.Viewer) {
+			if cm.GitHub != nil && !c.GH.IsBot() && side.Viewer != "" && strings.EqualFold(review.LoginOf(c.Author), side.Viewer) {
 				cm.GitHub.Mine = true
 			}
 			out.Comments = append(out.Comments, cm)

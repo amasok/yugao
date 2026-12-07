@@ -39,8 +39,14 @@ func TestCrossRegisteringReadsOthersAgain(t *testing.T) {
 	if !c.othAgain {
 		t.Fatal("not marked to read again")
 	}
-	c.Update(othersMsg{gen: c.gen, others: empty})
+	read := readmodel.Others{PRs: []readmodel.OtherPR{{Repo: "web", Number: 7}}}
+	c.Update(othersMsg{gen: c.gen, others: read})
 	if !c.othBusy || c.othAgain {
 		t.Fatalf("after the running reading: busy %v, again %v", c.othBusy, c.othAgain)
+	}
+	// What the running reading read shows meanwhile (it may have read the new registration,
+	// and the next reading is then refused).
+	if c.others == nil || len(c.others.PRs) != 1 {
+		t.Fatalf("others = %+v", c.others)
 	}
 }

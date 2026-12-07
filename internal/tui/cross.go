@@ -407,8 +407,15 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case othersMsg:
 		c.othBusy = false
 		if c.othAgain && msg.gen == c.gen && c.inner == nil {
-			// The registration changed while this reading ran: read once more.
+			// The registration changed while this reading ran: what it read shows (it may have
+			// read the new registration already, and then the next is refused), and read once
+			// more.
 			c.othAgain = false
+			if msg.err == nil {
+				o := msg.others
+				c.others, c.othErr = &o, ""
+				c.clamp()
+			}
 			return c, tea.Batch(c.readOthers(false), c.next())
 		}
 		if msg.gen != c.gen || c.inner != nil {
