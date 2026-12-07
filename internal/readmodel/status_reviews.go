@@ -1,0 +1,148 @@
+package readmodel
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The pull requests asked of the viewer and the other people's open ones, read only, of
+// `yugao status --reviews` and get_status {reviews: true} (openspec/changes/status-reviews
+// design.md 4・7 章). The keys and the sets of their values are a promise as the status's
+// are, for as long as StatusSchemaVersion stays.
+
+// The states of a status's reviews.
+const (
+	ReviewsOK          = "ok"          // read
+	ReviewsWait        = "wait"        // not read: the gap, GitHub's pause or points (RetryAfterSec)
+	ReviewsUnavailable = "unavailable" // not read: nothing to read, no token, no gap's file
+	ReviewsFailed      = "failed"      // read, and it failed (a time out, the network, GitHub)
+)
+
+// The bounds of a status's reviews (design.md 7 章).
+const (
+	MaxReviewPRs      = 200
+	MaxReviewsJSON    = 192 << 10
+	MaxReviewTeams    = 10
+	MaxReviewAnswered = 10000
+)
+
+// StatusReviews are the other people's open pull requests of the repositories read,
+// those asked of the viewer first. Titles and logins are other people's text (External).
+type StatusReviews struct {
+	State         string       `json:"state"`
+	Reason        string       `json:"reason"`
+	RetryAfterSec int          `json:"retry_after_sec"`
+	ReadAt        time.Time    `json:"read_at,omitzero"`
+	External      bool         `json:"external"`
+	Counts        ReviewCounts `json:"counts"`
+	PRs           []ReviewPR   `json:"prs"`
+	More          int          `json:"more"`
+	DirectNote    string       `json:"direct_note"`
+	TeamNote      string       `json:"team_note"`
+	DirectMore    int          `json:"direct_more"`
+	TeamMore      int          `json:"team_more"`
+	Notes         []RepoNote   `json:"notes"`
+}
+
+// ReviewCounts are the rows of PRs by their ask.
+type ReviewCounts struct {
+	Direct int `json:"direct"`
+	Team   int `json:"team"`
+	None   int `json:"none"`
+}
+
+// ReviewPR is another person's open pull request, with the change of the viewer's that
+// reviews it in the repository's store, when there is one (the TUI's ▸ レビュー中).
+type ReviewPR struct {
+	OtherPR
+	ReviewingChange string `json:"reviewing_change,omitempty"`
+	// Answered are the viewer's threads of that change someone answered (返事あり n).
+	Answered int `json:"answered,omitempty"`
+}
+
+// ReviewsNotRead are reviews in state (not ok), saying why, to be tried again after
+// retryAfter (wait only: at least a second).
+func ReviewsNotRead(state, reason string, retryAfter time.Duration) StatusReviews {
+	r := StatusReviews{State: state, Reason: reason, External: true, PRs: []ReviewPR{}, Notes: []RepoNote{}}
+	if state == ReviewsWait {
+		r.RetryAfterSec = max(int((retryAfter+time.Second-1)/time.Second), 1)
+	}
+	return r
+}
+
+// ReviewsOf is others read, each row given the change reviewing it of repos (the status's
+// repositories, by their names): at most MaxReviewPRs rows and MaxReviewsJSON bytes, in
+// others' order (asked of the viewer, of a team, of neither), the rest counted in More.
+func ReviewsOf(others Others, repos []CrossRepo) StatusReviews {
+	out := ReviewsNotRead(ReviewsOK, "", 0)
+	out.ReadAt = others.ReadAt.UTC()
+	out.DirectNote, out.TeamNote = others.DirectNote, others.TeamNote
+	out.DirectMore, out.TeamMore = max(others.DirectMore, 0), max(others.TeamMore, 0)
+	for _, n := range others.Notes {
+		out.Notes = append(out.Notes, RepoNote{Repo: clipRunes(termsafe.Visible(n.Repo), 256), Text: clipRunes(termsafe.Visible(n.Text), 256)})
+	}
+	byName := map[string]*CrossRepo{}
+	for i := range repos {
+		if _, ok := byName[repos[i].Name]; !ok {
+			byName[repos[i].Name] = &repos[i]
+		}
+	}
+	size := reviewsSize(out)
+	for i, p := range others.PRs {
+		row := reviewPROf(p, byName[p.Repo])
+		b, _ := json.Marshal(row)
+		if len(out.PRs) >= MaxReviewPRs || size+len(b)+1 > MaxReviewsJSON {
+			out.More = len(others.PRs) - i
+			break
+		}
+		size += len(b) + 1
+		out.PRs = append(out.PRs, row)
+		switch row.Ask {
+		case "direct":
+			out.Counts.Direct++
+		case "team":
+			out.Counts.Team++
+		default:
+			out.Counts.None++
+		}
+	}
+	return out
+}
+
+// reviewPROf is p made safe again (it may not have come through OtherPROf), with the
+// change of repo reviewing it.
+func reviewPROf(p OtherPR, repo *CrossRepo) ReviewPR {
+	p.Repo = clipRunes(termsafe.Visible(p.Repo), 256)
+	p.Title = clipRunes(termsafe.Visible(p.Title), 256)
+	p.Author = clipRunes(termsafe.Visible(p.Author), 64)
+	switch p.Ask {
+	case "direct", "team", "none":
+	default:
+		p.Ask = "none"
+	}
+	p.UpdatedAt = p.UpdatedAt.UTC()
+	var teams []string
+	for _, t := range p.Teams {
+		if len(teams) == MaxReviewTeams {
+			break
+		}
+		teams = append(teams, clipRunes(termsafe.Visible(t), 256))
+	}
+	p.Teams = teams
+	row := ReviewPR{OtherPR: p}
+	if repo != nil {
+		if id, ok := repo.Theirs[p.Number]; ok && id != "" {
+			row.ReviewingChange = clipRunes(termsafe.Visible(id), 64)
+			row.Answered = min(max(repo.TheirsAwaiting[p.Number], 0), MaxReviewAnswered)
+		}
+	}
+	return row
+}
+
+// reviewsSize is the JSON size of r without its rows.
+func reviewsSize(r StatusReviews) int {
+	b, _ := json.Marshal(r)
+	return len(b)
+}

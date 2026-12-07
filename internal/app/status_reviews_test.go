@@ -1,0 +1,350 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The status's reviews (openspec/changes/status-reviews design.md 2・3・4 章) on fake
+// ports: when GitHub is asked, what the gap's file keeps, and the states.
+
+// memGate is the gap's file in memory, shared by "processes" (GatedOthers made anew).
+type memGate struct {
+	mu     sync.Mutex
+	rec    OthersRecord
+	err    error
+	writes int
+}
+
+func (g *memGate) Update(_ context.Context, fn func(r *OthersRecord) bool) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.err != nil {
+		return g.err
+	}
+	rec := g.rec
+	rec.Reads = map[string]time.Time{}
+	for k, v := range g.rec.Reads {
+		rec.Reads[k] = v
+	}
+	if fn(&rec) {
+		g.rec = rec
+		g.writes++
+	}
+	return nil
+}
+
+// prOthers gives prs, counting the readings and the repositories asked.
+type prOthers struct {
+	mu    sync.Mutex
+	calls int
+	repos [][]string
+	prs   []review.OtherPR
+	rate  review.GitHubRate
+	err   error
+}
+
+func (o *prOthers) Read(_ context.Context, repos []string) (review.OthersRead, review.GitHubRate, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.calls++
+	o.repos = append(o.repos, repos)
+	return review.OthersRead{PRs: o.prs}, o.rate, o.err
+}
+
+func reviewsFixture(repos ...RegisteredRepo) (*fakeFolders, *prOthers, *memGate, *moveClock) {
+	return &fakeFolders{reg: Registration{Repos: repos}}, &prOthers{}, &memGate{},
+		&moveClock{now: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
+}
+
+func TestGatedOthersGapAcrossProcesses(t *testing.T) {
+	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
+	others.prs = []review.OtherPR{{Repo: "acme/api", Number: 52, Title: "Add", Author: "alice", Ask: review.AskDirect}}
+	read := func() (readmodel.Others, error) {
+		return NewGatedOthers(folders, others, gate, clock).Read(context.Background())
+	}
+	o, err := read()
+	if err != nil || len(o.PRs) != 1 || o.PRs[0].Repo != "api" {
+		t.Fatalf("first: %+v %v", o, err)
+	}
+	clock.add(30 * time.Second)
+	_, err = read()
+	var w *WaitError
+	if !errors.As(err, &w) || w.RetryAfter != 30*time.Second {
+		t.Fatalf("second within the minute: %v", err)
+	}
+	if others.calls != 1 {
+		t.Fatalf("GitHub asked %d times, want 1", others.calls)
+	}
+	// Another scope (another registration) is read at once.
+	folders.reg.Repos = append(folders.reg.Repos, RegisteredRepo{Name: "web", GitHub: "acme/web"})
+	if _, err := read(); err != nil || others.calls != 2 {
+		t.Fatalf("another scope: %v, calls %d", err, others.calls)
+	}
+	folders.reg.Repos = folders.reg.Repos[:1]
+	clock.add(31 * time.Second)
+	if _, err := read(); err != nil || others.calls != 3 {
+		t.Fatalf("after 61 s: %v, calls %d", err, others.calls)
+	}
+	// The file keeps hashes, not names.
+	for k := range gate.rec.Reads {
+		if strings.Contains(k, "acme") || len(k) != 64 {
+			t.Errorf("a scope's key %q", k)
+		}
+	}
+}
+
+func TestGatedOthersNoRepoAsksNothing(t *testing.T) {
+	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api"})
+	_, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background())
+	if !errors.Is(err, ErrNoReviewRepo) || others.calls != 0 || gate.writes != 0 {
+		t.Fatalf("err %v, calls %d, writes %d", err, others.calls, gate.writes)
+	}
+	folders.reg = Registration{Refused: "使えません"}
+	_, err = NewGatedOthers(folders, others, gate, clock).Read(context.Background())
+	if r := reviewsNotRead(err); r.State != readmodel.ReviewsUnavailable || others.calls != 0 {
+		t.Fatalf("refused: %+v", r)
+	}
+}
+
+func TestGatedOthersGateErrorIsUnavailable(t *testing.T) {
+	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
+	gate.err = errors.New("ほかのプロセスが使っています")
+	_, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background())
+	r := reviewsNotRead(err)
+	if r.State != readmodel.ReviewsUnavailable || !strings.Contains(r.Reason, "ほかのプロセス") || others.calls != 0 {
+		t.Fatalf("%+v, calls %d", r, others.calls)
+	}
+}
+
+func TestGatedOthersRateLimit(t *testing.T) {
+	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
+	read := func() error {
+		_, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background())
+		return err
+	}
+	others.err = &review.RateLimitedError{}
+	var w *WaitError
+	if err := read(); !errors.As(err, &w) {
+		t.Fatalf("limited: %v", err)
+	}
+	if !gate.rec.Until.Equal(clock.Now().Add(minBackoff)) || gate.rec.Backoff != minBackoff {
+		t.Fatalf("pause %v %v", gate.rec.Until, gate.rec.Backoff)
+	}
+	// Another process waits it out without asking.
+	clock.add(30 * time.Second)
+	if err := read(); !errors.As(err, &w) || others.calls != 1 {
+		t.Fatalf("during the pause: %v, calls %d", err, others.calls)
+	}
+	// A limit again soon after doubles the pause (another scope: the gap does not hold).
+	clock.add(40 * time.Second)
+	folders.reg.Repos = append(folders.reg.Repos, RegisteredRepo{Name: "web", GitHub: "acme/web"})
+	if err := read(); !errors.As(err, &w) || others.calls != 2 {
+		t.Fatalf("again: %v, calls %d", err, others.calls)
+	}
+	if gate.rec.Backoff != 2*minBackoff {
+		t.Fatalf("backoff %v, want 2m", gate.rec.Backoff)
+	}
+}
+
+func TestGatedOthersBoundsAPauseAhead(t *testing.T) {
+	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
+	gate.rec.Until = clock.Now().Add(10 * time.Hour)
+	gate.rec.Rate = review.GitHubRate{Limit: 5000, Remaining: 10, ResetAt: clock.Now().Add(10 * time.Hour), Known: true}
+	_, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background())
+	var w *WaitError
+	if !errors.As(err, &w) || w.RetryAfter != maxBackoff {
+		t.Fatalf("until ahead: %v", err)
+	}
+	clock.add(maxBackoff)
+	_, err = NewGatedOthers(folders, others, gate, clock).Read(context.Background())
+	// The reset was cut to an hour after it was first seen.
+	if !errors.As(err, &w) || w.RetryAfter != 45*time.Minute || !strings.Contains(w.Why, "残り") {
+		t.Fatalf("low points: %v", err)
+	}
+	clock.add(45 * time.Minute)
+	if _, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background()); err != nil || others.calls != 1 {
+		t.Fatalf("after the bounds: %v, calls %d", err, others.calls)
+	}
+}
+
+func TestGatedOthersClockBackDoesNotWait(t *testing.T) {
+	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
+	if _, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	clock.add(-time.Hour)
+	if _, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background()); err != nil || others.calls != 2 {
+		t.Fatalf("a clock set back: %v, calls %d", err, others.calls)
+	}
+}
+
+// fakeRegistry is the owner/name the user registered.
+type fakeRegistry string
+
+func (f fakeRegistry) RegisteredRepo(context.Context) (string, error) { return string(f), nil }
+
+// countAgents counts the agents' readings, refusing past n.
+type countAgents struct{ n, taken int }
+
+func (c *countAgents) Take() error {
+	if c.taken >= c.n {
+		return &AgentLimitError{Message: "取り込みの上限です。60 分後に", RetryAfter: time.Hour}
+	}
+	c.taken++
+	return nil
+}
+
+func agentFixture(reg string, limit int) (*Sync, *prOthers, *memGate, *moveClock, *countAgents) {
+	_, others, gate, clock := reviewsFixture()
+	agents := &countAgents{n: limit}
+	s := &Sync{deps: deps{clock: clock}, last: map[string]time.Time{}, agents: agents}
+	if reg != "" {
+		s.WithRegisteredRepo(fakeRegistry(reg))
+	}
+	s.WithAgentOthers(others, gate)
+	return s, others, gate, clock, agents
+}
+
+func TestAgentOthersCountsOnlyReadings(t *testing.T) {
+	s, others, gate, clock, agents := agentFixture("acme/api", 1)
+	if _, err := s.AgentOthers(context.Background(), "api"); err != nil || agents.taken != 1 || others.calls != 1 {
+		t.Fatalf("first: %v, taken %d, calls %d", err, agents.taken, others.calls)
+	}
+	// Within the gap: a wait, not counted.
+	clock.add(10 * time.Second)
+	_, err := s.AgentOthers(context.Background(), "api")
+	var w *WaitError
+	if !errors.As(err, &w) || agents.taken != 1 {
+		t.Fatalf("within the gap: %v, taken %d", err, agents.taken)
+	}
+	// Past the agents' limit: a wait, and the gap's time is not written.
+	clock.add(time.Minute)
+	before := gate.rec
+	_, err = s.AgentOthers(context.Background(), "api")
+	var lim *AgentLimitError
+	if !errors.As(err, &lim) || others.calls != 1 {
+		t.Fatalf("over the limit: %v, calls %d", err, others.calls)
+	}
+	for k, v := range before.Reads {
+		if !gate.rec.Reads[k].Equal(v) {
+			t.Fatalf("the gap's time changed on a refusal")
+		}
+	}
+	if r := reviewsNotRead(err); r.State != readmodel.ReviewsWait || r.RetryAfterSec != 3600 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestAgentOthersUnregisteredAsksNothing(t *testing.T) {
+	s, others, gate, _, agents := agentFixture("", 30)
+	_, err := s.AgentOthers(context.Background(), "api")
+	if !errors.Is(err, ErrNoReviewRepo) || others.calls != 0 || agents.taken != 0 || gate.writes != 0 {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestAgentOthersReadsTheRegisteredOnly(t *testing.T) {
+	s, others, _, _, _ := agentFixture("acme/api", 30)
+	if _, err := s.AgentOthers(context.Background(), "api"); err != nil {
+		t.Fatal(err)
+	}
+	if len(others.repos) != 1 || len(others.repos[0]) != 1 || others.repos[0][0] != "acme/api" {
+		t.Fatalf("asked %v", others.repos)
+	}
+}
+
+func TestReviewsNotReadStates(t *testing.T) {
+	for _, c := range []struct {
+		err   error
+		state string
+		has   string
+	}{
+		{&WaitError{RetryAfter: 1500 * time.Millisecond, Why: "読んだばかりです"}, readmodel.ReviewsWait, "読んだばかり"},
+		{ErrNoReviewRepo, readmodel.ReviewsUnavailable, "owner/name"},
+		{outbox.ErrNotLoggedIn, readmodel.ReviewsUnavailable, "gh auth login"},
+		{outbox.ErrNoGH, readmodel.ReviewsUnavailable, "gh auth login"},
+		{&unavailableError{why: "x"}, readmodel.ReviewsUnavailable, "x"},
+		{context.DeadlineExceeded, readmodel.ReviewsFailed, "時間切れ"},
+		{errors.New("GitHub につながりません\x1b[31m"), readmodel.ReviewsFailed, "つながりません"},
+	} {
+		r := reviewsNotRead(c.err)
+		if r.State != c.state || !strings.Contains(r.Reason, c.has) || strings.ContainsRune(r.Reason, 0x1b) {
+			t.Errorf("%v: %+v", c.err, r)
+		}
+		if (r.State == readmodel.ReviewsWait) != (r.RetryAfterSec > 0) || len(r.PRs) != 0 || !r.External {
+			t.Errorf("%v: %+v", c.err, r)
+		}
+	}
+	if r := reviewsNotRead(&WaitError{RetryAfter: 1500 * time.Millisecond}); r.RetryAfterSec != 2 {
+		t.Errorf("retry_after_sec %d", r.RetryAfterSec)
+	}
+}
+
+// stubReviews gives o or err, after wait.
+type stubReviews struct {
+	o     readmodel.Others
+	err   error
+	calls int
+	wait  chan struct{}
+}
+
+func (s *stubReviews) Read(ctx context.Context) (readmodel.Others, error) {
+	s.calls++
+	if s.wait != nil {
+		select {
+		case <-s.wait:
+		case <-ctx.Done():
+			return readmodel.Others{}, ctx.Err()
+		}
+	}
+	return s.o, s.err
+}
+
+func TestStatusReadWithReviews(t *testing.T) {
+	clock := &moveClock{now: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
+	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api"}}}}
+	peeker := &fakePeeker{repos: map[string]readmodel.CrossRepo{"api": {Name: "api", Status: readmodel.CrossOK,
+		Theirs: map[int]string{52: "c-8f2a"}, TheirsAwaiting: map[int]int{52: 2}}}, calls: map[string]int{}}
+	r := &stubReviews{o: readmodel.Others{ReadAt: clock.Now(), PRs: []readmodel.OtherPR{{Repo: "api", Number: 52, Ask: "direct"}}}}
+	st := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r)
+
+	plain, err := st.Read(context.Background())
+	if err != nil || plain.Reviews != nil || r.calls != 0 {
+		t.Fatalf("Read asked for the reviews: %+v %v", plain.Reviews, err)
+	}
+	got, err := st.ReadWithReviews(context.Background())
+	if err != nil || got.Reviews == nil || got.Reviews.State != readmodel.ReviewsOK {
+		t.Fatalf("%+v %v", got.Reviews, err)
+	}
+	if p := got.Reviews.PRs[0]; p.ReviewingChange != "c-8f2a" || p.Answered != 2 {
+		t.Fatalf("row %+v", p)
+	}
+
+	none, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).ReadWithReviews(context.Background())
+	if err != nil || none.Reviews.State != readmodel.ReviewsUnavailable {
+		t.Fatalf("no reader: %+v", none.Reviews)
+	}
+}
+
+func TestStatusReviewsTimeOut(t *testing.T) {
+	clock := &moveClock{now: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
+	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api"}}}}
+	peeker := &fakePeeker{repos: map[string]readmodel.CrossRepo{"api": {Name: "api", Status: readmodel.CrossOK}}, calls: map[string]int{}}
+	r := &stubReviews{wait: make(chan struct{})}
+	defer close(r.wait)
+	st := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r)
+	st.reviewsMax = 50 * time.Millisecond
+	got, err := st.ReadWithReviews(context.Background())
+	if err != nil || got.Reviews.State != readmodel.ReviewsFailed || len(got.Repos) != 1 {
+		t.Fatalf("%+v %v", got.Reviews, err)
+	}
+}
