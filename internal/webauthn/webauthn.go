@@ -22,6 +22,8 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"io"
+	"strings"
 	"time"
 )
 
@@ -37,7 +39,7 @@ const (
 	maxClientData     = 8 << 10
 	maxAuthData       = 4 << 10
 	maxSignature      = 1 << 10 // an RSA 8192 signature
-	maxPublicKey      = 4 << 10
+	MaxPublicKey      = 4 << 10
 	minChallenge      = 16
 	minRSABits        = 2048
 	maxRSABits        = 8192
@@ -197,7 +199,7 @@ func VerifyRegistration(cfg Config, in RegistrationInput) (Credential, error) {
 	if err := checkSizes(in.CredentialID, in.ClientDataJSON, in.AuthenticatorData); err != nil {
 		return Credential{}, err
 	}
-	if len(in.PublicKey) == 0 || len(in.PublicKey) > maxPublicKey {
+	if len(in.PublicKey) == 0 || len(in.PublicKey) > MaxPublicKey {
 		return Credential{}, ErrInput
 	}
 	if err := checkClientData(cfg, in.ClientDataJSON, "webauthn.create", in.Challenge); err != nil {
@@ -263,6 +265,9 @@ func checkClientData(cfg Config, raw []byte, typ string, challenge []byte) error
 	if cfg.Origin == "" || cfg.RPID == "" {
 		return ErrClientData
 	}
+	if err := checkClientDataKeys(raw); err != nil {
+		return err
+	}
 	var cd clientData
 	if err := json.Unmarshal(raw, &cd); err != nil {
 		return ErrInput
@@ -273,6 +278,51 @@ func checkClientData(cfg Config, raw []byte, typ string, challenge []byte) error
 	}
 	if cd.Type != typ || cd.Origin != cfg.Origin || cd.CrossOrigin != nil && *cd.CrossOrigin || cd.TopOrigin != nil {
 		return ErrClientData
+	}
+	return nil
+}
+
+// clientDataKeys are the keys of clientDataJSON that are read.
+var clientDataKeys = []string{"type", "challenge", "origin", "crossOrigin", "topOrigin"}
+
+// checkClientDataKeys refuses a clientDataJSON that is not one object, that has a key
+// twice, a key read here spelled in other cases (encoding/json would read "ORIGIN" as
+// origin, and the last of two keys: another reader may take another), or topOrigin at all
+// (even null: the page is never framed).
+func checkClientDataKeys(raw []byte) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := d.Token(); err != nil || t != json.Delim('{') {
+		return ErrInput
+	}
+	seen := map[string]bool{}
+	for d.More() {
+		t, err := d.Token()
+		if err != nil {
+			return ErrInput
+		}
+		k, ok := t.(string)
+		if !ok || seen[k] {
+			return ErrInput
+		}
+		seen[k] = true
+		for _, want := range clientDataKeys {
+			if k != want && strings.EqualFold(k, want) {
+				return ErrInput
+			}
+		}
+		if k == "topOrigin" {
+			return ErrClientData
+		}
+		var v json.RawMessage
+		if err := d.Decode(&v); err != nil {
+			return ErrInput
+		}
+	}
+	if t, err := d.Token(); err != nil || t != json.Delim('}') {
+		return ErrInput
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return ErrInput
 	}
 	return nil
 }
@@ -294,7 +344,7 @@ func checkAuthData(cfg Config, ad []byte) (byte, uint32, error) {
 // parseKey reads an SPKI key of alg: a P-256 ECDSA key for ES256, an RSA key of 2048 to
 // 8192 bits for RS256.
 func parseKey(spki []byte, alg int) (crypto.PublicKey, error) {
-	if len(spki) == 0 || len(spki) > maxPublicKey {
+	if len(spki) == 0 || len(spki) > MaxPublicKey {
 		return nil, ErrKey
 	}
 	pub, err := x509.ParsePKIXPublicKey(spki)

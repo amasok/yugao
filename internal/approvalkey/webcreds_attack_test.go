@@ -94,6 +94,7 @@ func TestAttackWebCredentialsNoWriteWithoutChange(t *testing.T) {
 	before := readFileT(t, w.Path())
 	old := time.Now().Add(-time.Hour)
 	os.Chtimes(w.Path(), old, old)
+	// Not greater and gone are refused (errors), and none of them writes.
 	for _, f := range []func() error{
 		func() error { return w.RaiseSignCount([]byte("a"), 7) },
 		func() error { return w.RaiseSignCount([]byte("a"), 0) },
@@ -102,9 +103,7 @@ func TestAttackWebCredentialsNoWriteWithoutChange(t *testing.T) {
 		func() error { return w.Remove([]byte("zz")) },
 		func() error { return w.Remove(nil) },
 	} {
-		if err := f(); err != nil {
-			t.Fatal(err)
-		}
+		f()
 	}
 	fi, _ := os.Stat(w.Path())
 	if !bytes.Equal(before, readFileT(t, w.Path())) || !fi.ModTime().Equal(old.Truncate(time.Nanosecond)) && time.Since(fi.ModTime()) < time.Minute {
@@ -208,9 +207,10 @@ func TestAttackWebCredentialsOldCopyVerifies(t *testing.T) {
 }
 
 // An empty file, a file of spaces, and a file with only the doc shell are refused, not
-// read as "no keys" (which would drop every key silently).
+// read as "no keys" (which would drop every key silently). Remove and RaiseSignCount leave
+// them; Add (the user's y in the TUI) sets them aside and starts a file with its key only.
 func TestAttackWebCredentialsEmptyIsNotNoKeys(t *testing.T) {
-	w, _ := newWebCreds(t)
+	w, dir := newWebCreds(t)
 	w.Add(testCred("a"))
 	good := readFileT(t, w.Path())
 	for name, body := range map[string]string{
@@ -225,11 +225,23 @@ func TestAttackWebCredentialsEmptyIsNotNoKeys(t *testing.T) {
 		if cs, err := w.Load(); err == nil {
 			t.Errorf("%s: loaded %d keys", name, len(cs))
 		}
-		if err := w.Add(testCred("b")); err == nil {
-			t.Errorf("%s: Add wrote over a file it could not read", name)
-		}
+		w.Remove([]byte("a"))
+		w.RaiseSignCount([]byte("a"), 99)
 		if !bytes.Equal(readFileT(t, w.Path()), []byte(body)) {
 			t.Errorf("%s: the unreadable file was overwritten", name)
+		}
+		if err := w.Add(testCred("b")); err != nil {
+			t.Errorf("%s: Add: %v", name, err)
+		}
+		if cs, err := w.Load(); err != nil || len(cs) != 1 || string(cs[0].ID) != "b" {
+			t.Errorf("%s: after Add: %+v, %v", name, cs, err)
+		}
+		bad, _ := filepath.Glob(filepath.Join(dir, WebCredentialsFile+".bad-*"))
+		if len(bad) != 1 || !bytes.Equal(readFileT(t, bad[0]), []byte(body)) {
+			t.Errorf("%s: not set aside: %v", name, bad)
+		}
+		for _, b := range bad {
+			os.Remove(b)
 		}
 	}
 	os.WriteFile(w.Path(), good, 0o600)
@@ -381,8 +393,8 @@ func TestAttackWebCredentialsLockReleasedOnFailure(t *testing.T) {
 		t.Fatal("duplicate added")
 	}
 	os.WriteFile(w.Path(), []byte("{"), 0o600)
-	if err := w.Add(testCred("b")); err == nil {
-		t.Fatal("added to a bad file")
+	if err := w.Remove([]byte("a")); err == nil {
+		t.Fatal("removed from a bad file")
 	}
 	if _, err := os.Lstat(filepath.Join(dir, webCredentialsLock)); !os.IsNotExist(err) {
 		t.Errorf("lock left after a failure: %v", err)

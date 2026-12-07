@@ -1,6 +1,7 @@
 package approvalkey
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -178,8 +179,20 @@ func lockFileAs(path, busy string) (func(), error) {
 	for {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|noFollow, 0o600)
 		if err == nil {
+			// The lock holds a random mark, and is removed only while it still holds it: a
+			// holder slower than staleLock does not remove the lock another took over.
+			mark := rand.Text()
+			_, werr := f.WriteString(mark)
 			f.Close()
-			return func() { os.Remove(path) }, nil
+			if werr != nil {
+				os.Remove(path)
+				return nil, werr
+			}
+			return func() {
+				if b, err := os.ReadFile(path); err == nil && string(b) == mark {
+					os.Remove(path)
+				}
+			}, nil
 		}
 		if !errors.Is(err, fs.ErrExist) {
 			return nil, err

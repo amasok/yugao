@@ -39,6 +39,14 @@ const webCredentialsWhat = "本人確認の鍵のファイル"
 // written by something that does not have the approval key, or changed by hand).
 var ErrWebCredentialsSignature = errors.New("本人確認の鍵のファイルの署名が合わないので使いません。TUI の W で登録し直してください")
 
+// ErrWebCredentialsBroken is why the file is not used: it is not a file of keys this
+// version reads.
+var ErrWebCredentialsBroken = errors.New("本人確認の鍵のファイルを読めないので使いません。TUI の W で登録し直してください")
+
+// ErrWebCredentialGone is why a sign count is not saved: the key is no longer registered
+// (removed in the TUI after it was read).
+var ErrWebCredentialGone = errors.New("この鍵は登録から消されています")
+
 // ErrWebCredentialExists is why a key is not added: it is registered already.
 var ErrWebCredentialExists = errors.New("この鍵はもう登録されています")
 
@@ -84,9 +92,13 @@ func (w *WebCredentials) Load() ([]webauthn.Credential, error) {
 	return w.read()
 }
 
-// Add registers c, stamping when when it has no time.
+// Add registers c, stamping when when it has no time. A file that cannot be trusted (its
+// HMAC does not check, there is no approval key, or it does not read) is set aside as
+// web-credentials.json.bad-<time> and replaced by one holding c only: Add is called only
+// when the user says y in the TUI, and it is how the error messages say to recover. A
+// file in an unsafe place (a link, another user's, others may read it) is not replaced.
 func (w *WebCredentials) Add(c webauthn.Credential) error {
-	if len(c.ID) == 0 || len(c.ID) > webauthn.MaxCredentialID || len(c.PublicKey) == 0 ||
+	if len(c.ID) == 0 || len(c.ID) > webauthn.MaxCredentialID || len(c.PublicKey) == 0 || len(c.PublicKey) > webauthn.MaxPublicKey ||
 		(c.Alg != webauthn.AlgES256 && c.Alg != webauthn.AlgRS256) || len(c.AAGUID) != 0 && len(c.AAGUID) != 16 {
 		return errors.New("登録できない鍵です")
 	}
@@ -94,7 +106,7 @@ func (w *WebCredentials) Add(c webauthn.Credential) error {
 		c.CreatedAt = w.now()
 	}
 	c.CreatedAt = c.CreatedAt.UTC().Truncate(time.Second)
-	return w.change(func(cs []webauthn.Credential) ([]webauthn.Credential, bool, error) {
+	return w.change(true, func(cs []webauthn.Credential) ([]webauthn.Credential, bool, error) {
 		for _, x := range cs {
 			if bytes.Equal(x.ID, c.ID) {
 				return nil, false, ErrWebCredentialExists
@@ -109,7 +121,7 @@ func (w *WebCredentials) Add(c webauthn.Credential) error {
 
 // Remove forgets the key id (nothing when it is not registered).
 func (w *WebCredentials) Remove(id []byte) error {
-	return w.change(func(cs []webauthn.Credential) ([]webauthn.Credential, bool, error) {
+	return w.change(false, func(cs []webauthn.Credential) ([]webauthn.Credential, bool, error) {
 		out := cs[:0:0]
 		for _, x := range cs {
 			if !bytes.Equal(x.ID, id) {
@@ -120,23 +132,35 @@ func (w *WebCredentials) Remove(id []byte) error {
 	})
 }
 
-// RaiseSignCount saves count for the key id when it is greater than the saved one. A key
-// that is not in the file (removed in the TUI meanwhile) is not added back.
+// RaiseSignCount saves count for the key id when it is greater than the saved one, under
+// the lock. A key that is not in the file (removed in the TUI meanwhile) is not added back
+// (ErrWebCredentialGone). A count not greater than the saved one is webauthn.ErrSignCount
+// (another approval with the same count came first, or the key was copied), unless both
+// are 0 (Apple's passkeys).
 func (w *WebCredentials) RaiseSignCount(id []byte, count uint32) error {
-	return w.change(func(cs []webauthn.Credential) ([]webauthn.Credential, bool, error) {
+	return w.change(false, func(cs []webauthn.Credential) ([]webauthn.Credential, bool, error) {
 		for i := range cs {
-			if bytes.Equal(cs[i].ID, id) && count > cs[i].SignCount {
+			if !bytes.Equal(cs[i].ID, id) {
+				continue
+			}
+			switch {
+			case count > cs[i].SignCount:
 				cs[i].SignCount = count
 				return cs, true, nil
+			case count == 0 && cs[i].SignCount == 0:
+				return cs, false, nil
+			default:
+				return nil, false, webauthn.ErrSignCount
 			}
 		}
-		return cs, false, nil
+		return nil, false, ErrWebCredentialGone
 	})
 }
 
 // change reads the file again under the lock, and writes what f makes of it when it
-// changed something.
-func (w *WebCredentials) change(f func([]webauthn.Credential) ([]webauthn.Credential, bool, error)) error {
+// changed something. With reset, a file that cannot be trusted is set aside and taken as
+// empty (see Add).
+func (w *WebCredentials) change(reset bool, f func([]webauthn.Credential) ([]webauthn.Credential, bool, error)) error {
 	if err := w.file.checkPlace(); err != nil {
 		return err
 	}
@@ -157,6 +181,13 @@ func (w *WebCredentials) change(f func([]webauthn.Credential) ([]webauthn.Creden
 	}
 	defer unlock()
 	cs, err := w.read()
+	if err != nil && reset && (errors.Is(err, ErrWebCredentialsSignature) || errors.Is(err, ErrNoKey) || errors.Is(err, ErrWebCredentialsBroken)) {
+		bad := fmt.Sprintf("%s.bad-%d", w.file.path, w.now().UnixNano())
+		if rerr := os.Rename(w.file.path, bad); rerr != nil {
+			return rerr
+		}
+		cs, err = nil, nil
+	}
 	if err != nil {
 		return err
 	}
@@ -203,11 +234,11 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 		return nil, err
 	}
 	if len(b) > maxWebCredentialsFile {
-		return nil, fmt.Errorf("%s (%s) が大きすぎます", webCredentialsWhat, path)
+		return nil, fmt.Errorf("%s (%s) が大きすぎます: %w", webCredentialsWhat, path, ErrWebCredentialsBroken)
 	}
 	var doc webCredentialsDoc
 	if err := strictJSON(b, &doc); err != nil || len(doc.Credentials) == 0 {
-		return nil, fmt.Errorf("%s (%s) を読めません", webCredentialsWhat, path)
+		return nil, fmt.Errorf("%s (%s): %w", webCredentialsWhat, path, ErrWebCredentialsBroken)
 	}
 	ok, err := w.key.Verify(signedCredentials(doc.Credentials), doc.MAC)
 	if err != nil {
@@ -218,17 +249,17 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 	}
 	var list []webCredentialJSON
 	if err := strictJSON(doc.Credentials, &list); err != nil || len(list) > MaxWebCredentials {
-		return nil, fmt.Errorf("%s (%s) を読めません", webCredentialsWhat, path)
+		return nil, fmt.Errorf("%s (%s): %w", webCredentialsWhat, path, ErrWebCredentialsBroken)
 	}
 	out := make([]webauthn.Credential, 0, len(list))
 	for _, j := range list {
 		c, err := fromJSON(j)
 		if err != nil {
-			return nil, fmt.Errorf("%s (%s) を読めません: %w", webCredentialsWhat, path, err)
+			return nil, fmt.Errorf("%s (%s) の%s: %w", webCredentialsWhat, path, err, ErrWebCredentialsBroken)
 		}
 		for _, x := range out {
 			if bytes.Equal(x.ID, c.ID) {
-				return nil, fmt.Errorf("%s (%s) に同じ鍵が 2 つあります", webCredentialsWhat, path)
+				return nil, fmt.Errorf("%s (%s) に同じ鍵が 2 つあります: %w", webCredentialsWhat, path, ErrWebCredentialsBroken)
 			}
 		}
 		out = append(out, c)
@@ -298,7 +329,7 @@ func fromJSON(j webCredentialJSON) (webauthn.Credential, error) {
 		return webauthn.Credential{}, errors.New("鍵の id")
 	}
 	pub, err := base64.RawURLEncoding.Strict().DecodeString(j.PublicKey)
-	if err != nil || len(pub) == 0 {
+	if err != nil || len(pub) == 0 || len(pub) > webauthn.MaxPublicKey {
 		return webauthn.Credential{}, errors.New("公開鍵")
 	}
 	if j.Alg != webauthn.AlgES256 && j.Alg != webauthn.AlgRS256 {

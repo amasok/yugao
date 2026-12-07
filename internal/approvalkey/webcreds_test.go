@@ -75,9 +75,17 @@ func TestWebCredentialsRaiseSignCount(t *testing.T) {
 	if err := w.Add(testCred("a")); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct{ set, want uint32 }{{5, 5}, {3, 5}, {5, 5}, {9, 9}} {
-		if err := w.RaiseSignCount([]byte("a"), c.set); err != nil {
-			t.Fatal(err)
+	// Both 0 is fine (Apple's passkeys) and writes nothing.
+	if err := w.RaiseSignCount([]byte("a"), 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		set, want uint32
+		ok        bool
+	}{{5, 5, true}, {3, 5, false}, {5, 5, false}, {0, 5, false}, {9, 9, true}} {
+		err := w.RaiseSignCount([]byte("a"), c.set)
+		if c.ok != (err == nil) || !c.ok && !errors.Is(err, webauthn.ErrSignCount) {
+			t.Errorf("raise %d: %v", c.set, err)
 		}
 		if cs, _ := w.Load(); cs[0].SignCount != c.want {
 			t.Errorf("raise %d: %d, want %d", c.set, cs[0].SignCount, c.want)
@@ -94,8 +102,8 @@ func TestWebCredentialsRaiseDoesNotAddBack(t *testing.T) {
 	if err := tui.Remove([]byte("a")); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.RaiseSignCount([]byte("a"), 10); err != nil {
-		t.Fatal(err)
+	if err := w.RaiseSignCount([]byte("a"), 10); !errors.Is(err, ErrWebCredentialGone) {
+		t.Errorf("raise of a removed key: %v", err)
 	}
 	cs, err := w.Load()
 	if err != nil || len(cs) != 1 || string(cs[0].ID) != "b" {

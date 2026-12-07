@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strconv"
+	"strings"
 )
 
 // Open opens url in the default browser (macOS: open, Linux: xdg-open). Only https URLs
@@ -31,6 +32,9 @@ func OpenLoopback(rawURL string) error {
 }
 
 func loopbackURL(rawURL string) bool {
+	if strings.Contains(rawURL, "#") { // an empty fragment ("/#") is not seen by url.Parse
+		return false
+	}
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != "http" || u.Opaque != "" || u.User != nil || u.Fragment != "" ||
 		u.RawFragment != "" || u.Hostname() != "localhost" || u.Path != "/" || u.RawPath != "" {

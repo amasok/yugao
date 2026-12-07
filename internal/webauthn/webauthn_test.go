@@ -287,10 +287,14 @@ func TestRegistrationRefusesEachBrokenPart(t *testing.T) {
 		},
 		"no AT":    func(in *RegistrationInput) { in.AuthenticatorData[32] &^= flagAT },
 		"no UV":    func(in *RegistrationInput) { in.AuthenticatorData[32] &^= flagUV },
+		"no UP":    func(in *RegistrationInput) { in.AuthenticatorData[32] &^= flagUP },
 		"rpIdHash": func(in *RegistrationInput) { in.AuthenticatorData[0]++ },
+		// The proof names the same other id (its signature does not cover the id), so
+		// only the check against the attested id refuses it.
 		"id not attested": func(in *RegistrationInput) {
 			in.CredentialID = append([]byte{}, in.CredentialID...)
 			in.CredentialID[0]++
+			in.Proof.CredentialID = in.CredentialID
 		},
 		"truncated": func(in *RegistrationInput) { in.AuthenticatorData = in.AuthenticatorData[:40] },
 		"no key":    func(in *RegistrationInput) { in.PublicKey = nil },
