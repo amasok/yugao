@@ -4,6 +4,17 @@
 
 yugao is a single Go binary. It runs on macOS and Linux (amd64, arm64). The first run after installing is in [Getting started](getting-started.md), and what to do when something does not work is in [Troubleshooting](troubleshooting.md).
 
+## Homebrew
+
+```sh
+brew install --cask amasok/tap/yugao
+yugao version
+```
+
+- The cask in [amasok/homebrew-tap](https://github.com/amasok/homebrew-tap) installs the release `tar.gz`. To move to a newer version, run `brew upgrade --cask yugao` (read [Upgrading](#upgrading-the-store-format) first).
+- If Homebrew refuses because it does not trust the tap, run `brew trust --cask amasok/tap/yugao` and install again.
+- The binary is neither signed nor notarized, so the install removes the download mark (quarantine) to keep macOS from stopping the first run.
+
 ## Downloading a release
 
 [GitHub releases](https://github.com/amasok/yugao/releases) carry a `tar.gz` per OS and CPU, and a list of their SHA-256 sums (`yugao_<version>_checksums.txt`).
@@ -55,7 +66,7 @@ The [cross-repository screen](tui.md#cross-repository-screen), which you get whe
 
 ## Making a release (for developers)
 
-Pushing a `v*` tag makes `.github/workflows/release.yml` build the binaries with goreleaser (`.goreleaser.yaml`) and put them on a GitHub release. The only secret it uses is that run's `GITHUB_TOKEN`.
+Pushing a `v*` tag makes `.github/workflows/release.yml` build the binaries with goreleaser (`.goreleaser.yaml`), put them on a GitHub release, and rewrite the cask (`Casks/yugao.rb`) in [amasok/homebrew-tap](https://github.com/amasok/homebrew-tap). The secrets it uses are that run's `GITHUB_TOKEN` and `HOMEBREW_TAP_GITHUB_TOKEN`, a fine-grained token that can write only the tap (Contents: write). Without the latter, the release is made and only rewriting the cask fails.
 
 To try it locally (nothing is published; the output goes to `./dist`, which git ignores):
 
