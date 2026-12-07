@@ -12,7 +12,7 @@ import (
 )
 
 // ApprovalOpener builds the approval reader of where the command runs, opening nothing to
-// write (openspec/changes/approval-show design.md 1・2 章).
+// write (openspec/changes/archive/2026-12-07-approval-show design.md 1・2 章).
 type ApprovalOpener func(ctx context.Context) (*app.ApprovalShow, error)
 
 // ApprovalCommand is `yugao approval show [<change>] [--json]`: what the TUI's

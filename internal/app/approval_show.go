@@ -12,7 +12,7 @@ import (
 )
 
 // ApprovalShow reads what the TUI's confirmation screens would show on a change, only to
-// read (`yugao approval show`, MCP get_approval; openspec/changes/approval-show design.md):
+// read (`yugao approval show`, MCP get_approval; openspec/changes/archive/2026-12-07-approval-show design.md):
 // the local stage of the screens, on the head read again but not written, and the approval
 // last recorded. It has no writer, no GitHub and no key: every entry point gets the same.
 type ApprovalShow struct {

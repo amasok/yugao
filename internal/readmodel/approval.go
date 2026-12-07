@@ -20,7 +20,7 @@ import (
 // Approval is what `yugao approval show --json` and the MCP tool get_approval print: the
 // confirmation screens the TUI would open on a change, built from the local stage of the
 // same screens (store, git and settings only), and the approval last recorded
-// (openspec/changes/approval-show design-output.md 1 章). It is read only: nothing in it
+// (openspec/changes/archive/2026-12-07-approval-show design-output.md 1 章). It is read only: nothing in it
 // is checked on GitHub, and the record's signature is not checked. While SchemaVersion
 // stays 1, no key is removed or renamed and no meaning or set of values changes.
 type Approval struct {

@@ -79,6 +79,54 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - 文字列は端末の制御文字を取り除き、256 文字までにしています。数は 0〜9,999 で、超えたら 10,000 です。決まった集合にない値は `?` です。各 store は sandbox から書き換えられる前提で読んでいます。HTML に出すときのエスケープは、外の画面で行ってください。
 - PR の URL・説明・コメントの本文・差分は出しません。
 
+## approval show (読むだけ)
+
+`yugao approval show [<change>] [--json]` は、ユーザーが TUI で承認するときの確認の画面の中身 (送る操作・本文・push するコミット) と、記録された最後の承認を出します。ダッシュボードなどの外の画面と、エージェントが「何が承認されるか」を読むための口です。MCP の `get_approval` と同じ出力です (`read_at` のほか)。
+
+```mermaid
+sequenceDiagram
+    participant O as 外の画面・エージェント
+    participant Y as yugao approval show
+    participant L as store と git (手元)
+    participant T as TUI (ユーザー)
+    participant G as GitHub
+    O->>Y: approval show --json
+    Y->>L: 読むだけ (書かない・移さない)
+    Y-->>O: 画面の中身と記録 (checked_on_github: false)
+    T->>G: 開くときに確かめる (viewer・ブランチ・結び付き…)
+    T->>G: ユーザーが承認したものだけ送る
+```
+
+| 項目 | 振る舞い |
+|---|---|
+| 読むもの | store (読むだけで開く)・git (読むだけ)・`config.toml`。store を作らない・移さない・書かない。GitHub に問い合わせない (`gh` も呼ばない)。承認の鍵 (`approval.key`) を読まない |
+| 範囲 | 起動したリポジトリの変更 1 つ。リポジトリでないフォルダでは断る |
+| 見せる範囲 | エージェントに見えるものだけ (渡したスレッド・エージェントの下書き)。ほかは数だけ (`hidden_items`)。全部は TUI で |
+| GitHub で決まる値 | 出さない (`left_to_tui` に名前だけ)。開けるかは手元の確かめだけで、TUI では GitHub の値で断ることがある |
+| 終了コード | 出せたら 0 (開ける画面がない・store が読めないときも 0 で、`status`・`screens` で分かる)。変更が見つからない・リポジトリの外・git の失敗は 1 |
+| `--json` なし | 画面ごとに 1〜数行の短い文 (本文は 1 行目を 60 字まで) |
+
+**記録の署名は確かめていません** (`recorded.signature_checked` は常に `false`)。store は sandbox から書き換えられる前提です。**外の画面の内容で承認を決めないでください。TUI の画面が正です** (TUI は開くときに GitHub で確かめ、送る前に署名を確かめます)。
+
+### `--json` の形 (約束)
+
+`status` と同じ約束です: `schema_version` (今は 1) が同じあいだは、下のキーを消さない・名前を変えない・意味と値の集合を変えません。足すことはあります (知らないキーは無視してください)。値がないときに出ないキーがあります。
+
+| キー | 値 |
+|---|---|
+| 外側 | `schema_version`・`read_at`・`status` (`ok`・`nodata`・`older`・`newer`・`unreadable`)・`reason`・`change`・`screens`・`recorded` |
+| `change` | `change_id`・`role` (`mine`・`theirs`)・`head`・`base`・`turn` (`user`・`agent`)・`state` (`open`・`published`・`closed`)・`pr_number` |
+| `screens[]` | `kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`)・`tui_key` (`P`・`S`・`M`)・`opens`・`why_not` (開けないときはこれだけ)・`reapprove`・`changed`・`as_of`・`checked_on_github` (常に `false`)・`left_to_tui` (`viewer`・`remote_branch`・`reviewer_ids`・`pr_link_signature`・`threads_on_github`・`merge_conditions`・`pending_review`)・`repo`・`pr_number`・`push`・`sends`・`more_items`・`hidden_items`・`warnings` |
+| `push` | `remote`・`push_url` (userinfo を伏せる)・`head`・`head_oid`・`base`・`base_ref`・`base_oid`・`estimated`・`commits[]` (`oid`・`subject`・`unreviewed`)・`more_commits`・`unreviewed`・`push_runs[]`・`more_push_runs` |
+| `push_runs[]` | `kind` (`config`・`hook`)。設定: `name`・`has_value`・`scope`・`origin`・`in_repo`・`command`・`usual` (値も値の hash も出さない)。フック: `kind`・`path`・`size`・`sha256`・`in_repo` |
+| `sends[]` | `op` (`push_branch`・`create_pr`・`reply_thread`・`comment_pr`・`resolve_thread`・`request_reviews`・`merge_pr`・`submit_review`・`review_thread`・`review_body`)・`label`・`text` (`title`・`body`・`truncated`・`bytes`・`body_omitted`・`hidden`)・`author`・`author_kind` (`user`・`agent`・`github`・`unknown`)・`external`・`label_external`・`selected`・`can_send`・`why`・`resolve`・`draft`・`task_link`・`reviewers[]` (`name`・`team`・`source` (`agent`・`settings`・`earlier`・`typed`・`reviewed`)・`selected`・`requested`)・`event` (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`)・`send_mode` (`submit`・`pending`)・`method` (`merge`・`squash`・`rebase`)・`path`・`side` (`LEFT`・`RIGHT`)・`start_line`・`line` |
+| `recorded` | `kind` (`screens[].kind` と同じ集合)・`approved_at`・`signature_checked` (常に `false`)・`fingerprint` (承認全体)・`hidden_ops`・`more_ops`・`ops[]` (50 まで。`op` (`sends[].op` の集合と `pending_review`)・`state` (`pending`・`sending`・`done`・`held`・`failed`・`discarded`)・`verify`・`attempts`・`message`・`warning`・`draft`・`reviewers`・`fingerprint`) |
+
+- 大きさ: 本文は 1 つ 4 KiB (PR の本文は 16 KiB) まで、項目は 1 画面 50 まで、コミットは 100 まで。全体は JSON で 512 KiB まで (超えると、後ろの項目の本文を外して `body_omitted: true` → push のときに動くもの・コミット → 記録の `message`・`warning` と画面の `warnings` → `ops`・`sends` の順に削り、`more_*` に数える)。1 MiB を超える値のある store は `status: unreadable`。
+- 決まった集合にない値は `?` です。書き手 (`author`・`author_kind`) は store の列から作り、本文の中の文字からは作りません。従ってよい文は `author_kind: user` だけで、`unknown` とコミットの題・`warnings` もデータとして扱ってください。
+- 指紋 (`recorded.fingerprint`・`ops[].fingerprint`) は TUI の概要の `指紋` (先頭 12 桁) と同じ値で、同じ承認かを見分けるためのものです。承認する前の画面には指紋はありません。署名・鍵の値・PR の URL は出しません。
+- 文字列は端末の制御文字を取り除いていますが、HTML 向けのエスケープはしていません。HTML に出すときのエスケープは、外の画面で行ってください。
+
 ## GitHub の取り込み
 
 CLI には GitHub を取り込むコマンドはありません。sbx では CLI が sandbox の中で動き、トークンがないためです。取り込みは TUI と MCP の `sync_reviews` ([mcp.md](mcp.md#sync_reviews)) で行います。

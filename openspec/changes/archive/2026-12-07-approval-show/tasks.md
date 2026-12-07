@@ -30,5 +30,5 @@
 - 段 2 で足したテスト: `readmodel/approval_test.go` (欄の分け方の表・キーの表・洗いと上限・指紋)、`app/approval_show_test.go` (`visibleToAnyAgent`・`linkPlan.overlay`)、`wire/approval_test.go` (書かない・nodata・older・記録と指紋・refresh を書かずに「直しました」・push の秘密)、`mcpserver/approval_test.go`、`cmd/yugao/approval_test.go`、`tui/approval_fingerprint_test.go`、`archtest/approval_test.go`。3.1 で残るもの: TUI の描いた画面と `ApprovalOf` の比べ、1 MiB を超える値の `unreadable`、`approval.key` を読まない・`gh` を呼ばない・偽の GitHub に何も届かない (publish 以外の画面)、署名の合わない行を書き足した store、900 KiB の本文と項目 300 を store に書いたもの、CLI の `--json` と `get_approval` を同じ変更で比べる (今は `get_approval` と `ApprovalShow.Show` を比べている)。
 - 返信の画面の頼む人は、GitHub の段で id を探すので、手元の段では仮の id で選びを作って出す (`ApprovalShow.respond`)。merge の画面は、判定・CI・承認した人を出さない (`left_to_tui` の `merge_conditions`)。
 - レビューの low で残したもの: 開けない画面の `why_not` (1 画面 50 件まで) は `fitApproval` で削らないので、512 KiB は厳密には保証していない (中身はほぼ yugao の文)。tester の `internal/wire/approval_attack_test.go` (見えないスレッド・書かない・1 MiB 超・敵意のある本文・コミット 150 個・書き足した行・TUI との開閉の一致) は段 2 で足した。
-- [ ] 3.1 テスト: design-output.md 4 章
-- [ ] 3.2 文書: `docs/cli.md` に `yugao approval show` と JSON のキーの一覧と約束、外の画面でのエスケープの注意、「記録の署名は確かめていない。外の画面の内容で承認を決めず、TUI の画面が正」。`docs/mcp.md` に道具 15 個と `get_approval`。英語版 (`docs/en/`) も直す。CLAUDE.md の `internal/cli`・`internal/mcpserver` の行 (道具 15 個)
+- [x] 3.1 テスト: design-output.md 4 章
+- [x] 3.2 文書: `docs/cli.md` に `yugao approval show` と JSON のキーの一覧と約束、外の画面でのエスケープの注意、「記録の署名は確かめていない。外の画面の内容で承認を決めず、TUI の画面が正」。`docs/mcp.md` に道具 15 個と `get_approval`。英語版 (`docs/en/`) も直す。CLAUDE.md の `internal/cli`・`internal/mcpserver` の行 (道具 15 個)

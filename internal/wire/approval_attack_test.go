@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on approval show (openspec/changes/approval-show design-output.md 4 章): what it
+// Attacks on approval show (openspec/changes/archive/2026-12-07-approval-show design-output.md 4 章): what it
 // must not write, not send, not show, and not believe.
 
 func approvalJSON(t *testing.T, a readmodel.Approval) string {

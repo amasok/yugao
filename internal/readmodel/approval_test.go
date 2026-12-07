@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// approval show's output (openspec/changes/approval-show design-output.md 1 章, design.md 3.2・4・5 章).
+// approval show's output (openspec/changes/archive/2026-12-07-approval-show design-output.md 1 章, design.md 3.2・4・5 章).
 
 var approvalAt = time.Date(2026, 12, 7, 9, 30, 0, 0, time.UTC)
 

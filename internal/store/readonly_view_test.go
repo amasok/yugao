@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The read transactions of a store opened only to read (openspec/changes/approval-show
+// The read transactions of a store opened only to read (openspec/changes/archive/2026-12-07-approval-show
 // design.md 2 章, tasks.md 1.4).
 
 // ReadOnly.View reads the rows with ReadTx's functions and changes nothing.

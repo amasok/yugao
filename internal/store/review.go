@@ -15,7 +15,7 @@ import (
 )
 
 // ReadTx is the reading functions of a transaction on the review's tables: it has no
-// function that writes (openspec/changes/approval-show design.md 2 章). Every query has its
+// function that writes (openspec/changes/archive/2026-12-07-approval-show design.md 2 章). Every query has its
 // values as parameters.
 type ReadTx struct {
 	ctx context.Context

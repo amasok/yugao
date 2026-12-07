@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// approval show, only read (openspec/changes/approval-show design.md, tasks 2.2・2.3).
+// approval show, only read (openspec/changes/archive/2026-12-07-approval-show design.md, tasks 2.2・2.3).
 
 func showApproval(t *testing.T, dir, ref string) readmodel.Approval {
 	t.Helper()
