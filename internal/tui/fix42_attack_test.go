@@ -1,0 +1,138 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// Attacks on #42 (2, 3, 6, 7).
+
+func TestAttackWhereSides(t *testing.T) {
+	for _, tc := range []struct {
+		a    readmodel.Anchor
+		want string
+	}{
+		{readmodel.Anchor{Path: "a/b.go", Side: "LEFT", StartLine: 3, Line: 5}, "b.go:3-5 (LEFT)"},
+		{readmodel.Anchor{Path: "a/b.go", Side: "RIGHT", StartLine: 5, Line: 5}, "b.go:5"},
+		{readmodel.Anchor{Path: "a/b.go", Side: "", StartLine: 5, Line: 5}, "b.go:5"},
+		{readmodel.Anchor{Path: "b.go", Side: "LEFT", StartLine: 5, Line: 5}, "b.go:5 (LEFT)"},
+	} {
+		a := tc.a
+		if got := where(readmodel.Thread{Anchor: &a}); got != tc.want {
+			t.Errorf("where(%+v) = %q, want %q", tc.a, got, tc.want)
+		}
+	}
+}
+
+func TestAttackAwaitingMarkOnlyForWaitingThreads(t *testing.T) {
+	base := readmodel.Thread{State: "open", Anchor: &readmodel.Anchor{Path: "a.go", Side: "RIGHT", StartLine: 1, Line: 1}}
+	for _, tc := range []struct {
+		name string
+		g    *readmodel.ThreadGitHub
+		want bool
+	}{
+		{"waiting", &readmodel.ThreadGitHub{Theirs: true, Awaiting: true}, true},
+		{"not mine", &readmodel.ThreadGitHub{Theirs: false, Awaiting: true}, false},
+		{"not awaiting", &readmodel.ThreadGitHub{Theirs: true}, false},
+		{"resolved", &readmodel.ThreadGitHub{Theirs: true, Awaiting: true, Resolved: true}, false},
+		{"gone", &readmodel.ThreadGitHub{Theirs: true, Awaiting: true, Gone: true}, false},
+		{"no github", nil, false},
+	} {
+		th := base
+		th.ID = "th_x"
+		th.GitHub = tc.g
+		m := &Model{width: 120, height: 20, ov: &readmodel.Overview{Threads: []readmodel.Thread{th}}}
+		if got := strings.Contains(m.renderThreads(), "返事あり"); got != tc.want {
+			t.Errorf("%s: 返事あり = %v", tc.name, got)
+		}
+	}
+}
+
+func TestAttackWriterKindBotBeatsMine(t *testing.T) {
+	c := readmodel.Comment{GitHub: &readmodel.CommentGitHub{AuthorType: "Bot", Mine: true}}
+	if got := writerKind(c); got != "bot" {
+		t.Errorf("writerKind = %q", got)
+	}
+}
+
+func TestAttackOpNames(t *testing.T) {
+	for _, tc := range []struct {
+		o       readmodel.PublishOp
+		nth, of int
+		want    string
+	}{
+		{readmodel.PublishOp{Kind: "review_thread"}, 1, 1, "行のコメント"},
+		{readmodel.PublishOp{Kind: "review_thread"}, 3, 12, "行のコメント 3/12"},
+		{readmodel.PublishOp{Kind: "submit_review"}, 1, 1, "レビュー"},
+		{readmodel.PublishOp{Kind: "push_branch"}, 1, 1, "push"},
+	} {
+		if got := opName(tc.o, tc.nth, tc.of); got != tc.want {
+			t.Errorf("opName(%s) = %q, want %q", tc.o.Kind, got, tc.want)
+		}
+	}
+	// A mixed approval to respond keeps its own title.
+	m := &Model{ov: &readmodel.Overview{Outbox: []readmodel.PublishOp{{Approval: "respond_pr", Kind: "push_branch", State: "done"}}}}
+	if s := strings.Join(m.overviewOutbox(200), "\n"); !strings.Contains(s, "返信を送る") || strings.Contains(s, "レビューを送る") {
+		t.Errorf("outbox:\n%s", s)
+	}
+}
+
+func newRegCross(t *testing.T) *CrossModel {
+	t.Helper()
+	c := NewCross(context.Background(), CrossOptions{Poll: -1, Auto: time.Hour})
+	t.Cleanup(c.Close)
+	c.regOK = true
+	empty := readmodel.Others{PRs: []readmodel.OtherPR{}}
+	c.others = &empty
+	return c
+}
+
+func reg(repos ...app.RegisteredRepo) app.Registration { return app.Registration{Repos: repos} }
+
+// A registration that changes only in case, in a name, or in repositories with no GitHub
+// owner/name reads no GitHub; a removal reads.
+func TestAttackRegistrationChangeKinds(t *testing.T) {
+	api := app.RegisteredRepo{Name: "api", GitHub: "acme/api"}
+	for _, tc := range []struct {
+		name     string
+		from, to app.Registration
+		wantRead bool
+	}{
+		{"case", reg(api), reg(app.RegisteredRepo{Name: "api", GitHub: "ACME/API"}), false},
+		{"local name", reg(api), reg(app.RegisteredRepo{Name: "other", GitHub: "acme/api"}), false},
+		{"no remote added", reg(api), reg(api, app.RegisteredRepo{Name: "local"}), false},
+		{"removed", reg(api), reg(), true},
+		{"duplicate added", reg(api), reg(api, app.RegisteredRepo{Name: "api2", GitHub: "Acme/Api"}), false},
+		{"swapped", reg(api), reg(app.RegisteredRepo{Name: "web", GitHub: "acme/web"}), true},
+	} {
+		c := newRegCross(t)
+		c.reg = tc.from
+		c.Update(regMsg{gen: c.gen, reg: tc.to})
+		if c.othBusy != tc.wantRead {
+			t.Errorf("%s: read = %v, want %v", tc.name, c.othBusy, tc.wantRead)
+		}
+	}
+}
+
+// The first registration read (nothing known yet) and a manual-only view (Auto < 0) read nothing here.
+func TestAttackRegistrationNoReadWhenOff(t *testing.T) {
+	api := reg(app.RegisteredRepo{Name: "api", GitHub: "acme/api"})
+	c := newRegCross(t)
+	c.regOK = false
+	c.Update(regMsg{gen: c.gen, reg: api})
+	if c.othBusy {
+		t.Error("the first registration read the others")
+	}
+	c = NewCross(context.Background(), CrossOptions{Poll: -1, Auto: -1})
+	t.Cleanup(c.Close)
+	c.regOK = true
+	c.Update(regMsg{gen: c.gen, reg: api})
+	if c.othBusy {
+		t.Error("a view with no automatic reading read the others")
+	}
+}
