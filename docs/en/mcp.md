@@ -60,7 +60,7 @@ Passing only `pr` (a number) to `start_review` starts a review of a PR someone e
 
 ## Fields added after opening a PR
 
-- Comments: `author_kind` gains `github` (pulled in from GitHub). `external` (`true` for everything pulled in from GitHub, including your own), `github` (`url`, `kind`, `review_state`, `author_type` (`Bot` for bots), `insider` (a collaborator on the repository), `edited`, `truncated`, `hidden_html` (contains text not visible on GitHub's page)).
+- Comments: `author_kind` gains `github` (pulled in from GitHub). `external` (`true` for everything pulled in from GitHub, including your own), `github` (`url`, `kind`, `review_state`, `author_type` (`Bot` for bots), `insider` (a collaborator on the repository, by GitHub's authorAssociation), `mine` (written by your GitHub account; `true` even when you are not a collaborator), `edited`, `truncated`, `hidden_html` (contains text not visible on GitHub's page)).
 - Threads: `origin` (`local`, `github`), `github` (`subject`, `path`, `resolved`, `outdated`, `changed_locally`, `gone`, `can_reply`, `can_resolve`, `awaiting`), `reply_draft` (the reply draft: `id`, `body`, `written_by`, `author_kind`, `picked`; `null` when there is none. Drafts the user wrote are shown too).
 - The change in `get_review`: `pr` (`number`, `url`, `state`, `review_decision`, `checks` (`state`, `failing`), `github_head_oid`, `read_at`, `complete`, `not_handed`, `send_mode`). `send_mode` is the initial way replies are sent when the user approves (`submit` send right away / `pending` add to the pending review on GitHub; the `[review] send` setting). If a thread's `reply_draft` has `"state": "posted"` and `"on_pending": true`, the user added that reply to a pending review (not submitted).
 

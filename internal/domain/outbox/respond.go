@@ -489,11 +489,13 @@ type Collation struct {
 // Why a review body is held (design-pending.md 2・3 章).
 const (
 	ErrPendingGone = "GitHub の下書きのレビューがなくなりました。承認し直してください"
-	ErrPendingBody = "GitHub の下書きのレビューに本文があります。GitHub で Submit するか本文を消すか、すぐ送るに切り替えてください"
+	// ErrPendingBody and ErrPendingNoBody do not offer to send at once: with the viewer's
+	// pending review there, a review (and a reply to a review thread) cannot be (#42).
+	ErrPendingBody = "GitHub の下書きのレビューに本文があります。GitHub で Submit するか本文を消してください"
 	// ErrPendingNoBody: GitHub refuses to put a body on a pending review made without one
 	// ("Could not edit a review with a missing body."); a body goes only with the pending
 	// review yugao makes.
-	ErrPendingNoBody = "GitHub の下書きのレビューに本文がないため、本文は積めません。すぐ送るか、GitHub の画面で書いてください"
+	ErrPendingNoBody = "GitHub の下書きのレビューに本文がないため、本文は積めません。本文は GitHub の画面で書いてください"
 )
 
 // CollateBody looks for review body o (design-pending.md 3 章) in the viewer's pending

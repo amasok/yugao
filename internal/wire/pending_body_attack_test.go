@@ -177,6 +177,31 @@ func TestAttackTheirsBodyHeldWhenEmptyPendingAppears(t *testing.T) {
 	}
 }
 
+// The body's draft written again after the approval (in the store: the screens refuse it while
+// it is being sent): the pending review is made without it, and the body is held as changed
+// since the approval, not as a pending review without a body (#42).
+func TestTheirsBodyChangedAfterApprovalSaysSo(t *testing.T) {
+	w, id, pv := stackedWithBody(t)
+	pv.SendMode = readmodel.SendPending
+	pv.Body.Selected = true
+	pv.Lines[0].Selected = true
+	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+		t.Fatal(err)
+	}
+	r, err := w.rawDB(t).ExecContext(ctx, `UPDATE gh_replies SET body = '書き直した感想です' WHERE body = '全体の感想です' AND state = 'draft'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := r.RowsAffected(); n != 1 {
+		t.Fatalf("update: %d rows", n)
+	}
+	w.send(t)
+	o, ok := w.bodyOp(t, id)
+	if !ok || o.State != "held" || !strings.HasPrefix(o.Message, "承認したあとに内容が変わりました") {
+		t.Errorf("review body = %+v", o)
+	}
+}
+
 // A reply and a resolve sent at once, then a pending review appears before the send: the reply
 // is stacked by GitHub, so it is recorded stacked, told so, and not sent twice.
 func TestAttackTheirsReplyStackedByLatePending(t *testing.T) {

@@ -71,6 +71,10 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 			if col.Why != "" {
 				msg = col.Why
 			}
+			msg, err := p.heldBodyWhy(ctx, o, approval, c, m, msg)
+			if err != nil {
+				return false, "", err
+			}
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 		case outbox.WaitMore:
 			return false, msgLooking, nil
@@ -198,6 +202,39 @@ func (p *Publish) bodyToMake(ctx context.Context, o outbox.Op, approval []outbox
 		return &b, nil
 	}
 	return nil, nil
+}
+
+// heldBodyWhy is why review body o is held when its look found the pending review without a
+// body (outbox.ErrPendingNoBody): its draft changed since the approval (so bodyToMake made the
+// pending review without it) is said as such (#42), else why.
+func (p *Publish) heldBodyWhy(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
+	m review.RepoMeta, why string) (string, error) {
+	if o.Kind != outbox.KindReviewBody || why != outbox.ErrPendingNoBody {
+		return why, nil
+	}
+	switch {
+	case o.Respond != nil:
+		cur, msg, err := p.respondNow(ctx, o, approval, c, m)
+		switch {
+		case err != nil:
+			return "", err
+		case msg != "":
+			return msg, nil
+		case outbox.RespondDigest(o.Kind, cur, o.Viewer.ID) != o.Digest || outbox.RespondDigest(o.Kind, *o.Respond, o.Viewer.ID) != o.Digest:
+			return msgChangedAfter + strings.Join(outbox.RespondChanges(o.Kind, *o.Respond, cur), "、"), nil
+		}
+	case o.Review != nil:
+		cur, msg, err := p.reviewNow(ctx, o, c, m)
+		switch {
+		case err != nil:
+			return "", err
+		case msg != "":
+			return msg, nil
+		case outbox.ReviewDigest(o.Kind, cur, o.Viewer.ID) != o.Digest || outbox.ReviewDigest(o.Kind, *o.Review, o.Viewer.ID) != o.Digest:
+			return msgChangedAfter + strings.Join(outbox.ReviewChanges(o.Kind, *o.Review, cur), "、"), nil
+		}
+	}
+	return why, nil
 }
 
 // verifiedOthers are the change's operations a look for o searches the markers of: of the

@@ -1056,6 +1056,7 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 	hasRequest := false // the create's approval asks reviewers after it
 	reviewed := false   // the whole approval to review is done
 	reviewStacked := false
+	reviewMade := false // the approval to review made or stacked a review (not only replies and resolves)
 	err := p.store.Update(ctx, func(tx Tx) error {
 		cur, err := tx.Op(o.ID)
 		if err != nil {
@@ -1100,6 +1101,7 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 				}
 				for _, x := range ops {
 					reviewStacked = reviewStacked || x.Kind == outbox.KindPendingReview
+					reviewMade = reviewMade || x.Kind == outbox.KindPendingReview || x.Kind == outbox.KindSubmitReview
 				}
 			}
 		}
@@ -1140,10 +1142,15 @@ func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res 
 			_ = p.signer.Revoke(o.ApprovalID)
 			res.Merged = append(res.Merged, o.ChangeID)
 		}
-		if reviewed {
+		switch {
+		case reviewed && reviewMade:
 			_ = p.signer.Revoke(o.ApprovalID)
 			res.Reviewed = append(res.Reviewed, o.ChangeID)
 			res.Stacked = res.Stacked || reviewStacked
+		case reviewed:
+			// Only replies and resolves: told as replies sent, not as a review (#42).
+			_ = p.signer.Revoke(o.ApprovalID)
+			res.Responded = append(res.Responded, o.ChangeID)
 		}
 		if o.Kind == outbox.KindCreatePR {
 			// The approval is through: none of it is to be sent again. Failing to note it

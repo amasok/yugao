@@ -479,7 +479,7 @@ yugao は、pending のときの PR の会話への返事 (とほかの人の PR
 
 #### Scenario: 本文が空の pending review
 - **WHEN** 本文が空の viewer の pending review がある PR で、送り方を pending にする
-- **THEN** 会話の返事の行は灰色で「GitHub の下書きのレビューに本文がないため、本文は積めません。すぐ送るか、GitHub の画面で書いてください」と出て選べず、`updatePullRequestReview` は届かない
+- **THEN** 会話の返事の行は灰色で「GitHub の下書きのレビューに本文がないため、本文は積めません。本文は GitHub の画面で書いてください」と出て選べず、`updatePullRequestReview` は届かない
 
 #### Scenario: 承認のあとにブラウザで pending review が作られた
 - **WHEN** pending のときの会話の返事を承認したあと、送る前に本文が空の viewer の pending review がブラウザで作られる

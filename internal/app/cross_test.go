@@ -129,6 +129,31 @@ func TestCrossOthersAtMostOnceAMinute(t *testing.T) {
 	}
 }
 
+// A repository registered since the last reading is read at once (#42): the minute's gap
+// holds only for the same repositories.
+func TestCrossOthersReadAgainAfterRegistering(t *testing.T) {
+	c, clock, _, others, _ := crossFixture(0)
+	if _, err := c.Others(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	folders := c.folders.(*fakeFolders)
+	folders.reg.Repos = append(folders.reg.Repos, RegisteredRepo{Name: "api", GitHub: "acme/api"})
+	clock.add(5 * time.Second)
+	if _, err := c.Others(context.Background()); err != nil || others.calls != 1 {
+		t.Fatalf("after registering = %v, %d calls", err, others.calls)
+	}
+	clock.add(5 * time.Second)
+	var w *WaitError
+	if _, err := c.Others(context.Background()); !errors.As(err, &w) || others.calls != 1 {
+		t.Fatalf("same repositories again = %v, %d calls", err, others.calls)
+	}
+	// The same repository written in another case is the same.
+	folders.reg.Repos[0].GitHub = "ACME/api"
+	if _, err := c.Others(context.Background()); !errors.As(err, &w) || others.calls != 1 {
+		t.Fatalf("other case = %v, %d calls", err, others.calls)
+	}
+}
+
 // A 429 of the others' reading pauses the sync too, and the pause doubles.
 func TestCrossRateLimitIsShared(t *testing.T) {
 	c, clock, _, others, syncers := crossFixture(2)

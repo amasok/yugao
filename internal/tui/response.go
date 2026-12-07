@@ -217,6 +217,9 @@ func writerKind(c readmodel.Comment) string {
 		return ""
 	case g.AuthorType == "Bot":
 		return "bot"
+	case g.Mine:
+		// The viewer's own comment (sent by yugao, say): not an outsider's (#42).
+		return "あなた"
 	case g.Insider:
 		return "関係者"
 	}

@@ -58,7 +58,7 @@ MCP には、設定 `[agent]` のコマンドを動かす道具はありませ�
 
 ## PR を出したあとに足した欄
 
-- コメント: `author_kind` に `github` (GitHub から取り込んだもの) が加わる。`external` (GitHub から取り込んだものは、あなた自身のものも含めて `true`)、`github` (`url`・`kind`・`review_state`・`author_type` (`Bot` なら bot)・`insider` (リポジトリの関係者)・`edited`・`truncated`・`hidden_html` (GitHub の画面で見えない文を含む))。
+- コメント: `author_kind` に `github` (GitHub から取り込んだもの) が加わる。`external` (GitHub から取り込んだものは、あなた自身のものも含めて `true`)、`github` (`url`・`kind`・`review_state`・`author_type` (`Bot` なら bot)・`insider` (GitHub の authorAssociation でリポジトリの関係者)・`mine` (あなたの GitHub のアカウントが書いたもの。関係者でなくても `true`)・`edited`・`truncated`・`hidden_html` (GitHub の画面で見えない文を含む))。
 - スレッド: `origin` (`local`・`github`)、`github` (`subject`・`path`・`resolved`・`outdated`・`changed_locally`・`gone`・`can_reply`・`can_resolve`・`awaiting`)、`reply_draft` (返信の下書き。`id`・`body`・`written_by`・`author_kind`・`picked`。ないときは `null`。ユーザーが書いたものも出ます)。
 - `get_review` の変更: `pr` (`number`・`url`・`state`・`review_decision`・`checks` (`state`・`failing`)・`github_head_oid`・`read_at`・`complete`・`not_handed`・`send_mode`)。`send_mode` は、ユーザーが承認したときの返信の初めの送り方 (`submit` すぐ送る / `pending` GitHub の下書きのレビューに積む。設定 `[review] send`)。スレッドの `reply_draft` が `"state": "posted"`・`"on_pending": true` なら、ユーザーが下書きのレビューに積んだ返信です (未提出)。
 
