@@ -349,7 +349,8 @@ func (a storeAdapter) Update(ctx context.Context, fn func(app.Tx) error) error {
 func (a storeAdapter) DataVersion(ctx context.Context) (int64, error) { return a.s.DataVersion(ctx) }
 
 func (a storeAdapter) View(ctx context.Context, fn func(app.ReadTx) error) error {
-	return a.s.View(ctx, func(t *store.Tx) error { return fn(t) })
+	// Only the reading functions: the transaction cannot be asserted back to app.Tx.
+	return a.s.View(ctx, func(t *store.Tx) error { return fn(&t.ReadTx) })
 }
 
 // LockSend takes the store's send lock (app.SendLock).

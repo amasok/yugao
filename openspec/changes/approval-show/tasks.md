@@ -9,6 +9,11 @@
 - [x] 1.4 `internal/store`: `OpenReadOnly` に `ReadStore` を満たす口を足す (書く口は持たない)
 
 ## 2. 読むだけの口
+
+段 1 からの申し送り: 手元の段 (`localPublish`・`localRespond`・`localMerge`・`localReview`) は、まだ `refreshPlan` の結果 (`headPlan`) を受け取る引数を持たない (TUI は書いたあとの store を読み直すので要らない)。2.2 で、書かずに使う `headPlan` (head・merge-base・修正コミットの結び付け) を渡す引数を足す。
+- 修正コミットの結び付けの増減 (足す・消す・`lost`) は、まだ書き込みのトランザクションの中の `syncLinks` でしか計算しない (`headPlan` は `commits`・`refs` だけ)。2.2 で `syncLinks` を、`ReadTx` で動く計算と `Tx` で反映する部分に分け、`fixesOf` がその計算の結果を重ねて読むようにする (返信の本文の「直しました (oid)」を TUI と同じにするため)。
+- `ReadOnly.View` は 1 本の接続で動くので、入れ子や同時の呼び出しはできない。画面の読みと `recorded` (3.4) を 1 つのトランザクションにまとめるときに気を付ける。
+
 - [ ] 2.1 `internal/readmodel`: `Approval` と `ApprovalOf` (design-output.md 1 章)、長さと数の上限・push のときに動くものの値を伏せる (design.md 4.3)、承認全体の指紋 (5 章)
 - [ ] 2.1a `internal/app`: 書き手によらない見え方 `visibleToAnyAgent` (design.md 4.1、`Query` の見え方の関数の隣)
 - [ ] 2.2 `internal/app`: `ApprovalShow` (画面の選び 3.3、記録された承認 3.4。GitHub の口・鍵を持たない)
