@@ -76,10 +76,7 @@ func TestAttackMCPTheirsNameCase(t *testing.T) {
 	if up == name {
 		up = strings.ToLower(name)
 	}
-	fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(w.repo.Dir))
-	if err != nil {
-		t.Fatal(err)
-	}
+	fo := registration(t, filepath.Dir(w.repo.Dir))
 	if err := fo.Add([]workspace.Repo{{Name: up, GitHub: "octo/hello"}}); err != nil {
 		t.Skipf("not registrable: %v", err)
 	}
@@ -108,15 +105,12 @@ func TestAttackMCPTheirsRepoLinkedFromRegisteredFolder(t *testing.T) {
 	if err := os.Symlink(w.repo.Dir, filepath.Join(folder, "alias")); err != nil {
 		t.Fatal(err)
 	}
-	fo, err := workspace.New(xdg.ConfigDir(), folder)
-	if err != nil {
-		t.Fatal(err)
-	}
+	fo := registration(t, folder)
 	if err := fo.Add([]workspace.Repo{{Name: "alias", GitHub: "octo/hello"}}); err != nil {
 		t.Skipf("not registrable: %v", err)
 	}
 	m := w.openMCPAt(t, filepath.Join(folder, "alias"))
-	_, _, err = m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
+	_, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
 	if !errors.Is(err, app.ErrTheirsUnregistered) {
 		t.Fatalf("err = %v", err)
 	}
@@ -142,15 +136,12 @@ func TestAttackMCPTheirsWorktreeNamedLikeRegistered(t *testing.T) {
 	folder := t.TempDir()
 	wt := filepath.Join(folder, "reg")
 	gitRun(t, w.repo.Dir, "worktree", "add", "-q", "-b", "wt-reg", wt)
-	fo, err := workspace.New(xdg.ConfigDir(), folder)
-	if err != nil {
-		t.Fatal(err)
-	}
+	fo := registration(t, folder)
 	if err := fo.Add([]workspace.Repo{{Name: "reg", GitHub: "octo/hello"}}); err != nil {
 		t.Skipf("not registrable: %v", err)
 	}
 	m := w.openMCPAt(t, wt)
-	_, _, err = m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
+	_, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
 	if !errors.Is(err, app.ErrTheirsUnregistered) {
 		t.Fatalf("err = %v", err)
 	}
