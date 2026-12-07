@@ -159,7 +159,7 @@ func TestAttackWebCredentialsMACIsNotAnApprovalMAC(t *testing.T) {
 		t.Error("a MAC with another purpose was taken")
 	}
 	// The purpose has no separator problem: the credentials bytes cannot move into the prefix.
-	for _, shifted := range []string{"\x00", "v1", "v1\x01"} {
+	for _, shifted := range []string{"", "\x00", "v1", "v1\x01", "v1\x00\x00"} {
 		m, _ := w.key.Sign(append([]byte("yugao-web-credentials/"+shifted), doc.Credentials...))
 		body, _ = json.Marshal(webCredentialsDoc{Credentials: doc.Credentials, MAC: m})
 		os.WriteFile(w.Path(), body, 0o600)
