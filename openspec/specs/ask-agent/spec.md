@@ -23,12 +23,17 @@ yugao は、質問と、選んだ材料 (変更全体・差分の範囲・スレ
 - **THEN** 後ろのファイルを名前と行数だけにし、省いたことを書き、質問と印は残す
 
 ### Requirement: 設定のコマンドで答えを受け取る
-`[agent] command` があるとき、yugao の TUI はシェルを通さずにそのコマンドを動かし、まとめた文章を標準入力にだけ渡し、標準出力を答えにする (MUST)。子に渡す環境変数から、名前が `YUGAO_`・`ASAGAO_`・`ASANA_`・`OP_` で始まるものと `GH_TOKEN`・`GITHUB_TOKEN`・`GH_ENTERPRISE_TOKEN`・`GITHUB_ENTERPRISE_TOKEN` を外す。作業フォルダは質問ごとの空の一時フォルダにし (リポジトリの中で動かさない)、子は新しいセッションで動かす。`timeout` (既定 5 分、10 秒〜30 分) を超えるか利用者が止めたら、プロセスグループ全体に SIGTERM、3 秒後に SIGKILL を送る。答えは 64 KiB までで切り、不正な UTF-8 を直して termsafe を通す。終わりの状態が 0 でなければ失敗とし、標準エラーの最後を termsafe を通して出す。
+`[agent] command` があるとき、yugao の TUI はシェルを通さずにそのコマンドを動かし、まとめた文章を標準入力にだけ渡し、標準出力を答えにする (MUST)。子に渡す環境変数から、名前が `YUGAO_` などで始まるものと、トークン・鍵らしい名前 (`_TOKEN`・`_PAT`・`_API_KEY` など) のものを、エージェント自身のログインの名前を除いて外す (下のシナリオ)。作業フォルダは質問ごとの空の一時フォルダにし (リポジトリの中で動かさない)、子は新しいセッションで動かす。`timeout` (既定 5 分、10 秒〜30 分) を超えるか利用者が止めたら、プロセスグループ全体に SIGTERM、3 秒後に SIGKILL を送る。答えは 64 KiB までで切り、不正な UTF-8 を直して termsafe を通す。終わりの状態が 0 でなければ失敗とし、標準エラーの最後を termsafe を通して出す。
 根拠: Issue #35 (design-command.md 4 章)
 
 #### Scenario: トークンを渡さない
 - **WHEN** yugao の環境に `GH_TOKEN` と `YUGAO_X` があり、コマンドが自分の環境を出力する
 - **THEN** 答えにその 2 つの名前は出ず、`PATH` と `HOME` は出る
+
+#### Scenario: 別の名前のトークンも渡さない
+- **WHEN** yugao の環境に `GITHUB_PERSONAL_ACCESS_TOKEN` と `NPM_TOKEN` と `ANTHROPIC_API_KEY` があり、コマンドが自分の環境を出力する
+- **THEN** 答えに `GITHUB_PERSONAL_ACCESS_TOKEN` と `NPM_TOKEN` は出ず、`ANTHROPIC_API_KEY` は出る
+- **AND** 外すのは、名前 (大文字と小文字を区別しない) が `YUGAO_`・`ASAGAO_`・`ASANA_`・`OP_` で始まるものと、`_TOKEN`・`_PAT`・`_API_KEY`・`_APIKEY`・`_SECRET`・`_SECRET_KEY`・`_ACCESS_KEY`・`_PASSWORD`・`_PASSWD` で終わるもの。`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` は残す
 
 #### Scenario: 時間切れで孫も止まる
 - **WHEN** コマンドが裏で子を起こしたまま `timeout` を超える

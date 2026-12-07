@@ -256,7 +256,8 @@ func failure(name string, err error, stderr []byte) error {
 
 // env is environ without what would hand yugao's settings or tokens to the agent
 // (design-command.md 4 章, 環境変数): names starting with YUGAO_, ASAGAO_, ASANA_ or OP_,
-// and GitHub's tokens. PWD is dir (the command's working folder: exec does not set it when
+// and names ending with _TOKEN, _PAT, _API_KEY and the like (dropEnv), except the agents'
+// own logins (agentCredential). PWD is dir (the command's working folder: exec does not set it when
 // Env is given) and OLDPWD is left out, so that neither points the agent at the folder
 // yugao was started in (the repository).
 func env(environ []string, dir string) []string {
@@ -277,11 +278,34 @@ func dropEnv(k string) bool {
 			return true
 		}
 	}
-	switch k {
-	case "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN":
-		return true
+	if agentCredential[k] {
+		return false
+	}
+	// Tokens under any other name (GITHUB_PERSONAL_ACCESS_TOKEN, AWS_SESSION_TOKEN,
+	// NPM_TOKEN, ...): the name ends with one of secretSuffixes, or is one of them.
+	for _, s := range secretSuffixes {
+		if strings.HasSuffix(k, s) || k == s[1:] {
+			return true
+		}
 	}
 	return false
+}
+
+// secretSuffixes are the endings of names that hold a token, a key or a password.
+// GH_TOKEN, GITHUB_TOKEN and the enterprise ones end with _TOKEN.
+var secretSuffixes = []string{
+	"_TOKEN", "_PAT", "_API_KEY", "_APIKEY", "_SECRET", "_SECRET_KEY", "_ACCESS_KEY",
+	"_PASSWORD", "_PASSWD",
+}
+
+// agentCredential are the names the agents themselves log in with (Claude Code, Codex,
+// Gemini CLI). They are left, or a command that logs in by environment could not answer.
+var agentCredential = map[string]bool{
+	"ANTHROPIC_API_KEY":       true,
+	"ANTHROPIC_AUTH_TOKEN":    true,
+	"CLAUDE_CODE_OAUTH_TOKEN": true,
+	"OPENAI_API_KEY":          true,
+	"GEMINI_API_KEY":          true,
 }
 
 // capped keeps the first max+1 bytes written (one more, to know it was over), and closes
