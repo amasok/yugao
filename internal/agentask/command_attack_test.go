@@ -176,8 +176,14 @@ func TestAttackLargeInput(t *testing.T) {
 // ordinary variables do.
 func TestAttackEnvAllNames(t *testing.T) {
 	dropped := []string{"YUGAO_TOKEN", "YUGAO_X", "yugao_lower", "ASANA_ACCESS_TOKEN", "ASANA_CLIENT_ID", "ASAGAO_TOKEN", "ASAGAO_X",
-		"OP_SESSION_my", "OP_SERVICE_ACCOUNT_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "asana_lower"}
-	kept := []string{"OPENAI_API_KEY", "GITHUB_ACTIONS", "ASANA", "MY_ASANA_X", "MY_YUGAO_X", "GH_HOST", "LANG_X"}
+		"OP_SESSION_my", "OP_SERVICE_ACCOUNT_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "asana_lower",
+		// Tokens under other names (asagao #183).
+		"GITHUB_PERSONAL_ACCESS_TOKEN", "github_pat_lower_token", "GITLAB_PAT", "NPM_TOKEN", "AWS_SESSION_TOKEN",
+		"AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY", "STRIPE_API_KEY", "SENTRY_APIKEY", "CLIENT_SECRET", "DB_PASSWORD",
+		"FTP_PASSWD", "GITHUB_APP_PRIVATE_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "TOKEN", "API_KEY", "PAT"}
+	// The agents' own logins are left, or a command that logs in by environment could not answer.
+	kept := []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "GEMINI_API_KEY",
+		"GITHUB_ACTIONS", "ASANA", "MY_ASANA_X", "MY_YUGAO_X", "GH_HOST", "LANG_X", "TOKEN_DIR", "PATH_X", "KEYBOARD", "SSH_AUTH_SOCK"}
 	for _, k := range append(append([]string{}, dropped...), kept...) {
 		t.Setenv(k, "secretvalue")
 	}
