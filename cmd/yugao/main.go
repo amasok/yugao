@@ -111,13 +111,18 @@ func sendModeSetting() wire.Option {
 }
 
 // openStatus is the status of the current directory: nothing is opened to write, made or
-// migrated (openspec/changes/archive/2026-12-05-status-jsondesign.md 1 章).
-func openStatus(ctx context.Context) (*app.Status, error) {
+// migrated (openspec/changes/archive/2026-12-05-status-jsondesign.md 1 章). With reviews (--reviews), it
+// is given the reader of the reviews (openspec/changes/status-reviews design.md 9 章).
+func openStatus(ctx context.Context, reviews bool) (*app.Status, error) {
 	dir, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
-	return wire.OpenStatus(ctx, dir)
+	var opts []wire.Option
+	if reviews {
+		opts = append(opts, wire.WithStatusReviews())
+	}
+	return wire.OpenStatus(ctx, dir, opts...)
 }
 
 // openApproval is the approval reader of the current directory's repository: nothing is

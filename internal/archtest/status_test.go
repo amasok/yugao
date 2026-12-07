@@ -71,6 +71,91 @@ func statusReadsRegistration(f *ast.File) []string {
 	return bad
 }
 
+// The status's reviews (openspec/changes/status-reviews design.md 6・9 章): the building of
+// their reader opens no store and uses no key that signs approvals; of approvalkey, only
+// the gap's file.
+func TestStatusReviewsUseNoStoreNorKey(t *testing.T) {
+	path := filepath.Join("..", "wire", "status_reviews.go")
+	src, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := parser.ParseFile(token.NewFileSet(), path, src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range statusReviewsViolations(f) {
+		t.Errorf("internal/wire/status_reviews.go: %s", bad)
+	}
+}
+
+// othersGateNames are what of approvalkey the reviews may use: the gap's file only.
+var othersGateNames = map[string]bool{"NewOthersGate": true, "OthersReadFile": true, "OthersGate": true,
+	"OthersRecord": true, "OthersRate": true}
+
+// storeOpeners are wire's own ways to a store or to the approval key, which the reviews
+// may not take either.
+var storeOpeners = map[string]bool{"Open": true, "OpenMCP": true, "OpenCross": true, "OpenApproval": true,
+	"peekStore": true, "approvalKey": true}
+
+// statusReviewsViolations are f's imports of store (or gitrepo) and its uses of approvalkey
+// beyond the gap's file and of wire's openers of a store or of the key.
+func statusReviewsViolations(f *ast.File) []string {
+	var bad []string
+	for _, imp := range f.Imports {
+		p, _ := strconv.Unquote(imp.Path.Value)
+		for _, b := range []string{"/internal/store", "/internal/gitrepo"} {
+			if strings.HasSuffix(p, b) {
+				bad = append(bad, "imports "+p)
+			}
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			if id, ok := n.X.(*ast.Ident); ok && id.Name == "approvalkey" && !othersGateNames[n.Sel.Name] {
+				bad = append(bad, "uses approvalkey."+n.Sel.Name)
+			}
+			if storeOpeners[n.Sel.Name] {
+				bad = append(bad, "uses ."+n.Sel.Name)
+			}
+		case *ast.Ident:
+			if storeOpeners[n.Name] {
+				bad = append(bad, "uses "+n.Name)
+			}
+		}
+		return true
+	})
+	return bad
+}
+
+// The reviews' rule finds what it should, on a made-up file.
+func TestStatusReviewsRuleCatchesViolations(t *testing.T) {
+	src := `package wire
+import "github.com/amasok/yugao/internal/store"
+func a() { approvalkey.New("") ; approvalkey.NewOthersGate("") }
+func b(s *Services) { _ = s.approvalKey; peekStore(); Open() }`
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := statusReviewsViolations(f)
+	for _, want := range []string{"imports github.com/amasok/yugao/internal/store", "uses approvalkey.New", "uses .approvalKey", "uses peekStore", "uses Open"} {
+		found := false
+		for _, g := range got {
+			found = found || g == want
+		}
+		if !found {
+			t.Errorf("%q not found in %v", want, got)
+		}
+	}
+	for _, g := range got {
+		if strings.Contains(g, "NewOthersGate") {
+			t.Errorf("the gap's file is allowed: %v", got)
+		}
+	}
+}
+
 // The rule finds what it should, on a made-up file.
 func TestStatusRuleCatchesViolations(t *testing.T) {
 	src := `package wire
