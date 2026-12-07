@@ -30,7 +30,8 @@ func Path(common string) string { return filepath.Join(common, DirName, FileName
 //     (yugao.db is made 0600 when missing).
 //
 // After opening, it checks again that yugao/ and yugao.db are the same files it checked,
-// so that one swapped in between is not used.
+// and every connection checks that the file SQLite says it opened (PRAGMA database_list)
+// is the yugao.db it checked (os.SameFile), so that one swapped in between is not used.
 func OpenInRepo(ctx context.Context, common string) (*Store, error) {
 	ci, err := os.Lstat(common)
 	if err != nil {
@@ -99,7 +100,12 @@ func OpenInRepo(ctx context.Context, common string) (*Store, error) {
 		}
 	}
 
-	s, err := openFile(ctx, path)
+	if openHook != nil {
+		openHook()
+	}
+	// Every connection checks that SQLite opened the file checked above (yugao.db made a
+	// link for the moment it is opened is not used, #27).
+	s, err := openFile(ctx, path, checkOpenedFile(fi))
 	if err != nil {
 		return nil, err
 	}

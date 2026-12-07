@@ -52,11 +52,12 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	f.Close()
-	return openFile(ctx, path)
+	return openFile(ctx, path, nil)
 }
 
-// openFile opens the database file at path (which exists) and migrates it.
-func openFile(ctx context.Context, path string) (*Store, error) {
+// openFile opens the database file at path (which exists) and migrates it. check, when
+// set, is run on every connection as it is made (safeConnector).
+func openFile(ctx context.Context, path string, check func(context.Context, sqliteConn) error) (*Store, error) {
 	// _txlock=immediate: a transaction begun for writing takes the write lock at BEGIN,
 	// waiting for it under busy_timeout. Begun deferred, it would take the lock only at its
 	// first write, and when another connection (another process: TUI, MCP server, CLI) had
@@ -66,7 +67,7 @@ func openFile(ctx context.Context, path string) (*Store, error) {
 	// begins deferred, so that it neither waits for writers nor holds them up.
 	dsn := "file:" + (&url.URL{Path: path}).EscapedPath() +
 		"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(" + strconv.Itoa(int(busyTimeout/time.Millisecond)) + ")&_pragma=foreign_keys(1)&_txlock=immediate"
-	db := sql.OpenDB(safeConnector{dsn: dsn, drv: &sqlite.Driver{}})
+	db := sql.OpenDB(safeConnector{dsn: dsn, drv: &sqlite.Driver{}, check: check})
 	s := &Store{db: db, path: path}
 	if err := s.migrateRetry(ctx); err != nil {
 		db.Close()
