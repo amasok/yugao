@@ -118,7 +118,7 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 			}
 			out.PR.WithTheirs(c, snap, 0)
 		}
-		out.Outbox, err = q.opsOf(tx, c.ID)
+		out.Outbox, out.OutboxFingerprint, err = q.opsOf(tx, c.ID)
 		return err
 	})
 	return out, err

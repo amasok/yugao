@@ -428,7 +428,7 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	if c, m, s, err = p.local().load(ctx, id); err != nil {
 		return out, err
 	}
-	l, err := p.local().localPublish(ctx, by, c, m, s, again)
+	l, err := p.local().localPublish(ctx, by, c, m, s, again, nil)
 	if err != nil {
 		return out, err
 	}
@@ -1162,14 +1162,15 @@ func (p *Publish) UnreviewedDiff(ctx context.Context, changeRef, from string) (r
 	return readmodel.Diff{BaseOID: since, HeadOID: c.HeadOID, Files: readmodel.FromDiff(files)}, nil
 }
 
-// OpsOf are the operations of a change's latest approval (the overview's progress).
-func (q *Query) opsOf(tx ReadTx, changeID string) ([]readmodel.PublishOp, error) {
+// OpsOf are the operations of a change's latest approval (the overview's progress), and
+// the approval's fingerprint (approval show's recorded.fingerprint, design.md 5 章).
+func (q *Query) opsOf(tx ReadTx, changeID string) ([]readmodel.PublishOp, string, error) {
 	s, err := readOps(tx, changeID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if len(s.latest) == 0 {
-		return nil, nil
+		return nil, "", nil
 	}
-	return readmodel.FromOps(s.latest), nil
+	return readmodel.FromOps(s.latest), readmodel.ApprovalFingerprint(s.latest), nil
 }

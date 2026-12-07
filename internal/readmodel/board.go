@@ -37,7 +37,10 @@ type Overview struct {
 	// Outbox is the latest approval's operations (push, then the pull request), none
 	// before the first approval.
 	Outbox []PublishOp `json:"outbox,omitempty"`
-	PRURL  string      `json:"pr_url,omitempty"`
+	// OutboxFingerprint is that approval's fingerprint (ApprovalFingerprint), as approval
+	// show prints it: the overview shows its first 12 digits.
+	OutboxFingerprint string `json:"outbox_fingerprint,omitempty"`
+	PRURL             string `json:"pr_url,omitempty"`
 	// PR is the pull request as the last sync read it (nil before the first).
 	PR *PRState `json:"pr,omitempty"`
 }

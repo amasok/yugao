@@ -125,6 +125,34 @@ func (v *changeView) visible(viewer actor.Actor) []review.Thread {
 	return out
 }
 
+// visibleToAnyAgent are the ids of the threads every agent may read, whoever it is
+// (openspec/changes/approval-show design.md 4.1): a thread with a comment sent, or an
+// agent's draft (a GitHub comment only once the user handed its thread off), and the
+// threads every viewer reads (a line draft's, the empty conversation). A user's draft not
+// handed off makes none visible. Who reads (approval show) has no writer, so it is not
+// visible's: no agent's own drafts are told apart.
+func (v *changeView) visibleToAnyAgent() map[string]bool {
+	out := map[string]bool{}
+	for _, th := range v.threads {
+		cms := v.comments[th.ID]
+		ok := draftOnly(th, cms)
+		for i := range cms {
+			c := &cms[i]
+			if c.IsGitHub() && !c.AgentVisible {
+				continue
+			}
+			if c.State == review.SentLocal || c.Author.IsAgent() {
+				ok = true
+				break
+			}
+		}
+		if ok {
+			out[th.ID] = true
+		}
+	}
+	return out
+}
+
 // counts are the local threads viewer may read, by state (the GitHub threads are counted
 // apart, ghBoard).
 func (v *changeView) counts(viewer actor.Actor) readmodel.ThreadCounts {

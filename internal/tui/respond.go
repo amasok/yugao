@@ -287,9 +287,7 @@ func (m *Model) sendLines(w int) []string {
 	if why := pv.BodyWhy(); why != "" && hasConversation(pv) {
 		notes = append(notes, why)
 	}
-	if pv.Unreviewed > 0 {
-		notes = append(notes, "レビューしていないコミットが "+itoa(pv.Unreviewed)+" 件あります")
-	}
+	notes = append(notes, readmodel.RespondNotes(pv.Unreviewed)...)
 	if n := pv.Ops(); n > outbox.MaxRespondOps {
 		notes = append(notes, outbox.ErrTooManyOps.Error()+" (いま "+itoa(n)+")")
 	}

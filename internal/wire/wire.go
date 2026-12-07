@@ -33,7 +33,10 @@ type Services struct {
 	// Status is the MCP server's get_status: this repository only, read as `yugao status`
 	// reads it (nil but for the MCP server).
 	Status *app.Status
-	store  *store.Store
+	// Approval is the MCP server's get_approval: read as `yugao approval show` reads it,
+	// the store opened only to read on every call (nil but for the MCP server).
+	Approval *app.ApprovalShow
+	store    *store.Store
 }
 
 // ErrOtherCommonDir is a repository whose common directory git finds is not the one
@@ -190,6 +193,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count).
 			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top})
 		s.Status = RepoStatus(repo.CommonDir())
+		s.Approval = RepoApproval(repo)
 		return s, nil
 	}
 	key := keyAdapter{ak}
