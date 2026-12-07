@@ -327,7 +327,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Changed = notes(pv.Changed)
 		s.LeftToTUI = []string{LeftViewer, LeftRemoteBranch, LeftReviewerIDs}
 		s.Repo = vis(pv.Repo)
-		s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: vis(noUserinfo(pv.PushURL)), Head: vis(pv.Head), HeadOID: vis(pv.HeadOID),
+		s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: noUserinfo(vis(pv.PushURL)), Head: vis(pv.Head), HeadOID: vis(pv.HeadOID),
 			Base: vis(pv.Base), BaseRef: vis(pv.BaseRef), BaseOID: vis(pv.BaseOID), Unreviewed: max(pv.Unreviewed, 0)}
 		s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
 		s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
@@ -354,7 +354,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.LeftToTUI = []string{LeftViewer, LeftRemoteBranch, LeftReviewerIDs, LeftPRLinkSignature, LeftThreadsOnGitHub, LeftPendingReview}
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 		if pv.Push {
-			s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: vis(noUserinfo(pv.PushURL)), Head: vis(pv.Head),
+			s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: noUserinfo(vis(pv.PushURL)), Head: vis(pv.Head),
 				HeadOID: vis(pv.LocalOID), Estimated: true, Unreviewed: max(pv.Unreviewed, 0)}
 			s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
 			s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
@@ -516,7 +516,7 @@ func pushRunsOf(runs []PushRun, more int) ([]ApprovalPushRun, int) {
 		} else {
 			x.Name = vis(runName(r.Name))
 			x.HasValue = ptr(r.Value != "" || r.Hidden)
-			x.Scope, x.Origin, x.Usual = vis(r.Scope), vis(noUserinfo(r.Origin)), r.Usual
+			x.Scope, x.Origin, x.Usual = vis(r.Scope), noUserinfo(vis(r.Origin)), r.Usual
 		}
 		out = append(out, x)
 	}

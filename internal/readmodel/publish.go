@@ -147,9 +147,15 @@ func FromPushRuns(runs []outbox.PushRun, home, remote, pushURL string) ([]PushRu
 // fromPushRun is r as a screen shows it: terminal-safe, cut, the home folder as ~, the
 // value of a setting that may hold a secret hidden.
 func fromPushRun(r outbox.PushRun, home string) PushRun {
-	p := PushRun{Kind: r.Kind, Name: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Name, home))), MaxPushRunText),
-		Value: clipRunes(termsafe.Visible(noUserinfo(r.Value)), MaxPushRunText), Scope: termsafe.Visible(r.Scope),
-		Origin: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo}
+	// The user and password are hidden in what is shown (after termsafe), so that a control
+	// character in the middle of them cannot end the match and leave the rest shown (#62).
+	value := noUserinfo(termsafe.Visible(r.Value))
+	if r.Kind == outbox.RunConfig && proxyKeyRE.MatchString(r.Name) {
+		value = noProxyUserinfo(termsafe.Visible(r.Value))
+	}
+	p := PushRun{Kind: r.Kind, Name: clipRunes(noUserinfo(termsafe.Visible(tilde(r.Name, home))), MaxPushRunText),
+		Value: clipRunes(value, MaxPushRunText), Scope: termsafe.Visible(r.Scope),
+		Origin: clipRunes(noUserinfo(termsafe.Visible(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo}
 	if r.Kind == outbox.RunConfig && secretKey(r.Name) {
 		p.Value, p.Hidden = "", true
 	}
@@ -192,6 +198,26 @@ var userinfoRE = regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]*://)[^\s]*@`)
 // noUserinfo is s with the user and password of every URL in it hidden (a setting's name
 // has a URL in it: url.<base>.insteadOf, credential.<url>.helper).
 func noUserinfo(s string) string { return userinfoRE.ReplaceAllString(s, "${1}***@") }
+
+// proxyKeyRE matches the settings whose value is a proxy (http.proxy, http.<url>.proxy,
+// remote.<name>.proxy). git reads one without a scheme as http://, so
+// user:password@proxy:8080 and token@proxy:8080 carry a user and a password (#62).
+var proxyKeyRE = regexp.MustCompile(`(?i)^(https?\.(.*\.)?|remote\..*\.)proxy$`)
+
+// noProxyUserinfo is a proxy's value with everything from after its scheme (or its start)
+// to its last @ hidden: the whole value is one URL, spaces and tabs in it too, and hiding
+// too much of a proxy costs nothing.
+func noProxyUserinfo(v string) string {
+	start := 0
+	if i := strings.Index(v, "://"); i >= 0 {
+		start = i + 3
+	}
+	at := strings.LastIndex(v[start:], "@")
+	if at < 0 {
+		return v
+	}
+	return v[:start] + "***" + v[start+at:]
+}
 
 func secretKey(k string) bool {
 	k = strings.ToLower(k)
