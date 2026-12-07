@@ -50,12 +50,16 @@ type prOthers struct {
 	prs   []review.OtherPR
 	rate  review.GitHubRate
 	err   error
+	after func() // run after the reading (another process meanwhile)
 }
 
 func (o *prOthers) Read(_ context.Context, repos []string) (review.OthersRead, review.GitHubRate, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.calls++
+	if o.after != nil {
+		o.after()
+	}
 	o.repos = append(o.repos, repos)
 	return review.OthersRead{PRs: o.prs}, o.rate, o.err
 }
@@ -175,6 +179,50 @@ func TestGatedOthersBoundsAPauseAhead(t *testing.T) {
 		t.Fatalf("after the bounds: %v, calls %d", err, others.calls)
 	}
 }
+
+func TestGatedOthersNoTokenUsesNoGap(t *testing.T) {
+	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
+	others.err = outbox.ErrNotLoggedIn
+	for range 2 {
+		_, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background())
+		if r := reviewsNotRead(err); r.State != readmodel.ReviewsUnavailable || !strings.Contains(r.Reason, "gh auth login") {
+			t.Fatalf("%+v", r)
+		}
+		clock.add(5 * time.Second)
+	}
+	if len(gate.rec.Reads) != 0 {
+		t.Fatalf("the gap was used: %v", gate.rec.Reads)
+	}
+	others.err = nil
+	if _, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background()); err != nil {
+		t.Fatalf("after logging in: %v", err)
+	}
+}
+
+func TestGatedOthersKeepsALongerPause(t *testing.T) {
+	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
+	others.err = &review.RateLimitedError{}
+	longer := clock.Now().Add(10 * time.Minute)
+	// Another process wrote a longer pause while this one read.
+	others.after = func() { gate.rec.Until = longer }
+	_, _ = NewGatedOthers(folders, others, gate, clock).Read(context.Background())
+	if !gate.rec.Until.Equal(longer) {
+		t.Fatalf("until %v, want the longer %v", gate.rec.Until, longer)
+	}
+}
+
+func TestAgentOthersCountFileIsUnavailable(t *testing.T) {
+	s, others, _, _, _ := agentFixture("acme/api", 30)
+	s.agents = brokenAgents{}
+	_, err := s.AgentOthers(context.Background(), "api")
+	if r := reviewsNotRead(err); r.State != readmodel.ReviewsUnavailable || others.calls != 0 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+type brokenAgents struct{}
+
+func (brokenAgents) Take() error { return errors.New("agent-sync.json を読めません") }
 
 func TestGatedOthersClockBackDoesNotWait(t *testing.T) {
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})

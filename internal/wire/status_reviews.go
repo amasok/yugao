@@ -51,7 +51,28 @@ func othersGateOf(o options, inside ...string) othersGate {
 
 // folderReviews is the reader of the reviews of the folder f's registered repositories.
 func folderReviews(o options, f *workspace.Folder) app.StatusReviewsReader {
-	return app.NewGatedOthers(folders{f}, othersReader{importerOf(o)}, othersGateOf(o, f.Path()), app.SystemClock{})
+	return app.NewGatedOthers(folders{f}, othersReader{importerOf(o)}, folderGate{o: o, f: f}, app.SystemClock{})
+}
+
+// folderGate is the gap's file of a folder's status: it may be inside none of the
+// registered repositories (their work trees and .git), read at every use. The folder
+// itself may hold it (a folder of ~ holds ~/.local/state).
+type folderGate struct {
+	o options
+	f *workspace.Folder
+}
+
+func (g folderGate) Update(ctx context.Context, fn func(r *app.OthersRecord) bool) error {
+	reg, err := g.f.Load()
+	if err != nil {
+		return err
+	}
+	var inside []string
+	for _, r := range reg.Repos {
+		dir := g.f.RepoDir(r.Name)
+		inside = append(inside, dir, filepath.Join(dir, ".git"))
+	}
+	return othersGateOf(g.o, inside...).Update(ctx, fn)
 }
 
 // repoReviews is the reader of the reviews of the repository whose common directory is

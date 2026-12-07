@@ -78,7 +78,8 @@ func ReviewsNotRead(state, reason string, retryAfter time.Duration) StatusReview
 func ReviewsOf(others Others, repos []CrossRepo) StatusReviews {
 	out := ReviewsNotRead(ReviewsOK, "", 0)
 	out.ReadAt = others.ReadAt.UTC()
-	out.DirectNote, out.TeamNote = others.DirectNote, others.TeamNote
+	out.DirectNote = clipRunes(termsafe.Visible(others.DirectNote), 512)
+	out.TeamNote = clipRunes(termsafe.Visible(others.TeamNote), 512)
 	out.DirectMore, out.TeamMore = max(others.DirectMore, 0), max(others.TeamMore, 0)
 	for _, n := range others.Notes {
 		out.Notes = append(out.Notes, RepoNote{Repo: clipRunes(termsafe.Visible(n.Repo), 256), Text: clipRunes(termsafe.Visible(n.Text), 256)})

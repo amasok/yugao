@@ -246,10 +246,13 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 	var wait *WaitError
 	var until time.Time // the pause as recorded, at most reviewsMaxUntil ahead
 	var backoff time.Duration
+	var recorded time.Time // the reading's time written
 	check := func(record bool) error {
 		wait = nil
-		now := r.clock.Now()
 		err := r.gate.Update(ctx, func(x *OthersRecord) bool {
+			// Now is taken under the lock: one taken before waiting for it would be
+			// before the time the holder wrote, and seem a clock set back.
+			now := r.clock.Now()
 			// A pause or a reset further ahead than they can be (a clock set back, a file
 			// written so) is cut, and kept cut: it does not wait hours.
 			bounded := boundPause(now, x)
@@ -260,7 +263,7 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 			if x.Reads == nil {
 				x.Reads = map[string]time.Time{}
 			}
-			x.Reads[scope] = now
+			x.Reads[scope], recorded = now, now
 			return true
 		})
 		if err != nil {
@@ -276,6 +279,11 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 			return readmodel.Others{}, review.GitHubRate{}, err
 		}
 		if err := r.take(r.clock.Now()); err != nil {
+			var lim *AgentLimitError
+			if !errors.As(err, &lim) {
+				// The agents' count's file could not be used: not read, as the gap's.
+				err = &unavailableError{why: clipReason(err.Error())}
+			}
 			return readmodel.Others{}, review.GitHubRate{}, err
 		}
 	}
@@ -288,14 +296,21 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 	o, err := c.Others(ctx)
 	after, afterBackoff, rate := c.pause()
 	limited := !after.Equal(until) || afterBackoff != backoff
-	if limited || rate.Known {
+	// No token: GitHub was not asked, so the reading's time is taken back (the next call
+	// says "gh auth login" again, and reads at once after logging in).
+	noToken := errors.Is(err, outbox.ErrNotLoggedIn) || errors.Is(err, outbox.ErrNoGH)
+	if limited || rate.Known || noToken {
 		// The reading was made: a file that cannot be written now only loses the points.
 		_ = r.gate.Update(ctx, func(x *OthersRecord) bool {
 			if rate.Known {
 				x.Rate = rate
 			}
-			if limited {
+			// Another process's longer pause is kept.
+			if limited && after.After(x.Until) {
 				x.Until, x.Backoff = after, afterBackoff
+			}
+			if noToken && x.Reads[scope].Equal(recorded) {
+				delete(x.Reads, scope)
 			}
 			return true
 		})
