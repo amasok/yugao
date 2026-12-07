@@ -222,6 +222,9 @@ type ApprovalRecorded struct {
 	Fingerprint      string               `json:"fingerprint"`
 	HiddenOps        int                  `json:"hidden_ops"`
 	Ops              []ApprovalRecordedOp `json:"ops"`
+	// MoreOps counts the operations past MaxApprovalItems, or left out to keep within
+	// MaxApprovalOutput.
+	MoreOps int `json:"more_ops,omitempty"`
 }
 
 // ApprovalRecordedOp is one operation of the approval recorded.
@@ -555,6 +558,10 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 		for _, n := range outbox.RequestNames(o) {
 			x.Reviewers = append(x.Reviewers, vis(n))
 		}
+		if len(r.Ops) == MaxApprovalItems {
+			r.MoreOps++
+			continue
+		}
 		r.Ops = append(r.Ops, x)
 	}
 	return r
@@ -710,6 +717,46 @@ func fitApproval(a *Approval, limit int) {
 			size -= jsonSize(p.Commits[len(p.Commits)-1]) + 1
 			p.Commits = p.Commits[:len(p.Commits)-1]
 			p.MoreCommits++
+			if fits() {
+				return
+			}
+		}
+	}
+	// Still over (the record's messages, the warnings, the labels): the record's messages
+	// and the screens' warnings go, then the record's operations and the sends from the
+	// back, counted; nothing is left over the bound.
+	if r := a.Recorded; r != nil {
+		for i := range r.Ops {
+			size -= jsonSize(r.Ops[i].Message) + jsonSize(r.Ops[i].Warning)
+			r.Ops[i].Message, r.Ops[i].Warning = "", ""
+		}
+		if fits() {
+			return
+		}
+	}
+	for i := len(a.Screens) - 1; i >= 0; i-- {
+		size -= jsonSize(a.Screens[i].Warnings)
+		a.Screens[i].Warnings = nil
+		if fits() {
+			return
+		}
+	}
+	if r := a.Recorded; r != nil {
+		for len(r.Ops) > 0 {
+			size -= jsonSize(r.Ops[len(r.Ops)-1]) + 1
+			r.Ops = r.Ops[:len(r.Ops)-1]
+			r.MoreOps++
+			if fits() {
+				return
+			}
+		}
+	}
+	for i := len(a.Screens) - 1; i >= 0; i-- {
+		s := &a.Screens[i]
+		for len(s.Sends) > 0 {
+			size -= jsonSize(s.Sends[len(s.Sends)-1]) + 1
+			s.Sends = s.Sends[:len(s.Sends)-1]
+			s.MoreItems++
 			if fits() {
 				return
 			}

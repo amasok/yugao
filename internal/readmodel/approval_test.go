@@ -202,6 +202,32 @@ func TestApprovalOfBounds(t *testing.T) {
 	}
 }
 
+// The record's messages and the warnings are not trusted either: 300 operations and 50
+// warnings a screen of "<" (6 bytes each as JSON) still keep the whole within the bound.
+func TestApprovalOfBoundsRecordAndWarnings(t *testing.T) {
+	lt := strings.Repeat("<", 2000)
+	var ops []outbox.Op
+	for i := range 300 {
+		ops = append(ops, outbox.Op{Seq: i + 1, Kind: outbox.KindReply, State: outbox.Held, ApprovalKind: outbox.ApprovalRespond,
+			Result: outbox.Result{Message: lt, Warning: lt}})
+	}
+	var screens []ApprovalScreenIn
+	for range 4 {
+		in := respondIn()
+		for range 60 {
+			in.Respond.Warnings = append(in.Respond.Warnings, lt)
+		}
+		screens = append(screens, in)
+	}
+	a := ApprovalOf(approvalAt, mine(), screens, map[string]bool{"t_seen": true}, ops)
+	if n := ApprovalSize(a); n > MaxApprovalOutput {
+		t.Fatalf("size = %d", n)
+	}
+	if r := a.Recorded; r == nil || len(r.Ops)+r.MoreOps != 300 || len(r.Ops) > MaxApprovalItems {
+		t.Errorf("recorded = %d ops, %d more", len(r.Ops), r.MoreOps)
+	}
+}
+
 // The keys approval show promises (design-output.md 1 章): removing or renaming one is a
 // new schema_version.
 func TestApprovalKeys(t *testing.T) {
@@ -226,7 +252,7 @@ func TestApprovalKeys(t *testing.T) {
 			"reviewers,selected,send_mode,side,start_line,task_link,text,why",
 		reflect.TypeFor[ApprovalText]():       "body,body_omitted,bytes,hidden,title,truncated",
 		reflect.TypeFor[ApprovalReviewer]():   "name,requested,selected,source,team",
-		reflect.TypeFor[ApprovalRecorded]():   "approved_at,fingerprint,hidden_ops,kind,ops,signature_checked",
+		reflect.TypeFor[ApprovalRecorded]():   "approved_at,fingerprint,hidden_ops,kind,more_ops,ops,signature_checked",
 		reflect.TypeFor[ApprovalRecordedOp](): "attempts,draft,fingerprint,message,op,reviewers,state,verify,warning",
 	} {
 		if got := keys(typ); got != want {
