@@ -3,6 +3,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -48,6 +49,61 @@ func TestOpenInRepoRefusesFileSwappedWhileOpening(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
+}
+
+// The file a yugao.db made a link for the moment it is opened points to is neither made
+// nor written before the check refuses it: the DSN does not make the file, and WAL is set
+// only on a checked connection.
+func TestOpenInRepoLeavesLinkTargetAlone(t *testing.T) {
+	swap := func(t *testing.T, c, target string) {
+		db := Path(c)
+		openHook = func() {
+			os.Rename(db, db+".orig")
+			os.Symlink(target, db)
+		}
+		stillHook = func() {
+			stillHook = nil
+			os.Remove(db)
+			os.Rename(db+".orig", db)
+		}
+		t.Cleanup(func() { openHook, stillHook = nil, nil })
+	}
+	t.Run("not there", func(t *testing.T) {
+		c := gitDir(t, true)
+		target := filepath.Join(t.TempDir(), "made.db")
+		swap(t, c, target)
+		if s, err := OpenInRepo(bg, c); err == nil {
+			s.Close()
+			t.Fatal("opened")
+		}
+		if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the link's target was made (err = %v)", err)
+		}
+	})
+	t.Run("rollback journal", func(t *testing.T) {
+		c := gitDir(t, true)
+		target := filepath.Join(t.TempDir(), "app.db")
+		raw, err := sql.Open("sqlite", "file:"+target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := raw.Exec("CREATE TABLE t (x)"); err != nil {
+			t.Fatal(err)
+		}
+		raw.Close()
+		before := sum(t, target)
+		swap(t, c, target)
+		if s, err := OpenInRepo(bg, c); err == nil {
+			s.Close()
+			t.Fatal("opened")
+		}
+		if sum(t, target) != before {
+			t.Error("the link's target changed")
+		}
+		if _, err := os.Lstat(target + "-wal"); !errors.Is(err, os.ErrNotExist) {
+			t.Error("the link's target got a -wal")
+		}
+	})
 }
 
 // sameOpened, the check every opener shares, takes only the file that was checked.

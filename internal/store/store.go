@@ -65,8 +65,13 @@ func openFile(ctx context.Context, path string, check func(context.Context, sqli
 	// waiting. Reads outside a transaction never take the write lock; a read-only
 	// transaction should be begun with sql.TxOptions{ReadOnly: true}, which the driver
 	// begins deferred, so that it neither waits for writers nor holds them up.
+	//
+	// mode=rw: the file is not made (it exists), and journal_mode=WAL, which writes, is set
+	// by migrateWithin on a connection check has passed, not in the DSN: the DSN's PRAGMAs
+	// run while the driver opens the file, before check, so a yugao.db made a link for the
+	// moment it is opened would have its target made or written (#27).
 	dsn := "file:" + (&url.URL{Path: path}).EscapedPath() +
-		"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(" + strconv.Itoa(int(busyTimeout/time.Millisecond)) + ")&_pragma=foreign_keys(1)&_txlock=immediate"
+		"?mode=rw&_pragma=busy_timeout(" + strconv.Itoa(int(busyTimeout/time.Millisecond)) + ")&_pragma=foreign_keys(1)&_txlock=immediate"
 	db := sql.OpenDB(safeConnector{dsn: dsn, drv: &sqlite.Driver{}, check: check})
 	s := &Store{db: db, path: path}
 	if err := s.migrateRetry(ctx); err != nil {
@@ -156,6 +161,11 @@ func (s *Store) migrateWithin(ctx context.Context, wait time.Duration) (err erro
 			conn.Raw(func(any) error { return driver.ErrBadConn })
 		}
 	}()
+	// WAL is kept in the file, so setting it once here (on a checked connection) holds for
+	// every connection after; it can fail as busy when several processes open a new file.
+	if _, err := conn.ExecContext(ctx, "PRAGMA journal_mode=WAL"); err != nil {
+		return err
+	}
 	return migrateWith(ctx, conn, migrations, s.backup)
 }
 
