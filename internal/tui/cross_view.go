@@ -337,6 +337,8 @@ func approvalWord(kind string) string {
 		return "返信を送る"
 	case "merge_pr":
 		return "merge"
+	case "review_pr":
+		return "レビューを送る"
 	}
 	return "?"
 }

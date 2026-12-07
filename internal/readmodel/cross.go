@@ -76,7 +76,7 @@ type CrossRow struct {
 	Unresolved int `json:"unresolved"`
 	Awaiting   int `json:"awaiting"` // GitHub's threads waiting for an answer (返事がまだ)
 
-	// The latest approval: publish_pr, respond_pr, merge_pr, "?" ("" before any), and how
+	// The latest approval: publish_pr, respond_pr, merge_pr, review_pr, "?" ("" before any), and how
 	// many of its operations are on the way, held and failed.
 	Approval   string `json:"approval,omitempty"`
 	OpsPending int    `json:"ops_pending"`
@@ -108,7 +108,7 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 		Updated:        c.UpdatedAt,
 		Unresolved:     count(c.Unresolved),
 		Awaiting:       count(c.Awaiting),
-		Approval:       oneOf(c.ApprovalKind, true, "publish_pr", "respond_pr", "merge_pr"),
+		Approval:       oneOf(c.ApprovalKind, true, "publish_pr", "respond_pr", "merge_pr", "review_pr"),
 		OpsPending:     count(c.OpsPending),
 		OpsHeld:        count(c.OpsHeld),
 		OpsFailed:      count(c.OpsFailed),
