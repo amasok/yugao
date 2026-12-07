@@ -703,7 +703,8 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 // unless another open change of the pull request was started meanwhile. It holds the send
 // lock (#43): a start of the pull request fetches and records its change holding it, so
 // what is seen here is not one fetched but not yet recorded. When another process holds
-// the lock the refs stay, as when they cannot be removed (a later start writes them over).
+// the lock the refs stay: the next sync or start of another person's pull request removes
+// them (Sync.dropLeftRefs).
 func (r *Review) dropPRRefs(ctx context.Context, number int) {
 	if r.prLock == nil {
 		return

@@ -26,6 +26,7 @@ type TheirsGit interface {
 	FetchPR(ctx context.Context, req outbox.PRFetchRequest) error
 	KeepPRRefs(ctx context.Context, number int, oids []string) error
 	DropPRRefs(ctx context.Context, number int) error
+	PRRefNumbers(ctx context.Context) ([]int, error)
 	MergeBaseOf(ctx context.Context, a, b string) (string, error)
 	PushURL(ctx context.Context, remote, owner, name string) (string, error)
 }
@@ -596,8 +597,9 @@ func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string
 // and removes the refs of a closed change. It reads the change and writes the refs holding
 // the send lock (#43), as a fetch of the pull request and a start record theirs: what it
 // reads is not left behind by one of them meanwhile. When another process holds the lock,
-// nothing is done: the next sync does it (the other may be fetching this very pull
-// request).
+// nothing is done: the next sync or start of another person's pull request does it (the
+// other may be fetching this very pull request). The refs of pull requests with no open
+// change (a close that met the lock held, a start that failed after its fetch) go then too.
 func (s *Sync) keepTheirs(ctx context.Context, id string, res *readmodel.SyncResult) {
 	if s.theirs == nil {
 		return
@@ -607,14 +609,58 @@ func (s *Sync) keepTheirs(ctx context.Context, id string, res *readmodel.SyncRes
 		return
 	}
 	if err != nil {
-		res.Warnings = append(res.Warnings, "前の head を残せませんでした")
+		res.Warnings = append(res.Warnings, "PR の ref を整理できませんでした")
 		return
 	}
 	defer unlock()
+	s.keepLocked(ctx, id, res)
+	s.dropLeftRefs(ctx, res)
+}
+
+// maxDropLeft bounds the pull requests whose left refs one sync removes (refs/yugao/pr/
+// can be written from a sandbox): the rest go at the next.
+const maxDropLeft = 20
+
+// dropLeftRefs removes the refs of the pull requests with no open change here (the send
+// lock is held: a start records its change before it lets go of the lock, so no refs are
+// seen fetched but not yet recorded).
+func (s *Sync) dropLeftRefs(ctx context.Context, res *readmodel.SyncResult) {
+	nums, err := s.theirs.git.PRRefNumbers(ctx)
+	if err != nil || len(nums) == 0 {
+		return
+	}
+	var left []int
+	if s.store.View(ctx, func(tx ReadTx) error {
+		for _, n := range nums {
+			_, live, err := tx.LiveTheirs(n)
+			if err != nil {
+				return err
+			}
+			if !live {
+				left = append(left, n)
+			}
+		}
+		return nil
+	}) != nil {
+		return
+	}
+	for i, n := range left {
+		if i >= maxDropLeft {
+			break
+		}
+		if err := s.theirs.git.DropPRRefs(ctx, n); err != nil {
+			res.Warnings = append(res.Warnings, "PR の ref を消せませんでした")
+			return
+		}
+	}
+}
+
+// keepLocked is keepTheirs with the send lock held.
+func (s *Sync) keepLocked(ctx context.Context, id string, res *readmodel.SyncResult) {
 	var c review.Change
 	var ths []review.Thread
 	var live bool
-	err = s.store.View(ctx, func(tx ReadTx) error {
+	err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err
