@@ -184,7 +184,7 @@ var table = map[Op][]Kind{
 	OpApproveReview:     {KindUser},
 }
 
-// webOps are all user:web may do (ADR 0112, openspec/changes/web-approval design.md 2 章):
+// webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
 // the four approvals and, for their confirmation screens, the reading of the head again
 // (OpRefresh) and the sync before sending (OpSync). The use cases also refuse user:web the
 // public methods of these operations that are no approval's preparation (the TUI's R, g,

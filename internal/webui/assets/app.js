@@ -1,5 +1,5 @@
 // yugao web: the page draws only with textContent (no HTML from text), and approves only
-// what the server's begin returned (openspec/changes/web-approval design-web.md).
+// what the server's begin returned (openspec/changes/archive/2026-12-07-web-approval design-web.md).
 "use strict";
 
 (function () {

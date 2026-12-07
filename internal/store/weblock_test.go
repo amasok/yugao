@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// One `yugao web` a repository (openspec/changes/web-approval design.md 1 章): web.lock is
+// One `yugao web` a repository (openspec/changes/archive/2026-12-07-web-approval design.md 1 章): web.lock is
 // held apart from send.lock (the TUI sends while the Web server runs), and a second Web
 // server, of this process or another, is refused.
 func TestWebLock(t *testing.T) {

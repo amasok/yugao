@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 )
 
-// The fields of kind fieldWeb (openspec/changes/web-approval design.md 6.1) are what
+// The fields of kind fieldWeb (openspec/changes/archive/2026-12-07-web-approval design.md 6.1) are what
 // `yugao web` adds in WebScreen.GitHub: each one set alone reaches it, and approval show
 // still does not print it.
 func TestWebScreenShowsTheWebFields(t *testing.T) {

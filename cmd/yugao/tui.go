@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/tui"
+	"github.com/amasok/yugao/internal/webui"
 	"github.com/amasok/yugao/internal/wire"
 )
 
@@ -64,6 +65,12 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 		theme.askerErr = nil // (the TUI says it its own way)
 	}
 	theme.askerName, theme.askerTimeout = agentName(cfg.Agent), cfg.Agent.TimeoutDuration()
+	// The key screen of the browser's approvals (W, openspec/changes/archive/2026-12-07-web-approval design.md
+	// 3.1): the passkeys' file is each screen's (repoOptions, runCross). The registration's
+	// server is internal/webui's (internal/wire cannot import it: webui's tests build on
+	// wire); it logs nowhere, the TUI holds the terminal.
+	theme.web = tui.WebKeys{Enabled: cfg.WebApproval.Enabled, Refused: cfg.WebApprovalRefused,
+		Registrar: webui.Registrar{}}
 	// Where it started decides the screen, before any store is opened (made).
 	place, err := wire.Locate(ctx, dir)
 	if err != nil {
@@ -87,7 +94,10 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 
 // repoOptions are the TUI's options on a repository's services.
 func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
+	web := theme.web
+	web.Credentials = s.WebCredentials()
 	return tui.Options{
+		WebKeys:      web,
 		Review:       s.Review,
 		Query:        s.Query,
 		Publish:      s.Publish,
@@ -112,6 +122,7 @@ type screenOptions struct {
 	askerErr     error
 	askerName    string
 	askerTimeout time.Duration
+	web          tui.WebKeys // (without the passkeys' file: each screen gives its own)
 }
 
 // agentName is what the screens call the agent of a: its command's name, or the shared
@@ -133,7 +144,10 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 	if err != nil {
 		return err
 	}
+	web := theme.web
+	web.Credentials = cs.WebCredentials()
 	return tui.RunCross(ctx, tui.CrossOptions{
+		WebKeys:    web,
 		Cross:      cs.Cross,
 		Folder:     cs.Folder,
 		Upper:      place.Upper,

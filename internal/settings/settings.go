@@ -24,7 +24,7 @@ type Config struct {
 	// written by someone else (internal/config sets it, and empties Agent.Command).
 	AgentRefused string `toml:"-"`
 	// WebApproval is [web_approval]: approving in the browser with `yugao web`
-	// (openspec/changes/web-approval design-web.md 6 章).
+	// (openspec/changes/archive/2026-12-07-web-approval design-web.md 6 章).
 	WebApproval WebApprovalConfig `toml:"web_approval"`
 	// WebApprovalRefused says why [web_approval] enabled is not taken ("" when it is):
 	// internal/config sets it, and clears Enabled, when config.toml can be written by

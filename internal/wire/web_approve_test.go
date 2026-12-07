@@ -22,7 +22,7 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// Approving in the browser through the real wiring (openspec/changes/web-approval design.md
+// Approving in the browser through the real wiring (openspec/changes/archive/2026-12-07-web-approval design.md
 // 4.2・4.3, design-web.md 8 章「承認」の app のもの): ApprovalDigests binds a screen,
 // the passkey signs the ChallengeInput, NewWebProof saves the sign count, and
 // ApproveVerified approves as user:web with the approval key's HMAC, keeping the

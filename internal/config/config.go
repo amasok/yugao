@@ -54,7 +54,7 @@ func LoadFile(path string) (Config, error) {
 	if len(cfg.Agent.Command) > 0 && writableByOthers(fi) {
 		cfg.Agent.Command, cfg.AgentRefused = nil, agentRefusedText
 	}
-	// [web_approval] enabled lets the browser approve (openspec/changes/web-approval
+	// [web_approval] enabled lets the browser approve (openspec/changes/archive/2026-12-07-web-approval
 	// design.md 1 章): it is on only from a config.toml that a sandbox or another user
 	// cannot have written.
 	if cfg.WebApproval.Enabled && writableByOthers(fi) {

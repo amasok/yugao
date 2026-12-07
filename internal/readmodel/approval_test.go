@@ -32,7 +32,7 @@ const (
 	fieldSecret = "secret" // not printed (design.md 4.3)
 	// fieldWeb: filled by the GitHub stage, or what the screen works with, and not printed
 	// by approval show, but shown by `yugao web` in WebScreen.GitHub as the approval is
-	// judged by it (openspec/changes/web-approval design.md 6.1).
+	// judged by it (openspec/changes/archive/2026-12-07-web-approval design.md 6.1).
 	fieldWeb = "web"
 )
 

@@ -47,7 +47,7 @@ var selectorRules = []selectorRule{
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
 	{pkg: "", names: []string{"ApproveRespond"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves sending the replies (the user)"},
-	// openspec/changes/web-approval design.md 7 章: the browser's server makes the same
+	// openspec/changes/archive/2026-12-07-web-approval design.md 7 章: the browser's server makes the same
 	// confirmation screens (it approves them only through ApproveVerified).
 	// (Prepare itself is a name database/sql has too; the agents' entry points are kept from
 	// it by approval_test.go's readerOnly.)
@@ -71,10 +71,14 @@ var selectorRules = []selectorRule{
 		why: "only the TUI and the MCP server's sync_reviews sync (the CLI runs in the sandbox, with no token)"},
 	{pkg: "", names: []string{"PickReply", "DeleteReply", "SetResolveOnSend", "SetHold"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/review"},
 		why: "only the user chooses what is sent, resolved or held back (design.md 4.4, 9 章)"},
-	// openspec/changes/web-approval design.md 4.3・7 章: the browser approves only through
+	// openspec/changes/archive/2026-12-07-web-approval design.md 4.3・7 章: the browser approves only through
 	// the passkey's check, and only the Web server makes that check's proof.
 	{pkg: "", names: []string{"ApproveVerified", "NewWebProof"}, allowed: []string{"internal/webui", "internal/app"},
 		why: "only the Web server approves with the passkey's check (user:web)"},
+	// design.md 3.1: the passkeys' file is built by the wiring only; the TUI's key screen
+	// gets it as a port (and saves a key only on the user's y), the MCP server not at all.
+	{pkg: "internal/approvalkey", names: []string{"NewWebCredentials"}, allowed: []string{"internal/wire", "internal/approvalkey"},
+		why: "the passkeys' file is built by the wiring for the TUI and yugao web only"},
 	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
 		why: "the key that signs is built for the TUI only"},
 }
@@ -92,7 +96,7 @@ func TestMCPGetsNoSigningKey(t *testing.T) {
 	}
 }
 
-// `yugao web` is built by wire.OpenWeb (openspec/changes/web-approval design.md 1 章):
+// `yugao web` is built by wire.OpenWeb (openspec/changes/archive/2026-12-07-web-approval design.md 1 章):
 // web.lock, the approval key's checks and the passkeys' file, before anything listens.
 func TestWebIsBuiltByOpenWeb(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("..", "..", "cmd", "yugao", "web.go"))
@@ -229,7 +233,7 @@ import ("github.com/amasok/yugao/internal/gitrepo"; "github.com/amasok/yugao/int
 func f(r *gitrepo.Repo, c *github.Client) { r.Push(nil, "", "", ""); c.CreatePullRequest(nil, github.NewPullRequest{}) }`, 0},
 		{"push without gitrepo", "internal/tui", `package tui
 func f(s interface{ Push() }) { s.Push() }`, 0},
-		// openspec/changes/web-approval design.md 7 章.
+		// openspec/changes/archive/2026-12-07-web-approval design.md 7 章.
 		{"tui approves verified", "internal/tui", `package tui
 func f(p interface{ ApproveVerified(); NewWebProof() }) { p.NewWebProof(); p.ApproveVerified() }`, 2},
 		{"wire approves verified", "internal/wire", `package wire

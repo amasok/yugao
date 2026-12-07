@@ -17,7 +17,7 @@ import (
 )
 
 // WebCredentialsFile is the file of the keys that may approve in the browser
-// (openspec/changes/web-approval design.md 3.1), next to the approval key.
+// (openspec/changes/archive/2026-12-07-web-approval design.md 3.1), next to the approval key.
 const WebCredentialsFile = "web-credentials.json"
 
 // webCredentialsLock is the lock the file is read again and written under.

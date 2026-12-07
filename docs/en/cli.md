@@ -135,12 +135,17 @@ The CLI has no command to pull in from GitHub, because in sbx the CLI runs insid
 
 The fields added to the `--json` output after a PR is opened (`external` and `github` on comments, `origin`, `github` and `reply_draft` on threads, `pr` on `review show`) are the same as in MCP ([mcp.md](mcp.md#fields-added-after-opening-a-pr)).
 
+## web (for people)
+
+`yugao web` is not for agents: it is for a person approving in the browser. It shows the confirmation screens of the repository it started in, in your own browser, and approves them with a user verification such as Touch ID (the author is `user:web`). It is off by default, and needs `[web_approval] enabled = true` in the settings and a key registered with the TUI's `W`. `--print-url` prints the URL instead of opening the browser. See [web.md](web.md). It exits with code 2 when it cannot start. An agent can run it, but without the user verification nothing can be approved.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Done |
 | 1 | Could not be done (the message says why and what to do) |
+| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on) |
 | 3 | `review wait` timed out |
 
 ## Opening PRs

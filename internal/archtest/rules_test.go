@@ -60,12 +60,12 @@ var layers = map[string]layer{
 
 	"internal/termsafe": layerCommon,
 	"internal/xdg":      layerCommon,
-	// WebAuthn's checks for yugao web (openspec/changes/web-approval design.md 3.2): the
+	// WebAuthn's checks for yugao web (openspec/changes/archive/2026-12-07-web-approval design.md 3.2): the
 	// standard library only, no file or network.
 	"internal/webauthn": layerCommon,
 
 	"internal/tui":       layerEntry,
-	"internal/webui":     layerEntry, // yugao web (openspec/changes/web-approval design.md 7 章)
+	"internal/webui":     layerEntry, // yugao web (openspec/changes/archive/2026-12-07-web-approval design.md 7 章)
 	"internal/cli":       layerEntry,
 	"internal/mcpserver": layerEntry,
 

@@ -67,6 +67,8 @@ type Options struct {
 	AskerName string
 	// AskerTimeout is how long an answer is waited for (shown while waiting; 0: not shown).
 	AskerTimeout time.Duration
+	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
+	WebKeys WebKeys
 }
 
 // screen is one of the TUI's screens.
@@ -148,6 +150,7 @@ type Model struct {
 	aq       askState // the question to the agent (agentask.go; m.ask is the footer's y/N)
 	asks     *askRuns // the questions not returned yet
 	confirm  *confirmState
+	wk       *webKeys // the key screen of the browser's approvals (W)
 	help     bool
 	status   string
 	isErr    bool
@@ -188,7 +191,27 @@ func Run(ctx context.Context, opt Options) error {
 	m := New(ctx, opt)
 	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	m.stopAsks(askStopWait)
+	m.closeWebKeys()
 	return err
+}
+
+// closeWebKeys closes the key screen, stopping a registration still running.
+func (m *Model) closeWebKeys() {
+	if m.wk != nil {
+		m.wk.close()
+		m.wk = nil
+	}
+}
+
+// openWebKeys opens the key screen (W), or says why it does not open.
+func (m *Model) openWebKeys() tea.Cmd {
+	w, cmd, why := openWebKeys(m.ctx, m.opt.WebKeys, m.opt.Now)
+	if w == nil {
+		m.status, m.isErr = why, true
+		return nil
+	}
+	m.wk = w
+	return cmd
 }
 
 func (m *Model) cur() screen { return m.stack[len(m.stack)-1] }
@@ -538,6 +561,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.editorDone(msg)
 	case askDoneMsg, askTickMsg:
 		return m, m.gotAsk(msg)
+	case wkMsg:
+		if m.wk == nil || msg.owner() != m.wk {
+			return m, nil
+		}
+		return m, m.wk.update(msg)
 	case tea.PasteMsg:
 		if m.input != nil && !m.input.preview {
 			msg.Content = termsafe.String(msg.Content)
@@ -584,6 +612,13 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
 	if s == "ctrl+c" && m.input == nil { // with the input open, it asks first
 		return tea.Quit
+	}
+	if m.wk != nil {
+		cmd, closed := m.wk.key(s)
+		if closed {
+			m.wk = nil
+		}
+		return cmd
 	}
 	if m.confirm != nil {
 		return m.confirmKey(s)

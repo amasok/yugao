@@ -15,7 +15,7 @@ import (
 func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
 	allowed := map[string]bool{
 		"Prepare": true, "PrepareRespond": true, "PrepareMerge": true, "PrepareReview": true, "ReadForSend": true,
-		// The browser's own (openspec/changes/web-approval design.md 4 章): binding a
+		// The browser's own (openspec/changes/archive/2026-12-07-web-approval design.md 4 章): binding a
 		// screen, and approving with the passkey's proof (user:web only).
 		"ApprovalDigests": true, "ApproveVerified": true,
 		// The browser's list: the screens made by Prepare* (design.md 4.1).

@@ -75,7 +75,7 @@ func (k *Key) Verify(msg []byte, sig string) (bool, error) {
 
 // Check reads the key as Verify does, without making one: ErrNoKey with none, and the
 // place's errors (a link, another user's, others may read it, inside the repository).
-// `yugao web` starts only when it passes (openspec/changes/web-approval design.md 1 章).
+// `yugao web` starts only when it passes (openspec/changes/archive/2026-12-07-web-approval design.md 1 章).
 func (k *Key) Check() error {
 	_, err := k.load(false)
 	return err

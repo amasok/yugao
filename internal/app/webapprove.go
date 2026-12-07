@@ -20,7 +20,7 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// Approving in the browser (openspec/changes/web-approval design.md 4 章, ADR 0112): the
+// Approving in the browser (openspec/changes/archive/2026-12-07-web-approval design.md 4 章, ADR 0112): the
 // screens the browser shows are bound to their whole fingerprints (ApprovalDigests, the
 // approval's own calculation); the passkey signs the SHA-256 of a ChallengeInput naming
 // them; and ApproveVerified approves one screen only when that challenge is the one

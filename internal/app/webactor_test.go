@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// user:web (openspec/changes/web-approval design.md 2 章) may call no public method that
+// user:web (openspec/changes/archive/2026-12-07-web-approval design.md 2 章) may call no public method that
 // takes a writer but the confirmation screens' Prepare* and ReadForSend: the TUI's
 // approvals refuse it (it approves only through the passkey's check, a later stage), and
 // every other operation is the TUI's or an agent's. Each is refused before any port is

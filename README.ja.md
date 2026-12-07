@@ -88,6 +88,7 @@ yugao
 | TUI | あなた | 差分を読む・コメントする・エージェントに渡す・確認の画面で承認して GitHub に送る | `yugao` | [docs/tui.md](docs/tui.md) |
 | CLI | エージェント (と、スクリプト) | レビューを始める・待つ・スレッドに答える・`--json`・読むだけの `status`・承認の中身の `approval show` | `yugao --help` | [docs/cli.md](docs/cli.md) |
 | MCP | Claude Code などのエージェント | CLI と同じことを道具で (15 個)・取り込み (`sync_reviews`)・ほかの人の PR を始める | `claude mcp add yugao -- yugao mcp` | [docs/mcp.md](docs/mcp.md) |
+| Web | あなた | 確認の画面を手元のブラウザで見て、Touch ID で承認する (既定は無効) | `yugao web` | [docs/web.md](docs/web.md) |
 
 ## 文書
 

@@ -1,4 +1,4 @@
-// Package webui is `yugao web` (openspec/changes/web-approval design.md, design-web.md): a
+// Package webui is `yugao web` (openspec/changes/archive/2026-12-07-web-approval design.md, design-web.md): a
 // Web server on this computer's loopback only, where the user approves, with a passkey's
 // check (WebAuthn), the confirmation screens the TUI would open. It writes as user:web,
 // only through app.Publish's ApproveVerified.
@@ -55,16 +55,20 @@ type Options struct {
 	Idle time.Duration
 	// Now is time.Now unless set (the tests).
 	Now func() time.Time
+	// VersionChanged reports whether the store's version is no longer this build's
+	// (another yugao migrated it): the server then stops (design.md 1 章). nil: never.
+	VersionChanged func(ctx context.Context) bool
+	// VersionPoll is how often VersionChanged is asked: VersionPoll unless set (the tests).
+	VersionPoll time.Duration
 }
+
+// VersionPoll is how often the store's version is looked at.
+const VersionPoll = 2 * time.Second
 
 // Server is a running `yugao web`.
 type Server struct {
-	opt    Options
-	port   int
-	origin string
-	token  string // the start's token, used once
-	cookie string // the cookie's value after the token
-	csrf   string
+	*gate
+	opt Options
 
 	ctx    context.Context // the server's: approvals and sends run on it
 	cancel context.CancelFunc
@@ -74,7 +78,6 @@ type Server struct {
 	idle   *time.Timer
 
 	mu          sync.Mutex
-	tokenUsed   bool
 	set         *screenSet
 	lastRefresh time.Time
 	session     *session
@@ -105,13 +108,16 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{opt: opt, port: port, origin: "http://localhost:" + strconv.Itoa(port), token: random(32),
-		cookie: random(32), csrf: random(32), lns: lns, done: make(chan struct{}), results: map[string]*outcome{}}
+	s := &Server{opt: opt, lns: lns, done: make(chan struct{}), results: map[string]*outcome{}}
+	s.gate = newGate(port, s.logf)
 	s.ctx, s.cancel = context.WithCancel(ctx)
 	s.http = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
 		IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 		BaseContext: func(net.Listener) context.Context { return s.ctx }}
 	s.idle = time.AfterFunc(opt.Idle, s.stop)
+	if opt.VersionChanged != nil {
+		go s.watchVersion()
+	}
 	var wg sync.WaitGroup
 	for _, ln := range lns {
 		wg.Add(1)
@@ -192,6 +198,29 @@ func (s *Server) stop() { s.cancel() }
 
 // touch puts off the idle stop: a POST came.
 func (s *Server) touch() { s.idle.Reset(s.opt.Idle) }
+
+// watchVersion stops the server once the store's version changed: its screens and
+// approvals would be read and written with another version's schema.
+func (s *Server) watchVersion() {
+	poll := s.opt.VersionPoll
+	if poll <= 0 {
+		poll = VersionPoll
+	}
+	t := time.NewTicker(poll)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-t.C:
+			if s.opt.VersionChanged(s.ctx) {
+				s.logf("yugao web: store の版が変わりました (ほかの yugao が移しました)。止まります")
+				s.stop()
+				return
+			}
+		}
+	}
+}
 
 // webauthnConfig is what the assertions must come from.
 func (s *Server) webauthnConfig() webauthn.Config {

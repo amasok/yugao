@@ -22,7 +22,7 @@ func Open(rawURL string) error {
 }
 
 // OpenLoopback opens the page of a server yugao runs on this machine (`yugao web`,
-// openspec/changes/web-approval design.md 1 章): only http://localhost:<port>/, with a
+// openspec/changes/archive/2026-12-07-web-approval design.md 1 章): only http://localhost:<port>/, with a
 // query (the token) and nothing else: no other host, path, user or fragment.
 func OpenLoopback(rawURL string) error {
 	if !loopbackURL(rawURL) {

@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// user:web (openspec/changes/web-approval design.md 2 章), through the real wiring: it opens
+// user:web (openspec/changes/archive/2026-12-07-web-approval design.md 2 章), through the real wiring: it opens
 // every confirmation screen (Prepare*, with the reading of the head again and the sync
 // inside) but its Approve* are refused until the passkey's check (a later stage); nothing
 // reaches the outbox or GitHub, and the TUI's user approves the same preview as before.

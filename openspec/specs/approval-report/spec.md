@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`yugao approval show` と MCP の `get_approval` が、TUI の確認の画面と同じ手元の段から作った承認の中身と記録された最後の承認を、何も書かず GitHub にも問い合わせずに出す。外の画面とエージェントが「何が承認されるか」を読むための口で、承認は TUI の画面が正。
+`yugao approval show` と MCP の `get_approval` が、TUI の確認の画面と同じ手元の段から作った承認の中身と記録された最後の承認を、何も書かず GitHub にも問い合わせずに出す。外の画面とエージェントが「何が承認されるか」を読むための口で、承認は人の入口 (TUI と Web) の画面が正。
 
 ## Requirements
 
@@ -89,3 +89,11 @@ yugao は、TUI の確認の画面のデータ (`PublishPreview`・`RespondPrevi
 #### Scenario: 秘密の入った設定
 - **WHEN** `http.proxy=http://u:pass@proxy:8080`、`credential.helper=!f(){ echo password=ghp_x; }; f`、`url.https://u:TOKEN@github.com/.insteadOf` を設定したリポジトリで、PR を出す前の変更に `get_approval` を呼ぶ
 - **THEN** 結果のどこにも `pass`・`ghp_x`・`TOKEN` が出ず、設定の行には値も値の hash もなく `has_value` だけが出る
+
+### Requirement: 記録された承認の入口を出す
+`approval show` と `get_approval` は、記録された最後の承認の書き手 (`user:tui` / `user:web`) を `recorded.approved_by` に出す (MUST)。値は store の列から読み、署名を確かめていないこと (`recorded.signature_checked: false`) は変えない。集合にない値は `"?"` にする。TUI の概要の送り出しの行は、`user:web` の承認に「Web で承認」の印を出す。
+根拠: 実装で書く (web-approval の design.md 7 章)
+
+#### Scenario: Web で承認した変更
+- **WHEN** `yugao web` で承認した変更について、`yugao approval show --json` と MCP の `get_approval` を呼ぶ
+- **THEN** どちらも `recorded.approved_by` が `user:web` で、`recorded.signature_checked` は偽

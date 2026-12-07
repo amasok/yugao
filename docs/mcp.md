@@ -28,7 +28,7 @@ claude mcp add yugao -- yugao mcp     # Claude Code の例
 | `sync_reviews` | 読む | PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub を読むだけで、書かない)。返すのは数と PR の様子だけで、他者の文は出さない。番は変えない |
 | `get_status` | 読む | このリポジトリの変更と送り出しの状態。`yugao status --json` と同じ形 ([cli.md](cli.md#status-読むだけ))。引数はなく、ほかのリポジトリ (横断の画面で登録したもの) は返さない。書き込みの回数に数えない |
 | `propose_reviewers` | 書く | PR を出すとき (と返信を送るとき) に GitHub でレビューを頼みたい人・チームの案を置く (`reviewers`、15 まで。今の案を丸ごと置き換え、`[]` で消す)。GitHub には問い合わせも送りもしない。頼むのは、ユーザーが TUI の確認の画面で選んで承認したときだけ |
-| `get_approval` | 読む | ユーザーが TUI で承認するときの確認の画面の中身と、記録された最後の承認。`yugao approval show --json` と同じ形 ([cli.md](cli.md#approval-show-読むだけ))。引数は `change` だけ。GitHub に問い合わせず、書き込みの回数に数えない。承認はユーザーが TUI で行い、TUI の画面が正 |
+| `get_approval` | 読む | ユーザーが TUI で承認するときの確認の画面の中身と、記録された最後の承認。`yugao approval show --json` と同じ形 ([cli.md](cli.md#approval-show-読むだけ))。引数は `change` だけ。GitHub に問い合わせず、書き込みの回数に数えない。承認はユーザーが人の入口 (TUI と `yugao web`) で行い、その画面が正。`recorded.approved_by` は `user:tui` か `user:web` |
 
 道具は 15 あります。GitHub に問い合わせるのは `sync_reviews` と `start_review` の `pr` だけで、ほかの道具はローカルの store を読み書きするだけです。
 
