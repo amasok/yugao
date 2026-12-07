@@ -1,0 +1,105 @@
+# Approving in the browser (`yugao web`)
+
+[日本語](../web.md)
+
+See the same contents as the TUI's confirmation screens in your own browser, and approve them with a user verification such as Touch ID (a passkey, WebAuthn). What is approved is sent to GitHub, as from the TUI. The author is `user:web`. The design is in `openspec/changes/web-approval/` (ADR 0112, Japanese).
+
+It is off by default. Using it takes two things:
+
+1. Turn it on in the settings
+2. Register a user-verification key (passkey) with `W` in the TUI (this makes the approval key `approval.key` if there is none yet)
+
+An agent can run `yugao web`, but without the user verification it cannot approve anything. The CLI and MCP have no way to approve, to register a key or to remove one.
+
+## Turning it on
+
+Write in `$XDG_CONFIG_HOME/yugao/config.toml` (usually `~/.config/yugao/config.toml`):
+
+```toml
+[web_approval]
+enabled = true   # only when true do `yugao web` and the TUI's W registration work
+```
+
+- A `config.toml` that others can write turns it off even when it says `true` (the error says why).
+- The port, the address and the time before it stops are not settings.
+- `enabled` is read at start only. A running `yugao web` does not stop when the setting becomes `false` (the next start refuses).
+
+## Registering a key (`W` in the TUI)
+
+Press `W` on a TUI list (a repository's screen or the cross-repository screen) to open the key screen. (The TUI is in Japanese; the screen below says "registered keys", "a add a key", "x remove the selected key", "esc back".)
+
+```
+┌ Web の承認の鍵 ─────────────────────────────────────────┐
+│ 登録した鍵                                               │
+│ ▸ 1f3c9a02  iCloud キーチェーン (申告)  2026-12-08 10:12 │
+│                                                          │
+│ a 鍵を足す   x 選んだ鍵を消す   esc 戻る                  │
+└──────────────────────────────────────────────────────────┘
+```
+
+1. **Turn off browser automation extensions and remote debugging while registering.** Pressing `a` asks you to; turn them off, then press `y`.
+2. The TUI starts a local Web server for the registration only and opens the registration page in your default browser.
+3. Press "1. 鍵を作る" (create the key) on the page and create the key with Touch ID, then press "2. 作った鍵で確かめる" (check with the key) and touch Touch ID once more (this checks that the new key really signs).
+4. Back in the TUI, you see the key id's first 8 hex digits, the authenticator's name (marked "(申告)", self-reported), when it was received, and this question:
+
+   > OS の Touch ID (指紋) の画面が出て、指を置きましたか。出なかった・置いていないなら n を押してください。
+   > (Did the OS's Touch ID (fingerprint) dialog appear, and did you put your finger on it? If it did not appear, or you did not, press n.)
+
+   **Press `y` only when the OS's Touch ID dialog appeared and you put your own finger on it.** If it did not appear, the browser may be driven automatically with a virtual authenticator added: press `n`.
+5. Only on `y` is the key saved in `$XDG_CONFIG_HOME/yugao/web-credentials.json` (0600, signed with the approval key).
+
+The registration is called off, and nothing is saved, on any of these:
+
+- No key arrives within 2 minutes
+- `n` or `esc`
+- Something breaks into the registration: a second registration, a second use of the URL's token, a request without the cookie, a request whose CSRF token or Origin does not match ("登録の画面に割り込みがありました。登録しませんでした", the registration was interrupted and nothing was registered). Reloading the registration page or opening it in another tab calls it off too
+- The page sees `navigator.webdriver` (the sign of automation): "自動で操作されているブラウザでは登録できません" (a driven browser cannot register)
+
+`x` removes the selected key. After removing the last one, `yugao web` no longer starts. A removed key stops working at once even for a running `yugao web` (the file is read again at every check).
+
+### Which passkey to use
+
+- **For approving, the OS's Touch ID is recommended** (iCloud Keychain on a Mac, or a passkey the browser keeps in the OS). The OS draws the verification dialog, so neither the page nor a browser extension can imitate it.
+- Passkeys of password managers such as 1Password can be registered too. But while the password manager is unlocked they may pass without a fingerprint, and their dialog is drawn inside the browser (hard to tell from the page), so they are not recommended for approving.
+- A fingerprint is recommended over a PIN. A PIN can be seen over your shoulder or recorded as it is typed.
+- On Linux there is usually no OS authenticator like Touch ID. A security key (a FIDO2 USB key, for example) is needed.
+
+## Using `yugao web`
+
+```
+$ yugao web            # shows what waits for approval in the repository it started in
+yugao web: ブラウザで開きました (15 分なにもしなければ止まります。ctrl+c で止める)
+```
+
+(The message says it opened the browser, that it stops after 15 minutes of nothing done, and that ctrl+c stops it.)
+
+- It covers the one repository it started in. It refuses in a folder that is not a repository. One `yugao web` per repository (it may run alongside the TUI; sends go one at a time).
+- Conditions to start (if any is missing it listens to nothing, says why, and exits with code 2): turned on in the settings; one key or more; the approval key is not a symbolic link, is yours, is 0600 and is outside the repository; the key file's signature checks.
+- Open a screen's contents from the list, choose the screens to approve, and press "選んだ画面を Touch ID で承認" (approve the chosen screens with Touch ID). Before approving, the contents are made again and compared with what you saw; a screen that changed is left out.
+- Screens that cannot be approved in the browser (re-approving an operation held because its signature did not check, or one with contents the page does not show) are listed under "TUI で承認してください" (approve in the TUI). The merge method, the review verdict, the replies to send, draft and reviewers stay as the TUI first chooses them; to change them, approve in the TUI.
+- With `--print-url` it prints the URL (with its one-time token) instead of opening the browser. This is the only time the token goes to the terminal.
+- It stops on `ctrl+c`, after 15 minutes with nothing done (no request that changes state), and when another yugao migrated the repository's store to another version. When it stops, everything in memory (screens, challenges, tokens) is dropped.
+- An approval made here shows as `recorded.approved_by` (`user:web`) in `approval show --json` and MCP's `get_approval`, and as "Web で承認" (approved on the Web) on the sending line of the TUI's overview.
+
+## Protections
+
+`yugao web` and the TUI's registration server have the same protections.
+
+- **Local only**: it listens on `127.0.0.1` and `::1` only (the OS picks the port at each start). Other machines and containers cannot reach it. A request whose `Host` is not `localhost:<port>` is refused (DNS rebinding).
+- **Token**: a random token made at each start is passed once in the URL and moved into a cookie (`HttpOnly`, `SameSite=Strict`, the port in its name). Requests without the cookie are refused.
+- **No calls from other sites**: requests that change state are `POST` only, and need the cookie, the page's CSRF token, exactly the same `Origin`, and `Content-Type: application/json`. No CORS headers are sent.
+- **The page**: the HTML, JS and CSS are built into yugao, and no outside URL is loaded. Contents are drawn as text only. CSP and other headers are set.
+- **User verification**: each approval has a one-time challenge (2 minutes) made by the server, signed by a registered key with user verification (UV); the origin, rpId, signature and sign count are checked. The challenge is made from the fingerprints of the chosen screens, so contents that change after the check are not approved.
+
+### Things to watch
+
+- **Do not touch a Touch ID dialog you did not start.** If one appears while you did not start an approval or a registration, cancel it.
+- **Turn off browser automation extensions and remote debugging while registering.** An agent that can drive the browser (CDP, an extension's `chrome.debugger`) can add a virtual authenticator to the registration page. The OS's Touch ID dialog then does not appear, so press `n` at the TUI's question.
+- Processes outside the sandbox running as the same OS user cannot be stopped (such a process can do what the TUI does). What is protected against are agents inside a sandbox, other machines and other sites.
+
+## Browsers
+
+- Chrome, Edge and Firefox treat `http://localhost` as a secure context, where WebAuthn can be used.
+- Safari treats `http://localhost` as a secure context too, but registering and approving have not been tried in a real Safari with yugao. If Safari cannot create the key, register and approve in Chrome or another browser (the key is kept by the browser or password manager it was registered with).
+- The registration page reads the new key's public key with `getPublicKey()`. Old browsers without it cannot register.
+- The passkey's RP ID is `localhost`, shared with other local apps. yugao compares the origin (`http://localhost:<port>`) exactly and does not use answers made for an app on another port.

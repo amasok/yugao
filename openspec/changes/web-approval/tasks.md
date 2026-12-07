@@ -70,7 +70,13 @@
 - 残り: design.md 1 章の「store の版が合わなくなったとき止まる」は入れていない (止まらずに、各要求が store のエラーを返す)。`--print-url` のときはブラウザを開かない。ページ (`assets/app.js`) は本物のブラウザで動かしていない (テストは Go の HTTP で API だけ)。Safari の `http://localhost` での WebAuthn は段 5 の文書で確かめる。
 
 ## 5. TUI の鍵の登録と文書
-- [ ] 5.1 `internal/app`: ポート `WebRegistrar` (登録のサーバーを立て、受け付けた鍵と割り込みの合図を返す)。`internal/webui` に実装 (登録のページ、`navigator.webdriver`、登録の直後の `get`、design.md 3.1 の 4 の取り消し)、`internal/wire` でつなぎ、`cmd/yugao` が TUI に渡す (`Asker` と同じ)
-- [ ] 5.2 `internal/tui`: 一覧の `W` で鍵の画面 (一覧・`a`・`x`)、`y`/`n` の確かめ、時間切れ (design-web.md 4 章)。保存と消すは `WebCredentials` を通す
-- [ ] 5.3 文書: `docs/web.md`・`docs/en/web.md` (新しい)、`docs/cli.md`・`docs/mcp.md` と英語版、CLAUDE.md のパッケージの表 (design-web.md 7 章)。archive のときに `openspec/specs/approval-report/spec.md` の Purpose の「承認は TUI の画面が正」を「承認は人の入口 (TUI と Web) の画面が正」に
+- [x] 5.1 `internal/app`: ポート `WebRegistrar` (登録のサーバーを立て、受け付けた鍵と割り込みの合図を返す)。`internal/webui` に実装 (登録のページ、`navigator.webdriver`、登録の直後の `get`、design.md 3.1 の 4 の取り消し)、`internal/wire` でつなぎ、`cmd/yugao` が TUI に渡す (`Asker` と同じ)
+- [x] 5.2 `internal/tui`: 一覧の `W` で鍵の画面 (一覧・`a`・`x`)、`y`/`n` の確かめ、時間切れ (design-web.md 4 章)。保存と消すは `WebCredentials` を通す
+- [x] 5.3 文書: `docs/web.md`・`docs/en/web.md` (新しい)、`docs/cli.md`・`docs/mcp.md` と英語版、CLAUDE.md のパッケージの表 (design-web.md 7 章)。archive のときに `openspec/specs/approval-report/spec.md` の Purpose の「承認は TUI の画面が正」を「承認は人の入口 (TUI と Web) の画面が正」に
 - テスト: design-web.md 8 章の「登録」
+
+段 5 の記録:
+- 登録のサーバーは `internal/webui/register.go` (`StartRegistration`・`Registrar`)。守りは `guard.go` の `gate` を `yugao web` と分け合い、`gate.refused` で断った要求 (Host 違い・トークンの 2 回目や違い・cookie なし・`POST` の CSRF/Origin/Content-Type/Sec-Fetch-Site 違い) を合図にする。`/favicon.ico` は割り込みにしない (ブラウザが自分で取りにくるため)。begin・create・proof は 1 回ずつで、順番の違う要求や 2 回目は割り込み。ページは begin を開いたときに呼び、create と get はボタンから (Safari はユーザーの操作からしか WebAuthn を動かさないため)。ページを読み直すと begin の 2 回目になり取り消される (docs に書いた)。
+- `internal/wire` は `webui` を import できない (webui のテストが wire を使うため循環する)。`webui.Registrar` は `cmd/yugao/tui.go` が TUI に渡す。`wire` は `Services.WebCredentials()`・`CrossServices.WebCredentials()` (横断の画面はリポジトリがないので承認の鍵の `inside` なし)・`WebServices.VersionChanged`。
+- store の版: `Store.SchemaVersion` を `webui.Options.VersionChanged` で 2 秒ごとに見て、変われば止まる。
+- 残り: 登録と承認のページは本物のブラウザ (Safari を含む) で動かしていない。
