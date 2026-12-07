@@ -382,6 +382,59 @@ UPDATE threads SET gh_first_comment = (
       AND (o.created_at < c.created_at OR (o.created_at = c.created_at AND o.rowid < c.rowid)))
   LIMIT 1)
 WHERE origin = 'github' AND gh_subject IN ('line','file');`,
+	// 11: the approval in the browser (openspec/changes/archive/2026-12-07-web-approval design.md 2 章・4.3, ADR
+	// 0112): the outbox made again (as in 9) with approved_by IN ('user:tui','user:web'),
+	// every column and row copied as it is; and web_approvals, the passkey's results of each
+	// browser approval, kept to check what was approved again (never read before sending:
+	// whether an operation is sent stays the approval key's HMAC's). Its binary values are
+	// TEXT holding base64url (the store's driver makes every value it reads safe as text).
+	`CREATE TABLE outbox_v6 (
+  id            TEXT PRIMARY KEY,
+  change_id     TEXT NOT NULL REFERENCES changes(id),
+  approval_id   TEXT NOT NULL,
+  approval_kind TEXT NOT NULL DEFAULT 'publish_pr',
+  seq           INTEGER NOT NULL,
+  kind          TEXT NOT NULL,
+  target        TEXT,
+  payload       TEXT NOT NULL,
+  digest        TEXT NOT NULL,
+  approved_by   TEXT NOT NULL CHECK (approved_by IN ('user:tui','user:web')),
+  approved_at   TEXT NOT NULL,
+  viewer_id     TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('pending','sending','done','failed','held','discarded')),
+  verify        INTEGER NOT NULL DEFAULT 0,
+  marker        TEXT,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  first_sent_at TEXT,
+  result        TEXT,
+  signature     TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE (approval_id, seq),
+  CHECK ((approval_kind = 'publish_pr' AND kind IN ('push_branch','create_pr','request_reviews'))
+      OR (approval_kind = 'respond_pr' AND kind IN ('push_branch','reply_thread','comment_pr','resolve_thread',
+                                                     'request_reviews','pending_review','review_body'))
+      OR (approval_kind = 'merge_pr'   AND kind = 'merge_pr')
+      OR (approval_kind = 'review_pr'  AND kind IN ('reply_thread','resolve_thread','submit_review','pending_review',
+                                                     'review_thread','review_body')))
+);
+INSERT INTO outbox_v6 (id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at)
+SELECT id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at
+FROM outbox;
+DROP TABLE outbox;
+ALTER TABLE outbox_v6 RENAME TO outbox;
+CREATE INDEX outbox_change ON outbox(change_id, state);
+CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;
+CREATE TABLE web_approvals (
+  approval_id        TEXT PRIMARY KEY,
+  credential_id      TEXT NOT NULL,
+  challenge_input    TEXT NOT NULL,
+  client_data_json   TEXT NOT NULL,
+  authenticator_data TEXT NOT NULL,
+  signature          TEXT NOT NULL,
+  created_at         TEXT NOT NULL
+);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

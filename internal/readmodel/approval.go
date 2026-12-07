@@ -216,8 +216,12 @@ const SourceReviewed = "reviewed"
 // is not read (SignatureChecked is always false), so a row written into the store shows
 // here as well. The TUI checks it before it sends.
 type ApprovalRecorded struct {
-	Kind             string               `json:"kind"`
-	ApprovedAt       time.Time            `json:"approved_at"`
+	Kind       string    `json:"kind"`
+	ApprovedAt time.Time `json:"approved_at"`
+	// ApprovedBy is where the user approved, the store's approved_by: the TUI's user or
+	// the browser's (openspec/changes/archive/2026-12-07-web-approval design.md 7 章; "?" for a value that is
+	// not the user).
+	ApprovedBy       string               `json:"approved_by"`
 	SignatureChecked bool                 `json:"signature_checked"`
 	Fingerprint      string               `json:"fingerprint"`
 	HiddenOps        int                  `json:"hidden_ops"`
@@ -323,7 +327,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Changed = notes(pv.Changed)
 		s.LeftToTUI = []string{LeftViewer, LeftRemoteBranch, LeftReviewerIDs}
 		s.Repo = vis(pv.Repo)
-		s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: vis(noUserinfo(pv.PushURL)), Head: vis(pv.Head), HeadOID: vis(pv.HeadOID),
+		s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: noUserinfo(vis(pv.PushURL)), Head: vis(pv.Head), HeadOID: vis(pv.HeadOID),
 			Base: vis(pv.Base), BaseRef: vis(pv.BaseRef), BaseOID: vis(pv.BaseOID), Unreviewed: max(pv.Unreviewed, 0)}
 		s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
 		s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
@@ -350,7 +354,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.LeftToTUI = []string{LeftViewer, LeftRemoteBranch, LeftReviewerIDs, LeftPRLinkSignature, LeftThreadsOnGitHub, LeftPendingReview}
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 		if pv.Push {
-			s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: vis(noUserinfo(pv.PushURL)), Head: vis(pv.Head),
+			s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: noUserinfo(vis(pv.PushURL)), Head: vis(pv.Head),
 				HeadOID: vis(pv.LocalOID), Estimated: true, Unreviewed: max(pv.Unreviewed, 0)}
 			s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
 			s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
@@ -512,7 +516,7 @@ func pushRunsOf(runs []PushRun, more int) ([]ApprovalPushRun, int) {
 		} else {
 			x.Name = vis(runName(r.Name))
 			x.HasValue = ptr(r.Value != "" || r.Hidden)
-			x.Scope, x.Origin, x.Usual = vis(r.Scope), vis(noUserinfo(r.Origin)), r.Usual
+			x.Scope, x.Origin, x.Usual = vis(r.Scope), noUserinfo(vis(r.Origin)), r.Usual
 		}
 		out = append(out, x)
 	}
@@ -543,7 +547,10 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 		kind = string(outbox.ApprovalPublish)
 	}
 	r := &ApprovalRecorded{Kind: oneOf(kind, false, approvalKinds...), ApprovedAt: ops[0].ApprovedAt.UTC(),
-		Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}
+		ApprovedBy: "?", Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}
+	if by := ops[0].ApprovedBy; by.IsUser() { // exactly the TUI's user or the browser's
+		r.ApprovedBy = string(by)
+	}
 	for _, o := range ops {
 		if o.Target != "" && !visible[o.Target] {
 			r.HiddenOps++

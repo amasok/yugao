@@ -73,6 +73,14 @@ func (k *Key) Verify(msg []byte, sig string) (bool, error) {
 	return hmac.Equal(got, want), nil
 }
 
+// Check reads the key as Verify does, without making one: ErrNoKey with none, and the
+// place's errors (a link, another user's, others may read it, inside the repository).
+// `yugao web` starts only when it passes (openspec/changes/archive/2026-12-07-web-approval design.md 1 章).
+func (k *Key) Check() error {
+	_, err := k.load(false)
+	return err
+}
+
 func mac(key, msg []byte) string {
 	h := hmac.New(sha256.New, key)
 	h.Write(msg)
@@ -346,15 +354,20 @@ func checkDir(dir string, fi fs.FileInfo) error {
 }
 
 func checkFile(path string, fi fs.FileInfo) error {
+	return checkFileAs("承認の鍵", path, fi)
+}
+
+// checkFileAs is checkFile for a file called what in the messages.
+func checkFileAs(what, path string, fi fs.FileInfo) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return fmt.Errorf("承認の鍵 (%s) がシンボリックリンクなので使いません", path)
+		return fmt.Errorf("%s (%s) がシンボリックリンクなので使いません", what, path)
 	case !fi.Mode().IsRegular():
-		return fmt.Errorf("承認の鍵 (%s) が普通のファイルではないので使いません", path)
+		return fmt.Errorf("%s (%s) が普通のファイルではないので使いません", what, path)
 	case !ownedByMe(fi):
-		return fmt.Errorf("承認の鍵 (%s) の持ち主が今の利用者ではないので使いません", path)
+		return fmt.Errorf("%s (%s) の持ち主が今の利用者ではないので使いません", what, path)
 	case checkPerms && fi.Mode().Perm() != 0o600:
-		return fmt.Errorf("承認の鍵 (%s) の権限が 0600 ではないので使いません", path)
+		return fmt.Errorf("%s (%s) の権限が 0600 ではないので使いません", what, path)
 	}
 	return nil
 }

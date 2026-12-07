@@ -45,6 +45,8 @@ type CrossOptions struct {
 	Auto time.Duration
 	// Now is the clock (nil: time.Now).
 	Now func() time.Time
+	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
+	WebKeys WebKeys
 }
 
 // RunCross runs the cross-repo view on the terminal until the user quits.
@@ -96,6 +98,7 @@ type CrossModel struct {
 	status    string
 	isErr     bool
 	confirm   *confirmState
+	wk        *webKeys // the key screen of the browser's approvals (W)
 	help      bool
 	pick      *regPickState
 	mig       *migState
@@ -148,6 +151,10 @@ func (c *CrossModel) Close() {
 			c.innerClose()
 		}
 		c.inner = nil
+	}
+	if c.wk != nil {
+		c.wk.close()
+		c.wk = nil
 	}
 	c.bgCancel()
 }
@@ -428,6 +435,14 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, tea.Batch(c.gotMigPeek(msg), c.next())
 	case enteredMsg:
 		return c, c.entered(msg)
+	case wkMsg:
+		if c.wk == nil || msg.owner() != c.wk {
+			if c.inner != nil {
+				return c, c.forward(msg)
+			}
+			return c, nil
+		}
+		return c, c.wk.update(msg)
 	case tea.KeyPressMsg:
 		if c.inner != nil {
 			return c, c.innerKey(msg)
@@ -655,7 +670,7 @@ func (c *CrossModel) View() tea.View {
 // atTop reports whether the screen is the list with nothing on top of it and no filter:
 // esc there goes back to the cross-repo view.
 func (m *Model) atTop() bool {
-	return m.cur() == scrList && m.confirm == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil &&
+	return m.cur() == scrList && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil &&
 		!m.list.filtering && m.list.filter == ""
 }
 

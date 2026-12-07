@@ -23,6 +23,21 @@ type Config struct {
 	// AgentRefused says why [agent] command is not used ("" when it is): config.toml can be
 	// written by someone else (internal/config sets it, and empties Agent.Command).
 	AgentRefused string `toml:"-"`
+	// WebApproval is [web_approval]: approving in the browser with `yugao web`
+	// (openspec/changes/archive/2026-12-07-web-approval design-web.md 6 章).
+	WebApproval WebApprovalConfig `toml:"web_approval"`
+	// WebApprovalRefused says why [web_approval] enabled is not taken ("" when it is):
+	// internal/config sets it, and clears Enabled, when config.toml can be written by
+	// someone else.
+	WebApprovalRefused string `toml:"-"`
+}
+
+// WebApprovalConfig is [web_approval]. Only whether it is on: the port, the address and
+// how long the server waits are not settings (no way to widen them).
+type WebApprovalConfig struct {
+	// Enabled is whether `yugao web` and the TUI's W (registering a key) work. Off by
+	// default.
+	Enabled bool `toml:"enabled"`
 }
 
 // AgentConfig is [agent] (Issue #35, openspec/changes/archive/2026-12-06-ask-agent design.md 2 章): how a

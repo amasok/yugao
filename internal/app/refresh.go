@@ -24,6 +24,9 @@ func (r *Review) Refresh(ctx context.Context, by actor.Actor, changeRef string) 
 	if err := actor.Check(by, actor.OpRefresh); err != nil {
 		return nil, err
 	}
+	if err := tuiOnly(by); err != nil { // user:web reads the head again only inside Prepare*
+		return nil, err
+	}
 	id, err := r.changeID(ctx, changeRef)
 	if err != nil {
 		return nil, err

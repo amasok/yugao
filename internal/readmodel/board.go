@@ -40,7 +40,9 @@ type Overview struct {
 	// OutboxFingerprint is that approval's fingerprint (ApprovalFingerprint), as approval
 	// show prints it: the overview shows its first 12 digits.
 	OutboxFingerprint string `json:"outbox_fingerprint,omitempty"`
-	PRURL             string `json:"pr_url,omitempty"`
+	// OutboxByWeb: that approval was made in the browser (user:web): the overview marks it.
+	OutboxByWeb bool   `json:"outbox_by_web,omitempty"`
+	PRURL       string `json:"pr_url,omitempty"`
 	// PR is the pull request as the last sync read it (nil before the first).
 	PR *PRState `json:"pr,omitempty"`
 }

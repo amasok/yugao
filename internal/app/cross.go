@@ -448,6 +448,9 @@ func (c *Cross) SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmo
 	if !by.IsUser() {
 		return out, actor.ErrUserOnly
 	}
+	if err := tuiOnly(by); err != nil {
+		return out, err
+	}
 	if w := c.wait(c.clock.Now()); w != nil {
 		return out, w
 	}

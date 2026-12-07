@@ -55,10 +55,14 @@ func TestDigestChangesWithEveryValue(t *testing.T) {
 }
 
 func TestNewApprovalOnlyUser(t *testing.T) {
-	for _, by := range []actor.Actor{actor.AgentCLI, actor.AgentMCP("x"), "user:web", ""} {
+	for _, by := range []actor.Actor{actor.AgentCLI, actor.AgentMCP("x"), "user:cli", "user:web ", ""} {
 		if _, err := NewApproval(approval(by)); err == nil {
 			t.Errorf("%q approved", by)
 		}
+	}
+	// The browser approves too (ADR 0112): the use case lets it only through the passkey.
+	if ops, err := NewApproval(approval(actor.UserWeb)); err != nil || ops[0].ApprovedBy != actor.UserWeb {
+		t.Errorf("user:web: %v", err)
 	}
 	ops, err := NewApproval(approval(actor.UserTUI))
 	if err != nil {

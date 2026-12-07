@@ -45,15 +45,22 @@ var selectorRules = []selectorRule{
 	// openspec/changes/archive/2026-12-04-review-response design.md 5.4, 6 章.
 	{pkg: "internal/github", names: []string{"AddThreadReply", "AddPRComment", "ResolveThread", "RequestReviews", "MergePullRequest"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
-	{pkg: "", names: []string{"ApproveRespond", "PrepareRespond", "ReadForSend"}, allowed: []string{"internal/tui", "internal/app"},
+	{pkg: "", names: []string{"ApproveRespond"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves sending the replies (the user)"},
+	// openspec/changes/archive/2026-12-07-web-approval design.md 7 章: the browser's server makes the same
+	// confirmation screens (it approves them only through ApproveVerified).
+	// (Prepare itself is a name database/sql has too; the agents' entry points are kept from
+	// it by approval_test.go's readerOnly.)
+	{pkg: "", names: []string{"PrepareRespond", "PrepareMerge", "PrepareReview", "ReadForSend"},
+		allowed: []string{"internal/tui", "internal/webui", "internal/app"},
+		why:     "only the user's entry points (the TUI, the browser's server) make the confirmation screens"},
 	// openspec/changes/archive/2026-12-04-review-response design.md 5.5, 6.6.
-	{pkg: "", names: []string{"ApproveMerge", "PrepareMerge"}, allowed: []string{"internal/tui", "internal/app"},
+	{pkg: "", names: []string{"ApproveMerge"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves a merge (the user)"},
 	// openspec/changes/archive/2026-12-06-review-others design.md 0 章の 2, design-review.md 2・3 章.
 	{pkg: "internal/github", names: []string{"SubmitReview", "AddReviewThread", "AddPendingReview"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
-	{pkg: "", names: []string{"ApproveReview", "PrepareReview"}, allowed: []string{"internal/tui", "internal/app"},
+	{pkg: "", names: []string{"ApproveReview"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves sending a review, and only the user picks its kind"},
 	{pkg: "", names: []string{"WithResponding"}, allowed: []string{"internal/wire", "internal/app"},
 		why: "the sender of replies is built for the TUI only"},
@@ -64,6 +71,14 @@ var selectorRules = []selectorRule{
 		why: "only the TUI and the MCP server's sync_reviews sync (the CLI runs in the sandbox, with no token)"},
 	{pkg: "", names: []string{"PickReply", "DeleteReply", "SetResolveOnSend", "SetHold"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/review"},
 		why: "only the user chooses what is sent, resolved or held back (design.md 4.4, 9 章)"},
+	// openspec/changes/archive/2026-12-07-web-approval design.md 4.3・7 章: the browser approves only through
+	// the passkey's check, and only the Web server makes that check's proof.
+	{pkg: "", names: []string{"ApproveVerified", "NewWebProof"}, allowed: []string{"internal/webui", "internal/app"},
+		why: "only the Web server approves with the passkey's check (user:web)"},
+	// design.md 3.1: the passkeys' file is built by the wiring only; the TUI's key screen
+	// gets it as a port (and saves a key only on the user's y), the MCP server not at all.
+	{pkg: "internal/approvalkey", names: []string{"NewWebCredentials"}, allowed: []string{"internal/wire", "internal/approvalkey"},
+		why: "the passkeys' file is built by the wiring for the TUI and yugao web only"},
 	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
 		why: "the key that signs is built for the TUI only"},
 }
@@ -78,6 +93,22 @@ func TestMCPGetsNoSigningKey(t *testing.T) {
 	if !strings.Contains(string(src), "wire.OpenMCP(") || strings.Contains(string(src), "wire.Open(") ||
 		strings.Contains(string(src), "Publish") {
 		t.Error("cmd/yugao/mcp.go must build the server with wire.OpenMCP and give it no Publish")
+	}
+}
+
+// `yugao web` is built by wire.OpenWeb (openspec/changes/archive/2026-12-07-web-approval design.md 1 章):
+// web.lock, the approval key's checks and the passkeys' file, before anything listens.
+func TestWebIsBuiltByOpenWeb(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "cmd", "yugao", "web.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	if !strings.Contains(s, "wire.OpenWeb(") || strings.Contains(s, "wire.Open(") || strings.Contains(s, "wire.OpenMCP(") {
+		t.Error("cmd/yugao/web.go must build the server with wire.OpenWeb")
+	}
+	if i, j := strings.Index(s, "wire.OpenWeb("), strings.Index(s, "webui.Start("); i < 0 || j < 0 || j < i {
+		t.Error("cmd/yugao/web.go must start the server after wire.OpenWeb")
 	}
 }
 
@@ -202,6 +233,24 @@ import ("github.com/amasok/yugao/internal/gitrepo"; "github.com/amasok/yugao/int
 func f(r *gitrepo.Repo, c *github.Client) { r.Push(nil, "", "", ""); c.CreatePullRequest(nil, github.NewPullRequest{}) }`, 0},
 		{"push without gitrepo", "internal/tui", `package tui
 func f(s interface{ Push() }) { s.Push() }`, 0},
+		// openspec/changes/archive/2026-12-07-web-approval design.md 7 章.
+		{"tui approves verified", "internal/tui", `package tui
+func f(p interface{ ApproveVerified(); NewWebProof() }) { p.NewWebProof(); p.ApproveVerified() }`, 2},
+		{"wire approves verified", "internal/wire", `package wire
+func f(p interface{ ApproveVerified(); NewWebProof() }) { p.NewWebProof(); p.ApproveVerified() }`, 2},
+		{"webui approves verified", "internal/webui", `package webui
+func f(p interface{ ApproveVerified(); NewWebProof() }) { p.NewWebProof(); p.ApproveVerified() }`, 0},
+		{"webui prepares", "internal/webui", `package webui
+func f(p interface{ Prepare(); PrepareRespond(); PrepareMerge(); PrepareReview(); ReadForSend() }) {
+	p.Prepare(); p.PrepareRespond(); p.PrepareMerge(); p.PrepareReview(); p.ReadForSend() }`, 0},
+		{"cli prepares", "internal/cli", `package cli
+func f(p interface{ Prepare(); PrepareRespond(); PrepareMerge(); PrepareReview(); ReadForSend() }) {
+	p.Prepare(); p.PrepareRespond(); p.PrepareMerge(); p.PrepareReview(); p.ReadForSend() }`, 4},
+		{"webui signs", "internal/webui", `package webui
+func f(p interface{ WithSigner(); WithResponding() }) { p.WithSigner(); p.WithResponding() }`, 2},
+		{"webui approves as the tui", "internal/webui", `package webui
+func f(p interface{ Approve(); ApproveRespond(); ApproveMerge(); ApproveReview() }) {
+	p.Approve(); p.ApproveRespond(); p.ApproveMerge(); p.ApproveReview() }`, 4},
 	} {
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, "x.go", tc.src, parser.SkipObjectResolution)

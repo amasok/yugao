@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -444,6 +445,40 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 	if err := actor.Check(by, actor.OpApproveRespond); err != nil {
 		return nil, err
 	}
+	if err := refuseWebApprove(by); err != nil {
+		return nil, err
+	}
+	pl, err := p.planRespond(ctx, pv)
+	if err != nil {
+		return nil, err
+	}
+	return p.queue(ctx, by, pl, nil)
+}
+
+// respondWant is one operation an approval to respond asks for: the screen's item and the
+// operation's kind.
+type respondWant struct {
+	item readmodel.RespondItem
+	kind outbox.Kind
+}
+
+// respondPlan is an approval to respond, checked before its transaction.
+type respondPlan struct {
+	p                 *Publish
+	pv                readmodel.RespondPreview
+	id                string
+	pending           bool
+	wants             []respondWant
+	picked            []readmodel.RespondReviewer
+	ids, tokens       []string
+	pushID, pendingID string
+	now               time.Time
+}
+
+func (pl *respondPlan) at() time.Time { return pl.now }
+
+// planRespond checks pv before the transaction and makes the new operations' ids.
+func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) (*respondPlan, error) {
 	if n := pv.Ops(); n > outbox.MaxRespondOps {
 		return nil, outbox.ErrTooManyOps
 	}
@@ -463,10 +498,7 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 		// without a review's id to it), as the review of another person's pull request.
 		return nil, ErrPendingExists
 	}
-	type want struct {
-		item readmodel.RespondItem
-		kind outbox.Kind
-	}
+	type want = respondWant
 	var wants []want
 	for _, r := range pv.Replies {
 		if !r.Selected {
@@ -532,8 +564,25 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 		}
 	}
 	now := p.now()
+	pushID, err := p.newID(outbox.PrefixOp)
+	if err != nil {
+		return nil, err
+	}
+	pendingID, err := p.newID(outbox.PrefixOp)
+	if err != nil {
+		return nil, err
+	}
+	return &respondPlan{p: p, pv: pv, id: id, pending: pending, wants: wants, picked: picked, ids: ids, tokens: tokens,
+		pushID: pushID, pendingID: pendingID, now: now}, nil
+}
+
+// build compares the screen's values with the change, its threads and replies and git as
+// they are now (ErrChanged when one differs) and makes the operations, writing nothing.
+func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error) {
+	p, pv, id, pending, wants, picked, ids, tokens, now := pl.p, pl.pv, pl.id, pl.pending, pl.wants, pl.picked, pl.ids, pl.tokens, pl.now
 	var ops []outbox.Op
-	err = p.store.Update(ctx, func(tx Tx) error {
+	var s opsState
+	err := func() error {
 		c, err := tx.Change(id)
 		if err != nil {
 			return err
@@ -542,7 +591,7 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 		if err != nil {
 			return err
 		}
-		s, err := readOps(tx, id)
+		s, err = readOps(tx, id)
 		if err != nil {
 			return err
 		}
@@ -644,46 +693,11 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 		if len(users)+len(teams) > 0 {
 			rops = append(rops, outbox.RespondOp{Kind: outbox.KindRequest, ID: ids[1], Reviewers: users, Teams: teams})
 		}
-		for _, o := range s.all {
-			if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
-				// Revoked first: should the transaction fail, the approval is held, not sent.
-				if err := p.signer.Revoke(o.ApprovalID); err != nil {
-					return err
-				}
-				if err := o.Discard(now); err != nil {
-					return err
-				}
-				if err := tx.UpdateOp(o); err != nil {
-					return err
-				}
-			}
-		}
-		pushID, err := p.newID(outbox.PrefixOp)
-		if err != nil {
-			return err
-		}
-		pendingID, err := p.newID(outbox.PrefixOp)
-		if err != nil {
-			return err
-		}
 		ops, err = outbox.NewRespondApproval(outbox.RespondApproval{ChangeID: c.ID, ApprovalID: ids[0], By: by, At: now,
-			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer}, Whole: whole, PushID: pushID, PendingID: pendingID, Ops: rops})
-		if err != nil {
-			return err
-		}
-		for i := range ops {
-			if ops[i].Signature, err = p.signer.Sign(outbox.SignedMessage(ops[i])); err != nil {
-				return err
-			}
-		}
-		for _, o := range ops {
-			if err := tx.InsertOp(o); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return ops, err
+			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer}, Whole: whole, PushID: pl.pushID, PendingID: pl.pendingID, Ops: rops})
+		return err
+	}()
+	return ops, s, err
 }
 
 // maxReviewers is how many people one approval asks to review (GitHub's request takes

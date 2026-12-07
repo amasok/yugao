@@ -730,6 +730,10 @@ func (m *Model) overviewOutbox(w int) []string {
 		// The same digits approval show prints (design-output.md 3 章).
 		progress += "  指紋 " + fp[:12]
 	}
+	if ov.OutboxByWeb {
+		// Approved in the browser (openspec/changes/archive/2026-12-07-web-approval design.md 7 章).
+		progress += "  Web で承認"
+	}
 	out := []string{rule(title, w), cut(progress, w)}
 	for _, n := range notes {
 		out = append(out, wrap(n, "   ", w)...)

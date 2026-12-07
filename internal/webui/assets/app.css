@@ -1,0 +1,21 @@
+body { font-family: system-ui, sans-serif; margin: 0 auto; max-width: 960px; padding: 1rem; color: #222; }
+header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #ccc; }
+h1 { font-size: 1.2rem; }
+h2 { font-size: 1rem; margin-top: 1.5rem; }
+#repo { color: #555; font-weight: normal; }
+.screens { list-style: none; padding: 0; }
+.screens li { display: flex; gap: .75rem; align-items: baseline; padding: .4rem .5rem; border-bottom: 1px solid #eee; cursor: pointer; }
+.screens li:hover { background: #f6f6f6; }
+.screens li.off { color: #888; cursor: default; }
+.fp { font-family: ui-monospace, monospace; color: #555; margin-left: auto; }
+.why { color: #a33; }
+.kind { min-width: 7em; }
+#detail { border: 1px solid #ccc; padding: .5rem 1rem; margin-top: 1rem; }
+#detail dt { font-weight: bold; margin-top: .5rem; }
+#detail dd { margin-left: 1rem; }
+pre { white-space: pre-wrap; word-break: break-word; background: #f8f8f8; padding: .5rem; }
+.ext { color: #a60; font-size: .85em; }
+.actions { margin-top: 1rem; text-align: right; }
+#status { min-height: 1.2em; }
+.ok { color: #164; }
+.ng { color: #a33; }

@@ -75,6 +75,14 @@ func (s *Store) DataVersion(ctx context.Context) (int64, error) {
 	return v, err
 }
 
+// SchemaVersion is the store's version as the file records it now (PRAGMA user_version):
+// another yugao may have migrated it since it was opened.
+func (s *Store) SchemaVersion(ctx context.Context) (int, error) {
+	var v int
+	err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v)
+	return v, err
+}
+
 // timeLayout is fixed-width UTC, so that the text sorts as the time does.
 const timeLayout = "2006-01-02T15:04:05.000000000Z"
 
