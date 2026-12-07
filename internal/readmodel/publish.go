@@ -147,9 +147,11 @@ func FromPushRuns(runs []outbox.PushRun, home, remote, pushURL string) ([]PushRu
 // fromPushRun is r as a screen shows it: terminal-safe, cut, the home folder as ~, the
 // value of a setting that may hold a secret hidden.
 func fromPushRun(r outbox.PushRun, home string) PushRun {
-	p := PushRun{Kind: r.Kind, Name: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Name, home))), MaxPushRunText),
-		Value: clipRunes(termsafe.Visible(noUserinfo(r.Value)), MaxPushRunText), Scope: termsafe.Visible(r.Scope),
-		Origin: clipRunes(termsafe.Visible(noUserinfo(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo}
+	// The user and password are hidden in what is shown (after termsafe), so that a control
+	// character in the middle of them cannot end the match and leave the rest shown (#62).
+	p := PushRun{Kind: r.Kind, Name: clipRunes(noUserinfo(termsafe.Visible(tilde(r.Name, home))), MaxPushRunText),
+		Value: clipRunes(noUserinfo(termsafe.Visible(r.Value)), MaxPushRunText), Scope: termsafe.Visible(r.Scope),
+		Origin: clipRunes(noUserinfo(termsafe.Visible(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo}
 	if r.Kind == outbox.RunConfig && secretKey(r.Name) {
 		p.Value, p.Hidden = "", true
 	}
@@ -189,9 +191,25 @@ var commandKeyRE = regexp.MustCompile(`(?i)^(core\.(sshcommand|askpass|gitproxy|
 // of hiding a path with an @ in it too.
 var userinfoRE = regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]*://)[^\s]*@`)
 
+// bareUserinfoRE is a user and password without a scheme: user:password@host, as git
+// takes a proxy (http.proxy = user:password@proxy:8080, #62). The user has no / or @ in it
+// and a : after it, so git@github.com:org/repo (a user only) is kept.
+var bareUserinfoRE = regexp.MustCompile(`^[^/@:]*:\S*@`)
+
+// wordRE is a run of s without a space, a URL or a proxy.
+var wordRE = regexp.MustCompile(`\S+`)
+
 // noUserinfo is s with the user and password of every URL in it hidden (a setting's name
-// has a URL in it: url.<base>.insteadOf, credential.<url>.helper).
-func noUserinfo(s string) string { return userinfoRE.ReplaceAllString(s, "${1}***@") }
+// has a URL in it: url.<base>.insteadOf, credential.<url>.helper), and those of a proxy
+// written without a scheme.
+func noUserinfo(s string) string {
+	return wordRE.ReplaceAllStringFunc(s, func(w string) string {
+		if userinfoRE.MatchString(w) {
+			return userinfoRE.ReplaceAllString(w, "${1}***@")
+		}
+		return bareUserinfoRE.ReplaceAllString(w, "***@")
+	})
+}
 
 func secretKey(k string) bool {
 	k = strings.ToLower(k)
