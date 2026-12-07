@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// get_approval (openspec/changes/approval-show design.md 1・2 章): the shape of `yugao
+// get_approval (openspec/changes/archive/2026-12-07-approval-show design.md 1・2 章): the shape of `yugao
 // approval show --json`, read only, not counted as a write, said to be read only.
 func TestGetApproval(t *testing.T) {
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")

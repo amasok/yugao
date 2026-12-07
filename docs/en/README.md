@@ -22,8 +22,8 @@ The pages are ordered: the first run, the use cases, the workflow, each way in, 
 ## Ways in
 
 - [TUI](tui.md): the cross-repository screen, other people's PRs, the keys, asking an agent (`A`), diff ranges and fix commits, the confirmation screens (opening a PR, sending replies, merge, fast-forward)
-- [CLI (for agents)](cli.md): `review`, `thread`, `diff`, `status --json`, exit codes. `yugao <command> --help` covers the same in English.
-- [MCP server](mcp.md): the 14 tools and the `ask_review` prompt, other people's PRs, `sync_reviews`, limits, Docker Sandboxes (sbx)
+- [CLI (for agents)](cli.md): `review`, `thread`, `diff`, `status --json`, `approval show`, exit codes. `yugao <command> --help` covers the same in English.
+- [MCP server](mcp.md): the 15 tools and the `ask_review` prompt, other people's PRs, `sync_reviews`, limits, Docker Sandboxes (sbx)
 - [Working with agents](agents.md): the block to paste into CLAUDE.md, after opening a PR, other people's PRs, permission settings, using it in sbx, asking an agent about a review (`[agent]`)
 
 ## How it works

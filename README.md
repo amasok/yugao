@@ -91,8 +91,8 @@ Trying it in a repository in a temporary folder is described in [Getting started
 | | Used by | Good for | Start with | Docs |
 |---|---|---|---|---|
 | TUI | You | Reading diffs, commenting, handing over to the agent, approving on confirmation screens and sending to GitHub | `yugao` | [docs/en/tui.md](docs/en/tui.md) |
-| CLI | Agents (and scripts) | Starting a review, waiting, answering threads, `--json`, the read-only `status` | `yugao --help` | [docs/en/cli.md](docs/en/cli.md) |
-| MCP | Claude Code and other agents | The same as the CLI, as tools (14), pulling in reviews (`sync_reviews`), starting a review of someone else's PR | `claude mcp add yugao -- yugao mcp` | [docs/en/mcp.md](docs/en/mcp.md) |
+| CLI | Agents (and scripts) | Starting a review, waiting, answering threads, `--json`, the read-only `status` and `approval show` | `yugao --help` | [docs/en/cli.md](docs/en/cli.md) |
+| MCP | Claude Code and other agents | The same as the CLI, as tools (15), pulling in reviews (`sync_reviews`), starting a review of someone else's PR | `claude mcp add yugao -- yugao mcp` | [docs/en/mcp.md](docs/en/mcp.md) |
 
 ## Documentation
 

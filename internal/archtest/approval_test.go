@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// approval show and get_approval only read (openspec/changes/approval-show design.md 6 章):
+// approval show and get_approval only read (openspec/changes/archive/2026-12-07-approval-show design.md 6 章):
 // the CLI and the MCP server call no approval, no confirmation screen (Prepare*, which
 // syncs, refreshes and asks GitHub) and no GitHub stage; wire.OpenApproval builds the
 // reader without the store's writing side, GitHub, ghsync or the approval key.

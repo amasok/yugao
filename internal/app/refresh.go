@@ -120,7 +120,7 @@ func (p *headPlan) linksOf(threadID string, links []review.FixLink) []review.Fix
 
 // refreshPlan reads change id, its head (refs/heads/<head>, or to for another person's
 // pull request) and merge-base with remote's base, and computes what refresh would write
-// (openspec/changes/approval-show design.md 3.1). It reads the store and git only: it
+// (openspec/changes/archive/2026-12-07-approval-show design.md 3.1). It reads the store and git only: it
 // writes nothing.
 func refreshPlan(ctx context.Context, st ReadStore, git Git, remote, id string, to *headTo) (*headPlan, error) {
 	p := &headPlan{id: id, complete: true}
@@ -520,7 +520,7 @@ func syncLinks(tx Tx, by actor.Actor, changeID string, commits []review.LogCommi
 
 // linkPlan is what syncLinks would change of a change's fix links (planLinks): computed in
 // a read transaction, written by applyLinks, or laid over the links read (overlay) by a
-// screen that writes nothing (openspec/changes/approval-show design.md 3.1).
+// screen that writes nothing (openspec/changes/archive/2026-12-07-approval-show design.md 3.1).
 type linkPlan struct {
 	del  map[review.TrailerRef]bool // the trailer links to delete
 	lost map[review.TrailerRef]bool // the explicit links whose lost changes, to this value

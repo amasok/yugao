@@ -109,7 +109,7 @@ var ToolNames = []string{
 	"get_status", "propose_reviewers", "get_approval",
 }
 
-// ApprovalInput is get_approval's input: the change only (openspec/changes/approval-show
+// ApprovalInput is get_approval's input: the change only (openspec/changes/archive/2026-12-07-approval-show
 // design.md 1 章). It takes no writer, path or folder.
 type ApprovalInput struct {
 	Change string `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`

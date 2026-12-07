@@ -20,8 +20,8 @@ English: [en/README.md](en/README.md) (getting started, install, use cases, work
 ## 入り口ごと
 
 - [TUI](tui.md): 横断の画面、ほかの人の PR、キーの一覧、エージェントに相談する (`A`)、差分の範囲と修正コミット、確認の画面 (PR を出す・返信を送る・merge・早送り)
-- [CLI (エージェント向け)](cli.md): `review`・`thread`・`diff`・`status --json`、終了コード
-- [MCP サーバー](mcp.md): 道具 14 個とプロンプト `ask_review`、ほかの人の PR、`sync_reviews`、上限、Docker Sandboxes (sbx)
+- [CLI (エージェント向け)](cli.md): `review`・`thread`・`diff`・`status --json`・`approval show`、終了コード
+- [MCP サーバー](mcp.md): 道具 15 個とプロンプト `ask_review`、ほかの人の PR、`sync_reviews`、上限、Docker Sandboxes (sbx)
 - [エージェントに渡す進め方](agents.md): CLAUDE.md に貼るブロック、PR を出したあとの対応、ほかの人の PR、許可の設定、sbx で使う、レビューについてエージェントに聞く (`[agent]`)
 
 ## しくみ

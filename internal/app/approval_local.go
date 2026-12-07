@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The confirmation screens in two stages (openspec/changes/approval-show design.md 3.1):
+// The confirmation screens in two stages (openspec/changes/archive/2026-12-07-approval-show design.md 3.1):
 // the local stage builds a screen's data from the store, git and the settings only, read,
 // with GitHub's fields left empty; the GitHub stage (Prepare, PrepareRespond, PrepareMerge
 // and PrepareReview) reads the head again and syncs first, asks GitHub, runs the local

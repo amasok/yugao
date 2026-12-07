@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// What every agent may read, whoever it is (openspec/changes/approval-show design.md 4.1).
+// What every agent may read, whoever it is (openspec/changes/archive/2026-12-07-approval-show design.md 4.1).
 func TestVisibleToAnyAgent(t *testing.T) {
 	gh := review.Thread{ID: "t_gh", Origin: review.OriginGitHub, GH: review.GHThread{Subject: review.SubjectLine}}
 	ghHanded := review.Thread{ID: "t_gh_handed", Origin: review.OriginGitHub, GH: review.GHThread{Subject: review.SubjectLine}}
