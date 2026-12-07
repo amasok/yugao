@@ -174,17 +174,16 @@ func TestAttackMCPTheirsGitDirIsALink(t *testing.T) {
 	if err := os.Symlink(filepath.Join(elsewhere, ".git"), git); err != nil {
 		t.Fatal(err)
 	}
+	n := len(w.fake.Queries())
+	// #54: the server does not open the store through a linked .git at all.
 	m, err := OpenMCP(ctx, w.repo.Dir, WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(w.fake.URL+"/graphql"), github.WithHTTPClient(w.fake.Client()))
 	}), func(o *options) { o.stateDir = w.stateDir })
-	if err != nil {
-		t.Skipf("the store is not opened through a linked .git: %v", err)
-	}
-	defer m.Close()
-	n := len(w.fake.Queries())
-	_, _, err = m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
-	if !errors.Is(err, app.ErrTheirsUnregistered) {
-		t.Fatalf("err = %v", err)
+	if !errors.Is(err, ErrForeignGitDir) {
+		if m != nil {
+			m.Close()
+		}
+		t.Fatalf("OpenMCP = %v, want ErrForeignGitDir", err)
 	}
 	if got := len(w.fake.Queries()); got != n {
 		t.Errorf("GitHub was asked %d more times", got-n)

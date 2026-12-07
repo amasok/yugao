@@ -20,6 +20,10 @@ xattr -d com.apple.quarantine "$(command -v yugao)"
 
 The message is 「git のリポジトリの中で実行してください」. The CLI (`yugao review …`, `thread`, `diff`) and the MCP server (`yugao mcp`) work on the repository of the folder they were started in. Run them inside a repository. `yugao` (the TUI) and `yugao status` use the registrations of the [cross-repository screen](tui.md#cross-repository-screen) in a folder that is not a repository.
 
+### "The .git of this work tree cannot be confirmed to belong to the repository git found, …"
+
+The message is 「この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、…」. Before opening the store, yugao checks that the work tree's `.git` is the repository's own ([github.md](github.md#protecting-against-an-agent-inside-a-sandbox)). It does not open it when `.git` is a symbolic link, a gitfile naming another repository, or a worktree the repository's record does not name back. Run yugao in the repository's work tree in a worktree made with `git worktree add`, or in a submodule. If you moved a worktree, `git worktree repair` fixes its record. A repository whose `.git` was put elsewhere with `git init --separate-git-dir` or `git clone --separate-git-dir` cannot be opened either, as it cannot be told apart from a replaced `.git`.
+
 ### "The local store was created by a newer version than this yugao"
 
 The message is 「ローカルのストアが、この yugao より新しい版で作られています」. A newer yugao moved this repository's store format forward, and you are opening it with an older one. Bring everything up to the newer version. The two common causes are:

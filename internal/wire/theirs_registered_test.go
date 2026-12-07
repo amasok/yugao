@@ -140,8 +140,18 @@ func TestAttackMCPTheirsBorrowedGitDir(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			m := w.openMCPAt(t, other)
-			w.refused(t, m, app.ErrTheirsUnregistered)
+			// #54: the server does not start there at all.
+			n := len(w.fake.Queries())
+			m, err := OpenMCP(ctx, other, func(o *options) { o.stateDir = w.stateDir })
+			if !errors.Is(err, ErrForeignGitDir) {
+				if m != nil {
+					m.Close()
+				}
+				t.Fatalf("OpenMCP = %v, want ErrForeignGitDir", err)
+			}
+			if got := len(w.fake.Queries()); got != n {
+				t.Errorf("GitHub was asked %d more times", got-n)
+			}
 		})
 	}
 }

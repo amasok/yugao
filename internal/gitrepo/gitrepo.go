@@ -247,6 +247,29 @@ func TopLevel(ctx context.Context, dir string) (string, error) {
 	return strings.TrimSpace(top), nil
 }
 
+// WorkTreeSetting is core.worktree as the git directory gitDir's own config file sets it
+// (no other file, no includes), made absolute against gitDir as git does; "" when it is
+// not set. A submodule's git directory (<parent>/.git/modules/<name>) names its work tree
+// so.
+func WorkTreeSetting(ctx context.Context, gitDir string) (string, error) {
+	out, err := git(ctx, gitDir, "--git-dir="+gitDir, "config", "--file", filepath.Join(gitDir, "config"), "--get", "core.worktree")
+	if err != nil {
+		var ge *Error
+		if errors.As(err, &ge) && ge.Exit == 1 {
+			return "", nil
+		}
+		return "", err
+	}
+	v := strings.TrimSpace(out)
+	if v == "" {
+		return "", nil
+	}
+	if !filepath.IsAbs(v) {
+		v = filepath.Join(gitDir, v)
+	}
+	return v, nil
+}
+
 // RepoName is the name of the repository's folder ("" if git does not say).
 func RepoName(ctx context.Context, dir string) string {
 	top, err := TopLevel(ctx, dir)
