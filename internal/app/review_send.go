@@ -109,7 +109,7 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 	if err != nil {
 		return out, err
 	}
-	c, m, s, err := p.load(ctx, id)
+	c, m, s, err := p.local().load(ctx, id)
 	if err != nil {
 		return out, err
 	}
@@ -123,7 +123,7 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 	if err != nil {
 		return out, err
 	}
-	if c, m, s, err = p.load(ctx, id); err != nil {
+	if c, m, s, err = p.local().load(ctx, id); err != nil {
 		return out, err
 	}
 	if err := canReview(c, s, again); err != nil {
@@ -143,12 +143,30 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 	if err != nil {
 		return out, err
 	}
+	if out, err = p.local().localReview(ctx, c, m, s, again, read, viewer.Login); err != nil {
+		return out, err
+	}
+	out.Viewer, out.ViewerID = termsafe.String(viewer.Login), viewer.ID
+	return out, nil
+}
+
+// localReview is the local stage of the screen to send the review of change c, another
+// person's pull request (PrepareReview), from the pull request as read (read) with viewer
+// the account it was read as: the line drafts on the diff, the body, the replies and the
+// resolves. The screen but the viewer.
+func (p approvalLocal) localReview(ctx context.Context, c review.Change, m review.RepoMeta, s opsState, again bool,
+	read review.PRRead, viewer string) (readmodel.ReviewPreview, error) {
+	var out readmodel.ReviewPreview
+	if err := canReview(c, s, again); err != nil {
+		return out, err
+	}
+	link := review.LinkOf(c, m)
 	files, err := p.git.Diff(ctx, c.BaseOID, c.HeadOID)
 	if err != nil {
 		return out, err
 	}
 	out = readmodel.ReviewPreview{ChangeID: c.ID, Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name, Number: link.Number,
-		PRNodeID: link.NodeID, Title: termsafe.String(c.Title), Viewer: termsafe.String(viewer.Login), ViewerID: viewer.ID,
+		PRNodeID: link.NodeID, Title: termsafe.String(c.Title),
 		HeadOID: c.HeadOID, SendMode: sendModeOf(p.sendMode), Event: readmodel.ReviewComment, Lines: []readmodel.ReviewItem{},
 		Replies: []readmodel.RespondItem{}, Resolves: []readmodel.RespondItem{}, Warnings: []string{}, Reapprove: again}
 	if read.Theirs != nil {
@@ -158,7 +176,7 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 		out.PendingReview = &readmodel.RespondPending{NodeID: pr.NodeID, CommitOID: pr.CommitOID, Comments: pr.Comments,
 			HasBody: pr.HasBody}
 	}
-	err = p.store.View(ctx, func(tx Tx) error {
+	err = p.store.View(ctx, func(tx ReadTx) error {
 		ths, err := tx.Threads(c.ID)
 		if err != nil {
 			return err
@@ -214,7 +232,7 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 	if err != nil {
 		return out, err
 	}
-	if err := p.reviewThreadItems(ctx, c, read, viewer.Login, &out); err != nil {
+	if err := p.reviewThreadItems(ctx, c, read, viewer, &out); err != nil {
 		return out, err
 	}
 	if n := len(out.Lines); n > outbox.MaxReviewLines {
@@ -231,13 +249,13 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 // found in what the sync read on GitHub now. Whether it is the viewer's (and so may be
 // resolved) is what GitHub said of its first comment, never the store's (another process
 // may have written the choice into it).
-func (p *Publish) reviewThreadItems(ctx context.Context, c review.Change, read review.PRRead, viewer string,
+func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, read review.PRRead, viewer string,
 	out *readmodel.ReviewPreview) error {
 	byNode := map[string]review.GHThreadRead{}
 	for _, t := range read.Threads {
 		byNode[t.NodeID] = t
 	}
-	return p.store.View(ctx, func(tx Tx) error {
+	return p.store.View(ctx, func(tx ReadTx) error {
 		v, err := loadView(tx, c)
 		if err != nil {
 			return err
@@ -430,7 +448,7 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 		return nil, outbox.ErrTooManyReviewOps
 	}
 	var c0 review.Change
-	if err := p.store.View(ctx, func(tx Tx) error {
+	if err := p.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		c0, err = tx.Change(id)
 		return err
@@ -812,7 +830,7 @@ func (p *Publish) sendReviewThread(ctx context.Context, o outbox.Op, s opsState,
 // (review.StarterRecorded).
 func (p *Publish) starterRecorded(ctx context.Context, c review.Change, threadID, firstID string) (bool, error) {
 	ok := false
-	err := p.store.View(ctx, func(tx Tx) error {
+	err := p.store.View(ctx, func(tx ReadTx) error {
 		th, err := tx.Thread(threadID)
 		if err != nil || th.ChangeID != c.ID {
 			return ignoreNotFound(err)
@@ -850,7 +868,7 @@ func (p *Publish) reviewNow(ctx context.Context, o outbox.Op, c review.Change, m
 			return cur, termsafe.String(msgChangedAfter + err.Error()), nil
 		}
 	}
-	err := p.store.View(ctx, func(tx Tx) error {
+	err := p.store.View(ctx, func(tx ReadTx) error {
 		if o.Kind == outbox.KindReply || o.Kind == outbox.KindResolve {
 			// The thread o goes to and, for a reply, its draft, as the store has them now.
 			th, err := tx.Thread(o.Target)

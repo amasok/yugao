@@ -37,7 +37,7 @@ const (
 func (q *Query) visibleThread(ctx context.Context, viewer actor.Actor, ref string) (review.Thread, review.Change, error) {
 	var th review.Thread
 	var c review.Change
-	err := q.store.View(ctx, func(tx Tx) error {
+	err := q.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if th, c, err = loadThread(tx, ref); err != nil {
 			return err

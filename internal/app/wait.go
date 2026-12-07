@@ -90,7 +90,7 @@ func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id string, opt
 	var res readmodel.WaitResult
 	var done bool
 	var links map[string][]review.FixLink
-	err := q.store.View(ctx, func(tx Tx) error {
+	err := q.store.View(ctx, func(tx ReadTx) error {
 		c, err := tx.Change(id)
 		if err != nil {
 			return err

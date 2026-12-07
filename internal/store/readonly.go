@@ -70,6 +70,30 @@ func (r *ReadOnly) Version(ctx context.Context) (int, error) {
 	return v, openErr(err)
 }
 
+// View runs fn in one read transaction of the store (app.ReadStore,
+// openspec/changes/approval-show design.md 2 章): first that the store is of this build's
+// version (else a *VersionError: an older store is not migrated here) with no views or
+// triggers, then fn with the reading functions only. A value longer than the connection
+// reads is ErrTooBigValue.
+func (r *ReadOnly) View(ctx context.Context, fn func(*ReadTx) error) error {
+	tx, err := r.conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return openErr(err)
+	}
+	defer tx.Rollback()
+	var v int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
+		return openErr(err)
+	}
+	if err := noViewsOrTriggers(ctx, tx); err != nil {
+		return openErr(err)
+	}
+	if v != len(migrations) {
+		return &VersionError{Have: v, Want: len(migrations)}
+	}
+	return openErr(fn(&ReadTx{ctx: ctx, tx: tx}))
+}
+
 // crossColumns are the tables and columns CrossSummary reads.
 var crossColumns = map[string][]string{
 	"changes":      {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at"},

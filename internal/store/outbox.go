@@ -165,11 +165,11 @@ func (t *Tx) UpdateOp(o outbox.Op) error {
 }
 
 // Op is the operation id.
-func (t *Tx) Op(id string) (outbox.Op, error) {
+func (t *ReadTx) Op(id string) (outbox.Op, error) {
 	return scanOp(t.tx.QueryRowContext(t.ctx, `SELECT `+opCols+` FROM outbox WHERE id = ?`, id))
 }
 
-func (t *Tx) ops(q string, args ...any) ([]outbox.Op, error) {
+func (t *ReadTx) ops(q string, args ...any) ([]outbox.Op, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+opCols+` FROM outbox `+q, args...)
 	if err != nil {
 		return nil, err
@@ -187,17 +187,17 @@ func (t *Tx) ops(q string, args ...any) ([]outbox.Op, error) {
 }
 
 // OpsOfChange are every operation of a change, in the order they were approved.
-func (t *Tx) OpsOfChange(changeID string) ([]outbox.Op, error) {
+func (t *ReadTx) OpsOfChange(changeID string) ([]outbox.Op, error) {
 	return t.ops(`WHERE change_id = ? ORDER BY created_at, approval_id, seq`, changeID)
 }
 
 // OpsOfApproval are the operations of one approval, by seq.
-func (t *Tx) OpsOfApproval(approvalID string) ([]outbox.Op, error) {
+func (t *ReadTx) OpsOfApproval(approvalID string) ([]outbox.Op, error) {
 	return t.ops(`WHERE approval_id = ? ORDER BY seq`, approvalID)
 }
 
 // OpsInState are the operations in one of states, in the order they were approved.
-func (t *Tx) OpsInState(states ...outbox.State) ([]outbox.Op, error) {
+func (t *ReadTx) OpsInState(states ...outbox.State) ([]outbox.Op, error) {
 	if len(states) == 0 {
 		return nil, nil
 	}

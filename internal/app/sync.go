@@ -163,7 +163,7 @@ func (s *Sync) noKey() bool {
 // pause is how long syncs are still paused for: the later of this process's pause and the
 // store's, the store's capped at maxBackoff from now (a sandbox may write a time far
 // ahead).
-func (s *Sync) pause(tx Tx, now time.Time) (time.Duration, error) {
+func (s *Sync) pause(tx ReadTx, now time.Time) (time.Duration, error) {
 	s.mu.Lock()
 	until := s.until
 	s.mu.Unlock()
@@ -235,7 +235,7 @@ func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt
 func (s *Sync) LinkedPR(ctx context.Context, changeID string) (PRLink, error) {
 	var c review.Change
 	var m review.RepoMeta
-	err := s.store.View(ctx, func(tx Tx) error {
+	err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(changeID); err != nil {
 			return err
@@ -287,7 +287,7 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run sync
 	var hasSnap bool
 	var paused time.Duration
 	now := s.now()
-	err := s.store.View(ctx, func(tx Tx) error {
+	err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err
@@ -426,7 +426,7 @@ func min64(a, b time.Time) time.Time {
 // current is the result of no sync: the pull request as last read.
 func (s *Sync) current(ctx context.Context, id string) (readmodel.SyncResult, error) {
 	var res readmodel.SyncResult
-	err := s.store.View(ctx, func(tx Tx) error {
+	err := s.store.View(ctx, func(tx ReadTx) error {
 		c, err := tx.Change(id)
 		if err != nil {
 			return err
@@ -536,7 +536,7 @@ func (s *Sync) write(ctx context.Context, by actor.Actor, c review.Change, link 
 			return err
 		})
 		if errors.Is(err, errStaleHead) {
-			if err := s.store.View(ctx, func(tx Tx) error {
+			if err := s.store.View(ctx, func(tx ReadTx) error {
 				var err error
 				c, err = tx.Change(c.ID)
 				return err
@@ -1053,7 +1053,7 @@ func (s *Sync) FindLink(ctx context.Context, by actor.Actor, changeRef string) (
 	var c review.Change
 	var m review.RepoMeta
 	var busy bool
-	if err := s.store.View(ctx, func(tx Tx) error {
+	if err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err
@@ -1094,7 +1094,7 @@ func (s *Sync) FindLink(ctx context.Context, by actor.Actor, changeRef string) (
 	return LinkCandidate{ChangeID: id, Repo: m.Repo(), PR: prs[0]}, nil
 }
 
-func unfinishedOps(tx Tx, changeID string) (bool, error) {
+func unfinishedOps(tx ReadTx, changeID string) (bool, error) {
 	ops, err := tx.OpsOfChange(changeID)
 	if err != nil {
 		return false, err
@@ -1191,7 +1191,7 @@ func (s *Sync) StartCandidates(ctx context.Context, by actor.Actor) ([]review.Op
 		return nil, err
 	}
 	var linked map[int]bool
-	if err := s.store.View(ctx, func(tx Tx) error {
+	if err := s.store.View(ctx, func(tx ReadTx) error {
 		cs, err := tx.Changes()
 		if err != nil {
 			return err
@@ -1224,7 +1224,7 @@ func (s *Sync) StartCandidates(ctx context.Context, by actor.Actor) ([]review.Op
 func (s *Sync) identity(ctx context.Context) (string, string, error) {
 	var m review.RepoMeta
 	var ok bool
-	if err := s.store.View(ctx, func(tx Tx) error {
+	if err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		m, ok, err = tx.RepoMeta()
 		return err
@@ -1282,7 +1282,7 @@ func (s *Sync) StartFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR
 		return review.Change{}, readmodel.SyncResult{}, err
 	}
 	// The change as linked (published, with its pull request).
-	if err := s.store.View(ctx, func(tx Tx) error {
+	if err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		c, err = tx.Change(c.ID)
 		return err

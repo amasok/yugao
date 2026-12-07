@@ -122,9 +122,14 @@ func (r *deps) newChange(ctx context.Context, by actor.Actor, in StartInput) (re
 // remote is the remote recorded in the store, or (before the first review) the one git
 // says to push to.
 func (d *deps) remote(ctx context.Context) (string, error) {
+	return remoteOf(ctx, d.store, d.git)
+}
+
+// remoteOf is the remote recorded when the review started, or git's default before any.
+func remoteOf(ctx context.Context, st ReadStore, git Git) (string, error) {
 	var m review.RepoMeta
 	var ok bool
-	err := d.store.View(ctx, func(tx Tx) error {
+	err := st.View(ctx, func(tx ReadTx) error {
 		var err error
 		m, ok, err = tx.RepoMeta()
 		return err
@@ -135,7 +140,7 @@ func (d *deps) remote(ctx context.Context) (string, error) {
 	if ok {
 		return m.Remote, nil
 	}
-	return d.git.DefaultRemote(ctx)
+	return git.DefaultRemote(ctx)
 }
 
 // CommentInput is what a new thread takes: on lines when Path is given, else on the whole
@@ -197,7 +202,7 @@ func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput
 		return review.Thread{}, err
 	}
 	var c review.Change
-	if err := r.store.View(ctx, func(tx Tx) error {
+	if err := r.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err
@@ -320,7 +325,7 @@ func anyVisible(comments []review.Comment, viewer actor.Actor) bool {
 }
 
 // commentID finds the comment ref names.
-func commentID(tx Tx, ref string) (string, error) {
+func commentID(tx ReadTx, ref string) (string, error) {
 	id, err := resolveID(tx, review.PrefixComment, ref, ErrCommentNotFound)
 	if err != nil {
 		return "", inputErr("comment", err)
@@ -330,7 +335,7 @@ func commentID(tx Tx, ref string) (string, error) {
 
 // draftOf loads the comment ref names, which must be a draft of by's on a change that may
 // still change.
-func draftOf(tx Tx, by actor.Actor, ref string) (review.Comment, error) {
+func draftOf(tx ReadTx, by actor.Actor, ref string) (review.Comment, error) {
 	id, err := commentID(tx, ref)
 	if err != nil {
 		return review.Comment{}, err
@@ -361,7 +366,7 @@ func draftOf(tx Tx, by actor.Actor, ref string) (review.Comment, error) {
 
 // prStateOf is the state of the published change's pull request as the last sync read it
 // ("" before the first sync, and for a change not published).
-func prStateOf(tx Tx, c review.Change) (string, error) {
+func prStateOf(tx ReadTx, c review.Change) (string, error) {
 	if c.State != review.StatePublished {
 		return "", nil
 	}
@@ -374,7 +379,7 @@ func prStateOf(tx Tx, c review.Change) (string, error) {
 
 // checkLocal is nil when the change's local round trip may go on: open, or published with
 // its pull request open (design.md 4.1).
-func checkLocal(tx Tx, c review.Change) error {
+func checkLocal(tx ReadTx, c review.Change) error {
 	st, err := prStateOf(tx, c)
 	if err != nil {
 		return err
@@ -555,7 +560,7 @@ func (r *Review) RequestReview(ctx context.Context, by actor.Actor, changeRef, m
 		return review.Change{}, nil, err
 	}
 	// Refused before reading git when it is not the agent's turn.
-	if err := r.store.View(ctx, func(tx Tx) error {
+	if err := r.store.View(ctx, func(tx ReadTx) error {
 		c, err := tx.Change(id)
 		if err != nil {
 			return err
@@ -692,7 +697,7 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 		// refs/yugao/pr/<n>/ goes with the change (design-theirs.md 2.1), unless another
 		// open change of the pull request was started meanwhile.
 		var live bool
-		if r.store.View(ctx, func(tx Tx) error {
+		if r.store.View(ctx, func(tx ReadTx) error {
 			var err error
 			_, live, err = tx.LiveTheirs(drop)
 			return err

@@ -235,7 +235,7 @@ func (q *Query) AskPoint(ctx context.Context, viewer actor.Actor, t AskTarget) (
 // threadChange is the id of thread id's change.
 func (q *Query) threadChange(ctx context.Context, id string) (string, error) {
 	var out string
-	err := q.store.View(ctx, func(tx Tx) error {
+	err := q.store.View(ctx, func(tx ReadTx) error {
 		_, c, err := loadThread(tx, id)
 		out = c.ID
 		return err

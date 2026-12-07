@@ -9,17 +9,17 @@ const fixLinkCols = `f.thread_id, f.oid, f.source, f.lost, f.linked_by, f.linked
 
 // FixLinksOfChange are the fix links of every thread of the change, in the order they
 // were made.
-func (t *Tx) FixLinksOfChange(changeID string) ([]review.FixLink, error) {
+func (t *ReadTx) FixLinksOfChange(changeID string) ([]review.FixLink, error) {
 	return t.fixLinks(`SELECT `+fixLinkCols+` FROM fix_links f JOIN threads th ON th.id = f.thread_id
   WHERE th.change_id = ? ORDER BY f.rowid`, changeID)
 }
 
 // FixLinks are the thread's fix links, in the order they were made.
-func (t *Tx) FixLinks(threadID string) ([]review.FixLink, error) {
+func (t *ReadTx) FixLinks(threadID string) ([]review.FixLink, error) {
 	return t.fixLinks(`SELECT `+fixLinkCols+` FROM fix_links f WHERE f.thread_id = ? ORDER BY f.rowid`, threadID)
 }
 
-func (t *Tx) fixLinks(q, arg string) ([]review.FixLink, error) {
+func (t *ReadTx) fixLinks(q, arg string) ([]review.FixLink, error) {
 	rows, err := t.tx.QueryContext(t.ctx, q, arg)
 	if err != nil {
 		return nil, err
