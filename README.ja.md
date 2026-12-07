@@ -54,10 +54,11 @@ sequenceDiagram
 macOS と Linux (amd64・arm64) で動く、Go の 1 つのバイナリです。
 
 ```sh
+brew install --cask amasok/tap/yugao                  # Homebrew (macOS・Linux)
 go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.4 以上
 ```
 
-リリースのバイナリと、その確かめ方は [入れ方](docs/install.md) にあります。PR を出す・レビューを取り込むには [`gh`](https://cli.github.com/) でログインしておきます (yugao は `gh auth token` のトークンを借ります)。
+Homebrew が tap を信用していないと断るときは、`brew trust --cask amasok/tap/yugao` をしてから入れ直します。リリースのバイナリと、その確かめ方は [入れ方](docs/install.md) にあります。PR を出す・レビューを取り込むには [`gh`](https://cli.github.com/) でログインしておきます (yugao は `gh auth token` のトークンを借ります)。
 
 ## はじめる (最初の 1 回)
 

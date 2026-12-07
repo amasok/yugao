@@ -4,6 +4,17 @@
 
 yugao は Go の 1 つのバイナリです。macOS と Linux (amd64・arm64) で動きます。入れたあとの最初の 1 回は [はじめる](getting-started.md) に、うまくいかないときは [困ったとき](troubleshooting.md) にあります。
 
+## Homebrew
+
+```sh
+brew install --cask amasok/tap/yugao
+yugao version
+```
+
+- [amasok/homebrew-tap](https://github.com/amasok/homebrew-tap) の cask で、リリースの `tar.gz` を入れます。版を上げるときは `brew upgrade --cask yugao` です (上げる前に [版を上げるとき](#版を上げるとき-store-の形) を見てください)。
+- Homebrew が tap を信用していないと断るときは、`brew trust --cask amasok/tap/yugao` をしてから入れ直します。
+- バイナリには署名も公証もしていないので、macOS で初回に止められないよう、入れるときにダウンロードの印 (quarantine) を外します。
+
 ## リリースから落とす
 
 [GitHub のリリース](https://github.com/amasok/yugao/releases) に、OS と CPU ごとの `tar.gz` と、その SHA-256 の一覧 (`yugao_<版>_checksums.txt`) を載せています。
@@ -55,7 +66,7 @@ go install github.com/amasok/yugao/cmd/yugao@latest
 
 ## リリースの作り方 (開発者向け)
 
-`v*` のタグを push すると、`.github/workflows/release.yml` が goreleaser (`.goreleaser.yaml`) でバイナリを作り、GitHub のリリースに載せます。使う秘密は、その実行の `GITHUB_TOKEN` だけです。
+`v*` のタグを push すると、`.github/workflows/release.yml` が goreleaser (`.goreleaser.yaml`) でバイナリを作り、GitHub のリリースに載せ、[amasok/homebrew-tap](https://github.com/amasok/homebrew-tap) の cask (`Casks/yugao.rb`) を書き換えます。使う秘密は、その実行の `GITHUB_TOKEN` と、tap にだけ書ける fine-grained のトークン `HOMEBREW_TAP_GITHUB_TOKEN` (Contents: write) です。後者がないと、リリースはできて cask の書き換えだけが失敗します。
 
 手元で試すとき (何も公開しません。出力は git が無視する `./dist`):
 

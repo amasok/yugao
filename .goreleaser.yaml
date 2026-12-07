@@ -47,6 +47,32 @@ checksum:
 snapshot:
   version_template: "{{ incpatch .Version }}-SNAPSHOT-{{ .ShortCommit }}"
 
+homebrew_casks:
+  - name: yugao
+    binaries: [yugao]
+    directory: Casks
+    homepage: https://github.com/amasok/yugao
+    description: Review GitHub PRs locally with your agent, then send only what you approve
+    commit_author:
+      name: yugao-release
+      email: noreply@github.com
+    commit_msg_template: "yugao {{ .Tag }}"
+    # A pre-release (v0.2.0-rc.1 and so on) does not replace the cask people install.
+    skip_upload: auto
+    repository:
+      owner: amasok
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    # The binary is not signed or notarized, so Gatekeeper would refuse to run it the first
+    # time. Installing it with Homebrew is the user's choice to trust it; take the quarantine
+    # flag off the binary (-r: exits 0 when the flag is not there).
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/yugao"]
+          end
+
 # A tag such as v0.2.0-rc.1 makes a pre-release, not the latest release.
 release:
   prerelease: auto
