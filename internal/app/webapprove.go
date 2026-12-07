@@ -268,6 +268,18 @@ func (p *Publish) NewWebProof(result webauthn.Result, input ChallengeInput) (*We
 	if p.webCreds == nil {
 		return nil, ErrNoWebCredentials
 	}
+	// One proof a challenge: taken before the sign count, whatever comes of it.
+	p.webMu.Lock()
+	if p.webProved == nil {
+		p.webProved = map[string]bool{}
+	}
+	ch := string(result.Challenge())
+	again := p.webProved[ch]
+	p.webProved[ch] = true
+	p.webMu.Unlock()
+	if again {
+		return nil, ErrWebProof
+	}
 	if err := p.webCreds.RaiseSignCount(result.CredentialID(), result.SignCount()); err != nil {
 		return nil, err
 	}

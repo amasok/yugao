@@ -115,6 +115,10 @@ type Publish struct {
 	// webCreds are the passkeys registered for approving in the browser (nil: none, and
 	// NewWebProof refuses).
 	webCreds WebCredentials
+	// webProved are the challenges NewWebProof made a proof of (memory only): one
+	// passkey's check makes one proof, even with a key whose sign count stays 0.
+	webMu     sync.Mutex
+	webProved map[string]bool
 
 	// mine is, by change, the review threads (node ids) the viewer started as GitHub said
 	// when the screen to respond last opened: only those are resolved (design.md 6.2,

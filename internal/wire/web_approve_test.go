@@ -335,24 +335,61 @@ func TestNewWebProofNeedsTheSignCountSaved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	key := newSoftKey(t)
+	// Each try is a new challenge (a challenge makes one proof).
+	prove := func() error {
+		in, err := app.NewChallengeInput(pv.Repo, []app.ChallengeItem{item})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ch, _ := in.Challenge()
+		_, err = f.s.Publish.NewWebProof(key.get(ch), in)
+		return err
+	}
+	if err := prove(); !errors.Is(err, app.ErrNoWebCredentials) {
+		t.Errorf("without the keys' file = %v", err)
+	}
+	gone := errors.New("消された鍵")
+	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}, fail: gone})
+	if err := prove(); !errors.Is(err, gone) {
+		t.Errorf("key gone = %v", err)
+	}
+	creds := &memCreds{counts: map[string]uint32{string(key.id): 100}}
+	f.s.Publish.WithWebCredentials(creds)
+	if err := prove(); !errors.Is(err, webauthn.ErrSignCount) {
+		t.Errorf("count gone back = %v", err)
+	}
+}
+
+// One passkey's check makes one proof, even with a key whose sign count stays 0 (Apple's
+// passkeys): a second NewWebProof of the same result is refused before the sign count.
+func TestNewWebProofOncePerChallenge(t *testing.T) {
+	f := newPubFixture(t)
+	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := f.s.Publish.ApprovalDigests(ctx, web, pv)
+	if err != nil {
+		t.Fatal(err)
+	}
 	in, err := app.NewChallengeInput(pv.Repo, []app.ChallengeItem{item})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ch, _ := in.Challenge()
 	key := newSoftKey(t)
-	if _, err := f.s.Publish.NewWebProof(key.get(ch), in); !errors.Is(err, app.ErrNoWebCredentials) {
-		t.Errorf("without the keys' file = %v", err)
+	key.count = ^uint32(0) // get counts up to 0: a key that stays at 0
+	res := key.get(ch)
+	if res.SignCount() != 0 {
+		t.Fatalf("count %d", res.SignCount())
 	}
-	gone := errors.New("消された鍵")
-	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}, fail: gone})
-	if _, err := f.s.Publish.NewWebProof(key.get(ch), in); !errors.Is(err, gone) {
-		t.Errorf("key gone = %v", err)
+	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{string(key.id): 0}})
+	if _, err := f.s.Publish.NewWebProof(res, in); err != nil {
+		t.Fatalf("first proof: %v", err)
 	}
-	creds := &memCreds{counts: map[string]uint32{string(key.id): 100}}
-	f.s.Publish.WithWebCredentials(creds)
-	if _, err := f.s.Publish.NewWebProof(key.get(ch), in); !errors.Is(err, webauthn.ErrSignCount) {
-		t.Errorf("count gone back = %v", err)
+	if _, err := f.s.Publish.NewWebProof(res, in); !errors.Is(err, app.ErrWebProof) {
+		t.Errorf("second proof of one check = %v", err)
 	}
 }
 
