@@ -1,0 +1,365 @@
+package app
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The status's reviews (openspec/changes/status-reviews design.md 2・3 章): the other
+// people's open pull requests of the registered repositories (folders.toml's owner/name
+// only), read from GitHub only when asked for, at most once a minute for the same scope
+// across processes (the gap's file, OthersGate), and kept nowhere.
+
+// StatusReviewsReader reads the other people's open pull requests for a status.
+type StatusReviewsReader interface {
+	Read(ctx context.Context) (readmodel.Others, error)
+}
+
+// ReviewsReaderFunc makes a function a StatusReviewsReader.
+type ReviewsReaderFunc func(ctx context.Context) (readmodel.Others, error)
+
+func (f ReviewsReaderFunc) Read(ctx context.Context) (readmodel.Others, error) { return f(ctx) }
+
+// OthersRecord is what the gap's file keeps: each scope's last reading (its key a hash),
+// the pause after GitHub's rate limit and its length, and GitHub's points.
+type OthersRecord struct {
+	Reads   map[string]time.Time
+	Until   time.Time
+	Backoff time.Duration
+	Rate    review.GitHubRate
+}
+
+// OthersGate is the gap's file (approvalkey.OthersGate, outside the repository). Update
+// reads the record under the file's lock, gives it to fn and writes it back when fn
+// returns true. Any error (no lock, a broken file, a file inside the repository) means
+// GitHub is not to be asked.
+type OthersGate interface {
+	Update(ctx context.Context, fn func(r *OthersRecord) bool) error
+}
+
+// ErrNoReviewRepo is a status's reviews with nothing to read: no registered repository
+// with an owner/name (design.md 2 章). GitHub is not asked.
+var ErrNoReviewRepo = errors.New("横断の画面で GitHub の owner/name を登録したリポジトリだけ読めます")
+
+// The words of the reviews (design.md 4 章).
+const (
+	reviewsNoToken    = "gh auth login で GitHub にログインしてください"
+	reviewsNoTokenGH  = "gh (GitHub CLI) を入れて、gh auth login で GitHub にログインしてください"
+	reviewsUnreadable = "読んだ時刻のファイルを使えません: "
+)
+
+// The bounds of the reviews (design.md 3 章).
+const (
+	reviewsMaxUntil = maxBackoff
+	reviewsMaxReset = crossMaxRateReset
+	// reviewsWait bounds the wait for the reading: the gap's lock (3 s) and the reading
+	// (othersTimeout).
+	reviewsWait = othersTimeout + 5*time.Second
+)
+
+// The entry points, part of a scope's key: an agent's get_status does not use the
+// dashboard's minute.
+const (
+	reviewsCLI = "cli"
+	reviewsMCP = "mcp"
+)
+
+// unavailableError is why the reviews were not read: nothing to read, the gap's file.
+type unavailableError struct{ why string }
+
+func (e *unavailableError) Error() string { return e.why }
+
+// WithReviews gives the status the reader of its reviews (ReadWithReviews).
+func (s *Status) WithReviews(r StatusReviewsReader) *Status {
+	s.reviews = r
+	return s
+}
+
+// readReviews reads the reviews alongside the stores, at most reviewsWait: what it gives
+// is made the status's reviews with the repositories read (their changes reviewing the
+// rows).
+func (s *Status) readReviews(ctx context.Context) <-chan func([]readmodel.CrossRepo) readmodel.StatusReviews {
+	ch := make(chan func([]readmodel.CrossRepo) readmodel.StatusReviews, 1)
+	if s.reviews == nil {
+		r := reviewsNotRead(ErrNoReviewRepo)
+		ch <- func([]readmodel.CrossRepo) readmodel.StatusReviews { return r }
+		return ch
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, s.reviewsMax)
+		defer cancel()
+		type got struct {
+			o   readmodel.Others
+			err error
+		}
+		res := make(chan got, 1)
+		go func() {
+			o, err := s.reviews.Read(ctx)
+			res <- got{o, err}
+		}()
+		var r readmodel.StatusReviews
+		select {
+		case g := <-res:
+			if g.err == nil {
+				ch <- func(repos []readmodel.CrossRepo) readmodel.StatusReviews { return readmodel.ReviewsOf(g.o, repos) }
+				return
+			}
+			r = reviewsNotRead(g.err)
+		case <-ctx.Done():
+			r = readmodel.ReviewsNotRead(readmodel.ReviewsFailed, statusTimeout, 0)
+		}
+		ch <- func([]readmodel.CrossRepo) readmodel.StatusReviews { return r }
+	}()
+	return ch
+}
+
+// reviewsNotRead is the reviews' state for err.
+func reviewsNotRead(err error) readmodel.StatusReviews {
+	var w *WaitError
+	var lim *AgentLimitError
+	var un *unavailableError
+	switch {
+	case errors.As(err, &w):
+		return readmodel.ReviewsNotRead(readmodel.ReviewsWait, clipReason(w.Why), w.RetryAfter)
+	case errors.As(err, &lim):
+		return readmodel.ReviewsNotRead(readmodel.ReviewsWait, clipReason(lim.Message), lim.RetryAfter)
+	case errors.Is(err, ErrNoReviewRepo):
+		return readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, ErrNoReviewRepo.Error(), 0)
+	case errors.Is(err, outbox.ErrNoGH):
+		return readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, reviewsNoTokenGH, 0)
+	case errors.Is(err, outbox.ErrNotLoggedIn):
+		return readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, reviewsNoToken, 0)
+	case errors.As(err, &un):
+		return readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, clipReason(un.why), 0)
+	case errors.Is(err, context.DeadlineExceeded):
+		return readmodel.ReviewsNotRead(readmodel.ReviewsFailed, statusTimeout, 0)
+	}
+	return readmodel.ReviewsNotRead(readmodel.ReviewsFailed, clipReason(err.Error()), 0)
+}
+
+// GatedOthers reads the other people's open pull requests of a status's registered
+// repositories for the CLI (`yugao status --reviews`), each scope at most once a minute
+// across processes (the gap's file), and not while GitHub's pause or low points last.
+type GatedOthers struct {
+	repos  StatusRepos
+	others OthersPRs
+	gate   OthersGate
+	clock  Clock
+}
+
+// NewGatedOthers reads the repositories of repos that have an owner/name, with others,
+// through gate.
+func NewGatedOthers(repos StatusRepos, others OthersPRs, gate OthersGate, clock Clock) *GatedOthers {
+	return &GatedOthers{repos: repos, others: others, gate: gate, clock: clock}
+}
+
+// Read reads them: ErrNoReviewRepo when there are none, a *WaitError within the gap.
+func (g *GatedOthers) Read(ctx context.Context) (readmodel.Others, error) {
+	reg, err := g.repos.Load(ctx)
+	if err != nil {
+		return readmodel.Others{}, &unavailableError{why: err.Error()}
+	}
+	if reg.Refused != "" {
+		return readmodel.Others{}, &unavailableError{why: reg.Refused}
+	}
+	o, _, err := gatedRead(ctx, gatedReading{entry: reviewsCLI, repos: reg.Repos, others: g.others, gate: g.gate, clock: g.clock})
+	return o, err
+}
+
+// AgentOthers reads the other people's open pull requests of this repository for an
+// agent's get_status (design.md 3.3): only of the owner/name the user registered for it
+// (named name), counted as one of the agents' readings of GitHub (agentTake) only when
+// GitHub is asked.
+func (s *Sync) AgentOthers(ctx context.Context, name string) (readmodel.Others, error) {
+	if s.agentOthers == nil || s.agentGate == nil || s.agents == nil || s.registered == nil {
+		return readmodel.Others{}, ErrNoReviewRepo
+	}
+	reg, err := s.registered.RegisteredRepo(ctx)
+	if err != nil {
+		return readmodel.Others{}, &unavailableError{why: err.Error()}
+	}
+	if reg == "" {
+		return readmodel.Others{}, ErrNoReviewRepo
+	}
+	o, rate, err := gatedRead(ctx, gatedReading{entry: reviewsMCP, repos: []RegisteredRepo{{Name: name, GitHub: reg}},
+		others: s.agentOthers, gate: s.agentGate, clock: s.clock, take: s.agentTake})
+	if rate.Known {
+		s.mu.Lock()
+		s.rate = rate
+		s.mu.Unlock()
+	}
+	return o, err
+}
+
+// WithAgentOthers lets an agent's get_status read the other people's open pull requests
+// of the registered repository with others, through gate (the MCP server).
+func (s *Sync) WithAgentOthers(others OthersPRs, gate OthersGate) *Sync {
+	s.agentOthers, s.agentGate = others, gate
+	return s
+}
+
+// gatedReading is one reading through the gap's file.
+type gatedReading struct {
+	entry  string
+	repos  []RegisteredRepo
+	others OthersPRs
+	gate   OthersGate
+	clock  Clock
+	// take counts the reading (an agent's), after the gap is checked and before it is
+	// recorded: a refusal uses no gap.
+	take func(now time.Time) error
+}
+
+// gatedRead reads r.repos' owner/names: the gap, GitHub's pause and points are checked
+// under the file's lock, and the reading recorded there before GitHub is asked; after,
+// GitHub's points and pause are written.
+func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.GitHubRate, error) {
+	var repos []RegisteredRepo
+	seen := map[string]bool{}
+	for _, x := range r.repos {
+		k := strings.ToLower(x.GitHub)
+		if x.GitHub == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		repos = append(repos, x)
+	}
+	if len(repos) == 0 {
+		return readmodel.Others{}, review.GitHubRate{}, ErrNoReviewRepo
+	}
+	scope := scopeKey(r.entry, slices.Sorted(func(yield func(string) bool) {
+		for k := range seen {
+			if !yield(k) {
+				return
+			}
+		}
+	}))
+	var wait *WaitError
+	var until time.Time // the pause as recorded, at most reviewsMaxUntil ahead
+	var backoff time.Duration
+	var recorded time.Time // the reading's time written
+	check := func(record bool) error {
+		wait = nil
+		err := r.gate.Update(ctx, func(x *OthersRecord) bool {
+			// Now is taken under the lock: one taken before waiting for it would be
+			// before the time the holder wrote, and seem a clock set back.
+			now := r.clock.Now()
+			// A pause or a reset further ahead than they can be (a clock set back, a file
+			// written so) is cut, and kept cut: it does not wait hours.
+			bounded := boundPause(now, x)
+			until, backoff = x.Until, min(max(x.Backoff, 0), maxBackoff)
+			if wait = gapWait(now, x, scope); wait != nil || !record {
+				return bounded
+			}
+			if x.Reads == nil {
+				x.Reads = map[string]time.Time{}
+			}
+			x.Reads[scope], recorded = now, now
+			return true
+		})
+		if err != nil {
+			return &unavailableError{why: reviewsUnreadable + err.Error()}
+		}
+		if wait != nil {
+			return wait
+		}
+		return nil
+	}
+	if r.take != nil {
+		if err := check(false); err != nil {
+			return readmodel.Others{}, review.GitHubRate{}, err
+		}
+		if err := r.take(r.clock.Now()); err != nil {
+			var lim *AgentLimitError
+			if !errors.As(err, &lim) {
+				// The agents' count's file could not be used: not read, as the gap's.
+				err = &unavailableError{why: clipReason(err.Error())}
+			}
+			return readmodel.Others{}, review.GitHubRate{}, err
+		}
+	}
+	if err := check(true); err != nil {
+		return readmodel.Others{}, review.GitHubRate{}, err
+	}
+
+	c := NewCross(fixedRepos(repos), nil, r.others, nil, r.clock)
+	c.seedPause(until, backoff)
+	o, err := c.Others(ctx)
+	after, afterBackoff, rate := c.pause()
+	limited := !after.Equal(until) || afterBackoff != backoff
+	// No token: GitHub was not asked, so the reading's time is taken back (the next call
+	// says "gh auth login" again, and reads at once after logging in).
+	noToken := errors.Is(err, outbox.ErrNotLoggedIn) || errors.Is(err, outbox.ErrNoGH)
+	if limited || rate.Known || noToken {
+		// The reading was made: a file that cannot be written now only loses the points.
+		_ = r.gate.Update(ctx, func(x *OthersRecord) bool {
+			if rate.Known {
+				x.Rate = rate
+			}
+			// Another process's longer pause is kept.
+			if limited && after.After(x.Until) {
+				x.Until, x.Backoff = after, afterBackoff
+			}
+			if noToken && x.Reads[scope].Equal(recorded) {
+				delete(x.Reads, scope)
+			}
+			return true
+		})
+	}
+	return o, rate, err
+}
+
+// boundPause cuts rec's pause to reviewsMaxUntil and its points' reset to
+// reviewsMaxReset after now, reporting whether it cut one.
+func boundPause(now time.Time, rec *OthersRecord) bool {
+	cut := false
+	if u := now.Add(reviewsMaxUntil); rec.Until.After(u) {
+		rec.Until, cut = u, true
+	}
+	if r := now.Add(reviewsMaxReset); rec.Rate.ResetAt.After(r) {
+		rec.Rate.ResetAt, cut = r, true
+	}
+	return cut
+}
+
+// gapWait is why scope may not be read at now (nil when it may): read less than a minute
+// ago, GitHub's pause, less than a fifth of its points. A reading ahead of now (a clock
+// set back) is not a gap; rec's pause is bounded first (boundPause).
+func gapWait(now time.Time, rec *OthersRecord, scope string) *WaitError {
+	if t, ok := rec.Reads[scope]; ok && !now.Before(t) && now.Sub(t) < othersGap {
+		return &WaitError{RetryAfter: othersGap - now.Sub(t), Why: "読んだばかりです"}
+	}
+	if now.Before(rec.Until) {
+		return &WaitError{RetryAfter: rec.Until.Sub(now), Why: "GitHub の上限のため休んでいます"}
+	}
+	if rec.Rate.Low(now) {
+		return &WaitError{RetryAfter: rec.Rate.ResetAt.Sub(now), Why: "GitHub の残りが少ないので休んでいます"}
+	}
+	return nil
+}
+
+// scopeKey is the hash of a reading's scope: its entry point and owner/names (lower case,
+// sorted). The file keeps no name.
+func scopeKey(entry string, repos []string) string {
+	h := sha256.Sum256([]byte(entry + "\n" + strings.Join(repos, "\n")))
+	return hex.EncodeToString(h[:])
+}
+
+// fixedRepos is a registration kept in memory, that registers nothing.
+type fixedRepos []RegisteredRepo
+
+func (f fixedRepos) Load(context.Context) (Registration, error) {
+	return Registration{Repos: f}, nil
+}
+func (fixedRepos) Scan(context.Context) (Candidates, error)    { return Candidates{}, errOneRepo }
+func (fixedRepos) Add(context.Context, []RegisteredRepo) error { return errOneRepo }
+func (fixedRepos) Remove(context.Context, string) error        { return errOneRepo }

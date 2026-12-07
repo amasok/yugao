@@ -102,6 +102,10 @@ type Sync struct {
 	// repoOthers reads others for this repository (othersRepo), with Cross's bounds.
 	repoOthers *Cross
 	othersRepo string
+	// agentOthers and agentGate read the others' pull requests for an agent's get_status
+	// (nil: they are not read).
+	agentOthers OthersPRs
+	agentGate   OthersGate
 
 	mu      sync.Mutex
 	until   time.Time            // the pause this process knows of (kept when the store's row is removed)

@@ -19,7 +19,15 @@ import (
 
 // OpenStatus is the status of where dir is, decided as the TUI decides its screen
 // (Locate): the repository dir is in, or the registered repositories of the folder.
-func OpenStatus(ctx context.Context, dir string) (*app.Status, error) {
+//
+// With WithStatusReviews, the status has the reader of the reviews (status_reviews.go):
+// that is the only GitHub client and the only file written. Other options but the tests'
+// are not used.
+func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, error) {
+	var o options
+	for _, f := range opts {
+		f(&o)
+	}
 	place, err := Locate(ctx, dir)
 	if err != nil {
 		return nil, err
@@ -29,7 +37,11 @@ func OpenStatus(ctx context.Context, dir string) (*app.Status, error) {
 		if err != nil {
 			return nil, err
 		}
-		return app.NewStatus(readmodel.StatusFolder, folders{f}, peeker{f}, app.SystemClock{}), nil
+		st := app.NewStatus(readmodel.StatusFolder, folders{f}, peeker{f}, app.SystemClock{})
+		if o.reviews {
+			st.WithReviews(folderReviews(o, f))
+		}
+		return st, nil
 	}
 	// Place keeps no common directory: git is asked again, as Open asks it.
 	loc, err := gitrepo.Locate(ctx, place.Folder)
@@ -40,7 +52,11 @@ func OpenStatus(ctx context.Context, dir string) (*app.Status, error) {
 	if err := checkOwnTree(ctx, place.Folder, loc.Top, loc.Common); err != nil {
 		return nil, err
 	}
-	return RepoStatus(loc.Common), nil
+	st := RepoStatus(loc.Common)
+	if o.reviews {
+		st.WithReviews(repoReviews(o, loc.Common, loc.Top))
+	}
+	return st, nil
 }
 
 // RepoStatus is the status of the one repository whose common directory is common: the

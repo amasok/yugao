@@ -3,10 +3,17 @@
 設計のレビューと、利用者の確認 (`APPROVED`) のあとに実装する。1 つの PR で、`go build ./... && go vet ./... && go test -race ./...` が通る単位にする。リポジトリは一時ディレクトリの `gitfixture`、`XDG_CONFIG_HOME`・`XDG_STATE_HOME` も一時ディレクトリにし、GitHub は `fakegithub`。利用者の store・設定・トークンには触らない。マイグレーションは足さない。
 
 ## 1. 読む口
-- [ ] 1.1 `internal/readmodel`: `StatusReviews`・`ReviewPR`・`ReviewCounts`、`Status.Reviews` (omitempty)、`ReviewsOf` (`Others` と `CrossRepo.Theirs`・`TheirsAwaiting` を合わせる、チーム 10 個・行 200 で切る。design.md 4・7 章)
-- [ ] 1.2 `internal/approvalkey`: `OthersGate` (`others-read.json`。`AgentSyncs` の置き場所の確かめとロック、64 件・64 KiB、壊れたものの置き換え。design.md 3.1)
-- [ ] 1.3 `internal/app`: ポート `StatusReviewsReader`・`OthersGate`、`Status.WithReviews` (store の読みと並べ、`ok`・`wait`・`unavailable`・`failed` に分ける)、CLI の `GatedOthers`、MCP の `Sync.AgentOthers` (登録の `owner/name`・`agentTake`・間隔。design.md 2・3 章)
-- [ ] 1.4 `internal/wire`: `status_reviews.go` (`WithStatusReviews`、`ghsync.Importer`・`OthersGate`・`registeredRepo`)、MCP の `s.Status` に読み手を付ける (design.md 9 章)
+- [x] 1.1 `internal/readmodel`: `StatusReviews`・`ReviewPR`・`ReviewCounts`、`Status.Reviews` (omitempty)、`ReviewsOf` (`Others` と `CrossRepo.Theirs`・`TheirsAwaiting` を合わせる、チーム 10 個・行 200 で切る。design.md 4・7 章)
+- [x] 1.2 `internal/approvalkey`: `OthersGate` (`others-read.json`。`AgentSyncs` の置き場所の確かめとロック、64 件・64 KiB、壊れたものの置き換え。design.md 3.1)
+- [x] 1.3 `internal/app`: ポート `StatusReviewsReader`・`OthersGate`、`Status.WithReviews` (store の読みと並べ、`ok`・`wait`・`unavailable`・`failed` に分ける)、CLI の `GatedOthers`、MCP の `Sync.AgentOthers` (登録の `owner/name`・`agentTake`・間隔。design.md 2・3 章)
+- [x] 1.4 `internal/wire`: `status_reviews.go` (`WithStatusReviews`、`ghsync.Importer`・`OthersGate`・`registeredRepo`)、MCP の `s.Status` に読み手を付ける (design.md 9 章)
+
+### 段 1 からの申し送り
+- `app.Status.Read` は今までどおり GitHub に問い合わせない。`reviews` を出すのは `ReadWithReviews` (読み手がなければ `unavailable`)。CLI の `--reviews` と MCP の `reviews: true` のときだけ、こちらを呼ぶ。
+- CLI: `wire.OpenStatus(ctx, dir, wire.WithStatusReviews())` で読み手を付ける (付けないと GitHub の client も間隔のファイルも作らない)。`cmd/yugao` の `OpenStatus` に渡す口を足す。
+- MCP: `Services.Status` には `Sync.AgentOthers` の読み手が付いている。`get_status` で `reviews` のときだけ `ReadWithReviews` を呼ぶ。
+- テストの state のフォルダは `wire` の `options.stateDir` (パッケージの中のテストだけ)。GitHub は `wire.WithGitHubClient`。
+- `StatusReviews` のキーの表 (10 章の 11) と wire を通した 10 章のテストは段 3。
 
 ## 2. 入り口
 - [ ] 2.1 `internal/cli`: `status --reviews` と design.md 5 章の文。`cmd/yugao` のつなぎ
