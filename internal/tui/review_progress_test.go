@@ -1,0 +1,77 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The progress of a review of another person's pull request says what it sends (#42): not
+// "PR を出す" and "push".
+func TestOutboxProgressOfReview(t *testing.T) {
+	m := &Model{ov: &readmodel.Overview{Outbox: []readmodel.PublishOp{
+		{Approval: "review_pr", Kind: "submit_review", State: "done"},
+		{Approval: "review_pr", Kind: "reply_thread", State: "held"},
+	}}}
+	s := strings.Join(m.overviewOutbox(200), "\n")
+	if !strings.Contains(s, "レビューを送る") || !strings.Contains(s, "レビュー ✓") || strings.Contains(s, "PR を出す") ||
+		strings.Contains(s, "push") {
+		t.Errorf("outbox:\n%s", s)
+	}
+	m.ov.Outbox = []readmodel.PublishOp{
+		{Approval: "review_pr", Kind: "pending_review", State: "done"},
+		{Approval: "review_pr", Kind: "review_thread", State: "done"},
+		{Approval: "review_pr", Kind: "review_thread", State: "pending"},
+	}
+	s = strings.Join(m.overviewOutbox(200), "\n")
+	if !strings.Contains(s, "行のコメント 1/2 ✓") || !strings.Contains(s, "行のコメント 2/2 …") || strings.Contains(s, "push") {
+		t.Errorf("outbox:\n%s", s)
+	}
+}
+
+// The thread list tells the old side and an answer to the viewer's thread (#42).
+func TestThreadListSideAndAnswered(t *testing.T) {
+	left := readmodel.Thread{ID: "th_left", State: "open",
+		Anchor: &readmodel.Anchor{Path: "calc/calc.go", Side: "LEFT", StartLine: 7, Line: 7}}
+	right := readmodel.Thread{ID: "th_right", State: "open",
+		Anchor: &readmodel.Anchor{Path: "calc/calc.go", Side: "RIGHT", StartLine: 27, Line: 29}}
+	if got := where(left); got != "calc.go:7 (LEFT)" {
+		t.Errorf("where(left) = %q", got)
+	}
+	if got := where(right); got != "calc.go:27-29" {
+		t.Errorf("where(right) = %q", got)
+	}
+	answered := right
+	answered.ID = "th_answered"
+	answered.GitHub = &readmodel.ThreadGitHub{Subject: "line", Theirs: true, Awaiting: true}
+	m := &Model{width: 120, height: 20, ov: &readmodel.Overview{Threads: []readmodel.Thread{left, answered}}}
+	if s := m.renderThreads(); !strings.Contains(s, "返事あり") || !strings.Contains(s, "calc.go:7 (LEFT)") {
+		t.Errorf("threads:\n%s", s)
+	}
+}
+
+// The viewer's own comment is not an outsider's (#42).
+func TestWriterKindOfOwnComment(t *testing.T) {
+	c := readmodel.Comment{GitHub: &readmodel.CommentGitHub{AuthorType: "User", Mine: true}}
+	if got := writerKind(c); got != "あなた" {
+		t.Errorf("writerKind = %q", got)
+	}
+	c.GitHub.Mine = false
+	if got := writerKind(c); got != "外部の人" {
+		t.Errorf("writerKind = %q", got)
+	}
+}
+
+// Replies and resolves alone, sent with an approval to review, are told as replies (#42).
+func TestSendOfRepliesOnlyIsNotAReview(t *testing.T) {
+	m := &Model{}
+	m.gotSend(sendMsg{res: readmodel.SendResult{Sent: 2, Responded: []string{"c1"}}})
+	if m.status != "返信を送りました" {
+		t.Errorf("status = %q", m.status)
+	}
+	m.gotSend(sendMsg{res: readmodel.SendResult{Sent: 1, Reviewed: []string{"c1"}}})
+	if m.status != "レビューを送りました" {
+		t.Errorf("status = %q", m.status)
+	}
+}

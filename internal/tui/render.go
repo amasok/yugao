@@ -276,7 +276,8 @@ func hasDraft(th readmodel.Thread) bool {
 	return false
 }
 
-// where is a thread's place in words: "map.go:42", "全体".
+// where is a thread's place in words: "map.go:42", "map.go:40-42", "map.go:7 (LEFT)" (the
+// old side is told, #42), "全体".
 func where(th readmodel.Thread) string {
 	a := th.Anchor
 	if a == nil {
@@ -289,10 +290,14 @@ func where(th readmodel.Thread) string {
 	if i := strings.LastIndexByte(p, '/'); i >= 0 {
 		p = p[i+1:]
 	}
-	if start != line {
-		return p + ":" + itoa(start) + "-" + itoa(line)
+	side := ""
+	if a.Side == "LEFT" {
+		side = " (LEFT)"
 	}
-	return p + ":" + itoa(line)
+	if start != line {
+		return p + ":" + itoa(start) + "-" + itoa(line) + side
+	}
+	return p + ":" + itoa(line) + side
 }
 
 // firstLine is the first line of a thread's first comment.

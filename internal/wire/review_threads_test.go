@@ -150,7 +150,8 @@ func TestTheirsReplyAndResolveWithoutReview(t *testing.T) {
 		t.Fatalf("ops = %+v", ops)
 	}
 	res := w.send(t)
-	if len(res.Reviewed) != 1 || res.Stacked {
+	// Told as replies sent, not as a review (#42).
+	if len(res.Responded) != 1 || len(res.Reviewed) != 0 || res.Stacked {
 		t.Fatalf("send = %+v (%+v)", res, w.reviewOps(t, w.id))
 	}
 	if n := len(w.pulls.ReviewWrites()); n != 0 {

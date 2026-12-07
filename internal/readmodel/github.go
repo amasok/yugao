@@ -16,10 +16,12 @@ type CommentGitHub struct {
 	Kind        string  `json:"kind"`
 	ReviewState *string `json:"review_state"`
 	AuthorType  string  `json:"author_type"`
-	Insider     bool    `json:"insider"`
-	Edited      bool    `json:"edited"`
-	Truncated   bool    `json:"truncated"`
-	HiddenHTML  bool    `json:"hidden_html"`
+	Insider     bool    `json:"insider"` // GitHub's authorAssociation says one of the repository's people
+	// Mine: the viewer (the token's account) wrote it, whatever GitHub's association (#42).
+	Mine       bool `json:"mine,omitempty"`
+	Edited     bool `json:"edited"`
+	Truncated  bool `json:"truncated"`
+	HiddenHTML bool `json:"hidden_html"`
 }
 
 // ThreadGitHub is what a GitHub thread has besides a local one.

@@ -291,15 +291,15 @@ type SendResult struct {
 	PRFound  bool   `json:"pr_found,omitempty"` // the pull request was found and linked (an earlier send made it), not made now
 	Stopped  string `json:"stopped,omitempty"`  // why an operation did not go on (held, failed, waiting)
 	Busy     bool   `json:"busy,omitempty"`     // another process was sending
-	// Responded are the changes whose approval to respond was sent through (the TUI syncs
-	// them at once).
+	// Responded are the changes whose approval to respond was sent through, and those whose
+	// approval to review had only replies and resolves (the TUI syncs them at once).
 	Responded []string `json:"responded,omitempty"`
 	// Stacked: an approval sent through stacked its replies on the pending review
 	// (openspec/changes/archive/2026-12-06-review-others design-pending.md 4 章): they wait for the Submit.
 	Stacked bool `json:"stacked,omitempty"`
 	// Merged are the changes whose pull request a merge merged (or found merged).
 	Merged []string `json:"merged,omitempty"`
-	// Reviewed are the theirs changes whose approval to review was sent through (the TUI
+	// Reviewed are the theirs changes whose approval to review, with a review, was sent through (the TUI
 	// syncs them at once, openspec/changes/archive/2026-12-06-review-others design-review.md 3.4); Stacked
 	// tells when it was stacked on the pending review.
 	Reviewed []string `json:"reviewed,omitempty"`

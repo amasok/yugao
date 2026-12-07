@@ -722,6 +722,8 @@ func (m *Model) overviewOutbox(w int) []string {
 	switch {
 	case m.responding():
 		title, again = "返信を送る", "S"
+	case m.reviewing():
+		title, again = "レビューを送る", "S"
 	case m.merging():
 		title, again = "merge", "M"
 	}

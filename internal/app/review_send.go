@@ -696,6 +696,10 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 			if col.Why != "" {
 				msg = col.Why
 			}
+			msg, err := p.heldBodyWhy(ctx, o, s.byApprov[o.ApprovalID], c, m, msg)
+			if err != nil {
+				return false, "", err
+			}
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 		case outbox.WaitMore:
 			return false, msgLooking, nil

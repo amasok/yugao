@@ -153,6 +153,9 @@ func threadLabel(th review.Thread, first string) string {
 	place := "会話"
 	switch {
 	case th.GH.Subject == review.SubjectConversation:
+	case th.Anchor != nil && th.Anchor.Line > 0 && th.Anchor.StartLine > 0 && th.Anchor.StartLine < th.Anchor.Line:
+		// A range is shown whole, as the list shows it (#42).
+		place = fmt.Sprintf("%s:%d-%d", termsafe.Path(th.Anchor.Path), th.Anchor.StartLine, th.Anchor.Line)
 	case th.Anchor != nil && th.Anchor.Line > 0:
 		place = fmt.Sprintf("%s:%d", termsafe.Path(th.Anchor.Path), th.Anchor.Line)
 	case th.Anchor != nil:

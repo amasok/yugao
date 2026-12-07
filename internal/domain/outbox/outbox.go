@@ -668,6 +668,14 @@ var markerRE = regexp.MustCompile(`(?is)<!--\s*yugao\s*:\s*op\s*=.*?-->`)
 // StripMarkers takes every marker out of body (a marker a body brings is not yugao's).
 func StripMarkers(body string) string { return markerRE.ReplaceAllString(body, "") }
 
+// exactMarkerRE matches only a marker as yugao writes it (Marker).
+var exactMarkerRE = regexp.MustCompile(`<!-- yugao:op=[A-Za-z0-9]{22} -->`)
+
+// StripOwnMarkers takes out of body only the markers written as yugao writes them: what is
+// left tells whether the body hides something else from GitHub's screen (#42). A comment that
+// only reads as a marker (other words inside it) is left.
+func StripOwnMarkers(body string) string { return exactMarkerRE.ReplaceAllString(body, "") }
+
 // WithMarker is body as a create sends it: without the markers it had, with token's at the
 // end.
 func WithMarker(body, token string) string {

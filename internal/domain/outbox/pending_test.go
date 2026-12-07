@@ -8,6 +8,16 @@ import (
 	"time"
 )
 
+// With the viewer's pending review there, sending at once is refused: why a body is held does
+// not offer it (#42).
+func TestPendingBodyWhyDoesNotOfferSendingAtOnce(t *testing.T) {
+	for _, why := range []string{ErrPendingBody, ErrPendingNoBody} {
+		if strings.Contains(why, "すぐ送る") {
+			t.Errorf("why = %q", why)
+		}
+	}
+}
+
 // The approval stacked on the pending review (openspec/changes/archive/2026-12-06-review-others
 // design-pending.md 2・3 章): the pending review after the push, the replies (pending),
 // the review body, the resolves, the request.
