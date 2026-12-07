@@ -269,6 +269,10 @@ func TestWaitTimeout(t *testing.T) {
 	if el := time.Since(began); w.Status != "timeout" || el < time.Second || el > 3*time.Second {
 		t.Fatalf("wait = %+v after %v", w, el)
 	}
+	// threads is an empty list, not null, on a timeout (#42).
+	if raw := text(call(t, f.cs, "wait_for_review", map[string]any{"change": id, "timeout_sec": 1}, nil)); !strings.Contains(raw, `"threads":[]`) {
+		t.Errorf("timeout result: %s", raw)
+	}
 	for _, sec := range []int{0, -1, 1801} {
 		if res := call(t, f.cs, "wait_for_review", map[string]any{"change": id, "timeout_sec": sec}, nil); !res.IsError || !strings.Contains(text(res), "timeout_sec") {
 			t.Errorf("timeout_sec %d: %s", sec, text(res))

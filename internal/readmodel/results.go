@@ -80,7 +80,7 @@ const (
 )
 
 // WaitResult is the result of wait_for_review (review wait). With your_turn, Round is the
-// change's round and Threads are its open and addressed threads the agent may read (null
+// change's round and Threads are its open and addressed threads the agent may read (empty
 // with the other statuses). Truncated says Threads were cut to fit the MCP result: only
 // those that need the agent, or none; list_threads reads them all.
 type WaitResult struct {
