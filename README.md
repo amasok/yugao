@@ -1,5 +1,7 @@
 # yugao
 
+[![Go](https://img.shields.io/github/go-mod/go-version/amasok/yugao)](go.mod)
+
 > Review GitHub PRs locally first. Go back and forth with your agent over its changes on your own machine, and send to GitHub only what you approve. A TUI, a CLI and an MCP server.
 
 [日本語](README.ja.md)
