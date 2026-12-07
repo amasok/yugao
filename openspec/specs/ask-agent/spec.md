@@ -33,7 +33,7 @@ yugao は、質問と、選んだ材料 (変更全体・差分の範囲・スレ
 #### Scenario: 別の名前のトークンも渡さない
 - **WHEN** yugao の環境に `GITHUB_PERSONAL_ACCESS_TOKEN` と `NPM_TOKEN` と `ANTHROPIC_API_KEY` があり、コマンドが自分の環境を出力する
 - **THEN** 答えに `GITHUB_PERSONAL_ACCESS_TOKEN` と `NPM_TOKEN` は出ず、`ANTHROPIC_API_KEY` は出る
-- **AND** 外すのは、名前 (大文字と小文字を区別しない) が `YUGAO_`・`ASAGAO_`・`ASANA_`・`OP_` で始まるものと、`_TOKEN`・`_PAT`・`_API_KEY`・`_APIKEY`・`_SECRET`・`_SECRET_KEY`・`_ACCESS_KEY`・`_PASSWORD`・`_PASSWD` で終わるもの。`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` は残す
+- **AND** 外すのは、名前 (大文字と小文字を区別しない) が `YUGAO_`・`ASAGAO_`・`ASANA_`・`OP_` で始まるものと、`_TOKEN`・`_PAT`・`_API_KEY`・`_APIKEY`・`_SECRET`・`_SECRET_KEY`・`_ACCESS_KEY`・`_PASSWORD`・`_PASSWD`・`_PRIVATE_KEY`・`_CREDENTIALS` で終わるもの。`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` は残す
 
 #### Scenario: 時間切れで孫も止まる
 - **WHEN** コマンドが裏で子を起こしたまま `timeout` を超える

@@ -295,7 +295,7 @@ func dropEnv(k string) bool {
 // GH_TOKEN, GITHUB_TOKEN and the enterprise ones end with _TOKEN.
 var secretSuffixes = []string{
 	"_TOKEN", "_PAT", "_API_KEY", "_APIKEY", "_SECRET", "_SECRET_KEY", "_ACCESS_KEY",
-	"_PASSWORD", "_PASSWD",
+	"_PASSWORD", "_PASSWD", "_PRIVATE_KEY", "_CREDENTIALS",
 }
 
 // agentCredential are the names the agents themselves log in with (Claude Code, Codex,

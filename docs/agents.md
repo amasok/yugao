@@ -198,7 +198,7 @@ timeout = "5m"   # 10s〜30m。既定 5m
 | `--tools ""` | 道具を 1 つも持たせない (ファイルを読む・コマンドを動かす・書き込むことができない) |
 | `--strict-mcp-config` | 利用者の設定にある MCP サーバー (yugao の MCP サーバーを含む) を読まない |
 
-コマンドは、新しいセッション (プロセスグループ) で、空の一時フォルダを作業フォルダにして動かします。今いるフォルダの `.claude/settings.json` や `.mcp.json` は読みません。環境変数は yugao のものを写し、`YUGAO_`・`ASAGAO_`・`ASANA_`・`OP_` で始まるものと、トークン・鍵・パスワードらしい名前のもの (`_TOKEN`・`_PAT`・`_API_KEY`・`_APIKEY`・`_SECRET`・`_SECRET_KEY`・`_ACCESS_KEY`・`_PASSWORD`・`_PASSWD` で終わるもの。`GH_TOKEN`・`GITHUB_TOKEN`・`GITHUB_PERSONAL_ACCESS_TOKEN` など) を外します (大文字と小文字は区別しません)。ただし、エージェントが自分のログインに使う `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` は残します。これ以外の名前のトークン (末尾が上のどれでもないもの) は外れないので、yugao を動かす環境に置かないでください。
+コマンドは、新しいセッション (プロセスグループ) で、空の一時フォルダを作業フォルダにして動かします。今いるフォルダの `.claude/settings.json` や `.mcp.json` は読みません。環境変数は yugao のものを写し、`YUGAO_`・`ASAGAO_`・`ASANA_`・`OP_` で始まるものと、トークン・鍵・パスワードらしい名前のもの (`_TOKEN`・`_PAT`・`_API_KEY`・`_APIKEY`・`_SECRET`・`_SECRET_KEY`・`_ACCESS_KEY`・`_PASSWORD`・`_PASSWD`・`_PRIVATE_KEY`・`_CREDENTIALS` で終わるもの。`GH_TOKEN`・`GITHUB_TOKEN`・`GITHUB_PERSONAL_ACCESS_TOKEN` など) を外します (大文字と小文字は区別しません)。ただし、エージェントが自分のログインに使う `ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` は残します。Bedrock・Vertex などのためにエージェントへ渡していた `AWS_SECRET_ACCESS_KEY`・`AWS_SESSION_TOKEN`・`GOOGLE_API_KEY` なども外れるので、エージェントのログインには `AWS_PROFILE` や認証情報のファイルを使ってください。これ以外の名前のトークン (末尾が上のどれでもないもの) は外れないので、yugao を動かす環境に置かないでください。
 
 **限界**: ホストで動くエージェントはあなたと同じ権限で動きます。道具を持てば、`gh auth token` やトークンのファイルを読んだり、yugao を動かしたりできます。yugao はトークンを渡さないだけで、取りにいくのは止められません。道具を外す引数を消さないでください。道具を持たせたいなら、sandbox の中で動かします (中にはトークンがありません)。
 
