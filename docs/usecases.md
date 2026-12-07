@@ -1,0 +1,139 @@
+# 利用シーン
+
+[English](en/usecases.md)
+
+yugao を使う場面ごとに、「誰が・何をしたいか」→「yugao での流れ」→「使う画面・コマンド」を短くまとめます。どの場面も、あなたは TUI で読んで承認し、エージェントは CLI か MCP のどちらでも同じことができます。キーとコマンドの細かい動きは [TUI](tui.md)・[CLI](cli.md)・[MCP](mcp.md) に、通しの流れは [使い方の流れ](workflow.md) にあります。
+
+| 場面 | 誰が | 主な入り口 |
+|---|---|---|
+| [1. エージェントの変更を PR の前に見る](#1-エージェントの変更を-pr-の前に見る) | エージェントに実装を任せている人 | TUI・CLI・MCP |
+| [2. PR に届いたレビューへの対応を任せる](#2-pr-に届いたレビューへの対応を任せる) | PR を出して、チームからレビューを受ける人 | TUI・CLI・MCP |
+| [3. チームメイトの PR をレビューする](#3-チームメイトの-pr-をレビューする) | レビューを頼まれた人 | TUI・CLI・MCP |
+| [4. sandbox の中のエージェントに任せる](#4-sandbox-の中のエージェントに任せる) | エージェントを Docker Sandboxes (sbx) で隔てて動かす人 | TUI (ホスト)・MCP |
+| [5. 迷ったところをエージェントに聞く](#5-迷ったところをエージェントに聞く) | 差分やスレッドの意味を確かめたい人 | TUI・CLI・MCP |
+| [6. いくつものリポジトリをまとめて見る](#6-いくつものリポジトリをまとめて見る) | org のフォルダの下で何本も並行している人 | TUI・CLI・MCP |
+
+## 1. エージェントの変更を PR の前に見る
+
+**誰が・何をしたいか**: Claude Code に機能を実装させた。PR を出す前に自分で読み、直してほしいところを伝えたい。GitHub には、読み終えたものだけを出したい。
+
+```mermaid
+sequenceDiagram
+    participant A as エージェント
+    participant Y as yugao
+    participant U as あなた (TUI)
+    participant G as GitHub
+    A->>Y: コミットして start_review
+    U->>Y: 差分の行に c でコメント (下書き)
+    U->>Y: s で渡す
+    A->>Y: wait_for_review → 1 指摘 1 コミットで直す → request_review
+    U->>Y: 差分の R で「前回から」だけ読み、スレッドで x で解決
+    U->>G: P → 確認の画面で y (push と PR の作成)
+```
+
+| すること | TUI (あなた) | CLI (エージェント) | MCP (エージェント) |
+|---|---|---|---|
+| 始める | | `yugao review start --title …` | `start_review` |
+| 読んでコメントする | 一覧 `enter` → 差分 `d` → `c` / 全体は `C` | | |
+| 渡す・受け取る | 概要 `s` → `y` | `yugao review wait` → `yugao thread list --needs-agent` | `wait_for_review` → `list_threads` |
+| 直して戻す | | `yugao thread addressed` → `yugao review request` | `mark_addressed` → `request_review` |
+| 直したところだけ読む | 差分 `R` (前回から)・スレッドで `F` (修正コミットだけ) | `yugao diff --range since_review` | `get_diff` (`range: since_review`) |
+| PR を出す | 概要 `P` → 確認の画面で `y` | (できない) | (できない) |
+
+| 行にコメントする | 渡す前に確かめる | 修正コミットの付いたスレッド |
+|---|---|---|
+| ![差分の行にコメントを書く](images/tui-comment.png) | ![下書きをエージェントに渡す](images/tui-handoff.png) | ![エージェントが直したスレッド](images/tui-thread.png) |
+
+スレッドとコメントは `.git/yugao/yugao.db` にだけ残り、PR には載りません。
+
+## 2. PR に届いたレビューへの対応を任せる
+
+**誰が・何をしたいか**: PR にチームメイトから指摘が届いた。直すのはエージェントに任せたいが、GitHub に返す文は自分で読んでから送りたい。
+
+| 順 | あなた (TUI) | エージェント (CLI / MCP) |
+|---|---|---|
+| 1 | 概要で `g` (起動時と 5 分ごとにも取り込む)。「PR #12 に新しい指摘が 2 件」と出る | |
+| 2 | 「GitHub のスレッド」で渡すものを選ぶ (`n` で 自動 → 渡さない → 渡す) → `s` | |
+| 3 | 画面の上に出る 1 行を `c` で写し、エージェントに貼る | `wait_for_review` (`after_publish: true`)・`yugao review wait --after-publish` で受け取る |
+| 4 | | 1 指摘 1 コミットで直し (push はしない)、返す文を `draft_reply`・`yugao thread draft-reply` で下書き → `request_review`・`yugao review request` |
+| 5 | スレッドで `enter` → 対応の画面で返信を読み、`e` で直し、`a` で「送る」に入れる | |
+| 6 | 概要 `S` → 確認の画面で `y` (手元が先なら push → 返信 → 解決 → レビューの依頼の順に送る) | |
+| 7 | 承認と CI がそろったら概要 `M` → 方法を選んで `y` で merge | |
+
+エージェントは `sync_reviews` (MCP) で新しいレビューを取り込めますが、GitHub を読むだけで、書くことはできません。くわしくは [使い方の流れの第 2 段階](workflow.md#第-2-段階-届いたレビューに対応して-merge-する)。
+
+## 3. チームメイトの PR をレビューする
+
+**誰が・何をしたいか**: レビューを頼まれた。手元のブランチを切り替えずに読み、行のコメントをまとめて下書きしてから、承認か変更の依頼を送りたい。
+
+```mermaid
+sequenceDiagram
+    participant U as あなた (TUI)
+    participant Y as yugao
+    participant G as GitHub
+    participant A as エージェント (MCP)
+    U->>G: 一覧 O で、頼まれた PR を選ぶ
+    G-->>Y: head と base を refs/yugao/pr/<番号>/ に取る (チェックアウトしない)
+    opt エージェントにも読ませる
+        U->>Y: s で渡す
+        A->>Y: 気づいたことを add_comment (ローカル)・draft_reply (GitHub に送る案) → request_review
+    end
+    U->>Y: 差分 W で行のコメント、「会話」のスレッドに本文を下書き
+    U->>G: 概要 S → v で種類 (コメント・承認・変更を求める) → y
+```
+
+| すること | TUI | MCP | CLI |
+|---|---|---|---|
+| 始める | 一覧 `O` (横断の画面の行からも) | `start_review` に `pr` (横断の画面で登録したリポジトリだけ) | (始められない。始めたあとは `pr:<番号>` で指す) |
+| GitHub に送るコメントを下書きする | 差分 `W` (行)・「会話」のスレッドへの返信 (本文) | `draft_reply` に `path`・`line` (行のコメント)、「会話」のスレッドへの `draft_reply` (本文)。送るのはあなた | `yugao thread draft-reply pr:<番号> --path … --line …` (送るのはあなた) |
+| ローカルで読みあう | `c`・`C` → `s` で渡す | `add_comment`・`request_review` | `yugao thread comment`・`yugao review request` |
+| 送る | 概要 `S` → `v`・`p`・`space` → `y` | (できない) | (できない) |
+
+PR の題・本文・コードは作者が書いたもので、エージェントには `external: true` の印付きで渡ります。くわしくは [ほかの人の PR をレビューする](tui.md#ほかの人の-pr-をレビューする)。
+
+## 4. sandbox の中のエージェントに任せる
+
+**誰が・何をしたいか**: エージェントを sandbox に閉じ込めて動かしたい。GitHub のトークンは sandbox に入れたくない。
+
+```mermaid
+sequenceDiagram
+    participant A as エージェント (sandbox の中)
+    participant M as yugao mcp (ホスト)
+    participant U as あなた (ホストの TUI)
+    participant G as GitHub
+    A->>M: MCP gateway 越しに start_review・request_review など
+    U->>M: 同じ .git/yugao/yugao.db を TUI で読む・渡す
+    U->>G: 確認の画面で y (ホストの鍵で署名した承認だけを送る)
+```
+
+| すること | 入り口 |
+|---|---|
+| ホストで登録する | `sbx mcp add yugao --command "$(command -v yugao)" --args mcp --dir <リポジトリ>` |
+| sandbox に入れる | `sbx run claude --static-mcp yugao <リポジトリ>` (動いているものには `sbx mcp load`) |
+| 読む・渡す・送る | ホストの端末で `yugao` (TUI) |
+
+sandbox の中で yugao (CLI を含む) は動かしません。エージェントには MCP の道具を使わせます。設定と、sandbox から守ることは [sbx で使う](agents.md#docker-sandboxes-sbx-で使う) にあります。
+
+## 5. 迷ったところをエージェントに聞く
+
+**誰が・何をしたいか**: 差分の意図やスレッドのやりとりがよく分からない。レビューの流れを止めずに、エージェントに聞きたい。
+
+| 入り口 | すること | 書き込み |
+|---|---|---|
+| TUI | 概要・差分 (`V` の範囲)・スレッドで `A`。設定 `[agent]` のエージェントの答えを画面に出す。`d` で返信の入力欄に入れられる | 答えは画面に出すだけ。保存するかはあなたが決める |
+| CLI | `yugao review ask --thread …` / `--path … --line …` / `-q …` で、聞くための文章を出す | 何も動かさない |
+| MCP | プロンプト `ask_review` (利用者がクライアントで選ぶ)。材料の指し方を返し、エージェントは道具で読んで答える | 読むだけ |
+
+設定は [レビューについてエージェントに聞く](agents.md#レビューについてエージェントに聞く-agent) に、画面は [エージェントに相談する](tui.md#エージェントに相談する-a) にあります。
+
+## 6. いくつものリポジトリをまとめて見る
+
+**誰が・何をしたいか**: org のフォルダの下で、いくつものリポジトリでエージェントを並行して動かしている。どれが自分の番かを一度に見たい。
+
+| 入り口 | すること |
+|---|---|
+| TUI | リポジトリでないフォルダ (`github.com/<org>` など) で `yugao`。登録したリポジトリの変更と、レビューを頼まれた PR を 1 つの一覧に出す。行で `enter` でそのリポジトリに入り、`esc` で戻る |
+| CLI | `yugao status` (`--json`)。リポジトリでないフォルダでは、登録したリポジトリの変更と送り出しの状態を出す。何も書かず、GitHub にも問い合わせない |
+| MCP | `get_status`。サーバーのリポジトリだけを返す (ほかのリポジトリの情報をエージェントに渡さないため) |
+
+`yugao status` はシェルのプロンプトやダッシュボードから読む口です ([status](cli.md#status-読むだけ))。横断の画面の登録は [横断の画面](tui.md#横断の画面) にあります。
