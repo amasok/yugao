@@ -5,6 +5,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -134,6 +135,51 @@ func TestAttackSymlinkToOtherStore(t *testing.T) {
 	}
 	if err := openWithin(t, c); err == nil {
 		t.Error("opened another repository's store through a link")
+	}
+}
+
+// yugao.db, -wal or -shm with another name elsewhere (a hard link, #63) is refused, and
+// the file is left as it was.
+func TestAttackHardLinkedStoreFiles(t *testing.T) {
+	for _, name := range []string{FileName, FileName + "-wal", FileName + "-shm"} {
+		t.Run(name, func(t *testing.T) {
+			c := common(t)
+			if err := openWithin(t, c); err != nil {
+				t.Fatal(err)
+			}
+			p := filepath.Join(c, DirName, name)
+			if name != FileName {
+				// Closing the store removed them: an empty one is what SQLite leaves too.
+				if err := os.WriteFile(p, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Link(p, filepath.Join(t.TempDir(), "elsewhere")); err != nil {
+				t.Fatal(err)
+			}
+			before, _ := os.ReadFile(p)
+			if err := openWithin(t, c); err == nil || !strings.Contains(err.Error(), "ハードリンク") {
+				t.Errorf("err = %v, want one of a hard link", err)
+			}
+			if after, _ := os.ReadFile(p); string(after) != string(before) {
+				t.Error("the linked file changed")
+			}
+		})
+	}
+}
+
+// A hard link to yugao.db made between the checks and the open is found by the check after
+// opening.
+func TestAttackHardLinkMadeWhileOpening(t *testing.T) {
+	c := common(t)
+	if err := openWithin(t, c); err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
+	openHook = func() { os.Link(Path(c), elsewhere) }
+	t.Cleanup(func() { openHook = nil })
+	if err := openWithin(t, c); err == nil {
+		t.Error("opened with a hard link made while opening")
 	}
 }
 
