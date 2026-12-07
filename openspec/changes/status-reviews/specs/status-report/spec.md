@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 状態を読むだけのコマンド
-yugao は `yugao status [--json]` を持ち、起動した場所のリポジトリ (リポジトリでないフォルダでは、横断の画面で登録したリポジトリ) の変更ごとの番・状態・送り出しの状態・未解決と返事がまだのスレッドの数と、全体の数を出す (MUST)。`--reviews` なしでは何も書かない: store を作らない・移さない・直さない (SQLite が既にある `.git/yugao` の中に作る `-shm`・`-wal` のほか、ファイルを作らない・変えない)、`folders.toml` を書かない、GitHub に問い合わせない、書き手を持たない。store は横断の画面と同じ読むだけの開き方で開き、store のないリポジトリは `nodata`、版の違う store は `older` / `newer` として出す。
+yugao は `yugao status [--json]` を持ち、起動した場所のリポジトリ (リポジトリでないフォルダでは、横断の画面で登録したリポジトリ) の変更ごとの番・状態・送り出しの状態・未解決と返事がまだのスレッドの数と、全体の数を出す (MUST)。どの指定でも store を作らない・移さない・直さない、`folders.toml` を書かない、書き手を持たない。`--reviews` なしでは加えて、ファイルを作らない・変えない (SQLite が既にある `.git/yugao` の中に作る `-shm`・`-wal` のほか)、GitHub に問い合わせない。`--reviews` のとき書くのは `others-read.json` だけ。store は横断の画面と同じ読むだけの開き方で開き、store のないリポジトリは `nodata`、版の違う store は `older` / `newer` として出す。
 根拠: 実装で書く (status-json の design.md 1〜3 章)
 
 #### Scenario: store のないリポジトリ
@@ -47,7 +47,7 @@ yugao は `yugao status [--json]` を持ち、起動した場所のリポジト�
 - **THEN** `reviews.state` が `unavailable` でわけが出て、偽の GitHub には何も届かず、終了コード 0
 
 ### Requirement: 頼まれたレビューの読みはプロセスをまたいで間隔を守る
-`yugao status --reviews` は、同じ範囲 (読む `owner/name` の集まり) を、どのプロセスのものも含めて前の読みから 60 秒以内には読まず、GitHub の上限で休む間 (1 分から倍に、15 分まで) と残りが 2 割を切った間も読まず、そのときは `reviews.state` を `wait` にして `retry_after_sec` を出す (MUST)。そのために、`$XDG_STATE_HOME/yugao/others-read.json` (リポジトリの外、0600、64 KiB まで) に、範囲の鍵の sha256 ごとの読んだ時刻と、休む時刻と、GitHub の残りだけをロックの中で書く。このファイルを確かめられない・書けないときは GitHub に問い合わせずに `unavailable` にする。1 回の読みは 20 秒で打ち切る。
+`yugao status --reviews` は、同じ範囲 (読む `owner/name` の集まり) を、どのプロセスのものも含めて前の読みから 60 秒以内には読まず、GitHub の上限で休む間 (1 分から倍に、15 分まで) と残りが 2 割を切った間も読まず (範囲は入り口 `cli`・`mcp` ごとに分ける)、そのときは `reviews.state` を `wait` にして `retry_after_sec` を出す (MUST)。そのために、`$XDG_STATE_HOME/yugao/others-read.json` (リポジトリの外、0600、64 KiB まで) に、範囲の鍵の sha256 ごとの時刻と、休む時刻とその長さと、GitHub の残りだけをロックの中で書く。このファイルを確かめられない・書けないときは GitHub に問い合わせずに `unavailable` にする。1 回の読みは 20 秒で打ち切る。
 根拠: 実装で書く (design.md 3 章)
 
 #### Scenario: 続けて呼ぶ

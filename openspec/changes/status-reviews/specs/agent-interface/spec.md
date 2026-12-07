@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 状態の道具はそのリポジトリだけを読む
-MCP の `get_status` は引数 `reviews` (真偽、省くと偽) だけを持ち、その MCP サーバーを起動したリポジトリの store だけを読むだけの開き方で読み、CLI の `yugao status --json` (`reviews` が真なら `--reviews` つき) と同じ形 (`schema_version` つき、`mode` は `repo`) を返す (MUST)。横断の画面で登録したほかのリポジトリ (`folders.toml`) の名前・変更・状態・PR は返さない。何も store に書かず、書き込みの回数の上限に数えない。`reviews` のときの読み方は「状態の道具で頼まれたレビューを読む」に書く。
+MCP の `get_status` は引数 `reviews` (真偽、省くと偽) だけを持ち、その MCP サーバーを起動したリポジトリの store だけを読むだけの開き方で読み、CLI の `yugao status --json` (`reviews` が真なら `--reviews` つき) と同じ形 (`schema_version` つき、`mode` は `repo`) を返す (MUST)。横断の画面で登録したほかのリポジトリ (`folders.toml`) の名前・変更・状態・PR は返さない。何も store に書かず (`reviews` なしでは state のファイルも書かない)、書き込みの回数の上限に数えない。`reviews` のときの読み方は「状態の道具で頼まれたレビューを読む」に書く。
 根拠: 実装で書く (status-json の design 6a 章、status-reviews の design.md 1 章)
 
 #### Scenario: CLI と同じ形
@@ -13,7 +13,7 @@ MCP の `get_status` は引数 `reviews` (真偽、省くと偽) だけを持ち
 - **THEN** 結果の `repos` と `reviews.prs` は MCP サーバーのリポジトリのものだけで、出力のどこにも `web` の名前や変更や PR が出ない
 
 #### Scenario: 何も書かない
-- **WHEN** 起動した MCP サーバーで `get_status` を 700 回呼ぶ
+- **WHEN** 起動した MCP サーバーで `get_status` を `reviews` を付けずに 700 回呼ぶ
 - **THEN** どれも書き込みの回数の上限に当たらずに返り、そのあいだ store の `data_version`・`user_version` と `yugao.db` の中身は変わらず、偽の GitHub には何も届かない
 
 ### Requirement: MCP に承認と送り出しの道具を出さない
