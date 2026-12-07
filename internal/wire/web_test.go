@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// `yugao web`'s services (openspec/changes/web-approval design.md 1 章): refused outside a
+// `yugao web`'s services (openspec/changes/archive/2026-12-07-web-approval design.md 1 章): refused outside a
 // repository, without the approval key, without a passkey, and while another runs on the
 // repository; the passkeys connected to Publish otherwise. It writes the XDG folder's
 // passkeys' file: not parallel.

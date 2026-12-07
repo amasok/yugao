@@ -731,7 +731,7 @@ func (m *Model) overviewOutbox(w int) []string {
 		progress += "  指紋 " + fp[:12]
 	}
 	if ov.OutboxByWeb {
-		// Approved in the browser (openspec/changes/web-approval design.md 7 章).
+		// Approved in the browser (openspec/changes/archive/2026-12-07-web-approval design.md 7 章).
 		progress += "  Web で承認"
 	}
 	out := []string{rule(title, w), cut(progress, w)}

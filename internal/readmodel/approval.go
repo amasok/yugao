@@ -219,7 +219,7 @@ type ApprovalRecorded struct {
 	Kind       string    `json:"kind"`
 	ApprovedAt time.Time `json:"approved_at"`
 	// ApprovedBy is where the user approved, the store's approved_by: the TUI's user or
-	// the browser's (openspec/changes/web-approval design.md 7 章; "?" for a value that is
+	// the browser's (openspec/changes/archive/2026-12-07-web-approval design.md 7 章; "?" for a value that is
 	// not the user).
 	ApprovedBy       string               `json:"approved_by"`
 	SignatureChecked bool                 `json:"signature_checked"`

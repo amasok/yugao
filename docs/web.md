@@ -2,7 +2,7 @@
 
 [English](en/web.md)
 
-TUI の確認の画面と同じ中身を、手元のブラウザで見て、Touch ID などの本人確認 (passkey、WebAuthn) つきで承認する。承認したものは、TUI と同じように GitHub に送る。書き手は `user:web`。設計は `openspec/changes/web-approval/` (ADR 0112)。
+TUI の確認の画面と同じ中身を、手元のブラウザで見て、Touch ID などの本人確認 (passkey、WebAuthn) つきで承認する。承認したものは、TUI と同じように GitHub に送る。書き手は `user:web`。設計は `openspec/changes/archive/2026-12-07-web-approval/` (ADR 0112)。
 
 既定では無効で、使うには次の 2 つが要る。
 

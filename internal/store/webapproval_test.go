@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 )
 
-// Migration 11 (openspec/changes/web-approval design.md 2 章): the outbox keeps its rows
+// Migration 11 (openspec/changes/archive/2026-12-07-web-approval design.md 2 章): the outbox keeps its rows
 // whole and takes approved_by 'user:web' besides 'user:tui', nothing else; web_approvals
 // exists for the browser's passkey results.
 func TestMigration11TakesUserWebAndKeepsTheOutbox(t *testing.T) {

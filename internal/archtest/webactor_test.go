@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// Who may name the user (openspec/changes/web-approval design.md 2 章, ADR 0112): user:web
+// Who may name the user (openspec/changes/archive/2026-12-07-web-approval design.md 2 章, ADR 0112): user:web
 // only the browser's entry point (internal/webui), user:tui only the TUI, besides the use
 // cases that check the writer (internal/app) and the table itself (internal/domain/actor).
 // scripts/demodata (the documentation's made-up reviews, never built into yugao) writes as

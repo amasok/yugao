@@ -19,7 +19,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on approving in the browser (openspec/changes/web-approval stage 3), through the
+// Attacks on approving in the browser (openspec/changes/archive/2026-12-07-web-approval stage 3), through the
 // real wiring.
 
 func (f *pubFixture) rows(t *testing.T, table string) int {

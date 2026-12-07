@@ -23,7 +23,7 @@ var openLoopback = browser.OpenLoopback
 // webStarted is called with the server once it listens (the tests).
 var webStarted = func(*webui.Server) {}
 
-// webCommand is `yugao web` (openspec/changes/web-approval design.md 1 章): the
+// webCommand is `yugao web` (openspec/changes/archive/2026-12-07-web-approval design.md 1 章): the
 // approvals of this repository in the browser, each with the passkey's check.
 func webCommand() *cobra.Command {
 	var printURL bool

@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// `yugao web` (openspec/changes/web-approval design.md 1 章): the TUI's services of the
+// `yugao web` (openspec/changes/archive/2026-12-07-web-approval design.md 1 章): the TUI's services of the
 // repository it started in, with the passkeys' file for the browser's approvals, under
 // web.lock (one Web server a repository; the TUI may run alongside, the sends one at a time
 // under send.lock).

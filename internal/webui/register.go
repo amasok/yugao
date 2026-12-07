@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// The TUI's registration of a passkey (openspec/changes/web-approval design.md 3.1,
+// The TUI's registration of a passkey (openspec/changes/archive/2026-12-07-web-approval design.md 3.1,
 // design-web.md 4 章): a server with `yugao web`'s guards (gate) and the registration's API
 // only. The page asks the browser to create a key (begin, create), then to sign with it
 // once (proof); the key is checked with webauthn.VerifyRegistration and handed to the TUI,

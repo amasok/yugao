@@ -382,7 +382,7 @@ UPDATE threads SET gh_first_comment = (
       AND (o.created_at < c.created_at OR (o.created_at = c.created_at AND o.rowid < c.rowid)))
   LIMIT 1)
 WHERE origin = 'github' AND gh_subject IN ('line','file');`,
-	// 11: the approval in the browser (openspec/changes/web-approval design.md 2 章・4.3, ADR
+	// 11: the approval in the browser (openspec/changes/archive/2026-12-07-web-approval design.md 2 章・4.3, ADR
 	// 0112): the outbox made again (as in 9) with approved_by IN ('user:tui','user:web'),
 	// every column and row copied as it is; and web_approvals, the passkey's results of each
 	// browser approval, kept to check what was approved again (never read before sending:

@@ -8,7 +8,7 @@ import (
 )
 
 // A held approval whose signature does not check is approved again in the TUI only
-// (openspec/changes/web-approval design.md 6.2): WebScreens checks the signature as the
+// (openspec/changes/archive/2026-12-07-web-approval design.md 6.2): WebScreens checks the signature as the
 // send does, not the held message's words (an older store holds older words).
 func TestWebScreensSignatureHeld(t *testing.T) {
 	for _, tc := range []struct {

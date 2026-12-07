@@ -1,4 +1,4 @@
-// yugao's registration of a passkey (openspec/changes/web-approval design.md 3.1): create a
+// yugao's registration of a passkey (openspec/changes/archive/2026-12-07-web-approval design.md 3.1): create a
 // key, then sign once with it. Each step is a button: browsers (Safari) let WebAuthn run
 // only from the user's click. The page draws with textContent only.
 "use strict";

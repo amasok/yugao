@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The screens `yugao web` shows (openspec/changes/web-approval design.md 4.1・6 章): the
+// The screens `yugao web` shows (openspec/changes/archive/2026-12-07-web-approval design.md 4.1・6 章): the
 // confirmation screens the TUI may open now on the repository's changes, made by the
 // same two stages (Prepare*) as the browser's user, with what the screen is bound to
 // besides its fingerprint (the change's latest approval) and the threads every agent may

@@ -40,7 +40,7 @@ func (s *Store) LockSend(ctx context.Context) (func(), error) {
 }
 
 // WebLockFile is the lock of `yugao web`, next to the store: one Web server a repository
-// (openspec/changes/web-approval design.md 1 章).
+// (openspec/changes/archive/2026-12-07-web-approval design.md 1 章).
 const WebLockFile = "web.lock"
 
 // ErrWebLocked is another `yugao web` running on the repository.

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// The key screen of the browser's approvals (W, openspec/changes/web-approval
+// The key screen of the browser's approvals (W, openspec/changes/archive/2026-12-07-web-approval
 // design-web.md 4 章, design.md 3.1): the passkeys registered, a to add one through a
 // registration's server in the browser, x to remove one. A key received is saved only when
 // the user says y to the question whether the OS's Touch ID asked for a finger (a virtual

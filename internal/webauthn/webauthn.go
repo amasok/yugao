@@ -1,5 +1,5 @@
 // Package webauthn checks the WebAuthn registrations and assertions made in the user's
-// browser for `yugao web` (openspec/changes/web-approval design.md 3 章). It is written
+// browser for `yugao web` (openspec/changes/archive/2026-12-07-web-approval design.md 3 章). It is written
 // with the standard library only and reads no CBOR: the attestation is "none", the public
 // key comes as SPKI (the browser's getPublicKey()), and a new key is proven by an
 // assertion made with it right after it is registered. It touches no file or network.

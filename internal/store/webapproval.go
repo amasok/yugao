@@ -8,7 +8,7 @@ import (
 )
 
 // InsertWebApproval keeps the passkey's result an approval in the browser was made with
-// (openspec/changes/web-approval design.md 4.3), in the approval's transaction. One row a
+// (openspec/changes/archive/2026-12-07-web-approval design.md 4.3), in the approval's transaction. One row a
 // approval: a second for the same approval fails.
 func (t *Tx) InsertWebApproval(w outbox.WebApproval) error {
 	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO web_approvals (approval_id, credential_id, challenge_input, client_data_json,

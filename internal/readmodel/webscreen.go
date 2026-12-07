@@ -1,6 +1,6 @@
 package readmodel
 
-// WebScreen is one confirmation screen as `yugao web` shows it (openspec/changes/web-approval
+// WebScreen is one confirmation screen as `yugao web` shows it (openspec/changes/archive/2026-12-07-web-approval
 // design.md 6.1, design-web.md 1.1): the element of approval show's screens[] (what the
 // agents may read as well: the same threads hidden), with the values of the GitHub stage
 // the approval is judged by (GitHub), which approval show leaves to the TUI. The fields

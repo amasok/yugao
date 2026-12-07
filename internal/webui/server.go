@@ -1,4 +1,4 @@
-// Package webui is `yugao web` (openspec/changes/web-approval design.md, design-web.md): a
+// Package webui is `yugao web` (openspec/changes/archive/2026-12-07-web-approval design.md, design-web.md): a
 // Web server on this computer's loopback only, where the user approves, with a passkey's
 // check (WebAuthn), the confirmation screens the TUI would open. It writes as user:web,
 // only through app.Publish's ApproveVerified.

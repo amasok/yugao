@@ -65,7 +65,7 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 		theme.askerErr = nil // (the TUI says it its own way)
 	}
 	theme.askerName, theme.askerTimeout = agentName(cfg.Agent), cfg.Agent.TimeoutDuration()
-	// The key screen of the browser's approvals (W, openspec/changes/web-approval design.md
+	// The key screen of the browser's approvals (W, openspec/changes/archive/2026-12-07-web-approval design.md
 	// 3.1): the passkeys' file is each screen's (repoOptions, runCross). The registration's
 	// server is internal/webui's (internal/wire cannot import it: webui's tests build on
 	// wire); it logs nowhere, the TUI holds the terminal.

@@ -2,7 +2,7 @@
 
 [日本語](../web.md)
 
-See the same contents as the TUI's confirmation screens in your own browser, and approve them with a user verification such as Touch ID (a passkey, WebAuthn). What is approved is sent to GitHub, as from the TUI. The author is `user:web`. The design is in `openspec/changes/web-approval/` (ADR 0112, Japanese).
+See the same contents as the TUI's confirmation screens in your own browser, and approve them with a user verification such as Touch ID (a passkey, WebAuthn). What is approved is sent to GitHub, as from the TUI. The author is `user:web`. The design is in `openspec/changes/archive/2026-12-07-web-approval/` (ADR 0112, Japanese).
 
 It is off by default. Using it takes two things:
 

@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// WebRegistrar starts the TUI's registration of a passkey (openspec/changes/web-approval
+// WebRegistrar starts the TUI's registration of a passkey (openspec/changes/archive/2026-12-07-web-approval
 // design.md 3.1): a Web server on this computer's loopback only, with the guards of
 // `yugao web` and the registration's API only, that takes one key. The TUI saves the key
 // (WebCredentials.Add) only when the user says y, and only when nothing broke in.
