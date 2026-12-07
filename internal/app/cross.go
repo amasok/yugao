@@ -320,6 +320,22 @@ func (c *Cross) limited(now, githubUntil time.Time) *WaitError {
 	return &WaitError{RetryAfter: until.Sub(now), Why: "GitHub の上限のため休みます"}
 }
 
+// seedPause starts c with the pause recorded elsewhere (the status's gap file), so that a
+// rate limit received now doubles it as limited does.
+func (c *Cross) seedPause(until time.Time, backoff time.Duration) {
+	c.mu.Lock()
+	c.until, c.backoff = until, backoff
+	c.mu.Unlock()
+}
+
+// pause is the pause after GitHub's rate limit and its length, and GitHub's points as
+// last seen: what the status's gap file keeps after a reading.
+func (c *Cross) pause() (until time.Time, backoff time.Duration, rate review.GitHubRate) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.until, c.backoff, c.rate
+}
+
 // saw keeps GitHub's points as last seen, their reset at most an hour after they were
 // seen.
 func (c *Cross) saw(r review.GitHubRate) {

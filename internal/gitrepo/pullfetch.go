@@ -192,6 +192,30 @@ func (r *Repo) KeepPRRefs(ctx context.Context, number int, oids []string) error 
 	return nil
 }
 
+// PRRefNumbers are the pull request numbers that have refs under refs/yugao/pr/, each
+// once, in the order git lists them.
+func (r *Repo) PRRefNumbers(ctx context.Context) ([]int, error) {
+	refs, err := r.refsUnder(ctx, PRRefs)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[int]bool{}
+	var out []int
+	for _, ref := range refs {
+		n, _, ok := strings.Cut(strings.TrimPrefix(ref, PRRefs), "/")
+		if !ok {
+			continue
+		}
+		num, err := strconv.Atoi(n)
+		if err != nil || !review.ValidPRNumber(num) || strconv.Itoa(num) != n || seen[num] {
+			continue
+		}
+		seen[num] = true
+		out = append(out, num)
+	}
+	return out, nil
+}
+
 // DropPRRefs removes every ref under refs/yugao/pr/<number>/ (the change was closed).
 func (r *Repo) DropPRRefs(ctx context.Context, number int) error {
 	if !review.ValidPRNumber(number) {

@@ -694,18 +694,34 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 		return tx.UpdateChange(c)
 	})
 	if err == nil && drop > 0 && r.prRefs != nil {
-		// refs/yugao/pr/<n>/ goes with the change (design-theirs.md 2.1), unless another
-		// open change of the pull request was started meanwhile.
-		var live bool
-		if r.store.View(ctx, func(tx ReadTx) error {
-			var err error
-			_, live, err = tx.LiveTheirs(drop)
-			return err
-		}) == nil && !live {
-			_ = r.prRefs.DropPRRefs(ctx, drop)
-		}
+		r.dropPRRefs(ctx, drop)
 	}
 	return err
+}
+
+// dropPRRefs removes refs/yugao/pr/<number>/ with the change (design-theirs.md 2.1),
+// unless another open change of the pull request was started meanwhile. It holds the send
+// lock (#43): a start of the pull request fetches and records its change holding it, so
+// what is seen here is not one fetched but not yet recorded. When another process holds
+// the lock the refs stay: the next sync or start of another person's pull request removes
+// them (Sync.dropLeftRefs).
+func (r *Review) dropPRRefs(ctx context.Context, number int) {
+	if r.prLock == nil {
+		return
+	}
+	unlock, err := r.prLock.LockSend(ctx)
+	if err != nil {
+		return
+	}
+	defer unlock()
+	var live bool
+	if r.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		_, live, err = tx.LiveTheirs(number)
+		return err
+	}) == nil && !live {
+		_ = r.prRefs.DropPRRefs(ctx, number)
+	}
 }
 
 var errNothingToDescribe = errors.New("題か説明のどちらかを指定してください")

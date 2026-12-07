@@ -11,7 +11,9 @@ import (
 // Status reads the state of the changes and their operations, only to read (`yugao
 // status`, MCP get_status; openspec/changes/archive/2026-12-05-status-jsondesign.md 2・3 章): the
 // repository it runs in, or the folder's registered repositories. It writes nothing,
-// asks GitHub nothing and has no writer: every entry point gets the same.
+// asks GitHub nothing and has no writer: every entry point gets the same. With
+// WithReviews it reads the other people's pull requests too (status_reviews.go), and that
+// reader writes the gap's file only.
 type Status struct {
 	mode   string
 	repos  StatusRepos
@@ -20,6 +22,10 @@ type Status struct {
 	// peekMax bounds the wait for one repository (a store a FIFO was put in place of),
 	// allMax the wait for them all.
 	peekMax, allMax time.Duration
+	// reviews reads the reviews (nil: not asked for, and GitHub is not asked),
+	// reviewsMax bounds the wait for them.
+	reviews    StatusReviewsReader
+	reviewsMax time.Duration
 }
 
 // StatusRepos are the repositories a status reads: the folder's registration, or the one
@@ -45,15 +51,30 @@ const (
 // NewStatus is the status of mode (readmodel.StatusRepo or StatusFolder) on repos, each
 // read by peeker.
 func NewStatus(mode string, repos StatusRepos, peeker Peeker, clock Clock) *Status {
-	return &Status{mode: mode, repos: repos, peeker: peeker, clock: clock, peekMax: statusPeekWait, allMax: statusAllWait}
+	return &Status{mode: mode, repos: repos, peeker: peeker, clock: clock, peekMax: statusPeekWait, allMax: statusAllWait,
+		reviewsMax: reviewsWait}
 }
 
 // Read reads every repository (CrossPeekers at once), in their order. A repository that
 // cannot be read is a status row; the others are still read.
-func (s *Status) Read(ctx context.Context) (readmodel.Status, error) {
+// It never asks GitHub: the reviews are ReadWithReviews's.
+func (s *Status) Read(ctx context.Context) (readmodel.Status, error) { return s.readStatus(ctx, false) }
+
+// ReadWithReviews is Read with the reviews (Status.Reviews), read alongside the stores
+// with the reader given by WithReviews: without one, they are unavailable
+// (ErrNoReviewRepo) and GitHub is not asked.
+func (s *Status) ReadWithReviews(ctx context.Context) (readmodel.Status, error) {
+	return s.readStatus(ctx, true)
+}
+
+func (s *Status) readStatus(ctx context.Context, withReviews bool) (readmodel.Status, error) {
 	reg, err := s.repos.Load(ctx)
 	if err != nil {
 		return readmodel.Status{}, err
+	}
+	var reviews <-chan func([]readmodel.CrossRepo) readmodel.StatusReviews
+	if withReviews {
+		reviews = s.readReviews(ctx)
 	}
 	note := reg.Refused
 	if note == "" && len(reg.Repos) == 0 && s.mode == readmodel.StatusFolder {
@@ -65,7 +86,13 @@ func (s *Status) Read(ctx context.Context) (readmodel.Status, error) {
 			names = append(names, r.Name)
 		}
 	}
-	return readmodel.StatusOf(s.mode, s.read(ctx, names), s.clock.Now(), note), nil
+	repos := s.read(ctx, names)
+	out := readmodel.StatusOf(s.mode, repos, s.clock.Now(), note)
+	if reviews != nil {
+		r := (<-reviews)(repos)
+		out.Reviews = &r
+	}
+	return out, nil
 }
 
 // read reads names, at most peekMax each and allMax in all: one not read in time is

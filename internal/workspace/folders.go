@@ -319,6 +319,16 @@ func (f *Folder) Remove(name string) error {
 	})
 }
 
+// Forget takes the folder's whole entry out of the registration, so that it no longer
+// holds one of the MaxFolders places (Remove leaves the entry, without its repositories).
+// The tests take out the folders they registered with it: they share one folders.toml.
+func (f *Folder) Forget() error {
+	return f.change(false, func(*folderDoc) error { return errForget })
+}
+
+// errForget is what change's fn returns to take the folder's entry out.
+var errForget = errors.New("forget the folder")
+
 // change changes the folder's entry with fn, under the lock (design.md 3.3). Without add,
 // a folder with no entry is left as it is (nothing is written).
 func (f *Folder) change(add bool, fn func(*folderDoc) error) error {
@@ -361,7 +371,9 @@ func (f *Folder) change(add bool, fn func(*folderDoc) error) error {
 		d.Folder = append(d.Folder, folderDoc{Path: f.path})
 		i = len(d.Folder) - 1
 	}
-	if err := fn(&d.Folder[i]); err != nil {
+	if err := fn(&d.Folder[i]); errors.Is(err, errForget) {
+		d.Folder = append(d.Folder[:i], d.Folder[i+1:]...)
+	} else if err != nil {
 		return err
 	}
 	b, err := toml.Marshal(d)

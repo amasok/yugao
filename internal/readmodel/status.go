@@ -25,6 +25,8 @@ type Status struct {
 	Note          string       `json:"note"`
 	Totals        StatusTotals `json:"totals"`
 	Repos         []CrossRepo  `json:"repos"`
+	// Reviews are there only when asked for (--reviews, get_status {reviews: true}).
+	Reviews *StatusReviews `json:"reviews,omitempty"`
 }
 
 // StatusTotals are the rows read counted by their marks.

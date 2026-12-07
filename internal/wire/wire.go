@@ -71,6 +71,9 @@ type options struct {
 	// stateDir is where the agents' syncs are counted ("": xdg.StateDir()). Only this
 	// package's tests set it, so that each counts its own while they run at once.
 	stateDir string
+
+	// reviews gives OpenStatus's status the reader of the reviews (WithStatusReviews).
+	reviews bool
 }
 
 // WithCommonDir refuses, before any store is opened, a repository whose common directory
@@ -193,8 +196,10 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
 		q.WithLinkVerifier(verify)
 		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count).
-			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top})
-		s.Status = RepoStatus(repo.CommonDir())
+			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top}).
+			WithAgentOthers(othersReader{reader}, othersGateOf(o, top, repo.CommonDir()))
+		// get_status reads the reviews only when asked (ReadWithReviews).
+		s.Status = RepoStatus(repo.CommonDir()).WithReviews(agentReviews(s.Sync, repo.CommonDir()))
 		s.Approval = RepoApproval(repo)
 		return s, nil
 	}
@@ -209,7 +214,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	sender := ghsync.New(repo, append(sopts, o.sender...)...)
 	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key).WithTheirs(repo, reader, key, sa).
 		WithOthers(othersReader{reader})
-	rv.WithPRRefs(repo)
+	rv.WithPRRefs(repo, sa)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
 		WithReviewers(o.reviewers).WithSendMode(o.sendMode)
 	// The fast-forward reads the link only when its signature checks out (design.md 2.5).

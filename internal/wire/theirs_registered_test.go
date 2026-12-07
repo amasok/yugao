@@ -20,13 +20,26 @@ import (
 // owner/name gh.
 func (f *pubFixture) register(t *testing.T, gh string) {
 	t.Helper()
-	fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(f.repo.Dir))
-	if err != nil {
-		t.Fatal(err)
-	}
+	fo := registration(t, filepath.Dir(f.repo.Dir))
 	if err := fo.Add([]workspace.Repo{{Name: filepath.Base(f.repo.Dir), GitHub: gh}}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// registration is folder's registration in the folders.toml all the tests share, which
+// keeps 100 folders at most: the folder's entry is taken out when t ends.
+func registration(t *testing.T, folder string) *workspace.Folder {
+	t.Helper()
+	fo, err := workspace.New(xdg.ConfigDir(), folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := fo.Forget(); err != nil {
+			t.Errorf("taking %s out of folders.toml: %v", folder, err)
+		}
+	})
+	return fo
 }
 
 // readyForMCP is a theirs fixture whose key the TUI made (its start, then closed).
@@ -106,10 +119,7 @@ func TestAttackMCPTheirsRemoteRewritten(t *testing.T) {
 func TestAttackMCPTheirsOtherFolderRegistered(t *testing.T) {
 	w := readyForMCP(t)
 	other := t.TempDir()
-	fo, err := workspace.New(xdg.ConfigDir(), other)
-	if err != nil {
-		t.Fatal(err)
-	}
+	fo := registration(t, other)
 	if err := fo.Add([]workspace.Repo{{Name: filepath.Base(w.repo.Dir), GitHub: "octo/hello"}}); err != nil {
 		t.Fatal(err)
 	}
