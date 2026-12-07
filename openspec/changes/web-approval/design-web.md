@@ -162,7 +162,7 @@ enabled = false   # true のときだけ `yugao web` と TUI の `W` の登録�
 
 ## 7. 文書
 
-- `docs/web.md` (新しい。英語版 `docs/en/web.md`): 有効にする手順、`W` での登録 (その間は自動操作の拡張と remote debugging を止める)、`yugao web` の使い方、守り (ループバックだけ・トークン・本人確認)、「自分で押していない Touch ID のダイアログに触れない」、PIN より指紋を勧めること、Safari で動くか、sandbox の外の同じ OS ユーザーのプロセスは防げないこと、Linux では認証器 (セキュリティキーなど) が要ること。
+- `docs/web.md` (新しい。英語版 `docs/en/web.md`): 有効にする手順、`W` での登録 (その間は自動操作の拡張と remote debugging を止める)、`yugao web` の使い方、守り (ループバックだけ・トークン・本人確認)、「自分で押していない Touch ID のダイアログに触れない」、PIN より指紋を勧めること、1Password などのパスワード管理の passkey も登録できるが、開いている間は指紋なしで通ることがあり、確かめの画面がブラウザの中に出るので、承認には OS の Touch ID を勧めること、Safari で動くか、sandbox の外の同じ OS ユーザーのプロセスは防げないこと、Linux では認証器 (セキュリティキーなど) が要ること。
 - `docs/cli.md`: `yugao web` の行と、`approval show` の `recorded.approved_by`。`docs/mcp.md`: `get_approval` の `recorded.approved_by`。
 - CLAUDE.md のパッケージの表に `internal/webauthn`・`internal/webui` を足し、`internal/tui` の行の「書き手は常に `user:tui`」は変えない。
 
