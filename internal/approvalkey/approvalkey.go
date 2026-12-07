@@ -346,15 +346,20 @@ func checkDir(dir string, fi fs.FileInfo) error {
 }
 
 func checkFile(path string, fi fs.FileInfo) error {
+	return checkFileAs("承認の鍵", path, fi)
+}
+
+// checkFileAs is checkFile for a file called what in the messages.
+func checkFileAs(what, path string, fi fs.FileInfo) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return fmt.Errorf("承認の鍵 (%s) がシンボリックリンクなので使いません", path)
+		return fmt.Errorf("%s (%s) がシンボリックリンクなので使いません", what, path)
 	case !fi.Mode().IsRegular():
-		return fmt.Errorf("承認の鍵 (%s) が普通のファイルではないので使いません", path)
+		return fmt.Errorf("%s (%s) が普通のファイルではないので使いません", what, path)
 	case !ownedByMe(fi):
-		return fmt.Errorf("承認の鍵 (%s) の持ち主が今の利用者ではないので使いません", path)
+		return fmt.Errorf("%s (%s) の持ち主が今の利用者ではないので使いません", what, path)
 	case checkPerms && fi.Mode().Perm() != 0o600:
-		return fmt.Errorf("承認の鍵 (%s) の権限が 0600 ではないので使いません", path)
+		return fmt.Errorf("%s (%s) の権限が 0600 ではないので使いません", what, path)
 	}
 	return nil
 }
