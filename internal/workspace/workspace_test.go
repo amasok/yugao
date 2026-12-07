@@ -3,6 +3,7 @@
 package workspace
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -180,6 +181,56 @@ func TestRemoveUnregistered(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(x.cfg, FoldersFile)); !os.IsNotExist(err) {
 		t.Errorf("folders.toml was written: %v", err)
+	}
+}
+
+// Forget takes the folder's whole entry out, which frees its place among the MaxFolders;
+// the other folders' entries are kept.
+func TestForgetFreesTheFolder(t *testing.T) {
+	x := newFixture(t)
+	var b strings.Builder
+	for i := range MaxFolders - 1 {
+		fmt.Fprintf(&b, "[[folder]]\npath = \"/nowhere/%d\"\n", i)
+	}
+	if err := os.MkdirAll(x.cfg, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(x.cfg, FoldersFile), []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.f.Add([]Repo{{Name: "api"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.f.Remove("api"); err != nil {
+		t.Fatal(err)
+	}
+	otherDir := filepath.Join(filepath.Dir(x.org), "other")
+	if err := os.Mkdir(otherDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other, err := New(x.cfg, otherDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Add([]Repo{{Name: "x"}}); err == nil {
+		t.Fatal("Remove freed the folder's place")
+	}
+	if err := x.f.Forget(); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Add([]Repo{{Name: "x"}}); err != nil {
+		t.Fatalf("after Forget: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(x.cfg, FoldersFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), x.org+"\"") || !strings.Contains(string(got), "/nowhere/98") {
+		t.Errorf("folders.toml = %s", got)
+	}
+	// Forgetting a folder with no entry writes nothing and is no error.
+	if err := x.f.Forget(); err != nil {
+		t.Error(err)
 	}
 }
 

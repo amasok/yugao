@@ -19,6 +19,7 @@ import (
 
 func (f *pubFixture) openCross(t *testing.T) *CrossServices {
 	t.Helper()
+	registration(t, filepath.Dir(f.repo.Dir)) // what the test registers is taken out after it
 	cs, err := OpenCross(ctx, filepath.Dir(f.repo.Dir), WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
 	}))

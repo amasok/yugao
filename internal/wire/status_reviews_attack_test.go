@@ -38,10 +38,9 @@ func newReviewsFx(t *testing.T) *reviewsFx {
 	others.Repo("octo", "hello",
 		fakegithub.OtherPR{Number: 7, Title: "見て", Author: "alice", Users: []string{"me"}, UpdatedAt: time.Now()},
 		fakegithub.OtherPR{Number: 8, Title: "no ask", Author: "bob", UpdatedAt: time.Now().Add(-time.Hour)})
-	cs := f.crossRegistered(t, "repo")
-	// The folders.toml is the one all the tests share, which keeps 100 folders at most:
-	// this folder is taken out when the test ends.
-	t.Cleanup(func() { _ = cs.Cross.Unregister(ctx, user, "repo") })
+	// The folder's entry is taken out of the shared folders.toml when the test ends
+	// (openCross).
+	f.crossRegistered(t, "repo")
 	return &reviewsFx{f: f, others: others, folder: filepath.Dir(f.repo.Dir)}
 }
 
@@ -178,7 +177,6 @@ func TestAttackStatusReviewsRepoNotRegistered(t *testing.T) {
 	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Name: "repo"}}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = cs.Cross.Unregister(ctx, user, "repo") })
 	r = x.read(t, f.repo.Dir, state)
 	if r.State != readmodel.ReviewsUnavailable {
 		t.Fatalf("no owner/name: %+v", r)
