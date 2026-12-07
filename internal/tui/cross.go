@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -87,6 +89,7 @@ type CrossModel struct {
 	others   *readmodel.Others
 	othErr   string
 	othBusy  bool
+	othAgain bool // the registration changed while the others' pull requests were read
 	syncBusy bool
 
 	// The screen's state.
@@ -305,6 +308,28 @@ func (c *CrossModel) readOthers(manual bool) tea.Cmd {
 	}
 }
 
+// readOthersAgain reads the others' pull requests after the registration changed; one
+// reading already running is followed by another (it may have read the registration before).
+func (c *CrossModel) readOthersAgain() tea.Cmd {
+	if c.othBusy {
+		c.othAgain = true
+		return nil
+	}
+	return c.readOthers(false)
+}
+
+// githubSet is the GitHub owner/name of every registered repository, lower case and sorted.
+func githubSet(r app.Registration) string {
+	var s []string
+	for _, x := range r.Repos {
+		if x.GitHub != "" {
+			s = append(s, strings.ToLower(x.GitHub))
+		}
+	}
+	slices.Sort(s)
+	return strings.Join(slices.Compact(s), "\n")
+}
+
 // syncOwn syncs the user's own pull requests (force: the user's g).
 func (c *CrossModel) syncOwn(force bool) tea.Cmd {
 	if c.syncBusy {
@@ -352,6 +377,12 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			c.regErr = termsafe.String(msg.err.Error())
 			return c, nil
 		}
+		// A repository registered (or removed) since: the others' pull requests are read
+		// again at once (#42), not at the next automatic reading.
+		var again tea.Cmd
+		if c.regOK && c.opt.Auto >= 0 && githubSet(c.reg) != githubSet(msg.reg) {
+			again = c.readOthersAgain()
+		}
 		c.reg, c.regOK, c.regErr = msg.reg, true, ""
 		names := map[string]bool{}
 		for _, r := range msg.reg.Repos {
@@ -364,7 +395,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		c.clamp()
-		return c, c.readAll()
+		return c, tea.Batch(c.readAll(), again)
 	case peekMsg:
 		delete(c.peeking, msg.name)
 		if msg.gen == c.gen && c.inner == nil {
@@ -375,6 +406,18 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, c.next()
 	case othersMsg:
 		c.othBusy = false
+		if c.othAgain && msg.gen == c.gen && c.inner == nil {
+			// The registration changed while this reading ran: what it read shows (it may have
+			// read the new registration already, and then the next is refused), and read once
+			// more.
+			c.othAgain = false
+			if msg.err == nil {
+				o := msg.others
+				c.others, c.othErr = &o, ""
+				c.clamp()
+			}
+			return c, tea.Batch(c.readOthers(false), c.next())
+		}
 		if msg.gen != c.gen || c.inner != nil {
 			return c, c.next()
 		}

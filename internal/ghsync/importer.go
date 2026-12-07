@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -246,7 +247,8 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 		}
 	}
 	for _, r := range got.Reviews {
-		if r.State == "PENDING" || strings.TrimSpace(r.Body) == "" {
+		// A review sent without a body has yugao's marker alone: nothing to show (#42).
+		if r.State == "PENDING" || strings.TrimSpace(outbox.StripOwnMarkers(r.Body)) == "" {
 			continue
 		}
 		cm, ok, dropped := commentOf(r.ID, r.URL, r.Body, r.AuthorAssociation, r.Author, r.SubmittedAt, time.Time{}, link)
@@ -466,7 +468,8 @@ func commentOf(id, url, body, association string, author *github.Author, created
 		body, c.Truncated = body[:cut], true
 	}
 	c.Body = body
-	c.HiddenHTML = strings.Contains(body, "<!--")
+	// yugao's own marker is not a part GitHub hides from the reader (#42).
+	c.HiddenHTML = strings.Contains(outbox.StripOwnMarkers(body), "<!--")
 	if url != "" {
 		c.URL = review.CheckCommentURL(url, link.Owner, link.Name, link.Number)
 		if c.URL == "" {

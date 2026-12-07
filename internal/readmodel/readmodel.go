@@ -8,6 +8,7 @@
 package readmodel
 
 import (
+	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -316,7 +317,11 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 	}
 	for _, c := range comments {
 		if c.VisibleTo(viewer) {
-			out.Comments = append(out.Comments, FromComment(c))
+			cm := FromComment(c)
+			if cm.GitHub != nil && !c.GH.IsBot() && side.Viewer != "" && strings.EqualFold(review.LoginOf(c.Author), side.Viewer) {
+				cm.GitHub.Mine = true
+			}
+			out.Comments = append(out.Comments, cm)
 		}
 	}
 	out.NeedsAgent = review.NeedsAgent(th, comments, side)

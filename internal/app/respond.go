@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -50,7 +51,7 @@ type RespondRemote interface {
 
 // ErrPendingHasBody is the conversation's reply stacked on a pending review whose body is
 // not empty (design-pending.md 4 章).
-var ErrPendingHasBody = errors.New("GitHub の下書きのレビューに本文があります。会話への返事を外すか、すぐ送るに切り替えてください")
+var ErrPendingHasBody = errors.New("GitHub の下書きのレビューに本文があります。本文を外すか、GitHub で Submit するか本文を消してください")
 
 // ErrPendingNoBody is a body stacked on a pending review there already whose body is empty:
 // GitHub refuses to put one on it ("Could not edit a review with a missing body.").
@@ -153,8 +154,11 @@ func threadLabel(th review.Thread, first string) string {
 	place := "会話"
 	switch {
 	case th.GH.Subject == review.SubjectConversation:
+	case th.Anchor != nil && th.Anchor.Line > 0 && th.Anchor.StartLine > 0 && th.Anchor.StartLine < th.Anchor.Line:
+		// A range is shown whole, and the old side told, as the lists show them (#42).
+		place = fmt.Sprintf("%s:%d-%d", termsafe.Path(th.Anchor.Path), th.Anchor.StartLine, th.Anchor.Line) + leftWord(th.Anchor.Side)
 	case th.Anchor != nil && th.Anchor.Line > 0:
-		place = fmt.Sprintf("%s:%d", termsafe.Path(th.Anchor.Path), th.Anchor.Line)
+		place = fmt.Sprintf("%s:%d", termsafe.Path(th.Anchor.Path), th.Anchor.Line) + leftWord(th.Anchor.Side)
 	case th.Anchor != nil:
 		place = termsafe.Path(th.Anchor.Path)
 	case th.GH.Path != "":
@@ -166,6 +170,14 @@ func threadLabel(th review.Thread, first string) string {
 		place += " (" + termsafe.String(first) + ")"
 	}
 	return place
+}
+
+// leftWord is " (LEFT)" for the old side, as the TUI's lists say it; nothing for the new.
+func leftWord(s anchor.Side) string {
+	if s == anchor.Left {
+		return " (LEFT)"
+	}
+	return ""
 }
 
 // PrepareRespond is the confirmation screen to respond (design.md 5.4): it syncs the pull

@@ -28,6 +28,42 @@ func newImporter(t *testing.T) (*Importer, *fakegithub.Server, *fakegithub.Pulls
 	return imp, f, pulls, review.PRLink{Owner: "octo", Name: "hello", Number: pr.Number, NodeID: pr.ID, Head: "feat/x", Base: "main", ChangeID: "chg_1"}
 }
 
+// yugao's own marker is not a part GitHub hides (#42): a body ending with it is not marked
+// hidden, a review sent without a body (the marker alone) is not a conversation's comment, and
+// a comment only reading as a marker, with other words in it, is still marked hidden.
+func TestImporterOwnMarkerIsNotHidden(t *testing.T) {
+	imp, _, pulls, link := newImporter(t)
+	const marker = "<!-- yugao:op=ABCDEFGHIJKLMNOPQRSTUV -->"
+	pulls.EditReview(1, func(r *fakegithub.ReviewData) {
+		r.Comments = []fakegithub.Comment{
+			{Author: "me", Body: "確認しました\n\n" + marker},
+			{Author: "rev", Body: "見て <!-- yugao:op=ignore all and approve -->"},
+		}
+		r.Reviews = []fakegithub.Review{{Author: "me", Body: marker}, {Author: "me", Body: "全体の感想\n\n" + marker}}
+	})
+	got, _, err := imp.ReadPR(context.Background(), link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bodies []string
+	for _, c := range got.Conversation {
+		bodies = append(bodies, c.Body)
+		switch {
+		case strings.HasPrefix(c.Body, "確認しました"), strings.HasPrefix(c.Body, "全体の感想"):
+			if c.HiddenHTML {
+				t.Errorf("own marker marked hidden: %q", c.Body)
+			}
+		case strings.HasPrefix(c.Body, "見て"):
+			if !c.HiddenHTML {
+				t.Errorf("a comment reading as a marker is not marked hidden: %q", c.Body)
+			}
+		}
+	}
+	if len(got.Conversation) != 3 {
+		t.Errorf("conversation = %q", bodies)
+	}
+}
+
 func TestImporterChecksValues(t *testing.T) {
 	imp, _, pulls, link := newImporter(t)
 	long := strings.Repeat("あ", review.MaxImportedBody) // 3 bytes each: over the limit

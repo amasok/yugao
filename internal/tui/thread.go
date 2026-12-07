@@ -48,7 +48,12 @@ func (m *Model) renderThreads() string {
 	}
 	for i := off; i < len(ths) && i < off+room; i++ {
 		th := ths[i]
-		line := spread("  "+threadMark(th)+" "+short(th.ID)+"  "+fit(where(th), 24)+" "+firstLine(th), threadState(th), w-1)
+		state := threadState(th)
+		if g := th.GitHub; g != nil && g.Theirs && g.Awaiting && !g.Resolved && !g.Gone {
+			// Someone answered the viewer's thread, as the overview tells it (#42).
+			state = "返事あり ・ " + state
+		}
+		line := spread("  "+threadMark(th)+" "+short(th.ID)+"  "+fit(where(th), 24)+" "+firstLine(th), state, w-1)
 		if i == m.threads {
 			line = cursorLine(line, w-1)
 		}

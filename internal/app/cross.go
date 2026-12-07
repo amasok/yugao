@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -121,18 +123,19 @@ type Cross struct {
 	syncers Syncers
 	clock   Clock
 
-	mu       sync.Mutex
-	last     map[string]readmodel.CrossRepo // each repository's last reading that worked
-	peeking  map[string]bool
-	othersAt time.Time            // when the others' pull requests were last read
-	until    time.Time            // GitHub's rate limit is waited out until then
-	backoff  time.Duration        // the last pause
-	rate     review.GitHubRate    // GitHub's points as last seen
-	tried    map[string]time.Time // repository and change → when its sync was last tried
-	notes    map[string]readmodel.CrossSyncNote
-	syncing  bool
-	done     int // the running sync's progress
-	total    int
+	mu        sync.Mutex
+	last      map[string]readmodel.CrossRepo // each repository's last reading that worked
+	peeking   map[string]bool
+	othersAt  time.Time            // when the others' pull requests were last read
+	othersKey string               // the GitHub repositories (lower case, sorted) then read
+	until     time.Time            // GitHub's rate limit is waited out until then
+	backoff   time.Duration        // the last pause
+	rate      review.GitHubRate    // GitHub's points as last seen
+	tried     map[string]time.Time // repository and change → when its sync was last tried
+	notes     map[string]readmodel.CrossSyncNote
+	syncing   bool
+	done      int // the running sync's progress
+	total     int
 	// hung are the repositories whose sync has not come back (a sandbox can put a FIFO in
 	// place of a store, and SQLite then waits in open or read for ever): another is not
 	// begun while it is so.
@@ -338,15 +341,6 @@ func (c *Cross) Others(ctx context.Context) (readmodel.Others, error) {
 	if w := c.wait(now); w != nil {
 		return readmodel.Others{}, w
 	}
-	c.mu.Lock()
-	if !c.othersAt.IsZero() && now.Sub(c.othersAt) < othersGap && !now.Before(c.othersAt) {
-		w := &WaitError{RetryAfter: othersGap - now.Sub(c.othersAt), Why: "読んだばかりです"}
-		c.mu.Unlock()
-		return readmodel.Others{}, w
-	}
-	c.othersAt = now
-	c.mu.Unlock()
-
 	reg, err := c.folders.Load(ctx)
 	if err != nil {
 		return readmodel.Others{}, err
@@ -361,6 +355,18 @@ func (c *Cross) Others(ctx context.Context) (readmodel.Others, error) {
 		names[k] = r.Name
 		repos = append(repos, r.GitHub)
 	}
+	// The minute's gap holds only for the same repositories: one registered since is read
+	// at once (#42).
+	key := strings.Join(slices.Sorted(maps.Keys(names)), "\n")
+	c.mu.Lock()
+	if !c.othersAt.IsZero() && key == c.othersKey && now.Sub(c.othersAt) < othersGap && !now.Before(c.othersAt) {
+		w := &WaitError{RetryAfter: othersGap - now.Sub(c.othersAt), Why: "読んだばかりです"}
+		c.mu.Unlock()
+		return readmodel.Others{}, w
+	}
+	c.othersAt, c.othersKey = now, key
+	c.mu.Unlock()
+
 	out := readmodel.Others{PRs: []readmodel.OtherPR{}, ReadAt: now}
 	if len(repos) == 0 {
 		return out, nil

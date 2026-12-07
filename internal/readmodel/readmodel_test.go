@@ -76,6 +76,32 @@ func TestDiffFilePathAltered(t *testing.T) {
 	}
 }
 
+// The viewer's own GitHub comment is told as theirs (#42), whatever GitHub's association
+// (NONE on another person's repository): not an outsider's.
+func TestViewersOwnCommentIsMine(t *testing.T) {
+	th := review.Thread{ID: "th_1", State: review.ThreadOpen, Origin: review.OriginGitHub}
+	cms := []review.Comment{
+		{ID: "cm_1", Author: review.GitHubActor("octocat"), Origin: review.OriginGitHub, State: review.SentLocal, Body: "見て",
+			GH: review.GHComment{Insider: true}, AgentVisible: true},
+		{ID: "cm_2", Author: review.GitHubActor("Me"), Origin: review.OriginGitHub, State: review.SentLocal, Body: "直しました",
+			AgentVisible: true},
+	}
+	got := FromThread(th, cms, actor.UserTUI, review.GHSide{Viewer: "me"})
+	if len(got.Comments) != 2 || got.Comments[0].GitHub.Mine || !got.Comments[1].GitHub.Mine || got.Comments[1].GitHub.Insider {
+		t.Fatalf("comments = %+v / %+v", got.Comments[0].GitHub, got.Comments[1].GitHub)
+	}
+	// A bot of the viewer's name is not the viewer.
+	bot := append([]review.Comment(nil), cms...)
+	bot[1].GH.AuthorType = "Bot"
+	if got := FromThread(th, bot, actor.UserTUI, review.GHSide{Viewer: "me"}); got.Comments[1].GitHub.Mine {
+		t.Errorf("a bot is mine")
+	}
+	// No viewer known: nobody's.
+	if got := FromThread(th, cms, actor.UserTUI, review.GHSide{}); got.Comments[1].GitHub.Mine {
+		t.Errorf("mine without a viewer")
+	}
+}
+
 // The writer's kind comes from the column: a body that claims to be the user changes nothing.
 func TestAuthorFromColumn(t *testing.T) {
 	th := review.Thread{ID: "th_1", State: review.ThreadOpen}

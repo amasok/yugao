@@ -580,12 +580,27 @@ func opName(o readmodel.PublishOp, nth, of int) string {
 		return "レビューの依頼"
 	case "merge_pr":
 		return "merge"
+	case "submit_review":
+		return "レビュー"
+	case "review_thread":
+		if of > 1 {
+			return "行のコメント " + itoa(nth) + "/" + itoa(of)
+		}
+		return "行のコメント"
+	case "push_branch":
+		return "push"
 	}
-	return "push"
+	return o.Kind
 }
 
 // responding reports whether the latest approval responds to the review (not one making
 // the pull request).
 func (m *Model) responding() bool {
 	return m.ov != nil && len(m.ov.Outbox) > 0 && m.ov.Outbox[0].Approval == string(outbox.ApprovalRespond)
+}
+
+// reviewing reports whether the latest approval sends the review of another person's pull
+// request (its replies and resolves too).
+func (m *Model) reviewing() bool {
+	return m.ov != nil && len(m.ov.Outbox) > 0 && m.ov.Outbox[0].Approval == string(outbox.ApprovalReview)
 }
