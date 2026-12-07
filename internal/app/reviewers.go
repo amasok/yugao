@@ -360,6 +360,9 @@ func (p *Publish) LookupReviewer(ctx context.Context, by actor.Actor, changeRef,
 	if err := actor.Check(by, actor.OpApprove); err != nil {
 		return out, err
 	}
+	if err := tuiOnly(by); err != nil { // choosing what to send is the TUI's
+		return out, err
+	}
 	n, err := review.ParseReviewerName(name)
 	if err != nil {
 		return out, inputErr("reviewer", &review.ReviewerError{Name: review.ShowName(name), Err: err})

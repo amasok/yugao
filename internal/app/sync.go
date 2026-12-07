@@ -221,11 +221,15 @@ func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt
 	if by.IsAgent() && s.agents == nil {
 		return readmodel.SyncResult{}, actor.ErrNoSyncFromCLI
 	}
+	// user:web syncs only before sending (ReadForSend, design.md 2 章 of web-approval).
+	if err := tuiOnly(by); err != nil {
+		return readmodel.SyncResult{}, err
+	}
 	id, err := s.changeID(ctx, changeRef)
 	if err != nil {
 		return readmodel.SyncResult{}, err
 	}
-	res, _, err := s.syncRead(ctx, by, id, syncRun{force: opt.Force && by.IsUser(), noPlace: opt.NoPlace, expect: opt.ExpectRepo})
+	res, _, err := s.syncRead(ctx, by, id, syncRun{force: opt.Force && by == actor.UserTUI, noPlace: opt.NoPlace, expect: opt.ExpectRepo})
 	return res, err
 }
 

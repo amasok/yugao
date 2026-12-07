@@ -255,7 +255,7 @@ func SignedMessage(o Op) []byte {
 }
 
 // ErrBadSignature is why an operation whose signature does not match is held.
-var ErrBadSignature = errors.New("承認の署名が合いません (この PC の TUI で承認されたものではありません)。確認の画面で承認し直してください")
+var ErrBadSignature = errors.New("承認の署名が合いません (この PC で承認されたものではありません)。確認の画面で承認し直してください")
 
 // Short is the first 7 characters of an oid ("なし" for none).
 func Short(oid string) string {

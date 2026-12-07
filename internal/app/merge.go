@@ -354,6 +354,9 @@ func (p *Publish) ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel
 	if err := actor.Check(by, actor.OpApproveMerge); err != nil {
 		return nil, err
 	}
+	if err := refuseWebApprove(by); err != nil {
+		return nil, err
+	}
 	if !outbox.ValidMethod(pv.Method) || !pv.Allows(pv.Method) {
 		return nil, outbox.ErrBadMethod
 	}

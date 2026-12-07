@@ -23,7 +23,7 @@ func githubThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.
 	if err != nil {
 		return th, c, err
 	}
-	if !by.IsUser() {
+	if by != actor.UserTUI { // user:web drafts nothing: it reaches no more than an agent
 		cms, err := tx.Comments(th.ID)
 		if err != nil {
 			return th, c, err
@@ -202,7 +202,7 @@ func draftThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.C
 		return th, c, err
 	}
 	conv := th.IsGitHub() && th.GH.Subject == review.SubjectConversation
-	if !by.IsUser() {
+	if by != actor.UserTUI { // user:web drafts nothing: it reaches no more than an agent
 		cms, err := tx.Comments(th.ID)
 		if err != nil {
 			return th, c, err

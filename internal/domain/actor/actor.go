@@ -1,6 +1,7 @@
 // Package actor is who writes: the entry point decides it (ADR 0101). The TUI writes as the
-// user (user:tui), the CLI always as an agent (agent:cli), the MCP server as an agent named
-// after its client (agent:mcp:<name>). No argument, body or environment variable changes it:
+// user (user:tui), the browser approval as the user too (user:web, ADR 0112: the approvals
+// and their preparation only), the CLI always as an agent (agent:cli), the MCP server as an
+// agent named after its client (agent:mcp:<name>). No argument, body or environment variable changes it:
 // the use cases take an Actor from the entry point, never from the input.
 //
 // Can is the table of what each kind of writer may do. The use cases check it first.
@@ -18,6 +19,9 @@ type Actor string
 const (
 	// UserTUI is the user, writing in the TUI. Only the TUI may use it.
 	UserTUI Actor = "user:tui"
+	// UserWeb is the user, approving in the browser with a passkey (`yugao web`, ADR 0112).
+	// Only internal/webui may use it, and it may do only webOps.
+	UserWeb Actor = "user:web"
 	// AgentCLI is an agent (or a script) writing through the CLI.
 	AgentCLI Actor = "agent:cli"
 )
@@ -63,11 +67,11 @@ const (
 	KindUnknown Kind = "unknown"
 )
 
-// Kind is the kind of a: user only for exactly UserTUI.
+// Kind is the kind of a: user only for exactly UserTUI or UserWeb.
 func (a Actor) Kind() Kind {
 	s := string(a)
 	switch {
-	case a == UserTUI:
+	case a == UserTUI, a == UserWeb:
 		return KindUser
 	case a == AgentCLI:
 		return KindAgent
@@ -79,7 +83,8 @@ func (a Actor) Kind() Kind {
 	return KindUnknown
 }
 
-// IsUser reports whether a is the user (user:tui).
+// IsUser reports whether a is the user (user:tui or user:web). It is a writer's kind, for
+// reading records; what user:web may do is Can's (webOps), not this.
 func (a Actor) IsUser() bool { return a.Kind() == KindUser }
 
 // IsAgent reports whether a is an agent (agent:cli or agent:mcp:<name>).
@@ -179,6 +184,20 @@ var table = map[Op][]Kind{
 	OpApproveReview:     {KindUser},
 }
 
+// webOps are all user:web may do (ADR 0112, openspec/changes/web-approval design.md 2 章):
+// the four approvals and, for their confirmation screens, the reading of the head again
+// (OpRefresh) and the sync before sending (OpSync). The use cases also refuse user:web the
+// public methods of these operations that are no approval's preparation (the TUI's R, g,
+// F, retry, discard, ...): every other operation of the user's is the TUI's.
+var webOps = map[Op]bool{
+	OpApprove:        true,
+	OpApproveRespond: true,
+	OpApproveMerge:   true,
+	OpApproveReview:  true,
+	OpRefresh:        true,
+	OpSync:           true,
+}
+
 // mineOnly are the operations of one's own pull request: they are refused on another
 // person's (a change of role theirs, openspec/changes/archive/2026-12-06-review-others design-theirs.md 1.1),
 // whoever the writer is. The drafts to GitHub and the user's picks of them are not: on
@@ -206,6 +225,9 @@ func (a Actor) Can(op Op) bool {
 	if op == OpSync && a == AgentCLI {
 		return false
 	}
+	if a == UserWeb && !webOps[op] {
+		return false
+	}
 	k := a.Kind()
 	for _, ok := range table[op] {
 		if ok == k {
@@ -220,6 +242,9 @@ var (
 	ErrUserOnly = errors.New("この操作はユーザーだけができます")
 	// ErrAgentOnly is why the user may not do an operation of the agent's.
 	ErrAgentOnly = errors.New("この操作はエージェントだけができます")
+	// ErrTUIOnly is why the browser (user:web) may not do an operation of the user's that is
+	// no approval nor its preparation (ADR 0112).
+	ErrTUIOnly = errors.New("この操作は TUI だけでできます (ブラウザでできるのは承認だけです)")
 	// ErrUnknownActor is why a writer of no known kind may do nothing.
 	ErrUnknownActor = errors.New("書き手が分かりません")
 )
@@ -233,6 +258,10 @@ func Check(a Actor, op Op) error {
 		return ErrNoSyncFromCLI
 	}
 	kinds := table[op]
+	agentOnly := len(kinds) == 1 && kinds[0] == KindAgent
+	if a == UserWeb && !agentOnly {
+		return ErrTUIOnly
+	}
 	switch {
 	case len(kinds) == 1 && kinds[0] == KindUser:
 		return ErrUserOnly

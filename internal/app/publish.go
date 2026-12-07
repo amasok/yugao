@@ -504,6 +504,9 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 	if err := actor.Check(by, actor.OpApprove); err != nil {
 		return nil, err
 	}
+	if err := refuseWebApprove(by); err != nil {
+		return nil, err
+	}
 	id, err := p.changeID(ctx, in.Change)
 	if err != nil {
 		return nil, err
@@ -659,6 +662,9 @@ func (p *Publish) Retry(ctx context.Context, by actor.Actor, changeRef string) e
 	if err := actor.Check(by, actor.OpApprove); err != nil {
 		return err
 	}
+	if err := tuiOnly(by); err != nil {
+		return err
+	}
 	id, err := p.changeID(ctx, changeRef)
 	if err != nil {
 		return err
@@ -693,6 +699,9 @@ func (p *Publish) Retry(ctx context.Context, by actor.Actor, changeRef string) e
 // waiting behind them (the user's "捨てる").
 func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string) error {
 	if err := actor.Check(by, actor.OpApprove); err != nil {
+		return err
+	}
+	if err := tuiOnly(by); err != nil {
 		return err
 	}
 	id, err := p.changeID(ctx, changeRef)
