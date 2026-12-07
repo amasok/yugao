@@ -1,0 +1,141 @@
+# Use cases
+
+[日本語](../usecases.md)
+
+For each scene where yugao is used, this page gives "who wants to do what" → "how it goes in yugao" → "the screens and commands". In every scene you read and approve in the TUI, and the agent can do the same through either the CLI or MCP. The details of the keys and commands are in [TUI](tui.md), [CLI](cli.md) and [MCP](mcp.md), and the whole flow in [Workflow](workflow.md).
+
+| Scene | Who | Main ways in |
+|---|---|---|
+| [1. Read the agent's change before the PR](#1-read-the-agents-change-before-the-pr) | People who hand implementation to an agent | TUI, CLI, MCP |
+| [2. Leave responding to PR reviews to the agent](#2-leave-responding-to-pr-reviews-to-the-agent) | People who open PRs and get reviews from their team | TUI, CLI, MCP |
+| [3. Review a teammate's PR](#3-review-a-teammates-pr) | People asked for a review | TUI, MCP |
+| [4. Leave it to an agent in a sandbox](#4-leave-it-to-an-agent-in-a-sandbox) | People who run the agent isolated in Docker Sandboxes (sbx) | TUI (host), MCP |
+| [5. Ask an agent where you are unsure](#5-ask-an-agent-where-you-are-unsure) | People who want to check what a diff or a thread means | TUI, CLI, MCP |
+| [6. See many repositories at once](#6-see-many-repositories-at-once) | People running several at once under an org's folder | TUI, CLI, MCP |
+
+## 1. Read the agent's change before the PR
+
+**Who wants what**: Claude Code implemented a feature. Before opening the PR you want to read it yourself and say what to fix, and send to GitHub only what you have read.
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant Y as yugao
+    participant U as You (TUI)
+    participant G as GitHub
+    A->>Y: commit, start_review
+    U->>Y: c on lines of the diff (drafts)
+    U->>Y: hand over with s
+    A->>Y: wait_for_review → one commit per comment → request_review
+    U->>Y: R to read only "since last time", x to resolve
+    U->>G: P → y on the confirmation screen (push and create the PR)
+```
+
+| Step | TUI (you) | CLI (agent) | MCP (agent) |
+|---|---|---|---|
+| Start | | `yugao review start --title …` | `start_review` |
+| Read and comment | list `enter` → diff `d` → `c` / the whole change `C` | | |
+| Hand over, receive | overview `s` → `y` | `yugao review wait` → `yugao thread list --needs-agent` | `wait_for_review` → `list_threads` |
+| Fix and hand back | | `yugao thread addressed` → `yugao review request` | `mark_addressed` → `request_review` |
+| Read only what was fixed | diff `R` (since last time), `F` on a thread (its fix commits only) | `yugao diff --range since_review` | `get_diff` (`range: since_review`) |
+| Open the PR | overview `P` → `y` on the confirmation screen | (cannot) | (cannot) |
+
+| Commenting on a line | Before handing over | A thread with its fix commit |
+|---|---|---|
+| ![Writing a comment on a line of the diff](../images/tui-comment.png) | ![Handing the draft to the agent](../images/tui-handoff.png) | ![A thread the agent fixed](../images/tui-thread.png) |
+
+<sub>The screens are in Japanese: `コメントを書く` = write a comment, `下書き 1 件を渡します。よろしいですか` = hand over 1 draft?, `修正コミット` = fix commit.</sub>
+
+Threads and comments stay only in `.git/yugao/yugao.db` and never appear on the PR.
+
+## 2. Leave responding to PR reviews to the agent
+
+**Who wants what**: Comments from a teammate arrived on your PR. You want the agent to make the fixes, but to read what goes back to GitHub before it is sent.
+
+| # | You (TUI) | Agent (CLI / MCP) |
+|---|---|---|
+| 1 | `g` on the overview (also pulled in at start and every 5 minutes). "PR #12 に新しい指摘が 2 件" (2 new comments on PR #12) appears | |
+| 2 | Choose what to hand over under "GitHub のスレッド" (GitHub threads; `n` cycles auto → don't hand over → hand over) → `s` | |
+| 3 | Copy the line shown at the top with `c` and paste it to the agent | Receives with `wait_for_review` (`after_publish: true`) or `yugao review wait --after-publish` |
+| 4 | | One commit per comment (no push), drafts what goes back with `draft_reply` or `yugao thread draft-reply` → `request_review` |
+| 5 | `enter` on a thread → on the response screen read the reply, edit it with `e`, add it to what is sent with `a` | |
+| 6 | overview `S` → `y` on the confirmation screen (sent in order: push if the local branch is ahead → replies → resolving → review requests) | |
+| 7 | When approval and CI are in place, overview `M` → choose the method, `y` to merge | |
+
+The agent can pull in new reviews with `sync_reviews` (MCP), but it only reads GitHub and cannot write to it. More in [Workflow, stage 2](workflow.md#stage-2-respond-to-incoming-reviews-and-merge).
+
+## 3. Review a teammate's PR
+
+**Who wants what**: You were asked for a review. You want to read it without switching your local branch, draft line comments together, then send an approval or a change request.
+
+```mermaid
+sequenceDiagram
+    participant U as You (TUI)
+    participant Y as yugao
+    participant G as GitHub
+    participant A as Agent (MCP)
+    U->>G: O in the list, pick the PR you were asked to review
+    G-->>Y: head and base fetched to refs/yugao/pr/<number>/ (not checked out)
+    opt Have the agent read it too
+        U->>Y: hand over with s
+        A->>Y: notes with add_comment (local) → request_review
+    end
+    U->>Y: W in the diff for line comments, a draft body in the "会話" (conversation) thread
+    U->>G: overview S → v for the kind (comment, approve, request changes) → y
+```
+
+| Step | TUI | MCP | CLI |
+|---|---|---|---|
+| Start | list `O` (also from a row of the cross-repository screen) | `start_review` with `pr` (only for repositories registered on the cross-repository screen) | (cannot start; afterwards, point at it with `pr:<number>`) |
+| Draft comments to send to GitHub | diff `W` (lines), a reply in the "会話" thread (the body) | | `yugao thread draft-reply pr:<number> --path … --line …` (you send it) |
+| Discuss it locally | `c`, `C` → hand over with `s` | `add_comment`, `request_review` | `yugao thread comment`, `yugao review request` |
+| Send | overview `S` → `v`, `p`, `space` → `y` | (cannot) | (cannot) |
+
+The PR's title, body and code were written by its author, and reach the agent marked `external: true`. More in [Reviewing other people's PRs](tui.md#reviewing-other-peoples-prs).
+
+## 4. Leave it to an agent in a sandbox
+
+**Who wants what**: You want to keep the agent shut in a sandbox, and keep your GitHub token out of it.
+
+```mermaid
+sequenceDiagram
+    participant A as Agent (in the sandbox)
+    participant M as yugao mcp (host)
+    participant U as You (TUI on the host)
+    participant G as GitHub
+    A->>M: start_review, request_review… through the MCP gateway
+    U->>M: read and hand over in the TUI, on the same .git/yugao/yugao.db
+    U->>G: y on a confirmation screen (only approvals signed with the host's key are sent)
+```
+
+| Step | Way in |
+|---|---|
+| Register on the host | `sbx mcp add yugao --command "$(command -v yugao)" --args mcp --dir <repository>` |
+| Add it to the sandbox | `sbx run claude --static-mcp yugao <repository>` (`sbx mcp load` for a running one) |
+| Read, hand over, send | `yugao` (the TUI) in a terminal on the host |
+
+Do not run yugao (the CLI included) inside the sandbox; have the agent use the MCP tools. The settings, and what is protected from the sandbox, are in [Using it in Docker Sandboxes (sbx)](agents.md#using-it-in-docker-sandboxes-sbx).
+
+## 5. Ask an agent where you are unsure
+
+**Who wants what**: You are not sure what a diff means or what a thread is about, and want to ask an agent without stopping the review.
+
+| Way in | What it does | Writes |
+|---|---|---|
+| TUI | `A` on the overview, the diff (a `V` range) or a thread. Shows the answer of the `[agent]` agent of your settings. `d` puts it into the reply input | The answer is only shown; you decide whether to save it |
+| CLI | `yugao review ask --thread …` / `--path … --line …` / `-q …` prints the text to ask with | Runs nothing |
+| MCP | The prompt `ask_review` (chosen by the user in the client). It returns where the material is, and the agent reads it with the tools and answers | Read only |
+
+The settings are in [Asking an agent about a review](agents.md#asking-an-agent-about-a-review-agent), the screen in [Asking an agent](tui.md#asking-an-agent-a).
+
+## 6. See many repositories at once
+
+**Who wants what**: You run agents in several repositories at once under an org's folder, and want to see at a glance which are on your turn.
+
+| Way in | What it does |
+|---|---|
+| TUI | `yugao` in a folder that is not a repository (`github.com/<org>` and so on): the changes in the repositories you registered and the PRs you were asked to review, in one list. `enter` on a row goes into that repository, `esc` comes back |
+| CLI | `yugao status` (`--json`). In a folder that is not a repository, it shows the state of the changes and of what is being sent in the registered repositories. It writes nothing and asks GitHub nothing |
+| MCP | `get_status`: the server's repository only (so that the agent is not given other repositories' information) |
+
+`yugao status` is meant to be read from a shell prompt or a dashboard ([status](cli.md#status-read-only)). Registering repositories is described in [Cross-repository screen](tui.md#cross-repository-screen).

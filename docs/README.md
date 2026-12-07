@@ -1,13 +1,17 @@
 # yugao の文書
 
-English: [en/README.md](en/README.md) (getting started, install, workflow, TUI, CLI, MCP, working with agents, GitHub, troubleshooting)
+English: [en/README.md](en/README.md) (getting started, install, use cases, workflow, TUI, CLI, MCP, working with agents, GitHub, troubleshooting)
 
-最初の 1 回の通し方 → 流れ → 入り口ごと → しくみ → 困ったとき、の順に並べています。初めてなら [はじめる](getting-started.md) から読んでください。
+最初の 1 回の通し方 → 利用シーン → 流れ → 入り口ごと → しくみ → 困ったとき、の順に並べています。初めてなら [はじめる](getting-started.md) から読んでください。
 
 ## はじめる
 
 - [はじめる](getting-started.md): 入れる → `gh` でログイン → 一時フォルダのリポジトリで最初のセルフレビュー → PR を出す
 - [入れ方](install.md): リリースのバイナリ・`go install`・版を上げるとき (store の形)・横断の画面の登録ファイル
+
+## 利用シーン
+
+- [利用シーン](usecases.md): 場面ごとに、誰が何をしたいか → yugao での流れ → 使う画面・コマンド (エージェントの変更を PR の前に見る、届いたレビューへの対応、チームメイトの PR、sandbox、エージェントに聞く、いくつものリポジトリ)
 
 ## 使い方の流れ
 
