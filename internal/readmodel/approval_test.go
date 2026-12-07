@@ -30,6 +30,10 @@ const (
 	fieldGitHub = "github" // filled by the GitHub stage: not printed (left_to_tui)
 	fieldScreen = "screen" // what the screen works with, not what is approved: not printed
 	fieldSecret = "secret" // not printed (design.md 4.3)
+	// fieldWeb: filled by the GitHub stage, or what the screen works with, and not printed
+	// by approval show, but shown by `yugao web` in WebScreen.GitHub as the approval is
+	// judged by it (openspec/changes/web-approval design.md 6.1).
+	fieldWeb = "web"
 )
 
 var previewFields = map[string]map[string]string{
@@ -42,18 +46,18 @@ var previewFields = map[string]map[string]string{
 		"TaskNote": fieldScreen, "TaskOff": fieldOut, "BodyWithTask": fieldScreen, "Reviewers": fieldOut},
 	"RespondPreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
 		"PRNodeID": fieldScreen, "Viewer": fieldGitHub, "ViewerID": fieldGitHub, "Remote": fieldOut, "PushURL": fieldOut,
-		"Head": fieldOut, "LocalOID": fieldOut, "GitHubOID": fieldGitHub, "Push": fieldOut, "Commits": fieldOut,
+		"Head": fieldOut, "LocalOID": fieldOut, "GitHubOID": fieldWeb, "Push": fieldOut, "Commits": fieldOut,
 		"Unreviewed": fieldOut, "UnreviewedOf": fieldScreen, "PushRuns": fieldOut, "MorePushRuns": fieldOut,
 		"PushRunsOf": fieldSecret, "Replies": fieldOut, "Resolves": fieldOut, "Reviewers": fieldOut, "Warnings": fieldOut,
-		"Reapprove": fieldOut, "Unshown": fieldGitHub, "SendMode": fieldScreen, "PendingReview": fieldGitHub},
+		"Reapprove": fieldOut, "Unshown": fieldWeb, "SendMode": fieldScreen, "PendingReview": fieldWeb},
 	"MergePreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
-		"PRNodeID": fieldScreen, "Viewer": fieldGitHub, "ViewerID": fieldGitHub, "Head": fieldScreen, "HeadOID": fieldScreen,
-		"Base": fieldScreen, "BaseRepo": fieldScreen, "Approvers": fieldGitHub, "ReviewDecision": fieldGitHub,
-		"ChecksState": fieldGitHub, "FailedChecks": fieldGitHub, "MergeState": fieldGitHub, "Mergeable": fieldGitHub,
+		"PRNodeID": fieldScreen, "Viewer": fieldGitHub, "ViewerID": fieldGitHub, "Head": fieldWeb, "HeadOID": fieldWeb,
+		"Base": fieldWeb, "BaseRepo": fieldScreen, "Approvers": fieldWeb, "ReviewDecision": fieldWeb,
+		"ChecksState": fieldWeb, "FailedChecks": fieldWeb, "MergeState": fieldWeb, "Mergeable": fieldWeb,
 		"Methods": fieldScreen, "Method": fieldOut, "Warnings": fieldOut, "Notes": fieldOut, "Reapprove": fieldOut},
 	"ReviewPreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
 		"PRNodeID": fieldScreen, "Title": fieldOut, "Author": fieldOut, "Viewer": fieldGitHub, "ViewerID": fieldGitHub,
-		"HeadOID": fieldScreen, "SendMode": fieldOut, "Event": fieldOut, "PendingReview": fieldGitHub, "Body": fieldOut,
+		"HeadOID": fieldWeb, "SendMode": fieldOut, "Event": fieldOut, "PendingReview": fieldWeb, "Body": fieldOut,
 		"Lines": fieldOut, "Replies": fieldOut, "Resolves": fieldOut, "Warnings": fieldOut, "Reapprove": fieldOut},
 	"PushRun": {"Kind": fieldOut, "Name": fieldOut, "Value": fieldSecret, "Hidden": fieldOut, "Scope": fieldOut,
 		"Origin": fieldOut, "InRepo": fieldOut, "Usual": fieldOut, "Command": fieldOut},
@@ -252,7 +256,7 @@ func TestApprovalKeys(t *testing.T) {
 			"reviewers,selected,send_mode,side,start_line,task_link,text,why",
 		reflect.TypeFor[ApprovalText]():       "body,body_omitted,bytes,hidden,title,truncated",
 		reflect.TypeFor[ApprovalReviewer]():   "name,requested,selected,source,team",
-		reflect.TypeFor[ApprovalRecorded]():   "approved_at,fingerprint,hidden_ops,kind,more_ops,ops,signature_checked",
+		reflect.TypeFor[ApprovalRecorded]():   "approved_at,approved_by,fingerprint,hidden_ops,kind,more_ops,ops,signature_checked",
 		reflect.TypeFor[ApprovalRecordedOp](): "attempts,draft,fingerprint,message,op,reviewers,state,verify,warning",
 	} {
 		if got := keys(typ); got != want {

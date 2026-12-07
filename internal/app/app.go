@@ -94,6 +94,9 @@ type ReadTx interface {
 	OpsOfChange(changeID string) ([]outbox.Op, error)
 	OpsOfApproval(approvalID string) ([]outbox.Op, error)
 	OpsInState(states ...outbox.State) ([]outbox.Op, error)
+	// WebApproval is the passkey's result an approval in the browser was made with (false:
+	// not made in the browser).
+	WebApproval(approvalID string) (outbox.WebApproval, bool, error)
 	FixLinks(threadID string) ([]review.FixLink, error)
 	FixLinksOfChange(changeID string) ([]review.FixLink, error)
 
@@ -138,6 +141,8 @@ type Tx interface {
 
 	InsertOp(o outbox.Op) error
 	UpdateOp(o outbox.Op) error // the state, verify, tries, first sent and result
+	// InsertWebApproval keeps the passkey's result of an approval in the browser.
+	InsertWebApproval(w outbox.WebApproval) error
 	SetPublished(changeID string, number int, nodeID, url string, now time.Time) error
 	InsertFixLink(l review.FixLink) error // a link of the same thread and commit stays as it is
 	DeleteFixLink(threadID, oid string) error

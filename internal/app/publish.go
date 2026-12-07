@@ -112,6 +112,13 @@ type Publish struct {
 	linker LinkSigner // signs the link to a pull request a create made (nil: none)
 	home   string     // the user's home folder, shown as ~
 	sync   *Sync      // reads the pull request for the screen to respond (nil: none)
+	// webCreds are the passkeys registered for approving in the browser (nil: none, and
+	// NewWebProof refuses).
+	webCreds WebCredentials
+	// webProved are the challenges NewWebProof made a proof of (memory only): one
+	// passkey's check makes one proof, even with a key whose sign count stays 0.
+	webMu     sync.Mutex
+	webProved map[string]bool
 
 	// mine is, by change, the review threads (node ids) the viewer started as GitHub said
 	// when the screen to respond last opened: only those are resolved (design.md 6.2,
@@ -507,6 +514,28 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 	if err := refuseWebApprove(by); err != nil {
 		return nil, err
 	}
+	pl, err := p.planPublish(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return p.queue(ctx, by, pl, nil)
+}
+
+// publishPlan is an approval to publish, checked before its transaction: what build makes
+// its operations of (the same for Approve, ApproveVerified and ApprovalDigests).
+type publishPlan struct {
+	p      *Publish
+	in     ApproveInput
+	id     string
+	picked []readmodel.PublishReviewer
+	token  string
+	ids    []string
+	now    time.Time
+}
+
+// planPublish checks in, the values an approval to publish was given, before the
+// transaction, and makes the new operations' ids.
+func (p *Publish) planPublish(ctx context.Context, in ApproveInput) (*publishPlan, error) {
 	id, err := p.changeID(ctx, in.Change)
 	if err != nil {
 		return nil, err
@@ -523,7 +552,6 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 	if len(picked) > outbox.MaxRequestReviewers {
 		return nil, fmt.Errorf("一度に頼めるのは %d までです", outbox.MaxRequestReviewers)
 	}
-	var ops []outbox.Op
 	now := p.now()
 	token, err := p.token()
 	if err != nil {
@@ -539,63 +567,103 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 			return nil, err
 		}
 	}
-	err = p.store.Update(ctx, func(tx Tx) error {
-		c, err := tx.Change(id)
+	return &publishPlan{p: p, in: in, id: id, picked: picked, token: token, ids: ids, now: now}, nil
+}
+
+// build compares the values shown with the change and git as they are now (ErrChanged
+// when one differs) and makes the operations, writing nothing.
+func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error) {
+	p, in, id := pl.p, pl.in, pl.id
+	c, err := tx.Change(id)
+	if err != nil {
+		return nil, opsState{}, err
+	}
+	m, _, err := tx.RepoMeta()
+	if err != nil {
+		return nil, opsState{}, err
+	}
+	s, err := readOps(tx, id)
+	if err != nil {
+		return nil, opsState{}, err
+	}
+	if err := canApprove(c, s, in.Again); err != nil {
+		return nil, opsState{}, err
+	}
+	// git is read inside the transaction: nothing else writes the store meanwhile, and
+	// these reads are local and quick.
+	cur, runs, err := p.local().current(ctx, c, m)
+	if err != nil {
+		return nil, opsState{}, err
+	}
+	if len(runs) > readmodel.MaxPushRuns {
+		return nil, opsState{}, ErrTooManyPushRuns
+	}
+	cur.Draft, cur.ViewerID = in.Draft, in.ViewerID
+	// The link is the user's choice of what the screen showed: left in, it must be the
+	// one the .asana.json gives now (design.md 5 章).
+	if in.TaskLink != "" {
+		if link, _, _ := p.local().taskLink(ctx, c); !outbox.ValidTaskLink(in.TaskLink) || link != in.TaskLink {
+			return nil, opsState{}, ErrChanged
+		}
+	}
+	cur.TaskLink = in.TaskLink
+	shown := cur
+	// The repository and the branches are the screen's too: the change's row may be
+	// written after the screen opened, and the push goes where the row says.
+	owner, name, ok := strings.Cut(in.Repo, "/")
+	if !ok || in.Head == "" || in.Base == "" {
+		return nil, opsState{}, ErrChanged
+	}
+	shown.Owner, shown.Name, shown.HeadBranch, shown.BaseBranch = owner, name, in.Head, in.Base
+	shown.PushURL, shown.BaseOID, shown.HeadOID, shown.Title, shown.Body = in.PushURL, in.BaseOID, in.HeadOID, in.Title, in.Body
+	shown.PushRuns = in.PushRuns
+	if shown.Digest() != cur.Digest() {
+		return nil, opsState{}, ErrChanged
+	}
+	var users []outbox.Reviewer
+	var teams []outbox.TeamReviewer
+	for _, r := range pl.picked {
+		if err := p.checkPicked(id, m.Owner, r.Team, r.ID, r.Name); err != nil {
+			return nil, opsState{}, err
+		}
+		if r.Team {
+			teams = append(teams, outbox.TeamReviewer{ID: r.ID, Slug: r.Name})
+		} else {
+			users = append(users, outbox.Reviewer{ID: r.ID, Login: r.Name})
+		}
+	}
+	ops, err := outbox.NewApproval(outbox.Approval{ChangeID: id, ApprovalID: pl.ids[0], PushID: pl.ids[1], CreateID: pl.ids[2],
+		Token: pl.token, By: by, At: pl.now, Remote: m.Remote, RepoID: in.RepoID,
+		Viewer: outbox.Viewer{ID: in.ViewerID, Login: in.Viewer}, Values: cur,
+		RequestID: pl.ids[3], Users: users, Teams: teams})
+	return ops, s, err
+}
+
+// approvalPlan is an approval of one confirmation screen, checked before its transaction.
+// build checks it against the store and git as they are in tx, and makes its operations
+// without writing anything: Approve*, ApproveVerified and ApprovalDigests share it, so the
+// fingerprint a screen is bound to is the one its approval queues.
+type approvalPlan interface {
+	build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error)
+	at() time.Time
+}
+
+func (pl *publishPlan) at() time.Time { return pl.now }
+
+// queue approves pl in one transaction: its operations are built as the store and git are
+// now, check (when given) sees them, the change's held, failed and pending operations are
+// discarded (their approvals revoked), and the new ones go in signed.
+func (p *Publish) queue(ctx context.Context, by actor.Actor, pl approvalPlan, check func(Tx, []outbox.Op) error) ([]outbox.Op, error) {
+	now := pl.at()
+	var ops []outbox.Op
+	err := p.store.Update(ctx, func(tx Tx) error {
+		built, s, err := pl.build(ctx, tx, by)
 		if err != nil {
 			return err
 		}
-		m, _, err := tx.RepoMeta()
-		if err != nil {
-			return err
-		}
-		s, err := readOps(tx, id)
-		if err != nil {
-			return err
-		}
-		if err := canApprove(c, s, in.Again); err != nil {
-			return err
-		}
-		// git is read inside the transaction: nothing else writes the store meanwhile, and
-		// these reads are local and quick.
-		cur, runs, err := p.local().current(ctx, c, m)
-		if err != nil {
-			return err
-		}
-		if len(runs) > readmodel.MaxPushRuns {
-			return ErrTooManyPushRuns
-		}
-		cur.Draft, cur.ViewerID = in.Draft, in.ViewerID
-		// The link is the user's choice of what the screen showed: left in, it must be the
-		// one the .asana.json gives now (design.md 5 章).
-		if in.TaskLink != "" {
-			if link, _, _ := p.local().taskLink(ctx, c); !outbox.ValidTaskLink(in.TaskLink) || link != in.TaskLink {
-				return ErrChanged
-			}
-		}
-		cur.TaskLink = in.TaskLink
-		shown := cur
-		// The repository and the branches are the screen's too: the change's row may be
-		// written after the screen opened, and the push goes where the row says.
-		owner, name, ok := strings.Cut(in.Repo, "/")
-		if !ok || in.Head == "" || in.Base == "" {
-			return ErrChanged
-		}
-		shown.Owner, shown.Name, shown.HeadBranch, shown.BaseBranch = owner, name, in.Head, in.Base
-		shown.PushURL, shown.BaseOID, shown.HeadOID, shown.Title, shown.Body = in.PushURL, in.BaseOID, in.HeadOID, in.Title, in.Body
-		shown.PushRuns = in.PushRuns
-		if shown.Digest() != cur.Digest() {
-			return ErrChanged
-		}
-		var users []outbox.Reviewer
-		var teams []outbox.TeamReviewer
-		for _, r := range picked {
-			if err := p.checkPicked(id, m.Owner, r.Team, r.ID, r.Name); err != nil {
+		if check != nil {
+			if err := check(tx, built); err != nil {
 				return err
-			}
-			if r.Team {
-				teams = append(teams, outbox.TeamReviewer{ID: r.ID, Slug: r.Name})
-			} else {
-				users = append(users, outbox.Reviewer{ID: r.ID, Login: r.Name})
 			}
 		}
 		for _, o := range s.all {
@@ -612,13 +680,7 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 				}
 			}
 		}
-		ops, err = outbox.NewApproval(outbox.Approval{ChangeID: id, ApprovalID: ids[0], PushID: ids[1], CreateID: ids[2],
-			Token: token, By: by, At: now, Remote: m.Remote, RepoID: in.RepoID,
-			Viewer: outbox.Viewer{ID: in.ViewerID, Login: in.Viewer}, Values: cur,
-			RequestID: ids[3], Users: users, Teams: teams})
-		if err != nil {
-			return err
-		}
+		ops = built
 		for i := range ops {
 			if ops[i].Signature, err = p.signer.Sign(outbox.SignedMessage(ops[i])); err != nil {
 				return err
@@ -1173,13 +1235,13 @@ func (p *Publish) UnreviewedDiff(ctx context.Context, changeRef, from string) (r
 
 // OpsOf are the operations of a change's latest approval (the overview's progress), and
 // the approval's fingerprint (approval show's recorded.fingerprint, design.md 5 章).
-func (q *Query) opsOf(tx ReadTx, changeID string) ([]readmodel.PublishOp, string, error) {
+func (q *Query) opsOf(tx ReadTx, changeID string) ([]readmodel.PublishOp, string, bool, error) {
 	s, err := readOps(tx, changeID)
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	if len(s.latest) == 0 {
-		return nil, "", nil
+		return nil, "", false, nil
 	}
-	return readmodel.FromOps(s.latest), readmodel.ApprovalFingerprint(s.latest), nil
+	return readmodel.FromOps(s.latest), readmodel.ApprovalFingerprint(s.latest), s.latest[0].ApprovedBy == actor.UserWeb, nil
 }

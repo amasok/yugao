@@ -15,6 +15,9 @@ import (
 func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
 	allowed := map[string]bool{
 		"Prepare": true, "PrepareRespond": true, "PrepareMerge": true, "PrepareReview": true, "ReadForSend": true,
+		// The browser's own (openspec/changes/web-approval design.md 4 章): binding a
+		// screen, and approving with the passkey's proof (user:web only).
+		"ApprovalDigests": true, "ApproveVerified": true,
 	}
 	src, err := os.ReadFile("webactor_test.go")
 	if err != nil {
