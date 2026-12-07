@@ -69,7 +69,7 @@ Fetch a PR someone else opened and review it locally (the design is in `openspec
 | Preview | `j`/`k` block, `ctrl+d`/`ctrl+u`/`g`/`G`, `c` comment on a block, `C` comment on the whole change, `enter` thread, `]`/`[` thread, `m` rendered / raw, `p` back to the diff |
 | Thread | `A` ask (about this thread), `r` reply, `e` edit a draft, `D` delete a draft, `x` resolve / reopen, `F` diff of the fix commits, `m` rendered / raw |
 | Confirmation screen | `y` approve and send, `e` edit title and body, `D` draft PR or not, `t` include / remove the Asana link, `r` enter / leave the reviewers section (inside it, `j`/`k` and `space` include / exclude), `+` add a reviewer, `d` unreviewed diff / back to the body, `m` rendered / raw body, `j`/`k`/`ctrl+d`/`ctrl+u`, `esc` cancel |
-| Input box | `ctrl+s` save as draft (sends, for a question to the agent), `ctrl+e` `$EDITOR`, `ctrl+p` check the rendering / back to input, `esc` cancel |
+| Input box | `ctrl+s` save as draft (sends, for a question to the agent), `ctrl+e` editor ([below](#editor)), `ctrl+p` check the rendering / back to input, `esc` cancel |
 | Overview (change with an opened PR) | `j`/`k` choose a thread, `enter` open (a GitHub thread opens the response screen), `n` don't hand over (auto → don't hand over → hand over), `g` pull in, `s` hand over (also shows the number of threads not handed over; after handing over, shows one line to paste to the agent), `c` copy that line, `T` take back, `S` send replies (approve again when held or failed), `o` open the PR, `X` close the change (when the PR was closed or merged, or its link cannot be confirmed; unsent operations are discarded), `F` fast-forward (pull in commits that exist only on the GitHub branch), `M` merge (the confirmation screen opens only when the conditions are met; approve again when held or failed) |
 | Sending replies | `y` approve and send, `space` include / exclude, `+` add a reviewer, `e` edit the body, `d` unreviewed diff, `m` rendered / raw, `j`/`k` scroll, `esc` cancel |
 | Sending a review (other people's PRs) | `y` approve and send (or add), `p` way to send, `v` type (comment, approve, request changes), `space` include / exclude, `x` "resolve too" on a reply line, `e` edit the body or a reply, `m` rendered / raw, `j`/`k`, `esc` cancel |
@@ -108,6 +108,10 @@ Thread comments, change descriptions and the agent's summaries are shown as rend
 - Links are not turned into terminal hyperlinks; the URL is always shown, as `text ⟨URL⟩`. Images are not fetched and are shown as `[画像: alt] ⟨URL⟩` (`画像` = image); HTML is shown as text.
 - Rendering happens in the background. Until it finishes, the raw text is shown. Bodies over 65,536 bytes, nested more than 20 levels, with a table of more than 64 columns or 10,000 cells, with too much to render (estimated as the wrapped lines of paragraphs, list items and other blocks × their nesting depth × the screen width), with more than 3,000 link openings `](`, or taking more than 2 seconds to render are shown as raw text.
 - The style is set with `ui.theme` in the settings (`$XDG_CONFIG_HOME/yugao/config.toml`). `auto` (the default) follows the terminal's background; `dark` and `light` fix it. Environment variables and style files in the repository are not read.
+
+## Editor
+
+The editor `ctrl+e` opens from an input box is the first that is not blank of `ui.editor` in the settings (`$XDG_CONFIG_HOME/yugao/config.toml`), `$VISUAL` and `$EDITOR`, or `vi` if none is set. The value is split on spaces into the command and its arguments (for example `editor = "code --wait"`). No shell is used.
 
 ## Markdown file preview
 
@@ -164,7 +168,7 @@ The rows are: `PR を出す` (open a PR), `GitHub` (created as @you), `push 先`
 |---|---|
 | `y` | Approve and send right away (or add, when adding to a pending review) |
 | `p` | Switch the way to send (right away / add to your pending review on GitHub; only for this approval) |
-| `e` | Edit the title and body (the first line is the title; after a blank line, the body. `ctrl+e` opens `$EDITOR`) |
+| `e` | Edit the title and body (the first line is the title; after a blank line, the body. `ctrl+e` opens the editor) |
 | `D` | Make it a draft PR or not |
 | `t` | Include / remove the Asana task URL in the body (only when there is an `Asana` row) |
 | `r` | Enter / leave the reviewers section. Inside it, move with `j`/`k` and include / exclude with `space`. `r` or `esc` leaves the section (`esc` inside the section does not close the screen) |
