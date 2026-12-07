@@ -134,6 +134,8 @@ func (m *Model) listKey(s string) tea.Cmd {
 		return m.startFromPR()
 	case "O":
 		return m.readOthers()
+	case "W":
+		return m.openWebKeys()
 	case "G", "end":
 		m.list.cursor = max(len(rows)-1, 0)
 	case "/":

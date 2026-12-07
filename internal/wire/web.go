@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // `yugao web` (openspec/changes/web-approval design.md 1 章): the TUI's services of the
@@ -80,4 +82,28 @@ func OpenWeb(ctx context.Context, dir string, opts ...Option) (*WebServices, err
 	}
 	s.Publish.WithWebCredentials(creds)
 	return &WebServices{Services: s, Credentials: creds, unlock: unlock}, nil
+}
+
+// VersionChanged reports whether the store's version is no longer this build's: another
+// yugao migrated it while `yugao web` ran (design.md 1 章: the server then stops). A
+// failed read is no change (the next look reads again).
+func (w *WebServices) VersionChanged(ctx context.Context) bool {
+	v, err := w.store.SchemaVersion(ctx)
+	return err == nil && v != store.Version()
+}
+
+// WebCredentials are the passkeys' file the TUI's key screen (W) lists, adds to and
+// removes from (design.md 3.1), next to the approval key (nil for the MCP server).
+func (s *Services) WebCredentials() app.WebCredentials {
+	if s.approvalKey == nil {
+		return nil
+	}
+	return approvalkey.NewWebCredentials(s.approvalKey)
+}
+
+// WebCredentials are the passkeys' file for the cross-repo view's key screen. The approval
+// key is checked as anywhere else (a link, its owner, 0600); there is no repository the
+// view stands in to keep it out of.
+func (c *CrossServices) WebCredentials() app.WebCredentials {
+	return approvalkey.NewWebCredentials(approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName)))
 }

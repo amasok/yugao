@@ -37,7 +37,8 @@ is approved is then sent to GitHub. It writes as user:web.
 
 It starts only when config.toml has [web_approval] enabled = true, a passkey is
 registered and the approval key passes its checks (exit code 2 otherwise). It stops on
-ctrl+c, or when nothing was done for 15 minutes. The URL holds a one-time token: it is
+ctrl+c, when nothing was done for 15 minutes, or when another yugao migrated the
+repository's store. The URL holds a one-time token: it is
 printed only with --print-url (then the browser is not opened).`,
 		Example: `  yugao web
   yugao web --print-url`,
@@ -77,7 +78,8 @@ func runWeb(cmd *cobra.Command, printURL bool) error {
 	}
 	defer ws.Close()
 	errOut := termsafe.Writer(cmd.ErrOrStderr())
-	srv, err := webui.Start(ctx, webui.Options{Publish: ws.Publish, Credentials: ws.Credentials, Log: errOut})
+	srv, err := webui.Start(ctx, webui.Options{Publish: ws.Publish, Credentials: ws.Credentials, Log: errOut,
+		VersionChanged: ws.VersionChanged})
 	if err != nil {
 		return refuseWeb(err)
 	}

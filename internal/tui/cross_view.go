@@ -492,6 +492,13 @@ const crossKeys = "enter 開く  a 登録  x 外す  g GitHub から読み直す
 // render draws the view or the screen on top of it.
 func (c *CrossModel) render() string {
 	w := max(c.width, 20)
+	if c.wk != nil {
+		header, body, keys, st, bad := c.wk.view()
+		status, isErr, confirm := c.status, c.isErr, c.confirm
+		c.status, c.isErr, c.confirm = st, bad, nil
+		defer func() { c.status, c.isErr, c.confirm = status, isErr, confirm }()
+		return c.frame(header, body, keys)
+	}
 	switch {
 	case c.help:
 		return c.frame("yugao ─ キー (横断の画面)", crossHelp, "何かキーを押すと戻る")
@@ -533,6 +540,7 @@ var crossHelp = []string{
 	" 横断の画面  j/k 動く  enter 開く (変更の行は概要、状態の行は一覧、ほかの人の PR はレビューを始める)  a 登録  x 登録を外す (データは消えません)",
 	"             g GitHub から読み直す (ほかの人の PR と自分の PR の取り込み。60 秒に 1 回)",
 	"             / 絞り込み  ctrl+r store を読み直す (GitHub には問い合わせない)  q 終わる",
+	"             W Web の承認の鍵 (yugao web で使う passkey の登録と削除)",
 	" 入ったリポジトリの一覧で esc を押すと、この画面に戻ります。",
 	" ほかの人の PR のレビューは第 3 段階 (#26) で入れます。ブラウザで開くキーはありません。",
 }
@@ -606,6 +614,13 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	if s == "ctrl+c" {
 		return tea.Quit
 	}
+	if c.wk != nil {
+		cmd, closed := c.wk.key(s)
+		if closed {
+			c.wk = nil
+		}
+		return cmd
+	}
 	if c.confirm != nil {
 		cf := c.confirm
 		c.confirm = nil
@@ -658,6 +673,14 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 		return tea.Batch(c.loadReg())
 	case "g":
 		return tea.Batch(c.readOthers(true), c.syncOwn(true))
+	case "W":
+		w, cmd, why := openWebKeys(c.ctx, c.opt.WebKeys, c.opt.Now)
+		if w == nil {
+			c.status, c.isErr = why, true
+			return nil
+		}
+		c.wk = w
+		return cmd
 	case "a":
 		if c.reg.Refused != "" {
 			c.status, c.isErr = c.reg.Refused, true

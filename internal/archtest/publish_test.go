@@ -75,6 +75,10 @@ var selectorRules = []selectorRule{
 	// the passkey's check, and only the Web server makes that check's proof.
 	{pkg: "", names: []string{"ApproveVerified", "NewWebProof"}, allowed: []string{"internal/webui", "internal/app"},
 		why: "only the Web server approves with the passkey's check (user:web)"},
+	// design.md 3.1: the passkeys' file is built by the wiring only; the TUI's key screen
+	// gets it as a port (and saves a key only on the user's y), the MCP server not at all.
+	{pkg: "internal/approvalkey", names: []string{"NewWebCredentials"}, allowed: []string{"internal/wire", "internal/approvalkey"},
+		why: "the passkeys' file is built by the wiring for the TUI and yugao web only"},
 	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
 		why: "the key that signs is built for the TUI only"},
 }

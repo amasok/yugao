@@ -11,9 +11,10 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 )
 
-//go:embed assets/index.html assets/app.js assets/app.css
+//go:embed assets/index.html assets/app.js assets/app.css assets/register.html assets/register.js
 var assets embed.FS
 
 // csrfPlaceholder is where index.html takes the CSRF token.
@@ -23,10 +24,45 @@ const csrfPlaceholder = "{{CSRF}}"
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; " +
 	"frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
-func (s *Server) cookieName() string { return "yugao_" + strconv.Itoa(s.port) }
+// gate is the guards of design-web.md 5 章, the same for `yugao web` and the TUI's
+// registration server: the Host, the start's token moved once into the cookie, the
+// cookie, and a POST's CSRF token, Origin, Content-Type and Sec-Fetch-Site.
+type gate struct {
+	port   int
+	origin string
+	token  string // the start's token, used once
+	cookie string // the cookie's value after the token
+	csrf   string
 
-// handler routes the requests, each behind the guards of design-web.md 5 章.
-func (s *Server) handler() http.Handler {
+	tokenMu   sync.Mutex
+	tokenUsed bool
+
+	// logf gets why a POST was refused.
+	logf func(format string, args ...any)
+	// refused, when set, is told every request the guards refused: the registration is
+	// called off by it (design.md 3.1 の 4).
+	refused func(why string)
+}
+
+func newGate(port int, logf func(string, ...any)) *gate {
+	return &gate{port: port, origin: "http://localhost:" + strconv.Itoa(port), token: random(32),
+		cookie: random(32), csrf: random(32), logf: logf}
+}
+
+func (g *gate) cookieName() string { return "yugao_" + strconv.Itoa(g.port) }
+
+// refuse answers a request the guards refused, and tells refused.
+func (g *gate) refuse(w http.ResponseWriter, status int, why string) {
+	if g.refused != nil {
+		g.refused(why)
+	}
+	http.Error(w, http.StatusText(status), status)
+}
+
+// serve puts the headers on every answer, and lets through to route only the requests
+// whose Host is localhost:<port> and that carry the cookie; the start's token is moved
+// into the cookie on the way.
+func (g *gate) serve(route func(w http.ResponseWriter, r *http.Request)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", csp)
@@ -36,61 +72,36 @@ func (s *Server) handler() http.Handler {
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("X-Frame-Options", "DENY")
 		// DNS rebinding: only the one name the passkeys are bound to.
-		if r.Host != "localhost:"+strconv.Itoa(s.port) {
-			http.Error(w, "misdirected", http.StatusMisdirectedRequest)
+		if r.Host != "localhost:"+strconv.Itoa(g.port) {
+			g.refuse(w, http.StatusMisdirectedRequest, "Host が localhost:<port> ではありません")
 			return
 		}
-		path := r.URL.Path
-		if r.Method == http.MethodGet && path == "/" && r.URL.Query().Has("t") {
-			s.takeToken(w, r)
+		if r.Method == http.MethodGet && r.URL.Path == "/" && r.URL.Query().Has("t") {
+			g.takeToken(w, r)
 			return
 		}
-		if !s.hasCookie(r) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		switch {
-		case path == "/" || path == "/app.js" || path == "/app.css":
-			if r.Method != http.MethodGet {
-				methodNotAllowed(w, http.MethodGet)
-				return
-			}
-			s.serveAsset(w, path)
-		case path == "/api/screens":
-			if r.Method != http.MethodGet {
-				methodNotAllowed(w, http.MethodGet)
-				return
-			}
-			s.getScreens(w, r)
-		case strings.HasPrefix(path, "/api/results/"):
-			if r.Method != http.MethodGet {
-				methodNotAllowed(w, http.MethodGet)
-				return
-			}
-			s.getResults(w, strings.TrimPrefix(path, "/api/results/"))
-		case path == "/api/screens/refresh" || path == "/api/approve/begin" || path == "/api/approve/finish":
-			if r.Method != http.MethodPost {
-				methodNotAllowed(w, http.MethodPost)
-				return
-			}
-			if why := s.postRefused(r); why != "" {
-				s.logf("yugao web: 断った要求 %s %s: %s", r.Method, path, why)
-				http.Error(w, "forbidden", http.StatusForbidden)
-				return
-			}
-			s.touch()
-			switch path {
-			case "/api/screens/refresh":
-				s.postRefresh(w, r)
-			case "/api/approve/begin":
-				s.postBegin(w, r)
-			default:
-				s.postFinish(w, r)
-			}
-		default:
+		// A browser asks for the icon on its own: no page of ours asks for it.
+		if r.Method == http.MethodGet && r.URL.Path == "/favicon.ico" {
 			http.NotFound(w, r)
+			return
 		}
+		if !g.hasCookie(r) {
+			g.refuse(w, http.StatusForbidden, "cookie がありません")
+			return
+		}
+		route(w, r)
 	})
+}
+
+// allowPost checks a POST (the cookie was checked): it answers 403 and is false when the
+// CSRF token, the Origin, the Content-Type or Sec-Fetch-Site does not pass.
+func (g *gate) allowPost(w http.ResponseWriter, r *http.Request, name string) bool {
+	if why := g.postRefused(r); why != "" {
+		g.logf("%s: 断った要求 %s %s: %s", name, r.Method, r.URL.Path, why)
+		g.refuse(w, http.StatusForbidden, why)
+		return false
+	}
+	return true
 }
 
 func methodNotAllowed(w http.ResponseWriter, allow string) {
@@ -100,35 +111,40 @@ func methodNotAllowed(w http.ResponseWriter, allow string) {
 
 // takeToken moves the start's token into the cookie, once, and sends the browser to / so
 // that the token stays out of the history and the Referer.
-func (s *Server) takeToken(w http.ResponseWriter, r *http.Request) {
+func (g *gate) takeToken(w http.ResponseWriter, r *http.Request) {
 	got := r.URL.Query().Get("t")
-	s.mu.Lock()
-	ok := !s.tokenUsed && equal(got, s.token)
+	g.tokenMu.Lock()
+	used := g.tokenUsed
+	ok := !used && equal(got, g.token)
 	if ok {
-		s.tokenUsed = true
+		g.tokenUsed = true
 	}
-	s.mu.Unlock()
+	g.tokenMu.Unlock()
 	if !ok {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		why := "トークンが合いません"
+		if used {
+			why = "トークンの 2 回目です"
+		}
+		g.refuse(w, http.StatusForbidden, why)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: s.cookie, Path: "/", HttpOnly: true,
+	http.SetCookie(w, &http.Cookie{Name: g.cookieName(), Value: g.cookie, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteStrictMode})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-func (s *Server) hasCookie(r *http.Request) bool {
-	c, err := r.Cookie(s.cookieName())
-	return err == nil && equal(c.Value, s.cookie)
+func (g *gate) hasCookie(r *http.Request) bool {
+	c, err := r.Cookie(g.cookieName())
+	return err == nil && equal(c.Value, g.cookie)
 }
 
 // postRefused is why a POST is refused ("" when it passes): the cookie was checked; the
 // CSRF token, the Origin, the Content-Type and Sec-Fetch-Site are.
-func (s *Server) postRefused(r *http.Request) string {
-	if !equal(r.Header.Get("X-Yugao-CSRF"), s.csrf) {
+func (g *gate) postRefused(r *http.Request) string {
+	if !equal(r.Header.Get("X-Yugao-CSRF"), g.csrf) {
 		return "CSRF のトークンが合いません"
 	}
-	if o := r.Header.Values("Origin"); len(o) != 1 || o[0] != s.origin {
+	if o := r.Header.Values("Origin"); len(o) != 1 || o[0] != g.origin {
 		return "Origin が合いません"
 	}
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -146,24 +162,75 @@ func equal(got, want string) bool {
 	return want != "" && subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
 }
 
-func (s *Server) serveAsset(w http.ResponseWriter, path string) {
-	name, ctype := "assets/index.html", "text/html; charset=utf-8"
-	switch path {
-	case "/app.js":
-		name, ctype = "assets/app.js", "text/javascript; charset=utf-8"
-	case "/app.css":
-		name, ctype = "assets/app.css", "text/css; charset=utf-8"
+// serveAsset answers one of the embedded files; the page (an .html) gets the CSRF token.
+func (g *gate) serveAsset(w http.ResponseWriter, name string) {
+	ctype := "text/html; charset=utf-8"
+	switch {
+	case strings.HasSuffix(name, ".js"):
+		ctype = "text/javascript; charset=utf-8"
+	case strings.HasSuffix(name, ".css"):
+		ctype = "text/css; charset=utf-8"
 	}
-	b, err := assets.ReadFile(name)
+	b, err := assets.ReadFile("assets/" + name)
 	if err != nil {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	if path == "/" {
-		b = bytes.Replace(b, []byte(csrfPlaceholder), []byte(s.csrf), 1)
+	if strings.HasSuffix(name, ".html") {
+		b = bytes.Replace(b, []byte(csrfPlaceholder), []byte(g.csrf), 1)
 	}
 	w.Header().Set("Content-Type", ctype)
 	_, _ = w.Write(b)
+}
+
+// handler routes `yugao web`'s requests, each behind the gate.
+func (s *Server) handler() http.Handler {
+	return s.serve(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		switch {
+		case path == "/" || path == "/app.js" || path == "/app.css":
+			if r.Method != http.MethodGet {
+				methodNotAllowed(w, http.MethodGet)
+				return
+			}
+			name := strings.TrimPrefix(path, "/")
+			if name == "" {
+				name = "index.html"
+			}
+			s.serveAsset(w, name)
+		case path == "/api/screens":
+			if r.Method != http.MethodGet {
+				methodNotAllowed(w, http.MethodGet)
+				return
+			}
+			s.getScreens(w, r)
+		case strings.HasPrefix(path, "/api/results/"):
+			if r.Method != http.MethodGet {
+				methodNotAllowed(w, http.MethodGet)
+				return
+			}
+			s.getResults(w, strings.TrimPrefix(path, "/api/results/"))
+		case path == "/api/screens/refresh" || path == "/api/approve/begin" || path == "/api/approve/finish":
+			if r.Method != http.MethodPost {
+				methodNotAllowed(w, http.MethodPost)
+				return
+			}
+			if !s.allowPost(w, r, "yugao web") {
+				return
+			}
+			s.touch()
+			switch path {
+			case "/api/screens/refresh":
+				s.postRefresh(w, r)
+			case "/api/approve/begin":
+				s.postBegin(w, r)
+			default:
+				s.postFinish(w, r)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	})
 }
 
 // decode reads the request's JSON into v: at most MaxBody bytes, no field v does not

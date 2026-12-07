@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="yugao-csrf" content="{{CSRF}}">
+<title>yugao · 鍵の登録</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/register.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>yugao · Web の承認の鍵を登録する</h1>
+</header>
+<main>
+  <p>登録の間は、ブラウザの自動操作の拡張と remote debugging を止めてください。</p>
+  <p>このページを読み直したり、別のタブで開いたりすると、登録は取り消されます。</p>
+  <p id="status" role="status"></p>
+  <div class="actions">
+    <button id="create" type="button" disabled>1. 鍵を作る (Touch ID)</button>
+    <button id="proof" type="button" disabled>2. 作った鍵で確かめる (Touch ID)</button>
+  </div>
+  <p id="done" class="ok" hidden></p>
+</main>
+</body>
+</html>

@@ -408,6 +408,13 @@ func scrollTo(off, cur, room, n int) int {
 }
 
 func (m *Model) render() string {
+	if m.wk != nil {
+		header, body, keys, st, bad := m.wk.view()
+		status, isErr, confirm := m.status, m.isErr, m.confirm
+		m.status, m.isErr, m.confirm = st, bad, nil
+		defer func() { m.status, m.isErr, m.confirm = status, isErr, confirm }()
+		return m.frame(header, body, keys)
+	}
 	if m.help {
 		return m.frame("yugao ─ キー", helpLines(m.cur(), m.askKey()), "何かキーを押すと戻る")
 	}
@@ -457,7 +464,8 @@ func helpLines(s screen, ask string) []string {
 	var lines []string
 	switch s {
 	case scrList:
-		lines = []string{" 一覧       j/k 動く  enter 開く  / 絞り込み  g PR を取り込む  N 既にある PR から始める  O ほかの人の PR"}
+		lines = []string{" 一覧       j/k 動く  enter 開く  / 絞り込み  g PR を取り込む  N 既にある PR から始める  O ほかの人の PR",
+			"            W Web の承認の鍵 (yugao web で使う passkey の登録と削除)"}
 	case scrOverview:
 		lines = []string{
 			" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
