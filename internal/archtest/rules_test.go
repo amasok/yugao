@@ -67,8 +67,9 @@ var layers = map[string]layer{
 
 	"internal/mdrender": layerEntryCommon,
 
-	"internal/wire": layerWire,
-	"cmd/yugao":     layerWire,
+	"internal/wire":    layerWire,
+	"cmd/yugao":        layerWire,
+	"scripts/demodata": layerWire,
 
 	"internal/archtest": layerTest,
 
