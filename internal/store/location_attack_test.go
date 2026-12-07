@@ -5,6 +5,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -157,13 +158,28 @@ func TestAttackHardLinkedStoreFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			before, _ := os.ReadFile(p)
-			if err := openWithin(t, c); err == nil {
-				t.Error("opened with a hard link")
+			if err := openWithin(t, c); err == nil || !strings.Contains(err.Error(), "ハードリンク") {
+				t.Errorf("err = %v, want one of a hard link", err)
 			}
 			if after, _ := os.ReadFile(p); string(after) != string(before) {
 				t.Error("the linked file changed")
 			}
 		})
+	}
+}
+
+// A hard link to yugao.db made between the checks and the open is found by the check after
+// opening.
+func TestAttackHardLinkMadeWhileOpening(t *testing.T) {
+	c := common(t)
+	if err := openWithin(t, c); err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
+	openHook = func() { os.Link(Path(c), elsewhere) }
+	t.Cleanup(func() { openHook = nil })
+	if err := openWithin(t, c); err == nil {
+		t.Error("opened with a hard link made while opening")
 	}
 }
 

@@ -111,7 +111,7 @@ func OpenInRepo(ctx context.Context, common string) (*Store, error) {
 	}
 	di2, err1 := os.Lstat(dir)
 	fi2, err2 := os.Lstat(path)
-	if err1 != nil || err2 != nil || !os.SameFile(di, di2) || !os.SameFile(fi, fi2) {
+	if err1 != nil || err2 != nil || !os.SameFile(di, di2) || !os.SameFile(fi, fi2) || !singleLink(fi2) {
 		s.Close()
 		return nil, fmt.Errorf("%s が開く間にすり替わったので開きません", path)
 	}
