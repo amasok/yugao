@@ -31,7 +31,7 @@ yugao は、エージェントに渡す・取り戻す・解決・開き直す�
 ## ADDED Requirements
 
 ### Requirement: Web の書き手にできるのは承認だけ
-yugao は、書き手 `user:web` に承認の 4 つ (PR を出す・返信を送る・merge・ほかの人の PR のレビュー) だけを、本人確認の証を受け取る承認の口 (`ApproveVerified`) からだけ許し、ほかの操作を許さない (MUST)。本人確認の証を受け取らない承認の口は `user:web` を断り、本人確認の証を受け取る口は `user:web` 以外を断る。
+yugao は、書き手 `user:web` に承認の 4 つ (PR を出す・返信を送る・merge・ほかの人の PR のレビュー) を本人確認の証を受け取る承認の口 (`ApproveVerified`) からだけ許し、ほかに許すのは確認の画面を作るときの読み直しと送る前の取り込み (承認の用意) だけにする (MUST)。本人確認の証を受け取らない承認の口は `user:web` を断り、本人確認の証を受け取る口は `user:web` 以外を断る。
 根拠: 実装で書く (ADR 0112、web-approval の design.md 2 章)
 
 #### Scenario: Web の書き手が承認のほかをする

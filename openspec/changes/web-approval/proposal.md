@@ -10,10 +10,10 @@
 
 1. **`yugao web` を足す** (spec `web-approval`、新しい): 起動したリポジトリの承認待ち (TUI が今開ける確認の画面) を、ループバック (`127.0.0.1`) だけで待ち受ける手元の Web サーバーで一覧と中身にして出し、選んだものを 1 回の本人確認でまとめて承認する。承認のあとはその場で送り出しを動かす (TUI と同じ)。
 2. **既定は無効**: `config.toml` の `[web_approval] enabled = true` のときだけ起動する。無効なら承認は今までどおり TUI だけ。
-3. **書き手 `user:web` を足す** (spec `local-review` の書き手の 2 つを書き換える、ADR 0112 の案): `user:web` に許すのは承認の 4 つ (PR を出す・返信を送る・merge・ほかの人の PR のレビュー) だけ。解決・渡す・捨てるなどは TUI だけのまま。`user:web` を作れるのは Web の承認の部品だけで、WebAuthn の確かめを通った値からしか呼べない (archtest で確かめる)。
-4. **本人確認の鍵 (passkey) は TUI で登録する**: 登録は TUI から始め、TUI で「y」と確かめたものだけを `$XDG_CONFIG_HOME/yugao/web-credentials.json` (0600、リポジトリの外) に置く。人の入口 (TUI) が根になるので、エージェントが自分の作った鍵を登録できない。
+3. **書き手 `user:web` を足す** (spec `local-review` の書き手の 2 つを書き換える、ADR 0112 の案): `user:web` に許すのは承認の 4 つ (PR を出す・返信を送る・merge・ほかの人の PR のレビュー) と、その確認の画面を作るときの読み直し・取り込みだけ。解決・渡す・捨てるなどは TUI だけのまま。`user:web` を作れるのは Web の承認の部品だけで、WebAuthn の確かめを通った値からしか呼べない (archtest で確かめる)。
+4. **本人確認の鍵 (passkey) は TUI で登録する**: 登録は TUI から始め、TUI で「y」と確かめたものだけを `$XDG_CONFIG_HOME/yugao/web-credentials.json` (0600、リポジトリの外) に置く。人の入口 (TUI) を根にして、エージェントが自分の作った鍵を黙って登録できないようにする。ブラウザを自動で操作できるエージェントが登録のときに仮想の認証器を差し込む穴は残り、TUI の問い (「OS の Touch ID の画面が出たか」) と割り込みの合図で狭める (design.md 3.1・8 章の 7)。
 5. **署名は 1 回でまとめる**: 選んだ承認の指紋 (サーバーがその場で作ったもの) を全部混ぜた値と、一度きりの乱数を WebAuthn の challenge にする。ブラウザからは指紋を受け取らない (#56 の spec「外から渡された指紋で承認しない」を守る)。承認の記録には今までどおり承認の鍵 (`approval.key`) で HMAC を付け、送る前に確かめる。WebAuthn の署名 (assertion) は記録として残す。
-6. **中身は `approval show` と同じ型で出す**: 画面は `readmodel.Approval` (`ApprovalOf`) をそのまま描く。見せていない中身がある画面 (`hidden_items`・切った本文・外した項目・リポジトリの中の push のときに動く設定) は、Web では承認できず TUI へ案内する。
+6. **中身は `approval show` と同じ型で出す**: 画面は `readmodel.Approval` の画面の要素 (`ApprovalOf`) に、承認の判断に要る GitHub の段の欄 (merge の判定・CI・head など) を足して描く。merge の方法・レビューの判定などの選びは TUI の初めの選びのままで、変えるなら TUI。見せていない中身がある画面 (`hidden_items`・切った本文・外した項目・リポジトリの中の push のときに動く設定) は、Web では承認できず TUI へ案内する。
 7. **TUI・CLI・MCP をそろえる**: 承認は人の入口 (TUI と Web) だけ。読むだけの情報 (承認待ちの一覧・中身・誰がどの入口で承認したか) は、CLI の `status --json`・`approval show --json` と MCP の `get_status`・`get_approval` でも取れる。`recorded.approved_by` を足す。
 8. **手元の Web サーバーの守り**: ループバックだけ・起動ごとの乱数のトークン (cookie に移して URL から消す)・Host と Origin の確かめ (DNS rebinding)・CSRF のトークン・CSP と `textContent` だけで描く・外の資源を読まない・何もしなければ 15 分で止まる (design.md 5 章)。
 
