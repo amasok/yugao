@@ -168,6 +168,11 @@ func TestRegistrationInterruptedAfterTheKey(t *testing.T) {
 		hit  func(c *regClient)
 	}{
 		{"second begin", func(c *regClient) { c.do("POST", "/api/register/begin", map[string]any{}) }},
+		{"broken begin", func(c *regClient) {
+			c.do("POST", "/api/register/begin", nil, func(r *http.Request) {
+				r.Body, r.ContentLength = io.NopCloser(strings.NewReader("{")), 1
+			})
+		}},
 		{"second create", func(c *regClient) { c.do("POST", "/api/register/create", c.createReq("x")) }},
 		{"token again", func(c *regClient) {
 			resp, err := http.Get(c.reg.URL())

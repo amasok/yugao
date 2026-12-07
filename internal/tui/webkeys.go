@@ -242,6 +242,11 @@ func (w *webKeys) key(s string) (cmd tea.Cmd, closed bool) {
 	w.status = ""
 	switch s {
 	case "esc", "q":
+		if w.busy {
+			// Its outcome (an error saving or removing) is shown here: not dropped.
+			w.setStatus("鍵のファイルに書いています。終わってから戻れます")
+			return nil, false
+		}
 		w.close()
 		return nil, true
 	case "j", "down":

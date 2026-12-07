@@ -127,7 +127,10 @@ func StartRegistration(ctx context.Context, opt RegisterOptions) (*Registration,
 	go func() {
 		<-g.ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_ = g.http.Shutdown(sctx)
+		if err := g.http.Shutdown(sctx); err != nil {
+			// A connection still being read is cut: no request is handled after Done.
+			_ = g.http.Close()
+		}
 		cancel()
 		wg.Wait()
 		g.timer.Stop()
@@ -267,12 +270,13 @@ type regBeginResponse struct {
 
 func (g *Registration) postBegin(w http.ResponseWriter, r *http.Request) {
 	var req struct{}
-	if err := decode(w, r, &req); err != nil {
-		g.finish(webauthn.Credential{}, errors.New("登録の要求の形が違います。登録しませんでした"))
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+	derr := decode(w, r, &req)
+	if !g.advance(w, regFresh, regBegun) {
 		return
 	}
-	if !g.advance(w, regFresh, regBegun) {
+	if derr != nil {
+		g.finish(webauthn.Credential{}, errors.New("登録の要求の形が違います。登録しませんでした"))
+		fail(w, http.StatusBadRequest, "要求の形が違います")
 		return
 	}
 	ch := []byte(random(32))
