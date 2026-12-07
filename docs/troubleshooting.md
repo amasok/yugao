@@ -33,7 +33,7 @@ yugao は、store を開く前に、作業ツリーの `.git` がリポジトリ
 
 ### `$EDITOR` が開かない
 
-入力欄の `ctrl+e` は、`$VISUAL`、なければ `$EDITOR`、どちらもなければ `vi` を動かします。「エディター (…) が見つかりません」と出るときは、その名前のコマンドが `PATH` にありません。
+入力欄の `ctrl+e` は、設定の `[ui] editor`、なければ `$VISUAL`、なければ `$EDITOR`、どれもなければ `vi` を動かします。「エディター (…) が見つかりません」と出るときは、その名前のコマンドが `PATH` にありません。
 
 ## GitHub とつなぐ
 
@@ -150,7 +150,7 @@ TUI で書いたコメントは下書きで、概要の `s` で渡すまでエ�
 | store の写し | `<リポジトリ>/.git/yugao/backups/yugao-v<版>-<時刻>-<乱数>.db` | store の形を移す前の写し |
 | 送り出しのロック | `<リポジトリ>/.git/yugao/send.lock` | 同時に 1 つのプロセスだけが送るため |
 | ほかの人の PR | ref `refs/yugao/pr/<番号>/` (`git for-each-ref refs/yugao/` で見る) | 取ってきた head と base、前の head (`keep/`) |
-| 設定 | `$XDG_CONFIG_HOME/yugao/config.toml` (ふつうは `~/.config/yugao/config.toml`) | `[ui] theme`・`[review] reviewers`・`[review] send`・`[agent]` |
+| 設定 | `$XDG_CONFIG_HOME/yugao/config.toml` (ふつうは `~/.config/yugao/config.toml`) | `[ui] theme`・`[ui] editor`・`[review] reviewers`・`[review] send`・`[agent]` |
 | 横断の画面の登録 | `$XDG_CONFIG_HOME/yugao/folders.toml` | フォルダと、直下のリポジトリの名前と `owner/name` |
 | 承認の鍵 | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) と隣の `revoked-approvals` | 承認と PR の結び付きの署名。初めて承認するときに作る |
 | エージェントの取り込みの数 | `$XDG_STATE_HOME/yugao/agent-sync.json` (ふつうは `~/.local/state/yugao/`) | `sync_reviews` の 1 時間 30 回を数える |

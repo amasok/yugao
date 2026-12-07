@@ -113,7 +113,8 @@ func (r ReviewConfig) Pending() bool { return r.Send == SendPending }
 
 // UIConfig is [ui]: how the TUI looks and what it starts.
 type UIConfig struct {
-	// Editor is the command used to write review comments (default: $VISUAL, $EDITOR).
+	// Editor is the command ctrl+e runs in an input box, split on spaces. Blank means
+	// $VISUAL, then $EDITOR, then vi (cmd/yugao editorCommand).
 	Editor string `toml:"editor"`
 	// Theme is "auto" (follow the terminal background), "dark" or "light".
 	Theme string `toml:"theme"`
