@@ -78,7 +78,7 @@ func (s *Sync) HeadRelation(ctx context.Context, changeRef string) (HeadRelation
 	var c review.Change
 	var snap review.PRSnapshot
 	var ok bool
-	if err := s.store.View(ctx, func(tx Tx) error {
+	if err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err

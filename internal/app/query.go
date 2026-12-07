@@ -82,7 +82,7 @@ func stackedOf(rps []review.GHReply) (stacked, lost map[string]*review.GHReply) 
 
 // sideOf is what the rules of GitHub thread th of change c read besides it (zero for a
 // local thread).
-func sideOf(tx Tx, c review.Change, th review.Thread) (review.GHSide, error) {
+func sideOf(tx ReadTx, c review.Change, th review.Thread) (review.GHSide, error) {
 	var side review.GHSide
 	if !th.IsGitHub() && !th.IsLineDraftThread(c) {
 		return side, nil
@@ -145,7 +145,7 @@ func (v *changeView) counts(viewer actor.Actor) readmodel.ThreadCounts {
 	return n
 }
 
-func loadView(tx Tx, c review.Change) (*changeView, error) {
+func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	m, _, err := tx.RepoMeta()
 	if err != nil {
 		return nil, err
@@ -226,7 +226,7 @@ func (q *Query) view(ctx context.Context, changeRef string) (*changeView, error)
 		return nil, err
 	}
 	var v *changeView
-	err = q.store.View(ctx, func(tx Tx) error {
+	err = q.store.View(ctx, func(tx ReadTx) error {
 		c, err := tx.Change(id)
 		if err != nil {
 			return err
@@ -240,7 +240,7 @@ func (q *Query) view(ctx context.Context, changeRef string) (*changeView, error)
 // Changes are the repository's changes, the newest first.
 func (q *Query) Changes(ctx context.Context, viewer actor.Actor) ([]readmodel.ChangeSummary, error) {
 	out := []readmodel.ChangeSummary{}
-	err := q.store.View(ctx, func(tx Tx) error {
+	err := q.store.View(ctx, func(tx ReadTx) error {
 		cs, err := tx.Changes()
 		if err != nil {
 			return err
@@ -285,7 +285,7 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		return d, err
 	}
 	d.Files = readmodel.FromFiles(files)
-	err = q.store.View(ctx, func(tx Tx) error {
+	err = q.store.View(ctx, func(tx ReadTx) error {
 		r, ok, err := tx.LastClosedRound(c.ID)
 		if ok && r.ClosedBy == review.ClosedByRequest {
 			d.LastRoundMessage = termsafe.String(r.Message)
@@ -315,7 +315,7 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 func (q *Query) withTheirs(ctx context.Context, c review.Change, d *readmodel.ChangeDetail) error {
 	var snap review.PRSnapshot
 	var ok bool
-	if err := q.store.View(ctx, func(tx Tx) error {
+	if err := q.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		snap, ok, err = tx.PRSnapshot(c.ID)
 		return err
@@ -336,7 +336,7 @@ func (q *Query) withTheirs(ctx context.Context, c review.Change, d *readmodel.Ch
 }
 
 // proposedNames are change id's stored proposals that are of their form (never nil).
-func proposedNames(tx Tx, id string) ([]string, error) {
+func proposedNames(tx ReadTx, id string) ([]string, error) {
 	kept, _, err := proposals(tx, id)
 	out := make([]string, 0, len(kept))
 	for _, n := range kept {
@@ -346,7 +346,7 @@ func proposedNames(tx Tx, id string) ([]string, error) {
 }
 
 // prState is the change's pull request as the last sync read it (nil before the first).
-func prState(tx Tx, v *changeView) (*readmodel.PRState, error) {
+func prState(tx ReadTx, v *changeView) (*readmodel.PRState, error) {
 	snap, ok, err := tx.PRSnapshot(v.change.ID)
 	if err != nil || !ok {
 		return nil, err
@@ -360,7 +360,7 @@ func prState(tx Tx, v *changeView) (*readmodel.PRState, error) {
 
 // ghBoard is the pull request's side of a change for the TUI's list (nil without a pull
 // request).
-func (q *Query) ghBoard(tx Tx, v *changeView) (*readmodel.GHBoard, error) {
+func (q *Query) ghBoard(tx ReadTx, v *changeView) (*readmodel.GHBoard, error) {
 	c := v.change
 	if c.PRNumber == 0 {
 		return nil, nil
@@ -496,7 +496,7 @@ func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef strin
 func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.Thread, error) {
 	var out readmodel.Thread
 	var links []review.FixLink
-	err := q.store.View(ctx, func(tx Tx) error {
+	err := q.store.View(ctx, func(tx ReadTx) error {
 		th, c, err := loadThread(tx, threadRef)
 		if err != nil {
 			return err
@@ -548,7 +548,7 @@ func (q *Query) File(ctx context.Context, changeRef, path string, limit int) (Fi
 		return FileContent{}, err
 	}
 	var c review.Change
-	if err := q.store.View(ctx, func(tx Tx) error {
+	if err := q.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		c, err = tx.Change(id)
 		return err

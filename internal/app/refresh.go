@@ -54,116 +54,163 @@ func (d *deps) refreshTo(ctx context.Context, by actor.Actor, id string, to *hea
 		}
 	}
 	for range 3 {
-		var c review.Change
-		var ths []review.Thread
-		if err := d.store.View(ctx, func(tx Tx) error {
-			var err error
-			if c, err = tx.Change(id); err != nil {
-				return err
-			}
-			ths, err = tx.Threads(id)
-			return err
-		}); err != nil {
-			return nil, err
-		}
-		if c.State == review.StateClosed {
-			return nil, nil
-		}
-		theirs := c.IsTheirs()
-		if theirs && (to == nil || c.HeadOID != to.from) {
-			return nil, nil
-		}
-		if !theirs && to != nil {
-			return nil, errors.New("refresh: a head to move to is for another person's pull request only")
-		}
-		var head, base string
-		var commits []review.LogCommit
-		var w review.Warnings
-		var refs []review.TrailerRef
-		complete := true
-		if theirs {
-			head, base = to.head, to.base
-		} else {
-			var err error
-			if head, err = d.git.BranchOID(ctx, c.HeadBranch); err != nil {
-				return nil, err
-			}
-			if base, err = d.git.MergeBase(ctx, remote, c.BaseBranch, head); err != nil {
-				return nil, err
-			}
-			if commits, err = d.git.Log(ctx, base, head); err != nil {
-				return nil, err
-			}
-			refs, complete = review.TrailerRefs(commits, &w)
-		}
-		if theirs && head == c.HeadOID && base == c.BaseOID {
-			return nil, nil
-		}
-		if head == c.HeadOID && base == c.BaseOID {
-			// Nothing to move or link (an earlier reading did), but the trailers that were
-			// not linked are still worth a warning.
-			err := d.store.View(ctx, func(tx Tx) error {
-				_, err := ownRefs(tx, id, refs, &w)
-				return err
-			})
-			return w.List(), err
-		}
-		moved, err := d.remap(ctx, ths, base, head)
+		p, err := refreshPlan(ctx, d.store, d.git, remote, id, to)
 		if err != nil {
 			return nil, err
 		}
-		err = d.store.Update(ctx, func(tx Tx) error {
-			cur, err := tx.Change(id)
-			if err != nil {
-				return err
+		if !p.write {
+			if !p.read {
+				return nil, nil
 			}
-			if cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID {
-				return errRetry
-			}
-			if cur.State == review.StateClosed {
-				return nil
-			}
-			now := d.now()
-			if ok, err := tx.SetChangeHead(id, c.HeadOID, head, base, now); err != nil {
-				return err
-			} else if !ok {
-				return errRetry
-			}
-			ths, err := tx.Threads(id)
-			if err != nil {
-				return err
-			}
-			for _, th := range ths {
-				// A GitHub thread's position and outdated are GitHub's: only the sync
-				// writes them (design.md 2.4 の 4).
-				if th.Anchor == nil || th.Outdated || th.IsGitHub() {
-					continue
-				}
-				p, ok := moved[th.ID]
-				if !ok {
-					return errRetry // made while git was read
-				}
-				if !p.place(&th) {
-					continue
-				}
-				if err := tx.UpdateThread(th); err != nil {
-					return err
-				}
-			}
-			if theirs {
-				return nil
-			}
-			return syncLinks(tx, by, id, commits, refs, complete, &w, now)
-		})
+			return p.w.List(), nil
+		}
+		err = d.writeRefresh(ctx, by, p)
 		if errors.Is(err, errRetry) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		return w.List(), nil
+		return p.w.List(), nil
 	}
 	return nil, ErrHeadMoved
+}
+
+// headPlan is what a refresh of a change would write, computed from the store and git
+// without writing (refreshPlan): the head and merge-base read, the threads' places on
+// them, and the trailers of the commits between them.
+type headPlan struct {
+	id     string
+	from   review.Change // the change as read: the head and merge-base the plan began from
+	theirs bool
+	// read: the change's head was read (it is not closed, nor another person's pull request
+	// not moving). write: the head or merge-base moved, so there is something to write.
+	// When read but not write, w holds what a refresh warns of.
+	read     bool
+	write    bool
+	head     string
+	base     string
+	commits  []review.LogCommit
+	refs     []review.TrailerRef
+	complete bool // all the trailers were read
+	moved    map[string]placement
+	w        review.Warnings
+}
+
+// refreshPlan reads change id, its head (refs/heads/<head>, or to for another person's
+// pull request) and merge-base with remote's base, and computes what refresh would write
+// (openspec/changes/approval-show design.md 3.1). It reads the store and git only: it
+// writes nothing.
+func refreshPlan(ctx context.Context, st ReadStore, git Git, remote, id string, to *headTo) (*headPlan, error) {
+	p := &headPlan{id: id, complete: true}
+	var ths []review.Thread
+	if err := st.View(ctx, func(tx ReadTx) error {
+		var err error
+		if p.from, err = tx.Change(id); err != nil {
+			return err
+		}
+		ths, err = tx.Threads(id)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	c := p.from
+	if c.State == review.StateClosed {
+		return p, nil
+	}
+	p.theirs = c.IsTheirs()
+	if p.theirs && (to == nil || c.HeadOID != to.from) {
+		return p, nil
+	}
+	if !p.theirs && to != nil {
+		return nil, errors.New("refresh: a head to move to is for another person's pull request only")
+	}
+	if p.theirs {
+		p.head, p.base = to.head, to.base
+	} else {
+		var err error
+		if p.head, err = git.BranchOID(ctx, c.HeadBranch); err != nil {
+			return nil, err
+		}
+		if p.base, err = git.MergeBase(ctx, remote, c.BaseBranch, p.head); err != nil {
+			return nil, err
+		}
+		if p.commits, err = git.Log(ctx, p.base, p.head); err != nil {
+			return nil, err
+		}
+		p.refs, p.complete = review.TrailerRefs(p.commits, &p.w)
+	}
+	if p.theirs && p.head == c.HeadOID && p.base == c.BaseOID {
+		return p, nil
+	}
+	p.read = true
+	if p.head == c.HeadOID && p.base == c.BaseOID {
+		// Nothing to move or link (an earlier reading did), but the trailers that were
+		// not linked are still worth a warning.
+		err := st.View(ctx, func(tx ReadTx) error {
+			_, err := ownRefs(tx, id, p.refs, &p.w)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		return p, nil
+	}
+	moved, err := remap(ctx, git, ths, p.base, p.head)
+	if err != nil {
+		return nil, err
+	}
+	p.moved, p.write = moved, true
+	return p, nil
+}
+
+// writeRefresh writes p (p.write): only over the head and merge-base p began from, else
+// errRetry (another writer moved them, or made a line thread, meanwhile).
+func (d *deps) writeRefresh(ctx context.Context, by actor.Actor, p *headPlan) error {
+	id, c := p.id, p.from
+	return d.store.Update(ctx, func(tx Tx) error {
+		cur, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		if cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID {
+			return errRetry
+		}
+		if cur.State == review.StateClosed {
+			return nil
+		}
+		now := d.now()
+		if ok, err := tx.SetChangeHead(id, c.HeadOID, p.head, p.base, now); err != nil {
+			return err
+		} else if !ok {
+			return errRetry
+		}
+		ths, err := tx.Threads(id)
+		if err != nil {
+			return err
+		}
+		for _, th := range ths {
+			// A GitHub thread's position and outdated are GitHub's: only the sync
+			// writes them (design.md 2.4 の 4).
+			if th.Anchor == nil || th.Outdated || th.IsGitHub() {
+				continue
+			}
+			pl, ok := p.moved[th.ID]
+			if !ok {
+				return errRetry // made while git was read
+			}
+			if !pl.place(&th) {
+				continue
+			}
+			if err := tx.UpdateThread(th); err != nil {
+				return err
+			}
+		}
+		if p.theirs {
+			return nil
+		}
+		return syncLinks(tx, by, id, p.commits, p.refs, p.complete, &p.w, now)
+	})
 }
 
 // placement is where a line thread points on the new head, or that it is outdated.
@@ -189,14 +236,14 @@ func (p placement) place(th *review.Thread) bool {
 
 // remap is where each line thread of ths that is not outdated points on head (whose
 // merge-base is base), by its id (ADR 0105 の 3). It runs git; it writes nothing.
-func (d *deps) remap(ctx context.Context, ths []review.Thread, base, head string) (map[string]placement, error) {
+func remap(ctx context.Context, git Git, ths []review.Thread, base, head string) (map[string]placement, error) {
 	diffs := map[[2]string][]anchor.File{}
 	diff := func(from, to string) ([]anchor.File, error) {
 		k := [2]string{from, to}
 		if f, ok := diffs[k]; ok {
 			return f, nil
 		}
-		f, err := d.git.Diff(ctx, from, to)
+		f, err := git.Diff(ctx, from, to)
 		if err != nil {
 			return nil, err
 		}
@@ -208,7 +255,7 @@ func (d *deps) remap(ctx context.Context, ths []review.Thread, base, head string
 		if ok, seen := have[oid]; seen {
 			return ok, nil
 		}
-		ok, err := d.git.HasCommit(ctx, oid)
+		ok, err := git.HasCommit(ctx, oid)
 		if err != nil {
 			return false, err
 		}
@@ -312,7 +359,7 @@ func follow(th review.Thread, base, head string,
 
 // ownRefs are the refs that name a thread of the change; the others (a thread that is not
 // there, or another change's) go to w.
-func ownRefs(tx Tx, changeID string, refs []review.TrailerRef, w *review.Warnings) ([]review.TrailerRef, error) {
+func ownRefs(tx ReadTx, changeID string, refs []review.TrailerRef, w *review.Warnings) ([]review.TrailerRef, error) {
 	ours := map[string]bool{}
 	var out []review.TrailerRef
 	for _, ref := range refs {

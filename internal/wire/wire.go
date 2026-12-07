@@ -318,11 +318,12 @@ func (a keyAdapter) Verify(msg []byte, sig string) (bool, error) {
 }
 
 // storeAdapter makes *store.Store an app.Store: the store's transactions are *store.Tx,
-// which has app.Tx's methods.
+// which has app.Tx's methods (and app.ReadTx's, through store.ReadTx).
 type storeAdapter struct{ s *store.Store }
 
 var (
 	_ app.Tx            = (*store.Tx)(nil)
+	_ app.ReadTx        = (*store.ReadTx)(nil)
 	_ app.Git           = (*gitrepo.Repo)(nil)
 	_ app.PublishGit    = (*gitrepo.Repo)(nil)
 	_ app.Remote        = (*ghsync.Sender)(nil)
@@ -347,7 +348,7 @@ func (a storeAdapter) Update(ctx context.Context, fn func(app.Tx) error) error {
 // DataVersion lets app.Query.Wait look only when someone wrote (app.DataVersioner).
 func (a storeAdapter) DataVersion(ctx context.Context) (int64, error) { return a.s.DataVersion(ctx) }
 
-func (a storeAdapter) View(ctx context.Context, fn func(app.Tx) error) error {
+func (a storeAdapter) View(ctx context.Context, fn func(app.ReadTx) error) error {
 	return a.s.View(ctx, func(t *store.Tx) error { return fn(t) })
 }
 

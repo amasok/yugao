@@ -105,7 +105,7 @@ func (q *Query) diffSubject(ctx context.Context, viewer actor.Actor, in DiffInpu
 			return review.Change{}, review.Thread{}, nil, err
 		}
 		var c review.Change
-		err = q.store.View(ctx, func(tx Tx) error {
+		err = q.store.View(ctx, func(tx ReadTx) error {
 			var err error
 			c, err = tx.Change(id)
 			return err
@@ -122,7 +122,7 @@ func (q *Query) diffSubject(ctx context.Context, viewer actor.Actor, in DiffInpu
 	var c review.Change
 	var thread review.Thread
 	var links []review.FixLink
-	err := q.store.View(ctx, func(tx Tx) error {
+	err := q.store.View(ctx, func(tx ReadTx) error {
 		th, ch, err := loadThread(tx, in.Thread)
 		if err != nil {
 			return err

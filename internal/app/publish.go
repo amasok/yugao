@@ -136,7 +136,7 @@ type Publish struct {
 // start (review.StarterRecorded).
 func (p *Publish) keepMine(ctx context.Context, id string, read review.PRRead) error {
 	set := map[string]bool{}
-	err := p.store.View(ctx, func(tx Tx) error {
+	err := p.store.View(ctx, func(tx ReadTx) error {
 		ths, err := tx.Threads(id)
 		if err != nil {
 			return err
@@ -202,7 +202,7 @@ type opsState struct {
 	byApprov map[string][]outbox.Op
 }
 
-func readOps(tx Tx, changeID string) (opsState, error) {
+func readOps(tx ReadTx, changeID string) (opsState, error) {
 	all, err := tx.OpsOfChange(changeID)
 	if err != nil {
 		return opsState{}, err
@@ -348,7 +348,7 @@ func canApprove(c review.Change, s opsState, again bool) error {
 // current is what is there now of what an approval approves (design.md 7.1), read from
 // git and the change: the push URL (it must still point at the repository recorded), the
 // remote-tracking base, the head branch. Draft and the viewer are the caller's.
-func (p *Publish) current(ctx context.Context, c review.Change, m review.RepoMeta) (outbox.Fingerprint, []outbox.PushRun, error) {
+func (p approvalLocal) current(ctx context.Context, c review.Change, m review.RepoMeta) (outbox.Fingerprint, []outbox.PushRun, error) {
 	f := outbox.Fingerprint{Owner: m.Owner, Name: m.Name, BaseBranch: c.BaseBranch, HeadBranch: c.HeadBranch,
 		Title: c.Title, Body: c.Body}
 	if m.Owner == "" || m.Name == "" || m.Remote == "" {
@@ -383,11 +383,11 @@ func (p *Publish) current(ctx context.Context, c review.Change, m review.RepoMet
 }
 
 // load reads a change, the repository and the change's operations.
-func (p *Publish) load(ctx context.Context, id string) (review.Change, review.RepoMeta, opsState, error) {
+func (p approvalLocal) load(ctx context.Context, id string) (review.Change, review.RepoMeta, opsState, error) {
 	var c review.Change
 	var m review.RepoMeta
 	var s opsState
-	err := p.store.View(ctx, func(tx Tx) error {
+	err := p.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err
@@ -414,7 +414,7 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	if err != nil {
 		return out, err
 	}
-	c, m, s, err := p.load(ctx, id)
+	c, m, s, err := p.local().load(ctx, id)
 	if err != nil {
 		return out, err
 	}
@@ -425,122 +425,42 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	if _, err := p.refresh(ctx, by, id); err != nil {
 		return out, err
 	}
-	if c, m, s, err = p.load(ctx, id); err != nil {
+	if c, m, s, err = p.local().load(ctx, id); err != nil {
 		return out, err
 	}
-	if err := canApprove(c, s, again); err != nil {
-		return out, err
-	}
-	cur, runs, err := p.current(ctx, c, m)
+	l, err := p.local().localPublish(ctx, by, c, m, s, again)
 	if err != nil {
 		return out, err
 	}
+	return p.completePublish(ctx, l)
+}
+
+// completePublish is the GitHub stage of the screen to publish (Prepare): the viewer, the
+// repository's id, GitHub's head branch, what changed since the approval approved again,
+// and the reviewers looked up (kept in memory for the approval).
+func (p *Publish) completePublish(ctx context.Context, l publishLocal) (readmodel.PublishPreview, error) {
+	out, c, m, cur := l.out, l.c, l.m, l.cur
 	viewer, err := p.remote.Viewer(ctx)
 	if err != nil {
-		return out, err
+		return readmodel.PublishPreview{}, err
 	}
 	repoID, err := p.remote.RepositoryID(ctx, m.Owner, m.Name)
 	if err != nil {
-		return out, err
+		return readmodel.PublishPreview{}, err
 	}
 	remoteOID, remoteHas, err := p.remote.RemoteBranch(ctx, cur.PushURL, c.HeadBranch)
 	if err != nil {
-		return out, err
+		return readmodel.PublishPreview{}, err
 	}
-	out = readmodel.PublishPreview{
-		ChangeID: c.ID, Repo: termsafe.String(m.Repo()), RepoID: repoID, Viewer: termsafe.String(viewer.Login), ViewerID: viewer.ID,
-		Remote: m.Remote, PushURL: termsafe.String(cur.PushURL), RemoteHas: remoteHas, RemoteOID: remoteOID,
-		Base: c.BaseBranch, BaseOID: cur.BaseOID, BaseRef: m.Remote + "/" + c.BaseBranch,
-		Head: c.HeadBranch, HeadOID: cur.HeadOID, Title: termsafe.String(c.Title), Body: termsafe.String(c.Body),
-		Commits: []readmodel.PublishCommit{}, Warnings: []string{}, Reapprove: again, PushRunsOf: cur.PushRuns,
-	}
-	link, note, where := p.taskLink(ctx, c)
-	out.TaskLink, out.TaskNote, out.TaskFrom = link, note, where
-	if link != "" {
-		out.BodyWithTask = termsafe.String(outbox.WithTaskLink(c.Body, link))
-	}
-	cur.TaskLink = link
-	out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home, m.Remote, cur.PushURL)
-	if out.MorePushRuns > 0 {
-		out.Warnings = append(out.Warnings, ErrTooManyPushRuns.Error())
-	}
-	if again && len(s.stuck) > 0 {
-		earlier := outbox.Approved(s.byApprov[s.stuck[0].ApprovalID])
-		out.Draft = earlier.Draft
-		cur.Draft, cur.ViewerID = earlier.Draft, viewer.ID
-		// The link left out of the earlier approval stays out (design.md 5 章).
-		if earlier.TaskLink == "" && link != "" {
-			out.TaskOff, cur.TaskLink = true, ""
-		}
-		for _, ch := range outbox.Changes(earlier, cur) {
+	out.RepoID, out.Viewer, out.ViewerID = repoID, termsafe.String(viewer.Login), viewer.ID
+	out.RemoteHas, out.RemoteOID = remoteHas, remoteOID
+	if l.reapprove {
+		cur.ViewerID = viewer.ID
+		for _, ch := range outbox.Changes(l.earlier, cur) {
 			out.Changed = append(out.Changed, termsafe.String(ch))
 		}
 	}
-	if ahead, behind, ok, err := p.git.Ahead(ctx, c.BaseBranch, cur.BaseOID); err == nil && ok {
-		if ahead > 0 {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("手元の %s は %s より %d コミット先", c.BaseBranch, out.BaseRef, ahead))
-		}
-		if behind > 0 {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("手元の %s は %s より %d コミット後ろ", c.BaseBranch, out.BaseRef, behind))
-		}
-	}
-	// The commits the push sends, and those after the head last asked to review.
-	cs, err := p.git.Commits(ctx, c.BaseOID, cur.HeadOID)
-	if err != nil {
-		return out, err
-	}
-	since := c.StartOID
-	if err := p.store.View(ctx, func(tx Tx) error {
-		r, ok, err := tx.LastRequestedRound(c.ID)
-		if ok {
-			since = r.RequestedOID
-		}
-		return err
-	}); err != nil {
-		return out, err
-	}
-	out.UnreviewedOf = since
-	unreviewed := map[string]bool{}
-	if since != cur.HeadOID {
-		later, err := p.git.Commits(ctx, since, cur.HeadOID)
-		if err != nil {
-			return out, err
-		}
-		for _, x := range later {
-			unreviewed[x.OID] = true
-		}
-	}
-	for _, x := range cs {
-		u := unreviewed[x.OID]
-		if u {
-			out.Unreviewed++
-		}
-		out.Commits = append(out.Commits, readmodel.PublishCommit{OID: x.OID, Subject: termsafe.String(x.Subject), Unreviewed: u})
-	}
-	if err := p.store.View(ctx, func(tx Tx) error {
-		v, err := loadView(tx, c)
-		if err != nil {
-			return err
-		}
-		n := v.counts(by)
-		out.Unresolved = n.Open + n.Addressed
-		return nil
-	}); err != nil {
-		return out, err
-	}
-	// Who to ask once the pull request is made (design.md 2.2・3 章): approving again, the
-	// earlier approval's request is picked again (9.1).
-	var earlier []string
-	reapprove := again && len(s.stuck) > 0
-	if reapprove {
-		earlier = earlierNames(s.byApprov[s.stuck[0].ApprovalID])
-	}
-	cands, ws, err := p.candidates(ctx, c, m, reapprove, earlier)
-	if err != nil {
-		return out, err
-	}
-	out.Warnings = append(out.Warnings, ws...)
-	cands = notViewer(cands, viewer.Login)
+	cands := notViewer(l.cands, viewer.Login)
 	var keys []string
 	out.Reviewers, keys = publishRows(cands, p.lookup(ctx, m.Owner, cands))
 	p.keepCandidates(c.ID, viewer.Login, keys)
@@ -634,7 +554,7 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 		}
 		// git is read inside the transaction: nothing else writes the store meanwhile, and
 		// these reads are local and quick.
-		cur, runs, err := p.current(ctx, c, m)
+		cur, runs, err := p.local().current(ctx, c, m)
 		if err != nil {
 			return err
 		}
@@ -645,7 +565,7 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 		// The link is the user's choice of what the screen showed: left in, it must be the
 		// one the .asana.json gives now (design.md 5 章).
 		if in.TaskLink != "" {
-			if link, _, _ := p.taskLink(ctx, c); !outbox.ValidTaskLink(in.TaskLink) || link != in.TaskLink {
+			if link, _, _ := p.local().taskLink(ctx, c); !outbox.ValidTaskLink(in.TaskLink) || link != in.TaskLink {
 				return ErrChanged
 			}
 		}
@@ -844,7 +764,7 @@ func (p *Publish) Send(ctx context.Context) (readmodel.SendResult, error) {
 	skip := map[string]bool{} // approvals that stopped in this send
 	for range maxSendSteps {
 		var next *outbox.Op
-		if err := p.store.View(ctx, func(tx Tx) error {
+		if err := p.store.View(ctx, func(tx ReadTx) error {
 			pending, err := tx.OpsInState(outbox.Pending)
 			if err != nil {
 				return err
@@ -890,7 +810,7 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	var c review.Change
 	var m review.RepoMeta
 	var s opsState
-	if err := p.store.View(ctx, func(tx Tx) error {
+	if err := p.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(o.ChangeID); err != nil {
 			return err
@@ -984,7 +904,7 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 		// Every pull request was read and none is the create's: it was not made.
 	}
 
-	cur, _, err := p.current(ctx, c, m)
+	cur, _, err := p.local().current(ctx, c, m)
 	approved := outbox.Approved(approval)
 	// The link is the approved one: .asana.json is not read again (design.md 5 章).
 	cur.Draft, cur.ViewerID, cur.TaskLink = approved.Draft, approved.ViewerID, approved.TaskLink
@@ -1218,7 +1138,7 @@ func (p *Publish) UnreviewedDiff(ctx context.Context, changeRef, from string) (r
 	}
 	var c review.Change
 	var since string
-	if err := p.store.View(ctx, func(tx Tx) error {
+	if err := p.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err
@@ -1243,7 +1163,7 @@ func (p *Publish) UnreviewedDiff(ctx context.Context, changeRef, from string) (r
 }
 
 // OpsOf are the operations of a change's latest approval (the overview's progress).
-func (q *Query) opsOf(tx Tx, changeID string) ([]readmodel.PublishOp, error) {
+func (q *Query) opsOf(tx ReadTx, changeID string) ([]readmodel.PublishOp, error) {
 	s, err := readOps(tx, changeID)
 	if err != nil {
 		return nil, err

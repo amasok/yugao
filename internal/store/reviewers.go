@@ -34,7 +34,7 @@ func readProposed(s string) (names []string, unread bool) {
 // ProposedReviewers are change id's proposals as stored (not checked yet: the use case
 // checks them with review.FilterReviewers). unread: the stored value was not read (larger
 // than review.MaxProposedBytes, or not a list of strings); none is used then.
-func (t *Tx) ProposedReviewers(id string) (names []string, unread bool, err error) {
+func (t *ReadTx) ProposedReviewers(id string) (names []string, unread bool, err error) {
 	var s string
 	if err := t.tx.QueryRowContext(t.ctx, `SELECT proposed_reviewers FROM changes WHERE id = ?`, id).Scan(&s); err != nil {
 		return nil, false, notFound(err)

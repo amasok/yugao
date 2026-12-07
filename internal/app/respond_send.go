@@ -310,7 +310,7 @@ func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox
 	if o.Kind == outbox.KindPush || o.Kind == outbox.KindRequest || o.Kind == outbox.KindPendingReview {
 		return cur, "", nil
 	}
-	err = p.store.View(ctx, func(tx Tx) error {
+	err = p.store.View(ctx, func(tx ReadTx) error {
 		th, err := tx.Thread(o.Target)
 		if err != nil || th.ChangeID != c.ID || !th.IsGitHub() || th.GH.Gone {
 			cur.ThreadNodeID, cur.Body = "\x00gone", ""
@@ -330,14 +330,14 @@ func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox
 			cur.Body = ""
 			return nil
 		}
-		cur.Body, err = p.replyBody(ctx, tx, link, th, r, ap.HeadOID)
+		cur.Body, err = p.local().replyBody(ctx, tx, link, th, r, ap.HeadOID)
 		return err
 	})
 	return cur, "", err
 }
 
 // approvalDone reports whether every operation of approval id is done.
-func approvalDone(tx Tx, id string) (bool, error) {
+func approvalDone(tx ReadTx, id string) (bool, error) {
 	ops, err := tx.OpsOfApproval(id)
 	if err != nil {
 		return false, err
@@ -388,7 +388,7 @@ func (p *Publish) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own boo
 				body := draftBody(r)
 				if o.ApprovalKind != outbox.ApprovalReview {
 					link := review.PRLink{Owner: ap.Owner, Name: ap.Name, Number: ap.Number}
-					if body, err = p.replyBody(ctx, tx, link, th, r, ap.HeadOID); err != nil {
+					if body, err = p.local().replyBody(ctx, tx, link, th, r, ap.HeadOID); err != nil {
 						return err
 					}
 				}

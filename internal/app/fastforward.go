@@ -182,7 +182,7 @@ func (f *FastForward) PrepareFastForward(ctx context.Context, by actor.Actor, ch
 func (f *FastForward) loadFF(ctx context.Context, id string) (review.Change, review.RepoMeta, error) {
 	var c review.Change
 	var m review.RepoMeta
-	err := f.store.View(ctx, func(tx Tx) error {
+	err := f.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err

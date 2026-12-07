@@ -3,10 +3,10 @@
 設計のレビューと、利用者の確認 (`APPROVED`) のあとに実装する。段階ごとに `go build ./... && go vet ./... && go test -race ./...` が通る単位にする。リポジトリは一時ディレクトリの `gitfixture`、`XDG_CONFIG_HOME` も一時ディレクトリにし、利用者の store と設定には触らない。マイグレーションは足さない。
 
 ## 1. 確認の画面を 2 つの段に分ける (振る舞いを変えない)
-- [ ] 1.1 `internal/app`: 読む関数だけの `ReadTx` と `ReadStore` のポートを作り、`loadView`・`readOps`・`proposals`・`fixesOf` などの引数を `ReadTx` に替える (design.md 2 章)
-- [ ] 1.2 `internal/app`: `refresh` を計算 (`refreshPlan`) と書き込みに分ける
-- [ ] 1.3 `internal/app`: `Prepare`・`PrepareRespond`・`PrepareMerge`・`PrepareReview` を、手元の段 (`approvalLocal` の関数。`ReadStore`・読むだけの git・設定だけを持つ) と GitHub の段に分ける (design.md 3.1)。今のテストを変えずに通す
-- [ ] 1.4 `internal/store`: `OpenReadOnly` に `ReadStore` を満たす口を足す (書く口は持たない)
+- [x] 1.1 `internal/app`: 読む関数だけの `ReadTx` と `ReadStore` のポートを作り、`loadView`・`readOps`・`proposals`・`fixesOf` などの引数を `ReadTx` に替える (design.md 2 章)
+- [x] 1.2 `internal/app`: `refresh` を計算 (`refreshPlan`) と書き込みに分ける
+- [x] 1.3 `internal/app`: `Prepare`・`PrepareRespond`・`PrepareMerge`・`PrepareReview` を、手元の段 (`approvalLocal` の関数。`ReadStore`・読むだけの git・設定だけを持つ) と GitHub の段に分ける (design.md 3.1)。今のテストを変えずに通す
+- [x] 1.4 `internal/store`: `OpenReadOnly` に `ReadStore` を満たす口を足す (書く口は持たない)
 
 ## 2. 読むだけの口
 - [ ] 2.1 `internal/readmodel`: `Approval` と `ApprovalOf` (design-output.md 1 章)、長さと数の上限・push のときに動くものの値を伏せる (design.md 4.3)、承認全体の指紋 (5 章)

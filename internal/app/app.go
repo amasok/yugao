@@ -52,95 +52,117 @@ type Git interface {
 	Subjects(ctx context.Context, oids []string) (map[string]string, error)
 }
 
+// ReadStore runs read transactions on the local store (store.Store, and store.ReadOnly
+// opened only to read): what it hands fn has no function that writes
+// (openspec/changes/approval-show design.md 2 章).
+type ReadStore interface {
+	View(ctx context.Context, fn func(ReadTx) error) error
+}
+
 // Store runs transactions on the local store. Update holds the write lock for all of fn,
 // so what fn reads stays true until it returns.
 type Store interface {
+	ReadStore
 	Update(ctx context.Context, fn func(Tx) error) error
-	View(ctx context.Context, fn func(Tx) error) error
 }
 
-// Tx is one transaction (store.Tx). Missing rows are review.ErrNotFound.
-type Tx interface {
+// ReadTx is the reading functions of a transaction (store.ReadTx). Missing rows are
+// review.ErrNotFound.
+type ReadTx interface {
 	RepoMeta() (review.RepoMeta, bool, error)
-	InitRepoMeta(m review.RepoMeta) error
 
-	InsertChange(c review.Change) error
 	Change(id string) (review.Change, error)
 	LiveChangeByHead(branch string) (review.Change, bool, error) // one's own only
 	// Other people's pull requests (openspec/changes/archive/2026-12-06-review-others design-theirs.md 1 章).
 	LiveTheirs(number int) (review.Change, bool, error)
 	OpenTheirsCount() (int, error)
-	InsertTheirs(c review.Change) error // with its link's signature
 	Changes() ([]review.Change, error)
 	FindIDs(prefix, suffix string) ([]string, error)
+
+	Thread(id string) (review.Thread, error)
+	Threads(changeID string) ([]review.Thread, error)
+
+	Comment(id string) (review.Comment, error)
+	Comments(threadID string) ([]review.Comment, error)
+	CommentsOfChange(changeID string) ([]review.Comment, error)
+
+	OpenRound(changeID string) (review.Round, bool, error)
+	LastClosedRound(changeID string) (review.Round, bool, error)
+	LastRequestedRound(changeID string) (review.Round, bool, error)
+
+	Op(id string) (outbox.Op, error)
+	OpsOfChange(changeID string) ([]outbox.Op, error)
+	OpsOfApproval(approvalID string) ([]outbox.Op, error)
+	OpsInState(states ...outbox.State) ([]outbox.Op, error)
+	FixLinks(threadID string) ([]review.FixLink, error)
+	FixLinksOfChange(changeID string) ([]review.FixLink, error)
+
+	// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1).
+	LiveChangesOfPR(number int) ([]review.Change, error)
+	PRSnapshot(changeID string) (review.PRSnapshot, bool, error)
+	Backoff() (until time.Time, sec int, ok bool, err error)
+
+	// The round trip after the pull request (design.md 3.2, 4 章).
+	LiveReply(threadID string) (review.GHReply, bool, error)
+	RepliesOfChange(changeID string) ([]review.GHReply, error)
+	PostedReplyNodes(changeID string) (map[string]bool, error)
+	Reply(id string) (review.GHReply, bool, error)
+
+	// The agent's proposals of reviewers (openspec/changes/archive/2026-12-05-request-reviewers design.md 6
+	// 章): as stored, checked by the caller (review.FilterReviewers) before use.
+	ProposedReviewers(id string) (names []string, unread bool, err error)
+}
+
+// Tx is one write transaction (store.Tx): the reading functions and the writing ones.
+type Tx interface {
+	ReadTx
+
+	InitRepoMeta(m review.RepoMeta) error
+
+	InsertChange(c review.Change) error
+	InsertTheirs(c review.Change) error                                 // with its link's signature
 	UpdateChange(c review.Change) error                                 // not the title and description
 	SetDescription(id string, title, body *string, now time.Time) error // each only when given
 	SetChangeHead(id, fromHead, head, base string, now time.Time) (bool, error)
 
 	InsertThread(th review.Thread) error
-	Thread(id string) (review.Thread, error)
-	Threads(changeID string) ([]review.Thread, error)
 	UpdateThread(th review.Thread) error
 	DeleteThread(id string) error
 
 	InsertComment(c review.Comment) error
-	Comment(id string) (review.Comment, error)
-	Comments(threadID string) ([]review.Comment, error)
-	CommentsOfChange(changeID string) ([]review.Comment, error)
 	UpdateComment(c review.Comment) error
 	DeleteComment(id string) error
 
 	InsertRound(r review.Round) error
-	OpenRound(changeID string) (review.Round, bool, error)
-	LastClosedRound(changeID string) (review.Round, bool, error)
-	LastRequestedRound(changeID string) (review.Round, bool, error)
 	UpdateRound(r review.Round) error
 
 	InsertOp(o outbox.Op) error
 	UpdateOp(o outbox.Op) error // the state, verify, tries, first sent and result
-	Op(id string) (outbox.Op, error)
-	OpsOfChange(changeID string) ([]outbox.Op, error)
-	OpsOfApproval(approvalID string) ([]outbox.Op, error)
-	OpsInState(states ...outbox.State) ([]outbox.Op, error)
 	SetPublished(changeID string, number int, nodeID, url string, now time.Time) error
-	FixLinks(threadID string) ([]review.FixLink, error)
-	FixLinksOfChange(changeID string) ([]review.FixLink, error)
 	InsertFixLink(l review.FixLink) error // a link of the same thread and commit stays as it is
 	DeleteFixLink(threadID, oid string) error
 	SetFixLinkLost(threadID, oid string, lost bool) error
 
-	// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1). Only the
-	// sync writes the rows of origin github.
+	// Only the sync writes the rows of origin github.
 	InsertGHThread(th review.Thread) error
 	UpdateGHThread(th review.Thread) error
 	InsertGHComment(c review.Comment) error
 	UpdateGHComment(c review.Comment) error
 	SetPRLink(changeID string, number int, nodeID, url, sig string, now time.Time) error
 	SetPRLinkSig(changeID, sig string) error
-	LiveChangesOfPR(number int) ([]review.Change, error)
-	PRSnapshot(changeID string) (review.PRSnapshot, bool, error)
 	PutPRSnapshot(s review.PRSnapshot) error
-	Backoff() (until time.Time, sec int, ok bool, err error)
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
 
-	// The round trip after the pull request (design.md 3.2, 4 章).
 	SetThreadChoices(th review.Thread) error // resolve_on_send and hold of a GitHub thread
-	LiveReply(threadID string) (review.GHReply, bool, error)
-	RepliesOfChange(changeID string) ([]review.GHReply, error)
 	InsertReply(r review.GHReply) error
 	UpdateReply(r review.GHReply) error
 	DeleteReply(id string) error
-	PostedReplyNodes(changeID string) (map[string]bool, error)
 	ShowGitHubComments(threadID string, ids []string) error
-	Reply(id string) (review.GHReply, bool, error)
 	PostReply(id, threadID, body, nodeID, url string, onPending bool, now time.Time) (bool, error)
 	SetReplyPending(id string, s review.PendingState, now time.Time) error
 	AddPostedComment(c review.Comment) error
 
-	// The agent's proposals of reviewers (openspec/changes/archive/2026-12-05-request-reviewers design.md 6
-	// 章): as stored, checked by the caller (review.FilterReviewers) before use.
-	ProposedReviewers(id string) (names []string, unread bool, err error)
 	SetProposedReviewers(id string, names []string, now time.Time) error
 }
 
@@ -272,7 +294,7 @@ func (d *deps) newID(prefix string) (string, error) {
 
 // resolveID finds the id that ref names: a whole id with prefix, or its last 6
 // characters when only one id ends in them.
-func resolveID(tx Tx, prefix, ref string, notFound error) (string, error) {
+func resolveID(tx ReadTx, prefix, ref string, notFound error) (string, error) {
 	switch {
 	case review.ValidID(prefix, ref):
 		return ref, nil
@@ -295,6 +317,11 @@ func resolveID(tx Tx, prefix, ref string, notFound error) (string, error) {
 // changeRef finds the change ref names, or the live change of the current branch when
 // ref is "". It reads git outside any transaction.
 func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
+	return changeIDOf(ctx, d.store, d.git, ref)
+}
+
+// changeIDOf is changeID on st and git (reading only).
+func changeIDOf(ctx context.Context, st ReadStore, git Git, ref string) (string, error) {
 	if n, ok := strings.CutPrefix(ref, "pr:"); ok {
 		// Another person's pull request by its number: its open change
 		// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3).
@@ -303,7 +330,7 @@ func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
 			return "", inputErr("change", review.ErrBadPRNumber)
 		}
 		var id string
-		err = d.store.View(ctx, func(tx Tx) error {
+		err = st.View(ctx, func(tx ReadTx) error {
 			c, ok, err := tx.LiveTheirs(num)
 			if err != nil {
 				return err
@@ -318,7 +345,7 @@ func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
 	}
 	if ref != "" {
 		var id string
-		err := d.store.View(ctx, func(tx Tx) error {
+		err := st.View(ctx, func(tx ReadTx) error {
 			var err error
 			id, err = resolveID(tx, review.PrefixChange, ref, ErrChangeNotFound)
 			if errors.Is(err, ErrChangeNotFound) && !review.ValidID(review.PrefixChange, ref) {
@@ -347,12 +374,12 @@ func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
 		}
 		return id, err
 	}
-	branch, err := d.git.CurrentBranch(ctx)
+	branch, err := git.CurrentBranch(ctx)
 	if err != nil {
 		return "", inputErr("change", err)
 	}
 	var id string
-	err = d.store.View(ctx, func(tx Tx) error {
+	err = st.View(ctx, func(tx ReadTx) error {
 		c, ok, err := tx.LiveChangeByHead(branch)
 		if err != nil {
 			return err
@@ -367,7 +394,7 @@ func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
 }
 
 // threadID finds the thread ref names.
-func threadID(tx Tx, ref string) (string, error) {
+func threadID(tx ReadTx, ref string) (string, error) {
 	id, err := resolveID(tx, review.PrefixThread, ref, ErrThreadNotFound)
 	if err != nil {
 		return "", inputErr("thread", err)
@@ -376,7 +403,7 @@ func threadID(tx Tx, ref string) (string, error) {
 }
 
 // loadThread is the thread ref names, with its change.
-func loadThread(tx Tx, ref string) (review.Thread, review.Change, error) {
+func loadThread(tx ReadTx, ref string) (review.Thread, review.Change, error) {
 	id, err := threadID(tx, ref)
 	if err != nil {
 		return review.Thread{}, review.Change{}, err

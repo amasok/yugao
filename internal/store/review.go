@@ -14,11 +14,20 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
-// Tx is a transaction on the review's tables. Every query has its values as parameters.
-type Tx struct {
+// ReadTx is the reading functions of a transaction on the review's tables: it has no
+// function that writes (openspec/changes/approval-show design.md 2 章). Every query has its
+// values as parameters.
+type ReadTx struct {
 	ctx context.Context
 	tx  *sql.Tx
 }
+
+// Tx is a transaction on the review's tables: ReadTx's functions and the ones that write.
+type Tx struct {
+	ReadTx
+}
+
+func newTx(ctx context.Context, tx *sql.Tx) *Tx { return &Tx{ReadTx{ctx: ctx, tx: tx}} }
 
 // Update runs fn in a write transaction (holding the write lock from its start, see Open):
 // what fn reads stays true until it commits. Keep fn short: no git and no network in it.
@@ -31,7 +40,7 @@ func (s *Store) Update(ctx context.Context, fn func(*Tx) error) error {
 				return err
 			}
 		}
-		return fn(&Tx{ctx: ctx, tx: tx})
+		return fn(newTx(ctx, tx))
 	})
 }
 
@@ -42,7 +51,7 @@ func (s *Store) View(ctx context.Context, fn func(*Tx) error) error {
 		return err
 	}
 	defer tx.Rollback()
-	return fn(&Tx{ctx: ctx, tx: tx})
+	return fn(newTx(ctx, tx))
 }
 
 // DataVersion is SQLite's data_version on one connection kept for it: it changes when
@@ -113,7 +122,7 @@ func notFound(err error) error {
 }
 
 // RepoMeta is the repository's row, and whether there is one.
-func (t *Tx) RepoMeta() (review.RepoMeta, bool, error) {
+func (t *ReadTx) RepoMeta() (review.RepoMeta, bool, error) {
 	var m review.RepoMeta
 	var owner, name, remote sql.NullString
 	var at string
@@ -172,14 +181,14 @@ func (t *Tx) InsertChange(c review.Change) error {
 }
 
 // Change is the change id (review.ErrNotFound when there is none).
-func (t *Tx) Change(id string) (review.Change, error) {
+func (t *ReadTx) Change(id string) (review.Change, error) {
 	c, err := scanChange(t.tx.QueryRowContext(t.ctx, `SELECT `+changeSelect+` FROM changes WHERE id = ?`, id))
 	return c, notFound(err)
 }
 
 // LiveChangeByHead is one's own open or published change of the head branch, if any
 // (another person's pull request may have a branch of the same name).
-func (t *Tx) LiveChangeByHead(branch string) (review.Change, bool, error) {
+func (t *ReadTx) LiveChangeByHead(branch string) (review.Change, bool, error) {
 	c, err := scanChange(t.tx.QueryRowContext(t.ctx,
 		`SELECT `+changeSelect+` FROM changes WHERE head_branch = ? AND role = 'mine' AND state IN ('open','published')`, branch))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -190,7 +199,7 @@ func (t *Tx) LiveChangeByHead(branch string) (review.Change, bool, error) {
 
 // LiveTheirs is the open change of another person's pull request number, if any
 // (openspec/changes/archive/2026-12-06-review-others design-theirs.md 1.1: one per pull request).
-func (t *Tx) LiveTheirs(number int) (review.Change, bool, error) {
+func (t *ReadTx) LiveTheirs(number int) (review.Change, bool, error) {
 	c, err := scanChange(t.tx.QueryRowContext(t.ctx,
 		`SELECT `+changeSelect+` FROM changes WHERE pr_number = ? AND role = 'theirs' AND state = 'open'`, number))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -200,7 +209,7 @@ func (t *Tx) LiveTheirs(number int) (review.Change, bool, error) {
 }
 
 // OpenTheirsCount is how many changes of other people's pull requests are open.
-func (t *Tx) OpenTheirsCount() (int, error) {
+func (t *ReadTx) OpenTheirsCount() (int, error) {
 	var n int
 	err := t.tx.QueryRowContext(t.ctx, `SELECT count(*) FROM changes WHERE role = 'theirs' AND state = 'open'`).Scan(&n)
 	return n, err
@@ -219,7 +228,7 @@ func (t *Tx) InsertTheirs(c review.Change) error {
 }
 
 // Changes are all the changes, the newest first.
-func (t *Tx) Changes() ([]review.Change, error) {
+func (t *ReadTx) Changes() ([]review.Change, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+changeSelect+` FROM changes ORDER BY created_at DESC, id DESC`)
 	if err != nil {
 		return nil, err
@@ -238,7 +247,7 @@ func (t *Tx) Changes() ([]review.Change, error) {
 
 // FindIDs are the ids with prefix (review.PrefixChange or review.PrefixThread) that end in
 // suffix (which must have passed review.ValidSuffix).
-func (t *Tx) FindIDs(prefix, suffix string) ([]string, error) {
+func (t *ReadTx) FindIDs(prefix, suffix string) ([]string, error) {
 	var table string
 	switch prefix {
 	case review.PrefixChange:
@@ -381,13 +390,13 @@ func (t *Tx) InsertThread(th review.Thread) error {
 }
 
 // Thread is the thread id (review.ErrNotFound when there is none).
-func (t *Tx) Thread(id string) (review.Thread, error) {
+func (t *ReadTx) Thread(id string) (review.Thread, error) {
 	th, err := scanThread(t.tx.QueryRowContext(t.ctx, `SELECT `+threadSelect+` FROM threads WHERE id = ?`, id))
 	return th, notFound(err)
 }
 
 // Threads are the change's threads, in the order they were made.
-func (t *Tx) Threads(changeID string) ([]review.Thread, error) {
+func (t *ReadTx) Threads(changeID string) ([]review.Thread, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+threadSelect+` FROM threads WHERE change_id = ? ORDER BY rowid`, changeID)
 	if err != nil {
 		return nil, err
@@ -476,24 +485,24 @@ func (t *Tx) InsertComment(c review.Comment) error {
 }
 
 // Comment is the comment id (review.ErrNotFound when there is none).
-func (t *Tx) Comment(id string) (review.Comment, error) {
+func (t *ReadTx) Comment(id string) (review.Comment, error) {
 	c, err := scanComment(t.tx.QueryRowContext(t.ctx, `SELECT `+commentCols+` FROM comments c WHERE c.id = ?`, id))
 	return c, notFound(err)
 }
 
 // Comments are the thread's comments, in the order they were written.
-func (t *Tx) Comments(threadID string) ([]review.Comment, error) {
+func (t *ReadTx) Comments(threadID string) ([]review.Comment, error) {
 	return t.comments(`SELECT `+commentCols+` FROM comments c WHERE c.thread_id = ? ORDER BY c.rowid`, threadID)
 }
 
 // CommentsOfChange are the comments of every thread of the change, in the order they were
 // written.
-func (t *Tx) CommentsOfChange(changeID string) ([]review.Comment, error) {
+func (t *ReadTx) CommentsOfChange(changeID string) ([]review.Comment, error) {
 	return t.comments(`SELECT `+commentCols+` FROM comments c JOIN threads th ON th.id = c.thread_id
   WHERE th.change_id = ? ORDER BY c.rowid`, changeID)
 }
 
-func (t *Tx) comments(q string, arg string) ([]review.Comment, error) {
+func (t *ReadTx) comments(q string, arg string) ([]review.Comment, error) {
 	rows, err := t.tx.QueryContext(t.ctx, q, arg)
 	if err != nil {
 		return nil, err
@@ -550,22 +559,22 @@ func (t *Tx) InsertRound(r review.Round) error {
 }
 
 // OpenRound is the change's round that has not ended, if any.
-func (t *Tx) OpenRound(changeID string) (review.Round, bool, error) {
+func (t *ReadTx) OpenRound(changeID string) (review.Round, bool, error) {
 	return t.oneRound(`SELECT `+roundCols+` FROM rounds WHERE change_id = ? AND closed_by IS NULL ORDER BY number DESC LIMIT 1`, changeID)
 }
 
 // LastClosedRound is the change's latest round that has ended, if any.
-func (t *Tx) LastClosedRound(changeID string) (review.Round, bool, error) {
+func (t *ReadTx) LastClosedRound(changeID string) (review.Round, bool, error) {
 	return t.oneRound(`SELECT `+roundCols+` FROM rounds WHERE change_id = ? AND closed_by IS NOT NULL ORDER BY number DESC LIMIT 1`, changeID)
 }
 
 // LastRequestedRound is the change's latest round the agent closed by asking for a review
 // (the head the user was last asked to review), if any.
-func (t *Tx) LastRequestedRound(changeID string) (review.Round, bool, error) {
+func (t *ReadTx) LastRequestedRound(changeID string) (review.Round, bool, error) {
 	return t.oneRound(`SELECT `+roundCols+` FROM rounds WHERE change_id = ? AND requested_oid IS NOT NULL ORDER BY number DESC LIMIT 1`, changeID)
 }
 
-func (t *Tx) oneRound(q, changeID string) (review.Round, bool, error) {
+func (t *ReadTx) oneRound(q, changeID string) (review.Round, bool, error) {
 	r, err := scanRound(t.tx.QueryRowContext(t.ctx, q, changeID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, false, nil
