@@ -169,6 +169,11 @@ func (a *AgentSyncs) write(times []time.Time) error {
 // lockFile takes the lock path (a file made with O_EXCL), waiting up to lockWait; a lock
 // older than staleLock (its holder died) is taken over.
 func lockFile(path string) (func(), error) {
+	return lockFileAs(path, "取り込みの回数のファイルを、ほかのプロセスが使っています")
+}
+
+// lockFileAs is lockFile, saying busy when the lock is not had in time.
+func lockFileAs(path, busy string) (func(), error) {
 	deadline := time.Now().Add(lockWait)
 	for {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|noFollow, 0o600)
@@ -184,7 +189,7 @@ func lockFile(path string) (func(), error) {
 			continue
 		}
 		if time.Now().After(deadline) {
-			return nil, errors.New("取り込みの回数のファイルを、ほかのプロセスが使っています")
+			return nil, errors.New(busy)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
