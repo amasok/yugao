@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
 // sendLockFree fails the test when the send lock cannot be taken (someone forgot to let
@@ -74,11 +75,20 @@ func TestAttackTheirsStartWhileLockedWritesNothing(t *testing.T) {
 	w.start(t)
 }
 
-// A close that met a held lock left the refs; the sync of the closed change removes them
-// once the lock is free (nothing else would).
+// A close that met a held lock left the refs; once the lock is free, the next start or
+// sync of another person's pull request removes them (the closed change is not synced).
 func TestAttackTheirsCloseLockedThenSyncDropsRefs(t *testing.T) {
 	w := newTheirs(t)
 	c := w.start(t)
+	// Pull request #3, by octocat too, at the same head.
+	gitRun(t, w.other, "push", "-q", "-f", w.bare, "HEAD:refs/pull/3/head")
+	w.pulls.Add(fakegithub.PR{Number: 3, Head: "fix3", Base: "main", Title: "Three",
+		AuthorID: "U_octocat", AuthorLogin: "octocat", Cross: true})
+	w.pulls.EditReview(3, func(r *fakegithub.ReviewData) {
+		r.HeadOID, r.BaseOID, r.HeadRepo = w.head, w.repo.OID("main"), "octocat/hello"
+		r.AuthorAssociation = "CONTRIBUTOR"
+		r.ChangedFiles, r.Additions, r.Commits = 1, 1, 1
+	})
 	unlock, err := w.s.store.LockSend(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -91,12 +101,28 @@ func TestAttackTheirsCloseLockedThenSyncDropsRefs(t *testing.T) {
 	if w.ref(t, "refs/yugao/pr/2/head") == "" {
 		t.Fatal("refs removed under the lock")
 	}
-	time.Sleep(1100 * time.Millisecond)
-	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
-		t.Logf("sync of the closed change: %v", err)
+	d, _, err := w.s.Sync.StartTheirs(ctx, user, 3, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if out := gitRun(t, w.repo.Dir, "for-each-ref", "refs/yugao/pr/"); out != "" {
-		t.Errorf("refs of a closed change left after the sync: %s", out)
+	if out := gitRun(t, w.repo.Dir, "for-each-ref", "refs/yugao/pr/2/"); out != "" {
+		t.Errorf("refs of the closed change left after another start: %s", out)
+	}
+	if w.ref(t, "refs/yugao/pr/3/head") != w.head {
+		t.Error("the live change's refs went")
+	}
+	// The same through a sync: refs of #2 written again (as a start that failed after its
+	// fetch would leave them) go with the next sync of #3.
+	gitRun(t, w.repo.Dir, "update-ref", "refs/yugao/pr/2/head", w.head)
+	time.Sleep(1100 * time.Millisecond)
+	if _, err := w.s.Sync.SyncPR(ctx, user, d.ID, app.SyncOptions{Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	if out := gitRun(t, w.repo.Dir, "for-each-ref", "refs/yugao/pr/2/"); out != "" {
+		t.Errorf("refs with no open change left after the sync: %s", out)
+	}
+	if w.ref(t, "refs/yugao/pr/3/head") != w.head {
+		t.Error("the live change's refs went with the sync")
 	}
 }
 
