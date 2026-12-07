@@ -17,10 +17,12 @@ yugao approval show [<change>] [--json]
 
 ## 2. 読み方 (何も書かない)
 
-- store は `store.OpenReadOnly` (#30 の design 3 章)。store がなければ `status: "nodata"`、版が違えば `older` / `newer` で、`.git/yugao` を作らず移さない。確かめ (シンボリックリンク・持ち主・権限・大きさ・すり替え) は今のまま。MCP も CLI と同じ読むだけの接続で読む (出力をそろえるため、#30 の design 6a 章と同じ)。
-- `OpenReadOnly` に、app のポート `View` (読むトランザクション) を満たす口を足す。書く口 (`Update`) は持たせない。手元の段 (3 章) は `View` だけのポートを受け取るので、型の上で書けない。
-- git は、TUI の確認の画面が今も手元で動かしている読むだけのものだけを動かす: `rev-parse` (head・base の remote 追跡の ref)・`remote get-url --push`・`log` (コミットの一覧)・push のときに動くものの一覧 (設定とフックのファイルを読むだけ)・先・後ろの数。`ls-remote`・`fetch`・`push` はしない。読むための git は今までどおり `GIT_NO_LAZY_FETCH=1`・`GIT_ALLOW_PROTOCOL=none`。
-- GitHub に問い合わせない (`gh auth token` も呼ばない)。承認の鍵 (`approvalkey`)・`revoked-approvals`・`folders.toml` を読まない。TUI の確認の画面が開くときにする取り込み・head の読み直しの書き込み (`refresh`) もしない。
+- store は `store.OpenReadOnly` (#30 の design 3 章)。store がなければ `status: "nodata"`、版が違えば `older` / `newer` で、`.git/yugao` を作らず移さない。確かめ (シンボリックリンク・持ち主・権限・大きさ・すり替え) は今のまま。`OpenReadOnly` は 1 つの値を 1 MiB まで (`SQLITE_LIMIT_LENGTH`) しか読まないので、それを超える値があれば `status: "unreadable"` とわけ (「store の値が大きすぎます」) にする。MCP も CLI と同じ読むだけの接続で読む (出力をそろえるため、#30 の design 6a 章と同じ)。
+- **読むだけのポートを分ける**: 今の `app.Store.View` の `Tx` は書く関数も持つので、読む関数だけの `ReadTx` と `View(ctx, func(ReadTx) error)` のポート (`ReadStore`) を作り、手元の段が使う読み (`loadView`・`readOps`・`proposals`・`fixesOf` など) の引数を `ReadTx` に替える。`OpenReadOnly` は `ReadStore` だけを満たす。手元の段は `*Publish` のメソッドにせず、`{ReadStore, 読むだけの git, 設定, home}` だけを持つ別の構造体 (`app.approvalLocal`) の関数にする (GitHub の口を nil にした `Publish` を作らない)。だから手元の段は型の上で書けない。
+- 画面のための store の読みと `recorded` (3.4) は、1 つの読むトランザクションで読む (同時に TUI が承認しても、食い違った結果を出さない)。
+- git は、TUI の確認の画面が今も手元で動かしている読むだけのものだけを動かす: `rev-parse` (head・base と head の remote 追跡の ref)・`remote get-url --push`・`log` (コミットの一覧と trailer)・merge-base・push のときに動くものの一覧 (設定とフックのファイルを読むだけ)・先・後ろの数。`ls-remote`・`fetch`・`push` はしない。読むための git は今までどおり `GIT_NO_LAZY_FETCH=1`・`GIT_ALLOW_PROTOCOL=none`。
+- 設定 (`config.toml`) は、画面の初めの値 (頼む人の候補・送り方・merge の方法) のために読むだけで開く。MCP の `get_approval` も呼ばれるたびに読み直す (起動したときの値を使わない。CLI と同じ結果にするため)。
+- GitHub に問い合わせない (`gh auth token` も呼ばない)。承認の鍵 (`approvalkey`)・`revoked-approvals`・`folders.toml` を読まない。TUI の確認の画面が開くときにする取り込みはしない。head の読み直し (`refresh`) は計算だけをして書かない (3.1)。
 - MCP の `get_approval` は書き込みの回数の上限に数えない。
 
 ## 3. TUI の確認の画面と同じものから作る
@@ -33,16 +35,21 @@ yugao approval show [<change>] [--json]
 
 | 段 | 何をするか | 使う口 |
 |---|---|---|
-| 手元の段 `localPublish`・`localRespond`・`localMerge`・`localReview` | 確かめ (`canApprove` など、手元で分かるもの)・store と git の読みだけで、画面のデータの型を作る。GitHub の欄は空 | `View`・読むだけの git |
+| head の読み直しの計算 `refreshPlan` | 今の `refresh` のうち、head・merge-base・修正コミットの結び付け (trailer) を git から計算する部分。結果はメモリの値 | `ReadStore`・読むだけの git |
+| 手元の段 `localPublish`・`localRespond`・`localMerge`・`localReview` | 確かめ (`canApprove` など、手元で分かるもの)・`refreshPlan` の結果・store と git と設定の読みだけで、画面のデータの型を作る。GitHub の欄は空 | `ReadStore`・読むだけの git・設定 |
 | GitHub の段 `completePublish` など | 手元の段の結果に、viewer・リポジトリの id・GitHub のブランチ・レビュアーの id・取り込みで読んだ PR とスレッドの値を足し、GitHub で分かる確かめ (PR の結び付きの署名、スレッドが PR のものか、など) をする | 今のまま |
 
-- TUI の `Prepare*` = 取り込み・読み直し → 手元の段 → GitHub の段。外から見た振る舞い (画面・承認・指紋) は変えない。今のテストがそのまま通ることを確かめる。
-- `approval show` = 手元の段だけ。
-- 返信・merge・レビューの画面では、今は GitHub から読んだ値 (メモリ) でスレッドを絞っている。手元の段は store の写し (最後に取り込んだときの値) で同じ絞り方をし、GitHub の段がメモリの値で絞り直す。だから `approval show` に出た返信が、TUI で開くと減ることがある (増えることはない)。出力の `checked_on_github: false` と `left_to_tui` でそう伝える (design-output.md 1 章)。
+- TUI の `Prepare*` = 取り込み → `refreshPlan` → その結果を書く → 手元の段 (同じ `refreshPlan` の結果を受け取る) → GitHub の段。外から見た振る舞い (画面・承認・指紋) は変えない。今のテストがそのまま通ることを確かめる。
+- `approval show` = `refreshPlan` → 手元の段 (書かずに、計算の結果をメモリで使う)。だからコミットの一覧と返信の本文の「直しました (oid)」は、TUI が今開いたときと同じ head・merge-base から作られる。
+- 手元の段では決められない値がある。欄ごとの出どころを表 (design-output.md 1.1) に決め、出力では次のように示す。
+  - GitHub の段でしか決まらない値 (viewer・GitHub のブランチ・レビュアーの id・merge できるか) は出さず、`left_to_tui` に入れる。
+  - 最後に取り込んだときの値 (store の写し) から作る値 (返信の画面のスレッドの絞り・`can_send`・`can_resolve`・`selected`・解決だけの項目・頼む人の候補、merge の方法の候補・判定・CI) は、画面に `as_of` (取り込んだ時刻) を付けて出す。TUI で開くと、GitHub の今の値で、項目が減ることも増えることもある。
+  - 返信の画面で push するか・そのコミットの一覧は、今は GitHub のブランチの oid で決まる。手元の段は `refs/remotes/<remote>/<head>` との比べで見積もり、`push.estimated: true` を付ける。
+- 出力の `checked_on_github: false` と `left_to_tui`・`as_of` で、TUI の画面が正であることを伝える (design-output.md 1 章)。
 
 ### 3.2 出力は画面のデータの型から 1 つの写し方で作る
 
-- `readmodel.ApprovalOf(kind, preview, ops)` が、手元の段の画面のデータの型を出力の型 (`readmodel.Approval`) に写す。CLI と MCP はこれだけを使う。
+- `readmodel.ApprovalOf(kind, preview, visible, ops)` が、手元の段の画面のデータの型を出力の型 (`readmodel.Approval`) に写す (`visible` は 4.1 の見えるスレッドの集合)。CLI と MCP はこれだけを使う。
 - TUI は今までどおり画面のデータの型から描く (`renderPublish`・`renderSend`・`renderMerge`・`renderReviewSend`)。描く元と写す元が同じ値なので、中身はずれない。
 - **欄の分け方をテストで固定する**: 4 つの画面のデータの型の欄を、reflect で並べ、「出力に出す」「GitHub の段で入る (出さない)」「画面の操作の状態 (出さない)」のどれかに分けた表と比べるテストを `internal/readmodel` に置く。画面のデータの型に欄を足すと落ちるので、出すかどうかを決めずに画面だけに足すことができない。
 - **描いたものとの比べ**: TUI のテストで、同じ手元の段の結果から、画面の文字と `ApprovalOf` の出力を作り、題・本文・返信とレビューの本文・ラベル・head・base・push 先・push のときに動くものの各値が両方に出ることを確かめる。
@@ -57,13 +64,16 @@ yugao approval show [<change>] [--json]
 | 自分の・`published` | `respond_pr`、`merge_pr` | `S`、`M` |
 | ほかの人の (`theirs`) | `review_pr` | `S` |
 
-- 手元の確かめで開けないとき (エージェントの番・送り出しの途中など) は、`opens: false` と TUI と同じ文の `why_not` だけを出し、中身は出さない。
-- 保留・失敗の操作があれば、TUI と同じく「承認し直す」の画面 (`again`) として作り、`reapprove: true` と承認したときから変わったもの (`changed`、`outbox.Changes` の文) を出す。
-- `merge_pr` は、merge できるか (判定・CI・GitHub の状態) を GitHub の段で決める。手元の段は最後に取り込んだときの値だけを出し、`left_to_tui` に `merge_conditions` を入れる。
+- 手元の確かめで開けないとき (エージェントの番・送り出しの途中など) は、`opens: false` と TUI と同じ文のわけ (`why_not`、文の配列。merge のようにわけが複数あれば全部) だけを出し、中身は出さない。
+- 保留・失敗の操作があれば、TUI と同じく「承認し直す」の画面 (`again`) として作り、`reapprove: true` にする。承認したときから変わったもの (`changed`) は、今 TUI が描いている `publish_pr` だけに出す (`PublishPreview.Changed`)。手元の段では viewer を比べない (`outbox.Changes` の viewer の比べは GitHub の段でする)。ほかの画面のわけは `recorded.ops[].message` で伝える。
+- `merge_pr` は、merge できるか (判定・CI・GitHub の状態) を GitHub の段で決める。手元の段は最後に取り込んだときの値だけを `as_of` 付きで出し、`left_to_tui` に `merge_conditions` を入れる。
 
 ### 3.4 記録された最後の承認
 
 `status` の `approval` と同じ「最後の承認」について、操作の一覧 (`readmodel.FromOps` と同じ値: 種類・状態・わけ・draft・頼む人) と、承認した時刻・指紋 (5 章) を `recorded` に出す。TUI の概要が出しているものと同じ。PR の URL は出さない (#30 の design 4 章と同じく、store の中の URL は書き換えられる)。
+
+- **署名は確かめていない**: 鍵を読まないので、sandbox から store に書き足された偽の行も `recorded` に出る。だから `recorded.signature_checked: false` を必ず付け、`docs/cli.md` に「記録は確かめていない。本物かどうかは TUI が送る前に署名で確かめる (合わなければ送らずに保留)」と書く。外の画面はこの記録で「承認された」と見せない。
+- 見えないスレッド (4.1) への操作は、指紋・`message` を出さず、数だけ (`hidden_ops`) にする (digest には本文が入るので、短い本文なら当てられるため)。
 
 ## 4. 見せる範囲と、信用できるかの欄
 
@@ -73,7 +83,8 @@ CLI は常にエージェントの入り口 (ADR 0101) で、MCP の結果はエ
 
 - 出さないもの: 渡していない GitHub のスレッドのコメントとその書き手、ユーザーの書きかけ (渡していない下書きのコメント)、渡していないスレッドへの返信の下書き。画面の項目のうちこれに当たるものは、本文もラベルも出さず、数だけを `hidden_items` に入れる (「TUI で見てください」)。
 - 返信の下書き (`reply_draft`) と、ほかの人の PR の行の下書きは、`list_threads` が出す範囲で出す (spec「返信の下書きの道具」はユーザーが書いた返信の下書きも出す)。
-- 絞り方は `Query` の今の見え方の関数を使い、新しく決めない (見え方が 2 つにならないように)。
+- **書き手によらない固定の見え方**: 今の `Query` の見え方 (`VisibleTo`) は見る人で変わる (エージェントは自分の下書きが見える)。`approval show` は書き手を持たないので、どのエージェントにも見えるものだけの見え方を決める: 渡したスレッド (`AgentVisible`) の、渡したときまでのコメントと送ったもの、エージェントの書いた下書き、`list_threads` が出す返信の下書き。ユーザーの渡していない下書きは見えないものにする。この見え方を `Query` の見え方の関数の隣に 1 つの関数 (`visibleToAnyAgent`) として置き、`ApprovalShow` が見えるスレッドの id の集合を作って `ApprovalOf` に渡す。
+- 画面の注意の数 (未解決のスレッドの数など) は、TUI と同じく利用者の見え方で数える。数だけで、渡していないスレッドの数は `get_review` の `pr.not_handed` でも今出ている。
 
 ### 4.2 欄
 
@@ -83,16 +94,20 @@ CLI は常にエージェントの入り口 (ADR 0101) で、MCP の結果はエ
 |---|---|
 | `author` | 記録の書き手 (`user:tui`・`agent:mcp:<名前>`・`agent:cli`・`github:<login>`)。記録がなければ出さない |
 | `author_kind` | `user`・`agent`・`github`・`unknown` (変更の説明は書き手を記録していないので `unknown`) |
-| `external` | GitHub から来た文 (ほかの人の PR の題、ラベルの中の GitHub の login) なら `true` |
+| `external` | 文そのもの (題・本文) が GitHub から来たもの (ほかの人の PR の題) なら `true`。エージェントやユーザーがここで書いた返信は、GitHub のスレッドへの返信でも `false` |
+| `label_external` | ラベル・`path` に GitHub から来た文字列 (スレッドを立てた人の login、ほかの人の PR のファイル名) が入るなら `true` |
 
-書き手の欄は store の列から作り、本文の中の文字列からは作らない (ADR 0101 の 4)。
+- 書き手の欄は store の列から作り、本文の中の文字列からは作らない (ADR 0101 の 4)。
+- `author_kind: "unknown"` は、この出力で足す値。spec `agent-interface` の「書き手と信用できる内容かを欄で示す」の、従うのは `user` だけという決まりのとおり、`unknown` もデータとして扱う。`get_approval` の道具の説明にそう書く。
+- コミットの題 (エージェントが書く) と `warnings` (CI の名前などが入る) も信用できる文ではない。`commits[]` は `author_kind: "agent"` の扱いと docs に書き、`warnings` は yugao が作った文に GitHub の値を埋めたものとして termsafe を通す。
 
 ### 4.3 文字列と大きさ
 
 - 文字列は termsafe を通す (store の driver の包み、出力の `termsafe.JSON`)。ブランチ・パス・oid・ラベルは `termsafe.Visible` で 256 文字まで。決まった集合の値 (`kind`・`op`・`state`・`author_kind`) は、集合になければ `"?"`。
 - 本文 (題を除く文の項目) は 1 つ 4 KiB まで (UTF-8 の文字の切れ目で切る)。切ったら `truncated: true` と元の `bytes`。PR の本文だけは 16 KiB まで。
 - 項目は 1 つの画面で 50 まで (超えたら `more_items`)、コミットは 100 まで (`more_commits`)、push のときに動くものは今の上限 (200、1 行 200 字、`more_push_runs`)。
-- 全体を 512 KiB (MCP の上限) に収める: 超えるときは後ろの項目から本文を外して `body_omitted: true` にする。CLI も同じ上限にする (CLI と MCP の出力を同じにするため)。
+- 全体を 512 KiB (MCP の上限) に収める。大きさは JSON にしたあと (`termsafe.JSON` のエスケープのあと) のバイト数で測る。超えるときは、(1) 後ろの項目から本文を外して `body_omitted: true`、(2) それでも超えれば push のときに動くもの・コミットを後ろから外して `more_push_runs`・`more_commits` に数える。CLI も同じ上限にする (CLI と MCP の出力を同じにするため)。
+- **push のときに動くものの値は出さない**: `gitrepo.PushRuns` は `credential.*`・`http.*`・`url.*.insteadOf`・`remote.<remote>.*` を集めていて、値 (と `url.<URL>.insteadOf` の名前) に `http.proxy=http://u:pass@…`・`https://x:ghp_…@github.com/…`・`credential.helper=!f(){ echo password=…; }` のような秘密が入りうる。今は利用者の端末 (TUI) にだけ出ているが、この出力はエージェントと外の画面に渡り、sandbox の外の `~/.gitconfig` の値も含む。だから出力の `push_runs[]` では、設定の値を出さず値の SHA-256 (`value_sha256`) と、種類・scope・どこで決まったか・リポジトリの中か・コマンドを動かすか・ふつうの設定か、だけを出す。名前と `push_url` の URL の userinfo (`user:pass@`) は伏せる (`gitrepo` の URL の伏せ方と同じ)。フックはパス・大きさ・SHA-256 で、今のまま (中身は出さない)。欄の分け方の表 (3.2) で `PushRun.Value` を「出さない」に入れる。TUI の画面でも隠すかは、この変更では変えない (残る課題)。
 - 外の画面が HTML に出すときのエスケープは外の画面の役目 (`docs/cli.md` に書く。`status` と同じ)。
 
 ## 5. 指紋を出してよいか
@@ -105,7 +120,8 @@ CLI は常にエージェントの入り口 (ADR 0101) で、MCP の結果はエ
 
 だから次のように出す。
 
-- **出す**: 記録された承認の各操作の指紋 (`recorded.ops[].fingerprint`、64 桁の hex)。外の画面で「TUI の概要の承認と同じものか」を見分けるのに使う。TUI の概要にも同じ値の先頭 12 桁を出す (7 章の 2)。
+- **出す**: 記録された承認の各操作の指紋 (`recorded.ops[].fingerprint`、64 桁の hex) と、承認全体の指紋 (`recorded.fingerprint`)。指紋は操作ごとにあり (返信は 1 つずつ、頼む操作は別の値)、1 つでは承認を指せないので、承認全体の指紋を「承認の操作の `(seq, kind, digest)` を seq の順に並べた JSON の SHA-256」と決める。見えない操作 (3.4) も、全体の指紋の計算には入る (全体の指紋からは個々の本文を当てられない)。外の画面で「TUI の概要の承認と同じものか」を見分けるのに使う。TUI の概要には全体の指紋の先頭 12 桁を出す (7 章の 2)。
+- ただし、どちらも store の行から読む値で、署名を確かめていない (3.4 の `signature_checked: false`)。TUI と出力で同じ値でも、本物の承認である保証にはならない。本物かどうかは TUI が送る前に確かめる。
 - **出さない**: 署名 (HMAC)・承認の鍵・`revoked-approvals` の中身。署名は出しても新しくできることはないが (store に既にある)、使い道がないので出さない。
 - **作らない**: まだ承認していない画面の指紋。承認の指紋には viewer の id など GitHub の段で入る値が入るので、手元の段だけでは承認のときと同じ値にならない。違う値を「指紋」として出すと、外の画面が承認の値と取り違える。
 
@@ -120,6 +136,6 @@ CLI は常にエージェントの入り口 (ADR 0101) で、MCP の結果はエ
 | # | 決めること | おすすめ | ほかの案 |
 |---|---|---|---|
 | 1 | ユーザーの書きかけ・渡していない他者の文を、CLI (外の画面) に出すか | **出さない**。数だけ (`hidden_items`)。CLI はエージェントも動かせるので、出すとエージェントに見えないはずの文が漏れる | 設定 (`config.toml`) で CLI だけ全部出す。sandbox の外で同じ OS ユーザーのエージェントが動くと、そのエージェントも読める |
-| 2 | 指紋をどこまで出すか | **記録された承認の指紋だけ** を全桁で出し、TUI の概要にも先頭 12 桁を出す (3 つの入り口で同じ値を見比べられる) | 承認前の画面にも「手元の値だけの digest」を出す。承認の指紋と取り違えやすい |
+| 2 | 指紋をどこまで出すか | **記録された承認の指紋だけ** (操作ごとと承認全体) を全桁で出し、TUI の概要にも承認全体の先頭 12 桁を出す (3 つの入り口で同じ値を見比べられる)。署名は確かめていないと必ず示す | 承認前の画面にも「手元の値だけの digest」を出す。承認の指紋と取り違えやすい |
 | 3 | 開けない画面をどう出すか | **`opens: false` と TUI と同じわけだけ**。中身は出さない (TUI で開けないものの中身を見せると、承認できるものと取り違える) | 開けなくても中身を出す |
 | 4 | 本文の上限 | **項目 4 KiB・PR の本文 16 KiB・全体 512 KiB** (外の画面での一覧と案内には足り、全文は TUI で読む) | MCP の `get_diff` のように `cursor` で全文を小分けに返す。作る量が増える |
