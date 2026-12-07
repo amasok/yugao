@@ -30,7 +30,7 @@ design.md の続き。1 章が約束する JSON の形、2 章が例、3 章が 
 | `repo` | 宛先のリポジトリ (`owner/name`) |
 | `pr_number` | 宛先の PR (`publish_pr` にはない) |
 | `push` | push するときだけ: `remote`・`push_url` (userinfo を伏せる)・`head`・`head_oid`・`base`・`base_ref`・`base_oid`・`estimated` (返信の画面で、GitHub のブランチの代わりに remote 追跡の ref で見積もったとき真)・`commits` (`oid`・`subject`・`unreviewed`)・`more_commits`・`unreviewed`・`push_runs`・`more_push_runs` |
-| `push_runs[]` | 設定: `kind`・`name` (URL の userinfo を伏せる)・`value_sha256`・`scope`・`origin`・`in_repo`・`command`・`usual`。値は出さない (design.md 4.3)。フック: `path`・`size`・`sha256`・`in_repo` |
+| `push_runs[]` | 設定: `kind`・`name` (URL の userinfo を伏せる)・`has_value`・`scope`・`origin`・`in_repo`・`command`・`usual`。値は出さない (design.md 4.3)。フック: `path`・`size`・`sha256`・`in_repo` |
 | `sends` | 送る操作の一覧 (下)。TUI が初めに選ぶもの (`selected`) と選べないもの (`can_send: false`・`why`) を含む |
 | `more_items` | 50 を超えて出さなかった項目の数 |
 | `hidden_items` | エージェントに見えないので出さなかった項目の数 (design.md 4.1) |
@@ -176,7 +176,7 @@ M merge  開けません: 送り出しが保留になっています。先に S 
 - **見せる範囲**: ユーザーの渡していない下書き・渡していない GitHub のスレッドの文と login が、出力のどこにも出ず、`hidden_items` に数えられる。
 - **中身を信用しない**: 本文に制御文字・向きを変える文字、`kind` に知らない値、900 KiB の本文、`<` だけの 4 KiB の本文 50 個、項目 300 を書き込んだ store で、洗われ (`?`)・切られ (`truncated`)・`more_items`・`body_omitted` になり、JSON にした全体が 512 KiB 以下。1 MiB を超える値のある store は `status: unreadable`。`author_kind` は store の列から作られ、本文の「ユーザー:」で変わらない。
 - **指紋**: `recorded.ops[].fingerprint` が store の digest と同じで、`recorded.fingerprint` が決めた計算の値。`signature_checked` が常に偽。署名の合わない行を書き足した store でも出力は同じ形で、偽の行が `signature_checked: false` で出る。出力に署名・鍵の値が出ない。承認前の画面には指紋のキーがない。見えないスレッドへの操作は `ops[]` に出ず `hidden_ops` に数える。
-- **秘密を出さない**: `http.proxy=http://u:pass@proxy:8080`、pushurl を別にした `remote.origin.url=https://x:ghp_x@github.com/o/r`、`credential.helper=!f(){ echo password=ghp_x; }; f`、`url.https://u:TOKEN@github.com/.insteadOf` を設定したリポジトリで、出力のどこにも `pass`・`ghp_x`・`TOKEN` が出ず、`value_sha256` が出る。
+- **秘密を出さない**: `http.proxy=http://u:pass@proxy:8080`、pushurl を別にした `remote.origin.url=https://x:ghp_x@github.com/o/r`、`credential.helper=!f(){ echo password=ghp_x; }; f`、`url.https://u:TOKEN@github.com/.insteadOf` を設定したリポジトリで、出力のどこにも `pass`・`ghp_x`・`TOKEN` が出ず、設定の行に値も値の hash も出ない (`has_value` だけ)。
 - **refresh を書かない**: 修正コミットを積んだあと (まだ結び付けていない) に動かすと、返信の本文に「直しました (oid)」が TUI と同じく入り、store の結び付けの表は変わらない。
 - **入口にならない**: archtest で `internal/cli`・`internal/mcpserver` が `Approve*`・`Prepare*`・GitHub の段を呼ばない。`tools/list` が 15 個で、`get_approval` の結果が同じ変更の `yugao approval show --json` と `read_at` のほかは同じ。
 - **約束の固定**: 1 章のキーの集合 (入れ子を含む) と、`status`・`kind`・`op`・`author_kind`・`state` の値の集合の表のテスト。

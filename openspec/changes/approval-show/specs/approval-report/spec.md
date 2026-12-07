@@ -77,9 +77,9 @@ yugao は、TUI の確認の画面のデータ (`PublishPreview`・`RespondPrevi
 - **THEN** その操作は `recorded` に `signature_checked: false` で出て、出力は承認されたとは示さず、偽の GitHub には何も届かない
 
 ### Requirement: 承認の中身の出力に git の設定の値を出さない
-`approval show` と `get_approval` は、push のときに動くものの一覧のうち git の設定の値を出さず、値の SHA-256 と、種類・scope・どこで決まったか・リポジトリの中か・コマンドを動かすか・ふつうの設定か、だけを出し、設定の名前と push 先の URL の userinfo を伏せる (MUST)。フックはパス・大きさ・SHA-256 だけを出す。
+`approval show` と `get_approval` は、push のときに動くものの一覧のうち git の設定の値を出さず、値の hash も出さず、値があるかと、種類・scope・どこで決まったか・リポジトリの中か・コマンドを動かすか・ふつうの設定か、だけを出し、設定の名前と push 先の URL の userinfo を伏せる (MUST)。フックはパス・大きさ・SHA-256 だけを出す。
 根拠: 実装で書く (design.md 4.3。設定の値に、利用者の `~/.gitconfig` の秘密が入りうるため)
 
 #### Scenario: 秘密の入った設定
 - **WHEN** `http.proxy=http://u:pass@proxy:8080`、`credential.helper=!f(){ echo password=ghp_x; }; f`、`url.https://u:TOKEN@github.com/.insteadOf` を設定したリポジトリで、PR を出す前の変更に `get_approval` を呼ぶ
-- **THEN** 結果のどこにも `pass`・`ghp_x`・`TOKEN` が出ず、それぞれの `value_sha256` が出る
+- **THEN** 結果のどこにも `pass`・`ghp_x`・`TOKEN` が出ず、設定の行には値も値の hash もなく `has_value` だけが出る
