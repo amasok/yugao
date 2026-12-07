@@ -17,7 +17,7 @@ import (
 )
 
 // `yugao approval show --json` and MCP's get_approval of the same change give the same
-// output but for read_at (openspec/changes/approval-show design-output.md 4 章 入口にならない).
+// output but for read_at (openspec/changes/archive/2026-12-07-approval-show design-output.md 4 章 入口にならない).
 func TestApprovalShowAndGetApprovalAreTheSame(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n2\n3\n4\n5\n")

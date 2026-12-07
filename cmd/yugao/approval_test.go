@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// `yugao approval show` (openspec/changes/approval-show design.md 1 章, design-output.md
+// `yugao approval show` (openspec/changes/archive/2026-12-07-approval-show design.md 1 章, design-output.md
 // 3 章): read only, the JSON of the promised shape, and short lines without --json.
 func TestApprovalShowCommand(t *testing.T) {
 	r := gitfixture.New(t)

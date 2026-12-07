@@ -10,7 +10,7 @@ import (
 )
 
 // The TUI's confirmation screen and approval show are made from the same local stage
-// (openspec/changes/approval-show design.md 3.2, design-output.md 4 章 同じものから作る):
+// (openspec/changes/archive/2026-12-07-approval-show design.md 3.2, design-output.md 4 章 同じものから作る):
 // what the screen draws (the title, the body, the replies and their labels, head, base,
 // the push URL) is in approval show's output too, with the same values.
 

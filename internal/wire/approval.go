@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// The approval, only read (openspec/changes/approval-show design.md 2・6 章): the store is
+// The approval, only read (openspec/changes/archive/2026-12-07-approval-show design.md 2・6 章): the store is
 // opened as the status opens it (store.OpenReadOnly), on every reading, never made,
 // migrated or mended; git only reads. No GitHub client, no ghsync, no approval key. The
 // archtest checks this file imports none of them.

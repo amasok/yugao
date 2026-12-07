@@ -54,7 +54,7 @@ type Git interface {
 
 // ReadStore runs read transactions on the local store (store.Store, and store.ReadOnly
 // opened only to read): what it hands fn has no function that writes
-// (openspec/changes/approval-show design.md 2 章).
+// (openspec/changes/archive/2026-12-07-approval-show design.md 2 章).
 type ReadStore interface {
 	View(ctx context.Context, fn func(ReadTx) error) error
 }

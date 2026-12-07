@@ -71,7 +71,7 @@ func (r *ReadOnly) Version(ctx context.Context) (int, error) {
 }
 
 // View runs fn in one read transaction of the store (app.ReadStore,
-// openspec/changes/approval-show design.md 2 章): first that the store is of this build's
+// openspec/changes/archive/2026-12-07-approval-show design.md 2 章): first that the store is of this build's
 // version (else a *VersionError: an older store is not migrated here) with no views or
 // triggers, then fn with the reading functions only. A value longer than the connection
 // reads is ErrTooBigValue.

@@ -121,7 +121,7 @@ func openStatus(ctx context.Context) (*app.Status, error) {
 }
 
 // openApproval is the approval reader of the current directory's repository: nothing is
-// opened to write, made or migrated (openspec/changes/approval-show design.md 2 章).
+// opened to write, made or migrated (openspec/changes/archive/2026-12-07-approval-show design.md 2 章).
 func openApproval(ctx context.Context) (*app.ApprovalShow, error) {
 	dir, err := os.Getwd()
 	if err != nil {

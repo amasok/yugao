@@ -13,7 +13,7 @@ import (
 )
 
 // What approval show must not touch, and the store's own text it must not trust
-// (openspec/changes/approval-show design-output.md 4 章).
+// (openspec/changes/archive/2026-12-07-approval-show design-output.md 4 章).
 
 // noKeyNoGh makes approval.key's folder unreadable and puts a gh on PATH that leaves a mark
 // when it runs; it gives the mark's path. The folder is made readable again at the end.

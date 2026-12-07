@@ -126,7 +126,7 @@ func (v *changeView) visible(viewer actor.Actor) []review.Thread {
 }
 
 // visibleToAnyAgent are the ids of the threads every agent may read, whoever it is
-// (openspec/changes/approval-show design.md 4.1): a thread with a comment sent, or an
+// (openspec/changes/archive/2026-12-07-approval-show design.md 4.1): a thread with a comment sent, or an
 // agent's draft (a GitHub comment only once the user handed its thread off), and the
 // threads every viewer reads (a line draft's, the empty conversation). A user's draft not
 // handed off makes none visible. Who reads (approval show) has no writer, so it is not
