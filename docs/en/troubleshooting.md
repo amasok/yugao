@@ -22,7 +22,7 @@ The message is 「git のリポジトリの中で実行してください」. Th
 
 ### "The .git of this work tree cannot be confirmed to belong to the repository git found, …"
 
-The message is 「この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、…」. Before opening the store, yugao checks that the work tree's `.git` is the repository's own ([github.md](github.md#protecting-against-an-agent-inside-a-sandbox)). It does not open it when `.git` is a symbolic link, a gitfile naming another repository, a worktree the repository's record does not name back, or a submodule. Run yugao in the repository's work tree or in a worktree made with `git worktree add`. If you moved a worktree, `git worktree repair` fixes its record.
+The message is 「この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、…」. Before opening the store, yugao checks that the work tree's `.git` is the repository's own ([github.md](github.md#protecting-against-an-agent-inside-a-sandbox)). It does not open it when `.git` is a symbolic link, a gitfile naming another repository, or a worktree the repository's record does not name back. Run yugao in the repository's work tree in a worktree made with `git worktree add`, or in a submodule. If you moved a worktree, `git worktree repair` fixes its record.
 
 ### "The local store was created by a newer version than this yugao"
 

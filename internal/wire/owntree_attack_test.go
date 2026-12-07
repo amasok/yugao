@@ -167,6 +167,58 @@ func TestOwnTreeUsualWaysOpen(t *testing.T) {
 	}
 }
 
+// withSubmodule is a repository with a submodule at mod (its git directory under
+// .git/modules/mod, core.worktree naming mod), and the submodule's work tree.
+func withSubmodule(t *testing.T) (parent, mod string) {
+	t.Helper()
+	sub := filepath.Join(realTempDir(t), "sub")
+	mkRepo(t, sub)
+	parent = filepath.Join(realTempDir(t), "parent")
+	mkRepo(t, parent)
+	gitRun(t, parent, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "mod")
+	return parent, filepath.Join(parent, "mod")
+}
+
+// A submodule opens its own store, from the MCP server, Open and OpenStatus.
+func TestOwnTreeSubmoduleOpens(t *testing.T) {
+	_, mod := withSubmodule(t)
+	for _, dir := range []string{mod, filepath.Join(mod, ".")} {
+		s, err := Open(ctx, dir)
+		if err != nil {
+			t.Fatalf("Open = %v", err)
+		}
+		s.Close()
+		m, err := OpenMCP(ctx, dir, func(o *options) { o.stateDir = t.TempDir() })
+		if err != nil {
+			t.Fatalf("OpenMCP = %v", err)
+		}
+		m.Close()
+		if _, err := OpenStatus(ctx, dir); err != nil {
+			t.Fatalf("OpenStatus = %v", err)
+		}
+	}
+}
+
+// A gitfile naming another repository's submodule's git directory: git's work tree is
+// that submodule's (its core.worktree), not the sandbox's.
+func TestAttackForeignSubmoduleGitDir(t *testing.T) {
+	parent, _ := withSubmodule(t)
+	sb := sandboxRepo(t)
+	write(t, filepath.Join(sb, ".git"), "gitdir: "+filepath.Join(parent, ".git", "modules", "mod")+"\n")
+	refusedEverywhere(t, sb)
+}
+
+// A submodule's git directory whose core.worktree was taken away: a gitfile naming it
+// from elsewhere is not its work tree.
+func TestAttackForeignSubmoduleGitDirWithoutWorktree(t *testing.T) {
+	parent, _ := withSubmodule(t)
+	gd := filepath.Join(parent, ".git", "modules", "mod")
+	gitRun(t, "", "--git-dir="+gd, "config", "--unset", "core.worktree")
+	sb := sandboxRepo(t)
+	write(t, filepath.Join(sb, ".git"), "gitdir: "+gd+"\n")
+	refusedEverywhere(t, sb)
+}
+
 // The refusal says what happened in words the user reads.
 func TestForeignGitDirMessage(t *testing.T) {
 	msg := ErrForeignGitDir.Error()

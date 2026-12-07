@@ -144,7 +144,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := checkOwnTree(dir, top, repo.CommonDir()); err != nil {
+	if err := checkOwnTree(ctx, dir, top, repo.CommonDir()); err != nil {
 		return nil, err
 	}
 	var st *store.Store

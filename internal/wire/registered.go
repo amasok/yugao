@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -30,8 +31,8 @@ type registeredRepo struct {
 // that may not be used), the name is not in it, or <folder>/<name> is not what the
 // cross-repo view would go into (a link, another user's, a .git that is a file or has
 // commondir).
-func (r registeredRepo) RegisteredRepo(context.Context) (string, error) {
-	if filepath.Base(r.common) != ".git" || !r.ownTree() {
+func (r registeredRepo) RegisteredRepo(ctx context.Context) (string, error) {
+	if filepath.Base(r.common) != ".git" || !r.ownTree(ctx) {
 		return "", nil
 	}
 	dir := filepath.Dir(r.common)
@@ -66,14 +67,14 @@ func (r registeredRepo) RegisteredRepo(context.Context) (string, error) {
 // common directory is common (checkOwnTree). A .git a sandbox made a link or a gitfile to
 // another repository's .git is not: that repository's registration is not this work
 // tree's.
-func (r registeredRepo) ownTree() bool {
-	return checkOwnTree(r.top, r.top, r.common) == nil
+func (r registeredRepo) ownTree(ctx context.Context) bool {
+	return checkOwnTree(ctx, r.top, r.top, r.common) == nil
 }
 
 // ErrForeignGitDir is a work tree whose .git is not the repository's git found from it
 // (#54): its store, another repository's records, is not opened.
 var ErrForeignGitDir = errors.New("この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、レビューの記録 (store) を開きません。" +
-	".git がシンボリックリンク・ほかのリポジトリを指す gitfile・git の記録が指し返さない worktree・submodule のときは開けません。" +
+	".git がシンボリックリンク・ほかのリポジトリを指す gitfile・git の記録が指し返さない worktree のときは開けません。" +
 	"リポジトリの作業ツリーか、git worktree add で作った worktree で動かしてください")
 
 // checkOwnTree is nil when dir, in the work tree top (git's toplevel) of the repository
@@ -82,19 +83,20 @@ var ErrForeignGitDir = errors.New("この作業ツリーの .git が、git の�
 //   - top's .git is common itself, a folder (not a link, not one with commondir naming
 //     another repository's), or
 //   - a gitfile of a linked worktree of common, whose record
-//     (<common>/worktrees/<n>/gitdir) names that .git back.
+//     (<common>/worktrees/<n>/gitdir) names that .git back, or
+//   - a submodule's gitfile naming common itself, whose config's core.worktree names top.
 //
-// Anything else, a submodule's gitfile included, is ErrForeignGitDir: a sandbox can write
+// Anything else is ErrForeignGitDir: a sandbox can write
 // the work tree and its .git, and must not make yugao open another repository's store.
 // The files are compared as files (os.SameFile), not by their paths' spelling.
-func checkOwnTree(dir, top, common string) error {
-	if !ownTreeOf(dir, top, common) {
+func checkOwnTree(ctx context.Context, dir, top, common string) error {
+	if !ownTreeOf(ctx, dir, top, common) {
 		return ErrForeignGitDir
 	}
 	return nil
 }
 
-func ownTreeOf(dir, top, common string) bool {
+func ownTreeOf(ctx context.Context, dir, top, common string) bool {
 	top, err := filepath.EvalSymlinks(top)
 	if err != nil {
 		return false
@@ -129,7 +131,22 @@ func ownTreeOf(dir, top, common string) bool {
 		p = filepath.Join(top, p)
 	}
 	gitdir, err := filepath.EvalSymlinks(p)
-	if err != nil || filepath.Base(filepath.Dir(gitdir)) != "worktrees" {
+	if err != nil {
+		return false
+	}
+	if gfi, err := os.Stat(gitdir); err == nil && os.SameFile(gfi, cfi) {
+		// A submodule: its git directory is the common directory, and its own config
+		// names this work tree (core.worktree), which a sandbox in another work tree
+		// cannot write. Another repository's .git names no work tree, or its own.
+		wt, err := gitrepo.WorkTreeSetting(ctx, gitdir)
+		if err != nil || wt == "" {
+			return false
+		}
+		wfi, err := os.Stat(wt)
+		tfi, terr := os.Stat(top)
+		return err == nil && terr == nil && os.SameFile(wfi, tfi)
+	}
+	if filepath.Base(filepath.Dir(gitdir)) != "worktrees" {
 		return false
 	}
 	wfi, err := os.Stat(filepath.Dir(filepath.Dir(gitdir)))

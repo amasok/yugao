@@ -20,7 +20,7 @@ CLI (`yugao review …`・`thread`・`diff`) と MCP サーバー (`yugao mcp`) 
 
 ### 「この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、…」と出る
 
-yugao は、store を開く前に、作業ツリーの `.git` がリポジトリ自身のものかを確かめます ([github.md](github.md#sandbox-の中のエージェントから守ること))。`.git` がシンボリックリンク・ほかのリポジトリを指す gitfile・リポジトリの記録が指し返さない worktree・submodule のときは開きません。リポジトリの作業ツリーか、`git worktree add` で作った worktree で動かしてください。worktree を動かしたあとなら、`git worktree repair` で記録を直せます。
+yugao は、store を開く前に、作業ツリーの `.git` がリポジトリ自身のものかを確かめます ([github.md](github.md#sandbox-の中のエージェントから守ること))。`.git` がシンボリックリンク・ほかのリポジトリを指す gitfile・リポジトリの記録が指し返さない worktree のときは開きません。リポジトリの作業ツリーか、`git worktree add` で作った worktree か、submodule で動かしてください。worktree を動かしたあとなら、`git worktree repair` で記録を直せます。
 
 ### 「ローカルのストアが、この yugao より新しい版で作られています」と出る
 
