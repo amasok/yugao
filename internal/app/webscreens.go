@@ -106,6 +106,22 @@ func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, ki
 	return p.webScreen(ctx, by, change, kind)
 }
 
+// signedHere reports whether every operation of an approval carries this host's signature
+// (the check before a send, design.md 7.5): false when one does not, or the key does not
+// read.
+func (p *Publish) signedHere(ops []outbox.Op) bool {
+	if p.signer == nil {
+		return false
+	}
+	for _, x := range ops {
+		ok, err := p.signer.Verify(outbox.SignedMessage(x), x.Signature)
+		if err != nil || !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func countChanges(ss []WebScreenIn) int {
 	n := 0
 	for i, s := range ss {
@@ -151,14 +167,20 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, change, kind st
 		if err != nil {
 			return err
 		}
+		held := false
 		for _, o := range s.latest {
 			out.LastApproval = o.ApprovalID
 			if o.State == outbox.Held || o.State == outbox.Failed {
 				again = true
 			}
-			if o.State == outbox.Held && o.Result.Message == outbox.ErrBadSignature.Error() {
-				out.SignatureHeld = true
+			if o.State == outbox.Held {
+				held = true
 			}
+		}
+		// Checked as the send checks it, not by the held message's words (older stores
+		// hold the older words, and a key that does not read holds its error's).
+		if held {
+			out.SignatureHeld = !p.signedHere(s.latest)
 		}
 		return nil
 	})

@@ -320,9 +320,11 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 		delete(s.results, s.resultOrder[0])
 		s.resultOrder = s.resultOrder[1:]
 	}
+	s.work.Add(1) // under mu: the stop waits for it once it has dropped results
 	s.mu.Unlock()
 	// The server's context: closing the browser does not stop an approval or a send.
 	go func() {
+		defer s.work.Done()
 		defer release()
 		s.approve(s.ctx, sess, proof, out)
 	}()

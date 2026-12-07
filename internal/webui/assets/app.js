@@ -1,4 +1,4 @@
-// yugao web: the page draws only with textContent (never innerHTML), and approves only
+// yugao web: the page draws only with textContent (no HTML from text), and approves only
 // what the server's begin returned (openspec/changes/web-approval design-web.md).
 "use strict";
 
@@ -129,15 +129,24 @@
     if (s.push) {
       const p = s.push;
       dl(d, "push", p.remote + " " + p.head + " (head " + (p.head_oid || "").slice(0, 7) + ") → " + (p.base || ""));
+      dl(d, "push 先", p.push_url + (p.estimated ? " (追跡しているブランチからの見積もり)" : ""));
+      if (p.unreviewed) dl(d, "見ていないコミット", p.unreviewed + " 件");
       for (const c of p.commits || []) dl(d, "コミット", (c.oid || "").slice(0, 7) + " " + c.subject + (c.unreviewed ? " [見ていない]" : ""));
       for (const r of p.push_runs || []) dl(d, "push のときに動くもの", r.kind + " " + (r.name || r.path || "") + (r.in_repo ? " [リポジトリの中]" : "") + (r.usual ? " (ふつうの設定)" : ""));
     }
     for (const sd of s.sends || []) {
-      const who = sd.author ? " [書き手: " + sd.author + "]" : "";
-      dl(d, sd.label + who, "", false);
+      // Each operation is named on its own line, with who wrote it from the store's
+      // columns (never from the text), whether it is sent, and what it resolves.
+      dl(d, "送るもの", sd.label + (sd.label_external ? "  [GitHub から来た名前]" : ""));
+      if (sd.author || sd.author_kind) dl(d, "書き手", (sd.author || "?") + (sd.author_kind ? " (" + sd.author_kind + ")" : ""));
+      if (sd.selected !== undefined && sd.selected !== null) dl(d, "送るか", sd.selected ? "送る" : "送らない");
+      if (sd.can_send === false) dl(d, "送れない", sd.why || "送れません");
+      else if (sd.why) dl(d, "わけ", sd.why);
+      if (sd.resolve !== undefined && sd.resolve !== null) dl(d, "スレッドの解決", sd.resolve ? "する" : "しない");
       if (sd.text) {
         dl(d, "題", sd.text.title, sd.external);
-        dl(d, "本文 (文字のまま)", sd.text.body + "\n", sd.external);
+        dl(d, "本文 (文字のまま、" + sd.text.bytes + " バイト)", sd.text.body + "\n", sd.external);
+        for (const h of sd.text.hidden || []) dl(d, "GitHub のページに出ない部分", h);
       }
       if (sd.draft !== undefined && sd.draft !== null) dl(d, "draft", sd.draft ? "する" : "しない");
       if (sd.task_link) dl(d, "タスク", sd.task_link);
@@ -156,6 +165,7 @@
       dl(d, "CI", g.checks_state);
       dl(d, "落ちたもの", (g.failed_checks || []).join(", "));
       dl(d, "mergeable", g.mergeable);
+      dl(d, "merge の状態", g.merge_state);
       dl(d, "承認した人", (g.approvers || []).join(", "));
       if (g.unshown) dl(d, "見せていないもの", g.unshown + " 件");
       if (g.pending_review) dl(d, "pending review", g.pending_review.comments + " 件");
@@ -231,7 +241,8 @@
     } catch (e) { status(e.message, true); return; }
     while (res && !res.done) {
       await new Promise((ok) => setTimeout(ok, 1000));
-      const g = await fetch("/api/results/" + encodeURIComponent(r.session), { credentials: "same-origin" });
+      const g = await fetch("/api/results/" + encodeURIComponent(r.session), { credentials: "same-origin" }).catch(() => null);
+      if (!g || !g.ok) { status("結果を読めません。TUI で確かめてください", true); return; }
       res = await g.json().catch(() => null);
     }
     showResults(res ? res.results : []);

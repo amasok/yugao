@@ -82,7 +82,8 @@ type Server struct {
 	results     map[string]*outcome
 	resultOrder []string
 
-	buildMu sync.Mutex // one making of the screens at a time
+	buildMu sync.Mutex     // one making of the screens at a time
+	work    sync.WaitGroup // the approvals and sends running on ctx
 }
 
 // Start listens on 127.0.0.1 and ::1, on a port the system picks, and serves until ctx is
@@ -129,6 +130,9 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 		s.mu.Lock()
 		s.set, s.session, s.results = nil, nil, nil
 		s.mu.Unlock()
+		// The store is closed after Done: an approval or a send running (ctx done, it
+		// stops soon) ends first. No new one starts once results is nil.
+		s.work.Wait()
 		close(s.done)
 	}()
 	return s, nil
