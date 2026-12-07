@@ -75,7 +75,7 @@ func (r registeredRepo) ownTree(ctx context.Context) bool {
 // (#54): its store, another repository's records, is not opened.
 var ErrForeignGitDir = errors.New("この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、レビューの記録 (store) を開きません。" +
 	".git がシンボリックリンク・ほかのリポジトリを指す gitfile・git の記録が指し返さない worktree のときは開けません。" +
-	"リポジトリの作業ツリーか、git worktree add で作った worktree で動かしてください")
+	"リポジトリの作業ツリーか、git worktree add で作った worktree か、submodule で動かしてください")
 
 // checkOwnTree is nil when dir, in the work tree top (git's toplevel) of the repository
 // whose common directory is common, is in that repository's own work tree (#50, #54):
@@ -157,8 +157,19 @@ func ownTreeOf(ctx context.Context, dir, top, common string) bool {
 	if err != nil {
 		return false
 	}
-	named, err := os.Stat(strings.TrimSpace(string(back)))
-	return err == nil && os.SameFile(named, fi)
+	// git 2.48's worktree.useRelativePaths writes the record relative to its folder.
+	bp := strings.TrimSpace(string(back))
+	if !filepath.IsAbs(bp) {
+		bp = filepath.Join(gitdir, bp)
+	}
+	// Compared as paths, not only as files: a hard link to another worktree's gitfile
+	// is the same file, but not that worktree's .git.
+	named, err := filepath.EvalSymlinks(bp)
+	if err != nil || named != dotgit {
+		return false
+	}
+	nfi, err := os.Lstat(named)
+	return err == nil && os.SameFile(nfi, fi)
 }
 
 // under reports whether dir is top or a folder under it, as files: dir and its parents

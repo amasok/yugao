@@ -117,6 +117,41 @@ func TestAttackForeignLinkedWorktreeNotNamedBack(t *testing.T) {
 	refusedEverywhere(t, sb)
 }
 
+// The sandbox's .git made a hard link to another repository's linked worktree's gitfile:
+// the record names that worktree's .git, the same file but not this work tree's.
+func TestAttackForeignWorktreeGitfileHardLink(t *testing.T) {
+	v := victim(t)
+	wt := filepath.Join(realTempDir(t), "wt")
+	gitRun(t, v, "worktree", "add", "-q", "-b", "wt", wt)
+	sb := filepath.Join(filepath.Dir(wt), "sandbox")
+	mkRepo(t, sb)
+	if err := os.RemoveAll(filepath.Join(sb, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(wt, ".git"), filepath.Join(sb, ".git")); err != nil {
+		t.Skipf("no hard link: %v", err)
+	}
+	refusedEverywhere(t, sb)
+}
+
+// A linked worktree whose record is relative (git 2.48's worktree.useRelativePaths):
+// relative to the record's folder, it names the work tree back and opens.
+func TestOwnTreeRelativeWorktreeRecord(t *testing.T) {
+	r := filepath.Join(realTempDir(t), "repo")
+	mkRepo(t, r)
+	wt := filepath.Join(realTempDir(t), "wt")
+	gitRun(t, r, "worktree", "add", "-q", "-b", "wt", wt)
+	rec := filepath.Join(r, ".git", "worktrees", "wt")
+	rel, err := filepath.Rel(rec, filepath.Join(wt, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(rec, "gitdir"), rel+"\n")
+	if err := checkOwnTree(ctx, wt, wt, filepath.Join(r, ".git")); err != nil {
+		t.Fatalf("checkOwnTree = %v", err)
+	}
+}
+
 // core.worktree of the git directory names a work tree elsewhere (a submodule's git
 // directory, borrowed): the folder the server runs in is not in git's work tree.
 func TestAttackForeignGitDirWithCoreWorktree(t *testing.T) {
