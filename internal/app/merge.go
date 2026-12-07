@@ -357,6 +357,26 @@ func (p *Publish) ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel
 	if err := refuseWebApprove(by); err != nil {
 		return nil, err
 	}
+	pl, err := p.planMerge(ctx, pv)
+	if err != nil {
+		return nil, err
+	}
+	return p.queue(ctx, by, pl, nil)
+}
+
+// mergePlan is an approval to merge, checked before its transaction.
+type mergePlan struct {
+	p          *Publish
+	pv         readmodel.MergePreview
+	id         string
+	apID, opID string
+	now        time.Time
+}
+
+func (pl *mergePlan) at() time.Time { return pl.now }
+
+// planMerge checks pv before the transaction and makes the new operation's ids.
+func (p *Publish) planMerge(ctx context.Context, pv readmodel.MergePreview) (*mergePlan, error) {
 	if !outbox.ValidMethod(pv.Method) || !pv.Allows(pv.Method) {
 		return nil, outbox.ErrBadMethod
 	}
@@ -375,75 +395,50 @@ func (p *Publish) ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel
 	if err != nil {
 		return nil, err
 	}
-	now := p.now()
-	var ops []outbox.Op
-	err = p.store.Update(ctx, func(tx Tx) error {
-		c, err := tx.Change(id)
-		if err != nil {
-			return err
-		}
-		if err := canMergeChange(c); err != nil {
-			return err
-		}
-		if c.Turn != review.TurnUser {
-			return errors.New(whyAgentTurn)
-		}
-		m, _, err := tx.RepoMeta()
-		if err != nil {
-			return err
-		}
-		s, err := readOps(tx, id)
-		if err != nil {
-			return err
-		}
-		if _, blocked := mergeOps(s); blocked {
-			return errors.New(whyUnfinished)
-		}
-		link := review.LinkOf(c, m)
-		if !linkVerified(p.linker, c, m) || !strings.EqualFold(link.Owner, pv.Owner) || !strings.EqualFold(link.Name, pv.Name) ||
-			link.Number != pv.Number || link.NodeID != pv.PRNodeID || c.HeadBranch != pv.Head || c.BaseBranch != pv.Base ||
-			!strings.EqualFold(m.Owner+"/"+m.Name, pv.BaseRepo) {
-			return ErrChanged
-		}
-		// git is read inside the transaction (local and quick).
-		local, err := p.git.BranchOID(ctx, c.HeadBranch)
-		if err != nil || local != pv.HeadOID {
-			return ErrChanged
-		}
-		for _, o := range s.all {
-			if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
-				// Revoked first: should the transaction fail, the approval is held, not sent.
-				if err := p.signer.Revoke(o.ApprovalID); err != nil {
-					return err
-				}
-				if err := o.Discard(now); err != nil {
-					return err
-				}
-				if err := tx.UpdateOp(o); err != nil {
-					return err
-				}
-			}
-		}
-		ops, err = outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: c.ID, ApprovalID: apID, ID: opID, By: by, At: now,
-			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer},
-			Merge: outbox.MergePayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
-				Branch: c.HeadBranch, HeadOID: local, BaseBranch: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name, Method: pv.Method}})
-		if err != nil {
-			return err
-		}
-		for i := range ops {
-			if ops[i].Signature, err = p.signer.Sign(outbox.SignedMessage(ops[i])); err != nil {
-				return err
-			}
-		}
-		for _, o := range ops {
-			if err := tx.InsertOp(o); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return ops, err
+	return &mergePlan{p: p, pv: pv, id: id, apID: apID, opID: opID, now: p.now()}, nil
+}
+
+// build compares the screen's values with the change and git as they are now and makes
+// the merge's operation, writing nothing.
+func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error) {
+	p, pv := pl.p, pl.pv
+	c, err := tx.Change(pl.id)
+	if err != nil {
+		return nil, opsState{}, err
+	}
+	if err := canMergeChange(c); err != nil {
+		return nil, opsState{}, err
+	}
+	if c.Turn != review.TurnUser {
+		return nil, opsState{}, errors.New(whyAgentTurn)
+	}
+	m, _, err := tx.RepoMeta()
+	if err != nil {
+		return nil, opsState{}, err
+	}
+	s, err := readOps(tx, pl.id)
+	if err != nil {
+		return nil, opsState{}, err
+	}
+	if _, blocked := mergeOps(s); blocked {
+		return nil, opsState{}, errors.New(whyUnfinished)
+	}
+	link := review.LinkOf(c, m)
+	if !linkVerified(p.linker, c, m) || !strings.EqualFold(link.Owner, pv.Owner) || !strings.EqualFold(link.Name, pv.Name) ||
+		link.Number != pv.Number || link.NodeID != pv.PRNodeID || c.HeadBranch != pv.Head || c.BaseBranch != pv.Base ||
+		!strings.EqualFold(m.Owner+"/"+m.Name, pv.BaseRepo) {
+		return nil, opsState{}, ErrChanged
+	}
+	// git is read inside the transaction (local and quick).
+	local, err := p.git.BranchOID(ctx, c.HeadBranch)
+	if err != nil || local != pv.HeadOID {
+		return nil, opsState{}, ErrChanged
+	}
+	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: c.ID, ApprovalID: pl.apID, ID: pl.opID, By: by, At: pl.now,
+		Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer},
+		Merge: outbox.MergePayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
+			Branch: c.HeadBranch, HeadOID: local, BaseBranch: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name, Method: pv.Method}})
+	return ops, s, err
 }
 
 // sendMerge sends o, the merge of an approval to merge (design.md 6.6). sendOne has

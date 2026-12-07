@@ -216,8 +216,12 @@ const SourceReviewed = "reviewed"
 // is not read (SignatureChecked is always false), so a row written into the store shows
 // here as well. The TUI checks it before it sends.
 type ApprovalRecorded struct {
-	Kind             string               `json:"kind"`
-	ApprovedAt       time.Time            `json:"approved_at"`
+	Kind       string    `json:"kind"`
+	ApprovedAt time.Time `json:"approved_at"`
+	// ApprovedBy is where the user approved, the store's approved_by: the TUI's user or
+	// the browser's (openspec/changes/web-approval design.md 7 章; "?" for a value that is
+	// not the user).
+	ApprovedBy       string               `json:"approved_by"`
 	SignatureChecked bool                 `json:"signature_checked"`
 	Fingerprint      string               `json:"fingerprint"`
 	HiddenOps        int                  `json:"hidden_ops"`
@@ -543,7 +547,10 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 		kind = string(outbox.ApprovalPublish)
 	}
 	r := &ApprovalRecorded{Kind: oneOf(kind, false, approvalKinds...), ApprovedAt: ops[0].ApprovedAt.UTC(),
-		Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}
+		ApprovedBy: "?", Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}
+	if by := ops[0].ApprovedBy; by.IsUser() { // exactly the TUI's user or the browser's
+		r.ApprovedBy = string(by)
+	}
 	for _, o := range ops {
 		if o.Target != "" && !visible[o.Target] {
 			r.HiddenOps++

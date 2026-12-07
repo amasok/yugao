@@ -361,6 +361,36 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 	if err := refuseWebApprove(by); err != nil {
 		return nil, err
 	}
+	pl, err := p.planReview(ctx, pv)
+	if err != nil {
+		return nil, err
+	}
+	return p.queue(ctx, by, pl, nil)
+}
+
+// reviewPlan is an approval to review, checked before its transaction.
+type reviewPlan struct {
+	p                        *Publish
+	pv                       readmodel.ReviewPreview
+	id                       string
+	pending                  bool
+	event                    string
+	lines                    []readmodel.ReviewItem
+	body                     *readmodel.ReviewItem
+	replies, resolves        []readmodel.RespondItem
+	c0                       review.Change
+	files                    []anchor.File
+	opIDs, tokens, threadIDs []string
+	replyTokens              []string
+	approvalID               string
+	now                      time.Time
+}
+
+func (pl *reviewPlan) at() time.Time { return pl.now }
+
+// planReview checks pv before the transaction, reads the diff its lines are placed on and
+// makes the new operations' ids.
+func (p *Publish) planReview(ctx context.Context, pv readmodel.ReviewPreview) (*reviewPlan, error) {
 	id, err := p.changeID(ctx, pv.ChangeID)
 	if err != nil {
 		return nil, err
@@ -493,9 +523,20 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 	if err != nil {
 		return nil, err
 	}
-	now := p.now()
+	return &reviewPlan{p: p, pv: pv, id: id, pending: pending, event: event, lines: lines, body: body, replies: replies,
+		resolves: resolves, c0: c0, files: files, opIDs: opIDs, tokens: tokens, threadIDs: threadIDs, replyTokens: replyTokens,
+		approvalID: approvalID, now: p.now()}, nil
+}
+
+// build compares the screen's values with the change, its threads and drafts as they are
+// now (ErrChanged when one differs) and makes the operations, writing nothing.
+func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error) {
+	pv, id, pending, event, lines, body, replies, resolves := pl.pv, pl.id, pl.pending, pl.event, pl.lines, pl.body, pl.replies, pl.resolves
+	p, c0, files, opIDs, tokens, threadIDs, replyTokens, approvalID, now := pl.p, pl.c0, pl.files, pl.opIDs, pl.tokens, pl.threadIDs,
+		pl.replyTokens, pl.approvalID, pl.now
 	var ops []outbox.Op
-	err = p.store.Update(ctx, func(tx Tx) error {
+	var s opsState
+	err := func() error {
 		c, err := tx.Change(id)
 		if err != nil {
 			return err
@@ -504,7 +545,7 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 		if err != nil {
 			return err
 		}
-		s, err := readOps(tx, id)
+		s, err = readOps(tx, id)
 		if err != nil {
 			return err
 		}
@@ -593,39 +634,12 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 				whole.PendingCommit = pv.PendingReview.CommitOID
 			}
 		}
-		for _, o := range s.all {
-			if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
-				// Revoked first: should the transaction fail, the approval is held, not sent.
-				if err := p.signer.Revoke(o.ApprovalID); err != nil {
-					return err
-				}
-				if err := o.Discard(now); err != nil {
-					return err
-				}
-				if err := tx.UpdateOp(o); err != nil {
-					return err
-				}
-			}
-		}
 		ops, err = outbox.NewReviewApproval(outbox.ReviewApproval{ChangeID: c.ID, ApprovalID: approvalID, By: by, At: now,
 			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer}, Whole: whole, Event: event, Body: rb, Lines: rls,
 			Replies: rrs, Resolves: rss, OpIDs: opIDs, Tokens: tokens})
-		if err != nil {
-			return err
-		}
-		for i := range ops {
-			if ops[i].Signature, err = p.signer.Sign(outbox.SignedMessage(ops[i])); err != nil {
-				return err
-			}
-		}
-		for _, o := range ops {
-			if err := tx.InsertOp(o); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return ops, err
+		return err
+	}()
+	return ops, s, err
 }
 
 // sendReview sends o, the next operation of an approval to review.

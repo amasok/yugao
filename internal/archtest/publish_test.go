@@ -64,6 +64,10 @@ var selectorRules = []selectorRule{
 		why: "only the TUI and the MCP server's sync_reviews sync (the CLI runs in the sandbox, with no token)"},
 	{pkg: "", names: []string{"PickReply", "DeleteReply", "SetResolveOnSend", "SetHold"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/review"},
 		why: "only the user chooses what is sent, resolved or held back (design.md 4.4, 9 章)"},
+	// openspec/changes/web-approval design.md 4.3・7 章: the browser approves only through
+	// the passkey's check, and only the Web server makes that check's proof.
+	{pkg: "", names: []string{"ApproveVerified", "NewWebProof"}, allowed: []string{"internal/webui", "internal/app"},
+		why: "only the Web server approves with the passkey's check (user:web)"},
 	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
 		why: "the key that signs is built for the TUI only"},
 }
@@ -202,6 +206,16 @@ import ("github.com/amasok/yugao/internal/gitrepo"; "github.com/amasok/yugao/int
 func f(r *gitrepo.Repo, c *github.Client) { r.Push(nil, "", "", ""); c.CreatePullRequest(nil, github.NewPullRequest{}) }`, 0},
 		{"push without gitrepo", "internal/tui", `package tui
 func f(s interface{ Push() }) { s.Push() }`, 0},
+		// openspec/changes/web-approval design.md 7 章.
+		{"tui approves verified", "internal/tui", `package tui
+func f(p interface{ ApproveVerified(); NewWebProof() }) { p.NewWebProof(); p.ApproveVerified() }`, 2},
+		{"wire approves verified", "internal/wire", `package wire
+func f(p interface{ ApproveVerified(); NewWebProof() }) { p.NewWebProof(); p.ApproveVerified() }`, 2},
+		{"webui approves verified", "internal/webui", `package webui
+func f(p interface{ ApproveVerified(); NewWebProof() }) { p.NewWebProof(); p.ApproveVerified() }`, 0},
+		{"webui approves as the tui", "internal/webui", `package webui
+func f(p interface{ Approve(); ApproveRespond(); ApproveMerge(); ApproveReview() }) {
+	p.Approve(); p.ApproveRespond(); p.ApproveMerge(); p.ApproveReview() }`, 4},
 	} {
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, "x.go", tc.src, parser.SkipObjectResolution)
