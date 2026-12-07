@@ -190,6 +190,24 @@ func TestApprovalShowRefreshesWithoutWriting(t *testing.T) {
 }
 
 // Secrets in the settings that run on push are not printed: no value, no hash.
+// A push URL with a password closes the publish screen (it is not the remote's), and the
+// password is in neither the reasons nor anywhere else.
+func TestApprovalShowHidesPushURLSecret(t *testing.T) {
+	f := newPubFixture(t)
+	f.repo.Git("config", "remote.origin.pushurl", "https://u:PUSHSECRET@github.com/octo/hello.git")
+	a := showApproval(t, f.repo.Dir, "feat/x")
+	b, err := json.Marshal(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "PUSHSECRET") {
+		t.Errorf("push URL secret is out: %s", b)
+	}
+	if s := screenOf(t, a, readmodel.ScreenPublish); s.Opens || len(s.WhyNot) == 0 {
+		t.Errorf("screen = %+v", s)
+	}
+}
+
 func TestApprovalShowHidesPushSecrets(t *testing.T) {
 	f := newPubFixture(t)
 	f.repo.Git("config", "http.proxy", "http://u:pass@proxy:8080")
