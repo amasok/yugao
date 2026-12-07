@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -73,15 +74,23 @@ func (f *fixture) options() Options {
 // screen (the renderer writes only what changed to the terminal).
 type probe struct {
 	m      *Model
-	screen *atomic.Value // the screen without colors
-	raw    *atomic.Value // the screen as drawn
+	screen *atomic.Value   // the screen without colors
+	raw    *atomic.Value   // the screen as drawn
+	cmds   *sync.WaitGroup // the commands the model returned that have not finished
 }
 
 func (p probe) Init() tea.Cmd { return p.m.Init() }
 
 func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, cmd := p.m.Update(msg)
-	return p, cmd
+	if cmd == nil {
+		return p, nil
+	}
+	p.cmds.Add(1)
+	return p, func() tea.Msg {
+		defer p.cmds.Done()
+		return cmd()
+	}
 }
 
 func (p probe) View() tea.View {
@@ -100,12 +109,27 @@ type run struct {
 
 func start(t *testing.T, opt Options) *run {
 	t.Helper()
-	p := probe{m: New(context.Background(), opt), screen: &atomic.Value{}, raw: &atomic.Value{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	p := probe{m: New(ctx, opt), screen: &atomic.Value{}, raw: &atomic.Value{}, cmds: &sync.WaitGroup{}}
 	p.screen.Store("")
 	p.raw.Store("")
 	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(120, 40))
 	r := &run{t: t, tm: tm, p: p}
-	t.Cleanup(func() { _ = tm.Quit() })
+	// The model's background commands (sync, refresh) write under .git/yugao, so they must
+	// be over before the temporary directories are removed (cleanups run last-in first-out).
+	// Quit, cancel what they wait on, then wait for the program and for the commands.
+	t.Cleanup(func() {
+		_ = tm.Quit()
+		cancel()
+		tm.WaitFinished(t, teatest.WithFinalTimeout(10*time.Second))
+		done := make(chan struct{})
+		go func() { p.cmds.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Error("the model's commands did not finish after the program quit")
+		}
+	})
 	return r
 }
 
