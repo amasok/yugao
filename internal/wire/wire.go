@@ -33,7 +33,10 @@ type Services struct {
 	// Status is the MCP server's get_status: this repository only, read as `yugao status`
 	// reads it (nil but for the MCP server).
 	Status *app.Status
-	store  *store.Store
+	// Approval is the MCP server's get_approval: read as `yugao approval show` reads it,
+	// the store opened only to read on every call (nil but for the MCP server).
+	Approval *app.ApprovalShow
+	store    *store.Store
 }
 
 // ErrOtherCommonDir is a repository whose common directory git finds is not the one
@@ -190,6 +193,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count).
 			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top})
 		s.Status = RepoStatus(repo.CommonDir())
+		s.Approval = RepoApproval(repo)
 		return s, nil
 	}
 	key := keyAdapter{ak}
@@ -318,11 +322,12 @@ func (a keyAdapter) Verify(msg []byte, sig string) (bool, error) {
 }
 
 // storeAdapter makes *store.Store an app.Store: the store's transactions are *store.Tx,
-// which has app.Tx's methods.
+// which has app.Tx's methods (and app.ReadTx's, through store.ReadTx).
 type storeAdapter struct{ s *store.Store }
 
 var (
 	_ app.Tx            = (*store.Tx)(nil)
+	_ app.ReadTx        = (*store.ReadTx)(nil)
 	_ app.Git           = (*gitrepo.Repo)(nil)
 	_ app.PublishGit    = (*gitrepo.Repo)(nil)
 	_ app.Remote        = (*ghsync.Sender)(nil)
@@ -347,8 +352,9 @@ func (a storeAdapter) Update(ctx context.Context, fn func(app.Tx) error) error {
 // DataVersion lets app.Query.Wait look only when someone wrote (app.DataVersioner).
 func (a storeAdapter) DataVersion(ctx context.Context) (int64, error) { return a.s.DataVersion(ctx) }
 
-func (a storeAdapter) View(ctx context.Context, fn func(app.Tx) error) error {
-	return a.s.View(ctx, func(t *store.Tx) error { return fn(t) })
+func (a storeAdapter) View(ctx context.Context, fn func(app.ReadTx) error) error {
+	// Only the reading functions: the transaction cannot be asserted back to app.Tx.
+	return a.s.View(ctx, func(t *store.Tx) error { return fn(&t.ReadTx) })
 }
 
 // LockSend takes the store's send lock (app.SendLock).

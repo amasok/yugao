@@ -111,11 +111,13 @@ var oidRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // fixesOf are the fix commits of thread threadID a reply links to (design.md 6.3): not
 // lost, whole oids, in head's history; at most outbox.MaxFixLinks.
-func (p *Publish) fixesOf(ctx context.Context, tx Tx, threadID, head string) ([]string, error) {
+func (p approvalLocal) fixesOf(ctx context.Context, tx ReadTx, threadID, head string) ([]string, error) {
 	links, err := tx.FixLinks(threadID)
 	if err != nil {
 		return nil, err
 	}
+	// Not written yet, the links the head read would make (approval show: design.md 3.1).
+	links = p.plan.linksOf(threadID, links)
 	var out []string
 	for _, l := range links {
 		if l.Lost || !oidRE.MatchString(l.OID) || len(out) >= outbox.MaxFixLinks {
@@ -134,7 +136,7 @@ func (p *Publish) fixesOf(ctx context.Context, tx Tx, threadID, head string) ([]
 
 // replyBody is what reply r of thread th sends (but the marker), linking the fix commits in
 // head's history.
-func (p *Publish) replyBody(ctx context.Context, tx Tx, link review.PRLink, th review.Thread, r review.GHReply, head string) (string, error) {
+func (p approvalLocal) replyBody(ctx context.Context, tx ReadTx, link review.PRLink, th review.Thread, r review.GHReply, head string) (string, error) {
 	var fixes []string
 	if th.GH.Subject != review.SubjectConversation {
 		var err error
@@ -181,7 +183,7 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if err != nil {
 		return out, err
 	}
-	c, m, s, err := p.load(ctx, id)
+	c, m, s, err := p.local().load(ctx, id)
 	if err != nil {
 		return out, err
 	}
@@ -201,7 +203,7 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if err := p.keepMine(ctx, id, read); err != nil {
 		return out, err
 	}
-	if c, m, s, err = p.load(ctx, id); err != nil {
+	if c, m, s, err = p.local().load(ctx, id); err != nil {
 		return out, err
 	}
 	if err := canRespond(c, s, again); err != nil {
@@ -218,106 +220,43 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if err != nil {
 		return out, err
 	}
-	pushURL, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
-	if err != nil {
-		return out, fmt.Errorf("%w (%s)", ErrRemoteChanged, termsafe.String(err.Error()))
-	}
-	local, err := p.git.BranchOID(ctx, c.HeadBranch)
+	l, err := p.local().localRespond(ctx, c, m, s, again, read, p.remote.RemoteBranch, nil)
 	if err != nil {
 		return out, err
 	}
-	ghOID, found, err := p.remote.RemoteBranch(ctx, pushURL, c.HeadBranch)
-	if err != nil {
-		return out, err
-	}
-	if !found {
-		return out, ErrNoRemoteBranch
-	}
-	push := ghOID != local
-	if push {
-		ok, err := p.git.HasCommit(ctx, ghOID)
-		if err != nil {
-			return out, err
-		}
-		if ok {
-			ok, err = p.git.IsAncestor(ctx, ghOID, local)
-			if err != nil {
-				return out, err
-			}
-		}
-		if !ok {
-			// F refuses while held or failed operations are there: x first (#24).
-			if g := s.stuckGuide(" F で取り込んでください"); g != "" {
-				return out, &keyedError{ErrGitHubAhead, whyGitHubAheadPrefix + g}
-			}
-			return out, ErrGitHubAhead
-		}
-	}
-	out = readmodel.RespondPreview{ChangeID: c.ID, Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name,
-		Number: link.Number, PRNodeID: link.NodeID, Viewer: termsafe.String(viewer.Login), ViewerID: viewer.ID,
-		Remote: m.Remote, PushURL: termsafe.String(pushURL), Head: c.HeadBranch, LocalOID: local, GitHubOID: ghOID, Push: push,
-		Commits: []readmodel.PublishCommit{}, Replies: []readmodel.RespondItem{}, Resolves: []readmodel.RespondItem{},
-		Reviewers: []readmodel.RespondReviewer{}, Warnings: []string{}, Reapprove: again, SendMode: sendModeOf(p.sendMode)}
-	if pr := read.Pending; pr != nil {
-		out.PendingReview = &readmodel.RespondPending{NodeID: pr.NodeID, CommitOID: pr.CommitOID, Comments: pr.Comments,
-			HasBody: pr.HasBody}
-	}
-	if push {
-		runs, err := p.git.PushRuns(ctx, m.Remote)
-		if err != nil {
-			return out, err
-		}
-		out.PushRunsOf = outbox.PushRunsDigest(runs)
-		out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home, m.Remote, pushURL)
-		if out.MorePushRuns > 0 {
-			out.Warnings = append(out.Warnings, ErrTooManyPushRuns.Error())
-		}
-		if err := p.pushedCommits(ctx, c, ghOID, local, &out); err != nil {
-			return out, err
-		}
-	}
-	// Who else may be asked (request-reviewers design.md 2.2・3 章): approving again, the
-	// requests held or failed are picked again (5.3).
-	var earlier []string
-	if again {
-		earlier = earlierNames(s.stuck)
-	}
-	cands, ws, err := p.candidates(ctx, c, m, again, earlier)
-	if err != nil {
-		return out, err
-	}
-	out.Warnings = append(out.Warnings, ws...)
-	cands = notViewer(cands, viewer.Login)
+	return p.completeRespond(ctx, l, c, m, read, viewer)
+}
+
+// completeRespond is the GitHub stage of the screen to respond (PrepareRespond) after its
+// local stage l: the viewer, the reviewers looked up (kept in memory for the approval),
+// and the failed checks as read.
+func (p *Publish) completeRespond(ctx context.Context, l respondLocal, c review.Change, m review.RepoMeta,
+	read review.PRRead, viewer outbox.Viewer) (readmodel.RespondPreview, error) {
+	out := l.out
+	out.Viewer, out.ViewerID = termsafe.String(viewer.Login), viewer.ID
+	cands := notViewer(l.cands, viewer.Login)
 	cands = notViewer(cands, read.Snapshot.ViewerLogin)
 	looked := p.lookup(ctx, m.Owner, cands)
-	if err := p.respondItems(ctx, c, link, read, local, &out); err != nil {
-		return out, err
-	}
 	keys := respondCandidates(cands, looked, read, &out)
 	p.keepCandidates(c.ID, viewer.Login, keys)
 	if !out.Push && len(out.Replies) == 0 && len(out.Resolves) == 0 && len(keys) == 0 {
 		return out, outbox.ErrNothingToSend
 	}
-	if read.Snapshot.Checks.State == "FAILURE" || read.Snapshot.Checks.State == "ERROR" {
-		names := read.Snapshot.Checks.Failed() // not those still running
-		w := "CI が失敗しています"
-		if len(names) > 0 {
-			w += " (" + strings.Join(names, "、") + ")"
-		}
-		out.Warnings = append(out.Warnings, termsafe.String(w))
+	if w := ciWarning(read.Snapshot); w != "" {
+		out.Warnings = append(out.Warnings, w)
 	}
 	return out, nil
 }
 
 // pushedCommits are the commits the push sends (GitHub's head to the local one), marked
 // when they came after the head last asked to review.
-func (p *Publish) pushedCommits(ctx context.Context, c review.Change, from, to string, out *readmodel.RespondPreview) error {
+func (p approvalLocal) pushedCommits(ctx context.Context, c review.Change, from, to string, out *readmodel.RespondPreview) error {
 	cs, err := p.git.Commits(ctx, from, to)
 	if err != nil {
 		return err
 	}
 	since := c.StartOID
-	if err := p.store.View(ctx, func(tx Tx) error {
+	if err := p.store.View(ctx, func(tx ReadTx) error {
 		r, ok, err := tx.LastRequestedRound(c.ID)
 		if ok {
 			since = r.RequestedOID
@@ -351,13 +290,13 @@ func (p *Publish) pushedCommits(ctx context.Context, c review.Change, from, to s
 // store's drafts and choices, joined to what was read on GitHub: a thread whose node id the
 // reading did not have (one the store says is of this pull request but GitHub does not) is
 // left out (design.md 6.2).
-func (p *Publish) respondItems(ctx context.Context, c review.Change, link review.PRLink, read review.PRRead, head string,
+func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link review.PRLink, read review.PRRead, head string,
 	out *readmodel.RespondPreview) error {
 	byNode := map[string]review.GHThreadRead{}
 	for _, t := range read.Threads {
 		byNode[t.NodeID] = t
 	}
-	return p.store.View(ctx, func(tx Tx) error {
+	return p.store.View(ctx, func(tx ReadTx) error {
 		v, err := loadView(tx, c)
 		if err != nil {
 			return err
@@ -668,7 +607,7 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 				if !ok || r.State != review.ReplyDraft || r.ThreadID != th.ID || r.ChangeID != c.ID {
 					return ErrChanged
 				}
-				body, err := p.replyBody(ctx, tx, link, th, r, local)
+				body, err := p.local().replyBody(ctx, tx, link, th, r, local)
 				if err != nil {
 					return err
 				}
@@ -754,7 +693,7 @@ const maxReviewers = 50
 // replyInFlight reports whether an operation sending reply r is not finished (design.md
 // 4.4: a reply being sent may not change): pending or sending, or to be looked for and not
 // discarded.
-func replyInFlight(tx Tx, r review.GHReply) (bool, error) {
+func replyInFlight(tx ReadTx, r review.GHReply) (bool, error) {
 	ops, err := tx.OpsOfChange(r.ChangeID)
 	if err != nil {
 		return false, err

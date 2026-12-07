@@ -152,7 +152,7 @@ func (s *Sync) TheirsSettings(ctx context.Context) ([]string, []outbox.PushRun, 
 func (s *Sync) FindTheirs(ctx context.Context, number int) (string, bool, error) {
 	var id string
 	var ok bool
-	err := s.store.View(ctx, func(tx Tx) error {
+	err := s.store.View(ctx, func(tx ReadTx) error {
 		c, found, err := tx.LiveTheirs(number)
 		id, ok = c.ID, found
 		return err
@@ -216,7 +216,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 	var open int
 	var paused time.Duration
 	now := s.now()
-	err := s.store.View(ctx, func(tx Tx) error {
+	err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if existing, exists, err = tx.LiveTheirs(number); err != nil || exists {
 			return err
@@ -454,7 +454,7 @@ func (s *Sync) keepLive(ctx context.Context, number int) {
 	var c review.Change
 	var ths []review.Thread
 	var ok bool
-	if s.store.View(ctx, func(tx Tx) error {
+	if s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, ok, err = tx.LiveTheirs(number); err != nil || !ok {
 			return err
@@ -496,7 +496,7 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 	if err != nil {
 		res.Warnings = append(res.Warnings, "新しい head に当て直せませんでした: "+termsafe.String(err.Error()))
 	}
-	_ = s.store.View(ctx, func(tx Tx) error {
+	_ = s.store.View(ctx, func(tx ReadTx) error {
 		cur, err := tx.Change(c.ID)
 		if err == nil {
 			c = cur
@@ -525,7 +525,7 @@ func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string
 	}
 	var c review.Change
 	var m review.RepoMeta
-	if err := s.store.View(ctx, func(tx Tx) error {
+	if err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err
@@ -569,7 +569,7 @@ func (s *Sync) keepTheirs(ctx context.Context, id string, res *readmodel.SyncRes
 	var c review.Change
 	var ths []review.Thread
 	var live bool
-	err := s.store.View(ctx, func(tx Tx) error {
+	err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err

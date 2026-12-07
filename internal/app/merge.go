@@ -94,7 +94,7 @@ func canMergeChange(c review.Change) error {
 }
 
 // headWhy is why the local head and GitHub's are not the same ("" when they are).
-func (p *Publish) headWhy(ctx context.Context, local, gh string) (string, error) {
+func (p approvalLocal) headWhy(ctx context.Context, local, gh string) (string, error) {
 	switch {
 	case gh == "":
 		return whyNoHead, nil
@@ -198,7 +198,7 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	if err != nil {
 		return out, err
 	}
-	c, m, _, err := p.load(ctx, id)
+	c, m, _, err := p.local().load(ctx, id)
 	if err != nil {
 		return out, err
 	}
@@ -215,7 +215,7 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	if err != nil {
 		return out, err
 	}
-	c, m, s, err := p.load(ctx, id)
+	c, m, s, err := p.local().load(ctx, id)
 	if err != nil {
 		return out, err
 	}
@@ -230,6 +230,27 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	if snap.State != review.PROpen {
 		return out, ErrPRNotOpen
 	}
+	if out, err = p.local().localMerge(ctx, c, m, s, snap); err != nil {
+		return out, err
+	}
+	viewer, err := p.remote.Viewer(ctx)
+	if err != nil {
+		return readmodel.MergePreview{}, err
+	}
+	out.Viewer, out.ViewerID = termsafe.String(viewer.Login), viewer.ID
+	return out, nil
+}
+
+// localMerge is the local stage of the screen to merge change c (PrepareMerge), from the
+// pull request as read (snap): a *MergeBlockedError with what is not as it must be, or the
+// screen but the viewer.
+func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review.RepoMeta, s opsState,
+	snap review.PRSnapshot) (readmodel.MergePreview, error) {
+	var out readmodel.MergePreview
+	if err := canMergeChange(c); err != nil {
+		return out, err
+	}
+	link := review.LinkOf(c, m)
 	var why []string
 	if snap.IsDraft {
 		why = append(why, whyDraft)
@@ -275,12 +296,8 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	if len(why) > 0 {
 		return out, &MergeBlockedError{Reasons: why}
 	}
-	viewer, err := p.remote.Viewer(ctx)
-	if err != nil {
-		return out, err
-	}
 	out = readmodel.MergePreview{ChangeID: c.ID, Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name,
-		Number: link.Number, PRNodeID: link.NodeID, Viewer: termsafe.String(viewer.Login), ViewerID: viewer.ID,
+		Number: link.Number, PRNodeID: link.NodeID,
 		Head: c.HeadBranch, HeadOID: local, Base: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name,
 		Approvers: []string{}, ReviewDecision: snap.ReviewDecision, ChecksState: snap.Checks.State,
 		MergeState: termsafe.String(snap.MergeState), Mergeable: termsafe.String(snap.Mergeable),
@@ -311,9 +328,9 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 }
 
 // openLocalThreads counts the change's local threads not resolved.
-func (p *Publish) openLocalThreads(ctx context.Context, id string) (int, error) {
+func (p approvalLocal) openLocalThreads(ctx context.Context, id string) (int, error) {
 	n := 0
-	err := p.store.View(ctx, func(tx Tx) error {
+	err := p.store.View(ctx, func(tx ReadTx) error {
 		ths, err := tx.Threads(id)
 		if err != nil {
 			return err

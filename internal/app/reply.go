@@ -18,7 +18,7 @@ import (
 // githubThread loads the GitHub thread ref names for by on a change whose round trip may go
 // on. An agent may only reach a thread the user handed to it (one with a GitHub comment it
 // may read): another is not found to it (design.md 4.3, 4.4).
-func githubThread(tx Tx, by actor.Actor, ref string) (review.Thread, review.Change, error) {
+func githubThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.Change, error) {
 	th, c, err := loadThread(tx, ref)
 	if err != nil {
 		return th, c, err
@@ -43,7 +43,7 @@ func githubThread(tx Tx, by actor.Actor, ref string) (review.Thread, review.Chan
 
 // checkLineDrafts is nil when change c may get another line draft (review.MaxLineDrafts
 // not sent).
-func checkLineDrafts(tx Tx, c review.Change) error {
+func checkLineDrafts(tx ReadTx, c review.Change) error {
 	rps, err := tx.RepliesOfChange(c.ID)
 	if err != nil {
 		return err
@@ -115,7 +115,7 @@ func (r *Review) DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInp
 		return review.Thread{}, review.GHReply{}, err
 	}
 	var c review.Change
-	if err := r.store.View(ctx, func(tx Tx) error {
+	if err := r.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err
@@ -196,7 +196,7 @@ func (r *Review) DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInp
 // the review) and the conversation (the review's body), which an agent reaches whether or
 // not they were handed to it. A GitHub review thread (of either) an agent reaches only when
 // it was handed to it (design-review.md 1 章: as it is).
-func draftThread(tx Tx, by actor.Actor, ref string) (review.Thread, review.Change, error) {
+func draftThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.Change, error) {
 	th, c, err := loadThread(tx, ref)
 	if err != nil {
 		return th, c, err
@@ -299,7 +299,7 @@ func (r *Review) DraftReply(ctx context.Context, by actor.Actor, threadRef, body
 
 // liveReply is the reply draft of the thread (review.ErrNoReply when there is none) and
 // whether it is being sent.
-func liveReply(tx Tx, th review.Thread) (review.GHReply, bool, error) {
+func liveReply(tx ReadTx, th review.Thread) (review.GHReply, bool, error) {
 	cur, ok, err := tx.LiveReply(th.ID)
 	if err != nil {
 		return cur, false, err

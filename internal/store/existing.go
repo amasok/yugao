@@ -259,26 +259,67 @@ func (p *place) still(ctx context.Context, c sqliteConn) error {
 	if err1 != nil || err2 != nil || db != p.dirBorn || fb != p.fileBorn {
 		return ErrSwapped
 	}
-	rows, err := c.QueryContext(ctx, "PRAGMA database_list", nil)
+	name, err := mainFile(ctx, c)
 	if err != nil {
 		return err
+	}
+	if name != p.want {
+		return ErrSwapped
+	}
+	return sameOpened(name, p.fi)
+}
+
+// mainFile is the name of the file the connection c opened as its main database, as
+// SQLite keeps it (PRAGMA database_list: absolute, its links resolved). A connection
+// without a main database is ErrSwapped.
+func mainFile(ctx context.Context, c sqliteConn) (string, error) {
+	rows, err := c.QueryContext(ctx, "PRAGMA database_list", nil)
+	if err != nil {
+		return "", err
 	}
 	defer rows.Close()
 	dest := make([]driver.Value, len(rows.Columns()))
 	for {
 		if err := rows.Next(dest); err != nil {
 			if err == io.EOF {
-				return ErrSwapped // no main database
+				return "", ErrSwapped // no main database
 			}
-			return err
+			return "", err
 		}
 		if len(dest) < 3 || text(dest[1]) != "main" {
 			continue
 		}
-		if text(dest[2]) != p.want {
-			return ErrSwapped
+		return text(dest[2]), nil
+	}
+}
+
+// sameOpened is nil when name, the file SQLite says it opened (mainFile), is the file
+// checked (fi, as Lstat saw it before opening), and ErrSwapped otherwise: a file that is
+// not there, a link (SQLite resolves links in the name it keeps, so it never names one)
+// or another file.
+func sameOpened(name string, fi fs.FileInfo) error {
+	if name == "" || !filepath.IsAbs(name) {
+		return ErrSwapped // a temporary or in-memory database
+	}
+	oi, err := os.Lstat(name)
+	if err != nil || oi.Mode()&fs.ModeSymlink != 0 || !os.SameFile(fi, oi) {
+		return ErrSwapped
+	}
+	return nil
+}
+
+// checkOpenedFile is a safeConnector check: that the connection c opened the file checked
+// (fi) and no other (mainFile and sameOpened).
+func checkOpenedFile(fi fs.FileInfo) func(ctx context.Context, c sqliteConn) error {
+	return func(ctx context.Context, c sqliteConn) error {
+		if stillHook != nil {
+			stillHook()
 		}
-		return nil
+		name, err := mainFile(ctx, c)
+		if err != nil {
+			return err
+		}
+		return sameOpened(name, fi)
 	}
 }
 

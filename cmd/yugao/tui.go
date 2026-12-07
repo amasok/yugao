@@ -55,7 +55,8 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	theme := screenOptions{theme: tui.ThemeFor(cfg.UI.Theme)} // before the TUI takes the terminal
+	// before the TUI takes the terminal
+	theme := screenOptions{theme: tui.ThemeFor(cfg.UI.Theme), editor: cfg.UI.Editor}
 	// The agent A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章): why there is none is
 	// said when A is pressed.
 	theme.asker, theme.askerErr = wire.Asker(cfg)
@@ -93,7 +94,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 		Sync:         s.Sync,
 		FastForward:  s.FastForward,
 		DataVersion:  s.DataVersion,
-		RunEditor:    runEditor,
+		RunEditor:    editorRunner(theme.editor),
 		Theme:        theme.theme,
 		Asker:        theme.asker,
 		AskerErr:     theme.askerErr,
@@ -106,6 +107,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 // of [agent].
 type screenOptions struct {
 	theme        mdrender.Theme
+	editor       string // [ui] editor: tried before $VISUAL and $EDITOR
 	asker        agentask.Asker
 	askerErr     error
 	askerName    string
@@ -178,8 +180,12 @@ func homeShort(p string) string {
 	return p
 }
 
-// editorCommand is $VISUAL, $EDITOR or vi, split on spaces ("code --wait").
-func editorCommand() []string {
+// editorCommand is the first of configured ([ui] editor), $VISUAL and $EDITOR that is
+// not blank, split on spaces ("code --wait"), or vi.
+func editorCommand(configured string) []string {
+	if f := strings.Fields(configured); len(f) > 0 {
+		return f
+	}
 	for _, v := range []string{"VISUAL", "EDITOR"} {
 		if f := strings.Fields(os.Getenv(v)); len(f) > 0 {
 			return f
@@ -188,11 +194,14 @@ func editorCommand() []string {
 	return []string{"vi"}
 }
 
-// runEditor opens path in the user's editor while the TUI is suspended.
-func runEditor(path string, done func(error) tea.Msg) tea.Cmd {
-	args := editorCommand()
-	if _, err := exec.LookPath(args[0]); err != nil {
-		return func() tea.Msg { return done(errors.New("エディター (" + args[0] + ") が見つかりません")) }
+// editorRunner opens a path in the user's editor (editorCommand(configured)) while the
+// TUI is suspended.
+func editorRunner(configured string) func(path string, done func(error) tea.Msg) tea.Cmd {
+	return func(path string, done func(error) tea.Msg) tea.Cmd {
+		args := editorCommand(configured)
+		if _, err := exec.LookPath(args[0]); err != nil {
+			return func() tea.Msg { return done(errors.New("エディター (" + args[0] + ") が見つかりません")) }
+		}
+		return tea.ExecProcess(exec.Command(args[0], append(args[1:], path)...), done)
 	}
-	return tea.ExecProcess(exec.Command(args[0], append(args[1:], path)...), done)
 }

@@ -52,7 +52,7 @@ type candidate struct {
 // proposals are change id's stored proposals that are of their form: the teams of the
 // repository's owner only, at most review.MaxReviewers. dropped counts those left out;
 // unread, a stored value that was not read at all.
-func proposals(tx Tx, id string) (kept []review.ReviewerName, dropped int, err error) {
+func proposals(tx ReadTx, id string) (kept []review.ReviewerName, dropped int, err error) {
 	names, unread, err := tx.ProposedReviewers(id)
 	if err != nil {
 		return nil, 0, err
@@ -91,7 +91,7 @@ func proposalWarning(dropped int) string {
 // again, picked), then the settings' names of the repository's owner (not picked).
 // Approving again (again), a proposal is picked only when the earlier request asked it:
 // one the user left out then stays out (9.1).
-func (p *Publish) candidates(ctx context.Context, c review.Change, m review.RepoMeta, again bool, earlier []string) ([]candidate, []string, error) {
+func (p approvalLocal) candidates(ctx context.Context, c review.Change, m review.RepoMeta, again bool, earlier []string) ([]candidate, []string, error) {
 	asked := map[string]bool{}
 	if again {
 		ea, _ := review.FilterReviewers(earlier, m.Owner, outbox.MaxRequestReviewers)
@@ -110,7 +110,7 @@ func (p *Publish) candidates(ctx context.Context, c review.Change, m review.Repo
 		at[n.Name] = len(out)
 		out = append(out, candidate{name: n, source: source, selected: selected})
 	}
-	if err := p.store.View(ctx, func(tx Tx) error {
+	if err := p.store.View(ctx, func(tx ReadTx) error {
 		kept, dropped, err := proposals(tx, c.ID)
 		if err != nil {
 			return err
@@ -369,7 +369,7 @@ func (p *Publish) LookupReviewer(ctx context.Context, by actor.Actor, changeRef,
 		return out, err
 	}
 	var m review.RepoMeta
-	if err := p.store.View(ctx, func(tx Tx) error {
+	if err := p.store.View(ctx, func(tx ReadTx) error {
 		m, _, err = tx.RepoMeta()
 		return err
 	}); err != nil {
@@ -416,7 +416,7 @@ func revokeID(approvalID string, seq int) string { return fmt.Sprintf("%s#%d", a
 func opRevokeID(o outbox.Op) string { return revokeID(o.ApprovalID, o.Seq) }
 
 // approvalHasRequest reports whether approval id has a review request.
-func approvalHasRequest(tx Tx, id string) (bool, error) {
+func approvalHasRequest(tx ReadTx, id string) (bool, error) {
 	ops, err := tx.OpsOfApproval(id)
 	if err != nil {
 		return false, err

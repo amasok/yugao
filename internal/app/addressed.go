@@ -45,7 +45,7 @@ func (r *Review) MarkAddressed(ctx context.Context, by actor.Actor, threadRef st
 	}
 	// The thread first: a thread the agent may not read is refused before git is read.
 	var th review.Thread
-	if err := r.store.View(ctx, func(tx Tx) error {
+	if err := r.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		th, _, err = r.addressable(tx, by, threadRef, body != "")
 		return err
@@ -114,7 +114,7 @@ func (r *Review) MarkAddressed(ctx context.Context, by actor.Actor, threadRef st
 
 // addressable loads the thread ref names for by to mark: one by may read, on a change that
 // may still change, with room for a comment when it adds one.
-func (r *Review) addressable(tx Tx, by actor.Actor, ref string, comment bool) (review.Thread, review.Change, error) {
+func (r *Review) addressable(tx ReadTx, by actor.Actor, ref string, comment bool) (review.Thread, review.Change, error) {
 	th, c, err := loadThread(tx, ref)
 	if err != nil {
 		return th, c, err
@@ -139,7 +139,7 @@ func (r *Review) addressable(tx Tx, by actor.Actor, ref string, comment bool) (r
 // merge, and the head the range was read at.
 func (d *deps) fixCommits(ctx context.Context, changeID string, revs []string) ([]string, string, error) {
 	var c review.Change
-	if err := d.store.View(ctx, func(tx Tx) error {
+	if err := d.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		c, err = tx.Change(changeID)
 		return err

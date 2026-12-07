@@ -10,7 +10,7 @@ import (
 )
 
 // boardItem is c as viewer sees it in the TUI's list.
-func (q *Query) boardItem(tx Tx, v *changeView, viewer actor.Actor) (readmodel.BoardItem, error) {
+func (q *Query) boardItem(tx ReadTx, v *changeView, viewer actor.Actor) (readmodel.BoardItem, error) {
 	c := v.change
 	it := readmodel.FromBoard(c, v.repo, v.counts(viewer))
 	for _, th := range v.visible(viewer) {
@@ -41,7 +41,7 @@ func (q *Query) boardItem(tx Tx, v *changeView, viewer actor.Actor) (readmodel.B
 // reads only the store, so that it can be read again on every other process's write.
 func (q *Query) Board(ctx context.Context, viewer actor.Actor) ([]readmodel.BoardItem, error) {
 	out := []readmodel.BoardItem{}
-	err := q.store.View(ctx, func(tx Tx) error {
+	err := q.store.View(ctx, func(tx ReadTx) error {
 		cs, err := tx.Changes()
 		if err != nil {
 			return err
@@ -71,7 +71,7 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		return readmodel.Overview{}, err
 	}
 	var out readmodel.Overview
-	err = q.store.View(ctx, func(tx Tx) error {
+	err = q.store.View(ctx, func(tx ReadTx) error {
 		c, err := tx.Change(id)
 		if err != nil {
 			return err
@@ -118,7 +118,7 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 			}
 			out.PR.WithTheirs(c, snap, 0)
 		}
-		out.Outbox, err = q.opsOf(tx, c.ID)
+		out.Outbox, out.OutboxFingerprint, err = q.opsOf(tx, c.ID)
 		return err
 	})
 	return out, err
@@ -131,7 +131,7 @@ func (q *Query) Commits(ctx context.Context, changeRef string) ([]readmodel.Comm
 		return nil, err
 	}
 	var c review.Change
-	if err := q.store.View(ctx, func(tx Tx) error {
+	if err := q.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		c, err = tx.Change(id)
 		return err

@@ -4,12 +4,16 @@ These pages are in English. The Japanese pages are in [docs/README.md](../README
 
 The Japanese pages are the originals; these are translations kept in step with them. The TUI and most of the CLI's messages are still in Japanese (CLI help, `--help`, is in English); where a page quotes a message, it keeps the Japanese and gives the meaning in English.
 
-The pages are ordered: the first run, the workflow, each way in, how it works, and what to do when something goes wrong. If you are new, start with [Getting started](getting-started.md).
+The pages are ordered: the first run, the use cases, the workflow, each way in, how it works, and what to do when something goes wrong. If you are new, start with [Getting started](getting-started.md).
 
 ## Start here
 
 - [Getting started](getting-started.md): install → log in with `gh` → the first self-review in a repository in a temporary folder → open a PR
 - [Install](install.md): release binaries, `go install`, upgrading (the store format), the registration file of the cross-repository screen
+
+## Use cases
+
+- [Use cases](usecases.md): for each scene, who wants what → how it goes in yugao → the screens and commands (reading the agent's change before the PR, responding to incoming reviews, a teammate's PR, a sandbox, asking an agent, many repositories)
 
 ## Workflow
 

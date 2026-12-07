@@ -52,7 +52,7 @@ func TestAskReviewPrompt(t *testing.T) {
 		t.Fatalf("prompts = %+v, %v", list, err)
 	}
 	tools, err := f.cs.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 14 {
+	if err != nil || len(tools.Tools) != 15 {
 		t.Fatalf("tools = %d, %v", len(tools.Tools), err)
 	}
 

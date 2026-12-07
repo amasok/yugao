@@ -33,7 +33,8 @@ Register it with the agent's MCP client; it is not meant to be run by hand.`,
 				return err
 			}
 			defer s.Close()
-			srv := &mcpserver.Server{Review: s.Review, Query: s.Query, Sync: s.Sync, Status: s.Status, Version: versionString()}
+			srv := &mcpserver.Server{Review: s.Review, Query: s.Query, Sync: s.Sync, Status: s.Status, Approval: s.Approval,
+				Version: versionString()}
 			return srv.Run(cmd.Context())
 		},
 	}

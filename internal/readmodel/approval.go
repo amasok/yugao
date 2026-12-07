@@ -1,0 +1,765 @@
+package readmodel
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// Approval is what `yugao approval show --json` and the MCP tool get_approval print: the
+// confirmation screens the TUI would open on a change, built from the local stage of the
+// same screens (store, git and settings only), and the approval last recorded
+// (openspec/changes/approval-show design-output.md 1 章). It is read only: nothing in it
+// is checked on GitHub, and the record's signature is not checked. While SchemaVersion
+// stays 1, no key is removed or renamed and no meaning or set of values changes.
+type Approval struct {
+	SchemaVersion int               `json:"schema_version"`
+	ReadAt        time.Time         `json:"read_at"`
+	Status        string            `json:"status"` // ApprovalOK, ApprovalNoData, ...
+	Reason        string            `json:"reason,omitempty"`
+	Change        *ApprovalChange   `json:"change,omitempty"`
+	Screens       []ApprovalScreen  `json:"screens"`
+	Recorded      *ApprovalRecorded `json:"recorded,omitempty"`
+}
+
+// ApprovalSchemaVersion is the version of Approval's shape.
+const ApprovalSchemaVersion = 1
+
+// The statuses of an approval's reading (the status's, but missing).
+const (
+	ApprovalOK         = "ok"
+	ApprovalNoData     = "nodata"
+	ApprovalOlder      = "older"
+	ApprovalNewer      = "newer"
+	ApprovalUnreadable = "unreadable"
+)
+
+// The confirmation screens (kind) and the keys that open them in the TUI.
+const (
+	ScreenPublish = "publish_pr"
+	ScreenRespond = "respond_pr"
+	ScreenMerge   = "merge_pr"
+	ScreenReview  = "review_pr"
+)
+
+// ScreenKey is the TUI's key of a screen.
+func ScreenKey(kind string) string {
+	switch kind {
+	case ScreenPublish:
+		return "P"
+	case ScreenMerge:
+		return "M"
+	}
+	return "S"
+}
+
+// What the TUI checks on GitHub when it opens a screen (left_to_tui).
+const (
+	LeftViewer          = "viewer"
+	LeftRemoteBranch    = "remote_branch"
+	LeftReviewerIDs     = "reviewer_ids"
+	LeftPRLinkSignature = "pr_link_signature"
+	LeftThreadsOnGitHub = "threads_on_github"
+	LeftMergeConditions = "merge_conditions"
+	LeftPendingReview   = "pending_review"
+)
+
+// The bounds of an approval's output (design.md 4.3).
+const (
+	MaxApprovalBody    = 4 << 10  // bytes of one text's body
+	MaxApprovalPRBody  = 16 << 10 // bytes of the pull request's body
+	MaxApprovalItems   = 50       // sends of one screen
+	MaxApprovalCommits = 100
+	MaxApprovalOutput  = 512 << 10 // bytes of the whole, as JSON (the MCP server's bound)
+	maxApprovalText    = 256       // characters of a branch, path, oid or label
+	maxApprovalNote    = 1 << 10   // bytes of a warning or a message
+	maxApprovalNotes   = 50
+)
+
+// ApprovalChange is the change the screens are of (washed as CrossRow is).
+type ApprovalChange struct {
+	ChangeID string `json:"change_id"`
+	Role     string `json:"role"` // mine, theirs
+	Head     string `json:"head"`
+	Base     string `json:"base"`
+	Turn     string `json:"turn"`
+	State    string `json:"state"`
+	PRNumber int    `json:"pr_number,omitempty"`
+}
+
+// ApprovalScreen is one confirmation screen the TUI may open on the change. When it does
+// not open (Opens false), only WhyNot is given: its contents are not shown.
+type ApprovalScreen struct {
+	Kind   string   `json:"kind"`
+	TUIKey string   `json:"tui_key"`
+	Opens  bool     `json:"opens"`
+	WhyNot []string `json:"why_not,omitempty"`
+
+	Reapprove *bool    `json:"reapprove,omitempty"`
+	Changed   []string `json:"changed,omitempty"` // publish_pr approved again: what changed (the viewer not compared)
+	// AsOf is when the values last read from GitHub (the store's copy) were read.
+	AsOf            *time.Time     `json:"as_of,omitempty"`
+	CheckedOnGitHub *bool          `json:"checked_on_github,omitempty"` // always false
+	LeftToTUI       []string       `json:"left_to_tui,omitempty"`
+	Repo            string         `json:"repo,omitempty"`
+	PRNumber        int            `json:"pr_number,omitempty"`
+	Push            *ApprovalPush  `json:"push,omitempty"`
+	Sends           []ApprovalSend `json:"sends,omitempty"`
+	MoreItems       int            `json:"more_items,omitempty"`
+	HiddenItems     *int           `json:"hidden_items,omitempty"`
+	Warnings        []string       `json:"warnings,omitempty"`
+}
+
+// ApprovalPush is what a screen pushes.
+type ApprovalPush struct {
+	Remote  string `json:"remote"`
+	PushURL string `json:"push_url"` // its userinfo hidden
+	Head    string `json:"head"`
+	HeadOID string `json:"head_oid"`
+	Base    string `json:"base,omitempty"`
+	BaseRef string `json:"base_ref,omitempty"`
+	BaseOID string `json:"base_oid,omitempty"`
+	// Estimated: the screen to respond compares the head with the remote-tracking ref, not
+	// with GitHub's branch (the TUI asks GitHub).
+	Estimated    bool              `json:"estimated,omitempty"`
+	Commits      []ApprovalCommit  `json:"commits"`
+	MoreCommits  int               `json:"more_commits,omitempty"`
+	Unreviewed   int               `json:"unreviewed"`
+	PushRuns     []ApprovalPushRun `json:"push_runs"`
+	MorePushRuns int               `json:"more_push_runs,omitempty"`
+}
+
+// ApprovalCommit is one commit a push sends. Its subject is the agent's (not trusted).
+type ApprovalCommit struct {
+	OID        string `json:"oid"`
+	Subject    string `json:"subject"`
+	Unreviewed bool   `json:"unreviewed"`
+}
+
+// ApprovalPushRun is one thing that runs on push, without a setting's value nor its hash
+// (design.md 4.3: they may hold secrets).
+type ApprovalPushRun struct {
+	Kind     string `json:"kind"` // config, hook
+	Name     string `json:"name,omitempty"`
+	HasValue *bool  `json:"has_value,omitempty"`
+	Scope    string `json:"scope,omitempty"`
+	Origin   string `json:"origin,omitempty"`
+	InRepo   bool   `json:"in_repo"`
+	Command  bool   `json:"command,omitempty"`
+	Usual    bool   `json:"usual,omitempty"`
+	Path     string `json:"path,omitempty"` // a hook's
+	Size     int64  `json:"size,omitempty"`
+	SHA256   string `json:"sha256,omitempty"`
+}
+
+// ApprovalSend is one operation a screen sends, as the screen chooses at first.
+type ApprovalSend struct {
+	Op    string        `json:"op"`
+	Label string        `json:"label"`
+	Text  *ApprovalText `json:"text,omitempty"`
+	// Who wrote the text, from the store's columns (never from the text), and whether the
+	// text or the label came from GitHub (design.md 4.2).
+	Author        string             `json:"author,omitempty"`
+	AuthorKind    string             `json:"author_kind,omitempty"`
+	External      *bool              `json:"external,omitempty"`
+	LabelExternal *bool              `json:"label_external,omitempty"`
+	Selected      *bool              `json:"selected,omitempty"`
+	CanSend       *bool              `json:"can_send,omitempty"`
+	Why           string             `json:"why,omitempty"`
+	Resolve       *bool              `json:"resolve,omitempty"`
+	Draft         *bool              `json:"draft,omitempty"`
+	TaskLink      string             `json:"task_link,omitempty"`
+	Reviewers     []ApprovalReviewer `json:"reviewers,omitempty"`
+	Event         string             `json:"event,omitempty"`
+	SendMode      string             `json:"send_mode,omitempty"`
+	Method        string             `json:"method,omitempty"`
+	Path          string             `json:"path,omitempty"`
+	Side          string             `json:"side,omitempty"`
+	StartLine     int                `json:"start_line,omitempty"`
+	Line          int                `json:"line,omitempty"`
+}
+
+// ApprovalText is a text a send carries, cut at its bound.
+type ApprovalText struct {
+	Title       string   `json:"title,omitempty"`
+	Body        string   `json:"body"`
+	Truncated   bool     `json:"truncated"`
+	Bytes       int      `json:"bytes"` // the body's whole length
+	BodyOmitted bool     `json:"body_omitted,omitempty"`
+	Hidden      []string `json:"hidden,omitempty"` // the parts GitHub's page does not show
+}
+
+// ApprovalReviewer is one reviewer a request offers (its GitHub id is the TUI's to find).
+type ApprovalReviewer struct {
+	Name      string `json:"name"`
+	Team      bool   `json:"team,omitempty"`
+	Source    string `json:"source"` // agent, settings, earlier, reviewed
+	Selected  bool   `json:"selected"`
+	Requested bool   `json:"requested,omitempty"`
+}
+
+// SourceReviewed is the source of a reviewer offered for having reviewed.
+const SourceReviewed = "reviewed"
+
+// ApprovalRecorded is the approval last recorded in the store, not checked: its signature
+// is not read (SignatureChecked is always false), so a row written into the store shows
+// here as well. The TUI checks it before it sends.
+type ApprovalRecorded struct {
+	Kind             string               `json:"kind"`
+	ApprovedAt       time.Time            `json:"approved_at"`
+	SignatureChecked bool                 `json:"signature_checked"`
+	Fingerprint      string               `json:"fingerprint"`
+	HiddenOps        int                  `json:"hidden_ops"`
+	Ops              []ApprovalRecordedOp `json:"ops"`
+	// MoreOps counts the operations past MaxApprovalItems, or left out to keep within
+	// MaxApprovalOutput.
+	MoreOps int `json:"more_ops,omitempty"`
+}
+
+// ApprovalRecordedOp is one operation of the approval recorded.
+type ApprovalRecordedOp struct {
+	Op          string   `json:"op"`
+	State       string   `json:"state"`
+	Verify      bool     `json:"verify,omitempty"`
+	Attempts    int      `json:"attempts"`
+	Message     string   `json:"message,omitempty"`
+	Warning     string   `json:"warning,omitempty"`
+	Draft       bool     `json:"draft,omitempty"`
+	Reviewers   []string `json:"reviewers,omitempty"`
+	Fingerprint string   `json:"fingerprint"`
+}
+
+// ApprovalScreenIn is one screen of the change, made by the local stage: WhyNot when it
+// does not open, else the screen's data of its kind. AsOf is when the store's copy of
+// GitHub's values was read (zero for publish_pr).
+type ApprovalScreenIn struct {
+	Kind    string
+	WhyNot  []string
+	AsOf    time.Time
+	Publish *PublishPreview
+	Respond *RespondPreview
+	Merge   *MergePreview
+	Review  *ReviewPreview
+}
+
+// The values of the sets an approval says.
+var (
+	approvalOps = []string{string(outbox.KindPush), string(outbox.KindCreatePR), string(outbox.KindReply),
+		string(outbox.KindComment), string(outbox.KindResolve), string(outbox.KindRequest), string(outbox.KindMerge),
+		string(outbox.KindSubmitReview), string(outbox.KindReviewThread), string(outbox.KindReviewBody),
+		string(outbox.KindPendingReview)}
+	approvalStates = []string{string(outbox.Pending), string(outbox.Sending), string(outbox.Done), string(outbox.Held),
+		string(outbox.Failed), string(outbox.Discarded)}
+	approvalKinds  = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview}
+	authorKinds    = []string{"user", "agent", "github", "unknown"}
+	reviewerSource = []string{SourceAgent, SourceSettings, SourceEarlier, SourceTyped, SourceReviewed}
+)
+
+// ApprovalNotRead is the output when the store could not be read as it is (status
+// nodata, older, newer or unreadable, and why).
+func ApprovalNotRead(readAt time.Time, status, reason string) Approval {
+	return Approval{SchemaVersion: ApprovalSchemaVersion, ReadAt: readAt.UTC(),
+		Status: oneOf(status, false, ApprovalNoData, ApprovalOlder, ApprovalNewer, ApprovalUnreadable),
+		Reason: clipText(termsafe.String(reason), maxApprovalNote), Screens: []ApprovalScreen{}}
+}
+
+// ApprovalOf writes change c's screens and its latest approval (recorded: its operations)
+// as the output, showing only the threads visible lists (those every agent may read,
+// design.md 4.1): an item or an operation of another thread is only counted. The whole
+// is kept within MaxApprovalOutput as JSON.
+func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool, recorded []outbox.Op) Approval {
+	role := "mine"
+	if c.IsTheirs() {
+		role = "theirs"
+	}
+	a := Approval{SchemaVersion: ApprovalSchemaVersion, ReadAt: readAt.UTC(), Status: ApprovalOK,
+		Change: &ApprovalChange{ChangeID: vis(c.ID), Role: role, Head: vis(c.HeadBranch), Base: vis(c.BaseBranch),
+			Turn: oneOf(string(c.Turn), false, "user", "agent"), State: oneOf(string(c.State), false, "open", "published", "closed"),
+			PRNumber: prNumber(int64(c.PRNumber))},
+		Screens: []ApprovalScreen{}}
+	for _, in := range screens {
+		a.Screens = append(a.Screens, screenOf(in, visible))
+	}
+	a.Recorded = recordedOf(recorded, visible)
+	fitApproval(&a, MaxApprovalOutput)
+	return a
+}
+
+// screenOf writes one screen.
+func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
+	kind := oneOf(in.Kind, false, approvalKinds...)
+	s := ApprovalScreen{Kind: kind, TUIKey: ScreenKey(kind)}
+	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil
+	if len(in.WhyNot) > 0 || !content {
+		s.WhyNot = notes(in.WhyNot)
+		if len(s.WhyNot) == 0 {
+			s.WhyNot = []string{"開けません"}
+		}
+		return s
+	}
+	s.Opens = true
+	s.CheckedOnGitHub = ptr(false)
+	hidden := 0
+	if !in.AsOf.IsZero() {
+		t := in.AsOf.UTC()
+		s.AsOf = &t
+	}
+	var warnings []string
+	switch {
+	case in.Publish != nil:
+		pv := in.Publish
+		s.Reapprove = ptr(pv.Reapprove)
+		s.Changed = notes(pv.Changed)
+		s.LeftToTUI = []string{LeftViewer, LeftRemoteBranch, LeftReviewerIDs}
+		s.Repo = vis(pv.Repo)
+		s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: vis(noUserinfo(pv.PushURL)), Head: vis(pv.Head), HeadOID: vis(pv.HeadOID),
+			Base: vis(pv.Base), BaseRef: vis(pv.BaseRef), BaseOID: vis(pv.BaseOID), Unreviewed: max(pv.Unreviewed, 0)}
+		s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
+		s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
+		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindPush), Label: vis(pv.Head + " → " + pv.Remote)})
+		create := ApprovalSend{Op: string(outbox.KindCreatePR), Label: "PR", Draft: ptr(pv.Draft)}
+		create.Text = textOf(pv.Title, pv.Body, MaxApprovalPRBody)
+		trust(&create, "", "unknown", false, false)
+		if pv.TaskLink != "" && !pv.TaskOff {
+			create.TaskLink = clipText(termsafe.Visible(pv.TaskLink), maxApprovalNote)
+		}
+		s.Sends = append(s.Sends, create)
+		if len(pv.Reviewers) > 0 {
+			req := ApprovalSend{Op: string(outbox.KindRequest), Label: "レビューを頼む"}
+			for _, r := range pv.Reviewers {
+				req.Reviewers = append(req.Reviewers, ApprovalReviewer{Name: vis(r.Name), Team: r.Team,
+					Source: oneOf(r.Source, false, reviewerSource...), Selected: r.Selected})
+			}
+			s.Sends = append(s.Sends, req)
+		}
+		warnings = append(slices.Clone(pv.Warnings), PublishNotes(pv.Unresolved, pv.Unreviewed)...)
+	case in.Respond != nil:
+		pv := in.Respond
+		s.Reapprove = ptr(pv.Reapprove)
+		s.LeftToTUI = []string{LeftViewer, LeftRemoteBranch, LeftReviewerIDs, LeftPRLinkSignature, LeftThreadsOnGitHub, LeftPendingReview}
+		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
+		if pv.Push {
+			s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: vis(noUserinfo(pv.PushURL)), Head: vis(pv.Head),
+				HeadOID: vis(pv.LocalOID), Estimated: true, Unreviewed: max(pv.Unreviewed, 0)}
+			s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
+			s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
+			s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindPush), Label: vis(pv.Head + " → " + pv.Remote)})
+		}
+		s.Sends = append(s.Sends, threadSends(pv.Replies, pv.Resolves, visible, &hidden)...)
+		if len(pv.Reviewers) > 0 {
+			req := ApprovalSend{Op: string(outbox.KindRequest), Label: "レビューを頼む"}
+			for _, r := range pv.Reviewers {
+				src := r.Source
+				if src == "" {
+					src = SourceReviewed
+				}
+				req.Reviewers = append(req.Reviewers, ApprovalReviewer{Name: vis(r.Login), Team: r.Team,
+					Source: oneOf(src, false, reviewerSource...), Selected: r.Selected, Requested: r.Requested})
+			}
+			s.Sends = append(s.Sends, req)
+		}
+		warnings = append(slices.Clone(pv.Warnings), RespondNotes(pv.Unreviewed)...)
+	case in.Merge != nil:
+		pv := in.Merge
+		s.Reapprove = ptr(pv.Reapprove)
+		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature, LeftMergeConditions}
+		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
+		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindMerge), Label: "merge",
+			Method: oneOf(pv.Method, true, outbox.MethodMerge, outbox.MethodSquash, outbox.MethodRebase)})
+		warnings = append(slices.Clone(pv.Warnings), pv.Notes...)
+	case in.Review != nil:
+		pv := in.Review
+		s.Reapprove = ptr(pv.Reapprove)
+		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature, LeftThreadsOnGitHub, LeftPendingReview}
+		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
+		for _, l := range pv.Lines {
+			if !visible[l.ThreadID] {
+				hidden++
+				continue
+			}
+			x := ApprovalSend{Op: string(outbox.KindReviewThread), Label: vis(l.Label), Text: textOf("", l.Body, MaxApprovalBody),
+				Selected: ptr(l.Selected), CanSend: ptr(l.CanSend), Why: note(l.Why),
+				Path: vis(l.Path), Side: oneOf(l.Side, true, "LEFT", "RIGHT"), StartLine: max(l.StartLine, 0), Line: max(l.Line, 0)}
+			x.Text.Hidden = notes(l.Hidden)
+			// The path is a file of the author's pull request.
+			trust(&x, l.WrittenBy, l.AuthorKind, false, true)
+			s.Sends = append(s.Sends, x)
+		}
+		if b := pv.Body; b != nil {
+			if !visible[b.ThreadID] {
+				hidden++
+			} else {
+				x := ApprovalSend{Op: string(outbox.KindReviewBody), Label: vis(b.Label), Text: textOf("", b.Body, MaxApprovalBody),
+					Selected: ptr(b.Selected), CanSend: ptr(b.CanSend), Why: note(b.Why)}
+				x.Text.Hidden = notes(b.Hidden)
+				trust(&x, b.WrittenBy, b.AuthorKind, false, false)
+				s.Sends = append(s.Sends, x)
+			}
+		}
+		s.Sends = append(s.Sends, threadSends(pv.Replies, pv.Resolves, visible, &hidden)...)
+		// The review itself, with the pull request's title (its author's, from GitHub).
+		submit := ApprovalSend{Op: string(outbox.KindSubmitReview), Label: "レビューを送る", Text: textOf(pv.Title, "", MaxApprovalBody),
+			Event:    oneOf(pv.Event, false, ReviewComment, ReviewApprove, ReviewRequestChanges),
+			SendMode: oneOf(pv.SendMode, false, SendSubmit, SendPending)}
+		author := ""
+		if pv.Author != "" {
+			author = "github:" + pv.Author
+		}
+		trust(&submit, author, "github", true, false)
+		s.Sends = append(s.Sends, submit)
+		warnings = slices.Clone(pv.Warnings)
+	}
+	if len(s.Sends) > MaxApprovalItems {
+		s.MoreItems = len(s.Sends) - MaxApprovalItems
+		s.Sends = s.Sends[:MaxApprovalItems]
+	}
+	s.HiddenItems = ptr(hidden)
+	s.Warnings = notes(warnings)
+	return s
+}
+
+// threadSends are the replies and the resolves of GitHub threads, those of a thread not
+// visible only counted in hidden. Their labels name GitHub's thread (its path and who
+// began it): label_external.
+func threadSends(replies, resolves []RespondItem, visible map[string]bool, hidden *int) []ApprovalSend {
+	var out []ApprovalSend
+	for _, r := range replies {
+		if !visible[r.ThreadID] {
+			*hidden++
+			continue
+		}
+		x := ApprovalSend{Op: oneOf(r.Kind, false, string(outbox.KindReply), string(outbox.KindComment)), Label: vis(r.Label),
+			Text: textOf("", r.Body, MaxApprovalBody), Selected: ptr(r.Selected), CanSend: ptr(r.CanSend), Why: note(r.Why),
+			Resolve: ptr(r.Resolve)}
+		x.Text.Hidden = notes(r.Hidden)
+		trust(&x, r.WrittenBy, r.AuthorKind, false, true)
+		out = append(out, x)
+	}
+	for _, r := range resolves {
+		if !visible[r.ThreadID] {
+			*hidden++
+			continue
+		}
+		out = append(out, ApprovalSend{Op: string(outbox.KindResolve), Label: vis(r.Label), LabelExternal: ptr(true),
+			Selected: ptr(r.Selected), CanSend: ptr(r.CanSend), Why: note(r.Why)})
+	}
+	return out
+}
+
+// trust sets who wrote a send's text and whether it or its label came from GitHub.
+func trust(x *ApprovalSend, author, kind string, external, labelExternal bool) {
+	x.Author = vis(author)
+	x.AuthorKind = oneOf(kind, false, authorKinds...)
+	x.External, x.LabelExternal = ptr(external), ptr(labelExternal)
+}
+
+// PublishNotes are what the screen to publish says of the unresolved threads and the
+// commits not reviewed (the TUI's words).
+func PublishNotes(unresolved, unreviewed int) []string {
+	var out []string
+	if unresolved > 0 {
+		out = append(out, "未解決のスレッドが "+strconv.Itoa(unresolved)+" 件あります (ローカルにだけ残り、PR には載りません)")
+	}
+	return append(out, RespondNotes(unreviewed)...)
+}
+
+// RespondNotes are what the screen to respond says of the commits not reviewed.
+func RespondNotes(unreviewed int) []string {
+	if unreviewed > 0 {
+		return []string{"レビューしていないコミットが " + strconv.Itoa(unreviewed) + " 件あります"}
+	}
+	return nil
+}
+
+// commitsOf are the commits, at most MaxApprovalCommits, and how many more.
+func commitsOf(cs []PublishCommit) ([]ApprovalCommit, int) {
+	out := []ApprovalCommit{}
+	for i, c := range cs {
+		if i == MaxApprovalCommits {
+			return out, len(cs) - i
+		}
+		out = append(out, ApprovalCommit{OID: vis(c.OID), Subject: vis(c.Subject), Unreviewed: c.Unreviewed})
+	}
+	return out, 0
+}
+
+// hookValueRE is a hook's value in a push run: its SHA-256 and size.
+var hookValueRE = regexp.MustCompile(`^sha256:([0-9a-f]{64}), ([0-9]{1,18}) バイト$`)
+
+// pushRunsOf are the push runs without a setting's value or its hash, and a setting's name
+// without the URL in it (url.<URL>.insteadOf, http.<URL>.*: design.md 4.3).
+func pushRunsOf(runs []PushRun, more int) ([]ApprovalPushRun, int) {
+	out := []ApprovalPushRun{}
+	for _, r := range runs {
+		x := ApprovalPushRun{Kind: oneOf(r.Kind, false, outbox.RunHook, outbox.RunConfig), InRepo: r.InRepo, Command: r.Command}
+		if r.Kind == outbox.RunHook {
+			x.Path = vis(r.Name)
+			if m := hookValueRE.FindStringSubmatch(r.Value); m != nil {
+				x.SHA256 = m[1]
+				x.Size, _ = strconv.ParseInt(m[2], 10, 64)
+			}
+		} else {
+			x.Name = vis(runName(r.Name))
+			x.HasValue = ptr(r.Value != "" || r.Hidden)
+			x.Scope, x.Origin, x.Usual = vis(r.Scope), vis(noUserinfo(r.Origin)), r.Usual
+		}
+		out = append(out, x)
+	}
+	return out, max(more, 0)
+}
+
+// runName is a setting's name with a URL in its subsection hidden: section.***.key.
+func runName(name string) string {
+	if !strings.Contains(name, "://") {
+		return name
+	}
+	first, last := strings.IndexByte(name, '.'), strings.LastIndexByte(name, '.')
+	if first < 0 || last <= first {
+		return "***"
+	}
+	return name[:first] + ".***" + name[last:]
+}
+
+// recordedOf is the approval of ops (the latest's), those of a thread not visible only
+// counted (their fingerprints and messages are left out: a digest of a short body can be
+// guessed). nil without one.
+func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
+	if len(ops) == 0 {
+		return nil
+	}
+	kind := string(ops[0].ApprovalKind)
+	if kind == "" {
+		kind = string(outbox.ApprovalPublish)
+	}
+	r := &ApprovalRecorded{Kind: oneOf(kind, false, approvalKinds...), ApprovedAt: ops[0].ApprovedAt.UTC(),
+		Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}
+	for _, o := range ops {
+		if o.Target != "" && !visible[o.Target] {
+			r.HiddenOps++
+			continue
+		}
+		x := ApprovalRecordedOp{Op: oneOf(string(o.Kind), false, approvalOps...), State: oneOf(string(o.State), false, approvalStates...),
+			Verify: o.Verify, Attempts: max(o.Attempts, 0), Message: note(o.Result.Message), Warning: note(o.Result.Warning),
+			Fingerprint: digestOf(o.Digest)}
+		if o.Create != nil {
+			x.Draft = o.Create.Draft
+		}
+		for _, n := range outbox.RequestNames(o) {
+			x.Reviewers = append(x.Reviewers, vis(n))
+		}
+		if len(r.Ops) == MaxApprovalItems {
+			r.MoreOps++
+			continue
+		}
+		r.Ops = append(r.Ops, x)
+	}
+	return r
+}
+
+// digestRE is a digest's form: 64 lowercase hex digits.
+var digestRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func digestOf(d string) string {
+	if digestRE.MatchString(d) {
+		return d
+	}
+	return "?"
+}
+
+// ApprovalFingerprint is the fingerprint of a whole approval (design.md 5 章): the SHA-256
+// of the JSON array of its operations' [seq, kind, digest], in the order of seq, as hex.
+// The TUI's overview shows its first 12 digits; "" for no operations.
+func ApprovalFingerprint(ops []outbox.Op) string {
+	if len(ops) == 0 {
+		return ""
+	}
+	ops = slices.Clone(ops)
+	slices.SortStableFunc(ops, func(a, b outbox.Op) int { return a.Seq - b.Seq })
+	rows := make([][]any, 0, len(ops))
+	for _, o := range ops {
+		rows = append(rows, []any{o.Seq, string(o.Kind), o.Digest})
+	}
+	b, err := json.Marshal(rows)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// textOf is a text: its title as it is (but cut at MaxApprovalBody) and its body cut at
+// limit bytes, on a character's boundary.
+func textOf(title, body string, limit int) *ApprovalText {
+	body = termsafe.String(body)
+	t := &ApprovalText{Title: clipText(termsafe.String(title), MaxApprovalBody), Bytes: len(body)}
+	t.Body, t.Truncated = clipBytes(body, limit)
+	return t
+}
+
+// clipBytes is s cut at n bytes on a character's boundary, and whether it was cut.
+func clipBytes(s string, n int) (string, bool) {
+	if len(s) <= n {
+		return s, false
+	}
+	cut := n
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut], true
+}
+
+// clipText is s cut at n bytes, marked with … when cut.
+func clipText(s string, n int) string {
+	c, cut := clipBytes(s, n)
+	if cut {
+		return c + "…"
+	}
+	return c
+}
+
+// vis is a branch, path, oid or label: visible characters only, at most maxApprovalText.
+func vis(s string) string { return clipRunes(termsafe.Visible(s), maxApprovalText) }
+
+// note is a warning, a message or a reason: made safe, at most maxApprovalNote bytes.
+func note(s string) string { return clipText(termsafe.String(s), maxApprovalNote) }
+
+// notes are ss made safe, at most maxApprovalNotes of them (nil for none).
+func notes(ss []string) []string {
+	var out []string
+	for _, s := range ss {
+		if len(out) == maxApprovalNotes {
+			break
+		}
+		if s = note(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// ApprovalSize is a's size as the MCP server writes it: JSON through termsafe.JSON,
+// compact.
+func ApprovalSize(a Approval) int { return jsonSize(a) }
+
+func jsonSize(v any) int {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return 0
+	}
+	safe, ok := termsafe.JSON(b, "")
+	if !ok {
+		return len(b)
+	}
+	var out bytes.Buffer
+	if err := json.Compact(&out, safe); err != nil {
+		return len(safe)
+	}
+	return out.Len()
+}
+
+// fitApproval keeps a within limit bytes (design.md 4.3): first the bodies are left out,
+// from the last screen's last send back (body_omitted), then the push runs and the commits
+// from the back (counted in more_push_runs and more_commits).
+func fitApproval(a *Approval, limit int) {
+	size := jsonSize(*a)
+	// fits measures a again once the estimate says it fits.
+	fits := func() bool {
+		if size > limit {
+			return false
+		}
+		size = jsonSize(*a)
+		return size <= limit
+	}
+	if fits() {
+		return
+	}
+	for i := len(a.Screens) - 1; i >= 0; i-- {
+		sends := a.Screens[i].Sends
+		for j := len(sends) - 1; j >= 0; j-- {
+			t := sends[j].Text
+			if t == nil || t.Body == "" && len(t.Hidden) == 0 {
+				continue
+			}
+			size -= jsonSize(t.Body) - 2 + jsonSize(t.Hidden)
+			t.Body, t.Hidden, t.BodyOmitted = "", nil, true
+			if fits() {
+				return
+			}
+		}
+	}
+	for i := len(a.Screens) - 1; i >= 0; i-- {
+		p := a.Screens[i].Push
+		if p == nil {
+			continue
+		}
+		for len(p.PushRuns) > 0 {
+			size -= jsonSize(p.PushRuns[len(p.PushRuns)-1]) + 1
+			p.PushRuns = p.PushRuns[:len(p.PushRuns)-1]
+			p.MorePushRuns++
+			if fits() {
+				return
+			}
+		}
+		for len(p.Commits) > 0 {
+			size -= jsonSize(p.Commits[len(p.Commits)-1]) + 1
+			p.Commits = p.Commits[:len(p.Commits)-1]
+			p.MoreCommits++
+			if fits() {
+				return
+			}
+		}
+	}
+	// Still over (the record's messages, the warnings, the labels): the record's messages
+	// and the screens' warnings go, then the record's operations and the sends from the
+	// back, counted; nothing is left over the bound.
+	if r := a.Recorded; r != nil {
+		for i := range r.Ops {
+			size -= jsonSize(r.Ops[i].Message) + jsonSize(r.Ops[i].Warning)
+			r.Ops[i].Message, r.Ops[i].Warning = "", ""
+		}
+		if fits() {
+			return
+		}
+	}
+	for i := len(a.Screens) - 1; i >= 0; i-- {
+		size -= jsonSize(a.Screens[i].Warnings)
+		a.Screens[i].Warnings = nil
+		if fits() {
+			return
+		}
+	}
+	if r := a.Recorded; r != nil {
+		for len(r.Ops) > 0 {
+			size -= jsonSize(r.Ops[len(r.Ops)-1]) + 1
+			r.Ops = r.Ops[:len(r.Ops)-1]
+			r.MoreOps++
+			if fits() {
+				return
+			}
+		}
+	}
+	for i := len(a.Screens) - 1; i >= 0; i-- {
+		s := &a.Screens[i]
+		for len(s.Sends) > 0 {
+			size -= jsonSize(s.Sends[len(s.Sends)-1]) + 1
+			s.Sends = s.Sends[:len(s.Sends)-1]
+			s.MoreItems++
+			if fits() {
+				return
+			}
+		}
+	}
+}

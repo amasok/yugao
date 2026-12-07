@@ -68,6 +68,9 @@ type Server struct {
 	// Status is get_status's: the server's repository only, read as `yugao status` reads
 	// it.
 	Status *app.Status
+	// Approval is get_approval's: read as `yugao approval show` reads it, counted in no
+	// write limit.
+	Approval *app.ApprovalShow
 	// Version is yugao's version, told to the client.
 	Version string
 	// Now is the clock of the write limit (time.Now when nil).

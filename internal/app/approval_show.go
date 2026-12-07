@@ -1,0 +1,345 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// ApprovalShow reads what the TUI's confirmation screens would show on a change, only to
+// read (`yugao approval show`, MCP get_approval; openspec/changes/approval-show design.md):
+// the local stage of the screens, on the head read again but not written, and the approval
+// last recorded. It has no writer, no GitHub and no key: every entry point gets the same.
+type ApprovalShow struct {
+	open  ApprovalStore
+	git   PublishGit
+	clock Clock
+	home  string
+	// settings are read again on every reading ([review] reviewers and send): the same
+	// for the CLI and a long-running MCP server.
+	settings func() (reviewers []string, sendMode string)
+}
+
+// ApprovalStore opens the store only to read, for one reading: close is called after it.
+// A store that cannot be read as it is (none, of another version, a value too long) is a
+// *StoreStateError, from opening or from a reading.
+type ApprovalStore interface {
+	OpenRead(ctx context.Context) (st ReadStore, close func(), err error)
+}
+
+// StoreStateError is a store not read as it is: the output's status
+// (readmodel.ApprovalNoData, ...) and why.
+type StoreStateError struct {
+	Status string
+	Reason string
+}
+
+func (e *StoreStateError) Error() string { return e.Reason }
+
+// NewApprovalShow reads approvals of the store open opens, with git to read; home is shown
+// as ~, settings gives the settings when read.
+func NewApprovalShow(open ApprovalStore, git PublishGit, clock Clock, home string,
+	settings func() ([]string, string)) *ApprovalShow {
+	if settings == nil {
+		settings = func() ([]string, string) { return nil, "" }
+	}
+	return &ApprovalShow{open: open, git: git, clock: clock, home: home, settings: settings}
+}
+
+// Show is the screens of the change changeRef names (its id, its branch, pr:<number>; the
+// current branch's when ""), and its latest approval. A store not read as it is gives the
+// output with its status; a change not found, or git failing, is the error.
+func (a *ApprovalShow) Show(ctx context.Context, changeRef string) (readmodel.Approval, error) {
+	st, closeStore, err := a.open.OpenRead(ctx)
+	if err != nil {
+		return a.notRead(err)
+	}
+	defer closeStore()
+	out, err := a.show(ctx, st, changeRef)
+	if err != nil {
+		return a.notRead(err)
+	}
+	return out, nil
+}
+
+func (a *ApprovalShow) notRead(err error) (readmodel.Approval, error) {
+	var se *StoreStateError
+	if errors.As(err, &se) {
+		return readmodel.ApprovalNotRead(a.clock.Now(), se.Status, se.Reason), nil
+	}
+	return readmodel.Approval{}, err
+}
+
+// oneTx is a ReadStore on one read transaction: the screens and the record are read in
+// it (design.md 2 章), and a store opened only to read has one connection, which a
+// second transaction would wait for.
+type oneTx struct{ tx ReadTx }
+
+func (o oneTx) View(_ context.Context, fn func(ReadTx) error) error { return fn(o.tx) }
+
+func (a *ApprovalShow) show(ctx context.Context, st ReadStore, changeRef string) (readmodel.Approval, error) {
+	var out readmodel.Approval
+	id, err := changeIDOf(ctx, st, a.git, changeRef)
+	if err != nil {
+		return out, err
+	}
+	remote, err := remoteOf(ctx, st, a.git)
+	if err != nil {
+		return out, err
+	}
+	reviewers, sendMode := a.settings()
+	err = st.View(ctx, func(tx ReadTx) error {
+		one := oneTx{tx}
+		// The head read again, not written: the screens are of what the TUI would read
+		// as it opens (design.md 3.1).
+		hp, err := refreshPlan(ctx, one, a.git, remote, id, nil)
+		if err != nil {
+			return err
+		}
+		l := approvalLocal{store: one, git: a.git, home: a.home, settings: reviewers, sendMode: sendMode}
+		c, m, s, err := l.load(ctx, id)
+		if err != nil {
+			return err
+		}
+		v, err := loadView(tx, c)
+		if err != nil {
+			return err
+		}
+		screens, err := a.screens(ctx, tx, l, hp, c, m, s)
+		if err != nil {
+			return err
+		}
+		out = readmodel.ApprovalOf(a.clock.Now(), hp.on(c), screens, v.visibleToAnyAgent(), s.latest)
+		return nil
+	})
+	return out, err
+}
+
+// screens are the screens the TUI may open on change c (design.md 3.3), each from the
+// local stage of its Prepare.
+func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, hp *headPlan, c review.Change,
+	m review.RepoMeta, s opsState) ([]readmodel.ApprovalScreenIn, error) {
+	// The TUI opens a screen to approve again when the latest approval has a held or a
+	// failed operation.
+	again := false
+	for _, o := range s.latest {
+		if o.State == outbox.Held || o.State == outbox.Failed {
+			again = true
+		}
+	}
+	var out []readmodel.ApprovalScreenIn
+	add := func(in readmodel.ApprovalScreenIn, err error) error {
+		if err != nil {
+			why, err := whyNot(err)
+			if err != nil {
+				return err
+			}
+			in = readmodel.ApprovalScreenIn{Kind: in.Kind, WhyNot: why}
+		}
+		out = append(out, in)
+		return nil
+	}
+	var err error
+	switch {
+	case c.State == review.StateClosed:
+	case c.IsTheirs():
+		err = add(a.review(ctx, tx, l, c, m, s, again))
+	case c.State == review.StateOpen:
+		err = add(a.publish(ctx, l, hp, c, m, s, again))
+	default:
+		if err = add(a.respond(ctx, tx, l, hp, c, m, s, again)); err == nil {
+			err = add(a.merge(ctx, tx, l, c, m, s))
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// whyNot is why a screen does not open, in the TUI's words: err from its local stage. An
+// error of the reading itself (the store, the context) is returned instead.
+func whyNot(err error) ([]string, error) {
+	var se *StoreStateError
+	var mb *MergeBlockedError
+	switch {
+	case errors.As(err, &se), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return nil, err
+	case errors.As(err, &mb):
+		return mb.Reasons, nil
+	}
+	return []string{err.Error()}, nil
+}
+
+// publish is the screen to publish (Prepare's local stage), with the reviewers offered
+// and, approving again, what changed since (the viewer not compared: design.md 3.3).
+func (a *ApprovalShow) publish(ctx context.Context, l approvalLocal, hp *headPlan, c review.Change, m review.RepoMeta,
+	s opsState, again bool) (readmodel.ApprovalScreenIn, error) {
+	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenPublish}
+	// The notes count the threads as the user sees them, as the TUI's screen does.
+	pl, err := l.localPublish(ctx, actor.UserTUI, c, m, s, again, hp)
+	if err != nil {
+		return in, err
+	}
+	pv := pl.out
+	if pl.reapprove {
+		cur := pl.cur
+		cur.ViewerID = pl.earlier.ViewerID
+		pv.Changed = append(pv.Changed, outbox.Changes(pl.earlier, cur)...)
+	}
+	pv.Reviewers = []readmodel.PublishReviewer{}
+	for _, cd := range pl.cands {
+		pv.Reviewers = append(pv.Reviewers, readmodel.PublishReviewer{Name: cd.name.Name, Team: cd.name.Team, Source: cd.source,
+			Selected: cd.selected})
+	}
+	in.Publish = &pv
+	return in, nil
+}
+
+// errNotRead is why a screen of the pull request does not open before the first sync.
+var errNotRead = errors.New("PR の値をまだ取り込んでいません (TUI で開くと取り込みます)")
+
+// storedRead is the pull request as the last sync wrote it (design-output.md 1.1): what
+// the GitHub stage reads from GitHub, from the store's copy. false before the first sync.
+func storedRead(tx ReadTx, c review.Change) (review.PRRead, time.Time, bool, error) {
+	var read review.PRRead
+	snap, ok, err := tx.PRSnapshot(c.ID)
+	if err != nil || !ok {
+		return read, time.Time{}, false, err
+	}
+	read.Snapshot, read.ReadAt = snap, snap.ReadAt
+	if snap.Author != nil {
+		read.Theirs = &review.TheirsRead{Author: *snap.Author}
+	}
+	ths, err := tx.Threads(c.ID)
+	if err != nil {
+		return read, time.Time{}, false, err
+	}
+	for _, th := range ths {
+		if !th.IsGitHub() || th.GH.Gone || th.GH.NodeID == "" || th.GH.Subject == review.SubjectConversation {
+			continue
+		}
+		cms, err := tx.Comments(th.ID)
+		if err != nil {
+			return read, time.Time{}, false, err
+		}
+		gt := review.GHThreadRead{NodeID: th.GH.NodeID, Subject: th.GH.Subject, Anchor: th.Anchor, Path: th.GH.Path,
+			Resolved: th.State == review.ThreadResolved, Outdated: th.Outdated, CanReply: th.GH.CanReply,
+			CanResolve: th.GH.CanResolve, FirstCommentID: th.GH.FirstComment}
+		for _, cm := range cms {
+			if cm.IsGitHub() {
+				gt.Starter = cm.Author
+				if gt.FirstCommentID == "" {
+					gt.FirstCommentID = cm.GH.NodeID
+				}
+				break
+			}
+		}
+		read.Threads = append(read.Threads, gt)
+	}
+	return read, snap.SyncedAt, true, nil
+}
+
+// respond is the screen to respond (PrepareRespond's local stage) on the store's copy of
+// the pull request, the push estimated from the remote-tracking ref (design.md 3.1).
+func (a *ApprovalShow) respond(ctx context.Context, tx ReadTx, l approvalLocal, hp *headPlan, c review.Change,
+	m review.RepoMeta, s opsState, again bool) (readmodel.ApprovalScreenIn, error) {
+	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenRespond}
+	if err := canRespond(c, s, again); err != nil {
+		return in, err
+	}
+	read, asOf, ok, err := storedRead(tx, c)
+	if err != nil {
+		return in, err
+	}
+	if !ok {
+		return in, errNotRead
+	}
+	if read.Snapshot.State != review.PROpen {
+		return in, ErrPRNotOpen
+	}
+	tracking := func(ctx context.Context, _, branch string) (string, bool, error) {
+		return a.git.TrackingOID(ctx, m.Remote, branch)
+	}
+	rl, err := l.localRespond(ctx, c, m, s, again, read, tracking, hp)
+	if err != nil {
+		return in, err
+	}
+	pv := rl.out
+	// The reviewers offered, as the GitHub stage adds them but without their ids (the
+	// TUI looks them up): a stand-in id lets the rows be chosen as they will be.
+	cands := notViewer(rl.cands, read.Snapshot.ViewerLogin)
+	found := make([]review.FoundReviewer, len(cands))
+	for i, cd := range cands {
+		found[i] = review.FoundReviewer{Name: cd.name, ID: "local"}
+	}
+	keys := respondCandidates(cands, found, read, &pv)
+	if !pv.Push && len(pv.Replies) == 0 && len(pv.Resolves) == 0 && len(keys) == 0 {
+		return in, outbox.ErrNothingToSend
+	}
+	if w := ciWarning(read.Snapshot); w != "" {
+		pv.Warnings = append(pv.Warnings, w)
+	}
+	in.Respond, in.AsOf = &pv, asOf
+	return in, nil
+}
+
+// merge is the screen to merge (PrepareMerge's local stage) on the store's copy of the
+// pull request: whether GitHub lets it merge is the TUI's to ask (design.md 3.3).
+func (a *ApprovalShow) merge(ctx context.Context, tx ReadTx, l approvalLocal, c review.Change, m review.RepoMeta,
+	s opsState) (readmodel.ApprovalScreenIn, error) {
+	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenMerge}
+	if err := canMergeChange(c); err != nil {
+		return in, err
+	}
+	read, asOf, ok, err := storedRead(tx, c)
+	if err != nil {
+		return in, err
+	}
+	if !ok {
+		return in, errNotRead
+	}
+	if read.Snapshot.State != review.PROpen {
+		return in, ErrPRNotOpen
+	}
+	pv, err := l.localMerge(ctx, c, m, s, read.Snapshot)
+	if err != nil {
+		return in, err
+	}
+	in.Merge, in.AsOf = &pv, asOf
+	return in, nil
+}
+
+// review is the screen to send the review of another person's pull request
+// (PrepareReview's local stage) on the store's copy of it.
+func (a *ApprovalShow) review(ctx context.Context, tx ReadTx, l approvalLocal, c review.Change, m review.RepoMeta,
+	s opsState, again bool) (readmodel.ApprovalScreenIn, error) {
+	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenReview}
+	if err := canReview(c, s, again); err != nil {
+		return in, err
+	}
+	read, asOf, ok, err := storedRead(tx, c)
+	if err != nil {
+		return in, err
+	}
+	if !ok {
+		return in, errNotRead
+	}
+	if read.Snapshot.State != review.PROpen {
+		return in, ErrPRNotOpen
+	}
+	if read.Snapshot.HeadOID != c.HeadOID {
+		return in, ErrTheirsPushed
+	}
+	pv, err := l.localReview(ctx, c, m, s, again, read, read.Snapshot.ViewerLogin)
+	if err != nil {
+		return in, err
+	}
+	in.Review, in.AsOf = &pv, asOf
+	return in, nil
+}

@@ -110,7 +110,7 @@ func (t *Tx) SetPRLinkSig(changeID, sig string) error {
 
 // LiveChangesOfPR are one's own open and published changes linked to pull request number
 // (another person's pull request is LiveTheirs).
-func (t *Tx) LiveChangesOfPR(number int) ([]review.Change, error) {
+func (t *ReadTx) LiveChangesOfPR(number int) ([]review.Change, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+changeSelect+` FROM changes WHERE pr_number = ? AND role = 'mine' AND state IN ('open','published')`, number)
 	if err != nil {
 		return nil, err
@@ -131,7 +131,7 @@ const snapshotCols = `change_id, number, node_id, state, is_draft, head_oid, bas
   merge_methods, checks, reviewers, viewer_id, viewer_login, complete, read_at, synced_at, author`
 
 // PRSnapshot is the change's pull request as last read, if it was.
-func (t *Tx) PRSnapshot(changeID string) (review.PRSnapshot, bool, error) {
+func (t *ReadTx) PRSnapshot(changeID string) (review.PRSnapshot, bool, error) {
 	var s review.PRSnapshot
 	var decision, mergeable, mergeState sql.NullString
 	var methods, checks, reviewers, readAt, syncedAt, author string
@@ -214,7 +214,7 @@ func nonNil(s []string) []string {
 
 // Backoff is the pause after GitHub's rate limit that the processes share (design.md
 // 2.1), if there is one: until when, and how long the last pause was.
-func (t *Tx) Backoff() (until time.Time, sec int, ok bool, err error) {
+func (t *ReadTx) Backoff() (until time.Time, sec int, ok bool, err error) {
 	var at string
 	err = t.tx.QueryRowContext(t.ctx, `SELECT until_at, backoff_sec FROM gh_backoff WHERE id = 1`).Scan(&at, &sec)
 	if errors.Is(err, sql.ErrNoRows) {
