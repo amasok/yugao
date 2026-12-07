@@ -114,8 +114,12 @@ func TestOthersGateRefusesUnsafePlaces(t *testing.T) {
 		if err := os.Symlink(target, p); err != nil {
 			t.Fatal(err)
 		}
-		if err := NewOthersGate(p).Update(func(*OthersRecord) bool { return true }); err == nil {
+		err := NewOthersGate(p).Update(func(*OthersRecord) bool { return true })
+		if err == nil {
 			t.Fatal("a link was used")
+		}
+		if !strings.Contains(err.Error(), "読んだ時刻のファイル") || strings.Contains(err.Error(), "承認の鍵") {
+			t.Fatalf("message %q", err)
 		}
 	})
 	t.Run("inside the repository", func(t *testing.T) {

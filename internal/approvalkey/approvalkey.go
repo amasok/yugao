@@ -340,15 +340,20 @@ func syncDir(dir string) {
 }
 
 func checkDir(dir string, fi fs.FileInfo) error {
+	return checkDirAs("承認の鍵", dir, fi)
+}
+
+// checkDirAs is checkDir for the folder of a file called what in the messages.
+func checkDirAs(what, dir string, fi fs.FileInfo) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return fmt.Errorf("承認の鍵のフォルダ (%s) がシンボリックリンクなので使いません", dir)
+		return fmt.Errorf("%sのフォルダ (%s) がシンボリックリンクなので使いません", what, dir)
 	case !fi.IsDir():
-		return fmt.Errorf("承認の鍵のフォルダ (%s) がフォルダではないので使いません", dir)
+		return fmt.Errorf("%sのフォルダ (%s) がフォルダではないので使いません", what, dir)
 	case !ownedByMe(fi):
-		return fmt.Errorf("承認の鍵のフォルダ (%s) の持ち主が今の利用者ではないので使いません", dir)
+		return fmt.Errorf("%sのフォルダ (%s) の持ち主が今の利用者ではないので使いません", what, dir)
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
-		return fmt.Errorf("承認の鍵のフォルダ (%s) をほかの利用者が書けるので使いません", dir)
+		return fmt.Errorf("%sのフォルダ (%s) をほかの利用者が書けるので使いません", what, dir)
 	}
 	return nil
 }

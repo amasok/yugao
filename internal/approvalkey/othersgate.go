@@ -19,6 +19,9 @@ import (
 // or login.
 const OthersReadFile = "others-read.json"
 
+// othersWhat is the file's name in the messages.
+const othersWhat = "読んだ時刻のファイル"
+
 // The bounds of the file.
 const (
 	MaxOthersReads   = 64
@@ -81,7 +84,7 @@ func (g *OthersGate) Update(fn func(r *OthersRecord) bool) error {
 	if err != nil {
 		return err
 	}
-	if err := checkDir(dir, fi); err != nil {
+	if err := checkDirAs(othersWhat, dir, fi); err != nil {
 		return err
 	}
 	unlock, err := lockFileAs(g.path+".lock", "読んだ時刻のファイルを、ほかのプロセスが使っています")
@@ -117,7 +120,7 @@ func (g *OthersGate) read() (OthersRecord, error) {
 	if err != nil {
 		return OthersRecord{}, err
 	}
-	if err := checkFile(g.path, fi); err != nil {
+	if err := checkFileAs(othersWhat, g.path, fi); err != nil {
 		return OthersRecord{}, err
 	}
 	f, err := os.OpenFile(g.path, os.O_RDONLY|noFollow, 0)
