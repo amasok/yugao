@@ -1,5 +1,7 @@
 # yugao
 
+[![Go](https://img.shields.io/github/go-mod/go-version/amasok/yugao)](go.mod)
+
 > GitHub の PR レビューを、まずローカルで。エージェントの書いた変更を手元でやりとりして直し、あなたが承認したものだけを GitHub に出す TUI・CLI・MCP サーバー。
 
 [English](README.md)
