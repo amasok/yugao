@@ -137,6 +137,16 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	if o.common != "" && o.common != repo.CommonDir() {
 		return nil, ErrOtherCommonDir
 	}
+	// The work tree's .git must be the repository's own before its store is opened (#54):
+	// a sandbox that rewrote .git (a link, a gitfile to another repository's, a linked
+	// worktree whose record does not name it back) does not read another store.
+	top, err := gitrepo.TopLevel(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkOwnTree(dir, top, repo.CommonDir()); err != nil {
+		return nil, err
+	}
 	var st *store.Store
 	switch {
 	case o.migrate:
@@ -158,11 +168,6 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	q.WithSendMode(o.sendMode)
 	// The approvals' key lives outside the repository (design.md 7.5): a sandboxed agent
 	// can write the work tree and .git, not yugao's config folder.
-	top, err := gitrepo.TopLevel(ctx, dir)
-	if err != nil {
-		st.Close()
-		return nil, err
-	}
 	ak := approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName), top, repo.CommonDir())
 	var iopts []ghsync.ImporterOption
 	if o.client != nil {

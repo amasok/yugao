@@ -18,6 +18,10 @@ xattr -d com.apple.quarantine "$(command -v yugao)"
 
 CLI (`yugao review …`・`thread`・`diff`) と MCP サーバー (`yugao mcp`) は、起動したフォルダのリポジトリを扱います。リポジトリの中で動かしてください。`yugao` (TUI) と `yugao status` は、リポジトリでないフォルダでは[横断の画面](tui.md#横断の画面)の登録を使います。
 
+### 「この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、…」と出る
+
+yugao は、store を開く前に、作業ツリーの `.git` がリポジトリ自身のものかを確かめます ([github.md](github.md#sandbox-の中のエージェントから守ること))。`.git` がシンボリックリンク・ほかのリポジトリを指す gitfile・リポジトリの記録が指し返さない worktree・submodule のときは開きません。リポジトリの作業ツリーか、`git worktree add` で作った worktree で動かしてください。worktree を動かしたあとなら、`git worktree repair` で記録を直せます。
+
 ### 「ローカルのストアが、この yugao より新しい版で作られています」と出る
 
 新しい版の yugao がこのリポジトリの store の形を進めたあとに、古い版で開いています。新しい版に揃えてください。よくある原因は次の 2 つです。

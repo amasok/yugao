@@ -3,6 +3,7 @@ package wire
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -62,12 +63,46 @@ func (r registeredRepo) RegisteredRepo(context.Context) (string, error) {
 }
 
 // ownTree reports whether the work tree the server runs in is the repository's whose
-// common directory is common: its .git is common itself (a folder, not a link), or a
-// gitfile of a linked worktree of it whose record (<common>/worktrees/<n>/gitdir) names
-// that .git back. A .git a sandbox made a link or a gitfile to another repository's .git
-// is not: that repository's registration is not this work tree's.
+// common directory is common (checkOwnTree). A .git a sandbox made a link or a gitfile to
+// another repository's .git is not: that repository's registration is not this work
+// tree's.
 func (r registeredRepo) ownTree() bool {
-	top, err := filepath.EvalSymlinks(r.top)
+	return checkOwnTree(r.top, r.top, r.common) == nil
+}
+
+// ErrForeignGitDir is a work tree whose .git is not the repository's git found from it
+// (#54): its store, another repository's records, is not opened.
+var ErrForeignGitDir = errors.New("この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、レビューの記録 (store) を開きません。" +
+	".git がシンボリックリンク・ほかのリポジトリを指す gitfile・git の記録が指し返さない worktree・submodule のときは開けません。" +
+	"リポジトリの作業ツリーか、git worktree add で作った worktree で動かしてください")
+
+// checkOwnTree is nil when dir, in the work tree top (git's toplevel) of the repository
+// whose common directory is common, is in that repository's own work tree (#50, #54):
+//   - dir is top or under it (core.worktree may name a work tree elsewhere);
+//   - top's .git is common itself, a folder (not a link, not one with commondir naming
+//     another repository's), or
+//   - a gitfile of a linked worktree of common, whose record
+//     (<common>/worktrees/<n>/gitdir) names that .git back.
+//
+// Anything else, a submodule's gitfile included, is ErrForeignGitDir: a sandbox can write
+// the work tree and its .git, and must not make yugao open another repository's store.
+// The files are compared as files (os.SameFile), not by their paths' spelling.
+func checkOwnTree(dir, top, common string) error {
+	if !ownTreeOf(dir, top, common) {
+		return ErrForeignGitDir
+	}
+	return nil
+}
+
+func ownTreeOf(dir, top, common string) bool {
+	top, err := filepath.EvalSymlinks(top)
+	if err != nil {
+		return false
+	}
+	if !under(dir, top) {
+		return false
+	}
+	cfi, err := os.Stat(common)
 	if err != nil {
 		return false
 	}
@@ -78,7 +113,7 @@ func (r registeredRepo) ownTree() bool {
 	}
 	switch {
 	case fi.IsDir():
-		return dotgit == r.common
+		return os.SameFile(fi, cfi)
 	case !fi.Mode().IsRegular():
 		return false
 	}
@@ -94,15 +129,46 @@ func (r registeredRepo) ownTree() bool {
 		p = filepath.Join(top, p)
 	}
 	gitdir, err := filepath.EvalSymlinks(p)
-	if err != nil || filepath.Dir(gitdir) != filepath.Join(r.common, "worktrees") {
+	if err != nil || filepath.Base(filepath.Dir(gitdir)) != "worktrees" {
+		return false
+	}
+	wfi, err := os.Stat(filepath.Dir(filepath.Dir(gitdir)))
+	if err != nil || !os.SameFile(wfi, cfi) {
 		return false
 	}
 	back, err := readSmall(filepath.Join(gitdir, "gitdir"))
 	if err != nil {
 		return false
 	}
-	named, err := filepath.EvalSymlinks(strings.TrimSpace(string(back)))
-	return err == nil && named == dotgit
+	named, err := os.Stat(strings.TrimSpace(string(back)))
+	return err == nil && os.SameFile(named, fi)
+}
+
+// under reports whether dir is top or a folder under it, as files: dir and its parents
+// are compared with top until the root.
+func under(dir, top string) bool {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return false
+	}
+	d, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return false
+	}
+	tfi, err := os.Stat(top)
+	if err != nil {
+		return false
+	}
+	for {
+		if fi, err := os.Stat(d); err == nil && os.SameFile(fi, tfi) {
+			return true
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return false
+		}
+		d = parent
+	}
 }
 
 // readSmall reads a small regular file (a gitfile, a worktree's gitdir), not following a
