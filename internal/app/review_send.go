@@ -358,6 +358,9 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 	if err := actor.Check(by, actor.OpApproveReview); err != nil {
 		return nil, err
 	}
+	if err := refuseWebApprove(by); err != nil {
+		return nil, err
+	}
 	id, err := p.changeID(ctx, pv.ChangeID)
 	if err != nil {
 		return nil, err

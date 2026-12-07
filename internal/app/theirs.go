@@ -183,7 +183,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 	if s.theirs == nil {
 		return review.Change{}, res, ErrNoTheirs
 	}
-	if confirm != nil && !by.IsUser() {
+	if confirm != nil && by != actor.UserTUI {
 		return review.Change{}, res, actor.ErrUserOnly
 	}
 	if !review.ValidPRNumber(number) {
@@ -515,6 +515,9 @@ func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string
 	}
 	if !by.IsUser() {
 		return res, actor.ErrUserOnly
+	}
+	if err := tuiOnly(by); err != nil {
+		return res, err
 	}
 	if s.theirs == nil {
 		return res, ErrNoTheirs

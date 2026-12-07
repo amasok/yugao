@@ -444,6 +444,9 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 	if err := actor.Check(by, actor.OpApproveRespond); err != nil {
 		return nil, err
 	}
+	if err := refuseWebApprove(by); err != nil {
+		return nil, err
+	}
 	if n := pv.Ops(); n > outbox.MaxRespondOps {
 		return nil, outbox.ErrTooManyOps
 	}

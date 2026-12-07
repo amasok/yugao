@@ -37,5 +37,5 @@
 ## 結果
 
 - 人が CLI でコメントを書くと、エージェントの書き込みとして記録される。docs/cli.md にそう書く。
-- 将来 Web UI を足すときは、「承認できるのは書き手の種類が user のもの」と「どの入り口が user を名乗れるか (TUI と、認証した Web UI)」を分けて決め直す。第 1 段階の `outbox.approved_by` の CHECK と archtest の「Approve は tui だけ」は、そのときに変える。
+- 将来 Web UI を足すときは、「承認できるのは書き手の種類が user のもの」と「どの入り口が user を名乗れるか (TUI と、認証した Web UI)」を分けて決め直す。第 1 段階の `outbox.approved_by` の CHECK と archtest の「Approve は tui だけ」は、そのときに変える。 → [ADR 0112](0112-web-approval-with-user-verification.md) で決め直した (本人確認つきの Web の承認 `user:web`。できるのは承認とその用意だけ)。
 - これはローカルの同じ OS ユーザーの中の区別で、DB を直に書くプロセスは防げない ([ADR 0100](0100-local-first-approval-gate.md) の結果)。README に、エージェントの許可の設定で yugao の DB のパスへの書き込みと `gh`・`git push` を確認つきにすることを勧める。

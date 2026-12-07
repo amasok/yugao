@@ -1,0 +1,99 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// user:web (openspec/changes/web-approval design.md 2 章) may call no public method that
+// takes a writer but the confirmation screens' Prepare* and ReadForSend: the TUI's
+// approvals refuse it (it approves only through the passkey's check, a later stage), and
+// every other operation is the TUI's or an agent's. Each is refused before any port is
+// used: the use cases here have none.
+func TestWebIsRefusedAllButPreparing(t *testing.T) {
+	ctx := context.Background()
+	by := actor.UserWeb
+	rv, pb, sy, cr, ff := &Review{}, &Publish{}, &Sync{}, &Cross{}, &FastForward{}
+	calls := map[string]func() error{
+		// The TUI's approvals: refused until ApproveVerified.
+		"Approve":        func() error { _, err := pb.Approve(ctx, by, ApproveInput{}); return err },
+		"ApproveRespond": func() error { _, err := pb.ApproveRespond(ctx, by, readmodel.RespondPreview{}); return err },
+		"ApproveMerge":   func() error { _, err := pb.ApproveMerge(ctx, by, readmodel.MergePreview{}); return err },
+		"ApproveReview":  func() error { _, err := pb.ApproveReview(ctx, by, readmodel.ReviewPreview{}); return err },
+		// Operations webOps holds for the preparation only.
+		"Retry":          func() error { return pb.Retry(ctx, by, "c") },
+		"Discard":        func() error { return pb.Discard(ctx, by, "c") },
+		"LookupReviewer": func() error { _, err := pb.LookupReviewer(ctx, by, "c", "rev"); return err },
+		"Refresh":        func() error { _, err := rv.Refresh(ctx, by, "c"); return err },
+		"SyncPR":         func() error { _, err := sy.SyncPR(ctx, by, "c", SyncOptions{Force: true}); return err },
+		"SyncOwn":        func() error { _, err := cr.SyncOwn(ctx, by, true); return err },
+		"FetchTheirs":    func() error { _, err := sy.FetchTheirs(ctx, by, "c", &TheirsConfirm{}); return err },
+		// The other operations of the user's and of the agents'.
+		"StartTheirs":        func() error { _, _, err := sy.StartTheirs(ctx, by, 1, &TheirsConfirm{}); return err },
+		"StartTheirsOf":      func() error { _, _, err := sy.StartTheirsOf(ctx, by, 1, "o/n", nil); return err },
+		"MarkAddressed":      func() error { _, err := rv.MarkAddressed(ctx, by, "t", nil, "b"); return err },
+		"PrepareFastForward": func() error { _, err := ff.PrepareFastForward(ctx, by, "c"); return err },
+		"RunFastForward":     func() error { _, err := ff.RunFastForward(ctx, by, readmodel.FFPreview{}); return err },
+		"MarkSeen":           func() error { return sy.MarkSeen(ctx, by, "t") },
+		"Register":           func() error { return cr.Register(ctx, by, nil) },
+		"Unregister":         func() error { return cr.Unregister(ctx, by, "o/n") },
+		"DraftReplyAt":       func() error { _, _, err := rv.DraftReplyAt(ctx, by, DraftAtInput{}); return err },
+		"DraftReply":         func() error { _, err := rv.DraftReply(ctx, by, "t", "b"); return err },
+		"DeleteReply":        func() error { return rv.DeleteReply(ctx, by, "t") },
+		"PickReply":          func() error { _, err := rv.PickReply(ctx, by, "t", true); return err },
+		"SetResolveOnSend":   func() error { _, err := rv.SetResolveOnSend(ctx, by, "t", true); return err },
+		"SetHold":            func() error { _, err := rv.SetHold(ctx, by, "t", review.Hold("")); return err },
+		"FindLink":           func() error { _, err := sy.FindLink(ctx, by, "c"); return err },
+		"LinkPR":             func() error { _, err := sy.LinkPR(ctx, by, LinkCandidate{}); return err },
+		"StartCandidates":    func() error { _, err := sy.StartCandidates(ctx, by); return err },
+		"StartFromPR":        func() error { _, _, err := sy.StartFromPR(ctx, by, review.OpenPR{}); return err },
+		"StartReview":        func() error { _, err := rv.StartReview(ctx, by, StartInput{}); return err },
+		"AddComment":         func() error { _, err := rv.AddComment(ctx, by, CommentInput{}); return err },
+		"Reply":              func() error { _, err := rv.Reply(ctx, by, "t", "b"); return err },
+		"EditDraft":          func() error { _, err := rv.EditDraft(ctx, by, "cm", "b"); return err },
+		"DeleteDraft":        func() error { _, err := rv.DeleteDraft(ctx, by, "cm"); return err },
+		"HandOff":            func() error { _, err := rv.HandOff(ctx, by, "c"); return err },
+		"TakeBack":           func() error { return rv.TakeBack(ctx, by, "c") },
+		"RequestReview":      func() error { _, _, err := rv.RequestReview(ctx, by, "c", "m"); return err },
+		"Resolve":            func() error { _, err := rv.Resolve(ctx, by, "t"); return err },
+		"Reopen":             func() error { _, err := rv.Reopen(ctx, by, "t"); return err },
+		"Close":              func() error { return rv.Close(ctx, by, "c") },
+		"UpdateDescription":  func() error { _, err := rv.UpdateDescription(ctx, by, "c", nil, nil); return err },
+		"ProposeReviewers":   func() error { _, err := rv.ProposeReviewers(ctx, by, "c", nil); return err },
+	}
+	for name, call := range calls {
+		err := call()
+		switch name {
+		case "Approve", "ApproveRespond", "ApproveMerge", "ApproveReview":
+			if !errors.Is(err, ErrWebApproveNeedsProof) {
+				t.Errorf("%s: %v, want ErrWebApproveNeedsProof", name, err)
+			}
+		case "MarkAddressed", "RequestReview", "ProposeReviewers":
+			if !errors.Is(err, actor.ErrAgentOnly) {
+				t.Errorf("%s: %v, want ErrAgentOnly", name, err)
+			}
+		default:
+			if !errors.Is(err, actor.ErrTUIOnly) {
+				t.Errorf("%s: %v, want ErrTUIOnly", name, err)
+			}
+		}
+	}
+}
+
+// The checks leave the TUI's user and the agents as they were: tuiOnly refuses only
+// user:web, refuseWebApprove only user:web.
+func TestWebChecksLeaveOthers(t *testing.T) {
+	for _, by := range []actor.Actor{actor.UserTUI, actor.AgentCLI, actor.AgentMCP("x"), "github:me", ""} {
+		if err := tuiOnly(by); err != nil {
+			t.Errorf("tuiOnly(%q) = %v", by, err)
+		}
+		if err := refuseWebApprove(by); err != nil {
+			t.Errorf("refuseWebApprove(%q) = %v", by, err)
+		}
+	}
+}
