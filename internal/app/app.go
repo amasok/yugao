@@ -215,13 +215,17 @@ type Review struct {
 	prRefs interface {
 		DropPRRefs(ctx context.Context, number int) error
 	}
+	// prLock is the send lock, held while the refs are removed: a fetch of the pull
+	// request (which holds it too) does not run meanwhile (#43).
+	prLock SendLock
 }
 
-// WithPRRefs makes closing another person's pull request remove its refs with g.
+// WithPRRefs makes closing another person's pull request remove its refs with g, holding
+// lock (the send lock).
 func (r *Review) WithPRRefs(g interface {
 	DropPRRefs(ctx context.Context, number int) error
-}) *Review {
-	r.prRefs = g
+}, lock SendLock) *Review {
+	r.prRefs, r.prLock = g, lock
 	return r
 }
 

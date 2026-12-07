@@ -268,6 +268,15 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 	}
 
 	var read review.PRRead
+	// The send lock the fetch took is held until the change is recorded (#43): a close of
+	// an earlier change of the pull request, which removes its refs holding the lock, does
+	// not see the refs fetched here without the change.
+	var unlock func()
+	defer func() {
+		if unlock != nil {
+			unlock()
+		}
+	}()
 	for attempt := 0; ; attempt++ {
 		read, err = s.readTheirs(ctx, m, number)
 		if err != nil {
@@ -280,7 +289,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 		case t.ViewerDidAuthor:
 			return review.Change{}, res, review.ErrOwnPR
 		}
-		err = s.fetchTheirs(ctx, m, number, read, confirm)
+		unlock, err = s.fetchTheirsHeld(ctx, m, number, read, confirm)
 		var fs *FetchStopError
 		if errors.As(err, &fs) && fs.Reason == outbox.FFRemoteMoved && attempt == 0 {
 			continue // pushed while it was read: read once more
@@ -349,6 +358,8 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 	if err != nil {
 		return review.Change{}, res, err
 	}
+	unlock()
+	unlock = nil
 	s.mu.Lock()
 	s.last[c.ID] = now
 	s.mu.Unlock()
@@ -424,18 +435,36 @@ func (s *Sync) readTheirs(ctx context.Context, m review.RepoMeta, number int) (r
 // fetchTheirs fetches what read gave of pull request number into refs/yugao/pr/<n>/,
 // holding the lock of the sending (a push or a fast-forward does not run meanwhile).
 func (s *Sync) fetchTheirs(ctx context.Context, m review.RepoMeta, number int, read review.PRRead, confirm *TheirsConfirm) error {
+	unlock, err := s.fetchTheirsHeld(ctx, m, number, read, confirm)
+	if err == nil {
+		unlock()
+	}
+	return err
+}
+
+// fetchTheirsHeld is fetchTheirs that, when it fetched, returns still holding the send
+// lock: the caller lets go of it (a start records its change first, #43).
+func (s *Sync) fetchTheirsHeld(ctx context.Context, m review.RepoMeta, number int, read review.PRRead, confirm *TheirsConfirm) (func(), error) {
 	unlock, err := s.theirs.lock.LockSend(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer unlock()
+	if err := s.fetchLocked(ctx, m, number, read, confirm); err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
+}
+
+// fetchLocked is fetchTheirs with the send lock held.
+func (s *Sync) fetchLocked(ctx context.Context, m review.RepoMeta, number int, read review.PRRead, confirm *TheirsConfirm) error {
 	url, allowed := fetchURL(ctx, s.theirs.git, m, PRLink{Owner: m.Owner, Name: m.Name, Number: number})
 	req := outbox.PRFetchRequest{Number: number, URL: url, Allowed: allowed, HeadOID: read.Snapshot.HeadOID,
 		BaseOID: read.Theirs.BaseOID, BaseRef: read.Snapshot.BaseBranch}
 	if confirm != nil {
 		req.Confirmed, req.Runs = true, confirm.Runs
 	}
-	err = s.theirs.git.FetchPR(ctx, req)
+	err := s.theirs.git.FetchPR(ctx, req)
 	var stop *outbox.FFStop
 	if errors.As(err, &stop) {
 		return &FetchStopError{Reason: stop.Reason, Detail: termsafe.Visible(stop.Detail)}
@@ -564,15 +593,28 @@ func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string
 
 // keepTheirs keeps the commits the change's threads and reviews point at in
 // refs/yugao/pr/<n>/keep/ (design-theirs.md 2.1: at most review.MaxKeepRefs, the newest),
-// and removes the refs of a closed change.
+// and removes the refs of a closed change. It reads the change and writes the refs holding
+// the send lock (#43), as a fetch of the pull request and a start record theirs: what it
+// reads is not left behind by one of them meanwhile. When another process holds the lock,
+// nothing is done: the next sync does it (the other may be fetching this very pull
+// request).
 func (s *Sync) keepTheirs(ctx context.Context, id string, res *readmodel.SyncResult) {
 	if s.theirs == nil {
 		return
 	}
+	unlock, err := s.theirs.lock.LockSend(ctx)
+	if errors.Is(err, ErrSendBusy) {
+		return
+	}
+	if err != nil {
+		res.Warnings = append(res.Warnings, "前の head を残せませんでした")
+		return
+	}
+	defer unlock()
 	var c review.Change
 	var ths []review.Thread
 	var live bool
-	err := s.store.View(ctx, func(tx ReadTx) error {
+	err = s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
 			return err
