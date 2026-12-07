@@ -95,7 +95,7 @@ ADR 0101 の「結果」の「承認できるのは書き手の種類が user �
   ◀──────── 画面ごとの結果
 ```
 
-- **challenge の元** (`ChallengeInput`) は JSON の配列 `["yugao-web-approval/v1", <乱数 32 バイトの base64url>, <リポジトリの id>, [[<変更の id>, <種類>, <承認の指紋の全体>], …]]` (変更の id の順)。challenge はその SHA-256。承認の指紋の全体は、その画面で積む操作の指紋を seq の順に並べた SHA-256 (approval-show の design.md 5 章と同じ計算)。
+- **challenge の元** (`ChallengeInput`) は JSON の配列 `["yugao-web-approval/v1", <乱数 32 バイトの base64url>, <リポジトリの owner/name>, [[<変更の id>, <種類>, <承認の指紋の全体>], …]]` (変更の id の順)。challenge はその SHA-256。承認の指紋の全体は、その画面で積む操作の指紋を seq の順に並べた SHA-256 (approval-show の design.md 5 章と同じ計算)。
 - 1 では、作り直した画面の指紋・出した JSON の SHA-256・最後の承認の id のどれかが id に結んだ値と違えば、その画面を外して「中身が変わりました。見直してください」と返す (指紋に入らない CI・mergeable・注意の変化も、見ていないものとして外す。TUI が先に承認したときも外れる)。
 - ブラウザから受け取るのは画面の id の集合と assertion だけ。指紋・中身・書き手・選びを受け取る欄はない (spec approval-report の「外から渡された指紋で承認しない」)。
 - 1 回で選べるのは 20 画面まで、**1 つの変更から 1 画面だけ** (同じ変更の返信と merge は続けて承認できない。2 つ目は送り出しの途中で開けない)。merge の画面を含むときは、確認の一覧の先頭に「merge を含みます」と出す。

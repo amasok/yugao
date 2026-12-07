@@ -37,12 +37,23 @@
 - 残る穴 (段 2 では扱わない): `web-credentials.json` の HMAC には版がないので、古い署名済みの写しを戻すと消した鍵が戻る (sandbox がファイルを書けないことが守り。`webcreds_attack_test.go` の `TestAttackWebCredentialsOldCopyVerifies` に記録)。古いロックを 2 つのプロセスが同時に取り上げる競合も残る (30 秒以上止まったロックのときだけ)。
 
 ## 3. 承認の口と読むだけの揃え
-- [ ] 3.1 `internal/app`: 承認の指紋の全体を承認と同じ計算で出す `ApprovalDigests(preview)` を、`publish.go` の `Approve`・`respond.go` の `ApproveRespond`・`merge.go` の `ApproveMerge`・`review_send.go` の `ApproveReview` の指紋の作り方から切り出す (振る舞いを変えない)
-- [ ] 3.2 `internal/app`: `ChallengeInput` (JSON の配列、design.md 4.2)、`WebProof` と `NewWebProof(result, input)`、`ApproveVerified(ctx, by, preview, proof)` (design.md 4.3 の 3 つの確かめ、`web_approvals` に記録)。`ApproveVerified` は `user:web` 以外を断る
-- [ ] 3.3 `internal/readmodel`: `WebScreen` (`screens[]` の要素と `github` の欄。欄の表 `approval_test.go` に区分 `fieldWeb`)。`approval.go` の `ApprovalOf` に `recorded.approved_by`
-- [ ] 3.4 `internal/tui`: 概要の送り出しの行に「Web で承認」の印
-- [ ] 3.5 `internal/archtest/publish_test.go`: `ApproveVerified`・`NewWebProof` は webui だけ、`Approve*` は tui のまま
+- [x] 3.1 `internal/app`: 承認の指紋の全体を承認と同じ計算で出す `ApprovalDigests(preview)` を、`publish.go` の `Approve`・`respond.go` の `ApproveRespond`・`merge.go` の `ApproveMerge`・`review_send.go` の `ApproveReview` の指紋の作り方から切り出す (振る舞いを変えない)
+- [x] 3.2 `internal/app`: `ChallengeInput` (JSON の配列、design.md 4.2)、`WebProof` と `NewWebProof(result, input)`、`ApproveVerified(ctx, by, preview, proof)` (design.md 4.3 の 3 つの確かめ、`web_approvals` に記録)。`ApproveVerified` は `user:web` 以外を断る
+- [x] 3.3 `internal/readmodel`: `WebScreen` (`screens[]` の要素と `github` の欄。欄の表 `approval_test.go` に区分 `fieldWeb`)。`approval.go` の `ApprovalOf` に `recorded.approved_by`
+- [x] 3.4 `internal/tui`: 概要の送り出しの行に「Web で承認」の印
+- [x] 3.5 `internal/archtest/publish_test.go`: `ApproveVerified`・`NewWebProof` は webui だけ、`Approve*` は tui のまま
 - テスト: design-web.md 8 章の「承認」のうち `app` のもの、`approved_by` の出力 (CLI と MCP で同じ)
+
+段 3 からの申し送り:
+- 画面は `any` で渡す: `readmodel.PublishPreview`・`RespondPreview`・`MergePreview`・`ReviewPreview` の値 (ポインタでない)。PR を出す画面は `app.ApproveInputOf(pv)` で TUI の初めの選び (draft・`TaskOff` でなければタスクのリンク・初めに選んだレビュアー) にして承認する。ほかの 3 つは preview の `Selected` などをそのまま使う。
+- `Publish.ApprovalDigests(ctx, by, preview)` は `app.ChallengeItem{Change, Kind, Fingerprint}` を返す (`Change` は解決した変更の id、`Kind` は `readmodel.Screen*`、`Fingerprint` は `readmodel.ApprovalFingerprint` と同じ 64 桁)。承認と同じ `plan`→`build` を読むだけのトランザクションで動かす (書かない。id の乱数は使う)。画面の id に結ぶ (1) はこれ。
+- `app.NewChallengeInput(repo, items)` の `repo` は `owner/name` (preview の `Repo`)。`ApproveVerified` は store の `RepoMeta` と大文字小文字を区別せずに比べる。items は 1〜20 (`app.MaxWebScreens`)、1 つの変更に 1 つ、変更の id の順に並べ直す。`Challenge()` が WebAuthn の challenge (SHA-256)。
+- `Publish.NewWebProof(result, input)` は、challenge の一致を見てから `WebCredentials.RaiseSignCount` を呼び、エラーならそのまま返す (`webauthn.ErrSignCount`・`approvalkey.ErrWebCredentialGone` を webui が断る文に写す)。同じ challenge の 2 回目は `ErrWebProof` (成否によらず 1 回だけ。sign count が 0 のままの鍵でも)。`WithWebCredentials` をつながないと `ErrNoWebCredentials`。段 4 の `wire.OpenWeb` で `Publish.WithWebCredentials(approvalkey.NewWebCredentials(key))` をつなぐ。
+- `Publish.ApproveVerified(ctx, user:web, preview, proof)` は画面ごとに呼ぶ。断る: `ErrWebOnly` (user:web でない)、`ErrWebProof`、`ErrNotInChallenge` (challenge にない画面・同じ proof で同じ変更の 2 回目)、`ErrChangedSinceProof` (`errors.Is(err, ErrChanged)` も真。作り直した指紋かリポジトリが違う)、ほかは `Approve*` と同じ (`ErrChanged` など)。**その画面の項目は、断られても使ったことになる** (やり直しは begin からで、本人確認を取り直す)。`web_approvals` の行は承認と同じトランザクションで入る。
+- `ApproveVerified` は 6.2 の画面 (署名が合わずに保留になった操作の「承認し直す」・`hidden_items`・切った本文など) を app では断らない。**webui の begin で外し、そのテストを書く**。challenge の 2 分・一度きりも webui のセッションの役目。
+- `readmodel.WebScreenOf(in, visible)` は `ApprovalOf` と同じ画面の要素に `github` (`WebGitHub`: merge の head・base・head の oid と条件、返信の `github_oid`・`unshown`、pending review) を足す。開かない画面には `github` がない。
+- 概要は `readmodel.Overview.OutboxByWeb` (app が `approved_by == user:web` で立てる。readmodel・tui は `user:web` の文字を書けないため bool)。`recorded.approved_by` は user のどちらかなら store の値、ほかは `?`。`docs/cli.md`・`docs/en/cli.md` の `recorded` の行に `approved_by` を足した。
+- store: `Tx.InsertWebApproval`・`ReadTx.WebApproval(approvalID)` (`outbox.WebApproval`、値は base64url)。
 
 ## 4. Web サーバー
 - [ ] 4.1 `internal/webui` (新しい、`testguard`): サーバー (`127.0.0.1`・`::1`、port 0)、守り (design-web.md 5 章)、`/api/screens`・`refresh`・`approve/begin`・`approve/finish`・`results` (design-web.md 3 章)、画面の id に結ぶ 3 つと作り直し・1 変更 1 画面・6.2 の選べない画面 (design.md 4・6 章)、承認と送り出しはサーバーの ctx、`POST` が 15 分ないと止まる。同梱の `index.html`・`app.js`・`app.css` (`go:embed`、`textContent` だけ)
