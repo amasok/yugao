@@ -19,12 +19,22 @@
 - archtest の `UserTUI` の許しに `scripts/demodata` (説明書きの作り物のデータ) を足した。
 
 ## 2. 本人確認の部品と鍵のファイル
-- [ ] 2.1 `internal/webauthn` (新しい、common の層、`testguard`): `VerifyAssertion(cfg, creds, in) (Result, error)`・`VerifyRegistration(cfg, in) (Credential, error)`。ES256 (P-256)・RS256 (2048 ビット以上)、design.md 3.2 の 1〜5。`Result` の欄は外に出さない
-- [ ] 2.2 `internal/app`: ポート `WebCredentials` (`Load`・`Add`・`Remove`・`RaiseSignCount`)。`internal/approvalkey` に `web-credentials.json` の実装 (鍵と同じファイルの確かめ、用途の印つきの HMAC、`web-credentials.lock` の中で読み直して書く、`RaiseSignCount` はある id だけを大きい方に)
-- [ ] 2.3 `internal/settings/settings.go`・`internal/config`: `WebApproval WebApprovalConfig \`toml:"web_approval"\`` (`Enabled bool`)
-- [ ] 2.4 `internal/browser`: `OpenLoopback(url)` (`http://localhost:<port>/` だけ。`Open` は https だけのまま)
-- [ ] 2.5 `internal/archtest/rules_test.go`: `internal/webauthn` を common、`internal/webui` を入口の層に足す
+- [x] 2.1 `internal/webauthn` (新しい、common の層、`testguard`): `VerifyAssertion(cfg, creds, in) (Result, error)`・`VerifyRegistration(cfg, in) (Credential, error)`。ES256 (P-256)・RS256 (2048 ビット以上)、design.md 3.2 の 1〜5。`Result` の欄は外に出さない
+- [x] 2.2 `internal/app`: ポート `WebCredentials` (`Load`・`Add`・`Remove`・`RaiseSignCount`)。`internal/approvalkey` に `web-credentials.json` の実装 (鍵と同じファイルの確かめ、用途の印つきの HMAC、`web-credentials.lock` の中で読み直して書く、`RaiseSignCount` はある id だけを大きい方に)
+- [x] 2.3 `internal/settings/settings.go`・`internal/config`: `WebApproval WebApprovalConfig \`toml:"web_approval"\`` (`Enabled bool`)
+- [x] 2.4 `internal/browser`: `OpenLoopback(url)` (`http://localhost:<port>/` だけ。`Open` は https だけのまま)
+- [x] 2.5 `internal/archtest/rules_test.go`: `internal/webauthn` を common、`internal/webui` を入口の層に足す
 - テスト: design-web.md 8 章の `internal/webauthn`、鍵のファイル (ロック・消した鍵を書き戻さない・HMAC・権限)
+
+段 2 からの申し送り:
+- `webauthn.VerifyAssertion(cfg, creds, in)`: `cfg` は `Config{RPID: "localhost", Origin: "http://localhost:<port>"}`、`in` は `AssertionInput` (`Challenge` はサーバーが作った期待する値。ブラウザの値ではない)。design.md 3.2 の 1 のうち「このサーバーが作った・2 分以内・使ったらすぐ消す」は**呼ぶ側 (段 4 の webui のセッション) の担当**で、webauthn は clientDataJSON の challenge との一致 (16 バイト以上) だけを見る。`creds` は確かめのたびに `WebCredentials.Load()` で読み直したものを渡す。
+- `Result` は欄を出さず、`OK()`・`CredentialID()`・`Challenge()`・`ClientDataJSON()`・`AuthenticatorData()`・`Signature()`・`SignCount()` で読む (写しを返す)。`NewWebProof` は `OK()` が偽なら断る。
+- sign count の保存: 確かめのあとに `WebCredentials.RaiseSignCount(id, result.SignCount())` を呼び、**エラーなら承認しない** (`approvalkey.ErrWebCredentialGone` = その間に TUI で消された、`webauthn.ErrSignCount` = 同じ数の別の承認が先に通った・写された鍵)。ロックの中で比べるので、Load と保存の間の競合はここで捕まる。
+- `VerifyRegistration(cfg, in)` は `RegistrationInput` に create の結果 (`getAuthenticatorData()`・`getPublicKey()`・`getPublicKeyAlgorithm()`) と、直後の get (`Proof`、別の challenge) をまとめて渡す。返る `Credential` の `SignCount` は Proof のもの、`CreatedAt` は空 (`Add` が付ける)。段 5 の登録の流れは、create を受けたら get を求め、両方そろってから 1 回呼ぶ。
+- `approvalkey.NewWebCredentials(key)` は承認の鍵と同じフォルダの `web-credentials.json`。`Add` は、署名が合わない・承認の鍵がない・形が壊れたファイルを `web-credentials.json.bad-<時刻>` に移して新しい鍵 1 つで作り直す (TUI の `y` だけが呼ぶ前提。エラーの文が「W で登録し直して」と案内するため)。`Remove`・`RaiseSignCount` は作り直さない。置き場所の問題 (リンク・持ち主・権限・リポジトリの中) は作り直さずに断る。`approvalkey` は `app` を import できないので、`app.WebCredentials` を満たすことの確かめは段 4 の `wire` で (`var _ app.WebCredentials = (*approvalkey.WebCredentials)(nil)`)。
+- `config`: `[web_approval] enabled` は、ほかの人が書ける `config.toml` (または断られた設定) からは偽になり、`WebApprovalRefused` に理由が入る。段 4 の `yugao web` の起動の断りの文に使える。
+- `browser.OpenLoopback` は `http://localhost:<port>/` とクエリだけ (`#` も断る)。
+- 残る穴 (段 2 では扱わない): `web-credentials.json` の HMAC には版がないので、古い署名済みの写しを戻すと消した鍵が戻る (sandbox がファイルを書けないことが守り。`webcreds_attack_test.go` の `TestAttackWebCredentialsOldCopyVerifies` に記録)。古いロックを 2 つのプロセスが同時に取り上げる競合も残る (30 秒以上止まったロックのときだけ)。
 
 ## 3. 承認の口と読むだけの揃え
 - [ ] 3.1 `internal/app`: 承認の指紋の全体を承認と同じ計算で出す `ApprovalDigests(preview)` を、`publish.go` の `Approve`・`respond.go` の `ApproveRespond`・`merge.go` の `ApproveMerge`・`review_send.go` の `ApproveReview` の指紋の作り方から切り出す (振る舞いを変えない)
