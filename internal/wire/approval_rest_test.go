@@ -38,6 +38,9 @@ func noKeyNoGh(t *testing.T) string {
 		os.Chmod(dir, 0o700)
 		os.Chmod(filepath.Join(dir, "approval.key"), 0o600)
 	})
+	if _, err := os.ReadFile(filepath.Join(dir, "approval.key")); err == nil {
+		t.Skip("the key is still readable (root?): cannot check it is not read")
+	}
 	bin := t.TempDir()
 	mark := filepath.Join(t.TempDir(), "gh-ran")
 	script := "#!/bin/sh\necho \"$@\" > '" + mark + "'\necho gho_fake\n"
