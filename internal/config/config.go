@@ -45,6 +45,7 @@ func LoadFile(path string) (Config, error) {
 	}
 	if err := validate(cfg); err != nil {
 		cfg.Agent.Command = nil // not run from settings that were refused
+		cfg.WebApproval.Enabled = false
 		return cfg, err
 	}
 	// [agent] command is run by yugao: only from a config.toml that no one else can have
@@ -53,8 +54,18 @@ func LoadFile(path string) (Config, error) {
 	if len(cfg.Agent.Command) > 0 && writableByOthers(fi) {
 		cfg.Agent.Command, cfg.AgentRefused = nil, agentRefusedText
 	}
+	// [web_approval] enabled lets the browser approve (openspec/changes/web-approval
+	// design.md 1 章): it is on only from a config.toml that a sandbox or another user
+	// cannot have written.
+	if cfg.WebApproval.Enabled && writableByOthers(fi) {
+		cfg.WebApproval.Enabled, cfg.WebApprovalRefused = false, webApprovalRefusedText
+	}
 	return cfg, nil
 }
+
+// webApprovalRefusedText is why [web_approval] enabled is not taken when config.toml can
+// be written by someone else.
+const webApprovalRefusedText = "設定ファイルをほかの人が書けるので [web_approval] enabled を使いません"
 
 // readFile reads path, a regular file of at most MaxFileSize bytes, with what the open
 // file is (its owner and mode, for [agent] command).
