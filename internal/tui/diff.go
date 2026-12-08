@@ -300,7 +300,11 @@ func threadRows(th readmodel.Thread, fold bool, w int) []row {
 	if fold || (len(th.Comments) == 0 && draft == "") {
 		text := bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + "  (" + itoa(len(th.Comments)) + " 件)"
 		if onlyGHDraft(th) {
-			text = bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + "  (下書き・未送信)"
+			what := "  (下書き・未送信)"
+			if th.Lost() != nil {
+				what = "  (下書き・届いていません)"
+			}
+			text = bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + what
 		}
 		return []row{{kind: rowThread, thread: th.ID, head: true, text: spread(cut(text, w-len(right)-2), right, w-1)}}
 	}

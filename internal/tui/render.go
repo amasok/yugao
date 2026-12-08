@@ -208,6 +208,9 @@ func commentHead(c readmodel.Comment) string {
 
 // stateWord is a thread's state in words.
 func stateWord(th readmodel.Thread) string {
+	if onlyGHDraft(th) && th.Lost() != nil {
+		return "(届いていません)"
+	}
 	if onlyDrafts(th) || onlyGHDraft(th) {
 		return "(下書き)"
 	}
@@ -250,6 +253,8 @@ func fixLine(fc readmodel.FixCommit) string {
 // threadMark is the mark of a thread in a list.
 func threadMark(th readmodel.Thread) string {
 	switch {
+	case onlyGHDraft(th) && th.Lost() != nil:
+		return "!"
 	case onlyDrafts(th) || onlyGHDraft(th):
 		return "✎"
 	case th.State == "resolved":
@@ -306,7 +311,7 @@ func firstLine(th readmodel.Thread) string {
 	switch {
 	case len(th.Comments) > 0:
 		body = th.Comments[0].Body
-	case ghDraft(th) != nil:
+	case !th.IsGitHub() && ghDraft(th) != nil:
 		// A local thread made by a line draft of the review of another person's pull
 		// request has no comment: its draft is what it says (#81).
 		body = ghDraft(th).Body
@@ -352,11 +357,12 @@ func ghDraftHead(th readmodel.Thread) string {
 		}
 		return s
 	}
+	// The words that matter first: the right of the row (id and state) may cut the rest.
 	if th.Stacked() != nil {
-		return "✎ " + what + " (GitHub の下書きのレビューに積んだ。未提出)"
+		return "✎ " + what + " (未提出。GitHub の下書きのレビューに積んだ)"
 	}
 	if th.Lost() != nil {
-		return "! " + what + " (GitHub の下書きのレビューから消えました。届いていません)"
+		return "! " + what + " (届いていません。GitHub の下書きのレビューから消えました)"
 	}
 	return ""
 }

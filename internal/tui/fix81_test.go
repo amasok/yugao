@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
 )
 
 // #81: on another person's pull request, a line comment the agent drafted (draft_reply
@@ -47,6 +49,32 @@ func TestTheirsAgentLineDraftOnDiffAndThread(t *testing.T) {
 	r.waitFor("(S のレビューの確認の画面で、送るに入れて送ります)")
 	r.waitFor("ここは nil を見ていません")
 	assertNoControls(t, r.raw())
+}
+
+// A line draft gone with the pending review: its first line in the lists, marked as not
+// reached (not as a draft); folded too.
+func TestTheirsLostLineDraftMarkedNotReached(t *testing.T) {
+	lost := &readmodel.ReplyDraft{Body: "消えた本文\n2 行目", WrittenBy: "claude", AuthorKind: "agent",
+		State: "posted", PendingGone: true}
+	th := localDraftThread(lost)
+	if got := firstLine(th); got != "消えた本文" {
+		t.Errorf("firstLine = %q", got)
+	}
+	if threadMark(th) != "!" || stateWord(th) != "(届いていません)" {
+		t.Errorf("mark %q, state %q", threadMark(th), stateWord(th))
+	}
+	if s := rowsText(threadRows(th, true, 100)); !strings.Contains(s, "届いていません") || strings.Contains(s, "未送信") {
+		t.Errorf("folded row %q", s)
+	}
+}
+
+// A GitHub thread's reply draft is not its first line: the lists' column is GitHub's
+// comment, and the agent's text there would read as GitHub's.
+func TestGitHubThreadFirstLineIsNotTheReplyDraft(t *testing.T) {
+	th := readmodel.Thread{ID: "thr_1", State: "open", Origin: string(review.OriginGitHub), ReplyDraft: agentDraft("エージェントの文")}
+	if got := firstLine(th); got != "" {
+		t.Errorf("firstLine = %q", got)
+	}
 }
 
 func assertNoControls(t *testing.T, raw string) {
