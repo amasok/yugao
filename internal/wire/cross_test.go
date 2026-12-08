@@ -3,6 +3,7 @@ package wire
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -200,8 +201,13 @@ func TestCrossReadsTheOthers(t *testing.T) {
 	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
 		t.Fatal(err)
 	}
-	toml := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "yugao", "folders.toml")
-	before, _ := os.ReadFile(toml)
+	// Only this folder's registration is compared: the folders.toml is shared with the
+	// other tests.
+	fo := registration(t, filepath.Dir(f.repo.Dir))
+	before, err := fo.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
 	got, err := cs.Cross.Others(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -214,7 +220,7 @@ func TestCrossReadsTheOthers(t *testing.T) {
 	if _, err := cs.Cross.Others(ctx); !errors.As(err, &w) || len(f.fake.Queries()) != n {
 		t.Errorf("again = %v", err)
 	}
-	if after, _ := os.ReadFile(toml); string(after) != string(before) {
-		t.Error("folders.toml changed")
+	if after, err := fo.Load(); err != nil || fmt.Sprintf("%+v", after) != fmt.Sprintf("%+v", before) {
+		t.Errorf("the folder's registration changed: %+v -> %+v (%v)", before, after, err)
 	}
 }
