@@ -57,9 +57,9 @@ func TestWriteReviews(t *testing.T) {
 あなたに依頼
   api    #52  Add rate limiter  @alice  ▸ レビュー中・返事あり 2
 チームに依頼
-  web    #31  Fix login  @bob  acme/frontend
+  web    #31  Fix login         @bob  acme/frontend
 指定なし・見るだけ
-  infra  #7   Bump tf  @carol  チーム?
+  infra  #7   Bump tf           @carol  チーム?
   docs   PR を読めません
 チームへの依頼を確かめられませんでした
 `
@@ -80,6 +80,33 @@ func TestWriteReviews(t *testing.T) {
 	writeReviews(&b, readmodel.StatusReviews{State: readmodel.ReviewsOK, ReadAt: at, More: 3, TeamMore: 4}, true)
 	if got := b.String(); strings.Count(got, "  なし\n") != 3 || !strings.Contains(got, "ほか 3 件") || !strings.Contains(got, "ほか 4 件") {
 		t.Errorf("empty:\n%s", got)
+	}
+}
+
+// The columns line up on a terminal: a wide (CJK) character takes two columns, and a
+// title longer than maxTitlePad is written whole without widening the others.
+func TestWriteReviewsDisplayWidth(t *testing.T) {
+	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local)
+	r := readmodel.StatusReviews{State: readmodel.ReviewsOK, ReadAt: at, PRs: []readmodel.ReviewPR{
+		{OtherPR: readmodel.OtherPR{Repo: "日本", Number: 1, Title: "見て", Author: "a", Ask: "direct"}},
+		{OtherPR: readmodel.OtherPR{Repo: "abcd", Number: 2, Title: "abcd", Author: "b", Ask: "direct"}},
+	}}
+	var b bytes.Buffer
+	writeReviews(&b, r, true)
+	for _, want := range []string{"\n  日本  #1  見て  @a\n", "\n  abcd  #2  abcd  @b\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%q not in:\n%s", want, b.String())
+		}
+	}
+	long := strings.Repeat("長", 40)
+	r.PRs = append(r.PRs, readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "x", Number: 3, Title: long, Author: "c", Ask: "none"}})
+	b.Reset()
+	writeReviews(&b, r, true)
+	pad := strings.Repeat(" ", maxTitlePad-4)
+	for _, want := range []string{"\n  abcd  #2  abcd" + pad + "  @b\n", "  " + long + "  @c\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%q not in:\n%s", want, b.String())
+		}
 	}
 }
 
