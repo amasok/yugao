@@ -341,8 +341,10 @@ func checkSchemaVersion(v int, migs []string) error {
 	return nil
 }
 
-// migrate applies migs from the version the database records (PRAGMA user_version), one
-// transaction per migration.
+// migrate applies migs from the version the database records (PRAGMA user_version), all
+// in one transaction: another process opening the same file meanwhile never sees (nor
+// copies) a store between two migrations, and a failing migration leaves the store as it
+// was (#86).
 func migrate(ctx context.Context, db migrator, migs []string) error {
 	return migrateWith(ctx, db, migs, nil)
 }
@@ -382,53 +384,46 @@ func migrateWith(ctx context.Context, db migrator, migs []string, before func(ct
 		}
 		defer restore()
 	}
-	for {
-		// The version is read under the write lock: another process opening the same file
-		// at the same time may have applied the migration while this one waited for it.
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
+	// The version is read under the write lock: another process opening the same file at
+	// the same time may have migrated it while this one waited for the lock. The lock is
+	// held until every migration is applied (one transaction), so the store is only ever
+	// seen at the version it had or at the last one.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var from int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&from); err != nil {
+		return err
+	}
+	if err := checkSchemaVersion(from, migs); err != nil {
+		return err
+	}
+	if from == len(migs) {
+		return nil
+	}
+	if before != nil && from > 0 {
+		// Under the write lock: only the process that migrates copies, and the copy is of
+		// the version it migrates from.
+		if err := before(ctx, from); err != nil {
 			return err
 		}
-		var i int
-		if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&i); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if err := checkSchemaVersion(i, migs); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if i == len(migs) {
-			return tx.Rollback()
-		}
-		if before != nil && i > 0 {
-			// Under the write lock: only the process that migrates copies, and the copy is
-			// of the version it migrates from.
-			err := before(ctx, i)
-			before = nil
-			if err != nil {
-				tx.Rollback()
-				return err
-			}
-		}
+	}
+	for i := from; i < len(migs); i++ {
 		if _, err := tx.ExecContext(ctx, migs[i]); err != nil {
-			tx.Rollback()
 			return fmt.Errorf("migration %d: %w", i+1, err)
 		}
 		if isFKOff(migs[i]) {
 			if err := fkCheck(ctx, tx); err != nil {
-				tx.Rollback()
 				return fmt.Errorf("migration %d: %w", i+1, err)
 			}
 		}
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
-			tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
 	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(migs))); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // tx runs fn in a write transaction. It holds the write lock from the start (see Open), so
