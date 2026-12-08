@@ -109,7 +109,7 @@
 
 ## エディター
 
-入力欄の `ctrl+e` で開くエディターは、設定 `ui.editor` (`$XDG_CONFIG_HOME/yugao/config.toml`)、`$VISUAL`、`$EDITOR` のうち空でない最初のものを使い、どれもなければ `vi` を使う。値は空白で分けて、コマンドと引数にする (例: `editor = "code --wait"`)。シェルは通さない。
+入力欄の `ctrl+e` で開くエディターは、設定 `ui.editor` (`$XDG_CONFIG_HOME/yugao/config.toml`)、`$VISUAL`、`$EDITOR` のうち空でない最初のものを使い、どれもなければ `vi` を使う。値は空白で分けて、コマンドと引数にする (例: `editor = "code --wait"`)。シェルは通さない。設定ファイルをほかの人が書けるとき (持ち主が自分でない、`g+w`・`o+w`) は `ui.editor` を使わず、`$VISUAL`・`$EDITOR` を使う (理由はエディターを閉じたあとの状態の行に出る)。
 
 ## Markdown のファイルのプレビュー
 

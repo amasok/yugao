@@ -60,8 +60,17 @@ func LoadFile(path string) (Config, error) {
 	if cfg.WebApproval.Enabled && writableByOthers(fi) {
 		cfg.WebApproval.Enabled, cfg.WebApprovalRefused = false, webApprovalRefusedText
 	}
+	// [ui] editor is run by the TUI's ctrl+e: the same, or a config.toml someone else wrote
+	// could run any program. $VISUAL and $EDITOR are used instead.
+	if cfg.UI.Editor != "" && writableByOthers(fi) {
+		cfg.UI.Editor, cfg.EditorRefused = "", editorRefusedText
+	}
 	return cfg, nil
 }
+
+// editorRefusedText is why [ui] editor is not used when config.toml can be written by
+// someone else.
+const editorRefusedText = "設定ファイルをほかの人が書けるので [ui] editor を使いません ($VISUAL・$EDITOR を使います)"
 
 // webApprovalRefusedText is why [web_approval] enabled is not taken when config.toml can
 // be written by someone else.

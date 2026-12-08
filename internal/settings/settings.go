@@ -30,6 +30,10 @@ type Config struct {
 	// internal/config sets it, and clears Enabled, when config.toml can be written by
 	// someone else.
 	WebApprovalRefused string `toml:"-"`
+	// EditorRefused says why [ui] editor is not used ("" when it is): internal/config sets
+	// it, and empties UI.Editor ($VISUAL and $EDITOR are then used), when config.toml can be
+	// written by someone else.
+	EditorRefused string `toml:"-"`
 }
 
 // WebApprovalConfig is [web_approval]. Only whether it is on: the port, the address and
