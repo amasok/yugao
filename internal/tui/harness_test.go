@@ -136,10 +136,44 @@ func start(t *testing.T, opt Options) *run {
 func (r *run) screen() string { return r.p.screen.Load().(string) }
 func (r *run) raw() string    { return r.p.raw.Load().(string) }
 
+// screenWait is how long a test waits for the screen to show what it waits for. It only
+// bounds how long a failing test takes: a screen that shows comes back at once, so the
+// wait is long enough for a machine busy with other tests (-race, another go test) to
+// run the model's commands (git, the store) slowly (#43 item 15). A test that checks how
+// soon something shows counts what the TUI did (its reads of data_version), not time.
+const screenWait = 20 * time.Second
+
 // waitFor waits until the screen has want, or fails.
 func (r *run) waitFor(want string) {
 	r.t.Helper()
-	r.waitUntil(want, 5*time.Second, func(s string) bool { return strings.Contains(s, want) })
+	r.waitUntil(want, screenWait, func(s string) bool { return strings.Contains(s, want) })
+}
+
+// countReads makes opt count its reads of data_version (one each poll), which says how
+// soon a write showed in the TUI's own steps rather than in time a busy machine stretches.
+func countReads(opt *Options) *atomic.Int64 {
+	var n atomic.Int64
+	dv := opt.DataVersion
+	opt.DataVersion = func(ctx context.Context) (int64, error) {
+		n.Add(1)
+		return dv(ctx)
+	}
+	return &n
+}
+
+// soonReads is how many reads of data_version (one a second by default) may go by from a
+// write by another process until the screen shows it: the first read after the write sees
+// it, and the rest are for reading the store again and drawing on a busy machine. A write
+// the TUI misses never shows, which the wait for the screen catches.
+const soonReads = 4
+
+// shownSoon fails the test if more than soonReads reads went by since at (reads.Load()
+// right after the write) — call it once the screen shows what was written.
+func (r *run) shownSoon(what string, reads *atomic.Int64, at int64) {
+	r.t.Helper()
+	if n := reads.Load() - at; n > soonReads {
+		r.t.Errorf("%s showed only after %d reads of data_version (at most %d)", what, n, soonReads)
+	}
 }
 
 func (r *run) waitUntil(what string, d time.Duration, ok func(string) bool) {

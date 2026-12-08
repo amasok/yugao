@@ -115,7 +115,9 @@ func TestOtherProcessWriteShows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := start(t, f.options())
+	o := f.options()
+	reads := countReads(&o)
+	r := start(t, o)
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.waitFor("スレッド (未解決 1 / 全 1)")
@@ -126,14 +128,13 @@ func TestOtherProcessWriteShows(t *testing.T) {
 	// Let the first data_version be read before writing.
 	time.Sleep(1200 * time.Millisecond)
 
-	wrote := time.Now()
 	if _, err := f.other.Review.Reply(ctx, agent, th.ID, "続きです"); err != nil {
 		t.Fatal(err)
 	}
-	r.waitUntil("続きです", 2*time.Second, func(s string) bool { return strings.Contains(s, "続きです") })
-	if d := time.Since(wrote); d > 2*time.Second {
-		t.Fatalf("the reply showed after %v", d)
-	}
+	// Counted in polls (about a second each), not timed: a busy machine stretches the time.
+	at := reads.Load()
+	r.waitFor("続きです")
+	r.shownSoon("the reply", reads, at)
 }
 
 // Taking the turn back is not the agent asking for a review: no notice.
