@@ -118,10 +118,13 @@ func TestEnvDropsKeysAuthAndPasswordURLs(t *testing.T) {
 		"SLASH=postgres://u:pa/ss@db/app", "HASH=redis://:pa#ss@cache:6379", "USER_AT=http://u@h:1@x",
 		// Cannot be told from the one above: dropped too.
 		"PORT_URL=https://host:8080/a@b",
+		// A user name alone is often a token; lower-case names; _PASS.
+		"REPO=https://user@github.com/o/r", "REMOTE=https://ghp_x@github.com/o/r.git",
+		"github_token=t", "db_pass=p", "SMTP_PASS=p",
 	}
 	kept := []string{
 		"KEYBOARD=us", "KEY_FILE_DIR=/k", "AUTHOR=me", "OAUTH_FLOW=x", "PATH_X=/x",
-		"REPO=https://user@github.com/o/r", "PAGE=https://example.com/a@b",
+		"PAGE=https://example.com/a@b", "COMPASS=n",
 		"Q=https://example.com/?u=a:b@c", "FRAG=https://example.com/#a:b@c",
 		"Q2=https://example.com?u=a:b@c", "FRAG2=https://example.com#a:b@c", "SPACE=https://host a:b@c",
 		`JSON={"url":"https://example.com","owner":"a@b.example"}`,
