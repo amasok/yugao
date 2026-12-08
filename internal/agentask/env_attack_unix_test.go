@@ -75,6 +75,12 @@ func TestAttackHasPasswordURLCases(t *testing.T) {
 		{"tab separates", "http://host\tuser:pw@elsewhere", false},
 		{"plain email", "me@example.com", false},
 		{"user:pass without scheme", "u:p@h", false},
+		// A URL in a JSON value, its "/" escaped (issue #83).
+		{"json escaped slash user", `{"url":"https:\/\/tok@h"}`, true},
+		{"json escaped slash password", `https:\/\/u:p@h\/x`, true},
+		// (the \u escapes of "/": credurl_attack_unix_test.go)
+		{"json in json escaped slash", `{"v":"{\"url\":\"https:\\/\\/tok@h\"}"}`, true},
+		{"json escaped slash at in path", `https:\/\/example.com\/a@b`, false},
 	}
 	for _, c := range cases {
 		if got := hasCredentialURL(c.v); got != c.want {

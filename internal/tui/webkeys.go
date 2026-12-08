@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -32,7 +33,15 @@ type WebKeys struct {
 	Registrar   app.WebRegistrar
 	// OpenURL opens the registration's page (nil: browser.OpenLoopback).
 	OpenURL func(url string) error
+	// Settle is how long after the browser was opened y is not taken (0: webSettle).
+	Settle time.Duration
 }
+
+// webSettle is how long after the browser was opened y is not taken: the one-time token
+// is in the command that opens the browser (ps shows it), so another program may use it
+// before a browser slow to start does. The browser coming later then breaks in (the
+// token's second use), which is seen only if y waits for it (issue #83).
+const webSettle = 10 * time.Second
 
 const (
 	msgWebDisabled  = "Web の承認は設定で無効です (config.toml の [web_approval] enabled = true)"
@@ -62,6 +71,7 @@ type webReg struct {
 	r      app.WebRegistration // nil while it starts
 	cred   *webauthn.Credential
 	at     time.Time
+	opened time.Time // when the browser was opened
 }
 
 // stop stops the registration's server (Close waits for it).
@@ -173,7 +183,7 @@ func (w *webKeys) update(msg wkMsg) tea.Cmd {
 			w.setErr(msg.err)
 			return nil
 		}
-		msg.reg.r = msg.r
+		msg.reg.r, msg.reg.opened = msg.r, w.now()
 		reg := msg.reg
 		return func() tea.Msg {
 			cred, err := reg.r.Received(reg.ctx)
@@ -314,6 +324,15 @@ func (w *webKeys) regKey(s string) tea.Cmd {
 		return func() tea.Msg { reg.stop(); return nil }
 	case "y", "Y":
 		if reg.cred == nil || reg.r == nil {
+			return nil
+		}
+		settle := w.opt.Settle
+		if settle <= 0 {
+			settle = webSettle
+		}
+		if left := settle - w.now().Sub(reg.opened); left > 0 {
+			secs := int((left + time.Second - 1) / time.Second)
+			w.setStatus(fmt.Sprintf("ブラウザが開くのを待っています (割り込みがないか見ています)。%d 秒後に y を押してください", secs))
 			return nil
 		}
 		w.reg = nil

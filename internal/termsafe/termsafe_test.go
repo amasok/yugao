@@ -14,6 +14,22 @@ const (
 	csi   = "\x1b[2J\u009b2J"                    // clear the screen (7-bit and C1 forms)
 )
 
+// The line and paragraph separators, and the narrow no-break space (kept).
+var (
+	sep2028 = string(rune(0x2028))
+	sep2029 = string(rune(0x2029))
+	nnbsp   = string(rune(0x202f))
+)
+
+// droppedAs is what String puts in place of the hidden r: a space for the separators,
+// nothing for the others.
+func droppedAs(r rune) string {
+	if r == 0x2028 || r == 0x2029 {
+		return " "
+	}
+	return ""
+}
+
 func TestString(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"レビューを書く", "レビューを書く"},
@@ -34,8 +50,11 @@ func TestString(t *testing.T) {
 		{"\U000e0000x\U000e007f", "x"},
 		// Kept: the zero width joiner (family emoji), the marks next to the ranges.
 		{"‧ ⁰", "‧ ⁰"},
-		// Dropped: the separators and the unassigned U+2065 (TestStringAttackInvisibleNotCf).
-		{"  ⁥", " "},
+		// The separators become a space, so that the words on each side stay apart (issue
+		// #83); the unassigned U+2065 is dropped (TestStringAttackInvisibleNotCf).
+		{"word" + sep2028 + "word" + sep2029 + "end", "word word end"},
+		{sep2029 + nnbsp + string(rune(0x2065)), " " + nnbsp},
+		// Before #83 (the separators dropped): {"  ⁥", " "},
 		// U+206A–U+206F are format characters (Cf): dropped.
 		{"a⁪b⁯c", "abc"},
 		// Dropped: RLM (and the other invisible marks, TestStringAttackHidden).

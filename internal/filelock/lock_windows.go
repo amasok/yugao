@@ -1,6 +1,6 @@
 //go:build windows
 
-package workspace
+package filelock
 
 import (
 	"errors"
@@ -8,6 +8,9 @@ import (
 
 	"golang.org/x/sys/windows"
 )
+
+// noFollow is nothing on Windows (the file is checked with Lstat first).
+const noFollow = 0
 
 // removeOnUnlock is false on Windows, where a file another has open cannot be removed:
 // the lock's file is left, and the lock is only the system's lock on it.

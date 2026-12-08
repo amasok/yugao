@@ -207,6 +207,12 @@ func (s *Sync) WithAgentOthers(others OthersPRs, gate OthersGate) *Sync {
 	return s
 }
 
+// OthersReady is an OthersPRs that can say, without asking GitHub, whether it has a token
+// (outbox.ErrNoGH, ErrNotLoggedIn when not): an agent's reading is not counted without one.
+type OthersReady interface {
+	Ready(ctx context.Context) error
+}
+
 // gatedReading is one reading through the gap's file.
 type gatedReading struct {
 	entry  string
@@ -247,8 +253,12 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 	var until time.Time // the pause as recorded, at most reviewsMaxUntil ahead
 	var backoff time.Duration
 	var recorded time.Time // the reading's time written
+	// check checks the gap under the file's lock and, when record, counts the reading
+	// (r.take) and records it there, under the same lock: two readings at once do not both
+	// count when only one of them is let through (issue #83).
 	check := func(record bool) error {
 		wait = nil
+		var takeErr error
 		err := r.gate.Update(ctx, func(x *OthersRecord) bool {
 			// Now is taken under the lock: one taken before waiting for it would be
 			// before the time the holder wrote, and seem a clock set back.
@@ -259,6 +269,11 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 			until, backoff = x.Until, min(max(x.Backoff, 0), maxBackoff)
 			if wait = gapWait(now, x, scope); wait != nil || !record {
 				return bounded
+			}
+			if r.take != nil {
+				if takeErr = r.take(now); takeErr != nil {
+					return bounded
+				}
 			}
 			if x.Reads == nil {
 				x.Reads = map[string]time.Time{}
@@ -272,19 +287,26 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 		if wait != nil {
 			return wait
 		}
+		if takeErr != nil {
+			var lim *AgentLimitError
+			if !errors.As(takeErr, &lim) {
+				// The agents' count's file could not be used: not read, as the gap's.
+				takeErr = &unavailableError{why: clipReason(takeErr.Error())}
+			}
+			return takeErr
+		}
 		return nil
 	}
 	if r.take != nil {
+		// An agent's reading is counted only when GitHub is to be asked: the gap first, then
+		// the token (no token: not counted, issue #83), then the count with the gap again.
 		if err := check(false); err != nil {
 			return readmodel.Others{}, review.GitHubRate{}, err
 		}
-		if err := r.take(r.clock.Now()); err != nil {
-			var lim *AgentLimitError
-			if !errors.As(err, &lim) {
-				// The agents' count's file could not be used: not read, as the gap's.
-				err = &unavailableError{why: clipReason(err.Error())}
+		if rd, ok := r.others.(OthersReady); ok {
+			if err := rd.Ready(ctx); err != nil {
+				return readmodel.Others{}, review.GitHubRate{}, err
 			}
-			return readmodel.Others{}, review.GitHubRate{}, err
 		}
 	}
 	if err := check(true); err != nil {

@@ -361,10 +361,17 @@ func TestAttackWebCredentialsLockLeftBehind(t *testing.T) {
 	w.Add(testCred("a"))
 	before := readFileT(t, w.Path())
 	lock := filepath.Join(dir, webCredentialsLock)
-	os.WriteFile(lock, nil, 0o600)
+	// Another holder, alive, whose lock's file looks old: it is not taken over by its age
+	// (a takeover by age let two waiters both hold the lock: issue #83).
+	unlock, err := lockFile(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(lock, old, old)
 	start := time.Now()
 	if err := w.Add(testCred("b")); err == nil {
-		t.Error("Add went on under a fresh lock of another holder")
+		t.Error("Add went on under a live lock of another holder")
 	}
 	if d := time.Since(start); d > 10*time.Second {
 		t.Errorf("waited %v for a lock", d)
@@ -376,13 +383,14 @@ func TestAttackWebCredentialsLockLeftBehind(t *testing.T) {
 	if cs, err := w.Load(); err != nil || len(cs) != 1 {
 		t.Errorf("Load under a lock: %v", err)
 	}
-	// A lock whose holder died long ago is taken over.
-	stale := time.Now().Add(-2 * staleLock)
-	os.Chtimes(lock, stale, stale)
+	unlock()
+	// The file a dead holder left (no system lock on it) is free at once.
+	os.WriteFile(lock, nil, 0o600)
 	if err := w.Add(testCred("b")); err != nil {
-		t.Errorf("a stale lock was not taken over: %v", err)
+		t.Errorf("a dead holder's lock was not taken over: %v", err)
 	}
-	if _, err := os.Lstat(lock); !os.IsNotExist(err) {
+	// On Windows the lock's file is left (it cannot be removed while open).
+	if _, err := os.Lstat(lock); runtime.GOOS != "windows" && !os.IsNotExist(err) {
 		t.Errorf("lock left after the change: %v", err)
 	}
 }

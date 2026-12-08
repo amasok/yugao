@@ -20,7 +20,7 @@ func TestAttackNewHiddenBeforePresentationSelector(t *testing.T) {
 	for _, h := range newlyHidden {
 		for _, sel := range []rune{0xfe0e, 0xfe0f} {
 			in := "a" + string(h) + string(sel) + "b"
-			if got := String(in); got != "ab" {
+			if got := String(in); got != "a"+droppedAs(h)+"b" {
 				t.Errorf("String(U+%04X U+%04X) = %+q", h, sel, got)
 			}
 			want := fmt.Sprintf("a⟨U+%04X⟩⟨U+%04X⟩b", h, sel)
@@ -121,7 +121,7 @@ func TestAttackUnmarshalNewHidden(t *testing.T) {
 	if err := Unmarshal([]byte(`{"A":"x͏y z󠂀w￰"}`), &v); err != nil {
 		t.Fatal(err)
 	}
-	if v.A != "xyzw" {
+	if v.A != "xy zw" { // the line separator is a space
 		t.Errorf("A = %+q", v.A)
 	}
 }

@@ -25,6 +25,11 @@ func TestPageShowsWhatIsSigned(t *testing.T) {
 	if strings.Contains(src, `dl(d, sd.label + who, ""`) {
 		t.Error("the operation's name is drawn with an empty value")
 	}
+	// A cancelled Touch ID or confirmation tells the server, so that pressing again at once
+	// is not refused (issue #83).
+	if strings.Count(src, "giveUp(") < 4 || !strings.Contains(src, `"/api/approve/cancel"`) {
+		t.Error("the page does not tell the server of a cancel")
+	}
 	if strings.Contains(src, "innerHTML") || strings.Contains(src, "eval(") || strings.Contains(src, "new Function") {
 		t.Error("the page draws or runs text it reads")
 	}

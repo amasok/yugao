@@ -316,8 +316,36 @@ var secretSuffixes = []string{
 // password written without escaping them (postgres://u:pa/ss@h) is still found.
 // https://example.com/a@b and https://example.com/?u=a:b@c (the ":" and "@" are in the
 // path or the query) are not; https://host:8080/a@b is (it cannot be told from
-// postgres://u:pa/ss@h). It takes time linear in len(v).
+// postgres://u:pa/ss@h). A "/" escaped as JSON escapes it (a backslash before it, or
+// the \u escape of it: a URL in a JSON value, https:\/\/tok@h) is read as "/" (issue #83). It takes time linear in len(v).
 func hasCredentialURL(v string) bool {
+	// JSON in JSON escapes the escape again (https:\\/\\/tok@h): read until nothing
+	// changes, a few times at most (each round is linear).
+	for range 4 {
+		if !strings.Contains(v, `\`) {
+			break
+		}
+		r := jsonSlash.Replace(v)
+		if r == v {
+			break
+		}
+		v = r
+	}
+	return hasCredentialURLPlain(v)
+}
+
+// jsonSlash reads the JSON escapes of "/" as "/": a backslash then "/", or a backslash
+// then "u002f" (either case). They are written with an escaped backslash so that no
+// tool turns them into the character they stand for.
+var jsonSlash = strings.NewReplacer(
+	"\\/", "/",
+	"\\"+"u002f", "/",
+	"\\"+"u002F", "/",
+	"\\\\", "\\", // a backslash escaped: one, so that the next round reads what it escapes
+)
+
+// hasCredentialURLPlain is hasCredentialURL of v with no escapes read.
+func hasCredentialURLPlain(v string) bool {
 	runs := strings.FieldsFunc(v, func(r rune) bool {
 		return unicode.IsSpace(r) || r == '"' || r == '\'' || r == '`' || r == '<' || r == '>'
 	})
