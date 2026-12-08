@@ -24,6 +24,7 @@ type sendState struct {
 	sel      int  // the row the cursor is on (rows)
 	off      int  // the scroll
 	busy     bool // approving
+	loading  bool // read again (after e): y waits for the new values (#43)
 	drawn    bool // m: the bodies drawn as GitHub will show them
 	showDiff bool
 	diff     *readmodel.Diff
@@ -76,6 +77,9 @@ func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
+	if m.snd != nil {
+		m.snd.loading = true
+	}
 	m.setStatus("GitHub から取り込んでいます…")
 	return func() tea.Msg {
 		pv, err := p.PrepareRespond(m.ctx, me, id, again)
@@ -466,6 +470,12 @@ func (m *Model) sendKey(s string) tea.Cmd {
 			}
 		}
 	case "y":
+		if ss.loading {
+			// The screen still shows the values before e: approving them would only be
+			// refused as changed (#43).
+			m.setStatus(readingAgain)
+			return nil
+		}
 		if ss.pv.SubmitBlocked() {
 			m.setErr(app.ErrPendingExists)
 			return nil

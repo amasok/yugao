@@ -22,9 +22,13 @@ type reviewSendState struct {
 	sel     int // the row the cursor is on (rows)
 	off     int
 	busy    bool
+	loading bool // read again (after e): y waits for the new values (#43)
 	drawn   bool
 	selLine int
 }
+
+// readingAgain is what y says while the screen to send is read again.
+const readingAgain = "読み直しています。新しい内容が出てから y で承認してください"
 
 type (
 	reviewPrepMsg struct {
@@ -84,6 +88,9 @@ func (m *Model) prepareReview(again bool, note string) tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
+	if m.rsnd != nil {
+		m.rsnd.loading = true
+	}
 	m.setStatus("GitHub から取り込んでいます…")
 	return func() tea.Msg {
 		pv, err := p.PrepareReview(m.ctx, me, id, again)
@@ -429,6 +436,10 @@ func (m *Model) reviewSendKey(s string) tea.Cmd {
 		return m.openInput(inputState{kind: inGHReply, thread: it.ThreadID, title: "レビューの下書き (" + it.Label + ")",
 			initial: it.Body, header: "GitHub に送るレビューの下書き (承認するまで送りません)"})
 	case "y":
+		if ss.loading {
+			m.setStatus(readingAgain)
+			return nil
+		}
 		lines, _ := ss.pv.Picked()
 		replies, resolves := ss.pv.PickedThreads()
 		threads := replies + resolves
