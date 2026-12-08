@@ -130,7 +130,8 @@ func TestOpenNewerSchemaFails(t *testing.T) {
 	}
 }
 
-// A migration that fails is rolled back: the version stays, and nothing of it is left.
+// A migration that fails is rolled back with the ones applied before it in the same open
+// (they are one transaction, #86): the version stays, and nothing of them is left.
 func TestFailedMigrationRollsBack(t *testing.T) {
 	withMigrations(t, []string{
 		sample[0],
@@ -147,10 +148,10 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 	}
 	defer db.Close()
 	var v, n int
-	if err := db.QueryRow("PRAGMA user_version").Scan(&v); err != nil || v != 1 {
+	if err := db.QueryRow("PRAGMA user_version").Scan(&v); err != nil || v != 0 {
 		t.Errorf("user_version = %d, %v", v, err)
 	}
-	if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name = 'half'").Scan(&n); err != nil || n != 0 {
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name IN ('half', 'notes')").Scan(&n); err != nil || n != 0 {
 		t.Errorf("half-made table left: %d, %v", n, err)
 	}
 }
