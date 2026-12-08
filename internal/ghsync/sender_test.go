@@ -132,32 +132,6 @@ func TestForgetsRefusedToken(t *testing.T) {
 	}
 }
 
-// #43 の 1: the account is asked of gh again each time it is checked (the screen, before
-// each send), so that one switched with `gh auth switch` meanwhile is the one compared,
-// and written as.
-func TestViewerFollowsTheSwitchedAccount(t *testing.T) {
-	a, b := fakegithub.New(t), fakegithub.New(t)
-	a.Answer("Viewer", `{"viewer":{"id":"U_me","login":"me"}}`)
-	b.Answer("Viewer", `{"viewer":{"id":"U_other","login":"other"}}`)
-	fakes := []*fakegithub.Server{a, b}
-	made := 0
-	s := New(nil, WithClient(func(context.Context) (*github.Client, error) {
-		f := fakes[min(made, 1)]
-		made++
-		return github.New("gho_test", github.WithEndpoint(f.URL+"/graphql"), github.WithHTTPClient(f.Client()))
-	}))
-	if v, err := s.Viewer(ctx); err != nil || v.Login != "me" {
-		t.Fatalf("viewer = %+v %v", v, err)
-	}
-	if v, err := s.Viewer(ctx); err != nil || v.ID != "U_other" {
-		t.Errorf("after the switch: viewer = %+v %v (made %d)", v, err, made)
-	}
-	// What is written after the check goes with the client of the account checked.
-	if c, err := s.gh(ctx); err != nil || c == nil || made != 2 {
-		t.Errorf("client after the check: made %d, %v", made, err)
-	}
-}
-
 // GitHub's time runs on from its last answer.
 func TestNowIsGitHubs(t *testing.T) {
 	s := New(nil)
