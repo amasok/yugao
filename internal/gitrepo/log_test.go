@@ -112,6 +112,68 @@ func TestLogTrailers(t *testing.T) {
 	}
 }
 
+// A Yugao-Thread trailer in a paragraph before the last (a Co-Authored-By paragraph
+// after it) is read too (#80), each thread of a commit once; lines in the text are not.
+func TestLogTrailerBeforeCoAuthoredBy(t *testing.T) {
+	a := "th_01ARYZ6S41AAAAAAAAAAAAAAAA"
+	b := "th_01ARYZ6S41BBBBBBBBBBBBBBBB"
+	r := gitfixture.New(t)
+	base := r.Head()
+	r.Branch("feat/x")
+	r.Write("a", "a\n")
+	one := r.Commit("one\n\nYugao-Thread: " + a + "\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
+	r.Write("b", "b\n")
+	two := r.Commit("two\n\nAs in Yugao-Thread: " + b + " above\n> Yugao-Thread: " + b + "\n\nyugao-thread: " + a + "\nyugao-thread: " + b + "\n\nSigned-off-by: x <x@example.com>")
+	r.Write("c", "c\n")
+	three := r.Commit("three\n\n> Yugao-Thread: " + a + "\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
+	repo, err := Open(ctx, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, err := repo.Log(ctx, base, three)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cs) != 3 || cs[0].OID != one || cs[1].OID != two || cs[2].OID != three {
+		t.Fatalf("commits = %+v", cs)
+	}
+	if got := strings.Join(cs[0].Trailers, ","); got != a {
+		t.Errorf("one's trailers = %q", got)
+	}
+	if got := strings.Join(cs[1].Trailers, ","); got != a+","+b {
+		t.Errorf("two's trailers = %q", got)
+	}
+	if len(cs[2].Trailers) != 0 {
+		t.Errorf("three's trailers = %q", cs[2].Trailers)
+	}
+	var w review.Warnings
+	refs, complete := review.TrailerRefs(cs, &w)
+	if !complete || len(refs) != 3 || refs[0] != (review.TrailerRef{ThreadID: a, OID: one}) || len(w.List()) != 0 {
+		t.Errorf("TrailerRefs = %v, %v, %q", refs, complete, w.List())
+	}
+}
+
+// The records of the messages must be commits of the range, in its order and each once.
+func TestAddBodyRefsMustMatchRevList(t *testing.T) {
+	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	th := "th_01ARYZ6S41AAAAAAAAAAAAAAAA"
+	cs := func() []review.LogCommit { return []review.LogCommit{{OID: a}, {OID: b, Trailers: []string{th}}} }
+	got := cs()
+	if err := addBodyRefs(got, b+"\x00x\n\nYugao-Thread: "+th+"\n\nCo: y\n\x00"); err != nil || len(got[0].Trailers) != 0 || len(got[1].Trailers) != 1 {
+		t.Fatalf("addBodyRefs = %+v, %v", got, err)
+	}
+	for name, out := range map[string]string{
+		"another commit": strings.Repeat("c", 40) + "\x00Yugao-Thread: " + th,
+		"swapped":        b + "\x00m\x00\n" + a + "\x00m",
+		"twice":          a + "\x00m\x00\n" + a + "\x00m",
+		"odd":            a + "\x00m\x00" + b,
+	} {
+		if err := addBodyRefs(cs(), out); err == nil {
+			t.Errorf("%s: read", name)
+		}
+	}
+}
+
 // The log's records must be rev-list's commits, one to one and in order: a record that
 // names another commit, one too many or one too few is refused, never read.
 func TestAddMessagesMustMatchRevList(t *testing.T) {

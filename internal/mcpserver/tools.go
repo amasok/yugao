@@ -150,6 +150,7 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"commits は変更の範囲 (base から head まで) の merge でないコミットだけ。解決にするのはユーザー。"}, true, s.markAddressed)
 	addTool(s, srv, &mcp.Tool{Name: "request_review", Annotations: write,
 		Description: "直し終えて、ユーザーにレビューを頼む (あなたの番のときだけ)。head を読み直し、スレッドの位置と trailer の修正コミットを付け直してから番を戻す。" +
+			"trailer Yugao-Thread は Co-Authored-By と同じ最後の段落にまとめるとよい (別の段落でも、行の頭からその行だけなら読む)。" +
 			"warnings に結べなかった trailer が出る。push も PR の作成もしない。"},
 		true, s.requestReview)
 	addTool(s, srv, &mcp.Tool{Name: "wait_for_review", Annotations: read,

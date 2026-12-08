@@ -296,8 +296,16 @@ func groupRows(title string, ths []readmodel.Thread, w int) []row {
 func threadRows(th readmodel.Thread, fold bool, w int) []row {
 	const bar = "    ┃ "
 	right := short(th.ID) + " " + threadState(th)
-	if fold || len(th.Comments) == 0 {
+	draft := ghDraftHead(th)
+	if fold || (len(th.Comments) == 0 && draft == "") {
 		text := bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + "  (" + itoa(len(th.Comments)) + " 件)"
+		if onlyGHDraft(th) {
+			what := "  (下書き・未送信)"
+			if th.Lost() != nil {
+				what = "  (下書き・届いていません)"
+			}
+			text = bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + what
+		}
 		return []row{{kind: rowThread, thread: th.ID, head: true, text: spread(cut(text, w-len(right)-2), right, w-1)}}
 	}
 	var rows []row
@@ -311,6 +319,17 @@ func threadRows(th readmodel.Thread, fold bool, w int) []row {
 		}
 		rows = append(rows, row{kind: rowThread, thread: th.ID, head: i == 0, text: head})
 		for _, l := range wrap(c.Body, bar+"  ", w-1) {
+			rows = append(rows, row{kind: rowThread, thread: th.ID, text: l})
+		}
+	}
+	if draft != "" {
+		// The draft to GitHub, under the comments, marked as not sent (#81).
+		head := bar + draft
+		if len(rows) == 0 {
+			head = spread(cut(head, w-len(right)-2), right, w-1)
+		}
+		rows = append(rows, row{kind: rowThread, thread: th.ID, head: len(rows) == 0, text: head})
+		for _, l := range wrap(ghDraft(th).Body, bar+"  ", w-1) {
 			rows = append(rows, row{kind: rowThread, thread: th.ID, text: l})
 		}
 	}
