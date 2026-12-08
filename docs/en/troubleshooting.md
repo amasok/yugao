@@ -75,7 +75,7 @@ The message is 「commits か body のどちらかが要ります」. To mark a 
 
 ### Fix commits are not linked
 
-They are linked from the commit message trailer `Yugao-Thread: <thread id>`. Write the trailer in the last paragraph of the message (git's trailer rules), and write the whole id (in a form like `th_01M95DQD00HJ9YMY2DCF5RYQKZ`), not the last six characters. Trailers in merge commits are not linked. Linking happens at `review request` (`request_review`) and on `ctrl+r` in the TUI. Trailers that could not be linked are shown with ⚠ on the bottom line of the screen. If you could not write a trailer, link it with `thread addressed --commit <oid>`.
+They are linked from the commit message trailer `Yugao-Thread: <thread id>`. Write the trailer in the last paragraph of the message, together with `Co-Authored-By` and the like (git's trailer rules). In a separate paragraph after a blank line it is still read, if the line is only `Yugao-Thread: <id>` from its start (one in the middle of a line or in a `>` quote is not read). Write the whole id (in a form like `th_01M95DQD00HJ9YMY2DCF5RYQKZ`), not the last six characters. Trailers in merge commits are not linked. Linking happens at `review request` (`request_review`) and on `ctrl+r` in the TUI. Trailers that could not be linked are shown with ⚠ on the bottom line of the screen. If you could not write a trailer, link it with `thread addressed --commit <oid>`.
 
 ### `yugao review wait` ends right away, or with exit code 3
 

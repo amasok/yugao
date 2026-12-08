@@ -43,7 +43,56 @@ func (r *Repo) Log(ctx context.Context, base, head string) ([]review.LogCommit, 
 	if err := addMessages(cs, out); err != nil {
 		return nil, err
 	}
+	// git reads trailers only from a message's last paragraph; a Yugao-Thread line in an
+	// earlier one (a Co-Authored-By paragraph after it, #80) is read from the whole message
+	// of only the commits that have such a line (--grep), so that the long messages of the
+	// others are not read.
+	bodies, err := r.git(ctx, "log", "-z", "--no-color", "--reverse", "--no-show-signature",
+		"--extended-regexp", "--regexp-ignore-case", "--grep=^"+review.TrailerKey+":",
+		"--format=%H%x00%B", "--end-of-options", base+".."+head)
+	if err != nil {
+		return nil, err
+	}
+	if err := addBodyRefs(cs, bodies); err != nil {
+		return nil, err
+	}
 	return cs, nil
+}
+
+// addBodyRefs reads log -z's records (oid and whole message, cut by NUL) of some of cs's
+// commits, in cs's order and each once, and adds to each the threads of its lines that
+// are a Yugao-Thread trailer alone (review.MessageThreadRefs) that its trailers lack.
+func addBodyRefs(cs []review.LogCommit, out string) error {
+	if out == "" {
+		return nil
+	}
+	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
+	if len(f)%2 != 0 {
+		return errUnreadableLog
+	}
+	next := 0
+	for i := 0; i < len(f); i += 2 {
+		oid := strings.TrimLeft(f[i], "\n")
+		for next < len(cs) && cs[next].OID != oid {
+			next++
+		}
+		if next == len(cs) {
+			return errUnreadableLog
+		}
+		c := &cs[next]
+		next++
+		have := map[string]bool{}
+		for _, v := range c.Trailers {
+			have[v] = true
+		}
+		for _, v := range review.MessageThreadRefs(f[i+1]) {
+			if !have[v] {
+				have[v] = true
+				c.Trailers = append(c.Trailers, v)
+			}
+		}
+	}
+	return nil
 }
 
 // parseRevList reads rev-list --parents: each line a commit and its parents.

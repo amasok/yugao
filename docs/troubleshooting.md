@@ -73,7 +73,7 @@ TUI で書いたコメントは下書きで、概要の `s` で渡すまでエ�
 
 ### 修正コミットが結ばれない
 
-コミットメッセージの trailer `Yugao-Thread: <スレッドの id>` から結びます。trailer はメッセージの最後の段落に書き (git の trailer の決まり)、id は末尾の 6 字ではなく全部 (`th_01M95DQD00HJ9YMY2DCF5RYQKZ` のような形) を書きます。merge のコミットの trailer は結びません。結ぶのは `review request` (`request_review`) のときと、TUI の `ctrl+r` のときです。結べなかった trailer は、画面の下の行に ⚠ で出ます。trailer を書けなかったときは、`thread addressed --commit <oid>` で結びます。
+コミットメッセージの trailer `Yugao-Thread: <スレッドの id>` から結びます。trailer はメッセージの最後の段落に、`Co-Authored-By` などと一緒に書きます (git の trailer の決まり)。空行をはさんだ別の段落に書いても、行の頭から `Yugao-Thread: <id>` だけの行なら読みます (行の途中や `>` の引用の中のものは読みません)。id は末尾の 6 字ではなく全部 (`th_01M95DQD00HJ9YMY2DCF5RYQKZ` のような形) を書きます。merge のコミットの trailer は結びません。結ぶのは `review request` (`request_review`) のときと、TUI の `ctrl+r` のときです。結べなかった trailer は、画面の下の行に ⚠ で出ます。trailer を書けなかったときは、`thread addressed --commit <oid>` で結びます。
 
 ### `yugao review wait` がすぐ終わる・終了コード 3 で終わる
 

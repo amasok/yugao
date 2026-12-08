@@ -63,6 +63,26 @@ func TestFixCommitsOverMCP(t *testing.T) {
 	}
 }
 
+// A Yugao-Thread trailer with a Co-Authored-By paragraph after it links the commit at
+// request_review (#80).
+func TestTrailerBeforeCoAuthoredByOverMCP(t *testing.T) {
+	f := newFixture(t, "claude-code", "1\n2\n三\n4\n5\n")
+	id := f.start(t)
+	th := f.handOff(t, "四も漢字に")
+	f.repo.Write("a.go", "1\n2\n三\n四\n5\n")
+	fix := f.repo.Commit("fix: 四\n\nYugao-Thread: " + th + "\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
+	var req readmodel.RequestResult
+	mustCall(t, f.cs, "request_review", map[string]any{"change": id}, &req)
+	if len(req.Warnings) != 0 {
+		t.Fatalf("warnings = %q", req.Warnings)
+	}
+	var threads readmodel.ThreadsResult
+	mustCall(t, f.cs, "list_threads", map[string]any{"change": id, "state": "all"}, &threads)
+	if fcs := threads.Threads[0].FixCommits; len(fcs) != 1 || fcs[0].OID != fix || fcs[0].Source != "trailer" {
+		t.Fatalf("fix commits = %+v", fcs)
+	}
+}
+
 // A trailer request_review reads itself comes back as a warning.
 func TestRequestReviewWarnings(t *testing.T) {
 	f := newFixture(t, "claude-code", "1\n2\n三\n4\n5\n")

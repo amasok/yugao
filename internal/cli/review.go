@@ -53,7 +53,8 @@ The loop for an agent:
   2. yugao review wait                wait until it is the agent's turn
   3. yugao thread list --needs-agent  read what to fix
   4. fix each thread in its own commit, with the trailer "Yugao-Thread: <th_… id>"
-     (the whole id, not its last 6 characters), then
+     (the whole id, not its last 6 characters; best in the same last paragraph as
+     Co-Authored-By, though a line of its own in another paragraph is read too), then
      yugao thread addressed <thread> --body B (or yugao thread reply <thread> --body B)
   5. yugao review request --message M hand it back to the user, and go to 2
 

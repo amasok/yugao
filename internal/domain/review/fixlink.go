@@ -70,6 +70,25 @@ var (
 // characters (a whole oid, or its start).
 func ValidRev(s string) bool { return revRE.MatchString(s) }
 
+// threadLineRE is a line of a commit's message that is a Yugao-Thread trailer and nothing
+// else: the key from the line's start (in any case, as git reads a trailer's key) and one
+// thread's id. A line in the middle of a sentence, a quoted one ("> Yugao-Thread: …") or
+// an indented one is not it.
+var threadLineRE = regexp.MustCompile(`(?m)^(?i:` + TrailerKey + `):[ \t]*(` + PrefixThread + ulidRE + `)[ \t\r]*$`)
+
+// MessageThreadRefs are the thread ids of the lines of a commit's message that are a
+// Yugao-Thread trailer alone (threadLineRE), in any paragraph: git reads trailers only
+// from the last one, and an agent may write its Co-Authored-By as a paragraph after the
+// Yugao-Thread one (#80). At most maxTrailerRefs+1 are read, which is enough for
+// TrailerRefs to warn of the rest.
+func MessageThreadRefs(msg string) []string {
+	var out []string
+	for _, m := range threadLineRE.FindAllStringSubmatch(msg, maxTrailerRefs+1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
 // TrailerRef is a thread a commit's trailer names, in the form of a thread's id.
 type TrailerRef struct {
 	ThreadID string

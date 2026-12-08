@@ -15,7 +15,7 @@
 
 - 実装はブランチで行い、コミットしたら `start_review` (CLI: `yugao review start --title <題> --body-file <説明のファイル>`) でレビューを始める。worktree で作業したときは `head` (`--head <ブランチ>`) を渡す。返った change の id (かブランチの名前) を、以降の呼び出しの `change` に渡す。
 - `wait_for_review` (`yugao review wait <change>`) で自分の番になるまで待つ。時間切れ (`status: "timeout"`、CLI は終了コード 3) ならもう一度待つ。`published`・`closed` なら終わり。
-- 番が来たら `list_threads` (`yugao thread list <change> --needs-agent`) で `needs_agent: true` のスレッドを読み、1 指摘 1 コミットで直す。コミットメッセージの最後の段落に `Yugao-Thread: <スレッドの id (th_…) を全部>` の trailer を書く。
+- 番が来たら `list_threads` (`yugao thread list <change> --needs-agent`) で `needs_agent: true` のスレッドを読み、1 指摘 1 コミットで直す。コミットメッセージの最後の段落に `Yugao-Thread: <スレッドの id (th_…) を全部>` の trailer を書く (`Co-Authored-By` と同じ最後の段落にまとめるとよい。別の段落でも、行の頭からその行だけで書けば読む)。
 - 直したスレッドは `mark_addressed` (`yugao thread addressed <thread> --body <直したこと>`。trailer を書けなかったら `commits` (`--commit <oid>`)) で対応済みにする。直さないものは `reply` (`yugao thread reply`) でわけを書く。最後に `request_review` (`yugao review request <change> --message <まとめ>`) で番を戻す。
 - 返す結果の `next_action` (CLI は「次に:」の行) が次にすること。
 - `git push`・`gh pr create`・`gh pr edit`・`gh api` など、GitHub に書くことはしない。PR はユーザーが yugao の TUI で承認したときに出る。
@@ -36,7 +36,7 @@
 1. ブランチで作業し、コミットしたら `start_review` (`yugao review start`) で題と説明を付けてレビューを始める。番はユーザーに移る。
 2. `wait_for_review` (`yugao review wait`) で、自分の番になるまで待つ。時間切れ (`status: "timeout"`、CLI は終了コード 3) なら、もう一度待つ。`published`・`closed` なら終わり。
 3. 番が来たら、`needs_agent: true` のスレッドを読み、直す。
-   - 直したコミットのメッセージの最後の段落に、スレッドの id を trailer で書く: `Yugao-Thread: th_…` (id は末尾の 6 字ではなく全部)。`request_review` のときに、yugao が修正コミットとして結び付けます。
+   - 直したコミットのメッセージの最後の段落に、スレッドの id を trailer で書く: `Yugao-Thread: th_…` (id は末尾の 6 字ではなく全部)。`Co-Authored-By` などのほかの trailer と同じ段落にまとめてください (空行をはさんだ別の段落に書いても、行の頭から `Yugao-Thread: th_…` だけの行なら読みます。行の途中や `>` の引用の中のものは読みません)。`request_review` のときに、yugao が修正コミットとして結び付けます。
    - 直さないなら、返信 (`reply`) でわけを書く。
 4. 直したスレッドを `mark_addressed` (`yugao thread addressed`) で対応済みにする。`body` (`--body`) に直したことを書くか、trailer を書けなかったら `commits` (`--commit`) に修正コミットの oid を渡します (どちらかが要ります)。
 5. `request_review` (`yugao review request`、まとめは `--message`) でレビューを頼み、2 に戻る。

@@ -15,7 +15,7 @@ In this repository, implementation is reviewed locally with yugao. Only the user
 
 - Implement on a branch; after committing, start a review with `start_review` (CLI: `yugao review start --title <title> --body-file <description file>`). If you worked in a worktree, pass `head` (`--head <branch>`). Pass the returned change id (or the branch name) as `change` in later calls.
 - Wait for your turn with `wait_for_review` (`yugao review wait <change>`). On timeout (`status: "timeout"`, CLI exit code 3), wait again. On `published` or `closed`, you are done.
-- When it is your turn, read the threads with `needs_agent: true` with `list_threads` (`yugao thread list <change> --needs-agent`) and fix them, one commit per comment. Write a `Yugao-Thread: <the thread's full id (th_…)>` trailer in the last paragraph of the commit message.
+- When it is your turn, read the threads with `needs_agent: true` with `list_threads` (`yugao thread list <change> --needs-agent`) and fix them, one commit per comment. Write a `Yugao-Thread: <the thread's full id (th_…)>` trailer in the last paragraph of the commit message (best in the same paragraph as `Co-Authored-By`; a separate paragraph is read too, if the line holds only the trailer from its start).
 - Mark fixed threads addressed with `mark_addressed` (`yugao thread addressed <thread> --body <what you fixed>`; if you could not write the trailer, `commits` (`--commit <oid>`)). For ones you will not fix, write the reason with `reply` (`yugao thread reply`). Finally, give the turn back with `request_review` (`yugao review request <change> --message <summary>`).
 - `next_action` in the results (the 「次に:」 ("next:") line in the CLI) is what to do next.
 - Do not write to GitHub: no `git push`, `gh pr create`, `gh pr edit`, `gh api` and the like. The PR is opened when the user approves it in yugao's TUI.
@@ -36,7 +36,7 @@ The flow in the block above, step by step:
 1. Work on a branch; after committing, start a review with a title and description with `start_review` (`yugao review start`). The turn moves to the user.
 2. Wait with `wait_for_review` (`yugao review wait`) until it is your turn. On timeout (`status: "timeout"`, CLI exit code 3), wait again. On `published` or `closed`, you are done.
 3. When it is your turn, read the threads with `needs_agent: true` and fix them.
-   - In the last paragraph of the fix commit's message, write the thread's id as a trailer: `Yugao-Thread: th_…` (the whole id, not the last six characters). At `request_review`, yugao links it as a fix commit.
+   - In the last paragraph of the fix commit's message, write the thread's id as a trailer: `Yugao-Thread: th_…` (the whole id, not the last six characters). Put it in the same paragraph as the other trailers such as `Co-Authored-By` (in a separate paragraph after a blank line, it is still read if the line is only `Yugao-Thread: th_…` from its start; one in the middle of a line or in a `>` quote is not read). At `request_review`, yugao links it as a fix commit.
    - If you will not fix it, write the reason in a reply (`reply`).
 4. Mark fixed threads addressed with `mark_addressed` (`yugao thread addressed`). Either write what you fixed in `body` (`--body`), or, if you could not write the trailer, pass the fix commit's oid in `commits` (`--commit`) (one of them is required).
 5. Ask for review with `request_review` (`yugao review request`, summary in `--message`), and go back to step 2.
