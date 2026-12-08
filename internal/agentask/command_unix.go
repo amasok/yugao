@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -325,8 +326,8 @@ func hasCredentialURL(v string) bool {
 		if !strings.Contains(v, `\`) {
 			break
 		}
-		r := jsonSlash.Replace(v)
-		if r == v {
+		r, changed := jsonSlash(v)
+		if !changed {
 			break
 		}
 		v = r
@@ -335,21 +336,95 @@ func hasCredentialURL(v string) bool {
 }
 
 // jsonSlash reads the JSON escapes of "/" as "/": a backslash then "/", or a backslash
-// then "u002f" (either case). They are written with an escaped backslash so that no
-// tool turns them into the character they stand for.
-var jsonSlash = strings.NewReplacer(
-	"\\/", "/",
-	"\\"+"u002f", "/",
-	"\\"+"u002F", "/",
-	"\\\\", "\\", // a backslash escaped: one, so that the next round reads what it escapes
-)
+// then "u002f" (either case); and an escaped backslash as one, so that the next round
+// reads what it escapes. It looks at the backslashes only (strings.IndexByte between
+// them), so that a value of megabytes is read quickly.
+func jsonSlash(v string) (string, bool) {
+	var b strings.Builder
+	done := 0 // v[:done] is in b
+	for i := 0; ; {
+		j := strings.IndexByte(v[i:], '\\')
+		if j < 0 {
+			break
+		}
+		j += i
+		rest := v[j:]
+		n, out := 0, byte('/')
+		switch {
+		case strings.HasPrefix(rest, "\\/"):
+			n = 2
+		case strings.HasPrefix(rest, "\\\\"):
+			n, out = 2, '\\'
+		case len(rest) >= 6 && rest[1] == 'u' && strings.EqualFold(rest[2:6], "002f"):
+			n = 6
+		}
+		if n == 0 { // another escape: kept
+			i = j + 1
+			continue
+		}
+		if done == 0 {
+			b.Grow(len(v))
+		}
+		b.WriteString(v[done:j])
+		b.WriteByte(out)
+		done, i = j+n, j+n
+	}
+	if b.Len() == 0 && done == 0 {
+		return v, false
+	}
+	b.WriteString(v[done:])
+	return b.String(), true
+}
 
 // hasCredentialURLPlain is hasCredentialURL of v with no escapes read.
+// credRuns are v's runs between white space and quotes, as strings.FieldsFunc with
+// unicode.IsSpace and the quotes would give, without a call per character: an
+// environment value is up to megabytes, read at every command run.
+func credRuns(v string) func(yield func(string) bool) {
+	return func(yield func(string) bool) {
+		start := -1
+		for i := 0; i < len(v); {
+			c, w, sep := v[i], 1, false
+			if c < utf8.RuneSelf {
+				sep = credSepASCII[c]
+			} else {
+				var r rune
+				r, w = utf8.DecodeRuneInString(v[i:])
+				sep = unicode.IsSpace(r)
+			}
+			switch {
+			case sep && start >= 0:
+				if !yield(v[start:i]) {
+					return
+				}
+				start = -1
+			case !sep && start < 0:
+				start = i
+			}
+			i += w
+		}
+		if start >= 0 {
+			yield(v[start:])
+		}
+	}
+}
+
+// credSepASCII are the ASCII characters that end a run: white space and quotes.
+var credSepASCII = func() (t [utf8.RuneSelf]bool) {
+	for c := range utf8.RuneSelf {
+		t[c] = unicode.IsSpace(rune(c))
+	}
+	for _, c := range "\"'`<>" {
+		t[c] = true
+	}
+	return t
+}()
+
 func hasCredentialURLPlain(v string) bool {
-	runs := strings.FieldsFunc(v, func(r rune) bool {
-		return unicode.IsSpace(r) || r == '"' || r == '\'' || r == '`' || r == '<' || r == '>'
-	})
-	for _, run := range runs {
+	if strings.IndexByte(v, '@') < 0 {
+		return false // no user information anywhere
+	}
+	for run := range credRuns(v) {
 		lastAt := strings.LastIndexByte(run, '@')
 		if lastAt < 0 {
 			continue
