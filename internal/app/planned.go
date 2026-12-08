@@ -252,6 +252,43 @@ func (c *Cross) Planned(ctx context.Context) (readmodel.StatusPlanned, error) {
 	return c.plannedReads.Read(ctx, c.folders, hp), nil
 }
 
+// ErrBranchChanged is a planned branch to start whose worktree, looked at again, is no
+// longer there or names another branch than the one shown.
+var ErrBranchChanged = errors.New("ブランチが変わりました")
+
+// CheckPlanned looks again (design.md 4.2 の 1) at the worktree dir (relative to the
+// registered repository name) under the folder's worktrees' place, as the planned
+// branches are read: nil only when it still checks out and names branch, whole.
+func (c *Cross) CheckPlanned(ctx context.Context, name, dir, branch string) error {
+	reg, err := c.folders.Load(ctx)
+	if err != nil {
+		return err
+	}
+	if why := plannedRefused(reg); why != "" {
+		return errors.New(why)
+	}
+	found := false
+	for _, r := range reg.Repos {
+		found = found || r.Name == name
+	}
+	if !found {
+		return ErrNoPlannedPlace
+	}
+	w, err := c.folders.Worktrees(ctx, name, reg.Worktrees)
+	if err != nil {
+		return err
+	}
+	for _, t := range w.List {
+		if t.Dir == dir {
+			if t.Branch == branch {
+				return nil
+			}
+			break
+		}
+	}
+	return ErrBranchChanged
+}
+
 // SetWorktrees sets where the folder's registered repositories keep their worktrees
 // (the user only, the TUI's p): "" sets none.
 func (c *Cross) SetWorktrees(ctx context.Context, by actor.Actor, dir string) error {

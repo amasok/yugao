@@ -58,11 +58,14 @@ func newReviewsEntry(t *testing.T) *reviewsEntry {
 // run is `yugao status args...` in dir with the fake's GitHub client.
 func (x *reviewsEntry) run(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := cli.StatusCommand(func(ctx context.Context, reviews bool) (*app.Status, error) {
+	cmd := cli.StatusCommand(func(ctx context.Context, ask app.StatusAsk) (*app.Status, error) {
 		opts := []wire.Option{wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
 			return github.New("gho_test", github.WithEndpoint(x.fake.URL+"/graphql"), github.WithHTTPClient(x.fake.Client()))
 		})}
-		if reviews {
+		if ask.Planned {
+			opts = append(opts, wire.WithStatusPlanned())
+		}
+		if ask.Reviews {
 			opts = append(opts, wire.WithStatusReviews())
 		}
 		return wire.OpenStatus(ctx, dir, opts...)

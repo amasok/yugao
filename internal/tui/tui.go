@@ -434,6 +434,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotCandidates(msg)
 	case startedMsg:
 		return m, m.gotStarted(msg)
+	case plannedStartedMsg:
+		return m, m.gotPlannedStarted(msg)
 	case othersReadMsg:
 		return m, m.gotOthers(msg)
 	case theirsSettingsMsg:
@@ -695,6 +697,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 type confirmState struct {
 	text string
 	yes  func() tea.Cmd
+	// keys are other keys than y that do something (the cross-repo view's p: e).
+	keys map[string]func() tea.Cmd
 }
 
 func (m *Model) ask(text string, yes func() tea.Cmd) { m.confirm = &confirmState{text: text, yes: yes} }

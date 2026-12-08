@@ -65,6 +65,7 @@ type options struct {
 	// 8.4, 8.5).
 	common      string // the common directory git must find ("" any)
 	noMigrate   bool   // open the store only when it is there and of this version
+	createNew   bool   // make the store only when there is none at all (WithCreateNew)
 	migrate     bool   // migrate it from migrateFrom only
 	migrateFrom int
 
@@ -92,6 +93,14 @@ func WithCommonDir(common string) Option {
 // another form is refused (design.md 8.4).
 func WithoutMigrate() Option {
 	return func(o *options) { o.noMigrate = true }
+}
+
+// WithCreateNew makes the store and opens it, only when there is none at all
+// (store.OpenNew, openspec/changes/cross-planned design.md 4.2 の 3): one there already,
+// even partly, is store.ErrNotNew and is neither opened nor migrated. Only the cross-repo
+// view's start of a planned branch uses it, after the user was shown there was no data.
+func WithCreateNew() Option {
+	return func(o *options) { o.createNew = true }
 }
 
 // WithMigrateFrom opens the store migrating it from version from only, the one the user
@@ -162,6 +171,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	switch {
 	case o.migrate:
 		st, err = store.OpenMigrateFrom(ctx, repo.CommonDir(), o.migrateFrom)
+	case o.createNew:
+		st, err = store.OpenNew(ctx, repo.CommonDir())
 	case o.noMigrate:
 		st, err = store.OpenExisting(ctx, repo.CommonDir())
 	default:

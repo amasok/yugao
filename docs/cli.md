@@ -124,6 +124,39 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
   docs   PR を読めません
 ```
 
+### `--planned` (PR 予定)
+
+`yugao status [--json] --planned` は、自分の変更の出力に、横断の画面の「PR 予定」と同じもの (worktree のうち、yugao の変更がまだ無いブランチ。[tui.md](tui.md#pr-予定-worktree-から始める)) を足します。worktree の小さなファイルと store を読むだけで、git を動かさず、GitHub に問い合わせず、何も書きません。`--planned` を付けないときは、今までどおり worktree を探しません。`--reviews` と一緒に使えます。
+
+- 範囲は今の `status` と同じです。フォルダでは、そのフォルダの `worktrees` で登録したリポジトリすべて (横断の画面と同じ並びと上限)。リポジトリの中では、そのリポジトリが登録されているときだけ、その登録のフォルダの `worktrees` で読みます (worktree の中で動かしても、元のリポジトリの worktree)。GitHub の `owner/name` の無い登録も読みます。
+- 場所 (`worktrees`) は横断の画面の `p` で設定します。CLI と MCP からは設定できません。登録・場所が無いときは worktree を探さず `unavailable` です (終了コードは 0)。
+- PR 予定のレビューは `yugao review start --head <ブランチ>` (MCP では `start_review` の `head`) で始めます。
+
+`--json` では、外側に `planned` が足されます (付けないときはキーがありません)。`schema_version` は 1 のままです。
+
+| キー | 値 |
+|---|---|
+| `planned.state` | `ok`・`unavailable` (登録・場所が無い、登録を使えない) |
+| `planned.reason` | `unavailable` のときのわけ (「横断の画面の p で PR 予定の場所を設定したリポジトリだけ読めます」など)。ほかは `""` |
+| `planned.rows[]` | `repo`・`branch` (128 文字で切る)・`worktree` (リポジトリから見た相対パス。絶対パスは出さない) |
+| `planned.more` | 200 行を超えて出さなかった行の数 |
+| `planned.notes[]` | `repo`・`excluded` (確かめに通らなかった worktree)・`no_branch` (detached など)・`more` (50 件を超えた数)・`text` (読めないときのわけ。読めたら `""`) |
+
+```json
+"planned":{"state":"ok","reason":"",
+  "rows":[{"repo":"api","branch":"add-cache","worktree":".worktrees/add-cache"}],
+  "more":0,"notes":[{"repo":"web","excluded":1,"no_branch":1,"more":0,"text":""}]}
+```
+
+`--json` なしでは、変更の後ろに次のように出します。読めなかったときは「PR 予定: <わけ>」の 1 行です。
+
+```
+PR 予定 (worktree・yugao の変更なし)
+  api  add-cache    .worktrees/add-cache
+  web  feat/search  .worktrees/search
+  web  対象外 1・ブランチなし 1
+```
+
 ## approval show (読むだけ)
 
 `yugao approval show [<change>] [--json]` は、ユーザーが TUI で承認するときの確認の画面の中身 (送る操作・本文・push するコミット) と、記録された最後の承認を出します。ダッシュボードなどの外の画面と、エージェントが「何が承認されるか」を読むための口です。MCP の `get_approval` と同じ出力です (`read_at` のほか)。
