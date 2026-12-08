@@ -25,6 +25,7 @@ type sendState struct {
 	off      int  // the scroll
 	busy     bool // approving
 	loading  bool // read again (after e): y waits for the new values (#43)
+	reads    int  // the reads again on their way: loading until the last is in
 	drawn    bool // m: the bodies drawn as GitHub will show them
 	showDiff bool
 	diff     *readmodel.Diff
@@ -79,6 +80,7 @@ func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
 	id, p := m.ov.ID, m.opt.Publish
 	if m.snd != nil {
 		m.snd.loading = true
+		m.snd.reads++
 	}
 	m.setStatus("GitHub から取り込んでいます…")
 	return func() tea.Msg {
@@ -107,7 +109,11 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 		pv.SendMode = m.snd.pv.SendMode
 	}
 	unpickBlocked(&pv)
-	m.snd = &sendState{pv: pv, drawn: drawn}
+	reads := 0
+	if m.snd != nil && m.cur() == scrSend {
+		reads = max(m.snd.reads-1, 0) // another read again still on its way (#43)
+	}
+	m.snd = &sendState{pv: pv, drawn: drawn, reads: reads, loading: reads > 0}
 	if m.cur() != scrSend {
 		m.push(scrSend)
 	}

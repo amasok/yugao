@@ -23,6 +23,7 @@ type reviewSendState struct {
 	off     int
 	busy    bool
 	loading bool // read again (after e): y waits for the new values (#43)
+	reads   int  // the reads again on their way: loading until the last is in
 	drawn   bool
 	selLine int
 }
@@ -90,6 +91,7 @@ func (m *Model) prepareReview(again bool, note string) tea.Cmd {
 	id, p := m.ov.ID, m.opt.Publish
 	if m.rsnd != nil {
 		m.rsnd.loading = true
+		m.rsnd.reads++
 	}
 	m.setStatus("GitHub から取り込んでいます…")
 	return func() tea.Msg {
@@ -123,7 +125,11 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 		}
 	}
 	unpickReviewBlocked(&pv)
-	m.rsnd = &reviewSendState{pv: pv, drawn: drawn}
+	reads := 0
+	if m.rsnd != nil && m.cur() == scrReviewSend {
+		reads = max(m.rsnd.reads-1, 0) // another read again still on its way (#43)
+	}
+	m.rsnd = &reviewSendState{pv: pv, drawn: drawn, reads: reads, loading: reads > 0}
 	if m.cur() != scrReviewSend {
 		m.push(scrReviewSend)
 	}

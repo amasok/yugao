@@ -25,6 +25,7 @@ type pubState struct {
 	taskOff  bool // t: the Asana task's link left out of the body
 	off      int  // the scroll
 	busy     bool // approving
+	reads    int  // reads again on their way (after e): y waits for the last (#43)
 	showDiff bool // d: the unreviewed commits' diff in place of the body
 	diff     *readmodel.Diff
 	diffErr  string
@@ -148,6 +149,9 @@ func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
+	if m.pub != nil {
+		m.pub.reads++
+	}
 	m.setStatus("GitHub に問い合わせています…")
 	return func() tea.Msg {
 		pv, err := p.Prepare(m.ctx, me, id, again)
@@ -167,6 +171,9 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 		return nil
 	}
 	ps := &pubState{pv: msg.pv, draft: msg.pv.Draft, taskOff: msg.pv.TaskOff}
+	if m.pub != nil && m.cur() == scrPublish {
+		ps.reads = max(m.pub.reads-1, 0)
+	}
 	if msg.keep != nil {
 		ps.draft = msg.keep.draft
 		if msg.keep.hadLink {
@@ -587,6 +594,10 @@ func (m *Model) publishKey(s string) tea.Cmd {
 	case "e":
 		return m.openDescription()
 	case "y":
+		if m.pub.reads > 0 {
+			m.setStatus(readingAgain)
+			return nil
+		}
 		return m.approve()
 	}
 	return nil

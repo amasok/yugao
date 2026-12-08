@@ -50,6 +50,29 @@ func TestSendRepliesYWaitsWhileReadAgain(t *testing.T) {
 	}
 }
 
+// The screen to publish one's own pull request, read again after its title and body were
+// written (e), holds y the same way until the last read is in.
+func TestPublishYWaitsWhileReadAgain(t *testing.T) {
+	m := &Model{width: 100, height: 40, pub: &pubState{pv: readmodel.PublishPreview{ChangeID: "c1"}},
+		stack: []screen{scrOverview, scrPublish}}
+	m.opt.Publish = &app.Publish{}
+	m.ov = &readmodel.Overview{ID: "c1"}
+	m.changeID = "c1"
+	m.prepare(false, nil, "")
+	m.prepare(false, nil, "")
+	if cmd := m.publishKey("y"); cmd != nil || m.pub.busy {
+		t.Fatal("y approved while the screen was read again")
+	}
+	m.gotPrep(prepMsg{id: "c1", pv: readmodel.PublishPreview{ChangeID: "c1"}})
+	if cmd := m.publishKey("y"); cmd != nil || m.pub.busy {
+		t.Fatal("y approved after the first of two reads")
+	}
+	m.gotPrep(prepMsg{id: "c1", pv: readmodel.PublishPreview{ChangeID: "c1"}})
+	if m.pub.reads != 0 {
+		t.Errorf("reads = %d after both answers", m.pub.reads)
+	}
+}
+
 // #43 の 5: what changed after the screen was confirmed (git's hooks and settings, the
 // names offered) does not close the screen with an error: it is read again, saying why.
 func TestApprovalRefusedForAChangeShowsTheScreenAgain(t *testing.T) {
