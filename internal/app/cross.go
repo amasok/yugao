@@ -143,8 +143,11 @@ type Cross struct {
 	notes     map[string]readmodel.CrossSyncNote
 	syncing   bool
 	planning  bool // a reading of the planned branches runs (planned.go)
-	done      int  // the running sync's progress
-	total     int
+	// plannedReads are the repositories whose planned branches are read, a reading given
+	// up on included.
+	plannedReads PlannedReads
+	done         int // the running sync's progress
+	total        int
 	// hung are the repositories whose sync has not come back (a sandbox can put a FIFO in
 	// place of a store, and SQLite then waits in open or read for ever): another is not
 	// begun while it is so.

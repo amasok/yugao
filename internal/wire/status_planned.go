@@ -23,21 +23,25 @@ func WithStatusPlanned() Option {
 // folderPlanned is the reader of the planned branches of the folder f's registered
 // repositories.
 func folderPlanned(f *workspace.Folder) app.StatusPlannedReader {
+	reads := &app.PlannedReads{}
 	return app.PlannedReaderFunc(func(ctx context.Context) readmodel.StatusPlanned {
-		return app.ReadPlanned(ctx, folders{f}, peeker{f})
+		return reads.Read(ctx, folders{f}, peeker{f})
 	})
 }
 
 // repoPlanned is the reader of the planned branches of the repository whose common
 // directory is common, run in the work tree top (the repository's own or a linked
 // worktree of it): those of its registration's folder, matched as the owner/name is
-// (registeredRepo), read again at every reading. None when it is not registered.
+// (registeredRepo), read again at every reading. None when it is not registered. A
+// reading given up on (out of time) that still runs is not joined by another (the MCP
+// server reads at every get_status).
 func repoPlanned(common, top string) app.StatusPlannedReader {
+	reads := &app.PlannedReads{}
 	return app.PlannedReaderFunc(func(ctx context.Context) readmodel.StatusPlanned {
 		f, repo, ok := registeredRepo{common: common, top: top}.registration(ctx)
 		if !ok {
 			return readmodel.PlannedNotRead(app.ErrNoPlannedPlace.Error())
 		}
-		return app.PlannedOf(ctx, folders{f}, peeker{f}, repo.Name)
+		return reads.Of(ctx, folders{f}, peeker{f}, repo.Name)
 	})
 }
