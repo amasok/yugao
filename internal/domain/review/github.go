@@ -420,6 +420,22 @@ type PendingReview struct {
 	CommitOID string // "" when GitHub's was not of an oid's form
 	Comments  int    // how many comments it has
 	HasBody   bool   // its body is not empty (a review body is not put on it)
+	// CommentIDs are its comments' node ids when all were read (nil: not known).
+	CommentIDs []string
+}
+
+// Holds reports whether node id is this pending review or one of its comments: false only
+// when its comments are known and id is none of them (#43: a pending review made again).
+func (p PendingReview) Holds(id string) bool {
+	if p.CommentIDs == nil || id == p.NodeID {
+		return true
+	}
+	for _, c := range p.CommentIDs {
+		if c == id {
+			return true
+		}
+	}
+	return false
 }
 
 // GHThreadRead is one review thread as read.

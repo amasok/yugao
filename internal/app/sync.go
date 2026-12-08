@@ -935,7 +935,9 @@ func syncPending(tx Tx, changeID string, read review.PRRead, now time.Time) erro
 		switch {
 		case submitted[r.PostedNodeID]:
 			err = tx.SetReplyPending(r.ID, review.NotPending, now)
-		case r.OnPending == review.StackedPending && read.Complete && read.Pending == nil:
+		case r.OnPending == review.StackedPending && read.Complete && (read.Pending == nil || !read.Pending.Holds(r.PostedNodeID)):
+			// None, or one made again (deleted in the browser and begun anew, #43): what was
+			// stacked is not on it.
 			err = tx.SetReplyPending(r.ID, review.GonePending, now)
 		}
 		if err != nil {
