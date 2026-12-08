@@ -56,11 +56,12 @@ func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServic
 }
 
 var (
-	_ app.Folders   = folders{}
-	_ app.Peeker    = peeker{}
-	_ app.OthersPRs = othersReader{}
-	_ app.Syncers   = syncers{}
-	_ app.Git       = app.NoGit{}
+	_ app.Folders     = folders{}
+	_ app.Peeker      = peeker{}
+	_ app.OthersPRs   = othersReader{}
+	_ app.OthersReady = othersReader{}
+	_ app.Syncers     = syncers{}
+	_ app.Git         = app.NoGit{}
 )
 
 // folders makes workspace.Folder an app.Folders.
@@ -188,6 +189,9 @@ type othersReader struct{ imp *ghsync.Importer }
 func (a othersReader) Read(ctx context.Context, repos []string) (review.OthersRead, review.GitHubRate, error) {
 	return a.imp.OthersPRs(ctx, repos)
 }
+
+// Ready is whether there is a token, without asking GitHub (app.OthersReady).
+func (a othersReader) Ready(ctx context.Context) error { return a.imp.Ready(ctx) }
 
 // syncers open a registered repository's store for the sync of the user's own pull
 // requests, only when it may be written (design.md 5.4 の 1-3).

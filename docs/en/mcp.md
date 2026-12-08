@@ -67,7 +67,7 @@ Passing only `pr` (a number) to `start_review` starts a review of a PR someone e
 ## sync_reviews
 
 - The only input is `change`. The target is only a PR the user linked (with a verified signature); the owner, number and URL cannot be passed.
-- Returns: `pr` (the PR state above), `fresh`, `retry_after_sec`, `new_threads`, `new_comments`, `not_handed` (the number of threads not handed over), `complete` (whether everything could be read).
+- Returns: `pr` (the PR state above), `fresh`, `retry_after_sec`, `new_threads`, `new_comments` (the number of new comments; those written by the signed-in GitHub user are not counted), `not_handed` (the number of threads not handed over), `complete` (whether everything could be read).
 - For the same change, it does not ask GitHub until 60 seconds after the previous pull-in (including the TUI's), and returns the previous result with `fresh: false` and `retry_after_sec`.
 - Pull-ins by agents are limited to 30 an hour across all repositories and MCP processes (「取り込みの上限です。n 分後に」, "pull-in limit reached; try in n minutes"). The count is kept outside the repository (`$XDG_STATE_HOME/yugao/agent-sync.json`), so restarting does not reset it.
 - When less than 20% of GitHub's quota is left, it refuses until it recovers (「GitHub の残りが少ないので、TUI の取り込みに任せます」, "GitHub's remaining quota is low, so pulling in is left to the TUI"). It also refuses while paused for GitHub's limits (「GitHub の上限のため n 分休みます」, "pausing n minutes for GitHub's limits").

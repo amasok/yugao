@@ -47,8 +47,10 @@ func TestOwnReviewNotNewAfterSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.NewComments == 0 {
-		t.Fatalf("the sync read none of the review: %+v", res)
+	// The viewer's own comments are no news to tell (#90); that they were read is told
+	// by the thread below.
+	if res.NewComments != 0 {
+		t.Fatalf("own review counted in the sync's new comments: %+v", res)
 	}
 	if b := w.board(t, id); b.New != 0 || b.NewComments != 0 {
 		t.Fatalf("own review counted as new: %+v", b)

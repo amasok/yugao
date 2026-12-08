@@ -121,13 +121,17 @@ type webRun struct {
 }
 
 func startWeb(t *testing.T, enabled bool) *webRun {
+	return startWebSettle(t, enabled, time.Nanosecond)
+}
+
+func startWebSettle(t *testing.T, enabled bool, settle time.Duration) *webRun {
 	t.Helper()
 	f := newFixture(t)
 	w := &webRun{keys: &memKeys{}, reg: newFakeReg()}
 	w.regs = &fakeRegistrar{reg: w.reg}
 	opt := f.options()
 	opt.WebKeys = WebKeys{Enabled: enabled, Credentials: w.keys, Registrar: w.regs,
-		OpenURL: func(string) error { w.opened.Add(1); return nil }}
+		OpenURL: func(string) error { w.opened.Add(1); return nil }, Settle: settle}
 	w.run = start(t, opt)
 	w.waitFor("feat/x → main")
 	return w
@@ -174,6 +178,39 @@ func TestWebKeysSavesOnlyOnY(t *testing.T) {
 		t.Error("the registration's server was not stopped")
 	}
 	w.waitFor("7b3c9a02")
+}
+
+// y right after the browser was opened is not taken: a browser slow to start would break
+// in (the token's second use) only after it (issue #83).
+func TestWebKeysYWaitsForTheBrowser(t *testing.T) {
+	w := startWebSettle(t, true, 2*time.Second)
+	w.received()
+	w.key("y")
+	w.waitFor("ブラウザが開くのを待っています")
+	time.Sleep(100 * time.Millisecond)
+	if w.keys.addedN() != 0 {
+		t.Fatal("saved before the browser had time to come")
+	}
+	// The browser coming late breaks in: y saves nothing.
+	w.reg.interrupt()
+	w.waitFor("割り込みがありました")
+	w.key("y")
+	time.Sleep(100 * time.Millisecond)
+	if w.keys.addedN() != 0 {
+		t.Error("saved after an interruption")
+	}
+}
+
+// After the wait, y saves.
+func TestWebKeysYAfterTheWait(t *testing.T) {
+	w := startWebSettle(t, true, 300*time.Millisecond)
+	w.received()
+	time.Sleep(400 * time.Millisecond)
+	w.key("y")
+	w.waitFor("を登録しました")
+	if w.keys.addedN() != 1 {
+		t.Errorf("added %d", w.keys.addedN())
+	}
 }
 
 func TestWebKeysNSavesNothing(t *testing.T) {
@@ -234,7 +271,7 @@ func TestWebKeysOnTheCrossView(t *testing.T) {
 	keys, reg := &memKeys{}, newFakeReg()
 	opt := cf.options()
 	opt.WebKeys = WebKeys{Enabled: true, Credentials: keys, Registrar: &fakeRegistrar{reg: reg},
-		OpenURL: func(string) error { return nil }}
+		OpenURL: func(string) error { return nil }, Settle: time.Nanosecond}
 	r := startCross(t, opt)
 	r.waitFor("まだ登録したリポジトリがありません")
 	r.key("W")

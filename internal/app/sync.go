@@ -831,8 +831,9 @@ func nodeSet(cs []review.GHCommentRead) map[string]bool {
 // new body, unseen and hidden again. A new comment of the viewer's own (what yugao sent as
 // the viewer, or the viewer wrote on GitHub) comes in seen (#88): the user wrote it, so it
 // is no news; it is hidden from the agent all the same until a hand-off. An edit of it
-// makes it unseen like any other, as the editor may be someone else. It reports whether a
-// new comment of someone other than the viewer came in.
+// makes it unseen like any other, as the editor may be someone else. res.NewComments
+// counts only the new ones of others (#90). It reports whether a new comment of someone
+// other than the viewer came in.
 func (s *Sync) syncComments(tx Tx, threadID string, have []review.Comment, read []review.GHCommentRead, viewer string,
 	now time.Time, res *readmodel.SyncResult) (bool, error) {
 	byNode := map[string]review.Comment{}
@@ -845,7 +846,7 @@ func (s *Sync) syncComments(tx Tx, threadID string, have []review.Comment, read 
 	newOthers := false
 	for _, r := range read {
 		cur, exists := byNode[r.NodeID]
-		mine := viewer != "" && strings.EqualFold(review.LoginOf(r.Author), viewer)
+		mine := viewerWrote(r, viewer)
 		next := review.Comment{ThreadID: threadID, Author: r.Author, State: review.SentLocal, Body: r.Body,
 			CreatedAt: r.CreatedAt, UpdatedAt: r.Version(), Origin: review.OriginGitHub,
 			GH: review.GHComment{NodeID: r.NodeID, URL: r.URL, Kind: r.Kind, ReviewState: r.ReviewState, AuthorType: r.AuthorType,
@@ -864,8 +865,8 @@ func (s *Sync) syncComments(tx Tx, threadID string, have []review.Comment, read 
 			if err := tx.InsertGHComment(next); err != nil {
 				return false, err
 			}
-			res.NewComments++
 			if !mine {
+				res.NewComments++
 				newOthers = true
 			}
 			continue
@@ -885,6 +886,19 @@ func (s *Sync) syncComments(tx Tx, threadID string, have []review.Comment, read 
 		}
 	}
 	return newOthers, nil
+}
+
+// viewerWrote reports whether a comment read is the viewer's own (#88, #90): its writer is
+// a User whose login is the viewer's, case aside (GitHub logins are). Only a User: the
+// viewer is always one, and a Bot's or a Mannequin's login is not of the same namespace
+// (an app's bot is read without its "[bot]"), so one of those of the viewer's name is
+// someone else's and must not come in seen. A ghost (github:ghost) is never the viewer.
+func viewerWrote(r review.GHCommentRead, viewer string) bool {
+	if viewer == "" || r.AuthorType != "User" {
+		return false
+	}
+	login := review.LoginOf(r.Author)
+	return login != "" && login != "ghost" && strings.EqualFold(login, viewer)
 }
 
 // sameGH reports whether what the sync writes of a GitHub comment is unchanged (its body

@@ -75,6 +75,12 @@ func TestAttackHasPasswordURLCases(t *testing.T) {
 		{"tab separates", "http://host\tuser:pw@elsewhere", false},
 		{"plain email", "me@example.com", false},
 		{"user:pass without scheme", "u:p@h", false},
+		// A URL in a JSON value, its "/" escaped (issue #83).
+		{"json escaped slash user", `{"url":"https:\/\/tok@h"}`, true},
+		{"json escaped slash password", `https:\/\/u:p@h\/x`, true},
+		// (the \u escapes of "/": credurl_attack_unix_test.go)
+		{"json in json escaped slash", `{"v":"{\"url\":\"https:\\/\\/tok@h\"}"}`, true},
+		{"json escaped slash at in path", `https:\/\/example.com\/a@b`, false},
 	}
 	for _, c := range cases {
 		if got := hasCredentialURL(c.v); got != c.want {
@@ -177,15 +183,17 @@ func TestAttackEnvEdgeEntries(t *testing.T) {
 // A value of many "://" must not take quadratic time (an environment value can be 128 KiB).
 func TestAttackHasPasswordURLPerformance(t *testing.T) {
 	for name, v := range map[string]string{
-		"repeated ://":        strings.Repeat("://", 43000),
-		"repeated ://x":       strings.Repeat("://x", 32000),
-		"repeated a://b:c":    strings.Repeat("a://b:c", 18000),
-		"huge no terminator":  "http://" + strings.Repeat("a:", 1<<20),
-		"huge spaces":         strings.Repeat("http://a ", 1<<17),
-		"huge ats":            "http://" + strings.Repeat("@", 1<<20),
-		"huge scheme-less":    strings.Repeat("a", 1<<22),
-		"repeated ://@":       strings.Repeat("://@", 32000),
-		"repeated ://a:b@c/ ": strings.Repeat("://a:b@c/ ", 1),
+		"repeated ://":         strings.Repeat("://", 43000),
+		"repeated ://x":        strings.Repeat("://x", 32000),
+		"repeated a://b:c":     strings.Repeat("a://b:c", 18000),
+		"huge no terminator":   "http://" + strings.Repeat("a:", 1<<20),
+		"huge spaces":          strings.Repeat("http://a ", 1<<17),
+		"huge ats":             "http://" + strings.Repeat("@", 1<<20),
+		"huge scheme-less":     strings.Repeat("a", 1<<22),
+		"repeated ://@":        strings.Repeat("://@", 32000),
+		"repeated ://a:b@c/ ":  strings.Repeat("://a:b@c/ ", 1),
+		"huge escaped slashes": "http://" + strings.Repeat(`@\/`, 1<<19),
+		"huge backslashes":     strings.Repeat(`\\\\\\\\x`, 1<<17),
 	} {
 		start := time.Now()
 		hasCredentialURL(v)

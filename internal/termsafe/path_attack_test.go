@@ -66,7 +66,7 @@ func TestStringAttackInvisibleNotCf(t *testing.T) {
 	} {
 		for r := rg.lo; r <= rg.hi; r++ {
 			in := "a" + string(r) + "b"
-			if got := String(in); got != "ab" {
+			if got := String(in); got != "a"+droppedAs(r)+"b" {
 				t.Errorf("%s: String(%+q) = %+q", rg.name, in, got)
 			}
 			if Safe(in) {
@@ -89,13 +89,13 @@ func TestStringAttackInvisibleNotCf(t *testing.T) {
 			}
 		}
 	}
-	// Split across writes, a separator is dropped all the same.
+	// Split across writes, a separator is a space all the same.
 	var b strings.Builder
 	w := Writer(&b)
 	for _, c := range []byte("x y͏z") {
 		_, _ = w.Write([]byte{c})
 	}
-	if b.String() != "xyz" {
+	if b.String() != "x yz" {
 		t.Errorf("Writer = %+q", b.String())
 	}
 }

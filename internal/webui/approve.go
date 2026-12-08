@@ -205,6 +205,31 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+type cancelRequest struct {
+	Session string `json:"session"`
+}
+
+// postCancel drops the session the page gave up (its confirmation or Touch ID cancelled)
+// and lets the begin's gap go, so that pressing again at once is not refused (issue #83).
+// The gap is let go at most once in RefreshGap: begins stay at most two in it. The answer
+// is the same whatever the session was.
+func (s *Server) postCancel(w http.ResponseWriter, r *http.Request) {
+	var req cancelRequest
+	if err := decode(w, r, &req); err != nil {
+		fail(w, http.StatusBadRequest, "要求の形が違います")
+		return
+	}
+	s.mu.Lock()
+	if sess := s.session; sess != nil && !s.busy && equal(req.Session, sess.id) {
+		s.session = nil
+		if now := s.opt.Now(); !tooSoon(s.lastFreed, now) {
+			s.lastBegin, s.lastFreed = time.Time{}, now
+		}
+	}
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
 // repoOf is the repository (owner/name) of a screen's data.
 func repoOf(preview any) string {
 	switch pv := preview.(type) {

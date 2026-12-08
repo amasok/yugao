@@ -344,7 +344,8 @@ func checkSchemaVersion(v int, migs []string) error {
 // migrate applies migs from the version the database records (PRAGMA user_version), all
 // in one transaction: another process opening the same file meanwhile never sees (nor
 // copies) a store between two migrations, and a failing migration leaves the store as it
-// was (#86).
+// was (#86). The cross view's way of migrating (OpenMigrateFrom's migrateFrom) keeps the
+// same promise.
 func migrate(ctx context.Context, db migrator, migs []string) error {
 	return migrateWith(ctx, db, migs, nil)
 }

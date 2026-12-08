@@ -197,7 +197,8 @@ func startWebWith(t *testing.T, mk func(*memKeys) app.WebCredentials, regs app.W
 		regs = w.regs
 	}
 	opt := f.options()
-	opt.WebKeys = WebKeys{Enabled: true, Credentials: creds, Registrar: regs, OpenURL: open}
+	// y is taken at once (the wait for the browser: TestWebKeysYWaitsForTheBrowser).
+	opt.WebKeys = WebKeys{Enabled: true, Credentials: creds, Registrar: regs, OpenURL: open, Settle: time.Nanosecond}
 	w.run = start(t, opt)
 	w.waitFor("feat/x → main")
 	return w
@@ -427,7 +428,7 @@ func crossWeb(t *testing.T, keys *memKeys, reg *fakeReg) *crossRun {
 	cf := newCrossFolder(t)
 	opt := cf.options()
 	opt.WebKeys = WebKeys{Enabled: true, Credentials: keys, Registrar: &fakeRegistrar{reg: reg},
-		OpenURL: func(string) error { return nil }}
+		OpenURL: func(string) error { return nil }, Settle: time.Nanosecond}
 	r := startCross(t, opt)
 	r.waitFor("まだ登録したリポジトリがありません")
 	return r

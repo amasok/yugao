@@ -33,7 +33,7 @@ func TestStringAttackBidiAndTagEdges(t *testing.T) {
 	keep := []rune{0x2027, 0x202f, 0x2070, 0x200d, 0x200a, 0x200c, 0x2010, 0x061b, 0x061d, 0xfdff, 0xfe10, 0xfefe, 0xff00,
 		0xdfff0, 0xe1000, 0xfe0e, 0xfe0f}
 	for _, r := range drop {
-		if got := String("a" + string(r) + "b"); got != "ab" {
+		if got := String("a" + string(r) + "b"); got != "a"+droppedAs(r)+"b" {
 			t.Errorf("U+%04X kept: %q", r, got)
 		}
 		if Safe("a" + string(r)) {

@@ -212,7 +212,8 @@ func (s *Server) handler() http.Handler {
 			}
 			s.touch()
 			s.getResults(w, strings.TrimPrefix(path, "/api/results/"))
-		case path == "/api/screens/refresh" || path == "/api/approve/begin" || path == "/api/approve/finish":
+		case path == "/api/screens/refresh" || path == "/api/approve/begin" || path == "/api/approve/finish" ||
+			path == "/api/approve/cancel":
 			if r.Method != http.MethodPost {
 				methodNotAllowed(w, http.MethodPost)
 				return
@@ -226,6 +227,8 @@ func (s *Server) handler() http.Handler {
 				s.postRefresh(w, r)
 			case "/api/approve/begin":
 				s.postBegin(w, r)
+			case "/api/approve/cancel":
+				s.postCancel(w, r)
 			default:
 				s.postFinish(w, r)
 			}

@@ -19,7 +19,8 @@
 // vowels (U+17B4, U+17B5), the unassigned U+2065, U+FFF0–U+FFF8, U+E0080–U+E00FF and
 // U+E01F0–U+E0FFF (a later Unicode may make them invisible format characters), and the
 // line and paragraph separators (U+2028, U+2029: terminals do not break the line on them,
-// and a line break is a "\n"). Text hidden in them would reach an agent through MCP without
+// and a line break is a "\n"; String puts a space in their place, so that the words on
+// each side stay apart). Text hidden in them would reach an agent through MCP without
 // anyone seeing it on the screen. The zero width joiner and non-joiner (U+200D, U+200C)
 // stay, and so does one U+FE0E or U+FE0F right after a visible character: emoji and some
 // scripts need them.
@@ -122,7 +123,11 @@ func stringAfter(s string, prev rune) string {
 				continue
 			}
 		}
-		if !unsafeRune(r, p) {
+		switch {
+		case r == 0x2028 || r == 0x2029:
+			// A break between words: a space, so that the words on each side stay apart.
+			b.WriteByte(' ')
+		case !unsafeRune(r, p):
 			b.WriteRune(r)
 		}
 	}

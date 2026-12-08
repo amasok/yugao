@@ -460,8 +460,9 @@ func openErr(err error) error {
 }
 
 // MigrateError is a migration (design.md 8.5) that failed after the copy was taken:
-// the migrations before Step are kept (the store is at version Reached), and Backup is
-// the copy's file name in backups/ ("" when none was taken).
+// migration Step failed and none is kept (the migrations are one transaction, #86), so the
+// store is still at version Reached, the one it was migrated from. Backup is the copy's
+// file name in backups/ ("" when none was taken).
 type MigrateError struct {
 	Reached, Step int
 	Backup        string
@@ -480,8 +481,9 @@ func (e *MigrateError) Unwrap() error { return e.Err }
 // under the write lock that the store is still of version from and has no views or
 // triggers: a store of another version is ErrVersionChanged (even one already migrated
 // meanwhile), one whose lock another yugao holds ErrBusy. The copy to backups/ is taken
-// before the first migration, and nothing is migrated without it. A migration that fails
-// is a *MigrateError.
+// before the first migration, and nothing is migrated without it. The migrations are
+// applied in one transaction: a migration that fails is a *MigrateError, and leaves the
+// store at version from.
 func OpenMigrateFrom(ctx context.Context, common string, from int) (*Store, error) {
 	if from < 0 || from >= len(migrations) {
 		return nil, ErrVersionChanged
@@ -503,8 +505,15 @@ func OpenMigrateFrom(ctx context.Context, common string, from int) (*Store, erro
 	return s, nil
 }
 
-// migrateFrom applies the migrations from version from, one transaction each, each
-// begun by checking the version it expects and that there are no views or triggers.
+// migrateStepHook, when set (by a test), runs inside the migration's transaction after
+// each migration is applied, with the version it reached.
+var migrateStepHook func(version int)
+
+// migrateFrom applies the migrations from version from, all in one transaction (as
+// migrate does, #86), begun by checking that there are no views or triggers and that the
+// store is still of version from: another process opening the store meanwhile never sees
+// (nor copies) a store between two migrations, and a failing migration leaves it at
+// version from (a *MigrateError whose Reached is from).
 func (s *Store) migrateFrom(ctx context.Context, from int) error {
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
@@ -518,63 +527,49 @@ func (s *Store) migrateFrom(ctx context.Context, from int) error {
 		}
 		defer restore()
 	}
-	expect, backup := from, ""
-	for {
-		tx, err := conn.BeginTx(ctx, nil) // BEGIN IMMEDIATE: the write lock
-		if err != nil {
-			if expect == from {
-				return openErr(err)
-			}
-			return &MigrateError{Reached: expect, Step: expect + 1, Backup: backup, Err: openErr(err)}
-		}
-		step := func() (done bool, err error) {
-			if err := noViewsOrTriggers(ctx, tx); err != nil {
-				return false, err
-			}
-			var v int
-			if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
-				return false, openErr(err)
-			}
-			if v != expect {
-				return false, ErrVersionChanged
-			}
-			if v == len(migrations) {
-				return true, nil
-			}
-			if v == from && v > 0 {
-				name, err := s.backupNamed(ctx, v)
-				if err != nil {
-					return false, err
-				}
-				backup = name
-			}
-			if _, err := tx.ExecContext(ctx, migrations[v]); err != nil {
-				return false, &MigrateError{Reached: v, Step: v + 1, Backup: backup, Err: err}
-			}
-			if isFKOff(migrations[v]) {
-				if err := fkCheck(ctx, tx); err != nil {
-					return false, &MigrateError{Reached: v, Step: v + 1, Backup: backup, Err: err}
-				}
-			}
-			if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", v+1)); err != nil {
-				return false, &MigrateError{Reached: v, Step: v + 1, Backup: backup, Err: err}
-			}
-			return false, nil
-		}
-		done, err := step()
-		if err != nil || done {
-			tx.Rollback()
-			if err != nil && expect != from {
-				var me *MigrateError
-				if !errors.As(err, &me) {
-					err = &MigrateError{Reached: expect, Step: expect + 1, Backup: backup, Err: err}
-				}
-			}
+	tx, err := conn.BeginTx(ctx, nil) // BEGIN IMMEDIATE: the write lock, held to the end
+	if err != nil {
+		return openErr(err)
+	}
+	defer tx.Rollback()
+	if err := noViewsOrTriggers(ctx, tx); err != nil {
+		return err
+	}
+	var v int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
+		return openErr(err)
+	}
+	if v != from {
+		return ErrVersionChanged
+	}
+	backup := ""
+	if from > 0 {
+		// Under the write lock: the copy is of the version migrated from.
+		if backup, err = s.backupNamed(ctx, from); err != nil {
 			return err
 		}
-		if err := tx.Commit(); err != nil {
-			return &MigrateError{Reached: expect, Step: expect + 1, Backup: backup, Err: openErr(err)}
-		}
-		expect++
 	}
+	failed := func(step int, err error) error {
+		return &MigrateError{Reached: from, Step: step, Backup: backup, Err: err}
+	}
+	for i := from; i < len(migrations); i++ {
+		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {
+			return failed(i+1, err)
+		}
+		if isFKOff(migrations[i]) {
+			if err := fkCheck(ctx, tx); err != nil {
+				return failed(i+1, err)
+			}
+		}
+		if migrateStepHook != nil {
+			migrateStepHook(i + 1)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(migrations))); err != nil {
+		return failed(len(migrations), err)
+	}
+	if err := tx.Commit(); err != nil {
+		return failed(len(migrations), openErr(err))
+	}
+	return nil
 }
