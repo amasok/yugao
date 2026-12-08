@@ -219,6 +219,7 @@ type beginOut struct {
 
 func (f *fixture) begin(ids ...string) (int, beginOut) {
 	f.t.Helper()
+	f.now.add(RefreshGap) // past the gap after the last begin (TestBeginGap checks it)
 	code, b := f.post("/api/approve/begin", map[string]any{"screen_ids": ids})
 	var out beginOut
 	_ = json.Unmarshal(b, &out)

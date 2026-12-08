@@ -1,0 +1,70 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+const refusedText = "設定ファイルをほかの人が書けるので [ui] editor を使いません"
+
+// The reason is on the status line as the editor opens, in every input that has ctrl+e.
+func TestEditorRefusedStatusAtOpen(t *testing.T) {
+	m := diffModel([]readmodel.DiffFile{sampleFile()})
+	m.opt.TempDir = t.TempDir()
+	m.opt.EditorRefused = refusedText
+	ran := 0
+	m.opt.RunEditor = func(path string, done func(error) tea.Msg) tea.Cmd {
+		ran++
+		return nil
+	}
+	m.Update(keyMsg("C"))
+	m.Update(keyMsg("ctrl+e"))
+	if ran != 1 {
+		t.Fatalf("the editor ran %d times", ran)
+	}
+	if m.status != refusedText || m.isErr {
+		t.Errorf("status %q (err %v)", m.status, m.isErr)
+	}
+}
+
+// Without a refusal there is no such line; without an editor there is only the
+// "not set" line, not the reason.
+func TestEditorNotRefusedNoReason(t *testing.T) {
+	m := diffModel([]readmodel.DiffFile{sampleFile()})
+	m.opt.TempDir = t.TempDir()
+	m.opt.RunEditor = func(string, func(error) tea.Msg) tea.Cmd { return nil }
+	m.Update(keyMsg("C"))
+	m.Update(keyMsg("ctrl+e"))
+	if strings.Contains(m.status, "[ui] editor") {
+		t.Errorf("status %q", m.status)
+	}
+
+	m2 := diffModel([]readmodel.DiffFile{sampleFile()})
+	m2.opt.EditorRefused = refusedText
+	m2.Update(keyMsg("C"))
+	m2.Update(keyMsg("ctrl+e"))
+	if strings.Contains(m2.status, "[ui] editor") || !strings.Contains(m2.status, "エディターが設定されていません") {
+		t.Errorf("status without a runner %q", m2.status)
+	}
+}
+
+// Every ctrl+e says it again (the status line is cleared by other keys in between).
+func TestEditorRefusedSaysItEachTime(t *testing.T) {
+	m := diffModel([]readmodel.DiffFile{sampleFile()})
+	m.opt.TempDir = t.TempDir()
+	m.opt.EditorRefused = refusedText
+	m.opt.RunEditor = func(string, func(error) tea.Msg) tea.Cmd { return nil }
+	m.Update(keyMsg("C"))
+	for i := 0; i < 3; i++ {
+		m.setStatus("")
+		m.input.editing = false
+		m.Update(keyMsg("ctrl+e"))
+		if m.status != refusedText {
+			t.Errorf("round %d: status %q", i, m.status)
+		}
+	}
+}

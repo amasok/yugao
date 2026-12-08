@@ -46,6 +46,25 @@ func TestAttackWriteStatusReviewsHostileText(t *testing.T) {
 	}
 }
 
+// Line breaks and tabs in another person's title, login, repository, team, note or the
+// reason do not make a line of their own: each PR is one row, and no fake row appears.
+func TestAttackWriteReviewsNoFakeLines(t *testing.T) {
+	fake := "x\n  #999  偽の PR  @mallory\r\n\t"
+	r := okReviews(readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "o/r" + fake, Number: 1, Title: "t" + fake, Author: "a" + fake, Ask: "team", Teams: []string{"o/t" + fake}}})
+	r.Notes = []readmodel.RepoNote{{Repo: "o/n" + fake, Text: "w" + fake}}
+	nr := readmodel.ReviewsNotRead(readmodel.ReviewsFailed, "why"+fake, 0)
+	for name, rv := range map[string]readmodel.StatusReviews{"ok": r, "notread": nr} {
+		for _, mode := range []string{readmodel.StatusRepo, readmodel.StatusFolder} {
+			got := statusText(t, readmodel.Status{Mode: mode, Reviews: &rv})
+			for _, line := range strings.Split(got, "\n") {
+				if strings.HasPrefix(strings.TrimLeft(line, " "), "#999") || strings.Contains(line, "\t") {
+					t.Errorf("%s/%s: a fake line %q in\n%s", name, mode, line, got)
+				}
+			}
+		}
+	}
+}
+
 // A PR whose ask is not one of the three is not lost silently into a wrong section; and
 // the counts line up: every row is written once.
 func TestAttackWriteReviewsEveryRowOnce(t *testing.T) {

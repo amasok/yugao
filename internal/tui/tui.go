@@ -48,6 +48,9 @@ type Options struct {
 	// RunEditor opens path in the user's editor while the TUI is suspended and reports
 	// back with done (production: tea.ExecProcess with $EDITOR). nil: no editor.
 	RunEditor func(path string, done func(error) tea.Msg) tea.Cmd
+	// EditorRefused is why [ui] editor was not taken (config.toml can be written by someone
+	// else; "" none): said on the status line when the editor is opened.
+	EditorRefused string
 	// TempDir is where the file for the editor is made ("": the system's).
 	TempDir string
 	// Now is the clock for "5 分前" (nil: time.Now).

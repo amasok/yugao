@@ -69,6 +69,32 @@ func TestEditor(t *testing.T) {
 	}
 }
 
+// When [ui] editor was refused (config.toml writable by others), the editor still opens
+// ($VISUAL / $EDITOR) and the status line says why the setting was not used.
+func TestEditorRefusedSaysWhy(t *testing.T) {
+	f := newFixture(t)
+	opt := f.options()
+	opt.TempDir = t.TempDir()
+	opt.EditorRefused = "設定ファイルをほかの人が書けるので [ui] editor を使いません"
+	opt.RunEditor = func(path string, done func(error) tea.Msg) tea.Cmd {
+		return func() tea.Msg {
+			if err := os.WriteFile(path, []byte("書いた"), 0o600); err != nil {
+				t.Error(err)
+			}
+			return done(nil)
+		}
+	}
+	r := start(t, opt)
+	r.waitFor("● あなたの番")
+	r.key("enter")
+	r.waitFor("C 全体のコメント")
+	r.key("C")
+	r.waitFor("全体のコメント")
+	r.key("ctrl+e")
+	r.waitFor("書いた")
+	r.waitFor("[ui] editor を使いません")
+}
+
 // esc with something written asks before dropping it; with nothing, it just closes.
 func TestInputEscAsks(t *testing.T) {
 	m := diffModel([]readmodel.DiffFile{sampleFile()})

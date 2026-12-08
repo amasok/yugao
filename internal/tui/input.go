@@ -418,6 +418,9 @@ func (m *Model) openEditor() tea.Cmd {
 		return nil
 	}
 	in.editing = true
+	if m.opt.EditorRefused != "" {
+		m.setStatus(m.opt.EditorRefused) // seen once the editor ($VISUAL, $EDITOR) is closed
+	}
 	return m.opt.RunEditor(path, func(err error) tea.Msg { return editorDoneMsg{dir: dir, path: path, err: err} })
 }
 

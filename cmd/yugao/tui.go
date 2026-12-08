@@ -57,7 +57,9 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	// before the TUI takes the terminal
-	theme := screenOptions{theme: tui.ThemeFor(cfg.UI.Theme), editor: cfg.UI.Editor}
+	// [ui] editor is empty when config.toml can be written by someone else
+	// (cfg.EditorRefused): $VISUAL and $EDITOR then.
+	theme := screenOptions{theme: tui.ThemeFor(cfg.UI.Theme), editor: cfg.UI.Editor, editorRefused: cfg.EditorRefused}
 	// The agent A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章): why there is none is
 	// said when A is pressed.
 	theme.asker, theme.askerErr = wire.Asker(cfg)
@@ -97,32 +99,34 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 	web := theme.web
 	web.Credentials = s.WebCredentials()
 	return tui.Options{
-		WebKeys:      web,
-		Review:       s.Review,
-		Query:        s.Query,
-		Publish:      s.Publish,
-		Sync:         s.Sync,
-		FastForward:  s.FastForward,
-		DataVersion:  s.DataVersion,
-		RunEditor:    editorRunner(theme.editor),
-		Theme:        theme.theme,
-		Asker:        theme.asker,
-		AskerErr:     theme.askerErr,
-		AskerName:    theme.askerName,
-		AskerTimeout: theme.askerTimeout,
+		WebKeys:       web,
+		Review:        s.Review,
+		Query:         s.Query,
+		Publish:       s.Publish,
+		Sync:          s.Sync,
+		FastForward:   s.FastForward,
+		DataVersion:   s.DataVersion,
+		RunEditor:     editorRunner(theme.editor),
+		EditorRefused: theme.editorRefused,
+		Theme:         theme.theme,
+		Asker:         theme.asker,
+		AskerErr:      theme.askerErr,
+		AskerName:     theme.askerName,
+		AskerTimeout:  theme.askerTimeout,
 	}
 }
 
 // screenOptions are the settings every repository's screen gets: the style, and the agent
 // of [agent].
 type screenOptions struct {
-	theme        mdrender.Theme
-	editor       string // [ui] editor: tried before $VISUAL and $EDITOR
-	asker        agentask.Asker
-	askerErr     error
-	askerName    string
-	askerTimeout time.Duration
-	web          tui.WebKeys // (without the passkeys' file: each screen gives its own)
+	theme         mdrender.Theme
+	editor        string // [ui] editor: tried before $VISUAL and $EDITOR
+	editorRefused string // why [ui] editor was not taken ("" none)
+	asker         agentask.Asker
+	askerErr      error
+	askerName     string
+	askerTimeout  time.Duration
+	web           tui.WebKeys // (without the passkeys' file: each screen gives its own)
 }
 
 // agentName is what the screens call the agent of a: its command's name, or the shared

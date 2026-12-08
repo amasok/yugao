@@ -15,7 +15,9 @@ import (
 func TestAttackHiddenRuneExhaustive(t *testing.T) {
 	extra := func(r rune) bool {
 		return r >= 0xe0000 && r <= 0xe007f || r >= 0xfe00 && r <= 0xfe0f || r >= 0xe0100 && r <= 0xe01ef ||
-			r >= 0x180b && r <= 0x180f || r == 0x115f || r == 0x1160 || r == 0x3164 || r == 0xffa0
+			r >= 0x180b && r <= 0x180f || r == 0x115f || r == 0x1160 || r == 0x3164 || r == 0xffa0 ||
+			r == 0x034f || r == 0x17b4 || r == 0x17b5 || r == 0x2065 || r >= 0xfff0 && r <= 0xfff8 ||
+			r >= 0xe0080 && r <= 0xe00ff || r >= 0xe01f0 && r <= 0xe0fff || r == 0x2028 || r == 0x2029
 	}
 	for r := rune(0); r <= unicode.MaxRune; r++ {
 		if r >= 0xd800 && r <= 0xdfff {
@@ -31,7 +33,7 @@ func TestAttackHiddenRuneExhaustive(t *testing.T) {
 			t.Errorf("U+%04X is not hidden", r)
 		}
 	}
-	for _, r := range []rune{0x200c, 0x200d, 'a', 0xac, 0xae, 0x3000, 0xa0, 0x2028} {
+	for _, r := range []rune{0x200c, 0x200d, 'a', 0xac, 0xae, 0x3000, 0xa0, 0x2027, 0x034e, 0x0350, 0x17b3, 0x17b6, 0xffef, 0xfffc} {
 		if hiddenRune(r) {
 			t.Errorf("U+%04X is hidden", r)
 		}
