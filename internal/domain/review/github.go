@@ -393,7 +393,10 @@ type OpenPR struct {
 // PRRead is what one sync read of a pull request, every value checked (2.3). The
 // importer reads it outside any transaction; app.SyncPR writes it.
 type PRRead struct {
-	ReadAt       time.Time
+	ReadAt time.Time
+	// LocalStart is this computer's time when the reading began (memory only, set by the
+	// sync): what was written here after it may not be in the reading.
+	LocalStart   time.Time
 	Snapshot     PRSnapshot // without ChangeID and SyncedAt
 	Threads      []GHThreadRead
 	Conversation []GHCommentRead // the PR's comments and the reviews with a body, oldest first

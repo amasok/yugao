@@ -372,7 +372,9 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run sync
 	s.mu.Unlock()
 
 	link := review.LinkOf(c, m)
+	began := s.now()
 	read, rate, err := s.reader.ReadPR(ctx, link)
+	read.LocalStart = began
 	if rate.Known {
 		s.mu.Lock()
 		s.rate = rate
@@ -935,9 +937,10 @@ func syncPending(tx Tx, changeID string, read review.PRRead, now time.Time) erro
 		switch {
 		case submitted[r.PostedNodeID]:
 			err = tx.SetReplyPending(r.ID, review.NotPending, now)
-		case r.OnPending == review.StackedPending && read.Complete && (read.Pending == nil || !read.Pending.Holds(r.PostedNodeID)):
+		case r.OnPending == review.StackedPending && read.Complete && (read.Pending == nil || stackedBefore(r, read) && !read.Pending.Holds(r.PostedNodeID)):
 			// None, or one made again (deleted in the browser and begun anew, #43): what was
-			// stacked is not on it.
+			// stacked is not on it. A reply stacked after the reading began is not on what was
+			// read: it is left to the next sync.
 			if err = tx.SetReplyPending(r.ID, review.GonePending, now); err == nil {
 				err = reopenGoneLine(tx, r, now)
 			}
@@ -947,6 +950,12 @@ func syncPending(tx Tx, changeID string, read review.PRRead, now time.Time) erro
 		}
 	}
 	return nil
+}
+
+// stackedBefore reports whether reply r was stacked (recorded posted, by this computer's
+// clock) before the reading read began; false when that is not known.
+func stackedBefore(r review.GHReply, read review.PRRead) bool {
+	return !read.LocalStart.IsZero() && r.UpdatedAt.Before(read.LocalStart)
 }
 
 // reopenGoneLine opens again the local line thread of another person's pull request whose
