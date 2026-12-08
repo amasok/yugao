@@ -19,7 +19,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Attacks on the status's reviews through wire (openspec/changes/status-reviews design.md
+// Attacks on the status's reviews through wire (openspec/changes/archive/2026-12-08-status-reviews design.md
 // 2・3・4・7・9 章). The tests' names have "Status" so that the one folders.toml is not
 // shared by two of them at once.
 

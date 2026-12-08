@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// The gap's file of the status's reviews (openspec/changes/status-reviews design.md 3.1).
+// The gap's file of the status's reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 3.1).
 
 func TestOthersGateRoundTrip(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "state")

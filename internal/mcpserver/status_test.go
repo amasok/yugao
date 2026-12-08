@@ -65,7 +65,7 @@ func TestGetStatus(t *testing.T) {
 	mustCall(t, cs, "update_description", map[string]any{"change": id, "title": "書ける"}, nil)
 }
 
-// get_status {reviews: true} (openspec/changes/status-reviews design.md 1・2 章): only then
+// get_status {reviews: true} (openspec/changes/archive/2026-12-08-status-reviews design.md 1・2 章): only then
 // are the reviews there; a repository the user did not register asks GitHub nothing.
 func TestGetStatusReviewsUnregistered(t *testing.T) {
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")

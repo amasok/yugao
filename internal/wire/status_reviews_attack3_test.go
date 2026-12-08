@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// More of design.md 10 章 (openspec/changes/status-reviews): the token is not borrowed when
+// More of design.md 10 章 (openspec/changes/archive/2026-12-08-status-reviews): the token is not borrowed when
 // there is nowhere to read, the teams' search failing, the MCP's and the CLI's reviews being
 // the same, and another folder being another scope. "Status" is in the names so that the
 // one folders.toml is not shared by two tests at once.

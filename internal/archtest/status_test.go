@@ -71,7 +71,7 @@ func statusReadsRegistration(f *ast.File) []string {
 	return bad
 }
 
-// The status's reviews (openspec/changes/status-reviews design.md 6・9 章): the building of
+// The status's reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 6・9 章): the building of
 // their reader opens no store and uses no key that signs approvals; of approvalkey, only
 // the gap's file.
 func TestStatusReviewsUseNoStoreNorKey(t *testing.T) {

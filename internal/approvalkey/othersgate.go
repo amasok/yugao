@@ -13,7 +13,7 @@ import (
 )
 
 // OthersReadFile is the file that keeps when the other people's pull requests were last
-// read by `yugao status --reviews` and get_status (openspec/changes/status-reviews
+// read by `yugao status --reviews` and get_status (openspec/changes/archive/2026-12-08-status-reviews
 // design.md 3.1), in yugao's state folder: outside the repository, so that a sandbox
 // cannot reset the gap. It keeps times and GitHub's points only: no pull request, title
 // or login.

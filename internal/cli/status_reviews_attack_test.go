@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Edges of the reviews' text (openspec/changes/status-reviews design.md 5・7 章) through
+// Edges of the reviews' text (openspec/changes/archive/2026-12-08-status-reviews design.md 5・7 章) through
 // writeStatus, which writes through termsafe.Writer.
 
 func okReviews(prs ...readmodel.ReviewPR) readmodel.StatusReviews {

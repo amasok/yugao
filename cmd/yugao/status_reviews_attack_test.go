@@ -21,7 +21,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// Attacks on `yugao status --reviews` at the entrance (openspec/changes/status-reviews
+// Attacks on `yugao status --reviews` at the entrance (openspec/changes/archive/2026-12-08-status-reviews
 // design.md 1・5・9 章) with a fake GitHub: the opener is main's (openStatus) but for the
 // GitHub client, which is the fake's.
 
@@ -101,7 +101,7 @@ func TestAttackStatusReviewsEntryTextFlow(t *testing.T) {
 	rest := strings.TrimPrefix(got, plain)
 	rest = clockRe.ReplaceAllString(rest, "HH:MM")
 	want := "\nレビューを頼まれた PR (HH:MM に読みました)\n" +
-		"あなたに依頼\n  #7  見て  @alice\n" +
+		"あなたに依頼\n  #7  見て    @alice\n" +
 		"チームに依頼\n  なし\n" +
 		"指定なし・見るだけ\n  #8  no ask  @bob\n"
 	if rest != want {
@@ -154,7 +154,7 @@ func TestAttackStatusReviewsEntryFolderAndJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	txt = x.run(t, x.folder, "--reviews")
-	if !regexp.MustCompile(`\n  repo  #7  見て  @alice\n`).MatchString(txt) {
+	if !regexp.MustCompile(`\n  repo  #7  見て    @alice\n`).MatchString(txt) {
 		t.Errorf("folder text:\n%s", txt)
 	}
 }

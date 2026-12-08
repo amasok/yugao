@@ -36,7 +36,7 @@ func TestStatusReviewsFlagReachesOpener(t *testing.T) {
 	}
 }
 
-// The reviews' lines (openspec/changes/status-reviews design.md 5 章).
+// The reviews' lines (openspec/changes/archive/2026-12-08-status-reviews design.md 5 章).
 func TestWriteReviews(t *testing.T) {
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local)
 	r := readmodel.StatusReviews{State: readmodel.ReviewsOK, ReadAt: at, External: true,

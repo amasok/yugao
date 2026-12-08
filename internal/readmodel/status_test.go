@@ -92,7 +92,7 @@ func TestStatusKeys(t *testing.T) {
 	}
 }
 
-// reviewsKeys are the keys of a status's reviews (openspec/changes/status-reviews design.md
+// reviewsKeys are the keys of a status's reviews (openspec/changes/archive/2026-12-08-status-reviews design.md
 // 4 章), nested ones as parent.key. They are a promise as statusKeys are.
 var reviewsKeys = []string{
 	"reviews",

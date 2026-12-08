@@ -117,7 +117,7 @@ type ApprovalInput struct {
 
 // StatusInput is get_status's input: whether to read the reviews only. It takes no
 // change, path or folder, so it reads no repository but the server's
-// (openspec/changes/archive/2026-12-05-status-jsondesign.md 6a 章, openspec/changes/status-reviews design.md 1 章).
+// (openspec/changes/archive/2026-12-05-status-jsondesign.md 6a 章, openspec/changes/archive/2026-12-08-status-reviews design.md 1 章).
 type StatusInput struct {
 	Reviews bool `json:"reviews,omitempty" jsonschema:"真なら、このリポジトリのレビューを頼まれた PR とほかの人の開いた PR を GitHub から読んで reviews に足す (読むだけ。60 秒に 1 回まで)"`
 }

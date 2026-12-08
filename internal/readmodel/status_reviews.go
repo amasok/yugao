@@ -8,7 +8,7 @@ import (
 )
 
 // The pull requests asked of the viewer and the other people's open ones, read only, of
-// `yugao status --reviews` and get_status {reviews: true} (openspec/changes/status-reviews
+// `yugao status --reviews` and get_status {reviews: true} (openspec/changes/archive/2026-12-08-status-reviews
 // design.md 4・7 章). The keys and the sets of their values are a promise as the status's
 // are, for as long as StatusSchemaVersion stays.
 

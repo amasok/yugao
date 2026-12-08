@@ -14,7 +14,7 @@ import (
 
 // StatusOpener builds the status of where the command runs, opening nothing to write
 // (openspec/changes/archive/2026-12-05-status-jsondesign.md 1・6 章). With reviews, the status is given
-// the reader of the reviews (openspec/changes/status-reviews design.md 9 章); without it,
+// the reader of the reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 9 章); without it,
 // no GitHub client and no gap's file are made.
 type StatusOpener func(ctx context.Context, reviews bool) (*app.Status, error)
 
@@ -157,7 +157,7 @@ var reviewSections = []struct{ ask, title string }{
 	{"none", "指定なし・見るだけ"},
 }
 
-// writeReviews writes the reviews r after the changes (openspec/changes/status-reviews
+// writeReviews writes the reviews r after the changes (openspec/changes/archive/2026-12-08-status-reviews
 // design.md 5 章): one line when they were not read, else the three sections. In a
 // repository (not folder) the repository's column is left out.
 func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
