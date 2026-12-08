@@ -828,8 +828,11 @@ func nodeSet(cs []review.GHCommentRead) map[string]bool {
 
 // syncComments copies the comments read of one thread (design.md 2.4 の 5): a new one
 // comes in unseen and hidden from the agent; an edited one (its version changed) gets the
-// new body, unseen and hidden again. It reports whether a new comment of someone other
-// than the viewer came in.
+// new body, unseen and hidden again. The viewer's own comments (what yugao sent as the
+// viewer, or the viewer wrote on GitHub) come in seen, and stay as seen as they were when
+// edited (#88): the user wrote them, so they are no news. They are hidden from the agent
+// all the same until a hand-off. It reports whether a new comment of someone other than
+// the viewer came in.
 func (s *Sync) syncComments(tx Tx, threadID string, have []review.Comment, read []review.GHCommentRead, viewer string,
 	now time.Time, res *readmodel.SyncResult) (bool, error) {
 	byNode := map[string]review.Comment{}
@@ -842,6 +845,7 @@ func (s *Sync) syncComments(tx Tx, threadID string, have []review.Comment, read 
 	newOthers := false
 	for _, r := range read {
 		cur, exists := byNode[r.NodeID]
+		mine := viewer != "" && strings.EqualFold(review.LoginOf(r.Author), viewer)
 		next := review.Comment{ThreadID: threadID, Author: r.Author, State: review.SentLocal, Body: r.Body,
 			CreatedAt: r.CreatedAt, UpdatedAt: r.Version(), Origin: review.OriginGitHub,
 			GH: review.GHComment{NodeID: r.NodeID, URL: r.URL, Kind: r.Kind, ReviewState: r.ReviewState, AuthorType: r.AuthorType,
@@ -856,12 +860,12 @@ func (s *Sync) syncComments(tx Tx, threadID string, have []review.Comment, read 
 			if err != nil {
 				return false, err
 			}
-			next.ID, next.Seen, next.AgentVisible = id, false, false
+			next.ID, next.Seen, next.AgentVisible = id, mine, false
 			if err := tx.InsertGHComment(next); err != nil {
 				return false, err
 			}
 			res.NewComments++
-			if login := review.LoginOf(r.Author); !strings.EqualFold(login, viewer) {
+			if !mine {
 				newOthers = true
 			}
 			continue
@@ -871,7 +875,7 @@ func (s *Sync) syncComments(tx Tx, threadID string, have []review.Comment, read 
 		if !r.Version().Equal(cur.UpdatedAt) {
 			// Edited on GitHub: what the user has not read is not shown to the agent
 			// until it is handed off again.
-			next.GH.Edited, next.Seen, next.AgentVisible = true, false, false
+			next.GH.Edited, next.Seen, next.AgentVisible = true, cur.Seen && mine, false
 		} else if sameGH(cur, next) {
 			continue
 		}
