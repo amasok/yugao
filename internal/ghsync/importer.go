@@ -65,6 +65,13 @@ func (i *Importer) gh(ctx context.Context) (*github.Client, error) {
 	return c, nil
 }
 
+// Ready gets the GitHub client (gh's token) without asking GitHub: outbox.ErrNoGH or
+// ErrNotLoggedIn when there is none.
+func (i *Importer) Ready(ctx context.Context) error {
+	_, err := i.gh(ctx)
+	return err
+}
+
 func (i *Importer) failed(err error) error {
 	if errors.Is(err, github.ErrUnauthorized) {
 		i.mu.Lock()

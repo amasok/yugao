@@ -292,6 +292,68 @@ func TestAgentOthersCountsOnlyReadings(t *testing.T) {
 	}
 }
 
+// racingGate is memGate where another process reads every scope already read, just
+// before the update numbered at (1 is the first).
+type racingGate struct {
+	*memGate
+	clock *moveClock
+	at, n int
+}
+
+func (g *racingGate) Update(ctx context.Context, fn func(r *OthersRecord) bool) error {
+	g.n++
+	if g.n == g.at {
+		g.mu.Lock()
+		for k := range g.rec.Reads {
+			g.rec.Reads[k] = g.clock.Now()
+		}
+		g.mu.Unlock()
+	}
+	return g.memGate.Update(ctx, fn)
+}
+
+// Two agents at once, of which the gap lets one through: the one turned away is not
+// counted (issue #83).
+func TestAgentOthersRaceLostIsNotCounted(t *testing.T) {
+	s, others, gate, clock, agents := agentFixture("acme/api", 30)
+	if _, err := s.AgentOthers(context.Background(), "api"); err != nil || agents.taken != 1 {
+		t.Fatalf("first: %v, taken %d", err, agents.taken)
+	}
+	clock.add(2 * time.Minute)
+	// Another process reads between this one's first look at the gap and its reading.
+	s.agentGate = &racingGate{memGate: gate, clock: clock, at: 2}
+	_, err := s.AgentOthers(context.Background(), "api")
+	var w *WaitError
+	if !errors.As(err, &w) {
+		t.Fatalf("want a wait: %v", err)
+	}
+	if agents.taken != 1 || others.calls != 1 {
+		t.Fatalf("taken %d, calls %d: a reading turned away was counted", agents.taken, others.calls)
+	}
+}
+
+// readyOthers is prOthers that says whether there is a token without reading.
+type readyOthers struct {
+	*prOthers
+	ready error
+}
+
+func (o readyOthers) Ready(context.Context) error { return o.ready }
+
+// No token: GitHub is not asked, and the agents' readings are not counted (issue #83).
+func TestAgentOthersNoTokenIsNotCounted(t *testing.T) {
+	s, others, gate, _, agents := agentFixture("acme/api", 30)
+	others.err = outbox.ErrNotLoggedIn
+	s.WithAgentOthers(readyOthers{prOthers: others, ready: outbox.ErrNotLoggedIn}, gate)
+	_, err := s.AgentOthers(context.Background(), "api")
+	if r := reviewsNotRead(err); r.State != readmodel.ReviewsUnavailable || !strings.Contains(r.Reason, "gh auth login") {
+		t.Fatalf("%+v", r)
+	}
+	if agents.taken != 0 || others.calls != 0 || len(gate.rec.Reads) != 0 {
+		t.Fatalf("taken %d, calls %d, reads %v", agents.taken, others.calls, gate.rec.Reads)
+	}
+}
+
 func TestAgentOthersUnregisteredAsksNothing(t *testing.T) {
 	s, others, gate, _, agents := agentFixture("", 30)
 	_, err := s.AgentOthers(context.Background(), "api")
