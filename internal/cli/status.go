@@ -163,7 +163,7 @@ var reviewSections = []struct{ ask, title string }{
 func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
 	fmt.Fprintln(w)
 	if r.State != readmodel.ReviewsOK {
-		line := "レビューを頼まれた PR: " + r.Reason
+		line := "レビューを頼まれた PR: " + oneLine(r.Reason)
 		if r.State == readmodel.ReviewsWait && r.RetryAfterSec > 0 {
 			line += fmt.Sprintf(" (%d 秒後に読めます)", r.RetryAfterSec)
 		}
@@ -173,12 +173,12 @@ func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
 	fmt.Fprintf(w, "レビューを頼まれた PR (%s に読みました)\n", r.ReadAt.Local().Format("15:04"))
 	repoWidth, numWidth, titleWidth := 0, 0, 0
 	for _, p := range r.PRs {
-		repoWidth = max(repoWidth, ansi.StringWidth(p.Repo))
+		repoWidth = max(repoWidth, ansi.StringWidth(oneLine(p.Repo)))
 		numWidth = max(numWidth, len(fmt.Sprintf("#%d", p.Number)))
-		titleWidth = max(titleWidth, min(ansi.StringWidth(p.Title), maxTitlePad))
+		titleWidth = max(titleWidth, min(ansi.StringWidth(oneLine(p.Title)), maxTitlePad))
 	}
 	for _, n := range r.Notes {
-		repoWidth = max(repoWidth, ansi.StringWidth(n.Repo))
+		repoWidth = max(repoWidth, ansi.StringWidth(oneLine(n.Repo)))
 	}
 	more := map[string]int{"direct": r.DirectMore, "team": r.TeamMore}
 	for _, sec := range reviewSections {
@@ -191,11 +191,11 @@ func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
 			n++
 			line := "  "
 			if folder {
-				line += pad(p.Repo, repoWidth) + "  "
+				line += pad(oneLine(p.Repo), repoWidth) + "  "
 			}
-			line += pad(fmt.Sprintf("#%d", p.Number), numWidth) + "  " + pad(p.Title, titleWidth) + "  @" + p.Author
+			line += pad(fmt.Sprintf("#%d", p.Number), numWidth) + "  " + pad(oneLine(p.Title), titleWidth) + "  @" + oneLine(p.Author)
 			if notes := reviewNotes(p); notes != "" {
-				line += "  " + notes
+				line += "  " + oneLine(notes)
 			}
 			fmt.Fprintln(w, line)
 		}
@@ -211,9 +211,9 @@ func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
 	}
 	for _, n := range r.Notes {
 		if folder {
-			fmt.Fprintf(w, "  %s  %s\n", pad(n.Repo, repoWidth), n.Text)
+			fmt.Fprintf(w, "  %s  %s\n", pad(oneLine(n.Repo), repoWidth), oneLine(n.Text))
 		} else {
-			fmt.Fprintf(w, "  %s\n", n.Text)
+			fmt.Fprintf(w, "  %s\n", oneLine(n.Text))
 		}
 	}
 	for _, note := range []string{r.DirectNote, r.TeamNote} {
@@ -248,6 +248,18 @@ func reviewNotes(p readmodel.ReviewPR) string {
 // maxTitlePad is the widest the titles' column is padded to: a longer title is written
 // whole, and pushes only its own row's login along.
 const maxTitlePad = 48
+
+// oneLine is s with its line breaks and tabs as spaces (as the TUI's): a title or a name
+// from GitHub with a newline would make a line of its own, a fake row, and a tab is wider
+// than ansi.StringWidth counts.
+func oneLine(s string) string {
+	if !strings.ContainsAny(s, "\n\r\t") {
+		return s
+	}
+	return lineBreaks.Replace(s)
+}
+
+var lineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
 
 // pad is s with spaces after it up to width columns of a terminal (a wide character, as
 // of CJK, is two).
