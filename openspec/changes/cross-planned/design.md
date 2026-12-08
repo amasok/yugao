@@ -18,7 +18,7 @@ worktrees = ".worktrees"   # 足す。登録したリポジトリの中の相対
 ```
 
 - フォルダごとに 1 つ (9 章の 1)。そのフォルダの登録したリポジトリすべてに当てる。
-- 値: 空でない相対パスで `filepath.Clean` と同じ、要素は 1〜3 個、どの要素も #15 の 3.2 の `repo.name` の決まりに合う。合わなければ使わず「登録の n 件を読めませんでした」に数える。
+- 値: 空でない相対パスで `filepath.Clean` と同じ、要素は 1〜3 個、どの要素も #15 の 3.2 の `repo.name` の決まりに合い、`.git` (大文字小文字を問わない) でない。合わなければ使わず「登録の n 件を読めませんでした」に数える。
 - 書くのは TUI の `p` だけ (4.3) で、#15 の 3.3 のロックと置き換えを使う。CLI・MCP には書く口を作らない。
 - 古い yugao が `a`・`x` で書き直すと `worktrees` は消える (知らないキーを残さないため)。「PR 予定」が出なくなるだけ。
 
@@ -30,12 +30,14 @@ worktrees = ".worktrees"   # 足す。登録したリポジトリの中の相対
 2. `ReadDir` を名前の順に、`.` で始まるものを飛ばして 50 件まで (超えたら「ほか n 件」)。子 `W` ごとに次を確かめ、外れたら「対象外」に数える:
    - `W`: シンボリックリンクでないディレクトリ・持ち主。名前が `termsafe.Visible` で変わらない。
    - `W/.git`: 普通のファイル・1 KiB 以下・`gitdir: <p>` の 1 行。`<p>` (相対なら `W` から) を `Clean` したものが `G/worktrees/<id>` で、`<id>` は 1 つの要素。
+   - `G/worktrees`: シンボリックリンクでないディレクトリ・持ち主・グループとほかの人が書けない。
    - `A = G/worktrees/<id>`: シンボリックリンクでないディレクトリ・持ち主・グループとほかの人が書けない。
    - `A/commondir`: 256 バイト以下で、指す先 (`A` からの相対か絶対) を `Clean` したものが `G`。別のリポジトリの `.git` を指すものはここで落ちる。
-   - `A/gitdir` (戻りの印): 指す先が `W/.git` (`W` の実体)。`.git/worktrees` に書き足しても、設定の場所の外の worktree は出ない。
+   - `A/gitdir` (戻りの印): 指す先 (相対なら `A` から。git 2.48 の `worktree.useRelativePaths`) が `W/.git`。`.git/worktrees` に書き足しても、設定の場所の外の worktree は出ない。
    - `A/HEAD`: 256 バイト以下・`ref: refs/heads/<branch>` の 1 行で、`<branch>` が 6 章の決まりに合う。detached は「ブランチなし」に数える。
-3. ファイルはどれも `O_NOFOLLOW` で開き、`Fstat` で普通のファイル・持ち主を確かめる。何も作らない・書かない。1 つのリポジトリで 1 秒を超えたら打ち切る。
-4. 結果は `workspace.Worktree{Dir /* R から見た相対パス */, Branch}` の列と、対象外・ブランチなし・ほかの数。
+3. パスの比べは文字列でなく `os.SameFile` で行う (大文字小文字を区別しないファイルシステムで、正しい worktree を落とさないため)。ファイルは `os.OpenRoot(A)` から `workspace` の `noFollow` (`O_NOFOLLOW|O_NONBLOCK`、FIFO で止まらない) で開き、`Fstat` で普通のファイル・持ち主を確かめる。何も作らない・書かない。
+4. `ReadDir` は `File.ReadDir(100)` で 100 件までだけ読む。1 つのリポジトリで 1 秒を超えたら打ち切る。同時に読むのは 4 リポジトリまでで、前の読みが終わるまで次の読みを始めない。リポジトリの画面に入るときは、#15 の 8.4 のほかの裏の仕事と同じく番号を付けて止める。
+5. 結果は `workspace.Worktree{Dir /* R から見た相対パス */, Branch}` の列と、対象外・ブランチなし・ほかの数。
 
 ## 3. 「PR 予定」の決め方
 
@@ -64,7 +66,7 @@ worktrees = ".worktrees"   # 足す。登録したリポジトリの中の相対
  enter 開く/始める  a 登録  x 外す  p PR 予定の場所  g GitHub  / 絞り込み  q 終わる
 ```
 
-- 段は自分の変更の段とほかの人の PR の段の間。`worktrees` が無いフォルダでは段を出さない。0 件なら「PR 予定のブランチはありません」。
+- 段は自分の変更の段とほかの人の PR の段の間。数の行 (「対象外 1・…」) にはカーソルが止まらない。`worktrees` が無いフォルダでは段を出さない。0 件なら「PR 予定のブランチはありません」。
 - 並びは登録の順、その中は worktree のフォルダの名前の順。全体で 200 行まで。見出しに「PR 予定 n」。`/` はリポジトリの名前とブランチに効く。
 - 読み直し: 開いたとき・`ctrl+r`・`p` のあと・リポジトリの画面から戻ったとき・そのリポジトリの store を読み直したとき (#15 の 8.3)、と 30 秒ごと。
 
@@ -73,7 +75,7 @@ worktrees = ".worktrees"   # 足す。登録したリポジトリの中の相対
 ```
  api の add-cache のレビューを始めますか
    head  add-cache            (.worktrees/add-cache)
-   base  リポジトリの既定のブランチ
+   base  リポジトリの既定のブランチ   (横断の画面は git を動かさないので名前は出さない)
    題    add-cache            (PR を出す確かめの画面で直せます)
  y で始めて api の画面に入る ・ n やめる
 ```
@@ -81,9 +83,11 @@ worktrees = ".worktrees"   # 足す。登録したリポジトリの中の相対
 `y` のとき、順に行う。断られたら始めずに、わけを出して読み直す。
 
 1. worktree を 2 章の決まりで確かめ直し、ブランチが画面と同じこと (違えば「ブランチが変わりました」)。
-2. #15 の 8.4 と同じ組み立て (`wire.Open(R, WithoutMigrate(), WithCommonDir(G))`) で **`R` の画面に入る**。worktree のパスでは開かない。版の古い store では始めず「先に enter で移してください」(#15 の 8.5)。store が無いときは 9 章の 2。
-3. `Review.StartReview(user:tui, {Head: branch, Title: branch})`。base は既定のブランチ。`ErrNoCommits` (「base からのコミットがありません」)・ブランチが無いときは、わけを出して `R` の一覧にとどまる。`ExistsError` はその変更の概要を開く。
-4. できた変更の概要を開く。そこからは今の TUI と同じ。
+2. store を開く前に、git だけで始められるかを確かめる (`Review.CheckStart`: `newChange` のうち store に触らない部分。ブランチがある・既定のブランチと違う・base からのコミットがある)。断られたら (「base からのコミットがありません」など) 何も作らず、横断の画面にとどまる。
+3. #15 の 8.4 と同じ組み立て (`wire.Open(R, WithoutMigrate(), WithCommonDir(G))`) で **`R` の画面に入る**。worktree のパスでは開かない。版の古い store では始めず「先に enter で移してください」(#15 の 8.5)。
+   - store が無いと確かめの画面で見せたときだけ (9 章の 2 の A)、`WithCreateNew()` で開く: `.git/yugao` を `Mkdir` (あれば失敗) し、`yugao.db` を `O_CREATE|O_EXCL` で作ってからマイグレーションを流す。どちらかが既にあれば作らず移さずに断り、「api にデータができました。読み直します」と出す (確かめのあとに sandbox が古い store を置いても、見せていない版を移さない)。作ったあとも #15 の 5.1 の 6 (`SameFile`・`database_list`) と `WithCommonDir(G)` を確かめる。
+4. `Review.StartReview(user:tui, {Head: branch, Title: branch})`。2 のあとに変わって断られたときは、わけを出して `R` の一覧にとどまる。`ExistsError` はその変更の概要を開く。
+5. できた変更の概要を開く。そこからは今の TUI と同じ。
 
 GitHub には問い合わせない。書くのは `R` の store の変更とリポジトリの行 (`InitRepoMeta`) だけ。
 
@@ -96,16 +100,16 @@ GitHub には問い合わせない。書くのは `R` の store の変更とリ�
 ## 5. CLI・MCP
 
 - `yugao status [--json] --planned` と `get_status {"planned": true}`。`--reviews` と同じく、付けたときだけ `planned` のキーを足し、付けないときは出力も振る舞いも今のまま。`--reviews` と一緒に使える。`schema_version` は 1 のまま。
-- 範囲は今の `status` と同じ。リポジトリの中では `wire.registeredRepo` と同じ照らし合わせ (共通ディレクトリが `<フォルダ>/<名前>/.git`) で登録を引き、そのフォルダの `worktrees` を使う。worktree の中で動かしても元のリポジトリの worktree を読む。
+- 範囲は今の `status` と同じ。フォルダ (`mode: folder`) では、そのフォルダの `worktrees` で登録したリポジトリすべてを `Cross.Planned` と同じ並び・上限で読む。リポジトリの中では `wire.registeredRepo` の照らし合わせ (`ownTree`・名前・`CheckRepo`。共通ディレクトリが `<フォルダ>/<名前>/.git`) を関数に抜き出して使い、そのフォルダの `worktrees` を使う。`owner/name` は求めない (GitHub でないリポジトリも出す)。worktree の中で動かしても元のリポジトリの worktree を読む。
 
 ```json
 "planned":{"state":"ok","reason":"",
   "rows":[{"repo":"api","branch":"add-cache","worktree":".worktrees/add-cache"}],
-  "more":0,"notes":[{"repo":"web","text":"対象外 1・ブランチなし 1"}]}
+  "more":0,"notes":[{"repo":"web","excluded":1,"no_branch":1,"more":0,"text":""}]}
 ```
 
 - `state`: `ok` / `unavailable` (登録・`worktrees` が無い、登録を使えない。`rows` は `[]` で、`reason` にわけ「横断の画面の p で PR 予定の場所を設定したリポジトリだけ読めます」)。
-- `worktree` は `R` から見た相対パスだけ (絶対パスを出さない)。`more` は 200 行を超えた数、`notes` はリポジトリごとの数とわけ。
+- `worktree` は `R` から見た相対パスだけ (絶対パスを出さない)。`more` は 200 行を超えた数、`notes` はリポジトリごとの数 (`excluded`・`no_branch`・`more`) と、読めないときのわけ (`text`)。
 - `--json` なしの文: 自分の変更のあとに「PR 予定 (worktree・yugao の変更なし)」と `api  add-cache  .worktrees/add-cache` の行。
 - MCP: 引数 `planned` を足し、説明に「PR 予定は start_review に head を渡して始めます」。道具は増やさない。書き込みの回数にも GitHub の読みの回数にも数えない。ブランチの名前は他者の PR の文ではないので `external` は付けない。
 - 型は `readmodel.StatusPlanned`・`PlannedRow`・`PlannedNote`、`Status.Planned` (`json:"planned,omitempty"`)。キーの集合はテストの表で固定する。
@@ -122,6 +126,7 @@ GitHub には問い合わせない。書くのは `R` の store の変更とリ�
 - `workspace`: `[[folder]] worktrees` の読み書き (`Registration.Worktrees`・`SetWorktrees`)、`Folder.Worktrees(name)` (2 章、`os/exec`・`gitrepo` を使わない)。import してよいのは今どおり `wire` だけ。
 - `store`: `CrossSummary` の heads と `MineHeads`。
 - `app`: ポート `Folders` に `Worktrees`・`SetWorktrees`、`Cross.Planned` (フォルダ) と `PlannedOf` (1 つのリポジトリ)、`Status.WithPlanned`。
+- `app`・`wire`: `Review.CheckStart` (store に触らない git の確かめ)、`wire.WithCreateNew` (4.2 の 3)、`registeredRepo` の照らし合わせを `owner/name` なしで使える関数に分ける。
 - `readmodel`・`wire` (`WithStatusPlanned`、MCP の読み手)・`cli` (`--planned`)・`mcpserver` (`StatusInput.Planned`)・`tui` (段・確かめ・`p`)。
 
 ## 8. テスト
@@ -131,8 +136,8 @@ GitHub には問い合わせない。書くのは `R` の store の変更とリ�
 1. `worktrees` なし: 段も `planned` も出ず、`--planned` は `unavailable`。worktree の中は開かれない。
 2. 3 つの worktree のうち変更のある 1 つを除く 2 つが順に出る。`nodata` はすべて出る。`older` は出ず `notes`。
 3. 攻撃: gitfile・`commondir`・`gitdir` が別のリポジトリや設定の場所の外を指す、各所のシンボリックリンク・FIFO、1 MiB の `HEAD`、制御文字のブランチ、`refs/tags/x`、detached、子 1,000 個。どれも対象外で、別のリポジトリの store は開かれない。
-4. 始める: `y` で `user:tui` の変更ができる。確かめのあとの `HEAD` の書き換えで断る。`ExistsError` で概要。`nodata` (9 章の 2)。版の古い store では始めない。
-5. CLI と MCP: `status --json --planned` と `get_status {planned:true}` が `read_at` のほか同じ。worktree の中でも同じ。GitHub に何も届かない。`--planned` なしは今の出力とバイトで同じ。キーの表。
+4. 始める: `y` で `user:tui` の変更ができる。確かめのあとの `HEAD` の書き換えで断る。コミットの無いブランチでは `.git/yugao` を作らない。確かめのあとに古い `yugao.db` を置かれたら移さずに断る。`ExistsError` で概要。`nodata` (9 章の 2)。版の古い store では始めない。
+5. CLI と MCP: フォルダの `status --json --planned` で登録の順。`owner/name` の無い登録も出る。`status --json --planned` と `get_status {planned:true}` が `read_at` のほか同じ。worktree の中でも同じ。GitHub に何も届かない。`--planned` なしは今の出力とバイトで同じ。キーの表。
 6. `p`: 書く・消す・壊れた `folders.toml` で断る・ほかの登録を消さない。
 
 ## 9. 決めること
@@ -141,8 +146,8 @@ GitHub には問い合わせない。書くのは `R` の store の変更とリ�
    - A: フォルダごとに 1 つ (おすすめ)。worktree の置き場所は人ごとに決まりがちで、`p` 1 回で済む。
    - B: リポジトリごと。置き場所がリポジトリで違う人に合うが、登録ごとに設定が要る。A のあとで足せる。
 2. **yugao のデータが無いリポジトリで始めるとき**
-   - A: 確かめの画面に「api に yugao のデータを作ります (.git/yugao)」を足し、`y` のときだけ作る (おすすめ)。使い始めのリポジトリこそ PR 予定が多く、そこで `yugao` を開いたときと同じものを作るだけ。
-   - B: 断って「api で yugao を開いてから始めてください」。#15 の「入るときに作らない」をそのまま守れるが、Issue の「ここから始める」が半分になる。
+   - A: 確かめの画面に「api に yugao のデータを作ります (.git/yugao)」を足し、`y` のときだけ新しく作る (4.2 の 3、おすすめ)。使い始めのリポジトリこそ PR 予定が多く、そこで `yugao` を開いたときと同じものを作るだけ。
+   - B: 断って「api で yugao を開いてから始めてください」。#15 の「入るときに作らない」をそのまま守れるが、Issue の「ここから始める」が半分になる。B を選んだら spec の該当の文を直す。
 3. **yugao の外で作った PR を除くか**
    - A: 除かない。store だけで決める (おすすめ)。3 つの入り口が同じ行を出し、`--planned` が GitHub に届かない。yugao で出した PR は既に除かれる。
    - B: #15 の 6.2 の検索に `is:pr is:open author:@me` を足し、head のブランチで除く。`gh pr create` の PR も除けるが、TUI と CLI・MCP で行が違うか、`--planned` も GitHub に届いて `status-reviews` の間隔と回数の決まりに入れる必要がある。
