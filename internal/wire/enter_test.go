@@ -82,8 +82,8 @@ func TestEnterErrorWords(t *testing.T) {
 		err       error
 		want      string
 	}{
-		{true, &store.MigrateError{Reached: 4, Step: 5, Backup: "yugao-v4-x.db", Err: errors.New("boom")},
-			"api を移せませんでした: 移行 5 で失敗しました (boom)。版 4 まで移しています。移す前の写しは backups/yugao-v4-x.db です"},
+		{true, &store.MigrateError{Reached: 4, Step: 6, Backup: "yugao-v4-x.db", Err: errors.New("boom")},
+			"api を移せませんでした: 移行 6 で失敗しました (boom)。版 4 のままで、何も移していません。移す前の写しは backups/yugao-v4-x.db です"},
 		{true, store.ErrBusy, "api はほかの yugao が使っています。しばらくしてからもう一度"},
 		{true, store.ErrVersionChanged, "api の版が変わりました。何も変えていません"},
 		{true, fmt.Errorf("%w: %w", store.ErrBackup, errors.New("disk full")), "api を移せませんでした: 写しを作れません (disk full)。何も変えていません"},
