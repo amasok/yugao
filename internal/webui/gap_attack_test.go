@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"encoding/json"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -93,6 +94,42 @@ func TestAttackIdleNotPutOffByRefusedPosts(t *testing.T) {
 	case <-f.srv.Done():
 	case <-time.After(5 * time.Second):
 		t.Fatal("refused requests kept the server alive")
+	}
+}
+
+// Touch ID cancelled and the button pressed again at once: the page's cancel lets the
+// begin's gap go (issue #83), once in RefreshGap; a cancel of another session frees
+// nothing; the cancelled session cannot be finished.
+func TestAttackCancelLetsTheGapGoOnce(t *testing.T) {
+	f := newFixture(t)
+	id := f.approvable(readmodel.ScreenPublish)
+	code, b := f.begin(id)
+	if code != http.StatusOK || b.Session == "" {
+		t.Fatalf("begin = %d %+v", code, b)
+	}
+	// Another session's cancel frees nothing.
+	if code, _ := f.post("/api/approve/cancel", map[string]any{"session": "x"}); code != http.StatusOK {
+		t.Fatalf("cancel = %d", code)
+	}
+	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusTooManyRequests {
+		t.Errorf("begin after a wrong cancel = %d", code)
+	}
+	if code, _ := f.post("/api/approve/cancel", map[string]any{"session": b.Session}); code != http.StatusOK {
+		t.Fatalf("cancel = %d", code)
+	}
+	if code, _ := f.finish(b); code == http.StatusOK {
+		t.Error("a cancelled session was finished")
+	}
+	code, body := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}})
+	if code != http.StatusOK {
+		t.Fatalf("begin right after the cancel = %d %s", code, body)
+	}
+	var again beginOut
+	_ = json.Unmarshal(body, &again)
+	// A second cancel within the gap does not free it again.
+	f.post("/api/approve/cancel", map[string]any{"session": again.Session})
+	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusTooManyRequests {
+		t.Errorf("a third begin within the gap = %d", code)
 	}
 }
 

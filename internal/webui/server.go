@@ -83,6 +83,7 @@ type Server struct {
 	set         *screenSet
 	lastRefresh time.Time
 	lastBegin   time.Time // the last begin that got past the choices' checks
+	lastFreed   time.Time // the last cancel that let the begin's gap go
 	session     *session
 	busy        bool
 	results     map[string]*outcome

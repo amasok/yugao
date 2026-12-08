@@ -217,6 +217,12 @@
     $("confirm").showModal();
   }
 
+  // giveUp tells the server the begin r was cancelled: its challenge is dropped, and the
+  // next press is not refused as too soon.
+  function giveUp(r) {
+    if (r && r.session) post("/api/approve/cancel", { session: r.session }).catch(() => {});
+  }
+
   async function finish() {
     const r = pending;
     $("confirm").close();
@@ -227,8 +233,8 @@
         challenge: b64urlToBuf(r.challenge), rpId: r.rp_id, timeout: 60000, userVerification: "required",
         allowCredentials: (r.allow_credentials || []).map((id) => ({ type: "public-key", id: b64urlToBuf(id) })),
       } });
-    } catch (e) { status("本人確認ができませんでした。もう一度押してください", true); return; }
-    if (!cred) { status("本人確認ができませんでした。もう一度押してください", true); return; }
+    } catch (e) { giveUp(r); status("本人確認ができませんでした。もう一度押してください", true); return; }
+    if (!cred) { giveUp(r); status("本人確認ができませんでした。もう一度押してください", true); return; }
     status("承認しています…");
     let res;
     try {
@@ -265,7 +271,9 @@
     if (navigator.webdriver) status("自動操作されているブラウザです。承認には自分のブラウザを使ってください", true);
     $("refresh").addEventListener("click", () => load(true));
     $("approve").addEventListener("click", begin);
-    $("confirm-cancel").addEventListener("click", () => { pending = null; $("confirm").close(); });
+    $("confirm-cancel").addEventListener("click", () => { giveUp(pending); pending = null; $("confirm").close(); });
+    // Esc closes the dialog without the button.
+    $("confirm").addEventListener("cancel", () => { giveUp(pending); pending = null; });
     $("confirm-ok").addEventListener("click", finish);
     $("detail-close").addEventListener("click", () => { $("detail").hidden = true; current = null; });
     $("detail-pick").addEventListener("change", (ev) => { if (current) pick(current, ev.target.checked); });
