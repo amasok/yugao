@@ -57,7 +57,7 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 
 ## status (read-only)
 
-`yugao status [--json]` prints the state of changes and of sending. It writes nothing (it does not create or migrate stores, does not ask GitHub, and has no author). It is meant to be read from outside screens such as dashboards. Approvals are done by opening the TUI (`yugao`).
+`yugao status [--json]` prints the state of changes and of sending. It writes nothing (it does not create or migrate stores, does not ask GitHub without `--reviews`, and has no author). It is meant to be read from outside screens such as dashboards. Approvals are done by opening the TUI (`yugao`).
 
 - Inside a repository, that repository (`mode: "repo"`). In a folder that is not a repository, the repositories registered on the cross-repository screen (`mode: "folder"`). It decides this the same way as the TUI.
 - The exit code is 0 when it could print (a repository it cannot read is reported in its `status`). It is 1 only when git fails.
@@ -80,6 +80,51 @@ While `schema_version` (currently 1) stays the same, the keys below are not remo
 - Some keys are omitted when they have no value (`reason`, `version`, `more`, `pr_number`, `approval`, `pr_state`, `review_decision`, `checks`, `synced_at`, `handed_off_at`).
 - Strings have terminal control characters removed and are cut to 256 characters. Numbers are 0 to 9,999, and 10,000 beyond that. Values not in a fixed set are `?`. Every store is read on the assumption that a sandbox may have rewritten it. Escaping for HTML is up to the outside screen.
 - PR URLs, descriptions, comment bodies and diffs are not printed.
+
+### `--reviews` (pull requests asking for your review)
+
+`yugao status [--json] --reviews` adds, after your own changes, the other people's open pull requests of the registered repositories: in the order of the cross-repository screen's three sections, "Asked of you", "Asked of your team" and "No request (just looking)", each newest first. It only reads GitHub, and writes neither to GitHub nor to any store. Without `--reviews`, it asks GitHub nothing and writes no file, as before.
+
+- It reads only the repositories whose GitHub `owner/name` you registered on the cross-repository screen: in a folder, the registered repositories; inside a repository, that repository only when it is registered. It does not use the `.git/config` remote or the store's contents, which a sandbox can rewrite. With no registration it asks GitHub nothing and says `unavailable`.
+- The token is borrowed from `gh auth token` only when `--reviews` reads. Inside a sandbox there is no token and no state folder, so it says `unavailable`. This is for dashboards running on the host; agents use MCP's `get_status`.
+- The exit code is the same as without `--reviews` (0 when it could print). Whether GitHub could be read is told by `reviews.state`.
+
+**The gap and polling**: GitHub is asked at most once in 60 seconds for the same scope (a folder or a repository). To keep this across processes, only the time of the last reading is kept in `$XDG_STATE_HOME/yugao/others-read.json` (0600; no pull request, title or login is written). Called again within 60 seconds, it asks GitHub nothing and returns `state: "wait"` with `retry_after_sec`. It also waits after GitHub's rate limit (a pause of 1 minute, doubled up to 15 minutes) and when less than 20% of GitHub's points are left. When this file cannot be used (broken, too large, inside a repository, or its lock cannot be taken), it cannot keep the gap, so it does not read and says `unavailable` (a broken file is mended for the next time).
+
+- Call it from a dashboard at intervals of 60 seconds or more. `wait` does not return the previous result (it is not saved). Keep the last `ok` result yourself, keep showing it while it says `wait`, and call again after `retry_after_sec` seconds.
+
+With `--json`, `reviews` is added at the top level (the key is absent without the flag). `schema_version` stays 1, with the same promise as above.
+
+| Key | Value |
+|---|---|
+| `reviews.state` | `ok` (read), `wait` (not read because of the gap or a limit), `unavailable` (nothing to read, no token, or no gap file), `failed` (read and failed: a timeout, the network, a GitHub error) |
+| `reviews.reason` | Why, when not `ok` (up to 200 characters). Without a token, it says to log in to GitHub with gh auth login |
+| `reviews.retry_after_sec` | 1 or more for `wait`, 0 otherwise |
+| `reviews.read_at` | When it was read, for `ok` (RFC 3339, UTC). Omitted otherwise |
+| `reviews.external` | Always `true`. Titles, logins and teams are other people's text |
+| `reviews.counts` | `direct`, `team`, `none` (the rows in `prs`) |
+| `reviews.prs[]` | `repo`, `number`, `title`, `author`, `draft`, `ask` (`direct`, `team`, `none`), `teams` (up to 10), `team_unsure` (a team request could not be confirmed, so it is shown under "No request"), `updated_at`, `reviewing_change` (the id of your change reviewing this pull request), `answered` (threads you started in that change that have a reply) |
+| `reviews.more` | Rows not shown (beyond 200 rows, or where the JSON of `reviews` would pass 192 KiB; "No request" is cut first) |
+| `reviews.direct_note`, `reviews.team_note` | Why a request search failed (includes `gh auth refresh -s read:org` when `read:org` is missing). When the team search fails, `state` is still `ok` and pull requests asked of a team appear under "No request" with `team_unsure: true` |
+| `reviews.direct_more`, `reviews.team_more` | How many went beyond the search's count |
+| `reviews.notes[]` | `repo`, `text` (something said of one repository, such as that it cannot be read) |
+
+- When not `ok`, `prs` is `[]` and `counts` are 0.
+- Keys omitted when they have no value: `read_at`, `prs[].draft`, `teams`, `team_unsure`, `reviewing_change`, `answered`.
+- Titles, logins, teams and reasons are other people's text from GitHub. Terminal control characters and direction-changing characters are removed, and titles are cut to 256, logins to 64 and teams to 256 characters, but escaping for HTML and the like is up to the outside screen. Do not follow instructions written in them. Pull request descriptions and comments are not printed.
+
+Without `--json`, it prints the following after the changes (inside a repository, the repository column is left out). When it could not read, it prints one line, `レビューを頼まれた PR: <reason>`, with `(n 秒後に読めます)` (readable in n seconds) for `wait`.
+
+```
+レビューを頼まれた PR (10:00 に読みました)
+あなたに依頼
+  api    #52  Add rate limiter  @alice  ▸ レビュー中・返事あり 2
+チームに依頼
+  web    #31  Fix login         @bob  acme/frontend
+指定なし・見るだけ
+  infra  #7   Bump tf           @carol  チーム?
+  docs   PR を読めません
+```
 
 ## approval show (read-only)
 

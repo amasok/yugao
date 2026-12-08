@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The status's reviews (openspec/changes/status-reviews design.md 4・7 章): the rows'
+// The status's reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 4・7 章): the rows'
 // order, counts and bounds, and what is made safe again.
 
 func TestStatusWithoutReviewsHasNoKey(t *testing.T) {

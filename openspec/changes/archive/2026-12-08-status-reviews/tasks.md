@@ -27,6 +27,6 @@
 - 入り口のテストは登録のない場合 (`unavailable`・問い合わせなし・間隔のファイルを作らない) と文の形だけ。偽の GitHub を通した 10 章のテストは段 3。
 
 ## 3. テストと文書
-- [ ] 3.1 テスト: design.md 10 章
-- [ ] 3.2 文書: `docs/cli.md` (`--reviews`、`reviews` のキーの一覧と約束、60 秒の間隔とポーリングの目安、外の画面でのエスケープの注意)・`docs/mcp.md` (`get_status` の `reviews`)、英語版 (`docs/en/`)。CLAUDE.md の `internal/cli`・`internal/mcpserver`・`internal/approvalkey` の行
-- [ ] 3.3 archive のとき: `openspec/specs/status-report/spec.md` の Purpose の「GitHub にも問い合わせない」を「`--reviews` なしでは」に直す
+- [x] 3.1 テスト: design.md 10 章
+- [x] 3.2 文書: `docs/cli.md` (`--reviews`、`reviews` のキーの一覧と約束、60 秒の間隔とポーリングの目安、外の画面でのエスケープの注意)・`docs/mcp.md` (`get_status` の `reviews`)、英語版 (`docs/en/`)。CLAUDE.md の `internal/cli`・`internal/mcpserver`・`internal/approvalkey` の行
+- [x] 3.3 archive のとき: `openspec/specs/status-report/spec.md` の Purpose の「GitHub にも問い合わせない」を「`--reviews` なしでは」に直す

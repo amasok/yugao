@@ -113,8 +113,8 @@ var external = map[string][]string{
 	"charm.land/bubbletea/v2":         {"internal/tui", "cmd/yugao"},
 	"charm.land/bubbles/v2":           {"internal/tui"},
 	"charm.land/lipgloss/v2":          {"internal/tui"},
-	"github.com/charmbracelet/x/ansi": {"internal/tui"},
-	"github.com/charmbracelet/x/term": {"cmd/yugao"}, // is it a terminal, before the TUI opens the store
+	"github.com/charmbracelet/x/ansi": {"internal/tui", "internal/cli"}, // the CLI's columns (status --reviews)
+	"github.com/charmbracelet/x/term": {"cmd/yugao"},                    // is it a terminal, before the TUI opens the store
 	// The MCP server and the output schemas of its tools.
 	"github.com/modelcontextprotocol/go-sdk": {"internal/mcpserver"},
 	"github.com/google/jsonschema-go":        {"internal/mcpserver"},

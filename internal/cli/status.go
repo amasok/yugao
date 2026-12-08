@@ -5,16 +5,16 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 )
 
 // StatusOpener builds the status of where the command runs, opening nothing to write
 // (openspec/changes/archive/2026-12-05-status-jsondesign.md 1・6 章). With reviews, the status is given
-// the reader of the reviews (openspec/changes/status-reviews design.md 9 章); without it,
+// the reader of the reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 9 章); without it,
 // no GitHub client and no gap's file are made.
 type StatusOpener func(ctx context.Context, reviews bool) (*app.Status, error)
 
@@ -157,7 +157,7 @@ var reviewSections = []struct{ ask, title string }{
 	{"none", "指定なし・見るだけ"},
 }
 
-// writeReviews writes the reviews r after the changes (openspec/changes/status-reviews
+// writeReviews writes the reviews r after the changes (openspec/changes/archive/2026-12-08-status-reviews
 // design.md 5 章): one line when they were not read, else the three sections. In a
 // repository (not folder) the repository's column is left out.
 func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
@@ -171,10 +171,14 @@ func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
 		return
 	}
 	fmt.Fprintf(w, "レビューを頼まれた PR (%s に読みました)\n", r.ReadAt.Local().Format("15:04"))
-	repoWidth, numWidth := 0, 0
+	repoWidth, numWidth, titleWidth := 0, 0, 0
 	for _, p := range r.PRs {
-		repoWidth = max(repoWidth, utf8.RuneCountInString(p.Repo))
+		repoWidth = max(repoWidth, ansi.StringWidth(p.Repo))
 		numWidth = max(numWidth, len(fmt.Sprintf("#%d", p.Number)))
+		titleWidth = max(titleWidth, min(ansi.StringWidth(p.Title), maxTitlePad))
+	}
+	for _, n := range r.Notes {
+		repoWidth = max(repoWidth, ansi.StringWidth(n.Repo))
 	}
 	more := map[string]int{"direct": r.DirectMore, "team": r.TeamMore}
 	for _, sec := range reviewSections {
@@ -189,7 +193,7 @@ func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
 			if folder {
 				line += pad(p.Repo, repoWidth) + "  "
 			}
-			line += pad(fmt.Sprintf("#%d", p.Number), numWidth) + "  " + p.Title + "  @" + p.Author
+			line += pad(fmt.Sprintf("#%d", p.Number), numWidth) + "  " + pad(p.Title, titleWidth) + "  @" + p.Author
 			if notes := reviewNotes(p); notes != "" {
 				line += "  " + notes
 			}
@@ -241,7 +245,12 @@ func reviewNotes(p readmodel.ReviewPR) string {
 	return strings.Join(notes, "  ")
 }
 
-// pad is s with spaces after it up to width runes.
+// maxTitlePad is the widest the titles' column is padded to: a longer title is written
+// whole, and pushes only its own row's login along.
+const maxTitlePad = 48
+
+// pad is s with spaces after it up to width columns of a terminal (a wide character, as
+// of CJK, is two).
 func pad(s string, width int) string {
-	return s + strings.Repeat(" ", max(width-utf8.RuneCountInString(s), 0))
+	return s + strings.Repeat(" ", max(width-ansi.StringWidth(s), 0))
 }

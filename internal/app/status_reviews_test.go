@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The status's reviews (openspec/changes/status-reviews design.md 2・3・4 章) on fake
+// The status's reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 2・3・4 章) on fake
 // ports: when GitHub is asked, what the gap's file keeps, and the states.
 
 // memGate is the gap's file in memory, shared by "processes" (GatedOthers made anew).

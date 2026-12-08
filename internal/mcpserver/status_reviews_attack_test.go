@@ -18,7 +18,7 @@ import (
 )
 
 // get_status {reviews: true} on a registered repository through a fake GitHub
-// (openspec/changes/status-reviews design.md 1・3.3 章).
+// (openspec/changes/archive/2026-12-08-status-reviews design.md 1・3.3 章).
 func TestAttackGetStatusReviewsRegistered(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", state)

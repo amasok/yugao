@@ -56,7 +56,7 @@ func TestStatusCommand(t *testing.T) {
 	}
 }
 
-// `yugao status --reviews` (openspec/changes/status-reviews design.md 1・2 章) in a
+// `yugao status --reviews` (openspec/changes/archive/2026-12-08-status-reviews design.md 1・2 章) in a
 // repository the user did not register: the reviews say so (unavailable), exit 0, and no
 // gap's file is made. Without --reviews, the JSON has no reviews key.
 func TestStatusReviewsUnregistered(t *testing.T) {

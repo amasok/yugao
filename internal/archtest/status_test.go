@@ -71,7 +71,7 @@ func statusReadsRegistration(f *ast.File) []string {
 	return bad
 }
 
-// The status's reviews (openspec/changes/status-reviews design.md 6・9 章): the building of
+// The status's reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 6・9 章): the building of
 // their reader opens no store and uses no key that signs approvals; of approvalkey, only
 // the gap's file.
 func TestStatusReviewsUseNoStoreNorKey(t *testing.T) {
@@ -84,7 +84,7 @@ func TestStatusReviewsUseNoStoreNorKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range statusReviewsViolations(f) {
+	for _, bad := range statusReviewsViolations(f, wireNames(t)) {
 		t.Errorf("internal/wire/status_reviews.go: %s", bad)
 	}
 }
@@ -93,15 +93,69 @@ func TestStatusReviewsUseNoStoreNorKey(t *testing.T) {
 var othersGateNames = map[string]bool{"NewOthersGate": true, "OthersReadFile": true, "OthersGate": true,
 	"OthersRecord": true, "OthersRate": true}
 
-// storeOpeners are wire's own ways to a store or to the approval key, which the reviews
-// may not take either.
-var storeOpeners = map[string]bool{"Open": true, "OpenMCP": true, "OpenCross": true, "OpenApproval": true,
-	"peekStore": true, "approvalKey": true}
+// reviewsMayUse are the names of wire's other files the reviews may use: the options, the
+// registration (to read the owner/name), the GitHub reader and the repository's name. Any
+// other of wire's names (its openers of a store, of the key, its adapters, and any added
+// later) is refused.
+var reviewsMayUse = map[string]bool{"Option": true, "options": true, "folders": true, "othersReader": true,
+	"registeredRepo": true}
 
-// statusReviewsViolations are f's imports of store (or gitrepo) and its uses of approvalkey
-// beyond the gap's file and of wire's openers of a store or of the key.
-func statusReviewsViolations(f *ast.File) []string {
+// storeFields are the fields and methods of wire's values that lead to a store or to the
+// approval key, refused after a dot too.
+var storeFields = map[string]bool{"store": true, "approvalKey": true, "WebCredentials": true, "Peek": true,
+	"OpenRead": true, "Open": true}
+
+// wireNames are the package-level names of wire's files but the reviews' own and the tests.
+func wireNames(t *testing.T) map[string]bool {
+	t.Helper()
+	dir := filepath.Join("..", "wire")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") || n == "status_reviews.go" {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, n), nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				if d.Recv == nil {
+					names[d.Name.Name] = true
+				}
+			case *ast.GenDecl:
+				for _, s := range d.Specs {
+					switch s := s.(type) {
+					case *ast.TypeSpec:
+						names[s.Name.Name] = true
+					case *ast.ValueSpec:
+						for _, id := range s.Names {
+							names[id.Name] = true
+						}
+					}
+				}
+			}
+		}
+	}
+	delete(names, "_")
+	if !names["peekStore"] || !names["OpenMCP"] {
+		t.Fatalf("wire's names are not found: %d", len(names))
+	}
+	return names
+}
+
+// statusReviewsViolations are f's imports of store (or gitrepo), its uses of approvalkey
+// beyond the gap's file (under whatever names f imports it as; a dot import is refused),
+// its uses of wire's names (wire) but reviewsMayUse, and of storeFields after a dot.
+func statusReviewsViolations(f *ast.File, wire map[string]bool) []string {
 	var bad []string
+	keyNames := map[string]bool{}
 	for _, imp := range f.Imports {
 		p, _ := strconv.Unquote(imp.Path.Value)
 		for _, b := range []string{"/internal/store", "/internal/gitrepo"} {
@@ -109,20 +163,33 @@ func statusReviewsViolations(f *ast.File) []string {
 				bad = append(bad, "imports "+p)
 			}
 		}
+		if strings.HasSuffix(p, "/internal/approvalkey") {
+			name := "approvalkey"
+			if imp.Name != nil {
+				name = imp.Name.Name
+			}
+			if name == "." {
+				bad = append(bad, "imports "+p+" with a dot")
+			}
+			keyNames[name] = true
+		}
 	}
+	sels := map[*ast.Ident]bool{}
 	ast.Inspect(f, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.SelectorExpr:
-			if id, ok := n.X.(*ast.Ident); ok && id.Name == "approvalkey" && !othersGateNames[n.Sel.Name] {
-				bad = append(bad, "uses approvalkey."+n.Sel.Name)
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			sels[sel.Sel] = true
+			if id, ok := sel.X.(*ast.Ident); ok && keyNames[id.Name] && !othersGateNames[sel.Sel.Name] {
+				bad = append(bad, "uses approvalkey."+sel.Sel.Name)
 			}
-			if storeOpeners[n.Sel.Name] {
-				bad = append(bad, "uses ."+n.Sel.Name)
+			if storeFields[sel.Sel.Name] {
+				bad = append(bad, "uses ."+sel.Sel.Name)
 			}
-		case *ast.Ident:
-			if storeOpeners[n.Name] {
-				bad = append(bad, "uses "+n.Name)
-			}
+		}
+		return true
+	})
+	ast.Inspect(f, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && !sels[id] && wire[id.Name] && !reviewsMayUse[id.Name] {
+			bad = append(bad, "uses "+id.Name)
 		}
 		return true
 	})
@@ -133,13 +200,15 @@ func statusReviewsViolations(f *ast.File) []string {
 func TestStatusReviewsRuleCatchesViolations(t *testing.T) {
 	src := `package wire
 import "github.com/amasok/yugao/internal/store"
+import "github.com/amasok/yugao/internal/approvalkey"
 func a() { approvalkey.New("") ; approvalkey.NewOthersGate("") }
 func b(s *Services) { _ = s.approvalKey; peekStore(); Open() }`
 	f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := statusReviewsViolations(f)
+	wire := wireNames(t)
+	got := statusReviewsViolations(f, wire)
 	for _, want := range []string{"imports github.com/amasok/yugao/internal/store", "uses approvalkey.New", "uses .approvalKey", "uses peekStore", "uses Open"} {
 		found := false
 		for _, g := range got {
@@ -152,6 +221,61 @@ func b(s *Services) { _ = s.approvalKey; peekStore(); Open() }`
 	for _, g := range got {
 		if strings.Contains(g, "NewOthersGate") {
 			t.Errorf("the gap's file is allowed: %v", got)
+		}
+	}
+
+	// approvalkey under another name, a dot import, and wire's other ways to a store or
+	// to the key are found too.
+	for _, tc := range []struct{ src, want string }{
+		{`package wire
+import ak "github.com/amasok/yugao/internal/approvalkey"
+func a() { ak.New(""); ak.NewOthersGate("") }`, "uses approvalkey.New"},
+		{`package wire
+import . "github.com/amasok/yugao/internal/approvalkey"
+func a() { New("") }`, "imports github.com/amasok/yugao/internal/approvalkey with a dot"},
+		{`package wire
+func a(f *workspace.Folder) { _ = peeker{f} }`, "uses peeker"},
+		{`package wire
+func a() { _ = readOnly{""} }`, "uses readOnly"},
+		{`package wire
+func a(f *workspace.Folder) { _ = syncers{f: f} }`, "uses syncers"},
+		{`package wire
+func a() { _ = keyAdapter{nil}; _ = linkVerifier{nil} }`, "uses keyAdapter"},
+		{`package wire
+import (
+	"github.com/amasok/yugao/internal/approvalkey"
+	ak "github.com/amasok/yugao/internal/approvalkey"
+)
+func a() { approvalkey.New(""); ak.NewOthersGate("") }`, "uses approvalkey.New"},
+		{`package wire
+func a() { RepoStatus("") }`, "uses RepoStatus"},
+		{`package wire
+func a() { _ = oneRepo{} }`, "uses oneRepo"},
+		{`package wire
+func a() { OpenWeb() }`, "uses OpenWeb"},
+		{`package wire
+func a() { _ = (&CrossServices{}).WebCredentials() }`, "uses CrossServices"},
+		{`package wire
+func a() { _ = (&CrossServices{}).WebCredentials() }`, "uses .WebCredentials"},
+		{`package wire
+func a(s *Services) { _ = s.store }`, "uses .store"},
+		{`package wire
+func a(s *Services) { _ = s }`, "uses Services"},
+	} {
+		f, err := parser.ParseFile(token.NewFileSet(), "x.go", tc.src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := statusReviewsViolations(f, wire)
+		found := false
+		for _, g := range got {
+			found = found || g == tc.want
+			if strings.Contains(g, "NewOthersGate") {
+				t.Errorf("the gap's file is allowed: %v", got)
+			}
+		}
+		if !found {
+			t.Errorf("%q not found in %v", tc.want, got)
 		}
 	}
 }

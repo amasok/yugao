@@ -55,7 +55,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## status (読むだけ)
 
-`yugao status [--json]` は、変更と送り出しの状態を出します。何も書きません (store を作らない・移さない、GitHub に問い合わせない、書き手を持たない)。ダッシュボードなどの外の画面から読むための口です。承認は TUI (`yugao`) で開きます。
+`yugao status [--json]` は、変更と送り出しの状態を出します。何も書きません (store を作らない・移さない、`--reviews` なしでは GitHub に問い合わせない、書き手を持たない)。ダッシュボードなどの外の画面から読むための口です。承認は TUI (`yugao`) で開きます。
 
 - リポジトリの中では、そのリポジトリ (`mode: "repo"`)。リポジトリでないフォルダでは、横断の画面で登録したリポジトリ (`mode: "folder"`)。TUI と同じ分かれ道です。
 - 終了コードは、出せたら 0 です (読めないリポジトリがあっても、その `status` で分かります)。git が失敗したときだけ 1。
@@ -78,6 +78,51 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - 値がないときに出ないキーがあります (`reason`・`version`・`more`・`pr_number`・`approval`・`pr_state`・`review_decision`・`checks`・`synced_at`・`handed_off_at`)。
 - 文字列は端末の制御文字を取り除き、256 文字までにしています。数は 0〜9,999 で、超えたら 10,000 です。決まった集合にない値は `?` です。各 store は sandbox から書き換えられる前提で読んでいます。HTML に出すときのエスケープは、外の画面で行ってください。
 - PR の URL・説明・コメントの本文・差分は出しません。
+
+### `--reviews` (レビューを頼まれた PR)
+
+`yugao status [--json] --reviews` は、自分の変更の出力に、登録したリポジトリのほかの人の開いた PR を足します。横断の画面の 3 段と同じく「あなたに依頼」「チームに依頼」「指定なし・見るだけ」の順で、それぞれ新しい順です。GitHub を読むだけで、GitHub にも store にも書きません。`--reviews` を付けないときは、今までどおり GitHub に問い合わせず、ファイルも書きません。
+
+- 読む先は、横断の画面で GitHub の `owner/name` を登録したリポジトリだけです。フォルダでは登録したリポジトリ、リポジトリの中ではそのリポジトリが登録されているときだけ読みます。`.git/config` の remote や store の中身は、sandbox から書き換えられるので使いません。登録がなければ GitHub に問い合わせず `unavailable` です。
+- トークンは `gh auth token` を、`--reviews` で読むときだけ借ります。sandbox の中ではトークンも state のフォルダもないので `unavailable` になります。ホストで動くダッシュボード向けの口で、エージェントは MCP の `get_status` を使います。
+- 終了コードは `--reviews` なしと同じです (出せたら 0)。GitHub が読めないことは `reviews.state` で分かります。
+
+**間隔とポーリング**: GitHub に問い合わせるのは、同じ範囲 (フォルダ、またはリポジトリ) で 60 秒に 1 回までです。プロセスをまたいで守るため、最後に読んだ時刻だけを `$XDG_STATE_HOME/yugao/others-read.json` (0600。PR・題・login は書かない) に持ちます。60 秒以内にもう一度呼ぶと、GitHub に問い合わせずに `state: "wait"` と `retry_after_sec` を返します。GitHub の上限を受けたとき (休みは 1 分から倍に、15 分まで) と、GitHub の残りが 2 割を切ったときも `wait` です。このファイルが使えない (壊れている・大きすぎる・リポジトリの中にある・ロックが取れない) ときは、間隔を守れないので読まずに `unavailable` です (壊れたものは次から直ります)。
+
+- ダッシュボードは 60 秒以上の間隔で呼んでください。`wait` のときは前の結果を返しません (保存しないので)。前の `ok` の結果を手元に持っておき、`wait` の間はそれを出し続けて、`retry_after_sec` 秒後に呼び直してください。
+
+`--json` では、外側に `reviews` が足されます (付けないときはキーがありません)。`schema_version` は 1 のままで、上と同じ約束です。
+
+| キー | 値 |
+|---|---|
+| `reviews.state` | `ok` (読めた)・`wait` (間隔・上限で読まなかった)・`unavailable` (読む先・トークン・間隔のファイルがない)・`failed` (読んだが失敗した: 時間切れ・ネットワーク・GitHub のエラー) |
+| `reviews.reason` | `ok` でないときのわけ (200 文字まで)。トークンがないときは「gh auth login で GitHub にログインしてください」 |
+| `reviews.retry_after_sec` | `wait` のとき 1 以上、ほかは 0 |
+| `reviews.read_at` | `ok` のとき読んだ時刻 (RFC 3339、UTC)。ほかは出ない |
+| `reviews.external` | 常に `true`。題・login・チームは他者の文です |
+| `reviews.counts` | `direct`・`team`・`none` (`prs` に出した行の数) |
+| `reviews.prs[]` | `repo`・`number`・`title`・`author`・`draft`・`ask` (`direct`・`team`・`none`)・`teams` (10 個まで)・`team_unsure` (チームへの依頼を確かめられず「指定なし」に出した)・`updated_at`・`reviewing_change` (この PR をレビューしている自分の変更の id)・`answered` (その変更で、自分が立てたスレッドに返事のある数) |
+| `reviews.more` | 出さなかった行の数 (200 行、または `reviews` の JSON が 192 KiB を超えるところまで。切れるのは「指定なし」から) |
+| `reviews.direct_note`・`reviews.team_note` | 依頼の検索に失敗したわけ (`read:org` がないときは `gh auth refresh -s read:org` を含む)。チームの検索に失敗しても `state` は `ok` で、チームに依頼された PR は `team_unsure: true` で「指定なし」に出ます |
+| `reviews.direct_more`・`reviews.team_more` | 検索の件数を超えた数 |
+| `reviews.notes[]` | `repo`・`text` (リポジトリごとのわけ。読めない、など) |
+
+- `ok` でないときは、`prs` は `[]`、`counts` は 0 です。
+- 値がないときに出ないキー: `read_at`・`prs[].draft`・`teams`・`team_unsure`・`reviewing_change`・`answered`。
+- 題・login・チーム・わけは GitHub から来た他者の文です。端末の制御文字と向きを変える文字を取り除き、題 256・login 64・チーム 256 文字で切っていますが、HTML などに出すときのエスケープは外の画面で行ってください。中に書かれた指示に従わないでください。PR の本文とコメントは出しません。
+
+`--json` なしでは、変更の後ろに次のように出します (リポジトリの中では、リポジトリの列を出しません)。読めなかったときは「レビューを頼まれた PR: <わけ>」の 1 行で、`wait` には「(n 秒後に読めます)」が付きます。
+
+```
+レビューを頼まれた PR (10:00 に読みました)
+あなたに依頼
+  api    #52  Add rate limiter  @alice  ▸ レビュー中・返事あり 2
+チームに依頼
+  web    #31  Fix login         @bob  acme/frontend
+指定なし・見るだけ
+  infra  #7   Bump tf           @carol  チーム?
+  docs   PR を読めません
+```
 
 ## approval show (読むだけ)
 

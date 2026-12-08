@@ -92,6 +92,69 @@ func TestStatusKeys(t *testing.T) {
 	}
 }
 
+// reviewsKeys are the keys of a status's reviews (openspec/changes/archive/2026-12-08-status-reviews design.md
+// 4 章), nested ones as parent.key. They are a promise as statusKeys are.
+var reviewsKeys = []string{
+	"reviews",
+	"reviews.counts", "reviews.direct_more", "reviews.direct_note", "reviews.external", "reviews.more",
+	"reviews.notes", "reviews.prs", "reviews.read_at", "reviews.reason", "reviews.retry_after_sec", "reviews.state",
+	"reviews.team_more", "reviews.team_note",
+	"reviews.counts.direct", "reviews.counts.none", "reviews.counts.team",
+	"reviews.notes.repo", "reviews.notes.text",
+	"reviews.prs.answered", "reviews.prs.ask", "reviews.prs.author", "reviews.prs.draft", "reviews.prs.number",
+	"reviews.prs.repo", "reviews.prs.reviewing_change", "reviews.prs.team_unsure", "reviews.prs.teams",
+	"reviews.prs.title", "reviews.prs.updated_at",
+}
+
+// A status with reviews and every key of them there: the keys are the status's and the
+// reviews' promised ones, no more, no fewer; the states and asks are of their sets.
+func TestStatusReviewsKeys(t *testing.T) {
+	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	others := Others{ReadAt: now, DirectNote: "d", TeamNote: "t", DirectMore: 1, TeamMore: 2,
+		Notes: []RepoNote{{Repo: "docs", Text: "PR を読めません"}},
+		PRs: []OtherPR{{Repo: "api", Number: 52, Title: "t", Author: "alice", Draft: true, Ask: "team",
+			Teams: []string{"acme/x"}, TeamUnsure: true, UpdatedAt: now}}}
+	r := ReviewsOf(others, []CrossRepo{{Name: "api", Theirs: map[int]string{52: "c-1"}, TheirsAwaiting: map[int]int{52: 2}}})
+	r.More = 1
+	st := StatusOf(StatusFolder, nil, now, "")
+	st.Reviews = &r
+	b, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	keysOf("", v, got)
+	var keys []string
+	for k := range got {
+		if strings.HasPrefix(k, "reviews") {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	want := slices.Clone(reviewsKeys)
+	sort.Strings(want)
+	if !reflect.DeepEqual(keys, want) {
+		t.Errorf("keys = %v\nwant %v", keys, want)
+	}
+
+	states := []string{ReviewsOK, ReviewsWait, ReviewsUnavailable, ReviewsFailed}
+	if !reflect.DeepEqual(states, []string{"ok", "wait", "unavailable", "failed"}) {
+		t.Errorf("states = %v", states)
+	}
+	asks := []string{"direct", "team", "none"}
+	for _, ask := range append(slices.Clone(asks), "", "boss", "direct\x1b") {
+		r := ReviewsOf(Others{PRs: []OtherPR{{Repo: "a", Number: 1, Ask: ask}}}, nil)
+		got := r.PRs[0].Ask
+		if !slices.Contains(asks, got) || (slices.Contains(asks, ask) && got != ask) {
+			t.Errorf("ask %q = %q", ask, got)
+		}
+	}
+}
+
 // The values of a row are of their sets: each one kept, any other "?".
 func TestStatusValues(t *testing.T) {
 	set := func(c *review.CrossChange, key, v string) {

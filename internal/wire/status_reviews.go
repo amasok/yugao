@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The status's reviews (openspec/changes/status-reviews design.md 2・3・9 章): a GitHub
+// The status's reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 2・3・9 章): a GitHub
 // client that only reads (ghsync.Importer, `gh auth token` borrowed only when it reads),
 // the gap's file in the state folder (approvalkey.OthersGate) and the registration's
 // owner/name only — never the store's repo_meta nor .git/config, which a sandbox can

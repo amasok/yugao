@@ -112,7 +112,7 @@ func sendModeSetting() wire.Option {
 
 // openStatus is the status of the current directory: nothing is opened to write, made or
 // migrated (openspec/changes/archive/2026-12-05-status-jsondesign.md 1 章). With reviews (--reviews), it
-// is given the reader of the reviews (openspec/changes/status-reviews design.md 9 章).
+// is given the reader of the reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 9 章).
 func openStatus(ctx context.Context, reviews bool) (*app.Status, error) {
 	dir, err := os.Getwd()
 	if err != nil {

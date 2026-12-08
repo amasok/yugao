@@ -137,7 +137,7 @@ func TestToolList(t *testing.T) {
 		}
 		a := tool.Annotations
 		// sync_reviews and get_status (with reviews) only read GitHub: read-only, open world
-		// (design.md 7.1, openspec/changes/status-reviews design.md 9 章).
+		// (design.md 7.1, openspec/changes/archive/2026-12-08-status-reviews design.md 9 章).
 		if tool.Name == "sync_reviews" || tool.Name == "get_status" {
 			if a == nil || !a.ReadOnlyHint || a.OpenWorldHint == nil || !*a.OpenWorldHint {
 				t.Errorf("%s: annotations %+v", tool.Name, a)
