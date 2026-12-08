@@ -544,7 +544,78 @@ func TestOpenMigrateFromReportsAFailedStep(t *testing.T) {
 	withMigrations(t, append(append([]string{}, all[:4]...), "CREATE TABLE broken (", "SELECT 1"))
 	_, err := OpenMigrateFrom(bg, c, 3)
 	var me *MigrateError
-	if !errors.As(err, &me) || me.Reached != 4 || me.Step != 5 || !strings.HasPrefix(me.Backup, "yugao-v3-") {
+	if !errors.As(err, &me) || me.Reached != 3 || me.Step != 5 || !strings.HasPrefix(me.Backup, "yugao-v3-") {
 		t.Fatalf("err = %#v", err)
+	}
+	// The migrations are one transaction (#86): migration 4, applied before 5 failed, is
+	// not kept either, and the store is at version 3 as it was.
+	withMigrations(t, all)
+	var ve *VersionError
+	if _, err := OpenExisting(bg, c); !errors.As(err, &ve) || ve.Have != 3 {
+		t.Fatalf("after the failure: err = %v, want the store at version 3", err)
+	}
+}
+
+// Another process opening the store while the cross view migrates it never sees a version
+// between the one migrated from and the last (#86): a read sees the version it had, and
+// the default way of opening takes no copy of an in-between version.
+func TestOpenMigrateFromIsOneTransaction(t *testing.T) {
+	if len(migrations) < 5 {
+		t.Skip("needs two migrations after version 3")
+	}
+	c := gitDirAt(t, 3)
+	type opened struct {
+		s   *Store
+		err error
+	}
+	other := make(chan opened, 1)
+	seen := []int{}
+	migrateStepHook = func(v int) {
+		if v != 4 {
+			return
+		}
+		var ve *VersionError
+		if s, err := OpenExisting(bg, c); err == nil {
+			s.Close()
+			seen = append(seen, Version())
+		} else if errors.As(err, &ve) {
+			seen = append(seen, ve.Have)
+		} else {
+			t.Errorf("read during the migration: %v", err)
+		}
+		go func() {
+			s, err := OpenInRepo(bg, c)
+			other <- opened{s, err}
+		}()
+		time.Sleep(200 * time.Millisecond) // the other open waits for the write lock
+	}
+	t.Cleanup(func() { migrateStepHook = nil })
+	s, err := OpenMigrateFrom(bg, c, 3)
+	if err != nil {
+		t.Fatalf("OpenMigrateFrom: %v", err)
+	}
+	defer s.Close()
+	if len(seen) != 1 || seen[0] != 3 {
+		t.Errorf("a read during the migration saw versions %v, want [3]", seen)
+	}
+	if o := <-other; o.err == nil {
+		o.s.Close()
+	} else if !errors.Is(o.err, ErrBusy) {
+		t.Errorf("the other open: %v", o.err)
+	}
+	if v := userVersion(t, s); v != Version() {
+		t.Errorf("version = %d, want %d", v, Version())
+	}
+	entries, err := os.ReadDir(filepath.Join(c, DirName, BackupDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), "yugao-v3-") {
+			t.Errorf("backups/ has %s, a copy of a version in between", e.Name())
+		}
+	}
+	if len(entries) != 1 {
+		t.Errorf("backups/ has %d copies, want 1", len(entries))
 	}
 }

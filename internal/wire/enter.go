@@ -122,7 +122,7 @@ func (c *CrossServices) EnterError(name string, migrating bool, err error) strin
 	var ve *store.VersionError
 	switch {
 	case migrating && errors.As(err, &me):
-		s := fmt.Sprintf("%s を移せませんでした: 移行 %d で失敗しました (%s)。版 %d まで移しています", n, me.Step, why(me.Err), me.Reached)
+		s := fmt.Sprintf("%s を移せませんでした: 移行 %d で失敗しました (%s)。版 %d のままで、何も移していません", n, me.Step, why(me.Err), me.Reached)
 		if me.Backup != "" {
 			s += "。移す前の写しは backups/" + termsafe.Visible(me.Backup) + " です"
 		}

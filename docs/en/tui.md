@@ -33,7 +33,7 @@ Run `yugao` in a folder outside a repository, and the changes of the repositorie
 
 Pressing `enter` on a 「版が違います (古い yugao のデータ)」 (data from an older yugao) line shows the current version and the version it will be migrated to, that an older yugao cannot open it after the migration, and that a copy is kept in `<repository>/.git/yugao/backups/`. Only on `y`, it checks the path, `.git/commondir`, the common directory git found, the store's type and permissions, the opened file, that there are no views or triggers, and that the version is the one it showed; then it makes the copy, migrates, and opens that repository's list. No keys are accepted while migrating.
 
-- If the copy cannot be made, nothing is migrated. If a migration step fails, it shows which version it got to and the copy's file name, and does not enter. If another yugao holds the write lock, it does not migrate. If the version changed after the confirmation screen, it does not migrate.
+- If the copy cannot be made, nothing is migrated. The migrations are committed together at once, so if a migration step fails, the store stays at its old version; it shows which step failed and the copy's file name, and does not enter. If another yugao holds the write lock, it does not migrate. If the version changed after the confirmation screen, it does not migrate.
 - To go back: stop every yugao (the TUI and MCP servers, including those inside a sandbox), move that repository's `.git/yugao/yugao.db` and the `yugao.db-wal` and `yugao.db-shm` next to it out of the way, and put the copy from `backups/` in place under the name `yugao.db` (anything written after the migration is lost). If an agent inside a sandbox uses an old yugao, upgrade that first.
 
 ## Reviewing other people's PRs
