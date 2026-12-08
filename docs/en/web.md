@@ -101,7 +101,7 @@ yugao web: ブラウザで開きました (15 分なにもしなければ止ま�
 ### Known weaknesses
 
 - **Cookies are not kept apart by port.** Browsers do not separate cookies by port, so yugao's cookie is also sent to servers running on other ports of `localhost`. If you run another Web server locally, that server can read the cookie. The cookie gives access to the screens only (an approval needs a passkey signature), and it stops working once yugao stops.
-- **The one-time token is visible in `ps`.** To open the browser, the URL with the token is passed as an argument to `open` (macOS) or `xdg-open` (Linux), so while that runs, other processes on the same machine can read it with `ps`. If it is used first, the request of the browser that comes later is refused as a break-in and the registration is called off (that is why key registration waits 10 seconds before taking `y`). If this worries you, use `yugao web --print-url` to print the URL in the terminal and paste it into the browser yourself.
+- **The one-time token is visible in `ps`.** To open the browser, the URL with the token is passed as an argument to `open` (macOS) or `xdg-open` (Linux), so while that runs, other processes on the same machine can read it with `ps`. If it is used first, the request of the browser that comes later is refused as a break-in and the registration is called off (that is why key registration waits 10 seconds before taking `y`). If this worries you, use `yugao web --print-url` to print the URL in the terminal and paste it into the browser yourself (key registration with `W` in the TUI has no such option; with a browser that takes more than 10 seconds to start, `y` may be taken before a break-in is seen).
 
 ## Browsers
 
