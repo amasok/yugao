@@ -34,6 +34,9 @@ type RegisteredRepo struct {
 // Registration is the folder's registration as read from the host's settings.
 type Registration struct {
 	Repos []RegisteredRepo
+	// Worktrees is where the registered repositories keep their worktrees, relative to
+	// each (openspec/changes/cross-planned design.md 1 章): "" when none is set.
+	Worktrees string
 	// Skipped is how many entries were not used (a name or owner/name of the wrong form,
 	// beyond the bounds).
 	Skipped int
@@ -63,6 +66,11 @@ type Folders interface {
 	Scan(ctx context.Context) (Candidates, error)
 	Add(ctx context.Context, repos []RegisteredRepo) error
 	Remove(ctx context.Context, name string) error
+	// Worktrees are the worktrees of the registered repository name under dir, its
+	// worktrees' place (openspec/changes/cross-planned design.md 2 章), only read.
+	Worktrees(ctx context.Context, name, dir string) (Worktrees, error)
+	// SetWorktrees sets the folder's worktrees' place ("" none), as Add writes.
+	SetWorktrees(ctx context.Context, dir string) error
 }
 
 // Peeker reads a registered repository's store only to read (store.OpenReadOnly). The
@@ -134,7 +142,8 @@ type Cross struct {
 	tried     map[string]time.Time // repository and change → when its sync was last tried
 	notes     map[string]readmodel.CrossSyncNote
 	syncing   bool
-	done      int // the running sync's progress
+	planning  bool // a reading of the planned branches runs (planned.go)
+	done      int  // the running sync's progress
 	total     int
 	// hung are the repositories whose sync has not come back (a sandbox can put a FIFO in
 	// place of a store, and SQLite then waits in open or read for ever): another is not
@@ -723,3 +732,7 @@ func (o oneRepo) Load(context.Context) (Registration, error) {
 func (oneRepo) Scan(context.Context) (Candidates, error)    { return Candidates{}, errOneRepo }
 func (oneRepo) Add(context.Context, []RegisteredRepo) error { return errOneRepo }
 func (oneRepo) Remove(context.Context, string) error        { return errOneRepo }
+func (oneRepo) SetWorktrees(context.Context, string) error  { return errOneRepo }
+func (oneRepo) Worktrees(context.Context, string, string) (Worktrees, error) {
+	return Worktrees{}, errOneRepo
+}

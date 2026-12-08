@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -31,12 +32,14 @@ const (
 
 // The bounds of the registration (design.md 3.2).
 const (
-	MaxFile       = 1 << 20
-	MaxFolders    = 100
-	MaxRepos      = 100
-	maxNameBytes  = 255
-	lockWait      = 5 * time.Second
-	foldersHeader = "# yugao が横断の画面の a / x で書き換える。手で直してもよい (書き換えるとコメントは消える)。\n"
+	MaxFile      = 1 << 20
+	MaxFolders   = 100
+	MaxRepos     = 100
+	maxNameBytes = 255
+	// maxWorktreesDepth is how many names the worktrees' place may have (design.md 1 章).
+	maxWorktreesDepth = 3
+	lockWait          = 5 * time.Second
+	foldersHeader     = "# yugao が横断の画面の a / x で書き換える。手で直してもよい (書き換えるとコメントは消える)。\n"
 )
 
 // Repo is a registered repository: its name right under the folder, and its GitHub
@@ -49,6 +52,10 @@ type Repo struct {
 // Registration is a folder's registration.
 type Registration struct {
 	Repos []Repo
+	// Worktrees is where the folder's registered repositories keep their worktrees,
+	// relative to each (ValidWorktrees): "" when none is set or the one set may not be
+	// used (counted in Skipped).
+	Worktrees string
 	// Skipped is how many entries were not used (of the wrong form, beyond the bounds).
 	Skipped int
 	// Refused says why the registration may not be used or written ("" when it may).
@@ -104,8 +111,11 @@ type doc struct {
 }
 
 type folderDoc struct {
-	Path string    `toml:"path"`
-	Repo []repoDoc `toml:"repo"`
+	Path string `toml:"path"`
+	// Worktrees is where the registered repositories keep their worktrees, relative to
+	// each (openspec/changes/cross-planned design.md 1 章): "" when none is set.
+	Worktrees string    `toml:"worktrees,omitempty"`
+	Repo      []repoDoc `toml:"repo"`
 }
 
 type repoDoc struct {
@@ -158,6 +168,13 @@ func (f *Folder) registration(d doc) Registration {
 			continue
 		}
 		found = true
+		if fd.Worktrees != "" {
+			if ValidWorktrees(fd.Worktrees) {
+				out.Worktrees = fd.Worktrees
+			} else {
+				out.Skipped++
+			}
+		}
 		names := map[string]bool{}
 		for _, r := range fd.Repo {
 			if !ValidName(r.Name) {
@@ -318,6 +335,39 @@ func (f *Folder) Remove(name string) error {
 		fd.Repo = kept
 		return nil
 	})
+}
+
+// SetWorktrees sets where the folder's registered repositories keep their worktrees
+// (openspec/changes/cross-planned design.md 1 章, the TUI's p): dir relative to each
+// repository (ValidWorktrees), or "" to set none. It writes as Add does, the
+// registration's repositories left as they are.
+func (f *Folder) SetWorktrees(dir string) error {
+	if dir != "" && !ValidWorktrees(dir) {
+		return fmt.Errorf("PR 予定の場所に使えません: %q (リポジトリの中の相対パス、1〜3 個の名前、.git でないもの)", termsafe.Visible(dir))
+	}
+	return f.change(dir != "", func(fd *folderDoc) error {
+		fd.Worktrees = dir
+		return nil
+	})
+}
+
+// ValidWorktrees reports whether s may be where the worktrees are kept (design.md 1 章):
+// a relative path of 1 to 3 names right under each other, as filepath.Clean spells it with
+// slashes, none of them .git (in any case).
+func ValidWorktrees(s string) bool {
+	if s == "" || strings.HasPrefix(s, "/") || filepath.IsAbs(s) || path.Clean(s) != s {
+		return false
+	}
+	parts := strings.Split(s, "/")
+	if len(parts) > maxWorktreesDepth {
+		return false
+	}
+	for _, p := range parts {
+		if !ValidName(p) || strings.EqualFold(p, ".git") {
+			return false
+		}
+	}
+	return true
 }
 
 // Forget takes the folder's whole entry out of the registration, so that it no longer

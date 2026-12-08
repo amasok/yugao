@@ -58,6 +58,7 @@ func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServic
 var (
 	_ app.Folders     = folders{}
 	_ app.Peeker      = peeker{}
+	_ app.HeadsPeeker = peeker{}
 	_ app.OthersPRs   = othersReader{}
 	_ app.OthersReady = othersReader{}
 	_ app.Syncers     = syncers{}
@@ -72,7 +73,7 @@ func (a folders) Load(context.Context) (app.Registration, error) {
 	if err != nil {
 		return app.Registration{}, err
 	}
-	out := app.Registration{Skipped: reg.Skipped, Refused: reg.Refused}
+	out := app.Registration{Worktrees: reg.Worktrees, Skipped: reg.Skipped, Refused: reg.Refused}
 	for _, r := range reg.Repos {
 		out.Repos = append(out.Repos, app.RegisteredRepo{Name: r.Name, GitHub: r.GitHub})
 	}
@@ -101,6 +102,25 @@ func (a folders) Add(_ context.Context, repos []app.RegisteredRepo) error {
 
 func (a folders) Remove(_ context.Context, name string) error { return a.f.Remove(name) }
 
+// Worktrees are the worktrees of the registered repository name under dir
+// (openspec/changes/cross-planned design.md 2 章): Lstat and small files only, no git.
+func (a folders) Worktrees(_ context.Context, name, dir string) (app.Worktrees, error) {
+	w, err := a.f.Worktrees(name, dir)
+	if errors.Is(err, workspace.ErrMissing) {
+		return app.Worktrees{}, errors.New("見つかりません")
+	}
+	if err != nil {
+		return app.Worktrees{}, errors.New(reason(err))
+	}
+	out := app.Worktrees{Excluded: w.Excluded, NoBranch: w.NoBranch, More: w.More}
+	for _, t := range w.List {
+		out.List = append(out.List, app.Worktree{Dir: t.Dir, Branch: t.Branch})
+	}
+	return out, nil
+}
+
+func (a folders) SetWorktrees(_ context.Context, dir string) error { return a.f.SetWorktrees(dir) }
+
 // peeker reads a registered repository's store only to read (design.md 5.1, 5.2).
 type peeker struct{ f *workspace.Folder }
 
@@ -120,15 +140,39 @@ func (a peeker) Peek(ctx context.Context, name string) (readmodel.CrossRepo, err
 // peekStore reads the store of the repository whose git folder is common only to read
 // into out (design.md 5.1, 5.2).
 func peekStore(ctx context.Context, out readmodel.CrossRepo, common string) (readmodel.CrossRepo, error) {
+	r, _, err := peekStoreHeads(ctx, out, common, nil)
+	return r, err
+}
+
+// PeekHeads reads a registered repository's store only to read, as Peek does, and in the
+// same transaction which of heads one's own changes have as their head
+// (openspec/changes/cross-planned design.md 3 章, app.HeadsPeeker).
+func (a peeker) PeekHeads(ctx context.Context, name string, heads []string) (readmodel.CrossRepo, map[string]bool, error) {
+	out := readmodel.CrossRepo{Name: termsafe.Visible(name), ReadAt: time.Now()}
+	if err := a.f.CheckRepo(name); err != nil {
+		if errors.Is(err, workspace.ErrMissing) {
+			out.Status, out.Reason = readmodel.CrossMissing, "見つかりません"
+		} else {
+			out.Status, out.Reason = readmodel.CrossUnreadable, "読めません: "+reason(err)
+		}
+		return out, nil, nil
+	}
+	return peekStoreHeads(ctx, out, filepath.Join(a.f.RepoDir(name), ".git"), heads)
+}
+
+// peekStoreHeads is peekStore with which of heads one's own changes have as their head.
+func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common string, heads []string) (readmodel.CrossRepo, map[string]bool, error) {
 	var a peeker
 	ro, err := store.OpenReadOnly(ctx, common)
 	if err != nil {
-		return a.failed(out, err)
+		r, err := a.failed(out, err)
+		return r, nil, err
 	}
 	defer ro.Close()
-	sum, err := ro.CrossSummary(ctx)
+	sum, err := ro.CrossSummary(ctx, heads...)
 	if err != nil {
-		return a.failed(out, err)
+		r, err := a.failed(out, err)
+		return r, nil, err
 	}
 	out.Status = readmodel.CrossOK
 	out.Rows = make([]readmodel.CrossRow, 0, len(sum.Changes))
@@ -149,7 +193,7 @@ func peekStore(ctx context.Context, out readmodel.CrossRepo, common string) (rea
 		}
 		out.TheirsAwaiting[n] = int(min(k, readmodel.MaxCount+1))
 	}
-	return out, nil
+	return out, sum.MineHeads, nil
 }
 
 // failed is the status row of a store that could not be read; busy and out of time are

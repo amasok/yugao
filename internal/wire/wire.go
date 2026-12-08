@@ -74,6 +74,9 @@ type options struct {
 
 	// reviews gives OpenStatus's status the reader of the reviews (WithStatusReviews).
 	reviews bool
+	// planned gives OpenStatus's status the reader of the planned branches
+	// (WithStatusPlanned).
+	planned bool
 }
 
 // WithCommonDir refuses, before any store is opened, a repository whose common directory
@@ -198,8 +201,9 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count).
 			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top}).
 			WithAgentOthers(othersReader{reader}, othersGateOf(o, top, repo.CommonDir()))
-		// get_status reads the reviews only when asked (ReadWithReviews).
-		s.Status = RepoStatus(repo.CommonDir()).WithReviews(agentReviews(s.Sync, repo.CommonDir()))
+		// get_status reads the reviews and the planned branches only when asked (ReadWith).
+		s.Status = RepoStatus(repo.CommonDir()).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
+			WithPlanned(repoPlanned(repo.CommonDir(), top))
 		s.Approval = RepoApproval(repo)
 		return s, nil
 	}
