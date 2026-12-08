@@ -1,7 +1,6 @@
 package approvalkey
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/amasok/yugao/internal/filelock"
 )
 
 // AgentSyncFile is the file that counts the agents' syncs (openspec/changes/archive/2026-12-04-review-response
@@ -24,7 +25,6 @@ const (
 	agentSyncWindow   = time.Hour
 	maxAgentSyncFile  = 64 << 10
 	lockWait          = 3 * time.Second
-	staleLock         = 30 * time.Second
 )
 
 // ErrAgentSyncLimit is why an agent's sync is refused: AgentSyncsPerHour in the last hour.
@@ -167,43 +167,15 @@ func (a *AgentSyncs) write(times []time.Time) error {
 	return err
 }
 
-// lockFile takes the lock path (a file made with O_EXCL), waiting up to lockWait; a lock
-// older than staleLock (its holder died) is taken over.
+// lockFile takes the lock path (the system's lock on the file), waiting up to lockWait.
 func lockFile(path string) (func(), error) {
 	return lockFileAs(path, "取り込みの回数のファイルを、ほかのプロセスが使っています")
 }
 
-// lockFileAs is lockFile, saying busy when the lock is not had in time.
+// lockFileAs is lockFile, saying busy when the lock is not had in time. The lock is the
+// system's lock on the file (filelock): a lock left by a dead process is free at once, and
+// a live holder's lock is never taken over by its age (a takeover by age let two waiters
+// both hold it: issue #83).
 func lockFileAs(path, busy string) (func(), error) {
-	deadline := time.Now().Add(lockWait)
-	for {
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|noFollow, 0o600)
-		if err == nil {
-			// The lock holds a random mark, and is removed only while it still holds it: a
-			// holder slower than staleLock does not remove the lock another took over.
-			mark := rand.Text()
-			_, werr := f.WriteString(mark)
-			f.Close()
-			if werr != nil {
-				os.Remove(path)
-				return nil, werr
-			}
-			return func() {
-				if b, err := os.ReadFile(path); err == nil && string(b) == mark {
-					os.Remove(path)
-				}
-			}, nil
-		}
-		if !errors.Is(err, fs.ErrExist) {
-			return nil, err
-		}
-		if fi, err := os.Lstat(path); err == nil && fi.Mode().IsRegular() && time.Since(fi.ModTime()) > staleLock {
-			os.Remove(path)
-			continue
-		}
-		if time.Now().After(deadline) {
-			return nil, errors.New(busy)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	return filelock.Lock(path, lockWait, busy)
 }

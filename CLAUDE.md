@@ -21,6 +21,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/ghsync` | `app.Publish` のポート `Remote` の実装。viewer・リポジトリの問い合わせ、push (`gitrepo`)、PR の作成と照合 (`github`)、GitHub の時計。adapter で `github` と `gitrepo` を import してよいのはここだけ |
 | `internal/workspace` | 横断の画面の登録 (`$XDG_CONFIG_HOME/yugao/folders.toml` の読み書きとロック) と、フォルダの直下のリポジトリの探し方 (`Lstat` と `.git/config` の読みだけ。git を動かさない)。import してよいのは `internal/wire` だけ (ADR 0111) |
 | `internal/approvalkey` | 承認に署名する鍵 (`$XDG_CONFIG_HOME/yugao/approval.key`、0600、リポジトリの外)。sbx の sandbox は `.git` を書けるので、DB に書き足された承認を送らないため (ADR 0100 の 7、design.md 7.5)。Web の承認の鍵の一覧 `web-credentials.json` (承認の鍵の HMAC つき、`app.WebCredentials`)。state のフォルダの、エージェントの GitHub の読みの回数 `agent-sync.json` (`AgentSyncs`) と、`status --reviews`・`get_status` の 60 秒の間隔と GitHub の上限の時刻 `others-read.json` (`OthersGate`。時刻だけで、PR・題・login は書かない) |
+| `internal/filelock` | yugao のフォルダのファイルの、プロセスのあいだのロック (flock、Windows は LockFileEx)。ファイルの古さで奪わない (#39・#83)。`workspace` と `approvalkey` が使う |
 | `internal/wire` | gitrepo・store・ghsync・approvalkey・時計からユースケースを組み立てる |
 | `internal/store` | ローカルの SQLite。置き場所はリポジトリごとの `<git の共通ディレクトリ>/yugao/yugao.db` で、開く前に種類・持ち主・権限を確かめる (`location.go`、ADR 0106)。マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`)。移行の前に `backups/` へ写しを作る。送り出しのロック (`send.lock`) |
 | `internal/github` | GitHub の GraphQL クライアントの土台。トークンは api.github.com だけに送り、リダイレクトに従わない。`gh auth token` を借りる (`gh.go`)。入り口は import しない |

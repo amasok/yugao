@@ -1,12 +1,16 @@
 //go:build !windows
 
-package workspace
+package filelock
 
 import (
 	"errors"
 	"os"
 	"syscall"
 )
+
+// noFollow makes opening a link fail, and does not wait to open a FIFO (put in place of
+// the file after it was looked at): the file opened is checked to be a regular one.
+const noFollow = syscall.O_NOFOLLOW | syscall.O_NONBLOCK
 
 // removeOnUnlock: the holder removes the lock's file before it lets the lock go (a waiter
 // that locked the removed file sees it is no longer at the path and tries again).

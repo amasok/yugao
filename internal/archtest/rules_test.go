@@ -54,6 +54,8 @@ var layers = map[string]layer{
 	"internal/workspace":   layerAdapter,
 	"internal/agentask":    layerAdapter,
 	"internal/privfile":    layerAdapter,
+	// The lock between yugao's processes on a file (flock), for workspace and approvalkey.
+	"internal/filelock": layerAdapter,
 
 	"internal/settings":  layerShared,
 	"internal/readmodel": layerShared,
@@ -98,13 +100,16 @@ var entryAdapters = map[string]bool{
 var adapterImports = map[string][]string{
 	"internal/ghsync":   {"internal/github", "internal/gitrepo"},
 	"internal/agentask": {"internal/privfile"},
+	// The lock on the files of yugao's own folders (issues #39, #83).
+	"internal/workspace":   {"internal/filelock"},
+	"internal/approvalkey": {"internal/filelock"},
 }
 
 // external lists, for each external module, the packages that may import it directly
 // (ADR 0004). A module's packages ("modernc.org/sqlite/lib") count as the module.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
-	"golang.org/x/sys":                {"internal/store", "internal/workspace"},
+	"golang.org/x/sys":                {"internal/store", "internal/filelock"},
 	"github.com/pelletier/go-toml/v2": {"internal/config", "internal/workspace"},
 	"github.com/spf13/cobra":          {"cmd/yugao", "internal/cli"},
 	"charm.land/glamour/v2":           {"internal/mdrender"},
