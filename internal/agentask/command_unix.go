@@ -318,7 +318,8 @@ var secretSuffixes = []string{
 // https://example.com/a@b and https://example.com/?u=a:b@c (the ":" and "@" are in the
 // path or the query) are not; https://host:8080/a@b is (it cannot be told from
 // postgres://u:pa/ss@h). A "/" escaped as JSON escapes it (a backslash before it, or
-// the \u escape of it: a URL in a JSON value, https:\/\/tok@h) is read as "/" (issue #83). It takes time linear in len(v).
+// the \u escape of it: a URL in a JSON value, https:\/\/tok@h) is read as "/" (issue
+// #83), and the \u escape of "@" as "@" (issue #93). It takes time linear in len(v).
 func hasCredentialURL(v string) bool {
 	// JSON in JSON escapes the escape again (https:\\/\\/tok@h): read until nothing
 	// changes, a few times at most (each round is linear).
@@ -336,9 +337,12 @@ func hasCredentialURL(v string) bool {
 }
 
 // jsonSlash reads the JSON escapes of "/" as "/": a backslash then "/", or a backslash
-// then "u002f" (either case); and an escaped backslash as one, so that the next round
-// reads what it escapes. It looks at the backslashes only (strings.IndexByte between
-// them), so that a value of megabytes is read quickly.
+// then "u002f" (either case); the JSON escape of "@" (a backslash then "u0040") as "@"
+// (issue #93); and an escaped backslash as one, so that the next round reads what it
+// escapes. A "%40" is not read: in a URL it is not the "@" that ends the user
+// information, and reading it would drop values with an escaped "@" in a path or a
+// query. It looks at the backslashes only (strings.IndexByte between them), so that a
+// value of megabytes is read quickly.
 func jsonSlash(v string) (string, bool) {
 	var b strings.Builder
 	done := 0 // v[:done] is in b
@@ -357,6 +361,8 @@ func jsonSlash(v string) (string, bool) {
 			n, out = 2, '\\'
 		case len(rest) >= 6 && rest[1] == 'u' && strings.EqualFold(rest[2:6], "002f"):
 			n = 6
+		case len(rest) >= 6 && rest[1] == 'u' && rest[2:6] == "0040": // "@" (issue #93)
+			n, out = 6, '@'
 		}
 		if n == 0 { // another escape: kept
 			i = j + 1

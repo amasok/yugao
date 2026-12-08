@@ -13,11 +13,12 @@ import (
 const fuzzBS = `\`
 
 // credURLRefSlash is the escape reading of the earlier hasCredentialURL (before #83's
-// rewrite for speed), a strings.NewReplacer.
+// rewrite for speed), a strings.NewReplacer, with the escape of "@" that #93 added.
 var credURLRefSlash = strings.NewReplacer(
 	fuzzBS+"/", "/",
 	fuzzBS+"u002f", "/",
 	fuzzBS+"u002F", "/",
+	fuzzBS+"u0040", "@",
 	fuzzBS+fuzzBS, fuzzBS,
 )
 
@@ -81,6 +82,7 @@ func FuzzHasCredentialURL(f *testing.F) {
 		"x" + ideo + "https://tok@h" + ideo + "y", "https://tok" + ideo + "@h", ideo + "https:" + ideo + "//u:p@h",
 		"https://tok@h\xff", "\xff\xfehttps://u:p@h", "https://\xc3@h", "https:/\xe3\x80/u@h",
 		`"https://tok@h"`, "<https://u:p@h>", "'https://h'@x",
+		"https:" + sl + sl + "tok" + bs + "u0040h", "https://u:p" + bs + bs + "u0040h", bs + "u004", "https://tok%40h",
 	} {
 		f.Add(s)
 	}
