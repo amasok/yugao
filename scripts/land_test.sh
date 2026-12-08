@@ -280,7 +280,7 @@ run_land MOCK_GH_CASE=offline -- status
 assert_contains "$RUN_OUTPUT" "gh で取れませんでした" "Case 9 (status offline)"
 
 # Case 10: merge の go test の上限は、.claude/settings.json の GOFLAGS の上限と同じ (#43)。
-land_timeout=$(grep -o 'go test -race -timeout [0-9]*m' "$land_sh" | awk '{print $4}')
+land_timeout=$(grep -o 'go test -race -timeout [0-9]*m' "$land_sh" | awk '{print $5}')
 settings_timeout=$(grep -o '"GOFLAGS": "-timeout=[0-9]*m"' "$script_dir/../.claude/settings.json" | sed 's/.*=\([0-9]*m\)"/\1/')
 [ -n "$land_timeout" ] || fail "Case 10: land.sh に go test -race -timeout が見つかりません"
 [ "$land_timeout" = "$settings_timeout" ] || fail "Case 10: land.sh の上限 $land_timeout と settings.json の上限 $settings_timeout が違います"
