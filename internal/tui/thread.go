@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -182,6 +183,19 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 	for _, c := range th.Comments {
 		out = append(out, " "+cut(commentHead(c), w-2))
 		out = append(out, m.mdLines(c.Body, "   ", w-1, m.rawMD(scrThread))...)
+	}
+	// The draft to GitHub (a line draft of the review of another person's pull request,
+	// written by the agent or the user): shown as not sent (#81). S sends it.
+	if head := ghDraftHead(th); head != "" {
+		r := ghDraft(th)
+		out = append(out, " "+cut(head, w-2))
+		if parts := review.HiddenParts(r.Body); len(parts) > 0 {
+			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(parts), w-1)))
+		}
+		out = append(out, m.mdLines(r.Body, "   ", w-1, m.rawMD(scrThread))...)
+		if th.Draft() != nil {
+			out = append(out, stDim.Render(cut("   (S のレビューの確認の画面で、送るに入れて送ります)", w-1)))
+		}
 	}
 	for _, fc := range th.FixCommits {
 		out = append(out, cut(" "+fixLine(fc)+" ("+fc.Source+")", w-1))

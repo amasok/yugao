@@ -208,7 +208,7 @@ func commentHead(c readmodel.Comment) string {
 
 // stateWord is a thread's state in words.
 func stateWord(th readmodel.Thread) string {
-	if onlyDrafts(th) {
+	if onlyDrafts(th) || onlyGHDraft(th) {
 		return "(下書き)"
 	}
 	switch th.State {
@@ -250,7 +250,7 @@ func fixLine(fc readmodel.FixCommit) string {
 // threadMark is the mark of a thread in a list.
 func threadMark(th readmodel.Thread) string {
 	switch {
-	case onlyDrafts(th):
+	case onlyDrafts(th) || onlyGHDraft(th):
 		return "✎"
 	case th.State == "resolved":
 		return "✓"
@@ -302,11 +302,63 @@ func where(th readmodel.Thread) string {
 
 // firstLine is the first line of a thread's first comment.
 func firstLine(th readmodel.Thread) string {
-	if len(th.Comments) == 0 {
-		return ""
+	body := ""
+	switch {
+	case len(th.Comments) > 0:
+		body = th.Comments[0].Body
+	case ghDraft(th) != nil:
+		// A local thread made by a line draft of the review of another person's pull
+		// request has no comment: its draft is what it says (#81).
+		body = ghDraft(th).Body
 	}
-	s, _, _ := strings.Cut(th.Comments[0].Body, "\n")
+	s, _, _ := strings.Cut(body, "\n")
 	return s
+}
+
+// ghDraft is th's draft to GitHub not sent yet: a reply draft (or, on a local thread of
+// another person's pull request, its line comment of the review), stacked on the pending
+// review and not submitted, or gone with it. nil: none, or sent.
+func ghDraft(th readmodel.Thread) *readmodel.ReplyDraft {
+	if r := th.Draft(); r != nil {
+		return r
+	}
+	if r := th.Stacked(); r != nil {
+		return r
+	}
+	return th.Lost()
+}
+
+// onlyGHDraft reports whether th is a local thread with no comment and only its draft to
+// GitHub (a line draft of the review of another person's pull request).
+func onlyGHDraft(th readmodel.Thread) bool {
+	return len(th.Comments) == 0 && !th.IsGitHub() && ghDraft(th) != nil
+}
+
+// ghDraftHead is the heading of th's draft to GitHub, marked as not sent, with who wrote
+// it (from the store's column, never from the body); "" when there is none (#81).
+func ghDraftHead(th readmodel.Thread) string {
+	what := "返信の下書き"
+	if !th.IsGitHub() {
+		what = "行のコメントの下書き"
+	}
+	if r := th.Draft(); r != nil {
+		mark := "● あなた"
+		if r.AuthorKind == "agent" {
+			mark = "◆ " + r.WrittenBy
+		}
+		s := "✎ " + mark + " ─ " + what + " (未送信)"
+		if r.Picked {
+			s += " ・ 送るに入れた"
+		}
+		return s
+	}
+	if th.Stacked() != nil {
+		return "✎ " + what + " (GitHub の下書きのレビューに積んだ。未提出)"
+	}
+	if th.Lost() != nil {
+		return "! " + what + " (GitHub の下書きのレビューから消えました。届いていません)"
+	}
+	return ""
 }
 
 // statusLetter is a file's status as one letter.
