@@ -56,3 +56,34 @@ func TestValidRev(t *testing.T) {
 		}
 	}
 }
+
+// A line that is a Yugao-Thread trailer alone is read from any paragraph (#80); one in a
+// sentence, quoted, indented or with something after the id is not.
+func TestMessageThreadRefs(t *testing.T) {
+	a := "th_01ARYZ6S41AAAAAAAAAAAAAAAA"
+	b := "th_01ARYZ6S41BBBBBBBBBBBBBBBB"
+	c := "th_01ARYZ6S41CCCCCCCCCCCCCCCC"
+	msg := "Fix the search\n\n" +
+		"See Yugao-Thread: th_01ARYZ6S41XXXXXXXXXXXXXXXX in the text\n" +
+		"> Yugao-Thread: th_01ARYZ6S41XXXXXXXXXXXXXXXY\n" +
+		"    Yugao-Thread: th_01ARYZ6S41XXXXXXXXXXXXXXXZ\n" +
+		"Yugao-Thread: th_01ARYZ6S41XXXXXXXXXXXXXXX0 and more\n" +
+		"Yugao-Thread: th_01ARYZ6S41XXXXXXXXXXXXXXX1, th_01ARYZ6S41XXXXXXXXXXXXXXX2\n" +
+		"Yugao-Thread: th_short\n" +
+		"Yugao-Thread: th_01aryz6s41xxxxxxxxxxxxxxx3\n\n" +
+		"Yugao-Thread: " + a + "\n" +
+		"yugao-thread:" + b + " \r\n\n" +
+		"Co-Authored-By: Claude <noreply@anthropic.com>\n" +
+		"Yugao-Thread: " + c
+	if got := MessageThreadRefs(msg); strings.Join(got, ",") != a+","+b+","+c {
+		t.Errorf("MessageThreadRefs = %q", got)
+	}
+	if got := MessageThreadRefs("subject only"); len(got) != 0 {
+		t.Errorf("MessageThreadRefs(no lines) = %q", got)
+	}
+	// It reads no more than TrailerRefs needs to warn of the rest.
+	many := strings.Repeat("Yugao-Thread: "+a+"\n", maxTrailerRefs+10)
+	if got := MessageThreadRefs(many); len(got) != maxTrailerRefs+1 {
+		t.Errorf("MessageThreadRefs(many) = %d", len(got))
+	}
+}

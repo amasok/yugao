@@ -23,7 +23,7 @@ The tool and field names are in English. The tools' descriptions and the message
 | `add_comment` | Write | Create a thread on a line or on the whole change |
 | `reply` | Write | Reply |
 | `mark_addressed` | Write | Mark addressed (needs `commits` or `body`) |
-| `request_review` | Write | Done fixing; ask the user to review |
+| `request_review` | Write | Done fixing; ask the user to review. Links fix commits from their `Yugao-Thread: <id>` trailers (best in the same last paragraph as `Co-Authored-By`; a separate paragraph is read too, if the line holds only the trailer from its start) |
 | `wait_for_review` | Read | Wait until it is your turn (`timeout_sec`, default 300, 1 to 1800). On a change with an opened PR, `after_publish: true` waits until the user hands over comments |
 | `draft_reply` | Write | Draft a reply to a GitHub thread of a change with an opened PR. On someone else's PR it also drafts a review line comment on a diff line when given a position (see "Other people's PRs" below). It is sent to GitHub only when the user chooses and approves it in the TUI. A reply draft the user wrote cannot be replaced (tell the user with `reply`) |
 | `update_description` | Write | Edit the title and description (refused after a PR is opened) |

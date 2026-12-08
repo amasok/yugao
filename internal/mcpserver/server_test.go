@@ -164,7 +164,7 @@ func TestToolList(t *testing.T) {
 		t.Errorf("tools = %v, want the fifteen with draft_reply, get_status, propose_reviewers and get_approval", names)
 	}
 	if !strings.Contains(init.Instructions, "author_kind") || !strings.Contains(init.Instructions, "wait_for_review") ||
-		!strings.Contains(init.Instructions, "draft_reply") {
+		!strings.Contains(init.Instructions, "draft_reply") || !strings.Contains(init.Instructions, "Co-Authored-By") {
 		t.Errorf("instructions = %q", init.Instructions)
 	}
 }
