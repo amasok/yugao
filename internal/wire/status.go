@@ -41,6 +41,9 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 		if o.reviews {
 			st.WithReviews(folderReviews(o, f))
 		}
+		if o.planned {
+			st.WithPlanned(folderPlanned(f))
+		}
 		return st, nil
 	}
 	// Place keeps no common directory: git is asked again, as Open asks it.
@@ -55,6 +58,9 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 	st := RepoStatus(loc.Common)
 	if o.reviews {
 		st.WithReviews(repoReviews(o, loc.Common, loc.Top))
+	}
+	if o.planned {
+		st.WithPlanned(repoPlanned(loc.Common, loc.Top))
 	}
 	return st, nil
 }

@@ -26,6 +26,14 @@ type Status struct {
 	// reviewsMax bounds the wait for them.
 	reviews    StatusReviewsReader
 	reviewsMax time.Duration
+	// planned reads the planned branches (planned.go; nil: none to read).
+	planned StatusPlannedReader
+}
+
+// StatusAsk is what a status reads besides the stores.
+type StatusAsk struct {
+	Reviews bool // the other people's pull requests, from GitHub (ReadWithReviews)
+	Planned bool // the planned branches (WithPlanned), never from GitHub
 }
 
 // StatusRepos are the repositories a status reads: the folder's registration, or the one
@@ -58,23 +66,32 @@ func NewStatus(mode string, repos StatusRepos, peeker Peeker, clock Clock) *Stat
 // Read reads every repository (CrossPeekers at once), in their order. A repository that
 // cannot be read is a status row; the others are still read.
 // It never asks GitHub: the reviews are ReadWithReviews's.
-func (s *Status) Read(ctx context.Context) (readmodel.Status, error) { return s.readStatus(ctx, false) }
+func (s *Status) Read(ctx context.Context) (readmodel.Status, error) {
+	return s.ReadWith(ctx, StatusAsk{})
+}
 
 // ReadWithReviews is Read with the reviews (Status.Reviews), read alongside the stores
 // with the reader given by WithReviews: without one, they are unavailable
 // (ErrNoReviewRepo) and GitHub is not asked.
 func (s *Status) ReadWithReviews(ctx context.Context) (readmodel.Status, error) {
-	return s.readStatus(ctx, true)
+	return s.ReadWith(ctx, StatusAsk{Reviews: true})
 }
 
-func (s *Status) readStatus(ctx context.Context, withReviews bool) (readmodel.Status, error) {
+// ReadWith is Read with what ask asks for besides: the reviews as ReadWithReviews reads
+// them, and the planned branches (Status.Planned) read with the reader given by
+// WithPlanned (without one, they are unavailable: ErrNoPlannedPlace).
+func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status, error) {
 	reg, err := s.repos.Load(ctx)
 	if err != nil {
 		return readmodel.Status{}, err
 	}
 	var reviews <-chan func([]readmodel.CrossRepo) readmodel.StatusReviews
-	if withReviews {
+	if ask.Reviews {
 		reviews = s.readReviews(ctx)
+	}
+	var planned <-chan readmodel.StatusPlanned
+	if ask.Planned {
+		planned = s.readPlanned(ctx)
 	}
 	note := reg.Refused
 	if note == "" && len(reg.Repos) == 0 && s.mode == readmodel.StatusFolder {
@@ -91,6 +108,10 @@ func (s *Status) readStatus(ctx context.Context, withReviews bool) (readmodel.St
 	if reviews != nil {
 		r := (<-reviews)(repos)
 		out.Reviews = &r
+	}
+	if planned != nil {
+		p := <-planned
+		out.Planned = &p
 	}
 	return out, nil
 }

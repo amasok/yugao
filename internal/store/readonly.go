@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"modernc.org/sqlite"
@@ -110,10 +111,17 @@ var crossColumns = map[string][]string{
 // the newest first, at most review.MaxCrossChanges of them with their counts, and how
 // many more there are. Texts are cut in the SQL; nothing else is read (no bodies, no
 // comments, no URLs).
-func (r *ReadOnly) CrossSummary(ctx context.Context) (review.CrossSummary, error) {
+//
+// With heads (the branches of the worktrees, openspec/changes/cross-planned design.md 3
+// 章), it also reads in the same transaction which of them one's own changes, in any
+// state, have as their head (MineHeads). More than review.MaxCrossHeads heads are refused.
+func (r *ReadOnly) CrossSummary(ctx context.Context, heads ...string) (review.CrossSummary, error) {
+	if len(heads) > review.MaxCrossHeads {
+		return review.CrossSummary{}, errors.New("読む head が多すぎます")
+	}
 	ctx, cancel := context.WithTimeout(ctx, CrossTimeout)
 	defer cancel()
-	out, err := r.crossSummary(ctx)
+	out, err := r.crossSummary(ctx, heads)
 	if err != nil && ctx.Err() != nil {
 		return review.CrossSummary{}, ErrTimeout
 	}
@@ -124,7 +132,7 @@ func (r *ReadOnly) CrossSummary(ctx context.Context) (review.CrossSummary, error
 	return out, err
 }
 
-func (r *ReadOnly) crossSummary(ctx context.Context) (review.CrossSummary, error) {
+func (r *ReadOnly) crossSummary(ctx context.Context, heads []string) (review.CrossSummary, error) {
 	var out review.CrossSummary
 	tx, err := r.conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -220,7 +228,52 @@ FROM changes c WHERE c.role = 'theirs' AND c.state = 'open' LIMIT ?`, review.Max
 			return out, err
 		}
 	}
+	mine, err := mineHeads(ctx, tx, heads)
+	if err != nil {
+		return out, err
+	}
+	out.MineHeads = mine
 	return out, nil
+}
+
+// mineHeads are those of heads that one's own changes, in any state, have as their head
+// branch (cross-planned design.md 3 章). A value is taken only when it is one of heads,
+// as it was asked.
+func mineHeads(ctx context.Context, tx *sql.Tx, heads []string) (map[string]bool, error) {
+	if len(heads) == 0 {
+		return nil, nil
+	}
+	asked := make(map[string]bool, len(heads))
+	args := make([]any, 0, len(heads))
+	marks := make([]string, 0, len(heads))
+	for _, h := range heads {
+		if asked[h] {
+			continue
+		}
+		asked[h] = true
+		args = append(args, h)
+		marks = append(marks, "?")
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT `+txt("head_branch", "256")+` FROM changes
+WHERE role = 'mine' AND typeof(head_branch) = 'text' AND head_branch IN (`+strings.Join(marks, ", ")+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out map[string]bool
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err != nil {
+			return nil, err
+		}
+		if asked[h] {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[h] = true
+		}
+	}
+	return out, rows.Err()
 }
 
 // txt is the SQL of column col as text cut to n characters ("" when NULL): no long value

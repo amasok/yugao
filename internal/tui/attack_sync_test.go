@@ -12,28 +12,30 @@ import (
 )
 
 // A write by another process right after the TUI starts (before its first read of
-// data_version, between it and the board, or after) always shows, within about a second.
+// data_version, between it and the board, or after) always shows, within a few polls (about
+// a second each, counted: shownSoon).
 func TestWriteRightAfterStart(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		f := newFixture(t)
 		ctx := context.Background()
-		r := start(t, f.options())
+		o := f.options()
+		reads := countReads(&o)
+		r := start(t, o)
 		if i%2 == 1 {
 			time.Sleep(time.Duration(i) * 3 * time.Millisecond)
 		}
 		if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: "起動直後"}); err != nil {
 			t.Fatal(err)
 		}
-		wrote := time.Now()
-		r.waitUntil("未解決 1", 3*time.Second, func(s string) bool { return strings.Contains(s, "未解決 1") })
-		if d := time.Since(wrote); d > 2500*time.Millisecond {
-			t.Errorf("round %d: the write showed after %v", i, d)
-		}
+		at := reads.Load()
+		r.waitFor("未解決 1")
+		r.shownSoon(fmt.Sprintf("round %d: the write", i), reads, at)
 	}
 }
 
 // Writes that go on (every 20 ms for a second and a half) are all in the end: the screen
-// shows the last one within a second of it, with the TUI reading all the while.
+// shows the last one within a few polls of it (a second each, counted: shownSoon),
+// with the TUI reading all the while.
 func TestContinuousWrites(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
@@ -41,7 +43,9 @@ func TestContinuousWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := start(t, f.options())
+	o := f.options()
+	reads := countReads(&o)
+	r := start(t, o)
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.waitFor("スレッド (未解決 1 / 全 1)")
@@ -70,19 +74,17 @@ func TestContinuousWrites(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	wg.Wait()
-	wrote := time.Now()
+	at := reads.Load()
 	// The thread's end shows: the screen is long, so scroll to the end of it.
 	// (the scroll is cut to the length of what was drawn, so press on while it shows.)
-	r.waitUntil("返信060", 3*time.Second, func(s string) bool {
+	r.waitUntil("返信060", screenWait, func(s string) bool {
 		if strings.Contains(s, "返信060") {
 			return true
 		}
 		r.key("j", "j", "j", "j", "j", "j", "j", "j")
 		return false
 	})
-	if d := time.Since(wrote); d > 2500*time.Millisecond {
-		t.Errorf("the last write showed after %v", d)
-	}
+	r.shownSoon("the last write", reads, at)
 	ths, err := f.tui.Query.Thread(ctx, me, th.ID)
 	if err != nil || len(ths.Comments) != n+1 {
 		t.Fatalf("comments = %d, %v", len(ths.Comments), err)

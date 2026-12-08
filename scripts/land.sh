@@ -47,7 +47,10 @@ check() {
 	local out
 	# -race で重いパッケージがあると、全パッケージを並べて
 	# 回すと遅くなるので、既定の 10 分より長めの上限を明示する。
-	if ! out=$(go test -race -timeout 20m ./... 2>&1); then
+	# internal/wire だけで -race で 14 分ほどかかり (git を動かす時間が大半で、
+	# 並列を増やすと macOS ではかえって遅い)、別の go test と重なると 20 分を
+	# 超えた (#43)。.claude/settings.json の GOFLAGS と同じ値にする (land_test.sh)。
+	if ! out=$(go test -race -timeout 40m ./... 2>&1); then
 		echo "$out" | grep -v '^ok\|no test files'
 		die "テストが失敗しました"
 	fi

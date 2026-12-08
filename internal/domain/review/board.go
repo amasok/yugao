@@ -34,7 +34,14 @@ type CrossSummary struct {
 	// started there someone answered (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1:
 	// 返事あり); a number with none is left out.
 	TheirsAwaiting map[int]int64
+	// MineHeads are those of the heads asked for that one's own changes (in any state)
+	// have as their head branch (openspec/changes/cross-planned design.md 3 章); nil when
+	// none was asked for or none has.
+	MineHeads map[string]bool
 }
+
+// MaxCrossHeads is how many heads one reading of a store is asked about.
+const MaxCrossHeads = 100
 
 // MaxCrossChanges is how many changes of one store the cross-repo view reads.
 const MaxCrossChanges = 50
