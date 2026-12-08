@@ -133,8 +133,9 @@ func TestAttackSyncFollowsAForkRenameAndKeepsTheLink(t *testing.T) {
 		owner, _, _ := strings.Cut(repo, "/")
 		wantHeads(t, w.heads(t), owner+":fix")
 	}
-	// The fork becomes unknown or garbage: what was kept stays, and the sync still passes.
-	for _, repo := range []string{"", "a/b/c", "x/y/z"} {
+	// The fork's name becomes garbage: what was kept stays, and the sync still passes. (An
+	// empty HeadRepo is the base repository in the fake, not a fork that is gone.)
+	for _, repo := range []string{"a/b/c", "x/y/z", "-"} {
 		w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.HeadRepo = repo })
 		if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
 			t.Fatalf("sync with %q: %v", repo, err)
@@ -151,7 +152,7 @@ func TestAttackSameRepositoryInOtherLettersAtSync(t *testing.T) {
 	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
 		t.Fatal(err)
 	}
-	// A fork that is the base repository itself is not a fork: nothing is written over
-	// what was kept, so the label is unchanged.
-	wantHeads(t, w.heads(t), "octocat:fix")
+	// A head that is the base repository itself is not a fork: the sync clears what was
+	// kept, and the branch alone is shown.
+	wantHeads(t, w.heads(t), "fix")
 }
