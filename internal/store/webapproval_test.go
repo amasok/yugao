@@ -30,10 +30,7 @@ func TestMigration11TakesUserWebAndKeepsTheOutbox(t *testing.T) {
   'failed', 1, 'mk', 2, ?, 'r', 'sig', ?, ?)`, id, chg1, approval, by, ts, ts, ts, ts)
 		return err
 	}
-	err = s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(chg1, "feat/x")) })
-	if err != nil {
-		t.Fatal(err)
-	}
+	insertOldChange(t, s, chg1, "feat/x")
 	if err := insertOp(s, "op_old", "apv_old", "user:tui"); err != nil {
 		t.Fatal(err)
 	}

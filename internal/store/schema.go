@@ -435,6 +435,10 @@ CREATE TABLE web_approvals (
   signature          TEXT NOT NULL,
   created_at         TEXT NOT NULL
 );`,
+	// 12: the head's repository of another person's pull request from a fork (#42 の 5),
+	// "owner/name" or '' (the same repository, or not known: every change before this).
+	// Shown only, as owner:branch; the head branch and the signed link are as they were.
+	`ALTER TABLE changes ADD COLUMN head_repo TEXT NOT NULL DEFAULT '' CHECK (length(head_repo) <= 200);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

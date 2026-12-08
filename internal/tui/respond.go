@@ -24,6 +24,8 @@ type sendState struct {
 	sel      int  // the row the cursor is on (rows)
 	off      int  // the scroll
 	busy     bool // approving
+	loading  bool // read again (after e): y waits for the new values (#43)
+	reads    int  // the reads again on their way: loading until the last is in
 	drawn    bool // m: the bodies drawn as GitHub will show them
 	showDiff bool
 	diff     *readmodel.Diff
@@ -76,6 +78,10 @@ func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
+	if m.snd != nil {
+		m.snd.loading = true
+		m.snd.reads++
+	}
 	m.setStatus("GitHub から取り込んでいます…")
 	return func() tea.Msg {
 		pv, err := p.PrepareRespond(m.ctx, me, id, again)
@@ -103,7 +109,11 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 		pv.SendMode = m.snd.pv.SendMode
 	}
 	unpickBlocked(&pv)
-	m.snd = &sendState{pv: pv, drawn: drawn}
+	reads := 0
+	if m.snd != nil && m.cur() == scrSend {
+		reads = max(m.snd.reads-1, 0) // another read again still on its way (#43)
+	}
+	m.snd = &sendState{pv: pv, drawn: drawn, reads: reads, loading: reads > 0}
 	if m.cur() != scrSend {
 		m.push(scrSend)
 	}
@@ -466,6 +476,12 @@ func (m *Model) sendKey(s string) tea.Cmd {
 			}
 		}
 	case "y":
+		if ss.loading {
+			// The screen still shows the values before e: approving them would only be
+			// refused as changed (#43).
+			m.setStatus(readingAgain)
+			return nil
+		}
 		if ss.pv.SubmitBlocked() {
 			m.setErr(app.ErrPendingExists)
 			return nil
@@ -496,8 +512,8 @@ func (m *Model) gotRespApproved(msg respApprovedMsg) tea.Cmd {
 		m.snd.busy = false
 	}
 	switch {
-	case errors.Is(msg.err, app.ErrChanged):
-		return m.prepareRespond(again, app.ErrChanged.Error()+"。新しい内容で出し直しました")
+	case shownAgain(msg.err):
+		return m.prepareRespond(again, againNote(msg.err))
 	case msg.err != nil:
 		m.snd = nil
 		if m.cur() == scrSend {

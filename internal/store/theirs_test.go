@@ -84,6 +84,14 @@ func TestMigration8KeepsTheRowsAndTheForeignKeys(t *testing.T) {
 		t.Error("a thread of no change was let in")
 	}
 
+	// The checks below use this build's reads and writes, of the last version (12 adds
+	// changes.head_repo); the constraints of 8 are still there.
+	s.Close()
+	migrations = all
+	if s, err = Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
 	mk := func(id, role, head, state string, pr int) review.Change {
 		return review.Change{ID: id, Role: review.Role(role), BaseBranch: "main", HeadBranch: head, StartOID: oid("a"),
 			BaseOID: oid("b"), HeadOID: oid("a"), Turn: review.TurnUser, State: review.State(state), Title: "t", PRNumber: pr,

@@ -105,9 +105,17 @@ func (p *Pulls) pendingNodes(r *ReviewData) []any {
 	if r.Pending == nil {
 		return []any{}
 	}
+	ids := []any{}
+	for _, t := range r.Threads {
+		for _, c := range t.Comments {
+			if c.ReviewState == "PENDING" && len(ids) < 100 {
+				ids = append(ids, map[string]any{"id": c.ID})
+			}
+		}
+	}
 	return []any{map[string]any{"id": r.Pending.ID, "body": r.Pending.Body,
 		"commit":   map[string]any{"oid": or(r.Pending.Commit, r.HeadOID)},
-		"comments": map[string]any{"totalCount": p.pendingCount(r)},
+		"comments": map[string]any{"totalCount": p.pendingCount(r), "nodes": ids},
 		"author":   authorOf(or(r.Pending.Author, p.viewerLogin), "User")}}
 }
 

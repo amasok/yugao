@@ -102,6 +102,22 @@ var (
 	ErrTooManyPushRuns = fmt.Errorf("push のときに動くフックと設定が %d 件より多く、確認の画面に出しきれません。減らしてから開き直してください", readmodel.MaxPushRuns)
 )
 
+// changedBy is ErrChanged with what could not be read again at the approval (what, and
+// why: terminal-safe), so that the screen opened again says it (#43).
+func changedBy(what string, err error) error {
+	return fmt.Errorf("%w (%s: %s)", ErrChanged, what, termsafe.String(err.Error()))
+}
+
+// pushRunsWhat names the hooks and settings in changedBy.
+const pushRunsWhat = "push のときに動くフックと設定"
+
+// pushRunsError is git's failure to read what runs on push (approvalLocal.current): the
+// approval takes it as a change since the screen (#43), the screen shows it as it is.
+type pushRunsError struct{ err error }
+
+func (e *pushRunsError) Error() string { return e.err.Error() }
+func (e *pushRunsError) Unwrap() error { return e.err }
+
 // Publish is the use cases of making the pull request.
 type Publish struct {
 	deps
@@ -383,7 +399,7 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 	}
 	runs, err := p.git.PushRuns(ctx, m.Remote)
 	if err != nil {
-		return f, nil, err
+		return f, nil, &pushRunsError{err}
 	}
 	f.PushRuns = outbox.PushRunsDigest(runs)
 	return f, runs, nil
@@ -592,6 +608,11 @@ func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 	// git is read inside the transaction: nothing else writes the store meanwhile, and
 	// these reads are local and quick.
 	cur, runs, err := p.local().current(ctx, c, m)
+	var pre *pushRunsError
+	if errors.As(err, &pre) {
+		// The screen read them: git's settings or hooks changed since (#43).
+		return nil, opsState{}, changedBy(pushRunsWhat, pre.err)
+	}
 	if err != nil {
 		return nil, opsState{}, err
 	}

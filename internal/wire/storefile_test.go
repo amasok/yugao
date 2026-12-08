@@ -63,6 +63,7 @@ var serialTests = map[string]bool{
 	"TestOpenWeb":                           true,
 	// It sets the sync's hook (app.ApplyHookForTests), which every sync of the process runs.
 	"TestCrossSyncChecksTheRepositoryInTheWrite": true,
+	"TestPendingStackedDuringSyncStays":          true,
 }
 
 var parallelDone sync.Map // *testing.T → true: t.Parallel was called

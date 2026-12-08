@@ -372,7 +372,9 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run sync
 	s.mu.Unlock()
 
 	link := review.LinkOf(c, m)
+	began := s.now()
 	read, rate, err := s.reader.ReadPR(ctx, link)
+	read.LocalStart = began
 	if rate.Known {
 		s.mu.Lock()
 		s.rate = rate
@@ -776,6 +778,16 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 				return res, err
 			}
 		}
+		// The head's repository of a fork (#42 の 5), kept also for a change taken in
+		// before it was. A fork that is gone (no headRepository) or a name not of
+		// GitHub's form leaves what was kept; the repository's own head clears it.
+		if t := read.Theirs; t != nil && review.ValidRepoName(t.HeadRepo) {
+			if fork := review.ForkHead(t.HeadRepo, m.Owner+"/"+m.Name); fork != c.HeadRepo {
+				if err := tx.SetHeadRepo(c.ID, fork); err != nil {
+					return res, err
+				}
+			}
+		}
 		if snap.State != review.PROpen && c.CloseTheirs(now) {
 			if err := tx.UpdateChange(c); err != nil {
 				return res, err
@@ -935,14 +947,40 @@ func syncPending(tx Tx, changeID string, read review.PRRead, now time.Time) erro
 		switch {
 		case submitted[r.PostedNodeID]:
 			err = tx.SetReplyPending(r.ID, review.NotPending, now)
-		case r.OnPending == review.StackedPending && read.Complete && read.Pending == nil:
-			err = tx.SetReplyPending(r.ID, review.GonePending, now)
+		case r.OnPending == review.StackedPending && read.Complete && (read.Pending == nil || stackedBefore(r, read) && !read.Pending.Holds(r.PostedNodeID)):
+			// None, or one made again (deleted in the browser and begun anew, #43): what was
+			// stacked is not on it. A reply stacked after the reading began is not on what was
+			// read: it is left to the next sync.
+			if err = tx.SetReplyPending(r.ID, review.GonePending, now); err == nil {
+				err = reopenGoneLine(tx, r, now)
+			}
 		}
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// stackedBefore reports whether reply r was stacked (recorded posted, by this computer's
+// clock) before the reading read began; false when that is not known.
+func stackedBefore(r review.GHReply, read review.PRRead) bool {
+	return !read.LocalStart.IsZero() && r.UpdatedAt.Before(read.LocalStart)
+}
+
+// reopenGoneLine opens again the local line thread of another person's pull request whose
+// comment r, stacked on the pending review, never reached (#43): sending it resolved the
+// thread, and a resolved one takes no new draft, so the comment could not be written again.
+func reopenGoneLine(tx Tx, r review.GHReply, now time.Time) error {
+	th, err := tx.Thread(r.ThreadID)
+	if err != nil {
+		return ignoreNotFound(err)
+	}
+	if th.IsGitHub() || th.Anchor == nil || th.ChangeID != r.ChangeID || th.State != review.ThreadResolved {
+		return nil
+	}
+	th.State, th.UpdatedAt = review.ThreadOpen, now
+	return tx.UpdateThread(th)
 }
 
 // removeGone handles what is no longer on GitHub, after a complete reading (design.md 2.4

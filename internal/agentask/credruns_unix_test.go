@@ -13,7 +13,7 @@ import (
 // matches at each place, left to right).
 func TestJSONSlashAsReplacer(t *testing.T) {
 	bs := "\\"
-	rep := strings.NewReplacer(bs+"/", "/", bs+"u002f", "/", bs+"u002F", "/", bs+bs, bs)
+	rep := strings.NewReplacer(bs+"/", "/", bs+"u002f", "/", bs+"u002F", "/", bs+"u0040", "@", bs+bs, bs)
 	for _, v := range []string{
 		"", "plain", bs, bs + bs, bs + bs + bs, bs + "/", bs + bs + "/", bs + bs + bs + "/",
 		"https:" + bs + "/" + bs + "/tok@h", "https:" + bs + "u002f" + bs + "u002Ftok@h",

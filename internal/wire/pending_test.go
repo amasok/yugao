@@ -375,6 +375,35 @@ func TestPendingDeletedMarksGone(t *testing.T) {
 	}
 }
 
+// #43 の 3: deleted in the browser and begun anew after the replies were stacked: what was
+// stacked is not on the new pending review, so a complete sync marks it gone all the same.
+func TestPendingMadeAgainMarksGone(t *testing.T) {
+	f, line, _ := fixed(t)
+	f.approvePending(t, false)
+	if res := f.send(t); len(res.Responded) == 0 {
+		t.Fatalf("send = %+v", res)
+	}
+	f.pulls.DeletePending(1)
+	f.pulls.SetPending(1, &fakegithub.Pending{})
+	f.sync(t)
+	if got := f.onPending(t, line.ID); got != int(review.GonePending) {
+		t.Errorf("on_pending = %d, want gone", got)
+	}
+}
+
+// What was stacked stays stacked while it is on the pending review read.
+func TestPendingStillThereStaysStacked(t *testing.T) {
+	f, line, _ := fixed(t)
+	f.approvePending(t, false)
+	if res := f.send(t); len(res.Responded) == 0 {
+		t.Fatalf("send = %+v", res)
+	}
+	f.sync(t)
+	if got := f.onPending(t, line.ID); got != int(review.StackedPending) {
+		t.Errorf("on_pending = %d, want stacked", got)
+	}
+}
+
 // The settings' send mode is the screen's at first and what get_review shows; it is in
 // the approval's fingerprint (the screen at once does not stack).
 func TestPendingSettings(t *testing.T) {

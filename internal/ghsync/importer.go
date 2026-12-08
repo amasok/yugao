@@ -222,7 +222,7 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 	}
 	if p := got.Pending; p != nil && github.ValidNodeID(p.ID) {
 		out.Pending = &review.PendingReview{NodeID: p.ID, CommitOID: p.CommitOID, Comments: min(p.Comments, 1_000_000),
-			HasBody: strings.TrimSpace(p.Body) != ""}
+			HasBody: strings.TrimSpace(p.Body) != "", CommentIDs: p.CommentIDs}
 	}
 
 	// An id GitHub gives twice is kept once (the store keeps one row per id).

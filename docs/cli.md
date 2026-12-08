@@ -160,7 +160,7 @@ sequenceDiagram
 | キー | 値 |
 |---|---|
 | 外側 | `schema_version`・`read_at`・`status` (`ok`・`nodata`・`older`・`newer`・`unreadable`)・`reason`・`change`・`screens`・`recorded` |
-| `change` | `change_id`・`role` (`mine`・`theirs`)・`head`・`base`・`turn` (`user`・`agent`)・`state` (`open`・`published`・`closed`)・`pr_number` |
+| `change` | `change_id`・`role` (`mine`・`theirs`)・`head` (フォークからのほかの人の PR は `持ち主:ブランチ`。`review list`・`review show` の `--json` の `head` も同じ)・`base`・`turn` (`user`・`agent`)・`state` (`open`・`published`・`closed`)・`pr_number` |
 | `screens[]` | `kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`)・`tui_key` (`P`・`S`・`M`)・`opens`・`why_not` (開けないときはこれだけ)・`reapprove`・`changed`・`as_of`・`checked_on_github` (常に `false`)・`left_to_tui` (`viewer`・`remote_branch`・`reviewer_ids`・`pr_link_signature`・`threads_on_github`・`merge_conditions`・`pending_review`)・`repo`・`pr_number`・`push`・`sends`・`more_items`・`hidden_items`・`warnings` |
 | `push` | `remote`・`push_url` (userinfo を伏せる)・`head`・`head_oid`・`base`・`base_ref`・`base_oid`・`estimated`・`commits[]` (`oid`・`subject`・`unreviewed`)・`more_commits`・`unreviewed`・`push_runs[]`・`more_push_runs` |
 | `push_runs[]` | `kind` (`config`・`hook`)。設定: `name`・`has_value`・`scope`・`origin`・`in_repo`・`command`・`usual` (値も値の hash も出さない)。フック: `kind`・`path`・`size`・`sha256`・`in_repo` |
