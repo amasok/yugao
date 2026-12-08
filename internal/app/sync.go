@@ -828,11 +828,11 @@ func nodeSet(cs []review.GHCommentRead) map[string]bool {
 
 // syncComments copies the comments read of one thread (design.md 2.4 の 5): a new one
 // comes in unseen and hidden from the agent; an edited one (its version changed) gets the
-// new body, unseen and hidden again. The viewer's own comments (what yugao sent as the
-// viewer, or the viewer wrote on GitHub) come in seen, and stay as seen as they were when
-// edited (#88): the user wrote them, so they are no news. They are hidden from the agent
-// all the same until a hand-off. It reports whether a new comment of someone other than
-// the viewer came in.
+// new body, unseen and hidden again. A new comment of the viewer's own (what yugao sent as
+// the viewer, or the viewer wrote on GitHub) comes in seen (#88): the user wrote it, so it
+// is no news; it is hidden from the agent all the same until a hand-off. An edit of it
+// makes it unseen like any other, as the editor may be someone else. It reports whether a
+// new comment of someone other than the viewer came in.
 func (s *Sync) syncComments(tx Tx, threadID string, have []review.Comment, read []review.GHCommentRead, viewer string,
 	now time.Time, res *readmodel.SyncResult) (bool, error) {
 	byNode := map[string]review.Comment{}
@@ -875,7 +875,8 @@ func (s *Sync) syncComments(tx Tx, threadID string, have []review.Comment, read 
 		if !r.Version().Equal(cur.UpdatedAt) {
 			// Edited on GitHub: what the user has not read is not shown to the agent
 			// until it is handed off again.
-			next.GH.Edited, next.Seen, next.AgentVisible = true, cur.Seen && mine, false
+			// The viewer's own one too: someone with write access may have edited it.
+			next.GH.Edited, next.Seen, next.AgentVisible = true, false, false
 		} else if sameGH(cur, next) {
 			continue
 		}

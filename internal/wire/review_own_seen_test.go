@@ -66,7 +66,8 @@ func TestOwnReviewNotNewAfterSync(t *testing.T) {
 		}
 	}
 
-	// The viewer's own line comment edited on GitHub stays seen.
+	// The viewer's own line comment edited on GitHub is new again: the editor may be
+	// another with write access.
 	edit := func(i int, body string) {
 		w.pulls.EditReview(2, func(r *fakegithub.ReviewData) {
 			c := &r.Threads[len(r.Threads)-1].Comments[i]
@@ -77,8 +78,13 @@ func TestOwnReviewNotNewAfterSync(t *testing.T) {
 		}
 	}
 	edit(0, "名前が分かりにくい (直した)")
-	if b := w.board(t, id); b.New != 0 || b.NewComments != 0 {
-		t.Fatalf("own edited comment counted as new: %+v", b)
+	if b := w.board(t, id); b.New != 1 || b.NewComments != 1 {
+		t.Fatalf("own edited comment not new: %+v", b)
+	}
+	for _, th := range w.ghThreadsOf(t, id) {
+		if err := w.s.Sync.MarkSeen(ctx, user, th); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	// Another person's reply on the line thread is new, as before.
