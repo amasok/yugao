@@ -427,7 +427,7 @@ func crossWeb(t *testing.T, keys *memKeys, reg *fakeReg) *crossRun {
 	cf := newCrossFolder(t)
 	opt := cf.options()
 	opt.WebKeys = WebKeys{Enabled: true, Credentials: keys, Registrar: &fakeRegistrar{reg: reg},
-		OpenURL: func(string) error { return nil }}
+		OpenURL: func(string) error { return nil }, Settle: time.Nanosecond}
 	r := startCross(t, opt)
 	r.waitFor("まだ登録したリポジトリがありません")
 	return r

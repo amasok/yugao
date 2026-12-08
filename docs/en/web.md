@@ -46,6 +46,7 @@ Press `W` on a TUI list (a repository's screen or the cross-repository screen) t
    > (Did the OS's Touch ID (fingerprint) dialog appear, and did you put your finger on it? If it did not appear, or you did not, press n.)
 
    **Press `y` only when the OS's Touch ID dialog appeared and you put your own finger on it.** If it did not appear, the browser may be driven automatically with a virtual authenticator added: press `n`.
+   For 10 seconds after the browser was opened, `y` is not taken ("ブラウザが開くのを待っています", waiting for the browser to open). This is so that if another program uses the token to break in before a browser that is slow to start arrives, you see it.
 5. Only on `y` is the key saved in `$XDG_CONFIG_HOME/yugao/web-credentials.json` (0600, signed with the approval key).
 
 The registration is called off, and nothing is saved, on any of these:
@@ -96,6 +97,11 @@ yugao web: ブラウザで開きました (15 分なにもしなければ止ま�
 - **Do not touch a Touch ID dialog you did not start.** If one appears while you did not start an approval or a registration, cancel it.
 - **Turn off browser automation extensions and remote debugging while registering.** An agent that can drive the browser (CDP, an extension's `chrome.debugger`) can add a virtual authenticator to the registration page. The OS's Touch ID dialog then does not appear, so press `n` at the TUI's question.
 - Processes outside the sandbox running as the same OS user cannot be stopped (such a process can do what the TUI does). What is protected against are agents inside a sandbox, other machines and other sites.
+
+### Known weaknesses
+
+- **Cookies are not kept apart by port.** Browsers do not separate cookies by port, so yugao's cookie is also sent to servers running on other ports of `localhost`. If you run another Web server locally, that server can read the cookie. The cookie gives access to the screens only (an approval needs a passkey signature), and it stops working once yugao stops.
+- **The one-time token is visible in `ps`.** To open the browser, the URL with the token is passed as an argument to `open` (macOS) or `xdg-open` (Linux), so while that runs, other processes on the same machine can read it with `ps`. If it is used first, the request of the browser that comes later is refused as a break-in and the registration is called off (that is why key registration waits 10 seconds before taking `y`). If this worries you, use `yugao web --print-url` to print the URL in the terminal and paste it into the browser yourself.
 
 ## Browsers
 
