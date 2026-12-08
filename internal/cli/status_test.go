@@ -98,6 +98,16 @@ func TestWriteReviewsDisplayWidth(t *testing.T) {
 			t.Errorf("%q not in:\n%s", want, b.String())
 		}
 	}
+	// A note's repository widens the repository column too.
+	b.Reset()
+	withNote := r
+	withNote.Notes = []readmodel.RepoNote{{Repo: "ドキュメント", Text: "PR を読めません"}}
+	writeReviews(&b, withNote, true)
+	for _, want := range []string{"\n  日本          #1  見て  @a\n", "\n  ドキュメント  PR を読めません\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%q not in:\n%s", want, b.String())
+		}
+	}
 	long := strings.Repeat("長", 40)
 	r.PRs = append(r.PRs, readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "x", Number: 3, Title: long, Author: "c", Ask: "none"}})
 	b.Reset()
