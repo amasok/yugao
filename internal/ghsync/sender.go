@@ -131,8 +131,14 @@ func (s *Sender) Now() time.Time {
 }
 
 // Viewer is the account of the token. The errors are outbox.ErrNoGH, ErrNotLoggedIn and
-// ErrOffline (wrapped), or GitHub's.
+// ErrOffline (wrapped), or GitHub's. The token is asked of gh again first (#43): the
+// account is checked when a screen opens and before each send, and one switched with
+// `gh auth switch` meanwhile must be the one compared with the approval's, and the one
+// what follows is written as.
 func (s *Sender) Viewer(ctx context.Context) (outbox.Viewer, error) {
+	s.mu.Lock()
+	s.cached = nil
+	s.mu.Unlock()
 	c, err := s.gh(ctx)
 	if err != nil {
 		return outbox.Viewer{}, err
