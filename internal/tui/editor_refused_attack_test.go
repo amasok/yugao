@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -49,6 +50,24 @@ func TestEditorNotRefusedNoReason(t *testing.T) {
 	m2.Update(keyMsg("ctrl+e"))
 	if strings.Contains(m2.status, "[ui] editor") || !strings.Contains(m2.status, "エディターが設定されていません") {
 		t.Errorf("status without a runner %q", m2.status)
+	}
+}
+
+// The editor failing does not hide the reason: both are on the status line (issue #83).
+func TestEditorRefusedKeptWhenTheEditorFails(t *testing.T) {
+	m := diffModel([]readmodel.DiffFile{sampleFile()})
+	m.opt.TempDir = t.TempDir()
+	m.opt.EditorRefused = refusedText
+	var done func(error) tea.Msg
+	m.opt.RunEditor = func(_ string, d func(error) tea.Msg) tea.Cmd { done = d; return nil }
+	m.Update(keyMsg("C"))
+	m.Update(keyMsg("ctrl+e"))
+	if done == nil {
+		t.Fatal("the editor did not run")
+	}
+	m.Update(done(errors.New("exec: \"vi\": not found")))
+	if !strings.Contains(m.status, refusedText) || !strings.Contains(m.status, "エディターが失敗しました") || !m.isErr {
+		t.Errorf("status %q (err %v)", m.status, m.isErr)
 	}
 }
 

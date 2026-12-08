@@ -433,7 +433,12 @@ func (m *Model) editorDone(msg editorDoneMsg) tea.Cmd {
 	}
 	in.editing = false
 	if msg.err != nil {
-		m.setErr(errors.New("エディターが失敗しました: " + msg.err.Error()))
+		why := "エディターが失敗しました: " + msg.err.Error()
+		if m.opt.EditorRefused != "" {
+			// Both: the editor run was not [ui] editor, and why (issue #83).
+			why = m.opt.EditorRefused + "。" + why
+		}
+		m.setErr(errors.New(why))
 		return nil
 	}
 	f, err := os.Open(msg.path)
