@@ -117,6 +117,17 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		seenID[id], seenChange[b.in.Change] = true, true
 		chosen = append(chosen, b)
 	}
+	// Each begin makes its screens again and a challenge: once in RefreshGap, as the
+	// refresh (a choice refused above is not counted, so that it can be fixed at once).
+	s.mu.Lock()
+	now := s.opt.Now()
+	if tooSoon(s.lastBegin, now) {
+		s.mu.Unlock()
+		fail(w, http.StatusTooManyRequests, "承認を始めるのは 5 秒に 1 回までです")
+		return
+	}
+	s.lastBegin = now
+	s.mu.Unlock()
 	// 1: each screen made again and compared with what its id is bound to.
 	resp := beginResponse{Items: []beginItem{}, Excluded: []excluded{}}
 	var items []app.ChallengeItem

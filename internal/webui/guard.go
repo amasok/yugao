@@ -203,12 +203,14 @@ func (s *Server) handler() http.Handler {
 				methodNotAllowed(w, http.MethodGet)
 				return
 			}
+			s.touch() // reading the page is using it
 			s.getScreens(w, r)
 		case strings.HasPrefix(path, "/api/results/"):
 			if r.Method != http.MethodGet {
 				methodNotAllowed(w, http.MethodGet)
 				return
 			}
+			s.touch()
 			s.getResults(w, strings.TrimPrefix(path, "/api/results/"))
 		case path == "/api/screens/refresh" || path == "/api/approve/begin" || path == "/api/approve/finish":
 			if r.Method != http.MethodPost {
