@@ -52,6 +52,24 @@ func TestAttackIdleNotPutOffByRefusedGets(t *testing.T) {
 	}
 }
 
+// Each of the two GETs puts the idle stop off by itself (not only the two together).
+func TestAttackIdlePutOffByEachGet(t *testing.T) {
+	for _, path := range []string{"/api/screens", "/api/results/none"} {
+		t.Run(path, func(t *testing.T) {
+			f := newFixture(t, func(o *Options) { o.Idle = time.Second })
+			until := time.Now().Add(2500 * time.Millisecond)
+			for time.Now().Before(until) {
+				f.req(f.hc, f.srv, http.MethodGet, path, nil)
+				select {
+				case <-f.srv.Done():
+					t.Fatalf("stopped while %s was being read", path)
+				case <-time.After(100 * time.Millisecond):
+				}
+			}
+		})
+	}
+}
+
 // A GET with another method, or a POST that the gate refuses, does not put it off either.
 func TestAttackIdleNotPutOffByRefusedPosts(t *testing.T) {
 	f := newFixture(t, func(o *Options) { o.Idle = time.Second })
