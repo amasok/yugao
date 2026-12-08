@@ -218,7 +218,7 @@ func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
 	}
 	for _, note := range []string{r.DirectNote, r.TeamNote} {
 		if note != "" {
-			fmt.Fprintln(w, note)
+			fmt.Fprintln(w, oneLine(note))
 		}
 	}
 }
