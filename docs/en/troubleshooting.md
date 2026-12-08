@@ -35,7 +35,7 @@ To go back to an older version, see [Going back to an earlier version](#going-ba
 
 ### `$EDITOR` does not open
 
-`ctrl+e` in an input box runs `[ui] editor` from the settings, or `$VISUAL` if that is not set, or `$EDITOR` if neither is, or `vi` if none is. If it says 「エディター (…) が見つかりません」 ("editor (…) not found"), no command with that name is on your `PATH`.
+`ctrl+e` in an input box runs `[ui] editor` from the settings, or `$VISUAL` if that is not set, or `$EDITOR` if neither is, or `vi` if none is. If it says 「エディター (…) が見つかりません」 ("editor (…) not found"), no command with that name is on your `PATH`. If it says 「設定ファイルをほかの人が書けるので [ui] editor を使いません」 ("[ui] editor is not used because others can write the settings file"), make `config.toml` yours and remove `g+w` and `o+w` (for example `chmod 600`).
 
 ## Connecting to GitHub
 

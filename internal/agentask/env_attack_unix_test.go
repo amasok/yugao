@@ -38,14 +38,23 @@ func TestAttackHasPasswordURLCases(t *testing.T) {
 		{"percent encoded pass", "http://u:p%40ss@host/", true},
 		{"scheme with plus", "git+ssh://u:p@h/r", true},
 		{"nbsp-free long", strings.Repeat("a", 1<<16) + "://u:p@h", true},
+		// a user name alone: often a token
+		{"user only", "https://user@host", true},
+		{"token as user", "https://ghp_x@github.com/o/r.git", true},
+		{"user only with port", "https://user@host:8080/p", true},
+		{"ipv6 user", "http://user@[::1]:8080", true},
+		{"ssh url git user", "ssh://git@github.com:22/org/repo.git", true},
+		{"user then query", "https://tok@host?x=1", true},
+		{"user then fragment", "https://tok@host#x", true},
+		{"user at end", "https://tok@", true},
+		{"nested user", "https://example.com/?next=https://tok@h", true},
+		{"second url user", "https://a.example/x https://tok@h", true},
 
 		// must be kept
 		{"empty", "", false},
 		{"only ://", "://", false},
 		{"ends with ://", "http://", false},
 		{"ends with :// twice", "a:// b://", false},
-		{"user only", "https://user@host", false},
-		{"user only with port", "https://user@host:8080/p", false},
 		{"at in path", "https://example.com/a@b", false},
 		{"at in path after colon", "https://example.com/a:b@c", false},
 		{"at in query", "https://example.com/?u=a:b@c", false},
@@ -56,9 +65,10 @@ func TestAttackHasPasswordURLCases(t *testing.T) {
 		{"host:port in value", "localhost:5432", false},
 		{"host port url", "http://proxy:8080", false},
 		{"ipv6 url", "http://[::1]:8080/x", false},
-		{"ipv6 user", "http://user@[::1]:8080", false},
 		{"scp style", "git@github.com:org/repo.git", false},
-		{"ssh url git user", "ssh://git@github.com:22/org/repo.git", false},
+		{"at in path no user", "https://host/p@q", false},
+		{"at after query", "https://host?a@b", false},
+		{"at after fragment", "https://host#a@b", false},
 		{"file url", "file:///a:b@c", false},
 		{"email in prose", "see https://x.com: mail a:b@c", false},
 		{"newline separates", "http://host\nuser:pw@elsewhere", false},
@@ -67,8 +77,8 @@ func TestAttackHasPasswordURLCases(t *testing.T) {
 		{"user:pass without scheme", "u:p@h", false},
 	}
 	for _, c := range cases {
-		if got := hasPasswordURL(c.v); got != c.want {
-			t.Errorf("%s: hasPasswordURL(%q) = %v, want %v", c.name, abbrev(c.v), got, c.want)
+		if got := hasCredentialURL(c.v); got != c.want {
+			t.Errorf("%s: hasCredentialURL(%q) = %v, want %v", c.name, abbrev(c.v), got, c.want)
 		}
 	}
 }
@@ -86,6 +96,9 @@ func TestAttackDropEnvNames(t *testing.T) {
 		"SSH_AUTH_SOCK", "Ssh_Auth_Sock", "ssh_auth_sock", "__KEY", "_KEY", "_AUTH", "A_B_C_KEY",
 		"AWS_SECRET_ACCESS_KEY", "STRIPE_API_KEY", "SENDGRID_API_KEY", "GOOGLE_API_KEY", "GITHUB_TOKEN",
 		"ANTHROPIC_API_KEY_2_KEY", "OPENAI_API_KEY_KEY", "HTTP_AUTH", "PROXY_AUTH",
+		// lower and mixed case, and _PASS
+		"github_token", "Github_Token", "gh_token", "npm_token", "aws_secret_access_key",
+		"DB_PASS", "db_pass", "SMTP_PASS", "PASS", "pass",
 	}
 	for _, n := range dropped {
 		if !dropEnv(n) {
@@ -95,6 +108,7 @@ func TestAttackDropEnvNames(t *testing.T) {
 	kept := []string{
 		"KEYS", "KEYRING", "MY_KEYS", "AUTHOR", "AUTH_URL", "AUTHORITY", "OAUTH", "NOAUTH",
 		"SSH_AUTH_SOCKET", "SSH_AUTH", "SSH_SOCK", "X_AUTH_SOCK", "PATH", "HOME",
+		"COMPASS", "PASSAGE", "BYPASS", "PASS_THROUGH",
 		"ANTHROPIC_API_KEY", "anthropic_api_key", "Anthropic_Api_Key", "ANTHROPIC_AUTH_TOKEN",
 		"CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY", "GEMINI_API_KEY",
 	}
@@ -174,9 +188,9 @@ func TestAttackHasPasswordURLPerformance(t *testing.T) {
 		"repeated ://a:b@c/ ": strings.Repeat("://a:b@c/ ", 1),
 	} {
 		start := time.Now()
-		hasPasswordURL(v)
+		hasCredentialURL(v)
 		if d := time.Since(start); d > 500*time.Millisecond {
-			t.Errorf("%s: hasPasswordURL on %d bytes took %v", name, len(v), d)
+			t.Errorf("%s: hasCredentialURL on %d bytes took %v", name, len(v), d)
 		}
 	}
 }
@@ -185,8 +199,8 @@ func TestAttackHasPasswordURLPerformance(t *testing.T) {
 // with a password.
 func TestAttackJSONWithURLAndEmailIsKept(t *testing.T) {
 	v := `{"url":"https://example.com","owner":"a@b.example"}`
-	if hasPasswordURL(v) {
-		t.Errorf("hasPasswordURL(%q) = true: a URL without a password was dropped", v)
+	if hasCredentialURL(v) {
+		t.Errorf("hasCredentialURL(%q) = true: a URL without a password was dropped", v)
 	}
 }
 
@@ -198,8 +212,8 @@ func TestAttackUnescapedSpecialCharsInPassword(t *testing.T) {
 		"redis://:pa?ss@h:6379",
 		"postgres://u:pa/ss@h/db",
 	} {
-		if !hasPasswordURL(v) {
-			t.Errorf("hasPasswordURL(%q) = false: the password reaches the agent", v)
+		if !hasCredentialURL(v) {
+			t.Errorf("hasCredentialURL(%q) = false: the password reaches the agent", v)
 		}
 	}
 }

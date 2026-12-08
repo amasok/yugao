@@ -47,6 +47,59 @@ func TestPathMarked(t *testing.T) {
 	}
 }
 
+// Invisible characters that are not Cf (or not assigned yet) are dropped by String and
+// shown by Visible and Path, edges included; their neighbours stay.
+func TestStringAttackInvisibleNotCf(t *testing.T) {
+	for _, rg := range []struct {
+		name     string
+		lo, hi   rune
+		bef, aft rune // the neighbours, kept (-1: none to check)
+	}{
+		{"combining grapheme joiner", 0x034f, 0x034f, 0x034e, 0x0350},
+		{"Khmer inherent vowels", 0x17b4, 0x17b5, 0x17b3, 0x17b6},
+		{"unassigned before the isolates", 0x2065, 0x2065, -1, -1},
+		{"unassigned specials", 0xfff0, 0xfff8, 0xffef, -1},
+		{"unassigned after the tags", 0xe0080, 0xe00ff, -1, -1},
+		{"unassigned after the selectors", 0xe01f0, 0xe0fff, -1, 0xe1000},
+		{"line separator", 0x2028, 0x2028, 0x2027, -1},
+		{"paragraph separator", 0x2029, 0x2029, -1, -1},
+	} {
+		for r := rg.lo; r <= rg.hi; r++ {
+			in := "a" + string(r) + "b"
+			if got := String(in); got != "ab" {
+				t.Errorf("%s: String(%+q) = %+q", rg.name, in, got)
+			}
+			if Safe(in) {
+				t.Errorf("%s: Safe(%+q)", rg.name, in)
+			}
+			want := fmt.Sprintf("a⟨U+%04X⟩b", r)
+			if got := Visible(in); got != want {
+				t.Errorf("%s: Visible(%+q) = %+q, want %+q", rg.name, in, got, want)
+			}
+			if got := Path(in); got != want {
+				t.Errorf("%s: Path(%+q) = %+q, want %+q", rg.name, in, got, want)
+			}
+		}
+		for _, r := range []rune{rg.bef, rg.aft} {
+			if r < 0 {
+				continue
+			}
+			if in := "a" + string(r) + "b"; String(in) != in {
+				t.Errorf("%s: the neighbour U+%04X was dropped", rg.name, r)
+			}
+		}
+	}
+	// Split across writes, a separator is dropped all the same.
+	var b strings.Builder
+	w := Writer(&b)
+	for _, c := range []byte("x y͏z") {
+		_, _ = w.Write([]byte{c})
+	}
+	if b.String() != "xyz" {
+		t.Errorf("Writer = %+q", b.String())
+	}
+}
+
 // The invisible characters #52 found (the soft hyphen, the Hangul fillers, the Mongolian
 // selectors) and the other format characters (Cf) are dropped; the joiners stay.
 func TestStringAttackFormatChars(t *testing.T) {

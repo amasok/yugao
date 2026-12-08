@@ -83,7 +83,7 @@ func (s *Server) postRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	now := s.opt.Now()
-	if !s.lastRefresh.IsZero() && now.Sub(s.lastRefresh) < RefreshGap {
+	if tooSoon(s.lastRefresh, now) {
 		s.mu.Unlock()
 		fail(w, http.StatusTooManyRequests, "作り直すのは 5 秒に 1 回までです")
 		return

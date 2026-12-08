@@ -31,11 +31,13 @@ import (
 )
 
 const (
-	// IdleTimeout is how long the server waits for a POST before it stops.
+	// IdleTimeout is how long the server waits for a POST, or a GET of the screens or a
+	// result, before it stops.
 	IdleTimeout = 15 * time.Minute
 	// ChallengeTTL is how long a passkey's challenge may be answered.
 	ChallengeTTL = 2 * time.Minute
-	// RefreshGap is the least time between two refreshes of the screens.
+	// RefreshGap is the least time between two refreshes of the screens, and between two
+	// begins of an approval.
 	RefreshGap = 5 * time.Second
 	// MaxBody is the most bytes of a request's body.
 	MaxBody = 64 << 10
@@ -80,6 +82,7 @@ type Server struct {
 	mu          sync.Mutex
 	set         *screenSet
 	lastRefresh time.Time
+	lastBegin   time.Time // the last begin that got past the choices' checks
 	session     *session
 	busy        bool
 	results     map[string]*outcome
@@ -196,7 +199,14 @@ func (s *Server) Close() {
 
 func (s *Server) stop() { s.cancel() }
 
-// touch puts off the idle stop: a POST came.
+// tooSoon reports whether now is within RefreshGap after last (zero: never). A clock that
+// went back does not count as soon: it would refuse until the clock caught up again.
+func tooSoon(last, now time.Time) bool {
+	d := now.Sub(last)
+	return !last.IsZero() && d >= 0 && d < RefreshGap
+}
+
+// touch puts off the idle stop: a POST came, or the page read the screens or a result.
 func (s *Server) touch() { s.idle.Reset(s.opt.Idle) }
 
 // watchVersion stops the server once the store's version changed: its screens and

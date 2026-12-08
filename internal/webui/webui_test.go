@@ -243,6 +243,59 @@ func TestIdleStops(t *testing.T) {
 	}
 }
 
+// Reading the page (GET of the screens and of a result) puts the idle stop off too: a
+// user who only reads is not cut off.
+func TestIdlePutOffByGets(t *testing.T) {
+	f := newFixture(t, func(o *Options) { o.Idle = time.Second })
+	until := time.Now().Add(2500 * time.Millisecond)
+	for i := 0; time.Now().Before(until); i++ {
+		path := "/api/screens"
+		if i%2 == 1 {
+			path = "/api/results/none"
+		}
+		f.req(f.hc, f.srv, http.MethodGet, path, nil)
+		select {
+		case <-f.srv.Done():
+			t.Fatalf("stopped while %s was being read", path)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	select {
+	case <-f.srv.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the idle server did not stop")
+	}
+}
+
+// A begin that gets past the choices' checks is once in RefreshGap; a refused choice is
+// not counted, and a clock that went back does not refuse.
+func TestBeginGap(t *testing.T) {
+	f := newFixture(t)
+	id := f.approvable(readmodel.ScreenPublish)
+	if code, b := f.begin(id); code != http.StatusOK {
+		t.Fatalf("begin = %d %+v", code, b)
+	}
+	code, b := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}})
+	if code != http.StatusTooManyRequests || !bytes.Contains(b, []byte("5 秒に 1 回")) {
+		t.Errorf("second begin = %d %s", code, b)
+	}
+	f.now.add(RefreshGap - time.Nanosecond)
+	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusTooManyRequests {
+		t.Errorf("just before the gap = %d", code)
+	}
+	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{}}); code != http.StatusBadRequest {
+		t.Errorf("a refused choice = %d", code)
+	}
+	f.now.add(time.Nanosecond)
+	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusOK {
+		t.Errorf("at the gap = %d", code)
+	}
+	f.now.add(-time.Hour)
+	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusOK {
+		t.Errorf("after the clock went back = %d", code)
+	}
+}
+
 // One screen of a change, at most MaxWebScreens, and only the browser-approvable ones.
 func TestBeginRefusesChoices(t *testing.T) {
 	f := newFixture(t)

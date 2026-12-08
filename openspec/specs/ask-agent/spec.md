@@ -33,16 +33,17 @@ yugao は、質問と、選んだ材料 (変更全体・差分の範囲・スレ
 #### Scenario: 別の名前のトークンも渡さない
 - **WHEN** yugao の環境に `GITHUB_PERSONAL_ACCESS_TOKEN` と `NPM_TOKEN` と `ANTHROPIC_API_KEY` があり、コマンドが自分の環境を出力する
 - **THEN** 答えに `GITHUB_PERSONAL_ACCESS_TOKEN` と `NPM_TOKEN` は出ず、`ANTHROPIC_API_KEY` は出る
-- **AND** 外すのは、名前 (大文字と小文字を区別しない) が `YUGAO_`・`ASAGAO_`・`ASANA_`・`OP_` で始まるものと、`_TOKEN`・`_PAT`・`_KEY`・`_APIKEY`・`_SECRET`・`_PASSWORD`・`_PASSWD`・`_CREDENTIALS`・`_AUTH` で終わるものと、`SSH_AUTH_SOCK`。`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` と `CLAUDE_CODE_SKIP_BEDROCK_AUTH`・`CLAUDE_CODE_SKIP_VERTEX_AUTH`・`CLAUDE_CODE_SKIP_FOUNDRY_AUTH` は残す
+- **AND** 外すのは、名前 (大文字と小文字を区別しない) が `YUGAO_`・`ASAGAO_`・`ASANA_`・`OP_` で始まるものと、`_TOKEN`・`_PAT`・`_KEY`・`_APIKEY`・`_SECRET`・`_PASSWORD`・`_PASSWD`・`_PASS`・`_CREDENTIALS`・`_AUTH` で終わるものと、`SSH_AUTH_SOCK`。`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CODE_OAUTH_TOKEN`・`OPENAI_API_KEY`・`GEMINI_API_KEY` と `CLAUDE_CODE_SKIP_BEDROCK_AUTH`・`CLAUDE_CODE_SKIP_VERTEX_AUTH`・`CLAUDE_CODE_SKIP_FOUNDRY_AUTH` は残す
 
 #### Scenario: 鍵と ssh-agent も渡さない
 - **WHEN** yugao の環境に `GPG_KEY` と `NPM_AUTH` と `SSH_AUTH_SOCK` と `KEYBOARD` があり、コマンドが自分の環境を出力する
 - **THEN** 答えに `GPG_KEY` と `NPM_AUTH` と `SSH_AUTH_SOCK` は出ず、`KEYBOARD` は出る
 
-#### Scenario: パスワード付きの URL を値に持つ変数を渡さない
+#### Scenario: 利用者の情報付きの URL を値に持つ変数を渡さない
 - **WHEN** yugao の環境に `DATABASE_URL=postgres://app:pw@db/app` と `HTTPS_PROXY=http://u:p@proxy:8080` と `MIRRORS=https://example.com/a https://u:p@m.example.com/x` があり、コマンドが自分の環境を出力する
 - **THEN** 答えにその 3 つの名前は出ない
-- **AND** パスワードのない `https://user@host` や、パスに `@` がある `https://example.com/a@b` を値に持つ変数は出る
+- **AND** パスワードのない `https://user@host` や、トークンを利用者の名前に入れた `https://ghp_x@github.com/o/r` を値に持つ変数も出ない
+- **AND** パスに `@` がある `https://example.com/a@b` を値に持つ変数は出る
 - **AND** パスワードに `/`・`?`・`#` がそのまま入った `postgres://u:pa/ss@db/app` を値に持つ変数も出ない
 
 #### Scenario: 時間切れで孫も止まる

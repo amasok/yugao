@@ -78,7 +78,7 @@ yugao web: ブラウザで開きました (15 分なにもしなければ止ま�
 - Open a screen's contents from the list, choose the screens to approve, and press "選んだ画面を Touch ID で承認" (approve the chosen screens with Touch ID). Before approving, the contents are made again and compared with what you saw; a screen that changed is left out.
 - Screens that cannot be approved in the browser (re-approving an operation held because its signature did not check, or one with contents the page does not show) are listed under "TUI で承認してください" (approve in the TUI). The merge method, the review verdict, the replies to send, draft and reviewers stay as the TUI first chooses them; to change them, approve in the TUI.
 - With `--print-url` it prints the URL (with its one-time token) instead of opening the browser. This is the only time the token goes to the terminal.
-- It stops on `ctrl+c`, after 15 minutes with nothing done (no request that changes state), and when another yugao migrated the repository's store to another version. When it stops, everything in memory (screens, challenges, tokens) is dropped.
+- It stops on `ctrl+c`, after 15 minutes with nothing done (no request that changes state, and no reading of the list or the results), and when another yugao migrated the repository's store to another version. When it stops, everything in memory (screens, challenges, tokens) is dropped.
 - An approval made here shows as `recorded.approved_by` (`user:web`) in `approval show --json` and MCP's `get_approval`, and as "Web で承認" (approved on the Web) on the sending line of the TUI's overview.
 
 ## Protections
