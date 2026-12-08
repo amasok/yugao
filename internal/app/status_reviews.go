@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The status's reviews (openspec/changes/status-reviews design.md 2・3 章): the other
+// The status's reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 2・3 章): the other
 // people's open pull requests of the registered repositories (folders.toml's owner/name
 // only), read from GitHub only when asked for, at most once a minute for the same scope
 // across processes (the gap's file, OthersGate), and kept nowhere.

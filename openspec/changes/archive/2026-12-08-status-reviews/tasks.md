@@ -16,11 +16,17 @@
 - `StatusReviews` のキーの表 (10 章の 11) と wire を通した 10 章のテストは段 3。
 
 ## 2. 入り口
-- [ ] 2.1 `internal/cli`: `status --reviews` と design.md 5 章の文。`cmd/yugao` のつなぎ
-- [ ] 2.2 `internal/mcpserver`: `StatusInput{Reviews}`、注釈、説明 (design.md 3.3・7 章)
-- [ ] 2.3 `internal/archtest`: `wire/status.go` の今の決まりを保ち、`status_reviews.go` が `store`・署名の鍵を使わないこと
+- [x] 2.1 `internal/cli`: `status --reviews` と design.md 5 章の文。`cmd/yugao` のつなぎ
+- [x] 2.2 `internal/mcpserver`: `StatusInput{Reviews}`、注釈、説明 (design.md 3.3・7 章)
+- [x] 2.3 `internal/archtest`: `wire/status.go` の今の決まりを保ち、`status_reviews.go` が `store`・署名の鍵を使わないこと
+
+### 段 2 からの申し送り
+- CLI: `cli.StatusOpener` は `func(ctx, reviews bool)`。`--reviews` のときだけ `cmd/yugao` の `openStatus` が `wire.WithStatusReviews()` を付け、`ReadWithReviews` を呼ぶ。文は `internal/cli/status.go` の `writeReviews` (読めないときは 1 行、`wait` は「(n 秒後に読めます)」付き)。変更がなくても「変更はありません」のあとに出す。
+- MCP: `StatusInput{Reviews}`。`get_status` の注釈は `OpenWorldHint: true` (`server_test.go` の注釈の表も直した)。説明に 60 秒・30 回・`external` を足した。
+- archtest: `status_reviews.go` の `store`・`gitrepo` の import と、`approvalkey` の間隔のファイル (`NewOthersGate` など) のほか・`Open`/`peekStore`/`approvalKey` を断る (`TestStatusReviewsUseNoStoreNorKey`)。
+- 入り口のテストは登録のない場合 (`unavailable`・問い合わせなし・間隔のファイルを作らない) と文の形だけ。偽の GitHub を通した 10 章のテストは段 3。
 
 ## 3. テストと文書
-- [ ] 3.1 テスト: design.md 10 章
-- [ ] 3.2 文書: `docs/cli.md` (`--reviews`、`reviews` のキーの一覧と約束、60 秒の間隔とポーリングの目安、外の画面でのエスケープの注意)・`docs/mcp.md` (`get_status` の `reviews`)、英語版 (`docs/en/`)。CLAUDE.md の `internal/cli`・`internal/mcpserver`・`internal/approvalkey` の行
-- [ ] 3.3 archive のとき: `openspec/specs/status-report/spec.md` の Purpose の「GitHub にも問い合わせない」を「`--reviews` なしでは」に直す
+- [x] 3.1 テスト: design.md 10 章
+- [x] 3.2 文書: `docs/cli.md` (`--reviews`、`reviews` のキーの一覧と約束、60 秒の間隔とポーリングの目安、外の画面でのエスケープの注意)・`docs/mcp.md` (`get_status` の `reviews`)、英語版 (`docs/en/`)。CLAUDE.md の `internal/cli`・`internal/mcpserver`・`internal/approvalkey` の行
+- [x] 3.3 archive のとき: `openspec/specs/status-report/spec.md` の Purpose の「GitHub にも問い合わせない」を「`--reviews` なしでは」に直す

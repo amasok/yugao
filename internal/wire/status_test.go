@@ -97,8 +97,11 @@ func TestStatusReadsTheRegisteredRepositories(t *testing.T) {
 	folder := filepath.Dir(f.repo.Dir)
 	mkRepo(t, filepath.Join(folder, "web"))
 	cs := f.crossRegistered(t, "web", "repo", "gone")
-	conf := cs.ConfigFile()
-	confBefore, err := os.ReadFile(conf)
+	_ = cs
+	// Only this folder's registration is compared: the folders.toml is shared with the
+	// other tests, which add and take out their own folders meanwhile.
+	fo := registration(t, folder)
+	regBefore, err := fo.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,8 +121,8 @@ func TestStatusReadsTheRegisteredRepositories(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(folder, "web", ".git", "yugao")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("web/.git/yugao was made: %v", err)
 	}
-	if after, _ := os.ReadFile(conf); string(after) != string(confBefore) {
-		t.Error("folders.toml changed")
+	if regAfter, err := fo.Load(); err != nil || fmt.Sprintf("%+v", regAfter) != fmt.Sprintf("%+v", regBefore) {
+		t.Errorf("the folder's registration changed: %+v -> %+v (%v)", regBefore, regAfter, err)
 	}
 }
 

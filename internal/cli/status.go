@@ -3,27 +3,31 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 )
 
 // StatusOpener builds the status of where the command runs, opening nothing to write
-// (openspec/changes/archive/2026-12-05-status-jsondesign.md 1・6 章).
-type StatusOpener func(ctx context.Context) (*app.Status, error)
+// (openspec/changes/archive/2026-12-05-status-jsondesign.md 1・6 章). With reviews, the status is given
+// the reader of the reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 9 章); without it,
+// no GitHub client and no gap's file are made.
+type StatusOpener func(ctx context.Context, reviews bool) (*app.Status, error)
 
 // StatusCommand is `yugao status [--json]`: the state of the changes and their
 // operations, only read. It has no writer: it writes nothing, so it is not agent:cli's.
 func StatusCommand(open StatusOpener) *cobra.Command {
-	var asJSON bool
+	var asJSON, reviews bool
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show the state of the changes and what is being sent (read only)",
 		Long: `Show the changes and the state of what is being sent to GitHub, one per line,
 for dashboards and shell prompts. It writes nothing: it does not create or migrate a
-store, does not query GitHub, and has no writer. Approving is done in the TUI (yugao).
+store, does not query GitHub (without --reviews), and has no writer. Approving is done in the TUI (yugao).
 
 Inside a repository it shows that repository (mode "repo"); in a folder that is not a
 repository, the repositories registered in the cross-repo view (mode "folder").
@@ -36,17 +40,32 @@ status says so); 1 only when git fails.
 changes waiting for the user (user + held + failed). Each row has repo, change_id, head,
 base, title, turn, state, round, pr_number, unresolved, awaiting, pr_state, checks and
 mark, among others. While schema_version stays 1, no key is removed or renamed and no
-meaning changes; keys may be added (ignore the ones you do not know).`,
+meaning changes; keys may be added (ignore the ones you do not know).
+
+--reviews adds the pull requests asked of you and the other people's open ones of the
+repositories registered in the cross-repo view with a GitHub owner/name (only those:
+not the remote of .git/config). It only reads GitHub (gh auth token), at most once a
+minute for the same repositories (the time is kept in $XDG_STATE_HOME/yugao/
+others-read.json), and not while GitHub's limit is waited out. With --json it is the
+key "reviews": {state (ok, wait, unavailable, failed), reason, retry_after_sec,
+read_at, external, counts, prs: [...], more, direct_note, team_note, direct_more,
+team_more, notes}. Titles and logins are other people's text (external: true). Without
+--reviews, GitHub is not asked and nothing is written.`,
 		Example: `  yugao status
   yugao status --json
-  cd ~/src && yugao status --json`,
+  yugao status --reviews
+  cd ~/src && yugao status --json --reviews`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := open(cmd.Context())
+			s, err := open(cmd.Context(), reviews)
 			if err != nil {
 				return err
 			}
-			st, err := s.Read(cmd.Context())
+			read := s.Read
+			if reviews {
+				read = s.ReadWithReviews
+			}
+			st, err := read(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -58,6 +77,7 @@ meaning changes; keys may be added (ignore the ones you do not know).`,
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the status as JSON (the same shape as the MCP tool get_status)")
+	cmd.Flags().BoolVar(&reviews, "reviews", false, "also read the pull requests asked of you and the other people's open ones from GitHub (read only, once a minute)")
 	return cmd
 }
 
@@ -71,9 +91,17 @@ var markText = map[string]string{
 	readmodel.MarkPRClosed: "✗ PR 閉じた",
 }
 
-// writeStatus writes st as short lines (design.md 5 章).
+// writeStatus writes st as short lines (design.md 5 章), its reviews after them.
 func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 	w := out(cmd)
+	writeChanges(w, st)
+	if st.Reviews != nil {
+		writeReviews(w, *st.Reviews, st.Mode == readmodel.StatusFolder)
+	}
+}
+
+// writeChanges writes the changes of st.
+func writeChanges(w io.Writer, st readmodel.Status) {
 	folder := st.Mode == readmodel.StatusFolder
 	if st.Note != "" {
 		fmt.Fprintln(w, st.Note)
@@ -120,4 +148,109 @@ func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 	t := st.Totals
 	fmt.Fprintf(w, "\nあなたの番・保留・失敗 %d 件 (エージェント %d・送り出し中 %d)。承認は yugao (TUI) で開きます\n",
 		t.NeedsYou, t.Agent, t.Sending)
+}
+
+// reviewSections are the sections of the reviews, as the cross-repo view's three.
+var reviewSections = []struct{ ask, title string }{
+	{"direct", "あなたに依頼"},
+	{"team", "チームに依頼"},
+	{"none", "指定なし・見るだけ"},
+}
+
+// writeReviews writes the reviews r after the changes (openspec/changes/archive/2026-12-08-status-reviews
+// design.md 5 章): one line when they were not read, else the three sections. In a
+// repository (not folder) the repository's column is left out.
+func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
+	fmt.Fprintln(w)
+	if r.State != readmodel.ReviewsOK {
+		line := "レビューを頼まれた PR: " + r.Reason
+		if r.State == readmodel.ReviewsWait && r.RetryAfterSec > 0 {
+			line += fmt.Sprintf(" (%d 秒後に読めます)", r.RetryAfterSec)
+		}
+		fmt.Fprintln(w, line)
+		return
+	}
+	fmt.Fprintf(w, "レビューを頼まれた PR (%s に読みました)\n", r.ReadAt.Local().Format("15:04"))
+	repoWidth, numWidth, titleWidth := 0, 0, 0
+	for _, p := range r.PRs {
+		repoWidth = max(repoWidth, ansi.StringWidth(p.Repo))
+		numWidth = max(numWidth, len(fmt.Sprintf("#%d", p.Number)))
+		titleWidth = max(titleWidth, min(ansi.StringWidth(p.Title), maxTitlePad))
+	}
+	for _, n := range r.Notes {
+		repoWidth = max(repoWidth, ansi.StringWidth(n.Repo))
+	}
+	more := map[string]int{"direct": r.DirectMore, "team": r.TeamMore}
+	for _, sec := range reviewSections {
+		fmt.Fprintln(w, sec.title)
+		n := 0
+		for _, p := range r.PRs {
+			if p.Ask != sec.ask {
+				continue
+			}
+			n++
+			line := "  "
+			if folder {
+				line += pad(p.Repo, repoWidth) + "  "
+			}
+			line += pad(fmt.Sprintf("#%d", p.Number), numWidth) + "  " + pad(p.Title, titleWidth) + "  @" + p.Author
+			if notes := reviewNotes(p); notes != "" {
+				line += "  " + notes
+			}
+			fmt.Fprintln(w, line)
+		}
+		if n == 0 {
+			fmt.Fprintln(w, "  なし")
+		}
+		if more[sec.ask] > 0 {
+			fmt.Fprintf(w, "  ほか %d 件 (検索の件数を超えました)\n", more[sec.ask])
+		}
+	}
+	if r.More > 0 {
+		fmt.Fprintf(w, "  ほか %d 件\n", r.More)
+	}
+	for _, n := range r.Notes {
+		if folder {
+			fmt.Fprintf(w, "  %s  %s\n", pad(n.Repo, repoWidth), n.Text)
+		} else {
+			fmt.Fprintf(w, "  %s\n", n.Text)
+		}
+	}
+	for _, note := range []string{r.DirectNote, r.TeamNote} {
+		if note != "" {
+			fmt.Fprintln(w, note)
+		}
+	}
+}
+
+// reviewNotes are what is said after a row: the change reviewing it, its teams.
+func reviewNotes(p readmodel.ReviewPR) string {
+	var notes []string
+	if p.Draft {
+		notes = append(notes, "下書き")
+	}
+	if p.ReviewingChange != "" {
+		s := "▸ レビュー中"
+		if p.Answered > 0 {
+			s += fmt.Sprintf("・返事あり %d", p.Answered)
+		}
+		notes = append(notes, s)
+	}
+	if len(p.Teams) > 0 {
+		notes = append(notes, strings.Join(p.Teams, ", "))
+	}
+	if p.TeamUnsure {
+		notes = append(notes, "チーム?")
+	}
+	return strings.Join(notes, "  ")
+}
+
+// maxTitlePad is the widest the titles' column is padded to: a longer title is written
+// whole, and pushes only its own row's login along.
+const maxTitlePad = 48
+
+// pad is s with spaces after it up to width columns of a terminal (a wide character, as
+// of CJK, is two).
+func pad(s string, width int) string {
+	return s + strings.Repeat(" ", max(width-ansi.StringWidth(s), 0))
 }

@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -61,6 +63,47 @@ func TestGetStatus(t *testing.T) {
 	}
 	// The writes are all still there.
 	mustCall(t, cs, "update_description", map[string]any{"change": id, "title": "書ける"}, nil)
+}
+
+// get_status {reviews: true} (openspec/changes/archive/2026-12-08-status-reviews design.md 1・2 章): only then
+// are the reviews there; a repository the user did not register asks GitHub nothing.
+func TestGetStatusReviewsUnregistered(t *testing.T) {
+	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
+	f.start(t)
+	clients := 0
+	s, err := wire.OpenMCP(context.Background(), f.repo.Dir, wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
+		clients++
+		return nil, errors.New("no GitHub in this test")
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	f.srv.Status = s.Status
+	cs := connect(t, f.srv, "claude-code")
+
+	var raw map[string]json.RawMessage
+	mustCall(t, cs, "get_status", map[string]any{}, &raw)
+	if _, ok := raw["reviews"]; ok {
+		t.Errorf("reviews without asking: %s", raw["reviews"])
+	}
+	mustCall(t, cs, "get_status", map[string]any{"reviews": false}, &raw)
+	if _, ok := raw["reviews"]; ok {
+		t.Errorf("reviews: false gave reviews: %s", raw["reviews"])
+	}
+
+	var st readmodel.Status
+	mustCall(t, cs, "get_status", map[string]any{"reviews": true}, &st)
+	if st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable || !st.Reviews.External ||
+		st.Reviews.PRs == nil || len(st.Reviews.PRs) != 0 || len(st.Repos) != 1 || len(st.Repos[0].Rows) != 1 {
+		t.Fatalf("status = %+v, reviews = %+v", st, st.Reviews)
+	}
+	if clients != 0 {
+		t.Errorf("a GitHub client was made %d times", clients)
+	}
+	if res := call(t, cs, "get_status", map[string]any{"reviews": "yes"}, nil); !res.IsError {
+		t.Errorf("reviews: \"yes\" = %s", text(res))
+	}
 }
 
 // A server without a status says so.

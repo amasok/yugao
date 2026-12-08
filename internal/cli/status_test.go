@@ -1,0 +1,151 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// --reviews is passed to the opener (which makes the GitHub reader only then).
+func TestStatusReviewsFlagReachesOpener(t *testing.T) {
+	stop := errors.New("stop")
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{{nil, false}, {[]string{"--json"}, false}, {[]string{"--reviews"}, true}, {[]string{"--json", "--reviews"}, true}} {
+		got := !tc.want
+		cmd := StatusCommand(func(_ context.Context, reviews bool) (*app.Status, error) {
+			got = reviews
+			return nil, stop
+		})
+		cmd.SetArgs(tc.args)
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		if err := cmd.Execute(); !errors.Is(err, stop) {
+			t.Fatalf("%v: %v", tc.args, err)
+		}
+		if got != tc.want {
+			t.Errorf("%v: reviews = %v", tc.args, got)
+		}
+	}
+}
+
+// The reviews' lines (openspec/changes/archive/2026-12-08-status-reviews design.md 5 章).
+func TestWriteReviews(t *testing.T) {
+	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local)
+	r := readmodel.StatusReviews{State: readmodel.ReviewsOK, ReadAt: at, External: true,
+		PRs: []readmodel.ReviewPR{
+			{OtherPR: readmodel.OtherPR{Repo: "api", Number: 52, Title: "Add rate limiter", Author: "alice", Ask: "direct"},
+				ReviewingChange: "c-8f2a", Answered: 2},
+			{OtherPR: readmodel.OtherPR{Repo: "web", Number: 31, Title: "Fix login", Author: "bob", Ask: "team", Teams: []string{"acme/frontend"}}},
+			{OtherPR: readmodel.OtherPR{Repo: "infra", Number: 7, Title: "Bump tf", Author: "carol", Ask: "none", TeamUnsure: true}},
+		},
+		TeamNote: "チームへの依頼を確かめられませんでした",
+		Notes:    []readmodel.RepoNote{{Repo: "docs", Text: "PR を読めません"}},
+	}
+	var b bytes.Buffer
+	writeReviews(&b, r, true)
+	got := b.String()
+	want := `
+レビューを頼まれた PR (10:00 に読みました)
+あなたに依頼
+  api    #52  Add rate limiter  @alice  ▸ レビュー中・返事あり 2
+チームに依頼
+  web    #31  Fix login         @bob  acme/frontend
+指定なし・見るだけ
+  infra  #7   Bump tf           @carol  チーム?
+  docs   PR を読めません
+チームへの依頼を確かめられませんでした
+`
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// In a repository, no repository column.
+	b.Reset()
+	writeReviews(&b, r, false)
+	if strings.Contains(b.String(), "api") || !strings.Contains(b.String(), "  #52  Add rate limiter") ||
+		!strings.Contains(b.String(), "\n  PR を読めません\n") {
+		t.Errorf("repo:\n%s", b.String())
+	}
+
+	// Empty sections say なし; what was not shown is counted.
+	b.Reset()
+	writeReviews(&b, readmodel.StatusReviews{State: readmodel.ReviewsOK, ReadAt: at, More: 3, TeamMore: 4}, true)
+	if got := b.String(); strings.Count(got, "  なし\n") != 3 || !strings.Contains(got, "ほか 3 件") || !strings.Contains(got, "ほか 4 件") {
+		t.Errorf("empty:\n%s", got)
+	}
+}
+
+// The columns line up on a terminal: a wide (CJK) character takes two columns, and a
+// title longer than maxTitlePad is written whole without widening the others.
+func TestWriteReviewsDisplayWidth(t *testing.T) {
+	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local)
+	r := readmodel.StatusReviews{State: readmodel.ReviewsOK, ReadAt: at, PRs: []readmodel.ReviewPR{
+		{OtherPR: readmodel.OtherPR{Repo: "日本", Number: 1, Title: "見て", Author: "a", Ask: "direct"}},
+		{OtherPR: readmodel.OtherPR{Repo: "abcd", Number: 2, Title: "abcd", Author: "b", Ask: "direct"}},
+	}}
+	var b bytes.Buffer
+	writeReviews(&b, r, true)
+	for _, want := range []string{"\n  日本  #1  見て  @a\n", "\n  abcd  #2  abcd  @b\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%q not in:\n%s", want, b.String())
+		}
+	}
+	// A note's repository widens the repository column too.
+	b.Reset()
+	withNote := r
+	withNote.Notes = []readmodel.RepoNote{{Repo: "ドキュメント", Text: "PR を読めません"}}
+	writeReviews(&b, withNote, true)
+	for _, want := range []string{"\n  日本          #1  見て  @a\n", "\n  ドキュメント  PR を読めません\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%q not in:\n%s", want, b.String())
+		}
+	}
+	long := strings.Repeat("長", 40)
+	r.PRs = append(r.PRs, readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "x", Number: 3, Title: long, Author: "c", Ask: "none"}})
+	b.Reset()
+	writeReviews(&b, r, true)
+	pad := strings.Repeat(" ", maxTitlePad-4)
+	for _, want := range []string{"\n  abcd  #2  abcd" + pad + "  @b\n", "  " + long + "  @c\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%q not in:\n%s", want, b.String())
+		}
+	}
+}
+
+// Not read: one line, with when to read again for wait.
+func TestWriteReviewsNotRead(t *testing.T) {
+	for _, tc := range []struct {
+		r    readmodel.StatusReviews
+		want string
+	}{
+		{readmodel.ReviewsNotRead(readmodel.ReviewsWait, "読んだばかりです", 42*time.Second), "\nレビューを頼まれた PR: 読んだばかりです (42 秒後に読めます)\n"},
+		{readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, "gh auth login で GitHub にログインしてください", 0), "\nレビューを頼まれた PR: gh auth login で GitHub にログインしてください\n"},
+		{readmodel.ReviewsNotRead(readmodel.ReviewsFailed, "時間切れ", 0), "\nレビューを頼まれた PR: 時間切れ\n"},
+	} {
+		var b bytes.Buffer
+		writeReviews(&b, tc.r, true)
+		if b.String() != tc.want {
+			t.Errorf("got %q, want %q", b.String(), tc.want)
+		}
+	}
+}
+
+// With no changes, the reviews are still written (after 変更はありません).
+func TestWriteStatusNoChangesWithReviews(t *testing.T) {
+	r := readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, "登録がありません", 0)
+	cmd := StatusCommand(nil)
+	var b bytes.Buffer
+	cmd.SetOut(&b)
+	writeStatus(cmd, readmodel.Status{Mode: readmodel.StatusRepo, Reviews: &r})
+	if got := b.String(); !strings.Contains(got, "変更はありません") || !strings.Contains(got, "レビューを頼まれた PR: 登録がありません") {
+		t.Errorf("got:\n%s", got)
+	}
+}
