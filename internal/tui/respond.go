@@ -506,8 +506,8 @@ func (m *Model) gotRespApproved(msg respApprovedMsg) tea.Cmd {
 		m.snd.busy = false
 	}
 	switch {
-	case errors.Is(msg.err, app.ErrChanged):
-		return m.prepareRespond(again, app.ErrChanged.Error()+"。新しい内容で出し直しました")
+	case shownAgain(msg.err):
+		return m.prepareRespond(again, againNote(msg.err))
 	case msg.err != nil:
 		m.snd = nil
 		if m.cur() == scrSend {

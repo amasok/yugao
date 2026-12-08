@@ -474,8 +474,8 @@ func (m *Model) gotReviewApproved(msg reviewApprovedMsg) tea.Cmd {
 		m.rsnd.busy = false
 	}
 	switch {
-	case errors.Is(msg.err, app.ErrChanged):
-		return m.prepareReview(again, app.ErrChanged.Error()+"。新しい内容で出し直しました")
+	case shownAgain(msg.err):
+		return m.prepareReview(again, againNote(msg.err))
 	case msg.err != nil:
 		m.rsnd = nil
 		if m.cur() == scrReviewSend {

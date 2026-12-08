@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,34 @@ func TestSendRepliesYWaitsWhileReadAgain(t *testing.T) {
 	}
 	if !strings.Contains(m.status, "読み直しています") {
 		t.Errorf("status = %q", m.status)
+	}
+}
+
+// #43 の 5: what changed after the screen was confirmed (git's hooks and settings, the
+// names offered) does not close the screen with an error: it is read again, saying why.
+func TestApprovalRefusedForAChangeShowsTheScreenAgain(t *testing.T) {
+	for _, err := range []error{app.ErrTooManyPushRuns, app.ErrPickedUnknown, fmt.Errorf("%w (git: x)", app.ErrChanged)} {
+		m := reviewModel(reviewPV())
+		m.opt.Publish = &app.Publish{}
+		m.ov = &readmodel.Overview{ID: "c1"}
+		m.changeID = "c1"
+		if cmd := m.gotReviewApproved(reviewApprovedMsg{id: "c1", err: err}); cmd == nil || m.cur() != scrReviewSend || m.rsnd == nil {
+			t.Errorf("%v: the review screen closed", err)
+		}
+		pv := readmodel.RespondPreview{ChangeID: "c1", Push: true}
+		m = &Model{width: 100, height: 40, snd: &sendState{pv: pv}, stack: []screen{scrOverview, scrSend}}
+		m.opt.Publish = &app.Publish{}
+		m.ov = &readmodel.Overview{ID: "c1"}
+		m.changeID = "c1"
+		if cmd := m.gotRespApproved(respApprovedMsg{id: "c1", err: err}); cmd == nil || m.cur() != scrSend || m.snd == nil {
+			t.Errorf("%v: the reply screen closed", err)
+		}
+		if !strings.Contains(m.status, "GitHub から取り込んでいます") {
+			t.Errorf("%v: status %q", err, m.status)
+		}
+	}
+	if got := againNote(fmt.Errorf("%w (git: bad)", app.ErrChanged)); !strings.Contains(got, "git: bad") {
+		t.Errorf("note = %q", got)
 	}
 }
 

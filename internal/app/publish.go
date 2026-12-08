@@ -102,6 +102,12 @@ var (
 	ErrTooManyPushRuns = fmt.Errorf("push のときに動くフックと設定が %d 件より多く、確認の画面に出しきれません。減らしてから開き直してください", readmodel.MaxPushRuns)
 )
 
+// changedBy is ErrChanged with what could not be read again at the approval (what, and
+// why: terminal-safe), so that the screen opened again says it (#43).
+func changedBy(what string, err error) error {
+	return fmt.Errorf("%w (%s: %s)", ErrChanged, what, termsafe.String(err.Error()))
+}
+
 // Publish is the use cases of making the pull request.
 type Publish struct {
 	deps
@@ -593,7 +599,8 @@ func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 	// these reads are local and quick.
 	cur, runs, err := p.local().current(ctx, c, m)
 	if err != nil {
-		return nil, opsState{}, err
+		// The screen read these: git (its settings, the branches) changed since (#43).
+		return nil, opsState{}, changedBy("git", err)
 	}
 	if len(runs) > readmodel.MaxPushRuns {
 		return nil, opsState{}, ErrTooManyPushRuns

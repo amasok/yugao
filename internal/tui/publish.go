@@ -613,9 +613,9 @@ func (m *Model) gotApproved(msg approvedMsg) tea.Cmd {
 		m.pub.busy = false
 	}
 	switch {
-	case errors.Is(msg.err, app.ErrChanged):
+	case shownAgain(msg.err):
 		again := m.pub != nil && m.pub.pv.Reapprove
-		return m.prepare(again, m.keepPub(), app.ErrChanged.Error()+"。新しい内容で出し直しました")
+		return m.prepare(again, m.keepPub(), againNote(msg.err))
 	case msg.err != nil:
 		m.pub = nil
 		if m.cur() == scrPublish {
@@ -630,6 +630,18 @@ func (m *Model) gotApproved(msg approvedMsg) tea.Cmd {
 	}
 	m.setStatus("承認しました。送っています…")
 	return tea.Batch(m.reload(), m.send())
+}
+
+// shownAgain reports whether an approval refused with err opens its screen again with
+// what is there now, err said (#43): what changed after the screen was confirmed (the
+// drafts, git's settings and hooks, the names offered), not a state that stops it.
+func shownAgain(err error) bool {
+	return errors.Is(err, app.ErrChanged) || errors.Is(err, app.ErrTooManyPushRuns) || errors.Is(err, app.ErrPickedUnknown)
+}
+
+// againNote is what the screen opened again says of err.
+func againNote(err error) string {
+	return termsafe.String(err.Error()) + "。新しい内容で出し直しました"
 }
 
 // openDescription opens the title and the description in the input ("題\n\n本文"): saving
