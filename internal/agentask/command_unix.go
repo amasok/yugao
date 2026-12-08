@@ -316,8 +316,20 @@ var secretSuffixes = []string{
 // password written without escaping them (postgres://u:pa/ss@h) is still found.
 // https://example.com/a@b and https://example.com/?u=a:b@c (the ":" and "@" are in the
 // path or the query) are not; https://host:8080/a@b is (it cannot be told from
-// postgres://u:pa/ss@h). It takes time linear in len(v).
+// postgres://u:pa/ss@h). A "/" escaped as JSON escapes it ("\/", "/": a URL in a
+// JSON value, https:\/\/tok@h) is read as "/" (issue #83). It takes time linear in len(v).
 func hasCredentialURL(v string) bool {
+	if strings.Contains(v, `\`) {
+		v = jsonSlash.Replace(v)
+	}
+	return hasCredentialURLPlain(v)
+}
+
+// jsonSlash reads the JSON escapes of "/" as "/".
+var jsonSlash = strings.NewReplacer(`\/`, "/", `/`, "/", `/`, "/")
+
+// hasCredentialURLPlain is hasCredentialURL of v with no escapes read.
+func hasCredentialURLPlain(v string) bool {
 	runs := strings.FieldsFunc(v, func(r rune) bool {
 		return unicode.IsSpace(r) || r == '"' || r == '\'' || r == '`' || r == '<' || r == '>'
 	})
