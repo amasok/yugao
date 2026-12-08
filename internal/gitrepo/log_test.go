@@ -123,7 +123,7 @@ func TestLogTrailerBeforeCoAuthoredBy(t *testing.T) {
 	r.Write("a", "a\n")
 	one := r.Commit("one\n\nYugao-Thread: " + a + "\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
 	r.Write("b", "b\n")
-	two := r.Commit("two\n\nAs in Yugao-Thread: " + b + " above\n> Yugao-Thread: " + b + "\n\nYugao-Thread: " + a + "\nYugao-Thread: " + b)
+	two := r.Commit("two\n\nAs in Yugao-Thread: " + b + " above\n> Yugao-Thread: " + b + "\n\nyugao-thread: " + a + "\nyugao-thread: " + b + "\n\nSigned-off-by: x <x@example.com>")
 	r.Write("c", "c\n")
 	three := r.Commit("three\n\n> Yugao-Thread: " + a + "\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
 	repo, err := Open(ctx, r.Dir)
