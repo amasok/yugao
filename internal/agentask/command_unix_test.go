@@ -99,6 +99,46 @@ func TestCommandEnvWithoutTokens(t *testing.T) {
 	}
 }
 
+// Names ending with _KEY or _AUTH, SSH_AUTH_SOCK, and any variable whose value holds a
+// URL with a password are not handed to the agent (#78).
+func TestEnvDropsKeysAuthAndPasswordURLs(t *testing.T) {
+	dropped := []string{
+		"GPG_KEY=k", "SSH_KEY=k", "license_key=k", "KEY=k", "NPM_AUTH=a", "basic_auth=a", "AUTH=a",
+		"SSH_AUTH_SOCK=/tmp/agent.sock", "ssh_auth_sock=/tmp/agent.sock",
+		"DATABASE_URL=postgres://app:s3cret@db.example.com:5432/app",
+		"HTTPS_PROXY=http://u:p@proxy:8080",
+		"https_proxy=http://u:p@proxy:8080/",
+		"REDIS=redis://:onlypass@cache:6379",
+		"MIRRORS=https://example.com/a https://u:p@mirror.example.com/x",
+		"LIST=https://example.com/a@b,ftp://u:p@ftp.example.com",
+		"QUOTED=\"mysql://root:pw@localhost/db\"",
+		"AT_IN_PASS=http://u:p@ss@host",
+		"EMPTY_USER=http://:p@host?x=1",
+	}
+	kept := []string{
+		"KEYBOARD=us", "KEY_FILE_DIR=/k", "AUTHOR=me", "OAUTH_FLOW=x", "PATH_X=/x",
+		"REPO=https://user@github.com/o/r", "PAGE=https://example.com/a@b",
+		"PORT_URL=https://host:8080/a@b", "Q=https://example.com/?u=a:b@c", "FRAG=https://example.com/#a:b@c",
+		"NOTE=mail me at a:b@c", "PLAIN=http://proxy:8080",
+		"ANTHROPIC_API_KEY=k", "OPENAI_API_KEY=k", "GEMINI_API_KEY=k", "ANTHROPIC_AUTH_TOKEN=t",
+	}
+	out := env(append(append([]string{}, dropped...), kept...), "/w")
+	have := map[string]bool{}
+	for _, kv := range out {
+		have[kv] = true
+	}
+	for _, kv := range dropped {
+		if have[kv] {
+			t.Errorf("%s reached the agent", kv)
+		}
+	}
+	for _, kv := range kept {
+		if !have[kv] {
+			t.Errorf("%s did not reach the agent", kv)
+		}
+	}
+}
+
 func TestCommandTimeoutStopsGroup(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	a := &command{argv: []string{script(t, "sleep 60 & echo $! > "+pidFile+"; wait")}, timeout: 2 * time.Second, grace: time.Second}

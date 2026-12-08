@@ -18,6 +18,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -254,17 +255,19 @@ func failure(name string, err error, stderr []byte) error {
 	return errors.New(b.String())
 }
 
-// env is environ without what would hand yugao's settings or tokens to the agent
+// env is environ without what would hand yugao's settings or secrets to the agent
 // (design-command.md 4 章, 環境変数): names starting with YUGAO_, ASAGAO_, ASANA_ or OP_,
-// and names ending with _TOKEN, _PAT, _API_KEY and the like (dropEnv), except the agents'
-// own logins (agentCredential). PWD is dir (the command's working folder: exec does not set it when
-// Env is given) and OLDPWD is left out, so that neither points the agent at the folder
-// yugao was started in (the repository).
+// names ending with _TOKEN, _KEY, _AUTH and the like, and SSH_AUTH_SOCK (dropEnv), except
+// the agents' own logins (agentCredential); and, whatever the name, values holding a URL
+// with a password (hasPasswordURL: DATABASE_URL, HTTPS_PROXY=http://u:p@proxy, ...).
+// PWD is dir (the command's working folder: exec does not set it when Env is given) and
+// OLDPWD is left out, so that neither points the agent at the folder yugao was started in
+// (the repository).
 func env(environ []string, dir string) []string {
 	out := make([]string, 0, len(environ)+1)
 	for _, kv := range environ {
-		k, _, _ := strings.Cut(kv, "=")
-		if !dropEnv(k) && k != "PWD" && k != "OLDPWD" {
+		k, v, _ := strings.Cut(kv, "=")
+		if !dropEnv(k) && !hasPasswordURL(v) && k != "PWD" && k != "OLDPWD" {
 			out = append(out, kv)
 		}
 	}
@@ -277,6 +280,10 @@ func dropEnv(k string) bool {
 		if strings.HasPrefix(k, p) {
 			return true
 		}
+	}
+	// The ssh-agent socket: through it the agent could log in with the user's SSH keys.
+	if k == "SSH_AUTH_SOCK" {
+		return true
 	}
 	if agentCredential[k] {
 		return false
@@ -292,10 +299,35 @@ func dropEnv(k string) bool {
 }
 
 // secretSuffixes are the endings of names that hold a token, a key or a password.
-// GH_TOKEN, GITHUB_TOKEN and the enterprise ones end with _TOKEN.
+// GH_TOKEN, GITHUB_TOKEN and the enterprise ones end with _TOKEN; _KEY covers _API_KEY,
+// _SECRET_KEY, _ACCESS_KEY, _PRIVATE_KEY and the like.
 var secretSuffixes = []string{
-	"_TOKEN", "_PAT", "_API_KEY", "_APIKEY", "_SECRET", "_SECRET_KEY", "_ACCESS_KEY",
-	"_PASSWORD", "_PASSWD", "_PRIVATE_KEY", "_CREDENTIALS",
+	"_TOKEN", "_PAT", "_KEY", "_APIKEY", "_SECRET", "_PASSWORD", "_PASSWD", "_CREDENTIALS", "_AUTH",
+}
+
+// hasPasswordURL reports whether v holds a URL with a password anywhere in it
+// (scheme://user:pass@host...): a connection string or an authenticated proxy. Every
+// "://" in v is looked at. The authority runs up to the next "/", "?", "#" or white
+// space; it has a password when there is an "@" in it and a ":" before the last "@".
+// https://user@host (no password) and https://example.com/a@b (the "@" is in the path)
+// are not.
+func hasPasswordURL(v string) bool {
+	for {
+		i := strings.Index(v, "://")
+		if i < 0 {
+			return false
+		}
+		v = v[i+3:]
+		auth := v
+		if j := strings.IndexFunc(v, func(r rune) bool {
+			return r == '/' || r == '?' || r == '#' || unicode.IsSpace(r)
+		}); j >= 0 {
+			auth = v[:j]
+		}
+		if at := strings.LastIndexByte(auth, '@'); at >= 0 && strings.Contains(auth[:at], ":") {
+			return true
+		}
+	}
 }
 
 // agentCredential are the names the agents themselves log in with (Claude Code, Codex,
