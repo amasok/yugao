@@ -938,13 +938,30 @@ func syncPending(tx Tx, changeID string, read review.PRRead, now time.Time) erro
 		case r.OnPending == review.StackedPending && read.Complete && (read.Pending == nil || !read.Pending.Holds(r.PostedNodeID)):
 			// None, or one made again (deleted in the browser and begun anew, #43): what was
 			// stacked is not on it.
-			err = tx.SetReplyPending(r.ID, review.GonePending, now)
+			if err = tx.SetReplyPending(r.ID, review.GonePending, now); err == nil {
+				err = reopenGoneLine(tx, r, now)
+			}
 		}
 		if err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// reopenGoneLine opens again the local line thread of another person's pull request whose
+// comment r, stacked on the pending review, never reached (#43): sending it resolved the
+// thread, and a resolved one takes no new draft, so the comment could not be written again.
+func reopenGoneLine(tx Tx, r review.GHReply, now time.Time) error {
+	th, err := tx.Thread(r.ThreadID)
+	if err != nil {
+		return ignoreNotFound(err)
+	}
+	if th.IsGitHub() || th.Anchor == nil || th.ChangeID != r.ChangeID || th.State != review.ThreadResolved {
+		return nil
+	}
+	th.State, th.UpdatedAt = review.ThreadOpen, now
+	return tx.UpdateThread(th)
 }
 
 // removeGone handles what is no longer on GitHub, after a complete reading (design.md 2.4
