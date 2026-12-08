@@ -1,0 +1,31 @@
+# 依存の更新を週に 1 回まとめて見る。
+# - Go のモジュール、GitHub Actions (コミットの SHA で固定している)、npm (openspec の検査に使う) の 3 つ。
+# - PR が増えすぎないよう、種類ごとに 1 つの PR にまとめる。脆弱性の直しは security updates が別に出す。
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      go:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
