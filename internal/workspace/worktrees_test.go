@@ -319,7 +319,7 @@ func TestWorktreesPlaceALink(t *testing.T) {
 }
 
 // A thousand children: at most MaxWorktrees are looked at (of at most worktreesRead read),
-// the rest counted.
+// the rest counted, those beyond worktreesRead too.
 func TestWorktreesBounds(t *testing.T) {
 	x := newWT(t)
 	x.add(t, "000", "zero")
@@ -329,7 +329,7 @@ func TestWorktreesBounds(t *testing.T) {
 		}
 	}
 	w := x.scan(t)
-	if len(w.List)+w.Excluded+w.NoBranch != MaxWorktrees || w.More == 0 || w.More > worktreesRead {
+	if len(w.List)+w.Excluded+w.NoBranch != MaxWorktrees || w.More != 1001-MaxWorktrees {
 		t.Errorf("counts = list %d excluded %d more %d", len(w.List), w.Excluded, w.More)
 	}
 }

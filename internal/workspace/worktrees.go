@@ -9,9 +9,11 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/termsafe"
@@ -25,11 +27,12 @@ import (
 
 // The bounds of looking for worktrees (design.md 2・6 章).
 const (
-	MaxWorktrees     = 50   // worktrees looked at in one repository
-	worktreesRead    = 100  // entries read of the worktrees' place
-	maxGitfile       = 1024 // a worktree's .git
-	maxSmallRef      = 256  // a record's commondir and HEAD
-	maxRecordGitdir  = 4096 // a record's gitdir (a path)
+	MaxWorktrees     = 50    // worktrees looked at in one repository
+	worktreesRead    = 100   // entries read of the worktrees' place
+	worktreesCounted = 10000 // entries of the place counted (those beyond worktreesRead as More)
+	maxGitfile       = 1024  // a worktree's .git
+	maxSmallRef      = 256   // a record's commondir and HEAD
+	maxRecordGitdir  = 4096  // a record's gitdir (a path)
 	maxBranchBytes   = 255
 	worktreesTimeout = time.Second
 )
@@ -57,6 +60,24 @@ type Worktrees struct {
 // is checked as CheckRepo checks it (its errors are given as they are). No place there is
 // no worktree, and no error.
 func (f *Folder) Worktrees(name, dir string) (Worktrees, error) {
+	w, err := f.worktrees(name, dir)
+	return w, worktreesErr(err)
+}
+
+// worktreesErr is err with no path in it: an error of the system (which spells the
+// folder's path) is given as a fixed sentence.
+func worktreesErr(err error) error {
+	var re *RepoError
+	switch {
+	case err == nil, errors.As(err, &re), errors.Is(err, ErrMissing):
+		return err
+	case errors.Is(err, fs.ErrPermission):
+		return &RepoError{"読む権限がありません"}
+	}
+	return &RepoError{"フォルダを読めません"}
+}
+
+func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
 	var out Worktrees
 	if !ValidWorktrees(dir) {
 		return out, &RepoError{"PR 予定の場所が使えません"}
@@ -87,9 +108,14 @@ func (f *Folder) Worktrees(name, dir string) (Worktrees, error) {
 			return out, nil // not a place of the user's: no worktree is looked for there
 		}
 	}
-	names, err := readNames(place)
+	names, more, err := readNames(place)
 	if err != nil {
 		return out, err
+	}
+	out.More = more
+	b := wtBase{g: g, gfi: gfi, gits: []string{g, filepath.Join(repo, ".git")}, places: []string{place}}
+	if rp, err := filepath.EvalSymlinks(place); err == nil && rp != place {
+		b.places = append(b.places, rp)
 	}
 	deadline := time.Now().Add(worktreesBudget)
 	for _, n := range names {
@@ -97,7 +123,7 @@ func (f *Folder) Worktrees(name, dir string) (Worktrees, error) {
 			out.More++
 			continue
 		}
-		switch branch, err := worktreeBranch(g, gfi, filepath.Join(place, n), n); {
+		switch branch, err := worktreeBranch(b, filepath.Join(place, n), n); {
 		case errors.Is(err, errNoBranch):
 			out.NoBranch++
 		case err != nil:
@@ -110,27 +136,28 @@ func (f *Folder) Worktrees(name, dir string) (Worktrees, error) {
 }
 
 // readNames are the names of at most worktreesRead entries of dir (not a link), sorted,
-// those beginning with a dot left out.
-func readNames(dir string) ([]string, error) {
+// those beginning with a dot left out, and how many more there are (those beyond, not
+// beginning with a dot, counted up to worktreesCounted entries read).
+func readNames(dir string) ([]string, int, error) {
 	fi, err := os.Lstat(dir)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	d, err := os.OpenFile(dir, os.O_RDONLY|noFollow, 0)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer d.Close()
 	st, err := d.Stat()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if !os.SameFile(fi, st) || !st.IsDir() {
-		return nil, errSwapped
+		return nil, 0, errSwapped
 	}
 	entries, err := d.ReadDir(worktreesRead)
 	if err != nil && !errors.Is(err, io.EOF) {
-		return nil, err
+		return nil, 0, err
 	}
 	var names []string
 	for _, e := range entries {
@@ -139,7 +166,18 @@ func readNames(dir string) ([]string, error) {
 		}
 	}
 	sort.Strings(names)
-	return names, nil
+	more := 0
+	for read := len(entries); err == nil && read < worktreesCounted; {
+		var rest []fs.DirEntry
+		rest, err = d.ReadDir(min(worktreesRead, worktreesCounted-read))
+		read += len(rest)
+		for _, e := range rest {
+			if !strings.HasPrefix(e.Name(), ".") {
+				more++
+			}
+		}
+	}
+	return names, more, nil
 }
 
 // errNoBranch is a worktree whose HEAD names no branch (detached).
@@ -148,9 +186,45 @@ var errNoBranch = errors.New("ブランチなし")
 // errNotWorktree is a folder that is not a worktree of the repository that checks out.
 var errNotWorktree = errors.New("対象外")
 
-// worktreeBranch is the branch of w, named n, a worktree of the repository whose git
-// folder is g (gfi), checked as design.md 2 章 says.
-func worktreeBranch(g string, gfi fs.FileInfo, w, n string) (string, error) {
+// wtBase is what the worktrees of a repository are checked against: its git folder g
+// (gfi, its links resolved), the spellings of the git folder (g, and the repository's
+// .git as the folder spells it) and of the worktrees' place (as spelt, and its links
+// resolved). A path read from a file is looked at (Stat) only when it is spelt as one of
+// these: a path elsewhere (a Windows UNC path, autofs's /net/<host>) is never touched, so
+// no connection is made to another machine.
+type wtBase struct {
+	g      string
+	gfi    fs.FileInfo
+	gits   []string
+	places []string
+}
+
+// foldPaths is whether paths are compared without case (the file systems of macOS and
+// Windows ignore it).
+var foldPaths = runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+
+// samePath reports whether a and b are spelt as the same path.
+func samePath(a, b string) bool {
+	if foldPaths {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
+// spelt reports whether p is spelt as one of the folders dirs, joined with elems.
+func spelt(p string, dirs []string, elems ...string) bool {
+	for _, d := range dirs {
+		if samePath(p, filepath.Join(append([]string{d}, elems...)...)) {
+			return true
+		}
+	}
+	return false
+}
+
+// worktreeBranch is the branch of w, named n, a worktree of the repository b, checked as
+// design.md 2 章 says.
+func worktreeBranch(b wtBase, w, n string) (string, error) {
+	g, gfi := b.g, b.gfi
 	if !ValidName(n) || termsafe.Visible(n) != n {
 		return "", errNotWorktree
 	}
@@ -178,7 +252,7 @@ func worktreeBranch(g string, gfi fs.FileInfo, w, n string) (string, error) {
 	}
 	p = filepath.Clean(p)
 	id := filepath.Base(p)
-	if !ValidName(id) || filepath.Base(filepath.Dir(p)) != "worktrees" || !sameAs(filepath.Dir(filepath.Dir(p)), gfi) {
+	if !ValidName(id) || !spelt(p, b.gits, "worktrees", id) || !sameAs(filepath.Dir(filepath.Dir(p)), gfi) {
 		return "", errNotWorktree
 	}
 	// The record, taken from g (not from the path the gitfile spells).
@@ -197,34 +271,37 @@ func worktreeBranch(g string, gfi fs.FileInfo, w, n string) (string, error) {
 	}
 	defer root.Close()
 	// commondir names g back: a record of another repository's .git does not.
-	b, _, err := readSmallIn(root, "commondir", maxSmallRef)
+	bs, _, err := readSmallIn(root, "commondir", maxSmallRef)
 	if err != nil {
 		return "", errNotWorktree
 	}
-	c, ok := oneLine(b, "")
-	if !ok || !sameAs(resolveIn(a, c), gfi) {
+	c, ok := oneLine(bs, "")
+	if !ok {
+		return "", errNotWorktree
+	}
+	if cp := resolveIn(a, c); !spelt(cp, b.gits) || !sameAs(cp, gfi) {
 		return "", errNotWorktree
 	}
 	// gitdir names the worktree's .git back: a record written in .git/worktrees for a
 	// folder elsewhere does not give that folder. Its folder is compared too, so that a
 	// hard link to another worktree's gitfile is not that worktree.
-	b, _, err = readSmallIn(root, "gitdir", maxRecordGitdir)
+	bs, _, err = readSmallIn(root, "gitdir", maxRecordGitdir)
 	if err != nil {
 		return "", errNotWorktree
 	}
-	back, ok := oneLine(b, "")
+	back, ok := oneLine(bs, "")
 	if !ok {
 		return "", errNotWorktree
 	}
 	bp := resolveIn(a, back)
-	if !sameAsL(bp, dotgit) || !sameAs(filepath.Dir(bp), wfi) {
+	if !spelt(bp, b.places, n, ".git") || !sameAsL(bp, dotgit) || !sameAs(filepath.Dir(bp), wfi) {
 		return "", errNotWorktree
 	}
-	b, _, err = readSmallIn(root, "HEAD", maxSmallRef)
+	bs, _, err = readSmallIn(root, "HEAD", maxSmallRef)
 	if err != nil {
 		return "", errNotWorktree
 	}
-	head, ok := oneLine(b, "")
+	head, ok := oneLine(bs, "")
 	if !ok {
 		return "", errNotWorktree
 	}
@@ -249,15 +326,19 @@ func resolveIn(dir, p string) string {
 	return filepath.Clean(p)
 }
 
+// statPath and lstatPath look at a path read from a file (variables for the tests, which
+// watch that no path elsewhere is looked at).
+var statPath, lstatPath = os.Stat, os.Lstat
+
 // sameAs reports whether p (its links followed) is the file fi describes.
 func sameAs(p string, fi fs.FileInfo) bool {
-	st, err := os.Stat(p)
+	st, err := statPath(p)
 	return err == nil && os.SameFile(st, fi)
 }
 
 // sameAsL reports whether p (its last element not followed) is the file fi describes.
 func sameAsL(p string, fi fs.FileInfo) bool {
-	st, err := os.Lstat(p)
+	st, err := lstatPath(p)
 	return err == nil && os.SameFile(st, fi)
 }
 
@@ -346,7 +427,7 @@ func ValidBranch(s string) bool {
 		return false
 	}
 	if strings.ContainsFunc(s, func(r rune) bool { return r <= 0x20 || r == 0x7f || strings.ContainsRune(`~^:?*[\`, r) }) ||
-		strings.ContainsFunc(s, func(r rune) bool { return r == 0x3000 || r == 0xa0 }) {
+		strings.ContainsFunc(s, unicode.IsSpace) {
 		return false
 	}
 	if strings.HasPrefix(s, "-") || strings.HasPrefix(s, "/") || strings.HasSuffix(s, "/") ||
