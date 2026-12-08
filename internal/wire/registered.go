@@ -32,35 +32,46 @@ type registeredRepo struct {
 // cross-repo view would go into (a link, another user's, a .git that is a file or has
 // commondir).
 func (r registeredRepo) RegisteredRepo(ctx context.Context) (string, error) {
-	if filepath.Base(r.common) != ".git" || !r.ownTree(ctx) {
+	_, repo, ok := r.registration(ctx)
+	if !ok || repo.GitHub == "" || !workspace.ValidGitHub(repo.GitHub) {
 		return "", nil
+	}
+	return repo.GitHub, nil
+}
+
+// registration is the folder and the entry under which the repository is registered,
+// whatever its owner/name (none too: openspec/changes/cross-planned design.md 5 章), with
+// the checks RegisteredRepo makes: the work tree is the repository's own (or a linked
+// worktree of it), its common directory is <folder>/<name>/.git, the folder's
+// registration may be used and has name, and <folder>/<name> is what the cross-repo view
+// would go into. false when any fails.
+func (r registeredRepo) registration(ctx context.Context) (*workspace.Folder, workspace.Repo, bool) {
+	if filepath.Base(r.common) != ".git" || !r.ownTree(ctx) {
+		return nil, workspace.Repo{}, false
 	}
 	dir := filepath.Dir(r.common)
 	name := filepath.Base(dir)
 	if !workspace.ValidName(name) {
-		return "", nil
+		return nil, workspace.Repo{}, false
 	}
 	f, err := workspace.New(xdg.ConfigDir(), filepath.Dir(dir))
 	if err != nil {
-		return "", nil
+		return nil, workspace.Repo{}, false
 	}
 	reg, err := f.Load()
 	if err != nil || reg.Refused != "" {
-		return "", nil
+		return nil, workspace.Repo{}, false
 	}
 	for _, repo := range reg.Repos {
 		if repo.Name != name {
 			continue
 		}
-		if repo.GitHub == "" || !workspace.ValidGitHub(repo.GitHub) {
-			return "", nil
-		}
 		if err := f.CheckRepo(name); err != nil {
-			return "", nil
+			return nil, workspace.Repo{}, false
 		}
-		return repo.GitHub, nil
+		return f, repo, true
 	}
-	return "", nil
+	return nil, workspace.Repo{}, false
 }
 
 // ownTree reports whether the work tree the server runs in is the repository's whose

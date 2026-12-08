@@ -42,6 +42,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"MarkSeen":           func() error { return sy.MarkSeen(ctx, by, "t") },
 		"Register":           func() error { return cr.Register(ctx, by, nil) },
 		"Unregister":         func() error { return cr.Unregister(ctx, by, "o/n") },
+		"SetWorktrees":       func() error { return cr.SetWorktrees(ctx, by, ".w") },
 		"DraftReplyAt":       func() error { _, _, err := rv.DraftReplyAt(ctx, by, DraftAtInput{}); return err },
 		"DraftReply":         func() error { _, err := rv.DraftReply(ctx, by, "t", "b"); return err },
 		"DeleteReply":        func() error { return rv.DeleteReply(ctx, by, "t") },

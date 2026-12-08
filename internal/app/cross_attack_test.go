@@ -416,6 +416,12 @@ func (errFolders) Add(context.Context, []RegisteredRepo) error {
 	return fmt.Errorf("boom")
 }
 func (errFolders) Remove(context.Context, string) error { return fmt.Errorf("boom") }
+func (errFolders) SetWorktrees(context.Context, string) error {
+	return fmt.Errorf("boom")
+}
+func (errFolders) Worktrees(context.Context, string, string) (Worktrees, error) {
+	return Worktrees{}, fmt.Errorf("boom")
+}
 
 // Candidates: those registered are marked whatever their case, and a registration that
 // is refused does not mark any.

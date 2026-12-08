@@ -27,6 +27,8 @@ type Status struct {
 	Repos         []CrossRepo  `json:"repos"`
 	// Reviews are there only when asked for (--reviews, get_status {reviews: true}).
 	Reviews *StatusReviews `json:"reviews,omitempty"`
+	// Planned are there only when asked for (--planned, get_status {planned: true}).
+	Planned *StatusPlanned `json:"planned,omitempty"`
 }
 
 // StatusTotals are the rows read counted by their marks.
