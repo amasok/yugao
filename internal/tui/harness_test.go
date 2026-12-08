@@ -111,6 +111,11 @@ func start(t *testing.T, opt Options) *run {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	p := probe{m: New(ctx, opt), screen: &atomic.Value{}, raw: &atomic.Value{}, cmds: &sync.WaitGroup{}}
+	// The tests that count reads of data_version (shownSoon) bound the time by it only if
+	// the TUI reads it every second, as it does by default (design.md: 1 秒ごとに見て).
+	if opt.Poll == 0 && p.m.opt.Poll != time.Second {
+		t.Fatalf("the default poll is %v, not a second", p.m.opt.Poll)
+	}
 	p.screen.Store("")
 	p.raw.Store("")
 	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(120, 40))
@@ -140,7 +145,7 @@ func (r *run) raw() string    { return r.p.raw.Load().(string) }
 // bounds how long a failing test takes: a screen that shows comes back at once, so the
 // wait is long enough for a machine busy with other tests (-race, another go test) to
 // run the model's commands (git, the store) slowly (#43 item 15). A test that checks how
-// soon something shows counts what the TUI did (its reads of data_version), not time.
+// soon something shows counts the TUI's polls of data_version (shownSoon).
 const screenWait = 20 * time.Second
 
 // waitFor waits until the screen has want, or fails.
@@ -149,8 +154,12 @@ func (r *run) waitFor(want string) {
 	r.waitUntil(want, screenWait, func(s string) bool { return strings.Contains(s, want) })
 }
 
-// countReads makes opt count its reads of data_version (one each poll), which says how
-// soon a write showed in the TUI's own steps rather than in time a busy machine stretches.
+// countReads makes opt count its reads of data_version (one each poll). The polls are on
+// a real clock, a second apart (start checks that the default is a second), so the count
+// is about the seconds that went by: a check in reads bounds the time to a few polls
+// without a limit in time of its own. It does not leave out the time a busy machine takes
+// to read the store again (that runs while the polls go on); it is the bound in seconds
+// loosened to soonReads polls.
 func countReads(opt *Options) *atomic.Int64 {
 	var n atomic.Int64
 	dv := opt.DataVersion

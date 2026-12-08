@@ -3,6 +3,7 @@
 package agentask
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -182,10 +183,10 @@ func TestAttackEnvEdgeEntries(t *testing.T) {
 
 // A value of many "://" must not take quadratic time (an environment value can be 128 KiB).
 // The time is not compared with a fixed limit, which a busy machine (-race, other tests)
-// goes over (#43): a value 4 times as long must take about 4 times as long, not 16. Each
-// is timed a few times in turn and the fastest kept, so that the machine's load counts
-// for little; a value read in under 50 ms is fast enough whatever the ratio (the clock's
-// noise is most of it then), and a quadratic time on these is seconds.
+// goes over (#43): a value 16 times as long must take about 16 times as long, not 256;
+// the limit is 64 times. Each is timed 5 times in turn and the median kept, so that load
+// slows both alike; a value read in under 50 ms is fast enough whatever the ratio (the
+// clock's noise is most of it then), and a quadratic time on these is seconds.
 func TestAttackHasPasswordURLPerformance(t *testing.T) {
 	for _, tc := range []struct {
 		name, prefix, unit string
@@ -203,21 +204,21 @@ func TestAttackHasPasswordURLPerformance(t *testing.T) {
 		{"huge escaped slashes", "http://", `@\/`, 1 << 19},
 		{"huge backslashes", "", `\\\\\\\\x`, 1 << 17},
 	} {
-		small := tc.prefix + strings.Repeat(tc.unit, tc.n/4)
+		small := tc.prefix + strings.Repeat(tc.unit, tc.n/16)
 		big := tc.prefix + strings.Repeat(tc.unit, tc.n)
-		fastest := func(v string, prev time.Duration) time.Duration {
+		timed := func(v string) time.Duration {
 			start := time.Now()
 			hasCredentialURL(v)
-			if d := time.Since(start); prev == 0 || d < prev {
-				return d
-			}
-			return prev
+			return time.Since(start)
 		}
-		var ts, tb time.Duration
-		for range 3 {
-			ts, tb = fastest(small, ts), fastest(big, tb)
+		var ss, bs []time.Duration
+		for range 5 {
+			ss, bs = append(ss, timed(small)), append(bs, timed(big))
 		}
-		if tb > 50*time.Millisecond && tb > 10*ts {
+		slices.Sort(ss)
+		slices.Sort(bs)
+		ts, tb := ss[2], bs[2]
+		if tb > 50*time.Millisecond && tb > 64*ts {
 			t.Errorf("%s: hasCredentialURL on %d bytes took %v, on %d bytes %v: more than linear",
 				tc.name, len(small), ts, len(big), tb)
 		}

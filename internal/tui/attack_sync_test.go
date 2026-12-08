@@ -13,7 +13,7 @@ import (
 
 // A write by another process right after the TUI starts (before its first read of
 // data_version, between it and the board, or after) always shows, within a few polls (about
-// a second each). The polls are counted, not the time: a busy machine stretches the time.
+// a second each, counted: shownSoon).
 func TestWriteRightAfterStart(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		f := newFixture(t)
@@ -34,7 +34,7 @@ func TestWriteRightAfterStart(t *testing.T) {
 }
 
 // Writes that go on (every 20 ms for a second and a half) are all in the end: the screen
-// shows the last one within a few polls of it (about a second each; counted, not timed),
+// shows the last one within a few polls of it (a second each, counted: shownSoon),
 // with the TUI reading all the while.
 func TestContinuousWrites(t *testing.T) {
 	f := newFixture(t)

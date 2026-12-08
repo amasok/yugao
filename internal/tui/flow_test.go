@@ -131,7 +131,7 @@ func TestOtherProcessWriteShows(t *testing.T) {
 	if _, err := f.other.Review.Reply(ctx, agent, th.ID, "続きです"); err != nil {
 		t.Fatal(err)
 	}
-	// Counted in polls (about a second each), not timed: a busy machine stretches the time.
+	// Counted in polls (a second each): within a few of them (shownSoon).
 	at := reads.Load()
 	r.waitFor("続きです")
 	r.shownSoon("the reply", reads, at)
