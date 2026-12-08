@@ -65,7 +65,7 @@ MCP には、設定 `[agent]` のコマンドを動かす道具はありませ�
 ## sync_reviews
 
 - 入力は `change` だけです。宛先は、ユーザーが結んだ (署名を確かめた) PR だけで、owner・番号・URL は渡せません。
-- 返すもの: `pr` (上の PR の様子)・`fresh`・`retry_after_sec`・`new_threads`・`new_comments`・`not_handed` (渡されていないスレッドの数)・`complete` (全部読めたか)。
+- 返すもの: `pr` (上の PR の様子)・`fresh`・`retry_after_sec`・`new_threads`・`new_comments` (新しいコメントの数。GitHub にログインしている利用者が書いたものは数えない)・`not_handed` (渡されていないスレッドの数)・`complete` (全部読めたか)。
 - 同じ変更は、前の取り込み (TUI のものも含む) から 60 秒たつまで GitHub に問い合わせず、前の結果を `fresh: false` と `retry_after_sec` で返します。
 - エージェントの取り込みは、すべてのリポジトリと MCP のプロセスを合わせて 1 時間に 30 回までです (「取り込みの上限です。n 分後に」)。数はリポジトリの外 (`$XDG_STATE_HOME/yugao/agent-sync.json`) に数えるので、起動し直しても戻りません。
 - GitHub の残りが 2 割を切ったら、戻るまで断ります (「GitHub の残りが少ないので、TUI の取り込みに任せます」)。GitHub の上限で休んでいる間も断ります (「GitHub の上限のため n 分休みます」)。
