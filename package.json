@@ -11,7 +11,7 @@
     "spec:list": "OPENSPEC_TELEMETRY=0 openspec list --specs"
   },
   "devDependencies": {
-    "@fission-ai/openspec": "1.15.0"
+    "@fission-ai/openspec": "2.3.0"
   },
   "overrides": {
     "cross-spawn": "7.1.2"
