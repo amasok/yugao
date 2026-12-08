@@ -18,6 +18,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -254,17 +255,19 @@ func failure(name string, err error, stderr []byte) error {
 	return errors.New(b.String())
 }
 
-// env is environ without what would hand yugao's settings or tokens to the agent
+// env is environ without what would hand yugao's settings or secrets to the agent
 // (design-command.md 4 章, 環境変数): names starting with YUGAO_, ASAGAO_, ASANA_ or OP_,
-// and names ending with _TOKEN, _PAT, _API_KEY and the like (dropEnv), except the agents'
-// own logins (agentCredential). PWD is dir (the command's working folder: exec does not set it when
-// Env is given) and OLDPWD is left out, so that neither points the agent at the folder
-// yugao was started in (the repository).
+// names ending with _TOKEN, _KEY, _AUTH and the like, and SSH_AUTH_SOCK (dropEnv), except
+// the agents' own logins (agentCredential); and, whatever the name, values holding a URL
+// with a password (hasPasswordURL: DATABASE_URL, HTTPS_PROXY=http://u:p@proxy, ...).
+// PWD is dir (the command's working folder: exec does not set it when Env is given) and
+// OLDPWD is left out, so that neither points the agent at the folder yugao was started in
+// (the repository).
 func env(environ []string, dir string) []string {
 	out := make([]string, 0, len(environ)+1)
 	for _, kv := range environ {
-		k, _, _ := strings.Cut(kv, "=")
-		if !dropEnv(k) && k != "PWD" && k != "OLDPWD" {
+		k, v, _ := strings.Cut(kv, "=")
+		if !dropEnv(k) && !hasPasswordURL(v) && k != "PWD" && k != "OLDPWD" {
 			out = append(out, kv)
 		}
 	}
@@ -277,6 +280,10 @@ func dropEnv(k string) bool {
 		if strings.HasPrefix(k, p) {
 			return true
 		}
+	}
+	// The ssh-agent socket: through it the agent could log in with the user's SSH keys.
+	if k == "SSH_AUTH_SOCK" {
+		return true
 	}
 	if agentCredential[k] {
 		return false
@@ -292,20 +299,63 @@ func dropEnv(k string) bool {
 }
 
 // secretSuffixes are the endings of names that hold a token, a key or a password.
-// GH_TOKEN, GITHUB_TOKEN and the enterprise ones end with _TOKEN.
+// GH_TOKEN, GITHUB_TOKEN and the enterprise ones end with _TOKEN; _KEY covers _API_KEY,
+// _SECRET_KEY, _ACCESS_KEY, _PRIVATE_KEY and the like.
 var secretSuffixes = []string{
-	"_TOKEN", "_PAT", "_API_KEY", "_APIKEY", "_SECRET", "_SECRET_KEY", "_ACCESS_KEY",
-	"_PASSWORD", "_PASSWD", "_PRIVATE_KEY", "_CREDENTIALS",
+	"_TOKEN", "_PAT", "_KEY", "_APIKEY", "_SECRET", "_PASSWORD", "_PASSWD", "_CREDENTIALS", "_AUTH",
+}
+
+// hasPasswordURL reports whether v holds a URL with a password anywhere in it
+// (scheme://user:pass@host...): a connection string or an authenticated proxy. v is cut
+// into runs at white space and quotes (which a URL cannot hold), and every "://" in a run
+// is looked at: what follows it has a password when its first ":" comes before the last
+// "@" of the run, and before any "/", "?" or "#". The "@" may be after a "/", "?" or "#",
+// so that a password written without escaping them (postgres://u:pa/ss@h) is still
+// found. https://user@host (no password), https://example.com/a@b and
+// https://example.com/?u=a:b@c (the ":" and "@" are in the path or the query) are not;
+// https://host:8080/a@b is (it cannot be told from postgres://u:pa/ss@h). It takes time
+// linear in len(v).
+func hasPasswordURL(v string) bool {
+	runs := strings.FieldsFunc(v, func(r rune) bool {
+		return unicode.IsSpace(r) || r == '"' || r == '\'' || r == '`' || r == '<' || r == '>'
+	})
+	for _, run := range runs {
+		lastAt := strings.LastIndexByte(run, '@')
+		if lastAt < 0 {
+			continue
+		}
+		// From the right: colon and sep are the first ":" and the first "/", "?" or "#" at
+		// or after i; a "://" ending just before i is then checked.
+		colon, sep := -1, -1
+		for i := len(run) - 1; i >= 0; i-- {
+			switch run[i] {
+			case ':':
+				colon = i
+			case '/', '?', '#':
+				sep = i
+			}
+			if i >= 3 && run[i-3:i] == "://" && colon >= 0 && colon < lastAt && (sep < 0 || colon < sep) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // agentCredential are the names the agents themselves log in with (Claude Code, Codex,
-// Gemini CLI). They are left, or a command that logs in by environment could not answer.
+// Gemini CLI), and the switches of that login. They are left, or a command that logs in
+// by environment could not answer.
 var agentCredential = map[string]bool{
 	"ANTHROPIC_API_KEY":       true,
 	"ANTHROPIC_AUTH_TOKEN":    true,
 	"CLAUDE_CODE_OAUTH_TOKEN": true,
 	"OPENAI_API_KEY":          true,
 	"GEMINI_API_KEY":          true,
+	// Not secrets but switches ("1") that end with _AUTH: Claude Code through an LLM
+	// gateway to Bedrock, Vertex or Foundry, with no cloud credentials of its own.
+	"CLAUDE_CODE_SKIP_BEDROCK_AUTH": true,
+	"CLAUDE_CODE_SKIP_VERTEX_AUTH":  true,
+	"CLAUDE_CODE_SKIP_FOUNDRY_AUTH": true,
 }
 
 // capped keeps the first max+1 bytes written (one more, to know it was over), and closes
