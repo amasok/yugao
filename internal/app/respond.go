@@ -636,7 +636,8 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 		if pv.Push {
 			runs, err := p.git.PushRuns(ctx, m.Remote)
 			if err != nil {
-				return err
+				// The screen read them: git's settings changed since (#43).
+				return changedBy(pushRunsWhat, err)
 			}
 			if len(runs) > readmodel.MaxPushRuns {
 				return ErrTooManyPushRuns

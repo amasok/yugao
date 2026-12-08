@@ -22,9 +22,14 @@ type reviewSendState struct {
 	sel     int // the row the cursor is on (rows)
 	off     int
 	busy    bool
+	loading bool // read again (after e): y waits for the new values (#43)
+	reads   int  // the reads again on their way: loading until the last is in
 	drawn   bool
 	selLine int
 }
+
+// readingAgain is what y says while the screen to send is read again.
+const readingAgain = "読み直しています。新しい内容が出てから y で承認してください"
 
 type (
 	reviewPrepMsg struct {
@@ -84,6 +89,10 @@ func (m *Model) prepareReview(again bool, note string) tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
+	if m.rsnd != nil {
+		m.rsnd.loading = true
+		m.rsnd.reads++
+	}
 	m.setStatus("GitHub から取り込んでいます…")
 	return func() tea.Msg {
 		pv, err := p.PrepareReview(m.ctx, me, id, again)
@@ -116,7 +125,11 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 		}
 	}
 	unpickReviewBlocked(&pv)
-	m.rsnd = &reviewSendState{pv: pv, drawn: drawn}
+	reads := 0
+	if m.rsnd != nil && m.cur() == scrReviewSend {
+		reads = max(m.rsnd.reads-1, 0) // another read again still on its way (#43)
+	}
+	m.rsnd = &reviewSendState{pv: pv, drawn: drawn, reads: reads, loading: reads > 0}
 	if m.cur() != scrReviewSend {
 		m.push(scrReviewSend)
 	}
@@ -429,6 +442,10 @@ func (m *Model) reviewSendKey(s string) tea.Cmd {
 		return m.openInput(inputState{kind: inGHReply, thread: it.ThreadID, title: "レビューの下書き (" + it.Label + ")",
 			initial: it.Body, header: "GitHub に送るレビューの下書き (承認するまで送りません)"})
 	case "y":
+		if ss.loading {
+			m.setStatus(readingAgain)
+			return nil
+		}
 		lines, _ := ss.pv.Picked()
 		replies, resolves := ss.pv.PickedThreads()
 		threads := replies + resolves
@@ -463,8 +480,8 @@ func (m *Model) gotReviewApproved(msg reviewApprovedMsg) tea.Cmd {
 		m.rsnd.busy = false
 	}
 	switch {
-	case errors.Is(msg.err, app.ErrChanged):
-		return m.prepareReview(again, app.ErrChanged.Error()+"。新しい内容で出し直しました")
+	case shownAgain(msg.err):
+		return m.prepareReview(again, againNote(msg.err))
 	case msg.err != nil:
 		m.rsnd = nil
 		if m.cur() == scrReviewSend {

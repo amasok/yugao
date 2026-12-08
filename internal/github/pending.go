@@ -23,9 +23,16 @@ type PendingReview struct {
 	Body      string // GitHub's as it is (its end is where a marker is); "(too long)" when too long
 	CommitOID string // "" when not of an oid's form
 	Comments  int
+	// CommentIDs are the node ids of its comments, when all of them were read (at most
+	// MaxPendingCommentIDs, each of a node id's form); nil otherwise. A comment stacked
+	// from here and not among them is not on this pending review (#43).
+	CommentIDs []string
 }
 
-const pendingReviewFields = `id body commit { oid } comments { totalCount } author { __typename login ... on User { id } }`
+// MaxPendingCommentIDs is how many of a pending review's comment ids are read.
+const MaxPendingCommentIDs = 100
+
+const pendingReviewFields = `id body commit { oid } comments(first: 100) { totalCount nodes { id } } author { __typename login ... on User { id } }`
 
 type pendingNode struct {
 	ID     string `json:"id"`
@@ -35,6 +42,9 @@ type pendingNode struct {
 	} `json:"commit"`
 	Comments *struct {
 		TotalCount int `json:"totalCount"`
+		Nodes      []*struct {
+			ID string `json:"id"`
+		} `json:"nodes"`
 	} `json:"comments"`
 	Author *Author `json:"author"`
 }
@@ -60,9 +70,27 @@ func (c *Client) pendingOf(nodes []*pendingNode, viewerID string) *PendingReview
 		if n.Comments != nil && n.Comments.TotalCount > 0 {
 			p.Comments = n.Comments.TotalCount
 		}
+		p.CommentIDs = pendingCommentIDs(n)
 		return p
 	}
 	return nil
+}
+
+// pendingCommentIDs are n's comment ids when every one was read and is of a node id's
+// form (nil otherwise: what is not known is not taken as missing).
+func pendingCommentIDs(n *pendingNode) []string {
+	if n.Comments == nil || n.Comments.TotalCount < 0 || n.Comments.TotalCount > MaxPendingCommentIDs ||
+		len(n.Comments.Nodes) != n.Comments.TotalCount {
+		return nil
+	}
+	out := make([]string, 0, len(n.Comments.Nodes))
+	for _, c := range n.Comments.Nodes {
+		if c == nil || !ValidNodeID(c.ID) {
+			return nil
+		}
+		out = append(out, c.ID)
+	}
+	return out
 }
 
 // PendingRead is what a look at a pull request's pending review read: the pull request,
