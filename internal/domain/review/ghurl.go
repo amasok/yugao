@@ -35,9 +35,10 @@ func ForkHead(head, base string) string {
 }
 
 // HeadLabel is how c's head is shown: "owner:branch" for a pull request from a fork (as
-// GitHub shows it), the branch otherwise. A HeadRepo not of GitHub's form is not shown.
+// GitHub shows it), the branch otherwise. A HeadRepo not of GitHub's form, or of one's own
+// change (whose head is always the repository's: written outside yugao), is not shown.
 func (c Change) HeadLabel() string {
-	if !ValidRepoName(c.HeadRepo) {
+	if !c.IsTheirs() || !ValidRepoName(c.HeadRepo) {
 		return c.HeadBranch
 	}
 	owner, _, _ := strings.Cut(c.HeadRepo, "/")

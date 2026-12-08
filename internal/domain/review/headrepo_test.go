@@ -29,9 +29,14 @@ func TestHeadLabel(t *testing.T) {
 		{"al\x1bice/hello", "fix/x"}, // not of the form (a store written outside yugao)
 		{"alice", "fix/x"},
 	} {
-		c := Change{HeadBranch: "fix/x", HeadRepo: tc.repo}
+		c := Change{Role: RoleTheirs, HeadBranch: "fix/x", HeadRepo: tc.repo}
 		if got := c.HeadLabel(); got != tc.want {
 			t.Errorf("HeadLabel(%q) = %q, want %q", tc.repo, got, tc.want)
 		}
+	}
+	// One's own change's head is the repository's, whatever the store says.
+	mine := Change{Role: RoleMine, HeadBranch: "fix/x", HeadRepo: "alice/hello"}
+	if got := mine.HeadLabel(); got != "fix/x" {
+		t.Errorf("mine: HeadLabel = %q", got)
 	}
 }

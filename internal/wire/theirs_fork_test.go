@@ -118,3 +118,24 @@ func TestTheirsSyncFillsTheHeadRepo(t *testing.T) {
 	}
 	wantHeads(t, w.heads(t), "octocat:fix")
 }
+
+// A head_repo written outside yugao on a pull request from the repository's own branch
+// is put right by the next sync.
+func TestTheirsSyncClearsAHeadRepoOfTheSameRepository(t *testing.T) {
+	w := newTheirs(t)
+	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.HeadRepo = "octo/hello" })
+	c := w.start(t)
+	db, err := sql.Open("sqlite", "file:"+w.s.store.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`UPDATE changes SET head_repo = 'evil/hello' WHERE id = ?`, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	wantHeads(t, w.heads(t), "evil:fix")
+	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	wantHeads(t, w.heads(t), "fix")
+}
