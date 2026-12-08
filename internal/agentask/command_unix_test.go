@@ -114,11 +114,18 @@ func TestEnvDropsKeysAuthAndPasswordURLs(t *testing.T) {
 		"QUOTED=\"mysql://root:pw@localhost/db\"",
 		"AT_IN_PASS=http://u:p@ss@host",
 		"EMPTY_USER=http://:p@host?x=1",
+		// A password with "/", "?" or "#" not escaped, and an "@" in the user.
+		"SLASH=postgres://u:pa/ss@db/app", "HASH=redis://:pa#ss@cache:6379", "USER_AT=http://u@h:1@x",
+		// Cannot be told from the one above: dropped too.
+		"PORT_URL=https://host:8080/a@b",
 	}
 	kept := []string{
 		"KEYBOARD=us", "KEY_FILE_DIR=/k", "AUTHOR=me", "OAUTH_FLOW=x", "PATH_X=/x",
 		"REPO=https://user@github.com/o/r", "PAGE=https://example.com/a@b",
-		"PORT_URL=https://host:8080/a@b", "Q=https://example.com/?u=a:b@c", "FRAG=https://example.com/#a:b@c",
+		"Q=https://example.com/?u=a:b@c", "FRAG=https://example.com/#a:b@c",
+		"Q2=https://example.com?u=a:b@c", "FRAG2=https://example.com#a:b@c", "SPACE=https://host a:b@c",
+		`JSON={"url":"https://example.com","owner":"a@b.example"}`,
+		"CLAUDE_CODE_SKIP_BEDROCK_AUTH=1", "CLAUDE_CODE_SKIP_VERTEX_AUTH=1", "CLAUDE_CODE_SKIP_FOUNDRY_AUTH=1",
 		"NOTE=mail me at a:b@c", "PLAIN=http://proxy:8080",
 		"ANTHROPIC_API_KEY=k", "OPENAI_API_KEY=k", "GEMINI_API_KEY=k", "ANTHROPIC_AUTH_TOKEN=t",
 	}

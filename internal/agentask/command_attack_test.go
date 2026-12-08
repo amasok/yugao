@@ -185,7 +185,8 @@ func TestAttackEnvAllNames(t *testing.T) {
 		"GPG_KEY", "NPM_AUTH", "SSH_AUTH_SOCK"}
 	// The agents' own logins are left, or a command that logs in by environment could not answer.
 	kept := []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "GEMINI_API_KEY",
-		"GITHUB_ACTIONS", "ASANA", "MY_ASANA_X", "MY_YUGAO_X", "GH_HOST", "LANG_X", "TOKEN_DIR", "PATH_X", "KEYBOARD", "AUTHOR"}
+		"GITHUB_ACTIONS", "ASANA", "MY_ASANA_X", "MY_YUGAO_X", "GH_HOST", "LANG_X", "TOKEN_DIR", "PATH_X", "KEYBOARD", "AUTHOR",
+		"CLAUDE_CODE_SKIP_BEDROCK_AUTH", "CLAUDE_CODE_SKIP_VERTEX_AUTH", "CLAUDE_CODE_SKIP_FOUNDRY_AUTH"}
 	for _, k := range append(append([]string{}, dropped...), kept...) {
 		t.Setenv(k, "secretvalue")
 	}
