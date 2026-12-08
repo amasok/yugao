@@ -16,6 +16,35 @@ var (
 	repoPartRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
 )
 
+// ValidRepoName reports whether s is "owner/name" of GitHub's form: a login, then a name of
+// [A-Za-z0-9._-] that is not "." or "..".
+func ValidRepoName(s string) bool {
+	owner, name, ok := strings.Cut(s, "/")
+	return ok && ValidLogin(owner) && repoPartRE.MatchString(name) && name != "." && name != ".."
+}
+
+// ForkHead is what a change keeps of its pull request's head repository (Change.HeadRepo):
+// head ("owner/name", as GitHub gave it) when it is of GitHub's form and is not base (the
+// pull request's repository, compared ignoring case), else "" (the same repository, a
+// fork that is gone, or a name not of the form).
+func ForkHead(head, base string) string {
+	if !ValidRepoName(head) || strings.EqualFold(head, base) {
+		return ""
+	}
+	return head
+}
+
+// HeadLabel is how c's head is shown: "owner:branch" for a pull request from a fork (as
+// GitHub shows it), the branch otherwise. A HeadRepo not of GitHub's form, or of one's own
+// change (whose head is always the repository's: written outside yugao), is not shown.
+func (c Change) HeadLabel() string {
+	if !c.IsTheirs() || !ValidRepoName(c.HeadRepo) {
+		return c.HeadBranch
+	}
+	owner, _, _ := strings.Cut(c.HeadRepo, "/")
+	return owner + ":" + c.HeadBranch
+}
+
 // ValidRepoPath reports whether p is a plain path of a git tree as GitHub gives one: not
 // empty, relative, with no empty, "." or ".." part, no backslash and no control character
 // (2.3).

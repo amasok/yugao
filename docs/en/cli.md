@@ -162,7 +162,7 @@ The same promise as `status`: while `schema_version` (currently 1) stays the sam
 | Key | Value |
 |---|---|
 | Top level | `schema_version`, `read_at`, `status` (`ok`, `nodata`, `older`, `newer`, `unreadable`), `reason`, `change`, `screens`, `recorded` |
-| `change` | `change_id`, `role` (`mine`, `theirs`), `head`, `base`, `turn` (`user`, `agent`), `state` (`open`, `published`, `closed`), `pr_number` |
+| `change` | `change_id`, `role` (`mine`, `theirs`), `head` (`owner:branch` for another person's PR from a fork; so is the `head` of `review list` and `review show` with `--json`), `base`, `turn` (`user`, `agent`), `state` (`open`, `published`, `closed`), `pr_number` |
 | `screens[]` | `kind` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`), `tui_key` (`P`, `S`, `M`), `opens`, `why_not` (only this when it does not open), `reapprove`, `changed`, `as_of`, `checked_on_github` (always `false`), `left_to_tui` (`viewer`, `remote_branch`, `reviewer_ids`, `pr_link_signature`, `threads_on_github`, `merge_conditions`, `pending_review`), `repo`, `pr_number`, `push`, `sends`, `more_items`, `hidden_items`, `warnings` |
 | `push` | `remote`, `push_url` (userinfo hidden), `head`, `head_oid`, `base`, `base_ref`, `base_oid`, `estimated`, `commits[]` (`oid`, `subject`, `unreviewed`), `more_commits`, `unreviewed`, `push_runs[]`, `more_push_runs` |
 | `push_runs[]` | `kind` (`config`, `hook`). Settings: `name`, `has_value`, `scope`, `origin`, `in_repo`, `command`, `usual` (neither the value nor its hash). Hooks: `kind`, `path`, `size`, `sha256`, `in_repo` |

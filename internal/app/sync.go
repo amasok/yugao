@@ -776,6 +776,16 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 				return res, err
 			}
 		}
+		// The head's repository of a fork (#42 の 5), kept also for a change taken in
+		// before it was. A fork that is gone (no headRepository) or a name not of
+		// GitHub's form leaves what was kept; the repository's own head clears it.
+		if t := read.Theirs; t != nil && review.ValidRepoName(t.HeadRepo) {
+			if fork := review.ForkHead(t.HeadRepo, m.Owner+"/"+m.Name); fork != c.HeadRepo {
+				if err := tx.SetHeadRepo(c.ID, fork); err != nil {
+					return res, err
+				}
+			}
+		}
 		if snap.State != review.PROpen && c.CloseTheirs(now) {
 			if err := tx.UpdateChange(c); err != nil {
 				return res, err
