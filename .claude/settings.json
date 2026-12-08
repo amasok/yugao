@@ -1,7 +1,7 @@
 {
   "env": {
     "BASH_DEFAULT_TIMEOUT_MS": "600000",
-    "GOFLAGS": "-timeout=20m"
+    "GOFLAGS": "-timeout=40m"
   },
   "hooks": {
     "PreToolUse": [

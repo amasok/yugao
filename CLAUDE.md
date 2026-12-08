@@ -46,7 +46,7 @@ go build ./... && go vet ./... && go test -race ./...
 npm run -s spec:validate    # 仕様 (openspec/) を変えたとき
 ```
 
-`.claude/settings.json` の `env` で、Bash の既定の上限を 10 分 (`BASH_DEFAULT_TIMEOUT_MS`)、`go test` の上限を 20 分 (`GOFLAGS=-timeout=20m`) にしてある。`-timeout` や Bash の `timeout` は付けなくてよい。
+`.claude/settings.json` の `env` で、Bash の既定の上限を 10 分 (`BASH_DEFAULT_TIMEOUT_MS`)、`go test` の上限を 40 分 (`GOFLAGS=-timeout=40m`。`scripts/land.sh` の `-timeout` と同じ値) にしてある。`-timeout` や Bash の `timeout` は付けなくてよい。
 
 CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存の脆弱性)・仕様の検証 (design.md の大きさを含む)・`scripts/land_test.sh` とフックのテストを回す (文書だけの変更では回らない)。macOS は週に 1 回と手動 (`gh workflow run CI`) だけ。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
 

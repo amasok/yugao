@@ -3,6 +3,7 @@
 package agentask
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -181,24 +182,45 @@ func TestAttackEnvEdgeEntries(t *testing.T) {
 }
 
 // A value of many "://" must not take quadratic time (an environment value can be 128 KiB).
+// The time is not compared with a fixed limit, which a busy machine (-race, other tests)
+// goes over (#43): a value 16 times as long must take about 16 times as long, not 256;
+// the limit is 64 times. Each is timed 5 times in turn and the median kept, so that load
+// slows both alike; a value read in under 50 ms is fast enough whatever the ratio (the
+// clock's noise is most of it then), and a quadratic time on these is seconds.
 func TestAttackHasPasswordURLPerformance(t *testing.T) {
-	for name, v := range map[string]string{
-		"repeated ://":         strings.Repeat("://", 43000),
-		"repeated ://x":        strings.Repeat("://x", 32000),
-		"repeated a://b:c":     strings.Repeat("a://b:c", 18000),
-		"huge no terminator":   "http://" + strings.Repeat("a:", 1<<20),
-		"huge spaces":          strings.Repeat("http://a ", 1<<17),
-		"huge ats":             "http://" + strings.Repeat("@", 1<<20),
-		"huge scheme-less":     strings.Repeat("a", 1<<22),
-		"repeated ://@":        strings.Repeat("://@", 32000),
-		"repeated ://a:b@c/ ":  strings.Repeat("://a:b@c/ ", 1),
-		"huge escaped slashes": "http://" + strings.Repeat(`@\/`, 1<<19),
-		"huge backslashes":     strings.Repeat(`\\\\\\\\x`, 1<<17),
+	for _, tc := range []struct {
+		name, prefix, unit string
+		n                  int
+	}{
+		{"repeated ://", "", "://", 43000},
+		{"repeated ://x", "", "://x", 32000},
+		{"repeated a://b:c", "", "a://b:c", 18000},
+		{"huge no terminator", "http://", "a:", 1 << 20},
+		{"huge spaces", "", "http://a ", 1 << 17},
+		{"huge ats", "http://", "@", 1 << 20},
+		{"huge scheme-less", "", "a", 1 << 22},
+		{"repeated ://@", "", "://@", 32000},
+		{"repeated ://a:b@c/ ", "", "://a:b@c/ ", 1 << 15},
+		{"huge escaped slashes", "http://", `@\/`, 1 << 19},
+		{"huge backslashes", "", `\\\\\\\\x`, 1 << 17},
 	} {
-		start := time.Now()
-		hasCredentialURL(v)
-		if d := time.Since(start); d > 500*time.Millisecond {
-			t.Errorf("%s: hasCredentialURL on %d bytes took %v", name, len(v), d)
+		small := tc.prefix + strings.Repeat(tc.unit, tc.n/16)
+		big := tc.prefix + strings.Repeat(tc.unit, tc.n)
+		timed := func(v string) time.Duration {
+			start := time.Now()
+			hasCredentialURL(v)
+			return time.Since(start)
+		}
+		var ss, bs []time.Duration
+		for range 5 {
+			ss, bs = append(ss, timed(small)), append(bs, timed(big))
+		}
+		slices.Sort(ss)
+		slices.Sort(bs)
+		ts, tb := ss[2], bs[2]
+		if tb > 50*time.Millisecond && tb > 64*ts {
+			t.Errorf("%s: hasCredentialURL on %d bytes took %v, on %d bytes %v: more than linear",
+				tc.name, len(small), ts, len(big), tb)
 		}
 	}
 }

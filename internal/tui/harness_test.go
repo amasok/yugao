@@ -111,6 +111,11 @@ func start(t *testing.T, opt Options) *run {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	p := probe{m: New(ctx, opt), screen: &atomic.Value{}, raw: &atomic.Value{}, cmds: &sync.WaitGroup{}}
+	// The tests that count reads of data_version (shownSoon) bound the time by it only if
+	// the TUI reads it every second, as it does by default (design.md: 1 秒ごとに見て).
+	if opt.Poll == 0 && p.m.opt.Poll != time.Second {
+		t.Fatalf("the default poll is %v, not a second", p.m.opt.Poll)
+	}
 	p.screen.Store("")
 	p.raw.Store("")
 	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(120, 40))
@@ -136,10 +141,48 @@ func start(t *testing.T, opt Options) *run {
 func (r *run) screen() string { return r.p.screen.Load().(string) }
 func (r *run) raw() string    { return r.p.raw.Load().(string) }
 
+// screenWait is how long a test waits for the screen to show what it waits for. It only
+// bounds how long a failing test takes: a screen that shows comes back at once, so the
+// wait is long enough for a machine busy with other tests (-race, another go test) to
+// run the model's commands (git, the store) slowly (#43 item 15). A test that checks how
+// soon something shows counts the TUI's polls of data_version (shownSoon).
+const screenWait = 20 * time.Second
+
 // waitFor waits until the screen has want, or fails.
 func (r *run) waitFor(want string) {
 	r.t.Helper()
-	r.waitUntil(want, 5*time.Second, func(s string) bool { return strings.Contains(s, want) })
+	r.waitUntil(want, screenWait, func(s string) bool { return strings.Contains(s, want) })
+}
+
+// countReads makes opt count its reads of data_version (one each poll). The polls are on
+// a real clock, a second apart (start checks that the default is a second), so the count
+// is about the seconds that went by: a check in reads bounds the time to a few polls
+// without a limit in time of its own. It does not leave out the time a busy machine takes
+// to read the store again (that runs while the polls go on); it is the bound in seconds
+// loosened to soonReads polls.
+func countReads(opt *Options) *atomic.Int64 {
+	var n atomic.Int64
+	dv := opt.DataVersion
+	opt.DataVersion = func(ctx context.Context) (int64, error) {
+		n.Add(1)
+		return dv(ctx)
+	}
+	return &n
+}
+
+// soonReads is how many reads of data_version (one a second by default) may go by from a
+// write by another process until the screen shows it: the first read after the write sees
+// it, and the rest are for reading the store again and drawing on a busy machine. A write
+// the TUI misses never shows, which the wait for the screen catches.
+const soonReads = 4
+
+// shownSoon fails the test if more than soonReads reads went by since at (reads.Load()
+// right after the write) — call it once the screen shows what was written.
+func (r *run) shownSoon(what string, reads *atomic.Int64, at int64) {
+	r.t.Helper()
+	if n := reads.Load() - at; n > soonReads {
+		r.t.Errorf("%s showed only after %d reads of data_version (at most %d)", what, n, soonReads)
+	}
 }
 
 func (r *run) waitUntil(what string, d time.Duration, ok func(string) bool) {

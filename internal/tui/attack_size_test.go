@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,68 +168,96 @@ func TestThreadGone(t *testing.T) {
 	}
 }
 
-// Drawing a big diff stays quick: 2000 files, and a 4,999-line file of long lines, a
-// thread-heavy file. A frame takes well under 50 ms on average.
-func TestBigDiffDrawsFast(t *testing.T) {
-	long := strings.Repeat("長いコード ", 2000)
-	bigLines := make([]readmodel.DiffLine, 0, 4999)
-	for i := 1; i <= 4999; i++ {
-		bigLines = append(bigLines, readmodel.DiffLine{Kind: "add", New: i, Text: long})
+// bigDiffModel is a diff of a file of n lines of text, files-1 more files and threads
+// threads on the first file, opened on the first file at 120×40.
+func bigDiffModel(n int, text string, files, threads int) *Model {
+	lines := make([]readmodel.DiffLine, 0, n)
+	for i := 1; i <= n; i++ {
+		lines = append(lines, readmodel.DiffLine{Kind: "add", New: i, Text: text})
 	}
-	files := []readmodel.DiffFile{{Path: "big.txt", Status: "added", Hunks: []readmodel.DiffHunk{{NewStart: 1, NewLines: 4999, Lines: bigLines}}}}
-	for i := 0; i < 2000; i++ {
+	fs := []readmodel.DiffFile{{Path: "big.txt", Status: "added", Hunks: []readmodel.DiffHunk{{NewStart: 1, NewLines: n, Lines: lines}}}}
+	for i := 0; i < files-1; i++ {
 		f := sampleFile()
 		f.Path = fmt.Sprintf("dir%d/f%d.go", i%50, i)
-		files = append(files, f)
+		fs = append(fs, f)
 	}
 	var ths []readmodel.Thread
-	for i := 0; i < 2000; i++ {
-		ths = append(ths, lineThread(fmt.Sprintf("th_%012d", i), "RIGHT", i%4000+1, i%4000+1, false,
-			readmodel.Comment{ID: fmt.Sprintf("cm_%d", i), AuthorKind: "agent", Author: "agent:x", Body: "本文\n二行目"}))
+	for i := 0; i < threads; i++ {
+		th := lineThread(fmt.Sprintf("th_%012d", i), "RIGHT", i%n+1, i%n+1, false,
+			readmodel.Comment{ID: fmt.Sprintf("cm_%d", i), AuthorKind: "agent", Author: "agent:x", Body: "本文\n二行目"})
+		th.Anchor.Path, th.Anchor.Current.Path = "big.txt", "big.txt"
+		ths = append(ths, th)
 	}
-	for i := range ths {
-		ths[i].Anchor.Path, ths[i].Anchor.Current.Path = "big.txt", "big.txt"
-	}
-	m := diffModel(files, ths...)
+	m := diffModel(fs, ths...)
 	m.Update(winSize(120, 40))
 	press(m, "enter") // opens the big file (folded: over 5,000? 4,999 shows by itself)
+	return m
+}
+
+// frameCost is what a frame (keys, then drawing) took: its time and the bytes it allocated.
+type frameCost struct {
+	took  time.Duration
+	bytes uint64
+}
+
+func drawFrame(m *Model, keys ...string) frameCost {
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
 	start := time.Now()
+	press(m, keys...)
+	_ = m.render()
+	took := time.Since(start)
+	runtime.ReadMemStats(&after)
+	return frameCost{took: took, bytes: after.TotalAlloc - before.TotalAlloc}
+}
+
+// Drawing a big diff stays quick: 2000 files, and a 4,999-line file of long lines, a
+// thread-heavy file. What a frame costs does not grow with the diff: it is measured
+// against the same screens of a small diff, drawn frame by frame in turn with the big one
+// so that a busy machine (-race, other tests) slows both alike (#43), and in the bytes a
+// frame allocates, which the machine does not change. Drawing every line of the big file,
+// or every file or thread on a list, costs hundreds of times the small diff's frame.
+func TestBigDiffDrawsFast(t *testing.T) {
+	big := bigDiffModel(4999, strings.Repeat("長いコード ", 2000), 2001, 2000)
+	small := bigDiffModel(50, "長いコード", 11, 10)
 	const frames = 40
-	const slow = 400 * time.Millisecond // 50 ms plain; room for -race
-	for i := 0; i < frames; i++ {
-		press(m, "j", "j", "ctrl+d")
-		_ = m.render()
-	}
-	if per := time.Since(start) / frames; per > slow {
-		t.Errorf("a frame of the big file takes %v", per)
-	}
-	// The overview and the file list, with 2,001 files and 2,000 threads.
-	m.stack = []screen{scrList, scrOverview}
-	start = time.Now()
-	for i := 0; i < frames; i++ {
-		press(m, "j")
-		_ = m.render()
-	}
-	if per := time.Since(start) / frames; per > slow {
-		t.Errorf("a frame of the overview takes %v", per)
-	}
-	m.stack = []screen{scrList, scrOverview, scrDiff, scrFiles}
-	start = time.Now()
-	for i := 0; i < frames; i++ {
-		press(m, "j")
-		_ = m.render()
-	}
-	if per := time.Since(start) / frames; per > slow {
-		t.Errorf("a frame of the file list takes %v", per)
-	}
-	m.stack = []screen{scrList, scrOverview, scrThreads}
-	start = time.Now()
-	for i := 0; i < frames; i++ {
-		press(m, "j")
-		_ = m.render()
-	}
-	if per := time.Since(start) / frames; per > slow {
-		t.Errorf("a frame of the thread list takes %v", per)
+	// How many times the small diff's frame the big one may take. Today it is 20 to 50 for
+	// the big file and 40 to 60 for the overview (which sums up every file and thread), a
+	// few for the lists, with -race or not; drawing 10 screens of the big file instead of
+	// one makes it about 400.
+	const ratio = 200
+	for _, sc := range []struct {
+		name  string
+		stack []screen
+		keys  []string
+		bytes uint64 // the most a frame of the big diff may allocate: about 8 times today's
+	}{
+		{"the big file", nil, []string{"j", "j", "ctrl+d"}, 2 << 20},
+		// The overview and the file list, with 2,001 files and 2,000 threads.
+		{"the overview", []screen{scrList, scrOverview}, []string{"j"}, 16 << 20},
+		{"the file list", []screen{scrList, scrOverview, scrDiff, scrFiles}, []string{"j"}, 256 << 10},
+		{"the thread list", []screen{scrList, scrOverview, scrThreads}, []string{"j"}, 256 << 10},
+	} {
+		if sc.stack != nil {
+			big.stack, small.stack = slices.Clone(sc.stack), slices.Clone(sc.stack)
+		}
+		var b, s frameCost
+		for i := 0; i < frames; i++ {
+			c := drawFrame(big, sc.keys...)
+			b.took, b.bytes = b.took+c.took, b.bytes+c.bytes
+			c = drawFrame(small, sc.keys...)
+			s.took, s.bytes = s.took+c.took, s.bytes+c.bytes
+		}
+		t.Logf("%s: big %v %d B, small %v %d B a frame", sc.name, b.took/frames, b.bytes/frames, s.took/frames, s.bytes/frames)
+		if b.bytes/frames > sc.bytes {
+			t.Errorf("a frame of %s allocates %d bytes (at most %d)", sc.name, b.bytes/frames, sc.bytes)
+		}
+		// (a tenth of a millisecond a frame for the small diff at least: below that the
+		// clock is mostly noise)
+		if b.took > ratio*max(s.took, frames*time.Millisecond/10) {
+			t.Errorf("a frame of %s takes %v, %d times the small diff's %v (at most %d times)",
+				sc.name, b.took/frames, b.took/max(s.took, 1), s.took/frames, ratio)
+		}
 	}
 }
 
