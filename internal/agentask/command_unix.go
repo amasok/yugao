@@ -376,7 +376,6 @@ func jsonSlash(v string) (string, bool) {
 	return b.String(), true
 }
 
-// hasCredentialURLPlain is hasCredentialURL of v with no escapes read.
 // credRuns are v's runs between white space and quotes, as strings.FieldsFunc with
 // unicode.IsSpace and the quotes would give, without a call per character: an
 // environment value is up to megabytes, read at every command run.
@@ -420,6 +419,7 @@ var credSepASCII = func() (t [utf8.RuneSelf]bool) {
 	return t
 }()
 
+// hasCredentialURLPlain is hasCredentialURL of v with no escapes read.
 func hasCredentialURLPlain(v string) bool {
 	if strings.IndexByte(v, '@') < 0 {
 		return false // no user information anywhere
