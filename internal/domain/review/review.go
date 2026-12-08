@@ -54,10 +54,14 @@ func (m RepoMeta) Repo() string {
 
 // Change is a branch under local review.
 type Change struct {
-	ID          string
-	Role        Role
-	BaseBranch  string
-	HeadBranch  string
+	ID         string
+	Role       Role
+	BaseBranch string
+	HeadBranch string
+	// HeadRepo is the head's repository ("owner/name") of another person's pull request
+	// from a fork (ForkHead), "" when the head is in the pull request's repository or not
+	// known. It is shown only (HeadLabel): never in the signed link nor compared with GitHub.
+	HeadRepo    string
 	StartOID    string // the head when the review started
 	BaseOID     string // the merge-base of the base and the head
 	HeadOID     string

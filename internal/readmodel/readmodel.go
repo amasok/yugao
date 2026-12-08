@@ -348,7 +348,7 @@ func FromFixLinks(links []review.FixLink, subjects map[string]string) []FixCommi
 // FromChange shows c in a list. repo is "owner/name" ("" when not known).
 func FromChange(c review.Change, repo string, counts ThreadCounts) ChangeSummary {
 	out := ChangeSummary{
-		ID: c.ID, Repo: termsafe.String(repo), Base: termsafe.Visible(c.BaseBranch), Head: termsafe.Visible(c.HeadBranch),
+		ID: c.ID, Repo: termsafe.String(repo), Base: termsafe.Visible(c.BaseBranch), Head: termsafe.Visible(c.HeadLabel()),
 		BaseOID: c.BaseOID, HeadOID: c.HeadOID, ReviewedOID: c.ReviewedOID, Turn: string(c.Turn), Round: c.Round,
 		State: string(c.State), Title: termsafe.String(c.Title), Threads: counts, ClosedBy: termsafe.String(c.ClosedBy),
 		Role: string(review.RoleMine),

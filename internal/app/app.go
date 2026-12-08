@@ -126,6 +126,7 @@ type Tx interface {
 	InsertTheirs(c review.Change) error                                 // with its link's signature
 	UpdateChange(c review.Change) error                                 // not the title and description
 	SetDescription(id string, title, body *string, now time.Time) error // each only when given
+	SetHeadRepo(id, repo string) error                                  // another person's only
 	SetChangeHead(id, fromHead, head, base string, now time.Time) (bool, error)
 
 	InsertThread(th review.Thread) error

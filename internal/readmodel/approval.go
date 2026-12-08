@@ -288,7 +288,7 @@ func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, v
 		role = "theirs"
 	}
 	a := Approval{SchemaVersion: ApprovalSchemaVersion, ReadAt: readAt.UTC(), Status: ApprovalOK,
-		Change: &ApprovalChange{ChangeID: vis(c.ID), Role: role, Head: vis(c.HeadBranch), Base: vis(c.BaseBranch),
+		Change: &ApprovalChange{ChangeID: vis(c.ID), Role: role, Head: vis(c.HeadLabel()), Base: vis(c.BaseBranch),
 			Turn: oneOf(string(c.Turn), false, "user", "agent"), State: oneOf(string(c.State), false, "open", "published", "closed"),
 			PRNumber: prNumber(int64(c.PRNumber))},
 		Screens: []ApprovalScreen{}}

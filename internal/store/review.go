@@ -153,7 +153,7 @@ func (t *Tx) InitRepoMeta(m review.RepoMeta) error {
 }
 
 const changeCols = `id, role, base_branch, head_branch, start_oid, base_oid, head_oid, reviewed_oid, turn, round, state,
-  title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at`
+  title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at, head_repo`
 
 // changeSelect is changeCols with the columns no use case inserts (the link's signature).
 const changeSelect = changeCols + `, pr_link_sig, closed_by`
@@ -164,7 +164,7 @@ func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
 	var prNumber sql.NullInt64
 	var role, turn, state, by, created, updated string
 	err := sc.Scan(&c.ID, &role, &c.BaseBranch, &c.HeadBranch, &c.StartOID, &c.BaseOID, &c.HeadOID, &reviewed,
-		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &sig, &closedBy)
+		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &c.HeadRepo, &sig, &closedBy)
 	if err != nil {
 		return c, err
 	}
@@ -178,10 +178,10 @@ func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
 // InsertChange adds c. A live change of the same head branch makes it fail with
 // review.ErrChangeExists.
 func (t *Tx) InsertChange(c review.Change) error {
-	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO changes (`+changeCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO changes (`+changeCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		c.ID, string(c.Role), c.BaseBranch, c.HeadBranch, c.StartOID, c.BaseOID, c.HeadOID, nullStr(c.ReviewedOID),
 		string(c.Turn), c.Round, string(c.State), c.Title, c.Body, nullInt(c.PRNumber), nullStr(c.PRNodeID), nullStr(c.PRURL),
-		string(c.CreatedBy), fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt))
+		string(c.CreatedBy), fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt), c.HeadRepo)
 	if isUnique(err) {
 		return review.ErrChangeExists
 	}
@@ -298,6 +298,13 @@ func (t *Tx) UpdateChange(c review.Change) error {
 	if isUnique(err) {
 		return review.ErrChangeExists
 	}
+	return affectedOne(res, err)
+}
+
+// SetHeadRepo writes the head's repository of another person's pull request
+// (review.ForkHead's).
+func (t *Tx) SetHeadRepo(id, repo string) error {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET head_repo = ? WHERE id = ? AND role = 'theirs'`, repo, id)
 	return affectedOne(res, err)
 }
 

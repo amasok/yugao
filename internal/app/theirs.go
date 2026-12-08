@@ -316,7 +316,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 		title = fmt.Sprintf("PR #%d", number)
 	}
 	c := review.Change{ID: id, Role: review.RoleTheirs, BaseBranch: read.Snapshot.BaseBranch, HeadBranch: t.HeadRef,
-		StartOID: head, BaseOID: base, HeadOID: head, Turn: review.TurnUser, State: review.StateOpen, Title: title, Body: t.Body,
+		HeadRepo: review.ForkHead(t.HeadRepo, m.Owner+"/"+m.Name), StartOID: head, BaseOID: base, HeadOID: head, Turn: review.TurnUser, State: review.StateOpen, Title: title, Body: t.Body,
 		PRNumber: number, PRNodeID: read.Snapshot.NodeID, PRURL: review.PullURL(m.Owner, m.Name, number),
 		CreatedBy: by, CreatedAt: now, UpdatedAt: now}
 	link := review.LinkOf(c, m)

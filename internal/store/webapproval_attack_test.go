@@ -73,9 +73,7 @@ func TestMigration11KeepsEveryKindAndState(t *testing.T) {
 	ts := fmtTime(t0)
 	for _, id := range []string{chg1, chg2} {
 		br := "feat/" + id[len(id)-4:]
-		if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(id, br)) }); err != nil {
-			t.Fatal(err)
-		}
+		insertOldChange(t, s, id, br)
 	}
 	type row struct{ kind, op, state string }
 	rowsOf := map[string][]row{
