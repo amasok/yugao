@@ -12,5 +12,8 @@
   },
   "devDependencies": {
     "@fission-ai/openspec": "1.15.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2"
   }
 }
