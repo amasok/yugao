@@ -37,6 +37,40 @@ func TestAttackCredentialURLJSONEscapes(t *testing.T) {
 	}
 }
 
+// The JSON escape of "@" is read as "@" (issue #93); what is not user information stays
+// kept, and "%40" (not the "@" that ends user information) is not read.
+func TestCredentialURLJSONEscapedAt(t *testing.T) {
+	uAt := bs + "u0040"
+	cases := []struct {
+		name, v string
+		want    bool
+	}{
+		{"user name", "https://tok" + uAt + "github.com", true},
+		{"password", "postgres://u:p" + uAt + "db/x", true},
+		{"slashes escaped too", "https:" + bs + "/" + bs + "/tok" + uAt + "h", true},
+		{"in a JSON value", `{"url":"https:` + uSlashLow + uSlashLow + "tok" + uAt + `h"}`, true},
+		{"escaped twice", "https://tok" + bs + uAt + "h", true},
+		{"at in path", "https://example.com/a" + uAt + "b", false},
+		{"at in query", "https://example.com/?u=a:b" + uAt + "c", false},
+		{"mail address only", `{"mail":"a` + uAt + `example.com"}`, false},
+		{"mail beside a URL", `{"mail":"a` + uAt + `example.com","url":"https://example.com/x"}`, false},
+		{"other escape", "https://tok" + bs + "u0041h", false},
+		{"cut short", "https://tok" + bs + "u004", false},
+		{"percent 40", "https://tok%40github.com", false},
+		{"percent 40 in path", "https://example.com/a%40b", false},
+		{"percent 40 in user", "https://a%40b:p@h", true},
+	}
+	for _, c := range cases {
+		if got := hasCredentialURL(c.v); got != c.want {
+			t.Errorf("%s: hasCredentialURL(%q) = %v, want %v", c.name, c.v, got, c.want)
+		}
+	}
+	// And env drops it whatever the name.
+	if got := env([]string{"MY_URL=https://tok" + uAt + "github.com", "KEEP=1"}, "/d"); strings.Join(got, " ") != "KEEP=1 PWD=/d" {
+		t.Errorf("env = %q", got)
+	}
+}
+
 // Long and confusing inputs take time linear in their length.
 func TestAttackCredentialURLLongInputsAreFast(t *testing.T) {
 	n := 1 << 20
