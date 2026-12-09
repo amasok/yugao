@@ -3,7 +3,6 @@ package wire
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -276,7 +275,7 @@ func (a syncers) Open(ctx context.Context, name, _ string) (*app.Sync, func(), e
 	git := filepath.Join(repo, ".git")
 	st, err := store.OpenExisting(ctx, git)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s", reason(err))
+		return nil, nil, reasonError{err}
 	}
 	// The key may be in neither the opened folder nor the repository (a sandbox can write
 	// them).
