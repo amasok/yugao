@@ -1,6 +1,6 @@
-# 設計 (段 1 の仕組み): 写すものと言語の決め方 (Issue #46)
+# 設計 (段 1・2 の仕組み): 写すものと言語の決め方 (Issue #46)
 
-design.md の 2・3 章の中身。段 1 の担当が読む。「10 章」は design.md の 10 章を指す。
+design.md の 2・3 章の中身。段 1・2 の担当が読む。「10 章」は design.md の 10 章を指す。
 
 ## 1. asagao から写すもの
 
@@ -10,7 +10,7 @@ design.md の 2・3 章の中身。段 1 の担当が読む。「10 章」は de
 | 文言の持ち方 | パッケージの変数で組を書き、`text_<まとまり>.go` に置く。名前は `t` + 画面や機能 + 意味。文を足し合わせて作らない。表示の文で分岐しない (asagao の設計 3.1) |
 | エラー | domain・app・readmodel・adapter は言語を持たず、`i18n.Errorf` で組と引数を持つ。入り口が `i18n.Message(l, err)` で文にする。`%w` は書式の中の位置で相手を決める (asagao の設計 4 章) |
 | 検査 (`internal/archtest`) | 登録表の検査 (両方の言語・英語に日本語なし・引数の数と種類)、`New` はパッケージの変数の宣言の中だけ、`.F`・`.N`・`Errorf`・`ErrorfN` の引数の数、移し終えたパッケージで組の外に日本語のリテラルを書けない表、`SetDefault` を呼べる場所 |
-| 移している間の `auto` | 段 1〜11 は `auto` を日本語として扱い、英語は明示したときだけ。最後の段でロケールに従わせる (asagao の設計 2 章) |
+| 移している間の `auto` | 段 1〜13 は `auto` を日本語として扱い、英語は明示したときだけ。最後の段でロケールに従わせる (asagao の設計 2 章) |
 | 英語のテスト | 段ごとに、移したパッケージを英語で動かし、日本語の文字がないことを確かめる。今のテストは日本語のまま通す |
 
 **asagao であとで直したことを、最初から入れる** (asagao の #201・#211・#212):
@@ -25,14 +25,14 @@ design.md の 2・3 章の中身。段 1 の担当が読む。「10 章」は de
 ## 2. 言語の決め方
 
 ```
-1. 環境変数 YUGAO_LANG          ja / en (ほかの値は無視して次へ)
+1. 環境変数 YUGAO_LANG          言語の部分 (3 と同じ読み方) が ja なら日本語、en なら英語 (ほかは無視して次へ)
 2. config.toml [ui] language     "ja" / "en" / "auto" ("" は auto)
 3. LC_ALL → LC_MESSAGES → LANG   空でない最初の 1 つ。言語の部分 (_・-・.・@ の前) が ja なら日本語
-4. どれもない                    英語 (段 1〜11 は日本語。10 章 5)
+4. どれもない                    英語 (段 1〜13 は日本語。10 章 5)
 ```
 
 - **決める場所は `cmd/yugao/main.go` の root の `PersistentPreRunE` の 1 か所** (新しく足す)。`config.Load()` を読み、読めなければ設定なしとして決める (1 章の 4)。決めた言語は `i18n.SetDefault` と、TUI (`tui.Options.Lang`)・MCP (`mcpserver.Server.Lang`)・Web (`webui` のサーバーの `Lang`)・CLI (`cli` のコマンドが持つ言語) に渡す。`SetDefault` を呼べるのは `cmd/yugao/main.go` だけ (archtest)。
-- 設定の値が `ja`・`en`・`auto`・`""` のほかなら、`config` の検査が今の項目と同じ形でエラーにする (`ui.language: unknown value "fr" (want auto, ja or en)`)。
+- 設定の値が `ja`・`en`・`auto`・`""` のほかなら、`config` の検査が今の項目と同じ形でエラーにする (`ui.language: unknown value "fr" (want auto, ja or en)`)。止まるのは今と同じく設定の誤りで止まる入り口 (TUI・`yugao web`) だけで、設定の誤りを無視するエージェントの入り口 (`review`・`thread`・`diff`・`status`・`approval`・`mcp`) は、設定なしとして環境変数とロケールで決める。
 - `YUGAO_LANG` は、一度だけ変えたいとき、`LANG` を持たない GUI のアプリから `yugao mcp` を起こすとき、テストで言語を固定するときに使う。
 - git の子プロセスの `LC_ALL=C` は今のまま。表示の言語は yugao のプロセスの環境から決め、git の出力の読み方には関わらない。
 
