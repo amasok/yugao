@@ -28,6 +28,7 @@ func TestFilterCross(t *testing.T) {
 		{"login prefix and the viewer", CrossFilter{Text: "@m"}, "me", want{true, true, false, false, false, false}},
 		{"login prefix, viewer not known", CrossFilter{Text: "@m"}, "", want{false, false, false, false, false, false}},
 		{"@me", CrossFilter{Text: "@me"}, "", want{true, true, false, false, false, false}},
+		{"@<the viewer> is the own rows, not a prefix", CrossFilter{Text: "@BO"}, "bo", want{true, true, false, false, false, false}},
 		{"@ with a space is text", CrossFilter{Text: "@ali x"}, "", want{false, false, false, false, false, false}},
 		{"repo and author", CrossFilter{Repo: "web", Author: "bob"}, "", want{false, false, false, false, true, false}},
 		{"author and @me", CrossFilter{Author: "alice", Text: "@me"}, "", want{false, false, false, false, false, false}},

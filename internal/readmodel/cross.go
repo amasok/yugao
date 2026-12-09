@@ -229,7 +229,8 @@ type Others struct {
 }
 
 // ViewerLogin is s when it is of a login's form (GitHub's: letters, digits and "-", 39 at
-// most, not starting with "-"), else "".
+// most, not starting with "-"), else "". A bot's ("x[bot]", a GitHub App's token) is "":
+// such a viewer has no rows of its own to filter by.
 func ViewerLogin(s string) string {
 	if s == "" || len(s) > 39 || s[0] == '-' {
 		return ""
@@ -280,7 +281,7 @@ func FilterCross(f CrossFilter, viewer string) CrossMatch {
 	t := f.Text
 	if w, ok := strings.CutPrefix(t, "@"); ok && !strings.ContainsFunc(t, unicode.IsSpace) {
 		m.prefOn, m.prefix = true, w
-		if strings.EqualFold(t, AuthorMe) {
+		if strings.EqualFold(t, AuthorMe) || m.viewer != "" && strings.EqualFold(w, m.viewer) {
 			m.prefix = ""
 			m.author2Me()
 		}

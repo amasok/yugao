@@ -28,8 +28,8 @@ func TestFilterCrossAttackBoundaries(t *testing.T) {
 		{"@ME", CrossFilter{Text: "@ME"}, "kai", want{true, true, false, false, false, false, false}},
 		{"@Me with a space after is text", CrossFilter{Text: "@me "}, "kai", want{false, false, false, false, false, false, false}},
 		{"tab inside is text", CrossFilter{Text: "@a\tb"}, "kai", want{false, false, false, false, false, false, false}},
-		// the viewer's own login typed in other case
-		{"@KAI", CrossFilter{Text: "@KAI"}, "kai", want{true, true, false, false, false, false, true}},
+		// the viewer's own login typed in other case is the own rows, as @me (design.md 2.3)
+		{"@KAI", CrossFilter{Text: "@KAI"}, "kai", want{true, true, false, false, false, false, false}},
 		{"@ka prefix of viewer", CrossFilter{Text: "@ka"}, "kai", want{true, true, false, false, false, false, true}},
 		{"@kaix longer than viewer", CrossFilter{Text: "@kaix"}, "kai", want{false, false, false, false, false, false, false}},
 		// the "?" author passes no author filter, even a /@ of nothing or "?"
