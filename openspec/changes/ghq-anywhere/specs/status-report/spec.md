@@ -27,7 +27,7 @@ yugao は `yugao status [--json]` を持ち、起動した場所のリポジト�
 ## ADDED Requirements
 
 ### Requirement: 全体の登録を読み書きする CLI
-yugao は `yugao repos` を持ち、`list [--json]` (全体の登録と、それぞれの手元の場所・形・状態) と `search <owner> [--json]` (GitHub の owner のリポジトリ。同じ owner は state のフォルダの `repos-read.json` で 60 秒あける) は読むだけで、`add`・`remove`・`set-worktrees`・`get` は標準入力と標準出力が端末で、変える中身を出して利用者が `y` を打ったときだけ書く・取ってくる (MUST)。端末でなければ何も書かず終了コード 2 で止まる。出力の文字列は termsafe を通す。
+yugao は `yugao repos` を持ち、`list [--json]` (全体の登録と、それぞれの手元の場所・形・状態) と `search <owner> [--json]` (GitHub の owner のリポジトリ。同じ owner は state のフォルダの `repos-read.json` で 60 秒あけ、エージェントの GitHub の読みの回数に数える) は読むだけで、`add`・`remove`・`set-worktrees`・`get` は標準入力と標準出力が端末で、変える中身を出して利用者が `y` を打ったときだけ書く・取ってくる (MUST)。端末でなければ何も書かず終了コード 2 で止まる。出力の文字列は termsafe を通す。
 根拠: 実装で書く (ghq-anywhere の design-cli.md)
 
 #### Scenario: エージェントのシェルから登録しない

@@ -37,12 +37,16 @@ TUI (`yugao` / `yugao tui`) は、store に触る前に起動した場所を決�
 - **THEN** 止まらずに、全体の登録のリポジトリを `mode: "folder"` で出す
 
 ### Requirement: 登録はホストの設定に持つ
-TUI は、横断の画面の `a` (owner か起動したフォルダの直下から選ぶ)・`x`・`p` で、登録を `$XDG_CONFIG_HOME/yugao/repos.toml` (全体で 1 つ。GitHub の `owner/name` と、ghq の外のものと GitHub でないものだけ実体の絶対パス) にだけ書き、起動したフォルダとリポジトリの中には何も書かない (MUST)。手元の場所は ghq の root と `github.com/<owner>/<name>` から組み立て、リポジトリの中の値からは決めない。書くときはロックの中で読み直し、0600 の一時ファイルから rename で置き換える。外しても、フォルダと store は消さない。CLI は `yugao repos` の書く操作を端末で確かめたときだけ書き、MCP には登録の口を作らない。
+TUI は、横断の画面の `a` (owner か起動したフォルダの直下から選ぶ)・`x`・`p` で、登録を `$XDG_CONFIG_HOME/yugao/repos.toml` (全体で 1 つ。GitHub の `owner/name` と、ghq の外のものと GitHub でないものだけ実体の絶対パス) にだけ書き、起動したフォルダとリポジトリの中には何も書かない (MUST)。手元の場所は登録するときに ghq の root から引いた実体のパスを書き、読むときは確かめるだけで ghq を動かさない。書くときはロックの中で読み直し、0600 の一時ファイルから rename で置き換える。外しても、フォルダと store は消さない。CLI は `yugao repos` の書く操作を端末で確かめたときだけ書き、MCP には登録の口を作らない。
 根拠: 実装で書く (ghq-anywhere の design.md 1・3 章、design-cli.md 1 章)
 
 #### Scenario: 2 つ登録する
 - **WHEN** `a` の GitHub のタブで `acme` を読み、手元にある `acme/api` と `acme/infra` を `space` で選んで `enter` を押す
-- **THEN** `repos.toml` が 0600 で書かれて `github = "acme/api"` と `github = "acme/infra"` が入り (`path` はない)、リポジトリの中のファイルは 1 つも増えず変わらない
+- **THEN** `repos.toml` が 0600 で書かれて `acme/api` と `acme/infra` が ghq の下の実体のパスとともに入り、リポジトリの中のファイルは 1 つも増えず変わらない
+
+#### Scenario: 読むときは ghq を使わない
+- **WHEN** PATH に ghq が無く `GHQ_ROOT` も無い環境で、登録した `acme/api` の行を横断の画面と `yugao status` で読む
+- **THEN** どちらも登録の場所から `api` を読み、`missing` にならない
 
 #### Scenario: 外しても store は消えない
 - **WHEN** `api` の行で `x` を押し、`y` で確かめる
@@ -53,7 +57,7 @@ TUI は、横断の画面の `a` (owner か起動したフォルダの直下か�
 - **THEN** 終了コード 2 で止まり、`repos.toml` は変わらない
 
 ### Requirement: 登録の設定は確かめられるときだけ使う
-TUI は、設定のフォルダと `repos.toml` (無いときに読む `folders.toml`) が、シンボリックリンク・持ち主が違う・グループかほかの人が書ける・1 MiB を超える・登録したリポジトリの中にある、のどれかなら登録を使わず、`a`・`x`・`p` を断る (MUST)。`github` は GitHub の名前の決まりに合い `.git` で終わらないもの、`path` は絶対パスでホーム・`/`・設定のフォルダとその中・ghq の root そのものでないものだけを使い、合わないものと 500 件を超えるものは飛ばして知らせる。TOML として読めないときは、上書きせずに `a`・`x`・`p` を断る。ghq の root は、絶対パスで、持ち主が今の利用者で、グループとほかの人が書けないものだけを使う。
+TUI は、設定のフォルダと `repos.toml` (無いときに読む `folders.toml`) が、シンボリックリンク・持ち主が違う・グループかほかの人が書ける・1 MiB を超える・登録したリポジトリの中にある、のどれかなら登録を使わず、`a`・`x`・`p` を断る (MUST)。`github` は GitHub の名前の決まりに合い `.git` で終わらないもの、`path` は絶対パスでホーム・`/`・設定のフォルダとその中・ghq の root そのものでないものだけを使い、合わないものと 1,000 件を超えるものは飛ばして知らせる。TOML として読めないときは、上書きせずに `a`・`x`・`p` を断る。ghq の root は、絶対パスで、持ち主が今の利用者で、グループとほかの人が書けないものだけを使う。
 根拠: 実装で書く (ghq-anywhere の design.md 1.1・1.2)
 
 #### Scenario: 設定のフォルダが org のフォルダの中
@@ -86,7 +90,7 @@ yugao は、登録の場所と直下のリポジトリを確かめるとき、`L
 
 ### Requirement: PR 予定の worktree の場所は利用者の設定に持つ
 worktree の場所は `repos.toml` の項目ごとの `worktrees` と、その既定の `[planned] worktrees` だけから決め、リポジトリの中の設定 (`.git/config`・`.git/worktrees` の記録) からは決めない (MUST)。bare の形 1・2 (`repo/.git` か `repo/.bare` が bare) では、項目に値が無ければ `repo` の直下を場所にする。ghq の `--bare` の形 (`name.git`) では、利用者が `p` で決めた絶対パスだけを使う。書くのは TUI の `p`・`P` と、端末で確かめた `yugao repos set-worktrees` だけで、MCP には書く口を作らない。場所の無いリポジトリでは「PR 予定」を出さず、リポジトリの中を探さない。
-根拠: 実装で書く (ghq-anywhere の design.md 3.4、design-bare.md 2・3 章)
+根拠: 実装で書く (ghq-anywhere の design-tui.md 4 章、design-bare.md 2・3 章)
 
 #### Scenario: PR 予定の場所を設定する
 - **WHEN** 横断の画面の `api` の行で `p` を押し、入力欄に `.worktrees` を入れて `enter` を押す
@@ -135,8 +139,8 @@ worktree の場所は `repos.toml` の項目ごとの `worktrees` と、その�
 - **THEN** 「ghq get が失敗しました」と出て、登録は残り、取ってくる先にできたものは消されない
 
 ### Requirement: bare のリポジトリに入るときは worktree を選ぶ
-横断の画面の bare の行 (`repo/.git` か `repo/.bare` が bare、または `name.git`) の `enter` と、bare の中で起動したときは、そのリポジトリの worktree (場所の直下で、gitfile が bare の `worktrees/<id>` を指し、その `commondir` が bare に、`gitdir` が worktree に戻るものだけ) を選ぶ画面を出し、選んだ worktree を確かめ直してから、共通ディレクトリが見せた bare と同じことを確かめて、その worktree で開いたのと同じ組み立てでリポジトリの画面に入る (MUST)。worktree が 1 つならそのまま入り、無ければ入らずにわけを出す。store はいつも bare のフォルダ (共通ディレクトリ) の下から開く。
-根拠: 実装で書く (ghq-anywhere の design.md 3.3、design-bare.md 2・4 章)
+横断の画面の bare の行 (`repo/.git` か `repo/.bare` が bare、または `name.git`) の `enter` と、bare の中で起動したときは、そのリポジトリの worktree (場所の直下で、gitfile が bare の `worktrees/<id>` を指し、その `commondir` が bare に、`gitdir` が worktree に戻るものだけ) を選ぶ画面を出し、選んだ worktree を確かめ直してから、共通ディレクトリが見せた bare と同じことを確かめて、その worktree で開いたのと同じ組み立てでリポジトリの画面に入る (MUST)。store が無い・版が古いときは、横断の画面の行と同じ確かめのあとにだけ作る・移す。worktree が 1 つならそのまま入り、無ければ入らずにわけを出す。store はいつも bare のフォルダ (共通ディレクトリ) の下から開く。
+根拠: 実装で書く (ghq-anywhere の design-tui.md 3 章、design-bare.md 2・4 章)
 
 #### Scenario: 選んで入る
 - **WHEN** worktree `main`・`feat` を持つ bare の `infra` の行で `enter`、`feat` で `enter` を押す
@@ -151,13 +155,29 @@ worktree の場所は `repos.toml` の項目ごとの `worktrees` と、その�
 - **THEN** 入らずに「worktree がありません (git worktree add で作ってください)」と出る
 
 ### Requirement: 今のフォルダごとの登録から移す
-yugao は、`repos.toml` が無い間は `folders.toml` のフォルダごとの登録から全体の登録を読むだけで作って使い (各リポジトリの `owner/name`・フォルダの下の場所・フォルダの PR 予定の場所を写す)、初めて登録を書くときに、ロックの中で `repos.toml` がまだ無いことを確かめ直してから書き出す (MUST)。`folders.toml` は書き換えず消さない。`repos.toml` ができたあとは `folders.toml` を読まない。
+yugao は、`repos.toml` が無い間は `folders.toml` のフォルダごとの登録から全体の登録を読むだけで作って使い (各リポジトリの `owner/name`・フォルダの下の場所・フォルダの PR 予定の場所を写す)、初めて登録を書くときに、ロックの中で `repos.toml` がまだ無いことを確かめ、`folders.toml` を読み直してから書き出す (MUST)。`folders.toml` を使えない・移せない項目があるときは、その数とわけを見せて利用者が確かめたときだけ書く。`folders.toml` は書き換えず消さない。`repos.toml` ができたあとは `folders.toml` を読まない。
 根拠: 実装で書く (ghq-anywhere の design.md 1.3)
 
 #### Scenario: 何もしないで同じ行
 - **WHEN** 2 つのフォルダに `api`・`web`・`docs` を登録した `folders.toml` だけがある状態で、新しい yugao をホームで開く
 - **THEN** 3 つの行が出て「folders.toml の登録 3 件を使っています」と出て、`repos.toml` はできず `folders.toml` は変わらない
 
+#### Scenario: 移せないものを知らせずに落とさない
+- **WHEN** グループが書ける `folders.toml` がある状態で `a` で `acme/infra` を登録しようとする
+- **THEN** 「folders.toml を使えません」と移せない数が出て、`y` を押すまで `repos.toml` はできない
+
 #### Scenario: 初めて書くときに書き出す
 - **WHEN** 続けて `a` で `acme/infra` を登録する
 - **THEN** `repos.toml` に 4 つが入り、`folders.toml` は変わらない
+
+### Requirement: データのないリポジトリは確かめてから store を作って開く
+横断の画面の「データなし」の行 (取ってきた直後を含む) の `enter` は、store を作ることを見せる確かめを出し、利用者が `y` を押したときだけ、git で開けることを確かめてから共通ディレクトリの下に store を新しく作り (既にあれば作らず移さずに断る)、そのリポジトリの画面に入る (MUST)。`n` では何も作らない。
+根拠: 実装で書く (ghq-anywhere の design-tui.md 2 章)
+
+#### Scenario: 作って開く
+- **WHEN** 取ってきたばかりの `acme/web` の行で `enter`、`y` を押す
+- **THEN** `web/.git/yugao/yugao.db` ができて、`web` の変更の一覧が開く
+
+#### Scenario: やめる
+- **WHEN** 同じ行で `enter`、`n` を押す
+- **THEN** `web/.git/yugao` はできず、横断の画面のまま

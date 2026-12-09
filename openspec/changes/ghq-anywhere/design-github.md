@@ -50,9 +50,9 @@ query($owner: String!, $after: String) {
  y 登録して取ってくる   r 登録だけ   n やめる
 ```
 
-- 確かめに出すもの: 取ってくる先 (1.2 の 1 つ目の root から組み立てた場所、ホームは `~`)、動かすコマンド (そのまま)、大きさ (`diskUsage`)、fork・archived の印。手元にないものが 2 つ以上なら、全部を並べて 1 回で確かめる。
+- 確かめに出すもの: 取ってくる先 (ghq の決める場所の見込み: `ghq.<url>.root` が無ければ 1 つ目の root の `github.com/<owner>/<name>`、ホームは `~`)、動かすコマンド (そのまま)、大きさ (`diskUsage`)、fork・archived の印。手元にないものが 2 つ以上なら、全部を並べて 1 回で確かめる。
 - 1 GiB を超えるものがあれば、`y` のあとにもう一度「acme/big-data は 3.2 GB です。取ってきますか y/n」(design.md 9 章の 10)。
-- `y`: ロックの中で登録を書いてから、1 つずつ `tea.ExecProcess` で `ghq get` を動かす (TUI は止まり、端末は ghq の出力になる)。終わるたびに場所を 1.2 で確かめ直す。1 つ失敗したら残りは動かさない。
+- `y`: ロックの中で登録を (`path` なしで) 書いてから、1 つずつ `tea.ExecProcess` で `ghq get` を動かす (TUI は止まり、端末は ghq の出力になる)。終わるたびに design.md 1.2 で場所を引き直し (`ghq.<url>.root` で別の root にできても見つかる)、1 か所に見つかればロックの中でその項目に `path` を書く。1 つ失敗したら残りは動かさない。
 - 終わったあと: 「acme/web を取ってきました」か「ghq get が失敗しました (終了コード 128)。登録はそのままです。行の enter でもう一度」。Ctrl-C でやめたときも同じ (終了コードで分けない)。
 - 途中で止まって、取ってくる先にフォルダが残ったとき: 消さない。行は「読めません」とわけを出す (利用者が消すか、`ghq get` をもう一度)。yugao は利用者のフォルダを消さない。
 - 取ってくる前に、取ってくる先に何かがあれば動かさない (「既に ~/ghq/github.com/acme/web があります」。行を読み直す)。
@@ -65,9 +65,9 @@ ADR 0110 の早送り・取り込みは、sandbox が書き換えられる**既�
 
 | 何を | どうする |
 |---|---|
-| URL | yugao が組む (design.md 9 章の 8)。`https://github.com/<owner>/<name>` か、`[ghq] protocol = "ssh"` (config.toml) のとき `ssh://git@github.com/<owner>/<name>`。ホストは固定。`owner`・`name` は 1 章で確かめた `nameWithOwner` (CLI では design.md 1.1 の決まり) で、URL が `-` で始まることはない。ghq の引数はこの URL 1 つと `--no-recursive` (と設定の `--bare`) だけ |
-| 名前 | design.md 1.1 の `github` の決まり (英数字・`-`・`.`・`_`、`.`・`..` でない、`.git` で終わらない)。取ってくる先は `<root>/github.com/<owner>/<name>` で、ghq がそこに作ったことを終わったあとに `Lstat` で確かめる (シンボリックリンクでないディレクトリ・持ち主)。違う所にできたら、そのフォルダは使わず「思った所にできませんでした」 |
-| トークン | yugao は ghq に何も渡さない (URL にも環境にも入れない)。認証は利用者の git の認証 (credential helper・ssh) のまま。yugao のトークンは今までどおり api.github.com の GraphQL にだけ送る |
+| URL | yugao が組む (design.md 9 章の 8)。`https://github.com/<owner>/<name>` か、config.toml の `[ghq] protocol = "ssh"` のとき `ssh://git@github.com/<owner>/<name>`。`[ghq] bare = true` のとき `--bare` を足す (どちらも既定は無し。`internal/settings` に `GhqConfig` を足す)。ホストは固定。`owner`・`name` は 1 章で確かめた `nameWithOwner` (CLI では design.md 1.1 の決まり) で、URL が `-` で始まることはない。ghq の引数はこの URL 1 つと `--no-recursive` (と設定の `--bare`) だけ |
+| 名前 | design.md 1.1 の `github` の決まり (英数字・`-`・`.`・`_`、`.`・`..` でない、`.git` で終わらない)。取ってくる先は `<root>/github.com/<owner>/<name>` で、終わったあとに design.md 1.2 で引き直し、B の 1 章の確かめに通ったものだけを `path` に書く。見つからなければ「取ってきた場所が見つかりません (ghq list -p で確かめてください)」 |
+| トークン | yugao は ghq に何も足さない (URL にも引数にも入れず、`gh auth token` で借りたトークンを環境に入れない)。利用者が自分で export している `GH_TOKEN` などは利用者の環境のまま残す (利用者の git の認証が使うもの)。認証は利用者の git の認証 (credential helper・ssh) のまま。yugao のトークンは今までどおり api.github.com の GraphQL にだけ送る |
 | 環境 | `GIT_DIR`・`GIT_WORK_TREE`・`GIT_INDEX_FILE`・`GIT_OBJECT_DIRECTORY`・`GIT_CONFIG_PARAMETERS`・`GIT_CONFIG_COUNT` と `GIT_CONFIG_KEY_*`・`GIT_CONFIG_VALUE_*` を外す (gitrepo と同じ)。ほかは利用者のまま (`SSH_AUTH_SOCK` など) |
 | 動かす場所 | 一時のフォルダ (`os.MkdirTemp`、終わったら消す) を cwd にする。利用者のリポジトリの中で動かすと、ghq と git がその `.git/config` (sandbox が書ける) の `ghq.*`・`url.*.insteadOf` を読むため |
 | submodule | `--no-recursive` で取らない (`.gitmodules` の URL は信用できない)。要るときは利用者が `git submodule update --init` |
@@ -76,7 +76,8 @@ ADR 0110 の早送り・取り込みは、sandbox が書き換えられる**既�
 | 取ってくる中身のパス | git が守る (`core.protectNTFS`・`.git` の名前の守り)。git 2.31 より古いものは今までどおり断る。確かめの画面に「この git (2.45.1 より古い) には clone の守りの修正が入っていません」を、古いときだけ出す |
 | コマンドの場所 | `ghq` は `exec.LookPath` で PATH から。見つからなければ取ってくるのだけを断る (「ghq がありません。入れるか、自分で取ってきてください: git clone https://github.com/acme/web ~/ghq/github.com/acme/web」) |
 
-- 誰が動かすか: TUI は確かめのあと。CLI `yugao repos get` は端末で `y` を打ったとき (design.md 4 章)。MCP からは動かさない。
+- 誰が動かすか: TUI は確かめのあと。CLI `yugao repos get` は端末で `y` を打ったとき (design-cli.md)。大きさは gh のトークンで 1 回読み (エージェントの読みの回数に数えない。利用者の端末の操作のため)、読めなければ「大きさは分かりません」と出して確かめる。MCP からは動かさない。
+- GitHub の `diskUsage` には LFS のファイルが入らない。確かめの画面に「LFS のファイルは大きさに入っていません」と出す。
 - 一度に 1 つ。TUI では動かしている間は止まっている (ExecProcess) ので、ほかの読み・取り込みとぶつからない (戻ったら全部読み直す)。
 
 ## 5. `ghq root --all` を動かす
