@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The fast-forward (design.md 5.7, ADR 0110): GitHub's branch has commits the local one
@@ -333,7 +334,7 @@ func (r *Repo) FastForwardRuns(ctx context.Context, wt outbox.FFWorktree) ([]out
 		if _, err := os.Lstat(p); err == nil {
 			sum, n, err := hashFile(p)
 			if err != nil {
-				return nil, fmt.Errorf("%s を読めません: %w", p, err)
+				return nil, i18n.Errorf(tFileUnreadable, p, err)
 			}
 			runs = append(runs, outbox.PushRun{Kind: outbox.RunFile, Name: short(p, top),
 				Value: fmt.Sprintf("sha256:%s, %d バイト", sum, n), InRepo: true})
@@ -384,7 +385,7 @@ func (r *Repo) newTempRun(prefix string) (*ffRun, func(), error) {
 	for _, d := range []string{top, r.common} {
 		if d != "" && inAny(root, []string{d}) {
 			done()
-			return nil, nil, fmt.Errorf("一時のフォルダ %s がリポジトリの中にあります", root)
+			return nil, nil, i18n.Errorf(tTempInRepo, root)
 		}
 	}
 	f := &ffRun{r: r, root: root, hooks: filepath.Join(root, "hooks"), tmp: filepath.Join(root, "repo.git")}

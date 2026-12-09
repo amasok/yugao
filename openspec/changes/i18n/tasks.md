@@ -52,8 +52,11 @@
 
 触るファイル: `internal/gitrepo` (`diff.go`・`repo.go`・`taskfile.go`・`pushruns.go`・`log.go`・`file.go`・`gitrepo.go`・`fastforward.go`・`pullfetch.go`)、`internal/approvalkey` (`approvalkey.go`・`webcreds.go`・`othersgate.go`・`agentsync.go`)、`internal/workspace` (`folders.go`・`scan.go`・`worktrees.go`)、`internal/agentask` (`command_unix.go`・`folder.go`・`agentask.go`・`command_other.go`)、`internal/privfile`、`internal/config` (検査は英語のまま。日本語の文だけ)、`internal/webauthn`、`internal/browser`・`mdrender`・`filelock` (Windows の版を含む)・`termsafe`、`internal/wire` (`cross.go`・`enter.go`・`approval.go`・`web.go`・`agent.go`・`registered.go`・`planned_start.go`)、各 `text.go` (新)
 
-- [ ] 5.1 エラーを組に。git の子プロセスの `LC_ALL=C` は変えない
-- [ ] 5.2 テスト: 英語で代表のエラーに日本語の文字がない (ビルドタグ付きのファイルは archtest が見る)
+- [x] 5.1 エラーを組に。git の子プロセスの `LC_ALL=C` は変えない
+  - フックの値 `sha256:…, N バイト` は承認の指紋に入るので組にしない (`quotedWords` の gitrepo)。`webauthn` は組を持つので層を common から shared にした。`filelock.LockOr` (組のエラーを返す) を足し、`privfile.Called` の名前と助言は組にした
+  - 値に書く文 (`Registration.Refused`・`folders.toml` の見出し・`config` の `*Refused`・wire の `Reason`・`EnterError`・`PlannedError`・mdrender の画像の印) は、作る時点の `Default()` で書く。`EnterError`・`PlannedError`・`AuthenticatorName` の `l` を取る版は TUI の段で使う (`enterError`・`AuthenticatorNameIn`)
+  - app のエラー (`app.ErrBranchChanged` など) が wire の文に混ざる所は、段 6 で英語になる
+- [x] 5.2 テスト: 英語で代表のエラーに日本語の文字がない (ビルドタグ付きのファイルは archtest が見る)
 
 ## 6. app
 

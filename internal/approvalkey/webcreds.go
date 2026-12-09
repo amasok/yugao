@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
@@ -33,25 +34,25 @@ const MaxWebCredentials = 20
 // maxWebCredentialsFile bounds the file read.
 const maxWebCredentialsFile = 256 << 10
 
-const webCredentialsWhat = "本人確認の鍵のファイル"
+var webCredentialsWhat = tWebCredsWhat
 
 // ErrWebCredentialsSignature is why the file is not used: its HMAC does not check (it was
 // written by something that does not have the approval key, or changed by hand).
-var ErrWebCredentialsSignature = errors.New("本人確認の鍵のファイルの署名が合わないので使いません。TUI の W で登録し直してください")
+var ErrWebCredentialsSignature = i18n.Errorf(tWebCredsSignature)
 
 // ErrWebCredentialsBroken is why the file is not used: it is not a file of keys this
 // version reads.
-var ErrWebCredentialsBroken = errors.New("本人確認の鍵のファイルを読めないので使いません。TUI の W で登録し直してください")
+var ErrWebCredentialsBroken = i18n.Errorf(tWebCredsBroken)
 
 // ErrWebCredentialGone is why a sign count is not saved: the key is no longer registered
 // (removed in the TUI after it was read).
-var ErrWebCredentialGone = errors.New("この鍵は登録から消されています")
+var ErrWebCredentialGone = i18n.Errorf(tWebCredGone)
 
 // ErrWebCredentialExists is why a key is not added: it is registered already.
-var ErrWebCredentialExists = errors.New("この鍵はもう登録されています")
+var ErrWebCredentialExists = i18n.Errorf(tWebCredExists)
 
 // ErrTooManyWebCredentials is why a key is not added: MaxWebCredentials are registered.
-var ErrTooManyWebCredentials = fmt.Errorf("本人確認の鍵は %d 個までです。使わない鍵を消してください", MaxWebCredentials)
+var ErrTooManyWebCredentials = i18n.Errorf(tTooManyWebCreds, MaxWebCredentials)
 
 // WebCredentials is the file of the browser's keys, next to the approval key and checked
 // like it (not a link, the user's own, 0600, outside the repository), with an HMAC of the
@@ -100,7 +101,7 @@ func (w *WebCredentials) Load() ([]webauthn.Credential, error) {
 func (w *WebCredentials) Add(c webauthn.Credential) error {
 	if len(c.ID) == 0 || len(c.ID) > webauthn.MaxCredentialID || len(c.PublicKey) == 0 || len(c.PublicKey) > webauthn.MaxPublicKey ||
 		(c.Alg != webauthn.AlgES256 && c.Alg != webauthn.AlgRS256) || len(c.AAGUID) != 0 && len(c.AAGUID) != 16 {
-		return errors.New("登録できない鍵です")
+		return i18n.Errorf(tBadCredential)
 	}
 	if c.CreatedAt.IsZero() {
 		c.CreatedAt = w.now()
@@ -175,7 +176,7 @@ func (w *WebCredentials) change(reset bool, f func([]webauthn.Credential) ([]web
 	if err := checkDir(dir, fi); err != nil {
 		return err
 	}
-	unlock, err := lockFileAs(filepath.Join(dir, webCredentialsLock), "本人確認の鍵のファイルを、ほかのプロセスが使っています")
+	unlock, err := lockFileAs(filepath.Join(dir, webCredentialsLock), tWebCredsBusy)
 	if err != nil {
 		return err
 	}
@@ -227,18 +228,18 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 	}
 	defer f.Close()
 	if fi2, err := f.Stat(); err != nil || !os.SameFile(fi, fi2) {
-		return nil, fmt.Errorf("%s (%s) が読む間にすり替わったので使いません", webCredentialsWhat, path)
+		return nil, i18n.Errorf(tFileSwapped, webCredentialsWhat, path)
 	}
 	b, err := io.ReadAll(io.LimitReader(f, maxWebCredentialsFile+1))
 	if err != nil {
 		return nil, err
 	}
 	if len(b) > maxWebCredentialsFile {
-		return nil, fmt.Errorf("%s (%s) が大きすぎます: %w", webCredentialsWhat, path, ErrWebCredentialsBroken)
+		return nil, i18n.Errorf(tWebCredsTooLarge, webCredentialsWhat, path, ErrWebCredentialsBroken)
 	}
 	var doc webCredentialsDoc
 	if err := strictJSON(b, &doc); err != nil || len(doc.Credentials) == 0 {
-		return nil, fmt.Errorf("%s (%s): %w", webCredentialsWhat, path, ErrWebCredentialsBroken)
+		return nil, i18n.Errorf(tWebCredsIn, webCredentialsWhat, path, ErrWebCredentialsBroken)
 	}
 	ok, err := w.key.Verify(signedCredentials(doc.Credentials), doc.MAC)
 	if err != nil {
@@ -249,17 +250,17 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 	}
 	var list []webCredentialJSON
 	if err := strictJSON(doc.Credentials, &list); err != nil || len(list) > MaxWebCredentials {
-		return nil, fmt.Errorf("%s (%s): %w", webCredentialsWhat, path, ErrWebCredentialsBroken)
+		return nil, i18n.Errorf(tWebCredsIn, webCredentialsWhat, path, ErrWebCredentialsBroken)
 	}
 	out := make([]webauthn.Credential, 0, len(list))
 	for _, j := range list {
 		c, err := fromJSON(j)
 		if err != nil {
-			return nil, fmt.Errorf("%s (%s) の%s: %w", webCredentialsWhat, path, err, ErrWebCredentialsBroken)
+			return nil, i18n.Errorf(tWebCredsField, webCredentialsWhat, path, err, ErrWebCredentialsBroken)
 		}
 		for _, x := range out {
 			if bytes.Equal(x.ID, c.ID) {
-				return nil, fmt.Errorf("%s (%s) に同じ鍵が 2 つあります: %w", webCredentialsWhat, path, ErrWebCredentialsBroken)
+				return nil, i18n.Errorf(tWebCredsTwice, webCredentialsWhat, path, ErrWebCredentialsBroken)
 			}
 		}
 		out = append(out, c)
@@ -326,18 +327,18 @@ func signedCredentials(raw []byte) []byte {
 func fromJSON(j webCredentialJSON) (webauthn.Credential, error) {
 	id, err := base64.RawURLEncoding.Strict().DecodeString(j.ID)
 	if err != nil || len(id) == 0 || len(id) > webauthn.MaxCredentialID {
-		return webauthn.Credential{}, errors.New("鍵の id")
+		return webauthn.Credential{}, i18n.Errorf(tFieldID)
 	}
 	pub, err := base64.RawURLEncoding.Strict().DecodeString(j.PublicKey)
 	if err != nil || len(pub) == 0 || len(pub) > webauthn.MaxPublicKey {
-		return webauthn.Credential{}, errors.New("公開鍵")
+		return webauthn.Credential{}, i18n.Errorf(tFieldPublicKey)
 	}
 	if j.Alg != webauthn.AlgES256 && j.Alg != webauthn.AlgRS256 {
-		return webauthn.Credential{}, errors.New("鍵の種類")
+		return webauthn.Credential{}, i18n.Errorf(tFieldAlg)
 	}
 	aaguid, err := hex.DecodeString(j.AAGUID)
 	if err != nil || len(aaguid) != 0 && len(aaguid) != 16 {
-		return webauthn.Credential{}, errors.New("認証器の種類")
+		return webauthn.Credential{}, i18n.Errorf(tFieldAAGUID)
 	}
 	if len(aaguid) == 0 {
 		aaguid = nil

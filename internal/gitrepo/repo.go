@@ -3,26 +3,26 @@ package gitrepo
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
 var (
 	// ErrBare is why a bare repository (one with worktrees attached too) is refused.
-	ErrBare = errors.New("作業ツリーのあるリポジトリで使ってください (bare のリポジトリは扱いません)")
+	ErrBare = i18n.Errorf(tBare)
 	// ErrNotRepo is why a directory outside a git repository is refused.
-	ErrNotRepo = errors.New("git のリポジトリの中で実行してください")
+	ErrNotRepo = i18n.Errorf(tNotRepo)
 	// ErrBadBranch is why a branch name that is not safe to use is refused.
-	ErrBadBranch = errors.New("このブランチの名前は使えません")
+	ErrBadBranch = i18n.Errorf(tBadBranch)
 	// ErrDetached is why there is no current branch.
-	ErrDetached = errors.New("今のブランチがありません (detached HEAD)。ブランチを指定してください")
+	ErrDetached = i18n.Errorf(tDetached)
 	// ErrOldGit is why a git older than 2.31 is refused.
-	ErrOldGit = errors.New("git 2.31 以上が要ります")
+	ErrOldGit = i18n.Errorf(tOldGit)
 )
 
 // Repo is a repository with a working tree, found from the directory yugao started in.
@@ -42,7 +42,7 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 		if errors.As(err, &ge) && strings.Contains(ge.Msg, "path-format") {
 			return nil, ErrOldGit
 		}
-		return nil, fmt.Errorf("%w (%v)", ErrNotRepo, err)
+		return nil, i18n.Errorf(tWithCause, ErrNotRepo, err)
 	}
 	common := strings.TrimSpace(out)
 	if !filepath.IsAbs(common) {
@@ -105,7 +105,7 @@ func (r *Repo) CheckBranch(ctx context.Context, name string) error {
 // refs/heads/FEAT/X would read refs/heads/feat/x, and the same branch could get a second
 // live review under another spelling.
 func (r *Repo) BranchOID(ctx context.Context, name string) (string, error) {
-	missing := fmt.Errorf("ブランチ %s がありません", name)
+	missing := i18n.Errorf(tNoBranch, name)
 	ref := "refs/heads/" + name
 	oid, err := r.revParse(ctx, ref)
 	if err != nil {
@@ -131,7 +131,7 @@ func (r *Repo) revParse(ctx context.Context, ref string) (string, error) {
 	}
 	oid := strings.TrimSpace(out)
 	if !review.ValidOID(oid) {
-		return "", fmt.Errorf("git rev-parse の答えが oid ではありません")
+		return "", i18n.Errorf(tRevParseOID)
 	}
 	return oid, nil
 }
@@ -183,7 +183,7 @@ func (r *Repo) DefaultBranch(ctx context.Context, remote string) string {
 // or from refs/heads/<base> when there is none. base must have passed CheckBranch.
 func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (string, error) {
 	if !review.ValidOID(headOID) {
-		return "", fmt.Errorf("head の oid が正しくありません")
+		return "", i18n.Errorf(tBadHeadOID)
 	}
 	var baseOID string
 	var err error
@@ -192,16 +192,16 @@ func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (str
 	}
 	if baseOID == "" {
 		if baseOID, err = r.revParse(ctx, "refs/heads/"+base); err != nil {
-			return "", fmt.Errorf("base のブランチ %s がありません", base)
+			return "", i18n.Errorf(tNoBaseBranch, base)
 		}
 	}
 	out, err := r.git(ctx, "merge-base", "--end-of-options", baseOID, headOID)
 	if err != nil {
-		return "", fmt.Errorf("base のブランチ %s と head に共通の祖先がありません", base)
+		return "", i18n.Errorf(tNoCommonBase, base)
 	}
 	oid := strings.TrimSpace(out)
 	if !review.ValidOID(oid) {
-		return "", fmt.Errorf("git merge-base の答えが oid ではありません")
+		return "", i18n.Errorf(tMergeBaseOID)
 	}
 	return oid, nil
 }
@@ -228,7 +228,7 @@ func (r *Repo) Identity(ctx context.Context, remote string) (owner, name string)
 // Commits are the commits of base..head, oldest first.
 func (r *Repo) Commits(ctx context.Context, base, head string) ([]review.Commit, error) {
 	if !review.ValidOID(base) || !review.ValidOID(head) {
-		return nil, fmt.Errorf("oid が正しくありません")
+		return nil, i18n.Errorf(tBadOID)
 	}
 	out, err := r.git(ctx, "log", "--no-color", "--reverse", "--format=%H%x00%s%x00", "--end-of-options", base+".."+head)
 	if err != nil {

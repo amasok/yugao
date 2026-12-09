@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/ghsync"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -43,7 +44,7 @@ type Services struct {
 
 // ErrOtherCommonDir is a repository whose common directory git finds is not the one
 // expected (WithCommonDir).
-var ErrOtherCommonDir = errors.New("git が見つけた .git が、横断の画面で読んだものと違います")
+var ErrOtherCommonDir = i18n.Errorf(tOtherCommonDir)
 
 // Close closes the store.
 func (s *Services) Close() error { return s.store.Close() }

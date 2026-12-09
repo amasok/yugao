@@ -3,7 +3,6 @@ package approvalkey
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/filelock"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // AgentSyncFile is the file that counts the agents' syncs (openspec/changes/archive/2026-12-04-review-response
@@ -30,9 +30,12 @@ const (
 // ErrAgentSyncLimit is why an agent's sync is refused: AgentSyncsPerHour in the last hour.
 type ErrAgentSyncLimit struct{ RetryAfter time.Duration }
 
-func (e *ErrAgentSyncLimit) Error() string {
-	m := int((e.RetryAfter + time.Minute - 1) / time.Minute)
-	return fmt.Sprintf("取り込みの上限です。%d 分後に", max(m, 1))
+func (e *ErrAgentSyncLimit) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l (i18n.Localizer).
+func (e *ErrAgentSyncLimit) Localize(l i18n.Lang) string {
+	m := max(int((e.RetryAfter+time.Minute-1)/time.Minute), 1)
+	return tSyncLimit.N(l, m, m)
 }
 
 // AgentSyncs counts the agents' syncs in a file at path, which must not be inside any of
@@ -130,12 +133,12 @@ func (a *AgentSyncs) read() ([]time.Time, error) {
 		return nil, err
 	}
 	if len(b) > maxAgentSyncFile {
-		return nil, fmt.Errorf("%s が大きすぎます", a.path)
+		return nil, i18n.Errorf(tFileTooLarge, a.path)
 	}
 	var d agentSyncDoc
 	if err := json.Unmarshal(b, &d); err != nil {
 		// A file that is not ours to read is not a reason to sync without a count: refuse.
-		return nil, fmt.Errorf("%s を読めません: %w", a.path, err)
+		return nil, i18n.Errorf(tFileUnread, a.path, err)
 	}
 	return d.Times, nil
 }
@@ -169,13 +172,13 @@ func (a *AgentSyncs) write(times []time.Time) error {
 
 // lockFile takes the lock path (the system's lock on the file), waiting up to lockWait.
 func lockFile(path string) (func(), error) {
-	return lockFileAs(path, "取り込みの回数のファイルを、ほかのプロセスが使っています")
+	return lockFileAs(path, tSyncFileBusy)
 }
 
 // lockFileAs is lockFile, saying busy when the lock is not had in time. The lock is the
 // system's lock on the file (filelock): a lock left by a dead process is free at once, and
 // a live holder's lock is never taken over by its age (a takeover by age let two waiters
 // both hold it: issue #83).
-func lockFileAs(path, busy string) (func(), error) {
-	return filelock.Lock(path, lockWait, busy)
+func lockFileAs(path string, busy i18n.Text) (func(), error) {
+	return filelock.LockOr(path, lockWait, i18n.Errorf(busy))
 }

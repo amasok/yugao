@@ -22,14 +22,25 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
 	// Each stage of openspec/changes/i18n/tasks.md adds the packages it moved.
+	_ "github.com/amasok/yugao/internal/agentask"
+	_ "github.com/amasok/yugao/internal/approvalkey"
+	_ "github.com/amasok/yugao/internal/browser"
+	_ "github.com/amasok/yugao/internal/config"
 	_ "github.com/amasok/yugao/internal/domain/actor"
 	_ "github.com/amasok/yugao/internal/domain/anchor"
 	_ "github.com/amasok/yugao/internal/domain/outbox"
 	_ "github.com/amasok/yugao/internal/domain/review"
+	_ "github.com/amasok/yugao/internal/filelock"
 	_ "github.com/amasok/yugao/internal/ghsync"
 	_ "github.com/amasok/yugao/internal/github"
+	_ "github.com/amasok/yugao/internal/gitrepo"
+	_ "github.com/amasok/yugao/internal/mdrender"
+	_ "github.com/amasok/yugao/internal/privfile"
 	_ "github.com/amasok/yugao/internal/readmodel"
 	_ "github.com/amasok/yugao/internal/store"
+	_ "github.com/amasok/yugao/internal/webauthn"
+	_ "github.com/amasok/yugao/internal/wire"
+	_ "github.com/amasok/yugao/internal/workspace"
 )
 
 const i18nPath = modulePath + "/internal/i18n"
@@ -50,6 +61,8 @@ var quotedWords = map[string][]string{
 	// The size in a hook's value of a push run, as gitrepo writes it: the value is part of
 	// the approval's fingerprint, so it is the same in every language.
 	"internal/readmodel": {"バイト"},
+	// gitrepo writes that value (pushruns.go, fastforward.go).
+	"internal/gitrepo": {"バイト"},
 }
 
 // noJapanesePackages are the packages whose text has all moved to pairs: they may write a
@@ -57,14 +70,26 @@ var quotedWords = map[string][]string{
 // or one of inputWords. Each stage of openspec/changes/i18n/tasks.md adds the packages it
 // finished.
 var noJapanesePackages = []string{
+	"internal/agentask",
+	"internal/approvalkey",
+	"internal/browser",
+	"internal/config",
 	"internal/domain/actor",
 	"internal/domain/anchor",
 	"internal/domain/outbox",
 	"internal/domain/review",
+	"internal/filelock",
 	"internal/ghsync",
 	"internal/github",
+	"internal/gitrepo",
+	"internal/mdrender",
+	"internal/privfile",
 	"internal/readmodel",
 	"internal/store",
+	"internal/termsafe",
+	"internal/webauthn",
+	"internal/wire",
+	"internal/workspace",
 }
 
 // frozenVars are, per package, the package variables whose literals are not checked: the

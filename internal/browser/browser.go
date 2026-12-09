@@ -3,20 +3,21 @@ package browser
 
 import (
 	"errors"
-	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Open opens url in the default browser (macOS: open, Linux: xdg-open). Only https URLs
 // are opened: `open` would also run file:// paths and custom schemes (other apps).
 func Open(rawURL string) error {
 	if u, err := url.Parse(rawURL); err != nil || u.Scheme != "https" || u.Host == "" {
-		return fmt.Errorf("https 以外の URL は開きません: %q", rawURL)
+		return i18n.Errorf(tNotHTTPS, rawURL)
 	}
 	return start(rawURL)
 }
@@ -26,7 +27,7 @@ func Open(rawURL string) error {
 // query (the token) and nothing else: no other host, path, user or fragment.
 func OpenLoopback(rawURL string) error {
 	if !loopbackURL(rawURL) {
-		return errors.New("手元の yugao のページ (http://localhost:<port>/) 以外は開きません")
+		return i18n.Errorf(tNotLoopback)
 	}
 	return start(rawURL)
 }
@@ -54,7 +55,7 @@ var start = func(rawURL string) error {
 		cmd = "open"
 	case "linux":
 		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-			return errors.New("ブラウザを開ける環境ではありません（DISPLAY が未設定）")
+			return i18n.Errorf(tNoDisplay)
 		}
 		cmd = "xdg-open"
 	default:

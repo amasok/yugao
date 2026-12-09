@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/yugao/internal/i18n"
+
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -38,7 +40,7 @@ const (
 )
 
 // ErrTooLarge is what a call whose output passes its limit returns.
-var ErrTooLarge = errors.New("git の出力が大きすぎます")
+var ErrTooLarge = i18n.Errorf(tTooLarge)
 
 // strippedEnv are the variables taken out of git's environment: they would point git at
 // another repository, work tree, index or object store, or run a command of their own.
@@ -122,7 +124,7 @@ func runWith(ctx context.Context, dir string, limit int, environ []string, args 
 	if err != nil {
 		cmd := clip(termsafe.String(strings.Join(args, " ")))
 		if ctx.Err() == context.DeadlineExceeded {
-			return nil, fmt.Errorf("git %s: %s で打ち切りました", cmd, callTimeout)
+			return nil, i18n.Errorf(tTimedOut, cmd, callTimeout)
 		}
 		msg := strings.TrimSpace(stderr)
 		ge := &Error{Args: cmd, Exit: exitCode(err)}
@@ -189,7 +191,7 @@ func partialClone(ctx context.Context, dir string, environ []string, args []stri
 
 // ErrNotFetched is why a read failed in a partial clone: git may need what the clone left
 // out, and yugao does not fetch it while reading (#49).
-var ErrNotFetched = errors.New("部分クローンで手元にないオブジェクトを読もうとしました。yugao は読むときに取得しません。git で取ってきてから (例: 同じ差分を git diff で、同じファイルを git show <コミット>:<パス> で一度表示する)、やり直してください")
+var ErrNotFetched = i18n.Errorf(tNotFetched)
 
 // Error is a git command that failed.
 type Error struct {

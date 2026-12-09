@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Fetching another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md
@@ -261,11 +262,11 @@ func (r *Repo) MergeBaseOf(ctx context.Context, a, b string) (string, error) {
 	}
 	out, err := r.git(ctx, "merge-base", "--end-of-options", a, b)
 	if err != nil {
-		return "", errors.New("base と head に共通の祖先がありません")
+		return "", i18n.Errorf(tNoCommonAnc)
 	}
 	oid := strings.TrimSpace(out)
 	if !validOID(oid) {
-		return "", errors.New("git merge-base の答えが oid ではありません")
+		return "", i18n.Errorf(tMergeBaseOID)
 	}
 	return oid, nil
 }

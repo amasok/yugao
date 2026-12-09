@@ -13,6 +13,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/xdg"
@@ -52,29 +53,21 @@ func LoadFile(path string) (Config, error) {
 	// written (openspec/changes/archive/2026-12-06-ask-agent design.md 2 章). The owner and mode are of the
 	// file that was read.
 	if len(cfg.Agent.Command) > 0 && writableByOthers(fi) {
-		cfg.Agent.Command, cfg.AgentRefused = nil, agentRefusedText
+		cfg.Agent.Command, cfg.AgentRefused = nil, tAgentRefused.In(i18n.Default())
 	}
 	// [web_approval] enabled lets the browser approve (openspec/changes/archive/2026-12-07-web-approval
 	// design.md 1 章): it is on only from a config.toml that a sandbox or another user
 	// cannot have written.
 	if cfg.WebApproval.Enabled && writableByOthers(fi) {
-		cfg.WebApproval.Enabled, cfg.WebApprovalRefused = false, webApprovalRefusedText
+		cfg.WebApproval.Enabled, cfg.WebApprovalRefused = false, tWebApprovalRefused.In(i18n.Default())
 	}
 	// [ui] editor is run by the TUI's ctrl+e: the same, or a config.toml someone else wrote
 	// could run any program. $VISUAL and $EDITOR are used instead.
 	if cfg.UI.Editor != "" && writableByOthers(fi) {
-		cfg.UI.Editor, cfg.EditorRefused = "", editorRefusedText
+		cfg.UI.Editor, cfg.EditorRefused = "", tEditorRefused.In(i18n.Default())
 	}
 	return cfg, nil
 }
-
-// editorRefusedText is why [ui] editor is not used when config.toml can be written by
-// someone else.
-const editorRefusedText = "設定ファイルをほかの人が書けるので [ui] editor を使いません ($VISUAL・$EDITOR を使います)"
-
-// webApprovalRefusedText is why [web_approval] enabled is not taken when config.toml can
-// be written by someone else.
-const webApprovalRefusedText = "設定ファイルをほかの人が書けるので [web_approval] enabled を使いません"
 
 // readFile reads path, a regular file of at most MaxFileSize bytes, with what the open
 // file is (its owner and mode, for [agent] command).

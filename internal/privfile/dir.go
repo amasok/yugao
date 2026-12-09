@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -15,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Dir is a folder the user named ([agent] exchange_dir), checked by OpenDirAs. The names
@@ -27,8 +28,8 @@ type Dir struct {
 
 // Called is how the errors of OpenDirAs call the folder, and what they tell to do instead.
 type Called struct {
-	Name   string // "[agent] exchange_dir のフォルダ"
-	Advice string // "受け渡し専用のフォルダを作って exchange_dir に書いてください"
+	Name   i18n.Text // the [agent] exchange_dir folder
+	Advice i18n.Text // make a folder only for handing over and write it in exchange_dir
 }
 
 // OpenDirAs checks path for handing files over, the folder called as c says in its errors:
@@ -44,42 +45,42 @@ func OpenDirAs(path string, own []string, c Called) (*Dir, error) {
 	}
 	real, err := filepath.EvalSymlinks(abs)
 	if err != nil {
-		return nil, fmt.Errorf("%s %s が見つかりません: %w", name, path, err)
+		return nil, i18n.Errorf(tNotFound, name, path, err)
 	}
 	fi, err := os.Stat(real)
 	if err != nil {
 		return nil, err
 	}
 	if !fi.IsDir() {
-		return nil, fmt.Errorf("%s %s はフォルダではありません", name, path)
+		return nil, i18n.Errorf(tNotDir, name, path)
 	}
 	if real == filepath.Dir(real) {
-		return nil, fmt.Errorf("%sに / は使えません。%s", name, advice)
+		return nil, i18n.Errorf(tRoot, name, advice)
 	}
 	// compared as files, not as names: a case-insensitive file system has many names for one
 	if home, err := os.UserHomeDir(); err == nil && under(home, fi) {
-		return nil, fmt.Errorf("%sに、ホームフォルダとその上のフォルダは使えません。%s", name, advice)
+		return nil, i18n.Errorf(tHome, name, advice)
 	}
 	for _, o := range own {
 		if of, err := os.Stat(o); err == nil && under(real, of) {
-			return nil, fmt.Errorf("%sに、yugao の設定・データのフォルダ (%s) は使えません", name, o)
+			return nil, i18n.Errorf(tOwn, name, o)
 		}
 	}
 	// not in a hidden folder at any level (~/.config/<tool>, <repo>/.claude, ...): other
 	// tools' settings and keys are there
 	for _, c := range strings.Split(real, string(filepath.Separator)) {
 		if strings.HasPrefix(c, ".") {
-			return nil, fmt.Errorf("%sに、. で始まるフォルダ (ほかの道具の設定のフォルダなど) とその中は使えません。%s", name, advice)
+			return nil, i18n.Errorf(tHidden, name, advice)
 		}
 	}
 	if inLibrary(real) {
-		return nil, fmt.Errorf("%sに、~/Library とその中 (アプリの設定とデータ) は使えません。%s", name, advice)
+		return nil, i18n.Errorf(tLibrary, name, advice)
 	}
 	if err := checkOwner(fi); err != nil {
-		return nil, fmt.Errorf("%s %s: %w", name, path, err)
+		return nil, i18n.Errorf(tOwner, name, path, err)
 	}
 	if _, err := os.Lstat(filepath.Join(real, ".git")); err == nil {
-		return nil, fmt.Errorf("%sに .git があります (リポジトリの根のようです)。中のファイルを書き換えないよう、%s", name, advice)
+		return nil, i18n.Errorf(tGit, name, advice)
 	}
 	d := &Dir{path: real, shown: filepath.Clean(abs), info: fi}
 	d.removeTemps(time.Now().Add(-staleTemp))
@@ -160,7 +161,7 @@ func under(p string, dir os.FileInfo) bool {
 // the caller's to check.
 
 // ErrMoved is a folder that is not the one checked any more.
-var ErrMoved = errors.New("フォルダが、確かめたときのものではありません (動かされたか、置き換えられました)")
+var ErrMoved = i18n.Errorf(tMoved)
 
 // ErrNotRegular is a file that is not a regular file: a symbolic link, a FIFO, a folder,
 // also one put in place of the file between looking at it and opening it.

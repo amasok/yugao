@@ -63,11 +63,13 @@ var layers = map[string]layer{
 	"internal/settings":  layerShared,
 	"internal/readmodel": layerShared,
 
+	// WebAuthn's checks for yugao web (openspec/changes/archive/2026-12-07-web-approval design.md 3.2): the
+	// standard library only, no file or network. Shared (not common) since its errors are
+	// pairs of text (internal/i18n, a domain package; Issue #46).
+	"internal/webauthn": layerShared,
+
 	"internal/termsafe": layerCommon,
 	"internal/xdg":      layerCommon,
-	// WebAuthn's checks for yugao web (openspec/changes/archive/2026-12-07-web-approval design.md 3.2): the
-	// standard library only, no file or network.
-	"internal/webauthn": layerCommon,
 
 	"internal/tui":       layerEntry,
 	"internal/webui":     layerEntry, // yugao web (openspec/changes/archive/2026-12-07-web-approval design.md 7 章)

@@ -3,13 +3,14 @@ package approvalkey
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // OthersReadFile is the file that keeps when the other people's pull requests were last
@@ -20,7 +21,7 @@ import (
 const OthersReadFile = "others-read.json"
 
 // othersWhat is the file's name in the messages.
-const othersWhat = "読んだ時刻のファイル"
+var othersWhat = tOthersWhat
 
 // The bounds of the file.
 const (
@@ -51,7 +52,7 @@ type othersDoc struct {
 
 // ErrOthersReadBroken is a file that could not be read (not JSON, too large): it was
 // replaced with an empty one, used from the next reading on.
-var ErrOthersReadBroken = errors.New("読んだ時刻のファイルが壊れていたので、空にしました。次から読めます")
+var ErrOthersReadBroken = i18n.Errorf(tOthersBroken)
 
 // OthersGate keeps the readings' times in a file at path, which must not be inside any of
 // inside (the repository's work tree and git folder).
@@ -74,7 +75,7 @@ func NewOthersGate(path string, inside ...string) *OthersGate {
 func (g *OthersGate) Update(fn func(r *OthersRecord) bool) error {
 	k := &Key{path: g.path, inside: g.inside}
 	if err := k.checkPlace(); err != nil {
-		return fmt.Errorf("%s がリポジトリの中にあるので使いません。XDG_STATE_HOME をリポジトリの外にしてください", g.path)
+		return i18n.Errorf(tOthersInRepo, g.path)
 	}
 	dir := filepath.Dir(g.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -87,7 +88,7 @@ func (g *OthersGate) Update(fn func(r *OthersRecord) bool) error {
 	if err := checkDirAs(othersWhat, dir, fi); err != nil {
 		return err
 	}
-	unlock, err := lockFileAs(g.path+".lock", "読んだ時刻のファイルを、ほかのプロセスが使っています")
+	unlock, err := lockFileAs(g.path+".lock", tOthersBusy)
 	if err != nil {
 		return err
 	}
@@ -161,7 +162,7 @@ func (g *OthersGate) write(rec OthersRecord) error {
 		return err
 	}
 	if len(b) > maxOthersReadDoc {
-		return fmt.Errorf("%s が大きすぎます", g.path)
+		return i18n.Errorf(tFileTooLarge, g.path)
 	}
 	f, err := os.CreateTemp(filepath.Dir(g.path), ".others-read-*")
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // ErrDiffTooLarge is why a diff of more than 16 MiB or 200,000 lines is not read.
@@ -21,7 +22,7 @@ var ErrDiffTooLarge = anchor.ErrDiffTooLarge
 // command line (prefixes, no colour, plain submodule lines).
 func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, error) {
 	if !review.ValidOID(base) || !review.ValidOID(head) {
-		return nil, fmt.Errorf("oid が正しくありません")
+		return nil, i18n.Errorf(tBadOID)
 	}
 	out, err := run(ctx, r.common, maxDiffOutput,
 		"--git-dir="+r.common, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--unified=3",
@@ -59,7 +60,7 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 	finish := func() error {
 		if f != nil {
 			if f.Path == "" {
-				return fmt.Errorf("差分を読めません: ファイルのパスが分かりません")
+				return i18n.Errorf(tDiffNoPath)
 			}
 			files = append(files, *f)
 		}
@@ -103,7 +104,7 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 			case '\\':
 				continue // "\ No newline at end of file"
 			}
-			return nil, fmt.Errorf("差分を読めません: hunk の中の行 %q", clip(s))
+			return nil, i18n.Errorf(tDiffHunkLine, clip(s))
 		}
 		switch {
 		case strings.HasPrefix(s, "diff --git "):
@@ -115,7 +116,7 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 			if strings.TrimSpace(s) == "" {
 				continue
 			}
-			return nil, fmt.Errorf("差分を読めません: %q", clip(s))
+			return nil, i18n.Errorf(tDiffLine, clip(s))
 		case strings.HasPrefix(s, "@@ "):
 			nh, err := parseHunkHeader(s)
 			if err != nil {
@@ -177,18 +178,18 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 				p = minusPath // a deleted file: the base's path
 			}
 			if p == "" {
-				return nil, fmt.Errorf("差分を読めません: %q", clip(s))
+				return nil, i18n.Errorf(tDiffLine, clip(s))
 			}
 			f.Path = p
 		case strings.HasPrefix(s, "index "), strings.HasPrefix(s, "old mode "), strings.HasPrefix(s, "new mode "),
 			strings.HasPrefix(s, "similarity index "), strings.HasPrefix(s, "dissimilarity index "):
 			// The paths are known from the diff --git line and the rename lines.
 		default:
-			return nil, fmt.Errorf("差分を読めません: %q", clip(s))
+			return nil, i18n.Errorf(tDiffLine, clip(s))
 		}
 	}
 	if h != nil && (oldLeft > 0 || newLeft > 0) {
-		return nil, fmt.Errorf("差分を読めません: hunk が途中で終わっています")
+		return nil, i18n.Errorf(tDiffHunkEnded)
 	}
 	if err := finish(); err != nil {
 		return nil, err
@@ -244,7 +245,7 @@ func headerPath(rest, prefix string) (string, error) {
 	}
 	p, ok := strings.CutPrefix(rest, prefix)
 	if !ok {
-		return "", fmt.Errorf("差分を読めません: %q", clip(rest))
+		return "", i18n.Errorf(tDiffLine, clip(rest))
 	}
 	return p, nil
 }
@@ -262,7 +263,7 @@ func readPath(s string) (path, rest string, err error) {
 				return p, s[i+1:], err
 			}
 		}
-		return "", "", fmt.Errorf("差分を読めません: 閉じていない引用 %q", clip(s))
+		return "", "", i18n.Errorf(tDiffOpenQuote, clip(s))
 	}
 	if i := strings.IndexByte(s, ' '); i >= 0 {
 		return s[:i], s[i:], nil
@@ -277,7 +278,7 @@ func unquote(s string) (string, error) {
 		return s, nil
 	}
 	if len(s) < 2 || !strings.HasSuffix(s, `"`) {
-		return "", fmt.Errorf("差分を読めません: 引用 %q", clip(s))
+		return "", i18n.Errorf(tDiffQuote, clip(s))
 	}
 	body := s[1 : len(s)-1]
 	var b strings.Builder
@@ -289,7 +290,7 @@ func unquote(s string) (string, error) {
 		}
 		i++
 		if i >= len(body) {
-			return "", fmt.Errorf("差分を読めません: 引用 %q", clip(s))
+			return "", i18n.Errorf(tDiffQuote, clip(s))
 		}
 		switch e := body[i]; e {
 		case 'a':
@@ -310,16 +311,16 @@ func unquote(s string) (string, error) {
 			b.WriteByte(e)
 		case '0', '1', '2', '3':
 			if i+2 >= len(body) {
-				return "", fmt.Errorf("差分を読めません: 引用 %q", clip(s))
+				return "", i18n.Errorf(tDiffQuote, clip(s))
 			}
 			v, err := strconv.ParseUint(body[i:i+3], 8, 8)
 			if err != nil {
-				return "", fmt.Errorf("差分を読めません: 引用 %q", clip(s))
+				return "", i18n.Errorf(tDiffQuote, clip(s))
 			}
 			b.WriteByte(byte(v))
 			i += 2
 		default:
-			return "", fmt.Errorf("差分を読めません: 引用 %q", clip(s))
+			return "", i18n.Errorf(tDiffQuote, clip(s))
 		}
 	}
 	return b.String(), nil
@@ -327,7 +328,7 @@ func unquote(s string) (string, error) {
 
 // parseHunkHeader reads "@@ -a[,b] +c[,d] @@ header".
 func parseHunkHeader(s string) (anchor.Hunk, error) {
-	bad := fmt.Errorf("差分を読めません: hunk の見出し %q", clip(s))
+	bad := i18n.Errorf(tDiffHunkHeader, clip(s))
 	rest := strings.TrimPrefix(s, "@@ ")
 	end := strings.Index(rest, " @@")
 	if end < 0 {

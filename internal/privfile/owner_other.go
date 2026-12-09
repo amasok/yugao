@@ -5,10 +5,11 @@
 package privfile
 
 import (
-	"errors"
 	"os"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // checkOwner: the owner of a folder cannot be checked here, so none is used (the shared
 // folder of [agent] exchange_dir is for unix only).
-func checkOwner(os.FileInfo) error { return errors.New("この OS では使えません") }
+func checkOwner(os.FileInfo) error { return i18n.Errorf(tUnsupported) }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/gitrepo"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/workspace"
@@ -110,9 +111,14 @@ func (c *CrossServices) Stamp(name string) string {
 // show (design.md 8.4, 8.5): migrating says it was to be migrated first. The paths in it
 // are the repository's name and below.
 func (c *CrossServices) EnterError(name string, migrating bool, err error) string {
+	return c.enterError(i18n.Default(), name, migrating, err)
+}
+
+// enterError is EnterError in l.
+func (c *CrossServices) enterError(l i18n.Lang, name string, migrating bool, err error) string {
 	n := termsafe.Visible(name)
 	why := func(e error) string {
-		s := reason(e)
+		s := reasonIn(l, e)
 		if dir := c.folder.RepoDir(name); dir != "" {
 			s = strings.ReplaceAll(s, termsafe.Visible(dir), n)
 		}
@@ -122,25 +128,25 @@ func (c *CrossServices) EnterError(name string, migrating bool, err error) strin
 	var ve *store.VersionError
 	switch {
 	case migrating && errors.As(err, &me):
-		s := fmt.Sprintf("%s を移せませんでした: 移行 %d で失敗しました (%s)。版 %d のままで、何も移していません", n, me.Step, why(me.Err), me.Reached)
 		if me.Backup != "" {
-			s += "。移す前の写しは backups/" + termsafe.Visible(me.Backup) + " です"
+			return tMigrateFailedBackup.F(l, n, me.Step, why(me.Err), me.Reached, termsafe.Visible(me.Backup))
 		}
-		return s
+		return tMigrateFailed.F(l, n, me.Step, why(me.Err), me.Reached)
 	case errors.Is(err, store.ErrBusy):
-		return n + " はほかの yugao が使っています。しばらくしてからもう一度"
+		return tEnterBusy.F(l, n)
 	case migrating && errors.Is(err, store.ErrVersionChanged):
-		return n + " の版が変わりました。何も変えていません"
+		return tEnterVersionChanged.F(l, n)
 	case migrating && errors.Is(err, store.ErrBackup):
-		return n + " を移せませんでした: 写しを作れません (" + strings.TrimPrefix(why(err), store.ErrBackup.Error()+": ") + ")。何も変えていません"
+		// ErrBackup's own words are the same in every language: only what follows is shown.
+		return tEnterNoBackup.F(l, n, strings.TrimPrefix(why(err), store.ErrBackup.Error()+": "))
 	case migrating:
-		return n + " を移せませんでした: " + why(err) + "。何も変えていません"
+		return tEnterMigrateFailed.F(l, n, why(err))
 	case errors.Is(err, store.ErrNoData):
-		return n + " を開けませんでした: データがありません (作りません)"
+		return tEnterNoData.F(l, n)
 	case errors.As(err, &ve) && ve.Older():
-		return n + " を開けませんでした: 版が違います (古い yugao のデータ)。enter で移して開けます"
+		return tEnterOlder.F(l, n)
 	case errors.As(err, &ve):
-		return n + " を開けませんでした: 版が違います (新しい yugao のデータ)。新しい yugao で開いてください"
+		return tEnterNewer.F(l, n)
 	}
-	return n + " を開けませんでした: " + why(err)
+	return tEnterFailed.F(l, n, why(err))
 }

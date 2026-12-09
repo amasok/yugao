@@ -11,10 +11,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/privfile"
 )
 
-var testCalled = privfile.Called{Name: "共有フォルダ", Advice: "専用のフォルダを作ってください"}
+var (
+	testName   = i18n.New("共有フォルダ", "the shared folder")
+	testAdvice = i18n.New("専用のフォルダを作ってください", "make a folder only for it")
+	testCalled = privfile.Called{Name: testName, Advice: testAdvice}
+)
 
 // fastFolder is a folder Asker on a new temporary folder, looking every 10 ms and taking
 // an answer unchanged for 50 ms.

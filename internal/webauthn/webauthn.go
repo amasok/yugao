@@ -21,10 +21,11 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"io"
 	"strings"
 	"time"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The COSE algorithms a key may use.
@@ -55,15 +56,15 @@ const (
 
 // Why a registration or an assertion is refused.
 var (
-	ErrInput             = errors.New("本人確認の応答の形が違います")
-	ErrChallenge         = errors.New("本人確認の challenge が、この承認のものではありません")
-	ErrClientData        = errors.New("本人確認の応答の種類か origin が、この画面のものではありません")
-	ErrRPID              = errors.New("本人確認の応答が localhost のものではありません")
-	ErrFlags             = errors.New("本人確認で、利用者の確かめ (指紋など) がされていません")
-	ErrUnknownCredential = errors.New("登録されていない鍵です")
-	ErrSignature         = errors.New("本人確認の署名が合いません")
-	ErrSignCount         = errors.New("鍵の署名の回数が戻っています。鍵が写された疑いがあるので承認しません")
-	ErrKey               = errors.New("使えない鍵です (P-256 の ECDSA か、2048 ビット以上の RSA だけ)")
+	ErrInput             = i18n.Errorf(tInput)
+	ErrChallenge         = i18n.Errorf(tChallenge)
+	ErrClientData        = i18n.Errorf(tClientData)
+	ErrRPID              = i18n.Errorf(tRPID)
+	ErrFlags             = i18n.Errorf(tFlags)
+	ErrUnknownCredential = i18n.Errorf(tUnknownCredential)
+	ErrSignature         = i18n.Errorf(tSignature)
+	ErrSignCount         = i18n.Errorf(tSignCount)
+	ErrKey               = i18n.Errorf(tKey)
 )
 
 // Config is where the assertions must come from.
