@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -90,6 +91,11 @@ func TestStatusFilterJSONAndLines(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(lines, "絞り込み: リポジトリ web ・ 作者 自分\n") || strings.Contains(lines, "fix-api") ||
 		!strings.Contains(lines, "fix-web") {
 		t.Errorf("lines %q", lines)
+	}
+	var en bytes.Buffer
+	writeFilter(&en, i18n.En, readmodel.Status{Filter: &readmodel.StatusFilter{Repo: "web", Author: "alice"}})
+	if en.String() != "filter: repository web · author @alice\n\n" {
+		t.Errorf("en %q", en.String())
 	}
 	plain, _, _ := runStatusFilter(t, readmodel.StatusFolder)
 	if strings.Contains(plain, "絞り込み") || !strings.Contains(plain, "fix-api") {

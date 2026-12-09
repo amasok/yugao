@@ -174,7 +174,7 @@ With `--json`, `filter` is added at the top level only while filtering. `repos`,
 | `filter.author` | The value of `--author` (`@me` or a login; `""` without it) |
 | `filter.before` | Only when `reviews` were read: the counts `{direct, team, none}` before filtering (`reviews.counts` are after) |
 
-Without `--json`, one line, 「絞り込み: リポジトリ api ・ 作者 @alice」, comes first.
+Without `--json`, one line, `filter: repository api · author @alice`, comes first. For your own rows use `@me`: your login is the same as `@me` only when `--reviews` were read.
 
 ## approval show (read-only)
 

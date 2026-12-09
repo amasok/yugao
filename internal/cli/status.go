@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
@@ -112,24 +113,34 @@ filter.before: {direct, team, none} counts the reviews' rows read before filteri
 // was read.
 const ExitUsage = 2
 
-// writeFilter writes the filter of st, when there is one, as the cross-repo view's line.
-func writeFilter(w io.Writer, st readmodel.Status) {
+// The words of the filter's line (openspec/changes/cross-organize/design.md 2.1・7 章).
+var (
+	tFilterLine   = i18n.New("絞り込み: %s", "filter: %s")
+	tFilterRepo   = i18n.New("リポジトリ %s", "repository %s")
+	tFilterMe     = i18n.New("作者 自分", "author you")
+	tFilterAuthor = i18n.New("作者 @%s", "author @%s")
+	tFilterSep    = i18n.New(" ・ ", " · ")
+)
+
+// writeFilter writes the filter of st in l, when there is one, as the cross-repo view's
+// line.
+func writeFilter(w io.Writer, l i18n.Lang, st readmodel.Status) {
 	f := st.Filter
 	if f == nil {
 		return
 	}
 	var s []string
 	if f.Repo != "" {
-		s = append(s, "リポジトリ "+oneLine(f.Repo))
+		s = append(s, tFilterRepo.F(l, oneLine(f.Repo)))
 	}
 	switch f.Author {
 	case "":
 	case readmodel.AuthorMe:
-		s = append(s, "作者 自分")
+		s = append(s, tFilterMe.In(l))
 	default:
-		s = append(s, "作者 @"+oneLine(f.Author))
+		s = append(s, tFilterAuthor.F(l, oneLine(f.Author)))
 	}
-	fmt.Fprintln(w, "絞り込み: "+strings.Join(s, " ・ "))
+	fmt.Fprintln(w, tFilterLine.F(l, strings.Join(s, tFilterSep.In(l))))
 	fmt.Fprintln(w)
 }
 
@@ -146,7 +157,7 @@ var markText = map[string]string{
 // writeStatus writes st as short lines (design.md 5 章), its reviews after them.
 func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 	w := out(cmd)
-	writeFilter(w, st)
+	writeFilter(w, Lang(cmd), st)
 	writeChanges(w, st)
 	if st.Planned != nil {
 		writePlanned(w, *st.Planned)

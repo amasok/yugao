@@ -172,7 +172,7 @@ PR 予定 (worktree・yugao の変更なし)
 | `filter.author` | `--author` の値 (`@me` かログイン名。なければ `""`) |
 | `filter.before` | `reviews` を読めたときだけ。絞る前の `{direct, team, none}` の数 (`reviews.counts` は絞ったあとの数) |
 
-`--json` なしでは、先頭に「絞り込み: リポジトリ api ・ 作者 @alice」の 1 行が出ます。
+`--json` なしでは、先頭に「絞り込み: リポジトリ api ・ 作者 @alice」の 1 行が出ます。自分の行には `@me` を使います (自分の login が `@me` と同じになるのは `--reviews` を読めたときだけです)。
 
 ## approval show (読むだけ)
 
