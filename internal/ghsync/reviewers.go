@@ -25,20 +25,20 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 		case !n.Team:
 			users = append(users, i)
 		case !strings.EqualFold(n.Org(), owner):
-			out[i].Why = review.ErrReviewerOrg.Error()
+			out[i].Why, out[i].Kind = review.ErrReviewerOrg.Error(), review.FoundOtherOrg
 		default:
 			teams = append(teams, i)
 		}
 	}
 	if len(users) > github.MaxLookup {
 		for _, i := range users[github.MaxLookup:] {
-			out[i].Why = review.WhyUnconfirmed.In(i18n.Default())
+			out[i].Why, out[i].Kind = review.WhyUnconfirmed.In(i18n.Default()), review.FoundUnconfirmed
 		}
 		users = users[:github.MaxLookup]
 	}
 	if len(teams) > github.MaxLookup {
 		for _, i := range teams[github.MaxLookup:] {
-			out[i].Why = review.WhyUnconfirmed.In(i18n.Default())
+			out[i].Why, out[i].Kind = review.WhyUnconfirmed.In(i18n.Default()), review.FoundUnconfirmed
 		}
 		teams = teams[:github.MaxLookup]
 	}
@@ -48,7 +48,7 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 	gh, err := s.gh(ctx)
 	if err != nil {
 		for _, i := range append(users, teams...) {
-			out[i].Why = review.WhyUnconfirmed.In(i18n.Default())
+			out[i].Why, out[i].Kind = review.WhyUnconfirmed.In(i18n.Default()), review.FoundUnconfirmed
 		}
 		return out
 	}
@@ -61,7 +61,7 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 		s.forget(err)
 		for k, i := range users {
 			if err != nil {
-				out[i].Why = whyFailed(err, false)
+				out[i].Why, out[i].Kind = whyFailedKind(err, false)
 				continue
 			}
 			g := got[k]
@@ -69,7 +69,7 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 				out[i].ID, out[i].Display = g.ID, g.Name
 				continue
 			}
-			out[i].Why = whyMissing(g.ErrType, false)
+			out[i].Why, out[i].Kind = whyMissingKind(g.ErrType, false)
 		}
 	}
 	if len(teams) > 0 {
@@ -82,10 +82,10 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 		for k, i := range teams {
 			switch {
 			case err != nil:
-				out[i].Why = whyFailed(err, true)
+				out[i].Why, out[i].Kind = whyFailedKind(err, true)
 				continue
 			case ownerType == "User":
-				out[i].Why = review.WhyNotOrg.In(i18n.Default())
+				out[i].Why, out[i].Kind = review.WhyNotOrg.In(i18n.Default()), review.FoundNotOrg
 				continue
 			}
 			g := got[k]
@@ -93,7 +93,7 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 				out[i].ID, out[i].Display = g.ID, owner+"/"+g.Name
 				continue
 			}
-			out[i].Why = whyMissing(g.ErrType, true)
+			out[i].Why, out[i].Kind = whyMissingKind(g.ErrType, true)
 		}
 	}
 	return out
@@ -101,28 +101,35 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 
 // whyMissing is why a name GitHub gave nothing of its form for cannot be asked.
 func whyMissing(errType string, team bool) string {
+	why, _ := whyMissingKind(errType, team)
+	return why
+}
+
+// whyMissingKind is whyMissing with its kind.
+func whyMissingKind(errType string, team bool) (string, review.FoundKind) {
 	l := i18n.Default()
 	switch {
 	case team && (errType == "FORBIDDEN" || errType == "INSUFFICIENT_SCOPES"):
-		return tWithScopes.F(l, review.WhyNoTeam.In(l), tScopesNote.In(l))
+		return tWithScopes.F(l, review.WhyNoTeam.In(l), tScopesNote.In(l)), review.FoundNoTeam
 	case team:
-		return review.WhyNoTeam.In(l)
+		return review.WhyNoTeam.In(l), review.FoundNoTeam
 	case errType == "" || errType == "NOT_FOUND":
-		return review.WhyNoUser.In(l)
+		return review.WhyNoUser.In(l), review.FoundNoUser
 	}
-	return review.WhyUnconfirmed.In(l)
+	return review.WhyUnconfirmed.In(l), review.FoundUnconfirmed
 }
 
-// whyFailed is why the names of a lookup that failed as a whole cannot be asked.
-func whyFailed(err error, team bool) string {
+// whyFailedKind is why the names of a lookup that failed as a whole cannot be asked, and
+// its kind.
+func whyFailedKind(err error, team bool) (string, review.FoundKind) {
 	var e *github.APIError
 	if errors.As(err, &e) && e.Refused && e.Status < 500 {
 		switch {
 		case team && (e.Type == "FORBIDDEN" || e.Type == "INSUFFICIENT_SCOPES"):
-			return whyMissing(e.Type, true)
+			return whyMissingKind(e.Type, true)
 		case e.Type == "NOT_FOUND":
-			return whyMissing("NOT_FOUND", team)
+			return whyMissingKind("NOT_FOUND", team)
 		}
 	}
-	return review.WhyUnconfirmed.In(i18n.Default())
+	return review.WhyUnconfirmed.In(i18n.Default()), review.FoundUnconfirmed
 }

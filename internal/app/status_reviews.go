@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -48,14 +49,7 @@ type OthersGate interface {
 
 // ErrNoReviewRepo is a status's reviews with nothing to read: no registered repository
 // with an owner/name (design.md 2 章). GitHub is not asked.
-var ErrNoReviewRepo = errors.New("横断の画面で GitHub の owner/name を登録したリポジトリだけ読めます")
-
-// The words of the reviews (design.md 4 章).
-const (
-	reviewsNoToken    = "gh auth login で GitHub にログインしてください"
-	reviewsNoTokenGH  = "gh (GitHub CLI) を入れて、gh auth login で GitHub にログインしてください"
-	reviewsUnreadable = "読んだ時刻のファイルを使えません: "
-)
+var ErrNoReviewRepo = i18n.Errorf(tNoReviewRepo)
 
 // The bounds of the reviews (design.md 3 章).
 const (
@@ -115,7 +109,7 @@ func (s *Status) readReviews(ctx context.Context) <-chan func([]readmodel.CrossR
 			}
 			r = reviewsNotRead(g.err)
 		case <-ctx.Done():
-			r = readmodel.ReviewsNotRead(readmodel.ReviewsFailed, statusTimeout, 0)
+			r = readmodel.ReviewsNotRead(readmodel.ReviewsFailed, statusTimeout(), 0)
 		}
 		ch <- func([]readmodel.CrossRepo) readmodel.StatusReviews { return r }
 	}()
@@ -129,19 +123,19 @@ func reviewsNotRead(err error) readmodel.StatusReviews {
 	var un *unavailableError
 	switch {
 	case errors.As(err, &w):
-		return readmodel.ReviewsNotRead(readmodel.ReviewsWait, clipReason(w.Why), w.RetryAfter)
+		return readmodel.ReviewsNotRead(readmodel.ReviewsWait, clipReason(w.Why.In(i18n.Default())), w.RetryAfter)
 	case errors.As(err, &lim):
 		return readmodel.ReviewsNotRead(readmodel.ReviewsWait, clipReason(lim.Message), lim.RetryAfter)
 	case errors.Is(err, ErrNoReviewRepo):
 		return readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, ErrNoReviewRepo.Error(), 0)
 	case errors.Is(err, outbox.ErrNoGH):
-		return readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, reviewsNoTokenGH, 0)
+		return readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, tReviewsNoTokenGH.In(i18n.Default()), 0)
 	case errors.Is(err, outbox.ErrNotLoggedIn):
-		return readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, reviewsNoToken, 0)
+		return readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, tReviewsNoToken.In(i18n.Default()), 0)
 	case errors.As(err, &un):
 		return readmodel.ReviewsNotRead(readmodel.ReviewsUnavailable, clipReason(un.why), 0)
 	case errors.Is(err, context.DeadlineExceeded):
-		return readmodel.ReviewsNotRead(readmodel.ReviewsFailed, statusTimeout, 0)
+		return readmodel.ReviewsNotRead(readmodel.ReviewsFailed, statusTimeout(), 0)
 	}
 	return readmodel.ReviewsNotRead(readmodel.ReviewsFailed, clipReason(err.Error()), 0)
 }
@@ -282,7 +276,7 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 			return true
 		})
 		if err != nil {
-			return &unavailableError{why: reviewsUnreadable + err.Error()}
+			return &unavailableError{why: tReviewsUnread.F(i18n.Default(), err.Error())}
 		}
 		if wait != nil {
 			return wait
@@ -358,13 +352,13 @@ func boundPause(now time.Time, rec *OthersRecord) bool {
 // set back) is not a gap; rec's pause is bounded first (boundPause).
 func gapWait(now time.Time, rec *OthersRecord, scope string) *WaitError {
 	if t, ok := rec.Reads[scope]; ok && !now.Before(t) && now.Sub(t) < othersGap {
-		return &WaitError{RetryAfter: othersGap - now.Sub(t), Why: "読んだばかりです"}
+		return &WaitError{RetryAfter: othersGap - now.Sub(t), Why: tJustRead}
 	}
 	if now.Before(rec.Until) {
-		return &WaitError{RetryAfter: rec.Until.Sub(now), Why: "GitHub の上限のため休んでいます"}
+		return &WaitError{RetryAfter: rec.Until.Sub(now), Why: tGitHubPaused}
 	}
 	if rec.Rate.Low(now) {
-		return &WaitError{RetryAfter: rec.Rate.ResetAt.Sub(now), Why: "GitHub の残りが少ないので休んでいます"}
+		return &WaitError{RetryAfter: rec.Rate.ResetAt.Sub(now), Why: tGitHubLow}
 	}
 	return nil
 }

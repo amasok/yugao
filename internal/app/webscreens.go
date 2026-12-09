@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -101,7 +102,7 @@ func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, ki
 	switch kind {
 	case readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview:
 	default:
-		return WebScreenIn{}, fmt.Errorf("承認できない画面です (%q)", kind)
+		return WebScreenIn{}, i18n.Errorf(tBadScreenQ, kind)
 	}
 	return p.webScreen(ctx, by, change, kind)
 }

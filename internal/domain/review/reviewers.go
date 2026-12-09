@@ -204,9 +204,23 @@ type FoundReviewer struct {
 	// Display is GitHub's login, or "<owner>/<slug>" for a team ("" when ID is "").
 	Display string
 	// Why is why it cannot be asked (WhyNoUser...), with a note after it (the token's
-	// scopes) at times.
+	// scopes) at times, written in i18n.Default().
 	Why string
+	// Kind is the kind of Why, to compare instead of its words (Issue #46).
+	Kind FoundKind
 }
+
+// FoundKind is the kind of a FoundReviewer's Why.
+type FoundKind int
+
+const (
+	FoundOther       FoundKind = iota // may be asked, or another reason
+	FoundUnconfirmed                  // WhyUnconfirmed: GitHub could not say
+	FoundNoUser                       // WhyNoUser
+	FoundNoTeam                       // WhyNoTeam
+	FoundNotOrg                       // WhyNotOrg
+	FoundOtherOrg                     // ErrReviewerOrg: a team of another organization
+)
 
 // OK reports whether the name may be asked.
 func (f FoundReviewer) OK() bool { return f.ID != "" && f.Why == "" }

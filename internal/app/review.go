@@ -3,12 +3,12 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -181,12 +181,12 @@ type CommentInput struct {
 }
 
 // ErrDiffMoved is why a line comment read on an older diff is refused.
-var ErrDiffMoved = errors.New("差分が新しくなりました。位置を確かめてから、もう一度保存してください")
+var ErrDiffMoved = i18n.Errorf(tDiffMoved)
 
 var (
-	errUnsafePath = errors.New("このファイル名にはコメントを付けられません")
-	errLineNoPath = errors.New("行を指定するときはパスも要ります")
-	errNoLine     = errors.New("パスを指定するときは行も要ります")
+	errUnsafePath = i18n.Errorf(tUnsafePath)
+	errLineNoPath = i18n.Errorf(tLineNoPath)
+	errNoLine     = i18n.Errorf(tNoLine)
 )
 
 // AddComment makes a thread with its first comment. A line thread may only point at
@@ -747,7 +747,7 @@ func (r *Review) dropPRRefs(ctx context.Context, number int) {
 	}
 }
 
-var errNothingToDescribe = errors.New("題か説明のどちらかを指定してください")
+var errNothingToDescribe = i18n.Errorf(tNothingToDescribe)
 
 // UpdateDescription sets a change's title and description (each only when given).
 func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, changeRef string, title, body *string) (review.Change, error) {
@@ -798,7 +798,7 @@ func (r *Review) ProposeReviewers(ctx context.Context, by actor.Actor, changeRef
 		return review.Change{}, err
 	}
 	if len(names) > maxProposeArgs {
-		return review.Change{}, inputErr("reviewers", fmt.Errorf("%w (%d 件まで)", review.ErrTooManyReviewers, review.MaxReviewers))
+		return review.Change{}, inputErr("reviewers", i18n.Errorf(tTooManyProposeArgs, review.ErrTooManyReviewers, review.MaxReviewers))
 	}
 	id, err := r.changeID(ctx, changeRef)
 	if err != nil {

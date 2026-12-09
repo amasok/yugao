@@ -2,8 +2,8 @@ package app
 
 import (
 	"context"
-	"errors"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
@@ -36,7 +36,7 @@ type WebRegistration interface {
 var (
 	// ErrWebRegistrationInterrupted is a registration called off by a request that broke
 	// in (design.md 3.1 の 4).
-	ErrWebRegistrationInterrupted = errors.New("登録の画面に割り込みがありました。登録しませんでした")
+	ErrWebRegistrationInterrupted = i18n.Errorf(tRegistrationInterrupt)
 	// ErrWebRegistrationTimeout is a registration that did not come in time.
-	ErrWebRegistrationTimeout = errors.New("時間内に登録が届きませんでした。登録しませんでした")
+	ErrWebRegistrationTimeout = i18n.Errorf(tRegistrationTimeout)
 )

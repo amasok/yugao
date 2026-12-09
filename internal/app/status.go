@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -48,13 +49,12 @@ const (
 	statusAllWait  = 30 * time.Second
 )
 
-// The words of a status that are not the cross-repo view's (design.md 3 章).
-const (
-	statusNoRepos = "このフォルダには、まだ登録したリポジトリがありません"
-	statusOlder   = "版が違います (古い yugao のデータ)。yugao で開くと移せます"
-	statusNewer   = "版が違います (新しい yugao のデータ)"
-	statusTimeout = "読めません: 時間切れ"
-)
+// The words of a status that are not the cross-repo view's (design.md 3 章), in
+// i18n.Default().
+func statusNoRepos() string { return tStatusNoRepos.In(i18n.Default()) }
+func statusOlder() string   { return tStatusOlder.In(i18n.Default()) }
+func statusNewer() string   { return tStatusNewer.In(i18n.Default()) }
+func statusTimeout() string { return tTimedOut.In(i18n.Default()) }
 
 // NewStatus is the status of mode (readmodel.StatusRepo or StatusFolder) on repos, each
 // read by peeker.
@@ -95,7 +95,7 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 	}
 	note := reg.Refused
 	if note == "" && len(reg.Repos) == 0 && s.mode == readmodel.StatusFolder {
-		note = statusNoRepos
+		note = statusNoRepos()
 	}
 	var names []string
 	if reg.Refused == "" {
@@ -123,7 +123,7 @@ func (s *Status) read(ctx context.Context, names []string) []readmodel.CrossRepo
 	defer cancel()
 	out := make([]readmodel.CrossRepo, len(names))
 	for i, n := range names {
-		out[i] = readmodel.CrossRepo{Name: n, Status: readmodel.CrossUnreadable, Reason: statusTimeout, ReadAt: s.clock.Now()}
+		out[i] = readmodel.CrossRepo{Name: n, Status: readmodel.CrossUnreadable, Reason: statusTimeout(), ReadAt: s.clock.Now()}
 	}
 	type got struct {
 		i int
@@ -189,11 +189,11 @@ func (s *Status) peek(ctx context.Context, name string) (readmodel.CrossRepo, bo
 func (s *Status) words(r readmodel.CrossRepo) readmodel.CrossRepo {
 	switch r.Status {
 	case readmodel.CrossOlder:
-		r.Reason = statusOlder
+		r.Reason = statusOlder()
 	case readmodel.CrossNewer:
-		r.Reason = statusNewer
+		r.Reason = statusNewer()
 	case "":
-		r.Status, r.Reason = readmodel.CrossUnreadable, statusTimeout
+		r.Status, r.Reason = readmodel.CrossUnreadable, statusTimeout()
 	}
 	if r.ReadAt.IsZero() {
 		r.ReadAt = s.clock.Now()

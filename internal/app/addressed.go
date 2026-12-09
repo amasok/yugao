@@ -2,16 +2,15 @@ package app
 
 import (
 	"context"
-	"errors"
-	"fmt"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 var (
-	errNothingAddressed = errors.New("commits か body のどちらかが要ります")
-	errMergeFix         = errors.New("merge のコミットは修正コミットとして結べません")
+	errNothingAddressed = i18n.Errorf(tNothingAddressed)
+	errMergeFix         = i18n.Errorf(tMergeFix)
 )
 
 // MarkAddressed says a thread is dealt with (the agent's): the thread becomes addressed,
@@ -163,7 +162,7 @@ func (d *deps) fixCommits(ctx context.Context, changeID string, revs []string) (
 		}
 		lc, ok := inRange[oid]
 		if !ok {
-			return nil, "", inputErr("commits", fmt.Errorf("コミット %s は変更の範囲 (base から head まで) にありません", review.Short(oid)))
+			return nil, "", inputErr("commits", i18n.Errorf(tCommitOutOfRange, review.Short(oid)))
 		}
 		if lc.IsMerge() {
 			return nil, "", inputErr("commits", errMergeFix)

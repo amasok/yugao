@@ -2,16 +2,16 @@ package app
 
 import (
 	"context"
-	"errors"
 
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // ErrNoGit is what NoGit answers: the cross-repo view runs no git in the repositories it
 // syncs (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.4: a sandbox can write their
 // .git/config, which decides what git runs on the host).
-var ErrNoGit = errors.New("横断の画面では git を動かしません")
+var ErrNoGit = i18n.Errorf(tNoGit)
 
 // NoGit is a Git that runs nothing: every function fails with ErrNoGit (Identity and
 // DefaultBranch, which cannot fail, give nothing).

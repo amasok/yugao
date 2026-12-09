@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -171,7 +172,7 @@ func TestGatedOthersBoundsAPauseAhead(t *testing.T) {
 	clock.add(maxBackoff)
 	_, err = NewGatedOthers(folders, others, gate, clock).Read(context.Background())
 	// The reset was cut to an hour after it was first seen.
-	if !errors.As(err, &w) || w.RetryAfter != 45*time.Minute || !strings.Contains(w.Why, "残り") {
+	if !errors.As(err, &w) || w.RetryAfter != 45*time.Minute || !strings.Contains(w.Why.In(i18n.Ja), "残り") {
 		t.Fatalf("low points: %v", err)
 	}
 	clock.add(45 * time.Minute)
@@ -378,7 +379,7 @@ func TestReviewsNotReadStates(t *testing.T) {
 		state string
 		has   string
 	}{
-		{&WaitError{RetryAfter: 1500 * time.Millisecond, Why: "読んだばかりです"}, readmodel.ReviewsWait, "読んだばかり"},
+		{&WaitError{RetryAfter: 1500 * time.Millisecond, Why: tJustRead}, readmodel.ReviewsWait, "読んだばかり"},
 		{ErrNoReviewRepo, readmodel.ReviewsUnavailable, "owner/name"},
 		{outbox.ErrNotLoggedIn, readmodel.ReviewsUnavailable, "gh auth login"},
 		{outbox.ErrNoGH, readmodel.ReviewsUnavailable, "gh auth login"},

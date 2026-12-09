@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -32,15 +31,12 @@ type ReviewRemote interface {
 
 var (
 	// ErrTheirsPushed is the screen refused when GitHub's head is not the one fetched.
-	ErrTheirsPushed = errors.New("GitHub の PR に新しい push があります。F で取ってきてから S で開いてください")
+	ErrTheirsPushed = i18n.Errorf(tTheirsPushed)
 	// ErrPendingExists is a review to make and submit while the viewer has a pending one.
-	ErrPendingExists = errors.New("GitHub に下書きのレビューがあります。p で積むに切り替えるか、GitHub で Submit か削除をしてから")
+	ErrPendingExists = i18n.Errorf(tPendingExists)
 	// ErrLinesBlocked is a line comment stacked on a pending review of another commit.
-	ErrLinesBlocked = errors.New("GitHub の下書きのレビューは古いコミットのものです。行のコメントを外すか、GitHub で Submit か削除をしてから")
+	ErrLinesBlocked = i18n.Errorf(tLinesBlocked)
 )
-
-// Why an operation to review is held.
-const msgAuthorPushed = "作者が push しました。もう一度 S で開いてください"
 
 // canReview is nil when change c may get an approval to review: another person's, open, the
 // user's turn, and no operation unfinished (or, approving again, none being sent).
@@ -73,7 +69,7 @@ func linePlace(path string, side string, start, line int) string {
 // place now, checked to be in the diff (ADR 0105); ok false, with why, when it cannot go.
 func reviewLineOf(th review.Thread, head string, files []anchor.File) (outbox.ReviewLine, string, bool) {
 	if th.Anchor == nil || th.Current == nil || th.Outdated {
-		return outbox.ReviewLine{}, "位置が差分の外になりました", false
+		return outbox.ReviewLine{}, tOutOfDiff.In(i18n.Default()), false
 	}
 	cur := th.Current
 	a := anchor.Anchor{Path: cur.Path, Side: th.Anchor.Side, StartLine: cur.StartLine, Line: cur.Line, CommitOID: head}
@@ -81,7 +77,7 @@ func reviewLineOf(th review.Thread, head string, files []anchor.File) (outbox.Re
 		a.StartLine = a.Line
 	}
 	if err := anchor.Validate(a, files); err != nil {
-		return outbox.ReviewLine{}, "位置が差分の外になりました", false
+		return outbox.ReviewLine{}, tOutOfDiff.In(i18n.Default()), false
 	}
 	l := outbox.ReviewLine{ThreadID: th.ID, Path: cur.Path, Side: string(a.Side), StartLine: a.StartLine, Line: a.Line}
 	if l.StartLine == l.Line {
@@ -104,7 +100,7 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 		return out, err
 	}
 	if p.sync == nil {
-		return out, errors.New("レビューを送る仕組みがありません")
+		return out, i18n.Errorf(tNoReviewSender)
 	}
 	id, err := p.changeID(ctx, changeRef)
 	if err != nil {
@@ -206,7 +202,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 			}
 			switch {
 			case th.IsGitHub() && th.GH.Subject == review.SubjectConversation && !th.GH.Gone:
-				item.Label = "本文"
+				item.Label = tBodyLabel.In(i18n.Default())
 				item.Selected = item.CanSend && r.Picked
 				b := item
 				out.Body = &b
@@ -237,10 +233,11 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 		return out, err
 	}
 	if n := len(out.Lines); n > outbox.MaxReviewLines {
-		out.Warnings = append(out.Warnings, fmt.Sprintf("行のコメントは一度に %d までです (下書きは %d)", outbox.MaxReviewLines, n))
+		out.Warnings = append(out.Warnings, tTooManyLines.F(i18n.Default(), outbox.MaxReviewLines, n))
 	}
 	if out.PendingReview != nil {
-		out.Warnings = append(out.Warnings, fmt.Sprintf("GitHub に下書きのレビューがあります (コメント %d 件)", out.PendingReview.Comments))
+		n := out.PendingReview.Comments
+		out.Warnings = append(out.Warnings, tPendingWarn.N(i18n.Default(), n, n))
 	}
 	return out, nil
 }
@@ -306,9 +303,9 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 				item.CanSend = gt.CanReply
 				switch {
 				case !item.CanSend:
-					item.Why = "GitHub でこのスレッドに返信できません"
+					item.Why = tCannotReply.In(i18n.Default())
 				case strings.TrimSpace(body) == "":
-					item.CanSend, item.Why = false, "返信が空です"
+					item.CanSend, item.Why = false, tReplyEmpty.In(i18n.Default())
 				case outbox.CheckSent(body) != nil:
 					item.CanSend, item.Why = false, outbox.ErrBodyTooLong.Error()
 				}
@@ -336,15 +333,15 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 			case !recorded:
 				item.Why = review.ErrStarterUnknown.Error()
 			case gt.Resolved:
-				item.Why = "GitHub で解決済みです"
+				item.Why = tResolvedOnGH.In(i18n.Default())
 			default:
-				item.Why = "GitHub でこのスレッドを解決できません"
+				item.Why = tCannotResolve.In(i18n.Default())
 			}
 			item.Selected = item.CanSend
 			out.Resolves = append(out.Resolves, item)
 		}
 		if unshown > 0 {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("GitHub のこの PR に見つからないスレッドの返信・解決 %d 件は出していません", unshown))
+			out.Warnings = append(out.Warnings, tReviewUnshown.N(i18n.Default(), unshown, unshown))
 		}
 		return nil
 	})
@@ -648,14 +645,14 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 	res *readmodel.SendResult) (bool, string, error) {
 	ap := o.Review
 	if ap == nil {
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "レビューの中身がありません"}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoReviewPayload.In(i18n.Default())}, res)
 	}
 	switch o.Kind {
 	case outbox.KindSubmitReview, outbox.KindPendingReview, outbox.KindReviewThread, outbox.KindReviewBody:
 	case outbox.KindReply, outbox.KindResolve:
 		return p.sendReviewThread(ctx, o, s, c, m, res)
 	default:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の操作です"}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tUnknownOp.In(i18n.Default())}, res)
 	}
 	// The look first (design.md 3.3): before the fingerprint, so that what GitHub has is
 	// never sent again, whatever changed since.
@@ -697,22 +694,22 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 			if col.Why != "" {
 				msg = col.Why
 			}
-			msg, err := p.heldBodyWhy(ctx, o, s.byApprov[o.ApprovalID], c, m, msg)
+			msg, err := p.heldBodyWhy(ctx, o, s.byApprov[o.ApprovalID], c, m, col.Hold, msg)
 			if err != nil {
 				return false, "", err
 			}
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 		case outbox.WaitMore:
-			return false, msgLooking, nil
+			return false, tLooking.In(i18n.Default()), nil
 		}
 	}
 	switch {
 	case !seen.Found || seen.PullRequestID != ap.PRNodeID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgNotThisPR}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tNotThisPR.In(i18n.Default())}, res)
 	case !seen.Open:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgPRNotOpen}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tPRNotOpenErr.In(i18n.Default())}, res)
 	case seen.HeadOID != ap.HeadOID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgAuthorPushed}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tAuthorPushed.In(i18n.Default())}, res)
 	}
 	cur, msg, err := p.reviewNow(ctx, o, c, m)
 	if err != nil {
@@ -723,7 +720,7 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 	}
 	if outbox.ReviewDigest(o.Kind, cur, o.Viewer.ID) != o.Digest || outbox.ReviewDigest(o.Kind, *ap, o.Viewer.ID) != o.Digest {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: msgChangedAfter + strings.Join(outbox.ReviewChanges(o.Kind, *ap, cur), "、")}, res)
+			Message: changedAfter(joined(outbox.ReviewChanges(o.Kind, *ap, cur)))}, res)
 	}
 	viewer, err := p.remote.Viewer(ctx)
 	switch {
@@ -731,7 +728,7 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
 	case viewer.ID != o.Viewer.ID:
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: termsafe.String("GitHub のアカウントが承認したときと違います (@" + o.Viewer.Login + " → @" + viewer.Login + ")")}, res)
+			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
 	}
 	if handled, done, msg, err := p.begin(ctx, &o, marked, res); handled {
 		return done, msg, err
@@ -788,16 +785,16 @@ func (p *Publish) sendReviewThread(ctx context.Context, o outbox.Op, s opsState,
 			}
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 		case outbox.WaitMore:
-			return false, msgLooking, nil
+			return false, tLooking.In(i18n.Default()), nil
 		}
 	}
 	switch {
 	case !seen.Found:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgThreadGone}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tThreadGone.In(i18n.Default())}, res)
 	case seen.PullRequestID != ap.PRNodeID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgNotThisPR}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tNotThisPR.In(i18n.Default())}, res)
 	case reply && (!seen.CanReply || !seen.Open):
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgCannotReply}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tCannotReplyNow.In(i18n.Default())}, res)
 	case !reply && (seen.StarterID == "" || seen.StarterID != o.Viewer.ID):
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: review.ErrNotStarter.Error()}, res)
 	}
@@ -821,7 +818,7 @@ func (p *Publish) sendReviewThread(ctx context.Context, o outbox.Op, s opsState,
 	}
 	if outbox.ReviewDigest(o.Kind, cur, o.Viewer.ID) != o.Digest || outbox.ReviewDigest(o.Kind, *ap, o.Viewer.ID) != o.Digest {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: msgChangedAfter + strings.Join(outbox.ReviewChanges(o.Kind, *ap, cur), "、")}, res)
+			Message: changedAfter(joined(outbox.ReviewChanges(o.Kind, *ap, cur)))}, res)
 	}
 	viewer, err := p.remote.Viewer(ctx)
 	switch {
@@ -829,7 +826,7 @@ func (p *Publish) sendReviewThread(ctx context.Context, o outbox.Op, s opsState,
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
 	case viewer.ID != o.Viewer.ID:
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: termsafe.String("GitHub のアカウントが承認したときと違います (@" + o.Viewer.Login + " → @" + viewer.Login + ")")}, res)
+			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
 	}
 	if !reply && seen.Resolved {
 		// Resolved on GitHub already: nothing to send.
@@ -879,7 +876,7 @@ func (p *Publish) reviewNow(ctx context.Context, o outbox.Op, c review.Change, m
 	cur := ap
 	cur.Lines = append([]outbox.ReviewLine(nil), ap.Lines...)
 	if !linkVerified(p.linker, c, m) {
-		return cur, msgLinkChanged, nil
+		return cur, tLinkChanged.In(i18n.Default()), nil
 	}
 	link := review.LinkOf(c, m)
 	cur.Owner, cur.Name, cur.Number, cur.PRNodeID, cur.HeadOID = link.Owner, link.Name, link.Number, link.NodeID, c.HeadOID
@@ -887,7 +884,7 @@ func (p *Publish) reviewNow(ctx context.Context, o outbox.Op, c review.Change, m
 	if ap.Line != nil || len(ap.Lines) > 0 {
 		var err error
 		if files, err = p.git.Diff(ctx, c.BaseOID, c.HeadOID); err != nil {
-			return cur, termsafe.String(msgChangedAfter + err.Error()), nil
+			return cur, changedAfterErr(err), nil
 		}
 	}
 	err := p.store.View(ctx, func(tx ReadTx) error {

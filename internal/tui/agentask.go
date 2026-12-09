@@ -242,7 +242,7 @@ func (m *Model) runAsk(asker agentask.Asker) tea.Cmd {
 	runs.mu.Lock()
 	runs.cancels[s.seq] = cancel
 	runs.mu.Unlock()
-	seq, target, question, q := s.seq, s.target, s.question, m.opt.Query
+	seq, target, question, q, lang := s.seq, s.target, s.question, m.opt.Query, m.lang
 	out := make(chan askDoneMsg, 1)
 	runs.wg.Add(1)
 	runs.running.Add(1)
@@ -250,7 +250,7 @@ func (m *Model) runAsk(asker agentask.Asker) tea.Cmd {
 		defer runs.wg.Done()
 		defer runs.running.Add(-1)
 		defer cancel()
-		text, err := q.AskText(ctx, me, app.AskInput{Target: target, Question: question})
+		text, err := q.AskText(ctx, me, app.AskInput{Target: target, Question: question, Lang: lang})
 		if err != nil {
 			out <- askDoneMsg{seq: seq, err: err}
 			return

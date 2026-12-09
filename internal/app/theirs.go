@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -73,21 +74,20 @@ func (s *Sync) WithRegisteredRepo(reg RepoRegistry) *Sync {
 
 var (
 	// ErrNoTheirs is another person's pull request asked of a process that cannot fetch.
-	ErrNoTheirs = errors.New("ほかの人の PR は TUI か MCP で始めてください")
+	ErrNoTheirs = i18n.Errorf(tNoTheirs)
 	// ErrNoTheirsKey is the MCP server asked to start another person's pull request before
 	// the TUI made the key.
-	ErrNoTheirsKey = errors.New("PR の結び付きに署名する鍵がありません。TUI で一度ほかの人の PR を始めてください")
+	ErrNoTheirsKey = i18n.Errorf(tNoTheirsKey)
 	// ErrNeedsConfirm is a fetch that needs a setting of the repository's no one confirmed.
-	ErrNeedsConfirm = errors.New("リポジトリの中の設定が要るので、TUI で始めてください")
+	ErrNeedsConfirm = i18n.Errorf(tNeedsConfirm)
 	// ErrNotRegistered is a repository with no GitHub owner/name.
-	ErrNotRegistered = errors.New("GitHub のリポジトリが分かりません")
+	ErrNotRegistered = i18n.Errorf(tNotRegistered)
 	// ErrTheirsUnregistered is an agent's start of another person's pull request in a
 	// repository whose owner/name the user has not registered (#50).
-	ErrTheirsUnregistered = errors.New("このリポジトリの GitHub の名前を確かめられないので、エージェントからはほかの人の PR を始められません。" +
-		"TUI で始めるか、横断の画面でこのリポジトリを GitHub の名前とともに登録してください")
+	ErrTheirsUnregistered = i18n.Errorf(tTheirsUnregistered)
 	// ErrTheirsRepoMismatch is an agent's start in a repository recorded (in the store or
 	// .git/config) as another than the one the user registered (#50).
-	ErrTheirsRepoMismatch = fmt.Errorf("%w。エージェントからは始められないので、TUI で始めてください", ErrRepoMismatch)
+	ErrTheirsRepoMismatch = i18n.Errorf(tTheirsRepoMismatch, ErrRepoMismatch)
 )
 
 // FetchStopError is a fetch that stopped: why, in words.
@@ -96,25 +96,28 @@ type FetchStopError struct {
 	Detail string
 }
 
-func (e *FetchStopError) Error() string {
+func (e *FetchStopError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *FetchStopError) Localize(l i18n.Lang) string {
 	switch e.Reason {
 	case outbox.FFTooMany:
-		return review.ErrPRTooLarge.Error()
+		return i18n.Message(l, review.ErrPRTooLarge)
 	case outbox.FFNeedsConfirm:
-		return ErrNeedsConfirm.Error() + " (" + e.Detail + ")"
+		return tNeedsConfirmOf.F(l, i18n.Message(l, ErrNeedsConfirm), e.Detail)
 	case outbox.FFSettings:
-		return "リポジトリの中の設定 " + e.Detail + " がコマンドを動かすので、取ってきません"
+		return tFetchSettings.F(l, e.Detail)
 	case outbox.FFRunsChanged:
-		return "確かめたあとに設定が変わりました。もう一度始めてください"
+		return tFetchRunsChanged.In(l)
 	case outbox.FFRemoteMoved:
-		return "読んでいる間に PR が変わりました。もう一度やり直してください"
+		return tFetchRemoteMoved.In(l)
 	case outbox.FFNotTheRepository:
-		return "取り先が GitHub のリポジトリではなくなります (" + e.Detail + ")"
+		return tFetchNotRepo.F(l, e.Detail)
 	}
 	if e.Detail != "" {
-		return "PR を取ってこられません: " + e.Detail
+		return tFetchFailedOf.F(l, e.Detail)
 	}
-	return "PR を取ってこられません"
+	return tFetchFailed.In(l)
 }
 
 // TheirsConfirm is what the user confirmed in the TUI before fetching: the settings of
@@ -321,7 +324,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 		CreatedBy: by, CreatedAt: now, UpdatedAt: now}
 	link := review.LinkOf(c, m)
 	if !link.Complete() {
-		return review.Change{}, res, errors.New("PR の結び付きを作れません")
+		return review.Change{}, res, i18n.Errorf(tNoTheirsLink)
 	}
 	sig, err := s.theirs.signer.SignTheirs(link.Message())
 	if errors.Is(err, ErrNoKey) {
@@ -407,7 +410,7 @@ func (s *Sync) agentTake(now time.Time) error {
 	low := s.rate.Low(now)
 	s.mu.Unlock()
 	if low {
-		return &AgentLimitError{Message: "GitHub の残りが少ないので、TUI の取り込みに任せます"}
+		return &AgentLimitError{Message: tLeaveToTUI.In(i18n.Default())}
 	}
 	return s.agents.Take()
 }
@@ -428,7 +431,7 @@ func (s *Sync) readTheirs(ctx context.Context, m review.RepoMeta, number int) (r
 		return read, err
 	}
 	if read.Theirs == nil {
-		return read, errors.New("GitHub の PR が読めません")
+		return read, i18n.Errorf(tTheirsUnread)
 	}
 	return read, nil
 }
@@ -509,22 +512,22 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 	if err := s.fetchTheirs(ctx, m, c.PRNumber, read, nil); err != nil {
 		var fs *FetchStopError
 		if errors.As(err, &fs) && fs.Reason == outbox.FFNeedsConfirm {
-			res.Warnings = append(res.Warnings, "新しい push があります。F で取ってきます")
+			res.Warnings = append(res.Warnings, tNewPushFetch.In(i18n.Default()))
 		} else {
-			res.Warnings = append(res.Warnings, "新しい push を取ってこられません: "+termsafe.String(err.Error()))
+			res.Warnings = append(res.Warnings, tNewPushFailed.F(i18n.Default(), termsafe.String(err.Error())))
 		}
 		return c
 	}
 	head := read.Snapshot.HeadOID
 	base, err := s.theirs.git.MergeBaseOf(ctx, read.Theirs.BaseOID, head)
 	if err != nil {
-		res.Warnings = append(res.Warnings, "新しい push の base が分かりません")
+		res.Warnings = append(res.Warnings, tNewPushNoBase.In(i18n.Default()))
 		return c
 	}
 	warnings, err := s.refreshTo(ctx, by, c.ID, &headTo{from: c.HeadOID, head: head, base: base})
 	res.Warnings = append(res.Warnings, warnings...)
 	if err != nil {
-		res.Warnings = append(res.Warnings, "新しい head に当て直せませんでした: "+termsafe.String(err.Error()))
+		res.Warnings = append(res.Warnings, tNewHeadFailed.F(i18n.Default(), termsafe.String(err.Error())))
 	}
 	_ = s.store.View(ctx, func(tx ReadTx) error {
 		cur, err := tx.Change(c.ID)
@@ -569,7 +572,7 @@ func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string
 		return res, err
 	}
 	if !c.IsTheirs() {
-		return res, errors.New("ほかの人の PR ではありません")
+		return res, i18n.Errorf(tNotTheirs)
 	}
 	if err := c.CheckSyncable(); err != nil {
 		return res, err
@@ -609,7 +612,7 @@ func (s *Sync) keepTheirs(ctx context.Context, id string, res *readmodel.SyncRes
 		return
 	}
 	if err != nil {
-		res.Warnings = append(res.Warnings, "PR の ref を整理できませんでした")
+		res.Warnings = append(res.Warnings, tRefsTidyFailed.In(i18n.Default()))
 		return
 	}
 	defer unlock()
@@ -649,7 +652,7 @@ func (s *Sync) dropLeftRefs(ctx context.Context, res *readmodel.SyncResult) {
 			break
 		}
 		if err := s.theirs.git.DropPRRefs(ctx, n); err != nil {
-			res.Warnings = append(res.Warnings, "PR の ref を消せませんでした")
+			res.Warnings = append(res.Warnings, tRefsDropFailed.In(i18n.Default()))
 			return
 		}
 	}
@@ -681,13 +684,13 @@ func (s *Sync) keepLocked(ctx context.Context, id string, res *readmodel.SyncRes
 	if c.State == review.StateClosed {
 		if !live {
 			if err := s.theirs.git.DropPRRefs(ctx, c.PRNumber); err != nil {
-				res.Warnings = append(res.Warnings, "PR の ref を消せませんでした")
+				res.Warnings = append(res.Warnings, tRefsDropFailed.In(i18n.Default()))
 			}
 		}
 		return
 	}
 	if err := s.theirs.git.KeepPRRefs(ctx, c.PRNumber, keepOIDs(c, ths)); err != nil {
-		res.Warnings = append(res.Warnings, "前の head を残せませんでした")
+		res.Warnings = append(res.Warnings, tKeepHeadFailed.In(i18n.Default()))
 	}
 }
 
