@@ -215,6 +215,20 @@ func TestCrossFilterAttackPlanned(t *testing.T) {
 	}
 }
 
+// The others' read notes of another repository do not show under a repository filter.
+func TestCrossFilterAttackOthersNotesByRepo(t *testing.T) {
+	c := sectionsModel(CrossOptions{})
+	c.others.Notes = []readmodel.RepoNote{{Repo: "infra", Text: "NOTE-INFRA"}, {Repo: "api", Text: "NOTE-API"}}
+	if s := crossScreen(c); !strings.Contains(s, "NOTE-INFRA") {
+		t.Fatalf("no note:\n%s", s)
+	}
+	crossPress(c, "r") // api
+	s := crossScreen(c)
+	if strings.Contains(s, "NOTE-INFRA") || !strings.Contains(s, "NOTE-API") {
+		t.Errorf("notes under the api filter:\n%s", s)
+	}
+}
+
 // A repository filter on a repo, with the text of the other repo: nothing, with the line.
 func TestCrossFilterAttackRepoPlusOtherText(t *testing.T) {
 	c := sectionsModel(CrossOptions{})
