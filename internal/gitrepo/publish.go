@@ -29,12 +29,19 @@ func (r *Repo) PushURL(ctx context.Context, remote, owner, name string) (string,
 }
 
 // TrackingOID is the commit refs/remotes/<remote>/<branch> points at, and whether there
-// is such a ref. remote and branch must be of their form.
+// is such a ref. remote and branch must be of their form. In a bare repository without
+// remote-tracking refs (LocalBase) it is refs/heads/<branch> instead, the base the review
+// reads too (openspec/changes/ghq-anywhere design-bare.md 4.4): such a ref is never moved
+// by a fetch (a push's SetUpstream may still leave one behind), so it is not read.
 func (r *Repo) TrackingOID(ctx context.Context, remote, branch string) (string, bool, error) {
 	if !validRef(remote) || !validRef(branch) {
 		return "", false, fmt.Errorf("%w: the remote-tracking branch", ErrInvalid)
 	}
-	oid, err := r.revParse(ctx, "refs/remotes/"+remote+"/"+branch)
+	ref := "refs/remotes/" + remote + "/" + branch
+	if r.LocalBase(ctx, remote) {
+		ref = "refs/heads/" + branch
+	}
+	oid, err := r.revParse(ctx, ref)
 	if err != nil {
 		return "", false, nil
 	}

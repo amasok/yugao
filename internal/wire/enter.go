@@ -52,6 +52,11 @@ func Locate(ctx context.Context, dir string) (Place, error) {
 	if loc.Outside {
 		return Place{Cross: true, Folder: real}, nil
 	}
+	// The bare repository itself (outside its worktrees): refused until the screen to
+	// choose one of its worktrees (openspec/changes/ghq-anywhere tasks.md 8).
+	if loc.Bare {
+		return Place{}, gitrepo.ErrBare
+	}
 	if loc.Top == real {
 		return Place{Folder: real}, nil
 	}

@@ -36,15 +36,21 @@ func TestLocate(t *testing.T) {
 		t.Errorf("Locate(outside, ja) = %+v, %v", loc, err)
 	}
 
+	// A bare repository is told as Bare; a worktree of one is in a repository
+	// (openspec/changes/ghq-anywhere design-bare.md 4.1).
 	bare := filepath.Join(filepath.Dir(r.Dir), "bare.git")
 	r.Git("clone", "-q", "--bare", r.Dir, bare)
-	if _, err := Locate(ctx, bare); !errors.Is(err, ErrBare) {
-		t.Errorf("Locate(bare) = %v", err)
+	if loc, err := Locate(ctx, bare); err != nil || !loc.Bare || loc.Common != bare || loc.Top != "" || loc.Outside {
+		t.Errorf("Locate(bare) = %+v, %v", loc, err)
 	}
 	wt := filepath.Join(filepath.Dir(r.Dir), "bare-wt")
 	gitfixture.At(t, bare).Git("worktree", "add", "-q", wt, "main")
-	if _, err := Locate(ctx, wt); !errors.Is(err, ErrBare) {
-		t.Errorf("Locate(worktree of bare) = %v", err)
+	if loc, err := Locate(ctx, wt); err != nil || loc.Bare || loc.Common != bare || loc.Top != wt {
+		t.Errorf("Locate(worktree of bare) = %+v, %v", loc, err)
+	}
+	// A plain repository's .git is outside the work tree but not bare: it fails as before.
+	if loc, err := Locate(ctx, filepath.Join(r.Dir, ".git")); err == nil || loc.Bare || errors.Is(err, ErrBare) {
+		t.Errorf("Locate(.git) = %+v, %v", loc, err)
 	}
 
 	// No git: neither in nor outside a repository.

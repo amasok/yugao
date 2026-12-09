@@ -13,7 +13,7 @@ import (
 )
 
 var (
-	// ErrBare is why a bare repository (one with worktrees attached too) is refused.
+	// ErrBare is why a bare repository is refused outside its worktrees.
 	ErrBare = i18n.Errorf(tBare)
 	// ErrNotRepo is why a directory outside a git repository is refused.
 	ErrNotRepo = i18n.Errorf(tNotRepo)
@@ -31,10 +31,12 @@ var (
 type Repo struct {
 	dir    string // the directory yugao started in
 	common string // the common directory, absolute, without symbolic links
+	bare   bool   // the common directory is a bare repository (dir is in a worktree of it)
 }
 
 // Open finds the repository dir is in: its common directory (git rev-parse
-// --path-format=absolute --git-common-dir, its real path). A bare repository is refused.
+// --path-format=absolute --git-common-dir, its real path). A bare repository outside its
+// worktrees is refused (ErrBare); a worktree attached to a bare repository opens.
 func Open(ctx context.Context, dir string) (*Repo, error) {
 	out, err := git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
@@ -56,10 +58,37 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(bare) == "true" {
-		return nil, ErrBare
+	r.bare = strings.TrimSpace(bare) == "true"
+	// A worktree attached to a bare repository opens (openspec/changes/ghq-anywhere
+	// design-bare.md 4.1): what is refused is the bare repository outside its worktrees.
+	// A plain repository is left to the callers' checks of its work tree as before
+	// (wire's checkOwnTree tells a borrowed .git from a missing work tree).
+	if r.bare {
+		if inside, err := git(ctx, dir, "rev-parse", "--is-inside-work-tree"); err != nil || strings.TrimSpace(inside) != "true" {
+			return nil, ErrBare
+		}
 	}
 	return r, nil
+}
+
+// Bare reports whether the repository's common directory is a bare repository (the
+// worktree yugao opened is attached to it).
+func (r *Repo) Bare() bool { return r.bare }
+
+// LocalBase reports whether the base is read from the local branch only because there is
+// no remote-tracking ref to read it from: a bare repository whose remote has no fetch
+// refspec (git clone --bare writes none), so refs/remotes/<remote>/* are never made
+// (design-bare.md 4.4). yugao does not add the refspec.
+func (r *Repo) LocalBase(ctx context.Context, remote string) bool {
+	if !r.bare || remote == "" || !remoteRE.MatchString(remote) {
+		return false
+	}
+	out, err := r.git(ctx, "config", "--get-all", "--end-of-options", "remote."+remote+".fetch")
+	var ge *Error
+	if errors.As(err, &ge) && ge.Exit == 1 {
+		return true // no such key
+	}
+	return err == nil && strings.TrimSpace(out) == ""
 }
 
 // CommonDir is the repository's common directory (the store lives under it).
@@ -161,21 +190,38 @@ func (r *Repo) DefaultRemote(ctx context.Context) (string, error) {
 	return first, nil
 }
 
-// DefaultBranch is the branch refs/remotes/<remote>/HEAD points at, or "main".
+// DefaultBranch is the branch refs/remotes/<remote>/HEAD points at; when there is none
+// and the repository is bare, the branch the bare repository's own HEAD points at
+// (git clone --bare makes no remote-tracking refs: design-bare.md 4.4); else "main".
 func (r *Repo) DefaultBranch(ctx context.Context, remote string) string {
-	if remote == "" || !remoteRE.MatchString(remote) {
-		return "main"
+	if remote != "" && remoteRE.MatchString(remote) {
+		prefix := "refs/remotes/" + remote + "/"
+		if name, ok := r.symbolicBranch(ctx, prefix+"HEAD", prefix); ok {
+			return name
+		}
 	}
-	prefix := "refs/remotes/" + remote + "/"
-	out, err := r.git(ctx, "symbolic-ref", "-q", prefix+"HEAD")
+	if r.bare {
+		// Read through the common directory: the bare repository's HEAD, not the
+		// worktree's.
+		if name, ok := r.symbolicBranch(ctx, "HEAD", "refs/heads/"); ok {
+			return name
+		}
+	}
+	return "main"
+}
+
+// symbolicBranch is the branch the symbolic ref ref points at, without prefix, when it
+// is one under prefix and a safe branch name.
+func (r *Repo) symbolicBranch(ctx context.Context, ref, prefix string) (string, bool) {
+	out, err := r.git(ctx, "symbolic-ref", "-q", "--end-of-options", ref)
 	if err != nil {
-		return "main"
+		return "", false
 	}
 	name, ok := strings.CutPrefix(strings.TrimSpace(out), prefix)
 	if !ok || r.CheckBranch(ctx, name) != nil {
-		return "main"
+		return "", false
 	}
-	return name
+	return name, true
 }
 
 // MergeBase is the merge-base of the base branch and headOID. The base is read from the
@@ -187,7 +233,9 @@ func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (str
 	}
 	var baseOID string
 	var err error
-	if remote != "" && remoteRE.MatchString(remote) {
+	// A bare repository without remote-tracking refs reads the local branch only, as
+	// TrackingOID does (a ref a push left behind is never moved by a fetch).
+	if remote != "" && remoteRE.MatchString(remote) && !r.LocalBase(ctx, remote) {
 		baseOID, err = r.revParse(ctx, "refs/remotes/"+remote+"/"+base)
 	}
 	if baseOID == "" {

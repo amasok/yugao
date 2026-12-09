@@ -432,7 +432,7 @@ func TestBareRefused(t *testing.T) {
 	r := gitfixture.New(t)
 	bare := filepath.Join(filepath.Dir(r.Dir), "bare.git")
 	r.Git("clone", "-q", "--bare", r.Dir, bare)
-	if _, err := Open(ctx, bare); err == nil || !strings.Contains(err.Error(), "作業ツリーのあるリポジトリで使ってください") {
+	if _, err := Open(ctx, bare); err == nil || !strings.Contains(err.Error(), "bare のリポジトリです。worktree の中で開いてください") {
 		t.Errorf("Open(bare) = %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(bare, store.DirName)); err == nil {

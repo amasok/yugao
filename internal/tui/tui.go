@@ -76,6 +76,11 @@ type Options struct {
 	AskerTimeout time.Duration
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
+	// LocalBase is said once on the status line when the screen opens, and
+	// LocalBaseMark is put by the base on the overview: a bare repository without
+	// remote-tracking refs, whose base is the local branch (wire.Services.LocalBase,
+	// openspec/changes/ghq-anywhere design-bare.md 4.4). "" none.
+	LocalBase, LocalBaseMark string
 }
 
 // screen is one of the TUI's screens.
@@ -189,8 +194,12 @@ func New(ctx context.Context, opt Options) *Model {
 	if mdr == nil {
 		mdr = mdrender.New()
 	}
-	return &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: []screen{scrList},
+	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: []screen{scrList},
 		lastTurn: map[string]string{}, tookBack: map[string]bool{}, diffv: diffState{anchor: -1}, mdr: mdr}
+	if opt.LocalBase != "" {
+		m.setStatus(opt.LocalBase)
+	}
+	return m
 }
 
 // Run runs the TUI on the terminal until the user quits.

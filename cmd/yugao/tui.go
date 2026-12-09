@@ -102,7 +102,10 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 	web := theme.web
 	web.Credentials = s.WebCredentials()
+	notice, mark := s.LocalBase(theme.lang)
 	return tui.Options{
+		LocalBase:     notice,
+		LocalBaseMark: mark,
 		Lang:          theme.lang,
 		WebKeys:       web,
 		Review:        s.Review,

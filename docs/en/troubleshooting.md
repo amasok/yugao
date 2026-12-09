@@ -20,6 +20,14 @@ xattr -d com.apple.quarantine "$(command -v yugao)"
 
 The message is 「git のリポジトリの中で実行してください」. The CLI (`yugao review …`, `thread`, `diff`) and the MCP server (`yugao mcp`) work on the repository of the folder they were started in. Run them inside a repository. `yugao` (the TUI) and `yugao status` use the registrations of the [cross-repository screen](tui.md#cross-repository-screen) in a folder that is not a repository.
 
+### "This is a bare repository; open it inside a worktree"
+
+The message is 「bare のリポジトリです。worktree の中で開いてください」. Inside a bare repository (one made with `git clone --bare` or `ghq get --bare`, a `.bare`, and so on) there is no work tree, so yugao does not open it. Run it inside a worktree attached to that repository with `git worktree add`. The store is made under the bare folder (`<bare>/yugao/yugao.db`), and every worktree of the repository uses the same store.
+
+### "This bare repository has no remote-tracking refs; …"
+
+The message is 「この bare には remote-tracking の ref がありません。…」. `git clone --bare` writes no `remote.origin.fetch`, so there are no `refs/remotes/origin/*`. yugao then reads the base from the local branch (the overview marks the base "local branch") and takes the default branch from the bare repository's `HEAD`. The base of a pull request you make is this local branch too. To move the base forward, run `git pull --ff-only` in the worktree that has the base branch checked out, or, when none has, fetch the local branch as in `git fetch origin main:main` (git refuses `git fetch origin main:main` into a branch a worktree has checked out). yugao does not change your repository's settings, so it does not add the refspec (to add it yourself: `git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`).
+
 ### "The .git of this work tree cannot be confirmed to belong to the repository git found, …"
 
 The message is 「この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、…」. Before opening the store, yugao checks that the work tree's `.git` is the repository's own ([github.md](github.md#protecting-against-an-agent-inside-a-sandbox)). It does not open it when `.git` is a symbolic link, a gitfile naming another repository, or a worktree the repository's record does not name back. Run yugao in the repository's work tree in a worktree made with `git worktree add`, or in a submodule. If you moved a worktree, `git worktree repair` fixes its record. A repository whose `.git` was put elsewhere with `git init --separate-git-dir` or `git clone --separate-git-dir` cannot be opened either, as it cannot be told apart from a replaced `.git`.
