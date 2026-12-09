@@ -32,7 +32,10 @@ func foldedAtFirst() map[string]bool { return map[string]bool{secNone: true} }
 // crossSection is a headed part of the view's body.
 type crossSection struct {
 	id    string
-	count int    // the rows in it, shown after the heading when more than 0; -1: not known
+	count int // the rows in it, shown after the heading when more than 0; -1: not known
+	// total is the rows it has without the filters: while filtering, the heading shows
+	// "count / total" (design.md 1.2).
+	total int
 	extra string // shown after the count
 	lines []crossLine
 	its   []crossItem // the rows of lines, by crossLine.item
@@ -68,13 +71,17 @@ func sectionKey(id string) string { return "h\x00" + id }
 // putSections adds the headings of secs and, of those open, their lines and kids. path is
 // the ids of the sections secs are in.
 func (c *CrossModel) putSections(secs []*crossSection, path []string, add func(string, *crossItem)) {
+	on := c.crossFilter().Active()
 	for _, s := range secs {
 		mark := "▾"
 		if c.folded[s.id] {
 			mark = "▸"
 		}
 		head := " " + strings.Repeat("  ", len(path)) + mark + " " + sectionTitles[s.id].In(c.lang)
-		if s.count > 0 { // a section of notes only (no rows) shows no count
+		switch {
+		case on && s.total > 0:
+			head += " " + itoa(max(s.count, 0)) + " / " + itoa(s.total)
+		case s.count > 0: // a section of notes only (no rows) shows no count
 			head += " " + itoa(s.count)
 		}
 		add(head+s.extra, &crossItem{kind: itemSection, sec: s.id, path: slices.Clone(path)})
@@ -172,17 +179,37 @@ func (c *CrossModel) fold(items []crossItem, all bool) {
 	c.clamp()
 }
 
-// sections is the tree of the view's sections, of the rows that pass the filter.
+// crossFilter is the view's filters (design.md 2 章).
+func (c *CrossModel) crossFilter() readmodel.CrossFilter {
+	return readmodel.CrossFilter{Repo: c.fRepo, Author: c.fAuthor, Text: c.filter}
+}
+
+// viewer is the token's login, known once the others' pull requests were read.
+func (c *CrossModel) viewer() string {
+	if c.others == nil {
+		return ""
+	}
+	return c.others.Viewer
+}
+
+// matcher tells the rows that pass the view's filters.
+func (c *CrossModel) matcher() readmodel.CrossMatch {
+	return readmodel.FilterCross(c.crossFilter(), c.viewer())
+}
+
+// sections is the tree of the view's sections, of the rows that pass the filters. While
+// filtering, a section with no row that passes is not shown (design.md 1.2).
 func (c *CrossModel) sections(w int) []*crossSection {
-	f := strings.ToLower(c.filter)
+	m := c.matcher()
+	on := c.crossFilter().Active()
 	now := c.opt.Now()
 	nw := c.nameWidth()
 	notes := c.syncNotes()
 	var out []*crossSection
 
 	// The own changes.
-	ch := &crossSection{id: secChanges}
-	for _, row := range c.changeRows(f) {
+	ch := &crossSection{id: secChanges, total: len(c.changeRows(nil))}
+	for _, row := range c.changeRows(&m) {
 		row := row
 		ch.add(c.changeLine(row, now, nw, w, notes), &crossItem{kind: itemChange, repo: row.Repo, row: &row})
 	}
@@ -197,46 +224,53 @@ func (c *CrossModel) sections(w int) []*crossSection {
 		name := termsafe.Visible(r.Name)
 		cr, read := c.repos[r.Name]
 		note := notes[r.Name+"\x00"]
-		if !match(f, name) && (!read || cr.Status == readmodel.CrossOK) {
-			continue
-		}
+		var text string
+		var it *crossItem
 		switch {
 		case !read:
-			rs.add("  "+fit(name, nw)+" "+stDim.Render("読んでいます…"), &crossItem{kind: itemStatus, repo: r.Name})
+			text, it = "  "+fit(name, nw)+" "+stDim.Render("読んでいます…"), &crossItem{kind: itemStatus, repo: r.Name}
 		case cr.Status != readmodel.CrossOK:
 			cr := cr
-			text := cr.Reason + c.stale(cr, now)
-			rs.add("  "+fit(name, nw)+" "+text+c.noteText(note, now), &crossItem{kind: itemStatus, repo: r.Name, cr: &cr})
+			text = "  " + fit(name, nw) + " " + cr.Reason + c.stale(cr, now) + c.noteText(note, now)
+			it = &crossItem{kind: itemStatus, repo: r.Name, cr: &cr}
 		case len(cr.Rows) == 0:
 			cr := cr
-			if match(f, name) {
-				rs.add("  "+fit(name, nw)+" "+stDim.Render("変更なし")+c.stale(cr, now)+c.noteText(note, now),
-					&crossItem{kind: itemStatus, repo: r.Name, cr: &cr})
-			}
-		default:
+			text = "  " + fit(name, nw) + " " + stDim.Render("変更なし") + c.stale(cr, now) + c.noteText(note, now)
+			it = &crossItem{kind: itemStatus, repo: r.Name, cr: &cr}
+		case cr.More > 0:
 			cr := cr
-			if cr.More > 0 && match(f, name) {
-				rs.add("  "+fit(name, nw)+" "+stDim.Render(name+": ほか "+countWord(cr.More)+" 件 (enter で "+name+" を開く)"),
-					&crossItem{kind: itemMore, repo: r.Name, cr: &cr})
-			} else if note.Text != "" {
-				rs.add("  "+fit(name, nw)+" "+c.noteText(note, now), nil)
-			}
+			text = "  " + fit(name, nw) + " " + stDim.Render(name+": ほか "+countWord(cr.More)+" 件 (enter で "+name+" を開く)")
+			it = &crossItem{kind: itemMore, repo: r.Name, cr: &cr}
+		case note.Text != "":
+			text = "  " + fit(name, nw) + " " + c.noteText(note, now)
+		default:
+			continue
+		}
+		if it != nil {
+			rs.total++
+		}
+		if m.Repo(r.Name) {
+			rs.add(text, it)
 		}
 	}
-	if len(rs.lines) > 0 {
+	if len(rs.lines) > 0 && (!on || rs.rows() > 0) {
 		rs.count = rs.rows()
 		out = append(out, rs)
 	}
 
-	if p := c.plannedSection(f, nw, w); p != nil {
+	if p := c.plannedSection(m, on, nw, w); p != nil {
 		out = append(out, p)
 	}
-	return append(out, c.othersSection(f, now, nw, w))
+	if o := c.othersSection(m, on, now, nw, w); o != nil {
+		out = append(out, o)
+	}
+	return out
 }
 
 // othersSection is the section of the other people's open pull requests (#15 design.md
-// 6 章): shown even with no rows, to tell why.
-func (c *CrossModel) othersSection(f string, now time.Time, nw, w int) *crossSection {
+// 6 章): shown even with no rows, to tell why; while filtering (on), only with rows that
+// pass (nil when none).
+func (c *CrossModel) othersSection(m readmodel.CrossMatch, on bool, now time.Time, nw, w int) *crossSection {
 	s := &crossSection{id: secOthers, count: -1}
 	switch {
 	case c.othBusy:
@@ -249,6 +283,9 @@ func (c *CrossModel) othersSection(f string, now time.Time, nw, w int) *crossSec
 	}
 	o := c.others
 	if o == nil {
+		if on {
+			return nil
+		}
 		if c.othErr == "" && !c.othBusy {
 			s.add(stDim.Render("  g で GitHub から読みます"), nil)
 		}
@@ -273,18 +310,17 @@ func (c *CrossModel) othersSection(f string, now time.Time, nw, w int) *crossSec
 	}
 	for _, g := range groups {
 		k := &crossSection{id: g.id}
-		n := 0
 		for _, p := range o.PRs {
 			if p.Ask != g.ask {
 				continue
 			}
-			n++
-			if match(f, p.Repo, p.Title, p.Author) {
+			k.total++
+			if m.Other(p) {
 				p := p
 				k.add(c.otherLine(p, now, nw, w), &crossItem{kind: itemOther, repo: p.Repo, pr: &p})
 			}
 		}
-		if n == 0 && g.note == "" && g.more == 0 {
+		if k.total == 0 && g.note == "" && g.more == 0 || on && k.rows() == 0 {
 			continue
 		}
 		k.count = k.rows()
@@ -296,8 +332,13 @@ func (c *CrossModel) othersSection(f string, now time.Time, nw, w int) *crossSec
 		}
 		s.kids = append(s.kids, k)
 	}
+	if on && len(s.kids) == 0 {
+		return nil
+	}
 	for _, n := range o.Notes {
-		s.addTail(stDim.Render("   "+n.Repo+": "+n.Text), nil)
+		if c.fRepo == "" || n.Repo == c.fRepo {
+			s.addTail(stDim.Render("   "+n.Repo+": "+n.Text), nil)
+		}
 	}
 	return s
 }
