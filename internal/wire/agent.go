@@ -6,13 +6,14 @@ import (
 	"errors"
 
 	"github.com/amasok/yugao/internal/agentask"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/privfile"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/xdg"
 )
 
 // ErrNoAgent is a question asked without [agent] in the settings.
-var ErrNoAgent = errors.New("[agent] がありません。設定ファイルに command を書いてください (docs/agents.md)")
+var ErrNoAgent = i18n.Errorf(tNoAgent)
 
 // Asker is the agent of [agent] in cfg (Issue #35): its command, run for each question,
 // or its shared folder (exchange_dir), checked for each question
@@ -26,14 +27,14 @@ func Asker(cfg settings.Config) (agentask.Asker, error) {
 	if len(a.Command) > 0 {
 		argv := a.ExpandedCommand()
 		if len(argv) == 0 {
-			return nil, errors.New("[agent] command の ~/ を展開できません (ホームフォルダが分かりません)")
+			return nil, i18n.Errorf(tCommandNoHome)
 		}
 		return agentask.NewCommand(argv, a.TimeoutDuration()), nil
 	}
 	if a.ExchangeDir != "" {
 		dir := a.ExpandedExchangeDir()
 		if dir == "" {
-			return nil, errors.New("[agent] exchange_dir の ~/ を展開できません (ホームフォルダが分かりません)")
+			return nil, i18n.Errorf(tExchangeNoHome)
 		}
 		// checked for each question: the folder may be changed while yugao runs
 		open := func() (*privfile.Dir, error) { return privfile.OpenDirAs(dir, xdg.OwnDirs(), exchangeDir) }
@@ -44,6 +45,6 @@ func Asker(cfg settings.Config) (agentask.Asker, error) {
 
 // exchangeDir is how the errors of the folder's checks call [agent] exchange_dir.
 var exchangeDir = privfile.Called{
-	Name:   "[agent] exchange_dir のフォルダ",
-	Advice: "受け渡し専用のフォルダを作って exchange_dir に書いてください",
+	Name:   tExchangeName,
+	Advice: tExchangeAdvice,
 }

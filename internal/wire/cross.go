@@ -3,7 +3,6 @@ package wire
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/ghsync"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -107,10 +107,10 @@ func (a folders) Remove(_ context.Context, name string) error { return a.f.Remov
 func (a folders) Worktrees(_ context.Context, name, dir string) (app.Worktrees, error) {
 	w, err := a.f.Worktrees(name, dir)
 	if errors.Is(err, workspace.ErrMissing) {
-		return app.Worktrees{}, errors.New("見つかりません")
+		return app.Worktrees{}, errMissing
 	}
 	if err != nil {
-		return app.Worktrees{}, errors.New(reason(err))
+		return app.Worktrees{}, reasonError{err}
 	}
 	out := app.Worktrees{Excluded: w.Excluded, NoBranch: w.NoBranch, More: w.More}
 	for _, t := range w.List {
@@ -128,9 +128,9 @@ func (a peeker) Peek(ctx context.Context, name string) (readmodel.CrossRepo, err
 	out := readmodel.CrossRepo{Name: termsafe.Visible(name), ReadAt: time.Now()}
 	if err := a.f.CheckRepo(name); err != nil {
 		if errors.Is(err, workspace.ErrMissing) {
-			out.Status, out.Reason = readmodel.CrossMissing, "見つかりません"
+			out.Status, out.Reason = readmodel.CrossMissing, say(tMissing)
 		} else {
-			out.Status, out.Reason = readmodel.CrossUnreadable, "読めません: "+reason(err)
+			out.Status, out.Reason = readmodel.CrossUnreadable, unreadable(err)
 		}
 		return out, nil
 	}
@@ -151,9 +151,9 @@ func (a peeker) PeekHeads(ctx context.Context, name string, heads []string) (rea
 	out := readmodel.CrossRepo{Name: termsafe.Visible(name), ReadAt: time.Now()}
 	if err := a.f.CheckRepo(name); err != nil {
 		if errors.Is(err, workspace.ErrMissing) {
-			out.Status, out.Reason = readmodel.CrossMissing, "見つかりません"
+			out.Status, out.Reason = readmodel.CrossMissing, say(tMissing)
 		} else {
-			out.Status, out.Reason = readmodel.CrossUnreadable, "読めません: "+reason(err)
+			out.Status, out.Reason = readmodel.CrossUnreadable, unreadable(err)
 		}
 		return out, nil, nil
 	}
@@ -202,30 +202,49 @@ func (peeker) failed(out readmodel.CrossRepo, err error) (readmodel.CrossRepo, e
 	var ve *store.VersionError
 	switch {
 	case errors.Is(err, store.ErrNoData):
-		out.Status, out.Reason = readmodel.CrossNoData, "データなし"
+		out.Status, out.Reason = readmodel.CrossNoData, say(tNoData)
 	case errors.As(err, &ve) && ve.Older():
 		out.Status, out.Version = readmodel.CrossOlder, ve.Have
-		out.Reason = "版が違います (古い yugao のデータ)。enter で移して開けます"
+		out.Reason = say(tOlderEnter)
 	case errors.As(err, &ve):
 		out.Status, out.Version = readmodel.CrossNewer, ve.Have
-		out.Reason = "版が違います (新しい yugao のデータ)。新しい yugao で開いてください"
+		out.Reason = say(tNewerOpenNew)
 	case errors.Is(err, store.ErrBusy), errors.Is(err, store.ErrTimeout):
-		out.Status, out.Reason = readmodel.CrossUnreadable, "読めません: "+reason(err)
+		out.Status, out.Reason = readmodel.CrossUnreadable, unreadable(err)
 		return out, err
 	default:
-		out.Status, out.Reason = readmodel.CrossUnreadable, "読めません: "+reason(err)
+		out.Status, out.Reason = readmodel.CrossUnreadable, unreadable(err)
 	}
 	return out, nil
 }
 
-// reason is err shown on one line, made safe, at most 200 characters.
-func reason(err error) string {
-	s := strings.Join(strings.Fields(termsafe.Visible(termsafe.String(err.Error()))), " ")
+// reason is err shown on one line, made safe, at most 200 characters, in i18n.Default().
+func reason(err error) string { return reasonIn(i18n.Default(), err) }
+
+// reasonIn is reason in l (an error of a pair, i18n.Message).
+func reasonIn(l i18n.Lang, err error) string {
+	s := strings.Join(strings.Fields(termsafe.Visible(termsafe.String(i18n.Message(l, err)))), " ")
 	if r := []rune(s); len(r) > 200 {
 		s = string(r[:199]) + "…"
 	}
 	return s
 }
+
+// say is t in i18n.Default(): a reason kept in a read model's field.
+func say(t i18n.Text) string { return t.In(i18n.Default()) }
+
+// unreadable is the reason of a store or folder that could not be read for err.
+func unreadable(err error) string { return tUnreadable.F(i18n.Default(), reason(err)) }
+
+// reasonError is an error shown as reason shows it, in the language of whoever shows it.
+// It does not wrap err (errors.Is does not see through it), as the text it stood for.
+type reasonError struct{ err error }
+
+func (e reasonError) Error() string               { return reason(e.err) }
+func (e reasonError) Localize(l i18n.Lang) string { return reasonIn(l, e.err) }
+
+// errMissing is a registered repository that is not there any more.
+var errMissing = i18n.Errorf(tMissing)
 
 // othersReader makes ghsync.Importer an app.OthersPRs.
 type othersReader struct{ imp *ghsync.Importer }
@@ -248,15 +267,15 @@ type syncers struct {
 func (a syncers) Open(ctx context.Context, name, _ string) (*app.Sync, func(), error) {
 	if err := a.f.CheckRepo(name); err != nil {
 		if errors.Is(err, workspace.ErrMissing) {
-			return nil, nil, errors.New("見つかりません")
+			return nil, nil, errMissing
 		}
-		return nil, nil, fmt.Errorf("%s", reason(err))
+		return nil, nil, reasonError{err}
 	}
 	repo := a.f.RepoDir(name)
 	git := filepath.Join(repo, ".git")
 	st, err := store.OpenExisting(ctx, git)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s", reason(err))
+		return nil, nil, reasonError{err}
 	}
 	// The key may be in neither the opened folder nor the repository (a sandbox can write
 	// them).

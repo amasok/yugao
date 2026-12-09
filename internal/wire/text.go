@@ -1,0 +1,56 @@
+package wire
+
+import "github.com/amasok/yugao/internal/i18n"
+
+// The texts of wiring in both languages (Issue #46). The reasons put in a read model's
+// field (CrossRepo.Reason, StoreStateError.Reason) and the words of EnterError and
+// PlannedError are written in i18n.Default(); errors are pairs, written by whoever shows
+// them.
+var (
+	// wire.go, registered.go
+	tOtherCommonDir = i18n.New("git が見つけた .git が、横断の画面で読んだものと違います", "the .git git found differs from the one read in the cross-repo view")
+	tForeignGitDir  = i18n.New("この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、レビューの記録 (store) を開きません。.git がシンボリックリンク・ほかのリポジトリを指す gitfile・git の記録が指し返さない worktree のときは開けません。リポジトリの作業ツリーか、git worktree add で作った worktree か、submodule で動かしてください",
+		"the .git of this work tree cannot be confirmed to be the repository's git found, so the review records (store) are not opened. It cannot be opened when .git is a symbolic link, a gitfile pointing at another repository, or a worktree git's records do not point back to. Run it in the repository's work tree, a worktree made with git worktree add, or a submodule")
+
+	// agent.go
+	tNoAgent        = i18n.New("[agent] がありません。設定ファイルに command を書いてください (docs/agents.md)", "there is no [agent]; write command in the settings file (docs/agents.md)")
+	tCommandNoHome  = i18n.New("[agent] command の ~/ を展開できません (ホームフォルダが分かりません)", "cannot expand ~/ of [agent] command (the home folder is not known)")
+	tExchangeNoHome = i18n.New("[agent] exchange_dir の ~/ を展開できません (ホームフォルダが分かりません)", "cannot expand ~/ of [agent] exchange_dir (the home folder is not known)")
+	tExchangeName   = i18n.New("[agent] exchange_dir のフォルダ", "the [agent] exchange_dir folder")
+	tExchangeAdvice = i18n.New("受け渡し専用のフォルダを作って exchange_dir に書いてください", "make a folder only for handing over and write it in exchange_dir")
+
+	// web.go, approval.go
+	tWebOutside      = i18n.New("リポジトリの中で動かしてください (yugao web は起動したリポジトリの承認だけを出します)", "run it inside a repository (yugao web shows only the approvals of the repository it started in)")
+	tNoKeyYet        = i18n.New("%w。TUI で一度承認すると作られます", "%w; it is made when you approve once in the TUI")
+	tKeyUnusable     = i18n.New("承認の鍵を使えません: %w", "cannot use the approval key: %w")
+	tApprovalOutside = i18n.New("リポジトリの中で動かしてください", "run it inside a repository")
+	tStoreTooBig     = i18n.New("store の値が大きすぎます", "a value in the store is too large")
+	tOlderOpenYugao  = i18n.New("版が違います (古い yugao のデータ)。yugao で開くと移せます", "another version (data of an older yugao); opening it in yugao migrates it")
+	tNewer           = i18n.New("版が違います (新しい yugao のデータ)", "another version (data of a newer yugao)")
+
+	// cross.go
+	tMissing      = i18n.New("見つかりません", "not found")
+	tUnreadable   = i18n.New("読めません: %s", "cannot read: %s")
+	tNoData       = i18n.New("データなし", "no data")
+	tOlderEnter   = i18n.New("版が違います (古い yugao のデータ)。enter で移して開けます", "another version (data of an older yugao); enter migrates and opens it")
+	tNewerOpenNew = i18n.New("版が違います (新しい yugao のデータ)。新しい yugao で開いてください", "another version (data of a newer yugao); open it with a newer yugao")
+
+	// enter.go (EnterError)
+	tMigrateFailed       = i18n.New("%s を移せませんでした: 移行 %d で失敗しました (%s)。版 %d のままで、何も移していません", "could not migrate %s: migration %d failed (%s); it stays at version %d and nothing was migrated")
+	tMigrateFailedBackup = i18n.New("%s を移せませんでした: 移行 %d で失敗しました (%s)。版 %d のままで、何も移していません。移す前の写しは backups/%s です", "could not migrate %s: migration %d failed (%s); it stays at version %d and nothing was migrated. The copy before migrating is backups/%s")
+	tEnterBusy           = i18n.New("%s はほかの yugao が使っています。しばらくしてからもう一度", "another yugao is using %s; try again in a while")
+	tEnterVersionChanged = i18n.New("%s の版が変わりました。何も変えていません", "the version of %s changed; nothing was changed")
+	tEnterNoBackup       = i18n.New("%s を移せませんでした: 写しを作れません (%s)。何も変えていません", "could not migrate %s: cannot make the copy (%s); nothing was changed")
+	tEnterMigrateFailed  = i18n.New("%s を移せませんでした: %s。何も変えていません", "could not migrate %s: %s; nothing was changed")
+	tEnterNoData         = i18n.New("%s を開けませんでした: データがありません (作りません)", "could not open %s: there is no data (none is made)")
+	tEnterOlder          = i18n.New("%s を開けませんでした: 版が違います (古い yugao のデータ)。enter で移して開けます", "could not open %s: another version (data of an older yugao); enter migrates and opens it")
+	tEnterNewer          = i18n.New("%s を開けませんでした: 版が違います (新しい yugao のデータ)。新しい yugao で開いてください", "could not open %s: another version (data of a newer yugao); open it with a newer yugao")
+	tEnterFailed         = i18n.New("%s を開けませんでした: %s", "could not open %s: %s")
+
+	// planned_start.go (PlannedError)
+	tPlannedBranchChanged = i18n.New("%s: ブランチが変わりました。読み直します", "%s: the branch changed; reading again")
+	tPlannedDataMade      = i18n.New("%s にデータができました。読み直します", "%s has data now; reading again")
+	tPlannedNoData        = i18n.New("%s のデータがありません。読み直します", "%s has no data; reading again")
+	tPlannedOlder         = i18n.New("%s は古い yugao のデータです。先に enter で移してください", "%s has data of an older yugao; migrate it with enter first")
+	tPlannedCannot        = i18n.New("%s で始められません: %s", "cannot start in %s: %s")
+)

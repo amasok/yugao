@@ -13,9 +13,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
-var exCalled = Called{Name: "交換のフォルダ", Advice: "専用のフォルダを作ってください"}
+var (
+	exName   = i18n.New("交換のフォルダ", "the exchange folder")
+	exAdvice = i18n.New("専用のフォルダを作ってください", "make a folder only for it")
+	exCalled = Called{Name: exName, Advice: exAdvice}
+)
 
 // outDir is a fresh folder for OpenDirAs: 0700, under the test's temporary folder.
 func outDir(t *testing.T) string {

@@ -3,11 +3,11 @@ package wire
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -20,7 +20,7 @@ import (
 var _ app.WebCredentials = (*approvalkey.WebCredentials)(nil)
 
 // ErrWebOutside is `yugao web` run outside a repository.
-var ErrWebOutside = errors.New("リポジトリの中で動かしてください (yugao web は起動したリポジトリの承認だけを出します)")
+var ErrWebOutside = i18n.Errorf(tWebOutside)
 
 // ErrWebRunning is another `yugao web` running on the repository.
 var ErrWebRunning = store.ErrWebLocked
@@ -68,9 +68,9 @@ func OpenWeb(ctx context.Context, dir string, opts ...Option) (*WebServices, err
 	}
 	if err := s.approvalKey.Check(); err != nil {
 		if errors.Is(err, approvalkey.ErrNoKey) {
-			return failLocked(fmt.Errorf("%w。TUI で一度承認すると作られます", err))
+			return failLocked(i18n.Errorf(tNoKeyYet, err))
 		}
-		return failLocked(fmt.Errorf("承認の鍵を使えません: %w", err))
+		return failLocked(i18n.Errorf(tKeyUnusable, err))
 	}
 	creds := approvalkey.NewWebCredentials(s.approvalKey)
 	list, err := creds.Load()

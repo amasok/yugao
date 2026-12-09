@@ -17,6 +17,7 @@ import (
 	gtext "github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -242,7 +243,7 @@ func makeSafe(doc ast.Node, src []byte) []byte {
 				continue
 			}
 			alt := strings.Join(strings.Fields(plainText(v, src)), " ")
-			parent.ReplaceChild(parent, v, ext.text("[画像: "+alt+"] ⟨"+clipURL(html.UnescapeString(string(v.Destination)))+"⟩"))
+			parent.ReplaceChild(parent, v, ext.text(tImage.F(i18n.Default(), alt, clipURL(html.UnescapeString(string(v.Destination))))))
 		case *ast.AutoLink:
 			if parent == nil {
 				continue

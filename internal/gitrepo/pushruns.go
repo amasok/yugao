@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // What runs on push (design.md 7.5 の 3): with Docker Sandboxes the agent can write
@@ -88,11 +89,11 @@ func (r *Repo) pushHooks(ctx context.Context, repoDirs []string) ([]outbox.PushR
 		if !fi.Mode().IsRegular() {
 			// A FIFO would keep the reading waiting (in the approval's transaction), and
 			// a device is no hook to show.
-			return nil, fmt.Errorf("フック %s が普通のファイルではありません", p)
+			return nil, i18n.Errorf(tHookNotRegular, p)
 		}
 		sum, n, err := hashFile(p)
 		if err != nil {
-			return nil, fmt.Errorf("フック %s を読めません: %w", p, err)
+			return nil, i18n.Errorf(tHookUnreadable, p, err)
 		}
 		shown := short(p, repoDirs[0])
 		if t, err := filepath.EvalSymlinks(p); err == nil && t != p {
@@ -114,7 +115,7 @@ func hashFile(p string) (string, int64, error) {
 	if fi, err := f.Stat(); err != nil {
 		return "", 0, err
 	} else if !fi.Mode().IsRegular() {
-		return "", 0, errors.New("普通のファイルではありません")
+		return "", 0, i18n.Errorf(tNotRegular)
 	}
 	h := sha256.New()
 	n, err := io.Copy(h, io.LimitReader(f, maxHookBytes+1))
@@ -122,7 +123,7 @@ func hashFile(p string) (string, int64, error) {
 		return "", 0, err
 	}
 	if n > maxHookBytes {
-		return "", 0, fmt.Errorf("%d バイトより大きい", maxHookBytes)
+		return "", 0, i18n.Errorf(tLargerThan, maxHookBytes)
 	}
 	return hex.EncodeToString(h.Sum(nil)), n, nil
 }
@@ -136,7 +137,7 @@ func parseConfigZ(s, top string, repoDirs []string) ([]outbox.PushRun, error) {
 		f = f[:n-1]
 	}
 	if len(f)%3 != 0 {
-		return nil, errors.New("git config の出力を読めません")
+		return nil, i18n.Errorf(tConfigOutput)
 	}
 	var runs []outbox.PushRun
 	for i := 0; i < len(f); i += 3 {

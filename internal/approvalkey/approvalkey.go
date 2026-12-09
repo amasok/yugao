@@ -10,12 +10,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // FileName is the key's file in yugao's config folder.
@@ -47,7 +48,7 @@ func New(path string, inside ...string) *Key {
 func (k *Key) Path() string { return k.path }
 
 // ErrNoKey is why an approval cannot be checked: there is no key yet.
-var ErrNoKey = errors.New("承認の鍵がありません")
+var ErrNoKey = i18n.Errorf(tNoKey)
 
 // Sign is the HMAC-SHA256 of msg (hex), making the key first if there is none.
 func (k *Key) Sign(msg []byte) (string, error) {
@@ -98,7 +99,7 @@ func (k *Key) load(make bool) ([]byte, error) {
 			return nil, ErrNoKey
 		}
 		if err := k.create(); err != nil && !errors.Is(err, fs.ErrExist) {
-			return nil, fmt.Errorf("承認の鍵を作れません: %w", err)
+			return nil, i18n.Errorf(tKeyNotMade, err)
 		}
 		key, err = k.read()
 	}
@@ -119,7 +120,7 @@ func (k *Key) checkPlace() error {
 			}
 			for _, pp := range []string{p, realPath(p)} {
 				if within(pp, ad) {
-					return fmt.Errorf("承認の鍵 (%s) がリポジトリの中にあるので使いません。XDG_CONFIG_HOME をリポジトリの外にしてください", k.path)
+					return i18n.Errorf(tKeyInRepo, k.path)
 				}
 			}
 		}
@@ -155,7 +156,7 @@ const maxRevoked = 4 << 20
 // Revoke adds approval id to the list of those not to send again.
 func (k *Key) Revoke(id string) error {
 	if !validID(id) {
-		return fmt.Errorf("承認の id の形ではありません")
+		return i18n.Errorf(tBadID)
 	}
 	if err := k.checkPlace(); err != nil {
 		return err
@@ -206,7 +207,7 @@ func (k *Key) Revoked(id string) (bool, error) {
 		return false, err
 	}
 	if len(b) > maxRevoked {
-		return false, fmt.Errorf("%s が大きすぎます", path)
+		return false, i18n.Errorf(tFileTooLarge, path)
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		if line == id {
@@ -263,14 +264,14 @@ func (k *Key) read() ([]byte, error) {
 	}
 	defer f.Close()
 	if fi2, err := f.Stat(); err != nil || !os.SameFile(fi, fi2) {
-		return nil, fmt.Errorf("承認の鍵 (%s) が読む間にすり替わったので使いません", k.path)
+		return nil, i18n.Errorf(tKeySwapped, k.path)
 	}
 	b, err := io.ReadAll(io.LimitReader(f, Size+1))
 	if err != nil {
 		return nil, err
 	}
 	if len(b) != Size {
-		return nil, fmt.Errorf("承認の鍵 (%s) の大きさが違うので使いません", k.path)
+		return nil, i18n.Errorf(tKeySize, k.path)
 	}
 	return b, nil
 }
@@ -325,7 +326,7 @@ func (k *Key) create() error {
 		if errors.Is(err, fs.ErrExist) {
 			return err
 		}
-		return fmt.Errorf("%w (承認の鍵のフォルダのファイルシステムがハードリンクを作れないかもしれません)", err)
+		return i18n.Errorf(tNoHardLink, err)
 	}
 	syncDir(dir)
 	return nil
@@ -340,39 +341,39 @@ func syncDir(dir string) {
 }
 
 func checkDir(dir string, fi fs.FileInfo) error {
-	return checkDirAs("承認の鍵", dir, fi)
+	return checkDirAs(tKeyWhat, dir, fi)
 }
 
 // checkDirAs is checkDir for the folder of a file called what in the messages.
-func checkDirAs(what, dir string, fi fs.FileInfo) error {
+func checkDirAs(what i18n.Text, dir string, fi fs.FileInfo) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return fmt.Errorf("%sのフォルダ (%s) がシンボリックリンクなので使いません", what, dir)
+		return i18n.Errorf(tDirSymlink, what, dir)
 	case !fi.IsDir():
-		return fmt.Errorf("%sのフォルダ (%s) がフォルダではないので使いません", what, dir)
+		return i18n.Errorf(tDirNotDir, what, dir)
 	case !ownedByMe(fi):
-		return fmt.Errorf("%sのフォルダ (%s) の持ち主が今の利用者ではないので使いません", what, dir)
+		return i18n.Errorf(tDirNotMine, what, dir)
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
-		return fmt.Errorf("%sのフォルダ (%s) をほかの利用者が書けるので使いません", what, dir)
+		return i18n.Errorf(tDirWritable, what, dir)
 	}
 	return nil
 }
 
 func checkFile(path string, fi fs.FileInfo) error {
-	return checkFileAs("承認の鍵", path, fi)
+	return checkFileAs(tKeyWhat, path, fi)
 }
 
 // checkFileAs is checkFile for a file called what in the messages.
-func checkFileAs(what, path string, fi fs.FileInfo) error {
+func checkFileAs(what i18n.Text, path string, fi fs.FileInfo) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return fmt.Errorf("%s (%s) がシンボリックリンクなので使いません", what, path)
+		return i18n.Errorf(tFileSymlink, what, path)
 	case !fi.Mode().IsRegular():
-		return fmt.Errorf("%s (%s) が普通のファイルではないので使いません", what, path)
+		return i18n.Errorf(tFileNotRegular, what, path)
 	case !ownedByMe(fi):
-		return fmt.Errorf("%s (%s) の持ち主が今の利用者ではないので使いません", what, path)
+		return i18n.Errorf(tFileNotMine, what, path)
 	case checkPerms && fi.Mode().Perm() != 0o600:
-		return fmt.Errorf("%s (%s) の権限が 0600 ではないので使いません", what, path)
+		return i18n.Errorf(tFilePerm, what, path)
 	}
 	return nil
 }
