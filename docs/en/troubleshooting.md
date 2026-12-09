@@ -26,7 +26,7 @@ The message is 「bare のリポジトリです。worktree の中で開いてく
 
 ### "This bare repository has no remote-tracking refs; …"
 
-The message is 「この bare には remote-tracking の ref がありません。…」. `git clone --bare` writes no `remote.origin.fetch`, so there are no `refs/remotes/origin/*`. yugao then reads the base from the local branch (the overview marks the base "local branch") and takes the default branch from the bare repository's `HEAD`. To move the base forward, fetch the local branch, as in `git fetch origin main:main`. yugao does not change your repository's settings, so it does not add the refspec (to add it yourself: `git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`).
+The message is 「この bare には remote-tracking の ref がありません。…」. `git clone --bare` writes no `remote.origin.fetch`, so there are no `refs/remotes/origin/*`. yugao then reads the base from the local branch (the overview marks the base "local branch") and takes the default branch from the bare repository's `HEAD`. The base of a pull request you make is this local branch too. To move the base forward, run `git pull --ff-only` in the worktree that has the base branch checked out, or, when none has, fetch the local branch as in `git fetch origin main:main` (git refuses `git fetch origin main:main` into a branch a worktree has checked out). yugao does not change your repository's settings, so it does not add the refspec (to add it yourself: `git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`).
 
 ### "The .git of this work tree cannot be confirmed to belong to the repository git found, …"
 

@@ -14,8 +14,8 @@ var (
 
 	// wire.go: a bare repository whose remote has no fetch refspec (openspec/changes/
 	// ghq-anywhere design-bare.md 4.4).
-	tLocalBase = i18n.New("この bare には remote-tracking の ref がありません。base は手元のブランチ (git fetch %[1]s <base>:<base> で進めます) で読みます",
-		"this bare repository has no remote-tracking refs; the base is read from the local branch (move it with git fetch %[1]s <base>:<base>)")
+	tLocalBase = i18n.New("この bare には remote-tracking の ref がありません。base は手元のブランチで読みます (base を出した worktree で git pull --ff-only、出していなければ git fetch %[1]s <base>:<base> で進めます)",
+		"this bare repository has no remote-tracking refs; the base is read from the local branch (move it with git pull --ff-only in the worktree that has it checked out, or else git fetch %[1]s <base>:<base>)")
 	tLocalBaseMark = i18n.New("手元のブランチ", "local branch")
 
 	// agent.go

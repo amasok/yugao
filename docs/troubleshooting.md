@@ -24,7 +24,7 @@ bare のリポジトリ (`git clone --bare`・`ghq get --bare` で作ったも�
 
 ### 「この bare には remote-tracking の ref がありません。…」と出る
 
-`git clone --bare` は `remote.origin.fetch` を書かないので、`refs/remotes/origin/*` ができません。そのため yugao は、base を手元のブランチで読み (概要の base に「手元のブランチ」と付きます)、既定のブランチを bare の `HEAD` から決めます。base を進めるには `git fetch origin main:main` のように手元のブランチを取ってきてください。yugao は利用者のリポジトリの設定を変えないので、refspec は書き足しません (足したいときは `git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`)。
+`git clone --bare` は `remote.origin.fetch` を書かないので、`refs/remotes/origin/*` ができません。そのため yugao は、base を手元のブランチで読み (概要の base に「手元のブランチ」と付きます)、既定のブランチを bare の `HEAD` から決めます。PR を出すときの base もこの手元のブランチです。base を進めるには、base のブランチを出した worktree があればそこで `git pull --ff-only`、なければ `git fetch origin main:main` のように手元のブランチを取ってきてください (worktree で出しているブランチに `git fetch origin main:main` をすると、git が断ります)。yugao は利用者のリポジトリの設定を変えないので、refspec は書き足しません (足したいときは `git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`)。
 
 ### 「この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、…」と出る
 

@@ -84,7 +84,11 @@ func (r *Repo) LocalBase(ctx context.Context, remote string) bool {
 		return false
 	}
 	out, err := r.git(ctx, "config", "--get-all", "--end-of-options", "remote."+remote+".fetch")
-	return err != nil || strings.TrimSpace(out) == ""
+	var ge *Error
+	if errors.As(err, &ge) && ge.Exit == 1 {
+		return true // no such key
+	}
+	return err == nil && strings.TrimSpace(out) == ""
 }
 
 // CommonDir is the repository's common directory (the store lives under it).
@@ -229,7 +233,9 @@ func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (str
 	}
 	var baseOID string
 	var err error
-	if remote != "" && remoteRE.MatchString(remote) {
+	// A bare repository without remote-tracking refs reads the local branch only, as
+	// TrackingOID does (a ref a push left behind is never moved by a fetch).
+	if remote != "" && remoteRE.MatchString(remote) && !r.LocalBase(ctx, remote) {
 		baseOID, err = r.revParse(ctx, "refs/remotes/"+remote+"/"+base)
 	}
 	if baseOID == "" {

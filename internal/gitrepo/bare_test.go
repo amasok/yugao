@@ -142,6 +142,35 @@ func TestMergeBaseBareLocal(t *testing.T) {
 	}
 }
 
+// In a bare repository without remote-tracking refs, the base a pull request is made on
+// (TrackingOID) and the review's merge-base read the local branch, also when a push left
+// a refs/remotes/origin/<base> behind that no fetch moves (design-bare.md 4.4).
+func TestTrackingOIDBareLocal(t *testing.T) {
+	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
+	r, err := Open(ctx, b.Feature.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := b.Origin.OID("main")
+	if oid, ok, err := r.TrackingOID(ctx, "origin", "main"); err != nil || !ok || oid != main {
+		t.Errorf("TrackingOID = %s, %v, %v, want %s", oid, ok, err, main)
+	}
+	b.Feature.Write("f.txt", "f\n")
+	head := b.Feature.Commit("feature")
+	b.Git("update-ref", "refs/remotes/origin/main", head) // stale, left by a push
+	if oid, _, _ := r.TrackingOID(ctx, "origin", "main"); oid != main {
+		t.Errorf("TrackingOID read the stale remote-tracking ref: %s", oid)
+	}
+	if mb, err := r.MergeBase(ctx, "origin", "main", head); err != nil || mb != main {
+		t.Errorf("MergeBase = %s, %v, want %s", mb, err, main)
+	}
+	// With a fetch refspec, the remote-tracking ref is read again.
+	b.Git("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+	if oid, ok, _ := r.TrackingOID(ctx, "origin", "main"); !ok || oid != head {
+		t.Errorf("TrackingOID(refspec) = %s, %v, want %s", oid, ok, head)
+	}
+}
+
 // git worktree list of a bare repository has the bare repository's own entry (no branch):
 // it is passed over, and each branch is found in its worktree (design-bare.md 4.3).
 func TestBranchWorktreeBare(t *testing.T) {
