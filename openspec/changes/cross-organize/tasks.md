@@ -3,11 +3,11 @@
 設計のレビューと、利用者の確認 (`APPROVED`) のあとに実装する。1 段で 1 PR、段は順に取り込む (同じファイルを書き換えるため並行させない)。リポジトリは一時ディレクトリの `gitfixture`、`XDG_CONFIG_HOME` も一時ディレクトリ、GitHub は `fakegithub`。マイグレーションは足さない。新しい文は組 (design.md 7 章)。i18n の段 8・10・11 は、この変更の段 7 を取り込んだあとにする (design.md 7 章)。
 
 ## 1. 段の見出しと折り畳み (PR 1、#112)
-- [ ] 1.1 `internal/tui/cross_sections.go` (新): 段の木 (design.md 1.1 の id と順)、見出しの行 (`itemSection`、`key()` は `h\x00<id>`)、件数、`▾`/`▸`。`layout` を段の木から描く形に直す (`cross_view.go`・`cross_planned.go` の `plannedLines`)
-- [ ] 1.2 畳んだ状態 (`CrossModel` のメモリ、初めは `others/none` だけ畳む)、見出しの `enter`・`z`・`Z`、畳んだときのカーソル (1.3)
-- [ ] 1.3 `internal/tui/cross_organize_text.go` (新): 見出しと案内の組。キーの案内・ヘルプ
-- [ ] 1.4 テスト: 見出しにカーソルが止まる、開いたときと `home` のカーソルは最初の変更の行 (今の `home`→`enter` のテストが通る)、`Z` で隠れたカーソルが見出しに移る、`enter`・`z`・`Z`、リポジトリに入って戻っても畳んだまま、新しい `NewCross` では初めに戻る、読み直してもカーソルが同じ行、幅 80x24
-- [ ] 1.5 文書: `docs/tui.md` の横断の画面とキーの表、`docs/en/tui.md`
+- [x] 1.1 `internal/tui/cross_sections.go` (新): 段の木 (design.md 1.1 の id と順)、見出しの行 (`itemSection`、`key()` は `h\x00<id>`)、件数、`▾`/`▸`。`layout` を段の木から描く形に直す (`cross_view.go`・`cross_planned.go` の `plannedLines`)
+- [x] 1.2 畳んだ状態 (`CrossModel` のメモリ、初めは `others/none` だけ畳む)、見出しの `enter`・`z`・`Z`、畳んだときのカーソル (1.3)
+- [x] 1.3 `internal/tui/cross_organize_text.go` (新): 見出しと案内の組。キーの案内・ヘルプ
+- [x] 1.4 テスト: 見出しにカーソルが止まる、開いたときと `home` のカーソルは最初の変更の行 (今の `home`→`enter` のテストが通る)、`Z` で隠れたカーソルが見出しに移る、`enter`・`z`・`Z`、リポジトリに入って戻っても畳んだまま、新しい `NewCross` では初めに戻る、読み直してもカーソルが同じ行、幅 80x24
+- [x] 1.5 文書: `docs/tui.md` の横断の画面とキーの表、`docs/en/tui.md`
 
 ## 2. TUI の絞り込み (PR 2、#108・#113)
 - [ ] 2.1 `internal/readmodel/cross.go`: `FilterCross` (リポジトリ・作者・文字、design.md 2 章)、`Others.Viewer`。`internal/ghsync/others.go`: viewer を写す (design-read.md 3 章)

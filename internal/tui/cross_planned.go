@@ -114,44 +114,46 @@ func (c *CrossModel) plannedCount() int {
 	return len(c.planned.Rows) + c.planned.More
 }
 
-// plannedLines adds the section of the planned branches, between the own changes and the
-// others' pull requests (design.md 4.1): nothing when the folder has no place for them.
-func (c *CrossModel) plannedLines(f string, nw, w int, add func(string, *crossItem)) {
+// plannedSection is the section of the planned branches, between the own changes and the
+// others' pull requests (cross-planned design.md 4.1, cross-organize design.md 1.1): nil
+// when the folder has no place for them.
+func (c *CrossModel) plannedSection(f string, nw, w int) *crossSection {
 	if !c.regOK || c.reg.Worktrees == "" || c.reg.Refused != "" {
-		return
+		return nil
 	}
-	title := "PR 予定 (worktree・yugao の変更なし)"
+	s := &crossSection{id: secPlanned, count: -1}
 	if c.planBusy {
-		title += " (読んでいます…)"
+		s.extra = "  (読んでいます…)"
 	}
-	add(rule(title, w), nil)
 	p := c.planned
 	switch {
 	case p == nil:
-		add(stDim.Render("  読んでいます…"), nil)
-		return
+		s.add(stDim.Render("  読んでいます…"), nil)
+		return s
 	case p.State != readmodel.PlannedOK:
-		add(stWarn.Render(" "+p.Reason), nil)
-		return
+		s.add(stWarn.Render(" "+p.Reason), nil)
+		return s
 	}
 	if len(p.Rows) == 0 && p.More == 0 {
-		add("  PR 予定のブランチはありません", nil)
+		s.add("  PR 予定のブランチはありません", nil)
 	}
 	for _, row := range p.Rows {
 		if !match(f, row.Repo, row.Branch) {
 			continue
 		}
 		row := row
-		add(c.plannedLine(row, nw, w), &crossItem{kind: itemPlanned, repo: row.Repo, plan: &row})
+		s.add(c.plannedLine(row, nw, w), &crossItem{kind: itemPlanned, repo: row.Repo, plan: &row})
 	}
+	s.count = s.rows()
 	if p.More > 0 {
-		add(stDim.Render("  ほか "+countWord(p.More)+" 件"), nil)
+		s.add(stDim.Render("  ほか "+countWord(p.More)+" 件"), nil)
 	}
 	for _, n := range p.Notes {
-		if s := plannedNoteText(n); s != "" && match(f, n.Repo) {
-			add("  "+fit(termsafe.Visible(n.Repo), nw)+" "+stDim.Render(s), nil)
+		if s2 := plannedNoteText(n); s2 != "" && match(f, n.Repo) {
+			s.add("  "+fit(termsafe.Visible(n.Repo), nw)+" "+stDim.Render(s2), nil)
 		}
 	}
+	return s
 }
 
 // plannedLine is a planned branch's row: "  api    add-cache        .worktrees/add-cache".
