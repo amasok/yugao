@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -55,6 +56,56 @@ func TestOpenNewRefusesWhatIsThere(t *testing.T) {
 				if string(b) != "old" {
 					t.Errorf("%s = %q", e.Name(), b)
 				}
+			}
+		})
+	}
+}
+
+// A store written into the file just made, or renamed over it, before it is migrated
+// (between the user's yes and the migration): ErrNotNew, neither migrated nor used.
+func TestOpenNewRefusesWhatIsWrittenAfter(t *testing.T) {
+	old := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", "file:"+old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("CREATE TABLE changes (id TEXT); PRAGMA user_version = 3"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	oldBytes, err := os.ReadFile(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, put := range map[string]func(t *testing.T, p string){
+		"written": func(t *testing.T, p string) { write(t, p, string(oldBytes)) },
+		"renamed": func(t *testing.T, p string) {
+			write(t, p+".tmp", string(oldBytes))
+			if err := os.Rename(p+".tmp", p); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := common(t)
+			openHook = func() { put(t, Path(c)) }
+			defer func() { openHook = nil }()
+			s, oerr := OpenNew(context.Background(), c)
+			if oerr == nil {
+				s.Close()
+				t.Fatal("opened")
+			}
+			if name == "written" && !errors.Is(oerr, ErrNotNew) {
+				t.Errorf("err = %v", oerr)
+			}
+			d, err := sql.Open("sqlite", "file:"+Path(c)+"?mode=ro")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer d.Close()
+			var v int
+			if err := d.QueryRow("PRAGMA user_version").Scan(&v); err != nil || v != 3 {
+				t.Errorf("user_version = %d, %v", v, err)
 			}
 		})
 	}

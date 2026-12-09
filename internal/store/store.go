@@ -32,6 +32,8 @@ type Store struct {
 	// guard: every write transaction first checks the schema has no views or triggers
 	// (a store opened by OpenExisting, which a sandbox can write: existing.go).
 	guard bool
+	// fresh: the file was just made by OpenNew, and is migrated only while it is empty.
+	fresh bool
 
 	dvMu   sync.Mutex
 	dvConn *sql.Conn // the connection DataVersion reads on (data_version is per connection)
@@ -58,6 +60,12 @@ func Open(ctx context.Context, path string) (*Store, error) {
 // openFile opens the database file at path (which exists) and migrates it. check, when
 // set, is run on every connection as it is made (safeConnector).
 func openFile(ctx context.Context, path string, check func(context.Context, sqliteConn) error) (*Store, error) {
+	return openFileAs(ctx, path, check, false)
+}
+
+// openFileAs is openFile; fresh (OpenNew) migrates the file only when it is still empty
+// (migrateNew), else it is ErrNotNew.
+func openFileAs(ctx context.Context, path string, check func(context.Context, sqliteConn) error, fresh bool) (*Store, error) {
 	// _txlock=immediate: a transaction begun for writing takes the write lock at BEGIN,
 	// waiting for it under busy_timeout. Begun deferred, it would take the lock only at its
 	// first write, and when another connection (another process: TUI, MCP server, CLI) had
@@ -73,7 +81,7 @@ func openFile(ctx context.Context, path string, check func(context.Context, sqli
 	dsn := "file:" + (&url.URL{Path: path}).EscapedPath() +
 		"?mode=rw&_pragma=busy_timeout(" + strconv.Itoa(int(busyTimeout/time.Millisecond)) + ")&_pragma=foreign_keys(1)&_txlock=immediate"
 	db := sql.OpenDB(safeConnector{dsn: dsn, drv: &sqlite.Driver{}, check: check})
-	s := &Store{db: db, path: path}
+	s := &Store{db: db, path: path, fresh: fresh}
 	if err := s.migrateRetry(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
@@ -166,7 +174,53 @@ func (s *Store) migrateWithin(ctx context.Context, wait time.Duration) (err erro
 	if _, err := conn.ExecContext(ctx, "PRAGMA journal_mode=WAL"); err != nil {
 		return err
 	}
+	if s.fresh {
+		return migrateNew(ctx, conn, migrations)
+	}
 	return migrateWith(ctx, conn, migrations, s.backup)
+}
+
+// migrateNew applies every migration to the store OpenNew just made, under the write lock
+// and only when the store is still empty (user_version 0, nothing in sqlite_master, a
+// -wal put beside it already read in): one written, renamed or given a -wal after it was
+// made (between the user's yes and here) is ErrNotNew, and is neither migrated nor used.
+func migrateNew(ctx context.Context, conn *sql.Conn, migs []string) error {
+	if anyFKOff(migs) {
+		restore, err := foreignKeysOff(ctx, conn)
+		if err != nil {
+			return err
+		}
+		defer restore()
+	}
+	tx, err := conn.BeginTx(ctx, nil) // BEGIN IMMEDIATE
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var version, objects int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master").Scan(&objects); err != nil {
+		return err
+	}
+	if version != 0 || objects != 0 {
+		return ErrNotNew
+	}
+	for i, m := range migs {
+		if _, err := tx.ExecContext(ctx, m); err != nil {
+			return fmt.Errorf("migration %d: %w", i+1, err)
+		}
+		if isFKOff(m) {
+			if err := fkCheck(ctx, tx); err != nil {
+				return fmt.Errorf("migration %d: %w", i+1, err)
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(migs))); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // BackupDir is the folder of the copies taken before a migration, next to the store.

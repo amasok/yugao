@@ -94,7 +94,15 @@ func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, erro
 		} else if err != nil {
 			return nil, err
 		}
+		made, serr := f.Stat()
 		f.Close()
+		if serr != nil {
+			return nil, serr
+		}
+		// The file made, not one renamed over it meanwhile.
+		if fi, err := os.Lstat(path); err != nil || !os.SameFile(made, fi) {
+			return nil, ErrNotNew
+		}
 	}
 	fi, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -142,7 +150,7 @@ func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, erro
 	}
 	// Every connection checks that SQLite opened the file checked above (yugao.db made a
 	// link for the moment it is opened is not used, #27).
-	s, err := openFile(ctx, path, checkOpenedFile(fi))
+	s, err := openFileAs(ctx, path, checkOpenedFile(fi), fresh)
 	if err != nil {
 		return nil, err
 	}
