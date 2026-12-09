@@ -688,7 +688,8 @@ func (m *Model) previewKey(s string) tea.Cmd {
 			p.thread = ""
 		}
 	case "ctrl+d", "pgdown":
-		if !blockFrom(lo+room/2, 1) {
+		// (from past the block on show at least: a block longer than the step still moves)
+		if !blockFrom(max(lo+room/2, hi+1), 1) {
 			blockFrom(len(p.rows)-1, -1)
 		}
 	case "ctrl+u", "pgup":
@@ -696,7 +697,7 @@ func (m *Model) previewKey(s string) tea.Cmd {
 			blockFrom(0, 1)
 		}
 	case "ctrl+f":
-		if !blockFrom(lo+room, 1) {
+		if !blockFrom(max(lo+room, hi+1), 1) {
 			blockFrom(len(p.rows)-1, -1)
 		}
 	case "ctrl+b":

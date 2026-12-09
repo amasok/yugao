@@ -4,7 +4,35 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/mdrender"
+	"github.com/amasok/yugao/internal/readmodel"
 )
+
+// A block longer than a screen (a long code block): ctrl+f and ctrl+d still go to the
+// next block instead of staying on it (review of #107).
+func TestPreviewPagesPastALongBlock(t *testing.T) {
+	src := "a\n\n```\n" + strings.Repeat("x\n", 200) + "```\n\nb\n"
+	doc, err := mdrender.NewDoc([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"ctrl+f", "ctrl+d"} {
+		m := diffModel([]readmodel.DiffFile{{Path: "a.md", Status: "modified"}})
+		m.height = 14 // a screen much shorter than the block
+		m.prev = &previewState{path: "a.md", doc: doc}
+		m.push(scrPreview)
+		screenOf(m)
+		m.key(keyMsg("j")) // onto the code block
+		screenOf(m)
+		code := m.prev.block
+		m.key(keyMsg(key))
+		screenOf(m)
+		if m.prev.block == code {
+			t.Errorf("%s stayed on the long block %d", key, code)
+		}
+	}
+}
 
 // #107: ctrl+f / ctrl+b move a screen down / up (ctrl+d / ctrl+u half of one) on the
 // scrolling screens and the lists of rows; the lists stop at the ends; inputs keep them.
