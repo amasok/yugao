@@ -64,6 +64,12 @@ var serialTests = map[string]bool{
 	// It sets the sync's hook (app.ApplyHookForTests), which every sync of the process runs.
 	"TestCrossSyncChecksTheRepositoryInTheWrite": true,
 	"TestPendingStackedDuringSyncStays":          true,
+	// They set i18n.Default() (English), which every test of the process reads.
+	"TestEnglishBodyBlockedOnEmptyPending":                         true,
+	"TestEnglishBodyHeldWhenEmptyPendingAppears":                   true,
+	"TestEnglishBodyChangedAfterApprovalIsNotTakenForEmptyPending": true,
+	"TestEnglishLookupReviewerUnconfirmedIsAnError":                true,
+	"TestEnglishLookupReviewerUnknownNameIsARowWithAReason":        true,
 }
 
 var parallelDone sync.Map // *testing.T → true: t.Parallel was called
