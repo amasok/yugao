@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/browser"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -28,6 +29,9 @@ const me = actor.UserTUI
 
 // Options are what the TUI runs on.
 type Options struct {
+	// Lang is the display language, decided once by cmd/yugao's decideLang
+	// (openspec/changes/i18n/design-mechanism.md 2 章). The zero value is Japanese.
+	Lang   i18n.Lang
 	Review *app.Review
 	Query  *app.Query
 	// Publish makes the pull request (nil: the TUI opens no confirmation screen).
@@ -102,6 +106,7 @@ const (
 // same model.
 type Model struct {
 	opt    Options
+	lang   i18n.Lang // opt.Lang: the language the screens are written in
 	ctx    context.Context
 	width  int
 	height int
@@ -184,7 +189,7 @@ func New(ctx context.Context, opt Options) *Model {
 	if mdr == nil {
 		mdr = mdrender.New()
 	}
-	return &Model{opt: opt, ctx: ctx, width: 80, height: 24, stack: []screen{scrList},
+	return &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: []screen{scrList},
 		lastTurn: map[string]string{}, tookBack: map[string]bool{}, diffv: diffState{anchor: -1}, mdr: mdr}
 }
 

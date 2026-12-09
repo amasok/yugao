@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -23,6 +24,9 @@ import (
 
 // CrossOptions are what the cross-repo view runs on.
 type CrossOptions struct {
+	// Lang is the display language, decided once by cmd/yugao's decideLang. The zero
+	// value is Japanese. A repository gone into gets its own (Options.Lang, from Enter).
+	Lang  i18n.Lang
 	Cross *app.Cross
 	// Folder is the folder's real path; its last element is the heading's name.
 	Folder string
@@ -74,6 +78,7 @@ const crossPeekers = app.CrossPeekers
 // CrossModel is the cross-repo view's state, and the repository's screen gone into.
 type CrossModel struct {
 	opt    CrossOptions
+	lang   i18n.Lang // opt.Lang
 	ctx    context.Context
 	width  int
 	height int
@@ -161,7 +166,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 	if opt.PlannedPoll == 0 {
 		opt.PlannedPoll = 30 * time.Second
 	}
-	c := &CrossModel{opt: opt, ctx: ctx, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
+	c := &CrossModel{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
 		stamps: map[string]string{}, peeking: map[string]bool{}}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c

@@ -24,6 +24,18 @@ type graph struct {
 	imports map[string]map[string]bool // module package (relative) -> import paths
 	deps    map[string]map[string]bool // module package (relative) -> every package it reaches
 	std     map[string]bool            // import paths of the standard library
+	pkgs    map[string]*pkgInfo        // module package (relative) -> its folder and files
+}
+
+// pkgInfo is where the files of a module package are, for the checks that parse them
+// (the text checks of texts_test.go).
+type pkgInfo struct {
+	dir   string
+	files []string // non-test Go files, for any of linux, darwin and windows
+	// tagged are the non-test Go files that none of linux, darwin and windows builds (a
+	// `unix && !linux && !darwin` file, say). Only the text checks read them
+	// (parsePackage); their imports are not in the graph.
+	tagged []string
 }
 
 // TestDependencyDirection checks the imports of every package of the module against the
@@ -248,10 +260,16 @@ func unusedExternal(g *graph) []string {
 
 type listedPackage struct {
 	ImportPath string
-	Standard   bool
-	Imports    []string
-	Deps       []string
-	Module     *struct{ Path string }
+	Dir        string
+	GoFiles    []string
+	CgoFiles   []string
+	// IgnoredGoFiles are the files the build constraints leave out for this GOOS (test
+	// files among them too).
+	IgnoredGoFiles []string
+	Standard       bool
+	Imports        []string
+	Deps           []string
+	Module         *struct{ Path string }
 }
 
 // loadModule runs `go list -deps -json ./...` at the module's root for linux, darwin and
@@ -266,7 +284,7 @@ func loadModule(t *testing.T) *graph {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := &graph{imports: map[string]map[string]bool{}, deps: map[string]map[string]bool{}, std: map[string]bool{}}
+	g := &graph{imports: map[string]map[string]bool{}, deps: map[string]map[string]bool{}, std: map[string]bool{}, pkgs: map[string]*pkgInfo{}}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	errs := make([]error, 3)
@@ -299,6 +317,21 @@ func loadModule(t *testing.T) *graph {
 				for _, d := range p.Deps {
 					g.deps[rel][d] = true
 				}
+				info := g.pkgs[rel]
+				if info == nil {
+					info = &pkgInfo{dir: p.Dir}
+					g.pkgs[rel] = info
+				}
+				for _, f := range slices.Concat(p.GoFiles, p.CgoFiles) {
+					if !slices.Contains(info.files, f) {
+						info.files = append(info.files, f)
+					}
+				}
+				for _, f := range p.IgnoredGoFiles {
+					if !strings.HasSuffix(f, "_test.go") && !slices.Contains(info.tagged, f) {
+						info.tagged = append(info.tagged, f)
+					}
+				}
 			}
 		}()
 	}
@@ -308,6 +341,9 @@ func loadModule(t *testing.T) *graph {
 	}
 	if len(g.imports) == 0 {
 		t.Fatal("go list found no package of the module")
+	}
+	for _, p := range g.pkgs { // a file some system builds is in files, not tagged
+		p.tagged = slices.DeleteFunc(p.tagged, func(f string) bool { return slices.Contains(p.files, f) })
 	}
 	return g
 }

@@ -137,12 +137,18 @@ type UIConfig struct {
 	Editor string `toml:"editor"`
 	// Theme is "auto" (follow the terminal background), "dark" or "light".
 	Theme string `toml:"theme"`
+	// Language is the display language: "auto" (YUGAO_LANG, then the locale), "ja" or
+	// "en" (openspec/changes/i18n/design-mechanism.md 2 章). YUGAO_LANG wins over it.
+	Language string `toml:"language"`
 }
 
 // Themes are the values UIConfig.Theme may take ("" is "auto").
 var Themes = []string{"", "auto", "dark", "light"}
 
+// Languages are the values UIConfig.Language may take ("" is "auto").
+var Languages = []string{"", "auto", "ja", "en"}
+
 // Default is the settings when config.toml sets nothing.
 func Default() Config {
-	return Config{UI: UIConfig{Theme: "auto"}, Review: ReviewConfig{Send: SendSubmit}}
+	return Config{UI: UIConfig{Theme: "auto", Language: "auto"}, Review: ReviewConfig{Send: SendSubmit}}
 }

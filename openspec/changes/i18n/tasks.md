@@ -16,19 +16,19 @@
 
 触るファイル: `internal/i18n/i18n.go`・`detect.go`・`errors.go`・`i18n_test.go` (新、asagao から写す)、`internal/archtest/rules_test.go` (`layers` に `internal/i18n` を domain の層で)、`internal/archtest/texts_test.go`・`texts_tagged_test.go`・`texts_counted_test.go` (新、asagao から写す)。どこからもまだ使わず、`SetDefault` も呼ばない
 
-- [ ] 1.1 `i18n`: asagao から写す (`Weekday` は除く)。テスト: `%[2]s`・`%w` を含む引数の比べ方、`NewN`・`ErrorfN` の 1 と 2、`problems` が誤りを見つける、`HasJapanese` が `…`・`→`・`✓` を拾わない
-- [ ] 1.2 `Detect`: `YUGAO_LANG` (言語の部分を読む) → 設定 → `LC_ALL`・`LC_MESSAGES`・`LANG`。段 1〜16 は `auto` を `Ja` にする (切り替えは段 17 の 1 行)。テスト: 組み合わせ、`ja-JP`・`ja_JP.UTF-8`・`C`・空・知らない値
-- [ ] 1.3 archtest: `layers`、`SetDefault` を呼べるのは `cmd/yugao/main.go` だけ、登録表の検査、`New` の import の漏れ、`New`・`NewN` はパッケージの変数の宣言の中だけ、`.F`・`.N`・`Errorf`・`ErrorfN` の引数の数、日本語のリテラルを書けないパッケージの表 (空)、ビルドタグ付きのファイルも読む
+- [x] 1.1 `i18n`: asagao から写す (`Weekday` は除く)。テスト: `%[2]s`・`%w` を含む引数の比べ方、`NewN`・`ErrorfN` の 1 と 2、`problems` が誤りを見つける、`HasJapanese` が `…`・`→`・`✓` を拾わない
+- [x] 1.2 `Detect`: `YUGAO_LANG` (言語の部分を読む) → 設定 → `LC_ALL`・`LC_MESSAGES`・`LANG`。段 1〜16 は `auto` を `Ja` にする (切り替えは段 17 の 1 行)。テスト: 組み合わせ、`ja-JP`・`ja_JP.UTF-8`・`C`・空・知らない値
+- [x] 1.3 archtest: `layers`、`SetDefault` を呼べるのは `cmd/yugao/main.go` だけ、登録表の検査、`New` の import の漏れ、`New`・`NewN` はパッケージの変数の宣言の中だけ、`.F`・`.N`・`Errorf`・`ErrorfN` の引数の数、日本語のリテラルを書けないパッケージの表 (空)、ビルドタグ付きのファイルも読む
 
 ## 2. 入り口と設定 (design-mechanism.md 2 章)
 
 触るファイル: `internal/settings/settings.go` (`UIConfig.Language`、既定 `auto`)、`internal/config/config.go` (検査)、`cmd/yugao/main.go` (`newRoot` の最初に `decideLang`。コマンドを組み立てる前)、`cmd/yugao/tui.go` (`tui.Options.Lang`、`webui.Registrar` に TUI の言語)、`cmd/yugao/mcp.go` (`Server.Lang`)、`cmd/yugao/web.go` (webui のサーバーの `Lang`)、`internal/cli/cli.go` (コマンドが言語を持つ口)、`internal/tui/tui.go` (`Options.Lang`・`Model.lang`)、`internal/mcpserver/server.go` (`Server.Lang`、`mcp.AddTool` の包みと `toolError` で `i18n.Message`)、`internal/webui/server.go`・`register.go` (`Lang`)、`internal/testguard/testguard.go` (`YUGAO_LANG=ja`)、`docs/design/` のパッケージの表、`CLAUDE.md` (パッケージの表と「守ること」に「組で書く」)
 
-- [ ] 2.1 `[ui] language` (`auto`・`ja`・`en`・空) と検査のエラー。テスト
-- [ ] 2.2 root の `decideLang`: 設定が読めなくても止まらない。`SetDefault` と、TUI・MCP・Web・CLI に渡す。テスト: `YUGAO_LANG=en` で root を動かすと英語、設定 `ja` と `YUGAO_LANG=en` では英語、`language = "fr"` で `yugao tui` は今のとおり止まり、`yugao status` は止まらずロケールで決める
-- [ ] 2.3 MCP: `yugao mcp` の起動のときに決めた言語を `Server.Lang` に持ち、動いている間は変えない (説明の組は段 14)。包み: ハンドラーのエラーを `i18n.Message(s.Lang, err)` に。テスト
-- [ ] 2.4 テストのヘルパー `withLang` (`SetDefault` を置き、後始末で `Ja` に戻す) を、tui・mcpserver・webui・cli・cmd/yugao のテストで使える形で置く (design.md 7 章)
-- [ ] 2.5 文書の表と CLAUDE.md
+- [x] 2.1 `[ui] language` (`auto`・`ja`・`en`・空) と検査のエラー。テスト
+- [x] 2.2 root の `decideLang`: 設定が読めなくても止まらない。`SetDefault` と、TUI・MCP・Web・CLI に渡す。テスト: `YUGAO_LANG=en` で root を動かすと英語、設定 `ja` と `YUGAO_LANG=en` では英語、`language = "fr"` で `yugao tui` は今のとおり止まり、`yugao status` は止まらずロケールで決める
+- [x] 2.3 MCP: `yugao mcp` の起動のときに決めた言語を `Server.Lang` に持ち、動いている間は変えない (説明の組は段 14)。包み: ハンドラーのエラーを `i18n.Message(s.Lang, err)` に。テスト
+- [x] 2.4 テストのヘルパー `withLang` (`SetDefault` を置き、後始末で `Ja` に戻す) を、tui・mcpserver・webui・cli・cmd/yugao のテストで使える形で置く (design.md 7 章)
+- [x] 2.5 文書の表と CLAUDE.md
 
 ## 3. domain
 

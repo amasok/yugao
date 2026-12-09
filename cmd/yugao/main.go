@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/spf13/cobra"
@@ -140,8 +141,33 @@ func openApproval(ctx context.Context) (*app.ApprovalShow, error) {
 	return wire.OpenApproval(ctx, dir)
 }
 
-// newRoot is the root command, writing to out and errOut.
+// decideLang decides the display language once, before the commands are made (cobra
+// runs no PersistentPreRunE for --help and for wrong arguments, and the help's text is
+// needed when the commands are made): YUGAO_LANG, then config.toml's [ui] language, then
+// the locale (i18n.Detect, openspec/changes/i18n/design-mechanism.md 2 章). Settings that
+// cannot be read are no settings here: the entry points that stop on them (the TUI, yugao
+// web) still say why, and the agents' entry points go on. The language becomes the one of
+// Error() (i18n.SetDefault: only here, archtest) and the root's (cli.SetLang), which the
+// TUI, MCP, Web and the CLI read.
+func decideLang(getenv func(string) string) i18n.Lang {
+	setting := ""
+	if cfg, err := config.Load(); err == nil {
+		setting = cfg.UI.Language
+	}
+	l := i18n.Detect(getenv, setting)
+	i18n.SetDefault(l)
+	return l
+}
+
+// newRoot is the root command, writing to out and errOut, in the language of the process's
+// environment.
 func newRoot(out, errOut io.Writer) *cobra.Command {
+	return newRootEnv(out, errOut, os.Getenv)
+}
+
+// newRootEnv is newRoot reading the environment with getenv (the tests).
+func newRootEnv(out, errOut io.Writer, getenv func(string) string) *cobra.Command {
+	lang := decideLang(getenv)
 	root := &cobra.Command{
 		Use:   "yugao",
 		Short: "Review GitHub pull requests locally first",
@@ -168,6 +194,7 @@ out of time.`,
 		SilenceUsage:  true,
 		SilenceErrors: false,
 	}
+	cli.SetLang(root, lang)
 	root.SetOut(out)
 	root.SetErr(termsafe.Writer(errOut))
 	root.AddCommand(cli.Commands(openServices)...)

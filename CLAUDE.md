@@ -32,6 +32,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/config` / `internal/settings` | 設定ファイル (`$XDG_CONFIG_HOME/yugao/config.toml`) の読み込みと、設定の型 |
 | `internal/mdrender` | Markdown を glamour で描く (描く前後の termsafe と SGR 以外のエスケープの除去、リンクは `文字 ⟨URL⟩`、上限、同時に 1 つ) と、ファイルのプレビューのブロック (`Blocks`)。入り口の共通の層 |
 | `internal/termsafe` | 端末の制御文字・向きを変える文字・タグ文字を取り除く |
+| `internal/i18n` | 表示の言語 (日本語・英語) と文言の組 (`New`・`NewN`、パッケージの変数で書く)、組から作るエラー (`Errorf`・`ErrorfN`、表示する入り口が `Message(l, err)` で文にする)、言語の決め方 (`Detect`: `YUGAO_LANG` → `[ui] language` → ロケール。移している間 (#46 の段 1〜16) は `auto` を日本語にする)。標準ライブラリだけで、ドメインの層 (どの層からも使う)。言語を決めて `SetDefault` を呼ぶのは `cmd/yugao/main.go` の `decideLang` だけで、TUI・MCP・Web・CLI には `Options.Lang`・`Server.Lang`・`cli.SetLang` で渡す。asagao から写した (`openspec/changes/i18n/`) |
 | `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ)。テストの中では本物のフォルダを返さない |
 | `internal/archtest` / `internal/testguard` | 層と依存の向き・`TestMain` 隔離の自動検証 |
 | `internal/testsupport` (`fakehttp`・`fakegithub`・`storefile`・`gitfixture`) | テスト専用の偽のサービスと、移行済みの store をテストごとにコピーする `storefile`、一時ディレクトリに git のリポジトリを作る `gitfixture`。本番のコードからは import しない (`archtest`) |
@@ -68,6 +69,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
 - **利用者のリポジトリの store (`<git の共通ディレクトリ>/yugao/yugao.db`、ふつうは `.git/yugao/yugao.db`) を、作業中のブランチのビルドで開かない。** スキーマが進んで、元に戻せなくなる。yugao のリポジトリの中で `yugao review …` を動かしても、このリポジトリの `.git/yugao/` ができる。動かして確かめるときは、一時ディレクトリに作ったリポジトリ (テストは `internal/testsupport/gitfixture`) の中で動かし、`XDG_CONFIG_HOME` も一時ディレクトリに向ける。
 - **マイグレーション** は `internal/store/schema.go` の末尾に足す。既にある項目は書き換えない。並行するブランチで番号がぶつかるので、取り込む順番はリーダーが決める。
 - **GitHub から来た文字列は termsafe を通す。** 主な通り道: store の driver ラッパー (`termsafe_driver.go`)、JSON 列をデコードする場所 (`termsafe.Unmarshal`)、CLI の writer (`termsafe.Writer`)、エラーメッセージ (`internal/github` の `clip`)。新しく表示やエラーメッセージに出すときも通す。
+- **人に見せる文は、日本語と英語の組で書く** (`internal/i18n`、#46)。組はパッケージの変数 (`var tFoo = i18n.New("…", "…")`) で書き、文を足し合わせて作らない。表示の文で分岐しない (値・sentinel・型で比べる)。エラーは `i18n.Errorf` で組と引数を持ち、表示する入り口が `i18n.Message(l, err)` で文にする。件数を持つ文は `NewN`・`ErrorfN`。GitHub から来た文字列は termsafe を通してから組に渡す。移し終えたパッケージは `internal/archtest/texts_test.go` の `noJapanesePackages` に入り、組の外に日本語を書けない。言語で変えないもの (JSON のキーと種類の値、コマンド・フラグ・道具の名前、GitHub に送る印) は組にしない。テストの言語は `testguard` が `YUGAO_LANG=ja` に固定する。英語で確かめるテストは各パッケージの `withLang` を使う。
 - **新しいパッケージには `testguard` を入れる** (`func TestMain(m *testing.M) { testguard.Main(m) }`。`internal/archtest/guard_test.go` が確かめる)。
 - **ユーザーに判断を押し付けない。** GitHub への反映の状態があいまいなとき (送れたか分からない、など) は、GitHub を見て自動で照合する。確かめられなければ保留にして、次に確かめ直す。ユーザーに聞くのは、どうしても決められないときだけ。
 - **git**
