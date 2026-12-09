@@ -1,10 +1,10 @@
 package review
 
 import (
-	"errors"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Another person's pull request reviewed here (openspec/changes/archive/2026-12-06-review-others
@@ -33,15 +33,15 @@ const (
 
 var (
 	// ErrTheirs is an operation of one's own pull request asked of another person's.
-	ErrTheirs = errors.New("ほかの人の PR では使えません")
+	ErrTheirs = i18n.Errorf(tTheirs)
 	// ErrTooManyTheirs is a theirs change past MaxOpenTheirs.
-	ErrTooManyTheirs = errors.New("レビュー中の PR が多すぎます。終わったものを閉じてください")
+	ErrTooManyTheirs = i18n.Errorf(tTooManyTheirs)
 	// ErrOwnPR is a pull request the viewer wrote, asked to be reviewed as another's.
-	ErrOwnPR = errors.New("自分の PR です。ほかの人の PR だけを始められます")
+	ErrOwnPR = i18n.Errorf(tOwnPR)
 	// ErrPRTooLarge is a pull request past the fetch's bounds.
-	ErrPRTooLarge = errors.New("大きすぎる PR です。GitHub で読んでください")
+	ErrPRTooLarge = i18n.Errorf(tPRTooLarge)
 	// ErrBadPRNumber is a pull request number that is not 1 to MaxPRNumber.
-	ErrBadPRNumber = errors.New("PR の番号は 1 から 1000000000 の整数です")
+	ErrBadPRNumber = i18n.Errorf(tBadPRNumber)
 )
 
 // ValidPRNumber reports whether n may be a pull request's number.
@@ -64,7 +64,7 @@ func (c *Change) CheckOp(op actor.Op) error {
 }
 
 // ErrNotTheirs is the review of another person's pull request asked of one's own.
-var ErrNotTheirs = errors.New("ほかの人の PR ではありません")
+var ErrNotTheirs = i18n.Errorf(tNotTheirs)
 
 // CloseTheirs closes a theirs change whose pull request was merged or closed on GitHub
 // (design-theirs.md 2.2). A change closed already is left as it is (true: closed by now).

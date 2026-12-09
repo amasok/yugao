@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 func TestAttackParseReviewerName(t *testing.T) {
@@ -163,7 +165,7 @@ func TestAttackValidNodeIDAndSlug(t *testing.T) {
 			t.Errorf("ValidTeamName(%q) != %v", s, want)
 		}
 	}
-	if (FoundReviewer{ID: "U_1", Why: WhyNoUser}).OK() || (FoundReviewer{}).OK() || !(FoundReviewer{ID: "U_1"}).OK() {
+	if (FoundReviewer{ID: "U_1", Why: WhyNoUser.In(i18n.Ja)}).OK() || (FoundReviewer{}).OK() || !(FoundReviewer{ID: "U_1"}).OK() {
 		t.Error("OK")
 	}
 }

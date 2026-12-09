@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
@@ -126,7 +127,7 @@ func TestAttackTheirsBodyBlockedOnEmptyPending(t *testing.T) {
 	pv := w.prepareReview(t, id)
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
-	if !pv.BodyBlocked() || pv.BodyWhy() != outbox.ErrPendingNoBody {
+	if !pv.BodyBlocked() || pv.BodyWhy() != outbox.ErrPendingNoBody.In(i18n.Ja) {
 		t.Fatalf("blocked %v why %q", pv.BodyBlocked(), pv.BodyWhy())
 	}
 	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); !errors.Is(err, app.ErrPendingNoBody) {
@@ -172,7 +173,7 @@ func TestAttackTheirsBodyHeldWhenEmptyPendingAppears(t *testing.T) {
 		t.Errorf("pending = %+v", pr)
 	}
 	o, ok := w.bodyOp(t, id)
-	if !ok || o.State != "held" || o.Message != outbox.ErrPendingNoBody {
+	if !ok || o.State != "held" || o.Message != outbox.ErrPendingNoBody.In(i18n.Ja) {
 		t.Errorf("review body = %+v", o)
 	}
 }

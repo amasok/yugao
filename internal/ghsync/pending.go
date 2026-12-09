@@ -7,6 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The viewer's pending review (openspec/changes/archive/2026-12-06-review-others design-pending.md 2・3 章):
@@ -166,13 +167,13 @@ func (s *Sender) ReviewBody(ctx context.Context, o outbox.Op) outbox.Report {
 	case rep != nil:
 		return *rep
 	case got.Pending == nil:
-		return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingGone}
+		return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingGone.In(i18n.Default())}
 	}
 	if tok, ok := outbox.MarkerAtEnd(got.Pending.Body); ok && tok == o.Marker {
 		return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: got.Pending.ID, At: got.Date.UTC()}, Found: true}
 	}
 	if strings.TrimSpace(got.Pending.Body) != "" {
-		return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingBody}
+		return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingBody.In(i18n.Default())}
 	}
-	return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingNoBody}
+	return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingNoBody.In(i18n.Default())}
 }

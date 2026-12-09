@@ -1,13 +1,13 @@
 package review
 
 import (
-	"errors"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The pull request's side of a change (openspec/changes/archive/2026-12-04-review-response design.md 2 章,
@@ -312,23 +312,28 @@ func (r GitHubRate) Low(now time.Time) bool {
 // is asked until Until.
 type RateLimitedError struct{ Until time.Time }
 
-func (e *RateLimitedError) Error() string { return "GitHub の上限に達しました" }
+func (e *RateLimitedError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *RateLimitedError) Localize(l i18n.Lang) string { return tRateLimited.In(l) }
 
 // BranchChangedError is a pull request that is no longer the one linked: of another
-// repository's branch (a fork), into another base, of another head.
+// repository's branch (a fork), into another base, of another head. Why is the caller's
+// words (made safe by it), written in i18n.Default() when it was made.
 type BranchChangedError struct{ Why string }
 
-func (e *BranchChangedError) Error() string {
-	return "PR のブランチが変わりました (" + e.Why + ")"
-}
+func (e *BranchChangedError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l (Why as it was made).
+func (e *BranchChangedError) Localize(l i18n.Lang) string { return tBranchChanged.F(l, e.Why) }
 
 var (
 	// ErrNoPR is a pull request GitHub gave nothing for.
-	ErrNoPR = errors.New("GitHub に PR が見つかりません")
+	ErrNoPR = i18n.Errorf(tNoPR)
 	// ErrLinkUnverified is a change whose link to its pull request has no valid signature.
-	ErrLinkUnverified = errors.New("PR の結び付きが確かめられません。概要の L で結び直してください")
+	ErrLinkUnverified = i18n.Errorf(tLinkUnverified)
 	// ErrNotPublished is a change without a pull request.
-	ErrNotPublished = errors.New("この変更はまだ PR を出していません")
+	ErrNotPublished = i18n.Errorf(tNotPublished)
 )
 
 // CheckSyncable is nil when c's pull request may be read: it is published, or another
@@ -358,7 +363,7 @@ func (c *Change) CheckLinkable(sigOK bool) error {
 	case c.State == StatePublished && !sigOK:
 		return nil
 	case c.State == StatePublished:
-		return errors.New("この変更は既に PR に結ばれています")
+		return i18n.Errorf(tAlreadyLinked)
 	}
 	return ErrChangeClosed
 }

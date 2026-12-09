@@ -1,10 +1,11 @@
 package review
 
 import (
-	"errors"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The limits of design.md 8 章.
@@ -18,15 +19,15 @@ const (
 )
 
 var (
-	ErrBodyEmpty       = errors.New("本文が空です")
-	ErrBodyTooLong     = errors.New("本文が長すぎます (65,536 バイトまで)")
-	ErrNotUTF8         = errors.New("本文が正しい UTF-8 ではありません")
-	ErrTitle           = errors.New("題は 1 行・256 字までです")
-	ErrDescription     = errors.New("説明が長すぎます (65,000 バイトまで)")
-	ErrDescriptionUTF8 = errors.New("説明が正しい UTF-8 ではありません")
-	ErrMessageTooLong  = errors.New("まとめが長すぎます (65,536 バイトまで)")
-	ErrTooManyThreads  = errors.New("スレッドが多すぎます")
-	ErrTooManyComments = errors.New("コメントが多すぎます")
+	ErrBodyEmpty       = i18n.Errorf(tBodyEmpty)
+	ErrBodyTooLong     = i18n.Errorf(tBodyTooLong)
+	ErrNotUTF8         = i18n.Errorf(tNotUTF8)
+	ErrTitle           = i18n.Errorf(tTitle)
+	ErrDescription     = i18n.Errorf(tDescription)
+	ErrDescriptionUTF8 = i18n.Errorf(tDescriptionUTF8)
+	ErrMessageTooLong  = i18n.Errorf(tMessageTooLong)
+	ErrTooManyThreads  = i18n.Errorf(tTooManyThreads)
+	ErrTooManyComments = i18n.Errorf(tTooManyComments)
 )
 
 // ValidateCommentBody checks a comment's body: 1 to 65,536 bytes of valid UTF-8, not only

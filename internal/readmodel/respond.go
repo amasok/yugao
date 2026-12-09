@@ -1,6 +1,9 @@
 package readmodel
 
-import "github.com/amasok/yugao/internal/domain/outbox"
+import (
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
+)
 
 // RespondPreview is what the confirmation screen to respond shows (openspec/changes/archive/
 // 2026-12-04-review-response design.md 5.4): GitHub's values as the sync made when it opened read
@@ -77,7 +80,7 @@ func PendingBodyWhy(pr *RespondPending) string {
 	if pr != nil && pr.HasBody {
 		return MsgPendingHasBody
 	}
-	return outbox.ErrPendingNoBody
+	return outbox.ErrPendingNoBody.In(i18n.Default())
 }
 
 // MsgPendingHasBody is why a body cannot be stacked on a pending review whose body is not

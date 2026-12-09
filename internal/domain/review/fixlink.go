@@ -1,13 +1,13 @@
 package review
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // TrailerKey is the trailer of a commit's message that names the thread it fixes (ADR 0102).
@@ -60,9 +60,9 @@ const (
 )
 
 var (
-	ErrTooManyFixCommits = fmt.Errorf("commits は %d 個までです", MaxFixCommits)
-	ErrTooManyLinks      = fmt.Errorf("1 つのスレッドの修正コミットは %d 個までです", MaxLinksPerThread)
-	ErrBadCommit         = errors.New("コミットの oid が正しくありません (16 進の 7〜64 字)")
+	ErrTooManyFixCommits = i18n.Errorf(tTooManyFixCommits, MaxFixCommits)
+	ErrTooManyLinks      = i18n.Errorf(tTooManyLinks, MaxLinksPerThread)
+	ErrBadCommit         = i18n.Errorf(tBadCommit)
 	revRE                = regexp.MustCompile(`^[0-9a-fA-F]{7,64}$`)
 )
 
@@ -130,11 +130,21 @@ func (w *Warnings) Add(format string, args ...any) {
 	w.list = append(w.list, fmt.Sprintf(format, args...))
 }
 
+// AddText adds a warning made of t and args, written in i18n.Default() (the warnings are
+// shown or kept as words, in the language of when they were read).
+func (w *Warnings) AddText(t i18n.Text, args ...any) {
+	if len(w.list) >= maxWarnings {
+		w.more++
+		return
+	}
+	w.list = append(w.list, t.F(i18n.Default(), args...))
+}
+
 // List is the warnings, with "ほか n 件" when there were more.
 func (w *Warnings) List() []string {
 	out := append([]string{}, w.list...)
 	if w.more > 0 {
-		out = append(out, fmt.Sprintf("ほか %d 件の警告", w.more))
+		out = append(out, tWarnMore.N(i18n.Default(), w.more, w.more))
 	}
 	return out
 }
@@ -153,7 +163,7 @@ func TrailerRefs(commits []LogCommit, w *Warnings) (refs []TrailerRef, complete 
 			continue
 		}
 		if c.IsMerge() {
-			w.Add("merge のコミット %s の %s は結びません", Short(c.OID), TrailerKey)
+			w.AddText(tWarnMerge, Short(c.OID), TrailerKey)
 			continue
 		}
 		for _, v := range c.Trailers {
@@ -162,11 +172,11 @@ func TrailerRefs(commits []LogCommit, w *Warnings) (refs []TrailerRef, complete 
 				continue
 			}
 			if n++; n > maxTrailerRefs {
-				w.Add("%s が多すぎるので、%d 個目からは読みません", TrailerKey, maxTrailerRefs+1)
+				w.AddText(tWarnTooManyTrailers, TrailerKey, maxTrailerRefs+1)
 				return out, false
 			}
 			if !ValidID(PrefixThread, v) {
-				w.Add("コミット %s の %s: %s はスレッドの id の形ではないので結びません", Short(c.OID), TrailerKey, shown(v))
+				w.AddText(tWarnNotThreadID, Short(c.OID), TrailerKey, shown(v))
 				continue
 			}
 			ref := TrailerRef{ThreadID: v, OID: c.OID}

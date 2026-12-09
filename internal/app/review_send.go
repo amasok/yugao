@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -692,7 +693,7 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 		case outbox.FoundIt:
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: col.Result, Found: true}, res)
 		case outbox.HoldIt:
-			msg := outbox.ErrSentBefore
+			msg := outbox.ErrSentBefore.In(i18n.Default())
 			if col.Why != "" {
 				msg = col.Why
 			}
@@ -781,7 +782,7 @@ func (p *Publish) sendReviewThread(ctx context.Context, o outbox.Op, s opsState,
 		case outbox.FoundIt:
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: col.Result, Found: true}, res)
 		case outbox.HoldIt:
-			msg := outbox.ErrSentBefore
+			msg := outbox.ErrSentBefore.In(i18n.Default())
 			if col.Why != "" {
 				msg = col.Why
 			}

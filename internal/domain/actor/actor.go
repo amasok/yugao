@@ -8,8 +8,9 @@
 package actor
 
 import (
-	"errors"
 	"strings"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Actor is a writer as it is recorded ("user:tui", "agent:cli", "agent:mcp:<name>",
@@ -218,7 +219,7 @@ var mineOnly = map[Op]bool{
 func MineOnly(op Op) bool { return mineOnly[op] }
 
 // ErrNoSyncFromCLI is why the CLI may not sync: it runs inside the sandbox, without a token.
-var ErrNoSyncFromCLI = errors.New("CLI からは GitHub を取り込めません (TUI か MCP の sync_reviews を使ってください)")
+var ErrNoSyncFromCLI = i18n.Errorf(tNoSyncFromCLI)
 
 // Can reports whether a may do op.
 func (a Actor) Can(op Op) bool {
@@ -239,14 +240,14 @@ func (a Actor) Can(op Op) bool {
 
 var (
 	// ErrUserOnly is why an agent may not do an operation of the user's.
-	ErrUserOnly = errors.New("この操作はユーザーだけができます")
+	ErrUserOnly = i18n.Errorf(tUserOnly)
 	// ErrAgentOnly is why the user may not do an operation of the agent's.
-	ErrAgentOnly = errors.New("この操作はエージェントだけができます")
+	ErrAgentOnly = i18n.Errorf(tAgentOnly)
 	// ErrTUIOnly is why the browser (user:web) may not do an operation of the user's that is
 	// no approval nor its preparation (ADR 0112).
-	ErrTUIOnly = errors.New("この操作は TUI だけでできます (ブラウザでできるのは承認だけです)")
+	ErrTUIOnly = i18n.Errorf(tTUIOnly)
 	// ErrUnknownActor is why a writer of no known kind may do nothing.
-	ErrUnknownActor = errors.New("書き手が分かりません")
+	ErrUnknownActor = i18n.Errorf(tUnknownActor)
 )
 
 // Check is nil when a may do op, else the error that says why not.

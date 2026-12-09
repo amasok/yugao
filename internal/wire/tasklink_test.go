@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The Asana task's link in the pull request's body (openspec/changes/archive/2026-12-05-asana-task-link
@@ -110,7 +111,7 @@ func TestTaskLinkUntrustedFile(t *testing.T) {
 	os.Remove(filepath.Join(f.repo.Dir, ".asana.json"))
 	writeTask(t, f.repo.Dir, `{"task": "https://evil.example/x"}`)
 	p = f.prepare(t)
-	if p.TaskLink != "" || p.TaskNote != outbox.TaskBadGID {
+	if p.TaskLink != "" || p.TaskNote != outbox.TaskBadGID.In(i18n.Ja) {
 		t.Errorf("bad gid: %+v", p)
 	}
 	in := approveInput(p)
@@ -131,7 +132,7 @@ func TestTaskLinkAlreadyInTheBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTask(t, f.repo.Dir, `{"task": "`+taskGID+`"}`)
-	if p := f.prepare(t); p.TaskLink != "" || p.TaskNote != outbox.TaskInBody {
+	if p := f.prepare(t); p.TaskLink != "" || p.TaskNote != outbox.TaskInBody.In(i18n.Ja) {
 		t.Errorf("preview = %+v", p)
 	}
 	writeTask(t, f.repo.Dir, `{"task": "`+taskGID[:5]+`"}`)

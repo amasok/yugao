@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Attacks on the Asana task's link (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 3〜7 章).
@@ -43,7 +44,7 @@ func TestAttackTaskLinkBodyBound(t *testing.T) {
 			}
 			continue
 		}
-		if p.TaskLink != "" || p.TaskNote != outbox.TaskTooLong {
+		if p.TaskLink != "" || p.TaskNote != outbox.TaskTooLong.In(i18n.Ja) {
 			t.Errorf("over the bound: link %q, note %q", p.TaskLink, p.TaskNote)
 		}
 		in := approveInput(p)
@@ -87,7 +88,7 @@ func TestAttackTaskLinkGitdirRewritten(t *testing.T) {
 			write(t, filepath.Join(f.repo.Dir, ".git", "worktrees", "feat-x", "gitdir"), filepath.Join(other, ".git")+"\n")
 			writeTask(t, wt, `{"task": "222"}`)
 			p := f.prepare(t)
-			if p.TaskLink != "" || p.TaskFrom != "" || p.TaskNote != outbox.TaskNoWorktree {
+			if p.TaskLink != "" || p.TaskFrom != "" || p.TaskNote != outbox.TaskNoWorktree.In(i18n.Ja) {
 				t.Errorf("link %q from %q, note %q", p.TaskLink, p.TaskFrom, p.TaskNote)
 			}
 		})
