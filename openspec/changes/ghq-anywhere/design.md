@@ -163,7 +163,7 @@ T の 1・3・4 章。GitHub のタブ (owner を打って読む。入力欄と�
 | 7 | TUI の登録の画面・取ってきて開く流れ・「データなし」を開く | `internal/tui/cross_register.go`・`cross_registry_text.go`・`cross_view.go`、`cmd/yugao/tui.go` | #114 | 段 6 のあと |
 | 8 | TUI の worktree を選ぶ画面・bare の中での起動・PR 予定の bare の形・`p`/`P` | `internal/tui/cross_worktree.go`・`cross_planned.go`、`cmd/yugao/tui.go`、`internal/wire/enter.go` | #110 | 段 7 のあと |
 
-- 段 1・2 は cross-organize と別のファイルなので並行してよい。段 3〜8 は `internal/tui/cross*.go`・`internal/app/cross*.go`・`internal/ghsync/others.go`・`fakegithub`・`internal/cli/status.go` を触るので、cross-organize の段 7 を取り込んだあとに順に (9 章の 16)。
+- 段 1・2 は cross-organize とほぼ別のファイルなので並行してよい (段 1 の `internal/store/existing.go` は cross-organize の段 6 も触るが、直す箇所は離れている。後から取り込む方が合わせる)。段 3〜8 は `internal/tui/cross*.go`・`internal/app/cross*.go`・`internal/ghsync/others.go`・`fakegithub`・`internal/cli/status.go` を触るので、cross-organize の段 7 を取り込んだあとに順に (9 章の 16)。
 - i18n の段 8・10・11 (cross-organize の段 7 のあと) とは、この変更の段 3〜8 と同じファイルを触る。どちらを先にするかはリーダーが決める。この変更の新しい文はすべて組なので、どちらが先でも書き直しは要らない。
 - 文書: 段 1 で `docs/requirements.md` 7 章 (bare を範囲に)・ADR 0106 の 3 (bare を断る) を「0113 で変えた」に、段 4 で ADR 0113 を書き ADR 0111 の 1・2・3・8・9 を「0113 で変えた」にする。各段で `docs/tui.md`・`docs/cli.md`・`docs/mcp.md` のうち変えたものと英語版。
 
