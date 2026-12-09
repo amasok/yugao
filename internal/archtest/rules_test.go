@@ -55,8 +55,11 @@ var layers = map[string]layer{
 
 	"internal/approvalkey": layerAdapter,
 	"internal/workspace":   layerAdapter,
-	"internal/agentask":    layerAdapter,
-	"internal/privfile":    layerAdapter,
+	// ghq root --all (openspec/changes/ghq-anywhere design.md 5 章): only the wiring
+	// imports it.
+	"internal/ghq":      layerAdapter,
+	"internal/agentask": layerAdapter,
+	"internal/privfile": layerAdapter,
 	// The lock between yugao's processes on a file (flock), for workspace and approvalkey.
 	"internal/filelock": layerAdapter,
 
