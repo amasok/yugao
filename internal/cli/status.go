@@ -15,13 +15,14 @@ import (
 // StatusOpener builds the status of where the command runs, opening nothing to write
 // (openspec/changes/archive/2026-12-05-status-jsondesign.md 1・6 章). With reviews, the status is given
 // the reader of the reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 9 章); without it,
-// no GitHub client and no gap's file are made.
-type StatusOpener func(ctx context.Context, reviews bool) (*app.Status, error)
+// no GitHub client and no gap's file are made. With ask.Planned, it is given the reader of
+// the planned branches (openspec/changes/cross-planned design.md 5 章).
+type StatusOpener func(ctx context.Context, ask app.StatusAsk) (*app.Status, error)
 
 // StatusCommand is `yugao status [--json]`: the state of the changes and their
 // operations, only read. It has no writer: it writes nothing, so it is not agent:cli's.
 func StatusCommand(open StatusOpener) *cobra.Command {
-	var asJSON, reviews bool
+	var asJSON, reviews, planned bool
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show the state of the changes and what is being sent (read only)",
@@ -50,22 +51,29 @@ others-read.json), and not while GitHub's limit is waited out. With --json it is
 key "reviews": {state (ok, wait, unavailable, failed), reason, retry_after_sec,
 read_at, external, counts, prs: [...], more, direct_note, team_note, direct_more,
 team_more, notes}. Titles and logins are other people's text (external: true). Without
---reviews, GitHub is not asked and nothing is written.`,
+--reviews, GitHub is not asked and nothing is written.
+
+--planned adds the planned branches: the worktrees, under the place set with p in the
+cross-repo view (folders.toml's worktrees), of the registered repositories whose branch
+has no yugao change yet. It reads only small files of the worktrees and the stores, runs
+no git and does not ask GitHub; inside a repository (or one of its worktrees) the
+repository's own, in a folder every registered one. With --json it is the key
+"planned": {state (ok, unavailable), reason, rows: [{repo, branch, worktree}], more,
+notes: [{repo, excluded, no_branch, more, text}]}; worktree is relative to the
+repository. A review of one is started with yugao review start --head <branch>.`,
 		Example: `  yugao status
   yugao status --json
   yugao status --reviews
-  cd ~/src && yugao status --json --reviews`,
+  yugao status --planned
+  cd ~/src && yugao status --json --reviews --planned`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := open(cmd.Context(), reviews)
+			ask := app.StatusAsk{Reviews: reviews, Planned: planned}
+			s, err := open(cmd.Context(), ask)
 			if err != nil {
 				return err
 			}
-			read := s.Read
-			if reviews {
-				read = s.ReadWithReviews
-			}
-			st, err := read(cmd.Context())
+			st, err := s.ReadWith(cmd.Context(), ask)
 			if err != nil {
 				return err
 			}
@@ -78,6 +86,7 @@ team_more, notes}. Titles and logins are other people's text (external: true). W
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the status as JSON (the same shape as the MCP tool get_status)")
 	cmd.Flags().BoolVar(&reviews, "reviews", false, "also read the pull requests asked of you and the other people's open ones from GitHub (read only, once a minute)")
+	cmd.Flags().BoolVar(&planned, "planned", false, "also read the planned branches: the registered repositories' worktrees with no yugao change yet (read only, no GitHub)")
 	return cmd
 }
 
@@ -95,6 +104,9 @@ var markText = map[string]string{
 func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 	w := out(cmd)
 	writeChanges(w, st)
+	if st.Planned != nil {
+		writePlanned(w, *st.Planned)
+	}
 	if st.Reviews != nil {
 		writeReviews(w, *st.Reviews, st.Mode == readmodel.StatusFolder)
 	}
@@ -148,6 +160,62 @@ func writeChanges(w io.Writer, st readmodel.Status) {
 	t := st.Totals
 	fmt.Fprintf(w, "\nあなたの番・保留・失敗 %d 件 (エージェント %d・送り出し中 %d)。承認は yugao (TUI) で開きます\n",
 		t.NeedsYou, t.Agent, t.Sending)
+}
+
+// writePlanned writes the planned branches p after the changes
+// (openspec/changes/cross-planned design.md 5 章): one line when they were not read, else
+// "api  add-cache  .worktrees/add-cache" a row, and each repository's counts. The
+// repository's column is written in a repository too (its registered name), as the line
+// of a folder reads.
+func writePlanned(w io.Writer, p readmodel.StatusPlanned) {
+	fmt.Fprintln(w)
+	if p.State != readmodel.PlannedOK {
+		fmt.Fprintln(w, "PR 予定: "+oneLine(p.Reason))
+		return
+	}
+	fmt.Fprintln(w, "PR 予定 (worktree・yugao の変更なし)")
+	repoWidth, branchWidth := 0, 0
+	for _, r := range p.Rows {
+		repoWidth = max(repoWidth, ansi.StringWidth(oneLine(r.Repo)))
+		branchWidth = max(branchWidth, min(ansi.StringWidth(oneLine(r.Branch)), maxTitlePad))
+	}
+	for _, n := range p.Notes {
+		repoWidth = max(repoWidth, ansi.StringWidth(oneLine(n.Repo)))
+	}
+	repo := func(name string) string { return pad(oneLine(name), repoWidth) + "  " }
+	for _, r := range p.Rows {
+		fmt.Fprintln(w, "  "+repo(r.Repo)+pad(oneLine(r.Branch), branchWidth)+"  "+oneLine(r.Worktree))
+	}
+	if len(p.Rows) == 0 {
+		fmt.Fprintln(w, "  PR 予定のブランチはありません")
+	}
+	if p.More > 0 {
+		fmt.Fprintf(w, "  ほか %d 件\n", p.More)
+	}
+	for _, n := range p.Notes {
+		if s := plannedNote(n); s != "" {
+			fmt.Fprintln(w, "  "+repo(n.Repo)+s)
+		}
+	}
+}
+
+// plannedNote is a repository's note of the planned branches: why it was not read, or
+// what of it is not a row ("" nothing).
+func plannedNote(n readmodel.PlannedNote) string {
+	if n.Text != "" {
+		return oneLine(n.Text)
+	}
+	var s []string
+	if n.Excluded > 0 {
+		s = append(s, fmt.Sprintf("対象外 %d", n.Excluded))
+	}
+	if n.NoBranch > 0 {
+		s = append(s, fmt.Sprintf("ブランチなし %d", n.NoBranch))
+	}
+	if n.More > 0 {
+		s = append(s, fmt.Sprintf("ほか %d 件", n.More))
+	}
+	return strings.Join(s, "・")
 }
 
 // reviewSections are the sections of the reviews, as the cross-repo view's three.

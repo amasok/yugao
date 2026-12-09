@@ -12,16 +12,23 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// --reviews is passed to the opener (which makes the GitHub reader only then).
+// --reviews and --planned are passed to the opener (which makes their readers only then).
 func TestStatusReviewsFlagReachesOpener(t *testing.T) {
 	stop := errors.New("stop")
 	for _, tc := range []struct {
 		args []string
-		want bool
-	}{{nil, false}, {[]string{"--json"}, false}, {[]string{"--reviews"}, true}, {[]string{"--json", "--reviews"}, true}} {
-		got := !tc.want
-		cmd := StatusCommand(func(_ context.Context, reviews bool) (*app.Status, error) {
-			got = reviews
+		want app.StatusAsk
+	}{
+		{nil, app.StatusAsk{}},
+		{[]string{"--json"}, app.StatusAsk{}},
+		{[]string{"--reviews"}, app.StatusAsk{Reviews: true}},
+		{[]string{"--json", "--reviews"}, app.StatusAsk{Reviews: true}},
+		{[]string{"--planned"}, app.StatusAsk{Planned: true}},
+		{[]string{"--json", "--planned", "--reviews"}, app.StatusAsk{Reviews: true, Planned: true}},
+	} {
+		got := app.StatusAsk{Reviews: !tc.want.Reviews}
+		cmd := StatusCommand(func(_ context.Context, ask app.StatusAsk) (*app.Status, error) {
+			got = ask
 			return nil, stop
 		})
 		cmd.SetArgs(tc.args)
@@ -31,8 +38,37 @@ func TestStatusReviewsFlagReachesOpener(t *testing.T) {
 			t.Fatalf("%v: %v", tc.args, err)
 		}
 		if got != tc.want {
-			t.Errorf("%v: reviews = %v", tc.args, got)
+			t.Errorf("%v: ask = %+v", tc.args, got)
 		}
+	}
+}
+
+// The planned branches' lines (openspec/changes/cross-planned design.md 5 章).
+func TestWritePlanned(t *testing.T) {
+	var b bytes.Buffer
+	writePlanned(&b, readmodel.StatusPlanned{State: readmodel.PlannedOK,
+		Rows: []readmodel.PlannedRow{{Repo: "api", Branch: "add-cache", Worktree: ".worktrees/add-cache"},
+			{Repo: "web", Branch: "feat/search", Worktree: ".worktrees/search"}},
+		More:  2,
+		Notes: []readmodel.PlannedNote{{Repo: "web", Excluded: 1, NoBranch: 1}, {Repo: "infra", Text: "読めません: 時間切れ"}}})
+	want := "\nPR 予定 (worktree・yugao の変更なし)\n" +
+		"  api    add-cache    .worktrees/add-cache\n" +
+		"  web    feat/search  .worktrees/search\n" +
+		"  ほか 2 件\n" +
+		"  web    対象外 1・ブランチなし 1\n" +
+		"  infra  読めません: 時間切れ\n"
+	if b.String() != want {
+		t.Errorf("got\n%q\nwant\n%q", b.String(), want)
+	}
+	b.Reset()
+	writePlanned(&b, readmodel.PlannedNotRead("横断の画面の p で PR 予定の場所を設定したリポジトリだけ読めます"))
+	if got := b.String(); got != "\nPR 予定: 横断の画面の p で PR 予定の場所を設定したリポジトリだけ読めます\n" {
+		t.Errorf("unavailable: %q", got)
+	}
+	b.Reset()
+	writePlanned(&b, readmodel.StatusPlanned{State: readmodel.PlannedOK})
+	if !strings.Contains(b.String(), "PR 予定のブランチはありません") {
+		t.Errorf("none: %q", b.String())
 	}
 }
 

@@ -79,33 +79,13 @@ func (r *deps) newChange(ctx context.Context, by actor.Actor, in StartInput) (re
 			return review.Change{}, inputErr("head", err)
 		}
 	}
-	if err := r.git.CheckBranch(ctx, head); err != nil {
-		return review.Change{}, inputErr("head", err)
-	}
 	remote, err := r.remote(ctx)
 	if err != nil {
 		return review.Change{}, err
 	}
-	base := in.Base
-	if base == "" {
-		base = r.git.DefaultBranch(ctx, remote)
-	}
-	if err := r.git.CheckBranch(ctx, base); err != nil {
-		return review.Change{}, inputErr("base", err)
-	}
-	if head == base {
-		return review.Change{}, inputErr("head", review.ErrSameBranch)
-	}
-	headOID, err := r.git.BranchOID(ctx, head)
+	base, headOID, baseOID, err := checkBranches(ctx, r.git, remote, head, in.Base)
 	if err != nil {
-		return review.Change{}, inputErr("head", err)
-	}
-	baseOID, err := r.git.MergeBase(ctx, remote, base, headOID)
-	if err != nil {
-		return review.Change{}, inputErr("base", err)
-	}
-	if baseOID == headOID {
-		return review.Change{}, inputErr("head", review.ErrNoCommits)
+		return review.Change{}, err
 	}
 	id, err := r.newID(review.PrefixChange)
 	if err != nil {
@@ -117,6 +97,49 @@ func (r *deps) newChange(ctx context.Context, by actor.Actor, in StartInput) (re
 		HeadOID: headOID, Turn: review.TurnUser, State: review.StateOpen, Title: in.Title, Body: in.Body,
 		CreatedBy: by, CreatedAt: now, UpdatedAt: now,
 	}, nil
+}
+
+// checkBranches checks head and base (the default branch of remote when "") as a new
+// change takes them, reading git only: both branches there, not the same, and head with
+// commits base has not. It is the base and the oids of head and of their merge base.
+func checkBranches(ctx context.Context, git Git, remote, head, base string) (string, string, string, error) {
+	if err := git.CheckBranch(ctx, head); err != nil {
+		return "", "", "", inputErr("head", err)
+	}
+	if base == "" {
+		base = git.DefaultBranch(ctx, remote)
+	}
+	if err := git.CheckBranch(ctx, base); err != nil {
+		return "", "", "", inputErr("base", err)
+	}
+	if head == base {
+		return "", "", "", inputErr("head", review.ErrSameBranch)
+	}
+	headOID, err := git.BranchOID(ctx, head)
+	if err != nil {
+		return "", "", "", inputErr("head", err)
+	}
+	baseOID, err := git.MergeBase(ctx, remote, base, headOID)
+	if err != nil {
+		return "", "", "", inputErr("base", err)
+	}
+	if baseOID == headOID {
+		return "", "", "", inputErr("head", review.ErrNoCommits)
+	}
+	return base, headOID, baseOID, nil
+}
+
+// CheckStart checks, with git only and before any store is opened, that a review of head
+// may be started on the repository's default branch (openspec/changes/cross-planned
+// design.md 4.2 の 2): the part of starting one that touches no store. The remote is the
+// one git says to push to (a store's recorded one is checked again by StartReview).
+func CheckStart(ctx context.Context, git Git, head string) error {
+	remote, err := git.DefaultRemote(ctx)
+	if err != nil {
+		return err
+	}
+	_, _, _, err = checkBranches(ctx, git, remote, head, "")
+	return err
 }
 
 // remote is the remote recorded in the store, or (before the first review) the one git

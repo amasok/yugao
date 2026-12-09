@@ -112,15 +112,20 @@ func sendModeSetting() wire.Option {
 
 // openStatus is the status of the current directory: nothing is opened to write, made or
 // migrated (openspec/changes/archive/2026-12-05-status-jsondesign.md 1 章). With reviews (--reviews), it
-// is given the reader of the reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 9 章).
-func openStatus(ctx context.Context, reviews bool) (*app.Status, error) {
+// is given the reader of the reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 9 章);
+// with planned (--planned), the reader of the planned branches
+// (openspec/changes/cross-planned design.md 5 章).
+func openStatus(ctx context.Context, ask app.StatusAsk) (*app.Status, error) {
 	dir, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
 	var opts []wire.Option
-	if reviews {
+	if ask.Reviews {
 		opts = append(opts, wire.WithStatusReviews())
+	}
+	if ask.Planned {
+		opts = append(opts, wire.WithStatusPlanned())
 	}
 	return wire.OpenStatus(ctx, dir, opts...)
 }

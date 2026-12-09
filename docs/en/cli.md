@@ -126,6 +126,39 @@ Without `--json`, it prints the following after the changes (inside a repository
   docs   PR を読めません
 ```
 
+### `--planned` (planned PRs)
+
+`yugao status [--json] --planned` adds to the output of your own changes the same as the cross-repository screen's 「PR 予定」 (planned PRs: the worktrees' branches that have no yugao change yet, [tui.md](tui.md#planned-prs-starting-from-a-worktree)). It only reads small files of the worktrees and the stores; it runs no git, asks GitHub nothing and writes nothing. Without `--planned`, it does not look for worktrees, as before. It can be used together with `--reviews`.
+
+- The scope is the same as `status`'s. In a folder, every registered repository with the folder's `worktrees` (in the same order and with the same bounds as the cross-repository screen). Inside a repository, only when that repository is registered, with the `worktrees` of its registration's folder (run inside a worktree, it reads the worktrees of the repository it belongs to). Registrations without a GitHub `owner/name` are read too.
+- The place (`worktrees`) is set with `p` on the cross-repository screen. It cannot be set from the CLI or MCP. Without a registration or a place, it looks for no worktree and says `unavailable` (the exit code is 0).
+- A planned PR's review is started with `yugao review start --head <branch>` (in MCP, `start_review` with `head`).
+
+With `--json`, `planned` is added at the top level (without the flag, the key is not there). `schema_version` stays 1.
+
+| Key | Value |
+|---|---|
+| `planned.state` | `ok`, `unavailable` (no registration or place, or the registration cannot be used) |
+| `planned.reason` | Why, for `unavailable` (such as that only repositories whose planned PRs' place was set with p on the cross-repository screen can be read). `""` otherwise |
+| `planned.rows[]` | `repo`, `branch` (cut to 128 characters), `worktree` (relative to the repository; never an absolute path) |
+| `planned.more` | Rows not shown beyond 200 |
+| `planned.notes[]` | `repo`, `excluded` (worktrees that did not pass the checks), `no_branch` (detached and the like), `more` (beyond 50), `text` (why it could not be read; `""` when it could) |
+
+```json
+"planned":{"state":"ok","reason":"",
+  "rows":[{"repo":"api","branch":"add-cache","worktree":".worktrees/add-cache"}],
+  "more":0,"notes":[{"repo":"web","excluded":1,"no_branch":1,"more":0,"text":""}]}
+```
+
+Without `--json`, it prints the following after the changes. When it could not read, it prints one line, `PR 予定: <reason>`.
+
+```
+PR 予定 (worktree・yugao の変更なし)
+  api  add-cache    .worktrees/add-cache
+  web  feat/search  .worktrees/search
+  web  対象外 1・ブランチなし 1
+```
+
 ## approval show (read-only)
 
 `yugao approval show [<change>] [--json]` prints what the confirmation screen shows when the user approves in the TUI (the operations to send, the texts, the commits to push), and the latest recorded approval. It lets outside screens such as dashboards, and agents, read what would be approved. It prints the same as MCP's `get_approval` (except `read_at`).
