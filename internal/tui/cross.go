@@ -119,6 +119,8 @@ type CrossModel struct {
 	off       int
 	filter    string
 	filtering bool
+	fRepo     string // r: the registered name the rows are filtered by ("" none; design.md 2.2)
+	fAuthor   string // u: the login, or readmodel.AuthorMe ("" none; design.md 2.3)
 	status    string
 	isErr     bool
 	confirm   *confirmState
@@ -422,6 +424,11 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				delete(c.repos, n)
 				delete(c.stamps, n)
 			}
+		}
+		if c.fRepo != "" && !names[c.fRepo] {
+			// Its registration is gone: the filter of it goes too (design.md 2.2).
+			c.setStatus(tRepoFilterGone.F(c.lang, termsafe.Visible(c.fRepo)))
+			c.fRepo, c.selKey = "", ""
 		}
 		c.clamp()
 		return c, tea.Batch(c.readAll(), again, c.readPlanned())

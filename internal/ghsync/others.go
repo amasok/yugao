@@ -79,6 +79,9 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string) (review.Others
 	if err != nil {
 		return out, rate, err
 	}
+	if github.ValidLogin(viewer) {
+		out.Viewer = viewer // openspec/changes/cross-organize/design-read.md 3 章
+	}
 
 	registered := map[string]string{} // lower case → as registered
 	var names []github.RepoName

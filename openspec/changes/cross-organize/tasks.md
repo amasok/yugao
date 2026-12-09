@@ -10,10 +10,10 @@
 - [x] 1.5 文書: `docs/tui.md` の横断の画面とキーの表、`docs/en/tui.md`
 
 ## 2. TUI の絞り込み (PR 2、#108・#113)
-- [ ] 2.1 `internal/readmodel/cross.go`: `FilterCross` (リポジトリ・作者・文字、design.md 2 章)、`Others.Viewer`。`internal/ghsync/others.go`: viewer を写す (design-read.md 3 章)
-- [ ] 2.2 `internal/tui/cross_view.go`: `r`・`u`・`esc`・`/@login`、上の絞り込みの行、見出しの「合う数 / 全部」、合う行のない段を出さない、登録がなくなったら外す
-- [ ] 2.3 テスト: 「変更なし」の行で `r`、`r` を 2 回、`u` を自分の行とほかの人の行で、`?` の作者で断る、`r`+`u`+`/`、`esc` で全部外れ畳んだ状態は残る、`x` で外したリポジトリの絞り込みが戻る、`/@ALI` が `alice` に合い題には効かない
-- [ ] 2.4 文書 (日本語と英語)
+- [x] 2.1 `internal/readmodel/cross.go`: `FilterCross` (リポジトリ・作者・文字、design.md 2 章)、`Others.Viewer`。`internal/ghsync/others.go`: viewer を写す (design-read.md 3 章)
+- [x] 2.2 `internal/tui/cross_view.go`: `r`・`u`・`esc`・`/@login`、上の絞り込みの行、見出しの「合う数 / 全部」、合う行のない段を出さない、登録がなくなったら外す
+- [x] 2.3 テスト: 「変更なし」の行で `r`、`r` を 2 回、`u` を自分の行とほかの人の行で、`?` の作者で断る、`r`+`u`+`/`、`esc` で全部外れ畳んだ状態は残る、`x` で外したリポジトリの絞り込みが戻る、`/@ALI` が `alice` に合い題には効かない
+- [x] 2.4 文書 (日本語と英語)
 
 ## 3. CLI・MCP の絞り込み (PR 3、#108・#113)
 - [ ] 3.1 `internal/app/status*.go`・`internal/readmodel/status_reviews.go`: `StatusAsk` に `Repo`・`Author`、`ReviewsOf` で切る前に `FilterCross` を呼ぶ。JSON の `filter`・`filter.before`

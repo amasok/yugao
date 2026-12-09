@@ -88,6 +88,10 @@ func TestOthersSortsByHowTheViewerWasAsked(t *testing.T) {
 	if !rate.Known || read.DirectErr != "" || read.TeamErr != "" {
 		t.Errorf("rate = %+v, errs = %q %q", rate, read.DirectErr, read.TeamErr)
 	}
+	// The viewer's login is given with the reading (cross-organize design-read.md 3 章).
+	if read.Viewer != "me" {
+		t.Errorf("viewer = %q, want me", read.Viewer)
+	}
 	noMutation(t, fake)
 }
 
