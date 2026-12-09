@@ -1,11 +1,11 @@
 package readmodel
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -95,7 +95,8 @@ func rankFF(r outbox.PushRun) int {
 // worktree is where the branch is checked out (shown as it is; "" when it is not, or its
 // place did not check out), branch the local branch, detail the stop's detail.
 func GuideFor(reason outbox.FFReason, worktree, branch, detail string) *FFGuide {
-	at := "ブランチ " + termsafe.Visible(branch) + " をチェックアウトした作業ツリー"
+	l := i18n.Default()
+	at := tFFAtBranch.F(l, termsafe.Visible(branch))
 	if worktree != "" {
 		at = termsafe.Visible(worktree)
 	}
@@ -103,29 +104,29 @@ func GuideFor(reason outbox.FFReason, worktree, branch, detail string) *FFGuide 
 	var text string
 	switch reason {
 	case outbox.FFDiverged:
-		text = fmt.Sprintf("手元にも未 push のコミットがあり、早送りできません。%s で `git pull --rebase` (GitHub の提案の反映などを取り込み、手元の修正コミットをその上に積み直す)。積み直すと明示の結び付けは外れるので、エージェントに mark_addressed し直してもらってください", at)
+		text = tFFDiverged.F(l, at)
 	case outbox.FFDirty:
-		text = fmt.Sprintf("%s に commit していない変更があります。commit するか片付けてから F (手で取り込むなら `git pull --ff-only`)", at)
+		text = tFFDirty.F(l, at)
 	case outbox.FFInProgress:
-		text = fmt.Sprintf("%s で途中の操作 (%s) があります。終わらせるか止めてから F (手で取り込むなら `git pull --ff-only`)", at, detail)
+		text = tFFInProgress.F(l, at, detail)
 	case outbox.FFSettings:
-		text = fmt.Sprintf("リポジトリの中の設定 (%s) がコマンドを動かすため、yugao は早送りしません。%s で手で `git pull --ff-only` を", detail, at)
+		text = tFFSettings.F(l, detail, at)
 	case outbox.FFPathExists:
-		text = fmt.Sprintf("取り込むコミットが足すパス %s に、手元のファイルがあります (ignore されたファイルを git は上書きします)。片付けてから F か、%s で手で `git pull --ff-only` を", detail, at)
+		text = tFFPathExists.F(l, detail, at)
 	case outbox.FFUnsafeWorktree:
-		text = fmt.Sprintf("作業ツリーの場所を確かめられませんでした (%s)。手で `git pull --ff-only` を", detail)
+		text = tFFUnsafeWT.F(l, detail)
 	case outbox.FFTooMany:
-		text = fmt.Sprintf("取り込むコミットが多すぎます (%d より多い)。%s で手で `git pull --ff-only` を", outbox.MaxFFCommits, at)
+		text = tFFTooMany.F(l, outbox.MaxFFCommits, at)
 	case outbox.FFNotTheRepository:
-		text = fmt.Sprintf("git の設定 (url.*.insteadOf) が取り先を GitHub の外 (%s) に向けるため、取り込みません。%s で手で `git pull --ff-only` を", detail, at)
+		text = tFFNotRepo.F(l, detail, at)
 	case outbox.FFRemoteMoved:
-		text = "GitHub のブランチが進みました。もう一度 F を"
+		text = tFFRemote.In(l)
 	case outbox.FFLocalMoved:
-		text = "手元のブランチが動きました。もう一度 F を"
+		text = tFFLocal.In(l)
 	case outbox.FFRunsChanged:
-		text = "設定が変わりました。確かめ直してください"
+		text = tFFRuns.In(l)
 	default:
-		text = fmt.Sprintf("取り込めませんでした (%s)。%s で手で `git pull --ff-only` を", detail, at)
+		text = tFFFailed.F(l, detail, at)
 	}
 	return &FFGuide{Reason: string(reason), Text: text}
 }

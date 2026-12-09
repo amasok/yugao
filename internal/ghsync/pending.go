@@ -16,8 +16,6 @@ import (
 // to the pending review GitHub gives now. An approval to respond and an approval to review
 // (design-review.md 3.1) both stack on it.
 
-const msgPendingNotThisPR = "GitHub の下書きのレビューの PR が承認したものと違います"
-
 // prRef is what an operation stacked on the pending review is sent to, from its payload.
 type prRef struct {
 	Owner, Name string
@@ -46,7 +44,7 @@ func refOf(o outbox.Op) (prRef, bool) {
 // readFailed is a reading of the pending review that failed, as a report.
 func (s *Sender) readFailed(err error) outbox.Report {
 	s.forget(err)
-	r := outbox.Report{Outcome: outbox.Retryable, Message: clip("GitHub の下書きのレビューを読めませんでした: " + err.Error())}
+	r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tPendingUnreadable, err.Error())}
 	if github.DeliveryOf(err) == github.NotReached {
 		r.Outcome = outbox.NotSent
 	}
@@ -63,7 +61,7 @@ func (s *Sender) readPending(ctx context.Context, gh *github.Client, p prRef) (g
 	}
 	s.saw(got.Date)
 	if !got.Found || got.PullRequestID != p.PRNodeID {
-		return got, &outbox.Report{Outcome: outbox.Moved, Message: msgPendingNotThisPR}
+		return got, &outbox.Report{Outcome: outbox.Moved, Message: say(tPendingNotThisPR)}
 	}
 	return got, nil
 }
@@ -106,14 +104,14 @@ func (s *Sender) lookPending(ctx context.Context, gh *github.Client, o outbox.Op
 func (s *Sender) EnsurePending(ctx context.Context, o outbox.Op, body *outbox.Op) outbox.Report {
 	p, ok := refOf(o)
 	if !ok || o.Kind != outbox.KindPendingReview || !p.Pending {
-		return outbox.Report{Outcome: outbox.Refused, Message: "下書きのレビューの中身がありません"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoPending)}
 	}
 	text := ""
 	if body != nil {
 		b, ok := refOf(*body)
 		if !ok || body.Kind != outbox.KindReviewBody || body.ApprovalID != o.ApprovalID || !b.Pending ||
 			b.PRNodeID != p.PRNodeID || b.Body == "" || body.Marker == "" {
-			return outbox.Report{Outcome: outbox.Refused, Message: "下書きのレビューの本文の中身がありません"}
+			return outbox.Report{Outcome: outbox.Refused, Message: say(tNoPendingBody)}
 		}
 		text = outbox.WithMarker(b.Body, body.Marker)
 	}
@@ -156,7 +154,7 @@ func (s *Sender) EnsurePending(ctx context.Context, o outbox.Op, body *outbox.Op
 func (s *Sender) ReviewBody(ctx context.Context, o outbox.Op) outbox.Report {
 	p, ok := refOf(o)
 	if !ok || o.Kind != outbox.KindReviewBody || !p.Pending {
-		return outbox.Report{Outcome: outbox.Refused, Message: "下書きのレビューの本文の中身がありません"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoPendingBody)}
 	}
 	gh, err := s.gh(ctx)
 	if err != nil {

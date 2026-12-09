@@ -78,14 +78,15 @@ func (p RespondPreview) BodyWhy() string {
 // PendingBodyWhy is why a body cannot be stacked on pending review pr, there already.
 func PendingBodyWhy(pr *RespondPending) string {
 	if pr != nil && pr.HasBody {
-		return MsgPendingHasBody
+		return tPendingHasBody.In(i18n.Default())
 	}
 	return outbox.ErrPendingNoBody.In(i18n.Default())
 }
 
-// MsgPendingHasBody is why a body cannot be stacked on a pending review whose body is not
-// empty.
-const MsgPendingHasBody = "GitHub の下書きのレビューに本文があります"
+// MsgPendingHasBody is, in Japanese, why a body cannot be stacked on a pending review whose
+// body is not empty (PendingBodyWhy writes it in i18n.Default()). It is kept for the tests,
+// which run in Japanese.
+var MsgPendingHasBody = tPendingHasBody.In(i18n.Ja)
 
 // SubmitBlocked reports whether the replies cannot be sent at once: the viewer has a pending
 // review, and GitHub adds a reply sent without a review's id to it (the reply would wait for

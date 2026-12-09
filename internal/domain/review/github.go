@@ -318,14 +318,28 @@ func (e *RateLimitedError) Error() string { return e.Localize(i18n.Default()) }
 func (e *RateLimitedError) Localize(l i18n.Lang) string { return tRateLimited.In(l) }
 
 // BranchChangedError is a pull request that is no longer the one linked: of another
-// repository's branch (a fork), into another base, of another head. Why is the caller's
-// words (made safe by it), written in i18n.Default() when it was made.
-type BranchChangedError struct{ Why string }
+// repository's branch (a fork), into another base, of another head. Reason says what
+// changed as an error made of a pair (i18n.Errorf, with the values from GitHub made safe by
+// the caller), so that it is written in the language of whoever shows it. Why is fixed
+// words, used only when Reason is nil.
+type BranchChangedError struct {
+	Why    string
+	Reason error
+}
 
 func (e *BranchChangedError) Error() string { return e.Localize(i18n.Default()) }
 
-// Localize writes the error in l (Why as it was made).
-func (e *BranchChangedError) Localize(l i18n.Lang) string { return tBranchChanged.F(l, e.Why) }
+// Localize writes the error in l (Reason in l, or Why as it was made).
+func (e *BranchChangedError) Localize(l i18n.Lang) string {
+	if e.Reason != nil {
+		return tBranchChanged.F(l, i18n.Message(l, e.Reason))
+	}
+	return tBranchChanged.F(l, e.Why)
+}
+
+// ErrOtherPR is the Reason of a BranchChangedError for a pull request that is not the one
+// linked (another node id).
+var ErrOtherPR = i18n.Errorf(tOtherPR)
 
 var (
 	// ErrNoPR is a pull request GitHub gave nothing for.

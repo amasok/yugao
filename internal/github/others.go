@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The other people's open pull requests of the repositories the cross-repo view
@@ -168,7 +170,7 @@ func (c *Client) OpenPullsOf(ctx context.Context, repos []RepoName) (RepoBatch, 
 		if r == nil || r.PullRequests == nil {
 			why := byAlias[alias]
 			if why == "" {
-				why = "見つかりません"
+				why = tNotFound.In(i18n.Default())
 			}
 			out.Errs[i] = why
 			continue
@@ -189,9 +191,9 @@ func (c *Client) OpenPullsOf(ctx context.Context, repos []RepoName) (RepoBatch, 
 func errText(e GraphQLError) string {
 	switch e.Type {
 	case "FORBIDDEN", "INSUFFICIENT_SCOPES":
-		return "権限がありません (" + e.Message + ")"
+		return tForbidden.F(i18n.Default(), e.Message)
 	case "NOT_FOUND":
-		return "見つかりません"
+		return tNotFound.In(i18n.Default())
 	}
 	if e.Message != "" {
 		return e.Message
@@ -257,7 +259,7 @@ func (c *Client) ReviewSearch(ctx context.Context, owner string) (direct, anyTea
 		}
 		if s == nil {
 			e, ok := errs[alias]
-			out := SearchResult{Err: "読めませんでした"}
+			out := SearchResult{Err: tUnread.In(i18n.Default())}
 			if ok {
 				out.Err = errText(e)
 				out.Scopes = e.Type == "INSUFFICIENT_SCOPES" || e.Type == "FORBIDDEN"

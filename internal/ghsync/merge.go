@@ -15,7 +15,7 @@ import (
 func (s *Sender) PullRequestState(ctx context.Context, o outbox.Op) outbox.PRState {
 	p := o.Merge
 	if p == nil {
-		r := outbox.Report{Outcome: outbox.Refused, Message: "merge の中身がありません"}
+		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoMerge)}
 		return outbox.PRState{Failed: &r}
 	}
 	gh, err := s.gh(ctx)
@@ -26,7 +26,7 @@ func (s *Sender) PullRequestState(ctx context.Context, o outbox.Op) outbox.PRSta
 	got, err := gh.PullRequestState(ctx, p.PRNodeID)
 	if err != nil {
 		s.forget(err)
-		r := outbox.Report{Outcome: outbox.Retryable, Message: clip("GitHub の PR を読めませんでした: " + err.Error())}
+		r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tPRUnreadable, err.Error())}
 		if github.DeliveryOf(err) == github.NotReached {
 			r.Outcome = outbox.NotSent
 		}
@@ -42,7 +42,7 @@ func (s *Sender) PullRequestState(ctx context.Context, o outbox.Op) outbox.PRSta
 func (s *Sender) Merge(ctx context.Context, o outbox.Op) outbox.Report {
 	p := o.Merge
 	if p == nil || o.Kind != outbox.KindMerge {
-		return outbox.Report{Outcome: outbox.Refused, Message: "merge の中身がありません"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoMerge)}
 	}
 	gh, err := s.gh(ctx)
 	if err != nil {

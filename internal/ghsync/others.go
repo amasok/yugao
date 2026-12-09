@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -23,10 +24,6 @@ const (
 )
 
 var teamSlug = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
-
-// scopesNote is why the teams' requests could not be told when the token lacks the
-// permission.
-const scopesNote = "gh のトークンに read:org の権限がないかもしれません (gh auth refresh -s read:org)"
 
 // viewerLogin is the token's account, asked once and kept.
 func (i *Importer) viewerLogin(ctx context.Context, c *github.Client) (string, review.GitHubRate, error) {
@@ -117,7 +114,7 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string) (review.Others
 				return out, rate, err
 			}
 			for _, n := range batch {
-				out.RepoErrs[n.Owner+"/"+n.Name] = "PR を読めません (" + clipRunes(termsafe.String(err.Error()), 200) + ")"
+				out.RepoErrs[n.Owner+"/"+n.Name] = tRepoUnread.F(i18n.Default(), clipRunes(termsafe.String(err.Error()), 200))
 			}
 			continue
 		}
@@ -125,11 +122,11 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string) (review.Others
 			repo := n.Owner + "/" + n.Name
 			rp := got.Repos[j]
 			if rp == nil {
-				out.RepoErrs[repo] = "PR を読めません (" + clipRunes(termsafe.String(got.Errs[j]), 200) + ")"
+				out.RepoErrs[repo] = tRepoUnread.F(i18n.Default(), clipRunes(termsafe.String(got.Errs[j]), 200))
 				continue
 			}
 			if !strings.EqualFold(rp.NameWithOwner, repo) {
-				out.RepoErrs[repo] = "GitHub の名前が登録と違います。名前が変わったなら、x で外して a で登録し直してください"
+				out.RepoErrs[repo] = say(tRepoRenamed)
 				continue
 			}
 			if rp.Total > len(rp.Pulls) {
@@ -182,7 +179,7 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string) (review.Others
 				if *errText == "" {
 					*errText = clipRunes(termsafe.String(s.Err), 200)
 					if s.Scopes {
-						*errText = scopesNote
+						*errText = say(tScopesNote)
 					}
 				}
 				return
@@ -206,7 +203,7 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string) (review.Others
 		take(a, anyAsked, &anyOK, &out.TeamErr, &out.TeamMore)
 	}
 	if !anyOK && out.TeamErr == "" {
-		out.TeamErr = "検索に失敗しました"
+		out.TeamErr = say(tSearchFailed)
 	}
 	teamUnsure := !anyOK || out.TeamMore > 0
 
