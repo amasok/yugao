@@ -114,6 +114,8 @@ type CrossModel struct {
 	// The screen's state.
 	cursor    int
 	selKey    string
+	picked    bool            // the user moved the cursor: till then it is on the first row
+	folded    map[string]bool // the sections folded, by id (cross_sections.go): kept in memory only
 	off       int
 	filter    string
 	filtering bool
@@ -167,7 +169,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 		opt.PlannedPoll = 30 * time.Second
 	}
 	c := &CrossModel{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
-		stamps: map[string]string{}, peeking: map[string]bool{}}
+		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst()}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c
 }

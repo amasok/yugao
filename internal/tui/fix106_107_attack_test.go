@@ -450,6 +450,10 @@ func crossLayoutModel(nChange, nQuiet int) *CrossModel {
 		c.reg.Repos = append(c.reg.Repos, app.RegisteredRepo{Name: name})
 		c.repos[name] = readmodel.CrossRepo{Name: name, Status: readmodel.CrossOK, ReadAt: now}
 	}
+	// The headings are rows (cross-organize design.md 1.2): a section of notes only, between
+	// the rows, keeps lines that are not rows in the middle.
+	c.reg.Worktrees = ".worktrees"
+	c.planned = &readmodel.StatusPlanned{State: readmodel.PlannedOK, Notes: []readmodel.PlannedNote{{Repo: "busy0", Text: "note"}}}
 	return c
 }
 

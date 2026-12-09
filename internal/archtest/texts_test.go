@@ -39,6 +39,7 @@ import (
 	_ "github.com/amasok/yugao/internal/privfile"
 	_ "github.com/amasok/yugao/internal/readmodel"
 	_ "github.com/amasok/yugao/internal/store"
+	_ "github.com/amasok/yugao/internal/tui"
 	_ "github.com/amasok/yugao/internal/webauthn"
 	_ "github.com/amasok/yugao/internal/wire"
 	_ "github.com/amasok/yugao/internal/workspace"
