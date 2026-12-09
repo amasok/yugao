@@ -166,7 +166,7 @@ func TestKeptWordsInEnglish(t *testing.T) {
 		noJapanese(t, "why", why.In(i18n.En))
 	}
 	noJapanese(t, "unreadable", TaskUnreadable.F(i18n.En, "a symbolic link"))
-	if _, why := TaskGID([]byte("[")); why != "cannot read .asana.json: not of its form" {
+	if _, why := TaskGID([]byte("[")); why != "cannot read .asana.json: not in the expected form" {
 		t.Errorf("TaskGID why = %q", why)
 	}
 	if _, why := TaskGID([]byte(`{"task": "x"}`)); why != TaskBadGID.In(i18n.En) {

@@ -112,7 +112,7 @@ func TestReviewerErrorWithOddNames(t *testing.T) {
 			t.Errorf("%q: As/Is", name)
 		}
 		en, ja := re.Localize(i18n.En), re.Localize(i18n.Ja)
-		if want := "name 5 " + name + ": the reviewer's name is not of its form (a login or <org>/<team>)"; en != want {
+		if want := "reviewer 5 " + name + ": the reviewer's name is not valid (a login or <org>/<team>)"; en != want {
 			t.Errorf("en = %q, want %q", en, want)
 		}
 		if want := "5 件目 " + name + ": レビュアーの名前の形が違います (ログイン名か <組織>/<チーム>)"; ja != want {
@@ -125,7 +125,7 @@ func TestReviewerErrorWithOddNames(t *testing.T) {
 	// What a ReviewerError wraps is localized with it, even when it wraps a counted error.
 	_, many := ParseReviewers([]string{"a", "b", "c"}, "o", 2)
 	re := &ReviewerError{Index: 0, Name: "x", Err: many}
-	if got := re.Localize(i18n.En); got != "name 1 x: too many reviewers (up to 2)" {
+	if got := re.Localize(i18n.En); got != "reviewer 1 x: too many reviewers (up to 2)" {
 		t.Errorf("nested = %q", got)
 	}
 	if !errors.Is(re, ErrTooManyReviewers) {

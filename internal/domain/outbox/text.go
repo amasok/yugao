@@ -69,7 +69,7 @@ var (
 	tBadReviewersCount = i18n.New("%w (1〜%d)", "%w (1 to %d)")
 
 	// tasklink.go
-	tBadTaskLink = i18n.New("Asana のタスクの URL の形が違います", "the Asana task's URL is not of its form")
+	tBadTaskLink = i18n.New("Asana のタスクの URL の形が違います", "the Asana task's URL is not valid")
 )
 
 // Why a review body or a review is held, kept with the operation (design-pending.md 2・3
@@ -102,7 +102,7 @@ var (
 	TaskNoWorktree = i18n.New("head の worktree を確かめられません", "cannot check the head's worktree")
 	// TaskUnreadable takes why the file is not read.
 	TaskUnreadable = i18n.New(".asana.json を読めません: %s", "cannot read .asana.json: %s")
-	TaskBadForm    = i18n.New(".asana.json を読めません: 形が違います", "cannot read .asana.json: not of its form")
+	TaskBadForm    = i18n.New(".asana.json を読めません: 形が違います", "cannot read .asana.json: not in the expected form")
 	TaskBadGID     = i18n.New(".asana.json を読めません: task が gid の形ではありません", "cannot read .asana.json: task is not a gid")
 	TaskInBody     = i18n.New("本文にもう入っています", "already in the body")
 	TaskTooLong    = i18n.New("本文が長いので入れられません", "the body is too long to add it")

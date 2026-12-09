@@ -71,7 +71,7 @@ func TestErrorsInEnglish(t *testing.T) {
 	if !errors.As(form, &re) || !errors.Is(form, ErrReviewerForm) {
 		t.Errorf("%v: not a ReviewerError of ErrReviewerForm", form)
 	}
-	if got, want := i18n.Message(i18n.En, form), `name 2 "bad name!": the reviewer's name is not of its form (a login or <org>/<team>)`; got != want {
+	if got, want := i18n.Message(i18n.En, form), `reviewer 2 "bad name!": the reviewer's name is not valid (a login or <org>/<team>)`; got != want {
 		t.Errorf("en = %q, want %q", got, want)
 	}
 	if got, want := form.Error(), `2 件目 "bad name!": レビュアーの名前の形が違います (ログイン名か <組織>/<チーム>)`; got != want {

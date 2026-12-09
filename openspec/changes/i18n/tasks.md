@@ -44,7 +44,7 @@
 
 - [ ] 4.1 readmodel の人向けの文を組から作る (`i18n.Default()`)。文の項目の一覧を作り、符号の項目が並んでいるかを確かめる (design.md 4.3。ないものは符号を足すか Issue にする)
 - [ ] 4.2 `store/existing.go` のエラーの文での分岐 (`strings.Contains(msg, "シンボリックリンク")` ほか) を sentinel・型で比べる形に直してから、文を組に
-- [ ] 4.3 ghsync の `Report.Message`・`RepoErrs`・`TeamErr` など保存する文は、書く時点の `Default()` で作る (design.md 4.4)
+- [ ] 4.3 ghsync の `Report.Message`・`RepoErrs`・`TeamErr` など保存する文は、書く時点の `Default()` で作る (design.md 4.4)。`review.BranchChangedError.Why` (`importer.go` の連結、`app/theirs.go` も) は文字列のままだと `Localize(l)` で言語が混ざるので、組と引数 (または `i18n.Localizer`) にする (段 3 のレビューの申し送り)
 - [ ] 4.4 テスト: 英語で代表のエラーと文に日本語の文字がない。`existing.go` の分岐が英語でも同じに効く
 
 ## 5. ほかの adapter と wire
@@ -58,7 +58,7 @@
 
 触るファイル: `internal/app` のテスト以外 (多いのは `ask.go` (相談の文章の見出し、design.md 4.6)・`publish.go`・`merge.go`・`theirs.go`・`cross.go`・`review_send.go`・`diff.go`・`respond_send.go`・`sync.go`・`respond.go`・`reviewers.go`・`fastforward.go`・`webapprove.go`・`status_reviews.go`・`status.go`・`planned.go`)、`internal/app/text_*.go` (新)
 
-- [ ] 6.1 エラーを `i18n.Errorf` に。エラーの型は `Localize(l)` を持つ。相談の文章を作る関数は `l` を取る
+- [ ] 6.1 エラーを `i18n.Errorf` に。エラーの型は `Localize(l)` を持つ。相談の文章を作る関数は `l` を取る。表示の文で比べている所 (`respond_send.go` の `heldBodyWhy` の `outbox.ErrPendingNoBody.In(Default())`、`reviewers.go` の `WhyUnconfirmed.In(Default())`) は、domain に理由の値 (`Collation`・`FoundReviewer` の種類) を足して値で比べる形にする。`refresh.go` の `w.Add` は `AddText` に (段 3 の申し送り)
 - [ ] 6.2 テスト: 英語で代表のエラーと相談の見出しに日本語の文字がない。`errors.Is`・`As`
 
 ## 7. GitHub に送る文の言語 (design-github.md)
