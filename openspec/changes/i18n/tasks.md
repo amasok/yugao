@@ -16,9 +16,9 @@
 
 触るファイル: `internal/i18n/i18n.go`・`detect.go`・`errors.go`・`i18n_test.go` (新、asagao から写す)、`internal/archtest/rules_test.go` (`layers` に `internal/i18n` を domain の層で)、`internal/archtest/texts_test.go`・`texts_tagged_test.go`・`texts_counted_test.go` (新、asagao から写す)。どこからもまだ使わず、`SetDefault` も呼ばない
 
-- [ ] 1.1 `i18n`: asagao から写す (`Weekday` は除く)。テスト: `%[2]s`・`%w` を含む引数の比べ方、`NewN`・`ErrorfN` の 1 と 2、`problems` が誤りを見つける、`HasJapanese` が `…`・`→`・`✓` を拾わない
-- [ ] 1.2 `Detect`: `YUGAO_LANG` (言語の部分を読む) → 設定 → `LC_ALL`・`LC_MESSAGES`・`LANG`。段 1〜16 は `auto` を `Ja` にする (切り替えは段 17 の 1 行)。テスト: 組み合わせ、`ja-JP`・`ja_JP.UTF-8`・`C`・空・知らない値
-- [ ] 1.3 archtest: `layers`、`SetDefault` を呼べるのは `cmd/yugao/main.go` だけ、登録表の検査、`New` の import の漏れ、`New`・`NewN` はパッケージの変数の宣言の中だけ、`.F`・`.N`・`Errorf`・`ErrorfN` の引数の数、日本語のリテラルを書けないパッケージの表 (空)、ビルドタグ付きのファイルも読む
+- [x] 1.1 `i18n`: asagao から写す (`Weekday` は除く)。テスト: `%[2]s`・`%w` を含む引数の比べ方、`NewN`・`ErrorfN` の 1 と 2、`problems` が誤りを見つける、`HasJapanese` が `…`・`→`・`✓` を拾わない
+- [x] 1.2 `Detect`: `YUGAO_LANG` (言語の部分を読む) → 設定 → `LC_ALL`・`LC_MESSAGES`・`LANG`。段 1〜16 は `auto` を `Ja` にする (切り替えは段 17 の 1 行)。テスト: 組み合わせ、`ja-JP`・`ja_JP.UTF-8`・`C`・空・知らない値
+- [x] 1.3 archtest: `layers`、`SetDefault` を呼べるのは `cmd/yugao/main.go` だけ、登録表の検査、`New` の import の漏れ、`New`・`NewN` はパッケージの変数の宣言の中だけ、`.F`・`.N`・`Errorf`・`ErrorfN` の引数の数、日本語のリテラルを書けないパッケージの表 (空)、ビルドタグ付きのファイルも読む
 
 ## 2. 入り口と設定 (design-mechanism.md 2 章)
 
