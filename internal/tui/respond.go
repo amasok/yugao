@@ -395,10 +395,13 @@ func (m *Model) sendKey(s string) tea.Cmd {
 		} else {
 			ss.sel--
 		}
-	case "ctrl+d":
-		ss.off += m.room(m.sendKeys()) / 2
-	case "ctrl+u":
-		ss.off = max(ss.off-m.room(m.sendKeys())/2, 0)
+	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
+		// The screen follows the cursor's row (selMoved), so the row moves as far too.
+		step := pageStep(m.room(m.sendKeys()), s)
+		ss.off = max(ss.off+step, 0)
+		if !ss.showDiff && len(rows) > 0 {
+			ss.sel = max(min(ss.sel+step, len(rows)-1), 0)
+		}
 	case "m":
 		ss.drawn = !ss.drawn
 	case "p":

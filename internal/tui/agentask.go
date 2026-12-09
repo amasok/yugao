@@ -353,6 +353,10 @@ func (m *Model) askScreenKey(s string) tea.Cmd {
 		m.aq.off += 10
 	case "ctrl+u", "pgup":
 		m.aq.off = max(0, m.aq.off-10)
+	case "ctrl+f":
+		m.aq.off += m.room(m.askKeys())
+	case "ctrl+b":
+		m.aq.off = max(0, m.aq.off-m.room(m.askKeys()))
 	case "d":
 		return m.draftAnswer()
 	case "a":
@@ -361,6 +365,14 @@ func (m *Model) askScreenKey(s string) tea.Cmd {
 		return m.openAsk(target, label)
 	}
 	return nil
+}
+
+// askKeys are the keys of the answer's screen.
+func (m *Model) askKeys() string {
+	if m.canDraft() {
+		return "j/k 動く  d 返信の下書きにする  a もう一度聞く  esc 閉じる"
+	}
+	return "j/k 動く  a もう一度聞く  esc 閉じる"
 }
 
 // threadAnswered reports whether the answer on show is one about a thread, not a failure.
@@ -469,10 +481,7 @@ func (m *Model) renderAsk() string {
 		body = append(body, "", wait)
 		return m.frame("エージェントに相談中 ("+name+")", body, "esc やめる")
 	}
-	keys := "j/k 動く  a もう一度聞く  esc 閉じる"
-	if m.canDraft() {
-		keys = "j/k 動く  d 返信の下書きにする  a もう一度聞く  esc 閉じる"
-	}
+	keys := m.askKeys()
 	var body []string
 	body = append(body, wrap("Q: "+m.aq.question, " ", w)...)
 	body = append(body, wrap("対象: "+m.aq.label, " ", w)...)
