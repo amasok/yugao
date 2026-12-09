@@ -4,12 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The approval to merge a published change's pull request (openspec/changes/archive/2026-12-04-review-response
@@ -54,20 +53,23 @@ func MergeDigest(p MergePayload, viewerID string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// MergeChanges are what differs from approved a to now b, in words.
-func MergeChanges(a, b MergePayload) []string {
+// MergeChanges are what differs from approved a to now b, in words, in i18n.Default().
+func MergeChanges(a, b MergePayload) []string { return MergeChangesIn(i18n.Default(), a, b) }
+
+// MergeChangesIn is MergeChanges in l.
+func MergeChangesIn(l i18n.Lang, a, b MergePayload) []string {
 	var out []string
 	if !strings.EqualFold(a.Owner, b.Owner) || !strings.EqualFold(a.Name, b.Name) || a.Number != b.Number || a.PRNodeID != b.PRNodeID {
 		out = append(out, "PR")
 	}
 	if a.Branch != b.Branch || a.HeadOID != b.HeadOID {
-		out = append(out, "手元の head が "+Short(a.HeadOID)+" → "+Short(b.HeadOID))
+		out = append(out, tChLocalHead.F(l, ShortLabel(l, a.HeadOID), ShortLabel(l, b.HeadOID)))
 	}
 	if a.BaseBranch != b.BaseBranch || !strings.EqualFold(a.BaseRepo, b.BaseRepo) {
 		out = append(out, "base")
 	}
 	if a.Method != b.Method {
-		out = append(out, "merge の方法")
+		out = append(out, tChMergeMethod.In(l))
 	}
 	return out
 }
@@ -84,7 +86,7 @@ type MergeApproval struct {
 }
 
 // ErrBadMethod is a merge method GitHub does not take.
-var ErrBadMethod = errors.New("merge の方法が正しくありません")
+var ErrBadMethod = i18n.Errorf(tBadMethod)
 
 // NewMergeApproval is the operation of an approval to merge, pending. Only the user
 // approves (ADR 0101).
@@ -114,30 +116,24 @@ type PRState struct {
 	At         time.Time
 }
 
-// Why a merge is held or failed, or what to know of one done.
-const (
-	msgMergeGone     = "承認した PR が GitHub にありません"
-	msgMergeClosed   = "PR は閉じられています"
-	msgMergeMoved    = "承認したあとに PR の head / base が変わりました"
-	msgMergedOtherAt = "承認したものと違う head (%s) で merge されました"
-)
-
 // MergeCheck is what the read again of a merge's pull request says (6.6 の 1), before its
 // fingerprint: done when it is merged (with a warning when at another head), failed when it
 // is closed, held when its head or base moved; decided is false when the merge may go on.
+// Its words are in i18n.Default() (kept with the operation, design.md 4.4).
 func MergeCheck(p MergePayload, s PRState) (r Report, decided bool) {
+	l := i18n.Default()
 	switch {
 	case !s.Found || s.NodeID != p.PRNodeID:
-		return Report{Outcome: Moved, Message: msgMergeGone}, true
+		return Report{Outcome: Moved, Message: tMergeGone.In(l)}, true
 	case s.State == "MERGED" && s.HeadOID == p.HeadOID:
 		return Report{Outcome: Sent, Result: Result{At: s.At}}, true
 	case s.State == "MERGED":
 		return Report{Outcome: Sent, Result: Result{At: s.At,
-			Warning: fmt.Sprintf(msgMergedOtherAt, Short(s.HeadOID))}}, true
+			Warning: tMergedOtherAt.F(l, ShortLabel(l, s.HeadOID))}}, true
 	case s.State != "OPEN":
-		return Report{Outcome: Refused, Message: msgMergeClosed}, true
+		return Report{Outcome: Refused, Message: tMergeClosed.In(l)}, true
 	case s.HeadOID != p.HeadOID || s.BaseBranch != p.BaseBranch || !strings.EqualFold(s.BaseRepo, p.BaseRepo):
-		return Report{Outcome: Moved, Message: msgMergeMoved}, true
+		return Report{Outcome: Moved, Message: tMergeMoved.In(l)}, true
 	}
 	return Report{}, false
 }

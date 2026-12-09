@@ -22,6 +22,10 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
 	// Each stage of openspec/changes/i18n/tasks.md adds the packages it moved.
+	_ "github.com/amasok/yugao/internal/domain/actor"
+	_ "github.com/amasok/yugao/internal/domain/anchor"
+	_ "github.com/amasok/yugao/internal/domain/outbox"
+	_ "github.com/amasok/yugao/internal/domain/review"
 )
 
 const i18nPath = modulePath + "/internal/i18n"
@@ -44,7 +48,12 @@ var quotedWords = map[string][]string{}
 // Japanese string literal only as an argument of i18n.New / NewN, one of japaneseAllowed,
 // or one of inputWords. Each stage of openspec/changes/i18n/tasks.md adds the packages it
 // finished.
-var noJapanesePackages = []string{}
+var noJapanesePackages = []string{
+	"internal/domain/actor",
+	"internal/domain/anchor",
+	"internal/domain/outbox",
+	"internal/domain/review",
+}
 
 // frozenVars are, per package, the package variables whose literals are not checked: the
 // store's migrations (history that must not change: an applied migration is never edited).

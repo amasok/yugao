@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The parts of a reply GitHub does not show, and the images GitHub fetches from elsewhere
@@ -31,17 +33,24 @@ var (
 
 // HiddenParts are the parts of body GitHub does not show, and the images it would fetch
 // from somewhere other than GitHub, in words with how many ("HTML のコメント 1").
-func HiddenParts(body string) []string {
+func HiddenParts(body string) []string { return HiddenPartsIn(i18n.Default(), body) }
+
+// HiddenPartsIn is HiddenParts in l.
+func HiddenPartsIn(l i18n.Lang, body string) []string {
 	var out []string
 	add := func(what string, n int) {
 		if n > 0 {
-			out = append(out, what+" "+strconv.Itoa(n))
+			out = append(out, what)
 		}
 	}
-	add("HTML のコメント", len(htmlCommentRE.FindAllStringIndex(body, -1)))
-	add("リンクの参照の定義", len(refDefRE.FindAllStringIndex(body, -1)))
-	add("<details>", len(detailsRE.FindAllStringIndex(body, -1)))
-	add("github.com でない画像・URL", len(ExternalImages(body)))
+	n := len(htmlCommentRE.FindAllStringIndex(body, -1))
+	add(tHiddenHTMLComments.F(l, n), n)
+	n = len(refDefRE.FindAllStringIndex(body, -1))
+	add(tHiddenRefDefs.F(l, n), n)
+	n = len(detailsRE.FindAllStringIndex(body, -1))
+	add("<details> "+strconv.Itoa(n), n)
+	n = len(ExternalImages(body))
+	add(tHiddenExternalImages.F(l, n), n)
 	return out
 }
 

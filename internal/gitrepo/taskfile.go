@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // TaskFile reads asagao's .asana.json at the top of the work tree branch is checked out in
@@ -22,7 +23,7 @@ import (
 func (r *Repo) TaskFile(ctx context.Context, branch string) (outbox.TaskFile, error) {
 	wt, err := r.BranchWorktree(ctx, branch)
 	if err != nil {
-		return outbox.TaskFile{}, &outbox.TaskFileError{Why: outbox.TaskNoWorktree}
+		return outbox.TaskFile{}, &outbox.TaskFileError{Why: outbox.TaskNoWorktree.In(i18n.Default())}
 	}
 	if !wt.CheckedOut || wt.Path == "" {
 		return outbox.TaskFile{}, outbox.ErrNoTaskFile
@@ -37,7 +38,7 @@ func (r *Repo) TaskFile(ctx context.Context, branch string) (outbox.TaskFile, er
 
 // unreadable is a .asana.json that is there and is not read, saying why.
 func unreadable(why string) error {
-	return &outbox.TaskFileError{Why: outbox.TaskUnreadable + ": " + why}
+	return &outbox.TaskFileError{Why: outbox.TaskUnreadable.F(i18n.Default(), why)}
 }
 
 // readTaskFile reads p (design.md 3 章 の 1〜3).

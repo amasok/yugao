@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -66,7 +67,7 @@ func TestTaskFileRefusesWhatIsNotAPlainFile(t *testing.T) {
 	check := func(name, want string) {
 		t.Helper()
 		_, err := repo.TaskFile(context.Background(), "feat/x")
-		if why := taskWhy(err); !strings.Contains(why, want) || !strings.HasPrefix(why, outbox.TaskUnreadable) {
+		if why := taskWhy(err); !strings.Contains(why, want) || !strings.HasPrefix(why, outbox.TaskUnreadable.F(i18n.Ja, "")) {
 			t.Errorf("%s: %v", name, err)
 		}
 		os.RemoveAll(p)
@@ -109,7 +110,7 @@ func TestTaskFileOfAnUncheckedWorktree(t *testing.T) {
 	dir := filepath.Join(r.Dir, ".git", "rebase-merge")
 	os.MkdirAll(dir, 0o700)
 	os.WriteFile(filepath.Join(dir, "head-name"), []byte("refs/heads/feat/x\n"), 0o600)
-	if _, err := repo.TaskFile(context.Background(), "feat/x"); taskWhy(err) != outbox.TaskNoWorktree {
+	if _, err := repo.TaskFile(context.Background(), "feat/x"); taskWhy(err) != outbox.TaskNoWorktree.In(i18n.Ja) {
 		t.Errorf("rebasing = %v", err)
 	}
 }

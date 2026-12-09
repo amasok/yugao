@@ -1,0 +1,109 @@
+package outbox
+
+import "github.com/amasok/yugao/internal/i18n"
+
+// The errors of sending, the words of "what changed since the approval" and the reasons kept
+// with an operation, in both languages (Issue #46). What is sent to GitHub (ReplyBody,
+// WithTaskLink, Marker, Short) is not made of these: it is the same in every language until
+// stage 7 (openspec/changes/i18n/design-github.md).
+var (
+	// outbox.go
+	tBadSignature = i18n.New("承認の署名が合いません (この PC で承認されたものではありません)。確認の画面で承認し直してください",
+		"the approval's signature does not match (it was not approved on this computer); approve it again on the confirmation screen")
+	tNone        = i18n.New("なし", "none")
+	tNotPending  = i18n.New("送れる状態の操作ではありません", "the operation is not ready to send")
+	tNotSending  = i18n.New("送っている操作ではありません", "the operation is not being sent")
+	tNotFailed   = i18n.New("もう一度送れるのは失敗した操作だけです", "only a failed operation can be sent again")
+	tFinished    = i18n.New("この操作は終わっています", "the operation is finished")
+	tSending     = i18n.New("この操作は送っている途中です", "the operation is being sent")
+	tBadToken    = i18n.New("印が正しくありません", "the marker is not valid")
+	tSameBranch  = i18n.New("head と base が同じか、どちらかが空です", "head and base are the same, or one of them is empty")
+	tNotLoggedIn = i18n.New("GitHub にログインしていません。`gh auth login` を実行してください", "not logged in to GitHub; run `gh auth login`")
+	tNoGH        = i18n.New("gh (GitHub CLI) が見つかりません。入れてから `gh auth login` を実行してください", "gh (GitHub CLI) is not found; install it and run `gh auth login`")
+	tOffline     = i18n.New("GitHub につながりません", "cannot reach GitHub")
+
+	// What changed since the approval (Changes, RespondChanges, ReviewChanges, MergeChanges).
+	tChRepository    = i18n.New("リポジトリ", "repository")
+	tChPushURL       = i18n.New("push 先", "push destination")
+	tChBase          = i18n.New("base が %s → %s", "base %s → %s")
+	tChHead          = i18n.New("head が %s → %s", "head %s → %s")
+	tChLocalHead     = i18n.New("手元の head が %s → %s", "local head %s → %s")
+	tChGitHubHead    = i18n.New("GitHub の head が %s → %s", "GitHub's head %s → %s")
+	tChTitle         = i18n.New("題", "title")
+	tChBody          = i18n.New("本文", "body")
+	tChViewer        = i18n.New("GitHub のアカウント", "GitHub account")
+	tChPushRuns      = i18n.New("push のときに動くもの", "what runs on push")
+	tChTask          = i18n.New("Asana のタスク", "Asana task")
+	tChMode          = i18n.New("送り方", "how it is sent")
+	tChPendingReview = i18n.New("GitHub の下書きのレビュー", "GitHub's pending review")
+	tChThread        = i18n.New("送り先のスレッド", "thread it goes to")
+	tChReplyBody     = i18n.New("返信の本文", "reply body")
+	tChResolveThread = i18n.New("解決するスレッド", "thread to resolve")
+	tChReviewers     = i18n.New("レビューを頼む人", "reviewers to request")
+	tChEvent         = i18n.New("レビューの種類", "kind of review")
+	tChLines         = i18n.New("行のコメント", "line comments")
+	tChLineAt        = i18n.New("行のコメント (%s)", "line comment (%s)")
+	tChMergeMethod   = i18n.New("merge の方法", "merge method")
+
+	// respond.go
+	tTooManyOps    = i18n.New("一度に送れるのは %d までです。いくつか外してください", "up to %d can be sent at once; remove some")
+	tBodyTooLong   = i18n.New("返信が長すぎます (印と修正コミットのリンクを足して %d 文字まで)", "the reply is too long (up to %d characters with the marker and the links to the fix commits)")
+	tNothingToSend = i18n.New("送るものがありません", "there is nothing to send")
+
+	// review.go
+	tBadEvent         = i18n.New("レビューの種類が正しくありません", "the kind of review is not valid")
+	tReviewEmpty      = i18n.New("本文か行のコメントが要ります", "a body or a line comment is needed")
+	tTooManyLines     = i18n.New("一度に送れる行のコメントは %d までです。いくつか外してください", "up to %d line comments can be sent at once; remove some")
+	tBadLine          = i18n.New("行のコメントの位置が正しくありません", "the place of the line comment is not valid")
+	tTooManyReviewOps = i18n.New("一度に送れるのは %d 件までです。いくつか外してください", "up to %d can be sent at once; remove some")
+
+	// merge.go
+	tBadMethod     = i18n.New("merge の方法が正しくありません", "the merge method is not valid")
+	tMergeGone     = i18n.New("承認した PR が GitHub にありません", "the approved PR is not on GitHub")
+	tMergeClosed   = i18n.New("PR は閉じられています", "the PR is closed")
+	tMergeMoved    = i18n.New("承認したあとに PR の head / base が変わりました", "the PR's head or base changed after the approval")
+	tMergedOtherAt = i18n.New("承認したものと違う head (%s) で merge されました", "merged at another head (%s) than the one approved")
+
+	// request.go
+	tBadReviewers      = i18n.New("レビューを頼む相手が正しくありません", "the reviewers to request are not valid")
+	tBadReviewersCount = i18n.New("%w (1〜%d)", "%w (1 to %d)")
+
+	// tasklink.go
+	tBadTaskLink = i18n.New("Asana のタスクの URL の形が違います", "the Asana task's URL is not of its form")
+)
+
+// Why a review body or a review is held, kept with the operation (design-pending.md 2・3
+// 章). Collation.Why and Report.Message hold one written in i18n.Default() when it was
+// decided (a kept text is not written again in another language, design.md 4.4).
+var (
+	ErrPendingGone = i18n.New("GitHub の下書きのレビューがなくなりました。承認し直してください",
+		"GitHub's pending review is gone; approve again")
+	// ErrPendingBody and ErrPendingNoBody do not offer to send at once: with the viewer's
+	// pending review there, a review (and a reply to a review thread) cannot be (#42).
+	ErrPendingBody = i18n.New("GitHub の下書きのレビューに本文があります。GitHub で Submit するか本文を消してください",
+		"GitHub's pending review has a body; submit it on GitHub or remove the body")
+	// ErrPendingNoBody: GitHub refuses to put a body on a pending review made without one
+	// ("Could not edit a review with a missing body."); a body goes only with the pending
+	// review yugao makes.
+	ErrPendingNoBody = i18n.New("GitHub の下書きのレビューに本文がないため、本文は積めません。本文は GitHub の画面で書いてください",
+		"GitHub's pending review has no body, so a body cannot be added to it; write the body on GitHub")
+	// ErrSentBefore is why a reply is held when an earlier approval's reply of another body
+	// was found on GitHub.
+	ErrSentBefore = i18n.New("前に送った返信が GitHub に届いていました。内容を確かめて、要るなら承認し直してください",
+		"a reply sent before had reached GitHub; check it, and approve again if needed")
+	// ErrSubmitPending is why a review found pending (made, not submitted) is held.
+	ErrSubmitPending = i18n.New("GitHub に提出されていない下書きのレビューが残っています。GitHub で確かめてください",
+		"a pending review not submitted is left on GitHub; check it on GitHub")
+)
+
+// The confirmation screen's words when there is no link (yugao's own, never the file's),
+// written in i18n.Default() where they are kept as words (TaskGID, TaskFileError.Why).
+var (
+	TaskNoWorktree = i18n.New("head の worktree を確かめられません", "cannot check the head's worktree")
+	// TaskUnreadable takes why the file is not read.
+	TaskUnreadable = i18n.New(".asana.json を読めません: %s", "cannot read .asana.json: %s")
+	TaskBadForm    = i18n.New(".asana.json を読めません: 形が違います", "cannot read .asana.json: not of its form")
+	TaskBadGID     = i18n.New(".asana.json を読めません: task が gid の形ではありません", "cannot read .asana.json: task is not a gid")
+	TaskInBody     = i18n.New("本文にもう入っています", "already in the body")
+	TaskTooLong    = i18n.New("本文が長いので入れられません", "the body is too long to add it")
+)

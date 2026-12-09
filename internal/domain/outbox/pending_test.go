@@ -6,12 +6,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // With the viewer's pending review there, sending at once is refused: why a body is held does
 // not offer it (#42).
 func TestPendingBodyWhyDoesNotOfferSendingAtOnce(t *testing.T) {
-	for _, why := range []string{ErrPendingBody, ErrPendingNoBody} {
+	for _, why := range []string{ErrPendingBody.In(i18n.Ja), ErrPendingNoBody.In(i18n.Ja)} {
 		if strings.Contains(why, "すぐ送る") {
 			t.Errorf("why = %q", why)
 		}
@@ -145,7 +147,7 @@ func TestCollateBody(t *testing.T) {
 		submitted []Posted
 		others    []Op
 		want      Verdict
-		why       string
+		why       i18n.Text
 	}{
 		"empty":        {pending: empty, want: HoldIt, why: ErrPendingNoBody},
 		"gone":         {want: HoldIt, why: ErrPendingGone},
@@ -158,7 +160,7 @@ func TestCollateBody(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			col := CollateBody(o, tc.others, tc.pending, tc.submitted, now)
-			if col.Verdict != tc.want || col.Why != tc.why {
+			if col.Verdict != tc.want || col.Why != tc.why.In(i18n.Default()) {
 				t.Fatalf("collation = %+v", col)
 			}
 			if name == "mine" && col.Result.NodeID != "PRR_1" {

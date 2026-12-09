@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -55,7 +56,7 @@ var ErrPendingHasBody = errors.New("GitHub の下書きのレビューに本文�
 
 // ErrPendingNoBody is a body stacked on a pending review there already whose body is empty:
 // GitHub refuses to put one on it ("Could not edit a review with a missing body.").
-var ErrPendingNoBody = errors.New(outbox.ErrPendingNoBody)
+var ErrPendingNoBody = i18n.Errorf(outbox.ErrPendingNoBody)
 
 // bodyBlockedErr is why a body cannot be stacked on pending review pr (there already).
 func bodyBlockedErr(pr *readmodel.RespondPending) error {

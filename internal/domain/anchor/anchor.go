@@ -8,8 +8,9 @@
 package anchor
 
 import (
-	"errors"
 	"fmt"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Side is the side of the diff a position is on.
@@ -81,16 +82,16 @@ type File struct {
 
 var (
 	// ErrNotInDiff is why a path that the diff does not have takes no thread.
-	ErrNotInDiff = errors.New("差分にないファイルです")
+	ErrNotInDiff = i18n.Errorf(tNotInDiff)
 	// ErrOutsideHunk is why a line outside the diff's hunks takes no thread.
-	ErrOutsideHunk = errors.New("差分の中の行だけにコメントできます")
+	ErrOutsideHunk = i18n.Errorf(tOutsideHunk)
 	// ErrBadRange is why a range whose start is after its end, or a line number below 1, is refused.
-	ErrBadRange = errors.New("行の範囲が正しくありません (start_line は 1 以上で line 以下)")
+	ErrBadRange = i18n.Errorf(tBadRange)
 	// ErrBadSide is why a side other than LEFT and RIGHT is refused.
-	ErrBadSide = errors.New("side は LEFT か RIGHT です")
+	ErrBadSide = i18n.Errorf(tBadSide)
 	// ErrDiffTooLarge is why a diff of more than 16 MiB or 200,000 lines is not read (#53).
 	// The git adapter returns it; the use cases tell it from other failures by it.
-	ErrDiffTooLarge = errors.New("差分が大きすぎるので読みません (16 MiB・20 万行まで)。git diff で見てください")
+	ErrDiffTooLarge = i18n.Errorf(tDiffTooLarge)
 )
 
 // Validate is nil when a points at lines inside one hunk of files (the diff of the head

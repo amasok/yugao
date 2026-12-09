@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 func reviewApproval(mode, event string, lines int, body bool) ReviewApproval {
@@ -139,7 +140,7 @@ func TestCollateSubmit(t *testing.T) {
 		t.Errorf("found: %+v", c)
 	}
 	pend := &PendingReview{ID: "PRR_2", Body: Marker(o.Marker)}
-	if c := CollateSubmit(o, nil, nil, pend, now); c.Verdict != HoldIt || c.Why != ErrSubmitPending {
+	if c := CollateSubmit(o, nil, nil, pend, now); c.Verdict != HoldIt || c.Why != ErrSubmitPending.In(i18n.Ja) {
 		t.Errorf("pending: %+v", c)
 	}
 	other := []Posted{{NodeID: "PRR_3", AuthorID: "U_x", Body: Marker(o.Marker), State: "COMMENTED"}}
@@ -183,7 +184,7 @@ func TestCollateThreadFindsAnEarlierSubmit(t *testing.T) {
 	now := time.Unix(1000, 0)
 	seen := []Posted{{NodeID: "PRRC_1", AuthorID: "U_v", Body: "line\n\n" + Marker(a.Marker), State: "PENDING"}}
 	c := Collate(o, []Op{a}, seen, now)
-	if c.Verdict != HoldIt || c.Why != ErrSubmitPending {
+	if c.Verdict != HoldIt || c.Why != ErrSubmitPending.In(i18n.Ja) {
 		t.Errorf("collation = %+v", c)
 	}
 	if len(c.Recordable()) != 0 {

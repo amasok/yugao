@@ -1,11 +1,11 @@
 package review
 
 import (
-	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The names of the reviewers to ask (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.1): a
@@ -55,11 +55,11 @@ func (n ReviewerName) Slug() string {
 
 var (
 	// ErrReviewerForm is a name that is neither a login nor <org>/<slug>.
-	ErrReviewerForm = errors.New("レビュアーの名前の形が違います (ログイン名か <組織>/<チーム>)")
+	ErrReviewerForm = i18n.Errorf(tReviewerForm)
 	// ErrReviewerOrg is a team of an organization that is not the repository's owner.
-	ErrReviewerOrg = errors.New("この組織のチームではありません")
+	ErrReviewerOrg = i18n.Errorf(tReviewerOrg)
 	// ErrTooManyReviewers is more names than may be given.
-	ErrTooManyReviewers = errors.New("レビュアーが多すぎます")
+	ErrTooManyReviewers = i18n.Errorf(tTooManyReviewers)
 )
 
 // ReviewerError is a name that was refused, with which one and why.
@@ -69,8 +69,11 @@ type ReviewerError struct {
 	Err   error  // ErrReviewerForm or ErrReviewerOrg
 }
 
-func (e *ReviewerError) Error() string {
-	return fmt.Sprintf("%d 件目 %s: %s", e.Index+1, e.Name, e.Err.Error())
+func (e *ReviewerError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *ReviewerError) Localize(l i18n.Lang) string {
+	return tReviewerAt.F(l, e.Index+1, e.Name, i18n.Message(l, e.Err))
 }
 
 func (e *ReviewerError) Unwrap() error { return e.Err }
@@ -152,7 +155,7 @@ func ParseReviewers(names []string, owner string, max int) ([]ReviewerName, erro
 		out = append(out, n)
 	}
 	if len(out) > max {
-		return nil, fmt.Errorf("%w (%d 件まで)", ErrTooManyReviewers, max)
+		return nil, i18n.Errorf(tTooManyReviewersMax, ErrTooManyReviewers, max)
 	}
 	return out, nil
 }
@@ -191,14 +194,6 @@ func ValidNodeID(id string) bool {
 	}
 	return true
 }
-
-// Why a name looked up on GitHub cannot be asked (design.md 3 章).
-const (
-	WhyNoUser      = "GitHub にいません"
-	WhyNoTeam      = "チームを読めません"
-	WhyNotOrg      = "チームは組織のリポジトリだけ"
-	WhyUnconfirmed = "確かめられません"
-)
 
 // FoundReviewer is a name looked up on GitHub (design.md 3 章): its node id and GitHub's
 // name for it, or why it cannot be asked. The lookup's results are kept in memory only.

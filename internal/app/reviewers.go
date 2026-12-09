@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -156,7 +157,7 @@ func (p *Publish) lookup(ctx context.Context, owner string, cs []candidate) []re
 		// Not the rows asked for: none of them is used.
 		found = make([]review.FoundReviewer, len(cs))
 		for i := range found {
-			found[i] = review.FoundReviewer{Name: cs[i].name, Why: review.WhyUnconfirmed}
+			found[i] = review.FoundReviewer{Name: cs[i].name, Why: review.WhyUnconfirmed.In(i18n.Default())}
 		}
 	}
 	for i := range found {
@@ -168,7 +169,7 @@ func (p *Publish) lookup(ctx context.Context, owner string, cs []candidate) []re
 		if !ok {
 			f.ID, f.Display = "", ""
 			if f.Why == "" {
-				f.Why = review.WhyUnconfirmed
+				f.Why = review.WhyUnconfirmed.In(i18n.Default())
 			}
 		}
 		f.Why = termsafe.String(f.Why)
@@ -401,8 +402,8 @@ func (p *Publish) LookupReviewer(ctx context.Context, by actor.Actor, changeRef,
 	p.mineMu.Unlock()
 	cs := []candidate{{name: n, source: readmodel.SourceTyped, selected: true}}
 	found := p.lookup(ctx, m.Owner, cs)
-	if found[0].Why == review.WhyUnconfirmed {
-		return out, errors.New(review.WhyUnconfirmed + ": " + n.Name)
+	if why := review.WhyUnconfirmed.In(i18n.Default()); found[0].Why == why {
+		return out, errors.New(why + ": " + n.Name)
 	}
 	rows, keys := publishRows(cs, found)
 	for _, k := range keys {

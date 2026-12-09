@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The review of another person's pull request (openspec/changes/archive/2026-12-06-review-others design.md 3 章,
@@ -146,43 +147,48 @@ func ReviewDigest(k Kind, p ReviewPayload, viewerID string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// ReviewChanges are what differs from approved a to now b, in words.
+// ReviewChanges are what differs from approved a to now b, in words, in i18n.Default().
 func ReviewChanges(k Kind, a, b ReviewPayload) []string {
+	return ReviewChangesIn(i18n.Default(), k, a, b)
+}
+
+// ReviewChangesIn is ReviewChanges in l.
+func ReviewChangesIn(l i18n.Lang, k Kind, a, b ReviewPayload) []string {
 	var out []string
 	if !strings.EqualFold(a.Owner, b.Owner) || !strings.EqualFold(a.Name, b.Name) || a.Number != b.Number || a.PRNodeID != b.PRNodeID {
 		out = append(out, "PR")
 	}
 	if a.HeadOID != b.HeadOID {
-		out = append(out, "head が "+Short(a.HeadOID)+" → "+Short(b.HeadOID))
+		out = append(out, tChHead.F(l, ShortLabel(l, a.HeadOID), ShortLabel(l, b.HeadOID)))
 	}
 	if a.Mode != b.Mode || a.PendingCommit != b.PendingCommit {
-		out = append(out, "送り方")
+		out = append(out, tChMode.In(l))
 	}
 	if a.Event != b.Event {
-		out = append(out, "レビューの種類")
+		out = append(out, tChEvent.In(l))
 	}
 	if a.ThreadNodeID != b.ThreadNodeID {
-		out = append(out, "送り先のスレッド")
+		out = append(out, tChThread.In(l))
 	}
 	if a.Pending != b.Pending {
-		out = append(out, "送り方")
+		out = append(out, tChMode.In(l))
 	}
 	if a.ReplyID != b.ReplyID || a.Body != b.Body {
 		if k == KindReply {
-			out = append(out, "返信の本文")
+			out = append(out, tChReplyBody.In(l))
 		} else {
-			out = append(out, "本文")
+			out = append(out, tChBody.In(l))
 		}
 	}
 	switch k {
 	case KindSubmitReview:
 		if len(a.Lines) != b.linesLen() {
-			out = append(out, "行のコメント")
+			out = append(out, tChLines.In(l))
 			break
 		}
 		for i := range a.Lines {
 			if a.Lines[i] != b.Lines[i] {
-				out = append(out, "行のコメント ("+linePlace(a.Lines[i])+")")
+				out = append(out, tChLineAt.F(l, linePlace(a.Lines[i])))
 				break
 			}
 		}
@@ -190,10 +196,10 @@ func ReviewChanges(k Kind, a, b ReviewPayload) []string {
 		switch {
 		case a.Line == nil || b.Line == nil:
 			if a.Line != b.Line {
-				out = append(out, "行のコメント")
+				out = append(out, tChLines.In(l))
 			}
 		case *a.Line != *b.Line:
-			out = append(out, "行のコメント ("+linePlace(*a.Line)+")")
+			out = append(out, tChLineAt.F(l, linePlace(*a.Line)))
 		}
 	}
 	return out
@@ -255,14 +261,14 @@ type ReviewApproval struct {
 
 var (
 	// ErrBadEvent is a review of no kind, or of a kind while stacked on the pending review.
-	ErrBadEvent = errors.New("レビューの種類が正しくありません")
+	ErrBadEvent = i18n.Errorf(tBadEvent)
 	// ErrReviewEmpty is a comment or a request for changes with neither a body nor a line
 	// comment.
-	ErrReviewEmpty = errors.New("本文か行のコメントが要ります")
+	ErrReviewEmpty = i18n.Errorf(tReviewEmpty)
 	// ErrTooManyLines is more line comments than one approval sends.
-	ErrTooManyLines = fmt.Errorf("一度に送れる行のコメントは %d までです。いくつか外してください", MaxReviewLines)
+	ErrTooManyLines = i18n.Errorf(tTooManyLines, MaxReviewLines)
 	// ErrBadLine is a line comment whose place is not of its form.
-	ErrBadLine = errors.New("行のコメントの位置が正しくありません")
+	ErrBadLine = i18n.Errorf(tBadLine)
 )
 
 // checkLine is nil when l is a line comment that may be sent.
@@ -410,7 +416,7 @@ func NewReviewApproval(a ReviewApproval) ([]Op, error) {
 }
 
 // ErrTooManyReviewOps is an approval to review of more operations than MaxReviewOps.
-var ErrTooManyReviewOps = fmt.Errorf("一度に送れるのは %d 件までです。いくつか外してください", MaxReviewOps)
+var ErrTooManyReviewOps = i18n.Errorf(tTooManyReviewOps, MaxReviewOps)
 
 // checkThreadOps is nil when replies and resolves may be sent: each to a thread of its own
 // (one reply and one resolve a thread), with a node id, a draft that fits and a marker.
@@ -439,9 +445,6 @@ func checkThreadOps(replies []ReviewReply, resolves []ReviewResolve) error {
 	return nil
 }
 
-// ErrSubmitPending is why a review found pending (made, not submitted) is held.
-const ErrSubmitPending = "GitHub に提出されていない下書きのレビューが残っています。GitHub で確かめてください"
-
 // CollateSubmit looks for submit_review o (design.md 3.3) among the viewer's reviews
 // (reviews, with their states) and its pending review (nil: none): found as Collate finds
 // a reply; a review found pending is held.
@@ -454,7 +457,7 @@ func CollateSubmit(o Op, others []Op, reviews []Posted, pending *PendingReview, 
 	if col.Verdict == FoundIt {
 		for _, b := range bodies {
 			if b.NodeID == col.Result.NodeID && b.State == "PENDING" {
-				return Collation{Verdict: HoldIt, Why: ErrSubmitPending, Others: col.Recordable()}
+				return Collation{Verdict: HoldIt, Why: ErrSubmitPending.In(i18n.Default()), Others: col.Recordable()}
 			}
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The approval to respond to a published change's review (openspec/changes/archive/2026-12-04-review-response
@@ -126,48 +127,53 @@ func RespondDigest(k Kind, p RespondPayload, viewerID string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// RespondChanges are what differs from approved a to now b, in words.
+// RespondChanges are what differs from approved a to now b, in words, in i18n.Default().
 func RespondChanges(k Kind, a, b RespondPayload) []string {
+	return RespondChangesIn(i18n.Default(), k, a, b)
+}
+
+// RespondChangesIn is RespondChanges in l.
+func RespondChangesIn(l i18n.Lang, k Kind, a, b RespondPayload) []string {
 	var out []string
 	if !strings.EqualFold(a.Owner, b.Owner) || !strings.EqualFold(a.Name, b.Name) || a.Number != b.Number || a.PRNodeID != b.PRNodeID {
 		out = append(out, "PR")
 	}
 	if a.PushURL != b.PushURL {
-		out = append(out, "push 先")
+		out = append(out, tChPushURL.In(l))
 	}
 	if a.Branch != b.Branch || a.HeadOID != b.HeadOID {
-		out = append(out, "手元の head が "+Short(a.HeadOID)+" → "+Short(b.HeadOID))
+		out = append(out, tChLocalHead.F(l, ShortLabel(l, a.HeadOID), ShortLabel(l, b.HeadOID)))
 	}
 	if a.GitHubOID != b.GitHubOID {
-		out = append(out, "GitHub の head が "+Short(a.GitHubOID)+" → "+Short(b.GitHubOID))
+		out = append(out, tChGitHubHead.F(l, ShortLabel(l, a.GitHubOID), ShortLabel(l, b.GitHubOID)))
 	}
 	if a.Push != b.Push || (a.Push && a.PushRuns != b.PushRuns) {
-		out = append(out, "push のときに動くもの")
+		out = append(out, tChPushRuns.In(l))
 	}
 	if a.Mode != b.Mode {
-		out = append(out, "送り方")
+		out = append(out, tChMode.In(l))
 	}
 	if a.PendingCommit != b.PendingCommit {
-		out = append(out, "GitHub の下書きのレビュー")
+		out = append(out, tChPendingReview.In(l))
 	}
 	switch k {
 	case KindReply, KindComment, KindReviewBody:
 		if a.Pending != b.Pending {
-			out = append(out, "送り方")
+			out = append(out, tChMode.In(l))
 		}
 		if a.ThreadNodeID != b.ThreadNodeID {
-			out = append(out, "送り先のスレッド")
+			out = append(out, tChThread.In(l))
 		}
 		if a.ReplyID != b.ReplyID || a.Body != b.Body {
-			out = append(out, "返信の本文")
+			out = append(out, tChReplyBody.In(l))
 		}
 	case KindResolve:
 		if a.ThreadNodeID != b.ThreadNodeID {
-			out = append(out, "解決するスレッド")
+			out = append(out, tChResolveThread.In(l))
 		}
 	case KindRequest:
 		if fmt.Sprint(a.Reviewers) != fmt.Sprint(b.Reviewers) || fmt.Sprint(a.Teams) != fmt.Sprint(b.Teams) {
-			out = append(out, "レビューを頼む人")
+			out = append(out, tChReviewers.In(l))
 		}
 	}
 	return out
@@ -207,11 +213,11 @@ const MaxSentBody = 65536
 
 var (
 	// ErrTooManyOps is an approval of more operations than MaxRespondOps.
-	ErrTooManyOps = fmt.Errorf("一度に送れるのは %d までです。いくつか外してください", MaxRespondOps)
+	ErrTooManyOps = i18n.Errorf(tTooManyOps, MaxRespondOps)
 	// ErrBodyTooLong is a reply longer than GitHub takes, the links and the marker counted.
-	ErrBodyTooLong = fmt.Errorf("返信が長すぎます (印と修正コミットのリンクを足して %d 文字まで)", MaxSentBody)
+	ErrBodyTooLong = i18n.Errorf(tBodyTooLong, MaxSentBody)
 	// ErrNothingToSend is an approval with nothing to send.
-	ErrNothingToSend = fmt.Errorf("送るものがありません")
+	ErrNothingToSend = i18n.Errorf(tNothingToSend)
 )
 
 // CommitURL is the URL of commit oid in pull request number of owner/name, made by yugao
@@ -486,18 +492,6 @@ type Collation struct {
 	Why     string    // HoldIt: why, when not ErrSentBefore
 }
 
-// Why a review body is held (design-pending.md 2・3 章).
-const (
-	ErrPendingGone = "GitHub の下書きのレビューがなくなりました。承認し直してください"
-	// ErrPendingBody and ErrPendingNoBody do not offer to send at once: with the viewer's
-	// pending review there, a review (and a reply to a review thread) cannot be (#42).
-	ErrPendingBody = "GitHub の下書きのレビューに本文があります。GitHub で Submit するか本文を消してください"
-	// ErrPendingNoBody: GitHub refuses to put a body on a pending review made without one
-	// ("Could not edit a review with a missing body."); a body goes only with the pending
-	// review yugao makes.
-	ErrPendingNoBody = "GitHub の下書きのレビューに本文がないため、本文は積めません。本文は GitHub の画面で書いてください"
-)
-
 // CollateBody looks for review body o (design-pending.md 3 章) in the viewer's pending
 // review (pending, nil when there is none) and in the bodies of the viewer's submitted
 // reviews: found as Collate finds a reply. A body goes on GitHub only with the pending
@@ -513,20 +507,17 @@ func CollateBody(o Op, others []Op, pending *PendingReview, submitted []Posted, 
 	if col.Verdict != SendNow && col.Verdict != WaitMore {
 		return col
 	}
+	l := i18n.Default()
 	switch {
 	case pending == nil:
-		col.Verdict, col.Why = HoldIt, ErrPendingGone
+		col.Verdict, col.Why = HoldIt, ErrPendingGone.In(l)
 	case strings.TrimSpace(pending.Body) != "":
-		col.Verdict, col.Why = HoldIt, ErrPendingBody
+		col.Verdict, col.Why = HoldIt, ErrPendingBody.In(l)
 	default:
-		col.Verdict, col.Why = HoldIt, ErrPendingNoBody
+		col.Verdict, col.Why = HoldIt, ErrPendingNoBody.In(l)
 	}
 	return col
 }
-
-// ErrSentBefore is why a reply is held when an earlier approval's reply of another body
-// was found on GitHub.
-const ErrSentBefore = "前に送った返信が GitHub に届いていました。内容を確かめて、要るなら承認し直してください"
 
 // Collate looks for reply (or comment) o among comments, read of its thread (or of the
 // pull request), design.md 6.5: only those of o's viewer, whose body ends with the marker
@@ -571,7 +562,7 @@ func Collate(o Op, others []Op, comments []Posted, now time.Time) Collation {
 		out.Verdict = HoldIt
 		for _, f := range out.Others {
 			if f.Pending && f.Op.Kind == KindSubmitReview {
-				out.Why = ErrSubmitPending
+				out.Why = ErrSubmitPending.In(i18n.Default())
 			}
 			if sameDraft(f.Op, o) {
 				out.Verdict, out.Result = FoundIt, f.Result

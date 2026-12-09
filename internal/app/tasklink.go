@@ -6,6 +6,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -22,7 +23,7 @@ func (p approvalLocal) taskLink(ctx context.Context, c review.Change) (link, not
 	case errors.As(err, &te):
 		return "", te.Why, ""
 	case err != nil:
-		return "", outbox.TaskNoWorktree, ""
+		return "", outbox.TaskNoWorktree.In(i18n.Default()), ""
 	}
 	where = termsafe.Visible(f.Where)
 	gid, why := outbox.TaskGID(f.Data)
@@ -32,9 +33,9 @@ func (p approvalLocal) taskLink(ctx context.Context, c review.Change) (link, not
 	link = outbox.TaskURL(gid)
 	switch {
 	case outbox.HasTask(c.Body, gid):
-		return "", outbox.TaskInBody, where
+		return "", outbox.TaskInBody.In(i18n.Default()), where
 	case len(outbox.WithTaskLink(c.Body, link)) > review.MaxDescriptionBytes:
-		return "", outbox.TaskTooLong, where
+		return "", outbox.TaskTooLong.In(i18n.Default()), where
 	}
 	return link, "", where
 }

@@ -1,11 +1,11 @@
 package review
 
 import (
-	"errors"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // ThreadState is a thread's state.
@@ -54,11 +54,11 @@ type Thread struct {
 func (t Thread) IsGitHub() bool { return t.Origin == OriginGitHub }
 
 var (
-	ErrAlreadyResolved = errors.New("このスレッドは既に解決しています")
-	ErrAlreadyOpen     = errors.New("このスレッドは既に開いています")
+	ErrAlreadyResolved = i18n.Errorf(tAlreadyResolved)
+	ErrAlreadyOpen     = i18n.Errorf(tAlreadyOpen)
 	// ErrResolveGitHub is why a GitHub thread is not resolved or opened here: GitHub owns
 	// it (design.md 4.1).
-	ErrResolveGitHub = errors.New("GitHub のスレッドは、対応の画面の x (送るときに解決) で解決します")
+	ErrResolveGitHub = i18n.Errorf(tResolveGitHub)
 )
 
 // Resolve settles the thread (the user's). A GitHub thread is resolved by sending.
@@ -133,8 +133,8 @@ type Comment struct {
 func (c Comment) IsGitHub() bool { return c.Origin == OriginGitHub }
 
 var (
-	ErrNotDraft     = errors.New("渡したコメントは直せません (返信を足してください)")
-	ErrNotYourDraft = errors.New("自分の下書きだけを直せます")
+	ErrNotDraft     = i18n.Errorf(tNotDraft)
+	ErrNotYourDraft = i18n.Errorf(tNotYourDraft)
 )
 
 // NewComment makes a comment by `by`: the user's is a draft until handed off, an agent's is

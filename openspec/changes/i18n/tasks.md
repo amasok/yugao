@@ -34,9 +34,9 @@
 
 触るファイル: `internal/domain/outbox` (`outbox.go`・`respond.go` (`RespondChanges`・エラー)・`review.go`・`merge.go` (`MergeChanges`)・`tasklink.go` (`TaskUnreadable` ほか、`ErrBadTaskLink`)・ほか)、`internal/domain/review` (`reply.go`・`review.go`・`reviewers.go`・`limits.go`・`fixlink.go`・`theirs.go`・`github.go`・ほか)、`internal/domain/anchor`・`actor`、各パッケージの `text.go` (新)、呼ぶ側 (表示の語を返す関数を組にした分)
 
-- [ ] 3.1 エラーを `i18n.Errorf` に。「変わったところ」(`Changes`・`RespondChanges`・`MergeChanges` ほか) は今の `[]string` の関数を `Default()` の文で残し、組を返す `ChangesIn(l, …)` などを足す (入り口は TUI の段でそちらに移る)
-- [ ] 3.2 `Short` を、GitHub に送る本文用 (空の oid は空のまま、言語によらない) と、表示用の `ShortLabel(l, oid)` (空は「なし」/`none`) に分ける。`ReplyBody` は本文用を使う
-- [ ] 3.3 テスト: 英語で代表のエラーと語に日本語の文字がない。`errors.Is`・`As`。`ReplyBody`・`WithTaskLink`・`Marker`・`Digest`・`RespondDigest`・`MergeDigest` を `Default()` が Ja と En の両方で動かし (空の oid を含む)、出力が同じ
+- [x] 3.1 エラーを `i18n.Errorf` に。「変わったところ」(`Changes`・`RespondChanges`・`MergeChanges` ほか) は今の `[]string` の関数を `Default()` の文で残し、組を返す `ChangesIn(l, …)` などを足す (入り口は TUI の段でそちらに移る)
+- [x] 3.2 `Short` を、GitHub に送る本文用 (空の oid は空のまま、言語によらない) と、表示用の `ShortLabel(l, oid)` (空は「なし」/`none`) に分ける。`ReplyBody` は本文用を使う
+- [x] 3.3 テスト: 英語で代表のエラーと語に日本語の文字がない。`errors.Is`・`As`。`ReplyBody`・`WithTaskLink`・`Marker`・`Digest`・`RespondDigest`・`MergeDigest` を `Default()` が Ja と En の両方で動かし (空の oid を含む)、出力が同じ
 
 ## 4. readmodel・store・ghsync・github
 

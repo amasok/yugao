@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Kind is what an operation does on GitHub.
@@ -148,38 +149,42 @@ func (f Fingerprint) Digest() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Changes are what differs from approved a to now b, in words (for "承認したあとに内容が変わりました").
-func Changes(a, b Fingerprint) []string {
+// Changes are what differs from approved a to now b, in words (for "承認したあとに内容が変わりました"),
+// in i18n.Default().
+func Changes(a, b Fingerprint) []string { return ChangesIn(i18n.Default(), a, b) }
+
+// ChangesIn is Changes in l.
+func ChangesIn(l i18n.Lang, a, b Fingerprint) []string {
 	var out []string
 	if !strings.EqualFold(a.Owner, b.Owner) || !strings.EqualFold(a.Name, b.Name) {
-		out = append(out, "リポジトリ")
+		out = append(out, tChRepository.In(l))
 	}
 	if a.PushURL != b.PushURL {
-		out = append(out, "push 先")
+		out = append(out, tChPushURL.In(l))
 	}
 	if a.BaseBranch != b.BaseBranch || a.BaseOID != b.BaseOID {
-		out = append(out, "base が "+Short(a.BaseOID)+" → "+Short(b.BaseOID))
+		out = append(out, tChBase.F(l, ShortLabel(l, a.BaseOID), ShortLabel(l, b.BaseOID)))
 	}
 	if a.HeadBranch != b.HeadBranch || a.HeadOID != b.HeadOID {
-		out = append(out, "head が "+Short(a.HeadOID)+" → "+Short(b.HeadOID))
+		out = append(out, tChHead.F(l, ShortLabel(l, a.HeadOID), ShortLabel(l, b.HeadOID)))
 	}
 	if a.Title != b.Title {
-		out = append(out, "題")
+		out = append(out, tChTitle.In(l))
 	}
 	if a.Body != b.Body {
-		out = append(out, "本文")
+		out = append(out, tChBody.In(l))
 	}
 	if a.Draft != b.Draft {
 		out = append(out, "draft")
 	}
 	if a.ViewerID != b.ViewerID {
-		out = append(out, "GitHub のアカウント")
+		out = append(out, tChViewer.In(l))
 	}
 	if a.PushRuns != b.PushRuns {
-		out = append(out, "push のときに動くもの")
+		out = append(out, tChPushRuns.In(l))
 	}
 	if a.TaskLink != b.TaskLink {
-		out = append(out, "Asana のタスク")
+		out = append(out, tChTask.In(l))
 	}
 	return out
 }
@@ -255,17 +260,23 @@ func SignedMessage(o Op) []byte {
 }
 
 // ErrBadSignature is why an operation whose signature does not match is held.
-var ErrBadSignature = errors.New("承認の署名が合いません (この PC で承認されたものではありません)。確認の画面で承認し直してください")
+var ErrBadSignature = i18n.Errorf(tBadSignature)
 
-// Short is the first 7 characters of an oid ("なし" for none).
+// Short is the first 7 characters of an oid, as a body sent to GitHub writes it: "" for
+// none, the same in every language (design-github.md 1 章). ShortLabel is the one to show.
 func Short(oid string) string {
-	if oid == "" {
-		return "なし"
-	}
 	if len(oid) > 7 {
 		return oid[:7]
 	}
 	return oid
+}
+
+// ShortLabel is Short to show in l: "なし" / "none" for none.
+func ShortLabel(l i18n.Lang, oid string) string {
+	if oid == "" {
+		return tNone.In(l)
+	}
+	return Short(oid)
 }
 
 // PushPayload is what a push sends: commit OID to refs/heads/<Branch> at PushURL. Remote
@@ -348,12 +359,12 @@ type Op struct {
 }
 
 var (
-	ErrNotPending = errors.New("送れる状態の操作ではありません")
-	ErrNotSending = errors.New("送っている操作ではありません")
-	ErrNotFailed  = errors.New("もう一度送れるのは失敗した操作だけです")
-	ErrFinished   = errors.New("この操作は終わっています")
-	ErrSending    = errors.New("この操作は送っている途中です")
-	ErrBadToken   = errors.New("印が正しくありません")
+	ErrNotPending = i18n.Errorf(tNotPending)
+	ErrNotSending = i18n.Errorf(tNotSending)
+	ErrNotFailed  = i18n.Errorf(tNotFailed)
+	ErrFinished   = i18n.Errorf(tFinished)
+	ErrSending    = i18n.Errorf(tSending)
+	ErrBadToken   = i18n.Errorf(tBadToken)
 )
 
 // Approval is what NewApproval needs: the ids and token (made by the caller), who approved
@@ -380,7 +391,7 @@ type Approval struct {
 // ErrSameBranch is an approval to push to the branch the pull request would go into, or
 // without a head or a base (review.ErrSameBranch is the change's; outbox does not import
 // review).
-var ErrSameBranch = errors.New("head と base が同じか、どちらかが空です")
+var ErrSameBranch = i18n.Errorf(tSameBranch)
 
 // NewApproval is the operations of an approval, pending: the push (seq 1) and the create
 // (seq 2), with the same fingerprint, then the review request (seq 3) when reviewers are
@@ -646,11 +657,11 @@ func (o *Op) Apply(r Report, now time.Time) error {
 
 var (
 	// ErrNotLoggedIn is gh missing, not logged in, or its token refused.
-	ErrNotLoggedIn = errors.New("GitHub にログインしていません。`gh auth login` を実行してください")
+	ErrNotLoggedIn = i18n.Errorf(tNotLoggedIn)
 	// ErrNoGH is gh not installed.
-	ErrNoGH = errors.New("gh (GitHub CLI) が見つかりません。入れてから `gh auth login` を実行してください")
+	ErrNoGH = i18n.Errorf(tNoGH)
 	// ErrOffline is GitHub (or the remote) not reached.
-	ErrOffline = errors.New("GitHub につながりません")
+	ErrOffline = i18n.Errorf(tOffline)
 )
 
 // tokenRE: the marker's token, 22 letters and digits.

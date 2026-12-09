@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
@@ -35,7 +36,7 @@ func TestPendingEmptyAfterApprovalHoldsBody(t *testing.T) {
 	}
 	held := false
 	for _, o := range f.ops(t) {
-		if o.Kind == string(outbox.KindReviewBody) && o.State == "held" && o.Message == outbox.ErrPendingNoBody {
+		if o.Kind == string(outbox.KindReviewBody) && o.State == "held" && o.Message == outbox.ErrPendingNoBody.In(i18n.Ja) {
 			held = true
 		}
 	}
