@@ -76,8 +76,9 @@ func match(f string, s ...string) bool {
 	return strings.Contains(strings.ToLower(strings.Join(s, " ")), f)
 }
 
-// changeRows are the changes of the repositories read, filtered, in the view's order.
-func (c *CrossModel) changeRows(f string) []readmodel.CrossRow {
+// changeRows are the changes of the repositories read, those m passes (nil: all), in the
+// view's order.
+func (c *CrossModel) changeRows(m *readmodel.CrossMatch) []readmodel.CrossRow {
 	var rows []readmodel.CrossRow
 	for _, r := range c.reg.Repos {
 		cr, ok := c.repos[r.Name]
@@ -85,7 +86,7 @@ func (c *CrossModel) changeRows(f string) []readmodel.CrossRow {
 			continue
 		}
 		for _, row := range cr.Rows {
-			if match(f, row.Repo, row.Head, row.Base, row.Title) {
+			if m == nil || m.Change(row) {
 				rows = append(rows, row)
 			}
 		}
@@ -106,12 +107,11 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		items = append(items, *it)
 		lines = append(lines, crossLine{text: text, item: len(items) - 1})
 	}
-	if c.filtering || c.filter != "" {
-		cursor := ""
-		if c.filtering {
-			cursor = "▏"
-		}
-		add(" / "+c.filter+cursor, nil)
+	if c.filtering {
+		add(" / "+c.filter+"▏", nil)
+	}
+	if l := c.filterLine(); l != "" {
+		add(l, nil)
 	}
 	if c.opt.Upper != "" {
 		add(stDim.Render(" 上のフォルダ ("+c.opt.Upper+") もリポジトリですが、直下にリポジトリがあるので横断の画面を開きました"), nil)
@@ -136,8 +136,90 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		return items, lines
 	}
 
-	c.putSections(c.sections(w), nil, add)
+	secs := c.sections(w)
+	if len(secs) == 0 && c.crossFilter().Active() {
+		add(tFilterNone.In(c.lang), nil)
+	}
+	c.putSections(secs, nil, add)
 	return items, lines
+}
+
+// filterLine is the line of the filters on (design.md 2.1), "" with none; while typing,
+// the text is on the line being typed.
+func (c *CrossModel) filterLine() string {
+	var parts []string
+	if c.fRepo != "" {
+		name, gh := termsafe.Visible(c.fRepo), ""
+		for _, r := range c.reg.Repos {
+			if r.Name == c.fRepo {
+				gh = termsafe.Visible(r.GitHub)
+			}
+		}
+		if gh != "" {
+			parts = append(parts, tFilterRepoGH.F(c.lang, name, gh))
+		} else {
+			parts = append(parts, tFilterRepo.F(c.lang, name))
+		}
+	}
+	switch c.fAuthor {
+	case "":
+	case readmodel.AuthorMe:
+		parts = append(parts, tFilterAuthorMe.In(c.lang))
+	default:
+		parts = append(parts, tFilterAuthor.F(c.lang, termsafe.Visible(c.fAuthor)))
+	}
+	if c.filter != "" && !c.filtering {
+		parts = append(parts, tFilterText.F(c.lang, c.filter))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " " + tFilterLine.F(c.lang, strings.Join(parts, tFilterSep.In(c.lang)))
+}
+
+// filterBy is r (repo) and u: the filter on is taken off, on any row; else the cursor's
+// row gives its value (design.md 2.1).
+func (c *CrossModel) filterBy(items []crossItem, repo bool) {
+	cur := &c.fAuthor
+	if repo {
+		cur = &c.fRepo
+	}
+	if *cur != "" {
+		*cur = ""
+		c.refilter()
+		return
+	}
+	if c.cursor < 0 || c.cursor >= len(items) || items[c.cursor].kind == itemSection {
+		c.setStatus(tFilterOnRow.In(c.lang))
+		return
+	}
+	it := items[c.cursor]
+	switch {
+	case repo:
+		if it.repo == "" {
+			c.setStatus(tFilterOnRow.In(c.lang))
+			return
+		}
+		c.fRepo = it.repo
+	case it.kind == itemOther:
+		if it.pr.Author == "" || it.pr.Author == "?" {
+			c.status, c.isErr = tAuthorUnknown.In(c.lang), true
+			return
+		}
+		c.fAuthor = it.pr.Author
+	case it.kind == itemChange, it.kind == itemPlanned:
+		c.fAuthor = readmodel.AuthorMe
+	default:
+		c.setStatus(tAuthorNone.In(c.lang))
+		return
+	}
+	c.refilter()
+}
+
+// refilter puts the cursor on the first row after the filters changed (design.md 1.3).
+func (c *CrossModel) refilter() {
+	c.cursor, c.selKey = 0, ""
+	c.clamp()
 }
 
 // nameWidth is the width of the repositories' column.
@@ -326,7 +408,7 @@ func (c *CrossModel) header(w int) string {
 		title += "  取り込み中 (" + itoa(done) + "/" + itoa(total) + ")"
 	}
 	user, awaiting, held, failed := 0, 0, 0, 0
-	for _, r := range c.changeRows("") {
+	for _, r := range c.changeRows(nil) {
 		switch r.Mark {
 		case readmodel.MarkUser:
 			user++
@@ -383,7 +465,7 @@ func (c *CrossModel) render() string {
 	}
 	switch {
 	case c.help:
-		help := slices.Insert(slices.Clone(crossHelp), 2, tCrossHelpFold.In(c.lang))
+		help := slices.Insert(slices.Clone(crossHelp), 2, tCrossHelpFold.In(c.lang), tCrossHelpFilter.In(c.lang))
 		return c.frame("yugao ─ キー (横断の画面)", help, "何かキーを押すと戻る")
 	case c.mig != nil:
 		return c.renderMig()
@@ -614,6 +696,17 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	case s == "x" && onHeading:
 		c.setStatus(tXOnHeading.In(c.lang))
 		return nil
+	case s == "r", s == "u":
+		// The rows change: refilter puts the cursor (design.md 1.3).
+		c.filterBy(items, s == "r")
+		return nil
+	case s == "esc":
+		// Every filter goes; the folded sections stay (design.md 2.1).
+		if c.crossFilter().Active() {
+			c.filter, c.fRepo, c.fAuthor = "", "", ""
+			c.refilter()
+		}
+		return nil
 	}
 	switch s {
 	case "j", "down", "k", "up", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "home", "G", "end":
@@ -642,8 +735,6 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 		c.cursor = lastRow(items)
 	case "/":
 		c.filtering = true
-	case "esc":
-		c.filter = ""
 	case "ctrl+r":
 		c.setStatus("読み直しています")
 		return tea.Batch(c.loadReg())

@@ -124,7 +124,7 @@ exit 2
 EOF
 chmod +x "$tmpdir/bin/gh"
 
-# go は偽物にする (merge の check は、このテストでは確かめない)。
+# go は偽物にする (merge の build / vet と pr の check は、このテストでは確かめない)。
 printf '#!/usr/bin/env bash\nexit 0\n' >"$tmpdir/bin/go"
 chmod +x "$tmpdir/bin/go"
 
@@ -279,7 +279,7 @@ run_land MOCK_GH_CASE=offline -- status
 [ "$RUN_STATUS" -eq 0 ] || fail "Case 9 (status offline): expected exit 0, got $RUN_STATUS\n$RUN_OUTPUT"
 assert_contains "$RUN_OUTPUT" "gh で取れませんでした" "Case 9 (status offline)"
 
-# Case 10: merge の go test の上限は、.claude/settings.json の GOFLAGS の上限と同じ (#43)。
+# Case 10: pr の go test の上限は、.claude/settings.json の GOFLAGS の上限と同じ (#43)。
 land_timeout=$(grep -o 'go test -race -timeout [0-9]*m' "$land_sh" | awk '{print $5}')
 settings_timeout=$(grep -o '"GOFLAGS": "-timeout=[0-9]*m"' "$script_dir/../.claude/settings.json" | sed 's/.*=\([0-9]*m\)"/\1/')
 [ -n "$land_timeout" ] || fail "Case 10: land.sh に go test -race -timeout が見つかりません"

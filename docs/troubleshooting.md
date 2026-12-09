@@ -18,6 +18,14 @@ xattr -d com.apple.quarantine "$(command -v yugao)"
 
 CLI (`yugao review …`・`thread`・`diff`) と MCP サーバー (`yugao mcp`) は、起動したフォルダのリポジトリを扱います。リポジトリの中で動かしてください。`yugao` (TUI) と `yugao status` は、リポジトリでないフォルダでは[横断の画面](tui.md#横断の画面)の登録を使います。
 
+### 「bare のリポジトリです。worktree の中で開いてください」と出る
+
+bare のリポジトリ (`git clone --bare`・`ghq get --bare` で作ったもの、`.bare` など) の中では、作業ツリーがないので開きません。そのリポジトリに `git worktree add` でつないだ worktree の中で動かしてください。store は bare のフォルダの下 (`<bare>/yugao/yugao.db`) にでき、同じリポジトリの worktree はどれも同じ store を使います。
+
+### 「この bare には remote-tracking の ref がありません。…」と出る
+
+`git clone --bare` は `remote.origin.fetch` を書かないので、`refs/remotes/origin/*` ができません。そのため yugao は、base を手元のブランチで読み (概要の base に「手元のブランチ」と付きます)、既定のブランチを bare の `HEAD` から決めます。PR を出すときの base もこの手元のブランチです。base を進めるには、base のブランチを出した worktree があればそこで `git pull --ff-only`、なければ `git fetch origin main:main` のように手元のブランチを取ってきてください (worktree で出しているブランチに `git fetch origin main:main` をすると、git が断ります)。yugao は利用者のリポジトリの設定を変えないので、refspec は書き足しません (足したいときは `git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'`)。
+
 ### 「この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、…」と出る
 
 yugao は、store を開く前に、作業ツリーの `.git` がリポジトリ自身のものかを確かめます ([github.md](github.md#sandbox-の中のエージェントから守ること))。`.git` がシンボリックリンク・ほかのリポジトリを指す gitfile・リポジトリの記録が指し返さない worktree のときは開きません。リポジトリの作業ツリーか、`git worktree add` で作った worktree か、submodule で動かしてください。worktree を動かしたあとなら、`git worktree repair` で記録を直せます。`git init --separate-git-dir`・`git clone --separate-git-dir` で `.git` をほかの場所に置いたリポジトリも、付け替えと見分けられないため開けません。

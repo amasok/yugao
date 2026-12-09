@@ -434,6 +434,7 @@ func (c *Cross) Others(ctx context.Context) (readmodel.Others, error) {
 		out.TeamNote = tTeamUnknown.F(i18n.Default(), clipReason(read.TeamErr))
 	}
 	out.DirectMore, out.TeamMore = read.DirectMore, read.TeamMore
+	out.Viewer = readmodel.ViewerLogin(read.Viewer)
 	return out, nil
 }
 

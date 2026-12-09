@@ -88,7 +88,8 @@ design.md の 2.1 章と design-tui.md の 3 章の中身。「P」は登録の 
 `git clone --bare` (ghq の `--bare` も) は `remote.origin.fetch` を書かず、`refs/remotes/origin/*` が無い。今の `gitrepo` は既定のブランチを `refs/remotes/origin/HEAD` から (無ければ `main`) 決め、base を `refs/remotes/origin/<base>` (無ければ `refs/heads/<base>`) で読むので、そのままでは既定のブランチと差分の基点がずれる。
 
 - 既定のブランチ: `refs/remotes/origin/HEAD` が無く、共通ディレクトリが bare なら、`G/HEAD` の `ref: refs/heads/<b>` を使う (段 1)。
-- base: `refs/remotes/origin/<base>` が無いときに `refs/heads/<base>` を使うのは今のまま。ただし bare で `remote.origin.fetch` が無いときは、リポジトリの画面の上に「この bare には remote-tracking の ref がありません。base は手元のブランチ (git fetch origin <base>:<base> で進めます) で読みます」を 1 度出し、概要の base の行に「手元のブランチ」の印を付ける。yugao は refspec を書き足さない (利用者のリポジトリの設定を変えないため)。
+- base: `refs/remotes/origin/<base>` が無いときに `refs/heads/<base>` を使うのは今のまま。ただし bare で `remote.origin.fetch` が無いときは、リポジトリの画面の上に「この bare には remote-tracking の ref がありません。base は手元のブランチで読みます (base を出した worktree で git pull --ff-only、出していなければ git fetch origin <base>:<base> で進めます)」を 1 度出し、概要の base の行に「手元のブランチ」の印を付ける。yugao は refspec を書き足さない (利用者のリポジトリの設定を変えないため)。
+- PR を出すときの承認の指紋の base (`TrackingOID`) と merge-base も、refspec の無い bare では手元のブランチだけを読む (push が残した `refs/remotes/<remote>/<b>` は fetch で進まないので読まない)。
 - PR を出したあとの照合・ほかの人の PR の取り込みは GitHub と一時の bare から読むので、影響しない。
 
 ## 5. テスト

@@ -73,7 +73,8 @@ func (e *VersionError) Older() bool { return e.Have < e.Want }
 func (e *VersionError) Is(target error) bool { return target == ErrVersion }
 
 // PlaceError is a file or folder of a store that may not be used: Path is relative to the
-// repository (".git/yugao/yugao.db"), Why says what is wrong with it (in the language of
+// repository's folder (".git/yugao/yugao.db", or ".bare/…", "name.git/…" for a bare
+// one), Why says what is wrong with it (in the language of
 // when it was made; Error and Localize write it in the language asked for).
 type PlaceError struct {
 	Path, Why string
@@ -134,18 +135,21 @@ func bornBefore(path string) (born, error) {
 // (not mended when wider) and with one name only, -wal and -shm (when there) likewise,
 // and yugao.db with its -wal at most MaxExistingSize.
 func checkExisting(common string) (*place, error) {
+	// The git folder is named as it is (.git, .bare, name.git: openspec/changes/
+	// ghq-anywhere design-bare.md 4.2), relative to the folder above it.
+	g := filepath.Base(common)
 	ci, err := os.Lstat(common)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, placeError(".git", tWhyMissing)
+		return nil, placeError(g, tWhyMissing)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCommon(ci); err != nil {
+	if err := checkCommon(g, ci); err != nil {
 		return nil, err
 	}
 	if _, err := os.Lstat(filepath.Join(common, "commondir")); err == nil {
-		return nil, placeError(".git/commondir", tWhyCommondir)
+		return nil, placeError(g+"/commondir", tWhyCommondir)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -160,7 +164,7 @@ func checkExisting(common string) (*place, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	if err := placeErr(".git/"+DirName, checkDir(p.dir, p.di)); err != nil {
+	if err := placeErr(g+"/"+DirName, checkDir(p.dir, p.di)); err != nil {
 		return nil, err
 	}
 	if p.fileBorn, err = bornBefore(p.path); err != nil {
@@ -171,7 +175,7 @@ func checkExisting(common string) (*place, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	rel := ".git/" + DirName + "/" + FileName
+	rel := g + "/" + DirName + "/" + FileName
 	if err := placeErr(rel, checkFile(p.path, p.fi)); err != nil {
 		return nil, err
 	}
@@ -217,17 +221,18 @@ func checkExisting(common string) (*place, error) {
 	return p, nil
 }
 
-// checkCommon is nil when the git folder (as Lstat saw it in fi) may hold a store.
-func checkCommon(fi fs.FileInfo) error {
+// checkCommon is nil when the git folder g (its name; as Lstat saw it in fi) may hold a
+// store.
+func checkCommon(g string, fi fs.FileInfo) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return placeError(".git", tWhySymlink)
+		return placeError(g, tWhySymlink)
 	case !fi.IsDir():
-		return placeError(".git", tWhyNotDir)
+		return placeError(g, tWhyNotDir)
 	case !ownedByMe(fi):
-		return placeError(".git", tWhyNotMine)
+		return placeError(g, tWhyNotMine)
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
-		return placeError(".git", tWhyGroupWrite)
+		return placeError(g, tWhyGroupWrite)
 	}
 	return nil
 }

@@ -41,4 +41,6 @@ type OthersRead struct {
 	DirectErr, TeamErr string
 	// DirectMore and TeamMore are how many requests the searches had beyond those given.
 	DirectMore, TeamMore int
+	// Viewer is the token's login, of a login's form ("" when not).
+	Viewer string
 }

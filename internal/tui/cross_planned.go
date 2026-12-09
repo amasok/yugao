@@ -117,7 +117,7 @@ func (c *CrossModel) plannedCount() int {
 // plannedSection is the section of the planned branches, between the own changes and the
 // others' pull requests (cross-planned design.md 4.1, cross-organize design.md 1.1): nil
 // when the folder has no place for them.
-func (c *CrossModel) plannedSection(f string, nw, w int) *crossSection {
+func (c *CrossModel) plannedSection(m readmodel.CrossMatch, on bool, nw, w int) *crossSection {
 	if !c.regOK || c.reg.Worktrees == "" || c.reg.Refused != "" {
 		return nil
 	}
@@ -127,6 +127,8 @@ func (c *CrossModel) plannedSection(f string, nw, w int) *crossSection {
 	}
 	p := c.planned
 	switch {
+	case (p == nil || p.State != readmodel.PlannedOK) && on:
+		return nil // no row passes (design.md 1.2)
 	case p == nil:
 		s.add(stDim.Render("  読んでいます…"), nil)
 		return s
@@ -138,18 +140,21 @@ func (c *CrossModel) plannedSection(f string, nw, w int) *crossSection {
 		s.add("  PR 予定のブランチはありません", nil)
 	}
 	for _, row := range p.Rows {
-		if !match(f, row.Repo, row.Branch) {
+		if !m.Planned(row) {
 			continue
 		}
 		row := row
 		s.add(c.plannedLine(row, nw, w), &crossItem{kind: itemPlanned, repo: row.Repo, plan: &row})
 	}
-	s.count = s.rows()
+	s.count, s.total = s.rows(), len(p.Rows)
+	if on && s.count == 0 {
+		return nil
+	}
 	if p.More > 0 {
 		s.add(stDim.Render("  ほか "+countWord(p.More)+" 件"), nil)
 	}
 	for _, n := range p.Notes {
-		if s2 := plannedNoteText(n); s2 != "" && match(f, n.Repo) {
+		if s2 := plannedNoteText(n); s2 != "" && (!on || m.Planned(readmodel.PlannedRow{Repo: n.Repo})) {
 			s.add("  "+fit(termsafe.Visible(n.Repo), nw)+" "+stDim.Render(s2), nil)
 		}
 	}

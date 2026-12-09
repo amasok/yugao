@@ -53,11 +53,15 @@ func TestOpenRefusesBare(t *testing.T) {
 	if _, err := Open(ctx, bare); !errors.Is(err, ErrBare) {
 		t.Errorf("Open(bare) = %v", err)
 	}
-	// A worktree attached to a bare repository is refused too.
+	// A worktree attached to a bare repository opens (openspec/changes/ghq-anywhere
+	// design-bare.md 4.1); a folder of the bare repository is still refused.
 	wt := filepath.Join(filepath.Dir(r.Dir), "bare-wt")
 	gitfixture.At(t, bare).Git("worktree", "add", "-q", wt, "main")
-	if _, err := Open(ctx, wt); !errors.Is(err, ErrBare) {
-		t.Errorf("Open(worktree of bare) = %v", err)
+	if o, err := Open(ctx, wt); err != nil || o.CommonDir() != bare {
+		t.Errorf("Open(worktree of bare) = %v, %v", o, err)
+	}
+	if _, err := Open(ctx, filepath.Join(bare, "refs")); !errors.Is(err, ErrBare) {
+		t.Errorf("Open(bare/refs) = %v", err)
 	}
 }
 

@@ -3,12 +3,12 @@
 設計のレビューと、利用者の確認 (`APPROVED`) のあとに実装する。1 段で 1 PR。段 1・2 は cross-organize と並行してよく、段 3〜8 は cross-organize の段 7 を取り込んだあとに順に (design.md 8 章)。リポジトリは一時ディレクトリの `gitfixture`、`XDG_CONFIG_HOME` も一時ディレクトリ、GitHub は `fakegithub`、`ghq` はテストが PATH の先頭に置く偽のコマンド。マイグレーションは足さない。新しい文は組 (design.md 6 章)。「B」は design-bare.md、「G」は design-github.md、「C」は design-cli.md、「T」は design-tui.md。
 
 ## 1. bare につないだ worktree で開く (PR 1、#110 の形 4)
-- [ ] 1.1 `internal/gitrepo/repo.go`: `Open` は `dir` が作業ツリーの中なら共通ディレクトリが bare でも開く (B の 4.1)。`ErrBare` の文 (`text.go`、組)。既定のブランチを bare では `G/HEAD` から (B の 4.4)、refspec の無い bare の知らせ
-- [ ] 1.2 `internal/gitrepo/locate.go`: 作業ツリーの外で bare なら `Location{Bare: true, Common}`、ふつうの `.git` の中は今の失敗のまま。`internal/wire/enter.go` の `Locate` は段 8 までは `ErrBare` で止める
-- [ ] 1.3 `internal/store/existing.go`: `placeError` の文を `G` の名前で。`internal/wire/wire.go`・`registered.go`: `checkOwnTree` が形 1・2・3 の worktree で通ること
-- [ ] 1.4 `internal/testsupport/gitfixture`: 形 1・2・3 (refspec を足さない `clone --bare`) と worktree 2 つを作る関数
-- [ ] 1.5 テスト: B の 5 章の「開く」と、早送り・PR を出す・取り込み (形 1)、`worktree list` の bare の組を飛ばす、既定のブランチと base の知らせ
-- [ ] 1.6 文書: `docs/requirements.md` 7 章、ADR 0106 の 3 に「0113 で変えた」、`docs/troubleshooting.md`・`docs/en/troubleshooting.md`
+- [x] 1.1 `internal/gitrepo/repo.go`: `Open` は `dir` が作業ツリーの中なら共通ディレクトリが bare でも開く (B の 4.1)。`ErrBare` の文 (`text.go`、組)。既定のブランチを bare では `G/HEAD` から (B の 4.4)、refspec の無い bare の知らせ
+- [x] 1.2 `internal/gitrepo/locate.go`: 作業ツリーの外で bare なら `Location{Bare: true, Common}`、ふつうの `.git` の中は今の失敗のまま。`internal/wire/enter.go` の `Locate` は段 8 までは `ErrBare` で止める
+- [x] 1.3 `internal/store/existing.go`: `placeError` の文を `G` の名前で。`internal/wire/wire.go`・`registered.go`: `checkOwnTree` が形 1・2・3 の worktree で通ること
+- [x] 1.4 `internal/testsupport/gitfixture`: 形 1・2・3 (refspec を足さない `clone --bare`) と worktree 2 つを作る関数
+- [x] 1.5 テスト: B の 5 章の「開く」と、早送り・PR を出す・取り込み (形 1)、`worktree list` の bare の組を飛ばす、既定のブランチと base の知らせ
+- [x] 1.6 文書: `docs/requirements.md` 7 章、ADR 0106 の 3 に「0113 で変えた」、`docs/troubleshooting.md`・`docs/en/troubleshooting.md`
 
 ## 2. 全体の登録と形の見つけ方 (PR 2、#114・#110。入り口にはつながない)
 - [ ] 2.1 `internal/workspace/registry.go` (新): `repos.toml` の読み書き (design.md 1.1、今の `readFile`・`writeFile`・`lockFile`)、項目の鍵、同じ共通ディレクトリの 2 項目を断る

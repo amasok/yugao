@@ -13,15 +13,19 @@ import (
 type Location struct {
 	// Outside: git said the folder is not in a repository.
 	Outside bool
+	// Bare: the folder is a bare repository outside any of its worktrees. Common is set,
+	// Top is not. The CLI and MCP refuse it as ErrBare.
+	Bare bool
 	// Common and Top are the repository's common directory and the root of its working
-	// tree, both real paths (when not Outside).
+	// tree, both real paths (when not Outside; Top not when Bare).
 	Common, Top string
 }
 
 // Locate tells where dir is, running git rev-parse in it with git's messages in English
 // (LC_ALL=C), and touching no store: outside a repository (git failed with "not a git
 // repository"), in one (a Location with Common and Top), or neither (the error: no git,
-// out of time, refused by safe.directory, a bare repository, …). ErrNotRepo is not used
+// out of time, refused by safe.directory, a repository's .git, …), or a bare repository
+// outside its worktrees (Bare). ErrNotRepo is not used
 // to tell them apart: it wraps every failure of git.
 func Locate(ctx context.Context, dir string) (Location, error) {
 	out, err := runC(ctx, dir, maxOutput, "rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -44,13 +48,19 @@ func Locate(ctx context.Context, dir string) (Location, error) {
 	if common, err = filepath.EvalSymlinks(common); err != nil {
 		return Location{}, err
 	}
-	// As Open: a bare repository, and a worktree attached to one, are refused.
+	// A worktree attached to a bare repository is in a repository like any other; the bare
+	// repository itself (outside every work tree) is told as Bare (openspec/changes/
+	// ghq-anywhere design-bare.md 4.1). A plain repository's .git is not: it fails below
+	// as before (no work tree).
 	bare, err := runC(ctx, common, maxOutput, "--git-dir="+common, "rev-parse", "--is-bare-repository")
 	if err != nil {
 		return Location{}, err
 	}
 	if strings.TrimSpace(string(bare)) == "true" {
-		return Location{}, ErrBare
+		inside, err := runC(ctx, dir, maxOutput, "rev-parse", "--is-inside-work-tree")
+		if err != nil || strings.TrimSpace(string(inside)) != "true" {
+			return Location{Bare: true, Common: common}, nil
+		}
 	}
 	top, err := runC(ctx, dir, maxOutput, "rev-parse", "--show-toplevel")
 	if err != nil {
