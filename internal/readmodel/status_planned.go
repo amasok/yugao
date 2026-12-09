@@ -41,6 +41,9 @@ type PlannedRow struct {
 	Repo     string `json:"repo"`
 	Branch   string `json:"branch"`
 	Worktree string `json:"worktree"`
+	// Head is the branch whole (Branch is cut to MaxPlannedBranch characters): what the
+	// TUI starts a review of once the user said yes. Never printed.
+	Head string `json:"-"`
 }
 
 // PlannedNote is what of a repository is not a row: the folders that did not check out,
@@ -76,7 +79,7 @@ func StatusPlannedOf(repos []PlannedRepo) StatusPlanned {
 				continue
 			}
 			out.Rows = append(out.Rows, PlannedRow{Repo: name, Branch: clipRunes(termsafe.Visible(row.Branch), MaxPlannedBranch),
-				Worktree: termsafe.Visible(row.Worktree)})
+				Worktree: termsafe.Visible(row.Worktree), Head: termsafe.Visible(row.Branch)})
 		}
 		n := PlannedNote{Repo: name, Excluded: count(int64(r.Excluded)), NoBranch: count(int64(r.NoBranch)),
 			More: count(int64(r.More)), Text: plannedText(r.Text)}

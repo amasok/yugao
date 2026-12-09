@@ -151,15 +151,29 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 	web := theme.web
 	web.Credentials = cs.WebCredentials()
 	return tui.RunCross(ctx, tui.CrossOptions{
-		WebKeys:    web,
-		Cross:      cs.Cross,
-		Folder:     cs.Folder,
-		Upper:      place.Upper,
-		ConfigFile: homeShort(cs.ConfigFile()),
-		Version:    wire.StoreVersion(),
-		Enter:      enterFunc(cs, theme, extra...),
-		Stamp:      cs.Stamp,
+		WebKeys:      web,
+		Cross:        cs.Cross,
+		Folder:       cs.Folder,
+		Upper:        place.Upper,
+		ConfigFile:   homeShort(cs.ConfigFile()),
+		Version:      wire.StoreVersion(),
+		Enter:        enterFunc(cs, theme, extra...),
+		StartPlanned: plannedFunc(cs, theme, extra...),
+		Stamp:        cs.Stamp,
 	})
+}
+
+// plannedFunc builds the screen of a registered repository to start a planned branch's
+// review in (openspec/changes/cross-planned design.md 4.2): the worktree and git checked
+// again first, the store made only when the user was shown there was none.
+func plannedFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option) func(ctx context.Context, name, dir, branch string, create bool) (tui.Options, func() error, error) {
+	return func(ctx context.Context, name, dir, branch string, create bool) (tui.Options, func() error, error) {
+		s, err := cs.OpenPlanned(ctx, name, dir, branch, create, extra...)
+		if err != nil {
+			return tui.Options{}, nil, errors.New(cs.PlannedError(name, err))
+		}
+		return repoOptions(s, theme), s.Close, nil
+	}
 }
 
 // enterFunc builds the screen of a registered repository: checked again, its common

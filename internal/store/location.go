@@ -33,6 +33,23 @@ func Path(common string) string { return filepath.Join(common, DirName, FileName
 // and every connection checks that the file SQLite says it opened (PRAGMA database_list)
 // is the yugao.db it checked (os.SameFile), so that one swapped in between is not used.
 func OpenInRepo(ctx context.Context, common string) (*Store, error) {
+	return openRepoStore(ctx, common, false)
+}
+
+// ErrNotNew is a store OpenNew was to make that is (partly) there already: nothing is
+// made, opened or migrated.
+var ErrNotNew = errors.New("データが既にあります")
+
+// OpenNew makes the store of the repository whose common directory is common and opens
+// it as OpenInRepo does, only when there is none at all (openspec/changes/cross-planned
+// design.md 4.2 の 3): yugao/ is made with Mkdir and yugao.db with O_CREATE|O_EXCL, and
+// either there already (or a -wal or -shm in the new folder) is ErrNotNew, so that a store
+// put there after the user was shown there was none is never migrated.
+func OpenNew(ctx context.Context, common string) (*Store, error) {
+	return openRepoStore(ctx, common, true)
+}
+
+func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, error) {
 	ci, err := os.Lstat(common)
 	if err != nil {
 		return nil, err
@@ -48,6 +65,13 @@ func OpenInRepo(ctx context.Context, common string) (*Store, error) {
 	}
 
 	dir := filepath.Join(common, DirName)
+	if fresh {
+		if err := os.Mkdir(dir, 0o700); errors.Is(err, fs.ErrExist) {
+			return nil, ErrNotNew
+		} else if err != nil {
+			return nil, err
+		}
+	}
 	di, err := os.Lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
@@ -63,6 +87,23 @@ func OpenInRepo(ctx context.Context, common string) (*Store, error) {
 	}
 
 	path := filepath.Join(dir, FileName)
+	if fresh {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			return nil, ErrNotNew
+		} else if err != nil {
+			return nil, err
+		}
+		made, serr := f.Stat()
+		f.Close()
+		if serr != nil {
+			return nil, serr
+		}
+		// The file made, not one renamed over it meanwhile.
+		if fi, err := os.Lstat(path); err != nil || !os.SameFile(made, fi) {
+			return nil, ErrNotNew
+		}
+	}
 	fi, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		// O_EXCL: a file (or a symbolic link, even a dangling one) put there meanwhile
@@ -95,6 +136,10 @@ func OpenInRepo(ctx context.Context, common string) (*Store, error) {
 		if err != nil {
 			return nil, err
 		}
+		if fresh {
+			// A -wal put beside the new file would be read into it as the store.
+			return nil, ErrNotNew
+		}
 		if err := checkFile(p, si); err != nil {
 			return nil, err
 		}
@@ -105,7 +150,7 @@ func OpenInRepo(ctx context.Context, common string) (*Store, error) {
 	}
 	// Every connection checks that SQLite opened the file checked above (yugao.db made a
 	// link for the moment it is opened is not used, #27).
-	s, err := openFile(ctx, path, checkOpenedFile(fi))
+	s, err := openFileAs(ctx, path, checkOpenedFile(fi), fresh)
 	if err != nil {
 		return nil, err
 	}

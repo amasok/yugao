@@ -19,10 +19,11 @@ import (
 type itemKind int
 
 const (
-	itemChange itemKind = iota // a change of a repository
-	itemStatus                 // a repository without changes shown: its status, or 変更なし
-	itemMore                   // a repository's changes beyond those read
-	itemOther                  // another person's pull request
+	itemChange  itemKind = iota // a change of a repository
+	itemStatus                  // a repository without changes shown: its status, or 変更なし
+	itemMore                    // a repository's changes beyond those read
+	itemOther                   // another person's pull request
+	itemPlanned                 // a planned branch (a worktree with no change yet)
 )
 
 // crossItem is a row the cursor can be on.
@@ -32,6 +33,7 @@ type crossItem struct {
 	row  *readmodel.CrossRow
 	cr   *readmodel.CrossRepo // itemStatus, itemMore: nil while it is being read
 	pr   *readmodel.OtherPR
+	plan *readmodel.PlannedRow
 }
 
 // key names the row, to keep the cursor on it when the rows are read again.
@@ -43,6 +45,8 @@ func (it crossItem) key() string {
 		return fmt.Sprintf("o\x00%s\x00%d", it.repo, it.pr.Number)
 	case itemMore:
 		return "m\x00" + it.repo
+	case itemPlanned:
+		return "p\x00" + it.repo + "\x00" + it.plan.Worktree
 	}
 	return "s\x00" + it.repo
 }
@@ -188,6 +192,8 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		}
 		items = append(items, lowerItems...)
 	}
+
+	c.plannedLines(f, nw, w, add)
 
 	// The other people's open pull requests (design.md 6 章).
 	title := "ほかの人の PR"
@@ -477,6 +483,9 @@ func (c *CrossModel) header(w int) string {
 			right += " ・ あなたに依頼 " + itoa(n)
 		}
 	}
+	if n := c.plannedCount(); n > 0 {
+		right += " ・ PR 予定 " + countWord(n)
+	}
 	return spread(title, right, w-1)
 }
 
@@ -487,7 +496,7 @@ func (c *CrossModel) syncProgress() (int, int) {
 	return c.opt.Cross.SyncProgress()
 }
 
-const crossKeys = "enter 開く  a 登録  x 外す  g GitHub から読み直す  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
+const crossKeys = "enter 開く/始める  a 登録  x 外す  p PR 予定の場所  g GitHub から読み直す  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
 
 // render draws the view or the screen on top of it.
 func (c *CrossModel) render() string {
@@ -504,6 +513,10 @@ func (c *CrossModel) render() string {
 		return c.frame("yugao ─ キー (横断の画面)", crossHelp, "何かキーを押すと戻る")
 	case c.mig != nil:
 		return c.renderMig()
+	case c.planAsk != nil:
+		return c.renderPlanAsk()
+	case c.place != nil:
+		return c.renderPlace()
 	case c.pick != nil:
 		return c.renderPick()
 	}
@@ -537,7 +550,8 @@ func (c *CrossModel) render() string {
 }
 
 var crossHelp = []string{
-	" 横断の画面  j/k 動く  enter 開く (変更の行は概要、状態の行は一覧、ほかの人の PR はレビューを始める)  a 登録  x 登録を外す (データは消えません)",
+	" 横断の画面  j/k 動く  enter 開く (変更の行は概要、状態の行は一覧、ほかの人の PR と PR 予定はレビューを始める)  a 登録  x 登録を外す (データは消えません)",
+	"             p PR 予定の場所 (worktree を置くフォルダ。登録したリポジトリの中の相対パス。設定したときだけ PR 予定の段を出す)",
 	"             g GitHub から読み直す (ほかの人の PR と自分の PR の取り込み。60 秒に 1 回)",
 	"             / 絞り込み  ctrl+r store を読み直す (GitHub には問い合わせない)  q 終わる",
 	"             W Web の承認の鍵 (yugao web で使う passkey の登録と削除)",
@@ -627,6 +641,9 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 		if s == "y" || s == "Y" {
 			return cf.yes()
 		}
+		if f := cf.keys[s]; f != nil {
+			return f()
+		}
 		c.setStatus("やめました")
 		return nil
 	}
@@ -636,6 +653,12 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if c.mig != nil {
 		return c.migKey(s)
+	}
+	if c.planAsk != nil {
+		return c.planAskKey(s)
+	}
+	if c.place != nil {
+		return c.placeKey(k)
 	}
 	if c.pick != nil {
 		return c.pickKey(k)
@@ -696,6 +719,8 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		return c.askUnregister(items[c.cursor].repo)
+	case "p":
+		return c.askPlace()
 	case "enter":
 		if c.cursor >= len(items) {
 			return nil
@@ -776,6 +801,8 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		return c.enter(enterReq{name: it.repo, change: it.row.ChangeID})
 	case itemMore:
 		return c.enter(enterReq{name: it.repo})
+	case itemPlanned:
+		return c.askPlanned(it)
 	}
 	cr := it.cr
 	if cr == nil {

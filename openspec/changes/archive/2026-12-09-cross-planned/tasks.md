@@ -11,8 +11,8 @@
 - [x] 1.6 テスト: design.md 8 章の 1〜3、archtest (7 章)
 
 ## 2. 入り口 (PR 2)
-- [ ] 2.1 `internal/cli`: `status --planned` と文 (5 章)。`cmd/yugao` のつなぎ
-- [ ] 2.2 `internal/mcpserver`: `StatusInput.Planned`・説明
-- [ ] 2.3 `internal/tui`: 「PR 予定」の段・読み直し (4.1)、`enter` の確かめと始める流れ (4.2)、`p` (4.3)、ヘルプ
-- [ ] 2.4 テスト: design.md 8 章の 4〜6
-- [ ] 2.5 文書: `docs/` の横断の画面と `status` の説明 (日本語と英語)、ADR 0111 に「worktree はブランチを読む先としてだけ使う」を追記、CLAUDE.md の `workspace` の行
+- [x] 2.1 `internal/cli`: `status --planned` と文 (5 章)。`cmd/yugao` のつなぎ
+- [x] 2.2 `internal/mcpserver`: `StatusInput.Planned`・説明
+- [x] 2.3 `internal/tui`: 「PR 予定」の段・読み直し (4.1)、`enter` の確かめと始める流れ (4.2)、`p` (4.3)、ヘルプ
+- [x] 2.4 テスト: design.md 8 章の 4〜6
+- [x] 2.5 文書: `docs/` の横断の画面と `status` の説明 (日本語と英語)、ADR 0111 に「worktree はブランチを読む先としてだけ使う」を追記、CLAUDE.md の `workspace` の行

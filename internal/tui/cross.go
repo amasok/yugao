@@ -49,6 +49,15 @@ type CrossOptions struct {
 	Now func() time.Time
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
+	// StartPlanned builds the screen of the registered repository name to start the
+	// review of the planned branch branch of its worktree dir in, checking the worktree
+	// and git again first, its store made only when create (the user was shown there was
+	// none), else opened without migrating it (openspec/changes/cross-planned design.md
+	// 4.2). The error's text is shown as it is.
+	StartPlanned func(ctx context.Context, name, dir, branch string, create bool) (opt Options, close func() error, err error)
+	// PlannedPoll is how often the planned branches are read again: 0 is every 30
+	// seconds, below 0 never.
+	PlannedPoll time.Duration
 }
 
 // RunCross runs the cross-repo view on the terminal until the user quits.
@@ -91,6 +100,11 @@ type CrossModel struct {
 	othBusy  bool
 	othAgain bool // the registration changed while the others' pull requests were read
 	syncBusy bool
+	// The planned branches (cross_planned.go): nil before the first reading and when the
+	// folder has no worktrees' place.
+	planned   *readmodel.StatusPlanned
+	planBusy  bool
+	planAgain bool // asked for while a reading ran: read once more after it
 
 	// The screen's state.
 	cursor    int
@@ -108,6 +122,8 @@ type CrossModel struct {
 	opening   string    // "api を開いています…" while going in
 	migrating bool      // going in migrates: no key is taken, not even q
 	waitIn    *enterReq // going in once the view's work stopped
+	planAsk   *planAsk  // the confirmation to start a planned branch
+	place     *placeInput
 
 	// The repository's screen gone into.
 	inner       *Model
@@ -126,6 +142,9 @@ type enterReq struct {
 	pr     int
 	label  string
 	expect string // the registration's owner/name the pull request was read of
+	// plan is the planned branch to start once in (create: the store is made).
+	plan   *readmodel.PlannedRow
+	create bool
 }
 
 // NewCross makes the cross-repo view on opt.
@@ -138,6 +157,9 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 	}
 	if opt.Auto == 0 {
 		opt.Auto = 5 * time.Minute
+	}
+	if opt.PlannedPoll == 0 {
+		opt.PlannedPoll = 30 * time.Second
 	}
 	c := &CrossModel{opt: opt, ctx: ctx, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
 		stamps: map[string]string{}, peeking: map[string]bool{}}
@@ -221,7 +243,7 @@ type (
 
 // Init reads the registration, then the stores, the others' pull requests and syncs.
 func (c *CrossModel) Init() tea.Cmd {
-	cmds := []tea.Cmd{c.loadReg(), c.tick()}
+	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick()}
 	if c.opt.Auto > 0 {
 		cmds = append(cmds, c.readOthers(false), c.syncOwn(false), c.autoTick())
 	}
@@ -344,7 +366,7 @@ func (c *CrossModel) syncOwn(force bool) tea.Cmd {
 }
 
 // idle reports whether none of the view's work that opens a store runs.
-func (c *CrossModel) idle() bool { return len(c.peeking) == 0 && !c.syncBusy }
+func (c *CrossModel) idle() bool { return len(c.peeking) == 0 && !c.syncBusy && !c.planBusy }
 
 func (c *CrossModel) setStatus(s string) { c.status, c.isErr = s, false }
 
@@ -395,15 +417,24 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		c.clamp()
-		return c, tea.Batch(c.readAll(), again)
+		return c, tea.Batch(c.readAll(), again, c.readPlanned())
 	case peekMsg:
 		delete(c.peeking, msg.name)
+		var plan tea.Cmd
 		if msg.gen == c.gen && c.inner == nil {
+			// A store read again because it changed: its planned branches may have too.
+			if prev, ok := c.stamps[msg.name]; ok && prev != msg.stamp {
+				plan = c.readPlanned()
+			}
 			c.repos[msg.name] = msg.repo
 			c.stamps[msg.name] = msg.stamp
 			c.clamp()
 		}
-		return c, c.next()
+		return c, tea.Batch(plan, c.next())
+	case plannedMsg:
+		return c, c.gotPlanned(msg)
+	case plannedTickMsg:
+		return c, tea.Batch(c.readPlanned(), c.plannedTick())
 	case othersMsg:
 		c.othBusy = false
 		if c.othAgain && msg.gen == c.gen && c.inner == nil {
@@ -548,6 +579,20 @@ func (c *CrossModel) enter(req enterReq) tea.Cmd {
 
 func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 	gen, ctx, enter := c.gen, c.ctx, c.opt.Enter
+	if req.plan != nil {
+		start := c.opt.StartPlanned
+		if start == nil {
+			c.opening = ""
+			c.resumeBG()
+			c.setStatus("PR 予定からは始められません")
+			return nil
+		}
+		row, create := *req.plan, req.create
+		return func() tea.Msg {
+			opt, closeFn, err := start(ctx, req.name, row.Worktree, row.Head, create)
+			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
+		}
+	}
 	if enter == nil {
 		c.opening = ""
 		c.resumeBG()
@@ -578,7 +623,7 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 		c.resumeBG()
 		c.status, c.isErr = termsafe.String(msg.err.Error()), true
 		// The readings stopped for going in are dropped: every repository is read again.
-		return tea.Batch(c.readAll(), c.othersIfUnread())
+		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())
 	}
 	c.gen++
 	ictx, cancel := context.WithCancel(c.ctx)
@@ -594,6 +639,8 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 		cmds = append(cmds, in.open(msg.req.change))
 	case msg.req.pr > 0:
 		cmds = append(cmds, in.startTheirs(msg.req.pr, msg.req.label, msg.req.expect))
+	case msg.req.plan != nil:
+		cmds = append(cmds, in.startPlanned(msg.req.plan.Head))
 	}
 	return c.wrap(c.gen, tea.Batch(cmds...))
 }

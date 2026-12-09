@@ -1,0 +1,336 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The cross-repo view's 「PR 予定」 (openspec/changes/cross-planned design.md 4 章): the
+// worktrees, under the place set with p, of the registered repositories whose branch has
+// no change yet (app.Cross.Planned, only read); enter on one starts its review in the
+// repository's screen once the user said yes (4.2); p sets or takes away the place (4.3).
+
+type (
+	plannedMsg struct {
+		gen int
+		p   readmodel.StatusPlanned
+		err error
+	}
+	plannedTickMsg struct{}
+	// plannedStartedMsg is the review of a planned branch started (or not) in the screen
+	// gone into.
+	plannedStartedMsg struct {
+		head string
+		id   string
+		err  error
+	}
+)
+
+// planAsk is the confirmation to start the review of a planned branch.
+type planAsk struct {
+	repo   string // the registered name
+	row    readmodel.PlannedRow
+	create bool // the repository has no store: it is made
+}
+
+// placeInput is p's entry of the worktrees' place.
+type placeInput struct {
+	text string
+}
+
+// maxPlaceRunes bounds what p's entry takes.
+const maxPlaceRunes = 100
+
+func (c *CrossModel) plannedTick() tea.Cmd {
+	if c.opt.PlannedPoll < 0 {
+		return nil
+	}
+	return tea.Tick(c.opt.PlannedPoll, func(time.Time) tea.Msg { return plannedTickMsg{} })
+}
+
+// readPlanned reads the planned branches again, when the folder has a place for them (none
+// is read, and none shown, without one). One asked for while one runs follows it.
+func (c *CrossModel) readPlanned() tea.Cmd {
+	if !c.regOK || c.reg.Worktrees == "" || c.reg.Refused != "" {
+		c.planned = nil
+		return nil
+	}
+	if c.inner != nil || c.waitIn != nil || c.opening != "" || c.opt.Cross == nil {
+		return nil
+	}
+	if c.planBusy {
+		c.planAgain = true
+		return nil
+	}
+	c.planBusy = true
+	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	return func() tea.Msg {
+		p, err := cross.Planned(ctx)
+		return plannedMsg{gen: gen, p: p, err: err}
+	}
+}
+
+// gotPlanned shows the planned branches read, unless the view went into a repository
+// meanwhile.
+func (c *CrossModel) gotPlanned(msg plannedMsg) tea.Cmd {
+	c.planBusy = false
+	if msg.gen != c.gen || c.inner != nil {
+		c.planAgain = false
+		return c.next()
+	}
+	switch {
+	case errors.Is(msg.err, app.ErrPlannedRunning), errors.Is(msg.err, context.Canceled):
+	case msg.err != nil:
+		p := readmodel.PlannedNotRead(msg.err.Error())
+		c.planned = &p
+	default:
+		p := msg.p
+		c.planned = &p
+	}
+	if c.reg.Worktrees == "" {
+		c.planned = nil // taken away while it was read
+	}
+	c.clamp()
+	if c.planAgain {
+		c.planAgain = false
+		return tea.Batch(c.readPlanned(), c.next())
+	}
+	return c.next()
+}
+
+// plannedCount is how many planned branches there are, as last read.
+func (c *CrossModel) plannedCount() int {
+	if c.planned == nil || c.planned.State != readmodel.PlannedOK || c.reg.Worktrees == "" {
+		return 0
+	}
+	return len(c.planned.Rows) + c.planned.More
+}
+
+// plannedLines adds the section of the planned branches, between the own changes and the
+// others' pull requests (design.md 4.1): nothing when the folder has no place for them.
+func (c *CrossModel) plannedLines(f string, nw, w int, add func(string, *crossItem)) {
+	if !c.regOK || c.reg.Worktrees == "" || c.reg.Refused != "" {
+		return
+	}
+	title := "PR 予定 (worktree・yugao の変更なし)"
+	if c.planBusy {
+		title += " (読んでいます…)"
+	}
+	add(rule(title, w), nil)
+	p := c.planned
+	switch {
+	case p == nil:
+		add(stDim.Render("  読んでいます…"), nil)
+		return
+	case p.State != readmodel.PlannedOK:
+		add(stWarn.Render(" "+p.Reason), nil)
+		return
+	}
+	if len(p.Rows) == 0 && p.More == 0 {
+		add("  PR 予定のブランチはありません", nil)
+	}
+	for _, row := range p.Rows {
+		if !match(f, row.Repo, row.Branch) {
+			continue
+		}
+		row := row
+		add(c.plannedLine(row, nw, w), &crossItem{kind: itemPlanned, repo: row.Repo, plan: &row})
+	}
+	if p.More > 0 {
+		add(stDim.Render("  ほか "+countWord(p.More)+" 件"), nil)
+	}
+	for _, n := range p.Notes {
+		if s := plannedNoteText(n); s != "" && match(f, n.Repo) {
+			add("  "+fit(termsafe.Visible(n.Repo), nw)+" "+stDim.Render(s), nil)
+		}
+	}
+}
+
+// plannedLine is a planned branch's row: "  api    add-cache        .worktrees/add-cache".
+func (c *CrossModel) plannedLine(r readmodel.PlannedRow, nw, w int) string {
+	bw := 30
+	if w >= 120 {
+		bw = 50
+	}
+	return cut("  "+fit(termsafe.Visible(r.Repo), nw)+" "+fit(oneLine(r.Branch), bw)+" "+oneLine(r.Worktree), w)
+}
+
+// plannedNoteText is what of a repository is not a row: why it was not read, or its counts.
+func plannedNoteText(n readmodel.PlannedNote) string {
+	if n.Text != "" {
+		return oneLine(n.Text)
+	}
+	var s []string
+	if n.Excluded > 0 {
+		s = append(s, "対象外 "+countWord(n.Excluded))
+	}
+	if n.NoBranch > 0 {
+		s = append(s, "ブランチなし "+countWord(n.NoBranch))
+	}
+	if n.More > 0 {
+		s = append(s, "ほか "+countWord(n.More)+" 件")
+	}
+	return strings.Join(s, "・")
+}
+
+// askPlanned is enter on a planned branch: the confirmation, when the repository's store
+// as last read allows starting (design.md 4.2).
+func (c *CrossModel) askPlanned(it crossItem) tea.Cmd {
+	name := termsafe.Visible(it.repo)
+	cr, ok := c.repos[it.repo]
+	switch {
+	case !ok:
+		c.setStatus(name + " を読んでいます")
+		return nil
+	case cr.Status == readmodel.CrossOlder:
+		c.status, c.isErr = name+" は古い yugao のデータです。先に enter で移してください", true
+		return nil
+	case cr.Status != readmodel.CrossOK && cr.Status != readmodel.CrossNoData:
+		c.status, c.isErr = name+": "+cr.Reason, true
+		return nil
+	}
+	c.planAsk = &planAsk{repo: it.repo, row: *it.plan, create: cr.Status == readmodel.CrossNoData}
+	return nil
+}
+
+// planAskKey is a key on the confirmation: y starts, anything else does not.
+func (c *CrossModel) planAskKey(s string) tea.Cmd {
+	a := c.planAsk
+	c.planAsk = nil
+	if s != "y" && s != "Y" {
+		c.setStatus("やめました")
+		return nil
+	}
+	row := a.row
+	return c.enter(enterReq{name: a.repo, plan: &row, create: a.create})
+}
+
+// renderPlanAsk draws the confirmation (design.md 4.2).
+func (c *CrossModel) renderPlanAsk() string {
+	a := c.planAsk
+	name := termsafe.Visible(a.repo)
+	branch := oneLine(a.row.Branch)
+	body := []string{
+		" " + name + " の " + branch + " のレビューを始めますか",
+		"",
+		"   head  " + fit(branch, 30) + " (" + oneLine(a.row.Worktree) + ")",
+		"   base  " + fit("リポジトリの既定のブランチ", 30) + " (始めるときに git で決めます)",
+		"   題    " + fit(branch, 30) + " (PR を出す確かめの画面で直せます)",
+	}
+	if a.create {
+		body = append(body, "", stWarn.Render(" "+name+" に yugao のデータを作ります (.git/yugao)"))
+	}
+	body = append(body, "", stDim.Render(" worktree の中のファイルには触りません。GitHub には問い合わせません。"))
+	return c.frame(c.header(max(c.width, 20)), body, "y で始めて "+name+" の画面に入る ・ n やめる")
+}
+
+// askPlace is p (design.md 4.3): the entry of the place when there is none, else whether
+// to take it away (e changes it).
+func (c *CrossModel) askPlace() tea.Cmd {
+	if c.reg.Refused != "" {
+		c.status, c.isErr = c.reg.Refused, true
+		return nil
+	}
+	if !c.regOK {
+		return nil
+	}
+	if c.reg.Worktrees == "" {
+		c.place = &placeInput{text: ".worktrees"}
+		return nil
+	}
+	cur := c.reg.Worktrees
+	c.confirm = &confirmState{text: "PR 予定を出さないようにしますか (worktree には触りません) y/n ・ e で場所を変える",
+		yes: func() tea.Cmd { return c.writePlace("", "PR 予定を出さないようにしました") },
+		keys: map[string]func() tea.Cmd{"e": func() tea.Cmd {
+			c.place = &placeInput{text: cur}
+			return nil
+		}}}
+	return nil
+}
+
+// writePlace writes the folder's worktrees' place (dir, "" none) and reads the
+// registration again.
+func (c *CrossModel) writePlace(dir, done string) tea.Cmd {
+	cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
+	return func() tea.Msg {
+		err := cross.SetWorktrees(ctx, me, dir)
+		return crossWriteMsg{gen: gen, status: done, err: err}
+	}
+}
+
+// placeKey edits the place: typed text, backspace, enter writes it, esc gives up.
+func (c *CrossModel) placeKey(k tea.KeyPressMsg) tea.Cmd {
+	p := c.place
+	switch k.String() {
+	case "esc":
+		c.place = nil
+		c.setStatus("やめました")
+	case "enter":
+		dir := strings.TrimSpace(p.text)
+		if dir == "" {
+			c.status, c.isErr = "場所を入れてください (p で出さないようにできます)", true
+			return nil
+		}
+		c.place = nil
+		return c.writePlace(dir, "PR 予定の場所を "+termsafe.Visible(dir)+" にしました")
+	case "backspace":
+		if r := []rune(p.text); len(r) > 0 {
+			p.text = string(r[:len(r)-1])
+		}
+	default:
+		if k.Text != "" && len([]rune(p.text)) < maxPlaceRunes {
+			p.text += termsafe.Visible(termsafe.String(k.Text))
+		}
+	}
+	return nil
+}
+
+// renderPlace draws p's entry.
+func (c *CrossModel) renderPlace() string {
+	body := []string{
+		" PR 予定の場所: worktree を置くフォルダ (登録したリポジトリの中の相対パス)",
+		"",
+		"   > " + c.place.text + "▏",
+		"",
+		" このフォルダ (" + c.folderName() + ") の登録したリポジトリすべてに使います。",
+		" 設定 (" + termsafe.Visible(termsafe.String(c.opt.ConfigFile)) + ") に保存し、リポジトリと worktree には何も書きません。",
+	}
+	return c.frame(c.header(max(c.width, 20)), body, "enter 保存  esc やめる")
+}
+
+// startPlanned starts the review of the planned branch head in the screen gone into
+// (design.md 4.2 の 4, user:tui), titled head, and opens its overview: a live change of
+// head already is opened instead.
+func (m *Model) startPlanned(head string) tea.Cmd {
+	rv := m.opt.Review
+	if rv == nil {
+		return nil
+	}
+	m.setStatus(termsafe.Visible(head) + " のレビューを始めています…")
+	return m.track(func() tea.Msg {
+		c, err := rv.StartReview(m.ctx, me, app.StartInput{Head: head, Title: head})
+		return plannedStartedMsg{head: head, id: c.ID, err: err}
+	})
+}
+
+func (m *Model) gotPlannedStarted(msg plannedStartedMsg) tea.Cmd {
+	var ex *app.ExistsError
+	switch {
+	case errors.As(msg.err, &ex):
+		m.setStatus(termsafe.Visible(msg.head) + " は既に始めています")
+		return tea.Batch(m.loadBoard(), m.open(ex.ID))
+	case msg.err != nil:
+		m.setErr(msg.err)
+		return m.reload()
+	}
+	m.setStatus(termsafe.Visible(msg.head) + " のレビューを始めました")
+	return tea.Batch(m.loadBoard(), m.open(msg.id))
+}
