@@ -520,10 +520,7 @@ func (c *CrossModel) render() string {
 	case c.pick != nil:
 		return c.renderPick()
 	}
-	keys := crossKeys
-	if !c.regOK || len(c.reg.Repos) == 0 {
-		keys = "a 登録  ? ヘルプ  q 終わる"
-	}
+	keys := c.viewKeys()
 	items, lines := c.layout(w)
 	room := c.room(keys)
 	c.cursor = max(min(c.cursor, len(items)-1), 0)
@@ -557,6 +554,17 @@ var crossHelp = []string{
 	"             W Web の承認の鍵 (yugao web で使う passkey の登録と削除)",
 	" 入ったリポジトリの一覧で esc を押すと、この画面に戻ります。",
 	" ほかの人の PR のレビューは第 3 段階 (#26) で入れます。ブラウザで開くキーはありません。",
+}
+
+// viewKeys are the view's keys; while typing the filter, the ones that work there.
+func (c *CrossModel) viewKeys() string {
+	switch {
+	case c.filtering:
+		return "文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
+	case !c.regOK || len(c.reg.Repos) == 0:
+		return "a 登録  ? ヘルプ  q 終わる"
+	}
+	return crossKeys
 }
 
 // room is how many lines of body fit with keys.
@@ -730,9 +738,22 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// filterKey edits the filter: typed text, backspace, enter keeps it, esc clears it.
+// filterKey edits the filter: typed text, backspace, enter keeps it, esc clears it. ↑/↓
+// still move the cursor while typing (#106).
 func (c *CrossModel) filterKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
+	case "up", "down":
+		items, _ := c.layout(max(c.width, 20))
+		if k.String() == "down" {
+			c.cursor = min(c.cursor+1, len(items)-1)
+		} else {
+			c.cursor = max(c.cursor-1, 0)
+		}
+		c.cursor = max(c.cursor, 0)
+		if c.cursor < len(items) {
+			c.selKey = items[c.cursor].key()
+		}
+		return nil
 	case "enter":
 		c.filtering = false
 	case "esc":

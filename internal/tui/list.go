@@ -157,9 +157,12 @@ func (m *Model) listKey(s string) tea.Cmd {
 	return nil
 }
 
-// filterKey edits the filter: typed text, backspace, enter keeps it, esc clears it.
+// filterKey edits the filter: typed text, backspace, enter keeps it, esc clears it. ↑/↓
+// still move the cursor while typing (#106).
 func (l *listState) filterKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
+	case "up", "down":
+		return m.listKey(k.String())
 	case "enter":
 		l.filtering = false
 	case "esc":
@@ -176,6 +179,21 @@ func (l *listState) filterKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	l.cursor = 0
 	l.clamp(m)
 	return nil
+}
+
+// listKeys are the list's keys; while typing the filter, the ones that work there.
+func (m *Model) listKeys() string {
+	if m.list.filtering {
+		return "文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
+	}
+	keys := "enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
+	if m.opt.Sync != nil {
+		keys = "enter 開く  N PR から始める  O ほかの人の PR  g 取り込む  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
+	}
+	if m.opt.Crumb != "" {
+		keys = "esc 横断に戻る  " + keys
+	}
+	return keys
 }
 
 func (m *Model) renderList() string {
@@ -198,13 +216,7 @@ func (m *Model) renderList() string {
 	}
 	w := max(m.width, 20)
 	header := spread(title, "あなたの番 "+itoa(user)+" ・ エージェントの番 "+itoa(agent), w-1)
-	keys := "enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
-	if m.opt.Sync != nil {
-		keys = "enter 開く  N PR から始める  O ほかの人の PR  g 取り込む  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
-	}
-	if m.opt.Crumb != "" {
-		keys = "esc 横断に戻る  " + keys
-	}
+	keys := m.listKeys()
 	rows := m.list.rows(m)
 	var body []string
 	if m.list.filtering || m.list.filter != "" {
