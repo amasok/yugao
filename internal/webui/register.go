@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/webauthn"
 )
@@ -30,6 +31,9 @@ const RegisterTimeout = 2 * time.Minute
 
 // Registrar is the app.WebRegistrar of the TUI.
 type Registrar struct {
+	// Lang is the TUI's display language: the registration's page is written in it
+	// (openspec/changes/i18n/design.md 4.5). The zero value is Japanese.
+	Lang i18n.Lang
 	// Log gets why a request was refused (nil: nowhere; the TUI holds the terminal).
 	Log io.Writer
 	// Timeout is RegisterTimeout unless set (the tests).
@@ -38,7 +42,7 @@ type Registrar struct {
 
 // Register starts a registration's server.
 func (g Registrar) Register(ctx context.Context, registered []webauthn.Credential) (app.WebRegistration, error) {
-	r, err := StartRegistration(ctx, RegisterOptions{Registered: registered, Log: g.Log, Timeout: g.Timeout})
+	r, err := StartRegistration(ctx, RegisterOptions{Lang: g.Lang, Registered: registered, Log: g.Log, Timeout: g.Timeout})
 	if err != nil {
 		return nil, err
 	}
@@ -47,6 +51,9 @@ func (g Registrar) Register(ctx context.Context, registered []webauthn.Credentia
 
 // RegisterOptions are what a registration runs on.
 type RegisterOptions struct {
+	// Lang is the language of the registration's page (the TUI's). The zero value is
+	// Japanese.
+	Lang i18n.Lang
 	// Registered are the keys already registered: the browser is told not to make them
 	// again (excludeCredentials).
 	Registered []webauthn.Credential

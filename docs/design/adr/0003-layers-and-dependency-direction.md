@@ -13,7 +13,7 @@ yugao は TUI・CLI・MCP の 3 つの入り口を持つ。層を決めずに作
 
    | 層 | パッケージ (今あるもの・予定) | import してよいもの |
    |---|---|---|
-   | ドメイン | `internal/domain/...` | 標準ライブラリ (ファイル・ネットワーク・プロセス・乱数を除く)、ほかのドメイン |
+   | ドメイン | `internal/domain/...`・`internal/i18n` (日本語と英語の文言の組。#46) | 標準ライブラリ (ファイル・ネットワーク・プロセス・乱数を除く)、ほかのドメイン |
    | アプリ | `internal/app` | ドメイン、共有の型、共通 |
    | adapter | `internal/store`・`internal/github`・`internal/gitrepo`・`internal/browser`・`internal/config` | ドメイン、共有の型、共通、自分に許された外部ライブラリ (ADR 0004) |
    | 入り口 | `internal/tui`・`internal/cli`・`internal/mcpserver` | アプリ、ドメイン、共有の型、共通、入り口の共通、`browser` だけの adapter |

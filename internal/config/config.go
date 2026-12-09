@@ -111,6 +111,9 @@ func validate(c Config) error {
 	if !slices.Contains(settings.Themes, c.UI.Theme) {
 		return fmt.Errorf("ui.theme: unknown value %q (want auto, dark or light)", termsafe.String(c.UI.Theme))
 	}
+	if !slices.Contains(settings.Languages, c.UI.Language) {
+		return fmt.Errorf("ui.language: unknown value %q (want auto, ja or en)", termsafe.String(c.UI.Language))
+	}
 	if !slices.Contains(settings.SendModes, c.Review.Send) {
 		return fmt.Errorf("review.send: unknown value %q (want submit or pending)", termsafe.String(c.Review.Send))
 	}

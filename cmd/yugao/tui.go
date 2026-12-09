@@ -14,7 +14,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/yugao/internal/agentask"
+	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/tui"
@@ -59,7 +61,9 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	// before the TUI takes the terminal
 	// [ui] editor is empty when config.toml can be written by someone else
 	// (cfg.EditorRefused): $VISUAL and $EDITOR then.
-	theme := screenOptions{theme: tui.ThemeFor(cfg.UI.Theme), editor: cfg.UI.Editor, editorRefused: cfg.EditorRefused}
+	// The language the root decided (decideLang), the same on every screen.
+	lang := cli.Lang(cmd)
+	theme := screenOptions{lang: lang, theme: tui.ThemeFor(cfg.UI.Theme), editor: cfg.UI.Editor, editorRefused: cfg.EditorRefused}
 	// The agent A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章): why there is none is
 	// said when A is pressed.
 	theme.asker, theme.askerErr = wire.Asker(cfg)
@@ -72,7 +76,7 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	// server is internal/webui's (internal/wire cannot import it: webui's tests build on
 	// wire); it logs nowhere, the TUI holds the terminal.
 	theme.web = tui.WebKeys{Enabled: cfg.WebApproval.Enabled, Refused: cfg.WebApprovalRefused,
-		Registrar: webui.Registrar{}}
+		Registrar: webui.Registrar{Lang: lang}}
 	// Where it started decides the screen, before any store is opened (made).
 	place, err := wire.Locate(ctx, dir)
 	if err != nil {
@@ -99,6 +103,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 	web := theme.web
 	web.Credentials = s.WebCredentials()
 	return tui.Options{
+		Lang:          theme.lang,
 		WebKeys:       web,
 		Review:        s.Review,
 		Query:         s.Query,
@@ -119,6 +124,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 // screenOptions are the settings every repository's screen gets: the style, and the agent
 // of [agent].
 type screenOptions struct {
+	lang          i18n.Lang // the display language (the root's decideLang)
 	theme         mdrender.Theme
 	editor        string // [ui] editor: tried before $VISUAL and $EDITOR
 	editorRefused string // why [ui] editor was not taken ("" none)
@@ -151,6 +157,7 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 	web := theme.web
 	web.Credentials = cs.WebCredentials()
 	return tui.RunCross(ctx, tui.CrossOptions{
+		Lang:         theme.lang,
 		WebKeys:      web,
 		Cross:        cs.Cross,
 		Folder:       cs.Folder,

@@ -24,11 +24,11 @@
 
 触るファイル: `internal/settings/settings.go` (`UIConfig.Language`、既定 `auto`)、`internal/config/config.go` (検査)、`cmd/yugao/main.go` (`newRoot` の最初に `decideLang`。コマンドを組み立てる前)、`cmd/yugao/tui.go` (`tui.Options.Lang`、`webui.Registrar` に TUI の言語)、`cmd/yugao/mcp.go` (`Server.Lang`)、`cmd/yugao/web.go` (webui のサーバーの `Lang`)、`internal/cli/cli.go` (コマンドが言語を持つ口)、`internal/tui/tui.go` (`Options.Lang`・`Model.lang`)、`internal/mcpserver/server.go` (`Server.Lang`、`mcp.AddTool` の包みと `toolError` で `i18n.Message`)、`internal/webui/server.go`・`register.go` (`Lang`)、`internal/testguard/testguard.go` (`YUGAO_LANG=ja`)、`docs/design/` のパッケージの表、`CLAUDE.md` (パッケージの表と「守ること」に「組で書く」)
 
-- [ ] 2.1 `[ui] language` (`auto`・`ja`・`en`・空) と検査のエラー。テスト
-- [ ] 2.2 root の `decideLang`: 設定が読めなくても止まらない。`SetDefault` と、TUI・MCP・Web・CLI に渡す。テスト: `YUGAO_LANG=en` で root を動かすと英語、設定 `ja` と `YUGAO_LANG=en` では英語、`language = "fr"` で `yugao tui` は今のとおり止まり、`yugao status` は止まらずロケールで決める
-- [ ] 2.3 MCP: `yugao mcp` の起動のときに決めた言語を `Server.Lang` に持ち、動いている間は変えない (説明の組は段 14)。包み: ハンドラーのエラーを `i18n.Message(s.Lang, err)` に。テスト
-- [ ] 2.4 テストのヘルパー `withLang` (`SetDefault` を置き、後始末で `Ja` に戻す) を、tui・mcpserver・webui・cli・cmd/yugao のテストで使える形で置く (design.md 7 章)
-- [ ] 2.5 文書の表と CLAUDE.md
+- [x] 2.1 `[ui] language` (`auto`・`ja`・`en`・空) と検査のエラー。テスト
+- [x] 2.2 root の `decideLang`: 設定が読めなくても止まらない。`SetDefault` と、TUI・MCP・Web・CLI に渡す。テスト: `YUGAO_LANG=en` で root を動かすと英語、設定 `ja` と `YUGAO_LANG=en` では英語、`language = "fr"` で `yugao tui` は今のとおり止まり、`yugao status` は止まらずロケールで決める
+- [x] 2.3 MCP: `yugao mcp` の起動のときに決めた言語を `Server.Lang` に持ち、動いている間は変えない (説明の組は段 14)。包み: ハンドラーのエラーを `i18n.Message(s.Lang, err)` に。テスト
+- [x] 2.4 テストのヘルパー `withLang` (`SetDefault` を置き、後始末で `Ja` に戻す) を、tui・mcpserver・webui・cli・cmd/yugao のテストで使える形で置く (design.md 7 章)
+- [x] 2.5 文書の表と CLAUDE.md
 
 ## 3. domain
 

@@ -20,6 +20,7 @@ yugao を、言葉と決まりがまとまる単位 (境界づけられたコン
 | **表示** (入り口) | TUI の画面とキー、差分の描き方、Markdown の整形とプレビュー、利用者への知らせ方 | `internal/tui` (入り口の共通: 日本語の表示名は `internal/ui/format`、Markdown は `internal/mdrender`) | 1 |
 | 組み立て | store・gitrepo・github のクライアントを作って入り口に渡す | `internal/wire` | 1 |
 | 共通の道具 | 端末の制御文字の除去、設定の置き場所 (XDG。store には使わない)、設定 | `internal/termsafe` (asagao から持ってくる), `internal/xdg`, `internal/config` | 1 |
+| 表示の言語 | 日本語と英語の文言の組 (`New`・`NewN`)、組から作るエラー (`Errorf`・`Message`)、言語の決め方 (`YUGAO_LANG` → `[ui] language` → ロケール)。どの層からも使う (ドメインの層、標準ライブラリだけ) | `internal/i18n` (asagao から写す。決めるのは `cmd/yugao` の `decideLang` だけ) | #46 |
 
 「中心」と書いた 3 つ (ローカルレビュー、コードの位置、送り出し) が、yugao がほかの PR レビューの道具と違うところ (ローカルでエージェントと往復し、承認したものだけを送る) で、設計の手間をかける場所。
 

@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/webauthn"
 )
@@ -47,6 +48,9 @@ const (
 
 // Options are what the server runs on.
 type Options struct {
+	// Lang is the display language of `yugao web`'s process, decided once by cmd/yugao's
+	// decideLang (openspec/changes/i18n/design.md 4.5). The zero value is Japanese.
+	Lang i18n.Lang
 	// Publish makes, binds and approves the screens (its WebCredentials connected).
 	Publish *app.Publish
 	// Credentials are the registered passkeys, read again at every check.

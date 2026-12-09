@@ -35,6 +35,9 @@ var Vars = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"
 // the XDG folders the test chose, which Setup keeps (see inherited).
 const EnvDir = "YUGAO_TESTGUARD_DIR"
 
+// LangVar is the environment variable of yugao's display language, set to ja by Setup.
+const LangVar = "YUGAO_LANG"
+
 // dirPrefix starts the name of every private directory, in os.TempDir.
 const dirPrefix = "yugao-test-"
 
@@ -100,6 +103,14 @@ func Setup() error {
 		}
 	}
 	if err := os.Setenv(EnvDir, tmp); err != nil {
+		os.RemoveAll(tmp)
+		return err
+	}
+	// The display language is Japanese, whatever the machine's (CI's LANG) says: the root
+	// decides it from the environment (openspec/changes/i18n/design.md 7 章). A test that
+	// wants English sets YUGAO_LANG itself; the processes it starts inherit that (an
+	// inherited directory above does not set it again).
+	if err := os.Setenv(LangVar, "ja"); err != nil {
 		os.RemoveAll(tmp)
 		return err
 	}

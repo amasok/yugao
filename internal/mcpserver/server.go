@@ -29,6 +29,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -73,6 +74,10 @@ type Server struct {
 	Approval *app.ApprovalShow
 	// Version is yugao's version, told to the client.
 	Version string
+	// Lang is the display language, decided once when `yugao mcp` starts (cmd/yugao's
+	// decideLang) and kept while the server runs: the errors of the tools and prompts are
+	// written in it (openspec/changes/i18n/design.md 4.2). The zero value is Japanese.
+	Lang i18n.Lang
 	// Now is the clock of the write limit (time.Now when nil).
 	Now func() time.Time
 
@@ -236,7 +241,7 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, write bool, h
 		}
 		out, err := h(ctx, by(req), in)
 		if err != nil {
-			return nil, nil, toolError(err)
+			return nil, nil, toolError(s.Lang, err)
 		}
 		b, err := result(out, outputLimit(t.Name))
 		if errors.Is(err, errTooLarge) {
@@ -291,11 +296,12 @@ func result(v any, limit int) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// toolError words err for the agent, with the argument it is about, terminal-safe.
-func toolError(err error) error {
+// toolError words err for the agent in l (i18n.Message), with the argument it is about,
+// terminal-safe.
+func toolError(l i18n.Lang, err error) error {
 	var ie *app.InputError
 	if errors.As(err, &ie) {
-		return errors.New(termsafe.String(ie.Field + ": " + ie.Err.Error()))
+		return errors.New(termsafe.String(ie.Field + ": " + i18n.Message(l, ie.Err)))
 	}
-	return errors.New(termsafe.String(err.Error()))
+	return errors.New(termsafe.String(i18n.Message(l, err)))
 }

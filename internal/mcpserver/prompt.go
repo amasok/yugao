@@ -55,7 +55,7 @@ func (s *Server) askReview(ctx context.Context, req *mcp.GetPromptRequest) (*mcp
 	}
 	question, err := app.AskQuestion(args["question"])
 	if err != nil {
-		return nil, toolError(err)
+		return nil, toolError(s.Lang, err)
 	}
 	t := app.AskTarget{Change: args["change"], Thread: args["thread"]}
 	_, hasLine := args["line"]
@@ -75,7 +75,7 @@ func (s *Server) askReview(ctx context.Context, req *mcp.GetPromptRequest) (*mcp
 	}
 	p, err := s.Query.AskPoint(ctx, promptBy(req), t)
 	if err != nil {
-		return nil, toolError(err)
+		return nil, toolError(s.Lang, err)
 	}
 	return &mcp.GetPromptResult{
 		Description: "レビューについての質問",

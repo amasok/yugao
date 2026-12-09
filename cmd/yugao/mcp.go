@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 
+	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/mcpserver"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/spf13/cobra"
@@ -34,7 +35,7 @@ Register it with the agent's MCP client; it is not meant to be run by hand.`,
 			}
 			defer s.Close()
 			srv := &mcpserver.Server{Review: s.Review, Query: s.Query, Sync: s.Sync, Status: s.Status, Approval: s.Approval,
-				Version: versionString()}
+				Version: versionString(), Lang: cli.Lang(cmd)} // (decided once, at the start: design.md 4.2)
 			return srv.Run(cmd.Context())
 		},
 	}
