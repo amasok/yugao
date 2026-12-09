@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
-	"errors"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -465,8 +465,8 @@ type ThreadFilter struct {
 }
 
 var (
-	errBadState  = errors.New("state は open・addressed・resolved・all のどれかです")
-	errBadOrigin = errors.New("origin は local・github・all のどれかです")
+	errBadState  = i18n.Errorf(tBadState)
+	errBadOrigin = i18n.Errorf(tBadOrigin)
 )
 
 func (f ThreadFilter) keep(th review.Thread, comments []review.Comment, side review.GHSide) (bool, error) {
@@ -559,7 +559,7 @@ func (q *Query) Diff(ctx context.Context, changeRef, path string) (readmodel.Dif
 }
 
 // ErrFileTooLarge is why File does not read a file over its limit.
-var ErrFileTooLarge = errors.New("ファイルが大きすぎます")
+var ErrFileTooLarge = i18n.Errorf(tFileTooBig)
 
 // FileContent is a file of a change's head, as git keeps it: not terminal-safe (the
 // Markdown preview cleans it as it splits it).

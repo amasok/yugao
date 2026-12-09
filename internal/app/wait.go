@@ -2,11 +2,11 @@ package app
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -26,7 +26,7 @@ const (
 // waitPoll is how often Wait looks.
 var waitPoll = time.Second
 
-var errWaitRange = errors.New("timeout_sec は 1〜1800 です")
+var errWaitRange = i18n.Errorf(tWaitRange)
 
 // WaitOptions change Wait.
 type WaitOptions struct {

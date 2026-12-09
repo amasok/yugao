@@ -76,8 +76,8 @@ func TestReadPlannedAttackOrderWhateverComesFirst(t *testing.T) {
 // Each of the several states of a store: nothing is decided, a note is given, no row.
 func TestReadPlannedAttackStoreStates(t *testing.T) {
 	for status, wantText := range map[string]string{
-		readmodel.CrossNewer:      statusNewer,
-		readmodel.CrossOlder:      statusOlder,
+		readmodel.CrossNewer:      statusNewer(),
+		readmodel.CrossOlder:      statusOlder(),
 		readmodel.CrossMissing:    "読めません: x",
 		readmodel.CrossUnreadable: "読めません: x",
 		"":                        "読めません: x",
@@ -158,7 +158,7 @@ func TestReadPlannedAttackHungWorktrees(t *testing.T) {
 	if time.Since(start) > 2*time.Second {
 		t.Errorf("took %v", time.Since(start))
 	}
-	if len(p.Notes) == 0 || p.Notes[0].Repo != "hung" || p.Notes[0].Text != statusTimeout {
+	if len(p.Notes) == 0 || p.Notes[0].Repo != "hung" || p.Notes[0].Text != statusTimeout() {
 		t.Errorf("notes = %+v", p.Notes)
 	}
 }
@@ -322,7 +322,7 @@ func TestStatusAttackHungPlannedReader(t *testing.T) {
 	if err != nil || time.Since(start) > 3*time.Second {
 		t.Fatalf("%v after %v", err, time.Since(start))
 	}
-	if st.Planned == nil || st.Planned.State != readmodel.PlannedUnavailable || st.Planned.Reason != statusTimeout {
+	if st.Planned == nil || st.Planned.State != readmodel.PlannedUnavailable || st.Planned.Reason != statusTimeout() {
 		t.Errorf("planned = %+v", st.Planned)
 	}
 }

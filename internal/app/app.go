@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Clock is the time the use cases write.
@@ -183,20 +184,28 @@ type InputError struct {
 func (e *InputError) Error() string { return e.Err.Error() }
 func (e *InputError) Unwrap() error { return e.Err }
 
+// Localize writes the error in l (the wrapped error's words).
+func (e *InputError) Localize(l i18n.Lang) string { return i18n.Message(l, e.Err) }
+
 func inputErr(field string, err error) error { return &InputError{Field: field, Err: err} }
 
 // ExistsError is why a review is not started: the head branch has a live one, ID.
 type ExistsError struct{ ID string }
 
-func (e *ExistsError) Error() string { return fmt.Sprintf("%s (%s)", review.ErrChangeExists, e.ID) }
+func (e *ExistsError) Error() string { return e.Localize(i18n.Default()) }
 func (e *ExistsError) Unwrap() error { return review.ErrChangeExists }
 
+// Localize writes the error in l.
+func (e *ExistsError) Localize(l i18n.Lang) string {
+	return fmt.Sprintf("%s (%s)", i18n.Message(l, review.ErrChangeExists), e.ID)
+}
+
 var (
-	ErrChangeNotFound  = errors.New("変更が見つかりません")
-	ErrThreadNotFound  = errors.New("スレッドが見つかりません")
-	ErrCommentNotFound = errors.New("コメントが見つかりません")
-	ErrAmbiguous       = errors.New("末尾の 6 字に合うものが 2 つ以上あります。id を全部書いてください")
-	ErrHeadMoved       = errors.New("読んでいる間に変更の head が変わりました。もう一度やり直してください")
+	ErrChangeNotFound  = i18n.Errorf(tChangeNotFound)
+	ErrThreadNotFound  = i18n.Errorf(tThreadNotFound)
+	ErrCommentNotFound = i18n.Errorf(tCommentNotFound)
+	ErrAmbiguous       = i18n.Errorf(tAmbiguous)
+	ErrHeadMoved       = i18n.Errorf(tHeadMoved)
 )
 
 // deps are what the use cases and the queries share.
@@ -395,7 +404,7 @@ func changeIDOf(ctx context.Context, st ReadStore, git Git, ref string) (string,
 			return err
 		}
 		if !ok {
-			return inputErr("change", fmt.Errorf("このブランチのレビューがありません (%s)。yugao review start で始めるか、変更の id かブランチの名前を指定してください", branch))
+			return inputErr("change", i18n.Errorf(tNoBranchReview, branch))
 		}
 		id = c.ID
 		return nil

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -70,7 +70,7 @@ type Signer interface {
 
 // ErrRevoked is why an operation of an approval that was discarded or done is held when
 // it is found to be sent again.
-var ErrRevoked = errors.New("この承認は捨てたか済んだものなので送りません。確認の画面で承認し直してください")
+var ErrRevoked = i18n.Errorf(tRevoked)
 
 // SendLock keeps sending to one process at a time (the store's send lock). It returns
 // ErrSendBusy when another holds it.
@@ -80,43 +80,44 @@ type SendLock interface {
 
 var (
 	// ErrSendBusy is another process sending the outbox.
-	ErrSendBusy = errors.New("別のプロセスが送っています")
+	ErrSendBusy = i18n.Errorf(tSendBusy)
 	// ErrUnfinished is a change with an operation not finished: no new approval.
-	ErrUnfinished = errors.New("送り出しの操作が終わっていません")
+	ErrUnfinished = i18n.Errorf(tUnfinished)
 	// ErrChanged is an approval of values that are no longer what is there.
-	ErrChanged = errors.New("画面を開いたあとに内容が変わりました")
+	ErrChanged = i18n.Errorf(tChanged)
 	// ErrAgentTurnPublish is the confirmation screen refused while it is the agent's turn.
-	ErrAgentTurnPublish = errors.New("エージェントの番です。取り戻してから PR を出してください")
+	ErrAgentTurnPublish = i18n.Errorf(tAgentTurnPublish)
 	// ErrNotGitHub is a repository whose remote was not GitHub's when the review started.
-	ErrNotGitHub = errors.New("GitHub のリポジトリではありません (レビューを始めたときの remote が github.com ではありません)")
+	ErrNotGitHub = i18n.Errorf(tNotGitHub)
 	// ErrRemoteChanged is a push URL that no longer points at the repository recorded.
-	ErrRemoteChanged = errors.New("remote が始めたときと違います")
+	ErrRemoteChanged = i18n.Errorf(tRemoteChanged)
 	// ErrNoTrackingBase is a base without its remote-tracking ref.
-	ErrNoTrackingBase = errors.New("base の remote 追跡のブランチがありません。git fetch してから開いてください")
+	ErrNoTrackingBase = i18n.Errorf(tNoTrackingBase)
 	// ErrNothingToRetry is a change with no failed operation.
-	ErrNothingToRetry = errors.New("もう一度送れる操作がありません")
+	ErrNothingToRetry = i18n.Errorf(tNothingToRetry)
 	// ErrNothingToDiscard is a change with no held or failed operation.
-	ErrNothingToDiscard = errors.New("捨てる操作がありません")
+	ErrNothingToDiscard = i18n.Errorf(tNothingToDiscard)
 	// ErrTooManyPushRuns is more hooks and settings run on push than the confirmation
 	// screen shows (readmodel.MaxPushRuns): what is not shown cannot be approved.
-	ErrTooManyPushRuns = fmt.Errorf("push のときに動くフックと設定が %d 件より多く、確認の画面に出しきれません。減らしてから開き直してください", readmodel.MaxPushRuns)
+	ErrTooManyPushRuns = i18n.Errorf(tTooManyPushRuns, readmodel.MaxPushRuns)
 )
 
 // changedBy is ErrChanged with what could not be read again at the approval (what, and
 // why: terminal-safe), so that the screen opened again says it (#43).
-func changedBy(what string, err error) error {
-	return fmt.Errorf("%w (%s: %s)", ErrChanged, what, termsafe.String(err.Error()))
+func changedBy(what i18n.Text, err error) error {
+	return i18n.Errorf(tChangedBy, ErrChanged, what, termsafe.String(err.Error()))
 }
 
 // pushRunsWhat names the hooks and settings in changedBy.
-const pushRunsWhat = "push のときに動くフックと設定"
+var pushRunsWhat = tPushRunsWhat
 
 // pushRunsError is git's failure to read what runs on push (approvalLocal.current): the
 // approval takes it as a change since the screen (#43), the screen shows it as it is.
 type pushRunsError struct{ err error }
 
-func (e *pushRunsError) Error() string { return e.err.Error() }
-func (e *pushRunsError) Unwrap() error { return e.err }
+func (e *pushRunsError) Error() string               { return e.err.Error() }
+func (e *pushRunsError) Localize(l i18n.Lang) string { return i18n.Message(l, e.err) }
+func (e *pushRunsError) Unwrap() error               { return e.err }
 
 // Publish is the use cases of making the pull request.
 type Publish struct {
@@ -266,20 +267,22 @@ func (s opsState) unfinished() bool {
 }
 
 // keyedError is a refusal in words that name the key to press next (#24); errors.Is still
-// finds the error it stands for.
+// finds the error it stands for. msg is an error of pairs (i18n.Errorf), written in the
+// language of whoever shows it.
 type keyedError struct {
 	err error
-	msg string
+	msg error
 }
 
-func (e *keyedError) Error() string { return e.msg }
-func (e *keyedError) Unwrap() error { return e.err }
+func (e *keyedError) Error() string               { return e.msg.Error() }
+func (e *keyedError) Unwrap() error               { return e.err }
+func (e *keyedError) Localize(l i18n.Lang) string { return i18n.Message(l, e.msg) }
 
-// stuckWords names the held and failed operations ("保留の merge", "失敗した送り出しの操作"),
-// whether they are all a merge's, and whether one failed ("" when there are none).
-func (s opsState) stuckWords() (what string, merge, failed bool) {
+// stuckWords names the held and failed operations ("保留の merge ", "失敗した送り出しの操作"),
+// whether they are all a merge's, and whether one failed (ok false when there are none).
+func (s opsState) stuckWords() (what i18n.Text, merge, failed, ok bool) {
 	if len(s.stuck) == 0 {
-		return "", false, false
+		return i18n.Text{}, false, false, false
 	}
 	held := false
 	merge = true
@@ -294,43 +297,43 @@ func (s opsState) stuckWords() (what string, merge, failed bool) {
 		}
 	}
 	switch {
+	case held && failed && merge:
+		what = tStuckHeldFailedMerge
+	case failed && merge:
+		what = tStuckFailedMerge
+	case merge:
+		what = tStuckHeldMerge
 	case held && failed:
-		what = "保留・失敗の"
+		what = tStuckHeldFailedOps
 	case failed:
-		what = "失敗した"
+		what = tStuckFailedOps
 	default:
-		what = "保留の"
+		what = tStuckHeldOps
 	}
-	if merge {
-		return what + " merge", merge, failed
-	}
-	return what + "送り出しの操作", merge, failed
+	return what, merge, failed, true
 }
 
-// stuckGuide is how to get the held and failed operations out of the way before then
-// ("" when there are none): x discards them (the user's choice only, never on its own); a
-// failed one of another approval may also be sent again with r.
-func (s opsState) stuckGuide(then string) string {
-	what, merge, failed := s.stuckWords()
-	if what == "" {
-		return ""
+// stuckGuide is how to get the held and failed operations out of the way before pulling
+// with F (nil when there are none): x discards them (the user's choice only, never on its
+// own); a failed one of another approval may also be sent again with r.
+func (s opsState) stuckGuide() error {
+	what, merge, failed, ok := s.stuckWords()
+	switch {
+	case !ok:
+		return nil
+	case failed && !merge:
+		return i18n.Errorf(tStuckGuideRetry, what, what)
 	}
-	if merge {
-		what += " " // "merge を", not "mergeを"
-	}
-	g := what + "があります。"
-	if failed && !merge {
-		g += "r でもう一度送るか、"
-	}
-	return g + "x で" + what + "を捨ててから" + then
+	return i18n.Errorf(tStuckGuide, what, what)
 }
 
-// unfinishedErr is ErrUnfinished in words that say what to press next, before then (#24).
-func unfinishedErr(s opsState, then string) error {
+// unfinishedFF is ErrUnfinished in words that say what to press next before pulling with F
+// (#24).
+func unfinishedFF(s opsState) error {
 	if s.blocking {
-		return &keyedError{ErrUnfinished, "送り出しの途中です。送り終えてから" + then + " (止まっているときは r で送る)"}
+		return &keyedError{ErrUnfinished, i18n.Errorf(tSendingThenFF)}
 	}
-	if g := s.stuckGuide(then); g != "" {
+	if g := s.stuckGuide(); g != nil {
 		return &keyedError{ErrUnfinished, g}
 	}
 	return ErrUnfinished
@@ -383,7 +386,7 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 	}
 	u, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
 	if err != nil {
-		return f, nil, fmt.Errorf("%w (%s)", ErrRemoteChanged, termsafe.String(err.Error()))
+		return f, nil, i18n.Errorf(tWithDetail, ErrRemoteChanged, termsafe.String(err.Error()))
 	}
 	f.PushURL = u
 	base, ok, err := p.git.TrackingOID(ctx, m.Remote, c.BaseBranch)
@@ -391,7 +394,7 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 		return f, nil, err
 	}
 	if !ok {
-		return f, nil, fmt.Errorf("%w (%s/%s)", ErrNoTrackingBase, m.Remote, c.BaseBranch)
+		return f, nil, i18n.Errorf(tWithDetail, ErrNoTrackingBase, m.Remote+"/"+c.BaseBranch)
 	}
 	f.BaseOID = base
 	if f.HeadOID, err = p.git.BranchOID(ctx, c.HeadBranch); err != nil {
@@ -566,7 +569,7 @@ func (p *Publish) planPublish(ctx context.Context, in ApproveInput) (*publishPla
 		}
 	}
 	if len(picked) > outbox.MaxRequestReviewers {
-		return nil, fmt.Errorf("一度に頼めるのは %d までです", outbox.MaxRequestReviewers)
+		return nil, i18n.Errorf(tTooManyRequests, outbox.MaxRequestReviewers)
 	}
 	now := p.now()
 	token, err := p.token()
@@ -968,7 +971,7 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 		return p.sendReview(ctx, o, s, c, m, res)
 	}
 	if o.ApprovalKind != outbox.ApprovalPublish && o.ApprovalKind != "" {
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の承認です"}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tUnknownApproval.In(i18n.Default())}, res)
 	}
 	if o.Kind == outbox.KindRequest {
 		return p.sendPublishRequest(ctx, o, approval, c, m, res)
@@ -984,14 +987,14 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 		case lk.Failed != nil:
 			return p.finish(ctx, o, *lk.Failed, res)
 		case lk.Moved:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: "リポジトリが承認したときと違います"}, res)
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tRepoMoved.In(i18n.Default())}, res)
 		case !lk.Complete:
 			// Not every pull request of the branch could be read: counted, so that it
 			// ends as failed (still to be looked for) and the user can retry or discard it.
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Retryable,
-				Message: "送れたか分からないので確かめていますが、ブランチの PR を読み切れません"}, res)
+				Message: tLookingIncomplete.In(i18n.Default())}, res)
 		case !o.FirstSentAt.IsZero() && p.remote.Now().Sub(o.FirstSentAt) < outbox.ResendAfter:
-			return false, "送れたか分からないので確かめています", nil
+			return false, tLooking.In(i18n.Default()), nil
 		}
 		// Every pull request was read and none is the create's: it was not made.
 	}
@@ -1002,10 +1005,10 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	cur.Draft, cur.ViewerID, cur.TaskLink = approved.Draft, approved.ViewerID, approved.TaskLink
 	switch {
 	case err != nil:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: termsafe.String("承認したあとに内容が変わりました: " + err.Error())}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: changedAfterErr(err)}, res)
 	case cur.Digest() != o.Digest:
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: "承認したあとに内容が変わりました: " + strings.Join(outbox.Changes(approved, cur), "、")}, res)
+			Message: changedAfter(joined(outbox.Changes(approved, cur)))}, res)
 	}
 	viewer, err := p.remote.Viewer(ctx)
 	switch {
@@ -1013,7 +1016,7 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
 	case viewer.ID != o.Viewer.ID:
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: termsafe.String("GitHub のアカウントが承認したときと違います (@" + o.Viewer.Login + " → @" + viewer.Login + ")")}, res)
+			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
 	}
 
 	if handled, done, msg, err := p.begin(ctx, &o, o.Kind == outbox.KindCreatePR, res); handled {
@@ -1026,7 +1029,7 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	case outbox.KindCreatePR:
 		r = p.remote.Create(ctx, o, s.tokens())
 	default:
-		r = outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の操作です"}
+		r = outbox.Report{Outcome: outbox.Refused, Message: tUnknownOp.In(i18n.Default())}
 	}
 	return p.finish(ctx, o, r, res)
 }

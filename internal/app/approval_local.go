@@ -2,12 +2,11 @@ package app
 
 import (
 	"context"
-	"fmt"
-	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -97,10 +96,10 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 	}
 	if ahead, behind, ok, err := p.git.Ahead(ctx, c.BaseBranch, cur.BaseOID); err == nil && ok {
 		if ahead > 0 {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("手元の %s は %s より %d コミット先", c.BaseBranch, out.BaseRef, ahead))
+			out.Warnings = append(out.Warnings, tLocalAhead.N(i18n.Default(), ahead, c.BaseBranch, out.BaseRef, ahead))
 		}
 		if behind > 0 {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("手元の %s は %s より %d コミット後ろ", c.BaseBranch, out.BaseRef, behind))
+			out.Warnings = append(out.Warnings, tLocalBehind.N(i18n.Default(), behind, c.BaseBranch, out.BaseRef, behind))
 		}
 	}
 	// The commits the push sends, and those after the head last asked to review.
@@ -188,7 +187,7 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 	link := review.LinkOf(c, m)
 	pushURL, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
 	if err != nil {
-		return l, fmt.Errorf("%w (%s)", ErrRemoteChanged, termsafe.String(err.Error()))
+		return l, i18n.Errorf(tWithDetail, ErrRemoteChanged, termsafe.String(err.Error()))
 	}
 	local, err := p.git.BranchOID(ctx, c.HeadBranch)
 	if err != nil {
@@ -215,8 +214,8 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 		}
 		if !ok {
 			// F refuses while held or failed operations are there: x first (#24).
-			if g := s.stuckGuide(" F で取り込んでください"); g != "" {
-				return l, &keyedError{ErrGitHubAhead, whyGitHubAheadPrefix + g}
+			if g := s.stuckGuide(); g != nil {
+				return l, &keyedError{ErrGitHubAhead, i18n.Errorf(tGitHubAheadStuck, g)}
 			}
 			return l, ErrGitHubAhead
 		}
@@ -268,9 +267,9 @@ func ciWarning(snap review.PRSnapshot) string {
 		return ""
 	}
 	names := snap.Checks.Failed() // not those still running
-	w := "CI が失敗しています"
+	w := tCIFailed.In(i18n.Default())
 	if len(names) > 0 {
-		w += " (" + strings.Join(names, "、") + ")"
+		w = tCIFailedOf.F(i18n.Default(), joined(names))
 	}
 	return termsafe.String(w)
 }

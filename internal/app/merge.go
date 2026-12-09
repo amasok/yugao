@@ -2,14 +2,13 @@ package app
 
 import (
 	"context"
-	"errors"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -28,36 +27,55 @@ type MergeRemote interface {
 }
 
 // MergeBlockedError is the merge screen refused: what is not as it must be, in words.
+// Reasons are the reasons written in i18n.Default() as it was made; Localize writes them in
+// the language asked.
 type MergeBlockedError struct {
 	Reasons []string
+	why     []error // the reasons, as errors of pairs
 }
 
-func (e *MergeBlockedError) Error() string {
-	return "merge できません: " + strings.Join(e.Reasons, "。")
+// mergeBlocked is the MergeBlockedError of why.
+func mergeBlocked(why []error) *MergeBlockedError {
+	e := &MergeBlockedError{why: why}
+	for _, w := range why {
+		e.Reasons = append(e.Reasons, i18n.Message(i18n.Default(), w))
+	}
+	return e
 }
 
-// Why the merge screen does not open (design.md 5.5).
-const (
-	whyDraft             = "draft の PR です。GitHub で Ready for review にしてから"
-	whyAgentTurn         = "エージェントの番です。取り戻してから"
-	whyUnpushed          = "push していないコミットがあります。S で送ってから"
-	whyGitHubAheadPrefix = "GitHub のブランチに手元にないコミットがあります。"
-	whyGitHubAhead       = whyGitHubAheadPrefix + "F で取り込んでから"
-	whyHeadsDiffer       = "手元と GitHub の head が違います"
-	whyNoHead            = "GitHub の head を読めませんでした"
-	whyUnfinished        = "終わっていない送り出しの操作があります。送り終えるか、x で捨ててから"
-	whyChanges           = "変更の依頼が残っています"
-	whyBlocked           = "保護のルールで止まっています (必須のレビュー・必須の check など)"
-	whyBehind            = "base より遅れています"
-	whyDirty             = "conflict があります"
-	whyUnknown           = "GitHub が計算中です。少し待ってから"
-	whyNotMergeable      = "GitHub が merge できると言っていません"
-	whyChecks            = "CI が成功していません"
-	whyReviewRequired    = "必須のレビューが残っています"
-	whyNoMethod          = "このリポジトリで使える merge の方法がありません"
-	whyBaseMoved         = "PR の base が結び付けたときと違います"
+func (e *MergeBlockedError) Error() string { return e.Localize(i18n.Default()) }
 
-	noteBranchKept = "merge したあと、ブランチは消しません (GitHub の設定に任せます)"
+// Localize writes the error in l.
+func (e *MergeBlockedError) Localize(l i18n.Lang) string {
+	rs := e.Reasons
+	if len(e.why) > 0 {
+		rs = make([]string, len(e.why))
+		for i, w := range e.why {
+			rs[i] = i18n.Message(l, w)
+		}
+	}
+	return tMergeBlocked.F(l, strings.Join(rs, tReasonsJoin.In(l)))
+}
+
+// Why the merge screen does not open (design.md 5.5): compared as values.
+var (
+	whyDraft          = i18n.Errorf(tWhyDraft)
+	whyAgentTurn      = i18n.Errorf(tWhyAgentTurn)
+	whyUnpushed       = i18n.Errorf(tWhyUnpushed)
+	whyGitHubAhead    = i18n.Errorf(tWhyGitHubAhead)
+	whyHeadsDiffer    = i18n.Errorf(tWhyHeadsDiffer)
+	whyNoHead         = i18n.Errorf(tWhyNoHead)
+	whyUnfinished     = i18n.Errorf(tWhyUnfinished)
+	whyChanges        = i18n.Errorf(tWhyChanges)
+	whyBlocked        = i18n.Errorf(tWhyBlocked)
+	whyBehind         = i18n.Errorf(tWhyBehind)
+	whyDirty          = i18n.Errorf(tWhyDirty)
+	whyUnknown        = i18n.Errorf(tWhyUnknown)
+	whyNotMergeable   = i18n.Errorf(tWhyNotMergeable)
+	whyChecks         = i18n.Errorf(tWhyChecks)
+	whyReviewRequired = i18n.Errorf(tWhyReviewReq)
+	whyNoMethod       = i18n.Errorf(tWhyNoMethod)
+	whyBaseMoved      = i18n.Errorf(tWhyBaseMoved)
 )
 
 // mergeOps tells whether a change's operations let a merge be approved: blocked while one
@@ -93,17 +111,17 @@ func canMergeChange(c review.Change) error {
 	return nil
 }
 
-// headWhy is why the local head and GitHub's are not the same ("" when they are).
-func (p approvalLocal) headWhy(ctx context.Context, local, gh string) (string, error) {
+// headWhy is why the local head and GitHub's are not the same (nil when they are).
+func (p approvalLocal) headWhy(ctx context.Context, local, gh string) (error, error) {
 	switch {
 	case gh == "":
 		return whyNoHead, nil
 	case gh == local:
-		return "", nil
+		return nil, nil
 	}
 	have, err := p.git.HasCommit(ctx, gh)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if have {
 		if ok, err := p.git.IsAncestor(ctx, gh, local); err != nil || ok {
@@ -119,7 +137,8 @@ func (p approvalLocal) headWhy(ctx context.Context, local, gh string) (string, e
 
 // mergeJudge is what GitHub's merge state says (design.md 5.5): why the screen does not
 // open, or a warning it opens with.
-func mergeJudge(snap review.PRSnapshot) (why []string, warn string) {
+func mergeJudge(snap review.PRSnapshot) (why []error, warn string) {
+	l := i18n.Default()
 	switch snap.MergeState {
 	case "CLEAN", "HAS_HOOKS":
 		return nil, ""
@@ -128,23 +147,23 @@ func mergeJudge(snap review.PRSnapshot) (why []string, warn string) {
 		failed, running := snap.Checks.Failed(), snap.Checks.Running()
 		switch {
 		case len(failed) > 0:
-			return nil, "必須でない check が失敗しています: " + strings.Join(failed, "、")
+			return nil, tChecksFailedOf.F(l, joined(failed))
 		case len(running) > 0:
-			return nil, "必須でない check が実行中です: " + strings.Join(running, "、")
+			return nil, tChecksRunningOf.F(l, joined(running))
 		case snap.Checks.State == "PENDING" || snap.Checks.State == "EXPECTED":
-			return nil, "必須でない check が実行中です"
+			return nil, tChecksRunning.In(l)
 		}
-		return nil, "必須でない check が失敗しています"
+		return nil, tChecksFailed.In(l)
 	case "BLOCKED":
-		return []string{whyBlocked}, ""
+		return []error{whyBlocked}, ""
 	case "BEHIND":
-		return []string{whyBehind}, ""
+		return []error{whyBehind}, ""
 	case "DIRTY":
-		return []string{whyDirty}, ""
+		return []error{whyDirty}, ""
 	case "DRAFT":
-		return []string{whyDraft}, ""
+		return []error{whyDraft}, ""
 	case "UNKNOWN":
-		return []string{whyUnknown}, ""
+		return []error{whyUnknown}, ""
 	}
 	// Not given (or not one GitHub documents): only a mergeable pull request whose checks
 	// passed (or that has none) and that needs no review.
@@ -192,7 +211,7 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 		return out, err
 	}
 	if p.sync == nil {
-		return out, errors.New("merge する仕組みがありません")
+		return out, i18n.Errorf(tNoMergeSender)
 	}
 	id, err := p.changeID(ctx, changeRef)
 	if err != nil {
@@ -251,7 +270,7 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 		return out, err
 	}
 	link := review.LinkOf(c, m)
-	var why []string
+	var why []error
 	if snap.IsDraft {
 		why = append(why, whyDraft)
 	}
@@ -269,9 +288,11 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 	again, blocked := mergeOps(s)
 	if w == whyGitHubAhead && again {
 		// F refuses while the held or failed merge is there: x first (#24).
-		w = whyGitHubAheadPrefix + s.stuckGuide(" F で取り込んでください")
+		if g := s.stuckGuide(); g != nil {
+			w = i18n.Errorf(tGitHubAheadStuck, g)
+		}
 	}
-	if w != "" {
+	if w != nil {
 		why = append(why, w)
 	}
 	if snap.BaseBranch != c.BaseBranch {
@@ -294,7 +315,7 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 		why = append(why, whyNoMethod)
 	}
 	if len(why) > 0 {
-		return out, &MergeBlockedError{Reasons: why}
+		return out, mergeBlocked(why)
 	}
 	out = readmodel.MergePreview{ChangeID: c.ID, Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name,
 		Number: link.Number, PRNodeID: link.NodeID,
@@ -314,16 +335,16 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 		out.Warnings = append(out.Warnings, termsafe.String(warn))
 	}
 	if again {
-		out.Warnings = append(out.Warnings, "保留・失敗した merge の操作は、承認し直すと捨てます")
+		out.Warnings = append(out.Warnings, tMergeAgainWarn.In(i18n.Default()))
 	}
 	n, err := p.openLocalThreads(ctx, c.ID)
 	if err != nil {
 		return out, err
 	}
 	if n > 0 {
-		out.Notes = append(out.Notes, "未解決のローカルのスレッドが "+strconv.Itoa(n)+" 件あります (ローカルにだけ残ります)")
+		out.Notes = append(out.Notes, tOpenLocalThreads.N(i18n.Default(), n, n))
 	}
-	out.Notes = append(out.Notes, noteBranchKept)
+	out.Notes = append(out.Notes, tNoteBranchKept.In(i18n.Default()))
 	return out, nil
 }
 
@@ -410,7 +431,7 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 		return nil, opsState{}, err
 	}
 	if c.Turn != review.TurnUser {
-		return nil, opsState{}, errors.New(whyAgentTurn)
+		return nil, opsState{}, i18n.Errorf(tWhyAgentTurn)
 	}
 	m, _, err := tx.RepoMeta()
 	if err != nil {
@@ -421,7 +442,7 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 		return nil, opsState{}, err
 	}
 	if _, blocked := mergeOps(s); blocked {
-		return nil, opsState{}, errors.New(whyUnfinished)
+		return nil, opsState{}, i18n.Errorf(tWhyUnfinished)
 	}
 	link := review.LinkOf(c, m)
 	if !linkVerified(p.linker, c, m) || !strings.EqualFold(link.Owner, pv.Owner) || !strings.EqualFold(link.Name, pv.Name) ||
@@ -447,7 +468,7 @@ func (p *Publish) sendMerge(ctx context.Context, o outbox.Op, c review.Change, m
 	res *readmodel.SendResult) (bool, string, error) {
 	ap := o.Merge
 	if ap == nil {
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "merge の中身がありません"}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoMergePayload.In(i18n.Default())}, res)
 	}
 	// 1. The pull request read again, before the fingerprint: a branch GitHub deleted with
 	// the merge must not hold a merge that was made.
@@ -460,7 +481,7 @@ func (p *Publish) sendMerge(ctx context.Context, o outbox.Op, c review.Change, m
 	}
 	// 2. The whole approval (6.2): the link, the branches and the local head.
 	if !linkVerified(p.linker, c, m) {
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgLinkChanged}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tLinkChanged.In(i18n.Default())}, res)
 	}
 	link := review.LinkOf(c, m)
 	cur := *ap
@@ -468,12 +489,12 @@ func (p *Publish) sendMerge(ctx context.Context, o outbox.Op, c review.Change, m
 	cur.Branch, cur.BaseBranch, cur.BaseRepo = c.HeadBranch, c.BaseBranch, m.Owner+"/"+m.Name
 	local, err := p.git.BranchOID(ctx, c.HeadBranch)
 	if err != nil {
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: termsafe.String(msgChangedAfter + err.Error())}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: changedAfterErr(err)}, res)
 	}
 	cur.HeadOID = local
 	if outbox.MergeDigest(cur, o.Viewer.ID) != o.Digest || outbox.MergeDigest(*ap, o.Viewer.ID) != o.Digest {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: msgChangedAfter + strings.Join(outbox.MergeChanges(*ap, cur), "、")}, res)
+			Message: changedAfter(joined(outbox.MergeChanges(*ap, cur)))}, res)
 	}
 	viewer, err := p.remote.Viewer(ctx)
 	switch {
@@ -481,7 +502,7 @@ func (p *Publish) sendMerge(ctx context.Context, o outbox.Op, c review.Change, m
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
 	case viewer.ID != o.Viewer.ID:
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: termsafe.String("GitHub のアカウントが承認したときと違います (@" + o.Viewer.Login + " → @" + viewer.Login + ")")}, res)
+			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
 	}
 	// 3. The merge, with the approved head as expectedHeadOid.
 	if handled, done, msg, err := p.begin(ctx, &o, true, res); handled {

@@ -7,6 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -23,14 +24,6 @@ const (
 	maxOriginLines = 40
 	// originBefore is how many lines before the thread's are given.
 	originBefore = 2
-)
-
-// Why OriginCode has no lines.
-const (
-	originNoCommit = "元のコミットが手元にありません"
-	originTooLarge = "ファイルが大きすぎるので抜き出しません"
-	originNoFile   = "元のコミットからファイルを読めませんでした"
-	originNoLine   = "元のコミットにこの位置の行がありません"
 )
 
 // visibleThread is thread ref and its change, when viewer may read one of its comments.
@@ -76,7 +69,7 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 	}
 	for _, o := range []string{a.CommitOID, oid} {
 		if o == "" {
-			out.Missing = originNoCommit
+			out.Missing = tOriginNoCommit.In(i18n.Default())
 			return out, nil
 		}
 		ok, err := q.git.HasCommit(ctx, o)
@@ -84,7 +77,7 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 			return out, err
 		}
 		if !ok {
-			out.Missing = originNoCommit
+			out.Missing = tOriginNoCommit.In(i18n.Default())
 			return out, nil
 		}
 	}
@@ -98,16 +91,16 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 	}
 	n, err := q.git.FileSize(ctx, oid, path)
 	if err != nil {
-		out.Missing = originNoFile
+		out.Missing = tOriginNoFile.In(i18n.Default())
 		return out, nil
 	}
 	if n > maxOriginFile {
-		out.Missing = originTooLarge
+		out.Missing = tOriginTooLarge.In(i18n.Default())
 		return out, nil
 	}
 	data, err := q.git.File(ctx, oid, path, maxOriginFile)
 	if err != nil || len(data) > maxOriginFile {
-		out.Missing = originNoFile
+		out.Missing = tOriginNoFile.In(i18n.Default())
 		return out, nil
 	}
 	lines := strings.Split(string(data), "\n")
@@ -115,7 +108,7 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 		lines = lines[:len(lines)-1]
 	}
 	if a.StartLine < 1 || a.StartLine > len(lines) {
-		out.Missing = originNoLine
+		out.Missing = tOriginNoLine.In(i18n.Default())
 		return out, nil
 	}
 	from, to := max(1, a.StartLine-originBefore), min(a.Line, len(lines))

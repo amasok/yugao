@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -202,7 +203,7 @@ func (a *ApprovalShow) publish(ctx context.Context, l approvalLocal, hp *headPla
 }
 
 // errNotRead is why a screen of the pull request does not open before the first sync.
-var errNotRead = errors.New("PR の値をまだ取り込んでいません (TUI で開くと取り込みます)")
+var errNotRead = i18n.Errorf(tNotReadYet)
 
 // storedRead is the pull request as the last sync wrote it (design-output.md 1.1): what
 // the GitHub stage reads from GitHub, from the store's copy. false before the first sync.

@@ -3,12 +3,12 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -52,15 +52,15 @@ type FFRemote interface {
 
 var (
 	// ErrNoPRLink is a change without a signed link to its pull request.
-	ErrNoPRLink = errors.New("PR との結び付きの署名を確かめられません (L で結び直してください)")
+	ErrNoPRLink = i18n.Errorf(tNoPRLink)
 	// ErrPRClosed is a pull request that is not open.
-	ErrPRClosed = errors.New("PR は閉じられています")
+	ErrPRClosed = i18n.Errorf(tPRClosed)
 	// ErrNothingToFastForward is a local branch that has every commit of GitHub's.
-	ErrNothingToFastForward = errors.New("GitHub のブランチに手元にないコミットはありません")
+	ErrNothingToFastForward = i18n.Errorf(tNothingToFF)
 	// ErrHeadBranchDiffers is a pull request whose head branch is not the change's.
-	ErrHeadBranchDiffers = errors.New("PR の head のブランチが変更のブランチと違います")
+	ErrHeadBranchDiffers = i18n.Errorf(tHeadBranchDiffer)
 	// ErrNotPublished is a change that has no pull request yet.
-	ErrNotPublished = errors.New("PR を出した変更ではありません")
+	ErrNotPublished = i18n.Errorf(tNotPublished)
 )
 
 // FastForward is the fast-forward's use cases.
@@ -110,7 +110,7 @@ func (f *FastForward) PrepareFastForward(ctx context.Context, by actor.Actor, ch
 		return out, ErrHeadBranchDiffers
 	}
 	if !review.ValidOID(head.HeadOID) {
-		return out, fmt.Errorf("GitHub の head が oid ではありません")
+		return out, i18n.Errorf(tHeadNotOID)
 	}
 	local, err := f.git.BranchOID(ctx, c.HeadBranch)
 	if err != nil {
@@ -150,7 +150,7 @@ func (f *FastForward) PrepareFastForward(ctx context.Context, by actor.Actor, ch
 	switch {
 	case out.MoreRuns > 0:
 		out.Guide = readmodel.GuideFor(outbox.FFSettings, out.Worktree, c.HeadBranch,
-			fmt.Sprintf("確認の画面に出しきれない %d 件より多い設定", readmodel.MaxPushRuns))
+			tTooManySettings.F(i18n.Default(), readmodel.MaxPushRuns))
 	case diverged(head, local):
 		out.Guide = readmodel.GuideFor(outbox.FFDiverged, out.Worktree, c.HeadBranch, "")
 	case len(out.Commits)+out.More > outbox.MaxFFCommits:
@@ -198,7 +198,7 @@ func (f *FastForward) loadFF(ctx context.Context, id string) (review.Change, rev
 			return err
 		}
 		if s.blocking || s.unfinished() {
-			return unfinishedErr(s, " F で取り込んでください")
+			return unfinishedFF(s)
 		}
 		return nil
 	})
@@ -294,7 +294,7 @@ func (f *FastForward) RunFastForward(ctx context.Context, by actor.Actor, p read
 		return res, err
 	}
 	if p.Guide != nil || p.MoreRuns > 0 || p.Request.ChangeID == "" || p.Request.ChangeID != p.ChangeID {
-		return res, errors.New("早送りできない画面です")
+		return res, i18n.Errorf(tNotFFScreen)
 	}
 	unlock, err := f.lock.LockSend(ctx)
 	if err != nil {
@@ -305,7 +305,7 @@ func (f *FastForward) RunFastForward(ctx context.Context, by actor.Actor, p read
 		return res, err
 	}
 	if err := f.git.CleanFastForward(ctx); err != nil {
-		res.Warnings = append(res.Warnings, "前の早送りの残りを消せませんでした: "+termsafe.String(err.Error()))
+		res.Warnings = append(res.Warnings, tFFCleanFailed.F(i18n.Default(), termsafe.String(i18n.Message(i18n.Default(), err))))
 	}
 	if err := f.git.FastForward(ctx, p.Request); err != nil {
 		var s *outbox.FFStop
@@ -317,7 +317,7 @@ func (f *FastForward) RunFastForward(ctx context.Context, by actor.Actor, p read
 	}
 	res.Done = true
 	if _, err := f.refresh(ctx, by, p.ChangeID); err != nil {
-		res.Warnings = append(res.Warnings, "頭を読み直せませんでした: "+termsafe.String(err.Error()))
+		res.Warnings = append(res.Warnings, tFFRefreshFailed.F(i18n.Default(), termsafe.String(i18n.Message(i18n.Default(), err))))
 	}
 	return res, nil
 }

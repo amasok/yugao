@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -28,9 +27,9 @@ type ReviewerRemote interface {
 
 var (
 	// ErrLookupTooSoon is a name typed on the screen less than a second after the last.
-	ErrLookupTooSoon = errors.New("名前の問い合わせは 1 秒に 1 回までです。少し待ってから入れてください")
+	ErrLookupTooSoon = i18n.Errorf(tLookupTooSoon)
 	// ErrPickedUnknown is a reviewer approved that the screen did not show.
-	ErrPickedUnknown = errors.New("確認の画面に出していないレビュアーです。開き直してください")
+	ErrPickedUnknown = i18n.Errorf(tPickedUnknown)
 )
 
 // lookupGap is how far apart the names typed on the screen are looked up (design.md 3 章).
@@ -80,9 +79,9 @@ func proposals(tx ReadTx, id string) (kept []review.ReviewerName, dropped int, e
 func proposalWarning(dropped int) string {
 	switch {
 	case dropped < 0:
-		return "エージェントの案を読めないので使いません"
+		return tProposalsUnread.In(i18n.Default())
 	case dropped > 0:
-		return fmt.Sprintf("案のうち %d 件は形が違うので使いません", dropped)
+		return tProposalsDropped.N(i18n.Default(), dropped, dropped)
 	}
 	return ""
 }
@@ -157,7 +156,7 @@ func (p *Publish) lookup(ctx context.Context, owner string, cs []candidate) []re
 		// Not the rows asked for: none of them is used.
 		found = make([]review.FoundReviewer, len(cs))
 		for i := range found {
-			found[i] = review.FoundReviewer{Name: cs[i].name, Why: review.WhyUnconfirmed.In(i18n.Default())}
+			found[i] = review.FoundReviewer{Name: cs[i].name, Why: review.WhyUnconfirmed.In(i18n.Default()), Kind: review.FoundUnconfirmed}
 		}
 	}
 	for i := range found {
@@ -169,7 +168,7 @@ func (p *Publish) lookup(ctx context.Context, owner string, cs []candidate) []re
 		if !ok {
 			f.ID, f.Display = "", ""
 			if f.Why == "" {
-				f.Why = review.WhyUnconfirmed.In(i18n.Default())
+				f.Why, f.Kind = review.WhyUnconfirmed.In(i18n.Default()), review.FoundUnconfirmed
 			}
 		}
 		f.Why = termsafe.String(f.Why)
@@ -225,7 +224,7 @@ func notViewer(cs []candidate, viewer string) []candidate {
 }
 
 // ErrAskSelf is the viewer typed on a confirmation screen.
-var ErrAskSelf = errors.New("自分 (GitHub のアカウント) にはレビューを頼めません")
+var ErrAskSelf = i18n.Errorf(tAskSelf)
 
 // addCandidate adds a key to what change id's screen may ask.
 func (p *Publish) addCandidate(id, key string) {
@@ -402,8 +401,8 @@ func (p *Publish) LookupReviewer(ctx context.Context, by actor.Actor, changeRef,
 	p.mineMu.Unlock()
 	cs := []candidate{{name: n, source: readmodel.SourceTyped, selected: true}}
 	found := p.lookup(ctx, m.Owner, cs)
-	if why := review.WhyUnconfirmed.In(i18n.Default()); found[0].Why == why {
-		return out, errors.New(why + ": " + n.Name)
+	if found[0].Kind == review.FoundUnconfirmed {
+		return out, i18n.Errorf(tUnconfirmedName, review.WhyUnconfirmed, n.Name)
 	}
 	rows, keys := publishRows(cs, found)
 	for _, k := range keys {
@@ -433,14 +432,6 @@ func approvalHasRequest(tx ReadTx, id string) (bool, error) {
 	return false, nil
 }
 
-// Why the review request of an approval to publish is held or failed.
-const (
-	msgNoCreateYet    = "PR の作成が済んでいません"
-	msgOtherPR        = "送り先の PR が、この承認で作った PR と違います"
-	msgRequestRefused = "PR は出しました。レビューの依頼は送れませんでした: "
-	msgRequestAgain   = " (S で頼み直せます)"
-)
-
 // sendPublishRequest sends o, the review request of an approval to publish (design.md
 // 5.2): its fingerprint made again from its payload and the repository, to the pull
 // request of the change's signed link, which must be the one the same approval's create
@@ -449,10 +440,10 @@ func (p *Publish) sendPublishRequest(ctx context.Context, o outbox.Op, approval 
 	m review.RepoMeta, res *readmodel.SendResult) (bool, string, error) {
 	rq := o.Request
 	if rq == nil || len(rq.Users)+len(rq.Teams) == 0 {
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "レビューの依頼の中身がありません"}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoRequestPayload.In(i18n.Default())}, res)
 	}
 	if outbox.RequestDigest(*rq, o.Viewer.ID) != o.Digest || !strings.EqualFold(rq.Owner, m.Owner) || !strings.EqualFold(rq.Name, m.Name) {
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgChangedAfter + "レビューを頼む相手"}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: changedAfter(tRequestWhom.In(i18n.Default()))}, res)
 	}
 	var create *outbox.Op
 	for i := range approval {
@@ -463,13 +454,13 @@ func (p *Publish) sendPublishRequest(ctx context.Context, o outbox.Op, approval 
 	link := review.LinkOf(c, m)
 	switch {
 	case create == nil || create.State != outbox.Done:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgNoCreateYet}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tNoCreateYet.In(i18n.Default())}, res)
 	case !linkVerified(p.linker, c, m):
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgLinkChanged}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tLinkChanged.In(i18n.Default())}, res)
 	case !strings.EqualFold(link.Owner, rq.Owner) || !strings.EqualFold(link.Name, rq.Name) ||
 		link.Number != create.Result.Number || !review.ValidNodeID(link.NodeID):
 		// The create's result is not signed: it only has to agree with the signed link.
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgOtherPR}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tOtherPR.In(i18n.Default())}, res)
 	}
 	viewer, err := p.remote.Viewer(ctx)
 	switch {
@@ -477,7 +468,7 @@ func (p *Publish) sendPublishRequest(ctx context.Context, o outbox.Op, approval 
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
 	case viewer.ID != o.Viewer.ID:
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: termsafe.String("GitHub のアカウントが承認したときと違います (@" + o.Viewer.Login + " → @" + viewer.Login + ")")}, res)
+			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
 	}
 	if handled, done, msg, err := p.begin(ctx, &o, false, res); handled {
 		return done, msg, err
@@ -486,9 +477,9 @@ func (p *Publish) sendPublishRequest(ctx context.Context, o outbox.Op, approval 
 	switch {
 	case r.Outcome == outbox.Refused && r.Dropped:
 		// Asking the same again is dropped again: no "S で頼み直せます".
-		r.Message = termsafe.String(msgRequestRefused + r.Message)
+		r.Message = termsafe.String(tRequestRefused.F(i18n.Default(), r.Message))
 	case r.Outcome == outbox.Refused:
-		r.Message = termsafe.String(msgRequestRefused + r.Message + msgRequestAgain)
+		r.Message = termsafe.String(tRequestRefusedS.F(i18n.Default(), r.Message))
 	}
 	return p.finish(ctx, o, r, res)
 }

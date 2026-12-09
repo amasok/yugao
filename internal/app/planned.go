@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -47,10 +48,10 @@ type HeadsPeeker interface {
 
 // ErrNoPlannedPlace is planned branches with nowhere to look: no registration, or no
 // worktrees' place set for it.
-var ErrNoPlannedPlace = errors.New("横断の画面の p で PR 予定の場所を設定したリポジトリだけ読めます")
+var ErrNoPlannedPlace = i18n.Errorf(tNoPlannedPlace)
 
 // ErrPlannedRunning is a reading of the planned branches asked for while one runs.
-var ErrPlannedRunning = errors.New("PR 予定を読んでいます")
+var ErrPlannedRunning = i18n.Errorf(tPlannedRunning)
 
 // plannedRepoWait bounds the wait for one repository: its worktrees (a second) and its
 // store (a FIFO put in place of it never comes back). A variable for the tests.
@@ -58,7 +59,7 @@ var plannedRepoWait = crossPeekWait + time.Second
 
 // plannedRepoRunning is the note of a repository whose reading, given up on (out of
 // time), still runs: another is not begun beside it.
-const plannedRepoRunning = "読んでいます"
+func plannedRepoRunning() string { return tReading.In(i18n.Default()) }
 
 // PlannedReads marks the repositories whose planned branches are being read, so that a
 // reading given up on (out of time, its worktrees or store never coming back) is not
@@ -171,7 +172,7 @@ func plannedRefused(reg Registration) string {
 // beside a reading of name (reads) given up on that still runs.
 func plannedRepo(ctx context.Context, reads *PlannedReads, folders PlannedFolders, peeker HeadsPeeker, name, dir string) readmodel.PlannedRepo {
 	if !reads.begin(name) {
-		return readmodel.PlannedRepo{Name: name, Text: plannedRepoRunning}
+		return readmodel.PlannedRepo{Name: name, Text: plannedRepoRunning()}
 	}
 	ctx, cancel := context.WithTimeout(ctx, plannedRepoWait)
 	defer cancel()
@@ -184,7 +185,7 @@ func plannedRepo(ctx context.Context, reads *PlannedReads, folders PlannedFolder
 	case r := <-ch:
 		return r
 	case <-ctx.Done():
-		return readmodel.PlannedRepo{Name: name, Text: statusTimeout}
+		return readmodel.PlannedRepo{Name: name, Text: statusTimeout()}
 	}
 }
 
@@ -192,7 +193,7 @@ func readPlannedRepo(ctx context.Context, folders PlannedFolders, peeker HeadsPe
 	out := readmodel.PlannedRepo{Name: name}
 	w, err := folders.Worktrees(ctx, name, dir)
 	if err != nil {
-		out.Text = "読めません: " + err.Error()
+		out.Text = tCannotReadOf.F(i18n.Default(), i18n.Message(i18n.Default(), err))
 		return out
 	}
 	out.Excluded, out.NoBranch, out.More = w.Excluded, w.NoBranch, w.More
@@ -209,16 +210,16 @@ func readPlannedRepo(ctx context.Context, folders PlannedFolders, peeker HeadsPe
 	case readmodel.CrossNoData:
 		mine = nil // no store: every worktree is planned
 	case readmodel.CrossOlder:
-		out.Text = statusOlder
+		out.Text = statusOlder()
 		return out
 	case readmodel.CrossNewer:
-		out.Text = statusNewer
+		out.Text = statusNewer()
 		return out
 	default:
 		// Not read (busy, out of time, missing): nothing is decided.
 		out.Text = r.Reason
 		if out.Text == "" {
-			out.Text = statusTimeout
+			out.Text = statusTimeout()
 		}
 		return out
 	}
@@ -254,7 +255,7 @@ func (c *Cross) Planned(ctx context.Context) (readmodel.StatusPlanned, error) {
 
 // ErrBranchChanged is a planned branch to start whose worktree, looked at again, is no
 // longer there or names another branch than the one shown.
-var ErrBranchChanged = errors.New("ブランチが変わりました")
+var ErrBranchChanged = i18n.Errorf(tBranchChanged)
 
 // CheckPlanned looks again (design.md 4.2 の 1) at the worktree dir (relative to the
 // registered repository name) under the folder's worktrees' place, as the planned
@@ -331,7 +332,7 @@ func (s *Status) readPlanned(ctx context.Context) <-chan readmodel.StatusPlanned
 		case p := <-res:
 			ch <- p
 		case <-ctx.Done():
-			ch <- readmodel.PlannedNotRead(statusTimeout)
+			ch <- readmodel.PlannedNotRead(statusTimeout())
 		}
 	}()
 	return ch

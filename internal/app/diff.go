@@ -2,13 +2,12 @@ package app
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -29,10 +28,10 @@ type DiffInput struct {
 }
 
 var (
-	errBadRange         = errors.New("range は all・since_review・thread のどれかです")
-	errThreadOnlyRange  = errors.New("thread は range: thread のときだけ指定します")
-	errRangeNeedsThread = errors.New("range: thread には thread (スレッドの id) が要ります")
-	errPathNotInDiff    = errors.New("差分にないファイルです")
+	errBadRange         = i18n.Errorf(tBadRange)
+	errThreadOnlyRange  = i18n.Errorf(tThreadOnlyRange)
+	errRangeNeedsThread = i18n.Errorf(tRangeNeedsThread)
+	errPathNotInDiff    = i18n.Errorf(tPathNotInDiff)
 )
 
 // DiffRange is a change's diff in a range (spec local-review: 前回からの差分, review-tui: 修正
@@ -156,10 +155,10 @@ func (q *Query) sinceThread(ctx context.Context, c review.Change, th review.Thre
 	}
 	switch {
 	case !th.IsGitHub() || path == "":
-		out.Note = "このスレッドにはファイルの位置がありません"
+		out.Note = tNoteNoPlace.In(i18n.Default())
 		return nil
 	case !review.ValidOID(from):
-		out.Note = "スレッドを立てたときのコミットが分かりません"
+		out.Note = tNoteNoCommit.In(i18n.Default())
 		return nil
 	}
 	ok, err := q.git.HasCommit(ctx, from)
@@ -167,12 +166,12 @@ func (q *Query) sinceThread(ctx context.Context, c review.Change, th review.Thre
 		return err
 	}
 	if !ok {
-		out.Note = "元のコミットが手元にありません (" + review.Short(from) + "。force push で消えたかもしれません)"
+		out.Note = tNoteCommitGone.F(i18n.Default(), review.Short(from))
 		return nil
 	}
 	out.BaseOID = from
 	if from == c.HeadOID {
-		out.Note = "スレッドを立てたあとの push はありません"
+		out.Note = tNoteNoPushSince.In(i18n.Default())
 		return nil
 	}
 	all, err := q.git.Diff(ctx, from, c.HeadOID)
@@ -186,7 +185,7 @@ func (q *Query) sinceThread(ctx context.Context, c review.Change, th review.Thre
 		}
 	}
 	if len(kept) == 0 {
-		out.Note = "スレッドを立てたあと、このファイルは変わっていません"
+		out.Note = tNoteFileSame.In(i18n.Default())
 		return nil
 	}
 	out.Files = readmodel.FromDiff(kept)
@@ -198,7 +197,7 @@ func (q *Query) sinceThread(ctx context.Context, c review.Change, th review.Thre
 // in the head's history (the history was rewritten).
 func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, string, error) {
 	if c.ReviewedOID == "" {
-		return c.BaseOID, "まだエージェントに渡していないので、全体の差分を出します", nil
+		return c.BaseOID, tNoteNotHandedYet.In(i18n.Default()), nil
 	}
 	ok, err := q.git.HasCommit(ctx, c.ReviewedOID)
 	if err != nil {
@@ -210,7 +209,7 @@ func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, strin
 		}
 	}
 	if !ok {
-		return c.BaseOID, fmt.Sprintf("前回見た head (%s) が今の head の履歴にないので、全体の差分を出します", review.Short(c.ReviewedOID)), nil
+		return c.BaseOID, tNoteRewritten.F(i18n.Default(), review.Short(c.ReviewedOID)), nil
 	}
 	return c.ReviewedOID, "", nil
 }
@@ -222,7 +221,7 @@ func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, strin
 // and merges in between that are not the thread's fixes (their changes are in it too).
 func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.FixLink, keep func(anchor.File) bool, out *readmodel.Diff) error {
 	if len(links) == 0 {
-		out.Note = "このスレッドには修正コミットがありません"
+		out.Note = tNoteNoFixes.In(i18n.Default())
 		return nil
 	}
 	log, err := q.git.Log(ctx, c.BaseOID, c.HeadOID)
@@ -249,9 +248,9 @@ func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.Fix
 	}
 	var notes []string
 	if missing > 0 {
-		notes = append(notes, fmt.Sprintf("変更の範囲にない (履歴の書き換えで見失った) 修正コミット %d 個は出していません", missing))
+		notes = append(notes, tNoteFixesMissing.N(i18n.Default(), missing, missing))
 	}
-	defer func() { out.Note = strings.Join(notes, "。") }()
+	defer func() { out.Note = strings.Join(notes, tReasonsJoin.In(i18n.Default())) }()
 	if first < 0 {
 		return nil
 	}
@@ -282,14 +281,14 @@ func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.Fix
 			}
 		}
 		if other > 0 {
-			notes = append(notes, fmt.Sprintf("修正コミットのあいだにある、ほかのコミット %d 個の変更も含みます", other))
+			notes = append(notes, tNoteOtherCommits.N(i18n.Default(), other, other))
 		}
 		if len(merges) > 0 {
-			notes = append(notes, fmt.Sprintf("修正コミットのあいだにマージ (%s) があるので、マージで入った変更も含みます", strings.Join(merges, "、")))
+			notes = append(notes, tNoteMergesBetween.F(i18n.Default(), joined(merges)))
 		}
 	} else {
 		head = c.HeadOID
-		notes = append(notes, "修正コミットが一本の線の上にないので、最初の修正コミットの親から変更の head まで (ほかのコミットの変更も含めて) 出します")
+		notes = append(notes, tNoteNotLinear.In(i18n.Default()))
 	}
 	all, err := q.git.Diff(ctx, base, head)
 	if err != nil {

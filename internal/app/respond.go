@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -26,13 +25,13 @@ import (
 
 var (
 	// ErrPRNotOpen is a pull request that is closed or merged.
-	ErrPRNotOpen = errors.New("PR が開いていません")
+	ErrPRNotOpen = i18n.Errorf(tPRNotOpenErr)
 	// ErrGitHubAhead is GitHub's branch with commits the local one does not have.
-	ErrGitHubAhead = errors.New("GitHub のブランチに手元にないコミットがあります。F で取り込んでから開いてください")
+	ErrGitHubAhead = i18n.Errorf(tGitHubAhead)
 	// ErrNoRemoteBranch is a pull request whose branch is not on GitHub.
-	ErrNoRemoteBranch = errors.New("GitHub に PR のブランチがありません")
+	ErrNoRemoteBranch = i18n.Errorf(tNoRemoteBranch)
 	// ErrAgentTurnRespond is the screen refused while it is the agent's turn.
-	ErrAgentTurnRespond = errors.New("エージェントの番です。取り戻してから送ってください")
+	ErrAgentTurnRespond = i18n.Errorf(tAgentTurnRespond)
 )
 
 // RespondRemote is what responding asks of GitHub besides Remote (ghsync.Sender).
@@ -52,7 +51,7 @@ type RespondRemote interface {
 
 // ErrPendingHasBody is the conversation's reply stacked on a pending review whose body is
 // not empty (design-pending.md 4 章).
-var ErrPendingHasBody = errors.New("GitHub の下書きのレビューに本文があります。本文を外すか、GitHub で Submit するか本文を消してください")
+var ErrPendingHasBody = i18n.Errorf(tPendingHasBody)
 
 // ErrPendingNoBody is a body stacked on a pending review there already whose body is empty:
 // GitHub refuses to put one on it ("Could not edit a review with a missing body.").
@@ -152,7 +151,7 @@ func (p approvalLocal) replyBody(ctx context.Context, tx ReadTx, link review.PRL
 
 // threadLabel names a GitHub thread on the screen: its place and who began it.
 func threadLabel(th review.Thread, first string) string {
-	place := "会話"
+	place := tConversation.In(i18n.Default())
 	switch {
 	case th.GH.Subject == review.SubjectConversation:
 	case th.Anchor != nil && th.Anchor.Line > 0 && th.Anchor.StartLine > 0 && th.Anchor.StartLine < th.Anchor.Line:
@@ -165,7 +164,7 @@ func threadLabel(th review.Thread, first string) string {
 	case th.GH.Path != "":
 		place = termsafe.Path(th.GH.Path)
 	default:
-		place = "スレッド"
+		place = tThreadWord.In(i18n.Default())
 	}
 	if first != "" {
 		place += " (" + termsafe.String(first) + ")"
@@ -191,7 +190,7 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 		return out, err
 	}
 	if p.sync == nil {
-		return out, errors.New("返信を送る仕組みがありません")
+		return out, i18n.Errorf(tNoRespondSender)
 	}
 	id, err := p.changeID(ctx, changeRef)
 	if err != nil {
@@ -375,7 +374,7 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 				item.CanSend = conv || gt.CanReply
 				switch {
 				case !item.CanSend:
-					item.Why = "GitHub でこのスレッドに返信できません"
+					item.Why = tCannotReply.In(i18n.Default())
 				case outbox.CheckSent(body) != nil:
 					item.CanSend, item.Why = false, outbox.ErrBodyTooLong.Error()
 				}
@@ -392,13 +391,13 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 			switch {
 			case item.CanSend:
 			case conv:
-				item.Why = "会話は解決できません"
+				item.Why = tCannotResolveCv.In(i18n.Default())
 			case !started:
 				item.Why = review.ErrNotStarter.Error()
 			case !recorded:
 				item.Why = review.ErrStarterUnknown.Error()
 			default:
-				item.Why = "GitHub でこのスレッドを解決できません"
+				item.Why = tCannotResolve.In(i18n.Default())
 			}
 			item.Selected = item.CanSend
 			out.Resolves = append(out.Resolves, item)
@@ -440,10 +439,10 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 			}
 		}
 		if left > 0 {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("未対応の GitHub のスレッドが %d 件あります (送らずに残ります)", left))
+			out.Warnings = append(out.Warnings, tThreadsLeft.N(i18n.Default(), left, left))
 		}
 		if out.Unshown > 0 {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("GitHub のこの PR に見つからないスレッドの下書き・解決 %d 件は出していません", out.Unshown))
+			out.Warnings = append(out.Warnings, tRespondUnshown.N(i18n.Default(), out.Unshown, out.Unshown))
 		}
 		return nil
 	})
@@ -551,7 +550,7 @@ func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) 
 		}
 	}
 	if len(picked) > maxReviewers {
-		return nil, fmt.Errorf("一度に頼めるのは %d 人までです", maxReviewers)
+		return nil, i18n.Errorf(tTooManyReviewers, maxReviewers)
 	}
 	// Only a thread the screen read on GitHub as the viewer's is resolved, whatever the
 	// values handed back say (決めたこと 7).

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -19,23 +18,12 @@ import (
 // row whose signature was checked, and what is sent is its payload, never a value read
 // again from the store (a sandbox can write the store).
 
-// Why an operation to respond is held or failed.
-const (
-	msgNotThisPR    = "送り先のスレッドがこの PR のものではありません"
-	msgCannotReply  = "GitHub でこのスレッドに返信できなくなりました"
-	msgThreadGone   = "GitHub にこのスレッドがありません"
-	msgPRNotOpen    = "PR が開いていません"
-	msgLooking      = "送れたか分からないので確かめています"
-	msgLinkChanged  = "PR の結び付きの署名が合いません (L で結び直してください)"
-	msgChangedAfter = "承認したあとに内容が変わりました: "
-)
-
 // sendRespond sends o, the next operation of an approval to respond.
 func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbox.Op, s opsState, c review.Change,
 	m review.RepoMeta, res *readmodel.SendResult) (bool, string, error) {
 	ap := o.Respond
 	if ap == nil {
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: "返信の中身がありません"}, res)
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoRespondPayload.In(i18n.Default())}, res)
 	}
 	// The target first, and, for a reply or a comment, the look for it (6.5): before the
 	// fingerprint, so that a reply GitHub has is never sent again, whatever changed since.
@@ -72,13 +60,13 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 			if col.Why != "" {
 				msg = col.Why
 			}
-			msg, err := p.heldBodyWhy(ctx, o, approval, c, m, msg)
+			msg, err := p.heldBodyWhy(ctx, o, approval, c, m, col.Hold, msg)
 			if err != nil {
 				return false, "", err
 			}
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
 		case outbox.WaitMore:
-			return false, msgLooking, nil
+			return false, tLooking.In(i18n.Default()), nil
 		}
 	}
 	// Where it goes: the thread must be of the approved pull request (6.2), and still take
@@ -87,11 +75,11 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 	case outbox.KindReply, outbox.KindResolve:
 		switch {
 		case !seen.Found:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgThreadGone}, res)
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tThreadGone.In(i18n.Default())}, res)
 		case seen.PullRequestID != ap.PRNodeID:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgNotThisPR}, res)
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tNotThisPR.In(i18n.Default())}, res)
 		case o.Kind == outbox.KindReply && (!seen.CanReply || !seen.Open):
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgCannotReply}, res)
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tCannotReplyNow.In(i18n.Default())}, res)
 		case o.Kind == outbox.KindResolve && (seen.StarterID == "" || seen.StarterID != o.Viewer.ID):
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: review.ErrNotStarter.Error()}, res)
 		}
@@ -109,9 +97,9 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 	case outbox.KindComment, outbox.KindReviewBody:
 		switch {
 		case !seen.Found || seen.PullRequestID != ap.PRNodeID:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msgNotThisPR}, res)
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tNotThisPR.In(i18n.Default())}, res)
 		case !seen.Open:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: msgPRNotOpen}, res)
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tPRNotOpenErr.In(i18n.Default())}, res)
 		}
 	}
 	// The fingerprint, made again from what is there now (6.2).
@@ -124,7 +112,7 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 	}
 	if outbox.RespondDigest(o.Kind, cur, o.Viewer.ID) != o.Digest || outbox.RespondDigest(o.Kind, *ap, o.Viewer.ID) != o.Digest {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: msgChangedAfter + strings.Join(outbox.RespondChanges(o.Kind, *ap, cur), "、")}, res)
+			Message: changedAfter(joined(outbox.RespondChanges(o.Kind, *ap, cur)))}, res)
 	}
 	viewer, err := p.remote.Viewer(ctx)
 	switch {
@@ -132,7 +120,7 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
 	case viewer.ID != o.Viewer.ID:
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: termsafe.String("GitHub のアカウントが承認したときと違います (@" + o.Viewer.Login + " → @" + viewer.Login + ")")}, res)
+			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
 	}
 	if o.Kind == outbox.KindResolve && seen.Resolved {
 		// Resolved on GitHub already: nothing to send (6.5 の 6).
@@ -160,7 +148,7 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 	case outbox.KindRequest:
 		r = p.remote.RequestReviews(ctx, o)
 	default:
-		r = outbox.Report{Outcome: outbox.Refused, Message: "知らない種類の操作です"}
+		r = outbox.Report{Outcome: outbox.Refused, Message: tUnknownOp.In(i18n.Default())}
 	}
 	return p.finish(ctx, o, r, res)
 }
@@ -206,11 +194,11 @@ func (p *Publish) bodyToMake(ctx context.Context, o outbox.Op, approval []outbox
 }
 
 // heldBodyWhy is why review body o is held when its look found the pending review without a
-// body (outbox.ErrPendingNoBody): its draft changed since the approval (so bodyToMake made the
-// pending review without it) is said as such (#42), else why.
+// body (hold outbox.HoldPendingNoBody): its draft changed since the approval (so bodyToMake
+// made the pending review without it) is said as such (#42), else why.
 func (p *Publish) heldBodyWhy(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
-	m review.RepoMeta, why string) (string, error) {
-	if o.Kind != outbox.KindReviewBody || why != outbox.ErrPendingNoBody.In(i18n.Default()) {
+	m review.RepoMeta, hold outbox.HoldWhy, why string) (string, error) {
+	if o.Kind != outbox.KindReviewBody || hold != outbox.HoldPendingNoBody {
 		return why, nil
 	}
 	switch {
@@ -222,7 +210,7 @@ func (p *Publish) heldBodyWhy(ctx context.Context, o outbox.Op, approval []outbo
 		case msg != "":
 			return msg, nil
 		case outbox.RespondDigest(o.Kind, cur, o.Viewer.ID) != o.Digest || outbox.RespondDigest(o.Kind, *o.Respond, o.Viewer.ID) != o.Digest:
-			return msgChangedAfter + strings.Join(outbox.RespondChanges(o.Kind, *o.Respond, cur), "、"), nil
+			return changedAfter(joined(outbox.RespondChanges(o.Kind, *o.Respond, cur))), nil
 		}
 	case o.Review != nil:
 		cur, msg, err := p.reviewNow(ctx, o, c, m)
@@ -232,7 +220,7 @@ func (p *Publish) heldBodyWhy(ctx context.Context, o outbox.Op, approval []outbo
 		case msg != "":
 			return msg, nil
 		case outbox.ReviewDigest(o.Kind, cur, o.Viewer.ID) != o.Digest || outbox.ReviewDigest(o.Kind, *o.Review, o.Viewer.ID) != o.Digest:
-			return msgChangedAfter + strings.Join(outbox.ReviewChanges(o.Kind, *o.Review, cur), "、"), nil
+			return changedAfter(joined(outbox.ReviewChanges(o.Kind, *o.Review, cur))), nil
 		}
 	}
 	return why, nil
@@ -302,17 +290,17 @@ func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox
 	ap := *o.Respond
 	cur := ap
 	if !linkVerified(p.linker, c, m) {
-		return cur, msgLinkChanged, nil
+		return cur, tLinkChanged.In(i18n.Default()), nil
 	}
 	link := review.LinkOf(c, m)
 	cur.Owner, cur.Name, cur.Number, cur.PRNodeID, cur.Branch = link.Owner, link.Name, link.Number, link.NodeID, c.HeadBranch
 	u, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
 	if err != nil {
-		return cur, termsafe.String(msgChangedAfter + "push 先 (" + err.Error() + ")"), nil
+		return cur, termsafe.String(changedAfter(tPushTo.F(i18n.Default(), i18n.Message(i18n.Default(), err)))), nil
 	}
 	cur.PushURL = u
 	if cur.HeadOID, err = p.git.BranchOID(ctx, c.HeadBranch); err != nil {
-		return cur, termsafe.String(msgChangedAfter + err.Error()), nil
+		return cur, changedAfterErr(err), nil
 	}
 	pushed := !ap.Push
 	for _, x := range approval {
@@ -324,7 +312,7 @@ func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox
 	// approved after it (the push itself may find it there already).
 	gh, found, err := p.remote.RemoteBranch(ctx, u, c.HeadBranch)
 	if err != nil {
-		return cur, termsafe.String("GitHub のブランチを読めません: " + err.Error()), nil
+		return cur, termsafe.String(tCannotReadBranch.F(i18n.Default(), i18n.Message(i18n.Default(), err))), nil
 	}
 	switch {
 	case !found:
@@ -340,7 +328,7 @@ func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox
 	if ap.Push && !pushed {
 		runs, err := p.git.PushRuns(ctx, m.Remote)
 		if err != nil {
-			return cur, termsafe.String(msgChangedAfter + err.Error()), nil
+			return cur, changedAfterErr(err), nil
 		}
 		cur.PushRuns = outbox.PushRunsDigest(runs)
 	}
