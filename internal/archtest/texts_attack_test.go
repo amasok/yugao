@@ -174,8 +174,11 @@ func TestSetDefaultFileIsExact(t *testing.T) {
 // relPath must not depend on the folder the repository is checked out in: a checkout under
 // a folder named internal or cmd still finds cmd/yugao/main.go.
 func TestRelPathIgnoresTheCheckoutFolder(t *testing.T) {
+	saved := moduleRoot
+	t.Cleanup(func() { moduleRoot = saved })
 	for _, root := range []string{"/home/internal/yugao", "/srv/cmd/yugao", "/home/internal/cmd/yugao"} {
-		if got := relPath(root + "/cmd/yugao/main.go"); got != setDefaultFile {
+		moduleRoot = filepath.FromSlash(root) // the module checked out there
+		if got := relPath(filepath.FromSlash(root + "/cmd/yugao/main.go")); got != setDefaultFile {
 			t.Errorf("relPath(%q) = %q, want %q", root+"/cmd/yugao/main.go", got, setDefaultFile)
 		}
 	}

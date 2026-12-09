@@ -368,8 +368,18 @@ func where(fset *token.FileSet, pos token.Pos) string {
 	return fmt.Sprintf("%s:%d", relPath(p.Filename), p.Line)
 }
 
-// relPath shortens a path to start at internal/ or cmd/ when it can.
+// moduleRoot is the module's folder (the tests run in internal/archtest), so that relPath
+// does not take a folder above the checkout named internal or cmd for the module's.
+var moduleRoot, _ = filepath.Abs(filepath.Join("..", ".."))
+
+// relPath is a path relative to moduleRoot when it is under it; otherwise (the sample files
+// of the tests) it is shortened to start at internal/ or cmd/ when it can.
 func relPath(path string) string {
+	if moduleRoot != "" {
+		if rel, err := filepath.Rel(moduleRoot, path); err == nil && filepath.IsAbs(path) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return filepath.ToSlash(rel)
+		}
+	}
 	path = filepath.ToSlash(path)
 	for _, top := range []string{"/internal/", "/cmd/"} {
 		if i := strings.LastIndex(path, top); i >= 0 {
