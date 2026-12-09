@@ -43,7 +43,7 @@
 触るファイル: `internal/readmodel` (`readmodel.go` (`next_action` の文)・`fastforward.go`・`cross.go`・`approval.go`・`github.go`・`respond.go`・`reviewsend.go`)、`internal/store` (`existing.go`・`location.go` (`OpenNew` の文を含む)・`sendlock.go`・ほか)、`internal/ghsync` (`sender.go`・`respond.go`・`importer.go`・`pending.go`・`others.go`・`reviewsend.go`・`merge.go`)、`internal/github`、各 `text.go` (新)
 
 - [x] 4.1 readmodel の人向けの文を組から作る (`i18n.Default()`)。文の項目の一覧を作り、符号の項目が並んでいるかを確かめる (design.md 4.3。ないものは符号を足すか Issue にする)
-  - 確かめた結果: `reason` (`status`)・`why_not` (`opens`)・`changed` (`reapprove`)・`why` (`can_send`)・`message`・`warning` (`state`)・`next_action` (`state`・`turn`)・`guide.text` (`guide.reason`) は符号が並ぶ。符号がないのは `status --reviews` の `notes[].text` (読めなかったか、ほかにもあるか) と `direct_note`・`team_note` (権限が足りないか、検索の失敗か)。作るのは app (段 6) なので、ここでは型を足さず、Issue の候補として申し送る
+  - 確かめた結果: `reason` (`status`)・`why_not` (`opens`)・`changed` (`reapprove`)・`why` (`can_send`)・`message`・`warning` (`state`)・`next_action` (`state`・`turn`)・`guide.text` (`guide.reason`) は符号が並ぶ。符号がないのは `status --reviews` の `notes[].text` (読めなかったか、ほかにもあるか) と `direct_note`・`team_note` (権限が足りないか、検索の失敗か)。作るのは app (段 6) と ghsync なので、ここでは型を足さず、#103 にした
 - [x] 4.2 `store/existing.go` のエラーの文での分岐 (`strings.Contains(msg, "シンボリックリンク")` ほか) を sentinel・型で比べる形に直してから、文を組に
 - [x] 4.3 ghsync の `Report.Message`・`RepoErrs`・`TeamErr` など保存する文は、書く時点の `Default()` で作る (design.md 4.4)。`review.BranchChangedError.Why` (`importer.go` の連結、`app/theirs.go` も) は文字列のままだと `Localize(l)` で言語が混ざるので、組と引数 (または `i18n.Localizer`) にする (段 3 のレビューの申し送り)
 - [x] 4.4 テスト: 英語で代表のエラーと文に日本語の文字がない。`existing.go` の分岐が英語でも同じに効く

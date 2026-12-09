@@ -26,7 +26,7 @@ var (
 
 	// sender.go
 	tRejected = i18n.New("リモートのブランチに手元にないコミットがあります。他の人のコミットなら取り込んでから、自分で rebase したなら手で `git push --force-with-lease` してから、もう一度承認してください (%s)",
-		"the remote branch has commits not here; take in others' commits, or after a rebase of your own run `git push --force-with-lease` by hand, then approve again (%s)")
+		"remote branch has commits not here; merge them, or after your own rebase run `git push --force-with-lease`, then approve again (%s)")
 	tPushNotThere     = i18n.New("push したのに、リモートのブランチが承認したコミットになっていません", "pushed, but the remote branch is not at the approved commit")
 	tUpstreamRunsMove = i18n.New("push のときに動くものが変わったので、手元のブランチの upstream は設定しませんでした", "what runs on push changed, so the local branch's upstream was not set")
 	tUpstreamFailed   = i18n.New("手元のブランチの upstream を設定できませんでした: %s", "could not set the local branch's upstream: %s")

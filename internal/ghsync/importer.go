@@ -89,6 +89,8 @@ func (i *Importer) failed(err error) error {
 	err = loginErr(err)
 	var ae *github.APIError
 	if errors.As(err, &ae) {
+		// GitHub's text is made safe and cut before it is given to the pair (the prefix is
+		// written in the language of whoever shows it, so the whole is not cut here).
 		return i18n.Errorf(tReadFailed, clip(ae.Error()))
 	}
 	return err
