@@ -145,10 +145,19 @@ func TestMCPStartsWithUnknownLanguage(t *testing.T) {
 
 // The MCP server gets the root's language: the Server literal of cmd/yugao/mcp.go sets Lang
 // from cli.Lang(cmd) (no pair is raised by a tool yet, so the value cannot be seen from the
-// outside until the stages move errors to pairs).
+// outside until the stages move errors to pairs). The same for webui.Options in web.go.
 func TestMCPServerGetsTheRootLang(t *testing.T) {
+	requireLangFromRoot(t, "mcp.go", "Server")
+}
+
+func TestWebGetsTheRootLang(t *testing.T) {
+	requireLangFromRoot(t, "web.go", "Options")
+}
+
+func requireLangFromRoot(t *testing.T, file, typ string) {
+	t.Helper()
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "mcp.go", nil, 0)
+	f, err := parser.ParseFile(fset, file, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +168,7 @@ func TestMCPServerGetsTheRootLang(t *testing.T) {
 			return true
 		}
 		sel, ok := lit.Type.(*ast.SelectorExpr)
-		if !ok || sel.Sel.Name != "Server" {
+		if !ok || sel.Sel.Name != typ {
 			return true
 		}
 		for _, e := range lit.Elts {
@@ -182,6 +191,6 @@ func TestMCPServerGetsTheRootLang(t *testing.T) {
 		return true
 	})
 	if !found {
-		t.Error("cmd/yugao/mcp.go: mcpserver.Server is not given Lang: cli.Lang(cmd)")
+		t.Errorf("cmd/yugao/%s: %s is not given Lang: cli.Lang(cmd)", file, typ)
 	}
 }
