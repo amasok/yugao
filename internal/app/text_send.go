@@ -40,7 +40,7 @@ var (
 	tStuckGuide           = i18n.New("%sがあります。x で%sを捨ててから F で取り込んでください", "there are %s; discard the %s with x, then pull with F")
 	tStuckGuideRetry      = i18n.New("%sがあります。r でもう一度送るか、x で%sを捨ててから F で取り込んでください", "there are %s; send them again with r, or discard the %s with x, then pull with F")
 	tSendingThenFF        = i18n.New("送り出しの途中です。送り終えてから F で取り込んでください (止まっているときは r で送る)", "sending is under way; when it is done, pull with F (send with r when it stopped)")
-	tGitHubAheadStuck     = i18n.New("GitHub のブランチに手元にないコミットがあります。%s", "GitHub's branch has commits not here; %s")
+	tGitHubAheadStuck     = i18n.New("GitHub のブランチに手元にないコミットがあります。%s", "GitHub's branch has commits not here (%s)")
 
 	// The words an outbox report keeps.
 	tUnknownApproval   = i18n.New("知らない種類の承認です", "an approval of an unknown kind")

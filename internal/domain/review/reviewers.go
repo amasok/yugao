@@ -219,6 +219,7 @@ const (
 	FoundNoUser                       // WhyNoUser
 	FoundNoTeam                       // WhyNoTeam
 	FoundNotOrg                       // WhyNotOrg
+	FoundOtherOrg                     // ErrReviewerOrg: a team of another organization
 )
 
 // OK reports whether the name may be asked.

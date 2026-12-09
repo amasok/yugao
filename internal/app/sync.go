@@ -1157,7 +1157,7 @@ func (s *Sync) FindLink(ctx context.Context, by actor.Actor, changeRef string) (
 			nums[i] = fmt.Sprintf("#%d", p.Number)
 		}
 		return LinkCandidate{}, i18n.Errorf(tManyOpenPRs, c.HeadBranch,
-			c.BaseBranch, len(prs), strings.Join(nums, ", "))
+			c.BaseBranch, len(prs), strings.Join(nums, tNumsJoin.In(i18n.Default())))
 	}
 	return LinkCandidate{ChangeID: id, Repo: m.Repo(), PR: prs[0]}, nil
 }

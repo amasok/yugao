@@ -70,6 +70,10 @@ var serialTests = map[string]bool{
 	"TestEnglishBodyChangedAfterApprovalIsNotTakenForEmptyPending": true,
 	"TestEnglishLookupReviewerUnconfirmedIsAnError":                true,
 	"TestEnglishLookupReviewerUnknownNameIsARowWithAReason":        true,
+	"TestEnglishMergeBlockedReasons":                               true,
+	"TestEnglishMergeFlows":                                        true,
+	"TestEnglishPublishFlows":                                      true,
+	"TestEnglishSendResultFields":                                  true,
 }
 
 var parallelDone sync.Map // *testing.T → true: t.Parallel was called

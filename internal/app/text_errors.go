@@ -38,6 +38,7 @@ var (
 	tBadScreen   = i18n.New("承認できない画面です (%T)", "a screen that cannot be approved (%T)")
 	tBadScreenQ  = i18n.New("承認できない画面です (%q)", "a screen that cannot be approved (%q)")
 	tReasonsJoin = i18n.New("。", "; ")
+	tNumsJoin    = i18n.New("・", ", ")
 	tWithDetail  = i18n.New("%w (%s)", "%w (%s)")
 	tListJoin    = i18n.New("、", ", ")
 
@@ -49,7 +50,7 @@ var (
 
 	// webactor.go, webapprove.go, webregister.go
 	tWebApproveNeedsProof  = i18n.New("ブラウザの承認は本人確認を通してだけできます", "the browser approves only through the passkey check")
-	tWebOnly               = i18n.New("本人確認つきの承認は、ブラウザの承認だけです", "an approval with the passkey check is the browser's only")
+	tWebOnly               = i18n.New("本人確認つきの承認は、ブラウザの承認だけです", "only the browser approves with the passkey check")
 	tWebProof              = i18n.New("本人確認の結果が正しくありません", "the passkey check's result is not valid")
 	tNotInChallenge        = i18n.New("本人確認した画面に入っていません", "not one of the screens the passkey check covered")
 	tChangedSinceProof     = i18n.New("本人確認のあとに変わりました: %w", "changed after the passkey check: %w")

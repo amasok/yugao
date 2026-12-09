@@ -25,7 +25,7 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 		case !n.Team:
 			users = append(users, i)
 		case !strings.EqualFold(n.Org(), owner):
-			out[i].Why = review.ErrReviewerOrg.Error()
+			out[i].Why, out[i].Kind = review.ErrReviewerOrg.Error(), review.FoundOtherOrg
 		default:
 			teams = append(teams, i)
 		}
