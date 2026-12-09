@@ -126,6 +126,8 @@ func (m *Model) listKey(s string) tea.Cmd {
 		m.list.cursor = min(m.list.cursor+1, len(rows)-1)
 	case "k", "up":
 		m.list.cursor = max(m.list.cursor-1, 0)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u":
+		m.list.cursor = pageMove(m.list.cursor, len(rows), m.listRoom(), s)
 	case "home":
 		m.list.cursor = 0
 	case "g":
@@ -179,6 +181,37 @@ func (l *listState) filterKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	l.cursor = 0
 	l.clamp(m)
 	return nil
+}
+
+// listRoom is how many rows of the list show (renderList's room when there are rows).
+func (m *Model) listRoom() int {
+	room := m.room(m.listKeys())
+	if m.list.filtering || m.list.filter != "" {
+		room-- // the filter's line
+	}
+	return max(room, 1)
+}
+
+// pageStep is how far a paging key moves in a list showing room rows: ctrl+f/ctrl+b a
+// screen down/up, ctrl+d/ctrl+u half of one (#107). Other keys move nothing.
+func pageStep(room int, key string) int {
+	switch key {
+	case "ctrl+f":
+		return max(room, 1)
+	case "ctrl+b":
+		return -max(room, 1)
+	case "ctrl+d":
+		return max(room/2, 1)
+	case "ctrl+u":
+		return -max(room/2, 1)
+	}
+	return 0
+}
+
+// pageMove is the cursor moved by a paging key on n rows showing room of them, stopping
+// at the ends.
+func pageMove(cursor, n, room int, key string) int {
+	return max(min(cursor+pageStep(room, key), n-1), 0)
 }
 
 // listKeys are the list's keys; while typing the filter, the ones that work there.

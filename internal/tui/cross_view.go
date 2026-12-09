@@ -547,13 +547,62 @@ func (c *CrossModel) render() string {
 }
 
 var crossHelp = []string{
-	" 横断の画面  j/k 動く  enter 開く (変更の行は概要、状態の行は一覧、ほかの人の PR と PR 予定はレビューを始める)  a 登録  x 登録を外す (データは消えません)",
+	" 横断の画面  j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面",
+	"             enter 開く (変更の行は概要、状態の行は一覧、ほかの人の PR と PR 予定はレビューを始める)  a 登録  x 登録を外す (データは消えません)",
 	"             p PR 予定の場所 (worktree を置くフォルダ。登録したリポジトリの中の相対パス。設定したときだけ PR 予定の段を出す)",
 	"             g GitHub から読み直す (ほかの人の PR と自分の PR の取り込み。60 秒に 1 回)",
-	"             / 絞り込み  ctrl+r store を読み直す (GitHub には問い合わせない)  q 終わる",
+	"             / 絞り込み (入力中も ↑/↓ で動く)  ctrl+r store を読み直す (GitHub には問い合わせない)  q 終わる",
 	"             W Web の承認の鍵 (yugao web で使う passkey の登録と削除)",
 	" 入ったリポジトリの一覧で esc を押すと、この画面に戻ります。",
 	" ほかの人の PR のレビューは第 3 段階 (#26) で入れます。ブラウザで開くキーはありません。",
+}
+
+// pageMove is the row the cursor goes to on a paging key (#107): the row about a screen
+// (ctrl+f/ctrl+b) or half of one (ctrl+d/ctrl+u) of lines away, counting the lines that
+// are not rows (headings, notes) as render shows them, and stopping at the first and last
+// rows.
+func (c *CrossModel) pageMove(key string) int {
+	items, lines := c.layout(max(c.width, 20))
+	if len(items) == 0 {
+		return 0
+	}
+	step := pageStep(c.room(c.viewKeys()), key)
+	sel := -1
+	for i, l := range lines {
+		if l.item == c.cursor {
+			sel = i
+			break
+		}
+	}
+	if sel < 0 {
+		return c.cursor
+	}
+	target := max(min(sel+step, len(lines)-1), 0)
+	if step > 0 {
+		// The last row at or above the target; past the last row, the last row.
+		for i := target; i > sel; i-- {
+			if lines[i].item >= 0 {
+				return lines[i].item
+			}
+		}
+		for i := target + 1; i < len(lines); i++ {
+			if lines[i].item >= 0 {
+				return lines[i].item
+			}
+		}
+		return c.cursor
+	}
+	for i := target; i < sel; i++ {
+		if lines[i].item >= 0 {
+			return lines[i].item
+		}
+	}
+	for i := target - 1; i >= 0; i-- {
+		if lines[i].item >= 0 {
+			return lines[i].item
+		}
+	}
+	return c.cursor
 }
 
 // viewKeys are the view's keys; while typing the filter, the ones that work there.
@@ -691,6 +740,8 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 		c.cursor = min(c.cursor+1, len(items)-1)
 	case "k", "up":
 		c.cursor = max(c.cursor-1, 0)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u":
+		c.cursor = c.pageMove(s)
 	case "home":
 		c.cursor = 0
 	case "G", "end":

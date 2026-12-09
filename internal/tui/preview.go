@@ -695,6 +695,14 @@ func (m *Model) previewKey(s string) tea.Cmd {
 		if !blockFrom(max(lo-room/2, 0), -1) {
 			blockFrom(0, 1)
 		}
+	case "ctrl+f":
+		if !blockFrom(lo+room, 1) {
+			blockFrom(len(p.rows)-1, -1)
+		}
+	case "ctrl+b":
+		if !blockFrom(max(lo-room, 0), -1) {
+			blockFrom(0, 1)
+		}
 	case "g", "home":
 		blockFrom(0, 1)
 	case "G", "end":

@@ -399,6 +399,10 @@ func (m *Model) sendKey(s string) tea.Cmd {
 		ss.off += m.room(m.sendKeys()) / 2
 	case "ctrl+u":
 		ss.off = max(ss.off-m.room(m.sendKeys())/2, 0)
+	case "ctrl+f":
+		ss.off += m.room(m.sendKeys())
+	case "ctrl+b":
+		ss.off = max(ss.off-m.room(m.sendKeys()), 0)
 	case "m":
 		ss.drawn = !ss.drawn
 	case "p":

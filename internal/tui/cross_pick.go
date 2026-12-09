@@ -113,6 +113,8 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 		p.cursor = min(p.cursor+1, len(rows)-1)
 	case "k", "up":
 		p.cursor = max(p.cursor-1, 0)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u":
+		p.cursor = pageMove(p.cursor, len(rows), c.pickRoom(), s)
 	case "home":
 		p.cursor = 0
 	case "G", "end":
@@ -156,12 +158,28 @@ func (p *regPickState) toggle(rows []app.Candidate) {
 	}
 }
 
+// pickRoom is how many rows of candidates show (renderPick's room when there are rows).
+func (c *CrossModel) pickRoom() int {
+	p := c.pick
+	used := 1 // the line kept free above the tail
+	if p.filtering || p.filter != "" {
+		used++
+	}
+	if p.excluded > 0 {
+		used++
+	}
+	if p.truncated {
+		used++
+	}
+	return max(c.room(p.pickKeys())-used, 1)
+}
+
 // pickKeys are the screen's keys; while typing the filter, the ones that work there.
 func (p *regPickState) pickKeys() string {
 	if p.filtering {
 		return "文字 絞り込む  space 選ぶ  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
 	}
-	return "space 選ぶ  enter 登録する  / 絞り込み  esc やめる"
+	return "space 選ぶ  enter 登録する  / 絞り込み  ctrl+f/ctrl+b 1 画面  esc やめる"
 }
 
 func (c *CrossModel) renderPick() string {

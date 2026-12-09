@@ -562,6 +562,10 @@ func (m *Model) publishKey(s string) tea.Cmd {
 		ps.off += m.room(m.publishKeys()) / 2
 	case "ctrl+u":
 		ps.off = max(ps.off-m.room(m.publishKeys())/2, 0)
+	case "ctrl+f":
+		ps.off += m.room(m.publishKeys())
+	case "ctrl+b":
+		ps.off = max(ps.off-m.room(m.publishKeys()), 0)
 	case "D":
 		ps.draft = !ps.draft
 	case "t":
