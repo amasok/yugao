@@ -2,7 +2,9 @@ package readmodel
 
 import (
 	"sort"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -221,6 +223,133 @@ type Others struct {
 	DirectMore int       `json:"direct_more,omitempty"`
 	TeamMore   int       `json:"team_more,omitempty"`
 	ReadAt     time.Time `json:"read_at"`
+	// Viewer is the token's login the reading was of ("" when not known): /@<it> is the
+	// viewer's own rows (openspec/changes/cross-organize/design-read.md 3 章).
+	Viewer string `json:"viewer,omitempty"`
+}
+
+// ViewerLogin is s when it is of a login's form (GitHub's: letters, digits and "-", 39 at
+// most, not starting with "-"), else "".
+func ViewerLogin(s string) string {
+	if s == "" || len(s) > 39 || s[0] == '-' {
+		return ""
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || c == '-') {
+			return ""
+		}
+	}
+	return s
+}
+
+// AuthorMe is the author filter of the viewer's own rows (design.md 2.3).
+const AuthorMe = "@me"
+
+// CrossFilter is the cross-repo view's filters, all of them at once
+// (openspec/changes/cross-organize/design.md 2 章): "" is none.
+type CrossFilter struct {
+	Repo   string // a registered name: the rows of it only
+	Author string // a login, or AuthorMe
+	// Text is the filter typed: a part of the names, branches, titles and logins; or, one
+	// word starting with "@", the start of the author's login (names and titles not).
+	Text string
+}
+
+// Active reports whether any filter is on.
+func (f CrossFilter) Active() bool { return f.Repo != "" || f.Author != "" || f.Text != "" }
+
+// CrossMatch tells the rows that pass a CrossFilter (FilterCross).
+type CrossMatch struct {
+	repo   string
+	author string // a login, or AuthorMe
+	prefix string // the start of a login (/@…)
+	prefOn bool
+	text   string // lower case
+	viewer string
+}
+
+// FilterCross makes f ready to test the rows, viewer being the token's login ("" when not
+// known yet): an author equal to it, or "@me" typed, is the viewer's own rows. Logins are
+// compared case-insensitively (design.md 2.3).
+func FilterCross(f CrossFilter, viewer string) CrossMatch {
+	m := CrossMatch{repo: f.Repo, author: f.Author, viewer: ViewerLogin(viewer)}
+	if m.author != "" && m.author != AuthorMe && m.viewer != "" && strings.EqualFold(m.author, m.viewer) {
+		m.author = AuthorMe
+	}
+	t := f.Text
+	if w, ok := strings.CutPrefix(t, "@"); ok && !strings.ContainsFunc(t, unicode.IsSpace) {
+		m.prefOn, m.prefix = true, w
+		if strings.EqualFold(t, AuthorMe) {
+			m.prefix = ""
+			m.author2Me()
+		}
+		return m
+	}
+	m.text = strings.ToLower(t)
+	return m
+}
+
+// author2Me is /@me: the viewer's own rows only.
+func (m *CrossMatch) author2Me() {
+	if m.author == "" {
+		m.author = AuthorMe
+	} else if m.author != AuthorMe {
+		m.author = "\x00" // another's login and the viewer's: none
+	}
+	m.prefOn = false
+}
+
+// byAuthor reports whether the rows are filtered by their author.
+func (m CrossMatch) byAuthor() bool { return m.author != "" || m.prefOn }
+
+func (m CrossMatch) texts(s ...string) bool {
+	return m.text == "" || strings.Contains(strings.ToLower(strings.Join(s, " ")), m.text)
+}
+
+// hasPrefix reports whether login starts with the typed /@… (case ignored).
+func (m CrossMatch) hasPrefix(login string) bool {
+	return len(login) >= len(m.prefix) && strings.EqualFold(login[:len(m.prefix)], m.prefix)
+}
+
+// own reports whether the viewer's own rows pass the author filters.
+func (m CrossMatch) own() bool {
+	if m.author != "" && m.author != AuthorMe {
+		return false
+	}
+	return !m.prefOn || (m.viewer != "" && m.hasPrefix(m.viewer))
+}
+
+// Change reports whether the viewer's change r passes.
+func (m CrossMatch) Change(r CrossRow) bool {
+	return (m.repo == "" || r.Repo == m.repo) && m.own() && m.texts(r.Repo, r.Head, r.Base, r.Title)
+}
+
+// Planned reports whether the viewer's planned branch r passes.
+func (m CrossMatch) Planned(r PlannedRow) bool {
+	return (m.repo == "" || r.Repo == m.repo) && m.own() && m.texts(r.Repo, r.Branch)
+}
+
+// Repo reports whether the row of the registered repository name (its status, or one with
+// no author) passes: none does while filtering by author (design.md 2.3).
+func (m CrossMatch) Repo(name string) bool {
+	return (m.repo == "" || name == m.repo) && !m.byAuthor() && m.texts(name)
+}
+
+// Other reports whether another person's pull request p passes. Its author "?" (an account
+// gone) passes no author filter.
+func (m CrossMatch) Other(p OtherPR) bool {
+	if m.repo != "" && p.Repo != m.repo {
+		return false
+	}
+	known := p.Author != "" && p.Author != "?"
+	switch {
+	case m.author == AuthorMe, m.author != "" && (!known || !strings.EqualFold(p.Author, m.author)):
+		return false
+	case m.prefOn && (!known || !m.hasPrefix(p.Author)):
+		return false
+	}
+	return m.texts(p.Repo, p.Title, p.Author)
 }
 
 // CrossSyncNote is why the cross-repo view's sync (design.md 5.4) did not write a change,
