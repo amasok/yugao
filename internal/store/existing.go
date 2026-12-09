@@ -17,6 +17,8 @@ import (
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Opening a store that is already there, without making, migrating or mending anything
@@ -28,37 +30,41 @@ import (
 var (
 	// ErrNoData is a repository without a store (no .git/yugao or no yugao.db): nothing is
 	// made for it.
-	ErrNoData = errors.New("データなし")
+	ErrNoData = i18n.Errorf(tNoData)
 	// ErrTooLarge is a store (yugao.db and its -wal) over MaxExistingSize.
-	ErrTooLarge = errors.New("大きすぎます")
+	ErrTooLarge = i18n.Errorf(tTooLarge)
 	// ErrTooBigValue is a value in the store over the length the reading allows.
-	ErrTooBigValue = errors.New("大きすぎる値があります")
+	ErrTooBigValue = i18n.Errorf(tTooBigValue)
 	// ErrShape is a store that is not of yugao's form: views or triggers in it, a table
 	// or a column missing, not in WAL mode.
-	ErrShape = errors.New("形が違います")
+	ErrShape = i18n.Errorf(tShape)
 	// ErrSwapped is a store whose file or folder changed while it was opened.
-	ErrSwapped = errors.New("開く間にすり替わりました")
+	ErrSwapped = i18n.Errorf(tSwapped)
 	// ErrTimeout is a reading that took longer than it may.
-	ErrTimeout = errors.New("時間切れ")
+	ErrTimeout = i18n.Errorf(tTimeout)
 	// ErrBusy is a store another yugao holds the write lock of.
-	ErrBusy = errors.New("ほかの yugao が使っています")
+	ErrBusy = i18n.Errorf(tBusy)
 	// ErrBackup is the copy to backups/ before migrating that could not be made: nothing
 	// was migrated.
 	ErrBackup = errors.New("the copy before migrating")
 	// ErrVersionChanged is a store whose version is no longer the one shown.
-	ErrVersionChanged = errors.New("版が変わりました")
+	ErrVersionChanged = i18n.Errorf(tVersionChanged)
 	// ErrVersion matches every *VersionError.
-	ErrVersion = errors.New("版が違います")
+	ErrVersion = i18n.Errorf(tVersion)
 )
 
 // VersionError is a store of another version than this build's (Want).
 type VersionError struct{ Have, Want int }
 
 func (e *VersionError) Error() string {
+	return e.Localize(i18n.Default())
+}
+
+func (e *VersionError) Localize(l i18n.Lang) string {
 	if e.Older() {
-		return fmt.Sprintf("版が違います (古い yugao のデータ: 版 %d、この yugao は版 %d)", e.Have, e.Want)
+		return tVersionOlder.F(l, e.Have, e.Want)
 	}
-	return fmt.Sprintf("版が違います (新しい yugao のデータ: 版 %d、この yugao は版 %d)", e.Have, e.Want)
+	return tVersionNewer.F(l, e.Have, e.Want)
 }
 
 // Older reports whether the store was made by an older yugao (it can be migrated).
@@ -67,10 +73,25 @@ func (e *VersionError) Older() bool { return e.Have < e.Want }
 func (e *VersionError) Is(target error) bool { return target == ErrVersion }
 
 // PlaceError is a file or folder of a store that may not be used: Path is relative to the
-// repository (".git/yugao/yugao.db"), Why says what is wrong with it.
-type PlaceError struct{ Path, Why string }
+// repository (".git/yugao/yugao.db"), Why says what is wrong with it (in the language of
+// when it was made; Error and Localize write it in the language asked for).
+type PlaceError struct {
+	Path, Why string
+	why       i18n.Text
+}
 
-func (e *PlaceError) Error() string { return e.Path + " が" + e.Why }
+func placeError(path string, why i18n.Text) *PlaceError {
+	return &PlaceError{Path: path, Why: why.In(i18n.Default()), why: why}
+}
+
+func (e *PlaceError) Error() string { return e.Localize(i18n.Default()) }
+
+func (e *PlaceError) Localize(l i18n.Lang) string {
+	if e.why == (i18n.Text{}) {
+		return tPlace.F(l, e.Path, e.Why)
+	}
+	return tPlace.F(l, e.Path, e.why.In(l))
+}
 
 // Version is the version of the stores this build reads and writes.
 func Version() int { return len(migrations) }
@@ -115,7 +136,7 @@ func bornBefore(path string) (born, error) {
 func checkExisting(common string) (*place, error) {
 	ci, err := os.Lstat(common)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, &PlaceError{".git", "ありません"}
+		return nil, placeError(".git", tWhyMissing)
 	}
 	if err != nil {
 		return nil, err
@@ -124,7 +145,7 @@ func checkExisting(common string) (*place, error) {
 		return nil, err
 	}
 	if _, err := os.Lstat(filepath.Join(common, "commondir")); err == nil {
-		return nil, &PlaceError{".git/commondir", "あります (共通ディレクトリが別の場所です)"}
+		return nil, placeError(".git/commondir", tWhyCommondir)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -155,7 +176,7 @@ func checkExisting(common string) (*place, error) {
 		return nil, err
 	}
 	if checkPerms && p.fi.Mode().Perm()&0o077 != 0 {
-		return nil, &PlaceError{rel, "グループかほかの人に開いています (直しません)"}
+		return nil, placeError(rel, tWhyOpen)
 	}
 	size := p.fi.Size()
 	for _, suffix := range []string{"-wal", "-shm"} {
@@ -200,13 +221,13 @@ func checkExisting(common string) (*place, error) {
 func checkCommon(fi fs.FileInfo) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return &PlaceError{".git", "シンボリックリンクです"}
+		return placeError(".git", tWhySymlink)
 	case !fi.IsDir():
-		return &PlaceError{".git", "ディレクトリではありません"}
+		return placeError(".git", tWhyNotDir)
 	case !ownedByMe(fi):
-		return &PlaceError{".git", "今の利用者のものではありません"}
+		return placeError(".git", tWhyNotMine)
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
-		return &PlaceError{".git", "グループかほかの人が書けます"}
+		return placeError(".git", tWhyGroupWrite)
 	}
 	return nil
 }
@@ -217,23 +238,24 @@ func placeErr(rel string, err error) error {
 	if err == nil {
 		return nil
 	}
-	msg := err.Error()
-	why := "使えません"
-	switch {
-	case strings.Contains(msg, "シンボリックリンク"):
-		why = "シンボリックリンクです"
-	case strings.Contains(msg, "ディレクトリではない"):
-		why = "ディレクトリではありません"
-	case strings.Contains(msg, "普通のファイルではない"):
-		why = "普通のファイルではありません"
-	case strings.Contains(msg, "ハードリンク"):
-		why = "ハードリンクです"
-	case strings.Contains(msg, "持ち主"):
-		why = "今の利用者のものではありません"
-	case strings.Contains(msg, "権限が広すぎます"):
-		why = "グループかほかの人に開いています (直しません)"
+	why := tWhyUnusable
+	var fe *fileError
+	if errors.As(err, &fe) {
+		if t, ok := placeWhys[fe.reason]; ok {
+			why = t
+		}
 	}
-	return &PlaceError{rel, why}
+	return placeError(rel, why)
+}
+
+// placeWhys are the reasons of a PlaceError for those of a fileError.
+var placeWhys = map[badFile]i18n.Text{
+	badSymlink:    tWhySymlink,
+	badNotDir:     tWhyNotDir,
+	badNotRegular: tWhyNotRegular,
+	badHardLink:   tWhyHardLink,
+	badNotMine:    tWhyNotMine,
+	badTooOpen:    tWhyOpen,
 }
 
 // still checks that yugao/ and yugao.db are the ones p checked, and that the connection
@@ -470,7 +492,11 @@ type MigrateError struct {
 }
 
 func (e *MigrateError) Error() string {
-	return fmt.Sprintf("移行 %d で失敗しました (%v)", e.Step, e.Err)
+	return e.Localize(i18n.Default())
+}
+
+func (e *MigrateError) Localize(l i18n.Lang) string {
+	return tMigrateFailed.F(l, e.Step, i18n.Message(l, e.Err))
 }
 
 func (e *MigrateError) Unwrap() error { return e.Err }

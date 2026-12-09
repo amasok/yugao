@@ -11,6 +11,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // ReadOnly is a store opened only to read, for the cross-repo view
@@ -117,7 +118,7 @@ var crossColumns = map[string][]string{
 // state, have as their head (MineHeads). More than review.MaxCrossHeads heads are refused.
 func (r *ReadOnly) CrossSummary(ctx context.Context, heads ...string) (review.CrossSummary, error) {
 	if len(heads) > review.MaxCrossHeads {
-		return review.CrossSummary{}, errors.New("読む head が多すぎます")
+		return review.CrossSummary{}, i18n.Errorf(tTooManyHeads)
 	}
 	ctx, cancel := context.WithTimeout(ctx, CrossTimeout)
 	defer cancel()

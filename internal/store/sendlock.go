@@ -12,6 +12,8 @@ import (
 	"sync"
 
 	"modernc.org/sqlite"
+
+	"github.com/amasok/yugao/internal/i18n"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
@@ -26,7 +28,7 @@ import (
 const LockFile = "send.lock"
 
 // ErrSendLocked is another process (or another sender of this one) sending.
-var ErrSendLocked = errors.New("別のプロセスが送っています")
+var ErrSendLocked = i18n.Errorf(tSendLocked)
 
 // sendMus keep two senders of one process apart before they reach the file: one mutex per
 // lock file (path → *sync.Mutex), so that the senders of different stores (the tests'
@@ -44,7 +46,7 @@ func (s *Store) LockSend(ctx context.Context) (func(), error) {
 const WebLockFile = "web.lock"
 
 // ErrWebLocked is another `yugao web` running on the repository.
-var ErrWebLocked = errors.New("このリポジトリの yugao web はもう動いています")
+var ErrWebLocked = i18n.Errorf(tWebLocked)
 
 // webMus are sendMus for the Web lock.
 var webMus sync.Map

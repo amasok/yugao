@@ -1,0 +1,77 @@
+package ghsync
+
+import "github.com/amasok/yugao/internal/i18n"
+
+// The texts of sending and reading GitHub, in both languages (Issue #46). What is kept (an
+// operation's Report.Message and Result.Warning, the reasons of a reading of other people's
+// pull requests) is written in i18n.Default() when it is written and not translated again
+// when read (design.md 4.4): say and sayf.
+var (
+	// An operation without its payload (a stored operation of another form).
+	tNoCreate        = i18n.New("PR の作成の中身がありません", "the PR creation has no content")
+	tNoReview        = i18n.New("レビューの中身がありません", "the review has no content")
+	tNoLineComment   = i18n.New("行のコメントの中身がありません", "the line comment has no content")
+	tNoPending       = i18n.New("下書きのレビューの中身がありません", "the pending review has no content")
+	tNoPendingBody   = i18n.New("下書きのレビューの本文の中身がありません", "the pending review's body has no content")
+	tNoMerge         = i18n.New("merge の中身がありません", "the merge has no content")
+	tNoReply         = i18n.New("返信の中身がありません", "the reply has no content")
+	tNoResolve       = i18n.New("解決の中身がありません", "the resolve has no content")
+	tNoRerequest     = i18n.New("再依頼の中身がありません", "the review request again has no content")
+	tNoRequest       = i18n.New("レビューの依頼の中身がありません", "the review request has no content")
+	tNoPushURL       = i18n.New("push 先が分かりません", "the push destination is not known")
+	tUnsure          = i18n.New("送れたか分からないので確かめています", "not known whether it was sent; checking")
+	tNotReachedGH    = i18n.New("GitHub につながりません: %s", "cannot reach GitHub: %s")
+	tRefusedGH       = i18n.New("GitHub に断られました: %s", "GitHub refused it: %s")
+	tNotReachedRemot = i18n.New("リモートにつながりません: %s", "cannot reach the remote: %s")
+
+	// sender.go
+	tRejected = i18n.New("リモートのブランチに手元にないコミットがあります。他の人のコミットなら取り込んでから、自分で rebase したなら手で `git push --force-with-lease` してから、もう一度承認してください (%s)",
+		"the remote branch has commits not here; take in others' commits, or after a rebase of your own run `git push --force-with-lease` by hand, then approve again (%s)")
+	tPushNotThere     = i18n.New("push したのに、リモートのブランチが承認したコミットになっていません", "pushed, but the remote branch is not at the approved commit")
+	tUpstreamRunsMove = i18n.New("push のときに動くものが変わったので、手元のブランチの upstream は設定しませんでした", "what runs on push changed, so the local branch's upstream was not set")
+	tUpstreamFailed   = i18n.New("手元のブランチの upstream を設定できませんでした: %s", "could not set the local branch's upstream: %s")
+	tRunsUnreadable   = i18n.New("push のときに動くものを読めません: %s", "cannot read what runs on push: %s")
+	tRunsChanged      = i18n.New("承認したあとに内容が変わりました: push のときに動くもの", "changed since the approval: what runs on push")
+	tBranchMoved      = i18n.New("push のあとにブランチが進みました (リモートは %s)", "the branch moved on after the push (the remote is at %s)")
+	tNoDraft          = i18n.New("このリポジトリでは draft の PR を作れません。draft を外して承認し直してください", "this repository cannot have draft PRs; turn draft off and approve again")
+	tPRExists         = i18n.New("既に PR #%d があります", "PR #%d is there already")
+	tFindFailed       = i18n.New("PR を探せませんでした: %s", "could not look for the PR: %s")
+	tManyPRs          = i18n.New("yugao の作った PR が 2 つ以上あります (%s)。いちばん古い #%d に結びました", "yugao made two or more PRs (%s); linked to the oldest, #%d")
+
+	// merge.go, respond.go, pending.go, reviewsend.go
+	tPRUnreadable      = i18n.New("GitHub の PR を読めませんでした: %s", "could not read the PR on GitHub: %s")
+	tThreadUnreadable  = i18n.New("GitHub のスレッドを読めませんでした: %s", "could not read the thread on GitHub: %s")
+	tPendingUnreadable = i18n.New("GitHub の下書きのレビューを読めませんでした: %s", "could not read the pending review on GitHub: %s")
+	tPendingNotThisPR  = i18n.New("GitHub の下書きのレビューの PR が承認したものと違います", "the pending review on GitHub is of another PR than the one approved")
+	tPendingOld        = i18n.New("GitHub の下書きのレビューが承認した head のものではありません。GitHub で Submit か削除をしてから、もう一度 S で", "the pending review on GitHub is not of the approved head; submit or delete it on GitHub, then press S again")
+
+	// The review requests GitHub did not take (respond.go). The names are logins and slugs.
+	tListSep      = i18n.New("・", ", ")
+	tSentenceSep  = i18n.New("%s。%s", "%s. %s")
+	tLostTeams    = i18n.NewN("チーム %s は依頼の一覧に見当たりません (GitHub の自動割り当てで個人に置き換わった可能性があります)", "team %s is not among the requests (GitHub's auto assignment may have put a person in its place)", "teams %s are not among the requests (GitHub's auto assignment may have put people in their place)")
+	tOutsiders    = i18n.NewN("%s は協力者でないため、GitHub が依頼を受け付けませんでした", "GitHub did not take the request for %s, who is not a collaborator", "GitHub did not take the request for %s, who are not collaborators")
+	tSelfAsked    = i18n.New("%s は PR を出した本人のため、GitHub が依頼を受け付けませんでした", "GitHub did not take the request for %s, the PR's author")
+	tAskedOthers  = i18n.New("%s (%s には頼みました)", "%s (asked: %s)")
+	tScopesNote   = i18n.New("gh のトークンに read:org の権限がないかもしれません (gh auth refresh -s read:org)", "gh's token may lack the read:org scope (gh auth refresh -s read:org)")
+	tWithScopes   = i18n.New("%s (%s)", "%s (%s)")
+	tRepoUnread   = i18n.New("PR を読めません (%s)", "cannot read the PRs (%s)")
+	tRepoRenamed  = i18n.New("GitHub の名前が登録と違います。名前が変わったなら、x で外して a で登録し直してください", "the name on GitHub differs from the one registered; if it was renamed, remove it with x and register it again with a")
+	tSearchFailed = i18n.New("検索に失敗しました", "the search failed")
+
+	// importer.go
+	tReadFailed = i18n.New("GitHub から読めませんでした: %s", "could not read from GitHub: %s")
+	tHeadOfRepo = i18n.New("head が %s のブランチです", "the head is a branch of %s")
+	tBaseIsRepo = i18n.New("base が %s です", "the base is %s")
+	tHeadIs     = i18n.New("head が %s です", "the head is %s")
+	tBadPRState = i18n.New("GitHub の PR の状態が読めません", "cannot read the PR's state on GitHub")
+	tBadPRHead  = i18n.New("GitHub の PR の head が読めません", "cannot read the PR's head on GitHub")
+	tBadViewer  = i18n.New("GitHub のアカウントが読めません", "cannot read the GitHub account")
+	tBadPRBase  = i18n.New("GitHub の PR の base が読めません", "cannot read the PR's base on GitHub")
+	tBadPR      = i18n.New("GitHub の PR が読めません", "cannot read the PR on GitHub")
+)
+
+// say is t in the language of now, to keep.
+func say(t i18n.Text) string { return t.In(i18n.Default()) }
+
+// sayf is t with args in the language of now, clipped to keep (clip).
+func sayf(t i18n.Text, args ...any) string { return clip(t.F(i18n.Default(), args...)) }

@@ -1,0 +1,106 @@
+package readmodel
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+)
+
+// withLang sets the language readmodel writes its texts in (i18n.Default()) for one test,
+// and puts Japanese back after it (the tests that change it are not parallel).
+func withLang(t *testing.T, l i18n.Lang) {
+	t.Helper()
+	i18n.SetDefault(l)
+	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
+}
+
+func noJapanese(t *testing.T, what string, ss ...string) {
+	t.Helper()
+	for _, s := range ss {
+		if s == "" || i18n.HasJapanese(s) {
+			t.Errorf("%s: %q", what, s)
+		}
+	}
+}
+
+// nextActions are every next action readmodel writes, MCP's and the CLI's.
+func nextActions() []string {
+	var out []string
+	for _, st := range []review.State{review.StateOpen, review.StatePublished, review.StateClosed} {
+		for _, turn := range []review.Turn{review.TurnUser, review.TurnAgent} {
+			for _, by := range []string{"", review.ClosedByGitHub} {
+				out = append(out, NextAction(st, turn, by), NextActionCLI(st, turn, by))
+				c := ChangeSummary{Role: string(review.RoleTheirs), State: string(st), Turn: string(turn), ClosedBy: by}
+				out = append(out, NextActionOf(c), NextActionOfCLI(c))
+			}
+		}
+	}
+	return out
+}
+
+// In English the texts for people readmodel writes (next_action, the guide of a
+// fast-forward, the notes and labels of the confirmation screens) have no Japanese, and the
+// codes next to them are the same in both languages (Issue #46, tasks.md 4.4).
+func TestTextsInEnglish(t *testing.T) {
+	ja := nextActions()
+	jaGuide := GuideFor(outbox.FFDirty, "", "main", "")
+	withLang(t, i18n.En)
+	en := nextActions()
+	noJapanese(t, "next_action", en...)
+	for i := range ja {
+		if ja[i] == en[i] {
+			t.Errorf("next action %d is the same in both languages: %q", i, ja[i])
+		}
+	}
+	for _, s := range en {
+		if strings.Contains(s, "%!") {
+			t.Errorf("a verb is left: %q", s)
+		}
+	}
+	reasons := []outbox.FFReason{outbox.FFDiverged, outbox.FFDirty, outbox.FFInProgress, outbox.FFSettings,
+		outbox.FFPathExists, outbox.FFUnsafeWorktree, outbox.FFTooMany, outbox.FFNotTheRepository,
+		outbox.FFRemoteMoved, outbox.FFLocalMoved, outbox.FFRunsChanged, "other"}
+	for _, r := range reasons {
+		for _, wt := range []string{"", "/work/tree"} {
+			g := GuideFor(r, wt, "main", "detail")
+			noJapanese(t, "guide "+string(r), g.Text)
+			if g.Reason != string(r) {
+				t.Errorf("guide reason = %q, want %q", g.Reason, r)
+			}
+		}
+	}
+	if g := GuideFor(outbox.FFDirty, "", "main", ""); g.Reason != jaGuide.Reason || g.Text == jaGuide.Text {
+		t.Errorf("guide = %+v, Japanese %+v", g, jaGuide)
+	}
+	noJapanese(t, "notes", PublishNotes(1, 1)...)
+	noJapanese(t, "notes", PublishNotes(2, 3)...)
+	if got := PublishNotes(1, 2); got[0] != "1 thread is unresolved (it stays local and is not put on the PR)" ||
+		got[1] != "2 commits are not reviewed" {
+		t.Errorf("notes = %q", got)
+	}
+	noJapanese(t, "labels", tCannotOpen.In(i18n.Default()), tLabelRequest.In(i18n.Default()), tLabelSubmit.In(i18n.Default()))
+	noJapanese(t, "pending", PendingBodyWhy(&RespondPending{HasBody: true}))
+}
+
+// In Japanese the texts are as they were before they were made pairs.
+func TestTextsInJapanese(t *testing.T) {
+	if got := PublishNotes(2, 1); len(got) != 2 || got[0] != "未解決のスレッドが 2 件あります (ローカルにだけ残り、PR には載りません)" ||
+		got[1] != "レビューしていないコミットが 1 件あります" {
+		t.Errorf("notes = %q", got)
+	}
+	if got := NextAction(review.StateClosed, review.TurnUser, ""); got != "この変更は閉じられました" {
+		t.Errorf("closed = %q", got)
+	}
+	if got := GuideFor(outbox.FFRemoteMoved, "", "main", "").Text; got != "GitHub のブランチが進みました。もう一度 F を" {
+		t.Errorf("guide = %q", got)
+	}
+	if got := GuideFor(outbox.FFDirty, "", "main", "").Text; !strings.HasPrefix(got, "ブランチ main をチェックアウトした作業ツリー に commit") {
+		t.Errorf("guide = %q", got)
+	}
+	if PendingBodyWhy(&RespondPending{HasBody: true}) != MsgPendingHasBody {
+		t.Error("PendingBodyWhy is not MsgPendingHasBody in Japanese")
+	}
+}

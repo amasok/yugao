@@ -35,6 +35,7 @@ var (
 	tNotTheirs            = i18n.New("ほかの人の PR ではありません", "not someone else's PR")
 	tRateLimited          = i18n.New("GitHub の上限に達しました", "GitHub's rate limit was reached")
 	tBranchChanged        = i18n.New("PR のブランチが変わりました (%s)", "the PR's branch changed (%s)")
+	tOtherPR              = i18n.New("結んだ PR と違う PR です", "it is not the PR linked")
 	tNoPR                 = i18n.New("GitHub に PR が見つかりません", "the PR is not found on GitHub")
 	tLinkUnverified       = i18n.New("PR の結び付きが確かめられません。概要の L で結び直してください", "the link to the PR cannot be verified; link it again with L on the overview")
 	tNotPublished         = i18n.New("この変更はまだ PR を出していません", "this change has no PR yet")

@@ -132,3 +132,22 @@ func TestWordsInEnglish(t *testing.T) {
 		noJapanese(t, "why", why.In(i18n.En))
 	}
 }
+
+// A BranchChangedError's Reason is written in the language it is shown in, whatever the
+// language was when it was made (tasks.md 4.3).
+func TestBranchChangedReasonLocalized(t *testing.T) {
+	e := &BranchChangedError{Reason: ErrOtherPR}
+	if got := e.Error(); got != "PR のブランチが変わりました (結んだ PR と違う PR です)" {
+		t.Errorf("ja = %q", got)
+	}
+	if got := e.Localize(i18n.En); got != "the PR's branch changed (it is not the PR linked)" {
+		t.Errorf("en = %q", got)
+	}
+	withLang(t, i18n.En)
+	if got := e.Error(); got != "the PR's branch changed (it is not the PR linked)" {
+		t.Errorf("Error in English = %q", got)
+	}
+	if got := e.Localize(i18n.Ja); got != "PR のブランチが変わりました (結んだ PR と違う PR です)" {
+		t.Errorf("Localize(Ja) = %q", got)
+	}
+}

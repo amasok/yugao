@@ -65,7 +65,7 @@ func respondOf(o outbox.Op) *outbox.RespondPayload {
 func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
 	p := respondOf(o)
 	if p == nil {
-		r := outbox.Report{Outcome: outbox.Refused, Message: "返信の中身がありません"}
+		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoReply)}
 		return outbox.Seen{Failed: &r}
 	}
 	gh, err := s.gh(ctx)
@@ -84,7 +84,7 @@ func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
 	}
 	if err != nil {
 		s.forget(err)
-		r := outbox.Report{Outcome: outbox.Retryable, Message: clip("GitHub のスレッドを読めませんでした: " + err.Error())}
+		r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tThreadUnreadable, err.Error())}
 		if github.DeliveryOf(err) == github.NotReached {
 			r.Outcome = outbox.NotSent
 		}
@@ -105,11 +105,11 @@ func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
 func writeReport(err error) outbox.Report {
 	switch github.DeliveryOf(err) {
 	case github.NotReached:
-		return outbox.Report{Outcome: outbox.NotSent, Message: clip("GitHub につながりません: " + err.Error())}
+		return outbox.Report{Outcome: outbox.NotSent, Message: sayf(tNotReachedGH, err.Error())}
 	case github.Unknown:
-		return outbox.Report{Outcome: outbox.Unsure, Message: "送れたか分からないので確かめています"}
+		return outbox.Report{Outcome: outbox.Unsure, Message: say(tUnsure)}
 	}
-	return outbox.Report{Outcome: outbox.Refused, Message: clip("GitHub に断られました: " + err.Error())}
+	return outbox.Report{Outcome: outbox.Refused, Message: sayf(tRefusedGH, err.Error())}
 }
 
 // Reply sends reply or comment o: its payload's body with its marker at the end, to the
@@ -117,7 +117,7 @@ func writeReport(err error) outbox.Report {
 func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
 	p := respondOf(o)
 	if p == nil || (o.Kind != outbox.KindReply && o.Kind != outbox.KindComment) {
-		return outbox.Report{Outcome: outbox.Refused, Message: "返信の中身がありません"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoReply)}
 	}
 	gh, err := s.gh(ctx)
 	if err != nil {
@@ -168,7 +168,7 @@ func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
 func (s *Sender) Resolve(ctx context.Context, o outbox.Op) outbox.Report {
 	p := respondOf(o)
 	if p == nil || o.Kind != outbox.KindResolve {
-		return outbox.Report{Outcome: outbox.Refused, Message: "解決の中身がありません"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoResolve)}
 	}
 	gh, err := s.gh(ctx)
 	if err != nil {
@@ -195,7 +195,7 @@ func (s *Sender) Resolve(ctx context.Context, o outbox.Op) outbox.Report {
 func (s *Sender) RequestReviews(ctx context.Context, o outbox.Op) outbox.Report {
 	p := o.Respond
 	if p == nil || o.Kind != outbox.KindRequest || len(p.Reviewers)+len(p.Teams) == 0 {
-		return outbox.Report{Outcome: outbox.Refused, Message: "再依頼の中身がありません"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoRerequest)}
 	}
 	return s.requestReviews(ctx, p.PRNodeID, o.Viewer.ID, p.Reviewers, p.Teams)
 }
@@ -206,7 +206,7 @@ func (s *Sender) RequestReviews(ctx context.Context, o outbox.Op) outbox.Report 
 func (s *Sender) RequestPublished(ctx context.Context, o outbox.Op, prID string) outbox.Report {
 	p := o.Request
 	if p == nil || o.Kind != outbox.KindRequest || len(p.Users)+len(p.Teams) == 0 || !github.ValidNodeID(prID) {
-		return outbox.Report{Outcome: outbox.Refused, Message: "レビューの依頼の中身がありません"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoRequest)}
 	}
 	return s.requestReviews(ctx, prID, o.Viewer.ID, p.Users, p.Teams)
 }
@@ -275,25 +275,27 @@ func dropped(missing []string, viewerID string, users []outbox.Reviewer, teams [
 			asked = append(asked, "@"+t.Slug)
 		}
 	}
+	l := i18n.Default()
+	sep := tListSep.In(l)
 	if len(lost) > 0 {
-		note = "チーム " + strings.Join(lost, "・") + " は依頼の一覧に見当たりません (GitHub の自動割り当てで個人に置き換わった可能性があります)"
+		note = tLostTeams.N(l, len(lost), strings.Join(lost, sep))
 	}
 	if len(outsiders)+len(self) == 0 {
 		return false, "", note
 	}
-	var parts []string
-	if len(outsiders) > 0 {
-		parts = append(parts, strings.Join(outsiders, "・")+" は協力者でないため、GitHub が依頼を受け付けませんでした")
+	switch {
+	case len(outsiders) > 0 && len(self) > 0:
+		msg = tSentenceSep.F(l, tOutsiders.N(l, len(outsiders), strings.Join(outsiders, sep)), tSelfAsked.F(l, strings.Join(self, sep)))
+	case len(outsiders) > 0:
+		msg = tOutsiders.N(l, len(outsiders), strings.Join(outsiders, sep))
+	default:
+		msg = tSelfAsked.F(l, strings.Join(self, sep))
 	}
-	if len(self) > 0 {
-		parts = append(parts, strings.Join(self, "・")+" は PR を出した本人のため、GitHub が依頼を受け付けませんでした")
-	}
-	msg = strings.Join(parts, "。")
 	if len(asked) > 0 {
-		msg += " (" + strings.Join(asked, "・") + " には頼みました)"
+		msg = tAskedOthers.F(l, msg, strings.Join(asked, sep))
 	}
 	if note != "" {
-		msg += "。" + note
+		msg = tSentenceSep.F(l, msg, note)
 	}
 	return true, msg, note
 }
