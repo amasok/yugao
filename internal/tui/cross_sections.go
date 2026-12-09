@@ -23,13 +23,16 @@ const (
 	secNone    = "others/none"
 )
 
+// allSections are the ids of the sections the view may have.
+var allSections = []string{secChanges, secRepos, secPlanned, secOthers, secDirect, secTeam, secNone}
+
 // foldedAtFirst are the sections folded when the view opens (design.md 1.1).
 func foldedAtFirst() map[string]bool { return map[string]bool{secNone: true} }
 
 // crossSection is a headed part of the view's body.
 type crossSection struct {
 	id    string
-	count int    // the rows in it, shown after the heading; -1: none shown
+	count int    // the rows in it, shown after the heading when more than 0; -1: not known
 	extra string // shown after the count
 	lines []crossLine
 	its   []crossItem // the rows of lines, by crossLine.item
@@ -71,7 +74,7 @@ func (c *CrossModel) putSections(secs []*crossSection, path []string, add func(s
 			mark = "▸"
 		}
 		head := " " + strings.Repeat("  ", len(path)) + mark + " " + sectionTitles[s.id].In(c.lang)
-		if s.count >= 0 {
+		if s.count > 0 { // a section of notes only (no rows) shows no count
 			head += " " + itoa(s.count)
 		}
 		add(head+s.extra, &crossItem{kind: itemSection, sec: s.id, path: slices.Clone(path)})
@@ -138,12 +141,14 @@ func (c *CrossModel) fold(items []crossItem, all bool) {
 	}
 	switch {
 	case all:
+		// Whether one is open is of the sections shown; all of them fold or open, those not
+		// shown yet too (others/none before the others' pull requests are read).
 		ids := sectionIDs(c.sections(max(c.width, 20)))
 		open := false
 		for _, id := range ids {
 			open = open || !c.folded[id]
 		}
-		for _, id := range ids {
+		for _, id := range append(ids, allSections...) {
 			c.folded[id] = open
 		}
 	case it == nil:

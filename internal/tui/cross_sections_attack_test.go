@@ -54,8 +54,8 @@ func TestCrossSectionsAttackFoldedSurvivesEnterAndBack(t *testing.T) {
 	crossPress(c, "esc", "esc")
 	pump(c, c.loadReg(), 5*time.Second)
 	for id, f := range c.folded {
-		// others/none is not in the tree before the others are read, so Z cannot open it.
-		if f && id != secNone {
+		// others/none, not shown before the others are read, opens with Z too.
+		if f {
 			t.Errorf("%s folded after Z Z and a visit", id)
 		}
 	}

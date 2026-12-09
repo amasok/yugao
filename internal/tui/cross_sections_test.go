@@ -195,6 +195,47 @@ func TestCrossSectionsFitTheScreen(t *testing.T) {
 	}
 }
 
+// Z before the others' pull requests are read opens the sections not shown yet too: no
+// section stays folded once they are read.
+func TestCrossSectionsZOpensSectionsNotShownYet(t *testing.T) {
+	c := sectionsModel(CrossOptions{})
+	others := c.others
+	c.others = nil
+	c.clamp()
+	crossPress(c, "Z") // all folded
+	crossPress(c, "Z") // all open
+	c.others = others
+	c.clamp()
+	for id, f := range c.folded {
+		if f {
+			t.Errorf("%s folded after Z Z", id)
+		}
+	}
+	if !strings.Contains(crossScreen(c), "No ask") {
+		t.Errorf("the no-ask section is folded:\n%s", crossScreen(c))
+	}
+}
+
+// A repositories' section of notes only (the repositories have changes) shows no count.
+func TestCrossSectionsNotesOnlyHaveNoCount(t *testing.T) {
+	c := sectionsModel(CrossOptions{})
+	sec := &crossSection{id: secRepos}
+	sec.add("  api  取り込めません", nil)
+	sec.count = sec.rows()
+	var lines []string
+	c.putSections([]*crossSection{sec}, nil, func(s string, _ *crossItem) { lines = append(lines, s) })
+	if len(lines) != 2 || lines[0] != " ▾ リポジトリの状態" {
+		t.Fatalf("lines = %q", lines)
+	}
+	// The planned section with no branches: no "0" either.
+	c.reg.Worktrees = ".worktrees"
+	c.planned = &readmodel.StatusPlanned{State: readmodel.PlannedOK}
+	s := crossScreen(c)
+	if !strings.Contains(s, "▾ PR 予定\n") || !strings.Contains(s, "PR 予定のブランチはありません") {
+		t.Fatalf("the planned section:\n%s", s)
+	}
+}
+
 func TestCrossSectionsEnglish(t *testing.T) {
 	withLang(t, i18n.En)
 	c := sectionsModel(CrossOptions{Lang: i18n.En})
