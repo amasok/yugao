@@ -29,6 +29,9 @@ type Status struct {
 	Reviews *StatusReviews `json:"reviews,omitempty"`
 	// Planned are there only when asked for (--planned, get_status {planned: true}).
 	Planned *StatusPlanned `json:"planned,omitempty"`
+	// Filter is there only while one is on (--repo, --author, get_status {author}):
+	// repos, totals, reviews and planned are then of what passes it.
+	Filter *StatusFilter `json:"filter,omitempty"`
 }
 
 // StatusTotals are the rows read counted by their marks.

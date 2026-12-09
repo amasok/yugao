@@ -16,10 +16,10 @@
 - [x] 2.4 文書 (日本語と英語)
 
 ## 3. CLI・MCP の絞り込み (PR 3、#108・#113)
-- [ ] 3.1 `internal/app/status*.go`・`internal/readmodel/status_reviews.go`: `StatusAsk` に `Repo`・`Author`、`ReviewsOf` で切る前に `FilterCross` を呼ぶ。JSON の `filter`・`filter.before`
-- [ ] 3.2 `internal/cli/status.go`: `--repo`・`--author` と確かめ (design-read.md 6 章)、説明。`internal/mcpserver`: `get_status` の `author` と説明
-- [ ] 3.3 テスト: TUI と同じ絞り込みの結果、リポジトリの中の `--repo` はいつも止まる (終了コード 2)、上限 200 件の外の PR も絞れて `counts` は絞ったあと・`filter.before` は前、形の違う `--author`・`author` を断る、絞り込みで GitHub の問い合わせが変わらない
-- [ ] 3.4 文書: `status` と `get_status` の説明 (日本語と英語)
+- [x] 3.1 `internal/app/status*.go`・`internal/readmodel/status_reviews.go`: `StatusAsk` に `Repo`・`Author`、`ReviewsOf` で切る前に `FilterCross` を呼ぶ。JSON の `filter`・`filter.before`
+- [x] 3.2 `internal/cli/status.go`: `--repo`・`--author` と確かめ (design-read.md 6 章)、説明。`internal/mcpserver`: `get_status` の `author` と説明
+- [x] 3.3 テスト: TUI と同じ絞り込みの結果、リポジトリの中の `--repo` はいつも止まる (終了コード 2)、上限 200 件の外の PR も絞れて `counts` は絞ったあと・`filter.before` は前、形の違う `--author`・`author` を断る、絞り込みで GitHub の問い合わせが変わらない
+- [x] 3.4 文書: `status` と `get_status` の説明 (日本語と英語)
 
 ## 4. チームの読み (PR 4、#111)
 - [ ] 4.1 `internal/github/others.go`: `OthersSearch` に `$owner`・`$viewer`・`org`、`any` の PR だけの依頼 10 件の fragment (design-read.md 1 章)

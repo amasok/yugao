@@ -33,6 +33,8 @@ type StatusPlanned struct {
 	Rows   []PlannedRow  `json:"rows"`
 	More   int           `json:"more"` // rows beyond MaxPlannedRows
 	Notes  []PlannedNote `json:"notes"`
+	// src is what it was made of (StatusPlannedOf): FilterPlanned bounds it again.
+	src []PlannedRepo
 }
 
 // PlannedRow is a worktree whose branch has no change of one's own: Worktree is its
@@ -70,7 +72,10 @@ type PlannedRepo struct {
 // safe to show (a branch cut to MaxPlannedBranch characters), at most MaxPlannedRows rows
 // (More counts the others), and a note for each repository with something to say.
 func StatusPlannedOf(repos []PlannedRepo) StatusPlanned {
-	out := StatusPlanned{State: PlannedOK, Rows: []PlannedRow{}, Notes: []PlannedNote{}}
+	out := StatusPlanned{State: PlannedOK, Rows: []PlannedRow{}, Notes: []PlannedNote{}, src: repos}
+	if out.src == nil {
+		out.src = []PlannedRepo{}
+	}
 	for _, r := range repos {
 		name := termsafe.Visible(r.Name)
 		for _, row := range r.Rows {

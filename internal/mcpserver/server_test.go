@@ -150,6 +150,11 @@ func TestToolList(t *testing.T) {
 		}
 		in, _ := json.Marshal(tool.InputSchema)
 		for _, w := range []string{"author", "actor", "by\""} {
+			// get_status's author filters the rows read (cross-organize design.md 6 章): it
+			// names no writer.
+			if w == "author" && tool.Name == "get_status" {
+				continue
+			}
 			if strings.Contains(string(in), "\""+w) {
 				t.Errorf("%s: input has %s: %s", tool.Name, w, in)
 			}
