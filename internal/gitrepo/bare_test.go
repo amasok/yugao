@@ -1,0 +1,163 @@
+package gitrepo
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+)
+
+// The forms of openspec/changes/ghq-anywhere design-bare.md 0 章.
+var bareForms = map[string]int{
+	"P/.git":   gitfixture.FormDotGit,
+	"P/.bare":  gitfixture.FormDotBare,
+	"name.git": gitfixture.FormNameGit,
+}
+
+// A worktree of a bare repository opens, whatever the form, and reads the bare
+// repository as its common directory; the bare repository itself is refused (ErrBare),
+// and a plain repository's .git is refused without saying bare (design-bare.md 4.1).
+func TestOpenBareForms(t *testing.T) {
+	for name, form := range bareForms {
+		t.Run(name, func(t *testing.T) {
+			b := gitfixture.NewBare(t, form)
+			for _, wt := range []*gitfixture.Repo{b.Main, b.Feature} {
+				r, err := Open(ctx, wt.Dir)
+				if err != nil {
+					t.Fatalf("Open(%s) = %v", wt.Dir, err)
+				}
+				if r.CommonDir() != b.Common || !r.Bare() {
+					t.Errorf("Open(%s): common %s bare %v, want %s", wt.Dir, r.CommonDir(), r.Bare(), b.Common)
+				}
+			}
+			if br, err := Open(ctx, b.Feature.Dir); err == nil {
+				if got, err := br.CurrentBranch(ctx); err != nil || got != "feat/x" {
+					t.Errorf("CurrentBranch = %q, %v", got, err)
+				}
+			}
+			if _, err := Open(ctx, b.Common); !errors.Is(err, ErrBare) {
+				t.Errorf("Open(bare) = %v, want ErrBare", err)
+			}
+			if loc, err := Locate(ctx, b.Common); err != nil || !loc.Bare || loc.Common != b.Common {
+				t.Errorf("Locate(bare) = %+v, %v", loc, err)
+			}
+			if loc, err := Locate(ctx, b.Main.Dir); err != nil || loc.Bare || loc.Top != b.Main.Dir || loc.Common != b.Common {
+				t.Errorf("Locate(worktree) = %+v, %v", loc, err)
+			}
+		})
+	}
+	r := gitfixture.New(t)
+	if _, err := Open(ctx, filepath.Join(r.Dir, ".git")); errors.Is(err, ErrBare) {
+		t.Errorf("Open(.git) = %v, want no ErrBare", err)
+	}
+	if o, err := Open(ctx, r.Dir); err != nil || o.Bare() {
+		t.Errorf("Open(plain) = %v, %v", o, err)
+	}
+}
+
+// The default branch of a bare repository without refs/remotes/origin/HEAD is the one its
+// own HEAD points at, not "main" (design-bare.md 4.4); a plain repository without
+// remote-tracking refs still says "main".
+func TestDefaultBranchBare(t *testing.T) {
+	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
+	b.Git("branch", "trunk", "main")
+	b.Git("symbolic-ref", "HEAD", "refs/heads/trunk")
+	r, err := Open(ctx, b.Feature.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.DefaultBranch(ctx, "origin"); got != "trunk" {
+		t.Errorf("DefaultBranch = %q, want trunk", got)
+	}
+	// The worktree's own HEAD (feat/x) is not read.
+	if got := r.DefaultBranch(ctx, ""); got != "trunk" {
+		t.Errorf("DefaultBranch(no remote) = %q, want trunk", got)
+	}
+	// refs/remotes/origin/HEAD, when there is one, is still first.
+	b.Git("update-ref", "refs/remotes/origin/dev", "main")
+	b.Git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/dev")
+	if got := r.DefaultBranch(ctx, "origin"); got != "dev" {
+		t.Errorf("DefaultBranch(origin/HEAD) = %q, want dev", got)
+	}
+	// A HEAD that names no safe branch is not taken.
+	b.Git("symbolic-ref", "-d", "refs/remotes/origin/HEAD")
+	b.Git("symbolic-ref", "HEAD", "refs/tags/x")
+	if got := r.DefaultBranch(ctx, "origin"); got != "main" {
+		t.Errorf("DefaultBranch(HEAD a tag) = %q, want main", got)
+	}
+
+	p := gitfixture.New(t)
+	p.Git("branch", "-m", "main", "trunk")
+	pr, err := Open(ctx, p.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pr.DefaultBranch(ctx, "origin"); got != "main" {
+		t.Errorf("DefaultBranch(plain) = %q, want main", got)
+	}
+}
+
+// LocalBase is true for a bare repository cloned as git clone --bare clones (no fetch
+// refspec), false once one is added and for a plain repository (design-bare.md 4.4).
+func TestLocalBase(t *testing.T) {
+	b := gitfixture.NewBare(t, gitfixture.FormDotBare)
+	r, err := Open(ctx, b.Main.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.LocalBase(ctx, "origin") {
+		t.Error("LocalBase(clone --bare) = false")
+	}
+	if r.LocalBase(ctx, "") || r.LocalBase(ctx, "-x") {
+		t.Error("LocalBase(no remote) = true")
+	}
+	b.Git("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+	if r.LocalBase(ctx, "origin") {
+		t.Error("LocalBase(with refspec) = true")
+	}
+	p := gitfixture.New(t)
+	pr, err := Open(ctx, p.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pr.LocalBase(ctx, "origin") {
+		t.Error("LocalBase(plain) = true")
+	}
+}
+
+// The base of a bare repository without remote-tracking refs is read from the local
+// branch (design-bare.md 4.4).
+func TestMergeBaseBareLocal(t *testing.T) {
+	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
+	b.Feature.Write("f.txt", "f\n")
+	head := b.Feature.Commit("feature")
+	r, err := Open(ctx, b.Feature.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mb, err := r.MergeBase(ctx, "origin", "main", head)
+	if err != nil || mb != b.Origin.OID("main") {
+		t.Errorf("MergeBase = %s, %v, want %s", mb, err, b.Origin.OID("main"))
+	}
+}
+
+// git worktree list of a bare repository has the bare repository's own entry (no branch):
+// it is passed over, and each branch is found in its worktree (design-bare.md 4.3).
+func TestBranchWorktreeBare(t *testing.T) {
+	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
+	r, err := Open(ctx, b.Main.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for branch, want := range map[string]string{"main": b.Main.Dir, "feat/x": b.Feature.Dir} {
+		wt, err := r.BranchWorktree(ctx, branch)
+		if err != nil || !wt.CheckedOut || wt.Path != want {
+			t.Errorf("BranchWorktree(%s) = %+v, %v, want %s", branch, wt, err, want)
+		}
+	}
+	b.Git("branch", "other", "main")
+	if wt, err := r.BranchWorktree(ctx, "other"); err != nil || wt.CheckedOut {
+		t.Errorf("BranchWorktree(other) = %+v, %v", wt, err)
+	}
+}

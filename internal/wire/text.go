@@ -12,6 +12,12 @@ var (
 	tForeignGitDir  = i18n.New("この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、レビューの記録 (store) を開きません。.git がシンボリックリンク・ほかのリポジトリを指す gitfile・git の記録が指し返さない worktree のときは開けません。リポジトリの作業ツリーか、git worktree add で作った worktree か、submodule で動かしてください",
 		"the .git of this work tree cannot be confirmed to be the repository's git found, so the review records (store) are not opened. It cannot be opened when .git is a symbolic link, a gitfile pointing at another repository, or a worktree git's records do not point back to. Run it in the repository's work tree, a worktree made with git worktree add, or a submodule")
 
+	// wire.go: a bare repository whose remote has no fetch refspec (openspec/changes/
+	// ghq-anywhere design-bare.md 4.4).
+	tLocalBase = i18n.New("この bare には remote-tracking の ref がありません。base は手元のブランチ (git fetch %[1]s <base>:<base> で進めます) で読みます",
+		"this bare repository has no remote-tracking refs; the base is read from the local branch (move it with git fetch %[1]s <base>:<base>)")
+	tLocalBaseMark = i18n.New("手元のブランチ", "local branch")
+
 	// agent.go
 	tNoAgent        = i18n.New("[agent] がありません。設定ファイルに command を書いてください (docs/agents.md)", "there is no [agent]; write command in the settings file (docs/agents.md)")
 	tCommandNoHome  = i18n.New("[agent] command の ~/ を展開できません (ホームフォルダが分かりません)", "cannot expand ~/ of [agent] command (the home folder is not known)")

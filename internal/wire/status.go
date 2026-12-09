@@ -51,6 +51,9 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 	if err != nil {
 		return nil, err
 	}
+	if loc.Bare {
+		return nil, gitrepo.ErrBare
+	}
 	// As Open (#54): the store of another repository a rewritten .git names is not read.
 	if err := checkOwnTree(ctx, place.Folder, loc.Top, loc.Common); err != nil {
 		return nil, err

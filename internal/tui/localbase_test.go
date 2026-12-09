@@ -1,0 +1,18 @@
+package tui
+
+import "testing"
+
+// A bare repository without remote-tracking refs: the notice is said on the status line
+// when the screen opens, and the overview marks the base as the local branch
+// (openspec/changes/ghq-anywhere design-bare.md 4.4).
+func TestLocalBaseNotice(t *testing.T) {
+	f := newFixture(t)
+	opt := f.options()
+	opt.LocalBase = "この bare には remote-tracking の ref がありません"
+	opt.LocalBaseMark = "手元のブランチ"
+	r := start(t, opt)
+	r.waitFor("remote-tracking の ref がありません")
+	r.waitFor("● あなたの番")
+	r.key("enter")
+	r.waitFor("feat/x → main (手元のブランチ)")
+}

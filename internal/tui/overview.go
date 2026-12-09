@@ -312,6 +312,9 @@ func (m *Model) renderOverview() string {
 	}
 	ov := m.ov
 	head := ov.Head + " → " + ov.Base
+	if m.opt.LocalBaseMark != "" {
+		head += " (" + m.opt.LocalBaseMark + ")"
+	}
 	if ov.Repo != "" {
 		head += " (" + ov.Repo + ")"
 	}

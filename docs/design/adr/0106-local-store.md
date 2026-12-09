@@ -16,7 +16,8 @@
 
 1. **B: リポジトリごとに 1 つの SQLite**。置き場所は `<共通ディレクトリ>/yugao/yugao.db`。共通ディレクトリは `git rev-parse --path-format=absolute --git-common-dir` (git 2.31 以上) で求め、`filepath.EvalSymlinks` で実体のパスにする。同じリポジトリの worktree はすべて同じ store を使う。
 2. **git の環境変数で置き場所をずらさない**。yugao が git を呼ぶときは、`GIT_DIR`・`GIT_COMMON_DIR`・`GIT_WORK_TREE`・`GIT_NAMESPACE`・`GIT_OBJECT_DIRECTORY`・`GIT_ALTERNATE_OBJECT_DIRECTORIES`・`GIT_INDEX_FILE`・`GIT_EXTERNAL_DIFF` を環境から外す。置き場所と ref の読み先は、起動したディレクトリだけで決まる。
-3. **作業ツリーのあるリポジトリだけ**。共通ディレクトリで `git --git-dir=<共通ディレクトリ> rev-parse --is-bare-repository` が真なら (bare のリポジトリに worktree をつないだ構成も含む)、「作業ツリーのあるリポジトリで使ってください」で断る (第 1 段階は bare を扱わない)。submodule は、それ自身の共通ディレクトリ (`<親>/.git/modules/<名前>`) の下に別の store を持つ (submodule は別のリポジトリとして扱う)。
+3. **作業ツリーのあるリポジトリだけ**。共通ディレクトリで `git --git-dir=<共通ディレクトリ> rev-parse --is-bare-repository` が真なら (bare のリポジトリに worktree をつないだ構成も含む)、「作業ツリーのあるリポジトリで使ってください」で断る (第 1 段階は bare を扱わない)。
+   - **0113 で変えた** (ghq-anywhere の design-bare.md 4 章、#110): 断るのは起動した場所が作業ツリーの外のとき (`git rev-parse --is-inside-work-tree` が真でない) だけにした。bare のリポジトリにつないだ worktree の中では開き、store は共通ディレクトリ (bare のフォルダ。名前は `.git`・`.bare`・`<name>.git` を問わない) の下に置く。bare のリポジトリの中では「bare のリポジトリです。worktree の中で開いてください」で断る (ふつうのリポジトリの `.git` の中は、今までどおり作業ツリーの確かめで断る)。remote-tracking の ref のない bare (`git clone --bare`) では、既定のブランチを bare の `HEAD` から読み、base は手元のブランチで読むことを知らせる (refspec は書き足さない)。submodule は、それ自身の共通ディレクトリ (`<親>/.git/modules/<名前>`) の下に別の store を持つ (submodule は別のリポジトリとして扱う)。
 4. **権限とシンボリックリンク**: `yugao/` と `yugao/backups/` は 0700、`yugao.db`・`-wal`・`-shm`・ロック・写しのファイルは 0600 で作る (`VACUUM INTO` の写しは作ったあとに 0600 に chmod する)。開く前に `os.Lstat` で次を確かめ、違えば開かずに理由を出す。
    - 共通ディレクトリ: 持ち主が今の利用者で、グループとほかの人の書き込み権がない (`mode & 0022 == 0`)。git の `safe.directory` の設定に関わらず確かめる。
    - `yugao/`: シンボリックリンクでないディレクトリで、持ち主が今の利用者で、`mode & 0077 == 0`。

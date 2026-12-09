@@ -19,6 +19,7 @@ import (
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/xdg"
 )
 
@@ -37,7 +38,10 @@ type Services struct {
 	// Approval is the MCP server's get_approval: read as `yugao approval show` reads it,
 	// the store opened only to read on every call (nil but for the MCP server).
 	Approval *app.ApprovalShow
-	store    *store.Store
+	// localBase is the remote of a bare repository without a fetch refspec, whose base is
+	// read from the local branch ("" otherwise: design-bare.md 4.4).
+	localBase string
+	store     *store.Store
 	// approvalKey is the key that signs approvals (nil for the MCP server).
 	approvalKey *approvalkey.Key
 }
@@ -48,6 +52,17 @@ var ErrOtherCommonDir = i18n.Errorf(tOtherCommonDir)
 
 // Close closes the store.
 func (s *Services) Close() error { return s.store.Close() }
+
+// LocalBase is, in l, the notice said once on the repository's screen and the mark put by
+// the base when the repository is bare and has no remote-tracking refs, so that the base
+// is read from the local branch (openspec/changes/ghq-anywhere design-bare.md 4.4); "",
+// "" otherwise.
+func (s *Services) LocalBase(l i18n.Lang) (notice, mark string) {
+	if s.localBase == "" {
+		return "", ""
+	}
+	return tLocalBase.F(l, termsafe.Visible(s.localBase)), tLocalBaseMark.In(l)
+}
 
 // Option changes how the services are built.
 type Option func(*options)
@@ -198,6 +213,11 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	reader := ghsync.NewImporter(iopts...)
 	s := &Services{Review: rv, Query: q, store: st}
+	if repo.Bare() {
+		if remote, err := repo.DefaultRemote(ctx); err == nil && repo.LocalBase(ctx, remote) {
+			s.localBase = remote
+		}
+	}
 	if o.agent {
 		// The MCP server: no publishing, and only the check of a link's signature — the
 		// key that signs approvals is never loaded (design.md 2.5). The agents' syncs are

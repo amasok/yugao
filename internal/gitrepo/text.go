@@ -19,7 +19,7 @@ var (
 	tCatFileSize  = i18n.New("git cat-file -s の出力を読めません", "cannot read the output of git cat-file -s")
 
 	// repo.go
-	tBare          = i18n.New("作業ツリーのあるリポジトリで使ってください (bare のリポジトリは扱いません)", "use it in a repository with a work tree (bare repositories are not handled)")
+	tBare          = i18n.New("bare のリポジトリです。worktree の中で開いてください", "this is a bare repository; open it inside a worktree")
 	tNotRepo       = i18n.New("git のリポジトリの中で実行してください", "run it inside a git repository")
 	tBadBranch     = i18n.New("このブランチの名前は使えません", "this branch name cannot be used")
 	tDetached      = i18n.New("今のブランチがありません (detached HEAD)。ブランチを指定してください", "there is no current branch (detached HEAD); name a branch")
