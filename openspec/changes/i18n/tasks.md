@@ -63,11 +63,11 @@
 
 ## 7. GitHub に送る文の言語 (design-github.md)
 
-触るファイル: `internal/domain/outbox` (`respond.go` の `ReplyBody` に言語・`RespondPayload.Lang`、`tasklink.go` の `WithTaskLink` に言語、`outbox.go` の `Fingerprint.Lang`・`Digest`・承認の payload の `Lang`・`Changes` の「本文の言語」、`text.go` に見出しの組)、`internal/app` (`approval_local.go` の `replyBody`・`BodyWithTask`、`respond.go`・`respond_send.go` の `respondNow` で承認の `lang`、`publish.go` で `cur.Lang` を承認のものに、`tasklink.go` の長さの確かめ)、`internal/ghsync/sender.go` (`WithTaskLink` に承認の `Lang`)、`internal/readmodel/approval.go` (`recorded.lang`)
+触るファイル: `internal/domain/outbox` (`respond.go` の `ReplyBody` に言語・`RespondPayload.Lang`、`tasklink.go` の `WithTaskLink` に言語、`outbox.go` の `Fingerprint.Lang`・`Digest`・承認の payload の `Lang`・`Changes` の「本文の言語」、`text.go` に見出しの組)、`internal/app` (`respond.go` の `approvalLocal.replyBody` に言語、`respond_send.go` の `respondNow` と `recordRespond` で承認の `lang`、`approval_local.go` の `BodyWithTask`、`publish.go` で `cur.Lang` を承認のものに、`tasklink.go` の長さの確かめ)、`internal/ghsync/sender.go` (`WithTaskLink` に承認の `Lang`)、`internal/readmodel/approval.go` (`recorded.lang`)
 
 - [ ] 7.1 承認の画面を作るときの `Default()` を payload の `lang` に記録し (英語は空)、送るときはその言語で本文を作る。`lang` が空の `Digest` は今と同じ値
 - [ ] 7.2 承認し直しのとき、言語が違えば「変わったところ」に出す
-- [ ] 7.3 テスト: design-github.md 4 章 (日本語で承認して英語で送る・前の版の payload・`lang` の書き換えで `Moved`・印での照合・日本語の見出しでの長さの上限)
+- [ ] 7.3 テスト: design-github.md 4 章 (日本語で承認して英語で送る・英語で照合して下書きが送った状態になる・前の版の payload・`lang` の書き換えと知らない値で `Moved`・印での照合・日本語の見出しでの長さの上限)
 
 ## 8. TUI 1: 枠と読む画面
 
