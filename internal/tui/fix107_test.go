@@ -178,7 +178,9 @@ func TestCrossPagesToTheEnds(t *testing.T) {
 	r.key("enter")
 	r.waitFor("データなし")
 	r.key("home", "ctrl+f")
-	r.waitUntil("the last row", 2*time.Second, func(s string) bool { return strings.Contains(s, "▶ web") })
+	// The last row is the others' heading: the headings are rows too (cross-organize
+	// design.md 3 章).
+	r.waitUntil("the last row", 2*time.Second, func(s string) bool { return strings.Contains(s, "▶▾ ほかの人の PR") })
 	r.key("ctrl+b")
 	r.waitUntil("the first row", 2*time.Second, func(s string) bool { return !strings.Contains(s, "▶ web") && strings.Contains(s, "▶") })
 }

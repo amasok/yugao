@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,21 +25,26 @@ const (
 	itemMore                    // a repository's changes beyond those read
 	itemOther                   // another person's pull request
 	itemPlanned                 // a planned branch (a worktree with no change yet)
+	itemSection                 // a section's heading (cross_sections.go)
 )
 
 // crossItem is a row the cursor can be on.
 type crossItem struct {
 	kind itemKind
-	repo string // the registered name
+	repo string // the registered name ("" for a heading)
 	row  *readmodel.CrossRow
 	cr   *readmodel.CrossRepo // itemStatus, itemMore: nil while it is being read
 	pr   *readmodel.OtherPR
 	plan *readmodel.PlannedRow
+	sec  string   // itemSection: the section's id
+	path []string // the ids of the sections the row is in, outermost first
 }
 
 // key names the row, to keep the cursor on it when the rows are read again.
 func (it crossItem) key() string {
 	switch it.kind {
+	case itemSection:
+		return sectionKey(it.sec)
 	case itemChange:
 		return "c\x00" + it.repo + "\x00" + it.row.ChangeID
 	case itemOther:
@@ -100,11 +106,6 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		items = append(items, *it)
 		lines = append(lines, crossLine{text: text, item: len(items) - 1})
 	}
-	f := strings.ToLower(c.filter)
-	now := c.opt.Now()
-	nw := c.nameWidth()
-	notes := c.syncNotes()
-
 	if c.filtering || c.filter != "" {
 		cursor := ""
 		if c.filtering {
@@ -135,133 +136,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		return items, lines
 	}
 
-	for _, row := range c.changeRows(f) {
-		row := row
-		add(c.changeLine(row, now, nw, w, notes), &crossItem{kind: itemChange, repo: row.Repo, row: &row})
-	}
-
-	// The repositories without changes shown, and those with more.
-	var lower []crossLine
-	var lowerItems []crossItem
-	addLow := func(text string, it *crossItem) {
-		if it == nil {
-			lower = append(lower, crossLine{text: text, item: -1})
-			return
-		}
-		lowerItems = append(lowerItems, *it)
-		lower = append(lower, crossLine{text: text, item: len(lowerItems) - 1})
-	}
-	for _, r := range c.reg.Repos {
-		name := termsafe.Visible(r.Name)
-		cr, read := c.repos[r.Name]
-		note := notes[r.Name+"\x00"]
-		if !match(f, name) && (!read || cr.Status == readmodel.CrossOK) {
-			continue
-		}
-		switch {
-		case !read:
-			addLow("  "+fit(name, nw)+" "+stDim.Render("読んでいます…"), &crossItem{kind: itemStatus, repo: r.Name})
-		case cr.Status != readmodel.CrossOK:
-			cr := cr
-			text := cr.Reason + c.stale(cr, now)
-			addLow("  "+fit(name, nw)+" "+text+c.noteText(note, now), &crossItem{kind: itemStatus, repo: r.Name, cr: &cr})
-		case len(cr.Rows) == 0:
-			cr := cr
-			if match(f, name) {
-				addLow("  "+fit(name, nw)+" "+stDim.Render("変更なし")+c.stale(cr, now)+c.noteText(note, now),
-					&crossItem{kind: itemStatus, repo: r.Name, cr: &cr})
-			}
-		default:
-			cr := cr
-			if cr.More > 0 && match(f, name) {
-				addLow("  "+fit(name, nw)+" "+stDim.Render(name+": ほか "+countWord(cr.More)+" 件 (enter で "+name+" を開く)"),
-					&crossItem{kind: itemMore, repo: r.Name, cr: &cr})
-			} else if note.Text != "" {
-				addLow("  "+fit(name, nw)+" "+c.noteText(note, now), nil)
-			}
-		}
-	}
-	if len(lower) > 0 {
-		add(rule("", w), nil)
-		base := len(items)
-		for _, l := range lower {
-			if l.item >= 0 {
-				l.item += base
-			}
-			lines = append(lines, l)
-		}
-		items = append(items, lowerItems...)
-	}
-
-	c.plannedLines(f, nw, w, add)
-
-	// The other people's open pull requests (design.md 6 章).
-	title := "ほかの人の PR"
-	switch {
-	case c.othBusy:
-		title += " (読んでいます…)"
-	case c.others != nil:
-		title += " (GitHub から " + ago(now, c.others.ReadAt) + ")"
-	}
-	add(rule(title, w), nil)
-	if c.othErr != "" {
-		add(stWarn.Render(" GitHub から読めません: "+c.othErr), nil)
-	}
-	o := c.others
-	if o == nil {
-		if c.othErr == "" && !c.othBusy {
-			add(stDim.Render("  g で GitHub から読みます"), nil)
-		}
-		return items, lines
-	}
-	if o.TeamNote != "" {
-		add(stWarn.Render(" "+o.TeamNote), nil)
-	}
-	if len(o.PRs) == 0 {
-		add("  ほかの人の開いている PR はありません", nil)
-	}
-	groups := []struct {
-		ask, title, note string
-		more             int
-	}{
-		{"direct", "あなたに依頼", o.DirectNote, o.DirectMore},
-		{"team", "チームに依頼", "", o.TeamMore},
-		{"none", "指定なし・見るだけ", "", 0},
-	}
-	if o.TeamNote != "" {
-		groups[1].note = "確かめられません"
-	}
-	for _, g := range groups {
-		var prs []readmodel.OtherPR
-		n := 0
-		for _, p := range o.PRs {
-			if p.Ask != g.ask {
-				continue
-			}
-			n++
-			if match(f, p.Repo, p.Title, p.Author) {
-				prs = append(prs, p)
-			}
-		}
-		if n == 0 && g.note == "" && g.more == 0 {
-			continue
-		}
-		head := " " + g.title + " (" + itoa(n) + ")"
-		if g.note != "" {
-			head += "  " + stWarn.Render(g.note)
-		}
-		add(head, nil)
-		for _, p := range prs {
-			p := p
-			add(c.otherLine(p, now, nw, w), &crossItem{kind: itemOther, repo: p.Repo, pr: &p})
-		}
-		if g.more > 0 {
-			add(stDim.Render("   ほか "+countWord(g.more)+" 件 (依頼が多いため、一部だけ出しています)"), nil)
-		}
-	}
-	for _, n := range o.Notes {
-		add(stDim.Render("   "+n.Repo+": "+n.Text), nil)
-	}
+	c.putSections(c.sections(w), nil, add)
 	return items, lines
 }
 
@@ -496,8 +371,6 @@ func (c *CrossModel) syncProgress() (int, int) {
 	return c.opt.Cross.SyncProgress()
 }
 
-const crossKeys = "enter 開く/始める  a 登録  x 外す  p PR 予定の場所  g GitHub から読み直す  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
-
 // render draws the view or the screen on top of it.
 func (c *CrossModel) render() string {
 	w := max(c.width, 20)
@@ -510,7 +383,8 @@ func (c *CrossModel) render() string {
 	}
 	switch {
 	case c.help:
-		return c.frame("yugao ─ キー (横断の画面)", crossHelp, "何かキーを押すと戻る")
+		help := slices.Insert(slices.Clone(crossHelp), 2, tCrossHelpFold.In(c.lang))
+		return c.frame("yugao ─ キー (横断の画面)", help, "何かキーを押すと戻る")
 	case c.mig != nil:
 		return c.renderMig()
 	case c.planAsk != nil:
@@ -613,7 +487,7 @@ func (c *CrossModel) viewKeys() string {
 	case !c.regOK || len(c.reg.Repos) == 0:
 		return "a 登録  ? ヘルプ  q 終わる"
 	}
-	return crossKeys
+	return tCrossKeys.In(c.lang)
 }
 
 // room is how many lines of body fit with keys.
@@ -657,16 +531,21 @@ func (c *CrossModel) frame(header string, body []string, keys string) string {
 	return strings.Join(append(out, bottom...), "\n")
 }
 
-// clamp keeps the cursor on the row it was on.
+// clamp keeps the cursor on the row it was on; on the first row that is not a heading till
+// the user moves it, and when no row was chosen (design.md 1.3).
 func (c *CrossModel) clamp() {
 	items, _ := c.layout(max(c.width, 20))
-	for i, it := range items {
-		if it.key() == c.selKey {
-			c.cursor = i
-			return
+	if !c.picked || c.selKey == "" {
+		c.cursor = firstRow(items)
+	} else {
+		for i, it := range items {
+			if it.key() == c.selKey {
+				c.cursor = i
+				return
+			}
 		}
+		c.cursor = max(min(c.cursor, len(items)-1), 0)
 	}
-	c.cursor = max(min(c.cursor, len(items)-1), 0)
 	if c.cursor < len(items) {
 		c.selKey = items[c.cursor].key()
 	}
@@ -725,6 +604,21 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	c.status = ""
 	items, _ := c.layout(max(c.width, 20))
+	onHeading := c.cursor >= 0 && c.cursor < len(items) && items[c.cursor].kind == itemSection
+	switch {
+	case s == "z", s == "Z", s == "enter" && onHeading:
+		// The sections fold and the rows move: fold puts the cursor (design.md 1.3).
+		c.picked = true
+		c.fold(items, s == "Z")
+		return nil
+	case s == "x" && onHeading:
+		c.setStatus(tXOnHeading.In(c.lang))
+		return nil
+	}
+	switch s {
+	case "j", "down", "k", "up", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "home", "G", "end":
+		c.picked = true
+	}
 	defer func() {
 		c.cursor = max(min(c.cursor, len(items)-1), 0)
 		if c.cursor < len(items) {
@@ -743,9 +637,9 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u":
 		c.cursor = c.pageMove(s)
 	case "home":
-		c.cursor = 0
+		c.cursor = firstRow(items)
 	case "G", "end":
-		c.cursor = len(items) - 1
+		c.cursor = lastRow(items)
 	case "/":
 		c.filtering = true
 	case "esc":
@@ -794,6 +688,7 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 func (c *CrossModel) filterKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "up", "down":
+		c.picked = true
 		items, _ := c.layout(max(c.width, 20))
 		if k.String() == "down" {
 			c.cursor = min(c.cursor+1, len(items)-1)
