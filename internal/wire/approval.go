@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/gitrepo"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 )
@@ -18,7 +19,7 @@ import (
 // archtest checks this file imports none of them.
 
 // ErrApprovalOutside is approval show run outside a repository.
-var ErrApprovalOutside = errors.New("リポジトリの中で動かしてください")
+var ErrApprovalOutside = i18n.Errorf(tApprovalOutside)
 
 // OpenApproval is the approval reader of the repository dir is in (Locate, as the TUI
 // decides): a folder that is not a repository is refused.
@@ -77,7 +78,7 @@ func (r readOnly) OpenRead(ctx context.Context) (app.ReadStore, func(), error) {
 		if se := storeState(err); se != nil {
 			return nil, nil, se
 		}
-		return nil, nil, &app.StoreStateError{Status: readmodel.ApprovalUnreadable, Reason: "読めません: " + reason(err)}
+		return nil, nil, &app.StoreStateError{Status: readmodel.ApprovalUnreadable, Reason: unreadable(err)}
 	}
 	return readOnlyView{ro}, func() { ro.Close() }, nil
 }
@@ -101,15 +102,15 @@ func storeState(err error) *app.StoreStateError {
 	case err == nil:
 		return nil
 	case errors.Is(err, store.ErrNoData):
-		return &app.StoreStateError{Status: readmodel.ApprovalNoData, Reason: "データなし"}
+		return &app.StoreStateError{Status: readmodel.ApprovalNoData, Reason: say(tNoData)}
 	case errors.As(err, &ve) && ve.Older():
-		return &app.StoreStateError{Status: readmodel.ApprovalOlder, Reason: "版が違います (古い yugao のデータ)。yugao で開くと移せます"}
+		return &app.StoreStateError{Status: readmodel.ApprovalOlder, Reason: say(tOlderOpenYugao)}
 	case errors.As(err, &ve):
-		return &app.StoreStateError{Status: readmodel.ApprovalNewer, Reason: "版が違います (新しい yugao のデータ)"}
+		return &app.StoreStateError{Status: readmodel.ApprovalNewer, Reason: say(tNewer)}
 	case errors.Is(err, store.ErrTooBigValue):
-		return &app.StoreStateError{Status: readmodel.ApprovalUnreadable, Reason: "store の値が大きすぎます"}
+		return &app.StoreStateError{Status: readmodel.ApprovalUnreadable, Reason: say(tStoreTooBig)}
 	case errors.Is(err, store.ErrBusy), errors.Is(err, store.ErrTimeout), errors.Is(err, store.ErrShape):
-		return &app.StoreStateError{Status: readmodel.ApprovalUnreadable, Reason: "読めません: " + reason(err)}
+		return &app.StoreStateError{Status: readmodel.ApprovalUnreadable, Reason: unreadable(err)}
 	}
 	return nil
 }

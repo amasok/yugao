@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Lock takes the lock path, waiting up to wait; busy is the error's text when another
@@ -20,6 +22,12 @@ import (
 // with Lstat before it is opened (Windows opens through a link): a link or any other not
 // regular file is refused.
 func Lock(path string, wait time.Duration, busy string) (func(), error) {
+	return LockOr(path, wait, errors.New(busy))
+}
+
+// LockOr is Lock returning busy itself when another holds the lock all the time of wait
+// (an error of a pair, written in the language of whoever shows it).
+func LockOr(path string, wait time.Duration, busy error) (func(), error) {
 	deadline := time.Now().Add(wait)
 	for {
 		unlock, err := tryLockFile(path)
@@ -27,7 +35,7 @@ func Lock(path string, wait time.Duration, busy string) (func(), error) {
 			return unlock, err
 		}
 		if time.Now().After(deadline) {
-			return nil, errors.New(busy)
+			return nil, busy
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -36,7 +44,7 @@ func Lock(path string, wait time.Duration, busy string) (func(), error) {
 // tryLockFile tries the lock once: nil and no error when another holds it, or the file at
 // path changed while it was being opened (Lock waits and tries again).
 func tryLockFile(path string) (func(), error) {
-	notRegular := errors.New(filepath.Base(path) + " が普通のファイルではありません")
+	notRegular := i18n.Errorf(tNotRegular, filepath.Base(path))
 	before, err := os.Lstat(path)
 	switch {
 	case err == nil && !before.Mode().IsRegular():

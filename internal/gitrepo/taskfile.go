@@ -37,8 +37,9 @@ func (r *Repo) TaskFile(ctx context.Context, branch string) (outbox.TaskFile, er
 }
 
 // unreadable is a .asana.json that is there and is not read, saying why.
-func unreadable(why string) error {
-	return &outbox.TaskFileError{Why: outbox.TaskUnreadable.F(i18n.Default(), why)}
+func unreadable(why i18n.Text) error {
+	l := i18n.Default()
+	return &outbox.TaskFileError{Why: outbox.TaskUnreadable.F(l, why.In(l))}
 }
 
 // readTaskFile reads p (design.md 3 章 の 1〜3).
@@ -48,32 +49,32 @@ func readTaskFile(p string) ([]byte, error) {
 		return nil, outbox.ErrNoTaskFile
 	}
 	if err != nil {
-		return nil, unreadable("読めません")
+		return nil, unreadable(tTaskUnreadable)
 	}
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return nil, unreadable("シンボリックリンクです")
+		return nil, unreadable(tTaskSymlink)
 	case !fi.Mode().IsRegular():
-		return nil, unreadable("普通のファイルではありません")
+		return nil, unreadable(tTaskNotRegular)
 	case !ownedByMe(fi):
-		return nil, unreadable("持ち主が違います")
+		return nil, unreadable(tTaskNotMine)
 	case fi.Size() > outbox.MaxTaskFile:
-		return nil, unreadable("大きすぎます")
+		return nil, unreadable(tTaskTooLarge)
 	}
 	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK|noFollow, 0)
 	if err != nil {
-		return nil, unreadable("読む間に変わりました")
+		return nil, unreadable(tTaskChanged)
 	}
 	defer f.Close()
 	if now, err := f.Stat(); err != nil || !now.Mode().IsRegular() || !os.SameFile(fi, now) {
-		return nil, unreadable("読む間に変わりました")
+		return nil, unreadable(tTaskChanged)
 	}
 	b, err := io.ReadAll(io.LimitReader(f, outbox.MaxTaskFile+1))
 	if err != nil {
-		return nil, unreadable("読めません")
+		return nil, unreadable(tTaskUnreadable)
 	}
 	if len(b) > outbox.MaxTaskFile {
-		return nil, unreadable("大きすぎます")
+		return nil, unreadable(tTaskTooLarge)
 	}
 	return b, nil
 }

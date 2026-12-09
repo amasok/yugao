@@ -3,19 +3,19 @@ package gitrepo
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // maxSubjects is the most commits Subjects reads in one call.
 const maxSubjects = 1000
 
-var errBadOID = errors.New("oid が正しくありません")
+var errBadOID = i18n.Errorf(tBadOID)
 
-var errUnreadableLog = errors.New("コミットのメッセージを読めません (NUL を含むコミットがあります)")
+var errUnreadableLog = i18n.Errorf(tUnreadableLog)
 
 // Log is the commits of base..head (oldest first) with their parents and the values of
 // their Yugao-Thread trailers (design.md 4 章). The commits and their parents come from
@@ -105,7 +105,7 @@ func parseRevList(out string) ([]review.LogCommit, error) {
 		}
 		for _, oid := range f {
 			if !review.ValidOID(oid) {
-				return nil, fmt.Errorf("git rev-list の答えが oid ではありません")
+				return nil, i18n.Errorf(tRevListOID)
 			}
 		}
 		cs = append(cs, review.LogCommit{OID: f[0], Parents: f[1:]})
@@ -178,7 +178,7 @@ func (r *Repo) ResolveCommit(ctx context.Context, rev string) (string, error) {
 	// "abcdef0"), and how it reads hex longer than an oid differs between versions (the
 	// git of CI's ubuntu took a whole oid and one more character as a commit).
 	if err != nil || !strings.HasPrefix(oid, rev) {
-		return "", fmt.Errorf("コミット %s がありません (短いときは、ほかのものと区別できる長さにしてください)", termsafe.String(rev))
+		return "", i18n.Errorf(tNoCommit, termsafe.String(rev))
 	}
 	return oid, nil
 }

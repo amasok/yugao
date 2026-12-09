@@ -3,13 +3,13 @@ package wire
 import (
 	"bytes"
 	"context"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/amasok/yugao/internal/gitrepo"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -84,9 +84,7 @@ func (r registeredRepo) ownTree(ctx context.Context) bool {
 
 // ErrForeignGitDir is a work tree whose .git is not the repository's git found from it
 // (#54): its store, another repository's records, is not opened.
-var ErrForeignGitDir = errors.New("この作業ツリーの .git が、git の見つけたリポジトリのものと確かめられないため、レビューの記録 (store) を開きません。" +
-	".git がシンボリックリンク・ほかのリポジトリを指す gitfile・git の記録が指し返さない worktree のときは開けません。" +
-	"リポジトリの作業ツリーか、git worktree add で作った worktree か、submodule で動かしてください")
+var ErrForeignGitDir = i18n.Errorf(tForeignGitDir)
 
 // checkOwnTree is nil when dir, in the work tree top (git's toplevel) of the repository
 // whose common directory is common, is in that repository's own work tree (#50, #54):

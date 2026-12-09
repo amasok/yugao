@@ -6,6 +6,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/gitrepo"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -48,20 +49,21 @@ func (c *CrossServices) OpenPlanned(ctx context.Context, name, dir, branch strin
 // PlannedError is why the planned branch of the registered repository name was not
 // started, in words to show.
 func (c *CrossServices) PlannedError(name string, err error) string {
+	l := i18n.Default()
 	n := termsafe.Visible(name)
 	var ve *store.VersionError
 	var ie *app.InputError
 	switch {
 	case errors.Is(err, app.ErrBranchChanged):
-		return n + ": ブランチが変わりました。読み直します"
+		return tPlannedBranchChanged.F(l, n)
 	case errors.Is(err, store.ErrNotNew):
-		return n + " にデータができました。読み直します"
+		return tPlannedDataMade.F(l, n)
 	case errors.Is(err, store.ErrNoData):
-		return n + " のデータがありません。読み直します"
+		return tPlannedNoData.F(l, n)
 	case errors.As(err, &ve) && ve.Older():
-		return n + " は古い yugao のデータです。先に enter で移してください"
+		return tPlannedOlder.F(l, n)
 	case errors.As(err, &ie):
-		return n + " で始められません: " + reason(err)
+		return tPlannedCannot.F(l, n, reasonIn(l, err))
 	}
-	return c.EnterError(name, false, err)
+	return c.enterError(l, name, false, err)
 }

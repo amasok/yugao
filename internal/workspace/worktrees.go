@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -72,15 +73,15 @@ func worktreesErr(err error) error {
 	case err == nil, errors.As(err, &re), errors.Is(err, ErrMissing):
 		return err
 	case errors.Is(err, fs.ErrPermission):
-		return &RepoError{"読む権限がありません"}
+		return &RepoError{tNoPermission}
 	}
-	return &RepoError{"フォルダを読めません"}
+	return &RepoError{tDirUnreadable}
 }
 
 func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
 	var out Worktrees
 	if !ValidWorktrees(dir) {
-		return out, &RepoError{"PR 予定の場所が使えません"}
+		return out, &RepoError{tWorktreesUnusable}
 	}
 	if err := f.CheckRepo(name); err != nil {
 		return out, err
@@ -181,10 +182,10 @@ func readNames(dir string) ([]string, int, error) {
 }
 
 // errNoBranch is a worktree whose HEAD names no branch (detached).
-var errNoBranch = errors.New("ブランチなし")
+var errNoBranch = i18n.Errorf(tNoBranch)
 
 // errNotWorktree is a folder that is not a worktree of the repository that checks out.
-var errNotWorktree = errors.New("対象外")
+var errNotWorktree = i18n.Errorf(tNotWorktree)
 
 // wtBase is what the worktrees of a repository are checked against: its git folder g
 // (gfi, its links resolved), the spellings of the git folder (g, and the repository's

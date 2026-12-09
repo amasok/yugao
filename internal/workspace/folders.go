@@ -21,6 +21,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/amasok/yugao/internal/filelock"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -39,7 +40,6 @@ const (
 	// maxWorktreesDepth is how many names the worktrees' place may have (design.md 1 章).
 	maxWorktreesDepth = 3
 	lockWait          = 5 * time.Second
-	foldersHeader     = "# yugao が横断の画面の a / x で書き換える。手で直してもよい (書き換えるとコメントは消える)。\n"
 )
 
 // Repo is a registered repository: its name right under the folder, and its GitHub
@@ -128,7 +128,7 @@ type repoDoc struct {
 func (f *Folder) inside() string {
 	for _, d := range []string{f.dir, realPath(f.dir)} {
 		if within(d, f.path) {
-			return fmt.Sprintf("設定のフォルダ (%s) がこのフォルダの中にあるので、登録を使えません", termsafe.Visible(f.dir))
+			return tSettingsInside.F(i18n.Default(), termsafe.Visible(f.dir))
 		}
 	}
 	return ""
@@ -147,7 +147,8 @@ func (f *Folder) Load() (Registration, error) {
 		return Registration{}, nil
 	}
 	if err != nil {
-		return Registration{Refused: "folders.toml を読めません: " + termsafe.String(err.Error())}, nil
+		l := i18n.Default()
+		return Registration{Refused: tFoldersUnreadable.F(l, termsafe.String(i18n.Message(l, err)))}, nil
 	}
 	return f.registration(d), nil
 }
@@ -224,18 +225,18 @@ func (f *Folder) read() (doc, error) {
 func checkDir(fi fs.FileInfo) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return errors.New("設定のフォルダがシンボリックリンクです")
+		return i18n.Errorf(tDirSymlink)
 	case !fi.IsDir():
-		return errors.New("設定のフォルダがフォルダではありません")
+		return i18n.Errorf(tDirNotDir)
 	case !ownedByMe(fi):
-		return errors.New("設定のフォルダの持ち主が今の利用者ではありません")
+		return i18n.Errorf(tDirNotMine)
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
-		return errors.New("設定のフォルダをグループかほかの人が書けます")
+		return i18n.Errorf(tDirWritable)
 	}
 	return nil
 }
 
-var errSwapped = errors.New("読む間にすり替わりました")
+var errSwapped = i18n.Errorf(tSwapped)
 
 // readFile reads path: not a link (O_NOFOLLOW), a regular file of the user's that the
 // group and others may not write, at most MaxFile bytes. A writer replaces the file by
@@ -257,10 +258,10 @@ func readFileOnce(path string) ([]byte, error) {
 		return nil, err
 	}
 	if fi.Mode()&fs.ModeSymlink != 0 {
-		return nil, errors.New("シンボリックリンクです")
+		return nil, i18n.Errorf(tFileSymlink)
 	}
 	if !fi.Mode().IsRegular() {
-		return nil, errors.New("普通のファイルではありません")
+		return nil, i18n.Errorf(tFileNotRegular)
 	}
 	fd, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0)
 	if err != nil {
@@ -275,18 +276,18 @@ func readFileOnce(path string) ([]byte, error) {
 	case !os.SameFile(fi, st) || !st.Mode().IsRegular():
 		return nil, errSwapped
 	case !ownedByMe(st):
-		return nil, errors.New("持ち主が今の利用者ではありません")
+		return nil, i18n.Errorf(tFileNotMine)
 	case checkPerms && st.Mode().Perm()&0o022 != 0:
-		return nil, errors.New("グループかほかの人が書けます")
+		return nil, i18n.Errorf(tFileWritable)
 	case st.Size() > MaxFile:
-		return nil, errors.New("1 MiB を超えています")
+		return nil, i18n.Errorf(tFileOver)
 	}
 	b, err := io.ReadAll(io.LimitReader(fd, MaxFile+1))
 	if err != nil {
 		return nil, err
 	}
 	if len(b) > MaxFile {
-		return nil, errors.New("1 MiB を超えています")
+		return nil, i18n.Errorf(tFileOver)
 	}
 	return b, nil
 }
@@ -297,10 +298,10 @@ func readFileOnce(path string) ([]byte, error) {
 func (f *Folder) Add(repos []Repo) error {
 	for _, r := range repos {
 		if !ValidName(r.Name) {
-			return fmt.Errorf("登録できない名前です: %q", termsafe.Visible(r.Name))
+			return i18n.Errorf(tBadName, termsafe.Visible(r.Name))
 		}
 		if r.GitHub != "" && !ValidGitHub(r.GitHub) {
-			return fmt.Errorf("GitHub の owner/name の形ではありません: %q", termsafe.Visible(r.GitHub))
+			return i18n.Errorf(tBadGitHub, termsafe.Visible(r.GitHub))
 		}
 	}
 	return f.change(true, func(fd *folderDoc) error {
@@ -314,7 +315,7 @@ func (f *Folder) Add(repos []Repo) error {
 				continue
 			}
 			if len(fd.Repo) >= MaxRepos {
-				return fmt.Errorf("1 つのフォルダに登録できるのは %d までです", MaxRepos)
+				return i18n.Errorf(tTooManyRepos, MaxRepos)
 			}
 			have[k] = true
 			fd.Repo = append(fd.Repo, repoDoc{Name: r.Name, GitHub: r.GitHub})
@@ -343,7 +344,7 @@ func (f *Folder) Remove(name string) error {
 // registration's repositories left as they are.
 func (f *Folder) SetWorktrees(dir string) error {
 	if dir != "" && !ValidWorktrees(dir) {
-		return fmt.Errorf("PR 予定の場所に使えません: %q (リポジトリの中の相対パス、1〜3 個の名前、.git でないもの)", termsafe.Visible(dir))
+		return i18n.Errorf(tBadWorktrees, termsafe.Visible(dir))
 	}
 	return f.change(dir != "", func(fd *folderDoc) error {
 		fd.Worktrees = dir
@@ -403,7 +404,7 @@ func (f *Folder) change(add bool, fn func(*folderDoc) error) error {
 	defer unlock()
 	d, err := f.read()
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("folders.toml を読めません: %s", termsafe.String(err.Error()))
+		return i18n.Errorf(tFoldersUnreadable, termsafe.String(err.Error()))
 	}
 	i := -1
 	for j, fd := range d.Folder {
@@ -417,7 +418,7 @@ func (f *Folder) change(add bool, fn func(*folderDoc) error) error {
 			return nil // nothing registered: nothing to take out
 		}
 		if len(d.Folder) >= MaxFolders {
-			return fmt.Errorf("登録できるフォルダは %d までです", MaxFolders)
+			return i18n.Errorf(tTooManyFolders, MaxFolders)
 		}
 		d.Folder = append(d.Folder, folderDoc{Path: f.path})
 		i = len(d.Folder) - 1
@@ -431,13 +432,13 @@ func (f *Folder) change(add bool, fn func(*folderDoc) error) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(f.dir, FoldersFile, append([]byte(foldersHeader), b...))
+	return writeFile(f.dir, FoldersFile, append([]byte(tFoldersHeader.In(i18n.Default())), b...))
 }
 
 // writeFile writes name in dir through a temporary file (0600, synced) renamed in place.
 func writeFile(dir, name string, b []byte) error {
 	if len(b) > MaxFile {
-		return errors.New("folders.toml が 1 MiB を超えます")
+		return i18n.Errorf(tFoldersOver)
 	}
 	tmp, err := os.CreateTemp(dir, "."+name+".*")
 	if err != nil {
@@ -465,7 +466,7 @@ func writeFile(dir, name string, b []byte) error {
 // lockFile takes the lock path, waiting up to lockWait (the system's lock on the file:
 // filelock, issue #39).
 func lockFile(path string) (func(), error) {
-	return filelock.Lock(path, lockWait, "folders.toml を、ほかの yugao が書き換えています。しばらくしてからもう一度")
+	return filelock.LockOr(path, lockWait, i18n.Errorf(tFoldersBusy))
 }
 
 // realPath is p without symbolic links, as far as it exists: the part not made yet is

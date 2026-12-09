@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The bounds of looking right under the folder (design.md 4 章).
@@ -35,12 +37,15 @@ type Scan struct {
 }
 
 // ErrMissing is a registered name with nothing right under the folder.
-var ErrMissing = errors.New("見つかりません")
+var ErrMissing = i18n.Errorf(tMissing)
 
 // RepoError is a registered folder that may not be read: Why says why.
-type RepoError struct{ Why string }
+type RepoError struct{ Why i18n.Text }
 
-func (e *RepoError) Error() string { return e.Why }
+func (e *RepoError) Error() string { return e.Why.In(i18n.Default()) }
+
+// Localize writes the error in l (i18n.Localizer).
+func (e *RepoError) Localize(l i18n.Lang) string { return e.Why.In(l) }
 
 // Scan looks right under the folder, in the order of the names, with Lstat and the
 // reading of each candidate's .git/config only: no git runs, nothing is made.
@@ -98,7 +103,7 @@ func (f *Folder) Scan() (Scan, error) {
 // with nothing there is ErrMissing; one that may not be read a *RepoError.
 func (f *Folder) CheckRepo(name string) error {
 	if !ValidName(name) {
-		return &RepoError{"名前が使えません"}
+		return &RepoError{tRepoBadName}
 	}
 	dir := filepath.Join(f.path, name)
 	fi, err := os.Lstat(dir)
@@ -110,31 +115,31 @@ func (f *Folder) CheckRepo(name string) error {
 	}
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return &RepoError{"シンボリックリンクです"}
+		return &RepoError{tRepoSymlink}
 	case !fi.IsDir():
-		return &RepoError{"フォルダではありません"}
+		return &RepoError{tRepoNotDir}
 	case !ownedByMe(fi):
-		return &RepoError{"持ち主が違います"}
+		return &RepoError{tRepoNotMine}
 	}
 	gi, err := os.Lstat(filepath.Join(dir, ".git"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return &RepoError{"git のリポジトリではありません"}
+		return &RepoError{tRepoNotGit}
 	}
 	if err != nil {
 		return err
 	}
 	switch {
 	case gi.Mode()&fs.ModeSymlink != 0:
-		return &RepoError{".git がシンボリックリンクです"}
+		return &RepoError{tGitSymlink}
 	case !gi.IsDir():
-		return &RepoError{".git がファイルです (worktree・submodule)"}
+		return &RepoError{tGitFile}
 	case !ownedByMe(gi):
-		return &RepoError{".git の持ち主が違います"}
+		return &RepoError{tGitNotMine}
 	case checkPerms && gi.Mode().Perm()&0o022 != 0:
-		return &RepoError{".git をグループかほかの人が書けます"}
+		return &RepoError{tGitWritable}
 	}
 	if _, err := os.Lstat(filepath.Join(dir, ".git", "commondir")); err == nil {
-		return &RepoError{".git/commondir があります"}
+		return &RepoError{tGitCommondir}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
