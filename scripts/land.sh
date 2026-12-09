@@ -2,10 +2,11 @@
 # land.sh: 作業ブランチを main に取り込み、確かめて、PR にする。
 #
 #   scripts/land.sh merge <branch>...
-#       main に各ブランチを --no-ff で取り込み、build / vet / test -race を回す。
+#       main に各ブランチを --no-ff で取り込み、build / vet を回す (全体のテストは pr で回す)。
 #       通ったら、そのブランチの worktree (パスはブランチ名と違ってよい) とローカルのブランチを消す。
 #       push はしない。
 #   scripts/land.sh pr <pr-branch> <title> <body-file>
+#       build / vet / test -race (全体のテスト) を 1 回回してから、
 #       ローカルの main を origin/<pr-branch> として push し、PR を作って CI を待つ。
 #       ローカルの main は戻さない (マージ後の git pull で揃う)。
 #   scripts/land.sh status
@@ -40,9 +41,14 @@ worktree_of() {
 		$0 == "branch " ref { print path; exit }'
 }
 
-check() {
+build_vet() {
 	echo "== build / vet"
 	go build ./... && go vet ./...
+}
+
+# check: 全体のテスト。PR を出す直前の 1 回だけ回す (取り込むたびには回さない)。
+check() {
+	build_vet
 	echo "== test -race"
 	local out
 	# -race で重いパッケージがあると、全パッケージを並べて
@@ -119,7 +125,7 @@ merge)
 		echo "== merge $b ($(git rev-list --count "main..$b") commits)"
 		git merge --no-ff -q "$b" -m "$msg" || die "$b の取り込みでぶつかりました。解決してから再実行してください"
 	done
-	check
+	build_vet || die "build / vet が失敗しました"
 	for b in "$@"; do
 		wt=$(worktree_of "$b")
 		if [ -n "$wt" ] && [ "$wt" != "$root" ]; then
@@ -136,6 +142,7 @@ merge)
 pr)
 	[ $# -eq 3 ] || die "usage: land.sh pr <pr-branch> <title> <body-file>"
 	[ "$(git branch --show-current)" = main ] || die "main にいません"
+	check
 	git -c http.postBuffer="$LAND_POST_BUFFER" push -q origin "main:refs/heads/$1"
 	url=$(gh pr create --base main --head "$1" --title "$2" --body-file "$3")
 	echo "$url"

@@ -1,6 +1,6 @@
 ---
 name: land
-description: yugao の作業ブランチ (.worktrees/<branch>) を main に --no-ff で取り込み、build/vet/test -race で確かめて片付ける。ユーザーが PR を頼んだら、main を新しいブランチとして push して PR を作り、CI を待つ。「main に取り込んで」「PR 作って」のとき使う。
+description: yugao の作業ブランチ (.worktrees/<branch>) を main に --no-ff で取り込み、build/vet で確かめて片付ける。PR を出すときは、全体のテスト (test -race) を 1 回回してから main を新しいブランチとして push して PR を作り、CI を待つ。「main に取り込んで」「PR 作って」のとき使う。
 ---
 
 # land
@@ -21,7 +21,8 @@ LAND_TRAILERS='Co-Authored-By: ...' scripts/land.sh merge <branch> [<branch>...]
 - worktree のパスがブランチ名と違っても、スクリプトがブランチから探して片付けます。
 - 取り込む順番は、マイグレーションの番号がぶつからない順にします。
 - ブランチが `openspec/changes/` の変更を実装し終えているなら、その変更がアーカイブされているか (`openspec/changes/archive/` に移り、`openspec/specs/` に反映されているか) を確かめます。されていなければ、取り込む前に実装者に `OPENSPEC_TELEMETRY=0 openspec archive <変更> -y` と `npm run -s spec:validate` を頼みます。
-- 途中でぶつかったら、スクリプトは止まります。解決してコミットしたら、`check` を兼ねて残りのブランチだけで再実行します。ぶつかった場所の担当の実装者がまだいるなら、その人に main を自分のブランチへ取り込んでもらう方が早いこともあります。
+- 取り込みでは build と vet だけを回します。全体のテストは回しません (PR を出す直前の `pr` で 1 回だけ回します)。PR に入れるブランチは、先にすべて取り込みます。
+- 途中でぶつかったら、スクリプトは止まります。解決してコミットしたら、残りのブランチだけで再実行します。ぶつかった場所の担当の実装者がまだいるなら、その人に main を自分のブランチへ取り込んでもらう方が早いこともあります。
 - 通ったら、そのブランチのチームメイトに終了を頼みます。
 
 ## PR (ユーザーに頼まれたときだけ)
@@ -36,7 +37,7 @@ LAND_TRAILERS='Co-Authored-By: ...' scripts/land.sh merge <branch> [<branch>...]
    ```sh
    scripts/land.sh pr <新しいブランチ名> "<英語のタイトル>" <本文のファイル>
    ```
-   push には `http.postBuffer` (150 MiB) を付けてあるので、`GIT_CONFIG_COUNT=…` などを足す必要はありません。
+   push の前に、全体のテスト (`go build`・`go vet`・`go test -race ./...`) を 1 回回し、失敗したら push しません。push には `http.postBuffer` (150 MiB) を付けてあるので、`GIT_CONFIG_COUNT=…` などを足す必要はありません。
 3. 表示された URL と CI の結果を、ユーザーに 3 行以内で伝えます。
 
 ローカルの main は戻しません (`reset --hard` は使いません)。ユーザーが GitHub でマージしたあとに `git pull` すれば揃います。

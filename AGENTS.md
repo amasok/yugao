@@ -51,4 +51,4 @@ npm run -s spec:validate    # 仕様を変えたとき
   - `issue`: GitHub Issue の作成テンプレートと重複確認手順
   - `mutation`: 一時 worktree での mutation テスト手順
 - 同時に動かすのは 2 本までを目安にし、3 名の編成 (実装・テスト・レビュー) は store・マイグレーション・GitHub への書き込み・セキュリティ・複数層の変更に限る。
-- 全パッケージの `go test -race ./...` は最終確認 (`scripts/land.sh merge`) に集約し、作業中は変更したパッケージだけを回す。
+- 全パッケージの `go test -race ./...` は PR を出す直前の 1 回 (`scripts/land.sh pr`) に集約し、作業中は変更したパッケージだけを回す。
