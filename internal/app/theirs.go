@@ -582,7 +582,7 @@ func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string
 		return res, err
 	}
 	if read.Snapshot.NodeID != c.PRNodeID {
-		return res, &review.BranchChangedError{Why: "結んだ PR と違う PR です"}
+		return res, &review.BranchChangedError{Reason: review.ErrOtherPR}
 	}
 	if read.Snapshot.State == review.PROpen && read.Snapshot.HeadOID != c.HeadOID {
 		if err := s.fetchTheirs(ctx, m, c.PRNumber, read, confirm); err != nil {

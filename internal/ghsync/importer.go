@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -88,7 +89,9 @@ func (i *Importer) failed(err error) error {
 	err = loginErr(err)
 	var ae *github.APIError
 	if errors.As(err, &ae) {
-		return errors.New(clip("GitHub から読めませんでした: " + ae.Error()))
+		// GitHub's text is made safe and cut before it is given to the pair (the prefix is
+		// written in the language of whoever shows it, so the whole is not cut here).
+		return i18n.Errorf(tReadFailed, clip(ae.Error()))
 	}
 	return err
 }
@@ -171,26 +174,26 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 	repo := link.Owner + "/" + link.Name
 	switch {
 	case pr.ID != link.NodeID || pr.Number != link.Number:
-		return review.PRRead{}, &review.BranchChangedError{Why: "結んだ PR と違う PR です"}
+		return review.PRRead{}, &review.BranchChangedError{Reason: review.ErrOtherPR}
 	case !link.Theirs && !strings.EqualFold(pr.HeadRepository, repo):
 		// Another person's pull request may come from a fork: it is fetched from the base
 		// repository's refs/pull/<n>/head.
-		return review.PRRead{}, &review.BranchChangedError{Why: "head が " + clip(termsafe.Visible(pr.HeadRepository)) + " のブランチです"}
+		return review.PRRead{}, &review.BranchChangedError{Reason: i18n.Errorf(tHeadOfRepo, clip(termsafe.Visible(pr.HeadRepository)))}
 	case !strings.EqualFold(pr.BaseRepository, repo):
-		return review.PRRead{}, &review.BranchChangedError{Why: "base が " + clip(termsafe.Visible(pr.BaseRepository)) + " です"}
+		return review.PRRead{}, &review.BranchChangedError{Reason: i18n.Errorf(tBaseIsRepo, clip(termsafe.Visible(pr.BaseRepository)))}
 	case pr.HeadRefName != link.Head:
-		return review.PRRead{}, &review.BranchChangedError{Why: "head が " + clip(termsafe.Visible(pr.HeadRefName)) + " です"}
+		return review.PRRead{}, &review.BranchChangedError{Reason: i18n.Errorf(tHeadIs, clip(termsafe.Visible(pr.HeadRefName)))}
 	case pr.BaseRefName != link.Base:
-		return review.PRRead{}, &review.BranchChangedError{Why: "base が " + clip(termsafe.Visible(pr.BaseRefName)) + " です"}
+		return review.PRRead{}, &review.BranchChangedError{Reason: i18n.Errorf(tBaseIsRepo, clip(termsafe.Visible(pr.BaseRefName)))}
 	}
 	if pr.State != review.PROpen && pr.State != review.PRClosed && pr.State != review.PRMerged {
-		return review.PRRead{}, errors.New("GitHub の PR の状態が読めません")
+		return review.PRRead{}, i18n.Errorf(tBadPRState)
 	}
 	if !review.ValidOID(pr.HeadRefOID) {
-		return review.PRRead{}, errors.New("GitHub の PR の head が読めません")
+		return review.PRRead{}, i18n.Errorf(tBadPRHead)
 	}
 	if !github.ValidNodeID(got.Viewer.ID) || !review.ValidLogin(got.Viewer.Login) {
-		return review.PRRead{}, errors.New("GitHub のアカウントが読めません")
+		return review.PRRead{}, i18n.Errorf(tBadViewer)
 	}
 	out := review.PRRead{Complete: got.Complete}
 	s := &out.Snapshot
@@ -283,7 +286,7 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 // body (cut at review.MaxImportedBody), the counts. viewer is the viewer's login.
 func theirsOf(pr github.PRDetail, viewer string) (*review.TheirsRead, error) {
 	if !review.ValidOID(pr.BaseRefOID) {
-		return nil, errors.New("GitHub の PR の base が読めません")
+		return nil, i18n.Errorf(tBadPRBase)
 	}
 	t := &review.TheirsRead{BaseOID: pr.BaseRefOID, HeadRef: pr.HeadRefName, HeadRepo: clip(termsafe.Visible(pr.HeadRepository)),
 		ViewerDidAuthor: pr.ViewerDidAuthor, ChangedFiles: bound(pr.ChangedFiles), Additions: bound(pr.Additions),
@@ -338,7 +341,7 @@ func (i *Importer) ReadTheirs(ctx context.Context, owner, name string, number in
 	}
 	pr := got.PR
 	if !github.ValidNodeID(pr.ID) || pr.Number != number || !theirsRef(pr.HeadRefName) || !theirsRef(pr.BaseRefName) {
-		return review.PRRead{}, rate, errors.New("GitHub の PR が読めません")
+		return review.PRRead{}, rate, i18n.Errorf(tBadPR)
 	}
 	link := review.PRLink{Owner: owner, Name: name, Number: number, NodeID: pr.ID, Head: pr.HeadRefName, Base: pr.BaseRefName,
 		ChangeID: "-", Theirs: true}

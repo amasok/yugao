@@ -14,6 +14,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -308,7 +309,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 	if len(in.WhyNot) > 0 || !content {
 		s.WhyNot = notes(in.WhyNot)
 		if len(s.WhyNot) == 0 {
-			s.WhyNot = []string{"開けません"}
+			s.WhyNot = []string{tCannotOpen.In(i18n.Default())}
 		}
 		return s
 	}
@@ -340,7 +341,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		}
 		s.Sends = append(s.Sends, create)
 		if len(pv.Reviewers) > 0 {
-			req := ApprovalSend{Op: string(outbox.KindRequest), Label: "レビューを頼む"}
+			req := ApprovalSend{Op: string(outbox.KindRequest), Label: tLabelRequest.In(i18n.Default())}
 			for _, r := range pv.Reviewers {
 				req.Reviewers = append(req.Reviewers, ApprovalReviewer{Name: vis(r.Name), Team: r.Team,
 					Source: oneOf(r.Source, false, reviewerSource...), Selected: r.Selected})
@@ -362,7 +363,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		}
 		s.Sends = append(s.Sends, threadSends(pv.Replies, pv.Resolves, visible, &hidden)...)
 		if len(pv.Reviewers) > 0 {
-			req := ApprovalSend{Op: string(outbox.KindRequest), Label: "レビューを頼む"}
+			req := ApprovalSend{Op: string(outbox.KindRequest), Label: tLabelRequest.In(i18n.Default())}
 			for _, r := range pv.Reviewers {
 				src := r.Source
 				if src == "" {
@@ -413,7 +414,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		}
 		s.Sends = append(s.Sends, threadSends(pv.Replies, pv.Resolves, visible, &hidden)...)
 		// The review itself, with the pull request's title (its author's, from GitHub).
-		submit := ApprovalSend{Op: string(outbox.KindSubmitReview), Label: "レビューを送る", Text: textOf(pv.Title, "", MaxApprovalBody),
+		submit := ApprovalSend{Op: string(outbox.KindSubmitReview), Label: tLabelSubmit.In(i18n.Default()), Text: textOf(pv.Title, "", MaxApprovalBody),
 			Event:    oneOf(pv.Event, false, ReviewComment, ReviewApprove, ReviewRequestChanges),
 			SendMode: oneOf(pv.SendMode, false, SendSubmit, SendPending)}
 		author := ""
@@ -473,7 +474,7 @@ func trust(x *ApprovalSend, author, kind string, external, labelExternal bool) {
 func PublishNotes(unresolved, unreviewed int) []string {
 	var out []string
 	if unresolved > 0 {
-		out = append(out, "未解決のスレッドが "+strconv.Itoa(unresolved)+" 件あります (ローカルにだけ残り、PR には載りません)")
+		out = append(out, tNoteUnresolved.N(i18n.Default(), unresolved, unresolved))
 	}
 	return append(out, RespondNotes(unreviewed)...)
 }
@@ -481,7 +482,7 @@ func PublishNotes(unresolved, unreviewed int) []string {
 // RespondNotes are what the screen to respond says of the commits not reviewed.
 func RespondNotes(unreviewed int) []string {
 	if unreviewed > 0 {
-		return []string{"レビューしていないコミットが " + strconv.Itoa(unreviewed) + " 件あります"}
+		return []string{tNoteUnreviewed.N(i18n.Default(), unreviewed, unreviewed)}
 	}
 	return nil
 }

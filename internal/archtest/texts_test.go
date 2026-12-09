@@ -26,6 +26,10 @@ import (
 	_ "github.com/amasok/yugao/internal/domain/anchor"
 	_ "github.com/amasok/yugao/internal/domain/outbox"
 	_ "github.com/amasok/yugao/internal/domain/review"
+	_ "github.com/amasok/yugao/internal/ghsync"
+	_ "github.com/amasok/yugao/internal/github"
+	_ "github.com/amasok/yugao/internal/readmodel"
+	_ "github.com/amasok/yugao/internal/store"
 )
 
 const i18nPath = modulePath + "/internal/i18n"
@@ -42,7 +46,11 @@ var inputWords = map[string][]string{}
 
 // quotedWords are, per package, the Japanese words it may quote inside a literal that is
 // otherwise English (values kept in every language).
-var quotedWords = map[string][]string{}
+var quotedWords = map[string][]string{
+	// The size in a hook's value of a push run, as gitrepo writes it: the value is part of
+	// the approval's fingerprint, so it is the same in every language.
+	"internal/readmodel": {"バイト"},
+}
 
 // noJapanesePackages are the packages whose text has all moved to pairs: they may write a
 // Japanese string literal only as an argument of i18n.New / NewN, one of japaneseAllowed,
@@ -53,6 +61,10 @@ var noJapanesePackages = []string{
 	"internal/domain/anchor",
 	"internal/domain/outbox",
 	"internal/domain/review",
+	"internal/ghsync",
+	"internal/github",
+	"internal/readmodel",
+	"internal/store",
 }
 
 // frozenVars are, per package, the package variables whose literals are not checked: the

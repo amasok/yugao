@@ -21,7 +21,7 @@ import (
 func (s *Sender) LookReview(ctx context.Context, o outbox.Op) outbox.Seen {
 	p, ok := refOf(o)
 	if !ok || o.Review == nil {
-		r := outbox.Report{Outcome: outbox.Refused, Message: "レビューの中身がありません"}
+		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoReview)}
 		return outbox.Seen{Failed: &r}
 	}
 	gh, err := s.gh(ctx)
@@ -54,7 +54,7 @@ func draftThread(l outbox.ReviewLine, token string) github.DraftThread {
 func (s *Sender) SubmitReview(ctx context.Context, o outbox.Op) outbox.Report {
 	p := o.Review
 	if p == nil || o.Kind != outbox.KindSubmitReview || p.IsPending() || !outbox.ValidEvent(p.Event) {
-		return outbox.Report{Outcome: outbox.Refused, Message: "レビューの中身がありません"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoReview)}
 	}
 	gh, err := s.gh(ctx)
 	if err != nil {
@@ -78,16 +78,12 @@ func (s *Sender) SubmitReview(ctx context.Context, o outbox.Op) outbox.Report {
 		URL: review.CheckCommentURL(made.URL, p.Owner, p.Name, p.Number), At: made.Date.UTC()}}
 }
 
-// msgPendingOld is why a line comment is held when the pending review is of another commit
-// (design-review.md 3.3: addPullRequestReviewThread reads its place on the review's commit).
-const msgPendingOld = "GitHub の下書きのレビューが承認した head のものではありません。GitHub で Submit か削除をしてから、もう一度 S で"
-
 // AddReviewThread adds review_thread o's line comment, with its marker, to the viewer's
 // pending review as GitHub has it now: only when it is of the approved head.
 func (s *Sender) AddReviewThread(ctx context.Context, o outbox.Op) outbox.Report {
 	p := o.Review
 	if p == nil || o.Kind != outbox.KindReviewThread || !p.IsPending() || p.Line == nil {
-		return outbox.Report{Outcome: outbox.Refused, Message: "行のコメントの中身がありません"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoLineComment)}
 	}
 	ref, _ := refOf(o)
 	gh, err := s.gh(ctx)
@@ -104,7 +100,7 @@ func (s *Sender) AddReviewThread(ctx context.Context, o outbox.Op) outbox.Report
 	case got.Pending == nil:
 		return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingGone.In(i18n.Default())}
 	case got.Pending.CommitOID != p.HeadOID:
-		return outbox.Report{Outcome: outbox.Moved, Message: msgPendingOld}
+		return outbox.Report{Outcome: outbox.Moved, Message: say(tPendingOld)} // design-review.md 3.3: addPullRequestReviewThread reads its place on the review's commit
 	}
 	made, err := gh.AddReviewThread(ctx, got.Pending.ID, draftThread(*p.Line, o.Marker))
 	s.wroteNow()

@@ -172,8 +172,6 @@ func (s *Sender) RemoteBranch(ctx context.Context, url, branch string) (string, 
 	return oid, found, err
 }
 
-const rejectedHelp = "リモートのブランチに手元にないコミットがあります。他の人のコミットなら取り込んでから、自分で rebase したなら手で `git push --force-with-lease` してから、もう一度承認してください"
-
 // Push sends the approved commit (design.md 7.3 の 5): nothing when the remote branch is
 // at it already; else a push, never forced; then the remote branch is read again, and the
 // local branch set to track it.
@@ -192,7 +190,7 @@ func (s *Sender) Push(ctx context.Context, p outbox.PushPayload) outbox.Report {
 		if err := s.repo.Push(ctx, p.PushURL, p.OID, p.Branch, pins...); err != nil {
 			var pe *gitrepo.PushError
 			if errors.As(err, &pe) && pe.Rejected {
-				return outbox.Report{Outcome: outbox.Refused, Message: clip(rejectedHelp + " (" + pe.Message + ")")}
+				return outbox.Report{Outcome: outbox.Refused, Message: sayf(tRejected, pe.Message)}
 			}
 			return gitReport(err)
 		}
@@ -201,16 +199,16 @@ func (s *Sender) Push(ctx context.Context, p outbox.PushPayload) outbox.Report {
 			return gitReport(err)
 		}
 		if !found || oid != p.OID {
-			return outbox.Report{Outcome: outbox.Retryable, Message: "push したのに、リモートのブランチが承認したコミットになっていません"}
+			return outbox.Report{Outcome: outbox.Retryable, Message: say(tPushNotThere)}
 		}
 	}
 	r := outbox.Report{Outcome: outbox.Sent}
 	if p.Remote != "" {
 		// update-ref runs the reference-transaction hook: the same check first.
 		if pins, _, moved := s.runsMoved(ctx, p); moved {
-			r.Result.Warning = "push のときに動くものが変わったので、手元のブランチの upstream は設定しませんでした"
+			r.Result.Warning = say(tUpstreamRunsMove)
 		} else if err := s.repo.SetUpstream(ctx, p.Remote, p.Branch, p.OID, pins...); err != nil {
-			r.Result.Warning = clip("手元のブランチの upstream を設定できませんでした: " + err.Error())
+			r.Result.Warning = sayf(tUpstreamFailed, err.Error())
 		}
 	}
 	return r
@@ -222,14 +220,14 @@ func (s *Sender) Push(ctx context.Context, p outbox.PushPayload) outbox.Report {
 func (s *Sender) runsMoved(ctx context.Context, p outbox.PushPayload) ([]string, outbox.Report, bool) {
 	runs, err := s.repo.PushRuns(ctx, p.Remote)
 	if err != nil {
-		return nil, outbox.Report{Outcome: outbox.Moved, Message: clip("push のときに動くものを読めません: " + err.Error())}, true
+		return nil, outbox.Report{Outcome: outbox.Moved, Message: sayf(tRunsUnreadable, err.Error())}, true
 	}
 	if outbox.PushRunsDigest(runs) != p.PushRuns {
-		return nil, outbox.Report{Outcome: outbox.Moved, Message: "承認したあとに内容が変わりました: push のときに動くもの"}, true
+		return nil, outbox.Report{Outcome: outbox.Moved, Message: say(tRunsChanged)}, true
 	}
 	pins, err := s.repo.PushPins(ctx, runs)
 	if err != nil {
-		return nil, outbox.Report{Outcome: outbox.Moved, Message: clip("push のときに動くものを読めません: " + err.Error())}, true
+		return nil, outbox.Report{Outcome: outbox.Moved, Message: sayf(tRunsUnreadable, err.Error())}, true
 	}
 	return pins, outbox.Report{}, false
 }
@@ -241,7 +239,7 @@ func gitReport(err error) outbox.Report {
 	var pe *gitrepo.PushError
 	switch {
 	case errors.As(err, &re) && re.NotReached, errors.As(err, &pe) && pe.NotReached:
-		return outbox.Report{Outcome: outbox.NotSent, Message: clip("リモートにつながりません: " + err.Error())}
+		return outbox.Report{Outcome: outbox.NotSent, Message: sayf(tNotReachedRemot, err.Error())}
 	case errors.Is(err, gitrepo.ErrNotTheRepository), errors.Is(err, gitrepo.ErrInvalid):
 		return outbox.Report{Outcome: outbox.Refused, Message: clip(err.Error())}
 	}
@@ -255,18 +253,18 @@ func gitReport(err error) outbox.Report {
 func (s *Sender) Create(ctx context.Context, o outbox.Op, tokens []string) outbox.Report {
 	c := o.Create
 	if c == nil {
-		return outbox.Report{Outcome: outbox.Refused, Message: "PR の作成の中身がありません"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoCreate)}
 	}
 	url := c.PushURL
 	if url == "" {
-		return outbox.Report{Outcome: outbox.Refused, Message: "push 先が分かりません"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoPushURL)}
 	}
 	oid, found, err := s.repo.LsRemote(ctx, url, c.Head)
 	if err != nil {
 		return gitReport(err)
 	}
 	if !found || oid != c.HeadOID {
-		return outbox.Report{Outcome: outbox.Moved, Message: "push のあとにブランチが進みました (リモートは " + outbox.ShortLabel(i18n.Default(), oid) + ")"}
+		return outbox.Report{Outcome: outbox.Moved, Message: sayf(tBranchMoved, outbox.ShortLabel(i18n.Default(), oid))}
 	}
 	gh, err := s.gh(ctx)
 	if err != nil {
@@ -281,24 +279,24 @@ func (s *Sender) Create(ctx context.Context, o outbox.Op, tokens []string) outbo
 	s.forget(err)
 	switch {
 	case github.IsDraftUnsupported(err):
-		return outbox.Report{Outcome: outbox.Refused, Message: "このリポジトリでは draft の PR を作れません。draft を外して承認し直してください"}
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoDraft)}
 	case github.IsPullRequestExists(err):
 		f := s.Find(ctx, o, tokens, time.Time{})
 		switch {
 		case f.Found != nil:
 			return outbox.Report{Outcome: outbox.Sent, Result: *f.Found, Found: true}
 		case f.Other > 0:
-			return outbox.Report{Outcome: outbox.Refused, Message: fmt.Sprintf("既に PR #%d があります", f.Other)}
+			return outbox.Report{Outcome: outbox.Refused, Message: sayf(tPRExists, f.Other)}
 		}
-		return outbox.Report{Outcome: outbox.Refused, Message: clip("GitHub に断られました: " + err.Error())}
+		return outbox.Report{Outcome: outbox.Refused, Message: sayf(tRefusedGH, err.Error())}
 	}
 	switch github.DeliveryOf(err) {
 	case github.NotReached:
-		return outbox.Report{Outcome: outbox.NotSent, Message: clip("GitHub につながりません: " + err.Error())}
+		return outbox.Report{Outcome: outbox.NotSent, Message: sayf(tNotReachedGH, err.Error())}
 	case github.Unknown:
-		return outbox.Report{Outcome: outbox.Unsure, Message: "送れたか分からないので確かめています"}
+		return outbox.Report{Outcome: outbox.Unsure, Message: say(tUnsure)}
 	}
-	return outbox.Report{Outcome: outbox.Refused, Message: clip("GitHub に断られました: " + err.Error())}
+	return outbox.Report{Outcome: outbox.Refused, Message: sayf(tRefusedGH, err.Error())}
 }
 
 // clientReport is a failure to get a client (gh) as an outcome: nothing was sent.
@@ -320,7 +318,7 @@ func (s *Sender) Find(ctx context.Context, o outbox.Op, tokens []string, firstSe
 	got, err := gh.FindPullRequests(ctx, c.Owner, c.Name, c.Head, c.Base)
 	if err != nil {
 		s.forget(err)
-		r := outbox.Report{Outcome: outbox.Retryable, Message: clip("PR を探せませんでした: " + err.Error())}
+		r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tFindFailed, err.Error())}
 		if github.DeliveryOf(err) == github.NotReached {
 			r.Outcome = outbox.NotSent
 		}
@@ -354,8 +352,7 @@ func (s *Sender) Find(ctx context.Context, o outbox.Op, tokens []string, firstSe
 			for _, pr := range mine {
 				nums = append(nums, fmt.Sprintf("#%d", pr.Number))
 			}
-			res.Warning = clip("yugao の作った PR が 2 つ以上あります (" + strings.Join(nums, ", ") + ")。いちばん古い #" +
-				fmt.Sprint(first.Number) + " に結びました")
+			res.Warning = sayf(tManyPRs, strings.Join(nums, ", "), first.Number)
 		}
 		out.Found = res
 		return out

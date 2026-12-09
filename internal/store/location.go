@@ -3,10 +3,11 @@ package store
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The store of a repository is <common directory>/yugao/yugao.db (ADR 0106).
@@ -38,7 +39,7 @@ func OpenInRepo(ctx context.Context, common string) (*Store, error) {
 
 // ErrNotNew is a store OpenNew was to make that is (partly) there already: nothing is
 // made, opened or migrated.
-var ErrNotNew = errors.New("データが既にあります")
+var ErrNotNew = i18n.Errorf(tNotNew)
 
 // OpenNew makes the store of the repository whose common directory is common and opens
 // it as OpenInRepo does, only when there is none at all (openspec/changes/cross-planned
@@ -55,13 +56,13 @@ func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, erro
 		return nil, err
 	}
 	if ci.Mode()&fs.ModeSymlink != 0 || !ci.IsDir() {
-		return nil, fmt.Errorf("%s がディレクトリではないので開きません", common)
+		return nil, i18n.Errorf(tCommonNotDir, common)
 	}
 	if !ownedByMe(ci) {
-		return nil, fmt.Errorf("%s の持ち主が今の利用者ではないので開きません", common)
+		return nil, i18n.Errorf(tCommonNotMine, common)
 	}
 	if checkPerms && ci.Mode().Perm()&0o022 != 0 {
-		return nil, fmt.Errorf("%s をグループかほかの人が書けるので開きません (core.sharedRepository などの設定のリポジトリでは使えません)", common)
+		return nil, i18n.Errorf(tCommonShared, common)
 	}
 
 	dir := filepath.Join(common, DirName)
@@ -158,24 +159,62 @@ func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, erro
 	fi2, err2 := os.Lstat(path)
 	if err1 != nil || err2 != nil || !os.SameFile(di, di2) || !os.SameFile(fi, fi2) || !singleLink(fi2) {
 		s.Close()
-		return nil, fmt.Errorf("%s が開く間にすり替わったので開きません", path)
+		return nil, i18n.Errorf(tOpenSwapped, path)
 	}
 	return s, nil
+}
+
+// badFile is why a file or folder of the store may not be used (the reason of a fileError).
+type badFile int
+
+const (
+	badSymlink badFile = iota + 1
+	badNotDir
+	badNotRegular
+	badNotMine
+	badHardLink
+	badTooOpen // yugao/ open to the group or others
+)
+
+// fileTexts are the errors of checkDir and checkFile, which carry the whole path.
+var fileTexts = map[badFile]i18n.Text{
+	badSymlink:    tFileSymlink,
+	badNotDir:     tFileNotDir,
+	badNotRegular: tFileNotRegular,
+	badNotMine:    tFileNotMine,
+	badHardLink:   tFileHardLink,
+	badTooOpen:    tFileTooOpenDir,
+}
+
+// fileError is a file or folder of the store that checkDir or checkFile refused: its reason
+// is a value, so that placeErr does not read the text (which is in the language shown).
+type fileError struct {
+	path   string
+	reason badFile
+}
+
+func (e *fileError) Error() string { return e.Localize(i18n.Default()) }
+
+func (e *fileError) Localize(l i18n.Lang) string {
+	if t, ok := fileTexts[e.reason]; ok {
+		return t.F(l, e.path)
+	}
+	return tFileUnknownWhat.F(l, e.path)
 }
 
 // checkDir is nil when yugao/ (dir, as Lstat saw it in fi) may be used.
 func checkDir(dir string, fi fs.FileInfo) error {
 	if fi.Mode()&fs.ModeSymlink != 0 {
-		return fmt.Errorf("%s がシンボリックリンクなので開きません", dir)
+		return &fileError{dir, badSymlink}
 	}
 	if !fi.IsDir() {
-		return fmt.Errorf("%s がディレクトリではないので開きません", dir)
+		return &fileError{dir, badNotDir}
 	}
 	if !ownedByMe(fi) {
-		return fmt.Errorf("%s の持ち主が今の利用者ではないので開きません", dir)
+		return &fileError{dir, badNotMine}
 	}
 	if checkPerms && fi.Mode().Perm()&0o077 != 0 {
-		return fmt.Errorf("%s の権限が広すぎます (0700 にしてください)", dir)
+		return &fileError{dir, badTooOpen}
 	}
 	return nil
 }
@@ -183,18 +222,18 @@ func checkDir(dir string, fi fs.FileInfo) error {
 // checkFile is nil when a file of the store (path, as Lstat saw it in fi) may be used.
 func checkFile(path string, fi fs.FileInfo) error {
 	if fi.Mode()&fs.ModeSymlink != 0 {
-		return fmt.Errorf("%s がシンボリックリンクなので開きません", path)
+		return &fileError{path, badSymlink}
 	}
 	if !fi.Mode().IsRegular() {
-		return fmt.Errorf("%s が普通のファイルではないので開きません", path)
+		return &fileError{path, badNotRegular}
 	}
 	if !ownedByMe(fi) {
-		return fmt.Errorf("%s の持ち主が今の利用者ではないので開きません", path)
+		return &fileError{path, badNotMine}
 	}
 	// A hard link to it elsewhere (#63) would let what yugao writes be read, or what is
 	// written there be read as the store, through another name the checks above never see.
 	if !singleLink(fi) {
-		return fmt.Errorf("%s がハードリンクなので開きません", path)
+		return &fileError{path, badHardLink}
 	}
 	return nil
 }

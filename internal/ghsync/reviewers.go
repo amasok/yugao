@@ -104,7 +104,7 @@ func whyMissing(errType string, team bool) string {
 	l := i18n.Default()
 	switch {
 	case team && (errType == "FORBIDDEN" || errType == "INSUFFICIENT_SCOPES"):
-		return review.WhyNoTeam.In(l) + " (" + scopesNote + ")"
+		return tWithScopes.F(l, review.WhyNoTeam.In(l), tScopesNote.In(l))
 	case team:
 		return review.WhyNoTeam.In(l)
 	case errType == "" || errType == "NOT_FOUND":
