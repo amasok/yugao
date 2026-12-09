@@ -489,8 +489,19 @@ type Collation struct {
 	Verdict Verdict
 	Result  Result    // FoundIt
 	Others  []FoundOp // the other operations found sent
-	Why     string    // HoldIt: why, when not ErrSentBefore
+	Why     string    // HoldIt: why, when not ErrSentBefore (in i18n.Default())
+	Hold    HoldWhy   // HoldIt: the kind of Why, to compare instead of its words
 }
+
+// HoldWhy is the kind of a Collation's Why (Issue #46: compared as a value).
+type HoldWhy int
+
+const (
+	HoldOther         HoldWhy = iota // ErrSentBefore (Why ""), ErrSubmitPending
+	HoldPendingGone                  // ErrPendingGone
+	HoldPendingBody                  // ErrPendingBody
+	HoldPendingNoBody                // ErrPendingNoBody
+)
 
 // CollateBody looks for review body o (design-pending.md 3 章) in the viewer's pending
 // review (pending, nil when there is none) and in the bodies of the viewer's submitted
@@ -510,11 +521,11 @@ func CollateBody(o Op, others []Op, pending *PendingReview, submitted []Posted, 
 	l := i18n.Default()
 	switch {
 	case pending == nil:
-		col.Verdict, col.Why = HoldIt, ErrPendingGone.In(l)
+		col.Verdict, col.Why, col.Hold = HoldIt, ErrPendingGone.In(l), HoldPendingGone
 	case strings.TrimSpace(pending.Body) != "":
-		col.Verdict, col.Why = HoldIt, ErrPendingBody.In(l)
+		col.Verdict, col.Why, col.Hold = HoldIt, ErrPendingBody.In(l), HoldPendingBody
 	default:
-		col.Verdict, col.Why = HoldIt, ErrPendingNoBody.In(l)
+		col.Verdict, col.Why, col.Hold = HoldIt, ErrPendingNoBody.In(l), HoldPendingNoBody
 	}
 	return col
 }

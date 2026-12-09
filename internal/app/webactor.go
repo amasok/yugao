@@ -1,15 +1,14 @@
 package app
 
 import (
-	"errors"
-
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // ErrWebApproveNeedsProof is why Approve, ApproveRespond, ApproveMerge and ApproveReview
 // refuse user:web: the browser approves only through the passkey's check
 // (openspec/changes/archive/2026-12-07-web-approval design.md 2 章・4.3, ADR 0112).
-var ErrWebApproveNeedsProof = errors.New("ブラウザの承認は本人確認を通してだけできます")
+var ErrWebApproveNeedsProof = i18n.Errorf(tWebApproveNeedsProof)
 
 // refuseWebApprove is the check of the TUI's approvals (design.md 2 章: Approve* refuse
 // user:web).

@@ -70,7 +70,11 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 	if p.saving {
 		return nil
 	}
+	rows := p.rows()
 	if p.filtering {
+		// While typing the filter, space still chooses the cursor's row and ↑/↓ still move
+		// (#106): a folder's name has no spaces, so the filter does not need one.
+		before := p.filter
 		switch s {
 		case "enter":
 			p.filtering = false
@@ -80,15 +84,23 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 			if r := []rune(p.filter); len(r) > 0 {
 				p.filter = string(r[:len(r)-1])
 			}
+		case "space", " ":
+			p.toggle(rows)
+		case "down":
+			p.cursor = min(p.cursor+1, len(rows)-1)
+		case "up":
+			p.cursor = max(p.cursor-1, 0)
 		default:
 			if k.Text != "" && len([]rune(p.filter)) < 100 {
 				p.filter += termsafe.Visible(termsafe.String(k.Text))
 			}
 		}
-		p.cursor = 0
+		if p.filter != before {
+			p.cursor = 0
+		}
+		p.cursor = max(p.cursor, 0)
 		return nil
 	}
-	rows := p.rows()
 	switch s {
 	case "esc", "q":
 		if p.filter != "" && s == "esc" {
@@ -101,6 +113,8 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 		p.cursor = min(p.cursor+1, len(rows)-1)
 	case "k", "up":
 		p.cursor = max(p.cursor-1, 0)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u":
+		p.cursor = pageMove(p.cursor, len(rows), c.pickRoom(), s)
 	case "home":
 		p.cursor = 0
 	case "G", "end":
@@ -108,13 +122,7 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 	case "/":
 		p.filtering = true
 	case "space", " ":
-		if p.cursor < len(rows) && !rows[p.cursor].Registered {
-			n := rows[p.cursor].Name
-			p.chosen[n] = !p.chosen[n]
-			if !p.chosen[n] {
-				delete(p.chosen, n)
-			}
-		}
+		p.toggle(rows)
 	case "enter":
 		var repos []app.RegisteredRepo
 		for _, cd := range p.list {
@@ -137,11 +145,48 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// toggle chooses the cursor's row of rows, or takes it out (registered rows are not
+// chosen).
+func (p *regPickState) toggle(rows []app.Candidate) {
+	if p.cursor < 0 || p.cursor >= len(rows) || rows[p.cursor].Registered {
+		return
+	}
+	n := rows[p.cursor].Name
+	p.chosen[n] = !p.chosen[n]
+	if !p.chosen[n] {
+		delete(p.chosen, n)
+	}
+}
+
+// pickRoom is how many rows of candidates show (renderPick's room when there are rows).
+func (c *CrossModel) pickRoom() int {
+	p := c.pick
+	used := 1 // the line kept free above the tail
+	if p.filtering || p.filter != "" {
+		used++
+	}
+	if p.excluded > 0 {
+		used++
+	}
+	if p.truncated {
+		used++
+	}
+	return max(c.room(p.pickKeys())-used, 1)
+}
+
+// pickKeys are the screen's keys; while typing the filter, the ones that work there.
+func (p *regPickState) pickKeys() string {
+	if p.filtering {
+		return "文字 絞り込む  space 選ぶ  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
+	}
+	return "space 選ぶ  enter 登録する  / 絞り込み  ctrl+f/ctrl+b 1 画面  esc やめる"
+}
+
 func (c *CrossModel) renderPick() string {
 	p := c.pick
 	w := max(c.width, 20)
 	header := spread("リポジトリを登録する ("+c.folderName()+" の直下)", "選んだもの "+itoa(len(p.chosen)), w-1)
-	keys := "space 選ぶ  enter 登録する  / 絞り込み  esc やめる"
+	keys := p.pickKeys()
 	var body []string
 	if p.filtering || p.filter != "" {
 		cursor := ""

@@ -23,6 +23,7 @@ import (
 	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
 	// Each stage of openspec/changes/i18n/tasks.md adds the packages it moved.
 	_ "github.com/amasok/yugao/internal/agentask"
+	_ "github.com/amasok/yugao/internal/app"
 	_ "github.com/amasok/yugao/internal/approvalkey"
 	_ "github.com/amasok/yugao/internal/browser"
 	_ "github.com/amasok/yugao/internal/config"
@@ -71,6 +72,7 @@ var quotedWords = map[string][]string{
 // finished.
 var noJapanesePackages = []string{
 	"internal/agentask",
+	"internal/app",
 	"internal/approvalkey",
 	"internal/browser",
 	"internal/config",

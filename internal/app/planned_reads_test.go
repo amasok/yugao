@@ -54,13 +54,13 @@ func TestPlannedReadsGivenUpIsNotJoined(t *testing.T) {
 		}
 		return p.Notes[0].Text
 	}
-	if p := reads.Read(ctx, f, h); note(p) != statusTimeout {
+	if p := reads.Read(ctx, f, h); note(p) != statusTimeout() {
 		t.Fatalf("first = %+v", p)
 	}
-	if p := reads.Read(ctx, f, h); note(p) != plannedRepoRunning {
+	if p := reads.Read(ctx, f, h); note(p) != plannedRepoRunning() {
 		t.Errorf("second = %+v", p)
 	}
-	if p := reads.Of(ctx, f, h, "api"); note(p) != plannedRepoRunning {
+	if p := reads.Of(ctx, f, h, "api"); note(p) != plannedRepoRunning() {
 		t.Errorf("of = %+v", p)
 	}
 	if n := f.count(); n != 1 {
@@ -73,7 +73,7 @@ func TestPlannedReadsGivenUpIsNotJoined(t *testing.T) {
 		if len(p.Rows) == 1 {
 			break
 		}
-		if note(p) != plannedRepoRunning || time.Now().After(deadline) {
+		if note(p) != plannedRepoRunning() || time.Now().After(deadline) {
 			t.Fatalf("after the first ended = %+v", p)
 		}
 		time.Sleep(10 * time.Millisecond)

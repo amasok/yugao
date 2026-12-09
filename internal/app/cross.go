@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"sort"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -112,16 +112,19 @@ const (
 // RetryAfter when it may be tried again.
 type WaitError struct {
 	RetryAfter time.Duration
-	Why        string
+	Why        i18n.Text
 }
 
-func (e *WaitError) Error() string {
-	s := int((e.RetryAfter + time.Second - 1) / time.Second)
-	return fmt.Sprintf("%s (%d 秒後に読めます)", e.Why, max(s, 1))
+func (e *WaitError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *WaitError) Localize(l i18n.Lang) string {
+	s := max(int((e.RetryAfter+time.Second-1)/time.Second), 1)
+	return tRetryIn.N(l, s, e.Why.In(l), s)
 }
 
 // ErrCrossSyncRunning is a sync asked for while one runs.
-var ErrCrossSyncRunning = errors.New("取り込み中です")
+var ErrCrossSyncRunning = i18n.Errorf(tCrossSyncRunning)
 
 // Cross is the cross-repo view's use cases on one folder.
 type Cross struct {
@@ -214,7 +217,7 @@ func (c *Cross) Peek(ctx context.Context, name string) readmodel.CrossRepo {
 }
 
 // errPeekRunning is a reading of a repository while another of it runs.
-var errPeekRunning = errors.New("読んでいます")
+var errPeekRunning = i18n.Errorf(tReading)
 
 // peek reads name, at most peekMax, keeping what worked as the last reading. The error is
 // a reading not to be trusted to be current (busy, out of time, still running).
@@ -225,7 +228,7 @@ func (c *Cross) peek(ctx context.Context, name string) (readmodel.CrossRepo, err
 	c.mu.Lock()
 	if c.peeking[name] {
 		c.mu.Unlock()
-		return unread("読んでいます"), errPeekRunning
+		return unread(tReading.In(i18n.Default())), errPeekRunning
 	}
 	c.peeking[name] = true
 	c.mu.Unlock()
@@ -250,9 +253,9 @@ func (c *Cross) peek(ctx context.Context, name string) (readmodel.CrossRepo, err
 	case g := <-ch:
 		return g.r, g.err
 	case <-t.C:
-		return unread("読めません: 時間切れ"), errPeekRunning
+		return unread(tTimedOut.In(i18n.Default())), errPeekRunning
 	case <-ctx.Done():
-		return unread("読めません: 時間切れ"), ctx.Err()
+		return unread(tTimedOut.In(i18n.Default())), ctx.Err()
 	}
 }
 
@@ -306,10 +309,10 @@ func (c *Cross) wait(now time.Time) *WaitError {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if now.Before(c.until) {
-		return &WaitError{RetryAfter: c.until.Sub(now), Why: "GitHub の上限のため休んでいます"}
+		return &WaitError{RetryAfter: c.until.Sub(now), Why: tGitHubPaused}
 	}
 	if c.rate.Low(now) {
-		return &WaitError{RetryAfter: c.rate.ResetAt.Sub(now), Why: "GitHub の残りが少ないので休んでいます"}
+		return &WaitError{RetryAfter: c.rate.ResetAt.Sub(now), Why: tGitHubLow}
 	}
 	return nil
 }
@@ -329,7 +332,7 @@ func (c *Cross) limited(now, githubUntil time.Time) *WaitError {
 		until = min64(githubUntil, now.Add(maxBackoff))
 	}
 	c.backoff, c.until = d, until
-	return &WaitError{RetryAfter: until.Sub(now), Why: "GitHub の上限のため休みます"}
+	return &WaitError{RetryAfter: until.Sub(now), Why: tGitHubPausing}
 }
 
 // seedPause starts c with the pause recorded elsewhere (the status's gap file), so that a
@@ -388,7 +391,7 @@ func (c *Cross) Others(ctx context.Context) (readmodel.Others, error) {
 	key := strings.Join(slices.Sorted(maps.Keys(names)), "\n")
 	c.mu.Lock()
 	if !c.othersAt.IsZero() && key == c.othersKey && now.Sub(c.othersAt) < othersGap && !now.Before(c.othersAt) {
-		w := &WaitError{RetryAfter: othersGap - now.Sub(c.othersAt), Why: "読んだばかりです"}
+		w := &WaitError{RetryAfter: othersGap - now.Sub(c.othersAt), Why: tJustRead}
 		c.mu.Unlock()
 		return readmodel.Others{}, w
 	}
@@ -421,15 +424,14 @@ func (c *Cross) Others(ctx context.Context) (readmodel.Others, error) {
 			out.Notes = append(out.Notes, readmodel.RepoNote{Repo: nameOf(r), Text: clipReason(why)})
 		}
 		if n := read.RepoMore[r]; n > 0 {
-			out.Notes = append(out.Notes, readmodel.RepoNote{Repo: nameOf(r), Text: fmt.Sprintf("ほか %d 件", n)})
+			out.Notes = append(out.Notes, readmodel.RepoNote{Repo: nameOf(r), Text: tMoreOf.F(i18n.Default(), n)})
 		}
 	}
 	if read.DirectErr != "" {
-		out.DirectNote = "確かめられません (" + clipReason(read.DirectErr) + ")"
+		out.DirectNote = tDirectUnknown.F(i18n.Default(), clipReason(read.DirectErr))
 	}
 	if read.TeamErr != "" {
-		out.TeamNote = "チームへの依頼を確かめられませんでした (" + clipReason(read.TeamErr) +
-			")。チームに依頼された PR も「指定なし」に出ています"
+		out.TeamNote = tTeamUnknown.F(i18n.Default(), clipReason(read.TeamErr))
 	}
 	out.DirectMore, out.TeamMore = read.DirectMore, read.TeamMore
 	return out, nil
@@ -522,19 +524,19 @@ func (c *Cross) SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmo
 			continue
 		}
 		if t.repo.GitHub == "" {
-			c.note(t.repo.Name, "", "取り込めません: GitHub の owner/name が登録されていません")
+			c.note(t.repo.Name, "", tSyncNoGitHub.In(i18n.Default()))
 			skip[t.repo.Name] = true
 			continue
 		}
 		now := c.clock.Now()
 		d, ok := c.syncOne(ctx, by, t, force)
 		if !ok {
-			c.note(t.repo.Name, "", "取り込めません: 前の取り込みが戻っていません")
+			c.note(t.repo.Name, "", tSyncStillRuns.In(i18n.Default()))
 			skip[t.repo.Name] = true
 			continue
 		}
 		if d.openErr != nil {
-			c.note(t.repo.Name, "", "取り込めません: "+clipReason(d.openErr.Error()))
+			c.note(t.repo.Name, "", tSyncCannot.F(i18n.Default(), clipReason(d.openErr.Error())))
 			skip[t.repo.Name] = true
 			continue
 		}
@@ -546,7 +548,7 @@ func (c *Cross) SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmo
 		res, err := d.res, d.err
 		if d.timedOut {
 			// It may still write when it comes back; the repository is left until then.
-			c.note(t.repo.Name, t.change, "取り込めませんでした: 時間切れ")
+			c.note(t.repo.Name, t.change, tSyncTimedOut.In(i18n.Default()))
 			skip[t.repo.Name] = true
 			continue
 		}
@@ -557,23 +559,23 @@ func (c *Cross) SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmo
 			out.Synced++
 			c.clearNote(t.repo.Name, t.change)
 		case errors.As(err, &bo) && bo.Received:
-			c.note(t.repo.Name, t.change, "取り込めませんでした: GitHub の上限に達しました")
+			c.note(t.repo.Name, t.change, tSyncRateLimited.In(i18n.Default()))
 			c.limited(c.clock.Now(), now.Add(bo.RetryAfter))
 			out.Notes = c.SyncNotes()
 			return out, nil
 		case errors.As(err, &bo):
 			// The store's own pause, which a sandbox can write: that repository only.
-			c.note(t.repo.Name, "", "取り込めません: "+clipReason(bo.Error()))
+			c.note(t.repo.Name, "", tSyncCannot.F(i18n.Default(), clipReason(bo.Error())))
 			skip[t.repo.Name] = true
 		case errors.Is(err, ErrNoLinkKey):
 			// No key yet: no change can have a signed link.
 			skip[t.repo.Name] = true
 		case errors.Is(err, ErrRepoMismatch):
-			c.note(t.repo.Name, t.change, "取り込めません: "+ErrRepoMismatch.Error())
+			c.note(t.repo.Name, t.change, tSyncCannot.F(i18n.Default(), ErrRepoMismatch.Error()))
 		case errors.Is(err, review.ErrLinkUnverified):
-			c.note(t.repo.Name, t.change, "取り込めません: PR の結び付きが確かめられません。"+termsafe.Visible(t.repo.Name)+" で開いて L で結び直してください")
+			c.note(t.repo.Name, t.change, tSyncUnlinked.F(i18n.Default(), termsafe.Visible(t.repo.Name)))
 		default:
-			c.note(t.repo.Name, t.change, "取り込めませんでした: "+clipReason(err.Error()))
+			c.note(t.repo.Name, t.change, tSyncFailed.F(i18n.Default(), clipReason(err.Error())))
 		}
 		if w := c.wait(c.clock.Now()); w != nil {
 			break
@@ -727,7 +729,7 @@ func NewRepoOthers(name, github string, others OthersPRs, clock Clock) *Cross {
 // oneRepo is a registration of one repository, kept in memory.
 type oneRepo struct{ r RegisteredRepo }
 
-var errOneRepo = errors.New("1 つのリポジトリの画面では登録しません")
+var errOneRepo = i18n.Errorf(tOneRepo)
 
 func (o oneRepo) Load(context.Context) (Registration, error) {
 	return Registration{Repos: []RegisteredRepo{o.r}, Refused: errOneRepo.Error()}, nil

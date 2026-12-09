@@ -1,6 +1,6 @@
 # yugao (エージェント向けルール)
 
-GitHub の PR レビューを、エージェントとユーザーがまず「ローカルで」行い、ユーザーが承認したものだけを GitHub に反映する Go 製ツール。TUI (Bubble Tea v2)・CLI (cobra)・MCP サーバー (stdio) の 3 つの入り口を持つ予定。
+GitHub の PR レビューを、エージェントとユーザーがまず「ローカルで」行い、ユーザーが承認したものだけを GitHub に反映する Go 製ツール。TUI (Bubble Tea v2)・CLI (cobra)・MCP サーバー (stdio) の 3 つの入り口を持つ。
 
 > [CLAUDE.md](./CLAUDE.md) とルールを揃えた共通ルールです。Antigravity / Gemini 系のエージェントでも読み込まれます。パッケージの表と細かい決まりは CLAUDE.md を正とします。
 
@@ -27,7 +27,7 @@ npm run -s spec:validate    # 仕様を変えたとき
 - **機能は、設計 (`openspec/changes/<変更>/`) をユーザーが承認してから実装する。** 承認の印 `APPROVED` はリーダーが置く。不具合の修正はブランチ名を `fix-<Issue 番号>` にする。
 - **`.go` は編集ツールで書き換える。** sed -i・リダイレクト・python の書き込みなど、シェルでの書き換えはしない。
 - **本物の GitHub に書き込まない。** テストは `httptest` の偽サーバー (`internal/testsupport/fakegithub`) を使う。
-- **本物の `~/.local/share/yugao/store.db` を作業中ブランチのビルドで開かない。** 動作確認時は `XDG_DATA_HOME` と `XDG_CONFIG_HOME` を一時ディレクトリに向ける。
+- **利用者のリポジトリの store (`<git の共通ディレクトリ>/yugao/yugao.db`) を、作業中ブランチのビルドで開かない。** スキーマが進むと元に戻せない。動作確認は一時ディレクトリに作ったリポジトリの中で行い、`XDG_CONFIG_HOME` も一時ディレクトリに向ける。
 - **マイグレーション** は `internal/store/schema.go` の `migrations` 末尾に足す。取り込み順はリーダーが管理する。
 - **GitHub から来た文字列は `termsafe` を通す。** トークンは api.github.com 以外に送らない。
 - **信用できない入力を扱う変更は、セキュリティの観点でレビューする。**

@@ -62,8 +62,9 @@
 
 触るファイル: `internal/app` のテスト以外 (多いのは `ask.go` (相談の文章の見出し、design.md 4.6)・`publish.go`・`merge.go`・`theirs.go`・`cross.go`・`review_send.go`・`diff.go`・`respond_send.go`・`sync.go`・`respond.go`・`reviewers.go`・`fastforward.go`・`webapprove.go`・`status_reviews.go`・`status.go`・`planned.go`)、`internal/app/text_*.go` (新)
 
-- [ ] 6.1 エラーを `i18n.Errorf` に。エラーの型は `Localize(l)` を持つ。相談の文章を作る関数は `l` を取る。表示の文で比べている所 (`respond_send.go` の `heldBodyWhy` の `outbox.ErrPendingNoBody.In(Default())`、`reviewers.go` の `WhyUnconfirmed.In(Default())`) は、domain に理由の値 (`Collation`・`FoundReviewer` の種類) を足して値で比べる形にする。`refresh.go` の `w.Add` は `AddText` に (段 3 の申し送り)
-- [ ] 6.2 テスト: 英語で代表のエラーと相談の見出しに日本語の文字がない。`errors.Is`・`As`
+- [x] 6.1 エラーを `i18n.Errorf` に。エラーの型は `Localize(l)` を持つ。相談の文章を作る関数は `l` を取る。表示の文で比べている所 (`respond_send.go` の `heldBodyWhy` の `outbox.ErrPendingNoBody.In(Default())`、`reviewers.go` の `WhyUnconfirmed.In(Default())`) は、domain に理由の値 (`Collation`・`FoundReviewer` の種類) を足して値で比べる形にする。`refresh.go` の `w.Add` は `AddText` に (段 3 の申し送り)
+- [x] 6.2 テスト: 英語で代表のエラーと相談の見出しに日本語の文字がない。`errors.Is`・`As`
+  - したこと: 文言は `internal/app/text_{ask,errors,send,read}.go`。相談の言語は `AskInput.Lang` (CLI は `Lang(cmd)`、TUI は `m.lang`)。read model・警告・送り出しの記録の文は作るときの `i18n.Default()` で書く。domain に `outbox.Collation.Hold` (`HoldWhy`) と `review.FoundReviewer.Kind` (`FoundKind`) を足した。merge の理由は sentinel のエラーで比べる。#103 (`status --reviews` の注の符号) はしていない
 
 ## 7. GitHub に送る文の言語 (design-github.md)
 

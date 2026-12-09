@@ -74,7 +74,7 @@ material holds text of other people's pull requests.`,
 				}
 				question = q
 			}
-			in := app.AskInput{Target: app.AskTarget{Change: argOr(args), Thread: thread}, Question: question}
+			in := app.AskInput{Target: app.AskTarget{Change: argOr(args), Thread: thread}, Question: question, Lang: Lang(cmd)}
 			if placed {
 				r := rng
 				in.Target.Range = &r // HeadOID "": the head now

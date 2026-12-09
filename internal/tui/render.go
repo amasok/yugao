@@ -527,7 +527,8 @@ func helpLines(s screen, ask string) []string {
 	var lines []string
 	switch s {
 	case scrList:
-		lines = []string{" 一覧       j/k 動く  enter 開く  / 絞り込み  g PR を取り込む  N 既にある PR から始める  O ほかの人の PR",
+		lines = []string{" 一覧       j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面  enter 開く  / 絞り込み (入力中も ↑/↓ で動く)",
+			"            g PR を取り込む  N 既にある PR から始める  O ほかの人の PR",
 			"            W Web の承認の鍵 (yugao web で使う passkey の登録と削除)"}
 	case scrOverview:
 		lines = []string{
@@ -546,19 +547,19 @@ func helpLines(s screen, ask string) []string {
 		lines = []string{
 			" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r エージェントに質問 (ローカル)  D 消す",
 			"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段  F 修正の差分を全部  ]/[ 次・前のスレッド",
-			"            m 整形 / 生  o GitHub で開く  j/k・ctrl+d/ctrl+u・g/G スクロール",
+			"            m 整形 / 生  o GitHub で開く  j/k・ctrl+d/ctrl+u 半画面・ctrl+f/ctrl+b 1 画面・g/G スクロール",
 		}
 	case scrSend:
-		lines = []string{" 返信を送る y 承認して送る  space 入れる / 外す  + レビュアーを足す  e 本文を直す  d 未レビューの差分  m 整形 / 生  j/k  esc やめる"}
+		lines = []string{" 返信を送る y 承認して送る  space 入れる / 外す  + レビュアーを足す  e 本文を直す  d 未レビューの差分  m 整形 / 生  j/k・ctrl+d/ctrl+u・ctrl+f/ctrl+b  esc やめる"}
 	case scrReviewSend:
 		lines = []string{" レビューを送る y 承認して送る (積む)  p 送り方  v 種類 (コメント・承認・変更を求める)  space 入れる / 外す  e 本文を直す  m 整形 / 生  j/k  esc やめる"}
 	case scrMerge:
 		lines = []string{" merge    y 承認して merge する  1/2/3 方法 (merge commit・squash・rebase)  j/k スクロール  esc やめる"}
 	case scrPublish:
-		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアー (space 入れる / 外す)  + 足す  d 未レビューの差分  m 本文の整形 / 生  j/k スクロール  esc やめる"}
+		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアー (space 入れる / 外す)  + 足す  d 未レビューの差分  m 本文の整形 / 生  j/k・ctrl+d/ctrl+u・ctrl+f/ctrl+b スクロール  esc やめる"}
 	case scrDiff:
 		lines = []string{
-			" 差分       j/k 行  ctrl+d/ctrl+u 半画面  g/G 先頭/末尾  n/N ファイル  ]/[ スレッド",
+			" 差分       j/k 行  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  g/G 先頭/末尾  n/N ファイル  ]/[ スレッド",
 			"            V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く",
 			"            f ファイル一覧  z スレッドを畳む  esc 範囲をやめる  p Markdown のプレビュー (.md のとき)",
 			"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)",
@@ -571,12 +572,12 @@ func helpLines(s screen, ask string) []string {
 		lines = []string{" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  j/k スクロール"}
 	case scrPreview:
 		lines = []string{
-			" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  g/G 先頭/末尾  ]/[ スレッド  enter スレッド",
+			" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  g/G 先頭/末尾  ]/[ スレッド  enter スレッド",
 			"            c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る",
 			"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
 		}
 	case scrAsk:
-		lines = []string{" 相談の答え j/k 動く  d 返信の下書きにする (スレッドについて聞いたとき)  a もう一度聞く  esc 閉じる (待っているあいだは esc でやめる)"}
+		lines = []string{" 相談の答え j/k・ctrl+d/ctrl+u・ctrl+f/ctrl+b 動く  d 返信の下書きにする (スレッドについて聞いたとき)  a もう一度聞く  esc 閉じる (待っているあいだは esc でやめる)"}
 	}
 	switch s {
 	case scrOverview, scrDiff, scrThread, scrResponse:

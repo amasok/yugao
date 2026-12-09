@@ -31,7 +31,7 @@ func TestUnfinishedErrNamesTheKey(t *testing.T) {
 		{"a held reply", stuck(op(outbox.ApprovalRespond, outbox.Held)),
 			"保留の送り出しの操作があります。x で保留の送り出しの操作を捨ててから F で"},
 	} {
-		err := unfinishedErr(tc.s, " F で取り込んでください")
+		err := unfinishedFF(tc.s)
 		if !errors.Is(err, ErrUnfinished) {
 			t.Errorf("%s: %v is not ErrUnfinished", tc.name, err)
 		}

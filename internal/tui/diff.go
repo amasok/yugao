@@ -518,6 +518,10 @@ func (m *Model) diffKey(s string) tea.Cmd {
 		d.cursor = d.moveTo(room / 2)
 	case "ctrl+u", "pgup":
 		d.cursor = d.moveTo(-room / 2)
+	case "ctrl+f":
+		d.cursor = d.moveTo(room)
+	case "ctrl+b":
+		d.cursor = d.moveTo(-room)
 	case "g", "home":
 		d.cursor = d.moveTo(-len(d.rows))
 	case "G", "end":

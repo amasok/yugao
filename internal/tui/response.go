@@ -616,7 +616,8 @@ func (m *Model) step(d int) tea.Cmd {
 
 func (m *Model) responseKey(s string) tea.Cmd {
 	th := m.findThread(m.resp.id)
-	half := max(m.room(m.respKeys(th))/2, 1)
+	page := m.room(m.respKeys(th))
+	half := max(page/2, 1)
 	switch s {
 	case "q", "esc":
 		m.pop()
@@ -632,6 +633,12 @@ func (m *Model) responseKey(s string) tea.Cmd {
 		return nil
 	case "ctrl+u":
 		m.resp.off = max(m.resp.off-half, 0)
+		return nil
+	case "ctrl+f":
+		m.resp.off += page
+		return nil
+	case "ctrl+b":
+		m.resp.off = max(m.resp.off-page, 0)
 		return nil
 	case "g":
 		m.resp.off = 0

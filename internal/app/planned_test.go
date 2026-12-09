@@ -69,7 +69,7 @@ func TestReadPlanned(t *testing.T) {
 	}
 	b, _ := json.Marshal(p.Notes)
 	wantNotes := `[{"repo":"api","excluded":1,"no_branch":0,"more":0,"text":""},{"repo":"web","excluded":0,"no_branch":2,"more":0,"text":""},` +
-		`{"repo":"old","excluded":0,"no_branch":0,"more":0,"text":"` + statusOlder + `"},{"repo":"gone","excluded":0,"no_branch":0,"more":0,"text":"読めません: 見つかりません"}]`
+		`{"repo":"old","excluded":0,"no_branch":0,"more":0,"text":"` + statusOlder() + `"},{"repo":"gone","excluded":0,"no_branch":0,"more":0,"text":"読めません: 見つかりません"}]`
 	if string(b) != wantNotes {
 		t.Errorf("notes = %s", b)
 	}
@@ -107,7 +107,7 @@ func TestReadPlannedHungStore(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	p := ReadPlanned(ctx, f, h)
-	if len(p.Rows) != 0 || len(p.Notes) != 1 || p.Notes[0].Text != statusTimeout {
+	if len(p.Rows) != 0 || len(p.Notes) != 1 || p.Notes[0].Text != statusTimeout() {
 		t.Errorf("planned = %+v", p)
 	}
 }

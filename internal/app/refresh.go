@@ -412,7 +412,7 @@ func ownRefs(tx ReadTx, changeID string, refs []review.TrailerRef, w *review.War
 			ours[ref.ThreadID] = ok
 		}
 		if !ok {
-			w.Add("コミット %s の %s: %s はこの変更のスレッドではないので結びません", review.Short(ref.OID), review.TrailerKey, ref.ThreadID)
+			w.AddText(tWarnNotOurThread, review.Short(ref.OID), review.TrailerKey, ref.ThreadID)
 			continue
 		}
 		out = append(out, ref)
@@ -579,7 +579,7 @@ func planLinks(tx ReadTx, changeID string, commits []review.LogCommit, refs []re
 			continue
 		}
 		if count[ref.ThreadID] >= review.MaxLinksPerThread {
-			w.Add("スレッド %s の修正コミットが多すぎるので、コミット %s は結びません", ref.ThreadID, review.Short(ref.OID))
+			w.AddText(tWarnTooManyFixes, ref.ThreadID, review.Short(ref.OID))
 			continue
 		}
 		have[ref] = true

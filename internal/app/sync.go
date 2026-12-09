@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -69,21 +70,23 @@ type BackoffError struct {
 // ErrRepoMismatch is a change whose repository (the store's repo_meta) is not the one it
 // was expected to be (the cross-repo view's registered owner/name): nothing is read or
 // written for it (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.4 の 5).
-var ErrRepoMismatch = errors.New("GitHub の名前が登録と違います")
+var ErrRepoMismatch = i18n.Errorf(tRepoMismatch)
 
-func (e *BackoffError) Error() string {
-	m := int((e.RetryAfter + time.Minute - 1) / time.Minute)
-	return fmt.Sprintf("GitHub の上限のため %d 分休みます", max(m, 1))
+func (e *BackoffError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *BackoffError) Localize(l i18n.Lang) string {
+	m := max(int((e.RetryAfter+time.Minute-1)/time.Minute), 1)
+	return tBackoffMinutes.N(l, m, m)
 }
 
 // The bounds of the sync (design.md 2.1, 8 章).
 const (
-	syncGap        = 10 * time.Second // the same change is not synced again sooner
-	agentSyncGap   = 60 * time.Second // nor by an agent, after anyone's sync
-	minBackoff     = 60 * time.Second
-	maxBackoff     = 15 * time.Minute
-	syncRetries    = 3
-	agentSyncLimit = "取り込みの上限です"
+	syncGap      = 10 * time.Second // the same change is not synced again sooner
+	agentSyncGap = 60 * time.Second // nor by an agent, after anyone's sync
+	minBackoff   = 60 * time.Second
+	maxBackoff   = 15 * time.Minute
+	syncRetries  = 3
 )
 
 // Sync is the use cases of the pull request's side: the sync, linking a pull request, and
@@ -150,7 +153,7 @@ func linkVerified(v LinkVerifier, c review.Change, m review.RepoMeta) bool {
 
 // ErrNoLinkKey is a sync refused because there is no key to check links with yet: the
 // MCP server never makes one (design.md 2.1).
-var ErrNoLinkKey = errors.New("PR の結び付きを確かめる鍵がありません。TUI で一度 PR を結んでください")
+var ErrNoLinkKey = i18n.Errorf(tNoLinkKey)
 
 // ErrNoKey is what a LinkVerifier returns when there is no key yet.
 var ErrNoKey = errors.New("no key")
@@ -361,7 +364,7 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run sync
 		low := s.rate.Low(now)
 		s.mu.Unlock()
 		if low {
-			return readmodel.SyncResult{}, nil, &AgentLimitError{Message: "GitHub の残りが少ないので、TUI の取り込みに任せます"}
+			return readmodel.SyncResult{}, nil, &AgentLimitError{Message: tLeaveToTUI.In(i18n.Default())}
 		}
 		if err := s.agents.Take(); err != nil {
 			return readmodel.SyncResult{}, nil, err
@@ -747,10 +750,10 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 			return res, err
 		}
 	} else {
-		res.Warnings = append(res.Warnings, "大きいので一部だけ取り込みました")
+		res.Warnings = append(res.Warnings, tPartlySynced.In(i18n.Default()))
 	}
 	if read.Dropped > 0 {
-		res.Warnings = append(res.Warnings, fmt.Sprintf("形の違う値を %d 件写しませんでした", read.Dropped))
+		res.Warnings = append(res.Warnings, tDroppedValues.N(i18n.Default(), read.Dropped, read.Dropped))
 	}
 	if err := s.writeAwaiting(tx, c, viewer, now); err != nil {
 		return res, err
@@ -803,7 +806,7 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 			return res, err
 		}
 		if unfinished {
-			res.Warnings = append(res.Warnings, "PR は merge されました。終わっていない送り出しを捨てると閉じます")
+			res.Warnings = append(res.Warnings, tMergedUnfinished.In(i18n.Default()))
 		} else if c.CloseMerged(now) {
 			if err := tx.UpdateChange(c); err != nil {
 				return res, err
@@ -1095,9 +1098,9 @@ type LinkCandidate struct {
 }
 
 var (
-	ErrNoOpenPR       = errors.New("開いた PR がありません")
-	ErrLinkedElswhere = errors.New("この PR はほかの変更に結ばれています")
-	ErrNoSigner       = errors.New("この入り口からは PR を結べません")
+	ErrNoOpenPR       = i18n.Errorf(tNoOpenPR)
+	ErrLinkedElswhere = i18n.Errorf(tLinkedElsewhere)
+	ErrNoSigner       = i18n.Errorf(tNoSigner)
 )
 
 // FindLink looks for the pull request the change changeRef names would be linked to (L,
@@ -1146,15 +1149,15 @@ func (s *Sync) FindLink(ctx context.Context, by actor.Actor, changeRef string) (
 	}
 	switch len(prs) {
 	case 0:
-		return LinkCandidate{}, fmt.Errorf("%s → %s の%w", c.HeadBranch, c.BaseBranch, ErrNoOpenPR)
+		return LinkCandidate{}, i18n.Errorf(tNoOpenPROf, c.HeadBranch, c.BaseBranch, ErrNoOpenPR)
 	case 1:
 	default:
 		nums := make([]string, len(prs))
 		for i, p := range prs {
 			nums[i] = fmt.Sprintf("#%d", p.Number)
 		}
-		return LinkCandidate{}, fmt.Errorf("%s → %s の開いた PR が %d つあります (%s)。GitHub で 1 つにしてから", c.HeadBranch,
-			c.BaseBranch, len(prs), strings.Join(nums, "・"))
+		return LinkCandidate{}, i18n.Errorf(tManyOpenPRs, c.HeadBranch,
+			c.BaseBranch, len(prs), strings.Join(nums, tNumsJoin.In(i18n.Default())))
 	}
 	return LinkCandidate{ChangeID: id, Repo: m.Repo(), PR: prs[0]}, nil
 }

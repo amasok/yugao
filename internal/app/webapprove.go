@@ -7,8 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,6 +14,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/webauthn"
 )
@@ -29,18 +28,18 @@ import (
 
 var (
 	// ErrWebOnly: ApproveVerified is the browser's approval (user:web) only.
-	ErrWebOnly = errors.New("本人確認つきの承認は、ブラウザの承認だけです")
+	ErrWebOnly = i18n.Errorf(tWebOnly)
 	// ErrWebProof: the passkey's result does not prove this challenge.
-	ErrWebProof = errors.New("本人確認の結果が正しくありません")
+	ErrWebProof = i18n.Errorf(tWebProof)
 	// ErrNotInChallenge: the screen is not one the passkey's challenge names, or it was
 	// approved with it already.
-	ErrNotInChallenge = errors.New("本人確認した画面に入っていません")
+	ErrNotInChallenge = i18n.Errorf(tNotInChallenge)
 	// ErrChangedSinceProof: what the screen approves changed after the passkey's check.
-	ErrChangedSinceProof = fmt.Errorf("本人確認のあとに変わりました: %w", ErrChanged)
+	ErrChangedSinceProof = i18n.Errorf(tChangedSinceProof, ErrChanged)
 	// ErrNoWebCredentials: no passkey's file to check the sign count with.
-	ErrNoWebCredentials = errors.New("本人確認の鍵がありません。TUI の W で登録してください")
+	ErrNoWebCredentials = i18n.Errorf(tNoWebCredentials)
 	// errChallengeInput: a ChallengeInput that is not well formed.
-	errChallengeInput = errors.New("承認する画面の一覧が正しくありません")
+	errChallengeInput = i18n.Errorf(tChallengeInput)
 )
 
 const (
@@ -110,7 +109,7 @@ func (p *Publish) planOf(ctx context.Context, preview any) (screenPlan, error) {
 		}
 		return screenPlan{readmodel.ScreenReview, pl.id, actor.OpApproveReview, pl}, nil
 	}
-	return screenPlan{}, fmt.Errorf("承認できない画面です (%T)", preview)
+	return screenPlan{}, i18n.Errorf(tBadScreen, preview)
 }
 
 // opOf is the operation approving preview needs (before anything is read).
@@ -125,7 +124,7 @@ func opOf(preview any) (actor.Op, error) {
 	case readmodel.ReviewPreview:
 		return actor.OpApproveReview, nil
 	}
-	return "", fmt.Errorf("承認できない画面です (%T)", preview)
+	return "", i18n.Errorf(tBadScreen, preview)
 }
 
 // ApprovalDigests is the whole fingerprint (readmodel.ApprovalFingerprint) of what
