@@ -139,7 +139,7 @@ worktree の場所は `repos.toml` の項目ごとの `worktrees` と、その�
 - **THEN** 「ghq get が失敗しました」と出て、登録は残り、取ってくる先にできたものは消されない
 
 ### Requirement: bare のリポジトリに入るときは worktree を選ぶ
-横断の画面の bare の行 (`repo/.git` か `repo/.bare` が bare、または `name.git`) の `enter` と、bare の中で起動したときは、そのリポジトリの worktree (場所の直下で、gitfile が bare の `worktrees/<id>` を指し、その `commondir` が bare に、`gitdir` が worktree に戻るものだけ) を選ぶ画面を出し、選んだ worktree を確かめ直してから、共通ディレクトリが見せた bare と同じことを確かめて、その worktree で開いたのと同じ組み立てでリポジトリの画面に入る (MUST)。store が無い・版が古いときは、横断の画面の行と同じ確かめのあとにだけ作る・移す。worktree が 1 つならそのまま入り、無ければ入らずにわけを出す。store はいつも bare のフォルダ (共通ディレクトリ) の下から開く。
+横断の画面の bare の行 (`repo/.git` か `repo/.bare` が bare、または `name.git`) の `enter` と、bare の中で起動したときは、そのリポジトリの worktree (場所の直下で、gitfile と記録が bare と互いに指し合うものだけ) を選ぶ画面を出し、選んだ worktree を確かめ直してから、共通ディレクトリが見せた bare と同じことを確かめて、その worktree で開いたのと同じ組み立てでリポジトリの画面に入る (MUST)。store が無い・版が古いときは、横断の画面の行と同じ確かめのあとにだけ作る・移す。worktree が 1 つならそのまま入り、無ければ入らずにわけを出す。store はいつも bare のフォルダ (共通ディレクトリ) の下から開く。
 根拠: 実装で書く (ghq-anywhere の design-tui.md 3 章、design-bare.md 2・4 章)
 
 #### Scenario: 選んで入る
