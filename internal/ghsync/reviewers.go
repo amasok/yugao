@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // LookupReviewers turns names into GitHub's node ids for the confirmation screens
@@ -31,13 +32,13 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 	}
 	if len(users) > github.MaxLookup {
 		for _, i := range users[github.MaxLookup:] {
-			out[i].Why = review.WhyUnconfirmed
+			out[i].Why = review.WhyUnconfirmed.In(i18n.Default())
 		}
 		users = users[:github.MaxLookup]
 	}
 	if len(teams) > github.MaxLookup {
 		for _, i := range teams[github.MaxLookup:] {
-			out[i].Why = review.WhyUnconfirmed
+			out[i].Why = review.WhyUnconfirmed.In(i18n.Default())
 		}
 		teams = teams[:github.MaxLookup]
 	}
@@ -47,7 +48,7 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 	gh, err := s.gh(ctx)
 	if err != nil {
 		for _, i := range append(users, teams...) {
-			out[i].Why = review.WhyUnconfirmed
+			out[i].Why = review.WhyUnconfirmed.In(i18n.Default())
 		}
 		return out
 	}
@@ -84,7 +85,7 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 				out[i].Why = whyFailed(err, true)
 				continue
 			case ownerType == "User":
-				out[i].Why = review.WhyNotOrg
+				out[i].Why = review.WhyNotOrg.In(i18n.Default())
 				continue
 			}
 			g := got[k]
@@ -100,15 +101,16 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 
 // whyMissing is why a name GitHub gave nothing of its form for cannot be asked.
 func whyMissing(errType string, team bool) string {
+	l := i18n.Default()
 	switch {
 	case team && (errType == "FORBIDDEN" || errType == "INSUFFICIENT_SCOPES"):
-		return review.WhyNoTeam + " (" + scopesNote + ")"
+		return review.WhyNoTeam.In(l) + " (" + scopesNote + ")"
 	case team:
-		return review.WhyNoTeam
+		return review.WhyNoTeam.In(l)
 	case errType == "" || errType == "NOT_FOUND":
-		return review.WhyNoUser
+		return review.WhyNoUser.In(l)
 	}
-	return review.WhyUnconfirmed
+	return review.WhyUnconfirmed.In(l)
 }
 
 // whyFailed is why the names of a lookup that failed as a whole cannot be asked.
@@ -117,10 +119,10 @@ func whyFailed(err error, team bool) string {
 	if errors.As(err, &e) && e.Refused && e.Status < 500 {
 		switch {
 		case team && (e.Type == "FORBIDDEN" || e.Type == "INSUFFICIENT_SCOPES"):
-			return review.WhyNoTeam + " (" + scopesNote + ")"
+			return whyMissing(e.Type, true)
 		case e.Type == "NOT_FOUND":
 			return whyMissing("NOT_FOUND", team)
 		}
 	}
-	return review.WhyUnconfirmed
+	return review.WhyUnconfirmed.In(i18n.Default())
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Responding to a review (openspec/changes/archive/2026-12-04-review-response design.md 6 章): the reads a
@@ -135,7 +136,7 @@ func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
 		case rep != nil:
 			return *rep
 		case pr.Pending == nil:
-			return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingGone}
+			return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingGone.In(i18n.Default())}
 		}
 		reviewID = pr.Pending.ID
 	}

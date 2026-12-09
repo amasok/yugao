@@ -5,12 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The review requests (openspec/changes/archive/2026-12-05-request-reviewers design.md 4 章): users and teams,
@@ -38,7 +38,7 @@ type RequestPayload struct {
 const MaxRequestReviewers = 50
 
 // ErrBadReviewers is a review request whose reviewers are not of their form, or too many.
-var ErrBadReviewers = errors.New("レビューを頼む相手が正しくありません")
+var ErrBadReviewers = i18n.Errorf(tBadReviewers)
 
 // CheckReviewers checks the reviewers of a request (design.md 4.1): 1 to 50 users and teams
 // together, each a node id and a name of its form, no id or name twice. It returns them
@@ -46,7 +46,7 @@ var ErrBadReviewers = errors.New("レビューを頼む相手が正しくあり�
 func CheckReviewers(users []Reviewer, teams []TeamReviewer) ([]Reviewer, []TeamReviewer, error) {
 	n := len(users) + len(teams)
 	if n == 0 || n > MaxRequestReviewers {
-		return nil, nil, fmt.Errorf("%w (1〜%d)", ErrBadReviewers, MaxRequestReviewers)
+		return nil, nil, i18n.Errorf(tBadReviewersCount, ErrBadReviewers, MaxRequestReviewers)
 	}
 	ids, names := map[string]bool{}, map[string]bool{}
 	seen := func(id, name string) bool {

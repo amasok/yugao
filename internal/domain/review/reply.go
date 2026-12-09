@@ -1,7 +1,6 @@
 package review
 
 import (
-	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The round trip after the pull request (openspec/changes/archive/2026-12-04-review-response design.md 4 章):
@@ -222,18 +222,18 @@ const (
 const MaxReplyBytes = 65000
 
 var (
-	ErrReplyTooLong    = errors.New("返信が長すぎます (65,000 バイトまで)")
-	ErrNotGitHubThread = errors.New("GitHub のスレッドではありません")
-	ErrCannotReply     = errors.New("このスレッドには GitHub で返信できません")
-	ErrUserReply       = errors.New("ユーザーが書いた返信の下書きがあります。reply でユーザーに伝えてください")
-	ErrReplySending    = errors.New("送っている途中です")
-	ErrNoReply         = errors.New("返信の下書きがありません")
-	ErrCannotResolve   = errors.New("このスレッドは GitHub で解決できません")
+	ErrReplyTooLong    = i18n.Errorf(tReplyTooLong)
+	ErrNotGitHubThread = i18n.Errorf(tNotGitHubThread)
+	ErrCannotReply     = i18n.Errorf(tCannotReply)
+	ErrUserReply       = i18n.Errorf(tUserReply)
+	ErrReplySending    = i18n.Errorf(tReplySending)
+	ErrNoReply         = i18n.Errorf(tNoReply)
+	ErrCannotResolve   = i18n.Errorf(tCannotResolve)
 	// ErrNotStarter: the one who started a thread reads the answer and resolves it.
-	ErrNotStarter = errors.New("解決はスレッドを立てた人が行います")
+	ErrNotStarter = i18n.Errorf(tNotStarter)
 	// ErrStarterUnknown: GitHub's first comment of the thread is not the one yugao recorded
 	// as its start (deleted, say, so that a reply heads it now): not resolved.
-	ErrStarterUnknown = errors.New("スレッドの最初のコメントが、前に読んだときと違うか記録がないため、解決しません")
+	ErrStarterUnknown = i18n.Errorf(tStarterUnknown)
 )
 
 // ValidateReplyBody checks a reply's body: 1 to 65,000 bytes of valid UTF-8, not only
@@ -289,9 +289,9 @@ const (
 
 var (
 	// ErrTooManyLineDrafts is a line draft past MaxLineDrafts.
-	ErrTooManyLineDrafts = errors.New("GitHub に送る行の下書きは 1 つの変更に 100 までです")
+	ErrTooManyLineDrafts = i18n.Errorf(tTooManyLineDrafts)
 	// ErrNotDraftable is a thread no draft to GitHub may be written on.
-	ErrNotDraftable = errors.New("このスレッドには GitHub に送る下書きを書けません")
+	ErrNotDraftable = i18n.Errorf(tNotDraftable)
 )
 
 // IsLineDraftThread reports whether t is a local line thread of change c whose draft goes
@@ -435,7 +435,7 @@ func (t *Thread) SetHold(h Hold, now time.Time) error {
 		return ErrNotGitHubThread
 	}
 	if !ValidHold(h) {
-		return errors.New("渡さないの選びは auto・hold・give のどれかです")
+		return i18n.Errorf(tBadHold)
 	}
 	t.Hold, t.UpdatedAt = h, now
 	return nil

@@ -22,6 +22,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -265,7 +266,7 @@ func (s *Sender) Create(ctx context.Context, o outbox.Op, tokens []string) outbo
 		return gitReport(err)
 	}
 	if !found || oid != c.HeadOID {
-		return outbox.Report{Outcome: outbox.Moved, Message: "push のあとにブランチが進みました (リモートは " + outbox.Short(oid) + ")"}
+		return outbox.Report{Outcome: outbox.Moved, Message: "push のあとにブランチが進みました (リモートは " + outbox.ShortLabel(i18n.Default(), oid) + ")"}
 	}
 	gh, err := s.gh(ctx)
 	if err != nil {

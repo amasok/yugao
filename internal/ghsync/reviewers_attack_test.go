@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
@@ -68,7 +69,7 @@ func TestAttackLookupReviewersMixed(t *testing.T) {
 	if !got[0].OK() || got[0].ID != "U_alice" || got[0].Display != "alice" {
 		t.Errorf("alice = %+v", got[0])
 	}
-	if got[1].OK() || got[1].Why != review.WhyNoUser || got[1].ID != "" {
+	if got[1].OK() || got[1].Why != review.WhyNoUser.In(i18n.Ja) || got[1].ID != "" {
 		t.Errorf("ghost = %+v", got[1])
 	}
 	if !got[2].OK() || got[2].Display != "Bob" {
@@ -77,7 +78,7 @@ func TestAttackLookupReviewersMixed(t *testing.T) {
 	if !got[3].OK() || got[3].ID != "T_core" || got[3].Display != "octo/core" {
 		t.Errorf("core = %+v", got[3])
 	}
-	if got[4].OK() || !strings.HasPrefix(got[4].Why, review.WhyNoTeam) {
+	if got[4].OK() || !strings.HasPrefix(got[4].Why, review.WhyNoTeam.In(i18n.Ja)) {
 		t.Errorf("none = %+v", got[4])
 	}
 	if got[5].OK() || got[5].Why != review.ErrReviewerOrg.Error() {
@@ -134,7 +135,7 @@ func TestAttackLookupReviewersScopes(t *testing.T) {
 		if !got[0].OK() {
 			t.Errorf("%s: the user's row is lost: %+v", typ, got[0])
 		}
-		if got[1].OK() || !strings.HasPrefix(got[1].Why, review.WhyNoTeam) || !strings.Contains(got[1].Why, "read:org") {
+		if got[1].OK() || !strings.HasPrefix(got[1].Why, review.WhyNoTeam.In(i18n.Ja)) || !strings.Contains(got[1].Why, "read:org") {
 			t.Errorf("%s: team = %+v", typ, got[1])
 		}
 	}
@@ -154,7 +155,7 @@ func TestAttackLookupReviewersUserOwner(t *testing.T) {
 	p.AddTeam("core")
 	p.OwnerIsUser(true)
 	got := s.LookupReviewers(context.Background(), "octo", rns(t, "alice", "octo/core"))
-	if !got[0].OK() || got[1].OK() || got[1].Why != review.WhyNotOrg {
+	if !got[0].OK() || got[1].OK() || got[1].Why != review.WhyNotOrg.In(i18n.Ja) {
 		t.Errorf("%+v", got)
 	}
 	_ = f
@@ -206,7 +207,7 @@ func TestAttackLookupReviewersFailsAsAWhole(t *testing.T) {
 					t.Errorf("row = %+v", g)
 				}
 				if c.status >= 500 || c.status == 429 {
-					if g.Why != review.WhyUnconfirmed {
+					if g.Why != review.WhyUnconfirmed.In(i18n.Ja) {
 						t.Errorf("why = %q", g.Why)
 					}
 				}
@@ -221,7 +222,7 @@ func TestAttackLookupReviewersTeamsDownUsersUp(t *testing.T) {
 	p.AddUser("alice")
 	f.Fail("ReviewerTeams", 502, "bad gateway")
 	got := s.LookupReviewers(context.Background(), "octo", rns(t, "alice", "octo/core"))
-	if !got[0].OK() || got[1].OK() || got[1].Why != review.WhyUnconfirmed {
+	if !got[0].OK() || got[1].OK() || got[1].Why != review.WhyUnconfirmed.In(i18n.Ja) {
 		t.Errorf("%+v", got)
 	}
 	// And the other way.
@@ -229,7 +230,7 @@ func TestAttackLookupReviewersTeamsDownUsersUp(t *testing.T) {
 	p.AddTeam("core")
 	f.Fail("ReviewerUsers", 502, "bad gateway")
 	got = s.LookupReviewers(context.Background(), "octo", rns(t, "alice", "octo/core"))
-	if got[0].OK() || got[0].Why != review.WhyUnconfirmed || !got[1].OK() {
+	if got[0].OK() || got[0].Why != review.WhyUnconfirmed.In(i18n.Ja) || !got[1].OK() {
 		t.Errorf("%+v", got)
 	}
 }
@@ -247,7 +248,7 @@ func TestAttackLookupReviewersCannotConnect(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := New(nil, WithClient(newClient))
 			got := s.LookupReviewers(context.Background(), "octo", rns(t, "alice", "octo/core", "other/x"))
-			if len(got) != 3 || got[0].OK() || got[1].OK() || got[0].Why != review.WhyUnconfirmed || got[1].Why != review.WhyUnconfirmed {
+			if len(got) != 3 || got[0].OK() || got[1].OK() || got[0].Why != review.WhyUnconfirmed.In(i18n.Ja) || got[1].Why != review.WhyUnconfirmed.In(i18n.Ja) {
 				t.Errorf("rows = %+v", got)
 			}
 			if got[2].Why != review.ErrReviewerOrg.Error() {
@@ -270,7 +271,7 @@ func TestAttackLookupReviewersTooMany(t *testing.T) {
 		if i < github.MaxLookup && !g.OK() {
 			t.Errorf("row %d: %+v", i, g)
 		}
-		if i >= github.MaxLookup && (g.OK() || g.Why != review.WhyUnconfirmed) {
+		if i >= github.MaxLookup && (g.OK() || g.Why != review.WhyUnconfirmed.In(i18n.Ja)) {
 			t.Errorf("row %d past the limit: %+v", i, g)
 		}
 	}

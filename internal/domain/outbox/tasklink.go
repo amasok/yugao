@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The Asana task's link in a pull request's body (openspec/changes/archive/2026-12-05-asana-task-link
@@ -29,22 +31,12 @@ const taskURLPrefix = "https://app.asana.com/0/0/"
 // maxGID is the most digits of a gid.
 const maxGID = 32
 
-// The confirmation screen's words when there is no link (yugao's own, never the file's).
-const (
-	TaskNoWorktree = "head の worktree を確かめられません"
-	TaskUnreadable = ".asana.json を読めません"
-	TaskBadForm    = ".asana.json を読めません: 形が違います"
-	TaskBadGID     = ".asana.json を読めません: task が gid の形ではありません"
-	TaskInBody     = "本文にもう入っています"
-	TaskTooLong    = "本文が長いので入れられません"
-)
-
 // ErrNoTaskFile is no .asana.json to read: the head is checked out nowhere, or its work
 // tree has none. Nothing is shown.
 var ErrNoTaskFile = errors.New("no .asana.json")
 
 // ErrBadTaskLink is an approval with a task's link that TaskURL does not make.
-var ErrBadTaskLink = errors.New("Asana のタスクの URL の形が違います")
+var ErrBadTaskLink = i18n.Errorf(tBadTaskLink)
 
 // TaskFileError is a .asana.json that is there and was not read; Why is yugao's words.
 type TaskFileError struct{ Why string }
@@ -62,7 +54,7 @@ type TaskFile struct {
 // "" with why when it is not of asagao's form or its task is no gid.
 func TaskGID(data []byte) (gid, why string) {
 	if len(data) > MaxTaskFile || !utf8.Valid(data) {
-		return "", TaskBadForm
+		return "", TaskBadForm.In(i18n.Default())
 	}
 	var c struct {
 		Project *string `json:"project"`
@@ -72,10 +64,10 @@ func TaskGID(data []byte) (gid, why string) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {
-		return "", TaskBadForm
+		return "", TaskBadForm.In(i18n.Default())
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return "", TaskBadForm
+		return "", TaskBadForm.In(i18n.Default())
 	}
 	if c.Task == nil {
 		return "", ""
@@ -85,7 +77,7 @@ func TaskGID(data []byte) (gid, why string) {
 		return "", ""
 	}
 	if !validGID(t) {
-		return "", TaskBadGID
+		return "", TaskBadGID.In(i18n.Default())
 	}
 	return t, ""
 }

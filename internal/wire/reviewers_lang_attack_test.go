@@ -1,0 +1,53 @@
+package wire
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+)
+
+// Attacks on stage 3 of #46: LookupReviewer takes "cannot be confirmed" as an error by
+// comparing the row's Why with WhyUnconfirmed in i18n.Default(); that must hold in English
+// and must not take the other reasons for it.
+func TestEnglishLookupReviewerUnconfirmedIsAnError(t *testing.T) {
+	inEnglish(t)
+	f := newPubFixture(t)
+	f.prepare(t) // the screen is opened: only then is a typed name looked up
+	f.fake.Fail("ReviewerUsers", 502, "bad gateway")
+	_, err := f.s.Publish.LookupReviewer(ctx, user, f.change, "octocat")
+	if err == nil {
+		t.Fatal("an unconfirmed name was taken")
+	}
+	if want := review.WhyUnconfirmed.In(i18n.En) + ": octocat"; err.Error() != want {
+		t.Errorf("err = %q, want %q", err, want)
+	}
+	if i18n.HasJapanese(err.Error()) {
+		t.Errorf("Japanese in %q", err)
+	}
+}
+
+func TestJapaneseLookupReviewerUnconfirmedIsAnError(t *testing.T) {
+	f := newPubFixture(t)
+	f.prepare(t) // the screen is opened: only then is a typed name looked up
+	f.fake.Fail("ReviewerUsers", 502, "bad gateway")
+	_, err := f.s.Publish.LookupReviewer(ctx, user, f.change, "octocat")
+	if want := review.WhyUnconfirmed.In(i18n.Ja) + ": octocat"; err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
+
+// A name GitHub does not know is a row with the reason (not an error), in English too.
+func TestEnglishLookupReviewerUnknownNameIsARowWithAReason(t *testing.T) {
+	inEnglish(t)
+	f := newPubFixture(t)
+	f.prepare(t) // the screen is opened: only then is a typed name looked up
+	row, err := f.s.Publish.LookupReviewer(ctx, user, f.change, "ghost")
+	if err != nil {
+		t.Fatalf("unknown name: %v", err)
+	}
+	if row.CanPick() || !strings.Contains(row.Why, review.WhyNoUser.In(i18n.En)) || i18n.HasJapanese(row.Why) {
+		t.Errorf("row = %+v", row)
+	}
+}

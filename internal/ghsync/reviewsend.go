@@ -6,6 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The review of another person's pull request (openspec/changes/archive/2026-12-06-review-others design-review.md
@@ -101,7 +102,7 @@ func (s *Sender) AddReviewThread(ctx context.Context, o outbox.Op) outbox.Report
 	case rep != nil:
 		return *rep
 	case got.Pending == nil:
-		return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingGone}
+		return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingGone.In(i18n.Default())}
 	case got.Pending.CommitOID != p.HeadOID:
 		return outbox.Report{Outcome: outbox.Moved, Message: msgPendingOld}
 	}

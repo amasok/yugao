@@ -34,9 +34,9 @@
 
 触るファイル: `internal/domain/outbox` (`outbox.go`・`respond.go` (`RespondChanges`・エラー)・`review.go`・`merge.go` (`MergeChanges`)・`tasklink.go` (`TaskUnreadable` ほか、`ErrBadTaskLink`)・ほか)、`internal/domain/review` (`reply.go`・`review.go`・`reviewers.go`・`limits.go`・`fixlink.go`・`theirs.go`・`github.go`・ほか)、`internal/domain/anchor`・`actor`、各パッケージの `text.go` (新)、呼ぶ側 (表示の語を返す関数を組にした分)
 
-- [ ] 3.1 エラーを `i18n.Errorf` に。「変わったところ」(`Changes`・`RespondChanges`・`MergeChanges` ほか) は今の `[]string` の関数を `Default()` の文で残し、組を返す `ChangesIn(l, …)` などを足す (入り口は TUI の段でそちらに移る)
-- [ ] 3.2 `Short` を、GitHub に送る本文用 (空の oid は空のまま、言語によらない) と、表示用の `ShortLabel(l, oid)` (空は「なし」/`none`) に分ける。`ReplyBody` は本文用を使う
-- [ ] 3.3 テスト: 英語で代表のエラーと語に日本語の文字がない。`errors.Is`・`As`。`ReplyBody`・`WithTaskLink`・`Marker`・`Digest`・`RespondDigest`・`MergeDigest` を `Default()` が Ja と En の両方で動かし (空の oid を含む)、出力が同じ
+- [x] 3.1 エラーを `i18n.Errorf` に。「変わったところ」(`Changes`・`RespondChanges`・`MergeChanges` ほか) は今の `[]string` の関数を `Default()` の文で残し、組を返す `ChangesIn(l, …)` などを足す (入り口は TUI の段でそちらに移る)
+- [x] 3.2 `Short` を、GitHub に送る本文用 (空の oid は空のまま、言語によらない) と、表示用の `ShortLabel(l, oid)` (空は「なし」/`none`) に分ける。`ReplyBody` は本文用を使う
+- [x] 3.3 テスト: 英語で代表のエラーと語に日本語の文字がない。`errors.Is`・`As`。`ReplyBody`・`WithTaskLink`・`Marker`・`Digest`・`RespondDigest`・`MergeDigest` を `Default()` が Ja と En の両方で動かし (空の oid を含む)、出力が同じ
 
 ## 4. readmodel・store・ghsync・github
 
@@ -44,7 +44,7 @@
 
 - [ ] 4.1 readmodel の人向けの文を組から作る (`i18n.Default()`)。文の項目の一覧を作り、符号の項目が並んでいるかを確かめる (design.md 4.3。ないものは符号を足すか Issue にする)
 - [ ] 4.2 `store/existing.go` のエラーの文での分岐 (`strings.Contains(msg, "シンボリックリンク")` ほか) を sentinel・型で比べる形に直してから、文を組に
-- [ ] 4.3 ghsync の `Report.Message`・`RepoErrs`・`TeamErr` など保存する文は、書く時点の `Default()` で作る (design.md 4.4)
+- [ ] 4.3 ghsync の `Report.Message`・`RepoErrs`・`TeamErr` など保存する文は、書く時点の `Default()` で作る (design.md 4.4)。`review.BranchChangedError.Why` (`importer.go` の連結、`app/theirs.go` も) は文字列のままだと `Localize(l)` で言語が混ざるので、組と引数 (または `i18n.Localizer`) にする (段 3 のレビューの申し送り)
 - [ ] 4.4 テスト: 英語で代表のエラーと文に日本語の文字がない。`existing.go` の分岐が英語でも同じに効く
 
 ## 5. ほかの adapter と wire
@@ -58,7 +58,7 @@
 
 触るファイル: `internal/app` のテスト以外 (多いのは `ask.go` (相談の文章の見出し、design.md 4.6)・`publish.go`・`merge.go`・`theirs.go`・`cross.go`・`review_send.go`・`diff.go`・`respond_send.go`・`sync.go`・`respond.go`・`reviewers.go`・`fastforward.go`・`webapprove.go`・`status_reviews.go`・`status.go`・`planned.go`)、`internal/app/text_*.go` (新)
 
-- [ ] 6.1 エラーを `i18n.Errorf` に。エラーの型は `Localize(l)` を持つ。相談の文章を作る関数は `l` を取る
+- [ ] 6.1 エラーを `i18n.Errorf` に。エラーの型は `Localize(l)` を持つ。相談の文章を作る関数は `l` を取る。表示の文で比べている所 (`respond_send.go` の `heldBodyWhy` の `outbox.ErrPendingNoBody.In(Default())`、`reviewers.go` の `WhyUnconfirmed.In(Default())`) は、domain に理由の値 (`Collation`・`FoundReviewer` の種類) を足して値で比べる形にする。`refresh.go` の `w.Add` は `AddText` に (段 3 の申し送り)
 - [ ] 6.2 テスト: 英語で代表のエラーと相談の見出しに日本語の文字がない。`errors.Is`・`As`
 
 ## 7. GitHub に送る文の言語 (design-github.md)

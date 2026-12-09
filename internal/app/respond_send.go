@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -67,7 +68,7 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 		case outbox.FoundIt:
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: col.Result, Found: true}, res)
 		case outbox.HoldIt:
-			msg := outbox.ErrSentBefore
+			msg := outbox.ErrSentBefore.In(i18n.Default())
 			if col.Why != "" {
 				msg = col.Why
 			}
@@ -209,7 +210,7 @@ func (p *Publish) bodyToMake(ctx context.Context, o outbox.Op, approval []outbox
 // pending review without it) is said as such (#42), else why.
 func (p *Publish) heldBodyWhy(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
 	m review.RepoMeta, why string) (string, error) {
-	if o.Kind != outbox.KindReviewBody || why != outbox.ErrPendingNoBody {
+	if o.Kind != outbox.KindReviewBody || why != outbox.ErrPendingNoBody.In(i18n.Default()) {
 		return why, nil
 	}
 	switch {

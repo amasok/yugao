@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The Asana task's link (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 3〜5 章).
@@ -22,22 +24,22 @@ func TestTaskGID(t *testing.T) {
 		{`{"task": ""}`, "", ""},
 		{`{"task": "   "}`, "", ""},
 		{`{}`, "", ""},
-		{`{"task": "https://evil.example/1"}`, "", TaskBadGID},
-		{`{"task": "12a"}`, "", TaskBadGID},
-		{`{"task": "-12"}`, "", TaskBadGID},
-		{`{"task": "١٢"}`, "", TaskBadGID}, // digits of another script
-		{`{"task": "` + strings.Repeat("1", 33) + `"}`, "", TaskBadGID},
+		{`{"task": "https://evil.example/1"}`, "", TaskBadGID.In(i18n.Ja)},
+		{`{"task": "12a"}`, "", TaskBadGID.In(i18n.Ja)},
+		{`{"task": "-12"}`, "", TaskBadGID.In(i18n.Ja)},
+		{`{"task": "١٢"}`, "", TaskBadGID.In(i18n.Ja)}, // digits of another script
+		{`{"task": "` + strings.Repeat("1", 33) + `"}`, "", TaskBadGID.In(i18n.Ja)},
 		{`{"task": "` + strings.Repeat("1", 32) + `"}`, strings.Repeat("1", 32), ""},
-		{`{"task": 12}`, "", TaskBadForm},
-		{`{"task": "12", "url": "https://evil.example"}`, "", TaskBadForm},
-		{`{"task": "12"} {"task": "13"}`, "", TaskBadForm},
-		{`{"task": "12"} x`, "", TaskBadForm},
-		{`["12"]`, "", TaskBadForm},
-		{`{"task": "12"`, "", TaskBadForm},
-		{"\xef\xbb\xbf" + `{"task": "12"}`, "", TaskBadForm},
-		{"{\"task\": \"12\"}\x00", "", TaskBadForm},
-		{"{\"task\": \"1\xff\"}", "", TaskBadForm},
-		{``, "", TaskBadForm},
+		{`{"task": 12}`, "", TaskBadForm.In(i18n.Ja)},
+		{`{"task": "12", "url": "https://evil.example"}`, "", TaskBadForm.In(i18n.Ja)},
+		{`{"task": "12"} {"task": "13"}`, "", TaskBadForm.In(i18n.Ja)},
+		{`{"task": "12"} x`, "", TaskBadForm.In(i18n.Ja)},
+		{`["12"]`, "", TaskBadForm.In(i18n.Ja)},
+		{`{"task": "12"`, "", TaskBadForm.In(i18n.Ja)},
+		{"\xef\xbb\xbf" + `{"task": "12"}`, "", TaskBadForm.In(i18n.Ja)},
+		{"{\"task\": \"12\"}\x00", "", TaskBadForm.In(i18n.Ja)},
+		{"{\"task\": \"1\xff\"}", "", TaskBadForm.In(i18n.Ja)},
+		{``, "", TaskBadForm.In(i18n.Ja)},
 		{`{"task": "12", "task": "13"}`, "13", ""},
 	} {
 		gid, why := TaskGID([]byte(tc.in))
@@ -45,7 +47,7 @@ func TestTaskGID(t *testing.T) {
 			t.Errorf("TaskGID(%q) = %q, %q; want %q, %q", tc.in, gid, why, tc.gid, tc.why)
 		}
 	}
-	if gid, why := TaskGID([]byte(`{"task": "1"}` + strings.Repeat(" ", MaxTaskFile))); gid != "" || why != TaskBadForm {
+	if gid, why := TaskGID([]byte(`{"task": "1"}` + strings.Repeat(" ", MaxTaskFile))); gid != "" || why != TaskBadForm.In(i18n.Ja) {
 		t.Errorf("over the bound = %q, %q", gid, why)
 	}
 }

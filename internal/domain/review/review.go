@@ -7,11 +7,11 @@
 package review
 
 import (
-	"errors"
 	"regexp"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Role is whose change it is: "mine" (a branch of one's own), or "theirs" (another
@@ -92,26 +92,26 @@ type Commit struct {
 }
 
 var (
-	ErrUserTurn         = errors.New("いまはユーザーの番です")
-	ErrAgentTurn        = errors.New("いまはエージェントの番です")
-	ErrNothingToHandOff = errors.New("渡す指摘がありません")
-	ErrChangeClosed     = errors.New("この変更は閉じられています")
-	ErrChangePublished  = errors.New("この変更は PR を出したので、ローカルのレビューは終わりです")
+	ErrUserTurn         = i18n.Errorf(tUserTurn)
+	ErrAgentTurn        = i18n.Errorf(tAgentTurn)
+	ErrNothingToHandOff = i18n.Errorf(tNothingToHandOff)
+	ErrChangeClosed     = i18n.Errorf(tChangeClosed)
+	ErrChangePublished  = i18n.Errorf(tChangePublished)
 	// ErrDescriptionPublished is why a published change's description is not changed (the
 	// pull request's body is not updated, design.md 4.1).
-	ErrDescriptionPublished = errors.New("PR を出したあとは説明を直せません")
+	ErrDescriptionPublished = i18n.Errorf(tDescriptionPublished)
 	// ErrPRNotOpen is why a published change whose pull request is closed takes no local
 	// round trip (design.md 4.1).
-	ErrPRNotOpen = errors.New("PR は閉じられています")
+	ErrPRNotOpen = i18n.Errorf(tPRNotOpen)
 	// ErrPROpen is why a published change whose pull request is open is not closed.
-	ErrPROpen      = errors.New("PR が開いている間は変更を閉じられません (GitHub で閉じるか merge されると閉じられます)")
-	ErrSameBranch  = errors.New("head と base が同じブランチです")
-	ErrNoCommits   = errors.New("head のブランチに、base にないコミットがありません")
-	ErrNoOpenRound = errors.New("開いているラウンドがありません")
+	ErrPROpen      = i18n.Errorf(tPROpen)
+	ErrSameBranch  = i18n.Errorf(tSameBranch)
+	ErrNoCommits   = i18n.Errorf(tNoCommits)
+	ErrNoOpenRound = i18n.Errorf(tNoOpenRound)
 	// ErrNotFound is what the store returns for a row that is not there.
-	ErrNotFound = errors.New("見つかりません")
+	ErrNotFound = i18n.Errorf(tNotFound)
 	// ErrChangeExists is why a second live change of the same head branch is refused.
-	ErrChangeExists = errors.New("このブランチのレビューは既にあります")
+	ErrChangeExists = i18n.Errorf(tChangeExists)
 )
 
 // ClosedByGitHub is the closer of a change whose pull request was merged on GitHub (the
