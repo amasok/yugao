@@ -334,7 +334,13 @@ func (c *CrossModel) readOthers(manual bool) tea.Cmd {
 	c.othBusy = true
 	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
 	return func() tea.Msg {
-		o, err := cross.Others(ctx)
+		var o readmodel.Others
+		var err error
+		if manual {
+			o, err = cross.OthersTryOrg(ctx)
+		} else {
+			o, err = cross.Others(ctx)
+		}
 		return othersMsg{gen: gen, others: o, err: err, manual: manual}
 	}
 }

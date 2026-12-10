@@ -31,19 +31,20 @@ const (
 // StatusReviews are the other people's open pull requests of the repositories read,
 // those asked of the viewer first. Titles and logins are other people's text (External).
 type StatusReviews struct {
-	State         string       `json:"state"`
-	Reason        string       `json:"reason"`
-	RetryAfterSec int          `json:"retry_after_sec"`
-	ReadAt        time.Time    `json:"read_at,omitzero"`
-	External      bool         `json:"external"`
-	Counts        ReviewCounts `json:"counts"`
-	PRs           []ReviewPR   `json:"prs"`
-	More          int          `json:"more"`
-	DirectNote    string       `json:"direct_note"`
-	TeamNote      string       `json:"team_note"`
-	DirectMore    int          `json:"direct_more"`
-	TeamMore      int          `json:"team_more"`
-	Notes         []RepoNote   `json:"notes"`
+	State            string       `json:"state"`
+	Reason           string       `json:"reason"`
+	RetryAfterSec    int          `json:"retry_after_sec"`
+	ReadAt           time.Time    `json:"read_at,omitzero"`
+	External         bool         `json:"external"`
+	ViewerTeamsKnown bool         `json:"viewer_teams_known"`
+	Counts           ReviewCounts `json:"counts"`
+	PRs              []ReviewPR   `json:"prs"`
+	More             int          `json:"more"`
+	DirectNote       string       `json:"direct_note"`
+	TeamNote         string       `json:"team_note"`
+	DirectMore       int          `json:"direct_more"`
+	TeamMore         int          `json:"team_more"`
+	Notes            []RepoNote   `json:"notes"`
 }
 
 // ReviewCounts are the rows of PRs by their ask.
@@ -78,6 +79,7 @@ func ReviewsNotRead(state, reason string, retryAfter time.Duration) StatusReview
 func ReviewsOf(others Others, repos []CrossRepo) StatusReviews {
 	out := ReviewsNotRead(ReviewsOK, "", 0)
 	out.ReadAt = others.ReadAt.UTC()
+	out.ViewerTeamsKnown = others.TeamsKnown
 	out.DirectNote = clipRunes(termsafe.Visible(others.DirectNote), 512)
 	out.TeamNote = clipRunes(termsafe.Visible(others.TeamNote), 512)
 	out.DirectMore, out.TeamMore = max(others.DirectMore, 0), max(others.TeamMore, 0)
@@ -92,6 +94,9 @@ func ReviewsOf(others Others, repos []CrossRepo) StatusReviews {
 	}
 	size := reviewsSize(out)
 	for i, p := range others.PRs {
+		if !p.TeamsKnown {
+			out.ViewerTeamsKnown = false
+		}
 		row := reviewPROf(p, byName[p.Repo])
 		b, _ := json.Marshal(row)
 		if len(out.PRs) >= MaxReviewPRs || size+len(b)+1 > MaxReviewsJSON {
@@ -124,14 +129,12 @@ func reviewPROf(p OtherPR, repo *CrossRepo) ReviewPR {
 		p.Ask = "none"
 	}
 	p.UpdatedAt = p.UpdatedAt.UTC()
-	var teams []string
-	for _, t := range p.Teams {
-		if len(teams) == MaxReviewTeams {
-			break
-		}
-		teams = append(teams, clipRunes(termsafe.Visible(t), 256))
+	p.Teams = safeTeams(p.Teams, MaxReviewTeams)
+	if p.TeamsKnown {
+		p.ViewerTeams = safeTeams(p.ViewerTeams, MaxReviewTeams)
+	} else {
+		p.ViewerTeams = nil
 	}
-	p.Teams = teams
 	row := ReviewPR{OtherPR: p}
 	if repo != nil {
 		if id, ok := repo.Theirs[p.Number]; ok && id != "" {
@@ -140,6 +143,17 @@ func reviewPROf(p OtherPR, repo *CrossRepo) ReviewPR {
 		}
 	}
 	return row
+}
+
+func safeTeams(src []string, limit int) []string {
+	var out []string
+	for _, t := range src {
+		if len(out) == limit {
+			break
+		}
+		out = append(out, clipRunes(termsafe.Visible(t), 256))
+	}
+	return out
 }
 
 // reviewsSize is the JSON size of r without its rows.

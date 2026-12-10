@@ -211,33 +211,65 @@ type SearchResult struct {
 	Scopes bool
 }
 
+// OrgResult is the viewer's teams in an organization as OthersSearch gave them: Found when
+// org was read (Teams has at most SearchFirst combined slugs), ErrType the GraphQL error
+// type when org was null (NOT_FOUND, INSUFFICIENT_SCOPES, FORBIDDEN, ...).
+type OrgResult struct {
+	Found   bool
+	Teams   []string
+	ErrType string
+}
+
+const (
+	searchPullFragment = `fragment pr on PullRequest { ` + pullFields + ` repository { nameWithOwner } }`
+	searchAnyFragment  = `fragment prRequests on PullRequest { ` + pullFields + ` repository { nameWithOwner } reviewRequests(first: 10) { nodes { requestedReviewer { __typename ... on Team { combinedSlug } } } } }`
+)
+
 const othersSearchQuery = `query OthersSearch($direct: String!, $any: String!) {
   direct: search(type: ISSUE, first: 100, query: $direct) { issueCount nodes { ...pr } }
-  any: search(type: ISSUE, first: 100, query: $any) { issueCount nodes { ...pr } }
+  any: search(type: ISSUE, first: 100, query: $any) { issueCount nodes { ...prRequests } }
   rateLimit { remaining limit resetAt cost }
 }
-fragment pr on PullRequest { ` + pullFields + ` repository { nameWithOwner } }`
+` + searchPullFragment + "\n" + searchAnyFragment
+
+const othersSearchOrgQuery = `query OthersSearch($direct: String!, $any: String!, $owner: String!, $viewer: String!) {
+  direct: search(type: ISSUE, first: 100, query: $direct) { issueCount nodes { ...pr } }
+  any: search(type: ISSUE, first: 100, query: $any) { issueCount nodes { ...prRequests } }
+  org: organization(login: $owner) { teams(first: 100, userLogins: [$viewer]) { nodes { combinedSlug } } }
+  rateLimit { remaining limit resetAt cost }
+}
+` + searchPullFragment + "\n" + searchAnyFragment
 
 // ReviewSearch searches owner's open pull requests not the viewer's that ask the viewer
 // for a review: direct, of the viewer itself (user-review-requested:@me); any, of the
-// viewer or a team the viewer is in (review-requested:@me). owner must be of a login's
-// form: it is a variable's value, never put in the query.
-func (c *Client) ReviewSearch(ctx context.Context, owner string) (direct, anyTeam SearchResult, rate RateLimit, err error) {
+// viewer or a team the viewer is in (review-requested:@me). When withOrg is true, it also
+// asks for the viewer's teams in owner. owner (and viewer when withOrg) must be of a
+// login's form: they are variable values, never put in the query.
+func (c *Client) ReviewSearch(ctx context.Context, owner, viewer string, withOrg bool) (direct, anyTeam SearchResult, org OrgResult, rate RateLimit, err error) {
 	if !ValidLogin(owner) || strings.HasSuffix(owner, "[bot]") {
-		return direct, anyTeam, rate, fmt.Errorf("github: not an owner: %q", c.clip(owner, 50))
+		return direct, anyTeam, org, rate, fmt.Errorf("github: not an owner: %q", c.clip(owner, 50))
+	}
+	if withOrg && (!ValidLogin(viewer) || strings.HasSuffix(viewer, "[bot]")) {
+		return direct, anyTeam, org, rate, fmt.Errorf("github: not a viewer: %q", c.clip(viewer, 50))
 	}
 	vars := map[string]any{
 		"direct": "is:pr is:open -author:@me user-review-requested:@me user:" + owner,
 		"any":    "is:pr is:open -author:@me review-requested:@me user:" + owner,
 	}
-	resp, err := c.Query(ctx, othersSearchQuery, vars)
+	query := othersSearchQuery
+	if withOrg {
+		vars["owner"] = owner
+		vars["viewer"] = viewer
+		query = othersSearchOrgQuery
+	}
+	resp, err := c.Query(ctx, query, vars)
 	if err != nil {
-		return direct, anyTeam, rate, err
+		return direct, anyTeam, org, rate, err
 	}
 	errs := map[string]GraphQLError{}
 	for _, e := range resp.Errors {
 		if len(e.Path) == 0 {
-			return direct, anyTeam, resp.Rate, &APIError{Status: 200, Message: e.Message, Type: e.Type, Refused: true}
+			return direct, anyTeam, org, resp.Rate, &APIError{Status: 200, Message: e.Message, Type: e.Type, Refused: true}
 		}
 		if _, ok := errs[e.Path[0]]; !ok {
 			errs[e.Path[0]] = e
@@ -245,7 +277,7 @@ func (c *Client) ReviewSearch(ctx context.Context, owner string) (direct, anyTea
 	}
 	var data map[string]json.RawMessage
 	if err := json.Unmarshal(resp.Data, &data); err != nil {
-		return direct, anyTeam, resp.Rate, &APIError{Status: 200, Message: "the answer is not of its form"}
+		return direct, anyTeam, org, resp.Rate, &APIError{Status: 200, Message: "the answer is not of its form"}
 	}
 	read := func(alias string) SearchResult {
 		var s *struct {
@@ -278,5 +310,32 @@ func (c *Client) ReviewSearch(ctx context.Context, owner string) (direct, anyTea
 		}
 		return out
 	}
-	return read("direct"), read("any"), resp.Rate, nil
+	if withOrg {
+		var o *struct {
+			Teams *struct {
+				Nodes []*struct {
+					CombinedSlug string `json:"combinedSlug"`
+				} `json:"nodes"`
+			} `json:"teams"`
+		}
+		if raw, ok := data["org"]; ok && string(raw) != "null" {
+			if json.Unmarshal(raw, &o) != nil {
+				o = nil
+			}
+		}
+		if o == nil || o.Teams == nil {
+			org.ErrType = errs["org"].Type
+		} else {
+			org.Found = true
+			for i, n := range o.Teams.Nodes {
+				if i >= SearchFirst {
+					break
+				}
+				if n != nil && n.CombinedSlug != "" {
+					org.Teams = append(org.Teams, n.CombinedSlug)
+				}
+			}
+		}
+	}
+	return read("direct"), read("any"), org, resp.Rate, nil
 }

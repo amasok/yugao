@@ -81,9 +81,10 @@ type Peeker interface {
 }
 
 // OthersPRs reads the other people's open pull requests of repositories (owner/name)
-// from GitHub (ghsync): it only reads.
+// from GitHub (ghsync): it only reads. When withOrg is true, it also reads the viewer's
+// organization teams.
 type OthersPRs interface {
-	Read(ctx context.Context, repos []string) (review.OthersRead, review.GitHubRate, error)
+	Read(ctx context.Context, repos []string, withOrg bool) (review.OthersRead, review.GitHubRate, error)
 }
 
 // Syncers open the sync of a registered repository's store, only when it may be written
@@ -134,18 +135,19 @@ type Cross struct {
 	syncers Syncers
 	clock   Clock
 
-	mu        sync.Mutex
-	last      map[string]readmodel.CrossRepo // each repository's last reading that worked
-	peeking   map[string]bool
-	othersAt  time.Time            // when the others' pull requests were last read
-	othersKey string               // the GitHub repositories (lower case, sorted) then read
-	until     time.Time            // GitHub's rate limit is waited out until then
-	backoff   time.Duration        // the last pause
-	rate      review.GitHubRate    // GitHub's points as last seen
-	tried     map[string]time.Time // repository and change → when its sync was last tried
-	notes     map[string]readmodel.CrossSyncNote
-	syncing   bool
-	planning  bool // a reading of the planned branches runs (planned.go)
+	mu         sync.Mutex
+	last       map[string]readmodel.CrossRepo // each repository's last reading that worked
+	peeking    map[string]bool
+	othersAt   time.Time            // when the others' pull requests were last read
+	othersKey  string               // the GitHub repositories (lower case, sorted) then read
+	until      time.Time            // GitHub's rate limit is waited out until then
+	backoff    time.Duration        // the last pause
+	rate       review.GitHubRate    // GitHub's points as last seen
+	orgRefused bool                 // organization teams were refused in this process
+	tried      map[string]time.Time // repository and change → when its sync was last tried
+	notes      map[string]readmodel.CrossSyncNote
+	syncing    bool
+	planning   bool // a reading of the planned branches runs (planned.go)
 	// plannedReads are the repositories whose planned branches are read, a reading given
 	// up on included.
 	plannedReads PlannedReads
@@ -363,11 +365,33 @@ func (c *Cross) saw(r review.GitHubRate) {
 	c.mu.Unlock()
 }
 
+func (c *Cross) seedOrgRefused(refused bool) {
+	c.mu.Lock()
+	c.orgRefused = refused
+	c.mu.Unlock()
+}
+
+func (c *Cross) orgRefusedState() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.orgRefused
+}
+
 // Others reads the other people's open pull requests of the registered repositories that
 // have a GitHub owner/name (design.md 6 章). It is refused (a *WaitError) less than a
 // minute after the last reading, during the pause after GitHub's rate limit, and while
 // less than a fifth of GitHub's points are left. What it reads is kept nowhere.
 func (c *Cross) Others(ctx context.Context) (readmodel.Others, error) {
+	return c.othersRead(ctx, false)
+}
+
+// OthersTryOrg is Others that asks for the viewer's organization teams again even when
+// an earlier reading in this process was refused (the user's g).
+func (c *Cross) OthersTryOrg(ctx context.Context) (readmodel.Others, error) {
+	return c.othersRead(ctx, true)
+}
+
+func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, error) {
 	now := c.clock.Now()
 	if w := c.wait(now); w != nil {
 		return readmodel.Others{}, w
@@ -396,6 +420,7 @@ func (c *Cross) Others(ctx context.Context) (readmodel.Others, error) {
 		return readmodel.Others{}, w
 	}
 	c.othersAt, c.othersKey = now, key
+	withOrg := tryOrg || !c.orgRefused
 	c.mu.Unlock()
 
 	out := readmodel.Others{PRs: []readmodel.OtherPR{}, ReadAt: now}
@@ -404,7 +429,7 @@ func (c *Cross) Others(ctx context.Context) (readmodel.Others, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, othersTimeout)
 	defer cancel()
-	read, rate, err := c.others.Read(ctx, repos)
+	read, rate, err := c.others.Read(ctx, repos, withOrg)
 	c.saw(rate)
 	var rl *review.RateLimitedError
 	if errors.As(err, &rl) {
@@ -413,6 +438,13 @@ func (c *Cross) Others(ctx context.Context) (readmodel.Others, error) {
 	if err != nil {
 		return readmodel.Others{}, err
 	}
+	c.mu.Lock()
+	if read.OrgRefused {
+		c.orgRefused = true
+	} else if withOrg {
+		c.orgRefused = false
+	}
+	c.mu.Unlock()
 	nameOf := func(repo string) string { return names[strings.ToLower(repo)] }
 	for _, p := range read.PRs {
 		if n := nameOf(p.Repo); n != "" {
@@ -435,6 +467,7 @@ func (c *Cross) Others(ctx context.Context) (readmodel.Others, error) {
 	}
 	out.DirectMore, out.TeamMore = read.DirectMore, read.TeamMore
 	out.Viewer = readmodel.ViewerLogin(read.Viewer)
+	out.TeamsKnown = read.TeamsKnown
 	return out, nil
 }
 

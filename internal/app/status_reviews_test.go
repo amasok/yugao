@@ -36,6 +36,10 @@ func (g *memGate) Update(_ context.Context, fn func(r *OthersRecord) bool) error
 	for k, v := range g.rec.Reads {
 		rec.Reads[k] = v
 	}
+	rec.OrgRefused = map[string]time.Time{}
+	for k, v := range g.rec.OrgRefused {
+		rec.OrgRefused[k] = v
+	}
 	if fn(&rec) {
 		g.rec = rec
 		g.writes++
@@ -45,16 +49,19 @@ func (g *memGate) Update(_ context.Context, fn func(r *OthersRecord) bool) error
 
 // prOthers gives prs, counting the readings and the repositories asked.
 type prOthers struct {
-	mu    sync.Mutex
-	calls int
-	repos [][]string
-	prs   []review.OtherPR
-	rate  review.GitHubRate
-	err   error
-	after func() // run after the reading (another process meanwhile)
+	mu         sync.Mutex
+	calls      int
+	repos      [][]string
+	withOrg    []bool
+	prs        []review.OtherPR
+	teamsKnown bool
+	orgRefused bool
+	rate       review.GitHubRate
+	err        error
+	after      func() // run after the reading (another process meanwhile)
 }
 
-func (o *prOthers) Read(_ context.Context, repos []string) (review.OthersRead, review.GitHubRate, error) {
+func (o *prOthers) Read(_ context.Context, repos []string, withOrg bool) (review.OthersRead, review.GitHubRate, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.calls++
@@ -62,7 +69,8 @@ func (o *prOthers) Read(_ context.Context, repos []string) (review.OthersRead, r
 		o.after()
 	}
 	o.repos = append(o.repos, repos)
-	return review.OthersRead{PRs: o.prs}, o.rate, o.err
+	o.withOrg = append(o.withOrg, withOrg)
+	return review.OthersRead{PRs: o.prs, TeamsKnown: o.teamsKnown, OrgRefused: o.orgRefused}, o.rate, o.err
 }
 
 func reviewsFixture(repos ...RegisteredRepo) (*fakeFolders, *prOthers, *memGate, *moveClock) {
@@ -457,5 +465,90 @@ func TestStatusReviewsTimeOut(t *testing.T) {
 	got, err := st.ReadWithReviews(context.Background())
 	if err != nil || got.Reviews.State != readmodel.ReviewsFailed || len(got.Repos) != 1 {
 		t.Fatalf("%+v %v", got.Reviews, err)
+	}
+}
+
+func TestGatedOthersOrgRefusedHold24h(t *testing.T) {
+	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
+	others.orgRefused = true
+
+	// 1st CLI call: asks withOrg=true, gets refused, records cli timestamp.
+	if _, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := gate.rec.OrgRefused[reviewsCLI]; !ok {
+		t.Fatalf("org_refused not recorded: %+v", gate.rec)
+	}
+
+	// 61s later: within 24h, so withOrg=false.
+	clock.add(61 * time.Second)
+	if _, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	// 23h59m later: still within 24h, withOrg=false.
+	clock.add(24*time.Hour - 2*time.Minute)
+	if _, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Past 24h, and permission fixed: withOrg=true and clears cli org_refused.
+	others.orgRefused = false
+	others.teamsKnown = true
+	clock.add(2 * time.Minute)
+	got, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background())
+	if err != nil || !got.TeamsKnown {
+		t.Fatalf("after 24h: %+v, %v", got, err)
+	}
+	if _, ok := gate.rec.OrgRefused[reviewsCLI]; ok {
+		t.Errorf("cli org_refused was not cleared: %+v", gate.rec.OrgRefused)
+	}
+
+	want := []bool{true, false, false, true}
+	if len(others.withOrg) != len(want) {
+		t.Fatalf("withOrg = %v, want %v", others.withOrg, want)
+	}
+	for i := range want {
+		if others.withOrg[i] != want[i] {
+			t.Errorf("withOrg[%d] = %v, want %v", i, others.withOrg[i], want[i])
+		}
+	}
+}
+
+func TestGatedOthersOrgRefusedIsPerEntryAndClockBackSafe(t *testing.T) {
+	s, others, gate, clock, agents := agentFixture("acme/api", 30)
+	// CLI already refused at now; MCP must still ask withOrg=true.
+	gate.rec.OrgRefused = map[string]time.Time{reviewsCLI: clock.Now()}
+	others.orgRefused = true
+
+	if _, err := s.AgentOthers(context.Background(), "api"); err != nil {
+		t.Fatal(err)
+	}
+	if len(others.withOrg) != 1 || !others.withOrg[0] {
+		t.Fatalf("mcp withOrg = %v, want [true]", others.withOrg)
+	}
+	if agents.taken != 1 {
+		t.Fatalf("agent read count = %d, want 1", agents.taken)
+	}
+	if _, ok := gate.rec.OrgRefused[reviewsMCP]; !ok {
+		t.Fatalf("mcp org_refused not recorded: %+v", gate.rec.OrgRefused)
+	}
+	// Subsequent MCP call within 24h skips org.
+	clock.add(61 * time.Second)
+	if _, err := s.AgentOthers(context.Background(), "api"); err != nil {
+		t.Fatal(err)
+	}
+	if others.withOrg[1] {
+		t.Errorf("second mcp call asked org")
+	}
+
+	// Clock set before recorded time does not block org forever.
+	gate.rec.OrgRefused[reviewsMCP] = clock.Now().Add(time.Hour)
+	clock.add(61 * time.Second)
+	if _, err := s.AgentOthers(context.Background(), "api"); err != nil {
+		t.Fatal(err)
+	}
+	if !others.withOrg[2] {
+		t.Errorf("clock before recorded org_refused skipped org")
 	}
 }

@@ -15,14 +15,16 @@ const (
 // OtherPR is an open pull request of another person in a registered repository, as
 // ghsync read and checked it from GitHub. It is kept in memory only.
 type OtherPR struct {
-	Repo      string // the registered owner/name it was read for
-	Number    int
-	Title     string
-	Author    string // a login, or "?"
-	Draft     bool
-	UpdatedAt time.Time
-	Ask       Ask
-	Teams     []string // the teams asked (owner/slug, or "?")
+	Repo        string // the registered owner/name it was read for
+	Number      int
+	Title       string
+	Author      string // a login, or "?"
+	Draft       bool
+	UpdatedAt   time.Time
+	Ask         Ask
+	Teams       []string // the teams asked (owner/slug, or "?")
+	ViewerTeams []string // the asked teams the viewer is in (owner/slug)
+	TeamsKnown  bool     // whether the viewer's teams in this owner are known
 	// TeamUnsure: whether a team the viewer is in was asked could not be told (the
 	// search failed or had more than it gave), and a team was asked.
 	TeamUnsure bool
@@ -43,4 +45,9 @@ type OthersRead struct {
 	DirectMore, TeamMore int
 	// Viewer is the token's login, of a login's form ("" when not).
 	Viewer string
+	// TeamsKnown is whether the viewer's teams are known for every owner read.
+	TeamsKnown bool
+	// OrgRefused is whether GitHub refused the search query as a whole because of org
+	// (INSUFFICIENT_SCOPES or FORBIDDEN), so the reading tried again without org.
+	OrgRefused bool
 }

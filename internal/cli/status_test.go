@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -75,25 +76,26 @@ func TestWritePlanned(t *testing.T) {
 // The reviews' lines (openspec/changes/archive/2026-12-08-status-reviews design.md 5 章).
 func TestWriteReviews(t *testing.T) {
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local)
-	r := readmodel.StatusReviews{State: readmodel.ReviewsOK, ReadAt: at, External: true,
+	r := readmodel.StatusReviews{State: readmodel.ReviewsOK, ReadAt: at, External: true, ViewerTeamsKnown: true,
 		PRs: []readmodel.ReviewPR{
-			{OtherPR: readmodel.OtherPR{Repo: "api", Number: 52, Title: "Add rate limiter", Author: "alice", Ask: "direct"},
+			{OtherPR: readmodel.OtherPR{Repo: "api", Number: 52, Title: "Add rate limiter", Author: "alice", Ask: "direct", TeamsKnown: true},
 				ReviewingChange: "c-8f2a", Answered: 2},
-			{OtherPR: readmodel.OtherPR{Repo: "web", Number: 31, Title: "Fix login", Author: "bob", Ask: "team", Teams: []string{"acme/frontend"}}},
-			{OtherPR: readmodel.OtherPR{Repo: "infra", Number: 7, Title: "Bump tf", Author: "carol", Ask: "none", TeamUnsure: true}},
+			{OtherPR: readmodel.OtherPR{Repo: "web", Number: 31, Title: "Fix login", Author: "bob", Ask: "team", Teams: []string{"acme/frontend"}, ViewerTeams: []string{"acme/frontend"}, TeamsKnown: true}},
+			{OtherPR: readmodel.OtherPR{Repo: "infra", Number: 7, Title: "Bump tf", Author: "carol", Ask: "none", TeamUnsure: true, TeamsKnown: true}},
 		},
 		TeamNote: "チームへの依頼を確かめられませんでした",
 		Notes:    []readmodel.RepoNote{{Repo: "docs", Text: "PR を読めません"}},
 	}
 	var b bytes.Buffer
-	writeReviews(&b, r, true)
+	writeReviews(&b, i18n.Ja, r, true)
 	got := b.String()
 	want := `
 レビューを頼まれた PR (10:00 に読みました)
 あなたに依頼
   api    #52  Add rate limiter  @alice  ▸ レビュー中・返事あり 2
 チームに依頼
-  web    #31  Fix login         @bob  acme/frontend
+  acme/frontend
+    web    #31  Fix login         @bob
 指定なし・見るだけ
   infra  #7   Bump tf           @carol  チーム?
   docs   PR を読めません
@@ -105,7 +107,7 @@ func TestWriteReviews(t *testing.T) {
 
 	// In a repository, no repository column.
 	b.Reset()
-	writeReviews(&b, r, false)
+	writeReviews(&b, i18n.Ja, r, false)
 	if strings.Contains(b.String(), "api") || !strings.Contains(b.String(), "  #52  Add rate limiter") ||
 		!strings.Contains(b.String(), "\n  PR を読めません\n") {
 		t.Errorf("repo:\n%s", b.String())
@@ -113,7 +115,7 @@ func TestWriteReviews(t *testing.T) {
 
 	// Empty sections say なし; what was not shown is counted.
 	b.Reset()
-	writeReviews(&b, readmodel.StatusReviews{State: readmodel.ReviewsOK, ReadAt: at, More: 3, TeamMore: 4}, true)
+	writeReviews(&b, i18n.Ja, readmodel.StatusReviews{State: readmodel.ReviewsOK, ReadAt: at, More: 3, TeamMore: 4}, true)
 	if got := b.String(); strings.Count(got, "  なし\n") != 3 || !strings.Contains(got, "ほか 3 件") || !strings.Contains(got, "ほか 4 件") {
 		t.Errorf("empty:\n%s", got)
 	}
@@ -128,7 +130,7 @@ func TestWriteReviewsDisplayWidth(t *testing.T) {
 		{OtherPR: readmodel.OtherPR{Repo: "abcd", Number: 2, Title: "abcd", Author: "b", Ask: "direct"}},
 	}}
 	var b bytes.Buffer
-	writeReviews(&b, r, true)
+	writeReviews(&b, i18n.Ja, r, true)
 	for _, want := range []string{"\n  日本  #1  見て  @a\n", "\n  abcd  #2  abcd  @b\n"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("%q not in:\n%s", want, b.String())
@@ -138,7 +140,7 @@ func TestWriteReviewsDisplayWidth(t *testing.T) {
 	b.Reset()
 	withNote := r
 	withNote.Notes = []readmodel.RepoNote{{Repo: "ドキュメント", Text: "PR を読めません"}}
-	writeReviews(&b, withNote, true)
+	writeReviews(&b, i18n.Ja, withNote, true)
 	for _, want := range []string{"\n  日本          #1  見て  @a\n", "\n  ドキュメント  PR を読めません\n"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("%q not in:\n%s", want, b.String())
@@ -147,7 +149,7 @@ func TestWriteReviewsDisplayWidth(t *testing.T) {
 	long := strings.Repeat("長", 40)
 	r.PRs = append(r.PRs, readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "x", Number: 3, Title: long, Author: "c", Ask: "none"}})
 	b.Reset()
-	writeReviews(&b, r, true)
+	writeReviews(&b, i18n.Ja, r, true)
 	pad := strings.Repeat(" ", maxTitlePad-4)
 	for _, want := range []string{"\n  abcd  #2  abcd" + pad + "  @b\n", "  " + long + "  @c\n"} {
 		if !strings.Contains(b.String(), want) {
@@ -167,7 +169,7 @@ func TestWriteReviewsNotRead(t *testing.T) {
 		{readmodel.ReviewsNotRead(readmodel.ReviewsFailed, "時間切れ", 0), "\nレビューを頼まれた PR: 時間切れ\n"},
 	} {
 		var b bytes.Buffer
-		writeReviews(&b, tc.r, true)
+		writeReviews(&b, i18n.Ja, tc.r, true)
 		if b.String() != tc.want {
 			t.Errorf("got %q, want %q", b.String(), tc.want)
 		}
@@ -183,5 +185,58 @@ func TestWriteStatusNoChangesWithReviews(t *testing.T) {
 	writeStatus(cmd, readmodel.Status{Mode: readmodel.StatusRepo, Reviews: &r})
 	if got := b.String(); !strings.Contains(got, "変更はありません") || !strings.Contains(got, "レビューを頼まれた PR: 登録がありません") {
 		t.Errorf("got:\n%s", got)
+	}
+}
+
+func TestWriteReviewsTeamSubheadings(t *testing.T) {
+	at := time.Date(2026, 12, 10, 10, 0, 0, 0, time.Local)
+	r := readmodel.StatusReviews{
+		State:            readmodel.ReviewsOK,
+		ReadAt:           at,
+		External:         true,
+		ViewerTeamsKnown: false,
+		PRs: []readmodel.ReviewPR{
+			{OtherPR: readmodel.OtherPR{Repo: "web", Number: 12, Title: "Dark mode", Author: "carol", Ask: "team",
+				Teams: []string{"acme/frontend", "acme/backend", "acme/ops"}, ViewerTeams: []string{"acme/frontend", "acme/backend"}, TeamsKnown: true}},
+			{OtherPR: readmodel.OtherPR{Repo: "api", Number: 77, Title: "Pool size", Author: "bob", Ask: "team",
+				Teams: []string{"acme/backend"}, ViewerTeams: []string{"acme/backend"}, TeamsKnown: true}},
+			{OtherPR: readmodel.OtherPR{Repo: "infra", Number: 5, Title: "Bump tf", Author: "dave", Ask: "team",
+				Teams: []string{"acme/other"}, ViewerTeams: nil, TeamsKnown: true}},
+			{OtherPR: readmodel.OtherPR{Repo: "sec", Number: 9, Title: "SSO PR", Author: "eve", Ask: "team",
+				Teams: []string{"beta/core", "beta/sec"}, TeamsKnown: false}},
+		},
+	}
+	var b bytes.Buffer
+	writeReviews(&b, i18n.Ja, r, true)
+	got := b.String()
+	want := `
+レビューを頼まれた PR (10:00 に読みました)
+あなたに依頼
+  なし
+チームに依頼 (入っているチームを確かめられないので、依頼されたチームをすべて出しています)
+  acme/backend
+    web    #12  Dark mode  @carol  +frontend
+    api    #77  Pool size  @bob
+  acme/frontend
+    web    #12  Dark mode  @carol  +backend
+  beta/core
+    sec    #9   SSO PR     @eve  +sec
+  beta/sec
+    sec    #9   SSO PR     @eve  +core
+  どのチームか分かりません
+    infra  #5   Bump tf    @dave
+指定なし・見るだけ
+  なし
+`
+	if got != want {
+		t.Errorf("ja:\n%s\nwant:\n%s", got, want)
+	}
+
+	b.Reset()
+	writeReviews(&b, i18n.En, r, true)
+	en := b.String()
+	if !strings.Contains(en, "cannot confirm your teams, so showing all requested teams") ||
+		!strings.Contains(en, "  team unknown\n    infra") {
+		t.Errorf("en:\n%s", en)
 	}
 }
