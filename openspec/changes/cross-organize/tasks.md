@@ -31,9 +31,9 @@
 - [x] 4.7 文書: `status`・`get_status` (日本語と英語)
 
 ## 5. チームの小見出し (PR 5、#111)
-- [ ] 5.1 `internal/tui`: `others/team/<slug>` の小見出し、`+slug`、「どのチームか分かりません」、確かめられない owner の見出し (design.md 5 章)。小見出しにも折り畳み・`r`・`u`
-- [ ] 5.2 テスト: 複数のチームの PR が 2 つの小見出しに出て「チームに依頼 n」は 1 回だけ数える、`チーム?` は今のまま、読み直しで消えたチームの畳んだ状態を捨てる、`u` で絞っても小見出しの件数が合う
-- [ ] 5.3 文書 (日本語と英語)
+- [x] 5.1 `internal/tui`: `others/team/<slug>` の小見出し、`+slug`、「どのチームか分かりません」、確かめられない owner の見出し (design.md 5 章)。小見出しにも折り畳み・`r`・`u`
+- [x] 5.2 テスト: 複数のチームの PR が 2 つの小見出しに出て「チームに依頼 n」は 1 回だけ数える、`チーム?` は今のまま、読み直しで消えたチームの畳んだ状態を捨てる、`u` で絞っても小見出しの件数が合う
+- [x] 5.3 文書 (日本語と英語)
 
 ## 6. 自分の PR の読み (PR 6、#109)
 - [ ] 6.1 `internal/github/others.go`: `pullFields` に `headRefName baseRefName isCrossRepository`、検索 `mine` (`sort:updated-desc`)
