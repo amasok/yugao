@@ -25,10 +25,10 @@
 - [x] 3.4 テスト: 2 つの root の下・ghq の外・GitHub でない `path` を登録して、ホーム・`/tmp`・ghq の root・org のフォルダで開いて同じ行、dotfiles のホーム、`folders.toml` だけの利用者が同じ行を見る、PATH に ghq が無くても同じ行
 
 ## 4. `status` と MCP の照らし (PR 4、#114)
-- [ ] 4.1 `internal/wire/status.go`・`status_reviews.go`: 全体の登録、`--reviews` の 100 リポジトリの上限と問い合わせごとの数え方 (design.md 7 章)。`registered.go`: 登録の `path` の共通ディレクトリと `os.SameFile` (C の 1.2)
-- [ ] 4.2 `internal/cli/status.go`: `missing`・`bare`、`--repo` の鍵。`internal/mcpserver`: `get_status` の説明 (C の 1.2)
-- [ ] 4.3 テスト: MCP の `get_status {reviews}`・`start_review {pr}` が登録したリポジトリ (bare の worktree を含む) だけで読み、登録していない同じ `owner/name` の clone では断る、2 項目が同じ共通ディレクトリなら断る、GUI のような PATH・`GHQ_ROOT` の無い環境でも同じ答え
-- [ ] 4.4 文書: ADR 0113 (ADR 0111 の 1・2・3・8・9 を変えた)、`docs/cli.md`・`docs/mcp.md`・`docs/tui.md` と英語版
+- [x] 4.1 `internal/wire/status.go`・`status_reviews.go`: 全体の登録、`--reviews` の 100 リポジトリの上限と問い合わせごとの数え方 (design.md 7 章)。`registered.go`: 登録の `path` の共通ディレクトリと `os.SameFile` (C の 1.2)
+- [x] 4.2 `internal/cli/status.go`: `missing`・`bare`、`--repo` の鍵。`internal/mcpserver`: `get_status` の説明 (C の 1.2)
+- [x] 4.3 テスト: MCP の `get_status {reviews}`・`start_review {pr}` が登録したリポジトリ (bare の worktree を含む) だけで読み、登録していない同じ `owner/name` の clone では断る、2 項目が同じ共通ディレクトリなら断る、GUI のような PATH・`GHQ_ROOT` の無い環境でも同じ答え
+- [x] 4.4 文書: ADR 0113 (ADR 0111 の 1・2・3・8・9 を変えた)、`docs/cli.md`・`docs/mcp.md`・`docs/tui.md` と英語版
 
 ## 5. owner のリポジトリを読む・GitHub の読みの上限 (PR 5、#114)
 - [ ] 5.1 `internal/github/repos.go` (新): G の 1 章の問い合わせ、ページ送り、`rateLimit`

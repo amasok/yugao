@@ -53,10 +53,11 @@ type OthersGate interface {
 // with an owner/name (design.md 2 章). GitHub is not asked.
 var ErrNoReviewRepo = i18n.Errorf(tNoReviewRepo)
 
-// The bounds of the reviews (design.md 3 章).
+// The bounds of the reviews (design.md 3 章, ghq-anywhere design.md 7 章).
 const (
-	reviewsMaxUntil = maxBackoff
-	reviewsMaxReset = crossMaxRateReset
+	reviewsMaxUntil      = maxBackoff
+	reviewsMaxReset      = crossMaxRateReset
+	maxStatusReviewRepos = 100
 	// reviewsWait bounds the wait for the reading: the gap's lock (3 s) and the reading
 	// (othersTimeout).
 	reviewsWait    = othersTimeout + 5*time.Second
@@ -155,12 +156,20 @@ type GatedOthers struct {
 	others OthersPRs
 	gate   OthersGate
 	clock  Clock
+	check  func(now time.Time) error
 }
 
 // NewGatedOthers reads the repositories of repos that have an owner/name, with others,
 // through gate.
 func NewGatedOthers(repos StatusRepos, others OthersPRs, gate OthersGate, clock Clock) *GatedOthers {
 	return &GatedOthers{repos: repos, others: others, gate: gate, clock: clock}
+}
+
+// WithAgentCheck sets a pre-check run before GitHub is asked (for example, that the
+// hourly agent read limit has not already been reached).
+func (g *GatedOthers) WithAgentCheck(fn func(now time.Time) error) *GatedOthers {
+	g.check = fn
+	return g
 }
 
 // Read reads them: ErrNoReviewRepo when there are none, a *WaitError within the gap.
@@ -172,7 +181,7 @@ func (g *GatedOthers) Read(ctx context.Context) (readmodel.Others, error) {
 	if reg.Refused != "" {
 		return readmodel.Others{}, &unavailableError{why: reg.Refused}
 	}
-	o, _, err := gatedRead(ctx, gatedReading{entry: reviewsCLI, repos: reg.Repos, others: g.others, gate: g.gate, clock: g.clock})
+	o, _, err := gatedRead(ctx, gatedReading{entry: reviewsCLI, repos: reg.Repos, others: g.others, gate: g.gate, clock: g.clock, check: g.check})
 	return o, err
 }
 
@@ -221,6 +230,8 @@ type gatedReading struct {
 	others OthersPRs
 	gate   OthersGate
 	clock  Clock
+	// check verifies whether reading may proceed (e.g. agent limit) without counting yet.
+	check func(now time.Time) error
 	// take counts the reading (an agent's), after the gap is checked and before it is
 	// recorded: a refusal uses no gap.
 	take func(now time.Time) error
@@ -233,6 +244,9 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 	var repos []RegisteredRepo
 	seen := map[string]bool{}
 	for _, x := range r.repos {
+		if x.Duplicate {
+			continue
+		}
 		k := strings.ToLower(x.GitHub)
 		if x.GitHub == "" || seen[k] {
 			continue
@@ -242,6 +256,15 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 	}
 	if len(repos) == 0 {
 		return readmodel.Others{}, review.GitHubRate{}, ErrNoReviewRepo
+	}
+	moreRepos := 0
+	if len(repos) > maxStatusReviewRepos {
+		moreRepos = len(repos) - maxStatusReviewRepos
+		repos = repos[:maxStatusReviewRepos]
+		seen = map[string]bool{}
+		for _, x := range repos {
+			seen[strings.ToLower(x.GitHub)] = true
+		}
 	}
 	scope := scopeKey(r.entry, slices.Sorted(func(yield func(string) bool) {
 		for k := range seen {
@@ -279,6 +302,10 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 				if takeErr = r.take(now); takeErr != nil {
 					return bounded
 				}
+			} else if r.check != nil {
+				if takeErr = r.check(now); takeErr != nil {
+					return bounded
+				}
 			}
 			if x.Reads == nil {
 				x.Reads = map[string]time.Time{}
@@ -302,7 +329,7 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 		}
 		return nil
 	}
-	if r.take != nil {
+	if r.take != nil || r.check != nil {
 		// An agent's reading is counted only when GitHub is to be asked: the gap first, then
 		// the token (no token: not counted, issue #83), then the count with the gap again.
 		if err := check(false); err != nil {
@@ -322,6 +349,9 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 	c.seedPause(until, backoff)
 	c.seedOrgRefused(skipOrg)
 	o, err := c.Others(ctx)
+	if err == nil {
+		o.MoreRepos = moreRepos
+	}
 	after, afterBackoff, rate := c.pause()
 	limited := !after.Equal(until) || afterBackoff != backoff
 	refusedNow := !skipOrg && c.orgRefusedState()

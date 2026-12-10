@@ -161,7 +161,9 @@ func TestAttackStatusReviewsMCPAndCLISaid(t *testing.T) {
 	}
 }
 
-// Another folder is another scope: read within the minute of the first (10 章 2).
+// Global registration shares the scope across launch folders; adding another repository
+// widens the scope so a read asks for all registered repositories, and then the first
+// folder sees the minute wait.
 func TestAttackStatusReviewsOtherFolderIsRead(t *testing.T) {
 	x := newReviewsFx(t)
 	state := x.state(t)
@@ -186,10 +188,10 @@ func TestAttackStatusReviewsOtherFolderIsRead(t *testing.T) {
 	x.others.Repo("octo", "other", fakegithub.OtherPR{Number: 3, Title: "elsewhere", Author: "dave", Users: []string{"me"}, UpdatedAt: time.Now()})
 	n0 := x.asked()
 	r := x.read(t, other, state)
-	if r.State != readmodel.ReviewsOK || len(r.PRs) != 1 || r.PRs[0].Number != 3 || x.asked() == n0 {
+	if r.State != readmodel.ReviewsOK || len(r.PRs) != 3 || x.asked() == n0 {
 		t.Errorf("other folder = %+v", r)
 	}
-	// And the first folder still waits.
+	// And the first folder now hits the global wait.
 	if r := x.read(t, x.folder, state); r.State != readmodel.ReviewsWait {
 		t.Errorf("first folder again = %+v", r)
 	}

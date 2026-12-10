@@ -173,7 +173,8 @@ SELECT 'bulk'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', 
 				t.Fatal(err)
 			}
 		})
-		if len(rv.Mine) != 0 || rv.Counts.Mine != 0 || len(rv.MineNotes) != 1 || rv.MineNotes[0].Repo != "clone-a" {
+		if len(rv.Mine) != 0 || rv.Counts.Mine != 0 || len(rv.MineNotes) != 1 ||
+			rv.MineNotes[0].Repo != "hello" || filepath.Base(rv.MineNotes[0].Key) != "clone-a" {
 			t.Fatalf("LinkedFull clone: %+v", rv)
 		}
 	})

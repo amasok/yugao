@@ -56,6 +56,16 @@ func NewAgentSyncs(path string, inside ...string) *AgentSyncs {
 // (*ErrAgentSyncLimit, with when the oldest of them leaves the hour). The file is read and
 // written under a lock, so that MCP servers running at once count together.
 func (a *AgentSyncs) Take() error {
+	return a.take(true)
+}
+
+// Check verifies the place and file and returns *ErrAgentSyncLimit when AgentSyncsPerHour
+// were already counted in the last hour, without counting a new reading.
+func (a *AgentSyncs) Check() error {
+	return a.take(false)
+}
+
+func (a *AgentSyncs) take(consume bool) error {
 	k := &Key{path: a.path, inside: a.inside}
 	if err := k.checkPlace(); err != nil {
 		return err
@@ -101,6 +111,12 @@ func (a *AgentSyncs) Take() error {
 			}
 		}
 		return &ErrAgentSyncLimit{RetryAfter: agentSyncWindow - now.Sub(oldest)}
+	}
+	if !consume {
+		if ahead {
+			return a.write(kept)
+		}
+		return nil
 	}
 	kept = append(kept, now)
 	return a.write(kept)

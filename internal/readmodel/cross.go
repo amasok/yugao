@@ -44,7 +44,7 @@ type CrossRepo struct {
 	Key string `json:"-"`
 	// Bare, Worktrees, and WorktreeNote record a bare repository and how many worktrees
 	// could be read for it (Worktrees < 0 when unreadable or not configured).
-	Bare         bool   `json:"-"`
+	Bare         bool   `json:"bare,omitempty"`
 	Worktrees    int    `json:"-"`
 	WorktreeNote string `json:"-"`
 	// Theirs are the open changes of other people's pull requests here: the pull
@@ -321,12 +321,13 @@ type Others struct {
 	// Notes are the repositories that could not be read and those with more open pull
 	// requests than were read.
 	Notes []RepoNote `json:"notes,omitempty"`
-	// DirectNote and TeamNote say why the requests of the viewer or of the teams could
-	// not be told; DirectMore and TeamMore how many requests were beyond those read.
+	// DirectMore and TeamMore are how many requests were beyond those read; MoreRepos is
+	// how many registered GitHub repositories exceeded the per-call limit.
 	DirectNote string    `json:"direct_note,omitempty"`
 	TeamNote   string    `json:"team_note,omitempty"`
 	DirectMore int       `json:"direct_more,omitempty"`
 	TeamMore   int       `json:"team_more,omitempty"`
+	MoreRepos  int       `json:"-"`
 	ReadAt     time.Time `json:"read_at"`
 	// Viewer is the token's login the reading was of ("" when not known): /@<it> is the
 	// viewer's own rows (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 3 章).

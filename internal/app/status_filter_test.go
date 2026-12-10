@@ -247,3 +247,36 @@ func TestStatusFilterMineAndPlannedOverlap(t *testing.T) {
 		t.Fatalf("json-dropped mine branch missing from planned: %+v", got3.Planned.Rows)
 	}
 }
+
+func TestStatusRepoKeyAndAmbiguousFilter(t *testing.T) {
+	clock := &moveClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
+	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
+		{Key: "/work/a/dup", Name: "dup", GitHub: "octo/dup", Path: "/work/a/dup"},
+		{Key: "/work/b/dup", Name: "dup", GitHub: "octo/dup", Path: "/work/b/dup"},
+		{Key: "octo/solo", Name: "solo", GitHub: "octo/solo", Form: FormMissing},
+	}}}
+	peeker := newStatusPeeker(map[string]readmodel.CrossRepo{
+		"/work/a/dup": {Key: "/work/a/dup", Name: "dup", Status: readmodel.CrossOK},
+		"/work/b/dup": {Key: "/work/b/dup", Name: "dup", Status: readmodel.CrossOK},
+		"octo/solo":   {Key: "octo/solo", Name: "solo", Status: readmodel.CrossMissing},
+	})
+	st := NewStatus(readmodel.StatusFolder, folders, peeker, clock)
+
+	if _, err := st.ReadWith(context.Background(), StatusAsk{Repo: "dup"}); !errors.Is(err, ErrStatusRepoAmbiguous) {
+		t.Errorf("ambiguous repo err = %v, want %v", err, ErrStatusRepoAmbiguous)
+	}
+	gotKey, err := st.ReadWith(context.Background(), StatusAsk{Repo: "/work/b/dup"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gotKey.Repos) != 1 || gotKey.Repos[0].Key != "/work/b/dup" {
+		t.Errorf("filtered by key = %+v", gotKey.Repos)
+	}
+	gotMissing, err := st.ReadWith(context.Background(), StatusAsk{Repo: "solo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gotMissing.Repos) != 1 || gotMissing.Repos[0].Key != "octo/solo" {
+		t.Errorf("filtered by unique name = %+v", gotMissing.Repos)
+	}
+}

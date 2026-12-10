@@ -48,13 +48,18 @@ type StatusAsk struct {
 
 // The errors of a status's filters (design-read.md 6 章): given before anything is read.
 var (
-	ErrStatusRepoInRepo  = i18n.Errorf(tStatusRepoInRepo)
-	ErrStatusRepoUnknown = i18n.Errorf(tStatusRepoUnknown)
-	ErrStatusBadAuthor   = i18n.Errorf(tStatusBadAuthor)
+	ErrStatusRepoInRepo    = i18n.Errorf(tStatusRepoInRepo)
+	ErrStatusRepoUnknown   = i18n.Errorf(tStatusRepoUnknown)
+	ErrStatusRepoAmbiguous = i18n.Errorf(tStatusRepoAmbiguous)
+	ErrStatusBadAuthor     = i18n.Errorf(tStatusBadAuthor)
 )
 
-// maxStatusRepo is the longest --repo (characters) a registered name may be.
-const maxStatusRepo = 100
+// maxStatusRepo is the longest --repo name (characters) a registered name may be;
+// maxStatusRepoKey bounds a full registration key (path or owner/name).
+const (
+	maxStatusRepo    = 100
+	maxStatusRepoKey = 4096
+)
 
 // statusAuthor is author made the filter's value: "" none, readmodel.AuthorMe, or a login
 // of GitHub's form (ErrStatusBadAuthor else).
@@ -70,21 +75,46 @@ func statusAuthor(author string) (string, error) {
 	return "", ErrStatusBadAuthor
 }
 
-// statusRepo checks the filter's repo against reg: one of its names, at most
-// maxStatusRepo characters and safe to show as it is.
-func statusRepo(repo string, reg Registration) error {
+// statusRepo checks the filter's repo against reg: a registration key (path or
+// owner/name) or an unambiguous registered name, safe to show as it is. It returns the
+// matched entry's RepoKey.
+func statusRepo(repo string, reg Registration) (string, error) {
 	if repo == "" {
-		return nil
+		return "", nil
 	}
-	if utf8.RuneCountInString(repo) > maxStatusRepo || termsafe.Visible(repo) != repo || reg.Refused != "" {
-		return ErrStatusRepoUnknown
+	if termsafe.Visible(repo) != repo || reg.Refused != "" {
+		return "", ErrStatusRepoUnknown
 	}
+	n := utf8.RuneCountInString(repo)
 	for _, r := range reg.Repos {
-		if r.Name == repo {
-			return nil
+		hasKey := r.Key != "" || r.Path != "" || r.GitHub != ""
+		limit := maxStatusRepo
+		if hasKey {
+			limit = maxStatusRepoKey
+		}
+		if n <= limit && r.RepoKey() == repo {
+			return r.RepoKey(), nil
 		}
 	}
-	return ErrStatusRepoUnknown
+	if n > maxStatusRepo {
+		return "", ErrStatusRepoUnknown
+	}
+	var matched RegisteredRepo
+	hits := 0
+	for _, r := range reg.Repos {
+		if r.Name == repo {
+			matched = r
+			hits++
+		}
+	}
+	switch hits {
+	case 0:
+		return "", ErrStatusRepoUnknown
+	case 1:
+		return matched.RepoKey(), nil
+	default:
+		return "", ErrStatusRepoAmbiguous
+	}
 }
 
 // StatusRepos are the repositories a status reads: the folder's registration, or the one
@@ -145,7 +175,8 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 	if err != nil {
 		return readmodel.Status{}, err
 	}
-	if err := statusRepo(ask.Repo, reg); err != nil {
+	repoKey, err := statusRepo(ask.Repo, reg)
+	if err != nil {
 		return readmodel.Status{}, err
 	}
 	var reviews <-chan reviewsResult
@@ -157,23 +188,17 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 		planned = s.readPlanned(ctx)
 	}
 	note := reg.Refused
+	if note == "" && reg.FromFolders && reg.Unmovable.Unusable != "" {
+		note = tFoldersUnusableStatus.F(i18n.Default(), reg.Unmovable.Unusable)
+	}
 	if note == "" && len(reg.Repos) == 0 && s.mode == readmodel.StatusFolder {
 		note = statusNoRepos()
 	}
-	var names []string
+	var targetRepos []RegisteredRepo
 	if reg.Refused == "" {
-		for _, r := range reg.Repos {
-			names = append(names, r.Name)
-		}
+		targetRepos = reg.Repos
 	}
-	repos := s.read(ctx, names)
-	if reg.Refused == "" {
-		for i, r := range reg.Repos {
-			if i < len(repos) {
-				repos[i].GitHub = r.GitHub
-			}
-		}
-	}
+	repos := s.read(ctx, targetRepos)
 	var got reviewsResult
 	if reviews != nil {
 		got = <-reviews
@@ -197,7 +222,7 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 			pl = &updated
 		}
 	}
-	filter := readmodel.CrossFilter{Repo: ask.Repo, Author: author}
+	filter := readmodel.CrossFilter{Repo: repoKey, Author: author}
 	if !filter.Active() {
 		out := readmodel.StatusOf(s.mode, repos, s.clock.Now(), note)
 		if reviews != nil {
@@ -240,23 +265,52 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 	return out, nil
 }
 
-// read reads names, at most peekMax each and allMax in all: one not read in time is
+// read reads repos, at most peekMax each and allMax in all: one not read in time is
 // "読めません: 時間切れ". The readings left behind write only to their own channel.
-func (s *Status) read(ctx context.Context, names []string) []readmodel.CrossRepo {
+func (s *Status) read(ctx context.Context, targetRepos []RegisteredRepo) []readmodel.CrossRepo {
 	ctx, cancel := context.WithTimeout(ctx, s.allMax)
 	defer cancel()
-	out := make([]readmodel.CrossRepo, len(names))
-	for i, n := range names {
-		out[i] = readmodel.CrossRepo{Name: n, Status: readmodel.CrossUnreadable, Reason: statusTimeout(), ReadAt: s.clock.Now()}
-	}
+	out := make([]readmodel.CrossRepo, len(targetRepos))
 	type got struct {
 		i int
 		r readmodel.CrossRepo
 	}
-	results := make(chan got, len(names))
+	results := make(chan got, len(targetRepos))
 	sem := make(chan struct{}, CrossPeekers)
 	var wg sync.WaitGroup
-	for i, n := range names {
+	for i, r := range targetRepos {
+		rk := r.RepoKey()
+		switch {
+		case r.Duplicate:
+			out[i] = readmodel.CrossRepo{
+				Key:    rk,
+				Name:   r.Name,
+				GitHub: r.GitHub,
+				Status: readmodel.CrossUnreadable,
+				Reason: tDuplicateRepo.In(i18n.Default()),
+				ReadAt: s.clock.Now(),
+			}
+			continue
+		case r.Form == FormMissing:
+			out[i] = readmodel.CrossRepo{
+				Key:    rk,
+				Name:   r.Name,
+				GitHub: r.GitHub,
+				Status: readmodel.CrossMissing,
+				Reason: tMissingLocal.In(i18n.Default()),
+				ReadAt: s.clock.Now(),
+			}
+			continue
+		}
+		out[i] = readmodel.CrossRepo{
+			Key:    rk,
+			Name:   r.Name,
+			GitHub: r.GitHub,
+			Bare:   r.Form == FormBare,
+			Status: readmodel.CrossUnreadable,
+			Reason: statusTimeout(),
+			ReadAt: s.clock.Now(),
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -266,8 +320,8 @@ func (s *Status) read(ctx context.Context, names []string) []readmodel.CrossRepo
 				return
 			}
 			defer func() { <-sem }()
-			if r, ok := s.peek(ctx, n); ok {
-				results <- got{i, r}
+			if gotRepo, ok := s.peek(ctx, rk); ok {
+				results <- got{i, gotRepo}
 			}
 		}()
 	}
@@ -280,7 +334,19 @@ func (s *Status) read(ctx context.Context, names []string) []readmodel.CrossRepo
 	for {
 		select {
 		case g := <-results:
-			out[g.i] = s.words(g.r)
+			res := s.words(g.r)
+			reg := targetRepos[g.i]
+			res.Key = reg.RepoKey()
+			if reg.Name != "" {
+				res.Name = reg.Name
+			} else if res.Name == "" {
+				res.Name = res.Key
+			}
+			res.GitHub = reg.GitHub
+			if reg.Form == FormBare {
+				res.Bare = true
+			}
+			out[g.i] = res
 		default:
 			return out
 		}
