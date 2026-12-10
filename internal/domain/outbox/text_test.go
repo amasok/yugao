@@ -32,7 +32,7 @@ func TestErrorsInEnglish(t *testing.T) {
 	_, _, counted := CheckReviewers(nil, nil)
 	errs := []error{
 		ErrBadSignature, ErrNotPending, ErrNotSending, ErrNotFailed, ErrFinished, ErrSending,
-		ErrBadToken, ErrSameBranch, ErrNotLoggedIn, ErrNoGH, ErrOffline, ErrTooManyOps,
+		ErrBadToken, ErrBadLang, ErrSameBranch, ErrNotLoggedIn, ErrNoGH, ErrOffline, ErrTooManyOps,
 		ErrBodyTooLong, ErrNothingToSend, ErrBadEvent, ErrReviewEmpty, ErrTooManyLines,
 		ErrBadLine, ErrTooManyReviewOps, ErrBadMethod, ErrBadReviewers, ErrBadTaskLink, counted,
 	}
@@ -64,11 +64,11 @@ func TestErrorsInEnglish(t *testing.T) {
 // functions without a language write i18n.Default() (as before, in Japanese).
 func TestChangesInEnglish(t *testing.T) {
 	a := Fingerprint{Owner: "o", Name: "n", PushURL: "u", BaseBranch: "main", BaseOID: "",
-		HeadBranch: "x", HeadOID: "aaaaaaaaaa", Title: "t", Body: "b", ViewerID: "U_1", PushRuns: "p", TaskLink: "l"}
+		HeadBranch: "x", HeadOID: "aaaaaaaaaa", Title: "t", Body: "b", ViewerID: "U_1", PushRuns: "p", TaskLink: "l", Lang: "ja"}
 	b := Fingerprint{Owner: "o2", Name: "n", PushURL: "u2", BaseBranch: "main", BaseOID: "bbbbbbbbbb",
 		HeadBranch: "x", HeadOID: "cccccccccc", Title: "t2", Body: "b2", Draft: true, ViewerID: "U_2", PushRuns: "q"}
 	en := ChangesIn(i18n.En, a, b)
-	if len(en) != 10 {
+	if len(en) != 11 {
 		t.Fatalf("changes = %q", en)
 	}
 	noJapanese(t, "ChangesIn", en...)
@@ -178,30 +178,37 @@ func TestKeptWordsInEnglish(t *testing.T) {
 	}
 }
 
-// What is sent to GitHub is the same whatever i18n.Default() is (design-github.md 4 章, until
-// stage 7 gives it a language of its own): the reply's body (an empty oid too), the task's
-// line, the marker and the fingerprints.
+// What is sent to GitHub follows the explicit language given to ReplyBody and WithTaskLink
+// (design-github.md 4 章), never i18n.Default(); the marker and the fingerprints do not
+// move when i18n.Default() changes.
 func TestSentIsTheSameInEveryLanguage(t *testing.T) {
 	oid := strings.Repeat("a", 40)
 	fp := Fingerprint{Owner: "o", Name: "n", PushURL: "https://github.com/o/n.git", BaseBranch: "main",
 		BaseOID: strings.Repeat("b", 40), HeadBranch: "feat/x", HeadOID: oid, Title: "t", Body: "b", ViewerID: "U_1"}
 	withTask := fp
 	withTask.TaskLink = TaskURL("12")
+	withJa := fp
+	withJa.Lang = "ja"
 	rp := RespondPayload{Owner: "o", Name: "n", Number: 1, PRNodeID: "PR_1", Branch: "feat/x", HeadOID: oid,
 		ThreadNodeID: "PRRT_1", ReplyID: "rpl_1", Body: "done"}
 	mp := MergePayload{Owner: "o", Name: "n", Number: 1, PRNodeID: "PR_1", Branch: "feat/x", HeadOID: oid,
 		BaseBranch: "main", BaseRepo: "o/n", Method: "MERGE"}
 	sent := func() []string {
 		return []string{
-			ReplyBody("done", "o", "n", 1, []string{oid, ""}),
-			ReplyBody("", "o", "n", 1, []string{""}),
-			WithTaskLink("body", TaskURL("12")),
-			WithTaskLink("", TaskURL("12")),
+			ReplyBody(i18n.En, "done", "o", "n", 1, []string{oid, ""}),
+			ReplyBody(i18n.En, "", "o", "n", 1, []string{""}),
+			WithTaskLink(i18n.En, "body", TaskURL("12")),
+			WithTaskLink(i18n.En, "", TaskURL("12")),
 			Marker("abcdefghijABCDEFGHIJ01"),
 			fp.Digest(),
 			withTask.Digest(),
 			RespondDigest(KindReply, rp, "U_1"),
 			MergeDigest(mp, "U_1"),
+			ReplyBody(i18n.Ja, "done", "o", "n", 1, []string{oid, ""}),
+			ReplyBody(i18n.Ja, "", "o", "n", 1, []string{""}),
+			WithTaskLink(i18n.Ja, "body", TaskURL("12")),
+			WithTaskLink(i18n.Ja, "", TaskURL("12")),
+			withJa.Digest(),
 		}
 	}
 	withLang(t, i18n.Ja)
@@ -211,21 +218,30 @@ func TestSentIsTheSameInEveryLanguage(t *testing.T) {
 	if strings.Join(ja, "\n") != strings.Join(en, "\n") {
 		t.Fatalf("ja = %q\nen = %q", ja, en)
 	}
-	for _, s := range ja {
+	for _, s := range ja[:9] {
 		if i18n.HasJapanese(s) {
 			t.Errorf("sent %q", s)
 		}
 	}
 	if want := "done\n\nFixed in [aaaaaaa](https://github.com/o/n/pull/1/commits/" + oid + ")\nFixed in [](https://github.com/o/n/pull/1/commits/)"; ja[0] != want {
-		t.Errorf("reply = %q, want %q", ja[0], want)
+		t.Errorf("reply en = %q, want %q", ja[0], want)
+	}
+	if want := "done\n\n修正: [aaaaaaa](https://github.com/o/n/pull/1/commits/" + oid + ")\n修正: [](https://github.com/o/n/pull/1/commits/)"; ja[9] != want {
+		t.Errorf("reply ja = %q, want %q", ja[9], want)
 	}
 	if ja[2] != "body\n\nAsana: https://app.asana.com/0/0/12" {
-		t.Errorf("task line = %q", ja[2])
+		t.Errorf("task line en = %q", ja[2])
 	}
-	// The fingerprint without a task's link is the value it has had (an approval queued by an
-	// earlier yugao still matches).
+	if ja[11] != "body\n\nAsana のタスク: https://app.asana.com/0/0/12" {
+		t.Errorf("task line ja = %q", ja[11])
+	}
+	// The fingerprint without a task's link or lang is the value it has had (an approval
+	// queued by an earlier yugao still matches).
 	if ja[5] != wantDigest {
 		t.Errorf("Digest = %s, want %s", ja[5], wantDigest)
+	}
+	if ja[13] == ja[5] {
+		t.Errorf("Digest with lang ja matches empty lang: %s", ja[13])
 	}
 }
 

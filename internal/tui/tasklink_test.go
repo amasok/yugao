@@ -21,18 +21,18 @@ func TestPublishTaskLinkKey(t *testing.T) {
 	r.key("P")
 	r.waitFor("[x] https://app.asana.com/0/0/1203455468597469")
 	r.waitFor(".asana.json から")
-	r.waitFor("Asana: https://app.asana.com/0/0/1203455468597469")
+	r.waitFor("Asana のタスク: https://app.asana.com/0/0/1203455468597469")
 	r.waitFor("t Asana")
 	r.key("t")
 	r.waitFor("[ ] 外しました")
-	if strings.Contains(r.screen(), "Asana: https://") {
+	if strings.Contains(r.screen(), "Asana のタスク: https://") {
 		t.Fatalf("the link is still in the body:\n%s", r.screen())
 	}
 	r.key("t")
 	r.waitFor("[x] https://app.asana.com/0/0/1203455468597469")
 	r.key("y")
 	r.waitFor("PR #1 を作りました")
-	if cs := f.pulls.Creates(); len(cs) != 1 || !strings.Contains(cs[0].Body, "Asana: https://app.asana.com/0/0/1203455468597469\n\n<!-- yugao:op=") {
+	if cs := f.pulls.Creates(); len(cs) != 1 || !strings.Contains(cs[0].Body, "Asana のタスク: https://app.asana.com/0/0/1203455468597469\n\n<!-- yugao:op=") {
 		t.Errorf("creates = %+v", cs)
 	}
 }

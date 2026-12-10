@@ -376,7 +376,7 @@ func canApprove(c review.Change, s opsState, again bool) error {
 // remote-tracking base, the head branch. Draft and the viewer are the caller's.
 func (p approvalLocal) current(ctx context.Context, c review.Change, m review.RepoMeta) (outbox.Fingerprint, []outbox.PushRun, error) {
 	f := outbox.Fingerprint{Owner: m.Owner, Name: m.Name, BaseBranch: c.BaseBranch, HeadBranch: c.HeadBranch,
-		Title: c.Title, Body: c.Body}
+		Title: c.Title, Body: c.Body, Lang: outbox.BodyLang(i18n.Default())}
 	if m.Owner == "" || m.Name == "" || m.Remote == "" {
 		return f, nil, ErrNotGitHub
 	}
@@ -1001,11 +1001,13 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 
 	cur, _, err := p.local().current(ctx, c, m)
 	approved := outbox.Approved(approval)
-	// The link is the approved one: .asana.json is not read again (design.md 5 章).
-	cur.Draft, cur.ViewerID, cur.TaskLink = approved.Draft, approved.ViewerID, approved.TaskLink
+	// The link and body language are the approved ones: .asana.json is not read again (design.md 5 章).
+	cur.Draft, cur.ViewerID, cur.TaskLink, cur.Lang = approved.Draft, approved.ViewerID, approved.TaskLink, approved.Lang
 	switch {
 	case err != nil:
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: changedAfterErr(err)}, res)
+	case !outbox.ValidBodyLang(approved.Lang):
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrBadLang.Error()}, res)
 	case cur.Digest() != o.Digest:
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 			Message: changedAfter(joined(outbox.Changes(approved, cur)))}, res)

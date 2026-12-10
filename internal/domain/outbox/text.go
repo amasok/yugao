@@ -2,10 +2,9 @@ package outbox
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The errors of sending, the words of "what changed since the approval" and the reasons kept
-// with an operation, in both languages (Issue #46). What is sent to GitHub (ReplyBody,
-// WithTaskLink, Marker, Short) is not made of these: it is the same in every language until
-// stage 7 (openspec/changes/i18n/design-github.md).
+// The errors of sending, the words of "what changed since the approval", the headings of
+// bodies sent to GitHub and the reasons kept with an operation, in both languages (Issue
+// #46, openspec/changes/i18n/design-github.md).
 var (
 	// outbox.go
 	tBadSignature = i18n.New("承認の署名が合いません (この PC で承認されたものではありません)。確認の画面で承認し直してください",
@@ -21,6 +20,7 @@ var (
 	tNotLoggedIn = i18n.New("GitHub にログインしていません。`gh auth login` を実行してください", "not logged in to GitHub; run `gh auth login`")
 	tNoGH        = i18n.New("gh (GitHub CLI) が見つかりません。入れてから `gh auth login` を実行してください", "gh (GitHub CLI) is not found; install it and run `gh auth login`")
 	tOffline     = i18n.New("GitHub につながりません", "cannot reach GitHub")
+	tBadBodyLang = i18n.New("本文の言語が正しくありません", "the language of the body is not valid")
 
 	// What changed since the approval (Changes, RespondChanges, ReviewChanges, MergeChanges).
 	tChRepository    = i18n.New("リポジトリ", "repository")
@@ -34,6 +34,7 @@ var (
 	tChViewer        = i18n.New("GitHub のアカウント", "GitHub account")
 	tChPushRuns      = i18n.New("push のときに動くもの", "what runs on push")
 	tChTask          = i18n.New("Asana のタスク", "Asana task")
+	tChBodyLang      = i18n.New("本文の言語", "language of the body")
 	tChMode          = i18n.New("送り方", "how it is sent")
 	tChPendingReview = i18n.New("GitHub の下書きのレビュー", "GitHub's pending review")
 	tChThread        = i18n.New("送り先のスレッド", "thread it goes to")
@@ -70,6 +71,11 @@ var (
 
 	// tasklink.go
 	tBadTaskLink = i18n.New("Asana のタスクの URL の形が違います", "the Asana task's URL is not valid")
+
+	// Headings in bodies sent to GitHub (design-github.md 1 章): oids and URLs are passed
+	// through %s, never written inside the pair.
+	tFixLink  = i18n.New("修正: [%s](%s)", "Fixed in [%s](%s)")
+	tTaskLink = i18n.New("Asana のタスク: %s", "Asana: %s")
 )
 
 // Why a review body or a review is held, kept with the operation (design-pending.md 2・3

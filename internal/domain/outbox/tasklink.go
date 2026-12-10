@@ -103,16 +103,18 @@ func ValidTaskLink(link string) bool {
 	return ok && validGID(gid)
 }
 
-// WithTaskLink is body with the line "Asana: <link>" at its end ("" link: body as it is).
-func WithTaskLink(body, link string) string {
+// WithTaskLink is body with the line naming the Asana task in l ("Asana: <link>" in
+// English, "Asana のタスク: <link>" in Japanese) at its end ("" link: body as it is).
+func WithTaskLink(l i18n.Lang, body, link string) string {
 	if link == "" {
 		return body
 	}
+	line := tTaskLink.F(l, link)
 	b := strings.TrimRight(body, " \t\r\n")
 	if b == "" {
-		return "Asana: " + link
+		return line
 	}
-	return b + "\n\nAsana: " + link
+	return b + "\n\n" + line
 }
 
 // asanaTaskRE is a task's link as asagao finds it in a body: the old form (0/<project>/

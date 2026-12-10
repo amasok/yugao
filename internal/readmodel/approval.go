@@ -223,6 +223,7 @@ type ApprovalRecorded struct {
 	// the browser's (openspec/changes/archive/2026-12-07-web-approval design.md 7 章; "?" for a value that is
 	// not the user).
 	ApprovedBy       string               `json:"approved_by"`
+	Lang             string               `json:"lang,omitempty"`
 	SignatureChecked bool                 `json:"signature_checked"`
 	Fingerprint      string               `json:"fingerprint"`
 	HiddenOps        int                  `json:"hidden_ops"`
@@ -548,7 +549,7 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 		kind = string(outbox.ApprovalPublish)
 	}
 	r := &ApprovalRecorded{Kind: oneOf(kind, false, approvalKinds...), ApprovedAt: ops[0].ApprovedAt.UTC(),
-		ApprovedBy: "?", Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}
+		ApprovedBy: "?", Lang: recordedLang(ops), Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}
 	if by := ops[0].ApprovedBy; by.IsUser() { // exactly the TUI's user or the browser's
 		r.ApprovedBy = string(by)
 	}
@@ -573,6 +574,33 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 		r.Ops = append(r.Ops, x)
 	}
 	return r
+}
+
+// recordedLang is the body language of ops ("" for English, "ja" for Japanese, "?" for an
+// unknown or mixed value).
+func recordedLang(ops []outbox.Op) string {
+	seen := false
+	lang := ""
+	for _, o := range ops {
+		var raw string
+		switch {
+		case o.Create != nil:
+			raw = o.Create.Lang
+		case o.Respond != nil:
+			raw = o.Respond.Lang
+		default:
+			continue
+		}
+		v := oneOf(raw, true, "ja")
+		if v == "?" {
+			return "?"
+		}
+		if seen && v != lang {
+			return "?"
+		}
+		seen, lang = true, v
+	}
+	return lang
 }
 
 // digestRE is a digest's form: 64 lowercase hex digits.

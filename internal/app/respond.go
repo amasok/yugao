@@ -137,8 +137,8 @@ func (p approvalLocal) fixesOf(ctx context.Context, tx ReadTx, threadID, head st
 }
 
 // replyBody is what reply r of thread th sends (but the marker), linking the fix commits in
-// head's history.
-func (p approvalLocal) replyBody(ctx context.Context, tx ReadTx, link review.PRLink, th review.Thread, r review.GHReply, head string) (string, error) {
+// head's history with headings in l.
+func (p approvalLocal) replyBody(ctx context.Context, tx ReadTx, link review.PRLink, th review.Thread, r review.GHReply, head string, l i18n.Lang) (string, error) {
 	var fixes []string
 	if th.GH.Subject != review.SubjectConversation {
 		var err error
@@ -146,7 +146,7 @@ func (p approvalLocal) replyBody(ctx context.Context, tx ReadTx, link review.PRL
 			return "", err
 		}
 	}
-	return outbox.ReplyBody(r.Body, link.Owner, link.Name, link.Number, fixes), nil
+	return outbox.ReplyBody(l, r.Body, link.Owner, link.Name, link.Number, fixes), nil
 }
 
 // threadLabel names a GitHub thread on the screen: its place and who began it.
@@ -366,7 +366,7 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 					item.Kind = string(outbox.KindComment)
 				}
 				item.WrittenBy, item.AuthorKind = termsafe.String(string(r.WrittenBy)), string(r.WrittenBy.Kind())
-				body, err := p.replyBody(ctx, tx, link, th, r, head)
+				body, err := p.replyBody(ctx, tx, link, th, r, head, i18n.Default())
 				if err != nil {
 					return err
 				}
@@ -626,7 +626,8 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 			return ErrChanged
 		}
 		whole := outbox.RespondPayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
-			PushURL: pushURL, Remote: m.Remote, Branch: c.HeadBranch, HeadOID: local, GitHubOID: pv.GitHubOID, Push: pv.Push}
+			PushURL: pushURL, Remote: m.Remote, Branch: c.HeadBranch, HeadOID: local, GitHubOID: pv.GitHubOID, Push: pv.Push,
+			Lang: outbox.BodyLang(i18n.Default())}
 		if pending {
 			whole.Mode = outbox.ModePending
 			if pv.PendingReview != nil {
@@ -669,7 +670,7 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 				if !ok || r.State != review.ReplyDraft || r.ThreadID != th.ID || r.ChangeID != c.ID {
 					return ErrChanged
 				}
-				body, err := p.local().replyBody(ctx, tx, link, th, r, local)
+				body, err := p.local().replyBody(ctx, tx, link, th, r, local, i18n.Default())
 				if err != nil {
 					return err
 				}

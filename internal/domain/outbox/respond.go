@@ -60,6 +60,10 @@ type RespondPayload struct {
 	// design.md 4.1): left out when there are none, so that an approval without teams is
 	// the bytes it was before there were teams.
 	Teams []TeamReviewer `json:"teams,omitempty"`
+	// Lang is the language of headings added to a reply's body ("" English, "ja" Japanese;
+	// openspec/changes/i18n/design-github.md 2 章). Left out in English so approvals without
+	// it stay as before.
+	Lang string `json:"lang,omitempty"`
 }
 
 // PushPayload is the push of an approval to respond.
@@ -226,17 +230,18 @@ func CommitURL(owner, name string, number int, oid string) string {
 	return fmt.Sprintf("https://github.com/%s/%s/pull/%d/commits/%s", owner, name, number, oid)
 }
 
-// ReplyBody is what a reply sends but its marker (design.md 6.3): the draft without what
-// reads as a marker, then a line "Fixed in [short](url)" for each fix commit (at most
+// ReplyBody is what a reply sends but its marker (design.md 6.3, design-github.md 1 章):
+// the draft without what reads as a marker, then a line linking each fix commit in l
+// ("Fixed in [short](url)" in English, "修正: [short](url)" in Japanese; at most
 // MaxFixLinks; their oids are whole and checked by the caller).
-func ReplyBody(draft, owner, name string, number int, fixes []string) string {
+func ReplyBody(l i18n.Lang, draft, owner, name string, number int, fixes []string) string {
 	b := strings.TrimRight(StripMarkers(draft), " \t\r\n")
 	if len(fixes) > MaxFixLinks {
 		fixes = fixes[:MaxFixLinks]
 	}
 	var links []string
 	for _, oid := range fixes {
-		links = append(links, "Fixed in ["+Short(oid)+"]("+CommitURL(owner, name, number, oid)+")")
+		links = append(links, tFixLink.F(l, Short(oid), CommitURL(owner, name, number, oid)))
 	}
 	if len(links) == 0 {
 		return b
@@ -327,6 +332,9 @@ func NewRespondApproval(a RespondApproval) ([]Op, error) {
 	}
 	whole := a.Whole
 	whole.ThreadNodeID, whole.ReplyID, whole.Body, whole.Reviewers, whole.Teams, whole.Pending = "", "", "", nil, nil, false
+	if !ValidBodyLang(whole.Lang) {
+		return nil, ErrBadLang
+	}
 	if !whole.Push {
 		whole.PushRuns = ""
 	}
