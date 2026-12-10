@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 func whole() RespondPayload {
@@ -85,6 +86,18 @@ func TestNewRespondApprovalRefuses(t *testing.T) {
 	}
 	if _, err := NewRespondApproval(respondApproval(many[:MaxRespondOps]...)); err != nil {
 		t.Errorf("20 ops: %v", err)
+	}
+	for _, bad := range []string{"fr", "en", "JA"} {
+		a := respondApproval(reply("op_1", "thr_1", token, "one"))
+		a.Whole.Lang = bad
+		if _, err := NewRespondApproval(a); !errors.Is(err, ErrBadLang) {
+			t.Errorf("lang %q: %v", bad, err)
+		}
+	}
+	ja := respondApproval(reply("op_1", "thr_1", token, "one"))
+	ja.Whole.Lang = "ja"
+	if ops, err := NewRespondApproval(ja); err != nil || ops[0].Respond.Lang != "ja" || ops[1].Respond.Lang != "ja" {
+		t.Errorf("lang ja: ops=%+v err=%v", ops, err)
 	}
 }
 
@@ -244,18 +257,26 @@ func TestInFlight(t *testing.T) {
 
 func TestReplyBody(t *testing.T) {
 	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
-	got := ReplyBody("直しました", "octo", "hello", 1, []string{a, b})
-	want := "直しました\n\nFixed in [aaaaaaa](https://github.com/octo/hello/pull/1/commits/" + a + ")\n" +
-		"Fixed in [bbbbbbb](https://github.com/octo/hello/pull/1/commits/" + b + ")"
-	if got != want {
-		t.Errorf("body = %q", got)
-	}
-	if got := ReplyBody("x", "octo", "hello", 1, nil); got != "x" {
-		t.Errorf("no fixes = %q", got)
-	}
-	// A marker the draft carries is taken out: only the approval's is sent.
-	if got := ReplyBody(WithMarker("x", token), "octo", "hello", 1, nil); strings.Contains(got, "yugao:op") {
-		t.Errorf("marker kept: %q", got)
+	for _, tc := range []struct {
+		l    i18n.Lang
+		head string
+	}{
+		{i18n.En, "Fixed in "},
+		{i18n.Ja, "修正: "},
+	} {
+		got := ReplyBody(tc.l, "直しました", "octo", "hello", 1, []string{a, b})
+		want := "直しました\n\n" + tc.head + "[aaaaaaa](https://github.com/octo/hello/pull/1/commits/" + a + ")\n" +
+			tc.head + "[bbbbbbb](https://github.com/octo/hello/pull/1/commits/" + b + ")"
+		if got != want {
+			t.Errorf("%v: body = %q, want %q", tc.l, got, want)
+		}
+		if got := ReplyBody(tc.l, "x", "octo", "hello", 1, nil); got != "x" {
+			t.Errorf("%v: no fixes = %q", tc.l, got)
+		}
+		// A marker the draft carries is taken out: only the approval's is sent.
+		if got := ReplyBody(tc.l, WithMarker("x", token), "octo", "hello", 1, nil); strings.Contains(got, "yugao:op") {
+			t.Errorf("%v: marker kept: %q", tc.l, got)
+		}
 	}
 	at := MaxSentBody - len(Marker(token)) - 2
 	if err := CheckSent(strings.Repeat("x", at)); err != nil {

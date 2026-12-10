@@ -34,7 +34,7 @@ func (p approvalLocal) taskLink(ctx context.Context, c review.Change) (link, not
 	switch {
 	case outbox.HasTask(c.Body, gid):
 		return "", outbox.TaskInBody.In(i18n.Default()), where
-	case len(outbox.WithTaskLink(c.Body, link)) > review.MaxDescriptionBytes:
+	case len(outbox.WithTaskLink(i18n.Default(), c.Body, link)) > review.MaxDescriptionBytes:
 		return "", outbox.TaskTooLong.In(i18n.Default()), where
 	}
 	return link, "", where

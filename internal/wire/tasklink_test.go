@@ -43,7 +43,7 @@ func TestTaskLinkInTheBody(t *testing.T) {
 	p := f.prepare(t)
 	link := "https://app.asana.com/0/0/" + taskGID
 	if p.TaskLink != link || p.TaskNote != "" || p.TaskFrom != ".asana.json" || p.Body != "a.go の 2 行目" ||
-		p.BodyWithTask != "a.go の 2 行目\n\nAsana: "+link {
+		p.BodyWithTask != "a.go の 2 行目\n\nAsana のタスク: "+link {
 		t.Fatalf("preview = %+v", p)
 	}
 	in := approveInput(p)
@@ -53,7 +53,7 @@ func TestTaskLinkInTheBody(t *testing.T) {
 	}
 	f.send(t)
 	body := f.createdBody(t)
-	if !strings.HasPrefix(body, "a.go の 2 行目\n\nAsana: "+link+"\n\n<!-- yugao:op=") {
+	if !strings.HasPrefix(body, "a.go の 2 行目\n\nAsana のタスク: "+link+"\n\n<!-- yugao:op=") {
 		t.Errorf("body = %q", body)
 	}
 	if ov, err := f.s.Query.Overview(ctx, user, f.change); err != nil || ov.Body != "a.go の 2 行目" {
@@ -169,7 +169,7 @@ func TestTaskLinkApprovedIsSent(t *testing.T) {
 	}
 	os.Remove(filepath.Join(f.repo.Dir, ".asana.json"))
 	f.send(t)
-	if body := f.createdBody(t); !strings.Contains(body, "Asana: https://app.asana.com/0/0/111\n\n<!-- yugao:op=") {
+	if body := f.createdBody(t); !strings.Contains(body, "Asana のタスク: https://app.asana.com/0/0/111\n\n<!-- yugao:op=") {
 		t.Errorf("body = %q", body)
 	}
 }

@@ -17,17 +17,17 @@ import (
 func TestChangesJapaneseIsAsItWas(t *testing.T) {
 	withLang(t, i18n.Ja)
 	a := Fingerprint{Owner: "o", Name: "n", PushURL: "u", BaseBranch: "main", BaseOID: "",
-		HeadBranch: "x", HeadOID: "aaaaaaaaaa", Title: "t", Body: "b", ViewerID: "U_1", PushRuns: "p", TaskLink: "l"}
+		HeadBranch: "x", HeadOID: "aaaaaaaaaa", Title: "t", Body: "b", ViewerID: "U_1", PushRuns: "p", TaskLink: "l", Lang: "ja"}
 	b := Fingerprint{Owner: "o2", Name: "n", PushURL: "u2", BaseBranch: "main", BaseOID: "bbbbbbbbbb",
 		HeadBranch: "x", HeadOID: "", Title: "t2", Body: "b2", Draft: true, ViewerID: "U_2", PushRuns: "q"}
-	want := "リポジトリ|push 先|base が なし → bbbbbbb|head が aaaaaaa → なし|題|本文|draft|GitHub のアカウント|push のときに動くもの|Asana のタスク"
+	want := "リポジトリ|push 先|base が なし → bbbbbbb|head が aaaaaaa → なし|題|本文|draft|GitHub のアカウント|push のときに動くもの|Asana のタスク|本文の言語"
 	if got := strings.Join(Changes(a, b), "|"); got != want {
 		t.Errorf("Changes = %q\nwant      %q", got, want)
 	}
 	if got := strings.Join(ChangesIn(i18n.Ja, a, b), "|"); got != want {
 		t.Errorf("ChangesIn(Ja) = %q", got)
 	}
-	wantEn := "repository|push destination|base none → bbbbbbb|head aaaaaaa → none|title|body|draft|GitHub account|what runs on push|Asana task"
+	wantEn := "repository|push destination|base none → bbbbbbb|head aaaaaaa → none|title|body|draft|GitHub account|what runs on push|Asana task|language of the body"
 	if got := strings.Join(ChangesIn(i18n.En, a, b), "|"); got != wantEn {
 		t.Errorf("ChangesIn(En) = %q\nwant         %q", got, wantEn)
 	}
@@ -142,16 +142,22 @@ func TestSentDoesNotMoveWhileTheLanguageChanges(t *testing.T) {
 	fp := Fingerprint{Owner: "o", Name: "n", PushURL: "u", BaseBranch: "main", HeadBranch: "x", Title: "t", ViewerID: "U_1"}
 	withTask := fp
 	withTask.TaskLink = TaskURL("12")
+	withJa := fp
+	withJa.Lang = "ja"
 	rp := RespondPayload{Owner: "o", Name: "n", Number: 1, Branch: "x", HeadOID: "", ThreadNodeID: "T", ReplyID: "r", Body: "b"}
 	vp := ReviewPayload{Owner: "o", Name: "n", Number: 1, HeadOID: "", Mode: ModeSubmit, Event: "COMMENT", Body: "x"}
 	sent := func() string {
 		return strings.Join([]string{
-			ReplyBody("d", "o", "n", 1, []string{"", oid}),
-			ReplyBody("", "o", "n", 1, []string{""}),
-			WithTaskLink("", TaskURL("12")),
-			WithTaskLink("b", TaskURL("12")),
+			ReplyBody(i18n.En, "d", "o", "n", 1, []string{"", oid}),
+			ReplyBody(i18n.En, "", "o", "n", 1, []string{""}),
+			WithTaskLink(i18n.En, "", TaskURL("12")),
+			WithTaskLink(i18n.En, "b", TaskURL("12")),
+			ReplyBody(i18n.Ja, "d", "o", "n", 1, []string{"", oid}),
+			ReplyBody(i18n.Ja, "", "o", "n", 1, []string{""}),
+			WithTaskLink(i18n.Ja, "", TaskURL("12")),
+			WithTaskLink(i18n.Ja, "b", TaskURL("12")),
 			Marker("abcdefghijABCDEFGHIJ01"),
-			fp.Digest(), withTask.Digest(),
+			fp.Digest(), withTask.Digest(), withJa.Digest(),
 			RespondDigest(KindReply, rp, "U_1"),
 			ReviewDigest(KindSubmitReview, vp, "U_1"),
 			MergeDigest(MergePayload{Owner: "o", Name: "n", Number: 1, Method: "MERGE"}, "U_1"),
@@ -159,8 +165,8 @@ func TestSentDoesNotMoveWhileTheLanguageChanges(t *testing.T) {
 	}
 	withLang(t, i18n.Ja)
 	want := sent()
-	if i18n.HasJapanese(want) {
-		t.Fatalf("sent has Japanese: %q", want)
+	if i18n.HasJapanese(strings.Split(want, "\x00")[0]) {
+		t.Fatalf("English ReplyBody has Japanese: %q", want)
 	}
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
@@ -191,17 +197,40 @@ func TestSentDoesNotMoveWhileTheLanguageChanges(t *testing.T) {
 	wg.Wait()
 }
 
-// The reply with an empty oid among the fixes is "Fixed in [](url)" in both languages (the
-// body is what is sent; "なし" and "none" are for the eyes only).
+// The reply with an empty oid among the fixes is "Fixed in [](url)" / "修正: [](url)" (the
+// body is what is sent; "なし" and "none" are for the eyes only), independent of Default().
 func TestReplyBodyEmptyOIDIsEmpty(t *testing.T) {
-	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		withLang(t, l)
-		got := ReplyBody("x", "o", "n", 7, []string{""})
-		if want := "x\n\nFixed in [](https://github.com/o/n/pull/7/commits/)"; got != want {
-			t.Errorf("%v: %q", l, got)
+	for _, bodyLang := range []i18n.Lang{i18n.Ja, i18n.En} {
+		wantHead := "Fixed in "
+		if bodyLang == i18n.Ja {
+			wantHead = "修正: "
 		}
-		if strings.Contains(got, "なし") || strings.Contains(got, "none") {
-			t.Errorf("%v: label in the body: %q", l, got)
+		for _, def := range []i18n.Lang{i18n.Ja, i18n.En} {
+			withLang(t, def)
+			got := ReplyBody(bodyLang, "x", "o", "n", 7, []string{""})
+			if want := "x\n\n" + wantHead + "[](https://github.com/o/n/pull/7/commits/)"; got != want {
+				t.Errorf("body=%v def=%v: %q, want %q", bodyLang, def, got, want)
+			}
+			if strings.Contains(got, "なし") || strings.Contains(got, "none") {
+				t.Errorf("body=%v def=%v: label in the body: %q", bodyLang, def, got)
+			}
+		}
+	}
+}
+
+func TestBodyLangParsing(t *testing.T) {
+	if BodyLang(i18n.En) != "" || BodyLang(i18n.Ja) != "ja" {
+		t.Errorf("BodyLang = %q / %q", BodyLang(i18n.En), BodyLang(i18n.Ja))
+	}
+	if l, ok := ParseBodyLang(""); !ok || l != i18n.En {
+		t.Errorf("ParseBodyLang(\"\") = %v, %v", l, ok)
+	}
+	if l, ok := ParseBodyLang("ja"); !ok || l != i18n.Ja {
+		t.Errorf("ParseBodyLang(\"ja\") = %v, %v", l, ok)
+	}
+	for _, bad := range []string{"en", "fr", "JA", "ja-JP", " ja", "ja\x00", "en\n"} {
+		if ValidBodyLang(bad) {
+			t.Errorf("ValidBodyLang(%q) = true", bad)
 		}
 	}
 }

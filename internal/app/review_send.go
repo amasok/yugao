@@ -87,7 +87,7 @@ func reviewLineOf(th review.Thread, head string, files []anchor.File) (outbox.Re
 }
 
 // draftBody is what draft r sends but the marker: its body without what reads as a marker.
-func draftBody(r review.GHReply) string { return outbox.ReplyBody(r.Body, "", "", 0, nil) }
+func draftBody(r review.GHReply) string { return outbox.ReplyBody(i18n.En, r.Body, "", "", 0, nil) }
 
 // PrepareReview is the confirmation screen to send the review of another person's pull
 // request (design-review.md 2 章): it syncs the pull request (which fetches a new head),
