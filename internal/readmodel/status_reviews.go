@@ -80,9 +80,9 @@ func ReviewsNotRead(state, reason string, retryAfter time.Duration) StatusReview
 }
 
 // ReviewsOf is others read, each row given the change reviewing it of repos (the status's
-// repositories, by their names): at most MaxReviewMine own PRs and MaxReviewPRs other
-// PRs within MaxReviewsJSON bytes, in others' order (asked of the viewer, of a team, of
-// neither), the rest counted in More.
+// repositories, by their names): at most MaxReviewPRs rows in total (at most
+// MaxReviewMine in Mine) within MaxReviewsJSON bytes, Mine first then PRs in others'
+// order (asked of the viewer, of a team, of neither), the rest counted in More.
 func ReviewsOf(others Others, repos []CrossRepo) StatusReviews {
 	mine, mineNotes := UnlinkedMine(others, repos)
 	return ReviewsWithMine(others, repos, mine, mineNotes)
@@ -109,10 +109,11 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 		}
 	}
 	size := reviewsSize(out)
-	for _, m := range mine {
+	for i, m := range mine {
 		row := safeMinePR(m)
 		b, _ := json.Marshal(row)
-		if len(out.Mine) >= MaxReviewMine || size+len(b)+1 > MaxReviewsJSON {
+		if len(out.Mine) >= MaxReviewMine || len(out.Mine) >= MaxReviewPRs || size+len(b)+1 > MaxReviewsJSON {
+			out.More += len(mine) - i
 			break
 		}
 		size += len(b) + 1
@@ -125,8 +126,8 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 		}
 		row := reviewPROf(p, byName[p.Repo])
 		b, _ := json.Marshal(row)
-		if len(out.PRs) >= MaxReviewPRs || size+len(b)+1 > MaxReviewsJSON {
-			out.More = len(others.PRs) - i
+		if len(out.Mine)+len(out.PRs) >= MaxReviewPRs || size+len(b)+1 > MaxReviewsJSON {
+			out.More += len(others.PRs) - i
 			break
 		}
 		size += len(b) + 1

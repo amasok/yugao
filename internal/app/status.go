@@ -185,11 +185,15 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 	}
 	var mine []readmodel.MinePR
 	var mineNotes []readmodel.RepoNote
+	var origPL readmodel.StatusPlanned
+	var matchedMine []readmodel.MinePR
 	if reviews != nil && got.ok {
 		mine, mineNotes = readmodel.UnlinkedMine(got.others, repos)
 		if pl != nil {
+			origPL = *pl
 			var updated readmodel.StatusPlanned
-			mine, updated = readmodel.ApplyMinePlanned(mine, *pl)
+			matchedMine, updated = readmodel.ApplyMinePlanned(mine, origPL)
+			mine = matchedMine
 			pl = &updated
 		}
 	}
@@ -200,6 +204,10 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 			if got.ok {
 				r := readmodel.ReviewsWithMine(got.others, repos, mine, mineNotes)
 				out.Reviews = &r
+				if pl != nil && len(r.Mine) < len(matchedMine) {
+					_, updated := readmodel.ApplyMinePlanned(r.Mine, origPL)
+					pl = &updated
+				}
 			} else {
 				out.Reviews = &got.notRead
 			}
@@ -217,6 +225,10 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 		if got.ok {
 			r, before := readmodel.ReviewsFilteredWithMine(got.others, repos, mine, mineNotes, m)
 			out.Reviews, out.Filter.Before = &r, &before
+			if pl != nil && len(r.Mine) < len(matchedMine) {
+				_, updated := readmodel.ApplyMinePlanned(r.Mine, origPL)
+				pl = &updated
+			}
 		} else {
 			out.Reviews = &got.notRead
 		}

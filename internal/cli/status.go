@@ -112,7 +112,7 @@ filtering.`,
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the status as JSON (the same shape as the MCP tool get_status)")
-	cmd.Flags().BoolVar(&reviews, "reviews", false, "also read the pull requests asked of you and the other people's open ones from GitHub (read only, once a minute)")
+	cmd.Flags().BoolVar(&reviews, "reviews", false, "also read the pull requests asked of you, the other people's open ones, and your unlinked open PRs from GitHub (read only, once a minute)")
 	cmd.Flags().BoolVar(&planned, "planned", false, "also read the planned branches: the registered repositories' worktrees with no yugao change yet (read only, no GitHub)")
 	cmd.Flags().StringVar(&repo, "repo", "", "show only the registered repository of this name (in a folder only; read as without it)")
 	cmd.Flags().StringVar(&author, "author", "", "show only the rows of this author: @me (your changes, planned branches and your PRs) or a GitHub login (their pull requests)")

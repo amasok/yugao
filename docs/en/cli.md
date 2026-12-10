@@ -170,7 +170,7 @@ PR 予定 (worktree・yugao の変更なし)
 - `--repo` takes only a name registered on the cross-repository screen (at most 100 characters). It is used only when run in a folder; inside a repository it stops at once, reading nothing, with "--repo is used in a folder" (exit code 2). A name not registered also stops, reading nothing (exit code 2).
 - `--author @me` shows only your own changes, planned PRs and `reviews.mine`; `--author alice` shows only alice's pull requests (not your changes, planned PRs, `reviews.mine` nor the repositories' lines). Logins are compared ignoring case. Your own GitHub login, as read with `--reviews`, is the same as `@me`. A value that is neither `@me` nor of a GitHub login's form (letters, digits and `-`, at most 39) stops, reading nothing (exit code 2).
 
-With `--json`, `filter` is added at the top level only while filtering. `repos`, `totals`, `reviews` and `planned` are then of what passes, filtered before they are cut to their bounds (200 for `reviews.prs`, 100 for `reviews.mine`, 200 rows for `planned`).
+With `--json`, `filter` is added at the top level only while filtering. `repos`, `totals`, `reviews` and `planned` are then of what passes, filtered before they are cut to their bounds (200 in total for `reviews`, up to 100 of them for `reviews.mine`, and 200 rows for `planned`).
 
 | Key | Value |
 |---|---|

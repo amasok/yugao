@@ -477,12 +477,16 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	}
 	if len(read.MineFork) > 0 {
 		out.MineFork = map[string]int{}
-		for _, r := range repos {
-			if k := read.MineFork[r]; k > 0 {
-				if n := nameOf(r); n != "" {
-					out.MineFork[n] += k
-				}
+		for r, k := range read.MineFork {
+			if k <= 0 {
+				continue
 			}
+			if n := nameOf(r); n != "" {
+				out.MineFork[n] += k
+			}
+		}
+		if len(out.MineFork) == 0 {
+			out.MineFork = nil
 		}
 	}
 	out.MinePartial = read.MinePartial

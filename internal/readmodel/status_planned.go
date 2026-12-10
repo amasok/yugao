@@ -174,6 +174,9 @@ func ApplyMinePlanned(mine []MinePR, p StatusPlanned) ([]MinePR, StatusPlanned) 
 			kept = append(kept, row)
 		}
 	}
+	if len(kept) < len(p.Rows) {
+		p.More = 0
+	}
 	p.Rows = kept
 	return outMine, p
 }

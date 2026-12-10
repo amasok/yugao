@@ -212,8 +212,48 @@ func TestReviewsOfMineBoundsAndFilter(t *testing.T) {
 	}
 	repos := []CrossRepo{{Name: "api", Status: CrossOK}}
 	r := ReviewsOf(Others{ReadAt: now, Mine: many}, repos)
-	if len(r.Mine) != MaxReviewMine || r.Counts.Mine != MaxReviewMine {
-		t.Fatalf("mine = %d, count = %d", len(r.Mine), r.Counts.Mine)
+	if len(r.Mine) != MaxReviewMine || r.Counts.Mine != MaxReviewMine || r.More != 20 {
+		t.Fatalf("mine = %d, count = %d, more = %d", len(r.Mine), r.Counts.Mine, r.More)
+	}
+
+	// Total rows of mine + prs is bounded by MaxReviewPRs (200), and More counts both
+	// truncated mine and truncated prs.
+	var prs []OtherPR
+	for i := range 150 {
+		prs = append(prs, OtherPR{Repo: "api", Number: 1000 + i, Author: "alice", Ask: "none"})
+	}
+	rTotal := ReviewsOf(Others{ReadAt: now, Mine: many, PRs: prs}, repos)
+	if len(rTotal.Mine) != MaxReviewMine || len(rTotal.PRs) != MaxReviewPRs-MaxReviewMine || rTotal.More != 20+50 {
+		t.Fatalf("total bound: mine=%d prs=%d more=%d", len(rTotal.Mine), len(rTotal.PRs), rTotal.More)
+	}
+
+	// Hitting MaxReviewsJSON inside mine counts remaining mine and truncated prs in More.
+	mbTitle := strings.Repeat("あ", 256)
+	var hugeMine []MinePR
+	for i := range 90 {
+		hugeMine = append(hugeMine, MinePR{Repo: "api", Number: i + 1, Title: mbTitle, Head: mbTitle, Base: mbTitle, UpdatedAt: now})
+	}
+	var hugePRs []OtherPR
+	for i := range 10 {
+		hugePRs = append(hugePRs, OtherPR{Repo: "api", Number: 2000 + i, Title: mbTitle, Author: "alice", Ask: "none",
+			Teams: []string{mbTitle, mbTitle, mbTitle, mbTitle}})
+	}
+	rJSON := ReviewsOf(Others{ReadAt: now, Mine: hugeMine, PRs: hugePRs}, repos)
+	if len(rJSON.Mine) == 0 || len(rJSON.Mine) >= len(hugeMine) || len(rJSON.PRs) != 0 {
+		t.Fatalf("json bound: mine=%d prs=%d", len(rJSON.Mine), len(rJSON.PRs))
+	}
+	if wantMore := (len(hugeMine) - len(rJSON.Mine)) + len(hugePRs); rJSON.More != wantMore {
+		t.Fatalf("json bound more = %d, want %d", rJSON.More, wantMore)
+	}
+
+	// ApplyMinePlanned without src drops More when rows are removed.
+	_, plNoSrc := ApplyMinePlanned(many[:1], StatusPlanned{
+		State: PlannedOK,
+		Rows:  []PlannedRow{{Repo: "api", Branch: "b0", Worktree: ".worktrees/b0"}, {Repo: "api", Branch: "other", Worktree: ".worktrees/other"}},
+		More:  3,
+	})
+	if len(plNoSrc.Rows) != 1 || plNoSrc.More != 0 {
+		t.Fatalf("plNoSrc = %+v", plNoSrc)
 	}
 
 	// Filtering by another author drops mine and mine_notes while keeping before.Mine.
