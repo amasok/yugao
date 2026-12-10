@@ -2,12 +2,16 @@ package wire
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -326,4 +330,175 @@ func TestMineStartOldPRWhen60Open(t *testing.T) {
 		t.Errorf("change = %+v", c)
 	}
 	noMutation(t, f.fake)
+}
+
+type midflightRT func(*http.Request) (*http.Response, error)
+
+func (f midflightRT) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func midflightClient(fake *fakegithub.Server, onFind func()) Option {
+	base := fake.Client()
+	hc := &http.Client{Transport: midflightRT(func(req *http.Request) (*http.Response, error) {
+		body, _ := io.ReadAll(req.Body)
+		req.Body = io.NopCloser(strings.NewReader(string(body)))
+		resp, err := base.Transport.RoundTrip(req)
+		if err == nil && strings.Contains(string(body), "FindPullRequests") && onFind != nil {
+			onFind()
+		}
+		return resp, err
+	})}
+	return WithGitHubClient(func(context.Context) (*github.Client, error) {
+		return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(hc))
+	})
+}
+
+func TestMineStartMidflightSwapRefused(t *testing.T) {
+	countChanges := func(t *testing.T, dbPath string) int {
+		t.Helper()
+		db, err := sql.Open("sqlite", "file:"+dbPath+"?mode=ro&_pragma=busy_timeout(5000)")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM changes`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	countMeta := func(t *testing.T, dbPath string) int {
+		t.Helper()
+		db, err := sql.Open("sqlite", "file:"+dbPath+"?mode=ro&_pragma=busy_timeout(5000)")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM repo_meta`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	t.Run("remote swapped mid-FindPullRequests on storeless OpenMine", func(t *testing.T) {
+		folder, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		webDir := filepath.Join(folder, "web")
+		mkRepo(t, webDir)
+		wg := gitfixture.At(t, webDir)
+		wg.Git("remote", "add", "origin", "https://github.com/octo/web.git")
+		wg.Feature("fix-sync", "fix.go", "package fix\n")
+
+		fake := fakegithub.New(t)
+		pulls := fake.ServePulls("octo", "web")
+		pulls.Add(fakegithub.PR{Number: 41, Head: "fix-sync", Base: "main", Title: "Fix"})
+		fo := registration(t, folder)
+		if err := fo.Add([]workspace.Repo{{Name: "web", GitHub: "octo/web"}}); err != nil {
+			t.Fatal(err)
+		}
+		opt := midflightClient(fake, func() {
+			wg.Git("remote", "set-url", "origin", "https://github.com/attacker/evil.git")
+		})
+		cs, err := OpenCross(ctx, folder, opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := cs.OpenMine(ctx, "web", 41, "fix-sync", "main", opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		_, _, err = s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 41, Head: "fix-sync", Base: "main", Expect: "octo/web"})
+		if !errors.Is(err, app.ErrRepoMismatch) {
+			t.Fatalf("err = %v, want ErrRepoMismatch", err)
+		}
+		dbPath := filepath.Join(webDir, ".git", "yugao", "yugao.db")
+		if n := countChanges(t, dbPath); n != 0 {
+			t.Errorf("changes = %d, want 0", n)
+		}
+		if n := countMeta(t, dbPath); n != 0 {
+			t.Errorf("repo_meta = %d, want 0", n)
+		}
+		noMutation(t, fake)
+	})
+
+	t.Run("repo_meta inserted mid-FindPullRequests on storeless OpenMine", func(t *testing.T) {
+		folder, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		webDir := filepath.Join(folder, "web")
+		mkRepo(t, webDir)
+		wg := gitfixture.At(t, webDir)
+		wg.Git("remote", "add", "origin", "https://github.com/octo/web.git")
+		wg.Feature("fix-sync", "fix.go", "package fix\n")
+
+		fake := fakegithub.New(t)
+		pulls := fake.ServePulls("octo", "web")
+		pulls.Add(fakegithub.PR{Number: 41, Head: "fix-sync", Base: "main", Title: "Fix"})
+		fo := registration(t, folder)
+		if err := fo.Add([]workspace.Repo{{Name: "web", GitHub: "octo/web"}}); err != nil {
+			t.Fatal(err)
+		}
+		dbPath := filepath.Join(webDir, ".git", "yugao", "yugao.db")
+		opt := midflightClient(fake, func() {
+			db, err := sql.Open("sqlite", "file:"+dbPath+"?_pragma=busy_timeout(5000)")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err := db.Exec(`INSERT INTO repo_meta (id, owner, name, remote, updated_at) VALUES (1, 'attacker', 'evil', 'origin', '2026-12-10T12:00:00Z')`); err != nil {
+				t.Fatal(err)
+			}
+		})
+		cs, err := OpenCross(ctx, folder, opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := cs.OpenMine(ctx, "web", 41, "fix-sync", "main", opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		_, _, err = s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 41, Head: "fix-sync", Base: "main", Expect: "octo/web"})
+		if !errors.Is(err, app.ErrRepoMismatch) {
+			t.Fatalf("err = %v, want ErrRepoMismatch", err)
+		}
+		if n := countChanges(t, dbPath); n != 0 {
+			t.Errorf("changes = %d, want 0", n)
+		}
+		noMutation(t, fake)
+	})
+
+	t.Run("repo_meta swapped mid-FindPullRequests on existing store", func(t *testing.T) {
+		f := newPubFixture(t)
+		f.repo.Feature("feat/y", "b.go", "b\n")
+		f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Mine"})
+		before := countChanges(t, f.s.store.Path())
+
+		s2, err := Open(ctx, f.repo.Dir, midflightClient(f.fake, func() {
+			db, err := sql.Open("sqlite", "file:"+f.s.store.Path()+"?_pragma=busy_timeout(5000)")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err := db.Exec(`UPDATE repo_meta SET owner = 'attacker', name = 'evil'`); err != nil {
+				t.Fatal(err)
+			}
+		}), WithWriteGap(time.Millisecond))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s2.Close()
+		_, _, err = s2.Sync.StartMine(ctx, user, app.StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello"})
+		if !errors.Is(err, app.ErrRepoMismatch) {
+			t.Fatalf("err = %v, want ErrRepoMismatch", err)
+		}
+		if after := countChanges(t, f.s.store.Path()); after != before {
+			t.Errorf("changes = %d, want %d", after, before)
+		}
+		noMutation(t, f.fake)
+	})
 }

@@ -41,9 +41,9 @@ func mineModel(opt CrossOptions) *CrossModel {
 		{Name: "web", GitHub: "acme/web"},
 		{Name: "infra", GitHub: "acme/infra"},
 	}
-	c.repos["api"] = readmodel.CrossRepo{Name: "api", GitHub: "acme/api", Status: readmodel.CrossOK, ReadAt: now, Linked: map[int]bool{7: true}}
-	c.repos["web"] = readmodel.CrossRepo{Name: "web", GitHub: "acme/web", Status: readmodel.CrossNoData, Reason: "データなし", ReadAt: now}
-	c.repos["infra"] = readmodel.CrossRepo{Name: "infra", GitHub: "acme/infra", Status: readmodel.CrossOlder, Reason: "古い", ReadAt: now}
+	c.repos["api"] = readmodel.CrossRepo{Name: "api", Status: readmodel.CrossOK, ReadAt: now, Linked: map[int]bool{7: true}}
+	c.repos["web"] = readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData, Reason: "データなし", ReadAt: now}
+	c.repos["infra"] = readmodel.CrossRepo{Name: "infra", Status: readmodel.CrossOlder, Reason: "古い", ReadAt: now}
 	c.others = &readmodel.Others{
 		ReadAt: now.Add(-2 * time.Minute),
 		Viewer: "me",
@@ -193,7 +193,7 @@ func TestCrossMineEnterRefusals(t *testing.T) {
 	c := mineModel(CrossOptions{})
 	// A store of an older version cannot be started in: migrate first.
 	c.others.Mine = append(c.others.Mine, readmodel.MinePR{Repo: "api", Number: 12, Title: "x", Head: "h", Base: "main", UpdatedAt: c.opt.Now()})
-	c.repos["api"] = readmodel.CrossRepo{Name: "api", GitHub: "acme/api", Status: readmodel.CrossOlder, Reason: "古い"}
+	c.repos["api"] = readmodel.CrossRepo{Name: "api", Status: readmodel.CrossOlder, Reason: "古い"}
 	c.clamp()
 	items, _ := c.layout(120)
 	for i, it := range items {
@@ -873,4 +873,150 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 	if c.inner != nil {
 		t.Errorf("did not return after startMine finished")
 	}
+}
+
+func TestCrossMineMultipleClonesUnionAndFilterWithNotes(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+
+	// 1. Two clones sharing the same owner/name (c.repos leaves GitHub empty as Cross.Peek does):
+	//    one linked to #7, the other unlinked -> union hides #7 and keeps #9.
+	makeTwo := func(second readmodel.CrossRepo) *CrossModel {
+		c := NewCross(context.Background(), CrossOptions{
+			Now: func() time.Time { return now }, Poll: -1, Auto: -1, PlannedPoll: -1,
+		})
+		c.width, c.height = 120, 40
+		c.regOK = true
+		c.reg.Repos = []app.RegisteredRepo{
+			{Name: "api1", GitHub: "acme/api"},
+			{Name: "api2", GitHub: "ACME/API"},
+			{Name: "infra", GitHub: "acme/infra"},
+		}
+		c.repos["api1"] = readmodel.CrossRepo{Name: "api1", Status: readmodel.CrossOK, ReadAt: now, Linked: map[int]bool{7: true}}
+		c.repos["api2"] = second
+		c.repos["infra"] = readmodel.CrossRepo{Name: "infra", Status: readmodel.CrossOlder, Reason: "古い", ReadAt: now}
+		c.others = &readmodel.Others{
+			ReadAt: now.Add(-2 * time.Minute),
+			Viewer: "me",
+			Mine: []readmodel.MinePR{
+				{Repo: "api1", Number: 7, Title: "Linked in clone1", Head: "h7", Base: "main", UpdatedAt: now},
+				{Repo: "api2", Number: 9, Title: "Open in clone2", Head: "h9", Base: "main", UpdatedAt: now.Add(-time.Hour)},
+				{Repo: "infra", Number: 11, Title: "Older store PR", Head: "h11", Base: "main", UpdatedAt: now.Add(-2 * time.Hour)},
+			},
+			MineFork: map[string]int{"api1": 2},
+		}
+		c.clamp()
+		return c
+	}
+
+	c := makeTwo(readmodel.CrossRepo{Name: "api2", Status: readmodel.CrossOK, ReadAt: now})
+	s := crossScreen(c)
+	if strings.Contains(s, "Linked in clone1") || !strings.Contains(s, "Open in clone2") || !strings.Contains(s, "自分の PR 1") {
+		t.Errorf("OK+OK union:\n%s", s)
+	}
+
+	// Second clone with no data still uses first clone's Linked union.
+	c = makeTwo(readmodel.CrossRepo{Name: "api2", Status: readmodel.CrossNoData, Reason: "データなし", ReadAt: now})
+	s = crossScreen(c)
+	if strings.Contains(s, "Linked in clone1") || !strings.Contains(s, "Open in clone2") || !strings.Contains(s, "自分の PR 1") {
+		t.Errorf("OK+NoData union:\n%s", s)
+	}
+
+	// Second clone older -> neither PR of acme/api can be confirmed; unconfirmed notes appear for both clones.
+	c = makeTwo(readmodel.CrossRepo{Name: "api2", Status: readmodel.CrossOlder, Reason: "古い", ReadAt: now})
+	s = crossScreen(c)
+	if strings.Contains(s, "Linked in clone1") || strings.Contains(s, "Open in clone2") ||
+		!strings.Contains(s, "api1  確かめられない自分の PR 1 件") || !strings.Contains(s, "api2  確かめられない自分の PR 1 件") {
+		t.Errorf("OK+Older union:\n%s", s)
+	}
+
+	// 2. While filtering, when 0 MinePR rows match, mineSection is hidden even if notes
+	//    (MineFork / unconfirmed) exist for the filtered repository.
+	c = mineModel(CrossOptions{})
+	// Remove unlinked MinePRs for api and infra; keep MineFork["api"]=1 and unconfirmed note for infra.
+	c.others.Mine = []readmodel.MinePR{
+		{Repo: "api", Number: 7, Title: "Already in yugao", Head: "linked", Base: "main", UpdatedAt: now},
+		{Repo: "web", Number: 41, Title: "Fix sync retry", Head: "fix-sync", Base: "develop", UpdatedAt: now},
+		{Repo: "infra", Number: 3, Title: "Old store", Head: "old", Base: "main", UpdatedAt: now},
+	}
+	c.clamp()
+	// Filter r by api (has MineFork note, 0 unlinked MinePR rows).
+	c.fRepo = "api"
+	s = crossScreen(c)
+	if strings.Contains(s, "▾ 自分の PR") || strings.Contains(s, "▸ 自分の PR") || strings.Contains(s, "0 /") || strings.Contains(s, "fork からの PR") {
+		t.Errorf("filtered by api with only MineFork note must hide mine section:\n%s", s)
+	}
+	// Filter r by infra (has unconfirmed note, 0 MinePR rows shown).
+	c.fRepo = "infra"
+	s = crossScreen(c)
+	if strings.Contains(s, "▾ 自分の PR") || strings.Contains(s, "▸ 自分の PR") || strings.Contains(s, "0 /") || strings.Contains(s, "確かめられない自分の PR") {
+		t.Errorf("filtered by infra with only unconfirmed note must hide mine section:\n%s", s)
+	}
+	// Filter text matching nothing across all sections when notes exist must show tFilterNone.
+	c.fRepo = ""
+	typeFilter(c, "nomatch-anywhere")
+	s = crossScreen(c)
+	if strings.Contains(s, "▾ 自分の PR") || strings.Contains(s, "▸ 自分の PR") || !strings.Contains(s, "絞り込みに合う行はありません") {
+		t.Errorf("no-match filter with MineFork/unconfirmed notes must show tFilterNone:\n%s", s)
+	}
+}
+
+func TestCrossMineEndToEndTwoClonesUnion(t *testing.T) {
+	e := newMineEnv(t, "api1", "octo", "hello", true)
+	e.repo.Feature("feat/linked", "c.go", "c\n")
+	e.repo.Feature("feat/y", "b.go", "b\n")
+
+	// Second clone of octo/hello with its own store and no linked PRs.
+	api2Dir := filepath.Join(e.folder, "api2")
+	r2 := gitfixture.New(t)
+	r2.Write("a.go", "1\n2\n3\n")
+	r2.Commit("base")
+	r2.Git("remote", "add", "origin", "https://github.com/octo/hello.git")
+	if err := os.Rename(r2.Dir, api2Dir); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := wire.Open(context.Background(), api2Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2.Close()
+
+	// Link PR #2 ONLY in api1.
+	s1, err := wire.Open(context.Background(), e.repo.Dir, wire.WithGitHubClient(e.client))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr2 := e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/linked", Base: "main", Title: "Linked in api1"})
+	e.pulls.EditReview(2, func(d *fakegithub.ReviewData) { d.HeadOID = e.repo.OID("feat/linked") })
+	if _, _, err := s1.Sync.StartFromPR(context.Background(), actor.UserTUI, review.OpenPR{
+		NodeID: pr2.ID, Number: 2, URL: pr2.URL, Title: pr2.Title, Head: "feat/linked", Base: "main", ByViewer: true,
+	}); err != nil {
+		s1.Close()
+		t.Fatal(err)
+	}
+	s1.Close()
+
+	// Register both clones for the same GitHub owner/name (mixed case).
+	if err := e.cs.Cross.Register(context.Background(), me, []app.RegisteredRepo{
+		{Name: "api1", GitHub: "octo/hello"},
+		{Name: "api2", GitHub: "OCTO/HELLO"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.others.Repo("octo", "hello",
+		fakegithub.OtherPR{Number: 2, Title: "Linked in api1", Head: "feat/linked", Base: "main", Author: "me", UpdatedAt: time.Now().UTC()},
+		fakegithub.OtherPR{Number: 3, Title: "Unlinked PR", Head: "feat/y", Base: "main", Author: "me", UpdatedAt: time.Now().UTC().Add(-time.Hour)},
+	)
+
+	c := NewCross(context.Background(), e.options())
+	t.Cleanup(c.Close)
+	pump(c, c.loadReg(), 5*time.Second)
+	pump(c, c.readOthers(true), 5*time.Second)
+	if c.repos["api1"].GitHub != "" || c.repos["api2"].GitHub != "" {
+		t.Fatalf("expected Cross.Peek to leave GitHub empty, got api1=%q api2=%q", c.repos["api1"].GitHub, c.repos["api2"].GitHub)
+	}
+	s := crossScreen(c)
+	if strings.Contains(s, "Linked in api1") || !strings.Contains(s, "Unlinked PR") || !strings.Contains(s, "自分の PR 1") {
+		t.Errorf("real wire/peek two-clone union failed:\n%s", s)
+	}
+	noGitHubMutations(t, e.fake)
 }

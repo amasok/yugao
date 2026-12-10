@@ -25,11 +25,13 @@ type mineAsk struct {
 	create bool   // the repository has no store: it is made
 }
 
-// crossRepos are the repositories as last read, in the registration's order.
+// crossRepos are the repositories as last read, in the registration's order, with each
+// registration's GitHub owner/name (Peek leaves it empty).
 func (c *CrossModel) crossRepos() []readmodel.CrossRepo {
 	out := make([]readmodel.CrossRepo, 0, len(c.reg.Repos))
 	for _, r := range c.reg.Repos {
 		if cr, ok := c.repos[r.Name]; ok {
+			cr.GitHub = r.GitHub
 			out = append(out, cr)
 		}
 	}
@@ -75,6 +77,9 @@ func (c *CrossModel) mineSection(rows []readmodel.MinePR, notes []readmodel.Repo
 		s.add(c.mineLine(p, now, nw, w), &crossItem{kind: itemMine, repo: p.Repo, mine: &p})
 	}
 	s.count = s.rows()
+	if on && s.count == 0 {
+		return nil
+	}
 	for _, n := range notes {
 		if n.Repo == "" && on || n.Repo != "" && !m.Repo(n.Repo) {
 			continue

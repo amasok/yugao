@@ -92,6 +92,10 @@ func (s *Sync) StartMine(ctx context.Context, by actor.Actor, in StartMineInput)
 	if in.Expect != "" && !strings.EqualFold(owner+"/"+name, in.Expect) {
 		return fail(&MineStartError{Reason: MineOtherRepo, Number: in.Number, Head: in.Head, Repo: in.Expect})
 	}
+	expect := in.Expect
+	if expect == "" {
+		expect = owner + "/" + name
+	}
 	prs, err := s.reader.FindOpenPRs(ctx, owner, name, in.Head, in.Base)
 	if err != nil {
 		return fail(err)
@@ -133,5 +137,5 @@ func (s *Sync) StartMine(ctx context.Context, by actor.Actor, in StartMineInput)
 	}
 	// A live change of the head that is not linked to this pull request is an ExistsError
 	// (the caller opens it).
-	return s.StartFromPR(ctx, by, *pr)
+	return s.startFromPR(ctx, by, *pr, expect)
 }

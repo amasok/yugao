@@ -42,7 +42,19 @@ func (d *deps) prepareStart(ctx context.Context, by actor.Actor, in StartInput) 
 	if err != nil {
 		return c, review.RepoMeta{}, err
 	}
-	remote, err := d.remote(ctx)
+	var m review.RepoMeta
+	var ok bool
+	if err := d.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		m, ok, err = tx.RepoMeta()
+		return err
+	}); err != nil {
+		return c, review.RepoMeta{}, err
+	}
+	if ok {
+		return c, m, nil
+	}
+	remote, err := d.git.DefaultRemote(ctx)
 	if err != nil {
 		return c, review.RepoMeta{}, err
 	}
