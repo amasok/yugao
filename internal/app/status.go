@@ -2,11 +2,15 @@ package app
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Status reads the state of the changes and their operations, only to read (`yugao
@@ -35,6 +39,52 @@ type Status struct {
 type StatusAsk struct {
 	Reviews bool // the other people's pull requests, from GitHub (ReadWithReviews)
 	Planned bool // the planned branches (WithPlanned), never from GitHub
+	// Repo and Author filter what was read (openspec/changes/cross-organize/design.md 6
+	// 章), as the cross-repo view's r and u do: Repo a registered name (a folder's status
+	// only), Author readmodel.AuthorMe or a login. Neither changes what is read.
+	Repo   string
+	Author string
+}
+
+// The errors of a status's filters (design-read.md 6 章): given before anything is read.
+var (
+	ErrStatusRepoInRepo  = i18n.Errorf(tStatusRepoInRepo)
+	ErrStatusRepoUnknown = i18n.Errorf(tStatusRepoUnknown)
+	ErrStatusBadAuthor   = i18n.Errorf(tStatusBadAuthor)
+)
+
+// maxStatusRepo is the longest --repo (characters) a registered name may be.
+const maxStatusRepo = 100
+
+// statusAuthor is author made the filter's value: "" none, readmodel.AuthorMe, or a login
+// of GitHub's form (ErrStatusBadAuthor else).
+func statusAuthor(author string) (string, error) {
+	switch {
+	case author == "":
+		return "", nil
+	case strings.EqualFold(author, readmodel.AuthorMe):
+		return readmodel.AuthorMe, nil
+	case review.ValidLogin(author):
+		return author, nil
+	}
+	return "", ErrStatusBadAuthor
+}
+
+// statusRepo checks the filter's repo against reg: one of its names, at most
+// maxStatusRepo characters and safe to show as it is.
+func statusRepo(repo string, reg Registration) error {
+	if repo == "" {
+		return nil
+	}
+	if utf8.RuneCountInString(repo) > maxStatusRepo || termsafe.Visible(repo) != repo || reg.Refused != "" {
+		return ErrStatusRepoUnknown
+	}
+	for _, r := range reg.Repos {
+		if r.Name == repo {
+			return nil
+		}
+	}
+	return ErrStatusRepoUnknown
 }
 
 // StatusRepos are the repositories a status reads: the folder's registration, or the one
@@ -80,12 +130,25 @@ func (s *Status) ReadWithReviews(ctx context.Context) (readmodel.Status, error) 
 // ReadWith is Read with what ask asks for besides: the reviews as ReadWithReviews reads
 // them, and the planned branches (Status.Planned) read with the reader given by
 // WithPlanned (without one, they are unavailable: ErrNoPlannedPlace).
+//
+// Its filters (ask.Repo, ask.Author) are checked before anything is read, and applied to
+// what was read before it is cut to its bounds: Filter says them.
 func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status, error) {
+	if ask.Repo != "" && s.mode != readmodel.StatusFolder {
+		return readmodel.Status{}, ErrStatusRepoInRepo
+	}
+	author, err := statusAuthor(ask.Author)
+	if err != nil {
+		return readmodel.Status{}, err
+	}
 	reg, err := s.repos.Load(ctx)
 	if err != nil {
 		return readmodel.Status{}, err
 	}
-	var reviews <-chan func([]readmodel.CrossRepo) readmodel.StatusReviews
+	if err := statusRepo(ask.Repo, reg); err != nil {
+		return readmodel.Status{}, err
+	}
+	var reviews <-chan reviewsResult
 	if ask.Reviews {
 		reviews = s.readReviews(ctx)
 	}
@@ -104,13 +167,37 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 		}
 	}
 	repos := s.read(ctx, names)
-	out := readmodel.StatusOf(s.mode, repos, s.clock.Now(), note)
+	var got reviewsResult
 	if reviews != nil {
-		r := (<-reviews)(repos)
-		out.Reviews = &r
+		got = <-reviews
+	}
+	filter := readmodel.CrossFilter{Repo: ask.Repo, Author: author}
+	if !filter.Active() {
+		out := readmodel.StatusOf(s.mode, repos, s.clock.Now(), note)
+		if reviews != nil {
+			r := got.status(repos)
+			out.Reviews = &r
+		}
+		if planned != nil {
+			p := <-planned
+			out.Planned = &p
+		}
+		return out, nil
+	}
+	// The viewer is known only from the reviews read: an author equal to it is "@me".
+	m := readmodel.FilterCross(filter, got.others.Viewer)
+	out := readmodel.StatusOf(s.mode, readmodel.FilterStatusRepos(repos, m), s.clock.Now(), note)
+	out.Filter = &readmodel.StatusFilter{Repo: ask.Repo, Author: author}
+	if reviews != nil {
+		if got.ok {
+			r, before := readmodel.ReviewsFiltered(got.others, repos, m)
+			out.Reviews, out.Filter.Before = &r, &before
+		} else {
+			out.Reviews = &got.notRead
+		}
 	}
 	if planned != nil {
-		p := <-planned
+		p := readmodel.FilterPlanned(<-planned, m)
 		out.Planned = &p
 	}
 	return out, nil

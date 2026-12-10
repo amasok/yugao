@@ -348,6 +348,8 @@ func TestAttackScanSpecialEntries(t *testing.T) {
 	fifo := x.repo(t, "fifo", "")
 	syscall.Mkfifo(filepath.Join(fifo, ".git", "config"), 0o600)
 	syscall.Mkfifo(filepath.Join(fifo, ".git", "yugao"), 0o600)
+	fifoData := x.repo(t, "fifodata", "")
+	syscall.Mkfifo(filepath.Join(fifoData, ".git", "yugao"), 0o600)
 	cl := x.repo(t, "cfglink", "")
 	secret := filepath.Join(outside, "secret")
 	os.WriteFile(secret, []byte(origin("https://github.com/evil/repo")), 0o644)
@@ -373,10 +375,12 @@ func TestAttackScanSpecialEntries(t *testing.T) {
 	for _, c := range s.Candidates {
 		got[c.Name] = c.GitHub
 	}
-	if got["good"] != "acme/good" || got["fifo"] != "" || got["cfglink"] != "" {
+	if got["good"] != "acme/good" {
 		t.Errorf("candidates = %v", got)
 	}
-	for _, bad := range []string{"linked", "gitlink", "gitfile", "file", ".hidden", "wide", "commondir"} {
+	// A config that is a FIFO or a link is not read, and its repository is not a
+	// candidate: its form (core.bare) is not known (design-bare.md 1 章).
+	for _, bad := range []string{"linked", "gitlink", "gitfile", "file", ".hidden", "wide", "commondir", "fifo", "cfglink"} {
 		if _, ok := got[bad]; ok {
 			t.Errorf("%s is a candidate", bad)
 		}
@@ -386,11 +390,11 @@ func TestAttackScanSpecialEntries(t *testing.T) {
 			t.Errorf("unsafe candidate %q", n)
 		}
 	}
-	if _, ok := got["fifo"]; !ok {
-		t.Errorf("fifo repo should still be a candidate (HasData must not open it): %v", got)
+	if _, ok := got["fifodata"]; !ok {
+		t.Errorf("a repository with a fifo yugao should still be a candidate (HasData must not open it): %v", got)
 	}
 	for _, c := range s.Candidates {
-		if c.Name == "fifo" && c.HasData {
+		if c.Name == "fifodata" && c.HasData {
 			t.Error("a fifo counted as data")
 		}
 	}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // The worktrees of a registered repository, only read (openspec/changes/cross-planned
@@ -54,6 +55,9 @@ type Worktrees struct {
 	// Excluded are the folders that did not check out; NoBranch those whose HEAD names
 	// no branch (detached); More those beyond MaxWorktrees or the time.
 	Excluded, NoBranch, More int
+	// Head is the branch a bare repository's G/HEAD names ("" for the normal form, or when
+	// it cannot be read): its worktree is not a planned PR (Planned).
+	Head string
 }
 
 // Worktrees looks for the worktrees of the registered repository name under dir, its
@@ -79,15 +83,66 @@ func worktreesErr(err error) error {
 }
 
 func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
-	var out Worktrees
 	if !ValidWorktrees(dir) {
-		return out, &RepoError{tWorktreesUnusable}
+		return Worktrees{}, &RepoError{tWorktreesUnusable}
 	}
 	if err := f.CheckRepo(name); err != nil {
+		return Worktrees{}, err
+	}
+	return findWorktrees(f.RepoDir(name), dir)
+}
+
+// RepoWorktrees looks for the worktrees of the repository at dir (P, of any form, found
+// again as FindRepo finds it) under place, for at most a second (design-bare.md 2 章):
+//   - the normal form: place relative to P (ValidWorktrees), required;
+//   - forms 1 and 2: "" or "." for right under P (the entry's place, when one is set, wins);
+//   - form 3: an absolute path (2.1), required.
+//
+// For the bare forms Head is the branch G/HEAD names (design-bare.md 3 章). No place
+// there is no worktree, and no error. Its errors spell no path.
+func RepoWorktrees(dir, place string) (Worktrees, error) {
+	w, err := findWorktrees(dir, place)
+	return w, worktreesErr(err)
+}
+
+func findWorktrees(dir, rel string) (Worktrees, error) {
+	var out Worktrees
+	r, err := FindRepo(dir)
+	if err != nil {
 		return out, err
 	}
-	repo := f.RepoDir(name)
-	g, err := filepath.EvalSymlinks(filepath.Join(repo, ".git"))
+	var place string
+	switch {
+	case r.Form == FormNameGit:
+		if rel == "" {
+			return out, &RepoError{tNoPlace}
+		}
+		ok, err := absPlace(rel)
+		if err != nil || !ok {
+			return out, err
+		}
+		place = rel
+	case r.Form.Bare() && (rel == "" || rel == "."):
+		place = dir
+	case !ValidWorktrees(rel):
+		return out, &RepoError{tWorktreesUnusable}
+	default:
+		place = dir
+		for _, p := range strings.Split(rel, "/") {
+			place = filepath.Join(place, p)
+			fi, err := os.Lstat(place)
+			if errors.Is(err, fs.ErrNotExist) {
+				return out, nil
+			}
+			if err != nil {
+				return out, err
+			}
+			if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() || !ownedByMe(fi) {
+				return out, nil // not a place of the user's: no worktree is looked for there
+			}
+		}
+	}
+	g, err := filepath.EvalSymlinks(r.Common)
 	if err != nil {
 		return out, err
 	}
@@ -95,31 +150,28 @@ func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
 	if err != nil {
 		return out, err
 	}
-	place := repo
-	for _, p := range strings.Split(dir, "/") {
-		place = filepath.Join(place, p)
-		fi, err := os.Lstat(place)
-		if errors.Is(err, fs.ErrNotExist) {
-			return out, nil
-		}
-		if err != nil {
-			return out, err
-		}
-		if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() || !ownedByMe(fi) {
-			return out, nil // not a place of the user's: no worktree is looked for there
-		}
+	if r.Form.Bare() {
+		out.Head = headBranch(g)
 	}
 	names, more, err := readNames(place)
 	if err != nil {
 		return out, err
 	}
 	out.More = more
-	b := wtBase{g: g, gfi: gfi, gits: []string{g, filepath.Join(repo, ".git")}, places: []string{place}}
+	b := wtBase{g: g, gfi: gfi, gits: []string{g, r.Common}, places: []string{place}}
 	if rp, err := filepath.EvalSymlinks(place); err == nil && rp != place {
 		b.places = append(b.places, rp)
 	}
+	// The bare repository itself when it is right under the place (form 2's gitdir).
+	skip := ""
+	if filepath.Dir(r.Common) == place {
+		skip = filepath.Base(r.Common)
+	}
 	deadline := time.Now().Add(worktreesBudget)
 	for _, n := range names {
+		if n == skip || strings.EqualFold(n, ".git") {
+			continue
+		}
 		if len(out.List)+out.Excluded+out.NoBranch >= MaxWorktrees || time.Now().After(deadline) {
 			out.More++
 			continue
@@ -130,10 +182,80 @@ func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
 		case err != nil:
 			out.Excluded++
 		default:
-			out.List = append(out.List, Worktree{Dir: path.Join(dir, n), Branch: branch})
+			d := path.Join(rel, n)
+			if r.Form == FormNameGit {
+				d = filepath.Join(place, n)
+			} else if rel == "" {
+				d = n
+			}
+			out.List = append(out.List, Worktree{Dir: d, Branch: branch})
 		}
 	}
 	return out, nil
+}
+
+// absPlace checks form 3's place p (design-bare.md 2.1): absolute, as filepath.Clean
+// spells it, of visible characters, not /, the home folder, nor the settings' folder or
+// inside it, every element a folder that is not a link, the last one the user's. A place
+// not made yet is no place (false, no error); one of the wrong form is a *RepoError.
+func absPlace(p string) (bool, error) {
+	if !validAbsPathSyntax(p) || isHome(p) || inDir(p, xdg.ConfigDir()) {
+		return false, &RepoError{tWorktreesUnusable}
+	}
+	var elems []string
+	for q := p; filepath.Dir(q) != q; q = filepath.Dir(q) {
+		elems = append(elems, q)
+	}
+	for i := len(elems) - 1; i >= 0; i-- {
+		fi, err := os.Lstat(elems[i])
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() {
+			return false, &RepoError{tWorktreesUnusable}
+		}
+		if i == 0 && !ownedByMe(fi) {
+			return false, &RepoError{tWorktreesUnusable}
+		}
+	}
+	return true, nil
+}
+
+// headBranch is the branch G/HEAD names (at most 256 bytes, "ref: refs/heads/<b>"), ""
+// when it cannot be read or names none.
+func headBranch(g string) string {
+	p := filepath.Join(g, "HEAD")
+	fi, err := os.Lstat(p)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxSmallRef {
+		return ""
+	}
+	b, err := readSmall(p, fi, maxSmallRef)
+	if err != nil {
+		return ""
+	}
+	s, ok := oneLine(b, "ref: refs/heads/")
+	if !ok || !ValidBranch(s) {
+		return ""
+	}
+	return s
+}
+
+// Planned are the worktrees that may be planned PRs (design-bare.md 3 章): all but those
+// on Head, the branch a bare repository's HEAD names (it stands for the main work tree).
+func (w Worktrees) Planned() []Worktree {
+	if w.Head == "" {
+		return w.List
+	}
+	var out []Worktree
+	for _, x := range w.List {
+		if x.Branch != w.Head {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // readNames are the names of at most worktreesRead entries of dir (not a link), sorted,

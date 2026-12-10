@@ -26,6 +26,7 @@ import (
 	_ "github.com/amasok/yugao/internal/app"
 	_ "github.com/amasok/yugao/internal/approvalkey"
 	_ "github.com/amasok/yugao/internal/browser"
+	_ "github.com/amasok/yugao/internal/cli"
 	_ "github.com/amasok/yugao/internal/config"
 	_ "github.com/amasok/yugao/internal/domain/actor"
 	_ "github.com/amasok/yugao/internal/domain/anchor"

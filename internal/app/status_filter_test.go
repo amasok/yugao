@@ -1,0 +1,142 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The status's filters (openspec/changes/cross-organize/design.md 6 章, design-read.md 6
+// 章): checked before anything is read, applied before the bounds.
+
+func filterFixture(t *testing.T) (*fakeFolders, *fakePeeker, *stubReviews, *moveClock) {
+	t.Helper()
+	clock := &moveClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
+	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api"}, {Name: "web"}}}}
+	peeker := newStatusPeeker(map[string]readmodel.CrossRepo{
+		"api": {Name: "api", Status: readmodel.CrossOK, Rows: []readmodel.CrossRow{{Repo: "api", Head: "fix", Mark: readmodel.MarkUser}}},
+		"web": {Name: "web", Status: readmodel.CrossOK},
+	})
+	var prs []readmodel.OtherPR
+	// More than MaxReviewPRs, the ones of web and of alice last.
+	for i := range readmodel.MaxReviewPRs + 50 {
+		prs = append(prs, readmodel.OtherPR{Repo: "api", Number: i + 1, Author: "bob", Ask: "none"})
+	}
+	prs = append(prs, readmodel.OtherPR{Repo: "web", Number: 900, Author: "Alice", Ask: "direct"},
+		readmodel.OtherPR{Repo: "api", Number: 901, Author: "alice", Ask: "team"})
+	r := &stubReviews{o: readmodel.Others{ReadAt: clock.Now(), PRs: prs, Viewer: "me"}}
+	return folders, peeker, r, clock
+}
+
+func TestStatusFilterByAuthorBeyondTheBounds(t *testing.T) {
+	folders, peeker, r, clock := filterFixture(t)
+	st := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r)
+	got, err := st.ReadWith(context.Background(), StatusAsk{Reviews: true, Author: "ALICE"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Filter == nil || got.Filter.Author != "ALICE" || got.Filter.Before == nil {
+		t.Fatalf("filter %+v", got.Filter)
+	}
+	if b := *got.Filter.Before; b.Direct != 1 || b.Team != 1 || b.None != readmodel.MaxReviewPRs+50 {
+		t.Errorf("before %+v", b)
+	}
+	rv := got.Reviews
+	if len(rv.PRs) != 2 || rv.More != 0 || rv.Counts.Direct != 1 || rv.Counts.Team != 1 || rv.Counts.None != 0 {
+		t.Fatalf("reviews %+v", rv.Counts)
+	}
+	// Another's author: no change of the viewer's, no repository's line.
+	if len(got.Repos) != 0 || got.Totals.Changes != 0 {
+		t.Errorf("repos %+v", got.Repos)
+	}
+	if r.calls != 1 {
+		t.Errorf("reviews read %d times", r.calls)
+	}
+}
+
+func TestStatusFilterMeAndViewerLogin(t *testing.T) {
+	for _, author := range []string{"@me", "@ME", "Me"} {
+		folders, peeker, r, clock := filterFixture(t)
+		got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
+			ReadWith(context.Background(), StatusAsk{Reviews: true, Author: author})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Repos) != 1 || got.Repos[0].Name != "api" || got.Totals.Changes != 1 || len(got.Reviews.PRs) != 0 {
+			t.Errorf("%s: repos %+v reviews %d", author, got.Repos, len(got.Reviews.PRs))
+		}
+	}
+}
+
+func TestStatusFilterByRepo(t *testing.T) {
+	folders, peeker, r, clock := filterFixture(t)
+	got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
+		ReadWith(context.Background(), StatusAsk{Reviews: true, Repo: "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Repos) != 1 || got.Repos[0].Name != "web" || got.Filter.Repo != "web" {
+		t.Fatalf("repos %+v", got.Repos)
+	}
+	if len(got.Reviews.PRs) != 1 || got.Reviews.PRs[0].Number != 900 {
+		t.Errorf("reviews %+v", got.Reviews.PRs)
+	}
+}
+
+func TestStatusFilterRefusedReadsNothing(t *testing.T) {
+	cases := []struct {
+		mode string
+		ask  StatusAsk
+		want error
+	}{
+		{readmodel.StatusRepo, StatusAsk{Repo: "api"}, ErrStatusRepoInRepo},
+		{readmodel.StatusFolder, StatusAsk{Repo: "nope"}, ErrStatusRepoUnknown},
+		{readmodel.StatusFolder, StatusAsk{Repo: "api\x1b"}, ErrStatusRepoUnknown},
+		{readmodel.StatusFolder, StatusAsk{Repo: strings.Repeat("a", 101)}, ErrStatusRepoUnknown},
+		{readmodel.StatusFolder, StatusAsk{Author: "-bad"}, ErrStatusBadAuthor},
+		{readmodel.StatusFolder, StatusAsk{Author: "x[bot]"}, ErrStatusBadAuthor},
+		{readmodel.StatusFolder, StatusAsk{Author: strings.Repeat("a", 40)}, ErrStatusBadAuthor},
+		{readmodel.StatusFolder, StatusAsk{Author: "@alice"}, ErrStatusBadAuthor},
+	}
+	for _, c := range cases {
+		t.Run(fmt.Sprintf("%s %q %q", c.mode, c.ask.Repo, c.ask.Author), func(t *testing.T) {
+			folders, peeker, r, clock := filterFixture(t)
+			c.ask.Reviews = true
+			_, err := NewStatus(c.mode, folders, peeker, clock).WithReviews(r).ReadWith(context.Background(), c.ask)
+			if !errors.Is(err, c.want) {
+				t.Fatalf("err = %v", err)
+			}
+			if r.calls != 0 || len(peeker.calls) != 0 {
+				t.Errorf("read: reviews %d, stores %v", r.calls, peeker.calls)
+			}
+		})
+	}
+}
+
+func TestStatusFilterPlannedBeyondTheBounds(t *testing.T) {
+	folders, peeker, _, clock := filterFixture(t)
+	var api []readmodel.PlannedRow
+	for i := range readmodel.MaxPlannedRows + 10 {
+		api = append(api, readmodel.PlannedRow{Branch: fmt.Sprintf("b%d", i), Worktree: "w"})
+	}
+	p := readmodel.StatusPlannedOf([]readmodel.PlannedRepo{{Name: "api", Rows: api},
+		{Name: "web", Rows: []readmodel.PlannedRow{{Branch: "w1", Worktree: "w"}}, Excluded: 2}})
+	st := NewStatus(readmodel.StatusFolder, folders, peeker, clock).
+		WithPlanned(PlannedReaderFunc(func(context.Context) readmodel.StatusPlanned { return p }))
+	got, err := st.ReadWith(context.Background(), StatusAsk{Planned: true, Repo: "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pl := got.Planned; len(pl.Rows) != 1 || pl.Rows[0].Branch != "w1" || pl.More != 0 || len(pl.Notes) != 1 {
+		t.Fatalf("planned %+v", pl)
+	}
+	got, err = st.ReadWith(context.Background(), StatusAsk{Planned: true, Author: "alice"})
+	if err != nil || len(got.Planned.Rows) != 0 || len(got.Planned.Notes) != 0 {
+		t.Fatalf("another's author: %+v %v", got.Planned, err)
+	}
+}

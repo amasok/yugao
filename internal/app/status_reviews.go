@@ -78,14 +78,27 @@ func (s *Status) WithReviews(r StatusReviewsReader) *Status {
 	return s
 }
 
-// readReviews reads the reviews alongside the stores, at most reviewsWait: what it gives
-// is made the status's reviews with the repositories read (their changes reviewing the
+// reviewsResult is a reading of the reviews: others when ok, else why not (notRead).
+type reviewsResult struct {
+	ok      bool
+	others  readmodel.Others
+	notRead readmodel.StatusReviews
+}
+
+// status is the status's reviews with the repositories read (their changes reviewing the
 // rows).
-func (s *Status) readReviews(ctx context.Context) <-chan func([]readmodel.CrossRepo) readmodel.StatusReviews {
-	ch := make(chan func([]readmodel.CrossRepo) readmodel.StatusReviews, 1)
+func (g reviewsResult) status(repos []readmodel.CrossRepo) readmodel.StatusReviews {
+	if g.ok {
+		return readmodel.ReviewsOf(g.others, repos)
+	}
+	return g.notRead
+}
+
+// readReviews reads the reviews alongside the stores, at most reviewsWait.
+func (s *Status) readReviews(ctx context.Context) <-chan reviewsResult {
+	ch := make(chan reviewsResult, 1)
 	if s.reviews == nil {
-		r := reviewsNotRead(ErrNoReviewRepo)
-		ch <- func([]readmodel.CrossRepo) readmodel.StatusReviews { return r }
+		ch <- reviewsResult{notRead: reviewsNotRead(ErrNoReviewRepo)}
 		return ch
 	}
 	go func() {
@@ -104,14 +117,14 @@ func (s *Status) readReviews(ctx context.Context) <-chan func([]readmodel.CrossR
 		select {
 		case g := <-res:
 			if g.err == nil {
-				ch <- func(repos []readmodel.CrossRepo) readmodel.StatusReviews { return readmodel.ReviewsOf(g.o, repos) }
+				ch <- reviewsResult{ok: true, others: g.o}
 				return
 			}
 			r = reviewsNotRead(g.err)
 		case <-ctx.Done():
 			r = readmodel.ReviewsNotRead(readmodel.ReviewsFailed, statusTimeout(), 0)
 		}
-		ch <- func([]readmodel.CrossRepo) readmodel.StatusReviews { return r }
+		ch <- reviewsResult{notRead: r}
 	}()
 	return ch
 }
