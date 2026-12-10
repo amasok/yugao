@@ -465,6 +465,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.err == nil {
 				o := msg.others
 				c.others, c.othErr = &o, ""
+				c.pruneFoldedTeams(&o)
 				c.clamp()
 			}
 			return c, tea.Batch(c.readOthers(false), c.next())
@@ -484,6 +485,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			o := msg.others
 			c.others, c.othErr = &o, ""
+			c.pruneFoldedTeams(&o)
 			c.clamp()
 		}
 		return c, c.next()

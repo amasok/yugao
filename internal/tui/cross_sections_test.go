@@ -105,21 +105,21 @@ func TestCrossSectionsFoldKeys(t *testing.T) {
 	if c.folded[secChanges] {
 		t.Fatal("z on the folded heading did not open")
 	}
-	// A row in a kid section: z folds the kid only.
+	// A row in a kid section: z folds the innermost kid only.
 	crossPress(c, "end")
 	if k := cursorKey(t, c); k != "o\x00api\x0077" {
 		t.Fatalf("end: cursor on %q", k)
 	}
 	crossPress(c, "z")
-	if !c.folded[secTeam] || c.folded[secOthers] {
+	if !c.folded[secTeamUnknown] || c.folded[secTeam] || c.folded[secOthers] {
 		t.Fatalf("z on a team row folded %v", c.folded)
 	}
-	if k := cursorKey(t, c); k != sectionKey(secTeam) {
+	if k := cursorKey(t, c); k != sectionKey(secTeamUnknown) {
 		t.Fatalf("z on a team row: cursor on %q", k)
 	}
 	// Z with sections open folds all; the hidden heading gives way to the top one.
 	crossPress(c, "Z")
-	for _, id := range []string{secChanges, secRepos, secOthers, secDirect, secTeam, secNone} {
+	for _, id := range []string{secChanges, secRepos, secOthers, secDirect, secTeam, secTeamUnknown, secNone} {
 		if !c.folded[id] {
 			t.Errorf("Z: %s open", id)
 		}

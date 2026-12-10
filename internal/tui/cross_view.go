@@ -37,6 +37,7 @@ type crossItem struct {
 	pr   *readmodel.OtherPR
 	plan *readmodel.PlannedRow
 	sec  string   // itemSection: the section's id
+	team string   // itemOther under a team subheading: owner/slug ("" otherwise)
 	path []string // the ids of the sections the row is in, outermost first
 }
 
@@ -48,6 +49,9 @@ func (it crossItem) key() string {
 	case itemChange:
 		return "c\x00" + it.repo + "\x00" + it.row.ChangeID
 	case itemOther:
+		if it.team != "" {
+			return fmt.Sprintf("o\x00%s\x00%d\x00%s", it.repo, it.pr.Number, it.team)
+		}
 		return fmt.Sprintf("o\x00%s\x00%d", it.repo, it.pr.Number)
 	case itemMore:
 		return "m\x00" + it.repo
@@ -368,8 +372,11 @@ func (c *CrossModel) changeLine(r readmodel.CrossRow, now time.Time, nw, w int, 
 }
 
 // otherLine is another person's pull request: "  api    #52  Add rate limiter    @alice    3 時間前".
-func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int) string {
-	author := p.Author
+func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, includeTeams bool, extraTeams []string) string {
+	author := termsafe.Visible(oneLine(p.Author))
+	if author == "" {
+		author = "?"
+	}
 	if author != "?" {
 		author = "@" + author
 	}
@@ -382,8 +389,21 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int) st
 			tags = append(tags, "返事あり "+countWord(n))
 		}
 	}
-	if len(p.Teams) > 0 {
-		tags = append(tags, strings.Join(p.Teams, ","))
+	if includeTeams && len(p.Teams) > 0 {
+		safe := make([]string, 0, len(p.Teams))
+		for _, t := range p.Teams {
+			if s := termsafe.Visible(oneLine(t)); s != "" {
+				safe = append(safe, s)
+			}
+		}
+		if len(safe) > 0 {
+			tags = append(tags, strings.Join(safe, ","))
+		}
+	}
+	for _, t := range extraTeams {
+		if s := termsafe.Visible(oneLine(t)); s != "" {
+			tags = append(tags, s)
+		}
 	}
 	if p.TeamUnsure {
 		tags = append(tags, "チーム?")
@@ -392,7 +412,7 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int) st
 		tags = append(tags, "下書き")
 	}
 	tw := max(w-2-(nw+1)-7-1-17-25-10, 12)
-	line := "  " + fit(termsafe.Visible(p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
+	line := "  " + fit(termsafe.Visible(p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(termsafe.Visible(oneLine(p.Title)), tw) + " " +
 		fit(author, 16) + " " + fit(strings.Join(tags, " "), 24) + " " + ago(now, p.UpdatedAt)
 	return cut(line, w)
 }
