@@ -188,7 +188,7 @@ func plannedFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Opti
 }
 
 // mineFunc builds the screen of a registered repository with no store to start the review
-// of the user's own pull request in (openspec/changes/cross-organize design-read.md 8
+// of the user's own pull request in (openspec/changes/archive/2026-12-10-cross-organize design-read.md 8
 // 章): git asked first on the pull request's base, the store made only when the user was
 // shown there was none.
 func mineFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option) func(ctx context.Context, name string, number int, head, base string) (tui.Options, func() error, error) {

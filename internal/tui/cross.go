@@ -62,7 +62,7 @@ type CrossOptions struct {
 	// StartMine builds the screen of the registered repository name, which has no store, to
 	// start the review of the user's own pull request number (head into base) in, checking
 	// git on that base first and making the store only after the user was shown there was
-	// none (openspec/changes/cross-organize design-read.md 8 章). A repository with a store
+	// none (openspec/changes/archive/2026-12-10-cross-organize design-read.md 8 章). A repository with a store
 	// is gone into by Enter. The error's text is shown as it is.
 	StartMine func(ctx context.Context, name string, number int, head, base string) (opt Options, close func() error, err error)
 	// PlannedPoll is how often the planned branches are read again: 0 is every 30

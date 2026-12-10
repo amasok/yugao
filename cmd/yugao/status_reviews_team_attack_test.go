@@ -10,7 +10,7 @@ import (
 )
 
 // Entry tests for team subheadings and viewer_teams in `yugao status --reviews`
-// (openspec/changes/cross-organize/design-read.md 4・7 章).
+// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 4・7 章).
 
 func TestAttackStatusReviewsEntryTeamsAndSubheadings(t *testing.T) {
 	x := newReviewsEntry(t)

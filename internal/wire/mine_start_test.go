@@ -23,7 +23,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// Starting from the viewer's own pull request (openspec/changes/cross-organize
+// Starting from the viewer's own pull request (openspec/changes/archive/2026-12-10-cross-organize
 // design-read.md 8 章, tasks.md 7.4): reading again with FindOpenPRs, starting on the
 // pull request's base, creating a store only when git allows starting, and refusing on
 // mismatches or changes since the confirmation. Nothing is written to GitHub.

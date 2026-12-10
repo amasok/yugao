@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// get_status {author} (openspec/changes/cross-organize/design.md 6 章): @me keeps the
+// get_status {author} (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章): @me keeps the
 // user's changes, a login another's rows only, and a value of another form is an
 // argument's error.
 func TestGetStatusAuthor(t *testing.T) {

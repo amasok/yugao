@@ -12,7 +12,7 @@ import (
 )
 
 // Starting from the viewer's own pull request that yugao does not have yet, from the
-// cross-repo view's 「自分の PR」 (openspec/changes/cross-organize design.md 4.2,
+// cross-repo view's 「自分の PR」 (openspec/changes/archive/2026-12-10-cross-organize design.md 4.2,
 // design-read.md 8 章).
 
 // MineReason is why StartMine did not start.

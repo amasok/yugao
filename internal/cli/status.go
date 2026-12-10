@@ -124,7 +124,7 @@ filtering.`,
 const ExitUsage = 2
 
 // The words of the filter's line and reviews' team subheadings
-// (openspec/changes/cross-organize/design.md 2.1・5・7 章).
+// (openspec/changes/archive/2026-12-10-cross-organize/design.md 2.1・5・7 章).
 var (
 	tFilterLine          = i18n.New("絞り込み: %s", "filter: %s")
 	tFilterRepo          = i18n.New("リポジトリ %s", "repository %s")
@@ -351,11 +351,11 @@ var reviewSections = []struct{ ask, title string }{
 }
 
 // maxTeamSubheadings is the most team subheadings shown in one reading
-// (openspec/changes/cross-organize/design-read.md 6 章).
+// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 6 章).
 const maxTeamSubheadings = 50
 
 // writeReviews writes the reviews r after the changes (openspec/changes/archive/2026-12-08-status-reviews
-// design.md 5 章, openspec/changes/cross-organize/design.md 5・6 章): one line when they
+// design.md 5 章, openspec/changes/archive/2026-12-10-cross-organize/design.md 5・6 章): one line when they
 // were not read, else the three sections with team subheadings under "チームに依頼". In a
 // repository (not folder) the repository's column is left out.
 func writeReviews(w io.Writer, l i18n.Lang, r readmodel.StatusReviews, folder bool) {

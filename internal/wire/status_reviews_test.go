@@ -16,7 +16,7 @@ import (
 )
 
 // Normal integration tests for reading the viewer's own PRs in status and get_status
-// (openspec/changes/cross-organize/design-read.md 2・7 章).
+// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2・7 章).
 
 func TestStatusAndGetStatusMineMatch(t *testing.T) {
 	x := newReviewsFx(t)

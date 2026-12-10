@@ -2,7 +2,7 @@ package readmodel
 
 import "testing"
 
-// The cross-repo view's filters (openspec/changes/cross-organize/design.md 2 章).
+// The cross-repo view's filters (openspec/changes/archive/2026-12-10-cross-organize/design.md 2 章).
 func TestFilterCross(t *testing.T) {
 	change := CrossRow{Repo: "api", Head: "feat/login", Base: "main", Title: "Login"}
 	plan := PlannedRow{Repo: "web", Branch: "add-cache"}

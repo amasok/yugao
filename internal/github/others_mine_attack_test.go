@@ -14,7 +14,7 @@ import (
 )
 
 // Attacks on reading the viewer's own PRs in ReviewSearch and OpenPullsOf
-// (openspec/changes/cross-organize/design-read.md 1, 2.1, 6).
+// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 1, 2.1, 6).
 
 func TestAttackReviewSearchMineQueryAndVars(t *testing.T) {
 	fake := fakegithub.New(t)

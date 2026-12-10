@@ -2,7 +2,7 @@ package tui
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The texts the cross-repo view's sections add (openspec/changes/cross-organize/design.md
+// The texts the cross-repo view's sections add (openspec/changes/archive/2026-12-10-cross-organize/design.md
 // 7 章). They are kept apart from the view's older texts, which i18n's step 10 moves.
 
 // The sections' headings, chosen by the section's id (design.md 1.1).

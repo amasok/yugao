@@ -27,7 +27,7 @@ import (
 )
 
 // Normal tests for the cross-repo view's 「自分の PR (まだ yugao にない)」 section and its
-// confirmation (openspec/changes/cross-organize design.md 4 章, design-read.md 8 章).
+// confirmation (openspec/changes/archive/2026-12-10-cross-organize design.md 4 章, design-read.md 8 章).
 
 func mineModel(opt CrossOptions) *CrossModel {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)

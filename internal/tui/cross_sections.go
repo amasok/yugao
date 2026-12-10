@@ -11,7 +11,7 @@ import (
 )
 
 // The cross-repo view's sections: a tree of headed sections the rows are in, each folded
-// or open (openspec/changes/cross-organize/design.md 1 章).
+// or open (openspec/changes/archive/2026-12-10-cross-organize/design.md 1 章).
 
 // The sections' ids, in the view's order (design.md 1.1).
 const (

@@ -39,7 +39,7 @@ type Status struct {
 type StatusAsk struct {
 	Reviews bool // the other people's pull requests, from GitHub (ReadWithReviews)
 	Planned bool // the planned branches (WithPlanned), never from GitHub
-	// Repo and Author filter what was read (openspec/changes/cross-organize/design.md 6
+	// Repo and Author filter what was read (openspec/changes/archive/2026-12-10-cross-organize/design.md 6
 	// 章), as the cross-repo view's r and u do: Repo a registered name (a folder's status
 	// only), Author readmodel.AuthorMe or a login. Neither changes what is read.
 	Repo   string

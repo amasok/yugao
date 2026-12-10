@@ -15,7 +15,7 @@ import (
 )
 
 // Attacks on UnlinkedMine, ApplyMinePlanned, and ReviewsWithMine
-// (openspec/changes/cross-organize/design-read.md 2.2, 2.3, 6).
+// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2.2, 2.3, 6).
 
 func hasUnsafeRunes(s string) bool {
 	for _, r := range s {

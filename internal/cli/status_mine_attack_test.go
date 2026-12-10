@@ -14,7 +14,7 @@ import (
 )
 
 // Attacks on the CLI status output of the viewer's own PRs (Mine)
-// (openspec/changes/cross-organize/design-read.md 2・6・7, design.md 6).
+// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2・6・7, design.md 6).
 
 func statusTextInLang(t *testing.T, l i18n.Lang, st readmodel.Status) string {
 	t.Helper()

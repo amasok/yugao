@@ -83,7 +83,7 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 		return out, rate, err
 	}
 	if github.ValidLogin(viewer) {
-		out.Viewer = viewer // openspec/changes/cross-organize/design-read.md 3 章
+		out.Viewer = viewer // openspec/changes/archive/2026-12-10-cross-organize/design-read.md 3 章
 	}
 
 	registered := map[string]string{} // lower case → as registered

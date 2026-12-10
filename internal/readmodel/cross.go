@@ -48,7 +48,7 @@ type CrossRepo struct {
 	TheirsAwaiting map[int]int `json:"-"`
 	// Linked are the pull request numbers linked to an unclosed change here (at most
 	// 1000), and LinkedFull is whether there were more than 1000
-	// (openspec/changes/cross-organize/design-read.md 2.2).
+	// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2.2).
 	Linked     map[int]bool `json:"-"`
 	LinkedFull bool         `json:"-"`
 	// GitHub is the registered owner/name when known (""): clones of the same
@@ -220,7 +220,7 @@ type RepoNote struct {
 }
 
 // MinePR is an open pull request authored by the viewer in a registered repository
-// (openspec/changes/cross-organize/design.md 4.1, 6 章), read from GitHub and kept in
+// (openspec/changes/archive/2026-12-10-cross-organize/design.md 4.1, 6 章), read from GitHub and kept in
 // memory only.
 type MinePR struct {
 	Repo      string    `json:"repo"`
@@ -276,7 +276,7 @@ type Others struct {
 	TeamMore   int       `json:"team_more,omitempty"`
 	ReadAt     time.Time `json:"read_at"`
 	// Viewer is the token's login the reading was of ("" when not known): /@<it> is the
-	// viewer's own rows (openspec/changes/cross-organize/design-read.md 3 章).
+	// viewer's own rows (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 3 章).
 	Viewer string `json:"viewer,omitempty"`
 	// TeamsKnown is whether the viewer's organization teams are known for every owner.
 	TeamsKnown bool `json:"teams_known,omitempty"`
@@ -402,7 +402,7 @@ func ViewerLogin(s string) string {
 const AuthorMe = "@me"
 
 // CrossFilter is the cross-repo view's filters, all of them at once
-// (openspec/changes/cross-organize/design.md 2 章): "" is none.
+// (openspec/changes/archive/2026-12-10-cross-organize/design.md 2 章): "" is none.
 type CrossFilter struct {
 	Repo   string // a registered name: the rows of it only
 	Author string // a login, or AuthorMe

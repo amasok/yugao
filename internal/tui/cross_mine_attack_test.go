@@ -27,7 +27,7 @@ import (
 )
 
 // Independent attack tests for the cross-repo view's 「自分の PR」 section and
-// start-from-PR flow (openspec/changes/cross-organize design.md 4 章, design-read.md
+// start-from-PR flow (openspec/changes/archive/2026-12-10-cross-organize design.md 4 章, design-read.md
 // 6 & 8).
 
 func assertSafe80x24(t *testing.T, label, raw string) {

@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on --repo and --author (openspec/changes/cross-organize/design.md 6 章).
+// Attacks on --repo and --author (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章).
 
 func TestStatusAttackRefusedValues(t *testing.T) {
 	for _, args := range [][]string{

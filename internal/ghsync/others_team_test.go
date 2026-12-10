@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Tests of viewer's organization teams and retry behavior (openspec/changes/cross-organize/
+// Tests of viewer's organization teams and retry behavior (openspec/changes/archive/2026-12-10-cross-organize/
 // design-read.md 4・7 章).
 
 func TestOthersViewerTeamsAndOldSearchPR(t *testing.T) {

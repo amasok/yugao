@@ -114,7 +114,7 @@ func plannedBranch(r PlannedRow) string {
 }
 
 // ApplyMinePlanned removes planned branches that match any unlinked mine PR's (repo, head)
-// and sets that worktree on the matching MinePR rows (openspec/changes/cross-organize/
+// and sets that worktree on the matching MinePR rows (openspec/changes/archive/2026-12-10-cross-organize/
 // design-read.md 2.3). When p is not ok, nothing changes.
 func ApplyMinePlanned(mine []MinePR, p StatusPlanned) ([]MinePR, StatusPlanned) {
 	if p.State != PlannedOK || len(mine) == 0 {

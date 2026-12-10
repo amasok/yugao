@@ -10,7 +10,7 @@ import (
 )
 
 // The start of a review from the viewer's own pull request, in a registered repository
-// that has no store yet (openspec/changes/cross-organize design-read.md 8 章 の 2): git
+// that has no store yet (openspec/changes/archive/2026-12-10-cross-organize design-read.md 8 章 の 2): git
 // asked whether the review may be started on the pull request's base, before any store is
 // made. A repository with a store is gone into as any is (CrossOptions.Enter).
 

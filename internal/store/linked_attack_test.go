@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Attacks on CrossSummary.Linked (openspec/changes/cross-organize/design-read.md 2.2):
+// Attacks on CrossSummary.Linked (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2.2):
 // DISTINCT filtering, closed changes, hostile/non-integer/out-of-range pr_number values,
 // 1000/1001 boundary, and concurrent reads.
 

@@ -18,7 +18,7 @@ import (
 )
 
 // Attacks on get_status with reviews.mine, planned overlap, and author filters
-// (openspec/changes/cross-organize/design-read.md 2, 6, 7).
+// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2, 6, 7).
 
 func TestAttackGetStatusMinePlannedAndAuthorFilters(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

@@ -1,7 +1,7 @@
 package readmodel
 
 // The filters of `yugao status --repo/--author` and get_status {author}
-// (openspec/changes/cross-organize/design.md 6 章): the cross-repo view's (FilterCross),
+// (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章): the cross-repo view's (FilterCross),
 // applied to what was read before it is cut to its bounds. They change nothing that is
 // read: GitHub is asked as without them.
 

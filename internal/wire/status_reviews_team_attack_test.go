@@ -14,7 +14,7 @@ import (
 )
 
 // Attacks on organization team reading through wire: 24h skip in others-read.json and
-// agent sync counting once on retry (openspec/changes/cross-organize/design-read.md 4・7 章).
+// agent sync counting once on retry (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 4・7 章).
 
 func TestAttackStatusReviewsOrgRefused24hHoldAndNoNamesInGate(t *testing.T) {
 	x := newReviewsFx(t)

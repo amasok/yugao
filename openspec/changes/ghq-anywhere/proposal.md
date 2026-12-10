@@ -1,6 +1,6 @@
 # どこからでも横断の画面を開き、GitHub の owner から探して登録する (gh・ghq を前提に)。bare の形のリポジトリも扱う
 
-振る舞いを変える変更。Issue #114 と #110 に応える。横断の画面 (#15、ADR 0111、`openspec/changes/archive/2026-12-05-cross-repo-view/`)、PR 予定 (#65、`openspec/changes/archive/2026-12-09-cross-planned/`)、承認済みの `openspec/changes/cross-organize/` (段・絞り込み・チームの分け) の上に作る。今の振る舞いは `openspec/specs/`。
+振る舞いを変える変更。Issue #114 と #110 に応える。横断の画面 (#15、ADR 0111、`openspec/changes/archive/2026-12-05-cross-repo-view/`)、PR 予定 (#65、`openspec/changes/archive/2026-12-09-cross-planned/`)、承認済みの `openspec/changes/archive/2026-12-10-cross-organize/` (段・絞り込み・チームの分け) の上に作る。今の振る舞いは `openspec/specs/`。
 
 ## なぜ
 

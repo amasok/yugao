@@ -86,7 +86,7 @@ type (
 		err error
 	}
 	// mineStartedMsg is the start from one of the viewer's own pull requests (the cross-repo
-	// view's 自分の PR, openspec/changes/cross-organize design-read.md 8 章).
+	// view's 自分の PR, openspec/changes/archive/2026-12-10-cross-organize design-read.md 8 章).
 	mineStartedMsg struct {
 		number int
 		c      review.Change

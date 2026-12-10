@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The cross-repo view's 「自分の PR (まだ yugao にない)」 (openspec/changes/cross-organize
+// The cross-repo view's 「自分の PR (まだ yugao にない)」 (openspec/changes/archive/2026-12-10-cross-organize
 // design.md 4 章, design-read.md 8 章): the viewer's own open pull requests of the
 // registered repositories that no change of yugao is linked to, read with the others' pull
 // requests (kept in memory only); enter on one starts its review in the repository's

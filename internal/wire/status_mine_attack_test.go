@@ -18,7 +18,7 @@ import (
 )
 
 // Attacks on reading the viewer's own PRs end-to-end through wire
-// (openspec/changes/cross-organize/design-read.md 2・6・7 章).
+// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2・6・7 章).
 
 func TestAttackStatusMineCLIMCPConsistencyAndOverlap(t *testing.T) {
 	f := newPlanned(t, ".worktrees")

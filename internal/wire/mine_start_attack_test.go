@@ -24,7 +24,7 @@ import (
 )
 
 // Attack tests for starting from the viewer's own pull request in wire
-// (openspec/changes/cross-organize design-read.md 6 & 8): CheckStart failure before
+// (openspec/changes/archive/2026-12-10-cross-organize design-read.md 6 & 8): CheckStart failure before
 // store creation (including non-default bases), symlink/version tampering, remote vs
 // repo_meta spoofing, malicious GitHub responses, and boundary link states.
 

@@ -14,7 +14,7 @@ import (
 )
 
 // Attacks on reading the viewer's own open PRs in ghsync
-// (openspec/changes/cross-organize/design-read.md 2.1, 3, 6, 7).
+// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2.1, 3, 6, 7).
 
 func TestAttackOthersMineRefSanitizationAndTitleClipping(t *testing.T) {
 	badRefs := []string{

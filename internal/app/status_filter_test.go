@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The status's filters (openspec/changes/cross-organize/design.md 6 章, design-read.md 6
+// The status's filters (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章, design-read.md 6
 // 章): checked before anything is read, applied before the bounds.
 
 func filterFixture(t *testing.T) (*fakeFolders, *fakePeeker, *stubReviews, *moveClock) {

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Normal tests for team subheadings in the cross-repo view (openspec/changes/cross-organize/design.md 5 章).
+// Normal tests for team subheadings in the cross-repo view (openspec/changes/archive/2026-12-10-cross-organize/design.md 5 章).
 
 func teamModel(opt CrossOptions) *CrossModel {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
