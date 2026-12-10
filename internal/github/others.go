@@ -36,13 +36,16 @@ type ReviewRequest struct {
 
 // OtherPull is an open pull request as a repository's list or a search gave it.
 type OtherPull struct {
-	Number    int
-	Title     string
-	IsDraft   bool
-	UpdatedAt time.Time
-	Author    *Author // nil: no author (a deleted account)
-	Repo      string  // the search's repository.nameWithOwner ("" in a repository's list)
-	Requests  []ReviewRequest
+	Number            int
+	Title             string
+	IsDraft           bool
+	HeadRefName       string
+	BaseRefName       string
+	IsCrossRepository bool
+	UpdatedAt         time.Time
+	Author            *Author // nil: no author (a deleted account)
+	Repo              string  // the search's repository.nameWithOwner ("" in a repository's list)
+	Requests          []ReviewRequest
 }
 
 // RepoPulls is a repository's open pull requests, the newest first.
@@ -60,7 +63,7 @@ type RepoBatch struct {
 	Rate  RateLimit
 }
 
-const pullFields = `number title isDraft updatedAt author { login __typename }`
+const pullFields = `number title isDraft updatedAt headRefName baseRefName isCrossRepository author { login __typename }`
 
 const repoPullsFragment = `fragment repoPulls on Repository {
   nameWithOwner
@@ -88,13 +91,16 @@ func othersQuery(n int) string {
 }
 
 type pullJSON struct {
-	Number         int                             `json:"number"`
-	Title          string                          `json:"title"`
-	IsDraft        bool                            `json:"isDraft"`
-	UpdatedAt      time.Time                       `json:"updatedAt"`
-	Author         *Author                         `json:"author"`
-	Repository     *struct{ NameWithOwner string } `json:"repository"`
-	ReviewRequests *struct {
+	Number            int                             `json:"number"`
+	Title             string                          `json:"title"`
+	IsDraft           bool                            `json:"isDraft"`
+	HeadRefName       string                          `json:"headRefName"`
+	BaseRefName       string                          `json:"baseRefName"`
+	IsCrossRepository bool                            `json:"isCrossRepository"`
+	UpdatedAt         time.Time                       `json:"updatedAt"`
+	Author            *Author                         `json:"author"`
+	Repository        *struct{ NameWithOwner string } `json:"repository"`
+	ReviewRequests    *struct {
 		Nodes []struct {
 			RequestedReviewer *struct {
 				Typename     string `json:"__typename"`
@@ -106,7 +112,16 @@ type pullJSON struct {
 }
 
 func (p pullJSON) pull() OtherPull {
-	out := OtherPull{Number: p.Number, Title: p.Title, IsDraft: p.IsDraft, UpdatedAt: p.UpdatedAt, Author: p.Author}
+	out := OtherPull{
+		Number:            p.Number,
+		Title:             p.Title,
+		IsDraft:           p.IsDraft,
+		HeadRefName:       p.HeadRefName,
+		BaseRefName:       p.BaseRefName,
+		IsCrossRepository: p.IsCrossRepository,
+		UpdatedAt:         p.UpdatedAt,
+		Author:            p.Author,
+	}
 	if p.Repository != nil {
 		out.Repo = p.Repository.NameWithOwner
 	}
@@ -225,36 +240,40 @@ const (
 	searchAnyFragment  = `fragment prRequests on PullRequest { ` + pullFields + ` repository { nameWithOwner } reviewRequests(first: 10) { nodes { requestedReviewer { __typename ... on Team { combinedSlug } } } } }`
 )
 
-const othersSearchQuery = `query OthersSearch($direct: String!, $any: String!) {
+const othersSearchQuery = `query OthersSearch($direct: String!, $any: String!, $mine: String!) {
   direct: search(type: ISSUE, first: 100, query: $direct) { issueCount nodes { ...pr } }
   any: search(type: ISSUE, first: 100, query: $any) { issueCount nodes { ...prRequests } }
+  mine: search(type: ISSUE, first: 100, query: $mine) { issueCount nodes { ...pr } }
   rateLimit { remaining limit resetAt cost }
 }
 ` + searchPullFragment + "\n" + searchAnyFragment
 
-const othersSearchOrgQuery = `query OthersSearch($direct: String!, $any: String!, $owner: String!, $viewer: String!) {
+const othersSearchOrgQuery = `query OthersSearch($direct: String!, $any: String!, $mine: String!, $owner: String!, $viewer: String!) {
   direct: search(type: ISSUE, first: 100, query: $direct) { issueCount nodes { ...pr } }
   any: search(type: ISSUE, first: 100, query: $any) { issueCount nodes { ...prRequests } }
+  mine: search(type: ISSUE, first: 100, query: $mine) { issueCount nodes { ...pr } }
   org: organization(login: $owner) { teams(first: 100, userLogins: [$viewer]) { nodes { combinedSlug } } }
   rateLimit { remaining limit resetAt cost }
 }
 ` + searchPullFragment + "\n" + searchAnyFragment
 
-// ReviewSearch searches owner's open pull requests not the viewer's that ask the viewer
-// for a review: direct, of the viewer itself (user-review-requested:@me); any, of the
-// viewer or a team the viewer is in (review-requested:@me). When withOrg is true, it also
-// asks for the viewer's teams in owner. owner (and viewer when withOrg) must be of a
-// login's form: they are variable values, never put in the query.
-func (c *Client) ReviewSearch(ctx context.Context, owner, viewer string, withOrg bool) (direct, anyTeam SearchResult, org OrgResult, rate RateLimit, err error) {
+// ReviewSearch searches owner's open pull requests: direct, of the viewer itself
+// (user-review-requested:@me); any, of the viewer or a team the viewer is in
+// (review-requested:@me); mine, authored by the viewer (author:@me sort:updated-desc).
+// When withOrg is true, it also asks for the viewer's teams in owner. owner (and viewer
+// when withOrg) must be of a login's form: they are variable values, never put in the
+// query.
+func (c *Client) ReviewSearch(ctx context.Context, owner, viewer string, withOrg bool) (direct, anyTeam, mine SearchResult, org OrgResult, rate RateLimit, err error) {
 	if !ValidLogin(owner) || strings.HasSuffix(owner, "[bot]") {
-		return direct, anyTeam, org, rate, fmt.Errorf("github: not an owner: %q", c.clip(owner, 50))
+		return direct, anyTeam, mine, org, rate, fmt.Errorf("github: not an owner: %q", c.clip(owner, 50))
 	}
 	if withOrg && (!ValidLogin(viewer) || strings.HasSuffix(viewer, "[bot]")) {
-		return direct, anyTeam, org, rate, fmt.Errorf("github: not a viewer: %q", c.clip(viewer, 50))
+		return direct, anyTeam, mine, org, rate, fmt.Errorf("github: not a viewer: %q", c.clip(viewer, 50))
 	}
 	vars := map[string]any{
 		"direct": "is:pr is:open -author:@me user-review-requested:@me user:" + owner,
 		"any":    "is:pr is:open -author:@me review-requested:@me user:" + owner,
+		"mine":   "is:pr is:open author:@me user:" + owner + " sort:updated-desc",
 	}
 	query := othersSearchQuery
 	if withOrg {
@@ -264,12 +283,12 @@ func (c *Client) ReviewSearch(ctx context.Context, owner, viewer string, withOrg
 	}
 	resp, err := c.Query(ctx, query, vars)
 	if err != nil {
-		return direct, anyTeam, org, rate, err
+		return direct, anyTeam, mine, org, rate, err
 	}
 	errs := map[string]GraphQLError{}
 	for _, e := range resp.Errors {
 		if len(e.Path) == 0 {
-			return direct, anyTeam, org, resp.Rate, &APIError{Status: 200, Message: e.Message, Type: e.Type, Refused: true}
+			return direct, anyTeam, mine, org, resp.Rate, &APIError{Status: 200, Message: e.Message, Type: e.Type, Refused: true}
 		}
 		if _, ok := errs[e.Path[0]]; !ok {
 			errs[e.Path[0]] = e
@@ -277,7 +296,7 @@ func (c *Client) ReviewSearch(ctx context.Context, owner, viewer string, withOrg
 	}
 	var data map[string]json.RawMessage
 	if err := json.Unmarshal(resp.Data, &data); err != nil {
-		return direct, anyTeam, org, resp.Rate, &APIError{Status: 200, Message: "the answer is not of its form"}
+		return direct, anyTeam, mine, org, resp.Rate, &APIError{Status: 200, Message: "the answer is not of its form"}
 	}
 	read := func(alias string) SearchResult {
 		var s *struct {
@@ -337,5 +356,5 @@ func (c *Client) ReviewSearch(ctx context.Context, owner, viewer string, withOrg
 			}
 		}
 	}
-	return read("direct"), read("any"), org, resp.Rate, nil
+	return read("direct"), read("any"), read("mine"), org, resp.Rate, nil
 }

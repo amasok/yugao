@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Attacks on FilterCross (openspec/changes/cross-organize/design.md 2.3).
+// Attacks on FilterCross (openspec/changes/archive/2026-12-10-cross-organize/design.md 2.3).
 func TestFilterCrossAttackBoundaries(t *testing.T) {
 	change := CrossRow{Repo: "api", Head: "feat/login", Base: "main", Title: "Login"}
 	plan := PlannedRow{Repo: "web", Branch: "add-cache"}

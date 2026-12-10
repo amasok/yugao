@@ -247,6 +247,57 @@ SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','`+long+`','a
 	}
 }
 
+func TestCrossSummaryLinkedPRs(t *testing.T) {
+	c := gitDir(t, true)
+	rawExec(t, c,
+		change+`('c1','mine','main','feat/a','o','o','o','user',1,'published','A','agent:cli','1','1')`,
+		change+`('c2','mine','main','feat/b','o','o','o','user',1,'closed','B','agent:cli','1','1')`,
+		change+`('c3','theirs','main','feat/c','o','o','o','user',1,'open','C','agent:cli','1','1')`,
+		`UPDATE changes SET pr_number = 10 WHERE id = 'c1'`,
+		`UPDATE changes SET pr_number = 20 WHERE id = 'c2'`,
+		`UPDATE changes SET pr_number = 30 WHERE id = 'c3'`,
+	)
+	r, err := OpenReadOnly(bg, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := r.CrossSummary(bg)
+	r.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.LinkedFull || !s.Linked[10] || s.Linked[20] || !s.Linked[30] || len(s.Linked) != 2 {
+		t.Fatalf("linked = %+v, full = %v", s.Linked, s.LinkedFull)
+	}
+
+	// 1000 distinct unclosed PR numbers stays not full; 1001 sets LinkedFull.
+	c1000 := gitDir(t, true)
+	rawExec(t, c1000, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 1000)
+INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title,
+  pr_number, created_by, created_at, updated_at)
+SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', i, 'agent:cli','x','x' FROM n`)
+	r1, err := OpenReadOnly(bg, c1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s1, err := r1.CrossSummary(bg)
+	r1.Close()
+	if err != nil || s1.LinkedFull || len(s1.Linked) != 1000 {
+		t.Fatalf("1000: len=%d full=%v err=%v", len(s1.Linked), s1.LinkedFull, err)
+	}
+	rawExec(t, c1000, change+`('c1001','mine','main','b1001','o','o','o','user',0,'published','t','agent:cli','x','x')`,
+		`UPDATE changes SET pr_number = 1001 WHERE id = 'c1001'`)
+	r2, err := OpenReadOnly(bg, c1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2, err := r2.CrossSummary(bg)
+	r2.Close()
+	if err != nil || !s2.LinkedFull {
+		t.Fatalf("1001: full=%v err=%v", s2.LinkedFull, err)
+	}
+}
+
 func TestReadOnlyRefusesSwappedOrWidePlaces(t *testing.T) {
 	cases := map[string]func(t *testing.T, c string){
 		"symlinked db": func(t *testing.T, c string) {

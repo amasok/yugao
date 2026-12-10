@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the sections of the cross-repo view (openspec/changes/cross-organize
+// Attacks on the sections of the cross-repo view (openspec/changes/archive/2026-12-10-cross-organize
 // design.md 1 章).
 
 // A folded section stays folded after going into a repository and coming back.

@@ -49,35 +49,41 @@ base, title, turn, state, round, pr_number, unresolved, awaiting, pr_state, chec
 mark, among others. While schema_version stays 1, no key is removed or renamed and no
 meaning changes; keys may be added (ignore the ones you do not know).
 
---reviews adds the pull requests asked of you and the other people's open ones of the
-repositories registered in the cross-repo view with a GitHub owner/name (only those:
-not the remote of .git/config). It only reads GitHub (gh auth token), at most once a
-minute for the same repositories (the time and, for 24 hours when organization teams are
-refused, the entry point's time are kept in $XDG_STATE_HOME/yugao/others-read.json), and
-not while GitHub's limit is waited out. With --json it is the key "reviews": {state (ok,
-wait, unavailable, failed), reason, retry_after_sec, read_at, external,
-viewer_teams_known, counts, prs: [...], more, direct_note, team_note, direct_more,
-team_more, notes}. Each row of prs has viewer_teams when the viewer's teams are known.
-Titles, logins and teams are other people's text (external: true). Without --reviews,
-GitHub is not asked and nothing is written.
+--reviews adds the pull requests asked of you, the other people's open ones, and your
+open pull requests not yet linked to an unclosed yugao change of the repositories
+registered in the cross-repo view with a GitHub owner/name (only those: not the remote
+of .git/config). It only reads GitHub (gh auth token), at most once a minute for the
+same repositories (the time and, for 24 hours when organization teams are refused, the
+entry point's time are kept in $XDG_STATE_HOME/yugao/others-read.json), and not while
+GitHub's limit is waited out. With --json it is the key "reviews": {state (ok, wait,
+unavailable, failed), reason, retry_after_sec, read_at, external, viewer_teams_known,
+counts ({direct, team, none, mine}), mine: [{repo, number, title, head, base, draft,
+updated_at, worktree}], mine_notes: [{repo, text}], prs: [...], more, direct_note,
+team_note, direct_more, team_more, notes}. Each row of prs has viewer_teams when the
+viewer's teams are known; mine has at most 100 PRs (excluding forks). Starting a review
+of your PR is done in the TUI with enter (or N). Titles, branches, logins and teams are
+other people's or external text (external: true). Without --reviews, GitHub is not asked
+and nothing is written.
 
 --planned adds the planned branches: the worktrees, under the place set with p in the
 cross-repo view (folders.toml's worktrees), of the registered repositories whose branch
 has no yugao change yet. It reads only small files of the worktrees and the stores, runs
 no git and does not ask GitHub; inside a repository (or one of its worktrees) the
-repository's own, in a folder every registered one. With --json it is the key
-"planned": {state (ok, unavailable), reason, rows: [{repo, branch, worktree}], more,
-notes: [{repo, excluded, no_branch, more, text}]}; worktree is relative to the
+repository's own, in a folder every registered one. With --reviews, a planned branch
+matching an unlinked PR in reviews.mine is moved into mine[].worktree. With --json it is
+the key "planned": {state (ok, unavailable), reason, rows: [{repo, branch, worktree}],
+more, notes: [{repo, excluded, no_branch, more, text}]}; worktree is relative to the
 repository. A review of one is started with yugao review start --head <branch>.
 
 --repo <name> and --author <login|@me> filter what was read, as r and u of the
 cross-repo view do; GitHub is read as without them. --repo is a name registered in the
 cross-repo view, in a folder only (inside a repository it stops at once). --author @me
-keeps your changes and planned branches only; --author <login> keeps that person's pull
-requests only (no change of yours and no repository's line). With --json the key
-"filter": {repo, author, before} is added; repos, totals, reviews (counts and more)
-and planned are then of what passes, before cutting to their bounds, and
-filter.before: {direct, team, none} counts the reviews' rows read before filtering.`,
+keeps your changes, planned branches and your PRs (reviews.mine) only; --author <login>
+keeps that person's pull requests only (no change of yours and no repository's line).
+With --json the key "filter": {repo, author, before} is added; repos, totals, reviews
+(counts and more) and planned are then of what passes, before cutting to their bounds,
+and filter.before: {direct, team, none, mine} counts the reviews' rows read before
+filtering.`,
 		Example: `  yugao status
   yugao status --json
   yugao status --reviews
@@ -106,10 +112,10 @@ filter.before: {direct, team, none} counts the reviews' rows read before filteri
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the status as JSON (the same shape as the MCP tool get_status)")
-	cmd.Flags().BoolVar(&reviews, "reviews", false, "also read the pull requests asked of you and the other people's open ones from GitHub (read only, once a minute)")
+	cmd.Flags().BoolVar(&reviews, "reviews", false, "also read the pull requests asked of you, the other people's open ones, and your unlinked open PRs from GitHub (read only, once a minute)")
 	cmd.Flags().BoolVar(&planned, "planned", false, "also read the planned branches: the registered repositories' worktrees with no yugao change yet (read only, no GitHub)")
 	cmd.Flags().StringVar(&repo, "repo", "", "show only the registered repository of this name (in a folder only; read as without it)")
-	cmd.Flags().StringVar(&author, "author", "", "show only the rows of this author: @me (your changes and planned branches) or a GitHub login (their pull requests)")
+	cmd.Flags().StringVar(&author, "author", "", "show only the rows of this author: @me (your changes, planned branches and your PRs) or a GitHub login (their pull requests)")
 	return cmd
 }
 
@@ -118,7 +124,7 @@ filter.before: {direct, team, none} counts the reviews' rows read before filteri
 const ExitUsage = 2
 
 // The words of the filter's line and reviews' team subheadings
-// (openspec/changes/cross-organize/design.md 2.1・5・7 章).
+// (openspec/changes/archive/2026-12-10-cross-organize/design.md 2.1・5・7 章).
 var (
 	tFilterLine          = i18n.New("絞り込み: %s", "filter: %s")
 	tFilterRepo          = i18n.New("リポジトリ %s", "repository %s")
@@ -127,6 +133,10 @@ var (
 	tFilterSep           = i18n.New(" ・ ", " · ")
 	tReviewTeamUnknown   = i18n.New("どのチームか分かりません", "team unknown")
 	tReviewTeamsAllShown = i18n.New("入っているチームを確かめられないので、依頼されたチームをすべて出しています", "cannot confirm your teams, so showing all requested teams")
+	tMineSection         = i18n.New("自分の PR (まだ yugao にない) (%s に読みました)", "Your PRs (not in yugao yet) (read at %s)")
+	tMineSectionAt       = i18n.New("自分の PR (まだ yugao にない)", "Your PRs (not in yugao yet)")
+	tMineDraft           = i18n.New("下書き", "draft")
+	tMineStartHint       = i18n.New("始めるには TUI で enter (または N)", "to start one, press enter (or N) in the TUI")
 )
 
 // writeFilter writes the filter of st in l, when there is one, as the cross-repo view's
@@ -164,13 +174,66 @@ var markText = map[string]string{
 // writeStatus writes st as short lines (design.md 5 章), its reviews after them.
 func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 	w := out(cmd)
-	writeFilter(w, Lang(cmd), st)
+	l := Lang(cmd)
+	writeFilter(w, l, st)
 	writeChanges(w, st)
+	if st.Reviews != nil && st.Reviews.State == readmodel.ReviewsOK && (len(st.Reviews.Mine) > 0 || len(st.Reviews.MineNotes) > 0) {
+		writeMinePRs(w, l, *st.Reviews, st.Mode == readmodel.StatusFolder)
+	}
 	if st.Planned != nil {
 		writePlanned(w, *st.Planned)
 	}
 	if st.Reviews != nil {
-		writeReviews(w, Lang(cmd), *st.Reviews, st.Mode == readmodel.StatusFolder)
+		writeReviews(w, l, *st.Reviews, st.Mode == readmodel.StatusFolder)
+	}
+}
+
+func writeMinePRs(w io.Writer, l i18n.Lang, r readmodel.StatusReviews, folder bool) {
+	fmt.Fprintln(w)
+	if r.ReadAt.IsZero() {
+		fmt.Fprintln(w, tMineSectionAt.In(l))
+	} else {
+		fmt.Fprintln(w, tMineSection.F(l, r.ReadAt.Local().Format("15:04")))
+	}
+	repoWidth, numWidth, titleWidth := 0, 0, 0
+	for _, p := range r.Mine {
+		repoWidth = max(repoWidth, ansi.StringWidth(oneLine(p.Repo)))
+		numWidth = max(numWidth, len(fmt.Sprintf("#%d", p.Number)))
+		titleWidth = max(titleWidth, min(ansi.StringWidth(oneLine(p.Title)), maxTitlePad))
+	}
+	for _, n := range r.MineNotes {
+		if n.Repo != "" {
+			repoWidth = max(repoWidth, ansi.StringWidth(oneLine(n.Repo)))
+		}
+	}
+	for _, p := range r.Mine {
+		line := "  "
+		if folder {
+			line += pad(oneLine(p.Repo), repoWidth) + "  "
+		}
+		line += pad(fmt.Sprintf("#%d", p.Number), numWidth) + "  " + pad(oneLine(p.Title), titleWidth) + "  " +
+			oneLine(p.Head) + " → " + oneLine(p.Base)
+		var notes []string
+		if p.Draft {
+			notes = append(notes, tMineDraft.In(l))
+		}
+		if p.Worktree != "" {
+			notes = append(notes, oneLine(p.Worktree))
+		}
+		if len(notes) > 0 {
+			line += "  " + strings.Join(notes, "  ")
+		}
+		fmt.Fprintln(w, line)
+	}
+	for _, n := range r.MineNotes {
+		if folder && n.Repo != "" {
+			fmt.Fprintf(w, "  %s  %s\n", pad(oneLine(n.Repo), repoWidth), oneLine(n.Text))
+		} else {
+			fmt.Fprintf(w, "  %s\n", oneLine(n.Text))
+		}
+	}
+	if len(r.Mine) > 0 {
+		fmt.Fprintln(w, "  "+tMineStartHint.In(l))
 	}
 }
 
@@ -288,11 +351,11 @@ var reviewSections = []struct{ ask, title string }{
 }
 
 // maxTeamSubheadings is the most team subheadings shown in one reading
-// (openspec/changes/cross-organize/design-read.md 6 章).
+// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 6 章).
 const maxTeamSubheadings = 50
 
 // writeReviews writes the reviews r after the changes (openspec/changes/archive/2026-12-08-status-reviews
-// design.md 5 章, openspec/changes/cross-organize/design.md 5・6 章): one line when they
+// design.md 5 章, openspec/changes/archive/2026-12-10-cross-organize/design.md 5・6 章): one line when they
 // were not read, else the three sections with team subheadings under "チームに依頼". In a
 // repository (not folder) the repository's column is left out.
 func writeReviews(w io.Writer, l i18n.Lang, r readmodel.StatusReviews, folder bool) {

@@ -1319,6 +1319,13 @@ func (s *Sync) identity(ctx context.Context) (string, string, error) {
 // StartFromPR starts a review of pr's head branch (titled as pr) and links it to pr, in one
 // transaction, then syncs (N, design.md 2.5).
 func (s *Sync) StartFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR) (review.Change, readmodel.SyncResult, error) {
+	return s.startFromPR(ctx, by, pr, "")
+}
+
+// startFromPR starts a review of pr's head branch (titled as pr) and links it to pr, in
+// one transaction, then syncs; when expect is not "", the repository (both as prepared
+// and inside the write transaction) must match it (case-insensitively).
+func (s *Sync) startFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR, expect string) (review.Change, readmodel.SyncResult, error) {
 	if err := actor.Check(by, actor.OpLinkPR); err != nil {
 		return review.Change{}, readmodel.SyncResult{}, err
 	}
@@ -1333,7 +1340,15 @@ func (s *Sync) StartFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR
 	if err != nil {
 		return review.Change{}, readmodel.SyncResult{}, err
 	}
+	if !repoOK(meta, expect) {
+		return review.Change{}, readmodel.SyncResult{}, ErrRepoMismatch
+	}
 	err = s.store.Update(ctx, func(tx Tx) error {
+		if cur, ok, err := tx.RepoMeta(); err != nil {
+			return err
+		} else if ok && (!strings.EqualFold(cur.Repo(), meta.Repo()) || !repoOK(cur, expect)) {
+			return ErrRepoMismatch
+		}
 		if err := insertStart(tx, c, meta); err != nil {
 			return err
 		}
@@ -1343,6 +1358,9 @@ func (s *Sync) StartFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR
 		}
 		if m.Repo() == "" {
 			return ErrNotGitHub
+		}
+		if !repoOK(m, expect) {
+			return ErrRepoMismatch
 		}
 		return s.link(tx, c, m, pr)
 	})
@@ -1357,6 +1375,6 @@ func (s *Sync) StartFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR
 	}); err != nil {
 		return review.Change{}, readmodel.SyncResult{}, err
 	}
-	res, err := s.syncPR(ctx, by, c.ID)
+	res, _, err := s.syncRead(ctx, by, c.ID, syncRun{expect: expect})
 	return c, res, err
 }

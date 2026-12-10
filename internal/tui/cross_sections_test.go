@@ -14,7 +14,7 @@ import (
 )
 
 // sectionsModel is a view of 2 changes, a repository without changes and the others' pull
-// requests of the three asks (openspec/changes/cross-organize/design.md 1 章).
+// requests of the three asks (openspec/changes/archive/2026-12-10-cross-organize/design.md 1 章).
 func sectionsModel(opt CrossOptions) *CrossModel {
 	now := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
 	opt.Now = func() time.Time { return now }

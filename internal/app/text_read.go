@@ -37,6 +37,7 @@ var (
 	tMoreOf           = i18n.New("ほか %d 件", "%d more")
 	tDirectUnknown    = i18n.New("確かめられません (%s)", "cannot be confirmed (%s)")
 	tTeamUnknown      = i18n.New("チームへの依頼を確かめられませんでした (%s)。チームに依頼された PR も「指定なし」に出ています", "could not confirm the requests to teams (%s); pull requests requested of a team are shown as not requested too")
+	tMineUnknown      = i18n.New("一部の自分の PR を読めませんでした (%s)", "could not read some of your pull requests (%s)")
 	tSyncNoGitHub     = i18n.New("取り込めません: GitHub の owner/name が登録されていません", "cannot sync: no GitHub owner/name is registered")
 	tSyncStillRuns    = i18n.New("取り込めません: 前の取り込みが戻っていません", "cannot sync: the last sync has not come back")
 	tSyncCannot       = i18n.New("取り込めません: %s", "cannot sync: %s")

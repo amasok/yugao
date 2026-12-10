@@ -1,7 +1,7 @@
 package readmodel
 
 // The filters of `yugao status --repo/--author` and get_status {author}
-// (openspec/changes/cross-organize/design.md 6 章): the cross-repo view's (FilterCross),
+// (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章): the cross-repo view's (FilterCross),
 // applied to what was read before it is cut to its bounds. They change nothing that is
 // read: GitHub is asked as without them.
 
@@ -83,9 +83,18 @@ func FilterPlanned(p StatusPlanned, m CrossMatch) StatusPlanned {
 }
 
 // ReviewsFiltered is ReviewsOf of the rows of others m passes, those of the repositories
-// m passes noted, and the rows of others counted by their ask before they were filtered.
+// m passes noted, and the rows of others counted by their ask (and mine) before they were
+// filtered.
 func ReviewsFiltered(others Others, repos []CrossRepo, m CrossMatch) (StatusReviews, ReviewCounts) {
+	mine, mineNotes := UnlinkedMine(others, repos)
+	return ReviewsFilteredWithMine(others, repos, mine, mineNotes, m)
+}
+
+// ReviewsFilteredWithMine is ReviewsFiltered using the already computed unlinked mine PRs
+// and notes.
+func ReviewsFilteredWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes []RepoNote, m CrossMatch) (StatusReviews, ReviewCounts) {
 	var before ReviewCounts
+	before.Mine = len(mine)
 	prs := []OtherPR{}
 	for _, p := range others.PRs {
 		switch p.Ask {
@@ -110,5 +119,19 @@ func ReviewsFiltered(others Others, repos []CrossRepo, m CrossMatch) (StatusRevi
 		}
 		others.Notes = notes
 	}
-	return ReviewsOf(others, repos), before
+	var keptMine []MinePR
+	for _, p := range mine {
+		if m.Mine(p) {
+			keptMine = append(keptMine, p)
+		}
+	}
+	var keptMineNotes []RepoNote
+	if m.own() {
+		for _, n := range mineNotes {
+			if m.repo == "" || n.Repo == "" || n.Repo == m.repo {
+				keptMineNotes = append(keptMineNotes, n)
+			}
+		}
+	}
+	return ReviewsWithMine(others, repos, keptMine, keptMineNotes), before
 }

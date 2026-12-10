@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the cross-repo view's filters (openspec/changes/cross-organize/design.md 1.2,
+// Attacks on the cross-repo view's filters (openspec/changes/archive/2026-12-10-cross-organize/design.md 1.2,
 // 1.3, 2).
 
 func headerLine(c *CrossModel) string {

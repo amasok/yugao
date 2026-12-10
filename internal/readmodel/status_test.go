@@ -96,10 +96,13 @@ func TestStatusKeys(t *testing.T) {
 // 4 章), nested ones as parent.key. They are a promise as statusKeys are.
 var reviewsKeys = []string{
 	"reviews",
-	"reviews.counts", "reviews.direct_more", "reviews.direct_note", "reviews.external", "reviews.more",
-	"reviews.notes", "reviews.prs", "reviews.read_at", "reviews.reason", "reviews.retry_after_sec", "reviews.state",
-	"reviews.team_more", "reviews.team_note", "reviews.viewer_teams_known",
-	"reviews.counts.direct", "reviews.counts.none", "reviews.counts.team",
+	"reviews.counts", "reviews.direct_more", "reviews.direct_note", "reviews.external", "reviews.mine",
+	"reviews.mine_notes", "reviews.more", "reviews.notes", "reviews.prs", "reviews.read_at", "reviews.reason",
+	"reviews.retry_after_sec", "reviews.state", "reviews.team_more", "reviews.team_note", "reviews.viewer_teams_known",
+	"reviews.counts.direct", "reviews.counts.mine", "reviews.counts.none", "reviews.counts.team",
+	"reviews.mine.base", "reviews.mine.draft", "reviews.mine.head", "reviews.mine.number", "reviews.mine.repo",
+	"reviews.mine.title", "reviews.mine.updated_at", "reviews.mine.worktree",
+	"reviews.mine_notes.repo", "reviews.mine_notes.text",
 	"reviews.notes.repo", "reviews.notes.text",
 	"reviews.prs.answered", "reviews.prs.ask", "reviews.prs.author", "reviews.prs.draft", "reviews.prs.number",
 	"reviews.prs.repo", "reviews.prs.reviewing_change", "reviews.prs.team_unsure", "reviews.prs.teams",
@@ -111,10 +114,13 @@ var reviewsKeys = []string{
 func TestStatusReviewsKeys(t *testing.T) {
 	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	others := Others{ReadAt: now, TeamsKnown: true, DirectNote: "d", TeamNote: "t", DirectMore: 1, TeamMore: 2,
-		Notes: []RepoNote{{Repo: "docs", Text: "PR を読めません"}},
+		Notes:    []RepoNote{{Repo: "docs", Text: "PR を読めません"}},
+		MineFork: map[string]int{"api": 1},
+		Mine: []MinePR{{Repo: "api", Number: 98, Title: "m", Head: "feat/m", Base: "main", Draft: true,
+			UpdatedAt: now, Worktree: ".worktrees/m"}},
 		PRs: []OtherPR{{Repo: "api", Number: 52, Title: "t", Author: "alice", Draft: true, Ask: "team",
 			Teams: []string{"acme/x"}, ViewerTeams: []string{"acme/x"}, TeamsKnown: true, TeamUnsure: true, UpdatedAt: now}}}
-	r := ReviewsOf(others, []CrossRepo{{Name: "api", Theirs: map[int]string{52: "c-1"}, TheirsAwaiting: map[int]int{52: 2}}})
+	r := ReviewsOf(others, []CrossRepo{{Name: "api", Status: CrossOK, Theirs: map[int]string{52: "c-1"}, TheirsAwaiting: map[int]int{52: 2}}})
 	r.More = 1
 	st := StatusOf(StatusFolder, nil, now, "")
 	st.Reviews = &r

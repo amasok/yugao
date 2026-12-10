@@ -85,6 +85,14 @@ type (
 		res readmodel.SyncResult
 		err error
 	}
+	// mineStartedMsg is the start from one of the viewer's own pull requests (the cross-repo
+	// view's 自分の PR, openspec/changes/archive/2026-12-10-cross-organize design-read.md 8 章).
+	mineStartedMsg struct {
+		number int
+		c      review.Change
+		res    readmodel.SyncResult
+		err    error
+	}
 )
 
 func (g *ghState) init() {
@@ -893,6 +901,42 @@ func (m *Model) gotStarted(msg startedMsg) tea.Cmd {
 		m.setStatus("PR #" + itoa(msg.c.PRNumber) + " から始めました")
 	}
 	return tea.Batch(m.loadBoard(), m.open(msg.c.ID))
+}
+
+// startMine starts the review of the viewer's own pull request number (head into base),
+// read again from GitHub by its head and base, in the screen gone into: it is started
+// only when it is still open, the viewer's, linked to no change and its branch is here
+// (app.Sync.StartMine, user:tui). expect is the registration's owner/name.
+func (m *Model) startMine(number int, head, base, expect string) tea.Cmd {
+	sy := m.opt.Sync
+	if sy == nil {
+		m.setErr(app.ErrNoTheirs)
+		return nil
+	}
+	m.setStatus(tMineChecking.F(m.lang, number))
+	in := app.StartMineInput{Number: number, Head: head, Base: base, Expect: expect}
+	return m.track(func() tea.Msg {
+		c, res, err := sy.StartMine(m.ctx, me, in)
+		return mineStartedMsg{number: number, c: c, res: res, err: err}
+	})
+}
+
+func (m *Model) gotMineStarted(msg mineStartedMsg) tea.Cmd {
+	var ms *app.MineStartError
+	var ex *app.ExistsError
+	switch {
+	case errors.As(msg.err, &ms) && ms.Reason == app.MineLinked && ms.ID != "":
+		// Linked meanwhile: that change is opened.
+		m.setStatus(tMineLinkedOpen.F(m.lang, msg.number))
+		return tea.Batch(m.loadBoard(), m.open(ms.ID))
+	case errors.As(msg.err, &ms):
+		m.status, m.isErr = termsafe.String(ms.Localize(m.lang)), true
+		return m.reload()
+	case errors.As(msg.err, &ex):
+		m.setStatus(tMineExists.F(m.lang, msg.number))
+		return tea.Batch(m.loadBoard(), m.open(ex.ID))
+	}
+	return m.gotStarted(startedMsg{c: msg.c, res: msg.res, err: msg.err})
 }
 
 // pickKey handles N's choice.

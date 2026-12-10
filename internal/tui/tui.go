@@ -450,6 +450,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotStarted(msg)
 	case plannedStartedMsg:
 		return m, m.gotPlannedStarted(msg)
+	case mineStartedMsg:
+		return m, m.gotMineStarted(msg)
 	case othersReadMsg:
 		return m, m.gotOthers(msg)
 	case theirsSettingsMsg:

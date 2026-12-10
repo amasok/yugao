@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the status's filters (openspec/changes/cross-organize/design.md 6 章).
+// Attacks on the status's filters (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章).
 
 func TestStatusFilterAuthorBoundaries(t *testing.T) {
 	ok := []string{strings.Repeat("a", 39), "a-", "a--b", "A1", "x", "@me", "@ME", "@Me", "me", "ALICE"}

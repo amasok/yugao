@@ -8,7 +8,7 @@ import (
 )
 
 // The viewer's login of the reading reaches the view, only of a login's form
-// (openspec/changes/cross-organize/design-read.md 3 章).
+// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 3 章).
 func TestCrossOthersViewer(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"Alice-1", "Alice-1"},

@@ -106,18 +106,19 @@ func (c *CrossModel) gotPlanned(msg plannedMsg) tea.Cmd {
 	return c.next()
 }
 
-// plannedCount is how many planned branches there are, as last read.
+// plannedCount is how many planned branches there are, after those already shown in 自分の PR.
 func (c *CrossModel) plannedCount() int {
-	if c.planned == nil || c.planned.State != readmodel.PlannedOK || c.reg.Worktrees == "" {
+	_, _, p := c.mineRows()
+	if p == nil || p.State != readmodel.PlannedOK || c.reg.Worktrees == "" {
 		return 0
 	}
-	return len(c.planned.Rows) + c.planned.More
+	return len(p.Rows) + p.More
 }
 
 // plannedSection is the section of the planned branches, between the own changes and the
 // others' pull requests (cross-planned design.md 4.1, cross-organize design.md 1.1): nil
 // when the folder has no place for them.
-func (c *CrossModel) plannedSection(m readmodel.CrossMatch, on bool, nw, w int) *crossSection {
+func (c *CrossModel) plannedSection(p *readmodel.StatusPlanned, m readmodel.CrossMatch, on bool, nw, w int) *crossSection {
 	if !c.regOK || c.reg.Worktrees == "" || c.reg.Refused != "" {
 		return nil
 	}
@@ -125,7 +126,6 @@ func (c *CrossModel) plannedSection(m readmodel.CrossMatch, on bool, nw, w int) 
 	if c.planBusy {
 		s.extra = "  (読んでいます…)"
 	}
-	p := c.planned
 	switch {
 	case (p == nil || p.State != readmodel.PlannedOK) && on:
 		return nil // no row passes (design.md 1.2)

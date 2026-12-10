@@ -192,8 +192,79 @@ func TestOthersBatchesAndPartialFailures(t *testing.T) {
 	if lists != 3 || searches != 1 {
 		t.Errorf("queries: %d lists, %d searches", lists, searches)
 	}
-	if !strings.Contains(searchQuery, "org:") || !strings.Contains(searchQuery, "reviewRequests(first: 10)") {
-		t.Errorf("OthersSearch missing org or reviewRequests: %s", searchQuery)
+	if !strings.Contains(searchQuery, "org:") || !strings.Contains(searchQuery, "reviewRequests(first: 10)") ||
+		!strings.Contains(searchQuery, "mine:") || !strings.Contains(searchQuery, "headRefName") ||
+		!strings.Contains(searchQuery, "baseRefName") || !strings.Contains(searchQuery, "isCrossRepository") {
+		t.Errorf("OthersSearch missing fields: %s", searchQuery)
+	}
+}
+
+func TestOthersMinePRs(t *testing.T) {
+	imp, _, o := othersImporter(t)
+	var apiPRs []fakegithub.OtherPR
+	// 31 PRs so PR #10 (mine) is outside the newest 30 in the repository's list.
+	for i := 1; i <= 30; i++ {
+		apiPRs = append(apiPRs, fakegithub.OtherPR{Number: 100 + i, Author: "alice", UpdatedAt: ago(i)})
+	}
+	apiPRs = append(apiPRs,
+		fakegithub.OtherPR{Number: 10, Title: "old mine\x1b[2J\u202e", Author: "me", Head: "feat/old", Base: "main", UpdatedAt: ago(40)},
+		fakegithub.OtherPR{Number: 20, Title: "recent mine", Author: "me", Head: "feat/new", Base: "develop", Draft: true, UpdatedAt: ago(0)},
+		fakegithub.OtherPR{Number: 21, Title: "from fork", Author: "me", Head: "main", Base: "main", Cross: true, UpdatedAt: ago(1)},
+		fakegithub.OtherPR{Number: 22, Title: "same branch", Author: "me", Head: "main", Base: "main", UpdatedAt: ago(2)},
+		fakegithub.OtherPR{Number: 23, Title: "bad ref", Author: "me", Head: "bad..ref", Base: "main", UpdatedAt: ago(3)},
+	)
+	o.Repo("acme", "api", apiPRs...)
+	read, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read.Mine) != 2 {
+		t.Fatalf("mine = %+v", read.Mine)
+	}
+	if read.Mine[0].Number != 20 || !read.Mine[0].Draft || read.Mine[0].Head != "feat/new" || read.Mine[0].Base != "develop" {
+		t.Errorf("mine[0] = %+v", read.Mine[0])
+	}
+	if read.Mine[1].Number != 10 || !strings.HasPrefix(read.Mine[1].Title, "old mine") || strings.ContainsAny(read.Mine[1].Title, "\x1b\u202e") {
+		t.Errorf("mine[1] = %+v", read.Mine[1])
+	}
+	if read.MineFork["acme/api"] != 1 {
+		t.Errorf("MineFork = %+v, want 1", read.MineFork)
+	}
+	if read.MinePartial || read.MineErr != "" {
+		t.Errorf("partial=%v err=%q", read.MinePartial, read.MineErr)
+	}
+
+	// Failing the mine search keeps list-collected mine PRs and leaves direct/any untouched.
+	o.Repo("acme", "web",
+		fakegithub.OtherPR{Number: 1, Title: "direct", Author: "alice", Users: []string{"me"}, UpdatedAt: ago(1)},
+		fakegithub.OtherPR{Number: 2, Title: "mine web", Author: "me", Head: "fix/w", Base: "main", UpdatedAt: ago(2)},
+	)
+	o.FailSearch("mine", "FORBIDDEN")
+	read2, _, err := imp.OthersPRs(context.Background(), []string{"acme/api", "acme/web"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read2.MineErr == "" || len(read2.Mine) != 2 || len(read2.PRs) == 0 || read2.DirectErr != "" || read2.TeamErr != "" {
+		t.Fatalf("mine search failure affected reading: mine=%d err=%q prs=%d derr=%q terr=%q",
+			len(read2.Mine), read2.MineErr, len(read2.PRs), read2.DirectErr, read2.TeamErr)
+	}
+	o.FailSearch("mine", "")
+
+	// More than 100 mine PRs sets MinePartial and caps Mine at 100.
+	var many []fakegithub.OtherPR
+	for i := 1; i <= 105; i++ {
+		many = append(many, fakegithub.OtherPR{
+			Number: i, Title: fmt.Sprintf("m%d", i), Author: "me",
+			Head: fmt.Sprintf("b%d", i), Base: "main", UpdatedAt: ago(i),
+		})
+	}
+	o.Repo("beta", "many", many...)
+	read3, _, err := imp.OthersPRs(context.Background(), []string{"beta/many"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read3.Mine) != maxMine || !read3.MinePartial {
+		t.Errorf("many mine = %d, partial = %v", len(read3.Mine), read3.MinePartial)
 	}
 }
 

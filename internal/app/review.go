@@ -42,7 +42,19 @@ func (d *deps) prepareStart(ctx context.Context, by actor.Actor, in StartInput) 
 	if err != nil {
 		return c, review.RepoMeta{}, err
 	}
-	remote, err := d.remote(ctx)
+	var m review.RepoMeta
+	var ok bool
+	if err := d.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		m, ok, err = tx.RepoMeta()
+		return err
+	}); err != nil {
+		return c, review.RepoMeta{}, err
+	}
+	if ok {
+		return c, m, nil
+	}
+	remote, err := d.git.DefaultRemote(ctx)
 	if err != nil {
 		return c, review.RepoMeta{}, err
 	}
@@ -130,15 +142,16 @@ func checkBranches(ctx context.Context, git Git, remote, head, base string) (str
 }
 
 // CheckStart checks, with git only and before any store is opened, that a review of head
-// may be started on the repository's default branch (openspec/changes/cross-planned
-// design.md 4.2 の 2): the part of starting one that touches no store. The remote is the
+// may be started on base (the repository's default branch when "": openspec/changes/
+// cross-planned design.md 4.2 の 2; a pull request's own base: cross-organize
+// design-read.md 8 章): the part of starting one that touches no store. The remote is the
 // one git says to push to (a store's recorded one is checked again by StartReview).
-func CheckStart(ctx context.Context, git Git, head string) error {
+func CheckStart(ctx context.Context, git Git, head, base string) error {
 	remote, err := git.DefaultRemote(ctx)
 	if err != nil {
 		return err
 	}
-	_, _, _, err = checkBranches(ctx, git, remote, head, "")
+	_, _, _, err = checkBranches(ctx, git, remote, head, base)
 	return err
 }
 

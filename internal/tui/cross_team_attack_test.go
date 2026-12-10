@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// Attacks on organization team reading in TUI (openspec/changes/cross-organize/design-read.md 4・7 章).
+// Attacks on organization team reading in TUI (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 4・7 章).
 
 type tuiMoveClock struct{ now time.Time }
 

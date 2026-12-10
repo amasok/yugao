@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Attacks on organization teams in OthersPRs (openspec/changes/cross-organize/design-read.md 6・7 章).
+// Attacks on organization teams in OthersPRs (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 6・7 章).
 
 func TestAttackOthersHostileOrgTeamSlugsDropped(t *testing.T) {
 	imp, fake, o := othersImporter(t)

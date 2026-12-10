@@ -203,7 +203,7 @@ func TestAttackStatusReviewsEntryJSONKeys(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	want := []string{"counts", "direct_more", "direct_note", "external", "more", "notes", "prs", "read_at", "reason", "retry_after_sec", "state", "team_more", "team_note", "viewer_teams_known"}
+	want := []string{"counts", "direct_more", "direct_note", "external", "mine", "mine_notes", "more", "notes", "prs", "read_at", "reason", "retry_after_sec", "state", "team_more", "team_note", "viewer_teams_known"}
 	if strings.Join(keys, ",") != strings.Join(want, ",") {
 		t.Errorf("keys = %v", keys)
 	}

@@ -59,6 +59,12 @@ type CrossOptions struct {
 	// none), else opened without migrating it (openspec/changes/cross-planned design.md
 	// 4.2). The error's text is shown as it is.
 	StartPlanned func(ctx context.Context, name, dir, branch string, create bool) (opt Options, close func() error, err error)
+	// StartMine builds the screen of the registered repository name, which has no store, to
+	// start the review of the user's own pull request number (head into base) in, checking
+	// git on that base first and making the store only after the user was shown there was
+	// none (openspec/changes/archive/2026-12-10-cross-organize design-read.md 8 章). A repository with a store
+	// is gone into by Enter. The error's text is shown as it is.
+	StartMine func(ctx context.Context, name string, number int, head, base string) (opt Options, close func() error, err error)
 	// PlannedPoll is how often the planned branches are read again: 0 is every 30
 	// seconds, below 0 never.
 	PlannedPoll time.Duration
@@ -132,6 +138,7 @@ type CrossModel struct {
 	migrating bool      // going in migrates: no key is taken, not even q
 	waitIn    *enterReq // going in once the view's work stopped
 	planAsk   *planAsk  // the confirmation to start a planned branch
+	mineAsk   *mineAsk  // the confirmation to start one of the viewer's pull requests
 	place     *placeInput
 
 	// The repository's screen gone into.
@@ -154,6 +161,10 @@ type enterReq struct {
 	// plan is the planned branch to start once in (create: the store is made).
 	plan   *readmodel.PlannedRow
 	create bool
+	// mine is the number of the viewer's own pull request (head into base) to start once
+	// in; expect is the registration's owner/name it was read of.
+	mine       int
+	head, base string
 }
 
 // NewCross makes the cross-repo view on opt.
@@ -615,6 +626,19 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
 		}
 	}
+	if req.mine > 0 && req.create {
+		start := c.opt.StartMine
+		if start == nil {
+			c.opening = ""
+			c.resumeBG()
+			c.setStatus(tMineNoStart.In(c.lang))
+			return nil
+		}
+		return func() tea.Msg {
+			opt, closeFn, err := start(ctx, req.name, req.mine, req.head, req.base)
+			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
+		}
+	}
 	if enter == nil {
 		c.opening = ""
 		c.resumeBG()
@@ -663,6 +687,8 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 		cmds = append(cmds, in.startTheirs(msg.req.pr, msg.req.label, msg.req.expect))
 	case msg.req.plan != nil:
 		cmds = append(cmds, in.startPlanned(msg.req.plan.Head))
+	case msg.req.mine > 0:
+		cmds = append(cmds, in.startMine(msg.req.mine, msg.req.head, msg.req.base, msg.req.expect))
 	}
 	return c.wrap(c.gen, tea.Batch(cmds...))
 }

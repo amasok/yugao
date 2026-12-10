@@ -17,7 +17,7 @@ import (
 )
 
 // Independent attack tests on team subheadings in the cross-repo view
-// (openspec/changes/cross-organize/design.md 1・2・3・5 章, design-read.md 6 章).
+// (openspec/changes/archive/2026-12-10-cross-organize/design.md 1・2・3・5 章, design-read.md 6 章).
 
 func assertViewSafe(t *testing.T, raw string) {
 	t.Helper()

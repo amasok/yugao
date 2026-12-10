@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The cross-repo view's filters (openspec/changes/cross-organize/design.md 2 章).
+// The cross-repo view's filters (openspec/changes/archive/2026-12-10-cross-organize/design.md 2 章).
 
 // moveTo puts the cursor on the row of key.
 func moveTo(t *testing.T, c *CrossModel, key string) {

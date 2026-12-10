@@ -36,17 +36,17 @@
 - [x] 5.3 文書 (日本語と英語)
 
 ## 6. 自分の PR の読み (PR 6、#109)
-- [ ] 6.1 `internal/github/others.go`: `pullFields` に `headRefName baseRefName isCrossRepository`、検索 `mine` (`sort:updated-desc`)
-- [ ] 6.2 `internal/ghsync/others.go`: `Mine`・`MineFork`・`MinePartial`・`MineErr` (design-read.md 2.1)
-- [ ] 6.3 `internal/store/existing.go`: `CrossSummary` で `Linked` (1000 件、`LinkedFull`)。`internal/app`: `get_status` の読みでも同じ、同じ `owner/name` の登録の和
-- [ ] 6.4 `internal/readmodel`: `MinePR`・`UnlinkedMine`・PR 予定との重なり (2.2・2.3)、`StatusReviews.Mine`・`Counts.Mine`・`MineNotes`、`MaxReviewMine`。`FilterCross` で `mine` も絞る
-- [ ] 6.5 `internal/cli/status.go`: 文の「自分の PR (まだ yugao にない)」の段と「始めるには TUI」。MCP の説明
-- [ ] 6.6 テスト: design-read.md 7 章の 1・3・4、`status --json --reviews` と `get_status` の `mine` が同じ、`--reviews --planned` で重なりが PR 予定から外れる、`--author alice` で `mine` が空・`--author @me` で残る
-- [ ] 6.7 文書 (日本語と英語)
+- [x] 6.1 `internal/github/others.go`: `pullFields` に `headRefName baseRefName isCrossRepository`、検索 `mine` (`sort:updated-desc`)
+- [x] 6.2 `internal/ghsync/others.go`: `Mine`・`MineFork`・`MinePartial`・`MineErr` (design-read.md 2.1)
+- [x] 6.3 `internal/store/existing.go`: `CrossSummary` で `Linked` (1000 件、`LinkedFull`)。`internal/app`: `get_status` の読みでも同じ、同じ `owner/name` の登録の和
+- [x] 6.4 `internal/readmodel`: `MinePR`・`UnlinkedMine`・PR 予定との重なり (2.2・2.3)、`StatusReviews.Mine`・`Counts.Mine`・`MineNotes`、`MaxReviewMine`。`FilterCross` で `mine` も絞る
+- [x] 6.5 `internal/cli/status.go`: 文の「自分の PR (まだ yugao にない)」の段と「始めるには TUI」。MCP の説明
+- [x] 6.6 テスト: design-read.md 7 章の 1・3・4、`status --json --reviews` と `get_status` の `mine` が同じ、`--reviews --planned` で重なりが PR 予定から外れる、`--author alice` で `mine` が空・`--author @me` で残る
+- [x] 6.7 文書 (日本語と英語)
 
 ## 7. 自分の PR の段と始める流れ (PR 7、#109)
-- [ ] 7.1 `internal/tui/cross_view.go`・`cross_sections.go`: `minepr` の段 (design.md 4.1)、上の右の「自分の PR n」、`r`・`u`・`/@` と折り畳み
-- [ ] 7.2 確かめの画面 (`planAsk` と同じ作り) と `enterReq.mine`・`create`。`internal/app/review.go`: `CheckStart` に base を渡せるようにする
-- [ ] 7.3 `internal/tui/github.go`・`tui.go`: 入ったあと `FindOpenPRs(owner, name, head, base)` で確かめて `StartFromPR`、始めないときのわけ (design-read.md 8 章)
-- [ ] 7.4 テスト: 始める (データあり・データなしで作る・base が既定のブランチでない PR)、`n` で何も起きない、確かめのあとに PR が結ばれた・head が変わった・閉じた、手元にブランチが無い、開いた PR が 60 件あるリポジトリの古い PR、登録と違う remote、取り込み中に `enter`
-- [ ] 7.5 文書: `docs/tui.md` の横断の画面と「PR から始める (`N`)」、英語版
+- [x] 7.1 `internal/tui/cross_view.go`・`cross_sections.go`: `minepr` の段 (design.md 4.1)、上の右の「自分の PR n」、`r`・`u`・`/@` と折り畳み
+- [x] 7.2 確かめの画面 (`planAsk` と同じ作り) と `enterReq.mine`・`create`。`internal/app/review.go`: `CheckStart` に base を渡せるようにする
+- [x] 7.3 `internal/tui/github.go`・`tui.go`: 入ったあと `FindOpenPRs(owner, name, head, base)` で確かめて `StartFromPR`、始めないときのわけ (design-read.md 8 章)
+- [x] 7.4 テスト: 始める (データあり・データなしで作る・base が既定のブランチでない PR)、`n` で何も起きない、確かめのあとに PR が結ばれた・head が変わった・閉じた、手元にブランチが無い、開いた PR が 60 件あるリポジトリの古い PR、登録と違う remote、取り込み中に `enter`
+- [x] 7.5 文書: `docs/tui.md` の横断の画面と「PR から始める (`N`)」、英語版

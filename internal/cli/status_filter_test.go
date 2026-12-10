@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// --repo and --author (openspec/changes/cross-organize/design.md 6 章).
+// --repo and --author (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章).
 
 type filterRepos struct{ names []string }
 
