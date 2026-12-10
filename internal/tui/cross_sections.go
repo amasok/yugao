@@ -17,6 +17,7 @@ import (
 const (
 	secChanges     = "changes"
 	secRepos       = "repos"
+	secMine        = "minepr"
 	secPlanned     = "planned"
 	secOthers      = "others"
 	secDirect      = "others/direct"
@@ -29,7 +30,7 @@ const (
 const maxTeamSubheadings = 50
 
 // allSections are the ids of the sections the view may have.
-var allSections = []string{secChanges, secRepos, secPlanned, secOthers, secDirect, secTeam, secNone}
+var allSections = []string{secChanges, secRepos, secMine, secPlanned, secOthers, secDirect, secTeam, secNone}
 
 // foldedAtFirst are the sections folded when the view opens (design.md 1.1).
 func foldedAtFirst() map[string]bool { return map[string]bool{secNone: true} }
@@ -268,7 +269,11 @@ func (c *CrossModel) sections(w int) []*crossSection {
 		out = append(out, rs)
 	}
 
-	if p := c.plannedSection(m, on, nw, w); p != nil {
+	mineRows, mineNotes, planned := c.mineRows()
+	if ms := c.mineSection(mineRows, mineNotes, m, on, now, nw, w); ms != nil {
+		out = append(out, ms)
+	}
+	if p := c.plannedSection(planned, m, on, nw, w); p != nil {
 		out = append(out, p)
 	}
 	if o := c.othersSection(m, on, now, nw, w); o != nil {
