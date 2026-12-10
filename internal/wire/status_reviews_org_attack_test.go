@@ -17,6 +17,7 @@ import (
 func TestAttackStatusReviewsSymlinkAndBrokenGateStopGitHub(t *testing.T) {
 	t.Run("symlink gate stops CLI and MCP without hitting GitHub", func(t *testing.T) {
 		x := newReviewsFx(t)
+		n0 := x.asked()
 		state := x.state(t)
 		if err := os.MkdirAll(state, 0o700); err != nil {
 			t.Fatal(err)
@@ -42,13 +43,14 @@ func TestAttackStatusReviewsSymlinkAndBrokenGateStopGitHub(t *testing.T) {
 		if err != nil || st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
 			t.Fatalf("MCP reviews = %+v, err = %v", st.Reviews, err)
 		}
-		if x.asked() != 0 {
-			t.Errorf("GitHub asked %d times on symlink gate", x.asked())
+		if x.asked() != n0 {
+			t.Errorf("GitHub asked %d new times on symlink gate", x.asked()-n0)
 		}
 	})
 
 	t.Run("broken gate replaced first then recovers on next call", func(t *testing.T) {
 		x := newReviewsFx(t)
+		n0 := x.asked()
 		state := x.state(t)
 		if err := os.MkdirAll(state, 0o700); err != nil {
 			t.Fatal(err)
@@ -58,12 +60,12 @@ func TestAttackStatusReviewsSymlinkAndBrokenGateStopGitHub(t *testing.T) {
 		}
 
 		r1 := x.read(t, x.folder, state)
-		if r1.State != readmodel.ReviewsUnavailable || x.asked() != 0 {
-			t.Fatalf("1st read = %+v (asked=%d)", r1, x.asked())
+		if r1.State != readmodel.ReviewsUnavailable || x.asked() != n0 {
+			t.Fatalf("1st read = %+v (asked=%d, want %d)", r1, x.asked(), n0)
 		}
 		r2 := x.read(t, x.folder, state)
-		if r2.State != readmodel.ReviewsOK || x.asked() == 0 {
-			t.Fatalf("2nd read = %+v (asked=%d)", r2, x.asked())
+		if r2.State != readmodel.ReviewsOK || x.asked() <= n0 {
+			t.Fatalf("2nd read = %+v (asked=%d, baseline=%d)", r2, x.asked(), n0)
 		}
 	})
 }
