@@ -6,10 +6,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // The forms of a repository and its worktrees (openspec/changes/ghq-anywhere
@@ -304,6 +306,64 @@ func TestRepoWorktreesNameGit(t *testing.T) {
 	// A place not made yet is no worktree.
 	if w, err := RepoWorktrees(b.Dir, b.WorktreeDir+"-none"); err != nil || len(w.List) != 0 {
 		t.Errorf("missing place: %+v, %v", w, err)
+	}
+}
+
+// Form 3's absolute worktrees place is refused when it is the home folder or the
+// settings' folder (or inside it, even before it exists or through a link).
+func TestRepoWorktreesNameGitHomeAndSettings(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(base, "home")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgHome := filepath.Join(base, "xdg")
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", cfgHome)
+	cfg := xdg.ConfigDir()
+
+	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
+	// Even before cfg exists on disk, cfg and cfg/wt are refused as *RepoError.
+	for _, bad := range []string{home, cfg, filepath.Join(cfg, "wt"), filepath.Join(base, "esc\x1b")} {
+		if _, err := RepoWorktrees(b.Dir, bad); err == nil {
+			t.Errorf("place %q accepted", bad)
+		} else {
+			repoErr(t, err)
+		}
+	}
+	// Once cfg and links exist, cfg, cfg/wt and links to them or home are refused.
+	if err := os.MkdirAll(filepath.Join(cfg, "wt"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfgLink := filepath.Join(base, "cfglink")
+	if err := os.Symlink(cfg, cfgLink); err != nil {
+		t.Fatal(err)
+	}
+	homeLink := filepath.Join(base, "homelink")
+	if err := os.Symlink(home, homeLink); err != nil {
+		t.Fatal(err)
+	}
+	badPlaces := []string{home, homeLink, cfg, filepath.Join(cfg, "wt"), cfgLink, filepath.Join(cfgLink, "wt")}
+	if runtime.GOOS == "darwin" {
+		badPlaces = append(badPlaces, strings.ToUpper(cfg), filepath.Join(strings.ToUpper(cfg), "wt"))
+	}
+	for _, bad := range badPlaces {
+		if _, err := RepoWorktrees(b.Dir, bad); err == nil {
+			t.Errorf("place %q accepted", bad)
+		} else {
+			repoErr(t, err)
+		}
+	}
+	// A folder inside home (not home itself, not cfg) is allowed.
+	inHome := filepath.Join(home, "wt")
+	b.WorktreeDir = inHome
+	b.AddWorktree("topic", "topic", true)
+	w, err := RepoWorktrees(b.Dir, inHome)
+	if got := listOf(t, w, err); got != filepath.Join(inHome, "topic")+"=topic" {
+		t.Errorf("inHome: %q", got)
 	}
 }
 

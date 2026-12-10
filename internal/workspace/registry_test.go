@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -440,5 +441,253 @@ func TestLocateManyOwners(t *testing.T) {
 	os.Rename(n.Dir, filepath.Join(host, "zz-acme", "api"))
 	if got := Locate([]string{base}, "zz-acme/api"); len(got) != 1 || got[0].Err != nil {
 		t.Errorf("exact beyond 2,000: %+v", got)
+	}
+}
+
+// Concurrent writers on repos.toml keep all entries, leave no lock behind, and readers
+// never see a torn file.
+func TestRegistryAddConcurrently(t *testing.T) {
+	x := newReg(t)
+	var wg sync.WaitGroup
+	errs := make(chan error, 16)
+	for i := range 8 {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			p := filepath.Join(x.base, fmt.Sprintf("repo-%d", i))
+			errs <- NewRegistry(x.cfg).Add(Entry{GitHub: fmt.Sprintf("acme/r%d", i), Path: p}, false)
+		}()
+		go func() {
+			defer wg.Done()
+			r := NewRegistry(x.cfg)
+			for range 5 {
+				if es, err := r.Load(); err != nil || es.Refused != "" {
+					errs <- fmt.Errorf("load during writes: %+v, %w", es, err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	es := x.load(t)
+	if len(es.Repos) != 8 || es.Skipped != 0 || es.FromFolders {
+		t.Fatalf("es = %+v", es)
+	}
+	ents, err := os.ReadDir(x.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range ents {
+		if e.Name() != ReposFile {
+			t.Errorf("left behind: %s", e.Name())
+		}
+	}
+	if fi, err := os.Stat(filepath.Join(x.cfg, ReposFile)); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("repos.toml mode = %v, err = %v", fi, err)
+	}
+}
+
+// A repos.toml (or its settings' folder) that may not be used is refused, and no write
+// changes it.
+func TestRegistryRefusedRegistrations(t *testing.T) {
+	cases := map[string]func(t *testing.T, x *regFixture){
+		"broken": func(t *testing.T, x *regFixture) {
+			os.MkdirAll(x.cfg, 0o700)
+			os.WriteFile(filepath.Join(x.cfg, ReposFile), []byte("[[repo]\npath = "), 0o600)
+		},
+		"wide file": func(t *testing.T, x *regFixture) {
+			os.MkdirAll(x.cfg, 0o700)
+			os.WriteFile(filepath.Join(x.cfg, ReposFile), []byte("version = 1\n"), 0o666)
+			os.Chmod(filepath.Join(x.cfg, ReposFile), 0o666)
+		},
+		"link": func(t *testing.T, x *regFixture) {
+			os.MkdirAll(x.cfg, 0o700)
+			other := filepath.Join(t.TempDir(), "r.toml")
+			os.WriteFile(other, []byte("version = 1\n"), 0o600)
+			os.Symlink(other, filepath.Join(x.cfg, ReposFile))
+		},
+		"too large": func(t *testing.T, x *regFixture) {
+			os.MkdirAll(x.cfg, 0o700)
+			os.WriteFile(filepath.Join(x.cfg, ReposFile), []byte("# "+strings.Repeat("x", MaxFile)+"\n"), 0o600)
+		},
+		"wide folder": func(t *testing.T, x *regFixture) {
+			os.MkdirAll(x.cfg, 0o700)
+			os.WriteFile(filepath.Join(x.cfg, ReposFile), []byte("version = 1\n"), 0o600)
+			os.Chmod(x.cfg, 0o777)
+		},
+	}
+	for name, spoil := range cases {
+		t.Run(name, func(t *testing.T) {
+			x := newReg(t)
+			spoil(t, x)
+			path := filepath.Join(x.cfg, ReposFile)
+			before, _ := os.ReadFile(path)
+			es := x.load(t)
+			if es.Refused == "" || len(es.Repos) != 0 {
+				t.Fatalf("es = %+v", es)
+			}
+			if err := x.r.Add(Entry{GitHub: "acme/api"}, true); err == nil {
+				t.Error("Add wrote over a registration it may not use")
+			}
+			if err := x.r.Remove("acme/api", true); err == nil {
+				t.Error("Remove wrote over a registration it may not use")
+			}
+			if err := x.r.SetWorktrees("acme/api", ".wt", true); err == nil {
+				t.Error("SetWorktrees wrote over a registration it may not use")
+			}
+			if err := x.r.SetPlanned(".wt", true); err == nil {
+				t.Error("SetPlanned wrote over a registration it may not use")
+			}
+			if after, _ := os.ReadFile(path); string(after) != string(before) {
+				t.Error("repos.toml changed")
+			}
+		})
+	}
+}
+
+// The settings' folder inside a registered repository's path (or at it) makes nothing be
+// created on Add, and refuses Load and every write when present in repos.toml.
+func TestRegistrySettingsInsideRepo(t *testing.T) {
+	x := newReg(t)
+	repo := filepath.Join(x.base, "api")
+	for _, cfg := range []string{filepath.Join(repo, ".config", "yugao"), repo} {
+		r := NewRegistry(cfg)
+		if err := r.Add(Entry{Path: repo}, false); err == nil {
+			t.Errorf("Add(%s) with cfg %s succeeded", repo, cfg)
+		}
+		if _, err := os.Lstat(cfg); !os.IsNotExist(err) {
+			t.Errorf("Add created %s: %v", cfg, err)
+		}
+		if _, err := os.Lstat(repo); !os.IsNotExist(err) {
+			t.Errorf("Add created %s: %v", repo, err)
+		}
+	}
+	cfg := filepath.Join(repo, ".config", "yugao")
+	r := NewRegistry(cfg)
+	if err := os.MkdirAll(cfg, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body := fmt.Sprintf("version = 1\n[[repo]]\npath = %q\n", repo)
+	p := filepath.Join(cfg, ReposFile)
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	es, err := r.Load()
+	if err != nil || !strings.Contains(es.Refused, "登録したリポジトリの中") || len(es.Repos) != 0 {
+		t.Fatalf("Load = %+v, %v", es, err)
+	}
+	for name, fn := range map[string]func() error{
+		"Add":          func() error { return r.Add(Entry{GitHub: "acme/other"}, true) },
+		"Remove":       func() error { return r.Remove(repo, true) },
+		"SetWorktrees": func() error { return r.SetWorktrees(repo, ".wt", true) },
+		"SetPlanned":   func() error { return r.SetPlanned(".wt", true) },
+	} {
+		if err := fn(); err == nil {
+			t.Errorf("%s wrote while settings' folder is inside a registered repo", name)
+		}
+	}
+	if readOf(t, p) != body {
+		t.Error("repos.toml changed")
+	}
+	// Through a symlink to the repo: Add still refuses without creating settings or lock.
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repoLink := filepath.Join(x.base, "repolink")
+	if err := os.Symlink(repo, repoLink); err != nil {
+		t.Fatal(err)
+	}
+	cfgViaLink := filepath.Join(repo, ".config", "via-link")
+	if err := NewRegistry(cfgViaLink).Add(Entry{Path: repoLink}, false); err == nil {
+		t.Error("Add through symlinked repo succeeded")
+	}
+	if _, err := os.Lstat(cfgViaLink); !os.IsNotExist(err) {
+		t.Errorf("Add created %s: %v", cfgViaLink, err)
+	}
+}
+
+// Form 3's absolute worktrees place may not be /, the home folder, nor the settings'
+// folder or inside it (also through links), when added, changed or loaded.
+func TestRegistryAbsoluteWorktrees(t *testing.T) {
+	x := newReg(t)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(x.cfg, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfgLink := filepath.Join(x.base, "cfglink")
+	if err := os.Symlink(x.cfg, cfgLink); err != nil {
+		t.Fatal(err)
+	}
+	homeLink := filepath.Join(x.base, "homelink")
+	if err := os.Symlink(home, homeLink); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(x.base, "api.git")
+	okAbs := filepath.Join(x.base, "api-worktrees")
+	if err := x.r.Add(Entry{Path: repo, Worktrees: okAbs}, false); err != nil {
+		t.Fatalf("valid absolute worktrees: %v", err)
+	}
+	badPlaces := []string{
+		"/",
+		home,
+		home + "/",
+		homeLink,
+		x.cfg,
+		filepath.Join(x.cfg, "wt"),
+		cfgLink,
+		filepath.Join(cfgLink, "wt"),
+		x.base + "/",
+		x.base + "/a/../b",
+		"/tmp/bad\x1bwt",
+	}
+	if runtime.GOOS == "darwin" {
+		badPlaces = append(badPlaces, strings.ToUpper(x.cfg), filepath.Join(strings.ToUpper(x.cfg), "wt"))
+	}
+	for _, bad := range badPlaces {
+		if err := x.r.Add(Entry{Path: filepath.Join(x.base, "other.git"), Worktrees: bad}, false); err == nil {
+			t.Errorf("Add accepted worktrees %q", bad)
+		}
+		if err := x.r.SetWorktrees(repo, bad, false); err == nil {
+			t.Errorf("SetWorktrees accepted %q", bad)
+		}
+	}
+	for _, bad := range []string{"/", home, homeLink, "/tmp/bad\x1bwt"} {
+		if ValidEntryWorktrees(bad) {
+			t.Errorf("ValidEntryWorktrees(%q) = true", bad)
+		}
+	}
+	// A folder inside home (not home itself) is allowed.
+	inHome := filepath.Join(home, "wt")
+	if !ValidEntryWorktrees(inHome) {
+		t.Errorf("ValidEntryWorktrees(%q) = false", inHome)
+	}
+	if err := x.r.SetWorktrees(repo, inHome, false); err != nil {
+		t.Errorf("SetWorktrees(%q): %v", inHome, err)
+	}
+	// Hand-written bad worktrees in repos.toml are skipped on Load.
+	var sb strings.Builder
+	sb.WriteString("version = 1\n")
+	for i, bad := range badPlaces {
+		fmt.Fprintf(&sb, "[[repo]]\ngithub = \"acme/bad%d\"\nworktrees = %q\n", i, bad)
+	}
+	fmt.Fprintf(&sb, "[[repo]]\npath = %q\nworktrees = %q\n", repo, okAbs)
+	if err := os.WriteFile(filepath.Join(x.cfg, ReposFile), []byte(sb.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	es := x.load(t)
+	if got := keys(es); got != "@"+repo+"#"+okAbs {
+		t.Errorf("loaded = %q", got)
+	}
+	if es.Skipped != len(badPlaces) {
+		t.Errorf("skipped = %d, want %d", es.Skipped, len(badPlaces))
 	}
 }

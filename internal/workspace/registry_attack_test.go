@@ -109,6 +109,9 @@ func TestRegistryAttackSettingsInsideARepo(t *testing.T) {
 	if err := r.Add(Entry{Path: repo}, true); err == nil {
 		t.Error("registered the path the settings are in")
 	}
+	if _, err := os.Lstat(cfg); !os.IsNotExist(err) {
+		t.Errorf("Add created settings folder %s: %v", cfg, err)
+	}
 	os.MkdirAll(cfg, 0o700)
 	os.WriteFile(filepath.Join(cfg, ReposFile), []byte(fmt.Sprintf("version = 1\n[[repo]]\npath = %q\n", repo)), 0o600)
 	es, _ := r.Load()

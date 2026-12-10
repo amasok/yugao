@@ -116,13 +116,44 @@ func ValidRepoGitHub(s string) bool {
 
 // ValidEntryWorktrees reports whether s may be an entry's worktrees (design.md 1.1): ""
 // (none), ".", a relative ValidWorktrees, or an absolute path as filepath.Clean spells it
-// that is not / (form 3's place, design-bare.md 2.1, checked again when it is read).
+// that is not / nor the home folder (form 3's place, design-bare.md 2.1; the settings'
+// folder is checked by Registry and when read).
 func ValidEntryWorktrees(s string) bool {
 	switch {
 	case s == "" || s == "." || ValidWorktrees(s):
 		return true
 	case filepath.IsAbs(s):
-		return filepath.Clean(s) == s && filepath.Dir(s) != s && termsafe.Visible(s) == s && !hasControl(s)
+		return validAbsPathSyntax(s) && !isHome(s)
+	}
+	return false
+}
+
+// validAbsPathSyntax reports whether p is an absolute path as filepath.Clean spells it,
+// not /, of visible characters without control characters.
+func validAbsPathSyntax(p string) bool {
+	return filepath.IsAbs(p) && filepath.Clean(p) == p && filepath.Dir(p) != p &&
+		termsafe.Visible(p) == p && !hasControl(p)
+}
+
+// isHome reports whether p (or its real path) is the user's home folder.
+func isHome(p string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return false
+	}
+	return samePath(filepath.Clean(home), p) || samePath(realPath(home), realPath(p))
+}
+
+// inDir reports whether p (or its real path) is dir (or its real path) or inside it.
+func inDir(p, dir string) bool {
+	if dir == "" {
+		return false
+	}
+	rp := realPath(p) // a link on the way may lead into dir
+	for _, d := range []string{dir, realPath(dir)} {
+		if within(p, d) || within(rp, d) {
+			return true
+		}
 	}
 	return false
 }
@@ -131,19 +162,17 @@ func ValidEntryWorktrees(s string) bool {
 // filepath.Clean spells it, of visible characters, not / nor the home folder, not the
 // settings' folder nor in it.
 func (r *Registry) validPath(p string) bool {
-	if !filepath.IsAbs(p) || filepath.Clean(p) != p || filepath.Dir(p) == p || termsafe.Visible(p) != p || hasControl(p) {
-		return false
+	return validAbsPathSyntax(p) && !isHome(p) && !inDir(p, r.dir)
+}
+
+// validEntryWorktrees reports whether s may be an entry's worktrees in r: "" (none), ".",
+// a relative ValidWorktrees, or an absolute path that also passes validPath (not /, the
+// home folder, nor the settings' folder or inside it).
+func (r *Registry) validEntryWorktrees(s string) bool {
+	if s == "" || s == "." || ValidWorktrees(s) {
+		return true
 	}
-	if home, err := os.UserHomeDir(); err == nil && samePath(filepath.Clean(home), p) {
-		return false
-	}
-	rp := realPath(p) // a link on the way may lead into the settings' folder
-	for _, d := range []string{r.dir, realPath(r.dir)} {
-		if within(p, d) || within(rp, d) {
-			return false
-		}
-	}
-	return true
+	return r.validPath(s)
 }
 
 // hasControl reports whether s holds a control character (a newline, ESC, DEL).
@@ -154,6 +183,9 @@ func hasControl(s string) bool {
 // insideAny is why the registration may not be used when the settings' folder is in one
 // of the paths (a sandbox can write there), "" when it is not.
 func (r *Registry) insideAny(es []Entry) string {
+	if r.dir == "" {
+		return ""
+	}
 	for _, e := range es {
 		if e.Path == "" {
 			continue
@@ -233,7 +265,7 @@ func (r *Registry) checkEntry(e reposEntry) (Entry, bool) {
 		return x, false
 	case x.Path != "" && !r.validPath(x.Path):
 		return x, false
-	case !ValidEntryWorktrees(x.Worktrees):
+	case !r.validEntryWorktrees(x.Worktrees):
 		return x, false
 	}
 	return x, true
@@ -410,6 +442,9 @@ func (r *Registry) Add(e Entry, leave bool) error {
 	if !ok {
 		return i18n.Errorf(tBadEntry, termsafe.Visible(e.Key()))
 	}
+	if why := r.insideAny([]Entry{x}); why != "" {
+		return errors.New(why)
+	}
 	return r.change(leave, func(d *reposDoc) error {
 		var newFI fs.FileInfo
 		if x.Path != "" {
@@ -458,7 +493,7 @@ func (r *Registry) Remove(key string, leave bool) error {
 // SetWorktrees sets where the worktrees of the entries whose key is key are
 // (ValidEntryWorktrees; "" for the default).
 func (r *Registry) SetWorktrees(key, dir string, leave bool) error {
-	if !ValidEntryWorktrees(dir) {
+	if !r.validEntryWorktrees(dir) {
 		return i18n.Errorf(tBadWorktrees, termsafe.Visible(dir))
 	}
 	return r.change(leave, func(d *reposDoc) error {
@@ -521,12 +556,15 @@ func (r *Registry) change(leave bool, fn func(*reposDoc) error) error {
 	case err != nil:
 		return i18n.Errorf(tReposUnreadable, termsafe.String(err.Error()))
 	}
+	if why := r.insideAny(r.entries(d).Repos); why != "" {
+		return errors.New(why)
+	}
 	if err := fn(&d); err != nil {
 		return err
 	}
 	d.Version = reposVersion
-	if es := r.entries(d); r.insideAny(es.Repos) != "" {
-		return errors.New(r.insideAny(es.Repos))
+	if why := r.insideAny(r.entries(d).Repos); why != "" {
+		return errors.New(why)
 	}
 	b, err := toml.Marshal(d)
 	if err != nil {

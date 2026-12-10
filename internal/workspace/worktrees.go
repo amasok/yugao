@@ -18,6 +18,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // The worktrees of a registered repository, only read (openspec/changes/cross-planned
@@ -194,14 +195,11 @@ func findWorktrees(dir, rel string) (Worktrees, error) {
 }
 
 // absPlace checks form 3's place p (design-bare.md 2.1): absolute, as filepath.Clean
-// spells it, not / nor the home folder, every element a folder that is not a link, the
-// last one the user's. A place not made yet is no place (false, no error); one of the
-// wrong form is a *RepoError.
+// spells it, of visible characters, not /, the home folder, nor the settings' folder or
+// inside it, every element a folder that is not a link, the last one the user's. A place
+// not made yet is no place (false, no error); one of the wrong form is a *RepoError.
 func absPlace(p string) (bool, error) {
-	if !filepath.IsAbs(p) || filepath.Clean(p) != p || filepath.Dir(p) == p {
-		return false, &RepoError{tWorktreesUnusable}
-	}
-	if home, err := os.UserHomeDir(); err == nil && samePath(filepath.Clean(home), p) {
+	if !validAbsPathSyntax(p) || isHome(p) || inDir(p, xdg.ConfigDir()) {
 		return false, &RepoError{tWorktreesUnusable}
 	}
 	var elems []string

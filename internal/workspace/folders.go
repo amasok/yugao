@@ -472,6 +472,7 @@ func lockFile(path string) (func(), error) {
 // realPath is p without symbolic links, as far as it exists: the part not made yet is
 // joined to the real path of the folder above it that is.
 func realPath(p string) string {
+	p = filepath.Clean(p)
 	rest := ""
 	for q := p; ; {
 		if r, err := filepath.EvalSymlinks(q); err == nil {
@@ -492,6 +493,10 @@ func within(p, dir string) bool {
 	ad, err2 := filepath.Abs(dir)
 	if err1 != nil || err2 != nil {
 		return false
+	}
+	if foldPaths {
+		ap = strings.ToLower(ap)
+		ad = strings.ToLower(ad)
 	}
 	rel, err := filepath.Rel(ad, ap)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
