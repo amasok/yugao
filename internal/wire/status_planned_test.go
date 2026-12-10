@@ -38,7 +38,7 @@ func newPlanned(t *testing.T, place string) *plannedFixture {
 	f.repo.Git("worktree", "add", "-q", "-f", filepath.Join(".worktrees", "x"), "feat/x")
 	gitfixture.At(t, web).Git("worktree", "add", "-q", "-b", "feat/search", filepath.Join(".worktrees", "search"))
 	fo := registration(t, folder)
-	f.crossRegistered(t, "repo", "web")
+	f.folderRegistered(t, "repo", "web")
 	if place != "" {
 		if err := fo.SetWorktrees(place); err != nil {
 			t.Fatal(err)

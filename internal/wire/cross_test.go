@@ -13,6 +13,8 @@ import (
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
+	"github.com/amasok/yugao/internal/workspace"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // The cross-repo view of the folder a published repository is in (openspec/changes/
@@ -21,6 +23,7 @@ import (
 func (f *pubFixture) openCross(t *testing.T) *CrossServices {
 	t.Helper()
 	registration(t, filepath.Dir(f.repo.Dir)) // what the test registers is taken out after it
+	t.Cleanup(func() { removeReposTOML(t) })
 	cs, err := OpenCross(ctx, filepath.Dir(f.repo.Dir), WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
 	}))
@@ -62,7 +65,7 @@ func TestCrossSyncsTheUsersPullRequest(t *testing.T) {
 	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
 		t.Fatal(err)
 	}
-	before := crossRow(t, cs, "repo")
+	before := crossRow(t, cs, "hello")
 	if before.Status != readmodel.CrossOK || len(before.Rows) != 1 || before.Rows[0].Awaiting != 0 || !before.Rows[0].SyncedAt.IsZero() {
 		t.Fatalf("before = %+v", before)
 	}
@@ -71,7 +74,7 @@ func TestCrossSyncsTheUsersPullRequest(t *testing.T) {
 	if err != nil || res.Tried != 1 || res.Synced != 1 {
 		t.Fatalf("sync = %+v, %v", res, err)
 	}
-	after := crossRow(t, cs, "repo")
+	after := crossRow(t, cs, "hello")
 	if after.Rows[0].Awaiting != 1 || after.Rows[0].SyncedAt.IsZero() || after.Rows[0].ReviewDecision != "CHANGES_REQUESTED" {
 		t.Errorf("after = %+v", after.Rows[0])
 	}
@@ -167,7 +170,7 @@ func TestCrossMakesNoStore(t *testing.T) {
 		t.Errorf(".git = %v", entries)
 	}
 	// The other repository is synced all the same.
-	if r := crossRow(t, cs, "repo"); r.Rows[0].SyncedAt.IsZero() {
+	if r := crossRow(t, cs, "hello"); r.Rows[0].SyncedAt.IsZero() {
 		t.Errorf("repo = %+v (notes %+v)", r.Rows[0], cs.Cross.SyncNotes())
 	}
 }
@@ -201,10 +204,8 @@ func TestCrossReadsTheOthers(t *testing.T) {
 	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
 		t.Fatal(err)
 	}
-	// Only this folder's registration is compared: the folders.toml is shared with the
-	// other tests.
-	fo := registration(t, filepath.Dir(f.repo.Dir))
-	before, err := fo.Load()
+	reg := workspace.NewRegistry(xdg.ConfigDir())
+	before, err := reg.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +213,7 @@ func TestCrossReadsTheOthers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.PRs) != 1 || got.PRs[0].Number != 7 || got.PRs[0].Repo != "repo" || strings.Contains(got.PRs[0].Title, "\x1b") {
+	if len(got.PRs) != 1 || got.PRs[0].Number != 7 || got.PRs[0].Repo != "hello" || strings.Contains(got.PRs[0].Title, "\x1b") {
 		t.Fatalf("others = %+v", got)
 	}
 	n := len(f.fake.Queries())
@@ -220,7 +221,7 @@ func TestCrossReadsTheOthers(t *testing.T) {
 	if _, err := cs.Cross.Others(ctx); !errors.As(err, &w) || len(f.fake.Queries()) != n {
 		t.Errorf("again = %v", err)
 	}
-	if after, err := fo.Load(); err != nil || fmt.Sprintf("%+v", after) != fmt.Sprintf("%+v", before) {
-		t.Errorf("the folder's registration changed: %+v -> %+v (%v)", before, after, err)
+	if after, err := reg.Load(); err != nil || fmt.Sprintf("%+v", after) != fmt.Sprintf("%+v", before) {
+		t.Errorf("the registration changed: %+v -> %+v (%v)", before, after, err)
 	}
 }

@@ -95,8 +95,8 @@ func TestCrossPlannedSetStartAndTakeAway(t *testing.T) {
 	r.waitFor(".worktrees/search")
 	r.waitFor("PR 予定 2")
 	b, err := os.ReadFile(cf.cs.ConfigFile())
-	if err != nil || !strings.Contains(string(b), "worktrees = '.worktrees'") || !strings.Contains(string(b), "name = 'web'") {
-		t.Fatalf("folders.toml = %s, %v", b, err)
+	if err != nil || !strings.Contains(string(b), "worktrees = '.worktrees'") || !strings.Contains(string(b), "web") {
+		t.Fatalf("repos.toml = %s, %v", b, err)
 	}
 
 	// Start add-cache in repo (a store there). The planned rows are the last (the others'
@@ -151,8 +151,8 @@ func TestCrossPlannedSetStartAndTakeAway(t *testing.T) {
 	r.waitFor("PR 予定を出さないようにしました")
 	r.waitUntil("the section gone", screenWait, func(s string) bool { return !strings.Contains(s, "PR 予定のブランチはありません") })
 	b, err = os.ReadFile(cf.cs.ConfigFile())
-	if err != nil || strings.Contains(string(b), "worktrees") || !strings.Contains(string(b), "name = 'repo'") || !strings.Contains(string(b), "name = 'web'") {
-		t.Fatalf("folders.toml = %s, %v", b, err)
+	if err != nil || strings.Contains(string(b), "worktrees") || !strings.Contains(string(b), "repo") || !strings.Contains(string(b), "web") {
+		t.Fatalf("repos.toml = %s, %v", b, err)
 	}
 }
 
@@ -193,14 +193,14 @@ func TestCrossPlannedPlaceRefusedOnBrokenRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := startCross(t, opt)
-	r.waitUntil("the refusal", screenWait, func(s string) bool { return strings.Contains(s, "folders.toml") })
+	r.waitUntil("the refusal", screenWait, func(s string) bool { return strings.Contains(s, "repos.toml") })
 	r.key("p")
 	time.Sleep(200 * time.Millisecond)
 	if strings.Contains(r.screen(), "PR 予定の場所: worktree") {
 		t.Fatalf("the entry opened:\n%s", r.screen())
 	}
 	if b, _ := os.ReadFile(cf.cs.ConfigFile()); string(b) != broken {
-		t.Errorf("folders.toml = %q", b)
+		t.Errorf("repos.toml = %q", b)
 	}
 	_ = wire.StoreVersion
 }

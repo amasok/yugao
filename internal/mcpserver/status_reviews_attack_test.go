@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/wire"
+	"github.com/amasok/yugao/internal/workspace"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // get_status {reviews: true} on a registered repository through a fake GitHub
@@ -31,11 +31,11 @@ func TestAttackGetStatusReviewsRegistered(t *testing.T) {
 		fakegithub.OtherPR{Number: 7, Title: "見て\x1b[2J", Author: "alice", Users: []string{"me"}, UpdatedAt: time.Now()},
 		fakegithub.OtherPR{Number: 8, Title: "no ask", Author: "bob", UpdatedAt: time.Now().Add(-time.Hour)})
 	ctx := context.Background()
-	cs0, err := wire.OpenCross(ctx, filepath.Dir(f.repo.Dir))
+	fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(f.repo.Dir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cs0.Cross.Register(ctx, actor.UserTUI, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
+	if err := fo.Add([]workspace.Repo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
 		t.Fatal(err)
 	}
 	s, err := wire.OpenMCP(ctx, f.repo.Dir, wire.WithGitHubClient(func(context.Context) (*github.Client, error) {

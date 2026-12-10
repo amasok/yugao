@@ -149,7 +149,7 @@ func TestAttackStatusMineFilterPlannedCombinations(t *testing.T) {
 
 func TestAttackCrossOthersMineMappingAndSanitization(t *testing.T) {
 	c, _, _, _, _ := crossFixture(1)
-	c.folders = &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
+	c.reg = &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
 		{Name: "api", GitHub: "Acme/API"},
 	}}}
 	evil := "\x1b[31m\u202e\x07" + strings.Repeat("あ", 300)

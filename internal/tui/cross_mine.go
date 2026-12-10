@@ -30,7 +30,12 @@ type mineAsk struct {
 func (c *CrossModel) crossRepos() []readmodel.CrossRepo {
 	out := make([]readmodel.CrossRepo, 0, len(c.reg.Repos))
 	for _, r := range c.reg.Repos {
-		if cr, ok := c.repos[r.Name]; ok {
+		rk := r.RepoKey()
+		if cr, ok := c.repos[rk]; ok {
+			cr.Key = rk
+			if cr.Name == "" {
+				cr.Name = r.Name
+			}
 			cr.GitHub = r.GitHub
 			out = append(out, cr)
 		}
@@ -74,19 +79,20 @@ func (c *CrossModel) mineSection(rows []readmodel.MinePR, notes []readmodel.Repo
 			continue
 		}
 		p := p
-		s.add(c.mineLine(p, now, nw, w), &crossItem{kind: itemMine, repo: p.Repo, mine: &p})
+		s.add(c.mineLine(p, now, nw, w), &crossItem{kind: itemMine, repo: p.RepoKey(), mine: &p})
 	}
 	s.count = s.rows()
 	if on && s.count == 0 {
 		return nil
 	}
 	for _, n := range notes {
-		if n.Repo == "" && on || n.Repo != "" && !m.Repo(n.Repo) {
+		hasRepo := n.Repo != "" || n.Key != ""
+		if !hasRepo && on || hasRepo && !m.RepoByKey(n.RepoKey(), n.Repo) {
 			continue
 		}
 		text := oneLine(termsafe.String(n.Text))
-		if n.Repo != "" {
-			text = fit(termsafe.Visible(n.Repo), nw) + " " + text
+		if hasRepo {
+			text = fit(c.repoLabel(n.RepoKey(), n.Repo), nw) + " " + text
 		}
 		s.addTail(stDim.Render("  "+text), nil)
 	}
@@ -110,7 +116,7 @@ func (c *CrossModel) mineLine(p readmodel.MinePR, now time.Time, nw, w int) stri
 	}
 	branch := termsafe.Visible(oneLine(p.Head)) + " → " + termsafe.Visible(oneLine(p.Base))
 	tw := max(w-2-(nw+1)-7-1-27-9-10-extra, 12)
-	line := "  " + fit(termsafe.Visible(p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(termsafe.Visible(oneLine(p.Title)), tw) + " " +
+	line := "  " + fit(c.repoLabel(p.RepoKey(), p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(termsafe.Visible(oneLine(p.Title)), tw) + " " +
 		fit(branch, 26) + " " + fit(strings.Join(tags, " "), 8) + " " + ago(now, p.UpdatedAt) + wt
 	return cut(line, w)
 }
@@ -118,17 +124,20 @@ func (c *CrossModel) mineLine(p readmodel.MinePR, now time.Time, nw, w int) stri
 // askMine is enter on one of the viewer's pull requests: the confirmation, when the
 // repository's store as last read allows starting (design-read.md 8 章 の 1).
 func (c *CrossModel) askMine(it crossItem) tea.Cmd {
-	name := termsafe.Visible(it.repo)
+	name := c.repoLabel(it.repo, "")
 	cr, ok := c.repos[it.repo]
 	expect := ""
 	for _, r := range c.reg.Repos {
-		if r.Name == it.repo {
+		if r.RepoKey() == it.repo {
 			expect = r.GitHub
 		}
 	}
 	switch {
 	case !ok:
 		c.setStatus(tMineReading.F(c.lang, name))
+		return nil
+	case cr.Bare:
+		c.setStatus(tCrossBareEnter.In(c.lang))
 		return nil
 	case cr.Status == readmodel.CrossOlder:
 		c.status, c.isErr = tMineOlder.F(c.lang, name), true
@@ -158,7 +167,7 @@ func (c *CrossModel) mineAskKey(s string) tea.Cmd {
 // renderMineAsk draws the confirmation (design-read.md 8 章).
 func (c *CrossModel) renderMineAsk() string {
 	a := c.mineAsk
-	name := termsafe.Visible(a.repo)
+	name := c.repoLabel(a.repo, "")
 	title := termsafe.Visible(oneLine(a.pr.Title))
 	body := []string{
 		tMineAskTitle.F(c.lang, name, a.pr.Number, cut(title, 60)),

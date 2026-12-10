@@ -85,7 +85,7 @@ func TestAttackMCPStatusHidesOtherRepositories(t *testing.T) {
 	f := published(t)
 	folder := filepath.Dir(f.repo.Dir)
 	mkRepo(t, filepath.Join(folder, "secret-web"))
-	f.crossRegistered(t, "secret-web", "repo")
+	f.folderRegistered(t, "secret-web", "repo")
 	s := f.openMCP(t)
 	got, err := s.Status.Read(ctx)
 	if err != nil {

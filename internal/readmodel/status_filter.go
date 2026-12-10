@@ -19,7 +19,7 @@ type StatusFilter struct {
 func FilterStatusRepos(repos []CrossRepo, m CrossMatch) []CrossRepo {
 	out := []CrossRepo{}
 	for _, r := range repos {
-		if m.repo != "" && r.Name != m.repo {
+		if m.repo != "" && r.RepoKey() != m.repo {
 			continue
 		}
 		rows := []CrossRow{}
@@ -51,12 +51,12 @@ func FilterPlanned(p StatusPlanned, m CrossMatch) StatusPlanned {
 		var repos []PlannedRepo
 		for _, r := range p.src {
 			// The planned branches are the viewer's own: another's author has none.
-			if m.repo != "" && r.Name != m.repo || !m.own() {
+			if m.repo != "" && r.RepoKey() != m.repo || !m.own() {
 				continue
 			}
 			var rows []PlannedRow
 			for _, row := range r.Rows {
-				if m.Planned(PlannedRow{Repo: r.Name, Branch: row.Branch}) {
+				if m.Planned(PlannedRow{Key: r.Key, Repo: r.Name, Branch: row.Branch}) {
 					rows = append(rows, row)
 				}
 			}
@@ -72,7 +72,7 @@ func FilterPlanned(p StatusPlanned, m CrossMatch) StatusPlanned {
 		}
 	}
 	for _, n := range p.Notes {
-		if m.Planned(PlannedRow{Repo: n.Repo}) {
+		if m.Planned(PlannedRow{Key: n.Key, Repo: n.Repo}) {
 			out.Notes = append(out.Notes, n)
 		}
 	}
@@ -113,7 +113,7 @@ func ReviewsFilteredWithMine(others Others, repos []CrossRepo, mine []MinePR, mi
 	if m.repo != "" {
 		var notes []RepoNote
 		for _, n := range others.Notes {
-			if n.Repo == m.repo {
+			if n.RepoKey() == m.repo {
 				notes = append(notes, n)
 			}
 		}
@@ -128,7 +128,7 @@ func ReviewsFilteredWithMine(others Others, repos []CrossRepo, mine []MinePR, mi
 	var keptMineNotes []RepoNote
 	if m.own() {
 		for _, n := range mineNotes {
-			if m.repo == "" || n.Repo == "" || n.Repo == m.repo {
+			if m.repo == "" || (n.Repo == "" && n.Key == "") || n.RepoKey() == m.repo {
 				keptMineNotes = append(keptMineNotes, n)
 			}
 		}

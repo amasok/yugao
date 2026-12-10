@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/wire"
+	"github.com/amasok/yugao/internal/workspace"
+	"github.com/amasok/yugao/internal/xdg"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -46,15 +46,15 @@ func TestAttackGetStatusMinePlannedAndAuthorFilters(t *testing.T) {
 		}
 
 		ctx := context.Background()
-		cs0, err := wire.OpenCross(ctx, filepath.Dir(f.repo.Dir))
+		fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(f.repo.Dir))
 		if err != nil {
 			t.Fatal(err)
 		}
 		repoName := filepath.Base(f.repo.Dir)
-		if err := cs0.Cross.Register(ctx, actor.UserTUI, []app.RegisteredRepo{{Name: repoName, GitHub: "octo/hello"}}); err != nil {
+		if err := fo.Add([]workspace.Repo{{Name: repoName, GitHub: "octo/hello"}}); err != nil {
 			t.Fatal(err)
 		}
-		if err := cs0.Cross.SetWorktrees(ctx, actor.UserTUI, ".worktrees"); err != nil {
+		if err := fo.SetWorktrees(".worktrees"); err != nil {
 			t.Fatal(err)
 		}
 

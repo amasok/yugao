@@ -159,11 +159,13 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 	}
 	web := theme.web
 	web.Credentials = cs.WebCredentials()
+	home, _ := os.UserHomeDir()
 	return tui.RunCross(ctx, tui.CrossOptions{
 		Lang:         theme.lang,
 		WebKeys:      web,
 		Cross:        cs.Cross,
 		Folder:       cs.Folder,
+		Home:         home,
 		Upper:        place.Upper,
 		ConfigFile:   homeShort(cs.ConfigFile()),
 		Version:      wire.StoreVersion(),

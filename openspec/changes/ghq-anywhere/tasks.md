@@ -19,10 +19,10 @@
 - [x] 2.6 テスト: 移し (フォルダ 2 つ・同じ `github` で違う `path` が 2 項目になる・`worktrees` を写す・`folders.toml` が変わらない・書いたあとは読まない・ロックの中で `repos.toml` ができていたら移さない・ロックの前に古い yugao が足した登録も移る・使えない `folders.toml` と 1,000 件を超えるものは確かめなしに書かない)、`repos.toml` の守り (今の `folders.toml` の攻撃のテストを写す)、ghq の root の行の確かめ、B の 5 章の見つけ方と worktree
 
 ## 3. 起動の振り分けと全体の横断の画面 (PR 3、#114。cross-organize の段 7 のあと)
-- [ ] 3.1 `internal/app`: `Registration` の項目 (`Key`・`Name`・`GitHub`・`Path`・`Form`・`Common`)、`Folders` を `Registry` に。`Cross`・PR 予定を登録の鍵で
-- [ ] 3.2 `internal/wire/enter.go`: `Locate` の表 (design.md 2.1)。`cross.go`: 全体の登録を読む (ghq を動かさない)
-- [ ] 3.3 `internal/tui/cross_view.go`: 上の行 (登録の数と置き場所・移しの知らせ)、状態の行「手元にありません」(enter は段 7 まで案内だけ)・bare の印 (enter は段 8 まで案内だけ、T の 2 章)、行の名前、`r` の鍵。`cmd/yugao/tui.go`
-- [ ] 3.4 テスト: 2 つの root の下・ghq の外・GitHub でない `path` を登録して、ホーム・`/tmp`・ghq の root・org のフォルダで開いて同じ行、dotfiles のホーム、`folders.toml` だけの利用者が同じ行を見る、PATH に ghq が無くても同じ行
+- [x] 3.1 `internal/app`: `Registration` の項目 (`Key`・`Name`・`GitHub`・`Path`・`Form`・`Common`)、`Folders` を `Registry` に。`Cross`・PR 予定を登録の鍵で
+- [x] 3.2 `internal/wire/enter.go`: `Locate` の表 (design.md 2.1)。`cross.go`: 全体の登録を読む (ghq を動かさない)
+- [x] 3.3 `internal/tui/cross_view.go`: 上の行 (登録の数と置き場所・移しの知らせ)、状態の行「手元にありません」(enter は段 7 まで案内だけ)・bare の印 (enter は段 8 まで案内だけ、T の 2 章)、行の名前、`r` の鍵。`cmd/yugao/tui.go`
+- [x] 3.4 テスト: 2 つの root の下・ghq の外・GitHub でない `path` を登録して、ホーム・`/tmp`・ghq の root・org のフォルダで開いて同じ行、dotfiles のホーム、`folders.toml` だけの利用者が同じ行を見る、PATH に ghq が無くても同じ行
 
 ## 4. `status` と MCP の照らし (PR 4、#114)
 - [ ] 4.1 `internal/wire/status.go`・`status_reviews.go`: 全体の登録、`--reviews` の 100 リポジトリの上限と問い合わせごとの数え方 (design.md 7 章)。`registered.go`: 登録の `path` の共通ディレクトリと `os.SameFile` (C の 1.2)

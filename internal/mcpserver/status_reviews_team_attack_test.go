@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/wire"
+	"github.com/amasok/yugao/internal/workspace"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // Attacks on get_status {reviews: true} viewer teams and hostile team strings (design-read.md 7 章).
@@ -37,11 +37,11 @@ func TestAttackGetStatusReviewsViewerTeamsAndHostileTeams(t *testing.T) {
 			UpdatedAt: time.Now(),
 		})
 	ctx := context.Background()
-	cs0, err := wire.OpenCross(ctx, filepath.Dir(f.repo.Dir))
+	fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(f.repo.Dir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cs0.Cross.Register(ctx, actor.UserTUI, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
+	if err := fo.Add([]workspace.Repo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
 		t.Fatal(err)
 	}
 	s, err := wire.OpenMCP(ctx, f.repo.Dir, wire.WithGitHubClient(func(context.Context) (*github.Client, error) {

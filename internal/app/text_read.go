@@ -46,6 +46,8 @@ var (
 	tSyncUnlinked     = i18n.New("取り込めません: PR の結び付きが確かめられません。%s で開いて L で結び直してください", "cannot sync: the link to the pull request cannot be confirmed; open %s and link it again with L")
 	tSyncFailed       = i18n.New("取り込めませんでした: %s", "could not sync: %s")
 	tOneRepo          = i18n.New("1 つのリポジトリの画面では登録しません", "the view of one repository registers nothing")
+	tMissingLocal     = i18n.New("手元にありません", "not found locally")
+	tDuplicateRepo    = i18n.New("同じリポジトリが 2 つ登録されています (repos.toml を確認してください)", "the same repository is registered twice (check repos.toml)")
 
 	// status.go, status_reviews.go
 	tStatusRepoInRepo  = i18n.New("--repo はフォルダで使います", "--repo is used in a folder")

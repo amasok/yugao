@@ -59,8 +59,8 @@ func readyCross(t *testing.T, cf *crossFolder) *CrossModel {
 	c := NewCross(context.Background(), cf.options())
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
-	if c.repos["repo"].Status != readmodel.CrossOK {
-		t.Fatalf("repo = %+v", c.repos["repo"])
+	if c.repos[cf.f.repo.Dir].Status != readmodel.CrossOK {
+		t.Fatalf("repo = %+v", c.repos[cf.f.repo.Dir])
 	}
 	return c
 }
@@ -92,7 +92,7 @@ func TestCrossAttackStaleMessagesAfterBack(t *testing.T) {
 	// Late messages of the repository's screen and of the view's work before going in.
 	for _, m := range []tea.Msg{
 		innerMsg{gen: inGen, msg: oldInner.loadMsgForTest()},
-		peekMsg{gen: inGen - 1, name: "repo", repo: readmodel.CrossRepo{Status: readmodel.CrossNoData}},
+		peekMsg{gen: inGen - 1, name: cf.f.repo.Dir, repo: readmodel.CrossRepo{Status: readmodel.CrossNoData}},
 		othersMsg{gen: inGen - 1, others: readmodel.Others{}},
 		crossSyncMsg{gen: inGen - 1},
 	} {
@@ -103,8 +103,8 @@ func TestCrossAttackStaleMessagesAfterBack(t *testing.T) {
 	if c.inner != nil || crossScreen(c) != before || len(c.repos) != rows {
 		t.Errorf("a late message changed the view:\n%s\n---\n%s", before, crossScreen(c))
 	}
-	if c.repos["repo"].Status != readmodel.CrossOK {
-		t.Errorf("repo row = %v", c.repos["repo"].Status)
+	if c.repos[cf.f.repo.Dir].Status != readmodel.CrossOK {
+		t.Errorf("repo row = %v", c.repos[cf.f.repo.Dir].Status)
 	}
 	// Going in again: the old time's message does not reach the new screen.
 	crossPress(c, "home", "enter")
@@ -166,7 +166,8 @@ func TestCrossAttackNoKeysWhileMigrating(t *testing.T) {
 func TestCrossAttackEnterWaitsForPeeks(t *testing.T) {
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
-	c.peeking["web"] = true
+	webKey := filepath.Join(cf.folder, "web")
+	c.peeking[webKey] = true
 	_, cmd := c.Update(keyMsg("home"))
 	_ = cmd
 	_, cmd = c.Update(keyMsg("enter"))
@@ -177,7 +178,7 @@ func TestCrossAttackEnterWaitsForPeeks(t *testing.T) {
 		t.Fatalf("went in with a reading running (inner=%v waitIn=%v)", c.inner != nil, c.waitIn != nil)
 	}
 	// The reading ends (on the gen it was started on, now old).
-	_, cmd = c.Update(peekMsg{gen: c.gen - 1, name: "web", repo: readmodel.CrossRepo{Status: readmodel.CrossNoData}})
+	_, cmd = c.Update(peekMsg{gen: c.gen - 1, name: webKey, repo: readmodel.CrossRepo{Status: readmodel.CrossNoData}})
 	pump(c, cmd, 5*time.Second)
 	if c.inner == nil {
 		t.Fatalf("did not go in once the reading ended:\n%s", crossScreen(c))

@@ -14,11 +14,12 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/cli"
-	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/wire"
+	"github.com/amasok/yugao/internal/workspace"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // Attacks on `yugao status --reviews` at the entrance (openspec/changes/archive/2026-12-08-status-reviews
@@ -45,11 +46,11 @@ func newReviewsEntry(t *testing.T) *reviewsEntry {
 		fakegithub.OtherPR{Number: 7, Title: "見て", Author: "alice", Users: []string{"me"}, UpdatedAt: time.Now()},
 		fakegithub.OtherPR{Number: 8, Title: "no ask", Author: "bob", UpdatedAt: time.Now().Add(-time.Hour)})
 	x := &reviewsEntry{repo: r, fake: fake, others: others, state: state, folder: filepath.Dir(r.Dir)}
-	cs, err := wire.OpenCross(context.Background(), x.folder)
+	fo, err := workspace.New(xdg.ConfigDir(), x.folder)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cs.Cross.Register(context.Background(), actor.UserTUI, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
+	if err := fo.Add([]workspace.Repo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
 		t.Fatal(err)
 	}
 	return x
@@ -203,7 +204,7 @@ func TestAttackStatusReviewsEntryJSONKeys(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	want := []string{"counts", "direct_more", "direct_note", "external", "more", "notes", "prs", "read_at", "reason", "retry_after_sec", "state", "team_more", "team_note", "viewer_teams_known"}
+	want := []string{"counts", "direct_more", "direct_note", "external", "mine", "mine_notes", "more", "notes", "prs", "read_at", "reason", "retry_after_sec", "state", "team_more", "team_note", "viewer_teams_known"}
 	if strings.Join(keys, ",") != strings.Join(want, ",") {
 		t.Errorf("keys = %v", keys)
 	}

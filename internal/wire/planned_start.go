@@ -19,13 +19,13 @@ import (
 // (app.Review.StartReview, user:tui).
 
 // OpenPlanned checks the planned branch branch of the worktree dir (relative to the
-// registered repository name) again and opens the repository's services to start its
+// registered repository key) again and opens the repository's services to start its
 // review in. Nothing is made or written when a check fails.
-func (c *CrossServices) OpenPlanned(ctx context.Context, name, dir, branch string, create bool, opts ...Option) (*Services, error) {
-	if err := c.Cross.CheckPlanned(ctx, name, dir, branch); err != nil {
+func (c *CrossServices) OpenPlanned(ctx context.Context, key, dir, branch string, create bool, opts ...Option) (*Services, error) {
+	if err := c.Cross.CheckPlanned(ctx, key, dir, branch); err != nil {
 		return nil, err
 	}
-	rdir, common, err := c.Repo(name)
+	rdir, common, err := c.Repo(key)
 	if err != nil {
 		return nil, err
 	}
@@ -46,11 +46,11 @@ func (c *CrossServices) OpenPlanned(ctx context.Context, name, dir, branch strin
 	return Open(ctx, rdir, append([]Option{WithCommonDir(common), mode}, opts...)...)
 }
 
-// PlannedError is why the planned branch of the registered repository name was not
+// PlannedError is why the planned branch of the registered repository key was not
 // started, in words to show.
-func (c *CrossServices) PlannedError(name string, err error) string {
+func (c *CrossServices) PlannedError(key string, err error) string {
 	l := i18n.Default()
-	n := termsafe.Visible(name)
+	n := termsafe.Visible(c.displayName(key))
 	var ve *store.VersionError
 	var ie *app.InputError
 	switch {
@@ -65,5 +65,5 @@ func (c *CrossServices) PlannedError(name string, err error) string {
 	case errors.As(err, &ie):
 		return tPlannedCannot.F(l, n, reasonIn(l, err))
 	}
-	return c.enterError(l, name, false, err)
+	return c.enterError(l, key, false, err)
 }

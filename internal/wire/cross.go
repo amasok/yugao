@@ -26,15 +26,17 @@ import (
 // (store.OpenExisting), and one GitHub client that only reads. No git runs, and the key
 // that signs approvals is never loaded: only the link key, to check links.
 
-// CrossServices are the cross-repo view's use case of one folder.
+// CrossServices are the cross-repo view's use cases.
 type CrossServices struct {
-	Cross *app.Cross
-	// Folder is the folder's real path.
-	Folder string
-	folder *workspace.Folder
+	Cross     *app.Cross
+	Folder    string
+	folder    *workspace.Folder
+	reg       *workspace.Registry
+	configDir string
 }
 
-// OpenCross builds the cross-repo view of folder (a folder that is not a repository).
+// OpenCross builds the global cross-repo view (launched from folder), using repos.toml
+// (or read-only from folders.toml while repos.toml does not exist). It never runs ghq.
 func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServices, error) {
 	var o options
 	for _, f := range opts {
@@ -45,27 +47,272 @@ func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServic
 	if err != nil {
 		return nil, err
 	}
+	reg := workspace.NewRegistry(cfg)
 	var iopts []ghsync.ImporterOption
 	if o.client != nil {
 		iopts = append(iopts, ghsync.ImportWith(o.client))
 	}
 	reader := ghsync.NewImporter(iopts...)
-	cross := app.NewCross(folders{f}, peeker{f}, othersReader{reader}, syncers{f: f, key: filepath.Join(cfg, approvalkey.FileName),
-		reader: reader}, app.SystemClock{})
-	return &CrossServices{Cross: cross, Folder: f.Path(), folder: f}, nil
+	cross := app.NewCross(
+		registryAdapter{reg: reg, f: f},
+		registryPeeker{reg: reg},
+		othersReader{reader},
+		registrySyncers{reg: reg, key: filepath.Join(cfg, approvalkey.FileName), reader: reader},
+		app.SystemClock{},
+	)
+	return &CrossServices{Cross: cross, Folder: f.Path(), folder: f, reg: reg, configDir: cfg}, nil
 }
 
 var (
-	_ app.Folders     = folders{}
+	_ app.Registry    = folders{}
+	_ app.Registry    = registryAdapter{}
 	_ app.Peeker      = peeker{}
 	_ app.HeadsPeeker = peeker{}
+	_ app.Peeker      = registryPeeker{}
+	_ app.HeadsPeeker = registryPeeker{}
 	_ app.OthersPRs   = othersReader{}
 	_ app.OthersReady = othersReader{}
 	_ app.Syncers     = syncers{}
+	_ app.Syncers     = registrySyncers{}
 	_ app.Git         = app.NoGit{}
 )
 
-// folders makes workspace.Folder an app.Folders.
+func entryName(e workspace.Entry) string {
+	if e.GitHub != "" {
+		_, name, _ := strings.Cut(e.GitHub, "/")
+		return name
+	}
+	return filepath.Base(e.Path)
+}
+
+func findRegistryEntry(reg *workspace.Registry, key string) (workspace.Entry, bool) {
+	es, err := reg.Load()
+	if err != nil || es.Refused != "" {
+		return workspace.Entry{}, false
+	}
+	for _, e := range es.Repos {
+		if e.Key() == key {
+			return e, true
+		}
+	}
+	return workspace.Entry{}, false
+}
+
+// registryAdapter makes workspace.Registry (plus launched folder scanning) an app.Registry.
+type registryAdapter struct {
+	reg *workspace.Registry
+	f   *workspace.Folder
+}
+
+func (a registryAdapter) Load(context.Context) (app.Registration, error) {
+	es, err := a.reg.Load()
+	if err != nil {
+		return app.Registration{}, err
+	}
+	out := app.Registration{
+		Worktrees:   es.Planned,
+		Skipped:     es.Skipped,
+		Refused:     es.Refused,
+		FromFolders: es.FromFolders,
+		Unmovable: app.Unmovable{
+			Unusable: es.Unmovable.Unusable,
+			Over:     es.Unmovable.Over,
+			Bad:      es.Unmovable.Bad,
+			SamePath: es.Unmovable.SamePath,
+		},
+	}
+	for _, e := range es.Repos {
+		var form app.RepoForm
+		var common string
+		switch {
+		case e.Duplicate:
+			form = app.FormNormal
+		case e.Path == "":
+			form = app.FormMissing
+		default:
+			if f, ferr := workspace.FindRepo(e.Path); ferr == nil {
+				common = f.Common
+				if f.Form.Bare() {
+					form = app.FormBare
+				} else {
+					form = app.FormNormal
+				}
+			} else {
+				form = app.FormNormal
+			}
+		}
+		out.Repos = append(out.Repos, app.RegisteredRepo{
+			Key:       e.Key(),
+			Name:      entryName(e),
+			GitHub:    e.GitHub,
+			Path:      e.Path,
+			Form:      form,
+			Common:    common,
+			Worktrees: e.Worktrees,
+			Duplicate: e.Duplicate,
+		})
+	}
+	return out, nil
+}
+
+func (a registryAdapter) Scan(context.Context) (app.Candidates, error) {
+	s, err := a.f.Scan()
+	if err != nil {
+		return app.Candidates{}, err
+	}
+	out := app.Candidates{Excluded: s.Excluded, Truncated: s.Truncated}
+	for _, c := range s.Candidates {
+		out.List = append(out.List, app.Candidate{
+			Name:    c.Name,
+			GitHub:  c.GitHub,
+			Path:    filepath.Join(a.f.Path(), c.Name),
+			HasData: c.HasData,
+		})
+	}
+	return out, nil
+}
+
+func (a registryAdapter) Add(_ context.Context, repos []app.RegisteredRepo) error {
+	for _, r := range repos {
+		path := r.Path
+		if path == "" && r.Key == "" && r.Form != app.FormMissing && r.Name != "" && a.f != nil {
+			path = filepath.Join(a.f.Path(), r.Name)
+		}
+		e := workspace.Entry{
+			GitHub:    r.GitHub,
+			Path:      path,
+			Worktrees: r.Worktrees,
+		}
+		if err := a.reg.Add(e, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a registryAdapter) Remove(_ context.Context, key string) error {
+	return a.reg.Remove(key, false)
+}
+
+func (a registryAdapter) Worktrees(_ context.Context, key, dir string) (app.Worktrees, error) {
+	e, ok := findRegistryEntry(a.reg, key)
+	if !ok {
+		return app.Worktrees{}, errMissing
+	}
+	if e.Duplicate {
+		return app.Worktrees{}, reasonError{i18n.Errorf(tDuplicateRepo)}
+	}
+	if e.Path == "" {
+		return app.Worktrees{}, errMissing
+	}
+	w, err := workspace.RepoWorktrees(e.Path, dir)
+	if errors.Is(err, workspace.ErrMissing) {
+		return app.Worktrees{}, errMissing
+	}
+	if err != nil {
+		return app.Worktrees{}, reasonError{err}
+	}
+	out := app.Worktrees{Excluded: w.Excluded, NoBranch: w.NoBranch, More: w.More}
+	for _, t := range w.List {
+		out.List = append(out.List, app.Worktree{Dir: t.Dir, Branch: t.Branch})
+	}
+	return out, nil
+}
+
+func (a registryAdapter) SetWorktrees(_ context.Context, dir string) error {
+	return a.reg.SetPlanned(dir, false)
+}
+
+// registryPeeker reads a registered repository's store only to read through repos.toml.
+type registryPeeker struct{ reg *workspace.Registry }
+
+func (a registryPeeker) Peek(ctx context.Context, key string) (readmodel.CrossRepo, error) {
+	r, _, err := a.PeekHeads(ctx, key, nil)
+	return r, err
+}
+
+func (a registryPeeker) PeekHeads(ctx context.Context, key string, heads []string) (readmodel.CrossRepo, map[string]bool, error) {
+	e, ok := findRegistryEntry(a.reg, key)
+	if !ok {
+		name := key
+		if filepath.IsAbs(key) {
+			name = filepath.Base(key)
+		}
+		return readmodel.CrossRepo{
+			Key:       key,
+			Name:      termsafe.Visible(name),
+			Status:    readmodel.CrossUnreadable,
+			Reason:    unreadable(errMissing),
+			ReadAt:    time.Now(),
+			Worktrees: -1,
+		}, nil, nil
+	}
+	out := readmodel.CrossRepo{
+		Key:       e.Key(),
+		Name:      termsafe.Visible(entryName(e)),
+		ReadAt:    time.Now(),
+		Worktrees: -1,
+	}
+	if e.Duplicate {
+		out.Status, out.Reason = readmodel.CrossUnreadable, say(tDuplicateRepo)
+		return out, nil, nil
+	}
+	if e.Path == "" {
+		out.Status, out.Reason = readmodel.CrossMissing, say(tMissingLocal)
+		return out, nil, nil
+	}
+	f, err := workspace.FindRepo(e.Path)
+	if err != nil {
+		// An entry with a registered path that disappeared or swapped is unreadable, never
+		// "手元にありません" (design.md 1.2).
+		out.Status, out.Reason = readmodel.CrossUnreadable, unreadable(err)
+		return out, nil, nil
+	}
+	if f.Form.Bare() {
+		out.Bare = true
+		w, werr := workspace.RepoWorktrees(e.Path, e.Worktrees)
+		if werr != nil {
+			out.WorktreeNote = reason(werr)
+		} else {
+			out.Worktrees = len(w.List)
+		}
+	}
+	return peekStoreHeads(ctx, out, f.Common, heads)
+}
+
+// registrySyncers opens a registered repository's store for the sync of the user's own
+// pull requests through repos.toml.
+type registrySyncers struct {
+	reg    *workspace.Registry
+	key    string
+	reader *ghsync.Importer
+}
+
+func (a registrySyncers) Open(ctx context.Context, key, _ string) (*app.Sync, func(), error) {
+	e, ok := findRegistryEntry(a.reg, key)
+	if !ok || e.Path == "" {
+		return nil, nil, errMissing
+	}
+	if e.Duplicate {
+		return nil, nil, i18n.Errorf(tDuplicateRepo)
+	}
+	f, err := workspace.FindRepo(e.Path)
+	if err != nil {
+		if errors.Is(err, workspace.ErrMissing) {
+			return nil, nil, errMissing
+		}
+		return nil, nil, reasonError{err}
+	}
+	st, err := store.OpenExisting(ctx, f.Common)
+	if err != nil {
+		return nil, nil, reasonError{err}
+	}
+	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, f.Dir, f.Common))}
+	s := app.NewSync(storeAdapter{st}, app.NoGit{}, app.SystemClock{}, a.reader, verify)
+	return s, func() { st.Close() }, nil
+}
+
+// folders makes workspace.Folder an app.Registry (kept for status until Stage 4).
 type folders struct{ f *workspace.Folder }
 
 func (a folders) Load(context.Context) (app.Registration, error) {
@@ -177,7 +424,9 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common string,
 	out.Status = readmodel.CrossOK
 	out.Rows = make([]readmodel.CrossRow, 0, len(sum.Changes))
 	for _, c := range sum.Changes {
-		out.Rows = append(out.Rows, readmodel.CrossRowOf(out.Name, c))
+		row := readmodel.CrossRowOf(out.Name, c)
+		row.Key = out.Key
+		out.Rows = append(out.Rows, row)
 	}
 	readmodel.SortCrossRows(out.Rows)
 	out.More = int(min(sum.More, readmodel.MaxCount+1))

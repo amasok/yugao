@@ -96,8 +96,7 @@ func TestStatusReadsTheRegisteredRepositories(t *testing.T) {
 	f.quiesce(t)
 	folder := filepath.Dir(f.repo.Dir)
 	mkRepo(t, filepath.Join(folder, "web"))
-	cs := f.crossRegistered(t, "web", "repo", "gone")
-	_ = cs
+	f.folderRegistered(t, "web", "repo", "gone")
 	// Only this folder's registration is compared: the folders.toml is shared with the
 	// other tests, which add and take out their own folders meanwhile.
 	fo := registration(t, folder)
