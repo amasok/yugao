@@ -17,23 +17,49 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
+	"github.com/amasok/yugao/internal/workspace"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // Attacks on the cross-repo view (cross-repo-view design.md 5 章, 7 章, 11 章): what a
 // sandbox that can write the other repositories' .git does, what the view reads and
 // writes of them, and what reaches GitHub.
 
-// folderRepo registers the fixture's repository as "repo" (octo/hello) and returns the
-// cross services.
+func removeReposTOML(tb testing.TB) {
+	tb.Helper()
+	_ = os.Remove(filepath.Join(xdg.ConfigDir(), workspace.ReposFile))
+	_ = os.Remove(filepath.Join(xdg.ConfigDir(), "repos.lock"))
+}
+
+// folderRegistered registers names in folders.toml (for status tests until Stage 4).
+func (f *pubFixture) folderRegistered(t *testing.T, names ...string) {
+	t.Helper()
+	if len(names) == 0 {
+		names = []string{"repo"}
+	}
+	fo := registration(t, filepath.Dir(f.repo.Dir))
+	var repos []workspace.Repo
+	for _, n := range names {
+		repos = append(repos, workspace.Repo{Name: n, GitHub: "octo/hello"})
+	}
+	if err := fo.Add(repos); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// crossRegistered registers the fixture's repository (octo/hello) in repos.toml and
+// returns the cross services.
 func (f *pubFixture) crossRegistered(t *testing.T, names ...string) *CrossServices {
 	t.Helper()
 	cs := f.openCross(t)
+	dir := filepath.Dir(f.repo.Dir)
 	var repos []app.RegisteredRepo
 	if len(names) == 0 {
 		names = []string{"repo"}
 	}
 	for _, n := range names {
-		repos = append(repos, app.RegisteredRepo{Name: n, GitHub: "octo/hello"})
+		p := filepath.Join(dir, n)
+		repos = append(repos, app.RegisteredRepo{Key: p, Name: n, GitHub: "octo/hello", Path: p})
 	}
 	if err := cs.Cross.Register(ctx, user, repos); err != nil {
 		t.Fatal(err)
@@ -107,7 +133,7 @@ func TestAttackCrossReadsChangeNothing(t *testing.T) {
 			git := filepath.Join(f.repo.Dir, ".git")
 			before := fileSums(t, git)
 			for range 3 {
-				if r := crossRow(t, cs, "repo"); r.Status != readmodel.CrossOK {
+				if r := crossRow(t, cs, "hello"); r.Status != readmodel.CrossOK {
 					t.Fatalf("row = %+v", r)
 				}
 				if _, err := cs.Cross.Candidates(ctx); err != nil {
@@ -147,7 +173,7 @@ func TestAttackCrossOtherVersionsUntouched(t *testing.T) {
 			git := filepath.Join(f.repo.Dir, ".git")
 			before := fileSums(t, git)
 			from := len(f.fake.Queries())
-			if r := crossRow(t, cs, "repo"); r.Status != tc.status || r.Version != tc.v {
+			if r := crossRow(t, cs, "hello"); r.Status != tc.status || r.Version != tc.v {
 				t.Errorf("row = %+v", r)
 			}
 			if _, err := cs.Cross.SyncOwn(ctx, user, true); err != nil {
@@ -311,7 +337,7 @@ SELECT 'x'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','t','agent:cl
 			db.Close()
 			cs := f.crossRegistered(t)
 			from := len(f.fake.Queries())
-			r := crossRow(t, cs, "repo")
+			r := crossRow(t, cs, "hello")
 			if name == "view" || name == "trigger" || name == "dropped table" || name == "huge title" {
 				if r.Status == readmodel.CrossOK || len(r.Rows) != 0 {
 					t.Errorf("a store with %s was read: %+v", name, r)

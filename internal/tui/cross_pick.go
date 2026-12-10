@@ -126,8 +126,8 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 	case "enter":
 		var repos []app.RegisteredRepo
 		for _, cd := range p.list {
-			if p.chosen[cd.Name] && !cd.Registered {
-				repos = append(repos, app.RegisteredRepo{Name: cd.Name, GitHub: cd.GitHub})
+			if p.chosen[pickCandidateKey(cd)] && !cd.Registered {
+				repos = append(repos, app.RegisteredRepo{Key: cd.Path, Name: cd.Name, GitHub: cd.GitHub, Path: cd.Path})
 			}
 		}
 		if len(repos) == 0 {
@@ -145,13 +145,21 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// pickCandidateKey returns the unique key for choosing candidate cd.
+func pickCandidateKey(cd app.Candidate) string {
+	if cd.Path != "" {
+		return cd.Path
+	}
+	return cd.Name
+}
+
 // toggle chooses the cursor's row of rows, or takes it out (registered rows are not
 // chosen).
 func (p *regPickState) toggle(rows []app.Candidate) {
 	if p.cursor < 0 || p.cursor >= len(rows) || rows[p.cursor].Registered {
 		return
 	}
-	n := rows[p.cursor].Name
+	n := pickCandidateKey(rows[p.cursor])
 	p.chosen[n] = !p.chosen[n]
 	if !p.chosen[n] {
 		delete(p.chosen, n)
@@ -223,7 +231,7 @@ func (c *CrossModel) renderPick() string {
 	for i := p.off; i < len(rows) && i < p.off+room; i++ {
 		cd := rows[i]
 		box := "[ ]"
-		if p.chosen[cd.Name] {
+		if p.chosen[pickCandidateKey(cd)] {
 			box = "[x]"
 		}
 		gh := cd.GitHub
@@ -266,7 +274,7 @@ func (c *CrossModel) gotMigPeek(msg migPeekMsg) tea.Cmd {
 		return nil
 	}
 	c.repos[msg.name] = msg.repo
-	n := termsafe.Visible(msg.name)
+	n := c.repoLabel(msg.name, "")
 	switch {
 	case msg.repo.Status == readmodel.CrossOlder:
 		c.mig = &migState{name: msg.name, have: msg.repo.Version}
@@ -294,7 +302,7 @@ func (c *CrossModel) migKey(s string) tea.Cmd {
 
 func (c *CrossModel) renderMig() string {
 	mg := c.mig
-	n := termsafe.Visible(mg.name)
+	n := c.repoLabel(mg.name, "")
 	body := []string{
 		"  今の版 " + itoa(mg.have) + " → この yugao の版 " + itoa(c.opt.Version),
 		"  移すと、古い yugao では " + n + " を開けなくなります。",

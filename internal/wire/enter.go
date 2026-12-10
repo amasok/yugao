@@ -13,7 +13,6 @@ import (
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/workspace"
-	"github.com/amasok/yugao/internal/xdg"
 )
 
 // Where yugao starts (openspec/changes/archive/2026-12-05-cross-repo-view design.md 2 章) and the way from
@@ -33,9 +32,9 @@ type Place struct {
 
 // Locate tells whether the TUI started in dir opens the repository's screen or the
 // cross-repo view, touching no store: outside any repository the view; in a repository
-// whose root is above dir and with repositories right under dir (design.md 4 章) the
-// view too; in a repository otherwise its screen. git failing otherwise (no git, refused
-// by safe.directory, a bare repository, …) is the error: no empty view is opened.
+// whose root is above dir and with repositories right under dir (design.md 2.1) the view
+// too; in a repository otherwise its screen. git failing otherwise (no git, refused by
+// safe.directory, a bare repository, …) is the error: no empty view is opened.
 func Locate(ctx context.Context, dir string) (Place, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -60,46 +59,109 @@ func Locate(ctx context.Context, dir string) (Place, error) {
 	if loc.Top == real {
 		return Place{Folder: real}, nil
 	}
-	f, err := workspace.New(xdg.ConfigDir(), real)
-	if err != nil {
-		return Place{Folder: real}, nil
-	}
-	if s, err := f.Scan(); err == nil && len(s.Candidates) > 0 {
-		return Place{Cross: true, Folder: real, Upper: termsafe.Visible(filepath.Base(loc.Top))}, nil
+	if hasDirectRepo(real) {
+		return Place{Cross: true, Folder: real, Upper: termsafe.Path(filepath.Base(loc.Top))}, nil
 	}
 	return Place{Folder: real}, nil
+}
+
+// hasDirectRepo reports whether dir has at least one repository directly under it (checked
+// with Lstat and small config reads only; no git runs, no store is made).
+func hasDirectRepo(dir string) bool {
+	d, err := os.Open(dir)
+	if err != nil {
+		return false
+	}
+	defer d.Close()
+	seen := 0
+	for seen < workspace.MaxEntries {
+		names, err := d.Readdirnames(256)
+		for _, name := range names {
+			if strings.HasPrefix(name, ".") {
+				continue
+			}
+			seen++
+			if seen > workspace.MaxEntries {
+				return false
+			}
+			if _, ferr := workspace.FindRepo(filepath.Join(dir, name)); ferr == nil {
+				return true
+			}
+		}
+		if err != nil || len(names) == 0 {
+			break
+		}
+	}
+	return false
 }
 
 // StoreVersion is this build's version of the store.
 func StoreVersion() int { return store.Version() }
 
-// ConfigFile is where the registration is kept (folders.toml).
+// ConfigFile is where the global registration is kept (repos.toml).
 func (c *CrossServices) ConfigFile() string {
-	return filepath.Join(c.folder.ConfigDir(), workspace.FoldersFile)
+	if c.configDir == "" {
+		return filepath.Join(c.folder.ConfigDir(), workspace.ReposFile)
+	}
+	return filepath.Join(c.configDir, workspace.ReposFile)
 }
 
-// Repo is the registered repository name to go into: its folder and its .git, after
-// checking them again as the cross-repo view does (design.md 4 章: not a link, the
-// user's, .git a folder without commondir). It runs no git. The .git is not resolved: the
-// folder is a real path and the name one element, so it is the real path of the .git
-// checked; a .git made a link afterwards resolves elsewhere and is refused
-// (WithCommonDir).
-func (c *CrossServices) Repo(name string) (dir, common string, err error) {
-	if err := c.folder.CheckRepo(name); err != nil {
+func (c *CrossServices) lookup(key string) (workspace.Entry, bool) {
+	if c.cache != nil {
+		return c.cache.lookup(key)
+	}
+	if c.reg == nil {
+		return workspace.Entry{}, false
+	}
+	return findRegistryEntry(c.reg, key)
+}
+
+func (c *CrossServices) displayName(key string) string {
+	if e, ok := c.lookup(key); ok {
+		return entryName(e)
+	}
+	if filepath.IsAbs(key) {
+		return filepath.Base(key)
+	}
+	return key
+}
+
+// Repo is the registered repository identified by key to go into: its folder and its git
+// directory, after checking them again with workspace.FindRepo. It runs no git.
+func (c *CrossServices) Repo(key string) (dir, common string, err error) {
+	e, ok := c.lookup(key)
+	if !ok {
+		return "", "", errMissing
+	}
+	if e.Duplicate {
+		return "", "", i18n.Errorf(tDuplicateRepo)
+	}
+	if e.Path == "" {
+		return "", "", i18n.Errorf(tMissingLocal)
+	}
+	f, err := workspace.FindRepo(e.Path)
+	if err != nil {
 		return "", "", err
 	}
-	dir = c.folder.RepoDir(name)
-	return dir, filepath.Join(dir, ".git"), nil
+	if f.Form.Bare() {
+		return "", "", gitrepo.ErrBare
+	}
+	return f.Dir, f.Common, nil
 }
 
-// Stamp is the size and time of the registered repository name's yugao.db and -wal, by
+// Stamp is the size and time of the registered repository key's yugao.db and -wal, by
 // Lstat only: the view reads a store again when its stamp changed (design.md 8.3). ""
-// when there is none (or the name may not be read).
-func (c *CrossServices) Stamp(name string) string {
-	if !workspace.ValidName(name) {
+// when there is none (or the repository may not be read).
+func (c *CrossServices) Stamp(key string) string {
+	e, ok := c.lookup(key)
+	if !ok || e.Duplicate || e.Path == "" {
 		return ""
 	}
-	base := filepath.Join(c.folder.RepoDir(name), ".git", "yugao", "yugao.db")
+	f, err := workspace.FindRepo(e.Path)
+	if err != nil {
+		return ""
+	}
+	base := filepath.Join(f.Common, "yugao", "yugao.db")
 	var b strings.Builder
 	for _, p := range []string{base, base + "-wal"} {
 		fi, err := os.Lstat(p)
@@ -112,19 +174,32 @@ func (c *CrossServices) Stamp(name string) string {
 	return b.String()
 }
 
-// EnterError is why the registered repository name could not be gone into, in words to
-// show (design.md 8.4, 8.5): migrating says it was to be migrated first. The paths in it
-// are the repository's name and below.
-func (c *CrossServices) EnterError(name string, migrating bool, err error) string {
-	return c.enterError(i18n.Default(), name, migrating, err)
+// EnterError is why the registered repository key could not be gone into, in words to
+// show (design.md 8.4, 8.5): migrating says it was to be migrated first. Any path of the
+// repository is replaced with its display name.
+func (c *CrossServices) EnterError(key string, migrating bool, err error) string {
+	return c.enterError(i18n.Default(), key, migrating, err)
 }
 
 // enterError is EnterError in l.
-func (c *CrossServices) enterError(l i18n.Lang, name string, migrating bool, err error) string {
+func (c *CrossServices) enterError(l i18n.Lang, key string, migrating bool, err error) string {
+	name := key
+	var dir string
+	if e, ok := c.lookup(key); ok {
+		name = entryName(e)
+		dir = e.Path
+	} else {
+		if filepath.IsAbs(key) {
+			name = filepath.Base(key)
+			dir = key
+		} else if c.folder != nil && workspace.ValidName(key) {
+			dir = c.folder.RepoDir(key)
+		}
+	}
 	n := termsafe.Visible(name)
 	why := func(e error) string {
 		s := reasonIn(l, e)
-		if dir := c.folder.RepoDir(name); dir != "" {
+		if dir != "" {
 			s = strings.ReplaceAll(s, termsafe.Visible(dir), n)
 		}
 		return s

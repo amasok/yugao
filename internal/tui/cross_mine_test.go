@@ -334,6 +334,7 @@ type mineEnv struct {
 
 func newMineEnv(t *testing.T, repoName, owner, name string, withStore bool) *mineEnv {
 	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n2\n3\n")
 	r.Commit("base")
@@ -377,7 +378,8 @@ func (e *mineEnv) client(context.Context) (*github.Client, error) {
 
 func (e *mineEnv) register(t *testing.T, name, gh string) {
 	t.Helper()
-	if err := e.cs.Cross.Register(context.Background(), me, []app.RegisteredRepo{{Name: name, GitHub: gh}}); err != nil {
+	p := filepath.Join(e.folder, name)
+	if err := e.cs.Cross.Register(context.Background(), me, []app.RegisteredRepo{{Key: p, Name: name, GitHub: gh, Path: p}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -476,7 +478,7 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 
 	r.stepTo("#2")
 	r.key("enter")
-	r.waitFor("repo の PR #2「Start from cross」のレビューを始めますか")
+	r.waitFor("hello の PR #2「Start from cross」のレビューを始めますか")
 	if strings.Contains(r.screen(), "データを作ります") {
 		t.Errorf("unexpected store creation notice:\n%s", r.screen())
 	}
@@ -496,7 +498,7 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 	// enter then y starts as user:tui, opens overview, and esc back hides it from 自分の PR.
 	r.stepTo("#2")
 	r.key("enter")
-	r.waitFor("repo の PR #2「Start from cross」のレビューを始めますか")
+	r.waitFor("hello の PR #2「Start from cross」のレビューを始めますか")
 	r.key("y")
 	r.waitFor("PR #2 から始めました")
 	r.waitFor("feat/y → main")
@@ -606,7 +608,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter")
 		if c.mineAsk == nil {
 			t.Fatalf("no confirmation:\n%s", crossScreen(c))
@@ -644,7 +646,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter")
 		e.pulls.SetState(2, "CLOSED")
 		crossPress(c, "y")
@@ -669,7 +671,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter")
 		e.pulls.SetState(2, "CLOSED")
 		e.pulls.Add(fakegithub.PR{Number: 9, Head: "feat/y", Base: "main", Title: "New PR"})
@@ -694,7 +696,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
-		moveTo(t, c, "n\x00repo\x005")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x005")
 		crossPress(c, "enter", "y")
 		if !strings.Contains(crossScreen(c), "手元に remote-only のブランチがありません") {
 			t.Errorf("screen:\n%s", crossScreen(c))
@@ -716,7 +718,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
-		moveTo(t, c, "n\x00web\x005")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x005")
 		crossPress(c, "enter", "y")
 		if !strings.Contains(crossScreen(c), "手元に remote-only のブランチがありません") {
 			t.Errorf("screen:\n%s", crossScreen(c))
@@ -740,7 +742,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
 		before := len(e.fake.Queries())
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter", "y")
 		if !strings.Contains(crossScreen(c), "このリポジトリは登録の other/wrong と違うので始めません") {
 			t.Errorf("screen:\n%s", crossScreen(c))
@@ -774,7 +776,7 @@ func TestCrossMineEndToEndOldPRWhen60Open(t *testing.T) {
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	pump(c, c.readOthers(true), 5*time.Second)
-	moveTo(t, c, "n\x00repo\x001")
+	moveTo(t, c, "n\x00"+e.repo.Dir+"\x001")
 	crossPress(c, "enter", "y")
 	if c.inner == nil || c.inner.changeID == "" || !strings.Contains(crossScreen(c), "PR #1 から始めました") {
 		t.Errorf("failed to start old PR:\n%s", crossScreen(c))
@@ -837,7 +839,7 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	pump(c, c.readOthers(true), 5*time.Second)
-	moveTo(t, c, "n\x00repo\x002")
+	moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 	crossPress(c, "enter")
 	_, cmd := c.Update(keyMsg("y"))
 	_, inCmd := c.Update(cmd())
@@ -997,8 +999,8 @@ func TestCrossMineEndToEndTwoClonesUnion(t *testing.T) {
 
 	// Register both clones for the same GitHub owner/name (mixed case).
 	if err := e.cs.Cross.Register(context.Background(), me, []app.RegisteredRepo{
-		{Name: "api1", GitHub: "octo/hello"},
-		{Name: "api2", GitHub: "OCTO/HELLO"},
+		{Key: e.repo.Dir, Name: "api1", GitHub: "octo/hello", Path: e.repo.Dir},
+		{Key: api2Dir, Name: "api2", GitHub: "OCTO/HELLO", Path: api2Dir},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -1011,8 +1013,8 @@ func TestCrossMineEndToEndTwoClonesUnion(t *testing.T) {
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	pump(c, c.readOthers(true), 5*time.Second)
-	if c.repos["api1"].GitHub != "" || c.repos["api2"].GitHub != "" {
-		t.Fatalf("expected Cross.Peek to leave GitHub empty, got api1=%q api2=%q", c.repos["api1"].GitHub, c.repos["api2"].GitHub)
+	if c.repos[e.repo.Dir].GitHub != "" || c.repos[api2Dir].GitHub != "" {
+		t.Fatalf("expected Cross.Peek to leave GitHub empty, got api1=%q api2=%q", c.repos[e.repo.Dir].GitHub, c.repos[api2Dir].GitHub)
 	}
 	s := crossScreen(c)
 	if strings.Contains(s, "Linked in api1") || !strings.Contains(s, "Unlinked PR") || !strings.Contains(s, "自分の PR 1") {

@@ -106,7 +106,9 @@ var workspaceMu sync.Mutex
 
 func workspaceTest(name string) bool {
 	return strings.HasPrefix(name, "TestCross") || strings.HasPrefix(name, "TestAttackCross") ||
-		strings.Contains(name, "Status")
+		strings.Contains(name, "Status") || strings.Contains(name, "Planned") ||
+		strings.Contains(name, "Mine") || strings.Contains(name, "Theirs") ||
+		strings.Contains(name, "Threads")
 }
 
 // running holds a place for each parallel test running: more at once spend the time in

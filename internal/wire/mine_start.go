@@ -14,11 +14,11 @@ import (
 // asked whether the review may be started on the pull request's base, before any store is
 // made. A repository with a store is gone into as any is (CrossOptions.Enter).
 
-// OpenMine checks head and base (the pull request's) of the registered repository name
+// OpenMine checks head and base (the pull request's) of the registered repository key
 // with git and opens the repository's services with its store made. Nothing is made when
 // a check fails.
-func (c *CrossServices) OpenMine(ctx context.Context, name string, number int, head, base string, opts ...Option) (*Services, error) {
-	rdir, common, err := c.Repo(name)
+func (c *CrossServices) OpenMine(ctx context.Context, key string, number int, head, base string, opts ...Option) (*Services, error) {
+	rdir, common, err := c.Repo(key)
 	if err != nil {
 		return nil, err
 	}
@@ -40,12 +40,12 @@ func (c *CrossServices) OpenMine(ctx context.Context, name string, number int, h
 	return Open(ctx, rdir, append([]Option{WithCommonDir(common), WithCreateNew()}, opts...)...)
 }
 
-// MineError is why the review of a pull request of the registered repository name was not
+// MineError is why the review of a pull request of the registered repository key was not
 // started, in words to show.
-func (c *CrossServices) MineError(name string, err error) string {
+func (c *CrossServices) MineError(key string, err error) string {
 	var me *app.MineStartError
 	if errors.As(err, &me) {
 		return me.Localize(i18n.Default())
 	}
-	return c.PlannedError(name, err)
+	return c.PlannedError(key, err)
 }

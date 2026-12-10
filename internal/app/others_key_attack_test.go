@@ -21,7 +21,7 @@ func TestAttackOthersRegisteredDuringPauseWaits(t *testing.T) {
 	if _, err := c.Others(context.Background()); !errors.As(err, &w) || others.calls != 1 {
 		t.Fatalf("first = %v, %d calls", err, others.calls)
 	}
-	folders := c.folders.(*fakeFolders)
+	folders := c.reg.(*fakeFolders)
 	folders.reg.Repos = append(folders.reg.Repos, RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	clock.add(5 * time.Second)
 	if _, err := c.Others(context.Background()); !errors.As(err, &w) || others.calls != 1 {
@@ -36,7 +36,7 @@ func TestAttackOthersKeyIgnoresNoise(t *testing.T) {
 	if _, err := c.Others(context.Background()); err != nil || others.calls != 1 {
 		t.Fatalf("first = %v, %d calls", err, others.calls)
 	}
-	folders := c.folders.(*fakeFolders)
+	folders := c.reg.(*fakeFolders)
 	folders.reg.Repos = append(folders.reg.Repos,
 		RegisteredRepo{Name: "local"},                   // no GitHub name
 		RegisteredRepo{Name: "dup", GitHub: "ACME/R00"}) // the same repository, another case
@@ -56,7 +56,7 @@ func TestAttackOthersRemoveAndAddBack(t *testing.T) {
 	if _, err := c.Others(context.Background()); err != nil || others.calls != 1 {
 		t.Fatalf("first = %v, %d calls", err, others.calls)
 	}
-	folders := c.folders.(*fakeFolders)
+	folders := c.reg.(*fakeFolders)
 	both := append([]RegisteredRepo(nil), folders.reg.Repos...)
 	folders.reg.Repos = both[:1]
 	clock.add(time.Second)
@@ -81,7 +81,7 @@ func TestAttackOthersEmptiedAtOnce(t *testing.T) {
 	if _, err := c.Others(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	folders := c.folders.(*fakeFolders)
+	folders := c.reg.(*fakeFolders)
 	folders.reg.Repos = nil
 	clock.add(time.Second)
 	got, err := c.Others(context.Background())

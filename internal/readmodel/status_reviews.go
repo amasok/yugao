@@ -97,15 +97,16 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 	out.TeamNote = clipRunes(termsafe.Visible(others.TeamNote), 512)
 	out.DirectMore, out.TeamMore = max(others.DirectMore, 0), max(others.TeamMore, 0)
 	for _, n := range others.Notes {
-		out.Notes = append(out.Notes, RepoNote{Repo: clipRunes(termsafe.Visible(n.Repo), 256), Text: clipRunes(termsafe.Visible(n.Text), 256)})
+		out.Notes = append(out.Notes, RepoNote{Key: n.Key, Repo: clipRunes(termsafe.Visible(n.Repo), 256), Text: clipRunes(termsafe.Visible(n.Text), 256)})
 	}
 	for _, n := range mineNotes {
-		out.MineNotes = append(out.MineNotes, RepoNote{Repo: clipRunes(termsafe.Visible(n.Repo), 256), Text: clipRunes(termsafe.Visible(n.Text), 512)})
+		out.MineNotes = append(out.MineNotes, RepoNote{Key: n.Key, Repo: clipRunes(termsafe.Visible(n.Repo), 256), Text: clipRunes(termsafe.Visible(n.Text), 512)})
 	}
-	byName := map[string]*CrossRepo{}
+	byKey := map[string]*CrossRepo{}
 	for i := range repos {
-		if _, ok := byName[repos[i].Name]; !ok {
-			byName[repos[i].Name] = &repos[i]
+		rk := repos[i].RepoKey()
+		if _, ok := byKey[rk]; !ok {
+			byKey[rk] = &repos[i]
 		}
 	}
 	size := reviewsSize(out)
@@ -124,7 +125,7 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 		if !p.TeamsKnown {
 			out.ViewerTeamsKnown = false
 		}
-		row := reviewPROf(p, byName[p.Repo])
+		row := reviewPROf(p, byKey[p.RepoKey()])
 		b, _ := json.Marshal(row)
 		if len(out.Mine)+len(out.PRs) >= MaxReviewPRs || size+len(b)+1 > MaxReviewsJSON {
 			out.More += len(others.PRs) - i

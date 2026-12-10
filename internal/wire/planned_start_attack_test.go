@@ -63,10 +63,10 @@ func TestPlannedStartAttackLongBranch(t *testing.T) {
 		t.Errorf("the whole branch is in the JSON: %s", b)
 	}
 	// The cut branch is not a worktree's branch.
-	if _, err := cs.OpenPlanned(ctx, "repo", row.Worktree, row.Branch, false); !errors.Is(err, app.ErrBranchChanged) {
+	if _, err := cs.OpenPlanned(ctx, f.repo.Dir, row.Worktree, row.Branch, false); !errors.Is(err, app.ErrBranchChanged) {
 		t.Errorf("cut branch: err = %v", err)
 	}
-	s, err := cs.OpenPlanned(ctx, "repo", row.Worktree, row.Head, false)
+	s, err := cs.OpenPlanned(ctx, f.repo.Dir, row.Worktree, row.Head, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,18 +83,19 @@ func TestPlannedStartAttackLongBranch(t *testing.T) {
 // Arguments that are not a row of the section: refused, no store made.
 func TestPlannedStartAttackNotARow(t *testing.T) {
 	f, cs := plannedCross(t)
+	web := filepath.Join(f.folder, "web")
 	for _, c := range []struct{ name, dir, branch string }{
-		{"web", "", "feat/search"},
-		{"web", ".", "feat/search"},
-		{"web", "../web/.worktrees/search", "feat/search"},
-		{"web", ".worktrees/../.worktrees/search", "feat/search"},
-		{"web", filepath.Join(f.folder, "web", ".worktrees", "search"), "feat/search"},
-		{"web", ".worktrees/search/", "feat/search"},
-		{"web", ".worktrees/search", ""},
-		{"web", ".worktrees/search", "main"},
-		{"web", ".worktrees/search", "feat/search\n"},
-		{"web", ".worktrees/search", "refs/heads/feat/search"},
-		{"repo", ".worktrees/search", "feat/search"},
+		{web, "", "feat/search"},
+		{web, ".", "feat/search"},
+		{web, "../web/.worktrees/search", "feat/search"},
+		{web, ".worktrees/../.worktrees/search", "feat/search"},
+		{web, filepath.Join(f.folder, "web", ".worktrees", "search"), "feat/search"},
+		{web, ".worktrees/search/", "feat/search"},
+		{web, ".worktrees/search", ""},
+		{web, ".worktrees/search", "main"},
+		{web, ".worktrees/search", "feat/search\n"},
+		{web, ".worktrees/search", "refs/heads/feat/search"},
+		{f.repo.Dir, ".worktrees/search", "feat/search"},
 		{"", ".worktrees/search", "feat/search"},
 		{"../web", ".worktrees/search", "feat/search"},
 		{"nope", ".worktrees/search", "feat/search"},
@@ -111,11 +112,12 @@ func TestPlannedStartAttackNotARow(t *testing.T) {
 // Without create, a repository with no store at all is ErrNoData: nothing made.
 func TestPlannedStartAttackNoDataWithoutCreate(t *testing.T) {
 	f, cs := plannedCross(t)
-	_, err := cs.OpenPlanned(ctx, "web", ".worktrees/search", "feat/search", false)
+	web := filepath.Join(f.folder, "web")
+	_, err := cs.OpenPlanned(ctx, web, ".worktrees/search", "feat/search", false)
 	if !errors.Is(err, store.ErrNoData) {
 		t.Fatalf("err = %v", err)
 	}
-	if msg := cs.PlannedError("web", err); msg != "web のデータがありません。読み直します" {
+	if msg := cs.PlannedError(web, err); msg != "hello のデータがありません。読み直します" {
 		t.Errorf("message = %q", msg)
 	}
 	notMade(t, f)
@@ -138,11 +140,11 @@ func TestPlannedStartAttackNewerStore(t *testing.T) {
 		t.Fatalf("version = %d", want)
 	}
 	for _, create := range []bool{false, true} {
-		_, err := cs.OpenPlanned(ctx, "repo", ".worktrees/add-cache", "add-cache", create)
+		_, err := cs.OpenPlanned(ctx, f.repo.Dir, ".worktrees/add-cache", "add-cache", create)
 		if err == nil {
 			t.Fatalf("create=%v: opened", create)
 		}
-		if msg := cs.PlannedError("repo", err); strings.Contains(msg, "先に enter で移して") {
+		if msg := cs.PlannedError(f.repo.Dir, err); strings.Contains(msg, "先に enter で移して") {
 			t.Errorf("create=%v: a newer store is told to be moved: %q", create, msg)
 		}
 	}
@@ -163,11 +165,11 @@ func TestPlannedStartAttackWorktreeSwapped(t *testing.T) {
 	if err := os.Symlink(other, wt); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := cs.OpenPlanned(ctx, "repo", ".worktrees/add-cache", "add-cache", false); err == nil {
+	if s, err := cs.OpenPlanned(ctx, f.repo.Dir, ".worktrees/add-cache", "add-cache", false); err == nil {
 		s.Close()
 		t.Fatal("started through a link")
 	}
-	if s, err := cs.OpenPlanned(ctx, "repo", ".worktrees/add-cache", "feat/x", false); err == nil {
+	if s, err := cs.OpenPlanned(ctx, f.repo.Dir, ".worktrees/add-cache", "feat/x", false); err == nil {
 		s.Close()
 		t.Fatal("started feat/x through a link")
 	}
@@ -177,7 +179,7 @@ func TestPlannedStartAttackDetachedHead(t *testing.T) {
 	f, cs := plannedCross(t)
 	g := gitfixture.At(t, filepath.Join(f.repo.Dir, ".worktrees", "add-cache"))
 	g.Git("checkout", "-q", "--detach")
-	_, err := cs.OpenPlanned(ctx, "repo", ".worktrees/add-cache", "add-cache", false)
+	_, err := cs.OpenPlanned(ctx, f.repo.Dir, ".worktrees/add-cache", "add-cache", false)
 	if !errors.Is(err, app.ErrBranchChanged) {
 		t.Fatalf("err = %v", err)
 	}
@@ -196,7 +198,7 @@ func TestPlannedStartAttackExistsMeanwhile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := cs.OpenPlanned(ctx, "repo", ".worktrees/add-cache", "add-cache", false)
+	s, err := cs.OpenPlanned(ctx, f.repo.Dir, ".worktrees/add-cache", "add-cache", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +221,7 @@ func TestPlannedStartAttackStoreLinkedMeanwhile(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(f.folder, "web", ".git", "yugao")); err != nil {
 		t.Fatal(err)
 	}
-	_, err := cs.OpenPlanned(ctx, "web", ".worktrees/search", "feat/search", true)
+	_, err := cs.OpenPlanned(ctx, filepath.Join(f.folder, "web"), ".worktrees/search", "feat/search", true)
 	if err == nil {
 		t.Fatal("started")
 	}

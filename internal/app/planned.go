@@ -33,17 +33,17 @@ type Worktrees struct {
 	Excluded, NoBranch, More int
 }
 
-// PlannedFolders are the registration (with its worktrees' place) and the worktrees of a
+// PlannedRegistry is the registration (with its worktrees' place) and the worktrees of a
 // registered repository (workspace).
-type PlannedFolders interface {
+type PlannedRegistry interface {
 	Load(ctx context.Context) (Registration, error)
-	Worktrees(ctx context.Context, name, dir string) (Worktrees, error)
+	Worktrees(ctx context.Context, key, dir string) (Worktrees, error)
 }
 
 // HeadsPeeker reads a registered repository's store only to read, as Peeker does, and in
 // the same transaction which of heads one's own changes have as their head.
 type HeadsPeeker interface {
-	PeekHeads(ctx context.Context, name string, heads []string) (readmodel.CrossRepo, map[string]bool, error)
+	PeekHeads(ctx context.Context, key string, heads []string) (readmodel.CrossRepo, map[string]bool, error)
 }
 
 // ErrNoPlannedPlace is planned branches with nowhere to look: no registration, or no
@@ -96,53 +96,70 @@ func (r *PlannedReads) end(name string) {
 }
 
 // Read is ReadPlanned with r's marks.
-func (r *PlannedReads) Read(ctx context.Context, folders PlannedFolders, peeker HeadsPeeker) readmodel.StatusPlanned {
-	return readPlanned(ctx, r, folders, peeker)
+func (r *PlannedReads) Read(ctx context.Context, reg PlannedRegistry, peeker HeadsPeeker) readmodel.StatusPlanned {
+	return readPlanned(ctx, r, reg, peeker)
 }
 
 // Of is PlannedOf with r's marks.
-func (r *PlannedReads) Of(ctx context.Context, folders PlannedFolders, peeker HeadsPeeker, name string) readmodel.StatusPlanned {
-	return plannedOf(ctx, r, folders, peeker, name)
+func (r *PlannedReads) Of(ctx context.Context, reg PlannedRegistry, peeker HeadsPeeker, name string) readmodel.StatusPlanned {
+	return plannedOf(ctx, r, reg, peeker, name)
 }
 
-// ReadPlanned reads the planned branches of every registered repository of the folder
-// (CrossPeekers at once), in the registration's order.
-func ReadPlanned(ctx context.Context, folders PlannedFolders, peeker HeadsPeeker) readmodel.StatusPlanned {
-	return readPlanned(ctx, nil, folders, peeker)
+// ReadPlanned reads the planned branches of every registered repository (CrossPeekers at
+// once), in the registration's order.
+func ReadPlanned(ctx context.Context, reg PlannedRegistry, peeker HeadsPeeker) readmodel.StatusPlanned {
+	return readPlanned(ctx, nil, reg, peeker)
 }
 
-func readPlanned(ctx context.Context, reads *PlannedReads, folders PlannedFolders, peeker HeadsPeeker) readmodel.StatusPlanned {
-	reg, err := folders.Load(ctx)
+func readPlanned(ctx context.Context, reads *PlannedReads, regPort PlannedRegistry, peeker HeadsPeeker) readmodel.StatusPlanned {
+	reg, err := regPort.Load(ctx)
 	if err != nil {
 		return readmodel.PlannedNotRead(err.Error())
 	}
 	if why := plannedRefused(reg); why != "" {
 		return readmodel.PlannedNotRead(why)
 	}
+	type todo struct {
+		idx  int
+		repo RegisteredRepo
+		dir  string
+	}
+	var todos []todo
 	out := make([]readmodel.PlannedRepo, len(reg.Repos))
+	for i, r := range reg.Repos {
+		out[i] = readmodel.PlannedRepo{Key: r.RepoKey(), Name: r.Name}
+		if r.Duplicate || r.Form == FormMissing || r.Form == FormBare {
+			continue
+		}
+		dir := plannedWorktreesDir(reg, r)
+		if dir == "" {
+			continue
+		}
+		todos = append(todos, todo{idx: i, repo: r, dir: dir})
+	}
 	sem := make(chan struct{}, CrossPeekers)
 	var wg sync.WaitGroup
-	for i, r := range reg.Repos {
+	for _, td := range todos {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			out[i] = plannedRepo(ctx, reads, folders, peeker, r.Name, reg.Worktrees)
+			out[td.idx] = plannedRepo(ctx, reads, regPort, peeker, td.repo, td.dir)
 		}()
 	}
 	wg.Wait()
 	return readmodel.StatusPlannedOf(out)
 }
 
-// PlannedOf reads the planned branches of the one registered repository name of the
-// folder (a status run in the repository or one of its worktrees, the MCP server's).
-func PlannedOf(ctx context.Context, folders PlannedFolders, peeker HeadsPeeker, name string) readmodel.StatusPlanned {
-	return plannedOf(ctx, nil, folders, peeker, name)
+// PlannedOf reads the planned branches of the one registered repository key/name (a status
+// run in the repository or one of its worktrees, the MCP server's).
+func PlannedOf(ctx context.Context, reg PlannedRegistry, peeker HeadsPeeker, name string) readmodel.StatusPlanned {
+	return plannedOf(ctx, nil, reg, peeker, name)
 }
 
-func plannedOf(ctx context.Context, reads *PlannedReads, folders PlannedFolders, peeker HeadsPeeker, name string) readmodel.StatusPlanned {
-	reg, err := folders.Load(ctx)
+func plannedOf(ctx context.Context, reads *PlannedReads, regPort PlannedRegistry, peeker HeadsPeeker, name string) readmodel.StatusPlanned {
+	reg, err := regPort.Load(ctx)
 	if err != nil {
 		return readmodel.PlannedNotRead(err.Error())
 	}
@@ -150,8 +167,15 @@ func plannedOf(ctx context.Context, reads *PlannedReads, folders PlannedFolders,
 		return readmodel.PlannedNotRead(why)
 	}
 	for _, r := range reg.Repos {
-		if r.Name == name {
-			return readmodel.StatusPlannedOf([]readmodel.PlannedRepo{plannedRepo(ctx, reads, folders, peeker, name, reg.Worktrees)})
+		if r.RepoKey() == name || r.Name == name {
+			if r.Duplicate || r.Form == FormMissing || r.Form == FormBare {
+				return readmodel.PlannedNotRead(ErrNoPlannedPlace.Error())
+			}
+			dir := plannedWorktreesDir(reg, r)
+			if dir == "" {
+				return readmodel.PlannedNotRead(ErrNoPlannedPlace.Error())
+			}
+			return readmodel.StatusPlannedOf([]readmodel.PlannedRepo{plannedRepo(ctx, reads, regPort, peeker, r, dir)})
 		}
 	}
 	return readmodel.PlannedNotRead(ErrNoPlannedPlace.Error())
@@ -162,36 +186,45 @@ func plannedRefused(reg Registration) string {
 	switch {
 	case reg.Refused != "":
 		return reg.Refused
-	case reg.Worktrees == "":
+	case !reg.HasPlanned():
 		return ErrNoPlannedPlace.Error()
 	}
 	return ""
 }
 
-// plannedRepo reads the planned branches of name under dir, at most plannedRepoWait, not
-// beside a reading of name (reads) given up on that still runs.
-func plannedRepo(ctx context.Context, reads *PlannedReads, folders PlannedFolders, peeker HeadsPeeker, name, dir string) readmodel.PlannedRepo {
-	if !reads.begin(name) {
-		return readmodel.PlannedRepo{Name: name, Text: plannedRepoRunning()}
+func plannedWorktreesDir(reg Registration, r RegisteredRepo) string {
+	if r.Worktrees != "" {
+		return r.Worktrees
+	}
+	return reg.Worktrees
+}
+
+// plannedRepo reads the planned branches of r under dir, at most plannedRepoWait, not
+// beside a reading of r (reads) given up on that still runs.
+func plannedRepo(ctx context.Context, reads *PlannedReads, regPort PlannedRegistry, peeker HeadsPeeker, r RegisteredRepo, dir string) readmodel.PlannedRepo {
+	rk := r.RepoKey()
+	if !reads.begin(rk) {
+		return readmodel.PlannedRepo{Key: rk, Name: r.Name, Text: plannedRepoRunning()}
 	}
 	ctx, cancel := context.WithTimeout(ctx, plannedRepoWait)
 	defer cancel()
 	ch := make(chan readmodel.PlannedRepo, 1)
 	go func() {
-		defer reads.end(name)
-		ch <- readPlannedRepo(ctx, folders, peeker, name, dir)
+		defer reads.end(rk)
+		ch <- readPlannedRepo(ctx, regPort, peeker, r, dir)
 	}()
 	select {
-	case r := <-ch:
-		return r
+	case got := <-ch:
+		return got
 	case <-ctx.Done():
-		return readmodel.PlannedRepo{Name: name, Text: statusTimeout()}
+		return readmodel.PlannedRepo{Key: rk, Name: r.Name, Text: statusTimeout()}
 	}
 }
 
-func readPlannedRepo(ctx context.Context, folders PlannedFolders, peeker HeadsPeeker, name, dir string) readmodel.PlannedRepo {
-	out := readmodel.PlannedRepo{Name: name}
-	w, err := folders.Worktrees(ctx, name, dir)
+func readPlannedRepo(ctx context.Context, regPort PlannedRegistry, peeker HeadsPeeker, r RegisteredRepo, dir string) readmodel.PlannedRepo {
+	rk := r.RepoKey()
+	out := readmodel.PlannedRepo{Key: rk, Name: r.Name}
+	w, err := regPort.Worktrees(ctx, rk, dir)
 	if err != nil {
 		out.Text = tCannotReadOf.F(i18n.Default(), i18n.Message(i18n.Default(), err))
 		return out
@@ -204,8 +237,8 @@ func readPlannedRepo(ctx context.Context, folders PlannedFolders, peeker HeadsPe
 	for i, t := range w.List {
 		heads[i] = t.Branch
 	}
-	r, mine, _ := peeker.PeekHeads(ctx, name, heads)
-	switch r.Status {
+	cr, mine, _ := peeker.PeekHeads(ctx, rk, heads)
+	switch cr.Status {
 	case readmodel.CrossOK:
 	case readmodel.CrossNoData:
 		mine = nil // no store: every worktree is planned
@@ -217,7 +250,7 @@ func readPlannedRepo(ctx context.Context, folders PlannedFolders, peeker HeadsPe
 		return out
 	default:
 		// Not read (busy, out of time, missing): nothing is decided.
-		out.Text = r.Reason
+		out.Text = cr.Reason
 		if out.Text == "" {
 			out.Text = statusTimeout()
 		}
@@ -225,13 +258,13 @@ func readPlannedRepo(ctx context.Context, folders PlannedFolders, peeker HeadsPe
 	}
 	for _, t := range w.List {
 		if !mine[t.Branch] {
-			out.Rows = append(out.Rows, readmodel.PlannedRow{Repo: name, Branch: t.Branch, Worktree: t.Dir})
+			out.Rows = append(out.Rows, readmodel.PlannedRow{Key: rk, Repo: r.Name, Branch: t.Branch, Worktree: t.Dir})
 		}
 	}
 	return out
 }
 
-// Planned reads the planned branches of the folder's registered repositories (the TUI's
+// Planned reads the planned branches of the registered repositories (the TUI's
 // 「PR 予定」). Another reading is not begun while one runs (ErrPlannedRunning).
 func (c *Cross) Planned(ctx context.Context) (readmodel.StatusPlanned, error) {
 	hp, ok := c.peeker.(HeadsPeeker)
@@ -250,7 +283,7 @@ func (c *Cross) Planned(ctx context.Context) (readmodel.StatusPlanned, error) {
 		c.planning = false
 		c.mu.Unlock()
 	}()
-	return c.plannedReads.Read(ctx, c.folders, hp), nil
+	return c.plannedReads.Read(ctx, c.reg, hp), nil
 }
 
 // ErrBranchChanged is a planned branch to start whose worktree, looked at again, is no
@@ -258,24 +291,31 @@ func (c *Cross) Planned(ctx context.Context) (readmodel.StatusPlanned, error) {
 var ErrBranchChanged = i18n.Errorf(tBranchChanged)
 
 // CheckPlanned looks again (design.md 4.2 の 1) at the worktree dir (relative to the
-// registered repository name) under the folder's worktrees' place, as the planned
-// branches are read: nil only when it still checks out and names branch, whole.
-func (c *Cross) CheckPlanned(ctx context.Context, name, dir, branch string) error {
-	reg, err := c.folders.Load(ctx)
+// registered repository key) under the worktrees' place, as the planned branches are
+// read: nil only when it still checks out and names branch, whole.
+func (c *Cross) CheckPlanned(ctx context.Context, key, dir, branch string) error {
+	reg, err := c.reg.Load(ctx)
 	if err != nil {
 		return err
 	}
 	if why := plannedRefused(reg); why != "" {
 		return errors.New(why)
 	}
-	found := false
-	for _, r := range reg.Repos {
-		found = found || r.Name == name
+	var target *RegisteredRepo
+	for i := range reg.Repos {
+		if reg.Repos[i].RepoKey() == key {
+			target = &reg.Repos[i]
+			break
+		}
 	}
-	if !found {
+	if target == nil || target.Duplicate || target.Form == FormMissing || target.Form == FormBare {
 		return ErrNoPlannedPlace
 	}
-	w, err := c.folders.Worktrees(ctx, name, reg.Worktrees)
+	wtDir := plannedWorktreesDir(reg, *target)
+	if wtDir == "" {
+		return ErrNoPlannedPlace
+	}
+	w, err := c.reg.Worktrees(ctx, target.RepoKey(), wtDir)
 	if err != nil {
 		return err
 	}
@@ -290,13 +330,13 @@ func (c *Cross) CheckPlanned(ctx context.Context, name, dir, branch string) erro
 	return ErrBranchChanged
 }
 
-// SetWorktrees sets where the folder's registered repositories keep their worktrees
-// (the user only, the TUI's p): "" sets none.
+// SetWorktrees sets where the registered repositories keep their worktrees (the user only,
+// the TUI's p): "" sets none.
 func (c *Cross) SetWorktrees(ctx context.Context, by actor.Actor, dir string) error {
 	if err := actor.Check(by, actor.OpRegisterRepo); err != nil {
 		return err
 	}
-	return c.folders.SetWorktrees(ctx, dir)
+	return c.reg.SetWorktrees(ctx, dir)
 }
 
 // StatusPlannedReader reads the planned branches of a status.

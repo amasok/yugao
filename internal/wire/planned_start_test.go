@@ -44,7 +44,7 @@ func TestOpenPlannedStarts(t *testing.T) {
 	f, cs := plannedCross(t)
 	wt := filepath.Join(f.repo.Dir, ".worktrees", "add-cache")
 	before := fileSums(t, wt)
-	s, err := cs.OpenPlanned(ctx, "repo", ".worktrees/add-cache", "add-cache", false)
+	s, err := cs.OpenPlanned(ctx, f.repo.Dir, ".worktrees/add-cache", "add-cache", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,16 +69,16 @@ func TestOpenPlannedStarts(t *testing.T) {
 func TestOpenPlannedBranchChanged(t *testing.T) {
 	f, cs := plannedCross(t)
 	gitfixture.At(t, filepath.Join(f.repo.Dir, ".worktrees", "add-cache")).Git("checkout", "-q", "-b", "other")
-	_, err := cs.OpenPlanned(ctx, "repo", ".worktrees/add-cache", "add-cache", false)
+	_, err := cs.OpenPlanned(ctx, f.repo.Dir, ".worktrees/add-cache", "add-cache", false)
 	if !errors.Is(err, app.ErrBranchChanged) {
 		t.Fatalf("err = %v", err)
 	}
-	if msg := cs.PlannedError("repo", err); !strings.Contains(msg, "ブランチが変わりました") {
+	if msg := cs.PlannedError(f.repo.Dir, err); !strings.Contains(msg, "ブランチが変わりました") {
 		t.Errorf("message = %q", msg)
 	}
 	// A worktree no longer there, or another one's folder, is refused the same.
 	for _, dir := range []string{".worktrees/none", ".worktrees/x"} {
-		if _, err := cs.OpenPlanned(ctx, "repo", dir, "add-cache", false); !errors.Is(err, app.ErrBranchChanged) {
+		if _, err := cs.OpenPlanned(ctx, f.repo.Dir, dir, "add-cache", false); !errors.Is(err, app.ErrBranchChanged) {
 			t.Errorf("%s: err = %v", dir, err)
 		}
 	}
@@ -91,11 +91,12 @@ func TestOpenPlannedNoCommitsMakesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = cs.OpenPlanned(ctx, "web", ".worktrees/search", "feat/search", true)
+	web := filepath.Join(f.folder, "web")
+	_, err = cs.OpenPlanned(ctx, web, ".worktrees/search", "feat/search", true)
 	if !errors.Is(err, review.ErrNoCommits) {
 		t.Fatalf("err = %v", err)
 	}
-	if msg := cs.PlannedError("web", err); !strings.Contains(msg, "web で始められません") {
+	if msg := cs.PlannedError(web, err); !strings.Contains(msg, "hello で始められません") {
 		t.Errorf("message = %q", msg)
 	}
 	if _, err := os.Lstat(filepath.Join(f.folder, "web", ".git", "yugao")); !errors.Is(err, fs.ErrNotExist) {
@@ -107,7 +108,8 @@ func TestOpenPlannedNoCommitsMakesNothing(t *testing.T) {
 // opened) once there.
 func TestOpenPlannedCreatesOnlyNew(t *testing.T) {
 	f, cs := plannedCross(t)
-	s, err := cs.OpenPlanned(ctx, "web", ".worktrees/search", "feat/search", true)
+	web := filepath.Join(f.folder, "web")
+	s, err := cs.OpenPlanned(ctx, web, ".worktrees/search", "feat/search", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,15 +124,15 @@ func TestOpenPlannedCreatesOnlyNew(t *testing.T) {
 	g := gitfixture.At(t, filepath.Join(f.folder, "web", ".worktrees", "search"))
 	g.Write("more.txt", "more\n")
 	g.Commit("more")
-	_, err = cs.OpenPlanned(ctx, "web", ".worktrees/search", "feat/more", true)
+	_, err = cs.OpenPlanned(ctx, web, ".worktrees/search", "feat/more", true)
 	if !errors.Is(err, store.ErrNotNew) {
 		t.Fatalf("err = %v", err)
 	}
-	if msg := cs.PlannedError("web", err); msg != "web にデータができました。読み直します" {
+	if msg := cs.PlannedError(web, err); msg != "hello にデータができました。読み直します" {
 		t.Errorf("message = %q", msg)
 	}
 	// Without create, the store there is opened.
-	s, err = cs.OpenPlanned(ctx, "web", ".worktrees/search", "feat/more", false)
+	s, err = cs.OpenPlanned(ctx, web, ".worktrees/search", "feat/more", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +164,8 @@ func TestOpenPlannedOldStorePutAfter(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err = cs.OpenPlanned(ctx, "web", ".worktrees/search", "feat/search", true)
+	web := filepath.Join(f.folder, "web")
+	_, err = cs.OpenPlanned(ctx, web, ".worktrees/search", "feat/search", true)
 	if !errors.Is(err, store.ErrNotNew) {
 		t.Fatalf("err = %v", err)
 	}
@@ -170,8 +173,8 @@ func TestOpenPlannedOldStorePutAfter(t *testing.T) {
 		t.Errorf("user_version = %d", v)
 	}
 	// Without create (the store was read as older): refused, not migrated.
-	_, err = cs.OpenPlanned(ctx, "web", ".worktrees/search", "feat/search", false)
-	if msg := cs.PlannedError("web", err); !strings.Contains(msg, "先に enter で移してください") {
+	_, err = cs.OpenPlanned(ctx, web, ".worktrees/search", "feat/search", false)
+	if msg := cs.PlannedError(web, err); !strings.Contains(msg, "先に enter で移してください") {
 		t.Errorf("err = %v, message = %q", err, msg)
 	}
 	if v := userVersion(t, filepath.Join(dst, "yugao.db")); v != StoreVersion()-1 {

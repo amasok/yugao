@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -10,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
-	"github.com/amasok/yugao/internal/wire"
+	"github.com/amasok/yugao/internal/workspace"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // main's openStatus gives the reader of the reviews only with --reviews: in a registered
@@ -26,11 +25,11 @@ func TestAttackStatusReviewsMainOpensReaderOnlyWithFlag(t *testing.T) {
 	t.Setenv("GH_TOKEN", "")
 	t.Setenv("GITHUB_TOKEN", "")
 	r := gitfixture.New(t)
-	cs, err := wire.OpenCross(context.Background(), filepath.Dir(r.Dir))
+	fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(r.Dir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cs.Cross.Register(context.Background(), actor.UserTUI, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
+	if err := fo.Add([]workspace.Repo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(r.Dir)

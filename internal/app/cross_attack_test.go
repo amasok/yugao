@@ -303,7 +303,7 @@ func TestAttackCrossSyncNotes(t *testing.T) {
 // A registered repository without a GitHub name is not synced and not opened.
 func TestAttackCrossSyncNoGitHubName(t *testing.T) {
 	c, _, _, _, _ := crossFixture(1)
-	c.folders.(*fakeFolders).reg.Repos[0].GitHub = ""
+	c.reg.(*fakeFolders).reg.Repos[0].GitHub = ""
 	var opens atomic.Int32
 	c.syncers = funcSyncers(func(context.Context, string, string) (*Sync, func(), error) {
 		opens.Add(1)
@@ -391,7 +391,7 @@ func TestAttackCrossTargetsSkipUnreadable(t *testing.T) {
 // looks like no repositories.
 func TestAttackCrossRowsLoadError(t *testing.T) {
 	c, _, _, _, _ := crossFixture(1)
-	c.folders = errFolders{}
+	c.reg = errFolders{}
 	if _, _, err := c.Rows(context.Background()); err == nil {
 		t.Error("no error")
 	}
@@ -427,9 +427,9 @@ func (errFolders) Worktrees(context.Context, string, string) (Worktrees, error) 
 // is refused does not mark any.
 func TestAttackCrossCandidatesMarks(t *testing.T) {
 	c, _, _, _, _ := crossFixture(0)
-	f := c.folders.(*fakeFolders)
+	f := c.reg.(*fakeFolders)
 	f.reg.Repos = []RegisteredRepo{{Name: "API"}}
-	c.folders = scanFolders{f, Candidates{List: []Candidate{{Name: "api"}, {Name: "web"}}}}
+	c.reg = scanFolders{f, Candidates{List: []Candidate{{Name: "api"}, {Name: "web"}}}}
 	got, err := c.Candidates(context.Background())
 	if err != nil {
 		t.Fatal(err)

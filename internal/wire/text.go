@@ -35,11 +35,13 @@ var (
 	tNewer           = i18n.New("版が違います (新しい yugao のデータ)", "another version (data of a newer yugao)")
 
 	// cross.go
-	tMissing      = i18n.New("見つかりません", "not found")
-	tUnreadable   = i18n.New("読めません: %s", "cannot read: %s")
-	tNoData       = i18n.New("データなし", "no data")
-	tOlderEnter   = i18n.New("版が違います (古い yugao のデータ)。enter で移して開けます", "another version (data of an older yugao); enter migrates and opens it")
-	tNewerOpenNew = i18n.New("版が違います (新しい yugao のデータ)。新しい yugao で開いてください", "another version (data of a newer yugao); open it with a newer yugao")
+	tMissing       = i18n.New("見つかりません", "not found")
+	tMissingLocal  = i18n.New("手元にありません", "not found locally")
+	tDuplicateRepo = i18n.New("同じリポジトリが 2 つ登録されています (repos.toml を確認してください)", "the same repository is registered twice (check repos.toml)")
+	tUnreadable    = i18n.New("読めません: %s", "cannot read: %s")
+	tNoData        = i18n.New("データなし", "no data")
+	tOlderEnter    = i18n.New("版が違います (古い yugao のデータ)。enter で移して開けます", "another version (data of an older yugao); enter migrates and opens it")
+	tNewerOpenNew  = i18n.New("版が違います (新しい yugao のデータ)。新しい yugao で開いてください", "another version (data of a newer yugao); open it with a newer yugao")
 
 	// enter.go (EnterError)
 	tMigrateFailed       = i18n.New("%s を移せませんでした: 移行 %d で失敗しました (%s)。版 %d のままで、何も移していません", "could not migrate %s: migration %d failed (%s); it stays at version %d and nothing was migrated")
