@@ -88,15 +88,6 @@ type reviewsResult struct {
 	notRead readmodel.StatusReviews
 }
 
-// status is the status's reviews with the repositories read (their changes reviewing the
-// rows).
-func (g reviewsResult) status(repos []readmodel.CrossRepo) readmodel.StatusReviews {
-	if g.ok {
-		return readmodel.ReviewsOf(g.others, repos)
-	}
-	return g.notRead
-}
-
 // readReviews reads the reviews alongside the stores, at most reviewsWait.
 func (s *Status) readReviews(ctx context.Context) <-chan reviewsResult {
 	ch := make(chan reviewsResult, 1)

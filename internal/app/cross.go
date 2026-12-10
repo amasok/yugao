@@ -194,7 +194,9 @@ func (c *Cross) Rows(ctx context.Context) ([]readmodel.CrossRepo, Registration, 
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			out[i] = c.Peek(ctx, r.Name)
+			row := c.Peek(ctx, r.Name)
+			row.GitHub = r.GitHub
+			out[i] = row
 		}()
 	}
 	wg.Wait()
@@ -468,6 +470,29 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	out.DirectMore, out.TeamMore = read.DirectMore, read.TeamMore
 	out.Viewer = readmodel.ViewerLogin(read.Viewer)
 	out.TeamsKnown = read.TeamsKnown
+	for _, p := range read.Mine {
+		if n := nameOf(p.Repo); n != "" {
+			out.Mine = append(out.Mine, readmodel.MinePROf(n, p))
+		}
+	}
+	if len(read.MineFork) > 0 {
+		out.MineFork = map[string]int{}
+		for r, k := range read.MineFork {
+			if k <= 0 {
+				continue
+			}
+			if n := nameOf(r); n != "" {
+				out.MineFork[n] += k
+			}
+		}
+		if len(out.MineFork) == 0 {
+			out.MineFork = nil
+		}
+	}
+	out.MinePartial = read.MinePartial
+	if read.MineErr != "" {
+		out.MineNote = tMineUnknown.F(i18n.Default(), clipReason(read.MineErr))
+	}
 	return out, nil
 }
 

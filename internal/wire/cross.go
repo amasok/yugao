@@ -193,6 +193,10 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common string,
 		}
 		out.TheirsAwaiting[n] = int(min(k, readmodel.MaxCount+1))
 	}
+	if len(sum.Linked) > 0 {
+		out.Linked = sum.Linked
+	}
+	out.LinkedFull = sum.LinkedFull
 	return out, sum.MineHeads, nil
 }
 

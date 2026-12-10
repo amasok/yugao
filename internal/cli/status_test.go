@@ -240,3 +240,56 @@ func TestWriteReviewsTeamSubheadings(t *testing.T) {
 		t.Errorf("en:\n%s", en)
 	}
 }
+
+func TestWriteStatusMinePRs(t *testing.T) {
+	at := time.Date(2026, 12, 10, 10, 0, 0, 0, time.Local)
+	r := readmodel.ReviewsOf(readmodel.Others{
+		ReadAt:   at,
+		MineFork: map[string]int{"api": 1},
+		Mine: []readmodel.MinePR{
+			{Repo: "api", Number: 98, Title: "Docs\x1b[2J\u202e", Head: "docs-98", Base: "main", Draft: true, Worktree: ".worktrees/docs-98"},
+		},
+	}, []readmodel.CrossRepo{{Name: "api", Status: readmodel.CrossOK}})
+	cmd := StatusCommand(nil)
+	var b bytes.Buffer
+	cmd.SetOut(&b)
+	SetLang(cmd, i18n.Ja)
+	writeStatus(cmd, readmodel.Status{Mode: readmodel.StatusFolder, Reviews: &r})
+	got := b.String()
+	for _, want := range []string{
+		"自分の PR (まだ yugao にない) (10:00 に読みました)",
+		"#98  Docs[2J⟨U+202E⟩  docs-98 → main  下書き  .worktrees/docs-98",
+		"fork からの PR 1 件は出していません",
+		"始めるには TUI で enter (または N)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.ContainsAny(got, "\x1b\u202e") {
+		t.Errorf("control/bidi in:\n%s", got)
+	}
+
+	b.Reset()
+	SetLang(cmd, i18n.En)
+	writeStatus(cmd, readmodel.Status{Mode: readmodel.StatusRepo, Reviews: &r})
+	en := b.String()
+	for _, want := range []string{
+		"Your PRs (not in yugao yet) (read at 10:00)",
+		"  #98  Docs[2J⟨U+202E⟩  docs-98 → main  draft  .worktrees/docs-98",
+		"to start one, press enter (or N) in the TUI",
+	} {
+		if !strings.Contains(en, want) {
+			t.Errorf("en missing %q in:\n%s", want, en)
+		}
+	}
+
+	// Empty Mine and MineNotes omits the section.
+	b.Reset()
+	SetLang(cmd, i18n.Ja)
+	empty := readmodel.ReviewsOf(readmodel.Others{ReadAt: at}, nil)
+	writeStatus(cmd, readmodel.Status{Mode: readmodel.StatusRepo, Reviews: &empty})
+	if strings.Contains(b.String(), "自分の PR") {
+		t.Errorf("unexpected mine section:\n%s", b.String())
+	}
+}

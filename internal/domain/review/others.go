@@ -30,8 +30,20 @@ type OtherPR struct {
 	TeamUnsure bool
 }
 
+// MinePR is an open pull request authored by the viewer in a registered repository, as
+// ghsync read and checked it from GitHub. It is kept in memory only.
+type MinePR struct {
+	Repo      string // the registered owner/name it was read for
+	Number    int
+	Title     string
+	Head      string
+	Base      string
+	Draft     bool
+	UpdatedAt time.Time
+}
+
 // OthersRead is one reading of the other people's open pull requests of the registered
-// repositories.
+// repositories, and the viewer's own open pull requests read in the same queries.
 type OthersRead struct {
 	PRs []OtherPR // direct, then team, then none; each newest first
 	// RepoErrs are the repositories (owner/name) that could not be read, with why.
@@ -50,4 +62,15 @@ type OthersRead struct {
 	// OrgRefused is whether GitHub refused the search query as a whole because of org
 	// (INSUFFICIENT_SCOPES or FORBIDDEN), so the reading tried again without org.
 	OrgRefused bool
+	// Mine are the viewer's own open pull requests (excluding forks, newest first).
+	Mine []MinePR
+	// MineFork are how many open pull requests of the viewer came from a fork, per
+	// registered repository (owner/name).
+	MineFork map[string]int
+	// MinePartial is whether Mine was cut at its bound or the search had more than
+	// returned.
+	MinePartial bool
+	// MineErr says why the search for the viewer's own pull requests failed ("" when it
+	// did not).
+	MineErr string
 }

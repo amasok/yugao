@@ -23,13 +23,15 @@ const (
 // The bounds of a status's reviews (design.md 7 章).
 const (
 	MaxReviewPRs      = 200
+	MaxReviewMine     = 100
 	MaxReviewsJSON    = 192 << 10
 	MaxReviewTeams    = 10
 	MaxReviewAnswered = 10000
 )
 
 // StatusReviews are the other people's open pull requests of the repositories read,
-// those asked of the viewer first. Titles and logins are other people's text (External).
+// those asked of the viewer first, and the viewer's own open pull requests not yet in
+// yugao. Titles, branches and logins are External text.
 type StatusReviews struct {
 	State            string       `json:"state"`
 	Reason           string       `json:"reason"`
@@ -38,6 +40,8 @@ type StatusReviews struct {
 	External         bool         `json:"external"`
 	ViewerTeamsKnown bool         `json:"viewer_teams_known"`
 	Counts           ReviewCounts `json:"counts"`
+	Mine             []MinePR     `json:"mine"`
+	MineNotes        []RepoNote   `json:"mine_notes"`
 	PRs              []ReviewPR   `json:"prs"`
 	More             int          `json:"more"`
 	DirectNote       string       `json:"direct_note"`
@@ -47,11 +51,12 @@ type StatusReviews struct {
 	Notes            []RepoNote   `json:"notes"`
 }
 
-// ReviewCounts are the rows of PRs by their ask.
+// ReviewCounts are the rows of PRs by their ask, and Mine.
 type ReviewCounts struct {
 	Direct int `json:"direct"`
 	Team   int `json:"team"`
 	None   int `json:"none"`
+	Mine   int `json:"mine"`
 }
 
 // ReviewPR is another person's open pull request, with the change of the viewer's that
@@ -66,7 +71,8 @@ type ReviewPR struct {
 // ReviewsNotRead are reviews in state (not ok), saying why, to be tried again after
 // retryAfter (wait only: at least a second).
 func ReviewsNotRead(state, reason string, retryAfter time.Duration) StatusReviews {
-	r := StatusReviews{State: state, Reason: reason, External: true, PRs: []ReviewPR{}, Notes: []RepoNote{}}
+	r := StatusReviews{State: state, Reason: reason, External: true, Mine: []MinePR{}, MineNotes: []RepoNote{},
+		PRs: []ReviewPR{}, Notes: []RepoNote{}}
 	if state == ReviewsWait {
 		r.RetryAfterSec = max(int((retryAfter+time.Second-1)/time.Second), 1)
 	}
@@ -74,9 +80,16 @@ func ReviewsNotRead(state, reason string, retryAfter time.Duration) StatusReview
 }
 
 // ReviewsOf is others read, each row given the change reviewing it of repos (the status's
-// repositories, by their names): at most MaxReviewPRs rows and MaxReviewsJSON bytes, in
-// others' order (asked of the viewer, of a team, of neither), the rest counted in More.
+// repositories, by their names): at most MaxReviewPRs rows in total (at most
+// MaxReviewMine in Mine) within MaxReviewsJSON bytes, Mine first then PRs in others'
+// order (asked of the viewer, of a team, of neither), the rest counted in More.
 func ReviewsOf(others Others, repos []CrossRepo) StatusReviews {
+	mine, mineNotes := UnlinkedMine(others, repos)
+	return ReviewsWithMine(others, repos, mine, mineNotes)
+}
+
+// ReviewsWithMine is ReviewsOf using the already computed unlinked mine PRs and notes.
+func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes []RepoNote) StatusReviews {
 	out := ReviewsNotRead(ReviewsOK, "", 0)
 	out.ReadAt = others.ReadAt.UTC()
 	out.ViewerTeamsKnown = others.TeamsKnown
@@ -86,6 +99,9 @@ func ReviewsOf(others Others, repos []CrossRepo) StatusReviews {
 	for _, n := range others.Notes {
 		out.Notes = append(out.Notes, RepoNote{Repo: clipRunes(termsafe.Visible(n.Repo), 256), Text: clipRunes(termsafe.Visible(n.Text), 256)})
 	}
+	for _, n := range mineNotes {
+		out.MineNotes = append(out.MineNotes, RepoNote{Repo: clipRunes(termsafe.Visible(n.Repo), 256), Text: clipRunes(termsafe.Visible(n.Text), 512)})
+	}
 	byName := map[string]*CrossRepo{}
 	for i := range repos {
 		if _, ok := byName[repos[i].Name]; !ok {
@@ -93,14 +109,25 @@ func ReviewsOf(others Others, repos []CrossRepo) StatusReviews {
 		}
 	}
 	size := reviewsSize(out)
+	for i, m := range mine {
+		row := safeMinePR(m)
+		b, _ := json.Marshal(row)
+		if len(out.Mine) >= MaxReviewMine || len(out.Mine) >= MaxReviewPRs || size+len(b)+1 > MaxReviewsJSON {
+			out.More += len(mine) - i
+			break
+		}
+		size += len(b) + 1
+		out.Mine = append(out.Mine, row)
+		out.Counts.Mine++
+	}
 	for i, p := range others.PRs {
 		if !p.TeamsKnown {
 			out.ViewerTeamsKnown = false
 		}
 		row := reviewPROf(p, byName[p.Repo])
 		b, _ := json.Marshal(row)
-		if len(out.PRs) >= MaxReviewPRs || size+len(b)+1 > MaxReviewsJSON {
-			out.More = len(others.PRs) - i
+		if len(out.Mine)+len(out.PRs) >= MaxReviewPRs || size+len(b)+1 > MaxReviewsJSON {
+			out.More += len(others.PRs) - i
 			break
 		}
 		size += len(b) + 1
