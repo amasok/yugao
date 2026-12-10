@@ -530,3 +530,102 @@ func TestHostAttackLocateBadNames(t *testing.T) {
 		}
 	}
 }
+
+// git reads core.bare = 2, -1, 0x1, 1k as true and 0, 0x0, "" as false; a value that is
+// not a boolean (git stops on it) is marked bad, even when a good one follows.
+func TestAttackHostParseCoreNumbers(t *testing.T) {
+	for in, want := range map[string]bool{"2": true, "-1": true, "0x1": true, "0X10": true, "+1": true, "010": true, "1k": true, "0": false, "0x0": false, "-0": false, "": false, "Off": false} {
+		c := parseCore([]byte("[core]\n\tbare = " + in + "\n"))
+		if c.bare != want || c.badBare {
+			t.Errorf("bare = %q: %+v, want bare %v", in, c, want)
+		}
+	}
+	for _, in := range []string{"2x", "0b1", "0o1", "1_0", "08", "0x", "--1", "4g", "2147483648", "maybe"} {
+		if c := parseCore([]byte("[core]\n\tbare = " + in + "\n")); !c.badBare {
+			t.Errorf("bare = %q is not marked bad: %+v", in, c)
+		}
+	}
+	if c := parseCore([]byte("[core]\n\tbare = nope\n\tbare = true\n")); !c.badBare {
+		t.Errorf("a bad core.bare before a good one is not marked bad: %+v", c)
+	}
+	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
+	cfg := filepath.Join(b.Common, "config")
+	old, _ := os.ReadFile(cfg)
+	os.WriteFile(cfg, append(old, []byte("[core]\n\tbare = maybe\n")...), 0o600)
+	if f, err := FindRepo(b.Dir); err == nil {
+		t.Errorf("a config git stops on is found: %+v", f)
+	}
+}
+
+// A form 1 repository whose config is over 64 KiB, a FIFO or a link is not found as the
+// normal form (nor any form): its core.bare cannot be read. No config at all is normal.
+func TestAttackHostFormDotGitUnreadableConfig(t *testing.T) {
+	for name, spoil := range map[string]func(cfg string){
+		"huge": func(cfg string) {
+			b, _ := os.ReadFile(cfg)
+			os.WriteFile(cfg, append(b, []byte("# "+strings.Repeat("x", maxGitConfig)+"\n")...), 0o644)
+		},
+		"fifo": func(cfg string) { os.Remove(cfg); syscall.Mkfifo(cfg, 0o644) },
+		"link": func(cfg string) {
+			b, _ := os.ReadFile(cfg)
+			os.WriteFile(cfg+".real", b, 0o644)
+			os.Remove(cfg)
+			os.Symlink(cfg+".real", cfg)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := gitfixture.NewBare(t, gitfixture.FormDotGit)
+			spoil(filepath.Join(b.Common, "config"))
+			done := make(chan struct{})
+			var f Found
+			var err error
+			go func() { f, err = FindRepo(b.Dir); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Fatal("FindRepo blocked")
+			}
+			if err == nil {
+				t.Errorf("found: %+v", f)
+			}
+		})
+	}
+	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
+	os.Remove(filepath.Join(b.Common, "config"))
+	if f, err := FindRepo(b.Dir); err != nil || f.Form != FormNormal {
+		t.Errorf("no config: %+v, %v", f, err)
+	}
+}
+
+// An absolute worktrees place with a newline or another control character is refused.
+func TestAttackHostSetWorktreesControl(t *testing.T) {
+	x := newReg(t)
+	for _, s := range []string{"/a\nb", "/a\rb", "/a\x1bb", "/a\x7fb"} {
+		if err := x.r.SetWorktrees("a/b", s, true); err == nil {
+			t.Errorf("SetWorktrees accepted %q", s)
+		}
+		if ValidEntryWorktrees(s) {
+			t.Errorf("ValidEntryWorktrees accepts %q", s)
+		}
+	}
+}
+
+// A path through a link into the settings' folder is not registered, and a registered
+// path that is a link to a folder holding the settings' folder makes the registration
+// unusable.
+func TestAttackHostAddPathThroughLinkToSettings(t *testing.T) {
+	x := newReg(t)
+	os.MkdirAll(x.cfg, 0o700)
+	link := filepath.Join(x.base, "cfglink")
+	os.Symlink(x.cfg, link)
+	for _, p := range []string{link, filepath.Join(link, "sub")} {
+		if err := x.r.Add(Entry{Path: p}, true); err == nil {
+			t.Errorf("Add accepted %q", p)
+		}
+	}
+	up := filepath.Join(x.base, "uplink")
+	os.Symlink(filepath.Dir(x.cfg), up)
+	if err := x.r.Add(Entry{Path: up}, true); err == nil {
+		t.Errorf("Add accepted %q (a link to a folder holding the settings)", up)
+	}
+}

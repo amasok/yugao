@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/amasok/yugao/internal/i18n"
@@ -78,9 +79,9 @@ func FindRepo(dir string) (Found, error) {
 		if err := checkGitDir(gi, dotgit, tGitNotMine, tGitWritable); err != nil {
 			return out, err
 		}
-		core := readCore(filepath.Join(dotgit, "config"))
-		if core.worktree {
-			return out, &RepoError{tCoreWorktree}
+		core, err := readCore(filepath.Join(dotgit, "config"))
+		if err != nil {
+			return out, err
 		}
 		out.Common = dotgit
 		if core.bare {
@@ -140,9 +141,9 @@ func findDotBare(out Found, dotgit string, gi fs.FileInfo) (Found, error) {
 	if err := checkGitDir(qi, q, tGitNotMine, tGitWritable); err != nil {
 		return out, err
 	}
-	core := readCore(filepath.Join(q, "config"))
-	if core.worktree {
-		return out, &RepoError{tCoreWorktree}
+	core, err := readCore(filepath.Join(q, "config"))
+	if err != nil {
+		return out, err
 	}
 	if !core.bare {
 		return out, &RepoError{tGitFile}
@@ -168,9 +169,9 @@ func findNameGit(out Found, fi fs.FileInfo) (Found, error) {
 	if err := checkGitDir(fi, dir, tRepoNotMine, tGitWritable); err != nil {
 		return out, err
 	}
-	core := readCore(filepath.Join(dir, "config"))
-	if core.worktree {
-		return out, &RepoError{tCoreWorktree}
+	core, err := readCore(filepath.Join(dir, "config"))
+	if err != nil {
+		return out, err
 	}
 	if !core.bare {
 		return out, &RepoError{tRepoNotGit}
@@ -207,6 +208,7 @@ func readSmall(p string, fi fs.FileInfo, max int64) ([]byte, error) {
 // coreConfig is what yugao reads of a git config's [core] section.
 type coreConfig struct {
 	bare     bool // core.bare is true (the last one)
+	badBare  bool // a core.bare is not a boolean git reads (git stops on it)
 	worktree bool // core.worktree is set
 }
 
@@ -216,19 +218,31 @@ var (
 )
 
 // readCore reads the [core] section of the git config at path as readGitHub reads one
-// (at most 64 KiB, the user's regular file, no include followed). One that cannot be read
-// is read as empty.
-func readCore(path string) coreConfig {
+// (at most 64 KiB, the user's regular file, no include followed). No config is an empty
+// one; one that is there but cannot be read (a link, a FIFO, too large, another user's),
+// a core.bare that is not a boolean and a core.worktree are a *RepoError: a config git
+// reads otherwise would make the form found here wrong.
+func readCore(path string) (coreConfig, error) {
 	var out coreConfig
 	fi, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil
+	}
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxGitConfig {
-		return out
+		return out, &RepoError{tGitConfig}
 	}
 	b, err := readSmall(path, fi, maxGitConfig)
 	if err != nil {
-		return out
+		return out, &RepoError{tGitConfig}
 	}
-	return parseCore(b)
+	out = parseCore(b)
+	switch {
+	case out.worktree:
+		return out, &RepoError{tCoreWorktree}
+	case out.badBare:
+		return out, &RepoError{tGitConfig}
+	}
+	return out, nil
 }
 
 // parseCore is the [core] section of a git config (design-bare.md 1 章): bare is true as
@@ -264,17 +278,52 @@ func parseCore(b []byte) coreConfig {
 				out.bare = true
 				continue
 			}
-			switch strings.ToLower(configValue(m[2])) {
-			case "true", "yes", "on", "1":
-				out.bare = true
-			default:
-				out.bare = false
-			}
+			v, ok := gitBool(configValue(m[2]))
+			out.bare = v
+			out.badBare = out.badBare || !ok // git stops on any one of them
 		case "worktree":
 			out.worktree = true
 		}
 	}
 	return out
+}
+
+// gitBool reads a config value as git's git_config_bool does: true, yes, on and false,
+// no, off, "" in any case, or else an integer (strtoimax's base 0: decimal, 0x hex, 0
+// octal, a sign, and a unit k, m or g) that fits git's int, true when it is not 0. ok is
+// false for any other value (git stops on it).
+func gitBool(v string) (val, ok bool) {
+	switch strings.ToLower(v) {
+	case "true", "yes", "on":
+		return true, true
+	case "", "false", "no", "off":
+		return false, true
+	}
+	factor := int64(1)
+	switch v[len(v)-1] {
+	case 'k', 'K':
+		factor = 1 << 10
+	case 'm', 'M':
+		factor = 1 << 20
+	case 'g', 'G':
+		factor = 1 << 30
+	}
+	if factor > 1 {
+		v = v[:len(v)-1]
+	}
+	digits := strings.TrimLeft(v, "+-")
+	if len(v)-len(digits) > 1 || strings.ContainsRune(v, '_') || len(digits) > 1 && digits[0] == '0' && strings.ContainsAny(digits[1:2], "bBoO") {
+		return false, false // strconv's base 0 reads these; strtoimax does not
+	}
+	n, err := strconv.ParseInt(v, 0, 64)
+	if err != nil {
+		return false, false
+	}
+	const maxInt = 1<<31 - 1
+	if n > maxInt/factor || n < -maxInt/factor {
+		return false, false
+	}
+	return n != 0, true
 }
 
 // CheckRepo checks name right under the folder as FindRepo does: only the normal form is a

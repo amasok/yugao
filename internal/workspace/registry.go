@@ -122,7 +122,7 @@ func ValidEntryWorktrees(s string) bool {
 	case s == "" || s == "." || ValidWorktrees(s):
 		return true
 	case filepath.IsAbs(s):
-		return filepath.Clean(s) == s && filepath.Dir(s) != s && termsafe.Visible(s) == s
+		return filepath.Clean(s) == s && filepath.Dir(s) != s && termsafe.Visible(s) == s && !hasControl(s)
 	}
 	return false
 }
@@ -131,19 +131,24 @@ func ValidEntryWorktrees(s string) bool {
 // filepath.Clean spells it, of visible characters, not / nor the home folder, not the
 // settings' folder nor in it.
 func (r *Registry) validPath(p string) bool {
-	if !filepath.IsAbs(p) || filepath.Clean(p) != p || filepath.Dir(p) == p || termsafe.Visible(p) != p ||
-		strings.ContainsFunc(p, func(c rune) bool { return c < 0x20 || c == 0x7f }) {
+	if !filepath.IsAbs(p) || filepath.Clean(p) != p || filepath.Dir(p) == p || termsafe.Visible(p) != p || hasControl(p) {
 		return false
 	}
 	if home, err := os.UserHomeDir(); err == nil && samePath(filepath.Clean(home), p) {
 		return false
 	}
+	rp := realPath(p) // a link on the way may lead into the settings' folder
 	for _, d := range []string{r.dir, realPath(r.dir)} {
-		if within(p, d) {
+		if within(p, d) || within(rp, d) {
 			return false
 		}
 	}
 	return true
+}
+
+// hasControl reports whether s holds a control character (a newline, ESC, DEL).
+func hasControl(s string) bool {
+	return strings.ContainsFunc(s, func(c rune) bool { return c < 0x20 || c == 0x7f })
 }
 
 // insideAny is why the registration may not be used when the settings' folder is in one
@@ -153,8 +158,9 @@ func (r *Registry) insideAny(es []Entry) string {
 		if e.Path == "" {
 			continue
 		}
+		rp := realPath(e.Path)
 		for _, d := range []string{r.dir, realPath(r.dir)} {
-			if within(d, e.Path) {
+			if within(d, e.Path) || within(d, rp) {
 				return tSettingsInRepo.F(i18n.Default(), termsafe.Visible(r.dir))
 			}
 		}
