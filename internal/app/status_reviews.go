@@ -295,15 +295,19 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 			t, had := x.OrgRefused[r.entry]
 			hadOrgRefused = had
 			skipOrg = had && !now.Before(t) && now.Sub(t) < orgRefusedHold
-			if wait = gapWait(now, x, scope); wait != nil || !record {
+			if wait = gapWait(now, x, scope); wait != nil {
+				return bounded
+			}
+			if r.check != nil {
+				if takeErr = r.check(now); takeErr != nil {
+					return bounded
+				}
+			}
+			if !record {
 				return bounded
 			}
 			if r.take != nil {
 				if takeErr = r.take(now); takeErr != nil {
-					return bounded
-				}
-			} else if r.check != nil {
-				if takeErr = r.check(now); takeErr != nil {
 					return bounded
 				}
 			}
