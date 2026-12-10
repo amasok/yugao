@@ -249,8 +249,8 @@ var errMissing = i18n.Errorf(tMissing)
 // othersReader makes ghsync.Importer an app.OthersPRs.
 type othersReader struct{ imp *ghsync.Importer }
 
-func (a othersReader) Read(ctx context.Context, repos []string) (review.OthersRead, review.GitHubRate, error) {
-	return a.imp.OthersPRs(ctx, repos)
+func (a othersReader) Read(ctx context.Context, repos []string, withOrg bool) (review.OthersRead, review.GitHubRate, error) {
+	return a.imp.OthersPRs(ctx, repos, withOrg)
 }
 
 // Ready is whether there is a token, without asking GitHub (app.OthersReady).

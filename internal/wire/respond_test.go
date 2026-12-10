@@ -73,7 +73,7 @@ func TestRespondRoundTrip(t *testing.T) {
 		t.Fatalf("replies = %+v", pv.Replies)
 	}
 	url := "https://github.com/octo/hello/pull/1/commits/" + fix
-	if want := "2 にしました\n\nFixed in [" + fix[:7] + "](" + url + ")"; pv.Replies[0].Body != want {
+	if want := "2 にしました\n\n修正: [" + fix[:7] + "](" + url + ")"; pv.Replies[0].Body != want {
 		t.Fatalf("body = %q, want %q", pv.Replies[0].Body, want)
 	}
 	if len(pv.Reviewers) != 1 || pv.Reviewers[0].Login != "rev" || !pv.Reviewers[0].Selected {

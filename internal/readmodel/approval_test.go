@@ -256,7 +256,7 @@ func TestApprovalKeys(t *testing.T) {
 			"reviewers,selected,send_mode,side,start_line,task_link,text,why",
 		reflect.TypeFor[ApprovalText]():       "body,body_omitted,bytes,hidden,title,truncated",
 		reflect.TypeFor[ApprovalReviewer]():   "name,requested,selected,source,team",
-		reflect.TypeFor[ApprovalRecorded]():   "approved_at,approved_by,fingerprint,hidden_ops,kind,more_ops,ops,signature_checked",
+		reflect.TypeFor[ApprovalRecorded]():   "approved_at,approved_by,fingerprint,hidden_ops,kind,lang,more_ops,ops,signature_checked",
 		reflect.TypeFor[ApprovalRecordedOp](): "attempts,draft,fingerprint,message,op,reviewers,state,verify,warning",
 	} {
 		if got := keys(typ); got != want {
@@ -273,5 +273,39 @@ func TestApprovalNotRead(t *testing.T) {
 	}
 	if ApprovalNotRead(approvalAt, "ok", "").Status != "?" {
 		t.Error("ok is not a status of a store not read")
+	}
+}
+
+func TestApprovalRecordedLang(t *testing.T) {
+	cases := []struct {
+		name     string
+		ops      []outbox.Op
+		wantLang string
+		hasKey   bool
+	}{
+		{"publish ja", []outbox.Op{{Kind: outbox.KindPush}, {Kind: outbox.KindCreatePR, Create: &outbox.CreatePayload{Lang: "ja"}}}, "ja", true},
+		{"publish en", []outbox.Op{{Kind: outbox.KindPush}, {Kind: outbox.KindCreatePR, Create: &outbox.CreatePayload{}}}, "", false},
+		{"respond ja", []outbox.Op{{Kind: outbox.KindReply, ApprovalKind: outbox.ApprovalRespond, Respond: &outbox.RespondPayload{Lang: "ja"}}}, "ja", true},
+		{"respond en", []outbox.Op{{Kind: outbox.KindReply, ApprovalKind: outbox.ApprovalRespond, Respond: &outbox.RespondPayload{}}}, "", false},
+		{"bad lang", []outbox.Op{{Kind: outbox.KindCreatePR, Create: &outbox.CreatePayload{Lang: "fr"}}}, "?", true},
+		{"mixed lang", []outbox.Op{
+			{Kind: outbox.KindPush, ApprovalKind: outbox.ApprovalRespond, Respond: &outbox.RespondPayload{Lang: "ja"}},
+			{Kind: outbox.KindReply, ApprovalKind: outbox.ApprovalRespond, Respond: &outbox.RespondPayload{Lang: ""}},
+		}, "?", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := ApprovalOf(approvalAt, mine(), nil, map[string]bool{}, tc.ops)
+			if a.Recorded == nil || a.Recorded.Lang != tc.wantLang {
+				t.Fatalf("recorded = %+v, want lang %q", a.Recorded, tc.wantLang)
+			}
+			b, err := json.Marshal(a.Recorded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(b), `"lang"`) != tc.hasKey {
+				t.Errorf("json = %s, want hasKey=%v", b, tc.hasKey)
+			}
+		})
 	}
 }

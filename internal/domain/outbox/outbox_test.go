@@ -38,6 +38,9 @@ func TestDigestChangesWithEveryValue(t *testing.T) {
 		"head oid": func(f *Fingerprint) { f.HeadOID = strings.Repeat("d", 40) },
 		"title":    func(f *Fingerprint) { f.Title = "別" }, "body": func(f *Fingerprint) { f.Body = "別" },
 		"draft": func(f *Fingerprint) { f.Draft = true }, "viewer": func(f *Fingerprint) { f.ViewerID = "U_other" },
+		"task_link": func(f *Fingerprint) { f.TaskLink = TaskURL("1") },
+		"lang":      func(f *Fingerprint) { f.Lang = "ja" },
+		"task+lang": func(f *Fingerprint) { f.TaskLink, f.Lang = TaskURL("1"), "ja" },
 		// Values that would run into each other if they were joined without a separator.
 		"shift": func(f *Fingerprint) { f.Title, f.Body = "題本", "文" },
 	} {
@@ -87,6 +90,18 @@ func TestNewApprovalOnlyUser(t *testing.T) {
 	if _, err := NewApproval(a); !errors.Is(err, ErrBadToken) {
 		t.Errorf("a bad token: %v", err)
 	}
+	for _, bad := range []string{"fr", "en", "JA"} {
+		a := approval(actor.UserTUI)
+		a.Values.Lang = bad
+		if _, err := NewApproval(a); !errors.Is(err, ErrBadLang) {
+			t.Errorf("lang %q: %v", bad, err)
+		}
+	}
+	a = approval(actor.UserTUI)
+	a.Values.Lang = "ja"
+	if ops, err := NewApproval(a); err != nil || ops[1].Create.Lang != "ja" || Approved(ops).Lang != "ja" {
+		t.Errorf("lang ja: ops=%+v err=%v", ops, err)
+	}
 }
 
 // The push never goes to the base (#51), nor to no branch.
@@ -109,8 +124,9 @@ func TestChanges(t *testing.T) {
 	b := a
 	b.HeadOID = strings.Repeat("d", 40)
 	b.Body = "x"
+	b.Lang = "ja"
 	got := strings.Join(Changes(a, b), ", ")
-	if got != "head が bbbbbbb → ddddddd, 本文" {
+	if got != "head が bbbbbbb → ddddddd, 本文, 本文の言語" {
 		t.Errorf("Changes = %q", got)
 	}
 	if len(Changes(a, a)) != 0 {

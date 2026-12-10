@@ -7,24 +7,26 @@ import "github.com/amasok/yugao/internal/i18n"
 
 // The sections' headings, chosen by the section's id (design.md 1.1).
 var (
-	tSecChanges = i18n.New("自分の変更", "My changes")
-	tSecRepos   = i18n.New("リポジトリの状態", "Repositories")
-	tSecPlanned = i18n.New("PR 予定", "Planned PRs")
-	tSecOthers  = i18n.New("ほかの人の PR", "Others' PRs")
-	tSecDirect  = i18n.New("あなたに依頼", "Asked of you")
-	tSecTeam    = i18n.New("チームに依頼", "Asked of your team")
-	tSecNone    = i18n.New("指定なし・見るだけ", "No one asked")
+	tSecChanges     = i18n.New("自分の変更", "My changes")
+	tSecRepos       = i18n.New("リポジトリの状態", "Repositories")
+	tSecPlanned     = i18n.New("PR 予定", "Planned PRs")
+	tSecOthers      = i18n.New("ほかの人の PR", "Others' PRs")
+	tSecDirect      = i18n.New("あなたに依頼", "Asked of you")
+	tSecTeam        = i18n.New("チームに依頼", "Asked of your team")
+	tSecTeamUnknown = i18n.New("どのチームか分かりません", "team unknown")
+	tSecNone        = i18n.New("指定なし・見るだけ", "No one asked")
 )
 
 // sectionTitles are the headings by section id.
 var sectionTitles = map[string]i18n.Text{
-	secChanges: tSecChanges,
-	secRepos:   tSecRepos,
-	secPlanned: tSecPlanned,
-	secOthers:  tSecOthers,
-	secDirect:  tSecDirect,
-	secTeam:    tSecTeam,
-	secNone:    tSecNone,
+	secChanges:     tSecChanges,
+	secRepos:       tSecRepos,
+	secPlanned:     tSecPlanned,
+	secOthers:      tSecOthers,
+	secDirect:      tSecDirect,
+	secTeam:        tSecTeam,
+	secTeamUnknown: tSecTeamUnknown,
+	secNone:        tSecNone,
 }
 
 var (
@@ -58,4 +60,9 @@ var (
 		"             on a heading enter/z fold or open its section  on a row z fold its section  Z fold all/open all")
 	// tXOnHeading is x on a heading.
 	tXOnHeading = i18n.New("リポジトリの行で押してください", "Press it on a repository's row")
+
+	// Notes on the team section's heading (design.md 5 章).
+	tTeamCannotConfirm  = i18n.New("確かめられません", "cannot confirm")
+	tTeamAllShown       = i18n.New("入っているチームを確かめられないので、依頼されたチームをすべて出しています", "cannot confirm your teams, so showing all requested teams")
+	tTeamAllShownOwners = i18n.New("入っているチームを確かめられないので、依頼されたチームをすべて出しています (owner: %s)", "cannot confirm your teams, so showing all requested teams (owner: %s)")
 )

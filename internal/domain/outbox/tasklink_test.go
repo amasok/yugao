@@ -62,22 +62,30 @@ func TestTaskLinkForms(t *testing.T) {
 			t.Errorf("ValidTaskLink(%q)", bad)
 		}
 	}
-	for _, tc := range []struct{ body, want string }{
-		{"本文", "本文\n\nAsana: L"},
-		{"本文\n\n \t", "本文\n\nAsana: L"},
-		{"", "Asana: L"},
-		{"\n\n", "Asana: L"},
+	for _, lang := range []struct {
+		l      i18n.Lang
+		prefix string
+	}{
+		{i18n.En, "Asana: "},
+		{i18n.Ja, "Asana のタスク: "},
 	} {
-		if got := WithTaskLink(tc.body, "L"); got != tc.want {
-			t.Errorf("WithTaskLink(%q) = %q", tc.body, got)
+		for _, tc := range []struct{ body, want string }{
+			{"本文", "本文\n\n" + lang.prefix + "L"},
+			{"本文\n\n \t", "本文\n\n" + lang.prefix + "L"},
+			{"", lang.prefix + "L"},
+			{"\n\n", lang.prefix + "L"},
+		} {
+			if got := WithTaskLink(lang.l, tc.body, "L"); got != tc.want {
+				t.Errorf("%v: WithTaskLink(%q) = %q, want %q", lang.l, tc.body, got, tc.want)
+			}
 		}
-	}
-	if WithTaskLink("本文  ", "") != "本文  " {
-		t.Error("no link changed the body")
-	}
-	// The marker stays the last.
-	if got := WithMarker(WithTaskLink("本文", "L"), strings.Repeat("a", TokenLen)); !strings.HasPrefix(got, "本文\n\nAsana: L\n\n<!-- yugao:op=") {
-		t.Errorf("with the marker = %q", got)
+		if WithTaskLink(lang.l, "本文  ", "") != "本文  " {
+			t.Errorf("%v: no link changed the body", lang.l)
+		}
+		// The marker stays the last.
+		if got := WithMarker(WithTaskLink(lang.l, "本文", "L"), strings.Repeat("a", TokenLen)); !strings.HasPrefix(got, "本文\n\n"+lang.prefix+"L\n\n<!-- yugao:op=") {
+			t.Errorf("%v: with the marker = %q", lang.l, got)
+		}
 	}
 }
 
@@ -136,11 +144,26 @@ func TestTaskLinkKeepsTheOldApprovals(t *testing.T) {
 		t.Errorf("changes = %v", ch)
 	}
 	b, _ := json.Marshal(CreatePayload{Title: "t"})
-	if strings.Contains(string(b), "task_link") {
+	if strings.Contains(string(b), "task_link") || strings.Contains(string(b), "lang") {
 		t.Errorf("payload = %s", b)
 	}
 	b, _ = json.Marshal(CreatePayload{Title: "t", TaskLink: TaskURL("1")})
 	if !strings.Contains(string(b), `"task_link":"https://app.asana.com/0/0/1"`) {
 		t.Errorf("payload = %s", b)
+	}
+	withLang := f
+	withLang.Lang = "ja"
+	if withLang.Digest() == f.Digest() || withLang.Digest() == with.Digest() {
+		t.Error("the language is not in the digest")
+	}
+	if ch := Changes(f, withLang); len(ch) != 1 || ch[0] != "本文の言語" {
+		t.Errorf("changes = %v", ch)
+	}
+	if ch := ChangesIn(i18n.En, f, withLang); len(ch) != 1 || ch[0] != "language of the body" {
+		t.Errorf("changes en = %v", ch)
+	}
+	b, _ = json.Marshal(CreatePayload{Title: "t", Lang: "ja"})
+	if !strings.Contains(string(b), `"lang":"ja"`) {
+		t.Errorf("payload ja = %s", b)
 	}
 }

@@ -131,15 +131,21 @@ type Fingerprint struct {
 	// TaskLink is the Asana task's link the user left in the body ("" none): put at the
 	// body's end when the pull request is made (WithTaskLink).
 	TaskLink string
+	// Lang is the language of headings added to the PR body when sent ("" English, "ja"
+	// Japanese; openspec/changes/i18n/design-github.md 2 章).
+	Lang string
 }
 
-// Digest is the SHA-256 of f's values in a fixed order, as hex. Without a TaskLink it is
-// what it was before there was one: the approvals queued then still match.
+// Digest is the SHA-256 of f's values in a fixed order, as hex. Without a TaskLink or Lang
+// it is what it was before there were any: the approvals queued then still match.
 func (f Fingerprint) Digest() string {
 	vals := []any{"publish_pr", f.Owner, f.Name, f.PushURL, f.BaseBranch, f.BaseOID,
 		f.HeadBranch, f.HeadOID, f.Title, f.Body, f.Draft, f.ViewerID, f.PushRuns}
 	if f.TaskLink != "" {
 		vals = append(vals, f.TaskLink)
+	}
+	if f.Lang != "" {
+		vals = append(vals, "lang", f.Lang)
 	}
 	b, err := json.Marshal(vals)
 	if err != nil {
@@ -185,6 +191,9 @@ func ChangesIn(l i18n.Lang, a, b Fingerprint) []string {
 	}
 	if a.TaskLink != b.TaskLink {
 		out = append(out, tChTask.In(l))
+	}
+	if a.Lang != b.Lang {
+		out = append(out, tChBodyLang.In(l))
 	}
 	return out
 }
@@ -310,6 +319,10 @@ type CreatePayload struct {
 	// none, so that the payloads (and their signatures) of the approvals without one are
 	// what they were before there was one.
 	TaskLink string `json:"task_link,omitempty"`
+	// Lang is the language of headings added to the PR body when sent ("" English, "ja"
+	// Japanese; openspec/changes/i18n/design-github.md 2 章). Left out in English so the
+	// approvals of earlier versions keep matching.
+	Lang string `json:"lang,omitempty"`
 }
 
 // Result is what came of an operation: the pull request made, or why it stopped.
@@ -365,7 +378,36 @@ var (
 	ErrFinished   = i18n.Errorf(tFinished)
 	ErrSending    = i18n.Errorf(tSending)
 	ErrBadToken   = i18n.Errorf(tBadToken)
+	ErrBadLang    = i18n.Errorf(tBadBodyLang)
 )
+
+// BodyLang is the language code recorded in an approval payload for l: "" for English
+// (so earlier approvals without a lang field stay English and keep their digest) and "ja"
+// for Japanese (openspec/changes/i18n/design-github.md 2 章).
+func BodyLang(l i18n.Lang) string {
+	if l == i18n.En {
+		return ""
+	}
+	return "ja"
+}
+
+// ParseBodyLang reports whether s is an accepted payload language code ("" for English,
+// "ja" for Japanese). Any other value is rejected as a broken approval.
+func ParseBodyLang(s string) (i18n.Lang, bool) {
+	switch s {
+	case "":
+		return i18n.En, true
+	case "ja":
+		return i18n.Ja, true
+	}
+	return 0, false
+}
+
+// ValidBodyLang reports whether s is an accepted payload language code ("" or "ja").
+func ValidBodyLang(s string) bool {
+	_, ok := ParseBodyLang(s)
+	return ok
+}
 
 // Approval is what NewApproval needs: the ids and token (made by the caller), who approved
 // and when, the approved values and the repository's node id.
@@ -411,6 +453,9 @@ func NewApproval(a Approval) ([]Op, error) {
 	if v.TaskLink != "" && !ValidTaskLink(v.TaskLink) {
 		return nil, ErrBadTaskLink
 	}
+	if !ValidBodyLang(v.Lang) {
+		return nil, ErrBadLang
+	}
 	d := v.Digest()
 	base := Op{ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, Digest: d, ApprovedBy: a.By, ApprovedAt: a.At,
 		Viewer: a.Viewer, State: Pending, CreatedAt: a.At, UpdatedAt: a.At}
@@ -420,7 +465,7 @@ func NewApproval(a Approval) ([]Op, error) {
 	create := base
 	create.ID, create.Seq, create.Kind, create.Marker = a.CreateID, 2, KindCreatePR, a.Token
 	create.Create = &CreatePayload{PushURL: v.PushURL, Owner: v.Owner, Name: v.Name, RepoID: a.RepoID, Base: v.BaseBranch, BaseOID: v.BaseOID,
-		Head: v.HeadBranch, HeadOID: v.HeadOID, Title: v.Title, Body: v.Body, Draft: v.Draft, PushRuns: v.PushRuns, TaskLink: v.TaskLink}
+		Head: v.HeadBranch, HeadOID: v.HeadOID, Title: v.Title, Body: v.Body, Draft: v.Draft, PushRuns: v.PushRuns, TaskLink: v.TaskLink, Lang: v.Lang}
 	if len(a.Users) == 0 && len(a.Teams) == 0 {
 		return []Op{push, create}, nil
 	}
@@ -453,7 +498,7 @@ func Approved(ops []Op) Fingerprint {
 			f.PushURL, f.PushRuns = c.PushURL, c.PushRuns
 			f.Owner, f.Name, f.BaseBranch, f.BaseOID = c.Owner, c.Name, c.Base, c.BaseOID
 			f.HeadBranch, f.HeadOID, f.Title, f.Body, f.Draft = c.Head, c.HeadOID, c.Title, c.Body, c.Draft
-			f.TaskLink = c.TaskLink
+			f.TaskLink, f.Lang = c.TaskLink, c.Lang
 		}
 	}
 	return f

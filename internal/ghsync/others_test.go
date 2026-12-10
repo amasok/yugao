@@ -62,7 +62,7 @@ func TestOthersSortsByHowTheViewerWasAsked(t *testing.T) {
 	o.Repo("acme", "web",
 		fakegithub.OtherPR{Number: 18, Title: "team", Author: "bob", Teams: []string{"acme/frontend"}, UpdatedAt: ago(24)},
 		fakegithub.OtherPR{Number: 19, Title: "other team", Author: "carol", Teams: []string{"acme/sre"}, UpdatedAt: ago(72)})
-	read, rate, err := imp.OthersPRs(context.Background(), []string{"acme/api", "acme/web"})
+	read, rate, err := imp.OthersPRs(context.Background(), []string{"acme/api", "acme/web"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestOthersFindsOldAndCrowdedRequests(t *testing.T) {
 	crowd.Users = append(crowd.Users, "me")
 	prs = append(prs, crowd)
 	o.Repo("acme", "api", prs...)
-	read, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"})
+	read, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestOthersWithoutTheTeamSearch(t *testing.T) {
 	o.Repo("acme", "web",
 		fakegithub.OtherPR{Number: 18, Author: "bob", Teams: []string{"acme/frontend"}, UpdatedAt: ago(1)},
 		fakegithub.OtherPR{Number: 20, Author: "bob", UpdatedAt: ago(2)})
-	read, _, err := imp.OthersPRs(context.Background(), []string{"acme/web"})
+	read, _, err := imp.OthersPRs(context.Background(), []string{"acme/web"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestOthersWithoutTheDirectSearch(t *testing.T) {
 	imp, _, o := othersImporter(t)
 	o.FailSearch("direct", "FORBIDDEN")
 	o.Repo("acme", "api", fakegithub.OtherPR{Number: 1, Author: "alice", Users: []string{"me"}, UpdatedAt: ago(1)})
-	read, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"})
+	read, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestOthersBatchesAndPartialFailures(t *testing.T) {
 	}
 	o.Edit("acme", "r03", func(r *fakegithub.OtherRepo) { r.Error = "FORBIDDEN" })
 	o.Edit("acme", "r04", func(r *fakegithub.OtherRepo) { r.NameWithOwner = "evil/r04" })
-	read, _, err := imp.OthersPRs(context.Background(), repos)
+	read, _, err := imp.OthersPRs(context.Background(), repos, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,16 +179,21 @@ func TestOthersBatchesAndPartialFailures(t *testing.T) {
 		t.Errorf("prs = %d, errs = %v", len(read.PRs), read.RepoErrs)
 	}
 	lists, searches := 0, 0
+	var searchQuery string
 	for _, q := range fake.Queries() {
 		switch q.Operation {
 		case "OthersPRs":
 			lists++
 		case "OthersSearch":
 			searches++
+			searchQuery = q.Query
 		}
 	}
 	if lists != 3 || searches != 1 {
 		t.Errorf("queries: %d lists, %d searches", lists, searches)
+	}
+	if !strings.Contains(searchQuery, "org:") || !strings.Contains(searchQuery, "reviewRequests(first: 10)") {
+		t.Errorf("OthersSearch missing org or reviewRequests: %s", searchQuery)
 	}
 }
 
@@ -196,7 +201,7 @@ func TestOthersRateLimit(t *testing.T) {
 	imp, fake, o := othersImporter(t)
 	o.Repo("acme", "api")
 	fake.Fail("OthersPRs", 429, "slow down")
-	_, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"})
+	_, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}, true)
 	var rl *review.RateLimitedError
 	if !errors.As(err, &rl) {
 		t.Fatalf("err = %v", err)

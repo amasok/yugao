@@ -77,7 +77,7 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 	link, note, where := p.taskLink(ctx, c)
 	out.TaskLink, out.TaskNote, out.TaskFrom = link, note, where
 	if link != "" {
-		out.BodyWithTask = termsafe.String(outbox.WithTaskLink(c.Body, link))
+		out.BodyWithTask = termsafe.String(outbox.WithTaskLink(i18n.Default(), c.Body, link))
 	}
 	cur.TaskLink = link
 	out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home, m.Remote, cur.PushURL)

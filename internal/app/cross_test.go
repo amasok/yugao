@@ -64,14 +64,18 @@ func (p *fakePeeker) Peek(_ context.Context, name string) (readmodel.CrossRepo, 
 }
 
 type fakeOthers struct {
-	calls int
-	err   error
-	rate  review.GitHubRate
+	calls      int
+	withOrg    []bool
+	orgRefused bool
+	teamsKnown bool
+	err        error
+	rate       review.GitHubRate
 }
 
-func (o *fakeOthers) Read(context.Context, []string) (review.OthersRead, review.GitHubRate, error) {
+func (o *fakeOthers) Read(_ context.Context, _ []string, withOrg bool) (review.OthersRead, review.GitHubRate, error) {
 	o.calls++
-	return review.OthersRead{}, o.rate, o.err
+	o.withOrg = append(o.withOrg, withOrg)
+	return review.OthersRead{OrgRefused: withOrg && o.orgRefused, TeamsKnown: o.teamsKnown}, o.rate, o.err
 }
 
 // fakeSyncers record the order the changes' repositories are opened in, and refuse them.
@@ -348,5 +352,48 @@ func TestCrossSyncDoesNotWaitForAHungStore(t *testing.T) {
 	}
 	if got := syncers.took(); len(got) != 5 || got[3] != "r00" {
 		t.Errorf("after it came back = %v", got)
+	}
+}
+
+func TestCrossOrgRefusedMemoryAndManualRetry(t *testing.T) {
+	c, clock, _, others, _ := crossFixture(1)
+	others.orgRefused = true
+
+	// 1st auto read asks withOrg=true, records refusal in memory.
+	got, err := c.Others(context.Background())
+	if err != nil || got.TeamsKnown {
+		t.Fatalf("first: %+v, %v", got, err)
+	}
+	// 2nd auto read (after gap) skips org.
+	clock.add(61 * time.Second)
+	if _, err := c.Others(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// Manual read (g) tries org again.
+	clock.add(61 * time.Second)
+	if _, err := c.OthersTryOrg(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// Once granted and read succeeds, next auto read uses org again.
+	others.orgRefused = false
+	others.teamsKnown = true
+	clock.add(61 * time.Second)
+	got, err = c.OthersTryOrg(context.Background())
+	if err != nil || !got.TeamsKnown {
+		t.Fatalf("manual granted: %+v, %v", got, err)
+	}
+	clock.add(61 * time.Second)
+	got, err = c.Others(context.Background())
+	if err != nil || !got.TeamsKnown {
+		t.Fatalf("auto after grant: %+v, %v", got, err)
+	}
+	want := []bool{true, false, true, true, true}
+	if len(others.withOrg) != len(want) {
+		t.Fatalf("withOrg = %v, want %v", others.withOrg, want)
+	}
+	for i := range want {
+		if others.withOrg[i] != want[i] {
+			t.Errorf("withOrg[%d] = %v, want %v (all: %v)", i, others.withOrg[i], want[i], others.withOrg)
+		}
 	}
 }

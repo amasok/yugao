@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 )
@@ -50,12 +52,14 @@ meaning changes; keys may be added (ignore the ones you do not know).
 --reviews adds the pull requests asked of you and the other people's open ones of the
 repositories registered in the cross-repo view with a GitHub owner/name (only those:
 not the remote of .git/config). It only reads GitHub (gh auth token), at most once a
-minute for the same repositories (the time is kept in $XDG_STATE_HOME/yugao/
-others-read.json), and not while GitHub's limit is waited out. With --json it is the
-key "reviews": {state (ok, wait, unavailable, failed), reason, retry_after_sec,
-read_at, external, counts, prs: [...], more, direct_note, team_note, direct_more,
-team_more, notes}. Titles and logins are other people's text (external: true). Without
---reviews, GitHub is not asked and nothing is written.
+minute for the same repositories (the time and, for 24 hours when organization teams are
+refused, the entry point's time are kept in $XDG_STATE_HOME/yugao/others-read.json), and
+not while GitHub's limit is waited out. With --json it is the key "reviews": {state (ok,
+wait, unavailable, failed), reason, retry_after_sec, read_at, external,
+viewer_teams_known, counts, prs: [...], more, direct_note, team_note, direct_more,
+team_more, notes}. Each row of prs has viewer_teams when the viewer's teams are known.
+Titles, logins and teams are other people's text (external: true). Without --reviews,
+GitHub is not asked and nothing is written.
 
 --planned adds the planned branches: the worktrees, under the place set with p in the
 cross-repo view (folders.toml's worktrees), of the registered repositories whose branch
@@ -113,13 +117,16 @@ filter.before: {direct, team, none} counts the reviews' rows read before filteri
 // was read.
 const ExitUsage = 2
 
-// The words of the filter's line (openspec/changes/cross-organize/design.md 2.1・7 章).
+// The words of the filter's line and reviews' team subheadings
+// (openspec/changes/cross-organize/design.md 2.1・5・7 章).
 var (
-	tFilterLine   = i18n.New("絞り込み: %s", "filter: %s")
-	tFilterRepo   = i18n.New("リポジトリ %s", "repository %s")
-	tFilterMe     = i18n.New("作者 自分", "author you")
-	tFilterAuthor = i18n.New("作者 @%s", "author @%s")
-	tFilterSep    = i18n.New(" ・ ", " · ")
+	tFilterLine          = i18n.New("絞り込み: %s", "filter: %s")
+	tFilterRepo          = i18n.New("リポジトリ %s", "repository %s")
+	tFilterMe            = i18n.New("作者 自分", "author you")
+	tFilterAuthor        = i18n.New("作者 @%s", "author @%s")
+	tFilterSep           = i18n.New(" ・ ", " · ")
+	tReviewTeamUnknown   = i18n.New("どのチームか分かりません", "team unknown")
+	tReviewTeamsAllShown = i18n.New("入っているチームを確かめられないので、依頼されたチームをすべて出しています", "cannot confirm your teams, so showing all requested teams")
 )
 
 // writeFilter writes the filter of st in l, when there is one, as the cross-repo view's
@@ -163,7 +170,7 @@ func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 		writePlanned(w, *st.Planned)
 	}
 	if st.Reviews != nil {
-		writeReviews(w, *st.Reviews, st.Mode == readmodel.StatusFolder)
+		writeReviews(w, Lang(cmd), *st.Reviews, st.Mode == readmodel.StatusFolder)
 	}
 }
 
@@ -280,10 +287,15 @@ var reviewSections = []struct{ ask, title string }{
 	{"none", "指定なし・見るだけ"},
 }
 
+// maxTeamSubheadings is the most team subheadings shown in one reading
+// (openspec/changes/cross-organize/design-read.md 6 章).
+const maxTeamSubheadings = 50
+
 // writeReviews writes the reviews r after the changes (openspec/changes/archive/2026-12-08-status-reviews
-// design.md 5 章): one line when they were not read, else the three sections. In a
+// design.md 5 章, openspec/changes/cross-organize/design.md 5・6 章): one line when they
+// were not read, else the three sections with team subheadings under "チームに依頼". In a
 // repository (not folder) the repository's column is left out.
-func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
+func writeReviews(w io.Writer, l i18n.Lang, r readmodel.StatusReviews, folder bool) {
 	fmt.Fprintln(w)
 	if r.State != readmodel.ReviewsOK {
 		line := "レビューを頼まれた PR: " + oneLine(r.Reason)
@@ -305,6 +317,13 @@ func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
 	}
 	more := map[string]int{"direct": r.DirectMore, "team": r.TeamMore}
 	for _, sec := range reviewSections {
+		if sec.ask == "team" {
+			writeTeamReviews(w, l, sec.title, r.PRs, folder, repoWidth, numWidth, titleWidth)
+			if more[sec.ask] > 0 {
+				fmt.Fprintf(w, "  ほか %d 件 (検索の件数を超えました)\n", more[sec.ask])
+			}
+			continue
+		}
 		fmt.Fprintln(w, sec.title)
 		n := 0
 		for _, p := range r.PRs {
@@ -312,15 +331,7 @@ func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
 				continue
 			}
 			n++
-			line := "  "
-			if folder {
-				line += pad(oneLine(p.Repo), repoWidth) + "  "
-			}
-			line += pad(fmt.Sprintf("#%d", p.Number), numWidth) + "  " + pad(oneLine(p.Title), titleWidth) + "  @" + oneLine(p.Author)
-			if notes := reviewNotes(p); notes != "" {
-				line += "  " + oneLine(notes)
-			}
-			fmt.Fprintln(w, line)
+			writeReviewRow(w, p, folder, repoWidth, numWidth, titleWidth, "  ", reviewNotes(p, true, nil))
 		}
 		if n == 0 {
 			fmt.Fprintln(w, "  なし")
@@ -346,8 +357,133 @@ func writeReviews(w io.Writer, r readmodel.StatusReviews, folder bool) {
 	}
 }
 
-// reviewNotes are what is said after a row: the change reviewing it, its teams.
-func reviewNotes(p readmodel.ReviewPR) string {
+func writeTeamReviews(w io.Writer, l i18n.Lang, title string, prs []readmodel.ReviewPR, folder bool, repoWidth, numWidth, titleWidth int) {
+	var teamPRs []readmodel.ReviewPR
+	unknownOwner := false
+	for _, p := range prs {
+		if p.Ask != "team" {
+			continue
+		}
+		teamPRs = append(teamPRs, p)
+		if !p.TeamsKnown {
+			unknownOwner = true
+		}
+	}
+	if len(teamPRs) == 0 {
+		fmt.Fprintln(w, title)
+		fmt.Fprintln(w, "  なし")
+		return
+	}
+	if unknownOwner {
+		fmt.Fprintf(w, "%s (%s)\n", title, tReviewTeamsAllShown.In(l))
+	} else {
+		fmt.Fprintln(w, title)
+	}
+	teamSet := map[string]bool{}
+	cands := make([][]string, len(teamPRs))
+	for i, p := range teamPRs {
+		src := p.Teams
+		if p.TeamsKnown {
+			src = p.ViewerTeams
+		}
+		seen := map[string]bool{}
+		for _, t := range src {
+			if !validTeamHeading(t) || seen[t] {
+				continue
+			}
+			seen[t] = true
+			cands[i] = append(cands[i], t)
+			teamSet[t] = true
+		}
+	}
+	teams := make([]string, 0, len(teamSet))
+	for t := range teamSet {
+		teams = append(teams, t)
+	}
+	sort.Strings(teams)
+	if len(teams) > maxTeamSubheadings {
+		teams = teams[:maxTeamSubheadings]
+	}
+	allowed := map[string]bool{}
+	for _, t := range teams {
+		allowed[t] = true
+	}
+	type teamRow struct {
+		pr     readmodel.ReviewPR
+		others []string
+	}
+	byTeam := map[string][]teamRow{}
+	var unknownTeam []readmodel.ReviewPR
+	for i, p := range teamPRs {
+		var matched []string
+		for _, t := range cands[i] {
+			if allowed[t] {
+				matched = append(matched, t)
+			}
+		}
+		if len(matched) == 0 {
+			unknownTeam = append(unknownTeam, p)
+			continue
+		}
+		sort.Strings(matched)
+		for idx, t := range matched {
+			var extra []string
+			for j, o := range matched {
+				if j != idx {
+					extra = append(extra, plusSlug(o))
+				}
+			}
+			byTeam[t] = append(byTeam[t], teamRow{pr: p, others: extra})
+		}
+	}
+	for _, t := range teams {
+		rows := byTeam[t]
+		if len(rows) == 0 {
+			continue
+		}
+		fmt.Fprintf(w, "  %s\n", oneLine(t))
+		for _, row := range rows {
+			writeReviewRow(w, row.pr, folder, repoWidth, numWidth, titleWidth, "    ", reviewNotes(row.pr, false, row.others))
+		}
+	}
+	if len(unknownTeam) > 0 {
+		fmt.Fprintf(w, "  %s\n", tReviewTeamUnknown.In(l))
+		for _, p := range unknownTeam {
+			writeReviewRow(w, p, folder, repoWidth, numWidth, titleWidth, "    ", reviewNotes(p, false, nil))
+		}
+	}
+}
+
+func validTeamHeading(s string) bool {
+	if s == "" || s == "?" || oneLine(s) != s || termsafe.Visible(s) != s || strings.ContainsRune(s, ' ') {
+		return false
+	}
+	owner, slug, ok := strings.Cut(s, "/")
+	return ok && owner != "" && slug != ""
+}
+
+func plusSlug(team string) string {
+	if _, slug, ok := strings.Cut(team, "/"); ok {
+		return "+" + slug
+	}
+	return "+" + team
+}
+
+func writeReviewRow(w io.Writer, p readmodel.ReviewPR, folder bool, repoWidth, numWidth, titleWidth int, indent, notes string) {
+	line := indent
+	if folder {
+		line += pad(oneLine(p.Repo), repoWidth) + "  "
+	}
+	line += pad(fmt.Sprintf("#%d", p.Number), numWidth) + "  " + pad(oneLine(p.Title), titleWidth) + "  @" + oneLine(p.Author)
+	if notes != "" {
+		line += "  " + oneLine(notes)
+	}
+	fmt.Fprintln(w, line)
+}
+
+// reviewNotes are what is said after a row: the change reviewing it, its teams or other
+// viewer teams (+slug).
+func reviewNotes(p readmodel.ReviewPR, includeTeams bool, extraTeams []string) string {
 	var notes []string
 	if p.Draft {
 		notes = append(notes, "下書き")
@@ -359,8 +495,11 @@ func reviewNotes(p readmodel.ReviewPR) string {
 		}
 		notes = append(notes, s)
 	}
-	if len(p.Teams) > 0 {
+	if includeTeams && len(p.Teams) > 0 {
 		notes = append(notes, strings.Join(p.Teams, ", "))
+	}
+	if len(extraTeams) > 0 {
+		notes = append(notes, strings.Join(extraTeams, " "))
 	}
 	if p.TeamUnsure {
 		notes = append(notes, "チーム?")

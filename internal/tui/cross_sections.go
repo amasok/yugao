@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -14,14 +15,18 @@ import (
 
 // The sections' ids, in the view's order (design.md 1.1).
 const (
-	secChanges = "changes"
-	secRepos   = "repos"
-	secPlanned = "planned"
-	secOthers  = "others"
-	secDirect  = "others/direct"
-	secTeam    = "others/team"
-	secNone    = "others/none"
+	secChanges     = "changes"
+	secRepos       = "repos"
+	secPlanned     = "planned"
+	secOthers      = "others"
+	secDirect      = "others/direct"
+	secTeam        = "others/team"
+	secTeamUnknown = "others/team/?"
+	secNone        = "others/none"
 )
+
+// maxTeamSubheadings is the most team subheadings shown in one reading (design-read.md 6 章).
+const maxTeamSubheadings = 50
 
 // allSections are the ids of the sections the view may have.
 var allSections = []string{secChanges, secRepos, secPlanned, secOthers, secDirect, secTeam, secNone}
@@ -32,7 +37,8 @@ func foldedAtFirst() map[string]bool { return map[string]bool{secNone: true} }
 // crossSection is a headed part of the view's body.
 type crossSection struct {
 	id    string
-	count int // the rows in it, shown after the heading when more than 0; -1: not known
+	title string // optional dynamic heading (for team subheadings); else sectionTitles[id]
+	count int    // the rows in it, shown after the heading when more than 0; -1: not known
 	// total is the rows it has without the filters: while filtering, the heading shows
 	// "count / total" (design.md 1.2).
 	total int
@@ -77,7 +83,11 @@ func (c *CrossModel) putSections(secs []*crossSection, path []string, add func(s
 		if c.folded[s.id] {
 			mark = "▸"
 		}
-		head := " " + strings.Repeat("  ", len(path)) + mark + " " + sectionTitles[s.id].In(c.lang)
+		title := s.title
+		if title == "" {
+			title = sectionTitles[s.id].In(c.lang)
+		}
+		head := " " + strings.Repeat("  ", len(path)) + mark + " " + title
 		switch {
 		case on && s.total > 0:
 			head += " " + itoa(max(s.count, 0)) + " / " + itoa(s.total)
@@ -305,10 +315,13 @@ func (c *CrossModel) othersSection(m readmodel.CrossMatch, on bool, now time.Tim
 		{secTeam, "team", "", o.TeamMore},
 		{secNone, "none", "", 0},
 	}
-	if o.TeamNote != "" {
-		groups[1].note = "確かめられません"
-	}
 	for _, g := range groups {
+		if g.id == secTeam {
+			if k := c.teamSection(o, m, on, now, nw, w); k != nil {
+				s.kids = append(s.kids, k)
+			}
+			continue
+		}
 		k := &crossSection{id: g.id}
 		for _, p := range o.PRs {
 			if p.Ask != g.ask {
@@ -317,7 +330,7 @@ func (c *CrossModel) othersSection(m readmodel.CrossMatch, on bool, now time.Tim
 			k.total++
 			if m.Other(p) {
 				p := p
-				k.add(c.otherLine(p, now, nw, w), &crossItem{kind: itemOther, repo: p.Repo, pr: &p})
+				k.add(c.otherLine(p, now, nw, w, true, nil), &crossItem{kind: itemOther, repo: p.Repo, pr: &p})
 			}
 		}
 		if k.total == 0 && g.note == "" && g.more == 0 || on && k.rows() == 0 {
@@ -341,4 +354,215 @@ func (c *CrossModel) othersSection(m readmodel.CrossMatch, on bool, now time.Tim
 		}
 	}
 	return s
+}
+
+var teamHeadingRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
+
+func validTeamHeading(s string) bool {
+	return s != "" && oneLine(s) == s && termsafe.Visible(s) == s && teamHeadingRe.MatchString(s)
+}
+
+func teamSubheadingID(team string) string { return secTeam + "/" + team }
+
+func plusSlug(team string) string {
+	if _, slug, ok := strings.Cut(team, "/"); ok {
+		return "+" + termsafe.Visible(slug)
+	}
+	return "+" + termsafe.Visible(team)
+}
+
+type teamPlan struct {
+	prs     []readmodel.OtherPR
+	teams   []string   // sorted, up to maxTeamSubheadings
+	matched [][]string // per-PR sorted teams in teams (empty -> unknown bucket)
+}
+
+func planTeamSubheadings(prs []readmodel.OtherPR) teamPlan {
+	var teamPRs []readmodel.OtherPR
+	for _, p := range prs {
+		if p.Ask == "team" {
+			teamPRs = append(teamPRs, p)
+		}
+	}
+	if len(teamPRs) == 0 {
+		return teamPlan{}
+	}
+	teamSet := map[string]bool{}
+	cands := make([][]string, len(teamPRs))
+	for i, p := range teamPRs {
+		src := p.Teams
+		if p.TeamsKnown {
+			src = p.ViewerTeams
+		}
+		seen := map[string]bool{}
+		for _, t := range src {
+			if !validTeamHeading(t) || seen[t] {
+				continue
+			}
+			seen[t] = true
+			cands[i] = append(cands[i], t)
+			teamSet[t] = true
+		}
+	}
+	teams := make([]string, 0, len(teamSet))
+	for t := range teamSet {
+		teams = append(teams, t)
+	}
+	slices.Sort(teams)
+	if len(teams) > maxTeamSubheadings {
+		teams = teams[:maxTeamSubheadings]
+	}
+	allowed := map[string]bool{}
+	for _, t := range teams {
+		allowed[t] = true
+	}
+	matched := make([][]string, len(teamPRs))
+	for i := range teamPRs {
+		for _, t := range cands[i] {
+			if allowed[t] {
+				matched[i] = append(matched[i], t)
+			}
+		}
+		slices.Sort(matched[i])
+	}
+	return teamPlan{prs: teamPRs, teams: teams, matched: matched}
+}
+
+// teamSubheadingIDs are the team subheading section ids present in o (without filters).
+func teamSubheadingIDs(o *readmodel.Others) map[string]bool {
+	keep := map[string]bool{}
+	if o == nil {
+		return keep
+	}
+	plan := planTeamSubheadings(o.PRs)
+	for _, t := range plan.teams {
+		keep[teamSubheadingID(t)] = true
+	}
+	for _, m := range plan.matched {
+		if len(m) == 0 {
+			keep[secTeamUnknown] = true
+			break
+		}
+	}
+	return keep
+}
+
+// pruneFoldedTeams drops folded state of team subheadings that disappeared when others
+// were read again (design.md 1.3).
+func (c *CrossModel) pruneFoldedTeams(o *readmodel.Others) {
+	keep := teamSubheadingIDs(o)
+	prefix := secTeam + "/"
+	for id := range c.folded {
+		if strings.HasPrefix(id, prefix) && !keep[id] {
+			delete(c.folded, id)
+		}
+	}
+}
+
+// teamSection builds "チームに依頼" with per-team subheadings (design.md 5 章). A PR in
+// multiple teams appears in each subheading with +slug extras, and is counted once in the
+// parent section's count.
+func (c *CrossModel) teamSection(o *readmodel.Others, m readmodel.CrossMatch, on bool, now time.Time, nw, w int) *crossSection {
+	plan := planTeamSubheadings(o.PRs)
+	k := &crossSection{id: secTeam, total: len(plan.prs)}
+	if len(plan.prs) == 0 {
+		if on || (o.TeamNote == "" && o.TeamMore == 0) {
+			return nil
+		}
+		if o.TeamNote != "" {
+			k.extra = "  " + stWarn.Render(tTeamCannotConfirm.In(c.lang))
+		}
+		if o.TeamMore > 0 {
+			k.addTail(stDim.Render("   ほか "+countWord(o.TeamMore)+" 件 (依頼が多いため、一部だけ出しています)"), nil)
+		}
+		return k
+	}
+
+	byTeam := map[string]*crossSection{}
+	for _, t := range plan.teams {
+		byTeam[t] = &crossSection{id: teamSubheadingID(t), title: termsafe.Visible(t)}
+	}
+	unk := &crossSection{id: secTeamUnknown}
+
+	ownerOfRepo := map[string]string{}
+	for _, r := range c.reg.Repos {
+		if owner, _, ok := strings.Cut(r.GitHub, "/"); ok {
+			if safe := termsafe.Visible(oneLine(owner)); safe != "" {
+				ownerOfRepo[r.Name] = safe
+			}
+		}
+	}
+	unknownOwner := false
+	seenOwner := map[string]bool{}
+	var unknownOwners []string
+
+	matchedCount := 0
+	for i, p := range plan.prs {
+		passes := m.Other(p)
+		if passes {
+			matchedCount++
+			if !p.TeamsKnown {
+				unknownOwner = true
+				if ow := ownerOfRepo[p.Repo]; ow != "" && !seenOwner[strings.ToLower(ow)] {
+					seenOwner[strings.ToLower(ow)] = true
+					unknownOwners = append(unknownOwners, ow)
+				}
+			}
+		}
+		matched := plan.matched[i]
+		if len(matched) == 0 {
+			unk.total++
+			if passes {
+				p := p
+				unk.add(c.otherLine(p, now, nw, w, false, nil), &crossItem{kind: itemOther, repo: p.Repo, pr: &p})
+			}
+			continue
+		}
+		for idx, t := range matched {
+			sub := byTeam[t]
+			sub.total++
+			if !passes {
+				continue
+			}
+			var extra []string
+			for j, other := range matched {
+				if j != idx {
+					extra = append(extra, plusSlug(other))
+				}
+			}
+			p := p
+			sub.add(c.otherLine(p, now, nw, w, false, extra), &crossItem{kind: itemOther, repo: p.Repo, pr: &p, team: t})
+		}
+	}
+
+	if on && matchedCount == 0 {
+		return nil
+	}
+	for _, t := range plan.teams {
+		sub := byTeam[t]
+		sub.count = sub.rows()
+		if sub.total == 0 || (on && sub.count == 0) {
+			continue
+		}
+		k.kids = append(k.kids, sub)
+	}
+	if unk.total > 0 && (!on || unk.rows() > 0) {
+		unk.count = unk.rows()
+		k.kids = append(k.kids, unk)
+	}
+
+	k.count = matchedCount
+	slices.Sort(unknownOwners)
+	switch {
+	case o.TeamNote != "":
+		k.extra = "  " + stWarn.Render(tTeamCannotConfirm.In(c.lang))
+	case len(unknownOwners) > 0:
+		k.extra = "  " + stWarn.Render(tTeamAllShownOwners.F(c.lang, strings.Join(unknownOwners, ", ")))
+	case unknownOwner:
+		k.extra = "  " + stWarn.Render(tTeamAllShown.In(c.lang))
+	}
+	if o.TeamMore > 0 {
+		k.addTail(stDim.Render("   ほか "+countWord(o.TeamMore)+" 件 (依頼が多いため、一部だけ出しています)"), nil)
+	}
+	return k
 }

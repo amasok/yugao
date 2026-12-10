@@ -115,13 +115,13 @@ type othersGate struct{ g *approvalkey.OthersGate }
 
 func (a othersGate) Update(_ context.Context, fn func(r *app.OthersRecord) bool) error {
 	return a.g.Update(func(r *approvalkey.OthersRecord) bool {
-		rec := app.OthersRecord{Reads: r.Reads, Until: r.Until, Backoff: time.Duration(r.BackoffSec) * time.Second,
+		rec := app.OthersRecord{Reads: r.Reads, OrgRefused: r.OrgRefused, Until: r.Until, Backoff: time.Duration(r.BackoffSec) * time.Second,
 			Rate: review.GitHubRate{Limit: r.Rate.Limit, Remaining: r.Rate.Remaining, ResetAt: r.Rate.ResetAt,
 				Known: r.Rate.Limit > 0}}
 		if !fn(&rec) {
 			return false
 		}
-		r.Reads, r.Until, r.BackoffSec = rec.Reads, rec.Until.UTC(), int(rec.Backoff/time.Second)
+		r.Reads, r.OrgRefused, r.Until, r.BackoffSec = rec.Reads, rec.OrgRefused, rec.Until.UTC(), int(rec.Backoff/time.Second)
 		if rec.Rate.Known {
 			r.Rate = approvalkey.OthersRate{Remaining: rec.Rate.Remaining, Limit: rec.Rate.Limit, ResetAt: rec.Rate.ResetAt.UTC()}
 		}

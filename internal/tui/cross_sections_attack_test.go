@@ -148,7 +148,7 @@ func TestCrossSectionsAttackFirstCursorWhileLoading(t *testing.T) {
 func TestCrossSectionsAttackHiddenCursorGivesWay(t *testing.T) {
 	c := sectionsModel(CrossOptions{})
 	// A row of direct.
-	crossPress(c, "end", "k", "k")
+	crossPress(c, "end", "k", "k", "k")
 	if k := cursorKey(t, c); k != "o\x00api\x0052" {
 		t.Fatalf("cursor on %q, want the direct row", k)
 	}

@@ -19,7 +19,7 @@ import (
 // link out with a note, and the description is never changed.
 func TestAttackTaskLinkBodyBound(t *testing.T) {
 	link := outbox.TaskURL("111")
-	suffix := "\n\nAsana: " + link
+	suffix := "\n\nAsana のタスク: " + link
 	for _, extra := range []int{0, 1} {
 		f := newPubFixture(t)
 		body := strings.Repeat("あ", (review.MaxDescriptionBytes-len(suffix)+extra)/3)
@@ -194,7 +194,7 @@ func TestAttackTaskLinkOldApprovalPayload(t *testing.T) {
 		t.Errorf("payload = %s", payload)
 	}
 	f.send(t)
-	if body := f.createdBody(t); strings.Contains(body, "Asana:") {
+	if body := f.createdBody(t); strings.Contains(body, "Asana") {
 		t.Errorf("body = %q", body)
 	}
 }

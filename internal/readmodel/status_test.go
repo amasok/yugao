@@ -98,22 +98,22 @@ var reviewsKeys = []string{
 	"reviews",
 	"reviews.counts", "reviews.direct_more", "reviews.direct_note", "reviews.external", "reviews.more",
 	"reviews.notes", "reviews.prs", "reviews.read_at", "reviews.reason", "reviews.retry_after_sec", "reviews.state",
-	"reviews.team_more", "reviews.team_note",
+	"reviews.team_more", "reviews.team_note", "reviews.viewer_teams_known",
 	"reviews.counts.direct", "reviews.counts.none", "reviews.counts.team",
 	"reviews.notes.repo", "reviews.notes.text",
 	"reviews.prs.answered", "reviews.prs.ask", "reviews.prs.author", "reviews.prs.draft", "reviews.prs.number",
 	"reviews.prs.repo", "reviews.prs.reviewing_change", "reviews.prs.team_unsure", "reviews.prs.teams",
-	"reviews.prs.title", "reviews.prs.updated_at",
+	"reviews.prs.title", "reviews.prs.updated_at", "reviews.prs.viewer_teams",
 }
 
 // A status with reviews and every key of them there: the keys are the status's and the
 // reviews' promised ones, no more, no fewer; the states and asks are of their sets.
 func TestStatusReviewsKeys(t *testing.T) {
 	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
-	others := Others{ReadAt: now, DirectNote: "d", TeamNote: "t", DirectMore: 1, TeamMore: 2,
+	others := Others{ReadAt: now, TeamsKnown: true, DirectNote: "d", TeamNote: "t", DirectMore: 1, TeamMore: 2,
 		Notes: []RepoNote{{Repo: "docs", Text: "PR を読めません"}},
 		PRs: []OtherPR{{Repo: "api", Number: 52, Title: "t", Author: "alice", Draft: true, Ask: "team",
-			Teams: []string{"acme/x"}, TeamUnsure: true, UpdatedAt: now}}}
+			Teams: []string{"acme/x"}, ViewerTeams: []string{"acme/x"}, TeamsKnown: true, TeamUnsure: true, UpdatedAt: now}}}
 	r := ReviewsOf(others, []CrossRepo{{Name: "api", Theirs: map[int]string{52: "c-1"}, TheirsAwaiting: map[int]int{52: 2}}})
 	r.More = 1
 	st := StatusOf(StatusFolder, nil, now, "")

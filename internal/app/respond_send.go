@@ -289,6 +289,10 @@ func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox
 	m review.RepoMeta) (outbox.RespondPayload, string, error) {
 	ap := *o.Respond
 	cur := ap
+	lang, ok := outbox.ParseBodyLang(ap.Lang)
+	if !ok {
+		return cur, outbox.ErrBadLang.Error(), nil
+	}
 	if !linkVerified(p.linker, c, m) {
 		return cur, tLinkChanged.In(i18n.Default()), nil
 	}
@@ -356,7 +360,7 @@ func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox
 			cur.Body = ""
 			return nil
 		}
-		cur.Body, err = p.local().replyBody(ctx, tx, link, th, r, ap.HeadOID)
+		cur.Body, err = p.local().replyBody(ctx, tx, link, th, r, ap.HeadOID, lang)
 		return err
 	})
 	return cur, "", err
@@ -412,13 +416,17 @@ func (p *Publish) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own boo
 			if ok && r.State == review.ReplyDraft && hasThread {
 				// An approval to review's reply is its draft as it is (no fix commits, design-review.md 4.3).
 				body := draftBody(r)
+				bodyOK := true
 				if o.ApprovalKind != outbox.ApprovalReview {
-					link := review.PRLink{Owner: ap.Owner, Name: ap.Name, Number: ap.Number}
-					if body, err = p.local().replyBody(ctx, tx, link, th, r, ap.HeadOID); err != nil {
-						return err
+					var lang i18n.Lang
+					if lang, bodyOK = outbox.ParseBodyLang(ap.Lang); bodyOK {
+						link := review.PRLink{Owner: ap.Owner, Name: ap.Name, Number: ap.Number}
+						if body, err = p.local().replyBody(ctx, tx, link, th, r, ap.HeadOID, lang); err != nil {
+							return err
+						}
 					}
 				}
-				post = body == ap.Body
+				post = bodyOK && body == ap.Body
 			}
 		}
 		if post {
