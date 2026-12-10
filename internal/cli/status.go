@@ -2,11 +2,13 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
@@ -23,6 +25,7 @@ type StatusOpener func(ctx context.Context, ask app.StatusAsk) (*app.Status, err
 // operations, only read. It has no writer: it writes nothing, so it is not agent:cli's.
 func StatusCommand(open StatusOpener) *cobra.Command {
 	var asJSON, reviews, planned bool
+	var repo, author string
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show the state of the changes and what is being sent (read only)",
@@ -34,7 +37,8 @@ Inside a repository it shows that repository (mode "repo"); in a folder that is 
 repository, the repositories registered in the cross-repo view (mode "folder").
 
 The exit code is 0 when it could print, even when a repository could not be read (its
-status says so); 1 only when git fails.
+status says so); 1 only when git fails; 2 when --repo or --author is refused (nothing
+is read).
 
 --json prints {"schema_version": 1, "mode", "read_at", "note", "totals": {...},
 "repos": [{name, status, reason, rows: [...], more}]}. totals.needs_you counts the
@@ -60,20 +64,33 @@ no git and does not ask GitHub; inside a repository (or one of its worktrees) th
 repository's own, in a folder every registered one. With --json it is the key
 "planned": {state (ok, unavailable), reason, rows: [{repo, branch, worktree}], more,
 notes: [{repo, excluded, no_branch, more, text}]}; worktree is relative to the
-repository. A review of one is started with yugao review start --head <branch>.`,
+repository. A review of one is started with yugao review start --head <branch>.
+
+--repo <name> and --author <login|@me> filter what was read, as r and u of the
+cross-repo view do; GitHub is read as without them. --repo is a name registered in the
+cross-repo view, in a folder only (inside a repository it stops at once). --author @me
+keeps your changes and planned branches only; --author <login> keeps that person's pull
+requests only (no change of yours and no repository's line). With --json the key
+"filter": {repo, author, before} is added; repos, totals, reviews (counts and more)
+and planned are then of what passes, before cutting to their bounds, and
+filter.before: {direct, team, none} counts the reviews' rows read before filtering.`,
 		Example: `  yugao status
   yugao status --json
   yugao status --reviews
   yugao status --planned
-  cd ~/src && yugao status --json --reviews --planned`,
+  cd ~/src && yugao status --json --reviews --planned
+  cd ~/src && yugao status --reviews --repo api --author alice`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ask := app.StatusAsk{Reviews: reviews, Planned: planned}
+			ask := app.StatusAsk{Reviews: reviews, Planned: planned, Repo: repo, Author: author}
 			s, err := open(cmd.Context(), ask)
 			if err != nil {
 				return err
 			}
 			st, err := s.ReadWith(cmd.Context(), ask)
+			if errors.Is(err, app.ErrStatusRepoInRepo) || errors.Is(err, app.ErrStatusRepoUnknown) || errors.Is(err, app.ErrStatusBadAuthor) {
+				return &ExitError{Code: ExitUsage, Err: err}
+			}
 			if err != nil {
 				return err
 			}
@@ -87,7 +104,44 @@ repository. A review of one is started with yugao review start --head <branch>.`
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the status as JSON (the same shape as the MCP tool get_status)")
 	cmd.Flags().BoolVar(&reviews, "reviews", false, "also read the pull requests asked of you and the other people's open ones from GitHub (read only, once a minute)")
 	cmd.Flags().BoolVar(&planned, "planned", false, "also read the planned branches: the registered repositories' worktrees with no yugao change yet (read only, no GitHub)")
+	cmd.Flags().StringVar(&repo, "repo", "", "show only the registered repository of this name (in a folder only; read as without it)")
+	cmd.Flags().StringVar(&author, "author", "", "show only the rows of this author: @me (your changes and planned branches) or a GitHub login (their pull requests)")
 	return cmd
+}
+
+// ExitUsage is the exit code of a status whose --repo or --author is refused: nothing
+// was read.
+const ExitUsage = 2
+
+// The words of the filter's line (openspec/changes/cross-organize/design.md 2.1・7 章).
+var (
+	tFilterLine   = i18n.New("絞り込み: %s", "filter: %s")
+	tFilterRepo   = i18n.New("リポジトリ %s", "repository %s")
+	tFilterMe     = i18n.New("作者 自分", "author you")
+	tFilterAuthor = i18n.New("作者 @%s", "author @%s")
+	tFilterSep    = i18n.New(" ・ ", " · ")
+)
+
+// writeFilter writes the filter of st in l, when there is one, as the cross-repo view's
+// line.
+func writeFilter(w io.Writer, l i18n.Lang, st readmodel.Status) {
+	f := st.Filter
+	if f == nil {
+		return
+	}
+	var s []string
+	if f.Repo != "" {
+		s = append(s, tFilterRepo.F(l, oneLine(f.Repo)))
+	}
+	switch f.Author {
+	case "":
+	case readmodel.AuthorMe:
+		s = append(s, tFilterMe.In(l))
+	default:
+		s = append(s, tFilterAuthor.F(l, oneLine(f.Author)))
+	}
+	fmt.Fprintln(w, tFilterLine.F(l, strings.Join(s, tFilterSep.In(l))))
+	fmt.Fprintln(w)
 }
 
 // markText is how a row's mark is shown (as the cross-repo view shows it).
@@ -103,6 +157,7 @@ var markText = map[string]string{
 // writeStatus writes st as short lines (design.md 5 章), its reviews after them.
 func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 	w := out(cmd)
+	writeFilter(w, Lang(cmd), st)
 	writeChanges(w, st)
 	if st.Planned != nil {
 		writePlanned(w, *st.Planned)

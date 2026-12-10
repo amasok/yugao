@@ -159,6 +159,23 @@ PR 予定 (worktree・yugao の変更なし)
   web  対象外 1・ブランチなし 1
 ```
 
+### `--repo` and `--author` (filters)
+
+`yugao status --repo <registered name>` and `--author <login|@me>` filter what was read by the same rules as `r` and `u` on the cross-repository screen ([tui.md](tui.md)). They only filter after reading: how GitHub is read, how often, and the gap's file do not change. The two can be used together, and they apply to `--reviews` and `--planned` too.
+
+- `--repo` takes only a name registered on the cross-repository screen (at most 100 characters). It is used only when run in a folder; inside a repository it stops at once, reading nothing, with "--repo is used in a folder" (exit code 2). A name not registered also stops, reading nothing (exit code 2).
+- `--author @me` shows only your own changes and planned PRs; `--author alice` shows only alice's pull requests (not your changes, nor the repositories' lines). Logins are compared ignoring case. Your own GitHub login, as read with `--reviews`, is the same as `@me`. A value that is neither `@me` nor of a GitHub login's form (letters, digits and `-`, at most 39) stops, reading nothing (exit code 2).
+
+With `--json`, `filter` is added at the top level only while filtering. `repos`, `totals`, `reviews` and `planned` are then of what passes, filtered before they are cut to their bounds (200 for `reviews`, 200 rows for `planned`).
+
+| Key | Value |
+|---|---|
+| `filter.repo` | The name of `--repo` (`""` without it) |
+| `filter.author` | The value of `--author` (`@me` or a login; `""` without it) |
+| `filter.before` | Only when `reviews` were read: the counts `{direct, team, none}` before filtering (`reviews.counts` are after) |
+
+Without `--json`, one line, `filter: repository api · author @alice`, comes first. For your own rows use `@me`: your login is the same as `@me` only when `--reviews` were read.
+
 ## approval show (read-only)
 
 `yugao approval show [<change>] [--json]` prints what the confirmation screen shows when the user approves in the TUI (the operations to send, the texts, the commits to push), and the latest recorded approval. It lets outside screens such as dashboards, and agents, read what would be approved. It prints the same as MCP's `get_approval` (except `read_at`).
@@ -223,7 +240,7 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 |---|---|
 | 0 | Done |
 | 1 | Could not be done (the message says why and what to do) |
-| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on) |
+| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author` was refused (nothing was read) |
 | 3 | `review wait` timed out |
 
 ## Opening PRs
