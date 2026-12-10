@@ -31,12 +31,14 @@ type ReviewsReaderFunc func(ctx context.Context) (readmodel.Others, error)
 func (f ReviewsReaderFunc) Read(ctx context.Context) (readmodel.Others, error) { return f(ctx) }
 
 // OthersRecord is what the gap's file keeps: each scope's last reading (its key a hash),
-// the pause after GitHub's rate limit and its length, and GitHub's points.
+// each entry point's last refusal of organization teams, the pause after GitHub's rate
+// limit and its length, and GitHub's points.
 type OthersRecord struct {
-	Reads   map[string]time.Time
-	Until   time.Time
-	Backoff time.Duration
-	Rate    review.GitHubRate
+	Reads      map[string]time.Time
+	OrgRefused map[string]time.Time
+	Until      time.Time
+	Backoff    time.Duration
+	Rate       review.GitHubRate
 }
 
 // OthersGate is the gap's file (approvalkey.OthersGate, outside the repository). Update
@@ -57,7 +59,8 @@ const (
 	reviewsMaxReset = crossMaxRateReset
 	// reviewsWait bounds the wait for the reading: the gap's lock (3 s) and the reading
 	// (othersTimeout).
-	reviewsWait = othersTimeout + 5*time.Second
+	reviewsWait    = othersTimeout + 5*time.Second
+	orgRefusedHold = 24 * time.Hour
 )
 
 // The entry points, part of a scope's key: an agent's get_status does not use the
@@ -260,6 +263,7 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 	var until time.Time // the pause as recorded, at most reviewsMaxUntil ahead
 	var backoff time.Duration
 	var recorded time.Time // the reading's time written
+	var skipOrg, hadOrgRefused bool
 	// check checks the gap under the file's lock and, when record, counts the reading
 	// (r.take) and records it there, under the same lock: two readings at once do not both
 	// count when only one of them is let through (issue #83).
@@ -274,6 +278,9 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 			// written so) is cut, and kept cut: it does not wait hours.
 			bounded := boundPause(now, x)
 			until, backoff = x.Until, min(max(x.Backoff, 0), maxBackoff)
+			t, had := x.OrgRefused[r.entry]
+			hadOrgRefused = had
+			skipOrg = had && !now.Before(t) && now.Sub(t) < orgRefusedHold
 			if wait = gapWait(now, x, scope); wait != nil || !record {
 				return bounded
 			}
@@ -322,13 +329,16 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 
 	c := NewCross(fixedRepos(repos), nil, r.others, nil, r.clock)
 	c.seedPause(until, backoff)
+	c.seedOrgRefused(skipOrg)
 	o, err := c.Others(ctx)
 	after, afterBackoff, rate := c.pause()
 	limited := !after.Equal(until) || afterBackoff != backoff
+	refusedNow := !skipOrg && c.orgRefusedState()
+	clearRefused := !skipOrg && err == nil && !refusedNow && hadOrgRefused
 	// No token: GitHub was not asked, so the reading's time is taken back (the next call
 	// says "gh auth login" again, and reads at once after logging in).
 	noToken := errors.Is(err, outbox.ErrNotLoggedIn) || errors.Is(err, outbox.ErrNoGH)
-	if limited || rate.Known || noToken {
+	if limited || rate.Known || noToken || refusedNow || clearRefused {
 		// The reading was made: a file that cannot be written now only loses the points.
 		_ = r.gate.Update(ctx, func(x *OthersRecord) bool {
 			if rate.Known {
@@ -340,6 +350,14 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 			}
 			if noToken && x.Reads[scope].Equal(recorded) {
 				delete(x.Reads, scope)
+			}
+			if refusedNow {
+				if x.OrgRefused == nil {
+					x.OrgRefused = map[string]time.Time{}
+				}
+				x.OrgRefused[r.entry] = r.clock.Now().UTC()
+			} else if clearRefused {
+				delete(x.OrgRefused, r.entry)
 			}
 			return true
 		})

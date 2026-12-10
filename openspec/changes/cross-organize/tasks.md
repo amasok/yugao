@@ -22,13 +22,13 @@
 - [x] 3.4 文書: `status` と `get_status` の説明 (日本語と英語)
 
 ## 4. チームの読み (PR 4、#111)
-- [ ] 4.1 `internal/github/others.go`: `OthersSearch` に `$owner`・`$viewer`・`org`、`any` の PR だけの依頼 10 件の fragment (design-read.md 1 章)
-- [ ] 4.2 `internal/ghsync/others.go`: viewer のチーム、`ViewerTeams`・`TeamsKnown`、全体の断り (`INSUFFICIENT_SCOPES`・`FORBIDDEN`) のときだけ同じ読みの中で 1 度だけ `org` なしで読み直す (design-read.md 4 章)
-- [ ] 4.3 `internal/app`: `OthersPRs` に「`org` を付けるか」を渡し「断られた」を受け取る。`Cross` はメモリに持ち (`g` では付ける)、`Status` は `internal/approvalkey/othersgate.go` の `others-read.json` に入り口ごとの時刻 (24 時間) を書く
-- [ ] 4.4 `internal/readmodel`: `OtherPR.ViewerTeams`・`TeamsKnown`、`ReviewPR` の `viewer_teams`、`StatusReviews.ViewerTeamsKnown`
-- [ ] 4.5 `internal/cli/status.go`: 文のチームの小見出し。MCP の説明
-- [ ] 4.6 テスト: design-read.md 7 章の 1・2・4、エージェントの読みの数が読み直しでも 1 つだけ増える、TUI は `others-read.json` がシンボリックリンクでも読み、ファイルに触らない
-- [ ] 4.7 文書: `status`・`get_status` (日本語と英語)
+- [x] 4.1 `internal/github/others.go`: `OthersSearch` に `$owner`・`$viewer`・`org`、`any` の PR だけの依頼 10 件の fragment (design-read.md 1 章)
+- [x] 4.2 `internal/ghsync/others.go`: viewer のチーム、`ViewerTeams`・`TeamsKnown`、全体の断り (`INSUFFICIENT_SCOPES`・`FORBIDDEN`) のときだけ同じ読みの中で 1 度だけ `org` なしで読み直す (design-read.md 4 章)
+- [x] 4.3 `internal/app`: `OthersPRs` に「`org` を付けるか」を渡し「断られた」を受け取る。`Cross` はメモリに持ち (`g` では付ける)、`Status` は `internal/approvalkey/othersgate.go` の `others-read.json` に入り口ごとの時刻 (24 時間) を書く
+- [x] 4.4 `internal/readmodel`: `OtherPR.ViewerTeams`・`TeamsKnown`、`ReviewPR` の `viewer_teams`、`StatusReviews.ViewerTeamsKnown`
+- [x] 4.5 `internal/cli/status.go`: 文のチームの小見出し。MCP の説明
+- [x] 4.6 テスト: design-read.md 7 章の 1・2・4、エージェントの読みの数が読み直しでも 1 つだけ増える、TUI は `others-read.json` がシンボリックリンクでも読み、ファイルに触らない
+- [x] 4.7 文書: `status`・`get_status` (日本語と英語)
 
 ## 5. チームの小見出し (PR 5、#111)
 - [ ] 5.1 `internal/tui`: `others/team/<slug>` の小見出し、`+slug`、「どのチームか分かりません」、確かめられない owner の見出し (design.md 5 章)。小見出しにも折り畳み・`r`・`u`

@@ -169,3 +169,54 @@ func TestOthersGateLocksAcrossCallers(t *testing.T) {
 		t.Fatalf("%d of 8 kept: a write was lost", len(got.Reads))
 	}
 }
+
+func TestOthersGateOrgRefusedRoundTrip(t *testing.T) {
+	p := filepath.Join(t.TempDir(), OthersReadFile)
+	g := NewOthersGate(p)
+	at := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+
+	// Without org_refused, the key is omitted.
+	if err := g.Update(func(r *OthersRecord) bool {
+		r.Reads["k"] = at
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	if strings.Contains(string(b), "org_refused") {
+		t.Errorf("empty org_refused in %s", b)
+	}
+
+	// Recording per entry point keeps them independent and trims beyond MaxOthersReads.
+	if err := g.Update(func(r *OthersRecord) bool {
+		r.OrgRefused["cli"] = at
+		r.OrgRefused["mcp"] = at.Add(time.Minute)
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got OthersRecord
+	if err := g.Update(func(r *OthersRecord) bool { got = *r; return false }); err != nil {
+		t.Fatal(err)
+	}
+	if !got.OrgRefused["cli"].Equal(at) || !got.OrgRefused["mcp"].Equal(at.Add(time.Minute)) {
+		t.Fatalf("got = %+v", got)
+	}
+	if err := g.Update(func(r *OthersRecord) bool {
+		for i := range 100 {
+			r.OrgRefused[fmt.Sprintf("e%d", i)] = at.Add(time.Duration(i) * time.Second)
+		}
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Update(func(r *OthersRecord) bool { got = *r; return false }); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.OrgRefused) != MaxOthersReads {
+		t.Fatalf("len = %d, want %d", len(got.OrgRefused), MaxOthersReads)
+	}
+	if _, ok := got.OrgRefused["e99"]; !ok {
+		t.Errorf("newest org_refused dropped")
+	}
+}

@@ -36,10 +36,12 @@ type OthersRate struct {
 	ResetAt   time.Time `json:"reset_at"`
 }
 
-// OthersRecord is what the file keeps: each scope's (a hash) last reading, the pause after
-// GitHub's rate limit and its length, and GitHub's points.
+// OthersRecord is what the file keeps: each scope's (a hash) last reading, each entry
+// point's last refusal of organization teams, the pause after GitHub's rate limit and
+// its length, and GitHub's points.
 type OthersRecord struct {
 	Reads      map[string]time.Time `json:"reads"`
+	OrgRefused map[string]time.Time `json:"org_refused,omitempty"`
 	Until      time.Time            `json:"until,omitzero"`
 	BackoffSec int                  `json:"backoff_sec,omitempty"`
 	Rate       OthersRate           `json:"rate,omitzero"`
@@ -106,6 +108,9 @@ func (g *OthersGate) Update(fn func(r *OthersRecord) bool) error {
 	if rec.Reads == nil {
 		rec.Reads = map[string]time.Time{}
 	}
+	if rec.OrgRefused == nil {
+		rec.OrgRefused = map[string]time.Time{}
+	}
 	if !fn(&rec) {
 		return nil
 	}
@@ -142,20 +147,13 @@ func (g *OthersGate) read() (OthersRecord, error) {
 
 // write writes rec to a new file next to the record and renames it over it.
 func (g *OthersGate) write(rec OthersRecord) error {
-	if len(rec.Reads) > MaxOthersReads {
-		keys := make([]string, 0, len(rec.Reads))
-		for k := range rec.Reads {
-			keys = append(keys, k)
-		}
-		sort.Slice(keys, func(i, j int) bool { return rec.Reads[keys[i]].After(rec.Reads[keys[j]]) })
-		kept := make(map[string]time.Time, MaxOthersReads)
-		for _, k := range keys[:MaxOthersReads] {
-			kept[k] = rec.Reads[k]
-		}
-		rec.Reads = kept
-	}
+	rec.Reads = newestTimes(rec.Reads, MaxOthersReads)
 	if rec.Reads == nil {
 		rec.Reads = map[string]time.Time{}
+	}
+	rec.OrgRefused = newestTimes(rec.OrgRefused, MaxOthersReads)
+	if len(rec.OrgRefused) == 0 {
+		rec.OrgRefused = nil
 	}
 	b, err := json.Marshal(othersDoc{Version: 1, OthersRecord: rec})
 	if err != nil {
@@ -183,4 +181,21 @@ func (g *OthersGate) write(rec OthersRecord) error {
 		os.Remove(tmp)
 	}
 	return err
+}
+
+// newestTimes keeps at most limit entries of m, the newest first.
+func newestTimes(m map[string]time.Time, limit int) map[string]time.Time {
+	if len(m) <= limit {
+		return m
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return m[keys[i]].After(m[keys[j]]) })
+	kept := make(map[string]time.Time, limit)
+	for _, k := range keys[:limit] {
+		kept[k] = m[k]
+	}
+	return kept
 }

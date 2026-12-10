@@ -63,11 +63,13 @@ type prKey struct {
 
 // OthersPRs reads the other people's open pull requests of repos (registered owner/name,
 // of their form) and sorts them by how the viewer was asked to review them (6.1): the
-// repositories ten to a query, the searches of the review requests one query per owner.
-// A repository whose answer is null, or whose name is not the registered one, fails
-// alone; a search that fails leaves the requests to the repositories' lists, marked as
-// not told. A rate limit stops the reading (*review.RateLimitedError).
-func (i *Importer) OthersPRs(ctx context.Context, repos []string) (review.OthersRead, review.GitHubRate, error) {
+// repositories ten to a query, the searches of the review requests one query per owner
+// (with the viewer's organization teams when withOrg is true; tried once more without org
+// only on a whole-query INSUFFICIENT_SCOPES or FORBIDDEN). A repository whose answer is
+// null, or whose name is not the registered one, fails alone; a search that fails leaves
+// the requests to the repositories' lists, marked as not told. A rate limit stops the
+// reading (*review.RateLimitedError).
+func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) (review.OthersRead, review.GitHubRate, error) {
 	out := review.OthersRead{RepoErrs: map[string]string{}, RepoMore: map[string]int{}}
 	var rate review.GitHubRate
 	c, err := i.gh(ctx)
@@ -164,9 +166,21 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string) (review.Others
 	direct := map[prKey]review.OtherPR{}
 	anyAsked := map[prKey]review.OtherPR{}
 	directOK, anyOK := true, true
+	ownerTeams := map[string]map[string]bool{}
+	ownerKnown := map[string]bool{}
+	canOrg := withOrg && github.ValidLogin(viewer) && !strings.HasSuffix(viewer, "[bot]")
+	orgRefused := false
 	for _, owner := range ownerList {
-		d, a, r, err := c.ReviewSearch(ctx, owner)
+		lo := strings.ToLower(owner)
+		useOrg := canOrg && !orgRefused
+		d, a, org, r, err := c.ReviewSearch(ctx, owner, viewer, useOrg)
 		rate = newer(rate, rateOf(r))
+		if err != nil && useOrg && isOrgRefusal(err) {
+			orgRefused = true
+			useOrg = false
+			d, a, org, r, err = c.ReviewSearch(ctx, owner, viewer, false)
+			rate = newer(rate, rateOf(r))
+		}
 		if err != nil {
 			err = i.failed(err)
 			var rl *review.RateLimitedError
@@ -175,6 +189,24 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string) (review.Others
 			}
 			why := clipRunes(termsafe.String(err.Error()), 200)
 			d, a = github.SearchResult{Err: why}, github.SearchResult{Err: why}
+		} else if useOrg && a.Err == "" {
+			switch {
+			case org.Found:
+				teams := map[string]bool{}
+				for k, slug := range org.Teams {
+					if k >= github.SearchFirst {
+						break
+					}
+					if teamSlug.MatchString(slug) {
+						teams[strings.ToLower(slug)] = true
+					}
+				}
+				ownerTeams[lo] = teams
+				ownerKnown[lo] = true
+			case org.ErrType == "NOT_FOUND":
+				ownerTeams[lo] = map[string]bool{}
+				ownerKnown[lo] = true
+			}
 		}
 		take := func(s github.SearchResult, into map[prKey]review.OtherPR, ok *bool, errText *string, more *int) {
 			if s.Err != "" {
@@ -213,7 +245,9 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string) (review.Others
 	// Sorted (6.1): asked of the viewer, of a team, of neither.
 	fill := func(k prKey, pr review.OtherPR) review.OtherPR {
 		if l, ok := listed[k]; ok {
-			pr.Teams = l.Teams // the lists know the teams, the searches do not
+			pr.Teams = l.Teams
+		} else if a, ok := anyAsked[k]; ok && len(pr.Teams) == 0 {
+			pr.Teams = a.Teams
 		}
 		return pr
 	}
@@ -256,7 +290,43 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string) (review.Others
 		pr.TeamUnsure = teamUnsure && teamAsked[k]
 		third = append(third, pr)
 	}
+	// Empty org teams alongside a team-asked PR (e.g. a fine-grained token): unknown.
+	for _, pr := range second {
+		lo := ownerOfRepo(pr.Repo)
+		if len(ownerTeams[lo]) == 0 {
+			ownerKnown[lo] = false
+		}
+	}
+	attachTeams := func(pr *review.OtherPR) {
+		lo := ownerOfRepo(pr.Repo)
+		if !ownerKnown[lo] {
+			return
+		}
+		pr.TeamsKnown = true
+		vt := ownerTeams[lo]
+		seenTeam := map[string]bool{}
+		for _, t := range pr.Teams {
+			lt := strings.ToLower(t)
+			if vt[lt] && !seenTeam[lt] {
+				seenTeam[lt] = true
+				pr.ViewerTeams = append(pr.ViewerTeams, t)
+			}
+		}
+	}
+	out.OrgRefused = orgRefused
+	if len(ownerList) > 0 {
+		out.TeamsKnown = true
+		for _, owner := range ownerList {
+			if !ownerKnown[strings.ToLower(owner)] {
+				out.TeamsKnown = false
+				break
+			}
+		}
+	}
 	for _, part := range [][]review.OtherPR{first, second, third} {
+		for idx := range part {
+			attachTeams(&part[idx])
+		}
 		sort.SliceStable(part, func(a, b int) bool {
 			if !part[a].UpdatedAt.Equal(part[b].UpdatedAt) {
 				return part[a].UpdatedAt.After(part[b].UpdatedAt)
@@ -274,6 +344,19 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string) (review.Others
 		}
 	}
 	return out, rate, nil
+}
+
+func ownerOfRepo(repo string) string {
+	owner, _, _ := strings.Cut(repo, "/")
+	return strings.ToLower(owner)
+}
+
+func isOrgRefusal(err error) bool {
+	var ae *github.APIError
+	if !errors.As(err, &ae) {
+		return false
+	}
+	return ae.Refused && ae.Status < 500 && (ae.Type == "INSUFFICIENT_SCOPES" || ae.Type == "FORBIDDEN")
 }
 
 // otherOf is p of the registered repository repo, checked (6.4): false when its number

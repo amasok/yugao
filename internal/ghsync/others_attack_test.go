@@ -97,7 +97,7 @@ func TestAttackOthersOddValues(t *testing.T) {
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
 			imp, asked := rawImporter(t, map[string]string{"OthersPRs": body})
-			read, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"})
+			read, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}, true)
 			for _, q := range asked() {
 				if strings.Contains(q, "mutation") {
 					t.Errorf("a mutation was sent")
@@ -168,7 +168,7 @@ func TestAttackOthersBounds(t *testing.T) {
 	}
 	// Registered twice, the second time in other letters: read once.
 	repos = append(repos, "ACME/R00")
-	read, _, err := imp.OthersPRs(context.Background(), repos)
+	read, _, err := imp.OthersPRs(context.Background(), repos, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestAttackOthersBounds(t *testing.T) {
 func TestAttackOthersNamesAreOnlyVariables(t *testing.T) {
 	imp, fake, _ := othersImporter(t)
 	evil := []string{`acme/api") { id } } mutation { x`, "a/b\nc", "acme", "", "/", "a/b/c", `"; drop`}
-	imp.OthersPRs(context.Background(), append(evil, "acme/api"))
+	imp.OthersPRs(context.Background(), append(evil, "acme/api"), true)
 	for _, q := range fake.Queries() {
 		if strings.Contains(q.Query, "mutation") || strings.Contains(q.Query, "drop") || strings.Contains(q.Query, "evil") {
 			t.Errorf("a name got into the query: %s", q.Query)
@@ -221,7 +221,7 @@ func TestAttackOthersOneBatchFails(t *testing.T) {
 	fake.Fail("OthersPRs", 502, "bad gateway \x1b[2J")
 	done := false
 	_ = done
-	read, _, err := imp.OthersPRs(context.Background(), repos)
+	read, _, err := imp.OthersPRs(context.Background(), repos, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestAttackOthersRateLimitedMidway(t *testing.T) {
 		imp, fake, o := othersImporter(t)
 		o.Repo("acme", "api", fakegithub.OtherPR{Number: 1, Author: "bob"})
 		fake.Fail("OthersSearch", status, "You have exceeded a secondary rate limit")
-		_, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"})
+		_, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}, true)
 		var rl *review.RateLimitedError
 		if status == 429 && !errors.As(err, &rl) {
 			t.Errorf("status %d: err = %v", status, err)
@@ -264,7 +264,7 @@ func TestAttackOthersContextDone(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	start := time.Now()
-	_, _, err := imp.OthersPRs(ctx, []string{"acme/api"})
+	_, _, err := imp.OthersPRs(ctx, []string{"acme/api"}, true)
 	if err == nil {
 		t.Error("no error for a done context")
 	}
@@ -279,12 +279,12 @@ func TestAttackOthersViewerAskedOnce(t *testing.T) {
 	imp, fake, o := othersImporter(t)
 	o.Repo("acme", "api", fakegithub.OtherPR{Number: 1, Author: "bob"})
 	fake.Fail("Viewer", 500, "boom")
-	if _, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}); err == nil {
+	if _, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}, true); err == nil {
 		t.Fatal("no error when the viewer fails")
 	}
 	fake.Clear("Viewer")
 	for range 2 {
-		if _, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}); err != nil {
+		if _, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}, true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -306,7 +306,7 @@ func TestAttackOthersConcurrent(t *testing.T) {
 	done := make(chan error, 8)
 	for range 8 {
 		go func() {
-			_, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"})
+			_, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}, true)
 			done <- err
 		}()
 	}
@@ -320,7 +320,7 @@ func TestAttackOthersConcurrent(t *testing.T) {
 // An empty and a nameless list ask nothing of the repositories.
 func TestAttackOthersNoRepositories(t *testing.T) {
 	imp, fake, _ := othersImporter(t)
-	read, _, err := imp.OthersPRs(context.Background(), nil)
+	read, _, err := imp.OthersPRs(context.Background(), nil, true)
 	if err != nil || len(read.PRs) != 0 {
 		t.Fatalf("read = %+v, %v", read, err)
 	}
@@ -342,7 +342,7 @@ func TestAttackOthersSearchOfOtherRepositories(t *testing.T) {
 "any":{"issueCount":0,"nodes":[]},` + rateJSON + `}}`,
 		"OthersPRs": `{"data":{"r0":{"nameWithOwner":"acme/api","pullRequests":{"totalCount":0,"nodes":[]}},` + rateJSON + `}}`,
 	})
-	read, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"})
+	read, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}

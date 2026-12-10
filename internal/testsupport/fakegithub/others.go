@@ -18,13 +18,34 @@ import (
 //	others := fake.ServeOthers("me")
 //	others.Repo("acme", "api", fakegithub.OtherPR{Number: 1, Author: "alice", Users: []string{"me"}})
 //	others.InTeams("acme/frontend")
+//
+// OrgErrKind selects how Others fails an organization teams query in OthersSearch.
+type OrgErrKind int
+
+const (
+	OrgErrPath     OrgErrKind = iota + 1 // path: ["org"], search aliases answered
+	OrgErrNoPath                         // error without path, data non-null
+	OrgErrNullData                       // data: null with GraphQL error
+	OrgErrHTTP                           // HTTP status (e.g. 500)
+)
+
+type orgFailure struct {
+	kind   OrgErrKind
+	typ    string
+	status int
+}
+
 type Others struct {
-	mu        sync.Mutex
-	viewer    string
-	repos     map[string]*OtherRepo // owner/name, lower case
-	teams     map[string]bool       // the teams the viewer is in (combined slugs, lower case)
-	searchErr map[string]string     // alias (direct, any) → the error type it fails with
-	remaining int
+	mu          sync.Mutex
+	viewer      string
+	repos       map[string]*OtherRepo // owner/name, lower case
+	teams       map[string]bool       // the teams the viewer is in (combined slugs, lower case)
+	teamSlugs   map[string][]string   // owner (lower case) → combined slugs as given
+	rawOrgTeams map[string][]string   // owner (lower case) → raw org teams override (for attacks)
+	personal    map[string]bool       // owners (lower case) that are user accounts (NOT_FOUND)
+	orgErr      map[string]orgFailure // owner (lower case, "" = all) → org error
+	searchErr   map[string]string     // alias (direct, any) → the error type it fails with
+	remaining   int
 }
 
 // OtherRepo is a repository of Others.
@@ -53,7 +74,9 @@ type OtherPR struct {
 // ServeOthers answers OthersPRs and OthersSearch for the viewer login (and Viewer, unless
 // ServePulls answers it).
 func (s *Server) ServeOthers(viewer string) *Others {
-	o := &Others{viewer: viewer, repos: map[string]*OtherRepo{}, teams: map[string]bool{}, searchErr: map[string]string{},
+	o := &Others{viewer: viewer, repos: map[string]*OtherRepo{}, teams: map[string]bool{},
+		teamSlugs: map[string][]string{}, rawOrgTeams: map[string][]string{},
+		personal: map[string]bool{}, orgErr: map[string]orgFailure{}, searchErr: map[string]string{},
 		remaining: 4999}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -88,8 +111,51 @@ func (o *Others) InTeams(teams ...string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for _, t := range teams {
-		o.teams[strings.ToLower(t)] = true
+		lt := strings.ToLower(t)
+		if o.teams[lt] {
+			continue
+		}
+		o.teams[lt] = true
+		if owner, _, ok := strings.Cut(lt, "/"); ok {
+			o.teamSlugs[owner] = append(o.teamSlugs[owner], t)
+		}
 	}
+}
+
+// Personal marks owners as personal accounts (org returns NOT_FOUND).
+func (o *Others) Personal(owners ...string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, owner := range owners {
+		o.personal[strings.ToLower(owner)] = true
+	}
+}
+
+// OrgTeams overrides the combinedSlug list returned by org for owner (pass no slugs
+// to return an empty list).
+func (o *Others) OrgTeams(owner string, slugs ...string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.rawOrgTeams[strings.ToLower(owner)] = append([]string{}, slugs...)
+}
+
+// ClearOrgTeams clears any OrgTeams override for owner.
+func (o *Others) ClearOrgTeams(owner string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	delete(o.rawOrgTeams, strings.ToLower(owner))
+}
+
+// FailOrg makes org queries for owner ("" for all owners) fail as kind.
+func (o *Others) FailOrg(owner string, kind OrgErrKind, typ string, status int) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	lo := strings.ToLower(owner)
+	if kind == 0 {
+		delete(o.orgErr, lo)
+		return
+	}
+	o.orgErr[lo] = orgFailure{kind: kind, typ: typ, status: status}
 }
 
 // FailSearch makes the search alias ("direct" or "any") answer null with a GraphQL error
@@ -133,6 +199,10 @@ func jsonAnswer(data map[string]any, errs []map[string]any) answer {
 }
 
 func (p OtherPR) node(withRequests bool, repo string) map[string]any {
+	return p.nodeRequests(withRequests, withRequests, repo)
+}
+
+func (p OtherPR) nodeRequests(withUserReq, withTeamReq bool, repo string) map[string]any {
 	n := map[string]any{"number": p.Number, "title": p.Title, "isDraft": p.Draft,
 		"updatedAt": p.UpdatedAt.UTC().Format(time.RFC3339), "author": nil}
 	if p.Author != "" {
@@ -145,13 +215,21 @@ func (p OtherPR) node(withRequests bool, repo string) map[string]any {
 	if repo != "" {
 		n["repository"] = map[string]any{"nameWithOwner": repo}
 	}
-	if withRequests {
+	if withUserReq || withTeamReq {
 		var reqs []any
 		for _, u := range p.Users {
-			reqs = append(reqs, map[string]any{"requestedReviewer": map[string]any{"__typename": "User", "login": u}})
+			rr := map[string]any{"__typename": "User"}
+			if withUserReq {
+				rr["login"] = u
+			}
+			reqs = append(reqs, map[string]any{"requestedReviewer": rr})
 		}
 		for _, t := range p.Teams {
-			reqs = append(reqs, map[string]any{"requestedReviewer": map[string]any{"__typename": "Team", "combinedSlug": t}})
+			rr := map[string]any{"__typename": "Team"}
+			if withTeamReq {
+				rr["combinedSlug"] = t
+			}
+			reqs = append(reqs, map[string]any{"requestedReviewer": rr})
 		}
 		if len(reqs) > 10 {
 			reqs = reqs[:10]
@@ -220,6 +298,31 @@ func ownerOf(query string) string {
 func (o *Others) othersSearch(q Query) answer {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	hasOrg := strings.Contains(q.Query, "org:")
+	ownerArg, _ := q.Variables["owner"].(string)
+	if hasOrg {
+		lo := strings.ToLower(ownerArg)
+		f, ok := o.orgErr[lo]
+		if !ok {
+			f, ok = o.orgErr[""]
+		}
+		if ok {
+			switch f.kind {
+			case OrgErrHTTP:
+				st := f.status
+				if st == 0 {
+					st = http.StatusInternalServerError
+				}
+				return answer{status: st, errors: `[{"message":"server error"}]`}
+			case OrgErrNullData:
+				e, _ := json.Marshal([]map[string]any{{"type": f.typ, "path": []string{"org"}, "message": "Resource not accessible by integration"}})
+				return answer{status: http.StatusOK, data: "null", errors: string(e)}
+			case OrgErrNoPath:
+				return jsonAnswer(map[string]any{"direct": nil, "any": nil, "org": nil, "rateLimit": o.rate()},
+					[]map[string]any{{"type": f.typ, "message": "Resource not accessible by integration"}})
+			}
+		}
+	}
 	data := map[string]any{"rateLimit": o.rate()}
 	var errs []map[string]any
 	for _, alias := range []string{"direct", "any"} {
@@ -263,9 +366,43 @@ func (o *Others) othersSearch(q Query) answer {
 			if i >= 100 {
 				break
 			}
-			nodes = append(nodes, h.p.node(false, h.repo))
+			if alias == "any" {
+				nodes = append(nodes, h.p.nodeRequests(false, true, h.repo))
+			} else {
+				nodes = append(nodes, h.p.node(false, h.repo))
+			}
 		}
 		data[alias] = map[string]any{"issueCount": len(hits), "nodes": nodes}
+	}
+	if hasOrg {
+		lo := strings.ToLower(ownerArg)
+		f, ok := o.orgErr[lo]
+		if !ok {
+			f, ok = o.orgErr[""]
+		}
+		switch {
+		case ok && f.kind == OrgErrPath:
+			data["org"] = nil
+			errs = append(errs, map[string]any{"type": f.typ, "path": []string{"org"}, "message": "Resource not accessible by integration"})
+		case o.personal[lo]:
+			data["org"] = nil
+			errs = append(errs, map[string]any{"type": "NOT_FOUND", "path": []string{"org"}, "message": "Could not resolve to an Organization"})
+		default:
+			var slugs []string
+			if raw, has := o.rawOrgTeams[lo]; has {
+				slugs = raw
+			} else if viewerArg, _ := q.Variables["viewer"].(string); strings.EqualFold(viewerArg, o.viewer) {
+				slugs = o.teamSlugs[lo]
+			}
+			var nodes []any
+			for i, s := range slugs {
+				if i >= 100 {
+					break
+				}
+				nodes = append(nodes, map[string]any{"combinedSlug": s})
+			}
+			data["org"] = map[string]any{"teams": map[string]any{"nodes": nodes}}
+		}
 	}
 	return jsonAnswer(data, errs)
 }

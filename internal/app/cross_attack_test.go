@@ -39,7 +39,7 @@ func TestAttackCrossOthersConcurrentReadsOnce(t *testing.T) {
 
 type funcOthers func() (review.OthersRead, review.GitHubRate, error)
 
-func (f funcOthers) Read(context.Context, []string) (review.OthersRead, review.GitHubRate, error) {
+func (f funcOthers) Read(context.Context, []string, bool) (review.OthersRead, review.GitHubRate, error) {
 	return f()
 }
 

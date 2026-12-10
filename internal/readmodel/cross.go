@@ -196,10 +196,12 @@ type OtherPR struct {
 	Author string `json:"author"` // a login, or "?"
 	Draft  bool   `json:"draft,omitempty"`
 	// Ask is direct, team or none (6.1).
-	Ask        string    `json:"ask"`
-	Teams      []string  `json:"teams,omitempty"`
-	TeamUnsure bool      `json:"team_unsure,omitempty"` // shown as チーム?
-	UpdatedAt  time.Time `json:"updated_at"`
+	Ask         string    `json:"ask"`
+	Teams       []string  `json:"teams,omitempty"`
+	ViewerTeams []string  `json:"viewer_teams,omitempty"`
+	TeamsKnown  bool      `json:"-"`
+	TeamUnsure  bool      `json:"team_unsure,omitempty"` // shown as チーム?
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // RepoNote is something said of one registered repository (its name).
@@ -226,6 +228,8 @@ type Others struct {
 	// Viewer is the token's login the reading was of ("" when not known): /@<it> is the
 	// viewer's own rows (openspec/changes/cross-organize/design-read.md 3 章).
 	Viewer string `json:"viewer,omitempty"`
+	// TeamsKnown is whether the viewer's organization teams are known for every owner.
+	TeamsKnown bool `json:"teams_known,omitempty"`
 }
 
 // ViewerLogin is s when it is of a login's form (GitHub's: letters, digits and "-", 39 at
@@ -373,10 +377,15 @@ type CrossSync struct {
 // OtherPROf is p of the registered repository named repo, its texts made safe.
 func OtherPROf(repo string, p review.OtherPR) OtherPR {
 	out := OtherPR{Repo: repo, Number: p.Number, Title: clipRunes(termsafe.Visible(p.Title), 256),
-		Author: clipRunes(termsafe.Visible(p.Author), 64), Draft: p.Draft, Ask: string(p.Ask), TeamUnsure: p.TeamUnsure,
-		UpdatedAt: p.UpdatedAt}
+		Author: clipRunes(termsafe.Visible(p.Author), 64), Draft: p.Draft, Ask: string(p.Ask),
+		TeamsKnown: p.TeamsKnown, TeamUnsure: p.TeamUnsure, UpdatedAt: p.UpdatedAt}
 	for _, t := range p.Teams {
 		out.Teams = append(out.Teams, clipRunes(termsafe.Visible(t), 256))
+	}
+	if p.TeamsKnown {
+		for _, t := range p.ViewerTeams {
+			out.ViewerTeams = append(out.ViewerTeams, clipRunes(termsafe.Visible(t), 256))
+		}
 	}
 	return out
 }

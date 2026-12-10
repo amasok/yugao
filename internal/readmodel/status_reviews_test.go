@@ -105,3 +105,52 @@ func TestReviewsNotRead(t *testing.T) {
 		t.Fatal("retry_after_sec of failed")
 	}
 }
+
+func TestReviewsOfViewerTeamsAndControlChars(t *testing.T) {
+	at := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	var many []string
+	for i := range 15 {
+		many = append(many, fmt.Sprintf("acme/t%d\x1b[2J\u202e", i))
+	}
+	// Known owner + unknown owner: reviews.viewer_teams_known must be false, and the
+	// unknown row must not emit viewer_teams.
+	o := Others{
+		ReadAt:     at,
+		TeamsKnown: true,
+		PRs: []OtherPR{
+			{Repo: "api", Number: 1, Ask: "team", TeamsKnown: true, ViewerTeams: many},
+			{Repo: "web", Number: 2, Ask: "team", TeamsKnown: false, ViewerTeams: []string{"beta/secret"}},
+		},
+	}
+	r := ReviewsOf(o, nil)
+	if r.ViewerTeamsKnown {
+		t.Errorf("ViewerTeamsKnown = true with an unknown PR")
+	}
+	if len(r.PRs[0].ViewerTeams) != MaxReviewTeams {
+		t.Fatalf("viewer_teams len = %d", len(r.PRs[0].ViewerTeams))
+	}
+	for _, vt := range r.PRs[0].ViewerTeams {
+		if strings.ContainsRune(vt, 0x1b) || strings.ContainsRune(vt, '\u202e') {
+			t.Errorf("control in viewer_teams: %q", vt)
+		}
+	}
+	if r.PRs[1].ViewerTeams != nil {
+		t.Errorf("unknown PR kept viewer_teams: %v", r.PRs[1].ViewerTeams)
+	}
+	b := mustJSON(r.PRs[1])
+	if strings.Contains(string(b), "viewer_teams") {
+		t.Errorf("unknown PR JSON has viewer_teams: %s", b)
+	}
+
+	// When all owners and PRs are known, viewer_teams_known is true.
+	o.PRs = o.PRs[:1]
+	r2 := ReviewsOf(o, nil)
+	if !r2.ViewerTeamsKnown {
+		t.Errorf("ViewerTeamsKnown = false for all known PRs")
+	}
+	// Filtered preserves ViewerTeamsKnown and ViewerTeams.
+	rf, _ := ReviewsFiltered(o, nil, FilterCross(CrossFilter{Repo: "api"}, ""))
+	if !rf.ViewerTeamsKnown || len(rf.PRs) != 1 || len(rf.PRs[0].ViewerTeams) != MaxReviewTeams {
+		t.Errorf("filtered = %+v", rf)
+	}
+}
