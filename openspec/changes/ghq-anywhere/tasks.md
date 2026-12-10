@@ -11,12 +11,12 @@
 - [x] 1.6 文書: `docs/requirements.md` 7 章、ADR 0106 の 3 に「0113 で変えた」、`docs/troubleshooting.md`・`docs/en/troubleshooting.md`
 
 ## 2. 全体の登録と形の見つけ方 (PR 2、#114・#110。入り口にはつながない)
-- [ ] 2.1 `internal/workspace/registry.go` (新): `repos.toml` の読み書き (design.md 1.1、今の `readFile`・`writeFile`・`lockFile`)、項目の鍵、同じ共通ディレクトリの 2 項目を断る
-- [ ] 2.2 `registry.go`: `folders.toml` からの読むだけの移し、初めて書くときのロックの中の読み直しと「移せないもの」の数とわけ (design.md 1.3)
-- [ ] 2.3 `internal/ghq` (新、`testguard`): `ghq root --all` (G の 5 章)、ghq がないときの決め方。`registry.go`: 手元の場所を引く (design.md 1.2、すべての root、大文字小文字、2 か所)。`internal/archtest/rules_test.go` に足す
-- [ ] 2.4 `internal/workspace/forms.go` (新): B の 1 章 (`core.bare` の読み方を含む)。`scan.go` の `CheckRepo` を置き換える
-- [ ] 2.5 `internal/workspace/worktrees.go`: 場所と G を引数に (B の 2 章、項目の値が勝つ)、形 3 の絶対パスの場所、`G/HEAD` のブランチを外す (B の 3 章)
-- [ ] 2.6 テスト: 移し (フォルダ 2 つ・同じ `github` で違う `path` が 2 項目になる・`worktrees` を写す・`folders.toml` が変わらない・書いたあとは読まない・ロックの中で `repos.toml` ができていたら移さない・ロックの前に古い yugao が足した登録も移る・使えない `folders.toml` と 1,000 件を超えるものは確かめなしに書かない)、`repos.toml` の守り (今の `folders.toml` の攻撃のテストを写す)、ghq の root の行の確かめ、B の 5 章の見つけ方と worktree
+- [x] 2.1 `internal/workspace/registry.go` (新): `repos.toml` の読み書き (design.md 1.1、今の `readFile`・`writeFile`・`lockFile`)、項目の鍵、同じ共通ディレクトリの 2 項目を断る
+- [x] 2.2 `registry.go`: `folders.toml` からの読むだけの移し、初めて書くときのロックの中の読み直しと「移せないもの」の数とわけ (design.md 1.3)
+- [x] 2.3 `internal/ghq` (新、`testguard`): `ghq root --all` (G の 5 章)、ghq がないときの決め方。`registry.go`: 手元の場所を引く (design.md 1.2、すべての root、大文字小文字、2 か所)。`internal/archtest/rules_test.go` に足す
+- [x] 2.4 `internal/workspace/forms.go` (新): B の 1 章 (`core.bare` の読み方を含む)。`scan.go` の `CheckRepo` を置き換える
+- [x] 2.5 `internal/workspace/worktrees.go`: 場所と G を引数に (B の 2 章、項目の値が勝つ)、形 3 の絶対パスの場所、`G/HEAD` のブランチを外す (B の 3 章)
+- [x] 2.6 テスト: 移し (フォルダ 2 つ・同じ `github` で違う `path` が 2 項目になる・`worktrees` を写す・`folders.toml` が変わらない・書いたあとは読まない・ロックの中で `repos.toml` ができていたら移さない・ロックの前に古い yugao が足した登録も移る・使えない `folders.toml` と 1,000 件を超えるものは確かめなしに書かない)、`repos.toml` の守り (今の `folders.toml` の攻撃のテストを写す)、ghq の root の行の確かめ、B の 5 章の見つけ方と worktree
 
 ## 3. 起動の振り分けと全体の横断の画面 (PR 3、#114。cross-organize の段 7 のあと)
 - [ ] 3.1 `internal/app`: `Registration` の項目 (`Key`・`Name`・`GitHub`・`Path`・`Form`・`Common`)、`Folders` を `Registry` に。`Cross`・PR 予定を登録の鍵で

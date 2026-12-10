@@ -45,4 +45,20 @@ var (
 	tWorktreesUnusable = i18n.New("PR 予定の場所が使えません", "the place of planned PRs cannot be used")
 	tNoBranch          = i18n.New("ブランチなし", "no branch")
 	tNotWorktree       = i18n.New("対象外", "not a worktree of it")
+
+	// forms.go, worktrees.go (openspec/changes/ghq-anywhere design-bare.md 1・2 章).
+	tCoreWorktree = i18n.New("core.worktree を使うリポジトリは扱いません", "a repository that uses core.worktree is not handled")
+	tRepoBare     = i18n.New("bare のリポジトリです", "a bare repository")
+	tGitConfig    = i18n.New("git の config を読めません (シンボリックリンク・普通のファイルでない・64 KiB を超える・core.bare の値)", "cannot read the git config (a symbolic link, not a regular file, over 64 KiB, or the value of core.bare)")
+	tNoPlace      = i18n.New("worktree の場所が決まっていません (p で決めてください)", "the place of the worktrees is not set (set it with p)")
+
+	// registry.go (design.md 1 章).
+	tReposHeader     = i18n.New("# yugao が横断の画面の a / x / p と yugao repos で書き換える。手で直してもよい (書き換えるとコメントは消える)。\n", "# yugao rewrites this with a / x / p in the cross-repo view and with yugao repos. It may be edited by hand (a rewrite drops the comments).\n")
+	tReposUnreadable = i18n.New("repos.toml を読めません: %s", "cannot read repos.toml: %s")
+	tSettingsInRepo  = i18n.New("設定のフォルダ (%s) が登録したリポジトリの中にあるので、登録を使えません", "the settings folder (%s) is inside a registered repository, so the registration cannot be used")
+	tFoldersUnusable = i18n.New("folders.toml を使えません (%s)", "cannot use folders.toml (%s)")
+	tUnmovable       = i18n.NewN("folders.toml の %d 件を移せません (上限を超える %d 件・決まりに合わない %d 件・同じ場所 %d 件)", "cannot move %d entry of folders.toml (%d beyond the bound, %d of the wrong form, %d at the same path)", "cannot move %d entries of folders.toml (%d beyond the bound, %d of the wrong form, %d at the same path)")
+	tBadEntry        = i18n.New("登録できません: %q", "cannot be registered: %q")
+	tSameRepo        = i18n.New("同じリポジトリが登録されています: %s", "the same repository is registered: %s")
+	tTooManyEntries  = i18n.New("登録できるのは %d 件までです", "up to %d can be registered")
 )

@@ -3,9 +3,7 @@ package workspace
 import (
 	"bufio"
 	"bytes"
-	"errors"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -95,55 +93,6 @@ func (f *Folder) Scan() (Scan, error) {
 		out.Candidates = append(out.Candidates, c)
 	}
 	return out, nil
-}
-
-// CheckRepo checks name right under the folder with Lstat only (design.md 4 章): a folder
-// of the user's (not a link), whose .git is a folder of the user's (not a link, not a
-// gitfile) that neither the group nor others may write, without .git/commondir. A name
-// with nothing there is ErrMissing; one that may not be read a *RepoError.
-func (f *Folder) CheckRepo(name string) error {
-	if !ValidName(name) {
-		return &RepoError{tRepoBadName}
-	}
-	dir := filepath.Join(f.path, name)
-	fi, err := os.Lstat(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return ErrMissing
-	}
-	if err != nil {
-		return err
-	}
-	switch {
-	case fi.Mode()&fs.ModeSymlink != 0:
-		return &RepoError{tRepoSymlink}
-	case !fi.IsDir():
-		return &RepoError{tRepoNotDir}
-	case !ownedByMe(fi):
-		return &RepoError{tRepoNotMine}
-	}
-	gi, err := os.Lstat(filepath.Join(dir, ".git"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return &RepoError{tRepoNotGit}
-	}
-	if err != nil {
-		return err
-	}
-	switch {
-	case gi.Mode()&fs.ModeSymlink != 0:
-		return &RepoError{tGitSymlink}
-	case !gi.IsDir():
-		return &RepoError{tGitFile}
-	case !ownedByMe(gi):
-		return &RepoError{tGitNotMine}
-	case checkPerms && gi.Mode().Perm()&0o022 != 0:
-		return &RepoError{tGitWritable}
-	}
-	if _, err := os.Lstat(filepath.Join(dir, ".git", "commondir")); err == nil {
-		return &RepoError{tGitCommondir}
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
 }
 
 // RepoDir is the folder of name right under the folder.
