@@ -38,7 +38,14 @@ type CrossSummary struct {
 	// have as their head branch (openspec/changes/cross-planned design.md 3 章); nil when
 	// none was asked for or none has.
 	MineHeads map[string]bool
+	// Linked are the pull request numbers linked to an unclosed change (at most
+	// MaxCrossLinked); LinkedFull is whether there were more than MaxCrossLinked.
+	Linked     map[int]bool
+	LinkedFull bool
 }
+
+// MaxCrossLinked is how many linked pull request numbers one reading of a store keeps.
+const MaxCrossLinked = 1000
 
 // MaxCrossHeads is how many heads one reading of a store is asked about.
 const MaxCrossHeads = 100

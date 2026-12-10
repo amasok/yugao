@@ -167,20 +167,45 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 		}
 	}
 	repos := s.read(ctx, names)
+	if reg.Refused == "" {
+		for i, r := range reg.Repos {
+			if i < len(repos) {
+				repos[i].GitHub = r.GitHub
+			}
+		}
+	}
 	var got reviewsResult
 	if reviews != nil {
 		got = <-reviews
+	}
+	var pl *readmodel.StatusPlanned
+	if planned != nil {
+		p := <-planned
+		pl = &p
+	}
+	var mine []readmodel.MinePR
+	var mineNotes []readmodel.RepoNote
+	if reviews != nil && got.ok {
+		mine, mineNotes = readmodel.UnlinkedMine(got.others, repos)
+		if pl != nil {
+			var updated readmodel.StatusPlanned
+			mine, updated = readmodel.ApplyMinePlanned(mine, *pl)
+			pl = &updated
+		}
 	}
 	filter := readmodel.CrossFilter{Repo: ask.Repo, Author: author}
 	if !filter.Active() {
 		out := readmodel.StatusOf(s.mode, repos, s.clock.Now(), note)
 		if reviews != nil {
-			r := got.status(repos)
-			out.Reviews = &r
+			if got.ok {
+				r := readmodel.ReviewsWithMine(got.others, repos, mine, mineNotes)
+				out.Reviews = &r
+			} else {
+				out.Reviews = &got.notRead
+			}
 		}
-		if planned != nil {
-			p := <-planned
-			out.Planned = &p
+		if pl != nil {
+			out.Planned = pl
 		}
 		return out, nil
 	}
@@ -190,14 +215,14 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 	out.Filter = &readmodel.StatusFilter{Repo: ask.Repo, Author: author}
 	if reviews != nil {
 		if got.ok {
-			r, before := readmodel.ReviewsFiltered(got.others, repos, m)
+			r, before := readmodel.ReviewsFilteredWithMine(got.others, repos, mine, mineNotes, m)
 			out.Reviews, out.Filter.Before = &r, &before
 		} else {
 			out.Reviews = &got.notRead
 		}
 	}
-	if planned != nil {
-		p := readmodel.FilterPlanned(<-planned, m)
+	if pl != nil {
+		p := readmodel.FilterPlanned(*pl, m)
 		out.Planned = &p
 	}
 	return out, nil

@@ -39,4 +39,15 @@ func TestGetStatusAuthor(t *testing.T) {
 			t.Errorf("author %q = %s", bad, text(res))
 		}
 	}
+
+	// Check get_status tool description mentions reviews.mine and starting in TUI.
+	toolsRes, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range toolsRes.Tools {
+		if tool.Name == "get_status" && (!strings.Contains(tool.Description, "reviews.mine") || !strings.Contains(tool.Description, "TUI")) {
+			t.Errorf("get_status description missing mine/TUI: %s", tool.Description)
+		}
+	}
 }

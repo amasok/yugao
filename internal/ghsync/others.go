@@ -20,6 +20,7 @@ import (
 // The bounds of a reading (6.4).
 const (
 	maxOthers     = 500 // pull requests in one reading
+	maxMine       = 100 // viewer's own pull requests in one reading
 	maxOtherTitle = 256
 )
 
@@ -108,6 +109,40 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 	var order []prKey
 	userAsked := map[prKey]bool{} // the viewer among the requests of the lists
 	teamAsked := map[prKey]bool{}
+	mineMap := map[prKey]review.MinePR{}
+	mineSeen := map[prKey]bool{}
+	addMine := func(repo string, p github.OtherPull) {
+		if viewer == "" || p.Author == nil || !strings.EqualFold(p.Author.Login, viewer) {
+			return
+		}
+		if p.Number < 1 || p.Number > 1<<31-1 {
+			return
+		}
+		k := prKey{repo, p.Number}
+		if mineSeen[k] {
+			return
+		}
+		mineSeen[k] = true
+		if p.IsCrossRepository {
+			if out.MineFork == nil {
+				out.MineFork = map[string]int{}
+			}
+			out.MineFork[repo]++
+			return
+		}
+		if !github.ValidRef(p.HeadRefName) || !github.ValidRef(p.BaseRefName) || p.HeadRefName == p.BaseRefName {
+			return
+		}
+		mineMap[k] = review.MinePR{
+			Repo:      repo,
+			Number:    p.Number,
+			Title:     cleanTitle(p.Title),
+			Head:      termsafe.Visible(p.HeadRefName),
+			Base:      termsafe.Visible(p.BaseRefName),
+			Draft:     p.IsDraft,
+			UpdatedAt: p.UpdatedAt,
+		}
+	}
 	for start := 0; start < len(names); start += github.MaxRepoBatch {
 		batch := names[start:min(start+github.MaxRepoBatch, len(names))]
 		got, err := c.OpenPullsOf(ctx, batch)
@@ -138,6 +173,10 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 				out.RepoMore[repo] = rp.Total - len(rp.Pulls)
 			}
 			for _, p := range rp.Pulls {
+				if viewer != "" && p.Author != nil && strings.EqualFold(p.Author.Login, viewer) {
+					addMine(repo, p)
+					continue
+				}
 				pr, ok := otherOf(repo, p)
 				if !ok || strings.EqualFold(pr.Author, viewer) {
 					continue
@@ -173,12 +212,12 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 	for _, owner := range ownerList {
 		lo := strings.ToLower(owner)
 		useOrg := canOrg && !orgRefused
-		d, a, org, r, err := c.ReviewSearch(ctx, owner, viewer, useOrg)
+		d, a, m, org, r, err := c.ReviewSearch(ctx, owner, viewer, useOrg)
 		rate = newer(rate, rateOf(r))
 		if err != nil && useOrg && isOrgRefusal(err) {
 			orgRefused = true
 			useOrg = false
-			d, a, org, r, err = c.ReviewSearch(ctx, owner, viewer, false)
+			d, a, m, org, r, err = c.ReviewSearch(ctx, owner, viewer, false)
 			rate = newer(rate, rateOf(r))
 		}
 		if err != nil {
@@ -188,7 +227,7 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 				return out, rate, err
 			}
 			why := clipRunes(termsafe.String(err.Error()), 200)
-			d, a = github.SearchResult{Err: why}, github.SearchResult{Err: why}
+			d, a, m = github.SearchResult{Err: why}, github.SearchResult{Err: why}, github.SearchResult{Err: why}
 		} else if useOrg && a.Err == "" {
 			switch {
 			case org.Found:
@@ -236,6 +275,22 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 		}
 		take(d, direct, &directOK, &out.DirectErr, &out.DirectMore)
 		take(a, anyAsked, &anyOK, &out.TeamErr, &out.TeamMore)
+		if m.Err != "" {
+			if out.MineErr == "" {
+				out.MineErr = clipRunes(termsafe.String(m.Err), 200)
+			}
+		} else {
+			for _, p := range m.Pulls {
+				repo := registered[strings.ToLower(p.Repo)]
+				if repo == "" {
+					continue
+				}
+				addMine(repo, p)
+			}
+			if m.Count > len(m.Pulls) {
+				out.MinePartial = true
+			}
+		}
 	}
 	if !anyOK && out.TeamErr == "" {
 		out.TeamErr = say(tSearchFailed)
@@ -343,6 +398,26 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 			out.PRs = append(out.PRs, pr)
 		}
 	}
+	if len(mineMap) > 0 {
+		mineList := make([]review.MinePR, 0, len(mineMap))
+		for _, pr := range mineMap {
+			mineList = append(mineList, pr)
+		}
+		sort.SliceStable(mineList, func(a, b int) bool {
+			if !mineList[a].UpdatedAt.Equal(mineList[b].UpdatedAt) {
+				return mineList[a].UpdatedAt.After(mineList[b].UpdatedAt)
+			}
+			if mineList[a].Repo != mineList[b].Repo {
+				return mineList[a].Repo < mineList[b].Repo
+			}
+			return mineList[a].Number > mineList[b].Number
+		})
+		if len(mineList) > maxMine {
+			mineList = mineList[:maxMine]
+			out.MinePartial = true
+		}
+		out.Mine = mineList
+	}
 	return out, rate, nil
 }
 
@@ -359,6 +434,10 @@ func isOrgRefusal(err error) bool {
 	return ae.Refused && ae.Status < 500 && (ae.Type == "INSUFFICIENT_SCOPES" || ae.Type == "FORBIDDEN")
 }
 
+func cleanTitle(s string) string {
+	return clipRunes(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(s))), " "), maxOtherTitle)
+}
+
 // otherOf is p of the registered repository repo, checked (6.4): false when its number
 // is not one; a login or team not of its form is "?"; the title made safe and cut.
 func otherOf(repo string, p github.OtherPull) (review.OtherPR, bool) {
@@ -366,7 +445,7 @@ func otherOf(repo string, p github.OtherPull) (review.OtherPR, bool) {
 		return review.OtherPR{}, false
 	}
 	pr := review.OtherPR{Repo: repo, Number: p.Number, Draft: p.IsDraft, UpdatedAt: p.UpdatedAt,
-		Title: clipRunes(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(p.Title))), " "), maxOtherTitle), Author: "?"}
+		Title: cleanTitle(p.Title), Author: "?"}
 	if p.Author != nil && github.ValidLogin(p.Author.Login) {
 		pr.Author = p.Author.Login
 	}

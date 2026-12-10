@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -45,6 +46,14 @@ type CrossRepo struct {
 	// TheirsAwaiting are, by the pull request's number, how many threads of the viewer's
 	// someone answered there (design-review.md 4.1: 返事あり n).
 	TheirsAwaiting map[int]int `json:"-"`
+	// Linked are the pull request numbers linked to an unclosed change here (at most
+	// 1000), and LinkedFull is whether there were more than 1000
+	// (openspec/changes/cross-organize/design-read.md 2.2).
+	Linked     map[int]bool `json:"-"`
+	LinkedFull bool         `json:"-"`
+	// GitHub is the registered owner/name when known (""): clones of the same
+	// repository share their Linked in UnlinkedMine.
+	GitHub string `json:"-"`
 }
 
 // The marks of a row of the cross-repo view, in the order they are shown (8.1).
@@ -210,6 +219,47 @@ type RepoNote struct {
 	Text string `json:"text"`
 }
 
+// MinePR is an open pull request authored by the viewer in a registered repository
+// (openspec/changes/cross-organize/design.md 4.1, 6 章), read from GitHub and kept in
+// memory only.
+type MinePR struct {
+	Repo      string    `json:"repo"`
+	Number    int       `json:"number"`
+	Title     string    `json:"title"`
+	Head      string    `json:"head"`
+	Base      string    `json:"base"`
+	Draft     bool      `json:"draft,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Worktree  string    `json:"worktree,omitempty"`
+}
+
+// MinePROf is p of the registered repository named repo, its texts made safe.
+func MinePROf(repo string, p review.MinePR) MinePR {
+	return MinePR{
+		Repo:      clipRunes(termsafe.Visible(repo), 256),
+		Number:    prNumber(int64(p.Number)),
+		Title:     clipRunes(termsafe.Visible(p.Title), 256),
+		Head:      clipRunes(termsafe.Visible(p.Head), 256),
+		Base:      clipRunes(termsafe.Visible(p.Base), 256),
+		Draft:     p.Draft,
+		UpdatedAt: p.UpdatedAt,
+	}
+}
+
+// safeMinePR is p made safe again (it may not have come through MinePROf).
+func safeMinePR(p MinePR) MinePR {
+	return MinePR{
+		Repo:      clipRunes(termsafe.Visible(p.Repo), 256),
+		Number:    p.Number,
+		Title:     clipRunes(termsafe.Visible(p.Title), 256),
+		Head:      clipRunes(termsafe.Visible(p.Head), 256),
+		Base:      clipRunes(termsafe.Visible(p.Base), 256),
+		Draft:     p.Draft,
+		UpdatedAt: p.UpdatedAt.UTC(),
+		Worktree:  clipRunes(termsafe.Visible(p.Worktree), 256),
+	}
+}
+
 // Others are the other people's open pull requests of the registered repositories, in
 // the order they are shown: asked of the viewer, of a team, of neither, each newest
 // first.
@@ -230,6 +280,106 @@ type Others struct {
 	Viewer string `json:"viewer,omitempty"`
 	// TeamsKnown is whether the viewer's organization teams are known for every owner.
 	TeamsKnown bool `json:"teams_known,omitempty"`
+	// Mine are the viewer's own open pull requests (excluding forks), MineFork fork counts
+	// per registered repository, MinePartial whether Mine was truncated, and MineNote why
+	// the mine search failed.
+	Mine        []MinePR       `json:"mine,omitempty"`
+	MineFork    map[string]int `json:"mine_fork,omitempty"`
+	MinePartial bool           `json:"mine_partial,omitempty"`
+	MineNote    string         `json:"mine_note,omitempty"`
+}
+
+// UnlinkedMine filters others.Mine against repos (design-read.md 2.2): pull requests of
+// repositories whose store is ok (with !LinkedFull) and not in Linked, or nodata, are
+// returned as rows; repositories whose store is older, newer, missing, unreadable, or
+// LinkedFull are not emitted and instead counted in notes along with MineFork,
+// MinePartial, and MineNote. Clones sharing the same GitHub owner/name share their Linked
+// union and must all be readable.
+func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
+	byName := map[string]CrossRepo{}
+	byGitHub := map[string][]CrossRepo{}
+	for _, r := range repos {
+		if _, ok := byName[r.Name]; !ok {
+			byName[r.Name] = r
+		}
+		if r.GitHub != "" {
+			k := strings.ToLower(r.GitHub)
+			byGitHub[k] = append(byGitHub[k], r)
+		}
+	}
+	confirm := func(name string) (map[int]bool, bool) {
+		var group []CrossRepo
+		if r, ok := byName[name]; ok {
+			if r.GitHub != "" {
+				group = byGitHub[strings.ToLower(r.GitHub)]
+			} else {
+				group = []CrossRepo{r}
+			}
+		}
+		if len(group) == 0 {
+			return nil, false
+		}
+		linked := map[int]bool{}
+		for _, r := range group {
+			switch r.Status {
+			case CrossNoData:
+			case CrossOK:
+				if r.LinkedFull {
+					return nil, false
+				}
+				for n := range r.Linked {
+					linked[n] = true
+				}
+			default:
+				return nil, false
+			}
+		}
+		return linked, true
+	}
+
+	rows := []MinePR{}
+	unconfirmed := map[string]int{}
+	var unconfirmedOrder []string
+	for _, p := range others.Mine {
+		safe := safeMinePR(p)
+		linked, ok := confirm(p.Repo)
+		if !ok {
+			if unconfirmed[safe.Repo] == 0 {
+				unconfirmedOrder = append(unconfirmedOrder, safe.Repo)
+			}
+			unconfirmed[safe.Repo]++
+			continue
+		}
+		if !linked[safe.Number] {
+			rows = append(rows, safe)
+		}
+	}
+
+	notes := []RepoNote{}
+	for _, repo := range unconfirmedOrder {
+		n := unconfirmed[repo]
+		notes = append(notes, RepoNote{Repo: repo, Text: tMineUnconfirmed.N(i18n.Default(), n, n)})
+	}
+	if len(others.MineFork) > 0 {
+		forkRepos := make([]string, 0, len(others.MineFork))
+		for r, k := range others.MineFork {
+			if k > 0 {
+				forkRepos = append(forkRepos, r)
+			}
+		}
+		sort.Strings(forkRepos)
+		for _, r := range forkRepos {
+			k := others.MineFork[r]
+			notes = append(notes, RepoNote{Repo: clipRunes(termsafe.Visible(r), 256), Text: tMineFork.N(i18n.Default(), k, k)})
+		}
+	}
+	if others.MinePartial {
+		notes = append(notes, RepoNote{Text: tMinePartial.In(i18n.Default())})
+	}
+	if others.MineNote != "" {
+		notes = append(notes, RepoNote{Text: clipRunes(termsafe.Visible(others.MineNote), 512)})
+	}
+	return rows, notes
 }
 
 // ViewerLogin is s when it is of a login's form (GitHub's: letters, digits and "-", 39 at
@@ -333,6 +483,11 @@ func (m CrossMatch) Change(r CrossRow) bool {
 // Planned reports whether the viewer's planned branch r passes.
 func (m CrossMatch) Planned(r PlannedRow) bool {
 	return (m.repo == "" || r.Repo == m.repo) && m.own() && m.texts(r.Repo, r.Branch)
+}
+
+// Mine reports whether the viewer's own open pull request p passes.
+func (m CrossMatch) Mine(p MinePR) bool {
+	return (m.repo == "" || p.Repo == m.repo) && m.own() && m.texts(p.Repo, p.Head, p.Base, p.Title)
 }
 
 // Repo reports whether the row of the registered repository name (its status, or one with

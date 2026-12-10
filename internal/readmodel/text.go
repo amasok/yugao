@@ -6,6 +6,11 @@ import "github.com/amasok/yugao/internal/i18n"
 // no language of its own: it writes them in i18n.Default(), the language the process decided
 // (design.md 4.3). The codes next to them (kind, reason, op, state, turn) do not change.
 var (
+	// cross.go / status_reviews.go (UnlinkedMine)
+	tMineUnconfirmed = i18n.NewN("確かめられない自分の PR %d 件 (先に yugao で移す・直す)", "%d own pull request cannot be confirmed (migrate or fix in yugao first)", "%d own pull requests cannot be confirmed (migrate or fix in yugao first)")
+	tMineFork        = i18n.NewN("fork からの PR %d 件は出していません (yugao で始められません)", "%d pull request from a fork is not shown (cannot be started in yugao)", "%d pull requests from a fork are not shown (cannot be started in yugao)")
+	tMinePartial     = i18n.New("一部だけ出しています", "showing only part of them")
+
 	// next_action (readmodel.go). The names of tools, commands, flags and trailers are not
 	// translated.
 	tNextPublishedUser = i18n.New("PR は GitHub でレビュー中です。ユーザーが指摘を渡すまで wait_for_review (after_publish: true) で待つか、終わってください。新しいレビューが来たかは sync_reviews で確かめられます (指摘の中身は、ユーザーが渡すと見えます)。push も GitHub への返信もしません",

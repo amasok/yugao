@@ -105,3 +105,75 @@ func PlannedNotRead(why string) StatusPlanned {
 func plannedText(s string) string {
 	return clipRunes(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(s))), " "), maxPlannedText)
 }
+
+func plannedBranch(r PlannedRow) string {
+	if r.Head != "" {
+		return r.Head
+	}
+	return r.Branch
+}
+
+// ApplyMinePlanned removes planned branches that match any unlinked mine PR's (repo, head)
+// and sets that worktree on the matching MinePR rows (openspec/changes/cross-organize/
+// design-read.md 2.3). When p is not ok, nothing changes.
+func ApplyMinePlanned(mine []MinePR, p StatusPlanned) ([]MinePR, StatusPlanned) {
+	if p.State != PlannedOK || len(mine) == 0 {
+		return mine, p
+	}
+	type repoBranch struct{ repo, branch string }
+	wtByKey := map[repoBranch]string{}
+	if p.src != nil {
+		for _, r := range p.src {
+			name := termsafe.Visible(r.Name)
+			for _, row := range r.Rows {
+				k := repoBranch{name, termsafe.Visible(row.Branch)}
+				if _, ok := wtByKey[k]; !ok {
+					wtByKey[k] = termsafe.Visible(row.Worktree)
+				}
+			}
+		}
+	} else {
+		for _, row := range p.Rows {
+			k := repoBranch{row.Repo, plannedBranch(row)}
+			if _, ok := wtByKey[k]; !ok {
+				wtByKey[k] = row.Worktree
+			}
+		}
+	}
+	outMine := make([]MinePR, len(mine))
+	copy(outMine, mine)
+	used := map[repoBranch]bool{}
+	for i := range outMine {
+		k := repoBranch{outMine[i].Repo, outMine[i].Head}
+		if wt, ok := wtByKey[k]; ok && wt != "" {
+			outMine[i].Worktree = wt
+			used[k] = true
+		}
+	}
+	if len(used) == 0 {
+		return outMine, p
+	}
+	if p.src != nil {
+		repos := make([]PlannedRepo, len(p.src))
+		for i, r := range p.src {
+			name := termsafe.Visible(r.Name)
+			var kept []PlannedRow
+			for _, row := range r.Rows {
+				if !used[repoBranch{name, termsafe.Visible(row.Branch)}] {
+					kept = append(kept, row)
+				}
+			}
+			r.Rows = kept
+			repos[i] = r
+		}
+		return outMine, StatusPlannedOf(repos)
+	}
+	kept := make([]PlannedRow, 0, len(p.Rows))
+	for _, row := range p.Rows {
+		if !used[repoBranch{row.Repo, plannedBranch(row)}] {
+			kept = append(kept, row)
+		}
+	}
+	p.Rows = kept
+	return outMine, p
+}

@@ -140,3 +140,49 @@ func TestStatusFilterPlannedBeyondTheBounds(t *testing.T) {
 		t.Fatalf("another's author: %+v %v", got.Planned, err)
 	}
 }
+
+func TestStatusFilterMineAndPlannedOverlap(t *testing.T) {
+	folders, peeker, r, clock := filterFixture(t)
+	r.o.Mine = []readmodel.MinePR{
+		{Repo: "api", Number: 10, Title: "My PR", Head: "add-cache", Base: "main", UpdatedAt: clock.Now()},
+	}
+	r.o.MineFork = map[string]int{"api": 1}
+	p := readmodel.StatusPlannedOf([]readmodel.PlannedRepo{
+		{Name: "api", Rows: []readmodel.PlannedRow{
+			{Branch: "add-cache", Worktree: ".worktrees/add-cache"},
+			{Branch: "other", Worktree: ".worktrees/other"},
+		}},
+	})
+	st := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
+		WithPlanned(PlannedReaderFunc(func(context.Context) readmodel.StatusPlanned { return p }))
+
+	// Without filter: add-cache moves into mine[0].Worktree and leaves planned.
+	got, err := st.ReadWith(context.Background(), StatusAsk{Reviews: true, Planned: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Reviews.Mine) != 1 || got.Reviews.Mine[0].Worktree != ".worktrees/add-cache" {
+		t.Fatalf("mine = %+v", got.Reviews.Mine)
+	}
+	if len(got.Planned.Rows) != 1 || got.Planned.Rows[0].Branch != "other" {
+		t.Fatalf("planned = %+v", got.Planned.Rows)
+	}
+
+	// --author alice: mine and mine_notes are empty; filter.before.mine keeps 1.
+	alice, err := st.ReadWith(context.Background(), StatusAsk{Reviews: true, Planned: true, Author: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if alice.Filter.Before.Mine != 1 || len(alice.Reviews.Mine) != 0 || len(alice.Reviews.MineNotes) != 0 || alice.Reviews.Counts.Mine != 0 {
+		t.Fatalf("alice = filter:%+v reviews:%+v", alice.Filter, alice.Reviews)
+	}
+
+	// --author @me: mine stays with its worktree; other PRs are empty.
+	me, err := st.ReadWith(context.Background(), StatusAsk{Reviews: true, Planned: true, Author: "@me"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(me.Reviews.Mine) != 1 || me.Reviews.Mine[0].Worktree != ".worktrees/add-cache" || len(me.Reviews.PRs) != 0 {
+		t.Fatalf("@me = %+v", me.Reviews)
+	}
+}

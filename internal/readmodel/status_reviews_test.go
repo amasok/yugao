@@ -154,3 +154,79 @@ func TestReviewsOfViewerTeamsAndControlChars(t *testing.T) {
 		t.Errorf("filtered = %+v", rf)
 	}
 }
+
+func TestUnlinkedMineAndPlannedOverlap(t *testing.T) {
+	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	others := Others{
+		ReadAt:      now,
+		MinePartial: true,
+		MineNote:    "一部の自分の PR を読めませんでした (timeout)",
+		MineFork:    map[string]int{"api": 2},
+		Mine: []MinePR{
+			{Repo: "api", Number: 10, Title: "linked in clone", Head: "f10", Base: "main", UpdatedAt: now},
+			{Repo: "api", Number: 11, Title: "unlinked\x1b[2J\u202e", Head: "f11", Base: "main", Draft: true, UpdatedAt: now},
+			{Repo: "nodata", Number: 12, Title: "no store yet", Head: "f12", Base: "main", UpdatedAt: now},
+			{Repo: "older", Number: 13, Title: "old store", Head: "f13", Base: "main", UpdatedAt: now},
+			{Repo: "full", Number: 14, Title: "full linked", Head: "f14", Base: "main", UpdatedAt: now},
+		},
+	}
+	repos := []CrossRepo{
+		{Name: "api", Status: CrossOK, GitHub: "acme/api"},
+		{Name: "api-clone", Status: CrossOK, GitHub: "acme/api", Linked: map[int]bool{10: true}},
+		{Name: "nodata", Status: CrossNoData},
+		{Name: "older", Status: CrossOlder},
+		{Name: "full", Status: CrossOK, LinkedFull: true},
+	}
+	mine, notes := UnlinkedMine(others, repos)
+	if len(mine) != 2 || mine[0].Number != 11 || mine[1].Number != 12 {
+		t.Fatalf("mine = %+v", mine)
+	}
+	if strings.ContainsAny(mine[0].Title, "\x1b\u202e") {
+		t.Errorf("control/bidi in title: %q", mine[0].Title)
+	}
+	if len(notes) != 5 {
+		t.Fatalf("notes = %+v", notes)
+	}
+
+	// Planned overlap: f11 moves out of planned into mine[0].Worktree.
+	pl := StatusPlannedOf([]PlannedRepo{
+		{Name: "api", Rows: []PlannedRow{
+			{Branch: "f11", Worktree: ".worktrees/f11"},
+			{Branch: "other", Worktree: ".worktrees/other"},
+		}},
+	})
+	mine, pl = ApplyMinePlanned(mine, pl)
+	if mine[0].Worktree != ".worktrees/f11" || mine[1].Worktree != "" {
+		t.Errorf("worktrees = %q, %q", mine[0].Worktree, mine[1].Worktree)
+	}
+	if len(pl.Rows) != 1 || pl.Rows[0].Branch != "other" {
+		t.Errorf("planned after overlap = %+v", pl.Rows)
+	}
+}
+
+func TestReviewsOfMineBoundsAndFilter(t *testing.T) {
+	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	var many []MinePR
+	for i := range 120 {
+		many = append(many, MinePR{Repo: "api", Number: i + 1, Title: "t", Head: fmt.Sprintf("b%d", i), Base: "main", UpdatedAt: now})
+	}
+	repos := []CrossRepo{{Name: "api", Status: CrossOK}}
+	r := ReviewsOf(Others{ReadAt: now, Mine: many}, repos)
+	if len(r.Mine) != MaxReviewMine || r.Counts.Mine != MaxReviewMine {
+		t.Fatalf("mine = %d, count = %d", len(r.Mine), r.Counts.Mine)
+	}
+
+	// Filtering by another author drops mine and mine_notes while keeping before.Mine.
+	rf, before := ReviewsFiltered(Others{ReadAt: now, Mine: many[:3], MineFork: map[string]int{"api": 1},
+		PRs: []OtherPR{{Repo: "api", Number: 500, Author: "alice", Ask: "direct"}}}, repos, FilterCross(CrossFilter{Author: "alice"}, ""))
+	if before.Mine != 3 || before.Direct != 1 || len(rf.Mine) != 0 || len(rf.MineNotes) != 0 || rf.Counts.Mine != 0 || rf.Counts.Direct != 1 {
+		t.Fatalf("alice filter: before=%+v rf=%+v", before, rf)
+	}
+
+	// Filtering by @me keeps mine and mine_notes and drops other PRs.
+	rme, bme := ReviewsFiltered(Others{ReadAt: now, Mine: many[:3], MineFork: map[string]int{"api": 1},
+		PRs: []OtherPR{{Repo: "api", Number: 500, Author: "alice", Ask: "direct"}}}, repos, FilterCross(CrossFilter{Author: AuthorMe}, ""))
+	if bme.Mine != 3 || len(rme.Mine) != 3 || len(rme.MineNotes) != 1 || rme.Counts.Mine != 3 || len(rme.PRs) != 0 {
+		t.Fatalf("@me filter: before=%+v rme=%+v", bme, rme)
+	}
+}

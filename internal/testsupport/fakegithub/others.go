@@ -64,6 +64,8 @@ type OtherPR struct {
 	Number     int
 	Title      string
 	Draft      bool
+	Head, Base string
+	Cross      bool
 	Author     string // "" answers a null author
 	AuthorType string // User when ""
 	UpdatedAt  time.Time
@@ -204,6 +206,7 @@ func (p OtherPR) node(withRequests bool, repo string) map[string]any {
 
 func (p OtherPR) nodeRequests(withUserReq, withTeamReq bool, repo string) map[string]any {
 	n := map[string]any{"number": p.Number, "title": p.Title, "isDraft": p.Draft,
+		"headRefName": p.Head, "baseRefName": p.Base, "isCrossRepository": p.Cross,
 		"updatedAt": p.UpdatedAt.UTC().Format(time.RFC3339), "author": nil}
 	if p.Author != "" {
 		typ := p.AuthorType
@@ -325,7 +328,7 @@ func (o *Others) othersSearch(q Query) answer {
 	}
 	data := map[string]any{"rateLimit": o.rate()}
 	var errs []map[string]any
-	for _, alias := range []string{"direct", "any"} {
+	for _, alias := range []string{"direct", "any", "mine"} {
 		if typ := o.searchErr[alias]; typ != "" {
 			data[alias] = nil
 			errs = append(errs, map[string]any{"type": typ, "path": []string{alias}, "message": "Resource not accessible by integration"})
@@ -343,6 +346,12 @@ func (o *Others) othersSearch(q Query) answer {
 				continue
 			}
 			for _, p := range r.PRs {
+				if alias == "mine" {
+					if strings.EqualFold(p.Author, o.viewer) {
+						hits = append(hits, hit{p, r.Owner + "/" + r.Name})
+					}
+					continue
+				}
 				if strings.EqualFold(p.Author, o.viewer) {
 					continue
 				}

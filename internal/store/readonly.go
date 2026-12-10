@@ -234,7 +234,43 @@ FROM changes c WHERE c.role = 'theirs' AND c.state = 'open' LIMIT ?`, review.Max
 		return out, err
 	}
 	out.MineHeads = mine
+	linked, full, err := linkedPRs(ctx, tx)
+	if err != nil {
+		return out, err
+	}
+	out.Linked, out.LinkedFull = linked, full
 	return out, nil
+}
+
+// linkedPRs are the pull request numbers linked to an unclosed change (at most
+// review.MaxCrossLinked); full is true when there are more than review.MaxCrossLinked.
+func linkedPRs(ctx context.Context, tx *sql.Tx) (map[int]bool, bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT pr_number FROM changes
+WHERE state != 'closed' AND typeof(pr_number) = 'integer' AND pr_number BETWEEN 1 AND 2147483647 LIMIT ?`, review.MaxCrossLinked+1)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	var out map[int]bool
+	count := 0
+	for rows.Next() {
+		var n int64
+		if err := rows.Scan(&n); err != nil {
+			return nil, false, err
+		}
+		if n < 1 || n > 1<<31-1 {
+			continue
+		}
+		count++
+		if count > review.MaxCrossLinked {
+			return nil, true, nil
+		}
+		if out == nil {
+			out = map[int]bool{}
+		}
+		out[int(n)] = true
+	}
+	return out, false, rows.Err()
 }
 
 // mineHeads are those of heads that one's own changes, in any state, have as their head
