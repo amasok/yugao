@@ -65,7 +65,7 @@ var selectorRules = []selectorRule{
 	{pkg: "", names: []string{"WithResponding"}, allowed: []string{"internal/wire", "internal/app"},
 		why: "the sender of replies is built for the TUI only"},
 	// openspec/changes/archive/2026-12-04-review-response design.md 9 章.
-	{pkg: "", names: []string{"LinkPR", "StartFromPR", "FindLink", "StartCandidates"}, allowed: []string{"internal/tui", "internal/app"},
+	{pkg: "", names: []string{"LinkPR", "StartFromPR", "FindLink", "StartCandidates", "StartMine"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI links a pull request (the user signs the link)"},
 	{pkg: "", names: []string{"SyncPR"}, allowed: []string{"internal/tui", "internal/mcpserver", "internal/app"},
 		why: "only the TUI and the MCP server's sync_reviews sync (the CLI runs in the sandbox, with no token)"},

@@ -47,6 +47,11 @@ func TestErrorsInEnglish(t *testing.T) {
 		mergeBlocked([]error{whyDraft, whyChecks}),
 		i18n.Errorf(tNoOpenPROf, "feat", "main", ErrNoOpenPR),
 		i18n.Errorf(tUnconfirmedName, review.WhyUnconfirmed, "octocat"),
+		&MineStartError{Reason: MineNotOpen, Number: 1},
+		&MineStartError{Reason: MineChanged, Number: 1},
+		&MineStartError{Reason: MineLinked, Number: 1, ID: "c_1"},
+		&MineStartError{Reason: MineNoBranch, Number: 1, Head: "feat/x"},
+		&MineStartError{Reason: MineOtherRepo, Number: 1, Repo: "acme/api"},
 	}
 	for _, err := range errs {
 		en, ja := i18n.Message(i18n.En, err), i18n.Message(i18n.Ja, err)

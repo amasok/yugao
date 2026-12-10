@@ -26,6 +26,7 @@ const (
 	itemOther                   // another person's pull request
 	itemPlanned                 // a planned branch (a worktree with no change yet)
 	itemSection                 // a section's heading (cross_sections.go)
+	itemMine                    // one of the viewer's pull requests yugao has no change of (cross_mine.go)
 )
 
 // crossItem is a row the cursor can be on.
@@ -36,6 +37,7 @@ type crossItem struct {
 	cr   *readmodel.CrossRepo // itemStatus, itemMore: nil while it is being read
 	pr   *readmodel.OtherPR
 	plan *readmodel.PlannedRow
+	mine *readmodel.MinePR
 	sec  string   // itemSection: the section's id
 	team string   // itemOther under a team subheading: owner/slug ("" otherwise)
 	path []string // the ids of the sections the row is in, outermost first
@@ -57,6 +59,8 @@ func (it crossItem) key() string {
 		return "m\x00" + it.repo
 	case itemPlanned:
 		return "p\x00" + it.repo + "\x00" + it.plan.Worktree
+	case itemMine:
+		return fmt.Sprintf("n\x00%s\x00%d", it.repo, it.mine.Number)
 	}
 	return "s\x00" + it.repo
 }
@@ -211,7 +215,7 @@ func (c *CrossModel) filterBy(items []crossItem, repo bool) {
 			return
 		}
 		c.fAuthor = it.pr.Author
-	case it.kind == itemChange, it.kind == itemPlanned:
+	case it.kind == itemChange, it.kind == itemPlanned, it.kind == itemMine:
 		c.fAuthor = readmodel.AuthorMe
 	default:
 		c.setStatus(tAuthorNone.In(c.lang))
@@ -460,6 +464,9 @@ func (c *CrossModel) header(w int) string {
 			right += " ・ あなたに依頼 " + itoa(n)
 		}
 	}
+	if n := c.mineCount(); n > 0 {
+		right += " ・ " + tHdrMine.F(c.lang, n)
+	}
 	if n := c.plannedCount(); n > 0 {
 		right += " ・ PR 予定 " + countWord(n)
 	}
@@ -491,6 +498,8 @@ func (c *CrossModel) render() string {
 		return c.renderMig()
 	case c.planAsk != nil:
 		return c.renderPlanAsk()
+	case c.mineAsk != nil:
+		return c.renderMineAsk()
 	case c.place != nil:
 		return c.renderPlace()
 	case c.pick != nil:
@@ -524,7 +533,7 @@ func (c *CrossModel) render() string {
 
 var crossHelp = []string{
 	" 横断の画面  j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面",
-	"             enter 開く (変更の行は概要、状態の行は一覧、ほかの人の PR と PR 予定はレビューを始める)  a 登録  x 登録を外す (データは消えません)",
+	"             enter 開く (変更の行は概要、状態の行は一覧、ほかの人の PR と PR 予定と自分の PR はレビューを始める)  a 登録  x 登録を外す (データは消えません)",
 	"             p PR 予定の場所 (worktree を置くフォルダ。登録したリポジトリの中の相対パス。設定したときだけ PR 予定の段を出す)",
 	"             g GitHub から読み直す (ほかの人の PR と自分の PR の取り込み。60 秒に 1 回)",
 	"             / 絞り込み (入力中も ↑/↓ で動く)  ctrl+r store を読み直す (GitHub には問い合わせない)  q 終わる",
@@ -694,6 +703,9 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if c.planAsk != nil {
 		return c.planAskKey(s)
+	}
+	if c.mineAsk != nil {
+		return c.mineAskKey(s)
 	}
 	if c.place != nil {
 		return c.placeKey(k)
@@ -881,6 +893,8 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		return c.enter(enterReq{name: it.repo})
 	case itemPlanned:
 		return c.askPlanned(it)
+	case itemMine:
+		return c.askMine(it)
 	}
 	cr := it.cr
 	if cr == nil {

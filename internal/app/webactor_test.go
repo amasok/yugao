@@ -53,6 +53,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"LinkPR":             func() error { _, err := sy.LinkPR(ctx, by, LinkCandidate{}); return err },
 		"StartCandidates":    func() error { _, err := sy.StartCandidates(ctx, by); return err },
 		"StartFromPR":        func() error { _, _, err := sy.StartFromPR(ctx, by, review.OpenPR{}); return err },
+		"StartMine":          func() error { _, _, err := sy.StartMine(ctx, by, StartMineInput{}); return err },
 		"StartReview":        func() error { _, err := rv.StartReview(ctx, by, StartInput{}); return err },
 		"AddComment":         func() error { _, err := rv.AddComment(ctx, by, CommentInput{}); return err },
 		"Reply":              func() error { _, err := rv.Reply(ctx, by, "t", "b"); return err },

@@ -45,8 +45,8 @@
 - [x] 6.7 文書 (日本語と英語)
 
 ## 7. 自分の PR の段と始める流れ (PR 7、#109)
-- [ ] 7.1 `internal/tui/cross_view.go`・`cross_sections.go`: `minepr` の段 (design.md 4.1)、上の右の「自分の PR n」、`r`・`u`・`/@` と折り畳み
-- [ ] 7.2 確かめの画面 (`planAsk` と同じ作り) と `enterReq.mine`・`create`。`internal/app/review.go`: `CheckStart` に base を渡せるようにする
-- [ ] 7.3 `internal/tui/github.go`・`tui.go`: 入ったあと `FindOpenPRs(owner, name, head, base)` で確かめて `StartFromPR`、始めないときのわけ (design-read.md 8 章)
-- [ ] 7.4 テスト: 始める (データあり・データなしで作る・base が既定のブランチでない PR)、`n` で何も起きない、確かめのあとに PR が結ばれた・head が変わった・閉じた、手元にブランチが無い、開いた PR が 60 件あるリポジトリの古い PR、登録と違う remote、取り込み中に `enter`
-- [ ] 7.5 文書: `docs/tui.md` の横断の画面と「PR から始める (`N`)」、英語版
+- [x] 7.1 `internal/tui/cross_view.go`・`cross_sections.go`: `minepr` の段 (design.md 4.1)、上の右の「自分の PR n」、`r`・`u`・`/@` と折り畳み
+- [x] 7.2 確かめの画面 (`planAsk` と同じ作り) と `enterReq.mine`・`create`。`internal/app/review.go`: `CheckStart` に base を渡せるようにする
+- [x] 7.3 `internal/tui/github.go`・`tui.go`: 入ったあと `FindOpenPRs(owner, name, head, base)` で確かめて `StartFromPR`、始めないときのわけ (design-read.md 8 章)
+- [x] 7.4 テスト: 始める (データあり・データなしで作る・base が既定のブランチでない PR)、`n` で何も起きない、確かめのあとに PR が結ばれた・head が変わった・閉じた、手元にブランチが無い、開いた PR が 60 件あるリポジトリの古い PR、登録と違う remote、取り込み中に `enter`
+- [x] 7.5 文書: `docs/tui.md` の横断の画面と「PR から始める (`N`)」、英語版

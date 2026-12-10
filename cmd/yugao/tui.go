@@ -169,6 +169,7 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 		Version:      wire.StoreVersion(),
 		Enter:        enterFunc(cs, theme, extra...),
 		StartPlanned: plannedFunc(cs, theme, extra...),
+		StartMine:    mineFunc(cs, theme, extra...),
 		Stamp:        cs.Stamp,
 	})
 }
@@ -181,6 +182,20 @@ func plannedFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Opti
 		s, err := cs.OpenPlanned(ctx, name, dir, branch, create, extra...)
 		if err != nil {
 			return tui.Options{}, nil, errors.New(cs.PlannedError(name, err))
+		}
+		return repoOptions(s, theme), s.Close, nil
+	}
+}
+
+// mineFunc builds the screen of a registered repository with no store to start the review
+// of the user's own pull request in (openspec/changes/cross-organize design-read.md 8
+// 章): git asked first on the pull request's base, the store made only when the user was
+// shown there was none.
+func mineFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option) func(ctx context.Context, name string, number int, head, base string) (tui.Options, func() error, error) {
+	return func(ctx context.Context, name string, number int, head, base string) (tui.Options, func() error, error) {
+		s, err := cs.OpenMine(ctx, name, number, head, base, extra...)
+		if err != nil {
+			return tui.Options{}, nil, errors.New(cs.MineError(name, err))
 		}
 		return repoOptions(s, theme), s.Close, nil
 	}
