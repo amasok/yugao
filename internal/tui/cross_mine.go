@@ -68,7 +68,7 @@ func (c *CrossModel) mineCount() int {
 
 // mineSection is the section of the viewer's pull requests (nil when there is none to
 // show: the others' pull requests are not read, or no row passes the filters).
-func (c *CrossModel) mineSection(rows []readmodel.MinePR, notes []readmodel.RepoNote, m readmodel.CrossMatch, on bool, now time.Time, nw, w int) *crossSection {
+func (c *CrossModel) mineSection(rows []readmodel.MinePR, notes []readmodel.RepoNote, m readmodel.CrossMatch, on bool, now time.Time, nw, w int, labels map[string]string) *crossSection {
 	if c.others == nil {
 		return nil
 	}
@@ -79,7 +79,7 @@ func (c *CrossModel) mineSection(rows []readmodel.MinePR, notes []readmodel.Repo
 			continue
 		}
 		p := p
-		s.add(c.mineLine(p, now, nw, w), &crossItem{kind: itemMine, repo: p.RepoKey(), mine: &p})
+		s.add(c.mineLineWith(p, now, nw, w, labels), &crossItem{kind: itemMine, repo: p.RepoKey(), mine: &p})
 	}
 	s.count = s.rows()
 	if on && s.count == 0 {
@@ -92,7 +92,7 @@ func (c *CrossModel) mineSection(rows []readmodel.MinePR, notes []readmodel.Repo
 		}
 		text := oneLine(termsafe.String(n.Text))
 		if hasRepo {
-			text = fit(c.repoLabel(n.RepoKey(), n.Repo), nw) + " " + text
+			text = fit(labelOf(labels, n.RepoKey(), n.Repo), nw) + " " + text
 		}
 		s.addTail(stDim.Render("  "+text), nil)
 	}
@@ -104,6 +104,10 @@ func (c *CrossModel) mineSection(rows []readmodel.MinePR, notes []readmodel.Repo
 
 // mineLine is a pull request's row: "  api    #41   Fix sync retry    fix-sync → main  3 日前".
 func (c *CrossModel) mineLine(p readmodel.MinePR, now time.Time, nw, w int) string {
+	return c.mineLineWith(p, now, nw, w, c.repoLabels())
+}
+
+func (c *CrossModel) mineLineWith(p readmodel.MinePR, now time.Time, nw, w int, labels map[string]string) string {
 	var tags []string
 	if p.Draft {
 		tags = append(tags, tMineDraft.In(c.lang))
@@ -116,7 +120,7 @@ func (c *CrossModel) mineLine(p readmodel.MinePR, now time.Time, nw, w int) stri
 	}
 	branch := termsafe.Visible(oneLine(p.Head)) + " → " + termsafe.Visible(oneLine(p.Base))
 	tw := max(w-2-(nw+1)-7-1-27-9-10-extra, 12)
-	line := "  " + fit(c.repoLabel(p.RepoKey(), p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(termsafe.Visible(oneLine(p.Title)), tw) + " " +
+	line := "  " + fit(labelOf(labels, p.RepoKey(), p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(termsafe.Visible(oneLine(p.Title)), tw) + " " +
 		fit(branch, 26) + " " + fit(strings.Join(tags, " "), 8) + " " + ago(now, p.UpdatedAt) + wt
 	return cut(line, w)
 }

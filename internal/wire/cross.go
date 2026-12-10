@@ -3,8 +3,11 @@ package wire
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
@@ -32,6 +35,7 @@ type CrossServices struct {
 	Folder    string
 	folder    *workspace.Folder
 	reg       *workspace.Registry
+	cache     *regCache
 	configDir string
 }
 
@@ -48,19 +52,20 @@ func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServic
 		return nil, err
 	}
 	reg := workspace.NewRegistry(cfg)
+	cache := newRegCache(reg, cfg)
 	var iopts []ghsync.ImporterOption
 	if o.client != nil {
 		iopts = append(iopts, ghsync.ImportWith(o.client))
 	}
 	reader := ghsync.NewImporter(iopts...)
 	cross := app.NewCross(
-		registryAdapter{reg: reg, f: f},
-		registryPeeker{reg: reg},
+		registryAdapter{reg: reg, cache: cache, f: f},
+		registryPeeker{cache: cache},
 		othersReader{reader},
-		registrySyncers{reg: reg, key: filepath.Join(cfg, approvalkey.FileName), reader: reader},
+		registrySyncers{cache: cache, key: filepath.Join(cfg, approvalkey.FileName), reader: reader},
 		app.SystemClock{},
 	)
-	return &CrossServices{Cross: cross, Folder: f.Path(), folder: f, reg: reg, configDir: cfg}, nil
+	return &CrossServices{Cross: cross, Folder: f.Path(), folder: f, reg: reg, cache: cache, configDir: cfg}, nil
 }
 
 var (
@@ -98,14 +103,143 @@ func findRegistryEntry(reg *workspace.Registry, key string) (workspace.Entry, bo
 	return workspace.Entry{}, false
 }
 
+type fileStamp struct {
+	exists  bool
+	mode    fs.FileMode
+	size    int64
+	modNano int64
+}
+
+func lstatStamp(path string) (fileStamp, bool) {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return fileStamp{}, true
+		}
+		return fileStamp{}, false
+	}
+	return fileStamp{
+		exists:  true,
+		mode:    fi.Mode(),
+		size:    fi.Size(),
+		modNano: fi.ModTime().UnixNano(),
+	}, true
+}
+
+type regSnapshot struct {
+	stamp [3]fileStamp
+	es    workspace.Entries
+	byKey map[string]workspace.Entry
+}
+
+// regCache caches workspace.Registry.Load and indexes entries by key, revalidating via
+// os.Lstat stamps on the config directory, repos.toml, and folders.toml so N-repo scans
+// avoid O(N^2) TOML reloads while external edits or swaps are still detected.
+type regCache struct {
+	reg    *workspace.Registry
+	cfgDir string
+
+	mu   sync.RWMutex
+	snap *regSnapshot
+}
+
+func newRegCache(reg *workspace.Registry, cfgDir string) *regCache {
+	return &regCache{reg: reg, cfgDir: cfgDir}
+}
+
+func (c *regCache) currentStamp() ([3]fileStamp, bool) {
+	var st [3]fileStamp
+	if c.cfgDir == "" {
+		return st, false
+	}
+	var ok bool
+	if st[0], ok = lstatStamp(c.cfgDir); !ok {
+		return st, false
+	}
+	if st[1], ok = lstatStamp(filepath.Join(c.cfgDir, workspace.ReposFile)); !ok {
+		return st, false
+	}
+	if st[2], ok = lstatStamp(filepath.Join(c.cfgDir, workspace.FoldersFile)); !ok {
+		return st, false
+	}
+	return st, true
+}
+
+func (c *regCache) invalidate() {
+	c.mu.Lock()
+	c.snap = nil
+	c.mu.Unlock()
+}
+
+func (c *regCache) snapshot() (*regSnapshot, error) {
+	stamp, stampOK := c.currentStamp()
+	if stampOK {
+		c.mu.RLock()
+		s := c.snap
+		c.mu.RUnlock()
+		if s != nil && s.stamp == stamp {
+			return s, nil
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	stamp, stampOK = c.currentStamp()
+	if stampOK && c.snap != nil && c.snap.stamp == stamp {
+		return c.snap, nil
+	}
+	es, err := c.reg.Load()
+	if err != nil {
+		c.snap = nil
+		return nil, err
+	}
+	byKey := make(map[string]workspace.Entry, len(es.Repos))
+	for _, e := range es.Repos {
+		k := e.Key()
+		if _, ok := byKey[k]; !ok {
+			byKey[k] = e
+		}
+	}
+	s := &regSnapshot{stamp: stamp, es: es, byKey: byKey}
+	if stampOK && es.Refused == "" && es.Unmovable.Unusable == "" {
+		c.snap = s
+	} else {
+		c.snap = nil
+	}
+	return s, nil
+}
+
+func (c *regCache) load() (workspace.Entries, error) {
+	s, err := c.snapshot()
+	if err != nil {
+		return workspace.Entries{}, err
+	}
+	return s.es, nil
+}
+
+func (c *regCache) lookup(key string) (workspace.Entry, bool) {
+	s, err := c.snapshot()
+	if err != nil || s.es.Refused != "" {
+		return workspace.Entry{}, false
+	}
+	e, ok := s.byKey[key]
+	return e, ok
+}
+
 // registryAdapter makes workspace.Registry (plus launched folder scanning) an app.Registry.
 type registryAdapter struct {
-	reg *workspace.Registry
-	f   *workspace.Folder
+	reg   *workspace.Registry
+	cache *regCache
+	f     *workspace.Folder
 }
 
 func (a registryAdapter) Load(context.Context) (app.Registration, error) {
-	es, err := a.reg.Load()
+	var es workspace.Entries
+	var err error
+	if a.cache != nil {
+		es, err = a.cache.load()
+	} else {
+		es, err = a.reg.Load()
+	}
 	if err != nil {
 		return app.Registration{}, err
 	}
@@ -156,6 +290,9 @@ func (a registryAdapter) Load(context.Context) (app.Registration, error) {
 }
 
 func (a registryAdapter) Scan(context.Context) (app.Candidates, error) {
+	if a.cache != nil {
+		a.cache.invalidate()
+	}
 	s, err := a.f.Scan()
 	if err != nil {
 		return app.Candidates{}, err
@@ -173,6 +310,9 @@ func (a registryAdapter) Scan(context.Context) (app.Candidates, error) {
 }
 
 func (a registryAdapter) Add(_ context.Context, repos []app.RegisteredRepo) error {
+	if a.cache != nil {
+		defer a.cache.invalidate()
+	}
 	for _, r := range repos {
 		path := r.Path
 		if path == "" && r.Key == "" && r.Form != app.FormMissing && r.Name != "" && a.f != nil {
@@ -191,11 +331,20 @@ func (a registryAdapter) Add(_ context.Context, repos []app.RegisteredRepo) erro
 }
 
 func (a registryAdapter) Remove(_ context.Context, key string) error {
+	if a.cache != nil {
+		defer a.cache.invalidate()
+	}
 	return a.reg.Remove(key, false)
 }
 
 func (a registryAdapter) Worktrees(_ context.Context, key, dir string) (app.Worktrees, error) {
-	e, ok := findRegistryEntry(a.reg, key)
+	var e workspace.Entry
+	var ok bool
+	if a.cache != nil {
+		e, ok = a.cache.lookup(key)
+	} else {
+		e, ok = findRegistryEntry(a.reg, key)
+	}
 	if !ok {
 		return app.Worktrees{}, errMissing
 	}
@@ -220,11 +369,14 @@ func (a registryAdapter) Worktrees(_ context.Context, key, dir string) (app.Work
 }
 
 func (a registryAdapter) SetWorktrees(_ context.Context, dir string) error {
+	if a.cache != nil {
+		defer a.cache.invalidate()
+	}
 	return a.reg.SetPlanned(dir, false)
 }
 
 // registryPeeker reads a registered repository's store only to read through repos.toml.
-type registryPeeker struct{ reg *workspace.Registry }
+type registryPeeker struct{ cache *regCache }
 
 func (a registryPeeker) Peek(ctx context.Context, key string) (readmodel.CrossRepo, error) {
 	r, _, err := a.PeekHeads(ctx, key, nil)
@@ -232,7 +384,7 @@ func (a registryPeeker) Peek(ctx context.Context, key string) (readmodel.CrossRe
 }
 
 func (a registryPeeker) PeekHeads(ctx context.Context, key string, heads []string) (readmodel.CrossRepo, map[string]bool, error) {
-	e, ok := findRegistryEntry(a.reg, key)
+	e, ok := a.cache.lookup(key)
 	if !ok {
 		name := key
 		if filepath.IsAbs(key) {
@@ -283,13 +435,13 @@ func (a registryPeeker) PeekHeads(ctx context.Context, key string, heads []strin
 // registrySyncers opens a registered repository's store for the sync of the user's own
 // pull requests through repos.toml.
 type registrySyncers struct {
-	reg    *workspace.Registry
+	cache  *regCache
 	key    string
 	reader *ghsync.Importer
 }
 
 func (a registrySyncers) Open(ctx context.Context, key, _ string) (*app.Sync, func(), error) {
-	e, ok := findRegistryEntry(a.reg, key)
+	e, ok := a.cache.lookup(key)
 	if !ok || e.Path == "" {
 		return nil, nil, errMissing
 	}

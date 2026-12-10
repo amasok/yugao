@@ -118,7 +118,7 @@ func (c *CrossModel) plannedCount() int {
 // plannedSection is the section of the planned branches, between the own changes and the
 // others' pull requests (cross-planned design.md 4.1, cross-organize design.md 1.1): nil
 // when the registration has no place for them.
-func (c *CrossModel) plannedSection(p *readmodel.StatusPlanned, m readmodel.CrossMatch, on bool, nw, w int) *crossSection {
+func (c *CrossModel) plannedSection(p *readmodel.StatusPlanned, m readmodel.CrossMatch, on bool, nw, w int, labels map[string]string) *crossSection {
 	if !c.regOK || !c.reg.HasPlanned() || c.reg.Refused != "" {
 		return nil
 	}
@@ -144,7 +144,7 @@ func (c *CrossModel) plannedSection(p *readmodel.StatusPlanned, m readmodel.Cros
 			continue
 		}
 		row := row
-		s.add(c.plannedLine(row, nw, w), &crossItem{kind: itemPlanned, repo: row.RepoKey(), plan: &row})
+		s.add(c.plannedLine(row, nw, w, labels), &crossItem{kind: itemPlanned, repo: row.RepoKey(), plan: &row})
 	}
 	s.count, s.total = s.rows(), len(p.Rows)
 	if on && s.count == 0 {
@@ -155,19 +155,19 @@ func (c *CrossModel) plannedSection(p *readmodel.StatusPlanned, m readmodel.Cros
 	}
 	for _, n := range p.Notes {
 		if s2 := plannedNoteText(n); s2 != "" && (!on || m.Planned(readmodel.PlannedRow{Key: n.Key, Repo: n.Repo})) {
-			s.add("  "+fit(c.repoLabel(n.RepoKey(), n.Repo), nw)+" "+stDim.Render(s2), nil)
+			s.add("  "+fit(labelOf(labels, n.RepoKey(), n.Repo), nw)+" "+stDim.Render(s2), nil)
 		}
 	}
 	return s
 }
 
 // plannedLine is a planned branch's row: "  api    add-cache        .worktrees/add-cache".
-func (c *CrossModel) plannedLine(r readmodel.PlannedRow, nw, w int) string {
+func (c *CrossModel) plannedLine(r readmodel.PlannedRow, nw, w int, labels map[string]string) string {
 	bw := 30
 	if w >= 120 {
 		bw = 50
 	}
-	return cut("  "+fit(c.repoLabel(r.RepoKey(), r.Repo), nw)+" "+fit(oneLine(r.Branch), bw)+" "+oneLine(r.Worktree), w)
+	return cut("  "+fit(labelOf(labels, r.RepoKey(), r.Repo), nw)+" "+fit(oneLine(r.Branch), bw)+" "+oneLine(r.Worktree), w)
 }
 
 // plannedNoteText is what of a repository is not a row: why it was not read, or its counts.

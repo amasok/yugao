@@ -379,3 +379,54 @@ func TestCrossRegistryEnglish(t *testing.T) {
 		t.Errorf("missing English bare enter:\n%s", crossScreen(c))
 	}
 }
+
+func TestCrossRegistrySingleLineSanitizationAndLabelCache(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	c := NewCross(context.Background(), CrossOptions{
+		Home:       "/home/me",
+		Upper:      "up\nper\tdir",
+		ConfigFile: "/home/me/.config/\nyugao\t/repos.toml",
+		Now:        func() time.Time { return now },
+		Poll:       -1,
+		Auto:       -1,
+	})
+	c.width, c.height = 140, 24
+	t.Cleanup(c.Close)
+
+	k1 := "/home/me/a\n/dup\t1"
+	k2 := "/home/me/b\n/dup\t2"
+	c.regOK = true
+	c.reg = app.Registration{
+		FromFolders: true,
+		Unmovable:   app.Unmovable{Unusable: "bad\nline\tentry"},
+		Repos: []app.RegisteredRepo{
+			{Key: k1, Name: "dup\n1\t", Path: k1, Form: app.FormNormal},
+			{Key: k2, Name: "dup\n1\t", Path: k2, Form: app.FormBare},
+		},
+	}
+	c.repos[k1] = readmodel.CrossRepo{Key: k1, Name: "dup\n1\t", Status: readmodel.CrossNoData, ReadAt: now, Worktrees: -1}
+	c.repos[k2] = readmodel.CrossRepo{Key: k2, Name: "dup\n1\t", Status: readmodel.CrossNoData, Bare: true, Worktrees: -1, WorktreeNote: "wt\nnote\there", ReadAt: now}
+	c.clamp()
+
+	s := crossScreen(c)
+	lines := strings.Split(s, "\n")
+	if len(lines) != 24 {
+		t.Fatalf("got %d lines, want 24:\n%s", len(lines), s)
+	}
+	if strings.Contains(s, "\t") {
+		t.Errorf("screen contains raw tab:\n%s", s)
+	}
+	for _, want := range []string{"up⟨U+000A⟩per⟨U+0009⟩dir", "bad line entry", "wt note here", "~/a⟨U+000A⟩/dup⟨U+0009⟩1"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing sanitized %q in:\n%s", want, s)
+		}
+	}
+
+	// Changing c.reg.Repos directly invalidates the cached repoLabels automatically.
+	c.reg.Repos = []app.RegisteredRepo{
+		{Key: k1, Name: "unique", Path: k1, Form: app.FormNormal},
+	}
+	if got := c.repoLabel(k1, ""); got != "unique" {
+		t.Errorf("repoLabel after direct c.reg mutation = %q, want %q", got, "unique")
+	}
+}

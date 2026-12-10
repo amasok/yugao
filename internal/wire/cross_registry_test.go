@@ -3,10 +3,13 @@ package wire
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -315,5 +318,159 @@ func TestFoldersTOMLOnlyReadsSameRowsWithoutMigrating(t *testing.T) {
 	}
 	if !bytes.Equal(beforeFolders, afterFolders) {
 		t.Errorf("folders.toml changed")
+	}
+}
+
+func TestGlobalRegistry1000EntriesPerformance(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	launch := filepath.Join(base, "launch")
+	if err := os.MkdirAll(launch, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	realRepo := filepath.Join(base, "real", "api")
+	mkRepo(t, realRepo)
+	gitfixture.At(t, realRepo).Git("worktree", "add", "-q", "-b", "feat/plan", filepath.Join(".worktrees", "plan"), "main")
+	s, err := Open(ctx, realRepo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	var b strings.Builder
+	b.WriteString("version = 1\n[planned]\nworktrees = \".worktrees\"\n")
+	fmt.Fprintf(&b, "[[repo]]\ngithub = \"acme/api\"\npath = %q\n", realRepo)
+	var keys []string
+	keys = append(keys, realRepo)
+	for i := 1; i < workspace.MaxRegistry; i++ {
+		p := filepath.Join(base, "missing", fmt.Sprintf("r%04d", i))
+		keys = append(keys, p)
+		fmt.Fprintf(&b, "[[repo]]\npath = %q\n", p)
+	}
+	cfgDir := xdg.ConfigDir()
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, workspace.ReposFile), []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cs, err := OpenCross(ctx, launch)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	rows, _, err := cs.Cross.Rows(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != workspace.MaxRegistry {
+		t.Fatalf("len(rows) = %d, want %d", len(rows), workspace.MaxRegistry)
+	}
+	if rows[0].Status != readmodel.CrossOK {
+		t.Fatalf("rows[0] = %+v", rows[0])
+	}
+	planned, err := cs.Cross.Planned(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(planned.Rows) != 1 || planned.Rows[0].Branch != "feat/plan" {
+		t.Fatalf("planned = %+v", planned)
+	}
+	for _, k := range keys {
+		_ = cs.Stamp(k)
+	}
+	if elapsed := time.Since(start); elapsed > 4*time.Second {
+		t.Fatalf("1000-entry Rows+Planned+Stamp took %v, expected well under crossPeekWait (5s)", elapsed)
+	}
+}
+
+func TestRegCacheInvalidationAndExternalEdits(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	launch := filepath.Join(base, "launch")
+	if err := os.MkdirAll(launch, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo1 := filepath.Join(base, "repo1")
+	repo2 := filepath.Join(base, "repo2")
+	mkRepo(t, repo1)
+	mkRepo(t, repo2)
+	s1, err := Open(ctx, repo1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s1.Close()
+
+	cs, err := OpenCross(ctx, launch)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Same-process Register, SetWorktrees, Unregister invalidate cache immediately.
+	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{
+		{Key: repo1, Name: "repo1", GitHub: "acme/repo1", Path: repo1},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if s := cs.Stamp(repo1); s == "" {
+		t.Fatalf("Stamp(repo1) empty after Register")
+	}
+	if _, _, err := cs.Repo(repo1); err != nil {
+		t.Fatalf("Repo(repo1) = %v", err)
+	}
+	if err := cs.Cross.SetWorktrees(ctx, user, ".worktrees"); err != nil {
+		t.Fatal(err)
+	}
+	if reg, err := cs.Cross.Registration(ctx); err != nil || reg.Worktrees != ".worktrees" {
+		t.Fatalf("Registration after SetWorktrees = %+v, %v", reg, err)
+	}
+	if err := cs.Cross.Unregister(ctx, user, repo1); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := cs.Repo(repo1); err == nil {
+		t.Fatalf("Repo(repo1) succeeded after Unregister")
+	}
+	if s := cs.Stamp(repo1); s != "" {
+		t.Fatalf("Stamp(repo1) = %q after Unregister, want empty", s)
+	}
+
+	// 2. External repos.toml replacement is detected by Lstat stamp.
+	reposPath := filepath.Join(xdg.ConfigDir(), workspace.ReposFile)
+	body := fmt.Sprintf("version = 1\n[[repo]]\ngithub = \"acme/repo2\"\npath = %q\n", repo2)
+	if err := os.WriteFile(reposPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err := cs.Cross.Rows(ctx)
+	if err != nil || len(rows) != 1 || rows[0].Key != repo2 || rows[0].Status != readmodel.CrossNoData {
+		t.Fatalf("after external repos.toml write: rows = %+v, %v", rows, err)
+	}
+	if _, _, err := cs.Repo(repo2); err != nil {
+		t.Fatalf("Repo(repo2) after external write = %v", err)
+	}
+
+	// 3. Swapping repo2/.git without touching repos.toml is still detected because FindRepo
+	// is never cached.
+	other := filepath.Join(base, "other")
+	mkRepo(t, other)
+	if err := os.RemoveAll(filepath.Join(repo2, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(other, ".git"), filepath.Join(repo2, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err = cs.Cross.Rows(ctx)
+	if err != nil || len(rows) != 1 || rows[0].Status != readmodel.CrossUnreadable {
+		t.Fatalf("after .git symlink swap: rows = %+v, %v", rows, err)
+	}
+	if _, _, err := cs.Repo(repo2); err == nil {
+		t.Fatalf("Repo(repo2) succeeded after .git symlink swap")
 	}
 }

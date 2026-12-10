@@ -126,17 +126,17 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		add(l, nil)
 	}
 	if c.opt.Upper != "" {
-		add(stDim.Render(" 上のフォルダ ("+c.opt.Upper+") もリポジトリですが、直下にリポジトリがあるので横断の画面を開きました"), nil)
+		add(stDim.Render(" 上のフォルダ ("+oneLine(termsafe.Path(c.opt.Upper))+") もリポジトリですが、直下にリポジトリがあるので横断の画面を開きました"), nil)
 	}
 	if c.reg.Refused != "" {
-		add(stWarn.Render(" "+c.reg.Refused), nil)
+		add(stWarn.Render(" "+oneLine(termsafe.Visible(termsafe.String(c.reg.Refused)))), nil)
 	}
 	if c.regErr != "" {
-		add(stErr.Render(" 登録を読めません: "+c.regErr), nil)
+		add(stErr.Render(" 登録を読めません: "+oneLine(termsafe.Visible(termsafe.String(c.regErr)))), nil)
 	}
 	if c.regOK && c.reg.FromFolders {
 		if c.reg.Unmovable.Unusable != "" {
-			add(stWarn.Render(" "+tRegFoldersUnusable.F(c.lang, termsafe.Visible(termsafe.String(c.reg.Unmovable.Unusable)))), nil)
+			add(stWarn.Render(" "+tRegFoldersUnusable.F(c.lang, oneLine(termsafe.Visible(termsafe.String(c.reg.Unmovable.Unusable))))), nil)
 		} else if len(c.reg.Repos) > 0 {
 			add(stDim.Render(" "+tRegFromFolders.N(c.lang, len(c.reg.Repos), len(c.reg.Repos))), nil)
 		}
@@ -158,7 +158,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 	if len(c.reg.Repos) == 0 && c.reg.Refused == "" {
 		add(tRegEmpty1.In(c.lang), nil)
 		add(tRegEmpty2.In(c.lang), nil)
-		add(tRegEmpty3.F(c.lang, termsafe.Visible(termsafe.String(c.opt.ConfigFile))), nil)
+		add(tRegEmpty3.F(c.lang, termsafe.Path(c.opt.ConfigFile)), nil)
 		return items, lines
 	}
 
@@ -248,10 +248,21 @@ func (c *CrossModel) refilter() {
 	c.clamp()
 }
 
-// repoLabels returns the display name per registration key, disambiguating colliding
-// names with owner/name and colliding github/path entries with a shortened path
-// (design.md 2.2).
+// repoLabels returns the cached display name per registration key, recomputing when
+// c.reg.Repos changes.
 func (c *CrossModel) repoLabels() map[string]string {
+	if c.labels != nil && slices.Equal(c.labelsFor, c.reg.Repos) {
+		return c.labels
+	}
+	c.labels = c.computeRepoLabels()
+	c.labelsFor = slices.Clone(c.reg.Repos)
+	return c.labels
+}
+
+// computeRepoLabels computes the display name per registration key, disambiguating
+// colliding names with owner/name and colliding github/path entries with a shortened path
+// (design.md 2.2).
+func (c *CrossModel) computeRepoLabels() map[string]string {
 	out := make(map[string]string, len(c.reg.Repos))
 	nameCount := map[string]int{}
 	ghCount := map[string]int{}
@@ -275,40 +286,45 @@ func (c *CrossModel) repoLabels() map[string]string {
 	}
 	for _, r := range c.reg.Repos {
 		rk := r.RepoKey()
-		base := baseOf(r)
+		base := oneLine(termsafe.Visible(baseOf(r)))
+		gh := oneLine(termsafe.Visible(r.GitHub))
 		var label string
 		switch {
-		case nameCount[strings.ToLower(base)] <= 1:
-			label = termsafe.Visible(base)
+		case nameCount[strings.ToLower(baseOf(r))] <= 1:
+			label = base
 		case r.GitHub != "" && ghCount[strings.ToLower(r.GitHub)] <= 1:
-			label = termsafe.Visible(r.GitHub)
+			label = gh
 		case r.GitHub != "":
 			if r.Path != "" {
-				label = termsafe.Visible(r.GitHub) + " (" + c.shortPath(r.Path) + ")"
+				label = gh + " (" + c.shortPath(r.Path) + ")"
 			} else {
-				label = termsafe.Visible(r.GitHub)
+				label = gh
 			}
 		case r.Path != "":
-			label = termsafe.Visible(base) + " (" + c.shortPath(r.Path) + ")"
+			label = base + " (" + c.shortPath(r.Path) + ")"
 		default:
-			label = termsafe.Visible(base)
+			label = base
 		}
 		out[rk] = label
 	}
 	return out
 }
 
-func (c *CrossModel) repoLabel(key, fallback string) string {
-	if l := c.repoLabels()[key]; l != "" {
+func labelOf(labels map[string]string, key, fallback string) string {
+	if l := labels[key]; l != "" {
 		return l
 	}
 	if fallback != "" {
-		return termsafe.Visible(fallback)
+		return oneLine(termsafe.Visible(fallback))
 	}
 	if filepath.IsAbs(key) {
-		return termsafe.Visible(filepath.Base(key))
+		return termsafe.Path(filepath.Base(key))
 	}
-	return termsafe.Visible(key)
+	return oneLine(termsafe.Visible(key))
+}
+
+func (c *CrossModel) repoLabel(key, fallback string) string {
+	return labelOf(c.repoLabels(), key, fallback)
 }
 
 func (c *CrossModel) shortPath(p string) string {
@@ -320,10 +336,10 @@ func (c *CrossModel) shortPath(p string) string {
 			return "~"
 		}
 		if rest, ok := strings.CutPrefix(p, h+string(filepath.Separator)); ok {
-			return termsafe.Visible("~/" + filepath.ToSlash(rest))
+			return termsafe.Path("~/" + filepath.ToSlash(rest))
 		}
 	}
-	return termsafe.Visible(p)
+	return termsafe.Path(p)
 }
 
 func (c *CrossModel) bareMark(cr readmodel.CrossRepo) string {
@@ -331,7 +347,7 @@ func (c *CrossModel) bareMark(cr readmodel.CrossRepo) string {
 		return ""
 	}
 	if cr.WorktreeNote != "" {
-		return tBareNote.F(c.lang, termsafe.Visible(cr.WorktreeNote))
+		return tBareNote.F(c.lang, oneLine(termsafe.Visible(cr.WorktreeNote)))
 	}
 	if cr.Worktrees >= 0 {
 		return tBareWorktrees.N(c.lang, cr.Worktrees, cr.Worktrees)
@@ -428,7 +444,7 @@ func approvalWord(kind string) string {
 }
 
 // changeLine is a change's row: "  api    ● あなたの番    feat/login → main    ラウンド 2  未解決 3    3 分前".
-func (c *CrossModel) changeLine(r readmodel.CrossRow, now time.Time, nw, w int, notes map[string]readmodel.CrossSyncNote) string {
+func (c *CrossModel) changeLine(r readmodel.CrossRow, now time.Time, nw, w int, notes map[string]readmodel.CrossSyncNote, labels map[string]string) string {
 	var counts string
 	switch r.Mark {
 	case readmodel.MarkFailed:
@@ -484,13 +500,13 @@ func (c *CrossModel) changeLine(r readmodel.CrossRow, now time.Time, nw, w int, 
 		cw = 50
 	}
 	bw := max(w-2-(nw+1)-15-(cw+1)-14, 12)
-	line := "  " + fit(c.repoLabel(rk, r.Repo), nw) + " " + fit(markWord(r.Mark), 15) + fit(branch, bw) + " " +
+	line := "  " + fit(labelOf(labels, rk, r.Repo), nw) + " " + fit(markWord(r.Mark), 15) + fit(branch, bw) + " " +
 		fit(counts, cw) + " " + when + extra
 	return cut(line, w)
 }
 
 // otherLine is another person's pull request: "  api    #52  Add rate limiter    @alice    3 時間前".
-func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, includeTeams bool, extraTeams []string) string {
+func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, includeTeams bool, extraTeams []string, labels map[string]string) string {
 	author := termsafe.Visible(oneLine(p.Author))
 	if author == "" {
 		author = "?"
@@ -531,7 +547,7 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, in
 		tags = append(tags, "下書き")
 	}
 	tw := max(w-2-(nw+1)-7-1-17-25-10, 12)
-	line := "  " + fit(c.repoLabel(rk, p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(termsafe.Visible(oneLine(p.Title)), tw) + " " +
+	line := "  " + fit(labelOf(labels, rk, p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(termsafe.Visible(oneLine(p.Title)), tw) + " " +
 		fit(author, 16) + " " + fit(strings.Join(tags, " "), 24) + " " + ago(now, p.UpdatedAt)
 	return cut(line, w)
 }
@@ -539,7 +555,7 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, in
 // header is the view's heading: the registration count and config path, plus summary counts.
 func (c *CrossModel) header(w int) string {
 	n := len(c.reg.Repos)
-	cfg := termsafe.Visible(termsafe.String(c.opt.ConfigFile))
+	cfg := termsafe.Path(c.opt.ConfigFile)
 	var title string
 	switch {
 	case n > 0 && cfg != "":

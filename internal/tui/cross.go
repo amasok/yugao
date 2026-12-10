@@ -106,18 +106,20 @@ type CrossModel struct {
 	bgCancel context.CancelFunc
 
 	// What was read.
-	reg      app.Registration
-	regOK    bool
-	regErr   string
-	repos    map[string]readmodel.CrossRepo // the last reading of each repository
-	stamps   map[string]string
-	queue    []string        // repositories to read
-	peeking  map[string]bool // repositories being read
-	others   *readmodel.Others
-	othErr   string
-	othBusy  bool
-	othAgain bool // the registration changed while the others' pull requests were read
-	syncBusy bool
+	reg       app.Registration
+	regOK     bool
+	regErr    string
+	labels    map[string]string
+	labelsFor []app.RegisteredRepo
+	repos     map[string]readmodel.CrossRepo // the last reading of each repository
+	stamps    map[string]string
+	queue     []string        // repositories to read
+	peeking   map[string]bool // repositories being read
+	others    *readmodel.Others
+	othErr    string
+	othBusy   bool
+	othAgain  bool // the registration changed while the others' pull requests were read
+	syncBusy  bool
 	// The planned branches (cross_planned.go): nil before the first reading and when the
 	// folder has no worktrees' place.
 	planned   *readmodel.StatusPlanned
@@ -468,6 +470,8 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Preserve any previously known label for the gone filter before replacing c.reg.
 		goneLabel := c.repoLabel(c.fRepo, "")
 		c.reg, c.regOK, c.regErr = msg.reg, true, ""
+		c.labels = c.computeRepoLabels()
+		c.labelsFor = slices.Clone(c.reg.Repos)
 		keys := map[string]bool{}
 		for _, r := range msg.reg.Repos {
 			keys[r.RepoKey()] = true

@@ -60,7 +60,7 @@ func Locate(ctx context.Context, dir string) (Place, error) {
 		return Place{Folder: real}, nil
 	}
 	if hasDirectRepo(real) {
-		return Place{Cross: true, Folder: real, Upper: termsafe.Visible(filepath.Base(loc.Top))}, nil
+		return Place{Cross: true, Folder: real, Upper: termsafe.Path(filepath.Base(loc.Top))}, nil
 	}
 	return Place{Folder: real}, nil
 }
@@ -107,19 +107,13 @@ func (c *CrossServices) ConfigFile() string {
 }
 
 func (c *CrossServices) lookup(key string) (workspace.Entry, bool) {
+	if c.cache != nil {
+		return c.cache.lookup(key)
+	}
 	if c.reg == nil {
 		return workspace.Entry{}, false
 	}
-	es, err := c.reg.Load()
-	if err != nil || es.Refused != "" {
-		return workspace.Entry{}, false
-	}
-	for _, e := range es.Repos {
-		if e.Key() == key {
-			return e, true
-		}
-	}
-	return workspace.Entry{}, false
+	return findRegistryEntry(c.reg, key)
 }
 
 func (c *CrossServices) displayName(key string) string {
