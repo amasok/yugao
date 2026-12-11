@@ -3,6 +3,12 @@
 // (folders.toml, which a sandbox cannot write), and the folders right under the folder,
 // looked at with Lstat only. It runs no git and writes nothing in the folder or the
 // repositories.
+//
+// Locate (registry.go), which finds a repository under ghq's roots, is not called in
+// production yet (stage 2.3 of openspec/changes/ghq-anywhere/tasks.md made it ahead): it is
+// first used, with ghq.Roots, when a repository is registered, by the CLI's
+// `yugao repos add` / `repos get` (stage 6.2) and the TUI's registration screen after
+// `ghq get` (stages 7.1, 7.2), to write the place it finds as the registration's path.
 package workspace
 
 import (
@@ -217,7 +223,7 @@ func (f *Folder) read() (doc, error) {
 		return d, err
 	}
 	if err := toml.Unmarshal(b, &d); err != nil {
-		return d, fmt.Errorf("%s", clip(err.Error(), 200))
+		return d, fmt.Errorf("%s", termsafe.Clip(err.Error(), 200))
 	}
 	return d, nil
 }
@@ -500,13 +506,4 @@ func within(p, dir string) bool {
 	}
 	rel, err := filepath.Rel(ad, ap)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
-}
-
-// clip makes s safe to show, on one line, at most n characters.
-func clip(s string, n int) string {
-	s = strings.Join(strings.Fields(termsafe.String(s)), " ")
-	if r := []rune(s); len(r) > n {
-		return string(r[:n-1]) + "…"
-	}
-	return s
 }
