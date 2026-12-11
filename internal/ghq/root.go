@@ -17,10 +17,11 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // The bounds of running ghq root --all (design.md 7 章).
@@ -29,11 +30,8 @@ const (
 	maxLines  = 16
 )
 
-// rootTimeout is how long ghq root --all may run (a variable for the tests).
-var rootTimeout = 5 * time.Second
-
-// lookPath finds a command (a variable for the tests).
-var lookPath = exec.LookPath
+// rootTimeout is how long ghq root --all may run.
+const rootTimeout = 5 * time.Second
 
 // strippedEnv are the variables taken out of ghq's and git's environment
 // (design-github.md 4 章): they would point git at another repository, work tree, index,
@@ -43,11 +41,11 @@ var strippedEnv = []string{
 	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
 }
 
-// env is this process's environment without strippedEnv and the GIT_CONFIG_KEY_n /
+// childEnv is the environment e without strippedEnv and the GIT_CONFIG_KEY_n /
 // GIT_CONFIG_VALUE_n pairs, git never prompting.
-func env() []string {
+func childEnv(e env.Env) []string {
 	var out []string
-	for _, kv := range os.Environ() {
+	for _, kv := range e.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		if keep(k) {
 			out = append(out, kv)
@@ -69,31 +67,33 @@ func keep(k string) bool {
 // --all, each an absolute path whose real path is a folder of the user's that neither the
 // group nor others may write, given as that real path. When ghq is not there, or none of
 // its lines may be used, they are decided as ghq decides them: GHQ_ROOT, else git config
-// --global --get-all --path ghq.root, else ~/ghq. The same root is given once.
-func Roots(ctx context.Context) []string {
-	if ghq, err := lookPath("ghq"); err == nil {
-		if out, err := runIn(ctx, ghq, "root", "--all"); err == nil {
-			if roots := usable(lines(out)); len(roots) > 0 {
-				return roots
-			}
+// --global --get-all --path ghq.root, else ~/ghq. The same root is given once. ghq and git
+// are found in e's PATH, and GHQ_ROOT and the home folder read from e.
+func Roots(ctx context.Context, e env.Env) []string {
+	return roots(ctx, e, rootTimeout)
+}
+
+// roots is Roots with each command running for at most timeout (shorter in the tests).
+func roots(ctx context.Context, e env.Env, timeout time.Duration) []string {
+	if out, err := runIn(ctx, e, timeout, "ghq", "root", "--all"); err == nil {
+		if roots := usable(lines(out)); len(roots) > 0 {
+			return roots
 		}
 	}
-	return usable(fallback(ctx))
+	return usable(fallback(ctx, e, timeout))
 }
 
 // fallback are the roots as ghq decides them when it is not there.
-func fallback(ctx context.Context) []string {
-	if v := os.Getenv("GHQ_ROOT"); v != "" {
+func fallback(ctx context.Context, e env.Env, timeout time.Duration) []string {
+	if v := env.Get(e, "GHQ_ROOT"); v != "" {
 		return filepath.SplitList(v)
 	}
-	if git, err := lookPath("git"); err == nil {
-		if out, err := runIn(ctx, git, "config", "--global", "--get-all", "--path", "ghq.root"); err == nil {
-			if ls := lines(out); len(ls) > 0 {
-				return ls
-			}
+	if out, err := runIn(ctx, e, timeout, "git", "config", "--global", "--get-all", "--path", "ghq.root"); err == nil {
+		if ls := lines(out); len(ls) > 0 {
+			return ls
 		}
 	}
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
+	if home, err := env.Home(e); err == nil && home != "" {
 		return []string{filepath.Join(home, "ghq")}
 	}
 	return nil
@@ -102,19 +102,23 @@ func fallback(ctx context.Context) []string {
 // errTooLarge is output beyond maxOutput.
 var errTooLarge = errors.New("ghq: output too large")
 
-// runIn runs the command at path with args in an empty temporary folder, its standard
-// input empty, for at most rootTimeout, reading at most maxOutput bytes of its output.
-func runIn(ctx context.Context, path string, args ...string) ([]byte, error) {
+// runIn runs the command name (found in e's PATH) with args in an empty temporary folder,
+// its standard input empty, for at most timeout, reading at most maxOutput bytes of its
+// output. Its environment is childEnv(e).
+func runIn(ctx context.Context, e env.Env, timeout time.Duration, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	c, err := env.Command(ctx, e, name, args...)
+	if err != nil {
+		return nil, err
+	}
 	tmp, err := os.MkdirTemp("", "yugao-ghq-")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
-	ctx, cancel := context.WithTimeout(ctx, rootTimeout)
-	defer cancel()
-	c := exec.CommandContext(ctx, path, args...)
 	c.Dir = tmp
-	c.Env = env()
+	c.Env = childEnv(e)
 	c.Stdin = nil
 	c.WaitDelay = time.Second
 	out := &limited{max: maxOutput}

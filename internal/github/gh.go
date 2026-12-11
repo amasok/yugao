@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // The limits of running `gh auth token`.
@@ -35,18 +37,19 @@ func (e *GHError) Error() string {
 	return "github: gh auth token failed: " + e.Message
 }
 
-// runner runs a command and returns what it printed. A var, so that the tests run no gh.
-type runner func(ctx context.Context, name string, args ...string) (stdout, stderr []byte, err error)
-
-var runGH runner = execRun
-
 // GHToken is the token gh keeps for github.com (`gh auth token --hostname github.com`):
 // run without a shell, stopped after 10 seconds, its output at most 4 KiB and one token
-// (no spaces) once its ends are trimmed. yugao keeps the token nowhere.
-func GHToken(ctx context.Context) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, ghTimeout)
+// (no spaces) once its ends are trimmed. yugao keeps the token nowhere. gh is found in e's
+// PATH and given e's variables.
+func GHToken(ctx context.Context, e env.Env) (string, error) {
+	return ghToken(ctx, e, ghTimeout)
+}
+
+// ghToken is GHToken stopping gh after timeout (the tests give a short one).
+func ghToken(ctx context.Context, e env.Env, timeout time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	out, errOut, err := runGH(ctx, "gh", "auth", "token", "--hostname", "github.com")
+	out, errOut, err := execRun(ctx, e, "gh", "auth", "token", "--hostname", "github.com")
 	if err != nil {
 		switch {
 		case errors.Is(err, exec.ErrNotFound):
@@ -88,12 +91,13 @@ func (c *capped) Write(p []byte) (int, error) {
 	return c.buf.Write(p)
 }
 
-func execRun(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
-	path, err := exec.LookPath(name)
+// execRun runs name (found in e's PATH, with e's variables) and returns what it printed.
+// Any error of finding it is exec.ErrNotFound.
+func execRun(ctx context.Context, e env.Env, name string, args ...string) ([]byte, []byte, error) {
+	cmd, err := env.Command(ctx, e, name, args...)
 	if err != nil {
 		return nil, nil, exec.ErrNotFound
 	}
-	cmd := exec.CommandContext(ctx, path, args...)
 	out := &capped{max: ghMaxStdout, strict: true}
 	errOut := &capped{max: ghMaxStderr}
 	cmd.Stdout, cmd.Stderr = out, errOut

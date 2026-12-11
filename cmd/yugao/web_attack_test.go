@@ -13,6 +13,7 @@ import (
 
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/cli"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/webauthn"
 	"github.com/amasok/yugao/internal/webui"
@@ -52,7 +53,7 @@ func (e *webEnv) config(t *testing.T, body string) {
 
 func (e *webEnv) passkey(t *testing.T, withKey bool) *approvalkey.Key {
 	t.Helper()
-	key := approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName))
+	key := approvalkey.New(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName))
 	if withKey {
 		if _, err := key.Sign([]byte("m")); err != nil {
 			t.Fatal(err)
@@ -108,7 +109,7 @@ func TestAttackWebRefusals(t *testing.T) {
 			setup(t, e)
 			for _, args := range [][]string{{"--print-url"}, {}} {
 				opened := false
-				openLoopback = func(string) error { opened = true; return nil }
+				openLoopback = func(env.Env, string) error { opened = true; return nil }
 				out, errOut, err := runWebCmd(args...)
 				if cli.ExitCode(err) != 2 || errOut == "" && err == nil {
 					t.Errorf("%v: exit %d, err %v, %q", args, cli.ExitCode(err), err, errOut)
@@ -140,7 +141,7 @@ func TestAttackWebStarts(t *testing.T) {
 	e.config(t, "[web_approval]\nenabled = true\n")
 	e.passkey(t, true)
 	opened := ""
-	openLoopback = func(u string) error { opened = u; return nil }
+	openLoopback = func(_ env.Env, u string) error { opened = u; return nil }
 	out, errOut, err := runWebCmd("--print-url")
 	if err != nil || !*e.started || opened != "" {
 		t.Fatalf("print-url: %v started=%v opened=%q %s", err, *e.started, opened, errOut)

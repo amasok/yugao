@@ -137,7 +137,7 @@ func TestAttackDropEnvNames(t *testing.T) {
 // name; the agent's own logins keep working even when their value looks like a URL? No: a
 // login whose value holds a password URL is dropped (the value rule is whatever the name).
 func TestAttackAgentCredentialWithPasswordURLValue(t *testing.T) {
-	out := env([]string{"ANTHROPIC_API_KEY=sk-ant-xxx", "OPENAI_API_KEY=http://u:p@h"}, "/w")
+	out := childEnv([]string{"ANTHROPIC_API_KEY=sk-ant-xxx", "OPENAI_API_KEY=http://u:p@h"}, "/w")
 	have := strings.Join(out, "\n")
 	if !strings.Contains(have, "ANTHROPIC_API_KEY=sk-ant-xxx") {
 		t.Error("ANTHROPIC_API_KEY did not reach the agent")
@@ -161,7 +161,7 @@ func TestAttackEnvEdgeEntries(t *testing.T) {
 		"MULTI=line1\nhttp://u:p@h\nline3",
 		"NL=ok\nSECOND=http://u:p@h",
 	}
-	out := env(in, "/w")
+	out := childEnv(in, "/w")
 	have := map[string]bool{}
 	for _, kv := range out {
 		have[kv] = true

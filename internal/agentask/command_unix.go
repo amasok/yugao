@@ -20,6 +20,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -36,15 +37,19 @@ const (
 type command struct {
 	argv    []string
 	timeout time.Duration
+	// env is where the command is looked for (PATH) and what its environment is made from
+	// (without the tokens, see env).
+	env env.Env
 	// grace is how long SIGTERM is given before SIGKILL, and how long the pipes and the
 	// process group are waited for once the command has ended.
 	grace time.Duration
 }
 
 // NewCommand is the Asker that runs argv (no shell; argv[0] a bare name looked for in
-// PATH, or an absolute path) for each question, giving up after timeout.
-func NewCommand(argv []string, timeout time.Duration) Asker {
-	return &command{argv: slices.Clone(argv), timeout: timeout, grace: 3 * time.Second}
+// e's PATH, or an absolute path) for each question, giving up after timeout. The command's
+// environment is e's without the tokens.
+func NewCommand(argv []string, timeout time.Duration, e env.Env) Asker {
+	return &command{argv: slices.Clone(argv), timeout: timeout, env: e, grace: 3 * time.Second}
 }
 
 type stopReason int
@@ -77,7 +82,9 @@ func (c *command) Ask(ctx context.Context, text string) (Answer, error) {
 	}
 	name := c.argv[0]
 	shown := termsafe.String(name)
-	path, err := exec.LookPath(name)
+	// Not stopped through a context: Ask stops the whole process group itself (stop). A
+	// name with a separator stays relative, read from cmd.Dir (the empty folder below).
+	cmd, err := env.Command(context.Background(), c.env, name, c.argv[1:]...)
 	if err != nil {
 		return Answer{}, i18n.Errorf(tNotFound, shown)
 	}
@@ -109,9 +116,8 @@ func (c *command) Ask(ctx context.Context, text string) (Answer, error) {
 		return Answer{}, err
 	}
 
-	cmd := exec.Command(path, c.argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = env(os.Environ(), dir)
+	cmd.Env = childEnv(c.env.Environ(), dir)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = inR, outW, errW
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	err = cmd.Start()
@@ -256,7 +262,7 @@ func failure(name string, err error, stderr []byte) error {
 	return out
 }
 
-// env is environ without what would hand yugao's settings or secrets to the agent
+// childEnv is environ without what would hand yugao's settings or secrets to the agent
 // (design-command.md 4 章, 環境変数): names starting with YUGAO_, ASAGAO_, ASANA_ or OP_,
 // names ending with _TOKEN, _KEY, _AUTH and the like, and SSH_AUTH_SOCK (dropEnv), except
 // the agents' own logins (agentCredential); and, whatever the name, values holding a URL
@@ -265,7 +271,7 @@ func failure(name string, err error, stderr []byte) error {
 // PWD is dir (the command's working folder: exec does not set it when Env is given) and
 // OLDPWD is left out, so that neither points the agent at the folder yugao was started in
 // (the repository).
-func env(environ []string, dir string) []string {
+func childEnv(environ []string, dir string) []string {
 	out := make([]string, 0, len(environ)+1)
 	for _, kv := range environ {
 		k, v, _ := strings.Cut(kv, "=")

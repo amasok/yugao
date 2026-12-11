@@ -8,7 +8,7 @@ import (
 
 // More ways to say "somewhere else" that a URL parser or the opener may read differently.
 func TestAttackOpenLoopbackEscapes(t *testing.T) {
-	opened := fakeStart(t)
+	e, opened := fakeStart(t)
 	for _, u := range []string{
 		// host tricks
 		"http://localhost@evil.example:43123/", "http://evil.example@localhost:43123/", "http://localhost:43123@evil.example/",
@@ -37,28 +37,29 @@ func TestAttackOpenLoopbackEscapes(t *testing.T) {
 		// the first argument must not be read as an option by the opener
 		"--help", "-a", "-e", "-b com.evil", "--version", "-n http://localhost:43123/",
 	} {
-		if err := OpenLoopback(u); err == nil {
+		if err := OpenLoopback(e, u); err == nil {
 			t.Errorf("OpenLoopback(%q) = nil", u)
 		}
 	}
-	if len(*opened) != 0 {
-		t.Errorf("opened %q", *opened)
+	if got := opened(0); len(got) != 0 {
+		t.Errorf("opened %q", got)
 	}
 }
 
 // Everything that is let through starts with "http://localhost:" and is passed on as it
 // came, as one argument.
 func TestAttackOpenLoopbackPassesThroughOnlyTheSame(t *testing.T) {
-	opened := fakeStart(t)
+	e, opened := fakeStart(t)
 	for _, u := range []string{
 		"http://localhost:43123/?t=abc", "http://localhost:65535/", "http://localhost:1/?", "http://localhost:80/?a=b&c=d%20e",
 		"http://localhost:43123/?t=" + strings.Repeat("a", 4000),
 	} {
-		if err := OpenLoopback(u); err != nil {
+		if err := OpenLoopback(e, u); err != nil {
 			t.Errorf("OpenLoopback(%q) = %v", u, err)
 		}
 	}
-	for _, o := range *opened {
+	got := opened(5)
+	for _, o := range got {
 		if !strings.HasPrefix(o, "http://localhost:") {
 			t.Errorf("opened %q", o)
 		}
@@ -67,22 +68,22 @@ func TestAttackOpenLoopbackPassesThroughOnlyTheSame(t *testing.T) {
 			t.Errorf("opened %q is not the page", o)
 		}
 	}
-	if len(*opened) != 5 {
-		t.Errorf("opened %d", len(*opened))
+	if len(got) != 5 {
+		t.Errorf("opened %d", len(got))
 	}
 }
 
 // Open keeps taking https and only https, and OpenLoopback is not a way to open https.
 func TestAttackOpenAndOpenLoopbackDoNotCross(t *testing.T) {
-	opened := fakeStart(t)
-	if err := Open("http://localhost:43123/"); err == nil {
+	e, opened := fakeStart(t)
+	if err := Open(e, "http://localhost:43123/"); err == nil {
 		t.Error("Open took an http URL")
 	}
-	if err := OpenLoopback("https://github.com/"); err == nil {
+	if err := OpenLoopback(e, "https://github.com/"); err == nil {
 		t.Error("OpenLoopback took an https URL")
 	}
-	if len(*opened) != 0 {
-		t.Errorf("opened %q", *opened)
+	if got := opened(0); len(got) != 0 {
+		t.Errorf("opened %q", got)
 	}
 }
 
@@ -90,9 +91,9 @@ func TestAttackOpenAndOpenLoopbackDoNotCross(t *testing.T) {
 // string handed to the opener is not the page the check looked at. Harmless in practice (an
 // empty fragment), but "no fragment" is the rule.
 func TestAttackOpenLoopbackEmptyFragment(t *testing.T) {
-	opened := fakeStart(t)
+	e, opened := fakeStart(t)
 	for _, u := range []string{"http://localhost:43123/#", "http://localhost:43123/?t=a#"} {
-		if err := OpenLoopback(u); err == nil {
+		if err := OpenLoopback(e, u); err == nil {
 			t.Errorf("OpenLoopback(%q) = nil", u)
 		}
 	}

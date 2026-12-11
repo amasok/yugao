@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/cli"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
@@ -65,7 +66,7 @@ func TestAttackCmdStatusGlobalBareMissingAndNoGHQ(t *testing.T) {
 	var started struct{ Change struct{ ID string } }
 	cliJSON(t, "", &started, "review", "start", "--title", "Cmd change")
 
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	for _, e := range []workspace.Entry{
 		{GitHub: "octo/b1", Path: b1.Dir},
 		{GitHub: "octo/b2", Path: b2.Dir},
@@ -132,7 +133,7 @@ func TestAttackCmdStatusRepoValidationLeavesStateUntouched(t *testing.T) {
 	r2.Write("a.go", "1\n")
 	r2.Commit("init")
 
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "octo/dup", Path: r1.Dir}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +181,7 @@ func TestAttackCmdStatusReviews101ReposJSONAndText(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", state)
 
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	for i := 1; i <= 101; i++ {
 		if err := reg.Add(workspace.Entry{GitHub: fmt.Sprintf("octo/r-%03d", i)}, false); err != nil {
 			t.Fatal(err)
@@ -264,7 +265,7 @@ func TestAttackCmdStatusConcurrentRace(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "octo/bare", Path: b.Dir}, false); err != nil {
 		t.Fatal(err)
 	}

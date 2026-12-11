@@ -12,11 +12,12 @@ package xdg
 
 import (
 	"fmt"
-	"os"
 	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // AppName is the name of the tool's own folder in each base directory.
@@ -24,39 +25,42 @@ const AppName = "yugao"
 
 // ConfigHome, DataHome and CacheHome are the base directories the tool's folders are made
 // in: $XDG_CONFIG_HOME, $XDG_DATA_HOME, $XDG_CACHE_HOME, or their defaults in the home
-// folder (~/.config, ~/.local/share, ~/.cache).
-func ConfigHome() string { return base("XDG_CONFIG_HOME", ".config") }
-func DataHome() string   { return base("XDG_DATA_HOME", filepath.Join(".local", "share")) }
-func CacheHome() string  { return base("XDG_CACHE_HOME", ".cache") }
+// folder (~/.config, ~/.local/share, ~/.cache). Every variable is read from e.
+func ConfigHome(e env.Env) string { return base(e, "XDG_CONFIG_HOME", ".config") }
+func DataHome(e env.Env) string   { return base(e, "XDG_DATA_HOME", filepath.Join(".local", "share")) }
+func CacheHome(e env.Env) string  { return base(e, "XDG_CACHE_HOME", ".cache") }
 
 // StateHome is $XDG_STATE_HOME or ~/.local/state.
-func StateHome() string { return base("XDG_STATE_HOME", filepath.Join(".local", "state")) }
+func StateHome(e env.Env) string {
+	return base(e, "XDG_STATE_HOME", filepath.Join(".local", "state"))
+}
 
 // StateDir is $XDG_STATE_HOME/yugao or ~/.local/state/yugao (state kept across runs, such
 // as how many syncs the agents asked for).
-func StateDir() string { return filepath.Join(StateHome(), AppName) }
+func StateDir(e env.Env) string { return filepath.Join(StateHome(e), AppName) }
 
 // ConfigDir is $XDG_CONFIG_HOME/yugao or ~/.config/yugao.
-func ConfigDir() string { return filepath.Join(ConfigHome(), AppName) }
+func ConfigDir(e env.Env) string { return filepath.Join(ConfigHome(e), AppName) }
 
 // DataDir is $XDG_DATA_HOME/yugao or ~/.local/share/yugao.
-func DataDir() string { return filepath.Join(DataHome(), AppName) }
+func DataDir(e env.Env) string { return filepath.Join(DataHome(e), AppName) }
 
 // CacheDir is $XDG_CACHE_HOME/yugao or ~/.cache/yugao.
-func CacheDir() string { return filepath.Join(CacheHome(), AppName) }
+func CacheDir(e env.Env) string { return filepath.Join(CacheHome(e), AppName) }
 
 // ConfigFile is the settings file, config.toml in ConfigDir.
-func ConfigFile() string { return filepath.Join(ConfigDir(), "config.toml") }
+func ConfigFile(e env.Env) string { return filepath.Join(ConfigDir(e), "config.toml") }
 
 // OwnDirs is every folder that holds the tool's own files (the store, the settings, the
 // cache): the config, data and cache folders.
-func OwnDirs() []string { return []string{ConfigDir(), DataDir(), CacheDir()} }
+func OwnDirs(e env.Env) []string { return []string{ConfigDir(e), DataDir(e), CacheDir(e)} }
 
-// base is $env, or fallback in the home folder ("." when there is no home folder).
-func base(env, fallback string) string {
-	b := os.Getenv(env)
+// base is $name, or fallback in the home folder ("." when there is no home folder), read
+// from e.
+func base(e env.Env, name, fallback string) string {
+	b := env.Get(e, name)
 	if b == "" {
-		home, err := os.UserHomeDir()
+		home, err := env.Home(e)
 		if err != nil {
 			home = "."
 		}
@@ -83,9 +87,13 @@ func userDirs() []string {
 	if !testing.Testing() {
 		return nil
 	}
+	// The process's own environment, whatever Env the callers are given: this guards the
+	// real folders of the person running the tests (openspec/changes/test-env design.md
+	// 2 章, the one exception).
+	osEnv := env.OS()
 	var bases []string
 	var homes []string
-	if h, err := os.UserHomeDir(); err == nil {
+	if h, err := env.Home(osEnv); err == nil {
 		homes = append(homes, h)
 	}
 	if u, err := user.Current(); err == nil && u.HomeDir != "" {
@@ -97,9 +105,9 @@ func userDirs() []string {
 	}
 	// A process started by a guarded test (testguard) inherits the test's XDG folders:
 	// they are temporary, not the user's.
-	if os.Getenv(TestguardEnv) == "" {
-		for _, env := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
-			if v := os.Getenv(env); v != "" {
+	if env.Get(osEnv, TestguardEnv) == "" {
+		for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
+			if v := env.Get(osEnv, name); v != "" {
 				bases = append(bases, v)
 			}
 		}

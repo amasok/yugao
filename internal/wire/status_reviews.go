@@ -35,16 +35,12 @@ func stateDirOf(o options) string {
 	if o.stateDir != "" {
 		return o.stateDir
 	}
-	return xdg.StateDir()
+	return xdg.StateDir(o.env)
 }
 
 // importerOf is the GitHub reader of o.
 func importerOf(o options) *ghsync.Importer {
-	var iopts []ghsync.ImporterOption
-	if o.client != nil {
-		iopts = append(iopts, ghsync.ImportWith(o.client))
-	}
-	return ghsync.NewImporter(iopts...)
+	return ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 }
 
 // othersGateOf is the gap's file of o, which may not be inside any of inside.
@@ -77,10 +73,7 @@ func countedReviews(o options, repos app.StatusRepos, gate app.OthersGate, insid
 	var mu sync.Mutex
 	free := 0 // the queries taken and not yet sent
 	syncs := func() (*approvalkey.AgentSyncs, error) { return statusAgentSyncs(o, insideFn) }
-	var iopts []ghsync.ImporterOption
-	if o.client != nil {
-		iopts = append(iopts, ghsync.ImportWith(o.client))
-	}
+	iopts := []ghsync.ImporterOption{ghsync.ImportWith(o.newClient())}
 	iopts = append(iopts, ghsync.ImportWithBeforeQuery(func(context.Context) error {
 		mu.Lock()
 		if free > 0 {
@@ -163,7 +156,7 @@ func (g registryGate) Update(ctx context.Context, fn func(r *app.OthersRecord) b
 // repoReviews is the reader of the reviews of the repository whose common directory is
 // common, run in the work tree top: the owner/name the user registered for it only.
 func repoReviews(o options, common, top string) app.StatusReviewsReader {
-	reg := registeredOne{reg: registeredRepo{common: common, top: top}, name: repoName(common)}
+	reg := registeredOne{reg: registeredRepo{common: common, top: top, reg: o.registry()}, name: repoName(common)}
 	insideFn := func() ([]string, error) { return []string{top, common}, nil }
 	return countedReviews(o, reg, othersGateOf(o, top, common), insideFn)
 }

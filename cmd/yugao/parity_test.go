@@ -171,7 +171,7 @@ func parityProblems(rows []parityRow, entry map[string]string, commands, tools [
 }
 
 func TestParityTable(t *testing.T) {
-	root := newRootEnv(io.Discard, io.Discard, func(string) string { return "" })
+	root := newRoot(io.Discard, io.Discard)
 	commands, tools := cliCommands(root), mcpTools(t)
 	if len(commands) < 10 || len(tools) < 10 {
 		t.Fatalf("too few to compare: commands %v, tools %v", commands, tools)

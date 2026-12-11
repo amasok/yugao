@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
@@ -114,7 +115,7 @@ func TestAttackCrossDisappearedPathNotMissingAndNoGHQ(t *testing.T) {
 	regPath := filepath.Join(base, "work", "hello")
 	mkRepo(t, regPath)
 
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: regPath}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -178,10 +179,10 @@ func TestAttackCrossDuplicateCommonDirRefused(t *testing.T) {
 
 	// Bypass Registry.Add's duplicate guard by writing repos.toml directly.
 	tomlBody := fmt.Sprintf("version = 1\n[planned]\nworktrees = \".worktrees\"\n[[repo]]\ngithub = \"octo/bare\"\npath = %q\n[[repo]]\ngithub = \"octo/bare\"\npath = %q\n", proj, subGit)
-	if err := os.MkdirAll(xdg.ConfigDir(), 0o700); err != nil {
+	if err := os.MkdirAll(xdg.ConfigDir(env.OS()), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(xdg.ConfigDir(), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -235,7 +236,7 @@ func TestAttackCrossFoldersTOMLReadOnlyBoundaries(t *testing.T) {
 
 	t.Run("symlink folders.toml", func(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		cfgDir := xdg.ConfigDir()
+		cfgDir := xdg.ConfigDir(env.OS())
 		if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -278,7 +279,7 @@ func TestAttackCrossFoldersTOMLReadOnlyBoundaries(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-				cfgDir := xdg.ConfigDir()
+				cfgDir := xdg.ConfigDir(env.OS())
 				if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 					t.Fatal(err)
 				}
@@ -317,7 +318,7 @@ func TestAttackCrossFoldersTOMLReadOnlyBoundaries(t *testing.T) {
 
 	t.Run("over 1000 entries and unmovable counts", func(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		cfgDir := xdg.ConfigDir()
+		cfgDir := xdg.ConfigDir(env.OS())
 		if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 			t.Fatal(err)
 		}

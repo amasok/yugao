@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -14,8 +13,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/yugao/internal/agentask"
+	"github.com/amasok/yugao/internal/browser"
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/settings"
@@ -26,7 +27,7 @@ import (
 
 // tuiCommand is `yugao tui`: the user's review of the repository of the current
 // directory. `yugao` with no command runs it too.
-func tuiCommand() *cobra.Command {
+func tuiCommand(e env.Env) *cobra.Command {
 	return &cobra.Command{
 		Use:   "tui",
 		Short: "Open the review of this repository in the TUI (same as running yugao with no command)",
@@ -40,17 +41,22 @@ thread and yugao diff (or yugao mcp) instead.`,
 		Example: `  yugao tui
   cd ~/src && yugao`,
 		Args: cobra.NoArgs,
-		RunE: runTUI,
+		RunE: runTUI(e),
 	}
 }
 
-func runTUI(cmd *cobra.Command, _ []string) error {
+// runTUI runs the TUI with the environment e.
+func runTUI(e env.Env) func(cmd *cobra.Command, _ []string) error {
+	return func(cmd *cobra.Command, _ []string) error { return runTUIEnv(cmd, e) }
+}
+
+func runTUIEnv(cmd *cobra.Command, e env.Env) error {
 	ctx := cmd.Context()
 	// Before opening (making) the store: without a terminal, say what to do instead.
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
 		return errors.New("TUI は端末で開いてください。エージェントからは yugao review・yugao thread・yugao diff (または yugao mcp) を使います")
 	}
-	cfg, err := config.Load()
+	cfg, err := config.Load(e)
 	if err != nil {
 		return err
 	}
@@ -63,10 +69,10 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	// (cfg.EditorRefused): $VISUAL and $EDITOR then.
 	// The language the root decided (decideLang), the same on every screen.
 	lang := cli.Lang(cmd)
-	theme := screenOptions{lang: lang, theme: tui.ThemeFor(cfg.UI.Theme), editor: cfg.UI.Editor, editorRefused: cfg.EditorRefused}
+	theme := screenOptions{env: e, lang: lang, theme: tui.ThemeFor(cfg.UI.Theme), editor: cfg.UI.Editor, editorRefused: cfg.EditorRefused}
 	// The agent A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章): why there is none is
 	// said when A is pressed.
-	theme.asker, theme.askerErr = wire.Asker(cfg)
+	theme.asker, theme.askerErr = wire.Asker(cfg, wire.WithEnv(e))
 	if errors.Is(theme.askerErr, wire.ErrNoAgent) {
 		theme.askerErr = nil // (the TUI says it its own way)
 	}
@@ -76,9 +82,9 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	// server is internal/webui's (internal/wire cannot import it: webui's tests build on
 	// wire); it logs nowhere, the TUI holds the terminal.
 	theme.web = tui.WebKeys{Enabled: cfg.WebApproval.Enabled, Refused: cfg.WebApprovalRefused,
-		Registrar: webui.Registrar{Lang: lang}}
+		Registrar: webui.Registrar{Lang: lang}, OpenURL: func(u string) error { return browser.OpenLoopback(e, u) }}
 	// Where it started decides the screen, before any store is opened (made).
-	place, err := wire.Locate(ctx, dir)
+	place, err := wire.Locate(ctx, dir, wire.WithEnv(e))
 	if err != nil {
 		return err
 	}
@@ -86,7 +92,7 @@ func runTUI(cmd *cobra.Command, _ []string) error {
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 	// The settings' send mode is the screen's at first (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 1 章).
-	settings := []wire.Option{wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send)}
+	settings := []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send)}
 	if place.Cross {
 		return runCross(ctx, place, theme, settings...)
 	}
@@ -114,7 +120,8 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 		Sync:          s.Sync,
 		FastForward:   s.FastForward,
 		DataVersion:   s.DataVersion,
-		RunEditor:     editorRunner(theme.editor),
+		RunEditor:     editorRunner(theme.editor, theme.env),
+		OpenURL:       func(u string) error { return browser.Open(theme.env, u) },
 		EditorRefused: theme.editorRefused,
 		Theme:         theme.theme,
 		Asker:         theme.asker,
@@ -127,6 +134,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 // screenOptions are the settings every repository's screen gets: the style, and the agent
 // of [agent].
 type screenOptions struct {
+	env           env.Env   // the environment (the editor, the browser)
 	lang          i18n.Lang // the display language (the root's decideLang)
 	theme         mdrender.Theme
 	editor        string // [ui] editor: tried before $VISUAL and $EDITOR
@@ -153,21 +161,20 @@ func agentName(a settings.AgentConfig) string {
 // runCross runs the cross-repo view of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
 // design.md 2 章), with the way into one of its repositories (8.4, 8.5).
 func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra ...wire.Option) error {
-	cs, err := wire.OpenCross(ctx, place.Folder)
+	cs, err := wire.OpenCross(ctx, place.Folder, wire.WithEnv(theme.env))
 	if err != nil {
 		return err
 	}
 	web := theme.web
 	web.Credentials = cs.WebCredentials()
-	home, _ := os.UserHomeDir()
 	return tui.RunCross(ctx, tui.CrossOptions{
 		Lang:         theme.lang,
 		WebKeys:      web,
 		Cross:        cs.Cross,
 		Folder:       cs.Folder,
-		Home:         home,
+		Home:         cs.Home,
 		Upper:        place.Upper,
-		ConfigFile:   homeShort(cs.ConfigFile()),
+		ConfigFile:   homeShort(cs.ConfigFile(), cs.Home),
 		Version:      wire.StoreVersion(),
 		Enter:        enterFunc(cs, theme, extra...),
 		StartPlanned: plannedFunc(cs, theme, extra...),
@@ -227,10 +234,9 @@ func enterFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option
 	}
 }
 
-// homeShort is p with the home folder written ~.
-func homeShort(p string) string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+// homeShort is p with the home folder home written ~ (p itself when home is "").
+func homeShort(p, home string) string {
+	if home == "" {
 		return p
 	}
 	if rest, ok := strings.CutPrefix(p, home+string(filepath.Separator)); ok {
@@ -240,27 +246,29 @@ func homeShort(p string) string {
 }
 
 // editorCommand is the first of configured ([ui] editor), $VISUAL and $EDITOR that is
-// not blank, split on spaces ("code --wait"), or vi.
-func editorCommand(configured string) []string {
+// not blank, split on spaces ("code --wait"), or vi. $VISUAL and $EDITOR are read from e.
+func editorCommand(configured string, e env.Env) []string {
 	if f := strings.Fields(configured); len(f) > 0 {
 		return f
 	}
 	for _, v := range []string{"VISUAL", "EDITOR"} {
-		if f := strings.Fields(os.Getenv(v)); len(f) > 0 {
+		if f := strings.Fields(env.Get(e, v)); len(f) > 0 {
 			return f
 		}
 	}
 	return []string{"vi"}
 }
 
-// editorRunner opens a path in the user's editor (editorCommand(configured)) while the
-// TUI is suspended.
-func editorRunner(configured string) func(path string, done func(error) tea.Msg) tea.Cmd {
+// editorRunner opens a path in the user's editor (editorCommand(configured, e), found in
+// e's PATH and run with e's variables) while the TUI is suspended.
+func editorRunner(configured string, e env.Env) func(path string, done func(error) tea.Msg) tea.Cmd {
 	return func(path string, done func(error) tea.Msg) tea.Cmd {
-		args := editorCommand(configured)
-		if _, err := exec.LookPath(args[0]); err != nil {
+		args := editorCommand(configured, e)
+		// Not stopped by a context: the user closes the editor (as before).
+		c, err := env.Command(context.Background(), e, args[0], append(args[1:], path)...)
+		if err != nil {
 			return func() tea.Msg { return done(errors.New("エディター (" + args[0] + ") が見つかりません")) }
 		}
-		return tea.ExecProcess(exec.Command(args[0], append(args[1:], path)...), done)
+		return tea.ExecProcess(c, done)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/approvalkey"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
@@ -49,7 +50,7 @@ func TestAttackGetStatusReviewsIsNotAWrite(t *testing.T) {
 	fake.ServeOthers("me").Repo("octo", "hello",
 		fakegithub.OtherPR{Number: 7, Title: "t", Author: "alice", Users: []string{"me"}, UpdatedAt: time.Now()})
 	ctx := context.Background()
-	fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(f.repo.Dir))
+	fo, err := workspace.New(xdg.ConfigDir(env.OS()), filepath.Dir(f.repo.Dir))
 	if err != nil {
 		t.Fatal(err)
 	}

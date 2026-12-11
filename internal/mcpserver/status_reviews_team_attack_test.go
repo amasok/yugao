@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
@@ -37,7 +38,7 @@ func TestAttackGetStatusReviewsViewerTeamsAndHostileTeams(t *testing.T) {
 			UpdatedAt: time.Now(),
 		})
 	ctx := context.Background()
-	fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(f.repo.Dir))
+	fo, err := workspace.New(xdg.ConfigDir(env.OS()), filepath.Dir(f.repo.Dir))
 	if err != nil {
 		t.Fatal(err)
 	}

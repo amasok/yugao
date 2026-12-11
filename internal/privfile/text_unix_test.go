@@ -24,7 +24,7 @@ func TestRefusalsInEnglish(t *testing.T) {
 	}
 	var errs []error
 	for _, p := range []string{file, "/", git, filepath.Join(t.TempDir(), "none")} {
-		_, err := OpenDirAs(p, nil, exCalled)
+		_, err := OpenDirAs(p, nil, exCalled, os.Getenv("HOME"))
 		errs = append(errs, err)
 	}
 	errs = append(errs, ErrMoved)

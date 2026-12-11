@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // #99 の 2: the worktrees are still found when a folder above the repository is a link
@@ -32,7 +34,7 @@ func TestWorktreesAttackLinkAboveBareForms(t *testing.T) {
 		b := gitfixture.NewBare(t, form)
 		via := aliasOf(t, b.Dir)
 		for _, place := range []string{"", "."} {
-			w, err := RepoWorktrees(via, place)
+			w, err := RepoWorktrees(via, place, os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 			if got := listOf(t, w, err); got != "feat=feat/x,main=main" {
 				t.Errorf("form %d place %q through a link above: %q", form, place, got)
 			}
@@ -46,7 +48,7 @@ func TestWorktreesAttackLinkAboveBareForms(t *testing.T) {
 func TestWorktreesAttackLinkAboveNameGit(t *testing.T) {
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	via := aliasOf(t, b.Dir)
-	w, err := RepoWorktrees(via, b.WorktreeDir)
+	w, err := RepoWorktrees(via, b.WorktreeDir, os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if len(w.List) != 2 {
 		t.Errorf("form 3 through a link above: %+v, %v", w, err)
 	}
@@ -59,7 +61,7 @@ func TestWorktreesAttackLinkAboveDeepPlace(t *testing.T) {
 	}
 	x.r.Git("worktree", "add", "-q", "-b", "deep", filepath.Join(".worktrees", "a", "b", "w"))
 	for _, dir := range []string{x.r.Dir, aliasOf(t, x.r.Dir)} {
-		w, err := RepoWorktrees(dir, ".worktrees/a/b")
+		w, err := RepoWorktrees(dir, ".worktrees/a/b", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +70,7 @@ func TestWorktreesAttackLinkAboveDeepPlace(t *testing.T) {
 		}
 	}
 	// A place two deep that does not exist is no worktree, no error.
-	if w, err := RepoWorktrees(x.r.Dir, ".worktrees/a/none"); err != nil || len(w.List) != 0 {
+	if w, err := RepoWorktrees(x.r.Dir, ".worktrees/a/none", os.Getenv("HOME"), xdg.ConfigDir(env.OS())); err != nil || len(w.List) != 0 {
 		t.Errorf("missing deep place: %+v, %v", w, err)
 	}
 }
@@ -95,7 +97,7 @@ func TestWorktreesAttackBareCommonSwapped(t *testing.T) {
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	other := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	swapOnResolve(t, b.Common, other.Common)
-	w, err := RepoWorktrees(b.Dir, "")
+	w, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if err == nil && len(w.List) != 0 {
 		t.Fatalf("a .git made a link was followed: %+v", w)
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -21,7 +22,7 @@ func noKeyNoGh(t *testing.T) string {
 	t.Helper()
 	// A settings folder of this test's own: the package's key is shared by its tests.
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(t.TempDir(), "config"))
-	dir := xdg.ConfigDir()
+	dir := xdg.ConfigDir(env.OS())
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

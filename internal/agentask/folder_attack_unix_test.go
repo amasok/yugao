@@ -371,7 +371,7 @@ func TestFolderAttackFolderReplacedBeforeWrite(t *testing.T) {
 	_ = os.Mkdir(dir, 0o700)
 	f, _ := fastFolder(t, 200*time.Millisecond)
 	f.open = func() (*privfile.Dir, error) {
-		d, err := privfile.OpenDirAs(dir, nil, testCalled)
+		d, err := privfile.OpenDirAs(dir, nil, testCalled, os.Getenv("HOME"))
 		if err != nil {
 			return nil, err
 		}
@@ -402,7 +402,7 @@ func TestFolderAttackRefusedFolders(t *testing.T) {
 				ownDirs = []string{dir}
 			}
 			f := &folder{
-				open:    func() (*privfile.Dir, error) { return privfile.OpenDirAs(dir, ownDirs, testCalled) },
+				open:    func() (*privfile.Dir, error) { return privfile.OpenDirAs(dir, ownDirs, testCalled, os.Getenv("HOME")) },
 				timeout: time.Second, poll: 10 * time.Millisecond, settle: 50 * time.Millisecond,
 			}
 			_, err := f.Ask(context.Background(), "q")

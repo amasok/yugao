@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // Attack tests of [agent] (Issue #35 stage 1, design.md 2 章, design-entry.md 10 章).
@@ -26,7 +28,7 @@ func TestAgentAttackFileModes(t *testing.T) {
 		if err := os.Chmod(path, tc.mode); err != nil {
 			t.Fatal(err)
 		}
-		cfg, err := Load()
+		cfg, err := Load(env.OS())
 		if err != nil {
 			t.Fatalf("%o: %v", tc.mode, err)
 		}
@@ -50,13 +52,13 @@ func TestAgentAttackSymlinkedConfig(t *testing.T) {
 	if err := os.Symlink(target, path); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err := Load(); err != nil || len(cfg.Agent.Command) != 1 {
+	if cfg, err := Load(env.OS()); err != nil || len(cfg.Agent.Command) != 1 {
 		t.Fatalf("a link to an own file: %+v %v", cfg.Agent, err)
 	}
 	if err := os.Chmod(target, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err := Load(); err != nil || len(cfg.Agent.Command) != 0 || cfg.AgentRefused == "" {
+	if cfg, err := Load(env.OS()); err != nil || len(cfg.Agent.Command) != 0 || cfg.AgentRefused == "" {
 		t.Fatalf("a link to a file others write: %+v %q %v", cfg.Agent, cfg.AgentRefused, err)
 	}
 }
@@ -70,7 +72,7 @@ func TestAgentAttackInvalidLeavesNoCommand(t *testing.T) {
 		"[agent]\ncommand = [\"claude\", \"a\\u0000b\"]",
 	} {
 		writeConfig(t, body)
-		cfg, err := Load()
+		cfg, err := Load(env.OS())
 		if err == nil || len(cfg.Agent.Command) != 0 {
 			t.Errorf("%s: %q %v", body, cfg.Agent.Command, err)
 		}
@@ -107,7 +109,7 @@ func TestAgentAttackTimeoutEdges(t *testing.T) {
 func mustAgent(t *testing.T, body string) (a struct{ TimeoutDuration func() time.Duration }) {
 	t.Helper()
 	writeConfig(t, body)
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err != nil {
 		t.Fatal(err)
 	}

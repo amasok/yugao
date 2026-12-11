@@ -7,8 +7,6 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/workspace"
-	"github.com/amasok/yugao/internal/xdg"
 )
 
 // The status, only read (openspec/changes/archive/2026-12-05-status-jsondesign.md 2・3・6 章): the stores are
@@ -22,17 +20,14 @@ import (
 // that is the only GitHub client and the only file written. Other options but the tests'
 // are not used.
 func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, error) {
-	var o options
-	for _, f := range opts {
-		f(&o)
-	}
-	place, err := Locate(ctx, dir)
+	o := newOptions(opts)
+	place, err := Locate(ctx, dir, opts...)
 	if err != nil {
 		return nil, err
 	}
 	if place.Cross {
-		cfg := xdg.ConfigDir()
-		reg := workspace.NewRegistry(cfg)
+		cfg := o.configDir()
+		reg := o.registry()
 		cache := newRegCache(reg, cfg)
 		st := app.NewStatus(readmodel.StatusFolder, registryAdapter{reg: reg, cache: cache}, registryPeeker{cache: cache}, app.SystemClock{})
 		if o.reviews {
@@ -60,7 +55,7 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 		st.WithReviews(repoReviews(o, loc.Common, loc.Top))
 	}
 	if o.planned {
-		st.WithPlanned(repoPlanned(loc.Common, loc.Top))
+		st.WithPlanned(repoPlanned(o, loc.Common, loc.Top))
 	}
 	return st, nil
 }

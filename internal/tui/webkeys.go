@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/browser"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/webauthn"
 )
@@ -31,7 +30,8 @@ type WebKeys struct {
 	// W says it cannot).
 	Credentials app.WebCredentials
 	Registrar   app.WebRegistrar
-	// OpenURL opens the registration's page (nil: browser.OpenLoopback).
+	// OpenURL opens the registration's page (cmd/yugao gives browser.OpenLoopback; nil:
+	// nothing is opened, and the registration fails).
 	OpenURL func(url string) error
 	// Settle is how long after the browser was opened y is not taken (0: webSettle).
 	Settle time.Duration
@@ -134,7 +134,7 @@ func openWebKeys(ctx context.Context, opt WebKeys, now func() time.Time) (*webKe
 		return nil, nil, "この画面では Web の承認の鍵を扱えません"
 	}
 	if opt.OpenURL == nil {
-		opt.OpenURL = browser.OpenLoopback
+		opt.OpenURL = noBrowser
 	}
 	if now == nil {
 		now = time.Now

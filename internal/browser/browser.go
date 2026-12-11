@@ -2,34 +2,35 @@
 package browser
 
 import (
+	"context"
 	"errors"
 	"net/url"
-	"os"
-	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Open opens url in the default browser (macOS: open, Linux: xdg-open). Only https URLs
-// are opened: `open` would also run file:// paths and custom schemes (other apps).
-func Open(rawURL string) error {
+// are opened: `open` would also run file:// paths and custom schemes (other apps). The
+// command is found in e's PATH (and the display read from e).
+func Open(e env.Env, rawURL string) error {
 	if u, err := url.Parse(rawURL); err != nil || u.Scheme != "https" || u.Host == "" {
 		return i18n.Errorf(tNotHTTPS, rawURL)
 	}
-	return start(rawURL)
+	return start(e, rawURL)
 }
 
 // OpenLoopback opens the page of a server yugao runs on this machine (`yugao web`,
 // openspec/changes/archive/2026-12-07-web-approval design.md 1 章): only http://localhost:<port>/, with a
 // query (the token) and nothing else: no other host, path, user or fragment.
-func OpenLoopback(rawURL string) error {
+func OpenLoopback(e env.Env, rawURL string) error {
 	if !loopbackURL(rawURL) {
 		return i18n.Errorf(tNotLoopback)
 	}
-	return start(rawURL)
+	return start(e, rawURL)
 }
 
 func loopbackURL(rawURL string) bool {
@@ -46,20 +47,25 @@ func loopbackURL(rawURL string) bool {
 	return err == nil && p > 0 && p <= 65535 && strconv.Itoa(p) == u.Port() && u.Host == "localhost:"+u.Port()
 }
 
-// start runs the command that opens rawURL (a variable so that a test sees what would be
-// opened without opening it).
-var start = func(rawURL string) error {
-	var cmd string
+// start runs the command that opens rawURL: open (macOS) or xdg-open (Linux, when e has a
+// display), found in e's PATH and given e's variables.
+func start(e env.Env, rawURL string) error {
+	var name string
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = "open"
+		name = "open"
 	case "linux":
-		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		if env.Get(e, "DISPLAY") == "" && env.Get(e, "WAYLAND_DISPLAY") == "" {
 			return i18n.Errorf(tNoDisplay)
 		}
-		cmd = "xdg-open"
+		name = "xdg-open"
 	default:
 		return errors.New("unsupported OS: " + runtime.GOOS)
 	}
-	return exec.Command(cmd, rawURL).Start()
+	// Not stopped by a context: the browser outlives the call (as before).
+	cmd, err := env.Command(context.Background(), e, name, rawURL)
+	if err != nil {
+		return err
+	}
+	return cmd.Start()
 }

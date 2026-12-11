@@ -36,8 +36,9 @@ type Called struct {
 // an existing folder, not /, the home folder or a folder above it, nor in (or at) any of
 // own (yugao's own folders), owned by the user and writable by no one else, no folder of
 // its real path starting with ".", not ~/Library nor in it, without .git in it. It removes
-// the temporary files a write that was stopped left there.
-func OpenDirAs(path string, own []string, c Called) (*Dir, error) {
+// the temporary files a write that was stopped left there. home is the user's home folder
+// ("" when there is none: then neither it nor ~/Library is checked).
+func OpenDirAs(path string, own []string, c Called, home string) (*Dir, error) {
 	name, advice := c.Name, c.Advice
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -58,7 +59,7 @@ func OpenDirAs(path string, own []string, c Called) (*Dir, error) {
 		return nil, i18n.Errorf(tRoot, name, advice)
 	}
 	// compared as files, not as names: a case-insensitive file system has many names for one
-	if home, err := os.UserHomeDir(); err == nil && under(home, fi) {
+	if home != "" && under(home, fi) {
 		return nil, i18n.Errorf(tHome, name, advice)
 	}
 	for _, o := range own {
@@ -73,7 +74,7 @@ func OpenDirAs(path string, own []string, c Called) (*Dir, error) {
 			return nil, i18n.Errorf(tHidden, name, advice)
 		}
 	}
-	if inLibrary(real) {
+	if inLibrary(real, home) {
 		return nil, i18n.Errorf(tLibrary, name, advice)
 	}
 	if err := checkOwner(fi); err != nil {
@@ -91,10 +92,10 @@ func OpenDirAs(path string, own []string, c Called) (*Dir, error) {
 // write left (a younger one may be another yugao's write going on).
 const staleTemp = 10 * time.Minute
 
-// inLibrary reports whether real is ~/Library or in it (macOS's apps' settings and data).
-func inLibrary(real string) bool {
-	home, err := os.UserHomeDir()
-	if err != nil {
+// inLibrary reports whether real is ~/Library or in it (macOS's apps' settings and data),
+// home being the home folder ("": none).
+func inLibrary(real, home string) bool {
+	if home == "" {
 		return false
 	}
 	h, err := filepath.EvalSymlinks(home)

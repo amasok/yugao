@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -160,7 +161,7 @@ func TestAttackStateRewriteOfDiscardedApproval(t *testing.T) {
 // Without the key (deleted, replaced, a link, made wide, wrong size) nothing is sent, and
 // a key is never used from inside the repository.
 func TestAttackKey(t *testing.T) {
-	keyPath := func() string { return filepath.Join(xdg.ConfigDir(), approvalkey.FileName) }
+	keyPath := func() string { return filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName) }
 	for _, tc := range []struct {
 		name  string
 		after func(t *testing.T)

@@ -33,18 +33,20 @@ func registryPlanned(reg *workspace.Registry, cache *regCache) app.StatusPlanned
 
 // repoPlanned is the reader of the planned branches of the repository whose common
 // directory is common, run in the work tree top (the repository's own or a linked
-// worktree of it): matched as the owner/name is (registeredRepo), read again at every
-// reading. None when it is not registered. A reading given up on (out of time) that still
-// runs is not joined by another (the MCP server reads at every get_status).
-func repoPlanned(common, top string) app.StatusPlannedReader {
+// worktree of it): matched as the owner/name is (registeredRepo, in o's registration),
+// read again at every reading. None when it is not registered. A reading given up on (out
+// of time) that still runs is not joined by another (the MCP server reads at every
+// get_status).
+func repoPlanned(o options, common, top string) app.StatusPlannedReader {
 	reads := &app.PlannedReads{}
 	name := repoName(common)
+	reg := o.registry()
 	return app.PlannedReaderFunc(func(ctx context.Context) readmodel.StatusPlanned {
-		es, entry, ok := registeredRepo{common: common, top: top}.registration(ctx)
+		es, entry, ok := registeredRepo{common: common, top: top, reg: reg}.registration(ctx)
 		if !ok {
 			return readmodel.PlannedNotRead(app.ErrNoPlannedPlace.Error())
 		}
-		one := singlePlannedRepo{name: name, common: common, entry: entry, planned: es.Planned}
+		one := singlePlannedRepo{name: name, common: common, entry: entry, planned: es.Planned, reg: reg}
 		return reads.Of(ctx, one, one, name)
 	})
 }
@@ -54,6 +56,7 @@ type singlePlannedRepo struct {
 	common  string
 	entry   workspace.Entry
 	planned string
+	reg     *workspace.Registry // where the home and settings' folders come from
 }
 
 func (s singlePlannedRepo) Load(context.Context) (app.Registration, error) {
@@ -73,7 +76,7 @@ func (s singlePlannedRepo) Load(context.Context) (app.Registration, error) {
 }
 
 func (s singlePlannedRepo) Worktrees(_ context.Context, _, dir string) (app.Worktrees, error) {
-	w, err := workspace.RepoWorktrees(s.entry.Path, dir)
+	w, err := s.reg.RepoWorktrees(s.entry.Path, dir)
 	if errors.Is(err, workspace.ErrMissing) {
 		return app.Worktrees{}, errMissing
 	}

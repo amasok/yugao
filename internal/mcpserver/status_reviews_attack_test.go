@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
@@ -31,7 +32,7 @@ func TestAttackGetStatusReviewsRegistered(t *testing.T) {
 		fakegithub.OtherPR{Number: 7, Title: "見て\x1b[2J", Author: "alice", Users: []string{"me"}, UpdatedAt: time.Now()},
 		fakegithub.OtherPR{Number: 8, Title: "no ask", Author: "bob", UpdatedAt: time.Now().Add(-time.Hour)})
 	ctx := context.Background()
-	fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(f.repo.Dir))
+	fo, err := workspace.New(xdg.ConfigDir(env.OS()), filepath.Dir(f.repo.Dir))
 	if err != nil {
 		t.Fatal(err)
 	}

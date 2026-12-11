@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/workspace"
@@ -89,7 +90,7 @@ func TestGlobalRegistrySameRowsAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 
 	bare := gitfixture.NewBare(t, gitfixture.FormDotGit)
 
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	for _, e := range []workspace.Entry{
 		{GitHub: "acme/api", Path: api},
 		{GitHub: "other/web", Path: web},
@@ -205,7 +206,7 @@ func TestLocateDotfilesHomeAndGlobalCross(t *testing.T) {
 	// An unrelated repository in repos.toml is still what OpenCross shows.
 	other := filepath.Join(base, "other")
 	mkRepo(t, other)
-	if err := workspace.NewRegistry(xdg.ConfigDir()).Add(workspace.Entry{GitHub: "acme/other", Path: other}, false); err != nil {
+	if err := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME")).Add(workspace.Entry{GitHub: "acme/other", Path: other}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -251,7 +252,7 @@ func TestFoldersTOMLOnlyReadsSameRowsWithoutMigrating(t *testing.T) {
 	mkRepo(t, filepath.Join(dirB, "docs"))
 	gitfixture.At(t, filepath.Join(dirA, "api")).Git("worktree", "add", "-q", "-b", "feat/plan", filepath.Join(".worktrees", "plan"), "main")
 
-	foA, err := workspace.New(xdg.ConfigDir(), dirA)
+	foA, err := workspace.New(xdg.ConfigDir(env.OS()), dirA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +262,7 @@ func TestFoldersTOMLOnlyReadsSameRowsWithoutMigrating(t *testing.T) {
 	if err := foA.SetWorktrees(".worktrees"); err != nil {
 		t.Fatal(err)
 	}
-	foB, err := workspace.New(xdg.ConfigDir(), dirB)
+	foB, err := workspace.New(xdg.ConfigDir(env.OS()), dirB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,12 +270,12 @@ func TestFoldersTOMLOnlyReadsSameRowsWithoutMigrating(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	foldersPath := filepath.Join(xdg.ConfigDir(), workspace.FoldersFile)
+	foldersPath := filepath.Join(xdg.ConfigDir(env.OS()), workspace.FoldersFile)
 	beforeFolders, err := os.ReadFile(foldersPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reposPath := filepath.Join(xdg.ConfigDir(), workspace.ReposFile)
+	reposPath := filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile)
 	if _, err := os.Lstat(reposPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("repos.toml exists beforehand: %v", err)
 	}
@@ -350,7 +351,7 @@ func TestGlobalRegistry1000EntriesPerformance(t *testing.T) {
 		keys = append(keys, p)
 		fmt.Fprintf(&b, "[[repo]]\npath = %q\n", p)
 	}
-	cfgDir := xdg.ConfigDir()
+	cfgDir := xdg.ConfigDir(env.OS())
 	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +444,7 @@ func TestRegCacheInvalidationAndExternalEdits(t *testing.T) {
 	}
 
 	// 2. External repos.toml replacement is detected by Lstat stamp.
-	reposPath := filepath.Join(xdg.ConfigDir(), workspace.ReposFile)
+	reposPath := filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile)
 	body := fmt.Sprintf("version = 1\n[[repo]]\ngithub = \"acme/repo2\"\npath = %q\n", repo2)
 	if err := os.WriteFile(reposPath, []byte(body), 0o600); err != nil {
 		t.Fatal(err)

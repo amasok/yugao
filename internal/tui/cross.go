@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -33,8 +32,8 @@ type CrossOptions struct {
 	Cross *app.Cross
 	// Folder is the launched folder's real path (used for folder scan tab and crumb).
 	Folder string
-	// Home is the user's home folder for shortening disambiguated paths (falls back to
-	// os.UserHomeDir).
+	// Home is the user's home folder for shortening disambiguated paths ("": none, nothing
+	// is shortened; wire.CrossServices.Home).
 	Home string
 	// Upper is the repository above the folder that was passed over ("" none).
 	Upper string
@@ -195,10 +194,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 	if opt.PlannedPoll == 0 {
 		opt.PlannedPoll = 30 * time.Second
 	}
-	home := opt.Home
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	}
+	home := opt.Home // "": no home folder (it is not read here, design.md 2.1)
 	if home != "" {
 		home = filepath.Clean(home)
 	}

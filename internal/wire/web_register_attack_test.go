@@ -23,6 +23,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/webauthn"
 	"github.com/amasok/yugao/internal/webui"
 	"github.com/amasok/yugao/internal/xdg"
@@ -161,7 +162,7 @@ func fileBytes(t *testing.T, path string) []byte {
 
 func realCreds(t *testing.T) *approvalkey.WebCredentials {
 	t.Helper()
-	key := approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName))
+	key := approvalkey.New(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName))
 	creds := approvalkey.NewWebCredentials(key)
 	os.Remove(creds.Path())
 	t.Cleanup(func() { os.Remove(creds.Path()) })

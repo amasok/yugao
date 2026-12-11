@@ -5,6 +5,8 @@ package config
 import (
 	"os"
 	"testing"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // The editor's refusal is its own: the agent's and the web approval's refusals are said
@@ -14,7 +16,7 @@ func TestEditorAttackRefusalsAreIndependent(t *testing.T) {
 	if err := os.Chmod(path, 0o664); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +29,7 @@ func TestEditorAttackRefusalsAreIndependent(t *testing.T) {
 	if err := os.Chmod(path, 0o640); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err = Load()
+	cfg, err = Load(env.OS())
 	if err != nil || cfg.UI.Editor != "vim" || cfg.EditorRefused != "" || !cfg.WebApproval.Enabled {
 		t.Errorf("0640: %+v %q %v", cfg.UI, cfg.EditorRefused, err)
 	}
@@ -37,7 +39,7 @@ func TestEditorAttackRefusalsAreIndependent(t *testing.T) {
 // editor on top of the error, and a missing file has none.
 func TestEditorAttackMissingFileNoRefusal(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err != nil || cfg.EditorRefused != "" || cfg.UI.Editor != "" {
 		t.Errorf("%+v %q %v", cfg.UI, cfg.EditorRefused, err)
 	}
