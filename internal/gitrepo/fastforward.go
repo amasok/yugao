@@ -12,12 +12,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 )
 
 // The fast-forward (design.md 5.7, ADR 0110): GitHub's branch has commits the local one
@@ -211,7 +211,7 @@ func (r *Repo) checkWorktree(w string) (outbox.FFWorktree, error) {
 		}
 		return outbox.FFWorktree{Path: w, GitDir: r.common, Main: true}, nil
 	}
-	if !fi.Mode().IsRegular() || !ownedByMe(fi) {
+	if !fi.Mode().IsRegular() || !safefile.OwnedByMe(fi) {
 		return bad("the work tree's .git is not a file of the user's")
 	}
 	s, err := readPointer(dotgit)
@@ -263,35 +263,21 @@ func (r *Repo) checkStore() error {
 // plainDir: p is a folder (not a link to one) of the user's.
 func plainDir(p string) bool {
 	fi, err := os.Lstat(p)
-	return err == nil && fi.IsDir() && fi.Mode()&os.ModeSymlink == 0 && ownedByMe(fi)
+	return err == nil && fi.IsDir() && fi.Mode()&os.ModeSymlink == 0 && safefile.OwnedByMe(fi)
 }
 
 // readPointer reads a small file of one line (a .git file, gitdir, commondir) without
 // following a link or waiting on a FIFO.
 func readPointer(p string) (string, error) {
-	fi, err := os.Lstat(p)
+	notSmall := errors.New("not a small plain file")
+	b, _, err := safefile.Read(p, safefile.Policy{
+		Max: maxPointer,
+		Errors: safefile.Errors{
+			Link: notSmall, NotRegular: notSmall, Swapped: notSmall, TooLarge: notSmall,
+		},
+	})
 	if err != nil {
 		return "", err
-	}
-	if !fi.Mode().IsRegular() || fi.Size() > maxPointer {
-		return "", errors.New("not a small plain file")
-	}
-	// Opened without following a link or waiting, and looked at again: it may have been
-	// replaced since the Lstat.
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK|noFollow, 0)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
-		return "", errors.New("not a small plain file")
-	}
-	b, err := io.ReadAll(io.LimitReader(f, maxPointer+1))
-	if err != nil {
-		return "", err
-	}
-	if len(b) > maxPointer {
-		return "", errors.New("not a small plain file")
 	}
 	s := strings.TrimRight(string(b), "\r\n")
 	if strings.ContainsAny(s, "\x00\n\r") {
@@ -932,7 +918,7 @@ func (r *Repo) CleanFastForward(ctx context.Context) error {
 		}
 		p := filepath.Join(tmp, e.Name())
 		fi, err := os.Lstat(p)
-		if err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 || !ownedByMe(fi) || time.Since(fi.ModTime()) < staleFFTemp {
+		if err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 || !safefile.OwnedByMe(fi) || time.Since(fi.ModTime()) < staleFFTemp {
 			continue
 		}
 		os.RemoveAll(p)

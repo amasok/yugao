@@ -1,9 +1,7 @@
 package wire
 
 import (
-	"bytes"
 	"context"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 	"github.com/amasok/yugao/internal/workspace"
 )
 
@@ -127,7 +126,8 @@ func ownTreeOf(ctx context.Context, e env.Env, dir, top, common string) bool {
 	if err != nil {
 		return false
 	}
-	if !under(dir, top) {
+	// dir is top or a folder under it, as files (its real path walked up to the root).
+	if tfi, err := os.Stat(top); err != nil || !safefile.Under(dir, tfi) {
 		return false
 	}
 	cfi, err := os.Stat(common)
@@ -198,54 +198,22 @@ func ownTreeOf(ctx context.Context, e env.Env, dir, top, common string) bool {
 	return err == nil && os.SameFile(nfi, fi)
 }
 
-// under reports whether dir is top or a folder under it, as files: dir and its parents
-// are compared with top until the root.
-func under(dir, top string) bool {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return false
-	}
-	d, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return false
-	}
-	tfi, err := os.Stat(top)
-	if err != nil {
-		return false
-	}
-	for {
-		if fi, err := os.Stat(d); err == nil && os.SameFile(fi, tfi) {
-			return true
-		}
-		parent := filepath.Dir(d)
-		if parent == d {
-			return false
-		}
-		d = parent
-	}
+// smallPolicy is how a gitfile and a worktree's gitdir are read: the user's regular file
+// (not a link, nor a FIFO or a link put in its place before the open), at most 4 KiB,
+// without NUL. Every refusal is os.ErrInvalid.
+var smallPolicy = safefile.Policy{
+	Max:   4 << 10,
+	Owner: safefile.OwnedByMe,
+	NoNUL: true,
+	Errors: safefile.Errors{
+		Link: os.ErrInvalid, NotRegular: os.ErrInvalid, Swapped: os.ErrInvalid, NotMine: os.ErrInvalid,
+		Writable: os.ErrInvalid, TooLarge: os.ErrInvalid, NUL: os.ErrInvalid,
+	},
 }
 
-// readSmall reads a small regular file (a gitfile, a worktree's gitdir), not following a
-// link at its last element, at most 4 KiB.
+// readSmall reads a small regular file (a gitfile, a worktree's gitdir) as smallPolicy
+// says.
 func readSmall(path string) ([]byte, error) {
-	fi, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, os.ErrInvalid
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, 4<<10+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > 4<<10 || bytes.IndexByte(b, 0) >= 0 {
-		return nil, os.ErrInvalid
-	}
-	return b, nil
+	b, _, err := safefile.Read(path, smallPolicy)
+	return b, err
 }

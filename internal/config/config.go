@@ -5,9 +5,7 @@ package config
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"os"
 	"slices"
 
 	"github.com/pelletier/go-toml/v2"
@@ -15,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/xdg"
@@ -72,34 +71,19 @@ func LoadFile(path string) (Config, error) {
 }
 
 // readFile reads path, a regular file of at most MaxFileSize bytes, with what the open
-// file is (its owner and mode, for [agent] command).
+// file is (its owner and mode, for [agent] command). A config.toml may be a link to the
+// user's file elsewhere (dotfiles): the link is resolved first, and the file it leads to
+// is read without following a link or waiting on a FIFO put in its place after.
 func readFile(path string) ([]byte, fs.FileInfo, error) {
-	// Checked before opening too: opening a FIFO would wait for a writer.
-	if fi, err := os.Stat(path); err != nil {
-		return nil, nil, err
-	} else if !fi.Mode().IsRegular() {
-		return nil, nil, fmt.Errorf("%s is not a regular file", path)
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return nil, nil, err
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, nil, fmt.Errorf("%s is not a regular file", path)
-	}
-	b, err := io.ReadAll(io.LimitReader(f, MaxFileSize+1))
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(b) > MaxFileSize {
-		return nil, nil, fmt.Errorf("%s is larger than %d bytes", path, MaxFileSize)
-	}
-	return b, fi, nil
+	notRegular := fmt.Errorf("%s is not a regular file", path)
+	return safefile.Read(path, safefile.Policy{
+		Max:        MaxFileSize,
+		FollowLink: true,
+		Errors: safefile.Errors{
+			Link: notRegular, NotRegular: notRegular, Swapped: notRegular,
+			TooLarge: fmt.Errorf("%s is larger than %d bytes", path, MaxFileSize),
+		},
+	})
 }
 
 func validate(c Config) error {

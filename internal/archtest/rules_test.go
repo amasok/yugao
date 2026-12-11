@@ -79,6 +79,10 @@ var layers = map[string]layer{
 	// Text already safe on one line and within n characters (OneLine, Clip), for the
 	// packages that used to keep a copy of each (Issue #124).
 	"internal/textfit": layerCommon,
+	// Reading a small file someone else may change, in one way (Lstat, O_NOFOLLOW|
+	// O_NONBLOCK, the same regular file), with whose it is and whether a path is inside
+	// a folder (Issue #131).
+	"internal/safefile": layerCommon,
 
 	"internal/tui":       layerEntry,
 	"internal/webui":     layerEntry, // yugao web (openspec/changes/archive/2026-12-07-web-approval design.md 7 章)

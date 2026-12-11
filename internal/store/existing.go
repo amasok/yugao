@@ -19,6 +19,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 )
 
 // Opening a store that is already there, without making, migrating or mending anything
@@ -230,7 +231,7 @@ func (o *opening) checkCommon(g string, fi fs.FileInfo) error {
 		return placeError(g, tWhySymlink)
 	case !fi.IsDir():
 		return placeError(g, tWhyNotDir)
-	case !ownedByMe(fi, o.uid):
+	case !safefile.OwnedBy(fi, o.uid):
 		return placeError(g, tWhyNotMine)
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
 		return placeError(g, tWhyGroupWrite)

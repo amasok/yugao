@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"bytes"
 	"errors"
 	"io"
 	"io/fs"
@@ -17,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -535,33 +535,7 @@ func openRootAt(p string, fi fs.FileInfo) (*os.Root, error) {
 // readSmallIn reads name in root: not a link (nor a FIFO waited on), a regular file of the
 // user's, at most max bytes, with no NUL. It gives the file's information too.
 func (pr *probe) readSmallIn(root *os.Root, name string, max int64) ([]byte, fs.FileInfo, error) {
-	fi, err := root.Lstat(name)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !fi.Mode().IsRegular() || !pr.mine(fi) || fi.Size() > max {
-		return nil, nil, errNotWorktree
-	}
-	f, err := root.OpenFile(name, os.O_RDONLY|noFollow, 0)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return nil, nil, err
-	}
-	if !os.SameFile(fi, st) || !st.Mode().IsRegular() || !pr.mine(st) || st.Size() > max {
-		return nil, nil, errNotWorktree
-	}
-	b, err := io.ReadAll(io.LimitReader(f, max+1))
-	if err != nil {
-		return nil, nil, err
-	}
-	if int64(len(b)) > max || bytes.IndexByte(b, 0) >= 0 {
-		return nil, nil, errNotWorktree
-	}
-	return b, fi, nil
+	return safefile.ReadIn(root, name, pr.smallPolicy(max, errNotWorktree))
 }
 
 // oneLine is b's one line (an ending newline, and a carriage return before it, allowed)
