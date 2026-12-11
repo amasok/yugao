@@ -29,7 +29,7 @@ func TestAttackPushPinsWinOverTheRepository(t *testing.T) {
 	evil, marker := hookDir(t, "touch MARKER; exit 0")
 	gitIn(t, work, "config", "core.hooksPath", evil)
 	oid := commit(t, work, "a")
-	if err := Push(ctx, work, bare, oid, "feat/x", "core.hookspath="+good); err != nil {
+	if err := Push(ctx, osEnv, work, testRemote, oid, "feat/x", "core.hookspath="+good); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(marker); err == nil {
@@ -37,7 +37,7 @@ func TestAttackPushPinsWinOverTheRepository(t *testing.T) {
 	}
 	// Without the pin it would have run (the test means something).
 	oid2 := commit(t, work, "b")
-	if err := Push(ctx, work, bare, oid2, "feat/x"); err != nil {
+	if err := Push(ctx, osEnv, work, testRemote, oid2, "feat/x"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(marker); err != nil {
@@ -46,7 +46,7 @@ func TestAttackPushPinsWinOverTheRepository(t *testing.T) {
 	// A refusing hook in the pinned folder stops the push.
 	refuse, _ := hookDir(t, "exit 1")
 	oid3 := commit(t, work, "c")
-	if err := Push(ctx, work, bare, oid3, "feat/x", "core.hookspath="+refuse); err == nil {
+	if err := Push(ctx, osEnv, work, testRemote, oid3, "feat/x", "core.hookspath="+refuse); err == nil {
 		t.Error("pushed past a pinned hook that refuses")
 	}
 	if got := gitIn(t, bare, "rev-parse", "refs/heads/feat/x"); got == oid3 {
@@ -74,7 +74,7 @@ func TestAttackPinArgs(t *testing.T) {
 func TestAttackPushPinsOfBooleanWithoutValue(t *testing.T) {
 	ctx := context.Background()
 	work, _ := repos(t)
-	r, err := Open(ctx, work)
+	r, err := Open(ctx, osEnv, work)
 	if err != nil {
 		t.Fatal(err)
 	}

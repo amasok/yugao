@@ -39,7 +39,7 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 		return st, nil
 	}
 	// Place keeps no common directory: git is asked again, as Open asks it.
-	loc, err := gitrepo.Locate(ctx, place.Folder)
+	loc, err := gitrepo.Locate(ctx, o.env, place.Folder)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 		return nil, gitrepo.ErrBare
 	}
 	// As Open (#54): the store of another repository a rewritten .git names is not read.
-	if err := checkOwnTree(ctx, place.Folder, loc.Top, loc.Common); err != nil {
+	if err := checkOwnTree(ctx, o.env, place.Folder, loc.Top, loc.Common); err != nil {
 		return nil, err
 	}
 	st := RepoStatus(loc.Common)

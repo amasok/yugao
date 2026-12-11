@@ -224,7 +224,7 @@ func f(p interface{ Approve() }) { p.Approve() }`, 1},
 func f(p interface{ Approve() }) { p.Approve() }`, 0},
 		{"wire pushes", "internal/wire", `package wire
 import "github.com/amasok/yugao/internal/gitrepo"
-func f(r *gitrepo.Repo) { r.Push(nil, "", "", ""); gitrepo.Push(nil, "", "", "", "") }`, 2},
+func f(r *gitrepo.Repo) { r.Push(nil, "", "", ""); gitrepo.Push(nil, nil, "", "", "", "") }`, 2},
 		{"wire creates", "internal/wire", `package wire
 import gh "github.com/amasok/yugao/internal/github"
 func f(c *gh.Client) { c.CreatePullRequest(nil, gh.NewPullRequest{}) }`, 1},

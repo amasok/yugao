@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
@@ -13,7 +14,7 @@ import (
 func TestAttackUsualSettingsStillHold(t *testing.T) {
 	repo := gitfixture.New(t)
 	repo.Git("remote", "add", "origin", "https://github.com/octo/hello.git")
-	r, err := gitrepo.Open(ctx, repo.Dir)
+	r, err := gitrepo.Open(ctx, env.OS(), repo.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,7 +19,7 @@ func TestAttackLogForgedRecords(t *testing.T) {
 	bySubject := r.Commit("real" + fake)
 	r.Write("b", "b\n")
 	byTrailer := r.Commit("two\n\nYugao-Thread: th_x" + fake)
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}

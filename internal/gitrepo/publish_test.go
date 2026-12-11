@@ -9,7 +9,7 @@ func TestTrackingAndAhead(t *testing.T) {
 	ctx := context.Background()
 	work, _ := repos(t)
 	first := gitIn(t, work, "rev-parse", "main")
-	r, err := Open(ctx, work)
+	r, err := Open(ctx, osEnv, work)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,15 +38,14 @@ func TestTrackingAndAhead(t *testing.T) {
 // would be the real GitHub's.
 func TestRedirectForTests(t *testing.T) {
 	ctx := context.Background()
-	work, bare := repos(t)
-	localRemotes = false // only the redirect lets the folder be used
+	work, bare := plainRepos(t)
 	const u = "https://github.com/octo/hello.git"
 	RedirectForTests(t, u, bare)
 	oid := gitIn(t, work, "rev-parse", "HEAD")
-	if err := Push(ctx, work, u, oid, "feat/x"); err != nil {
+	if err := Push(ctx, osEnv, work, u, oid, "feat/x"); err != nil {
 		t.Fatal(err)
 	}
-	if got, found, err := LsRemote(ctx, work, u, "feat/x"); err != nil || !found || got != oid {
+	if got, found, err := LsRemote(ctx, osEnv, work, u, "feat/x"); err != nil || !found || got != oid {
 		t.Errorf("LsRemote = %s %v %v", got, found, err)
 	}
 	if got := gitIn(t, bare, "rev-parse", "refs/heads/feat/x"); got != oid {
@@ -62,20 +61,19 @@ func TestRedirectForTests(t *testing.T) {
 // there, never to the URL.
 func TestRedirectRepoForTests(t *testing.T) {
 	ctx := context.Background()
-	work, bare := repos(t)
-	work2, bare2 := repos(t)
-	localRemotes = false
+	work, bare := plainRepos(t)
+	work2, bare2 := plainRepos(t)
 	const u = "https://github.com/octo/hello.git"
 	RedirectRepoForTests(t, work, u, bare)
 	RedirectRepoForTests(t, work2, u, bare2)
 	oid := gitIn(t, work, "rev-parse", "HEAD")
-	if err := Push(ctx, work, u, oid, "feat/x"); err != nil {
+	if err := Push(ctx, osEnv, work, u, oid, "feat/x"); err != nil {
 		t.Fatal(err)
 	}
 	if got := gitIn(t, bare, "rev-parse", "refs/heads/feat/x"); got != oid {
 		t.Errorf("the first bare repository has %s", got)
 	}
-	if _, found, err := LsRemote(ctx, work2, u, "feat/x"); err != nil || found {
+	if _, found, err := LsRemote(ctx, osEnv, work2, u, "feat/x"); err != nil || found {
 		t.Errorf("the second repository's folder has the push: %v %v", found, err)
 	}
 	if got := testTarget(t.TempDir(), u); got == u || got == bare || got == bare2 {

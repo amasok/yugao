@@ -29,7 +29,7 @@ func (c *CrossServices) OpenPlanned(ctx context.Context, key, dir, branch string
 	if err != nil {
 		return nil, err
 	}
-	repo, err := gitrepo.Open(ctx, rdir)
+	repo, err := gitrepo.Open(ctx, c.env, rdir)
 	if err != nil {
 		return nil, err
 	}

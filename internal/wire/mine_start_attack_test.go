@@ -13,6 +13,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
@@ -108,7 +109,7 @@ func TestAttackOpenMineFailureNeverCreatesYugaoDir(t *testing.T) {
 	}
 
 	// Sanity: feat/on-main IS valid against default branch main (no store created yet here).
-	webRepo, err := gitrepo.Open(ctx, webDir)
+	webRepo, err := gitrepo.Open(ctx, env.OS(), webDir)
 	if err != nil {
 		t.Fatal(err)
 	}

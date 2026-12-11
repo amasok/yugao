@@ -32,12 +32,6 @@ var commandMakers = map[string]map[string]bool{
 	"syscall": {"Exec": true, "ForkExec": true, "StartProcess": true},
 }
 
-// envNotYetMoved are the packages that still read the process's environment or make
-// commands themselves, and the stage that moves them.
-var envNotYetMoved = map[string]string{
-	"internal/gitrepo": "段 2 で消す", // os.Environ and exec.CommandContext for git
-}
-
 // envOSCallers are where env.OS() (the process's environment) may be made: the package
 // and the function ("" for any function of the package) (6 章 3).
 var envOSCallers = []struct{ pkg, fn, why string }{
@@ -95,7 +89,6 @@ func TestEnvIsReadInOnePlace(t *testing.T) {
 // the module).
 func envUses(fset *token.FileSet, f *ast.File, pkg, rel string) []string {
 	inEnv := pkg == "internal/env"
-	_, notYet := envNotYetMoved[pkg]
 	names := map[string]string{} // local name -> import path
 	var bad []string
 	for _, imp := range f.Imports {
@@ -122,7 +115,7 @@ func envUses(fset *token.FileSet, f *ast.File, pkg, rel string) []string {
 	check := func(fn string, n ast.Node) {
 		ast.Inspect(n, func(n ast.Node) bool {
 			// A literal exec.Cmd{…} makes a command past LookPath and the Env.
-			if lit, ok := n.(*ast.CompositeLit); ok && !inEnv && !notYet {
+			if lit, ok := n.(*ast.CompositeLit); ok && !inEnv {
 				if sel, ok := lit.Type.(*ast.SelectorExpr); ok {
 					if x, ok := sel.X.(*ast.Ident); ok && names[x.Name] == "os/exec" && sel.Sel.Name == "Cmd" {
 						bad = append(bad, rel+":"+strconv.Itoa(fset.Position(lit.Pos()).Line)+" exec.Cmd{}")
@@ -144,7 +137,7 @@ func envUses(fset *token.FileSet, f *ast.File, pkg, rel string) []string {
 			at := rel + ":" + strconv.Itoa(fset.Position(sel.Pos()).Line) + " " + x.Name + "." + sel.Sel.Name
 			switch {
 			case envReaders[p][sel.Sel.Name] || commandMakers[p][sel.Sel.Name]:
-				if !inEnv && !notYet {
+				if !inEnv {
 					bad = append(bad, at)
 				}
 			case p == envPkgPath && sel.Sel.Name == "OS":
@@ -211,8 +204,9 @@ func f() {
 	if got := envUses(fset, f, "internal/env", "internal/env/p.go"); len(got) != 0 {
 		t.Errorf("internal/env: %q", got)
 	}
-	if got := envUses(fset, f, "internal/gitrepo", "internal/gitrepo/p.go"); len(got) != 1 {
-		t.Errorf("gitrepo (not yet moved) has only env.OS(): %q", got)
+	// gitrepo has no exception left (openspec/changes/test-env tasks.md 2.4).
+	if got := envUses(fset, f, "internal/gitrepo", "internal/gitrepo/p.go"); len(got) != 8 {
+		t.Errorf("gitrepo: found %d, want 8: %q", len(got), got)
 	}
 	// env.OS() in main of cmd/yugao is the one allowed there.
 	main := strings.Replace(src, "func f()", "func main()", 1)

@@ -156,7 +156,7 @@ func (g registryGate) Update(ctx context.Context, fn func(r *app.OthersRecord) b
 // repoReviews is the reader of the reviews of the repository whose common directory is
 // common, run in the work tree top: the owner/name the user registered for it only.
 func repoReviews(o options, common, top string) app.StatusReviewsReader {
-	reg := registeredOne{reg: registeredRepo{common: common, top: top, reg: o.registry()}, name: repoName(common)}
+	reg := registeredOne{reg: registeredRepo{common: common, top: top, reg: o.registry(), env: o.env}, name: repoName(common)}
 	insideFn := func() ([]string, error) { return []string{top, common}, nil }
 	return countedReviews(o, reg, othersGateOf(o, top, common), insideFn)
 }

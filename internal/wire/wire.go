@@ -215,7 +215,7 @@ func WithGitHubClient(newClient func(ctx context.Context) (*github.Client, error
 // and builds the use cases on them.
 func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	o := newOptions(opts)
-	repo, err := gitrepo.Open(ctx, dir)
+	repo, err := gitrepo.Open(ctx, o.env, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -228,11 +228,11 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	// The work tree's .git must be the repository's own before its store is opened (#54):
 	// a sandbox that rewrote .git (a link, a gitfile to another repository's, a linked
 	// worktree whose record does not name it back) does not read another store.
-	top, err := gitrepo.TopLevel(ctx, dir)
+	top, err := gitrepo.TopLevel(ctx, o.env, dir)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkOwnTree(ctx, dir, top, repo.CommonDir()); err != nil {
+	if err := checkOwnTree(ctx, o.env, dir, top, repo.CommonDir()); err != nil {
 		return nil, err
 	}
 	var st *store.Store
@@ -272,7 +272,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
 		q.WithLinkVerifier(verify)
 		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count).
-			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top, reg: o.registry()}).
+			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top, reg: o.registry(), env: o.env}).
 			WithAgentOthers(othersReader{reader}, othersGateOf(o, top, repo.CommonDir()))
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
 		s.Status = RepoStatus(repo.CommonDir()).WithReviews(agentReviews(s.Sync, repo.CommonDir())).

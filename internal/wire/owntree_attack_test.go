@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // #54: a work tree whose .git was rewritten (by a sandbox that can write it) to name
@@ -147,7 +149,7 @@ func TestOwnTreeRelativeWorktreeRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(rec, "gitdir"), rel+"\n")
-	if err := checkOwnTree(ctx, wt, wt, filepath.Join(r, ".git")); err != nil {
+	if err := checkOwnTree(ctx, env.OS(), wt, wt, filepath.Join(r, ".git")); err != nil {
 		t.Fatalf("checkOwnTree = %v", err)
 	}
 }

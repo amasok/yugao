@@ -22,10 +22,10 @@ func TestBareSubfoldersAreNotWorktrees(t *testing.T) {
 				if _, err := os.Stat(dir); err != nil {
 					continue
 				}
-				if _, err := Open(ctx, dir); !errors.Is(err, ErrBare) {
+				if _, err := Open(ctx, osEnv, dir); !errors.Is(err, ErrBare) {
 					t.Errorf("Open(G/%s) = %v, want ErrBare", sub, err)
 				}
-				loc, err := Locate(ctx, dir)
+				loc, err := Locate(ctx, osEnv, dir)
 				if err == nil && (!loc.Bare || loc.Top != "") {
 					t.Errorf("Locate(G/%s) = %+v", sub, loc)
 				}
@@ -33,10 +33,10 @@ func TestBareSubfoldersAreNotWorktrees(t *testing.T) {
 			entries, _ := os.ReadDir(filepath.Join(b.Common, "worktrees"))
 			for _, e := range entries {
 				dir := filepath.Join(b.Common, "worktrees", e.Name())
-				if r, err := Open(ctx, dir); err == nil {
+				if r, err := Open(ctx, osEnv, dir); err == nil {
 					t.Errorf("Open(G/worktrees/%s) opened: %+v", e.Name(), r)
 				}
-				if loc, err := Locate(ctx, dir); err == nil && loc.Top != "" {
+				if loc, err := Locate(ctx, osEnv, dir); err == nil && loc.Top != "" {
 					t.Errorf("Locate(G/worktrees/%s) = %+v", e.Name(), loc)
 				}
 			}
@@ -45,10 +45,10 @@ func TestBareSubfoldersAreNotWorktrees(t *testing.T) {
 			if err := os.MkdirAll(sub, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if loc, err := Locate(ctx, sub); err != nil || loc.Bare || loc.Top != b.Feature.Dir {
+			if loc, err := Locate(ctx, osEnv, sub); err != nil || loc.Bare || loc.Top != b.Feature.Dir {
 				t.Errorf("Locate(worktree/deep) = %+v, %v", loc, err)
 			}
-			if r, err := Open(ctx, sub); err != nil || !r.Bare() {
+			if r, err := Open(ctx, osEnv, sub); err != nil || !r.Bare() {
 				t.Errorf("Open(worktree/deep) = %v, %v", r, err)
 			}
 		})
@@ -83,23 +83,23 @@ func TestCoreBareSpellings(t *testing.T) {
 				f.Close()
 			}
 			wantBare := name != "0" && name != "false"
-			r, err := Open(ctx, b.Feature.Dir)
+			r, err := Open(ctx, osEnv, b.Feature.Dir)
 			if err != nil {
 				t.Fatalf("Open(worktree) = %v", err)
 			}
 			if r.Bare() != wantBare {
 				t.Errorf("Bare() = %v, want %v", r.Bare(), wantBare)
 			}
-			if loc, err := Locate(ctx, b.Feature.Dir); err != nil || loc.Top != b.Feature.Dir {
+			if loc, err := Locate(ctx, osEnv, b.Feature.Dir); err != nil || loc.Top != b.Feature.Dir {
 				t.Errorf("Locate(worktree) = %+v, %v", loc, err)
 			}
 			// The bare repository itself: refused as bare when core.bare says so. When it
 			// says not, gitrepo leaves it to wire's checkOwnTree (see
 			// TestWireRefusesCoreBareFalseGitDir).
-			if _, err := Open(ctx, b.Common); wantBare && !errors.Is(err, ErrBare) {
+			if _, err := Open(ctx, osEnv, b.Common); wantBare && !errors.Is(err, ErrBare) {
 				t.Errorf("Open(G) = %v, want ErrBare", err)
 			}
-			if loc, err := Locate(ctx, b.Common); err == nil && loc.Top != "" {
+			if loc, err := Locate(ctx, osEnv, b.Common); err == nil && loc.Top != "" {
 				t.Errorf("Locate(G) = %+v", loc)
 			}
 		})
@@ -128,7 +128,7 @@ func TestDefaultBranchOddBareHEAD(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := gitfixture.NewBare(t, gitfixture.FormDotGit)
-			r, err := Open(ctx, b.Feature.Dir)
+			r, err := Open(ctx, osEnv, b.Feature.Dir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -149,7 +149,7 @@ func TestDefaultBranchBareUsesCommonHEADNotWorktrees(t *testing.T) {
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	b.Git("branch", "dev", "main")
 	b.Git("symbolic-ref", "HEAD", "refs/heads/dev")
-	r, err := Open(ctx, b.Feature.Dir) // on feat/x
+	r, err := Open(ctx, osEnv, b.Feature.Dir) // on feat/x
 	if err != nil {
 		t.Fatal(err)
 	}

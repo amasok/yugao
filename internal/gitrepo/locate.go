@@ -5,6 +5,8 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // Location is where a folder is (openspec/changes/archive/2026-12-05-cross-repo-view design.md 2 章):
@@ -27,8 +29,8 @@ type Location struct {
 // out of time, refused by safe.directory, a repository's .git, …), or a bare repository
 // outside its worktrees (Bare). ErrNotRepo is not used
 // to tell them apart: it wraps every failure of git.
-func Locate(ctx context.Context, dir string) (Location, error) {
-	out, err := runC(ctx, dir, maxOutput, "rev-parse", "--path-format=absolute", "--git-common-dir")
+func Locate(ctx context.Context, e env.Env, dir string) (Location, error) {
+	out, err := runC(ctx, e, dir, maxOutput, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		var ge *Error
 		if errors.As(err, &ge) {
@@ -52,17 +54,17 @@ func Locate(ctx context.Context, dir string) (Location, error) {
 	// repository itself (outside every work tree) is told as Bare (openspec/changes/
 	// ghq-anywhere design-bare.md 4.1). A plain repository's .git is not: it fails below
 	// as before (no work tree).
-	bare, err := runC(ctx, common, maxOutput, "--git-dir="+common, "rev-parse", "--is-bare-repository")
+	bare, err := runC(ctx, e, common, maxOutput, "--git-dir="+common, "rev-parse", "--is-bare-repository")
 	if err != nil {
 		return Location{}, err
 	}
 	if strings.TrimSpace(string(bare)) == "true" {
-		inside, err := runC(ctx, dir, maxOutput, "rev-parse", "--is-inside-work-tree")
+		inside, err := runC(ctx, e, dir, maxOutput, "rev-parse", "--is-inside-work-tree")
 		if err != nil || strings.TrimSpace(string(inside)) != "true" {
 			return Location{Bare: true, Common: common}, nil
 		}
 	}
-	top, err := runC(ctx, dir, maxOutput, "rev-parse", "--show-toplevel")
+	top, err := runC(ctx, e, dir, maxOutput, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return Location{}, err
 	}

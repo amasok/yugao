@@ -42,7 +42,7 @@ func repoPlanned(o options, common, top string) app.StatusPlannedReader {
 	name := repoName(common)
 	reg := o.registry()
 	return app.PlannedReaderFunc(func(ctx context.Context) readmodel.StatusPlanned {
-		es, entry, ok := registeredRepo{common: common, top: top, reg: reg}.registration(ctx)
+		es, entry, ok := registeredRepo{common: common, top: top, reg: reg, env: o.env}.registration(ctx)
 		if !ok {
 			return readmodel.PlannedNotRead(app.ErrNoPlannedPlace.Error())
 		}

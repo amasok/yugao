@@ -23,7 +23,7 @@ func TestOpenBareForms(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b := gitfixture.NewBare(t, form)
 			for _, wt := range []*gitfixture.Repo{b.Main, b.Feature} {
-				r, err := Open(ctx, wt.Dir)
+				r, err := Open(ctx, osEnv, wt.Dir)
 				if err != nil {
 					t.Fatalf("Open(%s) = %v", wt.Dir, err)
 				}
@@ -31,27 +31,27 @@ func TestOpenBareForms(t *testing.T) {
 					t.Errorf("Open(%s): common %s bare %v, want %s", wt.Dir, r.CommonDir(), r.Bare(), b.Common)
 				}
 			}
-			if br, err := Open(ctx, b.Feature.Dir); err == nil {
+			if br, err := Open(ctx, osEnv, b.Feature.Dir); err == nil {
 				if got, err := br.CurrentBranch(ctx); err != nil || got != "feat/x" {
 					t.Errorf("CurrentBranch = %q, %v", got, err)
 				}
 			}
-			if _, err := Open(ctx, b.Common); !errors.Is(err, ErrBare) {
+			if _, err := Open(ctx, osEnv, b.Common); !errors.Is(err, ErrBare) {
 				t.Errorf("Open(bare) = %v, want ErrBare", err)
 			}
-			if loc, err := Locate(ctx, b.Common); err != nil || !loc.Bare || loc.Common != b.Common {
+			if loc, err := Locate(ctx, osEnv, b.Common); err != nil || !loc.Bare || loc.Common != b.Common {
 				t.Errorf("Locate(bare) = %+v, %v", loc, err)
 			}
-			if loc, err := Locate(ctx, b.Main.Dir); err != nil || loc.Bare || loc.Top != b.Main.Dir || loc.Common != b.Common {
+			if loc, err := Locate(ctx, osEnv, b.Main.Dir); err != nil || loc.Bare || loc.Top != b.Main.Dir || loc.Common != b.Common {
 				t.Errorf("Locate(worktree) = %+v, %v", loc, err)
 			}
 		})
 	}
 	r := gitfixture.New(t)
-	if _, err := Open(ctx, filepath.Join(r.Dir, ".git")); errors.Is(err, ErrBare) {
+	if _, err := Open(ctx, osEnv, filepath.Join(r.Dir, ".git")); errors.Is(err, ErrBare) {
 		t.Errorf("Open(.git) = %v, want no ErrBare", err)
 	}
-	if o, err := Open(ctx, r.Dir); err != nil || o.Bare() {
+	if o, err := Open(ctx, osEnv, r.Dir); err != nil || o.Bare() {
 		t.Errorf("Open(plain) = %v, %v", o, err)
 	}
 }
@@ -63,7 +63,7 @@ func TestDefaultBranchBare(t *testing.T) {
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	b.Git("branch", "trunk", "main")
 	b.Git("symbolic-ref", "HEAD", "refs/heads/trunk")
-	r, err := Open(ctx, b.Feature.Dir)
+	r, err := Open(ctx, osEnv, b.Feature.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestDefaultBranchBare(t *testing.T) {
 
 	p := gitfixture.New(t)
 	p.Git("branch", "-m", "main", "trunk")
-	pr, err := Open(ctx, p.Dir)
+	pr, err := Open(ctx, osEnv, p.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestDefaultBranchBare(t *testing.T) {
 // refspec), false once one is added and for a plain repository (design-bare.md 4.4).
 func TestLocalBase(t *testing.T) {
 	b := gitfixture.NewBare(t, gitfixture.FormDotBare)
-	r, err := Open(ctx, b.Main.Dir)
+	r, err := Open(ctx, osEnv, b.Main.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestLocalBase(t *testing.T) {
 		t.Error("LocalBase(with refspec) = true")
 	}
 	p := gitfixture.New(t)
-	pr, err := Open(ctx, p.Dir)
+	pr, err := Open(ctx, osEnv, p.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestMergeBaseBareLocal(t *testing.T) {
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	b.Feature.Write("f.txt", "f\n")
 	head := b.Feature.Commit("feature")
-	r, err := Open(ctx, b.Feature.Dir)
+	r, err := Open(ctx, osEnv, b.Feature.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestMergeBaseBareLocal(t *testing.T) {
 // a refs/remotes/origin/<base> behind that no fetch moves (design-bare.md 4.4).
 func TestTrackingOIDBareLocal(t *testing.T) {
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
-	r, err := Open(ctx, b.Feature.Dir)
+	r, err := Open(ctx, osEnv, b.Feature.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestTrackingOIDBareLocal(t *testing.T) {
 // it is passed over, and each branch is found in its worktree (design-bare.md 4.3).
 func TestBranchWorktreeBare(t *testing.T) {
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
-	r, err := Open(ctx, b.Main.Dir)
+	r, err := Open(ctx, osEnv, b.Main.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}

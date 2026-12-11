@@ -32,7 +32,7 @@ func OpenApproval(ctx context.Context, dir string, opts ...Option) (*app.Approva
 	if place.Cross {
 		return nil, ErrApprovalOutside
 	}
-	loc, err := gitrepo.Locate(ctx, place.Folder)
+	loc, err := gitrepo.Locate(ctx, o.env, place.Folder)
 	if err != nil {
 		return nil, err
 	}
@@ -43,10 +43,10 @@ func OpenApproval(ctx context.Context, dir string, opts ...Option) (*app.Approva
 		return nil, gitrepo.ErrBare
 	}
 	// As Open (#54): the store of another repository a rewritten .git names is not read.
-	if err := checkOwnTree(ctx, place.Folder, loc.Top, loc.Common); err != nil {
+	if err := checkOwnTree(ctx, o.env, place.Folder, loc.Top, loc.Common); err != nil {
 		return nil, err
 	}
-	repo, err := gitrepo.Open(ctx, place.Folder)
+	repo, err := gitrepo.Open(ctx, o.env, place.Folder)
 	if err != nil {
 		return nil, err
 	}

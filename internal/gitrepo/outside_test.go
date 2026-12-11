@@ -14,14 +14,14 @@ func TestNetGitOutsideRepo(t *testing.T) {
 	ctx := context.Background()
 	work, _ := repos(t)
 	t.Chdir(work)
-	if out, _, err := netGit(ctx, "", "rev-parse", "--git-dir"); err == nil {
+	if out, _, err := netGit(ctx, osEnv, "", "rev-parse", "--git-dir"); err == nil {
 		t.Errorf("found a repository: %q", out)
 	}
 	gitIn(t, work, "config", "yugao.marker", "set")
-	if out, _, _ := netGit(ctx, "", "config", "--get", "yugao.marker"); strings.Contains(out, "set") {
+	if out, _, _ := netGit(ctx, osEnv, "", "config", "--get", "yugao.marker"); strings.Contains(out, "set") {
 		t.Error("read the repository's settings")
 	}
-	if out, _, _ := netGit(ctx, work, "config", "--get", "yugao.marker"); !strings.Contains(out, "set") {
+	if out, _, _ := netGit(ctx, osEnv, work, "config", "--get", "yugao.marker"); !strings.Contains(out, "set") {
 		t.Error("the repository's own command does not read them")
 	}
 }
@@ -30,7 +30,7 @@ func TestNetGitOutsideRepo(t *testing.T) {
 func TestPushPins(t *testing.T) {
 	ctx := context.Background()
 	work, _ := repos(t)
-	r, err := Open(ctx, work)
+	r, err := Open(ctx, osEnv, work)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestPushPins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, _, err := netGit(ctx, work, append(args, "config", "--get", "core.sshcommand")...)
+	out, _, err := netGit(ctx, osEnv, work, append(args, "config", "--get", "core.sshcommand")...)
 	if err != nil || strings.TrimSpace(out) != "ssh -i key" {
 		t.Errorf("pinned value = %q, %v", out, err)
 	}

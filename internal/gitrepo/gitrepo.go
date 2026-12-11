@@ -13,12 +13,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 
 	"github.com/amasok/yugao/internal/termsafe"
@@ -50,7 +50,7 @@ var strippedEnv = []string{
 	"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_PAGER", "GIT_EDITOR", "GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS",
 }
 
-// env is the environment git runs with: this process's, without strippedEnv (and the
+// gitEnv is the environment git runs with: e's, without strippedEnv (and the
 // GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n pairs), never prompting, and never fetching (the
 // last value of a variable is the one used). These gits only read: what a partial clone
 // left out is not fetched from its promisor remote (#49), as the fetch would run what the
@@ -58,9 +58,9 @@ var strippedEnv = []string{
 // user's rights. GIT_NO_LAZY_FETCH says so to git 2.44 and later; GIT_ALLOW_PROTOCOL=none
 // (no protocol is allowed) stops the fetch's transport before it runs anything, in any
 // git. A read that needs what is missing fails with ErrNotFetched.
-func env() []string {
+func gitEnv(e env.Env) []string {
 	var out []string
-	for _, kv := range os.Environ() {
+	for _, kv := range e.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		if keep(k) {
 			out = append(out, kv)
@@ -104,20 +104,21 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 // run runs git with args (after safetyArgs) in dir ("" for the current directory),
 // reading at most limit bytes of output. Its error output, terminal-safe and cut short,
 // goes into the error.
-func run(ctx context.Context, dir string, limit int, args ...string) ([]byte, error) {
-	return runWith(ctx, dir, limit, env(), args...)
+func run(ctx context.Context, e env.Env, dir string, limit int, args ...string) ([]byte, error) {
+	return runWith(ctx, e, dir, limit, gitEnv(e), args...)
 }
 
 // runC is run with git's messages in English (LC_ALL=C), for a caller that tells its
 // failures apart by their text (Locate).
-func runC(ctx context.Context, dir string, limit int, args ...string) ([]byte, error) {
-	return runWith(ctx, dir, limit, append(env(), "LC_ALL=C", "LANGUAGE="), args...)
+func runC(ctx context.Context, e env.Env, dir string, limit int, args ...string) ([]byte, error) {
+	return runWith(ctx, e, dir, limit, append(gitEnv(e), "LC_ALL=C", "LANGUAGE="), args...)
 }
 
-func runWith(ctx context.Context, dir string, limit int, environ []string, args ...string) ([]byte, error) {
+// runWith runs git found in e's PATH with environ (made from e by the caller).
+func runWith(ctx context.Context, e env.Env, dir string, limit int, environ []string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	stdout, stderr, err := exec1(ctx, dir, limit, environ, args)
+	stdout, stderr, err := exec1(ctx, e, dir, limit, environ, args)
 	if errors.Is(err, ErrTooLarge) {
 		return nil, ErrTooLarge
 	}
@@ -130,7 +131,7 @@ func runWith(ctx context.Context, dir string, limit int, environ []string, args 
 		ge := &Error{Args: cmd, Exit: exitCode(err)}
 		// git said why (a missing object, for one): in a partial clone, what it did not
 		// fetch may be why.
-		ge.NotFetched = msg != "" && partialClone(ctx, dir, environ, args)
+		ge.NotFetched = msg != "" && partialClone(ctx, e, dir, environ, args)
 		if msg == "" {
 			msg = err.Error()
 		}
@@ -141,17 +142,22 @@ func runWith(ctx context.Context, dir string, limit int, environ []string, args 
 }
 
 // exec1 runs git once (after safetyArgs) in dir with environ, reading at most limit bytes
-// of output (more is ErrTooLarge) and 64 KiB of its error output.
-func exec1(ctx context.Context, dir string, limit int, environ []string, args []string) ([]byte, string, error) {
+// of output (more is ErrTooLarge) and 64 KiB of its error output. git is the one in e's
+// PATH (never one in a relative element of it, env.LookPath); not finding it is an error
+// that wraps exec.ErrNotFound, as exec's own.
+func exec1(ctx context.Context, e env.Env, dir string, limit int, environ []string, args []string) ([]byte, string, error) {
 	full := append(append([]string{}, safetyArgs...), args...)
-	c := exec.CommandContext(ctx, "git", full...)
+	c, err := env.Command(ctx, e, "git", full...)
+	if err != nil {
+		return nil, "", err
+	}
 	c.Dir = dir
 	c.Env = environ
 	c.WaitDelay = 5 * time.Second // a child that keeps the output open does not outlast the timeout
 	stdout := &limitedBuffer{max: limit}
 	stderr := &limitedBuffer{max: 64 << 10}
 	c.Stdout, c.Stderr = stdout, stderr
-	err := c.Run()
+	err = c.Run()
 	if stdout.over {
 		return nil, "", ErrTooLarge
 	}
@@ -160,7 +166,7 @@ func exec1(ctx context.Context, dir string, limit int, environ []string, args []
 
 // partialClone reports whether the repository a failed git call read (its --git-dir, or
 // dir) is a partial clone: it has extensions.partialClone, or a remote that is a promisor.
-func partialClone(ctx context.Context, dir string, environ []string, args []string) bool {
+func partialClone(ctx context.Context, e env.Env, dir string, environ []string, args []string) bool {
 	var pre []string
 	for _, a := range args {
 		if !strings.HasPrefix(a, "-") {
@@ -170,7 +176,7 @@ func partialClone(ctx context.Context, dir string, environ []string, args []stri
 			pre = []string{a}
 		}
 	}
-	out, _, err := exec1(ctx, dir, maxOutput, environ, append(pre, "config", "-z", "--get-regexp", `^(extensions\.partialclone|remote\..*\.promisor)$`))
+	out, _, err := exec1(ctx, e, dir, maxOutput, environ, append(pre, "config", "-z", "--get-regexp", `^(extensions\.partialclone|remote\..*\.promisor)$`))
 	if err != nil {
 		return false
 	}
@@ -235,14 +241,14 @@ func clip(s string) string {
 }
 
 // git runs git in dir and returns its output as a string.
-func git(ctx context.Context, dir string, args ...string) (string, error) {
-	out, err := run(ctx, dir, maxOutput, args...)
+func git(ctx context.Context, e env.Env, dir string, args ...string) (string, error) {
+	out, err := run(ctx, e, dir, maxOutput, args...)
 	return string(out), err
 }
 
 // TopLevel is the root of the working tree that dir is in.
-func TopLevel(ctx context.Context, dir string) (string, error) {
-	top, err := git(ctx, dir, "rev-parse", "--show-toplevel")
+func TopLevel(ctx context.Context, e env.Env, dir string) (string, error) {
+	top, err := git(ctx, e, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return "", err
 	}
@@ -253,8 +259,8 @@ func TopLevel(ctx context.Context, dir string) (string, error) {
 // (no other file, no includes), made absolute against gitDir as git does; "" when it is
 // not set. A submodule's git directory (<parent>/.git/modules/<name>) names its work tree
 // so.
-func WorkTreeSetting(ctx context.Context, gitDir string) (string, error) {
-	out, err := git(ctx, gitDir, "--git-dir="+gitDir, "config", "--file", filepath.Join(gitDir, "config"), "--get", "core.worktree")
+func WorkTreeSetting(ctx context.Context, e env.Env, gitDir string) (string, error) {
+	out, err := git(ctx, e, gitDir, "--git-dir="+gitDir, "config", "--file", filepath.Join(gitDir, "config"), "--get", "core.worktree")
 	if err != nil {
 		var ge *Error
 		if errors.As(err, &ge) && ge.Exit == 1 {
@@ -273,8 +279,8 @@ func WorkTreeSetting(ctx context.Context, gitDir string) (string, error) {
 }
 
 // RepoName is the name of the repository's folder ("" if git does not say).
-func RepoName(ctx context.Context, dir string) string {
-	top, err := TopLevel(ctx, dir)
+func RepoName(ctx context.Context, e env.Env, dir string) string {
+	top, err := TopLevel(ctx, e, dir)
 	if err != nil {
 		return ""
 	}

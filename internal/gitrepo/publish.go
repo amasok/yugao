@@ -25,7 +25,7 @@ func (r *Repo) Dir() string { return r.dir }
 // PushURL is remote's push URL when it is repository owner/name's on github.com (see the
 // package function PushURL).
 func (r *Repo) PushURL(ctx context.Context, remote, owner, name string) (string, error) {
-	return PushURL(ctx, r.dir, remote, owner, name)
+	return PushURL(ctx, r.env, r.dir, remote, owner, name)
 }
 
 // TrackingOID is the commit refs/remotes/<remote>/<branch> points at, and whether there
@@ -77,18 +77,18 @@ func (r *Repo) Ahead(ctx context.Context, branch, oid string) (ahead, behind int
 
 // LsRemote is the commit branch points at on the remote at url (see the package function).
 func (r *Repo) LsRemote(ctx context.Context, url, branch string) (string, bool, error) {
-	return LsRemote(ctx, r.dir, url, branch)
+	return LsRemote(ctx, r.env, r.dir, url, branch)
 }
 
 // Push sends commit oid to branch at url, never forced (see the package function). Only
 // the sender (internal/ghsync) calls it, for an approved operation (archtest).
 func (r *Repo) Push(ctx context.Context, url, oid, branch string, pins ...string) error {
-	return Push(ctx, r.dir, url, oid, branch, pins...)
+	return Push(ctx, r.env, r.dir, url, oid, branch, pins...)
 }
 
 // SetUpstream makes branch track remote's (see the package function).
 func (r *Repo) SetUpstream(ctx context.Context, remote, branch, oid string, pins ...string) error {
-	return SetUpstream(ctx, r.dir, remote, branch, oid, pins...)
+	return SetUpstream(ctx, r.env, r.dir, remote, branch, oid, pins...)
 }
 
 // The tests of other packages push to a bare repository in a temporary folder while the

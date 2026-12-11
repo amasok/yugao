@@ -46,7 +46,7 @@ func newFF(t *testing.T) *ffFixture {
 	f.remote = commit(t, other, "Apply suggestions from code review")
 	gitIn(t, other, "push", "-q", "origin", "feat/x")
 	RedirectForTests(t, ffURL, f.gh)
-	f.repo, err = Open(context.Background(), f.work)
+	f.repo, err = Open(context.Background(), osEnv, f.work)
 	if err != nil {
 		t.Fatal(err)
 	}
