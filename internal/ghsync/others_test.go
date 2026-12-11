@@ -142,6 +142,10 @@ func TestOthersWithoutTheTeamSearch(t *testing.T) {
 	if !strings.Contains(read.TeamErr, "read:org") {
 		t.Errorf("team err = %q", read.TeamErr)
 	}
+	// #103: the reason is told by a flag, not by the text.
+	if !read.TeamScopes || read.DirectScopes || read.DirectErr != "" {
+		t.Errorf("team scopes = %v, direct scopes = %v, direct err = %q", read.TeamScopes, read.DirectScopes, read.DirectErr)
+	}
 }
 
 // The search of the viewer's requests failing: the lists' requests of the viewer decide.
@@ -155,6 +159,29 @@ func TestOthersWithoutTheDirectSearch(t *testing.T) {
 	}
 	if got := asks(read); got != "acme/api#1:direct" || read.DirectErr == "" {
 		t.Errorf("asks = %s, direct err = %q", got, read.DirectErr)
+	}
+	// #103: FORBIDDEN is of the permission (the note says read:org), and marked so.
+	if !read.DirectScopes || read.TeamScopes {
+		t.Errorf("direct scopes = %v, team scopes = %v", read.DirectScopes, read.TeamScopes)
+	}
+}
+
+// #103: a search failing for another reason than the permission is not marked as of it.
+func TestOthersSearchFailedIsNotScopes(t *testing.T) {
+	for _, which := range []string{"direct", "any"} {
+		imp, _, o := othersImporter(t)
+		o.FailSearch(which, "SERVICE_UNAVAILABLE")
+		o.Repo("acme", "api", fakegithub.OtherPR{Number: 1, Author: "alice", UpdatedAt: ago(1)})
+		read, _, err := imp.OthersPRs(context.Background(), []string{"acme/api"}, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if read.DirectErr == "" && read.TeamErr == "" {
+			t.Errorf("%s: no error said", which)
+		}
+		if read.DirectScopes || read.TeamScopes {
+			t.Errorf("%s: direct scopes = %v, team scopes = %v", which, read.DirectScopes, read.TeamScopes)
+		}
 	}
 }
 

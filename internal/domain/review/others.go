@@ -53,6 +53,9 @@ type OthersRead struct {
 	// DirectErr and TeamErr say why the searches for the viewer's and the teams' requests
 	// failed ("" when they did not).
 	DirectErr, TeamErr string
+	// DirectScopes and TeamScopes are whether DirectErr and TeamErr are because the
+	// token lacks read:org (#103).
+	DirectScopes, TeamScopes bool
 	// DirectMore and TeamMore are how many requests the searches had beyond those given.
 	DirectMore, TeamMore int
 	// Viewer is the token's login, of a login's form ("" when not).

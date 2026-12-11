@@ -104,13 +104,14 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `reviews.viewer_teams_known` | 読んだ owner のすべてで自分の入っているチームが分かったときだけ `true` |
 | `reviews.counts` | `direct`・`team`・`none`・`mine` (`prs` と `mine` に出した行の数) |
 | `reviews.mine[]` | `repo`・`number`・`title`・`head`・`base`・`draft`・`updated_at`・`worktree` (自分の開いた PR のうち、まだ yugao の閉じていない変更に結ばれていないもの。fork からの PR を除く 100 件まで) |
-| `reviews.mine_notes[]` | `repo`・`text` (fork からの PR・store を確かめられない自分の PR の数・一部だけ出していること・検索の失敗。全体に関わるものは `repo: ""`) |
+| `reviews.mine_notes[]` | `repo`・`kind`・`text` (fork からの PR (`fork`)・store を確かめられない自分の PR の数 (`unconfirmed`)・一部だけ出していること (`partial`)・検索の失敗 (`failed`)。全体に関わるものは `repo: ""`) |
 | `reviews.prs[]` | `repo`・`number`・`title`・`author`・`draft`・`ask` (`direct`・`team`・`none`)・`teams` (10 個まで)・`viewer_teams` (自分の入っているチームが分かったときだけ、10 個まで)・`team_unsure` (チームへの依頼を確かめられず「指定なし」に出した)・`updated_at`・`reviewing_change` (この PR をレビューしている自分の変更の id)・`answered` (その変更で、自分が立てたスレッドに返事のある数) |
 | `reviews.more` | 出さなかった行の数 (200 行、または `reviews` の JSON が 192 KiB を超えるところまで。`mine` を先に取ってから `prs` で埋め、切れるのは「指定なし」から) |
 | `reviews.more_repos` | 1 回の上限 (100 リポジトリ・GitHub の問い合わせ 30 回) を超えて今回読まなかったリポジトリの数 (0 のときは省く) |
 | `reviews.direct_note`・`reviews.team_note` | 依頼の検索に失敗したわけ (`read:org` がないときは `gh auth refresh -s read:org` を含む)。チームの検索に失敗しても `state` は `ok` で、チームに依頼された PR は `team_unsure: true` で「指定なし」に出ます |
+| `reviews.direct_note_kind`・`reviews.team_note_kind` | `direct_note`・`team_note` のわけの種類: `scopes` (トークンに `read:org` がない)・`failed` (検索に失敗した)。文がないときは `""`。文は表示の言語に従うので、分けるときはこちらを見ます |
 | `reviews.direct_more`・`reviews.team_more` | 検索の件数を超えた数 |
-| `reviews.notes[]` | `repo`・`text` (リポジトリごとのわけ。読めない、など) |
+| `reviews.notes[]` | `repo`・`kind`・`text` (リポジトリごとのわけ。`kind` は `unreadable` (PR を読めない)・`more` (読んだ数より多くの PR がある)・`owner_cut` (1 回の読みの問い合わせの上限を超えたので、その owner のリポジトリを読まなかった。`repo` は owner)) |
 
 - `ok` でないときは、`mine`・`mine_notes`・`prs` は `[]`、`counts` は 0 です。
 - 値がないときに出ないキー: `read_at`・`more_repos`・`mine[].draft`・`mine[].worktree`・`prs[].draft`・`teams`・`viewer_teams`・`team_unsure`・`reviewing_change`・`answered`。

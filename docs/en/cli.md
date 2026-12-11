@@ -106,13 +106,14 @@ With `--json`, `reviews` is added at the top level (the key is absent without th
 | `reviews.viewer_teams_known` | `true` only when your teams were confirmed for every owner read |
 | `reviews.counts` | `direct`, `team`, `none`, `mine` (the rows in `prs` and `mine`) |
 | `reviews.mine[]` | `repo`, `number`, `title`, `head`, `base`, `draft`, `updated_at`, `worktree` (your open pull requests not linked to an unclosed yugao change yet, excluding forks; up to 100) |
-| `reviews.mine_notes[]` | `repo`, `text` (fork pull requests, unconfirmed pull requests on unreadable stores, partial results, or search errors; `repo: ""` for overall notes) |
+| `reviews.mine_notes[]` | `repo`, `kind`, `text` (fork pull requests (`fork`), unconfirmed pull requests on unreadable stores (`unconfirmed`), partial results (`partial`), or search errors (`failed`); `repo: ""` for overall notes) |
 | `reviews.prs[]` | `repo`, `number`, `title`, `author`, `draft`, `ask` (`direct`, `team`, `none`), `teams` (up to 10), `viewer_teams` (up to 10, only when your teams are known), `team_unsure` (a team request could not be confirmed, so it is shown under "No request"), `updated_at`, `reviewing_change` (the id of your change reviewing this pull request), `answered` (threads you started in that change that have a reply) |
 | `reviews.more` | Rows not shown (beyond 200 rows, or where the JSON of `reviews` would pass 192 KiB; `mine` is packed first, then `prs`, and "No request" is cut first) |
 | `reviews.more_repos` | Repositories beyond the per-call limit (100 repositories and 30 GitHub queries) that were not read in this call (omitted when 0) |
 | `reviews.direct_note`, `reviews.team_note` | Why a request search failed (includes `gh auth refresh -s read:org` when `read:org` is missing). When the team search fails, `state` is still `ok` and pull requests asked of a team appear under "No request" with `team_unsure: true` |
+| `reviews.direct_note_kind`, `reviews.team_note_kind` | The kind of `direct_note` and `team_note`: `scopes` (the token lacks `read:org`) or `failed` (the search failed); `""` when there is no note. The notes follow the display language, so tell them apart by these |
 | `reviews.direct_more`, `reviews.team_more` | How many went beyond the search's count |
-| `reviews.notes[]` | `repo`, `text` (something said of one repository, such as that it cannot be read) |
+| `reviews.notes[]` | `repo`, `kind`, `text` (something said of one repository; `kind` is `unreadable` (its pull requests cannot be read), `more` (it has more open pull requests than were read) or `owner_cut` (the owner's repositories were not read, beyond the per-read query limit; `repo` is the owner)) |
 
 - When not `ok`, `mine`, `mine_notes` and `prs` are `[]` and `counts` are 0.
 - Keys omitted when they have no value: `read_at`, `more_repos`, `mine[].draft`, `mine[].worktree`, `prs[].draft`, `teams`, `viewer_teams`, `team_unsure`, `reviewing_change`, `answered`.

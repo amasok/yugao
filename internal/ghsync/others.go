@@ -259,13 +259,14 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 				ownerKnown[lo] = true
 			}
 		}
-		take := func(s github.SearchResult, into map[prKey]review.OtherPR, ok *bool, errText *string, more *int) {
+		take := func(s github.SearchResult, into map[prKey]review.OtherPR, ok *bool, errText *string, scopes *bool, more *int) {
 			if s.Err != "" {
 				*ok = false
 				if *errText == "" {
 					*errText = clipRunes(termsafe.String(s.Err), 200)
 					if s.Scopes {
 						*errText = say(tScopesNote)
+						*scopes = true
 					}
 				}
 				return
@@ -285,8 +286,8 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 				*more += s.Count - len(s.Pulls)
 			}
 		}
-		take(d, direct, &directOK, &out.DirectErr, &out.DirectMore)
-		take(a, anyAsked, &anyOK, &out.TeamErr, &out.TeamMore)
+		take(d, direct, &directOK, &out.DirectErr, &out.DirectScopes, &out.DirectMore)
+		take(a, anyAsked, &anyOK, &out.TeamErr, &out.TeamScopes, &out.TeamMore)
 		if m.Err != "" {
 			if out.MineErr == "" {
 				out.MineErr = clipRunes(termsafe.String(m.Err), 200)

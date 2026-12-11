@@ -63,8 +63,11 @@ waited out; each GraphQL query also counts toward the hourly agent read limit in
 $XDG_STATE_HOME/yugao/agent-sync.json. With --json it is the key "reviews": {state
 (ok, wait, unavailable, failed), reason, retry_after_sec, read_at, external,
 viewer_teams_known, counts ({direct, team, none, mine}), mine: [{repo, number, title,
-head, base, draft, updated_at, worktree}], mine_notes: [{repo, text}], prs: [...], more,
-more_repos, direct_note, team_note, direct_more, team_more, notes}. Each row of prs has
+head, base, draft, updated_at, worktree}], mine_notes: [{repo, kind (unconfirmed, fork,
+partial, failed), text}], prs: [...], more, more_repos, direct_note, team_note,
+direct_note_kind and team_note_kind (scopes, failed, or "" when the note is ""),
+direct_more, team_more, notes: [{repo, kind (unreadable, more, owner_cut), text}]}.
+Each row of prs has
 viewer_teams when the viewer's teams are known; mine has at most 100 PRs (excluding
 forks). Starting a review of your PR is done in the TUI with enter (or N). Titles,
 branches, logins and teams are other people's or external text (external: true). Without
