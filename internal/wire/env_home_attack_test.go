@@ -69,7 +69,9 @@ func TestAttackExchangeDirHomeIsTheEnvs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Ask(context.Background(), "q"); err == nil || !strings.Contains(err.Error(), "Library") {
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	if _, err := a.Ask(ctx, "q"); err == nil || !strings.Contains(err.Error(), "Library") {
 		t.Errorf("~/Library of the Env's home: %v", err)
 	}
 }
