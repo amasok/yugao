@@ -1,6 +1,9 @@
 package app
 
 import (
+	"bytes"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -9,6 +12,29 @@ import (
 )
 
 func fp(c string) string { return strings.Repeat(c, 64) }
+
+// challengeInput is NewChallengeInput of use cases whose randomness is the system's.
+func challengeInput(repo string, items []ChallengeItem) (ChallengeInput, error) {
+	return (&Publish{deps: deps{rand: rand.Reader}}).NewChallengeInput(repo, items)
+}
+
+// The challenge's random value comes from the use cases' source of randomness (deps.rand),
+// as the ids do, and a source that fails makes no challenge.
+func TestNewChallengeInputReadsDepsRand(t *testing.T) {
+	items := []ChallengeItem{{"c1", readmodel.ScreenMerge, fp("1")}}
+	seed := bytes.Repeat([]byte{7}, 32)
+	in, err := (&Publish{deps: deps{rand: bytes.NewReader(seed)}}).NewChallengeInput("o/n", items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := base64.RawURLEncoding.EncodeToString(seed); in.nonce != want {
+		t.Errorf("nonce = %q, want %q (from deps.rand)", in.nonce, want)
+	}
+	short := &Publish{deps: deps{rand: bytes.NewReader(seed[:31])}}
+	if _, err := short.NewChallengeInput("o/n", items); err == nil {
+		t.Error("a source of 31 bytes made a challenge")
+	}
+}
 
 // NewChallengeInput's checks (design.md 4.2): 1 to 20 screens, one of a change, a known
 // kind, a fingerprint of 64 lower-case hex digits.
@@ -44,7 +70,7 @@ func TestAttackNewChallengeInputChecks(t *testing.T) {
 		"empty repo":      {"", many(1), false},
 		"respond, review": {"o/n", []ChallengeItem{item("c1", readmodel.ScreenRespond, fp("1")), item("c2", readmodel.ScreenReview, fp("2"))}, true},
 	} {
-		in, err := NewChallengeInput(tc.repo, tc.items)
+		in, err := challengeInput(tc.repo, tc.items)
 		if (err == nil) != tc.ok {
 			t.Errorf("%s: err = %v", name, err)
 			continue
@@ -61,7 +87,7 @@ func TestAttackNewChallengeInputChecks(t *testing.T) {
 // JSON is the design's array, and two inputs differ by their random value.
 func TestAttackChallengeInputJSON(t *testing.T) {
 	items := []ChallengeItem{{"c2", readmodel.ScreenReview, fp("2")}, {"c1", readmodel.ScreenMerge, fp("1")}}
-	a, err := NewChallengeInput("o/n", items)
+	a, err := challengeInput("o/n", items)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +108,7 @@ func TestAttackChallengeInputJSON(t *testing.T) {
 		rows[0][1] != readmodel.ScreenMerge || rows[0][2] != fp("1") {
 		t.Errorf("json = %s", b)
 	}
-	c, _ := NewChallengeInput("o/n", items)
+	c, _ := challengeInput("o/n", items)
 	ja, _ := a.JSON()
 	jc, _ := c.JSON()
 	if string(ja) == string(jc) {
