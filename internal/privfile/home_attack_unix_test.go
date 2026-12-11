@@ -1,11 +1,11 @@
+//go:build unix
+
 package privfile
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/amasok/yugao/internal/i18n"
 )
 
 // OpenDirAs with no home ("") checks neither the home nor ~/Library (there is none) and does
@@ -24,7 +24,7 @@ func TestAttackOpenDirAsHome(t *testing.T) {
 		}
 	}
 	t.Setenv("HOME", home) // the process's HOME must not matter
-	c := Called{Name: i18n.New("x", "x"), Advice: i18n.New("a", "a")}
+	c := exCalled
 
 	for _, d := range []string{home, base, lib} {
 		if _, err := OpenDirAs(d, nil, c, home); err == nil {

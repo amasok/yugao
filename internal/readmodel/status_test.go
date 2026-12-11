@@ -96,14 +96,14 @@ func TestStatusKeys(t *testing.T) {
 // 4 章), nested ones as parent.key. They are a promise as statusKeys are.
 var reviewsKeys = []string{
 	"reviews",
-	"reviews.counts", "reviews.direct_more", "reviews.direct_note", "reviews.external", "reviews.mine",
+	"reviews.counts", "reviews.direct_more", "reviews.direct_note", "reviews.direct_note_kind", "reviews.external", "reviews.mine",
 	"reviews.mine_notes", "reviews.more", "reviews.more_repos", "reviews.notes", "reviews.prs", "reviews.read_at", "reviews.reason",
-	"reviews.retry_after_sec", "reviews.state", "reviews.team_more", "reviews.team_note", "reviews.viewer_teams_known",
+	"reviews.retry_after_sec", "reviews.state", "reviews.team_more", "reviews.team_note", "reviews.team_note_kind", "reviews.viewer_teams_known",
 	"reviews.counts.direct", "reviews.counts.mine", "reviews.counts.none", "reviews.counts.team",
 	"reviews.mine.base", "reviews.mine.draft", "reviews.mine.head", "reviews.mine.number", "reviews.mine.repo",
 	"reviews.mine.title", "reviews.mine.updated_at", "reviews.mine.worktree",
-	"reviews.mine_notes.repo", "reviews.mine_notes.text",
-	"reviews.notes.repo", "reviews.notes.text",
+	"reviews.mine_notes.kind", "reviews.mine_notes.repo", "reviews.mine_notes.text",
+	"reviews.notes.kind", "reviews.notes.repo", "reviews.notes.text",
 	"reviews.prs.answered", "reviews.prs.ask", "reviews.prs.author", "reviews.prs.draft", "reviews.prs.number",
 	"reviews.prs.repo", "reviews.prs.reviewing_change", "reviews.prs.team_unsure", "reviews.prs.teams",
 	"reviews.prs.title", "reviews.prs.updated_at", "reviews.prs.viewer_teams",

@@ -77,6 +77,12 @@ func tryLockFile(path string) (func(), error) {
 	}
 	locked, err := tryLock(fd)
 	if err != nil || !locked {
+		if err != nil && before == nil && removeOnUnlock {
+			// The file this call made (a file system without locks, say) is not left.
+			if pi, perr := os.Lstat(path); perr == nil && os.SameFile(fi, pi) {
+				os.Remove(path)
+			}
+		}
 		fd.Close()
 		return nil, err
 	}

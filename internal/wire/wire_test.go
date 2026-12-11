@@ -169,7 +169,7 @@ func TestHandOffRules(t *testing.T) {
 	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := s.Query.Threads(ctx, agent, c.ID, app.ThreadFilter{NeedsAgent: ptr(true)})
+	got, _ := s.Query.Threads(ctx, agent, c.ID, app.ThreadFilter{NeedsAgent: new(true)})
 	if len(got) != 1 || got[0].State != "open" || len(got[0].Comments) != 2 {
 		t.Fatalf("after hand-off the agent sees %+v", got)
 	}
@@ -184,8 +184,6 @@ func TestHandOffRules(t *testing.T) {
 	}
 }
 
-func ptr[T any](v T) *T { return &v }
-
 // The table of ADR 0101 over every use case and three writers (design.md 10 章).
 func TestWriterTable(t *testing.T) {
 	parallel(t)
@@ -199,7 +197,7 @@ func TestWriterTable(t *testing.T) {
 			return err
 		}},
 		{actor.OpUpdateDescription, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {
-			_, err := s.Review.UpdateDescription(ctx, by, c.ID, ptr("新しい題"), nil)
+			_, err := s.Review.UpdateDescription(ctx, by, c.ID, new("新しい題"), nil)
 			return err
 		}},
 		{actor.OpComment, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {

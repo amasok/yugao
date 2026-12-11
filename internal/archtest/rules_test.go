@@ -76,6 +76,9 @@ var layers = map[string]layer{
 	// Where the environment is read (openspec/changes/test-env design.md 1 章): the
 	// standard library only.
 	"internal/env": layerCommon,
+	// Text already safe on one line and within n characters (OneLine, Clip), for the
+	// packages that used to keep a copy of each (Issue #124).
+	"internal/textfit": layerCommon,
 
 	"internal/tui":       layerEntry,
 	"internal/webui":     layerEntry, // yugao web (openspec/changes/archive/2026-12-07-web-approval design.md 7 章)

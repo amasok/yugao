@@ -166,8 +166,9 @@ func WithoutMigrate() Option {
 }
 
 // WithCreateNew makes the store and opens it, only when there is none at all
-// (store.OpenNew, openspec/changes/cross-planned design.md 4.2 の 3): one there already,
-// even partly, is store.ErrNotNew and is neither opened nor migrated. Only the cross-repo
+// (store.OpenNew, openspec/changes/cross-planned design.md 4.2 の 3): a yugao.db, -wal or
+// -shm there already (or a yugao/ that does not check out) is store.ErrNotNew and is
+// neither opened nor migrated; a yugao/ without them is made in (#99). Only the cross-repo
 // view's start of a planned branch uses it, after the user was shown there was no data.
 func WithCreateNew() Option {
 	return func(o *options) { o.createNew = true }

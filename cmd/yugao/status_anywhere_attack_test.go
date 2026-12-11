@@ -228,7 +228,7 @@ func TestAttackCmdStatusReviews101ReposJSONAndText(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	wantKeys := []string{"counts", "direct_more", "direct_note", "external", "mine", "mine_notes", "more", "more_repos", "notes", "prs", "read_at", "reason", "retry_after_sec", "state", "team_more", "team_note", "viewer_teams_known"}
+	wantKeys := []string{"counts", "direct_more", "direct_note", "direct_note_kind", "external", "mine", "mine_notes", "more", "more_repos", "notes", "prs", "read_at", "reason", "retry_after_sec", "state", "team_more", "team_note", "team_note_kind", "viewer_teams_known"}
 	if strings.Join(keys, ",") != strings.Join(wantKeys, ",") {
 		t.Errorf("reviews JSON keys = %v, want %v", keys, wantKeys)
 	}

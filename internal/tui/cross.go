@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -154,6 +155,10 @@ type CrossModel struct {
 	innerCancel context.CancelFunc
 	innerClose  func() error
 	leaving     bool // going back once the screen's syncs end
+
+	// mu is held by Init, Update, View and Close: Close may be called on another goroutine
+	// than the program's, which may still be drawing the screen gone into (#97).
+	mu sync.Mutex
 }
 
 // enterReq is a repository to go into: change's overview opened when it is not "".
@@ -207,6 +212,8 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 
 // Close closes the repository gone into, if any.
 func (c *CrossModel) Close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.inner != nil {
 		c.innerCancel()
 		c.inner.stopAsks(askStopWait) // (before its store is closed)
@@ -281,6 +288,8 @@ type (
 
 // Init reads the registration, then the stores, the others' pull requests and syncs.
 func (c *CrossModel) Init() tea.Cmd {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick()}
 	if c.opt.Auto > 0 {
 		cmds = append(cmds, c.readOthers(false), c.syncOwn(false), c.autoTick())
@@ -432,6 +441,8 @@ func (c *CrossModel) setErr(err error) { c.status, c.isErr = termsafe.String(err
 
 // Update handles a message: the screen gone into gets its own.
 func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		c.width, c.height = msg.Width, msg.Height
@@ -835,6 +846,8 @@ func (c *CrossModel) gotInner(m innerMsg) tea.Cmd {
 
 // View draws the view, or the screen gone into.
 func (c *CrossModel) View() tea.View {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.inner != nil {
 		return c.inner.View()
 	}

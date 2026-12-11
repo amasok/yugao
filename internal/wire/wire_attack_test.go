@@ -79,7 +79,7 @@ func TestAttackSpoofedWriters(t *testing.T) {
 				_, errs["comment"] = s.Review.AddComment(ctx, by, app.CommentInput{Change: c.ID, Body: "x"})
 				_, errs["reply"] = s.Review.Reply(ctx, by, ath.ID, "x")
 				_, errs["start"] = s.Review.StartReview(ctx, by, app.StartInput{Head: "feat/x", Title: "x"})
-				_, errs["describe"] = s.Review.UpdateDescription(ctx, by, c.ID, ptr("x"), nil)
+				_, errs["describe"] = s.Review.UpdateDescription(ctx, by, c.ID, new("x"), nil)
 				_, _, errs["request"] = s.Review.RequestReview(ctx, by, c.ID, "x")
 				for _, n := range []string{"comment", "reply", "start", "describe", "request"} {
 					if errs[n] == nil {
@@ -192,7 +192,7 @@ func TestAttackDraftsNeverLeak(t *testing.T) {
 			var seen []string
 			add := func(v any) { b, _ := json.Marshal(v); seen = append(seen, string(b)) }
 			for _, st := range []string{"", "open", "addressed", "resolved", "all"} {
-				for _, na := range []*bool{nil, ptr(true), ptr(false)} {
+				for _, na := range []*bool{nil, new(true), new(false)} {
 					ths, err := s.Query.Threads(ctx, by, c.ID, app.ThreadFilter{State: st, NeedsAgent: na})
 					if err != nil {
 						t.Fatal(err)
@@ -303,7 +303,7 @@ func TestAttackDraftAfterHandOff(t *testing.T) {
 		if v.NeedsAgent {
 			t.Errorf("%s: a draft made the thread wait for the agent", by)
 		}
-		ths, _ := s.Query.Threads(ctx, by, c.ID, app.ThreadFilter{NeedsAgent: ptr(true)})
+		ths, _ := s.Query.Threads(ctx, by, c.ID, app.ThreadFilter{NeedsAgent: new(true)})
 		if len(ths) != 0 {
 			t.Errorf("%s: needs-agent lists %+v", by, ths)
 		}
@@ -572,23 +572,23 @@ func TestAttackTitleDescriptionMessageLimits(t *testing.T) {
 			t.Errorf("StartReview(body of %d bytes) = %v, ok=%v", len(tc.body), err, tc.ok)
 		}
 		if err == nil {
-			if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, nil, ptr(tc.body)); err != nil {
+			if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, nil, new(tc.body)); err != nil {
 				t.Errorf("UpdateDescription of the same body = %v", err)
 			}
-			if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, nil, ptr(tc.body+"a")); (err == nil) != (len(tc.body)+1 <= 65000) {
+			if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, nil, new(tc.body+"a")); (err == nil) != (len(tc.body)+1 <= 65000) {
 				t.Errorf("UpdateDescription +1 = %v", err)
 			}
 			s.Review.Close(ctx, user, c.ID)
 		}
 	}
 	c := start(t, s)
-	if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, ptr(strings.Repeat("a", 257)), nil); err == nil {
+	if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, new(strings.Repeat("a", 257)), nil); err == nil {
 		t.Error("UpdateDescription with a long title")
 	}
 	if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, nil, nil); err == nil {
 		t.Error("UpdateDescription with nothing")
 	}
-	if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, ptr(""), nil); err == nil {
+	if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, new(""), nil); err == nil {
 		t.Error("UpdateDescription with an empty title")
 	}
 	// The message of a request.

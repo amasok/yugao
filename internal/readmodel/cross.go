@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 )
 
 // The cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.2, 7 章, 8.1): the
@@ -133,10 +134,10 @@ func (r CrossRow) RepoKey() string {
 func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 	r := CrossRow{
 		Repo:           repo,
-		ChangeID:       clipRunes(termsafe.Visible(c.ID), 64),
-		Head:           clipRunes(termsafe.Visible(c.Head), 256),
-		Base:           clipRunes(termsafe.Visible(c.Base), 256),
-		Title:          clipRunes(termsafe.Visible(c.Title), 256),
+		ChangeID:       textfit.Clip(termsafe.Visible(c.ID), 64),
+		Head:           textfit.Clip(termsafe.Visible(c.Head), 256),
+		Base:           textfit.Clip(termsafe.Visible(c.Base), 256),
+		Title:          textfit.Clip(termsafe.Visible(c.Title), 256),
 		Turn:           oneOf(c.Turn, false, "user", "agent"),
 		State:          oneOf(c.State, false, "open", "published"),
 		Round:          count(c.Round),
@@ -247,12 +248,32 @@ func (p OtherPR) RepoKey() string {
 	return p.Repo
 }
 
-// RepoNote is something said of one registered repository (its name).
+// RepoNote is something said of one registered repository (its name). Kind is what is
+// said (one of the Note* values), so that it can be told apart without reading Text,
+// which is in the display's language (#103).
 type RepoNote struct {
 	Key  string `json:"-"`
 	Repo string `json:"repo"`
+	Kind string `json:"kind"`
 	Text string `json:"text"`
 }
+
+// The kinds of a RepoNote and of a search's note (#103). They do not change with the
+// display's language.
+const (
+	// Of Others' and a status's reviews' notes.
+	NoteUnreadable = "unreadable" // the repository's pull requests could not be read
+	NoteMore       = "more"       // it has more open pull requests than were read
+	NoteOwnerCut   = "owner_cut"  // the owner's repositories beyond the per-call limit were not read
+	// Of the mine notes.
+	NoteUnconfirmed = "unconfirmed" // the viewer's PRs whose repository's store could not be checked
+	NoteFork        = "fork"        // the viewer's PRs from a fork, not shown
+	NotePartial     = "partial"     // only some of the viewer's PRs are shown
+	// Of the mine notes and of the direct and team notes.
+	NoteFailed = "failed" // the search failed
+	// Of the direct and team notes.
+	NoteScopes = "scopes" // the token lacks read:org
+)
 
 // RepoKey returns n.Key when set, falling back to n.Repo.
 func (n RepoNote) RepoKey() string {
@@ -288,11 +309,11 @@ func (p MinePR) RepoKey() string {
 // MinePROf is p of the registered repository named repo, its texts made safe.
 func MinePROf(repo string, p review.MinePR) MinePR {
 	return MinePR{
-		Repo:      clipRunes(termsafe.Visible(repo), 256),
+		Repo:      textfit.Clip(termsafe.Visible(repo), 256),
 		Number:    prNumber(int64(p.Number)),
-		Title:     clipRunes(termsafe.Visible(p.Title), 256),
-		Head:      clipRunes(termsafe.Visible(p.Head), 256),
-		Base:      clipRunes(termsafe.Visible(p.Base), 256),
+		Title:     textfit.Clip(termsafe.Visible(p.Title), 256),
+		Head:      textfit.Clip(termsafe.Visible(p.Head), 256),
+		Base:      textfit.Clip(termsafe.Visible(p.Base), 256),
 		Draft:     p.Draft,
 		UpdatedAt: p.UpdatedAt,
 	}
@@ -302,14 +323,14 @@ func MinePROf(repo string, p review.MinePR) MinePR {
 func safeMinePR(p MinePR) MinePR {
 	return MinePR{
 		Key:       p.Key,
-		Repo:      clipRunes(termsafe.Visible(p.Repo), 256),
+		Repo:      textfit.Clip(termsafe.Visible(p.Repo), 256),
 		Number:    p.Number,
-		Title:     clipRunes(termsafe.Visible(p.Title), 256),
-		Head:      clipRunes(termsafe.Visible(p.Head), 256),
-		Base:      clipRunes(termsafe.Visible(p.Base), 256),
+		Title:     textfit.Clip(termsafe.Visible(p.Title), 256),
+		Head:      textfit.Clip(termsafe.Visible(p.Head), 256),
+		Base:      textfit.Clip(termsafe.Visible(p.Base), 256),
 		Draft:     p.Draft,
 		UpdatedAt: p.UpdatedAt.UTC(),
-		Worktree:  clipRunes(termsafe.Visible(p.Worktree), 256),
+		Worktree:  textfit.Clip(termsafe.Visible(p.Worktree), 256),
 	}
 }
 
@@ -323,12 +344,16 @@ type Others struct {
 	Notes []RepoNote `json:"notes,omitempty"`
 	// DirectMore and TeamMore are how many requests were beyond those read; MoreRepos is
 	// how many registered GitHub repositories exceeded the per-call limit.
-	DirectNote string    `json:"direct_note,omitempty"`
-	TeamNote   string    `json:"team_note,omitempty"`
-	DirectMore int       `json:"direct_more,omitempty"`
-	TeamMore   int       `json:"team_more,omitempty"`
-	MoreRepos  int       `json:"-"`
-	ReadAt     time.Time `json:"read_at"`
+	DirectNote string `json:"direct_note,omitempty"`
+	TeamNote   string `json:"team_note,omitempty"`
+	// DirectNoteKind and TeamNoteKind are why DirectNote and TeamNote are there
+	// (NoteScopes or NoteFailed; "" when the note is not there).
+	DirectNoteKind string    `json:"direct_note_kind,omitempty"`
+	TeamNoteKind   string    `json:"team_note_kind,omitempty"`
+	DirectMore     int       `json:"direct_more,omitempty"`
+	TeamMore       int       `json:"team_more,omitempty"`
+	MoreRepos      int       `json:"-"`
+	ReadAt         time.Time `json:"read_at"`
 	// Viewer is the token's login the reading was of ("" when not known): /@<it> is the
 	// viewer's own rows (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 3 章).
 	Viewer string `json:"viewer,omitempty"`
@@ -417,7 +442,7 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 	notes := []RepoNote{}
 	for _, key := range unconfirmedOrder {
 		n := unconfirmed[key]
-		notes = append(notes, RepoNote{Key: key, Repo: unconfirmedName[key], Text: tMineUnconfirmed.N(i18n.Default(), n, n)})
+		notes = append(notes, RepoNote{Key: key, Repo: unconfirmedName[key], Kind: NoteUnconfirmed, Text: tMineUnconfirmed.N(i18n.Default(), n, n)})
 	}
 	if len(others.MineForkKeys) > 0 {
 		forkKeys := make([]string, 0, len(others.MineForkKeys))
@@ -433,7 +458,7 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 			if r, ok := byKey[k]; ok && r.Name != "" {
 				repoName = r.Name
 			}
-			notes = append(notes, RepoNote{Key: k, Repo: clipRunes(termsafe.Visible(repoName), 256), Text: tMineFork.N(i18n.Default(), n, n)})
+			notes = append(notes, RepoNote{Key: k, Repo: textfit.Clip(termsafe.Visible(repoName), 256), Kind: NoteFork, Text: tMineFork.N(i18n.Default(), n, n)})
 		}
 	} else if len(others.MineFork) > 0 {
 		forkRepos := make([]string, 0, len(others.MineFork))
@@ -445,14 +470,14 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 		sort.Strings(forkRepos)
 		for _, r := range forkRepos {
 			k := others.MineFork[r]
-			notes = append(notes, RepoNote{Repo: clipRunes(termsafe.Visible(r), 256), Text: tMineFork.N(i18n.Default(), k, k)})
+			notes = append(notes, RepoNote{Repo: textfit.Clip(termsafe.Visible(r), 256), Kind: NoteFork, Text: tMineFork.N(i18n.Default(), k, k)})
 		}
 	}
 	if others.MinePartial {
-		notes = append(notes, RepoNote{Text: tMinePartial.In(i18n.Default())})
+		notes = append(notes, RepoNote{Kind: NotePartial, Text: tMinePartial.In(i18n.Default())})
 	}
 	if others.MineNote != "" {
-		notes = append(notes, RepoNote{Text: clipRunes(termsafe.Visible(others.MineNote), 512)})
+		notes = append(notes, RepoNote{Kind: NoteFailed, Text: textfit.Clip(termsafe.Visible(others.MineNote), 512)})
 	}
 	return rows, notes
 }
@@ -633,15 +658,15 @@ type CrossSync struct {
 
 // OtherPROf is p of the registered repository named repo, its texts made safe.
 func OtherPROf(repo string, p review.OtherPR) OtherPR {
-	out := OtherPR{Repo: repo, Number: p.Number, Title: clipRunes(termsafe.Visible(p.Title), 256),
-		Author: clipRunes(termsafe.Visible(p.Author), 64), Draft: p.Draft, Ask: string(p.Ask),
+	out := OtherPR{Repo: repo, Number: p.Number, Title: textfit.Clip(termsafe.Visible(p.Title), 256),
+		Author: textfit.Clip(termsafe.Visible(p.Author), 64), Draft: p.Draft, Ask: string(p.Ask),
 		TeamsKnown: p.TeamsKnown, TeamUnsure: p.TeamUnsure, UpdatedAt: p.UpdatedAt}
 	for _, t := range p.Teams {
-		out.Teams = append(out.Teams, clipRunes(termsafe.Visible(t), 256))
+		out.Teams = append(out.Teams, textfit.Clip(termsafe.Visible(t), 256))
 	}
 	if p.TeamsKnown {
 		for _, t := range p.ViewerTeams {
-			out.ViewerTeams = append(out.ViewerTeams, clipRunes(termsafe.Visible(t), 256))
+			out.ViewerTeams = append(out.ViewerTeams, textfit.Clip(termsafe.Visible(t), 256))
 		}
 	}
 	return out

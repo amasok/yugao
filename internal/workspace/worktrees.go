@@ -149,13 +149,28 @@ func findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
 			}
 		}
 	}
-	g, err := filepath.EvalSymlinks(r.Common)
+	if resolveHook != nil {
+		resolveHook()
+	}
+	// The real paths are that of the folder above the repository with the names checked
+	// with Lstat above joined as they are (#99), as store/existing.go does: resolving the
+	// links of the whole path now would follow a .git or a place made a link meanwhile
+	// (to /net/<host>/…, say).
+	real, err := realBelow(dir)
 	if err != nil {
 		return out, err
 	}
-	gfi, err := os.Stat(g)
+	sub, err := filepath.Rel(dir, r.Common)
 	if err != nil {
 		return out, err
+	}
+	g := filepath.Join(real, sub)
+	gfi, err := os.Lstat(g)
+	if err != nil {
+		return out, err
+	}
+	if gfi.Mode()&fs.ModeSymlink != 0 || !gfi.IsDir() || !ownedByMe(gfi) || (checkPerms && gfi.Mode().Perm()&0o022 != 0) {
+		return out, errSwapped
 	}
 	if r.Form.Bare() {
 		out.Head = headBranch(g)
@@ -166,8 +181,15 @@ func findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
 	}
 	out.More = more
 	b := wtBase{g: g, gfi: gfi, gits: []string{g, r.Common}, places: []string{place}}
-	if rp, err := filepath.EvalSymlinks(place); err == nil && rp != place {
-		b.places = append(b.places, rp)
+	// Form 3's place is absolute with no link in it (absPlace): it is its real path.
+	if r.Form != FormNameGit {
+		rp := real
+		if place != dir {
+			rp = filepath.Join(real, filepath.FromSlash(rel))
+		}
+		if rp != place {
+			b.places = append(b.places, rp)
+		}
 	}
 	// The bare repository itself when it is right under the place (form 2's gitdir).
 	skip := ""
@@ -199,6 +221,24 @@ func findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
 		}
 	}
 	return out, nil
+}
+
+// resolveHook, when set (by the tests), runs after the repository and its worktrees' place
+// were checked with Lstat and before their real paths are found.
+var resolveHook func()
+
+// realBelow is dir (checked with Lstat, not a link) as a real path: the links of the
+// folder above it resolved, its own name joined as it is.
+func realBelow(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	up, err := filepath.EvalSymlinks(filepath.Dir(abs))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(up, filepath.Base(abs)), nil
 }
 
 // absPlace checks form 3's place p (design-bare.md 2.1): absolute, as filepath.Clean

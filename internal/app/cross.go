@@ -578,17 +578,25 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	for _, r := range repos {
 		tg := targetOf(r)
 		if why, ok := read.RepoErrs[r]; ok {
-			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Text: clipReason(why)})
+			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteUnreadable, Text: clipReason(why)})
 		}
 		if n := read.RepoMore[r]; n > 0 {
-			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Text: tMoreOf.F(i18n.Default(), n)})
+			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteMore, Text: tMoreOf.F(i18n.Default(), n)})
 		}
+	}
+	searchKind := func(scopes bool) string {
+		if scopes {
+			return readmodel.NoteScopes
+		}
+		return readmodel.NoteFailed
 	}
 	if read.DirectErr != "" {
 		out.DirectNote = tDirectUnknown.F(i18n.Default(), clipReason(read.DirectErr))
+		out.DirectNoteKind = searchKind(read.DirectScopes)
 	}
 	if read.TeamErr != "" {
 		out.TeamNote = tTeamUnknown.F(i18n.Default(), clipReason(read.TeamErr))
+		out.TeamNoteKind = searchKind(read.TeamScopes)
 	}
 	out.DirectMore, out.TeamMore = read.DirectMore, read.TeamMore
 	out.Viewer = readmodel.ViewerLogin(read.Viewer)

@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 )
 
 // Importer reads pull requests from GitHub for the sync (openspec/changes/archive/2026-12-04-review-response
@@ -322,7 +323,7 @@ func theirsOf(pr github.PRDetail, viewer string) (*review.TheirsRead, error) {
 		t.ViewerDidAuthor = true
 	}
 	// One line: a newline or a tab in the title would make a line of its own in a list.
-	t.Title = clipRunes(strings.Join(strings.Fields(strings.ToValidUTF8(pr.Title, "�")), " "), review.MaxPRTitle)
+	t.Title = textfit.Clip(strings.Join(strings.Fields(strings.ToValidUTF8(pr.Title, "�")), " "), review.MaxPRTitle)
 	body := strings.ToValidUTF8(pr.Body, "�")
 	if len(body) > review.MaxImportedBody {
 		cut := review.MaxImportedBody
@@ -535,7 +536,7 @@ func checksOf(pr github.PRDetail) review.Checks {
 		default:
 			continue
 		}
-		out.Items = append(out.Items, review.CheckItem{Name: clipRunes(termsafe.String(name), maxCheckName), State: state})
+		out.Items = append(out.Items, review.CheckItem{Name: textfit.Clip(termsafe.String(name), maxCheckName), State: state})
 	}
 	return out
 }
@@ -607,14 +608,7 @@ func word(s string) string {
 	return s
 }
 
-func clipRunes(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n-1]) + "…"
-}
-
-func clipPath(s string) string { return clipRunes(s, 300) }
+func clipPath(s string) string { return textfit.Clip(s, 300) }
 
 // FindOpenPRs are the open pull requests from branch head into branch base of owner/name,
 // from the repository's own branch (L, design.md 2.5).
@@ -662,7 +656,7 @@ func (i *Importer) OpenPRs(ctx context.Context, owner, name string) ([]review.Op
 			continue
 		}
 		o := review.OpenPR{NodeID: p.ID, Number: p.Number, URL: review.PullURL(owner, name, p.Number),
-			Title: clipRunes(termsafe.String(p.Title), 256), Head: p.Head, Base: p.Base,
+			Title: textfit.Clip(termsafe.String(p.Title), 256), Head: p.Head, Base: p.Base,
 			ByViewer: p.AuthorID != "" && p.AuthorID == got.Viewer.ID}
 		if review.ValidLogin(p.AuthorLogin) {
 			o.AuthorLogin = p.AuthorLogin

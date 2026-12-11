@@ -342,7 +342,7 @@ func (r *Registry) read() (reposDoc, error) {
 		return d, err
 	}
 	if err := toml.Unmarshal(b, &d); err != nil {
-		return d, fmt.Errorf("%s", clip(err.Error(), 200))
+		return d, fmt.Errorf("%s", termsafe.Clip(err.Error(), 200))
 	}
 	return d, nil
 }
@@ -366,7 +366,7 @@ func (r *Registry) fromFolders() ([]Entry, Unmovable) {
 	}
 	if err == nil {
 		if uerr := toml.Unmarshal(b, &d); uerr != nil {
-			err = fmt.Errorf("%s", clip(uerr.Error(), 200))
+			err = fmt.Errorf("%s", termsafe.Clip(uerr.Error(), 200))
 		}
 	}
 	if err != nil {

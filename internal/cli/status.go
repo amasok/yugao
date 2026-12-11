@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 )
@@ -63,8 +64,11 @@ waited out; each GraphQL query also counts toward the hourly agent read limit in
 $XDG_STATE_HOME/yugao/agent-sync.json. With --json it is the key "reviews": {state
 (ok, wait, unavailable, failed), reason, retry_after_sec, read_at, external,
 viewer_teams_known, counts ({direct, team, none, mine}), mine: [{repo, number, title,
-head, base, draft, updated_at, worktree}], mine_notes: [{repo, text}], prs: [...], more,
-more_repos, direct_note, team_note, direct_more, team_more, notes}. Each row of prs has
+head, base, draft, updated_at, worktree}], mine_notes: [{repo, kind (unconfirmed, fork,
+partial, failed), text}], prs: [...], more, more_repos, direct_note, team_note,
+direct_note_kind and team_note_kind (scopes, failed, or "" when the note is ""),
+direct_more, team_more, notes: [{repo, kind (unreadable, more, owner_cut), text}]}.
+Each row of prs has
 viewer_teams when the viewer's teams are known; mine has at most 100 PRs (excluding
 forks). Starting a review of your PR is done in the TUI with enter (or N). Titles,
 branches, logins and teams are other people's or external text (external: true). Without
@@ -602,17 +606,10 @@ func reviewNotes(p readmodel.ReviewPR, includeTeams bool, extraTeams []string) s
 // whole, and pushes only its own row's login along.
 const maxTitlePad = 48
 
-// oneLine is s with its line breaks and tabs as spaces (as the TUI's): a title or a name
-// from GitHub with a newline would make a line of its own, a fake row, and a tab is wider
-// than ansi.StringWidth counts.
-func oneLine(s string) string {
-	if !strings.ContainsAny(s, "\n\r\t") {
-		return s
-	}
-	return lineBreaks.Replace(s)
-}
-
-var lineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
+// oneLine is s with its line breaks and tabs as spaces (textfit.OneLine, as the TUI's): a
+// title or a name from GitHub with a newline would make a line of its own, a fake row, and
+// a tab is wider than ansi.StringWidth counts.
+var oneLine = textfit.OneLine
 
 // pad is s with spaces after it up to width columns of a terminal (a wide character, as
 // of CJK, is two).

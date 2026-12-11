@@ -118,7 +118,7 @@ func webApprove(t *testing.T, f *pubFixture, key *softKey, repo string, previews
 		}
 		items = append(items, it)
 	}
-	in, err := app.NewChallengeInput(repo, items)
+	in, err := f.s.Publish.NewChallengeInput(repo, items)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,11 +269,11 @@ func TestApproveVerifiedRefuses(t *testing.T) {
 		t.Errorf("no proof = %v", err)
 	}
 	// A proof whose challenge is not its input's: the passkey signed another one.
-	in2, err := app.NewChallengeInput(pv.Repo, items)
+	in2, err := f.s.Publish.NewChallengeInput(pv.Repo, items)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _ := app.NewChallengeInput(pv.Repo, items)
+	other, _ := f.s.Publish.NewChallengeInput(pv.Repo, items)
 	ch, _ := other.Challenge()
 	if _, err := f.s.Publish.NewWebProof(key.get(ch), in2); !errors.Is(err, app.ErrWebProof) {
 		t.Errorf("proof of another challenge = %v", err)
@@ -305,7 +305,7 @@ func TestApproveVerifiedRefusesAScreenNotInTheChallenge(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The challenge names the merge of another change only.
-	in, err := app.NewChallengeInput(mv.Repo, []app.ChallengeItem{{Change: "c_other", Kind: item.Kind, Fingerprint: item.Fingerprint}})
+	in, err := f.s.Publish.NewChallengeInput(mv.Repo, []app.ChallengeItem{{Change: "c_other", Kind: item.Kind, Fingerprint: item.Fingerprint}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +338,7 @@ func TestNewWebProofNeedsTheSignCountSaved(t *testing.T) {
 	key := newSoftKey(t)
 	// Each try is a new challenge (a challenge makes one proof).
 	prove := func() error {
-		in, err := app.NewChallengeInput(pv.Repo, []app.ChallengeItem{item})
+		in, err := f.s.Publish.NewChallengeInput(pv.Repo, []app.ChallengeItem{item})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -373,7 +373,7 @@ func TestNewWebProofOncePerChallenge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in, err := app.NewChallengeInput(pv.Repo, []app.ChallengeItem{item})
+	in, err := f.s.Publish.NewChallengeInput(pv.Repo, []app.ChallengeItem{item})
 	if err != nil {
 		t.Fatal(err)
 	}

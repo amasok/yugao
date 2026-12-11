@@ -518,15 +518,15 @@ func (c *Client) readReview(ctx context.Context, owner, name string, number int)
 		out.Comments = append(out.Comments, pr.Comments.Nodes...)
 		more := false
 		if info := pr.Threads.PageInfo; info.HasNextPage && len(out.Threads) < MaxReviewThreads {
-			threads, more = ptr(info.EndCursor), true
+			threads, more = new(info.EndCursor), true
 		} else if info.HasNextPage {
 			out.Complete = false
 		}
 		if info := pr.Reviews.PageInfo; info.HasNextPage {
-			reviews, more = ptr(info.EndCursor), true
+			reviews, more = new(info.EndCursor), true
 		}
 		if info := pr.Comments.PageInfo; info.HasNextPage {
-			comments, more = ptr(info.EndCursor), true
+			comments, more = new(info.EndCursor), true
 		}
 		if !more {
 			return out, nil
@@ -534,13 +534,13 @@ func (c *Client) readReview(ctx context.Context, owner, name string, number int)
 		// A connection read to its end is asked from its end again: GitHub gives nothing
 		// after it, so nothing is read twice.
 		if !pr.Threads.PageInfo.HasNextPage && pr.Threads.PageInfo.EndCursor != "" {
-			threads = ptr(pr.Threads.PageInfo.EndCursor)
+			threads = new(pr.Threads.PageInfo.EndCursor)
 		}
 		if !pr.Reviews.PageInfo.HasNextPage && pr.Reviews.PageInfo.EndCursor != "" {
-			reviews = ptr(pr.Reviews.PageInfo.EndCursor)
+			reviews = new(pr.Reviews.PageInfo.EndCursor)
 		}
 		if !pr.Comments.PageInfo.HasNextPage && pr.Comments.PageInfo.EndCursor != "" {
-			comments = ptr(pr.Comments.PageInfo.EndCursor)
+			comments = new(pr.Comments.PageInfo.EndCursor)
 		}
 	}
 }
@@ -566,8 +566,6 @@ func (r *reader) threadComments(ctx context.Context, id, after string) ([]Thread
 	}
 	return d.Node.Comments.Nodes, d.Node.Comments.PageInfo, nil
 }
-
-func ptr(s string) *string { return &s }
 
 // OpenPullRequest is one open pull request of a repository (the TUI's N, design.md 2.5).
 type OpenPullRequest struct {

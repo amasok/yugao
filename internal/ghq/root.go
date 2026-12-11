@@ -3,6 +3,12 @@
 // when there is no ghq the same rule ghq follows. Only internal/wire imports it. It runs
 // ghq and git in an empty temporary folder, without the variables that point git at
 // another repository or settings, with bounds on time and output.
+//
+// Nothing in production calls it yet (stage 2.3 of openspec/changes/ghq-anywhere/tasks.md
+// made it ahead): Roots is first used when a repository is registered, by the CLI's
+// `yugao repos add` / `repos get` (stage 6.2, internal/wire/repos.go) and the TUI's
+// registration screen, which looks the place up after `ghq get` (stages 7.1, 7.2). Stage
+// 6.1 adds `ghq get` here (get.go).
 package ghq
 
 import (
