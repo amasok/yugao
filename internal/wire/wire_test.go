@@ -44,7 +44,6 @@ func lines(n int, change map[int]string) string {
 // with its services open.
 func setup(t *testing.T) (*gitfixture.Repo, *Services) {
 	t.Helper()
-	parallel(t)
 	r := gitfixture.New(t)
 	r.Write("a.go", lines(30, nil))
 	r.Commit("base")
@@ -55,7 +54,7 @@ func setup(t *testing.T) (*gitfixture.Repo, *Services) {
 
 func open(t *testing.T, dir string) *Services {
 	t.Helper()
-	s, err := Open(ctx, dir)
+	s, err := Open(ctx, dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +82,7 @@ func comment(t *testing.T, s *Services, by actor.Actor, c review.Change, body st
 
 // The whole first flow: start → comment → hand off → reply → request → resolve (stages.md 1-1).
 func TestFlow(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	c := start(t, s)
 	if c.Turn != review.TurnUser || c.Round != 0 || c.HeadOID != r.OID("feat/x") || c.HeadBranch != "feat/x" || c.BaseBranch != "main" {
@@ -122,6 +122,7 @@ func TestFlow(t *testing.T) {
 
 // spec: 書きかけの指摘はエージェントに見えない
 func TestDraftsAreHiddenFromAgents(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, user, c, "下書き")
@@ -146,6 +147,7 @@ func TestDraftsAreHiddenFromAgents(t *testing.T) {
 
 // spec: 渡すものがない / 対応済みに納得しない (a reply of the user's opens the thread again).
 func TestHandOffRules(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	if _, err := s.Review.HandOff(ctx, user, c.ID); !errors.Is(err, review.ErrNothingToHandOff) {
@@ -186,7 +188,7 @@ func TestHandOffRules(t *testing.T) {
 
 // The table of ADR 0101 over every use case and three writers (design.md 10 章).
 func TestWriterTable(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	type useCase struct {
 		op  actor.Op
 		run func(s *Services, by actor.Actor, c review.Change, th review.Thread, draft string) error
@@ -294,6 +296,7 @@ func TestWriterTable(t *testing.T) {
 
 // spec: 同じブランチで 2 度始める / やめた変更を閉じて始め直す
 func TestStartTwiceAndAfterClose(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	_, err := s.Review.StartReview(ctx, mcp, app.StartInput{Head: "feat/x", Title: "again"})
@@ -318,6 +321,7 @@ func TestStartTwiceAndAfterClose(t *testing.T) {
 }
 
 func TestStartRefusals(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	for _, tc := range []struct {
 		in   app.StartInput
@@ -350,6 +354,7 @@ func TestStartRefusals(t *testing.T) {
 
 // spec: 差分の外の行
 func TestCommentOutsideDiff(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	for _, in := range []app.CommentInput{
@@ -376,6 +381,7 @@ func TestCommentOutsideDiff(t *testing.T) {
 
 // spec: worktree で同じ store / worktree の中で head を省いて始める
 func TestWorktreeSharesStore(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Git("branch", "feat/x")
 	wt := filepath.Join(filepath.Dir(r.Dir), "wt")
@@ -400,6 +406,7 @@ func TestWorktreeSharesStore(t *testing.T) {
 
 // spec: submodule
 func TestSubmoduleHasItsOwnStore(t *testing.T) {
+	t.Parallel()
 	sub := gitfixture.New(t)
 	sub.Branch("feat/s")
 	sub.Write("s.txt", "s\n")
@@ -427,10 +434,11 @@ func TestSubmoduleHasItsOwnStore(t *testing.T) {
 
 // spec: bare リポジトリ — refused, and no yugao/ is made.
 func TestBareRefused(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	bare := filepath.Join(filepath.Dir(r.Dir), "bare.git")
 	r.Git("clone", "-q", "--bare", r.Dir, bare)
-	if _, err := Open(ctx, bare); err == nil || !strings.Contains(err.Error(), "bare のリポジトリです。worktree の中で開いてください") {
+	if _, err := Open(ctx, bare, WithEnv(tenv(t))); err == nil || !strings.Contains(err.Error(), "bare のリポジトリです。worktree の中で開いてください") {
 		t.Errorf("Open(bare) = %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(bare, store.DirName)); err == nil {
@@ -440,11 +448,12 @@ func TestBareRefused(t *testing.T) {
 
 // spec: エージェントの環境に GIT_DIR がある
 func TestGitDirInEnvironment(t *testing.T) {
+	t.Parallel()
 	other := gitfixture.New(t)
 	r, s := setup(t)
 	c := start(t, s)
-	t.Setenv("GIT_DIR", filepath.Join(other.Dir, ".git"))
-	t.Setenv("GIT_WORK_TREE", other.Dir)
+	setVar(t, "GIT_DIR", filepath.Join(other.Dir, ".git"))
+	setVar(t, "GIT_WORK_TREE", other.Dir)
 	s2 := open(t, r.Dir)
 	list, _ := s2.Query.Changes(ctx, agent)
 	if len(list) != 1 || list[0].ID != c.ID {

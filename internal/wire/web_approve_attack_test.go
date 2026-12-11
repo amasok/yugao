@@ -34,6 +34,7 @@ func (f *pubFixture) rows(t *testing.T, table string) int {
 // ApprovalDigests is the fingerprint the TUI's approval of the same screen records, for
 // all four kinds.
 func TestAttackDigestsMatchTheTUIApprovalOfEveryKind(t *testing.T) {
+	t.Parallel()
 	t.Run("publish", func(t *testing.T) {
 		f := newPubFixture(t)
 		pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
@@ -124,6 +125,7 @@ func TestAttackDigestsMatchTheTUIApprovalOfEveryKind(t *testing.T) {
 
 // ApprovalDigests writes nothing, whichever the kind, and a refused one writes nothing.
 func TestAttackDigestsWriteNothing(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	pv, err := f.s.Publish.PrepareRespond(ctx, web, f.change, false)
 	if err != nil {
@@ -179,6 +181,7 @@ func mustVersion(t *testing.T, f *pubFixture) int64 {
 // A refused approval of the TUI's (a screen that is not the store's now) leaves the held
 // operations as they were: nothing is discarded before the screen is checked (3.1).
 func TestAttackTUIRefusalKeepsHeldOps(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	f.repo.Switch("feat/x")
@@ -215,6 +218,7 @@ func TestAttackTUIRefusalKeepsHeldOps(t *testing.T) {
 
 // The same for the merge and the response: a refused approval discards nothing.
 func TestAttackTUIRefusalKeepsHeldOpsMergeRespond(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	pv := f.prepareRespond(t)
 	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
@@ -235,6 +239,7 @@ func TestAttackTUIRefusalKeepsHeldOpsMergeRespond(t *testing.T) {
 // Two screens of two changes are approved with one proof; one of them changed after the
 // proof is refused and the other is still approved.
 func TestAttackTwoScreensOneProof(t *testing.T) {
+	t.Parallel()
 	for _, publishFirst := range []bool{true, false} {
 		w, _ := drafted(t)
 		w.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
@@ -299,6 +304,7 @@ func TestAttackTwoScreensOneProof(t *testing.T) {
 // Both screens are approved with one proof; the passkey's result is kept for each, the
 // same challenge input.
 func TestAttackTwoScreensBothApproved(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	w.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
 	id := w.reviewID(t)
@@ -341,6 +347,7 @@ func TestAttackTwoScreensBothApproved(t *testing.T) {
 // The web_approvals row is in the approval's transaction: when it cannot be written, the
 // approval is not queued; a refused approval leaves no row.
 func TestAttackWebApprovalRowIsInTheTransaction(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
@@ -367,6 +374,7 @@ func TestAttackWebApprovalRowIsInTheTransaction(t *testing.T) {
 
 // The challenge names another repository: not approved, nothing written.
 func TestAttackChallengeOfAnotherRepository(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
@@ -396,6 +404,7 @@ func TestAttackChallengeOfAnotherRepository(t *testing.T) {
 // What the screen holds changed between the passkey's check and the approval: for the
 // reply to send (an agent's draft edited), nothing is approved and the store is the same.
 func TestAttackRespondChangedAfterTheProof(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.PrepareRespond(ctx, web, f.change, false)
@@ -430,6 +439,7 @@ func TestAttackRespondChangedAfterTheProof(t *testing.T) {
 
 // Every kind is approved with a proof as user:web, signed so that it is sent.
 func TestAttackWebApprovesRespondMergeReviewAndTheyAreSent(t *testing.T) {
+	t.Parallel()
 	t.Run("respond", func(t *testing.T) {
 		f, _, _ := fixed(t)
 		f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
@@ -482,6 +492,7 @@ func TestAttackWebApprovesRespondMergeReviewAndTheyAreSent(t *testing.T) {
 // A sandbox that wrote an approval of the browser into the store without the key is not
 // sent: the browser's approved_by is no more trusted than the TUI's.
 func TestAttackForgedWebApprovalNotSent(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	if _, err := f.db(t).Exec(`UPDATE outbox SET approved_by = 'user:web'`); err != nil {
@@ -498,9 +509,10 @@ func TestAttackForgedWebApprovalNotSent(t *testing.T) {
 // recorded.approved_by is the same on the CLI and the MCP tool: user:web for the browser's
 // approval, user:tui for the TUI's.
 func TestAttackApprovedByIsTheSameOnCLIAndMCP(t *testing.T) {
+	t.Parallel()
 	read := func(t *testing.T, f *pubFixture) (fromCLI, fromMCP readmodel.Approval) {
 		t.Helper()
-		sh, err := OpenApproval(ctx, f.repo.Dir)
+		sh, err := OpenApproval(ctx, f.repo.Dir, WithEnv(tenv(t)))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -14,6 +14,7 @@ import (
 
 // Another person's text arrives cleaned, sized and under its own name, whatever it says.
 func TestSyncAttackHostileText(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	big := strings.Repeat("a", review.MaxImportedBody+1+512)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
@@ -79,6 +80,7 @@ func TestSyncAttackHostileText(t *testing.T) {
 
 // A thread with no comments is not copied (and does not break the sync).
 func TestSyncAttackThreadWithoutComments(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
 		r.HeadOID = f.repo.OID("feat/x")
@@ -96,6 +98,7 @@ func TestSyncAttackThreadWithoutComments(t *testing.T) {
 // Refresh (the user's ctrl+r, an agent's request_review) leaves a GitHub thread's position
 // and outdated as the sync wrote them.
 func TestSyncAttackRefreshKeepsGitHubThreads(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -137,6 +140,7 @@ func TestSyncAttackRefreshKeepsGitHubThreads(t *testing.T) {
 // The pull request of a closed change can be linked to a new change with L, and not to
 // two live changes.
 func TestSyncAttackRelinkAfterClose(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	// Closed on GitHub (a published change is closed only then), then opened again there.

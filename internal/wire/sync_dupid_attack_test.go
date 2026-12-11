@@ -10,7 +10,7 @@ import (
 // The same node id twice in one answer (GitHub never does it, but the answer is not ours)
 // must not make every later sync fail with a constraint error.
 func TestSyncAttackDuplicateNodeIDs(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for name, edit := range map[string]func(r *fakegithub.ReviewData){
 		"comment in a thread": func(r *fakegithub.ReviewData) {
 			r.Threads = []fakegithub.Thread{{Path: "a.go", Line: 2, Comments: []fakegithub.Comment{

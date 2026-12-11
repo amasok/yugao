@@ -61,7 +61,7 @@ func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServic
 		registryAdapter{reg: reg, cache: cache, f: f},
 		registryPeeker{cache: cache},
 		othersReader{reader},
-		registrySyncers{cache: cache, key: filepath.Join(cfg, approvalkey.FileName), reader: reader},
+		registrySyncers{cache: cache, key: filepath.Join(cfg, approvalkey.FileName), reader: reader, beforeApply: o.beforeApply},
 		app.SystemClock{},
 	)
 	return &CrossServices{Cross: cross, Folder: f.Path(), Home: o.home, folder: f, reg: reg, cache: cache, configDir: cfg,
@@ -438,6 +438,8 @@ type registrySyncers struct {
 	cache  *regCache
 	key    string
 	reader *ghsync.Importer
+	// beforeApply is the test's hook for the syncs (options.beforeApply).
+	beforeApply func()
 }
 
 func (a registrySyncers) Open(ctx context.Context, key, _ string) (*app.Sync, func(), error) {
@@ -460,7 +462,7 @@ func (a registrySyncers) Open(ctx context.Context, key, _ string) (*app.Sync, fu
 		return nil, nil, reasonError{err}
 	}
 	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, f.Dir, f.Common))}
-	s := app.NewSync(storeAdapter{st}, app.NoGit{}, app.SystemClock{}, a.reader, verify)
+	s := hooked(app.NewSync(storeAdapter{st}, app.NoGit{}, app.SystemClock{}, a.reader, verify), a.beforeApply)
 	return s, func() { st.Close() }, nil
 }
 
@@ -667,6 +669,8 @@ type syncers struct {
 	f      *workspace.Folder
 	key    string // approval.key, whose link key checks the links
 	reader *ghsync.Importer
+	// beforeApply is the test's hook for the syncs (options.beforeApply).
+	beforeApply func()
 }
 
 func (a syncers) Open(ctx context.Context, name, _ string) (*app.Sync, func(), error) {
@@ -685,6 +689,6 @@ func (a syncers) Open(ctx context.Context, name, _ string) (*app.Sync, func(), e
 	// The key may be in neither the opened folder nor the repository (a sandbox can write
 	// them).
 	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, a.f.Path(), repo, git))}
-	s := app.NewSync(storeAdapter{st}, app.NoGit{}, app.SystemClock{}, a.reader, verify)
+	s := hooked(app.NewSync(storeAdapter{st}, app.NoGit{}, app.SystemClock{}, a.reader, verify), a.beforeApply)
 	return s, func() { st.Close() }, nil
 }

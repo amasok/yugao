@@ -80,6 +80,20 @@ func Env(tb testing.TB) {
 type Repo struct {
 	tb  testing.TB
 	Dir string // the working tree's root (its real path, without symbolic links)
+	// Date, when set, is the author's and committer's date of the commits made from now on
+	// (Git and Commit), instead of the fixed one: a test's own, so that it changes no other
+	// test's git (the tests run in parallel).
+	Date string
+}
+
+// cmd is git with args in the working tree, at r.Date when it is set.
+func (r *Repo) cmd(args ...string) *exec.Cmd {
+	c := exec.Command("git", args...)
+	c.Dir = r.Dir
+	if r.Date != "" {
+		c.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+r.Date, "GIT_COMMITTER_DATE="+r.Date)
+	}
+	return c
 }
 
 // New makes a repository on branch main with one commit (README), after Env.
@@ -116,9 +130,7 @@ func (r *Repo) Git(args ...string) string {
 
 // TryGit runs git in the working tree and returns its output and error.
 func (r *Repo) TryGit(args ...string) (string, error) {
-	c := exec.Command("git", args...)
-	c.Dir = r.Dir
-	out, err := c.CombinedOutput()
+	out, err := r.cmd(args...).CombinedOutput()
 	return string(out), err
 }
 
@@ -141,8 +153,7 @@ func (r *Repo) Commit(msg string) string {
 	r.Git("add", "-A")
 	// The message goes on stdin, not as an argument: Linux refuses one argument longer than
 	// 128 KiB (MAX_ARG_STRLEN), and tests make messages with thousands of trailers.
-	c := exec.Command("git", "commit", "-q", "--allow-empty", "-F", "-")
-	c.Dir = r.Dir
+	c := r.cmd("commit", "-q", "--allow-empty", "-F", "-")
 	c.Stdin = strings.NewReader(msg)
 	if out, err := c.CombinedOutput(); err != nil {
 		r.tb.Fatalf("git commit (message of %d bytes): %v\n%s", len(msg), err, out)

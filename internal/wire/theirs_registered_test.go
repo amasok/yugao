@@ -8,7 +8,6 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -31,7 +30,7 @@ func (f *pubFixture) register(t *testing.T, gh string) {
 // keeps 100 folders at most: the folder's entry is taken out when t ends.
 func registration(t *testing.T, folder string) *workspace.Folder {
 	t.Helper()
-	fo, err := workspace.New(xdg.ConfigDir(env.OS()), folder)
+	fo, err := workspace.New(xdg.ConfigDir(tenv(t)), folder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,6 +72,7 @@ func (w *theirsFixture) refused(t *testing.T, m *Services, want error) {
 }
 
 func TestMCPTheirsNeedsTheRegistration(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	m := w.openMCP(t)
 	w.refused(t, m, app.ErrTheirsUnregistered)
@@ -82,6 +82,7 @@ func TestMCPTheirsNeedsTheRegistration(t *testing.T) {
 }
 
 func TestMCPTheirsRegisteredStarts(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	w.register(t, "OCTO/hello")
 	m := w.openMCP(t)
@@ -95,6 +96,7 @@ func TestMCPTheirsRegisteredStarts(t *testing.T) {
 }
 
 func TestAttackMCPTheirsRepoMetaRewritten(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	w.register(t, "octo/hello")
 	if _, err := w.rawDB(t).Exec(`UPDATE repo_meta SET owner = 'attacker', name = 'evil'`); err != nil {
@@ -105,6 +107,7 @@ func TestAttackMCPTheirsRepoMetaRewritten(t *testing.T) {
 }
 
 func TestAttackMCPTheirsRemoteRewritten(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	w.register(t, "octo/hello")
 	// No repo_meta: the owner/name comes from .git/config.
@@ -118,6 +121,7 @@ func TestAttackMCPTheirsRemoteRewritten(t *testing.T) {
 
 // The registration of another folder's repository of the same name does not count.
 func TestAttackMCPTheirsOtherFolderRegistered(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	other := t.TempDir()
 	fo := registration(t, other)
@@ -132,6 +136,7 @@ func TestAttackMCPTheirsOtherFolderRegistered(t *testing.T) {
 // repository's .git does not borrow that repository's registration: the server running
 // there reads no other person's pull request of it.
 func TestAttackMCPTheirsBorrowedGitDir(t *testing.T) {
+	t.Parallel()
 	for _, how := range []string{"link", "gitfile"} {
 		t.Run(how, func(t *testing.T) {
 			w := readyForMCP(t)
@@ -153,7 +158,7 @@ func TestAttackMCPTheirsBorrowedGitDir(t *testing.T) {
 			}
 			// #54: the server does not start there at all.
 			n := len(w.fake.Queries())
-			m, err := OpenMCP(ctx, other, func(o *options) { o.stateDir = w.stateDir })
+			m, err := OpenMCP(ctx, other, WithEnv(tenv(t)), func(o *options) { o.stateDir = w.stateDir })
 			if !errors.Is(err, ErrForeignGitDir) {
 				if m != nil {
 					m.Close()

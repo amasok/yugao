@@ -65,6 +65,7 @@ func stackedLine(t *testing.T) (*theirsFixture, string, string) {
 // The pending review is still there with the comment: a sync marks nothing gone and opens
 // no thread.
 func TestFix43AttackStackedStaysWhilePendingHolds(t *testing.T) {
+	t.Parallel()
 	w, id, thID := stackedLine(t)
 	before := w.threadState(t, thID)
 	for i := 0; i < 2; i++ {
@@ -80,6 +81,7 @@ func TestFix43AttackStackedStaysWhilePendingHolds(t *testing.T) {
 
 // Submitted in the browser: submitted (0), not gone, and the thread is not opened again.
 func TestFix43AttackSubmittedIsNotGone(t *testing.T) {
+	t.Parallel()
 	w, id, thID := stackedLine(t)
 	before := w.threadState(t, thID)
 	w.pulls.SubmitPending(2)
@@ -95,6 +97,7 @@ func TestFix43AttackSubmittedIsNotGone(t *testing.T) {
 // Deleted and made again with another pending review (no comment of ours): gone (2) and
 // the thread is open again.
 func TestFix43AttackPendingMadeAgainIsGone(t *testing.T) {
+	t.Parallel()
 	w, id, thID := stackedLine(t)
 	w.pulls.DeletePending(2)
 	w.pulls.SetPending(2, &fakegithub.Pending{ID: "PRR_again", Commit: w.head})
@@ -114,6 +117,7 @@ func TestFix43AttackPendingMadeAgainIsGone(t *testing.T) {
 
 // A review body stacked with a line, the pending review still there: neither is gone.
 func TestFix43AttackBodyStaysWhilePendingThere(t *testing.T) {
+	t.Parallel()
 	w, id, pv := stackedWithBody(t)
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true

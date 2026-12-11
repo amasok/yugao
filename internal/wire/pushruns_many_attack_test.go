@@ -15,6 +15,7 @@ import (
 // More hooks and settings than the confirmation screen shows cannot be approved: the
 // screen says so, and Approve refuses.
 func TestAttackTooManyPushRuns(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	var b strings.Builder
 	b.WriteString("[push]\n")

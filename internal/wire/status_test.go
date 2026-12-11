@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -19,7 +18,7 @@ import (
 
 func readStatus(t *testing.T, dir string) readmodel.Status {
 	t.Helper()
-	s, err := OpenStatus(ctx, dir)
+	s, err := OpenStatus(ctx, dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,6 +31,7 @@ func readStatus(t *testing.T, dir string) readmodel.Status {
 
 // A repository without a store: nodata, and no .git/yugao is made.
 func TestStatusMakesNoStore(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	st := readStatus(t, r.Dir)
 	if st.Mode != readmodel.StatusRepo || len(st.Repos) != 1 || st.Repos[0].Status != readmodel.CrossNoData || st.SchemaVersion != 1 {
@@ -47,6 +47,7 @@ func TestStatusMakesNoStore(t *testing.T) {
 
 // The repository's changes, counted; the published pull request's operations are done.
 func TestStatusReadsTheRepository(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.quiesce(t)
 	git := filepath.Join(f.repo.Dir, ".git")
@@ -70,6 +71,7 @@ func TestStatusReadsTheRepository(t *testing.T) {
 
 // A store of an older yugao is not migrated: no copy, its version kept.
 func TestStatusMigratesNothing(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.quiesce(t)
 	db := f.rawDB(t)
@@ -95,6 +97,7 @@ func TestStatusMigratesNothing(t *testing.T) {
 // Global registration: its registered repositories, in their order, missing/nodata/ok;
 // the registration is not written.
 func TestStatusReadsTheRegisteredRepositories(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.quiesce(t)
 	folder := filepath.Dir(f.repo.Dir)
@@ -102,7 +105,7 @@ func TestStatusReadsTheRegisteredRepositories(t *testing.T) {
 	mkRepo(t, web)
 	removeReposTOML(t)
 	t.Cleanup(func() { removeReposTOML(t) })
-	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+	reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 	for _, e := range []workspace.Entry{
 		{GitHub: "acme/web", Path: web},
 		{GitHub: "octo/hello", Path: f.repo.Dir},
@@ -139,7 +142,8 @@ func TestStatusReadsTheRegisteredRepositories(t *testing.T) {
 
 // No registration: no repository, a note, no error.
 func TestStatusOfAFolderWithoutRegistration(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
+	setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	mkRepo(t, filepath.Join(dir, "api"))
 	st := readStatus(t, dir)
@@ -151,6 +155,7 @@ func TestStatusOfAFolderWithoutRegistration(t *testing.T) {
 // The MCP server's status is its repository's only, as `yugao status` reads it, even
 // when its folder has others registered.
 func TestMCPStatusIsTheRepositorysOnly(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	folder := filepath.Dir(f.repo.Dir)
 	mkRepo(t, filepath.Join(folder, "web"))

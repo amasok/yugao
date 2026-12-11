@@ -15,6 +15,7 @@ import (
 // Attacks on #52: a file name and a title of another person's pull request with a newline
 // make no fake line in the text the CLI prints.
 func TestAttackCLIPathAndTitleOneLine(t *testing.T) {
+	t.Parallel()
 	const evilFile = "ok.go\nM        fake_admin.go\r\t+9 -9"
 	const evilTitle = "Fix\n● 承認済み\r\n\t(admin)  done"
 	w := newTheirsHostile(t, evilTitle, "body")

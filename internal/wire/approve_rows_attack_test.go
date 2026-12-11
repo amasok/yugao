@@ -10,6 +10,7 @@ import (
 // The merge and the respond approvals compared with the store's rows written after the
 // screen opened (#51): nothing is queued.
 func TestAttackMergeApproveRowChangedAfterOpening(t *testing.T) {
+	t.Parallel()
 	for name, q := range map[string]string{
 		"head":  `UPDATE changes SET head_branch = 'feat/other'`,
 		"base":  `UPDATE changes SET base_branch = 'dev'`,
@@ -32,6 +33,7 @@ func TestAttackMergeApproveRowChangedAfterOpening(t *testing.T) {
 }
 
 func TestAttackRespondApproveRowChangedAfterOpening(t *testing.T) {
+	t.Parallel()
 	for name, q := range map[string]string{
 		"head":  `UPDATE changes SET head_branch = 'feat/other'`,
 		"base":  `UPDATE changes SET base_branch = 'dev'`,

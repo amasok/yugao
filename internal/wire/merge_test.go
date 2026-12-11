@@ -64,6 +64,7 @@ func (f *pubFixture) blockedBy(t *testing.T) string {
 // Approved and the checks passed: squash at first, the merge goes with the approved head,
 // and the change is closed; a second send sends nothing more.
 func TestMergeRoundTrip(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	head := f.repo.OID("feat/x")
 	pv := f.prepareMerge(t)
@@ -96,7 +97,7 @@ func TestMergeRoundTrip(t *testing.T) {
 
 // The screen opens only when everything is as it must be; else it says what is not.
 func TestMergeScreenConditions(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		edit func(*fakegithub.ReviewData)
@@ -164,7 +165,7 @@ func TestMergeScreenConditions(t *testing.T) {
 // The local side of the conditions: the agent's turn, commits not pushed, an operation not
 // finished; and the method when squash is not allowed.
 func TestMergeScreenLocalConditions(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	t.Run("agent's turn", func(t *testing.T) {
 		f := handedOff(t)
 		f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.ReviewDecision, r.ChecksState = "APPROVED", "SUCCESS" })
@@ -204,6 +205,7 @@ func TestMergeScreenLocalConditions(t *testing.T) {
 // A sandbox writing the store's copy of the pull request does not open the screen: it is
 // what the sync it runs reads that counts (design.md 8 章).
 func TestMergeScreenIgnoresTheStoresCopy(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.MergeState, r.ChecksState = "BLOCKED", "FAILURE" })
 	f.sync(t)
@@ -217,6 +219,7 @@ func TestMergeScreenIgnoresTheStoresCopy(t *testing.T) {
 
 // After the approval GitHub's head moved (a push elsewhere): held, nothing merged.
 func TestMergeHeldWhenGitHubHeadMoves(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	f.approveMerge(t, "")
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.HeadOID = strings.Repeat("d", 40) })
@@ -235,6 +238,7 @@ func TestMergeHeldWhenGitHubHeadMoves(t *testing.T) {
 // After the approval the pull request's base was changed: held, nothing merged; approving
 // again after the base is back merges, the held one discarded.
 func TestMergeHeldWhenBaseMoves(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	f.approveMerge(t, "")
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.BaseRef = "release" })
@@ -266,6 +270,7 @@ func TestMergeHeldWhenBaseMoves(t *testing.T) {
 
 // After the approval the local branch moved: held (the fingerprint), nothing merged.
 func TestMergeHeldWhenLocalHeadMoves(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	f.approveMerge(t, "")
 	f.repo.Write("a.go", "1\n2\n3\n")
@@ -282,6 +287,7 @@ func TestMergeHeldWhenLocalHeadMoves(t *testing.T) {
 // The answer of the merge was lost after GitHub merged and deleted the branch: the next
 // send reads the pull request again, finds it merged and does not send it twice.
 func TestMergeAnswerLost(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	f.approveMerge(t, "")
 	f.fake.CutAfter("MergePullRequest", 1)
@@ -310,7 +316,7 @@ func TestMergeAnswerLost(t *testing.T) {
 // Merged already (by yugao, or by someone else): done without a merge; at another head,
 // done with a warning.
 func TestMergeAlreadyMerged(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	t.Run("same head", func(t *testing.T) {
 		f := mergeable(t)
 		f.approveMerge(t, "")
@@ -346,7 +352,7 @@ func TestMergeAlreadyMerged(t *testing.T) {
 
 // GitHub refusing the merge (a protection rule): failed, with GitHub's words; closed: failed.
 func TestMergeRefused(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	t.Run("protection", func(t *testing.T) {
 		f := mergeable(t)
 		f.approveMerge(t, "")
@@ -378,6 +384,7 @@ func TestMergeRefused(t *testing.T) {
 
 // A merge approval written to the store (no signature of the host's key) is not sent.
 func TestMergeForgedApprovalNotSent(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	f.approveMerge(t, "")
 	if _, err := f.db(t).Exec(`UPDATE outbox SET payload = replace(payload, '"SQUASH"', '"MERGE"')`); err != nil {

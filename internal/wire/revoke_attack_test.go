@@ -7,13 +7,13 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/approvalkey"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/xdg"
 )
 
 // An approval that was done is not sent again when its states are written back to pending
 // in the store (a sandboxed agent can write it): no second push, no second create.
 func TestAttackReplayOfDoneApproval(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	if r := f.send(t); r.PRNumber != 1 {
@@ -46,6 +46,7 @@ func TestAttackReplayOfDoneApproval(t *testing.T) {
 // A discarded approval, then a new one: the old one stays unsent whatever is written, and
 // the new one is sent once.
 func TestAttackDiscardedThenNewApproval(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	f.pulls.SetViewer("U_other", "other")
@@ -68,12 +69,13 @@ func TestAttackDiscardedThenNewApproval(t *testing.T) {
 // The list of revoked approvals is as strict as the key: a link in its place stops sending
 // (nothing is sent on a list that cannot be read).
 func TestAttackRevokedFileUnreadable(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"link", "wide", "folder"} {
 		t.Run(kind, func(t *testing.T) {
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 			f := newPubFixture(t)
 			f.approve(t)
-			p := filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.RevokedFile)
+			p := filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.RevokedFile)
 			switch kind {
 			case "link":
 				target := filepath.Join(t.TempDir(), "empty")
@@ -98,11 +100,12 @@ func TestAttackRevokedFileUnreadable(t *testing.T) {
 
 // The revoked list holds only ids, once per line: it is private to the user.
 func TestAttackRevokedFileContent(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
+	setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 	f := newPubFixture(t)
 	f.approve(t)
 	f.send(t)
-	b, err := os.ReadFile(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.RevokedFile))
+	b, err := os.ReadFile(filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.RevokedFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +113,7 @@ func TestAttackRevokedFileContent(t *testing.T) {
 	if len(lines) != 1 || !strings.HasPrefix(lines[0], "apv_") {
 		t.Errorf("revoked = %q", b)
 	}
-	fi, _ := os.Stat(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.RevokedFile))
+	fi, _ := os.Stat(filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.RevokedFile))
 	if fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %v", fi.Mode())
 	}
@@ -120,6 +123,7 @@ func TestAttackRevokedFileContent(t *testing.T) {
 // rewrites the remote's URL (and would run a command, were the remote reached by ssh) is
 // in the screen's list, and does not change where ls-remote goes.
 func TestAttackLsRemoteIgnoresRepositorySettings(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	// The branch is at the remote; an insteadOf in the repository would send ls-remote
 	// to a place where it is not.

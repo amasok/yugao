@@ -56,7 +56,7 @@ func (f *pubFixture) resolveAlone(t *testing.T) (pv readmodel.RespondPreview, re
 // whatever the viewer wrote later or the store says; the viewer's login in another case
 // is the viewer's.
 func TestAttackResolveStarterFromGitHub(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name string
@@ -98,6 +98,7 @@ func TestAttackResolveStarterFromGitHub(t *testing.T) {
 // A preview made up by the caller (the in-process TUI is the caller) that resolves rev's
 // thread is not approved, with a reply or alone.
 func TestAttackResolveForgedPreview(t *testing.T) {
+	t.Parallel()
 	f, _ := othersReply(t)
 	if _, err := f.rawDB(t).Exec(`UPDATE threads SET resolve_on_send = 1`); err != nil {
 		t.Fatal(err)
@@ -140,6 +141,7 @@ func TestAttackResolveForgedPreview(t *testing.T) {
 // The store is rewritten after the approval and before sending: nothing more is sent than
 // was approved.
 func TestAttackResolveWrittenAfterApproval(t *testing.T) {
+	t.Parallel()
 	f, _ := othersReply(t)
 	pv := f.prepareRespond(t)
 	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
@@ -166,6 +168,7 @@ func TestAttackResolveWrittenAfterApproval(t *testing.T) {
 // The comments' dates and authors rewritten in the store, as the store's copy decides what
 // x accepts: whatever it accepts, what is sent follows GitHub's reading.
 func TestAttackResolveStoreCopyRewritten(t *testing.T) {
+	t.Parallel()
 	f := handedOff(t)
 	f.takeBack(t)
 	line := f.lineThread(t)
@@ -191,6 +194,7 @@ func TestAttackResolveStoreCopyRewritten(t *testing.T) {
 // says it is the viewer's (no regression when a store copy is odd), and the agent sees the
 // thread a choice to resolve is kept for.
 func TestAttackResolveOwnThreadStoreRewritten(t *testing.T) {
+	t.Parallel()
 	f := handedOffMine(t)
 	f.takeBack(t)
 	line := f.lineThread(t)
@@ -216,6 +220,7 @@ func TestAttackResolveOwnThreadStoreRewritten(t *testing.T) {
 // A resolve choice written for rev's thread does not hide the thread from the agent (the
 // choice counts for nothing), and the agent sees it as needing an answer.
 func TestAttackResolveWrittenDoesNotHideThread(t *testing.T) {
+	t.Parallel()
 	f := handedOff(t)
 	if _, err := f.rawDB(t).Exec(`UPDATE threads SET resolve_on_send = 1`); err != nil {
 		t.Fatal(err)

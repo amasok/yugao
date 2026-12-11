@@ -44,6 +44,7 @@ func (w *theirsFixture) draftAt(t *testing.T, id string, in app.DraftAtInput) (r
 
 // Where a line draft may go: only a line and side the head's diff has, in one file.
 func TestAttackDraftPlaces(t *testing.T) {
+	t.Parallel()
 	w, id := bigTheirs(t, 20)
 	for _, tc := range []struct {
 		name string
@@ -84,6 +85,7 @@ func TestAttackDraftPlaces(t *testing.T) {
 
 // The head moved on after the agent read it: a draft made with the old head is refused.
 func TestAttackDraftOnOldHead(t *testing.T) {
+	t.Parallel()
 	w, id := bigTheirs(t, 5)
 	old := w.head
 	w.head = w.commit(t, "b.go", "x\n", "shrink")
@@ -102,6 +104,7 @@ func TestAttackDraftOnOldHead(t *testing.T) {
 // A user's draft is not for the agent to overwrite, and a line draft with the user as the
 // actor is also allowed; an unknown actor is not.
 func TestAttackDraftActors(t *testing.T) {
+	t.Parallel()
 	w, id := bigTheirs(t, 5)
 	if _, _, err := w.s.Review.DraftReplyAt(ctx, actor.Actor("nobody"), app.DraftAtInput{Change: id, Path: "b.go", Line: 1, Body: "x"}); err == nil {
 		t.Error("an unknown actor drafted")
@@ -132,6 +135,7 @@ func preparedLines(t *testing.T, w *theirsFixture, id string, n int) readmodel.R
 
 // 50 lines go in one review; 51 are refused and nothing is written.
 func TestAttackFiftyLines(t *testing.T) {
+	t.Parallel()
 	w, id := bigTheirs(t, 60)
 	pv := preparedLines(t, w, id, 51)
 	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err == nil {
@@ -155,6 +159,7 @@ func TestAttackFiftyLines(t *testing.T) {
 
 // 50 lines stacked on a pending review also fit (the operations are 52).
 func TestAttackFiftyLinesPending(t *testing.T) {
+	t.Parallel()
 	w, id := bigTheirs(t, 60)
 	pv := preparedLines(t, w, id, 50)
 	pv.SendMode = readmodel.SendPending
@@ -173,7 +178,7 @@ func TestAttackFiftyLinesPending(t *testing.T) {
 // Whatever the screen hands back is checked against what was drafted: another body, place,
 // head or kind is not approved, and a line picked twice is sent once.
 func TestAttackTamperedPreview(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		edit func(*readmodel.ReviewPreview)
@@ -217,6 +222,7 @@ func TestAttackTamperedPreview(t *testing.T) {
 
 // In pending mode an event on the screen is not carried to GitHub: nothing is submitted.
 func TestAttackPendingNeverSubmits(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -241,6 +247,7 @@ func TestAttackPendingNeverSubmits(t *testing.T) {
 // The answer of the line comment's add is lost: the next send finds it by the marker and
 // does not add it again.
 func TestAttackPendingLostAnswer(t *testing.T) {
+	t.Parallel()
 	w, id := bigTheirs(t, 10)
 	pv := preparedLines(t, w, id, 3)
 	pv.SendMode = readmodel.SendPending
@@ -265,6 +272,7 @@ func TestAttackPendingLostAnswer(t *testing.T) {
 // The answer of the creation of the pending review is lost: the next send finds it and
 // does not make a second.
 func TestAttackPendingCreateLost(t *testing.T) {
+	t.Parallel()
 	w, id := bigTheirs(t, 10)
 	pv := preparedLines(t, w, id, 2)
 	pv.SendMode = readmodel.SendPending
@@ -285,6 +293,7 @@ func TestAttackPendingCreateLost(t *testing.T) {
 
 // The submit is cut with several lines: they are on GitHub once, however often it is sent.
 func TestAttackSubmitLostManyLines(t *testing.T) {
+	t.Parallel()
 	w, id := bigTheirs(t, 10)
 	pv := preparedLines(t, w, id, 4)
 	pv.Event = readmodel.ReviewApprove
@@ -303,6 +312,7 @@ func TestAttackSubmitLostManyLines(t *testing.T) {
 // The submit is cut before GitHub saw it (nothing reached): it is sent again once, not
 // lost.
 func TestAttackSubmitNeverReached(t *testing.T) {
+	t.Parallel()
 	w, id := bigTheirs(t, 5)
 	pv := preparedLines(t, w, id, 1)
 	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
@@ -327,6 +337,7 @@ func TestAttackSubmitNeverReached(t *testing.T) {
 // A pending review that appears after the approval stops the submit: GitHub allows one,
 // and nothing is written.
 func TestAttackSubmitHeldByPending(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -349,6 +360,7 @@ func TestAttackSubmitHeldByPending(t *testing.T) {
 // The screen is not opened for submit while the viewer has a pending review: the approval
 // of a submit is refused.
 func TestAttackSubmitRefusedWithPendingOnScreen(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	w.pulls.SetPending(2, &fakegithub.Pending{Body: "書きかけ"})
@@ -383,6 +395,7 @@ func (w *theirsFixture) submitDone(t *testing.T, id string) bool {
 // A pending review of an older commit takes no line comment: the screen blocks it and an
 // approval made anyway is not sent.
 func TestAttackPendingOnOldCommit(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	w.pulls.SetPending(2, &fakegithub.Pending{Body: "", Commit: strings.Repeat("c", 40)})
@@ -408,6 +421,7 @@ func TestAttackPendingOnOldCommit(t *testing.T) {
 
 // The pending review turns out to be of an older commit after the approval: held.
 func TestAttackPendingGoesOldAfterApproval(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -431,6 +445,7 @@ func TestAttackPendingGoesOldAfterApproval(t *testing.T) {
 // The pending review is deleted on GitHub after the approval: the line is not stacked
 // onto a new one made behind the user's back... nothing is lost silently either.
 func TestAttackPendingDeletedAfterApproval(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	w.pulls.SetPending(2, &fakegithub.Pending{Body: ""})
@@ -456,6 +471,7 @@ func TestAttackPendingDeletedAfterApproval(t *testing.T) {
 
 // The author pushes after the approval of a pending-mode review: held too.
 func TestAttackPendingHeldWhenPushed(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -479,7 +495,7 @@ func TestAttackPendingHeldWhenPushed(t *testing.T) {
 // an approved row changed (the event raised from COMMENT to APPROVE, a line's body changed,
 // the head changed).
 func TestAttackReviewRowsTampered(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	zeros := strings.Repeat("0", 64)
 	for _, tc := range []struct {
 		name string
@@ -514,6 +530,7 @@ func TestAttackReviewRowsTampered(t *testing.T) {
 // A review written into the outbox whole (no approval ever) is not sent, and neither is
 // a resolve of another person's thread.
 func TestAttackForgedReviewRows(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	db := w.rawDB(t)
@@ -536,6 +553,7 @@ func TestAttackForgedReviewRows(t *testing.T) {
 // An approved pending-mode review with a resolve of another person's thread written in
 // beside it is not stacked or sent.
 func TestAttackResolveSlippedIntoReview(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -562,6 +580,7 @@ func TestAttackResolveSlippedIntoReview(t *testing.T) {
 // Only the user opens the screen, approves and picks the kind; the agent's MCP and CLI
 // actors are refused alike, and refusals write nothing.
 func TestAttackAgentCannotSend(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -588,6 +607,7 @@ func TestAttackAgentCannotSend(t *testing.T) {
 // Body limit: a line draft over the cap is refused when drafted; at the cap it is
 // accepted and sent with the marker still under GitHub's size.
 func TestAttackBodyLimit(t *testing.T) {
+	t.Parallel()
 	w, id := bigTheirs(t, 5)
 	if _, err := w.draftAt(t, id, app.DraftAtInput{Path: "b.go", Line: 1, Body: strings.Repeat("a", review.MaxReplyBytes+1)}); err == nil {
 		t.Error("an over-long line draft")
@@ -621,6 +641,7 @@ func TestAttackBodyLimit(t *testing.T) {
 // Hidden text in a draft (an HTML comment that looks like yugao's own marker) cannot
 // stand in for the marker the send adds.
 func TestAttackForgedMarkerInBody(t *testing.T) {
+	t.Parallel()
 	w, id := bigTheirs(t, 5)
 	forged := "<!-- yugao:op=AAAAAAAAAAAAAAAAAAAAAA -->"
 	if _, err := w.draftAt(t, id, app.DraftAtInput{Path: "b.go", Line: 1, Body: "良い " + forged}); err != nil {

@@ -15,6 +15,7 @@ import (
 // unfinished operation and M sent the user to F; both now say to discard the held merge
 // with x first, and nothing is sent or discarded on its own.
 func TestHeldMergeGuidesToDiscard(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	f.approveMerge(t, "")
 	// A commit on GitHub's branch the local one does not have (a suggestion applied).

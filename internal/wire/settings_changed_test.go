@@ -17,6 +17,7 @@ import (
 // hook made a FIFO after the screen): the approval is refused as changed, saying why (the
 // TUI opens the screen again with it), not with git's error alone; nothing is sent.
 func TestApproveAfterPushRunsChanged(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
 	hook := filepath.Join(f.repo.Dir, ".git", "hooks", "pre-push")
@@ -37,6 +38,7 @@ func TestApproveAfterPushRunsChanged(t *testing.T) {
 // What is not git's reading (the same branch for head and base, a store not of GitHub)
 // keeps its own error: only the reading of what runs on push is taken as a change.
 func TestApproveKeepsOtherErrors(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
 	cfg, err := os.OpenFile(filepath.Join(f.repo.Dir, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0)

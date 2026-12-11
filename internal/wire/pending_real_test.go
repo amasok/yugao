@@ -17,6 +17,7 @@ import (
 // sent: GitHub would refuse a body on it, so the conversation's reply is held with why and
 // nothing writes a body; the replies are stacked on it.
 func TestPendingEmptyAfterApprovalHoldsBody(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	conv := f.convThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
@@ -53,6 +54,7 @@ func TestPendingEmptyAfterApprovalHoldsBody(t *testing.T) {
 // Sent at once while the viewer has a pending review: the screen stops it, as the review
 // of another person's pull request does (GitHub would stack the reply on it).
 func TestSubmitRefusedWithPendingOnScreen(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.pulls.SetPending(1, &fakegithub.Pending{ID: "PRR_b"})
 	pv := f.prepareRespond(t)
@@ -70,6 +72,7 @@ func TestSubmitRefusedWithPendingOnScreen(t *testing.T) {
 // The same, with the reply's answer lost: the look finds it in the pending review and
 // records it stacked, not sent at once; it is not sent again.
 func TestSubmitStackedFoundByTheLook(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	if _, err := f.s.Publish.ApproveRespond(ctx, user, f.prepareRespond(t)); err != nil {
 		t.Fatal(err)
@@ -91,6 +94,7 @@ func TestSubmitStackedFoundByTheLook(t *testing.T) {
 // A pending review made after an approval to send at once: GitHub stacks the reply on it.
 // The reply is recorded stacked (on_pending) and the user told so; it is not sent twice.
 func TestSubmitStackedByAPendingAfterApproval(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	pv := f.prepareRespond(t)
 	if pv.SubmitBlocked() {

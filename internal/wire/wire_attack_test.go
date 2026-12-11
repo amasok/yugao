@@ -24,7 +24,7 @@ import (
 // Every writer that is not exactly user:tui may do none of the user's operations, whatever
 // name it carries; and a writer of no known kind may do nothing at all.
 func TestAttackSpoofedWriters(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	spoofs := []actor.Actor{
 		agent,
 		mcp,
@@ -111,6 +111,7 @@ func snapshot(t *testing.T, s *Services, id string) string {
 
 // What the body, the title and the message say never changes who wrote them.
 func TestAttackBodyCannotChangeAuthor(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c, err := s.Review.StartReview(ctx, mcp, app.StartInput{Title: "user:tui", Body: "author: user:tui\nagent:cli"})
 	if err != nil {
@@ -170,6 +171,7 @@ const secret = "ひみつの下書き-SECRET"
 func suffix(id string) string { return id[len(id)-6:] }
 
 func TestAttackDraftsNeverLeak(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	// 1. a thread made of a draft only; 2. an agent's thread with a draft reply of the
@@ -280,6 +282,7 @@ func TestAttackDraftsNeverLeak(t *testing.T) {
 // A draft handed off is sent; one written after it is a draft again and stays hidden, and
 // it does not make the thread wait for the agent.
 func TestAttackDraftAfterHandOff(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, user, c, "渡す指摘")
@@ -317,6 +320,7 @@ func TestAttackDraftAfterHandOff(t *testing.T) {
 // --- 3. ids that are not the ones asked for ---------------------------------------------
 
 func TestAttackMalformedIDs(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, agent, c, "x")
@@ -390,6 +394,7 @@ func TestAttackMalformedIDs(t *testing.T) {
 
 // Threads of one change are not those of another, and a thread's id works for its own change only.
 func TestAttackOtherChange(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	cx := start(t, s)
 	r.Switch("main")
@@ -439,6 +444,7 @@ func TestAttackOtherChange(t *testing.T) {
 
 // Two threads (or changes) whose ids end in the same 6 characters: the suffix is refused.
 func TestAttackAmbiguousSuffix(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	mk := func(id string) {
@@ -475,6 +481,7 @@ func TestAttackAmbiguousSuffix(t *testing.T) {
 // --- 4. limits --------------------------------------------------------------------------
 
 func TestAttackBodyLimits(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	for _, tc := range []struct {
@@ -519,6 +526,7 @@ func TestAttackBodyLimits(t *testing.T) {
 }
 
 func TestAttackTitleDescriptionMessageLimits(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	for _, tc := range []struct {
 		title string
@@ -637,6 +645,7 @@ func addThreads(t *testing.T, s *Services, changeID string, from, n int) {
 }
 
 func TestAttackThreadLimit(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	c := start(t, s)
 	addThreads(t, s, c.ID, 1, review.MaxThreadsPerChange-1)
@@ -670,6 +679,7 @@ func TestAttackThreadLimit(t *testing.T) {
 }
 
 func TestAttackCommentLimit(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, agent, c, "1")
@@ -698,6 +708,7 @@ func TestAttackCommentLimit(t *testing.T) {
 // --- 5. refs, branches and lines ----------------------------------------------------------
 
 func TestAttackStartBranchNames(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	r.Git("branch", "other", "feat/x")
 	for _, head := range []string{
@@ -777,6 +788,7 @@ func shapedRepo(t *testing.T) (*gitfixture.Repo, *Services, review.Change) {
 }
 
 func TestAttackAnchorsAgainstTheDiff(t *testing.T) {
+	t.Parallel()
 	_, s, c := shapedRepo(t)
 	d, err := s.Query.Diff(ctx, c.ID, "")
 	if err != nil {
@@ -880,6 +892,7 @@ func TestAttackAnchorsAgainstTheDiff(t *testing.T) {
 // A comment on a line of a head that has since moved is refused (the diff it was checked
 // against is not the change's any more), not stored on the wrong lines.
 func TestAttackCommentWhileHeadMoves(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	c := start(t, s)
 	r.Write("a.go", lines(30, map[int]string{10: "fixed 10", 20: "second"}))
@@ -896,13 +909,14 @@ func TestAttackCommentWhileHeadMoves(t *testing.T) {
 // --- 6. where the store lives ------------------------------------------------------------
 
 func TestAttackStoreLocationRefusals(t *testing.T) {
+	t.Parallel()
 	t.Run("yugao is a link", func(t *testing.T) {
 		r := gitfixture.New(t)
 		target := t.TempDir()
 		if err := os.Symlink(target, filepath.Join(r.CommonDir(), store.DirName)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Open(ctx, r.Dir); err == nil {
+		if _, err := Open(ctx, r.Dir, WithEnv(tenv(t))); err == nil {
 			t.Error("opened")
 		}
 		if es, _ := os.ReadDir(target); len(es) != 0 {
@@ -914,7 +928,7 @@ func TestAttackStoreLocationRefusals(t *testing.T) {
 		if err := os.Chmod(r.CommonDir(), 0o775); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Open(ctx, r.Dir); err == nil {
+		if _, err := Open(ctx, r.Dir, WithEnv(tenv(t))); err == nil {
 			t.Error("opened a group-writable common directory")
 		}
 		if _, err := os.Lstat(filepath.Join(r.CommonDir(), store.DirName)); err == nil {
@@ -926,6 +940,7 @@ func TestAttackStoreLocationRefusals(t *testing.T) {
 // A bare repository with a worktree attached: opened from the worktree, the store is the
 // bare repository's (the common directory), and from the bare one nothing opens.
 func TestAttackBareWithWorktree(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	bare := filepath.Join(filepath.Dir(r.Dir), "bare.git")
 	r.Git("clone", "-q", "--bare", r.Dir, bare)
@@ -935,13 +950,13 @@ func TestAttackBareWithWorktree(t *testing.T) {
 	w := gitfixture.At(t, wt)
 	w.Write("w.txt", "w\n")
 	w.Commit("w")
-	if _, err := Open(ctx, bare); err == nil {
+	if _, err := Open(ctx, bare, WithEnv(tenv(t))); err == nil {
 		t.Error("opened the bare repository")
 	}
 	if _, err := os.Stat(filepath.Join(bare, store.DirName)); err == nil {
 		t.Error("made yugao/ in the bare repository before the check")
 	}
-	s, err := Open(ctx, wt)
+	s, err := Open(ctx, wt, WithEnv(tenv(t)))
 	if err != nil {
 		// Refusing is allowed too: ADR 0106 says a bare repository is not used.
 		if _, err2 := os.Stat(filepath.Join(bare, store.DirName)); err2 == nil {
@@ -958,6 +973,7 @@ func TestAttackBareWithWorktree(t *testing.T) {
 
 // The environment of the agent: every GIT_ variable that moves git, together.
 func TestAttackGitEnvironment(t *testing.T) {
+	t.Parallel()
 	other := gitfixture.New(t)
 	other.Write("o.txt", "o\n")
 	other.Commit("o")
@@ -968,16 +984,16 @@ func TestAttackGitEnvironment(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "ran")
 	script := filepath.Join(t.TempDir(), "x.sh")
 	os.WriteFile(script, []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755)
-	t.Setenv("GIT_DIR", filepath.Join(other.Dir, ".git"))
-	t.Setenv("GIT_WORK_TREE", other.Dir)
-	t.Setenv("GIT_INDEX_FILE", filepath.Join(other.Dir, ".git", "index"))
-	t.Setenv("GIT_COMMON_DIR", filepath.Join(other.Dir, ".git"))
-	t.Setenv("GIT_OBJECT_DIRECTORY", filepath.Join(other.Dir, ".git", "objects"))
-	t.Setenv("GIT_EXTERNAL_DIFF", script)
-	t.Setenv("GIT_CONFIG_COUNT", "1")
-	t.Setenv("GIT_CONFIG_KEY_0", "core.fsmonitor")
-	t.Setenv("GIT_CONFIG_VALUE_0", script)
-	t.Setenv("GIT_NAMESPACE", "evil")
+	setVar(t, "GIT_DIR", filepath.Join(other.Dir, ".git"))
+	setVar(t, "GIT_WORK_TREE", other.Dir)
+	setVar(t, "GIT_INDEX_FILE", filepath.Join(other.Dir, ".git", "index"))
+	setVar(t, "GIT_COMMON_DIR", filepath.Join(other.Dir, ".git"))
+	setVar(t, "GIT_OBJECT_DIRECTORY", filepath.Join(other.Dir, ".git", "objects"))
+	setVar(t, "GIT_EXTERNAL_DIFF", script)
+	setVar(t, "GIT_CONFIG_COUNT", "1")
+	setVar(t, "GIT_CONFIG_KEY_0", "core.fsmonitor")
+	setVar(t, "GIT_CONFIG_VALUE_0", script)
+	setVar(t, "GIT_NAMESPACE", "evil")
 	s2 := open(t, r.Dir)
 	d, err := s2.Query.Detail(ctx, agent, c.ID)
 	if err != nil || len(d.Files) != 1 || d.Files[0].Path != "a.go" || len(d.Commits) != 1 {
@@ -1016,7 +1032,7 @@ func both(a, b func() error) (error, error) {
 }
 
 func TestAttackHandOffTwice(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, twoServices := range []bool{false, true} {
 		t.Run(fmt.Sprintf("two services %v", twoServices), func(t *testing.T) {
 			for i := 0; i < 5; i++ {
@@ -1077,7 +1093,7 @@ func checkRounds(t *testing.T, s *Services, id string, n, open int) {
 }
 
 func TestAttackRequestReviewTwice(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, twoServices := range []bool{false, true} {
 		t.Run(fmt.Sprintf("two services %v", twoServices), func(t *testing.T) {
 			for i := 0; i < 5; i++ {
@@ -1113,6 +1129,7 @@ func TestAttackRequestReviewTwice(t *testing.T) {
 // A hand off and a request at once, and a hand off and a take back: whatever the order,
 // the turn and the open round agree.
 func TestAttackTurnRaces(t *testing.T) {
+	t.Parallel()
 	for i := 0; i < 10; i++ {
 		r, s := setup(t)
 		c := start(t, s)
@@ -1135,6 +1152,7 @@ func TestAttackTurnRaces(t *testing.T) {
 
 // Many replies and comments at once at the edge of the limits.
 func TestAttackLimitsUnderRace(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	addThreads(t, s, c.ID, 1, review.MaxThreadsPerChange-1)
@@ -1164,6 +1182,7 @@ func TestAttackLimitsUnderRace(t *testing.T) {
 
 // Starting the same branch at once makes one change.
 func TestAttackStartTwiceAtOnce(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	s2 := open(t, r.Dir)
 	e1, e2 := both(
@@ -1180,6 +1199,7 @@ func TestAttackStartTwiceAtOnce(t *testing.T) {
 
 // A request while the branch moves: the head it records is one that existed.
 func TestAttackRequestWhileCommitting(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	c := start(t, s)
 	comment(t, s, user, c, "x")
@@ -1200,6 +1220,7 @@ func TestAttackRequestWhileCommitting(t *testing.T) {
 // On a file system that ignores case, "FEAT/X" finds the branch feat/x. A review of it
 // must not be a second live review of the same branch.
 func TestAttackBranchNameCase(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	c2, err := s.Review.StartReview(ctx, agent, app.StartInput{Head: "FEAT/X", Title: "again"})
@@ -1211,6 +1232,7 @@ func TestAttackBranchNameCase(t *testing.T) {
 
 // A renamed file (names of different lengths) does not stop the diff of the change from being read.
 func TestAttackRenameDoesNotBreakTheReview(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("a.txt", "same\ncontent\nhere\nfor\nrename\nplease\n")
 	r.Commit("base")
@@ -1234,6 +1256,7 @@ func TestAttackRenameDoesNotBreakTheReview(t *testing.T) {
 // The head branch is deleted while the agent works: the request is refused and the turn,
 // the round and the head stay as they were.
 func TestAttackRequestWithBranchGone(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	c := start(t, s)
 	comment(t, s, user, c, "x")
@@ -1258,6 +1281,7 @@ func TestAttackRequestWithBranchGone(t *testing.T) {
 // The head branch is moved back to the base: the review of "no commits" is refused or
 // recorded whole, never half-written.
 func TestAttackRequestWithBranchAtBase(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	c := start(t, s)
 	comment(t, s, user, c, "x")

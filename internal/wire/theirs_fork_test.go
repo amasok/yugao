@@ -50,6 +50,7 @@ func wantHeads(t *testing.T, got []string, want string) {
 }
 
 func TestTheirsFromAForkShowsOwnerColonBranch(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t) // headRepository octocat/hello
 	c := w.start(t)
 	if c.HeadBranch != "fix" || c.HeadRepo != "octocat/hello" {
@@ -64,6 +65,7 @@ func TestTheirsFromAForkShowsOwnerColonBranch(t *testing.T) {
 }
 
 func TestTheirsFromTheSameRepositoryShowsTheBranch(t *testing.T) {
+	t.Parallel()
 	for _, repo := range []string{"octo/hello", "OCTO/Hello"} {
 		t.Run(repo, func(t *testing.T) {
 			w := newTheirs(t)
@@ -80,6 +82,7 @@ func TestTheirsFromTheSameRepositoryShowsTheBranch(t *testing.T) {
 // A head repository not of GitHub's form (control characters, no owner, a fork gone) is
 // not shown: the branch is.
 func TestTheirsHeadRepoNotOfTheFormIsNotShown(t *testing.T) {
+	t.Parallel()
 	for _, repo := range []string{"ev\x1b[31mil/hello", "evil", "/hello", "a/b/c", "-x/hello", "x/.."} {
 		t.Run(repo, func(t *testing.T) {
 			w := newTheirs(t)
@@ -96,6 +99,7 @@ func TestTheirsHeadRepoNotOfTheFormIsNotShown(t *testing.T) {
 // A change taken in before the column (an empty head_repo) takes the fork at its next sync; a
 // fork gone later (no headRepository) leaves what was kept.
 func TestTheirsSyncFillsTheHeadRepo(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	db, err := sql.Open("sqlite", "file:"+w.s.store.Path())
@@ -122,6 +126,7 @@ func TestTheirsSyncFillsTheHeadRepo(t *testing.T) {
 // A head_repo written outside yugao on a pull request from the repository's own branch
 // is put right by the next sync.
 func TestTheirsSyncClearsAHeadRepoOfTheSameRepository(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.HeadRepo = "octo/hello" })
 	c := w.start(t)

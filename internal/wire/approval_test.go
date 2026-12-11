@@ -18,7 +18,7 @@ import (
 
 func showApproval(t *testing.T, dir, ref string) readmodel.Approval {
 	t.Helper()
-	s, err := OpenApproval(ctx, dir)
+	s, err := OpenApproval(ctx, dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,6 +52,7 @@ func sendOf(s readmodel.ApprovalScreen, op string) *readmodel.ApprovalSend {
 // The screen to publish is the one the TUI opens, read without writing anything or asking
 // GitHub.
 func TestApprovalShowPublish(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	git := filepath.Join(f.repo.Dir, ".git")
 	before := fileSums(t, git)
@@ -89,6 +90,7 @@ func TestApprovalShowPublish(t *testing.T) {
 
 // A repository without a store: nodata, and no .git/yugao is made.
 func TestApprovalShowMakesNoStore(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	a := showApproval(t, r.Dir, "")
 	if a.Status != readmodel.ApprovalNoData || len(a.Screens) != 0 || a.Change != nil {
@@ -101,13 +103,15 @@ func TestApprovalShowMakesNoStore(t *testing.T) {
 
 // Outside a repository it refuses (exit 1).
 func TestApprovalShowOutside(t *testing.T) {
-	if _, err := OpenApproval(ctx, t.TempDir()); !errors.Is(err, ErrApprovalOutside) {
+	t.Parallel()
+	if _, err := OpenApproval(ctx, t.TempDir(), WithEnv(tenv(t))); !errors.Is(err, ErrApprovalOutside) {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 // An older store is not migrated: status older, its version kept.
 func TestApprovalShowMigratesNothing(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.quiesce(t)
 	db := f.rawDB(t)
@@ -129,6 +133,7 @@ func TestApprovalShowMigratesNothing(t *testing.T) {
 // The approval recorded: its fingerprints are the store's, its signature not checked, and
 // the overview shows the same fingerprint (design.md 5 章).
 func TestApprovalShowRecorded(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	ov, err := f.s.Query.Overview(ctx, user, f.change)
 	if err != nil {
@@ -155,6 +160,7 @@ func TestApprovalShowRecorded(t *testing.T) {
 // The head read again is not written, yet the reply links the fix commit not yet linked,
 // as the TUI's screen does once it reads the head again (design.md 3.1).
 func TestApprovalShowRefreshesWithoutWriting(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.sync(t)
 	// A second fix after the agent asked: its trailer is not linked yet.
@@ -193,6 +199,7 @@ func TestApprovalShowRefreshesWithoutWriting(t *testing.T) {
 // A push URL with a password closes the publish screen (it is not the remote's), and the
 // password is in neither the reasons nor anywhere else.
 func TestApprovalShowHidesPushURLSecret(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.repo.Git("config", "remote.origin.pushurl", "https://u:PUSHSECRET@github.com/octo/hello.git")
 	a := showApproval(t, f.repo.Dir, "feat/x")
@@ -209,6 +216,7 @@ func TestApprovalShowHidesPushURLSecret(t *testing.T) {
 }
 
 func TestApprovalShowHidesPushSecrets(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.repo.Git("config", "http.proxy", "http://u:pass@proxy:8080")
 	f.repo.Git("config", "credential.helper", "!f(){ echo password=ghp_x; }; f")

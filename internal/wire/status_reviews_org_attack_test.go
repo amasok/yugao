@@ -15,6 +15,7 @@ import (
 // gate protection (neither CLI nor MCP calls GitHub) and concurrent readers.
 
 func TestAttackStatusReviewsSymlinkAndBrokenGateStopGitHub(t *testing.T) {
+	t.Parallel()
 	t.Run("symlink gate stops CLI and MCP without hitting GitHub", func(t *testing.T) {
 		x := newReviewsFx(t)
 		n0 := x.asked()
@@ -34,7 +35,7 @@ func TestAttackStatusReviewsSymlinkAndBrokenGateStopGitHub(t *testing.T) {
 		if rCLI.State != readmodel.ReviewsUnavailable {
 			t.Fatalf("CLI state = %+v, want unavailable", rCLI)
 		}
-		s, err := OpenMCP(ctx, x.f.repo.Dir, x.opts(state)...)
+		s, err := OpenMCP(ctx, x.f.repo.Dir, append([]Option{WithEnv(tenv(t))}, x.opts(state)...)...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -71,6 +72,7 @@ func TestAttackStatusReviewsSymlinkAndBrokenGateStopGitHub(t *testing.T) {
 }
 
 func TestAttackStatusReviewsConcurrentGateProcessesWithOrgRefusal(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	state := x.state(t)
 	x.others.InTeams("octo/frontend")

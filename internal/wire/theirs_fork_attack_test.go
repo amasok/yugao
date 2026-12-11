@@ -27,6 +27,7 @@ func (w *theirsFixture) rawExec(t *testing.T, q string, args ...any) error {
 // The store's driver strips control, bidi and zero-width characters on read, so a head_repo
 // that is "owner/name" once stripped shows the clean owner only.
 func TestAttackTamperedHeadRepoStrippedShowsCleanOwner(t *testing.T) {
+	t.Parallel()
 	for _, repo := range []string{"evil/hel\x07lo", "‮evil/hello", "evil​/hello"} {
 		w := newTheirs(t)
 		c := w.start(t)
@@ -44,6 +45,7 @@ func TestAttackTamperedHeadRepoStrippedShowsCleanOwner(t *testing.T) {
 // A head_repo written outside yugao that is not "owner/name" never reaches the screens or
 // the JSON (the MCP server's and approval show's).
 func TestAttackTamperedHeadRepoIsNotShown(t *testing.T) {
+	t.Parallel()
 	for _, repo := range []string{
 		"a/b/c", "evil", "/hello", "evil/", "evil/hel lo",
 		"evil/hello\n", "eé/hello",
@@ -78,6 +80,7 @@ func (s *Services) mustDetail(t *testing.T) any {
 
 // The store refuses a head_repo over 200 characters, however it is written.
 func TestAttackHeadRepoOver200IsRefused(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	long := "evil/" + strings.Repeat("n", 196)
@@ -93,6 +96,7 @@ func TestAttackHeadRepoOver200IsRefused(t *testing.T) {
 // A change of mine (role mine) shows its branch, whatever head_repo was written to it:
 // "owner:branch" is for another person's pull request.
 func TestAttackMineWithHeadRepoShowsTheBranch(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	db, err := sql.Open("sqlite", "file:"+f.s.store.Path())
 	if err != nil {
@@ -123,6 +127,7 @@ func TestAttackMineWithHeadRepoShowsTheBranch(t *testing.T) {
 // The fork's owner renamed: the sync still verifies the signed link, and the label follows.
 // The same fork in other letters is the same value written again, not an error.
 func TestAttackSyncFollowsAForkRenameAndKeepsTheLink(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	for _, repo := range []string{"newowner/hello", "NewOwner/Hello", "octocat/other-name"} {
@@ -146,6 +151,7 @@ func TestAttackSyncFollowsAForkRenameAndKeepsTheLink(t *testing.T) {
 
 // The head repository's owner in other letters than the base's is the same repository.
 func TestAttackSameRepositoryInOtherLettersAtSync(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.HeadRepo = "OCTO/HELLO" })

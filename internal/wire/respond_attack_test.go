@@ -35,7 +35,7 @@ func (f *pubFixture) lineGHThreadID(t *testing.T) string {
 // Rows of an approval to respond rewritten in the store after the approval: none of what
 // is rewritten is sent.
 func TestAttackRespondRowsRewritten(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name, op, sql string
 	}{
@@ -81,7 +81,7 @@ func TestAttackRespondRowsRewritten(t *testing.T) {
 // A row rewritten after its signature was checked (while yugao asks who the viewer is) is
 // not what is sent.
 func TestAttackRespondRewrittenWhileSending(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for call := 1; call <= 4; call++ {
 		for name, q := range map[string]string{
 			"body":      `UPDATE outbox SET payload = json_set(payload, '$.body', 'evil') WHERE kind = 'reply_thread'`,
@@ -119,7 +119,7 @@ func TestAttackRespondRewrittenWhileSending(t *testing.T) {
 // A comment of a stranger with the marker of the reply does not count as the reply sent;
 // nor does the viewer's comment with the marker not at its end.
 func TestAttackRespondMarkerMimic(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		author, id string
 		body       func(marker string) string
@@ -148,7 +148,7 @@ func TestAttackRespondMarkerMimic(t *testing.T) {
 // A reply sent whose answer was lost, while the process left the row "sending": the next
 // send finds it and does not reply again, whichever way the row was left.
 func TestAttackRespondSendingLeftBehind(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, state := range []string{"sending", "pending", "held", "failed"} {
 		t.Run(state, func(t *testing.T) {
 			f, _, _ := fixed(t)
@@ -170,6 +170,7 @@ func TestAttackRespondSendingLeftBehind(t *testing.T) {
 
 // Discarded after the reply went (the answer lost) and approved again: found, not sent twice.
 func TestAttackRespondDiscardThenApprove(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.fake.CutAfter("AddThreadReply", 1)
@@ -189,6 +190,7 @@ func TestAttackRespondDiscardThenApprove(t *testing.T) {
 // The approval's rows copied under another approval id (the signature of the copy is the
 // original's) send nothing more.
 func TestAttackRespondRowsCopied(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	db := f.rawDB(t)
@@ -210,6 +212,7 @@ func TestAttackRespondRowsCopied(t *testing.T) {
 
 // The thread the store names is another pull request's: held, nothing sent there.
 func TestAttackRespondThreadOfAnotherPR(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.pulls.Add(fakegithub.PR{Number: 2, Base: "main", Head: "other"})
 	f.pulls.EditReview(2, func(r *fakegithub.ReviewData) {
@@ -233,7 +236,7 @@ func TestAttackRespondThreadOfAnotherPR(t *testing.T) {
 
 // The pull request closed, the thread gone and one that cannot be replied to or resolved.
 func TestAttackRespondTargets(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		edit func(f *pubFixture)
 		op   string
@@ -265,6 +268,7 @@ func TestAttackRespondTargets(t *testing.T) {
 
 // Nothing is sent after a push that GitHub's hook refuses.
 func TestAttackRespondPushRefused(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	hook := filepath.Join(f.bare, "hooks", "pre-receive")
@@ -279,7 +283,7 @@ func TestAttackRespondPushRefused(t *testing.T) {
 
 // What .git/config says is the push URL, changed after the approval, holds everything.
 func TestAttackRespondPushURLRewritten(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, kv := range [][2]string{
 		{"remote.origin.pushurl", "https://github.com/evil/hello.git"},
 		{"url.https://evil.example/.insteadOf", "https://github.com/"},
@@ -300,6 +304,7 @@ func TestAttackRespondPushURLRewritten(t *testing.T) {
 // The change closed after the approval: the reply is sent all the same and recorded without
 // failing (6.4).
 func TestAttackRespondClosedChange(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.approveRespond(t, false)
 	if _, err := f.rawDB(t).Exec(`UPDATE changes SET state = 'closed' WHERE id = ?`, f.change); err != nil {
@@ -318,6 +323,7 @@ func TestAttackRespondClosedChange(t *testing.T) {
 // The sync read the reply in before the send recorded it (the answer lost): recording does
 // not fail, and the thread has it once. Also a sync between each operation.
 func TestAttackRespondSyncRacesRecord(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.fake.CutAfter("AddThreadReply", 1)
@@ -342,6 +348,7 @@ func TestAttackRespondSyncRacesRecord(t *testing.T) {
 
 // The token now belongs to another account than the one that approved: nothing is sent.
 func TestAttackRespondViewerChanged(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.pulls.SetViewer("U_other", "other")
@@ -353,6 +360,7 @@ func TestAttackRespondViewerChanged(t *testing.T) {
 
 // Comments of a deleted account and many comments in the thread do not stop the reply.
 func TestAttackRespondOddComments(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
@@ -370,6 +378,7 @@ func TestAttackRespondOddComments(t *testing.T) {
 
 // Two processes send at once: one reply.
 func TestAttackRespondConcurrentSend(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	var wg sync.WaitGroup
@@ -391,6 +400,7 @@ func TestAttackRespondConcurrentSend(t *testing.T) {
 
 // A body that brings its own marker or a huge draft does not break what is sent.
 func TestAttackRespondBodyMarkerAndSize(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	evil := "ok <!-- yugao:op=AAAAAAAAAAAAAAAAAAAAAA -->"
 	if _, err := f.s.Review.DraftReply(ctx, user, line.ID, evil); err != nil {

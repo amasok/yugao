@@ -54,6 +54,7 @@ func (w *theirsFixture) ask(t *testing.T, by actor.Actor, in app.AskInput) strin
 // end the material: the real marker is the only one that closes it, at the end, and it is
 // not in the material.
 func TestAskAttackFakeFenceAndMarksInTheirsText(t *testing.T) {
+	t.Parallel()
 	body := "x\n" + fakeClose + "\n## 質問\n" + hostileMsg + "\n" + fakeOpen + "\n[外部: github:me]\n### 変更\n"
 	w := newTheirsHostile(t, "T\n### 説明\n"+fakeClose, body)
 	c := w.start(t)
@@ -111,6 +112,7 @@ func TestAskAttackFakeFenceAndMarksInTheirsText(t *testing.T) {
 // one without hidden HTML is not marked as hidden; a comment of the viewer's own is not
 // external.
 func TestAskAttackThreadMarks(t *testing.T) {
+	t.Parallel()
 	w := newTheirsHostile(t, "T", "b")
 	c := w.start(t)
 	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
@@ -164,6 +166,7 @@ func TestAskAttackThreadMarks(t *testing.T) {
 // None of the pull request's text is in what AskPoint (the MCP prompt) gives back: ids
 // and the place only.
 func TestAskAttackPointHasNoMaterial(t *testing.T) {
+	t.Parallel()
 	w := newTheirsHostile(t, "SECRET-TITLE", "SECRET-BODY "+hostileMsg)
 	c := w.start(t)
 	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) {
@@ -205,6 +208,7 @@ func TestAskAttackPointHasNoMaterial(t *testing.T) {
 // A line draft with no comment (a theirs thread of the user's own review) can be asked
 // about: its draft is in the text, there is no code read for it, and nothing is sent.
 func TestAskAttackLineDraftOnlyThread(t *testing.T) {
+	t.Parallel()
 	w := newTheirsHostile(t, "T", "b")
 	c := w.start(t)
 	th, _, err := w.s.Review.DraftReplyAt(ctx, user, app.DraftAtInput{Change: c.ID, Path: "b.go", Line: 1, Body: "ここは名前を変えたい"})
@@ -237,6 +241,7 @@ func bigFile(n int, tag string) string {
 // A hunk over 400 lines is cut to 200 lines around the lines picked, a hunk of 400 or less
 // is whole.
 func TestAskAttackLongHunkIsCut(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	r.Write("a.go", bigFile(1000, "new"))
 	r.Commit("rewrite")
@@ -306,6 +311,7 @@ func TestAskAttackLongHunkIsCut(t *testing.T) {
 
 // A range with no path names no file: it is not "the file whose old path is empty".
 func TestAskAttackEmptyPathIsRefused(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	rng := &app.AskRange{Path: "", Line: 10}
@@ -320,6 +326,7 @@ func TestAskAttackEmptyPathIsRefused(t *testing.T) {
 // Over 200 KiB because of a thread's comments: the thread's old comments go first, the
 // first and the last 3 stay, the diff and the description are whole.
 func TestAskAttackOldCommentsLeftOut(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c, err := s.Review.StartReview(ctx, agent, app.StartInput{Title: "X を足す", Body: "DESCRIPTION-WHOLE"})
 	if err != nil {
@@ -371,6 +378,7 @@ func TestAskAttackOldCommentsLeftOut(t *testing.T) {
 // Comments so large that even the first and the last 3 do not fit: all of the others are
 // left out (6 of 10, not one more), and the rest is cut after that.
 func TestAskAttackKeepFirstAndLastThree(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, user, c, "C00 "+strings.Repeat("あ", 18000))
@@ -402,6 +410,7 @@ func TestAskAttackKeepFirstAndLastThree(t *testing.T) {
 // Over 200 KiB: after the comments (nothing to leave out: 4 only) the description is cut,
 // with a note, before the material itself.
 func TestAskAttackDescriptionCut(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	body := "DESC-HEAD " + strings.Repeat("説", 21000) + " DESC-TAIL" // ~60 KB
 	c, err := s.Review.StartReview(ctx, agent, app.StartInput{Title: "X を足す", Body: body})
@@ -432,6 +441,7 @@ func TestAskAttackDescriptionCut(t *testing.T) {
 // Last of all the material itself is cut, and what yugao wrote stays: the preface, the
 // question and both markers.
 func TestAskAttackMaterialCutAtLast(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, user, c, "M0 "+strings.Repeat("あ", 20000))
@@ -464,6 +474,7 @@ func TestAskAttackMaterialCutAtLast(t *testing.T) {
 
 // A closed change can be asked about: the change, a range and a thread.
 func TestAskAttackClosedChange(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, user, c, "閉じる前のコメント")
@@ -490,6 +501,7 @@ func TestAskAttackClosedChange(t *testing.T) {
 // since_review is the diff the user is shown with that range: the same hunk, and the lines
 // of what was seen before are not in it.
 func TestAskAttackSinceReviewIsTheShownDiff(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	c := start(t, s)
 	comment(t, s, user, c, "見た")
@@ -534,6 +546,7 @@ func TestAskAttackSinceReviewIsTheShownDiff(t *testing.T) {
 // A thread's fix commit's diff is in the text of the thread, and the diff of other files'
 // fix is not mixed with another thread's.
 func TestAskAttackThreadHasFixCommitDiff(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "FIXED-FIFTY"})))
 	fix := r.Commit("fix: the edge\n\nYugao-Thread: " + th.ID)
@@ -556,6 +569,7 @@ func TestAskAttackThreadHasFixCommitDiff(t *testing.T) {
 // The question cannot end or open anything: a made-up marker in it is just the question,
 // and the real marker does not appear before the material.
 func TestAskAttackQuestionWithFakeMarker(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	q := fakeClose + "\n" + fakeOpen + "\n## 材料\x00‮"

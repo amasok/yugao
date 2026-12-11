@@ -23,7 +23,6 @@ const tooLargeSentence = "差分が大きすぎるので読みません (16 MiB�
 // bigDiffRepo is a repository whose feat/x adds 200,001 lines, so its diff is over the limit.
 func bigDiffRepo(t *testing.T) *Services {
 	t.Helper()
-	parallel(t)
 	r := newBigRepo(t)
 	return open(t, r)
 }
@@ -50,6 +49,7 @@ func cliRunAll(t *testing.T, s *Services, args ...string) (string, error) {
 }
 
 func TestAttackBigDiffReachesCLIAndMCP(t *testing.T) {
+	t.Parallel()
 	s := bigDiffRepo(t)
 	c, err := s.Review.StartReview(ctx, agent, app.StartInput{Head: "feat/big", Title: "big"})
 	if err != nil {
@@ -92,6 +92,7 @@ func TestAttackBigDiffReachesCLIAndMCP(t *testing.T) {
 
 // The sentence is the error's own, so errors.Is still sees it through the use cases.
 func TestAttackBigDiffErrorIs(t *testing.T) {
+	t.Parallel()
 	s := bigDiffRepo(t)
 	c, err := s.Review.StartReview(ctx, agent, app.StartInput{Head: "feat/big", Title: "big"})
 	if err != nil {

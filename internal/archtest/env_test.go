@@ -413,21 +413,60 @@ func other(e env.Env) {
 // it is in serialTests.
 var parallelPackages = []string{
 	"internal/webui", // 段 3
+	"internal/wire",  // 段 4
 }
 
 // serialTests are the tests of parallelPackages that stay serial, by package, with why
 // (they change what the process shares: serialCalls, t.Chdir). go test runs no parallel
 // test until the serial ones are done.
-var serialTests = map[string]map[string]string{}
+var serialTests = map[string]map[string]string{
+	"internal/wire": {
+		// Time: the store's busy_timeout and how long the lock is held (design-tests.md 2 章).
+		"TestAttackMigrateBusy": "busy_timeout and the lock's time",
+		// Time: it measures how long 1000 entries take (it failed beside parallel tests).
+		"TestGlobalRegistry1000EntriesPerformance": "a time measured",
+		// The folder of the process.
+		"TestOwnTreeRelativeDir": "t.Chdir",
+		// The default language, which makes the texts they look at (not only an error's,
+		// which i18n.Message(i18n.En, err) would read without it): reasons, held messages,
+		// rows, what goes to GitHub.
+		"TestAttackReasonFixedAtCreation":                              langDefault,
+		"TestReasonsInEnglish":                                         langDefault,
+		"TestAttackMineUntrustedStringsInDBAndErrors":                  langDefault,
+		"TestEnglishMergeBlockedReasons":                               langDefault,
+		"TestEnglishMergeFlows":                                        langDefault,
+		"TestEnglishPublishFlows":                                      langDefault,
+		"TestEnglishSendResultFields":                                  langDefault,
+		"TestEnglishBodyBlockedOnEmptyPending":                         langDefault,
+		"TestEnglishBodyHeldWhenEmptyPendingAppears":                   langDefault,
+		"TestEnglishBodyChangedAfterApprovalIsNotTakenForEmptyPending": langDefault,
+		"TestEnglishLookupReviewerUnknownNameIsARowWithAReason":        langDefault,
+		"TestGitHubLangApproveJaSendEn":                                langDefault,
+		"TestGitHubLangApproveEnSendJaAndOldPayload":                   langDefault,
+		"TestGitHubLangReapproveLanguageChange":                        langDefault,
+		"TestAttackGitHubLangTamperedInDB":                             langDefault,
+		"TestGitHubLangCollateJaReplyInEn":                             langDefault,
+		"TestGitHubLangImportAndFindWithJapaneseHeadings":              langDefault,
+		"TestGitHubLangLengthLimitsInJapanese":                         langDefault,
+		"TestAttackGitHubLangLegacyWithoutTaskLinkAndPendingEnToJa":    langDefault,
+		"TestAttackGitHubLangPendingRespondJaToEnAndCollate":           langDefault,
+		"TestAttackGitHubLangPublishWithReviewersJaToEn":               langDefault,
+		"TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa":        langDefault,
+		"TestAttackGitHubLangMaxFixLinksAndExistingHeadingInDraft":     langDefault,
+		"TestAttackGitHubLangConcurrentSendInEnAfterJaApproval":        langDefault,
+	},
+}
+
+// langDefault is why a test that changes the default language is serial.
+const langDefault = "i18n.SetDefaultForTests: texts made in i18n.Default()"
 
 // serialCalls change what the process shares (the default language, git's URL
-// redirection, sync's hook): a test that makes one, in its body, its closures or the
-// package's test helpers it calls, is serial. So is one that calls t.Chdir.
+// redirection): a test that makes one, in its body, its closures or the package's test
+// helpers it calls, is serial. So is one that calls t.Chdir.
 var serialCalls = []struct{ path, name string }{
 	{i18nPath, "SetDefaultForTests"},
 	{i18nPath, "SetDefault"},
 	{modulePath + "/internal/gitrepo", "RedirectForTests"},
-	{modulePath + "/internal/app", "ApplyHookForTests"},
 }
 
 const wirePath = modulePath + "/internal/wire"
@@ -604,6 +643,10 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 			if !ok {
 				return true
 			}
+			// wire's own tests call its ways in by their names.
+			if id, ok := call.Fun.(*ast.Ident); ok && f.Name.Name == "wire" && wireOpens(id.Name) && !withEnvArg(call, names, true) {
+				bad = append(bad, at(call)+": "+id.Name+" without WithEnv")
+			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
 			if !ok {
 				return true
@@ -613,7 +656,7 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 			switch {
 			case sel.Sel.Name == "Setenv" || sel.Sel.Name == "Unsetenv" || (isPkg("os") && sel.Sel.Name == "Chdir"):
 				bad = append(bad, at(call)+": "+sel.Sel.Name+" (the environment and folder are the process's)")
-			case isPkg(wirePath) && strings.HasPrefix(sel.Sel.Name, "Open") && !withEnvArg(call, names):
+			case isPkg(wirePath) && wireOpens(sel.Sel.Name) && !withEnvArg(call, names, false):
 				bad = append(bad, at(call)+": "+x.Name+"."+sel.Sel.Name+" without wire.WithEnv")
 			}
 			return true
@@ -764,20 +807,35 @@ func isParallelCall(s ast.Stmt, param string) bool {
 	return ok && x.Name == param && sel.Sel.Name == "Parallel"
 }
 
-// withEnvArg: one of call's arguments is wire.WithEnv(…).
-func withEnvArg(call *ast.CallExpr, names map[string]string) bool {
+// wireOpens are wire's ways in that read the environment of their options: without
+// WithEnv they read the process's (and share its XDG folders with every test).
+func wireOpens(name string) bool {
+	return strings.HasPrefix(name, "Open") || name == "Locate" || name == "Asker"
+}
+
+// withEnvArg: one of call's arguments is, or holds, wire.WithEnv(…) (WithEnv(…) in wire's
+// own tests, inWire), as in Open(ctx, dir, WithEnv(e)) or
+// Open(ctx, dir, append([]Option{WithEnv(e)}, opts...)...).
+func withEnvArg(call *ast.CallExpr, names map[string]string, inWire bool) bool {
+	found := false
 	for _, a := range call.Args {
-		c, ok := a.(*ast.CallExpr)
-		if !ok {
-			continue
-		}
-		if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
-			if x, ok := sel.X.(*ast.Ident); ok && names[x.Name] == wirePath && sel.Sel.Name == "WithEnv" {
-				return true
+		ast.Inspect(a, func(n ast.Node) bool {
+			c, ok := n.(*ast.CallExpr)
+			if !ok || found {
+				return !found
 			}
-		}
+			switch fn := c.Fun.(type) {
+			case *ast.SelectorExpr:
+				if x, ok := fn.X.(*ast.Ident); ok && names[x.Name] == wirePath && fn.Sel.Name == "WithEnv" {
+					found = true
+				}
+			case *ast.Ident:
+				found = inWire && fn.Name == "WithEnv"
+			}
+			return !found
+		})
 	}
-	return false
+	return found
 }
 
 // The rules of a parallel package see what they should.
@@ -836,6 +894,45 @@ func BenchmarkX(b *testing.B)    {}
 		"wire.Open without wire.WithEnv",
 		"TestGone: in serialTests, no such test",
 	}
+	if len(got) != len(want) {
+		t.Errorf("found %d, want %d: %q", len(got), len(want), got)
+	}
+	for _, w := range want {
+		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, w) }) {
+			t.Errorf("not found: %q in %q", w, got)
+		}
+	}
+}
+
+// wire's own tests open wire by its names, each with an environment of the test's own.
+func TestParallelBreaksFindsWireOpensWithoutEnv(t *testing.T) {
+	src := `package wire
+
+import "testing"
+
+func open(t *testing.T, opts ...Option) {
+	Open(nil, "", append([]Option{WithEnv(nil)}, opts...)...)
+}
+
+func TestGood(t *testing.T) {
+	t.Parallel()
+	OpenCross(nil, "", WithEnv(nil))
+	Locate(nil, "", WithGitHubClient(nil), WithEnv(nil))
+	Asker(cfg, WithEnv(nil))
+	x.Open(nil, "")
+}
+func TestOpen(t *testing.T)   { t.Parallel(); OpenStatus(nil, "", WithStatusReviews()) }
+func TestLocate(t *testing.T) { t.Parallel(); Locate(nil, "") }
+func TestAsker(t *testing.T)  { t.Parallel(); Asker(cfg) }
+func TestOpts(t *testing.T)   { t.Parallel(); OpenMCP(nil, "", opts...) }
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "/m/internal/wire/w_test.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := parallelBreaks(fset, []*ast.File{f}, nil)
+	want := []string{"OpenStatus without WithEnv", "Locate without WithEnv", "Asker without WithEnv", "OpenMCP without WithEnv"}
 	if len(got) != len(want) {
 		t.Errorf("found %d, want %d: %q", len(got), len(want), got)
 	}
@@ -1008,7 +1105,6 @@ func f() {
 // its owner or an argument. No new one is made: a value the tests change is given to what
 // uses it.
 var packageVars = map[string]string{
-	"internal/app.applyHook":               "段 4: Sync の項目 beforeApply (design-tests.md 5 章)",
 	"internal/app.waitPoll":                "段 7: Query.waitPoll",
 	"internal/app.plannedRepoWait":         "段 7: 持ち主の構造体の項目",
 	"internal/approvalkey.writeKey":        "段 7: 持ち主の構造体の項目か関数の引数",

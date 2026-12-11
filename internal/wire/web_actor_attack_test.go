@@ -27,6 +27,7 @@ func mutations(f *pubFixture) int {
 }
 
 func TestWebPreparesPublishButCannotApprove(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
 	if err != nil {
@@ -59,6 +60,7 @@ func TestWebPreparesPublishButCannotApprove(t *testing.T) {
 }
 
 func TestWebPreparesMergeButCannotApprove(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	pv, err := f.s.Publish.PrepareMerge(ctx, web, f.change)
 	if err != nil {
@@ -87,6 +89,7 @@ func TestWebPreparesMergeButCannotApprove(t *testing.T) {
 }
 
 func TestWebPreparesRespondButCannotApprove(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	pv, err := f.s.Publish.PrepareRespond(ctx, web, f.change, false)
 	if err != nil {
@@ -115,6 +118,7 @@ func TestWebPreparesRespondButCannotApprove(t *testing.T) {
 }
 
 func TestWebPreparesReviewButCannotApprove(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv, err := w.s.Publish.PrepareReview(ctx, web, id, false)
@@ -148,6 +152,7 @@ func TestWebPreparesReviewButCannotApprove(t *testing.T) {
 // refused ones around it stay refused through the real wiring, and the refusals leave no
 // trace (no sync, no GitHub query).
 func TestWebReadForSendAndRefusedSyncs(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	if _, _, err := f.s.Sync.ReadForSend(ctx, user, f.change); err != nil {
 		t.Fatalf("ReadForSend as tui: %v", err)
@@ -182,6 +187,7 @@ func TestWebReadForSendAndRefusedSyncs(t *testing.T) {
 // The agents and the TUI's user are as they were: an agent still cannot open a screen nor
 // approve, the TUI approves and sends.
 func TestWebLeavesAgentsAndTUI(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
 	for _, a := range []actor.Actor{agent, mcp} {

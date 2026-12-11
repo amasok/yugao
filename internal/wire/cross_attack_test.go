@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
@@ -28,8 +27,8 @@ import (
 
 func removeReposTOML(tb testing.TB) {
 	tb.Helper()
-	_ = os.Remove(filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile))
-	_ = os.Remove(filepath.Join(xdg.ConfigDir(env.OS()), "repos.lock"))
+	_ = os.Remove(filepath.Join(xdg.ConfigDir(tenv(tb)), workspace.ReposFile))
+	_ = os.Remove(filepath.Join(xdg.ConfigDir(tenv(tb)), "repos.lock"))
 }
 
 // folderRegistered registers names in folders.toml (for status tests until Stage 4).
@@ -119,7 +118,7 @@ func noMutations(t *testing.T, f *pubFixture, from int) {
 // Rows and Candidates change nothing in the repository's .git, whether another yugao
 // has the store open or not.
 func TestAttackCrossReadsChangeNothing(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, open := range []bool{true, false} {
 		t.Run(fmt.Sprintf("store open elsewhere=%v", open), func(t *testing.T) {
 			f := published(t)
@@ -151,7 +150,7 @@ func TestAttackCrossReadsChangeNothing(t *testing.T) {
 // A store of another version is neither migrated nor copied, by the rows or by the sync;
 // GitHub is not asked.
 func TestAttackCrossOtherVersionsUntouched(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		v      int
@@ -193,7 +192,7 @@ func TestAttackCrossOtherVersionsUntouched(t *testing.T) {
 // The repository's folders swapped for something else: it is not read and not written,
 // and another repository's row is still there.
 func TestAttackCrossSwapsRefused(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	cases := map[string]func(t *testing.T, repo string){
 		"db is a link to a good store": func(t *testing.T, repo string) {
 			good := filepath.Join(t.TempDir(), "good.db")
@@ -298,7 +297,7 @@ func TestAttackCrossSwapsRefused(t *testing.T) {
 // What a sandbox wrote in a store is not trusted: nothing breaks, and nothing unsafe is
 // shown.
 func TestAttackCrossHostileStoreContent(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	cases := map[string][]string{
 		"huge title":       {`UPDATE changes SET title = printf('%.*c', 3000000, 'x')`},
 		"long title":       {`UPDATE changes SET title = printf('%.*c', 900000, 'x')`},
@@ -397,7 +396,7 @@ func clipBytes(b []byte) string {
 
 // A change whose repo_meta is not the registered owner/name is not asked of GitHub.
 func TestAttackCrossRepoMetaMismatch(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name, sql string
 		synced    bool
@@ -439,7 +438,7 @@ func TestAttackCrossRepoMetaMismatch(t *testing.T) {
 
 // A change whose link signature is wrong, or whose state is not published, is not asked.
 func TestAttackCrossUnsignedLink(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for name, stmt := range map[string]string{
 		"empty sig":      `UPDATE changes SET pr_link_sig = ''`,
 		"null sig":       `UPDATE changes SET pr_link_sig = NULL`,
@@ -479,6 +478,7 @@ func TestAttackCrossUnsignedLink(t *testing.T) {
 // NoPlace: a thread already there keeps its position and mark when GitHub's head is not
 // the change's (placing it would need git).
 func TestAttackCrossKeepsThePlaceOfAThread(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	if _, err := f.s.Sync.SyncPR(ctx, user, f.change, app.SyncOptions{}); err != nil {
@@ -526,7 +526,7 @@ func TestAttackCrossKeepsThePlaceOfAThread(t *testing.T) {
 
 // One store's own pause (written by a sandbox) stops only its repository; a 429 stops all.
 func TestAttackCrossBackoffIsPerRepository(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, until := range []string{
 		time.Now().Add(time.Hour).UTC().Format("2006-01-02T15:04:05.000000000Z"),
 		"9999-12-31T23:59:59Z",
@@ -570,6 +570,7 @@ func TestAttackCrossBackoffIsPerRepository(t *testing.T) {
 // A 429 on the first change stops the sync of the rest and the others' readings, and
 // writes no pause into any store.
 func TestAttackCrossRateLimitStopsAll(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.quiesce(t)
 	f.sibling(t, "other")
@@ -610,6 +611,7 @@ func asWait(err error, w **app.WaitError) bool {
 
 // Several views of one folder, rows and syncs at once, while another yugao writes.
 func TestAttackCrossConcurrently(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sibling(t, "other")

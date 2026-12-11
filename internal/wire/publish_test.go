@@ -40,11 +40,12 @@ type pubFixture struct {
 	change string
 	// stateDir is where the MCP server's services count the agents' syncs: the test's own.
 	stateDir string
+	// opts are given to every Open of the fixture's (open, openCross) after its own.
+	opts []Option
 }
 
 func newPubFixture(t *testing.T) *pubFixture {
 	t.Helper()
-	parallel(t)
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n2\n3\n")
 	r.Commit("base")
@@ -72,14 +73,19 @@ func newPubFixture(t *testing.T) *pubFixture {
 // open opens another set of services on the repository (another process).
 func (f *pubFixture) open(t *testing.T) *Services {
 	t.Helper()
-	s, err := Open(ctx, f.repo.Dir, WithGitHubClient(func(context.Context) (*github.Client, error) {
-		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
-	}), WithWriteGap(time.Millisecond))
+	s, err := Open(ctx, f.repo.Dir, append([]Option{WithEnv(tenv(t)), f.client(), WithWriteGap(time.Millisecond)}, f.opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
 	return s
+}
+
+// client is the GitHub client of the fake.
+func (f *pubFixture) client() Option {
+	return WithGitHubClient(func(context.Context) (*github.Client, error) {
+		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
+	})
 }
 
 // remoteOID is what branch points at in the bare repository.
@@ -152,6 +158,7 @@ func (f *pubFixture) changeState(t *testing.T) review.Change {
 func creates(f *pubFixture) int { return len(f.pulls.Creates()) }
 
 func TestPublishApproveAndSend(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
 	head := f.repo.OID("feat/x")
@@ -197,6 +204,7 @@ func TestPublishApproveAndSend(t *testing.T) {
 }
 
 func TestPublishDraft(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	in := approveInput(f.prepare(t))
 	in.Draft = true
@@ -211,6 +219,7 @@ func TestPublishDraft(t *testing.T) {
 
 // Without the user's approval nothing reaches GitHub, whatever the agents do.
 func TestPublishOnlyTheUserApproves(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
 	for _, by := range []string{string(agent), string(mcp)} {
@@ -232,6 +241,7 @@ func TestPublishOnlyTheUserApproves(t *testing.T) {
 
 // The description changed after the screen opened: nothing is queued.
 func TestPublishChangedAfterOpening(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
 	body := "新しい本文"
@@ -251,6 +261,7 @@ func TestPublishChangedAfterOpening(t *testing.T) {
 
 // After the approval, a commit by the agent (or a new push URL) holds the operations.
 func TestPublishHeldAfterApproval(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		after func(f *pubFixture)
@@ -287,6 +298,7 @@ func TestPublishHeldAfterApproval(t *testing.T) {
 }
 
 func TestPublishHeldThenApprovedAgain(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	in := approveInput(f.prepare(t))
 	in.Draft = true
@@ -321,6 +333,7 @@ func TestPublishHeldThenApprovedAgain(t *testing.T) {
 
 // Another account logged in with gh after the approval: held.
 func TestPublishViewerChanged(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	f.pulls.SetViewer("U_other", "other")
@@ -335,6 +348,7 @@ func TestPublishViewerChanged(t *testing.T) {
 
 // The remote branch moved between the push and the create: the create is held.
 func TestPublishBranchMovedAfterPush(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	// Someone pushes to the branch as soon as yugao's push is there: when the create asks
@@ -371,6 +385,7 @@ func TestPublishBranchMovedAfterPush(t *testing.T) {
 
 // The create's answer was lost: the next send looks first, finds it, and makes no second.
 func TestPublishAnswerLost(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	f.fake.CutAfter("CreatePullRequest", 1)
@@ -400,6 +415,7 @@ func TestPublishAnswerLost(t *testing.T) {
 // A create whose looks failed until it failed: "もう一度" starts with a look, and links the
 // pull request GitHub has without sending another.
 func TestPublishRetryLooksFirst(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	f.fake.CutAfter("CreatePullRequest", 1)
@@ -429,6 +445,7 @@ func TestPublishRetryLooksFirst(t *testing.T) {
 
 // A pull request the user made in the browser (no marker): failed, not linked.
 func TestPublishExistingPullRequest(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	f.pulls.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: "made in the browser"})
@@ -446,6 +463,7 @@ func TestPublishExistingPullRequest(t *testing.T) {
 
 // A pull request an earlier, discarded create made: "already exists" links it.
 func TestPublishExistingFromDiscardedCreate(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	f.fake.CutAfter("CreatePullRequest", 1)
@@ -478,6 +496,7 @@ func TestPublishExistingFromDiscardedCreate(t *testing.T) {
 
 // Someone pushed to the branch: the push is refused, the remote stays as it was.
 func TestPublishNonFastForward(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	other := gitfixture.New(t)
 	other.Write("x.go", "x\n")
@@ -502,6 +521,7 @@ func TestPublishNonFastForward(t *testing.T) {
 
 // Two TUIs approve the same screen: one approval, one pull request.
 func TestPublishTwoApprovals(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	other := f.open(t)
 	p1 := f.prepare(t)
@@ -552,6 +572,7 @@ func TestPublishTwoApprovals(t *testing.T) {
 // A process that ended while sending: the next send checks the remote and the pull
 // requests first, and makes one pull request.
 func TestPublishRecoversFromSending(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	// Mark the push as being sent, as a process that ended in the push leaves it.
@@ -581,6 +602,7 @@ func TestPublishRecoversFromSending(t *testing.T) {
 
 // Closing waits for the outbox.
 func TestCloseWithUnfinishedOps(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	if err := f.s.Review.Close(ctx, user, f.change); !errors.Is(err, app.ErrUnfinished) {
@@ -590,12 +612,13 @@ func TestCloseWithUnfinishedOps(t *testing.T) {
 
 // The screen does not open when it should not (spec: 確認の画面を開かないとき).
 func TestPrepareRefusals(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	t.Run("not logged in", func(t *testing.T) {
 		f := newPubFixture(t)
-		s, err := Open(ctx, f.repo.Dir, WithGitHubClient(func(context.Context) (*github.Client, error) {
+		s, err := Open(ctx, f.repo.Dir, WithEnv(tenv(t)), WithGitHubClient(func(context.Context) (*github.Client, error) {
 			return nil, &github.GHError{Message: "not logged in"}
 		}))
+
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -634,6 +657,7 @@ func TestPrepareRefusals(t *testing.T) {
 
 // Unreviewed commits and unresolved threads are told, not refused.
 func TestPrepareWarnings(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	if _, err := f.s.Review.AddComment(ctx, user, app.CommentInput{Change: f.change, Body: "ここ"}); err != nil {
 		t.Fatal(err)

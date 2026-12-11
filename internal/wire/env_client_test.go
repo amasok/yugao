@@ -3,16 +3,15 @@ package wire
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/env"
 )
 
-// ghEnv is the process's environment with a fake gh first in PATH: it writes its mark to
+// ghEnv is the test's environment with a fake gh first in PATH: it writes its mark to
 // $YUGAO_GH_MARK and prints no token (a space in it), so that nothing is sent anywhere.
-// The process's PATH keeps git; another gh further on is never reached.
+// The PATH keeps git; another gh further on is never reached.
 func ghEnv(t *testing.T) (env.Env, func() bool) {
 	t.Helper()
 	bin := t.TempDir()
@@ -21,14 +20,8 @@ func ghEnv(t *testing.T) (env.Env, func() bool) {
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	m := map[string]string{}
-	for _, kv := range os.Environ() {
-		if k, v, ok := strings.Cut(kv, "="); ok {
-			m[k] = v
-		}
-	}
-	m["PATH"] = bin + string(os.PathListSeparator) + m["PATH"]
-	m["YUGAO_GH_MARK"] = mark
+	setVar(t, "PATH", bin+string(os.PathListSeparator)+tget(t, "PATH"))
+	setVar(t, "YUGAO_GH_MARK", mark)
 	ran := func() bool {
 		_, err := os.Stat(mark)
 		if err == nil {
@@ -36,7 +29,7 @@ func ghEnv(t *testing.T) (env.Env, func() bool) {
 		}
 		return err == nil
 	}
-	return env.Map(m), ran
+	return tenv(t), ran
 }
 
 // Without WithGitHubClient, every place that makes a GitHub reader or sender gets the gh
@@ -44,6 +37,7 @@ func ghEnv(t *testing.T) (env.Env, func() bool) {
 // reading of the others' pull requests, and status --reviews. (The name keeps it with the
 // tests of the shared registration.)
 func TestCrossAndStatusRunTheEnvsGH(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.folderRegistered(t, "repo")
 	e, ran := ghEnv(t)

@@ -14,6 +14,7 @@ import (
 // sync_reviews called through an MCP client (design.md 7.1): the shape of the result, no
 // one's text in it, no token in an error, and 60 seconds between two syncs.
 func TestSyncReviewsThroughTheMCPClient(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {

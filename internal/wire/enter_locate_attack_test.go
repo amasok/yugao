@@ -17,7 +17,7 @@ import (
 // symlinks, missing/unreadable paths, and safe.directory refusals.
 
 func TestAttackLocateBareFormsAndSubdirs(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		form int
@@ -47,7 +47,7 @@ func TestAttackLocateBareFormsAndSubdirs(t *testing.T) {
 				bareDirs = append(bareDirs, plainSub)
 			}
 			for _, d := range bareDirs {
-				p, err := Locate(ctx, d)
+				p, err := Locate(ctx, d, WithEnv(tenv(t)))
 				if !errors.Is(err, gitrepo.ErrBare) || p.Cross {
 					t.Errorf("Locate(%s) = %+v, %v; want ErrBare and Cross=false", d, p, err)
 				}
@@ -58,7 +58,7 @@ func TestAttackLocateBareFormsAndSubdirs(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, d := range []string{b.Feature.Dir, wtSub} {
-				p, err := Locate(ctx, d)
+				p, err := Locate(ctx, d, WithEnv(tenv(t)))
 				if err != nil || p.Cross || p.Folder != d {
 					t.Errorf("Locate(worktree %s) = %+v, %v; want repo screen", d, p, err)
 				}
@@ -66,7 +66,7 @@ func TestAttackLocateBareFormsAndSubdirs(t *testing.T) {
 			// Worktree subdir that has a direct child repo opens Cross with Upper = worktree dir name.
 			childParent := filepath.Join(b.Feature.Dir, "children")
 			mkRepo(t, filepath.Join(childParent, "child"))
-			p, err := Locate(ctx, childParent)
+			p, err := Locate(ctx, childParent, WithEnv(tenv(t)))
 			if err != nil || !p.Cross || p.Folder != childParent || p.Upper != filepath.Base(b.Feature.Dir) {
 				t.Errorf("Locate(worktree childParent) = %+v, %v", p, err)
 			}
@@ -78,7 +78,7 @@ func TestAttackLocateBareFormsAndSubdirs(t *testing.T) {
 }
 
 func TestAttackLocateInsideNormalGitDir(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Git("worktree", "add", "-q", "-b", "feat/wt", filepath.Join(filepath.Dir(r.Dir), "wt"), "main")
 	gitEntries, err := os.ReadDir(filepath.Join(r.Dir, ".git", "worktrees"))
@@ -93,7 +93,7 @@ func TestAttackLocateInsideNormalGitDir(t *testing.T) {
 		filepath.Join(r.Dir, ".git", "hooks"),
 		wtGitDir,
 	} {
-		p, err := Locate(ctx, d)
+		p, err := Locate(ctx, d, WithEnv(tenv(t)))
 		if err == nil || errors.Is(err, gitrepo.ErrBare) || p.Cross {
 			t.Errorf("Locate(%s) = %+v, %v; want non-bare error and Cross=false", d, p, err)
 		}
@@ -104,7 +104,7 @@ func TestAttackLocateInsideNormalGitDir(t *testing.T) {
 }
 
 func TestAttackLocateDotfilesAndSymlinksAndOutside(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -115,11 +115,11 @@ func TestAttackLocateDotfilesAndSymlinksAndOutside(t *testing.T) {
 	if err := os.MkdirAll(outside, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := Locate(ctx, outside); err != nil || !p.Cross || p.Folder != outside || p.Upper != "" {
+	if p, err := Locate(ctx, outside, WithEnv(tenv(t))); err != nil || !p.Cross || p.Folder != outside || p.Upper != "" {
 		t.Errorf("Locate(outside) = %+v, %v", p, err)
 	}
 	if realTmp, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
-		if p, err := Locate(ctx, os.TempDir()); err != nil || !p.Cross || p.Folder != realTmp || p.Upper != "" {
+		if p, err := Locate(ctx, os.TempDir(), WithEnv(tenv(t))); err != nil || !p.Cross || p.Folder != realTmp || p.Upper != "" {
 			t.Errorf("Locate(TempDir) = %+v, %v", p, err)
 		}
 	}
@@ -129,7 +129,7 @@ func TestAttackLocateDotfilesAndSymlinksAndOutside(t *testing.T) {
 	mkRepo(t, dotfiles)
 	// Even if dotfiles root has a repo directly under it, dotfiles root opens itself.
 	mkRepo(t, filepath.Join(dotfiles, "direct-under-root"))
-	if p, err := Locate(ctx, dotfiles); err != nil || p.Cross || p.Folder != dotfiles {
+	if p, err := Locate(ctx, dotfiles, WithEnv(tenv(t))); err != nil || p.Cross || p.Folder != dotfiles {
 		t.Errorf("Locate(dotfiles root) = %+v, %v", p, err)
 	}
 
@@ -144,7 +144,7 @@ func TestAttackLocateDotfilesAndSymlinksAndOutside(t *testing.T) {
 		t.Fatal(err)
 	}
 	mkRepo(t, filepath.Join(onlyLinks, ".hidden-repo"))
-	if p, err := Locate(ctx, onlyLinks); err != nil || p.Cross || p.Folder != onlyLinks {
+	if p, err := Locate(ctx, onlyLinks, WithEnv(tenv(t))); err != nil || p.Cross || p.Folder != onlyLinks {
 		t.Errorf("Locate(onlyLinks) = %+v, %v; expected repo screen (symlinks/dotfiles ignored)", p, err)
 	}
 
@@ -159,7 +159,7 @@ func TestAttackLocateDotfilesAndSymlinksAndOutside(t *testing.T) {
 		t.Fatalf("clone bare: %v %s", err, out)
 	}
 	_ = bare3
-	p, err := Locate(ctx, bareSub)
+	p, err := Locate(ctx, bareSub, WithEnv(tenv(t)))
 	if err != nil || !p.Cross || p.Folder != bareSub {
 		t.Fatalf("Locate(bareSub) = %+v, %v", p, err)
 	}
@@ -195,31 +195,32 @@ func TestAttackLocateDotfilesAndSymlinksAndOutside(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if p, err := Locate(ctx, linkOutside); err != nil || !p.Cross || p.Folder != outside {
+	if p, err := Locate(ctx, linkOutside, WithEnv(tenv(t))); err != nil || !p.Cross || p.Folder != outside {
 		t.Errorf("Locate(linkOutside) = %+v, %v", p, err)
 	}
-	if p, err := Locate(ctx, linkRepo); err != nil || p.Cross || p.Folder != targetRepo {
+	if p, err := Locate(ctx, linkRepo, WithEnv(tenv(t))); err != nil || p.Cross || p.Folder != targetRepo {
 		t.Errorf("Locate(linkRepo) = %+v, %v", p, err)
 	}
-	if p, err := Locate(ctx, linkBare); !errors.Is(err, gitrepo.ErrBare) || p.Cross {
+	if p, err := Locate(ctx, linkBare, WithEnv(tenv(t))); !errors.Is(err, gitrepo.ErrBare) || p.Cross {
 		t.Errorf("Locate(linkBare) = %+v, %v; want ErrBare", p, err)
 	}
-	if p, err := Locate(ctx, linkBareSub); err != nil || !p.Cross || p.Folder != bareSub || p.Upper == "" {
+	if p, err := Locate(ctx, linkBareSub, WithEnv(tenv(t))); err != nil || !p.Cross || p.Folder != bareSub || p.Upper == "" {
 		t.Errorf("Locate(linkBareSub) = %+v, %v", p, err)
 	}
-	if p, err := Locate(ctx, linkBroken); err == nil || p.Cross {
+	if p, err := Locate(ctx, linkBroken, WithEnv(tenv(t))); err == nil || p.Cross {
 		t.Errorf("Locate(linkBroken) = %+v, %v; want error", p, err)
 	}
 }
 
 func TestAttackLocateMissingFilePermissionAndSafeDirectory(t *testing.T) {
+	t.Parallel()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Nonexistent path.
-	if p, err := Locate(ctx, filepath.Join(base, "missing")); err == nil || p.Cross {
+	if p, err := Locate(ctx, filepath.Join(base, "missing"), WithEnv(tenv(t))); err == nil || p.Cross {
 		t.Errorf("Locate(missing) = %+v, %v", p, err)
 	}
 
@@ -228,7 +229,7 @@ func TestAttackLocateMissingFilePermissionAndSafeDirectory(t *testing.T) {
 	if err := os.WriteFile(regFile, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := Locate(ctx, regFile); err == nil || p.Cross {
+	if p, err := Locate(ctx, regFile, WithEnv(tenv(t))); err == nil || p.Cross {
 		t.Errorf("Locate(file) = %+v, %v", p, err)
 	}
 
@@ -239,7 +240,7 @@ func TestAttackLocateMissingFilePermissionAndSafeDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Chmod(noPerm, 0o755) })
-		if p, err := Locate(ctx, noPerm); err == nil || p.Cross {
+		if p, err := Locate(ctx, noPerm, WithEnv(tenv(t))); err == nil || p.Cross {
 			t.Errorf("Locate(0000) = %+v, %v", p, err)
 		}
 	}
@@ -253,12 +254,12 @@ func TestAttackLocateMissingFilePermissionAndSafeDirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(fakeGit), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", bin)
+	setVar(t, "PATH", bin)
 	repoDir := filepath.Join(base, "repo")
 	if err := os.MkdirAll(repoDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := Locate(ctx, repoDir); err == nil || p.Cross {
+	if p, err := Locate(ctx, repoDir, WithEnv(tenv(t))); err == nil || p.Cross {
 		t.Errorf("Locate(safe.directory refusal) = %+v, %v; want error and Cross=false", p, err)
 	}
 }

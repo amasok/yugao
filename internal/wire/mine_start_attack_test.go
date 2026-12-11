@@ -13,7 +13,6 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
@@ -58,6 +57,7 @@ func mineAttackExecSQL(t *testing.T, dbPath, query string, args ...any) {
 // explicit non-default bases that are absent, ahead of head, unrelated, or invalid — must
 // refuse without creating .git/yugao.
 func TestAttackOpenMineFailureNeverCreatesYugaoDir(t *testing.T) {
+	t.Parallel()
 	folder, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -103,13 +103,13 @@ func TestAttackOpenMineFailureNeverCreatesYugaoDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake := fakegithub.New(t)
-	cs, err := OpenCross(ctx, folder, mineAttackClient(fake))
+	cs, err := OpenCross(ctx, folder, WithEnv(tenv(t)), mineAttackClient(fake))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Sanity: feat/on-main IS valid against default branch main (no store created yet here).
-	webRepo, err := gitrepo.Open(ctx, env.OS(), webDir)
+	webRepo, err := gitrepo.Open(ctx, tenv(t), webDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,6 +165,7 @@ func TestAttackOpenMineFailureNeverCreatesYugaoDir(t *testing.T) {
 // After confirmation saw no data, putting a symlink at .git/yugao or a newer/older store
 // there must fail with ErrNotNew without opening, migrating, or touching the link target.
 func TestAttackOpenMineSymlinkAndVersionTamperingAfterConfirm(t *testing.T) {
+	t.Parallel()
 	folder, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +181,7 @@ func TestAttackOpenMineSymlinkAndVersionTamperingAfterConfirm(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake := fakegithub.New(t)
-	cs, err := OpenCross(ctx, folder, mineAttackClient(fake))
+	cs, err := OpenCross(ctx, folder, WithEnv(tenv(t)), mineAttackClient(fake))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +213,7 @@ func TestAttackOpenMineSymlinkAndVersionTamperingAfterConfirm(t *testing.T) {
 	mkRepo(t, newRepo)
 	gitfixture.At(t, newRepo).Git("remote", "add", "origin", "https://github.com/octo/web.git")
 	gitfixture.At(t, newRepo).Feature("feat/x", "x.go", "package x\n")
-	src, err := Open(ctx, newRepo, WithCreateNew())
+	src, err := Open(ctx, newRepo, WithEnv(tenv(t)), WithCreateNew())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,6 +238,7 @@ func TestAttackOpenMineSymlinkAndVersionTamperingAfterConfirm(t *testing.T) {
 // repo_meta is present, refuses when repo_meta or .git/config mismatches Expect, refuses
 // prefix/substring matches, and never queries the wrong repository or writes to GitHub.
 func TestAttackStartMineIdentityAndRemoteTampering(t *testing.T) {
+	t.Parallel()
 	t.Run("git remote swapped while repo_meta is octo/hello", func(t *testing.T) {
 		f := newPubFixture(t)
 		f.repo.Feature("feat/y", "b.go", "b\n")
@@ -341,7 +343,7 @@ func TestAttackStartMineIdentityAndRemoteTampering(t *testing.T) {
 			}
 			fake := fakegithub.New(t)
 			fake.ServePulls("octo", "web").Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Mine"})
-			cs, err := OpenCross(ctx, folder, mineAttackClient(fake))
+			cs, err := OpenCross(ctx, folder, WithEnv(tenv(t)), mineAttackClient(fake))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -400,6 +402,7 @@ func TestAttackStartMineIdentityAndRemoteTampering(t *testing.T) {
 // author, merged/closed, changed head/base, head==base, null repo, bad id/url) never
 // start a change and never write to GitHub.
 func TestAttackStartMineFakeGitHubResponsesRefused(t *testing.T) {
+	t.Parallel()
 	t.Run("fork PR", func(t *testing.T) {
 		f := newPubFixture(t)
 		f.repo.Feature("feat/y", "b.go", "b\n")
@@ -479,6 +482,7 @@ func TestAttackStartMineFakeGitHubResponsesRefused(t *testing.T) {
 // change on the same head linked to another PR returns ExistsError; live change on another
 // head linked to the same PR returns MineLinked.
 func TestAttackStartMineStoreBoundaryLinksAndClosedReuse(t *testing.T) {
+	t.Parallel()
 	t.Run("closed change on same PR number allows starting again", func(t *testing.T) {
 		f := newPubFixture(t)
 		f.repo.Feature("feat/y", "b.go", "b\n")
@@ -592,13 +596,13 @@ func TestAttackMineUntrustedStringsInDBAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs, err := OpenCross(ctx, folder)
+	cs, err := OpenCross(ctx, folder, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	nasty := "repo\x1b]52;c;aGk=\x07\x1b[31m\u202e\u200b\U000e0041"
 	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
-		i18n.SetDefault(lang)
+		i18n.SetDefaultForTests(t, lang)
 		for _, err := range []error{
 			&app.MineStartError{Reason: app.MineNoBranch, Number: 2, Head: nasty},
 			&app.MineStartError{Reason: app.MineOtherRepo, Number: 2, Repo: nasty},
@@ -611,5 +615,4 @@ func TestAttackMineUntrustedStringsInDBAndErrors(t *testing.T) {
 			}
 		}
 	}
-	i18n.SetDefault(i18n.Ja)
 }

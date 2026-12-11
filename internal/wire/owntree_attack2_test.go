@@ -19,11 +19,11 @@ import (
 // already refuse a malformed .git before the check).
 func notOpened(t *testing.T, dir string) {
 	t.Helper()
-	if s, err := Open(ctx, dir); err == nil {
+	if s, err := Open(ctx, dir, WithEnv(tenv(t))); err == nil {
 		s.Close()
 		t.Errorf("Open opened a store in %s", dir)
 	}
-	if s, err := OpenMCP(ctx, dir, func(o *options) { o.stateDir = t.TempDir() }); err == nil {
+	if s, err := OpenMCP(ctx, dir, WithEnv(tenv(t)), func(o *options) { o.stateDir = t.TempDir() }); err == nil {
 		s.Close()
 		t.Errorf("OpenMCP opened a store in %s", dir)
 	}
@@ -32,6 +32,7 @@ func notOpened(t *testing.T, dir string) {
 }
 
 func TestAttackMalformedGitfile(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]func(v string) string{
 		"empty":           func(v string) string { return "" },
 		"prefix only":     func(v string) string { return "gitdir: \n" },
@@ -61,6 +62,7 @@ func TestAttackMalformedGitfile(t *testing.T) {
 
 // A relative gitfile that climbs out of the sandbox to the victim, from a nested sandbox.
 func TestAttackRelativeGitfileClimbs(t *testing.T) {
+	t.Parallel()
 	v := victim(t)
 	sb := filepath.Join(v, "..", "deep", "er", "sandbox")
 	mkRepo(t, sb)
@@ -72,6 +74,7 @@ func TestAttackRelativeGitfileClimbs(t *testing.T) {
 }
 
 func TestAttackGitIsFIFO(t *testing.T) {
+	t.Parallel()
 	sb := sandboxRepo(t)
 	if err := syscall.Mkfifo(filepath.Join(sb, ".git"), 0o600); err != nil {
 		t.Skip(err)
@@ -85,6 +88,7 @@ func TestAttackGitIsFIFO(t *testing.T) {
 }
 
 func TestAttackGitIsSocket(t *testing.T) {
+	t.Parallel()
 	sb := sandboxRepo(t)
 	// sun_path is short: bind in a short dir, then move it.
 	short, err := os.MkdirTemp("/tmp", "ys")
@@ -106,6 +110,7 @@ func TestAttackGitIsSocket(t *testing.T) {
 // A linked worktree's record (<common>/worktrees/<n>/gitdir) that is a link to a file
 // naming the work tree's .git back: not followed.
 func TestAttackWorktreeRecordIsLink(t *testing.T) {
+	t.Parallel()
 	r := filepath.Join(realTempDir(t), "repo")
 	mkRepo(t, r)
 	wt := filepath.Join(realTempDir(t), "wt")
@@ -128,6 +133,7 @@ func TestAttackWorktreeRecordIsLink(t *testing.T) {
 
 // The record names a different file (the sandbox's own .git copy), not the work tree's.
 func TestAttackWorktreeRecordNamesOtherFile(t *testing.T) {
+	t.Parallel()
 	r := filepath.Join(realTempDir(t), "repo")
 	mkRepo(t, r)
 	wt := filepath.Join(realTempDir(t), "wt")
@@ -139,6 +145,7 @@ func TestAttackWorktreeRecordNamesOtherFile(t *testing.T) {
 
 // A worktree record that is huge, NUL-laden or empty: refused, not a crash.
 func TestAttackWorktreeRecordMalformed(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"empty": "",
 		"NUL":   "x\x00y\n",
@@ -158,6 +165,7 @@ func TestAttackWorktreeRecordMalformed(t *testing.T) {
 // A gitfile naming a linked worktree's admin dir of the same repository, while its record
 // names another work tree: the sandbox borrows a sibling worktree's identity.
 func TestAttackBorrowSiblingWorktreeAdminDir(t *testing.T) {
+	t.Parallel()
 	r := filepath.Join(realTempDir(t), "repo")
 	mkRepo(t, r)
 	wt := filepath.Join(realTempDir(t), "wt")
@@ -170,6 +178,7 @@ func TestAttackBorrowSiblingWorktreeAdminDir(t *testing.T) {
 // A gitfile naming the repository's own .git (same repository, other work tree): the
 // submodule branch must not accept it without a core.worktree naming this tree.
 func TestAttackGitfileNamesSameRepoGitDir(t *testing.T) {
+	t.Parallel()
 	r := filepath.Join(realTempDir(t), "repo")
 	mkRepo(t, r)
 	sb := sandboxRepo(t)
@@ -180,6 +189,7 @@ func TestAttackGitfileNamesSameRepoGitDir(t *testing.T) {
 // A borrowed submodule git directory whose core.worktree is relative and names a folder
 // that is not the sandbox.
 func TestAttackSubmoduleBorrowedRelativeWorktree(t *testing.T) {
+	t.Parallel()
 	parent, _ := withSubmodule(t)
 	gd := filepath.Join(parent, ".git", "modules", "mod")
 	sb := sandboxRepo(t)
@@ -192,12 +202,13 @@ func TestAttackSubmoduleBorrowedRelativeWorktree(t *testing.T) {
 
 // A submodule opened by a relative core.worktree and relative gitfile (what git writes).
 func TestOwnTreeSubmoduleSubfolder(t *testing.T) {
+	t.Parallel()
 	_, mod := withSubmodule(t)
 	sub := filepath.Join(mod, "d", "e")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	s, err := Open(ctx, sub)
+	s, err := Open(ctx, sub, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatalf("Open = %v", err)
 	}
@@ -206,6 +217,7 @@ func TestOwnTreeSubmoduleSubfolder(t *testing.T) {
 
 // A worktree's subfolder opens (inside the repository's tree and outside).
 func TestOwnTreeLinkedWorktreeSubfolder(t *testing.T) {
+	t.Parallel()
 	r := filepath.Join(realTempDir(t), "repo")
 	mkRepo(t, r)
 	for _, wt := range []string{filepath.Join(r, ".worktrees", "in"), filepath.Join(realTempDir(t), "out")} {
@@ -214,12 +226,12 @@ func TestOwnTreeLinkedWorktreeSubfolder(t *testing.T) {
 		if err := os.MkdirAll(sub, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		s, err := Open(ctx, sub)
+		s, err := Open(ctx, sub, WithEnv(tenv(t)))
 		if err != nil {
 			t.Fatalf("Open(%s) = %v", sub, err)
 		}
 		s.Close()
-		if _, err := OpenStatus(ctx, sub); err != nil {
+		if _, err := OpenStatus(ctx, sub, WithEnv(tenv(t))); err != nil {
 			t.Fatalf("OpenStatus(%s) = %v", sub, err)
 		}
 	}
@@ -228,17 +240,18 @@ func TestOwnTreeLinkedWorktreeSubfolder(t *testing.T) {
 // The path as the shell gives it, not resolved: t.TempDir() on macOS is under /var, a
 // link to /private/var.
 func TestOwnTreeUnresolvedTempPath(t *testing.T) {
+	t.Parallel()
 	r := filepath.Join(t.TempDir(), "repo")
 	mkRepo(t, r)
 	wt := filepath.Join(t.TempDir(), "wt")
 	gitRun(t, r, "worktree", "add", "-q", "-b", "u", wt)
 	for _, dir := range []string{r, wt, wt + "/"} {
-		s, err := Open(ctx, dir)
+		s, err := Open(ctx, dir, WithEnv(tenv(t)))
 		if err != nil {
 			t.Fatalf("Open(%s) = %v", dir, err)
 		}
 		s.Close()
-		if _, err := OpenStatus(ctx, dir); err != nil {
+		if _, err := OpenStatus(ctx, dir, WithEnv(tenv(t))); err != nil {
 			t.Fatalf("OpenStatus(%s) = %v", dir, err)
 		}
 	}
@@ -253,7 +266,7 @@ func TestOwnTreeRelativeDir(t *testing.T) {
 	}
 	t.Chdir(r)
 	for _, dir := range []string{".", "x", "../repo/x"} {
-		s, err := Open(ctx, dir)
+		s, err := Open(ctx, dir, WithEnv(tenv(t)))
 		if err != nil {
 			t.Fatalf("Open(%s) = %v", dir, err)
 		}
@@ -263,6 +276,7 @@ func TestOwnTreeRelativeDir(t *testing.T) {
 
 // A path whose case differs from the folder's (macOS APFS is case-insensitive by default).
 func TestOwnTreeCaseDifferentPath(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("case-insensitive file system assumed on darwin only")
 	}
@@ -275,12 +289,12 @@ func TestOwnTreeCaseDifferentPath(t *testing.T) {
 	wt := filepath.Join(base, "WT")
 	gitRun(t, r, "worktree", "add", "-q", "-b", "c", wt)
 	for _, dir := range []string{filepath.Join(base, "rEPO"), filepath.Join(base, "wt")} {
-		s, err := Open(ctx, dir)
+		s, err := Open(ctx, dir, WithEnv(tenv(t)))
 		if err != nil {
 			t.Fatalf("Open(%s) = %v", dir, err)
 		}
 		s.Close()
-		if _, err := OpenStatus(ctx, dir); err != nil {
+		if _, err := OpenStatus(ctx, dir, WithEnv(tenv(t))); err != nil {
 			t.Fatalf("OpenStatus(%s) = %v", dir, err)
 		}
 	}
@@ -289,6 +303,7 @@ func TestOwnTreeCaseDifferentPath(t *testing.T) {
 // A work tree reached through a link to a folder above, with the sandbox's .git a link to
 // the same repository's own .git (a link is refused even to itself).
 func TestAttackGitLinkToOwnGitDir(t *testing.T) {
+	t.Parallel()
 	r := filepath.Join(realTempDir(t), "repo")
 	mkRepo(t, r)
 	real := filepath.Join(realTempDir(t), "real.git")
@@ -304,13 +319,14 @@ func TestAttackGitLinkToOwnGitDir(t *testing.T) {
 // Under a parent folder that is itself a repository: a sandbox folder with no .git of its
 // own opens the parent's store only as the parent's own work tree (git's own rule).
 func TestOwnTreeFolderUnderParentRepo(t *testing.T) {
+	t.Parallel()
 	r := filepath.Join(realTempDir(t), "repo")
 	mkRepo(t, r)
 	dir := filepath.Join(r, "nested", "deeper")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	s, err := Open(ctx, dir)
+	s, err := Open(ctx, dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatalf("Open = %v", err)
 	}

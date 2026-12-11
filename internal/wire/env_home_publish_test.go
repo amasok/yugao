@@ -13,14 +13,16 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// processEnv is the process's environment as a map, without the names in drop.
-func processEnv(drop ...string) map[string]string {
-	m := map[string]string{}
-	for _, kv := range os.Environ() {
-		if k, v, ok := strings.Cut(kv, "="); ok {
-			m[k] = v
-		}
+// testVarsWithout are the test's variables (a copy), without the names in drop.
+func testVarsWithout(t *testing.T, drop ...string) map[string]string {
+	t.Helper()
+	v := varsOf(t)
+	v.mu.Lock()
+	m := make(map[string]string, len(v.m))
+	for k, val := range v.m {
+		m[k] = val
 	}
+	v.mu.Unlock()
 	for _, k := range drop {
 		delete(m, k)
 	}
@@ -42,25 +44,30 @@ func hookRun(t *testing.T, runs []readmodel.PushRun) string {
 // approval reader (RepoApproval, through OpenApproval) and Publish (WithHome, through
 // Open). An Env without HOME has none, whatever the process's HOME is (design.md 2.1).
 func TestApprovalAndPublishHomeFromTheEnv(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
-	// The process's HOME holds the hooks (its real path, as git gives the hooks folder): a
-	// reading that fell back to it would write them under ~ (serialTests: it is set).
-	home, err := filepath.EvalSymlinks(t.TempDir())
+	// The process's HOME (testguard's private folder) holds the hooks, in a folder of this
+	// test's own (its real path, as git gives the hooks folder): a reading that fell back to
+	// it would write them under ~. The process's HOME is read, not set: the test runs in
+	// parallel.
+	home, err := filepath.EvalSymlinks(os.Getenv("HOME"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", home)
-	hooks := filepath.Join(home, "hooks")
-	if err := os.Mkdir(hooks, 0o755); err != nil {
+	hooks, err := os.MkdirTemp(home, "hooks")
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { os.RemoveAll(hooks) })
 	if err := os.WriteFile(filepath.Join(hooks, "pre-push"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	f.repo.Git("config", "core.hooksPath", hooks)
 
-	noHome := env.Map(processEnv("HOME"))
-	withHome := processEnv()
+	// The test's own folders (its approval key and the rest), with the process's HOME or
+	// none.
+	noHome := env.Map(testVarsWithout(t, "HOME"))
+	withHome := testVarsWithout(t)
 	withHome["HOME"] = home
 	client := WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))

@@ -13,7 +13,7 @@ import (
 // More ways to write the store while yugao waits for GitHub: on every query, the create's
 // row during the push, the signature or the approval, and the state alone.
 func TestAttackRowRewrittenWhileSendingMore(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	const evilURL = "https://github.com/evil/hello.git"
 	for _, tc := range []struct {
 		name string
@@ -67,7 +67,7 @@ func TestAttackRowRewrittenWhileSendingMore(t *testing.T) {
 
 // Only the state is written (discarded or done) while yugao waits: nothing is made.
 func TestAttackStateRewrittenWhileSending(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, state := range []string{"discarded", "done", "held", "failed"} {
 		t.Run(state, func(t *testing.T) {
 			f := newPubFixture(t)
