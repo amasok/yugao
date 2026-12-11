@@ -11,6 +11,7 @@ import (
 // (openspec/changes/archive/2026-12-07-web-approval design.md 6.2): WebScreens checks the signature as the
 // send does, not the held message's words (an older store holds older words).
 func TestWebScreensSignatureHeld(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		sql  string

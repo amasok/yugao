@@ -10,6 +10,7 @@ import (
 // fit and cut keep a title or a name on one line: a newline, a CR or a tab becomes a space,
 // so that it cannot make a fake line, and the width is what is counted (#52).
 func TestAttackFitCutOneLine(t *testing.T) {
+	t.Parallel()
 	in := "fix\n● PR #9\r\n\tok"
 	for name, got := range map[string]string{"fit": fit(in, 40), "cut": cut(in, 40), "fit short": fit(in, 8), "cut short": cut(in, 8)} {
 		if strings.ContainsAny(got, "\n\r\t") {

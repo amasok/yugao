@@ -14,6 +14,7 @@ import (
 // after the create.
 
 func TestPublishAsksProposedReviewers(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.AddUser("octocat")
 	f.pulls.AddTeam("core")
@@ -67,6 +68,7 @@ func TestPublishAsksProposedReviewers(t *testing.T) {
 }
 
 func TestPublishWithoutReviewersIsTwoOps(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.AddUser("hubot")
 	f.s.Publish.WithReviewers([]string{"hubot"})
@@ -83,6 +85,7 @@ func TestPublishWithoutReviewersIsTwoOps(t *testing.T) {
 }
 
 func TestPublishRefusesReviewerNotShown(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
 	in := approveInput(p)
@@ -95,6 +98,7 @@ func TestPublishRefusesReviewerNotShown(t *testing.T) {
 // The viewer (who makes the pull request) is never offered: GitHub refuses to ask the
 // author, and the whole request would fail.
 func TestPublishLeavesTheViewerOut(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.AddUser("me")
 	f.pulls.AddUser("octocat")
@@ -115,6 +119,7 @@ func TestPublishLeavesTheViewerOut(t *testing.T) {
 }
 
 func TestProposeReviewersRefusesAll(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	if _, err := f.s.Review.ProposeReviewers(ctx, agent, f.change, []string{"octocat"}); err != nil {
 		t.Fatal(err)

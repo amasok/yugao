@@ -64,6 +64,7 @@ func writeOps(ws []fakegithub.Write) string {
 // The round trip: push, reply with the link to the fix, resolve, ask again, in that order;
 // a second send sends nothing more.
 func TestRespondRoundTrip(t *testing.T) {
+	t.Parallel()
 	f, line, fix := fixed(t)
 	pv := f.prepareRespond(t)
 	if !pv.Push || pv.LocalOID != fix || len(pv.Commits) != 1 {
@@ -139,6 +140,7 @@ func TestRespondRoundTrip(t *testing.T) {
 // What the screen did not show is not approved: a draft written again after the screen
 // opened makes the approval fail.
 func TestRespondChangedAfterOpening(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	pv := f.prepareRespond(t)
 	if _, err := f.s.Review.DraftReply(ctx, user, line.ID, "書き直しました"); err != nil {
@@ -173,6 +175,7 @@ func countWrites(f *pubFixture, op string) int {
 // The answer to a reply is lost: the next send looks for it and finds it, and does not
 // reply again (design.md 6.5).
 func TestRespondLostAnswer(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.fake.CutAfter("AddThreadReply", 1)
@@ -205,6 +208,7 @@ func TestRespondLostAnswer(t *testing.T) {
 // The reply and the comment on the pull request both go, in order; the first one done does
 // not hold the next.
 func TestRespondReplyAndComment(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	var conv readmodel.Thread
 	for _, th := range f.ghThreads(t) {
@@ -242,6 +246,7 @@ func TestRespondReplyAndComment(t *testing.T) {
 
 // A reply failed (the pull request locked) and tried again once it opens is sent once.
 func TestRespondRetryAfterFailed(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.pulls.Lock(1, true)
@@ -261,6 +266,7 @@ func TestRespondRetryAfterFailed(t *testing.T) {
 // An earlier approval's reply GitHub has (its answer lost, then the approval put aside) is
 // found by the next approval's look, which does not reply again.
 func TestRespondReapproveDoesNotReplyTwice(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.fake.CutAfter("AddThreadReply", 1)
@@ -281,6 +287,7 @@ func TestRespondReapproveDoesNotReplyTwice(t *testing.T) {
 // A reply done and put back to pending in the store (from the sandbox) is found on GitHub,
 // not sent again.
 func TestRespondDoneSetPendingAgain(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	if res := f.send(t); len(res.Responded) == 0 {
@@ -298,7 +305,7 @@ func TestRespondDoneSetPendingAgain(t *testing.T) {
 // What the store says the reply goes to, rewritten after the approval, is not where it
 // goes: the payload is signed, and the thread's node id that differs holds it.
 func TestRespondTargetRewritten(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for name, q := range map[string]string{
 		"payload": `UPDATE outbox SET payload = replace(payload, 'PRRT_', 'PRRT_9') WHERE kind = 'reply_thread'`,
 		"thread":  `UPDATE threads SET gh_node_id = 'PRRT_other' WHERE gh_node_id IS NOT NULL AND gh_subject = 'line'`,
@@ -324,6 +331,7 @@ func TestRespondTargetRewritten(t *testing.T) {
 // A thread the store says is of this pull request but GitHub does not have in it is not
 // shown, and cannot be approved.
 func TestRespondUnknownThreadNotShown(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	before := f.prepareRespond(t)
 	if _, err := f.rawDB(t).Exec(`UPDATE threads SET gh_node_id = 'PRRT_other' WHERE gh_subject = 'line'`); err != nil {
@@ -342,6 +350,7 @@ func TestRespondUnknownThreadNotShown(t *testing.T) {
 
 // A pull request locked after the approval: the reply fails, and says why.
 func TestRespondLocked(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.pulls.Lock(1, true)
@@ -357,6 +366,7 @@ func TestRespondLocked(t *testing.T) {
 
 // GitHub's branch moved after the approval: the push is held, and nothing after it is sent.
 func TestRespondGitHubMoved(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.repo.Git("push", "-q", "--force", f.bare, "main:refs/heads/feat/x")
@@ -371,6 +381,7 @@ func TestRespondGitHubMoved(t *testing.T) {
 
 // A new commit after the approval holds the push; approving again sends it all once.
 func TestRespondApproveAgainAfterHeld(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.repo.Write("b.go", "b\n")
@@ -396,6 +407,7 @@ func TestRespondApproveAgainAfterHeld(t *testing.T) {
 
 // One approval sends 20 operations at most.
 func TestRespondAtMost20(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	pv := f.prepareRespond(t)
 	for len(pv.Replies) < 11 {
@@ -408,6 +420,7 @@ func TestRespondAtMost20(t *testing.T) {
 
 // The agent cannot open the screen nor approve.
 func TestRespondUserOnly(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	for _, by := range []actor.Actor{agent, mcp} {
 		if _, err := f.s.Publish.PrepareRespond(ctx, by, f.change, false); !errors.Is(err, actor.ErrUserOnly) {
@@ -419,6 +432,7 @@ func TestRespondUserOnly(t *testing.T) {
 // Within a thread handed to the agent, an outsider's and a bot's comments are not shown to
 // it; they are when the user gives the thread (#18 の 3、design.md 4.3).
 func TestHandOffHidesOutsidersInTheThread(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
@@ -464,6 +478,7 @@ func TestHandOffHidesOutsidersInTheThread(t *testing.T) {
 // The TUI's sync after its replies went is not skipped for coming soon after another; a
 // sync not forced is.
 func TestSyncForcedAfterSending(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	if _, err := f.s.Sync.SyncPR(ctx, user, f.change, app.SyncOptions{}); err != nil {
 		t.Fatal(err)
@@ -481,6 +496,7 @@ func TestSyncForcedAfterSending(t *testing.T) {
 // The change closed after the reply went (the pull request merged): the resolve and the
 // request after it are sent and recorded all the same (6.4).
 func TestRespondRecordsOnAClosedChange(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.approveRespond(t, false)
 	closeAfterReply := true
@@ -510,6 +526,7 @@ func TestRespondRecordsOnAClosedChange(t *testing.T) {
 
 // A draft being sent cannot be changed (design.md 4.4).
 func TestRespondDraftInFlight(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	if _, err := f.s.Publish.ApproveRespond(ctx, user, f.prepareRespond(t)); err != nil {
 		t.Fatal(err)

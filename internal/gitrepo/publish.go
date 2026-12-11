@@ -25,7 +25,7 @@ func (r *Repo) Dir() string { return r.dir }
 // PushURL is remote's push URL when it is repository owner/name's on github.com (see the
 // package function PushURL).
 func (r *Repo) PushURL(ctx context.Context, remote, owner, name string) (string, error) {
-	return PushURL(ctx, r.dir, remote, owner, name)
+	return PushURL(ctx, r.env, r.dir, remote, owner, name)
 }
 
 // TrackingOID is the commit refs/remotes/<remote>/<branch> points at, and whether there
@@ -77,18 +77,18 @@ func (r *Repo) Ahead(ctx context.Context, branch, oid string) (ahead, behind int
 
 // LsRemote is the commit branch points at on the remote at url (see the package function).
 func (r *Repo) LsRemote(ctx context.Context, url, branch string) (string, bool, error) {
-	return LsRemote(ctx, r.dir, url, branch)
+	return LsRemote(ctx, r.env, r.dir, url, branch)
 }
 
 // Push sends commit oid to branch at url, never forced (see the package function). Only
 // the sender (internal/ghsync) calls it, for an approved operation (archtest).
 func (r *Repo) Push(ctx context.Context, url, oid, branch string, pins ...string) error {
-	return Push(ctx, r.dir, url, oid, branch, pins...)
+	return Push(ctx, r.env, r.dir, url, oid, branch, pins...)
 }
 
 // SetUpstream makes branch track remote's (see the package function).
 func (r *Repo) SetUpstream(ctx context.Context, remote, branch, oid string, pins ...string) error {
-	return SetUpstream(ctx, r.dir, remote, branch, oid, pins...)
+	return SetUpstream(ctx, r.env, r.dir, remote, branch, oid, pins...)
 }
 
 // The tests of other packages push to a bare repository in a temporary folder while the
@@ -124,6 +124,9 @@ func RedirectRepoForTests(tb testing.TB, repo, url, dir string) {
 }
 
 func realDir(d string) string {
+	if a, err := filepath.Abs(d); err == nil {
+		d = a
+	}
 	if r, err := filepath.EvalSymlinks(d); err == nil {
 		return r
 	}
@@ -172,8 +175,24 @@ func testTarget(repo, url string) string {
 	return url
 }
 
-func redirecting() bool {
+// redirecting says whether a test sends a URL of the repository in folder repo to a
+// folder: a RedirectForTests (any repository's; the tests that use it run alone), or a
+// RedirectRepoForTests for repo's real path (not another repository's, so that tests
+// running at once do not widen each other's git).
+func redirecting(repo string) bool {
 	testMu.Lock()
 	defer testMu.Unlock()
-	return len(testRemotes) > 0 || len(testRepoRemotes) > 0
+	if len(testRemotes) > 0 {
+		return true
+	}
+	if len(testRepoRemotes) == 0 || repo == "" {
+		return false
+	}
+	real := realDir(repo)
+	for k := range testRepoRemotes {
+		if k[0] == real {
+			return true
+		}
+	}
+	return false
 }

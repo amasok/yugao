@@ -117,6 +117,9 @@ var adapterImports = map[string][]string{
 	// The lock on the files of yugao's own folders (issues #39, #83).
 	"internal/workspace":   {"internal/filelock"},
 	"internal/approvalkey": {"internal/filelock"},
+	// ghq runs ghq and git in git's one rule of the environment (gitrepo.Environ,
+	// openspec/changes/test-env design-process.md 3.4).
+	"internal/ghq": {"internal/gitrepo"},
 }
 
 // envImporters may import internal/env although their layer may not import a common

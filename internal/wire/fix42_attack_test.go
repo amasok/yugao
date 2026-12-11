@@ -16,6 +16,7 @@ import (
 // the draft is written again after the approval, so the body is held as changed since the
 // approval, not as a pending review without a body.
 func TestAttackRespondBodyChangedAfterApprovalSaysSo(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	conv := f.convThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
@@ -46,6 +47,7 @@ func TestAttackRespondBodyChangedAfterApprovalSaysSo(t *testing.T) {
 
 // 10: nothing changed, a pending review without a body made in the browser: the old reason stays.
 func TestAttackRespondBodyUnchangedKeepsOldReason(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	conv := f.convThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
@@ -66,6 +68,7 @@ func TestAttackRespondBodyUnchangedKeepsOldReason(t *testing.T) {
 
 // 8: a reply and a line comment in one approval to review is a review (Reviewed), not Responded.
 func TestAttackMixedReviewAndReplyStaysReviewed(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	mine := w.thread(t, "PRRT_mine")
 	if _, err := w.s.Review.DraftReply(ctx, user, mine.ID, "確認しました"); err != nil {

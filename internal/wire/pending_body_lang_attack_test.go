@@ -15,10 +15,11 @@ import (
 // i18n.Default() (heldBodyWhy, the screen's BodyWhy); with English as the default they must
 // still come out the same as with Japanese.
 
+// inEnglish makes English the default language until t ends (the tests that call it are
+// serial: archtest's serialTests).
 func inEnglish(t *testing.T) {
 	t.Helper()
-	i18n.SetDefault(i18n.En)
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
+	i18n.SetDefaultForTests(t, i18n.En)
 }
 
 // The screen refuses a body on an empty pending review with the English reason, and the

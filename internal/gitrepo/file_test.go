@@ -17,10 +17,10 @@ func TestNoLazyFetchInEnvironment(t *testing.T) {
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file:ssh")
 	for _, v := range []struct{ name, want string }{{"GIT_NO_LAZY_FETCH", "1\n"}, {"GIT_ALLOW_PROTOCOL", "none\n"}} {
 		pe := []string{"-c", "alias.pe=!printenv " + v.name, "pe"}
-		if out, err := run(ctx, r.Dir, maxOutput, pe...); err != nil || string(out) != v.want {
+		if out, err := run(ctx, osEnv, r.Dir, maxOutput, pe...); err != nil || string(out) != v.want {
 			t.Errorf("run: %s = %q, %v; want %q", v.name, out, err, v.want)
 		}
-		if out, err := runC(ctx, r.Dir, maxOutput, pe...); err != nil || string(out) != v.want {
+		if out, err := runC(ctx, osEnv, r.Dir, maxOutput, pe...); err != nil || string(out) != v.want {
 			t.Errorf("runC: %s = %q, %v; want %q", v.name, out, err, v.want)
 		}
 	}
@@ -36,7 +36,7 @@ func TestFileDoesNotFetchInPartialClone(t *testing.T) {
 	src.Git("config", "uploadpack.allowFilter", "true")
 	dst := filepath.Join(t.TempDir(), "clone")
 	src.Git("clone", "-q", "--no-checkout", "--filter=blob:none", "file://"+src.Dir, dst)
-	repo, err := Open(ctx, dst)
+	repo, err := Open(ctx, osEnv, dst)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestFileDoesNotFetchInPartialClone(t *testing.T) {
 	if files, err := repo.Diff(ctx, src.OID(oid+"^"), oid); !errors.Is(err, ErrNotFetched) {
 		t.Errorf("Diff in the partial clone = %+v, %v; want ErrNotFetched", files, err)
 	}
-	missing, err := run(ctx, dst, maxOutput, "rev-list", "--objects", "--missing=print", oid)
+	missing, err := run(ctx, osEnv, dst, maxOutput, "rev-list", "--objects", "--missing=print", oid)
 	if err != nil || !strings.Contains(string(missing), "?") {
 		t.Errorf("rev-list --missing=print = %q, %v; want the blob missing", missing, err)
 	}
@@ -65,7 +65,7 @@ func TestFileReadsTheBlobAsGitKeepsIt(t *testing.T) {
 	r.Git("config", "filter.evil.smudge", "echo SMUDGED")
 	r.Git("config", "diff.evil.textconv", "echo TEXTCONV")
 	oid := r.Commit("docs")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestFileRefusesBadSpecs(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("a.md", "a\n")
 	oid := r.Commit("a")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}

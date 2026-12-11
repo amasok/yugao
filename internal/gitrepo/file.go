@@ -33,7 +33,7 @@ func (r *Repo) FileSize(ctx context.Context, oid, path string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	out, err := run(ctx, r.common, maxOutput, "--git-dir="+r.common, "cat-file", "-s", spec)
+	out, err := run(ctx, r.env, r.common, maxOutput, "--git-dir="+r.common, "cat-file", "-s", spec)
 	if err != nil {
 		return 0, err
 	}
@@ -52,7 +52,7 @@ func (r *Repo) File(ctx context.Context, oid, path string, limit int) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	out, err := run(ctx, r.common, limit, "--git-dir="+r.common, "cat-file", "blob", spec)
+	out, err := run(ctx, r.env, r.common, limit, "--git-dir="+r.common, "cat-file", "blob", spec)
 	if errors.Is(err, ErrTooLarge) {
 		return nil, ErrFileTooLarge
 	}

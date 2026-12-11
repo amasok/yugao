@@ -43,6 +43,7 @@ func (f *pubFixture) nothingSent(t *testing.T) {
 // An approval written to the store, not through the TUI: its values match the change and
 // git as they are, but it has no signature of the host's key.
 func TestSandboxForgedApproval(t *testing.T) {
+	t.Parallel()
 	for _, sig := range []string{"", strings.Repeat("ab", 32)} {
 		f := newPubFixture(t)
 		p := f.prepare(t)
@@ -77,6 +78,7 @@ func TestSandboxForgedApproval(t *testing.T) {
 // The approval's payload changed in the store after the user approved it (and the change
 // with it, so that the fingerprint matches): the signature does not.
 func TestSandboxTamperedPayload(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
 	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
@@ -107,6 +109,7 @@ func TestSandboxTamperedPayload(t *testing.T) {
 // The confirmation screen shows the hooks a push runs; one added after the approval holds
 // the push, and does not run.
 func TestSandboxHookAfterApproval(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	hooks := filepath.Join(f.repo.Dir, ".git", "hooks")
 	os.MkdirAll(hooks, 0o755)
@@ -145,6 +148,7 @@ func TestSandboxHookAfterApproval(t *testing.T) {
 // the viewer is (before the push): the push reads them again, holds, and the hook does not
 // run.
 func TestSandboxHookRacesThePush(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
 		t.Fatal(err)
@@ -178,6 +182,7 @@ func TestSandboxHookRacesThePush(t *testing.T) {
 
 // A setting that changes where the push goes, added after the approval, holds it.
 func TestSandboxPushInsteadOfAfterApproval(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
 		t.Fatal(err)
@@ -194,6 +199,7 @@ func TestSandboxPushInsteadOfAfterApproval(t *testing.T) {
 // forks: the look cannot read them all. Each send counts, so that it ends as failed (to
 // retry or discard) instead of waiting for ever, and no second pull request is made.
 func TestPublishLookNeverComplete(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.fake.CutAfter("CreatePullRequest", 1)
 	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
@@ -221,6 +227,7 @@ func TestPublishLookNeverComplete(t *testing.T) {
 // A done approval written back to pending (without the look) makes no second pull
 // request: the host noted it as done.
 func TestSandboxDoneApprovalRewritten(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
 		t.Fatal(err)
@@ -250,6 +257,7 @@ func TestSandboxDoneApprovalRewritten(t *testing.T) {
 
 // A setting that may hold a secret is listed, its value hidden.
 func TestSandboxSecretHidden(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.repo.Git("config", "http.https://github.com/.extraheader", "AUTHORIZATION: bearer gho_secret")
 	p := f.prepare(t)

@@ -49,7 +49,7 @@ func newPlanned(t *testing.T, place string) *plannedFixture {
 
 func (f *plannedFixture) read(t *testing.T, dir string, ask app.StatusAsk, opts ...Option) readmodel.Status {
 	t.Helper()
-	s, err := OpenStatus(ctx, dir, opts...)
+	s, err := OpenStatus(ctx, dir, append([]Option{WithEnv(tenv(t))}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +71,7 @@ func plannedRows(p *readmodel.StatusPlanned) string {
 // A folder: the worktrees without a change of one's own, in the registration's order;
 // the store-less repository's all; nothing written, GitHub not asked.
 func TestStatusPlannedOfAFolder(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	before := fileSums(t, filepath.Join(f.repo.Dir, ".git"))
 	from := len(f.fake.Queries())
@@ -105,6 +106,7 @@ func TestStatusPlannedOfAFolder(t *testing.T) {
 // In the repository, or in one of its worktrees: its own planned branches only, the same
 // as the MCP server's get_status gives.
 func TestStatusPlannedOfTheRepository(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	want := `ok [{"repo":"repo","branch":"add-cache","worktree":".worktrees/add-cache"}]`
 	for _, dir := range []string{f.repo.Dir, filepath.Join(f.repo.Dir, ".worktrees", "add-cache")} {
@@ -126,6 +128,7 @@ func TestStatusPlannedOfTheRepository(t *testing.T) {
 
 // No place set, or not asked to the opener: unavailable, nothing under .worktrees opened.
 func TestStatusPlannedUnavailable(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, "")
 	for _, c := range []struct {
 		dir  string
@@ -141,13 +144,14 @@ func TestStatusPlannedUnavailable(t *testing.T) {
 
 // A repository not registered: unavailable, even with a place set for its folder.
 func TestStatusPlannedOfAnUnregisteredRepository(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	fo := registration(t, filepath.Dir(r.Dir))
 	if err := fo.SetWorktrees(".worktrees"); err != nil {
 		t.Fatal(err)
 	}
 	r.Git("worktree", "add", "-q", "-b", "w", filepath.Join(".worktrees", "w"))
-	s, err := OpenStatus(ctx, r.Dir, WithStatusPlanned())
+	s, err := OpenStatus(ctx, r.Dir, WithEnv(tenv(t)), WithStatusPlanned())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,6 +166,7 @@ func TestStatusPlannedOfAnUnregisteredRepository(t *testing.T) {
 
 // A store of an older version: no row (nothing is decided), a note; it is not migrated.
 func TestStatusPlannedOlderStore(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	db := f.rawDB(t)
 	if _, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", store.Version()-1)); err != nil {
@@ -181,6 +186,7 @@ func TestStatusPlannedOlderStore(t *testing.T) {
 // A gitfile of repo's worktree naming web's record: excluded, and web's store is not
 // opened for repo (the row of web is web's own).
 func TestStatusPlannedForeignGitfile(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	webRecord := filepath.Join(f.folder, "web", ".git", "worktrees", "search")
 	gitfile := filepath.Join(f.repo.Dir, ".worktrees", "add-cache", ".git")

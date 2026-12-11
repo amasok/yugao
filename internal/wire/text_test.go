@@ -15,15 +15,10 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-func withLang(t *testing.T, l i18n.Lang) {
-	t.Helper()
-	i18n.SetDefault(l)
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-}
-
 // The errors of wiring are pairs, and the store's errors are written through
 // i18n.Message (Issue #46): in English, no Japanese.
 func TestErrorsInEnglish(t *testing.T) {
+	t.Parallel()
 	errs := []error{ErrNoAgent, ErrOtherCommonDir, ErrForeignGitDir, ErrWebOutside, ErrApprovalOutside,
 		errMissing, reasonError{store.ErrBusy},
 		i18n.Errorf(tNoKeyYet, approvalkey.ErrNoKey), i18n.Errorf(tKeyUnusable, errors.New("x"))}
@@ -58,7 +53,7 @@ func TestReasonsInEnglish(t *testing.T) {
 		fmt.Errorf("%w: %w", store.ErrBackup, errors.New("disk full")),
 		store.ErrNotNew,
 	}
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	// app's own errors move in stage 6: only the words PlannedError puts around it here.
 	if got := cs.PlannedError("api", app.ErrBranchChanged); got != "api: the branch changed; reading again" {
 		t.Errorf("PlannedError(branch changed) = %q", got)

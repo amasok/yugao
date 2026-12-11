@@ -44,7 +44,7 @@ func TestDiffRefusesTooManyLines(t *testing.T) {
 	base := r.Commit("base")
 	r.Write("a.txt", strings.Repeat("x\n", maxDiffLines))
 	head := r.Commit("head")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}

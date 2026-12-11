@@ -43,7 +43,7 @@ func draftedOnScreen(t *testing.T, f *pubFixture, r *run) {
 }
 
 func TestSendRepliesOnScreen(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	draftedOnScreen(t, f, r)
@@ -76,7 +76,7 @@ func TestSendRepliesOnScreen(t *testing.T) {
 
 // The agent's turn: S says why it does not open.
 func TestSendRepliesAgentTurn(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	reviewedOnScreen(t, f, r)

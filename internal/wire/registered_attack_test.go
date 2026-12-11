@@ -17,7 +17,6 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/actor"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -62,7 +61,7 @@ func setupBareForTheirs(t *testing.T, form int) (*gitfixture.Bare, *fakegithub.S
 		return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
 	})
 	// Mint approval key via TUI flow so StartTheirs on MCP reaches registration checks.
-	sTUI, err := Open(ctx, b.Feature.Dir, clientOpt)
+	sTUI, err := Open(ctx, b.Feature.Dir, WithEnv(tenv(t)), clientOpt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,11 +79,12 @@ func setupBareForTheirs(t *testing.T, form int) (*gitfixture.Bare, *fakegithub.S
 // clone of the same owner/name (even with tampered repo_meta and .git/config, and even
 // when a pathless missing entry for that owner/name exists) is always refused.
 func TestAttackRegisteredUnregisteredCloneAndTamperedMeta(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
+	setVar(t, "XDG_CONFIG_HOME", t.TempDir())
+	setVar(t, "XDG_STATE_HOME", t.TempDir())
 
 	b, fake, clientOpt := setupBareForTheirs(t, gitfixture.FormDotGit)
-	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+	reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestAttackRegisteredUnregisteredCloneAndTamperedMeta(t *testing.T) {
 	unreg.Write("a.go", "1\n")
 	unreg.Commit("init")
 	setBareOrigin(t, unreg.Dir, "https://github.com/octo/hello.git")
-	sTUI, err := Open(ctx, unreg.Dir, clientOpt)
+	sTUI, err := Open(ctx, unreg.Dir, WithEnv(tenv(t)), clientOpt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestAttackRegisteredUnregisteredCloneAndTamperedMeta(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := len(fake.Queries())
-			m, err := OpenMCP(ctx, tc.dir, clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "state") })
+			m, err := OpenMCP(ctx, tc.dir, WithEnv(tenv(t)), clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "state") })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -156,9 +156,10 @@ func TestAttackRegisteredUnregisteredCloneAndTamperedMeta(t *testing.T) {
 // folders.toml fallback, via FormDotBare + FormNameGit, and via live reload while MCP runs)
 // and verifies that both normal repos and bare worktrees refuse reviews and StartTheirs.
 func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T) {
+	t.Parallel()
 	t.Run("repos.toml parent symlink and bare worktree", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		t.Setenv("XDG_STATE_HOME", t.TempDir())
+		setVar(t, "XDG_CONFIG_HOME", t.TempDir())
+		setVar(t, "XDG_STATE_HOME", t.TempDir())
 
 		b, fake, clientOpt := setupBareForTheirs(t, gitfixture.FormDotBare)
 		parent := filepath.Dir(b.Dir)
@@ -169,7 +170,7 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		dupPath := filepath.Join(linkParent, filepath.Base(b.Dir))
 
 		// Registry.Add itself must refuse adding the duplicate common dir via symlink.
-		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+		reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 		if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 			t.Fatal(err)
 		}
@@ -178,14 +179,14 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		}
 
 		// Open MCP while single entry is valid, then hand-edit repos.toml to add the symlinked path.
-		m, err := OpenMCP(ctx, b.Feature.Dir, clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "state") })
+		m, err := OpenMCP(ctx, b.Feature.Dir, WithEnv(tenv(t)), clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "state") })
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer m.Close()
 
 		tomlBody := fmt.Sprintf("version = 1\n[[repo]]\ngithub = \"octo/hello\"\npath = %q\n[[repo]]\npath = %q\n", b.Dir, dupPath)
-		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(tenv(t)), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
@@ -213,8 +214,8 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 	})
 
 	t.Run("folders.toml fallback parent symlink", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		t.Setenv("XDG_STATE_HOME", t.TempDir())
+		setVar(t, "XDG_CONFIG_HOME", t.TempDir())
+		setVar(t, "XDG_STATE_HOME", t.TempDir())
 
 		r := gitfixture.New(t)
 		r.Write("a.go", "1\n")
@@ -228,10 +229,10 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		repoName := filepath.Base(r.Dir)
 		foldersBody := fmt.Sprintf("version = 1\n[[folder]]\npath = %q\n[[folder.repo]]\nname = %q\ngithub = \"octo/hello\"\n[[folder]]\npath = %q\n[[folder.repo]]\nname = %q\ngithub = \"octo/hello\"\n",
 			realFolder, repoName, linkFolder, repoName)
-		if err := os.MkdirAll(xdg.ConfigDir(env.OS()), 0o700); err != nil {
+		if err := os.MkdirAll(xdg.ConfigDir(tenv(t)), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(env.OS()), workspace.FoldersFile), []byte(foldersBody), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(tenv(t)), workspace.FoldersFile), []byte(foldersBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
@@ -242,13 +243,13 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		clientOpt := WithGitHubClient(func(context.Context) (*github.Client, error) {
 			return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
 		})
-		sTUI, err := Open(ctx, r.Dir, clientOpt)
+		sTUI, err := Open(ctx, r.Dir, WithEnv(tenv(t)), clientOpt)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sTUI.Close()
 
-		m, err := OpenMCP(ctx, r.Dir, clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "state") })
+		m, err := OpenMCP(ctx, r.Dir, WithEnv(tenv(t)), clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "state") })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -269,8 +270,8 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 	})
 
 	t.Run("FormDotBare and FormNameGit sharing same bare common dir", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		t.Setenv("XDG_STATE_HOME", t.TempDir())
+		setVar(t, "XDG_CONFIG_HOME", t.TempDir())
+		setVar(t, "XDG_STATE_HOME", t.TempDir())
 
 		base, err := filepath.EvalSymlinks(t.TempDir())
 		if err != nil {
@@ -291,10 +292,10 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		gitRun(t, proj, "--git-dir="+subGit, "worktree", "add", "-q", "-b", "feat/x", wtFeat, "main")
 
 		tomlBody := fmt.Sprintf("version = 1\n[[repo]]\ngithub = \"octo/hello\"\npath = %q\n[[repo]]\ngithub = \"octo/hello\"\npath = %q\n", proj, subGit)
-		if err := os.MkdirAll(xdg.ConfigDir(env.OS()), 0o700); err != nil {
+		if err := os.MkdirAll(xdg.ConfigDir(tenv(t)), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(tenv(t)), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
@@ -302,13 +303,13 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		clientOpt := WithGitHubClient(func(context.Context) (*github.Client, error) {
 			return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
 		})
-		sTUI, err := Open(ctx, wtFeat, clientOpt)
+		sTUI, err := Open(ctx, wtFeat, WithEnv(tenv(t)), clientOpt)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sTUI.Close()
 
-		m, err := OpenMCP(ctx, wtFeat, clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "state") })
+		m, err := OpenMCP(ctx, wtFeat, WithEnv(tenv(t)), clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "state") })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -331,6 +332,7 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 // registered without github, or registered via worktree path instead of bare root, and
 // verifies that tampering .git to point to a registered bare worktree fails checkOwnTree.
 func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
+	t.Parallel()
 	forms := []struct {
 		name string
 		form int
@@ -342,14 +344,14 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 
 	for _, tc := range forms {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			setVar(t, "XDG_CONFIG_HOME", t.TempDir())
+			setVar(t, "XDG_STATE_HOME", t.TempDir())
 
 			b, fake, clientOpt := setupBareForTheirs(t, tc.form)
 			beforeQueries := len(fake.Queries())
 
 			// 1. Unregistered bare repo: worktree cannot read reviews or start theirs.
-			mUnreg, err := OpenMCP(ctx, b.Feature.Dir, clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "s1") })
+			mUnreg, err := OpenMCP(ctx, b.Feature.Dir, WithEnv(tenv(t)), clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "s1") })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -363,11 +365,11 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 			mUnreg.Close()
 
 			// 2. Registering only a linked worktree path (b.Main.Dir) instead of bare root (b.Dir) refuses.
-			reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+			reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 			if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Main.Dir}, false); err != nil {
 				t.Fatal(err)
 			}
-			mWtPath, err := OpenMCP(ctx, b.Feature.Dir, clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "s2") })
+			mWtPath, err := OpenMCP(ctx, b.Feature.Dir, WithEnv(tenv(t)), clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "s2") })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -385,7 +387,7 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 			if err := reg.Add(workspace.Entry{Path: b.Dir}, false); err != nil {
 				t.Fatal(err)
 			}
-			mNoGH, err := OpenMCP(ctx, b.Feature.Dir, clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "s3") })
+			mNoGH, err := OpenMCP(ctx, b.Feature.Dir, WithEnv(tenv(t)), clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "s3") })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -411,13 +413,13 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(spoof, ".git"), []byte("gitdir: "+filepath.Join(b.Common, "worktrees", "feat")+"\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := OpenMCP(ctx, spoof, clientOpt); !errors.Is(err, ErrForeignGitDir) {
+			if _, err := OpenMCP(ctx, spoof, WithEnv(tenv(t)), clientOpt); !errors.Is(err, ErrForeignGitDir) {
 				t.Errorf("spoofed gitfile OpenMCP = %v, want ErrForeignGitDir", err)
 			}
 
 			// 5. Bare root / common dir itself stops OpenStatus with ErrBare and writes no store.
 			for _, bareDir := range []string{b.Dir, b.Common} {
-				if _, err := OpenStatus(ctx, bareDir); !errors.Is(err, gitrepo.ErrBare) {
+				if _, err := OpenStatus(ctx, bareDir, WithEnv(tenv(t))); !errors.Is(err, gitrepo.ErrBare) {
 					t.Errorf("OpenStatus(%s) = %v, want ErrBare", bareDir, err)
 				}
 			}
@@ -431,19 +433,20 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 // TestAttackRegisteredNoEnvAndNoGHQ verifies PATH="" and unset GHQ_ROOT (as well as
 // decoy GHQ_ROOT + poison ghq binary at front of PATH) never change results or invoke ghq.
 func TestAttackRegisteredNoEnvAndNoGHQ(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
+	setVar(t, "XDG_CONFIG_HOME", t.TempDir())
+	setVar(t, "XDG_STATE_HOME", t.TempDir())
 
 	b, fake, clientOpt := setupBareForTheirs(t, gitfixture.FormDotGit)
-	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+	reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 		t.Fatal(err)
 	}
 
 	// Direct registeredRepo call with completely empty PATH and GHQ_ROOT.
-	t.Setenv("PATH", "")
-	t.Setenv("GHQ_ROOT", "")
-	gotGH, err := (registeredRepo{common: b.Common, top: b.Feature.Dir, reg: reg}).RegisteredRepo(ctx)
+	setVar(t, "PATH", "")
+	setVar(t, "GHQ_ROOT", "")
+	gotGH, err := (registeredRepo{common: b.Common, top: b.Feature.Dir, reg: reg, env: tenv(t)}).RegisteredRepo(ctx)
 	if err != nil || gotGH != "octo/hello" {
 		t.Fatalf("RegisteredRepo with PATH=\"\" GHQ_ROOT=\"\" = %q, %v", gotGH, err)
 	}
@@ -453,12 +456,12 @@ func TestAttackRegisteredNoEnvAndNoGHQ(t *testing.T) {
 	decoyRepo := filepath.Join(decoyRoot, "github.com", "octo", "decoy")
 	mkRepo(t, decoyRepo)
 	marker := filepath.Join(t.TempDir(), "ghq-marker")
-	t.Setenv("PATH", gitOnlyPATH(t, marker))
-	t.Setenv("GHQ_ROOT", decoyRoot)
+	setVar(t, "PATH", gitOnlyPATH(t, marker))
+	setVar(t, "GHQ_ROOT", decoyRoot)
 
 	// Both folder-mode OpenStatus and bare-worktree OpenMCP work without calling ghq.
 	outside := t.TempDir()
-	sGlobal, err := OpenStatus(ctx, outside, WithStatusReviews(), WithStatusPlanned(), clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "sg") })
+	sGlobal, err := OpenStatus(ctx, outside, WithEnv(tenv(t)), WithStatusReviews(), WithStatusPlanned(), clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "sg") })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +473,7 @@ func TestAttackRegisteredNoEnvAndNoGHQ(t *testing.T) {
 		t.Fatalf("global status = %+v, reviews = %+v", stGlobal.Repos, stGlobal.Reviews)
 	}
 
-	m, err := OpenMCP(ctx, b.Feature.Dir, clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "sm") })
+	m, err := OpenMCP(ctx, b.Feature.Dir, WithEnv(tenv(t)), clientOpt, func(o *options) { o.stateDir = filepath.Join(t.TempDir(), "sm") })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,11 +502,12 @@ func TestAttackRegisteredNoEnvAndNoGHQ(t *testing.T) {
 // GitHub repository boundary, deduplication before capping, JSON key contract, and
 // stopping mid-read when agent-sync.json hits 30 queries.
 func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
+	t.Parallel()
 	t.Run("100 unique ok with more_repos omitted, 101 sets more_repos=1 and skips 101st", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		t.Setenv("XDG_STATE_HOME", t.TempDir())
+		setVar(t, "XDG_CONFIG_HOME", t.TempDir())
+		setVar(t, "XDG_STATE_HOME", t.TempDir())
 
-		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+		reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 		// Add 2 local-only repos (no GitHub), 2 case-duplicate clones of octo/repo-001, and 100 unique GitHub repos.
 		localOnly := gitfixture.New(t)
 		localOnly.Write("a.go", "1\n")
@@ -537,7 +541,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 
 		outside := t.TempDir()
 		state100 := filepath.Join(t.TempDir(), "state100")
-		s100, err := OpenStatus(ctx, outside, WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state100 })
+		s100, err := OpenStatus(ctx, outside, WithEnv(tenv(t)), WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state100 })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -562,7 +566,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		}
 		qBefore := len(fake.Queries())
 		state101 := filepath.Join(t.TempDir(), "state101")
-		s101, err := OpenStatus(ctx, outside, WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state101 })
+		s101, err := OpenStatus(ctx, outside, WithEnv(tenv(t)), WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state101 })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -594,11 +598,11 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 	})
 
 	t.Run("mid-read stops immediately when 30th query is reached", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 		state := filepath.Join(t.TempDir(), "state")
-		t.Setenv("XDG_STATE_HOME", state)
+		setVar(t, "XDG_STATE_HOME", state)
 
-		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+		reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 		// 15 repos across 2 owners: Viewer (1) + OpenPullsOf (2 batches) + ReviewSearch (2) = 5 queries needed.
 		for i := 1; i <= 10; i++ {
 			if err := reg.Add(workspace.Entry{GitHub: fmt.Sprintf("octo/r-%02d", i)}, false); err != nil {
@@ -628,7 +632,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		})
 
 		outside := t.TempDir()
-		s, err := OpenStatus(ctx, outside, WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state })
+		s, err := OpenStatus(ctx, outside, WithEnv(tenv(t)), WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -650,7 +654,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 
 		// Next read with others-read.json removed must stop at Check() without querying GitHub.
 		_ = os.Remove(filepath.Join(state, approvalkey.OthersReadFile))
-		s2, err := OpenStatus(ctx, outside, WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state })
+		s2, err := OpenStatus(ctx, outside, WithEnv(tenv(t)), WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -667,13 +671,13 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 	})
 
 	t.Run("a reading over 30 queries cuts the last owners and takes the rest at once", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 		state := filepath.Join(t.TempDir(), "state")
-		t.Setenv("XDG_STATE_HOME", state)
+		setVar(t, "XDG_STATE_HOME", state)
 
 		// 100 repositories of 25 owners: 1 + 10 + 25 = 36 queries. Kept: 20 owners (80
 		// repositories), 1 + 8 + 20 = 29 queries and one left for a search tried again.
-		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+		reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 		for o := 1; o <= 25; o++ {
 			for r := 1; r <= 4; r++ {
 				if err := reg.Add(workspace.Entry{GitHub: fmt.Sprintf("o%02d/r%d", o, r)}, false); err != nil {
@@ -690,7 +694,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		})
 		for round := range 2 {
 			_ = os.Remove(filepath.Join(state, approvalkey.OthersReadFile))
-			s, err := OpenStatus(ctx, t.TempDir(), WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state })
+			s, err := OpenStatus(ctx, t.TempDir(), WithEnv(tenv(t)), WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -736,11 +740,11 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 	})
 
 	t.Run("at-limit stops at Check before borrowing token", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 		state := filepath.Join(t.TempDir(), "state")
-		t.Setenv("XDG_STATE_HOME", state)
+		setVar(t, "XDG_STATE_HOME", state)
 
-		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+		reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 		if err := reg.Add(workspace.Entry{GitHub: "octo/r-01"}, false); err != nil {
 			t.Fatal(err)
 		}
@@ -755,7 +759,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 			clientsBuilt++
 			return nil, errors.New("should not borrow token at 30/hour limit")
 		})
-		s, err := OpenStatus(ctx, t.TempDir(), WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state })
+		s, err := OpenStatus(ctx, t.TempDir(), WithEnv(tenv(t)), WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -772,11 +776,11 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 	})
 
 	t.Run("agent-sync.json inside registered repo or its common dir is refused", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		t.Setenv("XDG_STATE_HOME", t.TempDir())
+		setVar(t, "XDG_CONFIG_HOME", t.TempDir())
+		setVar(t, "XDG_STATE_HOME", t.TempDir())
 
 		b := gitfixture.NewBare(t, gitfixture.FormDotBare)
-		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+		reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 		if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 			t.Fatal(err)
 		}
@@ -791,7 +795,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 
 		outside := t.TempDir()
 		for _, badState := range []string{filepath.Join(b.Dir, "evil-state"), filepath.Join(b.Common, "evil-state")} {
-			s, err := OpenStatus(ctx, outside, WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = badState })
+			s, err := OpenStatus(ctx, outside, WithEnv(tenv(t)), WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = badState })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -815,12 +819,13 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 // TestAttackStatusReviewsConcurrentSameStateDir checks concurrent status --reviews
 // calls sharing the same registry and state dir under -race.
 func TestAttackStatusReviewsConcurrentSameStateDir(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
+	setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 	state := filepath.Join(t.TempDir(), "state")
-	t.Setenv("XDG_STATE_HOME", state)
+	setVar(t, "XDG_STATE_HOME", state)
 
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
-	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+	reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -840,7 +845,7 @@ func TestAttackStatusReviewsConcurrentSameStateDir(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s, err := OpenStatus(ctx, outside, WithStatusReviews(), WithStatusPlanned(), clientOpt, func(o *options) { o.stateDir = state })
+			s, err := OpenStatus(ctx, outside, WithEnv(tenv(t)), WithStatusReviews(), WithStatusPlanned(), clientOpt, func(o *options) { o.stateDir = state })
 			if err != nil {
 				t.Error(err)
 				return

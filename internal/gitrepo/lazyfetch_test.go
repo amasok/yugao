@@ -76,7 +76,7 @@ func TestReadsDoNotFetchInPartialClone(t *testing.T) {
 			// The process's environment does not turn the protection off.
 			t.Setenv("GIT_ALLOW_PROTOCOL", "file:ssh:yugaotest")
 			t.Setenv("GIT_NO_LAZY_FETCH", "0")
-			repo, err := Open(ctx, l.dst)
+			repo, err := Open(ctx, osEnv, l.dst)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -137,7 +137,7 @@ func TestReadsDoNotFetchInPartialClone(t *testing.T) {
 func TestMissingObjectOutsidePartialCloneIsNotNotFetched(t *testing.T) {
 	r := gitfixture.New(t)
 	oid := r.Head()
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}

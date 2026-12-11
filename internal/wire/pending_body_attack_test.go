@@ -66,6 +66,7 @@ func (w *theirsFixture) bodyOp(t *testing.T, id string) (readmodel.PublishOp, bo
 // The body is sent once, with the pending review's make, marker at its end; the review_body
 // is done and nothing edits a review.
 func TestAttackTheirsBodyGoesWithThePendingMake(t *testing.T) {
+	t.Parallel()
 	w, id, pv := stackedWithBody(t)
 	if pv.Body == nil {
 		t.Fatal("no body on the screen")
@@ -95,6 +96,7 @@ func TestAttackTheirsBodyGoesWithThePendingMake(t *testing.T) {
 
 // The answer of the make is lost: the body is not put twice, nor a second pending review.
 func TestAttackTheirsBodyLostMakeAnswer(t *testing.T) {
+	t.Parallel()
 	w, id, pv := stackedWithBody(t)
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
@@ -122,6 +124,7 @@ func TestAttackTheirsBodyLostMakeAnswer(t *testing.T) {
 
 // A pending review without a body there when the screen opens: no body may be picked.
 func TestAttackTheirsBodyBlockedOnEmptyPending(t *testing.T) {
+	t.Parallel()
 	w, id, _ := stackedWithBody(t)
 	w.pulls.SetPending(2, &fakegithub.Pending{ID: "PRR_b", Commit: w.head})
 	pv := w.prepareReview(t, id)
@@ -141,6 +144,7 @@ func TestAttackTheirsBodyBlockedOnEmptyPending(t *testing.T) {
 
 // A pending review with a body: the reason is the body's own.
 func TestAttackTheirsBodyBlockedOnPendingWithBody(t *testing.T) {
+	t.Parallel()
 	w, id, _ := stackedWithBody(t)
 	w.pulls.SetPending(2, &fakegithub.Pending{ID: "PRR_b", Body: "書きかけ", Commit: w.head})
 	pv := w.prepareReview(t, id)
@@ -157,6 +161,7 @@ func TestAttackTheirsBodyBlockedOnPendingWithBody(t *testing.T) {
 // An empty pending review made in the browser after the approval: the body is held with why,
 // nothing is written to it, and the lines are stacked on it.
 func TestAttackTheirsBodyHeldWhenEmptyPendingAppears(t *testing.T) {
+	t.Parallel()
 	w, id, pv := stackedWithBody(t)
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
@@ -182,6 +187,7 @@ func TestAttackTheirsBodyHeldWhenEmptyPendingAppears(t *testing.T) {
 // it is being sent): the pending review is made without it, and the body is held as changed
 // since the approval, not as a pending review without a body (#42).
 func TestTheirsBodyChangedAfterApprovalSaysSo(t *testing.T) {
+	t.Parallel()
 	w, id, pv := stackedWithBody(t)
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
@@ -206,6 +212,7 @@ func TestTheirsBodyChangedAfterApprovalSaysSo(t *testing.T) {
 // A reply and a resolve sent at once, then a pending review appears before the send: the reply
 // is stacked by GitHub, so it is recorded stacked, told so, and not sent twice.
 func TestAttackTheirsReplyStackedByLatePending(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	mine := w.thread(t, "PRRT_mine")
 	if _, err := w.s.Review.DraftReply(ctx, user, mine.ID, "確認しました"); err != nil {
@@ -240,6 +247,7 @@ func TestAttackTheirsReplyStackedByLatePending(t *testing.T) {
 
 // The screen refuses to send a reply at once while the viewer has a pending review.
 func TestAttackTheirsReplyRefusedWithPendingOnScreen(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	mine := w.thread(t, "PRRT_mine")
 	if _, err := w.s.Review.DraftReply(ctx, user, mine.ID, "確認しました"); err != nil {

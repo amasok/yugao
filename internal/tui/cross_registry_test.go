@@ -330,7 +330,7 @@ func TestCrossRegistryFoldersTOMLOnlyView(t *testing.T) {
 }
 
 func TestCrossRegistryEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	c := NewCross(context.Background(), CrossOptions{
 		Lang:       i18n.En,

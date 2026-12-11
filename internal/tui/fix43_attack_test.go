@@ -29,6 +29,7 @@ func reviewModel43() *Model {
 // #43 の 4: a read again that fails does not leave y stuck (the screen is gone), and the
 // next opening is not loading.
 func TestFix43AttackFailedReadAgainLeavesNoLoading(t *testing.T) {
+	t.Parallel()
 	m := sendModel()
 	m.prepareRespond(false, "")
 	m.gotRespPrep(respPrepMsg{id: "c1", err: errors.New("offline")})
@@ -54,6 +55,7 @@ func TestFix43AttackFailedReadAgainLeavesNoLoading(t *testing.T) {
 
 // Two reads in flight (e twice): y waits until the last answer, not the first.
 func TestFix43AttackYWaitsForTheLastOfTwoReads(t *testing.T) {
+	t.Parallel()
 	m := sendModel()
 	m.prepareRespond(false, "")
 	m.prepareRespond(false, "")
@@ -74,6 +76,7 @@ func TestFix43AttackYWaitsForTheLastOfTwoReads(t *testing.T) {
 // The read again after a refused approval (changed) holds y too, and an answer that is
 // for another change does not release it for the screen shown.
 func TestFix43AttackLoadingAfterRefusedApproval(t *testing.T) {
+	t.Parallel()
 	m := sendModel()
 	m.gotRespApproved(respApprovedMsg{id: "c1", err: app.ErrChanged})
 	if m.snd == nil || !m.snd.loading {

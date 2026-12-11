@@ -43,6 +43,7 @@ func checkFenced(t *testing.T, text, question string) string {
 }
 
 func TestAskWholeChange(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	comment(t, s, user, c, "スレッドの本文")
@@ -66,6 +67,7 @@ func TestAskWholeChange(t *testing.T) {
 }
 
 func TestAskThread(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, user, c, "境界が違う")
@@ -98,6 +100,7 @@ func TestAskThread(t *testing.T) {
 
 // The CLI reads only what has been handed to the agents (design.md 3 章).
 func TestAskCLIReadsWhatIsHandedOff(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, user, c, "渡した")
@@ -124,6 +127,7 @@ func TestAskCLIReadsWhatIsHandedOff(t *testing.T) {
 }
 
 func TestAskRange(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	c := start(t, s)
 	rng := &app.AskRange{Path: "a.go", Side: "RIGHT", Line: 10, HeadOID: c.HeadOID}
@@ -170,6 +174,7 @@ func TestAskRange(t *testing.T) {
 }
 
 func TestAskQuestionCleaned(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
 	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: c.ID}, Question: "  a\x1b[31mb\x07\tc\nd‮  "})
@@ -187,6 +192,7 @@ func TestAskQuestionCleaned(t *testing.T) {
 // Over MaxAskText: the last files' diffs become their names, the question and the
 // markers stay.
 func TestAskTooLarge(t *testing.T) {
+	t.Parallel()
 	r, s := setup(t)
 	for i := range 6 {
 		var b strings.Builder
@@ -213,6 +219,7 @@ func TestAskTooLarge(t *testing.T) {
 // Another person's pull request: its title, body, commits and diff and GitHub's comments
 // are marked external; the body's hidden HTML stays, marked.
 func TestAskTheirs(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	text, err := w.s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: w.id}, Question: "q"})
 	if err != nil {

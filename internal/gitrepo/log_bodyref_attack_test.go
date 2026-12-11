@@ -17,7 +17,7 @@ const (
 
 func atkLog(t *testing.T, r *gitfixture.Repo, base string) []review.LogCommit {
 	t.Helper()
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestAttackLogOutputLimit(t *testing.T) {
 	// Over the limit: the line is past 4 MiB of other text.
 	r.Write("b", "b")
 	r.Commit("s2\n\nYugao-Thread: " + atkB + "\n\n" + strings.Repeat(fill, 4200))
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -35,10 +36,6 @@ const (
 	maxURL        = 2048
 	netGitTimeout = 5 * time.Minute // when the caller's context has no deadline
 )
-
-// localRemotes lets Push and LsRemote use a remote in a local folder (and git the file
-// protocol): for the tests only, which push to a bare repository in a temporary folder.
-var localRemotes = false
 
 var (
 	// ErrInvalid is an argument refused before git is run: a remote, branch, oid or URL
@@ -84,11 +81,11 @@ func (e *PushError) Error() string {
 // pushInsteadOf), when it is repository owner/name's on github.com (https or ssh; names
 // compared without case) and no rewriting rule would change it again. Another URL is
 // ErrNotTheRepository, with the URL (without what may be a password) in the message.
-func PushURL(ctx context.Context, dir, remote, owner, name string) (string, error) {
+func PushURL(ctx context.Context, e env.Env, dir, remote, owner, name string) (string, error) {
 	if !validRef(remote) {
 		return "", fmt.Errorf("%w: the remote %q", ErrInvalid, clipMsg(remote))
 	}
-	out, _, err := netGit(ctx, dir, "remote", "get-url", "--push", "--", remote)
+	out, _, err := netGit(ctx, e, dir, "remote", "get-url", "--push", "--", remote)
 	if err != nil {
 		return "", err
 	}
@@ -97,7 +94,7 @@ func PushURL(ctx context.Context, dir, remote, owner, name string) (string, erro
 	if !ok || !strings.EqualFold(o, owner) || !strings.EqualFold(n, name) {
 		return "", fmt.Errorf("%w: %s is not github.com/%s/%s", ErrNotTheRepository, clipMsg(redactURL(u)), clipMsg(owner), clipMsg(name))
 	}
-	if err := checkRewrites(ctx, dir, u); err != nil {
+	if err := checkRewrites(ctx, e, dir, u); err != nil {
 		return "", err
 	}
 	return u, nil
@@ -156,8 +153,8 @@ func validName(s string) bool {
 // checkRewrites refuses url (ErrNotTheRepository) when one of the repository's (or the
 // user's) url.<base>.insteadOf or pushInsteadOf rules would rewrite it: git applies them
 // again to a URL it is given, so the URL checked would not be where git goes.
-func checkRewrites(ctx context.Context, dir, url string) error {
-	out, _, err := netGit(ctx, dir, "config", "-z", "--get-regexp", `^url\..*\.(push)?insteadof$`)
+func checkRewrites(ctx context.Context, e env.Env, dir, url string) error {
+	out, _, err := netGit(ctx, e, dir, "config", "-z", "--get-regexp", `^url\..*\.(push)?insteadof$`)
 	if err != nil {
 		var re *RemoteError
 		if errors.As(err, &re) && re.exit == 1 && out == "" {
@@ -179,18 +176,19 @@ func checkRewrites(ctx context.Context, dir, url string) error {
 }
 
 // remoteURL checks a URL git is to talk to: of its form, the repository's on github.com
-// (or, for the tests, a local folder), and not rewritten by a rule.
-func remoteURL(ctx context.Context, dir, url string) error {
+// (a test's redirect sends it to a folder, RedirectRepoForTests), and not rewritten by a
+// rule.
+func remoteURL(ctx context.Context, e env.Env, dir, url string) error {
 	if !validURL(url) {
 		return fmt.Errorf("%w: the URL", ErrInvalid)
 	}
-	if _, _, ok := GitHubRepoOf(url); !ok && !localRemotes {
+	if _, _, ok := GitHubRepoOf(url); !ok {
 		return fmt.Errorf("%w: %s", ErrNotTheRepository, clipMsg(redactURL(url)))
 	}
-	if err := checkRewrites(ctx, dir, url); err != nil {
+	if err := checkRewrites(ctx, e, dir, url); err != nil {
 		return err
 	}
-	return checkRemoteAliases(ctx, dir)
+	return checkRemoteAliases(ctx, e, dir)
 }
 
 // remoteAliasKeys matches the settings of a remote whose name has a ":" in it, as every URL
@@ -206,15 +204,15 @@ const (
 
 // checkRemoteAliases refuses a repository with a remote named like a URL (design.md 7.5:
 // a sandboxed agent can write .git/config).
-func checkRemoteAliases(ctx context.Context, dir string) error {
+func checkRemoteAliases(ctx context.Context, e env.Env, dir string) error {
 	if dir == "" {
 		return nil
 	}
 	keys := remoteAliasKeys
-	if localRemotes || redirecting() {
+	if redirecting(dir) {
 		keys = localAliasKeys
 	}
-	out, _, err := netGit(ctx, dir, "config", "-z", "--get-regexp", keys)
+	out, _, err := netGit(ctx, e, dir, "config", "-z", "--get-regexp", keys)
 	if err != nil {
 		var re *RemoteError
 		if errors.As(err, &re) && re.exit == 1 && out == "" {
@@ -228,18 +226,18 @@ func checkRemoteAliases(ctx context.Context, dir string) error {
 
 // LsRemote is the commit branch points at on the remote at url (`git ls-remote`), and
 // whether the branch is there. Failing to talk to it is a *RemoteError.
-func LsRemote(ctx context.Context, dir, url, branch string) (oid string, found bool, err error) {
+func LsRemote(ctx context.Context, e env.Env, dir, url, branch string) (oid string, found bool, err error) {
 	if !validURL(url) || !validRef(branch) {
 		return "", false, fmt.Errorf("%w: the remote branch to read", ErrInvalid)
 	}
-	if err := remoteURL(ctx, dir, url); err != nil {
+	if err := remoteURL(ctx, e, dir, url); err != nil {
 		return "", false, err
 	}
 	ref := "refs/heads/" + branch
 	// Outside the repository (design.md 7.5): ls-remote needs only the URL, and so reads no
 	// setting of the repository's (a sandboxed agent can write .git/config) — the
 	// confirmation screen runs it before the user saw them.
-	out, _, err := netGit(ctx, "", "ls-remote", "--refs", "--", testTarget(dir, url), ref)
+	out, _, err := netGitFor(ctx, e, dir, "", "ls-remote", "--refs", "--", testTarget(dir, url), ref)
 	if err != nil {
 		return "", false, err
 	}
@@ -262,7 +260,7 @@ func LsRemote(ctx context.Context, dir, url, branch string) (oid string, found b
 // ErrInvalid and ErrNotTheRepository.
 //
 // pins ("key=value", see PushPins) are given to git as -c, over the repository's settings.
-func Push(ctx context.Context, dir, url, oid, branch string, pins ...string) error {
+func Push(ctx context.Context, e env.Env, dir, url, oid, branch string, pins ...string) error {
 	if !validURL(url) || !validOID(oid) || !validRef(branch) {
 		return fmt.Errorf("%w: the push", ErrInvalid)
 	}
@@ -270,15 +268,15 @@ func Push(ctx context.Context, dir, url, oid, branch string, pins ...string) err
 	if err != nil {
 		return err
 	}
-	if err := remoteURL(ctx, dir, url); err != nil {
+	if err := remoteURL(ctx, e, dir, url); err != nil {
 		return err
 	}
 	// The commit must be here: otherwise git's failure would read as the remote's refusal.
-	if _, _, err := netGit(ctx, dir, "cat-file", "-e", oid+"^{commit}"); err != nil {
+	if _, _, err := netGit(ctx, e, dir, "cat-file", "-e", oid+"^{commit}"); err != nil {
 		return &PushError{Message: "the commit " + oid[:12] + " is not in the repository"}
 	}
 	ref := "refs/heads/" + branch
-	out, errOut, err := netGit(ctx, dir, append(pinArgs, "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", testTarget(dir, url), oid+":"+ref)...)
+	out, errOut, err := netGit(ctx, e, dir, append(pinArgs, "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--", testTarget(dir, url), oid+":"+ref)...)
 	if err == nil {
 		return nil
 	}
@@ -306,7 +304,7 @@ func Push(ctx context.Context, dir, url, oid, branch string, pins ...string) err
 // sets remote's tracking ref of it to oid, what a push to the remote by its name does (a
 // push to its URL does not). The tracking ref is set first: a commit not here changes
 // nothing.
-func SetUpstream(ctx context.Context, dir, remote, branch, oid string, pins ...string) error {
+func SetUpstream(ctx context.Context, e env.Env, dir, remote, branch, oid string, pins ...string) error {
 	if !validRef(remote) || !validRef(branch) || !validOID(oid) {
 		return fmt.Errorf("%w: the upstream", ErrInvalid)
 	}
@@ -319,7 +317,7 @@ func SetUpstream(ctx context.Context, dir, remote, branch, oid string, pins ...s
 		{"config", "--", "branch." + branch + ".remote", remote},
 		{"config", "--", "branch." + branch + ".merge", "refs/heads/" + branch},
 	} {
-		if _, _, err := netGit(ctx, dir, append(slices.Clone(pa), args...)...); err != nil {
+		if _, _, err := netGit(ctx, e, dir, append(slices.Clone(pa), args...)...); err != nil {
 			return err
 		}
 	}
@@ -397,44 +395,34 @@ func redactURL(u string) string {
 	return scheme + "://" + host
 }
 
-// The environment git runs in for these: none of the variables that point git at another
-// repository, config or program, no prompt for a password (nobody can answer it under the
-// TUI), only https and ssh as protocols, and messages in English.
-var droppedEnv = []string{
-	"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-	"GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_EXEC_PATH", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
-	"GIT_ALLOW_PROTOCOL", "GIT_PROTOCOL_FROM_USER", "GIT_TERMINAL_PROMPT", "GIT_EDITOR", "GIT_PAGER", "LC_ALL", "LANGUAGE",
-	"SSH_ASKPASS_REQUIRE",
+// testExtra is what a git that talks to a remote adds to Environ(e, Net) for the
+// repository in folder repo: the file protocol too while a test sends a URL of it to a
+// folder (redirecting). Never in a build of yugao (the redirects panic outside the tests).
+func testExtra(repo string) []string {
+	if redirecting(repo) {
+		return []string{"GIT_ALLOW_PROTOCOL=https:ssh:file"}
+	}
+	return nil
 }
 
-func netEnv() []string {
-	var env []string
-	for _, kv := range os.Environ() {
-		k, _, _ := strings.Cut(kv, "=")
-		if slices.Contains(droppedEnv, k) || strings.HasPrefix(k, "GIT_CONFIG_KEY_") || strings.HasPrefix(k, "GIT_CONFIG_VALUE_") ||
-			strings.HasPrefix(k, "GIT_TRACE") {
-			continue
-		}
-		env = append(env, kv)
-	}
-	protocols := "https:ssh"
-	if localRemotes || redirecting() {
-		protocols += ":file"
-	}
-	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+protocols, "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never")
+// netGit runs git (the one in e's PATH) in dir, without a shell or stdin, in
+// Environ(e, Net, …), detached from the terminal (ssh cannot ask for a passphrase or a
+// host key over the TUI: it fails instead), its output capped, stopped after
+// netGitTimeout when ctx has no deadline. A failure is a *RemoteError with git's error
+// output.
+func netGit(ctx context.Context, e env.Env, dir string, args ...string) (stdout, stderr string, err error) {
+	return netGitFor(ctx, e, dir, dir, args...)
 }
 
-// netGit runs git in dir, without a shell or stdin, in netEnv, detached from the terminal
-// (ssh cannot ask for a passphrase or a host key over the TUI: it fails instead), its
-// output capped, stopped after netGitTimeout when ctx has no deadline. A failure is a
-// *RemoteError with git's error output.
-func netGit(ctx context.Context, dir string, args ...string) (stdout, stderr string, err error) {
+// netGitFor is netGit for the repository in folder repo, run in dir (the two differ for
+// ls-remote, run outside the repository).
+func netGitFor(ctx context.Context, e env.Env, repo, dir string, args ...string) (stdout, stderr string, err error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, netGitTimeout)
 		defer cancel()
 	}
-	env := netEnv()
+	vars := testExtra(repo)
 	if dir == "" {
 		// No repository: an empty folder of its own, above which git looks for none.
 		tmp, err := os.MkdirTemp("", "yugao-git-")
@@ -443,10 +431,13 @@ func netGit(ctx context.Context, dir string, args ...string) (stdout, stderr str
 		}
 		defer os.RemoveAll(tmp)
 		dir = tmp
-		env = append(env, "GIT_CEILING_DIRECTORIES="+filepath.Dir(tmp))
+		vars = append(vars, "GIT_CEILING_DIRECTORIES="+filepath.Dir(tmp))
 	}
-	c := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	c.Env = env
+	c, err := gitCmd(ctx, e, Net, vars, append([]string{"-C", dir}, args...)...)
+	if err != nil {
+		// No git in e's PATH (or only in a relative element of it): what exec's Run says.
+		return "", "", &RemoteError{Message: clipMsg("git " + subcommand(args) + ": " + oneLine(err.Error()))}
+	}
 	detach(c)
 	out := &capped{max: maxNetStdout}
 	errOut := &capped{max: maxNetStderr}
@@ -522,7 +513,7 @@ func (r *Repo) PushPins(ctx context.Context, runs []outbox.PushRun) ([]string, e
 		}
 	}
 	if count["core.hookspath"] == 0 {
-		out, err := run(ctx, r.dir, maxOutput, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
+		out, err := run(ctx, r.env, r.dir, maxOutput, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
 		if err != nil {
 			return nil, err
 		}

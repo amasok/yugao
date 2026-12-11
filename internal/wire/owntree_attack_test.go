@@ -17,7 +17,7 @@ func victim(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(realTempDir(t), "victim")
 	mkRepo(t, dir)
-	s, err := Open(ctx, dir)
+	s, err := Open(ctx, dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,24 +39,25 @@ func sandboxRepo(t *testing.T) string {
 
 func refusedEverywhere(t *testing.T, dir string) {
 	t.Helper()
-	if s, err := OpenMCP(ctx, dir, func(o *options) { o.stateDir = t.TempDir() }); !errors.Is(err, ErrForeignGitDir) {
+	if s, err := OpenMCP(ctx, dir, WithEnv(tenv(t)), func(o *options) { o.stateDir = t.TempDir() }); !errors.Is(err, ErrForeignGitDir) {
 		if s != nil {
 			s.Close()
 		}
 		t.Errorf("OpenMCP = %v, want ErrForeignGitDir", err)
 	}
-	if s, err := Open(ctx, dir); !errors.Is(err, ErrForeignGitDir) {
+	if s, err := Open(ctx, dir, WithEnv(tenv(t))); !errors.Is(err, ErrForeignGitDir) {
 		if s != nil {
 			s.Close()
 		}
 		t.Errorf("Open = %v, want ErrForeignGitDir", err)
 	}
-	if _, err := OpenStatus(ctx, dir); !errors.Is(err, ErrForeignGitDir) {
+	if _, err := OpenStatus(ctx, dir, WithEnv(tenv(t))); !errors.Is(err, ErrForeignGitDir) {
 		t.Errorf("OpenStatus = %v, want ErrForeignGitDir", err)
 	}
 }
 
 func TestAttackForeignGitDir(t *testing.T) {
+	t.Parallel()
 	for name, rewrite := range map[string]func(t *testing.T, sb, v string){
 		".git is a link to another repository's .git": func(t *testing.T, sb, v string) {
 			if err := os.Symlink(filepath.Join(v, ".git"), filepath.Join(sb, ".git")); err != nil {
@@ -105,6 +106,7 @@ func TestAttackForeignGitDir(t *testing.T) {
 // A linked worktree's record (<common>/worktrees/<n>/gitdir) that does not name the work
 // tree back: a sandbox's copy of a real worktree's gitfile is refused.
 func TestAttackForeignLinkedWorktreeNotNamedBack(t *testing.T) {
+	t.Parallel()
 	v := victim(t)
 	wt := filepath.Join(realTempDir(t), "wt")
 	gitRun(t, v, "worktree", "add", "-q", "-b", "wt", wt)
@@ -120,6 +122,7 @@ func TestAttackForeignLinkedWorktreeNotNamedBack(t *testing.T) {
 // The sandbox's .git made a hard link to another repository's linked worktree's gitfile:
 // the record names that worktree's .git, the same file but not this work tree's.
 func TestAttackForeignWorktreeGitfileHardLink(t *testing.T) {
+	t.Parallel()
 	v := victim(t)
 	wt := filepath.Join(realTempDir(t), "wt")
 	gitRun(t, v, "worktree", "add", "-q", "-b", "wt", wt)
@@ -137,6 +140,7 @@ func TestAttackForeignWorktreeGitfileHardLink(t *testing.T) {
 // A linked worktree whose record is relative (git 2.48's worktree.useRelativePaths):
 // relative to the record's folder, it names the work tree back and opens.
 func TestOwnTreeRelativeWorktreeRecord(t *testing.T) {
+	t.Parallel()
 	r := filepath.Join(realTempDir(t), "repo")
 	mkRepo(t, r)
 	wt := filepath.Join(realTempDir(t), "wt")
@@ -147,7 +151,7 @@ func TestOwnTreeRelativeWorktreeRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(rec, "gitdir"), rel+"\n")
-	if err := checkOwnTree(ctx, wt, wt, filepath.Join(r, ".git")); err != nil {
+	if err := checkOwnTree(ctx, tenv(t), wt, wt, filepath.Join(r, ".git")); err != nil {
 		t.Fatalf("checkOwnTree = %v", err)
 	}
 }
@@ -155,6 +159,7 @@ func TestOwnTreeRelativeWorktreeRecord(t *testing.T) {
 // core.worktree of the git directory names a work tree elsewhere (a submodule's git
 // directory, borrowed): the folder the server runs in is not in git's work tree.
 func TestAttackForeignGitDirWithCoreWorktree(t *testing.T) {
+	t.Parallel()
 	v := victim(t)
 	other := filepath.Join(realTempDir(t), "other")
 	if err := os.Mkdir(other, 0o755); err != nil {
@@ -169,6 +174,7 @@ func TestAttackForeignGitDirWithCoreWorktree(t *testing.T) {
 // The usual ways in still open: the repository, a folder under it, a linked worktree
 // (one under the repository and one elsewhere), and through a link to the folder.
 func TestOwnTreeUsualWaysOpen(t *testing.T) {
+	t.Parallel()
 	r := filepath.Join(realTempDir(t), "repo")
 	mkRepo(t, r)
 	sub := filepath.Join(r, "a", "b")
@@ -185,17 +191,17 @@ func TestOwnTreeUsualWaysOpen(t *testing.T) {
 	}
 	for _, dir := range []string{r, sub, inner, outer, filepath.Join(inner, "."), filepath.Join(link, "repo"), filepath.Join(link, "repo", "a")} {
 		t.Run(dir, func(t *testing.T) {
-			s, err := Open(ctx, dir)
+			s, err := Open(ctx, dir, WithEnv(tenv(t)))
 			if err != nil {
 				t.Fatalf("Open = %v", err)
 			}
 			s.Close()
-			m, err := OpenMCP(ctx, dir, func(o *options) { o.stateDir = t.TempDir() })
+			m, err := OpenMCP(ctx, dir, WithEnv(tenv(t)), func(o *options) { o.stateDir = t.TempDir() })
 			if err != nil {
 				t.Fatalf("OpenMCP = %v", err)
 			}
 			m.Close()
-			if _, err := OpenStatus(ctx, dir); err != nil {
+			if _, err := OpenStatus(ctx, dir, WithEnv(tenv(t))); err != nil {
 				t.Fatalf("OpenStatus = %v", err)
 			}
 		})
@@ -216,19 +222,20 @@ func withSubmodule(t *testing.T) (parent, mod string) {
 
 // A submodule opens its own store, from the MCP server, Open and OpenStatus.
 func TestOwnTreeSubmoduleOpens(t *testing.T) {
+	t.Parallel()
 	_, mod := withSubmodule(t)
 	for _, dir := range []string{mod, filepath.Join(mod, ".")} {
-		s, err := Open(ctx, dir)
+		s, err := Open(ctx, dir, WithEnv(tenv(t)))
 		if err != nil {
 			t.Fatalf("Open = %v", err)
 		}
 		s.Close()
-		m, err := OpenMCP(ctx, dir, func(o *options) { o.stateDir = t.TempDir() })
+		m, err := OpenMCP(ctx, dir, WithEnv(tenv(t)), func(o *options) { o.stateDir = t.TempDir() })
 		if err != nil {
 			t.Fatalf("OpenMCP = %v", err)
 		}
 		m.Close()
-		if _, err := OpenStatus(ctx, dir); err != nil {
+		if _, err := OpenStatus(ctx, dir, WithEnv(tenv(t))); err != nil {
 			t.Fatalf("OpenStatus = %v", err)
 		}
 	}
@@ -237,6 +244,7 @@ func TestOwnTreeSubmoduleOpens(t *testing.T) {
 // A gitfile naming another repository's submodule's git directory: git's work tree is
 // that submodule's (its core.worktree), not the sandbox's.
 func TestAttackForeignSubmoduleGitDir(t *testing.T) {
+	t.Parallel()
 	parent, _ := withSubmodule(t)
 	sb := sandboxRepo(t)
 	write(t, filepath.Join(sb, ".git"), "gitdir: "+filepath.Join(parent, ".git", "modules", "mod")+"\n")
@@ -246,6 +254,7 @@ func TestAttackForeignSubmoduleGitDir(t *testing.T) {
 // A submodule's git directory whose core.worktree was taken away: a gitfile naming it
 // from elsewhere is not its work tree.
 func TestAttackForeignSubmoduleGitDirWithoutWorktree(t *testing.T) {
+	t.Parallel()
 	parent, _ := withSubmodule(t)
 	gd := filepath.Join(parent, ".git", "modules", "mod")
 	gitRun(t, "", "--git-dir="+gd, "config", "--unset", "core.worktree")
@@ -256,6 +265,7 @@ func TestAttackForeignSubmoduleGitDirWithoutWorktree(t *testing.T) {
 
 // The refusal says what happened in words the user reads.
 func TestForeignGitDirMessage(t *testing.T) {
+	t.Parallel()
 	msg := ErrForeignGitDir.Error()
 	for _, want := range []string{".git", "store", "worktree"} {
 		if !strings.Contains(msg, want) {

@@ -14,7 +14,7 @@ import (
 // A store folder made a symbolic link is refused in English as in Japanese, with the reason
 // told (#46: placeErr no longer reads the Japanese text of checkDir).
 func TestSymlinkFolderRefusedInEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	c := gitDir(t, false)
 	real := t.TempDir()
 	if err := os.Symlink(real, filepath.Join(c, DirName)); err != nil {

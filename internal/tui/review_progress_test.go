@@ -10,6 +10,7 @@ import (
 // The progress of a review of another person's pull request says what it sends (#42): not
 // "PR を出す" and "push".
 func TestOutboxProgressOfReview(t *testing.T) {
+	t.Parallel()
 	m := &Model{ov: &readmodel.Overview{Outbox: []readmodel.PublishOp{
 		{Approval: "review_pr", Kind: "submit_review", State: "done"},
 		{Approval: "review_pr", Kind: "reply_thread", State: "held"},
@@ -32,6 +33,7 @@ func TestOutboxProgressOfReview(t *testing.T) {
 
 // The thread list tells the old side and an answer to the viewer's thread (#42).
 func TestThreadListSideAndAnswered(t *testing.T) {
+	t.Parallel()
 	left := readmodel.Thread{ID: "th_left", State: "open",
 		Anchor: &readmodel.Anchor{Path: "calc/calc.go", Side: "LEFT", StartLine: 7, Line: 7}}
 	right := readmodel.Thread{ID: "th_right", State: "open",
@@ -53,6 +55,7 @@ func TestThreadListSideAndAnswered(t *testing.T) {
 
 // The viewer's own comment is not an outsider's (#42).
 func TestWriterKindOfOwnComment(t *testing.T) {
+	t.Parallel()
 	c := readmodel.Comment{GitHub: &readmodel.CommentGitHub{AuthorType: "User", Mine: true}}
 	if got := writerKind(c); got != "あなた" {
 		t.Errorf("writerKind = %q", got)
@@ -65,6 +68,7 @@ func TestWriterKindOfOwnComment(t *testing.T) {
 
 // Replies and resolves alone, sent with an approval to review, are told as replies (#42).
 func TestSendOfRepliesOnlyIsNotAReview(t *testing.T) {
+	t.Parallel()
 	m := &Model{}
 	m.gotSend(sendMsg{res: readmodel.SendResult{Sent: 2, Responded: []string{"c1"}}})
 	if m.status != "返信を送りました" {

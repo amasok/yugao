@@ -29,6 +29,7 @@ import (
 // mismatches or changes since the confirmation. Nothing is written to GitHub.
 
 func TestMineStartExistingStoreNonDefaultBase(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.repo.Git("checkout", "-q", "-b", "develop", "main")
 	f.repo.Git("checkout", "-q", "main")
@@ -77,6 +78,7 @@ func containsOp(ops []string, want string) bool {
 }
 
 func TestOpenMineCreatesStoreWithPRBase(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	folder := filepath.Dir(f.repo.Dir)
 	webDir := filepath.Join(folder, "web")
@@ -107,7 +109,7 @@ func TestOpenMineCreatesStoreWithPRBase(t *testing.T) {
 	clientOpt := WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
 	})
-	cs, err := OpenCross(ctx, folder, clientOpt)
+	cs, err := OpenCross(ctx, folder, WithEnv(tenv(t)), clientOpt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,6 +205,7 @@ func TestOpenMineCreatesStoreWithPRBase(t *testing.T) {
 }
 
 func TestMineStartRefusalsAfterConfirm(t *testing.T) {
+	t.Parallel()
 	t.Run("closed", func(t *testing.T) {
 		f := newPubFixture(t)
 		f.repo.Feature("feat/y", "b.go", "b\n")
@@ -300,6 +303,7 @@ func TestMineStartRefusalsAfterConfirm(t *testing.T) {
 }
 
 func TestMineStartOldPRWhen60Open(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.repo.Feature("old-pr", "old.go", "old\n")
 	old := f.pulls.Add(fakegithub.PR{Number: 1, Head: "old-pr", Base: "main", Title: "Oldest PR"})
@@ -353,6 +357,7 @@ func midflightClient(fake *fakegithub.Server, onFind func()) Option {
 }
 
 func TestMineStartMidflightSwapRefused(t *testing.T) {
+	t.Parallel()
 	countChanges := func(t *testing.T, dbPath string) int {
 		t.Helper()
 		db, err := sql.Open("sqlite", "file:"+dbPath+"?mode=ro&_pragma=busy_timeout(5000)")
@@ -401,7 +406,7 @@ func TestMineStartMidflightSwapRefused(t *testing.T) {
 		opt := midflightClient(fake, func() {
 			wg.Git("remote", "set-url", "origin", "https://github.com/attacker/evil.git")
 		})
-		cs, err := OpenCross(ctx, folder, opt)
+		cs, err := OpenCross(ctx, folder, WithEnv(tenv(t)), opt)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -453,7 +458,7 @@ func TestMineStartMidflightSwapRefused(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		cs, err := OpenCross(ctx, folder, opt)
+		cs, err := OpenCross(ctx, folder, WithEnv(tenv(t)), opt)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -478,7 +483,7 @@ func TestMineStartMidflightSwapRefused(t *testing.T) {
 		f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Mine"})
 		before := countChanges(t, f.s.store.Path())
 
-		s2, err := Open(ctx, f.repo.Dir, midflightClient(f.fake, func() {
+		s2, err := Open(ctx, f.repo.Dir, WithEnv(tenv(t)), midflightClient(f.fake, func() {
 			db, err := sql.Open("sqlite", "file:"+f.s.store.Path()+"?_pragma=busy_timeout(5000)")
 			if err != nil {
 				t.Fatal(err)
@@ -488,6 +493,7 @@ func TestMineStartMidflightSwapRefused(t *testing.T) {
 				t.Fatal(err)
 			}
 		}), WithWriteGap(time.Millisecond))
+
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -8,6 +8,7 @@ import (
 // The + line is kept on the screen, even below many rows (the keys typed go to it, so the
 // user cannot scroll to it).
 func TestPublishReviewersPlusLineShown(t *testing.T) {
+	t.Parallel()
 	var names []string
 	for i := range 45 {
 		names = append(names, fmt.Sprintf("someone%d", i))

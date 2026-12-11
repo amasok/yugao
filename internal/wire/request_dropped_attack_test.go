@@ -23,6 +23,7 @@ func (f *pubFixture) requestOp(t *testing.T) readmodel.PublishOp {
 // error. The request fails with the reason (the overview, which the TUI draws, says it),
 // the pull request stays made, and nothing says the request is done.
 func TestAttackPublishRequestOutsiderFails(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.Collaborators("hubot")
 	f.approveAsking(t, "octocat")
@@ -49,6 +50,7 @@ func TestAttackPublishRequestOutsiderFails(t *testing.T) {
 
 // Part of them in: it still fails, and names the ones asked. Everyone in: done.
 func TestAttackPublishRequestPartial(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.Collaborators("hubot")
 	f.approveAsking(t, "octocat", "hubot")
@@ -69,6 +71,7 @@ func TestAttackPublishRequestPartial(t *testing.T) {
 
 // A team alone is not dropped by the collaborators: done.
 func TestAttackPublishRequestTeamOnly(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.Collaborators()
 	f.approveAsking(t, "octo/core")
@@ -80,6 +83,7 @@ func TestAttackPublishRequestTeamOnly(t *testing.T) {
 
 // An answer without the list is not a done request either.
 func TestAttackPublishRequestNoList(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.OmitRequestList(true)
 	f.approveAsking(t, "octocat")
@@ -91,6 +95,7 @@ func TestAttackPublishRequestNoList(t *testing.T) {
 
 // The same for the approval to respond: the request of the screen to respond fails.
 func TestAttackRespondRequestOutsiderFails(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.pulls.Collaborators("hubot") // rev is not one
 	f.approveRespond(t, false)
@@ -106,6 +111,7 @@ func TestAttackRespondRequestOutsiderFails(t *testing.T) {
 
 // Asking again after the user made rev a collaborator: sent.
 func TestAttackRespondRequestAgainAfterCollaborator(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.pulls.Collaborators("hubot")
 	f.approveRespond(t, false)

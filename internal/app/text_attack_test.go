@@ -42,7 +42,7 @@ func TestWrappedErrorsKeepTheirLanguage(t *testing.T) {
 		&WaitError{},
 	}
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		i18n.SetDefault(l)
+		i18n.SetDefaultForTests(t, l)
 		for _, err := range inner {
 			en, ja := i18n.Message(i18n.En, err), i18n.Message(i18n.Ja, err)
 			if i18n.HasJapanese(en) || !i18n.HasJapanese(ja) {
@@ -53,7 +53,7 @@ func TestWrappedErrorsKeepTheirLanguage(t *testing.T) {
 			}
 		}
 	}
-	i18n.SetDefault(i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 
 	var ie *InputError
 	var mb *MergeBlockedError
@@ -93,9 +93,9 @@ func TestWrappedErrorsKeepTheirLanguage(t *testing.T) {
 // Reasons of a MergeBlockedError made in English stay English and Japanese stay Japanese;
 // asked for the other language it writes the other.
 func TestMergeBlockedReasonsFollowTheMaker(t *testing.T) {
-	i18n.SetDefault(i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	e := mergeBlocked([]error{whyDraft, whyAgentTurn, whyUnpushed, whyGitHubAhead, whyHeadsDiffer, whyNoHead, whyUnfinished, whyChanges, whyBlocked})
-	i18n.SetDefault(i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	for _, r := range e.Reasons {
 		if i18n.HasJapanese(r) {
 			t.Errorf("a reason made in English: %q", r)

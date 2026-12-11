@@ -23,7 +23,6 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/webauthn"
 	"github.com/amasok/yugao/internal/webui"
 	"github.com/amasok/yugao/internal/xdg"
@@ -162,7 +161,7 @@ func fileBytes(t *testing.T, path string) []byte {
 
 func realCreds(t *testing.T) *approvalkey.WebCredentials {
 	t.Helper()
-	key := approvalkey.New(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName))
+	key := approvalkey.New(filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.FileName))
 	creds := approvalkey.NewWebCredentials(key)
 	os.Remove(creds.Path())
 	t.Cleanup(func() { os.Remove(creds.Path()) })
@@ -184,6 +183,7 @@ func gotKey(t *testing.T, reg *webui.Registration) webauthn.Credential {
 }
 
 func TestAttackWebRegisterOnlyYWritesTheFile(t *testing.T) {
+	t.Parallel()
 	creds := realCreds(t)
 	// A key is registered already: the file exists, and must stay byte for byte.
 	old := newBrowserKey(t)
@@ -353,6 +353,7 @@ func newBrowserKey(t *testing.T) webauthn.Credential {
 
 // With no key registered yet, an interrupted registration creates no file at all.
 func TestAttackWebRegisterNoFileWhenCalledOff(t *testing.T) {
+	t.Parallel()
 	creds := realCreds(t)
 	reg, err := webui.StartRegistration(context.Background(), webui.RegisterOptions{})
 	if err != nil {

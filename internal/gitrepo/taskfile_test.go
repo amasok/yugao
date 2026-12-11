@@ -26,7 +26,7 @@ func taskRepo(t *testing.T) (*gitfixture.Repo, *Repo) {
 	r.Write("a", "1\n")
 	r.Commit("base")
 	r.Feature("feat/x", "a", "2\n")
-	repo, err := Open(context.Background(), r.Dir)
+	repo, err := Open(context.Background(), osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}

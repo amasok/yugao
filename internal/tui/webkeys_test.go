@@ -139,6 +139,7 @@ func startWebSettle(t *testing.T, enabled bool, settle time.Duration) *webRun {
 
 // design-web.md 8 章「無効の設定」: W with enabled = false starts no server.
 func TestWebKeysDisabled(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, false)
 	w.key("W")
 	w.waitFor("Web の承認は設定で無効です")
@@ -164,6 +165,7 @@ func (w *webRun) received() {
 }
 
 func TestWebKeysSavesOnlyOnY(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.received()
 	if w.keys.addedN() != 0 {
@@ -183,6 +185,7 @@ func TestWebKeysSavesOnlyOnY(t *testing.T) {
 // y right after the browser was opened is not taken: a browser slow to start would break
 // in (the token's second use) only after it (issue #83).
 func TestWebKeysYWaitsForTheBrowser(t *testing.T) {
+	t.Parallel()
 	w := startWebSettle(t, true, 2*time.Second)
 	w.received()
 	w.key("y")
@@ -203,6 +206,7 @@ func TestWebKeysYWaitsForTheBrowser(t *testing.T) {
 
 // After the wait, y saves.
 func TestWebKeysYAfterTheWait(t *testing.T) {
+	t.Parallel()
 	w := startWebSettle(t, true, 300*time.Millisecond)
 	w.received()
 	time.Sleep(400 * time.Millisecond)
@@ -214,6 +218,7 @@ func TestWebKeysYAfterTheWait(t *testing.T) {
 }
 
 func TestWebKeysNSavesNothing(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.received()
 	w.key("n")
@@ -227,6 +232,7 @@ func TestWebKeysNSavesNothing(t *testing.T) {
 // A request breaking in while the user is asked calls the registration off: y then saves
 // nothing.
 func TestWebKeysInterruptedWhileAsked(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.received()
 	w.reg.interrupt()
@@ -240,6 +246,7 @@ func TestWebKeysInterruptedWhileAsked(t *testing.T) {
 
 // One that breaks in right before y stops the server is seen after it stopped.
 func TestWebKeysInterruptedRightBeforeY(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.reg.breakOnStop = true
 	w.received()
@@ -251,6 +258,7 @@ func TestWebKeysInterruptedRightBeforeY(t *testing.T) {
 }
 
 func TestWebKeysTimeout(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.key("W")
 	w.waitFor("登録した鍵")
@@ -267,6 +275,7 @@ func TestWebKeysTimeout(t *testing.T) {
 
 // The cross-repo view's list has W too (design-web.md 4 章).
 func TestWebKeysOnTheCrossView(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	keys, reg := &memKeys{}, newFakeReg()
 	opt := cf.options()
@@ -296,6 +305,7 @@ func TestWebKeysOnTheCrossView(t *testing.T) {
 }
 
 func TestWebKeysRemove(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.keys.list = []webauthn.Credential{testKey(0x1f)}
 	w.key("W")

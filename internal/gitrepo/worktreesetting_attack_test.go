@@ -16,13 +16,13 @@ func TestWorkTreeSettingAttackEnvironment(t *testing.T) {
 	needGit(t)
 	other := gitfixture.New(t)
 	other.Git("config", "core.worktree", "/somewhere/else")
+	r := gitfixture.New(t) // (before the environment below: the fixture's git uses the process's)
 	t.Setenv("GIT_DIR", filepath.Join(other.Dir, ".git"))
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(other.Dir, ".git", "config"))
 	t.Setenv("GIT_CONFIG_COUNT", "1")
 	t.Setenv("GIT_CONFIG_KEY_0", "core.worktree")
 	t.Setenv("GIT_CONFIG_VALUE_0", "/from/env")
-	r := gitfixture.New(t)
-	got, err := WorkTreeSetting(context.Background(), filepath.Join(r.Dir, ".git"))
+	got, err := WorkTreeSetting(context.Background(), osEnv, filepath.Join(r.Dir, ".git"))
 	if err != nil || got != "" {
 		t.Errorf("WorkTreeSetting = %q, %v; want \"\"", got, err)
 	}
@@ -37,7 +37,7 @@ func TestWorkTreeSettingAttackValues(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "with space")
 	r.Git("config", "--add", "core.worktree", "/first")
 	r.Git("config", "--add", "core.worktree", dir)
-	got, err := WorkTreeSetting(context.Background(), g)
+	got, err := WorkTreeSetting(context.Background(), osEnv, g)
 	if err != nil || got != dir {
 		t.Errorf("WorkTreeSetting = %q, %v; want %q", got, err, dir)
 	}
@@ -56,14 +56,14 @@ func TestWorkTreeSettingAttackRelativeThroughLink(t *testing.T) {
 	// A worktree that is not there: git cannot go to it, so an error (not confirmed).
 	m := gitfixture.New(t)
 	m.Git("config", "core.worktree", "../../escape")
-	if got, err := WorkTreeSetting(context.Background(), filepath.Join(m.Dir, ".git")); err == nil {
+	if got, err := WorkTreeSetting(context.Background(), osEnv, filepath.Join(m.Dir, ".git")); err == nil {
 		t.Errorf("a missing worktree: %q, no error", got)
 	}
 	if err := os.Mkdir(filepath.Join(r.Dir, "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	r.Git("config", "core.worktree", "../sub")
-	got, err := WorkTreeSetting(context.Background(), g)
+	got, err := WorkTreeSetting(context.Background(), osEnv, g)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestWorkTreeSettingAttackBadConfig(t *testing.T) {
 			p := filepath.Join(g, "config")
 			os.Remove(p)
 			put(p)
-			got, _ := WorkTreeSetting(context.Background(), g)
+			got, _ := WorkTreeSetting(context.Background(), osEnv, g)
 			if got != "" {
 				t.Errorf("WorkTreeSetting = %q", got)
 			}
@@ -101,7 +101,7 @@ func TestWorkTreeSettingAttackCancelled(t *testing.T) {
 	r := gitfixture.New(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if got, err := WorkTreeSetting(ctx, filepath.Join(r.Dir, ".git")); err == nil {
+	if got, err := WorkTreeSetting(ctx, osEnv, filepath.Join(r.Dir, ".git")); err == nil {
 		t.Errorf("WorkTreeSetting = %q, no error", got)
 	}
 }

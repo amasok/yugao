@@ -1,12 +1,20 @@
 package archtest
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"go/ast"
+	"go/importer"
 	"go/parser"
 	"go/token"
+	"go/types"
+	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -32,12 +40,6 @@ var commandMakers = map[string]map[string]bool{
 	"syscall": {"Exec": true, "ForkExec": true, "StartProcess": true},
 }
 
-// envNotYetMoved are the packages that still read the process's environment or make
-// commands themselves, and the stage that moves them.
-var envNotYetMoved = map[string]string{
-	"internal/gitrepo": "段 2 で消す", // os.Environ and exec.CommandContext for git
-}
-
 // envOSCallers are where env.OS() (the process's environment) may be made: the package
 // and the function ("" for any function of the package) (6 章 3).
 var envOSCallers = []struct{ pkg, fn, why string }{
@@ -49,11 +51,23 @@ var envOSCallers = []struct{ pkg, fn, why string }{
 const envPkgPath = modulePath + "/internal/env"
 
 func TestEnvIsReadInOnePlace(t *testing.T) {
+	var bad []string
+	productionFiles(t, func(fset *token.FileSet, f *ast.File, pkg, rel string) {
+		bad = append(bad, envUses(fset, f, pkg, rel)...)
+	})
+	report(t, bad, "production code that reads the process's environment or makes a command outside internal/env, "+
+		"or makes env.OS() outside main, wire's newOptions and xdg (openspec/changes/test-env design.md 6 章)")
+}
+
+// productionFiles gives each production file of the module (not a test's, nor
+// internal/testsupport's, internal/testguard's or scripts') to fn, with its package and
+// itself relative to the module.
+func productionFiles(t *testing.T, fn func(fset *token.FileSet, f *ast.File, pkg, rel string)) {
+	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var bad []string
 	fset := token.NewFileSet()
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -81,21 +95,18 @@ func TestEnvIsReadInOnePlace(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		bad = append(bad, envUses(fset, f, filepath.ToSlash(filepath.Dir(rel)), rel)...)
+		fn(fset, f, filepath.ToSlash(filepath.Dir(rel)), rel)
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	report(t, bad, "production code that reads the process's environment or makes a command outside internal/env, "+
-		"or makes env.OS() outside main, wire's newOptions and xdg (openspec/changes/test-env design.md 6 章)")
 }
 
 // envUses are the breaks of the rules in the file f of the package pkg (both relative to
 // the module).
 func envUses(fset *token.FileSet, f *ast.File, pkg, rel string) []string {
 	inEnv := pkg == "internal/env"
-	_, notYet := envNotYetMoved[pkg]
 	names := map[string]string{} // local name -> import path
 	var bad []string
 	for _, imp := range f.Imports {
@@ -122,7 +133,7 @@ func envUses(fset *token.FileSet, f *ast.File, pkg, rel string) []string {
 	check := func(fn string, n ast.Node) {
 		ast.Inspect(n, func(n ast.Node) bool {
 			// A literal exec.Cmd{…} makes a command past LookPath and the Env.
-			if lit, ok := n.(*ast.CompositeLit); ok && !inEnv && !notYet {
+			if lit, ok := n.(*ast.CompositeLit); ok && !inEnv {
 				if sel, ok := lit.Type.(*ast.SelectorExpr); ok {
 					if x, ok := sel.X.(*ast.Ident); ok && names[x.Name] == "os/exec" && sel.Sel.Name == "Cmd" {
 						bad = append(bad, rel+":"+strconv.Itoa(fset.Position(lit.Pos()).Line)+" exec.Cmd{}")
@@ -144,7 +155,7 @@ func envUses(fset *token.FileSet, f *ast.File, pkg, rel string) []string {
 			at := rel + ":" + strconv.Itoa(fset.Position(sel.Pos()).Line) + " " + x.Name + "." + sel.Sel.Name
 			switch {
 			case envReaders[p][sel.Sel.Name] || commandMakers[p][sel.Sel.Name]:
-				if !inEnv && !notYet {
+				if !inEnv {
 					bad = append(bad, at)
 				}
 			case p == envPkgPath && sel.Sel.Name == "OS":
@@ -211,8 +222,9 @@ func f() {
 	if got := envUses(fset, f, "internal/env", "internal/env/p.go"); len(got) != 0 {
 		t.Errorf("internal/env: %q", got)
 	}
-	if got := envUses(fset, f, "internal/gitrepo", "internal/gitrepo/p.go"); len(got) != 1 {
-		t.Errorf("gitrepo (not yet moved) has only env.OS(): %q", got)
+	// gitrepo has no exception left (openspec/changes/test-env tasks.md 2.4).
+	if got := envUses(fset, f, "internal/gitrepo", "internal/gitrepo/p.go"); len(got) != 8 {
+		t.Errorf("gitrepo: found %d, want 8: %q", len(got), got)
 	}
 	// env.OS() in main of cmd/yugao is the one allowed there.
 	main := strings.Replace(src, "func f()", "func main()", 1)
@@ -224,5 +236,1164 @@ func f() {
 		if strings.Contains(b, "env.OS") {
 			t.Errorf("env.OS() in main: %q", b)
 		}
+	}
+}
+
+// git's environment has one rule, gitrepo.Environ (openspec/changes/test-env design.md 6
+// 章 5, design-process.md 3.4).
+
+// gitVarFiles are the production files that may write a string beginning with "GIT_": the
+// rule, and the callers that add values of their own (runC, a fast-forward, netGit).
+var gitVarFiles = []string{
+	"internal/gitrepo/environ.go",
+	"internal/gitrepo/gitrepo.go",
+	"internal/gitrepo/fastforward.go",
+	"internal/gitrepo/push.go",
+}
+
+// commandMakersOf are, for gitrepo and ghq, the one function that may call env.Command:
+// it gives the command Environ's variables.
+var commandMakersOf = map[string]string{
+	"internal/gitrepo": "gitCmd",
+	"internal/ghq":     "runIn",
+}
+
+func TestGitEnvironmentIsOneRule(t *testing.T) {
+	var bad []string
+	environs := map[string]bool{} // of the package's command maker: calls Environ
+	productionFiles(t, func(fset *token.FileSet, f *ast.File, pkg, rel string) {
+		b, calls := gitEnvUses(fset, f, pkg, rel)
+		bad = append(bad, b...)
+		if calls {
+			environs[pkg] = true
+		}
+	})
+	for pkg, fn := range commandMakersOf {
+		if !environs[pkg] {
+			bad = append(bad, pkg+": "+fn+" does not give the command Environ's variables")
+		}
+	}
+	report(t, bad, "git's environment made outside gitrepo.Environ (openspec/changes/test-env design.md 6 章 5)")
+}
+
+// gitEnvUses are the breaks of git's rule in the file f of the package pkg: a "GIT_…"
+// string outside gitVarFiles; in gitrepo and ghq, env.Command outside the command maker,
+// an Env's Environ() outside gitrepo's Environ, and a command's Env set to anything but
+// Environ(…). calls: the command maker of pkg is in f and calls Environ.
+func gitEnvUses(fset *token.FileSet, f *ast.File, pkg, rel string) (bad []string, calls bool) {
+	at := func(n ast.Node) string { return rel + ":" + strconv.Itoa(fset.Position(n.Pos()).Line) }
+	if !slices.Contains(gitVarFiles, rel) {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if s, err := strconv.Unquote(lit.Value); err == nil && strings.HasPrefix(s, "GIT_") {
+					bad = append(bad, at(lit)+" "+lit.Value)
+				}
+			}
+			return true
+		})
+	}
+	maker, ok := commandMakersOf[pkg]
+	if !ok {
+		return bad, false
+	}
+	envName := ""
+	for _, imp := range f.Imports {
+		if p, _ := strconv.Unquote(imp.Path.Value); p == envPkgPath {
+			envName = "env"
+			if imp.Name != nil {
+				envName = imp.Name.Name
+			}
+		}
+	}
+	isEnviron := func(e ast.Expr) bool {
+		call, ok := e.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		switch fn := call.Fun.(type) {
+		case *ast.Ident:
+			return pkg == "internal/gitrepo" && fn.Name == "Environ"
+		case *ast.SelectorExpr:
+			x, ok := fn.X.(*ast.Ident)
+			return ok && pkg == "internal/ghq" && x.Name == "gitrepo" && fn.Sel.Name == "Environ"
+		}
+		return false
+	}
+	for _, decl := range f.Decls {
+		name := ""
+		if d, ok := decl.(*ast.FuncDecl); ok {
+			name = d.Name.Name
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				if x, ok := n.X.(*ast.Ident); ok && envName != "" && x.Name == envName && n.Sel.Name == "Command" && name != maker {
+					bad = append(bad, at(n)+" env.Command (in "+name+")")
+				}
+			case *ast.CallExpr:
+				// e.Environ(): the Env's variables, all of them.
+				if sel, ok := n.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Environ" && len(n.Args) == 0 &&
+					!(rel == "internal/gitrepo/environ.go" && name == "Environ") {
+					bad = append(bad, at(n)+" .Environ() (in "+name+")")
+				}
+				if name == maker && isEnviron(n) {
+					calls = true
+				}
+			case *ast.AssignStmt:
+				for i, l := range n.Lhs {
+					if sel, ok := l.(*ast.SelectorExpr); ok && sel.Sel.Name == "Env" && (i >= len(n.Rhs) || !isEnviron(n.Rhs[i])) {
+						bad = append(bad, at(n)+" .Env set to something but Environ (in "+name+")")
+					}
+				}
+			case *ast.CompositeLit:
+				for _, el := range n.Elts {
+					if kv, ok := el.(*ast.KeyValueExpr); ok {
+						if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Env" && !isEnviron(kv.Value) {
+							bad = append(bad, at(n)+" Env: set to something but Environ (in "+name+")")
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+	return bad, calls
+}
+
+// The rules of git's environment see what they should.
+func TestGitEnvUsesFindsBreaks(t *testing.T) {
+	src := `package p
+import "github.com/amasok/yugao/internal/env"
+var v = "GIT_DIR"
+func gitCmd(e env.Env) {
+	c, _ := env.Command(nil, e, "git")
+	c.Env = Environ(e, Read)
+}
+func runIn(e env.Env) {
+	c, _ := env.Command(nil, e, "ghq")
+	c.Env = gitrepo.Environ(e, gitrepo.Ghq)
+}
+func other(e env.Env) {
+	c, _ := env.Command(nil, e, "git")
+	c.Env = e.Environ()
+	c.Env = append(Environ(e, Read), "X=1")
+}
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "p.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// gitrepo: the "GIT_DIR" (outside gitVarFiles), runIn's env.Command and its Env (not
+	// gitrepo's own Environ), other's env.Command, e.Environ() and two Env set otherwise;
+	// gitCmd calls Environ.
+	got, calls := gitEnvUses(fset, f, "internal/gitrepo", "internal/gitrepo/p.go")
+	if len(got) != 7 || !calls {
+		t.Errorf("gitrepo: found %d (%v), want 7 (true): %q", len(got), calls, got)
+	}
+	// ghq: the same, gitCmd's in place of runIn's (its Environ is not gitrepo's).
+	got, calls = gitEnvUses(fset, f, "internal/ghq", "internal/ghq/p.go")
+	if len(got) != 7 || !calls {
+		t.Errorf("ghq: found %d (%v), want 7 (true): %q", len(got), calls, got)
+	}
+	// In environ.go, the string may be written; elsewhere only the string is looked at.
+	if got, _ := gitEnvUses(fset, f, "internal/gitrepo", "internal/gitrepo/environ.go"); len(got) != 6 {
+		t.Errorf("environ.go: found %d, want 6: %q", len(got), got)
+	}
+	if got, _ := gitEnvUses(fset, f, "internal/cli", "internal/cli/p.go"); len(got) != 1 {
+		t.Errorf("cli: found %d, want 1: %q", len(got), got)
+	}
+}
+
+// The tests run in parallel, package by package (openspec/changes/test-env design.md 6 章
+// 4, design-tests.md 1・4 章).
+
+// parallelPackages are the packages whose tests run in parallel: their tests do not change
+// the process's environment or folder, and each top test calls t.Parallel() first, unless
+// it is in serialTests.
+var parallelPackages = []string{
+	"internal/webui", // 段 3
+	"internal/wire",  // 段 4
+	"internal/tui",   // 段 5 (cross*_test.go: serialFiles)
+}
+
+// serialFiles are the test files of parallelPackages, by package, whose tests stay serial
+// as a whole (a pattern of filepath.Match on the file's name, with why): the rules are not
+// checked in them. Their helpers that the other tests call are still followed.
+var serialFiles = map[string][]struct{ pattern, why string }{
+	"internal/tui": {{"cross*_test.go", "the cross-repo view: t.Setenv of XDG, HOME, PATH (段 6)"}},
+}
+
+// serialTests are the tests of parallelPackages that stay serial, by package, with why
+// (they change what the process shares: serialCalls, t.Chdir). go test runs no parallel
+// test until the serial ones are done.
+var serialTests = map[string]map[string]string{
+	"internal/wire": {
+		// Time: the store's busy_timeout and how long the lock is held (design-tests.md 2 章).
+		"TestAttackMigrateBusy": "busy_timeout and the lock's time",
+		// Time: it measures how long 1000 entries take (it failed beside parallel tests).
+		"TestGlobalRegistry1000EntriesPerformance": "a time measured",
+		// The folder of the process.
+		"TestOwnTreeRelativeDir": "t.Chdir",
+		// The default language, which makes the texts they look at (not only an error's,
+		// which i18n.Message(i18n.En, err) would read without it): reasons, held messages,
+		// rows, what goes to GitHub.
+		"TestAttackReasonFixedAtCreation":                              langDefault,
+		"TestReasonsInEnglish":                                         langDefault,
+		"TestAttackMineUntrustedStringsInDBAndErrors":                  langDefault,
+		"TestEnglishMergeBlockedReasons":                               langDefault,
+		"TestEnglishMergeFlows":                                        langDefault,
+		"TestEnglishPublishFlows":                                      langDefault,
+		"TestEnglishSendResultFields":                                  langDefault,
+		"TestEnglishBodyBlockedOnEmptyPending":                         langDefault,
+		"TestEnglishBodyHeldWhenEmptyPendingAppears":                   langDefault,
+		"TestEnglishBodyChangedAfterApprovalIsNotTakenForEmptyPending": langDefault,
+		"TestEnglishLookupReviewerUnknownNameIsARowWithAReason":        langDefault,
+		"TestGitHubLangApproveJaSendEn":                                langDefault,
+		"TestGitHubLangApproveEnSendJaAndOldPayload":                   langDefault,
+		"TestGitHubLangReapproveLanguageChange":                        langDefault,
+		"TestAttackGitHubLangTamperedInDB":                             langDefault,
+		"TestGitHubLangCollateJaReplyInEn":                             langDefault,
+		"TestGitHubLangImportAndFindWithJapaneseHeadings":              langDefault,
+		"TestGitHubLangLengthLimitsInJapanese":                         langDefault,
+		"TestAttackGitHubLangLegacyWithoutTaskLinkAndPendingEnToJa":    langDefault,
+		"TestAttackGitHubLangPendingRespondJaToEnAndCollate":           langDefault,
+		"TestAttackGitHubLangPublishWithReviewersJaToEn":               langDefault,
+		"TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa":        langDefault,
+		"TestAttackGitHubLangMaxFixLinksAndExistingHeadingInDraft":     langDefault,
+		"TestAttackGitHubLangConcurrentSendInEnAfterJaApproval":        langDefault,
+	},
+	"internal/tui": {
+		// The default language, changed to see that a model does not follow it (its
+		// language is Options.Lang): without the change there is nothing to see.
+		"TestModelLanguage":     "i18n.SetDefaultForTests: a model does not follow the default",
+		"TestModelKeepsItsLang": "i18n.SetDefaultForTests: a model does not follow the default",
+		// What the process shares: the bytes allocated (runtime.MemStats) and the goroutines.
+		"TestBigDiffDrawsFast":         "runtime.MemStats: the bytes a frame allocates",
+		"TestPreviewNoGoroutineGrowth": "runtime.NumGoroutine",
+		// Time: a bound on how long or how often, which fails beside parallel tests (-cpu 2).
+		"TestContinuousWrites":                     "a time measured: reads of data_version in a time",
+		"TestPreviewMakesSourcesNearTheScreenOnly": "a time measured: 3 seconds",
+		"TestPreviewStaysResponsive":               "a time measured: 2 seconds",
+		// pump (cross_attack_test.go) leaves a command that takes over 300 ms: going into
+		// the repository does, beside parallel tests (段 6 with the cross-repo view's).
+		"TestAskAttackCrossLeaveStopsAsk": "pump's 300 ms a command",
+		"TestAskAttackCrossCloseStopsAsk": "pump's 300 ms a command",
+	},
+}
+
+// langDefault is why a test that changes the default language is serial.
+const langDefault = "i18n.SetDefaultForTests: texts made in i18n.Default()"
+
+// serialCalls change what the process shares (the default language, git's URL
+// redirection): a test that makes one, in its body, its closures or the package's test
+// helpers it calls, is serial. So is one that calls t.Chdir.
+var serialCalls = []struct{ path, name string }{
+	{i18nPath, "SetDefaultForTests"},
+	{i18nPath, "SetDefault"},
+	{modulePath + "/internal/gitrepo", "RedirectForTests"},
+}
+
+const wirePath = modulePath + "/internal/wire"
+
+func TestParallelPackages(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bad []string
+	for _, pkg := range parallelPackages {
+		fset := token.NewFileSet()
+		files := parseTestFiles(t, fset, filepath.Join(root, filepath.FromSlash(pkg)))
+		if len(files) == 0 {
+			bad = append(bad, pkg+": no tests (parallelPackages)")
+			continue
+		}
+		var patterns []string
+		for _, s := range serialFiles[pkg] {
+			if !slices.ContainsFunc(files, func(f *ast.File) bool { return matchFile(fset, f, s.pattern) }) {
+				bad = append(bad, pkg+": "+s.pattern+": in serialFiles, no such file")
+			}
+			patterns = append(patterns, s.pattern)
+		}
+		bad = append(bad, parallelBreaks(fset, files, serialTests[pkg], patterns...)...)
+	}
+	for pkg := range serialTests {
+		if !slices.Contains(parallelPackages, pkg) {
+			bad = append(bad, pkg+": in serialTests, not in parallelPackages")
+		}
+	}
+	for pkg := range serialFiles {
+		if !slices.Contains(parallelPackages, pkg) {
+			bad = append(bad, pkg+": in serialFiles, not in parallelPackages")
+		}
+	}
+	report(t, bad, "tests of a package that runs in parallel (openspec/changes/test-env design.md 6 章 4): "+
+		"call t.Parallel() first, or put the test in serialTests with why")
+}
+
+// parseTestFiles parses the test files in dir.
+func parseTestFiles(t *testing.T, fset *token.FileSet, dir string) []*ast.File {
+	t.Helper()
+	names, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []*ast.File
+	for _, path := range names {
+		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// importNames maps the names f gives its imports to their paths.
+func importNames(f *ast.File) map[string]string {
+	out := map[string]string{}
+	for _, imp := range f.Imports {
+		p, _ := strconv.Unquote(imp.Path.Value)
+		name := p[strings.LastIndex(p, "/")+1:]
+		if imp.Name != nil {
+			name = imp.Name.Name
+		}
+		out[name] = p
+	}
+	return out
+}
+
+// matchFile: the name of f's file matches pattern (filepath.Match).
+func matchFile(fset *token.FileSet, f *ast.File, pattern string) bool {
+	ok, err := filepath.Match(pattern, filepath.Base(fset.Position(f.Pos()).Filename))
+	return err == nil && ok
+}
+
+// parallelBreaks are the breaks of the rules of a parallel package, whose test files are
+// files; serial are its serialTests, serialFiles the patterns of its serialFiles (files
+// whose rules are not checked; their helpers are still followed).
+func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]string, serialFiles ...string) []string {
+	at := func(n ast.Node) string { return where(fset, n.Pos()) }
+	var bad []string
+
+	// The package's test helpers, by name (".name" for a method, whatever its receiver): the
+	// functions, and the package variables that hold a function literal.
+	type helper struct {
+		f    *ast.File
+		body ast.Node
+	}
+	funcs := map[string][]helper{}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				if d.Body == nil {
+					continue
+				}
+				k := d.Name.Name
+				if d.Recv != nil {
+					k = "." + k
+				}
+				funcs[k] = append(funcs[k], helper{f, d.Body})
+			case *ast.GenDecl:
+				for _, s := range d.Specs {
+					vs, ok := s.(*ast.ValueSpec)
+					if !ok {
+						continue
+					}
+					// (a function literal, or a table that holds some: the whole value)
+					for i, v := range vs.Values {
+						if i < len(vs.Names) && hasFuncLit(v) {
+							funcs[vs.Names[i].Name] = append(funcs[vs.Names[i].Name], helper{f, v})
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// scan finds in n (of the file f) the serial calls, and the helpers it uses: called, or
+	// handed over as a value (t.Run("x", helper), a method value).
+	scan := func(f *ast.File, n ast.Node) (marks, calls []string) {
+		names := importNames(f)
+		dots := map[string]bool{} // the paths f imports with a dot
+		for _, imp := range f.Imports {
+			if imp.Name != nil && imp.Name.Name == "." {
+				p, _ := strconv.Unquote(imp.Path.Value)
+				dots[p] = true
+			}
+		}
+		// In a file of serialFiles, whose rules are not checked anywhere in it, a change of
+		// the process's environment or folder and wire opened without WithEnv are marks too:
+		// a parallel test that reaches them through a helper breaks the rules.
+		serialFile := slices.ContainsFunc(serialFiles, func(p string) bool { return matchFile(fset, f, p) })
+		ast.Inspect(n, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.CallExpr:
+				if serialFile {
+					marks = append(marks, envBreaks(n, names, f.Name.Name == "wire")...)
+				}
+			case *ast.Ident:
+				if funcs[n.Name] != nil {
+					calls = append(calls, n.Name)
+				}
+				for _, c := range serialCalls {
+					if dots[c.path] && n.Name == c.name {
+						marks = append(marks, c.name)
+					}
+				}
+			case *ast.SelectorExpr:
+				if x, ok := n.X.(*ast.Ident); ok {
+					if p, ok := names[x.Name]; ok && p != "." {
+						for _, c := range serialCalls {
+							if p == c.path && n.Sel.Name == c.name {
+								marks = append(marks, x.Name+"."+c.name)
+							}
+						}
+						return false
+					}
+				}
+				if n.Sel.Name == "Chdir" {
+					marks = append(marks, "Chdir")
+				}
+				if funcs["."+n.Sel.Name] != nil {
+					calls = append(calls, "."+n.Sel.Name)
+				}
+			}
+			return true
+		})
+		return marks, calls
+	}
+	// marksOf are the serial calls of the helper key and of the helpers it uses; seen are the
+	// helpers already followed for this test (no memo across tests: a helper's marks found
+	// while another was being followed could be missing some).
+	var marksOf func(key string, seen map[string]bool) []string
+	marksOf = func(key string, seen map[string]bool) []string {
+		if seen[key] {
+			return nil
+		}
+		seen[key] = true
+		var out []string
+		for _, h := range funcs[key] {
+			marks, calls := scan(h.f, h.body)
+			out = append(out, marks...)
+			for _, c := range calls {
+				out = append(out, marksOf(c, seen)...)
+			}
+		}
+		return out
+	}
+
+	found := map[string]bool{}
+	for _, f := range files {
+		if slices.ContainsFunc(serialFiles, func(p string) bool { return matchFile(fset, f, p) }) {
+			continue
+		}
+		names := importNames(f)
+		// Anywhere in the files: no change of the process's environment or folder, and
+		// wire opened with an environment of the test's own.
+		ast.Inspect(f, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				for _, b := range envBreaks(call, names, f.Name.Name == "wire") {
+					bad = append(bad, at(call)+": "+b)
+				}
+			}
+			return true
+		})
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || fd.Body == nil || !strings.HasPrefix(fd.Name.Name, "Test") || fd.Name.Name == "TestMain" {
+				continue
+			}
+			param, isTest := testParam(fd)
+			if !isTest {
+				continue
+			}
+			name := fd.Name.Name
+			found[name] = true
+			if _, ok := serial[name]; !ok && (param == "" || param == "_") {
+				bad = append(bad, at(fd)+": "+name+" has no name for its *testing.T, so it cannot call Parallel()")
+				continue
+			}
+			marks, calls := scan(f, fd.Body)
+			seen := map[string]bool{}
+			for _, c := range calls {
+				marks = append(marks, marksOf(c, seen)...)
+			}
+			slices.Sort(marks)
+			marks = slices.Compact(marks)
+			if _, ok := serial[name]; ok {
+				for _, s := range fd.Body.List {
+					if isParallelCall(s, param) {
+						bad = append(bad, at(fd)+": "+name+" is in serialTests but calls "+param+".Parallel()")
+					}
+				}
+				continue
+			}
+			if len(fd.Body.List) == 0 || !isParallelCall(fd.Body.List[0], param) {
+				bad = append(bad, at(fd)+": "+name+" does not call "+param+".Parallel() first")
+			}
+			if len(marks) > 0 {
+				bad = append(bad, at(fd)+": "+name+" calls "+strings.Join(marks, ", ")+" (serial: put it in serialTests)")
+			}
+		}
+	}
+	for name := range serial {
+		if !found[name] {
+			bad = append(bad, name+": in serialTests, no such test")
+		}
+	}
+	return bad
+}
+
+// envBreaks: call changes the process's environment or folder, or opens wire without
+// an environment of the test's own (names are the file's imports; inWire, wire's own
+// tests, which call its ways in by their names).
+func envBreaks(call *ast.CallExpr, names map[string]string, inWire bool) []string {
+	if id, ok := call.Fun.(*ast.Ident); ok && inWire && wireOpens(id.Name) && !withEnvArg(call, names, true) {
+		return []string{id.Name + " without WithEnv"}
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return nil
+	}
+	x, _ := sel.X.(*ast.Ident)
+	isPkg := func(path string) bool { return x != nil && names[x.Name] == path }
+	switch {
+	case sel.Sel.Name == "Setenv" || sel.Sel.Name == "Unsetenv" || (isPkg("os") && sel.Sel.Name == "Chdir"):
+		return []string{sel.Sel.Name + " (the environment and folder are the process's)"}
+	case isPkg(wirePath) && wireOpens(sel.Sel.Name) && !withEnvArg(call, names, false):
+		return []string{x.Name + "." + sel.Sel.Name + " without wire.WithEnv"}
+	}
+	return nil
+}
+
+func hasFuncLit(n ast.Node) bool {
+	found := false
+	ast.Inspect(n, func(n ast.Node) bool {
+		if _, ok := n.(*ast.FuncLit); ok {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// The test-only packages (internal/testsupport) make none of serialCalls: parallelBreaks
+// follows the helpers of a package's own tests, not those of another package.
+func TestTestSupportMakesNoSerialCall(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", "..", "internal", "testsupport"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var bad []string
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		bad = append(bad, serialCallsIn(fset, f)...)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report(t, bad, "internal/testsupport changes what the process shares (serialCalls):")
+}
+
+// serialCallsIn are the uses of serialCalls in f (through the package's name or a dot import).
+func serialCallsIn(fset *token.FileSet, f *ast.File) []string {
+	names := importNames(f)
+	var out []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			if x, ok := n.X.(*ast.Ident); ok {
+				for _, c := range serialCalls {
+					if names[x.Name] == c.path && n.Sel.Name == c.name {
+						out = append(out, where(fset, n.Pos())+": "+x.Name+"."+c.name)
+					}
+				}
+			}
+		case *ast.Ident:
+			for _, c := range serialCalls {
+				if names["."] == c.path && n.Name == c.name {
+					out = append(out, where(fset, n.Pos())+": "+c.name)
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// testParam is the name of a top test's *testing.T ("" when the parameter has no name);
+// ok is false when fd is not a test.
+func testParam(fd *ast.FuncDecl) (name string, ok bool) {
+	ps := fd.Type.Params.List
+	if len(ps) != 1 || len(ps[0].Names) > 1 {
+		return "", false
+	}
+	star, ok := ps[0].Type.(*ast.StarExpr)
+	if !ok {
+		return "", false
+	}
+	if sel, ok := star.X.(*ast.SelectorExpr); !ok || sel.Sel.Name != "T" {
+		return "", false
+	}
+	if len(ps[0].Names) == 0 {
+		return "", true
+	}
+	return ps[0].Names[0].Name, true
+}
+
+func isParallelCall(s ast.Stmt, param string) bool {
+	es, ok := s.(*ast.ExprStmt)
+	if !ok {
+		return false
+	}
+	call, ok := es.X.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	x, ok := sel.X.(*ast.Ident)
+	return ok && x.Name == param && sel.Sel.Name == "Parallel"
+}
+
+// wireOpens are wire's ways in that read the environment of their options: without
+// WithEnv they read the process's (and share its XDG folders with every test).
+func wireOpens(name string) bool {
+	return strings.HasPrefix(name, "Open") || name == "Locate" || name == "Asker"
+}
+
+// withEnvArg: one of call's arguments is, or holds, wire.WithEnv(…) (WithEnv(…) in wire's
+// own tests, inWire), as in Open(ctx, dir, WithEnv(e)) or
+// Open(ctx, dir, append([]Option{WithEnv(e)}, opts...)...).
+func withEnvArg(call *ast.CallExpr, names map[string]string, inWire bool) bool {
+	found := false
+	for _, a := range call.Args {
+		ast.Inspect(a, func(n ast.Node) bool {
+			c, ok := n.(*ast.CallExpr)
+			if !ok || found {
+				return !found
+			}
+			switch fn := c.Fun.(type) {
+			case *ast.SelectorExpr:
+				if x, ok := fn.X.(*ast.Ident); ok && names[x.Name] == wirePath && fn.Sel.Name == "WithEnv" {
+					found = true
+				}
+			case *ast.Ident:
+				found = inWire && fn.Name == "WithEnv"
+			}
+			return !found
+		})
+	}
+	return found
+}
+
+// The rules of a parallel package see what they should.
+func TestParallelBreaksFindsBreaks(t *testing.T) {
+	src := `package p
+
+import (
+	"os"
+	"testing"
+
+	lang "github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/gitrepo"
+	"github.com/amasok/yugao/internal/wire"
+)
+
+type fx struct{}
+
+func (fx) english(t *testing.T) { lang.SetDefaultForTests(t, lang.En) }
+func helper(t *testing.T)       { fx{}.english(t) }
+func loop(t *testing.T)         { loop(t) }
+
+func TestGood(t *testing.T) {
+	t.Parallel()
+	loop(t)
+	wire.Open(nil, "", wire.WithEnv(nil))
+}
+func TestNotFirst(t *testing.T) { _ = 1; t.Parallel() }
+func TestHelper(t *testing.T) {
+	t.Parallel()
+	t.Run("x", func(t *testing.T) { helper(t) })
+}
+func TestRedirect(t *testing.T) { t.Parallel(); gitrepo.RedirectForTests(t, "", "") }
+func TestChdir(tt *testing.T)    { tt.Parallel(); tt.Chdir("/") }
+func TestSerial(t *testing.T)    { lang.SetDefaultForTests(t, lang.En) }
+func TestSerialPar(t *testing.T) { t.Parallel() }
+func TestEnv(t *testing.T)       { t.Parallel(); t.Setenv("A", "b"); os.Chdir("/") }
+func TestNoEnv(t *testing.T)     { t.Parallel(); wire.Open(nil, "") }
+func TestMain(m *testing.M)      {}
+func BenchmarkX(b *testing.B)    {}
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "/m/internal/p/p_test.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serial := map[string]string{"TestSerial": "x", "TestSerialPar": "x", "TestGone": "x"}
+	got := parallelBreaks(fset, []*ast.File{f}, serial)
+	want := []string{
+		"TestNotFirst does not call t.Parallel() first",
+		"TestHelper calls lang.SetDefaultForTests",
+		"TestRedirect calls gitrepo.RedirectForTests",
+		"TestChdir calls Chdir",
+		"TestSerialPar is in serialTests but calls t.Parallel()",
+		"Setenv (the environment",
+		"Chdir (the environment",
+		"wire.Open without wire.WithEnv",
+		"TestGone: in serialTests, no such test",
+	}
+	if len(got) != len(want) {
+		t.Errorf("found %d, want %d: %q", len(got), len(want), got)
+	}
+	for _, w := range want {
+		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, w) }) {
+			t.Errorf("not found: %q in %q", w, got)
+		}
+	}
+}
+
+// wire's own tests open wire by its names, each with an environment of the test's own.
+func TestParallelBreaksFindsWireOpensWithoutEnv(t *testing.T) {
+	src := `package wire
+
+import "testing"
+
+func open(t *testing.T, opts ...Option) {
+	Open(nil, "", append([]Option{WithEnv(nil)}, opts...)...)
+}
+
+func TestGood(t *testing.T) {
+	t.Parallel()
+	OpenCross(nil, "", WithEnv(nil))
+	Locate(nil, "", WithGitHubClient(nil), WithEnv(nil))
+	Asker(cfg, WithEnv(nil))
+	x.Open(nil, "")
+}
+func TestOpen(t *testing.T)   { t.Parallel(); OpenStatus(nil, "", WithStatusReviews()) }
+func TestLocate(t *testing.T) { t.Parallel(); Locate(nil, "") }
+func TestAsker(t *testing.T)  { t.Parallel(); Asker(cfg) }
+func TestOpts(t *testing.T)   { t.Parallel(); OpenMCP(nil, "", opts...) }
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "/m/internal/wire/w_test.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := parallelBreaks(fset, []*ast.File{f}, nil)
+	want := []string{"OpenStatus without WithEnv", "Locate without WithEnv", "Asker without WithEnv", "OpenMCP without WithEnv"}
+	if len(got) != len(want) {
+		t.Errorf("found %d, want %d: %q", len(got), len(want), got)
+	}
+	for _, w := range want {
+		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, w) }) {
+			t.Errorf("not found: %q in %q", w, got)
+		}
+	}
+}
+
+// The files of serialFiles are not checked, but their helpers are followed from the others.
+func TestParallelBreaksSkipsSerialFiles(t *testing.T) {
+	serialSrc := `package p
+
+import (
+	"testing"
+
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/wire"
+)
+
+func english(t *testing.T) { i18n.SetDefaultForTests(t, i18n.En) }
+
+func TestCross(t *testing.T) { t.Setenv("A", "b"); english(t); wire.Open(nil, "") }
+`
+	otherSrc := `package p
+
+import "testing"
+
+func TestUsesHelper(t *testing.T) { t.Parallel(); english(t) }
+func TestNotParallel(t *testing.T) {}
+`
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for name, src := range map[string]string{"cross_x_test.go": serialSrc, "other_test.go": otherSrc} {
+		f, err := parser.ParseFile(fset, "/m/internal/p/"+name, src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+	}
+	got := parallelBreaks(fset, files, nil, "cross*_test.go")
+	want := []string{"TestUsesHelper calls i18n.SetDefaultForTests", "TestNotParallel does not call t.Parallel() first"}
+	if len(got) != len(want) {
+		t.Errorf("found %d, want %d: %q", len(got), len(want), got)
+	}
+	for _, w := range want {
+		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, w) }) {
+			t.Errorf("not found: %q in %q", w, got)
+		}
+	}
+	// Without the pattern, the serial file breaks the rules.
+	if got := parallelBreaks(fset, files, nil); len(got) <= len(want) {
+		t.Errorf("without serialFiles: %q", got)
+	}
+}
+
+// A serial call in a table of test cases, and one in helpers that call each other (the one
+// followed second must still have it).
+func TestParallelBreaksFollowsTablesAndCycles(t *testing.T) {
+	src := `package p
+
+import (
+	"testing"
+
+	"github.com/amasok/yugao/internal/i18n"
+)
+
+var cases = []struct{ fn func(*testing.T) }{{fn: func(t *testing.T) { i18n.SetDefaultForTests(t, i18n.En) }}}
+
+func a(t *testing.T) { i18n.SetDefault(i18n.En); b(t) }
+func b(t *testing.T) { a(t) }
+
+func TestTable(t *testing.T) {
+	t.Parallel()
+	for _, c := range cases {
+		c.fn(t)
+	}
+}
+func TestA(t *testing.T) { t.Parallel(); a(t) }
+func TestB(t *testing.T) { t.Parallel(); b(t) }
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "/m/internal/p/p_test.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := parallelBreaks(fset, []*ast.File{f}, nil)
+	for _, w := range []string{"TestTable calls i18n.SetDefaultForTests", "TestA calls i18n.SetDefault", "TestB calls i18n.SetDefault"} {
+		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, w) }) {
+			t.Errorf("not found: %q in %q", w, got)
+		}
+	}
+	const support = `package s
+
+import (
+	. "github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/gitrepo"
+)
+
+func f() { SetDefault(En); gitrepo.RedirectForTests(nil, "", "") }
+`
+	sf, err := parser.ParseFile(fset, "/m/internal/testsupport/s/s.go", support, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := serialCallsIn(fset, sf); len(got) != 2 {
+		t.Errorf("testsupport: found %q, want 2", got)
+	}
+}
+
+// Only the tests set the default language for a test, and no package makes a withLang of
+// its own again (design-tests.md 4 章).
+func TestSetDefaultForTestsOnlyInTests(t *testing.T) {
+	var bad []string
+	productionFiles(t, func(fset *token.FileSet, f *ast.File, pkg, rel string) {
+		bad = append(bad, i18nSelectors(fset, f, "SetDefaultForTests")...)
+	})
+	report(t, bad, "i18n.SetDefaultForTests outside a _test.go:")
+}
+
+func TestNoWithLang(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bad []string
+	fset := token.NewFileSet()
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if n := d.Name(); path != root && (strings.HasPrefix(n, ".") || n == "node_modules" || n == "testdata") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		bad = append(bad, withLangDecls(fset, f)...)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report(t, bad, "a test helper named withLang (use i18n.SetDefaultForTests):")
+}
+
+func withLangDecls(fset *token.FileSet, f *ast.File) []string {
+	var out []string
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == "withLang" {
+			out = append(out, where(fset, fd.Pos())+": withLang")
+		}
+	}
+	return out
+}
+
+// i18nSelectors are the uses of i18n.<name> in f (a call, or the function taken as a value).
+func i18nSelectors(fset *token.FileSet, f *ast.File, name string) []string {
+	if dot := i18nDotImport(fset, f); dot != nil {
+		return dot
+	}
+	pkg := i18nName(f)
+	if pkg == "" {
+		return nil
+	}
+	var out []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == pkg && sel.Sel.Name == name {
+				out = append(out, where(fset, sel.Pos())+": "+pkg+"."+name)
+			}
+		}
+		return true
+	})
+	return out
+}
+
+func TestSetDefaultForTestsAndWithLangAreFound(t *testing.T) {
+	const src = `package x
+
+import l "github.com/amasok/yugao/internal/i18n"
+
+func withLang() {}
+func (x) withLang() {}
+func f() {
+	l.SetDefaultForTests(nil, l.En)
+	set := l.SetDefaultForTests
+	_ = set
+}
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "/m/internal/x/x_test.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := i18nSelectors(fset, f, "SetDefaultForTests"); len(got) != 2 {
+		t.Errorf("SetDefaultForTests: found %q, want 2", got)
+	}
+	if got := withLangDecls(fset, f); len(got) != 1 {
+		t.Errorf("withLang: found %q, want 1 (not the method)", got)
+	}
+}
+
+// The package variables of the production code that hold a function or a time.Duration
+// (design.md 6 章 6, design-tests.md 3 章).
+
+// packageVars are the ones that are left, and why: the tests change them, so a test that
+// does is serial. Each leaves the table at the stage written, when it becomes a field of
+// its owner or an argument. No new one is made: a value the tests change is given to what
+// uses it.
+var packageVars = map[string]string{
+	"internal/app.waitPoll":                "段 7: Query.waitPoll",
+	"internal/app.plannedRepoWait":         "段 7: 持ち主の構造体の項目",
+	"internal/approvalkey.writeKey":        "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/approvalkey.currentUID":      "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/workspace.currentUID":        "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/gitrepo.currentUID":          "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/store.currentUID":            "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/ghq.currentUID":              "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/workspace.statPath":          "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/workspace.lstatPath":         "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/workspace.openHook":          "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/workspace.worktreesBudget":   "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/workspace.resolveHook":       "段 7: 持ち主の構造体の項目か関数の引数 (design-tests.md 3 章の表の外。worktrees_resolve_test が書き換える)",
+	"internal/store.openHook":              "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/store.stillHook":             "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/store.placeHook":             "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/store.migrateStepHook":       "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/store.backupHook":            "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/privfile.betweenLookAndOpen": "段 7: 持ち主の構造体の項目か関数の引数",
+	"internal/filelock.flock":              "段 7: 持ち主の構造体の項目か関数の引数 (design-tests.md 3 章の表の外。lock_unix の試験が書き換える)",
+	"cmd/yugao.openLoopback":               "残す: web_attack_test が差し替える (やめると本物の open が動く)。cmd/yugao のテストは並列にしない",
+	"cmd/yugao.webStarted":                 "残す: cmd/yugao のテストは並列にしない",
+	"cmd/yugao.readBuildInfo":              "残す: cmd/yugao のテストは並列にしない",
+	"internal/cli.oneLine":                 "残す: textfit.OneLine の別名で、テストは書き換えない",
+	"internal/tui.oneLine":                 "残す: textfit.OneLine の別名で、テストは書き換えない",
+}
+
+func TestNoNewPackageVars(t *testing.T) {
+	found := funcAndDurationVars(t)
+	var bad []string
+	for _, v := range found {
+		if _, ok := packageVars[v]; !ok {
+			bad = append(bad, v+": a new package variable of a function or a time.Duration (make it a field or an argument)")
+		}
+	}
+	for v := range packageVars {
+		if !slices.Contains(found, v) {
+			bad = append(bad, v+": in packageVars, no such variable (take it out of the table)")
+		}
+	}
+	report(t, bad, "package variables (openspec/changes/test-env design.md 6 章 6, design-tests.md 3 章)")
+}
+
+// funcAndDurationVars are "package.name" for each package variable of the production code
+// (for the host's GOOS) whose type is a function or a time.Duration. The packages are type
+// checked from their source, with their imports read from the go command's export data.
+func funcAndDurationVars(t *testing.T) []string {
+	t.Helper()
+	gocmd, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("no go command")
+	}
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(gocmd, "list", "-deps", "-export", "-json=ImportPath,Dir,GoFiles,Export,Standard", "./...")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "GOWORK=off", "CGO_ENABLED=0")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list: %v: %s", err, stderr.String())
+	}
+	type listed struct {
+		ImportPath, Dir, Export string
+		GoFiles                 []string
+		Standard                bool
+	}
+	exports := map[string]string{}
+	var own []listed
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var p listed
+		if err := dec.Decode(&p); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		exports[p.ImportPath] = p.Export
+		if rel, ok := moduleRel(p.ImportPath); ok && !p.Standard &&
+			!strings.HasPrefix(rel, "internal/testsupport") && rel != "internal/testguard" && !strings.HasPrefix(rel, "scripts") {
+			own = append(own, p)
+		}
+	}
+	fset := token.NewFileSet()
+	imp := importer.ForCompiler(fset, "gc", func(path string) (io.ReadCloser, error) {
+		e := exports[path]
+		if e == "" {
+			return nil, fmt.Errorf("no export data for %s", path)
+		}
+		return os.Open(e)
+	})
+	var vars []string
+	for _, p := range own {
+		var files []*ast.File
+		for _, name := range p.GoFiles {
+			f, err := parser.ParseFile(fset, filepath.Join(p.Dir, name), nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, f)
+		}
+		if len(files) == 0 {
+			continue
+		}
+		conf := types.Config{Importer: imp}
+		pkg, err := conf.Check(p.ImportPath, fset, files, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", p.ImportPath, err)
+		}
+		rel, _ := moduleRel(p.ImportPath)
+		vars = append(vars, varsOf(pkg, rel)...)
+	}
+	slices.Sort(vars)
+	return vars
+}
+
+// varsOf are "rel.name" for the package variables of pkg whose type is a function or a
+// time.Duration.
+func varsOf(pkg *types.Package, rel string) []string {
+	var out []string
+	scope := pkg.Scope()
+	for _, name := range scope.Names() {
+		v, ok := scope.Lookup(name).(*types.Var)
+		if !ok {
+			continue
+		}
+		if _, fn := v.Type().Underlying().(*types.Signature); fn || isDuration(v.Type()) {
+			out = append(out, rel+"."+name)
+		}
+	}
+	return out
+}
+
+func isDuration(t types.Type) bool {
+	n, ok := types.Unalias(t).(*types.Named)
+	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "time" && n.Obj().Name() == "Duration"
+}
+
+// varsOf finds the variables of a function and of a time.Duration, and not the constants,
+// the functions or the other variables.
+func TestVarsOfFindsThem(t *testing.T) {
+	const src = `package p
+
+import (
+	"os"
+	"time"
+)
+
+type hook func()
+
+const wait = time.Second
+
+var (
+	poll       = time.Second
+	every      time.Duration
+	start      = func() {}
+	uid        = os.Getuid
+	h          hook
+	name       = "x"
+	n          = 3
+	errMissing = os.ErrNotExist
+)
+
+func f() {}
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "p.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := (&types.Config{Importer: importer.Default()}).Check("p", fset, []*ast.File{f}, nil)
+	if err != nil {
+		t.Skip("no export data for the standard library:", err)
+	}
+	got := varsOf(pkg, "p")
+	want := []string{"p.every", "p.h", "p.poll", "p.start", "p.uid"}
+	if !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
 	}
 }

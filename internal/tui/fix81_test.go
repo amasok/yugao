@@ -15,7 +15,7 @@ import (
 // not sent, with the control characters of the agent's text dropped.
 
 func TestTheirsAgentLineDraftOnDiffAndThread(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	id := theirsEmpty(t, f)
 	body := "ここは nil を見ていません\x1b[2J\x07‮逆"
@@ -54,6 +54,7 @@ func TestTheirsAgentLineDraftOnDiffAndThread(t *testing.T) {
 // A line draft gone with the pending review: its first line in the lists, marked as not
 // reached (not as a draft); folded too.
 func TestTheirsLostLineDraftMarkedNotReached(t *testing.T) {
+	t.Parallel()
 	lost := &readmodel.ReplyDraft{Body: "消えた本文\n2 行目", WrittenBy: "claude", AuthorKind: "agent",
 		State: "posted", PendingGone: true}
 	th := localDraftThread(lost)
@@ -71,6 +72,7 @@ func TestTheirsLostLineDraftMarkedNotReached(t *testing.T) {
 // A GitHub thread's reply draft is not its first line: the lists' column is GitHub's
 // comment, and the agent's text there would read as GitHub's.
 func TestGitHubThreadFirstLineIsNotTheReplyDraft(t *testing.T) {
+	t.Parallel()
 	th := readmodel.Thread{ID: "thr_1", State: "open", Origin: string(review.OriginGitHub), ReplyDraft: agentDraft("エージェントの文")}
 	if got := firstLine(th); got != "" {
 		t.Errorf("firstLine = %q", got)

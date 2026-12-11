@@ -38,6 +38,7 @@ func (f *pubFixture) createdBody(t *testing.T) string {
 // The link is put at the end of the body, before the marker; the description is not
 // changed.
 func TestTaskLinkInTheBody(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	writeTask(t, f.repo.Dir, `{"project": "p", "task": " `+taskGID+` "}`)
 	p := f.prepare(t)
@@ -63,6 +64,7 @@ func TestTaskLinkInTheBody(t *testing.T) {
 
 // Left out with t: no link.
 func TestTaskLinkLeftOut(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	writeTask(t, f.repo.Dir, `{"task": "`+taskGID+`"}`)
 	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
@@ -77,6 +79,7 @@ func TestTaskLinkLeftOut(t *testing.T) {
 // The .asana.json of the work tree the head is checked out in is read; the main work
 // tree's is not, and nothing is read when the head is checked out nowhere.
 func TestTaskLinkOfTheHeadsWorktree(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.repo.Switch("main")
 	writeTask(t, f.repo.Dir, `{"task": "111"}`)
@@ -96,6 +99,7 @@ func TestTaskLinkOfTheHeadsWorktree(t *testing.T) {
 
 // A file that may not be used says why, and the screen opens and approves all the same.
 func TestTaskLinkUntrustedFile(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	outside := filepath.Join(t.TempDir(), "x.json")
 	if err := os.WriteFile(outside, []byte(`{"task": "1"}`), 0o600); err != nil {
@@ -126,6 +130,7 @@ func TestTaskLinkUntrustedFile(t *testing.T) {
 
 // The body has the task already: not put again.
 func TestTaskLinkAlreadyInTheBody(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	body := "see https://app.asana.com/0/123/" + taskGID + "/f"
 	if _, err := f.s.Review.UpdateDescription(ctx, user, f.change, nil, &body); err != nil {
@@ -143,6 +148,7 @@ func TestTaskLinkAlreadyInTheBody(t *testing.T) {
 
 // The gid changed after the screen opened: nothing queued, ErrChanged.
 func TestTaskLinkChangedAfterTheScreen(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	writeTask(t, f.repo.Dir, `{"task": "111"}`)
 	p := f.prepare(t)
@@ -159,6 +165,7 @@ func TestTaskLinkChangedAfterTheScreen(t *testing.T) {
 
 // After the approval, the file is not read again: the approved link is sent.
 func TestTaskLinkApprovedIsSent(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	writeTask(t, f.repo.Dir, `{"task": "111"}`)
 	p := f.prepare(t)
@@ -176,6 +183,7 @@ func TestTaskLinkApprovedIsSent(t *testing.T) {
 
 // The approved link written over in the store: its signature does not match, held.
 func TestTaskLinkRewrittenIsHeld(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	writeTask(t, f.repo.Dir, `{"task": "111"}`)
 	p := f.prepare(t)
@@ -209,6 +217,7 @@ func TestTaskLinkRewrittenIsHeld(t *testing.T) {
 
 // Left out, held, and approved again: still left out.
 func TestTaskLinkLeftOutStaysOutWhenApprovedAgain(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	writeTask(t, f.repo.Dir, `{"task": "111"}`)
 	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {

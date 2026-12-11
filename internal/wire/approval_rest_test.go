@@ -8,7 +8,6 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -21,8 +20,8 @@ import (
 func noKeyNoGh(t *testing.T) string {
 	t.Helper()
 	// A settings folder of this test's own: the package's key is shared by its tests.
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(t.TempDir(), "config"))
-	dir := xdg.ConfigDir(env.OS())
+	setVar(t, "XDG_CONFIG_HOME", filepath.Join(t.TempDir(), "config"))
+	dir := xdg.ConfigDir(tenv(t))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -48,13 +47,14 @@ func noKeyNoGh(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	setVar(t, "PATH", bin+string(os.PathListSeparator)+tget(t, "PATH"))
 	return mark
 }
 
 // Every screen (publish, respond and merge, review) is read with approval.key unreadable,
 // without gh, and with nothing reaching the fake GitHub.
 func TestApprovalShowNeedsNoKeyNorGitHub(t *testing.T) {
+	t.Parallel()
 	type tc struct {
 		name  string
 		setup func(t *testing.T) (*pubFixture, string, []string)
@@ -109,6 +109,7 @@ func TestApprovalShowNeedsNoKeyNorGitHub(t *testing.T) {
 // writer is the store's column, not what the body says. (300 items are ApprovalOf's test
 // in readmodel: the store does not take so many drafts.)
 func TestApprovalShowManyDraftsInTheStore(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	ch := w.start(t)
 	giveTheirs(t, w, ch.ID)

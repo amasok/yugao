@@ -12,12 +12,6 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-func withLang(t *testing.T, l i18n.Lang) {
-	t.Helper()
-	i18n.SetDefault(l)
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-}
-
 // app's errors are pairs (Issue #46, openspec/changes/i18n/tasks.md 6.2): written in English
 // they have no Japanese, in Japanese they are as before, and errors.Is and As still see what
 // they wrap.
@@ -79,7 +73,7 @@ func TestErrorsInEnglish(t *testing.T) {
 		t.Error("an InputError is not found")
 	}
 	// Error() follows the language of now; Localize the one asked.
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	if s := ErrChanged.Error(); i18n.HasJapanese(s) {
 		t.Errorf("Error() in English: %q", s)
 	}
@@ -135,7 +129,7 @@ func TestAskHeadingsInEnglish(t *testing.T) {
 
 // What a sync, a read or a screen writes into its result is in the language of now.
 func TestReadWordsInEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	for _, s := range []string{statusNoRepos(), statusOlder(), statusNewer(), statusTimeout(), plannedRepoRunning(),
 		proposalWarning(-1), proposalWarning(2), changedAfter(joined([]string{"a", "b"})),
 		changedAfterErr(ErrChanged), viewerChanged("a", "b"),

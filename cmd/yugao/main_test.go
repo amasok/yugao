@@ -9,9 +9,18 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/testguard"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
 func TestMain(m *testing.M) { testguard.Main(m) }
+
+// Every git of the tests runs with gitfixture's environment, the process's, set before any
+// test runs (openspec/changes/test-env design-tests.md 6 章).
+func init() {
+	if err := gitfixture.ProcessEnv(); err != nil {
+		panic(err)
+	}
+}
 
 func run(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 )
 
@@ -100,10 +101,10 @@ func (r *Repo) BranchWorktree(ctx context.Context, branch string) (outbox.FFWork
 	// -z (git 2.36): a path with a line break in it (a gitdir an agent wrote) cannot pass
 	// for another work tree's lines. An older git (which refuses the option) reads lines.
 	sep, field := "\x00\x00", "\x00"
-	out, err := git(ctx, r.dir, "worktree", "list", "--porcelain", "-z")
+	out, err := git(ctx, r.env, r.dir, "worktree", "list", "--porcelain", "-z")
 	var ge *Error
 	if errors.As(err, &ge) && ge.Exit == 129 {
-		out, err = git(ctx, r.dir, "worktree", "list", "--porcelain")
+		out, err = git(ctx, r.env, r.dir, "worktree", "list", "--porcelain")
 		sep, field = "\n\n", "\n"
 	}
 	if err != nil {
@@ -305,7 +306,7 @@ func readPointer(p string) (string, error) {
 // out, else for the common directory. A checked-out work tree's info/sparse-checkout is
 // among them (its SHA-256).
 func (r *Repo) FastForwardRuns(ctx context.Context, wt outbox.FFWorktree) ([]outbox.PushRun, error) {
-	top, err := TopLevel(ctx, r.dir)
+	top, err := TopLevel(ctx, r.env, r.dir)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +317,7 @@ func (r *Repo) FastForwardRuns(ctx context.Context, wt outbox.FFWorktree) ([]out
 		repoDirs = append(repoDirs, wt.Path)
 	}
 	runs := []outbox.PushRun{}
-	out, err := run(ctx, r.common, maxOutput, "--git-dir="+gitDir, "config", "--show-scope", "--show-origin", "-z", "--get-regexp", ffConfig)
+	out, err := run(ctx, r.env, r.common, maxOutput, "--git-dir="+gitDir, "config", "--show-scope", "--show-origin", "-z", "--get-regexp", ffConfig)
 	var ge *Error
 	switch {
 	case errors.As(err, &ge) && ge.Exit == 1: // no setting matched
@@ -363,6 +364,7 @@ func (r *Repo) WorktreeState(ctx context.Context, wt outbox.FFWorktree, runs []o
 // fetch runs in.
 type ffRun struct {
 	r     *Repo
+	env   env.Env // r's: where git is found and what it runs with (narrowed, Environ's Net)
 	root  string
 	hooks string
 	tmp   string
@@ -381,14 +383,14 @@ func (r *Repo) newTempRun(prefix string) (*ffRun, func(), error) {
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
-	top, _ := TopLevel(context.Background(), r.dir)
+	top, _ := TopLevel(context.Background(), r.env, r.dir)
 	for _, d := range []string{top, r.common} {
 		if d != "" && inAny(root, []string{d}) {
 			done()
 			return nil, nil, i18n.Errorf(tTempInRepo, root)
 		}
 	}
-	f := &ffRun{r: r, root: root, hooks: filepath.Join(root, "hooks"), tmp: filepath.Join(root, "repo.git")}
+	f := &ffRun{r: r, env: r.env, root: root, hooks: filepath.Join(root, "hooks"), tmp: filepath.Join(root, "repo.git")}
 	if err := os.Mkdir(f.hooks, 0o700); err != nil {
 		done()
 		return nil, nil, err
@@ -405,40 +407,49 @@ type gitErr struct {
 func (e *gitErr) Error() string { return e.msg }
 
 // cmd is git run on gitDir (and work tree w, when not ""), from the temporary folder,
-// with the hooks folder emptied and ffFixed, in netEnv. local: the command needs no
-// network (no protocol is allowed).
-func (f *ffRun) cmd(ctx context.Context, gitDir, w string, local bool, args ...string) *exec.Cmd {
+// with the hooks folder emptied and ffFixed, in Environ(f.env, Net, …). local: the command needs no
+// network (no protocol is allowed). git is the one in f.env's PATH.
+func (f *ffRun) cmd(ctx context.Context, gitDir, w string, local bool, args ...string) (*exec.Cmd, error) {
 	full := []string{"--git-dir=" + gitDir}
 	if w != "" {
 		full = append(full, "--work-tree="+w)
 	}
 	full = append(full, "-c", "core.hooksPath="+f.hooks)
 	full = append(append(full, ffFixed...), args...)
-	c := exec.CommandContext(ctx, "git", full...)
-	c.Dir = f.root
-	env := append(netEnv(), "GIT_CEILING_DIRECTORIES="+filepath.Dir(f.root), "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0")
+	repo := ""
+	if f.r != nil {
+		repo = f.r.dir
+	}
+	vars := append(testExtra(repo), "GIT_CEILING_DIRECTORIES="+filepath.Dir(f.root), "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0")
 	if w != "" {
-		env = append(env, "GIT_WORK_TREE="+w)
+		vars = append(vars, "GIT_WORK_TREE="+w)
 	}
 	if local {
-		env = append(env, "GIT_ALLOW_PROTOCOL=none")
+		vars = append(vars, "GIT_ALLOW_PROTOCOL=none")
 	}
-	c.Env = env
+	c, err := gitCmd(ctx, f.env, Net, vars, full...)
+	if err != nil {
+		return nil, err
+	}
+	c.Dir = f.root
 	detach(c)
 	c.WaitDelay = time.Second
-	return c
+	return c, nil
 }
 
 // git runs f.cmd with stdin, its output capped, stopped after timeout.
 func (f *ffRun) git(ctx context.Context, timeout time.Duration, gitDir, w string, local bool, stdin io.Reader, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	c := f.cmd(ctx, gitDir, w, local, args...)
+	c, err := f.cmd(ctx, gitDir, w, local, args...)
+	if err != nil {
+		return "", &gitErr{exit: -1, msg: clipMsg("git " + subcommand(args) + ": " + oneLine(err.Error()))}
+	}
 	c.Stdin = stdin
 	out := &capped{max: maxNetStdout}
 	errOut := &capped{max: maxNetStderr}
 	c.Stdout, c.Stderr = out, errOut
-	err := c.Run()
+	err = c.Run()
 	if out.over {
 		return "", &gitErr{exit: -1, msg: clipMsg(fmt.Sprintf("git %s printed more than %d bytes", subcommand(args), maxNetStdout))}
 	}
@@ -579,7 +590,7 @@ func checkFFRequest(req outbox.FFRequest) error {
 	if !validURL(req.URL) || len(req.Allowed) == 0 {
 		return fmt.Errorf("%w: the URL to fetch from", ErrInvalid)
 	}
-	if _, _, ok := GitHubRepoOf(req.URL); !ok && !localRemotes {
+	if _, _, ok := GitHubRepoOf(req.URL); !ok {
 		return stop(outbox.FFNotTheRepository, redactURL(req.URL))
 	}
 	for _, p := range outbox.FFPins(req.Runs) {
@@ -670,9 +681,15 @@ func (f *ffRun) movePack(ctx context.Context, revs string, extra []string, limit
 	ctx, cancel := context.WithTimeout(ctx, ffPackTimeout)
 	defer cancel()
 	args := append([]string{"pack-objects", "--revs", "--thin", "--stdout", "-q", "--delta-base-offset"}, extra...)
-	pack := f.cmd(ctx, f.tmp, "", true, args...)
+	pack, err := f.cmd(ctx, f.tmp, "", true, args...)
+	if err != nil {
+		return err
+	}
 	pack.Stdin = strings.NewReader(revs)
-	index := f.cmd(ctx, f.r.common, "", true, "index-pack", "--stdin", "--fix-thin", "--strict")
+	index, err := f.cmd(ctx, f.r.common, "", true, "index-pack", "--stdin", "--fix-thin", "--strict")
+	if err != nil {
+		return err
+	}
 	pr, pw := io.Pipe()
 	pack.Stdout = pw
 	lim := &limitReader{r: pr, n: limit}
@@ -750,10 +767,10 @@ func (f *ffRun) worktreeState(ctx context.Context, wt outbox.FFWorktree, runs []
 		return stop(outbox.FFSettings, w)
 	}
 	// The settings of that work tree itself (its config.worktree) are read again here.
-	out, err := run(ctx, f.r.common, maxOutput, "--git-dir="+wt.GitDir, "config", "--show-scope", "--show-origin", "-z", "--get-regexp", `^(filter|lfs|hook)\..*$`)
+	out, err := run(ctx, f.env, f.r.common, maxOutput, "--git-dir="+wt.GitDir, "config", "--show-scope", "--show-origin", "-z", "--get-regexp", `^(filter|lfs|hook)\..*$`)
 	var ge *Error
 	if err == nil {
-		top, _ := TopLevel(ctx, f.r.dir)
+		top, _ := TopLevel(ctx, f.env, f.r.dir)
 		cfg, perr := parseConfigZ(string(out), top, []string{top, f.r.common, wt.Path})
 		if perr != nil {
 			return perr

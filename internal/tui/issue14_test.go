@@ -13,6 +13,7 @@ import (
 // asks for a review. The status no longer says it was handed off, and the overview counts
 // the thread as addressed, as the CLI does, not as unresolved.
 func TestHandOffAddressedAndRequested(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	th, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "全体に一言"})
@@ -43,6 +44,7 @@ func TestHandOffAddressedAndRequested(t *testing.T) {
 
 // An error in the status stays when the agent asks for a review: the user has not seen it.
 func TestRequestKeepsError(t *testing.T) {
+	t.Parallel()
 	m := &Model{lastTurn: map[string]string{"c1": "agent"}, tookBack: map[string]bool{}}
 	m.setStatus("エージェントに渡しました")
 	m.gotBoard([]readmodel.BoardItem{{ChangeSummary: readmodel.ChangeSummary{ID: "c1", Turn: "user", State: "open"}}})
@@ -67,6 +69,7 @@ func TestRequestKeepsError(t *testing.T) {
 // The progress of the outbox says each thing once: a message that is what the progress line
 // already says, or that two operations share, is not repeated under it.
 func TestOutboxNotesOnce(t *testing.T) {
+	t.Parallel()
 	m := &Model{ov: &readmodel.Overview{Outbox: []readmodel.PublishOp{
 		{Kind: "push_branch", State: "failed", Message: "GitHub につながりません"},
 		{Kind: "create_pr", State: "pending", Verify: true, Message: "送れたか分からないので確かめています", Warning: "w"},

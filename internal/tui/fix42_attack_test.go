@@ -13,6 +13,7 @@ import (
 // Attacks on #42 (2, 3, 6, 7).
 
 func TestAttackWhereSides(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		a    readmodel.Anchor
 		want string
@@ -30,6 +31,7 @@ func TestAttackWhereSides(t *testing.T) {
 }
 
 func TestAttackAwaitingMarkOnlyForWaitingThreads(t *testing.T) {
+	t.Parallel()
 	base := readmodel.Thread{State: "open", Anchor: &readmodel.Anchor{Path: "a.go", Side: "RIGHT", StartLine: 1, Line: 1}}
 	for _, tc := range []struct {
 		name string
@@ -54,6 +56,7 @@ func TestAttackAwaitingMarkOnlyForWaitingThreads(t *testing.T) {
 }
 
 func TestAttackWriterKindBotBeatsMine(t *testing.T) {
+	t.Parallel()
 	c := readmodel.Comment{GitHub: &readmodel.CommentGitHub{AuthorType: "Bot", Mine: true}}
 	if got := writerKind(c); got != "bot" {
 		t.Errorf("writerKind = %q", got)
@@ -61,6 +64,7 @@ func TestAttackWriterKindBotBeatsMine(t *testing.T) {
 }
 
 func TestAttackOpNames(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		o       readmodel.PublishOp
 		nth, of int
@@ -97,6 +101,7 @@ func reg(repos ...app.RegisteredRepo) app.Registration { return app.Registration
 // A registration that changes only in case, in a name, or in repositories with no GitHub
 // owner/name reads no GitHub; a removal reads.
 func TestAttackRegistrationChangeKinds(t *testing.T) {
+	t.Parallel()
 	api := app.RegisteredRepo{Name: "api", GitHub: "acme/api"}
 	for _, tc := range []struct {
 		name     string
@@ -121,6 +126,7 @@ func TestAttackRegistrationChangeKinds(t *testing.T) {
 
 // The first registration read (nothing known yet) and a manual-only view (Auto < 0) read nothing here.
 func TestAttackRegistrationNoReadWhenOff(t *testing.T) {
+	t.Parallel()
 	api := reg(app.RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	c := newRegCross(t)
 	c.regOK = false

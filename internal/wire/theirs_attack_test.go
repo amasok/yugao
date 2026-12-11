@@ -24,6 +24,7 @@ import (
 // the limits, and what an agent may not do.
 
 func TestAttackTheirsBadNumbers(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	for _, n := range []int{0, -1, -2, review.MaxPRNumber + 1, 1 << 40} {
@@ -49,7 +50,7 @@ func TestAttackTheirsBadNumbers(t *testing.T) {
 // The role, the number and the signature of a theirs change rewritten in the store: nothing
 // is fetched, synced or published for it.
 func TestAttackTheirsRewrittenLink(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for name, q := range map[string]string{
 		"role mine":       `UPDATE changes SET role = 'mine' WHERE id = ?`,
 		"pr_number":       `UPDATE changes SET pr_number = 3 WHERE id = ?`,
@@ -85,6 +86,7 @@ func TestAttackTheirsRewrittenLink(t *testing.T) {
 // pr_url is not signed: a rewritten one is never shown (the overview and the list show only
 // the form github.com/<owner>/<name>/pull/<n> of this repository).
 func TestAttackTheirsRewrittenPRURLIsNotShown(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	if _, err := w.rawDB(t).Exec(`UPDATE changes SET pr_url = 'https://evil.example/x/pull/2' WHERE id = ?`, c.ID); err != nil {
@@ -102,6 +104,7 @@ func TestAttackTheirsRewrittenPRURLIsNotShown(t *testing.T) {
 // The MCP server starts a theirs change only with the key the TUI made: without it it
 // refuses, and never writes a v1 (own PR) signature.
 func TestAttackMCPNeedsTheKeyAndNeverSignsV1(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	w.register(t, "octo/hello")
 	m := w.openMCP(t)
@@ -132,6 +135,7 @@ func TestAttackMCPNeedsTheKeyAndNeverSignsV1(t *testing.T) {
 
 // An agent's TheirsConfirm is refused in every entry, and the CLI (no sync) cannot start.
 func TestAttackAgentConfirmRefused(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	for _, by := range []actor.Actor{actor.AgentMCP("claude"), actor.AgentCLI} {
 		if _, _, err := w.s.Sync.StartTheirs(ctx, by, 2, &app.TheirsConfirm{}); err == nil {
@@ -149,6 +153,7 @@ func TestAttackAgentConfirmRefused(t *testing.T) {
 // A repository setting that needs the user's confirmation stops every unconfirmed path: the
 // MCP refuses, the follow only warns, and the marker is never made.
 func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	marker := w.repo.Dir + "/../ran-marker"
@@ -190,6 +195,7 @@ func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
 // A force push whose new head is not a descendant of the old: the head and the threads move
 // by the two oids' difference, and a lie in refs/yugao/pr is not believed.
 func TestAttackTheirsForcePush(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	if _, err := w.s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "ここ", Path: "b.go", Side: "RIGHT",
@@ -229,6 +235,7 @@ func TestAttackTheirsForcePush(t *testing.T) {
 // A force push to an unrelated history (no common ancestor with the base) is not trusted
 // into a broken state: the head is the old one or the new one with a consistent diff.
 func TestAttackTheirsUnrelatedHistory(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	gitRun(t, w.other, "checkout", "-q", "--orphan", "alien")
@@ -253,6 +260,7 @@ func TestAttackTheirsUnrelatedHistory(t *testing.T) {
 // The DB's head_oid is the truth: a ref written over before reading is not what the diff
 // shows, and the next sync (no push) does not move the head.
 func TestAttackTheirsRefLieNotBelieved(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	before, err := w.s.Query.Diff(ctx, c.ID, "")
@@ -278,6 +286,7 @@ func TestAttackTheirsRefLieNotBelieved(t *testing.T) {
 // A pull request merged: the change closes and the refs go; X on a closed change whose pull
 // request was started again leaves the new change's refs.
 func TestAttackTheirsMergedAndCloseKeepsLiveRefs(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	a := w.start(t)
 	if err := w.s.Review.Close(ctx, user, a.ID); err != nil {
@@ -311,6 +320,7 @@ func TestAttackTheirsMergedAndCloseKeepsLiveRefs(t *testing.T) {
 
 // A start of a closed or merged PR is refused, nothing fetched.
 func TestAttackStartClosedPR(t *testing.T) {
+	t.Parallel()
 	for _, st := range []string{"CLOSED", "MERGED"} {
 		w := newTheirs(t)
 		w.pulls.SetState(2, st)
@@ -326,7 +336,7 @@ func TestAttackStartClosedPR(t *testing.T) {
 // A bad oid from GitHub (no form, short, upper case, the null oid) is refused and nothing is
 // written.
 func TestAttackGitHubSendsBadOIDs(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for name, edit := range map[string]func(r *fakegithub.ReviewData){
 		"head short":   func(r *fakegithub.ReviewData) { r.HeadOID = "abc123" },
 		"head upper":   func(r *fakegithub.ReviewData) { r.HeadOID = strings.ToUpper(r.HeadOID) },
@@ -355,6 +365,7 @@ func TestAttackGitHubSendsBadOIDs(t *testing.T) {
 
 // A hostile base branch name and PR title/body from GitHub: refused or made safe.
 func TestAttackHostileNamesFromGitHub(t *testing.T) {
+	t.Parallel()
 	for _, base := range []string{"--upload-pack=x", "a..b", "a b", "x:y", "main\x1b[2J", "a.lock", "@{u}", "/main", "main/"} {
 		w := newTheirs(t)
 		w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.BaseRef = base })
@@ -369,6 +380,7 @@ func TestAttackHostileNamesFromGitHub(t *testing.T) {
 
 // More than review.MaxOpenTheirs open changes of other people's PRs are refused.
 func TestAttackTooManyOpenTheirs(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	db := w.rawDB(t)
 	ts := time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
@@ -392,6 +404,7 @@ func TestAttackTooManyOpenTheirs(t *testing.T) {
 // The CLI refuses --pr in every form (it runs in the sandbox and cannot reach GitHub), and
 // reads a theirs change by pr:<n> with its output marked external.
 func TestAttackCLIRefusesPRAndReadsTheirs(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	w.start(t)
 	run := func(args ...string) (string, error) {
@@ -436,6 +449,7 @@ func TestAttackCLIRefusesPRAndReadsTheirs(t *testing.T) {
 
 // A mutation never reaches GitHub through any path of the stage.
 func TestAttackNoMutationAnyPath(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	w.register(t, "octo/hello")
 	m := w.openMCP(t)

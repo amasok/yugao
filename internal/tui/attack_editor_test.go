@@ -48,6 +48,7 @@ func leftIn(t *testing.T, tmp string) {
 // kept (to be shortened), the use case's limit is shown, and saving is refused. The file
 // and the folder are gone.
 func TestEditorOverLimit(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{review.MaxCommentBytes + 1, review.MaxCommentBytes + 2, 5 * review.MaxCommentBytes} {
 		tmp := t.TempDir()
 		m := editorModel(t, tmp, func(p string) error {
@@ -69,6 +70,7 @@ func TestEditorOverLimit(t *testing.T) {
 
 // Exactly the limit is taken whole, and no error is shown.
 func TestEditorAtLimit(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	m := editorModel(t, tmp, func(p string) error {
 		return os.WriteFile(p, []byte(strings.Repeat("a", review.MaxCommentBytes)), 0o600)
@@ -83,6 +85,7 @@ func TestEditorAtLimit(t *testing.T) {
 // The editor failing keeps what was written and says so; the folder is removed; the
 // input takes keys again.
 func TestEditorFails(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	m := editorModel(t, tmp, func(string) error { return errors.New("exit status 1 \x1b[2J") })
 	m.input.ta.SetValue("書きかけ")
@@ -103,6 +106,7 @@ func TestEditorFails(t *testing.T) {
 // The editor removing the file, or turning it into a folder, is an error and not a
 // crash, and nothing stays behind.
 func TestEditorRemovesFile(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	m := editorModel(t, tmp, func(p string) error { return os.Remove(p) })
 	runEditor(m)
@@ -127,6 +131,7 @@ func TestEditorRemovesFile(t *testing.T) {
 // A temporary folder that cannot be made is an error in the footer; the input stays
 // usable and no editor runs.
 func TestEditorNoTempDir(t *testing.T) {
+	t.Parallel()
 	ran := false
 	m := editorModel(t, filepath.Join(t.TempDir(), "missing", "dir"), func(string) error { ran = true; return nil })
 	m.input.ta.SetValue("x")
@@ -142,6 +147,7 @@ func TestEditorNoTempDir(t *testing.T) {
 
 // Bytes that are not UTF-8, and a body of only white space, do not get through to saving.
 func TestEditorBadBytes(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	m := editorModel(t, tmp, func(p string) error { return os.WriteFile(p, []byte("a\xff\xfeb\x00c"), 0o600) })
 	runEditor(m)
@@ -159,6 +165,7 @@ func TestEditorBadBytes(t *testing.T) {
 // Keys during the editor's run are not taken (the input is on hold); and ctrl+e in the
 // whole-change input of a model without an editor says so.
 func TestEditorOnHold(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.Update(keyMsg("C"))
 	m.Update(keyMsg("ctrl+e"))
@@ -177,6 +184,7 @@ func TestEditorOnHold(t *testing.T) {
 // The editor's end after the input is gone (the user could not, but a late message may
 // come) removes the folder and does not crash.
 func TestEditorDoneWithoutInput(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	dir, err := os.MkdirTemp(tmp, "yugao-edit-")
 	if err != nil {

@@ -62,7 +62,7 @@ func TestAttackPlaceReasonsSameInBothLanguages(t *testing.T) {
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 		for _, sc := range scenarios {
 			t.Run(l.String()+"/"+sc.name, func(t *testing.T) {
-				withLang(t, l)
+				i18n.SetDefaultForTests(t, l)
 				c := gitDir(t, true)
 				sc.spoil(t, c)
 
@@ -106,7 +106,7 @@ func TestAttackPlaceReasonsSameInBothLanguages(t *testing.T) {
 // The common directory and the git folder: a group-writable one and a commondir are refused
 // with their own reasons, in English too.
 func TestAttackCommonDirReasonsInEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	c := gitDir(t, true)
 	if err := os.Chmod(c, 0o777); err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestAttackPlaceErrorLocalizeBothWays(t *testing.T) {
 	if err := os.Chmod(filepath.Join(c, DirName), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	withLang(t, i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	_, err := OpenExisting(bg, c)
 	if en := i18n.Message(i18n.En, err); i18n.HasJapanese(en) || en == "" {
 		t.Errorf("made in Japanese, shown in English: %q", en)

@@ -15,7 +15,6 @@ import (
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/xdg"
@@ -61,6 +60,7 @@ func (f *pubFixture) ghThreads(t *testing.T) []readmodel.Thread {
 // An edited comment gets its new body and is new again; a resolved thread is resolved
 // here, and open again when it is reopened on GitHub.
 func TestSyncEditedAndResolved(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -94,6 +94,7 @@ func TestSyncEditedAndResolved(t *testing.T) {
 // A thread no longer on GitHub is marked gone and keeps its comments; a comment of the
 // conversation no longer there is removed.
 func TestSyncGone(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -118,6 +119,7 @@ func TestSyncGone(t *testing.T) {
 
 // A pull request merged on GitHub closes the change.
 func TestSyncMergedCloses(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.pulls.SetState(1, "MERGED")
@@ -136,6 +138,7 @@ func TestSyncMergedCloses(t *testing.T) {
 // GitHub's rate limit pauses the syncs: in this process even when the store's row is
 // removed, and a time far ahead written in the store counts as at most 15 minutes.
 func TestSyncBackoff(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.fake.Fail("PullRequestReview", http.StatusTooManyRequests, "slow down gho_test")
@@ -169,6 +172,7 @@ func TestSyncBackoff(t *testing.T) {
 
 // A synced_at ahead of now (written from a sandbox) does not stop an agent's sync.
 func TestSyncFutureSyncedAt(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -183,6 +187,7 @@ func TestSyncFutureSyncedAt(t *testing.T) {
 
 // A pending review (not submitted yet) and its comments are not copied.
 func TestSyncSkipsPending(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
@@ -202,6 +207,7 @@ func TestSyncSkipsPending(t *testing.T) {
 // What the reading does not have is removed with care: a comment the outbox added after
 // the reading began stays; a GitHub comment in a local thread (written from a sandbox) goes.
 func TestSyncRemovesWithCare(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -237,6 +243,7 @@ func TestSyncRemovesWithCare(t *testing.T) {
 // A read_at far ahead (written from a sandbox) does not make every later reading count as
 // older: the sync still copies.
 func TestSyncFutureReadAt(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -260,6 +267,7 @@ func TestSyncFutureReadAt(t *testing.T) {
 // The agents' syncs are counted outside the repository: the 31st of the hour is refused,
 // by any MCP server.
 func TestSyncAgentHourLimit(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	now := time.Now()
@@ -292,8 +300,9 @@ func TestSyncAgentHourLimit(t *testing.T) {
 
 // Without the approvals' key the MCP server refuses, and makes none.
 func TestSyncNoKeyFromMCP(t *testing.T) {
+	t.Parallel()
 	f := published(t)
-	keyPath := filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName)
+	keyPath := filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.FileName)
 	if err := os.Remove(keyPath); err != nil {
 		t.Fatal(err)
 	}
@@ -309,6 +318,7 @@ func TestSyncNoKeyFromMCP(t *testing.T) {
 // Who may do what (design.md 10 章 書き手): linking and starting from a pull request are
 // the user's; the sync is refused only to agent:cli.
 func TestSyncWriterTable(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	cand := app.LinkCandidate{ChangeID: f.change, Repo: "octo/hello", PR: review.OpenPR{Number: 1, Head: "feat/x", Base: "main"}}

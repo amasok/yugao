@@ -12,24 +12,24 @@ import (
 )
 
 // noHomeEnv is an Env without HOME (its folders under the test's own), while the process
-// has a HOME of its own: what is read must come from the Env (openspec/changes/test-env
-// design.md 2.1).
+// has a HOME of its own (testguard's private folder): what is read must come from the Env
+// (openspec/changes/test-env design.md 2.1).
 func noHomeEnv(t *testing.T) env.Env {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
 	base := t.TempDir()
 	return env.Map(map[string]string{
 		"XDG_CONFIG_HOME": filepath.Join(base, "config"),
 		"XDG_DATA_HOME":   filepath.Join(base, "data"),
 		"XDG_CACHE_HOME":  filepath.Join(base, "cache"),
 		"XDG_STATE_HOME":  filepath.Join(base, "state"),
-		"PATH":            os.Getenv("PATH"),
+		"PATH":            tget(t, "PATH"),
 	})
 }
 
 // The home is decided once, from the Env given: none without HOME there, whatever the
 // process's HOME is.
 func TestOptionsHomeFromTheEnv(t *testing.T) {
+	t.Parallel()
 	e := noHomeEnv(t)
 	if h := newOptions([]Option{WithEnv(e)}).home; h != "" {
 		t.Errorf("no HOME in the Env: home %q (the process's HOME was read)", h)
@@ -43,6 +43,7 @@ func TestOptionsHomeFromTheEnv(t *testing.T) {
 // Without a home, [agent]'s ~/ is not expanded (to the process's home or any): the asker
 // is refused, as before when the home was not known.
 func TestAskerNoHomeInTheEnv(t *testing.T) {
+	t.Parallel()
 	e := noHomeEnv(t)
 	for name, a := range map[string]settings.AgentConfig{
 		"command":      {Command: []string{"~/bin/agent"}},
@@ -57,6 +58,7 @@ func TestAskerNoHomeInTheEnv(t *testing.T) {
 
 // The cross-repo view's home (what the TUI writes ~ with) is the Env's: none here.
 func TestOpenCrossNoHomeInTheEnv(t *testing.T) {
+	t.Parallel()
 	e := noHomeEnv(t)
 	cs, err := OpenCross(context.Background(), t.TempDir(), WithEnv(e))
 	if err != nil {
@@ -79,14 +81,15 @@ func TestOpenCrossNoHomeInTheEnv(t *testing.T) {
 // Without WithGitHubClient, the client's token comes from the gh found in the Env's PATH,
 // run with the Env's variables: not the process's gh.
 func TestNewClientRunsTheEnvsGH(t *testing.T) {
+	t.Parallel()
 	bin := t.TempDir()
 	mark := filepath.Join(t.TempDir(), "ran")
 	script := "#!/bin/sh\necho \"$YUGAO_TEST_MARK\" > " + mark + "\necho gho_fromtheenv\n"
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", t.TempDir()) // the process's PATH has no gh
-	t.Setenv("YUGAO_TEST_MARK", "process")
+	// The process has no YUGAO_TEST_MARK (a gh of its PATH, run by mistake, would find no
+	// token either: its HOME and XDG folders are testguard's).
 	e := env.Map(map[string]string{"PATH": bin, "YUGAO_TEST_MARK": "env"})
 	c, err := newOptions([]Option{WithEnv(e)}).newClient()(context.Background())
 	if err != nil || c == nil {

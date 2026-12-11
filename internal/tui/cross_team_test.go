@@ -333,7 +333,7 @@ func TestCrossTeamSubheadings80x24AndEnglish(t *testing.T) {
 		}
 	}
 
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	ce := teamModel(CrossOptions{Lang: i18n.En})
 	ce.others.PRs[0].TeamsKnown = false
 	s := crossScreen(ce)

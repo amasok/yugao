@@ -25,7 +25,7 @@ func writeOps(ws []fakegithub.Write) string {
 // design-pending.md 1・4 章): p stacks the replies on the pending review for this approval,
 // and the progress and the end say so.
 func TestSendPendingOnScreen(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	draftedOnScreen(t, f, r)
@@ -53,7 +53,7 @@ func TestSendPendingOnScreen(t *testing.T) {
 // The mode chosen with p holds when the screen is made again (the draft changed after it
 // opened): y then still stacks, it does not send at once.
 func TestSendPendingKeptWhenMadeAgain(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	draftedOnScreen(t, f, r)
@@ -88,6 +88,7 @@ func TestSendPendingKeptWhenMadeAgain(t *testing.T) {
 // A conversation's reply that cannot go on the pending review's body is put out when the
 // screen is made (the settings' pending), and space may put it out but not in.
 func TestSendPendingBodyBlockedUnpicked(t *testing.T) {
+	t.Parallel()
 	pv := readmodel.RespondPreview{SendMode: readmodel.SendPending,
 		PendingReview: &readmodel.RespondPending{NodeID: "PRR_b", HasBody: true},
 		Replies: []readmodel.RespondItem{
@@ -110,7 +111,7 @@ func TestSendPendingBodyBlockedUnpicked(t *testing.T) {
 // its comments and commit. p sends at once, which a pending review of the viewer's stops
 // (GitHub adds a reply without a review's id to it, #37): y is refused, nothing is sent.
 func TestSendPendingFromSettings(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	f.tui.Publish.WithSendMode("pending")
 	r := start(t, f.syncOptions())
@@ -140,6 +141,7 @@ func TestSendPendingFromSettings(t *testing.T) {
 // A conversation's reply cannot go on a pending review there already, even with an empty
 // body (GitHub refuses to put a body on one made without it, #37): put out, with why.
 func TestSendPendingEmptyBodyBlocked(t *testing.T) {
+	t.Parallel()
 	pv := readmodel.RespondPreview{SendMode: readmodel.SendPending,
 		PendingReview: &readmodel.RespondPending{NodeID: "PRR_b"},
 		Replies: []readmodel.RespondItem{
@@ -162,6 +164,7 @@ func TestSendPendingEmptyBodyBlocked(t *testing.T) {
 // The cursor's row of a dimmed line shows no part of its escape sequence (#37 L5): the
 // first byte of "\x1b[2m" was cut, leaving "[2m" as text.
 func TestCursorLineStyled(t *testing.T) {
+	t.Parallel()
 	got := cursorLine(stDim.Render(" [-] calc/calc.go:13  why"), 40)
 	plain := ansi.Strip(got)
 	if strings.Contains(plain, "[2m") || strings.Contains(plain, "\x1b") || !strings.HasPrefix(plain, "▶[-] calc/calc.go:13") {

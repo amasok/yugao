@@ -53,6 +53,7 @@ func wantEmptyThreads(t *testing.T, raw, status string) {
 }
 
 func TestAttackWaitTimeoutEmptyThreads(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	res, err := f.s.Query.Wait(ctx, agent, f.change, 1e9, app.WaitOptions{})
 	if err != nil || res.Status != readmodel.WaitTimeout || res.Threads == nil || len(res.Threads) != 0 {
@@ -67,6 +68,7 @@ func TestAttackWaitTimeoutEmptyThreads(t *testing.T) {
 }
 
 func TestAttackWaitPublishedEmptyThreads(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
 	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
@@ -85,6 +87,7 @@ func TestAttackWaitPublishedEmptyThreads(t *testing.T) {
 }
 
 func TestAttackWaitClosedEmptyThreads(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	if err := f.s.Review.Close(ctx, user, f.change); err != nil {
 		t.Fatal(err)

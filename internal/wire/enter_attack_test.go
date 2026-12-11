@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/store"
 )
 
@@ -19,6 +20,7 @@ import (
 
 type migRepo struct {
 	dir, common, db string
+	env             env.Env // the test's (tenv)
 }
 
 // oldStore makes a repository "api" under a fresh folder with a store of the version
@@ -28,7 +30,7 @@ func oldStore(t *testing.T) migRepo {
 	folder, _ := filepath.EvalSymlinks(t.TempDir())
 	dir := filepath.Join(folder, "api")
 	mkRepo(t, dir)
-	s, err := Open(ctx, dir)
+	s, err := Open(ctx, dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +39,7 @@ func oldStore(t *testing.T) migRepo {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := migRepo{dir: dir, common: common, db: filepath.Join(common, "yugao", "yugao.db")}
+	m := migRepo{dir: dir, common: common, db: filepath.Join(common, "yugao", "yugao.db"), env: tenv(t)}
 	m.sql(t, fmt.Sprintf("PRAGMA user_version = %d", StoreVersion()-1))
 	if err := os.RemoveAll(filepath.Join(common, "yugao", "backups")); err != nil {
 		t.Fatal(err)
@@ -74,11 +76,11 @@ func (m migRepo) backupsAbsent(t *testing.T) {
 }
 
 func (m migRepo) migrate(from int) (*Services, error) {
-	return Open(ctx, m.dir, WithCommonDir(m.common), WithMigrateFrom(from))
+	return Open(ctx, m.dir, WithEnv(m.env), WithCommonDir(m.common), WithMigrateFrom(from))
 }
 
 func TestAttackMigrateRefusesAndChangesNothing(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	old := StoreVersion() - 1
 	cases := map[string]func(t *testing.T, m migRepo){
 		"trigger added": func(t *testing.T, m migRepo) {
@@ -114,6 +116,7 @@ func TestAttackMigrateRefusesAndChangesNothing(t *testing.T) {
 }
 
 func TestAttackMigrateSymlinkedStore(t *testing.T) {
+	t.Parallel()
 	m := oldStore(t)
 	other := oldStore(t)
 	before := sum(t, other.db)
@@ -135,6 +138,7 @@ func TestAttackMigrateSymlinkedStore(t *testing.T) {
 }
 
 func TestAttackMigrateBackupsIsAFile(t *testing.T) {
+	t.Parallel()
 	m := oldStore(t)
 	bk := filepath.Join(m.common, "yugao", "backups")
 	if err := os.WriteFile(bk, []byte("mine"), 0o600); err != nil {
@@ -177,7 +181,7 @@ func TestAttackMigrateBusy(t *testing.T) {
 	if !errors.Is(err, store.ErrBusy) {
 		t.Logf("err = %v (not ErrBusy)", err)
 	}
-	cs, cerr := OpenCross(ctx, filepath.Dir(m.dir))
+	cs, cerr := OpenCross(ctx, filepath.Dir(m.dir), WithEnv(tenv(t)))
 	if cerr != nil {
 		t.Fatal(cerr)
 	}
@@ -192,8 +196,9 @@ func TestAttackMigrateBusy(t *testing.T) {
 }
 
 func TestAttackEnterErrorHasNoAbsolutePath(t *testing.T) {
+	t.Parallel()
 	m := oldStore(t)
-	cs, err := OpenCross(ctx, filepath.Dir(m.dir))
+	cs, err := OpenCross(ctx, filepath.Dir(m.dir), WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,10 +220,11 @@ func TestAttackEnterErrorHasNoAbsolutePath(t *testing.T) {
 // A .git/commondir written, or .git taken away, does not make the way in open another
 // store, nor make one above.
 func TestAttackEnterSwapped(t *testing.T) {
+	t.Parallel()
 	m := oldStore(t)
 	m.sql(t, fmt.Sprintf("PRAGMA user_version = %d", StoreVersion()))
 	t.Cleanup(func() { removeReposTOML(t) })
-	cs, err := OpenCross(ctx, filepath.Dir(m.dir))
+	cs, err := OpenCross(ctx, filepath.Dir(m.dir), WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +239,7 @@ func TestAttackEnterSwapped(t *testing.T) {
 		t.Error("Repo accepted a .git with commondir")
 	}
 	before := sum(t, other.db)
-	if s, err := Open(ctx, m.dir, WithCommonDir(m.common), WithoutMigrate()); err == nil {
+	if s, err := Open(ctx, m.dir, WithEnv(tenv(t)), WithCommonDir(m.common), WithoutMigrate()); err == nil {
 		s.Close()
 		t.Error("opened after commondir was written")
 	}
@@ -247,7 +253,7 @@ func TestAttackEnterSwapped(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(m.common, "yugao")); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := Open(ctx, m.dir, WithCommonDir(m.common), WithoutMigrate()); err == nil {
+	if s, err := Open(ctx, m.dir, WithEnv(tenv(t)), WithCommonDir(m.common), WithoutMigrate()); err == nil {
 		s.Close()
 		t.Error("opened a deleted store")
 	}

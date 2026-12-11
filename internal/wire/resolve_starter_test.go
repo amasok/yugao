@@ -39,6 +39,7 @@ func (f *pubFixture) takeBack(t *testing.T) {
 }
 
 func TestResolveOthersThreadRefused(t *testing.T) {
+	t.Parallel()
 	f, line := othersReply(t)
 	if line.GitHub.Mine {
 		t.Fatalf("rev's thread is the viewer's: %+v", line.GitHub)
@@ -61,6 +62,7 @@ func TestResolveOthersThreadRefused(t *testing.T) {
 
 // The viewer's own thread is resolved as before.
 func TestResolveOwnThread(t *testing.T) {
+	t.Parallel()
 	f := handedOffMine(t)
 	f.takeBack(t)
 	line := f.lineThread(t)
@@ -86,7 +88,7 @@ func TestResolveOwnThread(t *testing.T) {
 // A resolve on sending written into the store for rev's thread, with the thread's local
 // comments rewritten to look like the viewer's, is not sent: with a reply, or alone.
 func TestAttackResolveOthersThreadWrittenInStore(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		reply bool

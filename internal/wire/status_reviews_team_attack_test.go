@@ -17,6 +17,7 @@ import (
 // agent sync counting once on retry (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 4・7 章).
 
 func TestAttackStatusReviewsOrgRefused24hHoldAndNoNamesInGate(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	state := x.state(t)
 	x.others.InTeams("octo/frontend")
@@ -77,6 +78,7 @@ func TestAttackStatusReviewsOrgRefused24hHoldAndNoNamesInGate(t *testing.T) {
 }
 
 func TestAttackAgentOthersOrgRetryCountsOnceInAgentSyncFile(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	x.others.InTeams("octo/frontend")
 	x.others.Repo("octo", "hello", fakegithub.OtherPR{
@@ -88,7 +90,7 @@ func TestAttackAgentOthersOrgRetryCountsOnceInAgentSyncFile(t *testing.T) {
 	})
 	x.others.FailOrg("", fakegithub.OrgErrNoPath, "FORBIDDEN", 0)
 
-	s, err := OpenMCP(ctx, x.f.repo.Dir, x.opts(x.f.stateDir)...)
+	s, err := OpenMCP(ctx, x.f.repo.Dir, append([]Option{WithEnv(tenv(t))}, x.opts(x.f.stateDir)...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

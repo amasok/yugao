@@ -25,6 +25,7 @@ func sendLockFree(t *testing.T, w *theirsFixture, when string) {
 // Every way a start ends lets go of the send lock it took for the fetch (#43 item 6):
 // done, again, refused past the limit after the fetch, refused for a missing pull request.
 func TestAttackTheirsStartReturnsTheLock(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	if _, _, err := w.s.Sync.StartTheirs(ctx, user, 99, nil); err == nil {
 		t.Fatal("started a pull request that is not there")
@@ -42,6 +43,7 @@ func TestAttackTheirsStartReturnsTheLock(t *testing.T) {
 }
 
 func TestAttackTheirsStartDoneAndAgainReturnTheLock(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	sendLockFree(t, w, "after a start")
@@ -58,6 +60,7 @@ func TestAttackTheirsStartDoneAndAgainReturnTheLock(t *testing.T) {
 
 // A start while someone else holds the send lock does nothing and holds nothing.
 func TestAttackTheirsStartWhileLockedWritesNothing(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	unlock, err := w.s.store.LockSend(ctx)
 	if err != nil {
@@ -78,6 +81,7 @@ func TestAttackTheirsStartWhileLockedWritesNothing(t *testing.T) {
 // A close that met a held lock left the refs; once the lock is free, the next start or
 // sync of another person's pull request removes them (the closed change is not synced).
 func TestAttackTheirsCloseLockedThenSyncDropsRefs(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	// Pull request #3, by octocat too, at the same head.
@@ -129,6 +133,7 @@ func TestAttackTheirsCloseLockedThenSyncDropsRefs(t *testing.T) {
 // Close, then a start of the same pull request: the live change's refs stay (the close
 // of the old one sees the new one), and the lock is free.
 func TestAttackTheirsCloseThenRestartKeepsLiveRefs(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	a := w.start(t)
 	if err := w.s.Review.Close(ctx, user, a.ID); err != nil {
@@ -153,6 +158,7 @@ func TestAttackTheirsCloseThenRestartKeepsLiveRefs(t *testing.T) {
 // Close, sync and start of the same pull request at once, again and again: whatever the
 // order, a live change always has its head ref, and the lock is free at the end.
 func TestAttackTheirsCloseSyncStartRace(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	cur := w.start(t)
 	for i := 0; i < 8; i++ {

@@ -9,6 +9,7 @@ import (
 // A LEFT line is a line of the merge-base: when main changes that very line and the
 // branch takes it in, the thread is outdated, and it stays so.
 func TestAttackLeftLineChangedOnMain(t *testing.T) {
+	t.Parallel()
 	r, s, c, _ := setup60(t)
 	left, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: "元の 42 行目", Path: "a.go", Line: 42, Side: "LEFT"})
 	if err != nil {
@@ -35,6 +36,7 @@ func TestAttackLeftLineChangedOnMain(t *testing.T) {
 
 // A rebase onto a main that put lines at the top: RIGHT and LEFT threads follow.
 func TestAttackRebaseOntoMovedMain(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	left, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: "元の 42 行目", Path: "a.go", Line: 42, Side: "LEFT"})
 	if err != nil {

@@ -15,7 +15,7 @@ import (
 func TestPushRuns(t *testing.T) {
 	ctx := context.Background()
 	work, _ := repos(t)
-	r, err := Open(ctx, work)
+	r, err := Open(ctx, osEnv, work)
 	if err != nil {
 		t.Fatal(err)
 	}

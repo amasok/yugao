@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/workspace"
@@ -48,8 +47,9 @@ func gitOnlyPATH(t *testing.T, ghqMarker string) string {
 // missing entries yield the exact same rows whether launched from home, /tmp (outside),
 // a ghq root, or an org folder, and even with no ghq on PATH or GHQ_ROOT.
 func TestGlobalRegistrySameRowsAcrossLaunchDirsAndNoGHQ(t *testing.T) {
+	t.Parallel()
 	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	setVar(t, "XDG_CONFIG_HOME", cfg)
 
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -65,11 +65,11 @@ func TestGlobalRegistrySameRowsAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("HOME", home)
+	setVar(t, "HOME", home)
 
 	api := filepath.Join(orgDir, "api")
 	mkRepo(t, api)
-	s, err := Open(ctx, api)
+	s, err := Open(ctx, api, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestGlobalRegistrySameRowsAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 
 	bare := gitfixture.NewBare(t, gitfixture.FormDotGit)
 
-	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+	reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 	for _, e := range []workspace.Entry{
 		{GitHub: "acme/api", Path: api},
 		{GitHub: "other/web", Path: web},
@@ -113,11 +113,11 @@ func TestGlobalRegistrySameRowsAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 		changes   int
 	}
 	snapOf := func(launchDir string) []rowSnap {
-		p, err := Locate(ctx, launchDir)
+		p, err := Locate(ctx, launchDir, WithEnv(tenv(t)))
 		if err != nil || !p.Cross || p.Upper != "" {
 			t.Fatalf("Locate(%s) = %+v, %v", launchDir, p, err)
 		}
-		cs, err := OpenCross(ctx, p.Folder)
+		cs, err := OpenCross(ctx, p.Folder, WithEnv(tenv(t)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,8 +174,8 @@ func TestGlobalRegistrySameRowsAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 	// Without ghq on PATH (or with a poison ghq) and without GHQ_ROOT, the exact same rows
 	// are produced and ghq is never invoked.
 	marker := filepath.Join(base, "ghq-called")
-	t.Setenv("PATH", gitOnlyPATH(t, marker))
-	t.Setenv("GHQ_ROOT", "")
+	setVar(t, "PATH", gitOnlyPATH(t, marker))
+	setVar(t, "GHQ_ROOT", "")
 	gotNoGHQ := snapOf(home)
 	for i := range want {
 		if gotNoGHQ[i] != want[i] {
@@ -188,8 +188,9 @@ func TestGlobalRegistrySameRowsAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 }
 
 func TestLocateDotfilesHomeAndGlobalCross(t *testing.T) {
+	t.Parallel()
 	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	setVar(t, "XDG_CONFIG_HOME", cfg)
 
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -197,7 +198,7 @@ func TestLocateDotfilesHomeAndGlobalCross(t *testing.T) {
 	}
 	home := filepath.Join(base, "dotfiles")
 	mkRepo(t, home)
-	t.Setenv("HOME", home)
+	setVar(t, "HOME", home)
 
 	src := filepath.Join(home, "src")
 	mkRepo(t, filepath.Join(src, "r1"))
@@ -206,25 +207,25 @@ func TestLocateDotfilesHomeAndGlobalCross(t *testing.T) {
 	// An unrelated repository in repos.toml is still what OpenCross shows.
 	other := filepath.Join(base, "other")
 	mkRepo(t, other)
-	if err := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME")).Add(workspace.Entry{GitHub: "acme/other", Path: other}, false); err != nil {
+	if err := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME")).Add(workspace.Entry{GitHub: "acme/other", Path: other}, false); err != nil {
 		t.Fatal(err)
 	}
 
 	// At dotfiles root itself: repository screen.
-	if p, err := Locate(ctx, home); err != nil || p.Cross {
+	if p, err := Locate(ctx, home, WithEnv(tenv(t))); err != nil || p.Cross {
 		t.Fatalf("Locate(dotfiles root) = %+v, %v", p, err)
 	}
 
 	// Under dotfiles home in a folder with direct repositories: global cross-repo view,
 	// with Upper set and no store created in dotfiles/.git.
-	p, err := Locate(ctx, src)
+	p, err := Locate(ctx, src, WithEnv(tenv(t)))
 	if err != nil || !p.Cross || p.Folder != src || p.Upper != "dotfiles" {
 		t.Fatalf("Locate(src under dotfiles) = %+v, %v", p, err)
 	}
 	if _, err := os.Lstat(filepath.Join(home, ".git", "yugao")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("dotfiles/.git/yugao created: %v", err)
 	}
-	cs, err := OpenCross(ctx, p.Folder)
+	cs, err := OpenCross(ctx, p.Folder, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,8 +239,9 @@ func TestLocateDotfilesHomeAndGlobalCross(t *testing.T) {
 }
 
 func TestFoldersTOMLOnlyReadsSameRowsWithoutMigrating(t *testing.T) {
+	t.Parallel()
 	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
+	setVar(t, "XDG_CONFIG_HOME", cfg)
 
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -252,7 +254,7 @@ func TestFoldersTOMLOnlyReadsSameRowsWithoutMigrating(t *testing.T) {
 	mkRepo(t, filepath.Join(dirB, "docs"))
 	gitfixture.At(t, filepath.Join(dirA, "api")).Git("worktree", "add", "-q", "-b", "feat/plan", filepath.Join(".worktrees", "plan"), "main")
 
-	foA, err := workspace.New(xdg.ConfigDir(env.OS()), dirA)
+	foA, err := workspace.New(xdg.ConfigDir(tenv(t)), dirA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +264,7 @@ func TestFoldersTOMLOnlyReadsSameRowsWithoutMigrating(t *testing.T) {
 	if err := foA.SetWorktrees(".worktrees"); err != nil {
 		t.Fatal(err)
 	}
-	foB, err := workspace.New(xdg.ConfigDir(env.OS()), dirB)
+	foB, err := workspace.New(xdg.ConfigDir(tenv(t)), dirB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,12 +272,12 @@ func TestFoldersTOMLOnlyReadsSameRowsWithoutMigrating(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	foldersPath := filepath.Join(xdg.ConfigDir(env.OS()), workspace.FoldersFile)
+	foldersPath := filepath.Join(xdg.ConfigDir(tenv(t)), workspace.FoldersFile)
 	beforeFolders, err := os.ReadFile(foldersPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reposPath := filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile)
+	reposPath := filepath.Join(xdg.ConfigDir(tenv(t)), workspace.ReposFile)
 	if _, err := os.Lstat(reposPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("repos.toml exists beforehand: %v", err)
 	}
@@ -284,7 +286,7 @@ func TestFoldersTOMLOnlyReadsSameRowsWithoutMigrating(t *testing.T) {
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := OpenCross(ctx, home)
+	cs, err := OpenCross(ctx, home, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +325,7 @@ func TestFoldersTOMLOnlyReadsSameRowsWithoutMigrating(t *testing.T) {
 }
 
 func TestGlobalRegistry1000EntriesPerformance(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -335,7 +337,7 @@ func TestGlobalRegistry1000EntriesPerformance(t *testing.T) {
 	realRepo := filepath.Join(base, "real", "api")
 	mkRepo(t, realRepo)
 	gitfixture.At(t, realRepo).Git("worktree", "add", "-q", "-b", "feat/plan", filepath.Join(".worktrees", "plan"), "main")
-	s, err := Open(ctx, realRepo)
+	s, err := Open(ctx, realRepo, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +353,7 @@ func TestGlobalRegistry1000EntriesPerformance(t *testing.T) {
 		keys = append(keys, p)
 		fmt.Fprintf(&b, "[[repo]]\npath = %q\n", p)
 	}
-	cfgDir := xdg.ConfigDir(env.OS())
+	cfgDir := xdg.ConfigDir(tenv(t))
 	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +361,7 @@ func TestGlobalRegistry1000EntriesPerformance(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cs, err := OpenCross(ctx, launch)
+	cs, err := OpenCross(ctx, launch, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +393,8 @@ func TestGlobalRegistry1000EntriesPerformance(t *testing.T) {
 }
 
 func TestRegCacheInvalidationAndExternalEdits(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
+	setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -404,13 +407,13 @@ func TestRegCacheInvalidationAndExternalEdits(t *testing.T) {
 	repo2 := filepath.Join(base, "repo2")
 	mkRepo(t, repo1)
 	mkRepo(t, repo2)
-	s1, err := Open(ctx, repo1)
+	s1, err := Open(ctx, repo1, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	s1.Close()
 
-	cs, err := OpenCross(ctx, launch)
+	cs, err := OpenCross(ctx, launch, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +447,7 @@ func TestRegCacheInvalidationAndExternalEdits(t *testing.T) {
 	}
 
 	// 2. External repos.toml replacement is detected by Lstat stamp.
-	reposPath := filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile)
+	reposPath := filepath.Join(xdg.ConfigDir(tenv(t)), workspace.ReposFile)
 	body := fmt.Sprintf("version = 1\n[[repo]]\ngithub = \"acme/repo2\"\npath = %q\n", repo2)
 	if err := os.WriteFile(reposPath, []byte(body), 0o600); err != nil {
 		t.Fatal(err)

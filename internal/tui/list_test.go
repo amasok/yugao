@@ -18,6 +18,7 @@ func item(id, head, turn, state string, updated time.Time) readmodel.BoardItem {
 // too, with its state), then the agent's, then those whose pull request was closed on
 // GitHub; closed ones fold into one row; / filters (design.md 5.1 of review-response).
 func TestListOrderAndFilter(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	m := New(context.Background(), Options{Poll: -1, Now: func() time.Time { return now }})
 	m.width, m.height = 120, 30

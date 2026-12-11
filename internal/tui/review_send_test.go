@@ -27,6 +27,7 @@ func reviewPV() readmodel.ReviewPreview {
 }
 
 func TestReviewSendKinds(t *testing.T) {
+	t.Parallel()
 	m := reviewModel(reviewPV())
 	want := []string{readmodel.ReviewApprove, readmodel.ReviewRequestChanges, readmodel.ReviewComment}
 	for _, w := range want {
@@ -49,6 +50,7 @@ func TestReviewSendKinds(t *testing.T) {
 }
 
 func TestReviewSendPendingOfAnotherCommitPutsLinesOut(t *testing.T) {
+	t.Parallel()
 	pv := reviewPV()
 	pv.PendingReview = &readmodel.RespondPending{NodeID: "PRR_1", CommitOID: strings.Repeat("b", 40)}
 	m := reviewModel(pv)
@@ -63,6 +65,7 @@ func TestReviewSendPendingOfAnotherCommitPutsLinesOut(t *testing.T) {
 }
 
 func TestReviewSendYRefusesBeforeApproving(t *testing.T) {
+	t.Parallel()
 	// Nothing picked, a comment: refused (Publish is nil, so an approval would panic).
 	pv := reviewPV()
 	pv.Lines[0].Selected = false

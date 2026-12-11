@@ -15,7 +15,7 @@ import (
 
 // Japanese words of "what changed", as they were before the pairs (the strings of main).
 func TestChangesJapaneseIsAsItWas(t *testing.T) {
-	withLang(t, i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	a := Fingerprint{Owner: "o", Name: "n", PushURL: "u", BaseBranch: "main", BaseOID: "",
 		HeadBranch: "x", HeadOID: "aaaaaaaaaa", Title: "t", Body: "b", ViewerID: "U_1", PushRuns: "p", TaskLink: "l", Lang: "ja"}
 	b := Fingerprint{Owner: "o2", Name: "n", PushURL: "u2", BaseBranch: "main", BaseOID: "bbbbbbbbbb",
@@ -32,7 +32,7 @@ func TestChangesJapaneseIsAsItWas(t *testing.T) {
 		t.Errorf("ChangesIn(En) = %q\nwant         %q", got, wantEn)
 	}
 	// The function without a language follows i18n.Default().
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	if got := strings.Join(Changes(a, b), "|"); got != wantEn {
 		t.Errorf("Changes in English = %q", got)
 	}
@@ -42,7 +42,7 @@ func TestChangesJapaneseIsAsItWas(t *testing.T) {
 }
 
 func TestRespondReviewMergeChangesJapaneseIsAsItWas(t *testing.T) {
-	withLang(t, i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	ra := RespondPayload{Owner: "o", Name: "n", Number: 1, PushURL: "u", Branch: "x", HeadOID: "aaaaaaa", GitHubOID: "",
 		Push: true, PushRuns: "p", ThreadNodeID: "T1", ReplyID: "r", Body: "b"}
 	rb := RespondPayload{Owner: "o", Name: "n", Number: 2, PushURL: "u2", Branch: "x", HeadOID: "", GitHubOID: "ccccccc",
@@ -113,7 +113,7 @@ func TestLinePlaceKeepsThePath(t *testing.T) {
 // ShortLabel is for the eyes, and 6 and 7 characters are the boundary of Short.
 func TestShortBoundaries(t *testing.T) {
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		withLang(t, l)
+		i18n.SetDefaultForTests(t, l)
 		for in, want := range map[string]string{"": "", "a": "a", "abcdef": "abcdef", "abcdefg": "abcdefg", "abcdefgh": "abcdefg"} {
 			if got := Short(in); got != want {
 				t.Errorf("%v: Short(%q) = %q, want %q", l, in, got, want)
@@ -128,7 +128,7 @@ func TestShortBoundaries(t *testing.T) {
 		}
 	}
 	// A label of another language than Default() does not depend on Default().
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	if ShortLabel(i18n.Ja, "") != "なし" {
 		t.Error("ShortLabel follows Default()")
 	}
@@ -163,7 +163,7 @@ func TestSentDoesNotMoveWhileTheLanguageChanges(t *testing.T) {
 			MergeDigest(MergePayload{Owner: "o", Name: "n", Number: 1, Method: "MERGE"}, "U_1"),
 		}, "\x00")
 	}
-	withLang(t, i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	want := sent()
 	if i18n.HasJapanese(strings.Split(want, "\x00")[0]) {
 		t.Fatalf("English ReplyBody has Japanese: %q", want)
@@ -206,7 +206,7 @@ func TestReplyBodyEmptyOIDIsEmpty(t *testing.T) {
 			wantHead = "修正: "
 		}
 		for _, def := range []i18n.Lang{i18n.Ja, i18n.En} {
-			withLang(t, def)
+			i18n.SetDefaultForTests(t, def)
 			got := ReplyBody(bodyLang, "x", "o", "n", 7, []string{""})
 			if want := "x\n\n" + wantHead + "[](https://github.com/o/n/pull/7/commits/)"; got != want {
 				t.Errorf("body=%v def=%v: %q, want %q", bodyLang, def, got, want)
@@ -239,7 +239,7 @@ func TestBodyLangParsing(t *testing.T) {
 // in both languages; the same error is a different text in each.
 func TestErrorsWrapInBothLanguages(t *testing.T) {
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		withLang(t, l)
+		i18n.SetDefaultForTests(t, l)
 		_, _, counted := CheckReviewers(nil, nil)
 		if !errors.Is(fmt.Errorf("ctx: %w", counted), ErrBadReviewers) {
 			t.Errorf("%v: counted does not wrap ErrBadReviewers", l)

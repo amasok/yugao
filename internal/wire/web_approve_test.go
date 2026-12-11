@@ -149,6 +149,7 @@ func webApprovalRow(t *testing.T, f *pubFixture, approvalID string) (outbox.WebA
 }
 
 func TestWebApprovesPublishWithThePasskey(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
@@ -208,6 +209,7 @@ func TestWebApprovesPublishWithThePasskey(t *testing.T) {
 
 // The TUI's approval is the TUI's in the record.
 func TestTUIApprovalIsNotMarkedWeb(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	a := showApproval(t, f.repo.Dir, "feat/x")
@@ -225,6 +227,7 @@ func TestTUIApprovalIsNotMarkedWeb(t *testing.T) {
 
 // What changed between the challenge and the approval is not approved.
 func TestWebApproveRefusesWhatChangedAfterTheProof(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
@@ -252,6 +255,7 @@ func TestWebApproveRefusesWhatChangedAfterTheProof(t *testing.T) {
 // ApproveVerified is the browser's only, a screen is approved once with a proof, and a
 // proof of another challenge does not approve.
 func TestApproveVerifiedRefuses(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
@@ -294,6 +298,7 @@ func TestApproveVerifiedRefuses(t *testing.T) {
 
 // A screen the challenge does not name is not approved with it.
 func TestApproveVerifiedRefusesAScreenNotInTheChallenge(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
 	mv, err := f.s.Publish.PrepareMerge(ctx, web, f.change)
@@ -326,6 +331,7 @@ func TestApproveVerifiedRefusesAScreenNotInTheChallenge(t *testing.T) {
 // When the sign count cannot be saved (the key removed meanwhile, or a copied key) there
 // is no proof.
 func TestNewWebProofNeedsTheSignCountSaved(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
 	if err != nil {
@@ -364,6 +370,7 @@ func TestNewWebProofNeedsTheSignCountSaved(t *testing.T) {
 // One passkey's check makes one proof, even with a key whose sign count stays 0 (Apple's
 // passkeys): a second NewWebProof of the same result is refused before the sign count.
 func TestNewWebProofOncePerChallenge(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
 	if err != nil {
@@ -395,6 +402,7 @@ func TestNewWebProofOncePerChallenge(t *testing.T) {
 
 // ApprovalDigests is the fingerprint the TUI's approval of the same screen records.
 func TestApprovalDigestsIsTheApprovalsFingerprint(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	mv := f.prepareMerge(t)
 	item, err := f.s.Publish.ApprovalDigests(ctx, web, mv)

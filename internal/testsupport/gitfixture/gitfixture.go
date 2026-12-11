@@ -44,9 +44,10 @@ func Vars() map[string]string {
 	return out
 }
 
-// ProcessEnv sets Env's environment for the whole test binary, from a TestMain before the
-// tests run: for a package whose tests run in parallel, which cannot use t.Setenv. Env
-// then sets nothing (a test that changes one of these with t.Setenv has it back after).
+// ProcessEnv sets the environment every git of the tests runs with for the whole test
+// binary, before the tests run: every package that uses gitfixture calls it, from an init
+// in the file of its TestMain (TestMain's first statement must be testguard's). A test
+// that changes one of these with t.Setenv is serial, and has it back after.
 func ProcessEnv() error {
 	for k, v := range gitEnv {
 		if err := os.Setenv(k, v); err != nil {
@@ -62,24 +63,16 @@ func ProcessEnv() error {
 	return nil
 }
 
-// Env sets, for the rest of the test, the environment every git of the test runs with.
-// It uses t.Setenv, so the test may not be parallel — unless ProcessEnv set it for the
-// process already, when it sets nothing.
+// Env checks that ProcessEnv set the environment every git of the test runs with (the
+// test fails when it did not: the package's TestMain file must call it), and skips the
+// test when there is no git. It changes nothing, so the test may be parallel.
 func Env(tb testing.TB) {
 	tb.Helper()
+	if !processWide.Load() {
+		tb.Fatal("gitfixture: ProcessEnv was not called (call it from an init in the file of the package's TestMain)")
+	}
 	if _, err := exec.LookPath("git"); err != nil {
 		tb.Skip("no git")
-	}
-	if processWide.Load() {
-		return
-	}
-	set := tb.(interface{ Setenv(k, v string) })
-	for k, v := range gitEnv {
-		set.Setenv(k, v)
-	}
-	for _, k := range unset {
-		set.Setenv(k, "")
-		os.Unsetenv(k)
 	}
 }
 
@@ -87,6 +80,20 @@ func Env(tb testing.TB) {
 type Repo struct {
 	tb  testing.TB
 	Dir string // the working tree's root (its real path, without symbolic links)
+	// Date, when set, is the author's and committer's date of the commits made from now on
+	// (Git and Commit), instead of the fixed one: a test's own, so that it changes no other
+	// test's git (the tests run in parallel).
+	Date string
+}
+
+// cmd is git with args in the working tree, at r.Date when it is set.
+func (r *Repo) cmd(args ...string) *exec.Cmd {
+	c := exec.Command("git", args...)
+	c.Dir = r.Dir
+	if r.Date != "" {
+		c.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+r.Date, "GIT_COMMITTER_DATE="+r.Date)
+	}
+	return c
 }
 
 // New makes a repository on branch main with one commit (README), after Env.
@@ -123,9 +130,7 @@ func (r *Repo) Git(args ...string) string {
 
 // TryGit runs git in the working tree and returns its output and error.
 func (r *Repo) TryGit(args ...string) (string, error) {
-	c := exec.Command("git", args...)
-	c.Dir = r.Dir
-	out, err := c.CombinedOutput()
+	out, err := r.cmd(args...).CombinedOutput()
 	return string(out), err
 }
 
@@ -148,8 +153,7 @@ func (r *Repo) Commit(msg string) string {
 	r.Git("add", "-A")
 	// The message goes on stdin, not as an argument: Linux refuses one argument longer than
 	// 128 KiB (MAX_ARG_STRLEN), and tests make messages with thousands of trailers.
-	c := exec.Command("git", "commit", "-q", "--allow-empty", "-F", "-")
-	c.Dir = r.Dir
+	c := r.cmd("commit", "-q", "--allow-empty", "-F", "-")
 	c.Stdin = strings.NewReader(msg)
 	if out, err := c.CombinedOutput(); err != nil {
 		r.tb.Fatalf("git commit (message of %d bytes): %v\n%s", len(msg), err, out)

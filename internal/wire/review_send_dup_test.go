@@ -11,6 +11,7 @@ import (
 // A pending review of the viewer's made in the browser after the approval: the submit is held
 // with why, not sent and not failed.
 func TestReviewHeldWhenAPendingAppears(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -36,6 +37,7 @@ func TestReviewHeldWhenAPendingAppears(t *testing.T) {
 
 // The same line comment twice in the selection is one comment on GitHub.
 func TestAttackSameLineTwice(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)

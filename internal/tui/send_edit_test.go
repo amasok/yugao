@@ -14,6 +14,7 @@ import (
 // #43 の 4: e で本文を直したあと、画面を読み直しているあいだの y は、古い内容を承認しに
 // いかない (いくと「内容が変わりました」で断られ、送られない)。読み直しが済めば送れる。
 func TestReviewSendYWaitsWhileReadAgain(t *testing.T) {
+	t.Parallel()
 	m := reviewModel(reviewPV())
 	m.opt.Publish = &app.Publish{}
 	m.ov = &readmodel.Overview{ID: "c1"}
@@ -34,6 +35,7 @@ func TestReviewSendYWaitsWhileReadAgain(t *testing.T) {
 }
 
 func TestSendRepliesYWaitsWhileReadAgain(t *testing.T) {
+	t.Parallel()
 	pv := readmodel.RespondPreview{ChangeID: "c1", Push: true}
 	m := &Model{width: 100, height: 40, snd: &sendState{pv: pv}, stack: []screen{scrOverview, scrSend}}
 	m.opt.Publish = &app.Publish{}
@@ -53,6 +55,7 @@ func TestSendRepliesYWaitsWhileReadAgain(t *testing.T) {
 // The screen to publish one's own pull request, read again after its title and body were
 // written (e), holds y the same way until the last read is in.
 func TestPublishYWaitsWhileReadAgain(t *testing.T) {
+	t.Parallel()
 	m := &Model{width: 100, height: 40, pub: &pubState{pv: readmodel.PublishPreview{ChangeID: "c1"}},
 		stack: []screen{scrOverview, scrPublish}}
 	m.opt.Publish = &app.Publish{}
@@ -76,6 +79,7 @@ func TestPublishYWaitsWhileReadAgain(t *testing.T) {
 // #43 の 5: what changed after the screen was confirmed (git's hooks and settings, the
 // names offered) does not close the screen with an error: it is read again, saying why.
 func TestApprovalRefusedForAChangeShowsTheScreenAgain(t *testing.T) {
+	t.Parallel()
 	for _, err := range []error{app.ErrTooManyPushRuns, app.ErrPickedUnknown, fmt.Errorf("%w (git: x)", app.ErrChanged)} {
 		m := reviewModel(reviewPV())
 		m.opt.Publish = &app.Publish{}
@@ -103,7 +107,7 @@ func TestApprovalRefusedForAChangeShowsTheScreenAgain(t *testing.T) {
 
 // e で直して、読み直しが済んでから y を押せば、直した本文が送られる。
 func TestSendRepliesEditThenApprove(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	draftedOnScreen(t, f, r)

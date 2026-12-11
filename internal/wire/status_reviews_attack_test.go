@@ -57,7 +57,7 @@ func (x *reviewsFx) state(t *testing.T) string {
 // read is ReadWithReviews of dir with the reviews' reader.
 func (x *reviewsFx) read(t *testing.T, dir, state string) readmodel.StatusReviews {
 	t.Helper()
-	s, err := OpenStatus(ctx, dir, x.opts(state, WithStatusReviews())...)
+	s, err := OpenStatus(ctx, dir, append([]Option{WithEnv(tenv(t))}, x.opts(state, WithStatusReviews())...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,6 +88,7 @@ func hostile(s string) bool {
 
 // A folder read twice: the first is ok, the second waits and GitHub is asked once.
 func TestAttackStatusReviewsFolderOnceThenWait(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	state := x.state(t)
 	n0 := x.asked()
@@ -123,11 +124,12 @@ func TestAttackStatusReviewsFolderOnceThenWait(t *testing.T) {
 
 // Without WithStatusReviews, or with Read only, GitHub hears nothing and no file is made.
 func TestAttackStatusReviewsNotAskedWithoutAsking(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	state := x.state(t)
 	n0 := x.asked()
 	// Read, with the option.
-	s, err := OpenStatus(ctx, x.folder, x.opts(state, WithStatusReviews())...)
+	s, err := OpenStatus(ctx, x.folder, append([]Option{WithEnv(tenv(t))}, x.opts(state, WithStatusReviews())...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +138,7 @@ func TestAttackStatusReviewsNotAskedWithoutAsking(t *testing.T) {
 		t.Fatalf("Read = %+v, %v", st.Reviews, err)
 	}
 	// ReadWithReviews, without the option.
-	s, err = OpenStatus(ctx, x.folder, x.opts(state)...)
+	s, err = OpenStatus(ctx, x.folder, append([]Option{WithEnv(tenv(t))}, x.opts(state)...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +147,7 @@ func TestAttackStatusReviewsNotAskedWithoutAsking(t *testing.T) {
 		t.Fatalf("ReadWithReviews without the option = %+v, %v", st.Reviews, err)
 	}
 	// And in the repository.
-	s, err = OpenStatus(ctx, x.f.repo.Dir, x.opts(state)...)
+	s, err = OpenStatus(ctx, x.f.repo.Dir, append([]Option{WithEnv(tenv(t))}, x.opts(state)...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,6 +164,7 @@ func TestAttackStatusReviewsNotAskedWithoutAsking(t *testing.T) {
 
 // A repository that is not registered, or has no owner/name, is unavailable.
 func TestAttackStatusReviewsRepoNotRegistered(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.fake.ServeOthers("me").Repo("octo", "hello", fakegithub.OtherPR{Number: 7, Author: "alice", Users: []string{"me"}})
 	x := &reviewsFx{f: f, folder: filepath.Dir(f.repo.Dir)}
@@ -194,6 +197,7 @@ func TestAttackStatusReviewsRepoNotRegistered(t *testing.T) {
 
 // Rewriting .git/config's remote does not change who is asked.
 func TestAttackStatusReviewsRemoteRewriteIsNotUsed(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	x.f.repo.Git("remote", "set-url", "origin", "https://github.com/evil/other.git")
 	n0 := x.asked()
@@ -222,6 +226,7 @@ func TestAttackStatusReviewsRemoteRewriteIsNotUsed(t *testing.T) {
 
 // The MCP server asks of the registered repository only.
 func TestAttackStatusReviewsMCPNotRegistered(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.fake.ServeOthers("me").Repo("octo", "hello", fakegithub.OtherPR{Number: 7, Author: "alice", Users: []string{"me"}})
 	s := f.openMCP(t)
@@ -259,6 +264,7 @@ func writeAgentSyncs(t *testing.T, dir string, n int, age time.Duration) []byte 
 
 // The agents' 30 readings used up: wait, nothing written, nothing asked.
 func TestAttackStatusReviewsMCPAgentLimit(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	f := x.f
 	gate := gateFile(f.stateDir)
@@ -297,6 +303,7 @@ func TestAttackStatusReviewsMCPAgentLimit(t *testing.T) {
 
 // 29 used: the reading is the 30th and is counted once; the limit is then reached.
 func TestAttackStatusReviewsMCPCountsOnlyAReading(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	f := x.f
 	writeAgentSyncs(t, f.stateDir, approvalkey.AgentSyncsPerHour-1, time.Minute)
@@ -323,6 +330,7 @@ func TestAttackStatusReviewsMCPCountsOnlyAReading(t *testing.T) {
 
 // The CLI and the MCP server have their own gap: both are ok one after the other.
 func TestAttackStatusReviewsCLIAndMCPHaveTheirOwnGap(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	f := x.f
 	cli := x.read(t, f.repo.Dir, f.stateDir)
@@ -348,6 +356,7 @@ func TestAttackStatusReviewsCLIAndMCPHaveTheirOwnGap(t *testing.T) {
 
 // The gap's file that may not be used: GitHub is not asked.
 func TestAttackStatusReviewsGateFileRefused(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, x *reviewsFx, state string){
 		"symlink": func(t *testing.T, x *reviewsFx, state string) {
 			target := filepath.Join(t.TempDir(), "target.json")
@@ -393,6 +402,7 @@ func TestAttackStatusReviewsGateFileRefused(t *testing.T) {
 
 // The symlink's target is not written.
 func TestAttackStatusReviewsSymlinkTargetUntouched(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	state := x.state(t)
 	os.MkdirAll(state, 0o700)
@@ -411,6 +421,7 @@ func TestAttackStatusReviewsSymlinkTargetUntouched(t *testing.T) {
 
 // A state folder inside the repository: not used.
 func TestAttackStatusReviewsGateFileInsideTheRepository(t *testing.T) {
+	t.Parallel()
 	for _, sub := range []string{"state", ".git/state"} {
 		t.Run(sub, func(t *testing.T) {
 			x := newReviewsFx(t)
@@ -432,6 +443,7 @@ func TestAttackStatusReviewsGateFileInsideTheRepository(t *testing.T) {
 
 // A broken file is unavailable once, then replaced and used.
 func TestAttackStatusReviewsBrokenGateFileMends(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{"not json": "{{{", "empty": "", "huge": `{"pad":"` + strings.Repeat("y", 70<<10) + `"}`} {
 		t.Run(name, func(t *testing.T) {
 			x := newReviewsFx(t)
@@ -458,6 +470,7 @@ func TestAttackStatusReviewsBrokenGateFileMends(t *testing.T) {
 
 // Several at once: GitHub is asked one reading's worth, one is ok and the others wait.
 func TestAttackStatusReviewsConcurrentReadingsAskOnce(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	n0 := x.asked()
 	x.read(t, x.folder, x.state(t))
@@ -474,7 +487,7 @@ func TestAttackStatusReviewsConcurrentReadingsAskOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s, err := OpenStatus(ctx, x.folder, x.opts(state, WithStatusReviews())...)
+			s, err := OpenStatus(ctx, x.folder, append([]Option{WithEnv(tenv(t))}, x.opts(state, WithStatusReviews())...)...)
 			if err != nil {
 				states[i] = err.Error()
 				return
@@ -503,6 +516,7 @@ func TestAttackStatusReviewsConcurrentReadingsAskOnce(t *testing.T) {
 
 // Another folder (another scope) is read within the minute; the clock set back is not a gap.
 func TestAttackStatusReviewsScopesAndClock(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	state := x.state(t)
 	x.read(t, x.folder, state)
@@ -538,6 +552,7 @@ func TestAttackStatusReviewsScopesAndClock(t *testing.T) {
 
 // A pause written ten hours ahead waits at most 15 minutes.
 func TestAttackStatusReviewsFarPauseIsCut(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	state := x.state(t)
 	os.MkdirAll(state, 0o700)
@@ -554,6 +569,7 @@ func TestAttackStatusReviewsFarPauseIsCut(t *testing.T) {
 
 // GitHub's rate limit writes the pause; the next reading waits; another one doubles it.
 func TestAttackStatusReviewsRateLimitPause(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	state := x.state(t)
 	x.f.fake.Fail("OthersPRs", 429, "slow down")
@@ -601,6 +617,7 @@ func TestAttackStatusReviewsRateLimitPause(t *testing.T) {
 
 // GitHub's points under a fifth: wait, not asked.
 func TestAttackStatusReviewsLowPointsWait(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	state := x.state(t)
 	x.others.Remaining(500)
@@ -634,6 +651,7 @@ func mustJSON(t *testing.T, v any) []byte {
 
 // Titles, logins and teams come from GitHub: nothing a terminal obeys, and bounded.
 func TestAttackStatusReviewsHostileTextIsClean(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	long := strings.Repeat("あ", 1000)
 	evil := "\x1b]8;;https://evil\x07t‮i⁦tle\U000E0041\x00\r\n" + long
@@ -675,6 +693,7 @@ func TestAttackStatusReviewsHostileTextIsClean(t *testing.T) {
 
 // A hostile reviewing change and answered count (the store is writable from a sandbox).
 func TestAttackStatusReviewsHostileReviewingChange(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("c", 500)
 	repos := []readmodel.CrossRepo{{Name: "repo",
 		Theirs:         map[int]string{7: "\x1b[31mid‮" + long, 8: "", 9: "ok"},
@@ -704,6 +723,7 @@ func TestAttackStatusReviewsHostileReviewingChange(t *testing.T) {
 
 // 600 pull requests of 4-byte letters: 200 rows and More, in 192 KiB.
 func TestAttackStatusReviewsManyAndBigRows(t *testing.T) {
+	t.Parallel()
 	big := strings.Repeat("𠮷", 1000)
 	var prs []readmodel.OtherPR
 	for i := 0; i < 600; i++ {

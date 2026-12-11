@@ -80,6 +80,7 @@ func handOff(t *testing.T, mine bool) *pubFixture {
 // Nothing of GitHub's review reaches the agent before the hand-off; after it, the threads
 // that wait for an answer do, and the agent drafts a reply the user picks.
 func TestReplyRoundTrip(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -157,6 +158,7 @@ func TestReplyRoundTrip(t *testing.T) {
 // The user's reply draft is the user's: the agent cannot replace it, and the thread no
 // longer waits for the agent.
 func TestReplyUserDraftIsKept(t *testing.T) {
+	t.Parallel()
 	f := handedOff(t)
 	line := f.lineThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, user, line.ID, "ユーザーの返信"); err != nil {
@@ -187,6 +189,7 @@ func TestReplyUserDraftIsKept(t *testing.T) {
 // What only the user chooses: resolving on sending and holding a thread back. Each takes
 // the thread from the agent.
 func TestReplyUserChoices(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.viewerStarts()
@@ -232,6 +235,7 @@ func TestReplyUserChoices(t *testing.T) {
 
 // A new comment from someone else puts a held thread back to auto.
 func TestReplyNewCommentUnholds(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -251,6 +255,7 @@ func TestReplyNewCommentUnholds(t *testing.T) {
 
 // The comments that arrive after the hand-off stay hidden until the next one.
 func TestReplyLaterCommentsHidden(t *testing.T) {
+	t.Parallel()
 	f := handedOff(t)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
 		r.Threads[0].Comments = append(r.Threads[0].Comments, fakegithub.Comment{Author: "rev", Association: "MEMBER",
@@ -284,6 +289,7 @@ func TestReplyLaterCommentsHidden(t *testing.T) {
 
 // A non-GitHub thread takes no reply draft; a body too long is refused.
 func TestReplyRefusals(t *testing.T) {
+	t.Parallel()
 	f := handedOff(t)
 	line := f.lineThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, mcp, line.ID, strings.Repeat("a", review.MaxReplyBytes+1)); !errors.Is(err, review.ErrReplyTooLong) {
@@ -300,6 +306,7 @@ func TestReplyRefusals(t *testing.T) {
 // wait: a published change waits for the hand-off with after_publish, and ends at once
 // without it; the change is found by its branch's name.
 func TestReplyWaitAfterPublish(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -332,6 +339,7 @@ func TestReplyWaitAfterPublish(t *testing.T) {
 // A merged pull request closes the change as GitHub's doing (closed_by), and the next
 // action says so.
 func TestReplyMergedClosedByGitHub(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.pulls.SetState(1, "MERGED")
@@ -351,6 +359,7 @@ func TestReplyMergedClosedByGitHub(t *testing.T) {
 // A published change is closed by the user only when its pull request is no longer open
 // (or its link is not to be trusted); the user's close is kept as the user's.
 func TestReplyCloseRules(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)

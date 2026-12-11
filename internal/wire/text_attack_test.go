@@ -13,11 +13,11 @@ import (
 // A reason kept in a read model's field is written when it is made: switching the
 // language afterwards does not change it (Issue #46).
 func TestAttackReasonFixedAtCreation(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	out, _ := peeker{}.failed(readmodel.CrossRepo{}, store.ErrNoData)
 	missing := say(tMissing)
 	unread := unreadable(store.ErrBusy)
-	i18n.SetDefault(i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	if out.Reason != "no data" || missing != "not found" {
 		t.Errorf("reasons changed with the language: %q %q", out.Reason, missing)
 	}
@@ -39,6 +39,7 @@ func TestAttackReasonFixedAtCreation(t *testing.T) {
 // reasonError shows one safe line of at most 200 characters in either language, and does
 // not wrap what it shows.
 func TestAttackReasonErrorShape(t *testing.T) {
+	t.Parallel()
 	long := errors.New("a\x1b[31m\n\tb " + strings.Repeat("あ", 500))
 	re := reasonError{long}
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
@@ -70,6 +71,7 @@ func TestAttackReasonErrorShape(t *testing.T) {
 // The verbs of each pair agree between the languages (a mismatch would print
 // %!s(MISSING)).
 func TestAttackSameVerbs(t *testing.T) {
+	t.Parallel()
 	for _, tx := range []i18n.Text{tMigrateFailed, tMigrateFailedBackup, tEnterBusy, tEnterVersionChanged, tEnterNoBackup,
 		tEnterMigrateFailed, tEnterNoData, tEnterOlder, tEnterNewer, tEnterFailed, tPlannedBranchChanged, tPlannedDataMade,
 		tPlannedNoData, tPlannedOlder, tPlannedCannot, tUnreadable} {

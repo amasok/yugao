@@ -21,6 +21,7 @@ import (
 // (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2・6・7 章).
 
 func TestAttackStatusMineCLIMCPConsistencyAndOverlap(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	// Add a closed change linked to PR #55: closed changes must NOT hide PR #55.
 	db := f.rawDB(t)
@@ -54,7 +55,7 @@ func TestAttackStatusMineCLIMCPConsistencyAndOverlap(t *testing.T) {
 	} {
 		t.Run("author="+ask.Author, func(t *testing.T) {
 			cliState := filepath.Join(t.TempDir(), "yugao")
-			sCLI, err := OpenStatus(ctx, f.repo.Dir, ghOpt, WithStatusReviews(), WithStatusPlanned(), func(o *options) { o.stateDir = cliState })
+			sCLI, err := OpenStatus(ctx, f.repo.Dir, WithEnv(tenv(t)), ghOpt, WithStatusReviews(), WithStatusPlanned(), func(o *options) { o.stateDir = cliState })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -64,7 +65,7 @@ func TestAttackStatusMineCLIMCPConsistencyAndOverlap(t *testing.T) {
 			}
 
 			mcpState := filepath.Join(t.TempDir(), "yugao")
-			sMCP, err := OpenMCP(ctx, f.repo.Dir, ghOpt, func(o *options) { o.stateDir = mcpState })
+			sMCP, err := OpenMCP(ctx, f.repo.Dir, WithEnv(tenv(t)), ghOpt, func(o *options) { o.stateDir = mcpState })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -121,6 +122,7 @@ func TestAttackStatusMineCLIMCPConsistencyAndOverlap(t *testing.T) {
 }
 
 func TestAttackStatusMineMixedCloneStatesAndLinkedFull(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T, spoil func(t *testing.T, f *pubFixture)) readmodel.StatusReviews {
 		t.Helper()
 		f := published(t)
@@ -149,9 +151,10 @@ func TestAttackStatusMineMixedCloneStatesAndLinkedFull(t *testing.T) {
 			fakegithub.OtherPR{Number: 2000, Title: "unlinked", Author: "me", Head: "docs-2000", Base: "main", UpdatedAt: now},
 		)
 		state := filepath.Join(t.TempDir(), "yugao")
-		s, err := OpenStatus(ctx, folder, WithStatusReviews(), WithGitHubClient(func(context.Context) (*github.Client, error) {
+		s, err := OpenStatus(ctx, folder, WithEnv(tenv(t)), WithStatusReviews(), WithGitHubClient(func(context.Context) (*github.Client, error) {
 			return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
 		}), func(o *options) { o.stateDir = state })
+
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,6 +211,7 @@ SELECT 'bulk'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', 
 }
 
 func TestAttackStatusMineQueryCountAndSearchFailure(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.quiesce(t)
 	folder := filepath.Dir(f.repo.Dir)
@@ -237,9 +241,10 @@ func TestAttackStatusMineQueryCountAndSearchFailure(t *testing.T) {
 	others.FailSearch("mine", "FORBIDDEN")
 	n0 := len(f.fake.Queries())
 	state := filepath.Join(t.TempDir(), "yugao")
-	s, err := OpenStatus(ctx, folder, WithStatusReviews(), WithGitHubClient(func(context.Context) (*github.Client, error) {
+	s, err := OpenStatus(ctx, folder, WithEnv(tenv(t)), WithStatusReviews(), WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
 	}), func(o *options) { o.stateDir = state })
+
 	if err != nil {
 		t.Fatal(err)
 	}

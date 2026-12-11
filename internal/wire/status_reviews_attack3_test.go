@@ -25,6 +25,7 @@ import (
 // A repository that is not registered, or has no owner/name, borrows no token: the
 // client's function is not called (10 章 5・10).
 func TestAttackStatusReviewsNoTokenBorrowedWithoutAPlace(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.fake.ServeOthers("me").Repo("octo", "hello", fakegithub.OtherPR{Number: 7, Author: "alice", Users: []string{"me"}})
 	folder := filepath.Dir(f.repo.Dir)
@@ -36,7 +37,7 @@ func TestAttackStatusReviewsNoTokenBorrowedWithoutAPlace(t *testing.T) {
 	}), func(o *options) { o.stateDir = state }}
 	read := func(dir string) readmodel.StatusReviews {
 		t.Helper()
-		s, err := OpenStatus(ctx, dir, opts...)
+		s, err := OpenStatus(ctx, dir, append([]Option{WithEnv(tenv(t))}, opts...)...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -70,6 +71,7 @@ func TestAttackStatusReviewsNoTokenBorrowedWithoutAPlace(t *testing.T) {
 // The search of the teams failing with a permission error: the PR the team was asked
 // about is "none" with team_unsure and the note, and the state is still ok (10 章 6).
 func TestAttackStatusReviewsTeamSearchForbidden(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	x.others.Repo("octo", "hello",
 		fakegithub.OtherPR{Number: 7, Title: "direct", Author: "alice", Users: []string{"me"}, UpdatedAt: time.Now()},
@@ -109,6 +111,7 @@ func TestAttackStatusReviewsTeamSearchForbidden(t *testing.T) {
 // The search of the viewer's own requests failing: the lists decide the direct rows, the
 // reason is in direct_note, and the state is still ok (design.md 8 章).
 func TestAttackStatusReviewsDirectSearchFails(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	x.others.FailSearch("direct", "FORBIDDEN")
 	r := x.read(t, x.folder, x.state(t))
@@ -123,9 +126,10 @@ func TestAttackStatusReviewsDirectSearchFails(t *testing.T) {
 // get_status {reviews: true} (MCP) and `status --json --reviews` (CLI) give the same keys
 // and values but the times (10 章 9). They are two scopes, so both are ok in a row.
 func TestAttackStatusReviewsMCPAndCLISaid(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	f := x.f
-	cli, err := OpenStatus(ctx, f.repo.Dir, x.opts(f.stateDir, WithStatusReviews())...)
+	cli, err := OpenStatus(ctx, f.repo.Dir, append([]Option{WithEnv(tenv(t))}, x.opts(f.stateDir, WithStatusReviews())...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,6 +169,7 @@ func TestAttackStatusReviewsMCPAndCLISaid(t *testing.T) {
 // widens the scope so a read asks for all registered repositories, and then the first
 // folder sees the minute wait.
 func TestAttackStatusReviewsOtherFolderIsRead(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	state := x.state(t)
 	if r := x.read(t, x.folder, state); r.State != readmodel.ReviewsOK {
@@ -200,13 +205,15 @@ func TestAttackStatusReviewsOtherFolderIsRead(t *testing.T) {
 // MCP, without reviews: neither agent-sync.json nor others-read.json is made, and the
 // token is not borrowed (10 章 9).
 func TestAttackStatusReviewsMCPWithoutReviewsMakesNoFile(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	f := x.f
 	borrowed := 0
-	s, err := OpenMCP(ctx, f.repo.Dir, WithGitHubClient(func(context.Context) (*github.Client, error) {
+	s, err := OpenMCP(ctx, f.repo.Dir, WithEnv(tenv(t)), WithGitHubClient(func(context.Context) (*github.Client, error) {
 		borrowed++
 		return nil, errors.New("not here")
 	}), func(o *options) { o.stateDir = f.stateDir })
+
 	if err != nil {
 		t.Fatal(err)
 	}

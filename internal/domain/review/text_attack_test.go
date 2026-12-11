@@ -23,7 +23,7 @@ func TestWarningsMoreCountBoundaries(t *testing.T) {
 		{21, "ほか 21 件の警告", "21 more warnings"},
 	} {
 		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-			withLang(t, l)
+			i18n.SetDefaultForTests(t, l)
 			var w Warnings
 			for range maxWarnings + tc.extra {
 				w.AddText(tWarnMerge, "abc", TrailerKey)
@@ -48,7 +48,7 @@ func TestWarningsMoreCountBoundaries(t *testing.T) {
 
 // The warnings of the trailers in Japanese are the sentences they were.
 func TestTrailerWarningsJapaneseIsAsItWas(t *testing.T) {
-	withLang(t, i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	var w Warnings
 	TrailerRefs([]LogCommit{
 		{OID: "aaaaaaaaaa", Parents: []string{"p", "q"}, Trailers: []string{"thr_x"}},
@@ -66,7 +66,7 @@ func TestTrailerWarningsJapaneseIsAsItWas(t *testing.T) {
 	var w2 Warnings
 	TrailerRefs([]LogCommit{{OID: "cccccccccc", Parents: []string{"p"}, Trailers: []string{"%s%d%!v(x)"}}}, &w2)
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		withLang(t, l)
+		i18n.SetDefaultForTests(t, l)
 		var w3 Warnings
 		TrailerRefs([]LogCommit{{OID: "cccccccccc", Parents: []string{"p"}, Trailers: []string{"%s%d%!v(x)"}}}, &w3)
 		if got := w3.List(); len(got) != 1 || !strings.Contains(got[0], "%s%d%!v(x)") || strings.Contains(got[0], "%!(EXTRA") {
@@ -80,7 +80,7 @@ func TestTrailerWarningsJapaneseIsAsItWas(t *testing.T) {
 
 // Too many trailers in English: the sentence takes the key and the number.
 func TestTooManyTrailersWarningInEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	ts := make([]string, maxTrailerRefs+5)
 	for i := range ts {
 		ts[i] = fmt.Sprintf("th_%026d", i)
@@ -165,7 +165,7 @@ func TestHiddenPartsCountsAndLanguages(t *testing.T) {
 		t.Errorf("ja = %q", got)
 	}
 	// HiddenParts follows i18n.Default() at the time of the call.
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	if got := HiddenParts(body); got[0] != "HTML comments 3" {
 		t.Errorf("default en = %q", got)
 	}

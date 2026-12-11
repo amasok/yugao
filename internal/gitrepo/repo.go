@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -32,13 +33,15 @@ type Repo struct {
 	dir    string // the directory yugao started in
 	common string // the common directory, absolute, without symbolic links
 	bare   bool   // the common directory is a bare repository (dir is in a worktree of it)
+	env    env.Env
 }
 
 // Open finds the repository dir is in: its common directory (git rev-parse
 // --path-format=absolute --git-common-dir, its real path). A bare repository outside its
-// worktrees is refused (ErrBare); a worktree attached to a bare repository opens.
-func Open(ctx context.Context, dir string) (*Repo, error) {
-	out, err := git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+// worktrees is refused (ErrBare); a worktree attached to a bare repository opens. Every
+// git it runs is found in e's PATH and runs with e's variables (narrowed, Environ).
+func Open(ctx context.Context, e env.Env, dir string) (*Repo, error) {
+	out, err := git(ctx, e, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		var ge *Error
 		if errors.As(err, &ge) && strings.Contains(ge.Msg, "path-format") {
@@ -53,7 +56,7 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 	if common, err = filepath.EvalSymlinks(common); err != nil {
 		return nil, err
 	}
-	r := &Repo{dir: dir, common: common}
+	r := &Repo{dir: dir, common: common, env: e}
 	bare, err := r.git(ctx, "rev-parse", "--is-bare-repository")
 	if err != nil {
 		return nil, err
@@ -64,7 +67,7 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 	// A plain repository is left to the callers' checks of its work tree as before
 	// (wire's checkOwnTree tells a borrowed .git from a missing work tree).
 	if r.bare {
-		if inside, err := git(ctx, dir, "rev-parse", "--is-inside-work-tree"); err != nil || strings.TrimSpace(inside) != "true" {
+		if inside, err := git(ctx, e, dir, "rev-parse", "--is-inside-work-tree"); err != nil || strings.TrimSpace(inside) != "true" {
 			return nil, ErrBare
 		}
 	}
@@ -96,14 +99,14 @@ func (r *Repo) CommonDir() string { return r.common }
 
 // git runs git on the common directory.
 func (r *Repo) git(ctx context.Context, args ...string) (string, error) {
-	out, err := run(ctx, r.common, maxOutput, append([]string{"--git-dir=" + r.common}, args...)...)
+	out, err := run(ctx, r.env, r.common, maxOutput, append([]string{"--git-dir=" + r.common}, args...)...)
 	return string(out), err
 }
 
 // CurrentBranch is the branch checked out where yugao started (in a worktree, that
 // worktree's branch): HEAD read in that directory, not through the common directory.
 func (r *Repo) CurrentBranch(ctx context.Context) (string, error) {
-	out, err := git(ctx, r.dir, "symbolic-ref", "-q", "HEAD")
+	out, err := git(ctx, r.env, r.dir, "symbolic-ref", "-q", "HEAD")
 	if err != nil {
 		return "", ErrDetached
 	}

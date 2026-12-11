@@ -11,6 +11,7 @@ import (
 // spec: 箇条書きのコメント. The thread screen draws the agent's Markdown, and m shows the
 // raw text; the overview's description switches the same way, on its own.
 func TestThreadMarkdownToggle(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: "- a\n- b\n\n`code` と [見える文字](https://evil.example/x)"}); err != nil {
@@ -52,6 +53,7 @@ func TestThreadMarkdownToggle(t *testing.T) {
 // The input's ctrl+p shows the body drawn, and again goes back to writing it; keys do not
 // write into the hidden textarea.
 func TestInputPreviewCtrlP(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	r := start(t, f.options())
 	r.waitFor("feat/x → main")

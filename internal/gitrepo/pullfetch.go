@@ -41,7 +41,7 @@ func checkPRFetch(req outbox.PRFetchRequest) error {
 	if !validURL(req.URL) || len(req.Allowed) == 0 {
 		return fmt.Errorf("%w: the URL to fetch from", ErrInvalid)
 	}
-	if _, _, ok := GitHubRepoOf(req.URL); !ok && !localRemotes {
+	if _, _, ok := GitHubRepoOf(req.URL); !ok {
 		return stop(outbox.FFNotTheRepository, redactURL(req.URL))
 	}
 	for _, p := range outbox.FFPins(req.Runs) {

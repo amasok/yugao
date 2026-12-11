@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"testing"
 	"unicode"
 )
 
@@ -108,8 +109,21 @@ func (t Text) form(l Lang, n int) string {
 var current atomic.Int32 // Ja at start
 
 // SetDefault sets the language that Error() uses. Only cmd/yugao/main.go
-// calls it (archtest); tests reset it with their own helper.
+// calls it (archtest); tests use SetDefaultForTests.
 func SetDefault(l Lang) { current.Store(int32(l)) }
+
+// SetDefaultForTests sets the default language for the rest of the test and puts back
+// the one before it when the test ends. The default is the process's, so a test that
+// calls it is not parallel (archtest's serialTests, openspec/changes/test-env
+// design-tests.md 4 章). It panics outside the tests.
+func SetDefaultForTests(tb testing.TB, l Lang) {
+	if !testing.Testing() {
+		panic("i18n: SetDefaultForTests outside the tests")
+	}
+	tb.Helper()
+	old := current.Swap(int32(l))
+	tb.Cleanup(func() { current.Store(old) })
+}
 
 // Default returns the language set by SetDefault (Japanese until then).
 func Default() Lang { return Lang(current.Load()) }

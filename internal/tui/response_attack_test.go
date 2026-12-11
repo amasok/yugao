@@ -23,7 +23,7 @@ func (f *pubFixture) rawStore(t *testing.T) *sql.DB {
 
 // While the pull request is open, X does not close the change, and asks nothing.
 func TestAttackCloseRefusedWhilePROpen(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	f.publishedBefore(t)
 	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) { d.HeadOID = f.repo.OID("feat/x") })
@@ -43,9 +43,9 @@ func TestAttackCloseRefusedWhilePROpen(t *testing.T) {
 // A merged pull request with an operation held or failed: X discards it, then closes, and
 // the closer is the user's.
 func TestAttackCloseMergedDiscardsHeldOps(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"held", "failed"} {
 		t.Run(state, func(t *testing.T) {
-			t.Setenv("XDG_STATE_HOME", t.TempDir())
 			f := newPubFixture(t)
 			f.publishedBefore(t)
 			f.pulls.EditReview(1, func(d *fakegithub.ReviewData) { d.HeadOID = f.repo.OID("feat/x") })

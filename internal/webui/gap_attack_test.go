@@ -2,6 +2,7 @@ package webui
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -14,12 +15,40 @@ import (
 // The idle stop is put off only by requests the gate let through, and begin / refresh
 // each have their own RefreshGap, which a clock that went back does not hold up.
 
+// The idle times of these tests are long next to one request, which takes longer when the
+// tests run in parallel on few CPUs (-cpu 2 under -race: a GET of the screens took over two
+// seconds), and the requests go on for twice as long. gapIdle is for the tests where the
+// server should stop; putOffIdle, longer, for those where it must not.
+const (
+	gapIdle    = 2 * time.Second
+	putOffIdle = 5 * time.Second
+)
+
+// refusedReq is f.req for a request the server may refuse by having stopped (it is idle):
+// stopped is true when the request could not be made and the server is done.
+func (f *fixture) refusedReq(hc *http.Client, method, path string, body []byte, edit ...func(*http.Request)) (code int, stopped bool) {
+	f.t.Helper()
+	resp, err := hc.Do(f.newReq(f.srv, method, path, body, edit...))
+	if err != nil {
+		select {
+		case <-f.srv.Done():
+			return 0, true
+		case <-time.After(5 * time.Second):
+			f.t.Fatal(err)
+		}
+	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode, false
+}
+
 // GETs the gate refuses (no cookie, a wrong Host, a wrong cookie) do not put the idle
 // stop off: someone who cannot log in cannot keep the server alive.
 func TestAttackIdleNotPutOffByRefusedGets(t *testing.T) {
-	f := newFixture(t, func(o *Options) { o.Idle = time.Second })
+	t.Parallel()
+	f := newFixture(t, func(o *Options) { o.Idle = gapIdle })
 	stranger := &http.Client{Timeout: time.Minute}
-	until := time.Now().Add(3 * time.Second)
+	until := time.Now().Add(2 * gapIdle)
 	var refused atomic.Int32
 	for i := 0; time.Now().Before(until); i++ {
 		select {
@@ -38,7 +67,13 @@ func TestAttackIdleNotPutOffByRefusedGets(t *testing.T) {
 			case 2:
 				edit = append(edit, func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "yugao", Value: "wrong"}) })
 			}
-			code, _ := f.req(stranger, f.srv, http.MethodGet, path, nil, edit...)
+			code, stopped := f.refusedReq(stranger, http.MethodGet, path, nil, edit...)
+			if stopped {
+				if refused.Load() == 0 {
+					t.Fatal("stopped before any refused request was sent")
+				}
+				return
+			}
 			if code == http.StatusOK {
 				t.Fatalf("a stranger read %s", path)
 			}
@@ -46,19 +81,23 @@ func TestAttackIdleNotPutOffByRefusedGets(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	// It stops gapIdle after the login, well before the requests end; refused requests
+	// that put it off would keep it alive until gapIdle after the last one.
 	select {
 	case <-f.srv.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Second):
 		t.Fatal("refused GETs kept the server alive")
 	}
 }
 
 // Each of the two GETs puts the idle stop off by itself (not only the two together).
 func TestAttackIdlePutOffByEachGet(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/api/screens", "/api/results/none"} {
 		t.Run(path, func(t *testing.T) {
-			f := newFixture(t, func(o *Options) { o.Idle = time.Second })
-			until := time.Now().Add(2500 * time.Millisecond)
+			t.Parallel()
+			f := newFixture(t, func(o *Options) { o.Idle = putOffIdle })
+			until := time.Now().Add(2*putOffIdle + 500*time.Millisecond)
 			for time.Now().Before(until) {
 				f.req(f.hc, f.srv, http.MethodGet, path, nil)
 				select {
@@ -73,8 +112,9 @@ func TestAttackIdlePutOffByEachGet(t *testing.T) {
 
 // A GET with another method, or a POST that the gate refuses, does not put it off either.
 func TestAttackIdleNotPutOffByRefusedPosts(t *testing.T) {
-	f := newFixture(t, func(o *Options) { o.Idle = time.Second })
-	until := time.Now().Add(3 * time.Second)
+	t.Parallel()
+	f := newFixture(t, func(o *Options) { o.Idle = gapIdle })
+	until := time.Now().Add(2 * gapIdle)
 	for time.Now().Before(until) {
 		select {
 		case <-f.srv.Done():
@@ -82,17 +122,22 @@ func TestAttackIdleNotPutOffByRefusedPosts(t *testing.T) {
 		default:
 		}
 		// no CSRF header, no Origin
-		f.req(f.hc, f.srv, http.MethodPost, "/api/screens/refresh", []byte("{}"), func(r *http.Request) {
+		if _, stopped := f.refusedReq(f.hc, http.MethodPost, "/api/screens/refresh", []byte("{}"), func(r *http.Request) {
 			r.Header.Del("X-Yugao-CSRF")
 			r.Header.Del("Origin")
-		})
+		}); stopped {
+			return
+		}
 		// a method the route does not take
-		f.req(f.hc, f.srv, http.MethodDelete, "/api/screens", nil)
+		if _, stopped := f.refusedReq(f.hc, http.MethodDelete, "/api/screens", nil); stopped {
+			return
+		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	// (as in TestAttackIdleNotPutOffByRefusedGets)
 	select {
 	case <-f.srv.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Second):
 		t.Fatal("refused requests kept the server alive")
 	}
 }
@@ -101,6 +146,7 @@ func TestAttackIdleNotPutOffByRefusedPosts(t *testing.T) {
 // begin's gap go (issue #83), once in RefreshGap; a cancel of another session frees
 // nothing; the cancelled session cannot be finished.
 func TestAttackCancelLetsTheGapGoOnce(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	code, b := f.begin(id)
@@ -135,6 +181,7 @@ func TestAttackCancelLetsTheGapGoOnce(t *testing.T) {
 
 // begin and refresh have a gap each: one does not hold up the other.
 func TestAttackBeginAndRefreshGapsAreSeparate(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	if code, _ := f.post("/api/screens/refresh", struct{}{}); code != http.StatusOK {
 		t.Fatalf("refresh = %d", code)
@@ -153,6 +200,7 @@ func TestAttackBeginAndRefreshGapsAreSeparate(t *testing.T) {
 
 // Parallel begins: exactly one gets past the gap, the others are 429, and nothing races.
 func TestAttackBeginParallelOnePasses(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	f.now.add(RefreshGap)
@@ -185,6 +233,7 @@ func TestAttackBeginParallelOnePasses(t *testing.T) {
 
 // Parallel refreshes the same way.
 func TestAttackRefreshParallelOnePasses(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.now.add(RefreshGap)
 	const n = 16
@@ -217,6 +266,7 @@ func TestAttackRefreshParallelOnePasses(t *testing.T) {
 // The clock going back does not refuse the refresh; the gap then counts from the new
 // time, and a clock that goes forward past the gap lets the next one through.
 func TestAttackRefreshClockBack(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.now.add(RefreshGap)
 	if code, _ := f.post("/api/screens/refresh", struct{}{}); code != http.StatusOK {
@@ -236,6 +286,7 @@ func TestAttackRefreshClockBack(t *testing.T) {
 
 // The same for begin, and a begin whose choices were refused leaves the gap as it was.
 func TestAttackBeginClockBackAndRefusedChoices(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	f.now.add(RefreshGap)
@@ -259,6 +310,7 @@ func TestAttackBeginClockBackAndRefusedChoices(t *testing.T) {
 // A begin refused for the gap does not ask the store or the passkey again: it leaves the
 // session of the begin before as it was.
 func TestAttackBeginRefusedByGapKeepsSession(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	code, first := f.begin(id)

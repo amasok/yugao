@@ -9,14 +9,6 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// withLang sets the language of Error() and of the words written in i18n.Default() for one
-// test, and puts Japanese back after it (the tests of this package are not parallel).
-func withLang(t *testing.T, l i18n.Lang) {
-	t.Helper()
-	i18n.SetDefault(l)
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-}
-
 func noJapanese(t *testing.T, what string, ss ...string) {
 	t.Helper()
 	for _, s := range ss {
@@ -54,7 +46,7 @@ func TestErrorsInEnglish(t *testing.T) {
 	if got, want := i18n.Message(i18n.En, ErrTooManyOps), "up to 20 can be sent at once; remove some"; got != want {
 		t.Errorf("en = %q, want %q", got, want)
 	}
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	if got := ErrOffline.Error(); got != "cannot reach GitHub" {
 		t.Errorf("Error() in English = %q", got)
 	}
@@ -130,7 +122,7 @@ func TestChangesInEnglish(t *testing.T) {
 // Short is for a body sent to GitHub: "" stays "", in every language; ShortLabel is to show.
 func TestShortAndShortLabel(t *testing.T) {
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		withLang(t, l)
+		i18n.SetDefaultForTests(t, l)
 		if Short("") != "" || Short("abcdef0123") != "abcdef0" || Short("abc") != "abc" {
 			t.Errorf("%v: Short = %q, %q", l, Short(""), Short("abcdef0123"))
 		}
@@ -143,7 +135,7 @@ func TestShortAndShortLabel(t *testing.T) {
 // What is kept with an operation is written in i18n.Default() when it is decided: in
 // English it has no Japanese.
 func TestKeptWordsInEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	p := MergePayload{PRNodeID: "PR_1", HeadOID: "aaaaaaa", BaseBranch: "main", BaseRepo: "o/n"}
 	at := time.Unix(0, 0)
 	for _, s := range []PRState{
@@ -211,9 +203,9 @@ func TestSentIsTheSameInEveryLanguage(t *testing.T) {
 			withJa.Digest(),
 		}
 	}
-	withLang(t, i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	ja := sent()
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	en := sent()
 	if strings.Join(ja, "\n") != strings.Join(en, "\n") {
 		t.Fatalf("ja = %q\nen = %q", ja, en)

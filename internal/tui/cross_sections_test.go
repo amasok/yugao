@@ -237,7 +237,7 @@ func TestCrossSectionsNotesOnlyHaveNoCount(t *testing.T) {
 }
 
 func TestCrossSectionsEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	c := sectionsModel(CrossOptions{Lang: i18n.En})
 	s := crossScreen(c)
 	for _, want := range []string{"▾ My changes 2", "▸ No one asked 1", "z/Z fold"} {

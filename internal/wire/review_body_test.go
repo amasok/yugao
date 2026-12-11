@@ -35,6 +35,7 @@ func (w *theirsFixture) convThread(t *testing.T, id string) readmodel.Thread {
 }
 
 func TestReviewBodyWithoutConversation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		by    string // who drafts the body: agent or user
@@ -95,6 +96,7 @@ func TestReviewBodyWithoutConversation(t *testing.T) {
 // With neither a body nor a line comment, a comment and a request for changes are refused
 // here (GitHub refuses them as UNPROCESSABLE); an approval alone goes.
 func TestReviewEmptyRefusedWithoutConversation(t *testing.T) {
+	t.Parallel()
 	for _, ev := range []string{readmodel.ReviewComment, readmodel.ReviewRequestChanges} {
 		w := newTheirs(t)
 		c := w.start(t)

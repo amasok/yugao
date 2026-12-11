@@ -14,12 +14,22 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testguard"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
 
 func TestMain(m *testing.M) { testguard.Main(m) }
+
+// Every git of the tests runs with gitfixture's environment, the process's, set before any
+// test runs (openspec/changes/test-env design-tests.md 6 章).
+func init() {
+	if err := gitfixture.ProcessEnv(); err != nil {
+		panic(err)
+	}
+}
 
 // agent is the agent that writes from "another process" in the tests.
 var agent = actor.AgentMCP("claude-code")
@@ -29,6 +39,7 @@ var agent = actor.AgentMCP("claude-code")
 // MCP server), with a connection of its own.
 type fixture struct {
 	repo   *gitfixture.Repo
+	env    env.Env // the test's own environment (XDG folders), for every wire.Open of the test
 	tui    *wire.Services
 	other  *wire.Services
 	change string
@@ -47,9 +58,9 @@ func newFixture(t *testing.T) *fixture {
 func openFixture(t *testing.T, r *gitfixture.Repo) *fixture {
 	t.Helper()
 	ctx := context.Background()
-	f := &fixture{repo: r}
+	f := &fixture{repo: r, env: testenv.New(t)}
 	var err error
-	if f.other, err = wire.Open(ctx, r.Dir); err != nil {
+	if f.other, err = wire.Open(ctx, r.Dir, wire.WithEnv(f.env)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.other.Close() })
@@ -58,7 +69,7 @@ func openFixture(t *testing.T, r *gitfixture.Repo) *fixture {
 		t.Fatal(err)
 	}
 	f.change = c.ID
-	if f.tui, err = wire.Open(ctx, r.Dir); err != nil {
+	if f.tui, err = wire.Open(ctx, r.Dir, wire.WithEnv(f.env)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.tui.Close() })

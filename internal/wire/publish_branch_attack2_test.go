@@ -15,6 +15,7 @@ import (
 // The store's rows written after the screen opened, in ways the first attack test does not
 // cover: only the case, a trailing space, both the branches at once, the remote's name.
 func TestAttackPublishRowChangedSubtle(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		setup func(f *pubFixture)
@@ -57,6 +58,7 @@ func TestAttackPublishRowChangedSubtle(t *testing.T) {
 // The screen's values handed back differ from the store's, which did not change: the
 // user's input is tampered with (the TUI or an MCP caller built it wrong).
 func TestAttackPublishApproveInputTampered(t *testing.T) {
+	t.Parallel()
 	mut := map[string]func(*app.ApproveInput){
 		"repo case":        func(in *app.ApproveInput) { in.Repo = strings.ToUpper(in.Repo) },
 		"repo no slash":    func(in *app.ApproveInput) { in.Repo = "octohello" },
@@ -88,6 +90,7 @@ func TestAttackPublishApproveInputTampered(t *testing.T) {
 
 // Nothing is pushed or created, even when sending right after the refused approval.
 func TestAttackPublishNothingSentAfterRefusal(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
 	f.repo.Git("branch", "feat/other", "feat/x")
@@ -109,6 +112,7 @@ func TestAttackPublishNothingSentAfterRefusal(t *testing.T) {
 
 // Approving again (the screen opened with Again): the same binding holds.
 func TestAttackPublishAgainRowChanged(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	f.exec(t, `UPDATE outbox SET state = 'failed' WHERE seq = 1`)
@@ -130,6 +134,7 @@ func TestAttackPublishAgainRowChanged(t *testing.T) {
 // A head that became the base after approving once is refused when approving again, and
 // the screen does not open.
 func TestAttackPublishHeadIsBaseAgain(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	f.exec(t, `UPDATE outbox SET state = 'failed' WHERE seq = 1`)

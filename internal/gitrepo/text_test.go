@@ -12,13 +12,6 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// withLang sets the language of Error() for one test (Issue #46).
-func withLang(t *testing.T, l i18n.Lang) {
-	t.Helper()
-	i18n.SetDefault(l)
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-}
-
 // The errors of running git are written in the language of whoever shows them (Issue
 // #46): in English, no Japanese, and errors.Is still sees the sentinels.
 func TestErrorsInEnglish(t *testing.T) {
@@ -48,7 +41,7 @@ func TestErrorsInEnglish(t *testing.T) {
 
 // Why a .asana.json is not read is written when it is read, in the language of now.
 func TestTaskFileWhyInEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	p := filepath.Join(t.TempDir(), ".asana.json")
 	if err := os.Mkdir(p, 0o700); err != nil {
 		t.Fatal(err)
@@ -64,7 +57,7 @@ func TestTaskFileWhyInEnglish(t *testing.T) {
 func TestHookValueSameInEnglish(t *testing.T) {
 	ctx := context.Background()
 	work, _ := repos(t)
-	r, err := Open(ctx, work)
+	r, err := Open(ctx, osEnv, work)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +70,7 @@ func TestHookValueSameInEnglish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	en, err := r.PushRuns(ctx, "origin")
 	if err != nil {
 		t.Fatal(err)
