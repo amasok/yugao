@@ -55,7 +55,8 @@
   - 直列に残したもの: 時間 (`TestAttackMigrateBusy`・`TestGlobalRegistry1000EntriesPerformance`)、`t.Chdir` (`TestOwnTreeRelativeDir`)、言語の既定で作る文を見るもの 24。エラーの文だけを見る `TestEnglishLookupReviewerUnconfirmedIsAnError` は `i18n.Message(i18n.En, err)` にして並列に。`TestGitComesFromTheEnvInEveryEntry` はプロセスの PATH から git を外さず、`Env` の PATH の git (動くたびに印を書く) が動いたことで確かめる。ほかは `Env` で分けて並列に
   - `running` はなし (`go test` の `-parallel` の既定)。手元 (10 コア、`-race` なし): 既定 466 秒・4 で 568 秒・8 で 483 秒
 - [x] 4.3 各テストの頭に `t.Parallel()`、`parallelPackages` に `internal/wire`
-- [ ] 4.4 確かめ: `go test -race -count=3 -shuffle=on ./internal/wire` と `-cpu 2` の回、時間の前後
+- [x] 4.4 確かめ: `go test -race -count=3 -shuffle=on ./internal/wire` と `-cpu 2` の回、時間の前後
+  - 並べ替えの 3 回 (1 回ずつ) と `-cpu 2` の回とも通る。手元の時間 (10 コア): `-race` なし 714 秒 → 466 秒、`-race` あり 1097 秒 → 896〜995 秒。`sys` が `user` の 3 倍ほどあり (git の起動)、`-race` では縮みが小さい
 
 ## 5. tui のテストを並列に、cross 以外 (PR 5)
 - [ ] 5.1 `internal/tui/harness_test.go`: `TestMain` で `gitfixture.ProcessEnv()`。fixture (`newPubFixture` ほか) が `wire.WithEnv(testenv.New(t))` を付け、`XDG_STATE_HOME` の `t.Setenv` を消す
