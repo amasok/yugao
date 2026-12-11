@@ -23,9 +23,6 @@ const (
 	DefaultWait = 300 * time.Second
 )
 
-// waitPoll is how often Wait looks.
-var waitPoll = time.Second
-
 var errWaitRange = i18n.Errorf(tWaitRange)
 
 // WaitOptions change Wait.
@@ -50,7 +47,7 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 	}
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
-	tick := time.NewTicker(waitPoll)
+	tick := time.NewTicker(q.waitPoll)
 	defer tick.Stop()
 	dv, _ := q.store.(DataVersioner)
 	var last int64

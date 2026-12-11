@@ -54,8 +54,8 @@ var ErrNoPlannedPlace = i18n.Errorf(tNoPlannedPlace)
 var ErrPlannedRunning = i18n.Errorf(tPlannedRunning)
 
 // plannedRepoWait bounds the wait for one repository: its worktrees (a second) and its
-// store (a FIFO put in place of it never comes back). A variable for the tests.
-var plannedRepoWait = crossPeekWait + time.Second
+// store (a FIFO put in place of it never comes back). PlannedReads.wait changes it.
+const plannedRepoWait = crossPeekWait + time.Second
 
 // plannedRepoRunning is the note of a repository whose reading, given up on (out of
 // time), still runs: another is not begun beside it.
@@ -67,6 +67,16 @@ func plannedRepoRunning() string { return tReading.In(i18n.Default()) }
 type PlannedReads struct {
 	mu      sync.Mutex
 	reading map[string]bool
+	// wait bounds the wait for one repository (0: plannedRepoWait). The tests shorten it.
+	wait time.Duration
+}
+
+// repoWait is how long one repository is waited for. A nil r waits plannedRepoWait.
+func (r *PlannedReads) repoWait() time.Duration {
+	if r == nil || r.wait <= 0 {
+		return plannedRepoWait
+	}
+	return r.wait
 }
 
 // begin marks name as being read; false when it already is. A nil r marks nothing.
@@ -199,14 +209,14 @@ func plannedWorktreesDir(reg Registration, r RegisteredRepo) string {
 	return reg.Worktrees
 }
 
-// plannedRepo reads the planned branches of r under dir, at most plannedRepoWait, not
+// plannedRepo reads the planned branches of r under dir, at most reads.repoWait(), not
 // beside a reading of r (reads) given up on that still runs.
 func plannedRepo(ctx context.Context, reads *PlannedReads, regPort PlannedRegistry, peeker HeadsPeeker, r RegisteredRepo, dir string) readmodel.PlannedRepo {
 	rk := r.RepoKey()
 	if !reads.begin(rk) {
 		return readmodel.PlannedRepo{Key: rk, Name: r.Name, Text: plannedRepoRunning()}
 	}
-	ctx, cancel := context.WithTimeout(ctx, plannedRepoWait)
+	ctx, cancel := context.WithTimeout(ctx, reads.repoWait())
 	defer cancel()
 	ch := make(chan readmodel.PlannedRepo, 1)
 	go func() {
