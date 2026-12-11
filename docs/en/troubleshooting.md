@@ -142,6 +142,10 @@ A change with sending operations left (including held and failed ones) cannot be
 
 The message is 「設定のフォルダ (…) がこのフォルダの中にあるので、登録を使えません」. `$XDG_CONFIG_HOME/yugao` is inside the folder you opened (or inside a registered repository). Registrations in a place a sandbox can write are not used. Move `XDG_CONFIG_HOME` outside the folder ([Install](install.md#registering-for-the-cross-repository-screen-folderstoml)).
 
+### "Cannot write: the file system of … does not support file locks (flock)"
+
+The Japanese message is 「… のファイルシステムではファイルのロック (flock) が使えないため、書き込めません」. yugao's folders (`$XDG_CONFIG_HOME/yugao`, `$XDG_STATE_HOME/yugao`) are on a file system without file locks (some network disks or FUSE). Writes such as registrations take a lock first so that two yugao processes do not write at once, so nothing is written without it. Set `XDG_CONFIG_HOME` and `XDG_STATE_HOME` to folders on a local disk that supports locks. Copy what is in the old `yugao/` folders to the new place to keep using it.
+
 ### Lines show "no data", "different version" or "cannot read"
 
 These are 「データなし」, 「版が違います」 and 「読めません」. See the table of [state lines on the cross-repository screen](tui.md#cross-repository-screen). For 「版が違います (古い yugao のデータ)」 (data from an older yugao), you can migrate and enter with `enter` → `y` ([Migrating an old-version store and entering](tui.md#migrating-an-old-version-store-and-entering)).
