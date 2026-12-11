@@ -440,7 +440,6 @@ var serialTests = map[string]map[string]string{
 		"TestEnglishBodyBlockedOnEmptyPending":                         langDefault,
 		"TestEnglishBodyHeldWhenEmptyPendingAppears":                   langDefault,
 		"TestEnglishBodyChangedAfterApprovalIsNotTakenForEmptyPending": langDefault,
-		"TestEnglishLookupReviewerUnconfirmedIsAnError":                langDefault,
 		"TestEnglishLookupReviewerUnknownNameIsARowWithAReason":        langDefault,
 		"TestGitHubLangApproveJaSendEn":                                langDefault,
 		"TestGitHubLangApproveEnSendJaAndOldPayload":                   langDefault,
