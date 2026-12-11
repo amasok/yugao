@@ -13,7 +13,7 @@ yugao を、言葉と決まりがまとまる単位 (境界づけられたコン
 | **書き手** | 書き手の種類 (`user:tui`・`user:web`・`agent:cli`・`agent:mcp:<名前>`・`github:<login>`)、書き手ごとにできる操作 (`actor.Check`)、自分の PR だけの操作 (`MineOnly`) | `internal/domain/actor` | 1、`user:web` は ADR 0112 |
 | **送り出し** (中心) | GitHub への操作の種類、承認の種類と指紋、状態の移り方、再送してよいか、照合、印、承認の署名と取り消し | 決まり: `internal/domain/outbox` / ユースケース: `internal/app` (`Publish` と publish.go・respond*.go・review_send.go・merge.go・reviewers.go・webapprove.go) / 表: `internal/store/outbox.go` / 送る: `internal/ghsync` (`Sender`) / 鍵: `internal/approvalkey` | 1 (PR の作成)、2 (返信・解決・依頼・merge)、3 (レビューの提出) |
 | **PR の同期** | PR・レビュー・スレッドの取り込み、GitHub のスレッドとローカルのスレッドの対応、取り込みの頻度と休み、PR の結び付きの署名 | 決まり: `internal/domain/review` (github.go) / ユースケース: `app.Sync` (sync.go) / 読む: `internal/ghsync` (`Importer`) | 2 |
-| **横断** | 登録したリポジトリの一覧、各リポジトリの store を読むだけで開く・確かめた移行、ほかの人の PR の一覧 (メモリだけ)、PR 予定の worktree | ユースケース: `app.Cross` (cross.go・planned.go・status*.go) / 登録: `internal/workspace` / ghq: `internal/ghq` / store の口: `store.OpenReadOnly`・`OpenExisting`・`OpenMigrateFrom` | ADR 0111・0113 |
+| **横断** | 登録したリポジトリの一覧 (並べ方の型は `review/board.go`・`others.go`)、各リポジトリの store を読むだけで開く・確かめた移行、ほかの人の PR の一覧 (メモリだけ)、PR 予定の worktree | ユースケース: `app.Cross` (cross.go・planned.go・status*.go) / 登録: `internal/workspace` / ghq: `internal/ghq` / store の口: `store.OpenReadOnly`・`OpenExisting`・`OpenMigrateFrom` | ADR 0111・0113 |
 | **Web の承認** | 本人確認 (WebAuthn) つきの承認、鍵の登録、challenge | 入り口: `internal/webui` / 確かめ: `internal/webauthn` (共有の型、標準ライブラリだけ) / ユースケース: `app` の web*.go / 鍵の一覧: `internal/approvalkey` (webcreds.go) | ADR 0112 |
 | **git 連携** (腐敗防止層) | git CLI の呼び出し、差分の解析、コミットと trailer の読み取り、ref の取得、fast-forward の push、他者の PR と早送りの fetch | `internal/gitrepo` | 1 |
 | **GitHub 連携** (腐敗防止層) | GraphQL のクエリと mutation、トークン (`gh` から借りる)、上限、エラーの見分け、GitHub の JSON の型 | `internal/github` (型はパッケージの各ファイル。`model` のサブパッケージはない) と、内側の型への翻訳の `internal/ghsync` | 1 |
@@ -54,7 +54,9 @@ yugao を、言葉と決まりがまとまる単位 (境界づけられたコン
                            └──────────────────────┘
 ```
 
-ポート (interface) はすべて `internal/app` で、使う側として定義する (ADR 0005)。例外は `agentask.Asker` で、TUI (入り口) が直接持つ。
+ポート (interface) はすべて `internal/app` で、使う側として定義する (ADR 0005)。例外は `agentask.Asker` で、TUI (入り口) が直接持ち、エージェントへの質問のユースケース (`app/ask.go`) は質問の文章を組み立てるだけ。逆向きに、入り口の `internal/webui` が app のポート `app.WebRegistrar` (TUI の `W` の鍵の登録) を実装する。
+
+adapter は app を import できない (archtest) ので、adapter の型・エラーから app の型・エラーへの最後の写しは `internal/wire` の小さな型が持つ: `wire.go` の `linkVerifier`・`agentCounter`・`keyAdapter`・`storeAdapter`、`status_reviews.go` の `othersGate`・`registryGate`、`cross.go` の `registryAdapter`・`registryPeeker`・`othersReader`・`syncers` など、`approval.go` の `readOnly`。例: `approvalkey.ErrNoKey` → `app.ErrNoKey`、`store.ErrSendLocked` → `app.ErrSendBusy`、承認の鍵がないときの `keyAdapter.Verify` は偽 (= 送らない)。これも腐敗防止層の一部で、安全に関わる写し (鍵がないときの扱い) を含む。
 
 ## 関係ごとの説明
 
@@ -96,7 +98,7 @@ yugao を、言葉と決まりがまとまる単位 (境界づけられたコン
 ### 横断 → ローカルの保存・ホストのファイル
 
 - 登録は `internal/workspace` が読み書きし、app は `Registry`・`PlannedRegistry`・`RepoRegistry` のポートで受ける。登録したリポジトリの store は `Peeker` (読むだけ) と `Syncers` (自分の PR の取り込みだけ書く) のポートで開く。横断の画面は GitHub に書かない ([ADR 0111](adr/0111-cross-repo-view.md)・[0113](adr/0113-global-registry-and-bare-worktrees.md))。
-- 今の形の注意: ポートの実装 (`registryAdapter`・`folders`、`registryPeeker`・`peeker` など) が `internal/wire/cross.go` にあり、repos.toml 用と folders.toml 用が対になって 2 組ある。作業ツリーの持ち主の確かめ (`wire/registered.go`) も wire にある。腐敗防止層としては workspace に寄せるのが本来の形 (見直しの報告の C11)。
+- 今の形の注意: ポートの実装 (`registryAdapter`・`folders`、`registryPeeker`・`peeker` など) が `internal/wire/cross.go` にあり、repos.toml 用と folders.toml 用が対になって 2 組ある。作業ツリーの持ち主の確かめ (`wire/registered.go`) も wire にある。`Registry` は `app.Registration` などの app の型を返し、`Syncers.Open` は `*app.Sync` を返すので、adapter を丸ごと workspace には移せない。処理と確かめは workspace に寄せ、app の型への写しだけを wire に薄く残すのが本来の形 (見直しの報告の C11)。
 
 ### Web の承認 → 送り出し
 
@@ -104,15 +106,18 @@ yugao を、言葉と決まりがまとまる単位 (境界づけられたコン
 
 ## 翻訳する場所のまとめ (腐敗防止層の一覧)
 
+ポートは主なものだけを書く。全部は `grep -n 'interface {' internal/app/*.go` で見る (ほかに `HeadsPeeker`・`StatusPlannedReader`・`OthersReady`・`StatusRepos`・`ApprovalStore`・`DataVersioner`・`SendLock` など)。
+
 | 境界 | 翻訳する場所 | app のポート |
 |---|---|---|
 | git の出力 ⇔ 差分・コミットの型 | `internal/gitrepo` | `Git`・`PublishGit`・`FFGit`・`TheirsGit`・`WorktreeFinder` |
 | 差分の hunk ⇔ 位置の当て直し | `internal/domain/anchor` (`Map`) | (domain の関数) |
 | GitHub の JSON ⇔ github の型 | `internal/github` | — (app は使わない) |
-| github の型 ⇔ review・outbox の型、GitHub のエラー ⇔ 送り出しの結果 | `internal/ghsync` | `Remote`・`PRReader`・`TheirsReader`・`OthersPRs`・`FFRemote` |
+| github の型 ⇔ review・outbox の型、GitHub のエラー ⇔ 送り出しの結果 | `internal/ghsync` | `Remote`・`PRReader`・`TheirsReader`・`OthersPRs`・`StatusReviewsReader`・`FFRemote` |
 | GitHub のスレッド ⇔ ローカルのスレッド | `app.Sync` の反映 (`apply`) と `internal/domain/review` (github.go) | — |
 | repos.toml・folders.toml ⇔ 登録の型 | `internal/workspace` (と、今は `internal/wire/cross.go` の adapter) | `Registry`・`PlannedRegistry`・`RepoRegistry` |
 | 鍵のファイル ⇔ 署名・取り消し・回数 | `internal/approvalkey` | `Signer`・`LinkVerifier`・`LinkSigner`・`TheirsSigner`・`WebCredentials`・`AgentSyncCounter`・`OthersGate` |
+| adapter の型・エラー ⇔ app の型・エラー | `internal/wire` (`keyAdapter`・`storeAdapter`・`linkVerifier`・`agentCounter`・`othersGate`・`registryAdapter`・`syncers` など) | (上のポートの実装) |
 | WebAuthn の応答 ⇔ 確かめた証 | `internal/webauthn` | (共有の型の関数) |
 | エージェントのコマンドの出力 ⇔ 答え | `internal/agentask` | `agentask.Asker` (TUI が持つ) |
 | 入り口 ⇔ 書き手 | 入り口 (TUI は `user:tui`、Web は `user:web`、CLI は `agent:cli`、MCP は `agent:mcp:<名前>`) | — |

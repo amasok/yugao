@@ -97,9 +97,7 @@
 | 入り口 | entry point | TUI (`internal/tui`)・Web の承認 (`internal/webui`)・CLI (`internal/cli`)・MCP サーバー (`internal/mcpserver`) |
 | ユースケース | use case | 入り口が呼ぶ app 層の操作 (`internal/app`)。入り口に依存しない |
 | 読み取りモデル | read model / `readmodel` | 入り口が表示に使う型。app の読み取り (`Query` など) が返す |
-| 横断の画面 | cross-repo view / `app.Cross` | リポジトリの外で開く、登録したリポジトリの一覧。各リポジトリの store を読むだけで開く ([ADR 0111](adr/0111-cross-repo-view.md)・[0113](adr/0113-global-registry-and-bare-worktrees.md)) |
-| 登録 | registration / `repos.toml` | 横断の画面に出すリポジトリの一覧。ホストの設定に持ち、リポジトリの中には置かない |
 | 集約 | aggregate | 1 つのトランザクションで守る決まりのまとまり。変更・ラウンド・スレッド・PR の写し・承認と送り出しの操作 ([集約と不変条件](aggregates.md)) |
 | 腐敗防止層 | anti-corruption layer | 外 (git・GitHub・ホストのファイル・外のコマンド) の形を内側の型に読み替える adapter。`gitrepo`・`github` と `ghsync`・`workspace`・`approvalkey` など ([コンテキストマップ](context-map.md)) |
-| 横断の画面 | cross-repo view / `app.Cross`・`tui.CrossModel` | リポジトリでないフォルダ (org のフォルダ) で TUI を開いたときの画面。登録したリポジトリの store を読むだけで開いて、変更を 1 つの一覧に出す。書くのは自分の PR の取り込みと、利用者が確かめた移行だけ (ADR 0111) |
-| 登録 (フォルダの) | registration / `workspace.Folder`・`app.Registration` | 横断の画面に出すリポジトリの一覧。フォルダの実体のパスごとに、直下の名前と GitHub の `owner/name` をホストの設定 (`$XDG_CONFIG_HOME/yugao/folders.toml`) に持つ。フォルダとリポジトリには何も置かない |
+| 横断の画面 | cross-repo view / `app.Cross`・`tui.CrossModel` | リポジトリの外のフォルダで TUI を開いたときの画面。全体の登録のリポジトリの store を読むだけで開いて、変更を 1 つの一覧に出す。書くのは自分の PR の取り込みと、利用者が確かめた移行だけ (ADR 0111・[0113](adr/0113-global-registry-and-bare-worktrees.md)) |
+| 登録 | registration / `workspace.Registry`・`app.Registration` | 横断の画面に出すリポジトリの一覧。全体で 1 つの `$XDG_CONFIG_HOME/yugao/repos.toml` に、GitHub の `owner/name` と実体のパスを持つ (無い間は古いフォルダごとの `folders.toml` を読むだけで使う、ADR 0113)。フォルダとリポジトリには何も置かない |
