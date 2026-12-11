@@ -37,7 +37,11 @@ const (
 // transaction it reads in. SQLite may make -shm (and -wal) in the existing .git/yugao, as
 // for any reader of a store in WAL mode.
 func OpenReadOnly(ctx context.Context, common string) (*ReadOnly, error) {
-	p, err := checkExisting(common)
+	return osOpening().openReadOnly(ctx, common)
+}
+
+func (o *opening) openReadOnly(ctx context.Context, common string) (*ReadOnly, error) {
+	p, err := o.checkExisting(common)
 	if err != nil {
 		return nil, err
 	}

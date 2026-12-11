@@ -130,10 +130,11 @@ func TestOpenInRepoRefusesOtherOwner(t *testing.T) {
 	if _, err := openInRepo(t, c); err != nil { // made by "me"
 		t.Fatal(err)
 	}
-	old := currentUID
-	currentUID = func() int { return os.Getuid() + 1 }
-	t.Cleanup(func() { currentUID = old })
-	wantRefused(t, c, "持ち主が今の利用者ではない")
+	o := osOpening()
+	o.uid++
+	if _, err := o.openRepoStore(context.Background(), c, false); err == nil || !strings.Contains(err.Error(), "持ち主が今の利用者ではない") {
+		t.Errorf("OpenInRepo = %v, want an error of the owner", err)
+	}
 }
 
 func TestOpenInRepoRefusesNonRegularDB(t *testing.T) {

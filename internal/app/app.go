@@ -253,6 +253,8 @@ type Query struct {
 	// sendMode is the settings' [review] send, shown to the agents as pr.send_mode
 	// (openspec/changes/archive/2026-12-06-review-others design-pending.md 1 章).
 	sendMode string
+	// waitPoll is how often Wait looks (New: a second).
+	waitPoll time.Duration
 }
 
 // WithSendMode makes get_review show how the user's approval sends the replies at first.
@@ -270,7 +272,7 @@ func (q *Query) WithLinkVerifier(v LinkVerifier) *Query {
 // New makes the use cases on store and git.
 func New(store Store, git Git, clock Clock) (*Review, *Query) {
 	d := deps{store: store, git: git, clock: clock, rand: rand.Reader}
-	return &Review{deps: d}, &Query{deps: d}
+	return &Review{deps: d}, &Query{deps: d, waitPoll: time.Second}
 }
 
 func (d *deps) now() time.Time { return d.clock.Now().UTC() }

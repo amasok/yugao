@@ -26,7 +26,7 @@ func TestErrorsInEnglish(t *testing.T) {
 	broken := i18n.Errorf(tWebCredsField, webCredentialsWhat, f, fieldErr, ErrWebCredentialsBroken)
 	errs := []error{ErrNoKey, ErrWebCredentialsSignature, ErrWebCredentialsBroken, ErrWebCredentialGone,
 		ErrWebCredentialExists, ErrTooManyWebCredentials, ErrOthersReadBroken,
-		checkDirAs(tKeyWhat, f, fi), checkDirAs(othersWhat, f, fi), broken,
+		checkDirAs(tKeyWhat, f, fi, os.Getuid()), checkDirAs(othersWhat, f, fi, os.Getuid()), broken,
 		&ErrAgentSyncLimit{RetryAfter: 90 * time.Second}, &ErrAgentSyncLimit{RetryAfter: time.Second}}
 	for _, err := range errs {
 		if err == nil {

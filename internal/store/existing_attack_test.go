@@ -396,17 +396,17 @@ func TestAttackDirSwapAtOpen(t *testing.T) {
 	other := gitDir(t, true)
 	otherSum := sum(t, Path(other))
 	dir := filepath.Join(c, DirName)
-	openHook = func() {
+	o := osOpening()
+	o.open = func() {
 		os.Rename(dir, dir+".orig")
 		os.Symlink(filepath.Join(other, DirName), dir)
 	}
-	stillHook = func() {
-		stillHook = nil
+	o.still = func() {
+		o.still = nil
 		os.Remove(dir)
 		os.Rename(dir+".orig", dir)
 	}
-	t.Cleanup(func() { openHook, stillHook = nil, nil })
-	if _, err := readSummary(t, c); !errors.Is(err, ErrSwapped) {
+	if _, err := readSummaryWith(t, o, c); !errors.Is(err, ErrSwapped) {
 		t.Fatalf("err = %v, want ErrSwapped", err)
 	}
 	if sum(t, Path(other)) != otherSum {
@@ -418,13 +418,13 @@ func TestAttackDirSwapAtOpen(t *testing.T) {
 func TestAttackReplacedByACopy(t *testing.T) {
 	c := gitDir(t, true)
 	db := Path(c)
-	openHook = func() {
+	o := osOpening()
+	o.open = func() {
 		b, _ := os.ReadFile(db)
 		os.Remove(db)
 		os.WriteFile(db, b, 0o600)
 	}
-	t.Cleanup(func() { openHook = nil })
-	if _, err := readSummary(t, c); !errors.Is(err, ErrSwapped) {
+	if _, err := readSummaryWith(t, o, c); !errors.Is(err, ErrSwapped) {
 		t.Errorf("err = %v, want ErrSwapped", err)
 	}
 }
@@ -443,7 +443,7 @@ func skipWithoutBorn(t *testing.T, p *place) {
 // ので、使い回されたことにして (p.fi を写しの Lstat にして) 確かめる。
 func TestAttackReplacedByACopyWithTheSameInode(t *testing.T) {
 	c := gitDir(t, true)
-	p, err := checkExisting(c)
+	p, err := osOpening().checkExisting(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -471,7 +471,7 @@ func TestAttackReplacedByACopyWithTheSameInode(t *testing.T) {
 // yugao/ を消して作り直しても (中身は写し)、inode の番号が同じでもすり替わりと分かる。
 func TestAttackDirRemadeWithTheSameInode(t *testing.T) {
 	c := gitDir(t, true)
-	p, err := checkExisting(c)
+	p, err := osOpening().checkExisting(c)
 	if err != nil {
 		t.Fatal(err)
 	}

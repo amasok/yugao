@@ -36,6 +36,8 @@ type Store struct {
 	guard bool
 	// fresh: the file was just made by OpenNew, and is migrated only while it is empty.
 	fresh bool
+	// o is what opened the store (its tests' hooks run in migrateFrom and backupNamed).
+	o *opening
 
 	dvMu   sync.Mutex
 	dvConn *sql.Conn // the connection DataVersion reads on (data_version is per connection)
@@ -48,6 +50,10 @@ var ErrNewerSchema = i18n.Errorf(tNewerSchema)
 // Open opens (creating if needed) the database at path with 0600 permissions and migrates
 // it.
 func Open(ctx context.Context, path string) (*Store, error) {
+	return osOpening().openPath(ctx, path)
+}
+
+func (o *opening) openPath(ctx context.Context, path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
@@ -56,18 +62,13 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, err
 	}
 	f.Close()
-	return openFile(ctx, path, nil)
+	return o.openFileAs(ctx, path, nil, false)
 }
 
-// openFile opens the database file at path (which exists) and migrates it. check, when
-// set, is run on every connection as it is made (safeConnector).
-func openFile(ctx context.Context, path string, check func(context.Context, sqliteConn) error) (*Store, error) {
-	return openFileAs(ctx, path, check, false)
-}
-
-// openFileAs is openFile; fresh (OpenNew) migrates the file only when it is still empty
-// (migrateNew), else it is ErrNotNew.
-func openFileAs(ctx context.Context, path string, check func(context.Context, sqliteConn) error, fresh bool) (*Store, error) {
+// openFileAs opens the database file at path (which exists) and migrates it. check, when
+// set, is run on every connection as it is made (safeConnector). fresh (OpenNew) migrates
+// the file only when it is still empty (migrateNew), else it is ErrNotNew.
+func (o *opening) openFileAs(ctx context.Context, path string, check func(context.Context, sqliteConn) error, fresh bool) (*Store, error) {
 	// _txlock=immediate: a transaction begun for writing takes the write lock at BEGIN,
 	// waiting for it under busy_timeout. Begun deferred, it would take the lock only at its
 	// first write, and when another connection (another process: TUI, MCP server, CLI) had
@@ -83,7 +84,7 @@ func openFileAs(ctx context.Context, path string, check func(context.Context, sq
 	dsn := "file:" + (&url.URL{Path: path}).EscapedPath() +
 		"?mode=rw&_pragma=busy_timeout(" + strconv.Itoa(int(busyTimeout/time.Millisecond)) + ")&_pragma=foreign_keys(1)&_txlock=immediate"
 	db := sql.OpenDB(safeConnector{dsn: dsn, drv: &sqlite.Driver{}, check: check})
-	s := &Store{db: db, path: path, fresh: fresh}
+	s := &Store{db: db, path: path, fresh: fresh, o: o}
 	if err := s.migrateRetry(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
@@ -254,8 +255,8 @@ func (s *Store) backupNamed(ctx context.Context, version int) (_ string, err err
 		return "", err
 	}
 	defer dir.Close()
-	if backupHook != nil {
-		backupHook()
+	if s.o != nil && s.o.backup != nil {
+		s.o.backup()
 	}
 
 	tmp, err := os.MkdirTemp("", "yugao-backup-*")
@@ -295,9 +296,6 @@ func (s *Store) backupNamed(ctx context.Context, version int) (_ string, err err
 	}
 	return name, nil
 }
-
-// backupHook, when set (by a test), runs after backups/ is opened and before the copy.
-var backupHook func()
 
 // openBackupDir opens the folder backups/ of storeDir (made 0700 if it is not there), and
 // only a folder: not a link, nor anything put in its place between looking and opening.

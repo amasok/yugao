@@ -62,6 +62,7 @@ func scanIn(t *testing.T, x *wtFixture, dir string) Worktrees {
 // Every file of a worktree's checking a FIFO, an oversized file, or with NUL / not UTF-8:
 // the worktree is left out, the good one stays, and nothing waits.
 func TestWorktreesAttackFilesOfTheCheck(t *testing.T) {
+	t.Parallel()
 	big := strings.Repeat("x", 5000)
 	cases := map[string]func(t *testing.T, w, rec string){
 		"gitfile a FIFO": func(t *testing.T, w, rec string) { mustFifo(t, filepath.Join(w, ".git")) },
@@ -164,6 +165,7 @@ func TestWorktreesAttackFilesOfTheCheck(t *testing.T) {
 // A worktree's .git that is another worktree's, copied or hard linked: the record's own
 // back-link names the other folder, so it is not this one.
 func TestWorktreesAttackSharedGitfile(t *testing.T) {
+	t.Parallel()
 	for _, hard := range []bool{false, true} {
 		t.Run(fmt.Sprintf("hard=%v", hard), func(t *testing.T) {
 			x := newWT(t)
@@ -190,6 +192,7 @@ func TestWorktreesAttackSharedGitfile(t *testing.T) {
 
 // A worktree folder moved: its record still names the old folder.
 func TestWorktreesAttackMovedWorktree(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	x.add(t, "a", "alpha")
 	if err := os.Rename(filepath.Join(x.wts, "a"), filepath.Join(x.wts, "moved")); err != nil {
@@ -203,6 +206,7 @@ func TestWorktreesAttackMovedWorktree(t *testing.T) {
 // The record the other way: a worktree whose record is in another repository (its gitfile
 // and the record both there), and a record of the same repository under another id.
 func TestWorktreesAttackRecordElsewhere(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	other := newWT(t)
 	ow := other.add(t, "ow", "theirs")
@@ -228,6 +232,7 @@ func TestWorktreesAttackRecordElsewhere(t *testing.T) {
 
 // .git/worktrees a link or writable by others: no record is believed.
 func TestWorktreesAttackRecordsFolder(t *testing.T) {
+	t.Parallel()
 	t.Run("link", func(t *testing.T) {
 		x := newWT(t)
 		x.add(t, "a", "alpha")
@@ -258,6 +263,7 @@ func TestWorktreesAttackRecordsFolder(t *testing.T) {
 // The place: a file, a missing middle name, a link in the middle of a deeper place, a
 // FIFO; the repository's .git a link. Nothing is looked for; nothing waits.
 func TestWorktreesAttackPlace(t *testing.T) {
+	t.Parallel()
 	t.Run("a file", func(t *testing.T) {
 		x := newWT(t)
 		mustWrite(t, x.wts, "x")
@@ -342,6 +348,7 @@ func TestWorktreesAttackPlace(t *testing.T) {
 // Names in the place: dotted left out, a name with control characters or a space, a FIFO,
 // a file, a link to a good worktree, a link to elsewhere, an empty folder.
 func TestWorktreesAttackNames(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	good := x.add(t, "good", "g")
 	mustWrite(t, filepath.Join(x.wts, "afile"), "x")
@@ -385,6 +392,7 @@ func TestWorktreesAttackNames(t *testing.T) {
 // A real worktree under a name with a control character is not given even when its record
 // is made to follow.
 func TestWorktreesAttackControlCharacterName(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	w := x.add(t, "plain", "p")
 	name := "ctl\x1b[2Jx"
@@ -402,6 +410,7 @@ func TestWorktreesAttackControlCharacterName(t *testing.T) {
 // One more than MaxWorktrees real worktrees: exactly MaxWorktrees are given, the rest
 // counted as More, in the order of their names.
 func TestWorktreesAttackExactBound(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	for i := range MaxWorktrees + 1 {
 		x.add(t, fmt.Sprintf("w%03d", i), fmt.Sprintf("b%03d", i))
@@ -424,6 +433,7 @@ func TestWorktreesAttackExactBound(t *testing.T) {
 
 // Detached and not-a-worktree entries count against the bound too.
 func TestWorktreesAttackBoundCountsAll(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	os.MkdirAll(x.wts, 0o755)
 	for i := range MaxWorktrees + 10 {
@@ -440,18 +450,17 @@ func TestWorktreesAttackBoundCountsAll(t *testing.T) {
 // Out of time: the rest is counted as More and not looked at; an expired budget gives no
 // row and no error.
 func TestWorktreesAttackTimeout(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	for i := range 5 {
 		x.add(t, fmt.Sprintf("w%d", i), fmt.Sprintf("b%d", i))
 	}
-	old := worktreesBudget
-	t.Cleanup(func() { worktreesBudget = old })
-	worktreesBudget = -time.Hour
+	x.f.p.budget = -time.Hour
 	w := x.scan(t)
 	if len(w.List) != 0 || w.More != 5 || w.Excluded != 0 {
 		t.Errorf("w = %+v", w)
 	}
-	worktreesBudget = time.Minute
+	x.f.p.budget = time.Minute
 	if w := x.scan(t); len(w.List) != 5 || w.More != 0 {
 		t.Errorf("w = %+v", w)
 	}
@@ -460,6 +469,7 @@ func TestWorktreesAttackTimeout(t *testing.T) {
 // Many entries that are dotted: the real worktree is still found when it is among the
 // first read; the dotted ones are never counted nor looked at.
 func TestWorktreesAttackDottedAreNotCounted(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	x.add(t, "zz", "z")
 	for i := range 20 {
@@ -476,6 +486,7 @@ func TestWorktreesAttackDottedAreNotCounted(t *testing.T) {
 // A repository whose store is a FIFO or a directory with a decoy: the scan opens no store
 // at all.
 func TestWorktreesAttackOpensNoStore(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	x.add(t, "a", "alpha")
 	dir := filepath.Join(x.git, "yugao")
@@ -494,6 +505,7 @@ func TestWorktreesAttackOpensNoStore(t *testing.T) {
 
 // The scan writes nothing in the repository, the worktrees or the place.
 func TestWorktreesAttackWritesNothing(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	x.add(t, "a", "alpha")
 	x.add(t, "b", "beta")
@@ -519,6 +531,7 @@ func TestWorktreesAttackWritesNothing(t *testing.T) {
 // Worktrees come and go and records are swapped for links while it is read many times
 // at once: no panic, no race, and a row is only ever the good worktree's.
 func TestWorktreesAttackSwapDuringRead(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	x.add(t, "a", "alpha")
 	rec := filepath.Join(x.git, "worktrees", "a")
@@ -581,6 +594,7 @@ func TestWorktreesAttackSwapDuringRead(t *testing.T) {
 
 // ValidWorktrees and ValidBranch: more of the shapes.
 func TestValidWorktreesAttack(t *testing.T) {
+	t.Parallel()
 	for s, want := range map[string]bool{
 		"a b": true, "a/b": true, ".git/x": false, "x/.Git": false, "x/.GIT/y": false,
 		"a\x00": false, "a\n": false, "a\tb": false, "a\u202eb": false, "~": true, "..a": true,
@@ -595,6 +609,7 @@ func TestValidWorktreesAttack(t *testing.T) {
 }
 
 func TestValidBranchAttack(t *testing.T) {
+	t.Parallel()
 	for s, bad := range map[string]string{
 		"a\u200bb": "zero width space", "a\ufeffb": "BOM", "a\u2028b": "line separator", "a\u2029b": "paragraph separator",
 		"a\u0085b": "NEL", "a\u009bb": "CSI", "a\u202db": "LRO", "a\u2066b": "isolate", "a\U000e0041b": "tag",
@@ -625,6 +640,7 @@ func TestValidBranchAttack(t *testing.T) {
 // SetWorktrees: the other folders' entries and the repositories stay; "" on nothing makes
 // nothing; a broken folders.toml is neither used nor overwritten.
 func TestSetWorktreesAttack(t *testing.T) {
+	t.Parallel()
 	t.Run("nothing registered, nothing set: no file", func(t *testing.T) {
 		x := newFixture(t)
 		if err := x.f.SetWorktrees(""); err != nil {
@@ -766,6 +782,7 @@ func TestSetWorktreesAttack(t *testing.T) {
 
 // Many SetWorktrees and Add at once: the file stays whole and the repositories stay.
 func TestSetWorktreesAttackConcurrent(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	if err := x.f.Add([]Repo{{Name: "api"}}); err != nil {
 		t.Fatal(err)

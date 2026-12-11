@@ -221,9 +221,9 @@ func TestWebCredentialsRefusesUnsafeFile(t *testing.T) {
 
 	os.Remove(w.Path())
 	os.WriteFile(w.Path(), good, 0o600)
-	currentUID = func() int { return os.Getuid() + 1 }
+	w.file.uid++
 	_, err := w.Load()
-	currentUID = os.Getuid
+	w.file.uid--
 	if err == nil {
 		t.Error("another user's file was read")
 	}

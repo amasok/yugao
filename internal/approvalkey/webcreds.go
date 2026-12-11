@@ -67,7 +67,7 @@ type WebCredentials struct {
 // NewWebCredentials is the file of the browser's keys next to key, signed with it.
 func NewWebCredentials(key *Key) *WebCredentials {
 	path := filepath.Join(filepath.Dir(key.path), WebCredentialsFile)
-	return &WebCredentials{key: key, file: &Key{path: path, inside: key.inside}, now: time.Now}
+	return &WebCredentials{key: key, file: &Key{path: path, inside: key.inside, uid: key.uid}, now: time.Now}
 }
 
 // Path is the file.
@@ -173,7 +173,7 @@ func (w *WebCredentials) change(reset bool, f func([]webauthn.Credential) ([]web
 	if err != nil {
 		return err
 	}
-	if err := checkDir(dir, fi); err != nil {
+	if err := checkDir(dir, fi, w.file.uid); err != nil {
 		return err
 	}
 	unlock, err := lockFileAs(filepath.Join(dir, webCredentialsLock), tWebCredsBusy)
@@ -208,7 +208,7 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 	}
 	dir := filepath.Dir(path)
 	if fi, err := os.Lstat(dir); err == nil {
-		if err := checkDir(dir, fi); err != nil {
+		if err := checkDir(dir, fi, w.file.uid); err != nil {
 			return nil, err
 		}
 	}
@@ -219,7 +219,7 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := checkFileAs(webCredentialsWhat, path, fi); err != nil {
+	if err := checkFileAs(webCredentialsWhat, path, fi, w.file.uid); err != nil {
 		return nil, err
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0)

@@ -86,7 +86,7 @@ func (f *Folder) Scan() (Scan, error) {
 			continue
 		}
 		git := filepath.Join(f.path, name, ".git")
-		c := Candidate{Name: name, GitHub: readGitHub(filepath.Join(git, "config"))}
+		c := Candidate{Name: name, GitHub: f.p.readGitHub(filepath.Join(git, "config"))}
 		if fi, err := os.Lstat(filepath.Join(git, "yugao", "yugao.db")); err == nil && fi.Mode().IsRegular() {
 			c.HasData = true
 		}
@@ -101,13 +101,13 @@ func (f *Folder) RepoDir(name string) string { return filepath.Join(f.path, name
 // readGitHub is the GitHub owner/name of the repository whose .git/config is path, read
 // by yugao (no git, no include followed): the url of the remote origin, else of the first
 // remote by name, when it is of github.com. "" when there is none or it cannot be read.
-func readGitHub(path string) string {
+func (p *probe) readGitHub(path string) string {
 	fi, err := os.Lstat(path)
 	if err != nil || !fi.Mode().IsRegular() {
 		return ""
 	}
-	if openHook != nil {
-		openHook(path)
+	if p.opening != nil {
+		p.opening(path)
 	}
 	fd, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0)
 	if err != nil {
@@ -115,7 +115,7 @@ func readGitHub(path string) string {
 	}
 	defer fd.Close()
 	st, err := fd.Stat()
-	if err != nil || !os.SameFile(fi, st) || !ownedByMe(st) || st.Size() > maxGitConfig {
+	if err != nil || !os.SameFile(fi, st) || !p.mine(st) || st.Size() > maxGitConfig {
 		return ""
 	}
 	b, err := io.ReadAll(io.LimitReader(fd, maxGitConfig+1))
@@ -137,9 +137,6 @@ func readGitHub(path string) string {
 	}
 	return GitHubOf(url)
 }
-
-// openHook, when set (by a test), runs between looking at a .git/config and opening it.
-var openHook func(path string)
 
 var (
 	sectionLine = regexp.MustCompile(`^\[\s*remote\s+"((?:[^"\\]|\\.)*)"\s*\]`)

@@ -39,10 +39,9 @@ func TestAttackConcurrentFirstUse(t *testing.T) {
 // is no key yet (Issue #33).
 func TestAttackHalfWrittenKeyIsNotSeen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "yugao", FileName)
-	orig := writeKey
-	t.Cleanup(func() { writeKey = orig })
 	var seen error
-	writeKey = func(f *os.File, key []byte) error {
+	k := New(path)
+	k.write = func(f *os.File, key []byte) error {
 		if _, err := f.Write(key[:Size/2]); err != nil {
 			return err
 		}
@@ -50,7 +49,7 @@ func TestAttackHalfWrittenKeyIsNotSeen(t *testing.T) {
 		_, err := f.Write(key[Size/2:])
 		return err
 	}
-	if _, err := New(path).Sign([]byte("m")); err != nil {
+	if _, err := k.Sign([]byte("m")); err != nil {
 		t.Fatal(err)
 	}
 	if !errors.Is(seen, ErrNoKey) {
@@ -61,19 +60,17 @@ func TestAttackHalfWrittenKeyIsNotSeen(t *testing.T) {
 // A key that fails to be written leaves nothing behind, and the next use makes one.
 func TestAttackFailedWriteLeavesNoKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "yugao", FileName)
-	orig := writeKey
-	t.Cleanup(func() { writeKey = orig })
-	writeKey = func(f *os.File, key []byte) error {
+	k := New(path)
+	k.write = func(f *os.File, key []byte) error {
 		f.Write(key[:1])
 		return errors.New("disk full")
 	}
-	if _, err := New(path).Sign([]byte("m")); err == nil {
+	if _, err := k.Sign([]byte("m")); err == nil {
 		t.Fatal("signed with a key that was not written")
 	}
 	if left, _ := os.ReadDir(filepath.Dir(path)); len(left) != 0 {
 		t.Errorf("left in the key's folder: %v", left)
 	}
-	writeKey = orig
 	if _, err := New(path).Sign([]byte("m")); err != nil {
 		t.Errorf("the next use made no key: %v", err)
 	}

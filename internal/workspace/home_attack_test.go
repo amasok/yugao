@@ -10,6 +10,7 @@ import (
 // refused as it (isHome, ValidEntryWorktrees); with one, it, its spellings and a link to it
 // are.
 func TestAttackNoHomeRefusesNothingAsHome(t *testing.T) {
+	t.Parallel()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

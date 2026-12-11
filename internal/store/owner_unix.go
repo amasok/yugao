@@ -4,13 +4,8 @@ package store
 
 import (
 	"io/fs"
-	"os"
 	"syscall"
 )
-
-// currentUID is the current user's id (a variable so that a test can pretend to be
-// another user).
-var currentUID = os.Getuid
 
 // noFollow makes opening a link fail.
 const noFollow = syscall.O_NOFOLLOW
@@ -18,10 +13,11 @@ const noFollow = syscall.O_NOFOLLOW
 // checkPerms is whether the permission bits are checked.
 const checkPerms = true
 
-// ownedByMe reports whether the file fi describes belongs to the current user.
-func ownedByMe(fi fs.FileInfo) bool {
+// ownedByMe reports whether the file fi describes belongs to the user uid (the current
+// user's, os.Getuid, but for the tests).
+func ownedByMe(fi fs.FileInfo, uid int) bool {
 	st, ok := fi.Sys().(*syscall.Stat_t)
-	return ok && int(st.Uid) == currentUID()
+	return ok && int(st.Uid) == uid
 }
 
 // singleLink reports whether the file fi describes has one name only (no hard link to it

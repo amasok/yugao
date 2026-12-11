@@ -34,7 +34,7 @@ func Path(common string) string { return filepath.Join(common, DirName, FileName
 // and every connection checks that the file SQLite says it opened (PRAGMA database_list)
 // is the yugao.db it checked (os.SameFile), so that one swapped in between is not used.
 func OpenInRepo(ctx context.Context, common string) (*Store, error) {
-	return openRepoStore(ctx, common, false)
+	return osOpening().openRepoStore(ctx, common, false)
 }
 
 // ErrNotNew is a store OpenNew was to make that is (partly) there already: nothing is
@@ -49,10 +49,10 @@ var ErrNotNew = i18n.Errorf(tNotNew)
 // ErrNotNew, so that a store put there after the user was shown there was none is never
 // migrated.
 func OpenNew(ctx context.Context, common string) (*Store, error) {
-	return openRepoStore(ctx, common, true)
+	return osOpening().openRepoStore(ctx, common, true)
 }
 
-func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, error) {
+func (o *opening) openRepoStore(ctx context.Context, common string, fresh bool) (*Store, error) {
 	ci, err := os.Lstat(common)
 	if err != nil {
 		return nil, err
@@ -60,7 +60,7 @@ func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, erro
 	if ci.Mode()&fs.ModeSymlink != 0 || !ci.IsDir() {
 		return nil, i18n.Errorf(tCommonNotDir, common)
 	}
-	if !ownedByMe(ci) {
+	if !ownedByMe(ci, o.uid) {
 		return nil, i18n.Errorf(tCommonNotMine, common)
 	}
 	if checkPerms && ci.Mode().Perm()&0o022 != 0 {
@@ -86,7 +86,7 @@ func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, erro
 	if err != nil {
 		return nil, err
 	}
-	if err := checkDir(dir, di); err != nil {
+	if err := o.checkDir(dir, di); err != nil {
 		if existed {
 			// Not a folder to make the store in: read again, the reader says why.
 			return nil, ErrNotNew
@@ -137,7 +137,7 @@ func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, erro
 	if err != nil {
 		return nil, err
 	}
-	if err := checkFile(path, fi); err != nil {
+	if err := o.checkFile(path, fi); err != nil {
 		return nil, err
 	}
 	if checkPerms && fi.Mode().Perm()&0o077 != 0 {
@@ -158,17 +158,17 @@ func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, erro
 			// A -wal put beside the new file would be read into it as the store.
 			return nil, ErrNotNew
 		}
-		if err := checkFile(p, si); err != nil {
+		if err := o.checkFile(p, si); err != nil {
 			return nil, err
 		}
 	}
 
-	if openHook != nil {
-		openHook()
+	if o.open != nil {
+		o.open()
 	}
 	// Every connection checks that SQLite opened the file checked above (yugao.db made a
 	// link for the moment it is opened is not used, #27).
-	s, err := openFileAs(ctx, path, checkOpenedFile(fi), fresh)
+	s, err := o.openFileAs(ctx, path, o.checkOpenedFile(fi), fresh)
 	if err != nil {
 		return nil, err
 	}
@@ -220,14 +220,14 @@ func (e *fileError) Localize(l i18n.Lang) string {
 }
 
 // checkDir is nil when yugao/ (dir, as Lstat saw it in fi) may be used.
-func checkDir(dir string, fi fs.FileInfo) error {
+func (o *opening) checkDir(dir string, fi fs.FileInfo) error {
 	if fi.Mode()&fs.ModeSymlink != 0 {
 		return &fileError{dir, badSymlink}
 	}
 	if !fi.IsDir() {
 		return &fileError{dir, badNotDir}
 	}
-	if !ownedByMe(fi) {
+	if !ownedByMe(fi, o.uid) {
 		return &fileError{dir, badNotMine}
 	}
 	if checkPerms && fi.Mode().Perm()&0o077 != 0 {
@@ -237,14 +237,14 @@ func checkDir(dir string, fi fs.FileInfo) error {
 }
 
 // checkFile is nil when a file of the store (path, as Lstat saw it in fi) may be used.
-func checkFile(path string, fi fs.FileInfo) error {
+func (o *opening) checkFile(path string, fi fs.FileInfo) error {
 	if fi.Mode()&fs.ModeSymlink != 0 {
 		return &fileError{path, badSymlink}
 	}
 	if !fi.Mode().IsRegular() {
 		return &fileError{path, badNotRegular}
 	}
-	if !ownedByMe(fi) {
+	if !ownedByMe(fi, o.uid) {
 		return &fileError{path, badNotMine}
 	}
 	// A hard link to it elsewhere (#63) would let what yugao writes be read, or what is
