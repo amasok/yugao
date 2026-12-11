@@ -364,7 +364,7 @@ func (r *Repo) WorktreeState(ctx context.Context, wt outbox.FFWorktree, runs []o
 // fetch runs in.
 type ffRun struct {
 	r     *Repo
-	env   env.Env // r's: where git is found and what it runs with (narrowed, netEnv)
+	env   env.Env // r's: where git is found and what it runs with (narrowed, Environ's Net)
 	root  string
 	hooks string
 	tmp   string
@@ -407,7 +407,7 @@ type gitErr struct {
 func (e *gitErr) Error() string { return e.msg }
 
 // cmd is git run on gitDir (and work tree w, when not ""), from the temporary folder,
-// with the hooks folder emptied and ffFixed, in netEnv. local: the command needs no
+// with the hooks folder emptied and ffFixed, in Environ(f.env, Net, …). local: the command needs no
 // network (no protocol is allowed). git is the one in f.env's PATH.
 func (f *ffRun) cmd(ctx context.Context, gitDir, w string, local bool, args ...string) (*exec.Cmd, error) {
 	full := []string{"--git-dir=" + gitDir}
@@ -416,19 +416,22 @@ func (f *ffRun) cmd(ctx context.Context, gitDir, w string, local bool, args ...s
 	}
 	full = append(full, "-c", "core.hooksPath="+f.hooks)
 	full = append(append(full, ffFixed...), args...)
-	c, err := env.Command(ctx, f.env, "git", full...)
-	if err != nil {
-		return nil, err
+	repo := ""
+	if f.r != nil {
+		repo = f.r.dir
 	}
-	c.Dir = f.root
-	vars := append(netEnv(f.env), "GIT_CEILING_DIRECTORIES="+filepath.Dir(f.root), "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0")
+	vars := append(testExtra(repo), "GIT_CEILING_DIRECTORIES="+filepath.Dir(f.root), "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0")
 	if w != "" {
 		vars = append(vars, "GIT_WORK_TREE="+w)
 	}
 	if local {
 		vars = append(vars, "GIT_ALLOW_PROTOCOL=none")
 	}
-	c.Env = vars
+	c, err := gitCmd(ctx, f.env, Net, vars, full...)
+	if err != nil {
+		return nil, err
+	}
+	c.Dir = f.root
 	detach(c)
 	c.WaitDelay = time.Second
 	return c, nil

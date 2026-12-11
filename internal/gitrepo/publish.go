@@ -124,6 +124,9 @@ func RedirectRepoForTests(tb testing.TB, repo, url, dir string) {
 }
 
 func realDir(d string) string {
+	if a, err := filepath.Abs(d); err == nil {
+		d = a
+	}
 	if r, err := filepath.EvalSymlinks(d); err == nil {
 		return r
 	}
@@ -172,8 +175,24 @@ func testTarget(repo, url string) string {
 	return url
 }
 
-func redirecting() bool {
+// redirecting says whether a test sends a URL of the repository in folder repo to a
+// folder: a RedirectForTests (any repository's; the tests that use it run alone), or a
+// RedirectRepoForTests for repo's real path (not another repository's, so that tests
+// running at once do not widen each other's git).
+func redirecting(repo string) bool {
 	testMu.Lock()
 	defer testMu.Unlock()
-	return len(testRemotes) > 0 || len(testRepoRemotes) > 0
+	if len(testRemotes) > 0 {
+		return true
+	}
+	if len(testRepoRemotes) == 0 || repo == "" {
+		return false
+	}
+	real := realDir(repo)
+	for k := range testRepoRemotes {
+		if k[0] == real {
+			return true
+		}
+	}
+	return false
 }

@@ -39,7 +39,7 @@ type Repo struct {
 // Open finds the repository dir is in: its common directory (git rev-parse
 // --path-format=absolute --git-common-dir, its real path). A bare repository outside its
 // worktrees is refused (ErrBare); a worktree attached to a bare repository opens. Every
-// git it runs is found in e's PATH and runs with e's variables (narrowed, gitEnv).
+// git it runs is found in e's PATH and runs with e's variables (narrowed, Environ).
 func Open(ctx context.Context, e env.Env, dir string) (*Repo, error) {
 	out, err := git(ctx, e, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
