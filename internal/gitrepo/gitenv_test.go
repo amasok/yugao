@@ -101,13 +101,13 @@ func TestGitEnvDropsTheEnvsVariables(t *testing.T) {
 	}
 	e := mapEnv(t, bad)
 	for k := range bad {
-		if has(gitEnv(e), k+"=") {
+		if has(Environ(e, Read), k+"=") {
 			t.Errorf("%s is given to the gits that read", k)
 		}
 	}
-	// The gits that talk to a remote keep the user's ssh command (stage 2b narrows them).
-	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"} {
-		if has(netEnv(e), k+"=") {
+	// The gits that talk to a remote keep the user's ssh command (netKeeps).
+	for _, k := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_EXTERNAL_DIFF"} {
+		if has(Environ(e, Net), k+"=") {
 			t.Errorf("%s is given to the gits that talk to a remote", k)
 		}
 	}
@@ -167,7 +167,7 @@ func TestNetEnvDropsTheEnvsTrace(t *testing.T) {
 		more[k] = filepath.Join(traces, strings.ToLower(k))
 	}
 	e := mapEnv(t, more)
-	vars := netEnv(e)
+	vars := Environ(e, Net)
 	if has(vars, "GIT_TRACE") {
 		t.Errorf("a trace is given to git: %q", vars)
 	}

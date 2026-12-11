@@ -209,7 +209,7 @@ func checkRemoteAliases(ctx context.Context, e env.Env, dir string) error {
 		return nil
 	}
 	keys := remoteAliasKeys
-	if redirecting() {
+	if redirecting(dir) {
 		keys = localAliasKeys
 	}
 	out, _, err := netGit(ctx, e, dir, "config", "-z", "--get-regexp", keys)
@@ -237,7 +237,7 @@ func LsRemote(ctx context.Context, e env.Env, dir, url, branch string) (oid stri
 	// Outside the repository (design.md 7.5): ls-remote needs only the URL, and so reads no
 	// setting of the repository's (a sandboxed agent can write .git/config) — the
 	// confirmation screen runs it before the user saw them.
-	out, _, err := netGit(ctx, e, "", "ls-remote", "--refs", "--", testTarget(dir, url), ref)
+	out, _, err := netGitFor(ctx, e, dir, "", "ls-remote", "--refs", "--", testTarget(dir, url), ref)
 	if err != nil {
 		return "", false, err
 	}
@@ -395,44 +395,34 @@ func redactURL(u string) string {
 	return scheme + "://" + host
 }
 
-// The environment git runs in for these: none of the variables that point git at another
-// repository, config or program, no prompt for a password (nobody can answer it under the
-// TUI), only https and ssh as protocols, and messages in English.
-var droppedEnv = []string{
-	"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-	"GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_EXEC_PATH", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
-	"GIT_ALLOW_PROTOCOL", "GIT_PROTOCOL_FROM_USER", "GIT_TERMINAL_PROMPT", "GIT_EDITOR", "GIT_PAGER", "LC_ALL", "LANGUAGE",
-	"SSH_ASKPASS_REQUIRE",
+// testExtra is what a git that talks to a remote adds to Environ(e, Net) for the
+// repository in folder repo: the file protocol too while a test sends a URL of it to a
+// folder (redirecting). Never in a build of yugao (the redirects panic outside the tests).
+func testExtra(repo string) []string {
+	if redirecting(repo) {
+		return []string{"GIT_ALLOW_PROTOCOL=https:ssh:file"}
+	}
+	return nil
 }
 
-func netEnv(e env.Env) []string {
-	var vars []string
-	for _, kv := range e.Environ() {
-		k, _, _ := strings.Cut(kv, "=")
-		if slices.Contains(droppedEnv, k) || strings.HasPrefix(k, "GIT_CONFIG_KEY_") || strings.HasPrefix(k, "GIT_CONFIG_VALUE_") ||
-			strings.HasPrefix(k, "GIT_TRACE") {
-			continue
-		}
-		vars = append(vars, kv)
-	}
-	protocols := "https:ssh"
-	if redirecting() {
-		protocols += ":file"
-	}
-	return append(vars, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+protocols, "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never")
-}
-
-// netGit runs git (the one in e's PATH) in dir, without a shell or stdin, in netEnv(e),
-// detached from the terminal (ssh cannot ask for a passphrase or a host key over the TUI:
-// it fails instead), its output capped, stopped after netGitTimeout when ctx has no
-// deadline. A failure is a *RemoteError with git's error output.
+// netGit runs git (the one in e's PATH) in dir, without a shell or stdin, in
+// Environ(e, Net, …), detached from the terminal (ssh cannot ask for a passphrase or a
+// host key over the TUI: it fails instead), its output capped, stopped after
+// netGitTimeout when ctx has no deadline. A failure is a *RemoteError with git's error
+// output.
 func netGit(ctx context.Context, e env.Env, dir string, args ...string) (stdout, stderr string, err error) {
+	return netGitFor(ctx, e, dir, dir, args...)
+}
+
+// netGitFor is netGit for the repository in folder repo, run in dir (the two differ for
+// ls-remote, run outside the repository).
+func netGitFor(ctx context.Context, e env.Env, repo, dir string, args ...string) (stdout, stderr string, err error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, netGitTimeout)
 		defer cancel()
 	}
-	vars := netEnv(e)
+	vars := testExtra(repo)
 	if dir == "" {
 		// No repository: an empty folder of its own, above which git looks for none.
 		tmp, err := os.MkdirTemp("", "yugao-git-")
@@ -443,12 +433,11 @@ func netGit(ctx context.Context, e env.Env, dir string, args ...string) (stdout,
 		dir = tmp
 		vars = append(vars, "GIT_CEILING_DIRECTORIES="+filepath.Dir(tmp))
 	}
-	c, err := env.Command(ctx, e, "git", append([]string{"-C", dir}, args...)...)
+	c, err := gitCmd(ctx, e, Net, vars, append([]string{"-C", dir}, args...)...)
 	if err != nil {
 		// No git in e's PATH (or only in a relative element of it): what exec's Run says.
 		return "", "", &RemoteError{Message: clipMsg("git " + subcommand(args) + ": " + oneLine(err.Error()))}
 	}
-	c.Env = vars
 	detach(c)
 	out := &capped{max: maxNetStdout}
 	errOut := &capped{max: maxNetStderr}

@@ -124,7 +124,7 @@ func TestAttackEnvLastValueWins(t *testing.T) {
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file:ssh:https")
 	t.Setenv("GIT_NO_LAZY_FETCH", "0")
 	last := map[string]string{}
-	for _, kv := range gitEnv(osEnv) {
+	for _, kv := range Environ(osEnv, Read) {
 		k, v, _ := strings.Cut(kv, "=")
 		last[k] = v
 	}
@@ -133,7 +133,7 @@ func TestAttackEnvLastValueWins(t *testing.T) {
 	}
 	// runC's extra variables do not drop them either.
 	last = map[string]string{}
-	for _, kv := range append(gitEnv(osEnv), "LC_ALL=C", "LANGUAGE=") {
+	for _, kv := range Environ(osEnv, Read, runCExtra...) {
 		k, v, _ := strings.Cut(kv, "=")
 		last[k] = v
 	}

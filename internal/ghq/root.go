@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/gitrepo"
 )
 
 // The bounds of running ghq root --all (design.md 7 章).
@@ -32,36 +33,6 @@ const (
 
 // rootTimeout is how long ghq root --all may run.
 const rootTimeout = 5 * time.Second
-
-// strippedEnv are the variables taken out of ghq's and git's environment
-// (design-github.md 4 章): they would point git at another repository, work tree, index,
-// object store or settings.
-var strippedEnv = []string{
-	"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
-}
-
-// childEnv is the environment e without strippedEnv and the GIT_CONFIG_KEY_n /
-// GIT_CONFIG_VALUE_n pairs, git never prompting.
-func childEnv(e env.Env) []string {
-	var out []string
-	for _, kv := range e.Environ() {
-		k, _, _ := strings.Cut(kv, "=")
-		if keep(k) {
-			out = append(out, kv)
-		}
-	}
-	return append(out, "GIT_TERMINAL_PROMPT=0")
-}
-
-func keep(k string) bool {
-	for _, s := range strippedEnv {
-		if k == s {
-			return false
-		}
-	}
-	return !strings.HasPrefix(k, "GIT_CONFIG_KEY_") && !strings.HasPrefix(k, "GIT_CONFIG_VALUE_")
-}
 
 // Roots are the roots of ghq that may be used (design.md 1.2 の 1): the lines of ghq root
 // --all, each an absolute path whose real path is a folder of the user's that neither the
@@ -104,7 +75,8 @@ var errTooLarge = errors.New("ghq: output too large")
 
 // runIn runs the command name (found in e's PATH) with args in an empty temporary folder,
 // its standard input empty, for at most timeout, reading at most maxOutput bytes of its
-// output. Its environment is childEnv(e).
+// output. Its environment is git's rule for ghq (gitrepo.Environ, gitrepo.Ghq): without
+// the variables that point git at another repository, settings or program.
 func runIn(ctx context.Context, e env.Env, timeout time.Duration, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -118,7 +90,7 @@ func runIn(ctx context.Context, e env.Env, timeout time.Duration, name string, a
 	}
 	defer os.RemoveAll(tmp)
 	c.Dir = tmp
-	c.Env = childEnv(e)
+	c.Env = gitrepo.Environ(e, gitrepo.Ghq)
 	c.Stdin = nil
 	c.WaitDelay = time.Second
 	out := &limited{max: maxOutput}

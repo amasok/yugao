@@ -211,7 +211,7 @@ func TestPushIgnoresGitEnvironment(t *testing.T) {
 	if oid2, found, err := LsRemote(ctx, osEnv, work, testRemote, "feat/x"); err != nil || !found || oid2 != oid {
 		t.Errorf("LsRemote = %s %v %v", oid2, found, err)
 	}
-	env := strings.Join(netEnv(osEnv), "\n")
+	env := strings.Join(Environ(osEnv, Net, testExtra(work)...), "\n")
 	for _, want := range []string{"GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh:file", "LC_ALL=C"} {
 		if !strings.Contains(env, want) {
 			t.Errorf("env lacks %s", want)
@@ -422,8 +422,10 @@ func TestLocalRemotesOnlyInTests(t *testing.T) {
 			t.Errorf("LsRemote(%s) = %v", u, err)
 		}
 	}
-	if env := strings.Join(netEnv(osEnv), "\n"); !strings.Contains(env, "GIT_ALLOW_PROTOCOL=https:ssh\n") {
-		t.Errorf("protocols: %s", env)
+	// work has no redirect (another repository of this test has one): only https and ssh.
+	vars := Environ(osEnv, Net, testExtra(work)...)
+	if last := lastValues(vars)["GIT_ALLOW_PROTOCOL"]; last != "https:ssh" {
+		t.Errorf("protocols: %s", last)
 	}
 }
 
