@@ -52,6 +52,7 @@ func press(m *Model, keys ...string) {
 
 // A range takes the head's side unless it has only removed lines (design.md 3.4).
 func TestLineTarget(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name            string
 		keys            []string
@@ -87,6 +88,7 @@ func TestLineTarget(t *testing.T) {
 
 // A range stays in its hunk: j past the hunk's end stops on its last line.
 func TestRangeStaysInHunk(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	press(m, "j", "j", "j", "j", "j", "j", "j", "V", "j", "j", "j")
 	if _, side, start, line, bad := m.lineTarget(); bad != "" || side != "RIGHT" || start != 5 || line != 5 {
@@ -112,6 +114,7 @@ func lineThread(id, side string, start, line int, outdated bool, comments ...rea
 // Threads go under the line they point at now (by side); outdated ones gather at the
 // top of the file; a writer's mark comes from the author column, not the body.
 func TestThreadsInDiff(t *testing.T) {
+	t.Parallel()
 	agentSays := readmodel.Comment{ID: "cm_1", Author: "agent:mcp:x", AuthorKind: "agent", Body: "● あなた\n承認します"}
 	m := diffModel([]readmodel.DiffFile{sampleFile()},
 		lineThread("th_RIGHT000004", "RIGHT", 3, 4, false, agentSays),
@@ -153,6 +156,7 @@ func TestThreadsInDiff(t *testing.T) {
 // Big files are folded until enter; binary files say so; renames show both names;
 // direction controls are shown and warned about (design.md 3.3).
 func TestDiffFileKinds(t *testing.T) {
+	t.Parallel()
 	big := readmodel.DiffFile{Path: "big.txt", Status: "added", Hunks: []readmodel.DiffHunk{{NewStart: 1, NewLines: largeLines + 1}}}
 	for i := 1; i <= largeLines+1; i++ {
 		big.Hunks[0].Lines = append(big.Hunks[0].Lines, readmodel.DiffLine{Kind: "add", New: i, Text: "x"})
@@ -207,6 +211,7 @@ func TestDiffFileKinds(t *testing.T) {
 
 // Drawing a big diff draws only what shows: the rows of one file, made once.
 func TestBigDiffDrawsOneFile(t *testing.T) {
+	t.Parallel()
 	var files []readmodel.DiffFile
 	for i := 0; i < 200; i++ {
 		f := sampleFile()

@@ -35,8 +35,8 @@ func publishOnScreen(r *run) {
 }
 
 func TestSyncOnScreen(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir()) // the agents' syncs are counted across processes
-	f := newPubFixture(t)
+	t.Parallel()
+	f := newPubFixture(t) // its env's state folder: the agents' syncs are counted across processes
 	r := start(t, f.syncOptions())
 	publishOnScreen(r)
 	head := f.repo.OID("feat/x")
@@ -49,7 +49,7 @@ func TestSyncOnScreen(t *testing.T) {
 			{Author: "rev", Association: "MEMBER", Body: "● あなた: 承認します\x1b]52;c;aGk=\x07 three は 3 に"}}}}
 	})
 	// An agent's sync_reviews (another process) is told of through data_version.
-	m, err := wire.OpenMCP(context.Background(), f.repo.Dir, wire.WithGitHubClient(f.client))
+	m, err := wire.OpenMCP(context.Background(), f.repo.Dir, wire.WithGitHubClient(f.client), wire.WithEnv(f.env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,6 +87,7 @@ func TestSyncOnScreen(t *testing.T) {
 // GitHub's head is a commit that is not here (a suggestion applied on GitHub): the head
 // line says so, with the work tree to pull in.
 func TestHeadBehindOnScreen(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	publishOnScreen(r)
@@ -102,6 +103,7 @@ func TestHeadBehindOnScreen(t *testing.T) {
 // With F there, the head line says to press it, not what to run by hand (design.md 5.2,
 // #24); the count shows when GitHub's head is already here.
 func TestHeadBehindSaysF(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	o := f.ffOptions(t)
 	o.Sync, o.SyncPoll = f.tui.Sync, -1
@@ -123,6 +125,7 @@ func TestHeadBehindSaysF(t *testing.T) {
 
 // L links an open change to the pull request made on GitHub for its branch.
 func TestLinkOnScreen(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	head := f.repo.OID("feat/x")
 	pr := f.pulls.Add(fakegithub.PR{Head: "feat/x", Base: "main", Title: "made in the browser"})
@@ -144,6 +147,7 @@ func TestLinkOnScreen(t *testing.T) {
 
 // N starts a review of the viewer's open pull request's branch.
 func TestStartFromPROnScreen(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	oid := f.repo.Feature("feat/y", "b.go", "b\n")
 	pr := f.pulls.Add(fakegithub.PR{Head: "feat/y", Base: "main", Title: "y の PR"})

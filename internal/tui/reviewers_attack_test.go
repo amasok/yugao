@@ -23,7 +23,7 @@ func newRevFixture(t *testing.T, settings ...string) *pubFixture {
 	t.Helper()
 	f := newPubFixture(t)
 	s, err := wire.Open(context.Background(), f.repo.Dir, wire.WithGitHubClient(f.client), wire.WithWriteGap(time.Millisecond),
-		wire.WithReviewers(settings))
+		wire.WithReviewers(settings), wire.WithEnv(f.env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,6 +153,7 @@ func users(f *pubFixture) {
 // Only the rows picked are asked: the agent's proposals are picked, the settings' names are
 // not, one dropped is not asked, and the ones GitHub does not know cannot be picked.
 func TestPublishReviewersOnlyPickedAreAsked(t *testing.T) {
+	t.Parallel()
 	f := newRevFixture(t, "carol")
 	users(f)
 	f.propose(t, "alice", "bob", "ghost", "octo/core")
@@ -204,6 +205,7 @@ func TestPublishReviewersOnlyPickedAreAsked(t *testing.T) {
 
 // esc in the section leaves the section, not the screen.
 func TestPublishReviewersEscLeavesSectionOnly(t *testing.T) {
+	t.Parallel()
 	f := newRevFixture(t)
 	users(f)
 	f.propose(t, "alice")
@@ -224,6 +226,7 @@ func TestPublishReviewersEscLeavesSectionOnly(t *testing.T) {
 
 // None picked: nothing is asked.
 func TestPublishReviewersNonePickedAsksNobody(t *testing.T) {
+	t.Parallel()
 	f := newRevFixture(t)
 	users(f)
 	f.propose(t, "alice", "bob")
@@ -257,6 +260,7 @@ func TestPublishReviewersNonePickedAsksNobody(t *testing.T) {
 // gives a reason and is not looked up, a name already a row is picked without a lookup, and
 // the second lookup within a second is refused.
 func TestPublishReviewersPlusLine(t *testing.T) {
+	t.Parallel()
 	f := newRevFixture(t, "carol")
 	users(f)
 	f.propose(t, "alice", "ghost")
@@ -328,6 +332,7 @@ func TestPublishReviewersPlusLine(t *testing.T) {
 
 // A name GitHub does not know becomes a gray row that cannot be picked or asked.
 func TestPublishReviewersUnknownTypedName(t *testing.T) {
+	t.Parallel()
 	f := newRevFixture(t)
 	users(f)
 	r := start(t, f.options())
@@ -349,6 +354,7 @@ func TestPublishReviewersUnknownTypedName(t *testing.T) {
 
 // The longest names a row can have do not make a line wider than the screen.
 func TestPublishReviewersLongNamesFit(t *testing.T) {
+	t.Parallel()
 	f := newRevFixture(t)
 	users(f)
 	login := strings.Repeat("x", 39)
@@ -368,6 +374,7 @@ func TestPublishReviewersLongNamesFit(t *testing.T) {
 
 // reviewerLine does not let a name, a reason or a source draw outside the cells given.
 func TestReviewerLineSafeAndNarrow(t *testing.T) {
+	t.Parallel()
 	evil := "a\x1b[31mb\x1b]8;;http://x\x07c\u202ed\u2067e\u200ef\u0085g"
 	for _, w := range []int{20, 40, 80, 120} {
 		for _, cur := range []bool{false, true} {
@@ -417,7 +424,7 @@ func sendRowOf(screen, name string) string {
 // A row asked already cannot be picked, by space or by +; a team added with + is asked as a
 // team id, and only what is picked is asked.
 func TestSendReviewersRequestedAndTyped(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newRevFixture(t, "carol")
 	users(f)
 	r := start(t, f.syncOptions())
@@ -439,17 +446,18 @@ func TestSendReviewersRequestedAndTyped(t *testing.T) {
 	if to < 0 {
 		t.Fatalf("no bob:\n%s", s)
 	}
-	// The cursor starts on the first row of the screen: go down to bob.
-	for i := 0; i < 40; i++ {
-		_, c := section(r.screen())
-		if c >= 0 {
-			rs, _ := section(r.screen())
-			if rowName(rs[c]) == "bob" {
-				break
-			}
+	// The cursor starts on the first row of the screen: go down to bob, a row at a time
+	// (each j once the screen shows the one before: a busy machine draws late).
+	for i := 0; ; i++ {
+		s := r.screen()
+		if rs, c := section(s); c >= 0 && rowName(rs[c]) == "bob" {
+			break
+		}
+		if i == 40 {
+			t.Fatalf("the cursor did not reach bob:\n%s", s)
 		}
 		r.key("j")
-		time.Sleep(20 * time.Millisecond)
+		r.waitUntil("the cursor moved", 5*time.Second, func(now string) bool { return now != s })
 	}
 	r.key("space")
 	r.waitFor("頼み済みです")
@@ -492,7 +500,7 @@ func TestSendReviewersRequestedAndTyped(t *testing.T) {
 
 // Nothing picked and nothing to send: y says so and queues nothing.
 func TestSendReviewersNothingToSend(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newRevFixture(t)
 	users(f)
 	r := start(t, f.syncOptions())
@@ -536,6 +544,7 @@ func TestSendReviewersNothingToSend(t *testing.T) {
 
 // The overview's progress names the people asked.
 func TestOpNameRequestReviews(t *testing.T) {
+	t.Parallel()
 	got := opName(readmodel.PublishOp{Kind: "request_reviews", Reviewers: []string{"alice", "octo/core"}}, 1, 1)
 	if got != "レビューの依頼 (alice, octo/core)" {
 		t.Errorf("got %q", got)

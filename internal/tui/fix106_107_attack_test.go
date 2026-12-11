@@ -24,6 +24,7 @@ func manyThreadBody(n int) string {
 }
 
 func TestAttackDiffCtrlFBStopsAtTheEnds(t *testing.T) {
+	t.Parallel()
 	m := bigDiffModel(300, "x", 1, 0)
 	d := &m.diffv
 	room := m.room(m.diffKeysForTest())
@@ -64,6 +65,7 @@ func TestAttackDiffCtrlFBStopsAtTheEnds(t *testing.T) {
 func (m *Model) diffKeysForTest() string { return m.diffKeys() }
 
 func TestAttackResponseCtrlFBPagesAndStops(t *testing.T) {
+	t.Parallel()
 	th := lineThread("th_LONG0000001", "RIGHT", 3, 4, false,
 		readmodel.Comment{ID: "cm_1", AuthorKind: "user", Author: "user:tui", Body: manyThreadBody(120)})
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
@@ -112,6 +114,7 @@ func TestAttackResponseCtrlFBPagesAndStops(t *testing.T) {
 
 // The publish confirmation screen pages with ctrl+f / ctrl+b and stops at both ends.
 func TestAttackPublishCtrlFBPagesAndStops(t *testing.T) {
+	t.Parallel()
 	var names []string
 	for i := range 60 {
 		names = append(names, fmt.Sprintf("someone%02d", i))
@@ -142,6 +145,7 @@ func TestAttackPublishCtrlFBPagesAndStops(t *testing.T) {
 // The send screen: ctrl+f / ctrl+b scroll it, and what shows keeps the cursor's row (the
 // screen follows the cursor, so a page is as far as the cursor's row lets it).
 func TestAttackSendCtrlFBScrolls(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.Update(winSize(100, 20))
 	pv := readmodel.RespondPreview{Repo: "o/r", Number: 1, Viewer: "me", Head: "feat/x", LocalOID: "aaaaaaaaaaaa", GitHubOID: "aaaaaaaaaaaa"}
@@ -176,6 +180,7 @@ func TestAttackSendCtrlFBScrolls(t *testing.T) {
 }
 
 func TestAttackAskCtrlFBStopsAtTheEnds(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.Update(winSize(100, 30))
 	m.push(scrAsk)
@@ -204,6 +209,7 @@ func TestAttackAskCtrlFBStopsAtTheEnds(t *testing.T) {
 }
 
 func TestAttackPreviewCtrlFBStopsAtTheEnds(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	for i := range 300 {
 		fmt.Fprintf(&b, "paragraph %d\n\n", i)
@@ -259,6 +265,7 @@ func TestAttackPreviewCtrlFBStopsAtTheEnds(t *testing.T) {
 }
 
 func TestAttackPreviewPagingOnEmptyAndTinyScreens(t *testing.T) {
+	t.Parallel()
 	for _, head := range []string{"", "\n\n\n", "x"} {
 		for _, sz := range [][2]int{{0, 0}, {1, 1}, {20, 6}, {120, 40}} {
 			m := loadedPreview(t, "base\n", head)
@@ -271,6 +278,7 @@ func TestAttackPreviewPagingOnEmptyAndTinyScreens(t *testing.T) {
 
 // The comment's input keeps ctrl+f / ctrl+b / ctrl+d: the screen under it does not move.
 func TestAttackInputKeepsPagingKeys(t *testing.T) {
+	t.Parallel()
 	m := fullModel()
 	m.Update(winSize(100, 20))
 	cursorTo(m, "1")
@@ -304,6 +312,7 @@ func TestAttackInputKeepsPagingKeys(t *testing.T) {
 // While typing the / filter of the list and the cross view, the paging keys neither move
 // nor type, and ↑/↓ on an empty list do not break the cursor.
 func TestAttackListFilterEmptyArrows(t *testing.T) {
+	t.Parallel()
 	m := boardModel(5)
 	m.opt.Now = time.Now
 	m.key(keyMsg("/"))
@@ -331,6 +340,7 @@ func TestAttackListFilterEmptyArrows(t *testing.T) {
 }
 
 func TestAttackPageMoveEmpty(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u"} {
 		if got := pageMove(0, 0, 10, key); got != 0 {
 			t.Errorf("pageMove(0, 0, 10, %q) = %d", key, got)
@@ -348,6 +358,7 @@ func TestAttackPageMoveEmpty(t *testing.T) {
 }
 
 func TestAttackPickSpaceWhileFilteringOnRowsThatCannotBeChosen(t *testing.T) {
+	t.Parallel()
 	c := &CrossModel{width: 120, height: 30, pick: &regPickState{
 		list: []app.Candidate{
 			{Name: "api", GitHub: "o/api", Registered: true},
@@ -396,6 +407,7 @@ func TestAttackPickSpaceWhileFilteringOnRowsThatCannotBeChosen(t *testing.T) {
 }
 
 func TestAttackPickPagesOnRegisteredAndEmpty(t *testing.T) {
+	t.Parallel()
 	c := newPickModel()
 	for _, k := range []string{"ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", " ", "j", "k"} {
 		c.pickKey(keyMsg(k))
@@ -458,6 +470,7 @@ func crossLayoutModel(nChange, nQuiet int) *CrossModel {
 }
 
 func TestAttackCrossPageMoveAcrossHeadings(t *testing.T) {
+	t.Parallel()
 	c := crossLayoutModel(25, 30)
 	w := max(c.width, 20)
 	items, lines := c.layout(w)
@@ -524,6 +537,7 @@ func TestAttackCrossPageMoveAcrossHeadings(t *testing.T) {
 }
 
 func TestAttackCrossPagingKeysReachBothEnds(t *testing.T) {
+	t.Parallel()
 	c := crossLayoutModel(25, 30)
 	items, _ := c.layout(max(c.width, 20))
 	c.cursor = 0
@@ -559,6 +573,7 @@ func TestAttackCrossPagingKeysReachBothEnds(t *testing.T) {
 }
 
 func TestAttackCrossPagingEmptyAndFiltered(t *testing.T) {
+	t.Parallel()
 	// Not read yet, and no repository: nothing to move, nothing breaks.
 	c := NewCross(context.Background(), CrossOptions{})
 	for _, k := range []string{"ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u"} {

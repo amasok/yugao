@@ -12,6 +12,7 @@ import (
 // Opening an overview syncs its change only 60 seconds after the last sync, by this TUI
 // or by anyone (openspec/changes/archive/2026-12-04-review-response design.md 2.1 の b, #16).
 func TestSyncOnOpenGap(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name   string
@@ -49,6 +50,7 @@ func TestSyncOnOpenGap(t *testing.T) {
 // GitHub has not worked out whether it may be merged (design.md 5.5: UNKNOWN), else every 5
 // minutes.
 func TestDueSyncsWhileUnknown(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name          string

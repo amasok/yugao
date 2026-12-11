@@ -35,7 +35,7 @@ func (f *pubFixture) publishedBefore(t *testing.T) {
 // The sync the TUI runs by itself at start copies GitHub's review (no key pressed), and
 // what others wrote is shown clean.
 func TestAttackSyncByItself(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	f.publishedBefore(t)
 	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) {
@@ -64,7 +64,7 @@ func TestAttackSyncByItself(t *testing.T) {
 // GitHub's limit: g says that the sync rests, and nothing more is asked of GitHub while it
 // does (neither by g nor by the sync that runs by itself).
 func TestAttackRateLimitRest(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	f.publishedBefore(t)
 	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) { d.HeadOID = f.repo.OID("feat/x") })

@@ -18,6 +18,7 @@ import (
 // ctrl+e writes the comment to a file only the user can read, in a directory only the
 // user can open, reads back what the editor wrote through termsafe, and removes both.
 func TestEditor(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	tmp := t.TempDir()
 	var seen string
@@ -72,6 +73,7 @@ func TestEditor(t *testing.T) {
 // When [ui] editor was refused (config.toml writable by others), the editor still opens
 // ($VISUAL / $EDITOR) and the status line says why the setting was not used.
 func TestEditorRefusedSaysWhy(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	opt := f.options()
 	opt.TempDir = t.TempDir()
@@ -97,6 +99,7 @@ func TestEditorRefusedSaysWhy(t *testing.T) {
 
 // esc with something written asks before dropping it; with nothing, it just closes.
 func TestInputEscAsks(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.Update(keyMsg("C"))
 	if m.input == nil {
@@ -125,6 +128,7 @@ func TestInputEscAsks(t *testing.T) {
 
 // A body over the limit is refused before the use case, and the input stays open.
 func TestInputTooLong(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.Update(keyMsg("C"))
 	m.input.ta.SetValue(strings.Repeat("a", review.MaxCommentBytes+1))
@@ -135,6 +139,7 @@ func TestInputTooLong(t *testing.T) {
 
 // The thread screen edits and deletes the user's draft through the use cases.
 func TestThreadDraftEditDelete(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	if _, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "最初の文"}); err != nil {

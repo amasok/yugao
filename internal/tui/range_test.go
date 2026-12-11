@@ -66,6 +66,7 @@ func newRangeFixture(t *testing.T) *rangeFixture {
 // only the fix with the thread it made outdated marked, F shows the fix commit's diff and
 // esc goes back.
 func TestRangeSinceReviewAfterFix(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	r := start(t, f.options())
 	r.waitFor("feat/x")
@@ -113,6 +114,7 @@ func TestRangeSinceReviewAfterFix(t *testing.T) {
 
 // The overview's threads carry their fix commits (Issue #9: Overview に fix_commits).
 func TestOverviewHasFixCommits(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	ctx := context.Background()
 	if _, err := f.tui.Review.Refresh(ctx, me, f.change); err != nil {
@@ -136,6 +138,7 @@ func TestOverviewHasFixCommits(t *testing.T) {
 
 // F on the thread screen shows the fix commits' diff, and esc goes back to the thread.
 func TestFixCommitsFromThreadScreen(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	r := start(t, f.options())
 	r.waitFor("feat/x")
@@ -164,6 +167,7 @@ func TestFixCommitsFromThreadScreen(t *testing.T) {
 // The fix commit's subject shows on the fix commits' diff when the commits are read after
 // that diff (review L1): the rows are made again then.
 func TestFixSubjectAfterCommitsRead(t *testing.T) {
+	t.Parallel()
 	m := New(context.Background(), Options{Poll: -1})
 	fix := strings.Repeat("f", 40)
 	m.changeID = "chg_1"
@@ -187,6 +191,7 @@ func TestFixSubjectAfterCommitsRead(t *testing.T) {
 // コミット (5、前回から 2)); before the first hand-off, or when that head is not in the
 // history, only the number.
 func TestOverviewCommitsSinceReview(t *testing.T) {
+	t.Parallel()
 	oid := func(c byte) string { return strings.Repeat(string(c), 40) }
 	cs := []readmodel.Commit{{OID: oid('1'), Subject: "one"}, {OID: oid('2'), Subject: "two"}, {OID: oid('3'), Subject: "three"},
 		{OID: oid('4'), Subject: "four"}, {OID: oid('5'), Subject: "five"}}
@@ -214,6 +219,7 @@ func TestOverviewCommitsSinceReview(t *testing.T) {
 // from the first one's parent to the last (design.md 3.3). It counts the fix commits the
 // diff has, not the thread's (a lost one is not in the diff).
 func TestFixDiffOfManyCommits(t *testing.T) {
+	t.Parallel()
 	m := New(context.Background(), Options{Poll: -1})
 	base, fix1, fix2, lost := strings.Repeat("b", 40), strings.Repeat("1", 40), strings.Repeat("2", 40), strings.Repeat("9", 40)
 	m.changeID = "chg_1"
@@ -234,6 +240,7 @@ func TestFixDiffOfManyCommits(t *testing.T) {
 // R stays on the whole change before the first hand-off, and a line comment since the
 // last hand-off is refused on the removed side (its numbers are the head handed off's).
 func TestRangeLimits(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	r := start(t, f.options())
 	r.waitFor("● あなたの番")

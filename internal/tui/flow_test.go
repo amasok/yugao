@@ -13,6 +13,7 @@ import (
 // hand off; the agent answers from another process and asks for a review; the TUI shows
 // it, the thread draws the writer from the author column, and the user resolves it.
 func TestMainFlow(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	// The agent's writes come right after the TUI starts: a write before the first tick
@@ -109,6 +110,7 @@ func TestMainFlow(t *testing.T) {
 // Another process's write shows on the open thread within a second or so (Issue #4,
 // spec: エージェントが返信する), with the TUI's default poll.
 func TestOtherProcessWriteShows(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	th, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: "ここを見てください"})
@@ -139,6 +141,7 @@ func TestOtherProcessWriteShows(t *testing.T) {
 
 // Taking the turn back is not the agent asking for a review: no notice.
 func TestTakeBackIsNoRequest(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	if _, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "全体に一言"}); err != nil {
@@ -162,6 +165,7 @@ func TestTakeBackIsNoRequest(t *testing.T) {
 
 // Closing asks first; n keeps the change open, y closes it.
 func TestCloseAsks(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	r := start(t, f.options())
 	r.waitFor("● あなたの番")

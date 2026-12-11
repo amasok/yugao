@@ -59,14 +59,19 @@
   - 並べ替えの 3 回 (1 回ずつ) と `-cpu 2` の回とも通る。手元の時間 (10 コア): `-race` なし 714 秒 → 466 秒、`-race` あり 1097 秒 → 896〜995 秒。`sys` が `user` の 3 倍ほどあり (git の起動)、`-race` では縮みが小さい
 
 ## 5. tui のテストを並列に、cross 以外 (PR 5)
-- [ ] 5.1 `internal/tui/harness_test.go`: `TestMain` で `gitfixture.ProcessEnv()`。fixture (`newPubFixture` ほか) が `wire.WithEnv(testenv.New(t))` を付け、`XDG_STATE_HOME` の `t.Setenv` を消す
-- [ ] 5.2 `internal/tui/publish_test.go:48`: `gitrepo.RedirectForTests` を `RedirectRepoForTests` に
-- [ ] 5.3 各テスト (`cross*_test.go` を除く) の頭に `t.Parallel()`。`SetDefaultForTests` を呼ぶテスト (`lang_test.go`・`lang_attack_test.go` ほか) は、エラーの文だけを見るものを `i18n.Message` にして並列に、ほかは直列のまま。`parallelPackages` に `internal/tui` を入れ、`cross*_test.go` をファイルの名前で例外に
-- [ ] 5.4 確かめ: `go test -race -count=3 -shuffle=on ./internal/tui` と `-cpu 2` の回、時間の前後
+- [x] 5.1 `internal/tui/harness_test.go`: `TestMain` で `gitfixture.ProcessEnv()`。fixture (`newPubFixture` ほか) が `wire.WithEnv(testenv.New(t))` を付け、`XDG_STATE_HOME` の `t.Setenv` を消す
+  - `ProcessEnv` は段 3 で入っていた。`fixture.env` (テストごとの `testenv.New(t)`) を、そのテストの `wire.Open*` すべて (`openEmpty`・`approvalOf`・`ffOptions`・`newRevFixture`・`OpenMCP` など) に渡す。`newCrossFolder` も `fixture.env` で `OpenCross` と入り口を開き、`XDG_CONFIG_HOME` の `t.Setenv` を消した (cross 以外のテストが使うため)
+- [x] 5.2 `internal/tui/publish_test.go:48`: `gitrepo.RedirectForTests` を `RedirectRepoForTests` に
+- [x] 5.3 各テスト (`cross*_test.go` を除く) の頭に `t.Parallel()`。`SetDefaultForTests` を呼ぶテスト (`lang_test.go`・`lang_attack_test.go` ほか) は、エラーの文だけを見るものを `i18n.Message` にして並列に、ほかは直列のまま。`parallelPackages` に `internal/tui` を入れ、`cross*_test.go` をファイルの名前で例外に
+  - 例外のファイルは `archtest` の `serialFiles` (パッケージ・`filepath.Match` の形・わけ)。そのファイルの決まりは見ないが、ほかのテストが呼ぶ helper は今までどおりたどる
+  - 直列に残したもの: 既定の言語に model が従わないことを見る `TestModelLanguage`・`TestModelKeepsItsLang` (エラーの文ではない)、プロセスで 1 つのものを測る `TestBigDiffDrawsFast` (`runtime.MemStats`)・`TestPreviewNoGoroutineGrowth` (`runtime.NumGoroutine`)、時間を測る `TestContinuousWrites`・`TestPreviewMakesSourcesNearTheScreenOnly`・`TestPreviewStaysResponsive`、cross の `pump` (1 つのコマンドを 300 ms で見捨てる) に頼る `TestAskAttackCrossLeaveStopsAsk`・`TestAskAttackCrossCloseStopsAsk`。tui のテストに `i18n.SetDefault` の直接の呼び出しは無かった
+  - 並列で落ちたものの直し: `range_attack_test.go` の `toThread15` (ctrl+r の前に読んだ差分が残っている間に `]` `[` を押していた)、`TestFastForwardGuideOnScreen` (一時のパスの長さで折り返しの場所が変わる)、`TestSendReviewersRequestedAndTyped` (`j` を 20 ms ごとに 40 回 → 画面が変わるのを待って 1 行ずつ)
+- [x] 5.4 確かめ: `go test -race -count=3 -shuffle=on ./internal/tui` と `-cpu 2` の回、時間の前後
+  - 3 回・並べ替え・`-cpu 2` とも通る。手元の時間 (10 コア): `-race` なし 311 秒 → 118 秒、`-race` あり 555 秒 → 282 秒
 
 ## 6. tui の cross のテストを並列に、時間の記録 (PR 6、ghq-anywhere の段 8 のあと)
 - [ ] 6.1 `internal/tui/cross*_test.go`: `XDG_CONFIG_HOME`・`HOME`・`PATH`・`GHQ_ROOT` の `t.Setenv` を `testenv.Vars` と `CrossOptions.Home`・`wire.WithEnv` に、各テストの頭に `t.Parallel()`。`SetDefaultForTests` を呼ぶ cross のテスト (エラーの文だけを見るものは `i18n.Message` にして並列に。ほか: `cross_sections_attack_test.go:292`・`cross_registry_attack_test.go:106`・`cross_registry_test.go:332`・`cross_team_test.go:336`・`cross_team_subsection_attack_test.go:700`・`cross_mine_attack_test.go:71`・`cross_sections_test.go:240` ほか) は直列の表へ
-- [ ] 6.2 `internal/archtest/env_test.go`: `cross*_test.go` の例外を消す
+- [ ] 6.2 `internal/archtest/env_test.go`: `cross*_test.go` の例外 (`serialFiles`、段 5) を消す。`pump` に頼るので直列に残した `TestAskAttackCrossLeaveStopsAsk`・`TestAskAttackCrossCloseStopsAsk` も見直す
 - [ ] 6.3 確かめ: `go test -race -count=3 -shuffle=on ./internal/tui`。CI のテストの段の時間を段 1 の前と比べて PR に書く (前後 3 回ずつの中央値、今の半分以下)。`.github/workflows/ci.yml` の `-timeout 25m` を、macOS の手動の回 (`gh workflow run CI`) の数字を見て決める
 
 ## 7. 3 つのパッケージの外のパッケージの変数 (PR 7、段 6 のあと。design.md 9 章の 12)

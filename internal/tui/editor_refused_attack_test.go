@@ -14,6 +14,7 @@ const refusedText = "設定ファイルをほかの人が書けるので [ui] ed
 
 // The reason is on the status line as the editor opens, in every input that has ctrl+e.
 func TestEditorRefusedStatusAtOpen(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.opt.TempDir = t.TempDir()
 	m.opt.EditorRefused = refusedText
@@ -35,6 +36,7 @@ func TestEditorRefusedStatusAtOpen(t *testing.T) {
 // Without a refusal there is no such line; without an editor there is only the
 // "not set" line, not the reason.
 func TestEditorNotRefusedNoReason(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.opt.TempDir = t.TempDir()
 	m.opt.RunEditor = func(string, func(error) tea.Msg) tea.Cmd { return nil }
@@ -55,6 +57,7 @@ func TestEditorNotRefusedNoReason(t *testing.T) {
 
 // The editor failing does not hide the reason: both are on the status line (issue #83).
 func TestEditorRefusedKeptWhenTheEditorFails(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.opt.TempDir = t.TempDir()
 	m.opt.EditorRefused = refusedText
@@ -73,6 +76,7 @@ func TestEditorRefusedKeptWhenTheEditorFails(t *testing.T) {
 
 // Every ctrl+e says it again (the status line is cleared by other keys in between).
 func TestEditorRefusedSaysItEachTime(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.opt.TempDir = t.TempDir()
 	m.opt.EditorRefused = refusedText

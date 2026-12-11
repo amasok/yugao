@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/wire"
@@ -62,7 +63,7 @@ func (f *pubFixture) suggest(t *testing.T, local string, extraLocal bool) string
 
 func (f *pubFixture) ffOptions(t *testing.T) Options {
 	t.Helper()
-	s, err := wire.Open(context.Background(), f.repo.Dir, wire.WithGitHubClient(f.client), wire.WithPRLinks(ffLinks{}))
+	s, err := wire.Open(context.Background(), f.repo.Dir, wire.WithGitHubClient(f.client), wire.WithPRLinks(ffLinks{}), wire.WithEnv(f.env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +83,7 @@ func waitPublished(r *run) {
 }
 
 func TestFastForwardFlow(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.ffOptions(t))
 	r.waitFor("feat/x → main")
@@ -110,6 +112,7 @@ func TestFastForwardFlow(t *testing.T) {
 
 // A work tree with changes not committed: F shows why and what to do, and y does nothing.
 func TestFastForwardGuideOnScreen(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.ffOptions(t))
 	r.waitFor("feat/x → main")
@@ -125,7 +128,11 @@ func TestFastForwardGuideOnScreen(t *testing.T) {
 	f.repo.Write("a.go", "dirty\n")
 	r.key("F")
 	r.waitFor("早送りできません")
-	r.waitFor("ていない変更があります") // the path before it is long: the line wraps
+	// The temporary path before it is long, and its length changes from run to run: the
+	// line wraps at a place that changes too.
+	r.waitUntil("the work tree's changes", 20*time.Second, func(s string) bool {
+		return strings.Contains(strings.Join(strings.Fields(s), ""), "commitしていない変更があります")
+	})
 	r.key("y")
 	if got := f.repo.OID("feat/x"); got != local {
 		t.Errorf("feat/x moved to %s", got)

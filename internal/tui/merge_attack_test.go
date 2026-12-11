@@ -12,7 +12,7 @@ import (
 
 // Changes requested: the screen does not open, and says why.
 func TestAttackMergeScreenChangesRequested(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	mergeableOnScreen(t, f, r, func(d *fakegithub.ReviewData) { d.ReviewDecision = "CHANGES_REQUESTED" })
@@ -29,7 +29,7 @@ func TestAttackMergeScreenChangesRequested(t *testing.T) {
 // A pull request that is a draft, or whose merge state GitHub does not give and whose
 // checks are pending, does not open the screen either.
 func TestAttackMergeScreenNotGivenPending(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	mergeableOnScreen(t, f, r, func(d *fakegithub.ReviewData) { d.NoMergeState, d.ChecksState = true, "PENDING" })
@@ -43,7 +43,7 @@ func TestAttackMergeScreenNotGivenPending(t *testing.T) {
 // A check's name, the merge state and a login with control characters do not reach the
 // terminal.
 func TestAttackMergeScreenControlCharacters(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	mergeableOnScreen(t, f, r, func(d *fakegithub.ReviewData) {
@@ -63,7 +63,7 @@ func TestAttackMergeScreenControlCharacters(t *testing.T) {
 
 // A merge GitHub refuses fails; M approves it again, the screen says so, and the merge goes.
 func TestAttackMergeRefusedThenApprovedAgain(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	mergeableOnScreen(t, f, r, func(d *fakegithub.ReviewData) {
@@ -92,7 +92,7 @@ func TestAttackMergeRefusedThenApprovedAgain(t *testing.T) {
 
 // Keys that do not belong to the screen change nothing; y twice approves once.
 func TestAttackMergeScreenKeys(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	mergeableOnScreen(t, f, r, nil)
@@ -113,7 +113,7 @@ func TestAttackMergeScreenKeys(t *testing.T) {
 
 // The repository allows only one method: the other keys do not choose another.
 func TestAttackMergeScreenOnlyRebase(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	mergeableOnScreen(t, f, r, func(d *fakegithub.ReviewData) { d.NoMerge, d.NoSquash = true, true })

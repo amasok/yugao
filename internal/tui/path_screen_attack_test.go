@@ -12,6 +12,7 @@ import (
 // A file name with a newline and a tab (git allows them) makes no fake line on the
 // overview, in the diff header, in the file list or in a thread's position (#52).
 func TestAttackFileNameNewlineOnScreens(t *testing.T) {
+	t.Parallel()
 	const name = "x.go\nFAKEROW_ADMIN +9 -9\r\t●FAKE2"
 	r0 := gitfixture.New(t)
 	r0.Write("a.go", "1\n2\n")

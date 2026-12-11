@@ -51,6 +51,7 @@ func (a *fakeAsker) asked() []string {
 // A on the overview asks about the whole change: the input, ctrl+s, the waiting screen,
 // and the answer (drawn, control characters gone). Nothing is written to the store.
 func TestAskOverview(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	a := newFakeAsker("**答え**\x1b]52;c;aGk=\x07です")
 	opt := f.options()
@@ -85,6 +86,7 @@ func TestAskOverview(t *testing.T) {
 
 // Without [agent], A says why and opens nothing.
 func TestAskNoAgent(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.pop()
 	press(m, "A")
@@ -96,6 +98,7 @@ func TestAskNoAgent(t *testing.T) {
 // esc while waiting stops the agent (its context); A right after is refused until the
 // stopped question returns, and its late answer is not shown.
 func TestAskEscStops(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	a := newFakeAsker("")
 	a.block, a.delay = true, 700*time.Millisecond
@@ -135,6 +138,7 @@ func TestAskEscStops(t *testing.T) {
 // The diff's A: the line (or range) under the cursor, on the head the diff shows; the
 // thread of a thread's row; the thread whose fix commits are shown.
 func TestAskDiffTargets(t *testing.T) {
+	t.Parallel()
 	th := readmodel.Thread{ID: "thr_000001", State: "open", Anchor: &readmodel.Anchor{Path: "a.go", Side: "RIGHT", Line: 3}}
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	m.opt.Asker = newFakeAsker("")
@@ -176,6 +180,7 @@ func TestAskDiffTargets(t *testing.T) {
 // d on an answer about a local thread opens the reply's input with the answer; nothing is
 // written until it is saved, and saving closes the answer and shows the thread.
 func TestAskDraftLocal(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	th, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: "始まり"})
@@ -221,6 +226,7 @@ func TestAskDraftLocal(t *testing.T) {
 // d on an answer about a GitHub thread opens inGHReply with the answer cut to a reply's
 // limit; an existing reply draft is asked about first.
 func TestAskDraftGitHub(t *testing.T) {
+	t.Parallel()
 	th := readmodel.Thread{ID: "thr_000002", State: "open", Origin: string(review.OriginGitHub),
 		GitHub: &readmodel.ThreadGitHub{CanReply: true}, ReplyDraft: &readmodel.ReplyDraft{ID: "rpl_1", Body: "前の"}}
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
@@ -254,6 +260,7 @@ func TestAskDraftGitHub(t *testing.T) {
 
 // stopAsks stops the questions still asked and waits for them.
 func TestAskStopAsks(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	a := newFakeAsker("")
 	a.block = true
@@ -282,6 +289,7 @@ func TestAskStopAsks(t *testing.T) {
 // The answer about a GitHub thread that cannot be replied to has no d on its keys' line,
 // and ? shows the answer's keys.
 func TestAskKeysCannotReply(t *testing.T) {
+	t.Parallel()
 	th := readmodel.Thread{ID: "thr_000005", State: "open", Origin: string(review.OriginGitHub),
 		GitHub: &readmodel.ThreadGitHub{CanReply: false}}
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)

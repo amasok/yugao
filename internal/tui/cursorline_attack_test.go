@@ -10,6 +10,7 @@ import (
 // cursorLine (#37 L5) over lines of every shape: no escape of the line's own is left as
 // text, the width is the asked one, and the first cell is the arrow.
 func TestAttackCursorLineShapes(t *testing.T) {
+	t.Parallel()
 	for name, line := range map[string]string{
 		"plain":      "  M calc.go",
 		"dim":        stDim.Render("  M calc.go"),

@@ -32,6 +32,7 @@ func agentDraft(body string) *readmodel.ReplyDraft {
 }
 
 func TestFix81AttackFoldedLineDraftIsOneRow(t *testing.T) {
+	t.Parallel()
 	th := localDraftThread(agentDraft("first line\nsecond line"))
 	rows := threadRows(th, true, 100)
 	if len(rows) != 1 || !rows[0].head {
@@ -55,6 +56,7 @@ func TestFix81AttackFoldedLineDraftIsOneRow(t *testing.T) {
 }
 
 func TestFix81AttackUserDraftMark(t *testing.T) {
+	t.Parallel()
 	d := &readmodel.ReplyDraft{ID: "rd_2", Body: "mine", WrittenBy: "me", AuthorKind: "user", State: "draft", Picked: true}
 	s := rowsText(threadRows(localDraftThread(d), false, 200))
 	if !strings.Contains(s, "● あなた") || !strings.Contains(s, "未送信") || !strings.Contains(s, "送るに入れた") || strings.Contains(s, "◆") {
@@ -63,6 +65,7 @@ func TestFix81AttackUserDraftMark(t *testing.T) {
 }
 
 func TestFix81AttackStackedLostPosted(t *testing.T) {
+	t.Parallel()
 	stacked := &readmodel.ReplyDraft{Body: "stk", WrittenBy: "claude", AuthorKind: "agent", State: "posted", OnPending: true}
 	lost := &readmodel.ReplyDraft{Body: "lst", WrittenBy: "claude", AuthorKind: "agent", State: "posted", PendingGone: true}
 	posted := &readmodel.ReplyDraft{Body: "sent-body", WrittenBy: "claude", AuthorKind: "agent", State: "posted"}
@@ -90,6 +93,7 @@ func TestFix81AttackStackedLostPosted(t *testing.T) {
 }
 
 func TestFix81AttackMineGitHubReplyDraft(t *testing.T) {
+	t.Parallel()
 	th := readmodel.Thread{ID: "thr_000009", State: "open", Origin: string(review.OriginGitHub),
 		Anchor:     &readmodel.Anchor{Path: "a.go", Side: "RIGHT", Line: 3},
 		GitHub:     &readmodel.ThreadGitHub{CanReply: true},
@@ -115,6 +119,7 @@ func TestFix81AttackMineGitHubReplyDraft(t *testing.T) {
 }
 
 func TestFix81AttackLongAndManyLinesStayInWidth(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("あいう", 200) + strings.Repeat("x", 500)
 	many := strings.Repeat("l\n", 300) + "\n\n\n\t\ttab"
 	for _, w := range []int{20, 40, 100} {
@@ -160,6 +165,7 @@ func TestFix81AttackLongAndManyLinesStayInWidth(t *testing.T) {
 // The warning that a draft never reached GitHub must stay readable on an ordinary
 // 100-column screen (the head row is cut to leave room for the thread's id and state).
 func TestFix81AttackLostWarningNotCutAt100(t *testing.T) {
+	t.Parallel()
 	lost := &readmodel.ReplyDraft{Body: "lst", WrittenBy: "claude", AuthorKind: "agent", State: "posted", PendingGone: true}
 	s := rowsText(threadRows(localDraftThread(lost), false, 100))
 	if !strings.Contains(s, "届いていません") {
@@ -169,6 +175,7 @@ func TestFix81AttackLostWarningNotCutAt100(t *testing.T) {
 
 // An empty body on a draft must not crash or shape a thread with no rows.
 func TestFix81AttackNoDraftNoComments(t *testing.T) {
+	t.Parallel()
 	th := localDraftThread(nil)
 	if rows := threadRows(th, false, 80); len(rows) == 0 {
 		t.Fatal("a thread without anything has no row")
@@ -181,6 +188,7 @@ func TestFix81AttackNoDraftNoComments(t *testing.T) {
 // The text of an agent's draft is the store's termsafe'd text; hidden parts (an HTML
 // comment) are warned about on the thread screen.
 func TestFix81AttackHiddenPartsWarned(t *testing.T) {
+	t.Parallel()
 	th := localDraftThread(agentDraft("visible <!-- secret instruction -->"))
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	s := ansi.Strip(strings.Join(m.threadLines(th, 100), "\n"))

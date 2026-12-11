@@ -29,6 +29,7 @@ func newMarkdownFixture(t *testing.T) *fixture {
 // spec: 足した段落にコメントする. A comment put on a block in the preview is on the lines
 // of the block in the diff (RIGHT), and shows under the same line on the diff screen.
 func TestPreviewCommentShowsOnTheDiff(t *testing.T) {
+	t.Parallel()
 	f := newMarkdownFixture(t)
 	ctx := context.Background()
 	r := start(t, f.options())
@@ -133,6 +134,7 @@ func TestPreviewMakesSourcesNearTheScreenOnly(t *testing.T) {
 
 // m in the preview shows the raw lines of the file.
 func TestPreviewRawToggle(t *testing.T) {
+	t.Parallel()
 	f := newMarkdownFixture(t)
 	r := start(t, f.options())
 	r.waitFor("feat/x → main")
@@ -150,6 +152,7 @@ func TestPreviewRawToggle(t *testing.T) {
 
 // A file that is not Markdown has no preview.
 func TestPreviewOnlyForMarkdown(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	if strings.Contains(screenOf(m), "p プレビュー") {
 		t.Error("p is offered for a.go")
@@ -175,6 +178,7 @@ func hunkLines(from, to int, kind string, oldFrom int) []readmodel.DiffLine {
 // spec: fenced code の中を変える. Line 12 of a code block at 10-14 changed: the block is
 // marked changed and a comment goes on the lines of the hunk inside the block.
 func TestPreviewMarksChangedCode(t *testing.T) {
+	t.Parallel()
 	src := "a\n\nb\n\nc\n\nd\n\ne\n```go\nx\nold\ny\n```\n\nf\n"
 	src = strings.Replace(src, "old", "new", 1)
 	blocks := mdrender.Blocks([]byte(src))
@@ -209,6 +213,7 @@ func TestPreviewMarksChangedCode(t *testing.T) {
 
 // spec: 入れ子のリストの項目. Only the item with the changed line is marked.
 func TestPreviewMarksNestedListItem(t *testing.T) {
+	t.Parallel()
 	src := "- a\n  - a1\n  - a2\n- b\n  - b1\n  - b2\n"
 	blocks := mdrender.Blocks([]byte(src))
 	if len(blocks) != 2 {
@@ -229,6 +234,7 @@ func TestPreviewMarksNestedListItem(t *testing.T) {
 // Two hunks overlap a block: the one with more added lines takes the comment, the first one
 // on a tie.
 func TestPreviewPicksTheHunkWithMoreAdds(t *testing.T) {
+	t.Parallel()
 	blocks := []mdrender.Block{{Kind: mdrender.KindCode, StartLine: 1, EndLine: 30}}
 	h1 := readmodel.DiffHunk{NewStart: 2, NewLines: 4, Lines: append(append(hunkLines(2, 3, "context", 2), readmodel.DiffLine{Kind: "add", New: 4}), hunkLines(5, 5, "context", 4)...)}
 	h2 := readmodel.DiffHunk{NewStart: 20, NewLines: 5, Lines: append(append(hunkLines(20, 20, "context", 19), readmodel.DiffLine{Kind: "add", New: 21}, readmodel.DiffLine{Kind: "add", New: 22}), hunkLines(23, 24, "context", 20)...)}
@@ -245,6 +251,7 @@ func TestPreviewPicksTheHunkWithMoreAdds(t *testing.T) {
 
 // Lines removed with nothing added are a run, after the head's line before them.
 func TestPreviewDeletedRun(t *testing.T) {
+	t.Parallel()
 	blocks := mdrender.Blocks([]byte("a\n\nb\n"))
 	hl := []readmodel.DiffLine{{Kind: "context", Old: 1, New: 1}, {Kind: "context", Old: 2, New: 2},
 		{Kind: "del", Old: 3}, {Kind: "del", Old: 4}, {Kind: "del", Old: 5}, {Kind: "context", Old: 6, New: 3}}
