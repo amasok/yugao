@@ -39,6 +39,7 @@ func noRedirect() *http.Client {
 // The start's token moves into a cookie once, even when many requests race for it, and
 // only at "/" with a matching Host.
 func TestAttackTokenOnce(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	srv := f.start(Options{Publish: f.s.Publish, Credentials: f.creds, Now: f.now.Now})
 	token := strings.TrimPrefix(srv.URL(), srv.Origin()+"/?t=")
@@ -94,6 +95,7 @@ func TestAttackTokenOnce(t *testing.T) {
 
 // The cookie must be the one of this server: another port's name or a wrong value is not.
 func TestAttackCookie(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	for _, c := range []*http.Cookie{
 		{Name: "yugao_1", Value: "x"},
@@ -117,6 +119,7 @@ func TestAttackCookie(t *testing.T) {
 
 // More ways around the POST guards, on every POST endpoint; a good request still passes.
 func TestAttackGuardVariants(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	body := beginBody(id)
@@ -196,6 +199,7 @@ func TestAttackGuardVariants(t *testing.T) {
 
 // Other paths: nothing but the five files and the API, even with a good cookie.
 func TestAttackPaths(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	for _, p := range []string{"/index.html", "/assets/app.js", "/app.js/", "/api", "/api/", "/api/approve", "/api/approve/begin/",
 		"/api/results/", "/api/results", "/api/results/none", "/api/results/../screens", "/../go.mod", "/.git/config", "/%2e%2e/go.mod",
@@ -220,6 +224,7 @@ func TestAttackPaths(t *testing.T) {
 
 // The page: no inline script or handler, no innerHTML, the CSRF token filled in once.
 func TestAttackPageIsStatic(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	code, page := f.req(f.hc, f.srv, http.MethodGet, "/", nil)
 	if code != 200 || bytes.Contains(page, []byte(csrfPlaceholder)) || !bytes.Contains(page, []byte(f.csrf)) {
@@ -250,6 +255,7 @@ func TestAttackPageIsStatic(t *testing.T) {
 
 // The body: MaxBody exactly passes, one more byte does not; odd JSON is refused.
 func TestAttackBodies(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	exact := beginBody(id)
@@ -294,6 +300,7 @@ func TestAttackBodies(t *testing.T) {
 // A challenge lasts ChallengeTTL to the nanosecond; a clock that went back is not
 // "just now".
 func TestAttackChallengeClock(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	_, b := f.begin(id)
@@ -320,6 +327,7 @@ func TestAttackChallengeClock(t *testing.T) {
 // A failed finish (a bad signature, bad base64, an unknown key, another challenge's
 // answer) burns the challenge: the right answer after it approves nothing.
 func TestAttackFailedFinishBurnsChallenge(t *testing.T) {
+	t.Parallel()
 	id := ""
 	breakers := map[string]func(f *fixture, b beginOut) finishRequest{
 		"signature": func(f *fixture, b beginOut) finishRequest {
@@ -377,6 +385,7 @@ func TestAttackFailedFinishBurnsChallenge(t *testing.T) {
 // An answer signed for one challenge is not good for another begin's, and the sign count
 // of an answer already used does not pass again.
 func TestAttackReplay(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	_, b1 := f.begin(id)
@@ -432,6 +441,7 @@ func (f *fixture) approvableAny() string {
 
 // A second begin drops the first challenge; ids from before an approval do not work after.
 func TestAttackStaleIDs(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	_, b1 := f.begin(id)
@@ -455,6 +465,7 @@ func TestAttackStaleIDs(t *testing.T) {
 
 // begin before the list was ever read approves nothing and makes no challenge.
 func TestAttackBeginBeforeList(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	srv := f.start(Options{Publish: f.s.Publish, Credentials: f.creds, Now: f.now.Now})
 	hc, csrf := f.login(srv)
@@ -469,6 +480,7 @@ func TestAttackBeginBeforeList(t *testing.T) {
 // The TUI approves between begin and finish: the browser's approval makes no second
 // approval, and what the TUI approved is sent once.
 func TestAttackTUIApprovesFirst(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	_, b := f.begin(id)
@@ -501,6 +513,7 @@ func TestAttackTUIApprovesFirst(t *testing.T) {
 
 // Many finishes at once on one challenge: one approval, one pull request.
 func TestAttackConcurrentFinish(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	_, b := f.begin(id)
@@ -551,6 +564,7 @@ func TestAttackConcurrentFinish(t *testing.T) {
 
 // busy: another approval is in progress; begin and finish say so and approve nothing.
 func TestAttackBusy(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	_, b := f.begin(id)
@@ -570,6 +584,7 @@ func TestAttackBusy(t *testing.T) {
 
 // A body the browser may not see in full cannot be chosen: begin refuses it (6.2).
 func TestAttackCutBodyNotWeb(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	body := strings.Repeat("長い本文 ", readmodel.MaxApprovalBody)
 	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, f.change, nil, &body); err != nil {
@@ -599,6 +614,7 @@ func TestAttackCutBodyNotWeb(t *testing.T) {
 
 // The agent grows a body past the cut after the list was read: begin leaves it out.
 func TestAttackBodyGrowsAfterList(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	body := strings.Repeat("長い本文 ", readmodel.MaxApprovalBody)
@@ -614,6 +630,7 @@ func TestAttackBodyGrowsAfterList(t *testing.T) {
 // Two screens of two changes with one passkey touch: one changed after begin is refused
 // and the other is approved and sent.
 func TestAttackTwoScreensOneChanges(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.repo.Switch("main")
 	f.repo.Feature("feat/y", "b.go", "x\ny\n")
@@ -672,6 +689,7 @@ func TestAttackTwoScreensOneChanges(t *testing.T) {
 // A change made after the list but before begin leaves that screen out of the challenge;
 // the other is still approved.
 func TestAttackTwoScreensOneExcludedAtBegin(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.repo.Switch("main")
 	f.repo.Feature("feat/y", "b.go", "x\ny\n")
@@ -705,6 +723,7 @@ func TestAttackTwoScreensOneExcludedAtBegin(t *testing.T) {
 
 // What was approved reaches the fake GitHub as it was shown, recorded as user:web.
 func TestAttackRecordedAsWebAndSent(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	_, b := f.begin(f.approvable(readmodel.ScreenPublish))
 	if code, out := f.finish(b); code != 200 || !out.Results[0].Approved {
@@ -727,6 +746,7 @@ func TestAttackRecordedAsWebAndSent(t *testing.T) {
 
 // Only a POST that passes the guards keeps the server awake: refused ones do not.
 func TestAttackIdleIgnoresRefusedPosts(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, func(o *Options) { o.Idle = 700 * time.Millisecond })
 	stop := time.After(10 * time.Second)
 	tick := time.NewTicker(100 * time.Millisecond)
@@ -750,6 +770,7 @@ func TestAttackIdleIgnoresRefusedPosts(t *testing.T) {
 
 // Stopping the server through its context drops what it held and answers nothing more.
 func TestAttackStops(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx, cancel := context.WithCancel(bg)
 	srv, err := Start(ctx, Options{Publish: f.s.Publish, Credentials: f.creds, Now: f.now.Now})
@@ -778,6 +799,7 @@ func TestAttackStops(t *testing.T) {
 
 // A key with no passkey left (removed while the page is open) gives no challenge.
 func TestAttackBeginWithoutPasskey(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	_ = f.creds.Remove(f.key.id)

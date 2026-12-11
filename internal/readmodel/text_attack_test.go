@@ -11,7 +11,7 @@ import (
 // The plural of the notes: 1 is singular, 0 says nothing, and 2 and above are plural, in
 // both counts.
 func TestAttackPublishNotesPlural(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	cases := []struct {
 		unresolved, unreviewed int
 		want                   []string
@@ -46,7 +46,7 @@ func TestAttackGuideForInBothLanguages(t *testing.T) {
 		outbox.FFPathExists, outbox.FFUnsafeWorktree, outbox.FFTooMany, outbox.FFNotTheRepository,
 		outbox.FFRemoteMoved, outbox.FFLocalMoved, outbox.FFRunsChanged, "", "unknown"}
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		withLang(t, l)
+		i18n.SetDefaultForTests(t, l)
 		for _, r := range reasons {
 			for _, args := range [][3]string{{"", "", ""}, {"/a b/c", "feat/x", "100% %s %d"}} {
 				g := GuideFor(r, args[0], args[1], args[2])
@@ -71,7 +71,7 @@ func TestAttackGuideForInBothLanguages(t *testing.T) {
 // every next action of the CLI names no MCP tool of the other form.
 func TestAttackNextActionKeepsNamesAcrossLanguages(t *testing.T) {
 	ja := nextActions()
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	en := nextActions()
 	if len(ja) != len(en) {
 		t.Fatalf("%d != %d", len(ja), len(en))

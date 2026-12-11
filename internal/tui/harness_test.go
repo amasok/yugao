@@ -21,6 +21,14 @@ import (
 
 func TestMain(m *testing.M) { testguard.Main(m) }
 
+// Every git of the tests runs with gitfixture's environment, the process's, set before any
+// test runs (openspec/changes/test-env design-tests.md 6 章).
+func init() {
+	if err := gitfixture.ProcessEnv(); err != nil {
+		panic(err)
+	}
+}
+
 // agent is the agent that writes from "another process" in the tests.
 var agent = actor.AgentMCP("claude-code")
 

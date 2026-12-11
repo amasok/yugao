@@ -84,7 +84,7 @@ func TestAttackSenderCreateAndReplyBodyLangEdges(t *testing.T) {
 		{"ja without task link under en", i18n.En, "ja", "body", "body\n\n" + outbox.Marker(tok)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			withLang(t, tc.defLang)
+			i18n.SetDefaultForTests(t, tc.defLang)
 			s, p, head := setup(t, true)
 			op := createOp()
 			op.Create.PushURL = "https://github.com/octo/hello.git"
@@ -109,7 +109,7 @@ func TestAttackSenderCreateAndReplyBodyLangEdges(t *testing.T) {
 	// Find matches an existing PR whose body has a Japanese Asana heading even when called from
 	// an English process.
 	t.Run("find existing PR with Japanese Asana heading under En", func(t *testing.T) {
-		withLang(t, i18n.En)
+		i18n.SetDefaultForTests(t, i18n.En)
 		s, p, head := setup(t, true)
 		existing := p.Add(fakegithub.PR{
 			Head:  "feat/x",
@@ -141,7 +141,7 @@ func TestAttackSenderCreateAndReplyBodyLangEdges(t *testing.T) {
 			{"en reply under ja", i18n.Ja, "fixed\n\nFixed in [abcdef0](https://github.com/octo/hello/pull/1/commits/" + strings.Repeat("a", 40) + ")"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				withLang(t, tc.defLang)
+				i18n.SetDefaultForTests(t, tc.defLang)
 				s, p, _ := setup(t, false)
 				pr := p.Add(fakegithub.PR{Head: "feat/x", Base: "main", State: "OPEN"})
 				th := "PRRT_1"

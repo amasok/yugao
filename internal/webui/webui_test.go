@@ -19,6 +19,7 @@ import (
 // Approving in the browser (design-web.md 8 章「承認」): the screen chosen, signed with the
 // passkey, is approved as user:web and sent to the fake GitHub.
 func TestApprovesAndSends(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	code, b := f.begin(id)
@@ -54,6 +55,7 @@ func TestApprovesAndSends(t *testing.T) {
 
 // finish is answered once: a second answer to the same challenge approves nothing.
 func TestFinishOnce(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	_, b := f.begin(f.approvable(readmodel.ScreenPublish))
 	if code, out := f.finish(b); code != http.StatusOK || !out.Results[0].Approved {
@@ -70,6 +72,7 @@ func TestFinishOnce(t *testing.T) {
 
 // The challenge lasts ChallengeTTL.
 func TestChallengeExpires(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	_, b := f.begin(f.approvable(readmodel.ScreenPublish))
 	f.now.add(ChallengeTTL + time.Second)
@@ -84,6 +87,7 @@ func TestChallengeExpires(t *testing.T) {
 // What the agent changes between begin and finish is not approved; what it changed after
 // the list was read is left out at begin.
 func TestChangedScreens(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	_, b := f.begin(id)
@@ -112,6 +116,7 @@ func TestChangedScreens(t *testing.T) {
 
 // The guards (design-web.md 5 章): every refused request approves nothing.
 func TestGuards(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	body, _ := json.Marshal(map[string]any{"screen_ids": []string{id}})
@@ -181,6 +186,7 @@ func itoa(n int) string { return strconv.Itoa(n) }
 
 // The headers of every answer (design-web.md 5 章), and no CORS.
 func TestHeaders(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	for _, path := range []string{"/", "/app.js", "/app.css", "/api/screens"} {
 		r, _ := http.NewRequest(http.MethodGet, f.srv.Origin()+path, nil)
@@ -201,6 +207,7 @@ func TestHeaders(t *testing.T) {
 
 // Two servers at once: each tab keeps its own cookie (named after the port).
 func TestTwoServers(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	srv2 := f.start(Options{Publish: f.s.Publish, Credentials: f.creds, Now: f.now.Now})
 	hc := f.hc // the browser that opened the first one opens the second
@@ -221,6 +228,7 @@ func TestTwoServers(t *testing.T) {
 
 // It listens on the loopback only.
 func TestListensOnLoopbackOnly(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	for _, a := range f.srv.Addrs() {
 		ta, ok := a.(*net.TCPAddr)
@@ -235,6 +243,7 @@ func TestListensOnLoopbackOnly(t *testing.T) {
 
 // No POST for Idle stops the server; a POST puts it off.
 func TestIdleStops(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, func(o *Options) { o.Idle = 300 * time.Millisecond })
 	select {
 	case <-f.srv.Done():
@@ -244,10 +253,11 @@ func TestIdleStops(t *testing.T) {
 }
 
 // Reading the page (GET of the screens and of a result) puts the idle stop off too: a
-// user who only reads is not cut off.
+// user who only reads is not cut off (putOffIdle: gap_attack_test.go).
 func TestIdlePutOffByGets(t *testing.T) {
-	f := newFixture(t, func(o *Options) { o.Idle = time.Second })
-	until := time.Now().Add(2500 * time.Millisecond)
+	t.Parallel()
+	f := newFixture(t, func(o *Options) { o.Idle = putOffIdle })
+	until := time.Now().Add(2*putOffIdle + 500*time.Millisecond)
 	for i := 0; time.Now().Before(until); i++ {
 		path := "/api/screens"
 		if i%2 == 1 {
@@ -270,6 +280,7 @@ func TestIdlePutOffByGets(t *testing.T) {
 // A begin that gets past the choices' checks is once in RefreshGap; a refused choice is
 // not counted, and a clock that went back does not refuse.
 func TestBeginGap(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	if code, b := f.begin(id); code != http.StatusOK {
@@ -298,6 +309,7 @@ func TestBeginGap(t *testing.T) {
 
 // One screen of a change, at most MaxWebScreens, and only the browser-approvable ones.
 func TestBeginRefusesChoices(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	if code, b := f.begin(id, id); code != http.StatusBadRequest || b.Error == "" {
@@ -341,6 +353,7 @@ func TestBeginRefusesChoices(t *testing.T) {
 
 // A passkey whose sign count went back approves nothing, and says why.
 func TestCopiedKey(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.creds.counts[string(f.key.id)] = 100
 	_, b := f.begin(f.approvable(readmodel.ScreenPublish))
@@ -354,6 +367,7 @@ func TestCopiedKey(t *testing.T) {
 
 // A key removed in the TUI after begin is refused at finish.
 func TestRemovedKey(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	_, b := f.begin(f.approvable(readmodel.ScreenPublish))
 	_ = f.creds.Remove(f.key.id)
@@ -367,6 +381,7 @@ func TestRemovedKey(t *testing.T) {
 
 // An answer made for another origin (another local app's page) is refused.
 func TestOtherOriginsAnswer(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	_, b := f.begin(f.approvable(readmodel.ScreenPublish))
 	code, body := f.post("/api/approve/finish", f.key.answer("http://localhost:1", b))
@@ -384,6 +399,7 @@ func TestOtherOriginsAnswer(t *testing.T) {
 
 // The refresh is once in RefreshGap.
 func TestRefreshGap(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	if code, b := f.post("/api/screens/refresh", map[string]any{}); code != http.StatusOK {
 		t.Fatalf("refresh = %d %s", code, b)
@@ -399,6 +415,7 @@ func TestRefreshGap(t *testing.T) {
 
 // What the browser may not approve (design.md 6.2).
 func TestWhyNotWeb(t *testing.T) {
+	t.Parallel()
 	one, yes := 1, true
 	open := func(s readmodel.ApprovalScreen) app.WebScreenIn {
 		s.Opens = true

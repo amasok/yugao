@@ -9,7 +9,7 @@ import (
 )
 
 // SetLang keeps the root's other annotations, only an exact "en" is English, a command with
-// no root annotations is Japanese, and withLang puts the default back.
+// no root annotations is Japanese.
 func TestLangAttack(t *testing.T) {
 	root := &cobra.Command{Use: "yugao", Annotations: map[string]string{"keep": "me"}}
 	sub := &cobra.Command{Use: "x"}
@@ -34,12 +34,5 @@ func TestLangAttack(t *testing.T) {
 	sub.AddCommand(deep)
 	if Lang(deep) != i18n.En {
 		t.Error("a command added after SetLang is not English")
-	}
-}
-
-func TestWithLangRestores(t *testing.T) {
-	t.Run("en", func(t *testing.T) { withLang(t, i18n.En) })
-	if i18n.Default() != i18n.Ja {
-		t.Errorf("the default stayed %v", i18n.Default())
 	}
 }

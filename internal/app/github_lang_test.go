@@ -296,7 +296,7 @@ func TestSendRefusesInvalidOrMismatchedBodyLang(t *testing.T) {
 // draft against what another operation already sent, so an English process reconciling a
 // Japanese approval still marks the draft posted.
 func TestRecordRespondUsesApprovalLang(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	ctx := context.Background()
 	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	fixOID := strings.Repeat("c", 40)

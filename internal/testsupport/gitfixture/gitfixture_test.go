@@ -9,6 +9,46 @@ import (
 
 func TestMain(m *testing.M) { testguard.Main(m) }
 
+func init() {
+	if err := ProcessEnv(); err != nil {
+		panic(err)
+	}
+}
+
+// fatalTB records Fatal and stops there (as testing's does).
+type fatalTB struct {
+	testing.TB
+	msg string
+}
+
+type stopped struct{}
+
+func (f *fatalTB) Helper() {}
+func (f *fatalTB) Fatal(args ...any) {
+	f.msg, _ = args[0].(string)
+	panic(stopped{})
+}
+
+// Without ProcessEnv, Env stops the test (it no longer sets the environment with t.Setenv).
+func TestEnvNeedsProcessEnv(t *testing.T) {
+	processWide.Store(false)
+	t.Cleanup(func() { processWide.Store(true) })
+	f := &fatalTB{TB: t}
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				if _, ok := r.(stopped); !ok {
+					panic(r)
+				}
+			}
+		}()
+		Env(f)
+	}()
+	if !strings.Contains(f.msg, "ProcessEnv was not called") {
+		t.Errorf("Env without ProcessEnv: Fatal %q", f.msg)
+	}
+}
+
 func TestNewRepo(t *testing.T) {
 	r := New(t)
 	oid := r.Feature("feat/x", "a/b.txt", "x\n")

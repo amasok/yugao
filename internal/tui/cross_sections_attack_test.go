@@ -289,7 +289,7 @@ func TestCrossSectionsAttackFilterKeepsFolded(t *testing.T) {
 
 // English: headings and keys, with the keys working the same.
 func TestCrossSectionsAttackEnglishKeys(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	c := sectionsModel(CrossOptions{Lang: i18n.En})
 	crossPress(c, "Z")
 	s := crossScreen(c)

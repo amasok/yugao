@@ -68,7 +68,7 @@ func TestCrossMineAttackUntrustedInputsSanitizedAnd80x24(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 
 	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
-		withLang(t, lang)
+		i18n.SetDefaultForTests(t, lang)
 		for _, create := range []bool{false, true} {
 			c := NewCross(context.Background(), CrossOptions{
 				Lang:        lang,

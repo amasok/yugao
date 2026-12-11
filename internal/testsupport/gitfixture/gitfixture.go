@@ -44,9 +44,10 @@ func Vars() map[string]string {
 	return out
 }
 
-// ProcessEnv sets Env's environment for the whole test binary, from a TestMain before the
-// tests run: for a package whose tests run in parallel, which cannot use t.Setenv. Env
-// then sets nothing (a test that changes one of these with t.Setenv has it back after).
+// ProcessEnv sets the environment every git of the tests runs with for the whole test
+// binary, before the tests run: every package that uses gitfixture calls it, from an init
+// in the file of its TestMain (TestMain's first statement must be testguard's). A test
+// that changes one of these with t.Setenv is serial, and has it back after.
 func ProcessEnv() error {
 	for k, v := range gitEnv {
 		if err := os.Setenv(k, v); err != nil {
@@ -62,24 +63,16 @@ func ProcessEnv() error {
 	return nil
 }
 
-// Env sets, for the rest of the test, the environment every git of the test runs with.
-// It uses t.Setenv, so the test may not be parallel — unless ProcessEnv set it for the
-// process already, when it sets nothing.
+// Env checks that ProcessEnv set the environment every git of the test runs with (the
+// test fails when it did not: the package's TestMain file must call it), and skips the
+// test when there is no git. It changes nothing, so the test may be parallel.
 func Env(tb testing.TB) {
 	tb.Helper()
+	if !processWide.Load() {
+		tb.Fatal("gitfixture: ProcessEnv was not called (call it from an init in the file of the package's TestMain)")
+	}
 	if _, err := exec.LookPath("git"); err != nil {
 		tb.Skip("no git")
-	}
-	if processWide.Load() {
-		return
-	}
-	set := tb.(interface{ Setenv(k, v string) })
-	for k, v := range gitEnv {
-		set.Setenv(k, v)
-	}
-	for _, k := range unset {
-		set.Setenv(k, "")
-		os.Unsetenv(k)
 	}
 }
 
