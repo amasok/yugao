@@ -10,10 +10,10 @@
 
 ## 何を変えるか
 
-1. **`internal/env` (新)**: `Env` (`Lookup(name) (string, bool)` と `Environ() []string`)。本番は `env.OS()` (プロセスの環境)、テストは `env.Map(m)`。`env.Home`・`env.LookPath` (渡された `HOME`・`PATH` で引く) も置く。
+1. **`internal/env` (新)**: `Env` (`Lookup(name) (string, bool)` と `Environ() []string`)。本番は `env.OS()` (プロセスの環境)、テストは `env.Map(m)`。`env.Home`・`env.LookPath`・`env.Command` (渡された `HOME`・`PATH` で引く) も置く。
 2. **本番のコードは渡された `Env` から読む**: `internal/xdg`・`internal/config`・`internal/settings`・`internal/workspace`・`internal/privfile`・`internal/browser`・`internal/github` (gh)・`internal/ghq`・`internal/agentask`・`internal/gitrepo`・`internal/tui` (ホーム)・`cmd/yugao`。`env.OS()` を作るのは `cmd/yugao` の入り口 1 か所と、`wire` の既定 (`WithEnv` を渡されないとき) だけ。
 3. **子プロセス**: git・gh・ghq・エージェント・ブラウザ・エディターの `cmd.Env` を渡された `Env` から組み、コマンドの場所も渡された `PATH` で引く。今の絞り込み (gitrepo の `strippedEnv`・`droppedEnv`、ghq の `strippedEnv`、agentask の `dropEnv`) はそのまま。
-4. **`internal/archtest`**: `internal/env` の外から `os.Getenv`・`os.LookupEnv`・`os.Environ`・`os.ExpandEnv`・`os.UserHomeDir`・`exec.LookPath` を呼ばない。`exec.Command` に名前の文字列を直に渡さない。`env.OS()` を呼んでよいのは表の場所だけ。テストを並列にしたパッケージでは、`t.Setenv`・`t.Chdir` を使わず、各テストの頭で `t.Parallel()` を呼ぶ (直列に残すものは表で持つ)。
+4. **`internal/archtest`**: `internal/env` の外から `os.Getenv`・`os.LookupEnv`・`os.Environ`・`os.ExpandEnv`・`os.UserHomeDir`・`exec.LookPath`・`exec.Command` を呼ばない (子プロセスは `env.Command` で作り、`cmd.Env` を必ず入れる)。`env.OS()` を呼んでよいのは表の場所だけ。テストを並列にしたパッケージでは、`t.Setenv`・`t.Chdir` を使わず、各テストの頭で `t.Parallel()` を呼ぶ (直列に残すものは表で持つ)。
 5. **テストを移す**: `internal/testsupport/testenv` (新) でテストごとの環境 (一時の `HOME`・XDG のフォルダ・git の設定) を作り、`wire.WithEnv` などで渡す。`internal/webui`・`internal/wire`・`internal/tui` のテストに `t.Parallel()` を付ける。環境の外で共有しているもの (i18n の既定の言語・sync のフック・URL ごとの付け替え・`t.Chdir`) は、分けるか直列に残す。
 
 ## やらないこと
