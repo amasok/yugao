@@ -1,0 +1,24 @@
+# 環境を外から渡して、テストを並列に走らせる
+
+振る舞いを変えない変更。Issue #121 に応える。本番の振る舞い・設定・データの形は変えない。
+
+## なぜ
+
+- CI のテストの段は約 5 分 40 秒かかる。ほとんどは `internal/tui` (221 秒、410 本)・`internal/wire` (151 秒、763 本)・`internal/webui` (57 秒、83 本) で、`t.Parallel` は wire の一部だけ (#121)。
+- 並列にできないのは、約 140 のテストが `t.Setenv` で環境 (`XDG_CONFIG_HOME`・`XDG_STATE_HOME`・`HOME`・`PATH`・`GHQ_ROOT`・`GIT_*`) を差し替えるため。`t.Setenv` を使うテストは `t.Parallel` にできない。本番のコードが `os.Getenv`・`os.UserHomeDir`・`os.Environ`・`exec.LookPath` でプロセスの環境を直に読むので、テストはプロセスの環境を変えるしかない。
+- macOS では `internal/wire` だけで 10 分を超えたことがあり、CI の上限を 25 分にしている。
+
+## 何を変えるか
+
+1. **`internal/env` (新)**: `Env` (`Lookup(name) (string, bool)` と `Environ() []string`)。本番は `env.OS()` (プロセスの環境)、テストは `env.Map(m)`。`env.Home`・`env.LookPath` (渡された `HOME`・`PATH` で引く) も置く。
+2. **本番のコードは渡された `Env` から読む**: `internal/xdg`・`internal/config`・`internal/settings`・`internal/workspace`・`internal/privfile`・`internal/browser`・`internal/github` (gh)・`internal/ghq`・`internal/agentask`・`internal/gitrepo`・`internal/tui` (ホーム)・`cmd/yugao`。`env.OS()` を作るのは `cmd/yugao` の入り口 1 か所と、`wire` の既定 (`WithEnv` を渡されないとき) だけ。
+3. **子プロセス**: git・gh・ghq・エージェント・ブラウザ・エディターの `cmd.Env` を渡された `Env` から組み、コマンドの場所も渡された `PATH` で引く。今の絞り込み (gitrepo の `strippedEnv`・`droppedEnv`、ghq の `strippedEnv`、agentask の `dropEnv`) はそのまま。
+4. **`internal/archtest`**: `internal/env` の外から `os.Getenv`・`os.LookupEnv`・`os.Environ`・`os.ExpandEnv`・`os.UserHomeDir`・`exec.LookPath` を呼ばない。`exec.Command` に名前の文字列を直に渡さない。`env.OS()` を呼んでよいのは表の場所だけ。テストを並列にしたパッケージでは、`t.Setenv`・`t.Chdir` を使わず、各テストの頭で `t.Parallel()` を呼ぶ (直列に残すものは表で持つ)。
+5. **テストを移す**: `internal/testsupport/testenv` (新) でテストごとの環境 (一時の `HOME`・XDG のフォルダ・git の設定) を作り、`wire.WithEnv` などで渡す。`internal/webui`・`internal/wire`・`internal/tui` のテストに `t.Parallel()` を付ける。環境の外で共有しているもの (i18n の既定の言語・sync のフック・URL ごとの付け替え・`t.Chdir`) は、分けるか直列に残す。
+
+## やらないこと
+
+- 本番の振る舞い・設定ファイル・store の形を変えること。マイグレーション。
+- 3 つのパッケージの外 (`cmd/yugao`・`internal/gitrepo`・`internal/xdg` など) のテストを並列にすること。それらは `env.OS()` を渡して今の `t.Setenv` のまま動くようにする。要るなら別の Issue。
+- `os.TempDir` (`TMPDIR`) を `Env` から読むこと。テストごとに変える要がなく、一時のフォルダはプロセスで 1 つでよい。
+- `testguard` を変えること。プロセスの環境を一時のフォルダに向ける守りは、`env.OS()` を使うテストの最後の守りとしてそのまま残す。
