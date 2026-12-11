@@ -55,6 +55,7 @@ type crossFolder struct {
 
 func newCrossFolder(t *testing.T) *crossFolder {
 	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := newFixture(t)
 	folder := filepath.Dir(f.repo.Dir)
 	web := filepath.Join(folder, "web")
@@ -138,11 +139,11 @@ func TestCrossRegisterEnterAndBack(t *testing.T) {
 		t.Errorf(".git changed:\n%s\n%s", gitBefore, after)
 	}
 	b, err := os.ReadFile(cf.cs.ConfigFile())
-	if err != nil || !strings.Contains(string(b), `name = 'repo'`) || !strings.Contains(string(b), `name = 'web'`) {
-		t.Fatalf("folders.toml = %s, %v", b, err)
+	if err != nil || !strings.Contains(string(b), "repo") || !strings.Contains(string(b), "web") || !strings.Contains(string(b), "path = ") {
+		t.Fatalf("repos.toml = %s, %v", b, err)
 	}
 	if fi, err := os.Stat(cf.cs.ConfigFile()); err != nil || fi.Mode().Perm() != 0o600 {
-		t.Errorf("folders.toml mode = %v, %v", fi, err)
+		t.Errorf("repos.toml mode = %v, %v", fi, err)
 	}
 
 	// The change's row: into its overview.
@@ -220,7 +221,8 @@ func (cf *crossFolder) register(t *testing.T, names ...string) {
 	t.Helper()
 	var repos []app.RegisteredRepo
 	for _, n := range names {
-		repos = append(repos, app.RegisteredRepo{Name: n})
+		p := filepath.Join(cf.folder, n)
+		repos = append(repos, app.RegisteredRepo{Key: p, Name: n, Path: p})
 	}
 	if err := cf.cs.Cross.Register(context.Background(), me, repos); err != nil {
 		t.Fatal(err)
@@ -354,7 +356,8 @@ func TestCrossFailedEnterReadsAgain(t *testing.T) {
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	// web's reading was stopped by going into repo, whose store is gone meanwhile.
-	delete(c.repos, "web")
+	webKey := filepath.Join(cf.folder, "web")
+	delete(c.repos, webKey)
 	if err := os.RemoveAll(filepath.Join(cf.f.repo.Dir, ".git", "yugao")); err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +368,7 @@ func TestCrossFailedEnterReadsAgain(t *testing.T) {
 	if c.inner != nil {
 		t.Fatal("went into a repository without a store")
 	}
-	if _, ok := c.repos["web"]; !ok {
+	if _, ok := c.repos[webKey]; !ok {
 		t.Errorf("web was not read again:\n%s", crossScreen(c))
 	}
 }

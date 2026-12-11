@@ -2,6 +2,7 @@ package readmodel
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/amasok/yugao/internal/termsafe"
@@ -44,12 +45,36 @@ type StatusReviews struct {
 	MineNotes        []RepoNote   `json:"mine_notes"`
 	PRs              []ReviewPR   `json:"prs"`
 	More             int          `json:"more"`
+	MoreRepos        int          `json:"more_repos,omitempty"`
 	DirectNote       string       `json:"direct_note"`
 	TeamNote         string       `json:"team_note"`
-	DirectMore       int          `json:"direct_more"`
-	TeamMore         int          `json:"team_more"`
-	Notes            []RepoNote   `json:"notes"`
+	// DirectNoteKind and TeamNoteKind are why DirectNote and TeamNote are there: scopes
+	// (the token lacks read:org) or failed; "" when the note is "" (#103).
+	DirectNoteKind string     `json:"direct_note_kind"`
+	TeamNoteKind   string     `json:"team_note_kind"`
+	DirectMore     int        `json:"direct_more"`
+	TeamMore       int        `json:"team_more"`
+	Notes          []RepoNote `json:"notes"`
 }
+
+// The kinds a note of each list may have, the first being the one given to a note
+// of no known kind (#103).
+var (
+	repoNoteKinds   = []string{NoteUnreadable, NoteMore, NoteOwnerCut}
+	mineNoteKinds   = []string{NoteFailed, NoteUnconfirmed, NoteFork, NotePartial}
+	searchNoteKinds = []string{NoteFailed, NoteScopes}
+)
+
+// noteKind is k when it is one of kinds, kinds[0] when not.
+func noteKind(k string, kinds []string) string {
+	if slices.Contains(kinds, k) {
+		return k
+	}
+	return kinds[0]
+}
+
+// searchNoteKind is the kind of a direct or team note.
+func searchNoteKind(k string) string { return noteKind(k, searchNoteKinds) }
 
 // ReviewCounts are the rows of PRs by their ask, and Mine.
 type ReviewCounts struct {
@@ -95,17 +120,27 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 	out.ViewerTeamsKnown = others.TeamsKnown
 	out.DirectNote = clipRunes(termsafe.Visible(others.DirectNote), 512)
 	out.TeamNote = clipRunes(termsafe.Visible(others.TeamNote), 512)
+	if out.DirectNote != "" {
+		out.DirectNoteKind = searchNoteKind(others.DirectNoteKind)
+	}
+	if out.TeamNote != "" {
+		out.TeamNoteKind = searchNoteKind(others.TeamNoteKind)
+	}
 	out.DirectMore, out.TeamMore = max(others.DirectMore, 0), max(others.TeamMore, 0)
+	out.MoreRepos = max(others.MoreRepos, 0)
 	for _, n := range others.Notes {
-		out.Notes = append(out.Notes, RepoNote{Repo: clipRunes(termsafe.Visible(n.Repo), 256), Text: clipRunes(termsafe.Visible(n.Text), 256)})
+		out.Notes = append(out.Notes, RepoNote{Key: n.Key, Repo: clipRunes(termsafe.Visible(n.Repo), 256), Kind: noteKind(n.Kind, repoNoteKinds),
+			Text: clipRunes(termsafe.Visible(n.Text), 256)})
 	}
 	for _, n := range mineNotes {
-		out.MineNotes = append(out.MineNotes, RepoNote{Repo: clipRunes(termsafe.Visible(n.Repo), 256), Text: clipRunes(termsafe.Visible(n.Text), 512)})
+		out.MineNotes = append(out.MineNotes, RepoNote{Key: n.Key, Repo: clipRunes(termsafe.Visible(n.Repo), 256), Kind: noteKind(n.Kind, mineNoteKinds),
+			Text: clipRunes(termsafe.Visible(n.Text), 512)})
 	}
-	byName := map[string]*CrossRepo{}
+	byKey := map[string]*CrossRepo{}
 	for i := range repos {
-		if _, ok := byName[repos[i].Name]; !ok {
-			byName[repos[i].Name] = &repos[i]
+		rk := repos[i].RepoKey()
+		if _, ok := byKey[rk]; !ok {
+			byKey[rk] = &repos[i]
 		}
 	}
 	size := reviewsSize(out)
@@ -124,7 +159,7 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 		if !p.TeamsKnown {
 			out.ViewerTeamsKnown = false
 		}
-		row := reviewPROf(p, byName[p.Repo])
+		row := reviewPROf(p, byKey[p.RepoKey()])
 		b, _ := json.Marshal(row)
 		if len(out.Mine)+len(out.PRs) >= MaxReviewPRs || size+len(b)+1 > MaxReviewsJSON {
 			out.More += len(others.PRs) - i

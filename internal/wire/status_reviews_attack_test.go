@@ -38,9 +38,8 @@ func newReviewsFx(t *testing.T) *reviewsFx {
 	others.Repo("octo", "hello",
 		fakegithub.OtherPR{Number: 7, Title: "見て", Author: "alice", Users: []string{"me"}, UpdatedAt: time.Now()},
 		fakegithub.OtherPR{Number: 8, Title: "no ask", Author: "bob", UpdatedAt: time.Now().Add(-time.Hour)})
-	// The folder's entry is taken out of the shared folders.toml when the test ends
-	// (openCross).
-	f.crossRegistered(t, "repo")
+	// The folder's entry is taken out of the shared folders.toml when the test ends.
+	f.folderRegistered(t, "repo")
 	return &reviewsFx{f: f, others: others, folder: filepath.Dir(f.repo.Dir)}
 }
 

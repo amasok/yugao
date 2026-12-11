@@ -39,6 +39,14 @@ type CrossRepo struct {
 	// Stale: reading it again failed for a while (busy, a time out), and this is the last
 	// reading that worked, of ReadAt.
 	Stale bool `json:"stale,omitempty"`
+	// Key is the registration's unique key (path when present, else github). It stays out
+	// of JSON until the status report exposes registrations with keys.
+	Key string `json:"-"`
+	// Bare, Worktrees, and WorktreeNote record a bare repository and how many worktrees
+	// could be read for it (Worktrees < 0 when unreadable or not configured).
+	Bare         bool   `json:"bare,omitempty"`
+	Worktrees    int    `json:"-"`
+	WorktreeNote string `json:"-"`
 	// Theirs are the open changes of other people's pull requests here: the pull
 	// request's number to the change's id (openspec/changes/archive/2026-12-06-review-others design-theirs.md
 	// 3.1: the row's ▸ レビュー中, and enter opens it).
@@ -54,6 +62,14 @@ type CrossRepo struct {
 	// GitHub is the registered owner/name when known (""): clones of the same
 	// repository share their Linked in UnlinkedMine.
 	GitHub string `json:"-"`
+}
+
+// RepoKey returns r.Key when set, falling back to r.Name.
+func (r CrossRepo) RepoKey() string {
+	if r.Key != "" {
+		return r.Key
+	}
+	return r.Name
 }
 
 // The marks of a row of the cross-repo view, in the order they are shown (8.1).
@@ -73,6 +89,7 @@ const MaxCount = 9999
 
 // CrossRow is one change of the cross-repo view.
 type CrossRow struct {
+	Key      string    `json:"-"`    // registration key (falls back to Repo)
 	Repo     string    `json:"repo"` // the registered name
 	ChangeID string    `json:"change_id"`
 	Head     string    `json:"head"`
@@ -102,6 +119,14 @@ type CrossRow struct {
 	HandedOffAt    time.Time `json:"handed_off_at,omitzero"`
 
 	Mark string `json:"mark"`
+}
+
+// RepoKey returns r.Key when set, falling back to r.Repo.
+func (r CrossRow) RepoKey() string {
+	if r.Key != "" {
+		return r.Key
+	}
+	return r.Repo
 }
 
 // CrossRowOf is change c of the registered repository repo, its values checked.
@@ -199,6 +224,7 @@ func prNumber(n int64) int {
 // OtherPR is another person's open pull request of a registered repository (design.md 6
 // 章), read from GitHub and kept in memory only.
 type OtherPR struct {
+	Key    string `json:"-"`    // registration key (falls back to Repo)
 	Repo   string `json:"repo"` // the registered name
 	Number int    `json:"number"`
 	Title  string `json:"title"`
@@ -213,16 +239,54 @@ type OtherPR struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
-// RepoNote is something said of one registered repository (its name).
+// RepoKey returns p.Key when set, falling back to p.Repo.
+func (p OtherPR) RepoKey() string {
+	if p.Key != "" {
+		return p.Key
+	}
+	return p.Repo
+}
+
+// RepoNote is something said of one registered repository (its name). Kind is what is
+// said (one of the Note* values), so that it can be told apart without reading Text,
+// which is in the display's language (#103).
 type RepoNote struct {
+	Key  string `json:"-"`
 	Repo string `json:"repo"`
+	Kind string `json:"kind"`
 	Text string `json:"text"`
+}
+
+// The kinds of a RepoNote and of a search's note (#103). They do not change with the
+// display's language.
+const (
+	// Of Others' and a status's reviews' notes.
+	NoteUnreadable = "unreadable" // the repository's pull requests could not be read
+	NoteMore       = "more"       // it has more open pull requests than were read
+	NoteOwnerCut   = "owner_cut"  // the owner's repositories beyond the per-call limit were not read
+	// Of the mine notes.
+	NoteUnconfirmed = "unconfirmed" // the viewer's PRs whose repository's store could not be checked
+	NoteFork        = "fork"        // the viewer's PRs from a fork, not shown
+	NotePartial     = "partial"     // only some of the viewer's PRs are shown
+	// Of the mine notes and of the direct and team notes.
+	NoteFailed = "failed" // the search failed
+	// Of the direct and team notes.
+	NoteScopes = "scopes" // the token lacks read:org
+)
+
+// RepoKey returns n.Key when set, falling back to n.Repo.
+func (n RepoNote) RepoKey() string {
+	if n.Key != "" {
+		return n.Key
+	}
+	return n.Repo
 }
 
 // MinePR is an open pull request authored by the viewer in a registered repository
 // (openspec/changes/archive/2026-12-10-cross-organize/design.md 4.1, 6 章), read from GitHub and kept in
 // memory only.
 type MinePR struct {
+	Key       string    `json:"-"`
 	Repo      string    `json:"repo"`
 	Number    int       `json:"number"`
 	Title     string    `json:"title"`
@@ -231,6 +295,14 @@ type MinePR struct {
 	Draft     bool      `json:"draft,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Worktree  string    `json:"worktree,omitempty"`
+}
+
+// RepoKey returns p.Key when set, falling back to p.Repo.
+func (p MinePR) RepoKey() string {
+	if p.Key != "" {
+		return p.Key
+	}
+	return p.Repo
 }
 
 // MinePROf is p of the registered repository named repo, its texts made safe.
@@ -249,6 +321,7 @@ func MinePROf(repo string, p review.MinePR) MinePR {
 // safeMinePR is p made safe again (it may not have come through MinePROf).
 func safeMinePR(p MinePR) MinePR {
 	return MinePR{
+		Key:       p.Key,
 		Repo:      clipRunes(termsafe.Visible(p.Repo), 256),
 		Number:    p.Number,
 		Title:     clipRunes(termsafe.Visible(p.Title), 256),
@@ -268,13 +341,18 @@ type Others struct {
 	// Notes are the repositories that could not be read and those with more open pull
 	// requests than were read.
 	Notes []RepoNote `json:"notes,omitempty"`
-	// DirectNote and TeamNote say why the requests of the viewer or of the teams could
-	// not be told; DirectMore and TeamMore how many requests were beyond those read.
-	DirectNote string    `json:"direct_note,omitempty"`
-	TeamNote   string    `json:"team_note,omitempty"`
-	DirectMore int       `json:"direct_more,omitempty"`
-	TeamMore   int       `json:"team_more,omitempty"`
-	ReadAt     time.Time `json:"read_at"`
+	// DirectMore and TeamMore are how many requests were beyond those read; MoreRepos is
+	// how many registered GitHub repositories exceeded the per-call limit.
+	DirectNote string `json:"direct_note,omitempty"`
+	TeamNote   string `json:"team_note,omitempty"`
+	// DirectNoteKind and TeamNoteKind are why DirectNote and TeamNote are there
+	// (NoteScopes or NoteFailed; "" when the note is not there).
+	DirectNoteKind string    `json:"direct_note_kind,omitempty"`
+	TeamNoteKind   string    `json:"team_note_kind,omitempty"`
+	DirectMore     int       `json:"direct_more,omitempty"`
+	TeamMore       int       `json:"team_more,omitempty"`
+	MoreRepos      int       `json:"-"`
+	ReadAt         time.Time `json:"read_at"`
 	// Viewer is the token's login the reading was of ("" when not known): /@<it> is the
 	// viewer's own rows (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 3 章).
 	Viewer string `json:"viewer,omitempty"`
@@ -283,10 +361,11 @@ type Others struct {
 	// Mine are the viewer's own open pull requests (excluding forks), MineFork fork counts
 	// per registered repository, MinePartial whether Mine was truncated, and MineNote why
 	// the mine search failed.
-	Mine        []MinePR       `json:"mine,omitempty"`
-	MineFork    map[string]int `json:"mine_fork,omitempty"`
-	MinePartial bool           `json:"mine_partial,omitempty"`
-	MineNote    string         `json:"mine_note,omitempty"`
+	Mine         []MinePR       `json:"mine,omitempty"`
+	MineFork     map[string]int `json:"mine_fork,omitempty"`
+	MineForkKeys map[string]int `json:"-"`
+	MinePartial  bool           `json:"mine_partial,omitempty"`
+	MineNote     string         `json:"mine_note,omitempty"`
 }
 
 // UnlinkedMine filters others.Mine against repos (design-read.md 2.2): pull requests of
@@ -296,20 +375,21 @@ type Others struct {
 // MinePartial, and MineNote. Clones sharing the same GitHub owner/name share their Linked
 // union and must all be readable.
 func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
-	byName := map[string]CrossRepo{}
+	byKey := map[string]CrossRepo{}
 	byGitHub := map[string][]CrossRepo{}
 	for _, r := range repos {
-		if _, ok := byName[r.Name]; !ok {
-			byName[r.Name] = r
+		rk := r.RepoKey()
+		if _, ok := byKey[rk]; !ok {
+			byKey[rk] = r
 		}
 		if r.GitHub != "" {
 			k := strings.ToLower(r.GitHub)
 			byGitHub[k] = append(byGitHub[k], r)
 		}
 	}
-	confirm := func(name string) (map[int]bool, bool) {
+	confirm := func(key string) (map[int]bool, bool) {
 		var group []CrossRepo
-		if r, ok := byName[name]; ok {
+		if r, ok := byKey[key]; ok {
 			if r.GitHub != "" {
 				group = byGitHub[strings.ToLower(r.GitHub)]
 			} else {
@@ -339,15 +419,18 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 
 	rows := []MinePR{}
 	unconfirmed := map[string]int{}
+	unconfirmedName := map[string]string{}
 	var unconfirmedOrder []string
 	for _, p := range others.Mine {
 		safe := safeMinePR(p)
-		linked, ok := confirm(p.Repo)
+		rk := safe.RepoKey()
+		linked, ok := confirm(rk)
 		if !ok {
-			if unconfirmed[safe.Repo] == 0 {
-				unconfirmedOrder = append(unconfirmedOrder, safe.Repo)
+			if unconfirmed[rk] == 0 {
+				unconfirmedOrder = append(unconfirmedOrder, rk)
+				unconfirmedName[rk] = safe.Repo
 			}
-			unconfirmed[safe.Repo]++
+			unconfirmed[rk]++
 			continue
 		}
 		if !linked[safe.Number] {
@@ -356,11 +439,27 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 	}
 
 	notes := []RepoNote{}
-	for _, repo := range unconfirmedOrder {
-		n := unconfirmed[repo]
-		notes = append(notes, RepoNote{Repo: repo, Text: tMineUnconfirmed.N(i18n.Default(), n, n)})
+	for _, key := range unconfirmedOrder {
+		n := unconfirmed[key]
+		notes = append(notes, RepoNote{Key: key, Repo: unconfirmedName[key], Kind: NoteUnconfirmed, Text: tMineUnconfirmed.N(i18n.Default(), n, n)})
 	}
-	if len(others.MineFork) > 0 {
+	if len(others.MineForkKeys) > 0 {
+		forkKeys := make([]string, 0, len(others.MineForkKeys))
+		for k, n := range others.MineForkKeys {
+			if n > 0 {
+				forkKeys = append(forkKeys, k)
+			}
+		}
+		sort.Strings(forkKeys)
+		for _, k := range forkKeys {
+			n := others.MineForkKeys[k]
+			repoName := k
+			if r, ok := byKey[k]; ok && r.Name != "" {
+				repoName = r.Name
+			}
+			notes = append(notes, RepoNote{Key: k, Repo: clipRunes(termsafe.Visible(repoName), 256), Kind: NoteFork, Text: tMineFork.N(i18n.Default(), n, n)})
+		}
+	} else if len(others.MineFork) > 0 {
 		forkRepos := make([]string, 0, len(others.MineFork))
 		for r, k := range others.MineFork {
 			if k > 0 {
@@ -370,14 +469,14 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 		sort.Strings(forkRepos)
 		for _, r := range forkRepos {
 			k := others.MineFork[r]
-			notes = append(notes, RepoNote{Repo: clipRunes(termsafe.Visible(r), 256), Text: tMineFork.N(i18n.Default(), k, k)})
+			notes = append(notes, RepoNote{Repo: clipRunes(termsafe.Visible(r), 256), Kind: NoteFork, Text: tMineFork.N(i18n.Default(), k, k)})
 		}
 	}
 	if others.MinePartial {
-		notes = append(notes, RepoNote{Text: tMinePartial.In(i18n.Default())})
+		notes = append(notes, RepoNote{Kind: NotePartial, Text: tMinePartial.In(i18n.Default())})
 	}
 	if others.MineNote != "" {
-		notes = append(notes, RepoNote{Text: clipRunes(termsafe.Visible(others.MineNote), 512)})
+		notes = append(notes, RepoNote{Kind: NoteFailed, Text: clipRunes(termsafe.Visible(others.MineNote), 512)})
 	}
 	return rows, notes
 }
@@ -404,11 +503,14 @@ const AuthorMe = "@me"
 // CrossFilter is the cross-repo view's filters, all of them at once
 // (openspec/changes/archive/2026-12-10-cross-organize/design.md 2 章): "" is none.
 type CrossFilter struct {
-	Repo   string // a registered name: the rows of it only
+	Repo   string // a registration key (or name): the rows of it only
 	Author string // a login, or AuthorMe
 	// Text is the filter typed: a part of the names, branches, titles and logins; or, one
 	// word starting with "@", the start of the author's login (names and titles not).
 	Text string
+	// Labels optionally maps registration keys to their disambiguated display names so
+	// Text also matches the label shown on screen.
+	Labels map[string]string
 }
 
 // Active reports whether any filter is on.
@@ -422,13 +524,14 @@ type CrossMatch struct {
 	prefOn bool
 	text   string // lower case
 	viewer string
+	labels map[string]string
 }
 
 // FilterCross makes f ready to test the rows, viewer being the token's login ("" when not
 // known yet): an author equal to it, or "@me" typed, is the viewer's own rows. Logins are
 // compared case-insensitively (design.md 2.3).
 func FilterCross(f CrossFilter, viewer string) CrossMatch {
-	m := CrossMatch{repo: f.Repo, author: f.Author, viewer: ViewerLogin(viewer)}
+	m := CrossMatch{repo: f.Repo, author: f.Author, viewer: ViewerLogin(viewer), labels: f.Labels}
 	if m.author != "" && m.author != AuthorMe && m.viewer != "" && strings.EqualFold(m.author, m.viewer) {
 		m.author = AuthorMe
 	}
@@ -475,31 +578,45 @@ func (m CrossMatch) own() bool {
 	return !m.prefOn || (m.viewer != "" && m.hasPrefix(m.viewer))
 }
 
+func (m CrossMatch) repoTexts(key, name string, rest ...string) []string {
+	out := make([]string, 0, len(rest)+2)
+	out = append(out, name)
+	if lbl := m.labels[key]; lbl != "" && lbl != name {
+		out = append(out, lbl)
+	}
+	return append(out, rest...)
+}
+
 // Change reports whether the viewer's change r passes.
 func (m CrossMatch) Change(r CrossRow) bool {
-	return (m.repo == "" || r.Repo == m.repo) && m.own() && m.texts(r.Repo, r.Head, r.Base, r.Title)
+	return (m.repo == "" || r.RepoKey() == m.repo) && m.own() && m.texts(m.repoTexts(r.RepoKey(), r.Repo, r.Head, r.Base, r.Title)...)
 }
 
 // Planned reports whether the viewer's planned branch r passes.
 func (m CrossMatch) Planned(r PlannedRow) bool {
-	return (m.repo == "" || r.Repo == m.repo) && m.own() && m.texts(r.Repo, r.Branch)
+	return (m.repo == "" || r.RepoKey() == m.repo) && m.own() && m.texts(m.repoTexts(r.RepoKey(), r.Repo, r.Branch)...)
 }
 
 // Mine reports whether the viewer's own open pull request p passes.
 func (m CrossMatch) Mine(p MinePR) bool {
-	return (m.repo == "" || p.Repo == m.repo) && m.own() && m.texts(p.Repo, p.Head, p.Base, p.Title)
+	return (m.repo == "" || p.RepoKey() == m.repo) && m.own() && m.texts(m.repoTexts(p.RepoKey(), p.Repo, p.Head, p.Base, p.Title)...)
 }
 
 // Repo reports whether the row of the registered repository name (its status, or one with
 // no author) passes: none does while filtering by author (design.md 2.3).
 func (m CrossMatch) Repo(name string) bool {
-	return (m.repo == "" || name == m.repo) && !m.byAuthor() && m.texts(name)
+	return m.RepoByKey(name, name)
+}
+
+// RepoByKey reports whether the row of key and display name passes.
+func (m CrossMatch) RepoByKey(key, name string) bool {
+	return (m.repo == "" || key == m.repo) && !m.byAuthor() && m.texts(m.repoTexts(key, name)...)
 }
 
 // Other reports whether another person's pull request p passes. Its author "?" (an account
 // gone) passes no author filter.
 func (m CrossMatch) Other(p OtherPR) bool {
-	if m.repo != "" && p.Repo != m.repo {
+	if m.repo != "" && p.RepoKey() != m.repo {
 		return false
 	}
 	known := p.Author != "" && p.Author != "?"
@@ -509,17 +626,26 @@ func (m CrossMatch) Other(p OtherPR) bool {
 	case m.prefOn && (!known || !m.hasPrefix(p.Author)):
 		return false
 	}
-	return m.texts(p.Repo, p.Title, p.Author)
+	return m.texts(m.repoTexts(p.RepoKey(), p.Repo, p.Title, p.Author)...)
 }
 
 // CrossSyncNote is why the cross-repo view's sync (design.md 5.4) did not write a change,
 // or a repository: Text is "取り込めません: …" when it was not tried (the checks before
 // writing), "取り込めませんでした: …" when it failed. ChangeID is "" for the repository.
 type CrossSyncNote struct {
+	Key      string    `json:"-"`
 	Repo     string    `json:"repo"`
 	ChangeID string    `json:"change_id,omitempty"`
 	Text     string    `json:"text"`
 	At       time.Time `json:"at"`
+}
+
+// RepoKey returns n.Key when set, falling back to n.Repo.
+func (n CrossSyncNote) RepoKey() string {
+	if n.Key != "" {
+		return n.Key
+	}
+	return n.Repo
 }
 
 // CrossSync is one round of the cross-repo view's sync.

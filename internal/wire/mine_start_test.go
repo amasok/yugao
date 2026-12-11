@@ -113,11 +113,11 @@ func TestOpenMineCreatesStoreWithPRBase(t *testing.T) {
 	}
 
 	// Refused before store creation when the branch has no commits over the PR's base.
-	_, err = cs.OpenMine(ctx, "web", 41, "no-commits", "develop", clientOpt)
+	_, err = cs.OpenMine(ctx, webDir, 41, "no-commits", "develop", clientOpt)
 	if !errors.Is(err, review.ErrNoCommits) {
 		t.Fatalf("no-commits err = %v", err)
 	}
-	if msg := cs.MineError("web", err); !strings.Contains(msg, "web で始められません") {
+	if msg := cs.MineError(webDir, err); !strings.Contains(msg, "web で始められません") {
 		t.Errorf("MineError = %q", msg)
 	}
 	if _, err := os.Lstat(filepath.Join(webDir, ".git", "yugao")); !errors.Is(err, fs.ErrNotExist) {
@@ -125,12 +125,12 @@ func TestOpenMineCreatesStoreWithPRBase(t *testing.T) {
 	}
 
 	// Refused before store creation when the local head branch does not exist.
-	_, err = cs.OpenMine(ctx, "web", 41, "absent", "develop", clientOpt)
+	_, err = cs.OpenMine(ctx, webDir, 41, "absent", "develop", clientOpt)
 	var me *app.MineStartError
 	if !errors.As(err, &me) || me.Reason != app.MineNoBranch {
 		t.Fatalf("absent err = %v", err)
 	}
-	if msg := cs.MineError("web", err); !strings.Contains(msg, "手元に absent のブランチがありません") {
+	if msg := cs.MineError(webDir, err); !strings.Contains(msg, "手元に absent のブランチがありません") {
 		t.Errorf("MineError = %q", msg)
 	}
 	if _, err := os.Lstat(filepath.Join(webDir, ".git", "yugao")); !errors.Is(err, fs.ErrNotExist) {
@@ -138,7 +138,7 @@ func TestOpenMineCreatesStoreWithPRBase(t *testing.T) {
 	}
 
 	// Valid head and base: creates store and starts PR #41 on develop.
-	s, err := cs.OpenMine(ctx, "web", 41, "fix-sync", "develop", clientOpt)
+	s, err := cs.OpenMine(ctx, webDir, 41, "fix-sync", "develop", clientOpt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,11 +155,11 @@ func TestOpenMineCreatesStoreWithPRBase(t *testing.T) {
 	noMutation(t, fake)
 
 	// Once the store exists, OpenMine refuses with ErrNotNew rather than opening or migrating.
-	_, err = cs.OpenMine(ctx, "web", 41, "fix-sync", "develop", clientOpt)
+	_, err = cs.OpenMine(ctx, webDir, 41, "fix-sync", "develop", clientOpt)
 	if !errors.Is(err, store.ErrNotNew) {
 		t.Fatalf("second OpenMine err = %v", err)
 	}
-	if msg := cs.MineError("web", err); msg != "web にデータができました。読み直します" {
+	if msg := cs.MineError(webDir, err); msg != "web にデータができました。読み直します" {
 		t.Errorf("MineError = %q", msg)
 	}
 
@@ -193,7 +193,7 @@ func TestOpenMineCreatesStoreWithPRBase(t *testing.T) {
 	if err := fo.Add([]workspace.Repo{{Name: "web2", GitHub: "octo/web"}}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = cs.OpenMine(ctx, "web2", 41, "fix-sync", "main", clientOpt)
+	_, err = cs.OpenMine(ctx, web2Dir, 41, "fix-sync", "main", clientOpt)
 	if !errors.Is(err, store.ErrNotNew) {
 		t.Fatalf("old store OpenMine err = %v", err)
 	}
@@ -405,7 +405,7 @@ func TestMineStartMidflightSwapRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := cs.OpenMine(ctx, "web", 41, "fix-sync", "main", opt)
+		s, err := cs.OpenMine(ctx, webDir, 41, "fix-sync", "main", opt)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -457,7 +457,7 @@ func TestMineStartMidflightSwapRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := cs.OpenMine(ctx, "web", 41, "fix-sync", "main", opt)
+		s, err := cs.OpenMine(ctx, webDir, 41, "fix-sync", "main", opt)
 		if err != nil {
 			t.Fatal(err)
 		}

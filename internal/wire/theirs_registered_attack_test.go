@@ -76,6 +76,12 @@ func TestAttackMCPTheirsNameCase(t *testing.T) {
 	if up == name {
 		up = strings.ToLower(name)
 	}
+	upPath := filepath.Join(filepath.Dir(w.repo.Dir), up)
+	if fi1, err1 := os.Stat(w.repo.Dir); err1 == nil {
+		if fi2, err2 := os.Stat(upPath); err2 == nil && os.SameFile(fi1, fi2) {
+			t.Skip("case-insensitive filesystem treats different case as same directory")
+		}
+	}
 	fo := registration(t, filepath.Dir(w.repo.Dir))
 	if err := fo.Add([]workspace.Repo{{Name: up, GitHub: "octo/hello"}}); err != nil {
 		t.Skipf("not registrable: %v", err)

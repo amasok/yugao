@@ -24,14 +24,59 @@ import (
 // requests into the stores that are there and of this build's version. It writes the
 // registration (the TUI's a and x) and the sync's copies, nothing else.
 
-// RegisteredRepo is a repository registered for a folder: its name in the folder and the
-// GitHub owner/name chosen when it was registered ("" when it is none).
+// RepoForm is how a registered repository sits on disk.
+type RepoForm string
+
+const (
+	FormNormal  RepoForm = "normal"
+	FormBare    RepoForm = "bare"
+	FormMissing RepoForm = "missing"
+)
+
+// RegisteredRepo is a repository in the host's registration: Key identifies the entry
+// uniquely (Path when present, else GitHub), Name is its short display name, GitHub is
+// owner/name ("" when none), Path is its folder on disk ("" when missing), Form is
+// normal/bare/missing, and Common is the resolved git common directory.
 type RegisteredRepo struct {
-	Name   string
-	GitHub string
+	Key       string
+	Name      string
+	GitHub    string
+	Path      string
+	Form      RepoForm
+	Common    string
+	Worktrees string
+	Duplicate bool
 }
 
-// Registration is the folder's registration as read from the host's settings.
+// RepoKey returns the registration key for r (Key if set, else Path, Name, or GitHub).
+func (r RegisteredRepo) RepoKey() string {
+	switch {
+	case r.Key != "":
+		return r.Key
+	case r.Path != "":
+		return r.Path
+	case r.Name != "":
+		return r.Name
+	default:
+		return r.GitHub
+	}
+}
+
+// Unmovable counts entries of folders.toml that could not be moved into repos.toml.
+type Unmovable struct {
+	Unusable string
+	Over     int
+	Bad      int
+	SamePath int
+}
+
+// Count returns how many individual entries could not be moved.
+func (u Unmovable) Count() int { return u.Over + u.Bad + u.SamePath }
+
+// Any reports whether anything in folders.toml could not be moved.
+func (u Unmovable) Any() bool { return u.Unusable != "" || u.Count() > 0 }
+
+// Registration is the host's registration as read from the host's settings.
 type Registration struct {
 	Repos []RegisteredRepo
 	// Worktrees is where the registered repositories keep their worktrees, relative to
@@ -43,12 +88,30 @@ type Registration struct {
 	// Refused says why the registration may not be used or written (the settings' folder
 	// inside the folder, a broken file): a and x are refused. "" when it may.
 	Refused string
+	// FromFolders reports that Repos came from folders.toml while repos.toml does not exist.
+	FromFolders bool
+	// Unmovable describes folders.toml entries that cannot be migrated into repos.toml.
+	Unmovable Unmovable
+}
+
+// HasPlanned reports whether at least one registered repository has a worktrees place set.
+func (r Registration) HasPlanned() bool {
+	if r.Worktrees != "" {
+		return true
+	}
+	for _, repo := range r.Repos {
+		if repo.Worktrees != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // Candidate is a folder right under the folder that may be registered (design.md 4 章).
 type Candidate struct {
 	Name       string
 	GitHub     string // read from its .git/config: "" when it is not a GitHub repository
+	Path       string // folder path on disk when scanning a directory
 	HasData    bool   // it has a store
 	Registered bool
 }
@@ -60,16 +123,16 @@ type Candidates struct {
 	Truncated bool // the folder has more entries than are looked at
 }
 
-// Folders is the folder's registration and what is right under it (workspace).
-type Folders interface {
+// Registry is the host's registration and the scan of a folder's repositories (workspace).
+type Registry interface {
 	Load(ctx context.Context) (Registration, error)
 	Scan(ctx context.Context) (Candidates, error)
 	Add(ctx context.Context, repos []RegisteredRepo) error
-	Remove(ctx context.Context, name string) error
-	// Worktrees are the worktrees of the registered repository name under dir, its
+	Remove(ctx context.Context, key string) error
+	// Worktrees are the worktrees of the registered repository key under dir, its
 	// worktrees' place (openspec/changes/cross-planned design.md 2 章), only read.
-	Worktrees(ctx context.Context, name, dir string) (Worktrees, error)
-	// SetWorktrees sets the folder's worktrees' place ("" none), as Add writes.
+	Worktrees(ctx context.Context, key, dir string) (Worktrees, error)
+	// SetWorktrees sets the registration's worktrees' place ("" none), as Add writes.
 	SetWorktrees(ctx context.Context, dir string) error
 }
 
@@ -127,9 +190,9 @@ func (e *WaitError) Localize(l i18n.Lang) string {
 // ErrCrossSyncRunning is a sync asked for while one runs.
 var ErrCrossSyncRunning = i18n.Errorf(tCrossSyncRunning)
 
-// Cross is the cross-repo view's use cases on one folder.
+// Cross is the cross-repo view's use cases.
 type Cross struct {
-	folders Folders
+	reg     Registry
 	peeker  Peeker
 	others  OthersPRs
 	syncers Syncers
@@ -167,21 +230,21 @@ const (
 	crossSyncWait = crossSyncOne + 5*time.Second
 )
 
-// NewCross is the cross-repo view on folders, the stores (peeker, syncers) and GitHub
+// NewCross is the cross-repo view on reg, the stores (peeker, syncers) and GitHub
 // (others).
-func NewCross(folders Folders, peeker Peeker, others OthersPRs, syncers Syncers, clock Clock) *Cross {
-	return &Cross{folders: folders, peeker: peeker, others: others, syncers: syncers, clock: clock,
+func NewCross(reg Registry, peeker Peeker, others OthersPRs, syncers Syncers, clock Clock) *Cross {
+	return &Cross{reg: reg, peeker: peeker, others: others, syncers: syncers, clock: clock,
 		last: map[string]readmodel.CrossRepo{}, peeking: map[string]bool{}, tried: map[string]time.Time{},
 		notes: map[string]readmodel.CrossSyncNote{}, hung: map[string]bool{}, peekMax: crossPeekWait, syncMax: crossSyncWait}
 }
 
-// Registration is the folder's registration.
-func (c *Cross) Registration(ctx context.Context) (Registration, error) { return c.folders.Load(ctx) }
+// Registration is the registration.
+func (c *Cross) Registration(ctx context.Context) (Registration, error) { return c.reg.Load(ctx) }
 
 // Rows reads every registered repository (CrossPeekers at once), in the registration's
 // order, with the registration.
 func (c *Cross) Rows(ctx context.Context) ([]readmodel.CrossRepo, Registration, error) {
-	reg, err := c.folders.Load(ctx)
+	reg, err := c.reg.Load(ctx)
 	if err != nil {
 		return nil, reg, err
 	}
@@ -194,8 +257,50 @@ func (c *Cross) Rows(ctx context.Context) ([]readmodel.CrossRepo, Registration, 
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			row := c.Peek(ctx, r.Name)
+			rk := r.RepoKey()
+			var row readmodel.CrossRepo
+			switch {
+			case r.Duplicate:
+				row = readmodel.CrossRepo{
+					Key:       rk,
+					Name:      r.Name,
+					Status:    readmodel.CrossUnreadable,
+					Reason:    tDuplicateRepo.In(i18n.Default()),
+					ReadAt:    c.clock.Now(),
+					Worktrees: -1,
+				}
+			case r.Form == FormMissing:
+				row = readmodel.CrossRepo{
+					Key:       rk,
+					Name:      r.Name,
+					Status:    readmodel.CrossMissing,
+					Reason:    tMissingLocal.In(i18n.Default()),
+					ReadAt:    c.clock.Now(),
+					Worktrees: -1,
+				}
+			default:
+				row = c.Peek(ctx, rk)
+			}
+			row.Key = rk
+			if r.Name != "" {
+				row.Name = r.Name
+			} else if row.Name == "" {
+				row.Name = rk
+			}
 			row.GitHub = r.GitHub
+			if len(row.Rows) > 0 {
+				rows := make([]readmodel.CrossRow, len(row.Rows))
+				copy(rows, row.Rows)
+				for j := range rows {
+					if rows[j].Key == "" {
+						rows[j].Key = row.Key
+					}
+					if rows[j].Repo == "" {
+						rows[j].Repo = row.Name
+					}
+				}
+				row.Rows = rows
+			}
 			out[i] = row
 		}()
 	}
@@ -227,7 +332,7 @@ var errPeekRunning = i18n.Errorf(tReading)
 // a reading not to be trusted to be current (busy, out of time, still running).
 func (c *Cross) peek(ctx context.Context, name string) (readmodel.CrossRepo, error) {
 	unread := func(why string) readmodel.CrossRepo {
-		return readmodel.CrossRepo{Name: name, Status: readmodel.CrossUnreadable, Reason: why}
+		return readmodel.CrossRepo{Key: name, Name: name, Status: readmodel.CrossUnreadable, Reason: why, Worktrees: -1}
 	}
 	c.mu.Lock()
 	if c.peeking[name] {
@@ -266,43 +371,51 @@ func (c *Cross) peek(ctx context.Context, name string) (readmodel.CrossRepo, err
 // Candidates are the folders right under the folder that may be registered, those
 // registered marked.
 func (c *Cross) Candidates(ctx context.Context) (Candidates, error) {
-	cs, err := c.folders.Scan(ctx)
+	cs, err := c.reg.Scan(ctx)
 	if err != nil {
 		return cs, err
 	}
-	reg, err := c.folders.Load(ctx)
+	reg, err := c.reg.Load(ctx)
 	if err != nil {
 		return cs, err
 	}
-	have := map[string]bool{}
+	havePath := map[string]bool{}
+	haveName := map[string]bool{}
 	for _, r := range reg.Repos {
-		have[strings.ToLower(r.Name)] = true
+		if r.Path != "" {
+			havePath[r.Path] = true
+		} else if r.Name != "" {
+			haveName[strings.ToLower(r.Name)] = true
+		}
 	}
 	for i := range cs.List {
-		cs.List[i].Registered = have[strings.ToLower(cs.List[i].Name)]
+		if cs.List[i].Path != "" {
+			cs.List[i].Registered = havePath[cs.List[i].Path]
+		} else {
+			cs.List[i].Registered = haveName[strings.ToLower(cs.List[i].Name)]
+		}
 	}
 	return cs, nil
 }
 
-// Register registers repos for the folder (the user only).
+// Register registers repos (the user only).
 func (c *Cross) Register(ctx context.Context, by actor.Actor, repos []RegisteredRepo) error {
 	if err := actor.Check(by, actor.OpRegisterRepo); err != nil {
 		return err
 	}
-	return c.folders.Add(ctx, repos)
+	return c.reg.Add(ctx, repos)
 }
 
-// Unregister takes name out of the folder's registration (the user only). Its store is
-// not touched.
-func (c *Cross) Unregister(ctx context.Context, by actor.Actor, name string) error {
+// Unregister takes key out of the registration (the user only). Its store is not touched.
+func (c *Cross) Unregister(ctx context.Context, by actor.Actor, key string) error {
 	if err := actor.Check(by, actor.OpRegisterRepo); err != nil {
 		return err
 	}
-	if err := c.folders.Remove(ctx, name); err != nil {
+	if err := c.reg.Remove(ctx, key); err != nil {
 		return err
 	}
 	c.mu.Lock()
-	delete(c.last, name)
+	delete(c.last, key)
 	c.mu.Unlock()
 	return nil
 }
@@ -398,23 +511,30 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	if w := c.wait(now); w != nil {
 		return readmodel.Others{}, w
 	}
-	reg, err := c.folders.Load(ctx)
+	reg, err := c.reg.Load(ctx)
 	if err != nil {
 		return readmodel.Others{}, err
 	}
-	names := map[string]string{} // owner/name, lower case → the registered name
+	type ghTarget struct {
+		key  string
+		name string
+	}
+	targets := map[string]ghTarget{} // owner/name, lower case → first registration key & name
 	var repos []string
 	for _, r := range reg.Repos {
-		k := strings.ToLower(r.GitHub)
-		if r.GitHub == "" || names[k] != "" {
+		if r.Duplicate {
 			continue
 		}
-		names[k] = r.Name
+		k := strings.ToLower(r.GitHub)
+		if r.GitHub == "" || targets[k].key != "" {
+			continue
+		}
+		targets[k] = ghTarget{key: r.RepoKey(), name: r.Name}
 		repos = append(repos, r.GitHub)
 	}
 	// The minute's gap holds only for the same repositories: one registered since is read
 	// at once (#42).
-	key := strings.Join(slices.Sorted(maps.Keys(names)), "\n")
+	key := strings.Join(slices.Sorted(maps.Keys(targets)), "\n")
 	c.mu.Lock()
 	if !c.othersAt.IsZero() && key == c.othersKey && now.Sub(c.othersAt) < othersGap && !now.Before(c.othersAt) {
 		w := &WaitError{RetryAfter: othersGap - now.Sub(c.othersAt), Why: tJustRead}
@@ -447,46 +567,62 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 		c.orgRefused = false
 	}
 	c.mu.Unlock()
-	nameOf := func(repo string) string { return names[strings.ToLower(repo)] }
+	targetOf := func(repo string) ghTarget { return targets[strings.ToLower(repo)] }
 	for _, p := range read.PRs {
-		if n := nameOf(p.Repo); n != "" {
-			out.PRs = append(out.PRs, readmodel.OtherPROf(n, p))
+		if tg := targetOf(p.Repo); tg.key != "" {
+			op := readmodel.OtherPROf(tg.name, p)
+			op.Key = tg.key
+			out.PRs = append(out.PRs, op)
 		}
 	}
 	for _, r := range repos {
+		tg := targetOf(r)
 		if why, ok := read.RepoErrs[r]; ok {
-			out.Notes = append(out.Notes, readmodel.RepoNote{Repo: nameOf(r), Text: clipReason(why)})
+			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteUnreadable, Text: clipReason(why)})
 		}
 		if n := read.RepoMore[r]; n > 0 {
-			out.Notes = append(out.Notes, readmodel.RepoNote{Repo: nameOf(r), Text: tMoreOf.F(i18n.Default(), n)})
+			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteMore, Text: tMoreOf.F(i18n.Default(), n)})
 		}
+	}
+	searchKind := func(scopes bool) string {
+		if scopes {
+			return readmodel.NoteScopes
+		}
+		return readmodel.NoteFailed
 	}
 	if read.DirectErr != "" {
 		out.DirectNote = tDirectUnknown.F(i18n.Default(), clipReason(read.DirectErr))
+		out.DirectNoteKind = searchKind(read.DirectScopes)
 	}
 	if read.TeamErr != "" {
 		out.TeamNote = tTeamUnknown.F(i18n.Default(), clipReason(read.TeamErr))
+		out.TeamNoteKind = searchKind(read.TeamScopes)
 	}
 	out.DirectMore, out.TeamMore = read.DirectMore, read.TeamMore
 	out.Viewer = readmodel.ViewerLogin(read.Viewer)
 	out.TeamsKnown = read.TeamsKnown
 	for _, p := range read.Mine {
-		if n := nameOf(p.Repo); n != "" {
-			out.Mine = append(out.Mine, readmodel.MinePROf(n, p))
+		if tg := targetOf(p.Repo); tg.key != "" {
+			mp := readmodel.MinePROf(tg.name, p)
+			mp.Key = tg.key
+			out.Mine = append(out.Mine, mp)
 		}
 	}
 	if len(read.MineFork) > 0 {
 		out.MineFork = map[string]int{}
+		out.MineForkKeys = map[string]int{}
 		for r, k := range read.MineFork {
 			if k <= 0 {
 				continue
 			}
-			if n := nameOf(r); n != "" {
-				out.MineFork[n] += k
+			if tg := targetOf(r); tg.key != "" {
+				out.MineFork[tg.name] += k
+				out.MineForkKeys[tg.key] += k
 			}
 		}
 		if len(out.MineFork) == 0 {
 			out.MineFork = nil
+			out.MineForkKeys = nil
 		}
 	}
 	out.MinePartial = read.MinePartial
@@ -515,6 +651,9 @@ func (c *Cross) SyncNotes() []readmodel.CrossSyncNote {
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Repo != out[j].Repo {
 			return out[i].Repo < out[j].Repo
+		}
+		if out[i].Key != out[j].Key {
+			return out[i].Key < out[j].Key
 		}
 		return out[i].ChangeID < out[j].ChangeID
 	})
@@ -579,36 +718,37 @@ func (c *Cross) SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmo
 		c.mu.Lock()
 		c.done = i
 		c.mu.Unlock()
-		if skip[t.repo.Name] {
+		rk := t.repo.RepoKey()
+		if skip[rk] {
 			continue
 		}
 		if t.repo.GitHub == "" {
-			c.note(t.repo.Name, "", tSyncNoGitHub.In(i18n.Default()))
-			skip[t.repo.Name] = true
+			c.note(rk, t.repo.Name, "", tSyncNoGitHub.In(i18n.Default()))
+			skip[rk] = true
 			continue
 		}
 		now := c.clock.Now()
 		d, ok := c.syncOne(ctx, by, t, force)
 		if !ok {
-			c.note(t.repo.Name, "", tSyncStillRuns.In(i18n.Default()))
-			skip[t.repo.Name] = true
+			c.note(rk, t.repo.Name, "", tSyncStillRuns.In(i18n.Default()))
+			skip[rk] = true
 			continue
 		}
 		if d.openErr != nil {
-			c.note(t.repo.Name, "", tSyncCannot.F(i18n.Default(), clipReason(d.openErr.Error())))
-			skip[t.repo.Name] = true
+			c.note(rk, t.repo.Name, "", tSyncCannot.F(i18n.Default(), clipReason(d.openErr.Error())))
+			skip[rk] = true
 			continue
 		}
-		c.clearNote(t.repo.Name, "")
+		c.clearNote(rk, "")
 		c.mu.Lock()
-		c.tried[t.repo.Name+"\x00"+t.change] = now
+		c.tried[rk+"\x00"+t.change] = now
 		c.mu.Unlock()
 		out.Tried++
 		res, err := d.res, d.err
 		if d.timedOut {
 			// It may still write when it comes back; the repository is left until then.
-			c.note(t.repo.Name, t.change, tSyncTimedOut.In(i18n.Default()))
-			skip[t.repo.Name] = true
+			c.note(rk, t.repo.Name, t.change, tSyncTimedOut.In(i18n.Default()))
+			skip[rk] = true
 			continue
 		}
 		c.saw(res.GitHubRate)
@@ -616,25 +756,25 @@ func (c *Cross) SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmo
 		switch {
 		case err == nil:
 			out.Synced++
-			c.clearNote(t.repo.Name, t.change)
+			c.clearNote(rk, t.change)
 		case errors.As(err, &bo) && bo.Received:
-			c.note(t.repo.Name, t.change, tSyncRateLimited.In(i18n.Default()))
+			c.note(rk, t.repo.Name, t.change, tSyncRateLimited.In(i18n.Default()))
 			c.limited(c.clock.Now(), now.Add(bo.RetryAfter))
 			out.Notes = c.SyncNotes()
 			return out, nil
 		case errors.As(err, &bo):
 			// The store's own pause, which a sandbox can write: that repository only.
-			c.note(t.repo.Name, "", tSyncCannot.F(i18n.Default(), clipReason(bo.Error())))
-			skip[t.repo.Name] = true
+			c.note(rk, t.repo.Name, "", tSyncCannot.F(i18n.Default(), clipReason(bo.Error())))
+			skip[rk] = true
 		case errors.Is(err, ErrNoLinkKey):
 			// No key yet: no change can have a signed link.
-			skip[t.repo.Name] = true
+			skip[rk] = true
 		case errors.Is(err, ErrRepoMismatch):
-			c.note(t.repo.Name, t.change, tSyncCannot.F(i18n.Default(), ErrRepoMismatch.Error()))
+			c.note(rk, t.repo.Name, t.change, tSyncCannot.F(i18n.Default(), ErrRepoMismatch.Error()))
 		case errors.Is(err, review.ErrLinkUnverified):
-			c.note(t.repo.Name, t.change, tSyncUnlinked.F(i18n.Default(), termsafe.Visible(t.repo.Name)))
+			c.note(rk, t.repo.Name, t.change, tSyncUnlinked.F(i18n.Default(), termsafe.Visible(t.repo.Name)))
 		default:
-			c.note(t.repo.Name, t.change, tSyncFailed.F(i18n.Default(), clipReason(err.Error())))
+			c.note(rk, t.repo.Name, t.change, tSyncFailed.F(i18n.Default(), clipReason(err.Error())))
 		}
 		if w := c.wait(c.clock.Now()); w != nil {
 			break
@@ -656,13 +796,13 @@ type synced struct {
 // not come back is left to run, and its repository counts as hung until it does. false
 // when the repository's last sync has not come back yet.
 func (c *Cross) syncOne(ctx context.Context, by actor.Actor, t target, force bool) (synced, bool) {
-	name := t.repo.Name
+	rk := t.repo.RepoKey()
 	c.mu.Lock()
-	if c.hung[name] {
+	if c.hung[rk] {
 		c.mu.Unlock()
 		return synced{}, false
 	}
-	c.hung[name] = true
+	c.hung[rk] = true
 	c.mu.Unlock()
 	one, cancel := context.WithTimeout(ctx, crossSyncOne)
 	ch := make(chan synced, 1)
@@ -670,10 +810,10 @@ func (c *Cross) syncOne(ctx context.Context, by actor.Actor, t target, force boo
 		defer func() {
 			cancel()
 			c.mu.Lock()
-			delete(c.hung, name)
+			delete(c.hung, rk)
 			c.mu.Unlock()
 		}()
-		s, closeStore, err := c.syncers.Open(one, name, t.repo.GitHub)
+		s, closeStore, err := c.syncers.Open(one, rk, t.repo.GitHub)
 		if err != nil {
 			ch <- synced{openErr: err}
 			return
@@ -698,7 +838,7 @@ func (c *Cross) syncOne(ctx context.Context, by actor.Actor, t target, force boo
 // yet) and whose last sync is old enough, the longest untried first; the repositories
 // taken in turn, one change each, at most crossSyncMax.
 func (c *Cross) targets(ctx context.Context, force bool) ([]target, error) {
-	reg, err := c.folders.Load(ctx)
+	reg, err := c.reg.Load(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -712,7 +852,11 @@ func (c *Cross) targets(ctx context.Context, force bool) ([]target, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		repo, err := c.peek(ctx, r.Name)
+		if r.Duplicate || r.Form == FormMissing {
+			continue
+		}
+		rk := r.RepoKey()
+		repo, err := c.peek(ctx, rk)
 		if err != nil || repo.Status != readmodel.CrossOK {
 			continue
 		}
@@ -726,7 +870,7 @@ func (c *Cross) targets(ctx context.Context, force bool) ([]target, error) {
 				last = time.Time{} // a time ahead (written from a sandbox) is no earlier sync
 			}
 			c.mu.Lock()
-			if t, ok := c.tried[r.Name+"\x00"+row.ChangeID]; ok && t.After(last) && !t.After(now) {
+			if t, ok := c.tried[rk+"\x00"+row.ChangeID]; ok && t.After(last) && !t.After(now) {
 				last = t
 			}
 			c.mu.Unlock()
@@ -756,16 +900,16 @@ func (c *Cross) targets(ctx context.Context, force bool) ([]target, error) {
 	return out, nil
 }
 
-func (c *Cross) note(repo, change, text string) {
+func (c *Cross) note(key, repo, change, text string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.notes[repo+"\x00"+change] = readmodel.CrossSyncNote{Repo: repo, ChangeID: change, Text: text, At: c.clock.Now()}
+	c.notes[key+"\x00"+change] = readmodel.CrossSyncNote{Key: key, Repo: repo, ChangeID: change, Text: text, At: c.clock.Now()}
 }
 
-func (c *Cross) clearNote(repo, change string) {
+func (c *Cross) clearNote(key, change string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	delete(c.notes, repo+"\x00"+change)
+	delete(c.notes, key+"\x00"+change)
 }
 
 // clipReason makes an error's text safe to show, on one line, at most 200 characters.

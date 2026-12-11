@@ -144,7 +144,7 @@ func TestCrossOthersReadAgainAfterRegistering(t *testing.T) {
 	if _, err := c.Others(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	folders := c.folders.(*fakeFolders)
+	folders := c.reg.(*fakeFolders)
 	folders.reg.Repos = append(folders.reg.Repos, RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	clock.add(5 * time.Second)
 	if _, err := c.Others(context.Background()); err != nil || others.calls != 1 {

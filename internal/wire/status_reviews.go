@@ -2,7 +2,10 @@ package wire
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
@@ -49,28 +52,110 @@ func othersGateOf(o options, inside ...string) othersGate {
 	return othersGate{approvalkey.NewOthersGate(filepath.Join(stateDirOf(o), approvalkey.OthersReadFile), inside...)}
 }
 
-// folderReviews is the reader of the reviews of the folder f's registered repositories.
-func folderReviews(o options, f *workspace.Folder) app.StatusReviewsReader {
-	return app.NewGatedOthers(folders{f}, othersReader{importerOf(o)}, folderGate{o: o, f: f}, app.SystemClock{})
+func agentLimitErr(err error) error {
+	var lim *approvalkey.ErrAgentSyncLimit
+	if errors.As(err, &lim) {
+		return &app.AgentLimitError{Message: lim.Error(), RetryAfter: lim.RetryAfter}
+	}
+	return err
 }
 
-// folderGate is the gap's file of a folder's status: it may be inside none of the
-// registered repositories (their work trees and .git), read at every use. The folder
-// itself may hold it (a folder of ~ holds ~/.local/state).
-type folderGate struct {
-	o options
-	f *workspace.Folder
-}
-
-func (g folderGate) Update(ctx context.Context, fn func(r *app.OthersRecord) bool) error {
-	reg, err := g.f.Load()
+func statusAgentSyncs(o options, insideFn func() ([]string, error)) (*approvalkey.AgentSyncs, error) {
+	inside, err := insideFn()
 	if err != nil {
-		return err
+		return nil, err
+	}
+	return approvalkey.NewAgentSyncs(filepath.Join(stateDirOf(o), approvalkey.AgentSyncFile), inside...), nil
+}
+
+// countedReviews is the CLI's reader of the reviews of repos through gate, its GraphQL
+// queries counted in agent-sync.json (ghq-anywhere design.md 7 章, one query is one of the
+// agents' readings): the queries the reading needs are taken at once before GitHub is
+// asked (app.QueryBudget); a query beyond them (a search tried again without the
+// organization teams) is taken alone.
+func countedReviews(o options, repos app.StatusRepos, gate app.OthersGate, insideFn func() ([]string, error)) app.StatusReviewsReader {
+	var mu sync.Mutex
+	free := 0 // the queries taken and not yet sent
+	syncs := func() (*approvalkey.AgentSyncs, error) { return statusAgentSyncs(o, insideFn) }
+	var iopts []ghsync.ImporterOption
+	if o.client != nil {
+		iopts = append(iopts, ghsync.ImportWith(o.client))
+	}
+	iopts = append(iopts, ghsync.ImportWithBeforeQuery(func(context.Context) error {
+		mu.Lock()
+		if free > 0 {
+			free--
+			mu.Unlock()
+			return nil
+		}
+		mu.Unlock()
+		a, err := syncs()
+		if err != nil {
+			return err
+		}
+		return agentLimitErr(a.Take())
+	}))
+	return app.NewGatedOthers(repos, othersReader{ghsync.NewImporter(iopts...)}, gate, app.SystemClock{}).
+		WithQueryBudget(app.QueryBudget{
+			Max: approvalkey.AgentSyncsPerHour,
+			Check: func(n int) error {
+				a, err := syncs()
+				if err != nil {
+					return err
+				}
+				return agentLimitErr(a.CheckN(n))
+			},
+			Take: func(n int) error {
+				a, err := syncs()
+				if err != nil {
+					return err
+				}
+				if err := a.TakeN(n); err != nil {
+					return agentLimitErr(err)
+				}
+				mu.Lock()
+				free = n
+				mu.Unlock()
+				return nil
+			},
+		})
+}
+
+func registryInside(cache *regCache) ([]string, error) {
+	es, err := cache.load()
+	if err != nil {
+		return nil, err
 	}
 	var inside []string
-	for _, r := range reg.Repos {
-		dir := g.f.RepoDir(r.Name)
-		inside = append(inside, dir, filepath.Join(dir, ".git"))
+	for _, e := range es.Repos {
+		if e.Path == "" {
+			continue
+		}
+		inside = append(inside, e.Path)
+		if f, ferr := workspace.FindRepo(e.Path); ferr == nil && f.Common != "" && f.Common != e.Path {
+			inside = append(inside, f.Common)
+		}
+	}
+	return inside, nil
+}
+
+// registryReviews is the reader of the reviews of the global registration's repositories.
+func registryReviews(o options, reg *workspace.Registry, cache *regCache) app.StatusReviewsReader {
+	insideFn := func() ([]string, error) { return registryInside(cache) }
+	return countedReviews(o, registryAdapter{reg: reg, cache: cache}, registryGate{o: o, cache: cache}, insideFn)
+}
+
+// registryGate is the gap's file of a global status: it may be inside none of the
+// registered repositories (their work trees and common directories), read at every use.
+type registryGate struct {
+	o     options
+	cache *regCache
+}
+
+func (g registryGate) Update(ctx context.Context, fn func(r *app.OthersRecord) bool) error {
+	inside, err := registryInside(g.cache)
+	if err != nil {
+		return err
 	}
 	return othersGateOf(g.o, inside...).Update(ctx, fn)
 }
@@ -79,7 +164,8 @@ func (g folderGate) Update(ctx context.Context, fn func(r *app.OthersRecord) boo
 // common, run in the work tree top: the owner/name the user registered for it only.
 func repoReviews(o options, common, top string) app.StatusReviewsReader {
 	reg := registeredOne{reg: registeredRepo{common: common, top: top}, name: repoName(common)}
-	return app.NewGatedOthers(reg, othersReader{importerOf(o)}, othersGateOf(o, top, common), app.SystemClock{})
+	insideFn := func() ([]string, error) { return []string{top, common}, nil }
+	return countedReviews(o, reg, othersGateOf(o, top, common), insideFn)
 }
 
 // agentReviews is the reader of the MCP server's reviews: sync's AgentOthers, which reads
@@ -90,9 +176,16 @@ func agentReviews(sync *app.Sync, common string) app.StatusReviewsReader {
 }
 
 // repoName is the name of the repository whose common directory is common, as the
-// status's rows name it.
+// status's rows name it (supporting normal, .git, .bare, and name.git).
 func repoName(common string) string {
-	return termsafe.Visible(filepath.Base(filepath.Dir(common)))
+	base := filepath.Base(common)
+	if strings.HasPrefix(base, ".") {
+		return termsafe.Visible(filepath.Base(filepath.Dir(common)))
+	}
+	if strings.EqualFold(filepath.Ext(base), ".git") && len(base) > len(".git") {
+		base = base[:len(base)-len(".git")]
+	}
+	return termsafe.Visible(base)
 }
 
 // registeredOne is the registration of one repository, as the user registered it in the

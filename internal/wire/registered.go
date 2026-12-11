@@ -14,12 +14,12 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// registeredRepo is the GitHub owner/name the user registered, in the cross-repo view's
-// folders.toml (the host's settings, which a sandbox cannot write), for the repository
-// whose common directory is common (#50). The MCP server starts other people's pull
-// requests of that repository only: the store's repo_meta and .git/config can be written
-// from a sandbox. It is read again at every start, so a registration made or taken away
-// while the server runs counts at once.
+// registeredRepo is the GitHub owner/name the user registered, in the host's
+// registration (repos.toml, or folders.toml while repos.toml does not exist; neither can
+// be written by a sandbox), for the repository whose common directory is common (#50).
+// The MCP server starts other people's pull requests of that repository only: the store's
+// repo_meta and .git/config can be written from a sandbox. It is read again at every
+// start, so a registration made or taken away while the server runs counts at once.
 type registeredRepo struct {
 	common string // the repository's common directory (its real path)
 	top    string // the work tree the server runs in (git's toplevel)
@@ -27,51 +27,63 @@ type registeredRepo struct {
 
 // RegisteredRepo is "" when the repository is not one registered with an owner/name:
 // the work tree is not the registered repository's own (or a linked worktree of it), its
-// common directory is not <folder>/<name>/.git, the folder has no registration (or one
-// that may not be used), the name is not in it, or <folder>/<name> is not what the
-// cross-repo view would go into (a link, another user's, a .git that is a file or has
-// commondir).
+// common directory does not match any single registered path's common directory (by
+// os.SameFile, after workspace.FindRepo), two entries share that common directory, or the
+// matched entry has no valid GitHub owner/name.
 func (r registeredRepo) RegisteredRepo(ctx context.Context) (string, error) {
-	_, repo, ok := r.registration(ctx)
-	if !ok || repo.GitHub == "" || !workspace.ValidGitHub(repo.GitHub) {
+	_, entry, ok := r.registration(ctx)
+	if !ok || entry.GitHub == "" || !workspace.ValidRepoGitHub(entry.GitHub) {
 		return "", nil
 	}
-	return repo.GitHub, nil
+	return entry.GitHub, nil
 }
 
-// registration is the folder and the entry under which the repository is registered,
-// whatever its owner/name (none too: openspec/changes/cross-planned design.md 5 章), with
-// the checks RegisteredRepo makes: the work tree is the repository's own (or a linked
-// worktree of it), its common directory is <folder>/<name>/.git, the folder's
-// registration may be used and has name, and <folder>/<name> is what the cross-repo view
-// would go into. false when any fails.
-func (r registeredRepo) registration(ctx context.Context) (*workspace.Folder, workspace.Repo, bool) {
-	if filepath.Base(r.common) != ".git" || !r.ownTree(ctx) {
-		return nil, workspace.Repo{}, false
+// registration returns the loaded entries and the single entry whose path's common
+// directory (checked with workspace.FindRepo, supporting normal and bare forms) is the
+// same file (os.SameFile) as r.common, after checking r.ownTree. It returns false when
+// r.ownTree fails, the registration is refused, no entry matches, or two entries share the
+// same common directory. It never runs ghq or reads GHQ_ROOT / PATH.
+func (r registeredRepo) registration(ctx context.Context) (workspace.Entries, workspace.Entry, bool) {
+	if r.common == "" || !r.ownTree(ctx) {
+		return workspace.Entries{}, workspace.Entry{}, false
 	}
-	dir := filepath.Dir(r.common)
-	name := filepath.Base(dir)
-	if !workspace.ValidName(name) {
-		return nil, workspace.Repo{}, false
-	}
-	f, err := workspace.New(xdg.ConfigDir(), filepath.Dir(dir))
+	cfi, err := os.Stat(r.common)
 	if err != nil {
-		return nil, workspace.Repo{}, false
+		return workspace.Entries{}, workspace.Entry{}, false
 	}
-	reg, err := f.Load()
-	if err != nil || reg.Refused != "" {
-		return nil, workspace.Repo{}, false
+	es, err := workspace.NewRegistry(xdg.ConfigDir()).Load()
+	if err != nil || es.Refused != "" {
+		return workspace.Entries{}, workspace.Entry{}, false
 	}
-	for _, repo := range reg.Repos {
-		if repo.Name != name {
+	var matched workspace.Entry
+	hits := 0
+	for _, e := range es.Repos {
+		if e.Path == "" {
 			continue
 		}
-		if err := f.CheckRepo(name); err != nil {
-			return nil, workspace.Repo{}, false
+		f, ferr := workspace.FindRepo(e.Path)
+		if ferr != nil {
+			continue
 		}
-		return f, repo, true
+		ffi, serr := os.Stat(f.Common)
+		if serr != nil {
+			continue
+		}
+		if os.SameFile(cfi, ffi) {
+			if e.Duplicate {
+				return workspace.Entries{}, workspace.Entry{}, false
+			}
+			matched = e
+			hits++
+			if hits > 1 {
+				return workspace.Entries{}, workspace.Entry{}, false
+			}
+		}
 	}
-	return nil, workspace.Repo{}, false
+	if hits != 1 || matched.Duplicate {
+		return workspace.Entries{}, workspace.Entry{}, false
+	}
+	return es, matched, true
 }
 
 // ownTree reports whether the work tree the server runs in is the repository's whose

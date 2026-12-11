@@ -3,9 +3,12 @@ package tui
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -28,11 +31,14 @@ type CrossOptions struct {
 	// value is Japanese. A repository gone into gets its own (Options.Lang, from Enter).
 	Lang  i18n.Lang
 	Cross *app.Cross
-	// Folder is the folder's real path; its last element is the heading's name.
+	// Folder is the launched folder's real path (used for folder scan tab and crumb).
 	Folder string
+	// Home is the user's home folder for shortening disambiguated paths (falls back to
+	// os.UserHomeDir).
+	Home string
 	// Upper is the repository above the folder that was passed over ("" none).
 	Upper string
-	// ConfigFile is where the registration is kept, as shown (folders.toml, ~ for home).
+	// ConfigFile is where the registration is kept, as shown (repos.toml, ~ for home).
 	ConfigFile string
 	// Version is this build's version of the store (the migration's confirmation).
 	Version int
@@ -83,11 +89,13 @@ const crossPeekers = app.CrossPeekers
 
 // CrossModel is the cross-repo view's state, and the repository's screen gone into.
 type CrossModel struct {
-	opt    CrossOptions
-	lang   i18n.Lang // opt.Lang
-	ctx    context.Context
-	width  int
-	height int
+	opt      CrossOptions
+	lang     i18n.Lang // opt.Lang
+	ctx      context.Context
+	home     string
+	realHome string
+	width    int
+	height   int
 
 	// gen numbers the view's times: it changes on going into a repository and on coming
 	// back. The work of the view and of the screen gone into carries the number it was
@@ -99,18 +107,20 @@ type CrossModel struct {
 	bgCancel context.CancelFunc
 
 	// What was read.
-	reg      app.Registration
-	regOK    bool
-	regErr   string
-	repos    map[string]readmodel.CrossRepo // the last reading of each repository
-	stamps   map[string]string
-	queue    []string        // repositories to read
-	peeking  map[string]bool // repositories being read
-	others   *readmodel.Others
-	othErr   string
-	othBusy  bool
-	othAgain bool // the registration changed while the others' pull requests were read
-	syncBusy bool
+	reg       app.Registration
+	regOK     bool
+	regErr    string
+	labels    map[string]string
+	labelsFor []app.RegisteredRepo
+	repos     map[string]readmodel.CrossRepo // the last reading of each repository
+	stamps    map[string]string
+	queue     []string        // repositories to read
+	peeking   map[string]bool // repositories being read
+	others    *readmodel.Others
+	othErr    string
+	othBusy   bool
+	othAgain  bool // the registration changed while the others' pull requests were read
+	syncBusy  bool
 	// The planned branches (cross_planned.go): nil before the first reading and when the
 	// folder has no worktrees' place.
 	planned   *readmodel.StatusPlanned
@@ -146,6 +156,10 @@ type CrossModel struct {
 	innerCancel context.CancelFunc
 	innerClose  func() error
 	leaving     bool // going back once the screen's syncs end
+
+	// mu is held by Init, Update, View and Close: Close may be called on another goroutine
+	// than the program's, which may still be drawing the screen gone into (#97).
+	mu sync.Mutex
 }
 
 // enterReq is a repository to go into: change's overview opened when it is not "".
@@ -181,7 +195,20 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 	if opt.PlannedPoll == 0 {
 		opt.PlannedPoll = 30 * time.Second
 	}
-	c := &CrossModel{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
+	home := opt.Home
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	if home != "" {
+		home = filepath.Clean(home)
+	}
+	var realHome string
+	if home != "" {
+		if r, err := filepath.EvalSymlinks(home); err == nil {
+			realHome = r
+		}
+	}
+	c := &CrossModel{opt: opt, lang: opt.Lang, ctx: ctx, home: home, realHome: realHome, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
 		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst()}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c
@@ -189,6 +216,8 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 
 // Close closes the repository gone into, if any.
 func (c *CrossModel) Close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.inner != nil {
 		c.innerCancel()
 		c.inner.stopAsks(askStopWait) // (before its store is closed)
@@ -263,6 +292,8 @@ type (
 
 // Init reads the registration, then the stores, the others' pull requests and syncs.
 func (c *CrossModel) Init() tea.Cmd {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick()}
 	if c.opt.Auto > 0 {
 		cmds = append(cmds, c.readOthers(false), c.syncOwn(false), c.autoTick())
@@ -295,7 +326,21 @@ func (c *CrossModel) loadReg() tea.Cmd {
 // readAll reads every registered repository again.
 func (c *CrossModel) readAll() tea.Cmd {
 	for _, r := range c.reg.Repos {
-		c.enqueue(r.Name)
+		rk := r.RepoKey()
+		if r.Form == app.FormMissing {
+			delete(c.peeking, rk)
+			c.repos[rk] = readmodel.CrossRepo{
+				Key:       rk,
+				Name:      r.Name,
+				GitHub:    r.GitHub,
+				Status:    readmodel.CrossMissing,
+				Reason:    tCrossMissing.In(c.lang),
+				ReadAt:    c.opt.Now(),
+				Worktrees: -1,
+			}
+			continue
+		}
+		c.enqueue(rk)
 	}
 	return c.startPeeks()
 }
@@ -400,6 +445,8 @@ func (c *CrossModel) setErr(err error) { c.status, c.isErr = termsafe.String(err
 
 // Update handles a message: the screen gone into gets its own.
 func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		c.width, c.height = msg.Width, msg.Height
@@ -431,20 +478,24 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if c.regOK && c.opt.Auto >= 0 && githubSet(c.reg) != githubSet(msg.reg) {
 			again = c.readOthersAgain()
 		}
+		// Preserve any previously known label for the gone filter before replacing c.reg.
+		goneLabel := c.repoLabel(c.fRepo, "")
 		c.reg, c.regOK, c.regErr = msg.reg, true, ""
-		names := map[string]bool{}
+		c.labels = c.computeRepoLabels()
+		c.labelsFor = slices.Clone(c.reg.Repos)
+		keys := map[string]bool{}
 		for _, r := range msg.reg.Repos {
-			names[r.Name] = true
+			keys[r.RepoKey()] = true
 		}
-		for n := range c.repos {
-			if !names[n] {
-				delete(c.repos, n)
-				delete(c.stamps, n)
+		for k := range c.repos {
+			if !keys[k] {
+				delete(c.repos, k)
+				delete(c.stamps, k)
 			}
 		}
-		if c.fRepo != "" && !names[c.fRepo] {
+		if c.fRepo != "" && !keys[c.fRepo] {
 			// Its registration is gone: the filter of it goes too (design.md 2.2).
-			c.setStatus(tRepoFilterGone.F(c.lang, termsafe.Visible(c.fRepo)))
+			c.setStatus(tRepoFilterGone.F(c.lang, goneLabel))
 			c.fRepo, c.selKey = "", ""
 		}
 		c.clamp()
@@ -517,7 +568,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.res.Synced > 0:
 			// What the sync wrote shows (the stamps would show it too, a moment later).
 			for _, r := range c.reg.Repos {
-				c.enqueue(r.Name)
+				c.enqueue(r.RepoKey())
 			}
 		}
 		return c, c.next()
@@ -579,11 +630,12 @@ func (c *CrossModel) watch() tea.Cmd {
 		return nil
 	}
 	for _, r := range c.reg.Repos {
-		if c.peeking[r.Name] {
+		rk := r.RepoKey()
+		if c.peeking[rk] {
 			continue
 		}
-		if s, ok := c.stamps[r.Name]; ok && s != c.opt.Stamp(r.Name) {
-			c.enqueue(r.Name)
+		if s, ok := c.stamps[rk]; ok && s != c.opt.Stamp(rk) {
+			c.enqueue(rk)
 		}
 	}
 	return c.startPeeks()
@@ -598,10 +650,11 @@ func (c *CrossModel) enter(req enterReq) tea.Cmd {
 	c.gen++
 	c.queue = nil
 	c.migrating = req.migrate
+	label := c.repoLabel(req.name, "")
 	if req.migrate {
-		c.opening = termsafe.Visible(req.name) + " を移しています…"
+		c.opening = label + " を移しています…"
 	} else {
-		c.opening = termsafe.Visible(req.name) + " を開いています…"
+		c.opening = label + " を開いています…"
 	}
 	if !c.idle() {
 		c.waitIn = &req
@@ -797,6 +850,8 @@ func (c *CrossModel) gotInner(m innerMsg) tea.Cmd {
 
 // View draws the view, or the screen gone into.
 func (c *CrossModel) View() tea.View {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.inner != nil {
 		return c.inner.View()
 	}

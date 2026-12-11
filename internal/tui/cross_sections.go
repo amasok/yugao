@@ -192,7 +192,7 @@ func (c *CrossModel) fold(items []crossItem, all bool) {
 
 // crossFilter is the view's filters (design.md 2 章).
 func (c *CrossModel) crossFilter() readmodel.CrossFilter {
-	return readmodel.CrossFilter{Repo: c.fRepo, Author: c.fAuthor, Text: c.filter}
+	return readmodel.CrossFilter{Repo: c.fRepo, Author: c.fAuthor, Text: c.filter, Labels: c.repoLabels()}
 }
 
 // viewer is the token's login, known once the others' pull requests were read.
@@ -214,7 +214,8 @@ func (c *CrossModel) sections(w int) []*crossSection {
 	m := c.matcher()
 	on := c.crossFilter().Active()
 	now := c.opt.Now()
-	nw := c.nameWidth()
+	labels := c.repoLabels()
+	nw := c.nameWidth(labels, w)
 	notes := c.syncNotes()
 	var out []*crossSection
 
@@ -222,7 +223,7 @@ func (c *CrossModel) sections(w int) []*crossSection {
 	ch := &crossSection{id: secChanges, total: len(c.changeRows(nil))}
 	for _, row := range c.changeRows(&m) {
 		row := row
-		ch.add(c.changeLine(row, now, nw, w, notes), &crossItem{kind: itemChange, repo: row.Repo, row: &row})
+		ch.add(c.changeLine(row, now, nw, w, notes, labels), &crossItem{kind: itemChange, repo: row.RepoKey(), row: &row})
 	}
 	if len(ch.lines) > 0 {
 		ch.count = ch.rows()
@@ -232,35 +233,56 @@ func (c *CrossModel) sections(w int) []*crossSection {
 	// The repositories without changes shown, and those with more.
 	rs := &crossSection{id: secRepos}
 	for _, r := range c.reg.Repos {
-		name := termsafe.Visible(r.Name)
-		cr, read := c.repos[r.Name]
-		note := notes[r.Name+"\x00"]
+		rk := r.RepoKey()
+		label := labels[rk]
+		if label == "" {
+			label = termsafe.Visible(r.Name)
+		}
+		cr, read := c.repos[rk]
+		note := notes[rk+"\x00"]
 		var text string
 		var it *crossItem
+		bare := c.bareMark(cr)
 		switch {
 		case !read:
-			text, it = "  "+fit(name, nw)+" "+stDim.Render("読んでいます…"), &crossItem{kind: itemStatus, repo: r.Name}
+			text, it = "  "+fit(label, nw)+" "+stDim.Render("読んでいます…"), &crossItem{kind: itemStatus, repo: rk}
+		case cr.Status == readmodel.CrossMissing:
+			cr := cr
+			text = "  " + fit(label, nw) + " " + tCrossMissing.In(c.lang) + c.noteText(note, now)
+			it = &crossItem{kind: itemStatus, repo: rk, cr: &cr}
 		case cr.Status != readmodel.CrossOK:
 			cr := cr
-			text = "  " + fit(name, nw) + " " + cr.Reason + c.stale(cr, now) + c.noteText(note, now)
-			it = &crossItem{kind: itemStatus, repo: r.Name, cr: &cr}
+			body := cr.Reason
+			if bare != "" {
+				body = bare + "  " + body
+			}
+			text = "  " + fit(label, nw) + " " + body + c.stale(cr, now) + c.noteText(note, now)
+			it = &crossItem{kind: itemStatus, repo: rk, cr: &cr}
 		case len(cr.Rows) == 0:
 			cr := cr
-			text = "  " + fit(name, nw) + " " + stDim.Render("変更なし") + c.stale(cr, now) + c.noteText(note, now)
-			it = &crossItem{kind: itemStatus, repo: r.Name, cr: &cr}
+			status := "変更なし"
+			if bare != "" {
+				status = bare + "  " + status
+			}
+			text = "  " + fit(label, nw) + " " + stDim.Render(status) + c.stale(cr, now) + c.noteText(note, now)
+			it = &crossItem{kind: itemStatus, repo: rk, cr: &cr}
 		case cr.More > 0:
 			cr := cr
-			text = "  " + fit(name, nw) + " " + stDim.Render(name+": ほか "+countWord(cr.More)+" 件 (enter で "+name+" を開く)")
-			it = &crossItem{kind: itemMore, repo: r.Name, cr: &cr}
+			msg := label + ": ほか " + countWord(cr.More) + " 件 (enter で " + label + " を開く)"
+			if bare != "" {
+				msg = bare + "  " + msg
+			}
+			text = "  " + fit(label, nw) + " " + stDim.Render(msg)
+			it = &crossItem{kind: itemMore, repo: rk, cr: &cr}
 		case note.Text != "":
-			text = "  " + fit(name, nw) + " " + c.noteText(note, now)
+			text = "  " + fit(label, nw) + " " + c.noteText(note, now)
 		default:
 			continue
 		}
 		if it != nil {
 			rs.total++
 		}
-		if m.Repo(r.Name) {
+		if m.RepoByKey(rk, r.Name) {
 			rs.add(text, it)
 		}
 	}
@@ -270,13 +292,13 @@ func (c *CrossModel) sections(w int) []*crossSection {
 	}
 
 	mineRows, mineNotes, planned := c.mineRows()
-	if ms := c.mineSection(mineRows, mineNotes, m, on, now, nw, w); ms != nil {
+	if ms := c.mineSection(mineRows, mineNotes, m, on, now, nw, w, labels); ms != nil {
 		out = append(out, ms)
 	}
-	if p := c.plannedSection(planned, m, on, nw, w); p != nil {
+	if p := c.plannedSection(planned, m, on, nw, w, labels); p != nil {
 		out = append(out, p)
 	}
-	if o := c.othersSection(m, on, now, nw, w); o != nil {
+	if o := c.othersSection(m, on, now, nw, w, labels); o != nil {
 		out = append(out, o)
 	}
 	return out
@@ -285,7 +307,7 @@ func (c *CrossModel) sections(w int) []*crossSection {
 // othersSection is the section of the other people's open pull requests (#15 design.md
 // 6 章): shown even with no rows, to tell why; while filtering (on), only with rows that
 // pass (nil when none).
-func (c *CrossModel) othersSection(m readmodel.CrossMatch, on bool, now time.Time, nw, w int) *crossSection {
+func (c *CrossModel) othersSection(m readmodel.CrossMatch, on bool, now time.Time, nw, w int, labels map[string]string) *crossSection {
 	s := &crossSection{id: secOthers, count: -1}
 	switch {
 	case c.othBusy:
@@ -322,7 +344,7 @@ func (c *CrossModel) othersSection(m readmodel.CrossMatch, on bool, now time.Tim
 	}
 	for _, g := range groups {
 		if g.id == secTeam {
-			if k := c.teamSection(o, m, on, now, nw, w); k != nil {
+			if k := c.teamSection(o, m, on, now, nw, w, labels); k != nil {
 				s.kids = append(s.kids, k)
 			}
 			continue
@@ -335,7 +357,7 @@ func (c *CrossModel) othersSection(m readmodel.CrossMatch, on bool, now time.Tim
 			k.total++
 			if m.Other(p) {
 				p := p
-				k.add(c.otherLine(p, now, nw, w, true, nil), &crossItem{kind: itemOther, repo: p.Repo, pr: &p})
+				k.add(c.otherLine(p, now, nw, w, true, nil, labels), &crossItem{kind: itemOther, repo: p.RepoKey(), pr: &p})
 			}
 		}
 		if k.total == 0 && g.note == "" && g.more == 0 || on && k.rows() == 0 {
@@ -354,8 +376,8 @@ func (c *CrossModel) othersSection(m readmodel.CrossMatch, on bool, now time.Tim
 		return nil
 	}
 	for _, n := range o.Notes {
-		if c.fRepo == "" || n.Repo == c.fRepo {
-			s.addTail(stDim.Render("   "+n.Repo+": "+n.Text), nil)
+		if c.fRepo == "" || n.RepoKey() == c.fRepo {
+			s.addTail(stDim.Render("   "+labelOf(labels, n.RepoKey(), n.Repo)+": "+n.Text), nil)
 		}
 	}
 	return s
@@ -467,7 +489,7 @@ func (c *CrossModel) pruneFoldedTeams(o *readmodel.Others) {
 // teamSection builds "チームに依頼" with per-team subheadings (design.md 5 章). A PR in
 // multiple teams appears in each subheading with +slug extras, and is counted once in the
 // parent section's count.
-func (c *CrossModel) teamSection(o *readmodel.Others, m readmodel.CrossMatch, on bool, now time.Time, nw, w int) *crossSection {
+func (c *CrossModel) teamSection(o *readmodel.Others, m readmodel.CrossMatch, on bool, now time.Time, nw, w int, labels map[string]string) *crossSection {
 	plan := planTeamSubheadings(o.PRs)
 	k := &crossSection{id: secTeam, total: len(plan.prs)}
 	if len(plan.prs) == 0 {
@@ -493,7 +515,7 @@ func (c *CrossModel) teamSection(o *readmodel.Others, m readmodel.CrossMatch, on
 	for _, r := range c.reg.Repos {
 		if owner, _, ok := strings.Cut(r.GitHub, "/"); ok {
 			if safe := termsafe.Visible(oneLine(owner)); safe != "" {
-				ownerOfRepo[r.Name] = safe
+				ownerOfRepo[r.RepoKey()] = safe
 			}
 		}
 	}
@@ -508,7 +530,7 @@ func (c *CrossModel) teamSection(o *readmodel.Others, m readmodel.CrossMatch, on
 			matchedCount++
 			if !p.TeamsKnown {
 				unknownOwner = true
-				if ow := ownerOfRepo[p.Repo]; ow != "" && !seenOwner[strings.ToLower(ow)] {
+				if ow := ownerOfRepo[p.RepoKey()]; ow != "" && !seenOwner[strings.ToLower(ow)] {
 					seenOwner[strings.ToLower(ow)] = true
 					unknownOwners = append(unknownOwners, ow)
 				}
@@ -519,7 +541,7 @@ func (c *CrossModel) teamSection(o *readmodel.Others, m readmodel.CrossMatch, on
 			unk.total++
 			if passes {
 				p := p
-				unk.add(c.otherLine(p, now, nw, w, false, nil), &crossItem{kind: itemOther, repo: p.Repo, pr: &p})
+				unk.add(c.otherLine(p, now, nw, w, false, nil, labels), &crossItem{kind: itemOther, repo: p.RepoKey(), pr: &p})
 			}
 			continue
 		}
@@ -536,7 +558,7 @@ func (c *CrossModel) teamSection(o *readmodel.Others, m readmodel.CrossMatch, on
 				}
 			}
 			p := p
-			sub.add(c.otherLine(p, now, nw, w, false, extra), &crossItem{kind: itemOther, repo: p.Repo, pr: &p, team: t})
+			sub.add(c.otherLine(p, now, nw, w, false, extra, labels), &crossItem{kind: itemOther, repo: p.RepoKey(), pr: &p, team: t})
 		}
 	}
 

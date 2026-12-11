@@ -34,6 +34,9 @@ func (i *Importer) viewerLogin(ctx context.Context, c *github.Client) (string, r
 	if v != "" {
 		return v, review.GitHubRate{}, nil
 	}
+	if err := i.queryOK(ctx); err != nil {
+		return "", review.GitHubRate{}, err
+	}
 	got, rate, err := c.Viewer(ctx)
 	if err != nil {
 		return "", rateOf(rate), i.failed(err)
@@ -145,6 +148,9 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 	}
 	for start := 0; start < len(names); start += github.MaxRepoBatch {
 		batch := names[start:min(start+github.MaxRepoBatch, len(names))]
+		if err := i.queryOK(ctx); err != nil {
+			return out, rate, err
+		}
 		got, err := c.OpenPullsOf(ctx, batch)
 		rate = newer(rate, rateOf(got.Rate))
 		if err != nil {
@@ -212,11 +218,17 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 	for _, owner := range ownerList {
 		lo := strings.ToLower(owner)
 		useOrg := canOrg && !orgRefused
+		if err := i.queryOK(ctx); err != nil {
+			return out, rate, err
+		}
 		d, a, m, org, r, err := c.ReviewSearch(ctx, owner, viewer, useOrg)
 		rate = newer(rate, rateOf(r))
 		if err != nil && useOrg && isOrgRefusal(err) {
 			orgRefused = true
 			useOrg = false
+			if qerr := i.queryOK(ctx); qerr != nil {
+				return out, rate, qerr
+			}
 			d, a, m, org, r, err = c.ReviewSearch(ctx, owner, viewer, false)
 			rate = newer(rate, rateOf(r))
 		}
@@ -247,13 +259,14 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 				ownerKnown[lo] = true
 			}
 		}
-		take := func(s github.SearchResult, into map[prKey]review.OtherPR, ok *bool, errText *string, more *int) {
+		take := func(s github.SearchResult, into map[prKey]review.OtherPR, ok *bool, errText *string, scopes *bool, more *int) {
 			if s.Err != "" {
 				*ok = false
 				if *errText == "" {
 					*errText = clipRunes(termsafe.String(s.Err), 200)
 					if s.Scopes {
 						*errText = say(tScopesNote)
+						*scopes = true
 					}
 				}
 				return
@@ -273,8 +286,8 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 				*more += s.Count - len(s.Pulls)
 			}
 		}
-		take(d, direct, &directOK, &out.DirectErr, &out.DirectMore)
-		take(a, anyAsked, &anyOK, &out.TeamErr, &out.TeamMore)
+		take(d, direct, &directOK, &out.DirectErr, &out.DirectScopes, &out.DirectMore)
+		take(a, anyAsked, &anyOK, &out.TeamErr, &out.TeamScopes, &out.TeamMore)
 		if m.Err != "" {
 			if out.MineErr == "" {
 				out.MineErr = clipRunes(termsafe.String(m.Err), 200)

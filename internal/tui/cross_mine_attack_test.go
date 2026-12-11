@@ -237,7 +237,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
 		before := len(e.fake.Queries())
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter", "y")
 		if c.inner == nil || c.inner.changeID == "" {
 			t.Fatalf("expected repo_meta to win over swapped .git/config:\n%s", crossScreen(c))
@@ -267,7 +267,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
 		before := len(e.fake.Queries())
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter", "y")
 		if !strings.Contains(crossScreen(c), "登録の octo/hello と違うので始めません") {
 			t.Errorf("unexpected screen:\n%s", crossScreen(c))
@@ -297,7 +297,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
 		before := len(e.fake.Queries())
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter", "y")
 		if !strings.Contains(crossScreen(c), "登録の octo/hello と違うので始めません") {
 			t.Errorf("unexpected screen:\n%s", crossScreen(c))
@@ -324,7 +324,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter", "y")
 		if !strings.Contains(crossScreen(c), "PR #2 は開いていません") {
 			t.Errorf("screen:\n%s", crossScreen(c))
@@ -348,7 +348,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter", "y")
 		if !strings.Contains(crossScreen(c), "PR #2 が変わりました。N で選び直してください") {
 			t.Errorf("screen:\n%s", crossScreen(c))
@@ -372,7 +372,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter")
 		e.pulls.SetState(2, "MERGED")
 		crossPress(c, "y")
@@ -400,7 +400,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter")
 		// PR #2's base changed on GitHub (no longer matches feat/y -> main).
 		e.fake.Answer("FindPullRequests", `{"viewer":{"id":"U_me","login":"me"},"repository":{"id":"R_1","pullRequests":{"pageInfo":{"hasPreviousPage":false},"nodes":[{"id":"PR_2","number":2,"url":"https://github.com/octo/hello/pull/2","state":"OPEN","title":"PR 2","body":"","createdAt":"2026-12-01T00:00:00Z","baseRefName":"develop","headRefName":"feat/y","isCrossRepository":false,"author":{"id":"U_me","login":"me"}}]}}}`)
@@ -427,7 +427,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter")
 
 		db := filepath.Join(e.repo.Dir, ".git", "yugao", "yugao.db")
@@ -478,7 +478,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
 		before := len(e.fake.Queries())
-		for _, key := range []string{"n\x00web\x0041", "n\x00web\x0042"} {
+		for _, key := range []string{"n\x00" + e.repo.Dir + "\x0041", "n\x00" + e.repo.Dir + "\x0042"} {
 			moveTo(t, c, key)
 			crossPress(c, "enter", "y")
 			if c.inner != nil || !strings.Contains(crossScreen(c), "web で始められません") {
@@ -522,7 +522,7 @@ func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
 		pump(c, c.readOthers(true), 5*time.Second)
 
 		// Spam enter on mineAsk without y: alternates open/cancel, never enters.
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		for range 5 {
 			crossPress(c, "enter")
 		}
@@ -606,7 +606,7 @@ func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
 		before := len(e.fake.Queries())
-		moveTo(t, c, "n\x00repo\x002")
+		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 		crossPress(c, "enter")
 		_, cmd := c.Update(keyMsg("y"))
 		_, inCmd := c.Update(cmd())
@@ -837,13 +837,13 @@ func TestCrossMineAttackFoldSurvivesEnterAndFakeGitHubTitles80x24(t *testing.T) 
 	pump(c, c.readOthers(true), 5*time.Second)
 
 	assertSafe80x24(t, "fakegithub-mine-list", c.View().Content)
-	moveTo(t, c, "n\x00repo\x002")
+	moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 	crossPress(c, "enter")
 	assertSafe80x24(t, "fakegithub-mine-ask", c.View().Content)
 	crossPress(c, "n")
 
 	// Fold secMine, enter feat/x, come back via esc: secMine remains folded.
-	moveTo(t, c, "n\x00repo\x002")
+	moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
 	crossPress(c, "z")
 	if !c.folded[secMine] {
 		t.Fatal("z did not fold secMine")

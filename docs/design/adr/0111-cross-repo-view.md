@@ -2,7 +2,7 @@
 
 - 状態: 採用 (Issue #15。design.md 13 章の決めることは利用者が答えた。本物の GitHub で検索が受け付けられることは確かめたが、`review-requested:@me` が実際のチームへの依頼を含むかと、`read:org` のないトークンでの動きは確かめていない。`docs/requirements.md` の「未確認」)
 - 日付: 2026-12-05
-- 関係: [ADR 0100](0100-local-first-approval-gate.md)・[0106](0106-local-store.md)・[0110](0110-fast-forward-without-repo-commands.md)、design (`openspec/changes/archive/2026-12-05-cross-repo-view/design.md`)
+- 関係: [ADR 0100](0100-local-first-approval-gate.md)・[0106](0106-local-store.md)・[0110](0110-fast-forward-without-repo-commands.md)・[0113](0113-global-registry-and-bare-worktrees.md)、design (`openspec/changes/archive/2026-12-05-cross-repo-view/design.md`)
 
 ## 背景
 
@@ -15,14 +15,19 @@
 ## 決めたこと
 
 1. **リポジトリでないフォルダで TUI を開くと、横断の画面になる**。そのフォルダ (実体のパス) について登録した、直下のリポジトリの分だけを出す。登録は利用者が `a` で選んで足し、`x` で外す。自動では増やさない。
+   - **0113 で変えた** ([ADR 0113](0113-global-registry-and-bare-worktrees.md) の 1): 起動したフォルダでは絞らず、全体の登録を出し、bare の中（作業ツリーなし）では worktree を選ぶ画面を開く。
 2. **登録はホストの設定 (`$XDG_CONFIG_HOME/yugao/folders.toml`) に、フォルダの実体のパスと直下の名前と GitHub の `owner/name` だけを持つ**。`owner/name` は登録のときに選ぶ画面で見せて決め、あとからリポジトリの中から読み直さない。フォルダとリポジトリの中には何も置かない。設定のフォルダが開いたフォルダか登録したリポジトリの中にあるときは、登録を使わない。書くのは TUI だけで、CLI・MCP には口を作らない。
+   - **0113 で変えた** ([ADR 0113](0113-global-registry-and-bare-worktrees.md) の 2・3): 登録は全体で 1 つの `$XDG_CONFIG_HOME/yugao/repos.toml`（無い間は `folders.toml` を読むだけで使い、初回書き込み時にロックの中で移す）に持ち、登録時に引いた実体の絶対パス `path` と `github`・`worktrees` を記録して、読むときは `Lstat` で確かめるだけにした。書く口には端末確認つきの `yugao repos` を加え、MCP には出さない。照合 (`wire.registeredRepo`) も登録 `path` の共通ディレクトリとの `os.SameFile` に改めた。
 3. **探すのも一覧を作るのも、読むだけ**。直下を探すのは `Lstat` だけで git のコマンドを動かさず、シンボリックリンクと gitfile をたどらず、`.git/commondir` のあるものと持ち主が違うものを飛ばす。一覧のための store は読むだけの接続 (`mode=ro`・`query_only`・`trusted_schema` を切る) で開き、作らない・移さない・直さない。版がこのビルドとちょうど同じ store だけを一覧に出し、違えば「版が違います」と出す。
+   - **0113 で変えた** ([ADR 0113](0113-global-registry-and-bare-worktrees.md) の 4): bare の形 1・2（`P/.git` が `P` 直下の 1 つのフォルダ `.bare` 等を指す gitfile のみ 1 段たどる）・形 3（`name.git`）を見分け、形 4（bare に繋いだ worktree）でも開いて共通ディレクトリ `G` の下に store を置くようにした。
 4. **横断の画面から自分の PR を取り込む** (利用者の決定)。第 2 段階の `app.SyncPR` (書き手 `user:tui`) を使い回し、署名・値の確かめ・写し方は変えない。書くのは、4 章の決まりに合うリポジトリの、既にあり、版がちょうど同じで、view と trigger のない store だけで、作らない・移さない・直さない。git のコマンドは動かさない (手元と GitHub の head が違うスレッドの位置は「手元の修正で変わった行」の印にし、そのリポジトリの画面の取り込みで直す)。変更の `owner/name` が登録と違えば読まない・書かない (取り込みの中で、読む前と書き込みのトランザクションの中で比べる)。既にあるスレッドの、そのリポジトリの画面が git で求めた位置は書き換えない。横断の画面は、承認の鍵から派生させた結び付きの鍵だけを持つ。同時に開いているリポジトリの画面とは、第 2 段階の書き方 (`BEGIN IMMEDIATE`・新しい `read_at` の読みが残る) と、前の取り込みからの間隔 (自動 4 分・`g` 60 秒、`pr_snapshots.synced_at`) でぶつからないようにし、同じプロセスでは入る前に横断の取り込みを止める。回数は 1 回 30 変更まで 1 つずつで、GitHub の上限の休みはほかの人の PR と分け合う。全体を休むのは横断の画面の問い合わせが上限を受けたときだけで、store の `gh_backoff` はそのリポジトリを飛ばすことにだけ使う (sandbox が 1 つの store に書いても、ほかは止まらない)。
 5. **版の古い store は、利用者が確かめたときだけ移して入る** (利用者の決定)。「版が違います (古い yugao のデータ)」の行の `enter` で、古い yugao で開けなくなることと写しを残すことを見せて確かめ、`y` のときだけ、パス・`.git/commondir`・git が見つけた共通ディレクトリ・store の種類と持ち主と権限・移さずに開いたあとに SQLite が開いたファイル (`PRAGMA database_list`)・書き込みのロックの中で view と trigger がないことと版が見せた版と同じこと、をこの順に確かめてから、今のマイグレーションの中身 (`backups/` の写しつき) で移して入る。写しを作れなければ移さず、移行は 1 つのトランザクションで当て、途中で失敗したら元の版のままにして、どの移行で失敗したかを出して入らない (#86)。一覧を作るとき・取り込むときは移さない。新しい版の store には入らない。
 6. **そのほかの書き込みは、そのリポジトリの画面に入ってから**。行を選ぶと、そのリポジトリで開いたのと同じ組み立てで画面に入る。入るときも、共通ディレクトリが読んだものと違う・版が違う (確かめた移行のほか)・store がないときは、開かず移さず作らずに断る。横断の画面は GitHub に書かない。
 7. **store の中身は信用しない**。termsafe・長さと数の頭打ち・決まった値でなければ「?」・1 つの store の読み取りの時間と行と大きさの上限を置き、中の値で URL を開かずパスをたどらずコマンドを動かさない。
 8. **ほかの人の開いている PR は、GitHub から読むだけでメモリに持つ** (利用者の指示)。登録の `owner/name` の、viewer 以外が作った開いている PR を、直接の依頼・チームへの依頼・どちらでもない、の順に出す。チームの判定は検索 `review-requested:@me` に入るかで決め、確かめられなければ「どちらでもない」に印つきで出す。query だけを送り、回数と間隔に上限を置き、store にも設定にも書かない。#15 では表示までで、行の `enter` は案内だけ、ブラウザで開くキーも置かない (利用者の決定)。レビューを書く・送るのは第 3 段階 (#26)。
+   - **0113 で変えた** ([ADR 0113](0113-global-registry-and-bare-worktrees.md) の 5): `status --reviews` に 1 回 100 リポジトリ（超えた数は `reviews.more_repos`）の上限と GraphQL 問い合わせごとの計数（1 時間 30 回）を入れ、横断の画面も 1 巡 100 リポジトリ・1 時間 1,500 点の枠で回し、owner から探して `ghq get` で取得できるようにした。
 9. **worktree はブランチを読む先としてだけ使う** (#65、`openspec/changes/archive/2026-12-09-cross-planned/`)。「PR 予定」の段のために、登録したリポジトリ `R` の中の、利用者がホストの設定 (`folders.toml` のフォルダの `worktrees`) で決めた場所の直下の worktree を、`Lstat` と大きさを限った小さなファイル (`.git`・`commondir`・`gitdir`・`HEAD`) の読みだけで見つける。worktree は登録の単位にせず (3 の「gitfile をたどらない」は変えない)、gitfile が `R/.git/worktrees/<id>` を指し、そこが `R/.git` と worktree に戻るものだけを使い、store はいつも `R/.git` から開く (worktree のパスからは開かない)。git を動かさず、worktree の中に何も書かない。PR 予定の行から始めるときは、利用者の確かめのあとに worktree を確かめ直し、git で始められることを確かめてから、6 と同じ組み立てで `R` の画面に入る。store が無いと見せたときだけ、`.git/yugao` を `Mkdir` (あれば断る) と `O_EXCL` で新しく作る (確かめのあとに置かれた store は開かず移さない)。
+   - **0113 で変えた** ([ADR 0113](0113-global-registry-and-bare-worktrees.md) の 6): `worktrees` の場所を `repos.toml` の項目ごと・`[planned] worktrees`（形 1・2 は既定 `.`、形 3 は `p` で決めた絶対パス）で決め、bare では `G/HEAD` のブランチを外し、store は `G` の下に置き、worktree を選んでその worktree で開けるようにした。
 
 ## 理由
 

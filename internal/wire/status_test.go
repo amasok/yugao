@@ -10,6 +10,8 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/workspace"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // The status, only read (openspec/changes/archive/2026-12-05-status-jsondesign.md 2・3・8 章).
@@ -89,19 +91,27 @@ func TestStatusMigratesNothing(t *testing.T) {
 	}
 }
 
-// A folder: its registered repositories, in their order, one not read and the others
-// still read; the registration is not written.
+// Global registration: its registered repositories, in their order, missing/nodata/ok;
+// the registration is not written.
 func TestStatusReadsTheRegisteredRepositories(t *testing.T) {
 	f := published(t)
 	f.quiesce(t)
 	folder := filepath.Dir(f.repo.Dir)
-	mkRepo(t, filepath.Join(folder, "web"))
-	cs := f.crossRegistered(t, "web", "repo", "gone")
-	_ = cs
-	// Only this folder's registration is compared: the folders.toml is shared with the
-	// other tests, which add and take out their own folders meanwhile.
-	fo := registration(t, folder)
-	regBefore, err := fo.Load()
+	web := filepath.Join(folder, "web")
+	mkRepo(t, web)
+	removeReposTOML(t)
+	t.Cleanup(func() { removeReposTOML(t) })
+	reg := workspace.NewRegistry(xdg.ConfigDir())
+	for _, e := range []workspace.Entry{
+		{GitHub: "acme/web", Path: web},
+		{GitHub: "octo/hello", Path: f.repo.Dir},
+		{GitHub: "acme/gone"},
+	} {
+		if err := reg.Add(e, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	regBefore, err := reg.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +119,7 @@ func TestStatusReadsTheRegisteredRepositories(t *testing.T) {
 	if st.Mode != readmodel.StatusFolder || len(st.Repos) != 3 {
 		t.Fatalf("status = %+v", st)
 	}
-	want := []struct{ name, status string }{{"web", readmodel.CrossNoData}, {"repo", readmodel.CrossOK}, {"gone", readmodel.CrossMissing}}
+	want := []struct{ name, status string }{{"web", readmodel.CrossNoData}, {"hello", readmodel.CrossOK}, {"gone", readmodel.CrossMissing}}
 	for i, w := range want {
 		if st.Repos[i].Name != w.name || st.Repos[i].Status != w.status {
 			t.Errorf("repos[%d] = %+v, want %s %s", i, st.Repos[i], w.name, w.status)
@@ -121,13 +131,14 @@ func TestStatusReadsTheRegisteredRepositories(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(folder, "web", ".git", "yugao")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("web/.git/yugao was made: %v", err)
 	}
-	if regAfter, err := fo.Load(); err != nil || fmt.Sprintf("%+v", regAfter) != fmt.Sprintf("%+v", regBefore) {
-		t.Errorf("the folder's registration changed: %+v -> %+v (%v)", regBefore, regAfter, err)
+	if regAfter, err := reg.Load(); err != nil || fmt.Sprintf("%+v", regAfter) != fmt.Sprintf("%+v", regBefore) {
+		t.Errorf("the registration changed: %+v -> %+v (%v)", regBefore, regAfter, err)
 	}
 }
 
-// A folder with nothing registered: no repository, a note, no error.
+// No registration: no repository, a note, no error.
 func TestStatusOfAFolderWithoutRegistration(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	mkRepo(t, filepath.Join(dir, "api"))
 	st := readStatus(t, dir)

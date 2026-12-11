@@ -293,3 +293,83 @@ func TestWriteStatusMinePRs(t *testing.T) {
 		t.Errorf("unexpected mine section:\n%s", b.String())
 	}
 }
+
+func TestWriteStatusMissingBareAndMoreRepos(t *testing.T) {
+	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.FixedZone("JST", 9*3600))
+	st := readmodel.Status{
+		Mode: readmodel.StatusFolder,
+		Repos: []readmodel.CrossRepo{
+			{Key: "octo/gone", Name: "gone", Status: readmodel.CrossMissing},
+			{Key: "/repo/bare", Name: "bare", Status: readmodel.CrossOK, Bare: true, Worktrees: 2},
+			{Key: "/repo/badwt", Name: "badwt", Status: readmodel.CrossNoData, Reason: "データなし", Bare: true, Worktrees: -1, WorktreeNote: "bad\x1b[2J\u202e\nline"},
+		},
+		Reviews: &readmodel.StatusReviews{
+			State:     readmodel.ReviewsOK,
+			ReadAt:    at,
+			Mine:      []readmodel.MinePR{},
+			MineNotes: []readmodel.RepoNote{},
+			PRs:       []readmodel.ReviewPR{},
+			Notes:     []readmodel.RepoNote{},
+			MoreRepos: 3,
+		},
+	}
+
+	var b bytes.Buffer
+	cmd := StatusCommand(nil)
+	cmd.SetOut(&b)
+	SetLang(cmd, i18n.Ja)
+	writeStatus(cmd, st)
+	ja := b.String()
+	for _, want := range []string{
+		"gone  手元にありません",
+		"bare  bare  変更はありません",
+		"badwt  bare  データなし",
+		"ほか 3 リポジトリ (1 回で 100 リポジトリ・GitHub の問い合わせ 30 回まで)",
+	} {
+		if !strings.Contains(ja, want) {
+			t.Errorf("ja missing %q in:\n%s", want, ja)
+		}
+	}
+	if strings.ContainsAny(ja, "\x1b\u202e") {
+		t.Errorf("control/bidi leaked in ja:\n%s", ja)
+	}
+
+	b.Reset()
+	SetLang(cmd, i18n.En)
+	writeStatus(cmd, st)
+	en := b.String()
+	for _, want := range []string{
+		"gone  not found locally",
+		"bare  bare  no changes",
+		"badwt  bare  データなし",
+		"3 more repositories (up to 100 repositories and 30 GitHub queries per read)",
+	} {
+		if !strings.Contains(en, want) {
+			t.Errorf("en missing %q in:\n%s", want, en)
+		}
+	}
+}
+
+func TestStatusCommandAmbiguousRepoExitsTwo(t *testing.T) {
+	st := app.NewStatus(readmodel.StatusFolder, ambiguousRegs{}, nil, app.SystemClock{})
+	cmd := StatusCommand(func(context.Context, app.StatusAsk) (*app.Status, error) {
+		return st, nil
+	})
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs([]string{"--repo", "dup"})
+	err := cmd.Execute()
+	if got := ExitCode(err); got != ExitUsage {
+		t.Fatalf("ExitCode(%v) = %d, want %d", err, got, ExitUsage)
+	}
+}
+
+type ambiguousRegs struct{}
+
+func (ambiguousRegs) Load(context.Context) (app.Registration, error) {
+	return app.Registration{Repos: []app.RegisteredRepo{
+		{Key: "/a/dup", Name: "dup", Path: "/a/dup"},
+		{Key: "/b/dup", Name: "dup", Path: "/b/dup"},
+	}}, nil
+}

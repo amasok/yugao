@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/store"
 )
 
@@ -216,15 +217,19 @@ func TestAttackEnterErrorHasNoAbsolutePath(t *testing.T) {
 func TestAttackEnterSwapped(t *testing.T) {
 	m := oldStore(t)
 	m.sql(t, fmt.Sprintf("PRAGMA user_version = %d", StoreVersion()))
+	t.Cleanup(func() { removeReposTOML(t) })
 	cs, err := OpenCross(ctx, filepath.Dir(m.dir))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Key: m.dir, Name: "api", Path: m.dir}}); err != nil {
 		t.Fatal(err)
 	}
 	other := oldStore(t)
 	if err := os.WriteFile(filepath.Join(m.dir, ".git", "commondir"), []byte(other.common+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := cs.Repo("api"); err == nil {
+	if _, _, err := cs.Repo(m.dir); err == nil {
 		t.Error("Repo accepted a .git with commondir")
 	}
 	before := sum(t, other.db)

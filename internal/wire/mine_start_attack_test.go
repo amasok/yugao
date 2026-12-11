@@ -124,19 +124,19 @@ func TestAttackOpenMineFailureNeverCreatesYugaoDir(t *testing.T) {
 		base  string
 		check string
 	}{
-		{"missing non-default base", "web", "feat/on-main", "missing-base", ""},
-		{"non-default base ahead of head", "web", "feat/on-main", "develop", ""},
-		{"unrelated orphan non-default base", "web", "feat/on-main", "orphan-base", ""},
-		{"head equals main", "web", "main", "main", ""},
-		{"head equals non-default base", "web", "develop", "develop", ""},
-		{"case-mismatched local head", "web", "Feat/On-Main", "main", "手元に"},
-		{"invalid head dash", "web", "-bad", "main", ""},
-		{"invalid head refs prefix", "web", "refs/heads/feat/on-main", "main", ""},
-		{"invalid head newline", "web", "feat/on-main\n", "main", ""},
-		{"invalid base dash", "web", "feat/on-main", "-develop", ""},
-		{"invalid base dotdot", "web", "feat/on-main", "a..b", ""},
-		{"empty head", "web", "", "main", ""},
-		{"no remote and missing base", "noremote", "feat/x", "develop", ""},
+		{"missing non-default base", webDir, "feat/on-main", "missing-base", ""},
+		{"non-default base ahead of head", webDir, "feat/on-main", "develop", ""},
+		{"unrelated orphan non-default base", webDir, "feat/on-main", "orphan-base", ""},
+		{"head equals main", webDir, "main", "main", ""},
+		{"head equals non-default base", webDir, "develop", "develop", ""},
+		{"case-mismatched local head", webDir, "Feat/On-Main", "main", "手元に"},
+		{"invalid head dash", webDir, "-bad", "main", ""},
+		{"invalid head refs prefix", webDir, "refs/heads/feat/on-main", "main", ""},
+		{"invalid head newline", webDir, "feat/on-main\n", "main", ""},
+		{"invalid base dash", webDir, "feat/on-main", "-develop", ""},
+		{"invalid base dotdot", webDir, "feat/on-main", "a..b", ""},
+		{"empty head", webDir, "", "main", ""},
+		{"no remote and missing base", noremDir, "feat/x", "develop", ""},
 		{"traversal repo name", "../web", "feat/on-main", "main", ""},
 		{"unregistered repo", "symrepo", "feat/on-main", "main", ""},
 	}
@@ -193,7 +193,7 @@ func TestAttackOpenMineSymlinkAndVersionTamperingAfterConfirm(t *testing.T) {
 	if err := os.Symlink(target, yugaoLink); err != nil {
 		t.Fatal(err)
 	}
-	s, err := cs.OpenMine(ctx, "web", 10, "feat/x", "main", mineAttackClient(fake))
+	s, err := cs.OpenMine(ctx, webDir, 10, "feat/x", "main", mineAttackClient(fake))
 	if err == nil {
 		s.Close()
 		t.Fatal("OpenMine succeeded through symlinked .git/yugao")
@@ -221,7 +221,7 @@ func TestAttackOpenMineSymlinkAndVersionTamperingAfterConfirm(t *testing.T) {
 	if err := fo.Add([]workspace.Repo{{Name: "newer", GitHub: "octo/web"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cs.OpenMine(ctx, "newer", 10, "feat/x", "main", mineAttackClient(fake)); !errors.Is(err, store.ErrNotNew) {
+	if _, err := cs.OpenMine(ctx, newRepo, 10, "feat/x", "main", mineAttackClient(fake)); !errors.Is(err, store.ErrNotNew) {
 		t.Fatalf("OpenMine on newer store = %v, want ErrNotNew", err)
 	}
 	if v := userVersion(t, newDB); v != StoreVersion()+1 {
@@ -344,7 +344,7 @@ func TestAttackStartMineIdentityAndRemoteTampering(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s, err := cs.OpenMine(ctx, "web", 2, "feat/y", "main", mineAttackClient(fake))
+			s, err := cs.OpenMine(ctx, webDir, 2, "feat/y", "main", mineAttackClient(fake))
 			if err != nil {
 				t.Fatal(err)
 			}

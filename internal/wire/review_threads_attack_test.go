@@ -371,7 +371,7 @@ func TestAttackThreadsCrossCountsOnlyTheViewersAnswered(t *testing.T) {
 	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
 		t.Fatal(err)
 	}
-	row := crossRow(t, cs, "repo")
+	row := crossRow(t, cs, "hello")
 	if row.TheirsAwaiting[2] != 1 || row.Theirs[2] == "" {
 		t.Fatalf("row = awaiting %v theirs %v", row.TheirsAwaiting, row.Theirs)
 	}
@@ -385,21 +385,21 @@ func TestAttackThreadsCrossCountsOnlyTheViewersAnswered(t *testing.T) {
 	if _, err := w.s.Sync.SyncPR(ctx, user, w.id, app.SyncOptions{Force: true}); err != nil {
 		t.Fatal(err)
 	}
-	if row = crossRow(t, cs, "repo"); len(row.TheirsAwaiting) != 0 {
+	if row = crossRow(t, cs, "hello"); len(row.TheirsAwaiting) != 0 {
 		t.Errorf("after the viewer's own last word: %v", row.TheirsAwaiting)
 	}
 	// Held by the user: not counted either way.
 	if _, err := w.rawDB(t).Exec(`UPDATE threads SET gh_awaiting = 1, hold = 'hold'`); err != nil {
 		t.Fatal(err)
 	}
-	if row = crossRow(t, cs, "repo"); len(row.TheirsAwaiting) != 0 {
+	if row = crossRow(t, cs, "hello"); len(row.TheirsAwaiting) != 0 {
 		t.Errorf("held threads counted: %v", row.TheirsAwaiting)
 	}
 	// Closed: its row is no longer theirs.
 	if _, err := w.rawDB(t).Exec(`UPDATE threads SET hold = 'auto'; UPDATE changes SET state = 'closed'`); err != nil {
 		t.Fatal(err)
 	}
-	if row = crossRow(t, cs, "repo"); len(row.TheirsAwaiting) != 0 || len(row.Theirs) != 0 {
+	if row = crossRow(t, cs, "hello"); len(row.TheirsAwaiting) != 0 || len(row.Theirs) != 0 {
 		t.Errorf("closed change counted: %v %v", row.TheirsAwaiting, row.Theirs)
 	}
 }

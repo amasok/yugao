@@ -59,7 +59,7 @@ func (c *CrossModel) plannedTick() tea.Cmd {
 // readPlanned reads the planned branches again, when the folder has a place for them (none
 // is read, and none shown, without one). One asked for while one runs follows it.
 func (c *CrossModel) readPlanned() tea.Cmd {
-	if !c.regOK || c.reg.Worktrees == "" || c.reg.Refused != "" {
+	if !c.regOK || !c.reg.HasPlanned() || c.reg.Refused != "" {
 		c.planned = nil
 		return nil
 	}
@@ -95,7 +95,7 @@ func (c *CrossModel) gotPlanned(msg plannedMsg) tea.Cmd {
 		p := msg.p
 		c.planned = &p
 	}
-	if c.reg.Worktrees == "" {
+	if !c.reg.HasPlanned() {
 		c.planned = nil // taken away while it was read
 	}
 	c.clamp()
@@ -109,7 +109,7 @@ func (c *CrossModel) gotPlanned(msg plannedMsg) tea.Cmd {
 // plannedCount is how many planned branches there are, after those already shown in 自分の PR.
 func (c *CrossModel) plannedCount() int {
 	_, _, p := c.mineRows()
-	if p == nil || p.State != readmodel.PlannedOK || c.reg.Worktrees == "" {
+	if p == nil || p.State != readmodel.PlannedOK || !c.reg.HasPlanned() {
 		return 0
 	}
 	return len(p.Rows) + p.More
@@ -117,9 +117,9 @@ func (c *CrossModel) plannedCount() int {
 
 // plannedSection is the section of the planned branches, between the own changes and the
 // others' pull requests (cross-planned design.md 4.1, cross-organize design.md 1.1): nil
-// when the folder has no place for them.
-func (c *CrossModel) plannedSection(p *readmodel.StatusPlanned, m readmodel.CrossMatch, on bool, nw, w int) *crossSection {
-	if !c.regOK || c.reg.Worktrees == "" || c.reg.Refused != "" {
+// when the registration has no place for them.
+func (c *CrossModel) plannedSection(p *readmodel.StatusPlanned, m readmodel.CrossMatch, on bool, nw, w int, labels map[string]string) *crossSection {
+	if !c.regOK || !c.reg.HasPlanned() || c.reg.Refused != "" {
 		return nil
 	}
 	s := &crossSection{id: secPlanned, count: -1}
@@ -144,7 +144,7 @@ func (c *CrossModel) plannedSection(p *readmodel.StatusPlanned, m readmodel.Cros
 			continue
 		}
 		row := row
-		s.add(c.plannedLine(row, nw, w), &crossItem{kind: itemPlanned, repo: row.Repo, plan: &row})
+		s.add(c.plannedLine(row, nw, w, labels), &crossItem{kind: itemPlanned, repo: row.RepoKey(), plan: &row})
 	}
 	s.count, s.total = s.rows(), len(p.Rows)
 	if on && s.count == 0 {
@@ -154,20 +154,20 @@ func (c *CrossModel) plannedSection(p *readmodel.StatusPlanned, m readmodel.Cros
 		s.add(stDim.Render("  ほか "+countWord(p.More)+" 件"), nil)
 	}
 	for _, n := range p.Notes {
-		if s2 := plannedNoteText(n); s2 != "" && (!on || m.Planned(readmodel.PlannedRow{Repo: n.Repo})) {
-			s.add("  "+fit(termsafe.Visible(n.Repo), nw)+" "+stDim.Render(s2), nil)
+		if s2 := plannedNoteText(n); s2 != "" && (!on || m.Planned(readmodel.PlannedRow{Key: n.Key, Repo: n.Repo})) {
+			s.add("  "+fit(labelOf(labels, n.RepoKey(), n.Repo), nw)+" "+stDim.Render(s2), nil)
 		}
 	}
 	return s
 }
 
 // plannedLine is a planned branch's row: "  api    add-cache        .worktrees/add-cache".
-func (c *CrossModel) plannedLine(r readmodel.PlannedRow, nw, w int) string {
+func (c *CrossModel) plannedLine(r readmodel.PlannedRow, nw, w int, labels map[string]string) string {
 	bw := 30
 	if w >= 120 {
 		bw = 50
 	}
-	return cut("  "+fit(termsafe.Visible(r.Repo), nw)+" "+fit(oneLine(r.Branch), bw)+" "+oneLine(r.Worktree), w)
+	return cut("  "+fit(labelOf(labels, r.RepoKey(), r.Repo), nw)+" "+fit(oneLine(r.Branch), bw)+" "+oneLine(r.Worktree), w)
 }
 
 // plannedNoteText is what of a repository is not a row: why it was not read, or its counts.
@@ -191,7 +191,7 @@ func plannedNoteText(n readmodel.PlannedNote) string {
 // askPlanned is enter on a planned branch: the confirmation, when the repository's store
 // as last read allows starting (design.md 4.2).
 func (c *CrossModel) askPlanned(it crossItem) tea.Cmd {
-	name := termsafe.Visible(it.repo)
+	name := c.repoLabel(it.repo, "")
 	cr, ok := c.repos[it.repo]
 	switch {
 	case !ok:
@@ -223,7 +223,7 @@ func (c *CrossModel) planAskKey(s string) tea.Cmd {
 // renderPlanAsk draws the confirmation (design.md 4.2).
 func (c *CrossModel) renderPlanAsk() string {
 	a := c.planAsk
-	name := termsafe.Visible(a.repo)
+	name := c.repoLabel(a.repo, "")
 	branch := oneLine(a.row.Branch)
 	body := []string{
 		" " + name + " の " + branch + " のレビューを始めますか",

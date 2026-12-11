@@ -2,13 +2,11 @@ package wire
 
 import (
 	"context"
-	"path/filepath"
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -33,16 +31,15 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 		return nil, err
 	}
 	if place.Cross {
-		f, err := workspace.New(xdg.ConfigDir(), place.Folder)
-		if err != nil {
-			return nil, err
-		}
-		st := app.NewStatus(readmodel.StatusFolder, folders{f}, peeker{f}, app.SystemClock{})
+		cfg := xdg.ConfigDir()
+		reg := workspace.NewRegistry(cfg)
+		cache := newRegCache(reg, cfg)
+		st := app.NewStatus(readmodel.StatusFolder, registryAdapter{reg: reg, cache: cache}, registryPeeker{cache: cache}, app.SystemClock{})
 		if o.reviews {
-			st.WithReviews(folderReviews(o, f))
+			st.WithReviews(registryReviews(o, reg, cache))
 		}
 		if o.planned {
-			st.WithPlanned(folderPlanned(f))
+			st.WithPlanned(registryPlanned(reg, cache))
 		}
 		return st, nil
 	}
@@ -71,7 +68,7 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 // RepoStatus is the status of the one repository whose common directory is common: the
 // MCP server's get_status, which reads no registration (design.md 6a 章).
 func RepoStatus(common string) *app.Status {
-	one := oneRepo{name: termsafe.Visible(filepath.Base(filepath.Dir(common))), common: common}
+	one := oneRepo{name: repoName(common), common: common}
 	return app.NewStatus(readmodel.StatusRepo, one, one, app.SystemClock{})
 }
 
@@ -89,5 +86,5 @@ func (o oneRepo) Peek(ctx context.Context, _ string) (readmodel.CrossRepo, error
 var (
 	_ app.StatusRepos = oneRepo{}
 	_ app.Peeker      = oneRepo{}
-	_ app.StatusRepos = folders{}
+	_ app.StatusRepos = registryAdapter{}
 )

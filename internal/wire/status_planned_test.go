@@ -38,7 +38,7 @@ func newPlanned(t *testing.T, place string) *plannedFixture {
 	f.repo.Git("worktree", "add", "-q", "-f", filepath.Join(".worktrees", "x"), "feat/x")
 	gitfixture.At(t, web).Git("worktree", "add", "-q", "-b", "feat/search", filepath.Join(".worktrees", "search"))
 	fo := registration(t, folder)
-	f.crossRegistered(t, "repo", "web")
+	f.folderRegistered(t, "repo", "web")
 	if place != "" {
 		if err := fo.SetWorktrees(place); err != nil {
 			t.Fatal(err)
@@ -75,7 +75,7 @@ func TestStatusPlannedOfAFolder(t *testing.T) {
 	before := fileSums(t, filepath.Join(f.repo.Dir, ".git"))
 	from := len(f.fake.Queries())
 	st := f.read(t, f.folder, app.StatusAsk{Planned: true}, WithStatusPlanned())
-	want := `ok [{"repo":"repo","branch":"add-cache","worktree":".worktrees/add-cache"},{"repo":"web","branch":"feat/search","worktree":".worktrees/search"}]`
+	want := `ok [{"repo":"hello","branch":"add-cache","worktree":".worktrees/add-cache"},{"repo":"hello","branch":"feat/search","worktree":".worktrees/search"}]`
 	if got := plannedRows(st.Planned); got != want {
 		t.Errorf("planned = %s", got)
 	}
@@ -169,11 +169,11 @@ func TestStatusPlannedOlderStore(t *testing.T) {
 	}
 	db.Close()
 	st := f.read(t, f.folder, app.StatusAsk{Planned: true}, WithStatusPlanned())
-	want := `ok [{"repo":"web","branch":"feat/search","worktree":".worktrees/search"}]`
+	want := `ok [{"repo":"hello","branch":"feat/search","worktree":".worktrees/search"}]`
 	if got := plannedRows(st.Planned); got != want {
 		t.Errorf("planned = %s", got)
 	}
-	if len(st.Planned.Notes) != 1 || st.Planned.Notes[0].Repo != "repo" || st.Planned.Notes[0].Text == "" {
+	if len(st.Planned.Notes) != 1 || st.Planned.Notes[0].Repo != "hello" || st.Planned.Notes[0].Text == "" {
 		t.Errorf("notes = %+v", st.Planned.Notes)
 	}
 }
@@ -188,11 +188,11 @@ func TestStatusPlannedForeignGitfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := f.read(t, f.folder, app.StatusAsk{Planned: true}, WithStatusPlanned())
-	want := `ok [{"repo":"web","branch":"feat/search","worktree":".worktrees/search"}]`
+	want := `ok [{"repo":"hello","branch":"feat/search","worktree":".worktrees/search"}]`
 	if got := plannedRows(st.Planned); got != want {
 		t.Errorf("planned = %s", got)
 	}
-	if len(st.Planned.Notes) != 1 || st.Planned.Notes[0].Repo != "repo" || st.Planned.Notes[0].Excluded != 1 {
+	if len(st.Planned.Notes) != 1 || st.Planned.Notes[0].Repo != "hello" || st.Planned.Notes[0].Excluded != 1 {
 		t.Errorf("notes = %+v", st.Planned.Notes)
 	}
 }
