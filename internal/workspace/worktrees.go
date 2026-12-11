@@ -162,7 +162,7 @@ func findWorktrees(dir, rel string) (Worktrees, error) {
 	if err != nil {
 		return out, err
 	}
-	if gfi.Mode()&fs.ModeSymlink != 0 || !gfi.IsDir() {
+	if gfi.Mode()&fs.ModeSymlink != 0 || !gfi.IsDir() || !ownedByMe(gfi) || (checkPerms && gfi.Mode().Perm()&0o022 != 0) {
 		return out, errSwapped
 	}
 	if r.Form.Bare() {
