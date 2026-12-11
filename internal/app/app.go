@@ -219,37 +219,33 @@ type deps struct {
 // Review is the use cases that write.
 type Review struct {
 	deps
-	verify LinkVerifier // checks the PR links' signatures (nil: a link is unverified when not signed)
+	// verify checks the PR links' signatures (closing a published change whose link does
+	// not check out, design.md 4.1). Never nil: NoLinkKey when there is no key.
+	verify LinkVerifier
 	// prRefs removes the refs of another person's pull request when its change is closed
 	// (nil: they stay until the sync's next look).
 	prRefs interface {
 		DropPRRefs(ctx context.Context, number int) error
 	}
 	// prLock is the send lock, held while the refs are removed: a fetch of the pull
-	// request (which holds it too) does not run meanwhile (#43).
+	// request (which holds it too) does not run meanwhile (#43). Set with prRefs.
 	prLock SendLock
 }
 
 // WithPRRefs makes closing another person's pull request remove its refs with g, holding
-// lock (the send lock).
+// lock (the send lock, required).
 func (r *Review) WithPRRefs(g interface {
 	DropPRRefs(ctx context.Context, number int) error
 }, lock SendLock) *Review {
+	mustHave("WithPRRefs", "the send lock", lock)
 	r.prRefs, r.prLock = g, lock
-	return r
-}
-
-// WithLinkVerifier makes the use cases check the PR links' signatures with v (closing a
-// published change whose link does not check out, design.md 4.1).
-func (r *Review) WithLinkVerifier(v LinkVerifier) *Review {
-	r.verify = v
 	return r
 }
 
 // Query is the use cases that read.
 type Query struct {
 	deps
-	verify LinkVerifier // checks the PR links' signatures (nil: a link is unverified when not signed)
+	verify LinkVerifier // checks the PR links' signatures (never nil: NoLinkKey when there is no key)
 	// sendMode is the settings' [review] send, shown to the agents as pr.send_mode
 	// (openspec/changes/archive/2026-12-06-review-others design-pending.md 1 章).
 	sendMode string
@@ -263,16 +259,24 @@ func (q *Query) WithSendMode(mode string) *Query {
 	return q
 }
 
-// WithLinkVerifier makes the query check the PR links' signatures with v.
-func (q *Query) WithLinkVerifier(v LinkVerifier) *Query {
-	q.verify = v
-	return q
+// New makes the use cases on store and git, checking the PR links' signatures with verify
+// (required: NoLinkKey when there is no key, and then no link checks out).
+func New(store Store, git Git, clock Clock, verify LinkVerifier) (*Review, *Query) {
+	mustHave("New", "the link verifier", verify)
+	d := newDeps(store, git, clock)
+	return &Review{deps: d, verify: verify}, &Query{deps: d, verify: verify, waitPoll: time.Second}
 }
 
-// New makes the use cases on store and git.
-func New(store Store, git Git, clock Clock) (*Review, *Query) {
-	d := deps{store: store, git: git, clock: clock, rand: rand.Reader}
-	return &Review{deps: d}, &Query{deps: d, waitPoll: time.Second}
+func newDeps(store Store, git Git, clock Clock) deps {
+	return deps{store: store, git: git, clock: clock, rand: rand.Reader}
+}
+
+// mustHave stops at a dependency the safety rests on that was not given (a wiring
+// mistake): without it a check would be skipped silently (#130).
+func mustHave(fn, what string, v any) {
+	if v == nil {
+		panic("app." + fn + ": " + what + " is nil")
+	}
 }
 
 func (d *deps) now() time.Time { return d.clock.Now().UTC() }

@@ -23,7 +23,7 @@ func TestTUIKeysAreYugaoWebs(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n")
 	r.Commit("base")
-	key := approvalkey.New(filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.FileName))
+	key := approvalkey.NewOutsideRepo(filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.FileName))
 	path := approvalkey.NewWebCredentials(key).Path()
 	os.Remove(path)
 	t.Cleanup(func() { os.Remove(path) })

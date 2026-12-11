@@ -13,7 +13,7 @@ import (
 // never one's own (v1), and makes no key (openspec/changes/archive/2026-12-06-review-others design.md 1.3).
 func TestSignTheirsOnly(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
-	v := NewLinkVerifier(New(path))
+	v := NewLinkVerifier(NewOutsideRepo(path))
 	theirs := []byte("yugao-pr-link-v2\x00octo/hello\x002\x00PR_2\x00theirs")
 	if _, err := v.SignTheirs(theirs); !errors.Is(err, ErrNoKey) {
 		t.Fatalf("no key: %v", err)
@@ -21,7 +21,7 @@ func TestSignTheirsOnly(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("the verifier made a key")
 	}
-	k := New(path)
+	k := NewOutsideRepo(path)
 	for _, msg := range []string{"yugao-pr-link-v1\x00octo/hello\x001", "yugao-pr-link-v2\x00octo/hello\x002", "yugao-pr-link-v2\x00\x00theirs", ""} {
 		if _, err := k.SignTheirs([]byte(msg)); !errors.Is(err, ErrNotTheirs) {
 			t.Errorf("key %q: %v", msg, err)
@@ -31,7 +31,7 @@ func TestSignTheirsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v = NewLinkVerifier(New(path))
+	v = NewLinkVerifier(NewOutsideRepo(path))
 	if _, err := v.SignTheirs([]byte("yugao-pr-link-v1\x00octo/hello\x001")); !errors.Is(err, ErrNotTheirs) {
 		t.Errorf("v1 = %v", err)
 	}
@@ -49,19 +49,19 @@ func TestSignTheirsOnly(t *testing.T) {
 // (openspec/changes/archive/2026-12-04-review-response design.md 2.5).
 func TestLinkSignature(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
-	v := NewLinkVerifier(New(path))
+	v := NewLinkVerifier(NewOutsideRepo(path))
 	if _, err := v.VerifyLink([]byte("m"), "x"); !errors.Is(err, ErrNoKey) {
 		t.Fatalf("no key: %v", err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("the verifier made a key")
 	}
-	k := New(path)
+	k := NewOutsideRepo(path)
 	sig, err := k.SignLink([]byte("link"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := NewLinkVerifier(New(path)).VerifyLink([]byte("link"), sig); err != nil || !ok {
+	if ok, err := NewLinkVerifier(NewOutsideRepo(path)).VerifyLink([]byte("link"), sig); err != nil || !ok {
 		t.Errorf("verify = %v, %v", ok, err)
 	}
 	if ok, _ := k.VerifyLink([]byte("other"), sig); ok {

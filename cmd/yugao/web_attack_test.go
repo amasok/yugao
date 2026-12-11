@@ -53,7 +53,7 @@ func (e *webEnv) config(t *testing.T, body string) {
 
 func (e *webEnv) passkey(t *testing.T, withKey bool) *approvalkey.Key {
 	t.Helper()
-	key := approvalkey.New(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName))
+	key := approvalkey.NewOutsideRepo(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName))
 	if withKey {
 		if _, err := key.Sign([]byte("m")); err != nil {
 			t.Fatal(err)

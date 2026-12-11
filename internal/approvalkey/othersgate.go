@@ -65,7 +65,7 @@ type OthersGate struct {
 
 // NewOthersGate is the file at path.
 func NewOthersGate(path string, inside ...string) *OthersGate {
-	k := New(path, inside...)
+	k := newKey(path, inside...)
 	return &OthersGate{path: k.path, inside: k.inside, uid: k.uid}
 }
 
