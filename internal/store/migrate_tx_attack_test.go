@@ -181,9 +181,9 @@ func TestAttackMigrateFromBackupFailureChangesNothing(t *testing.T) {
 	}
 	before := schemaDump(t, c)
 	called := false
-	migrateStepHook = func(int) { called = true }
-	t.Cleanup(func() { migrateStepHook = nil })
-	_, err := OpenMigrateFrom(bg, c, 3)
+	o := osOpening()
+	o.migrateStep = func(int) { called = true }
+	_, err := o.openMigrateFrom(bg, c, 3)
 	if !errors.Is(err, ErrBackup) {
 		t.Fatalf("err = %v, want ErrBackup", err)
 	}
@@ -206,13 +206,13 @@ func TestAttackMigrateFromCancelPutsTheStoreBack(t *testing.T) {
 			before := schemaDump(t, c)
 			ctx, cancel := context.WithCancel(bg)
 			defer cancel()
-			migrateStepHook = func(v int) {
+			o := osOpening()
+			o.migrateStep = func(v int) {
 				if v == step {
 					cancel()
 				}
 			}
-			t.Cleanup(func() { migrateStepHook = nil })
-			s, err := OpenMigrateFrom(ctx, c, 3)
+			s, err := o.openMigrateFrom(ctx, c, 3)
 			if err == nil {
 				// Cancelled after the last statement: the commit may still win. Then the
 				// store is at the last version, never in between.
@@ -222,7 +222,6 @@ func TestAttackMigrateFromCancelPutsTheStoreBack(t *testing.T) {
 				}
 				return
 			}
-			migrateStepHook = nil
 			if after := schemaDump(t, c); after != before {
 				t.Errorf("cancel left the store changed (err %v):\nbefore %s\nafter  %s", err, before, after)
 			}
@@ -246,7 +245,8 @@ func TestAttackMigrateFromConcurrentOpensSeeNoMiddleVersion(t *testing.T) {
 	var wg sync.WaitGroup
 	versions := make(chan int, 16)
 	started := make(chan struct{})
-	migrateStepHook = func(v int) {
+	o := osOpening()
+	o.migrateStep = func(v int) {
 		if v != 4 {
 			return
 		}
@@ -273,8 +273,7 @@ func TestAttackMigrateFromConcurrentOpensSeeNoMiddleVersion(t *testing.T) {
 			}()
 		}
 	}
-	t.Cleanup(func() { migrateStepHook = nil })
-	s, err := OpenMigrateFrom(bg, c, 3)
+	s, err := o.openMigrateFrom(bg, c, 3)
 	if err != nil {
 		t.Fatal(err)
 	}

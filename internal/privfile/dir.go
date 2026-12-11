@@ -24,6 +24,9 @@ type Dir struct {
 	path  string      // its real path
 	shown string      // as it was named (absolute)
 	info  os.FileInfo // what it was when checked, so a folder put in its place is noticed
+	// betweenLookAndOpen, when set (tests only), runs in ReadFile between the look and the
+	// open.
+	betweenLookAndOpen func()
 }
 
 // Called is how the errors of OpenDirAs call the folder, and what they tell to do instead.
@@ -172,9 +175,6 @@ var ErrNotRegular = errors.New("not a regular file")
 // put at its name, or one still being written. It may be read again later.
 var ErrChanged = errors.New("the file changed while it was opened")
 
-// betweenLookAndOpen, when set (tests only), runs in ReadFile between the look and the open.
-var betweenLookAndOpen func()
-
 // same reports whether root is still the folder checked.
 func (d *Dir) same(root *os.Root) bool {
 	now, err := root.Stat(".")
@@ -255,8 +255,8 @@ func (d *Dir) ReadFile(name string, max int64) ([]byte, os.FileInfo, error) {
 	if !before.Mode().IsRegular() {
 		return nil, nil, ErrNotRegular
 	}
-	if betweenLookAndOpen != nil {
-		betweenLookAndOpen()
+	if d.betweenLookAndOpen != nil {
+		d.betweenLookAndOpen()
 	}
 	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {

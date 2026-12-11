@@ -131,9 +131,9 @@ func TestOpenNewRefusesWhatIsWrittenAfter(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := common(t)
-			openHook = func() { put(t, Path(c)) }
-			defer func() { openHook = nil }()
-			s, oerr := OpenNew(context.Background(), c)
+			o := osOpening()
+			o.open = func() { put(t, Path(c)) }
+			s, oerr := o.openRepoStore(context.Background(), c, true)
 			if oerr == nil {
 				s.Close()
 				t.Fatal("opened")

@@ -61,12 +61,13 @@ var ErrOthersReadBroken = i18n.Errorf(tOthersBroken)
 type OthersGate struct {
 	path   string
 	inside []string
+	uid    int // the user whose files are trusted (os.Getuid)
 }
 
 // NewOthersGate is the file at path.
 func NewOthersGate(path string, inside ...string) *OthersGate {
 	k := New(path, inside...)
-	return &OthersGate{path: k.path, inside: k.inside}
+	return &OthersGate{path: k.path, inside: k.inside, uid: k.uid}
 }
 
 // Update reads the record under the file's lock (3 seconds at most), gives it to fn, and
@@ -75,7 +76,7 @@ func NewOthersGate(path string, inside ...string) *OthersGate {
 // refused; a broken one is replaced with an empty one (ErrOthersReadBroken), fn not
 // called.
 func (g *OthersGate) Update(fn func(r *OthersRecord) bool) error {
-	k := &Key{path: g.path, inside: g.inside}
+	k := &Key{path: g.path, inside: g.inside, uid: g.uid}
 	if err := k.checkPlace(); err != nil {
 		return i18n.Errorf(tOthersInRepo, g.path)
 	}
@@ -87,7 +88,7 @@ func (g *OthersGate) Update(fn func(r *OthersRecord) bool) error {
 	if err != nil {
 		return err
 	}
-	if err := checkDirAs(othersWhat, dir, fi); err != nil {
+	if err := checkDirAs(othersWhat, dir, fi, g.uid); err != nil {
 		return err
 	}
 	unlock, err := lockFileAs(g.path+".lock", tOthersBusy)
@@ -126,7 +127,7 @@ func (g *OthersGate) read() (OthersRecord, error) {
 	if err != nil {
 		return OthersRecord{}, err
 	}
-	if err := checkFileAs(othersWhat, g.path, fi); err != nil {
+	if err := checkFileAs(othersWhat, g.path, fi, g.uid); err != nil {
 		return OthersRecord{}, err
 	}
 	f, err := os.OpenFile(g.path, os.O_RDONLY|noFollow, 0)

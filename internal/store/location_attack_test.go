@@ -15,9 +15,15 @@ import (
 // openWithin opens the store and fails the test if it blocks (a FIFO would block a read).
 func openWithin(t *testing.T, c string) error {
 	t.Helper()
+	return openWithinBy(t, osOpening(), c)
+}
+
+// openWithinBy is openWithin, the store opened with o (a test's user or hooks).
+func openWithinBy(t *testing.T, o *opening, c string) error {
+	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		s, err := OpenInRepo(ctx, c)
+		s, err := o.openRepoStore(ctx, c, false)
 		if err == nil {
 			s.Close()
 		}
@@ -176,9 +182,9 @@ func TestAttackHardLinkMadeWhileOpening(t *testing.T) {
 		t.Fatal(err)
 	}
 	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
-	openHook = func() { os.Link(Path(c), elsewhere) }
-	t.Cleanup(func() { openHook = nil })
-	if err := openWithin(t, c); err == nil {
+	o := osOpening()
+	o.open = func() { os.Link(Path(c), elsewhere) }
+	if err := openWithinBy(t, o, c); err == nil {
 		t.Error("opened with a hard link made while opening")
 	}
 }
@@ -229,21 +235,20 @@ func TestAttackOtherOwnerOfEachPart(t *testing.T) {
 	}
 	st, _ := os.Stat(c)
 	mine := int(st.Sys().(*syscall.Stat_t).Uid)
-	old := currentUID
-	t.Cleanup(func() { currentUID = old })
+	o := osOpening()
 	// The common directory is the first thing checked: anything but its owner is refused,
 	// and nothing in it is touched.
 	before, _ := os.ReadFile(Path(c))
-	currentUID = func() int { return mine + 1 }
-	if err := openWithin(t, c); err == nil {
+	o.uid = mine + 1
+	if err := openWithinBy(t, o, c); err == nil {
 		t.Error("opened another user's store")
 	}
 	after, _ := os.ReadFile(Path(c))
 	if string(before) != string(after) {
 		t.Error("the other user's store was changed")
 	}
-	currentUID = func() int { return mine }
-	if err := openWithin(t, c); err != nil {
+	o.uid = mine
+	if err := openWithinBy(t, o, c); err != nil {
 		t.Errorf("the owner is refused: %v", err)
 	}
 }

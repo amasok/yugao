@@ -75,8 +75,8 @@
 - [ ] 6.3 確かめ: `go test -race -count=3 -shuffle=on ./internal/tui`。CI のテストの段の時間を段 1 の前と比べて PR に書く (前後 3 回ずつの中央値、今の半分以下)。`.github/workflows/ci.yml` の `-timeout 25m` を、macOS の手動の回 (`gh workflow run CI`) の数字を見て決める
 
 ## 7. 3 つのパッケージの外のパッケージの変数 (PR 7、段 6 のあと。design.md 9 章の 12)
-- [ ] 7.1 `internal/app`: `waitPoll` (`wait.go:27`) を `Query.waitPoll` (`New` で `time.Second`)、`plannedRepoWait` (`planned.go:58`) を持ち主の構造体の項目に (`Cross.peekMax` と同じ形、design-tests.md 3 章)。`planned_reads_test.go` ほか、書き換えていたテストを項目に入れる形に直す
-- [ ] 7.2 守りのコードの変数を、持ち主の構造体の項目か関数の引数に (design-tests.md 3 章の段 7 の行): `internal/approvalkey` (`writeKey`・`currentUID`)・`internal/workspace` (`currentUID`・`statPath`・`lstatPath`・`openHook`・`worktreesBudget`)・`internal/store` (`openHook`・`stillHook`・`placeHook`・`migrateStepHook`・`backupHook`・`currentUID`)・`internal/privfile` (`betweenLookAndOpen`)・`internal/gitrepo`・`internal/ghq` (`currentUID`)。本番の値と振る舞いは変えない。守りのコードなので、レビューにセキュリティの観点を入れる
-- [ ] 7.3 `internal/archtest/env_test.go`: 7.1・7.2 で替えた変数を `packageVars` の表から消す (残るのは `openLoopback`・`webStarted`・`readBuildInfo`)。表から消した名前のパッケージの変数を作り直すと落ちること
-- [ ] 7.4 各パッケージのテストの時間を測り、長いものだけ `t.Parallel()` を付けて `parallelPackages` に入れる (どれを入れたかと時間を PR に書く)
-- [ ] 7.5 確かめ: 変えたパッケージの `go test -race -count=3 -shuffle=on` と `-cpu 2` の回 (design-tests.md 7 章)
+- [x] 7.1 `internal/app`: `waitPoll` (`wait.go:27`) を `Query.waitPoll` (`New` で `time.Second`)、`plannedRepoWait` (`planned.go:58`) を持ち主の構造体の項目に (`Cross.peekMax` と同じ形、design-tests.md 3 章)。`planned_reads_test.go` ほか、書き換えていたテストを項目に入れる形に直す
+- [x] 7.2 守りのコードの変数を、持ち主の構造体の項目か関数の引数に (design-tests.md 3 章の段 7 の行): `internal/approvalkey` (`writeKey`・`currentUID`)・`internal/workspace` (`currentUID`・`statPath`・`lstatPath`・`openHook`・`worktreesBudget`)・`internal/store` (`openHook`・`stillHook`・`placeHook`・`migrateStepHook`・`backupHook`・`currentUID`)・`internal/privfile` (`betweenLookAndOpen`)・`internal/gitrepo`・`internal/ghq` (`currentUID`)。本番の値と振る舞いは変えない。守りのコードなので、レビューにセキュリティの観点を入れる
+- [x] 7.3 `internal/archtest/env_test.go`: 7.1・7.2 で替えた変数を `packageVars` の表から消す (残るのは `openLoopback`・`webStarted`・`readBuildInfo`)。表から消した名前のパッケージの変数を作り直すと落ちること
+- [x] 7.4 各パッケージのテストの時間を測り、長いものだけ `t.Parallel()` を付けて `parallelPackages` に入れる (どれを入れたかと時間を PR に書く)。手元 (-race なし): app 1.9 秒・approvalkey 8.8・workspace 38.6・store 17.5 (-race 147)・privfile 0.9・filelock 1.7・ghq 5.5・gitrepo 203。`internal/workspace` を並列に (38.6 → 11.7 秒、-race 43 → 13.4 秒)。store (`withMigrations` がパッケージの `migrations` を書き換え、多くのテストが使う) と gitrepo (23 ファイルが `t.Setenv`・`RedirectForTests` を使う) は残した
+- [x] 7.5 確かめ: 変えたパッケージの `go test -race -count=3 -shuffle=on` と `-cpu 2` の回 (design-tests.md 7 章)

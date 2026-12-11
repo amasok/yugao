@@ -87,6 +87,7 @@ func readOf(t *testing.T, p string) string {
 }
 
 func TestRegistryEmpty(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	es := x.load(t)
 	if len(es.Repos) != 0 || es.Refused != "" || !es.FromFolders || es.Unmovable.Any() {
@@ -97,6 +98,7 @@ func TestRegistryEmpty(t *testing.T) {
 // While there is no repos.toml, folders.toml is read as it is: two folders, the same
 // github at two paths as two entries, the folders' worktrees copied.
 func TestRegistryFromFolders(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	a := x.folder(t, "acme", ".worktrees", Repo{Name: "api", GitHub: "acme/api"}, Repo{Name: "web"})
 	b := x.folder(t, "work", "", Repo{Name: "api", GitHub: "acme/api"})
@@ -137,6 +139,7 @@ func TestRegistryFromFolders(t *testing.T) {
 // What an old yugao added to folders.toml before the lock is moved too: the move reads
 // folders.toml again under the lock.
 func TestRegistryMoveReadsAgain(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	a := x.folder(t, "acme", "", Repo{Name: "api"})
 	x.load(t)
@@ -151,6 +154,7 @@ func TestRegistryMoveReadsAgain(t *testing.T) {
 
 // A repos.toml made by another yugao after Load is what is written to: nothing is moved.
 func TestRegistryMoveNotWhenMadeMeanwhile(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	x.folder(t, "acme", "", Repo{Name: "api"})
 	if es := x.load(t); len(es.Repos) != 1 {
@@ -171,6 +175,7 @@ func TestRegistryMoveNotWhenMadeMeanwhile(t *testing.T) {
 // What cannot be moved is not left without asking: a folders.toml that may not be used,
 // entries beyond 1,000, of the wrong form, at the same path.
 func TestRegistryUnmovable(t *testing.T) {
+	t.Parallel()
 	t.Run("unusable", func(t *testing.T) {
 		x := newReg(t)
 		x.folder(t, "acme", "", Repo{Name: "api"})
@@ -233,6 +238,7 @@ func TestRegistryUnmovable(t *testing.T) {
 }
 
 func TestRegistryAddRemove(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	p := filepath.Join(x.base, "src", "api")
 	steps := []struct {
@@ -274,6 +280,7 @@ func TestRegistryAddRemove(t *testing.T) {
 // Two entries whose paths are the same repository are both refused (macOS: the same
 // folder spelt in two normalizations).
 func TestRegistrySameRepository(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("needs a file system that ignores the normalization")
 	}
@@ -298,6 +305,7 @@ func TestRegistrySameRepository(t *testing.T) {
 }
 
 func TestRegistryLoadSkipsBadEntries(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	home, _ := os.UserHomeDir()
 	ok := filepath.Join(x.base, "ok")
@@ -351,6 +359,7 @@ github = "ACME/GH"
 }
 
 func TestLocate(t *testing.T) {
+	t.Parallel()
 	base, _ := filepath.EvalSymlinks(t.TempDir())
 	r1 := filepath.Join(base, "r1")
 	r2 := filepath.Join(base, "r2")
@@ -406,6 +415,7 @@ func TestLocate(t *testing.T) {
 
 // github.com or the owner's folder being a link is not followed.
 func TestLocateLinks(t *testing.T) {
+	t.Parallel()
 	base, _ := filepath.EvalSymlinks(t.TempDir())
 	real := filepath.Join(base, "real")
 	n := gitfixture.New(t)
@@ -431,6 +441,7 @@ func TestLocateLinks(t *testing.T) {
 // More than 2,000 names: the spelling in another case is looked for in the first 2,000
 // only, the exact one found anyway.
 func TestLocateManyOwners(t *testing.T) {
+	t.Parallel()
 	base, _ := filepath.EvalSymlinks(t.TempDir())
 	host := filepath.Join(base, "github.com")
 	for i := range maxFoldRead + 5 {
@@ -447,6 +458,7 @@ func TestLocateManyOwners(t *testing.T) {
 // Concurrent writers on repos.toml keep all entries, leave no lock behind, and readers
 // never see a torn file.
 func TestRegistryAddConcurrently(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	var wg sync.WaitGroup
 	errs := make(chan error, 16)
@@ -496,6 +508,7 @@ func TestRegistryAddConcurrently(t *testing.T) {
 // A repos.toml (or its settings' folder) that may not be used is refused, and no write
 // changes it.
 func TestRegistryRefusedRegistrations(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, x *regFixture){
 		"broken": func(t *testing.T, x *regFixture) {
 			os.MkdirAll(x.cfg, 0o700)
@@ -554,6 +567,7 @@ func TestRegistryRefusedRegistrations(t *testing.T) {
 // The settings' folder inside a registered repository's path (or at it) makes nothing be
 // created on Add, and refuses Load and every write when present in repos.toml.
 func TestRegistrySettingsInsideRepo(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	repo := filepath.Join(x.base, "api")
 	for _, cfg := range []string{filepath.Join(repo, ".config", "yugao"), repo} {
@@ -615,6 +629,7 @@ func TestRegistrySettingsInsideRepo(t *testing.T) {
 // Form 3's absolute worktrees place may not be /, the home folder, nor the settings'
 // folder or inside it (also through links), when added, changed or loaded.
 func TestRegistryAbsoluteWorktrees(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	home, err := os.UserHomeDir()
 	if err != nil {

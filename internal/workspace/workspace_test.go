@@ -73,6 +73,7 @@ func origin(url string) string {
 }
 
 func TestScanLooksOnly(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	x.repo(t, "api", origin("git@github.com:acme/api.git"))
 	x.repo(t, "web", origin("https://github.com/acme/web"))
@@ -133,15 +134,15 @@ func TestScanLooksOnly(t *testing.T) {
 
 // A .git/config made a FIFO after it was looked at does not stop the looking.
 func TestScanDoesNotWaitForAFIFO(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	x.repo(t, "api", origin("git@github.com:acme/api.git"))
-	openHook = func(path string) {
+	x.f.p.opening = func(path string) {
 		os.Remove(path)
 		if err := syscall.Mkfifo(path, 0o644); err != nil {
 			t.Error(err)
 		}
 	}
-	t.Cleanup(func() { openHook = nil })
 	done := make(chan Scan, 1)
 	go func() { s, _ := x.f.Scan(); done <- s }()
 	select {
@@ -155,6 +156,7 @@ func TestScanDoesNotWaitForAFIFO(t *testing.T) {
 }
 
 func TestGitHubOf(t *testing.T) {
+	t.Parallel()
 	for url, want := range map[string]string{
 		"https://github.com/acme/api.git":     "acme/api",
 		"https://github.com/acme/api/":        "acme/api",
@@ -175,6 +177,7 @@ func TestGitHubOf(t *testing.T) {
 
 // Taking a name out of a folder with nothing registered writes nothing.
 func TestRemoveUnregistered(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	if err := x.f.Remove("api"); err != nil {
 		t.Fatal(err)
@@ -187,6 +190,7 @@ func TestRemoveUnregistered(t *testing.T) {
 // Forget takes the folder's whole entry out, which frees its place among the MaxFolders;
 // the other folders' entries are kept.
 func TestForgetFreesTheFolder(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	var b strings.Builder
 	for i := range MaxFolders - 1 {
@@ -235,6 +239,7 @@ func TestForgetFreesTheFolder(t *testing.T) {
 }
 
 func TestAddAndRemove(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	x.repo(t, "api", "")
 	before := tree(t, x.org)
@@ -273,6 +278,7 @@ func TestAddAndRemove(t *testing.T) {
 
 // Two writers at once keep both of their names.
 func TestAddConcurrently(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	var wg sync.WaitGroup
 	for i := range 8 {
@@ -293,6 +299,7 @@ func TestAddConcurrently(t *testing.T) {
 }
 
 func TestLoadSkipsBadEntries(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	os.MkdirAll(x.cfg, 0o700)
 	body := `[[folder]]
@@ -330,6 +337,7 @@ name = "second"
 }
 
 func TestRefusedRegistrations(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, x *fixture){
 		"broken": func(t *testing.T, x *fixture) {
 			os.MkdirAll(x.cfg, 0o700)
@@ -378,6 +386,7 @@ func TestRefusedRegistrations(t *testing.T) {
 // The settings' folder inside the opened folder (XDG_CONFIG_HOME pointed under it, where a
 // sandbox can write) is not used.
 func TestSettingsInsideTheFolder(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	cfg := filepath.Join(x.org, "api", ".config", "yugao")
 	f, err := New(cfg, x.org)
@@ -397,6 +406,7 @@ func TestSettingsInsideTheFolder(t *testing.T) {
 }
 
 func TestCheckRepo(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	x.repo(t, "api", "")
 	if err := x.f.CheckRepo("api"); err != nil {

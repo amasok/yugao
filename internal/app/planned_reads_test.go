@@ -38,15 +38,12 @@ func (f *firstBlocked) count() int {
 }
 
 func TestPlannedReadsGivenUpIsNotJoined(t *testing.T) {
-	old := plannedRepoWait
-	t.Cleanup(func() { plannedRepoWait = old })
-	plannedRepoWait = 50 * time.Millisecond
 	block := make(chan struct{})
 	f := &firstBlocked{plannedFolders: &plannedFolders{
 		reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 		wts: map[string]Worktrees{"api": {List: []Worktree{{".w/a", "a"}}}}}, block: block}
 	h := &headsPeeker{status: map[string]string{"api": readmodel.CrossNoData}}
-	var reads PlannedReads
+	reads := PlannedReads{wait: 50 * time.Millisecond}
 	ctx := context.Background()
 	note := func(p readmodel.StatusPlanned) string {
 		if len(p.Notes) != 1 {

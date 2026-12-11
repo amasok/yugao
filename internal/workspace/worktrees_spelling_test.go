@@ -16,13 +16,12 @@ import (
 // own (a UNC path or autofs's /net/<host> would make a connection to another machine), and
 // the errors of the system carry no path.
 
-// watchStats records the paths sameAs and sameAsL look at, and looks at none under /net/.
-func watchStats(t *testing.T) func() []string {
+// watchStats records the paths pr's sameAs and sameAsL look at, and looks at none under
+// /net/.
+func watchStats(t *testing.T, pr *probe) func() []string {
 	t.Helper()
 	var mu sync.Mutex
 	var seen []string
-	oldS, oldL := statPath, lstatPath
-	t.Cleanup(func() { statPath, lstatPath = oldS, oldL })
 	watch := func(look func(string) (fs.FileInfo, error)) func(string) (fs.FileInfo, error) {
 		return func(p string) (fs.FileInfo, error) {
 			mu.Lock()
@@ -34,7 +33,7 @@ func watchStats(t *testing.T) func() []string {
 			return look(p)
 		}
 	}
-	statPath, lstatPath = watch(os.Stat), watch(os.Lstat)
+	pr.stat, pr.lstat = watch(os.Stat), watch(os.Lstat)
 	return func() []string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -43,6 +42,7 @@ func watchStats(t *testing.T) func() []string {
 }
 
 func TestWorktreesPathElsewhereIsNotLookedAt(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		// write rewrites a file of the worktree wt (record rec) to spell a path under alt,
@@ -72,7 +72,7 @@ func TestWorktreesPathElsewhereIsNotLookedAt(t *testing.T) {
 				t.Fatal(err)
 			}
 			tc.write(t, x, wt, rec, alt)
-			seen := watchStats(t)
+			seen := watchStats(t, x.f.p)
 			if w := x.scan(t); len(w.List) != 0 || w.Excluded != 1 {
 				t.Errorf("a path spelt elsewhere (a link to the right folder) was believed: %+v", w)
 			}
@@ -87,6 +87,7 @@ func TestWorktreesPathElsewhereIsNotLookedAt(t *testing.T) {
 
 // Paths of another machine (autofs's /net/<host>) in each file are never looked at.
 func TestWorktreesNetPathIsNotLookedAt(t *testing.T) {
+	t.Parallel()
 	const host = "/net/yugao-test-host/x"
 	for _, tc := range []struct {
 		name  string
@@ -102,7 +103,7 @@ func TestWorktreesNetPathIsNotLookedAt(t *testing.T) {
 			x := newWT(t)
 			wt := x.add(t, "a", "alpha")
 			tc.write(t, wt, filepath.Join(x.git, "worktrees", "a"))
-			seen := watchStats(t)
+			seen := watchStats(t, x.f.p)
 			if w := x.scan(t); len(w.List) != 0 || w.Excluded != 1 {
 				t.Errorf("w = %+v", w)
 			}
@@ -117,6 +118,7 @@ func TestWorktreesNetPathIsNotLookedAt(t *testing.T) {
 
 // A place that may not be read: the error is a fixed sentence, with no path in it.
 func TestWorktreesErrorHasNoPath(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root reads every folder")
 	}
@@ -140,6 +142,7 @@ func TestWorktreesErrorHasNoPath(t *testing.T) {
 }
 
 func TestValidBranchUnicodeSpaces(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"a b", "a　b", "a b", "a b", "a\u0085b", "a b"} {
 		if ValidBranch(s) {
 			t.Errorf("ValidBranch(%q) = true", s)

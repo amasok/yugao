@@ -30,6 +30,10 @@ const Size = 32
 type Key struct {
 	path   string
 	inside []string // folders the key must not be in (the repository's)
+	uid    int      // the user whose files are trusted (os.Getuid; a test pretends another)
+	// write writes a new key to its temporary file (nil: writeKey). A test looks at the
+	// key's place while it is being written.
+	write func(f *os.File, key []byte) error
 }
 
 // New is the key at path, which must not be inside any of inside (the repository's work
@@ -41,7 +45,7 @@ func New(path string, inside ...string) *Key {
 			dirs = append(dirs, d)
 		}
 	}
-	return &Key{path: path, inside: dirs}
+	return &Key{path: path, inside: dirs, uid: os.Getuid()}
 }
 
 // Path is the key's file.
@@ -166,7 +170,7 @@ func (k *Key) Revoke(id string) error {
 	}
 	path := filepath.Join(filepath.Dir(k.path), RevokedFile)
 	if fi, err := os.Lstat(path); err == nil {
-		if err := checkFile(path, fi); err != nil {
+		if err := checkFile(path, fi, k.uid); err != nil {
 			return err
 		}
 	}
@@ -194,7 +198,7 @@ func (k *Key) Revoked(id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if err := checkFile(path, fi); err != nil {
+	if err := checkFile(path, fi, k.uid); err != nil {
 		return false, err
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0)
@@ -247,7 +251,7 @@ func within(p, dir string) bool {
 func (k *Key) read() ([]byte, error) {
 	dir := filepath.Dir(k.path)
 	if fi, err := os.Lstat(dir); err == nil {
-		if err := checkDir(dir, fi); err != nil {
+		if err := checkDir(dir, fi, k.uid); err != nil {
 			return nil, err
 		}
 	}
@@ -255,7 +259,7 @@ func (k *Key) read() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := checkFile(k.path, fi); err != nil {
+	if err := checkFile(k.path, fi, k.uid); err != nil {
 		return nil, err
 	}
 	f, err := os.OpenFile(k.path, os.O_RDONLY|noFollow, 0)
@@ -276,9 +280,9 @@ func (k *Key) read() ([]byte, error) {
 	return b, nil
 }
 
-// writeKey writes the new key to its temporary file (a variable so that a test can look
-// at the key's place while it is being written).
-var writeKey = func(f *os.File, key []byte) error {
+// writeKey writes the new key to its temporary file (Key.write, unless a test set another
+// to look at the key's place while it is being written).
+func writeKey(f *os.File, key []byte) error {
 	_, err := f.Write(key)
 	return err
 }
@@ -296,7 +300,7 @@ func (k *Key) create() error {
 	if err != nil {
 		return err
 	}
-	if err := checkDir(dir, fi); err != nil {
+	if err := checkDir(dir, fi, k.uid); err != nil {
 		return err
 	}
 	key := make([]byte, Size)
@@ -311,7 +315,11 @@ func (k *Key) create() error {
 	}
 	tmp := f.Name()
 	defer os.Remove(tmp)
-	err = writeKey(f, key)
+	write := k.write
+	if write == nil {
+		write = writeKey
+	}
+	err = write(f, key)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -340,18 +348,20 @@ func syncDir(dir string) {
 	}
 }
 
-func checkDir(dir string, fi fs.FileInfo) error {
-	return checkDirAs(tKeyWhat, dir, fi)
+// checkDir checks the key's folder dir, looked at as fi: not a link, a folder of the user
+// uid's (os.Getuid, but for the tests) that neither the group nor others may write.
+func checkDir(dir string, fi fs.FileInfo, uid int) error {
+	return checkDirAs(tKeyWhat, dir, fi, uid)
 }
 
 // checkDirAs is checkDir for the folder of a file called what in the messages.
-func checkDirAs(what i18n.Text, dir string, fi fs.FileInfo) error {
+func checkDirAs(what i18n.Text, dir string, fi fs.FileInfo, uid int) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
 		return i18n.Errorf(tDirSymlink, what, dir)
 	case !fi.IsDir():
 		return i18n.Errorf(tDirNotDir, what, dir)
-	case !ownedByMe(fi):
+	case !ownedByMe(fi, uid):
 		return i18n.Errorf(tDirNotMine, what, dir)
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
 		return i18n.Errorf(tDirWritable, what, dir)
@@ -359,18 +369,20 @@ func checkDirAs(what i18n.Text, dir string, fi fs.FileInfo) error {
 	return nil
 }
 
-func checkFile(path string, fi fs.FileInfo) error {
-	return checkFileAs(tKeyWhat, path, fi)
+// checkFile checks the key's file path, looked at as fi: not a link, a regular file of the
+// user uid's that only they may read and write.
+func checkFile(path string, fi fs.FileInfo, uid int) error {
+	return checkFileAs(tKeyWhat, path, fi, uid)
 }
 
 // checkFileAs is checkFile for a file called what in the messages.
-func checkFileAs(what i18n.Text, path string, fi fs.FileInfo) error {
+func checkFileAs(what i18n.Text, path string, fi fs.FileInfo, uid int) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
 		return i18n.Errorf(tFileSymlink, what, path)
 	case !fi.Mode().IsRegular():
 		return i18n.Errorf(tFileNotRegular, what, path)
-	case !ownedByMe(fi):
+	case !ownedByMe(fi, uid):
 		return i18n.Errorf(tFileNotMine, what, path)
 	case checkPerms && fi.Mode().Perm() != 0o600:
 		return i18n.Errorf(tFilePerm, what, path)

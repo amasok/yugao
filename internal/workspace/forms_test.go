@@ -28,6 +28,7 @@ func repoErr(t *testing.T, err error) string {
 }
 
 func TestFindRepoForms(t *testing.T) {
+	t.Parallel()
 	normal := gitfixture.New(t)
 	got, err := FindRepo(normal.Dir)
 	if err != nil || got.Form != FormNormal || got.Common != filepath.Join(normal.Dir, ".git") {
@@ -57,6 +58,7 @@ func TestFindRepoForms(t *testing.T) {
 
 // core.bare is read as git reads it.
 func TestParseCore(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"[core]\n\tbare = true\n":                  true,
 		"[core]\n\tbare = yes\n":                   true,
@@ -90,6 +92,7 @@ func TestParseCore(t *testing.T) {
 
 // core.bare is not read through an include.
 func TestFindRepoIncludeIsNotFollowed(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	cfg := filepath.Join(b.Common, "config")
 	body, _ := os.ReadFile(cfg)
@@ -103,6 +106,7 @@ func TestFindRepoIncludeIsNotFollowed(t *testing.T) {
 }
 
 func TestFindRepoCoreWorktree(t *testing.T) {
+	t.Parallel()
 	for _, form := range []int{gitfixture.FormDotGit, gitfixture.FormDotBare, gitfixture.FormNameGit} {
 		b := gitfixture.NewBare(t, form)
 		f, _ := os.OpenFile(filepath.Join(b.Common, "config"), os.O_APPEND|os.O_WRONLY, 0)
@@ -122,6 +126,7 @@ func TestFindRepoCoreWorktree(t *testing.T) {
 // Form 2's gitfile names one folder right under P, a bare repository of the user's:
 // anything else is refused.
 func TestFindRepoDotBareGitfile(t *testing.T) {
+	t.Parallel()
 	other := gitfixture.NewBare(t, gitfixture.FormDotBare)
 	cases := map[string]func(t *testing.T, b *gitfixture.Bare) string{
 		"parent":    func(t *testing.T, b *gitfixture.Bare) string { return "gitdir: ../other/.bare\n" },
@@ -177,16 +182,17 @@ func TestFindRepoDotBareGitfile(t *testing.T) {
 
 // Another user's gitfile (or bare repository) is refused.
 func TestFindRepoAnotherOwner(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotBare)
-	uid := currentUID
-	currentUID = func() int { return uid() + 1 }
-	defer func() { currentUID = uid }()
-	if _, err := FindRepo(b.Dir); err == nil {
+	p := osProbe()
+	p.uid++
+	if _, err := p.findRepo(b.Dir); err == nil {
 		t.Error("another user's repository found")
 	}
 }
 
 func TestFindRepoNameGit(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	// Renamed so that it does not end with .git: not form 3.
 	plain := strings.TrimSuffix(b.Dir, ".git") + "-plain"
@@ -217,6 +223,7 @@ func TestFindRepoNameGit(t *testing.T) {
 
 // A folder's registration reads only the normal form (the bare forms through repos.toml).
 func TestCheckRepoRefusesBare(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	f, err := New(filepath.Join(t.TempDir(), "yugao"), filepath.Dir(b.Dir))
 	if err != nil {
@@ -236,6 +243,7 @@ func listOf(t *testing.T, w Worktrees, err error) string {
 }
 
 func TestRepoWorktreesBareForms(t *testing.T) {
+	t.Parallel()
 	for _, form := range []int{gitfixture.FormDotGit, gitfixture.FormDotBare} {
 		b := gitfixture.NewBare(t, form)
 		w, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
@@ -264,6 +272,7 @@ func TestRepoWorktreesBareForms(t *testing.T) {
 
 // Form 2's bare repository, named without a dot, is not taken for a worktree.
 func TestRepoWorktreesDotBareUndotted(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotBare)
 	if err := os.Rename(b.Common, filepath.Join(b.Dir, "bare")); err != nil {
 		t.Fatal(err)
@@ -281,6 +290,7 @@ func TestRepoWorktreesDotBareUndotted(t *testing.T) {
 }
 
 func TestRepoWorktreesNameGit(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	if _, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS())); !strings.Contains(repoErr(t, err), "p で決めて") {
 		t.Errorf("no place: %v", err)
@@ -313,6 +323,7 @@ func TestRepoWorktreesNameGit(t *testing.T) {
 // Form 3's absolute worktrees place is refused when it is the home folder or the
 // settings' folder (or inside it, even before it exists or through a link).
 func TestRepoWorktreesNameGitHomeAndSettings(t *testing.T) {
+	t.Parallel()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -322,14 +333,12 @@ func TestRepoWorktreesNameGitHomeAndSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfgHome := filepath.Join(base, "xdg")
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", cfgHome)
-	cfg := xdg.ConfigDir(env.OS())
+	cfg := xdg.ConfigDir(env.Map(map[string]string{"HOME": home, "XDG_CONFIG_HOME": cfgHome}))
 
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	// Even before cfg exists on disk, cfg and cfg/wt are refused as *RepoError.
 	for _, bad := range []string{home, cfg, filepath.Join(cfg, "wt"), filepath.Join(base, "esc\x1b")} {
-		if _, err := RepoWorktrees(b.Dir, bad, os.Getenv("HOME"), xdg.ConfigDir(env.OS())); err == nil {
+		if _, err := RepoWorktrees(b.Dir, bad, home, cfg); err == nil {
 			t.Errorf("place %q accepted", bad)
 		} else {
 			repoErr(t, err)
@@ -352,7 +361,7 @@ func TestRepoWorktreesNameGitHomeAndSettings(t *testing.T) {
 		badPlaces = append(badPlaces, strings.ToUpper(cfg), filepath.Join(strings.ToUpper(cfg), "wt"))
 	}
 	for _, bad := range badPlaces {
-		if _, err := RepoWorktrees(b.Dir, bad, os.Getenv("HOME"), xdg.ConfigDir(env.OS())); err == nil {
+		if _, err := RepoWorktrees(b.Dir, bad, home, cfg); err == nil {
 			t.Errorf("place %q accepted", bad)
 		} else {
 			repoErr(t, err)
@@ -362,7 +371,7 @@ func TestRepoWorktreesNameGitHomeAndSettings(t *testing.T) {
 	inHome := filepath.Join(home, "wt")
 	b.WorktreeDir = inHome
 	b.AddWorktree("topic", "topic", true)
-	w, err := RepoWorktrees(b.Dir, inHome, os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err := RepoWorktrees(b.Dir, inHome, home, cfg)
 	if got := listOf(t, w, err); got != filepath.Join(inHome, "topic")+"=topic" {
 		t.Errorf("inHome: %q", got)
 	}
@@ -371,6 +380,7 @@ func TestRepoWorktreesNameGitHomeAndSettings(t *testing.T) {
 // A worktree whose gitfile names another repository's record, a record written in G
 // alone, and a worktree outside the place are not given.
 func TestRepoWorktreesBareAttacks(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	other := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	// A folder right under P whose gitfile names the other repository's worktree record.
@@ -391,6 +401,7 @@ func TestRepoWorktreesBareAttacks(t *testing.T) {
 
 // Without a readable G/HEAD every worktree is a planned one.
 func TestRepoWorktreesHeadUnreadable(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	os.WriteFile(filepath.Join(b.Common, "HEAD"), []byte(strings.Repeat("x", 300)), 0o644)
 	w, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))

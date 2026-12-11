@@ -18,19 +18,19 @@ func TestOpenInRepoRefusesFileSwappedWhileOpening(t *testing.T) {
 	other := gitDirAt(t, 4)
 	otherSum := sum(t, Path(other))
 	db := Path(c)
-	openHook = func() {
+	o := osOpening()
+	o.open = func() {
 		os.Rename(db, db+".orig")
 		os.Symlink(Path(other), db)
 	}
 	// Put back as soon as the first connection is made, so that only the check of the file
 	// SQLite opened can find it.
-	stillHook = func() {
-		stillHook = nil
+	o.still = func() {
+		o.still = nil
 		os.Remove(db)
 		os.Rename(db+".orig", db)
 	}
-	t.Cleanup(func() { openHook, stillHook = nil, nil })
-	if s, err := OpenInRepo(bg, c); !errors.Is(err, ErrSwapped) {
+	if s, err := o.openRepoStore(bg, c, false); !errors.Is(err, ErrSwapped) {
 		if err == nil {
 			s.Close()
 		}
@@ -43,7 +43,6 @@ func TestOpenInRepoRefusesFileSwappedWhileOpening(t *testing.T) {
 		t.Error("the other store got a copy")
 	}
 	// Put back, the store opens again.
-	openHook, stillHook = nil, nil
 	s, err := OpenInRepo(bg, c)
 	if err != nil {
 		t.Fatal(err)
@@ -55,24 +54,25 @@ func TestOpenInRepoRefusesFileSwappedWhileOpening(t *testing.T) {
 // nor written before the check refuses it: the DSN does not make the file, and WAL is set
 // only on a checked connection.
 func TestOpenInRepoLeavesLinkTargetAlone(t *testing.T) {
-	swap := func(t *testing.T, c, target string) {
+	// swap is an opening that makes c's yugao.db a link to target while SQLite opens it.
+	swap := func(c, target string) *opening {
 		db := Path(c)
-		openHook = func() {
+		o := osOpening()
+		o.open = func() {
 			os.Rename(db, db+".orig")
 			os.Symlink(target, db)
 		}
-		stillHook = func() {
-			stillHook = nil
+		o.still = func() {
+			o.still = nil
 			os.Remove(db)
 			os.Rename(db+".orig", db)
 		}
-		t.Cleanup(func() { openHook, stillHook = nil, nil })
+		return o
 	}
 	t.Run("not there", func(t *testing.T) {
 		c := gitDir(t, true)
 		target := filepath.Join(t.TempDir(), "made.db")
-		swap(t, c, target)
-		if s, err := OpenInRepo(bg, c); err == nil {
+		if s, err := swap(c, target).openRepoStore(bg, c, false); err == nil {
 			s.Close()
 			t.Fatal("opened")
 		}
@@ -92,8 +92,7 @@ func TestOpenInRepoLeavesLinkTargetAlone(t *testing.T) {
 		}
 		raw.Close()
 		before := sum(t, target)
-		swap(t, c, target)
-		if s, err := OpenInRepo(bg, c); err == nil {
+		if s, err := swap(c, target).openRepoStore(bg, c, false); err == nil {
 			s.Close()
 			t.Fatal("opened")
 		}

@@ -112,7 +112,13 @@ func list(t *testing.T, dir string) []string {
 
 func readSummary(t *testing.T, c string) (int, error) {
 	t.Helper()
-	r, err := OpenReadOnly(bg, c)
+	return readSummaryWith(t, osOpening(), c)
+}
+
+// readSummaryWith is readSummary, the store opened with o (a test's hooks).
+func readSummaryWith(t *testing.T, o *opening, c string) (int, error) {
+	t.Helper()
+	r, err := o.openReadOnly(bg, c)
 	if err != nil {
 		return 0, err
 	}
@@ -503,17 +509,17 @@ func TestOpenMigrateFromRefuses(t *testing.T) {
 // yugao.db made a link to another store only for the moment SQLite opens it: the Lstat
 // checks before and after pass, and SQLite's own name of the file it opened finds it.
 func TestOpenedFileIsTheCheckedOne(t *testing.T) {
-	for name, open := range map[string]func(c string) error{
-		"read only": func(c string) error { _, err := readSummary(t, c); return err },
-		"existing": func(c string) error {
-			s, err := OpenExisting(bg, c)
+	for name, open := range map[string]func(o *opening, c string) error{
+		"read only": func(o *opening, c string) error { _, err := readSummaryWith(t, o, c); return err },
+		"existing": func(o *opening, c string) error {
+			s, err := o.openExisting(bg, c)
 			if err == nil {
 				s.Close()
 			}
 			return err
 		},
-		"migrate": func(c string) error {
-			s, err := OpenMigrateFrom(bg, c, 4)
+		"migrate": func(o *opening, c string) error {
+			s, err := o.openMigrateFrom(bg, c, 4)
 			if err == nil {
 				s.Close()
 			}
@@ -528,17 +534,17 @@ func TestOpenedFileIsTheCheckedOne(t *testing.T) {
 			other := gitDirAt(t, 4)
 			otherSum := sum(t, Path(other))
 			db := Path(c)
-			openHook = func() {
+			o := osOpening()
+			o.open = func() {
 				os.Rename(db, db+".orig")
 				os.Symlink(Path(other), db)
 			}
-			stillHook = func() {
-				stillHook = nil
+			o.still = func() {
+				o.still = nil
 				os.Remove(db)
 				os.Rename(db+".orig", db)
 			}
-			t.Cleanup(func() { openHook, stillHook = nil, nil })
-			if err := open(c); !errors.Is(err, ErrSwapped) {
+			if err := open(o, c); !errors.Is(err, ErrSwapped) {
 				t.Fatalf("err = %v, want ErrSwapped", err)
 			}
 			if sum(t, Path(other)) != otherSum {
@@ -555,10 +561,10 @@ func TestOpenedFileIsTheCheckedOne(t *testing.T) {
 // checks, put back before the checks after opening) is found too: the path SQLite says it
 // opened is compared with the checked names, not with their links resolved.
 func TestOpenedGitFolderIsTheCheckedOne(t *testing.T) {
-	for name, open := range map[string]func(c string) error{
-		"read only": func(c string) error { _, err := readSummary(t, c); return err },
-		"existing": func(c string) error {
-			s, err := OpenExisting(bg, c)
+	for name, open := range map[string]func(o *opening, c string) error{
+		"read only": func(o *opening, c string) error { _, err := readSummaryWith(t, o, c); return err },
+		"existing": func(o *opening, c string) error {
+			s, err := o.openExisting(bg, c)
 			if err == nil {
 				s.Close()
 			}
@@ -569,17 +575,17 @@ func TestOpenedGitFolderIsTheCheckedOne(t *testing.T) {
 			c := gitDir(t, true)
 			other := gitDir(t, true)
 			otherSum := sum(t, Path(other))
-			placeHook = func() {
+			o := osOpening()
+			o.place = func() {
 				os.Rename(c, c+".orig")
 				os.Symlink(other, c)
 			}
-			stillHook = func() {
-				stillHook = nil
+			o.still = func() {
+				o.still = nil
 				os.Remove(c)
 				os.Rename(c+".orig", c)
 			}
-			t.Cleanup(func() { placeHook, stillHook = nil, nil })
-			if err := open(c); !errors.Is(err, ErrSwapped) {
+			if err := open(o, c); !errors.Is(err, ErrSwapped) {
 				t.Fatalf("err = %v, want ErrSwapped", err)
 			}
 			if sum(t, Path(other)) != otherSum {
@@ -621,7 +627,8 @@ func TestOpenMigrateFromIsOneTransaction(t *testing.T) {
 	}
 	other := make(chan opened, 1)
 	seen := []int{}
-	migrateStepHook = func(v int) {
+	o := osOpening()
+	o.migrateStep = func(v int) {
 		if v != 4 {
 			return
 		}
@@ -640,8 +647,7 @@ func TestOpenMigrateFromIsOneTransaction(t *testing.T) {
 		}()
 		time.Sleep(200 * time.Millisecond) // the other open waits for the write lock
 	}
-	t.Cleanup(func() { migrateStepHook = nil })
-	s, err := OpenMigrateFrom(bg, c, 3)
+	s, err := o.openMigrateFrom(bg, c, 3)
 	if err != nil {
 		t.Fatalf("OpenMigrateFrom: %v", err)
 	}
