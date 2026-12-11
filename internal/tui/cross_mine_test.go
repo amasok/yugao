@@ -384,7 +384,9 @@ func (e *mineEnv) register(t *testing.T, name, gh string) {
 	}
 }
 
-func (e *mineEnv) options() CrossOptions {
+// (not options: archtest follows a method by its name, and the parallel tests' options
+// are not this one, which opens wire with the process's environment)
+func (e *mineEnv) mineOptions() CrossOptions {
 	enter := func(ctx context.Context, name string, migrate bool, from int) (Options, func() error, error) {
 		dir, common, err := e.cs.Repo(name)
 		if err != nil {
@@ -470,7 +472,7 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 		d.BaseOID = e.repo.OID("main")
 	})
 
-	r := startCross(t, e.options())
+	r := startCross(t, e.mineOptions())
 	r.waitFor("feat/x → main")
 	r.key("g")
 	r.waitFor("▾ 自分の PR (まだ yugao にない) 1")
@@ -538,7 +540,7 @@ func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
 		d.BaseOID = e.repo.OID("develop")
 	})
 
-	r := startCross(t, e.options())
+	r := startCross(t, e.mineOptions())
 	r.waitFor("データなし")
 	r.key("g")
 	r.waitFor("▾ 自分の PR (まだ yugao にない) 1")
@@ -604,7 +606,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		pr := e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Linked later"})
 		e.pulls.EditReview(pr.Number, func(d *fakegithub.ReviewData) { d.HeadOID = e.repo.OID("feat/y") })
 
-		c := NewCross(context.Background(), e.options())
+		c := NewCross(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -642,7 +644,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Closed later"})
 
-		c := NewCross(context.Background(), e.options())
+		c := NewCross(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -667,7 +669,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Replaced later"})
 
-		c := NewCross(context.Background(), e.options())
+		c := NewCross(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -692,7 +694,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 5, Head: "remote-only", Base: "main", Title: "Remote only"})
 
-		c := NewCross(context.Background(), e.options())
+		c := NewCross(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -714,7 +716,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 5, Head: "remote-only", Base: "main", Title: "Remote only"})
 
-		c := NewCross(context.Background(), e.options())
+		c := NewCross(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -737,7 +739,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Other repo"})
 
-		c := NewCross(context.Background(), e.options())
+		c := NewCross(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -772,7 +774,7 @@ func TestCrossMineEndToEndOldPRWhen60Open(t *testing.T) {
 	}
 	e.others.Repo("octo", "hello", othersPRs...)
 
-	c := NewCross(context.Background(), e.options())
+	c := NewCross(context.Background(), e.mineOptions())
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	pump(c, c.readOthers(true), 5*time.Second)
@@ -819,7 +821,7 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 		return baseClient.Transport.RoundTrip(req)
 	})}
 	e.cs, _ = wire.OpenCross(context.Background(), e.folder, wire.WithGitHubClient(e.client))
-	opt := e.options()
+	opt := e.mineOptions()
 	gateFn := func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(e.fake.URL+"/graphql"), github.WithHTTPClient(gateClient))
 	}
@@ -1009,7 +1011,7 @@ func TestCrossMineEndToEndTwoClonesUnion(t *testing.T) {
 		fakegithub.OtherPR{Number: 3, Title: "Unlinked PR", Head: "feat/y", Base: "main", Author: "me", UpdatedAt: time.Now().UTC().Add(-time.Hour)},
 	)
 
-	c := NewCross(context.Background(), e.options())
+	c := NewCross(context.Background(), e.mineOptions())
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	pump(c, c.readOthers(true), 5*time.Second)

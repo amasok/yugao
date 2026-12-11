@@ -624,8 +624,16 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 				dots[p] = true
 			}
 		}
+		// In a file of serialFiles, whose rules are not checked anywhere in it, a change of
+		// the process's environment or folder and wire opened without WithEnv are marks too:
+		// a parallel test that reaches them through a helper breaks the rules.
+		serialFile := slices.ContainsFunc(serialFiles, func(p string) bool { return matchFile(fset, f, p) })
 		ast.Inspect(n, func(n ast.Node) bool {
 			switch n := n.(type) {
+			case *ast.CallExpr:
+				if serialFile {
+					marks = append(marks, envBreaks(n, names, f.Name.Name == "wire")...)
+				}
 			case *ast.Ident:
 				if funcs[n.Name] != nil {
 					calls = append(calls, n.Name)
@@ -686,25 +694,10 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 		// Anywhere in the files: no change of the process's environment or folder, and
 		// wire opened with an environment of the test's own.
 		ast.Inspect(f, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			// wire's own tests call its ways in by their names.
-			if id, ok := call.Fun.(*ast.Ident); ok && f.Name.Name == "wire" && wireOpens(id.Name) && !withEnvArg(call, names, true) {
-				bad = append(bad, at(call)+": "+id.Name+" without WithEnv")
-			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			x, _ := sel.X.(*ast.Ident)
-			isPkg := func(path string) bool { return x != nil && names[x.Name] == path }
-			switch {
-			case sel.Sel.Name == "Setenv" || sel.Sel.Name == "Unsetenv" || (isPkg("os") && sel.Sel.Name == "Chdir"):
-				bad = append(bad, at(call)+": "+sel.Sel.Name+" (the environment and folder are the process's)")
-			case isPkg(wirePath) && wireOpens(sel.Sel.Name) && !withEnvArg(call, names, false):
-				bad = append(bad, at(call)+": "+x.Name+"."+sel.Sel.Name+" without wire.WithEnv")
+			if call, ok := n.(*ast.CallExpr); ok {
+				for _, b := range envBreaks(call, names, f.Name.Name == "wire") {
+					bad = append(bad, at(call)+": "+b)
+				}
 			}
 			return true
 		})
@@ -752,6 +745,28 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 		}
 	}
 	return bad
+}
+
+// envBreaks: call changes the process's environment or folder, or opens wire without
+// an environment of the test's own (names are the file's imports; inWire, wire's own
+// tests, which call its ways in by their names).
+func envBreaks(call *ast.CallExpr, names map[string]string, inWire bool) []string {
+	if id, ok := call.Fun.(*ast.Ident); ok && inWire && wireOpens(id.Name) && !withEnvArg(call, names, true) {
+		return []string{id.Name + " without WithEnv"}
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return nil
+	}
+	x, _ := sel.X.(*ast.Ident)
+	isPkg := func(path string) bool { return x != nil && names[x.Name] == path }
+	switch {
+	case sel.Sel.Name == "Setenv" || sel.Sel.Name == "Unsetenv" || (isPkg("os") && sel.Sel.Name == "Chdir"):
+		return []string{sel.Sel.Name + " (the environment and folder are the process's)"}
+	case isPkg(wirePath) && wireOpens(sel.Sel.Name) && !withEnvArg(call, names, false):
+		return []string{x.Name + "." + sel.Sel.Name + " without wire.WithEnv"}
+	}
+	return nil
 }
 
 func hasFuncLit(n ast.Node) bool {

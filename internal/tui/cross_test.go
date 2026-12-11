@@ -82,11 +82,11 @@ func (cf *crossFolder) enter(ctx context.Context, name string, migrate bool, fro
 	if err != nil {
 		return fail(err)
 	}
-	opts := []wire.Option{wire.WithCommonDir(common), wire.WithoutMigrate(), wire.WithEnv(cf.f.env)}
+	opts := []wire.Option{wire.WithCommonDir(common), wire.WithoutMigrate()}
 	if migrate {
-		opts = []wire.Option{wire.WithCommonDir(common), wire.WithMigrateFrom(from), wire.WithEnv(cf.f.env)}
+		opts = []wire.Option{wire.WithCommonDir(common), wire.WithMigrateFrom(from)}
 	}
-	s, err := wire.Open(ctx, dir, opts...)
+	s, err := wire.Open(ctx, dir, append([]wire.Option{wire.WithEnv(cf.f.env)}, opts...)...)
 	if err != nil {
 		return fail(err)
 	}

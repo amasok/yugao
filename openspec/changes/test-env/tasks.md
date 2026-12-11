@@ -71,7 +71,7 @@
 
 ## 6. tui の cross のテストを並列に、時間の記録 (PR 6、ghq-anywhere の段 8 のあと)
 - [ ] 6.1 `internal/tui/cross*_test.go`: `XDG_CONFIG_HOME`・`HOME`・`PATH`・`GHQ_ROOT` の `t.Setenv` を `testenv.Vars` と `CrossOptions.Home`・`wire.WithEnv` に、各テストの頭に `t.Parallel()`。`SetDefaultForTests` を呼ぶ cross のテスト (エラーの文だけを見るものは `i18n.Message` にして並列に。ほか: `cross_sections_attack_test.go:292`・`cross_registry_attack_test.go:106`・`cross_registry_test.go:332`・`cross_team_test.go:336`・`cross_team_subsection_attack_test.go:700`・`cross_mine_attack_test.go:71`・`cross_sections_test.go:240` ほか) は直列の表へ
-- [ ] 6.2 `internal/archtest/env_test.go`: `cross*_test.go` の例外を消す
+- [ ] 6.2 `internal/archtest/env_test.go`: `cross*_test.go` の例外 (`serialFiles`、段 5) を消す。`pump` に頼るので直列に残した `TestAskAttackCrossLeaveStopsAsk`・`TestAskAttackCrossCloseStopsAsk` も見直す
 - [ ] 6.3 確かめ: `go test -race -count=3 -shuffle=on ./internal/tui`。CI のテストの段の時間を段 1 の前と比べて PR に書く (前後 3 回ずつの中央値、今の半分以下)。`.github/workflows/ci.yml` の `-timeout 25m` を、macOS の手動の回 (`gh workflow run CI`) の数字を見て決める
 
 ## 7. 3 つのパッケージの外のパッケージの変数 (PR 7、段 6 のあと。design.md 9 章の 12)
