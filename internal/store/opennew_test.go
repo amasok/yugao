@@ -12,7 +12,7 @@ import (
 )
 
 // OpenNew (openspec/changes/cross-planned design.md 4.2 の 3) makes the store only when
-// there is none at all: a yugao/ there, a yugao.db, a -wal or -shm is ErrNotNew, and
+// there is none at all: a yugao.db, a -wal or -shm there is ErrNotNew, and
 // nothing in it is opened, migrated or changed.
 func TestOpenNew(t *testing.T) {
 	c := common(t)
@@ -33,12 +33,55 @@ func TestOpenNew(t *testing.T) {
 	}
 }
 
-func TestOpenNewRefusesWhatIsThere(t *testing.T) {
+// #99 の 1: a yugao/ there without yugao.db, -wal or -shm in it (yugao.db deleted, backups/
+// left) is no store (ReadExisting says ErrNoData): the store is made in it, what is there
+// is left as it is.
+func TestOpenNewInAFolderWithoutAStore(t *testing.T) {
 	for name, put := range map[string]func(t *testing.T, dir string){
 		"empty folder": func(*testing.T, string) {},
-		"db":           func(t *testing.T, dir string) { write(t, filepath.Join(dir, FileName), "old") },
-		"wal":          func(t *testing.T, dir string) { write(t, filepath.Join(dir, FileName+"-wal"), "old") },
-		"shm":          func(t *testing.T, dir string) { write(t, filepath.Join(dir, FileName+"-shm"), "old") },
+		"backups left": func(t *testing.T, dir string) {
+			if err := os.Mkdir(filepath.Join(dir, "backups"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(dir, "backups", "old.db"), "old")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := common(t)
+			dir := filepath.Join(c, DirName)
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			put(t, dir)
+			if _, err := OpenExisting(context.Background(), c); !errors.Is(err, ErrNoData) {
+				t.Fatalf("OpenExisting: %v", err)
+			}
+			s, err := OpenNew(context.Background(), c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var v int
+			if err := s.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil || v != Version() {
+				t.Errorf("user_version = %d, %v", v, err)
+			}
+			s.Close()
+			if name == "backups left" {
+				if b, err := os.ReadFile(filepath.Join(dir, "backups", "old.db")); err != nil || string(b) != "old" {
+					t.Errorf("backups/old.db = %q, %v", b, err)
+				}
+			}
+			if _, err := OpenNew(context.Background(), c); !errors.Is(err, ErrNotNew) {
+				t.Errorf("second: %v", err)
+			}
+		})
+	}
+}
+
+func TestOpenNewRefusesWhatIsThere(t *testing.T) {
+	for name, put := range map[string]func(t *testing.T, dir string){
+		"db":  func(t *testing.T, dir string) { write(t, filepath.Join(dir, FileName), "old") },
+		"wal": func(t *testing.T, dir string) { write(t, filepath.Join(dir, FileName+"-wal"), "old") },
+		"shm": func(t *testing.T, dir string) { write(t, filepath.Join(dir, FileName+"-shm"), "old") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := common(t)
