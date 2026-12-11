@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 )
@@ -605,17 +606,10 @@ func reviewNotes(p readmodel.ReviewPR, includeTeams bool, extraTeams []string) s
 // whole, and pushes only its own row's login along.
 const maxTitlePad = 48
 
-// oneLine is s with its line breaks and tabs as spaces (as the TUI's): a title or a name
-// from GitHub with a newline would make a line of its own, a fake row, and a tab is wider
-// than ansi.StringWidth counts.
-func oneLine(s string) string {
-	if !strings.ContainsAny(s, "\n\r\t") {
-		return s
-	}
-	return lineBreaks.Replace(s)
-}
-
-var lineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
+// oneLine is s with its line breaks and tabs as spaces (textfit.OneLine, as the TUI's): a
+// title or a name from GitHub with a newline would make a line of its own, a fake row, and
+// a tab is wider than ansi.StringWidth counts.
+var oneLine = textfit.OneLine
 
 // pad is s with spaces after it up to width columns of a terminal (a wide character, as
 // of CJK, is two).

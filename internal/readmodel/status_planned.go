@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 )
 
 // The planned branches of `yugao status --planned` and get_status {planned: true}
@@ -110,7 +111,7 @@ func StatusPlannedOf(repos []PlannedRepo) StatusPlanned {
 				out.More++
 				continue
 			}
-			out.Rows = append(out.Rows, PlannedRow{Key: r.Key, Repo: name, Branch: clipRunes(termsafe.Visible(row.Branch), MaxPlannedBranch),
+			out.Rows = append(out.Rows, PlannedRow{Key: r.Key, Repo: name, Branch: textfit.Clip(termsafe.Visible(row.Branch), MaxPlannedBranch),
 				Worktree: termsafe.Visible(row.Worktree), Head: termsafe.Visible(row.Branch)})
 		}
 		n := PlannedNote{Key: r.Key, Repo: name, Excluded: count(int64(r.Excluded)), NoBranch: count(int64(r.NoBranch)),
@@ -130,7 +131,7 @@ func PlannedNotRead(why string) StatusPlanned {
 
 // plannedText is s on one line, safe to show, at most maxPlannedText characters.
 func plannedText(s string) string {
-	return clipRunes(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(s))), " "), maxPlannedText)
+	return textfit.Clip(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(s))), " "), maxPlannedText)
 }
 
 func plannedBranch(r PlannedRow) string {

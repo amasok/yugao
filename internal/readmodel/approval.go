@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 )
 
 // Approval is what `yugao approval show --json` and the MCP tool get_approval print: the
@@ -315,7 +316,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		return s
 	}
 	s.Opens = true
-	s.CheckedOnGitHub = ptr(false)
+	s.CheckedOnGitHub = new(false)
 	hidden := 0
 	if !in.AsOf.IsZero() {
 		t := in.AsOf.UTC()
@@ -325,7 +326,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 	switch {
 	case in.Publish != nil:
 		pv := in.Publish
-		s.Reapprove = ptr(pv.Reapprove)
+		s.Reapprove = new(pv.Reapprove)
 		s.Changed = notes(pv.Changed)
 		s.LeftToTUI = []string{LeftViewer, LeftRemoteBranch, LeftReviewerIDs}
 		s.Repo = vis(pv.Repo)
@@ -334,7 +335,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
 		s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
 		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindPush), Label: vis(pv.Head + " → " + pv.Remote)})
-		create := ApprovalSend{Op: string(outbox.KindCreatePR), Label: "PR", Draft: ptr(pv.Draft)}
+		create := ApprovalSend{Op: string(outbox.KindCreatePR), Label: "PR", Draft: new(pv.Draft)}
 		create.Text = textOf(pv.Title, pv.Body, MaxApprovalPRBody)
 		trust(&create, "", "unknown", false, false)
 		if pv.TaskLink != "" && !pv.TaskOff {
@@ -352,7 +353,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		warnings = append(slices.Clone(pv.Warnings), PublishNotes(pv.Unresolved, pv.Unreviewed)...)
 	case in.Respond != nil:
 		pv := in.Respond
-		s.Reapprove = ptr(pv.Reapprove)
+		s.Reapprove = new(pv.Reapprove)
 		s.LeftToTUI = []string{LeftViewer, LeftRemoteBranch, LeftReviewerIDs, LeftPRLinkSignature, LeftThreadsOnGitHub, LeftPendingReview}
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 		if pv.Push {
@@ -378,7 +379,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		warnings = append(slices.Clone(pv.Warnings), RespondNotes(pv.Unreviewed)...)
 	case in.Merge != nil:
 		pv := in.Merge
-		s.Reapprove = ptr(pv.Reapprove)
+		s.Reapprove = new(pv.Reapprove)
 		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature, LeftMergeConditions}
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindMerge), Label: "merge",
@@ -386,7 +387,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		warnings = append(slices.Clone(pv.Warnings), pv.Notes...)
 	case in.Review != nil:
 		pv := in.Review
-		s.Reapprove = ptr(pv.Reapprove)
+		s.Reapprove = new(pv.Reapprove)
 		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature, LeftThreadsOnGitHub, LeftPendingReview}
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 		for _, l := range pv.Lines {
@@ -395,7 +396,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 				continue
 			}
 			x := ApprovalSend{Op: string(outbox.KindReviewThread), Label: vis(l.Label), Text: textOf("", l.Body, MaxApprovalBody),
-				Selected: ptr(l.Selected), CanSend: ptr(l.CanSend), Why: note(l.Why),
+				Selected: new(l.Selected), CanSend: new(l.CanSend), Why: note(l.Why),
 				Path: vis(l.Path), Side: oneOf(l.Side, true, "LEFT", "RIGHT"), StartLine: max(l.StartLine, 0), Line: max(l.Line, 0)}
 			x.Text.Hidden = notes(l.Hidden)
 			// The path is a file of the author's pull request.
@@ -407,7 +408,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 				hidden++
 			} else {
 				x := ApprovalSend{Op: string(outbox.KindReviewBody), Label: vis(b.Label), Text: textOf("", b.Body, MaxApprovalBody),
-					Selected: ptr(b.Selected), CanSend: ptr(b.CanSend), Why: note(b.Why)}
+					Selected: new(b.Selected), CanSend: new(b.CanSend), Why: note(b.Why)}
 				x.Text.Hidden = notes(b.Hidden)
 				trust(&x, b.WrittenBy, b.AuthorKind, false, false)
 				s.Sends = append(s.Sends, x)
@@ -430,7 +431,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.MoreItems = len(s.Sends) - MaxApprovalItems
 		s.Sends = s.Sends[:MaxApprovalItems]
 	}
-	s.HiddenItems = ptr(hidden)
+	s.HiddenItems = new(hidden)
 	s.Warnings = notes(warnings)
 	return s
 }
@@ -446,8 +447,8 @@ func threadSends(replies, resolves []RespondItem, visible map[string]bool, hidde
 			continue
 		}
 		x := ApprovalSend{Op: oneOf(r.Kind, false, string(outbox.KindReply), string(outbox.KindComment)), Label: vis(r.Label),
-			Text: textOf("", r.Body, MaxApprovalBody), Selected: ptr(r.Selected), CanSend: ptr(r.CanSend), Why: note(r.Why),
-			Resolve: ptr(r.Resolve)}
+			Text: textOf("", r.Body, MaxApprovalBody), Selected: new(r.Selected), CanSend: new(r.CanSend), Why: note(r.Why),
+			Resolve: new(r.Resolve)}
 		x.Text.Hidden = notes(r.Hidden)
 		trust(&x, r.WrittenBy, r.AuthorKind, false, true)
 		out = append(out, x)
@@ -457,8 +458,8 @@ func threadSends(replies, resolves []RespondItem, visible map[string]bool, hidde
 			*hidden++
 			continue
 		}
-		out = append(out, ApprovalSend{Op: string(outbox.KindResolve), Label: vis(r.Label), LabelExternal: ptr(true),
-			Selected: ptr(r.Selected), CanSend: ptr(r.CanSend), Why: note(r.Why)})
+		out = append(out, ApprovalSend{Op: string(outbox.KindResolve), Label: vis(r.Label), LabelExternal: new(true),
+			Selected: new(r.Selected), CanSend: new(r.CanSend), Why: note(r.Why)})
 	}
 	return out
 }
@@ -467,7 +468,7 @@ func threadSends(replies, resolves []RespondItem, visible map[string]bool, hidde
 func trust(x *ApprovalSend, author, kind string, external, labelExternal bool) {
 	x.Author = vis(author)
 	x.AuthorKind = oneOf(kind, false, authorKinds...)
-	x.External, x.LabelExternal = ptr(external), ptr(labelExternal)
+	x.External, x.LabelExternal = new(external), new(labelExternal)
 }
 
 // PublishNotes are what the screen to publish says of the unresolved threads and the
@@ -517,7 +518,7 @@ func pushRunsOf(runs []PushRun, more int) ([]ApprovalPushRun, int) {
 			}
 		} else {
 			x.Name = vis(runName(r.Name))
-			x.HasValue = ptr(r.Value != "" || r.Hidden)
+			x.HasValue = new(r.Value != "" || r.Hidden)
 			x.Scope, x.Origin, x.Usual = vis(r.Scope), noUserinfo(vis(r.Origin)), r.Usual
 		}
 		out = append(out, x)
@@ -665,7 +666,7 @@ func clipText(s string, n int) string {
 }
 
 // vis is a branch, path, oid or label: visible characters only, at most maxApprovalText.
-func vis(s string) string { return clipRunes(termsafe.Visible(s), maxApprovalText) }
+func vis(s string) string { return textfit.Clip(termsafe.Visible(s), maxApprovalText) }
 
 // note is a warning, a message or a reason: made safe, at most maxApprovalNote bytes.
 func note(s string) string { return clipText(termsafe.String(s), maxApprovalNote) }
@@ -683,8 +684,6 @@ func notes(ss []string) []string {
 	}
 	return out
 }
-
-func ptr[T any](v T) *T { return &v }
 
 // ApprovalSize is a's size as the MCP server writes it: JSON through termsafe.JSON,
 // compact.

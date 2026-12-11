@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 )
 
 // Attacks on UnlinkedMine, ApplyMinePlanned, and ReviewsWithMine
@@ -216,7 +217,7 @@ func TestAttackApplyMinePlannedBoundaries(t *testing.T) {
 			State: PlannedOK,
 			Rows: []PlannedRow{{
 				Repo:     "api",
-				Branch:   clipRunes(longBranch, MaxPlannedBranch),
+				Branch:   textfit.Clip(longBranch, MaxPlannedBranch),
 				Worktree: ".worktrees/long",
 				Head:     longBranch,
 			}},

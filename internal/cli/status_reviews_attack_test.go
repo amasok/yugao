@@ -72,7 +72,7 @@ func TestAttackWriteReviewsEveryRowOnce(t *testing.T) {
 	for i, ask := range []string{"direct", "team", "none", "none"} {
 		prs = append(prs, readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "r", Number: 100 + i, Title: "t", Author: "a", Ask: ask}})
 	}
-	got := statusText(t, readmodel.Status{Mode: readmodel.StatusRepo, Reviews: ptr(okReviews(prs...))})
+	got := statusText(t, readmodel.Status{Mode: readmodel.StatusRepo, Reviews: new(okReviews(prs...))})
 	for i := range prs {
 		if c := strings.Count(got, "#10"+string(rune('0'+i))); c != 1 {
 			t.Errorf("#%d written %d times:\n%s", 100+i, c, got)
@@ -112,5 +112,3 @@ func TestAttackWriteStatusNoReviewsKey(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
-
-func ptr[T any](v T) *T { return &v }
