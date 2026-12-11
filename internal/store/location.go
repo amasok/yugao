@@ -43,9 +43,11 @@ var ErrNotNew = i18n.Errorf(tNotNew)
 
 // OpenNew makes the store of the repository whose common directory is common and opens
 // it as OpenInRepo does, only when there is none at all (openspec/changes/cross-planned
-// design.md 4.2 の 3): yugao/ is made with Mkdir and yugao.db with O_CREATE|O_EXCL, and
-// either there already (or a -wal or -shm in the new folder) is ErrNotNew, so that a store
-// put there after the user was shown there was none is never migrated.
+// design.md 4.2 の 3): yugao/ is made with Mkdir (or, there already, checked as OpenInRepo
+// checks it and used only when none of yugao.db, -wal and -shm is in it, #99) and yugao.db
+// with O_CREATE|O_EXCL; yugao.db there already (or a -wal or -shm beside it) is
+// ErrNotNew, so that a store put there after the user was shown there was none is never
+// migrated.
 func OpenNew(ctx context.Context, common string) (*Store, error) {
 	return openRepoStore(ctx, common, true)
 }
@@ -66,9 +68,10 @@ func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, erro
 	}
 
 	dir := filepath.Join(common, DirName)
+	existed := false
 	if fresh {
 		if err := os.Mkdir(dir, 0o700); errors.Is(err, fs.ErrExist) {
-			return nil, ErrNotNew
+			existed = true
 		} else if err != nil {
 			return nil, err
 		}
@@ -84,10 +87,24 @@ func openRepoStore(ctx context.Context, common string, fresh bool) (*Store, erro
 		return nil, err
 	}
 	if err := checkDir(dir, di); err != nil {
+		if existed {
+			// Not a folder to make the store in: read again, the reader says why.
+			return nil, ErrNotNew
+		}
 		return nil, err
 	}
 
 	path := filepath.Join(dir, FileName)
+	if existed {
+		// A yugao/ there already (with backups/ left, say) holds no store when none of
+		// yugao.db, -wal and -shm is in it, as OpenExisting sees it (ErrNoData, #99): the
+		// store is made in it, else every yes would be "it is there now" again.
+		for _, p := range []string{path, path + "-wal", path + "-shm"} {
+			if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
+				return nil, ErrNotNew
+			}
+		}
+	}
 	if fresh {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 		if errors.Is(err, fs.ErrExist) {

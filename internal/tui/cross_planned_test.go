@@ -81,6 +81,8 @@ func createdBy(t *testing.T, db, head string) string {
 // the confirmation said so; p y takes the place away again.
 func TestCrossPlannedSetStartAndTakeAway(t *testing.T) {
 	cf, opt := plannedFolder(t)
+	// The place p sets is taken away again even when the test stops on the way (#97).
+	t.Cleanup(func() { _ = cf.cs.Cross.SetWorktrees(context.Background(), me, "") })
 	r := startCross(t, opt)
 	r.waitFor("feat/x → main")
 	if strings.Contains(r.screen(), "PR 予定") && !strings.Contains(r.screen(), "p PR 予定の場所") {
@@ -163,6 +165,7 @@ func TestCrossPlannedBranchChanged(t *testing.T) {
 	if err := cf.cs.Cross.SetWorktrees(context.Background(), me, ".worktrees"); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = cf.cs.Cross.SetWorktrees(context.Background(), me, "") })
 	r := startCross(t, opt)
 	r.waitFor(".worktrees/add-cache")
 	r.cursorTo(".worktrees/add-cache", "end", "k")
