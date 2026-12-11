@@ -14,6 +14,7 @@ import (
 
 // Not the viewer's pending review is nobody's to add to: it is not shown, nothing goes to it.
 func TestPendingAttackForeignAuthorIgnored(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	conv := f.convThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
@@ -44,6 +45,7 @@ func TestPendingAttackForeignAuthorIgnored(t *testing.T) {
 // Submitted in the browser between the make and the reply: the reply is held, not added to
 // a new review and not sent as a comment.
 func TestPendingAttackSubmittedBeforeTheReply(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	stopAtReply(t, f)
 	f.pulls.SubmitPending(1)
@@ -67,6 +69,7 @@ func TestPendingAttackSubmittedBeforeTheReply(t *testing.T) {
 
 // The answer of the reply to the pending review is lost: it is not stacked twice.
 func TestPendingAttackLostReplyAnswer(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.approvePending(t, false)
 	f.fake.CutAfter("AddThreadReply", 1)
@@ -88,6 +91,7 @@ func TestPendingAttackLostReplyAnswer(t *testing.T) {
 // The answer of the review body's write is lost: it is found by its marker and not
 // written again (nor written over).
 func TestPendingAttackLostBodyAnswer(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	conv := f.convThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
@@ -126,6 +130,7 @@ func TestPendingAttackLostBodyAnswer(t *testing.T) {
 // The answer of the make is lost and the pending review is deleted in the browser: nothing
 // is stacked twice and nothing goes to a review that is not the viewer's now.
 func TestPendingAttackLostMakeThenDeleted(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approvePending(t, false)
 	f.fake.CutAfter("AddPendingReview", 1)
@@ -152,6 +157,7 @@ func TestPendingAttackLostMakeThenDeleted(t *testing.T) {
 // An incomplete reading does not tell the stacked replies gone, even when it saw no pending
 // review; a complete one does.
 func TestPendingAttackIncompleteReadNotGone(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.approvePending(t, false)
 	if res := f.send(t); len(res.Responded) == 0 {
@@ -192,6 +198,7 @@ func TestPendingAttackIncompleteReadNotGone(t *testing.T) {
 // Submitting the review with a stacked reply and a stacked body tells both submitted (0),
 // and a later deletion does not turn them gone.
 func TestPendingAttackSubmitBothThenNothing(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	conv := f.convThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
@@ -222,6 +229,7 @@ func TestPendingAttackSubmitBothThenNothing(t *testing.T) {
 // A stacked reply is never sent again after the submit: a retry of the approval's rows
 // writes nothing.
 func TestPendingAttackNoSendAfterSubmit(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approvePending(t, false)
 	f.send(t)
@@ -237,7 +245,7 @@ func TestPendingAttackNoSendAfterSubmit(t *testing.T) {
 // What the approval says about how it sends is signed: the rows written from elsewhere to
 // send at once, to another commit, or to stack as another kind are not sent.
 func TestPendingAttackSendModeTampered(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for name, q := range map[string]string{
 		"send mode removed":     `UPDATE outbox SET payload = json_remove(payload, '$.send_mode')`,
 		"send mode submit":      `UPDATE outbox SET payload = json_set(payload, '$.send_mode', 'submit')`,
@@ -262,6 +270,7 @@ func TestPendingAttackSendModeTampered(t *testing.T) {
 // An unknown send mode, in the settings or on the screen, is not an approval to stack, and
 // nothing unknown is shown.
 func TestPendingAttackUnknownSendMode(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.s.Publish.WithSendMode("draft\x1b]52;c;x\x07")
 	f.s.Query.WithSendMode("draft\x1b]52;c;x\x07")
@@ -289,6 +298,7 @@ func TestPendingAttackUnknownSendMode(t *testing.T) {
 
 // The agent cannot approve to stack, nor change the send mode of an approval.
 func TestPendingAttackAgentCannotApprove(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	pv := f.preparePending(t, false)
 	if _, err := f.s.Publish.ApproveRespond(ctx, mcp, pv); err == nil {

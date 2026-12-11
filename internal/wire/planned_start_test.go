@@ -31,7 +31,7 @@ func plannedCross(t *testing.T) (*plannedFixture, *CrossServices) {
 		g.Write("new.txt", "new\n")
 		g.Commit("add new")
 	}
-	cs, err := OpenCross(ctx, f.folder)
+	cs, err := OpenCross(ctx, f.folder, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +41,7 @@ func plannedCross(t *testing.T) (*plannedFixture, *CrossServices) {
 // y on a planned branch of a repository with a store: user:tui's change of it, the
 // worktree's files left as they were, and the branch no longer planned.
 func TestOpenPlannedStarts(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
 	wt := filepath.Join(f.repo.Dir, ".worktrees", "add-cache")
 	before := fileSums(t, wt)
@@ -67,6 +68,7 @@ func TestOpenPlannedStarts(t *testing.T) {
 
 // The worktree's HEAD rewritten after the confirmation: refused, nothing opened.
 func TestOpenPlannedBranchChanged(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
 	gitfixture.At(t, filepath.Join(f.repo.Dir, ".worktrees", "add-cache")).Git("checkout", "-q", "-b", "other")
 	_, err := cs.OpenPlanned(ctx, f.repo.Dir, ".worktrees/add-cache", "add-cache", false)
@@ -86,8 +88,9 @@ func TestOpenPlannedBranchChanged(t *testing.T) {
 
 // A branch without commits of its own: refused by git before the store is made.
 func TestOpenPlannedNoCommitsMakesNothing(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
-	cs, err := OpenCross(ctx, f.folder)
+	cs, err := OpenCross(ctx, f.folder, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +110,7 @@ func TestOpenPlannedNoCommitsMakesNothing(t *testing.T) {
 // A repository without a store: made when the user was shown so, then refused (not
 // opened) once there.
 func TestOpenPlannedCreatesOnlyNew(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
 	web := filepath.Join(f.folder, "web")
 	s, err := cs.OpenPlanned(ctx, web, ".worktrees/search", "feat/search", true)
@@ -142,6 +146,7 @@ func TestOpenPlannedCreatesOnlyNew(t *testing.T) {
 // An old store put in place after the confirmation showed none: neither opened nor
 // migrated.
 func TestOpenPlannedOldStorePutAfter(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
 	old := oldStore(t)
 	dst := filepath.Join(f.folder, "web", ".git", "yugao")

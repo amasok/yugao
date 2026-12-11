@@ -15,6 +15,7 @@ import (
 // In a folder, the state folder may be inside the folder (a folder of ~ holds
 // ~/.local/state) but not inside a registered repository.
 func TestAttackStatusReviewsFolderModeStateFolderPlace(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	// Inside the folder, outside every registered repository: ok.
 	state := filepath.Join(x.folder, "state-home", "yugao")
@@ -37,6 +38,7 @@ func TestAttackStatusReviewsFolderModeStateFolderPlace(t *testing.T) {
 
 // Without a token: every call says to log in, never waits, and reads at once after.
 func TestAttackStatusReviewsNoTokenNeverWaits(t *testing.T) {
+	t.Parallel()
 	for name, cause := range map[string]error{"not logged in": outbox.ErrNotLoggedIn, "no gh": outbox.ErrNoGH} {
 		t.Run(name, func(t *testing.T) {
 			x := newReviewsFx(t)
@@ -45,7 +47,7 @@ func TestAttackStatusReviewsNoTokenNeverWaits(t *testing.T) {
 				func(o *options) { o.stateDir = state }, WithStatusReviews()}
 			for _, dir := range []string{x.folder, x.f.repo.Dir} {
 				for i := 0; i < 3; i++ {
-					s, err := OpenStatus(ctx, dir, noToken...)
+					s, err := OpenStatus(ctx, dir, append([]Option{WithEnv(tenv(t))}, noToken...)...)
 					if err != nil {
 						t.Fatal(err)
 					}

@@ -17,7 +17,6 @@ import (
 // review started, a thread of the agent's on line 42 and the turn handed to the agent.
 func setup60(t *testing.T) (*gitfixture.Repo, *Services, review.Change, review.Thread) {
 	t.Helper()
-	parallel(t)
 	r := gitfixture.New(t)
 	r.Write("a.go", lines(60, nil))
 	r.Commit("base")
@@ -64,6 +63,7 @@ func with(change map[int]string) map[int]string {
 
 // spec: 上に行を足すとずれて付き直る
 func TestRefreshMovesThreadDown(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	body := lines(60, with(nil))
 	parts := strings.SplitAfterN(body, "\n", 10) // the first 9 lines, then the rest
@@ -79,6 +79,7 @@ func TestRefreshMovesThreadDown(t *testing.T) {
 
 // spec: 指していた行を書き換える; outdated は戻らない
 func TestRefreshOutdatesChangedLineAndStays(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, map[int]string{42: "rewritten 42"}))
 	r.Commit("rewrite 42")
@@ -99,6 +100,7 @@ func TestRefreshOutdatesChangedLineAndStays(t *testing.T) {
 
 // A line whose change was undone is no longer in the diff: outdated.
 func TestRefreshOutdatesLineLeavingTheDiff(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, nil))
 	r.Write("b.go", "b\n")
@@ -110,6 +112,7 @@ func TestRefreshOutdatesLineLeavingTheDiff(t *testing.T) {
 }
 
 func TestRefreshFollowsRename(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Git("mv", "a.go", "b.go")
 	r.Commit("rename")
@@ -123,6 +126,7 @@ func TestRefreshFollowsRename(t *testing.T) {
 // A LEFT line is a line of the merge-base: it stays while the merge-base does, and moves
 // with it when the base is merged in.
 func TestRefreshMovesLeftLineWithMergeBase(t *testing.T) {
+	t.Parallel()
 	r, s, c, _ := setup60(t)
 	left, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: "元の 42 行目", Path: "a.go", Line: 42, Side: "LEFT"})
 	if err != nil {
@@ -153,6 +157,7 @@ func TestRefreshMovesLeftLineWithMergeBase(t *testing.T) {
 
 // spec: trailer で結ぶ
 func TestTrailerLinksFixCommit(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
 	fix := r.Commit("fix: the edge\n\nYugao-Thread: " + th.ID)
@@ -178,6 +183,7 @@ func TestTrailerLinksFixCommit(t *testing.T) {
 // design.md 3.3: a thread's fix commits are one diff, from the first parent of the oldest
 // to the newest, with a note of the other commits in between (their changes are in it).
 func TestThreadDiffIsOneFromFirstParentToLast(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	before := r.Head()
 	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
@@ -220,6 +226,7 @@ func TestThreadDiffIsOneFromFirstParentToLast(t *testing.T) {
 // main merged into the branch between two fix commits: the merge-base moves past main's
 // commits, but their changes are in the one diff, and the note says a merge is in it.
 func TestThreadDiffWithMainMergedBetween(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
 	fix1 := r.Commit("fix: one\n\nYugao-Thread: " + th.ID)
@@ -242,6 +249,7 @@ func TestThreadDiffWithMainMergedBetween(t *testing.T) {
 // Fix commits on two lines merged later: the oldest is not an ancestor of the newest, so
 // the diff goes on to the change's head (which has both), with a note.
 func TestThreadDiffOfFixCommitsOnTwoLines(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	fork := r.Head()
 	r.Branch("side")
@@ -261,6 +269,7 @@ func TestThreadDiffOfFixCommitsOnTwoLines(t *testing.T) {
 
 // The path filter of the range thread keeps the diff's range.
 func TestThreadDiffPathKeepsRange(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
 	fix2 := r.Commit("fix: one\n\nYugao-Thread: " + th.ID)
@@ -293,6 +302,7 @@ func linkedBy(t *testing.T, s *Services, threadID, oid string) actor.Actor {
 // A trailer link is the agent's who wrote the commit, not the user's whose refresh read
 // it: the agent that last wrote on the thread, else on the change.
 func TestTrailerLinkedByTheAgent(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	other, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "全体", Path: "a.go", Line: 42})
 	if err != nil {
@@ -325,6 +335,7 @@ func TestTrailerLinkedByTheAgent(t *testing.T) {
 // With no agent's comment, a trailer link is the agent's that started the change; an
 // agent's own call links as itself.
 func TestTrailerLinkedByWithoutAgentComments(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
 	fix := r.Commit("fix: the edge\n\nYugao-Thread: " + th.ID)
@@ -346,6 +357,7 @@ func TestTrailerLinkedByWithoutAgentComments(t *testing.T) {
 
 // spec: rebase で oid が変わる
 func TestRebaseRelinksTrailerAndLosesExplicit(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
 	byTrailer := r.Commit("fix 50\n\nYugao-Thread: " + th.ID)
@@ -383,6 +395,7 @@ func TestRebaseRelinksTrailerAndLosesExplicit(t *testing.T) {
 
 // Trailer values that are not to be linked: warned of, never linked.
 func TestTrailerFakeValues(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	// Another change's thread.
 	r.Git("switch", "-q", "-c", "feat/y", "main")
@@ -426,6 +439,7 @@ func TestTrailerFakeValues(t *testing.T) {
 // When there are too many trailers to read them all, a trailer link whose commit is still
 // in the range stays (it may be past the cut), though this reading did not see it.
 func TestTooManyTrailersKeepLinks(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
 	fix := r.Commit("fix 50\n\nYugao-Thread: " + th.ID)
@@ -441,11 +455,9 @@ func TestTooManyTrailersKeepLinks(t *testing.T) {
 		b.WriteString("Yugao-Thread: th_" + strings.Repeat("0", 21) + string(rune('A'+i%26)) + "0000\n")
 	}
 	r.Write("side.go", "side\n")
-	t.Setenv("GIT_COMMITTER_DATE", "2025-01-01T00:00:00Z")
-	t.Setenv("GIT_AUTHOR_DATE", "2025-01-01T00:00:00Z")
+	r.Date = "2025-01-01T00:00:00Z"
 	r.Commit(b.String())
-	t.Setenv("GIT_COMMITTER_DATE", "2026-02-01T00:00:00Z")
-	t.Setenv("GIT_AUTHOR_DATE", "2026-02-01T00:00:00Z")
+	r.Date = "2026-02-01T00:00:00Z"
 	r.Switch("feat/x")
 	r.Git("merge", "-q", "--no-ff", "-m", "merge side", "side")
 	if _, err := s.Review.Refresh(ctx, agent, c.ID); err != nil {
@@ -457,6 +469,7 @@ func TestTooManyTrailersKeepLinks(t *testing.T) {
 }
 
 func TestMarkAddressedCommitRefusals(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	baseOID := r.OID("main")
 	r.Write("a.go", lines(60, with(map[int]string{50: "x"})))
@@ -511,6 +524,7 @@ func TestMarkAddressedCommitRefusals(t *testing.T) {
 
 // spec: 2 ラウンド目のレビュー (前回から)
 func TestDiffSinceReview(t *testing.T) {
+	t.Parallel()
 	r, s, c, _ := setup60(t)
 	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Change: c.ID, Range: app.RangeSinceReview})
 	if err != nil || d.Note != "" || len(d.Files) != 0 {
@@ -539,6 +553,7 @@ func TestDiffSinceReview(t *testing.T) {
 }
 
 func TestDiffRangeRefusals(t *testing.T) {
+	t.Parallel()
 	_, s, c, th := setup60(t)
 	for _, in := range []app.DiffInput{
 		{Change: c.ID, Range: "everything"},

@@ -11,6 +11,7 @@ import (
 // The agents' syncs stop when GitHub has less than a fifth of its points left (design.md
 // 2.1). The rate of the first reading must reach the sync.
 func TestSyncAttackAgentRefusedWhenRateLow(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	first := f.change

@@ -109,6 +109,9 @@ type Sync struct {
 	// (nil: they are not read).
 	agentOthers OthersPRs
 	agentGate   OthersGate
+	// beforeApply runs after GitHub was read and before the write transaction (nil: nothing;
+	// only a test sets it, WithBeforeApplyForTests).
+	beforeApply func()
 
 	mu      sync.Mutex
 	until   time.Time            // the pause this process knows of (kept when the store's row is removed)
@@ -539,8 +542,8 @@ func (s *Sync) write(ctx context.Context, by actor.Actor, c review.Change, link 
 		if err != nil {
 			return readmodel.SyncResult{}, err
 		}
-		if applyHook != nil {
-			applyHook()
+		if s.beforeApply != nil {
+			s.beforeApply()
 		}
 		var res readmodel.SyncResult
 		err = s.store.Update(ctx, func(tx Tx) error {
@@ -563,20 +566,16 @@ func (s *Sync) write(ctx context.Context, by actor.Actor, c review.Change, link 
 	return readmodel.SyncResult{}, ErrHeadMoved
 }
 
-// applyHook, when set (by a test), runs after GitHub was read and before the write
-// transaction.
-var applyHook func()
-
-// ApplyHookForTests makes every sync run f after GitHub was read and before its write
-// transaction, until the test tb ends: for a test to change the store from a sandbox
-// meanwhile. It panics outside the tests.
-func ApplyHookForTests(tb testing.TB, f func()) {
+// WithBeforeApplyForTests makes s run f after GitHub was read and before each write
+// transaction: for a test to change the store from a sandbox meanwhile. It is s's own (not
+// the process's), so tests with syncs of their own run in parallel
+// (openspec/changes/test-env design-tests.md 5 章). It panics outside the tests.
+func (s *Sync) WithBeforeApplyForTests(f func()) *Sync {
 	if !testing.Testing() {
-		panic("app: ApplyHookForTests outside the tests")
+		panic("app: WithBeforeApplyForTests outside the tests")
 	}
-	tb.Helper()
-	applyHook = f
-	tb.Cleanup(func() { applyHook = nil })
+	s.beforeApply = f
+	return s
 }
 
 // apply is the transaction of a sync (design.md 2.4 の 3-12). expect is the repository

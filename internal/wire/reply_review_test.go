@@ -13,7 +13,7 @@ import (
 // A local question on a GitHub thread the user held back (or that only outsiders wrote)
 // hands the question, never the GitHub comments (design.md 4.2, 4.3).
 func TestReplyQuestionOnHeldThread(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		setup func(f *pubFixture, id string)
@@ -76,6 +76,7 @@ func (c *countingVerifier) VerifyLink([]byte, string) (bool, error) {
 // A link checked once is not checked against approval.key again; one that did not check
 // out is checked each time (#16).
 func TestVerifiedLinksKept(t *testing.T) {
+	t.Parallel()
 	good := &countingVerifier{ok: true}
 	v := &verifiedLinks{v: good, seen: map[string]bool{}}
 	for range 3 {

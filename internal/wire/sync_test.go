@@ -1,7 +1,6 @@
 package wire
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -11,7 +10,6 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
-	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
@@ -36,9 +34,9 @@ func published(t *testing.T) *pubFixture {
 // openMCP opens the MCP server's services on the repository.
 func (f *pubFixture) openMCP(t *testing.T) *Services {
 	t.Helper()
-	s, err := OpenMCP(ctx, f.repo.Dir, WithGitHubClient(func(context.Context) (*github.Client, error) {
-		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
-	}), func(o *options) { o.stateDir = f.stateDir })
+	s, err := OpenMCP(ctx, f.repo.Dir, append([]Option{WithEnv(tenv(t)), f.client(), func(o *options) { o.stateDir = f.stateDir }},
+		f.opts...)...)
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +63,7 @@ func (f *pubFixture) reviewed(t *testing.T) {
 }
 
 func TestSyncCopiesTheReview(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	res, err := f.s.Sync.SyncPR(ctx, user, f.change, app.SyncOptions{})
@@ -137,6 +136,7 @@ func TestSyncCopiesTheReview(t *testing.T) {
 }
 
 func TestSyncFromTheMCPServer(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	m := f.openMCP(t)
@@ -180,6 +180,7 @@ func TestSyncFromTheMCPServer(t *testing.T) {
 
 // A link rewritten in the store (from a sandbox) is not synced, by anyone.
 func TestSyncRefusesAnUnsignedLink(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.pulls.Add(fakegithub.PR{Head: "other", Base: "main"})

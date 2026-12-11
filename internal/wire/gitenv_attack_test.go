@@ -39,13 +39,14 @@ func envWithGit(t *testing.T) env.Env {
 // noProcessGit takes git out of the process's PATH, for the rest of the test.
 func noProcessGit(t *testing.T) {
 	t.Helper()
-	t.Setenv("PATH", t.TempDir())
+	setVar(t, "PATH", t.TempDir())
 	if p, err := exec.LookPath("git"); err == nil {
 		t.Skipf("git still found at %s", p)
 	}
 }
 
 func TestGitComesFromTheEnvInEveryEntry(t *testing.T) {
+	t.Parallel()
 	repo := filepath.Join(realTempDir(t), "repo")
 	mkRepo(t, repo)
 	parent, mod := withSubmodule(t)
@@ -82,6 +83,7 @@ func TestGitComesFromTheEnvInEveryEntry(t *testing.T) {
 
 // With no git in the Env's PATH the entries fail even though the process has one.
 func TestNoGitInTheEnvFailsEveryEntry(t *testing.T) {
+	t.Parallel()
 	repo := filepath.Join(realTempDir(t), "repo")
 	mkRepo(t, repo)
 	m := gitfixture.Vars()

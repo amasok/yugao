@@ -29,6 +29,7 @@ func TestEnglishLookupReviewerUnconfirmedIsAnError(t *testing.T) {
 }
 
 func TestJapaneseLookupReviewerUnconfirmedIsAnError(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.prepare(t) // the screen is opened: only then is a typed name looked up
 	f.fake.Fail("ReviewerUsers", 502, "bad gateway")

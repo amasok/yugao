@@ -78,6 +78,7 @@ func (w *threadsFixture) threadIDs(t *testing.T) (mine, alice string) {
 // Deleted, then read again: the screen does not offer to resolve it (and says why), even with
 // the choice written into the store; one slipped into the screen's values is not sent.
 func TestAttackResolveThreadWhoseFirstCommentWasDeleted(t *testing.T) {
+	t.Parallel()
 	w := meAnswersAlice(t)
 	_, alice := w.threadIDs(t)
 	w.deleteAlicesFirst()
@@ -119,6 +120,7 @@ func TestAttackResolveThreadWhoseFirstCommentWasDeleted(t *testing.T) {
 // viewer heads the thread now, but its first comment is not the recorded one, so the resolve
 // is refused with the reason.
 func TestAttackResolveRefusedWhenFirstCommentDeletedBeforeSend(t *testing.T) {
+	t.Parallel()
 	w := meAnswersAlice(t)
 	_, alice := w.threadIDs(t)
 	pv := w.prepareReview(t, w.id)
@@ -142,6 +144,7 @@ func TestAttackResolveRefusedWhenFirstCommentDeletedBeforeSend(t *testing.T) {
 
 // The viewer's own thread, its first comment the recorded one, is resolved as before.
 func TestResolveThreadWhoseFirstCommentIsRecorded(t *testing.T) {
+	t.Parallel()
 	w := meAnswersAlice(t)
 	mine, _ := w.threadIDs(t)
 	if _, err := w.s.Review.SetResolveOnSend(ctx, user, mine, true); err != nil {
@@ -171,6 +174,7 @@ func (f *pubFixture) deleteFirst() {
 // On one's own pull request (the screen to respond): rev's thread the viewer answered, rev's
 // comment deleted, is not offered to resolve, and says why.
 func TestAttackRespondResolveFirstCommentDeleted(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	f := handOffWith(t, func(rev fakegithub.Comment) []fakegithub.Comment {
 		return []fakegithub.Comment{rev, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Hour)}}
@@ -197,6 +201,7 @@ func TestAttackRespondResolveFirstCommentDeleted(t *testing.T) {
 // Approved on the viewer's thread, its first comment deleted before it is sent (a later
 // one of the viewer's heads it now): the resolve is refused with the reason.
 func TestAttackRespondResolveRefusedWhenFirstCommentDeletedBeforeSend(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	f := handOffWith(t, func(rev fakegithub.Comment) []fakegithub.Comment {
 		return []fakegithub.Comment{{Author: "me", Body: "メモ", CreatedAt: at}, {Author: "me", Body: "追記", CreatedAt: at.Add(time.Minute)}, rev}
@@ -233,6 +238,7 @@ func TestAttackRespondResolveRefusedWhenFirstCommentDeletedBeforeSend(t *testing
 // is another writer's than the one who started it as first copied, gets no record: it is
 // not resolved.
 func TestAttackRecordNotTakenFromAnotherWriter(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	f := handOffWith(t, func(rev fakegithub.Comment) []fakegithub.Comment {
 		return []fakegithub.Comment{rev, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Hour)}}

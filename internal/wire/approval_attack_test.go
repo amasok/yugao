@@ -25,6 +25,7 @@ func approvalJSON(t *testing.T, a readmodel.Approval) string {
 // A thread of GitHub's the agent was not given, and a reply of the user's to it: neither
 // its text nor its writer is in the output; they are counted.
 func TestApprovalAttackHiddenThreadsNotShown(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.viewerStarts()
@@ -70,6 +71,7 @@ func TestApprovalAttackHiddenThreadsNotShown(t *testing.T) {
 
 // Showing writes nothing, asks GitHub nothing, whichever screens the change has.
 func TestApprovalAttackWritesAndAsksNothing(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	git := f.repo.Dir + "/.git"
 	f.quiesce(t)
@@ -103,6 +105,7 @@ func (f *pubFixture) rewrite(t *testing.T, q string, args ...any) {
 // A body of 900 KiB, controls and bidi in the title: washed, cut, and the whole within
 // 512 KiB.
 func TestApprovalAttackHugeAndHostileText(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.rewrite(t, `UPDATE changes SET title = ?, body = ? WHERE id = ?`,
 		"t\x1b]52;c;aGk=\x07‮evil‬\x00\r", strings.Repeat("あ\x1b[31m<", 100<<10)[:900<<10], f.change)
@@ -130,6 +133,7 @@ func TestApprovalAttackHugeAndHostileText(t *testing.T) {
 // A value over what the store is read at: unreadable, not a crash and not a partial
 // output.
 func TestApprovalAttackOverMiBIsUnreadable(t *testing.T) {
+	t.Parallel()
 	for _, col := range []string{"body", "title"} {
 		t.Run(col, func(t *testing.T) {
 			f := newPubFixture(t)
@@ -147,6 +151,7 @@ func TestApprovalAttackOverMiBIsUnreadable(t *testing.T) {
 
 // 150 commits and a long subject: at most 100 shown, the rest counted.
 func TestApprovalAttackManyCommits(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	for i := range 150 {
 		f.repo.Write("many.txt", fmt.Sprintf("%d\n", i))
@@ -214,6 +219,7 @@ func (f *pubFixture) forgeApproval(t *testing.T, set string) {
 
 // A row written from elsewhere is shown as a record, never as checked.
 func TestApprovalAttackForgedRowsAreNotChecked(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.forgeApproval(t, `payload = json_set(payload, '$.push_url', 'https://x:ghp_forged@evil.example/o/r.git')`)
 	a := showApproval(t, f.repo.Dir, "feat/x")
@@ -238,6 +244,7 @@ func TestApprovalAttackForgedRowsAreNotChecked(t *testing.T) {
 // Unknown kinds, states and writers in the rows come out as values the contract names or
 // are left out; control characters never reach the output.
 func TestApprovalAttackUnknownKindsInRecorded(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.forgeApproval(t, "target = 'T\x1b[2J', viewer_login = 'v\x1b]0;x\x07'")
 	a := showApproval(t, f.repo.Dir, "feat/x")
@@ -257,6 +264,7 @@ func TestApprovalAttackUnknownKindsInRecorded(t *testing.T) {
 // The screens' opening is the TUI's: the screen to respond and to merge open when the
 // TUI's Prepare gives a preview, and not when it refuses.
 func TestApprovalAttackRespondMergeParityWithTUI(t *testing.T) {
+	t.Parallel()
 	type tc struct {
 		name  string
 		setup func(t *testing.T) *pubFixture
@@ -284,6 +292,7 @@ func TestApprovalAttackRespondMergeParityWithTUI(t *testing.T) {
 // Another person's pull request: the screen to review opens as the TUI's does, and not
 // once the author pushed (the TUI refuses with a head that moved).
 func TestApprovalAttackReviewParityWithTUI(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	giveTheirs(t, w, c.ID)

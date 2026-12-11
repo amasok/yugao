@@ -131,6 +131,7 @@ func (f *pubFixture) cliRun(t *testing.T, args ...string) (string, error) {
 // 1. The agent's tools ask GitHub nothing and send nothing, refuse what is not of the
 // form as a whole, and give the same shape.
 func TestAttackProposeReviewersToolsSendNothing(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	m := f.openMCP(t)
 	cs := connectMCP(t, &mcpserver.Server{Review: m.Review, Query: m.Query, Version: "test"})
@@ -224,6 +225,7 @@ func reviewerFlags(names []string) []string {
 
 // The CLI and the MCP tool give the same shape, and the user cannot propose.
 func TestAttackProposeReviewersSameShape(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	m := f.openMCP(t)
 	cs := connectMCP(t, &mcpserver.Server{Review: m.Review, Query: m.Query, Version: "test"})
@@ -273,6 +275,7 @@ func TestAttackProposeReviewersSameShape(t *testing.T) {
 
 // 2. What the screen did not show, or showed as not to be asked, is not queued.
 func TestAttackApprovePublishNotShown(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.AddUser("octocat")
 	f.pulls.AddUser("hubot")
@@ -379,6 +382,7 @@ func TestAttackApprovePublishNotShown(t *testing.T) {
 
 // A process that never opened the screen has no rows to vouch for anything.
 func TestAttackApprovePublishWithoutScreenInThisProcess(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.AddUser("octocat")
 	if _, err := f.s.Review.ProposeReviewers(ctx, agent, f.change, []string{"octocat"}); err != nil {
@@ -395,6 +399,7 @@ func TestAttackApprovePublishWithoutScreenInThisProcess(t *testing.T) {
 
 // More than the screen can show.
 func TestAttackApprovePublishTooMany(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
 	in := approveInput(p)
@@ -411,7 +416,7 @@ func TestAttackApprovePublishTooMany(t *testing.T) {
 
 // 3. What changed after the approval is not sent: held, or never reached.
 func TestAttackRequestChangedAfterApproval(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		do   func(f *pubFixture, t *testing.T)
@@ -453,6 +458,7 @@ func TestAttackRequestChangedAfterApproval(t *testing.T) {
 // The create's number written after the approval (it is not signed) must agree with the
 // signed link.
 func TestAttackRequestCreateNumberRewritten(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.RefuseRequests("nope")
 	f.approveAsking(t, "octocat")
@@ -483,6 +489,7 @@ func (f *pubFixture) exec(t *testing.T, q string) {
 
 // The signed link of the change is another pull request's than the create made.
 func TestAttackRequestOtherPullRequest(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.RefuseRequests("nope")
 	f.approveAsking(t, "octocat")
@@ -503,6 +510,7 @@ func TestAttackRequestOtherPullRequest(t *testing.T) {
 
 // 4. After the create is done the request still goes; once all is done nothing goes twice.
 func TestAttackRequestGoesAfterCreateDone(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.RefuseRequests("nope")
 	f.approveAsking(t, "octocat")
@@ -524,7 +532,7 @@ func TestAttackRequestGoesAfterCreateDone(t *testing.T) {
 }
 
 func TestAttackReplayOfDoneApprovalWithRequest(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct{ name, where string }{
 		{"all three", ``},
 		{"only the request", ` WHERE kind = 'request_reviews'`},
@@ -556,6 +564,7 @@ func TestAttackReplayOfDoneApprovalWithRequest(t *testing.T) {
 }
 
 func TestAttackReplayOfDoneApprovalWithoutRequest(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	if got := f.requestRows(t); strings.Contains(got, "request_reviews") {
@@ -576,6 +585,7 @@ func TestAttackReplayOfDoneApprovalWithoutRequest(t *testing.T) {
 // The revoke file takes the per-operation ids and nothing else; a replay of the approval
 // after the request is through is stopped.
 func TestAttackReplayAfterRequestThroughWithDiscard(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approveAsking(t, "octocat")
 	f.send(t)
@@ -591,6 +601,7 @@ func TestAttackReplayAfterRequestThroughWithDiscard(t *testing.T) {
 
 // 5. GitHub refuses the request: the pull request stands. The head moved: it still goes.
 func TestAttackRequestRefusedAndHeadMoved(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.RefuseRequests("Reviewer is not a collaborator")
 	f.approveAsking(t, "octocat")
@@ -636,6 +647,7 @@ func TestAttackRequestRefusedAndHeadMoved(t *testing.T) {
 
 // The head moves between the create and the request, in the same send.
 func TestAttackHeadMovesBetweenCreateAndRequest(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approveAsking(t, "octocat")
 	var once sync.Once
@@ -664,6 +676,7 @@ func TestAttackHeadMovesBetweenCreateAndRequest(t *testing.T) {
 
 // 6. The screen to respond.
 func TestAttackRespondTeamOnlyProposalOpens(t *testing.T) {
+	t.Parallel()
 	f := handedOffMine(t)
 	f.pulls.AddTeam("core")
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.Latest = nil })
@@ -710,6 +723,7 @@ func TestAttackRespondTeamOnlyProposalOpens(t *testing.T) {
 }
 
 func TestAttackRespondNotShown(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.pulls.AddUser("hubot")
 	f.pulls.AddUser("octocat")
@@ -774,6 +788,7 @@ func (f *pubFixture) requestRowsOfRespond(t *testing.T) string {
 
 // A user GitHub asks already is shown, and may not be picked even if the row says so.
 func TestAttackRespondRequestedRowPicked(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.pulls.AddUser("hubot")
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.Requested = append(r.Requested, "hubot") })
@@ -800,6 +815,7 @@ func TestAttackRespondRequestedRowPicked(t *testing.T) {
 // The request of a publish approval failed: the screen to respond, opened again, picks
 // them again; approving discards the old and the new one reaches GitHub.
 func TestAttackRespondAgainAfterPublishRequestFailed(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.RefuseRequests("nope")
 	f.approveAsking(t, "octocat")
@@ -861,6 +877,7 @@ func TestAttackRespondAgainAfterPublishRequestFailed(t *testing.T) {
 
 // 7. The lookup of names.
 func TestAttackLookupNotFoundMixed(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.AddUser("octocat")
 	f.pulls.AddUser("hubot")
@@ -894,6 +911,7 @@ func TestAttackLookupNotFoundMixed(t *testing.T) {
 }
 
 func TestAttackLookupTeamScopesMissing(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.AddUser("octocat")
 	f.pulls.AddTeam("core")
@@ -928,7 +946,7 @@ func TestAttackLookupTeamScopesMissing(t *testing.T) {
 }
 
 func TestAttackLookupWholeFailure(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, status := range []int{500, 429, 403, 401} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			f := newPubFixture(t)
@@ -971,6 +989,7 @@ func TestAttackLookupWholeFailure(t *testing.T) {
 }
 
 func TestAttackLookupRespondWholeFailure(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.s.Publish.WithReviewers([]string{"hubot"})
 	if _, err := f.s.Review.ProposeReviewers(ctx, agent, f.change, []string{"octocat", "octo/core"}); err != nil {
@@ -994,6 +1013,7 @@ func TestAttackLookupRespondWholeFailure(t *testing.T) {
 
 // A name typed on the screen: once a second, one of the form, a team of the owner's only.
 func TestAttackLookupReviewerTyped(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.AddUser("octocat")
 	if _, err := f.s.Publish.LookupReviewer(ctx, agent, f.change, "octocat"); err == nil {
@@ -1025,6 +1045,7 @@ func TestAttackLookupReviewerTyped(t *testing.T) {
 // The create is done and the request is not through: the push and the create are revoked
 // on their own, so they are not sent again when written back to pending.
 func TestAttackReplayOfPushAndCreateWhileRequestFailed(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.pulls.RefuseRequests("nope")
 	f.approveAsking(t, "octocat")

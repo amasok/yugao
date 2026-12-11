@@ -14,6 +14,7 @@ import (
 // browser's begin compares its JSON and its fingerprint), for the screens of a published
 // change too; a change of CI only, which no fingerprint covers, makes it another screen.
 func TestWebScreenAgainIsTheSameScreen(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	set, err := f.s.Publish.WebScreens(ctx, web)
 	if err != nil {

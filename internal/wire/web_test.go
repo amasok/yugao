@@ -12,7 +12,6 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/webauthn"
 	"github.com/amasok/yugao/internal/xdg"
@@ -23,20 +22,21 @@ import (
 // repository; the passkeys connected to Publish otherwise. It writes the XDG folder's
 // passkeys' file: not parallel.
 func TestOpenWeb(t *testing.T) {
-	if _, err := OpenWeb(ctx, t.TempDir()); !errors.Is(err, ErrWebOutside) {
+	t.Parallel()
+	if _, err := OpenWeb(ctx, t.TempDir(), WithEnv(tenv(t))); !errors.Is(err, ErrWebOutside) {
 		t.Errorf("outside = %v", err)
 	}
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n")
 	r.Commit("base")
-	key := approvalkey.New(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName))
+	key := approvalkey.New(filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.FileName))
 	creds := approvalkey.NewWebCredentials(key)
 	t.Cleanup(func() { os.Remove(creds.Path()) })
 	os.Remove(creds.Path())
 	if _, err := key.Sign([]byte("m")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OpenWeb(ctx, r.Dir); !errors.Is(err, app.ErrNoWebCredentials) {
+	if _, err := OpenWeb(ctx, r.Dir, WithEnv(tenv(t))); !errors.Is(err, app.ErrNoWebCredentials) {
 		t.Errorf("no passkey = %v", err)
 	}
 	pk, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -47,18 +47,18 @@ func TestOpenWeb(t *testing.T) {
 	if err := creds.Add(webauthn.Credential{ID: []byte("0123456789abcdef"), PublicKey: spki, Alg: webauthn.AlgES256}); err != nil {
 		t.Fatal(err)
 	}
-	ws, err := OpenWeb(ctx, r.Dir)
+	ws, err := OpenWeb(ctx, r.Dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if list, err := ws.Credentials.Load(); err != nil || len(list) != 1 {
 		t.Errorf("credentials = %v, %v", list, err)
 	}
-	if _, err := OpenWeb(ctx, r.Dir); !errors.Is(err, ErrWebRunning) {
+	if _, err := OpenWeb(ctx, r.Dir, WithEnv(tenv(t))); !errors.Is(err, ErrWebRunning) {
 		t.Errorf("a second yugao web = %v", err)
 	}
 	// The TUI runs alongside.
-	tui, err := Open(ctx, r.Dir)
+	tui, err := Open(ctx, r.Dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatalf("the TUI: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestOpenWeb(t *testing.T) {
 	if err := ws.Close(); err != nil {
 		t.Fatal(err)
 	}
-	ws, err = OpenWeb(ctx, r.Dir)
+	ws, err = OpenWeb(ctx, r.Dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatalf("after the first stopped: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestOpenWeb(t *testing.T) {
 	if err := os.Chmod(creds.Path(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OpenWeb(ctx, r.Dir); err == nil {
+	if _, err := OpenWeb(ctx, r.Dir, WithEnv(tenv(t))); err == nil {
 		t.Error("started with a passkeys' file others may read")
 	}
 }

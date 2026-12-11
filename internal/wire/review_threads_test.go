@@ -87,6 +87,7 @@ func (w *threadsFixture) thread(t *testing.T, node string) readmodel.Thread {
 // Someone's answer to the viewer's thread marks it 返事あり, with the author's push after it;
 // alice's thread answered is not the viewer's to wait on. The overview counts the viewer's.
 func TestTheirsAwaitingOnlyTheViewersThreads(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	mine := w.thread(t, "PRRT_mine")
 	if !mine.GitHub.Awaiting || !mine.GitHub.Mine || !mine.GitHub.NewPush {
@@ -108,6 +109,7 @@ func TestTheirsAwaitingOnlyTheViewersThreads(t *testing.T) {
 // The diff of the viewer's thread is from the commit it was made on to the head, of its file
 // only (c.go changed too and is not in it).
 func TestTheirsDiffSinceThread(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	mine := w.thread(t, "PRRT_mine")
 	d, err := w.s.Query.DiffRange(ctx, user, app.DiffInput{Change: w.id, Range: app.RangeThread, Thread: mine.ID})
@@ -122,6 +124,7 @@ func TestTheirsDiffSinceThread(t *testing.T) {
 // A reply to the viewer's thread and its resolve go without a review (a comment with nothing
 // written): GitHub gets the reply and the resolve, and no review.
 func TestTheirsReplyAndResolveWithoutReview(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	mine := w.thread(t, "PRRT_mine")
 	alice := w.thread(t, "PRRT_alice")
@@ -175,6 +178,7 @@ func TestTheirsReplyAndResolveWithoutReview(t *testing.T) {
 // thread's resolve chosen with it is not hidden on that row: it is a resolve row of its own,
 // shown and sent on its own.
 func TestTheirsUnsendableReplyKeepsResolveVisible(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	mine := w.thread(t, "PRRT_mine")
 	if _, err := w.s.Review.DraftReply(ctx, user, mine.ID, "確認しました"); err != nil {
@@ -217,6 +221,7 @@ func TestTheirsUnsendableReplyKeepsResolveVisible(t *testing.T) {
 // A resolve of alice's thread slipped into the screen (as a process that writes the screen's
 // values could) is not sent: GitHub says the viewer did not start it.
 func TestTheirsResolveOthersThreadNotSent(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	alice := w.thread(t, "PRRT_alice")
 	pv := w.prepareReview(t, w.id)

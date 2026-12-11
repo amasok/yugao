@@ -33,6 +33,7 @@ func fillTheirs(t *testing.T, db *sql.DB, first, n int) {
 
 // One under review.MaxOpenTheirs open changes: the next one still starts (#43 item 13).
 func TestTheirsLimitOneUnder(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	fillTheirs(t, w.rawDB(t), 0, review.MaxOpenTheirs-1)
 	c, _, err := w.s.Sync.StartTheirs(ctx, user, 2, nil)
@@ -48,6 +49,7 @@ func TestTheirsLimitOneUnder(t *testing.T) {
 // the count is taken again where the change is written, and the start is refused there
 // (#43 item 13).
 func TestTheirsLimitReachedWhileFetching(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	db := w.rawDB(t)
 	fillTheirs(t, db, 0, review.MaxOpenTheirs-1)
@@ -60,9 +62,10 @@ func TestTheirsLimitReachedWhileFetching(t *testing.T) {
 		}
 		return base.Transport.RoundTrip(r)
 	})}
-	s, err := Open(ctx, w.repo.Dir, WithGitHubClient(func(context.Context) (*github.Client, error) {
+	s, err := Open(ctx, w.repo.Dir, WithEnv(tenv(t)), WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(w.fake.URL+"/graphql"), github.WithHTTPClient(hooked))
 	}), WithWriteGap(time.Millisecond))
+
 	if err != nil {
 		t.Fatal(err)
 	}

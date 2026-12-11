@@ -12,6 +12,7 @@ import (
 // confirmation screen showed (#51): the change's row written after the screen opened (by
 // whoever can write the store) queues nothing.
 func TestAttackPublishRowChangedAfterOpening(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		setup func(f *pubFixture)
@@ -49,6 +50,7 @@ func TestAttackPublishRowChangedAfterOpening(t *testing.T) {
 // The screen's values are the user's: an approval without the repository or the branches
 // shown is refused.
 func TestPublishApproveNeedsShownBranches(t *testing.T) {
+	t.Parallel()
 	for _, clear := range []func(*app.ApproveInput){
 		func(in *app.ApproveInput) { in.Repo = "" },
 		func(in *app.ApproveInput) { in.Head = "" },
@@ -69,6 +71,7 @@ func TestPublishApproveNeedsShownBranches(t *testing.T) {
 
 // The screen does not open for a change whose head is its base.
 func TestPublishPrepareRefusesHeadIsBase(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.exec(t, `UPDATE changes SET head_branch = 'main'`)
 	if _, err := f.s.Publish.Prepare(ctx, user, f.change, false); !errors.Is(err, review.ErrSameBranch) {

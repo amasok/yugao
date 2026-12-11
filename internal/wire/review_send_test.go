@@ -73,6 +73,7 @@ func reviewWrites(ws []fakegithub.ReviewWrite) string {
 // The agent's line draft goes as one submitted review of the kind the user picked, on the
 // head, with the marker; a second send sends nothing more.
 func TestReviewSubmittedOnce(t *testing.T) {
+	t.Parallel()
 	w, thread := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -129,6 +130,7 @@ func (w *theirsFixture) reviewID(t *testing.T) string {
 // The answer of the submit lost: the next send finds the review by its marker and does not
 // submit again.
 func TestReviewLostAnswerNotSentAgain(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -156,6 +158,7 @@ func TestReviewLostAnswerNotSentAgain(t *testing.T) {
 // Stacked on a pending review: one is made on the head and the line comment added to it;
 // nothing is submitted.
 func TestReviewStackedOnPending(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -181,6 +184,7 @@ func TestReviewStackedOnPending(t *testing.T) {
 
 // The author pushes after the approval: nothing is sent and the operation is held.
 func TestReviewHeldWhenTheAuthorPushed(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -207,6 +211,7 @@ func TestReviewHeldWhenTheAuthorPushed(t *testing.T) {
 // The agent can neither open the screen nor approve, nor pick the kind; a comment review
 // with nothing in it is refused.
 func TestReviewOnlyTheUserApproves(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	for _, by := range []actor.Actor{agent, actor.Actor("agent:mcp:x")} {
@@ -233,6 +238,7 @@ func TestReviewOnlyTheUserApproves(t *testing.T) {
 
 // A line out of the diff is refused when drafted.
 func TestReviewDraftOutOfTheDiff(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	giveTheirs(t, w, c.ID)

@@ -40,6 +40,7 @@ func (f *pubFixture) addStranger(t *testing.T) {
 
 // Neither CLI nor MCP agents make the user's choices, delete a reply, or close a change.
 func TestAttackReplyAgentsCannotChoose(t *testing.T) {
+	t.Parallel()
 	f := handedOff(t)
 	line := f.lineThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, mcp, line.ID, "直しました"); err != nil {
@@ -79,6 +80,7 @@ func TestAttackReplyAgentsCannotChoose(t *testing.T) {
 // Another agent writer name cannot replace the user's draft either, and the agent rewriting
 // takes back both the pick and the resolve on sending.
 func TestAttackReplyRewriteTakesChoicesBack(t *testing.T) {
+	t.Parallel()
 	f := handedOffMine(t)
 	line := f.lineThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, mcp, line.ID, "一つ目"); err != nil {
@@ -113,6 +115,7 @@ func TestAttackReplyRewriteTakesChoicesBack(t *testing.T) {
 // What the agent may reach: nothing before the hand-off, never a bot's or an outsider's
 // thread (until the user gives it), and a thread it cannot see is not found.
 func TestAttackReplyReach(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -168,6 +171,7 @@ func TestAttackReplyReach(t *testing.T) {
 
 // A hold chosen for a thread that was handed keeps new comments from it.
 func TestAttackReplyHoldAfterHandOff(t *testing.T) {
+	t.Parallel()
 	f := handedOff(t)
 	line := f.lineThread(t)
 	if _, err := f.s.Review.SetHold(ctx, user, line.ID, review.HoldHold); err != nil {
@@ -199,6 +203,7 @@ func (f *pubFixture) closedBy(t *testing.T) string {
 
 // A local thread takes no reply draft and no GitHub choices.
 func TestAttackReplyLocalThread(t *testing.T) {
+	t.Parallel()
 	g := newPubFixture(t)
 	th, err := g.s.Review.AddComment(ctx, user, app.CommentInput{Change: g.change, Body: "ローカル", Path: "a.go", Side: "RIGHT", Line: 2})
 	if err != nil {
@@ -217,6 +222,7 @@ func TestAttackReplyLocalThread(t *testing.T) {
 
 // The limits of a reply's body.
 func TestAttackReplyBodyLimits(t *testing.T) {
+	t.Parallel()
 	f := handedOff(t)
 	line := f.lineThread(t)
 	max := strings.Repeat("a", review.MaxReplyBytes)
@@ -260,6 +266,7 @@ func TestAttackReplyBodyLimits(t *testing.T) {
 // After the pull request is closed, no local round trip goes on; GitHub's state is the last
 // sync's.
 func TestAttackReplyClosedPullRequest(t *testing.T) {
+	t.Parallel()
 	f := handedOff(t)
 	line := f.lineThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, mcp, line.ID, "直しました"); err != nil {
@@ -297,6 +304,7 @@ func TestAttackReplyClosedPullRequest(t *testing.T) {
 // A published change whose pull request is CLOSED (not merged) stays published until the
 // user closes it; in between nothing local goes on.
 func TestAttackReplyPRClosedStillPublished(t *testing.T) {
+	t.Parallel()
 	f := handedOff(t)
 	line := f.lineThread(t)
 	f.pulls.SetState(1, "CLOSED")
@@ -321,6 +329,7 @@ func TestAttackReplyPRClosedStillPublished(t *testing.T) {
 // Before any sync the state of the pull request is unknown and is taken as open; with the
 // link signature gone from the store the link cannot be trusted, and the user may close.
 func TestAttackReplyCloseNeedsEvidence(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	if err := f.s.Review.Close(ctx, user, f.change); !errors.Is(err, review.ErrPROpen) {
 		t.Fatalf("close before the first sync: %v", err)
@@ -343,6 +352,7 @@ func TestAttackReplyCloseNeedsEvidence(t *testing.T) {
 
 // wait and the branch's name.
 func TestAttackReplyBranchName(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -372,6 +382,7 @@ func TestAttackReplyBranchName(t *testing.T) {
 // The store written from the sandbox: a forged writer or choice does not widen what the
 // agent reaches, and what is shown is cleaned.
 func TestAttackReplyForgedRows(t *testing.T) {
+	t.Parallel()
 	f := handedOff(t)
 	line := f.lineThread(t)
 	db := f.rawDB(t)

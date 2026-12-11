@@ -33,6 +33,7 @@ func notMade(t *testing.T, f *plannedFixture) {
 // A branch over MaxPlannedBranch characters: the row's Branch is cut, its Head is whole,
 // and the review is started (and the shown row checked) with the whole one only.
 func TestPlannedStartAttackLongBranch(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
 	long := "feat/" + strings.Repeat("x", 195)
 	f.repo.Git("worktree", "add", "-q", "-b", long, filepath.Join(".worktrees", "long"), "main")
@@ -82,6 +83,7 @@ func TestPlannedStartAttackLongBranch(t *testing.T) {
 
 // Arguments that are not a row of the section: refused, no store made.
 func TestPlannedStartAttackNotARow(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
 	web := filepath.Join(f.folder, "web")
 	for _, c := range []struct{ name, dir, branch string }{
@@ -111,6 +113,7 @@ func TestPlannedStartAttackNotARow(t *testing.T) {
 
 // Without create, a repository with no store at all is ErrNoData: nothing made.
 func TestPlannedStartAttackNoDataWithoutCreate(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
 	web := filepath.Join(f.folder, "web")
 	_, err := cs.OpenPlanned(ctx, web, ".worktrees/search", "feat/search", false)
@@ -125,6 +128,7 @@ func TestPlannedStartAttackNoDataWithoutCreate(t *testing.T) {
 
 // A store of a newer yugao: neither opened nor changed, and not told to be moved.
 func TestPlannedStartAttackNewerStore(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
 	db := filepath.Join(f.repo.Dir, ".git", "yugao", "yugao.db")
 	d, err := sql.Open("sqlite", "file:"+db)
@@ -156,6 +160,7 @@ func TestPlannedStartAttackNewerStore(t *testing.T) {
 // The worktree's folder replaced after the confirmation by a link to another worktree, or
 // its HEAD detached: not started.
 func TestPlannedStartAttackWorktreeSwapped(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
 	wt := filepath.Join(f.repo.Dir, ".worktrees", "add-cache")
 	other := filepath.Join(f.repo.Dir, ".worktrees", "x")
@@ -176,6 +181,7 @@ func TestPlannedStartAttackWorktreeSwapped(t *testing.T) {
 }
 
 func TestPlannedStartAttackDetachedHead(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
 	g := gitfixture.At(t, filepath.Join(f.repo.Dir, ".worktrees", "add-cache"))
 	g.Git("checkout", "-q", "--detach")
@@ -188,8 +194,9 @@ func TestPlannedStartAttackDetachedHead(t *testing.T) {
 // The branch gets a change from another process after the row was read: the store opens,
 // and starting says so with the change's id (ExistsError), not a second change.
 func TestPlannedStartAttackExistsMeanwhile(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
-	other, err := Open(ctx, f.repo.Dir)
+	other, err := Open(ctx, f.repo.Dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,6 +220,7 @@ func TestPlannedStartAttackExistsMeanwhile(t *testing.T) {
 // A yugao/ put in place (as a link to a store somewhere else) after the confirmation said
 // there was none: ErrNotNew, and what it leads to is not opened, migrated or written.
 func TestPlannedStartAttackStoreLinkedMeanwhile(t *testing.T) {
+	t.Parallel()
 	f, cs := plannedCross(t)
 	target := t.TempDir()
 	if err := os.WriteFile(filepath.Join(target, "marker"), []byte("x"), 0o600); err != nil {
@@ -235,8 +243,9 @@ func TestPlannedStartAttackStoreLinkedMeanwhile(t *testing.T) {
 // the JSON is the same as without the reader (but for read_at), and the MCP server's
 // planned is the status command's, byte for byte.
 func TestStatusPlannedAttackNotAskedSameBytes(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
-	plain, err := OpenStatus(ctx, f.repo.Dir)
+	plain, err := OpenStatus(ctx, f.repo.Dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}

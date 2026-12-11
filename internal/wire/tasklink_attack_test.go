@@ -18,6 +18,7 @@ import (
 // The body at the bound with the link is offered and sent whole; one byte more leaves the
 // link out with a note, and the description is never changed.
 func TestAttackTaskLinkBodyBound(t *testing.T) {
+	t.Parallel()
 	link := outbox.TaskURL("111")
 	suffix := "\n\nAsana のタスク: " + link
 	for _, extra := range []int{0, 1} {
@@ -61,7 +62,7 @@ func TestAttackTaskLinkBodyBound(t *testing.T) {
 // folder's path has no link in it (macOS's t.TempDir is under /var, a link, which would
 // stop the check for another reason).
 func TestAttackTaskLinkGitdirRewritten(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		dotgit func(t *testing.T, f *pubFixture, other string)
@@ -100,6 +101,7 @@ func TestAttackTaskLinkGitdirRewritten(t *testing.T) {
 // whose .git names this git directory back is the same on disk, so it is read too; making
 // that needs writing the folder itself, which could as well write the work tree's file.
 func TestTaskLinkWorktreeMoved(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.repo.Switch("main")
 	wt := filepath.Join(f.repo.Dir, ".worktrees", "feat-x")
@@ -132,6 +134,7 @@ func write(t *testing.T, p, s string) {
 
 // The head's work tree is a link to another folder.
 func TestAttackTaskLinkWorktreeIsALink(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.repo.Switch("main")
 	real := filepath.Join(f.repo.Dir, ".worktrees", "real")
@@ -150,6 +153,7 @@ func TestAttackTaskLinkWorktreeIsALink(t *testing.T) {
 // Approving again keeps what the user chose: left in stays in when the file is there,
 // and a file gone after approval does not stop a held send from keeping its approved link.
 func TestAttackTaskLinkFileRemovedBeforeReapprove(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	writeTask(t, f.repo.Dir, `{"task": "111"}`)
 	p := f.prepare(t)
@@ -183,6 +187,7 @@ func TestAttackTaskLinkFileRemovedBeforeReapprove(t *testing.T) {
 
 // An approval made without a link has no task_link in its payload, and is sent as before.
 func TestAttackTaskLinkOldApprovalPayload(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	db := f.rawDB(t)
@@ -201,6 +206,7 @@ func TestAttackTaskLinkOldApprovalPayload(t *testing.T) {
 
 // A task_link of the payload that TaskURL does not make is held, even if put in alone.
 func TestAttackTaskLinkForeignURLInPayload(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	db := f.rawDB(t)

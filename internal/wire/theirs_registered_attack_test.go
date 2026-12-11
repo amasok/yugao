@@ -10,7 +10,6 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/workspace"
@@ -22,9 +21,10 @@ import (
 // openMCPAt is openMCP for a directory other than the fixture's repository.
 func (f *pubFixture) openMCPAt(t *testing.T, dir string) *Services {
 	t.Helper()
-	s, err := OpenMCP(ctx, dir, WithGitHubClient(func(context.Context) (*github.Client, error) {
+	s, err := OpenMCP(ctx, dir, WithEnv(tenv(t)), WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
 	}), func(o *options) { o.stateDir = f.stateDir })
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +34,7 @@ func (f *pubFixture) openMCPAt(t *testing.T, dir string) *Services {
 
 // The registration names another repository than the store's: refused before GitHub.
 func TestAttackMCPTheirsRegistrationDiffersFromStore(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	w.register(t, "other/hello")
 	m := w.openMCP(t)
@@ -42,6 +43,7 @@ func TestAttackMCPTheirsRegistrationDiffersFromStore(t *testing.T) {
 
 // A registered name with a longer/shorter owner, or a prefix of the right one, is not it.
 func TestAttackMCPTheirsRegistrationNotAPrefixMatch(t *testing.T) {
+	t.Parallel()
 	for _, gh := range []string{"octo/hell", "oct/hello", "octo/hello2", "xocto/hello"} {
 		t.Run(gh, func(t *testing.T) {
 			w := readyForMCP(t)
@@ -54,10 +56,11 @@ func TestAttackMCPTheirsRegistrationNotAPrefixMatch(t *testing.T) {
 // The registration is read at every start: one taken away while the server runs stops it,
 // one changed to another repository stops it.
 func TestAttackMCPTheirsRegistrationChangesWhileRunning(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	w.register(t, "octo/hello")
 	m := w.openMCP(t)
-	fo, err := workspace.New(xdg.ConfigDir(env.OS()), filepath.Dir(w.repo.Dir))
+	fo, err := workspace.New(xdg.ConfigDir(tenv(t)), filepath.Dir(w.repo.Dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +74,7 @@ func TestAttackMCPTheirsRegistrationChangesWhileRunning(t *testing.T) {
 
 // A repository registered under another case of its name is not the registered one.
 func TestAttackMCPTheirsNameCase(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	name := filepath.Base(w.repo.Dir)
 	up := strings.ToUpper(name)
@@ -92,6 +96,7 @@ func TestAttackMCPTheirsNameCase(t *testing.T) {
 
 // The server opened through a symbolic link to the folder is the same repository.
 func TestAttackMCPTheirsOpenedThroughFolderLink(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	w.register(t, "octo/hello")
 	link := filepath.Join(t.TempDir(), "link")
@@ -107,6 +112,7 @@ func TestAttackMCPTheirsOpenedThroughFolderLink(t *testing.T) {
 // A symbolic link to the repository, in a folder that registers the link's name, is not
 // a registered repository of that name: the registration is of the real one.
 func TestAttackMCPTheirsRepoLinkedFromRegisteredFolder(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	folder := t.TempDir()
 	if err := os.Symlink(w.repo.Dir, filepath.Join(folder, "alias")); err != nil {
@@ -125,6 +131,7 @@ func TestAttackMCPTheirsRepoLinkedFromRegisteredFolder(t *testing.T) {
 
 // A linked worktree of the registered repository shares its common directory: it starts.
 func TestAttackMCPTheirsFromLinkedWorktree(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	w.register(t, "octo/hello")
 	wt := filepath.Join(t.TempDir(), "wt")
@@ -139,6 +146,7 @@ func TestAttackMCPTheirsFromLinkedWorktree(t *testing.T) {
 // A linked worktree inside another registered folder does not borrow that folder's
 // registration of its own name: the common directory decides.
 func TestAttackMCPTheirsWorktreeNamedLikeRegistered(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	folder := t.TempDir()
 	wt := filepath.Join(folder, "reg")
@@ -157,6 +165,7 @@ func TestAttackMCPTheirsWorktreeNamedLikeRegistered(t *testing.T) {
 // The .git moved elsewhere and linked back: the common directory is the real one, in a
 // folder that is not registered.
 func TestAttackMCPTheirsGitDirIsALink(t *testing.T) {
+	t.Parallel()
 	w := readyForMCP(t)
 	w.register(t, "octo/hello")
 	m0 := w.openMCP(t)
@@ -174,9 +183,10 @@ func TestAttackMCPTheirsGitDirIsALink(t *testing.T) {
 	}
 	n := len(w.fake.Queries())
 	// #54: the server does not open the store through a linked .git at all.
-	m, err := OpenMCP(ctx, w.repo.Dir, WithGitHubClient(func(context.Context) (*github.Client, error) {
+	m, err := OpenMCP(ctx, w.repo.Dir, WithEnv(tenv(t)), WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(w.fake.URL+"/graphql"), github.WithHTTPClient(w.fake.Client()))
 	}), func(o *options) { o.stateDir = w.stateDir })
+
 	if !errors.Is(err, ErrForeignGitDir) {
 		if m != nil {
 			m.Close()
@@ -190,6 +200,7 @@ func TestAttackMCPTheirsGitDirIsALink(t *testing.T) {
 
 // The user's TUI start is unchanged: no registration needed.
 func TestAttackUserStartNeedsNoRegistration(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	if _, _, err := w.s.Sync.StartTheirs(ctx, user, 2, nil); err != nil {
 		t.Fatal(err)
@@ -201,6 +212,7 @@ func TestAttackUserStartNeedsNoRegistration(t *testing.T) {
 // a theirs change exists, the MCP server's sync, the TUI's fetch and the fast-forward's
 // LinkedPR all refuse, and GitHub is not asked.
 func TestAttackRewrittenRepoMetaStopsEveryOtherPath(t *testing.T) {
+	t.Parallel()
 	for name, rewrite := range map[string]func(t *testing.T, w *theirsFixture){
 		"repo_meta": func(t *testing.T, w *theirsFixture) {
 			if _, err := w.rawDB(t).Exec(`UPDATE repo_meta SET owner = 'attacker', name = 'evil'`); err != nil {

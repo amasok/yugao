@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
@@ -28,7 +27,8 @@ import (
 // - folders.toml read-only migration boundaries (symlink, corrupt, >1000 entries, untouched)
 
 func TestAttackCrossNeverRunsGHQ(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
+	setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -41,8 +41,8 @@ func TestAttackCrossNeverRunsGHQ(t *testing.T) {
 
 	// Hostile ghq at the front of PATH that writes a marker and fails violently.
 	marker := filepath.Join(base, "ghq-invoked")
-	t.Setenv("PATH", gitOnlyPATH(t, marker))
-	t.Setenv("GHQ_ROOT", ghqRoot)
+	setVar(t, "PATH", gitOnlyPATH(t, marker))
+	setVar(t, "GHQ_ROOT", ghqRoot)
 
 	fake := fakegithub.New(t)
 	fake.ServeOthers("me").Repo("octo", "hello", fakegithub.OtherPR{Number: 12, Author: "alice", Title: "Hi", Users: []string{"me"}})
@@ -51,9 +51,10 @@ func TestAttackCrossNeverRunsGHQ(t *testing.T) {
 	if err := os.MkdirAll(launch, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := OpenCross(ctx, launch, WithGitHubClient(func(context.Context) (*github.Client, error) {
+	cs, err := OpenCross(ctx, launch, WithEnv(tenv(t)), WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
 	}))
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +104,8 @@ func TestAttackCrossNeverRunsGHQ(t *testing.T) {
 }
 
 func TestAttackCrossDisappearedPathNotMissingAndNoGHQ(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
+	setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +117,7 @@ func TestAttackCrossDisappearedPathNotMissingAndNoGHQ(t *testing.T) {
 	regPath := filepath.Join(base, "work", "hello")
 	mkRepo(t, regPath)
 
-	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+	reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: regPath}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -130,10 +132,10 @@ func TestAttackCrossDisappearedPathNotMissingAndNoGHQ(t *testing.T) {
 	}
 
 	marker := filepath.Join(base, "ghq-called")
-	t.Setenv("PATH", gitOnlyPATH(t, marker))
-	t.Setenv("GHQ_ROOT", ghqRoot)
+	setVar(t, "PATH", gitOnlyPATH(t, marker))
+	setVar(t, "GHQ_ROOT", ghqRoot)
 
-	cs, err := OpenCross(ctx, base)
+	cs, err := OpenCross(ctx, base, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +160,8 @@ func TestAttackCrossDisappearedPathNotMissingAndNoGHQ(t *testing.T) {
 }
 
 func TestAttackCrossDuplicateCommonDirRefused(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
+	setVar(t, "XDG_CONFIG_HOME", t.TempDir())
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -179,18 +182,19 @@ func TestAttackCrossDuplicateCommonDirRefused(t *testing.T) {
 
 	// Bypass Registry.Add's duplicate guard by writing repos.toml directly.
 	tomlBody := fmt.Sprintf("version = 1\n[planned]\nworktrees = \".worktrees\"\n[[repo]]\ngithub = \"octo/bare\"\npath = %q\n[[repo]]\ngithub = \"octo/bare\"\npath = %q\n", proj, subGit)
-	if err := os.MkdirAll(xdg.ConfigDir(env.OS()), 0o700); err != nil {
+	if err := os.MkdirAll(xdg.ConfigDir(tenv(t)), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(xdg.ConfigDir(tenv(t)), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	fake := fakegithub.New(t)
 	fake.ServeOthers("me")
-	cs, err := OpenCross(ctx, base, WithGitHubClient(func(context.Context) (*github.Client, error) {
+	cs, err := OpenCross(ctx, base, WithEnv(tenv(t)), WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
 	}))
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,6 +229,7 @@ func TestAttackCrossDuplicateCommonDirRefused(t *testing.T) {
 }
 
 func TestAttackCrossFoldersTOMLReadOnlyBoundaries(t *testing.T) {
+	t.Parallel()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -235,8 +240,8 @@ func TestAttackCrossFoldersTOMLReadOnlyBoundaries(t *testing.T) {
 	}
 
 	t.Run("symlink folders.toml", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		cfgDir := xdg.ConfigDir(env.OS())
+		setVar(t, "XDG_CONFIG_HOME", t.TempDir())
+		cfgDir := xdg.ConfigDir(tenv(t))
 		if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -248,7 +253,7 @@ func TestAttackCrossFoldersTOMLReadOnlyBoundaries(t *testing.T) {
 		if err := os.Symlink(victim, filepath.Join(cfgDir, workspace.FoldersFile)); err != nil {
 			t.Fatal(err)
 		}
-		cs, err := OpenCross(ctx, launch)
+		cs, err := OpenCross(ctx, launch, WithEnv(tenv(t)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -278,8 +283,8 @@ func TestAttackCrossFoldersTOMLReadOnlyBoundaries(t *testing.T) {
 			{"wide mode", []byte("version = 1\n"), 0o666},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-				cfgDir := xdg.ConfigDir(env.OS())
+				setVar(t, "XDG_CONFIG_HOME", t.TempDir())
+				cfgDir := xdg.ConfigDir(tenv(t))
 				if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 					t.Fatal(err)
 				}
@@ -291,7 +296,7 @@ func TestAttackCrossFoldersTOMLReadOnlyBoundaries(t *testing.T) {
 					t.Fatal(err)
 				}
 				beforeSum := sha256.Sum256(tc.data)
-				cs, err := OpenCross(ctx, launch)
+				cs, err := OpenCross(ctx, launch, WithEnv(tenv(t)))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -317,8 +322,8 @@ func TestAttackCrossFoldersTOMLReadOnlyBoundaries(t *testing.T) {
 	})
 
 	t.Run("over 1000 entries and unmovable counts", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		cfgDir := xdg.ConfigDir(env.OS())
+		setVar(t, "XDG_CONFIG_HOME", t.TempDir())
+		cfgDir := xdg.ConfigDir(tenv(t))
 		if err := os.MkdirAll(cfgDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -339,7 +344,7 @@ func TestAttackCrossFoldersTOMLReadOnlyBoundaries(t *testing.T) {
 		}
 		before, _ := os.ReadFile(fp)
 
-		cs, err := OpenCross(ctx, launch)
+		cs, err := OpenCross(ctx, launch, WithEnv(tenv(t)))
 		if err != nil {
 			t.Fatal(err)
 		}

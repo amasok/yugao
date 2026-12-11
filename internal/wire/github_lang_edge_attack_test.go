@@ -46,7 +46,7 @@ func TestAttackGitHubLangLegacyWithoutTaskLinkAndPendingEnToJa(t *testing.T) {
 			t.Errorf("digest = %s, want legacy %s", rawDigest, want)
 		}
 
-		i18n.SetDefault(i18n.Ja)
+		i18n.SetDefaultForTests(t, i18n.Ja)
 		r := f.send(t)
 		if r.PRNumber != 1 || r.Stopped != "" {
 			t.Fatalf("send = %+v (%s)", r, f.states(t))
@@ -82,7 +82,7 @@ func TestAttackGitHubLangLegacyWithoutTaskLinkAndPendingEnToJa(t *testing.T) {
 			t.Errorf("english pending payloads contain lang: count=%d", nLang)
 		}
 
-		i18n.SetDefault(i18n.Ja)
+		i18n.SetDefaultForTests(t, i18n.Ja)
 		res := f.send(t)
 		if len(res.Responded) == 0 || res.Stopped != "" || !res.Stacked {
 			t.Fatalf("send = %+v (%s)", res, f.states(t))
@@ -256,7 +256,7 @@ func TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa(t *testing.T) {
 		f.send(t)
 		f.pulls.SetViewer("U_me", "me")
 
-		i18n.SetDefault(i18n.Ja)
+		i18n.SetDefaultForTests(t, i18n.Ja)
 		again, err := f.s.Publish.Prepare(ctx, user, f.change, true)
 		if err != nil {
 			t.Fatal(err)
@@ -280,6 +280,7 @@ func TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa(t *testing.T) {
 }
 
 func TestAttackGitHubLangTamperedEdgeValuesInDBAndShow(t *testing.T) {
+	t.Parallel()
 	badValues := []struct {
 		name string
 		val  string

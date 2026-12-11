@@ -19,6 +19,7 @@ import (
 // worktree), the store is made in the bare repository (G/yugao/yugao.db), and the two
 // worktrees read the same store (5 章「開く」).
 func TestOpenBareWorktrees(t *testing.T) {
+	t.Parallel()
 	forms := map[string]int{"P/.git": gitfixture.FormDotGit, "P/.bare": gitfixture.FormDotBare, "name.git": gitfixture.FormNameGit}
 	for name, form := range forms {
 		t.Run(name, func(t *testing.T) {
@@ -57,34 +58,35 @@ func TestOpenBareWorktrees(t *testing.T) {
 // The bare repository itself (outside every worktree) is refused by the TUI's Locate, the
 // CLI's status and Open alike, and no G/yugao is made (5 章).
 func TestBareItselfRefused(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
-	if p, err := Locate(ctx, b.Common); !errors.Is(err, gitrepo.ErrBare) || p.Cross {
+	if p, err := Locate(ctx, b.Common, WithEnv(tenv(t))); !errors.Is(err, gitrepo.ErrBare) || p.Cross {
 		t.Errorf("Locate(bare) = %+v, %v", p, err)
 	}
-	if _, err := OpenStatus(ctx, b.Common); !errors.Is(err, gitrepo.ErrBare) {
+	if _, err := OpenStatus(ctx, b.Common, WithEnv(tenv(t))); !errors.Is(err, gitrepo.ErrBare) {
 		t.Errorf("OpenStatus(bare) = %v", err)
 	}
-	if _, err := OpenApproval(ctx, b.Common); !errors.Is(err, gitrepo.ErrBare) {
+	if _, err := OpenApproval(ctx, b.Common, WithEnv(tenv(t))); !errors.Is(err, gitrepo.ErrBare) {
 		t.Errorf("OpenApproval(bare) = %v", err)
 	}
-	if _, err := Open(ctx, b.Common); !errors.Is(err, gitrepo.ErrBare) {
+	if _, err := Open(ctx, b.Common, WithEnv(tenv(t))); !errors.Is(err, gitrepo.ErrBare) {
 		t.Errorf("Open(bare) = %v", err)
 	}
-	if _, err := OpenMCP(ctx, b.Common); !errors.Is(err, gitrepo.ErrBare) {
+	if _, err := OpenMCP(ctx, b.Common, WithEnv(tenv(t))); !errors.Is(err, gitrepo.ErrBare) {
 		t.Errorf("OpenMCP(bare) = %v", err)
 	}
 	if _, err := os.Lstat(filepath.Join(b.Common, store.DirName)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("G/yugao was made: %v", err)
 	}
 	// In a worktree, the status opens.
-	if _, err := OpenStatus(ctx, b.Main.Dir); err != nil {
+	if _, err := OpenStatus(ctx, b.Main.Dir, WithEnv(tenv(t))); err != nil {
 		t.Errorf("OpenStatus(worktree) = %v", err)
 	}
 }
 
 // A plain repository and a bare one with a fetch refspec have no LocalBase.
 func TestLocalBaseNone(t *testing.T) {
+	t.Parallel()
 	_, s := setup(t)
 	if n, m := s.LocalBase(i18n.Ja); n != "" || m != "" {
 		t.Errorf("LocalBase(plain) = %q, %q", n, m)

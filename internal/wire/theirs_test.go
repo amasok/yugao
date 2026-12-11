@@ -95,6 +95,7 @@ func noMutation(t *testing.T, fake *fakegithub.Server) {
 }
 
 func TestStartTheirsFetchesWithoutCheckingOut(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	headBefore, branchBefore := w.ref(t, "HEAD"), w.ref(t, "refs/heads/feat/x")
 	c := w.start(t)
@@ -143,6 +144,7 @@ func TestStartTheirsFetchesWithoutCheckingOut(t *testing.T) {
 func ptrTo(s string) *string { return &s }
 
 func TestStartTheirsRefusesTheViewersOwnPR(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	w.pulls.Add(fakegithub.PR{Number: 3, Head: "mine", Base: "main", Title: "mine"})
 	w.pulls.EditReview(3, func(r *fakegithub.ReviewData) { r.HeadOID, r.BaseOID = w.head, w.repo.OID("main") })
@@ -155,6 +157,7 @@ func TestStartTheirsRefusesTheViewersOwnPR(t *testing.T) {
 }
 
 func TestTheirsFollowsAPushAndClosesWithThePR(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	// A local thread on the first head.
@@ -202,6 +205,7 @@ func TestTheirsFollowsAPushAndClosesWithThePR(t *testing.T) {
 }
 
 func TestTheirsLinkRewrittenIsNotSynced(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	db := w.rawDB(t)
@@ -234,6 +238,7 @@ func TestTheirsLinkRewrittenIsNotSynced(t *testing.T) {
 // The pull request read of another repository than the one confirmed (the store's
 // repo_meta rewritten from a sandbox) is not fetched nor signed.
 func TestStartTheirsOfAnotherRepositoryIsRefused(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	if _, _, err := w.s.Sync.StartTheirsOf(ctx, user, 2, "attacker/evil", nil); !errors.Is(err, app.ErrRepoMismatch) {
 		t.Fatalf("other repository = %v", err)
@@ -258,6 +263,7 @@ func TestStartTheirsOfAnotherRepositoryIsRefused(t *testing.T) {
 }
 
 func TestMCPStartsTheirsAndTheCLIDoesNot(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	w.start(t) // the TUI made the key
 	if err := w.s.Review.Close(ctx, user, "pr:2"); err != nil {

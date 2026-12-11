@@ -26,6 +26,7 @@ func (w *theirsFixture) board(t *testing.T, id string) *readmodel.GHBoard {
 }
 
 func TestOwnReviewNotNewAfterSync(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	conv := w.convThread(t, id)

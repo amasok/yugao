@@ -37,6 +37,7 @@ func linkOIDs(th readmodel.Thread) map[string]readmodel.FixCommit {
 // the change's range into the log: mark_addressed would accept it, and a trailer in the
 // forged record would link it.
 func TestAttackForgedLogRecord(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	mainOID := r.OID("main")
 	r.Write("a.go", lines(60, with(map[int]string{50: "x"})))
@@ -59,6 +60,7 @@ func TestAttackForgedLogRecord(t *testing.T) {
 // Many trailers (more than the cap) and hostile values: few warnings, none with a raw
 // control or direction character, and nothing is linked.
 func TestAttackManyTrailers(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	var b strings.Builder
 	b.WriteString("fix\n\n")
@@ -83,7 +85,7 @@ func TestAttackManyTrailers(t *testing.T) {
 
 // One commit names more threads than the per-thread cap allows commits: the cap holds.
 func TestAttackLinkCap(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	for i := 0; i < review.MaxLinksPerThread+5; i++ {
 		r.Write("f.txt", fmt.Sprintf("%d\n", i))
@@ -98,6 +100,7 @@ func TestAttackLinkCap(t *testing.T) {
 // A trailer on a commit before the merge-base, or on a commit that was never in the range,
 // is not linked.
 func TestAttackTrailerOutsideRange(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Switch("main")
 	r.Write("m.go", "m\n")
@@ -114,6 +117,7 @@ func TestAttackTrailerOutsideRange(t *testing.T) {
 // amend: the oid changes. A trailer link follows; if the trailer is dropped it goes; an
 // explicit link is lost, and not lost again once the old commit is back in the range.
 func TestAttackAmendAndComeBack(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "x"})))
 	old := r.Commit("fix\n\nYugao-Thread: " + th.ID)
@@ -147,6 +151,7 @@ func TestAttackAmendAndComeBack(t *testing.T) {
 
 // Explicit link: lost on amend, found again on reset.
 func TestAttackExplicitLostAndFound(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "x"})))
 	old := r.Commit("fix")
@@ -168,6 +173,7 @@ func TestAttackExplicitLostAndFound(t *testing.T) {
 // mark_addressed: the user may not; a commit of another change's range; duplicates make
 // one link; a commit already linked to another thread is fine for this one.
 func TestAttackMarkAddressedMore(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "x"})))
 	fix := r.Commit("fix")
@@ -215,6 +221,7 @@ func TestAttackMarkAddressedMore(t *testing.T) {
 // get_diff range thread: a thread of only the user's drafts is not visible to the agent,
 // another change's thread is refused when the change is named.
 func TestAttackDiffThreadVisibility(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	// A user's draft thread (after the hand-off, the user's new thread is a draft).
 	draft, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "draft", Path: "a.go", Line: 42})
@@ -257,6 +264,7 @@ func TestAttackDiffThreadVisibility(t *testing.T) {
 // is rewritten so that the seen head is gone entirely (the object is pruned from the
 // branch history but still exists): a note.
 func TestAttackSinceReviewAncestry(t *testing.T) {
+	t.Parallel()
 	r, s, c, _ := setup60(t)
 	seen := c.HeadOID
 	r.Write("b.go", "b\n")
@@ -280,6 +288,7 @@ func TestAttackSinceReviewAncestry(t *testing.T) {
 
 // Before the agent was ever handed the change, since_review is the whole diff and says so.
 func TestAttackSinceReviewNeverHandedOff(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("a.go", lines(10, nil))
 	r.Commit("base")
@@ -300,7 +309,7 @@ func TestAttackSinceReviewNeverHandedOff(t *testing.T) {
 // moves. Whatever interleaving: no thread is lost, and every thread that is not outdated
 // points at the text it was made on.
 func TestAttackRefreshConcurrent(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	r, s1, c, th := setup60(t)
 	s2 := open(t, r.Dir)
 	content := lines(60, with(nil))

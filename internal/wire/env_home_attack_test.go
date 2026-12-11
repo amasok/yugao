@@ -30,9 +30,14 @@ func askRefusedAsHome(t *testing.T, e env.Env, dir string) (refused bool, err er
 // refused, the process's own HOME is not (it is just a folder), and without HOME in the Env
 // no folder is taken for the home.
 func TestAttackExchangeDirHomeIsTheEnvs(t *testing.T) {
+	t.Parallel()
 	envHome := realTemp(t)
-	procHome := realTemp(t)
-	t.Setenv("HOME", procHome)
+	// The process's HOME (testguard's private folder), read and not set: the test runs in
+	// parallel.
+	procHome, err := filepath.EvalSymlinks(os.Getenv("HOME"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	base := t.TempDir()
 	cfg := map[string]string{"XDG_CONFIG_HOME": filepath.Join(base, "c"), "XDG_DATA_HOME": filepath.Join(base, "d"), "XDG_CACHE_HOME": filepath.Join(base, "k")}
 	with := func(m map[string]string) env.Env {
@@ -88,7 +93,7 @@ func realTemp(t *testing.T) string {
 // The home of Services built without HOME in the Env is none: building them neither fails
 // nor reads the process's HOME (newOptions, once).
 func TestAttackNewOptionsHomeDecidedOnce(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
 	e := noHomeEnv(t)
 	o := newOptions([]Option{WithEnv(e)})
 	if o.home != "" {
@@ -98,10 +103,9 @@ func TestAttackNewOptionsHomeDecidedOnce(t *testing.T) {
 	if o := newOptions([]Option{WithEnv(env.Map(map[string]string{"HOME": ""}))}); o.home != "" {
 		t.Errorf("empty HOME: home %q", o.home)
 	}
-	// A later change of the process's HOME changes nothing: the Env decides.
+	// The Env decides, not the process's HOME (testguard's private folder).
 	mine := t.TempDir()
 	o = newOptions([]Option{WithEnv(env.Map(map[string]string{"HOME": mine}))})
-	t.Setenv("HOME", t.TempDir())
 	if o.home != mine || o.registry() == nil {
 		t.Errorf("home %q, want %q", o.home, mine)
 	}

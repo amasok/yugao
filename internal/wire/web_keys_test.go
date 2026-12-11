@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/approvalkey"
-	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/webauthn"
 	"github.com/amasok/yugao/internal/xdg"
@@ -20,17 +19,18 @@ import (
 // adds starts `yugao web`, one it removes is gone for it (design.md 3.1). The MCP server
 // has none. It writes the XDG folder's passkeys' file: not parallel.
 func TestTUIKeysAreYugaoWebs(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n")
 	r.Commit("base")
-	key := approvalkey.New(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName))
+	key := approvalkey.New(filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.FileName))
 	path := approvalkey.NewWebCredentials(key).Path()
 	os.Remove(path)
 	t.Cleanup(func() { os.Remove(path) })
 	if _, err := key.Sign([]byte("m")); err != nil {
 		t.Fatal(err)
 	}
-	s, err := Open(ctx, r.Dir)
+	s, err := Open(ctx, r.Dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestTUIKeysAreYugaoWebs(t *testing.T) {
 	if err := s.WebCredentials().Add(c); err != nil {
 		t.Fatal(err)
 	}
-	ws, err := OpenWeb(ctx, r.Dir)
+	ws, err := OpenWeb(ctx, r.Dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatalf("yugao web after the TUI added a key: %v", err)
 	}
@@ -52,7 +52,7 @@ func TestTUIKeysAreYugaoWebs(t *testing.T) {
 	if ws.VersionChanged(ctx) {
 		t.Error("the version changed on its own")
 	}
-	cs := &CrossServices{configDir: xdg.ConfigDir(env.OS())} // as OpenCross makes it
+	cs := &CrossServices{configDir: xdg.ConfigDir(tenv(t))} // as OpenCross makes it
 	if list, err := cs.WebCredentials().Load(); err != nil || len(list) != 1 {
 		t.Errorf("the cross-repo view's keys = %v, %v", list, err)
 	}
@@ -62,7 +62,7 @@ func TestTUIKeysAreYugaoWebs(t *testing.T) {
 	if list, err := ws.Credentials.Load(); err != nil || len(list) != 0 {
 		t.Errorf("yugao web's keys after the TUI removed it = %v, %v", list, err)
 	}
-	m, err := OpenMCP(ctx, r.Dir)
+	m, err := OpenMCP(ctx, r.Dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)
 	}

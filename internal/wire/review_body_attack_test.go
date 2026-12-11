@@ -40,6 +40,7 @@ func convCount(t *testing.T, s *Services, id string) int {
 
 // Many syncs (also from another process) make one conversation thread only.
 func TestAttackEmptyConversationOnce(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	m := w.openMCP(t)
@@ -58,6 +59,7 @@ func TestAttackEmptyConversationOnce(t *testing.T) {
 
 // On the viewer's own pull request an empty conversation makes no thread, as before.
 func TestAttackEmptyConversationOursNone(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.HeadOID = f.repo.OID("feat/x") })
 	for i := 0; i < 2; i++ {
@@ -76,6 +78,7 @@ func TestAttackEmptyConversationOursNone(t *testing.T) {
 
 // The empty thread does not count as work for anyone.
 func TestAttackEmptyConversationCounts(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	ov, err := w.s.Query.Overview(ctx, user, c.ID)
@@ -135,6 +138,7 @@ func mcpTool(t *testing.T, cs *mcpsdk.ClientSession, tool string, args map[strin
 // The agent finds the empty conversation through list_threads and drafts the body with
 // draft_reply; the user approves and it goes as a review of only a body. The CLI too.
 func TestAttackEmptyConversationMCPAndCLI(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	giveTheirs(t, w, c.ID)
@@ -193,6 +197,7 @@ func TestAttackEmptyConversationMCPAndCLI(t *testing.T) {
 // A body sent, then synced: GitHub's review body lands in the same single conversation
 // thread, however many times it is synced.
 func TestAttackEmptyConversationAfterSend(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	w.draftBody(t, c.ID, "送った本文")
@@ -228,6 +233,7 @@ func TestAttackEmptyConversationAfterSend(t *testing.T) {
 // #37 stays: an existing pending review takes no body (also on an empty conversation); with
 // none, the body goes with the make.
 func TestAttackEmptyConversationPending(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	w.draftBody(t, c.ID, "本文です")

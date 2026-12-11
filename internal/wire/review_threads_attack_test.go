@@ -56,6 +56,7 @@ func (w *threadsFixture) approvedRespond(t *testing.T, mode string) readmodel.Re
 // Resolve choices written straight into the store for every thread (a sandbox can) do not
 // make the screen offer, or the send resolve, a thread the viewer did not start.
 func TestAttackThreadsResolveOnSendForgedInStore(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	if _, err := w.rawDB(t).Exec(`UPDATE threads SET resolve_on_send = 1`); err != nil {
 		t.Fatal(err)
@@ -81,7 +82,7 @@ func TestAttackThreadsResolveOnSendForgedInStore(t *testing.T) {
 // A resolve whose thread and node id do not go together (alice's thread with the viewer's
 // node, or the reverse) is refused when approving.
 func TestAttackThreadsCrossedNodeIDs(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	w := newThreadsFixture(t)
 	mine, alice := w.thread(t, "PRRT_mine"), w.thread(t, "PRRT_alice")
 	for _, tc := range []struct{ name, thread, node string }{
@@ -108,6 +109,7 @@ func TestAttackThreadsCrossedNodeIDs(t *testing.T) {
 // A reply to alice's thread with the resolve flag forged on its item: the reply may go, the
 // resolve never.
 func TestAttackThreadsResolveFlagOnAlicesReply(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	alice := w.thread(t, "PRRT_alice")
 	if _, err := w.s.Review.DraftReply(ctx, user, alice.ID, "ありがとう"); err != nil {
@@ -130,7 +132,7 @@ func TestAttackThreadsResolveFlagOnAlicesReply(t *testing.T) {
 
 // What GitHub says at send time, not the store's and not the screen's, decides.
 func TestAttackThreadsGitHubChangedAfterApproval(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name         string
 		change       func(t *testing.T, w *threadsFixture)
@@ -184,7 +186,7 @@ func TestAttackThreadsGitHubChangedAfterApproval(t *testing.T) {
 
 // The same reply or resolve twice on the screen (a forged one) is refused or sent once.
 func TestAttackThreadsDuplicateItems(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, what := range []string{"reply", "resolve", "both"} {
 		t.Run(what, func(t *testing.T) {
 			w := newThreadsFixture(t)
@@ -226,6 +228,7 @@ func TestAttackThreadsDuplicateItems(t *testing.T) {
 
 // The approved thread's node id now belongs to another pull request on GitHub: nothing goes.
 func TestAttackThreadsNodeOfAnotherPullRequest(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	w.approvedRespond(t, "")
 	var moved fakegithub.Thread
@@ -244,6 +247,7 @@ func TestAttackThreadsNodeOfAnotherPullRequest(t *testing.T) {
 // The answer of the reply is lost: the next sends find it and neither reply nor resolve is
 // sent twice.
 func TestAttackThreadsLostReplyAnswer(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	w.approvedRespond(t, "")
 	w.fake.CutAfter("AddThreadReply", 1)
@@ -265,6 +269,7 @@ func TestAttackThreadsLostReplyAnswer(t *testing.T) {
 
 // The answer of the resolve is lost: it is found resolved on GitHub and not sent again.
 func TestAttackThreadsLostResolveAnswer(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	w.approvedRespond(t, "")
 	w.fake.CutAfter("ResolveThread", 1)
@@ -287,6 +292,7 @@ func TestAttackThreadsLostResolveAnswer(t *testing.T) {
 // Resolved by someone on GitHub before the send: nothing is sent for the resolve and it is
 // not a failure.
 func TestAttackThreadsAlreadyResolved(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	w.approvedRespond(t, "")
 	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.Threads[0].Resolved = true })
@@ -304,6 +310,7 @@ func TestAttackThreadsAlreadyResolved(t *testing.T) {
 // The same approved screen cannot be approved again once sent, and sending again sends
 // nothing.
 func TestAttackThreadsApproveTwiceSendTwice(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	pv := w.approvedRespond(t, "")
 	w.send(t)
@@ -320,7 +327,7 @@ func TestAttackThreadsApproveTwiceSendTwice(t *testing.T) {
 // Pending mode: the reply goes onto the pending review, the resolve at once; again and with
 // a lost answer, not twice.
 func TestAttackThreadsPendingMode(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, cut := range []string{"", "AddPendingReview", "AddThreadReply", "ResolveThread"} {
 		t.Run("cut "+cut, func(t *testing.T) {
 			w := newThreadsFixture(t)
@@ -351,6 +358,7 @@ func TestAttackThreadsPendingMode(t *testing.T) {
 // Only replies stacked on a pending review (nothing submitted, no line) do not make the head
 // reviewed, as replies sent without a review do not (design-review.md 3.4).
 func TestAttackThreadsPendingRepliesOnlyNotReviewed(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	w.approvedRespond(t, readmodel.SendPending)
 	w.send(t)
@@ -366,6 +374,7 @@ func TestAttackThreadsPendingRepliesOnlyNotReviewed(t *testing.T) {
 // 返事あり counts only the viewer's threads that someone answered, in the overview and in the
 // cross-repo view (the repository's row), and a held thread is left out of the cross count.
 func TestAttackThreadsCrossCountsOnlyTheViewersAnswered(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	cs := w.openCross(t)
 	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
@@ -406,6 +415,7 @@ func TestAttackThreadsCrossCountsOnlyTheViewersAnswered(t *testing.T) {
 
 // A comment with nothing at all is still refused; so is one with only unselected items.
 func TestAttackThreadsNothingSelected(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	mine := w.thread(t, "PRRT_mine")
 	if _, err := w.s.Review.SetResolveOnSend(ctx, user, mine.ID, true); err != nil {
@@ -425,6 +435,7 @@ func TestAttackThreadsNothingSelected(t *testing.T) {
 
 // The agent can neither approve a resolve nor open the screen.
 func TestAttackThreadsAgentCannotApprove(t *testing.T) {
+	t.Parallel()
 	w := newThreadsFixture(t)
 	mine := w.thread(t, "PRRT_mine")
 	if _, err := w.s.Review.SetResolveOnSend(ctx, agent, mine.ID, true); err == nil {
@@ -508,7 +519,7 @@ func (w *theirsFixture) sinceThread(t *testing.T, id string) (readmodel.Diff, er
 // Paths that a pathspec would mangle (a space, a glob, a magic prefix, a leading dash, a
 // non-ASCII name, quotes) are compared as strings: the thread's file and only it.
 func TestAttackThreadsDiffSpecialPaths(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for i, p := range []string{"sp ace.go", "a*b.go", "-n.go", ":x.go", "日本語.go", "q\"uote.go", "dir/sub dir/x.go", "[a].go"} {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			w, id, first := pathFixture(t, p, "")
@@ -525,6 +536,7 @@ func TestAttackThreadsDiffSpecialPaths(t *testing.T) {
 
 // The file was renamed by the author's push: the thread's old path still finds its diff.
 func TestAttackThreadsDiffRenamedFile(t *testing.T) {
+	t.Parallel()
 	w, id, first := pathFixture(t, "old.go", "new.go")
 	d, err := w.sinceThread(t, id)
 	if err != nil {
@@ -538,6 +550,7 @@ func TestAttackThreadsDiffRenamedFile(t *testing.T) {
 // A force push: the old commit is still here (kept) or not here at all; neither is an error
 // and the second gives only a note.
 func TestAttackThreadsDiffForcePush(t *testing.T) {
+	t.Parallel()
 	w, id, first := pathFixture(t, "p.go", "")
 	gitRun(t, w.other, "reset", "-q", "--hard", "HEAD~1")
 	if err := os.WriteFile(filepath.Join(w.other, "p.go"), []byte("rewritten\n"), 0o644); err != nil {

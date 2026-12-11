@@ -100,6 +100,18 @@ type options struct {
 	// planned gives OpenStatus's status the reader of the planned branches
 	// (WithStatusPlanned).
 	planned bool
+
+	// beforeApply runs in every sync built, after GitHub was read and before the write
+	// (nil: nothing). Only this package's tests set it (withBeforeApply).
+	beforeApply func()
+}
+
+// hooked gives s the test's hook f (beforeApply), when there is one.
+func hooked(s *app.Sync, f func()) *app.Sync {
+	if f == nil {
+		return s
+	}
+	return s.WithBeforeApplyForTests(f)
 }
 
 // WithEnv makes everything built read the environment from e (the settings' and state's
@@ -271,7 +283,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 			repo.CommonDir())}
 		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
 		q.WithLinkVerifier(verify)
-		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count).
+		s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, verify), o.beforeApply).WithAgentCounter(count).
 			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top, reg: o.registry(), env: o.env}).
 			WithAgentOthers(othersReader{reader}, othersGateOf(o, top, repo.CommonDir()))
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
@@ -289,7 +301,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	rv.WithLinkVerifier(checked)
 	home := o.home
 	sender := ghsync.New(repo, append(sopts, o.sender...)...)
-	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key).WithTheirs(repo, reader, key, sa).
+	s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, key), o.beforeApply).WithSigner(key).WithTheirs(repo, reader, key, sa).
 		WithOthers(othersReader{reader})
 	rv.WithPRRefs(repo, sa)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).

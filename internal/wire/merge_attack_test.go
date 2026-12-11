@@ -24,7 +24,7 @@ func (f *pubFixture) noMerge(t *testing.T) {
 
 // A merge row written or changed from elsewhere is not sent.
 func TestAttackMergeTamperedRows(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	zeros := strings.Repeat("0", 64)
 	for _, tc := range []struct {
 		name string
@@ -66,7 +66,7 @@ func TestAttackMergeTamperedRows(t *testing.T) {
 
 // A merge discarded, or done, is not brought back to pending by writing its state.
 func TestAttackMergeStateRewrite(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	t.Run("discarded by approving again", func(t *testing.T) {
 		f := mergeable(t)
 		f.approveMerge(t, "")
@@ -119,7 +119,7 @@ func TestAttackMergeStateRewrite(t *testing.T) {
 // A sandbox writing the store's copy of the pull request, or the change's link, does not
 // make a merge reach another pull request or be held back from the real one.
 func TestAttackMergeStoreCopies(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	t.Run("snapshot says merged", func(t *testing.T) {
 		f := mergeable(t)
 		f.approveMerge(t, "")
@@ -162,6 +162,7 @@ func TestAttackMergeStoreCopies(t *testing.T) {
 // A merge approved while the link was as it is, then the screen's values changed before
 // y: ErrChanged, nothing approved.
 func TestAttackMergeApproveWithStalePreview(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	pv := f.prepareMerge(t)
 	f.repo.Write("a.go", "1\n2\n3\n")
@@ -212,6 +213,7 @@ func (f *pubFixture) prepareMerge2(t *testing.T) (pv readmodel.MergePreview) {
 // The answer is lost: sent again while the pull request is open and its head is the same;
 // a head that moved meanwhile is not merged.
 func TestAttackMergeLostAnswerHeadMoved(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	f.approveMerge(t, "")
 	f.fake.CutAfter("MergePullRequest", 1)
@@ -230,6 +232,7 @@ func TestAttackMergeLostAnswerHeadMoved(t *testing.T) {
 
 // A merge GitHub keeps refusing with a server error stops as failed, and is not sent for ever.
 func TestAttackMergeServerErrorStops(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{500, 502, 429} {
 		f := mergeable(t)
 		f.approveMerge(t, "")
@@ -255,6 +258,7 @@ func TestAttackMergeServerErrorStops(t *testing.T) {
 
 // The pull request cannot be read before the merge: nothing is merged blind.
 func TestAttackMergeStateReadFails(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	f.approveMerge(t, "")
 	f.fake.Fail("PullRequestState", 502, "bad gateway")
@@ -270,7 +274,7 @@ func TestAttackMergeStateReadFails(t *testing.T) {
 // The pull request was merged on GitHub: sync, then send (or send, then sync) closes the
 // change; a closed change gets no second merge and no new approval.
 func TestAttackMergeSyncSendOrder(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	t.Run("sync first", func(t *testing.T) {
 		f := mergeable(t)
 		pv := f.approveMerge(t, "")
@@ -314,6 +318,7 @@ func TestAttackMergeSyncSendOrder(t *testing.T) {
 
 // Approving again discards an earlier merge, held or failed, and takes back its signature.
 func TestAttackMergeReapprove(t *testing.T) {
+	t.Parallel()
 	f := mergeable(t)
 	f.approveMerge(t, "")
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.MergeRefusal = "no" })
@@ -343,6 +348,7 @@ func TestAttackMergeReapprove(t *testing.T) {
 
 // A reply waiting to be sent keeps the merge screen shut.
 func TestAttackMergeBlockedByPendingReply(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.ReviewDecision, r.ChecksState = "APPROVED", "SUCCESS" })
@@ -356,7 +362,7 @@ func TestAttackMergeBlockedByPendingReply(t *testing.T) {
 
 // Strings GitHub sends do not carry control characters to the screen's values or messages.
 func TestAttackMergeControlCharacters(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	const esc = "\x1b]52;c;aGk=\x07\x1b[31m‮"
 	bad := func(s string) bool { return strings.ContainsAny(s, "\x1b\x07‮") }
 	t.Run("check names", func(t *testing.T) {

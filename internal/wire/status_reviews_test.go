@@ -19,6 +19,7 @@ import (
 // (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2・7 章).
 
 func TestStatusAndGetStatusMineMatch(t *testing.T) {
+	t.Parallel()
 	x := newReviewsFx(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	// #1 is already linked in the published fixture; #98 is unlinked.
@@ -28,7 +29,7 @@ func TestStatusAndGetStatusMineMatch(t *testing.T) {
 	)
 
 	cliState := x.state(t)
-	sCLI, err := OpenStatus(ctx, x.f.repo.Dir, x.opts(cliState, WithStatusReviews())...)
+	sCLI, err := OpenStatus(ctx, x.f.repo.Dir, append([]Option{WithEnv(tenv(t))}, x.opts(cliState, WithStatusReviews())...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +43,7 @@ func TestStatusAndGetStatusMineMatch(t *testing.T) {
 	}
 
 	mcpState := x.state(t)
-	mcpSvc, err := OpenMCP(ctx, x.f.repo.Dir, x.opts(mcpState)...)
+	mcpSvc, err := OpenMCP(ctx, x.f.repo.Dir, append([]Option{WithEnv(tenv(t))}, x.opts(mcpState)...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +60,7 @@ func TestStatusAndGetStatusMineMatch(t *testing.T) {
 }
 
 func TestStatusReviewsPlannedOverlap(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	others := f.fake.ServeOthers("me")
 	now := time.Now().UTC().Truncate(time.Second)
@@ -87,6 +89,7 @@ func TestStatusReviewsPlannedOverlap(t *testing.T) {
 }
 
 func TestStatusMineUnionAcrossClones(t *testing.T) {
+	t.Parallel()
 	// Register two clones of octo/hello: "clone-a" (nodata) and "repo" (linked PR #1).
 	// PR #1 is linked in "repo", so it must not appear in reviews.mine.
 	f := published(t)
@@ -114,9 +117,10 @@ func TestStatusMineUnionAcrossClones(t *testing.T) {
 		fakegithub.OtherPR{Number: 98, Title: "unlinked\x1b[2J", Author: "me", Head: "docs-98", Base: "main", UpdatedAt: now},
 	)
 	state := filepath.Join(t.TempDir(), "yugao")
-	s, err := OpenStatus(ctx, folder, WithStatusReviews(), WithGitHubClient(func(context.Context) (*github.Client, error) {
+	s, err := OpenStatus(ctx, folder, WithEnv(tenv(t)), WithStatusReviews(), WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
 	}), func(o *options) { o.stateDir = state })
+
 	if err != nil {
 		t.Fatal(err)
 	}

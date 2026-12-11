@@ -60,6 +60,7 @@ func (f *pubFixture) convThread(t *testing.T) readmodel.Thread {
 // resolve and the request still go at once. The reply is posted and stacked, not a
 // comment of the thread, and the thread does not wait for the agent.
 func TestPendingMakesOneAndStacks(t *testing.T) {
+	t.Parallel()
 	f, line, fix := fixed(t)
 	if _, err := f.s.Review.SetResolveOnSend(ctx, user, line.ID, false); err != nil {
 		t.Fatal(err)
@@ -122,6 +123,7 @@ func TestPendingMakesOneAndStacks(t *testing.T) {
 
 // A pending review there already (the browser's, say) is added to, not made again.
 func TestPendingAddsToTheOneThere(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.pulls.SetPending(1, &fakegithub.Pending{ID: "PRR_browser"})
 	pv := f.preparePending(t, false)
@@ -150,6 +152,7 @@ func TestPendingAddsToTheOneThere(t *testing.T) {
 // The answer of the make is lost: the next send reads the pending review and does not make
 // another.
 func TestPendingLostAnswer(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approvePending(t, false)
 	f.fake.CutAfter("AddPendingReview", 1)
@@ -183,6 +186,7 @@ func stopAtReply(t *testing.T, f *pubFixture) {
 // The pending review deleted in the browser before a reply is stacked: the reply is held,
 // never added elsewhere.
 func TestPendingGoneBeforeTheReply(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	stopAtReply(t, f)
 	f.pulls.DeletePending(1)
@@ -207,6 +211,7 @@ func TestPendingGoneBeforeTheReply(t *testing.T) {
 // The pending review's id the store keeps, rewritten (from the sandbox), is not where the
 // reply goes: it goes to the one read on GitHub.
 func TestPendingStoreIDNotUsed(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	stopAtReply(t, f)
 	real := f.pulls.PendingOf(1).ID
@@ -229,6 +234,7 @@ func TestPendingStoreIDNotUsed(t *testing.T) {
 // A stacked reply done and put back to pending in the store is found by its marker among
 // the thread's comments (the viewer's pending ones too), not stacked twice.
 func TestPendingDoneSetPendingAgain(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	f.approvePending(t, false)
 	if res := f.send(t); len(res.Responded) == 0 {
@@ -249,6 +255,7 @@ func TestPendingDoneSetPendingAgain(t *testing.T) {
 // The conversation's reply is the pending review's body (no comment on the pull request);
 // the order is the pending review, the reply, the body, the resolve, the request.
 func TestPendingReviewBody(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	conv := f.convThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
@@ -294,6 +301,7 @@ func TestPendingReviewBody(t *testing.T) {
 // A body on the pending review: the conversation's reply is not approved to it; and one
 // written after the approval holds the review body, never written over.
 func TestPendingReviewBodyNotOverAnother(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	conv := f.convThread(t)
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
@@ -344,6 +352,7 @@ func TestPendingReviewBodyNotOverAnother(t *testing.T) {
 // Deleted in the browser after the replies were stacked: a complete sync marks them gone
 // (2), sends nothing.
 func TestPendingDeletedMarksGone(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.approvePending(t, false)
 	if res := f.send(t); len(res.Responded) == 0 {
@@ -378,6 +387,7 @@ func TestPendingDeletedMarksGone(t *testing.T) {
 // #43 の 3: deleted in the browser and begun anew after the replies were stacked: what was
 // stacked is not on the new pending review, so a complete sync marks it gone all the same.
 func TestPendingMadeAgainMarksGone(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.approvePending(t, false)
 	if res := f.send(t); len(res.Responded) == 0 {
@@ -393,6 +403,7 @@ func TestPendingMadeAgainMarksGone(t *testing.T) {
 
 // What was stacked stays stacked while it is on the pending review read.
 func TestPendingStillThereStaysStacked(t *testing.T) {
+	t.Parallel()
 	f, line, _ := fixed(t)
 	f.approvePending(t, false)
 	if res := f.send(t); len(res.Responded) == 0 {
@@ -407,6 +418,7 @@ func TestPendingStillThereStaysStacked(t *testing.T) {
 // The settings' send mode is the screen's at first and what get_review shows; it is in
 // the approval's fingerprint (the screen at once does not stack).
 func TestPendingSettings(t *testing.T) {
+	t.Parallel()
 	f, _, _ := fixed(t)
 	pv := f.prepareRespond(t)
 	if pv.SendMode != readmodel.SendSubmit {

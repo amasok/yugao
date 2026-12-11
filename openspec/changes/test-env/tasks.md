@@ -47,10 +47,14 @@
   - 3 回・並べ替え・`-cpu 2` とも通る。手元の時間 (2 回): `-race` なし 147・162 秒 → 91・92 秒、`-race` あり 205・198 秒 → 126・126 秒
 
 ## 4. wire のテストを並列に (PR 4)
-- [ ] 4.0 sync のフック (design-tests.md 5 章): `internal/app/sync.go` の `applyHook`・`ApplyHookForTests` を消し、`Sync.beforeApply` と `(*Sync).WithBeforeApplyForTests(f)`。`internal/wire`: `options.beforeApply` を `wire.go:233,251`・`cross.go:463,688` の `NewSync` に渡す。`withBeforeApply` (Option) は `wire` の `_test.go` に。`pending_gone_line_test.go:37`・`cross_test.go:127` を直す。直す前のコードでは、2 つを並列にすると互いのフックが動いて落ちること
-- [ ] 4.1 `internal/wire/*_test.go`: `t.Setenv` を `testenv.Vars` の足し引きと `WithEnv(env.Map(m))` に。`GIT_*` を変えるテスト (`TestAttackGitEnvironment`・`TestGitDirInEnvironment` など) は `m` に入れる
-- [ ] 4.2 `internal/wire/storefile_test.go`: `parallel(t)`・`parallelDone`・`workspaceMu`・`workspaceTest` を消し、`serialTests` は design-tests.md 2 章のとおり 1 つずつ決め、残すものをわけと一緒に archtest の表へ (`TestAttackReasonFixedAtCreation` も足す)。`TestEnglish*` はエラーの文だけを見るものを `i18n.Message` にして外す。`running` の数は、なし・4・8 を測って決める
-- [ ] 4.3 各テストの頭に `t.Parallel()`、`parallelPackages` に `internal/wire`
+- [x] 4.0 sync のフック (design-tests.md 5 章): `internal/app/sync.go` の `applyHook`・`ApplyHookForTests` を消し、`Sync.beforeApply` と `(*Sync).WithBeforeApplyForTests(f)`。`internal/wire`: `options.beforeApply` を `wire.go:233,251`・`cross.go:463,688` の `NewSync` に渡す。`withBeforeApply` (Option) は `wire` の `_test.go` に。`pending_gone_line_test.go:37`・`cross_test.go:127` を直す。直す前のコードでは、2 つを並列にすると互いのフックが動いて落ちること
+  - `TestBeforeApplyIsTheServicesOwn` (`tenv_test.go`): フックを入れずに開いた Services の sync ではフックが動かない (前のプロセスで 1 つのフックでは動く)
+- [x] 4.1 `internal/wire/*_test.go`: `t.Setenv` を `testenv.Vars` の足し引きと `WithEnv(env.Map(m))` に。`GIT_*` を変えるテスト (`TestAttackGitEnvironment`・`TestGitDirInEnvironment` など) は `m` に入れる
+  - `tenv_test.go` の `tenv(t)`・`setVar`・`tget` (テストごとの `testenv.Vars`、サブテストは親の写し)。wire の中から呼ぶ `Open*`・`Locate`・`Asker` も `WithEnv` が要る (archtest)。`gitfixture.Repo.Date` で、コミットの時刻をそのリポジトリだけ変える (`TestTooManyTrailersKeepLinks`)
+- [x] 4.2 `internal/wire/storefile_test.go`: `parallel(t)`・`parallelDone`・`workspaceMu`・`workspaceTest` を消し、`serialTests` は design-tests.md 2 章のとおり 1 つずつ決め、残すものをわけと一緒に archtest の表へ (`TestAttackReasonFixedAtCreation` も足す)。`TestEnglish*` はエラーの文だけを見るものを `i18n.Message` にして外す。`running` の数は、なし・4・8 を測って決める
+  - 直列に残したもの: 時間 (`TestAttackMigrateBusy`・`TestGlobalRegistry1000EntriesPerformance`)、`t.Chdir` (`TestOwnTreeRelativeDir`)、言語の既定で作る文を見るもの 25 (エラーの文だけを見るものは無かった)。ほかは `Env` で分けて並列に
+  - `running` はなし (`go test` の `-parallel` の既定)。手元 (10 コア、`-race` なし): 既定 466 秒・4 で 568 秒・8 で 483 秒
+- [x] 4.3 各テストの頭に `t.Parallel()`、`parallelPackages` に `internal/wire`
 - [ ] 4.4 確かめ: `go test -race -count=3 -shuffle=on ./internal/wire` と `-cpu 2` の回、時間の前後
 
 ## 5. tui のテストを並列に、cross 以外 (PR 5)

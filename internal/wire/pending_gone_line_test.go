@@ -10,6 +10,7 @@ import (
 // A line comment stacked while a sync was reading (after its reading began, before its
 // write) is not on what the sync read: it stays stacked, its thread resolved.
 func TestPendingStackedDuringSyncStays(t *testing.T) {
+	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)
@@ -34,12 +35,12 @@ func TestPendingStackedDuringSyncStays(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent := false
-	app.ApplyHookForTests(t, func() {
+	w.opts = append(w.opts, withBeforeApply(func() {
 		if !sent {
 			sent = true
 			w.send(t)
 		}
-	})
+	}))
 	w.s = w.open(t)
 	if _, err := w.s.Sync.SyncPR(ctx, user, id, app.SyncOptions{}); err != nil {
 		t.Fatal(err)
@@ -56,6 +57,7 @@ func TestPendingStackedDuringSyncStays(t *testing.T) {
 // browser, can be written again: the sync that marks it gone opens its thread again, and a
 // new draft is taken and can be approved.
 func TestPendingGoneLineCanBeWrittenAgain(t *testing.T) {
+	t.Parallel()
 	w, thID := drafted(t)
 	id := w.reviewID(t)
 	pv := w.prepareReview(t, id)

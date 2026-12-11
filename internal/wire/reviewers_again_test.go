@@ -9,6 +9,7 @@ import (
 // Approving again keeps the earlier approval's choice (openspec/changes/archive/2026-12-05-request-reviewers
 // design.md 9.1): a proposal the user left out then is not picked again.
 func TestReapproveKeepsProposalLeftOut(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.knows("octocat", "hubot")
 	if _, err := f.s.Review.ProposeReviewers(ctx, agent, f.change, []string{"octocat", "hubot"}); err != nil {
@@ -57,6 +58,7 @@ func TestReapproveKeepsProposalLeftOut(t *testing.T) {
 
 // Approving again after an approval that asked no one: the proposals are not picked.
 func TestReapproveWithoutRequestPicksNoProposal(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.knows("octocat")
 	if _, err := f.s.Review.ProposeReviewers(ctx, agent, f.change, []string{"octocat"}); err != nil {

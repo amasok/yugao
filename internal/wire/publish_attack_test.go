@@ -38,6 +38,7 @@ func githubDate(f *pubFixture, start time.Time) *atomic.Int64 {
 // has not passed, so nothing is sent again. After the minute, one pull request is made, not
 // two. The same for "もう一度" from failed.
 func TestAttackResendWaitsAMinuteOfGitHubTime(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	now := githubDate(f, time.Date(2031, 5, 5, 12, 0, 0, 0, time.UTC))
 	f.approve(t)
@@ -75,6 +76,7 @@ func asks(f *pubFixture) int {
 }
 
 func TestAttackRetryFromFailedKeepsTheWait(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	now := githubDate(f, time.Date(2031, 5, 5, 12, 0, 0, 0, time.UTC))
 	f.approve(t)
@@ -109,6 +111,7 @@ func TestAttackRetryFromFailedKeepsTheWait(t *testing.T) {
 // Two processes send at once while a create is in flight: the second finds the lock
 // taken and sends nothing; one pull request.
 func TestAttackConcurrentSendsOnePullRequest(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	other := f.open(t)
 	f.approve(t)
@@ -154,7 +157,7 @@ func TestAttackConcurrentSendsOnePullRequest(t *testing.T) {
 
 // What is approved but then changed is held, whatever changed: the base, the description.
 func TestAttackHeldAfterOtherChanges(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		after func(t *testing.T, f *pubFixture)
@@ -196,6 +199,7 @@ func TestAttackHeldAfterOtherChanges(t *testing.T) {
 
 // The remote branch is deleted between the push and the create.
 func TestAttackBranchDeletedAfterPush(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	var once sync.Once
@@ -222,7 +226,7 @@ func TestAttackBranchDeletedAfterPush(t *testing.T) {
 
 // What GitHub says (a refusal, a URL) is never read by a terminal as it is.
 func TestAttackTerminalSafeFromGitHub(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	bad := func(s string) bool {
 		for _, r := range s {
 			if unicode.IsControl(r) && r != '\n' || r == 0x1b || (r >= 0x202a && r <= 0x202e) || (r >= 0xe0000 && r <= 0xe007f) {
@@ -294,6 +298,7 @@ func jsonString(s string) string {
 
 // The send lock is not followed to another file.
 func TestAttackSendLockSymlink(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	lock := filepath.Join(f.repo.Dir, ".git", "yugao", store.LockFile)
@@ -325,7 +330,7 @@ func TestAttackSendLockSymlink(t *testing.T) {
 // A lock file a dead process (or anyone) left, even with junk in it, does not keep the
 // outbox from being sent.
 func TestAttackSendLockLeftBehind(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for name, content := range map[string][]byte{"empty": nil, "junk": []byte("not a database, left by a crash\x00\x01")} {
 		t.Run(name, func(t *testing.T) {
 			f := newPubFixture(t)
@@ -344,6 +349,7 @@ func TestAttackSendLockLeftBehind(t *testing.T) {
 
 // A process that ended while the create was sent (and made): the next send finds it.
 func TestAttackRecoverCreateSending(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	f.fake.CutAfter("CreatePullRequest", 1)
@@ -373,6 +379,7 @@ func TestAttackRecoverCreateSending(t *testing.T) {
 // A pull request of someone else with our marker, one whose marker is in the middle of
 // its body, and one of a repository's fork are not the create's.
 func TestAttackLookIgnoresLookalikes(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.approve(t)
 	f.fake.CutAfter("CreatePullRequest", 1)

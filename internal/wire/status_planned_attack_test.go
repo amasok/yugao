@@ -18,6 +18,7 @@ import (
 // A worktree whose gitfile names a record of a repository outside the registration: no
 // row, and that repository's .git is not touched (no store made or opened there).
 func TestStatusPlannedAttackUnregisteredRecord(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	outside := gitfixture.New(t)
 	outside.Git("worktree", "add", "-q", "-b", "o", filepath.Join(outside.Dir, "ow"))
@@ -47,6 +48,7 @@ func TestStatusPlannedAttackUnregisteredRecord(t *testing.T) {
 
 // A place that is a link: no row, no error; what it points to is not read.
 func TestStatusPlannedAttackPlaceALink(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	wts := filepath.Join(f.repo.Dir, ".worktrees")
 	moved := filepath.Join(t.TempDir(), "wts")
@@ -65,6 +67,7 @@ func TestStatusPlannedAttackPlaceALink(t *testing.T) {
 // A branch that one repository has a change of is not one of another repository's: the
 // stores are the repositories' own.
 func TestStatusPlannedAttackSameBranchInAnotherRepository(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	web := gitfixture.At(t, filepath.Join(f.folder, "web"))
 	web.Git("worktree", "add", "-q", "-b", "feat/x", filepath.Join(".worktrees", "x"))
@@ -79,6 +82,7 @@ func TestStatusPlannedAttackSameBranchInAnotherRepository(t *testing.T) {
 // The same line from the folder, from the repository, from a worktree of it and from the
 // MCP server, when no worktree of the repository is a plan: ok with nothing, the same.
 func TestStatusPlannedAttackAllEntrancesWithNothing(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	f.repo.Git("worktree", "remove", "--force", filepath.Join(".worktrees", "add-cache"))
 	want := "ok []"
@@ -96,6 +100,7 @@ func TestStatusPlannedAttackAllEntrancesWithNothing(t *testing.T) {
 // With no place: the MCP server, the repository and the folder all say unavailable with
 // the same reason; and asking again after the place is set reads again (not remembered).
 func TestStatusPlannedAttackPlaceSetLater(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, "")
 	mcp := f.openMCP(t)
 	st, err := mcp.Status.ReadWith(ctx, app.StatusAsk{Planned: true})
@@ -114,6 +119,7 @@ func TestStatusPlannedAttackPlaceSetLater(t *testing.T) {
 // A place with a repository that is not registered under it: only registered ones are
 // looked at.
 func TestStatusPlannedAttackUnregisteredSibling(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	sib := filepath.Join(f.folder, "sibling")
 	mkRepo(t, sib)
@@ -131,6 +137,7 @@ func TestStatusPlannedAttackUnregisteredSibling(t *testing.T) {
 
 // Many readings at once: the same rows each time, and the repositories unchanged.
 func TestStatusPlannedAttackConcurrent(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	before := fileSums(t, filepath.Join(f.repo.Dir, ".git"))
 	var wg sync.WaitGroup
@@ -139,7 +146,7 @@ func TestStatusPlannedAttackConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s, err := OpenStatus(ctx, f.folder, WithStatusPlanned())
+			s, err := OpenStatus(ctx, f.folder, WithEnv(tenv(t)), WithStatusPlanned())
 			if err != nil {
 				t.Error(err)
 				return
@@ -159,6 +166,7 @@ func TestStatusPlannedAttackConcurrent(t *testing.T) {
 // folders.toml with a place of the wrong shape written by hand: unavailable or nothing,
 // no worktree looked for outside the repository.
 func TestStatusPlannedAttackPlaceEscapes(t *testing.T) {
+	t.Parallel()
 	f := newPlanned(t, ".worktrees")
 	for _, bad := range []string{"..", "../repo/.worktrees", "/", ".git", ".git/worktrees"} {
 		if err := registration(t, f.folder).SetWorktrees(bad); err == nil {

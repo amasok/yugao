@@ -130,7 +130,7 @@ func TestGitHubLangApproveEnSendJaAndOldPayload(t *testing.T) {
 		}
 
 		// Switch back to Japanese and send.
-		i18n.SetDefault(i18n.Ja)
+		i18n.SetDefaultForTests(t, i18n.Ja)
 		r := f.send(t)
 		if r.PRNumber != 1 || r.Stopped != "" {
 			t.Fatalf("send in Ja = %+v (%s)", r, f.states(t))
@@ -158,7 +158,7 @@ func TestGitHubLangApproveEnSendJaAndOldPayload(t *testing.T) {
 			t.Errorf("english reply payload contains lang: %s", rawPayload)
 		}
 
-		i18n.SetDefault(i18n.Ja)
+		i18n.SetDefaultForTests(t, i18n.Ja)
 		res := f.send(t)
 		if len(res.Responded) == 0 || res.Stopped != "" {
 			t.Fatalf("send in Ja = %+v (%s)", res, f.states(t))
@@ -220,7 +220,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 		f.send(t)
 		f.pulls.SetViewer("U_me", "me")
 
-		i18n.SetDefault(i18n.Ja)
+		i18n.SetDefaultForTests(t, i18n.Ja)
 		again, err := f.s.Publish.Prepare(ctx, user, f.change, true)
 		if err != nil {
 			t.Fatal(err)
@@ -279,7 +279,7 @@ func TestAttackGitHubLangTamperedInDB(t *testing.T) {
 			if tc.startEn {
 				inEnglish(t)
 			} else {
-				i18n.SetDefault(i18n.Ja)
+				i18n.SetDefaultForTests(t, i18n.Ja)
 			}
 			f := newPubFixture(t)
 			writeTask(t, f.repo.Dir, `{"task": "111"}`)
@@ -321,7 +321,7 @@ func TestAttackGitHubLangTamperedInDB(t *testing.T) {
 			if tc.startEn {
 				inEnglish(t)
 			} else {
-				i18n.SetDefault(i18n.Ja)
+				i18n.SetDefaultForTests(t, i18n.Ja)
 			}
 			f, _, _ := fixed(t)
 			f.approveRespond(t, false)
@@ -468,7 +468,7 @@ func TestGitHubLangLengthLimitsInJapanese(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				body := strings.Repeat("x", tc.bodyLen)
 				// Check in Japanese.
-				i18n.SetDefault(i18n.Ja)
+				i18n.SetDefaultForTests(t, i18n.Ja)
 				fJa := newPubFixture(t)
 				if _, err := fJa.s.Review.UpdateDescription(ctx, user, fJa.change, nil, &body); err != nil {
 					t.Fatal(err)
@@ -511,7 +511,7 @@ func TestGitHubLangLengthLimitsInJapanese(t *testing.T) {
 		markerOverhead := len(outbox.Marker(strings.Repeat("x", outbox.TokenLen))) + 2
 		maxBody := outbox.MaxSentBody - markerOverhead
 		for _, extra := range []int{0, 1} {
-			i18n.SetDefault(i18n.Ja)
+			i18n.SetDefaultForTests(t, i18n.Ja)
 			f := handedOffMine(t)
 			line := f.lineThread(t)
 			var fixes []string

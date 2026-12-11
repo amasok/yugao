@@ -10,6 +10,7 @@ import (
 // Closing another person's pull request while someone holds the send lock (a fetch of the
 // pull request may be running): the refs are not removed under it (#43 item 6).
 func TestTheirsCloseLeavesRefsWhileLocked(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	a := w.start(t)
 	unlock, err := w.s.store.LockSend(ctx)
@@ -30,6 +31,7 @@ func TestTheirsCloseLeavesRefsWhileLocked(t *testing.T) {
 // The sync writes refs/yugao/pr/<n>/keep/ only holding the send lock (#43 item 6): while
 // someone holds it the keep refs are left as they are, and the next sync writes them.
 func TestTheirsKeepRefsWaitForTheLock(t *testing.T) {
+	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
 	keep := "refs/yugao/pr/2/keep/" + c.HeadOID

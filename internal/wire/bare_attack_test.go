@@ -31,7 +31,6 @@ type bareGH struct {
 
 func newBareGH(t *testing.T) *bareGH {
 	t.Helper()
-	parallel(t)
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	g := &bareGH{b: b, remote: filepath.Join(t.TempDir(), "remote.git"), fake: fakegithub.New(t)}
 	gitRun(t, "", "init", "-q", "--bare", g.remote)
@@ -56,7 +55,7 @@ func (g *bareGH) open(t *testing.T, dir string, opts ...Option) *Services {
 	opts = append(opts, WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(g.fake.URL+"/graphql"), github.WithHTTPClient(g.fake.Client()))
 	}), WithWriteGap(time.Millisecond))
-	s, err := Open(ctx, dir, opts...)
+	s, err := Open(ctx, dir, append([]Option{WithEnv(tenv(t))}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,15 +67,15 @@ func (g *bareGH) open(t *testing.T, dir string, opts ...Option) *Services {
 // another repository's worktrees/<id>) is not opened as a repository of its own: checkOwnTree
 // refuses it and no store is made in the bare repository from there.
 func TestWireRefusesCoreBareFalseGitDir(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	b.Git("config", "core.bare", "false")
 	for _, dir := range []string{b.Common, filepath.Join(b.Common, "refs")} {
-		if s, err := Open(ctx, dir); err == nil {
+		if s, err := Open(ctx, dir, WithEnv(tenv(t))); err == nil {
 			s.Close()
 			t.Errorf("Open(%s) opened with core.bare=false", dir)
 		}
-		if _, err := OpenStatus(ctx, dir); err == nil {
+		if _, err := OpenStatus(ctx, dir, WithEnv(tenv(t))); err == nil {
 			t.Errorf("OpenStatus(%s) opened with core.bare=false", dir)
 		}
 	}
@@ -89,7 +88,7 @@ func TestWireRefusesCoreBareFalseGitDir(t *testing.T) {
 // checkOwnTree (the work tree does not belong to that repository: worktrees/<id>/gitdir
 // does not point back), and no store is made in either bare repository.
 func TestWireRefusesForeignWorktreeGitfile(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	a := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	other := gitfixture.NewBare(t, gitfixture.FormDotBare)
 	// a.Feature's .git now names other's worktrees/main (its gitdir file names other.Main).
@@ -99,10 +98,24 @@ func TestWireRefusesForeignWorktreeGitfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range []func() error{
-		func() error { s, err := Open(ctx, a.Feature.Dir); closeIf(s, err); return err },
-		func() error { _, err := OpenStatus(ctx, a.Feature.Dir); return err },
-		func() error { s, err := OpenMCP(ctx, a.Feature.Dir); closeIf(s, err); return err },
-		func() error { _, err := OpenApproval(ctx, a.Feature.Dir); return err },
+		func() error {
+			s, err := Open(ctx, a.Feature.Dir, WithEnv(tenv(t)))
+			closeIf(s, err)
+			return err
+		},
+		func() error {
+			_, err := OpenStatus(ctx, a.Feature.Dir, WithEnv(tenv(t)))
+			return err
+		},
+		func() error {
+			s, err := OpenMCP(ctx, a.Feature.Dir, WithEnv(tenv(t)))
+			closeIf(s, err)
+			return err
+		},
+		func() error {
+			_, err := OpenApproval(ctx, a.Feature.Dir, WithEnv(tenv(t)))
+			return err
+		},
 	} {
 		if err := f(); err == nil {
 			t.Error("a worktree with a foreign gitfile opened")
@@ -127,6 +140,7 @@ func closeIf(s interface{ Close() error }, err error) {
 // user to "git fetch", which cannot help: a dead end. (design 4.4 reads the base from the
 // local branch for the review only.)
 func TestBareWorktreePublishWithoutTrackingRefs(t *testing.T) {
+	t.Parallel()
 	g := newBareGH(t)
 	b := g.b
 	b.Feature.Write("a.go", "feature\n")
@@ -142,6 +156,7 @@ func TestBareWorktreePublishWithoutTrackingRefs(t *testing.T) {
 }
 
 func TestBareWorktreePublishFastForwardAndFetchPR(t *testing.T) {
+	t.Parallel()
 	g := newBareGH(t)
 	b := g.b
 	// The publish needs the base's remote-tracking ref; a bare clone has none (see

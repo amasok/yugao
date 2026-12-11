@@ -11,6 +11,7 @@ import (
 // Every way a sandbox can make a link not check out is shown as unverified in the list and
 // the overview (not only a link never signed), and L links it again.
 func TestSyncAttackLinkUnverifiedShown(t *testing.T) {
+	t.Parallel()
 	for name, stmt := range map[string]string{
 		"bad signature": `UPDATE changes SET pr_link_sig = 'AAAA'`,
 		"empty":         `UPDATE changes SET pr_link_sig = ''`,
@@ -50,6 +51,7 @@ func TestSyncAttackLinkUnverifiedShown(t *testing.T) {
 // L's candidate for a rewritten link is the pull request of the change's own branch, and
 // a tampered node id of the candidate is refused.
 func TestSyncAttackRelinkTamperedCandidate(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	if _, err := f.db(t).Exec(`UPDATE changes SET pr_link_sig = 'AAAA'`); err != nil {
@@ -76,6 +78,7 @@ func TestSyncAttackRelinkTamperedCandidate(t *testing.T) {
 // With 2000 threads already, a conversation that has no room makes the sync incomplete
 // (and nothing is removed by it).
 func TestSyncAttackNoRoomForConversation(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
 		r.HeadOID = f.repo.OID("feat/x")

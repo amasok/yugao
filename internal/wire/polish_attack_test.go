@@ -13,7 +13,7 @@ import (
 // The linker of a trailer link is the agent that last wrote on the thread; with none, the
 // agent that last wrote anywhere on the change (not the first thread's, not the user).
 func TestAttackTrailerLinkedByLatestAgents(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	other := actor.AgentMCP("other-client")
 	if err := s.Review.TakeBack(ctx, user, c.ID); err != nil {
@@ -65,6 +65,7 @@ func TestAttackTrailerLinkedByLatestAgents(t *testing.T) {
 // A user's refresh never links as the user when an agent wrote anywhere on the change,
 // and the starter agent is used when none commented.
 func TestAttackTrailerNeverLinkedByUserWhenAgentKnown(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "f50"})))
 	f := r.Commit("fix\n\nYugao-Thread: " + th.ID)
@@ -80,6 +81,7 @@ func TestAttackTrailerNeverLinkedByUserWhenAgentKnown(t *testing.T) {
 // commit named by a trailer is left out with a note; a path filter by the old path keeps a
 // renamed file.
 func TestAttackThreadDiffSingleMergeAndRename(t *testing.T) {
+	t.Parallel()
 	r, s, c, th := setup60(t)
 	before := r.Head()
 	r.Write("a.go", lines(60, with(map[int]string{50: "f50"})))
@@ -135,6 +137,7 @@ func handBack(t *testing.T, s *Services, c review.Change) {
 // A thread whose fix commits are all unusable (none, or only lost) shows no files and a
 // note, with the change's own base and head.
 func TestAttackThreadDiffNoFixCommits(t *testing.T) {
+	t.Parallel()
 	_, s, c, th := setup60(t)
 	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
 	if err != nil || len(d.Files) != 0 || d.Note == "" || d.BaseOID == "" || d.HeadOID == "" {

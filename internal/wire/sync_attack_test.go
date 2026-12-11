@@ -27,6 +27,7 @@ func (f *pubFixture) count(t *testing.T, q string, args ...any) int {
 
 // More than a page of threads (120) and of comments (230) is read whole.
 func TestSyncAttackPaging(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
 		r.HeadOID = f.repo.OID("feat/x")
@@ -55,6 +56,7 @@ func TestSyncAttackPaging(t *testing.T) {
 
 // A reading that met the bound of queries is not complete, and removes nothing.
 func TestSyncAttackIncompleteRemovesNothing(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -96,6 +98,7 @@ func TestSyncAttackIncompleteRemovesNothing(t *testing.T) {
 
 // A thread with 501 comments is cut to the bound and the reading is not complete.
 func TestSyncAttackThreadOfManyComments(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -124,6 +127,7 @@ func TestSyncAttackThreadOfManyComments(t *testing.T) {
 
 // A reading older than the snapshot does not put the older state back.
 func TestSyncAttackOldReadingDoesNotRevert(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -157,6 +161,7 @@ func TestSyncAttackOldReadingDoesNotRevert(t *testing.T) {
 
 // Syncs from several processes at once leave one consistent copy.
 func TestSyncAttackConcurrent(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	var wg sync.WaitGroup
@@ -188,6 +193,7 @@ func TestSyncAttackConcurrent(t *testing.T) {
 
 // A merged pull request does not close a change that still has something to send.
 func TestSyncAttackMergedWithUnfinishedOp(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	if _, err := f.db(t).Exec(`UPDATE outbox SET state = 'held' WHERE change_id = ? AND kind = 'create_pr'`, f.change); err != nil {
@@ -208,6 +214,7 @@ func TestSyncAttackMergedWithUnfinishedOp(t *testing.T) {
 
 // A pull request closed (not merged) on GitHub does not close the change.
 func TestSyncAttackClosedPRKeepsChange(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.pulls.SetState(1, "CLOSED")
@@ -223,7 +230,7 @@ func TestSyncAttackClosedPRKeepsChange(t *testing.T) {
 // What a sandbox can write in the store: none of it makes a sync read another pull
 // request, and the agent sees nothing without a hand off.
 func TestSyncAttackSandboxWrites(t *testing.T) {
-	parallel(t)
+	t.Parallel()
 	for name, stmt := range map[string]string{
 		"pr_number":   `UPDATE changes SET pr_number = 2`,
 		"pr_node_id":  `UPDATE changes SET pr_node_id = 'PR_evil'`,
@@ -261,6 +268,7 @@ func TestSyncAttackSandboxWrites(t *testing.T) {
 // A GitHub comment in the store with agent_visible left at 0 stays out of the agents'
 // views; one with a future gh_backoff or synced_at does not stop the user.
 func TestSyncAttackAgentVisibleStaysZero(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	f.sync(t)
@@ -288,6 +296,7 @@ func TestSyncAttackAgentVisibleStaysZero(t *testing.T) {
 // A time far ahead in gh_backoff pauses at most 15 minutes; a user sync after the row is
 // removed works.
 func TestSyncAttackFutureBackoffRow(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.reviewed(t)
 	if _, err := f.db(t).Exec(`INSERT INTO gh_backoff (id, until_at, backoff_sec) VALUES (1, '2099-01-01T00:00:00Z', 900)`); err != nil {
