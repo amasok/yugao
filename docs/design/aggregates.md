@@ -2,16 +2,30 @@
 
 集約は「1 つのトランザクションで守る決まりのまとまり」。yugao では、ローカルのレビュー (変更・スレッド) はローカルが持ち主で、GitHub に送ったもの (PR・投稿) は GitHub が持ち主になる。ここで書くのは、ローカルの側で守る決まり: **承認なしに送らない、二重に作らない、書き手を偽らせない、位置を見失わない**。
 
-第 1 段階で作るのは、変更・スレッド・送り出しの操作 (push と PR の作成)・ラウンドの 4 つ。第 2・第 3 段階で足すものは、最後の節に書く。
+第 1〜第 3 段階 (自分の PR を出す・受けたレビューへの対応と merge・他者の PR のレビュー) と、横断の画面・Web の承認までが実装済み (2026-12-11 の main)。集約の決まりを書く場所は `internal/domain/review` と `internal/domain/outbox` で、ユースケース (`internal/app`) は「読む → 集約のメソッドで確かめて変える → 書く」だけにするのが目標。今のコードで app や store に決まりが漏れている所は、各節の「直す先」に書く。リファクタリングの段との対応は [ADR 0006](adr/0006-refactoring-with-aggregates-and-acl.md) にある。
 
 ## 一覧
 
-| 集約 | 根 (root) | 中に含むもの | 1 つのトランザクションの例 |
+store (リポジトリごとの SQLite、ADR 0106) の中の集約:
+
+| 集約 | 根 (root) | 中に含むもの | 決まりの場所 | 1 つのトランザクションの例 |
+|---|---|---|---|---|
+| 変更 | 変更 (`chg_…`) | リポジトリ、役割 (`mine`・`theirs`)、base と head のブランチと oid、見た head、番、ラウンドの番号、題と説明、結び付いた PR とその署名 (`pr_link_sig`) | `review.Change` (review.go・github.go・theirs.go) | `StartReview`、`HandOff`、`RequestReview`、`Refresh`、`LinkPR`、`Close` |
+| ラウンド | (変更, 番号) | 渡した時刻と見た head、頼んだ時刻と head | `review.Round` (review.go) | `HandOff` (作る)、`RequestReview`・`TakeBack` (閉じる) |
+| スレッド | スレッド (`th_…`) | 位置 (元と今)、状態、コメントの列、修正コミットの結び付け、GitHub の写し (`GHThread`: node id・返事がまだ・渡さない)、返信の下書き (`gh_replies`) | `review.Thread`・`Comment`・`FixLink` (thread.go・addressed.go・fixlink.go・github.go・reply.go) | `AddComment`、`Reply`、`MarkAddressed`、`Resolve`、`WriteReply`、`SetHold` |
+| PR の写し | 変更 (`pr_snapshots` は変更ごとに 1 行) | PR の状態・draft・head・レビュー・checks。取り込みの休み (`gh_backoff`) は store に 1 行だけで、変更をまたぐ | `review.PRSnapshot` (github.go) | `SyncPR` の反映 (スレッドと一緒に書く) |
+| 承認と送り出しの操作 | 承認 (`approval_id`) と、その中の outbox の行 (`op_…`) | 承認の種類 (`publish_pr`・`respond_pr`・`merge_pr`・ほかの人の PR のレビュー)、操作の種類・payload・状態・印・試した回数・結果、承認の署名、Web の承認の記録 (`web_approvals`) | `outbox.Op`・`Approval`・`New*Approval` (outbox.go・respond.go・review.go・merge.go・webapproval.go) | `Approve` (積む)、`BeginSend`、`Complete`、`MarkVerify`、`Retry`、`Discard` |
+
+store の外 (ホストの設定と状態のフォルダ) の持ち物。リポジトリをまたぐので store のトランザクションには入らず、ファイルのロック (`internal/filelock`) で守る:
+
+| 持ち物 | 置き場所 | 決まりの場所 | 主な決まり |
 |---|---|---|---|
-| 変更 | 変更 (`chg_…`) | リポジトリ、役割、base と head のブランチと oid、見た head、番、ラウンドの番号、題と説明、結び付いた PR | `StartReview`、`HandOff`、`RequestReview`、`Refresh` |
-| スレッド | スレッド (`th_…`) | 位置 (元と今)、状態、コメントの列、修正コミットの結び付け | `AddComment`、`Reply`、`MarkAddressed`、`Resolve` |
-| ラウンド | (変更, 番号) | 渡した時刻と見た head、頼んだ時刻と head | `HandOff` (作る)、`RequestReview` (閉じる) |
-| 送り出しの操作 | outbox の 1 行 (`op_…`) | 種類、payload、承認 (書き手・時刻・指紋・viewer)、状態、印、試した回数、結果 | `Approve` (積む)、`BeginSend`、`Complete`、`MarkVerify` |
+| 登録 | `$XDG_CONFIG_HOME/yugao/repos.toml` (無い間は `folders.toml` を読むだけ) | `internal/workspace` (registry.go・folders.go)、ポートは `app.Registry` | 1,000 件・1 MiB まで、`owner/name` は登録のときに決めて読み直さない、書くのは TUI と端末で確かめる `yugao repos` だけ ([ADR 0111](adr/0111-cross-repo-view.md)・[0113](adr/0113-global-registry-and-bare-worktrees.md)) |
+| 承認の鍵と取り消し | `approval.key`・`revoked-approvals` | `internal/approvalkey`、ポートは `app.Signer`・`LinkSigner` | 承認と PR の結び付きに署名する。store の状態はサンドボックスから書けるので、取り消しはホストの側に持つ ([ADR 0100](adr/0100-local-first-approval-gate.md) の 7) |
+| Web の承認の鍵 | `web-credentials.json` | `internal/approvalkey` (webcreds.go)、ポートは `app.WebCredentials` | 承認の鍵の HMAC つき、sign count は下げない ([ADR 0112](adr/0112-web-approval-with-user-verification.md)) |
+| GitHub の読みの回数 | `agent-sync.json`・`others-read.json` (状態のフォルダ) | `internal/approvalkey` (agentsync.go・othersgate.go) | エージェントの読みは 1 時間 30 回、`status --reviews` は 60 秒の間隔。時刻だけを書く |
+
+store の外の持ち物は、集約ではなく「ホストの設定」として扱い、決まりは adapter (`workspace`・`approvalkey`) が持つ。domain に移さない (ファイルとロックが決まりと切り離せないため)。
 
 変更とスレッドは別の集約だが、`HandOff` (下書きを渡す・番を変える・ラウンドを作る) と `Complete` (PR の作成が送れた・変更に PR を結ぶ) では同じトランザクションで一緒に変える。SQLite の 1 つのファイルにあるので、それで足りる ([コンテキストマップ](context-map.md))。
 
@@ -21,7 +35,7 @@ id はすべて接頭辞と ULID の文字列。入り口ではそのまま、�
 
 不変条件:
 
-1. 役割が `mine` の変更は、head のブランチごとに、`open` か `published` のものが高々 1 つ (store がリポジトリごとなので、リポジトリの中で)。
+1. 役割が `mine` の変更は、head のブランチごとに、`open` か `published` のものが高々 1 つ (store がリポジトリごとなので、リポジトリの中で)。役割が `theirs` の変更は、PR の番号ごとに `open` のものが高々 1 つ。どちらも store の一意のインデックス (`changes_live_head`・`changes_live_pr`) で守る。
 1. 変更は始めたときの head (`start_oid`) を持つ。store はリポジトリごと (git の共通ディレクトリの下、ADR 0106) なので、変更はリポジトリの id を持たず、git の操作は store のある共通ディレクトリで行う (今のブランチだけは起動したディレクトリで読む)。
 2. head のブランチは base のブランチと違う。始めるときに、head に base にないコミットが 1 つ以上ある。
 3. `head_oid` と `base_oid` を変えるのは `Refresh` (git から読み直す) だけ。エージェントや入り口が oid を指定して書き換えない。head は `refs/heads/<head_branch>`、`base_oid` は base の remote 追跡の ref と head の merge-base。`Refresh` は読み始めたときの `head_oid` と同じであることを条件に書く (古い head で上書きしない)。
@@ -38,6 +52,14 @@ id はすべて接頭辞と ULID の文字列。入り口ではそのまま、�
 5. 状態は `open`・`published` (PR を出した)・`closed`。`published` の変更は PR に結び付いている (PR の番号と node id がある)。PR の結び付けは、作成が送れたことの記録と同じトランザクションで書く。`Close` (閉じる) は `user:tui` だけができ、終わっていない送り出しの操作があるときはできない。閉じた変更のスレッドは残り、編集できない。
 6. 題は空でなく 1 行の 256 字まで、説明は 65,000 バイトまで (GitHub の PR の本文の上限 65,536 から印の分を引いた値)。
 7. ブランチの名前は `git check-ref-format --branch` を通り、`-` で始まらず、termsafe に通しても変わらないものだけ (表示のために洗っても、値が変わらないように)。
+8. **PR の結び付き**: `published` (theirs は `open`) の変更だけを取り込む (`Change.CheckSyncable`)。結び付きはユーザーが結んだとき (PR を作った・`L` で結んだ) に承認の鍵で署名し、署名が合わない結び付きは「未確認」として取り込み・送り出しに使わない ([ADR 0108](adr/0108-pr-sync-ownership.md))。theirs の変更は始めたときに結び、あとから結び直さない (`CheckLinkable`)。
+9. **他者の PR** (`theirs`): 自分の PR だけの操作 (`actor.MineOnly`) を断り、ほかの人の PR のレビューの承認は theirs だけ (`Change.CheckOp`)。GitHub で merge・close されたら閉じる (`CloseTheirs`)。
+
+### 直す先 (変更)
+
+- **PR を結ぶ・`published` にするのが SQL の中にある**。`store.Tx.SetPublished` (store/outbox.go) と `SetPRLink` (store/github.go) が `UPDATE changes SET state = 'published' … WHERE state …` で状態を移す。移ってよいかの決まり (open からだけ、署名つきか) が SQL の条件にある。→ `review.Change` に `Publish(pr, now)`・`Link(pr, sig, now)` を置いて確かめと移し方を持たせ、store はできた行を書くだけにする。SQL の `WHERE state` は二重の守りとして残してよい。
+- **承認してよいかの確かめが 3 か所に写してある**。app/publish.go・respond.go・merge.go が、それぞれ `switch c.State` と `c.Turn != review.TurnUser` と「終わっていない操作」を並べて確かめる (エラーだけが違う)。→ `review.Change.CheckApprovable(kind)` (状態と番) と、送り出しの側の確かめ (下の「直す先 (承認と送り出しの操作)」) の 2 つに分けて、app はそれを呼ぶだけにする。
+- **app/cross.go が状態を文字列で比べる** (`row.State != "published"`)。→ `review.StatePublished` の定数で比べる (readmodel の行に入れる型を合わせる)。
 
 ## スレッド
 
@@ -64,6 +86,13 @@ id はすべて接頭辞と ULID の文字列。入り口ではそのまま、�
    - 結び方は 2 つ: コミットメッセージの trailer `Yugao-Thread: th_…` (`Refresh` で読む) と、`mark_addressed` で oid を渡す (明示)。
    - 履歴を書き換えて oid が変わったとき (PR を出す前の rebase)、trailer の結び付けは `Refresh` で新しい oid に付け直す。明示の結び付けで、oid が範囲から消えたものは `lost` の印を付けて残す (消さない)。
    - `MarkAddressed` は、修正コミットの結び付けか返信のどちらかが 1 つ以上あるときだけできる (「何もせず対応済み」にさせない)。
+7. **GitHub のスレッド** (`Origin = github`、[ADR 0108](adr/0108-pr-sync-ownership.md)): GitHub が持ち主のもの (他者のコメント、解決の状態) は取り込みで GitHub の値に合わせ、ローカルの `Resolve`・`Reopen` では変えない (`ErrResolveGitHub`)。解決は送り出しの `resolve_thread` が送れたときに写す。会話のスレッドは解決できず、他者の新しいコメントで開き直す。
+8. **返信の下書き** (`gh_replies`、reply.go): スレッドごとに `draft` は高々 1 つ (store の一意のインデックス `gh_replies_live`)。渡さない (`Hold`) の移り方は `Hold.Next`。送るのは承認 (`respond_pr`・ほかの人の PR のレビュー) からだけ。
+
+### 直す先 (スレッド)
+
+- **取り込みの反映が、スレッドの状態を直接書く**。app/sync.go の `apply` が `th.State = review.ThreadResolved` (新しい GitHub のスレッドが解決済み) と、会話のスレッドを `ThreadOpen` に戻す分岐を、集約のメソッドを通さずに書く。→ `review.Thread` (GitHub の写し) に「GitHub の値を当てる」メソッドを置き、`apply` を純粋な計算 (下の ADR 0006 の段 5) にするときに一緒に移す。
+- **送れたあとの解決の写しが 2 か所にある**。app/review_send.go と respond_send.go が、`resolve_thread` の完了で `th.State = review.ThreadResolved` などを直接書く (片方は `ResolveOnSend`・`Awaiting`・`LocalAt` もまとめて)。→ `review.Thread.ResolvedOnGitHub(at, now)` のような 1 つのメソッドにまとめ、送り出しの種類の表 (段 4) から呼ぶ。
 
 ## ラウンド
 
@@ -99,19 +128,37 @@ id はすべて接頭辞と ULID の文字列。入り口ではそのまま、�
    - 終わっていない操作 (`pending`・`sending`・`held`・`failed`) がある変更と、`published` の変更には、新しい承認を作らない (2 つの TUI から承認しても 1 つだけ)。例外は `held`・`failed` からの「承認し直す」で、`pending`・`sending` がなければ、古い承認の残りを `discarded` にするのと同じトランザクションで新しい承認を作る。
 8. **push**: push の操作は、`git push <承認した push 先の URL> <承認した oid>:refs/heads/<ブランチ>` で送る。`--force` は使わない (第 1 段階)。送ったあと、リモートのブランチが承認した oid であることを確かめて `done` にする。リモートが既に承認した oid なら、送らずに `done`。PR の作成の前にも、リモートのブランチが承認した oid のままか確かめ、違えば `held` (承認していないコミットを PR に入れない)。
 9. 試した回数は、届いていないと分かったときは数えない。合わせて 5 回で `failed`。
+10. **承認の署名と取り消し**: 承認の操作には承認の鍵で署名し、送る前に確かめる。`discarded`・`done` にした承認は、ホストの側の取り消しの記録 (`revoked-approvals`) にも書き、store の状態を書き戻されても送らない ([ADR 0100](adr/0100-local-first-approval-gate.md) の 7)。
+11. **承認の種類と操作の種類**: どの承認にどの操作が入ってよいかは `outbox.KindOf` が決める (`publish_pr` は push・PR の作成・レビューの依頼、`respond_pr` は push・返信・PR へのコメント・解決・依頼・pending review、`merge_pr` は merge、ほかの人の PR のレビューは返信・解決・レビューの提出など)。承認できる書き手は `user:tui` と、本人確認を通った `user:web` ([ADR 0112](adr/0112-web-approval-with-user-verification.md))。
+
+### 直す先 (承認と送り出しの操作)
+
+- **「終わっていない操作があれば新しい承認を作らない」(不変条件 7) の確かめが app に散っている**。app/publish.go の `opsState`・`unfinished()`、sync.go の `unfinishedOps`、review.go・respond.go・merge.go・fastforward.go がそれぞれ呼び、「承認し直す (`again`)」の例外も各所で書く。→ `outbox` に「変更の操作の一覧と `again` から、新しい承認を作ってよいか」を返す関数を置き、app はそれだけを呼ぶ。
+- **送る操作の種類ごとの分岐が 6 ファイルに散っている** (`outbox.Kind` との比べが app/publish.go・review_send.go・respond.go・respond_send.go・reviewers.go と ghsync/respond.go に約 65 か所、2026-12-11 の見直しの数え)。→ 段 4 で、種類ごとの処理 (送る・照合する・終わったときの写し) を表にまとめる。
+- **「署名を確かめた操作だけを送る」が、`sendOne` の中の順番だけで守られている**。`Remote` の書くメソッドは素の `outbox.Op` を受ける。→ 段 4 で、確かめた操作だけが作れる型を Remote に渡す ([ADR 0006](adr/0006-refactoring-with-aggregates-and-acl.md) の「決めてほしいこと」の 1)。
+- store の `UpdateOp` は状態を確かめずに書く。移り方は `outbox.Op` のメソッド (`BeginSend`・`Succeed`・`Retry`・`Discard` など) が確かめるので、app がメソッドを通さずに `Op.State` を書かないことを守る (今は通している。段 4 で種類の表に移すときに崩さない)。
 
 ## ログイン
 
 1. GitHub のトークンは `gh auth token` から、使うたびに借りる。保存しない。
 2. 承認したときの viewer (login と node id) を操作に記録する。送るときに viewer を確かめる (送り出しの不変条件 3)。
 
-## 第 2・第 3 段階で足すもの (概要)
+## PR の写し
 
-詳しい不変条件は、その段階の openspec の変更で書く。第 2 段階のものは ADR と第 2 段階の design (`openspec/changes/archive/2026-12-04-review-response/design.md`) にある。
+1. 取り込み (`SyncPR`) は GitHub を読むだけで書かない。GitHub の PR・レビュー・スレッドを `review.PRRead` (domain の型。GitHub の JSON からの翻訳は `internal/ghsync`) で受け、PR の写し (`pr_snapshots`) とスレッドを 1 つのトランザクションで書く。
+2. 書く前に、変更が今も取り込める状態 (`CheckSyncable`) で、結び付き (署名・番号・node id・役割) が読み始めたときと同じことを確かめる。違えば書かない (`ErrLinkUnverified`)。
+3. GitHub の上限に当たったら、休み (`gh_backoff`、store に 1 行) を記録し、その間はその store のどの変更も読まない。
 
-| 段階 | 足すもの | 主な決まり |
+## 第 2・第 3 段階と、その後に足したもの
+
+詳しい不変条件は、その段階の openspec の変更 (archive) と ADR にある。
+
+| 足したもの | 集約 | 主な決まり |
 |---|---|---|
-| 2 | 取り込み (GitHub のスレッド・会話のスレッド・PR の様子)・返信の下書き・PR の結び付きの署名 | [ADR 0108](adr/0108-pr-sync-ownership.md) (design の 2〜4 章) |
-| 2 | 返信・PR へのコメント・解決・再依頼・merge の送り出しの操作 (承認の種類 `respond_pr`・`merge_pr`) | [ADR 0109](adr/0109-respond-and-merge-outbox.md) (design の 3.3・6 章) |
-| 3 | 他者の PR の変更 (`Role = theirs`) | head はチェックアウトせず `refs/yugao/pr/<番号>` に取る。エージェントの下書きは GitHub 向けの `draft` で、ユーザーが 1 つずつ「送る / 送らない」を決める |
-| 3 | レビューの作成の操作 | `addPullRequestReview` を 1 回呼び、種類 (Comment / Approve / Request changes)・全体の本文・行のコメントをまとめて送って提出する。指紋に全部を入れる |
+| 取り込み (GitHub のスレッド・会話のスレッド・PR の様子)・返信の下書き・PR の結び付きの署名 | スレッド・PR の写し・変更 | [ADR 0108](adr/0108-pr-sync-ownership.md) |
+| 返信・PR へのコメント・解決・再依頼・merge の送り出しの操作 | 承認と送り出しの操作 | [ADR 0109](adr/0109-respond-and-merge-outbox.md) |
+| 早送り (GitHub にだけあるコミットの取り込み) | 変更 (head の読み直し) | [ADR 0110](adr/0110-fast-forward-without-repo-commands.md)、`outbox.FF*` |
+| 他者の PR の変更 (`Role = theirs`) とレビューの提出 | 変更・スレッド・承認と送り出しの操作 | head はチェックアウトせず `refs/yugao/pr/<番号>` に取る。エージェントの下書きはユーザーが 1 つずつ「送る / 送らない」を決める。提出は 1 つの承認にまとめ、指紋に全部を入れる |
+| 横断の画面・`status --reviews`・ほかの人の PR の一覧 | (集約なし。登録と、各リポジトリの store の読み) | [ADR 0111](adr/0111-cross-repo-view.md)・[0113](adr/0113-global-registry-and-bare-worktrees.md)。ほかの人の PR は GitHub から読むだけでメモリに持ち、store に書かない |
+| Web の承認 (`user:web`) | 承認と送り出しの操作 (`web_approvals` は振り返りの記録) | [ADR 0112](adr/0112-web-approval-with-user-verification.md) |
+| レビュアーの案 (`propose_reviewers`)・Asana のタスクの結び付け | 変更 (案は送らない)・承認 (`publish_pr` の本文) | `review.ParseReviewers`、`outbox.ValidTaskLink` |

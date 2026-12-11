@@ -73,6 +73,7 @@
 |---|---|---|
 | 書き手 | actor / `actor.Actor` | 書き込みをした者。入り口が決める ([ADR 0101](adr/0101-actor-by-entry-point.md)) |
 | ユーザー | user / `user:tui` | TUI から書いた人 |
+| Web の承認 | web approval / `user:web` | 本人確認 (WebAuthn) を通って、手元のブラウザから承認した人。できるのは承認とその用意だけ ([ADR 0112](adr/0112-web-approval-with-user-verification.md)) |
 | エージェント | agent / `agent:cli`・`agent:mcp:<名前>` | CLI か MCP から書いたもの。`<名前>` は MCP の initialize の clientInfo.name を洗ったもの |
 | GitHub の利用者 | GitHub user / `github:<login>` | GitHub から取り込んだコメントの書き手 (第 2 段階から) |
 
@@ -93,8 +94,12 @@
 
 | 用語 | 英語 / コードの名前 | 意味 |
 |---|---|---|
-| 入り口 | entry point | TUI (`internal/tui`)・CLI (`internal/cli`)・MCP サーバー (`internal/mcpserver`)。将来の Web UI もここに並ぶ |
+| 入り口 | entry point | TUI (`internal/tui`)・Web の承認 (`internal/webui`)・CLI (`internal/cli`)・MCP サーバー (`internal/mcpserver`) |
 | ユースケース | use case | 入り口が呼ぶ app 層の操作 (`internal/app`)。入り口に依存しない |
-| 読み取りモデル | read model / `readmodel` | 入り口が表示に使う型。store が返す |
+| 読み取りモデル | read model / `readmodel` | 入り口が表示に使う型。app の読み取り (`Query` など) が返す |
+| 横断の画面 | cross-repo view / `app.Cross` | リポジトリの外で開く、登録したリポジトリの一覧。各リポジトリの store を読むだけで開く ([ADR 0111](adr/0111-cross-repo-view.md)・[0113](adr/0113-global-registry-and-bare-worktrees.md)) |
+| 登録 | registration / `repos.toml` | 横断の画面に出すリポジトリの一覧。ホストの設定に持ち、リポジトリの中には置かない |
+| 集約 | aggregate | 1 つのトランザクションで守る決まりのまとまり。変更・ラウンド・スレッド・PR の写し・承認と送り出しの操作 ([集約と不変条件](aggregates.md)) |
+| 腐敗防止層 | anti-corruption layer | 外 (git・GitHub・ホストのファイル・外のコマンド) の形を内側の型に読み替える adapter。`gitrepo`・`github` と `ghsync`・`workspace`・`approvalkey` など ([コンテキストマップ](context-map.md)) |
 | 横断の画面 | cross-repo view / `app.Cross`・`tui.CrossModel` | リポジトリでないフォルダ (org のフォルダ) で TUI を開いたときの画面。登録したリポジトリの store を読むだけで開いて、変更を 1 つの一覧に出す。書くのは自分の PR の取り込みと、利用者が確かめた移行だけ (ADR 0111) |
 | 登録 (フォルダの) | registration / `workspace.Folder`・`app.Registration` | 横断の画面に出すリポジトリの一覧。フォルダの実体のパスごとに、直下の名前と GitHub の `owner/name` をホストの設定 (`$XDG_CONFIG_HOME/yugao/folders.toml`) に持つ。フォルダとリポジトリには何も置かない |
