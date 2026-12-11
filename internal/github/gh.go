@@ -42,7 +42,12 @@ func (e *GHError) Error() string {
 // (no spaces) once its ends are trimmed. yugao keeps the token nowhere. gh is found in e's
 // PATH and given e's variables.
 func GHToken(ctx context.Context, e env.Env) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, ghTimeout)
+	return ghToken(ctx, e, ghTimeout)
+}
+
+// ghToken is GHToken stopping gh after timeout (the tests give a short one).
+func ghToken(ctx context.Context, e env.Env, timeout time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	out, errOut, err := execRun(ctx, e, "gh", "auth", "token", "--hostname", "github.com")
 	if err != nil {

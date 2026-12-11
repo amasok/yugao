@@ -20,12 +20,16 @@ import (
 var envReaders = map[string]map[string]bool{
 	"os":      {"Getenv": true, "LookupEnv": true, "Environ": true, "ExpandEnv": true, "UserHomeDir": true, "Setenv": true, "Unsetenv": true},
 	"os/exec": {"LookPath": true},
+	"syscall": {"Getenv": true, "Environ": true, "Setenv": true, "Unsetenv": true},
 }
 
 // commandMakers make a command: only internal/env (env.Command, which finds the program in
-// the given Env's PATH and gives the command the Env's variables) (6 章 2).
+// the given Env's PATH and gives the command the Env's variables) (6 章 2). An exec.Cmd
+// made as a literal is caught on its own (envUses).
 var commandMakers = map[string]map[string]bool{
 	"os/exec": {"Command": true, "CommandContext": true},
+	"os":      {"StartProcess": true},
+	"syscall": {"Exec": true, "ForkExec": true, "StartProcess": true},
 }
 
 // envNotYetMoved are the packages that still read the process's environment or make
@@ -39,7 +43,7 @@ var envNotYetMoved = map[string]string{
 var envOSCallers = []struct{ pkg, fn, why string }{
 	{"cmd/yugao", "main", "the entry point"},
 	{"internal/wire", "newOptions", "the default when no WithEnv is given"},
-	{"internal/xdg", "", "the guard against the user's own folders in tests"},
+	{"internal/xdg", "userDirs", "the guard against the user's own folders in tests"},
 }
 
 const envPkgPath = modulePath + "/internal/env"
@@ -96,7 +100,7 @@ func envUses(fset *token.FileSet, f *ast.File, pkg, rel string) []string {
 	var bad []string
 	for _, imp := range f.Imports {
 		p, _ := strconv.Unquote(imp.Path.Value)
-		if p != "os" && p != "os/exec" && p != envPkgPath {
+		if p != "os" && p != "os/exec" && p != "syscall" && p != envPkgPath {
 			continue
 		}
 		name := filepath.Base(p)
@@ -117,6 +121,14 @@ func envUses(fset *token.FileSet, f *ast.File, pkg, rel string) []string {
 	}
 	check := func(fn string, n ast.Node) {
 		ast.Inspect(n, func(n ast.Node) bool {
+			// A literal exec.Cmd{…} makes a command past LookPath and the Env.
+			if lit, ok := n.(*ast.CompositeLit); ok && !inEnv && !notYet {
+				if sel, ok := lit.Type.(*ast.SelectorExpr); ok {
+					if x, ok := sel.X.(*ast.Ident); ok && names[x.Name] == "os/exec" && sel.Sel.Name == "Cmd" {
+						bad = append(bad, rel+":"+strconv.Itoa(fset.Position(lit.Pos()).Line)+" exec.Cmd{}")
+					}
+				}
+			}
 			sel, ok := n.(*ast.SelectorExpr)
 			if !ok {
 				return true
@@ -172,6 +184,7 @@ func TestEnvUsesFindsBreaks(t *testing.T) {
 import (
 	o "os"
 	"os/exec"
+	"syscall"
 	"github.com/amasok/yugao/internal/env"
 )
 var home, _ = o.UserHomeDir()
@@ -181,6 +194,9 @@ func f() {
 	_, _ = exec.LookPath("x")
 	_ = env.OS()
 	_ = o.Getwd
+	_ = &exec.Cmd{Path: "x"}
+	_ = syscall.Getenv
+	_, _ = o.StartProcess("x", nil, nil)
 }
 `
 	fset := token.NewFileSet()
@@ -189,8 +205,8 @@ func f() {
 		t.Fatal(err)
 	}
 	got := envUses(fset, f, "internal/p", "internal/p/p.go")
-	if len(got) != 5 {
-		t.Fatalf("found %d, want 5: %q", len(got), got)
+	if len(got) != 8 {
+		t.Fatalf("found %d, want 8: %q", len(got), got)
 	}
 	if got := envUses(fset, f, "internal/env", "internal/env/p.go"); len(got) != 0 {
 		t.Errorf("internal/env: %q", got)

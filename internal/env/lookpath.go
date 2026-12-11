@@ -107,7 +107,7 @@ func executable(p string) error {
 	if fi.Mode().Perm()&0o111 == 0 {
 		return fs.ErrPermission
 	}
-	return nil
+	return canRun(p)
 }
 
 // regular: a file that is not a folder (windows).

@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/env"
 )
@@ -112,6 +113,15 @@ func TestGHTokenTimeout(t *testing.T) {
 	var ge *GHError
 	if !errors.As(err, &ge) || ge.Message != "timed out" {
 		t.Fatalf("err = %v", err)
+	}
+	// With a context that never ends, gh is stopped by the time limit itself.
+	start := time.Now()
+	_, err = ghToken(context.Background(), e, 200*time.Millisecond)
+	if !errors.As(err, &ge) || ge.Message != "timed out" {
+		t.Fatalf("no deadline: err = %v", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("gh ran %v past its limit", d)
 	}
 }
 
