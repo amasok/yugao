@@ -149,6 +149,11 @@ func TestGitEnvIsTheEnvsNotTheProcesss(t *testing.T) {
 	if err != nil || strings.TrimSpace(out) != "env" {
 		t.Errorf("net git %q, %v; want the Env's", out, err)
 	}
+	f := &ffRun{env: e, root: t.TempDir(), hooks: t.TempDir()}
+	out, err = f.git(ctx, time.Minute, filepath.Join(t.TempDir(), "x.git"), "", true, nil, "config", "--global", "--get", "yugao.who")
+	if err != nil || strings.TrimSpace(out) != "env" {
+		t.Errorf("ffRun.git %q, %v; want the Env's", out, err)
+	}
 }
 
 // GIT_TRACE and its kind are taken out for the gits that talk to a remote: a trace would
