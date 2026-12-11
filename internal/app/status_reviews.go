@@ -442,7 +442,7 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 	if err == nil {
 		o.MoreRepos = moreRepos
 		for _, c := range cut {
-			o.Notes = append(o.Notes, readmodel.RepoNote{Repo: c.owner,
+			o.Notes = append(o.Notes, readmodel.RepoNote{Repo: c.owner, Kind: readmodel.NoteOwnerCut,
 				Text: tReviewsOwnerCut.N(i18n.Default(), c.repos, c.repos, r.budget.Max)})
 		}
 	}
