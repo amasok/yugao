@@ -4,6 +4,8 @@ import (
 	"io/fs"
 	"os"
 	"time"
+
+	"github.com/amasok/yugao/internal/safefile"
 )
 
 // probe is how the files are looked at: whose they must be, and what the tests put
@@ -28,4 +30,4 @@ func osProbe() *probe {
 }
 
 // mine reports whether the file fi describes belongs to p's user.
-func (p *probe) mine(fi fs.FileInfo) bool { return ownedByMe(fi, p.uid) }
+func (p *probe) mine(fi fs.FileInfo) bool { return safefile.OwnedBy(fi, p.uid) }

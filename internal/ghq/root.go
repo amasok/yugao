@@ -23,6 +23,7 @@ import (
 
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/gitrepo"
+	"github.com/amasok/yugao/internal/safefile"
 )
 
 // The bounds of running ghq root --all (design.md 7 章).
@@ -171,7 +172,7 @@ func checkRoot(l string) (string, fs.FileInfo, bool) {
 		return "", nil, false
 	}
 	fi, err := os.Lstat(p)
-	if err != nil || !fi.IsDir() || fi.Mode()&fs.ModeSymlink != 0 || !ownedByMe(fi) ||
+	if err != nil || !fi.IsDir() || fi.Mode()&fs.ModeSymlink != 0 || !safefile.OwnedByMe(fi) ||
 		(checkPerms && fi.Mode().Perm()&0o022 != 0) {
 		return "", nil, false
 	}

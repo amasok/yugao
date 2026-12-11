@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 )
 
 // The bounds of looking right under the folder (design.md 4 章).
@@ -109,17 +110,8 @@ func (p *probe) readGitHub(path string) string {
 	if p.opening != nil {
 		p.opening(path)
 	}
-	fd, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0)
+	b, _, err := safefile.ReadSeen(path, fi, safefile.Policy{Max: maxGitConfig, Owner: p.mine})
 	if err != nil {
-		return ""
-	}
-	defer fd.Close()
-	st, err := fd.Stat()
-	if err != nil || !os.SameFile(fi, st) || !p.mine(st) || st.Size() > maxGitConfig {
-		return ""
-	}
-	b, err := io.ReadAll(io.LimitReader(fd, maxGitConfig+1))
-	if err != nil || len(b) > maxGitConfig {
 		return ""
 	}
 	remotes := remoteURLs(b)

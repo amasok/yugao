@@ -222,20 +222,11 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 	if err := checkFileAs(webCredentialsWhat, path, fi, w.file.uid); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0)
+	b, err := readChecked(webCredentialsWhat, path, fi, w.file.uid, maxWebCredentialsFile,
+		i18n.Errorf(tFileSwapped, webCredentialsWhat, path),
+		i18n.Errorf(tWebCredsTooLarge, webCredentialsWhat, path, ErrWebCredentialsBroken))
 	if err != nil {
 		return nil, err
-	}
-	defer f.Close()
-	if fi2, err := f.Stat(); err != nil || !os.SameFile(fi, fi2) {
-		return nil, i18n.Errorf(tFileSwapped, webCredentialsWhat, path)
-	}
-	b, err := io.ReadAll(io.LimitReader(f, maxWebCredentialsFile+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > maxWebCredentialsFile {
-		return nil, i18n.Errorf(tWebCredsTooLarge, webCredentialsWhat, path, ErrWebCredentialsBroken)
 	}
 	var doc webCredentialsDoc
 	if err := strictJSON(b, &doc); err != nil || len(doc.Credentials) == 0 {

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 )
 
 // The store of a repository is <common directory>/yugao/yugao.db (ADR 0106).
@@ -60,7 +61,7 @@ func (o *opening) openRepoStore(ctx context.Context, common string, fresh bool) 
 	if ci.Mode()&fs.ModeSymlink != 0 || !ci.IsDir() {
 		return nil, i18n.Errorf(tCommonNotDir, common)
 	}
-	if !ownedByMe(ci, o.uid) {
+	if !safefile.OwnedBy(ci, o.uid) {
 		return nil, i18n.Errorf(tCommonNotMine, common)
 	}
 	if checkPerms && ci.Mode().Perm()&0o022 != 0 {
@@ -227,7 +228,7 @@ func (o *opening) checkDir(dir string, fi fs.FileInfo) error {
 	if !fi.IsDir() {
 		return &fileError{dir, badNotDir}
 	}
-	if !ownedByMe(fi, o.uid) {
+	if !safefile.OwnedBy(fi, o.uid) {
 		return &fileError{dir, badNotMine}
 	}
 	if checkPerms && fi.Mode().Perm()&0o077 != 0 {
@@ -244,7 +245,7 @@ func (o *opening) checkFile(path string, fi fs.FileInfo) error {
 	if !fi.Mode().IsRegular() {
 		return &fileError{path, badNotRegular}
 	}
-	if !ownedByMe(fi, o.uid) {
+	if !safefile.OwnedBy(fi, o.uid) {
 		return &fileError{path, badNotMine}
 	}
 	// A hard link to it elsewhere (#63) would let what yugao writes be read, or what is

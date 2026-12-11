@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 )
 
 // The forms of a repository (openspec/changes/ghq-anywhere design-bare.md 0・1 章), found
@@ -185,26 +185,22 @@ func (p *probe) findNameGit(out Found, fi fs.FileInfo) (Found, error) {
 // readSmall reads p, looked at as fi: not a link (nor a FIFO waited on), the same regular
 // file of the user's, at most max bytes, with no NUL.
 func (pr *probe) readSmall(p string, fi fs.FileInfo, max int64) ([]byte, error) {
-	fd, err := os.OpenFile(p, os.O_RDONLY|noFollow, 0)
-	if err != nil {
-		return nil, err
+	b, _, err := safefile.ReadSeen(p, fi, pr.smallPolicy(max, errSwapped))
+	return b, err
+}
+
+// smallPolicy is how a small file of git's is read: the user's regular file, at most max
+// bytes, with no NUL. Every refusal is refused.
+func (pr *probe) smallPolicy(max int64, refused error) safefile.Policy {
+	return safefile.Policy{
+		Max:   max,
+		Owner: pr.mine,
+		NoNUL: true,
+		Errors: safefile.Errors{
+			Link: refused, NotRegular: refused, Swapped: refused, NotMine: refused,
+			Writable: refused, TooLarge: refused, NUL: refused,
+		},
 	}
-	defer fd.Close()
-	st, err := fd.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !os.SameFile(fi, st) || !st.Mode().IsRegular() || !pr.mine(st) || st.Size() > max {
-		return nil, errSwapped
-	}
-	b, err := io.ReadAll(io.LimitReader(fd, max+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > max || bytes.IndexByte(b, 0) >= 0 {
-		return nil, errSwapped
-	}
-	return b, nil
 }
 
 // coreConfig is what yugao reads of a git config's [core] section.
