@@ -280,3 +280,36 @@ func TestStatusRepoKeyAndAmbiguousFilter(t *testing.T) {
 		t.Errorf("filtered by unique name = %+v", gotMissing.Repos)
 	}
 }
+
+// One owner/name registered at two paths is read once, its rows keyed by the first entry:
+// --repo with the second path still shows them.
+func TestStatusFilterRepoSameGitHubTwoPaths(t *testing.T) {
+	clock := &moveClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
+	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
+		{Name: "a", Path: "/p/a", GitHub: "octo/api"},
+		{Name: "b", Path: "/p/b", GitHub: "OCTO/API"},
+		{Name: "c", Path: "/p/c", GitHub: "octo/other"},
+	}}}
+	peeker := newStatusPeeker(map[string]readmodel.CrossRepo{
+		"a": {Name: "a", Status: readmodel.CrossOK},
+		"b": {Name: "b", Status: readmodel.CrossOK},
+		"c": {Name: "c", Status: readmodel.CrossOK},
+	})
+	r := &stubReviews{o: readmodel.Others{ReadAt: clock.Now(), Viewer: "me", PRs: []readmodel.OtherPR{
+		{Repo: "a", Key: "/p/a", Number: 1, Author: "bob", Ask: "direct"},
+		{Repo: "c", Key: "/p/c", Number: 2, Author: "bob", Ask: "direct"},
+	}}}
+	for _, repo := range []string{"/p/a", "/p/b"} {
+		got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
+			ReadWith(context.Background(), StatusAsk{Reviews: true, Repo: repo})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Reviews.PRs) != 1 || got.Reviews.PRs[0].Number != 1 {
+			t.Errorf("--repo %s: reviews %+v", repo, got.Reviews.PRs)
+		}
+		if len(got.Repos) != 1 || got.Repos[0].Key != repo {
+			t.Errorf("--repo %s: repos %+v", repo, got.Repos)
+		}
+	}
+}

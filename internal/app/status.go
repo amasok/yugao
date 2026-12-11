@@ -117,6 +117,28 @@ func statusRepo(repo string, reg Registration) (string, error) {
 	}
 }
 
+// reviewsRepoKey is the key the reviews' rows of the registration key repoKey carry: an
+// owner/name registered more than once is read once, its rows keyed by the first entry
+// with it (Cross.othersRead), so the filter of a later entry is that first one's.
+func reviewsRepoKey(repoKey string, reg Registration) string {
+	gh := ""
+	for _, r := range reg.Repos {
+		if r.RepoKey() == repoKey {
+			gh = r.GitHub
+			break
+		}
+	}
+	if repoKey == "" || gh == "" {
+		return repoKey
+	}
+	for _, r := range reg.Repos {
+		if !r.Duplicate && strings.EqualFold(r.GitHub, gh) {
+			return r.RepoKey()
+		}
+	}
+	return repoKey
+}
+
 // StatusRepos are the repositories a status reads: the folder's registration, or the one
 // repository it runs in.
 type StatusRepos interface {
@@ -248,7 +270,11 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 	out.Filter = &readmodel.StatusFilter{Repo: ask.Repo, Author: author}
 	if reviews != nil {
 		if got.ok {
-			r, before := readmodel.ReviewsFilteredWithMine(got.others, repos, mine, mineNotes, m)
+			mr := m
+			if rk := reviewsRepoKey(repoKey, reg); rk != repoKey {
+				mr = readmodel.FilterCross(readmodel.CrossFilter{Repo: rk, Author: author}, got.others.Viewer)
+			}
+			r, before := readmodel.ReviewsFilteredWithMine(got.others, repos, mine, mineNotes, mr)
 			out.Reviews, out.Filter.Before = &r, &before
 			if pl != nil && len(r.Mine) < len(matchedMine) {
 				_, updated := readmodel.ApplyMinePlanned(r.Mine, origPL)
