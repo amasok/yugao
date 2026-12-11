@@ -218,6 +218,10 @@ func TestGitIsTheEnvsPATHs(t *testing.T) {
 	if _, _, err := netGit(ctx, e, r.Dir, "version"); err != nil {
 		t.Fatal(err)
 	}
+	ff := &ffRun{env: e, root: t.TempDir(), hooks: t.TempDir()}
+	if out, err := ff.git(ctx, time.Minute, t.TempDir(), "", true, nil, "version"); err != nil || strings.TrimSpace(out) == "fake" {
+		t.Errorf("ffRun.git = %q, %v; want the Env's real git", out, err)
+	}
 	if ran(mark) {
 		t.Error("the process's git ran")
 	}
@@ -256,6 +260,10 @@ func TestGitNotFromARelativePATH(t *testing.T) {
 		}
 		if _, _, err := netGit(ctx, e, r.Dir, "version"); err == nil {
 			t.Errorf("PATH %q: netGit ran a git", path)
+		}
+		ff := &ffRun{env: e, root: t.TempDir(), hooks: t.TempDir()}
+		if out, err := ff.git(ctx, time.Minute, t.TempDir(), "", true, nil, "version"); err == nil && strings.TrimSpace(out) == "fake" {
+			t.Errorf("PATH %q: ffRun.git ran the repository's git", path)
 		}
 		if ran(mark) {
 			t.Fatalf("PATH %q: the repository's git ran", path)
