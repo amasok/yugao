@@ -107,15 +107,23 @@ func TestCrossPlannedAttackStorePutMeanwhile(t *testing.T) {
 	r.cursorTo(".worktrees/search", "end")
 	r.key("enter")
 	r.waitFor("web に yugao のデータを作ります")
+	// A yugao/ alone holds no store (#99): a yugao.db is put in it.
 	dir := filepath.Join(cf.folder, "web", ".git", "yugao")
 	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(dir, "yugao.db")
+	if err := os.WriteFile(db, []byte("put"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r.key("y")
 	r.waitFor("web にデータができました")
 	r.waitFor("yugao ─ 横断")
-	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+	if ents, _ := os.ReadDir(dir); len(ents) != 1 {
 		t.Errorf("yugao/ = %v", ents)
+	}
+	if b, err := os.ReadFile(db); err != nil || string(b) != "put" {
+		t.Errorf("yugao.db = %q, %v", b, err)
 	}
 }
 
