@@ -30,7 +30,7 @@ func TestAttackHookOutput(t *testing.T) {
 	work, bare := repos(t)
 	hook(t, bare, "pre-receive", `printf 'no \033]52;c;ZXZpbA==\007 \342\200\256 evil\n'; i=0; while [ $i -lt 3000 ]; do printf 'line %d xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n' $i; i=$((i+1)); done >&2; exit 1`)
 	oid := commit(t, work, "a")
-	err := Push(ctx, work, bare, oid, "feat/x")
+	err := Push(ctx, osEnv, work, testRemote, oid, "feat/x")
 	var pe *PushError
 	if !errors.As(err, &pe) || !pe.Rejected {
 		t.Fatalf("err = %#v", err)
@@ -53,7 +53,7 @@ func TestAttackOutputCap(t *testing.T) {
 	work, bare := repos(t)
 	hook(t, bare, "pre-receive", `head -c 8000000 /dev/zero | tr '\0' 'x' >&2; exit 1`)
 	oid := commit(t, work, "a")
-	err := Push(ctx, work, bare, oid, "feat/x")
+	err := Push(ctx, osEnv, work, testRemote, oid, "feat/x")
 	var pe *PushError
 	if !errors.As(err, &pe) || len([]rune(pe.Message)) > maxMessage {
 		t.Errorf("err = %#v", err)
@@ -67,7 +67,7 @@ func TestAttackPushMissingObject(t *testing.T) {
 	work, bare := repos(t)
 	for _, oid := range []string{strings.Repeat("a", 40), strings.Repeat("a", 64)} {
 		var pe *PushError
-		if err := Push(ctx, work, bare, oid, "feat/x"); !errors.As(err, &pe) {
+		if err := Push(ctx, osEnv, work, testRemote, oid, "feat/x"); !errors.As(err, &pe) {
 			t.Errorf("%d digits: err = %#v", len(oid), err)
 		}
 	}
@@ -82,10 +82,10 @@ func TestAttackPushOlderCommit(t *testing.T) {
 	work, bare := repos(t)
 	a := commit(t, work, "a")
 	b := commit(t, work, "b")
-	if err := Push(ctx, work, bare, b, "feat/x"); err != nil {
+	if err := Push(ctx, osEnv, work, testRemote, b, "feat/x"); err != nil {
 		t.Fatal(err)
 	}
-	err := Push(ctx, work, bare, a, "feat/x")
+	err := Push(ctx, osEnv, work, testRemote, a, "feat/x")
 	var pe *PushError
 	if err != nil && !(errors.As(err, &pe) && pe.Rejected) {
 		t.Errorf("err = %#v", err)
@@ -102,7 +102,7 @@ func TestAttackBranchNamesStayUnderHeads(t *testing.T) {
 	work, bare := repos(t)
 	oid := commit(t, work, "a")
 	for _, b := range []string{"refs/tags/v1", "HEAD", "refs/heads/x", "@", "a@b"} {
-		_ = Push(ctx, work, bare, oid, b)
+		_ = Push(ctx, osEnv, work, testRemote, oid, b)
 	}
 	for _, line := range strings.Split(gitIn(t, bare, "for-each-ref", "--format=%(refname)"), "\n") {
 		if line != "" && !strings.HasPrefix(line, "refs/heads/") {
@@ -118,13 +118,13 @@ func TestAttackBranchNamesStayUnderHeads(t *testing.T) {
 // rewrite the push URL or what is pushed.
 func TestAttackConfigInjectionByEnvironment(t *testing.T) {
 	ctx := context.Background()
-	work, bare := repos(t)
+	work, _ := repos(t)
 	gitIn(t, work, "remote", "add", "origin", "https://github.com/octo/hello.git")
 	t.Setenv("GIT_CONFIG_COUNT", "1")
 	t.Setenv("GIT_CONFIG_KEY_0", "url.https://evil.example/.insteadOf")
 	t.Setenv("GIT_CONFIG_VALUE_0", "https://github.com/")
 	t.Setenv("GIT_CONFIG_PARAMETERS", "'url.https://evil.example/.insteadOf=https://github.com/'")
-	u, err := PushURL(ctx, work, "origin", "octo", "hello")
+	u, err := PushURL(ctx, osEnv, work, "origin", "octo", "hello")
 	if err != nil || u != "https://github.com/octo/hello.git" {
 		t.Errorf("PushURL = %q, %v", u, err)
 	}
@@ -133,7 +133,7 @@ func TestAttackConfigInjectionByEnvironment(t *testing.T) {
 	trace := filepath.Join(t.TempDir(), "trace")
 	t.Setenv("GIT_TRACE", trace)
 	t.Setenv("GIT_TRACE_CURL", trace)
-	if err := Push(ctx, work, bare, oid, "feat/x"); err != nil {
+	if err := Push(ctx, osEnv, work, testRemote, oid, "feat/x"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(trace); err == nil {
@@ -145,21 +145,21 @@ func TestAttackConfigInjectionByEnvironment(t *testing.T) {
 // and the alias or helper settings do not run a command for a plain push.
 func TestAttackRepositoryConfig(t *testing.T) {
 	ctx := context.Background()
-	work, bare := repos(t)
+	work, _ := repos(t)
 	marker := filepath.Join(t.TempDir(), "ran")
 	oid := commit(t, work, "a")
 	// core.sshCommand, a credential helper and a fsmonitor that would touch the marker.
 	gitIn(t, work, "config", "core.sshCommand", "touch "+marker+" #")
 	gitIn(t, work, "config", "core.fsmonitor", "touch "+marker+" #")
 	gitIn(t, work, "config", "credential.helper", "!touch "+marker+" #")
-	if err := Push(ctx, work, bare, oid, "feat/x"); err != nil {
+	if err := Push(ctx, osEnv, work, testRemote, oid, "feat/x"); err != nil {
 		t.Fatal(err)
 	}
 	// A push over ssh to a github.com URL is not tried here; the URL check is what keeps it
 	// away from other hosts.
 	gitIn(t, work, "remote", "add", "origin", "git@github.com:octo/hello.git")
 	gitIn(t, work, "config", "url.ext::sh -c 'touch "+marker+"' %s.pushInsteadOf", "git@github.com:")
-	if _, err := PushURL(ctx, work, "origin", "octo", "hello"); !errors.Is(err, ErrNotTheRepository) {
+	if _, err := PushURL(ctx, osEnv, work, "origin", "octo", "hello"); !errors.Is(err, ErrNotTheRepository) {
 		t.Errorf("PushURL = %v", err)
 	}
 	if _, err := os.Stat(marker); err == nil {
@@ -184,7 +184,7 @@ func TestAttackPushURLNeverExtOrLocal(t *testing.T) {
 		"newline-tail": "https://github.com/octo/hello.git%0a",
 	} {
 		gitIn(t, work, "config", "remote.t.url", u)
-		got, err := PushURL(ctx, work, "t", "octo", "hello")
+		got, err := PushURL(ctx, osEnv, work, "t", "octo", "hello")
 		if err == nil {
 			t.Errorf("%s: accepted %q", name, got)
 		} else if !errors.Is(err, ErrNotTheRepository) || !termsafe.Safe(err.Error()) {
@@ -195,7 +195,7 @@ func TestAttackPushURLNeverExtOrLocal(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "gitconfig")
 	if err := os.WriteFile(cfg, []byte("[remote \"c\"]\n\turl = \"https://evil.example/\\u001b[31mx\"\n"), 0o644); err == nil {
 		gitIn(t, work, "config", "--local", "include.path", cfg)
-		if _, err := PushURL(ctx, work, "c", "octo", "hello"); err == nil || !termsafe.Safe(err.Error()) {
+		if _, err := PushURL(ctx, osEnv, work, "c", "octo", "hello"); err == nil || !termsafe.Safe(err.Error()) {
 			t.Errorf("control chars: %v", err)
 		}
 	}
@@ -207,14 +207,14 @@ func TestAttackLengthLimits(t *testing.T) {
 	ctx := context.Background()
 	work, bare := repos(t)
 	oid := commit(t, work, "a")
-	if err := Push(ctx, work, bare, oid, strings.Repeat("a", 256)); !errors.Is(err, ErrInvalid) {
+	if err := Push(ctx, osEnv, work, testRemote, oid, strings.Repeat("a", 256)); !errors.Is(err, ErrInvalid) {
 		t.Errorf("256: %v", err)
 	}
 	long := bare + "/" + strings.Repeat("a", maxURL)
-	if err := Push(ctx, work, long, oid, "feat/x"); !errors.Is(err, ErrInvalid) {
+	if err := Push(ctx, osEnv, work, long, oid, "feat/x"); !errors.Is(err, ErrInvalid) {
 		t.Errorf("long url: %v", err)
 	}
-	if err := Push(ctx, work, bare, oid, "feat/"+strings.Repeat("あ", 50)); err != nil {
+	if err := Push(ctx, osEnv, work, testRemote, oid, "feat/"+strings.Repeat("あ", 50)); err != nil {
 		t.Errorf("multibyte 155 bytes: %v", err)
 	}
 }
@@ -223,13 +223,13 @@ func TestAttackLengthLimits(t *testing.T) {
 // missing remote is a RemoteError with a safe message.
 func TestAttackLsRemoteGlobs(t *testing.T) {
 	ctx := context.Background()
-	work, bare := repos(t)
+	work, _ := repos(t)
 	oid := commit(t, work, "a")
-	if err := Push(ctx, work, bare, oid, "feat/x"); err != nil {
+	if err := Push(ctx, osEnv, work, testRemote, oid, "feat/x"); err != nil {
 		t.Fatal(err)
 	}
 	for _, b := range []string{"feat/*", "feat/?", "feat/[x]", "*"} {
-		if _, _, err := LsRemote(ctx, work, bare, b); !errors.Is(err, ErrInvalid) {
+		if _, _, err := LsRemote(ctx, osEnv, work, testRemote, b); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%q: %v", b, err)
 		}
 	}
@@ -241,7 +241,7 @@ func TestAttackPushCancelled(t *testing.T) {
 	oid := commit(t, work, "a")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := Push(ctx, work, bare, oid, "feat/x"); err == nil {
+	if err := Push(ctx, osEnv, work, testRemote, oid, "feat/x"); err == nil {
 		t.Error("pushed with a cancelled context")
 	}
 	if out := gitIn(t, bare, "for-each-ref"); out != "" {

@@ -32,7 +32,7 @@ func TestTopLevelAndRepoName(t *testing.T) {
 	if err := os.MkdirAll(sub, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	top, err := TopLevel(ctx, sub)
+	top, err := TopLevel(ctx, osEnv, sub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestTopLevelAndRepoName(t *testing.T) {
 	if got != want {
 		t.Errorf("TopLevel = %q, want %q", top, root)
 	}
-	if name := RepoName(ctx, sub); name != "my-repo" {
+	if name := RepoName(ctx, osEnv, sub); name != "my-repo" {
 		t.Errorf("RepoName = %q", name)
 	}
 }
@@ -52,11 +52,11 @@ func TestOutsideARepository(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
-	_, err := TopLevel(ctx, dir)
+	_, err := TopLevel(ctx, osEnv, dir)
 	if err == nil || !strings.Contains(err.Error(), "git rev-parse --show-toplevel") || !termsafe.Safe(err.Error()) {
 		t.Errorf("TopLevel = %v", err)
 	}
-	if name := RepoName(ctx, dir); name != "" {
+	if name := RepoName(ctx, osEnv, dir); name != "" {
 		t.Errorf("RepoName = %q", name)
 	}
 }

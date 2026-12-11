@@ -40,7 +40,7 @@ func (r *Repo) PushRuns(ctx context.Context, remote string) ([]outbox.PushRun, e
 	if remote != "" && !validRef(remote) {
 		return nil, fmt.Errorf("%w: the remote", ErrInvalid)
 	}
-	top, err := TopLevel(ctx, r.dir)
+	top, err := TopLevel(ctx, r.env, r.dir)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func (r *Repo) PushRuns(ctx context.Context, remote string) ([]outbox.PushRun, e
 		pattern += `|remote\.` + regexp.QuoteMeta(strings.ToLower(remote)) + `\..*`
 	}
 	pattern += `)$`
-	out, err := run(ctx, r.dir, maxOutput, "config", "--show-scope", "--show-origin", "-z", "--get-regexp", pattern)
+	out, err := run(ctx, r.env, r.dir, maxOutput, "config", "--show-scope", "--show-origin", "-z", "--get-regexp", pattern)
 	var ge *Error
 	if errors.As(err, &ge) && ge.Exit == 1 {
 		return runs, nil // no setting matched
@@ -74,7 +74,7 @@ func (r *Repo) PushRuns(ctx context.Context, remote string) ([]outbox.PushRun, e
 // pushHooks are the hooks that would run, in the hooks folder git uses here
 // (core.hooksPath included).
 func (r *Repo) pushHooks(ctx context.Context, repoDirs []string) ([]outbox.PushRun, error) {
-	out, err := run(ctx, r.dir, maxOutput, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
+	out, err := run(ctx, r.env, r.dir, maxOutput, "rev-parse", "--path-format=absolute", "--git-path", "hooks")
 	if err != nil {
 		return nil, err
 	}

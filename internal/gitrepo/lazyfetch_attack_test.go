@@ -44,7 +44,7 @@ func TestAttackOtherReadsDoNotFetchInPartialClone(t *testing.T) {
 			l.armed(t, kind)
 			t.Setenv("GIT_ALLOW_PROTOCOL", "file:ssh:yugaotest")
 			t.Setenv("GIT_NO_LAZY_FETCH", "0")
-			repo, err := Open(ctx, l.dst)
+			repo, err := Open(ctx, osEnv, l.dst)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -94,11 +94,11 @@ func TestAttackOtherReadsDoNotFetchInPartialClone(t *testing.T) {
 			check("TaskFile")
 			repo.CleanFastForward(ctx)
 			check("CleanFastForward")
-			Locate(ctx, l.dst)
+			Locate(ctx, osEnv, l.dst)
 			check("Locate")
-			TopLevel(ctx, l.dst)
+			TopLevel(ctx, osEnv, l.dst)
 			check("TopLevel")
-			RepoName(ctx, l.dst)
+			RepoName(ctx, osEnv, l.dst)
 			check("RepoName")
 			repo.Subjects(ctx, []string{l.c1, l.c2, l.c3})
 			check("Subjects")
@@ -124,7 +124,7 @@ func TestAttackEnvLastValueWins(t *testing.T) {
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file:ssh:https")
 	t.Setenv("GIT_NO_LAZY_FETCH", "0")
 	last := map[string]string{}
-	for _, kv := range env() {
+	for _, kv := range gitEnv(osEnv) {
 		k, v, _ := strings.Cut(kv, "=")
 		last[k] = v
 	}
@@ -133,7 +133,7 @@ func TestAttackEnvLastValueWins(t *testing.T) {
 	}
 	// runC's extra variables do not drop them either.
 	last = map[string]string{}
-	for _, kv := range append(env(), "LC_ALL=C", "LANGUAGE=") {
+	for _, kv := range append(gitEnv(osEnv), "LC_ALL=C", "LANGUAGE=") {
 		k, v, _ := strings.Cut(kv, "=")
 		last[k] = v
 	}
@@ -192,7 +192,7 @@ func TestAttackNotFetchedBoundaries(t *testing.T) {
 			r := gitfixture.New(t)
 			oid := r.Head()
 			addConfig(t, r, c.cfg)
-			repo, err := Open(ctx, r.Dir)
+			repo, err := Open(ctx, osEnv, r.Dir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -227,7 +227,7 @@ func TestAttackNotFetchedKeepsGitsMessage(t *testing.T) {
 	r := gitfixture.New(t)
 	oid := r.Head()
 	addConfig(t, r, "[remote \"origin\"]\n\tpromisor = true\n")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestAttackNotFetchedKeepsGitsMessage(t *testing.T) {
 // through the wrapping a caller may add (fmt.Errorf with %w).
 func TestAttackNotFetchedThroughWrapping(t *testing.T) {
 	l := newLazyClone(t)
-	repo, err := Open(ctx, l.dst)
+	repo, err := Open(ctx, osEnv, l.dst)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestAttackFastForwardInPartialCloneDoesNotFetch(t *testing.T) {
 	gitIn(t, pc, "config", "remote.origin.uploadpack", "touch '"+mark+"'; git-upload-pack")
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file:ssh:https")
 	t.Setenv("GIT_NO_LAZY_FETCH", "0")
-	repo, err := Open(ctx, pc)
+	repo, err := Open(ctx, osEnv, pc)
 	if err != nil {
 		t.Fatal(err)
 	}

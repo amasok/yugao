@@ -24,7 +24,7 @@ func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, erro
 	if !review.ValidOID(base) || !review.ValidOID(head) {
 		return nil, i18n.Errorf(tBadOID)
 	}
-	out, err := run(ctx, r.common, maxDiffOutput,
+	out, err := run(ctx, r.env, r.common, maxDiffOutput,
 		"--git-dir="+r.common, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--unified=3",
 		"--src-prefix=a/", "--dst-prefix=b/", "--no-relative", "--submodule=short", "--ignore-submodules=none",
 		// The hunks as GitHub cuts them, whatever diff.interHunkContext, diff.algorithm and

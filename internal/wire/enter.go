@@ -36,9 +36,9 @@ type Place struct {
 // too; in a repository otherwise its screen. git failing otherwise (no git, refused by
 // safe.directory, a bare repository, …) is the error: no empty view is opened.
 //
-// opts are the caller's (WithEnv): git is run with the process's environment until
-// gitrepo takes an Env (openspec/changes/test-env tasks.md 2.3).
+// opts are the caller's: git runs with the Env of WithEnv.
 func Locate(ctx context.Context, dir string, opts ...Option) (Place, error) {
+	o := newOptions(opts)
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return Place{}, err
@@ -47,7 +47,7 @@ func Locate(ctx context.Context, dir string, opts ...Option) (Place, error) {
 	if err != nil {
 		return Place{}, err
 	}
-	loc, err := gitrepo.Locate(ctx, real)
+	loc, err := gitrepo.Locate(ctx, o.env, real)
 	if err != nil {
 		return Place{}, err
 	}

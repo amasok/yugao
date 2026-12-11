@@ -20,7 +20,7 @@ func TestOpenAndCommonDir(t *testing.T) {
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	repo, err := Open(ctx, sub)
+	repo, err := Open(ctx, osEnv, sub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestOpenAndCommonDir(t *testing.T) {
 	r.Git("branch", "feat/x")
 	wt := filepath.Join(filepath.Dir(r.Dir), "wt")
 	r.Git("worktree", "add", "-q", wt, "feat/x")
-	wrepo, err := Open(ctx, wt)
+	wrepo, err := Open(ctx, osEnv, wt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,17 +50,17 @@ func TestOpenRefusesBare(t *testing.T) {
 	r := gitfixture.New(t)
 	bare := filepath.Join(filepath.Dir(r.Dir), "bare.git")
 	r.Git("clone", "-q", "--bare", r.Dir, bare)
-	if _, err := Open(ctx, bare); !errors.Is(err, ErrBare) {
+	if _, err := Open(ctx, osEnv, bare); !errors.Is(err, ErrBare) {
 		t.Errorf("Open(bare) = %v", err)
 	}
 	// A worktree attached to a bare repository opens (openspec/changes/ghq-anywhere
 	// design-bare.md 4.1); a folder of the bare repository is still refused.
 	wt := filepath.Join(filepath.Dir(r.Dir), "bare-wt")
 	gitfixture.At(t, bare).Git("worktree", "add", "-q", wt, "main")
-	if o, err := Open(ctx, wt); err != nil || o.CommonDir() != bare {
+	if o, err := Open(ctx, osEnv, wt); err != nil || o.CommonDir() != bare {
 		t.Errorf("Open(worktree of bare) = %v, %v", o, err)
 	}
-	if _, err := Open(ctx, filepath.Join(bare, "refs")); !errors.Is(err, ErrBare) {
+	if _, err := Open(ctx, osEnv, filepath.Join(bare, "refs")); !errors.Is(err, ErrBare) {
 		t.Errorf("Open(bare/refs) = %v", err)
 	}
 }
@@ -72,7 +72,7 @@ func TestEnvironmentDoesNotMoveGit(t *testing.T) {
 	want := r.CommonDir() // the fixture's own git would follow GIT_DIR
 	t.Setenv("GIT_DIR", filepath.Join(other.Dir, ".git"))
 	t.Setenv("GIT_WORK_TREE", other.Dir)
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestEnvironmentDoesNotMoveGit(t *testing.T) {
 
 func TestCheckBranch(t *testing.T) {
 	r := gitfixture.New(t)
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestBranchesAndMergeBase(t *testing.T) {
 	r := gitfixture.New(t)
 	base := r.Head()
 	head := r.Feature("feat/x", "a.txt", "a\n")
-	repo, _ := Open(ctx, r.Dir)
+	repo, _ := Open(ctx, osEnv, r.Dir)
 	if oid, err := repo.BranchOID(ctx, "feat/x"); err != nil || oid != head {
 		t.Errorf("BranchOID = %q, %v", oid, err)
 	}
@@ -179,7 +179,7 @@ func TestDiff(t *testing.T) {
 	r.Write("tab\there.txt", "quoted\n")
 	r.Write("bin.dat", "a\x00b")
 	head := r.Commit("change")
-	repo, _ := Open(ctx, r.Dir)
+	repo, _ := Open(ctx, osEnv, r.Dir)
 	files, err := repo.Diff(ctx, base, head)
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +236,7 @@ func TestDiffRunsNoExternalCommand(t *testing.T) {
 	r.Write("a.txt", "b\n")
 	head := r.Commit("head")
 	t.Setenv("GIT_EXTERNAL_DIFF", script)
-	repo, _ := Open(ctx, r.Dir)
+	repo, _ := Open(ctx, osEnv, r.Dir)
 	files, err := repo.Diff(ctx, base, head)
 	if err != nil {
 		t.Fatal(err)

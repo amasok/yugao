@@ -57,7 +57,7 @@ func newPR(t *testing.T) *prFixture {
 	f.head = commit(t, other, "two")
 	gitIn(t, other, "push", "-q", "origin", "fix:refs/pull/7/head")
 	RedirectForTests(t, ffURL, f.gh)
-	f.repo, err = Open(context.Background(), f.work)
+	f.repo, err = Open(context.Background(), osEnv, f.work)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -45,7 +45,7 @@ func TestSubjectsWithGoneCommitsInOneCall(t *testing.T) {
 	r.Write("a", "a\n")
 	second := r.Commit("second")
 	blob := strings.TrimSpace(r.Git("hash-object", "-w", "a"))
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestLogTrailers(t *testing.T) {
 	r.Switch("feat/x")
 	r.Git("merge", "-q", "--no-ff", "-m", "merge\n\nYugao-Thread: th_M", "side")
 	merge := r.Head()
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestLogTrailerBeforeCoAuthoredBy(t *testing.T) {
 	two := r.Commit("two\n\nAs in Yugao-Thread: " + b + " above\n> Yugao-Thread: " + b + "\n\nyugao-thread: " + a + "\nyugao-thread: " + b + "\n\nSigned-off-by: x <x@example.com>")
 	r.Write("c", "c\n")
 	three := r.Commit("three\n\n> Yugao-Thread: " + a + "\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestAncestorCommitsSubjects(t *testing.T) {
 	first := r.Head()
 	r.Write("a", "a\n")
 	second := r.Commit("second")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}

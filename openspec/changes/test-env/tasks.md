@@ -17,11 +17,11 @@
 - [x] 1.11 文書: CLAUDE.md のパッケージの表に `internal/env`・`testsupport/testenv` を足し、`xdg` の行に「環境は `Env` から」
 
 ## 2. gitrepo を Env に (PR 2)
-- [ ] 2.1 `internal/gitrepo/repo.go`: `Repo.env`、`Open(ctx, e, dir)`。`gitrepo.go`: `env` → `gitEnv(e)`、`run`・`runC`・`runWith`・`exec1`・`git`・`TopLevel`・`WorkTreeSetting`・`RepoName` に `e`、`env.Command(ctx, e, "git", …)` と `c.Env = gitEnv(e)`
-- [ ] 2.2 `internal/gitrepo/push.go`: `localRemotes` を消し (本番で読む所は `push.go:187,214,421`・`fastforward.go:582`・`pullfetch.go:44` の 5 か所)、`push_test.go`・`publish_test.go`・`pushruns_attack_test.go` は `RedirectRepoForTests` を使う (design-tests.md 3 章)。`netEnv(e)`・`netGit(ctx, e, …)` (`env.Command` と `c.Env = netEnv(e)…`)・`PushURL`・`LsRemote`・`Push`・`SetUpstream`。`fastforward.go`: `ffRun.env`・`ffRun.cmd`。`pullfetch.go`・`locate.go` (`Locate(ctx, e, dir)`)・`log.go`・`diff.go`・`file.go`・`publish.go`・`pushruns.go`・`taskfile.go` の呼び出し
-- [ ] 2.3 `internal/wire`: `wire.go`・`approval.go`・`status.go`・`enter.go`・`registered.go`・`planned_start.go`・`mine_start.go` の `gitrepo.Open`・`Locate`・`TopLevel`・`WorkTreeSetting` に `o.env`。呼び出しの変わるテスト: `internal/wire/mine_start_attack_test.go`、`internal/ghsync` の 3 ファイル、`internal/archtest/publish_test.go`
-- [ ] 2.4 `internal/archtest/env_test.go`: `internal/gitrepo` の例外 (6 章の 1・2) を消す
-- [ ] 2.5 テスト: gitrepo の今のテストは `env.OS()` を渡す。`env.Map` で `GIT_DIR`・`GIT_CONFIG_COUNT`/`KEY`/`VALUE`・`GIT_EXTERNAL_DIFF`・`GIT_SSH_COMMAND` を渡しても外されること、`GIT_TRACE*` を `netEnv` が外すこと、`PATH` が `e` のものであること (偽の git を置いた `PATH` を渡すと、それが動く。プロセスの `PATH` の偽の git は動かない)、`PATH` に `.` があってもリポジトリの中の `git` を動かさないこと
+- [x] 2.1 `internal/gitrepo/repo.go`: `Repo.env`、`Open(ctx, e, dir)`。`gitrepo.go`: `env` → `gitEnv(e)`、`run`・`runC`・`runWith`・`exec1`・`git`・`TopLevel`・`WorkTreeSetting`・`RepoName` に `e`、`env.Command(ctx, e, "git", …)` と `c.Env = gitEnv(e)`
+- [x] 2.2 `internal/gitrepo/push.go`: `localRemotes` を消し (本番で読む所は `push.go:187,214,421`・`fastforward.go:582`・`pullfetch.go:44` の 5 か所)、`push_test.go`・`publish_test.go`・`pushruns_attack_test.go` は `RedirectRepoForTests` を使う (design-tests.md 3 章)。`netEnv(e)`・`netGit(ctx, e, …)` (`env.Command` と `c.Env = netEnv(e)…`)・`PushURL`・`LsRemote`・`Push`・`SetUpstream`。`fastforward.go`: `ffRun.env`・`ffRun.cmd`。`pullfetch.go`・`locate.go` (`Locate(ctx, e, dir)`)・`log.go`・`diff.go`・`file.go`・`publish.go`・`pushruns.go`・`taskfile.go` の呼び出し
+- [x] 2.3 `internal/wire`: `wire.go`・`approval.go`・`status.go`・`enter.go`・`registered.go`・`planned_start.go`・`mine_start.go` の `gitrepo.Open`・`Locate`・`TopLevel`・`WorkTreeSetting` に `o.env`。呼び出しの変わるテスト: `internal/wire/mine_start_attack_test.go`、`internal/ghsync` の 3 ファイル、`internal/archtest/publish_test.go`
+- [x] 2.4 `internal/archtest/env_test.go`: `internal/gitrepo` の例外 (6 章の 1・2) を消す
+- [x] 2.5 テスト: gitrepo の今のテストは `env.OS()` を渡す。`env.Map` で `GIT_DIR`・`GIT_CONFIG_COUNT`/`KEY`/`VALUE`・`GIT_EXTERNAL_DIFF`・`GIT_SSH_COMMAND` を渡しても外されること、`GIT_TRACE*` を `netEnv` が外すこと、`PATH` が `e` のものであること (偽の git を置いた `PATH` を渡すと、それが動く。プロセスの `PATH` の偽の git は動かない)、`PATH` に `.` があってもリポジトリの中の `git` を動かさないこと
 
 ## 2b. git の環境の決まりを 1 つに (PR 2b、design-process.md 3.4)
 - [ ] 2b.1 `internal/gitrepo/environ.go` (新): `Policy` (`Read`・`Net`・`Ghq`)・`dropped`・`netKeeps`・`Environ(e, p, extra...)`・`gitCmd(ctx, e, p, extra, args...)`。`exec1`・`netGit`・`ffRun.cmd` は `gitCmd` を通す

@@ -45,7 +45,7 @@ func TestWorkTreeSetting(t *testing.T) {
 			r := gitfixture.New(t)
 			g := filepath.Join(r.Dir, ".git")
 			c.set(t, r)
-			got, err := WorkTreeSetting(ctx, g)
+			got, err := WorkTreeSetting(ctx, osEnv, g)
 			if c.wantErr {
 				if err == nil {
 					t.Errorf("WorkTreeSetting = %q, no error", got)
@@ -65,7 +65,7 @@ func TestWorkTreeSetting(t *testing.T) {
 // A git directory that is not there is an error, not "".
 func TestWorkTreeSettingMissing(t *testing.T) {
 	needGit(t)
-	if got, err := WorkTreeSetting(context.Background(), filepath.Join(t.TempDir(), "none")); err == nil {
+	if got, err := WorkTreeSetting(context.Background(), osEnv, filepath.Join(t.TempDir(), "none")); err == nil {
 		t.Errorf("WorkTreeSetting = %q, no error", got)
 	}
 }

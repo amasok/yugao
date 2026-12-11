@@ -83,7 +83,7 @@ func TestAttackRenameDifferentLengths(t *testing.T) {
 			r.Branch("feat/x")
 			r.Git("mv", tc.from, tc.to)
 			head := r.Commit("mv")
-			repo, _ := Open(ctx, r.Dir)
+			repo, _ := Open(ctx, osEnv, r.Dir)
 			files, err := repo.Diff(ctx, base, head)
 			if err != nil {
 				t.Fatalf("Diff: %v", err)
@@ -137,7 +137,7 @@ func TestAttackOddPathsMatchGit(t *testing.T) {
 			}
 			r.Git("mv", "--", "r-"+n, "R-"+n+"-new")
 			head := r.Commit("change")
-			repo, _ := Open(ctx, r.Dir)
+			repo, _ := Open(ctx, osEnv, r.Dir)
 			files, err := repo.Diff(ctx, base, head)
 			if err != nil {
 				t.Fatalf("Diff: %v", err)
@@ -166,7 +166,7 @@ func TestAttackRenameMixedQuoting(t *testing.T) {
 			r.Branch("feat/x")
 			r.Git("mv", "--", tc.from, tc.to)
 			head := r.Commit("mv")
-			repo, _ := Open(ctx, r.Dir)
+			repo, _ := Open(ctx, osEnv, r.Dir)
 			files, err := repo.Diff(ctx, base, head)
 			if err != nil {
 				t.Fatalf("Diff: %v", err)
@@ -198,7 +198,7 @@ func TestAttackSpecialChanges(t *testing.T) {
 	r.Write("big.txt", "x\ny\n")
 	r.Write("lookalike", "+++ b/evil\n--- a/evil\n@@ -1 +1 @@\ndiff --git a/evil b/evil\n-gone\n")
 	head := r.Commit("change")
-	repo, _ := Open(ctx, r.Dir)
+	repo, _ := Open(ctx, osEnv, r.Dir)
 	files, err := repo.Diff(ctx, base, head)
 	if err != nil {
 		t.Fatalf("Diff: %v", err)
@@ -261,7 +261,7 @@ func TestAttackUserDiffSettings(t *testing.T) {
 				k, v, _ := strings.Cut(kv, "=")
 				r.Git("config", k, v)
 			}
-			repo, err := Open(ctx, r.Dir)
+			repo, err := Open(ctx, osEnv, r.Dir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -303,7 +303,7 @@ func TestAttackSubmoduleChange(t *testing.T) {
 	m.Git("checkout", "-q", "origin/main")
 	parent.Git("config", "diff.submodule", "log")
 	head := parent.Commit("bump")
-	repo, err := Open(ctx, parent.Dir)
+	repo, err := Open(ctx, osEnv, parent.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +345,7 @@ func TestAttackNoCommandRunsInAnyCall(t *testing.T) {
 	t.Setenv("GIT_CONFIG_KEY_0", "core.fsmonitor")
 	t.Setenv("GIT_CONFIG_VALUE_0", script)
 	t.Setenv("GIT_CONFIG_PARAMETERS", "'core.fsmonitor="+script+"'")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +373,7 @@ func TestAttackCheckBranchNames(t *testing.T) {
 	r.Branch("other")
 	r.Switch("main")
 	r.Switch("other")
-	repo, _ := Open(ctx, r.Dir)
+	repo, _ := Open(ctx, osEnv, r.Dir)
 	for _, n := range []string{
 		"", "-", "-x", "--help", "--upload-pack=x", "@{-1}", "@{-2}", "HEAD", "a..b", "a b", "a\tb", "a\nb", "a\rb",
 		"feat/‮x", "feat/⁦x", "feat/\u0085x", "a\x01b", "a\x7fb", "a\x1b[2Jb", "a~1", "a^", "a:b",
@@ -401,7 +401,7 @@ func TestAttackInterHunkContextSetting(t *testing.T) {
 	r.Write("x.txt", strings.Replace(strings.Replace(lines(40), "line 5\n", "five\n", 1), "line 30\n", "thirty\n", 1))
 	head := r.Commit("change")
 	r.Git("config", "diff.interHunkContext", "40")
-	repo, _ := Open(ctx, r.Dir)
+	repo, _ := Open(ctx, osEnv, r.Dir)
 	files, err := repo.Diff(ctx, base, head)
 	if err != nil {
 		t.Fatal(err)
@@ -454,7 +454,7 @@ func TestAttackOddNamePairs(t *testing.T) {
 				r.Git("add", "-A")
 				r.Git("commit", "-q", "-m", "c")
 				head := r.Head()
-				repo, _ := Open(ctx, r.Dir)
+				repo, _ := Open(ctx, osEnv, r.Dir)
 				files, err := repo.Diff(ctx, base, head)
 				if err != nil {
 					t.Fatalf("Diff: %v", err)
@@ -476,7 +476,7 @@ func TestAttackOrderFileSetting(t *testing.T) {
 	r.Write("a.txt", "b\n")
 	head := r.Commit("head")
 	r.Git("config", "diff.orderFile", "/nonexistent/order")
-	repo, _ := Open(ctx, r.Dir)
+	repo, _ := Open(ctx, osEnv, r.Dir)
 	if _, err := repo.Diff(ctx, base, head); err != nil {
 		t.Fatalf("Diff: %v", err)
 	}
@@ -491,7 +491,7 @@ func TestAttackEmptyFilesPairedAsRename(t *testing.T) {
 	r.Git("rm", "-q", "gone-empty")
 	r.Write("empty-new", "")
 	head := r.Commit("change")
-	repo, _ := Open(ctx, r.Dir)
+	repo, _ := Open(ctx, osEnv, r.Dir)
 	files, err := repo.Diff(ctx, base, head)
 	if err != nil {
 		t.Fatalf("Diff: %v", err)

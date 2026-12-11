@@ -17,7 +17,7 @@ func TestFilePathAndOIDChecks(t *testing.T) {
 	r.Write("docs/a.md", "# a\n")
 	r.Write("b.md", "secret\n")
 	oid := r.Commit("docs")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestFileLimitBoundary(t *testing.T) {
 	r.Write("a.md", strings.Repeat("x", 100))
 	r.Write("empty.md", "")
 	oid := r.Commit("a")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestFileDoesNotFollowSymlink(t *testing.T) {
 		t.Skip("no symlinks:", err)
 	}
 	oid := r.Commit("link")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestFileOddNames(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("we:ird*[x]?.md", "odd\n")
 	oid := r.Commit("odd")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}

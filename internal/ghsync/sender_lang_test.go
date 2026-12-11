@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
@@ -31,7 +32,7 @@ func TestSenderCreateBodyLang(t *testing.T) {
 		repo.Git("remote", "add", "origin", "https://github.com/octo/hello.git")
 		repo.Git("push", "-q", bare, "feat/x:refs/heads/feat/x")
 		gitrepo.RedirectRepoForTests(t, repo.Dir, "https://github.com/octo/hello.git", bare)
-		gr, err := gitrepo.Open(ctx, repo.Dir)
+		gr, err := gitrepo.Open(ctx, env.OS(), repo.Dir)
 		if err != nil {
 			t.Fatal(err)
 		}

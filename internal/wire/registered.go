@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/workspace"
@@ -24,6 +25,8 @@ type registeredRepo struct {
 	top    string // the work tree the server runs in (git's toplevel)
 	// reg is the global registration (repos.toml) read at every use.
 	reg *workspace.Registry
+	// env is what git runs with (checkOwnTree).
+	env env.Env
 }
 
 // RegisteredRepo is "" when the repository is not one registered with an owner/name:
@@ -92,7 +95,7 @@ func (r registeredRepo) registration(ctx context.Context) (workspace.Entries, wo
 // another repository's .git is not: that repository's registration is not this work
 // tree's.
 func (r registeredRepo) ownTree(ctx context.Context) bool {
-	return checkOwnTree(ctx, r.top, r.top, r.common) == nil
+	return checkOwnTree(ctx, r.env, r.top, r.top, r.common) == nil
 }
 
 // ErrForeignGitDir is a work tree whose .git is not the repository's git found from it
@@ -111,14 +114,15 @@ var ErrForeignGitDir = i18n.Errorf(tForeignGitDir)
 // Anything else is ErrForeignGitDir: a sandbox can write
 // the work tree and its .git, and must not make yugao open another repository's store.
 // The files are compared as files (os.SameFile), not by their paths' spelling.
-func checkOwnTree(ctx context.Context, dir, top, common string) error {
-	if !ownTreeOf(ctx, dir, top, common) {
+// git (asked for a submodule's core.worktree) runs with e.
+func checkOwnTree(ctx context.Context, e env.Env, dir, top, common string) error {
+	if !ownTreeOf(ctx, e, dir, top, common) {
 		return ErrForeignGitDir
 	}
 	return nil
 }
 
-func ownTreeOf(ctx context.Context, dir, top, common string) bool {
+func ownTreeOf(ctx context.Context, e env.Env, dir, top, common string) bool {
 	top, err := filepath.EvalSymlinks(top)
 	if err != nil {
 		return false
@@ -160,7 +164,7 @@ func ownTreeOf(ctx context.Context, dir, top, common string) bool {
 		// A submodule: its git directory is the common directory, and its own config
 		// names this work tree (core.worktree), which a sandbox in another work tree
 		// cannot write. Another repository's .git names no work tree, or its own.
-		wt, err := gitrepo.WorkTreeSetting(ctx, gitdir)
+		wt, err := gitrepo.WorkTreeSetting(ctx, e, gitdir)
 		if err != nil || wt == "" {
 			return false
 		}

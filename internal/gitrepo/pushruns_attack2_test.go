@@ -41,23 +41,24 @@ func TestAttackRemoteAliasWrittenOtherWays(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			work, bare := repos(t)
+			work, folder := repos(t)
+			bare := testRemote // sent to folder
 			other := filepath.Join(t.TempDir(), "other.git")
 			gitIn(t, work, "init", "-q", "--bare", other)
 			oid := gitIn(t, work, "rev-parse", "HEAD")
 			tc.write(t, work, bare, other)
-			if err := Push(ctx, work, bare, oid, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
+			if err := Push(ctx, osEnv, work, bare, oid, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
 				t.Errorf("Push = %v", err)
 			}
-			if _, _, err := LsRemote(ctx, work, bare, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
+			if _, _, err := LsRemote(ctx, osEnv, work, bare, "feat/x"); !errors.Is(err, ErrNotTheRepository) {
 				t.Errorf("LsRemote = %v", err)
 			}
-			for _, d := range []string{bare, other} {
+			for _, d := range []string{folder, other} {
 				if out := gitIn(t, d, "for-each-ref"); out != "" {
 					t.Errorf("pushed to %s: %s", d, out)
 				}
 			}
-			r, err := Open(ctx, work)
+			r, err := Open(ctx, osEnv, work)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -81,11 +82,11 @@ func TestAttackRemoteAliasWrittenOtherWays(t *testing.T) {
 // Ordinary remotes (a dot in the name, a url with ":" and "/" in its value) are no matter.
 func TestAttackOrdinaryRemotesAllowed(t *testing.T) {
 	ctx := context.Background()
-	work, bare := repos(t)
+	work, _ := repos(t)
 	oid := gitIn(t, work, "rev-parse", "HEAD")
 	gitIn(t, work, "config", "remote.my.fork.url", "git@github.com:me/x.git")
 	gitIn(t, work, "config", "remote.my.fork.fetch", "+refs/heads/*:refs/remotes/my.fork/*")
-	if err := Push(ctx, work, bare, oid, "feat/x"); err != nil {
+	if err := Push(ctx, osEnv, work, testRemote, oid, "feat/x"); err != nil {
 		t.Errorf("Push = %v", err)
 	}
 }
@@ -96,7 +97,7 @@ func TestAttackHookFIFOVariants(t *testing.T) {
 	for _, tc := range []string{"symlink", "hooksPath"} {
 		t.Run(tc, func(t *testing.T) {
 			work, _ := repos(t)
-			r, err := Open(ctx, work)
+			r, err := Open(ctx, osEnv, work)
 			if err != nil {
 				t.Fatal(err)
 			}

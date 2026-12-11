@@ -13,7 +13,7 @@ func TestSubjectsAttackDuplicateOID(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("a", "a\n")
 	second := r.Commit("second")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestSubjectsAttackTagOIDBesideCommit(t *testing.T) {
 	second := r.Commit("second")
 	r.Git("tag", "-a", "-m", "t", "v1")
 	tag := r.OID("v1")
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestSubjectsAttackManyGoneAcrossChunks(t *testing.T) {
 		r.Write("a", strings.Repeat("x", i+1)+"\n")
 		have = append(have, r.Commit("c"+string(rune('0'+i))))
 	}
-	repo, err := Open(ctx, r.Dir)
+	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
