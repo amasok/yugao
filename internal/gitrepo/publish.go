@@ -124,6 +124,9 @@ func RedirectRepoForTests(tb testing.TB, repo, url, dir string) {
 }
 
 func realDir(d string) string {
+	if a, err := filepath.Abs(d); err == nil {
+		d = a
+	}
 	if r, err := filepath.EvalSymlinks(d); err == nil {
 		return r
 	}

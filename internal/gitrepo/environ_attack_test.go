@@ -218,9 +218,7 @@ func TestRedirectingAttackRelativePath(t *testing.T) {
 	}
 	t.Chdir(root)
 	RedirectRepoForTests(t, "work", testRemote, t.TempDir())
-	// (The absolute path of a relative registration is not found: realDir does not make
-	// paths absolute. Production passes absolute folders; noted in the report.)
-	for _, d := range []string{"work", "./work"} {
+	for _, d := range []string{"work", "./work", filepath.Join(root, "work")} {
 		if !redirecting(d) {
 			t.Errorf("redirecting(%q) = false", d)
 		}
