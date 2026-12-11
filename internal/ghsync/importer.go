@@ -47,9 +47,10 @@ func ImportWithBeforeQuery(fn func(context.Context) error) ImporterOption {
 	return func(i *Importer) { i.beforeQuery = fn }
 }
 
-// NewImporter is an Importer with `gh auth token` and api.github.com.
+// NewImporter is an Importer whose GitHub client ImportWith gives (the wiring's gh auth
+// token and api.github.com). Without one, each read fails with errNoClient.
 func NewImporter(opts ...ImporterOption) *Importer {
-	i := &Importer{client: ghClient}
+	i := &Importer{}
 	for _, o := range opts {
 		o(i)
 	}
@@ -62,6 +63,9 @@ func (i *Importer) gh(ctx context.Context) (*github.Client, error) {
 	i.mu.Unlock()
 	if c != nil {
 		return c, nil
+	}
+	if i.client == nil {
+		return nil, errNoClient
 	}
 	c, err := i.client(ctx)
 	if err != nil {

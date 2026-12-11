@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // The tests of asagao's internal/agentask/command_unix_test.go, for yugao (design-entry.md
@@ -28,7 +30,7 @@ func script(t *testing.T, body string) string {
 }
 
 func TestCommandEchoesStdin(t *testing.T) {
-	a := NewCommand([]string{script(t, "cat")}, 10*time.Second)
+	a := NewCommand([]string{script(t, "cat")}, 10*time.Second, env.OS())
 	ans, err := a.Ask(context.Background(), "質問\nです\t$(rm -rf /) `x` ; | &")
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +42,7 @@ func TestCommandEchoesStdin(t *testing.T) {
 
 // The text is only on the standard input: the arguments are the settings' alone.
 func TestCommandArgsAreSettings(t *testing.T) {
-	a := NewCommand([]string{script(t, `printf '%s|' "$#" "$@"`), "-p", ""}, 10*time.Second)
+	a := NewCommand([]string{script(t, `printf '%s|' "$#" "$@"`), "-p", ""}, 10*time.Second, env.OS())
 	ans, err := a.Ask(context.Background(), "--dangerous")
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +56,7 @@ func TestCommandArgsAreSettings(t *testing.T) {
 func TestCommandPWD(t *testing.T) {
 	t.Setenv("PWD", "/started/here")
 	t.Setenv("OLDPWD", "/before")
-	a := NewCommand([]string{script(t, `printf '%s|%s|%s|%s\n' "$PWD" "$(/bin/pwd -P)" "$(ls -A | wc -l | tr -d ' ')" "${OLDPWD-unset}"`)}, 10*time.Second)
+	a := NewCommand([]string{script(t, `printf '%s|%s|%s|%s\n' "$PWD" "$(/bin/pwd -P)" "$(ls -A | wc -l | tr -d ' ')" "${OLDPWD-unset}"`)}, 10*time.Second, env.OS())
 	ans, err := a.Ask(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +84,7 @@ func TestCommandEnvWithoutTokens(t *testing.T) {
 	t.Setenv("ASAGAO_X", "x")
 	t.Setenv("ASANA_TOKEN", "a")
 	t.Setenv("OP_SESSION_abc", "o")
-	a := NewCommand([]string{script(t, "env")}, 10*time.Second)
+	a := NewCommand([]string{script(t, "env")}, 10*time.Second, env.OS())
 	ans, err := a.Ask(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +134,7 @@ func TestEnvDropsKeysAuthAndPasswordURLs(t *testing.T) {
 		"NOTE=mail me at a:b@c", "PLAIN=http://proxy:8080",
 		"ANTHROPIC_API_KEY=k", "OPENAI_API_KEY=k", "GEMINI_API_KEY=k", "ANTHROPIC_AUTH_TOKEN=t",
 	}
-	out := env(append(append([]string{}, dropped...), kept...), "/w")
+	out := childEnv(append(append([]string{}, dropped...), kept...), "/w")
 	have := map[string]bool{}
 	for _, kv := range out {
 		have[kv] = true
@@ -151,7 +153,7 @@ func TestEnvDropsKeysAuthAndPasswordURLs(t *testing.T) {
 
 func TestCommandTimeoutStopsGroup(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "pid")
-	a := &command{argv: []string{script(t, "sleep 60 & echo $! > "+pidFile+"; wait")}, timeout: 2 * time.Second, grace: time.Second}
+	a := &command{argv: []string{script(t, "sleep 60 & echo $! > "+pidFile+"; wait")}, timeout: 2 * time.Second, grace: time.Second, env: env.OS()}
 	_, err := a.Ask(context.Background(), "")
 	if err == nil || !strings.Contains(err.Error(), "答えが返りませんでした") {
 		t.Fatalf("err = %v", err)
@@ -171,7 +173,7 @@ func TestCommandTimeoutStopsGroup(t *testing.T) {
 
 func TestCommandCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &command{argv: []string{script(t, "sleep 60")}, timeout: time.Minute, grace: time.Second}
+	a := &command{argv: []string{script(t, "sleep 60")}, timeout: time.Minute, grace: time.Second, env: env.OS()}
 	go func() { time.Sleep(200 * time.Millisecond); cancel() }()
 	start := time.Now()
 	_, err := a.Ask(ctx, "")
@@ -184,7 +186,7 @@ func TestCommandCancel(t *testing.T) {
 }
 
 func TestCommandTruncatesAndCleans(t *testing.T) {
-	a := NewCommand([]string{script(t, `printf '\033]8;;http://x\033\\link\033[31m red\n'; yes あいう | head -c 200000`)}, 10*time.Second)
+	a := NewCommand([]string{script(t, `printf '\033]8;;http://x\033\\link\033[31m red\n'; yes あいう | head -c 200000`)}, 10*time.Second, env.OS())
 	ans, err := a.Ask(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
@@ -198,15 +200,15 @@ func TestCommandTruncatesAndCleans(t *testing.T) {
 }
 
 func TestCommandFailure(t *testing.T) {
-	a := NewCommand([]string{script(t, "echo boom >&2; exit 3")}, 10*time.Second)
+	a := NewCommand([]string{script(t, "echo boom >&2; exit 3")}, 10*time.Second, env.OS())
 	_, err := a.Ask(context.Background(), "")
 	if err == nil || !strings.Contains(err.Error(), "終わりの状態 3") || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := NewCommand([]string{script(t, "true")}, 10*time.Second).Ask(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "空") {
+	if _, err := NewCommand([]string{script(t, "true")}, 10*time.Second, env.OS()).Ask(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "空") {
 		t.Fatalf("empty answer: %v", err)
 	}
-	if _, err := NewCommand([]string{"yugao-no-such-agent-command"}, 10*time.Second).Ask(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "見つかりません") {
+	if _, err := NewCommand([]string{"yugao-no-such-agent-command"}, 10*time.Second, env.OS()).Ask(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "見つかりません") {
 		t.Fatalf("not found: %v", err)
 	}
 }

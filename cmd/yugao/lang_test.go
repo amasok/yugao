@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/cli"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
@@ -44,12 +45,12 @@ func langEnv(t *testing.T, config string) {
 
 // rootLang is the language the root decided: its own, a command's under it, and i18n's
 // default must agree.
-func rootLang(t *testing.T, getenv func(string) string) i18n.Lang {
+func rootLang(t *testing.T, e env.Env) i18n.Lang {
 	t.Helper()
 	var out, errOut bytes.Buffer
 	var root = newRoot(&out, &errOut)
-	if getenv != nil {
-		root = newRootEnv(&out, &errOut, getenv)
+	if e != nil {
+		root = newRootEnv(&out, &errOut, e)
 	}
 	l := cli.Lang(root)
 	for _, name := range []string{"status", "mcp", "web", "tui", "review"} {
@@ -99,8 +100,12 @@ func TestRootDecidesLang(t *testing.T) {
 			if c.env["YUGAO_LANG"] == "" {
 				t.Setenv("YUGAO_LANG", "")
 			}
-			env := c.env
-			if got := rootLang(t, func(k string) string { return env[k] }); got != c.want {
+			// (the settings are found from the given environment too)
+			m := map[string]string{"XDG_CONFIG_HOME": os.Getenv("XDG_CONFIG_HOME")}
+			for k, v := range c.env {
+				m[k] = v
+			}
+			if got := rootLang(t, env.Map(m)); got != c.want {
 				t.Errorf("newRootEnv: %v, want %v", got, c.want)
 			}
 		})

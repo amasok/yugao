@@ -36,7 +36,7 @@ func outDir(t *testing.T) string {
 func exchange(t *testing.T) (*Dir, string) {
 	t.Helper()
 	p := outDir(t)
-	d, err := OpenDirAs(p, nil, exCalled)
+	d, err := OpenDirAs(p, nil, exCalled, os.Getenv("HOME"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestOpenDirAsRefuses(t *testing.T) {
 		"root": "/", "home": home, "above home": filepath.Dir(home), "own": own, "in own": filepath.Join(own, "sub"),
 		"hidden": hidden, "in a hidden folder": inHidden, "Library": library, "g+w": gw, "o+w": ow, ".git": repo, "a file": file, "missing": filepath.Join(home, "none"),
 	} {
-		_, err := OpenDirAs(p, []string{own}, exCalled)
+		_, err := OpenDirAs(p, []string{own}, exCalled, os.Getenv("HOME"))
 		if err == nil {
 			t.Errorf("%s (%s): accepted", name, p)
 		} else if !strings.Contains(err.Error(), "交換のフォルダ") {
@@ -75,10 +75,10 @@ func TestOpenDirAsRefuses(t *testing.T) {
 	// a link to the home folder is the home folder
 	link := filepath.Join(t.TempDir(), "link")
 	_ = os.Symlink(home, link)
-	if _, err := OpenDirAs(link, nil, exCalled); err == nil {
+	if _, err := OpenDirAs(link, nil, exCalled, os.Getenv("HOME")); err == nil {
 		t.Error("a link to home: accepted")
 	}
-	d, err := OpenDirAs(outDir(t), []string{own}, exCalled)
+	d, err := OpenDirAs(outDir(t), []string{own}, exCalled, os.Getenv("HOME"))
 	if err != nil {
 		t.Fatalf("a fresh folder: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestOpenDirAsRemovesTemps(t *testing.T) {
 	asagaos := filepath.Join(d, ".asagao-tmp-left") // not yugao's
 	_ = os.WriteFile(asagaos, []byte("x"), 0o600)
 	_ = os.Chtimes(asagaos, old, old)
-	if _, err := OpenDirAs(d, nil, exCalled); err != nil {
+	if _, err := OpenDirAs(d, nil, exCalled, os.Getenv("HOME")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(tmp); err == nil {

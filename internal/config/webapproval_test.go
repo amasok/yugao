@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/settings"
 )
 
@@ -14,12 +15,12 @@ func TestWebApprovalEnabled(t *testing.T) {
 		t.Error("on by default")
 	}
 	writeConfig(t, "[web_approval]\nenabled = true\n")
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err != nil || !cfg.WebApproval.Enabled || cfg.WebApprovalRefused != "" {
 		t.Errorf("cfg = %+v, %v", cfg.WebApproval, err)
 	}
 	writeConfig(t, "[ui]\ntheme = \"dark\"\n")
-	if cfg, _ := Load(); cfg.WebApproval.Enabled {
+	if cfg, _ := Load(env.OS()); cfg.WebApproval.Enabled {
 		t.Error("on without [web_approval]")
 	}
 }
@@ -34,7 +35,7 @@ func TestWebApprovalRefusedFromWritableFile(t *testing.T) {
 		if err := os.Chmod(path, mode); err != nil {
 			t.Fatal(err)
 		}
-		cfg, err := Load()
+		cfg, err := Load(env.OS())
 		if err != nil || cfg.WebApproval.Enabled || cfg.WebApprovalRefused == "" {
 			t.Errorf("mode %o: %+v %q, %v", mode, cfg.WebApproval, cfg.WebApprovalRefused, err)
 		}
@@ -44,7 +45,7 @@ func TestWebApprovalRefusedFromWritableFile(t *testing.T) {
 // Settings that are refused do not turn it on either.
 func TestWebApprovalOffWhenSettingsRefused(t *testing.T) {
 	writeConfig(t, "[web_approval]\nenabled = true\n[ui]\ntheme = \"pink\"\n")
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err == nil || cfg.WebApproval.Enabled {
 		t.Errorf("cfg = %+v, %v", cfg.WebApproval, err)
 	}

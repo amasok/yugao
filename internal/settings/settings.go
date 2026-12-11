@@ -7,7 +7,6 @@
 package settings
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -72,14 +71,14 @@ func (c AgentConfig) TimeoutDuration() time.Duration {
 }
 
 // ExpandedCommand is [agent] command with a leading "~/" of its first word replaced by the
-// home folder (nil when there is no command, or no home folder to expand it with).
-func (c AgentConfig) ExpandedCommand() []string {
+// home folder (nil when there is no command, or no home folder to expand it with: home is
+// "").
+func (c AgentConfig) ExpandedCommand(home string) []string {
 	if len(c.Command) == 0 {
 		return nil
 	}
 	out := slices.Clone(c.Command)
 	if strings.HasPrefix(out[0], "~/") {
-		home, _ := os.UserHomeDir()
 		if home == "" {
 			return nil
 		}
@@ -89,14 +88,13 @@ func (c AgentConfig) ExpandedCommand() []string {
 }
 
 // ExpandedExchangeDir is [agent] exchange_dir with a leading "~/" replaced by the home
-// folder ("" when it is not set, or there is no home folder to expand it with).
-func (c AgentConfig) ExpandedExchangeDir() string {
+// folder ("" when it is not set, or there is no home folder to expand it with: home is "").
+func (c AgentConfig) ExpandedExchangeDir(home string) string {
 	d := c.ExchangeDir
 	if d == "" {
 		return ""
 	}
 	if d == "~" || strings.HasPrefix(d, "~/") {
-		home, _ := os.UserHomeDir()
 		if home == "" {
 			return ""
 		}

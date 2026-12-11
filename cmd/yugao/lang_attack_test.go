@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/cli"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
@@ -44,8 +45,8 @@ func TestRootLangWeirdEnv(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			langEnv(t, c.config)
-			env := map[string]string{"YUGAO_LANG": c.env}
-			if got := rootLang(t, func(k string) string { return env[k] }); got != c.want {
+			e := env.Map(map[string]string{"YUGAO_LANG": c.env, "XDG_CONFIG_HOME": os.Getenv("XDG_CONFIG_HOME")})
+			if got := rootLang(t, e); got != c.want {
 				t.Errorf("YUGAO_LANG=%q: %v, want %v", c.env, got, c.want)
 			}
 		})
@@ -57,16 +58,12 @@ func TestRootLangWeirdEnv(t *testing.T) {
 func TestRootLangDoesNotStick(t *testing.T) {
 	langEnv(t, "")
 	var out, errOut bytes.Buffer
-	en := newRootEnv(&out, &errOut, func(k string) string {
-		if k == "YUGAO_LANG" {
-			return "en"
-		}
-		return ""
-	})
+	cfg := os.Getenv("XDG_CONFIG_HOME")
+	en := newRootEnv(&out, &errOut, env.Map(map[string]string{"YUGAO_LANG": "en", "XDG_CONFIG_HOME": cfg}))
 	if i18n.Default() != i18n.En || cli.Lang(en) != i18n.En {
 		t.Fatalf("en root: default %v, root %v", i18n.Default(), cli.Lang(en))
 	}
-	ja := newRootEnv(&out, &errOut, func(string) string { return "" })
+	ja := newRootEnv(&out, &errOut, env.Map(map[string]string{"XDG_CONFIG_HOME": cfg}))
 	if i18n.Default() != i18n.Ja || cli.Lang(ja) != i18n.Ja {
 		t.Errorf("ja root: default %v, root %v", i18n.Default(), cli.Lang(ja))
 	}

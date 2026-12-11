@@ -17,6 +17,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -55,7 +56,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 	if err := os.MkdirAll(launch, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "acme/bare", Path: bare.Dir}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +479,7 @@ func TestCrossRegistryAttackConcurrentRace(t *testing.T) {
 	r2 := filepath.Join(base, "b", "api")
 	mkRepoTUI(t, r1)
 	mkRepoTUI(t, r2)
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	for _, e := range []workspace.Entry{
 		{GitHub: "acme/api", Path: r1},
 		{GitHub: "other/api", Path: r2},

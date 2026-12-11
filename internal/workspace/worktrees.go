@@ -18,7 +18,6 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
-	"github.com/amasok/yugao/internal/xdg"
 )
 
 // The worktrees of a registered repository, only read (openspec/changes/cross-planned
@@ -89,7 +88,9 @@ func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
 	if err := f.CheckRepo(name); err != nil {
 		return Worktrees{}, err
 	}
-	return findWorktrees(f.RepoDir(name), dir)
+	// dir is relative (ValidWorktrees), so it is never form 3's absolute place: the home and
+	// settings' folders are not needed to check it.
+	return findWorktrees(f.RepoDir(name), dir, "", "")
 }
 
 // RepoWorktrees looks for the worktrees of the repository at dir (P, of any form, found
@@ -99,13 +100,19 @@ func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
 //   - form 3: an absolute path (2.1), required.
 //
 // For the bare forms Head is the branch G/HEAD names (design-bare.md 3 章). No place
-// there is no worktree, and no error. Its errors spell no path.
-func RepoWorktrees(dir, place string) (Worktrees, error) {
-	w, err := findWorktrees(dir, place)
+// there is no worktree, and no error. Its errors spell no path. home (the user's home
+// folder) and configDir (the settings' folder) are refused as form 3's place ("": none).
+func RepoWorktrees(dir, place, home, configDir string) (Worktrees, error) {
+	w, err := findWorktrees(dir, place, home, configDir)
 	return w, worktreesErr(err)
 }
 
-func findWorktrees(dir, rel string) (Worktrees, error) {
+// RepoWorktrees is RepoWorktrees with r's home folder and settings' folder.
+func (r *Registry) RepoWorktrees(dir, place string) (Worktrees, error) {
+	return RepoWorktrees(dir, place, r.home, r.dir)
+}
+
+func findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
 	var out Worktrees
 	r, err := FindRepo(dir)
 	if err != nil {
@@ -117,7 +124,7 @@ func findWorktrees(dir, rel string) (Worktrees, error) {
 		if rel == "" {
 			return out, &RepoError{tNoPlace}
 		}
-		ok, err := absPlace(rel)
+		ok, err := absPlace(rel, home, configDir)
 		if err != nil || !ok {
 			return out, err
 		}
@@ -198,8 +205,9 @@ func findWorktrees(dir, rel string) (Worktrees, error) {
 // spells it, of visible characters, not /, the home folder, nor the settings' folder or
 // inside it, every element a folder that is not a link, the last one the user's. A place
 // not made yet is no place (false, no error); one of the wrong form is a *RepoError.
-func absPlace(p string) (bool, error) {
-	if !validAbsPathSyntax(p) || isHome(p) || inDir(p, xdg.ConfigDir()) {
+// home is the user's home folder and configDir the settings' folder ("": none).
+func absPlace(p, home, configDir string) (bool, error) {
+	if !validAbsPathSyntax(p) || isHome(p, home) || inDir(p, configDir) {
 		return false, &RepoError{tWorktreesUnusable}
 	}
 	var elems []string

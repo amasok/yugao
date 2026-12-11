@@ -42,28 +42,25 @@ type Sender struct {
 // Option changes a Sender.
 type Option func(*Sender)
 
-// WithClient makes the GitHub client with newClient instead of `gh auth token` and
-// api.github.com (the tests, with a fake GitHub).
+// WithClient makes the GitHub client with newClient: the wiring's (gh auth token and
+// api.github.com), or a fake GitHub's in the tests. There is no default: a Sender made
+// without it fails each call to GitHub with errNoClient.
 func WithClient(newClient func(ctx context.Context) (*github.Client, error)) Option {
 	return func(s *Sender) { s.client = newClient }
 }
 
 // New is a Sender for repo.
 func New(repo *gitrepo.Repo, opts ...Option) *Sender {
-	s := &Sender{repo: repo, client: ghClient, gap: time.Second}
+	s := &Sender{repo: repo, gap: time.Second}
 	for _, o := range opts {
 		o(s)
 	}
 	return s
 }
 
-func ghClient(ctx context.Context) (*github.Client, error) {
-	token, err := github.GHToken(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return github.New(token)
-}
+// errNoClient is a Sender or Importer made without its GitHub client (WithClient,
+// ImportWith): the wiring always gives one (openspec/changes/test-env design.md 2 章).
+var errNoClient = errors.New("ghsync: no GitHub client was given")
 
 // gh is the client, made on first use. A client that failed (no gh, not logged in) is
 // made again next time: the user may have logged in meanwhile.
@@ -73,6 +70,9 @@ func (s *Sender) gh(ctx context.Context) (*github.Client, error) {
 	s.mu.Unlock()
 	if c != nil {
 		return c, nil
+	}
+	if s.client == nil {
+		return nil, errNoClient
 	}
 	c, err := s.client(ctx)
 	if err != nil {

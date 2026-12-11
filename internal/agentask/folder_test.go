@@ -26,7 +26,7 @@ var (
 func fastFolder(t *testing.T, timeout time.Duration) (*folder, string) {
 	t.Helper()
 	dir := t.TempDir()
-	open := func() (*privfile.Dir, error) { return privfile.OpenDirAs(dir, nil, testCalled) }
+	open := func() (*privfile.Dir, error) { return privfile.OpenDirAs(dir, nil, testCalled, os.Getenv("HOME")) }
 	return &folder{open: open, timeout: timeout, poll: 10 * time.Millisecond, settle: 50 * time.Millisecond}, dir
 }
 

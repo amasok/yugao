@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/approvalkey"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/xdg"
 )
 
@@ -72,7 +73,7 @@ func TestAttackRevokedFileUnreadable(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			f := newPubFixture(t)
 			f.approve(t)
-			p := filepath.Join(xdg.ConfigDir(), approvalkey.RevokedFile)
+			p := filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.RevokedFile)
 			switch kind {
 			case "link":
 				target := filepath.Join(t.TempDir(), "empty")
@@ -101,7 +102,7 @@ func TestAttackRevokedFileContent(t *testing.T) {
 	f := newPubFixture(t)
 	f.approve(t)
 	f.send(t)
-	b, err := os.ReadFile(filepath.Join(xdg.ConfigDir(), approvalkey.RevokedFile))
+	b, err := os.ReadFile(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.RevokedFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func TestAttackRevokedFileContent(t *testing.T) {
 	if len(lines) != 1 || !strings.HasPrefix(lines[0], "apv_") {
 		t.Errorf("revoked = %q", b)
 	}
-	fi, _ := os.Stat(filepath.Join(xdg.ConfigDir(), approvalkey.RevokedFile))
+	fi, _ := os.Stat(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.RevokedFile))
 	if fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %v", fi.Mode())
 	}

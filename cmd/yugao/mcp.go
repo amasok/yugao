@@ -4,6 +4,7 @@ import (
 	"os"
 
 	"github.com/amasok/yugao/internal/cli"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/mcpserver"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/spf13/cobra"
@@ -11,7 +12,7 @@ import (
 
 // mcpCommand is `yugao mcp`: the MCP server on stdio, on the repository of the current
 // directory (design.md 6 章).
-func mcpCommand() *cobra.Command {
+func mcpCommand(e env.Env) *cobra.Command {
 	return &cobra.Command{
 		Use:   "mcp",
 		Short: "Run the MCP server for agents (stdio)",
@@ -29,7 +30,7 @@ Register it with the agent's MCP client; it is not meant to be run by hand.`,
 			if err != nil {
 				return err
 			}
-			s, err := wire.OpenMCP(cmd.Context(), dir, sendModeSetting())
+			s, err := wire.OpenMCP(cmd.Context(), dir, wire.WithEnv(e), sendModeSetting(e))
 			if err != nil {
 				return err
 			}

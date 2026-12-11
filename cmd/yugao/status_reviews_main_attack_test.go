@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/workspace"
@@ -25,7 +26,7 @@ func TestAttackStatusReviewsMainOpensReaderOnlyWithFlag(t *testing.T) {
 	t.Setenv("GH_TOKEN", "")
 	t.Setenv("GITHUB_TOKEN", "")
 	r := gitfixture.New(t)
-	fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(r.Dir))
+	fo, err := workspace.New(xdg.ConfigDir(env.OS()), filepath.Dir(r.Dir))
 	if err != nil {
 		t.Fatal(err)
 	}

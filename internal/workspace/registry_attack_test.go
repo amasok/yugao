@@ -105,7 +105,7 @@ func TestRegistryAttackSettingsInsideARepo(t *testing.T) {
 	x := newReg(t)
 	repo := filepath.Join(x.base, "api")
 	cfg := filepath.Join(repo, ".config", "yugao")
-	r := NewRegistry(cfg)
+	r := NewRegistry(cfg, os.Getenv("HOME"))
 	if err := r.Add(Entry{Path: repo}, true); err == nil {
 		t.Error("registered the path the settings are in")
 	}
@@ -122,7 +122,7 @@ func TestRegistryAttackSettingsInsideARepo(t *testing.T) {
 	// registration did not use it), its entries counted.
 	y := newReg(t)
 	org := y.folder(t, "acme", "", Repo{Name: "api"}, Repo{Name: "web"})
-	inner := NewRegistry(filepath.Join(org, "api", ".config", "yugao"))
+	inner := NewRegistry(filepath.Join(org, "api", ".config", "yugao"), os.Getenv("HOME"))
 	os.MkdirAll(inner.dir, 0o700)
 	b, _ := os.ReadFile(filepath.Join(y.cfg, FoldersFile))
 	os.WriteFile(filepath.Join(inner.dir, FoldersFile), b, 0o600)
@@ -216,7 +216,7 @@ func TestRegistryAttackConcurrentWrites(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs <- NewRegistry(x.cfg).Add(Entry{GitHub: fmt.Sprintf("acme/r%02d", i)}, false)
+			errs <- NewRegistry(x.cfg, os.Getenv("HOME")).Add(Entry{GitHub: fmt.Sprintf("acme/r%02d", i)}, false)
 		}()
 	}
 	wg.Wait()

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // Spellings of "true" that are not the TOML boolean never turn it on, and a config that
@@ -22,7 +24,7 @@ func TestAttackWebApprovalNotBoolean(t *testing.T) {
 		"top level key": "enabled = true\n",
 	} {
 		writeConfig(t, body)
-		cfg, _ := Load()
+		cfg, _ := Load(env.OS())
 		if cfg.WebApproval.Enabled {
 			t.Errorf("%s: enabled", name)
 		}
@@ -32,12 +34,12 @@ func TestAttackWebApprovalNotBoolean(t *testing.T) {
 // A duplicate table is a TOML error, and the half that was read is not used.
 func TestAttackWebApprovalDuplicateTable(t *testing.T) {
 	writeConfig(t, "[web_approval]\nenabled = true\n[web_approval]\nenabled = false\n")
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err == nil || cfg.WebApproval.Enabled {
 		t.Errorf("cfg = %+v, %v", cfg.WebApproval, err)
 	}
 	writeConfig(t, "[web_approval]\nenabled = false\nenabled = true\n")
-	cfg, err = Load()
+	cfg, err = Load(env.OS())
 	if err == nil || cfg.WebApproval.Enabled {
 		t.Errorf("duplicate key: cfg = %+v, %v", cfg.WebApproval, err)
 	}
@@ -52,7 +54,7 @@ func TestAttackWebApprovalOffWithAnyRefusal(t *testing.T) {
 		"agent":     "[agent]\ncommand = [\"\"]\n",
 	} {
 		writeConfig(t, "[web_approval]\nenabled = true\n"+extra)
-		cfg, err := Load()
+		cfg, err := Load(env.OS())
 		if err == nil {
 			continue // that setting is valid in this build; nothing to check
 		}
@@ -71,7 +73,7 @@ func TestAttackWebApprovalFileOwnershipAndLinks(t *testing.T) {
 	path := writeConfig(t, "[web_approval]\nenabled = true\n")
 	for _, mode := range []os.FileMode{0o660, 0o666, 0o662, 0o626, 0o2660} {
 		os.Chmod(path, mode)
-		cfg, _ := Load()
+		cfg, _ := Load(env.OS())
 		if cfg.WebApproval.Enabled || cfg.WebApprovalRefused == "" {
 			t.Errorf("mode %o: %+v %q", mode, cfg.WebApproval, cfg.WebApprovalRefused)
 		}
@@ -79,7 +81,7 @@ func TestAttackWebApprovalFileOwnershipAndLinks(t *testing.T) {
 	// Readable by others but not writable is fine.
 	for _, mode := range []os.FileMode{0o600, 0o640, 0o644, 0o400} {
 		os.Chmod(path, mode)
-		cfg, err := Load()
+		cfg, err := Load(env.OS())
 		if err != nil || !cfg.WebApproval.Enabled || cfg.WebApprovalRefused != "" {
 			t.Errorf("mode %o: %+v %q %v", mode, cfg.WebApproval, cfg.WebApprovalRefused, err)
 		}
@@ -91,7 +93,7 @@ func TestAttackWebApprovalFileOwnershipAndLinks(t *testing.T) {
 	os.Chmod(target, 0o666)
 	os.Remove(path)
 	os.Symlink(target, path)
-	cfg, _ := Load()
+	cfg, _ := Load(env.OS())
 	if cfg.WebApproval.Enabled {
 		t.Error("enabled through a link to a world-writable file")
 	}

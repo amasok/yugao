@@ -43,7 +43,7 @@ func (c *CrossServices) OpenPlanned(ctx context.Context, key, dir, branch string
 	if create {
 		mode = WithCreateNew()
 	}
-	return Open(ctx, rdir, append([]Option{WithCommonDir(common), mode}, opts...)...)
+	return Open(ctx, rdir, append([]Option{WithEnv(c.env), WithCommonDir(common), mode}, opts...)...)
 }
 
 // PlannedError is why the planned branch of the registered repository key was not

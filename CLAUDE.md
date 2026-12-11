@@ -34,9 +34,10 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/mdrender` | Markdown を glamour で描く (描く前後の termsafe と SGR 以外のエスケープの除去、リンクは `文字 ⟨URL⟩`、上限、同時に 1 つ) と、ファイルのプレビューのブロック (`Blocks`)。入り口の共通の層 |
 | `internal/termsafe` | 端末の制御文字・向きを変える文字・タグ文字を取り除く |
 | `internal/i18n` | 表示の言語 (日本語・英語) と文言の組 (`New`・`NewN`、パッケージの変数で書く)、組から作るエラー (`Errorf`・`ErrorfN`、表示する入り口が `Message(l, err)` で文にする)、言語の決め方 (`Detect`: `YUGAO_LANG` → `[ui] language` → ロケール。移している間 (#46 の段 1〜16) は `auto` を日本語にする)。標準ライブラリだけで、ドメインの層 (どの層からも使う)。言語を決めて `SetDefault` を呼ぶのは `cmd/yugao/main.go` の `decideLang` だけで、TUI・MCP・Web・CLI には `Options.Lang`・`Server.Lang`・`cli.SetLang` で渡す。asagao から写した (`openspec/changes/i18n/`) |
-| `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ)。テストの中では本物のフォルダを返さない |
+| `internal/env` | プロセスの環境 (環境変数・`PATH`・ホーム) の読み口 `Env` (`OS()`・`Map`)。`LookPath`・`Command` は渡した `Env` の `PATH` で探し、その変数で動かす。`os.Getenv`・`exec.Command` などを呼んでよいのはここだけで、`env.OS()` を作るのは `cmd/yugao` の `main`・`wire` の `newOptions`・`xdg` だけ (`archtest/env_test.go`、`openspec/changes/test-env/`) |
+| `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ)。環境は `Env` から。テストの中では本物のフォルダを返さない |
 | `internal/archtest` / `internal/testguard` | 層と依存の向き・`TestMain` 隔離の自動検証 |
-| `internal/testsupport` (`fakehttp`・`fakegithub`・`storefile`・`gitfixture`) | テスト専用の偽のサービスと、移行済みの store をテストごとにコピーする `storefile`、一時ディレクトリに git のリポジトリを作る `gitfixture`。本番のコードからは import しない (`archtest`) |
+| `internal/testsupport` (`fakehttp`・`fakegithub`・`storefile`・`gitfixture`・`testenv`) | テスト専用の偽のサービスと、移行済みの store をテストごとにコピーする `storefile`、一時ディレクトリに git のリポジトリを作る `gitfixture`、テストごとの `Env` (ホームと XDG を一時フォルダに) を作る `testenv`。本番のコードからは import しない (`archtest`) |
 
 層と依存の向きは `docs/design/adr/0003-layers-and-dependency-direction.md`、表は `internal/archtest/rules_test.go`。新しいパッケージを作ったら、表に足す。
 

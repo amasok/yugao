@@ -10,13 +10,13 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/agentask"
 	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/browser"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
@@ -43,7 +43,8 @@ type Options struct {
 	SyncPoll time.Duration
 	// FastForward takes in the commits only GitHub's branch has (nil: no F).
 	FastForward *app.FastForward
-	// OpenURL opens a pull request's page (nil: the browser).
+	// OpenURL opens a pull request's page in the browser (cmd/yugao gives it; nil: nothing
+	// is opened, and the user is told it cannot be).
 	OpenURL func(url string) error
 	// DataVersion changes when another process writes the store (wire.Services).
 	DataVersion func(ctx context.Context) (int64, error)
@@ -179,6 +180,13 @@ type Model struct {
 	dvLost  bool // reading data_version failed: read everything again once it works
 }
 
+// errNoBrowser is a page opened without a way to open it (Options.OpenURL and
+// WebKeysOptions.OpenURL not given): the TUI reads no environment to find a browser
+// itself (openspec/changes/test-env design.md 2 章).
+var errNoBrowser = errors.New("ブラウザを開く手段が渡されていません")
+
+func noBrowser(string) error { return errNoBrowser }
+
 // New makes the TUI on opt.
 func New(ctx context.Context, opt Options) *Model {
 	if opt.Now == nil {
@@ -188,7 +196,7 @@ func New(ctx context.Context, opt Options) *Model {
 		opt.Poll = time.Second
 	}
 	if opt.OpenURL == nil {
-		opt.OpenURL = browser.Open
+		opt.OpenURL = noBrowser
 	}
 	mdr := opt.Markdown
 	if mdr == nil {

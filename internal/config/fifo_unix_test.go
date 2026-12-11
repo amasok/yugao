@@ -8,6 +8,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // A FIFO put where config.toml goes is refused at once, not waited on for a writer.
@@ -23,7 +25,7 @@ func TestLoadRefusesAFIFO(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := Load()
+		_, err := Load(env.OS())
 		done <- err
 	}()
 	select {

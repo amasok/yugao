@@ -3,69 +3,93 @@ package github
 import (
 	"context"
 	"errors"
-	"os/exec"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
-func fakeGH(t *testing.T, r runner) *[]string {
+// fakeGH is an Env whose PATH holds only a gh running script (sh): GHToken runs it. It
+// writes its arguments to the returned file.
+func fakeGH(t *testing.T, script string) (env.Env, string) {
 	t.Helper()
-	var calls []string
-	old := runGH
-	runGH = func(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {
-		calls = append(calls, name+" "+strings.Join(args, " "))
-		if _, ok := ctx.Deadline(); !ok {
-			t.Error("gh is run without a time limit")
-		}
-		return r(ctx, name, args...)
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake gh is a shell script")
 	}
-	t.Cleanup(func() { runGH = old })
-	return &calls
+	bin := t.TempDir()
+	args := filepath.Join(t.TempDir(), "args")
+	body := "#!/bin/sh\necho \"$@\" > " + args + "\n" + script
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return env.Map(map[string]string{"PATH": bin + string(os.PathListSeparator) + os.Getenv("PATH"), "YUGAO_GH_SEEN": "mine"}), args
 }
 
 func TestGHToken(t *testing.T) {
-	calls := fakeGH(t, func(context.Context, string, ...string) ([]byte, []byte, error) {
-		return []byte("gho_abc123\n"), nil, nil
-	})
-	tok, err := GHToken(context.Background())
+	t.Parallel()
+	e, args := fakeGH(t, "echo gho_abc123\n")
+	tok, err := GHToken(context.Background(), e)
 	if err != nil || tok != "gho_abc123" {
 		t.Fatalf("GHToken = %q, %v", tok, err)
 	}
-	if len(*calls) != 1 || (*calls)[0] != "gh auth token --hostname github.com" {
-		t.Errorf("ran %v", *calls)
+	b, _ := os.ReadFile(args)
+	if got := strings.TrimSpace(string(b)); got != "auth token --hostname github.com" {
+		t.Errorf("ran gh %q", got)
+	}
+}
+
+// gh is found in the Env's PATH and given the Env's variables, not the process's
+// (openspec/changes/test-env tasks.md 1.10).
+func TestGHTokenReadsTheEnv(t *testing.T) {
+	e, _ := fakeGH(t, "echo \"gho_${YUGAO_GH_SEEN}${YUGAO_GH_PROCESS}\"\n")
+	t.Setenv("YUGAO_GH_PROCESS", "process")
+	other, _ := fakeGH(t, "echo gho_other\n")
+	t.Setenv("PATH", env.Get(other, "PATH"))
+	tok, err := GHToken(context.Background(), e)
+	if err != nil || tok != "gho_mine" {
+		t.Fatalf("GHToken = %q, %v; want gho_mine", tok, err)
+	}
+	// gh only in the process's PATH is not found.
+	if _, err := GHToken(context.Background(), env.Map(map[string]string{"PATH": t.TempDir()})); !errors.Is(err, ErrGHNotFound) {
+		t.Fatalf("err = %v, want ErrGHNotFound", err)
 	}
 }
 
 // gh missing, failing, or printing something that is not one token. Its output is never
 // in the error; its error output is cut and made terminal-safe.
 func TestGHTokenFailures(t *testing.T) {
+	t.Parallel()
+	if _, err := GHToken(context.Background(), env.Map(map[string]string{"PATH": t.TempDir()})); !errors.Is(err, ErrGHNotFound) {
+		t.Errorf("not installed: %v", err)
+	}
 	for _, tc := range []struct {
 		name          string
-		out, errOut   string
-		err           error
+		script        string
+		out           string
 		want          error
 		wantInMessage string
 	}{
-		{name: "not installed", err: exec.ErrNotFound, want: ErrGHNotFound},
-		{name: "empty", out: "\n", want: ErrGHOutput},
-		{name: "two words", out: "gho_a gho_b\n", want: ErrGHOutput},
-		{name: "two lines", out: "gho_a\ngho_b\n", want: ErrGHOutput},
-		{name: "too long", err: errOutputTooLong, want: ErrGHOutput},
-		{name: "control characters", out: "gho_\x1b[2Ja", want: ErrGHOutput},
-		{name: "not logged in", errOut: "no oauth token found for github.com\x1b]0;evil\x07\n", err: errors.New("exit status 1"), wantInMessage: "no oauth token found for github.com"},
+		{name: "empty", script: "echo\n", want: ErrGHOutput},
+		{name: "two words", script: "echo gho_a gho_b\n", out: "gho_a gho_b", want: ErrGHOutput},
+		{name: "two lines", script: "printf 'gho_a\\ngho_b\\n'\n", out: "gho_a", want: ErrGHOutput},
+		{name: "too long", script: "head -c 5000 /dev/zero | tr '\\0' a\n", want: ErrGHOutput},
+		{name: "control characters", script: "printf 'gho_\\033[2Ja'\n", want: ErrGHOutput},
+		{name: "not logged in", script: "printf 'no oauth token found for github.com\\033]0;evil\\007\\n' >&2; exit 1\n", wantInMessage: "no oauth token found for github.com"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fakeGH(t, func(context.Context, string, ...string) ([]byte, []byte, error) {
-				return []byte(tc.out), []byte(tc.errOut), tc.err
-			})
-			tok, err := GHToken(context.Background())
+			t.Parallel()
+			e, _ := fakeGH(t, tc.script)
+			tok, err := GHToken(context.Background(), e)
 			if tok != "" || err == nil {
 				t.Fatalf("GHToken = %q, %v", tok, err)
 			}
 			if tc.want != nil && !errors.Is(err, tc.want) {
 				t.Errorf("err = %v, want %v", err, tc.want)
 			}
-			if strings.TrimSpace(tc.out) != "" && strings.Contains(err.Error(), strings.TrimSpace(tc.out)) {
+			if tc.out != "" && strings.Contains(err.Error(), tc.out) {
 				t.Errorf("gh's output is in the error: %v", err)
 			}
 			if tc.wantInMessage != "" {
@@ -80,13 +104,11 @@ func TestGHTokenFailures(t *testing.T) {
 
 // gh that runs past its time limit is reported as timed out.
 func TestGHTokenTimeout(t *testing.T) {
-	fakeGH(t, func(ctx context.Context, _ string, _ ...string) ([]byte, []byte, error) {
-		<-ctx.Done()
-		return nil, nil, ctx.Err()
-	})
+	t.Parallel()
+	e, _ := fakeGH(t, "exec sleep 10\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := GHToken(ctx)
+	_, err := GHToken(ctx, e)
 	var ge *GHError
 	if !errors.As(err, &ge) || ge.Message != "timed out" {
 		t.Fatalf("err = %v", err)
@@ -95,10 +117,9 @@ func TestGHTokenTimeout(t *testing.T) {
 
 // A long error output is cut to 200 characters.
 func TestGHTokenLongError(t *testing.T) {
-	fakeGH(t, func(context.Context, string, ...string) ([]byte, []byte, error) {
-		return nil, []byte(strings.Repeat("e", 3000)), errors.New("exit status 1")
-	})
-	_, err := GHToken(context.Background())
+	t.Parallel()
+	e, _ := fakeGH(t, "head -c 3000 /dev/zero | tr '\\0' e >&2; exit 1\n")
+	_, err := GHToken(context.Background(), e)
 	var ge *GHError
 	if !errors.As(err, &ge) || len([]rune(ge.Message)) != 200 {
 		t.Fatalf("err = %v", err)

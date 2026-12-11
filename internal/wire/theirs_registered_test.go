@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -30,7 +31,7 @@ func (f *pubFixture) register(t *testing.T, gh string) {
 // keeps 100 folders at most: the folder's entry is taken out when t ends.
 func registration(t *testing.T, folder string) *workspace.Folder {
 	t.Helper()
-	fo, err := workspace.New(xdg.ConfigDir(), folder)
+	fo, err := workspace.New(xdg.ConfigDir(env.OS()), folder)
 	if err != nil {
 		t.Fatal(err)
 	}

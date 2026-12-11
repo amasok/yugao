@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -98,7 +99,7 @@ func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 	// 5. Bare Form 1 repository.
 	bare := gitfixture.NewBare(t, gitfixture.FormDotGit)
 
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	for _, e := range []workspace.Entry{
 		{GitHub: "acme/api", Path: api1},
 		{GitHub: "other/api", Path: api2},
@@ -212,7 +213,7 @@ func TestCrossRegistryDotfilesHomeNotice(t *testing.T) {
 
 	other := filepath.Join(base, "other")
 	mkRepoTUI(t, other)
-	if err := workspace.NewRegistry(xdg.ConfigDir()).Add(workspace.Entry{GitHub: "acme/other", Path: other}, false); err != nil {
+	if err := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME")).Add(workspace.Entry{GitHub: "acme/other", Path: other}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -262,14 +263,14 @@ func TestCrossRegistryFoldersTOMLOnlyView(t *testing.T) {
 	mkRepoTUI(t, filepath.Join(dirA, "web"))
 	mkRepoTUI(t, filepath.Join(dirB, "docs"))
 
-	foA, err := workspace.New(xdg.ConfigDir(), dirA)
+	foA, err := workspace.New(xdg.ConfigDir(env.OS()), dirA)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := foA.Add([]workspace.Repo{{Name: "api", GitHub: "acme/api"}, {Name: "web", GitHub: "acme/web"}}); err != nil {
 		t.Fatal(err)
 	}
-	foB, err := workspace.New(xdg.ConfigDir(), dirB)
+	foB, err := workspace.New(xdg.ConfigDir(env.OS()), dirB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,12 +278,12 @@ func TestCrossRegistryFoldersTOMLOnlyView(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	foldersPath := filepath.Join(xdg.ConfigDir(), workspace.FoldersFile)
+	foldersPath := filepath.Join(xdg.ConfigDir(env.OS()), workspace.FoldersFile)
 	beforeFolders, err := os.ReadFile(foldersPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reposPath := filepath.Join(xdg.ConfigDir(), workspace.ReposFile)
+	reposPath := filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile)
 
 	home := filepath.Join(base, "home")
 	if err := os.MkdirAll(home, 0o755); err != nil {

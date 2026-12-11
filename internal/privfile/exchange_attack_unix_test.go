@@ -20,13 +20,13 @@ import (
 )
 
 func TestOpenDirAsUsesCalledInErrors(t *testing.T) {
-	_, err := OpenDirAs(filepath.Join(t.TempDir(), "none"), nil, exCalled)
+	_, err := OpenDirAs(filepath.Join(t.TempDir(), "none"), nil, exCalled, os.Getenv("HOME"))
 	if err == nil || !strings.Contains(err.Error(), "交換のフォルダ") {
 		t.Errorf("%v", err)
 	}
 	gw := outDir(t)
 	_ = os.Chmod(gw, 0o770)
-	if _, err := OpenDirAs(gw, nil, exCalled); err == nil || !strings.Contains(err.Error(), "交換のフォルダ") {
+	if _, err := OpenDirAs(gw, nil, exCalled, os.Getenv("HOME")); err == nil || !strings.Contains(err.Error(), "交換のフォルダ") {
 		t.Errorf("%v", err)
 	}
 }
@@ -236,20 +236,20 @@ func TestOpenDirAsPathForms(t *testing.T) {
 		"in own via link": filepath.Join(ownLink, "deep"),
 		"in own dotdot":   filepath.Join(own, "deep", "..", "deep") + "/",
 	} {
-		if _, err := OpenDirAs(p, []string{own}, exCalled); err == nil {
+		if _, err := OpenDirAs(p, []string{own}, exCalled, os.Getenv("HOME")); err == nil {
 			t.Errorf("%s (%s): accepted", name, p)
 		}
 	}
 	// own given as a link, folder given as the real path
-	if _, err := OpenDirAs(filepath.Join(own, "deep"), []string{ownLink}, exCalled); err == nil {
+	if _, err := OpenDirAs(filepath.Join(own, "deep"), []string{ownLink}, exCalled, os.Getenv("HOME")); err == nil {
 		t.Error("own given by link: accepted")
 	}
 	// a fine folder with a trailing slash and dots
 	ok := outDir(t)
-	if _, err := OpenDirAs(ok+"/", nil, exCalled); err != nil {
+	if _, err := OpenDirAs(ok+"/", nil, exCalled, os.Getenv("HOME")); err != nil {
 		t.Errorf("trailing slash: %v", err)
 	}
-	if _, err := OpenDirAs(filepath.Join(ok, "..", filepath.Base(ok)), nil, exCalled); err != nil {
+	if _, err := OpenDirAs(filepath.Join(ok, "..", filepath.Base(ok)), nil, exCalled, os.Getenv("HOME")); err != nil {
 		t.Errorf("dotdot: %v", err)
 	}
 }
@@ -262,7 +262,7 @@ func TestOpenDirAsCaseSpelling(t *testing.T) {
 	if _, err := os.Stat(swapped); err != nil || swapped == home {
 		t.Skip("the file system is case-sensitive")
 	}
-	if _, err := OpenDirAs(swapped, nil, exCalled); err == nil {
+	if _, err := OpenDirAs(swapped, nil, exCalled, os.Getenv("HOME")); err == nil {
 		t.Error("the home folder by another spelling: accepted")
 	}
 }

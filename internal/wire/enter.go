@@ -35,7 +35,10 @@ type Place struct {
 // whose root is above dir and with repositories right under dir (design.md 2.1) the view
 // too; in a repository otherwise its screen. git failing otherwise (no git, refused by
 // safe.directory, a bare repository, …) is the error: no empty view is opened.
-func Locate(ctx context.Context, dir string) (Place, error) {
+//
+// opts are the caller's (WithEnv): git is run with the process's environment until
+// gitrepo takes an Env (openspec/changes/test-env tasks.md 2.3).
+func Locate(ctx context.Context, dir string, opts ...Option) (Place, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return Place{}, err

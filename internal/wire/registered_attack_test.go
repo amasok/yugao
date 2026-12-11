@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -83,7 +84,7 @@ func TestAttackRegisteredUnregisteredCloneAndTamperedMeta(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 
 	b, fake, clientOpt := setupBareForTheirs(t, gitfixture.FormDotGit)
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +169,7 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		dupPath := filepath.Join(linkParent, filepath.Base(b.Dir))
 
 		// Registry.Add itself must refuse adding the duplicate common dir via symlink.
-		reg := workspace.NewRegistry(xdg.ConfigDir())
+		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 		if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 			t.Fatal(err)
 		}
@@ -184,7 +185,7 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		defer m.Close()
 
 		tomlBody := fmt.Sprintf("version = 1\n[[repo]]\ngithub = \"octo/hello\"\npath = %q\n[[repo]]\npath = %q\n", b.Dir, dupPath)
-		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
@@ -227,10 +228,10 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		repoName := filepath.Base(r.Dir)
 		foldersBody := fmt.Sprintf("version = 1\n[[folder]]\npath = %q\n[[folder.repo]]\nname = %q\ngithub = \"octo/hello\"\n[[folder]]\npath = %q\n[[folder.repo]]\nname = %q\ngithub = \"octo/hello\"\n",
 			realFolder, repoName, linkFolder, repoName)
-		if err := os.MkdirAll(xdg.ConfigDir(), 0o700); err != nil {
+		if err := os.MkdirAll(xdg.ConfigDir(env.OS()), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(), workspace.FoldersFile), []byte(foldersBody), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(env.OS()), workspace.FoldersFile), []byte(foldersBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
@@ -290,10 +291,10 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		gitRun(t, proj, "--git-dir="+subGit, "worktree", "add", "-q", "-b", "feat/x", wtFeat, "main")
 
 		tomlBody := fmt.Sprintf("version = 1\n[[repo]]\ngithub = \"octo/hello\"\npath = %q\n[[repo]]\ngithub = \"octo/hello\"\npath = %q\n", proj, subGit)
-		if err := os.MkdirAll(xdg.ConfigDir(), 0o700); err != nil {
+		if err := os.MkdirAll(xdg.ConfigDir(env.OS()), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
@@ -362,7 +363,7 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 			mUnreg.Close()
 
 			// 2. Registering only a linked worktree path (b.Main.Dir) instead of bare root (b.Dir) refuses.
-			reg := workspace.NewRegistry(xdg.ConfigDir())
+			reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 			if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Main.Dir}, false); err != nil {
 				t.Fatal(err)
 			}
@@ -434,7 +435,7 @@ func TestAttackRegisteredNoEnvAndNoGHQ(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 
 	b, fake, clientOpt := setupBareForTheirs(t, gitfixture.FormDotGit)
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -442,7 +443,7 @@ func TestAttackRegisteredNoEnvAndNoGHQ(t *testing.T) {
 	// Direct registeredRepo call with completely empty PATH and GHQ_ROOT.
 	t.Setenv("PATH", "")
 	t.Setenv("GHQ_ROOT", "")
-	gotGH, err := (registeredRepo{common: b.Common, top: b.Feature.Dir}).RegisteredRepo(ctx)
+	gotGH, err := (registeredRepo{common: b.Common, top: b.Feature.Dir, reg: reg}).RegisteredRepo(ctx)
 	if err != nil || gotGH != "octo/hello" {
 		t.Fatalf("RegisteredRepo with PATH=\"\" GHQ_ROOT=\"\" = %q, %v", gotGH, err)
 	}
@@ -502,7 +503,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 		t.Setenv("XDG_STATE_HOME", t.TempDir())
 
-		reg := workspace.NewRegistry(xdg.ConfigDir())
+		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 		// Add 2 local-only repos (no GitHub), 2 case-duplicate clones of octo/repo-001, and 100 unique GitHub repos.
 		localOnly := gitfixture.New(t)
 		localOnly.Write("a.go", "1\n")
@@ -597,7 +598,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		state := filepath.Join(t.TempDir(), "state")
 		t.Setenv("XDG_STATE_HOME", state)
 
-		reg := workspace.NewRegistry(xdg.ConfigDir())
+		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 		// 15 repos across 2 owners: Viewer (1) + OpenPullsOf (2 batches) + ReviewSearch (2) = 5 queries needed.
 		for i := 1; i <= 10; i++ {
 			if err := reg.Add(workspace.Entry{GitHub: fmt.Sprintf("octo/r-%02d", i)}, false); err != nil {
@@ -672,7 +673,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 
 		// 100 repositories of 25 owners: 1 + 10 + 25 = 36 queries. Kept: 20 owners (80
 		// repositories), 1 + 8 + 20 = 29 queries and one left for a search tried again.
-		reg := workspace.NewRegistry(xdg.ConfigDir())
+		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 		for o := 1; o <= 25; o++ {
 			for r := 1; r <= 4; r++ {
 				if err := reg.Add(workspace.Entry{GitHub: fmt.Sprintf("o%02d/r%d", o, r)}, false); err != nil {
@@ -739,7 +740,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		state := filepath.Join(t.TempDir(), "state")
 		t.Setenv("XDG_STATE_HOME", state)
 
-		reg := workspace.NewRegistry(xdg.ConfigDir())
+		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 		if err := reg.Add(workspace.Entry{GitHub: "octo/r-01"}, false); err != nil {
 			t.Fatal(err)
 		}
@@ -775,7 +776,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		t.Setenv("XDG_STATE_HOME", t.TempDir())
 
 		b := gitfixture.NewBare(t, gitfixture.FormDotBare)
-		reg := workspace.NewRegistry(xdg.ConfigDir())
+		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 		if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 			t.Fatal(err)
 		}
@@ -819,7 +820,7 @@ func TestAttackStatusReviewsConcurrentSameStateDir(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", state)
 
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 		t.Fatal(err)
 	}

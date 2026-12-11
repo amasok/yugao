@@ -13,6 +13,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -26,9 +27,10 @@ type Config = settings.Config
 // bigger one (or a device swapped in) is not read into memory.
 const MaxFileSize = 1 << 20
 
-// Load reads the config file, falling back to the defaults when it does not exist.
-func Load() (Config, error) {
-	return LoadFile(FilePath())
+// Load reads the config file (its place read from e), falling back to the defaults when it
+// does not exist.
+func Load(e env.Env) (Config, error) {
+	return LoadFile(FilePath(e))
 }
 
 // LoadFile reads the settings at path (see Load).
@@ -120,13 +122,13 @@ func validate(c Config) error {
 }
 
 // ConfigDir follows XDG: $XDG_CONFIG_HOME/yugao or ~/.config/yugao (also on macOS).
-func ConfigDir() string { return xdg.ConfigDir() }
+func ConfigDir(e env.Env) string { return xdg.ConfigDir(e) }
 
 // DataDir follows XDG: $XDG_DATA_HOME/yugao or ~/.local/share/yugao.
-func DataDir() string { return xdg.DataDir() }
+func DataDir(e env.Env) string { return xdg.DataDir(e) }
 
 // CacheDir follows XDG: $XDG_CACHE_HOME/yugao or ~/.cache/yugao.
-func CacheDir() string { return xdg.CacheDir() }
+func CacheDir(e env.Env) string { return xdg.CacheDir(e) }
 
 // FilePath is the settings file, config.toml in ConfigDir.
-func FilePath() string { return xdg.ConfigFile() }
+func FilePath(e env.Env) string { return xdg.ConfigFile(e) }

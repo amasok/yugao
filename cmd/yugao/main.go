@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/wire"
@@ -30,7 +31,10 @@ var (
 )
 
 func main() {
-	if err := newRoot(os.Stdout, os.Stderr).Execute(); err != nil {
+	// The process's environment, made here once and passed down: nothing below reads it
+	// itself (openspec/changes/test-env design.md 2 章).
+	e := env.OS()
+	if err := newRootEnv(os.Stdout, os.Stderr, e).Execute(); err != nil {
 		os.Exit(cli.ExitCode(err))
 	}
 }
@@ -87,24 +91,27 @@ func versionString() string {
 	return s
 }
 
-// openServices opens the use cases of the repository of the current directory.
-func openServices(ctx context.Context) (*cli.Services, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return nil, err
+// openServices opens the use cases of the repository of the current directory, with the
+// environment e.
+func openServices(e env.Env) func(ctx context.Context) (*cli.Services, error) {
+	return func(ctx context.Context) (*cli.Services, error) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		s, err := wire.Open(ctx, dir, wire.WithEnv(e), sendModeSetting(e))
+		if err != nil {
+			return nil, err
+		}
+		return &cli.Services{Review: s.Review, Query: s.Query, Close: s.Close}, nil
 	}
-	s, err := wire.Open(ctx, dir, sendModeSetting())
-	if err != nil {
-		return nil, err
-	}
-	return &cli.Services{Review: s.Review, Query: s.Query, Close: s.Close}, nil
 }
 
 // sendModeSetting is the settings' [review] send for get_review's pr.send_mode
 // (openspec/changes/archive/2026-12-06-review-others design-pending.md 1 章). The agents' entry points only
 // show it: settings that cannot be read are the default (submit), not an error.
-func sendModeSetting() wire.Option {
-	cfg, err := config.Load()
+func sendModeSetting(e env.Env) wire.Option {
+	cfg, err := config.Load(e)
 	if err != nil {
 		return wire.WithSendMode("")
 	}
@@ -116,29 +123,33 @@ func sendModeSetting() wire.Option {
 // is given the reader of the reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 9 章);
 // with planned (--planned), the reader of the planned branches
 // (openspec/changes/cross-planned design.md 5 章).
-func openStatus(ctx context.Context, ask app.StatusAsk) (*app.Status, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return nil, err
+func openStatus(e env.Env) func(ctx context.Context, ask app.StatusAsk) (*app.Status, error) {
+	return func(ctx context.Context, ask app.StatusAsk) (*app.Status, error) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		opts := []wire.Option{wire.WithEnv(e)}
+		if ask.Reviews {
+			opts = append(opts, wire.WithStatusReviews())
+		}
+		if ask.Planned {
+			opts = append(opts, wire.WithStatusPlanned())
+		}
+		return wire.OpenStatus(ctx, dir, opts...)
 	}
-	var opts []wire.Option
-	if ask.Reviews {
-		opts = append(opts, wire.WithStatusReviews())
-	}
-	if ask.Planned {
-		opts = append(opts, wire.WithStatusPlanned())
-	}
-	return wire.OpenStatus(ctx, dir, opts...)
 }
 
 // openApproval is the approval reader of the current directory's repository: nothing is
 // opened to write, made or migrated (openspec/changes/archive/2026-12-07-approval-show design.md 2 章).
-func openApproval(ctx context.Context) (*app.ApprovalShow, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return nil, err
+func openApproval(e env.Env) func(ctx context.Context) (*app.ApprovalShow, error) {
+	return func(ctx context.Context) (*app.ApprovalShow, error) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		return wire.OpenApproval(ctx, dir, wire.WithEnv(e))
 	}
-	return wire.OpenApproval(ctx, dir)
 }
 
 // decideLang decides the display language once, before the commands are made (cobra
@@ -149,25 +160,20 @@ func openApproval(ctx context.Context) (*app.ApprovalShow, error) {
 // web) still say why, and the agents' entry points go on. The language becomes the one of
 // Error() (i18n.SetDefault: only here, archtest) and the root's (cli.SetLang), which the
 // TUI, MCP, Web and the CLI read.
-func decideLang(getenv func(string) string) i18n.Lang {
+func decideLang(e env.Env) i18n.Lang {
 	setting := ""
-	if cfg, err := config.Load(); err == nil {
+	if cfg, err := config.Load(e); err == nil {
 		setting = cfg.UI.Language
 	}
-	l := i18n.Detect(getenv, setting)
+	l := i18n.Detect(env.Getter(e), setting)
 	i18n.SetDefault(l)
 	return l
 }
 
-// newRoot is the root command, writing to out and errOut, in the language of the process's
-// environment.
-func newRoot(out, errOut io.Writer) *cobra.Command {
-	return newRootEnv(out, errOut, os.Getenv)
-}
-
-// newRootEnv is newRoot reading the environment with getenv (the tests).
-func newRootEnv(out, errOut io.Writer, getenv func(string) string) *cobra.Command {
-	lang := decideLang(getenv)
+// newRootEnv is the root command, writing to out and errOut, every command reading the
+// environment e (main gives the process's).
+func newRootEnv(out, errOut io.Writer, e env.Env) *cobra.Command {
+	lang := decideLang(e)
 	root := &cobra.Command{
 		Use:   "yugao",
 		Short: "Review GitHub pull requests locally first",
@@ -197,13 +203,13 @@ out of time.`,
 	cli.SetLang(root, lang)
 	root.SetOut(out)
 	root.SetErr(termsafe.Writer(errOut))
-	root.AddCommand(cli.Commands(openServices)...)
-	root.AddCommand(cli.StatusCommand(openStatus))
-	root.AddCommand(cli.ApprovalCommand(openApproval))
-	root.Args, root.RunE = cobra.NoArgs, runTUI // `yugao` alone opens the TUI
-	root.AddCommand(tuiCommand())
-	root.AddCommand(mcpCommand())
-	root.AddCommand(webCommand())
+	root.AddCommand(cli.Commands(openServices(e))...)
+	root.AddCommand(cli.StatusCommand(openStatus(e)))
+	root.AddCommand(cli.ApprovalCommand(openApproval(e)))
+	root.Args, root.RunE = cobra.NoArgs, runTUI(e) // `yugao` alone opens the TUI
+	root.AddCommand(tuiCommand(e))
+	root.AddCommand(mcpCommand(e))
+	root.AddCommand(webCommand(e))
 	root.SetVersionTemplate("yugao version {{.Version}}\n")
 	root.AddCommand(&cobra.Command{
 		Use:   "version",

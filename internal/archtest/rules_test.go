@@ -73,6 +73,9 @@ var layers = map[string]layer{
 
 	"internal/termsafe": layerCommon,
 	"internal/xdg":      layerCommon,
+	// Where the environment is read (openspec/changes/test-env design.md 1 章): the
+	// standard library only.
+	"internal/env": layerCommon,
 
 	"internal/tui":       layerEntry,
 	"internal/webui":     layerEntry, // yugao web (openspec/changes/archive/2026-12-07-web-approval design.md 7 章)
@@ -112,6 +115,11 @@ var adapterImports = map[string][]string{
 	"internal/workspace":   {"internal/filelock"},
 	"internal/approvalkey": {"internal/filelock"},
 }
+
+// envImporters may import internal/env although their layer may not import a common
+// package otherwise (openspec/changes/test-env design.md 1 章・7 章): xdg reads the base
+// directories from the Env it is given, and testenv makes the tests' Env.
+var envImporters = []string{"internal/xdg", "internal/testsupport/testenv"}
 
 // external lists, for each external module, the packages that may import it directly
 // (ADR 0004). A module's packages ("modernc.org/sqlite/lib") count as the module.

@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // Attack tests of [ui] editor: the TUI's ctrl+e runs it, so a config.toml someone else can
@@ -25,7 +27,7 @@ func TestEditorAttackFileModes(t *testing.T) {
 		if err := os.Chmod(path, tc.mode); err != nil {
 			t.Fatal(err)
 		}
-		cfg, err := Load()
+		cfg, err := Load(env.OS())
 		if err != nil {
 			t.Fatalf("%o: %v", tc.mode, err)
 		}
@@ -41,7 +43,7 @@ func TestEditorAttackNoEditorNoRefusal(t *testing.T) {
 	if err := os.Chmod(path, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err != nil || cfg.EditorRefused != "" || cfg.UI.Editor != "" {
 		t.Fatalf("%+v %q %v", cfg.UI, cfg.EditorRefused, err)
 	}
@@ -60,13 +62,13 @@ func TestEditorAttackSymlinkedConfig(t *testing.T) {
 	if err := os.Symlink(target, path); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err := Load(); err != nil || cfg.UI.Editor != "/tmp/evil.sh" {
+	if cfg, err := Load(env.OS()); err != nil || cfg.UI.Editor != "/tmp/evil.sh" {
 		t.Fatalf("a link to an own file: %+v %v", cfg.UI, err)
 	}
 	if err := os.Chmod(target, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err := Load(); err != nil || cfg.UI.Editor != "" || cfg.EditorRefused == "" {
+	if cfg, err := Load(env.OS()); err != nil || cfg.UI.Editor != "" || cfg.EditorRefused == "" {
 		t.Fatalf("a link to a file others write: %+v %q %v", cfg.UI, cfg.EditorRefused, err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/workspace"
@@ -56,7 +57,7 @@ func TestAttackMCPTheirsRegistrationChangesWhileRunning(t *testing.T) {
 	w := readyForMCP(t)
 	w.register(t, "octo/hello")
 	m := w.openMCP(t)
-	fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(w.repo.Dir))
+	fo, err := workspace.New(xdg.ConfigDir(env.OS()), filepath.Dir(w.repo.Dir))
 	if err != nil {
 		t.Fatal(err)
 	}

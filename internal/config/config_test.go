@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testguard"
@@ -31,7 +32,7 @@ func writeConfig(t *testing.T, body string) string {
 // Without a file, the defaults.
 func TestLoadMissingIsDefault(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err != nil || !reflect.DeepEqual(cfg, settings.Default()) {
 		t.Fatalf("Load = %+v, %v", cfg, err)
 	}
@@ -40,10 +41,10 @@ func TestLoadMissingIsDefault(t *testing.T) {
 // The file is $XDG_CONFIG_HOME/yugao/config.toml, and what it sets wins over the defaults.
 func TestLoadReadsTheFile(t *testing.T) {
 	path := writeConfig(t, "[ui]\neditor = \"nvim\"\ntheme = \"dark\"\n# unknown keys are ignored\n[future]\nx = 1\n")
-	if FilePath() != path {
-		t.Errorf("FilePath = %q, want %q", FilePath(), path)
+	if FilePath(env.OS()) != path {
+		t.Errorf("FilePath = %q, want %q", FilePath(env.OS()), path)
 	}
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,12 +59,12 @@ func TestLoadReviewSend(t *testing.T) {
 		t.Errorf("default send = %q", d.Review.Send)
 	}
 	writeConfig(t, "[review]\nsend = \"pending\"\n")
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err != nil || !cfg.Review.Pending() {
 		t.Fatalf("cfg = %+v, %v", cfg.Review, err)
 	}
 	writeConfig(t, "[review]\nsend = \"submit\"\n")
-	if cfg, err = Load(); err != nil || cfg.Review.Pending() {
+	if cfg, err = Load(env.OS()); err != nil || cfg.Review.Pending() {
 		t.Fatalf("cfg = %+v, %v", cfg.Review, err)
 	}
 }
@@ -80,7 +81,7 @@ func TestLoadErrors(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			writeConfig(t, body)
-			_, err := Load()
+			_, err := Load(env.OS())
 			if err == nil {
 				t.Fatal("no error")
 			}
@@ -95,7 +96,7 @@ func TestLoadErrors(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(dir, "yugao", "config.toml"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Load(); err == nil {
+		if _, err := Load(env.OS()); err == nil {
 			t.Fatal("a folder was read as the settings")
 		}
 	})
@@ -106,7 +107,7 @@ func TestDirs(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/c")
 	t.Setenv("XDG_DATA_HOME", "/d")
 	t.Setenv("XDG_CACHE_HOME", "/k")
-	if ConfigDir() != filepath.FromSlash("/c/yugao") || DataDir() != filepath.FromSlash("/d/yugao") || CacheDir() != filepath.FromSlash("/k/yugao") {
-		t.Errorf("dirs = %q %q %q", ConfigDir(), DataDir(), CacheDir())
+	if ConfigDir(env.OS()) != filepath.FromSlash("/c/yugao") || DataDir(env.OS()) != filepath.FromSlash("/d/yugao") || CacheDir(env.OS()) != filepath.FromSlash("/k/yugao") {
+		t.Errorf("dirs = %q %q %q", ConfigDir(env.OS()), DataDir(env.OS()), CacheDir(env.OS()))
 	}
 }
