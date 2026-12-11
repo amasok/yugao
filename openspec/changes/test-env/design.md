@@ -4,12 +4,12 @@
 
 ## 0. 方針
 
-1. **環境を読むのは `internal/env` だけ**。ほかのパッケージは、渡された `env.Env` から読む。`env.OS()` (プロセスの環境) を作るのは入り口だけ (2 章)。例外 (テストごとに変えないもので、今のまま): `os.TempDir` (`TMPDIR`)・`os.Getwd` (`PWD`)、`net/http` のプロキシ (`internal/github/client.go:145`、プロセスで 1 回読む)、termenv・lipgloss (`TERM`・`NO_COLOR` など)、`xdg` の `user.Current`。
+1. **環境を読むのは `internal/env` だけ**。ほかのパッケージは、渡された `env.Env` から読む。`env.OS()` (プロセスの環境) を作るのは入り口だけ (2 章)。例外 (テストごとに変えないもので、今のまま): `os.TempDir` (`TMPDIR`)・`os.Getwd` (`PWD`)、`net/http` の既定の Transport が `ProxyFromEnvironment` で読むプロキシ (プロセスで 1 回読む)、termenv・lipgloss (`TERM`・`NO_COLOR` など)、`xdg` の `user.Current`。
 2. **context に入れない**。引数か、構造体の項目で渡す。
 3. **子プロセスの環境とコマンドの場所も、渡された `Env` から**。段 1・2 では、今の絞り込みは元が `os.Environ()` から `e.Environ()` に変わるだけで、同じ関数を通す。段 2b で git の絞り込み 3 つを 1 つの決まりにする (design-process.md 3.4)。
-6. **テストが差し替えるプロセスで 1 つの状態 (パッケージの変数・言語の既定・フック) は、持ち主の構造体の項目か引数にする** (4 章)。新しい層・パッケージ・仕組み (偽の時計など) は足さない。
 4. **本番は `env.OS()` を渡すので、振る舞いは今と同じ**。テストだけが `env.Map` を渡す。
 5. **段ごとに、まず仕組みと本番のコード (テストは `env.OS()` を渡して今のまま動く)、次にパッケージごとにテストを移して `t.Parallel` を付ける**。
+6. **テストが差し替えるプロセスで 1 つの状態 (パッケージの変数・言語の既定・フック) は、持ち主の構造体の項目か引数にする** (4 章)。新しい層・パッケージ・仕組み (偽の時計など) は足さない。
 
 ## 1. `internal/env` (新)
 
@@ -29,7 +29,10 @@ func Home(e Env) (string, error)     // os.UserHomeDir と同じ決まりで e �
 func LookPath(e Env, name string) (string, error) // 1.1
 func Getter(e Env) func(string) string // i18n.Detect に渡す形
 
-// Command は exec.CommandContext の代わり。LookPath(e, name) で引き、c.Env = e.Environ() を入れて返す。
+// Command は exec.CommandContext の代わり。ctx を持たずに動かしている今の 3 か所 (agentask の command_unix.go:112、browser.go:64、
+// cmd/yugao/tui.go:264 のエディター) は context.Background() を渡す (ctx の終わりで kill しない。今と同じ)。
+// LookPath のエラーの包み方は呼ぶ側の今の写し方を残す (gh.go:92-94 はどのエラーも exec.ErrNotFound にする)。
+// Command はLookPath(e, name) で引き、c.Env = e.Environ() を入れて返す。
 // 環境を絞る呼び出し側 (gitrepo・ghq・agentask) は、返った c.Env を絞ったものに差し替える。
 func Command(ctx context.Context, e Env, name string, args ...string) (*exec.Cmd, error)
 ```
@@ -55,7 +58,7 @@ func Command(ctx context.Context, e Env, name string, args ...string) (*exec.Cmd
 | 場所 | 渡し方 |
 |---|---|
 | `cmd/yugao` | `main` で `e := env.OS()` を 1 回だけ作る。`newRoot(out, errOut)` → `newRootEnv(out, errOut, e)` (今の `getenv` の引数を `Env` に)。コマンドを作る関数に `e` を渡し、`wire` には `wire.WithEnv(e)` を付ける。`decideLang(e)` は `config.Load(e)` と `i18n.Detect(env.Getter(e), …)` |
-| `internal/wire` | `options.env` (`WithEnv(e)`)。今 `wire.go`・`status.go`・`cross.go` などで `var o options` から組んでいる所を `newOptions(opts)` 1 つにまとめ、`WithEnv` が無ければそこで `env.OS()`。ホームも `newOptions` で 1 回だけ決める (`o.home`、2.1)。`Open`・`OpenMCP`・`OpenStatus`・`OpenCross`・`OpenWeb`・`OpenApproval` と、`CrossServices` の `OpenPlanned`・`OpenMine` などは `options.env` から下へ渡す。`OpenApproval(ctx, dir)` には `opts ...Option` を足す |
+| `internal/wire` | `options.env` (`WithEnv(e)`)。今 `wire.go`・`status.go`・`cross.go` などで `var o options` から組んでいる所を `newOptions(opts)` 1 つにまとめ、`WithEnv` が無ければそこで `env.OS()`。ホームも `newOptions` で 1 回だけ決める (`o.home`、2.1)。`Open`・`OpenMCP`・`OpenStatus`・`OpenCross`・`OpenWeb`・`OpenApproval` と、`CrossServices` の `OpenPlanned`・`OpenMine` などは `options.env` から下へ渡す。`OpenApproval(ctx, dir)` には `opts ...Option` を足す。`Asker(cfg)` (`agent.go:22`。`ExpandedCommand`・`agentask.NewCommand`・`privfile.OpenDirAs(dir, xdg.OwnDirs(), …)` が `e` とホームを要る) と `Locate(ctx, dir)` (`enter.go:38`) にも `opts ...Option` を足して中で `newOptions` を使い、`cmd/yugao/tui.go:69,81` が `WithEnv(e)` を渡す |
 | `internal/xdg` | 関数の引数: `ConfigDir(e)`・`StateDir(e)`・`DataDir(e)`・`CacheDir(e)`・`ConfigFile(e)`・`OwnDirs(e)` と `*Home(e)`。テストの中の守り (`guard`・`userDirs`) は今のまま、プロセスの本物の環境を読む (`env.OS()`。ここは表の例外) |
 | `internal/config` | `Load(e)`・`ConfigDir(e)` など、`xdg` に合わせて引数 |
 | `internal/settings` | `AgentConfig.ExpandedCommand(home)`・`ExpandedExchangeDir(home)`: ホームを引数で受ける (`settings` は型の層なので `env` を import しない) |
@@ -64,11 +67,11 @@ func Command(ctx context.Context, e Env, name string, args ...string) (*exec.Cmd
 | `internal/ghq` | `Roots(ctx, e)`。`lookPath` の変数は `func(env.Env, string)` に。`runIn` の `c.Env = env(e)` (今の `strippedEnv` を通す)。`GHQ_ROOT` とホームも `e` から |
 | `internal/gitrepo` | 3 章 |
 | `internal/github` | `GHToken(ctx, e)` (`gh auth token` を動かす)。`runner` と `execRun` に `e`。`execRun` は `env.Command(ctx, e, "gh", …)` (今は `cmd.Env` が `nil` でプロセスの環境をそのまま渡している。`e.Environ()` で同じものになる) |
-| `internal/ghsync` | `Env` を持たない。既定の `ghClient` (`sender.go:60`、`Sender` と `importer.go:52` の `Importer` が使う) を消し、client が無ければエラーを返す。`wire` が `WithClient(func(ctx) { github.GHToken(ctx, o.env) … })` を `Sender` と `Importer` の両方に必ず渡す (今の `options.client` があればそちら) |
+| `internal/ghsync` | `Env` を持たない。既定の `ghClient` (`sender.go:60`、`Sender` と `importer.go:52` の `Importer` が使う) を消し、client が無ければエラーを返す。`wire` に `o.newClient()` (`o.client` があればそれ、無ければ `github.GHToken(ctx, o.env)` で作る) を 1 つ置き、`Sender` と `Importer` を作る 5 か所 (`wire.go:210,250`・`cross.go:56`・`status_reviews.go:42,80`) はそれだけを `WithClient` に渡す。テスト: `WithGitHubClient` を付けず、偽の `gh` を置いた `PATH` の `env.Map` を `WithEnv` に渡すと、`Open`・`OpenCross`・`OpenStatus(WithStatusReviews())` がその `gh` を呼ぶこと (渡し忘れると落ちる) |
 | `internal/browser` | `Open(e, url)`・`OpenLoopback(e, url)`。`start` の変数は `func(env.Env, string) error`。`DISPLAY`・`WAYLAND_DISPLAY` と `open`・`xdg-open` の場所を `e` から。`cmd.Env = e.Environ()` |
 | `internal/agentask` | `NewCommand(argv, timeout, e)` (`command` が `e` を持つ。unix 以外の `command_other.go` も同じ形)。`env.LookPath(e, name)`、`cmd.Env = env(e.Environ(), dir)` (今の `dropEnv`・`hasCredentialURL`・`PWD` の扱いはそのまま) |
 | `internal/tui` | `CrossOptions.Home` を必ず渡す。`cross.go` の `os.UserHomeDir()` の代わりの読みを消す (空ならホームなしとして扱う)。`Options.OpenURL`・`WebKeys` の `OpenURL` の既定 (`browser.Open`・`OpenLoopback`、`tui.go:191`・`webkeys.go:137`) をやめ、`cmd/yugao` が `e` を閉じ込めた関数を渡す (`nil` なら開かずに、開けないと出す)。`tui` は `browser` を import しなくなり、環境を読まない |
-| `cmd/yugao/web.go` | `openLoopback` は `func(u string) error { return browser.OpenLoopback(e, u) }` |
+| `cmd/yugao/web.go` | `openLoopback` は `func(env.Env, string) error` のパッケージの変数のまま (既定は `browser.OpenLoopback`。テストが差し替える口、design-tests.md 3 章)。呼ぶ所が `e` を渡す |
 | `cmd/yugao/tui.go` | `runCross` の `Home: cs.Home` (`wire` が決めたもの、2.1)、`homeShort(p, home)`、`editorCommand(configured, e)` (`VISUAL`・`EDITOR` を `e` から)、`editorRunner(configured, e)` は `env.LookPath(e, args[0])` の絶対パスと `cmd.Env = e.Environ()` で `tea.ExecProcess` |
 
 - 環境を持つ構造体の項目にするのは、長く生きて何度も子プロセスを動かすもの (`gitrepo.Repo`・`agentask` の `command`・`ghsync`)。一度読むだけのもの (`xdg`・`config`・`ghq.Roots`・`browser`) は関数の引数。
@@ -93,12 +96,7 @@ design-tests.md にまとめた (共有しているものの表と分け方、wi
 
 ## 5. 確かめ方
 
-- 段ごとに、変えたパッケージで `go test -race -count=3 -shuffle=on ./internal/<pkg>` と、CI (4 vCPU) より詰まった `go test -race -count=3 -shuffle=on -cpu 2 ./internal/<pkg>`。並べ替えても、3 回続けても、CPU が少なくても落ちないこと。
-- 段 1・2: 本番が `env.OS()` で今と同じに動くこと。`env.LookPath` のテスト (相対の要素・空の要素・実行できないファイル・`/` を含む名前・見つからない)、子の環境の絞り込みを `env.Map` で確かめるテスト (design-process.md 3.3)。`go test -race ./...` を段の PR の前に 1 回。
-- 時間 (手元): 段の前と後で `go test -count=1 -json ./internal/<pkg> | jq -r 'select(.Action=="pass" and .Test==null) | "\(.Package) \(.Elapsed)"'`。`-race` ありとなしの両方。
-- 見込み (段 3 の前): `/usr/bin/time -p go test -count=1 ./internal/tui` の `user+sys` と `real` の比を測る。比が 4 より十分大きくなければ、4 vCPU では並列にしても縮まない。その時はリーダーに相談する。
-- 時間 (CI): 段の PR の CI と、段 1 の前の main の CI を比べる。CI の時間はぶれるので、前と後をそれぞれ 3 回 (`gh run rerun`) 回して中央値で比べる。`gh run view <run> --json jobs --jq '.jobs[] | select(.name|test("ubuntu")) | .steps[] | select(.name|test("go test")) | "\(.startedAt) \(.completedAt)"'` で段の時間、`gh run view <run> --log | grep -E 'ok\s+github.com/amasok/yugao/internal/(tui|wire|webui)'` でパッケージごとの時間。数字を PR の本文に書く。
-- 終わり (段 6): CI のテストの段が 2 分 50 秒以下 (今の半分)。届かなければ、どのパッケージが残っているかを PR に書いてリーダーに相談する。CI の `-timeout 25m` は、macOS の週 1 回の数字を見て下げる (段 6 で決める)。
+design-tests.md 7 章にまとめた (段ごとの `-shuffle=on`・`-cpu 2` の回、時間の測り方、終わりの目安)。
 
 ## 6. `internal/archtest`
 
@@ -160,8 +158,8 @@ func New(tb testing.TB) env.Env            // env.Map(Vars(tb))
 6. **段の順**: 決めた: A (仕組み → gitrepo → webui → wire → tui の cross 以外 → tui の cross)。段 2b・7 はこの順の間とあとに足すだけで、順は変えない (13)。
 7. **sync のフック** (5 の A を変える): A `Sync` の項目にして並列にする (design-tests.md 5 章。本番の `ApplyHookForTests` が消え、直列のテストが 2 つ減る) / B 5 の A のとおり、プロセスで 1 つのまま直列に残す。
 8. **言語の既定** (5 の A を広げる): A 本番の 272 か所はそのまま。テストは `i18n.SetDefaultForTests` 1 つにまとめ (14 の写しを消す)、エラーだけを見るテストは `i18n.Message(i18n.En, err)` で比べて並列に、ほかは直列 (design-tests.md 4 章) / B 言語をユースケースの項目 (`wire` の Option) で渡し、`Default()` を読むのを `Error()` だけにする (15 のパッケージ・約 66 ファイルの本番が変わる。この Issue の外に広がる)。
-9. **待つ時間** (C4 の時計。12 が A のとき段 7 で効く): A 待つ長さを構造体の項目にし、テストは短い値を入れる。タイマーは本物のまま (design-tests.md 3 章) / B `Clock` に `After`・`NewTicker` を足し、偽の時計で進める (新しい仕組みが要り、待つ所すべてを書き直す)。
-10. **git の環境をまとめるときの中身** (C5): A 1 つの表にまとめ、外す変数をそろえる (design-process.md 3.4。`Read`・`Ghq` は外すものが増える。`Net` は ssh と askpass の 3 つだけ残す) / B 置き場所だけ 1 つにして、今の 3 通りの外す変数をそのまま残す (振る舞いは変わらないが、ずれも残る)。
+9. **待つ時間** (C4 の時計。12 が A のときだけ段 7 で効く。12 が B なら決めなくてよい): A 待つ長さを構造体の項目にし、テストは短い値を入れる。タイマーは本物のまま (design-tests.md 3 章) / B `Clock` に `After`・`NewTicker` を足し、偽の時計で進める (新しい仕組みが要り、待つ所すべてを書き直す)。
+10. **git の環境をまとめるときの中身** (C5): A 1 つの表にまとめ、外す変数をそろえる (design-process.md 3.4。`Read`・`Ghq` は外すものが増える。`Net` は ssh と askpass の 3 つだけ残す。ghq-anywhere の `ghq get` の Policy は ghq-anywhere の段 6 で決め、承認済みのその設計は変えない) / B 置き場所だけ 1 つにして、今の 3 通りの外す変数をそのまま残す (振る舞いは変わらないが、ずれも残る)。
 11. **git の環境の決まりの置き場所**: A `gitrepo.Environ` (git を知っているパッケージ)。`ghq` が `gitrepo` を import する (archtest の `adapterImports` に 1 行) / B `internal/env` に `GitEnviron` を置く (`common` の層に git の知識が入る)。
 12. **3 つのパッケージの外のパッケージの変数** (`writeKey`・`currentUID`・`statPath`・`lstatPath`・`openHook`・`stillHook`・`worktreesBudget`・`betweenLookAndOpen`、`app` の `waitPoll`・`plannedRepoWait`): A 段 7 で項目か引数に替え、テストの時間を測って長いパッケージを並列にする / B 替えずに残し、段 3 の `packageVars` の表 (わけつき) に入れて、新しく増やすことだけを断る。段 7 は作らない (これらは失敗を差し込むための口で、守りのコードの形を広げるほどの効き目が見えない。並列は要るとき別の Issue)。**B をすすめる** (この項だけ B)。
 13. **段の分け方**: A 段 2b (git の環境) を段 2 と分けて 1 つの PR にし、テストの道具 (`SetDefaultForTests`・`ProcessEnv`) は段 3 に入れる (8 章) / B 段 2 に git の環境を入れ、テストの道具も段 2 に入れる (段 2 が大きくなり、振る舞いの変わる所が埋もれる)。
