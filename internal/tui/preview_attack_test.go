@@ -88,6 +88,7 @@ func (r *run) openPreview(path string) {
 
 // What a hostile file holds never reaches the terminal, drawn or raw.
 func TestPreviewHostileFile(t *testing.T) {
+	t.Parallel()
 	f := mdFixture(t, "base\n", hostile)
 	r := start(t, f.options())
 	r.openPreview("docs/d.md")
@@ -108,6 +109,7 @@ func TestPreviewHostileFile(t *testing.T) {
 
 // A hostile summary, description, comment and typed text are cleaned on every screen that draws Markdown.
 func TestMarkdownHostileBodies(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	body := hostile
@@ -155,6 +157,7 @@ func TestMarkdownHostileBodies(t *testing.T) {
 
 // A file over 1 MiB, over 5,000 blocks, or nested too deep is not previewed.
 func TestPreviewTooBig(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, head, want string }{
 		{"1MiB", strings.Repeat("x", 1<<20) + "\n", "プレビューしません"},
 		{"blocks", strings.Repeat("p\n\n", 5001), "プレビューしません"},
@@ -173,6 +176,7 @@ func TestPreviewTooBig(t *testing.T) {
 
 // Just under the limits still previews (the 5,000th block, a file of exactly 1 MiB).
 func TestPreviewJustUnderLimits(t *testing.T) {
+	t.Parallel()
 	f := mdFixture(t, "base\n", strings.Repeat("p\n\n", 4999)+"last block\n")
 	r := start(t, f.options())
 	r.openPreview("docs/d.md")
@@ -262,6 +266,7 @@ func TestPreviewStaysResponsive(t *testing.T) {
 // A comment put on a block after the head moved is on the new head's lines, and the preview shows the
 // new head's text (not the old one).
 func TestPreviewHeadMoves(t *testing.T) {
+	t.Parallel()
 	f := mdFixture(t, "one\n\ntwo\n", "one\n\ntwo\n\nadded\n")
 	handOff(t, f)
 	ctx := context.Background()
@@ -301,6 +306,7 @@ func TestPreviewHeadMoves(t *testing.T) {
 
 // A hostile symlink named .md is read as the link's text only.
 func TestPreviewSymlinkNotFollowed(t *testing.T) {
+	t.Parallel()
 	r0 := gitfixture.New(t)
 	r0.Write("a.go", "1\n")
 	r0.Commit("base")
@@ -339,6 +345,7 @@ func loadedPreview(t *testing.T, base, head string) *Model {
 // Whatever the width and the height, and whatever the file (empty, blank lines only, one
 // block), the preview does not crash on any key.
 func TestPreviewSmallAndEmpty(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"empty": "", "blank": "\n\n\n", "one": "x", "crlf": "a\r\n\r\nb\r\n", "long": strings.Repeat("あ漢🙂", 100) + "\n\n- " + strings.Repeat("y", 300) + "\n"}
 	sizes := [][2]int{{0, 0}, {1, 1}, {5, 2}, {10, 3}, {19, 5}, {20, 6}, {40, 10}, {120, 40}}
 	for name, head := range files {
@@ -367,6 +374,7 @@ func TestPreviewSmallAndEmpty(t *testing.T) {
 
 // A CRLF file keeps its line numbers (the blocks are on the lines git counts) and shows no \r.
 func TestPreviewCRLF(t *testing.T) {
+	t.Parallel()
 	m := loadedPreview(t, "a\r\n\r\nb\r\n", "a\r\n\r\nb\r\n\r\nc\r\nd\r\n")
 	scr := m.render()
 	if strings.Contains(scr, "\r") {
@@ -382,6 +390,7 @@ func TestPreviewCRLF(t *testing.T) {
 // A file that was only added: every block is marked as added and a comment goes on the
 // block's own lines.
 func TestPreviewMarksAddedFile(t *testing.T) {
+	t.Parallel()
 	src := "# a\n\npara one\npara two\n\n- x\n- y\n\n```\ncode\n```\n"
 	blocks := mdrender.Blocks([]byte(src))
 	var ls []readmodel.DiffLine
@@ -419,6 +428,7 @@ func cmt(body string) readmodel.Comment {
 // Lines removed before the first line of the file show above the first block, and lines
 // removed at the end show under the last one.
 func TestPreviewRunsAtTopAndEnd(t *testing.T) {
+	t.Parallel()
 	top := readmodel.DiffFile{Path: "a.md", Status: "modified", Hunks: []readmodel.DiffHunk{{OldStart: 1, OldLines: 3, NewStart: 1, NewLines: 1,
 		Lines: []readmodel.DiffLine{{Kind: "del", Old: 1}, {Kind: "del", Old: 2}, {Kind: "context", Old: 3, New: 1}}}}}
 	_, scr := previewOf(t, "b\n\nc\n", top, mdThread("th_TOP0000000001", "LEFT", 2, 2, false, cmt("上の消した行")))
@@ -437,6 +447,7 @@ func TestPreviewRunsAtTopAndEnd(t *testing.T) {
 
 // Everything removed (an empty head) shows the run and no crash.
 func TestPreviewRunWithoutBlocks(t *testing.T) {
+	t.Parallel()
 	f := readmodel.DiffFile{Path: "a.md", Status: "modified", Hunks: []readmodel.DiffHunk{{OldStart: 1, OldLines: 2, NewStart: 0, NewLines: 0,
 		Lines: []readmodel.DiffLine{{Kind: "del", Old: 1}, {Kind: "del", Old: 2}}}}}
 	_, scr := previewOf(t, "", f)
@@ -448,6 +459,7 @@ func TestPreviewRunWithoutBlocks(t *testing.T) {
 // A thread on a blank line between two blocks shows under the block above it; one on a
 // line past the end, or at line 0, is in the "not in the diff" group.
 func TestPreviewThreadBetweenBlocksAndOutside(t *testing.T) {
+	t.Parallel()
 	f := readmodel.DiffFile{Path: "a.md", Status: "modified", Hunks: []readmodel.DiffHunk{{OldStart: 1, OldLines: 3, NewStart: 1, NewLines: 3,
 		Lines: []readmodel.DiffLine{{Kind: "context", Old: 1, New: 1}, {Kind: "add", New: 2}, {Kind: "context", Old: 2, New: 3}}}}}
 	_, scr := previewOf(t, "a\n\nb\n", f,
@@ -471,6 +483,7 @@ func TestPreviewThreadBetweenBlocksAndOutside(t *testing.T) {
 
 // LEFT thread on a context line moves to the head's line; on a changed run, to the first added line.
 func TestPreviewLeftThreads(t *testing.T) {
+	t.Parallel()
 	f := readmodel.DiffFile{Path: "a.md", Status: "modified", Hunks: []readmodel.DiffHunk{{OldStart: 1, OldLines: 5, NewStart: 1, NewLines: 3,
 		Lines: []readmodel.DiffLine{
 			{Kind: "context", Old: 1, New: 1},
@@ -489,6 +502,7 @@ func TestPreviewLeftThreads(t *testing.T) {
 
 // A block with no overlap is refused with the message and opens no input.
 func TestPreviewCommentRefusals(t *testing.T) {
+	t.Parallel()
 	m := loadedPreview(t, "one\n\ntwo\n\nthree\n\nfour\n\nfive\n\nsix\n\nseven\n", "one\n\ntwo\n\nthree\n\nfour\n\nfive\n\nsix\n\nseven\n\nadded\n")
 	press(m, "g", "c")
 	if m.input != nil || !strings.Contains(m.status, "差分と重ならない") {
@@ -506,6 +520,7 @@ func TestPreviewCommentRefusals(t *testing.T) {
 
 // p on a diff of a file that is not Markdown, a deleted one, or one named *.md in uppercase.
 func TestPreviewFileKinds(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		path, status string
 		ok           bool
@@ -522,6 +537,7 @@ func TestPreviewFileKinds(t *testing.T) {
 // A preview read at another head than the diff's takes no comment (it would put the old
 // file's lines on the new head).
 func TestPreviewStaleHeadTakesNoComment(t *testing.T) {
+	t.Parallel()
 	m := loadedPreview(t, "one\n\ntwo\n", "one\n\ntwo\n\nadded\n")
 	m.prev.headOID = strings.Repeat("0", 40)
 	m.prev.key = ""
@@ -536,6 +552,7 @@ func TestPreviewStaleHeadTakesNoComment(t *testing.T) {
 
 // A head that keeps moving makes at most two more reads of the file.
 func TestPreviewRereadsAtMostTwice(t *testing.T) {
+	t.Parallel()
 	m := loadedPreview(t, "one\n", "one\n\ntwo\n")
 	p := m.prev
 	reads := 0
@@ -553,6 +570,7 @@ func TestPreviewRereadsAtMostTwice(t *testing.T) {
 // A file name with control or direction characters is not read at all (no git call, no
 // comment on it).
 func TestPreviewRefusesOddNames(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"a⟨U+001B⟩.md", "a⟨U+202E⟩.md", "a⟨U+000A⟩b.md", "a⟨U+E0041⟩.md"} { // as readmodel shows them
 		m := diffModel([]readmodel.DiffFile{{Path: name, Status: "modified", PathAltered: true}})
 		m.opt.Query = nil // a read would crash: nothing may be read

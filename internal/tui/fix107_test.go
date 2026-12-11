@@ -12,6 +12,7 @@ import (
 // A block longer than a screen (a long code block): ctrl+f and ctrl+d still go to the
 // next block instead of staying on it (review of #107).
 func TestPreviewPagesPastALongBlock(t *testing.T) {
+	t.Parallel()
 	src := "a\n\n```\n" + strings.Repeat("x\n", 200) + "```\n\nb\n"
 	doc, err := mdrender.NewDoc([]byte(src))
 	if err != nil {
@@ -38,6 +39,7 @@ func TestPreviewPagesPastALongBlock(t *testing.T) {
 // scrolling screens and the lists of rows; the lists stop at the ends; inputs keep them.
 
 func TestPageStep(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		key  string
 		room int
@@ -53,6 +55,7 @@ func TestPageStep(t *testing.T) {
 }
 
 func TestListPagesAndStopsAtTheEnds(t *testing.T) {
+	t.Parallel()
 	m := boardModel(50)
 	room := m.listRoom()
 	if room < 2 || room >= 50 {
@@ -99,6 +102,7 @@ func TestListPagesAndStopsAtTheEnds(t *testing.T) {
 }
 
 func TestListPagingKeysDoNothingWhileFiltering(t *testing.T) {
+	t.Parallel()
 	m := boardModel(50)
 	m.key(keyMsg("/"))
 	m.key(keyMsg("ctrl+f"))
@@ -109,6 +113,7 @@ func TestListPagingKeysDoNothingWhileFiltering(t *testing.T) {
 }
 
 func TestPickPagesAndStopsAtTheEnds(t *testing.T) {
+	t.Parallel()
 	var names []string
 	for i := range 60 {
 		names = append(names, "r"+itoa(100+i))
@@ -148,6 +153,7 @@ func TestPickPagesAndStopsAtTheEnds(t *testing.T) {
 }
 
 func TestAskAnswerPages(t *testing.T) {
+	t.Parallel()
 	m := &Model{width: 100, height: 30, stack: []screen{scrList, scrAsk}}
 	m.aq.phase = askAnswered
 	room := m.room(m.askKeys())
@@ -168,6 +174,7 @@ func TestAskAnswerPages(t *testing.T) {
 }
 
 func TestCrossPagesToTheEnds(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	r := startCross(t, cf.options())
 	r.waitFor("まだ登録したリポジトリがありません")

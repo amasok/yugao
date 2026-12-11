@@ -10,6 +10,7 @@ import (
 // A review request GitHub dropped (#40) is a failed operation: the overview shows the
 // failure and the reason, never the done mark on it, and the keys to try again.
 func TestAttackDroppedRequestShowsFailureNotCheck(t *testing.T) {
+	t.Parallel()
 	msg := "@bob は協力者でないため、GitHub が依頼を受け付けませんでした (@alice には頼みました)"
 	for _, approval := range []string{"publish_pr", "respond_pr"} {
 		m := &Model{ov: &readmodel.Overview{Outbox: []readmodel.PublishOp{

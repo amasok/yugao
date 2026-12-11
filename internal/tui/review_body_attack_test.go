@@ -34,7 +34,7 @@ func theirsEmpty(t *testing.T, f *pubFixture) string {
 }
 
 func TestTheirsEmptyConversationBodyOnScreen(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	id := theirsEmpty(t, f)
 	r := start(t, f.syncOptions())

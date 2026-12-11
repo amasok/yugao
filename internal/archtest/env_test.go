@@ -414,6 +414,14 @@ func other(e env.Env) {
 var parallelPackages = []string{
 	"internal/webui", // 段 3
 	"internal/wire",  // 段 4
+	"internal/tui",   // 段 5 (cross*_test.go: serialFiles)
+}
+
+// serialFiles are the test files of parallelPackages, by package, whose tests stay serial
+// as a whole (a pattern of filepath.Match on the file's name, with why): the rules are not
+// checked in them. Their helpers that the other tests call are still followed.
+var serialFiles = map[string][]struct{ pattern, why string }{
+	"internal/tui": {{"cross*_test.go", "the cross-repo view: t.Setenv of XDG, HOME, PATH (段 6)"}},
 }
 
 // serialTests are the tests of parallelPackages that stay serial, by package, with why
@@ -455,6 +463,23 @@ var serialTests = map[string]map[string]string{
 		"TestAttackGitHubLangMaxFixLinksAndExistingHeadingInDraft":     langDefault,
 		"TestAttackGitHubLangConcurrentSendInEnAfterJaApproval":        langDefault,
 	},
+	"internal/tui": {
+		// The default language, changed to see that a model does not follow it (its
+		// language is Options.Lang): without the change there is nothing to see.
+		"TestModelLanguage":     "i18n.SetDefaultForTests: a model does not follow the default",
+		"TestModelKeepsItsLang": "i18n.SetDefaultForTests: a model does not follow the default",
+		// What the process shares: the bytes allocated (runtime.MemStats) and the goroutines.
+		"TestBigDiffDrawsFast":         "runtime.MemStats: the bytes a frame allocates",
+		"TestPreviewNoGoroutineGrowth": "runtime.NumGoroutine",
+		// Time: a bound on how long or how often, which fails beside parallel tests (-cpu 2).
+		"TestContinuousWrites":                     "a time measured: reads of data_version in a time",
+		"TestPreviewMakesSourcesNearTheScreenOnly": "a time measured: 3 seconds",
+		"TestPreviewStaysResponsive":               "a time measured: 2 seconds",
+		// pump (cross_attack_test.go) leaves a command that takes over 300 ms: going into
+		// the repository does, beside parallel tests (段 6 with the cross-repo view's).
+		"TestAskAttackCrossLeaveStopsAsk": "pump's 300 ms a command",
+		"TestAskAttackCrossCloseStopsAsk": "pump's 300 ms a command",
+	},
 }
 
 // langDefault is why a test that changes the default language is serial.
@@ -484,11 +509,23 @@ func TestParallelPackages(t *testing.T) {
 			bad = append(bad, pkg+": no tests (parallelPackages)")
 			continue
 		}
-		bad = append(bad, parallelBreaks(fset, files, serialTests[pkg])...)
+		var patterns []string
+		for _, s := range serialFiles[pkg] {
+			if !slices.ContainsFunc(files, func(f *ast.File) bool { return matchFile(fset, f, s.pattern) }) {
+				bad = append(bad, pkg+": "+s.pattern+": in serialFiles, no such file")
+			}
+			patterns = append(patterns, s.pattern)
+		}
+		bad = append(bad, parallelBreaks(fset, files, serialTests[pkg], patterns...)...)
 	}
 	for pkg := range serialTests {
 		if !slices.Contains(parallelPackages, pkg) {
 			bad = append(bad, pkg+": in serialTests, not in parallelPackages")
+		}
+	}
+	for pkg := range serialFiles {
+		if !slices.Contains(parallelPackages, pkg) {
+			bad = append(bad, pkg+": in serialFiles, not in parallelPackages")
 		}
 	}
 	report(t, bad, "tests of a package that runs in parallel (openspec/changes/test-env design.md 6 章 4): "+
@@ -527,9 +564,16 @@ func importNames(f *ast.File) map[string]string {
 	return out
 }
 
+// matchFile: the name of f's file matches pattern (filepath.Match).
+func matchFile(fset *token.FileSet, f *ast.File, pattern string) bool {
+	ok, err := filepath.Match(pattern, filepath.Base(fset.Position(f.Pos()).Filename))
+	return err == nil && ok
+}
+
 // parallelBreaks are the breaks of the rules of a parallel package, whose test files are
-// files; serial are its serialTests.
-func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]string) []string {
+// files; serial are its serialTests, serialFiles the patterns of its serialFiles (files
+// whose rules are not checked; their helpers are still followed).
+func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]string, serialFiles ...string) []string {
 	at := func(n ast.Node) string { return where(fset, n.Pos()) }
 	var bad []string
 
@@ -635,6 +679,9 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 
 	found := map[string]bool{}
 	for _, f := range files {
+		if slices.ContainsFunc(serialFiles, func(p string) bool { return matchFile(fset, f, p) }) {
+			continue
+		}
 		names := importNames(f)
 		// Anywhere in the files: no change of the process's environment or folder, and
 		// wire opened with an environment of the test's own.
@@ -940,6 +987,53 @@ func TestOpts(t *testing.T)   { t.Parallel(); OpenMCP(nil, "", opts...) }
 		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, w) }) {
 			t.Errorf("not found: %q in %q", w, got)
 		}
+	}
+}
+
+// The files of serialFiles are not checked, but their helpers are followed from the others.
+func TestParallelBreaksSkipsSerialFiles(t *testing.T) {
+	serialSrc := `package p
+
+import (
+	"testing"
+
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/wire"
+)
+
+func english(t *testing.T) { i18n.SetDefaultForTests(t, i18n.En) }
+
+func TestCross(t *testing.T) { t.Setenv("A", "b"); english(t); wire.Open(nil, "") }
+`
+	otherSrc := `package p
+
+import "testing"
+
+func TestUsesHelper(t *testing.T) { t.Parallel(); english(t) }
+func TestNotParallel(t *testing.T) {}
+`
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for name, src := range map[string]string{"cross_x_test.go": serialSrc, "other_test.go": otherSrc} {
+		f, err := parser.ParseFile(fset, "/m/internal/p/"+name, src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+	}
+	got := parallelBreaks(fset, files, nil, "cross*_test.go")
+	want := []string{"TestUsesHelper calls i18n.SetDefaultForTests", "TestNotParallel does not call t.Parallel() first"}
+	if len(got) != len(want) {
+		t.Errorf("found %d, want %d: %q", len(got), len(want), got)
+	}
+	for _, w := range want {
+		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, w) }) {
+			t.Errorf("not found: %q in %q", w, got)
+		}
+	}
+	// Without the pattern, the serial file breaks the rules.
+	if got := parallelBreaks(fset, files, nil); len(got) <= len(want) {
+		t.Errorf("without serialFiles: %q", got)
 	}
 }
 

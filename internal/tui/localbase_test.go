@@ -6,6 +6,7 @@ import "testing"
 // when the screen opens, and the overview marks the base as the local branch
 // (openspec/changes/ghq-anywhere design-bare.md 4.4).
 func TestLocalBaseNotice(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	opt := f.options()
 	opt.LocalBase = "この bare には remote-tracking の ref がありません"

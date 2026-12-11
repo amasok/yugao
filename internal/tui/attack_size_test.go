@@ -43,11 +43,11 @@ func fullModel() *Model {
 
 // Whatever the size of the terminal (even smaller than the screens' minimum), every
 // screen draws without a crash and, from the minimum (20 wide), within the width.
-func TestSmallTerminals(t *testing.T) { smallTerminals(t, false) }
+func TestSmallTerminals(t *testing.T) { t.Parallel(); smallTerminals(t, false) }
 
 // The frame is as tall as the terminal and no wider (the keys, the banner and the help
 // wrap or are cut to fit).
-func TestSmallTerminalsFit(t *testing.T) { smallTerminals(t, true) }
+func TestSmallTerminalsFit(t *testing.T) { t.Parallel(); smallTerminals(t, true) }
 
 func smallTerminals(t *testing.T, fit bool) {
 	sizes := [][2]int{{0, 0}, {1, 1}, {5, 2}, {20, 6}, {19, 5}, {20, 1}, {21, 7}, {40, 3}, {200, 2}, {3, 100}, {80, 24}, {300, 80}}
@@ -119,6 +119,7 @@ func smallTerminals(t *testing.T, fit bool) {
 
 // Even for the input, the frame is never wider than the terminal (from 20).
 func TestInputWithinWidth(t *testing.T) {
+	t.Parallel()
 	for _, sz := range [][2]int{{20, 6}, {20, 8}, {30, 12}, {80, 24}} {
 		m := fullModel()
 		m.Update(winSize(sz[0], sz[1]))
@@ -135,6 +136,7 @@ func TestInputWithinWidth(t *testing.T) {
 
 // An empty store and an empty list: nothing to open, every key is harmless.
 func TestEmptyList(t *testing.T) {
+	t.Parallel()
 	m := New(context.Background(), Options{Poll: -1})
 	m.gotBoard(nil)
 	for _, k := range []string{"j", "k", "enter", "G", "g", "d", "t", "/", "x", "esc", "?", "esc", "ctrl+r", "X", "s", "T", "c", "C"} {
@@ -153,6 +155,7 @@ func TestEmptyList(t *testing.T) {
 // The "open" key on a change that has gone from the list (closed folds, a filter) and
 // a thread that has gone from the open change do not crash.
 func TestThreadGone(t *testing.T) {
+	t.Parallel()
 	m := fullModel()
 	m.stack = []screen{scrList, scrOverview, scrThread}
 	m.threadID = "th_nothere"
@@ -263,6 +266,7 @@ func TestBigDiffDrawsFast(t *testing.T) {
 
 // A file of 5,000 lines is shown without asking; one more is folded (design.md 3.3).
 func TestLargeBoundary(t *testing.T) {
+	t.Parallel()
 	mk := func(n int) *Model {
 		var ls []readmodel.DiffLine
 		for i := 1; i <= n; i++ {
@@ -290,6 +294,7 @@ func TestLargeBoundary(t *testing.T) {
 // The agent asks for a review after the user's take-back failed: that is the agent's
 // request, and the notice shows (the take-back's flag must not outlive its failure).
 func TestFailedTakeBackDoesNotHideRequest(t *testing.T) {
+	t.Parallel()
 	m := fullModel()
 	m.ov.Turn, m.ov.State, m.ov.ID = "agent", "open", "chg_x"
 	m.stack = []screen{scrList, scrOverview}
@@ -309,6 +314,7 @@ func TestFailedTakeBackDoesNotHideRequest(t *testing.T) {
 // The notice shows for each change that came back, not only the first, and not when a
 // change shows for the first time with the user's turn, nor for a closed one.
 func TestBannerCases(t *testing.T) {
+	t.Parallel()
 	m := New(context.Background(), Options{Poll: -1})
 	mk := func(id, turn, state string) readmodel.BoardItem {
 		return readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: id, Head: "h-" + id, Base: "main", Turn: turn, State: state, Round: 2}}

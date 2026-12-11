@@ -55,7 +55,6 @@ type crossFolder struct {
 
 func newCrossFolder(t *testing.T) *crossFolder {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := newFixture(t)
 	folder := filepath.Dir(f.repo.Dir)
 	web := filepath.Join(folder, "web")
@@ -66,7 +65,8 @@ func newCrossFolder(t *testing.T) *crossFolder {
 	w.Git("init", "-q", "-b", "main")
 	w.Write("README", "web\n")
 	w.Commit("init")
-	cs, err := wire.OpenCross(context.Background(), folder)
+	// The fixture's environment: its own XDG folders, as the tests in parallel need.
+	cs, err := wire.OpenCross(context.Background(), folder, wire.WithEnv(f.env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,9 +82,9 @@ func (cf *crossFolder) enter(ctx context.Context, name string, migrate bool, fro
 	if err != nil {
 		return fail(err)
 	}
-	opts := []wire.Option{wire.WithCommonDir(common), wire.WithoutMigrate()}
+	opts := []wire.Option{wire.WithCommonDir(common), wire.WithoutMigrate(), wire.WithEnv(cf.f.env)}
 	if migrate {
-		opts = []wire.Option{wire.WithCommonDir(common), wire.WithMigrateFrom(from)}
+		opts = []wire.Option{wire.WithCommonDir(common), wire.WithMigrateFrom(from), wire.WithEnv(cf.f.env)}
 	}
 	s, err := wire.Open(ctx, dir, opts...)
 	if err != nil {

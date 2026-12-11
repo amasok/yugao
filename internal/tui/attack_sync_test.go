@@ -15,6 +15,7 @@ import (
 // data_version, between it and the board, or after) always shows, within a few polls (about
 // a second each, counted: shownSoon).
 func TestWriteRightAfterStart(t *testing.T) {
+	t.Parallel()
 	for i := 0; i < 4; i++ {
 		f := newFixture(t)
 		ctx := context.Background()
@@ -94,6 +95,7 @@ func TestContinuousWrites(t *testing.T) {
 // The TUI's own write does not make it read twice for nothing, and a write by another
 // process while the user's input is open does not close or change the input.
 func TestOtherWriteWhileInputOpen(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	r := start(t, f.options())
@@ -123,6 +125,7 @@ func TestOtherWriteWhileInputOpen(t *testing.T) {
 // The user has the turn back by the agent while the user is in the diff: the notice shows
 // there too, and any key clears it.
 func TestRequestShowsInDiffAndClears(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	if _, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "x"}); err != nil {

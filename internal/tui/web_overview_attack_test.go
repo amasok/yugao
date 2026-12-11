@@ -10,6 +10,7 @@ import (
 // The overview's line of the outbox says "Web で承認" for an approval made in the browser,
 // and only then; the fingerprint stays.
 func TestAttackOverviewMarksTheBrowsersApproval(t *testing.T) {
+	t.Parallel()
 	fp := "a81f04c3e29b" + strings.Repeat("0", 52)
 	for _, byWeb := range []bool{true, false} {
 		m := &Model{ov: &readmodel.Overview{Outbox: []readmodel.PublishOp{{Kind: "merge_pr", State: "pending"}},

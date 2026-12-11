@@ -75,7 +75,7 @@ func TestCrossPlannedAttackExistsMeanwhile(t *testing.T) {
 	r.cursorTo(".worktrees/add-cache", "end", "k")
 	r.key("enter")
 	r.waitFor("repo の add-cache のレビューを始めますか")
-	s, err := wire.Open(context.Background(), cf.f.repo.Dir)
+	s, err := wire.Open(context.Background(), cf.f.repo.Dir, wire.WithEnv(cf.f.env))
 	if err != nil {
 		t.Fatal(err)
 	}

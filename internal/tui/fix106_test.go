@@ -28,6 +28,7 @@ func newPickModel(names ...string) *CrossModel {
 }
 
 func TestPickSpaceChoosesWhileFiltering(t *testing.T) {
+	t.Parallel()
 	c := newPickModel("api", "web", "webapp", "website")
 	p := c.pick
 	c.pickKey(keyMsg("/"))
@@ -79,6 +80,7 @@ func TestPickSpaceChoosesWhileFiltering(t *testing.T) {
 }
 
 func TestPickKeysWhileFiltering(t *testing.T) {
+	t.Parallel()
 	c := newPickModel("web")
 	if k := c.pick.pickKeys(); !strings.Contains(k, "enter 登録する") {
 		t.Errorf("keys = %q", k)
@@ -108,6 +110,7 @@ func boardModel(n int) *Model {
 }
 
 func TestListArrowsMoveWhileFiltering(t *testing.T) {
+	t.Parallel()
 	m := boardModel(5)
 	m.key(keyMsg("/"))
 	m.key(keyMsg("f"))
@@ -133,6 +136,7 @@ func TestListArrowsMoveWhileFiltering(t *testing.T) {
 }
 
 func TestCrossArrowsMoveWhileFiltering(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	r := startCross(t, cf.options())
 	r.waitFor("まだ登録したリポジトリがありません")

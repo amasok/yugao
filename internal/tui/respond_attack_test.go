@@ -14,7 +14,7 @@ import (
 // showed it: y fails, the screen opens again with the new text, and nothing goes to GitHub
 // until y is pressed on that.
 func TestSendRepliesChangedAfterOpening(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	draftedOnScreen(t, f, r)

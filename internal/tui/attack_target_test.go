@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
 
@@ -72,6 +73,7 @@ func (m *Model) reread(t *testing.T) {
 // accepts: a deleted file, a renamed file with changes, a file without a final newline,
 // several hunks, a new file, an empty file, a big file (opened).
 func TestEveryTargetIsAccepted(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("mod.go", lines(60, func(i int) string { return fmt.Sprint("m", i) }))
 	r.Write("gone.txt", lines(5, func(i int) string { return fmt.Sprint("g", i) }))
@@ -164,6 +166,7 @@ func TestEveryTargetIsAccepted(t *testing.T) {
 // Inside a hunk, rows of threads between two lines do not break the range, and the range
 // is on the same hunk only.
 func TestRangeAcrossThreadRows(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Path: "a.go", Side: "RIGHT", StartLine: 3, Line: 3, Body: "間"}); err != nil {
@@ -185,6 +188,7 @@ func TestRangeAcrossThreadRows(t *testing.T) {
 // The cursor stays on the same line of code when another process's thread makes rows
 // above it (a read again after data_version changed).
 func TestCursorStaysOnLineWhenRowsAppearAbove(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	m := realModel(t, f)
@@ -205,6 +209,7 @@ func TestCursorStaysOnLineWhenRowsAppearAbove(t *testing.T) {
 
 // A range started before another process's thread appears above it stays on its lines.
 func TestRangeSurvivesRowsAppearingAbove(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	m := realModel(t, f)
@@ -225,6 +230,7 @@ func TestRangeSurvivesRowsAppearingAbove(t *testing.T) {
 // The diff on a head that moved: another process pushes a new commit, so the diff is
 // read again; the cursor, the range and the screen do not panic or point past the end.
 func TestDiffShrinksUnderCursor(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	m := realModel(t, f)
 	press(m, "G", "V", "k")
@@ -241,6 +247,7 @@ func TestDiffShrinksUnderCursor(t *testing.T) {
 // An empty diff (the head is the base) says so and takes no line comment, but takes a
 // comment on the whole change.
 func TestEmptyDiff(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n")
 	r.Commit("base")
@@ -266,14 +273,12 @@ func TestEmptyDiff(t *testing.T) {
 	rr.waitFor("下書きを保存しました")
 }
 
-func wireOpen(ctx context.Context, dir string) (*wire.Services, error) { return wire.Open(ctx, dir) }
-
 func openEmpty(t *testing.T, r *gitfixture.Repo, head string) *fixture {
 	t.Helper()
-	f := &fixture{repo: r}
+	f := &fixture{repo: r, env: testenv.New(t)}
 	ctx := context.Background()
 	var err error
-	if f.other, err = wireOpen(ctx, r.Dir); err != nil {
+	if f.other, err = wire.Open(ctx, r.Dir, wire.WithEnv(f.env)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.other.Close() })
@@ -282,7 +287,7 @@ func openEmpty(t *testing.T, r *gitfixture.Repo, head string) *fixture {
 		t.Fatal(err)
 	}
 	f.change = c.ID
-	if f.tui, err = wireOpen(ctx, r.Dir); err != nil {
+	if f.tui, err = wire.Open(ctx, r.Dir, wire.WithEnv(f.env)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.tui.Close() })
@@ -292,6 +297,7 @@ func openEmpty(t *testing.T, r *gitfixture.Repo, head string) *fixture {
 // The head branch is deleted after the review started: the diff screen says git cannot
 // be read, and the TUI keeps going.
 func TestHeadBranchDeleted(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.repo.Switch("main")
 	f.repo.Git("branch", "-D", "feat/x")

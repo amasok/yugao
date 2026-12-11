@@ -35,7 +35,7 @@ func reviewedOnScreen(t *testing.T, f *pubFixture, r *run) {
 }
 
 func TestResponseRoundTripOnScreen(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	reviewedOnScreen(t, f, r)
@@ -111,7 +111,7 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 // The viewer's own thread (their note first, rev's answer after it) is resolved on sending
 // as before: x chooses it, and the overview says so (design.md 5.3).
 func TestResolveOwnThreadOnScreen(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	publishOnScreen(r)
@@ -142,7 +142,7 @@ func TestResolveOwnThreadOnScreen(t *testing.T) {
 // A resolve on sending left on rev's thread (written into the store) is not shown, and x
 // takes it off instead of refusing (design.md 5.3).
 func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	reviewedOnScreen(t, f, r)
@@ -172,7 +172,7 @@ func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
 // The code above the review is the line the reviewer saw (at the thread's commit), not the
 // line now; a line a fix commit here changed is marked, before the next sync too (#24).
 func TestResponseShowsOriginCode(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	reviewedOnScreen(t, f, r)
@@ -192,7 +192,7 @@ func TestResponseShowsOriginCode(t *testing.T) {
 // A thread on a removed line (LEFT) shows the base's line (a GitHub thread records no
 // merge-base of its own).
 func TestResponseShowsOriginCodeLeft(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	publishOnScreen(r)
@@ -217,7 +217,7 @@ func TestResponseShowsOriginCodeLeft(t *testing.T) {
 // A thread with only the viewer's comments is kept from the agent, in words that do not
 // call the viewer an outsider (#24; design.md 4.2 の 2 is unchanged).
 func TestOwnThreadHoldWords(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	publishOnScreen(r)
@@ -248,7 +248,7 @@ func TestOwnThreadHoldWords(t *testing.T) {
 // ] and [ go through the GitHub threads; the bot's conversation shows its writer's kind and
 // is not handed by itself.
 func TestResponseStepsOnScreen(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	reviewedOnScreen(t, f, r)
@@ -269,6 +269,7 @@ func TestResponseStepsOnScreen(t *testing.T) {
 // Marking a thread seen is a write that tells nothing; when it ends after another key, it
 // keeps what that key showed (#22: ] at the end, then the seen mark of the step before).
 func TestSilentWriteKeepsStatus(t *testing.T) {
+	t.Parallel()
 	m := New(context.Background(), Options{Poll: -1})
 	m.setStatus("ここが端です")
 	m.Update(doneMsg{})

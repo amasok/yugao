@@ -48,6 +48,7 @@ func (w *webRun) removedN() int {
 func contains(s, sub string) bool { return bytes.Contains([]byte(s), []byte(sub)) }
 
 func TestAttackWebKeysEscWhileWaitingStopsTheServer(t *testing.T) {
+	t.Parallel()
 	for _, k := range []string{"esc", "n", "q"} {
 		t.Run(k, func(t *testing.T) {
 			w := startWeb(t, true)
@@ -67,6 +68,7 @@ func TestAttackWebKeysEscWhileWaitingStopsTheServer(t *testing.T) {
 }
 
 func TestAttackWebKeysEscAfterReceivedSavesNothing(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.received()
 	w.key("esc")
@@ -79,6 +81,7 @@ func TestAttackWebKeysEscAfterReceivedSavesNothing(t *testing.T) {
 }
 
 func TestAttackWebKeysTimeoutStopsTheServer(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.waiting()
 	w.reg.give(webauthn.Credential{}, app.ErrWebRegistrationTimeout)
@@ -92,6 +95,7 @@ func TestAttackWebKeysTimeoutStopsTheServer(t *testing.T) {
 }
 
 func TestAttackWebKeysOtherErrorStopsTheServer(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.waiting()
 	w.reg.give(webauthn.Credential{}, errors.New("鍵を確かめられません"))
@@ -104,6 +108,7 @@ func TestAttackWebKeysOtherErrorStopsTheServer(t *testing.T) {
 
 // An interruption before the key came: the key that then arrives is not saved.
 func TestAttackWebKeysInterruptedBeforeTheKey(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.waiting()
 	w.reg.interrupt()
@@ -118,6 +123,7 @@ func TestAttackWebKeysInterruptedBeforeTheKey(t *testing.T) {
 }
 
 func TestAttackWebKeysInterruptedStopsTheServer(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.received()
 	w.reg.interrupt()
@@ -126,6 +132,7 @@ func TestAttackWebKeysInterruptedStopsTheServer(t *testing.T) {
 }
 
 func TestAttackWebKeysYBeforeTheKeyIsNothing(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.waiting()
 	w.key("y", "Y", "y")
@@ -141,6 +148,7 @@ func TestAttackWebKeysYBeforeTheKeyIsNothing(t *testing.T) {
 }
 
 func TestAttackWebKeysYTwiceSavesOnce(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.received()
 	w.key("y", "y", "Y", "y")
@@ -152,6 +160,7 @@ func TestAttackWebKeysYTwiceSavesOnce(t *testing.T) {
 }
 
 func TestAttackWebKeysOtherKeysDoNotSave(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.received()
 	w.key("enter", "a", "x", "j", "k", "W", "tab")
@@ -205,6 +214,7 @@ func startWebWith(t *testing.T, mk func(*memKeys) app.WebCredentials, regs app.W
 }
 
 func TestAttackWebKeysAddFailureIsShown(t *testing.T) {
+	t.Parallel()
 	w := startWebWith(t, func(m *memKeys) app.WebCredentials { return failingKeys{memKeys: m, addErr: errors.New("disk full")} },
 		nil, func(string) error { return nil })
 	w.key("W")
@@ -228,6 +238,7 @@ func (e *errRegistrar) Register(context.Context, []webauthn.Credential) (app.Web
 }
 
 func TestAttackWebKeysRegistrarFailure(t *testing.T) {
+	t.Parallel()
 	er := &errRegistrar{}
 	w := startWebWith(t, nil, er, func(string) error { return nil })
 	w.key("W")
@@ -244,6 +255,7 @@ func TestAttackWebKeysRegistrarFailure(t *testing.T) {
 }
 
 func TestAttackWebKeysOpenFailureStopsTheServer(t *testing.T) {
+	t.Parallel()
 	w := startWebWith(t, nil, nil, func(string) error { return errors.New("no browser") })
 	w.key("W")
 	w.waitFor("登録した鍵")
@@ -256,6 +268,7 @@ func TestAttackWebKeysOpenFailureStopsTheServer(t *testing.T) {
 }
 
 func TestAttackWebKeysNeedsAYForTheBrowser(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.key("W")
 	w.waitFor("登録した鍵")
@@ -272,6 +285,7 @@ func TestAttackWebKeysNeedsAYForTheBrowser(t *testing.T) {
 }
 
 func TestAttackWebKeysRemoveOnlyTheSelected(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	k1, k2, k3 := testKey(0x11), testKey(0x22), testKey(0x33)
 	w.keys.list = []webauthn.Credential{k1, k2, k3}
@@ -292,6 +306,7 @@ func TestAttackWebKeysRemoveOnlyTheSelected(t *testing.T) {
 }
 
 func TestAttackWebKeysRemoveNeedsY(t *testing.T) {
+	t.Parallel()
 	for _, no := range []string{"n", "esc", "enter", "x", "q"} {
 		t.Run(no, func(t *testing.T) {
 			w := startWeb(t, true)
@@ -312,6 +327,7 @@ func TestAttackWebKeysRemoveNeedsY(t *testing.T) {
 }
 
 func TestAttackWebKeysRemoveWithNoKeys(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.key("W")
 	w.waitFor("ありません (a で足すと")
@@ -323,6 +339,7 @@ func TestAttackWebKeysRemoveWithNoKeys(t *testing.T) {
 }
 
 func TestAttackWebKeysCursorStaysInTheList(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.keys.list = []webauthn.Credential{testKey(0x11), testKey(0x22)}
 	w.key("W")
@@ -340,6 +357,7 @@ func TestAttackWebKeysCursorStaysInTheList(t *testing.T) {
 }
 
 func TestAttackWebKeysRemoveFailureIsShown(t *testing.T) {
+	t.Parallel()
 	w := startWebWith(t, func(m *memKeys) app.WebCredentials {
 		m.list = []webauthn.Credential{testKey(0x11)}
 		return failingKeys{memKeys: m, removeErr: errors.New("locked")}
@@ -352,6 +370,7 @@ func TestAttackWebKeysRemoveFailureIsShown(t *testing.T) {
 
 // While the key screen is open the list's keys do not act.
 func TestAttackWebKeysScreenSwallowsTheListKeys(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.key("W")
 	w.waitFor("登録した鍵")
@@ -365,6 +384,7 @@ func TestAttackWebKeysScreenSwallowsTheListKeys(t *testing.T) {
 
 // W while registering must not start a second server.
 func TestAttackWebKeysWTwice(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.waiting()
 	w.key("W", "W", "a", "y")
@@ -375,6 +395,7 @@ func TestAttackWebKeysWTwice(t *testing.T) {
 }
 
 func TestAttackWebKeysOneServerAtATime(t *testing.T) {
+	t.Parallel()
 	w := startWeb(t, true)
 	w.key("W")
 	w.waitFor("登録した鍵")
@@ -388,6 +409,7 @@ func TestAttackWebKeysOneServerAtATime(t *testing.T) {
 
 // Leaving while a registration runs stops it (Run does this after the program ends).
 func TestAttackWebKeysCloseStopsTheRegistration(t *testing.T) {
+	t.Parallel()
 	reg := newFakeReg()
 	w, _, why := openWebKeys(context.Background(), WebKeys{Enabled: true, Credentials: &memKeys{}, Registrar: &fakeRegistrar{reg: reg},
 		OpenURL: func(string) error { return nil }}, nil)
@@ -405,6 +427,7 @@ func TestAttackWebKeysCloseStopsTheRegistration(t *testing.T) {
 
 // A start that finishes after the user said n closes its server.
 func TestAttackWebKeysLateStartIsClosed(t *testing.T) {
+	t.Parallel()
 	reg := newFakeReg()
 	w, _, _ := openWebKeys(context.Background(), WebKeys{Enabled: true, Credentials: &memKeys{}, Registrar: &fakeRegistrar{reg: reg},
 		OpenURL: func(string) error { return nil }}, nil)
@@ -435,6 +458,7 @@ func crossWeb(t *testing.T, keys *memKeys, reg *fakeReg) *crossRun {
 }
 
 func TestAttackWebKeysOnTheCrossViewEscStopsTheServer(t *testing.T) {
+	t.Parallel()
 	keys, reg := &memKeys{}, newFakeReg()
 	r := crossWeb(t, keys, reg)
 	r.key("W")
@@ -453,6 +477,7 @@ func TestAttackWebKeysOnTheCrossViewEscStopsTheServer(t *testing.T) {
 }
 
 func TestAttackWebKeysOnTheCrossViewInterrupted(t *testing.T) {
+	t.Parallel()
 	keys, reg := &memKeys{}, newFakeReg()
 	r := crossWeb(t, keys, reg)
 	r.key("W")
@@ -472,6 +497,7 @@ func TestAttackWebKeysOnTheCrossViewInterrupted(t *testing.T) {
 }
 
 func TestAttackWebKeysOnTheCrossViewSwallowsListKeys(t *testing.T) {
+	t.Parallel()
 	keys := &memKeys{list: []webauthn.Credential{testKey(0x11), testKey(0x22)}}
 	r := crossWeb(t, keys, newFakeReg())
 	r.key("W")

@@ -10,6 +10,7 @@ import (
 // The Asana line of the confirmation screen and t (openspec/changes/archive/2026-12-05-asana-task-link
 // design.md 6 章).
 func TestPublishTaskLinkKey(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	if err := os.WriteFile(filepath.Join(f.repo.Dir, ".asana.json"), []byte(`{"task": "1203455468597469"}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -39,6 +40,7 @@ func TestPublishTaskLinkKey(t *testing.T) {
 
 // Left out with t and approved: no link is sent.
 func TestPublishTaskLinkLeftOut(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	if err := os.WriteFile(filepath.Join(f.repo.Dir, ".asana.json"), []byte(`{"task": "12"}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -60,6 +62,7 @@ func TestPublishTaskLinkLeftOut(t *testing.T) {
 
 // A file that may not be used: its words, and no t.
 func TestPublishTaskLinkNote(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	if err := os.WriteFile(filepath.Join(f.repo.Dir, ".asana.json"), []byte("{\"task\": \"\x1b]52;c;aGk=\x07\"}"), 0o600); err != nil {
 		t.Fatal(err)

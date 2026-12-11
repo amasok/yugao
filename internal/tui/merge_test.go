@@ -33,7 +33,7 @@ func mergeableOnScreen(t *testing.T, f *pubFixture, r *run, edit func(*fakegithu
 }
 
 func TestMergeOnScreen(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	mergeableOnScreen(t, f, r, nil)
@@ -60,7 +60,7 @@ func TestMergeOnScreen(t *testing.T) {
 // Esc leaves the screen without merging; a method the repository does not allow is not
 // chosen.
 func TestMergeScreenCancel(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	mergeableOnScreen(t, f, r, func(d *fakegithub.ReviewData) { d.NoRebase = true })
@@ -77,7 +77,7 @@ func TestMergeScreenCancel(t *testing.T) {
 
 // Blocked by a protection rule: the screen does not open, and says why.
 func TestMergeScreenBlocked(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	mergeableOnScreen(t, f, r, func(d *fakegithub.ReviewData) { d.MergeState = "BLOCKED" })

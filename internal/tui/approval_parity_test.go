@@ -14,9 +14,9 @@ import (
 // what the screen draws (the title, the body, the replies and their labels, head, base,
 // the push URL) is in approval show's output too, with the same values.
 
-func approvalOf(t *testing.T, dir string) readmodel.Approval {
+func approvalOf(t *testing.T, f *pubFixture) readmodel.Approval {
 	t.Helper()
-	s, err := wire.OpenApproval(context.Background(), dir)
+	s, err := wire.OpenApproval(context.Background(), f.repo.Dir, wire.WithEnv(f.env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +53,7 @@ func approvalSend(t *testing.T, s readmodel.ApprovalScreen, op string) readmodel
 }
 
 func TestApprovalShowMatchesThePublishScreen(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	title, body := "ログインを直す", "本文の一行目\n\n二段落目"
 	if _, err := f.other.Review.UpdateDescription(context.Background(), agent, f.change, &title, &body); err != nil {
@@ -67,7 +68,7 @@ func TestApprovalShowMatchesThePublishScreen(t *testing.T) {
 	r.key("m") // the raw body, as approval show prints it
 	r.waitFor("二段落目")
 
-	a := approvalOf(t, f.repo.Dir)
+	a := approvalOf(t, f)
 	s := approvalScreen(t, a, readmodel.ScreenPublish)
 	create := approvalSend(t, s, "create_pr")
 	if create.Text.Title != title || create.Text.Body != body || s.Push == nil {
@@ -86,7 +87,7 @@ func TestApprovalShowMatchesThePublishScreen(t *testing.T) {
 }
 
 func TestApprovalShowMatchesTheRespondScreen(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.syncOptions())
 	draftedOnScreen(t, f, r)
@@ -94,7 +95,7 @@ func TestApprovalShowMatchesTheRespondScreen(t *testing.T) {
 	r.waitFor("返信を送る ─ octo/hello PR #1")
 	r.waitFor("[//]: # (secret)")
 
-	a := approvalOf(t, f.repo.Dir)
+	a := approvalOf(t, f)
 	s := approvalScreen(t, a, readmodel.ScreenRespond)
 	reply := approvalSend(t, s, "reply_thread")
 	if !strings.HasPrefix(reply.Text.Body, "3 にしました\n\n[//]: # (secret)") || reply.AuthorKind != "agent" || s.PRNumber != 1 {

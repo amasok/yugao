@@ -42,6 +42,7 @@ func crossWithStub(t *testing.T) (*CrossModel, *enterCalls) {
 // A registered repository with no GitHub owner/name: nothing to check the start against,
 // so nothing is asked nor started.
 func TestAttackEnterOtherOfNoGitHubIsRefused(t *testing.T) {
+	t.Parallel()
 	c, calls := crossWithStub(t)
 	c.reg.Repos = []app.RegisteredRepo{{Name: "repo"}}
 	if cmd := c.enterItem(otherRow("repo", 7, "octocat", "Fix parser")); cmd != nil || c.confirm != nil || !c.isErr {
@@ -64,6 +65,7 @@ func runTheirsCmd(cmd tea.Cmd) tea.Msg {
 }
 
 func TestAttackEnterOtherAsksFirstAndNeverStartsOnItsOwn(t *testing.T) {
+	t.Parallel()
 	c, calls := crossWithStub(t)
 	cmd := c.enterItem(otherRow("repo", 7, "al\x1b]0;x\x07ice‮", "Fix \x1b[2Jparser⁦"))
 	if cmd != nil {
@@ -91,6 +93,7 @@ func TestAttackEnterOtherAsksFirstAndNeverStartsOnItsOwn(t *testing.T) {
 }
 
 func TestAttackEnterOtherYGoesIn(t *testing.T) {
+	t.Parallel()
 	c, calls := crossWithStub(t)
 	c.enterItem(otherRow("repo", 7, "octocat", "Fix parser"))
 	if c.confirm == nil {
@@ -113,6 +116,7 @@ func TestAttackEnterOtherYGoesIn(t *testing.T) {
 }
 
 func TestAttackEnterOtherWithAnOpenChangeAsksNothing(t *testing.T) {
+	t.Parallel()
 	c, calls := crossWithStub(t)
 	c.repos["repo"] = readmodel.CrossRepo{Name: "repo", Theirs: map[int]string{7: "chg_01J0000000000000000000AAAA"}}
 	cmd := c.enterItem(otherRow("repo", 7, "octocat", "Fix parser"))

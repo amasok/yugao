@@ -45,12 +45,13 @@ func newPubFixture(t *testing.T) *pubFixture {
 	if out, err := exec.Command("git", "init", "-q", "--bare", bare).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	gitrepo.RedirectForTests(t, originURL, bare)
+	gitrepo.RedirectRepoForTests(t, r.Dir, originURL, bare)
 	f := &pubFixture{bare: bare, fake: fakegithub.New(t)}
 	f.pulls = f.fake.ServePulls("octo", "hello")
 	f.fixture = openFixture(t, r)
 	// The TUI's services, with the fake GitHub.
-	s, err := wire.Open(context.Background(), r.Dir, wire.WithGitHubClient(f.client), wire.WithWriteGap(time.Millisecond))
+	s, err := wire.Open(context.Background(), r.Dir, wire.WithGitHubClient(f.client), wire.WithWriteGap(time.Millisecond),
+		wire.WithEnv(f.env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +84,7 @@ func (f *pubFixture) remoteOID(branch string) string {
 // Approve on the screen: the branch is pushed, one pull request made, the list says so,
 // and o opens it.
 func TestPublishFlow(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.options())
 	r.waitFor("feat/x → main")
@@ -119,6 +121,7 @@ func TestPublishFlow(t *testing.T) {
 // The confirmation screen draws the description as GitHub will, and m shows the raw text
 // that is approved.
 func TestPublishBodyMarkdown(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	body := "- a\n- b\n\n[見える文字](https://evil.example/x)"
 	if _, err := f.other.Review.UpdateDescription(context.Background(), agent, f.change, nil, &body); err != nil {
@@ -141,6 +144,7 @@ func TestPublishBodyMarkdown(t *testing.T) {
 }
 
 func TestPublishDraftKey(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.options())
 	r.waitFor("feat/x → main")
@@ -160,6 +164,7 @@ func TestPublishDraftKey(t *testing.T) {
 // The description changed by the agent after the screen opened: nothing is queued, and the
 // screen shows the new body.
 func TestPublishChangedWhileOpen(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	r := start(t, f.options())
 	r.waitFor("feat/x → main")
@@ -184,6 +189,7 @@ func TestPublishChangedWhileOpen(t *testing.T) {
 
 // What to know before: an unreviewed commit and an unresolved thread.
 func TestPublishNotes(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	ctx := context.Background()
 	if _, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "ここ"}); err != nil {
@@ -215,6 +221,7 @@ func TestPublishNotes(t *testing.T) {
 // What runs on push shows before the approval: a hook of the repository, marked (a
 // sandboxed agent can write it).
 func TestPublishShowsPushRuns(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	hooks := filepath.Join(f.repo.Dir, ".git", "hooks")
 	os.MkdirAll(hooks, 0o755)
@@ -251,10 +258,11 @@ func TestPublishShowsPushRuns(t *testing.T) {
 
 // Not logged in with gh: the screen does not open, and says what to do.
 func TestPublishNotLoggedIn(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	s, err := wire.Open(context.Background(), f.repo.Dir, wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return nil, &github.GHError{Message: "not logged in"}
-	}))
+	}), wire.WithEnv(f.env))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,6 +282,7 @@ func TestPublishNotLoggedIn(t *testing.T) {
 
 // A held operation: the overview says so; P approves again, and the new head goes.
 func TestPublishHeldAndApproveAgain(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	ctx := context.Background()
 	p, err := f.tui.Publish.Prepare(ctx, me, f.change, false)
@@ -305,6 +314,7 @@ func TestPublishHeldAndApproveAgain(t *testing.T) {
 
 // An answer lost: r looks first and links the pull request made, without a second.
 func TestPublishLostAnswerAndR(t *testing.T) {
+	t.Parallel()
 	f := newPubFixture(t)
 	f.fake.CutAfter("CreatePullRequest", 1)
 	r := start(t, f.options())
@@ -331,6 +341,7 @@ func TestPublishLostAnswerAndR(t *testing.T) {
 
 // A pull request's URL not of the repository's form is not opened.
 func TestOpenURLChecked(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		u  string
 		ok bool
@@ -360,6 +371,7 @@ func TestOpenURLChecked(t *testing.T) {
 }
 
 func TestSplitDescription(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string][2]string{
 		"題\n\n本文\n続き": {"題", "本文\n続き"},
 		"題\n本文":       {"題", "本文"},

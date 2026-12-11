@@ -22,15 +22,26 @@ func readyRange(t *testing.T, f *rangeFixture) *run {
 	return r
 }
 
+// toThread15 opens the whole diff from the overview and puts the cursor on the outdated
+// thread of line 15, once the new head's diff is read (the thread outdated, the fix's
+// line): until then the screen may show the diff read before ctrl+r, where the thread
+// is still at line 15 below the one of line 3, and "]" "[" would end on line 3's.
+func toThread15(r *run) {
+	r.key("d")
+	r.waitFor("範囲: [全体]")
+	r.waitFor("outdated のスレッド")
+	r.waitFor("+ FIFTEEN")
+	r.key("]", "[")
+}
+
 // Two fix commits of one thread change the same file: they show as one diff, from the
 // first one's parent to the last (design.md 3.3), and a second fix commit that arrives
 // while F is open is read (no stale diff).
 func TestFixCommitsSameFileTwice(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	r := readyRange(t, f)
-	r.key("d")
-	r.waitFor("範囲: [全体]")
-	r.key("]", "[")
+	toThread15(r)
 	r.key("F")
 	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
 	r.waitFor("修正コミット " + shortOID(f.fix) + " fix fifteen")
@@ -53,9 +64,11 @@ func TestFixCommitsSameFileTwice(t *testing.T) {
 
 // c and V are refused on the fix commits' diff.
 func TestFixCommitsRefuseComments(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	r := readyRange(t, f)
-	r.key("d", "]", "[", "F")
+	toThread15(r)
+	r.key("F")
 	r.waitFor("修正コミット " + shortOID(f.fix))
 	r.key("j", "j", "j", "j", "c")
 	r.waitFor("修正コミットの差分にはコメントを付けられません")
@@ -74,6 +87,7 @@ func TestFixCommitsRefuseComments(t *testing.T) {
 // Since the last hand-off, a line the change's whole diff does not have (a line a later
 // commit put back) is refused on the RIGHT side too.
 func TestSinceReviewRefusesLineOutsideWholeDiff(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	f.repo.Write("a.go", lines20(map[int]string{3: "three"}))
 	f.repo.Commit("put back")
@@ -103,6 +117,7 @@ func TestSinceReviewRefusesLineOutsideWholeDiff(t *testing.T) {
 // The head moves (another process commits and asks for a review) while the since-last
 // range is on the screen: the new diff shows.
 func TestSinceReviewHeadMoves(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	ctx := context.Background()
 	r := readyRange(t, f)
@@ -123,6 +138,7 @@ func TestSinceReviewHeadMoves(t *testing.T) {
 // The user's last hand-off head is not in the history any more: the diff screen says so
 // and shows the whole change.
 func TestSinceReviewRewrittenHistory(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	f.repo.Git("reset", "-q", "--hard", "main")
 	f.repo.Write("a.go", lines20(map[int]string{3: "THREE", 15: "fifteen"}))
@@ -142,6 +158,7 @@ func TestSinceReviewRewrittenHistory(t *testing.T) {
 // A fix commit's subject and a trailer can carry terminal controls: none reaches the
 // terminal.
 func TestFixSubjectControlChars(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	f.repo.Write("a.go", lines20(map[int]string{3: "three", 15: "FIFTEEN", 9: "nine"}))
 	f.repo.Commit("evil \x1b[2J\x1b]0;pwn\x07 \u202e subject\n\nYugao-Thread: " + f.th15 + "\nYugao-Thread: th_\x1b[2Jnope")
@@ -158,7 +175,8 @@ func TestFixSubjectControlChars(t *testing.T) {
 	check("overview")
 	// The trailer that is not a thread id is a warning on the status line (quoted).
 	r.waitFor("⚠")
-	r.key("d", "]", "[", "F")
+	toThread15(r)
+	r.key("F")
 	r.waitFor("範囲: [修正コミット")
 	r.key("n")
 	time.Sleep(200 * time.Millisecond)
@@ -170,6 +188,7 @@ func TestFixSubjectControlChars(t *testing.T) {
 
 // Refresh fails (the branch was deleted): the TUI keeps working.
 func TestRefreshError(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	r := start(t, f.options())
 	r.waitFor("feat/x")
@@ -201,10 +220,10 @@ func cursorLines(s string) string {
 // esc on the fix commits' diff goes back to the range, the file and the line F was
 // pressed on.
 func TestFixCommitsEscRestoresPlace(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	r := readyRange(t, f)
-	r.key("d", "]", "[")
-	r.waitFor("範囲: [全体]")
+	toThread15(r)
 	time.Sleep(200 * time.Millisecond)
 	before := cursorLines(r.screen())
 	if !strings.Contains(before, short(f.th15)) {
@@ -222,6 +241,7 @@ func TestFixCommitsEscRestoresPlace(t *testing.T) {
 
 // Opening another change starts on the whole change again.
 func TestRangeNotKeptAcrossChanges(t *testing.T) {
+	t.Parallel()
 	f := newRangeFixture(t)
 	ctx := context.Background()
 	f.repo.Switch("main")

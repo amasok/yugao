@@ -14,6 +14,7 @@ import (
 // A line comment written on an older diff is refused when the head moved before it was
 // saved: the input stays open with what was written (review M2).
 func TestLineCommentRefusedAfterHeadMoves(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	r := start(t, f.options())
@@ -56,6 +57,7 @@ func TestLineCommentRefusedAfterHeadMoves(t *testing.T) {
 
 // The use case refuses a line comment whose HeadOID is not the change's head.
 func TestAddCommentHeadOID(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	in := app.CommentInput{Change: f.change, Body: "x", Path: "a.go", Line: 3, HeadOID: strings.Repeat("0", 40)}
@@ -70,6 +72,7 @@ func TestAddCommentHeadOID(t *testing.T) {
 
 // An older read that ends after a newer one does not put the screen back (review M3).
 func TestOlderReadIsDropped(t *testing.T) {
+	t.Parallel()
 	m := New(context.Background(), Options{Poll: -1})
 	newer := item("chg_1", "feat/x", "user", "open", time.Now())
 	older := item("chg_1", "feat/x", "agent", "open", time.Now())
@@ -89,6 +92,7 @@ func TestOlderReadIsDropped(t *testing.T) {
 // Tabs written in the editor or in a draft stay in the body; opening a draft with tabs
 // and leaving it as it is asks nothing (review M4).
 func TestTabsStay(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.openInput(inputState{kind: inEdit, comment: "cm_x", initial: "func f() {\n\treturn\n}"})
 	if got := m.input.body(); got != "func f() {\n\treturn\n}" {
@@ -111,6 +115,7 @@ func TestTabsStay(t *testing.T) {
 
 // ctrl+c with something written asks first.
 func TestCtrlCAsksWithInput(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.Update(keyMsg("C"))
 	m.Update(keyMsg("a"))
@@ -126,6 +131,7 @@ func TestCtrlCAsksWithInput(t *testing.T) {
 // A new diff with a file added before the one on the screen keeps the screen on the same
 // file and drops the range (its lines are another diff's).
 func TestNewDiffKeepsFileDropsRange(t *testing.T) {
+	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.ov.BaseOID, m.ov.HeadOID = "b1", "h1"
 	press(m, "j", "j", "j", "j", "j", "V", "j")
@@ -154,6 +160,7 @@ func TestNewDiffKeepsFileDropsRange(t *testing.T) {
 
 // The list keeps the cursor on its change when the order changes.
 func TestListCursorFollowsChange(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	m := New(context.Background(), Options{Poll: -1})
 	m.gotBoard([]readmodel.BoardItem{item("chg_a", "a", "user", "open", now), item("chg_b", "b", "user", "open", now.Add(-time.Hour))})

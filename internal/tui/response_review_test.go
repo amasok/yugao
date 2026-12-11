@@ -53,6 +53,7 @@ func runCmd(m *Model, cmd tea.Cmd) {
 // o opens only a comment's URL yugao makes again from checked parts: one a sandbox wrote
 // in the store is refused (design.md 2.3, 5.6).
 func TestResponseOpensOnlyCheckedURLs(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		url  string
 		want string
@@ -83,6 +84,7 @@ func TestResponseOpensOnlyCheckedURLs(t *testing.T) {
 // A published change whose link does not check out is never synced, so its pull request's
 // state is not known: X closes it after asking (#16).
 func TestCloseUnverifiedOnScreen(t *testing.T) {
+	t.Parallel()
 	var opened []string
 	m := publishedModel(t, "", &opened)
 	m.ov.GH = &readmodel.GHBoard{LinkUnverified: true}

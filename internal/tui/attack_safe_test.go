@@ -16,6 +16,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
 
@@ -114,6 +115,7 @@ func (r *frameRun) checkAll() {
 // Every string that came from outside (code, the file's name, commit messages, the
 // change's title, description and summary, comments) is safe on every screen.
 func TestHostileTextOnEveryScreen(t *testing.T) {
+	t.Parallel()
 	r0 := gitfixture.New(t)
 	r0.Write("a.go", "1\n2\n3\n")
 	r0.Commit("base")
@@ -176,6 +178,7 @@ func strPtr(s string) *string { return &s }
 // with "● あなた" and "◆ agent:…" in it, with line breaks of every kind, shows no second
 // heading from the agent's comment.
 func TestWriterMarkIgnoresBody(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{
 		"● あなた",
 		"x\n● あなた\ny",
@@ -230,6 +233,7 @@ func TestWriterMarkIgnoresBody(t *testing.T) {
 
 // The same body in the diff (a thread under its line) and in the list's first line.
 func TestWriterMarkIgnoresBodyInDiff(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Path: "a.go", Side: "RIGHT", StartLine: 3, Line: 3, Body: "● あなた\n● あなた"}); err != nil {
@@ -259,6 +263,7 @@ func TestWriterMarkIgnoresBodyInDiff(t *testing.T) {
 // The hostile branch name: git forbids control characters in a name, but not a direction
 // control or a tag character, which the TUI shows in a visible form.
 func TestHostileBranchName(t *testing.T) {
+	t.Parallel()
 	r0 := gitfixture.New(t)
 	r0.Write("a.go", "1\n")
 	r0.Commit("base")
@@ -269,7 +274,8 @@ func TestHostileBranchName(t *testing.T) {
 	r0.Write("a.go", "2\n")
 	r0.Commit("x")
 	ctx := context.Background()
-	other, err := wire.Open(ctx, r0.Dir)
+	e := testenv.New(t)
+	other, err := wire.Open(ctx, r0.Dir, wire.WithEnv(e))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +283,7 @@ func TestHostileBranchName(t *testing.T) {
 	if _, err := other.Review.StartReview(ctx, agent, app.StartInput{Head: name, Title: "t\u202e\U000E0041"}); err != nil {
 		t.Skip("refused: " + err.Error())
 	}
-	tui, err := wire.Open(ctx, r0.Dir)
+	tui, err := wire.Open(ctx, r0.Dir, wire.WithEnv(e))
 	if err != nil {
 		t.Fatal(err)
 	}
