@@ -494,73 +494,103 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 	at := func(n ast.Node) string { return where(fset, n.Pos()) }
 	var bad []string
 
-	// The package's test helpers, by name (".name" for a method, whatever its receiver).
-	funcs := map[string][]*ast.FuncDecl{}
-	fileOf := map[*ast.FuncDecl]*ast.File{}
+	// The package's test helpers, by name (".name" for a method, whatever its receiver): the
+	// functions, and the package variables that hold a function literal.
+	type helper struct {
+		f    *ast.File
+		body ast.Node
+	}
+	funcs := map[string][]helper{}
 	for _, f := range files {
 		for _, d := range f.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
-				k := fd.Name.Name
-				if fd.Recv != nil {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				if d.Body == nil {
+					continue
+				}
+				k := d.Name.Name
+				if d.Recv != nil {
 					k = "." + k
 				}
-				funcs[k] = append(funcs[k], fd)
-				fileOf[fd] = f
+				funcs[k] = append(funcs[k], helper{f, d.Body})
+			case *ast.GenDecl:
+				for _, s := range d.Specs {
+					vs, ok := s.(*ast.ValueSpec)
+					if !ok {
+						continue
+					}
+					// (a function literal, or a table that holds some: the whole value)
+					for i, v := range vs.Values {
+						if i < len(vs.Names) && hasFuncLit(v) {
+							funcs[vs.Names[i].Name] = append(funcs[vs.Names[i].Name], helper{f, v})
+						}
+					}
+				}
 			}
 		}
 	}
 
-	// scan finds in n (of the file f) the serial calls, and the helpers it calls.
+	// scan finds in n (of the file f) the serial calls, and the helpers it uses: called, or
+	// handed over as a value (t.Run("x", helper), a method value).
 	scan := func(f *ast.File, n ast.Node) (marks, calls []string) {
 		names := importNames(f)
-		ast.Inspect(n, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
+		dots := map[string]bool{} // the paths f imports with a dot
+		for _, imp := range f.Imports {
+			if imp.Name != nil && imp.Name.Name == "." {
+				p, _ := strconv.Unquote(imp.Path.Value)
+				dots[p] = true
 			}
-			switch fn := call.Fun.(type) {
+		}
+		ast.Inspect(n, func(n ast.Node) bool {
+			switch n := n.(type) {
 			case *ast.Ident:
-				if funcs[fn.Name] != nil {
-					calls = append(calls, fn.Name)
+				if funcs[n.Name] != nil {
+					calls = append(calls, n.Name)
+				}
+				for _, c := range serialCalls {
+					if dots[c.path] && n.Name == c.name {
+						marks = append(marks, c.name)
+					}
 				}
 			case *ast.SelectorExpr:
-				if x, ok := fn.X.(*ast.Ident); ok {
-					if p, ok := names[x.Name]; ok {
+				if x, ok := n.X.(*ast.Ident); ok {
+					if p, ok := names[x.Name]; ok && p != "." {
 						for _, c := range serialCalls {
-							if p == c.path && fn.Sel.Name == c.name {
+							if p == c.path && n.Sel.Name == c.name {
 								marks = append(marks, x.Name+"."+c.name)
 							}
 						}
-						return true
+						return false
 					}
 				}
-				if fn.Sel.Name == "Chdir" {
+				if n.Sel.Name == "Chdir" {
 					marks = append(marks, "Chdir")
 				}
-				if funcs["."+fn.Sel.Name] != nil {
-					calls = append(calls, "."+fn.Sel.Name)
+				if funcs["."+n.Sel.Name] != nil {
+					calls = append(calls, "."+n.Sel.Name)
 				}
 			}
 			return true
 		})
 		return marks, calls
 	}
-	memo := map[string][]string{}
-	var marksOf func(key string) []string
-	marksOf = func(key string) []string {
-		if m, ok := memo[key]; ok {
-			return m
+	// marksOf are the serial calls of the helper key and of the helpers it uses; seen are the
+	// helpers already followed for this test (no memo across tests: a helper's marks found
+	// while another was being followed could be missing some).
+	var marksOf func(key string, seen map[string]bool) []string
+	marksOf = func(key string, seen map[string]bool) []string {
+		if seen[key] {
+			return nil
 		}
-		memo[key] = nil // (a helper that calls itself)
+		seen[key] = true
 		var out []string
-		for _, fd := range funcs[key] {
-			marks, calls := scan(fileOf[fd], fd.Body)
+		for _, h := range funcs[key] {
+			marks, calls := scan(h.f, h.body)
 			out = append(out, marks...)
 			for _, c := range calls {
-				out = append(out, marksOf(c)...)
+				out = append(out, marksOf(c, seen)...)
 			}
 		}
-		memo[key] = out
 		return out
 	}
 
@@ -593,15 +623,20 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 			if !ok || fd.Recv != nil || fd.Body == nil || !strings.HasPrefix(fd.Name.Name, "Test") || fd.Name.Name == "TestMain" {
 				continue
 			}
-			param := testParam(fd)
-			if param == "" {
+			param, isTest := testParam(fd)
+			if !isTest {
 				continue
 			}
 			name := fd.Name.Name
 			found[name] = true
+			if _, ok := serial[name]; !ok && (param == "" || param == "_") {
+				bad = append(bad, at(fd)+": "+name+" has no name for its *testing.T, so it cannot call Parallel()")
+				continue
+			}
 			marks, calls := scan(f, fd.Body)
+			seen := map[string]bool{}
 			for _, c := range calls {
-				marks = append(marks, marksOf(c)...)
+				marks = append(marks, marksOf(c, seen)...)
 			}
 			slices.Sort(marks)
 			marks = slices.Compact(marks)
@@ -629,21 +664,87 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 	return bad
 }
 
-// testParam is the name of a top test's *testing.T ("" when fd is not one, or the
-// parameter has no name).
-func testParam(fd *ast.FuncDecl) string {
+func hasFuncLit(n ast.Node) bool {
+	found := false
+	ast.Inspect(n, func(n ast.Node) bool {
+		if _, ok := n.(*ast.FuncLit); ok {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// The test-only packages (internal/testsupport) make none of serialCalls: parallelBreaks
+// follows the helpers of a package's own tests, not those of another package.
+func TestTestSupportMakesNoSerialCall(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", "..", "internal", "testsupport"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var bad []string
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		bad = append(bad, serialCallsIn(fset, f)...)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report(t, bad, "internal/testsupport changes what the process shares (serialCalls):")
+}
+
+// serialCallsIn are the uses of serialCalls in f (through the package's name or a dot import).
+func serialCallsIn(fset *token.FileSet, f *ast.File) []string {
+	names := importNames(f)
+	var out []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			if x, ok := n.X.(*ast.Ident); ok {
+				for _, c := range serialCalls {
+					if names[x.Name] == c.path && n.Sel.Name == c.name {
+						out = append(out, where(fset, n.Pos())+": "+x.Name+"."+c.name)
+					}
+				}
+			}
+		case *ast.Ident:
+			for _, c := range serialCalls {
+				if names["."] == c.path && n.Name == c.name {
+					out = append(out, where(fset, n.Pos())+": "+c.name)
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// testParam is the name of a top test's *testing.T ("" when the parameter has no name);
+// ok is false when fd is not a test.
+func testParam(fd *ast.FuncDecl) (name string, ok bool) {
 	ps := fd.Type.Params.List
-	if len(ps) != 1 || len(ps[0].Names) != 1 {
-		return ""
+	if len(ps) != 1 || len(ps[0].Names) > 1 {
+		return "", false
 	}
 	star, ok := ps[0].Type.(*ast.StarExpr)
 	if !ok {
-		return ""
+		return "", false
 	}
 	if sel, ok := star.X.(*ast.SelectorExpr); !ok || sel.Sel.Name != "T" {
-		return ""
+		return "", false
 	}
-	return ps[0].Names[0].Name
+	if len(ps[0].Names) == 0 {
+		return "", true
+	}
+	return ps[0].Names[0].Name, true
 }
 
 func isParallelCall(s ast.Stmt, param string) bool {
@@ -742,6 +843,60 @@ func BenchmarkX(b *testing.B)    {}
 		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, w) }) {
 			t.Errorf("not found: %q in %q", w, got)
 		}
+	}
+}
+
+// A serial call in a table of test cases, and one in helpers that call each other (the one
+// followed second must still have it).
+func TestParallelBreaksFollowsTablesAndCycles(t *testing.T) {
+	src := `package p
+
+import (
+	"testing"
+
+	"github.com/amasok/yugao/internal/i18n"
+)
+
+var cases = []struct{ fn func(*testing.T) }{{fn: func(t *testing.T) { i18n.SetDefaultForTests(t, i18n.En) }}}
+
+func a(t *testing.T) { i18n.SetDefault(i18n.En); b(t) }
+func b(t *testing.T) { a(t) }
+
+func TestTable(t *testing.T) {
+	t.Parallel()
+	for _, c := range cases {
+		c.fn(t)
+	}
+}
+func TestA(t *testing.T) { t.Parallel(); a(t) }
+func TestB(t *testing.T) { t.Parallel(); b(t) }
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "/m/internal/p/p_test.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := parallelBreaks(fset, []*ast.File{f}, nil)
+	for _, w := range []string{"TestTable calls i18n.SetDefaultForTests", "TestA calls i18n.SetDefault", "TestB calls i18n.SetDefault"} {
+		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, w) }) {
+			t.Errorf("not found: %q in %q", w, got)
+		}
+	}
+	const support = `package s
+
+import (
+	. "github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/gitrepo"
+)
+
+func f() { SetDefault(En); gitrepo.RedirectForTests(nil, "", "") }
+`
+	sf, err := parser.ParseFile(fset, "/m/internal/testsupport/s/s.go", support, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := serialCallsIn(fset, sf); len(got) != 2 {
+		t.Errorf("testsupport: found %q, want 2", got)
 	}
 }
 
@@ -991,7 +1146,7 @@ func varsOf(pkg *types.Package, rel string) []string {
 }
 
 func isDuration(t types.Type) bool {
-	n, ok := t.(*types.Named)
+	n, ok := types.Unalias(t).(*types.Named)
 	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "time" && n.Obj().Name() == "Duration"
 }
 

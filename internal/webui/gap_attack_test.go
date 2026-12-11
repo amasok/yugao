@@ -1,7 +1,6 @@
 package webui
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -29,20 +28,7 @@ const (
 // stopped is true when the request could not be made and the server is done.
 func (f *fixture) refusedReq(hc *http.Client, method, path string, body []byte, edit ...func(*http.Request)) (code int, stopped bool) {
 	f.t.Helper()
-	r, err := http.NewRequest(method, f.srv.Origin()+path, bytes.NewReader(body))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	if method == http.MethodPost {
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Origin", f.srv.Origin())
-		r.Header.Set("X-Yugao-CSRF", f.csrf)
-		r.Header.Set("Sec-Fetch-Site", "same-origin")
-	}
-	for _, e := range edit {
-		e(r)
-	}
-	resp, err := hc.Do(r)
+	resp, err := hc.Do(f.newReq(f.srv, method, path, body, edit...))
 	if err != nil {
 		select {
 		case <-f.srv.Done():
@@ -95,9 +81,11 @@ func TestAttackIdleNotPutOffByRefusedGets(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	// It stops gapIdle after the login, well before the requests end; refused requests
+	// that put it off would keep it alive until gapIdle after the last one.
 	select {
 	case <-f.srv.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Second):
 		t.Fatal("refused GETs kept the server alive")
 	}
 }
@@ -146,9 +134,10 @@ func TestAttackIdleNotPutOffByRefusedPosts(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	// (as in TestAttackIdleNotPutOffByRefusedGets)
 	select {
 	case <-f.srv.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Second):
 		t.Fatal("refused requests kept the server alive")
 	}
 }

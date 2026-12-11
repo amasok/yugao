@@ -152,6 +152,18 @@ func (f *fixture) login(srv *Server) (*http.Client, string) {
 // req is a request to the server with every guard passed; edit changes it.
 func (f *fixture) req(hc *http.Client, srv *Server, method, path string, body []byte, edit ...func(*http.Request)) (int, []byte) {
 	f.t.Helper()
+	resp, err := hc.Do(f.newReq(srv, method, path, body, edit...))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, b
+}
+
+// newReq is the request a page of srv makes (a POST with its headers), after edit.
+func (f *fixture) newReq(srv *Server, method, path string, body []byte, edit ...func(*http.Request)) *http.Request {
+	f.t.Helper()
 	r, err := http.NewRequest(method, srv.Origin()+path, bytes.NewReader(body))
 	if err != nil {
 		f.t.Fatal(err)
@@ -165,13 +177,7 @@ func (f *fixture) req(hc *http.Client, srv *Server, method, path string, body []
 	for _, e := range edit {
 		e(r)
 	}
-	resp, err := hc.Do(r)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, b
+	return r
 }
 
 func (f *fixture) post(path string, v any, edit ...func(*http.Request)) (int, []byte) {
