@@ -40,13 +40,13 @@ func TestAttackFIFOAtEveryFile(t *testing.T) {
 		name string
 		run  func(dir string) error
 	}{
-		{"key", func(dir string) error { return New(filepath.Join(dir, "approval.key")).Check() }},
+		{"key", func(dir string) error { return NewOutsideRepo(filepath.Join(dir, "approval.key")).Check() }},
 		{"revoked", func(dir string) error {
-			_, err := New(filepath.Join(dir, "approval.key")).Revoked("apv_x")
+			_, err := NewOutsideRepo(filepath.Join(dir, "approval.key")).Revoked("apv_x")
 			return err
 		}},
 		{"webcreds", func(dir string) error {
-			_, err := NewWebCredentials(New(filepath.Join(dir, "approval.key"))).Load()
+			_, err := NewWebCredentials(NewOutsideRepo(filepath.Join(dir, "approval.key"))).Load()
 			return err
 		}},
 		{"othersgate", func(dir string) error {
