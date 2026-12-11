@@ -324,7 +324,7 @@ func TestWriteStatusMissingBareAndMoreRepos(t *testing.T) {
 		"gone  手元にありません",
 		"bare  bare  変更はありません",
 		"badwt  bare  データなし",
-		"ほか 3 リポジトリ (1 回で 100 リポジトリまで)",
+		"ほか 3 リポジトリ (1 回で 100 リポジトリ・GitHub の問い合わせ 30 回まで)",
 	} {
 		if !strings.Contains(ja, want) {
 			t.Errorf("ja missing %q in:\n%s", want, ja)
@@ -342,7 +342,7 @@ func TestWriteStatusMissingBareAndMoreRepos(t *testing.T) {
 		"gone  not found locally",
 		"bare  bare  no changes",
 		"badwt  bare  データなし",
-		"3 more repositories (up to 100 per read)",
+		"3 more repositories (up to 100 repositories and 30 GitHub queries per read)",
 	} {
 		if !strings.Contains(en, want) {
 			t.Errorf("en missing %q in:\n%s", want, en)

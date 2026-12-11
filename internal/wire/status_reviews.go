@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
@@ -67,21 +68,57 @@ func statusAgentSyncs(o options, insideFn func() ([]string, error)) (*approvalke
 	return approvalkey.NewAgentSyncs(filepath.Join(stateDirOf(o), approvalkey.AgentSyncFile), inside...), nil
 }
 
-// importerWithQueryCount returns a ghsync.Importer that counts each GraphQL query toward
-// the hourly agent read limit in agent-sync.json.
-func importerWithQueryCount(o options, insideFn func() ([]string, error)) *ghsync.Importer {
+// countedReviews is the CLI's reader of the reviews of repos through gate, its GraphQL
+// queries counted in agent-sync.json (ghq-anywhere design.md 7 章, one query is one of the
+// agents' readings): the queries the reading needs are taken at once before GitHub is
+// asked (app.QueryBudget); a query beyond them (a search tried again without the
+// organization teams) is taken alone.
+func countedReviews(o options, repos app.StatusRepos, gate app.OthersGate, insideFn func() ([]string, error)) app.StatusReviewsReader {
+	var mu sync.Mutex
+	free := 0 // the queries taken and not yet sent
+	syncs := func() (*approvalkey.AgentSyncs, error) { return statusAgentSyncs(o, insideFn) }
 	var iopts []ghsync.ImporterOption
 	if o.client != nil {
 		iopts = append(iopts, ghsync.ImportWith(o.client))
 	}
 	iopts = append(iopts, ghsync.ImportWithBeforeQuery(func(context.Context) error {
-		a, err := statusAgentSyncs(o, insideFn)
+		mu.Lock()
+		if free > 0 {
+			free--
+			mu.Unlock()
+			return nil
+		}
+		mu.Unlock()
+		a, err := syncs()
 		if err != nil {
 			return err
 		}
 		return agentLimitErr(a.Take())
 	}))
-	return ghsync.NewImporter(iopts...)
+	return app.NewGatedOthers(repos, othersReader{ghsync.NewImporter(iopts...)}, gate, app.SystemClock{}).
+		WithQueryBudget(app.QueryBudget{
+			Max: approvalkey.AgentSyncsPerHour,
+			Check: func(n int) error {
+				a, err := syncs()
+				if err != nil {
+					return err
+				}
+				return agentLimitErr(a.CheckN(n))
+			},
+			Take: func(n int) error {
+				a, err := syncs()
+				if err != nil {
+					return err
+				}
+				if err := a.TakeN(n); err != nil {
+					return agentLimitErr(err)
+				}
+				mu.Lock()
+				free = n
+				mu.Unlock()
+				return nil
+			},
+		})
 }
 
 func registryInside(cache *regCache) ([]string, error) {
@@ -105,18 +142,7 @@ func registryInside(cache *regCache) ([]string, error) {
 // registryReviews is the reader of the reviews of the global registration's repositories.
 func registryReviews(o options, reg *workspace.Registry, cache *regCache) app.StatusReviewsReader {
 	insideFn := func() ([]string, error) { return registryInside(cache) }
-	return app.NewGatedOthers(
-		registryAdapter{reg: reg, cache: cache},
-		othersReader{importerWithQueryCount(o, insideFn)},
-		registryGate{o: o, cache: cache},
-		app.SystemClock{},
-	).WithAgentCheck(func(time.Time) error {
-		a, err := statusAgentSyncs(o, insideFn)
-		if err != nil {
-			return err
-		}
-		return agentLimitErr(a.Check())
-	})
+	return countedReviews(o, registryAdapter{reg: reg, cache: cache}, registryGate{o: o, cache: cache}, insideFn)
 }
 
 // registryGate is the gap's file of a global status: it may be inside none of the
@@ -139,18 +165,7 @@ func (g registryGate) Update(ctx context.Context, fn func(r *app.OthersRecord) b
 func repoReviews(o options, common, top string) app.StatusReviewsReader {
 	reg := registeredOne{reg: registeredRepo{common: common, top: top}, name: repoName(common)}
 	insideFn := func() ([]string, error) { return []string{top, common}, nil }
-	return app.NewGatedOthers(
-		reg,
-		othersReader{importerWithQueryCount(o, insideFn)},
-		othersGateOf(o, top, common),
-		app.SystemClock{},
-	).WithAgentCheck(func(time.Time) error {
-		a, err := statusAgentSyncs(o, insideFn)
-		if err != nil {
-			return err
-		}
-		return agentLimitErr(a.Check())
-	})
+	return countedReviews(o, reg, othersGateOf(o, top, common), insideFn)
 }
 
 // agentReviews is the reader of the MCP server's reviews: sync's AgentOthers, which reads

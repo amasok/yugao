@@ -238,7 +238,7 @@ func TestAttackCmdStatusReviews101ReposJSONAndText(t *testing.T) {
 	// Text output (after clearing gap file so reviews render fully).
 	_ = os.Remove(filepath.Join(state, "yugao", approvalkey.OthersReadFile))
 	txt := runStatus("--reviews")
-	if !strings.Contains(txt, "ほか 1 リポジトリ (1 回で 100 リポジトリまで)") {
+	if !strings.Contains(txt, "ほか 1 リポジトリ (1 回で 100 リポジトリ・GitHub の問い合わせ 30 回まで)") {
 		t.Errorf("missing 100-repo cap notice in text:\n%s", txt)
 	}
 

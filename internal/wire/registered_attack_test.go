@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -635,11 +636,15 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 			t.Fatal(err)
 		}
 		if st.Reviews == nil || st.Reviews.State != readmodel.ReviewsWait || st.Reviews.RetryAfterSec <= 0 {
-			t.Fatalf("mid-read limit reviews = %+v, want wait", st.Reviews)
+			t.Fatalf("short budget reviews = %+v, want wait", st.Reviews)
 		}
-		// Exactly 2 queries ran (Viewer + OpenPullsOf batch 1); batch 2 and searches did NOT run.
-		if got := len(fake.Queries()); got != 2 {
-			t.Errorf("queries = %d, want 2 (Viewer + first batch)", got)
+		// The 5 queries the reading needs do not fit in the 2 left: GitHub is not asked and
+		// nothing is counted.
+		if got := len(fake.Queries()); got != 0 {
+			t.Errorf("queries = %d, want 0 (the reading does not fit)", got)
+		}
+		if err := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile)).CheckN(2); err != nil {
+			t.Errorf("the 2 queries left were used: %v", err)
 		}
 
 		// Next read with others-read.json removed must stop at Check() without querying GitHub.
@@ -655,8 +660,77 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		if st2.Reviews == nil || st2.Reviews.State != readmodel.ReviewsWait {
 			t.Fatalf("at-limit reviews = %+v, want wait", st2.Reviews)
 		}
-		if len(fake.Queries()) != 2 {
+		if len(fake.Queries()) != 0 {
 			t.Errorf("GitHub queried at limit: queries %d", len(fake.Queries()))
+		}
+	})
+
+	t.Run("a reading over 30 queries cuts the last owners and takes the rest at once", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		state := filepath.Join(t.TempDir(), "state")
+		t.Setenv("XDG_STATE_HOME", state)
+
+		// 100 repositories of 25 owners: 1 + 10 + 25 = 36 queries. Kept: 20 owners (80
+		// repositories), 1 + 8 + 20 = 29 queries and one left for a search tried again.
+		reg := workspace.NewRegistry(xdg.ConfigDir())
+		for o := 1; o <= 25; o++ {
+			for r := 1; r <= 4; r++ {
+				if err := reg.Add(workspace.Entry{GitHub: fmt.Sprintf("o%02d/r%d", o, r)}, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		fake := fakegithub.New(t)
+		fake.ServeOthers("me").Repo("o01", "r1", fakegithub.OtherPR{
+			Number: 1, Title: "One", Author: "alice", Users: []string{"me"}, UpdatedAt: time.Now().UTC(),
+		})
+		clientOpt := WithGitHubClient(func(context.Context) (*github.Client, error) {
+			return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
+		})
+		for round := range 2 {
+			_ = os.Remove(filepath.Join(state, approvalkey.OthersReadFile))
+			s, err := OpenStatus(ctx, t.TempDir(), WithStatusReviews(), clientOpt, func(o *options) { o.stateDir = state })
+			if err != nil {
+				t.Fatal(err)
+			}
+			st, err := s.ReadWithReviews(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if round == 1 {
+				// 29 of 30 are used: the next reading waits without asking GitHub.
+				if st.Reviews == nil || st.Reviews.State != readmodel.ReviewsWait {
+					t.Fatalf("second reading = %+v, want wait", st.Reviews)
+				}
+				if got := len(fake.Queries()); got != 29 {
+					t.Errorf("queries after the second reading = %d, want 29", got)
+				}
+				break
+			}
+			if st.Reviews == nil || st.Reviews.State != readmodel.ReviewsOK {
+				t.Fatalf("reviews = %+v, want ok", st.Reviews)
+			}
+			if got := len(fake.Queries()); got != 29 {
+				t.Errorf("queries = %d, want 29", got)
+			}
+			if st.Reviews.MoreRepos != 20 {
+				t.Errorf("more_repos = %d, want 20", st.Reviews.MoreRepos)
+			}
+			var cut []string
+			for _, n := range st.Reviews.Notes {
+				if strings.Contains(n.Text, "読んでいません") {
+					cut = append(cut, n.Repo)
+				}
+			}
+			if want := []string{"o21", "o22", "o23", "o24", "o25"}; !slices.Equal(cut, want) {
+				t.Errorf("owners cut = %v, want %v (notes %+v)", cut, want, st.Reviews.Notes)
+			}
+			if err := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile)).CheckN(1); err != nil {
+				t.Errorf("29 queries should leave one: %v", err)
+			}
+			if err := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile)).CheckN(2); err == nil {
+				t.Errorf("more than 29 queries left after the reading")
+			}
 		}
 	})
 

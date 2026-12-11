@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/amasok/yugao/internal/filelock"
@@ -56,16 +57,28 @@ func NewAgentSyncs(path string, inside ...string) *AgentSyncs {
 // (*ErrAgentSyncLimit, with when the oldest of them leaves the hour). The file is read and
 // written under a lock, so that MCP servers running at once count together.
 func (a *AgentSyncs) Take() error {
-	return a.take(true)
+	return a.take(1, true)
+}
+
+// TakeN counts n readings now at once, unless they do not all fit in the last hour's
+// AgentSyncsPerHour (*ErrAgentSyncLimit, with when enough of them leave the hour): a
+// reading that knows how many queries it needs takes them all before asking GitHub.
+func (a *AgentSyncs) TakeN(n int) error {
+	return a.take(max(n, 1), true)
+}
+
+// CheckN is TakeN without counting.
+func (a *AgentSyncs) CheckN(n int) error {
+	return a.take(max(n, 1), false)
 }
 
 // Check verifies the place and file and returns *ErrAgentSyncLimit when AgentSyncsPerHour
 // were already counted in the last hour, without counting a new reading.
 func (a *AgentSyncs) Check() error {
-	return a.take(false)
+	return a.take(1, false)
 }
 
-func (a *AgentSyncs) take(consume bool) error {
+func (a *AgentSyncs) take(n int, consume bool) error {
 	k := &Key{path: a.path, inside: a.inside}
 	if err := k.checkPlace(); err != nil {
 		return err
@@ -103,14 +116,20 @@ func (a *AgentSyncs) take(consume bool) error {
 			kept = append(kept, t)
 		}
 	}
-	if len(kept) >= AgentSyncsPerHour {
-		oldest := kept[len(kept)-AgentSyncsPerHour]
+	if len(kept)+n > AgentSyncsPerHour {
+		// The time the oldest of those that must leave the hour for n more to fit leaves
+		// it (an hour when n never fits).
+		slices.SortFunc(kept, func(x, y time.Time) int { return x.Compare(y) })
+		retry := agentSyncWindow
+		if i := len(kept) + n - AgentSyncsPerHour - 1; n <= AgentSyncsPerHour && i < len(kept) {
+			retry = agentSyncWindow - now.Sub(kept[i])
+		}
 		if ahead {
 			if err := a.write(kept); err != nil {
 				return err
 			}
 		}
-		return &ErrAgentSyncLimit{RetryAfter: agentSyncWindow - now.Sub(oldest)}
+		return &ErrAgentSyncLimit{RetryAfter: retry}
 	}
 	if !consume {
 		if ahead {
@@ -118,7 +137,9 @@ func (a *AgentSyncs) take(consume bool) error {
 		}
 		return nil
 	}
-	kept = append(kept, now)
+	for range n {
+		kept = append(kept, now)
+	}
 	return a.write(kept)
 }
 

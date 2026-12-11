@@ -55,8 +55,8 @@ renamed and no meaning changes; keys may be added (ignore the ones you do not kn
 --reviews adds the pull requests asked of you, the other people's open ones, and your
 open pull requests not yet linked to an unclosed yugao change of the repositories
 registered with a GitHub owner/name (only those: not the remote of .git/config; up to
-100 unique repositories per read outside a repository, with more_repos counting the
-rest). It only reads GitHub (gh auth token), at most once a minute for the same scope
+100 unique repositories per read outside a repository, the owners that come last cut
+so that a read takes at most 30 GitHub queries, with more_repos counting the rest). It only reads GitHub (gh auth token), at most once a minute for the same scope
 (the time and, for 24 hours when organization teams are refused, the entry point's time
 are kept in $XDG_STATE_HOME/yugao/others-read.json), and not while GitHub's limit is
 waited out; each GraphQL query also counts toward the hourly agent read limit in
@@ -147,7 +147,7 @@ var (
 	tStatusMissing       = i18n.New("手元にありません", "not found locally")
 	tStatusBare          = i18n.New("bare", "bare")
 	tStatusNoChanges     = i18n.New("変更はありません", "no changes")
-	tStatusMoreRepos     = i18n.NewN("  ほか %d リポジトリ (1 回で 100 リポジトリまで)", "  %d more repository (up to 100 per read)", "  %d more repositories (up to 100 per read)")
+	tStatusMoreRepos     = i18n.NewN("  ほか %d リポジトリ (1 回で 100 リポジトリ・GitHub の問い合わせ 30 回まで)", "  %d more repository (up to 100 repositories and 30 GitHub queries per read)", "  %d more repositories (up to 100 repositories and 30 GitHub queries per read)")
 )
 
 // writeFilter writes the filter of st in l, when there is one, as the cross-repo view's

@@ -164,7 +164,7 @@ func TestAttackCLIStatusMissingBareMoreReposAndTermSafe(t *testing.T) {
 		"bare-rows  bare  ほか 2 件",
 		"bare-more  bare  ほか 4 件",
 		"bare-err  bare  bad]0;pwn[2J⟨U+202E⟩⟨U+E0041⟩ forged",
-		"ほか 1 リポジトリ (1 回で 100 リポジトリまで)",
+		"ほか 1 リポジトリ (1 回で 100 リポジトリ・GitHub の問い合わせ 30 回まで)",
 	} {
 		if !strings.Contains(ja, want) {
 			t.Errorf("ja missing %q in:\n%s", want, ja)
@@ -182,7 +182,7 @@ func TestAttackCLIStatusMissingBareMoreReposAndTermSafe(t *testing.T) {
 	en := b.String()
 	for _, want := range []string{
 		"miss]0;pwn[2J⟨U+202E⟩⟨U+E0041⟩ forged  not found locally",
-		"  1 more repository (up to 100 per read)",
+		"  1 more repository (up to 100 repositories and 30 GitHub queries per read)",
 	} {
 		if !strings.Contains(en, want) {
 			t.Errorf("en missing %q in:\n%s", want, en)
@@ -193,7 +193,7 @@ func TestAttackCLIStatusMissingBareMoreReposAndTermSafe(t *testing.T) {
 	b.Reset()
 	st.Reviews.MoreRepos = 0
 	writeStatus(cmd, st)
-	if strings.Contains(b.String(), "up to 100 per read") {
+	if strings.Contains(b.String(), "GitHub queries per read") {
 		t.Errorf("MoreRepos=0 still printed limit line:\n%s", b.String())
 	}
 }

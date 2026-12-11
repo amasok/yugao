@@ -94,6 +94,7 @@ func TestStatusReviewsUseNoStoreNorKey(t *testing.T) {
 var othersGateNames = map[string]bool{
 	"NewOthersGate": true, "OthersReadFile": true, "OthersGate": true, "OthersRecord": true, "OthersRate": true,
 	"AgentSyncs": true, "NewAgentSyncs": true, "AgentSyncFile": true, "ErrAgentSyncLimit": true,
+	"AgentSyncsPerHour": true,
 }
 
 // reviewsMayUse are the names of wire's other files the reviews may use: the options, the

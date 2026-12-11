@@ -62,6 +62,8 @@ var (
 	tReviewsNoToken        = i18n.New("gh auth login で GitHub にログインしてください", "log in to GitHub with gh auth login")
 	tReviewsNoTokenGH      = i18n.New("gh (GitHub CLI) を入れて、gh auth login で GitHub にログインしてください", "install gh (GitHub CLI) and log in to GitHub with gh auth login")
 	tReviewsUnread         = i18n.New("読んだ時刻のファイルを使えません: %s", "cannot use the file of the reading times: %s")
+	tReviewsQueriesOver    = i18n.New("1 回の読みは GitHub の問い合わせ %d 回までです", "a reading takes at most %d GitHub queries")
+	tReviewsOwnerCut       = i18n.NewN("この owner の %d リポジトリは読んでいません (1 回の読みは問い合わせ %d 回まで)", "%d repository of this owner was not read (up to %d queries per read)", "%d repositories of this owner were not read (up to %d queries per read)")
 
 	// planned.go
 	tNoPlannedPlace = i18n.New("横断の画面の p で PR 予定の場所を設定したリポジトリだけ読めます", "only repositories whose planned place is set with p in the cross-repo view are read")
