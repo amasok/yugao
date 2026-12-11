@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 )
 
 // The other people's open pull requests of the cross-repo view's registered repositories
@@ -160,7 +161,7 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 				return out, rate, err
 			}
 			for _, n := range batch {
-				out.RepoErrs[n.Owner+"/"+n.Name] = tRepoUnread.F(i18n.Default(), clipRunes(termsafe.String(err.Error()), 200))
+				out.RepoErrs[n.Owner+"/"+n.Name] = tRepoUnread.F(i18n.Default(), textfit.Clip(termsafe.String(err.Error()), 200))
 			}
 			continue
 		}
@@ -168,7 +169,7 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 			repo := n.Owner + "/" + n.Name
 			rp := got.Repos[j]
 			if rp == nil {
-				out.RepoErrs[repo] = tRepoUnread.F(i18n.Default(), clipRunes(termsafe.String(got.Errs[j]), 200))
+				out.RepoErrs[repo] = tRepoUnread.F(i18n.Default(), textfit.Clip(termsafe.String(got.Errs[j]), 200))
 				continue
 			}
 			if !strings.EqualFold(rp.NameWithOwner, repo) {
@@ -238,7 +239,7 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 			if errors.As(err, &rl) || ctx.Err() != nil {
 				return out, rate, err
 			}
-			why := clipRunes(termsafe.String(err.Error()), 200)
+			why := textfit.Clip(termsafe.String(err.Error()), 200)
 			d, a, m = github.SearchResult{Err: why}, github.SearchResult{Err: why}, github.SearchResult{Err: why}
 		} else if useOrg && a.Err == "" {
 			switch {
@@ -263,7 +264,7 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 			if s.Err != "" {
 				*ok = false
 				if *errText == "" {
-					*errText = clipRunes(termsafe.String(s.Err), 200)
+					*errText = textfit.Clip(termsafe.String(s.Err), 200)
 					if s.Scopes {
 						*errText = say(tScopesNote)
 						*scopes = true
@@ -290,7 +291,7 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 		take(a, anyAsked, &anyOK, &out.TeamErr, &out.TeamScopes, &out.TeamMore)
 		if m.Err != "" {
 			if out.MineErr == "" {
-				out.MineErr = clipRunes(termsafe.String(m.Err), 200)
+				out.MineErr = textfit.Clip(termsafe.String(m.Err), 200)
 			}
 		} else {
 			for _, p := range m.Pulls {
@@ -448,7 +449,7 @@ func isOrgRefusal(err error) bool {
 }
 
 func cleanTitle(s string) string {
-	return clipRunes(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(s))), " "), maxOtherTitle)
+	return textfit.Clip(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(s))), " "), maxOtherTitle)
 }
 
 // otherOf is p of the registered repository repo, checked (6.4): false when its number

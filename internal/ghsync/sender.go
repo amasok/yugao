@@ -17,7 +17,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/github"
@@ -371,10 +370,4 @@ func (s *Sender) Find(ctx context.Context, o outbox.Op, tokens []string, firstSe
 }
 
 // clip is s terminal-safe, on one line, at most 200 characters.
-func clip(s string) string {
-	s = strings.Join(strings.Fields(termsafe.String(s)), " ")
-	if utf8.RuneCountInString(s) <= outbox.MaxMessage {
-		return s
-	}
-	return string([]rune(s)[:outbox.MaxMessage-1]) + "…"
-}
+func clip(s string) string { return termsafe.Clip(s, outbox.MaxMessage) }

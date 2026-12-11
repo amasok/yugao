@@ -178,7 +178,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, app.ErrNoWebCredentials.Error())
 		return
 	}
-	in, err := app.NewChallengeInput(repo, items)
+	in, err := s.opt.Publish.NewChallengeInput(repo, items)
 	if err != nil {
 		fail(w, http.StatusBadRequest, termsafe.String(err.Error()))
 		return

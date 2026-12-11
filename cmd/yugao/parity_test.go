@@ -1,0 +1,213 @@
+package main
+
+import (
+	"context"
+	"io"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/amasok/yugao/internal/mcpserver"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/spf13/cobra"
+)
+
+// The use cases and where each is reached: the CLI's command, the MCP server's tool and
+// the TUI's key (Issue #124). The CLI and MCP columns are checked against the real command
+// tree and tool list, both ways: a command or a tool that is not in the table fails the
+// test, and so does a row naming one that does not exist. The TUI column is written by
+// hand (docs/tui.md's key table). A row that lacks any of the three says why.
+type parityRow struct {
+	useCase string
+	cli     string // the command's path below yugao ("review start"); "" none
+	mcp     string // the tool's name; "" none
+	tui     string // the key and the screen; "" none
+	why     string // why one is missing
+}
+
+var parity = []parityRow{
+	{useCase: "start a review", cli: "review start", mcp: "start_review", tui: "N / O (list), enter (planned PR on the cross screen)"},
+	{useCase: "show a change", cli: "review show", mcp: "get_review", tui: "enter (list → overview)"},
+	{useCase: "list the changes", cli: "review list", tui: "the list screen",
+		why: "MCP: get_status gives the server's repository's changes (totals and changes), so there is no list tool"},
+	{useCase: "list threads", cli: "thread list", mcp: "list_threads", tui: "t (overview)"},
+	{useCase: "read the diff", cli: "diff", mcp: "get_diff", tui: "d (overview)"},
+	{useCase: "comment", cli: "thread comment", mcp: "add_comment", tui: "c / C (diff)"},
+	{useCase: "reply on a thread", cli: "thread reply", mcp: "reply", tui: "r (thread)"},
+	{useCase: "mark a thread addressed", cli: "thread addressed", mcp: "mark_addressed",
+		why: "TUI: marking addressed is the agent's; the user resolves with x (thread)"},
+	{useCase: "hand the change back to the user", cli: "review request", mcp: "request_review",
+		why: "TUI: the agent hands back; the user hands over with s (overview), its other side"},
+	{useCase: "wait for the agent's turn", cli: "review wait", mcp: "wait_for_review",
+		why: "TUI: the user does not wait; the TUI shows other processes' writes by watching data_version"},
+	{useCase: "change the title and description", cli: "review describe", mcp: "update_description", tui: "e (PR confirmation screen)"},
+	{useCase: "draft a reply to GitHub", cli: "thread draft-reply", mcp: "draft_reply", tui: "e (response screen), W (diff, others' PRs)"},
+	{useCase: "propose reviewers", cli: "review reviewers", mcp: "propose_reviewers", tui: "+ (confirmation screen)"},
+	{useCase: "the state of the changes", cli: "status", mcp: "get_status", tui: "the cross screen and the list"},
+	{useCase: "what an approval would send", cli: "approval show", mcp: "get_approval", tui: "P / S / M (overview: the confirmation screens)"},
+	{useCase: "pull in GitHub's reviews", mcp: "sync_reviews", tui: "g (overview)",
+		why: "CLI: agent:cli does not read GitHub to sync (openspec/changes/archive/2026-12-06-review-others)"},
+	{useCase: "ask an agent about a change", cli: "review ask", tui: "A (overview, diff, thread)",
+		why: "MCP: the MCP client is the agent itself; the CLI only prints the text to pass to one"},
+}
+
+// entryOnly are the commands that are not a use case of the table: they start an entry
+// point or tell about the binary.
+var entryOnly = map[string]string{
+	"tui":     "opens the TUI itself",
+	"mcp":     "runs the MCP server itself",
+	"web":     "approves in the browser: only the user approves, never the CLI or MCP (ADR 0100)",
+	"version": "prints the binary's version",
+}
+
+// cliCommands are the paths of the root's runnable commands, without cobra's own help
+// and completion.
+func cliCommands(root *cobra.Command) []string {
+	var out []string
+	var walk func(c *cobra.Command, path string)
+	walk = func(c *cobra.Command, path string) {
+		for _, sub := range c.Commands() {
+			if sub.Name() == "help" || sub.Name() == "completion" {
+				continue
+			}
+			p := strings.TrimSpace(path + " " + sub.Name())
+			if sub.Runnable() {
+				out = append(out, p)
+			}
+			walk(sub, p)
+		}
+	}
+	walk(root, "")
+	return out
+}
+
+// mcpTools are the names of the tools the MCP server lists.
+func mcpTools(t *testing.T) []string {
+	t.Helper()
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	ss, err := (&mcpserver.Server{}).New().Connect(ctx, st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ss.Close()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "parity", Version: "1"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	res, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, tool := range res.Tools {
+		out = append(out, tool.Name)
+	}
+	return out
+}
+
+// parityProblems compares the table with the real commands and tools.
+func parityProblems(rows []parityRow, entry map[string]string, commands, tools []string) []string {
+	var probs []string
+	inTable := map[string]string{}
+	inTableTool := map[string]string{}
+	for _, r := range rows {
+		if (r.cli == "" || r.mcp == "" || r.tui == "") != (r.why != "") {
+			probs = append(probs, "row "+r.useCase+": why must be given exactly when the CLI, MCP or TUI is missing")
+		}
+		if r.cli == "" && r.mcp == "" {
+			probs = append(probs, "row "+r.useCase+": neither the CLI nor MCP")
+		}
+		if r.cli != "" {
+			if prev, ok := inTable[r.cli]; ok {
+				probs = append(probs, "command "+r.cli+" in two rows: "+prev+", "+r.useCase)
+			}
+			inTable[r.cli] = r.useCase
+		}
+		if r.mcp != "" {
+			if prev, ok := inTableTool[r.mcp]; ok {
+				probs = append(probs, "tool "+r.mcp+" in two rows: "+prev+", "+r.useCase)
+			}
+			inTableTool[r.mcp] = r.useCase
+		}
+	}
+	for c, why := range entry {
+		if why == "" {
+			probs = append(probs, "entry-only command "+c+" without a reason")
+		}
+		if _, ok := inTable[c]; ok {
+			probs = append(probs, "command "+c+" both in a row and entry-only")
+		}
+	}
+	for _, c := range commands {
+		if _, ok := inTable[c]; !ok && entry[c] == "" {
+			probs = append(probs, "command "+c+" is not in the parity table (add a row, with its MCP tool and TUI key or why not)")
+		}
+	}
+	for c := range inTable {
+		if !slices.Contains(commands, c) {
+			probs = append(probs, "the table's command "+c+" does not exist")
+		}
+	}
+	for c := range entry {
+		if !slices.Contains(commands, c) {
+			probs = append(probs, "the entry-only command "+c+" does not exist")
+		}
+	}
+	for _, tool := range tools {
+		if _, ok := inTableTool[tool]; !ok {
+			probs = append(probs, "tool "+tool+" is not in the parity table (add a row, with its CLI command and TUI key or why not)")
+		}
+	}
+	for tool := range inTableTool {
+		if !slices.Contains(tools, tool) {
+			probs = append(probs, "the table's tool "+tool+" does not exist")
+		}
+	}
+	sort.Strings(probs)
+	return probs
+}
+
+func TestParityTable(t *testing.T) {
+	root := newRootEnv(io.Discard, io.Discard, func(string) string { return "" })
+	commands, tools := cliCommands(root), mcpTools(t)
+	if len(commands) < 10 || len(tools) < 10 {
+		t.Fatalf("too few to compare: commands %v, tools %v", commands, tools)
+	}
+	for _, p := range parityProblems(parity, entryOnly, commands, tools) {
+		t.Error(p)
+	}
+}
+
+// The comparison fails on a command or a tool the table lacks, on a row naming one that
+// does not exist, and on a row missing an entry point without saying why.
+func TestParityProblemsCatches(t *testing.T) {
+	rows := []parityRow{
+		{useCase: "a", cli: "x", mcp: "x_tool", tui: "k"},
+		{useCase: "b", cli: "y", mcp: "", tui: "k", why: "because"},
+	}
+	entry := map[string]string{"version": "v"}
+	if got := parityProblems(rows, entry, []string{"x", "y", "version"}, []string{"x_tool"}); len(got) != 0 {
+		t.Fatalf("a matching table: %v", got)
+	}
+	for name, tc := range map[string]struct {
+		rows     []parityRow
+		commands []string
+		tools    []string
+	}{
+		"new command":      {rows, []string{"x", "y", "version", "z"}, []string{"x_tool"}},
+		"new tool":         {rows, []string{"x", "y", "version"}, []string{"x_tool", "z_tool"}},
+		"gone command":     {rows, []string{"x", "version"}, []string{"x_tool"}},
+		"gone tool":        {rows, []string{"x", "y", "version"}, nil},
+		"gone entry-only":  {rows, []string{"x", "y"}, []string{"x_tool"}},
+		"missing, no why":  {append(slices.Clone(rows), parityRow{useCase: "c", cli: "w"}), []string{"x", "y", "version", "w"}, []string{"x_tool"}},
+		"all three, a why": {append(slices.Clone(rows), parityRow{useCase: "c", cli: "w", mcp: "w_tool", tui: "k", why: "?"}), []string{"x", "y", "version", "w"}, []string{"x_tool", "w_tool"}},
+		"two rows":         {append(slices.Clone(rows), parityRow{useCase: "c", cli: "x", tui: "k", why: "w"}), []string{"x", "y", "version"}, []string{"x_tool"}},
+	} {
+		if got := parityProblems(tc.rows, entry, tc.commands, tc.tools); len(got) == 0 {
+			t.Errorf("%s: no problem found", name)
+		}
+	}
+}
