@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -12,20 +13,20 @@ import (
 // values it wants, terminal-safe.
 func TestLoadUILanguage(t *testing.T) {
 	writeConfig(t, "[ui]\ntheme = \"dark\"\n")
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err != nil || cfg.UI.Language != "auto" {
 		t.Fatalf("without language: %q, %v; want auto", cfg.UI.Language, err)
 	}
 	for _, v := range []string{"auto", "ja", "en", ""} {
 		writeConfig(t, "[ui]\nlanguage = \""+v+"\"\n")
-		cfg, err := Load()
+		cfg, err := Load(env.OS())
 		if err != nil || cfg.UI.Language != v {
 			t.Errorf("language %q: got %q, %v", v, cfg.UI.Language, err)
 		}
 	}
 	for _, v := range []string{"fr", "JA", "ja_JP", "english", `fr\u001b]52;c;x\u0007`} { // (TOML's escapes: the value has the control characters)
 		writeConfig(t, "[ui]\nlanguage = \""+v+"\"\n")
-		_, err := Load()
+		_, err := Load(env.OS())
 		if err == nil {
 			t.Errorf("language %q: no error", v)
 			continue
@@ -39,7 +40,7 @@ func TestLoadUILanguage(t *testing.T) {
 		}
 	}
 	writeConfig(t, "[ui]\nlanguage = 1\n")
-	if _, err := Load(); err == nil {
+	if _, err := Load(env.OS()); err == nil {
 		t.Error("language = 1: no error")
 	}
 }

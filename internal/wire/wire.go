@@ -7,19 +7,20 @@ package wire
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/ghsync"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
 )
 
@@ -68,6 +69,11 @@ func (s *Services) LocalBase(l i18n.Lang) (notice, mark string) {
 type Option func(*options)
 
 type options struct {
+	// env is the environment everything below reads (WithEnv; the process's by default).
+	env env.Env
+	// home is the user's home folder read from env once ("": none), newOptions.
+	home string
+
 	client func(ctx context.Context) (*github.Client, error)
 	agent  bool
 	links  app.PRLinks
@@ -94,6 +100,54 @@ type options struct {
 	// planned gives OpenStatus's status the reader of the planned branches
 	// (WithStatusPlanned).
 	planned bool
+}
+
+// WithEnv makes everything built read the environment from e (the settings' and state's
+// folders, the home folder, PATH for gh, ghq and the agent's command) instead of the
+// process's (openspec/changes/test-env design.md 2 章). cmd/yugao always gives it.
+func WithEnv(e env.Env) Option {
+	return func(o *options) { o.env = e }
+}
+
+// newOptions applies opts. Without WithEnv the environment is the process's. The home
+// folder is decided here, once (design.md 2.1): when e has none it is "", "no home
+// folder" everywhere below, as before (this is the one place its error becomes "").
+func newOptions(opts []Option) options {
+	var o options
+	for _, f := range opts {
+		f(&o)
+	}
+	if o.env == nil {
+		o.env = env.OS()
+	}
+	if h, err := env.Home(o.env); err == nil {
+		o.home = h
+	}
+	return o
+}
+
+// configDir is the settings' folder ($XDG_CONFIG_HOME/yugao) of o's environment.
+func (o options) configDir() string { return xdg.ConfigDir(o.env) }
+
+// registry is the global registration (repos.toml) of o's environment.
+func (o options) registry() *workspace.Registry {
+	return workspace.NewRegistry(o.configDir(), o.home)
+}
+
+// newClient is the GitHub client every Sender and Importer is given: WithGitHubClient's,
+// else gh auth token run with o's environment, for api.github.com.
+func (o options) newClient() func(ctx context.Context) (*github.Client, error) {
+	if o.client != nil {
+		return o.client
+	}
+	e := o.env
+	return func(ctx context.Context) (*github.Client, error) {
+		token, err := github.GHToken(ctx, e)
+		if err != nil {
+			return nil, err
+		}
+		return github.New(token)
+	}
 }
 
 // WithCommonDir refuses, before any store is opened, a repository whose common directory
@@ -160,10 +214,7 @@ func WithGitHubClient(newClient func(ctx context.Context) (*github.Client, error
 // Open finds the repository dir is in, opens its store (checking where it lives first)
 // and builds the use cases on them.
 func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
-	var o options
-	for _, f := range opts {
-		f(&o)
-	}
+	o := newOptions(opts)
 	repo, err := gitrepo.Open(ctx, dir)
 	if err != nil {
 		return nil, err
@@ -198,21 +249,14 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	if err != nil {
 		return nil, err
 	}
-	var sopts []ghsync.Option
-	if o.client != nil {
-		sopts = append(sopts, ghsync.WithClient(o.client))
-	}
+	sopts := []ghsync.Option{ghsync.WithClient(o.newClient())}
 	sa := storeAdapter{st}
 	rv, q := app.New(sa, repo, app.SystemClock{})
 	q.WithSendMode(o.sendMode)
 	// The approvals' key lives outside the repository (design.md 7.5): a sandboxed agent
 	// can write the work tree and .git, not yugao's config folder.
-	ak := approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName), top, repo.CommonDir())
-	var iopts []ghsync.ImporterOption
-	if o.client != nil {
-		iopts = append(iopts, ghsync.ImportWith(o.client))
-	}
-	reader := ghsync.NewImporter(iopts...)
+	ak := approvalkey.New(filepath.Join(o.configDir(), approvalkey.FileName), top, repo.CommonDir())
+	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 	s := &Services{Review: rv, Query: q, store: st}
 	if repo.Bare() {
 		if remote, err := repo.DefaultRemote(ctx); err == nil && repo.LocalBase(ctx, remote) {
@@ -223,21 +267,17 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		// The MCP server: no publishing, and only the check of a link's signature — the
 		// key that signs approvals is never loaded (design.md 2.5). The agents' syncs are
 		// counted outside the repository, for all repositories and processes (2.1).
-		state := xdg.StateDir()
-		if o.stateDir != "" {
-			state = o.stateDir
-		}
-		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile), top,
+		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(stateDirOf(o), approvalkey.AgentSyncFile), top,
 			repo.CommonDir())}
 		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
 		q.WithLinkVerifier(verify)
 		s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, verify).WithAgentCounter(count).
-			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top}).
+			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top, reg: o.registry()}).
 			WithAgentOthers(othersReader{reader}, othersGateOf(o, top, repo.CommonDir()))
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
 		s.Status = RepoStatus(repo.CommonDir()).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
-			WithPlanned(repoPlanned(repo.CommonDir(), top))
-		s.Approval = RepoApproval(repo)
+			WithPlanned(repoPlanned(o, repo.CommonDir(), top))
+		s.Approval = RepoApproval(repo, o.env, o.home)
 		return s, nil
 	}
 	s.approvalKey = ak
@@ -247,7 +287,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	checked := &verifiedLinks{v: key, seen: map[string]bool{}}
 	q.WithLinkVerifier(checked)
 	rv.WithLinkVerifier(checked)
-	home, _ := os.UserHomeDir()
+	home := o.home
 	sender := ghsync.New(repo, append(sopts, o.sender...)...)
 	s.Sync = app.NewSync(sa, repo, app.SystemClock{}, reader, key).WithSigner(key).WithTheirs(repo, reader, key, sa).
 		WithOthers(othersReader{reader})

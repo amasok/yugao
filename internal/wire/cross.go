@@ -13,13 +13,13 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/ghsync"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/workspace"
-	"github.com/amasok/yugao/internal/xdg"
 )
 
 // The cross-repo view of a folder (openspec/changes/archive/2026-12-05-cross-repo-view design.md 7 章, 10 章):
@@ -31,33 +31,32 @@ import (
 
 // CrossServices are the cross-repo view's use cases.
 type CrossServices struct {
-	Cross     *app.Cross
-	Folder    string
+	Cross  *app.Cross
+	Folder string
+	// Home is the user's home folder ("": none), decided once from the environment
+	// (openspec/changes/test-env design.md 2.1): the view shortens paths with it.
+	Home      string
 	folder    *workspace.Folder
 	reg       *workspace.Registry
 	cache     *regCache
 	configDir string
+	// env is the environment the repositories gone into are opened with (OpenMine,
+	// OpenPlanned; the caller's options come after it).
+	env env.Env
 }
 
 // OpenCross builds the global cross-repo view (launched from folder), using repos.toml
 // (or read-only from folders.toml while repos.toml does not exist). It never runs ghq.
 func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServices, error) {
-	var o options
-	for _, f := range opts {
-		f(&o)
-	}
-	cfg := xdg.ConfigDir()
+	o := newOptions(opts)
+	cfg := o.configDir()
 	f, err := workspace.New(cfg, folder)
 	if err != nil {
 		return nil, err
 	}
-	reg := workspace.NewRegistry(cfg)
+	reg := o.registry()
 	cache := newRegCache(reg, cfg)
-	var iopts []ghsync.ImporterOption
-	if o.client != nil {
-		iopts = append(iopts, ghsync.ImportWith(o.client))
-	}
-	reader := ghsync.NewImporter(iopts...)
+	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 	cross := app.NewCross(
 		registryAdapter{reg: reg, cache: cache, f: f},
 		registryPeeker{cache: cache},
@@ -65,7 +64,8 @@ func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServic
 		registrySyncers{cache: cache, key: filepath.Join(cfg, approvalkey.FileName), reader: reader},
 		app.SystemClock{},
 	)
-	return &CrossServices{Cross: cross, Folder: f.Path(), folder: f, reg: reg, cache: cache, configDir: cfg}, nil
+	return &CrossServices{Cross: cross, Folder: f.Path(), Home: o.home, folder: f, reg: reg, cache: cache, configDir: cfg,
+		env: o.env}, nil
 }
 
 var (
@@ -354,7 +354,7 @@ func (a registryAdapter) Worktrees(_ context.Context, key, dir string) (app.Work
 	if e.Path == "" {
 		return app.Worktrees{}, errMissing
 	}
-	w, err := workspace.RepoWorktrees(e.Path, dir)
+	w, err := a.reg.RepoWorktrees(e.Path, dir)
 	if errors.Is(err, workspace.ErrMissing) {
 		return app.Worktrees{}, errMissing
 	}
@@ -422,7 +422,7 @@ func (a registryPeeker) PeekHeads(ctx context.Context, key string, heads []strin
 	}
 	if f.Form.Bare() {
 		out.Bare = true
-		w, werr := workspace.RepoWorktrees(e.Path, e.Worktrees)
+		w, werr := a.cache.reg.RepoWorktrees(e.Path, e.Worktrees)
 		if werr != nil {
 			out.WorktreeNote = reason(werr)
 		} else {

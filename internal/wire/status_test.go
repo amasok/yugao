@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -101,7 +102,7 @@ func TestStatusReadsTheRegisteredRepositories(t *testing.T) {
 	mkRepo(t, web)
 	removeReposTOML(t)
 	t.Cleanup(func() { removeReposTOML(t) })
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	for _, e := range []workspace.Entry{
 		{GitHub: "acme/web", Path: web},
 		{GitHub: "octo/hello", Path: f.repo.Dir},

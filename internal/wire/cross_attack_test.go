@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
@@ -27,8 +28,8 @@ import (
 
 func removeReposTOML(tb testing.TB) {
 	tb.Helper()
-	_ = os.Remove(filepath.Join(xdg.ConfigDir(), workspace.ReposFile))
-	_ = os.Remove(filepath.Join(xdg.ConfigDir(), "repos.lock"))
+	_ = os.Remove(filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile))
+	_ = os.Remove(filepath.Join(xdg.ConfigDir(env.OS()), "repos.lock"))
 }
 
 // folderRegistered registers names in folders.toml (for status tests until Stage 4).

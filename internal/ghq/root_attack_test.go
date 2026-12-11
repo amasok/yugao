@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // Attacks on ghq root --all: the bounds' edges, a child holding the pipe, odd lines.
@@ -24,7 +26,7 @@ func TestRootsAttackOutputBoundary(t *testing.T) {
 	}{{maxOutput, []string{a}}, {maxOutput + 1, []string{g}}} {
 		fakeGhq(t, "printf '%s\\n' "+a+"; yes '' | head -c "+strconv.Itoa(tc.total-len(a)-1)+"\n")
 		t.Setenv("GHQ_ROOT", g)
-		if got := Roots(context.Background()); !slices.Equal(got, tc.want) {
+		if got := Roots(context.Background(), env.OS()); !slices.Equal(got, tc.want) {
 			t.Errorf("%d bytes: Roots = %q, want %q", tc.total, got, tc.want)
 		}
 	}
@@ -35,7 +37,7 @@ func TestRootsAttackChildHoldsPipe(t *testing.T) {
 	a := realDir(t, "a")
 	fakeGhq(t, "echo "+a+"; sleep 30 &\nexit 0\n")
 	start := time.Now()
-	Roots(context.Background())
+	Roots(context.Background(), env.OS())
 	if d := time.Since(start); d > 4*time.Second {
 		t.Fatalf("took %v", d)
 	}
@@ -48,7 +50,7 @@ func TestRootsAttackCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { time.Sleep(100 * time.Millisecond); cancel() }()
 	start := time.Now()
-	Roots(ctx)
+	Roots(ctx, env.OS())
 	if d := time.Since(start); d > 3*time.Second {
 		t.Fatalf("took %v", d)
 	}
@@ -59,7 +61,7 @@ func TestRootsAttackLineSpellings(t *testing.T) {
 	a := realDir(t, "a")
 	sp := realDir(t, "with space")
 	fakeGhq(t, "printf '%s\\r\\n' '"+a+"/' ; printf ' %s\\n' "+a+"; printf '%s\\n' '"+sp+"'; printf '%s\\t\\n' "+a+"\n")
-	got := Roots(context.Background())
+	got := Roots(context.Background(), env.OS())
 	if want := []string{a, sp}; !slices.Equal(got, want) {
 		t.Errorf("Roots = %q, want %q", got, want)
 	}
@@ -73,14 +75,14 @@ func TestRootsAttackUnsafe(t *testing.T) {
 	os.Chmod(wide, 0o775)
 	fakeGhq(t, "echo "+wide+"; echo /; echo /tmp\n")
 	t.Setenv("GHQ_ROOT", g)
-	if got := Roots(context.Background()); !slices.Equal(got, []string{g}) {
+	if got := Roots(context.Background(), env.OS()); !slices.Equal(got, []string{g}) {
 		t.Errorf("Roots = %q, want only the fallback %q", got, g)
 	}
 	good := realDir(t, "good")
 	link := filepath.Join(filepath.Dir(good), "lnk")
 	os.Symlink(good, link)
 	fakeGhq(t, "echo "+link+"\n")
-	if got := Roots(context.Background()); !slices.Equal(got, []string{good}) {
+	if got := Roots(context.Background(), env.OS()); !slices.Equal(got, []string{good}) {
 		t.Errorf("Roots = %q, want %q", got, good)
 	}
 }
@@ -90,7 +92,7 @@ func TestRootsAttackGhqRootElements(t *testing.T) {
 	g := realDir(t, "g")
 	fakeGhq(t, "")
 	t.Setenv("GHQ_ROOT", "rel/x"+string(os.PathListSeparator)+""+string(os.PathListSeparator)+g)
-	if got := Roots(context.Background()); !slices.Equal(got, []string{g}) {
+	if got := Roots(context.Background(), env.OS()); !slices.Equal(got, []string{g}) {
 		t.Errorf("Roots = %q, want %q", got, g)
 	}
 }

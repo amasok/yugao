@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 )
 
 // PublishCommit is a commit the push sends. Unreviewed: it came after the head the agent
@@ -153,9 +154,9 @@ func fromPushRun(r outbox.PushRun, home string) PushRun {
 	if r.Kind == outbox.RunConfig && proxyKeyRE.MatchString(r.Name) {
 		value = noProxyUserinfo(termsafe.Visible(r.Value))
 	}
-	p := PushRun{Kind: r.Kind, Name: clipRunes(noUserinfo(termsafe.Visible(tilde(r.Name, home))), MaxPushRunText),
-		Value: clipRunes(value, MaxPushRunText), Scope: termsafe.Visible(r.Scope),
-		Origin: clipRunes(noUserinfo(termsafe.Visible(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo}
+	p := PushRun{Kind: r.Kind, Name: textfit.Clip(noUserinfo(termsafe.Visible(tilde(r.Name, home))), MaxPushRunText),
+		Value: textfit.Clip(value, MaxPushRunText), Scope: termsafe.Visible(r.Scope),
+		Origin: textfit.Clip(noUserinfo(termsafe.Visible(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo}
 	if r.Kind == outbox.RunConfig && secretKey(r.Name) {
 		p.Value, p.Hidden = "", true
 	}
@@ -234,14 +235,6 @@ func tilde(p, home string) string {
 		return "~" + p[len(home):]
 	}
 	return p
-}
-
-func clipRunes(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n-1]) + "…"
 }
 
 // PublishOp is one operation of a change's latest approval, as the overview shows it.

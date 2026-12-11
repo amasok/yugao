@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -124,7 +125,7 @@ func TestAttackMCPRegisteredBoundaryEndToEnd(t *testing.T) {
 		t.Setenv("XDG_STATE_HOME", t.TempDir())
 
 		b, fake, clientOpt := mcpBareSetup(t, gitfixture.FormDotBare)
-		reg := workspace.NewRegistry(xdg.ConfigDir())
+		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 		if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 			t.Fatal(err)
 		}
@@ -187,7 +188,7 @@ func TestAttackMCPRegisteredBoundaryEndToEnd(t *testing.T) {
 		}
 
 		// Register bare root: both get_status {reviews} and start_review {pr} work!
-		reg := workspace.NewRegistry(xdg.ConfigDir())
+		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 		if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 			t.Fatal(err)
 		}
@@ -209,7 +210,7 @@ func TestAttackMCPRegisteredBoundaryEndToEnd(t *testing.T) {
 		}
 		dupPath := filepath.Join(linkParent, filepath.Base(b.Dir))
 		tomlBody := fmt.Sprintf("version = 1\n[[repo]]\ngithub = \"octo/hello\"\npath = %q\n[[repo]]\ngithub = \"octo/hello\"\npath = %q\n", b.Dir, dupPath)
-		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile), []byte(tomlBody), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		// Close pr:2 first so StartTheirs isn't stopped by duplicate existing change.

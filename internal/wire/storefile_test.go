@@ -61,6 +61,8 @@ var serialTests = map[string]bool{
 	"TestGitDirInEnvironment":               true,
 	"TestSyncNoKeyFromMCP":                  true,
 	"TestOpenWeb":                           true,
+	// It sets the process's HOME, which an Env without HOME must not fall back to.
+	"TestApprovalAndPublishHomeFromTheEnv": true,
 	// It sets the sync's hook (app.ApplyHookForTests), which every sync of the process runs.
 	"TestCrossSyncChecksTheRepositoryInTheWrite": true,
 	"TestPendingStackedDuringSyncStays":          true,

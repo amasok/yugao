@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 func TestDirs(t *testing.T) {
@@ -16,7 +18,7 @@ func TestDirs(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name string
-		got  func() string
+		got  func(env.Env) string
 		want string
 	}{
 		{"config home", ConfigHome, filepath.Join(home, ".config")},
@@ -26,16 +28,16 @@ func TestDirs(t *testing.T) {
 		{"data", DataDir, filepath.Join(home, ".local", "share", "yugao")},
 		{"cache", CacheDir, filepath.Join(home, ".cache", "yugao")},
 	} {
-		if got := tc.got(); got != tc.want {
+		if got := tc.got(env.OS()); got != tc.want {
 			t.Errorf("%s without XDG: %q, want %q", tc.name, got, tc.want)
 		}
 	}
 	t.Setenv("XDG_STATE_HOME", "")
-	if got, want := StateDir(), filepath.Join(home, ".local", "state", "yugao"); got != want {
+	if got, want := StateDir(env.OS()), filepath.Join(home, ".local", "state", "yugao"); got != want {
 		t.Errorf("state without XDG: %q, want %q", got, want)
 	}
 	t.Setenv("XDG_STATE_HOME", "/x/state")
-	if got := StateDir(); got != filepath.Join("/x/state", "yugao") {
+	if got := StateDir(env.OS()); got != filepath.Join("/x/state", "yugao") {
 		t.Errorf("state with XDG: %q", got)
 	}
 	t.Setenv("XDG_CONFIG_HOME", "/x/config")
@@ -43,7 +45,7 @@ func TestDirs(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", "/x/cache")
 	for _, tc := range []struct {
 		name string
-		got  func() string
+		got  func(env.Env) string
 		want string
 	}{
 		{"config", ConfigDir, filepath.Join("/x/config", "yugao")},
@@ -51,7 +53,7 @@ func TestDirs(t *testing.T) {
 		{"cache", CacheDir, filepath.Join("/x/cache", "yugao")},
 		{"cache home", CacheHome, "/x/cache"},
 	} {
-		if got := tc.got(); got != tc.want {
+		if got := tc.got(env.OS()); got != tc.want {
 			t.Errorf("%s with XDG: %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -61,11 +63,11 @@ func TestConfigFileAndOwnDirs(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/c")
 	t.Setenv("XDG_DATA_HOME", "/d")
 	t.Setenv("XDG_CACHE_HOME", "/k")
-	if got := ConfigFile(); got != filepath.Join("/c", "yugao", "config.toml") {
+	if got := ConfigFile(env.OS()); got != filepath.Join("/c", "yugao", "config.toml") {
 		t.Errorf("ConfigFile = %q", got)
 	}
 	want := []string{"/c/yugao", "/d/yugao", "/k/yugao"}
-	got := OwnDirs()
+	got := OwnDirs(env.OS())
 	if len(got) != len(want) {
 		t.Fatalf("OwnDirs = %q", got)
 	}
@@ -113,18 +115,20 @@ func wantPanic(t *testing.T, what string, f func() string) {
 // it. The functions only compute paths: nothing is read or written.
 func TestGuardStopsTheRealFolders(t *testing.T) {
 	home := realHome(t)
+	// (with the process's environment, which the tests set)
+	ofOS := func(f func(env.Env) string) func() string { return func() string { return f(env.OS()) } }
 	all := map[string]func() string{
-		"ConfigDir": ConfigDir, "DataDir": DataDir, "CacheDir": CacheDir, "ConfigFile": ConfigFile,
-		"ConfigHome": ConfigHome, "DataHome": DataHome, "CacheHome": CacheHome,
-		"OwnDirs": func() string { return strings.Join(OwnDirs(), ",") },
+		"ConfigDir": ofOS(ConfigDir), "DataDir": ofOS(DataDir), "CacheDir": ofOS(CacheDir), "ConfigFile": ofOS(ConfigFile),
+		"ConfigHome": ofOS(ConfigHome), "DataHome": ofOS(DataHome), "CacheHome": ofOS(CacheHome),
+		"OwnDirs": func() string { return strings.Join(OwnDirs(env.OS()), ",") },
 	}
 
-	all["StateDir"], all["StateHome"] = StateDir, StateHome
+	all["StateDir"], all["StateHome"] = ofOS(StateDir), ofOS(StateHome)
 
 	t.Run("real HOME", func(t *testing.T) {
 		t.Setenv("HOME", home)
-		for _, env := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
-			t.Setenv(env, "")
+		for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
+			t.Setenv(name, "")
 		}
 		for name, f := range all {
 			wantPanic(t, name, f)
@@ -133,21 +137,29 @@ func TestGuardStopsTheRealFolders(t *testing.T) {
 	// The agents' count of syncs lives in the state folder (review-response design.md 2.1).
 	t.Run("XDG_STATE_HOME", func(t *testing.T) {
 		t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
-		wantPanic(t, "StateDir", StateDir)
+		wantPanic(t, "StateDir", ofOS(StateDir))
+	})
+	// The guard holds whatever Env is given: a Map pointing at the real folders is stopped
+	// too (openspec/changes/test-env design.md 2 章).
+	t.Run("Map", func(t *testing.T) {
+		m := env.Map(map[string]string{"HOME": home})
+		wantPanic(t, "ConfigDir(Map)", func() string { return ConfigDir(m) })
+		m = env.Map(map[string]string{"XDG_DATA_HOME": filepath.Join(home, ".local", "share")})
+		wantPanic(t, "DataDir(Map)", func() string { return DataDir(m) })
 	})
 
-	for env, base := range map[string]string{
+	for name, base := range map[string]string{
 		"XDG_CONFIG_HOME": filepath.Join(home, ".config"),
 		"XDG_DATA_HOME":   filepath.Join(home, ".local", "share"),
 		"XDG_CACHE_HOME":  filepath.Join(home, ".cache"),
 	} {
 		for _, v := range []string{base, base + "/", base + "/./", filepath.Join(base, "..", filepath.Base(base))} {
-			t.Run(env+"="+v, func(t *testing.T) {
-				t.Setenv(env, v)
-				wantPanic(t, "OwnDirs", func() string { return strings.Join(OwnDirs(), ",") })
+			t.Run(name+"="+v, func(t *testing.T) {
+				t.Setenv(name, v)
+				wantPanic(t, "OwnDirs", func() string { return strings.Join(OwnDirs(env.OS()), ",") })
 			})
 		}
-		t.Run(env+" link", func(t *testing.T) {
+		t.Run(name+" link", func(t *testing.T) {
 			if _, err := os.Stat(base); err != nil {
 				t.Skip("no", base, "on this machine")
 			}
@@ -155,15 +167,15 @@ func TestGuardStopsTheRealFolders(t *testing.T) {
 			if err := os.Symlink(base, link); err != nil {
 				t.Skip("no symbolic links:", err)
 			}
-			t.Setenv(env, link)
-			wantPanic(t, "OwnDirs", func() string { return strings.Join(OwnDirs(), ",") })
+			t.Setenv(name, link)
+			wantPanic(t, "OwnDirs", func() string { return strings.Join(OwnDirs(env.OS()), ",") })
 		})
 	}
 	// The tool's own folders, not their base directories: a folder inside the real
 	// ~/.local/share/yugao is stopped too.
 	t.Run("inside", func(t *testing.T) {
 		t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share", "yugao", "x"))
-		wantPanic(t, "DataDir", DataDir)
+		wantPanic(t, "DataDir", ofOS(DataDir))
 	})
 }
 
@@ -175,13 +187,13 @@ func TestGuardLetsOtherFoldersThrough(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share-not"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache", "other"))
-	if got := ConfigDir(); got != filepath.Join(tmp, AppName) {
+	if got := ConfigDir(env.OS()); got != filepath.Join(tmp, AppName) {
 		t.Errorf("ConfigDir = %q", got)
 	}
-	if got := DataDir(); got != filepath.Join(home, ".local", "share-not", AppName) {
+	if got := DataDir(env.OS()); got != filepath.Join(home, ".local", "share-not", AppName) {
 		t.Errorf("DataDir = %q", got)
 	}
-	if got := CacheDir(); got != filepath.Join(home, ".cache", "other", AppName) {
+	if got := CacheDir(env.OS()); got != filepath.Join(home, ".cache", "other", AppName) {
 		t.Errorf("CacheDir = %q", got)
 	}
 }

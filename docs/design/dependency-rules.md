@@ -12,10 +12,11 @@ ADR 0003・0004 の決まりを、人の目ではなくテストで守る。置�
 
 | ファイル | 中身 |
 |---|---|
-| `rules_test.go` | 表。`layers` (パッケージ → 層)、`entryAdapters` (入り口が直に import してよい adapter)、`external` (外部モジュール → 直接 import してよいパッケージ)、`domainForbidden`・`entryForbidden` (標準ライブラリのうち、ドメイン・入り口が使えないもの) |
+| `rules_test.go` | 表の原本 (パッケージの層、入り口・adapter が直に import してよい adapter、外部モジュールを直接 import してよいパッケージ、ドメイン・入り口が使えない標準ライブラリ)。表の名前と中身は、この文書に写さず `rules_test.go` を見る。新しいパッケージや外部モジュールは、そこに足す |
 | `deps_test.go` | 確かめる処理。`TestDependencyDirection` と `TestTablesFollowTheRules` |
 | `checker_test.go` | 作り物の import で、それぞれの確かめ方が落ちるべきときに落ちることを確かめる |
 | `guard_test.go` | テストのあるすべてのフォルダに、最初の文で `testguard.Main` か `testguard.Run` を呼ぶ `TestMain` があることを確かめる (テストが本物の store や設定に触らないように) |
+| そのほかの `*_test.go` | import だけでは分からない個別の決まり (承認・送り出しの関数を呼んでよい入り口、`status` が読むだけであること、文言の組など)。決まりと理由は各ファイルの先頭のコメントにある |
 
 `TestDependencyDirection` は、`go list -deps -json ./...` をモジュールのルートで `GOOS` = linux・darwin・windows の 3 回 (並行して、`GOWORK=off`) 実行し、import を合わせてから、次を確かめる。
 
@@ -34,4 +35,3 @@ ADR 0003・0004 の決まりを、人の目ではなくテストで守る。置�
 ## これから足すもの
 
 - ドメインのパッケージができたら、`time.Now` などの時計を読む関数を使っていないことを `go/parser` で確かめるテストを足す (ADR 0004 の 4)。
-- 入り口ができたら、入り口が呼んではいけない関数 (store の書き込みなど、import だけでは分からないもの) を名前で確かめるテストを足す。

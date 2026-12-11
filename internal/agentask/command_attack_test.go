@@ -15,13 +15,15 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/amasok/yugao/internal/env"
 )
 
 // The attack tests of Issue #35 stage 1 (design-command.md), ported from asagao's
 // internal/agentask/command_attack_test.go: the fake agents are small shell scripts.
 
 func attackCmd(argv []string, timeout time.Duration) *command {
-	return &command{argv: argv, timeout: timeout, grace: 700 * time.Millisecond}
+	return &command{argv: argv, timeout: timeout, grace: 700 * time.Millisecond, env: env.OS()}
 }
 
 func readPid(t *testing.T, file string) int {
@@ -410,7 +412,7 @@ func TestAttackCommandNotFound(t *testing.T) {
 }
 
 func TestAttackConcurrentAsks(t *testing.T) {
-	a := NewCommand([]string{script(t, "cat")}, 20*time.Second)
+	a := NewCommand([]string{script(t, "cat")}, 20*time.Second, env.OS())
 	var wg sync.WaitGroup
 	for i := range 12 {
 		wg.Add(1)

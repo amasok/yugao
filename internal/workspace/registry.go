@@ -54,11 +54,13 @@ func (e Entry) Key() string {
 
 // Registry is the registration kept in the settings' folder dir.
 type Registry struct {
-	dir string
+	dir  string
+	home string // the user's home folder ("": none), refused as an entry's path
 }
 
-// NewRegistry is the registration kept in dir ($XDG_CONFIG_HOME/yugao).
-func NewRegistry(dir string) *Registry { return &Registry{dir: dir} }
+// NewRegistry is the registration kept in dir ($XDG_CONFIG_HOME/yugao), for the user whose
+// home folder is home ("" when there is none).
+func NewRegistry(dir, home string) *Registry { return &Registry{dir: dir, home: home} }
 
 // Unmovable is what of folders.toml cannot be moved into repos.toml (design.md 1.3).
 type Unmovable struct {
@@ -117,13 +119,13 @@ func ValidRepoGitHub(s string) bool {
 // ValidEntryWorktrees reports whether s may be an entry's worktrees (design.md 1.1): ""
 // (none), ".", a relative ValidWorktrees, or an absolute path as filepath.Clean spells it
 // that is not / nor the home folder (form 3's place, design-bare.md 2.1; the settings'
-// folder is checked by Registry and when read).
-func ValidEntryWorktrees(s string) bool {
+// folder is checked by Registry and when read). home is the user's home folder ("": none).
+func ValidEntryWorktrees(s, home string) bool {
 	switch {
 	case s == "" || s == "." || ValidWorktrees(s):
 		return true
 	case filepath.IsAbs(s):
-		return validAbsPathSyntax(s) && !isHome(s)
+		return validAbsPathSyntax(s) && !isHome(s, home)
 	}
 	return false
 }
@@ -135,10 +137,10 @@ func validAbsPathSyntax(p string) bool {
 		termsafe.Visible(p) == p && !hasControl(p)
 }
 
-// isHome reports whether p (or its real path) is the user's home folder.
-func isHome(p string) bool {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+// isHome reports whether p (or its real path) is the user's home folder home (never when
+// home is "": there is no home folder).
+func isHome(p, home string) bool {
+	if home == "" {
 		return false
 	}
 	return samePath(filepath.Clean(home), p) || samePath(realPath(home), realPath(p))
@@ -162,7 +164,7 @@ func inDir(p, dir string) bool {
 // filepath.Clean spells it, of visible characters, not / nor the home folder, not the
 // settings' folder nor in it.
 func (r *Registry) validPath(p string) bool {
-	return validAbsPathSyntax(p) && !isHome(p) && !inDir(p, r.dir)
+	return validAbsPathSyntax(p) && !isHome(p, r.home) && !inDir(p, r.dir)
 }
 
 // validEntryWorktrees reports whether s may be an entry's worktrees in r: "" (none), ".",
@@ -340,7 +342,7 @@ func (r *Registry) read() (reposDoc, error) {
 		return d, err
 	}
 	if err := toml.Unmarshal(b, &d); err != nil {
-		return d, fmt.Errorf("%s", clip(err.Error(), 200))
+		return d, fmt.Errorf("%s", termsafe.Clip(err.Error(), 200))
 	}
 	return d, nil
 }
@@ -364,7 +366,7 @@ func (r *Registry) fromFolders() ([]Entry, Unmovable) {
 	}
 	if err == nil {
 		if uerr := toml.Unmarshal(b, &d); uerr != nil {
-			err = fmt.Errorf("%s", clip(uerr.Error(), 200))
+			err = fmt.Errorf("%s", termsafe.Clip(uerr.Error(), 200))
 		}
 	}
 	if err != nil {

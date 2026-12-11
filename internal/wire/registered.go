@@ -11,7 +11,6 @@ import (
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/workspace"
-	"github.com/amasok/yugao/internal/xdg"
 )
 
 // registeredRepo is the GitHub owner/name the user registered, in the host's
@@ -23,6 +22,8 @@ import (
 type registeredRepo struct {
 	common string // the repository's common directory (its real path)
 	top    string // the work tree the server runs in (git's toplevel)
+	// reg is the global registration (repos.toml) read at every use.
+	reg *workspace.Registry
 }
 
 // RegisteredRepo is "" when the repository is not one registered with an owner/name:
@@ -44,14 +45,14 @@ func (r registeredRepo) RegisteredRepo(ctx context.Context) (string, error) {
 // r.ownTree fails, the registration is refused, no entry matches, or two entries share the
 // same common directory. It never runs ghq or reads GHQ_ROOT / PATH.
 func (r registeredRepo) registration(ctx context.Context) (workspace.Entries, workspace.Entry, bool) {
-	if r.common == "" || !r.ownTree(ctx) {
+	if r.common == "" || r.reg == nil || !r.ownTree(ctx) {
 		return workspace.Entries{}, workspace.Entry{}, false
 	}
 	cfi, err := os.Stat(r.common)
 	if err != nil {
 		return workspace.Entries{}, workspace.Entry{}, false
 	}
-	es, err := workspace.NewRegistry(xdg.ConfigDir()).Load()
+	es, err := r.reg.Load()
 	if err != nil || es.Refused != "" {
 		return workspace.Entries{}, workspace.Entry{}, false
 	}

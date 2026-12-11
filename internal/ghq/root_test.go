@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testguard"
 )
 
@@ -31,9 +32,11 @@ func realDir(t *testing.T, name string) string {
 	return p
 }
 
-// fakeGhq puts a ghq running script (sh) first on PATH, and makes ghq not found when
-// script is "".
-func fakeGhq(t *testing.T, script string) {
+// fakePath is a PATH whose first folder holds git (a link to the real one, when there is
+// one) and a ghq running script (sh), or no ghq when script is "". The folders of the
+// process's PATH that hold a ghq are left out, so that a ghq installed on the machine is
+// not found.
+func fakePath(t *testing.T, script string) string {
 	t.Helper()
 	bin := realDir(t, "bin")
 	if script != "" {
@@ -41,17 +44,25 @@ func fakeGhq(t *testing.T, script string) {
 			t.Fatal(err)
 		}
 	}
-	old := lookPath
-	lookPath = func(name string) (string, error) {
-		if name == "ghq" {
-			if script == "" {
-				return "", exec.ErrNotFound
-			}
-			return filepath.Join(bin, "ghq"), nil
+	if git, err := exec.LookPath("git"); err == nil {
+		if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+			t.Fatal(err)
 		}
-		return old(name)
 	}
-	t.Cleanup(func() { lookPath = old })
+	dirs := []string{bin}
+	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
+		if _, err := os.Stat(filepath.Join(d, "ghq")); err == nil || d == "" || !filepath.IsAbs(d) {
+			continue
+		}
+		dirs = append(dirs, d)
+	}
+	return strings.Join(dirs, string(os.PathListSeparator))
+}
+
+// fakeGhq puts fakePath(script) in the process's PATH (the tests that pass env.OS()).
+func fakeGhq(t *testing.T, script string) {
+	t.Helper()
+	t.Setenv("PATH", fakePath(t, script))
 	t.Setenv("GHQ_ROOT", "")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 }
@@ -74,7 +85,7 @@ func TestRootsFromGhq(t *testing.T) {
 	fakeGhq(t, "printf '%s\\n' "+strings.Join([]string{
 		a, "relative/x", "/does/not/exist", open, file, link, b, a, "'" + a + "\x1b'",
 	}, " ")+"\n")
-	got := Roots(context.Background())
+	got := Roots(context.Background(), env.OS())
 	if want := []string{a, b}; !slices.Equal(got, want) {
 		t.Fatalf("Roots = %q, want %q", got, want)
 	}
@@ -86,7 +97,7 @@ func TestRootsAtMostSixteenLines(t *testing.T) {
 		dirs = append(dirs, realDir(t, "r"+string(rune('a'+i))))
 	}
 	fakeGhq(t, "printf '%s\\n' "+strings.Join(dirs, " ")+"\n")
-	got := Roots(context.Background())
+	got := Roots(context.Background(), env.OS())
 	if !slices.Equal(got, dirs[:16]) {
 		t.Fatalf("Roots = %d roots %q, want the first 16", len(got), got)
 	}
@@ -104,7 +115,7 @@ func TestRootsFallBack(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fakeGhq(t, script)
 			t.Setenv("GHQ_ROOT", g+string(os.PathListSeparator)+h)
-			got := Roots(context.Background())
+			got := Roots(context.Background(), env.OS())
 			if want := []string{g, h}; !slices.Equal(got, want) {
 				t.Fatalf("Roots = %q, want %q", got, want)
 			}
@@ -113,14 +124,11 @@ func TestRootsFallBack(t *testing.T) {
 }
 
 func TestRootsTimeout(t *testing.T) {
-	old := rootTimeout
-	rootTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { rootTimeout = old })
 	g := realDir(t, "g")
 	fakeGhq(t, "echo "+realDir(t, "late")+"; exec sleep 10\n")
 	t.Setenv("GHQ_ROOT", g)
 	start := time.Now()
-	got := Roots(context.Background())
+	got := roots(context.Background(), env.OS(), 200*time.Millisecond)
 	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("took %v", d)
 	}
@@ -137,7 +145,7 @@ func TestRootsWithoutGhq(t *testing.T) {
 		g := realDir(t, "g")
 		fakeGhq(t, "")
 		t.Setenv("GHQ_ROOT", g)
-		if got := Roots(context.Background()); !slices.Equal(got, []string{g}) {
+		if got := Roots(context.Background(), env.OS()); !slices.Equal(got, []string{g}) {
 			t.Fatalf("Roots = %q", got)
 		}
 	})
@@ -166,7 +174,7 @@ func TestRootsWithoutGhq(t *testing.T) {
 		t.Setenv("GIT_CONFIG_COUNT", "1")
 		t.Setenv("GIT_CONFIG_KEY_0", "ghq.root")
 		t.Setenv("GIT_CONFIG_VALUE_0", realDir(t, "injected"))
-		if got := Roots(context.Background()); !slices.Equal(got, []string{one, two}) {
+		if got := Roots(context.Background(), env.OS()); !slices.Equal(got, []string{one, two}) {
 			t.Fatalf("Roots = %q, want %q", got, []string{one, two})
 		}
 	})
@@ -176,7 +184,7 @@ func TestRootsWithoutGhq(t *testing.T) {
 			t.Fatal(err)
 		}
 		fakeGhq(t, "")
-		if got := Roots(context.Background()); len(got) != 0 {
+		if got := Roots(context.Background(), env.OS()); len(got) != 0 {
 			t.Fatalf("no ~/ghq: Roots = %q", got)
 		}
 		g := filepath.Join(home, "ghq")
@@ -185,7 +193,7 @@ func TestRootsWithoutGhq(t *testing.T) {
 		}
 		t.Cleanup(func() { os.RemoveAll(g) })
 		real, _ := filepath.EvalSymlinks(g)
-		if got := Roots(context.Background()); !slices.Equal(got, []string{real}) {
+		if got := Roots(context.Background(), env.OS()); !slices.Equal(got, []string{real}) {
 			t.Fatalf("Roots = %q, want %q", got, real)
 		}
 	})
@@ -201,7 +209,7 @@ func TestRootsRunsApart(t *testing.T) {
 	t.Setenv("GIT_WORK_TREE", "/evil")
 	t.Setenv("GIT_CONFIG_PARAMETERS", "'ghq.root=/evil'")
 	t.Setenv("GIT_CONFIG_KEY_0", "ghq.root")
-	Roots(context.Background())
+	Roots(context.Background(), env.OS())
 	b, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatal(err)

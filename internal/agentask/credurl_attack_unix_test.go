@@ -66,7 +66,7 @@ func TestCredentialURLJSONEscapedAt(t *testing.T) {
 		}
 	}
 	// And env drops it whatever the name.
-	if got := env([]string{"MY_URL=https://tok" + uAt + "github.com", "KEEP=1"}, "/d"); strings.Join(got, " ") != "KEEP=1 PWD=/d" {
+	if got := childEnv([]string{"MY_URL=https://tok" + uAt + "github.com", "KEEP=1"}, "/d"); strings.Join(got, " ") != "KEEP=1 PWD=/d" {
 		t.Errorf("env = %q", got)
 	}
 }

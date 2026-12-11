@@ -182,6 +182,9 @@ func importRule(from, imp string, std bool) string {
 	if fl == layerAdapter && slices.Contains(adapterImports[from], to) {
 		return ""
 	}
+	if slices.Contains(envImporters, from) && to == "internal/env" {
+		return ""
+	}
 	if slices.Contains(allowed[fl], tl) {
 		return ""
 	}

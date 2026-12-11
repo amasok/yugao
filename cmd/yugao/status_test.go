@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/cli"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/workspace"
@@ -111,7 +112,7 @@ func TestStatusGlobalOutsideRepoMissingBareAndAmbiguousRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	for _, e := range []workspace.Entry{
 		{GitHub: "octo/bare-one", Path: b.Dir},
 		{GitHub: "octo/missing-one"},

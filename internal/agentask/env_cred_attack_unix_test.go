@@ -124,7 +124,7 @@ func TestAttackEnvByNameAndValue(t *testing.T) {
 		"http_proxy=http://u@proxy:3128",
 		"NOTE=mail me@example.com",
 	}
-	out := env(in, "/w")
+	out := childEnv(in, "/w")
 	want := []string{"remote2=https://github.com/o/r.git", "COMPASS=north", "LANG=ja_JP.UTF-8", "HTTPS_PROXY=http://proxy:3128", "NOTE=mail me@example.com", "PWD=/w"}
 	if strings.Join(out, "\n") != strings.Join(want, "\n") {
 		t.Errorf("env = %q\nwant %q", out, want)

@@ -18,6 +18,7 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [0003](adr/0003-layers-and-dependency-direction.md) | 入り口・アプリ・ドメイン・adapter の 4 層にし、依存の向きは go list のテストで守る |
 | [0004](adr/0004-external-libraries-in-adapters.md) | 外部ライブラリは adapter と入り口と組み立てにだけ置き、ドメインとアプリは標準ライブラリだけにする |
 | [0005](adr/0005-application-use-cases.md) | 入り口は app のユースケースを通して書き込み・読み取りをし、ユースケースは app で定義したポートで adapter を受ける |
+| [0006](adr/0006-refactoring-with-aggregates-and-acl.md) | リファクタリングは集約と腐敗防止層の単位で分け、新しい層や仕組みは足さない |
 | [0100](adr/0100-local-first-approval-gate.md) | レビューはローカルで行い、GitHub への書き込みはユーザーの承認のあと送り出し (outbox) からだけ行う |
 | [0101](adr/0101-actor-by-entry-point.md) | 書き手は入り口が決め (TUI は user:tui、CLI は agent:cli、MCP は agent:mcp:<名前>)、承認・解決・送り出しはユーザー (TUI) だけができる |
 | [0102](adr/0102-one-fix-one-commit.md) | 1 指摘 1 コミットは、修正を積んで trailer (Yugao-Thread:) で結び、公開した履歴は書き換えない (force push しない) |
@@ -29,6 +30,9 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [0108](adr/0108-pr-sync-ownership.md) | 受けたレビューは読むだけで取り込み、GitHub が持ち主のものとローカルのものを分ける (提案) |
 | [0109](adr/0109-respond-and-merge-outbox.md) | 返信・解決・再依頼・merge も送り出しの操作で送り、承認の種類を足す (提案) |
 | [0110](adr/0110-fast-forward-without-repo-commands.md) | GitHub にだけあるコミットは yugao が早送りで取り込み、リポジトリの中の設定のコマンドを動かさない (提案) |
+| [0111](adr/0111-cross-repo-view.md) | 横断の画面は、ホストに登録したリポジトリの store を読んで一覧にし、書くのは自分の PR の取り込みと確かめた移行だけ |
+| [0112](adr/0112-web-approval-with-user-verification.md) | 人の入口に、本人確認 (WebAuthn) つきの手元の Web の承認 (`user:web`) を足す |
+| [0113](adr/0113-global-registry-and-bare-worktrees.md) | 横断の画面を全体の登録 (`repos.toml`) に広げ、bare の形と worktree を扱う |
 
 ## 仕様 (OpenSpec)
 

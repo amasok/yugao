@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/textfit"
 )
 
 // Styles. The text they wrap is terminal-safe already; they only add colors.
@@ -29,17 +30,10 @@ var (
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-// oneLine is s with its line breaks and tabs as spaces: a title or a name from GitHub
-// with a newline would make a line of its own on the screen, and a tab is wider than
-// ansi.StringWidth counts.
-func oneLine(s string) string {
-	if !strings.ContainsAny(s, "\n\r\t") {
-		return s
-	}
-	return lineBreaks.Replace(s)
-}
-
-var lineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
+// oneLine is s with its line breaks and tabs as spaces (textfit.OneLine): a title or a
+// name from GitHub with a newline would make a line of its own on the screen, and a tab is
+// wider than ansi.StringWidth counts.
+var oneLine = textfit.OneLine
 
 // fit is s cut or padded with spaces to w cells, on one line (oneLine).
 func fit(s string, w int) string {

@@ -37,7 +37,7 @@ func (c *CrossServices) OpenMine(ctx context.Context, key string, number int, he
 	if err := app.CheckStart(ctx, repo, head, base); err != nil {
 		return nil, err
 	}
-	return Open(ctx, rdir, append([]Option{WithCommonDir(common), WithCreateNew()}, opts...)...)
+	return Open(ctx, rdir, append([]Option{WithEnv(c.env), WithCommonDir(common), WithCreateNew()}, opts...)...)
 }
 
 // MineError is why the review of a pull request of the registered repository key was not

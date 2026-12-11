@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/xdg"
 )
 
@@ -36,7 +37,7 @@ func TestSetupMovesHomeAndXDG(t *testing.T) {
 	if v := os.Getenv(EnvDir); v != d {
 		t.Errorf("%s = %q, want %q", EnvDir, v, d)
 	}
-	for _, p := range xdg.OwnDirs() {
+	for _, p := range xdg.OwnDirs(env.OS()) {
 		if !inside(p, d) {
 			t.Errorf("xdg gives %s, not in %s", p, d)
 		}
@@ -134,7 +135,7 @@ func TestHelperPrintDataDir(t *testing.T) {
 	if os.Getenv("YUGAO_TESTGUARD_HELPER") != "1" {
 		t.Skip("helper process")
 	}
-	os.Stdout.WriteString("DATADIR=" + xdg.DataDir() + "\n")
+	os.Stdout.WriteString("DATADIR=" + xdg.DataDir(env.OS()) + "\n")
 }
 
 func helper(t *testing.T, env ...string) (string, error) {

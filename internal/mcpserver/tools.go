@@ -125,8 +125,8 @@ type StatusInput struct {
 }
 
 func (s *Server) addTools(srv *mcp.Server) {
-	read := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)}
-	write := &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(false)}
+	read := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)}
+	write := &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)}
 	addTool(s, srv, &mcp.Tool{Name: "start_review", Annotations: write,
 		Description: "ブランチのローカルのレビューを始める。head (既定は起動したディレクトリの今のブランチ) を refs/heads/<head> から読む。" +
 			"既にあれば断り、その id を言う。返った change.id を以降の呼び出しに渡す。" +
@@ -169,12 +169,12 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"ほかの人の PR (role: theirs) では、thread の代わりに位置 (path・line・start_line・side) を渡すと、その行にレビューの行のコメントの下書きを作る (差分の中の行だけ)。" +
 			"会話のスレッドへの下書きはレビューの本文になる。送るか、レビューの種類 (コメント・承認・変更の依頼) を決めるのはユーザーだけ。" + trustNote}, true, s.draftReply)
 	addTool(s, srv, &mcp.Tool{Name: "sync_reviews",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(true)},
 		Description: "PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub は読むだけ)。同じ変更は 60 秒に 1 回まで (それより早いと問い合わせずに fresh: false と retry_after_sec)。" +
 			"結果は数と PR の様子だけで、指摘の中身は出さない。中身は、ユーザーが TUI で読んで渡したものだけが wait_for_review で届く。番は変えない。"},
 		false, s.syncReviews)
 	addTool(s, srv, &mcp.Tool{Name: "get_status",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(true)},
 		Description: "このリポジトリの変更と送り出しの状態 (読むだけ)。yugao status --json と同じ形 (schema_version つき)。" +
 			"ほかのリポジトリは出さない。登録と取ってくるのは利用者が行います。totals.needs_you は、ユーザーが TUI で開いて承認などをするものの数。" +
 			"reviews: true のときだけ、ユーザーが横断の画面で登録した GitHub の owner/name の、レビューを頼まれた PR・ほかの人の開いた PR・まだ yugao の閉じていない変更に結ばれていない自分の PR (reviews.mine、fork を除く 100 件まで。始めるには TUI で enter または N) を GitHub から読んで reviews に足す (読むだけ。登録がなければ問い合わせず state: unavailable)。" +
@@ -245,8 +245,6 @@ func (s *Server) syncReviews(ctx context.Context, by actor.Actor, in ChangeInput
 	}
 	return res, err
 }
-
-func ptr[T any](v T) *T { return &v }
 
 func nextAction(c readmodel.ChangeSummary) string {
 	return readmodel.NextActionOf(c)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 )
 
 // The pull requests asked of the viewer and the other people's open ones, read only, of
@@ -118,8 +119,8 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 	out := ReviewsNotRead(ReviewsOK, "", 0)
 	out.ReadAt = others.ReadAt.UTC()
 	out.ViewerTeamsKnown = others.TeamsKnown
-	out.DirectNote = clipRunes(termsafe.Visible(others.DirectNote), 512)
-	out.TeamNote = clipRunes(termsafe.Visible(others.TeamNote), 512)
+	out.DirectNote = textfit.Clip(termsafe.Visible(others.DirectNote), 512)
+	out.TeamNote = textfit.Clip(termsafe.Visible(others.TeamNote), 512)
 	if out.DirectNote != "" {
 		out.DirectNoteKind = searchNoteKind(others.DirectNoteKind)
 	}
@@ -129,12 +130,12 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 	out.DirectMore, out.TeamMore = max(others.DirectMore, 0), max(others.TeamMore, 0)
 	out.MoreRepos = max(others.MoreRepos, 0)
 	for _, n := range others.Notes {
-		out.Notes = append(out.Notes, RepoNote{Key: n.Key, Repo: clipRunes(termsafe.Visible(n.Repo), 256), Kind: noteKind(n.Kind, repoNoteKinds),
-			Text: clipRunes(termsafe.Visible(n.Text), 256)})
+		out.Notes = append(out.Notes, RepoNote{Key: n.Key, Repo: textfit.Clip(termsafe.Visible(n.Repo), 256), Kind: noteKind(n.Kind, repoNoteKinds),
+			Text: textfit.Clip(termsafe.Visible(n.Text), 256)})
 	}
 	for _, n := range mineNotes {
-		out.MineNotes = append(out.MineNotes, RepoNote{Key: n.Key, Repo: clipRunes(termsafe.Visible(n.Repo), 256), Kind: noteKind(n.Kind, mineNoteKinds),
-			Text: clipRunes(termsafe.Visible(n.Text), 512)})
+		out.MineNotes = append(out.MineNotes, RepoNote{Key: n.Key, Repo: textfit.Clip(termsafe.Visible(n.Repo), 256), Kind: noteKind(n.Kind, mineNoteKinds),
+			Text: textfit.Clip(termsafe.Visible(n.Text), 512)})
 	}
 	byKey := map[string]*CrossRepo{}
 	for i := range repos {
@@ -182,9 +183,9 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 // reviewPROf is p made safe again (it may not have come through OtherPROf), with the
 // change of repo reviewing it.
 func reviewPROf(p OtherPR, repo *CrossRepo) ReviewPR {
-	p.Repo = clipRunes(termsafe.Visible(p.Repo), 256)
-	p.Title = clipRunes(termsafe.Visible(p.Title), 256)
-	p.Author = clipRunes(termsafe.Visible(p.Author), 64)
+	p.Repo = textfit.Clip(termsafe.Visible(p.Repo), 256)
+	p.Title = textfit.Clip(termsafe.Visible(p.Title), 256)
+	p.Author = textfit.Clip(termsafe.Visible(p.Author), 64)
 	switch p.Ask {
 	case "direct", "team", "none":
 	default:
@@ -200,7 +201,7 @@ func reviewPROf(p OtherPR, repo *CrossRepo) ReviewPR {
 	row := ReviewPR{OtherPR: p}
 	if repo != nil {
 		if id, ok := repo.Theirs[p.Number]; ok && id != "" {
-			row.ReviewingChange = clipRunes(termsafe.Visible(id), 64)
+			row.ReviewingChange = textfit.Clip(termsafe.Visible(id), 64)
 			row.Answered = min(max(repo.TheirsAwaiting[p.Number], 0), MaxReviewAnswered)
 		}
 	}
@@ -213,7 +214,7 @@ func safeTeams(src []string, limit int) []string {
 		if len(out) == limit {
 			break
 		}
-		out = append(out, clipRunes(termsafe.Visible(t), 256))
+		out = append(out, textfit.Clip(termsafe.Visible(t), 256))
 	}
 	return out
 }

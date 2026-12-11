@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"time"
+
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
@@ -18,7 +21,6 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
-	"time"
 )
 
 // get_status (openspec/changes/archive/2026-12-05-status-jsondesign.md 6a 章): the shape of `yugao status
@@ -165,7 +167,7 @@ func TestGetStatusReviewsRegisteredBareWorktree(t *testing.T) {
 		return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
 	})
 
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 		t.Fatal(err)
 	}

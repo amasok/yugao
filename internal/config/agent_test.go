@@ -9,6 +9,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/settings"
 )
 
@@ -75,12 +76,12 @@ func TestAgentConfigAccepted(t *testing.T) {
 // LoadFile keeps a good [agent], and a refused one does not leave a command to run.
 func TestLoadAgent(t *testing.T) {
 	writeConfig(t, "[agent]\ncommand = [\"claude\", \"-p\"]\ntimeout = \"2m\"\n")
-	cfg, err := Load()
+	cfg, err := Load(env.OS())
 	if err != nil || len(cfg.Agent.Command) != 2 || cfg.AgentRefused != "" || cfg.Agent.TimeoutDuration() != 2*time.Minute {
 		t.Fatalf("Load = %+v %q, %v", cfg.Agent, cfg.AgentRefused, err)
 	}
 	writeConfig(t, "[agent]\ncommand = [\"claude\"]\ntimeout = \"1s\"\n")
-	cfg, err = Load()
+	cfg, err = Load(env.OS())
 	if err == nil || len(cfg.Agent.Command) != 0 {
 		t.Fatalf("refused [agent]: %+v, %v", cfg.Agent, err)
 	}
@@ -97,7 +98,7 @@ func TestAgentCommandOfWritableConfig(t *testing.T) {
 		if err := os.Chmod(path, mode); err != nil {
 			t.Fatal(err)
 		}
-		cfg, err := Load()
+		cfg, err := Load(env.OS())
 		if err != nil || len(cfg.Agent.Command) != 0 || !strings.Contains(cfg.AgentRefused, "ほかの人が書ける") || cfg.UI.Theme != "dark" {
 			t.Fatalf("%o: %v %+v %q %q", mode, err, cfg.Agent, cfg.AgentRefused, cfg.UI.Theme)
 		}
@@ -109,7 +110,7 @@ func TestAgentCommandOfWritableConfig(t *testing.T) {
 	if err := os.Chmod(path, 0o620); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err := Load(); err != nil || cfg.AgentRefused != "" || cfg.Agent.ExchangeDir != "/tmp/x" {
+	if cfg, err := Load(env.OS()); err != nil || cfg.AgentRefused != "" || cfg.Agent.ExchangeDir != "/tmp/x" {
 		t.Fatalf("exchange_dir: %v %+v %q", err, cfg.Agent, cfg.AgentRefused)
 	}
 }
@@ -121,18 +122,24 @@ func TestAgentTimeoutAndExpansion(t *testing.T) {
 		}
 	}
 	home := t.TempDir()
-	t.Setenv("HOME", home)
 	a := settings.AgentConfig{Command: []string{"~/bin/claude", "~/x"}, ExchangeDir: "~/share/ask/"}
-	if got := a.ExpandedCommand(); got[0] != home+"/bin/claude" || got[1] != "~/x" {
+	if got := a.ExpandedCommand(home); got[0] != home+"/bin/claude" || got[1] != "~/x" {
 		t.Errorf("ExpandedCommand = %q", got)
 	}
 	if a.Command[0] != "~/bin/claude" {
 		t.Errorf("ExpandedCommand changed the settings: %q", a.Command)
 	}
-	if got := a.ExpandedExchangeDir(); got != home+"/share/ask" {
+	if got := a.ExpandedExchangeDir(home); got != home+"/share/ask" {
 		t.Errorf("ExpandedExchangeDir = %q", got)
 	}
-	if (settings.AgentConfig{}).ExpandedCommand() != nil || (settings.AgentConfig{}).ExpandedExchangeDir() != "" {
+	if (settings.AgentConfig{}).ExpandedCommand(home) != nil || (settings.AgentConfig{}).ExpandedExchangeDir(home) != "" {
 		t.Error("an empty [agent] expanded to something")
+	}
+	// No home folder (""): a "~/" is not expanded, whatever the process's HOME is.
+	if a.ExpandedCommand("") != nil || a.ExpandedExchangeDir("") != "" {
+		t.Error("expanded without a home folder")
+	}
+	if got := (settings.AgentConfig{Command: []string{"/bin/agent"}, ExchangeDir: "/x/y/"}); got.ExpandedExchangeDir("") != "/x/y" || got.ExpandedCommand("")[0] != "/bin/agent" {
+		t.Error("an absolute [agent] needs no home folder")
 	}
 }

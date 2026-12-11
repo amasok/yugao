@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/approvalkey"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/webauthn"
 	"github.com/amasok/yugao/internal/xdg"
@@ -22,7 +23,7 @@ func TestTUIKeysAreYugaoWebs(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n")
 	r.Commit("base")
-	key := approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName))
+	key := approvalkey.New(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName))
 	path := approvalkey.NewWebCredentials(key).Path()
 	os.Remove(path)
 	t.Cleanup(func() { os.Remove(path) })
@@ -51,7 +52,7 @@ func TestTUIKeysAreYugaoWebs(t *testing.T) {
 	if ws.VersionChanged(ctx) {
 		t.Error("the version changed on its own")
 	}
-	cs := &CrossServices{}
+	cs := &CrossServices{configDir: xdg.ConfigDir(env.OS())} // as OpenCross makes it
 	if list, err := cs.WebCredentials().Load(); err != nil || len(list) != 1 {
 		t.Errorf("the cross-repo view's keys = %v, %v", list, err)
 	}

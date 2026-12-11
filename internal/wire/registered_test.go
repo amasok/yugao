@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -103,7 +104,7 @@ func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 			}
 			sTUI.Close()
 
-			reg := workspace.NewRegistry(xdg.ConfigDir())
+			reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 			if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
 				t.Fatal(err)
 			}
@@ -196,7 +197,7 @@ func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 		}
 		sTUI.Close()
 
-		reg := workspace.NewRegistry(xdg.ConfigDir())
+		reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 		if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Main.Dir}, false); err != nil {
 			t.Fatal(err)
 		}
@@ -230,7 +231,7 @@ func TestMCPRegisteredFoldersTOMLFallback(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n")
 	r.Commit("init")
-	fo, err := workspace.New(xdg.ConfigDir(), filepath.Dir(r.Dir))
+	fo, err := workspace.New(xdg.ConfigDir(env.OS()), filepath.Dir(r.Dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +267,7 @@ func TestMCPRegisteredFoldersTOMLFallback(t *testing.T) {
 		t.Fatalf("reviews = %+v", st.Reviews)
 	}
 	// Read-only fallback must not write repos.toml.
-	if _, err := os.Lstat(filepath.Join(xdg.ConfigDir(), workspace.ReposFile)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("repos.toml was created during read-only fallback: %v", err)
 	}
 }
@@ -276,7 +277,7 @@ func TestStatusGlobalReviewsLimitAndQueryCounting(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "state")
 	t.Setenv("XDG_STATE_HOME", state)
 
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	for i := 1; i <= 102; i++ {
 		if err := reg.Add(workspace.Entry{GitHub: fmt.Sprintf("octo/repo-%03d", i)}, false); err != nil {
 			t.Fatal(err)
@@ -356,7 +357,7 @@ func TestStatusGlobalRepoFilterAndBareDisplay(t *testing.T) {
 	cloneB.Write("b.go", "1\n")
 	cloneB.Commit("init")
 
-	reg := workspace.NewRegistry(xdg.ConfigDir())
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
 	for _, e := range []workspace.Entry{
 		{GitHub: "octo/bare-repo", Path: b.Dir},
 		{GitHub: "octo/missing-repo"},

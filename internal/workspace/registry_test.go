@@ -31,7 +31,7 @@ func newReg(t *testing.T) *regFixture {
 		t.Fatal(err)
 	}
 	cfg := filepath.Join(base, "config", "yugao")
-	return &regFixture{base: base, cfg: cfg, r: NewRegistry(cfg)}
+	return &regFixture{base: base, cfg: cfg, r: NewRegistry(cfg, os.Getenv("HOME"))}
 }
 
 // folder is a folder under base registered in folders.toml (as the old yugao does) with
@@ -156,7 +156,7 @@ func TestRegistryMoveNotWhenMadeMeanwhile(t *testing.T) {
 	if es := x.load(t); len(es.Repos) != 1 {
 		t.Fatal(es)
 	}
-	other := NewRegistry(x.cfg)
+	other := NewRegistry(x.cfg, os.Getenv("HOME"))
 	if err := os.WriteFile(filepath.Join(x.cfg, ReposFile), []byte("version = 1\n[[repo]]\ngithub = \"acme/one\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -455,11 +455,11 @@ func TestRegistryAddConcurrently(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			p := filepath.Join(x.base, fmt.Sprintf("repo-%d", i))
-			errs <- NewRegistry(x.cfg).Add(Entry{GitHub: fmt.Sprintf("acme/r%d", i), Path: p}, false)
+			errs <- NewRegistry(x.cfg, os.Getenv("HOME")).Add(Entry{GitHub: fmt.Sprintf("acme/r%d", i), Path: p}, false)
 		}()
 		go func() {
 			defer wg.Done()
-			r := NewRegistry(x.cfg)
+			r := NewRegistry(x.cfg, os.Getenv("HOME"))
 			for range 5 {
 				if es, err := r.Load(); err != nil || es.Refused != "" {
 					errs <- fmt.Errorf("load during writes: %+v, %w", es, err)
@@ -557,7 +557,7 @@ func TestRegistrySettingsInsideRepo(t *testing.T) {
 	x := newReg(t)
 	repo := filepath.Join(x.base, "api")
 	for _, cfg := range []string{filepath.Join(repo, ".config", "yugao"), repo} {
-		r := NewRegistry(cfg)
+		r := NewRegistry(cfg, os.Getenv("HOME"))
 		if err := r.Add(Entry{Path: repo}, false); err == nil {
 			t.Errorf("Add(%s) with cfg %s succeeded", repo, cfg)
 		}
@@ -569,7 +569,7 @@ func TestRegistrySettingsInsideRepo(t *testing.T) {
 		}
 	}
 	cfg := filepath.Join(repo, ".config", "yugao")
-	r := NewRegistry(cfg)
+	r := NewRegistry(cfg, os.Getenv("HOME"))
 	if err := os.MkdirAll(cfg, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -604,7 +604,7 @@ func TestRegistrySettingsInsideRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfgViaLink := filepath.Join(repo, ".config", "via-link")
-	if err := NewRegistry(cfgViaLink).Add(Entry{Path: repoLink}, false); err == nil {
+	if err := NewRegistry(cfgViaLink, os.Getenv("HOME")).Add(Entry{Path: repoLink}, false); err == nil {
 		t.Error("Add through symlinked repo succeeded")
 	}
 	if _, err := os.Lstat(cfgViaLink); !os.IsNotExist(err) {
@@ -661,13 +661,13 @@ func TestRegistryAbsoluteWorktrees(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"/", home, homeLink, "/tmp/bad\x1bwt"} {
-		if ValidEntryWorktrees(bad) {
+		if ValidEntryWorktrees(bad, os.Getenv("HOME")) {
 			t.Errorf("ValidEntryWorktrees(%q) = true", bad)
 		}
 	}
 	// A folder inside home (not home itself) is allowed.
 	inHome := filepath.Join(home, "wt")
-	if !ValidEntryWorktrees(inHome) {
+	if !ValidEntryWorktrees(inHome, os.Getenv("HOME")) {
 		t.Errorf("ValidEntryWorktrees(%q) = false", inHome)
 	}
 	if err := x.r.SetWorktrees(repo, inHome, false); err != nil {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -20,7 +21,7 @@ func TestAttackStatusPlannedEntryBytes(t *testing.T) {
 	plainText := x.run(t, x.repo.Dir)
 	plainJSON := x.run(t, x.repo.Dir, "--json")
 
-	fo, err := workspace.New(xdg.ConfigDir(), x.folder)
+	fo, err := workspace.New(xdg.ConfigDir(env.OS()), x.folder)
 	if err != nil {
 		t.Fatal(err)
 	}

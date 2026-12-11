@@ -9,7 +9,6 @@ import (
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/store"
-	"github.com/amasok/yugao/internal/xdg"
 )
 
 // `yugao web` (openspec/changes/archive/2026-12-07-web-approval design.md 1 章): the TUI's services of the
@@ -43,7 +42,7 @@ func (w *WebServices) Close() error {
 // when another `yugao web` runs on it, when the approval key does not pass its checks, and
 // when no passkey is registered (or their file cannot be trusted).
 func OpenWeb(ctx context.Context, dir string, opts ...Option) (*WebServices, error) {
-	place, err := Locate(ctx, dir)
+	place, err := Locate(ctx, dir, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -105,5 +104,5 @@ func (s *Services) WebCredentials() app.WebCredentials {
 // key is checked as anywhere else (a link, its owner, 0600); there is no repository the
 // view stands in to keep it out of.
 func (c *CrossServices) WebCredentials() app.WebCredentials {
-	return approvalkey.NewWebCredentials(approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName)))
+	return approvalkey.NewWebCredentials(approvalkey.New(filepath.Join(c.configDir, approvalkey.FileName)))
 }

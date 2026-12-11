@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/webauthn"
 	"github.com/amasok/yugao/internal/xdg"
@@ -28,7 +29,7 @@ func TestOpenWeb(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n")
 	r.Commit("base")
-	key := approvalkey.New(filepath.Join(xdg.ConfigDir(), approvalkey.FileName))
+	key := approvalkey.New(filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName))
 	creds := approvalkey.NewWebCredentials(key)
 	t.Cleanup(func() { os.Remove(creds.Path()) })
 	os.Remove(creds.Path())

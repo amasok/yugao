@@ -3,10 +3,10 @@ package app
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
@@ -180,11 +180,12 @@ type ChallengeInput struct {
 var fingerprintRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // NewChallengeInput is the challenge's input for items of repository repo (owner/name),
-// with a new random value. It fails on no items, more than MaxWebScreens, two of one
-// change, an unknown kind or a fingerprint that is not one.
-func NewChallengeInput(repo string, items []ChallengeItem) (ChallengeInput, error) {
+// with a new random value (from the use cases' source of randomness). It fails on no
+// items, more than MaxWebScreens, two of one change, an unknown kind or a fingerprint that
+// is not one.
+func (p *Publish) NewChallengeInput(repo string, items []ChallengeItem) (ChallengeInput, error) {
 	var b [32]byte
-	if _, err := rand.Read(b[:]); err != nil {
+	if _, err := io.ReadFull(p.rand, b[:]); err != nil {
 		return ChallengeInput{}, err
 	}
 	in := ChallengeInput{nonce: base64.RawURLEncoding.EncodeToString(b[:]), repo: repo, items: slices.Clone(items)}

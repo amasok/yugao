@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 )
 
@@ -25,7 +26,7 @@ func TestErrorsInEnglish(t *testing.T) {
 		i18n.Errorf(tStopped, context.Canceled),
 		errEmpty, errNotRegular,
 	}
-	_, err := NewCommand(nil, time.Minute).Ask(context.Background(), "q")
+	_, err := NewCommand(nil, time.Minute, env.OS()).Ask(context.Background(), "q")
 	cases = append(cases, err)
 	for _, err := range cases {
 		if err == nil {

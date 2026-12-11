@@ -3,10 +3,10 @@ package wire
 import (
 	"context"
 	"errors"
-	"os"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/config"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -23,8 +23,9 @@ var ErrApprovalOutside = i18n.Errorf(tApprovalOutside)
 
 // OpenApproval is the approval reader of the repository dir is in (Locate, as the TUI
 // decides): a folder that is not a repository is refused.
-func OpenApproval(ctx context.Context, dir string) (*app.ApprovalShow, error) {
-	place, err := Locate(ctx, dir)
+func OpenApproval(ctx context.Context, dir string, opts ...Option) (*app.ApprovalShow, error) {
+	o := newOptions(opts)
+	place, err := Locate(ctx, dir, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -52,24 +53,26 @@ func OpenApproval(ctx context.Context, dir string) (*app.ApprovalShow, error) {
 	if repo.CommonDir() != loc.Common {
 		return nil, ErrOtherCommonDir
 	}
-	return RepoApproval(repo), nil
+	return RepoApproval(repo, o.env, o.home), nil
 }
 
 // RepoApproval is the approval reader of repo: the MCP server's get_approval, and the
-// CLI's through OpenApproval. The settings are read again on every reading.
-func RepoApproval(repo *gitrepo.Repo) *app.ApprovalShow {
-	home, _ := os.UserHomeDir()
-	return app.NewApprovalShow(readOnly{common: repo.CommonDir()}, repo, app.SystemClock{}, home, approvalSettings)
+// CLI's through OpenApproval. The settings (their file found from e) are read again on
+// every reading. home is the user's home folder ("": none).
+func RepoApproval(repo *gitrepo.Repo, e env.Env, home string) *app.ApprovalShow {
+	return app.NewApprovalShow(readOnly{common: repo.CommonDir()}, repo, app.SystemClock{}, home, approvalSettings(e))
 }
 
-// approvalSettings are [review] reviewers and send; settings that cannot be read are the
-// defaults (the agents' entry points only show them).
-func approvalSettings() ([]string, string) {
-	cfg, err := config.Load()
-	if err != nil {
-		return nil, ""
+// approvalSettings reads [review] reviewers and send from the settings of e; settings
+// that cannot be read are the defaults (the agents' entry points only show them).
+func approvalSettings(e env.Env) func() ([]string, string) {
+	return func() ([]string, string) {
+		cfg, err := config.Load(e)
+		if err != nil {
+			return nil, ""
+		}
+		return cfg.Review.Reviewers, cfg.Review.Send
 	}
-	return cfg.Review.Reviewers, cfg.Review.Send
 }
 
 // readOnly opens the store of the common directory only to read (app.ApprovalStore).

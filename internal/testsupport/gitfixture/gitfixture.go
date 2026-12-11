@@ -33,6 +33,17 @@ var (
 	processWide atomic.Bool
 )
 
+// Vars is a copy of the variables every git of a test runs with (the values Env sets), for
+// an environment made for one test (internal/testsupport/testenv). The ones Env unsets are
+// simply not in it.
+func Vars() map[string]string {
+	out := make(map[string]string, len(gitEnv))
+	for k, v := range gitEnv {
+		out[k] = v
+	}
+	return out
+}
+
 // ProcessEnv sets Env's environment for the whole test binary, from a TestMain before the
 // tests run: for a package whose tests run in parallel, which cannot use t.Setenv. Env
 // then sets nothing (a test that changes one of these with t.Setenv has it back after).

@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/xdg"
@@ -292,7 +293,7 @@ func TestSyncAgentHourLimit(t *testing.T) {
 // Without the approvals' key the MCP server refuses, and makes none.
 func TestSyncNoKeyFromMCP(t *testing.T) {
 	f := published(t)
-	keyPath := filepath.Join(xdg.ConfigDir(), approvalkey.FileName)
+	keyPath := filepath.Join(xdg.ConfigDir(env.OS()), approvalkey.FileName)
 	if err := os.Remove(keyPath); err != nil {
 		t.Fatal(err)
 	}

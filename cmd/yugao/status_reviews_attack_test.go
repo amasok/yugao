@@ -14,6 +14,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/cli"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -46,7 +47,7 @@ func newReviewsEntry(t *testing.T) *reviewsEntry {
 		fakegithub.OtherPR{Number: 7, Title: "見て", Author: "alice", Users: []string{"me"}, UpdatedAt: time.Now()},
 		fakegithub.OtherPR{Number: 8, Title: "no ask", Author: "bob", UpdatedAt: time.Now().Add(-time.Hour)})
 	x := &reviewsEntry{repo: r, fake: fake, others: others, state: state, folder: filepath.Dir(r.Dir)}
-	fo, err := workspace.New(xdg.ConfigDir(), x.folder)
+	fo, err := workspace.New(xdg.ConfigDir(env.OS()), x.folder)
 	if err != nil {
 		t.Fatal(err)
 	}
