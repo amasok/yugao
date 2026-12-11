@@ -138,7 +138,7 @@ func New(tb testing.TB) env.Env            // env.Map(Vars(tb))
 | 4 | `internal/wire` のテストを並列に (`serialTests`・`workspaceMu`・`parallel(t)` を整理)。sync のフックを `Sync` の項目に (design-tests.md 5 章) | `internal/app/sync.go`・`internal/wire/*.go`・`internal/wire/*_test.go` | 段 3 のあと。ghq-anywhere の段 6・8 の wire のテストとは行が違うだけ |
 | 5 | `internal/tui` の `cross*_test.go` 以外を並列に | `internal/tui/*_test.go` (cross を除く) | 段 3 のあと。ghq-anywhere の段 7・8 と別のファイル |
 | 6 | `internal/tui` の `cross*_test.go` を並列に。CI の `-timeout` を見直し、時間を記録 | `internal/tui/cross*_test.go`・`.github/workflows/ci.yml` | ghq-anywhere の段 8 のあと |
-| 7 | (9 章の 12 が A のとき) 3 つのパッケージの外のパッケージの変数を項目に (design-tests.md 3 章)、`app` の待つ長さを項目に、それらのパッケージのうち時間のかかるものを並列に | `internal/app`・`approvalkey`・`workspace`・`store`・`privfile` とその `*_test.go`・`archtest` | 段 6 のあと |
+| 7 | 3 つのパッケージの外のパッケージの変数を項目に (9 章の 12、design-tests.md 3 章。archtest の `packageVars` から外す)、`app` の待つ長さを項目に、それらのパッケージのうち時間のかかるものを並列に | `internal/app`・`approvalkey`・`workspace`・`store`・`privfile`・`gitrepo`・`ghq` (`currentUID`) とその `*_test.go`・`archtest` | 段 6 のあと |
 
 - 段 1 は `cmd/yugao/tui.go`・`internal/wire` を触るが、直す行は ghq-anywhere の段 5〜8 と離れている。ghq-anywhere の段 6 (`internal/ghq/get.go`) より先に入れると、`get.go` を初めから `Env` で書ける。
 - 段 2b は本番の振る舞いが変わる (狭くなる) ただ 1 つの段なので、段 2 と分けて 1 つの PR にする。
@@ -146,21 +146,22 @@ func New(tb testing.TB) env.Env            // env.Map(Vars(tb))
 - 段 4・5 のあとに ghq-anywhere で足すテストは、archtest の 4 で初めから `t.Parallel()` と `testenv` で書く。段 6 の前の `cross*_test.go` は `parallelPackages` の例外 (ファイルの名前で) にしておき、段 6 で外す。
 - 文書: 段 1 で CLAUDE.md のパッケージの表に `internal/env` と `testenv` を足し、`xdg`・`gitrepo` の行に「環境は `Env` から」と書く。段 2b で `gitrepo` の行に「git の環境は `Environ` の 1 か所」と書く。使う人向けの文書は変えない。
 
-## 9. 決めること
+## 9. 決めたこと
 
-1〜6 は決めた (2026-12-11、すべて A)。7 以降は、C4・C5 (全体の見直しの報告) を足したことで新しく決めること。選択肢のうち A がおすすめ。
+2026-12-11 に、すべて A に決めた。1〜6 は先に、7 以降は C4・C5 (全体の見直しの報告) を足したあとに決めた。12 だけは B をすすめていたが、A にした。
 
-1. **`Env` の形**: 決めた: A (`Lookup` と `Environ` の 2 つ)。
-2. **渡し方**: 決めた: A (`wire` は `WithEnv`、下は引数か構造体の項目)。
-3. **テストの環境**: 決めた: A (小さな map の `testenv`)。
-4. **並列の書き方**: 決めた: A (各テストの頭に `t.Parallel()`、archtest で確かめる)。
-5. **プロセスで 1 つのもの**: 決めた: A (直列に残し、archtest の例外の表に書く)。ただし 7・8 で、sync のフックと言語の扱いを決め直す。`t.Chdir` は A のまま直列。
-6. **段の順**: 決めた: A (仕組み → gitrepo → webui → wire → tui の cross 以外 → tui の cross)。段 2b・7 はこの順の間とあとに足すだけで、順は変えない (13)。
-7. **sync のフック** (5 の A を変える): A `Sync` の項目にして並列にする (design-tests.md 5 章。本番の `ApplyHookForTests` が消え、直列のテストが 2 つ減る) / B 5 の A のとおり、プロセスで 1 つのまま直列に残す。
-8. **言語の既定** (5 の A を広げる): A 本番の 272 か所はそのまま。テストは `i18n.SetDefaultForTests` 1 つにまとめ (14 の写しを消す)、エラーだけを見るテストは `i18n.Message(i18n.En, err)` で比べて並列に、ほかは直列 (design-tests.md 4 章) / B 言語をユースケースの項目 (`wire` の Option) で渡し、`Default()` を読むのを `Error()` だけにする (15 のパッケージ・約 66 ファイルの本番が変わる。この Issue の外に広がる)。
-9. **待つ時間** (C4 の時計。12 が A のときだけ段 7 で効く。12 が B なら決めなくてよい): A 待つ長さを構造体の項目にし、テストは短い値を入れる。タイマーは本物のまま (design-tests.md 3 章) / B `Clock` に `After`・`NewTicker` を足し、偽の時計で進める (新しい仕組みが要り、待つ所すべてを書き直す)。
-10. **git の環境をまとめるときの中身** (C5): A 1 つの表にまとめ、外す変数をそろえる (design-process.md 3.4。`Read`・`Ghq` は外すものが増える。`Net` は ssh と askpass の 3 つだけ残す。ghq-anywhere の `ghq get` の Policy は ghq-anywhere の段 6 で決め、承認済みのその設計は変えない) / B 置き場所だけ 1 つにして、今の 3 通りの外す変数をそのまま残す (振る舞いは変わらないが、ずれも残る)。
-11. **git の環境の決まりの置き場所**: A `gitrepo.Environ` (git を知っているパッケージ)。`ghq` が `gitrepo` を import する (archtest の `adapterImports` に 1 行) / B `internal/env` に `GitEnviron` を置く (`common` の層に git の知識が入る)。
-12. **3 つのパッケージの外のパッケージの変数** (`writeKey`・`currentUID`・`statPath`・`lstatPath`・`openHook`・`stillHook`・`worktreesBudget`・`betweenLookAndOpen`、`app` の `waitPoll`・`plannedRepoWait`): A 段 7 で項目か引数に替え、テストの時間を測って長いパッケージを並列にする / B 替えずに残し、段 3 の `packageVars` の表 (わけつき) に入れて、新しく増やすことだけを断る。段 7 は作らない (これらは失敗を差し込むための口で、守りのコードの形を広げるほどの効き目が見えない。並列は要るとき別の Issue)。**B をすすめる** (この項だけ B)。
-13. **段の分け方**: A 段 2b (git の環境) を段 2 と分けて 1 つの PR にし、テストの道具 (`SetDefaultForTests`・`ProcessEnv`) は段 3 に入れる (8 章) / B 段 2 に git の環境を入れ、テストの道具も段 2 に入れる (段 2 が大きくなり、振る舞いの変わる所が埋もれる)。
-14. **ホームのエラー** (C15): A `wire.newOptions` で 1 回だけ決め、エラーは今と同じく「ホームなし」(2.1) / B ホームが分からなければ起動を止める (今は起動できる環境で止まるようになる)。
+1. **`Env` の形**: A (`Lookup` と `Environ` の 2 つ)。
+2. **渡し方**: A (`wire` は `WithEnv`、下は引数か構造体の項目)。
+3. **テストの環境**: A (小さな map の `testenv`)。
+4. **並列の書き方**: A (各テストの頭に `t.Parallel()`、archtest で確かめる)。
+5. **プロセスで 1 つのもの**: A (直列に残し、archtest の例外の表に書く)。ただし sync のフックは 7、言語は 8 のとおり。`t.Chdir` は直列のまま。
+6. **段の順**: A (仕組み → gitrepo → webui → wire → tui の cross 以外 → tui の cross)。段 2b・7 はこの順の間とあとに足すだけ (13)。
+7. **sync のフック**: A (`Sync` の項目にして並列に。本番の `ApplyHookForTests` が消え、直列のテストが 2 つ減る。design-tests.md 5 章)。選ばなかった案: B プロセスで 1 つのまま直列。
+8. **言語の既定**: A (本番の 272 か所はそのまま。テストは `i18n.SetDefaultForTests` 1 つにまとめ、エラーだけを見るテストは `i18n.Message(i18n.En, err)` で比べて並列に、ほかは直列。design-tests.md 4 章)。選ばなかった案: B 言語をユースケースの項目 (`wire` の Option) で渡す (15 のパッケージ・約 66 ファイルの本番が変わる)。
+   - のちの課題: B (言語をユースケースに渡し、`Default()` を読むのを `Error()` だけにする) は、この Issue の外で別に考える。
+9. **待つ時間**: A (待つ長さを構造体の項目にし、テストは短い値を入れる。タイマーは本物のまま。段 7、design-tests.md 3 章)。選ばなかった案: B `Clock` に `After`・`NewTicker` を足した偽の時計 (新しい仕組みが要り、待つ所すべてを書き直す)。
+10. **git の環境をまとめるときの中身**: A (1 つの表にまとめ、外す変数をそろえる。design-process.md 3.4。`Read`・`Ghq` は外すものが増え、`Net` は ssh と askpass の 3 つだけ残す。ghq-anywhere の `ghq get` の Policy は ghq-anywhere の段 6 で決め、承認済みのその設計は変えない)。選ばなかった案: B 置き場所だけ 1 つにし、今の 3 通りの外す変数を残す (ずれが残る)。
+11. **git の環境の決まりの置き場所**: A (`gitrepo.Environ`。`ghq` が `gitrepo` を import し、archtest の `adapterImports` に 1 行)。選ばなかった案: B `internal/env` に `GitEnviron` (`common` の層に git の知識が入る)。
+12. **3 つのパッケージの外のパッケージの変数**: A (段 7 で `writeKey`・`currentUID`・`statPath`・`lstatPath`・`openHook`・`stillHook`・`placeHook`・`migrateStepHook`・`backupHook`・`worktreesBudget`・`betweenLookAndOpen`、`app` の `waitPoll`・`plannedRepoWait` を持ち主の構造体の項目か引数に替え、archtest の `packageVars` から外す。テストの時間を測り、長いパッケージを並列に。tasks.md 7 章)。選ばなかった案: B 替えずに `packageVars` に残し、新しく増やすことだけを断る (失敗を差し込む口で、守りのコードの形を広げるほどの効き目が見えない、として B をすすめていた)。
+13. **段の分け方**: A (段 2b の git の環境を段 2 と分けて 1 つの PR に、テストの道具 `SetDefaultForTests`・`ProcessEnv` は段 3 に。8 章)。選ばなかった案: B 段 2 にまとめる (振る舞いの変わる所が埋もれる)。
+14. **ホームのエラー** (C15): A (`wire.newOptions` で 1 回だけ決め、エラーは今と同じく「ホームなし」。2.1)。選ばなかった案: B ホームが分からなければ起動を止める。

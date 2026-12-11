@@ -52,18 +52,18 @@ wire の今の `serialTests` は、段 4 で 1 つずつ次のように決め、
 | `runGH` | `github/gh.go:41` | 消す。`execRun` は `env.Command(ctx, e, "gh", …)`。テストは偽の `gh` を置いた `PATH` を渡す | 1 |
 | `start` | `browser/browser.go:51` | 消す。`start(e, url)` が `e` の `PATH` で `open`・`xdg-open` を引く。テストは偽のコマンドを置いた `PATH` と `DISPLAY` を渡し、偽のコマンドが書いたファイルで URL を確かめる | 1 |
 | `localRemotes` | `gitrepo/push.go:41` | 消す。テストは `RedirectRepoForTests` (リポジトリごと。付け替えの間は `file` を許す) を使う | 2 |
-| `waitPoll` | `app/wait.go:27` | A: `Query.waitPoll` (`New` で `time.Second`。`Cross.peekMax` と同じ形)。テストは項目を書き換える。B: 残す (`packageVars`) | design.md 9 章の 12 (A なら 7) |
-| `plannedRepoWait` | `app/planned.go:58` | A: 持ち主の構造体の項目 (`peekMax` と同じ形)。B: 残す (`packageVars`) | design.md 9 章の 12 (A なら 7) |
-| `writeKey` | `approvalkey/approvalkey.go:281` | design.md 9 章の 12 (A なら構造体の項目か関数の引数、B なら残す) | design.md 9 章の 12 (A なら 7) |
-| `currentUID` | `workspace`・`approvalkey`・`gitrepo`・`store`・`ghq` の `owner_*.go` | design.md 9 章の 12 (A なら構造体の項目か関数の引数、B なら残す) | design.md 9 章の 12 (A なら 7) |
-| `statPath`・`lstatPath`・`openHook`・`worktreesBudget` | `workspace/worktrees.go:43,454`・`scan.go:142` | design.md 9 章の 12 (A なら構造体の項目か関数の引数、B なら残す) | design.md 9 章の 12 (A なら 7) |
-| `openHook`・`stillHook`・`placeHook`・`migrateStepHook`・`backupHook` | `store/existing.go:379,383,541`・`store/store.go:300` | design.md 9 章の 12 (A なら構造体の項目か関数の引数、B なら残す) | design.md 9 章の 12 (A なら 7) |
-| `betweenLookAndOpen` | `privfile/dir.go:175` | design.md 9 章の 12 (A なら構造体の項目か関数の引数、B なら残す) | design.md 9 章の 12 (A なら 7) |
+| `waitPoll` | `app/wait.go:27` | `Query.waitPoll` (`New` で `time.Second`。`Cross.peekMax` と同じ形)。テストは項目を書き換える | 7 |
+| `plannedRepoWait` | `app/planned.go:58` | 持ち主の構造体の項目 (`peekMax` と同じ形) | 7 |
+| `writeKey` | `approvalkey/approvalkey.go:281` | 持ち主の構造体の項目か関数の引数 (design.md 9 章の 12) | 7 |
+| `currentUID` | `workspace`・`approvalkey`・`gitrepo`・`store`・`ghq` の `owner_*.go` | 持ち主の構造体の項目か関数の引数 (design.md 9 章の 12) | 7 |
+| `statPath`・`lstatPath`・`openHook`・`worktreesBudget` | `workspace/worktrees.go:43,454`・`scan.go:142` | 持ち主の構造体の項目か関数の引数 (design.md 9 章の 12) | 7 |
+| `openHook`・`stillHook`・`placeHook`・`migrateStepHook`・`backupHook` | `store/existing.go:379,383,541`・`store/store.go:300` | 持ち主の構造体の項目か関数の引数 (design.md 9 章の 12) | 7 |
+| `betweenLookAndOpen` | `privfile/dir.go:175` | 持ち主の構造体の項目か関数の引数 (design.md 9 章の 12) | 7 |
 | `openLoopback` | `cmd/yugao/web.go:21` | 残す。`func(env.Env, string) error` の変数にし (既定は `browser.OpenLoopback`)、`web_attack_test.go:111,143` は今までどおり差し替える (やめると `env.OS()` で動く `cmd/yugao` のテストが本物の `open` を動かす) | 1 |
 | `webStarted`・`readBuildInfo` | `cmd/yugao/web.go:24`・`main.go:39` | 残す (`packageVars`。`cmd/yugao` のテストは並列にしない) | — |
 
 - 時計: `Clock` は `Now` だけで、待つ所 (`app/wait.go:51-53`・`cross.go:359,817`・`status.go:391`) は本物の `time.NewTimer`・`NewTicker` を使う。待つ長さは構造体の項目 (`peekMax`・`syncMax`・`waitPoll`・`plannedRepoWait`) にして、テストは短い値を入れる。偽の時計 (`Clock` に `After`・`NewTicker` を足す) は作らない (design.md 9 章の 9)。今テストが書き換える待つ長さは `waitPoll`・`plannedRepoWait` だけで、ほかはもう項目になっている。
-- 段 3 で `archtest` に表 `packageVars` (今あるパッケージの変数で、テストが書き換えてよいもの、とわけ) を作り、本番のコードで関数の値や `time.Duration` のパッケージの変数を新しく作ることを断る。段が進むたびに表から消す。
+- 段 3 で `archtest` に表 `packageVars` (今あるパッケージの変数で、テストが書き換えてよいもの、とわけ) を作り、本番のコードで関数の値や `time.Duration` のパッケージの変数を新しく作ることを断る。段が進むたびに表から消す。段 7 の変数 (段の列が 7 のもの) は段 3 で表に入れ、段 7 で消す。
 
 ## 4. 言語の既定 (`i18n.Default`)
 
