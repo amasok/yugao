@@ -22,6 +22,7 @@ import (
 
 // core.bare as git reads a boolean: any other non-zero number is true as well.
 func TestHostAttackParseCoreNumbers(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"[core]\n\tbare = 00\n":        false,
 		"[core]\n\tbare = 0\n":         false,
@@ -43,6 +44,7 @@ func TestHostAttackParseCoreNumbers(t *testing.T) {
 
 // core.worktree in any spelling is seen, also on the section's line and in another case.
 func TestHostAttackParseCoreWorktreeSpellings(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{
 		"[core]\n\tworktree = /x\n",
 		"[core]\n\tWorkTree = /x\n",
@@ -62,6 +64,7 @@ func TestHostAttackParseCoreWorktreeSpellings(t *testing.T) {
 // A form 1 repository whose config is too large or not a regular file is not taken for
 // a normal one that is bare: it is refused, or at least not found as FormNormal.
 func TestHostAttackFormDotGitUnreadableConfig(t *testing.T) {
+	t.Parallel()
 	for name, spoil := range map[string]func(cfg string){
 		"huge": func(cfg string) {
 			b, _ := os.ReadFile(cfg)
@@ -95,6 +98,7 @@ func TestHostAttackFormDotGitUnreadableConfig(t *testing.T) {
 
 // Form 2's gitfile in odd spellings.
 func TestHostAttackDotBareGitfileSpellings(t *testing.T) {
+	t.Parallel()
 	cases := map[string]bool{
 		"gitdir: .bare":       true,
 		"gitdir: .bare\r\n":   true,
@@ -121,6 +125,7 @@ func TestHostAttackDotBareGitfileSpellings(t *testing.T) {
 
 // A form 2 gitfile that is a FIFO, a link, or a folder.
 func TestHostAttackDotBareGitfileKinds(t *testing.T) {
+	t.Parallel()
 	for name, mk := range map[string]func(p string){
 		"fifo":   func(p string) { syscall.Mkfifo(p, 0o644) },
 		"link":   func(p string) { os.Symlink(".bare/config", p) },
@@ -147,6 +152,7 @@ func TestHostAttackDotBareGitfileKinds(t *testing.T) {
 
 // Form 3: HEAD, objects and refs of the wrong kind, a name that is only ".git".
 func TestHostAttackNameGitKinds(t *testing.T) {
+	t.Parallel()
 	for name, spoil := range map[string]func(dir string){
 		"HEAD fifo": func(d string) { os.Remove(filepath.Join(d, "HEAD")); syscall.Mkfifo(filepath.Join(d, "HEAD"), 0o644) },
 		"HEAD link": func(d string) {
@@ -207,6 +213,7 @@ func TestHostAttackNameGitKinds(t *testing.T) {
 // A bare repository found as a name.git that is nested: its worktrees place may not be
 // the repository itself or inside it.
 func TestHostAttackNameGitPlaceInsideItself(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	for _, place := range []string{b.Dir, filepath.Join(b.Dir, "refs"), filepath.Join(b.Dir, "worktrees")} {
 		w, err := RepoWorktrees(b.Dir, place, os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
@@ -219,6 +226,7 @@ func TestHostAttackNameGitPlaceInsideItself(t *testing.T) {
 // A bare repository's HEAD naming a branch: the worktree of that branch is not planned,
 // in every spelling of HEAD; a detached or odd HEAD leaves every worktree planned.
 func TestHostAttackHeadSpellings(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"ref: refs/heads/main\n":                     "main",
 		"ref: refs/heads/main":                       "main",
@@ -254,6 +262,7 @@ func TestHostAttackHeadSpellings(t *testing.T) {
 
 // A HEAD that is a link or a FIFO is not read (and does not block).
 func TestHostAttackHeadKinds(t *testing.T) {
+	t.Parallel()
 	for name, mk := range map[string]func(p string){
 		"fifo": func(p string) { syscall.Mkfifo(p, 0o644) },
 		"link": func(p string) { os.Symlink("/etc/hostname", p) },
@@ -278,6 +287,7 @@ func TestHostAttackHeadKinds(t *testing.T) {
 // A worktree of a bare repository whose folder is a link to another one of the same
 // repository, and whose gitfile names the record of another worktree, are not given twice.
 func TestHostAttackBareWorktreeAliases(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	os.Symlink(filepath.Join(b.Dir, "feat"), filepath.Join(b.Dir, "alias"))
 	w, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
@@ -304,6 +314,7 @@ func TestHostAttackBareWorktreeAliases(t *testing.T) {
 // folders.toml that cannot be used (broken, huge, a FIFO) holds the first write unless
 // the caller says it may go, and then nothing is written; with leave the write goes on.
 func TestHostAttackFoldersUnusableFirstWrite(t *testing.T) {
+	t.Parallel()
 	for name, mk := range map[string]func(p string){
 		"broken": func(p string) { os.WriteFile(p, []byte("[[folder]\n"), 0o600) },
 		"huge":   func(p string) { os.WriteFile(p, []byte("# "+strings.Repeat("x", MaxFile)+"\n"), 0o600) },
@@ -365,6 +376,7 @@ func asUnmovable(err error, out **UnmovableError) bool {
 // folders.toml with more than 1,000 repositories: the surplus is counted and holds the
 // first write; folders.toml is never changed, with or without leave.
 func TestHostAttackFoldersOver1000(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	os.MkdirAll(x.cfg, 0o700)
 	var sb strings.Builder
@@ -399,6 +411,7 @@ func TestHostAttackFoldersOver1000(t *testing.T) {
 // Two writers racing the first write of one folders.toml: one repos.toml, both entries,
 // and what the first made is not made again from folders.toml.
 func TestHostAttackFirstWriteRace(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	x.folder(t, "acme", "", Repo{Name: "api", GitHub: "acme/api"})
 	var wg sync.WaitGroup
@@ -430,6 +443,7 @@ func TestHostAttackFirstWriteRace(t *testing.T) {
 // Remove and SetWorktrees under a registration that may not be used write nothing; and
 // SetWorktrees with a bad place is refused before anything is written.
 func TestHostAttackChangeRefused(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	os.MkdirAll(x.cfg, 0o700)
 	p := filepath.Join(x.cfg, ReposFile)
@@ -461,6 +475,7 @@ func TestHostAttackChangeRefused(t *testing.T) {
 // A path that is the settings' folder spelt through a link, or its parent's child, and
 // the home folder spelt in another way, may not be registered.
 func TestHostAttackAddPaths(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	os.MkdirAll(x.cfg, 0o700)
 	home, _ := os.UserHomeDir()
@@ -481,6 +496,7 @@ func TestHostAttackAddPaths(t *testing.T) {
 // The same github registered at two paths (two clones) is allowed, and a path entry and
 // a path-less one for the same github both stay.
 func TestHostAttackSameGitHubTwoPaths(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	a := gitfixture.New(t)
 	b := gitfixture.New(t)
@@ -498,6 +514,7 @@ func TestHostAttackSameGitHubTwoPaths(t *testing.T) {
 // and a name side by side are both given; 2,001 names of one folder do not hide the
 // exact spelling.
 func TestHostAttackLocateAmbiguous(t *testing.T) {
+	t.Parallel()
 	base, _ := filepath.EvalSymlinks(t.TempDir())
 	od := filepath.Join(base, "github.com", "acme")
 	os.MkdirAll(od, 0o755)
@@ -511,6 +528,7 @@ func TestHostAttackLocateAmbiguous(t *testing.T) {
 // Locate gives the repository's own folder, not a path through the root's link: a root
 // reached by a link is the caller's (ghq's) business, but nothing below it may be one.
 func TestHostAttackLocateNameGitLink(t *testing.T) {
+	t.Parallel()
 	base, _ := filepath.EvalSymlinks(t.TempDir())
 	od := filepath.Join(base, "github.com", "acme")
 	os.MkdirAll(od, 0o755)
@@ -524,6 +542,7 @@ func TestHostAttackLocateNameGitLink(t *testing.T) {
 
 // Locate names with traversal and odd characters give nothing and touch nothing.
 func TestHostAttackLocateBadNames(t *testing.T) {
+	t.Parallel()
 	base, _ := filepath.EvalSymlinks(t.TempDir())
 	os.MkdirAll(filepath.Join(base, "github.com", "acme", "api"), 0o755)
 	for _, gh := range []string{"", "/", "acme", "acme/", "/api", "acme/..", "../acme/api", "acme/api/x", "acme/a\x00pi", "acme/ap i", "acme/api\n", ".git/x", "acme/.git"} {
@@ -536,6 +555,7 @@ func TestHostAttackLocateBadNames(t *testing.T) {
 // git reads core.bare = 2, -1, 0x1, 1k as true and 0, 0x0, "" as false; a value that is
 // not a boolean (git stops on it) is marked bad, even when a good one follows.
 func TestAttackHostParseCoreNumbers(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]bool{"2": true, "-1": true, "0x1": true, "0X10": true, "+1": true, "010": true, "1k": true, "0": false, "0x0": false, "-0": false, "": false, "Off": false} {
 		c := parseCore([]byte("[core]\n\tbare = " + in + "\n"))
 		if c.bare != want || c.badBare {
@@ -562,6 +582,7 @@ func TestAttackHostParseCoreNumbers(t *testing.T) {
 // A form 1 repository whose config is over 64 KiB, a FIFO or a link is not found as the
 // normal form (nor any form): its core.bare cannot be read. No config at all is normal.
 func TestAttackHostFormDotGitUnreadableConfig(t *testing.T) {
+	t.Parallel()
 	for name, spoil := range map[string]func(cfg string){
 		"huge": func(cfg string) {
 			b, _ := os.ReadFile(cfg)
@@ -601,6 +622,7 @@ func TestAttackHostFormDotGitUnreadableConfig(t *testing.T) {
 
 // An absolute worktrees place with a newline or another control character is refused.
 func TestAttackHostSetWorktreesControl(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	for _, s := range []string{"/a\nb", "/a\rb", "/a\x1bb", "/a\x7fb"} {
 		if err := x.r.SetWorktrees("a/b", s, true); err == nil {
@@ -616,6 +638,7 @@ func TestAttackHostSetWorktreesControl(t *testing.T) {
 // path that is a link to a folder holding the settings' folder makes the registration
 // unusable.
 func TestAttackHostAddPathThroughLinkToSettings(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	os.MkdirAll(x.cfg, 0o700)
 	link := filepath.Join(x.base, "cfglink")

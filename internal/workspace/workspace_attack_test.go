@@ -18,6 +18,7 @@ import (
 // A lock left by a dead yugao is taken over by one process only: with many waiting at
 // once none of the writes is lost.
 func TestAttackStaleLockTakeoverLosesNoWrite(t *testing.T) {
+	t.Parallel()
 	for round := range 5 {
 		x := newFixture(t)
 		if err := os.MkdirAll(x.cfg, 0o700); err != nil {
@@ -57,6 +58,7 @@ func TestAttackStaleLockTakeoverLosesNoWrite(t *testing.T) {
 // A lock whose holder is alive is not taken over, however old its file looks: a takeover
 // by the file's age let a waiter remove the lock another had just taken (issue #39).
 func TestAttackLiveLockIsNotTakenOverByAge(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	if err := os.MkdirAll(x.cfg, 0o700); err != nil {
 		t.Fatal(err)
@@ -88,6 +90,7 @@ func TestAttackLiveLockIsNotTakenOverByAge(t *testing.T) {
 }
 
 func TestAttackConcurrentAddRemoveKeepsFileValid(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	var wg sync.WaitGroup
 	for i := range 10 {
@@ -123,6 +126,7 @@ func TestAttackConcurrentAddRemoveKeepsFileValid(t *testing.T) {
 }
 
 func TestAttackBounds(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	var repos []Repo
 	for i := range MaxRepos {
@@ -165,6 +169,7 @@ func TestAttackBounds(t *testing.T) {
 }
 
 func TestAttackFileSizeBoundary(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	os.MkdirAll(x.cfg, 0o700)
 	p := filepath.Join(x.cfg, FoldersFile)
@@ -195,6 +200,7 @@ func TestAttackFileSizeBoundary(t *testing.T) {
 }
 
 func TestAttackSymlinkedSettingsFolderAndLock(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	real := filepath.Join(t.TempDir(), "real")
 	os.Mkdir(real, 0o700)
@@ -212,6 +218,7 @@ func TestAttackSymlinkedSettingsFolderAndLock(t *testing.T) {
 }
 
 func TestAttackLockIsALinkToVictim(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	os.MkdirAll(x.cfg, 0o700)
 	victim := filepath.Join(t.TempDir(), "victim")
@@ -231,6 +238,7 @@ func TestAttackLockIsALinkToVictim(t *testing.T) {
 }
 
 func TestAttackRegistrationOfAnotherPathIsNotUsed(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	os.MkdirAll(x.cfg, 0o700)
 	for _, p := range []string{x.org + "/", x.org + "/../acme", strings.ToUpper(x.org), "acme", x.org + "/."} {
@@ -243,6 +251,7 @@ func TestAttackRegistrationOfAnotherPathIsNotUsed(t *testing.T) {
 }
 
 func TestAttackNames(t *testing.T) {
+	t.Parallel()
 	bad := []string{"a\x1b[2Jb", "a‮b", "a\nb", "a\tb", "a\x7fb", strings.Repeat("a", 256), "a⁦b", "a\U000e0041b", "\xff\xfe", "a\\b", "a\x85b"}
 	for _, n := range bad {
 		if ValidName(n) {
@@ -267,6 +276,7 @@ func TestAttackNames(t *testing.T) {
 }
 
 func TestAttackGitHubOf(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"https://github.com/a/b":                                 "a/b",
 		"https://github.com/a/b.git":                             "a/b",
@@ -300,6 +310,7 @@ func TestAttackGitHubOf(t *testing.T) {
 }
 
 func TestAttackReadGitHubFromConfig(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	cases := map[string]string{
 		"two remotes, origin wins": "[remote \"up\"]\n\turl = https://github.com/u/up\n[remote \"origin\"]\n\turl = https://github.com/a/origin\n",
@@ -331,6 +342,7 @@ func TestAttackReadGitHubFromConfig(t *testing.T) {
 }
 
 func TestAttackScanSpecialEntries(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	x.repo(t, "good", origin("https://github.com/acme/good"))
 	x.repo(t, "bad\x1b[2Jname", "")
@@ -401,6 +413,7 @@ func TestAttackScanSpecialEntries(t *testing.T) {
 }
 
 func TestAttackScanManyEntries(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	for i := range MaxEntries + 30 {
 		os.Mkdir(filepath.Join(x.org, fmt.Sprintf("d%05d", i)), 0o755)
@@ -416,6 +429,7 @@ func TestAttackScanManyEntries(t *testing.T) {
 
 // The folder swapped for a link, or removed, between New and Scan/CheckRepo.
 func TestAttackScanFolderGone(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	x.repo(t, "api", "")
 	os.RemoveAll(x.org)

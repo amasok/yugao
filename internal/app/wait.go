@@ -47,7 +47,11 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 	}
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
-	tick := time.NewTicker(q.waitPoll)
+	poll := q.waitPoll
+	if poll <= 0 {
+		poll = time.Second
+	}
+	tick := time.NewTicker(poll)
 	defer tick.Stop()
 	dv, _ := q.store.(DataVersioner)
 	var last int64

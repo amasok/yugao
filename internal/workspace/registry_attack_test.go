@@ -17,6 +17,7 @@ import (
 // workspace_test.go): its file and folder, its lock, its bounds.
 
 func TestRegistryAttackRefused(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, x *regFixture){
 		"broken": func(t *testing.T, x *regFixture) {
 			os.MkdirAll(x.cfg, 0o700)
@@ -70,6 +71,7 @@ func TestRegistryAttackRefused(t *testing.T) {
 // A settings' folder that is a link, or writable by others, is neither read nor written,
 // and nothing is written into where the link points.
 func TestRegistryAttackSettingsFolder(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	real := filepath.Join(t.TempDir(), "real")
 	os.Mkdir(real, 0o700)
@@ -100,6 +102,7 @@ func TestRegistryAttackSettingsFolder(t *testing.T) {
 // The settings' folder inside a registered path (a sandbox can write there) makes the
 // registration unused, and is not written.
 func TestRegistryAttackSettingsInsideARepo(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	repo := filepath.Join(x.base, "api")
 	cfg := filepath.Join(repo, ".config", "yugao")
@@ -131,6 +134,7 @@ func TestRegistryAttackSettingsInsideARepo(t *testing.T) {
 }
 
 func TestRegistryAttackLockIsALinkToVictim(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	os.MkdirAll(x.cfg, 0o700)
 	victim := filepath.Join(t.TempDir(), "victim")
@@ -149,6 +153,7 @@ func TestRegistryAttackLockIsALinkToVictim(t *testing.T) {
 }
 
 func TestRegistryAttackFIFO(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{ReposFile, FoldersFile} {
 		x := newReg(t)
 		os.MkdirAll(x.cfg, 0o700)
@@ -170,6 +175,7 @@ func TestRegistryAttackFIFO(t *testing.T) {
 }
 
 func TestRegistryAttackFileSizeBoundary(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	os.MkdirAll(x.cfg, 0o700)
 	p := filepath.Join(x.cfg, ReposFile)
@@ -184,6 +190,7 @@ func TestRegistryAttackFileSizeBoundary(t *testing.T) {
 }
 
 func TestRegistryAttackBounds(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	var b strings.Builder
 	b.WriteString("version = 1\n")
@@ -206,6 +213,7 @@ func TestRegistryAttackBounds(t *testing.T) {
 }
 
 func TestRegistryAttackConcurrentWrites(t *testing.T) {
+	t.Parallel()
 	x := newReg(t)
 	x.folder(t, "acme", "", Repo{Name: "api"})
 	var wg sync.WaitGroup

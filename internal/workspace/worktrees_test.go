@@ -66,6 +66,7 @@ func branches(w Worktrees) string {
 }
 
 func TestValidWorktrees(t *testing.T) {
+	t.Parallel()
 	for s, want := range map[string]bool{
 		".worktrees": true, "wt": true, "a/b/c": true, "a/b/c/d": false, "": false, "/abs": false,
 		"../x": false, "a/../b": false, "a//b": false, "a/": false, "./a": false, ".git": false, "a/.GIT": false,
@@ -78,6 +79,7 @@ func TestValidWorktrees(t *testing.T) {
 }
 
 func TestValidBranch(t *testing.T) {
+	t.Parallel()
 	for s, want := range map[string]bool{
 		"main": true, "feat/login": true, "fix-1.2": true, "日本語": true,
 		"": false, "-x": false, "/x": false, "x/": false, "a..b": false, "a@{b": false, "a//b": false,
@@ -94,6 +96,7 @@ func TestValidBranch(t *testing.T) {
 // SetWorktrees writes the place, keeps the repositories, and "" takes it out; a place of
 // the wrong form is refused when written and skipped when read.
 func TestSetWorktrees(t *testing.T) {
+	t.Parallel()
 	x := newFixture(t)
 	if err := x.f.Add([]Repo{{Name: "api", GitHub: "acme/api"}, {Name: "web"}}); err != nil {
 		t.Fatal(err)
@@ -138,6 +141,7 @@ func TestSetWorktrees(t *testing.T) {
 // Real worktrees are found in the order of their folders, detached ones counted, dotted
 // ones left out; no place is no worktree.
 func TestWorktreesFound(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	if w := x.scan(t); len(w.List) != 0 || w.Excluded != 0 {
 		t.Fatalf("no place: %+v", w)
@@ -160,6 +164,7 @@ func TestWorktreesFound(t *testing.T) {
 
 // A relative gitdir (git's worktree.useRelativePaths) checks out too.
 func TestWorktreesRelativePaths(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	w := x.add(t, "rel", "rel")
 	id := filepath.Join(x.git, "worktrees", "rel")
@@ -176,6 +181,7 @@ func TestWorktreesRelativePaths(t *testing.T) {
 
 // Attacks (design.md 8 章の 3): none of them is listed, the others still are.
 func TestWorktreesAttacks(t *testing.T) {
+	t.Parallel()
 	other := gitfixture.New(t)
 	other.Git("worktree", "add", "-q", "-b", "o", filepath.Join(other.Dir, "ow"))
 	otherRecord := filepath.Join(other.Dir, ".git", "worktrees", "ow")
@@ -302,6 +308,7 @@ func TestWorktreesAttacks(t *testing.T) {
 
 // The place a link, or a file: nothing is looked for there.
 func TestWorktreesPlaceALink(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	x.add(t, "a", "a")
 	moved := filepath.Join(t.TempDir(), "wts")
@@ -319,6 +326,7 @@ func TestWorktreesPlaceALink(t *testing.T) {
 // A thousand children: at most MaxWorktrees are looked at (of at most worktreesRead read),
 // the rest counted, those beyond worktreesRead too.
 func TestWorktreesBounds(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	x.add(t, "000", "zero")
 	for i := range 1000 {

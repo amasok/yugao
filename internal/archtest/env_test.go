@@ -415,6 +415,8 @@ var parallelPackages = []string{
 	"internal/webui", // 段 3
 	"internal/wire",  // 段 4
 	"internal/tui",   // 段 5 (cross*_test.go: serialFiles)
+	// 段 7: 38.6 s (-race 43 s) serial.
+	"internal/workspace",
 }
 
 // serialFiles are the test files of parallelPackages, by package, whose tests stay serial
@@ -428,6 +430,10 @@ var serialFiles = map[string][]struct{ pattern, why string }{
 // (they change what the process shares: serialCalls, t.Chdir). go test runs no parallel
 // test until the serial ones are done.
 var serialTests = map[string]map[string]string{
+	"internal/workspace": {
+		"TestTextsInEnglish":                    langDefault,
+		"TestAttackRefusedAndRepoErrorLanguage": "i18n.SetDefault: RepoError.Error is in i18n.Default()",
+	},
 	"internal/wire": {
 		// Time: the store's busy_timeout and how long the lock is held (design-tests.md 2 章).
 		"TestAttackMigrateBusy": "busy_timeout and the lock's time",

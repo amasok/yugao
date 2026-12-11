@@ -42,6 +42,7 @@ func watchStats(t *testing.T, pr *probe) func() []string {
 }
 
 func TestWorktreesPathElsewhereIsNotLookedAt(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		// write rewrites a file of the worktree wt (record rec) to spell a path under alt,
@@ -86,6 +87,7 @@ func TestWorktreesPathElsewhereIsNotLookedAt(t *testing.T) {
 
 // Paths of another machine (autofs's /net/<host>) in each file are never looked at.
 func TestWorktreesNetPathIsNotLookedAt(t *testing.T) {
+	t.Parallel()
 	const host = "/net/yugao-test-host/x"
 	for _, tc := range []struct {
 		name  string
@@ -116,6 +118,7 @@ func TestWorktreesNetPathIsNotLookedAt(t *testing.T) {
 
 // A place that may not be read: the error is a fixed sentence, with no path in it.
 func TestWorktreesErrorHasNoPath(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root reads every folder")
 	}
@@ -139,6 +142,7 @@ func TestWorktreesErrorHasNoPath(t *testing.T) {
 }
 
 func TestValidBranchUnicodeSpaces(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{"a b", "a　b", "a b", "a b", "a\u0085b", "a b"} {
 		if ValidBranch(s) {
 			t.Errorf("ValidBranch(%q) = true", s)

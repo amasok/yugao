@@ -37,6 +37,7 @@ func swapOnResolve(t *testing.T, pr *probe, p, target string) {
 }
 
 func TestWorktreesGitSwappedForALinkIsNotFollowed(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	x.add(t, "a", "alpha")
 	other := gitfixture.New(t)
@@ -48,6 +49,7 @@ func TestWorktreesGitSwappedForALinkIsNotFollowed(t *testing.T) {
 }
 
 func TestWorktreesPlaceSwappedForALinkIsNotFollowed(t *testing.T) {
+	t.Parallel()
 	x := newWT(t)
 	if err := os.MkdirAll(filepath.Join(x.wts, "sub"), 0o755); err != nil {
 		t.Fatal(err)

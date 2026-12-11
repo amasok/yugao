@@ -589,7 +589,7 @@ func (s *Store) migrateFrom(ctx context.Context, from int) error {
 				return failed(i+1, err)
 			}
 		}
-		if s.o.migrateStep != nil {
+		if s.o != nil && s.o.migrateStep != nil {
 			s.o.migrateStep(i + 1)
 		}
 	}
