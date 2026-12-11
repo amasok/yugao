@@ -11,17 +11,6 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// withLang runs the rest of the test with i18n's default language l (the language
-// readmodel's text is made in, which the root sets to the server's: design.md 4.3, 7 章),
-// and puts it back to Japanese after it. Not with t.Parallel (t.Setenv forbids it): the
-// default is the process's.
-func withLang(t *testing.T, l i18n.Lang) {
-	t.Helper()
-	t.Setenv("YUGAO_LANG", l.String())
-	i18n.SetDefault(l)
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-}
-
 var tLangTestFailed = i18n.New("失敗しました: %s", "it failed: %s")
 
 type langTestIn struct {
@@ -73,7 +62,7 @@ func TestToolErrorsInServerLang(t *testing.T) {
 		{i18n.Ja, i18n.En, "失敗しました: x[31m"},
 	} {
 		t.Run(c.server.String(), func(t *testing.T) {
-			withLang(t, c.def)
+			i18n.SetDefaultForTests(t, c.def)
 			cs := langTestSession(t, c.server)
 			res := call(t, cs, "fail", map[string]any{}, nil)
 			if !res.IsError || text(res) != c.want {

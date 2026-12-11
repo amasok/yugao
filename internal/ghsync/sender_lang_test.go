@@ -55,7 +55,7 @@ func TestSenderCreateBodyLang(t *testing.T) {
 		{"en payload under ja process", i18n.Ja, "", "\n\nAsana: " + link + "\n\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			withLang(t, tc.defLang)
+			i18n.SetDefaultForTests(t, tc.defLang)
 			s, p, head := setup(t)
 			op := createOp()
 			op.Create.PushURL = "https://github.com/octo/hello.git"

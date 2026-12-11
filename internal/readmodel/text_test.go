@@ -9,14 +9,6 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// withLang sets the language readmodel writes its texts in (i18n.Default()) for one test,
-// and puts Japanese back after it (the tests that change it are not parallel).
-func withLang(t *testing.T, l i18n.Lang) {
-	t.Helper()
-	i18n.SetDefault(l)
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-}
-
 func noJapanese(t *testing.T, what string, ss ...string) {
 	t.Helper()
 	for _, s := range ss {
@@ -47,7 +39,7 @@ func nextActions() []string {
 func TestTextsInEnglish(t *testing.T) {
 	ja := nextActions()
 	jaGuide := GuideFor(outbox.FFDirty, "", "main", "")
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	en := nextActions()
 	noJapanese(t, "next_action", en...)
 	for i := range ja {

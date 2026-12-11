@@ -11,14 +11,6 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// withLang sets the language of what is written now (i18n.Default()) for one test, and puts
-// Japanese back after it (the tests that change it are not parallel).
-func withLang(t *testing.T, l i18n.Lang) {
-	t.Helper()
-	i18n.SetDefault(l)
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-}
-
 func noJapanese(t *testing.T, what string, ss ...string) {
 	t.Helper()
 	for _, s := range ss {
@@ -81,7 +73,7 @@ func TestBranchChangedReasonFollowsTheLanguageShown(t *testing.T) {
 // What ghsync keeps (an operation's message, the reasons of a reading) is written in the
 // language of when it was written: in English, no Japanese.
 func TestKeptTextsInEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	users := []outbox.Reviewer{{ID: "U_1", Login: "alice"}, {ID: "U_2", Login: "bob"}, {ID: "U_me", Login: "me"}}
 	teams := []outbox.TeamReviewer{{ID: "T_1", Slug: "core"}}
 	failed, msg, note := dropped([]string{"U_1", "U_me", "T_1"}, "U_me", users, teams)

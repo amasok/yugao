@@ -266,11 +266,11 @@ func TestAttackChangesInLanguageDiff(t *testing.T) {
 
 	// Only Lang differs: ChangesIn reports only the body language in the requested language,
 	// regardless of i18n.Default().
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	if got := ChangesIn(i18n.Ja, a, b); len(got) != 1 || got[0] != "本文の言語" {
 		t.Errorf("ChangesIn(Ja) under En = %v", got)
 	}
-	withLang(t, i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	if got := ChangesIn(i18n.En, b, a); len(got) != 1 || got[0] != "language of the body" {
 		t.Errorf("ChangesIn(En) under Ja = %v", got)
 	}

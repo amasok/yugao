@@ -13,15 +13,6 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// withLang runs the rest of the test with the root deciding l (from YUGAO_LANG), and puts
-// i18n's default language back to Japanese after it. Not with t.Parallel (t.Setenv forbids
-// it): the default is the process's.
-func withLang(t *testing.T, l i18n.Lang) {
-	t.Helper()
-	t.Setenv("YUGAO_LANG", l.String())
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-}
-
 // langEnv clears what decides the language (testguard set YUGAO_LANG=ja), points the
 // settings at a temporary folder with config (when not ""), and puts the default language
 // back to Japanese after the test.
@@ -112,10 +103,12 @@ func TestRootDecidesLang(t *testing.T) {
 	}
 }
 
-// withLang makes the root English, and the default goes back to Japanese after the test.
-func TestWithLang(t *testing.T) {
+// YUGAO_LANG=en makes the root English (it sets the default itself), and
+// i18n.SetDefaultForTests puts the default back to Japanese after the test.
+func TestRootEnglishPutBack(t *testing.T) {
 	t.Run("en", func(t *testing.T) {
-		withLang(t, i18n.En)
+		t.Setenv("YUGAO_LANG", "en")
+		i18n.SetDefaultForTests(t, i18n.Ja)
 		if got := rootLang(t, nil); got != i18n.En {
 			t.Errorf("root = %v, want en", got)
 		}
@@ -124,7 +117,7 @@ func TestWithLang(t *testing.T) {
 		}
 	})
 	if d := i18n.Default(); d != i18n.Ja {
-		t.Errorf("after withLang: default %v, want ja", d)
+		t.Errorf("after the test: default %v, want ja", d)
 	}
 }
 

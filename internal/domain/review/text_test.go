@@ -9,14 +9,6 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// withLang sets the language of Error() and of the words written in i18n.Default() for one
-// test, and puts Japanese back after it (the tests of this package are not parallel).
-func withLang(t *testing.T, l i18n.Lang) {
-	t.Helper()
-	i18n.SetDefault(l)
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-}
-
 func noJapanese(t *testing.T, what string, ss ...string) {
 	t.Helper()
 	for _, s := range ss {
@@ -80,7 +72,7 @@ func TestErrorsInEnglish(t *testing.T) {
 	if got := (&BranchChangedError{Why: "x"}).Error(); got != "PR のブランチが変わりました (x)" {
 		t.Errorf("ja = %q", got)
 	}
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	if got := ErrNoPR.Error(); got != "the PR is not found on GitHub" {
 		t.Errorf("Error() in English = %q", got)
 	}
@@ -89,7 +81,7 @@ func TestErrorsInEnglish(t *testing.T) {
 // The warnings of reading the fix commits and the words of what a body hides are written in
 // i18n.Default(): in English they have no Japanese, and one more warning is singular.
 func TestWordsInEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	var w Warnings
 	commits := []LogCommit{
 		{OID: "aaaaaaaaaa", Parents: []string{"p", "q"}, Trailers: []string{"thr_x"}},
@@ -143,7 +135,7 @@ func TestBranchChangedReasonLocalized(t *testing.T) {
 	if got := e.Localize(i18n.En); got != "the PR's branch changed (it is not the PR linked)" {
 		t.Errorf("en = %q", got)
 	}
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	if got := e.Error(); got != "the PR's branch changed (it is not the PR linked)" {
 		t.Errorf("Error in English = %q", got)
 	}

@@ -104,7 +104,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 			enterCalls.Store(0)
 			plannedCalls.Store(0)
 			mineCalls.Store(0)
-			withLang(t, lang)
+			i18n.SetDefaultForTests(t, lang)
 			c := NewCross(context.Background(), CrossOptions{
 				Lang:         lang,
 				Cross:        cs.Cross,

@@ -17,8 +17,8 @@ import (
 // once (most of their time is spent waiting for git).
 
 // The environment every git of the tests runs with is the process's, set before any test
-// runs (a parallel test cannot use t.Setenv, which gitfixture.Env does otherwise). A test
-// that changes one of its variables with t.Setenv is serial, and has it back after.
+// runs (gitfixture.Env stops a test without it: design-tests.md 6 章). A test that changes
+// one of its variables with t.Setenv is serial, and has it back after.
 var _ = func() bool {
 	if err := gitfixture.ProcessEnv(); err != nil {
 		panic(err)

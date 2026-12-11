@@ -7,14 +7,6 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// withLang sets the language of Error() for one test, and puts Japanese back after it (the
-// tests that change it are not parallel).
-func withLang(t *testing.T, l i18n.Lang) {
-	t.Helper()
-	i18n.SetDefault(l)
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-}
-
 func noJapanese(t *testing.T, what string, ss ...string) {
 	t.Helper()
 	for _, s := range ss {
@@ -27,7 +19,7 @@ func noJapanese(t *testing.T, what string, ss ...string) {
 // In English the store's errors have no Japanese, and errors.Is and errors.As find them
 // as before (Issue #46, tasks.md 4.4).
 func TestErrorsInEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	errs := []error{
 		ErrNotNew, ErrSendLocked, ErrWebLocked, ErrNewerSchema, ErrNoData, ErrTooLarge, ErrTooBigValue,
 		ErrShape, ErrSwapped, ErrTimeout, ErrBusy, ErrBackup, ErrVersionChanged, ErrVersion,
@@ -56,7 +48,7 @@ func TestErrorsInEnglish(t *testing.T) {
 // is still told, and the PlaceError is written in the language asked for.
 func TestPlaceErrByValue(t *testing.T) {
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		withLang(t, l)
+		i18n.SetDefaultForTests(t, l)
 		for r, why := range placeWhys {
 			var pe *PlaceError
 			if !errors.As(placeErr(".git/yugao", &fileError{"/abs/yugao", r}), &pe) {

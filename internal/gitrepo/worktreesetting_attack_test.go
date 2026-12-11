@@ -16,12 +16,12 @@ func TestWorkTreeSettingAttackEnvironment(t *testing.T) {
 	needGit(t)
 	other := gitfixture.New(t)
 	other.Git("config", "core.worktree", "/somewhere/else")
+	r := gitfixture.New(t) // (before the environment below: the fixture's git uses the process's)
 	t.Setenv("GIT_DIR", filepath.Join(other.Dir, ".git"))
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(other.Dir, ".git", "config"))
 	t.Setenv("GIT_CONFIG_COUNT", "1")
 	t.Setenv("GIT_CONFIG_KEY_0", "core.worktree")
 	t.Setenv("GIT_CONFIG_VALUE_0", "/from/env")
-	r := gitfixture.New(t)
 	got, err := WorkTreeSetting(context.Background(), osEnv, filepath.Join(r.Dir, ".git"))
 	if err != nil || got != "" {
 		t.Errorf("WorkTreeSetting = %q, %v; want \"\"", got, err)

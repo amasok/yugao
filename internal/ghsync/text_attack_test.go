@@ -35,7 +35,7 @@ func controlFree(t *testing.T, what, s string) {
 // In English every kept message made from a GitHub string stays within outbox.MaxMessage and
 // is free of control characters, with the verbs of the pair not touched by what GitHub said.
 func TestAttackKeptMessagesInEnglishAreClippedAndSafe(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	for _, h := range hostileStrings() {
 		err := errors.New(h)
 		pairs := map[string]string{
@@ -80,7 +80,7 @@ func TestAttackKeptMessagesInEnglishAreClippedAndSafe(t *testing.T) {
 // Every pair of ghsync with its arguments has no verb left in either language.
 func TestAttackNoVerbLeftInPairs(t *testing.T) {
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		withLang(t, l)
+		i18n.SetDefaultForTests(t, l)
 		for name, s := range map[string]string{
 			"rejected": sayf(tRejected, "a"), "upstream": sayf(tUpstreamFailed, "a"), "runs": sayf(tRunsUnreadable, "a"),
 			"moved": sayf(tBranchMoved, "abc"), "exists": sayf(tPRExists, 12), "find": sayf(tFindFailed, "a"),
@@ -97,7 +97,7 @@ func TestAttackNoVerbLeftInPairs(t *testing.T) {
 
 // The singular and the plural of the dropped review requests.
 func TestAttackDroppedPluralInEnglish(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	users := []outbox.Reviewer{{ID: "U_1", Login: "alice"}, {ID: "U_2", Login: "bob"}}
 	teams := []outbox.TeamReviewer{{ID: "T_1", Slug: "core"}, {ID: "T_2", Slug: "infra"}}
 	_, msg, note := dropped([]string{"U_1"}, "U_x", users[:1], nil)
@@ -167,7 +167,7 @@ func TestAttackBranchChangedHostileInEnglish(t *testing.T) {
 // The link's own repository is not read as an error of the pull request when it is the
 // same in another case (names of GitHub are case-insensitive).
 func TestAttackCheckReadRepositoryCaseInsensitive(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	got := branchCases()[1]
 	got.PR.HeadRepository = "OCTO/Hello"
 	got.PR.BaseRepository = "Octo/HELLO"

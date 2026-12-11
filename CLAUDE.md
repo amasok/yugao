@@ -38,7 +38,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/env` | プロセスの環境 (環境変数・`PATH`・ホーム) の読み口 `Env` (`OS()`・`Map`)。`LookPath`・`Command` は渡した `Env` の `PATH` で探し、その変数で動かす。`os.Getenv`・`exec.Command` などを呼んでよいのはここだけで、`env.OS()` を作るのは `cmd/yugao` の `main`・`wire` の `newOptions`・`xdg` だけ (`archtest/env_test.go`、`openspec/changes/test-env/`) |
 | `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ)。環境は `Env` から。テストの中では本物のフォルダを返さない |
 | `internal/archtest` / `internal/testguard` | 層と依存の向き・`TestMain` 隔離の自動検証 |
-| `internal/testsupport` (`fakehttp`・`fakegithub`・`storefile`・`gitfixture`・`testenv`) | テスト専用の偽のサービスと、移行済みの store をテストごとにコピーする `storefile`、一時ディレクトリに git のリポジトリを作る `gitfixture`、テストごとの `Env` (ホームと XDG を一時フォルダに) を作る `testenv`。本番のコードからは import しない (`archtest`) |
+| `internal/testsupport` (`fakehttp`・`fakegithub`・`storefile`・`gitfixture`・`testenv`) | テスト専用の偽のサービスと、移行済みの store をテストごとにコピーする `storefile`、一時ディレクトリに git のリポジトリを作る `gitfixture` (使うパッケージは、`TestMain` のファイルの `init` で `gitfixture.ProcessEnv()` を呼ぶ。呼ばないと `Env` が止める)、テストごとの `Env` (ホームと XDG を一時フォルダに) を作る `testenv`。本番のコードからは import しない (`archtest`) |
 
 層と依存の向きは `docs/design/adr/0003-layers-and-dependency-direction.md`、表は `internal/archtest/rules_test.go`。新しいパッケージを作ったら、表に足す。
 
@@ -72,7 +72,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
 - **利用者のリポジトリの store (`<git の共通ディレクトリ>/yugao/yugao.db`、ふつうは `.git/yugao/yugao.db`) を、作業中のブランチのビルドで開かない。** スキーマが進んで、元に戻せなくなる。yugao のリポジトリの中で `yugao review …` を動かしても、このリポジトリの `.git/yugao/` ができる。動かして確かめるときは、一時ディレクトリに作ったリポジトリ (テストは `internal/testsupport/gitfixture`) の中で動かし、`XDG_CONFIG_HOME` も一時ディレクトリに向ける。
 - **マイグレーション** は `internal/store/schema.go` の末尾に足す。既にある項目は書き換えない。並行するブランチで番号がぶつかるので、取り込む順番はリーダーが決める。
 - **GitHub から来た文字列は termsafe を通す。** 主な通り道: store の driver ラッパー (`termsafe_driver.go`)、JSON 列をデコードする場所 (`termsafe.Unmarshal`)、CLI の writer (`termsafe.Writer`)、エラーメッセージ (`internal/github` の `clip`)。新しく表示やエラーメッセージに出すときも通す。
-- **人に見せる文は、日本語と英語の組で書く** (`internal/i18n`、#46)。組はパッケージの変数 (`var tFoo = i18n.New("…", "…")`) で書き、文を足し合わせて作らない。表示の文で分岐しない (値・sentinel・型で比べる)。エラーは `i18n.Errorf` で組と引数を持ち、表示する入り口が `i18n.Message(l, err)` で文にする。件数を持つ文は `NewN`・`ErrorfN`。GitHub から来た文字列は termsafe を通してから組に渡す。移し終えたパッケージは `internal/archtest/texts_test.go` の `noJapanesePackages` に入り、組の外に日本語を書けない。言語で変えないもの (JSON のキーと種類の値、コマンド・フラグ・道具の名前、GitHub に送る印) は組にしない。テストの言語は `testguard` が `YUGAO_LANG=ja` に固定する。英語で確かめるテストは各パッケージの `withLang` を使う。
+- **人に見せる文は、日本語と英語の組で書く** (`internal/i18n`、#46)。組はパッケージの変数 (`var tFoo = i18n.New("…", "…")`) で書き、文を足し合わせて作らない。表示の文で分岐しない (値・sentinel・型で比べる)。エラーは `i18n.Errorf` で組と引数を持ち、表示する入り口が `i18n.Message(l, err)` で文にする。件数を持つ文は `NewN`・`ErrorfN`。GitHub から来た文字列は termsafe を通してから組に渡す。移し終えたパッケージは `internal/archtest/texts_test.go` の `noJapanesePackages` に入り、組の外に日本語を書けない。言語で変えないもの (JSON のキーと種類の値、コマンド・フラグ・道具の名前、GitHub に送る印) は組にしない。テストの言語は `testguard` が `YUGAO_LANG=ja` に固定する。英語で確かめるテストは `i18n.SetDefaultForTests` を使う (プロセスで 1 つの既定を変えるので、並列のパッケージでは `archtest` の `serialTests` に入れる)。エラーの文だけを見るなら、既定を変えずに `i18n.Message(i18n.En, err)` で比べる。
 - **新しいパッケージには `testguard` を入れる** (`func TestMain(m *testing.M) { testguard.Main(m) }`。`internal/archtest/guard_test.go` が確かめる)。
 - **ユーザーに判断を押し付けない。** GitHub への反映の状態があいまいなとき (送れたか分からない、など) は、GitHub を見て自動で照合する。確かめられなければ保留にして、次に確かめ直す。ユーザーに聞くのは、どうしても決められないときだけ。
 - **git**

@@ -10,12 +10,6 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-func withLang(t *testing.T, l i18n.Lang) {
-	t.Helper()
-	i18n.SetDefault(l)
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-}
-
 // The errors of the registration are written in the language of whoever shows them, and
 // what is kept (Refused, the file's header) in the language of now (Issue #46).
 func TestTextsInEnglish(t *testing.T) {
@@ -47,7 +41,7 @@ func TestTextsInEnglish(t *testing.T) {
 		}
 	}
 
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	if err := f.Add([]Repo{{Name: "x"}}); err != nil {
 		t.Fatal(err)
 	}

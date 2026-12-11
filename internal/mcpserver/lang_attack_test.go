@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -81,8 +80,7 @@ func TestToolErrorWrapsAndSurvives(t *testing.T) {
 
 // A Server whose Lang is not given is Japanese, whatever i18n's default is.
 func TestServerZeroLangIsJapanese(t *testing.T) {
-	t.Cleanup(func() { i18n.SetDefault(i18n.Ja) })
-	i18n.SetDefault(i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	var s Server
 	if s.Lang != i18n.Ja {
 		t.Errorf("zero Server.Lang = %v, want ja", s.Lang)
@@ -90,21 +88,5 @@ func TestServerZeroLangIsJapanese(t *testing.T) {
 	got := toolError(s.Lang, i18n.Errorf(tLangTestFailed, "a")).Error()
 	if got != "失敗しました: a" {
 		t.Errorf("= %q", got)
-	}
-}
-
-// withLang puts the default back to Japanese for the tests after it.
-func TestWithLangRestores(t *testing.T) {
-	t.Run("en", func(t *testing.T) {
-		withLang(t, i18n.En)
-		if i18n.Default() != i18n.En || os.Getenv("YUGAO_LANG") != "en" {
-			t.Fatal("withLang did not set")
-		}
-	})
-	if i18n.Default() != i18n.Ja {
-		t.Errorf("the default stayed %v after withLang", i18n.Default())
-	}
-	if os.Getenv("YUGAO_LANG") != "ja" {
-		t.Errorf("YUGAO_LANG = %q after withLang, want ja (testguard's)", os.Getenv("YUGAO_LANG"))
 	}
 }

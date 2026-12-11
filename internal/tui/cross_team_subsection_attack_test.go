@@ -697,7 +697,7 @@ func TestCrossTeamAttackMixedKnownUnknownOwnersAndFallback(t *testing.T) {
 	}
 
 	// English mode with long unknown owners still fits 80x24 and leaks no Japanese.
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	ce := teamModel(CrossOptions{Lang: i18n.En})
 	ce.width, ce.height = 80, 24
 	ce.others.PRs[0].TeamsKnown = false

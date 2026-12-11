@@ -371,7 +371,7 @@ func TestAttackRecordRespondLangEdgeCases(t *testing.T) {
 	}
 
 	// Legacy English approval (Lang="") reconciled by a Japanese process marks the draft posted.
-	withLang(t, i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	enBody := outbox.ReplyBody(i18n.En, "fixed", "octo", "hello", 1, []string{fixOID})
 	st := &langStubStore{
 		change:  review.Change{ID: "chg_1", Role: review.RoleMine, State: review.StatePublished, PRNumber: 1, PRNodeID: "PR_1"},
@@ -417,12 +417,12 @@ func TestAttackTaskLinkHeadingBoundaries(t *testing.T) {
 			taskFile:    outbox.TaskFile{Data: []byte(`{"task":"12345"}`), Where: ".asana.json"},
 		},
 	}
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	gotLink, note, _ := alEn.taskLink(ctx, review.Change{HeadBranch: "feat/x", Body: boundaryBody})
 	if gotLink != link || note != "" {
 		t.Fatalf("En boundary: link=%q note=%q, want %q", gotLink, note, link)
 	}
-	withLang(t, i18n.Ja)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	gotLink, note, _ = alEn.taskLink(ctx, review.Change{HeadBranch: "feat/x", Body: boundaryBody})
 	if gotLink != "" || note != outbox.TaskTooLong.In(i18n.Ja) {
 		t.Fatalf("Ja boundary: link=%q note=%q, want rejected", gotLink, note)
@@ -437,7 +437,7 @@ func TestAttackTaskLinkHeadingBoundaries(t *testing.T) {
 		"summary\n\nAsana のタスク: " + link,
 	} {
 		for _, l := range []i18n.Lang{i18n.En, i18n.Ja} {
-			withLang(t, l)
+			i18n.SetDefaultForTests(t, l)
 			gotLink, note, _ := alEn.taskLink(ctx, review.Change{HeadBranch: "feat/x", Body: body})
 			if gotLink != "" || note != outbox.TaskInBody.In(l) {
 				t.Fatalf("lang=%v body=%q: link=%q note=%q", l, body, gotLink, note)
@@ -449,7 +449,7 @@ func TestAttackTaskLinkHeadingBoundaries(t *testing.T) {
 // Concurrent Send calls under -race on a Japanese approval while Default() is English do not
 // race or create duplicate PRs.
 func TestAttackSendConcurrentRace(t *testing.T) {
-	withLang(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.En)
 	ctx := context.Background()
 	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	oidA := strings.Repeat("a", 40)
