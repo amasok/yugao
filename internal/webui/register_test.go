@@ -145,6 +145,7 @@ func isInterrupted(reg *Registration) bool {
 }
 
 func TestRegistrationReceivesTheProvenKey(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	c.register()
 	cred, err := received(t, c.reg)
@@ -163,6 +164,7 @@ func TestRegistrationReceivesTheProvenKey(t *testing.T) {
 
 // design.md 3.1 の 4: after the key came, anything that breaks in calls it off.
 func TestRegistrationInterruptedAfterTheKey(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		hit  func(c *regClient)
@@ -216,6 +218,7 @@ func TestRegistrationInterruptedAfterTheKey(t *testing.T) {
 }
 
 func TestRegistrationInterruptedBeforeTheKey(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	b := c.begin()
 	c.do("POST", "/api/register/begin", map[string]any{}) // a second registration
@@ -227,8 +230,11 @@ func TestRegistrationInterruptedBeforeTheKey(t *testing.T) {
 	}
 }
 
+// (The timeout is long next to startReg's first GET, which takes longer when the tests run
+// in parallel on few CPUs.)
 func TestRegistrationTimesOut(t *testing.T) {
-	c := startReg(t, RegisterOptions{Timeout: 100 * time.Millisecond})
+	t.Parallel()
+	c := startReg(t, RegisterOptions{Timeout: 2 * time.Second})
 	if _, err := received(t, c.reg); !errors.Is(err, app.ErrWebRegistrationTimeout) {
 		t.Errorf("Received = %v", err)
 	}
@@ -242,6 +248,7 @@ func TestRegistrationTimesOut(t *testing.T) {
 // The proof must be signed by the key create returned: a public key that is not the
 // signer's (a virtual authenticator's word) is not registered.
 func TestRegistrationRefusesAProofOfAnotherKey(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	cr := c.create(c.begin())
 	other := newSoftKey(t)
@@ -256,6 +263,7 @@ func TestRegistrationRefusesAProofOfAnotherKey(t *testing.T) {
 }
 
 func TestRegistrationRefusesARegisteredKey(t *testing.T) {
+	t.Parallel()
 	key := newSoftKey(t)
 	c := startReg(t, RegisterOptions{Registered: []webauthn.Credential{key.cred()}})
 	c.key = key
@@ -273,6 +281,7 @@ func TestRegistrationRefusesARegisteredKey(t *testing.T) {
 
 // The browser asks for its icon on its own: that is no interruption.
 func TestRegistrationFaviconIsNoInterruption(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	r, _ := http.NewRequest("GET", c.reg.Origin()+"/favicon.ico", nil)
 	resp, err := http.DefaultClient.Do(r)
@@ -286,6 +295,7 @@ func TestRegistrationFaviconIsNoInterruption(t *testing.T) {
 }
 
 func TestRegistrationPage(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	code, page := c.do("GET", "/", nil)
 	if code != 200 || !strings.Contains(string(page), "/register.js") || !strings.Contains(string(page), c.csrf) {

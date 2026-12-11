@@ -32,14 +32,19 @@
 - [x] 2b.6 CLAUDE.md の `gitrepo` の行に「git の環境は `Environ` の 1 か所」。PR の本文に、新たに外す変数の一覧 (design-process.md 3.4)。レビューにセキュリティの観点を入れる
 
 ## 3. テストの道具と、webui のテストを並列に (PR 3)
-- [ ] 3.a `internal/i18n`: `SetDefaultForTests(tb, l)` (design-tests.md 4 章)。14 のパッケージの `withLang` を消して `i18n.SetDefaultForTests` に (`cmd/yugao/lang_test.go`・`internal/{app,wire,ghsync,workspace,gitrepo,readmodel,store}/text_test.go`・`internal/{tui,cli,webui,mcpserver}/lang_test.go`・`internal/domain/{outbox,review}/text_test.go`)。archtest: `SetDefaultForTests` を呼ぶのは `_test.go` だけ、`withLang` を作らない
-- [ ] 3.b `internal/testsupport/gitfixture/gitfixture.go`: `Env` の `t.Setenv` の枝を消し、`ProcessEnv` が無ければ `tb.Fatal` (design-tests.md 6 章)。`gitfixture` を使う `cmd/yugao`・`internal/{ghsync,gitrepo,mcpserver,tui,webui,wire,workspace}` の `TestMain` で `ProcessEnv` (無いパッケージは `TestMain` を足す)
-- [ ] 3.c `internal/archtest/env_test.go`: design.md 6 章の 6 (`packageVars`、design-tests.md 3 章の表で残る変数とわけ。新しい関数・`time.Duration` のパッケージの変数を断る)
-- [ ] 3.1 `internal/webui/testmain_test.go`: `gitfixture.ProcessEnv()`。`fixture_test.go`: `wire.WithEnv(testenv.New(t))`
-- [ ] 3.2 `internal/webui/*_test.go`: 各テストの頭に `t.Parallel()`。`lang_test.go`・`lang_attack_test.go` (`i18n.SetDefaultForTests`・`YUGAO_LANG`) は、エラーの文だけを見るものは `i18n.Message(i18n.En, err)` にして並列に、ほかは直列のまま。`YUGAO_LANG` は `testenv` の値で
-- [ ] 3.3 `internal/archtest/env_test.go`: design.md 6 章の 4 (`parallelPackages`・`serialTests`) を作り、`internal/webui` を入れる
-- [ ] 3.0 見込み: `internal/tui` の `user+sys` と `real` の比を測り、PR に書く (design-tests.md 7 章)
-- [ ] 3.4 確かめ: `go test -race -count=3 -shuffle=on ./internal/webui` と `-cpu 2` の回、時間の前後 (design-tests.md 7 章)
+- [x] 3.a `internal/i18n`: `SetDefaultForTests(tb, l)` (design-tests.md 4 章)。14 のパッケージの `withLang` を消して `i18n.SetDefaultForTests` に (`cmd/yugao/lang_test.go`・`internal/{app,wire,ghsync,workspace,gitrepo,readmodel,store}/text_test.go`・`internal/{tui,cli,webui,mcpserver}/lang_test.go`・`internal/domain/{outbox,review}/text_test.go`)。archtest: `SetDefaultForTests` を呼ぶのは `_test.go` だけ、`withLang` を作らない
+- [x] 3.b `internal/testsupport/gitfixture/gitfixture.go`: `Env` の `t.Setenv` の枝を消し、`ProcessEnv` が無ければ `tb.Fatal` (design-tests.md 6 章)。`gitfixture` を使う `cmd/yugao`・`internal/{ghsync,gitrepo,mcpserver,tui,webui,wire,workspace}` の `TestMain` で `ProcessEnv` (無いパッケージは `TestMain` を足す)
+  - `archtest/guard_test.go` が `TestMain` の最初の文を `testguard` に決めているので、`TestMain` のファイルの `init` で呼ぶ (`wire` は今までどおりパッケージの変数の初期化)
+- [x] 3.c `internal/archtest/env_test.go`: design.md 6 章の 6 (`packageVars`、design-tests.md 3 章の表で残る変数とわけ。新しい関数・`time.Duration` のパッケージの変数を断る)
+- [x] 3.1 `internal/webui/testmain_test.go`: `gitfixture.ProcessEnv()`。`fixture_test.go`: `wire.WithEnv(testenv.New(t))`
+- [x] 3.2 `internal/webui/*_test.go`: 各テストの頭に `t.Parallel()`。`lang_test.go`・`lang_attack_test.go` (`i18n.SetDefaultForTests`・`YUGAO_LANG`) は、エラーの文だけを見るものは `i18n.Message(i18n.En, err)` にして並列に、ほかは直列のまま。`YUGAO_LANG` は `testenv` の値で
+  - webui の言語のテストは既定を見ないもの (`TestRegistrarKeepsTheLanguage`) だけで、並列にした。`withLang` を確かめるだけの `lang_attack_test.go` は消した (`i18n` の `TestSetDefaultForTestsPutsBackTheOneBefore` が同じことを確かめる)。webui の直列のテストは無い
+  - `-cpu 2` で落ちた、短い待ちに頼るテスト (`TestIdlePutOffByGets`・`TestAttackIdle*`・`TestRegistrationTimesOut`・`TestAttackRegisterTimeoutAfterKey`) の待つ長さを延ばし、止まったサーバーへの要求を `refusedReq` で受ける
+- [x] 3.3 `internal/archtest/env_test.go`: design.md 6 章の 4 (`parallelPackages`・`serialTests`) を作り、`internal/webui` を入れる
+- [x] 3.0 見込み: `internal/tui` の `user+sys` と `real` の比を測り、PR に書く (design-tests.md 7 章)
+  - 手元 (10 コア): `real 308.9`・`user 78.8`・`sys 93.1`、比 0.56。待ちが多く CPU を使っていないので、並列で縮む余地は大きい (CPU の量 172 秒を 4 vCPU で割ると約 43 秒)
+- [x] 3.4 確かめ: `go test -race -count=3 -shuffle=on ./internal/webui` と `-cpu 2` の回、時間の前後 (design-tests.md 7 章)
+  - 3 回・並べ替え・`-cpu 2` とも通る。手元の時間 (2 回): `-race` なし 147・162 秒 → 91・92 秒、`-race` あり 205・198 秒 → 126・126 秒
 
 ## 4. wire のテストを並列に (PR 4)
 - [ ] 4.0 sync のフック (design-tests.md 5 章): `internal/app/sync.go` の `applyHook`・`ApplyHookForTests` を消し、`Sync.beforeApply` と `(*Sync).WithBeforeApplyForTests(f)`。`internal/wire`: `options.beforeApply` を `wire.go:233,251`・`cross.go:463,688` の `NewSync` に渡す。`withBeforeApply` (Option) は `wire` の `_test.go` に。`pending_gone_line_test.go:37`・`cross_test.go:127` を直す。直す前のコードでは、2 つを並列にすると互いのフックが動いて落ちること

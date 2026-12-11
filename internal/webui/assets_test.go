@@ -9,6 +9,7 @@ import (
 // operation's name and writer, whether it is sent and resolves, where it pushes, and the
 // merge's state (design-web.md 1.1). It reads these keys of the screen's JSON.
 func TestPageShowsWhatIsSigned(t *testing.T) {
+	t.Parallel()
 	js, err := assets.ReadFile("assets/app.js")
 	if err != nil {
 		t.Fatal(err)

@@ -12,6 +12,7 @@ import (
 // Pressing, cancelling and pressing again as fast as the gap lets: in any RefreshGap (the
 // start in, the end out) at most two begins get through (issue #83).
 func TestAttackCancelSpamBeginsAtMostTwoPerGap(t *testing.T) {
+	t.Parallel()
 	for _, step := range []time.Duration{0, time.Millisecond, time.Second, RefreshGap - time.Nanosecond, RefreshGap} {
 		f := newFixture(t)
 		id := f.approvable(readmodel.ScreenPublish)
@@ -54,6 +55,7 @@ func TestAttackCancelSpamBeginsAtMostTwoPerGap(t *testing.T) {
 // A cancel with no session, a session that is not there, a broken body, or a wrong type
 // answers without freeing anything and without crashing.
 func TestAttackCancelOddInputsFreeNothing(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	if code, _ := f.begin(id); code != http.StatusOK {
@@ -80,6 +82,7 @@ func TestAttackCancelOddInputsFreeNothing(t *testing.T) {
 // The cancel is a POST through the gate: a GET, a missing CSRF header and a cancel with no
 // session cookie are refused and free nothing.
 func TestAttackCancelIsGated(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	code, b := f.begin(id)
@@ -109,6 +112,7 @@ func TestAttackCancelIsGated(t *testing.T) {
 
 // A cancel of a session already finished does not free the gap.
 func TestAttackCancelAfterFinishFreesNothing(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	_, b := f.begin(id)

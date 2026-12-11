@@ -68,6 +68,7 @@ func noKey(t *testing.T, reg *Registration) {
 }
 
 func TestAttackRegisterConcurrentProofs(t *testing.T) {
+	t.Parallel()
 	for i := 0; i < 5; i++ {
 		c := startReg(t, RegisterOptions{})
 		cr := c.create(c.begin())
@@ -114,6 +115,7 @@ func TestAttackRegisterConcurrentProofs(t *testing.T) {
 }
 
 func TestAttackRegisterConcurrentCreates(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	b := c.begin()
 	var wg sync.WaitGroup
@@ -142,6 +144,7 @@ func TestAttackRegisterConcurrentCreates(t *testing.T) {
 }
 
 func TestAttackRegisterOutOfOrder(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(c *regClient){
 		"create before begin": func(c *regClient) { c.do("POST", "/api/register/create", c.createReq("AAAA")) },
 		"proof before begin": func(c *regClient) {
@@ -177,6 +180,7 @@ func TestAttackRegisterOutOfOrder(t *testing.T) {
 }
 
 func TestAttackRegisterBadBodies(t *testing.T) {
+	t.Parallel()
 	huge := `{"x":"` + strings.Repeat("a", MaxBody+10) + `"}`
 	cases := map[string][]byte{
 		"broken json":     []byte(`{"challenge":`),
@@ -250,6 +254,7 @@ func noKeyYet(t *testing.T, c *regClient) {
 }
 
 func TestAttackRegisterProofMismatches(t *testing.T) {
+	t.Parallel()
 	other := newSoftKey(t)
 	cases := map[string]func(c *regClient, cr regCreateResponse) finishRequest{
 		"wrong challenge": func(c *regClient, cr regCreateResponse) finishRequest {
@@ -307,6 +312,7 @@ func (c *regClient) begin0Challenge() string {
 }
 
 func TestAttackRegisterCreateWithoutUV(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	b := c.begin()
 	req := c.createReq(b.Challenge)
@@ -325,6 +331,7 @@ func TestAttackRegisterCreateWithoutUV(t *testing.T) {
 }
 
 func TestAttackRegisterCreateWrongChallengeOrOrigin(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(c *regClient, b regBeginResponse) regCreateRequest{
 		"wrong challenge": func(c *regClient, b regBeginResponse) regCreateRequest {
 			return c.createReq(base64.RawURLEncoding.EncodeToString([]byte("zzzz")))
@@ -375,6 +382,7 @@ func TestAttackRegisterCreateWrongChallengeOrOrigin(t *testing.T) {
 }
 
 func TestAttackRegisterSecFetchSite(t *testing.T) {
+	t.Parallel()
 	for _, v := range []string{"cross-site", "same-site", "none", "", "Cross-Site", "same-origin, cross-site"} {
 		t.Run(v, func(t *testing.T) {
 			c := startReg(t, RegisterOptions{})
@@ -408,6 +416,7 @@ func TestAttackRegisterSecFetchSite(t *testing.T) {
 }
 
 func TestAttackRegisterBadOrigins(t *testing.T) {
+	t.Parallel()
 	for _, o := range []string{"http://127.0.0.1", "null", "", "http://localhost", "http://localhost.evil.test"} {
 		t.Run(o, func(t *testing.T) {
 			c := startReg(t, RegisterOptions{})
@@ -435,9 +444,12 @@ func TestAttackRegisterBadOrigins(t *testing.T) {
 // A request interrupting after the key came must not take the key back, and a late
 // timeout must not turn it into an error: the TUI looks at Interrupted.
 func TestAttackRegisterTimeoutAfterKey(t *testing.T) {
-	c := startReg(t, RegisterOptions{Timeout: 400 * time.Millisecond})
+	t.Parallel()
+	// (the timeout is long next to the registration, which takes longer when the tests run
+	// in parallel on few CPUs)
+	c := startReg(t, RegisterOptions{Timeout: 2 * time.Second})
 	c.register()
-	time.Sleep(700 * time.Millisecond)
+	time.Sleep(2500 * time.Millisecond)
 	cred, err := received(t, c.reg)
 	if err != nil || len(cred.ID) == 0 {
 		t.Fatalf("Received after the timeout = %v", err)
@@ -445,6 +457,7 @@ func TestAttackRegisterTimeoutAfterKey(t *testing.T) {
 }
 
 func TestAttackRegisterClosedServerTakesNothing(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	c.register()
 	origin := c.reg.Origin()
@@ -477,6 +490,7 @@ func TestAttackRegisterClosedServerTakesNothing(t *testing.T) {
 }
 
 func TestAttackRegisterCloseBeforeKey(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	c.begin()
 	c.reg.Close()
@@ -486,6 +500,7 @@ func TestAttackRegisterCloseBeforeKey(t *testing.T) {
 }
 
 func TestAttackRegisterReceivedIsACopy(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	c.register()
 	a, err := received(t, c.reg)
@@ -513,6 +528,7 @@ func TestAttackRegisterReceivedIsACopy(t *testing.T) {
 }
 
 func TestAttackRegisterReceivedHonoursContext(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	ctx, cancel := contextWithTimeout(50 * time.Millisecond)
 	defer cancel()
@@ -522,6 +538,7 @@ func TestAttackRegisterReceivedHonoursContext(t *testing.T) {
 }
 
 func TestAttackRegisterInterruptWinsOverKey(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	b := c.begin()
 	cr := c.create(b)
@@ -535,6 +552,7 @@ func TestAttackRegisterInterruptWinsOverKey(t *testing.T) {
 }
 
 func TestAttackRegisterRegisteredKeyExcludedAndRefusedAtCreate(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	reg := RegisterOptions{Registered: []webauthn.Credential{c.key.cred()}}
 	d := startReg(t, reg)
@@ -547,6 +565,7 @@ func TestAttackRegisterRegisteredKeyExcludedAndRefusedAtCreate(t *testing.T) {
 }
 
 func TestAttackRegisterPagesNeedGET(t *testing.T) {
+	t.Parallel()
 	c := startReg(t, RegisterOptions{})
 	for _, p := range []string{"/", "/register.js", "/app.css"} {
 		if code := c.rawPost(p, []byte("{}")); code != http.StatusMethodNotAllowed {
