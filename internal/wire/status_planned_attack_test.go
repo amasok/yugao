@@ -28,7 +28,7 @@ func TestStatusPlannedAttackUnregisteredRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := f.read(t, f.folder, app.StatusAsk{Planned: true}, WithStatusPlanned())
-	want := `ok [{"repo":"web","branch":"feat/search","worktree":".worktrees/search"}]`
+	want := `ok [{"repo":"hello","branch":"feat/search","worktree":".worktrees/search"}]`
 	if got := plannedRows(st.Planned); got != want {
 		t.Errorf("planned = %s", got)
 	}
@@ -69,8 +69,8 @@ func TestStatusPlannedAttackSameBranchInAnotherRepository(t *testing.T) {
 	web := gitfixture.At(t, filepath.Join(f.folder, "web"))
 	web.Git("worktree", "add", "-q", "-b", "feat/x", filepath.Join(".worktrees", "x"))
 	st := f.read(t, f.folder, app.StatusAsk{Planned: true}, WithStatusPlanned())
-	want := `ok [{"repo":"repo","branch":"add-cache","worktree":".worktrees/add-cache"},` +
-		`{"repo":"web","branch":"feat/search","worktree":".worktrees/search"},{"repo":"web","branch":"feat/x","worktree":".worktrees/x"}]`
+	want := `ok [{"repo":"hello","branch":"add-cache","worktree":".worktrees/add-cache"},` +
+		`{"repo":"hello","branch":"feat/search","worktree":".worktrees/search"},{"repo":"hello","branch":"feat/x","worktree":".worktrees/x"}]`
 	if got := plannedRows(st.Planned); got != want {
 		t.Errorf("planned = %s", got)
 	}

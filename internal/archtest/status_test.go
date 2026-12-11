@@ -89,16 +89,22 @@ func TestStatusReviewsUseNoStoreNorKey(t *testing.T) {
 	}
 }
 
-// othersGateNames are what of approvalkey the reviews may use: the gap's file only.
-var othersGateNames = map[string]bool{"NewOthersGate": true, "OthersReadFile": true, "OthersGate": true,
-	"OthersRecord": true, "OthersRate": true}
+// othersGateNames are what of approvalkey the reviews may use: the state-folder gate and
+// hourly agent read counter only (no approval.key).
+var othersGateNames = map[string]bool{
+	"NewOthersGate": true, "OthersReadFile": true, "OthersGate": true, "OthersRecord": true, "OthersRate": true,
+	"AgentSyncs": true, "NewAgentSyncs": true, "AgentSyncFile": true, "ErrAgentSyncLimit": true,
+	"AgentSyncsPerHour": true,
+}
 
 // reviewsMayUse are the names of wire's other files the reviews may use: the options, the
-// registration (to read the owner/name), the GitHub reader and the repository's name. Any
-// other of wire's names (its openers of a store, of the key, its adapters, and any added
-// later) is refused.
-var reviewsMayUse = map[string]bool{"Option": true, "options": true, "folders": true, "othersReader": true,
-	"registeredRepo": true}
+// registration (to read the owner/name and paths), the GitHub reader and the repository's
+// name. Any other of wire's names (its openers of a store, of the key, peekers, syncers,
+// and any added later) is refused.
+var reviewsMayUse = map[string]bool{
+	"Option": true, "options": true, "othersReader": true, "registeredRepo": true,
+	"registryAdapter": true, "regCache": true, "newRegCache": true,
+}
 
 // storeFields are the fields and methods of wire's values that lead to a store or to the
 // approval key, refused after a dot too.
@@ -234,7 +240,11 @@ func a() { ak.New(""); ak.NewOthersGate("") }`, "uses approvalkey.New"},
 import . "github.com/amasok/yugao/internal/approvalkey"
 func a() { New("") }`, "imports github.com/amasok/yugao/internal/approvalkey with a dot"},
 		{`package wire
-func a(f *workspace.Folder) { _ = peeker{f} }`, "uses peeker"},
+func a() { _ = peeker{} }`, "uses peeker"},
+		{`package wire
+func a() { _ = registryPeeker{} }`, "uses registryPeeker"},
+		{`package wire
+func a() { _ = registrySyncers{} }`, "uses registrySyncers"},
 		{`package wire
 func a() { _ = readOnly{""} }`, "uses readOnly"},
 		{`package wire

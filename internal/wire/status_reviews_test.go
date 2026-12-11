@@ -80,7 +80,8 @@ func TestStatusReviewsPlannedOverlap(t *testing.T) {
 	if st.Reviews == nil || len(st.Reviews.Mine) != 1 || st.Reviews.Mine[0].Number != 98 || st.Reviews.Mine[0].Worktree != ".worktrees/add-cache" {
 		t.Fatalf("reviews.mine = %+v", st.Reviews)
 	}
-	if st.Planned == nil || len(st.Planned.Rows) != 1 || st.Planned.Rows[0].Repo != "web" || st.Planned.Rows[0].Branch != "feat/search" {
+	if st.Planned == nil || len(st.Planned.Rows) != 1 || st.Planned.Rows[0].Repo != "hello" ||
+		filepath.Base(st.Planned.Rows[0].Key) != "web" || st.Planned.Rows[0].Branch != "feat/search" {
 		t.Fatalf("planned = %+v", st.Planned)
 	}
 }

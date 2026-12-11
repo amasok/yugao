@@ -44,6 +44,7 @@ type StatusReviews struct {
 	MineNotes        []RepoNote   `json:"mine_notes"`
 	PRs              []ReviewPR   `json:"prs"`
 	More             int          `json:"more"`
+	MoreRepos        int          `json:"more_repos,omitempty"`
 	DirectNote       string       `json:"direct_note"`
 	TeamNote         string       `json:"team_note"`
 	DirectMore       int          `json:"direct_more"`
@@ -96,6 +97,7 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 	out.DirectNote = clipRunes(termsafe.Visible(others.DirectNote), 512)
 	out.TeamNote = clipRunes(termsafe.Visible(others.TeamNote), 512)
 	out.DirectMore, out.TeamMore = max(others.DirectMore, 0), max(others.TeamMore, 0)
+	out.MoreRepos = max(others.MoreRepos, 0)
 	for _, n := range others.Notes {
 		out.Notes = append(out.Notes, RepoNote{Key: n.Key, Repo: clipRunes(termsafe.Visible(n.Repo), 256), Text: clipRunes(termsafe.Visible(n.Text), 256)})
 	}

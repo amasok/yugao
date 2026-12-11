@@ -247,3 +247,69 @@ func TestStatusFilterMineAndPlannedOverlap(t *testing.T) {
 		t.Fatalf("json-dropped mine branch missing from planned: %+v", got3.Planned.Rows)
 	}
 }
+
+func TestStatusRepoKeyAndAmbiguousFilter(t *testing.T) {
+	clock := &moveClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
+	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
+		{Key: "/work/a/dup", Name: "dup", GitHub: "octo/dup", Path: "/work/a/dup"},
+		{Key: "/work/b/dup", Name: "dup", GitHub: "octo/dup", Path: "/work/b/dup"},
+		{Key: "octo/solo", Name: "solo", GitHub: "octo/solo", Form: FormMissing},
+	}}}
+	peeker := newStatusPeeker(map[string]readmodel.CrossRepo{
+		"/work/a/dup": {Key: "/work/a/dup", Name: "dup", Status: readmodel.CrossOK},
+		"/work/b/dup": {Key: "/work/b/dup", Name: "dup", Status: readmodel.CrossOK},
+		"octo/solo":   {Key: "octo/solo", Name: "solo", Status: readmodel.CrossMissing},
+	})
+	st := NewStatus(readmodel.StatusFolder, folders, peeker, clock)
+
+	if _, err := st.ReadWith(context.Background(), StatusAsk{Repo: "dup"}); !errors.Is(err, ErrStatusRepoAmbiguous) {
+		t.Errorf("ambiguous repo err = %v, want %v", err, ErrStatusRepoAmbiguous)
+	}
+	gotKey, err := st.ReadWith(context.Background(), StatusAsk{Repo: "/work/b/dup"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gotKey.Repos) != 1 || gotKey.Repos[0].Key != "/work/b/dup" {
+		t.Errorf("filtered by key = %+v", gotKey.Repos)
+	}
+	gotMissing, err := st.ReadWith(context.Background(), StatusAsk{Repo: "solo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gotMissing.Repos) != 1 || gotMissing.Repos[0].Key != "octo/solo" {
+		t.Errorf("filtered by unique name = %+v", gotMissing.Repos)
+	}
+}
+
+// One owner/name registered at two paths is read once, its rows keyed by the first entry:
+// --repo with the second path still shows them.
+func TestStatusFilterRepoSameGitHubTwoPaths(t *testing.T) {
+	clock := &moveClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
+	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
+		{Name: "a", Path: "/p/a", GitHub: "octo/api"},
+		{Name: "b", Path: "/p/b", GitHub: "OCTO/API"},
+		{Name: "c", Path: "/p/c", GitHub: "octo/other"},
+	}}}
+	peeker := newStatusPeeker(map[string]readmodel.CrossRepo{
+		"a": {Name: "a", Status: readmodel.CrossOK},
+		"b": {Name: "b", Status: readmodel.CrossOK},
+		"c": {Name: "c", Status: readmodel.CrossOK},
+	})
+	r := &stubReviews{o: readmodel.Others{ReadAt: clock.Now(), Viewer: "me", PRs: []readmodel.OtherPR{
+		{Repo: "a", Key: "/p/a", Number: 1, Author: "bob", Ask: "direct"},
+		{Repo: "c", Key: "/p/c", Number: 2, Author: "bob", Ask: "direct"},
+	}}}
+	for _, repo := range []string{"/p/a", "/p/b"} {
+		got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
+			ReadWith(context.Background(), StatusAsk{Reviews: true, Repo: repo})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Reviews.PRs) != 1 || got.Reviews.PRs[0].Number != 1 {
+			t.Errorf("--repo %s: reviews %+v", repo, got.Reviews.PRs)
+		}
+		if len(got.Repos) != 1 || got.Repos[0].Key != repo {
+			t.Errorf("--repo %s: repos %+v", repo, got.Repos)
+		}
+	}
+}

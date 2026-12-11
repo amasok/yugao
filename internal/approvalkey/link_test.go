@@ -117,3 +117,38 @@ func TestAgentSyncs(t *testing.T) {
 		t.Errorf("an hour later: %v", err)
 	}
 }
+
+// TestAgentSyncsN checks that n readings are checked and taken at once: none are taken
+// when they do not all fit, and the wait is until enough of them leave the hour.
+func TestAgentSyncsN(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state", AgentSyncFile)
+	base := time.Now()
+	a := NewAgentSyncs(path)
+	for i := range 20 {
+		a.now = func() time.Time { return base.Add(time.Duration(i) * time.Minute) }
+		if err := a.Take(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.now = func() time.Time { return base.Add(30 * time.Minute) }
+	if err := a.CheckN(10); err != nil {
+		t.Errorf("10 of the 10 left: %v", err)
+	}
+	var lim *ErrAgentSyncLimit
+	// 12 need 2 of the 20 to leave: the second (at 1 minute) leaves at 61 minutes.
+	if err := a.TakeN(12); !errors.As(err, &lim) || lim.RetryAfter != 31*time.Minute {
+		t.Fatalf("12 of the 10 left: %v", err)
+	}
+	if err := a.CheckN(11); !errors.As(err, &lim) || lim.RetryAfter != 30*time.Minute {
+		t.Fatalf("check 11: %v", err)
+	}
+	if err := a.TakeN(10); err != nil {
+		t.Fatalf("take 10: %v", err)
+	}
+	if err := a.Check(); !errors.As(err, &lim) {
+		t.Errorf("after 30: %v", err)
+	}
+	if err := NewAgentSyncs(filepath.Join(t.TempDir(), AgentSyncFile)).CheckN(AgentSyncsPerHour + 1); !errors.As(err, &lim) || lim.RetryAfter != time.Hour {
+		t.Errorf("more than the hour's: %v", err)
+	}
+}

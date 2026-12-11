@@ -145,7 +145,7 @@ func TestAttackStatusReviewsEntryFolderAndJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &st); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if st.Reviews.State != "ok" || len(st.Reviews.PRs) != 2 || st.Reviews.PRs[0].Repo != "repo" || st.Reviews.PRs[0].Ask != "direct" {
+	if st.Reviews.State != "ok" || len(st.Reviews.PRs) != 2 || st.Reviews.PRs[0].Repo != "hello" || st.Reviews.PRs[0].Ask != "direct" {
 		t.Fatalf("reviews = %+v", st.Reviews)
 	}
 	// The window is gone: wait, in the text of the folder, still one line.
@@ -158,7 +158,7 @@ func TestAttackStatusReviewsEntryFolderAndJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	txt = x.run(t, x.folder, "--reviews")
-	if !regexp.MustCompile(`\n  repo  #7  見て    @alice\n`).MatchString(txt) {
+	if !regexp.MustCompile(`\n  hello  #7  見て    @alice\n`).MatchString(txt) {
 		t.Errorf("folder text:\n%s", txt)
 	}
 }

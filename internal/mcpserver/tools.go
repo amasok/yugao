@@ -176,7 +176,7 @@ func (s *Server) addTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "get_status",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(true)},
 		Description: "このリポジトリの変更と送り出しの状態 (読むだけ)。yugao status --json と同じ形 (schema_version つき)。" +
-			"ほかのリポジトリは出さない。totals.needs_you は、ユーザーが TUI で開いて承認などをするものの数。" +
+			"ほかのリポジトリは出さない。登録と取ってくるのは利用者が行います。totals.needs_you は、ユーザーが TUI で開いて承認などをするものの数。" +
 			"reviews: true のときだけ、ユーザーが横断の画面で登録した GitHub の owner/name の、レビューを頼まれた PR・ほかの人の開いた PR・まだ yugao の閉じていない変更に結ばれていない自分の PR (reviews.mine、fork を除く 100 件まで。始めるには TUI で enter または N) を GitHub から読んで reviews に足す (読むだけ。登録がなければ問い合わせず state: unavailable)。" +
 			"同じリポジトリは 60 秒に 1 回まで、エージェントの GitHub の読みとして 1 時間に 30 回まで (sync_reviews・start_review の pr と分け合う)。読まなかったときは state: wait と retry_after_sec。" +
 			"各 PR の viewer_teams は依頼されたチームのうちユーザーの入っているもの (reviews.viewer_teams_known が真のときだけ。read:org がなく問い合わせ全体が断られたときは、org なしで読み直して 24 時間は付けない)。" +

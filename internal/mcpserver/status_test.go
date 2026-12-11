@@ -8,11 +8,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/fakegithub"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/wire"
+	"github.com/amasok/yugao/internal/workspace"
+	"github.com/amasok/yugao/internal/xdg"
+	"time"
 )
 
 // get_status (openspec/changes/archive/2026-12-05-status-jsondesign.md 6a 章): the shape of `yugao status
@@ -123,4 +129,60 @@ func fileSum(t *testing.T, p string) string {
 	}
 	wal, _ := os.ReadFile(p + "-wal")
 	return fmt.Sprintf("%x %x", sha256.Sum256(b), sha256.Sum256(wal))
+}
+
+func TestGetStatusToolDescription(t *testing.T) {
+	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
+	res, err := f.cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, tool := range res.Tools {
+		if tool.Name != "get_status" {
+			continue
+		}
+		found = true
+		if !strings.Contains(tool.Description, "登録と取ってくるのは利用者が行います") {
+			t.Errorf("get_status description = %q, missing user registration note", tool.Description)
+		}
+	}
+	if !found {
+		t.Error("get_status tool not found")
+	}
+}
+
+func TestGetStatusReviewsRegisteredBareWorktree(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+
+	b := gitfixture.NewBare(t, gitfixture.FormDotBare)
+	fake := fakegithub.New(t)
+	fake.ServeOthers("me").Repo("octo", "hello", fakegithub.OtherPR{
+		Number: 11, Title: "Bare PR", Author: "alice", Users: []string{"me"}, UpdatedAt: time.Now().UTC(),
+	})
+	clientOpt := wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
+		return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
+	})
+
+	reg := workspace.NewRegistry(xdg.ConfigDir())
+	if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := wire.OpenMCP(context.Background(), b.Feature.Dir, clientOpt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
+	f.srv.Status = s.Status
+	cs := connect(t, f.srv, "claude-code")
+
+	var st readmodel.Status
+	mustCall(t, cs, "get_status", map[string]any{"reviews": true}, &st)
+	if st.Reviews == nil || st.Reviews.State != readmodel.ReviewsOK || len(st.Reviews.PRs) != 1 || st.Reviews.PRs[0].Number != 11 {
+		t.Fatalf("get_status reviews = %+v", st.Reviews)
+	}
 }

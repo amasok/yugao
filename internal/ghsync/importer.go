@@ -22,7 +22,8 @@ import (
 // before it is handed on; what is not of its form is left out and counted. It has no
 // function that writes to GitHub: the MCP server is given an Importer, never a Sender.
 type Importer struct {
-	client func(ctx context.Context) (*github.Client, error)
+	client      func(ctx context.Context) (*github.Client, error)
+	beforeQuery func(context.Context) error
 
 	mu     sync.Mutex
 	cached *github.Client
@@ -38,6 +39,12 @@ type ImporterOption func(*Importer)
 // ImportWith makes the GitHub client with newClient (the tests, with a fake GitHub).
 func ImportWith(newClient func(ctx context.Context) (*github.Client, error)) ImporterOption {
 	return func(i *Importer) { i.client = newClient }
+}
+
+// ImportWithBeforeQuery runs fn before each GraphQL query sent by the Importer. If fn
+// returns an error, the query is not sent and that error is returned.
+func ImportWithBeforeQuery(fn func(context.Context) error) ImporterOption {
+	return func(i *Importer) { i.beforeQuery = fn }
 }
 
 // NewImporter is an Importer with `gh auth token` and api.github.com.
@@ -71,6 +78,13 @@ func (i *Importer) gh(ctx context.Context) (*github.Client, error) {
 func (i *Importer) Ready(ctx context.Context) error {
 	_, err := i.gh(ctx)
 	return err
+}
+
+func (i *Importer) queryOK(ctx context.Context) error {
+	if i.beforeQuery == nil {
+		return nil
+	}
+	return i.beforeQuery(ctx)
 }
 
 func (i *Importer) failed(err error) error {

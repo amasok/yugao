@@ -9,8 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/workspace"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // `yugao status` (openspec/changes/archive/2026-12-05-status-jsondesign.md 1・4・5 章): read only, the JSON
@@ -90,5 +93,61 @@ func TestStatusReviewsUnregistered(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(state, "yugao", "others-read.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("others-read.json was made: %v", err)
+	}
+}
+
+func TestStatusGlobalOutsideRepoMissingBareAndAmbiguousRepo(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+
+	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
+	c1 := gitfixture.New(t)
+	c1.Write("a.go", "1\n")
+	c1.Commit("init")
+	c2 := gitfixture.New(t)
+	c2.Write("b.go", "1\n")
+	c2.Commit("init")
+	if err := os.RemoveAll(c2.Dir); err != nil {
+		t.Fatal(err)
+	}
+
+	reg := workspace.NewRegistry(xdg.ConfigDir())
+	for _, e := range []workspace.Entry{
+		{GitHub: "octo/bare-one", Path: b.Dir},
+		{GitHub: "octo/missing-one"},
+		{GitHub: "octo/same", Path: c1.Dir},
+		{GitHub: "octo/same", Path: c2.Dir},
+	} {
+		if err := reg.Add(e, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Chdir(t.TempDir())
+
+	var st readmodel.Status
+	cliJSON(t, "", &st, "status")
+	if st.Mode != readmodel.StatusFolder || len(st.Repos) != 4 {
+		t.Fatalf("status = %+v", st)
+	}
+	if !st.Repos[0].Bare {
+		t.Errorf("bare = %+v, want bare=true", st.Repos[0])
+	}
+	if st.Repos[1].Status != readmodel.CrossMissing {
+		t.Errorf("missing = %+v", st.Repos[1])
+	}
+
+	var byKey readmodel.Status
+	cliJSON(t, "", &byKey, "status", "--repo", c1.Dir)
+	if len(byKey.Repos) != 1 || byKey.Repos[0].Name != "same" || byKey.Repos[0].Status != readmodel.CrossNoData {
+		t.Errorf("by key = %+v", byKey.Repos)
+	}
+
+	var out, errOut bytes.Buffer
+	root := newRoot(&out, &errOut)
+	root.SetArgs([]string{"status", "--repo", "same"})
+	err := root.Execute()
+	if got := cli.ExitCode(err); got != cli.ExitUsage {
+		t.Errorf("ambiguous --repo ExitCode(%v) = %d, want %d", err, got, cli.ExitUsage)
 	}
 }
