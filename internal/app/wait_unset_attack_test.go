@@ -38,7 +38,7 @@ func TestQueryWaitUnsetPollDoesNotPanic(t *testing.T) {
 }
 
 func TestNewSetsTheWaitPoll(t *testing.T) {
-	_, q := New(nil, nil, nil)
+	_, q := New(nil, nil, nil, NoLinkKey{})
 	if q.waitPoll != time.Second {
 		t.Errorf("waitPoll = %v", q.waitPoll)
 	}

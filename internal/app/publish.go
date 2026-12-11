@@ -210,10 +210,11 @@ func (p *Publish) WithHome(home string) *Publish {
 	return p
 }
 
-// NewPublish makes the publishing use cases.
+// NewPublish makes the publishing use cases. lock and signer are required.
 func NewPublish(store Store, git PublishGit, clock Clock, remote Remote, lock SendLock, signer Signer) *Publish {
-	_, q := New(store, git, clock)
-	return &Publish{deps: q.deps, git: git, remote: remote, lock: lock, signer: signer}
+	mustHave("NewPublish", "the send lock", lock)
+	mustHave("NewPublish", "the signer", signer)
+	return &Publish{deps: newDeps(store, git, clock), git: git, remote: remote, lock: lock, signer: signer}
 }
 
 // unfinished tells a change's operations apart: any being sent or ready to be sent

@@ -395,15 +395,11 @@ func (q *Query) ghBoard(tx ReadTx, v *changeView) (*readmodel.GHBoard, error) {
 	}
 	// Not signed, or signed but not checking out (the key made again, or the link
 	// rewritten from a sandbox): L links it again (design.md 2.5).
-	unverified := c.PRLinkSig == ""
-	if q.verify != nil {
-		m, _, err := tx.RepoMeta()
-		if err != nil {
-			return nil, err
-		}
-		unverified = !linkVerified(q.verify, c, m)
+	m, _, err := tx.RepoMeta()
+	if err != nil {
+		return nil, err
 	}
-	out := &readmodel.GHBoard{LinkUnverified: unverified}
+	out := &readmodel.GHBoard{LinkUnverified: !linkVerified(q.verify, c, m)}
 	snap, ok, err := tx.PRSnapshot(c.ID)
 	if err != nil {
 		return nil, err

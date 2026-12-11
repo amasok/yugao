@@ -461,7 +461,7 @@ func (a registrySyncers) Open(ctx context.Context, key, _ string) (*app.Sync, fu
 	if err != nil {
 		return nil, nil, reasonError{err}
 	}
-	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, f.Dir, f.Common))}
+	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, approvalkey.Inside{Top: f.Dir, Common: f.Common}))}
 	s := hooked(app.NewSync(storeAdapter{st}, app.NoGit{}, app.SystemClock{}, a.reader, verify), a.beforeApply)
 	return s, func() { st.Close() }, nil
 }
@@ -688,7 +688,7 @@ func (a syncers) Open(ctx context.Context, name, _ string) (*app.Sync, func(), e
 	}
 	// The key may be in neither the opened folder nor the repository (a sandbox can write
 	// them).
-	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, a.f.Path(), repo, git))}
+	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, approvalkey.Inside{Top: repo, Common: git, Folder: a.f.Path()}))}
 	s := hooked(app.NewSync(storeAdapter{st}, app.NoGit{}, app.SystemClock{}, a.reader, verify), a.beforeApply)
 	return s, func() { st.Close() }, nil
 }

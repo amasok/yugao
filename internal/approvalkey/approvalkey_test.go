@@ -14,7 +14,7 @@ func TestMain(m *testing.M) { testguard.Main(m) }
 
 func TestSignAndVerify(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "yugao")
-	k := New(filepath.Join(dir, FileName))
+	k := NewOutsideRepo(filepath.Join(dir, FileName))
 	if _, err := k.Verify([]byte("m"), strings.Repeat("0", 64)); err != ErrNoKey {
 		t.Fatalf("verify without a key: %v", err)
 	}
@@ -37,7 +37,7 @@ func TestSignAndVerify(t *testing.T) {
 	if again, _ := k.Sign([]byte("m")); again != sig {
 		t.Error("a second key was made")
 	}
-	other := New(filepath.Join(t.TempDir(), FileName))
+	other := NewOutsideRepo(filepath.Join(t.TempDir(), FileName))
 	if s2, _ := other.Sign([]byte("m")); s2 == sig {
 		t.Error("two keys sign alike")
 	}
@@ -55,7 +55,7 @@ func TestRefusesUnsafeKeys(t *testing.T) {
 		t.Skip("modes and links")
 	}
 	mk := func(t *testing.T) *Key {
-		k := New(filepath.Join(t.TempDir(), "yugao", FileName))
+		k := NewOutsideRepo(filepath.Join(t.TempDir(), "yugao", FileName))
 		if _, err := k.Sign([]byte("m")); err != nil {
 			t.Fatal(err)
 		}
@@ -93,7 +93,7 @@ func TestRefusesUnsafeKeys(t *testing.T) {
 	})
 	t.Run("inside the repository", func(t *testing.T) {
 		repo := t.TempDir()
-		k := New(filepath.Join(repo, ".config", "yugao", FileName), filepath.Join(repo, ".git"), repo)
+		k := New(filepath.Join(repo, ".config", "yugao", FileName), Inside{Top: repo, Common: filepath.Join(repo, ".git")})
 		if _, err := k.Sign([]byte("m")); err == nil || !strings.Contains(err.Error(), "リポジトリの中") {
 			t.Errorf("err = %v", err)
 		}

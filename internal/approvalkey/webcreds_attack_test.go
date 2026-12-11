@@ -312,7 +312,7 @@ func TestAttackWebCredentialsFolderLinks(t *testing.T) {
 	os.Mkdir(real, 0o700)
 	link := filepath.Join(t.TempDir(), "yugao")
 	os.Symlink(real, link)
-	w := NewWebCredentials(New(filepath.Join(link, FileName)))
+	w := NewWebCredentials(NewOutsideRepo(filepath.Join(link, FileName)))
 	if err := w.Add(testCred("a")); err == nil {
 		t.Error("Add through a linked folder")
 	}

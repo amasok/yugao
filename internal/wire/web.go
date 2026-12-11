@@ -104,5 +104,5 @@ func (s *Services) WebCredentials() app.WebCredentials {
 // key is checked as anywhere else (a link, its owner, 0600); there is no repository the
 // view stands in to keep it out of.
 func (c *CrossServices) WebCredentials() app.WebCredentials {
-	return approvalkey.NewWebCredentials(approvalkey.New(filepath.Join(c.configDir, approvalkey.FileName)))
+	return approvalkey.NewWebCredentials(approvalkey.NewOutsideRepo(filepath.Join(c.configDir, approvalkey.FileName)))
 }

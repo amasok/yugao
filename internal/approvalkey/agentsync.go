@@ -50,7 +50,7 @@ type AgentSyncs struct {
 
 // NewAgentSyncs is the count kept at path.
 func NewAgentSyncs(path string, inside ...string) *AgentSyncs {
-	k := New(path, inside...) // the same checks of where it is
+	k := newKey(path, inside...) // the same checks of where it is
 	return &AgentSyncs{path: k.path, inside: k.inside, uid: k.uid, now: time.Now}
 }
 

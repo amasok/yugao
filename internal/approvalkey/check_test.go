@@ -10,7 +10,7 @@ import (
 
 // Check makes no key, and refuses one that is not safe (`yugao web` does not start).
 func TestCheck(t *testing.T) {
-	k := New(filepath.Join(t.TempDir(), "yugao", FileName))
+	k := NewOutsideRepo(filepath.Join(t.TempDir(), "yugao", FileName))
 	if err := k.Check(); !errors.Is(err, ErrNoKey) {
 		t.Fatalf("no key = %v", err)
 	}

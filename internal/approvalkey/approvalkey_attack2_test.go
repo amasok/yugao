@@ -45,7 +45,7 @@ func TestAttackRacersAllWriteBeforeAnyLinks(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			k := New(path)
+			k := NewOutsideRepo(path)
 			k.write = held
 			sigs[i], errs[i] = k.Sign([]byte("m"))
 		}()
@@ -79,7 +79,7 @@ func TestAttackMixedConcurrentUse(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			k := New(path)
+			k := NewOutsideRepo(path)
 			switch i % 4 {
 			case 0:
 				s, err := k.Sign([]byte("m"))
@@ -128,7 +128,7 @@ func TestAttackMixedConcurrentUse(t *testing.T) {
 			}
 		}
 	}
-	k := New(path)
+	k := NewOutsideRepo(path)
 	if ok, err := k.Verify([]byte("m"), sig); !ok || err != nil {
 		t.Errorf("signature of the racers does not verify: %v %v", ok, err)
 	}
@@ -149,7 +149,7 @@ func TestAttackModes(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "yugao", FileName)
 	var tmpMode os.FileMode
 	var tmpName string
-	k := New(path)
+	k := NewOutsideRepo(path)
 	k.write = func(f *os.File, key []byte) error {
 		fi, err := f.Stat()
 		if err != nil {
@@ -212,7 +212,7 @@ func TestAttackTakenNameIsKept(t *testing.T) {
 				func(k *Key) error { _, err := k.SignLink([]byte("m")); return err },
 				func(k *Key) error { return k.Revoke("apv_x") },
 			} {
-				if err := f(New(path)); err == nil {
+				if err := f(NewOutsideRepo(path)); err == nil {
 					t.Error("used a key that is not a good key")
 				}
 			}
@@ -236,7 +236,7 @@ func TestAttackTakenNameIsKept(t *testing.T) {
 // A good key that is already there is not replaced by create.
 func TestAttackExistingKeyUntouched(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "yugao", FileName)
-	k := New(path)
+	k := NewOutsideRepo(path)
 	first, err := k.Sign([]byte("m"))
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +249,7 @@ func TestAttackExistingKeyUntouched(t *testing.T) {
 	if !bytes.Equal(before, after) {
 		t.Error("the key was replaced")
 	}
-	if again, _ := New(path).Sign([]byte("m")); again != first {
+	if again, _ := NewOutsideRepo(path).Sign([]byte("m")); again != first {
 		t.Error("another key was made")
 	}
 	onlyKeyLeft(t, path)
@@ -268,7 +268,7 @@ func TestAttackFailedWritesLeaveNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "yugao", FileName)
-			k := New(path)
+			k := NewOutsideRepo(path)
 			k.write = w
 			if _, err := k.Sign([]byte("m")); err == nil {
 				t.Fatal("signed")

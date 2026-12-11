@@ -716,11 +716,7 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 		if err != nil {
 			return err
 		}
-		linkOK := c.PRLinkSig != ""
-		if r.verify != nil {
-			linkOK = linkVerified(r.verify, c, m)
-		}
-		if err := c.CheckClosable(st, linkOK); err != nil {
+		if err := c.CheckClosable(st, linkVerified(r.verify, c, m)); err != nil {
 			return err
 		}
 		if err := c.Close(r.now()); err != nil {
@@ -742,9 +738,6 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 // the lock the refs stay: the next sync or start of another person's pull request removes
 // them (Sync.dropLeftRefs).
 func (r *Review) dropPRRefs(ctx context.Context, number int) {
-	if r.prLock == nil {
-		return
-	}
 	unlock, err := r.prLock.LockSend(ctx)
 	if err != nil {
 		return

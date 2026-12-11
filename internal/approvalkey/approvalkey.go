@@ -36,9 +36,32 @@ type Key struct {
 	write func(f *os.File, key []byte) error
 }
 
-// New is the key at path, which must not be inside any of inside (the repository's work
-// tree and git folder: a sandboxed agent can write them).
-func New(path string, inside ...string) *Key {
+// Inside is the repository a file must not be in: a sandboxed agent can write it.
+type Inside struct {
+	Top    string // the work tree ("" for a bare repository)
+	Common string // the git folder (required)
+	// Folder is a folder holding the repository that an agent may write too (the
+	// cross-repo view's opened folder; "" for none).
+	Folder string
+}
+
+// New is the key at path, which must not be inside the repository in (its work tree and
+// git folder: a sandboxed agent can write them). in.Common is required: a key used with
+// no repository is NewOutsideRepo's, said so where it is made (#130).
+func New(path string, in Inside) *Key {
+	if in.Common == "" {
+		panic("approvalkey.New: the repository's git folder is not given")
+	}
+	return newKey(path, in.Top, in.Common, in.Folder)
+}
+
+// NewOutsideRepo is the key at path where no repository is open (the cross-repo view):
+// there is no folder to keep it out of, and it is checked as anywhere else (not a link,
+// the user's own, 0600).
+func NewOutsideRepo(path string) *Key { return newKey(path) }
+
+// newKey is the key at path, which must not be inside any of inside ("" is skipped).
+func newKey(path string, inside ...string) *Key {
 	var dirs []string
 	for _, d := range inside {
 		if d != "" {
