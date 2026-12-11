@@ -44,13 +44,14 @@ func (e *ErrAgentSyncLimit) Localize(l i18n.Lang) string {
 type AgentSyncs struct {
 	path   string
 	inside []string
+	uid    int // the user whose files are trusted (os.Getuid)
 	now    func() time.Time
 }
 
 // NewAgentSyncs is the count kept at path.
 func NewAgentSyncs(path string, inside ...string) *AgentSyncs {
 	k := New(path, inside...) // the same checks of where it is
-	return &AgentSyncs{path: k.path, inside: k.inside, now: time.Now}
+	return &AgentSyncs{path: k.path, inside: k.inside, uid: k.uid, now: time.Now}
 }
 
 // Take counts one sync now, unless AgentSyncsPerHour were counted in the last hour
@@ -79,7 +80,7 @@ func (a *AgentSyncs) Check() error {
 }
 
 func (a *AgentSyncs) take(n int, consume bool) error {
-	k := &Key{path: a.path, inside: a.inside}
+	k := &Key{path: a.path, inside: a.inside, uid: a.uid}
 	if err := k.checkPlace(); err != nil {
 		return err
 	}
@@ -91,7 +92,7 @@ func (a *AgentSyncs) take(n int, consume bool) error {
 	if err != nil {
 		return err
 	}
-	if err := checkDir(dir, fi); err != nil {
+	if err := checkDir(dir, fi, a.uid); err != nil {
 		return err
 	}
 	unlock, err := lockFile(a.path + ".lock")
@@ -157,7 +158,7 @@ func (a *AgentSyncs) read() ([]time.Time, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := checkFile(a.path, fi); err != nil {
+	if err := checkFile(a.path, fi, a.uid); err != nil {
 		return nil, err
 	}
 	f, err := os.OpenFile(a.path, os.O_RDONLY|noFollow, 0)

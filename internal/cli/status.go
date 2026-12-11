@@ -609,7 +609,7 @@ const maxTitlePad = 48
 // oneLine is s with its line breaks and tabs as spaces (textfit.OneLine, as the TUI's): a
 // title or a name from GitHub with a newline would make a line of its own, a fake row, and
 // a tab is wider than ansi.StringWidth counts.
-var oneLine = textfit.OneLine
+func oneLine(s string) string { return textfit.OneLine(s) }
 
 // pad is s with spaces after it up to width columns of a terminal (a wide character, as
 // of CJK, is two).

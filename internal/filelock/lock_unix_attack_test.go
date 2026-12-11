@@ -15,11 +15,8 @@ import (
 
 // The refusal comes at once (not after the wait), and holds with a long wait too.
 func TestLockWithoutFlockAttackDoesNotWait(t *testing.T) {
-	old := flock
-	flock = func(int, int) error { return syscall.ENOLCK }
-	t.Cleanup(func() { flock = old })
 	start := time.Now()
-	unlock, err := Lock(filepath.Join(t.TempDir(), "x.lock"), 10*time.Second, "busy")
+	unlock, err := lockFlockFails(filepath.Join(t.TempDir(), "x.lock"), 10*time.Second, syscall.ENOLCK)
 	if unlock != nil || err == nil {
 		t.Fatalf("locked: %v", err)
 	}
@@ -32,11 +29,8 @@ func TestLockWithoutFlockAttackDoesNotWait(t *testing.T) {
 // no-flock error.
 func TestLockWithoutFlockAttackBusyIsStillBusy(t *testing.T) {
 	for _, errno := range []syscall.Errno{syscall.EWOULDBLOCK, syscall.EAGAIN} {
-		old := flock
-		flock = func(int, int) error { return errno }
 		busy := errors.New("busy")
-		_, err := LockOr(filepath.Join(t.TempDir(), "x.lock"), 100*time.Millisecond, busy)
-		flock = old
+		_, err := lockOrFlockFails(filepath.Join(t.TempDir(), "x.lock"), 100*time.Millisecond, busy, errno)
 		if err != busy {
 			t.Errorf("%v: err = %v", errno, err)
 		}
@@ -48,10 +42,7 @@ func TestLockWithoutFlockAttackBusyIsStillBusy(t *testing.T) {
 func TestLockWithoutFlockAttackRecovers(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "x.lock")
-	old := flock
-	flock = func(int, int) error { return syscall.EOPNOTSUPP }
-	_, err := Lock(path, time.Second, "busy")
-	flock = old
+	_, err := lockFlockFails(path, time.Second, syscall.EOPNOTSUPP)
 	if err == nil {
 		t.Fatal("no error")
 	}
@@ -68,10 +59,7 @@ func TestLockWithoutFlockAttackRecovers(t *testing.T) {
 // A refused lock does not leave the empty lock file behind.
 func TestLockWithoutFlockAttackLeavesNoFile(t *testing.T) {
 	dir := t.TempDir()
-	old := flock
-	flock = func(int, int) error { return syscall.ENOTSUP }
-	t.Cleanup(func() { flock = old })
-	if _, err := Lock(filepath.Join(dir, "x.lock"), time.Second, "busy"); err == nil {
+	if _, err := lockFlockFails(filepath.Join(dir, "x.lock"), time.Second, syscall.ENOTSUP); err == nil {
 		t.Fatal("no error")
 	}
 	if es, _ := os.ReadDir(dir); len(es) != 0 {

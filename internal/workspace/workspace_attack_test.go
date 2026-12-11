@@ -323,7 +323,7 @@ func TestAttackReadGitHubFromConfig(t *testing.T) {
 	}
 	for name, cfg := range cases {
 		dir := x.repo(t, strings.ReplaceAll(strings.ReplaceAll(name, " ", "_"), ":", ""), cfg)
-		got := readGitHub(filepath.Join(dir, ".git", "config"))
+		got := osProbe().readGitHub(filepath.Join(dir, ".git", "config"))
 		if got != want[name] {
 			t.Errorf("%s: %q, want %q", name, got, want[name])
 		}

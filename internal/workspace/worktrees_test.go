@@ -269,9 +269,7 @@ func TestWorktreesAttacks(t *testing.T) {
 			link(t, moved, w)
 		}},
 		"worktree of another user": {do: func(t *testing.T, x *wtFixture, w, rec string) {
-			old := currentUID
-			currentUID = func() int { return old() + 1 }
-			t.Cleanup(func() { currentUID = old })
+			x.f.p.uid++
 		}},
 	}
 	for name, c := range cases {

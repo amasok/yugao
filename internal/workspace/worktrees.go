@@ -38,9 +38,6 @@ const (
 	worktreesTimeout = time.Second
 )
 
-// worktreesBudget is how long one repository is looked at (a variable for the tests).
-var worktreesBudget = worktreesTimeout
-
 // Worktree is a worktree of a registered repository: its folder relative to the
 // repository (with slashes) and the branch its HEAD names.
 type Worktree struct {
@@ -90,7 +87,7 @@ func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
 	}
 	// dir is relative (ValidWorktrees), so it is never form 3's absolute place: the home and
 	// settings' folders are not needed to check it.
-	return findWorktrees(f.RepoDir(name), dir, "", "")
+	return f.p.findWorktrees(f.RepoDir(name), dir, "", "")
 }
 
 // RepoWorktrees looks for the worktrees of the repository at dir (P, of any form, found
@@ -103,18 +100,19 @@ func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
 // there is no worktree, and no error. Its errors spell no path. home (the user's home
 // folder) and configDir (the settings' folder) are refused as form 3's place ("": none).
 func RepoWorktrees(dir, place, home, configDir string) (Worktrees, error) {
-	w, err := findWorktrees(dir, place, home, configDir)
+	w, err := osProbe().findWorktrees(dir, place, home, configDir)
 	return w, worktreesErr(err)
 }
 
 // RepoWorktrees is RepoWorktrees with r's home folder and settings' folder.
 func (r *Registry) RepoWorktrees(dir, place string) (Worktrees, error) {
-	return RepoWorktrees(dir, place, r.home, r.dir)
+	w, err := r.p.findWorktrees(dir, place, r.home, r.dir)
+	return w, worktreesErr(err)
 }
 
-func findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
+func (pr *probe) findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
 	var out Worktrees
-	r, err := FindRepo(dir)
+	r, err := pr.findRepo(dir)
 	if err != nil {
 		return out, err
 	}
@@ -124,7 +122,7 @@ func findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
 		if rel == "" {
 			return out, &RepoError{tNoPlace}
 		}
-		ok, err := absPlace(rel, home, configDir)
+		ok, err := pr.absPlace(rel, home, configDir)
 		if err != nil || !ok {
 			return out, err
 		}
@@ -144,13 +142,13 @@ func findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
 			if err != nil {
 				return out, err
 			}
-			if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() || !ownedByMe(fi) {
+			if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() || !pr.mine(fi) {
 				return out, nil // not a place of the user's: no worktree is looked for there
 			}
 		}
 	}
-	if resolveHook != nil {
-		resolveHook()
+	if pr.resolved != nil {
+		pr.resolved()
 	}
 	// The real paths are that of the folder above the repository with the names checked
 	// with Lstat above joined as they are (#99), as store/existing.go does: resolving the
@@ -169,11 +167,11 @@ func findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
 	if err != nil {
 		return out, err
 	}
-	if gfi.Mode()&fs.ModeSymlink != 0 || !gfi.IsDir() || !ownedByMe(gfi) || (checkPerms && gfi.Mode().Perm()&0o022 != 0) {
+	if gfi.Mode()&fs.ModeSymlink != 0 || !gfi.IsDir() || !pr.mine(gfi) || (checkPerms && gfi.Mode().Perm()&0o022 != 0) {
 		return out, errSwapped
 	}
 	if r.Form.Bare() {
-		out.Head = headBranch(g)
+		out.Head = pr.headBranch(g)
 	}
 	names, more, err := readNames(place)
 	if err != nil {
@@ -196,7 +194,7 @@ func findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
 	if filepath.Dir(r.Common) == place {
 		skip = filepath.Base(r.Common)
 	}
-	deadline := time.Now().Add(worktreesBudget)
+	deadline := time.Now().Add(pr.budget)
 	for _, n := range names {
 		if n == skip || strings.EqualFold(n, ".git") {
 			continue
@@ -205,7 +203,7 @@ func findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
 			out.More++
 			continue
 		}
-		switch branch, err := worktreeBranch(b, filepath.Join(place, n), n); {
+		switch branch, err := pr.worktreeBranch(b, filepath.Join(place, n), n); {
 		case errors.Is(err, errNoBranch):
 			out.NoBranch++
 		case err != nil:
@@ -222,10 +220,6 @@ func findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
 	}
 	return out, nil
 }
-
-// resolveHook, when set (by the tests), runs after the repository and its worktrees' place
-// were checked with Lstat and before their real paths are found.
-var resolveHook func()
 
 // realBelow is dir (checked with Lstat, not a link) as a real path: the links of the
 // folder above it resolved, its own name joined as it is.
@@ -246,7 +240,7 @@ func realBelow(dir string) (string, error) {
 // inside it, every element a folder that is not a link, the last one the user's. A place
 // not made yet is no place (false, no error); one of the wrong form is a *RepoError.
 // home is the user's home folder and configDir the settings' folder ("": none).
-func absPlace(p, home, configDir string) (bool, error) {
+func (pr *probe) absPlace(p, home, configDir string) (bool, error) {
 	if !validAbsPathSyntax(p) || isHome(p, home) || inDir(p, configDir) {
 		return false, &RepoError{tWorktreesUnusable}
 	}
@@ -265,7 +259,7 @@ func absPlace(p, home, configDir string) (bool, error) {
 		if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() {
 			return false, &RepoError{tWorktreesUnusable}
 		}
-		if i == 0 && !ownedByMe(fi) {
+		if i == 0 && !pr.mine(fi) {
 			return false, &RepoError{tWorktreesUnusable}
 		}
 	}
@@ -274,13 +268,13 @@ func absPlace(p, home, configDir string) (bool, error) {
 
 // headBranch is the branch G/HEAD names (at most 256 bytes, "ref: refs/heads/<b>"), ""
 // when it cannot be read or names none.
-func headBranch(g string) string {
+func (pr *probe) headBranch(g string) string {
 	p := filepath.Join(g, "HEAD")
 	fi, err := os.Lstat(p)
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxSmallRef {
 		return ""
 	}
-	b, err := readSmall(p, fi, maxSmallRef)
+	b, err := pr.readSmall(p, fi, maxSmallRef)
 	if err != nil {
 		return ""
 	}
@@ -394,13 +388,13 @@ func spelt(p string, dirs []string, elems ...string) bool {
 
 // worktreeBranch is the branch of w, named n, a worktree of the repository b, checked as
 // design.md 2 章 says.
-func worktreeBranch(b wtBase, w, n string) (string, error) {
+func (pr *probe) worktreeBranch(b wtBase, w, n string) (string, error) {
 	g, gfi := b.g, b.gfi
 	if !ValidName(n) || termsafe.Visible(n) != n {
 		return "", errNotWorktree
 	}
 	wfi, err := os.Lstat(w)
-	if err != nil || wfi.Mode()&fs.ModeSymlink != 0 || !wfi.IsDir() || !ownedByMe(wfi) {
+	if err != nil || wfi.Mode()&fs.ModeSymlink != 0 || !wfi.IsDir() || !pr.mine(wfi) {
 		return "", errNotWorktree
 	}
 	// The worktree's gitfile names a record of g's.
@@ -408,7 +402,7 @@ func worktreeBranch(b wtBase, w, n string) (string, error) {
 	if err != nil {
 		return "", errNotWorktree
 	}
-	gitfile, dotgit, err := readSmallIn(wroot, ".git", maxGitfile)
+	gitfile, dotgit, err := pr.readSmallIn(wroot, ".git", maxGitfile)
 	wroot.Close()
 	if err != nil {
 		return "", errNotWorktree
@@ -423,16 +417,16 @@ func worktreeBranch(b wtBase, w, n string) (string, error) {
 	}
 	p = filepath.Clean(p)
 	id := filepath.Base(p)
-	if !ValidName(id) || !spelt(p, b.gits, "worktrees", id) || !sameAs(filepath.Dir(filepath.Dir(p)), gfi) {
+	if !ValidName(id) || !spelt(p, b.gits, "worktrees", id) || !pr.sameAs(filepath.Dir(filepath.Dir(p)), gfi) {
 		return "", errNotWorktree
 	}
 	// The record, taken from g (not from the path the gitfile spells).
 	wts := filepath.Join(g, "worktrees")
-	if _, err := privateDir(wts); err != nil {
+	if _, err := pr.privateDir(wts); err != nil {
 		return "", errNotWorktree
 	}
 	a := filepath.Join(wts, id)
-	afi, err := privateDir(a)
+	afi, err := pr.privateDir(a)
 	if err != nil {
 		return "", errNotWorktree
 	}
@@ -442,7 +436,7 @@ func worktreeBranch(b wtBase, w, n string) (string, error) {
 	}
 	defer root.Close()
 	// commondir names g back: a record of another repository's .git does not.
-	bs, _, err := readSmallIn(root, "commondir", maxSmallRef)
+	bs, _, err := pr.readSmallIn(root, "commondir", maxSmallRef)
 	if err != nil {
 		return "", errNotWorktree
 	}
@@ -450,13 +444,13 @@ func worktreeBranch(b wtBase, w, n string) (string, error) {
 	if !ok {
 		return "", errNotWorktree
 	}
-	if cp := resolveIn(a, c); !spelt(cp, b.gits) || !sameAs(cp, gfi) {
+	if cp := resolveIn(a, c); !spelt(cp, b.gits) || !pr.sameAs(cp, gfi) {
 		return "", errNotWorktree
 	}
 	// gitdir names the worktree's .git back: a record written in .git/worktrees for a
 	// folder elsewhere does not give that folder. Its folder is compared too, so that a
 	// hard link to another worktree's gitfile is not that worktree.
-	bs, _, err = readSmallIn(root, "gitdir", maxRecordGitdir)
+	bs, _, err = pr.readSmallIn(root, "gitdir", maxRecordGitdir)
 	if err != nil {
 		return "", errNotWorktree
 	}
@@ -465,10 +459,10 @@ func worktreeBranch(b wtBase, w, n string) (string, error) {
 		return "", errNotWorktree
 	}
 	bp := resolveIn(a, back)
-	if !spelt(bp, b.places, n, ".git") || !sameAsL(bp, dotgit) || !sameAs(filepath.Dir(bp), wfi) {
+	if !spelt(bp, b.places, n, ".git") || !pr.sameAsL(bp, dotgit) || !pr.sameAs(filepath.Dir(bp), wfi) {
 		return "", errNotWorktree
 	}
-	bs, _, err = readSmallIn(root, "HEAD", maxSmallRef)
+	bs, _, err = pr.readSmallIn(root, "HEAD", maxSmallRef)
 	if err != nil {
 		return "", errNotWorktree
 	}
@@ -497,30 +491,27 @@ func resolveIn(dir, p string) string {
 	return filepath.Clean(p)
 }
 
-// statPath and lstatPath look at a path read from a file (variables for the tests, which
-// watch that no path elsewhere is looked at).
-var statPath, lstatPath = os.Stat, os.Lstat
-
-// sameAs reports whether p (its links followed) is the file fi describes.
-func sameAs(p string, fi fs.FileInfo) bool {
-	st, err := statPath(p)
+// sameAs reports whether p (its links followed) is the file fi describes. p is a path read
+// from a file: it is looked at with pr.stat (the tests watch that no path elsewhere is).
+func (pr *probe) sameAs(p string, fi fs.FileInfo) bool {
+	st, err := pr.stat(p)
 	return err == nil && os.SameFile(st, fi)
 }
 
 // sameAsL reports whether p (its last element not followed) is the file fi describes.
-func sameAsL(p string, fi fs.FileInfo) bool {
-	st, err := lstatPath(p)
+func (pr *probe) sameAsL(p string, fi fs.FileInfo) bool {
+	st, err := pr.lstat(p)
 	return err == nil && os.SameFile(st, fi)
 }
 
 // privateDir checks that p is a folder of the user's, not a link, that neither the
 // group nor others may write.
-func privateDir(p string) (fs.FileInfo, error) {
+func (pr *probe) privateDir(p string) (fs.FileInfo, error) {
 	fi, err := os.Lstat(p)
 	if err != nil {
 		return nil, err
 	}
-	if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() || !ownedByMe(fi) || (checkPerms && fi.Mode().Perm()&0o022 != 0) {
+	if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() || !pr.mine(fi) || (checkPerms && fi.Mode().Perm()&0o022 != 0) {
 		return nil, errNotWorktree
 	}
 	return fi, nil
@@ -543,12 +534,12 @@ func openRootAt(p string, fi fs.FileInfo) (*os.Root, error) {
 
 // readSmallIn reads name in root: not a link (nor a FIFO waited on), a regular file of the
 // user's, at most max bytes, with no NUL. It gives the file's information too.
-func readSmallIn(root *os.Root, name string, max int64) ([]byte, fs.FileInfo, error) {
+func (pr *probe) readSmallIn(root *os.Root, name string, max int64) ([]byte, fs.FileInfo, error) {
 	fi, err := root.Lstat(name)
 	if err != nil {
 		return nil, nil, err
 	}
-	if !fi.Mode().IsRegular() || !ownedByMe(fi) || fi.Size() > max {
+	if !fi.Mode().IsRegular() || !pr.mine(fi) || fi.Size() > max {
 		return nil, nil, errNotWorktree
 	}
 	f, err := root.OpenFile(name, os.O_RDONLY|noFollow, 0)
@@ -560,7 +551,7 @@ func readSmallIn(root *os.Root, name string, max int64) ([]byte, fs.FileInfo, er
 	if err != nil {
 		return nil, nil, err
 	}
-	if !os.SameFile(fi, st) || !st.Mode().IsRegular() || !ownedByMe(st) || st.Size() > max {
+	if !os.SameFile(fi, st) || !st.Mode().IsRegular() || !pr.mine(st) || st.Size() > max {
 		return nil, nil, errNotWorktree
 	}
 	b, err := io.ReadAll(io.LimitReader(f, max+1))

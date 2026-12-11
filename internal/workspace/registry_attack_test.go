@@ -43,9 +43,7 @@ func TestRegistryAttackRefused(t *testing.T) {
 		"another owner": func(t *testing.T, x *regFixture) {
 			os.MkdirAll(x.cfg, 0o700)
 			os.WriteFile(filepath.Join(x.cfg, ReposFile), []byte("version = 1\n"), 0o600)
-			uid := currentUID
-			currentUID = func() int { return uid() + 1 }
-			t.Cleanup(func() { currentUID = uid })
+			x.r.p.uid++
 		},
 	}
 	for name, spoil := range cases {

@@ -33,7 +33,7 @@ func itoa(n int) string { return strconv.Itoa(n) }
 // oneLine is s with its line breaks and tabs as spaces (textfit.OneLine): a title or a
 // name from GitHub with a newline would make a line of its own on the screen, and a tab is
 // wider than ansi.StringWidth counts.
-var oneLine = textfit.OneLine
+func oneLine(s string) string { return textfit.OneLine(s) }
 
 // fit is s cut or padded with spaces to w cells, on one line (oneLine).
 func fit(s string, w int) string {

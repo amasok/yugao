@@ -28,9 +28,14 @@ func Lock(path string, wait time.Duration, busy string) (func(), error) {
 // LockOr is Lock returning busy itself when another holds the lock all the time of wait
 // (an error of a pair, written in the language of whoever shows it).
 func LockOr(path string, wait time.Duration, busy error) (func(), error) {
+	return lockOr(path, wait, busy, tryLock)
+}
+
+// lockOr is LockOr taking the system's lock with try (tryLock, but for the tests).
+func lockOr(path string, wait time.Duration, busy error, try func(*os.File) (bool, error)) (func(), error) {
 	deadline := time.Now().Add(wait)
 	for {
-		unlock, err := tryLockFile(path)
+		unlock, err := tryLockFile(path, try)
 		if unlock != nil || err != nil {
 			return unlock, err
 		}
@@ -43,7 +48,7 @@ func LockOr(path string, wait time.Duration, busy error) (func(), error) {
 
 // tryLockFile tries the lock once: nil and no error when another holds it, or the file at
 // path changed while it was being opened (Lock waits and tries again).
-func tryLockFile(path string) (func(), error) {
+func tryLockFile(path string, try func(*os.File) (bool, error)) (func(), error) {
 	notRegular := i18n.Errorf(tNotRegular, filepath.Base(path))
 	before, err := os.Lstat(path)
 	switch {
@@ -75,7 +80,7 @@ func tryLockFile(path string) (func(), error) {
 		fd.Close() // put in place of what was looked at (through a link on Windows)
 		return nil, nil
 	}
-	locked, err := tryLock(fd)
+	locked, err := try(fd)
 	if err != nil || !locked {
 		if err != nil && before == nil && removeOnUnlock {
 			// The file this call made (a file system without locks, say) is not left.

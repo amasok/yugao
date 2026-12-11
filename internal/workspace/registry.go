@@ -56,11 +56,14 @@ func (e Entry) Key() string {
 type Registry struct {
 	dir  string
 	home string // the user's home folder ("": none), refused as an entry's path
+	p    *probe // how its files and the entries' folders are looked at
 }
 
 // NewRegistry is the registration kept in dir ($XDG_CONFIG_HOME/yugao), for the user whose
 // home folder is home ("" when there is none).
-func NewRegistry(dir, home string) *Registry { return &Registry{dir: dir, home: home} }
+func NewRegistry(dir, home string) *Registry {
+	return &Registry{dir: dir, home: home, p: osProbe()}
+}
 
 // Unmovable is what of folders.toml cannot be moved into repos.toml (design.md 1.3).
 type Unmovable struct {
@@ -211,7 +214,7 @@ func (r *Registry) Load() (Entries, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		es, u := r.fromFolders()
 		out := Entries{Repos: es, FromFolders: true, Unmovable: u}
-		markDuplicates(out.Repos)
+		r.p.markDuplicates(out.Repos)
 		return out, nil
 	}
 	if err != nil {
@@ -222,7 +225,7 @@ func (r *Registry) Load() (Entries, error) {
 	if why := r.insideAny(out.Repos); why != "" {
 		return Entries{Refused: why}, nil
 	}
-	markDuplicates(out.Repos)
+	r.p.markDuplicates(out.Repos)
 	return out, nil
 }
 
@@ -299,7 +302,7 @@ func pathKey(p string) string {
 
 // markDuplicates marks the entries whose paths are the same repository (their common
 // directories the same file): neither is read.
-func markDuplicates(es []Entry) {
+func (p *probe) markDuplicates(es []Entry) {
 	type seen struct {
 		fi fs.FileInfo
 		i  int
@@ -309,7 +312,7 @@ func markDuplicates(es []Entry) {
 		if es[i].Path == "" {
 			continue
 		}
-		f, err := FindRepo(es[i].Path)
+		f, err := p.findRepo(es[i].Path)
 		if err != nil {
 			continue
 		}
@@ -334,10 +337,10 @@ func (r *Registry) read() (reposDoc, error) {
 	if err != nil {
 		return d, err
 	}
-	if err := checkDir(fi); err != nil {
+	if err := r.p.checkDir(fi); err != nil {
 		return d, err
 	}
-	b, err := readFile(filepath.Join(r.dir, ReposFile))
+	b, err := r.p.readFile(filepath.Join(r.dir, ReposFile))
 	if err != nil {
 		return d, err
 	}
@@ -355,11 +358,11 @@ func (r *Registry) fromFolders() ([]Entry, Unmovable) {
 	var d doc
 	fi, err := os.Lstat(r.dir)
 	if err == nil {
-		err = checkDir(fi)
+		err = r.p.checkDir(fi)
 	}
 	var b []byte
 	if err == nil {
-		b, err = readFile(filepath.Join(r.dir, FoldersFile))
+		b, err = r.p.readFile(filepath.Join(r.dir, FoldersFile))
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, u
@@ -383,7 +386,7 @@ func (r *Registry) fromFolders() ([]Entry, Unmovable) {
 			continue
 		}
 		folders[fd.Path] = true
-		f := &Folder{dir: r.dir, path: fd.Path}
+		f := &Folder{dir: r.dir, path: fd.Path, p: r.p}
 		inside := f.inside() != ""
 		wt := fd.Worktrees
 		if wt != "" && !ValidWorktrees(wt) {
@@ -450,7 +453,7 @@ func (r *Registry) Add(e Entry, leave bool) error {
 	return r.change(leave, func(d *reposDoc) error {
 		var newFI fs.FileInfo
 		if x.Path != "" {
-			if f, err := FindRepo(x.Path); err == nil {
+			if f, err := r.p.findRepo(x.Path); err == nil {
 				newFI, _ = os.Stat(f.Common)
 			}
 		}
@@ -462,7 +465,7 @@ func (r *Registry) Add(e Entry, leave bool) error {
 				return nil
 			}
 			if newFI != nil && have.Path != "" {
-				if f, err := FindRepo(have.Path); err == nil {
+				if f, err := r.p.findRepo(have.Path); err == nil {
 					if fi, err := os.Stat(f.Common); err == nil && os.SameFile(fi, newFI) {
 						return i18n.Errorf(tSameRepo, termsafe.Visible(have.Path))
 					}
@@ -536,7 +539,7 @@ func (r *Registry) change(leave bool, fn func(*reposDoc) error) error {
 	if err != nil {
 		return err
 	}
-	if err := checkDir(fi); err != nil {
+	if err := r.p.checkDir(fi); err != nil {
 		return err
 	}
 	unlock, err := lockFile(filepath.Join(r.dir, reposLockName))
@@ -580,7 +583,9 @@ func (r *Registry) change(leave bool, fn func(*reposDoc) error) error {
 // is first, else ignoring case (the first 2,000 names of a folder read). Each found is
 // checked as FindRepo checks it: Err says why one may not be used. The same folder found
 // twice is given once.
-func Locate(roots []string, gh string) []Located {
+func Locate(roots []string, gh string) []Located { return osProbe().locate(roots, gh) }
+
+func (pr *probe) locate(roots []string, gh string) []Located {
 	var out []Located
 	if !ValidRepoGitHub(gh) {
 		return nil
@@ -591,11 +596,11 @@ func Locate(roots []string, gh string) []Located {
 		if !filepath.IsAbs(root) {
 			continue
 		}
-		host, ok := child(root, "github.com")
+		host, ok := pr.child(root, "github.com")
 		if !ok {
 			continue
 		}
-		od, ok := child(host, owner)
+		od, ok := pr.child(host, owner)
 		if !ok {
 			continue
 		}
@@ -616,7 +621,7 @@ func Locate(roots []string, gh string) []Located {
 				continue
 			}
 			seen = append(seen, fi)
-			f, err := FindRepo(p)
+			f, err := pr.findRepo(p)
 			out = append(out, Located{Path: p, Found: f, Err: worktreesErr(err)})
 		}
 	}
@@ -635,13 +640,13 @@ const maxFoldRead = 2000
 
 // child is the folder name in dir (found by lookup) when it is a folder of the user's,
 // not a link.
-func child(dir, name string) (string, bool) {
+func (pr *probe) child(dir, name string) (string, bool) {
 	p, ok := lookup(dir, name)
 	if !ok {
 		return "", false
 	}
 	fi, err := os.Lstat(p)
-	if err != nil || fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() || !ownedByMe(fi) {
+	if err != nil || fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() || !pr.mine(fi) {
 		return "", false
 	}
 	return p, true

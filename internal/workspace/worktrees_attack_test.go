@@ -444,14 +444,12 @@ func TestWorktreesAttackTimeout(t *testing.T) {
 	for i := range 5 {
 		x.add(t, fmt.Sprintf("w%d", i), fmt.Sprintf("b%d", i))
 	}
-	old := worktreesBudget
-	t.Cleanup(func() { worktreesBudget = old })
-	worktreesBudget = -time.Hour
+	x.f.p.budget = -time.Hour
 	w := x.scan(t)
 	if len(w.List) != 0 || w.More != 5 || w.Excluded != 0 {
 		t.Errorf("w = %+v", w)
 	}
-	worktreesBudget = time.Minute
+	x.f.p.budget = time.Minute
 	if w := x.scan(t); len(w.List) != 5 || w.More != 0 {
 		t.Errorf("w = %+v", w)
 	}

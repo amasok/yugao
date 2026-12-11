@@ -49,7 +49,9 @@ const maxGitfileForm = 1024
 
 // FindRepo finds the form of the repository at dir (design-bare.md 1 章). Nothing at dir
 // is ErrMissing; a folder that may not be read is a *RepoError (its Why says why).
-func FindRepo(dir string) (Found, error) {
+func FindRepo(dir string) (Found, error) { return osProbe().findRepo(dir) }
+
+func (p *probe) findRepo(dir string) (Found, error) {
 	out := Found{Dir: dir}
 	fi, err := os.Lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -63,23 +65,23 @@ func FindRepo(dir string) (Found, error) {
 		return out, &RepoError{tRepoSymlink}
 	case !fi.IsDir():
 		return out, &RepoError{tRepoNotDir}
-	case !ownedByMe(fi):
+	case !p.mine(fi):
 		return out, &RepoError{tRepoNotMine}
 	}
 	dotgit := filepath.Join(dir, ".git")
 	gi, err := os.Lstat(dotgit)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return findNameGit(out, fi)
+		return p.findNameGit(out, fi)
 	case err != nil:
 		return out, err
 	case gi.Mode()&fs.ModeSymlink != 0:
 		return out, &RepoError{tGitSymlink}
 	case gi.IsDir():
-		if err := checkGitDir(gi, dotgit, tGitNotMine, tGitWritable); err != nil {
+		if err := p.checkGitDir(gi, dotgit, tGitNotMine, tGitWritable); err != nil {
 			return out, err
 		}
-		core, err := readCore(filepath.Join(dotgit, "config"))
+		core, err := p.readCore(filepath.Join(dotgit, "config"))
 		if err != nil {
 			return out, err
 		}
@@ -89,21 +91,21 @@ func FindRepo(dir string) (Found, error) {
 		}
 		return out, nil
 	case gi.Mode().IsRegular():
-		return findDotBare(out, dotgit, gi)
+		return p.findDotBare(out, dotgit, gi)
 	}
 	return out, &RepoError{tGitFile}
 }
 
-// checkGitDir checks a git directory p looked at as fi (a folder, not a link): the user's,
-// that neither the group nor others may write, without commondir.
-func checkGitDir(fi fs.FileInfo, p string, notMine, writable i18n.Text) error {
+// checkGitDir checks a git directory dir looked at as fi (a folder, not a link): the
+// user's, that neither the group nor others may write, without commondir.
+func (p *probe) checkGitDir(fi fs.FileInfo, dir string, notMine, writable i18n.Text) error {
 	switch {
-	case !ownedByMe(fi):
+	case !p.mine(fi):
 		return &RepoError{notMine}
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
 		return &RepoError{writable}
 	}
-	if _, err := os.Lstat(filepath.Join(p, "commondir")); err == nil {
+	if _, err := os.Lstat(filepath.Join(dir, "commondir")); err == nil {
 		return &RepoError{tGitCommondir}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -114,34 +116,34 @@ func checkGitDir(fi fs.FileInfo, p string, notMine, writable i18n.Text) error {
 // findDotBare is form 2: the gitfile P/.git names one folder right under P, a bare
 // repository. Any other gitfile (a linked worktree, a submodule, one naming elsewhere) is
 // not a candidate.
-func findDotBare(out Found, dotgit string, gi fs.FileInfo) (Found, error) {
-	if gi.Size() > maxGitfileForm || !ownedByMe(gi) {
+func (p *probe) findDotBare(out Found, dotgit string, gi fs.FileInfo) (Found, error) {
+	if gi.Size() > maxGitfileForm || !p.mine(gi) {
 		return out, &RepoError{tGitFile}
 	}
-	b, err := readSmall(dotgit, gi, maxGitfileForm)
+	b, err := p.readSmall(dotgit, gi, maxGitfileForm)
 	if err != nil {
 		return out, &RepoError{tGitFile}
 	}
-	p, ok := oneLine(b, "gitdir: ")
+	name, ok := oneLine(b, "gitdir: ")
 	if !ok {
 		return out, &RepoError{tGitFile}
 	}
-	if filepath.IsAbs(p) || strings.HasPrefix(p, "/") {
+	if filepath.IsAbs(name) || strings.HasPrefix(name, "/") {
 		return out, &RepoError{tGitFile}
 	}
-	p = filepath.Clean(filepath.FromSlash(p))
-	if p == "." || p == ".." || strings.ContainsAny(p, `/\`) || strings.EqualFold(p, ".git") || !ValidName(p) {
+	name = filepath.Clean(filepath.FromSlash(name))
+	if name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.EqualFold(name, ".git") || !ValidName(name) {
 		return out, &RepoError{tGitFile}
 	}
-	q := filepath.Join(out.Dir, p)
+	q := filepath.Join(out.Dir, name)
 	qi, err := os.Lstat(q)
 	if err != nil || qi.Mode()&fs.ModeSymlink != 0 || !qi.IsDir() {
 		return out, &RepoError{tGitFile}
 	}
-	if err := checkGitDir(qi, q, tGitNotMine, tGitWritable); err != nil {
+	if err := p.checkGitDir(qi, q, tGitNotMine, tGitWritable); err != nil {
 		return out, err
 	}
-	core, err := readCore(filepath.Join(q, "config"))
+	core, err := p.readCore(filepath.Join(q, "config"))
 	if err != nil {
 		return out, err
 	}
@@ -153,7 +155,7 @@ func findDotBare(out Found, dotgit string, gi fs.FileInfo) (Found, error) {
 }
 
 // findNameGit is form 3: P itself, named name.git, a bare repository.
-func findNameGit(out Found, fi fs.FileInfo) (Found, error) {
+func (p *probe) findNameGit(out Found, fi fs.FileInfo) (Found, error) {
 	dir := out.Dir
 	if len(filepath.Base(dir)) <= len(".git") || !strings.EqualFold(filepath.Ext(dir), ".git") {
 		return out, &RepoError{tRepoNotGit}
@@ -166,10 +168,10 @@ func findNameGit(out Found, fi fs.FileInfo) (Found, error) {
 			return out, &RepoError{tRepoNotGit}
 		}
 	}
-	if err := checkGitDir(fi, dir, tRepoNotMine, tGitWritable); err != nil {
+	if err := p.checkGitDir(fi, dir, tRepoNotMine, tGitWritable); err != nil {
 		return out, err
 	}
-	core, err := readCore(filepath.Join(dir, "config"))
+	core, err := p.readCore(filepath.Join(dir, "config"))
 	if err != nil {
 		return out, err
 	}
@@ -182,7 +184,7 @@ func findNameGit(out Found, fi fs.FileInfo) (Found, error) {
 
 // readSmall reads p, looked at as fi: not a link (nor a FIFO waited on), the same regular
 // file of the user's, at most max bytes, with no NUL.
-func readSmall(p string, fi fs.FileInfo, max int64) ([]byte, error) {
+func (pr *probe) readSmall(p string, fi fs.FileInfo, max int64) ([]byte, error) {
 	fd, err := os.OpenFile(p, os.O_RDONLY|noFollow, 0)
 	if err != nil {
 		return nil, err
@@ -192,7 +194,7 @@ func readSmall(p string, fi fs.FileInfo, max int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !os.SameFile(fi, st) || !st.Mode().IsRegular() || !ownedByMe(st) || st.Size() > max {
+	if !os.SameFile(fi, st) || !st.Mode().IsRegular() || !pr.mine(st) || st.Size() > max {
 		return nil, errSwapped
 	}
 	b, err := io.ReadAll(io.LimitReader(fd, max+1))
@@ -222,7 +224,7 @@ var (
 // one; one that is there but cannot be read (a link, a FIFO, too large, another user's),
 // a core.bare that is not a boolean and a core.worktree are a *RepoError: a config git
 // reads otherwise would make the form found here wrong.
-func readCore(path string) (coreConfig, error) {
+func (p *probe) readCore(path string) (coreConfig, error) {
 	var out coreConfig
 	fi, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -231,7 +233,7 @@ func readCore(path string) (coreConfig, error) {
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxGitConfig {
 		return out, &RepoError{tGitConfig}
 	}
-	b, err := readSmall(path, fi, maxGitConfig)
+	b, err := p.readSmall(path, fi, maxGitConfig)
 	if err != nil {
 		return out, &RepoError{tGitConfig}
 	}
@@ -333,7 +335,7 @@ func (f *Folder) CheckRepo(name string) error {
 	if !ValidName(name) {
 		return &RepoError{tRepoBadName}
 	}
-	r, err := FindRepo(filepath.Join(f.path, name))
+	r, err := f.p.findRepo(filepath.Join(f.path, name))
 	if err != nil {
 		return err
 	}

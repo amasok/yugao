@@ -86,8 +86,7 @@ func TestRefusesUnsafeKeys(t *testing.T) {
 	})
 	t.Run("other owner", func(t *testing.T) {
 		k := mk(t)
-		currentUID = func() int { return os.Getuid() + 1 }
-		defer func() { currentUID = os.Getuid }()
+		k.uid++
 		if _, err := k.Sign([]byte("m")); err == nil || !strings.Contains(err.Error(), "持ち主") {
 			t.Errorf("err = %v", err)
 		}

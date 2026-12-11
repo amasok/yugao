@@ -4,6 +4,7 @@ package filelock
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -13,16 +14,25 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
+// lockFlockFails is Lock on a file system whose flock fails with errno.
+func lockFlockFails(path string, wait time.Duration, errno syscall.Errno) (func(), error) {
+	return lockOrFlockFails(path, wait, errors.New("busy"), errno)
+}
+
+// lockOrFlockFails is LockOr on a file system whose flock fails with errno.
+func lockOrFlockFails(path string, wait time.Duration, busy error, errno syscall.Errno) (func(), error) {
+	return lockOr(path, wait, busy, func(f *os.File) (bool, error) {
+		return tryFlock(f, func(int, int) error { return errno })
+	})
+}
+
 // #43 の 16: a file system without flock is refused, not gone on without the lock, with an
 // error that says so, where, and what to do (in both languages).
 func TestLockWithoutFlock(t *testing.T) {
 	for _, errno := range []syscall.Errno{syscall.ENOLCK, syscall.ENOTSUP, syscall.EOPNOTSUPP} {
 		t.Run(errno.Error(), func(t *testing.T) {
-			old := flock
-			flock = func(int, int) error { return errno }
-			t.Cleanup(func() { flock = old })
 			dir := t.TempDir()
-			unlock, err := Lock(filepath.Join(dir, "x.lock"), time.Second, "busy")
+			unlock, err := lockFlockFails(filepath.Join(dir, "x.lock"), time.Second, errno)
 			if unlock != nil {
 				unlock()
 				t.Fatal("locked without flock")
@@ -45,10 +55,7 @@ func TestLockWithoutFlock(t *testing.T) {
 
 // Another error of flock is given as it is.
 func TestLockOtherFlockError(t *testing.T) {
-	old := flock
-	flock = func(int, int) error { return syscall.EBADF }
-	t.Cleanup(func() { flock = old })
-	_, err := Lock(filepath.Join(t.TempDir(), "x.lock"), time.Second, "busy")
+	_, err := lockFlockFails(filepath.Join(t.TempDir(), "x.lock"), time.Second, syscall.EBADF)
 	if err != syscall.EBADF {
 		t.Fatalf("err = %v", err)
 	}

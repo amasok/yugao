@@ -107,6 +107,7 @@ type place struct {
 	di, fi            fs.FileInfo
 	dirBorn, fileBorn born   // yugao/ と yugao.db が作られた時刻 (Lstat の前に読んだもの)
 	want              string // the file SQLite should say it opened (the real path)
+	o                 *opening
 }
 
 // born は、ファイルかフォルダが作られた時刻 (ok は、その時刻を読めたか)。inode の番号は
@@ -134,7 +135,7 @@ func bornBefore(path string) (born, error) {
 // yugao.db are there and are ok for checkDir and checkFile, yugao.db only the user's
 // (not mended when wider) and with one name only, -wal and -shm (when there) likewise,
 // and yugao.db with its -wal at most MaxExistingSize.
-func checkExisting(common string) (*place, error) {
+func (o *opening) checkExisting(common string) (*place, error) {
 	// The git folder is named as it is (.git, .bare, name.git: openspec/changes/
 	// ghq-anywhere design-bare.md 4.2), relative to the folder above it.
 	g := filepath.Base(common)
@@ -145,7 +146,7 @@ func checkExisting(common string) (*place, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCommon(g, ci); err != nil {
+	if err := o.checkCommon(g, ci); err != nil {
 		return nil, err
 	}
 	if _, err := os.Lstat(filepath.Join(common, "commondir")); err == nil {
@@ -154,7 +155,7 @@ func checkExisting(common string) (*place, error) {
 		return nil, err
 	}
 
-	p := &place{common: common, dir: filepath.Join(common, DirName)}
+	p := &place{common: common, dir: filepath.Join(common, DirName), o: o}
 	p.path = filepath.Join(p.dir, FileName)
 	if p.dirBorn, err = bornBefore(p.dir); err != nil {
 		return nil, err
@@ -164,7 +165,7 @@ func checkExisting(common string) (*place, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	if err := placeErr(g+"/"+DirName, checkDir(p.dir, p.di)); err != nil {
+	if err := placeErr(g+"/"+DirName, o.checkDir(p.dir, p.di)); err != nil {
 		return nil, err
 	}
 	if p.fileBorn, err = bornBefore(p.path); err != nil {
@@ -176,7 +177,7 @@ func checkExisting(common string) (*place, error) {
 		return nil, err
 	}
 	rel := g + "/" + DirName + "/" + FileName
-	if err := placeErr(rel, checkFile(p.path, p.fi)); err != nil {
+	if err := placeErr(rel, o.checkFile(p.path, p.fi)); err != nil {
 		return nil, err
 	}
 	if checkPerms && p.fi.Mode().Perm()&0o077 != 0 {
@@ -191,7 +192,7 @@ func checkExisting(common string) (*place, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := placeErr(rel+suffix, checkFile(p.path+suffix, si)); err != nil {
+		if err := placeErr(rel+suffix, o.checkFile(p.path+suffix, si)); err != nil {
 			return nil, err
 		}
 		if suffix == "-wal" {
@@ -205,8 +206,8 @@ func checkExisting(common string) (*place, error) {
 	// names checked with Lstat above joined as they are: resolving the links of the whole
 	// path now would follow a .git made a link to another repository's for the moment it
 	// is opened.
-	if placeHook != nil {
-		placeHook()
+	if o.place != nil {
+		o.place()
 	}
 	abs, err := filepath.Abs(common)
 	if err != nil {
@@ -223,13 +224,13 @@ func checkExisting(common string) (*place, error) {
 
 // checkCommon is nil when the git folder g (its name; as Lstat saw it in fi) may hold a
 // store.
-func checkCommon(g string, fi fs.FileInfo) error {
+func (o *opening) checkCommon(g string, fi fs.FileInfo) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
 		return placeError(g, tWhySymlink)
 	case !fi.IsDir():
 		return placeError(g, tWhyNotDir)
-	case !ownedByMe(fi):
+	case !ownedByMe(fi, o.uid):
 		return placeError(g, tWhyNotMine)
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
 		return placeError(g, tWhyGroupWrite)
@@ -268,8 +269,8 @@ var placeWhys = map[badFile]i18n.Text{
 // the name it keeps (PRAGMA database_list), so a yugao.db made a link for the moment it is
 // opened is found.
 func (p *place) still(ctx context.Context, c sqliteConn) error {
-	if stillHook != nil {
-		stillHook()
+	if p.o.still != nil {
+		p.o.still()
 	}
 	di, err1 := os.Lstat(p.dir)
 	fi, err2 := os.Lstat(p.path)
@@ -346,10 +347,10 @@ func sameOpened(name string, fi fs.FileInfo) error {
 
 // checkOpenedFile is a safeConnector check: that the connection c opened the file checked
 // (fi) and no other (mainFile and sameOpened).
-func checkOpenedFile(fi fs.FileInfo) func(ctx context.Context, c sqliteConn) error {
+func (o *opening) checkOpenedFile(fi fs.FileInfo) func(ctx context.Context, c sqliteConn) error {
 	return func(ctx context.Context, c sqliteConn) error {
-		if stillHook != nil {
-			stillHook()
+		if o.still != nil {
+			o.still()
 		}
 		name, err := mainFile(ctx, c)
 		if err != nil {
@@ -374,19 +375,11 @@ func dsnOf(path string, params ...string) string {
 	return "file:" + (&url.URL{Path: path}).EscapedPath() + "?" + strings.Join(params, "&")
 }
 
-// openHook and stillHook, when set (by a test), run after the checks before opening and
-// before the checks after opening.
-var openHook, stillHook func()
-
-// placeHook, when set (by a test), runs after the checks with Lstat, before the path
-// SQLite should open is made.
-var placeHook func()
-
 // openChecked opens the checked store p with params, every connection checked with
 // p.still as it is made.
 func openChecked(p *place, params ...string) *sql.DB {
-	if openHook != nil {
-		openHook()
+	if p.o.open != nil {
+		p.o.open()
 	}
 	return sql.OpenDB(safeConnector{dsn: dsnOf(p.path, params...), drv: &sqlite.Driver{}, check: p.still})
 }
@@ -408,12 +401,16 @@ func existingParams() []string {
 // *PlaceError. Every write transaction checks again that the store has no views or
 // triggers.
 func OpenExisting(ctx context.Context, common string) (*Store, error) {
-	p, err := checkExisting(common)
+	return osOpening().openExisting(ctx, common)
+}
+
+func (o *opening) openExisting(ctx context.Context, common string) (*Store, error) {
+	p, err := o.checkExisting(common)
 	if err != nil {
 		return nil, err
 	}
 	db := openChecked(p, existingParams()...)
-	s := &Store{db: db, path: p.path, guard: true}
+	s := &Store{db: db, path: p.path, guard: true, o: o}
 	if err := s.checkOpened(ctx, true); err != nil {
 		db.Close()
 		return nil, err
@@ -516,15 +513,19 @@ func (e *MigrateError) Unwrap() error { return e.Err }
 // applied in one transaction: a migration that fails is a *MigrateError, and leaves the
 // store at version from.
 func OpenMigrateFrom(ctx context.Context, common string, from int) (*Store, error) {
+	return osOpening().openMigrateFrom(ctx, common, from)
+}
+
+func (o *opening) openMigrateFrom(ctx context.Context, common string, from int) (*Store, error) {
 	if from < 0 || from >= len(migrations) {
 		return nil, ErrVersionChanged
 	}
-	p, err := checkExisting(common)
+	p, err := o.checkExisting(common)
 	if err != nil {
 		return nil, err
 	}
 	db := openChecked(p, existingParams()...)
-	s := &Store{db: db, path: p.path, guard: true}
+	s := &Store{db: db, path: p.path, guard: true, o: o}
 	if err := s.checkOpened(ctx, false); err != nil {
 		db.Close()
 		return nil, err
@@ -535,10 +536,6 @@ func OpenMigrateFrom(ctx context.Context, common string, from int) (*Store, erro
 	}
 	return s, nil
 }
-
-// migrateStepHook, when set (by a test), runs inside the migration's transaction after
-// each migration is applied, with the version it reached.
-var migrateStepHook func(version int)
 
 // migrateFrom applies the migrations from version from, all in one transaction (as
 // migrate does, #86), begun by checking that there are no views or triggers and that the
@@ -592,8 +589,8 @@ func (s *Store) migrateFrom(ctx context.Context, from int) error {
 				return failed(i+1, err)
 			}
 		}
-		if migrateStepHook != nil {
-			migrateStepHook(i + 1)
+		if s.o.migrateStep != nil {
+			s.o.migrateStep(i + 1)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(migrations))); err != nil {

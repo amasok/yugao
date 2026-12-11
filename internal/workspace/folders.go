@@ -72,6 +72,7 @@ type Registration struct {
 type Folder struct {
 	dir  string // the settings' folder ($XDG_CONFIG_HOME/yugao)
 	path string // the folder's real, absolute path
+	p    *probe // how its files are looked at
 }
 
 // New is the registration of folder (its symbolic links resolved) kept in dir.
@@ -84,7 +85,7 @@ func New(dir, folder string) (*Folder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Folder{dir: dir, path: real}, nil
+	return &Folder{dir: dir, path: real, p: osProbe()}, nil
 }
 
 // Path is the folder's real path.
@@ -215,10 +216,10 @@ func (f *Folder) read() (doc, error) {
 	if err != nil {
 		return d, err
 	}
-	if err := checkDir(fi); err != nil {
+	if err := f.p.checkDir(fi); err != nil {
 		return d, err
 	}
-	b, err := readFile(filepath.Join(f.dir, FoldersFile))
+	b, err := f.p.readFile(filepath.Join(f.dir, FoldersFile))
 	if err != nil {
 		return d, err
 	}
@@ -228,13 +229,13 @@ func (f *Folder) read() (doc, error) {
 	return d, nil
 }
 
-func checkDir(fi fs.FileInfo) error {
+func (p *probe) checkDir(fi fs.FileInfo) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
 		return i18n.Errorf(tDirSymlink)
 	case !fi.IsDir():
 		return i18n.Errorf(tDirNotDir)
-	case !ownedByMe(fi):
+	case !p.mine(fi):
 		return i18n.Errorf(tDirNotMine)
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
 		return i18n.Errorf(tDirWritable)
@@ -248,9 +249,9 @@ var errSwapped = i18n.Errorf(tSwapped)
 // group and others may not write, at most MaxFile bytes. A writer replaces the file by
 // rename, so a reader can see it change between Lstat and open: that is tried again a
 // few times before it is refused.
-func readFile(path string) ([]byte, error) {
+func (p *probe) readFile(path string) ([]byte, error) {
 	for range 4 {
-		b, err := readFileOnce(path)
+		b, err := p.readFileOnce(path)
 		if !errors.Is(err, errSwapped) {
 			return b, err
 		}
@@ -258,7 +259,7 @@ func readFile(path string) ([]byte, error) {
 	return nil, errSwapped
 }
 
-func readFileOnce(path string) ([]byte, error) {
+func (p *probe) readFileOnce(path string) ([]byte, error) {
 	fi, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
@@ -281,7 +282,7 @@ func readFileOnce(path string) ([]byte, error) {
 	switch {
 	case !os.SameFile(fi, st) || !st.Mode().IsRegular():
 		return nil, errSwapped
-	case !ownedByMe(st):
+	case !p.mine(st):
 		return nil, i18n.Errorf(tFileNotMine)
 	case checkPerms && st.Mode().Perm()&0o022 != 0:
 		return nil, i18n.Errorf(tFileWritable)
@@ -400,7 +401,7 @@ func (f *Folder) change(add bool, fn func(*folderDoc) error) error {
 	if err != nil {
 		return err
 	}
-	if err := checkDir(fi); err != nil {
+	if err := f.p.checkDir(fi); err != nil {
 		return err
 	}
 	unlock, err := lockFile(filepath.Join(f.dir, lockName))

@@ -30,15 +30,13 @@ func onlyKeyLeft(t *testing.T, path string, extra ...string) {
 func TestAttackRacersAllWriteBeforeAnyLinks(t *testing.T) {
 	const n = 8
 	path := filepath.Join(t.TempDir(), "yugao", FileName)
-	orig := writeKey
-	t.Cleanup(func() { writeKey = orig })
 	var arrived sync.WaitGroup
 	arrived.Add(n)
 	release := make(chan struct{})
-	writeKey = func(f *os.File, key []byte) error {
+	held := func(f *os.File, key []byte) error {
 		arrived.Done()
 		<-release
-		return orig(f, key)
+		return writeKey(f, key)
 	}
 	sigs := make([]string, n)
 	errs := make([]error, n)
@@ -47,7 +45,9 @@ func TestAttackRacersAllWriteBeforeAnyLinks(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			sigs[i], errs[i] = New(path).Sign([]byte("m"))
+			k := New(path)
+			k.write = held
+			sigs[i], errs[i] = k.Sign([]byte("m"))
 		}()
 	}
 	arrived.Wait()
@@ -147,19 +147,18 @@ func TestAttackModes(t *testing.T) {
 		t.Skip("modes")
 	}
 	path := filepath.Join(t.TempDir(), "yugao", FileName)
-	orig := writeKey
-	t.Cleanup(func() { writeKey = orig })
 	var tmpMode os.FileMode
 	var tmpName string
-	writeKey = func(f *os.File, key []byte) error {
+	k := New(path)
+	k.write = func(f *os.File, key []byte) error {
 		fi, err := f.Stat()
 		if err != nil {
 			return err
 		}
 		tmpMode, tmpName = fi.Mode().Perm(), filepath.Base(f.Name())
-		return orig(f, key)
+		return writeKey(f, key)
 	}
-	if _, err := New(path).Sign([]byte("m")); err != nil {
+	if _, err := k.Sign([]byte("m")); err != nil {
 		t.Fatal(err)
 	}
 	if tmpMode != 0o600 {
@@ -259,8 +258,6 @@ func TestAttackExistingKeyUntouched(t *testing.T) {
 // Failing in different ways while writing leaves nothing, the key's name is never taken
 // by a partial key, and the next use makes a key.
 func TestAttackFailedWritesLeaveNothing(t *testing.T) {
-	orig := writeKey
-	t.Cleanup(func() { writeKey = orig })
 	for name, w := range map[string]func(*os.File, []byte) error{
 		"nothing written": func(f *os.File, key []byte) error { return errors.New("boom") },
 		"all written but an error": func(f *os.File, key []byte) error {
@@ -271,8 +268,8 @@ func TestAttackFailedWritesLeaveNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "yugao", FileName)
-			writeKey = w
 			k := New(path)
+			k.write = w
 			if _, err := k.Sign([]byte("m")); err == nil {
 				t.Fatal("signed")
 			}
@@ -282,7 +279,7 @@ func TestAttackFailedWritesLeaveNothing(t *testing.T) {
 			if left, _ := os.ReadDir(filepath.Dir(path)); len(left) != 0 {
 				t.Errorf("left: %v", left)
 			}
-			writeKey = orig
+			k.write = nil
 			if _, err := k.Sign([]byte("m")); err != nil {
 				t.Errorf("next use: %v", err)
 			}

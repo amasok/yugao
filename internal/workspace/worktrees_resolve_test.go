@@ -14,19 +14,18 @@ import (
 // from the folder above the repository with the names checked with Lstat joined, so that
 // one made a link after the checks is not followed.
 
-// swapOnResolve makes p a link to target for the moment the real paths are found, and
-// puts it back when the test ends.
-func swapOnResolve(t *testing.T, p, target string) {
+// swapOnResolve makes p a link to target for the moment pr finds the real paths, and puts
+// it back when the test ends.
+func swapOnResolve(t *testing.T, pr *probe, p, target string) {
 	t.Helper()
 	held := p + ".held"
 	t.Cleanup(func() {
-		resolveHook = nil
 		if fi, err := os.Lstat(p); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 			os.Remove(p)
 			os.Rename(held, p)
 		}
 	})
-	resolveHook = func() {
+	pr.resolved = func() {
 		if err := os.Rename(p, held); err != nil {
 			t.Error(err)
 			return
@@ -41,7 +40,7 @@ func TestWorktreesGitSwappedForALinkIsNotFollowed(t *testing.T) {
 	x := newWT(t)
 	x.add(t, "a", "alpha")
 	other := gitfixture.New(t)
-	swapOnResolve(t, x.git, filepath.Join(other.Dir, ".git"))
+	swapOnResolve(t, x.f.p, x.git, filepath.Join(other.Dir, ".git"))
 	w, err := x.f.Worktrees("repo", ".worktrees")
 	if err == nil {
 		t.Fatalf("a .git made a link to another repository's was followed: %+v", w)
@@ -56,7 +55,7 @@ func TestWorktreesPlaceSwappedForALinkIsNotFollowed(t *testing.T) {
 	// A worktree of the repository's elsewhere, under a folder the place is made a link to.
 	decoy := filepath.Join(t.TempDir(), "decoy")
 	x.r.Git("worktree", "add", "-q", "-b", "evil", filepath.Join(decoy, "sub", "w"))
-	swapOnResolve(t, x.wts, decoy)
+	swapOnResolve(t, x.f.p, x.wts, decoy)
 	w, err := x.f.Worktrees("repo", ".worktrees/sub")
 	if err != nil {
 		t.Fatal(err)

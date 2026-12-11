@@ -1214,35 +1214,48 @@ func f() {
 // its owner or an argument. No new one is made: a value the tests change is given to what
 // uses it.
 var packageVars = map[string]string{
-	"internal/app.waitPoll":                "段 7: Query.waitPoll",
-	"internal/app.plannedRepoWait":         "段 7: 持ち主の構造体の項目",
-	"internal/approvalkey.writeKey":        "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/approvalkey.currentUID":      "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/workspace.currentUID":        "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/gitrepo.currentUID":          "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/store.currentUID":            "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/ghq.currentUID":              "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/workspace.statPath":          "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/workspace.lstatPath":         "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/workspace.openHook":          "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/workspace.worktreesBudget":   "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/workspace.resolveHook":       "段 7: 持ち主の構造体の項目か関数の引数 (design-tests.md 3 章の表の外。worktrees_resolve_test が書き換える)",
-	"internal/store.openHook":              "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/store.stillHook":             "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/store.placeHook":             "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/store.migrateStepHook":       "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/store.backupHook":            "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/privfile.betweenLookAndOpen": "段 7: 持ち主の構造体の項目か関数の引数",
-	"internal/filelock.flock":              "段 7: 持ち主の構造体の項目か関数の引数 (design-tests.md 3 章の表の外。lock_unix の試験が書き換える)",
-	"cmd/yugao.openLoopback":               "残す: web_attack_test が差し替える (やめると本物の open が動く)。cmd/yugao のテストは並列にしない",
-	"cmd/yugao.webStarted":                 "残す: cmd/yugao のテストは並列にしない",
-	"cmd/yugao.readBuildInfo":              "残す: cmd/yugao のテストは並列にしない",
-	"internal/cli.oneLine":                 "残す: textfit.OneLine の別名で、テストは書き換えない",
-	"internal/tui.oneLine":                 "残す: textfit.OneLine の別名で、テストは書き換えない",
+	"cmd/yugao.openLoopback":  "残す: web_attack_test が差し替える (やめると本物の open が動く)。cmd/yugao のテストは並列にしない",
+	"cmd/yugao.webStarted":    "残す: cmd/yugao のテストは並列にしない",
+	"cmd/yugao.readBuildInfo": "残す: cmd/yugao のテストは並列にしない",
+}
+
+// goneVars left packageVars (段 7): each is now a field of its owner or an argument
+// (app.Query.waitPoll, app.PlannedReads.wait, approvalkey.Key.uid and write,
+// workspace.probe, store.opening, privfile.Dir.betweenLookAndOpen, filelock's lockOr),
+// and is not made again.
+var goneVars = []string{
+	"internal/app.waitPoll",
+	"internal/app.plannedRepoWait",
+	"internal/approvalkey.writeKey",
+	"internal/approvalkey.currentUID",
+	"internal/workspace.currentUID",
+	"internal/gitrepo.currentUID",
+	"internal/store.currentUID",
+	"internal/ghq.currentUID",
+	"internal/workspace.statPath",
+	"internal/workspace.lstatPath",
+	"internal/workspace.openHook",
+	"internal/workspace.worktreesBudget",
+	"internal/workspace.resolveHook",
+	"internal/store.openHook",
+	"internal/store.stillHook",
+	"internal/store.placeHook",
+	"internal/store.migrateStepHook",
+	"internal/store.backupHook",
+	"internal/privfile.betweenLookAndOpen",
+	"internal/filelock.flock",
+	"internal/cli.oneLine",
+	"internal/tui.oneLine",
 }
 
 func TestNoNewPackageVars(t *testing.T) {
-	found := funcAndDurationVars(t)
+	report(t, packageVarBreaks(funcAndDurationVars(t)),
+		"package variables (openspec/changes/test-env design.md 6 章 6, design-tests.md 3 章)")
+}
+
+// packageVarBreaks are the variables found (funcAndDurationVars) that are not in
+// packageVars, and those of packageVars not found.
+func packageVarBreaks(found []string) []string {
 	var bad []string
 	for _, v := range found {
 		if _, ok := packageVars[v]; !ok {
@@ -1254,7 +1267,27 @@ func TestNoNewPackageVars(t *testing.T) {
 			bad = append(bad, v+": in packageVars, no such variable (take it out of the table)")
 		}
 	}
-	report(t, bad, "package variables (openspec/changes/test-env design.md 6 章 6, design-tests.md 3 章)")
+	return bad
+}
+
+// A variable that left the table, made again, is refused (段 7).
+func TestGoneVarsMadeAgainAreRefused(t *testing.T) {
+	var left []string
+	for v := range packageVars {
+		left = append(left, v)
+	}
+	if bad := packageVarBreaks(left); len(bad) != 0 {
+		t.Fatalf("the table alone: %q", bad)
+	}
+	for _, v := range goneVars {
+		if _, ok := packageVars[v]; ok {
+			t.Errorf("%s: gone, but in packageVars", v)
+		}
+		bad := packageVarBreaks(append(slices.Clone(left), v))
+		if len(bad) != 1 || !strings.HasPrefix(bad[0], v+": a new package variable") {
+			t.Errorf("%s made again: %q", v, bad)
+		}
+	}
 }
 
 // funcAndDurationVars are "package.name" for each package variable of the production code

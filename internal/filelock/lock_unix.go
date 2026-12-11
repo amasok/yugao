@@ -19,13 +19,13 @@ const noFollow = syscall.O_NOFOLLOW | syscall.O_NONBLOCK
 // that locked the removed file sees it is no longer at the path and tries again).
 const removeOnUnlock = true
 
-// flock is the system's call (a variable for the tests).
-var flock = syscall.Flock
-
 // tryLock takes the system's lock on f without waiting: false when another holds it. A
 // file system without flock (some network or FUSE ones) is an error saying so and where
 // to move yugao's folders: going on without the lock is not done (#43 の 16).
-func tryLock(f *os.File) (bool, error) {
+func tryLock(f *os.File) (bool, error) { return tryFlock(f, syscall.Flock) }
+
+// tryFlock is tryLock with flock for the system's call (syscall.Flock, but for the tests).
+func tryFlock(f *os.File, flock func(fd int, how int) error) (bool, error) {
 	err := flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
 		return false, nil

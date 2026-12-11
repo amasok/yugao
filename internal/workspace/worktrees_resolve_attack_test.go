@@ -84,7 +84,7 @@ func TestWorktreesAttackDeepPlaceMiddleSwapped(t *testing.T) {
 	}
 	decoy := filepath.Join(t.TempDir(), "decoy")
 	x.r.Git("worktree", "add", "-q", "-b", "evil", filepath.Join(decoy, "b", "w"))
-	swapOnResolve(t, mid, decoy)
+	swapOnResolve(t, x.f.p, mid, decoy)
 	w, err := x.f.Worktrees("repo", ".worktrees/a/b")
 	if err == nil && len(w.List) != 0 {
 		t.Fatalf("a worktree through a middle folder made a link was taken: %s", branches(w))
@@ -96,8 +96,9 @@ func TestWorktreesAttackDeepPlaceMiddleSwapped(t *testing.T) {
 func TestWorktreesAttackBareCommonSwapped(t *testing.T) {
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	other := gitfixture.NewBare(t, gitfixture.FormDotGit)
-	swapOnResolve(t, b.Common, other.Common)
-	w, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	pr := osProbe()
+	swapOnResolve(t, pr, b.Common, other.Common)
+	w, err := pr.findWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if err == nil && len(w.List) != 0 {
 		t.Fatalf("a .git made a link was followed: %+v", w)
 	}
@@ -110,12 +111,10 @@ func TestWorktreesAttackSwappedPathsNotStatted(t *testing.T) {
 	x.add(t, "a", "alpha")
 	other := gitfixture.New(t)
 	forbidden := filepath.Join(other.Dir)
-	swapOnResolve(t, x.git, filepath.Join(other.Dir, ".git"))
+	swapOnResolve(t, x.f.p, x.git, filepath.Join(other.Dir, ".git"))
 	var seen []string
-	oldS, oldL := statPath, lstatPath
-	statPath = func(p string) (os.FileInfo, error) { seen = append(seen, p); return oldS(p) }
-	lstatPath = func(p string) (os.FileInfo, error) { seen = append(seen, p); return oldL(p) }
-	t.Cleanup(func() { statPath, lstatPath = oldS, oldL })
+	x.f.p.stat = func(p string) (os.FileInfo, error) { seen = append(seen, p); return os.Stat(p) }
+	x.f.p.lstat = func(p string) (os.FileInfo, error) { seen = append(seen, p); return os.Lstat(p) }
 	x.f.Worktrees("repo", ".worktrees")
 	for _, p := range seen {
 		if len(p) >= len(forbidden) && p[:len(forbidden)] == forbidden {

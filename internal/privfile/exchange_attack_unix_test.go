@@ -272,10 +272,9 @@ func TestOpenDirAsCaseSpelling(t *testing.T) {
 func TestReadFileChangedBetweenLookAndOpen(t *testing.T) {
 	d, p := exchange(t)
 	name := filepath.Join(p, "a.md")
-	t.Cleanup(func() { betweenLookAndOpen = nil })
 
 	_ = os.WriteFile(name, []byte("half"), 0o600)
-	betweenLookAndOpen = func() {
+	d.betweenLookAndOpen = func() {
 		f, _ := os.OpenFile(name, os.O_APPEND|os.O_WRONLY, 0)
 		_, _ = f.WriteString(" more")
 		f.Close()
@@ -284,7 +283,7 @@ func TestReadFileChangedBetweenLookAndOpen(t *testing.T) {
 		t.Errorf("grown: %v", err)
 	}
 
-	betweenLookAndOpen = func() {
+	d.betweenLookAndOpen = func() {
 		tmp := filepath.Join(p, ".tmp")
 		_ = os.WriteFile(tmp, []byte("half more"), 0o600)
 		_ = os.Rename(tmp, name)
@@ -293,7 +292,7 @@ func TestReadFileChangedBetweenLookAndOpen(t *testing.T) {
 		t.Errorf("replaced: %v", err)
 	}
 
-	betweenLookAndOpen = func() {
+	d.betweenLookAndOpen = func() {
 		_ = os.Remove(name)
 		_ = syscall.Mkfifo(name, 0o600)
 	}

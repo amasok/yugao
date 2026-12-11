@@ -135,13 +135,12 @@ func TestScanLooksOnly(t *testing.T) {
 func TestScanDoesNotWaitForAFIFO(t *testing.T) {
 	x := newFixture(t)
 	x.repo(t, "api", origin("git@github.com:acme/api.git"))
-	openHook = func(path string) {
+	x.f.p.opening = func(path string) {
 		os.Remove(path)
 		if err := syscall.Mkfifo(path, 0o644); err != nil {
 			t.Error(err)
 		}
 	}
-	t.Cleanup(func() { openHook = nil })
 	done := make(chan Scan, 1)
 	go func() { s, _ := x.f.Scan(); done <- s }()
 	select {

@@ -178,10 +178,9 @@ func TestFindRepoDotBareGitfile(t *testing.T) {
 // Another user's gitfile (or bare repository) is refused.
 func TestFindRepoAnotherOwner(t *testing.T) {
 	b := gitfixture.NewBare(t, gitfixture.FormDotBare)
-	uid := currentUID
-	currentUID = func() int { return uid() + 1 }
-	defer func() { currentUID = uid }()
-	if _, err := FindRepo(b.Dir); err == nil {
+	p := osProbe()
+	p.uid++
+	if _, err := p.findRepo(b.Dir); err == nil {
 		t.Error("another user's repository found")
 	}
 }
