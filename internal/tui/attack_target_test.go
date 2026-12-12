@@ -189,17 +189,17 @@ func TestRangeAcrossThreadRows(t *testing.T) {
 // above it (a read again after data_version changed).
 func TestCursorStaysOnLineWhenRowsAppearAbove(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	ctx := context.Background()
-	m := realModel(t, f)
+	q, c := fakeFixture()
+	m := fakeModel(q, c)
 	cursorTo(m, "four")
 	before := m.diffv.rows[m.diffv.cursor].line
 	if before.Text != "four" {
 		t.Fatalf("on %+v", before)
 	}
-	if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Path: "a.go", Side: "RIGHT", StartLine: 1, Line: 1, Body: "上に\nできる\n行"}); err != nil {
-		t.Fatal(err)
-	}
+	// Another process's thread on line 1 (TestFakeMatchesWire).
+	q.write(c.ov.ID, func(c *fakeChange) {
+		c.ov.Threads = append(c.ov.Threads, fakeLineThread("th_1", "a.go", "RIGHT", 1, 1, fakeComment("cm_1", agent, "上に\nできる\n行")))
+	})
 	m.reread(t)
 	d := &m.diffv
 	if r := d.rows[d.cursor]; r.kind != rowLine || r.line.Text != "four" {
@@ -210,17 +210,17 @@ func TestCursorStaysOnLineWhenRowsAppearAbove(t *testing.T) {
 // A range started before another process's thread appears above it stays on its lines.
 func TestRangeSurvivesRowsAppearingAbove(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	ctx := context.Background()
-	m := realModel(t, f)
+	q, c := fakeFixture()
+	m := fakeModel(q, c)
 	cursorTo(m, "three")
 	press(m, "V", "j") // +three..+four
 	if _, _, s, l, bad := m.lineTarget(); bad != "" || s != 3 || l != 4 {
 		t.Fatalf("before: %d-%d %q", s, l, bad)
 	}
-	if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Path: "a.go", Side: "RIGHT", StartLine: 1, Line: 1, Body: "上に\nできる\n行"}); err != nil {
-		t.Fatal(err)
-	}
+	// Another process's thread on line 1 (TestFakeMatchesWire).
+	q.write(c.ov.ID, func(c *fakeChange) {
+		c.ov.Threads = append(c.ov.Threads, fakeLineThread("th_1", "a.go", "RIGHT", 1, 1, fakeComment("cm_1", agent, "上に\nできる\n行")))
+	})
 	m.reread(t)
 	if _, _, s, l, bad := m.lineTarget(); bad != "" || s != 3 || l != 4 {
 		t.Fatalf("after rows came above the range: %d-%d %q", s, l, bad)
@@ -231,8 +231,7 @@ func TestRangeSurvivesRowsAppearingAbove(t *testing.T) {
 // read again; the cursor, the range and the screen do not panic or point past the end.
 func TestDiffShrinksUnderCursor(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	m := realModel(t, f)
+	m := fakeModel(fakeFixture())
 	press(m, "G", "V", "k")
 	small := readmodel.Diff{Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified", Hunks: []readmodel.DiffHunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 1,
 		Lines: []readmodel.DiffLine{{Kind: "context", Old: 1, New: 1, Text: "1"}}}}}}}

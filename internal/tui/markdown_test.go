@@ -1,23 +1,23 @@
 package tui
 
 import (
-	"context"
 	"strings"
 	"testing"
 
-	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/readmodel"
 )
+
+// mdBody is a comment with a list, code and a link.
+const mdBody = "- a\n- b\n\n`code` と [見える文字](https://evil.example/x)"
 
 // spec: 箇条書きのコメント. The thread screen draws the agent's Markdown, and m shows the
 // raw text; the overview's description switches the same way, on its own.
 func TestThreadMarkdownToggle(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	ctx := context.Background()
-	if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: "- a\n- b\n\n`code` と [見える文字](https://evil.example/x)"}); err != nil {
-		t.Fatal(err)
-	}
-	r := start(t, f.options())
+	// The agent's comment as the store gives it back (TestFakeMatchesWire).
+	q, c := fakeFixture()
+	c.ov.Threads = []readmodel.Thread{fakeWholeThread("th_1", fakeComment("cm_1", agent, mdBody))}
+	r := start(t, q.options())
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("三と四を英語に")

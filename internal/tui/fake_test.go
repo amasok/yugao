@@ -1,0 +1,321 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// fakeQuery is the store and git as the screens read them, made in the test (#147 段 6b),
+// for the tests of drawing and keys: no wire, no git, no store. The test puts the changes
+// in, and changes them as another process would (write: data_version moves).
+//
+// It answers what the screens read on the way to a change (Board, Overview, Commits,
+// Diff, File). A method it does not answer is the nil interface's: a call panics, so a
+// test that reaches past what the fake holds fails instead of passing on nothing.
+//
+// It is kept to the real reads by TestFakeMatchesWire (fake_wire_test.go): the board, the
+// overview, the commits, the diff and the file of newFixture's and mdFixture's changes
+// are the same as wire's, but for the ids, the oids and the times.
+//
+// What stays on wire (newFixture, mdFixture, openFixture): a test that writes through
+// the keys (a draft, a reply, a hand-off: the use cases' writes and what the store
+// makes of them), the sync's tests (data_version with another process's writes), the
+// tests with GitHub (fakegithub, Publish, Sync), what git decides (a target the use
+// case accepts, a file's size, a moved or deleted head, a hostile file or branch
+// name), and the cross-repo view (the registration, the stores and their versions).
+type fakeQuery struct {
+	Reads
+	mu      sync.Mutex
+	changes []*fakeChange
+	version atomic.Int64
+}
+
+// fakeChange is one change in a fakeQuery.
+type fakeChange struct {
+	ov      readmodel.Overview
+	commits []readmodel.Commit
+	diff    readmodel.Diff
+	files   map[string]string // path in the head → its content
+}
+
+func (q *fakeQuery) find(ref string) (*fakeChange, error) {
+	for _, c := range q.changes {
+		if c.ov.ID == ref {
+			return c, nil
+		}
+	}
+	return nil, review.ErrNotFound
+}
+
+func (q *fakeQuery) Board(_ context.Context, viewer actor.Actor) ([]readmodel.BoardItem, error) {
+	if viewer != me {
+		return nil, fmt.Errorf("board read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	out := []readmodel.BoardItem{}
+	for _, c := range q.changes {
+		out = append(out, withCounts(c.ov).BoardItem)
+	}
+	return out, nil
+}
+
+func (q *fakeQuery) Overview(_ context.Context, viewer actor.Actor, ref string) (readmodel.Overview, error) {
+	if viewer != me {
+		return readmodel.Overview{}, fmt.Errorf("overview read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.Overview{}, err
+	}
+	return withCounts(c.ov), nil
+}
+
+func (q *fakeQuery) Commits(_ context.Context, ref string) ([]readmodel.Commit, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return nil, err
+	}
+	return append([]readmodel.Commit(nil), c.commits...), nil
+}
+
+func (q *fakeQuery) Diff(_ context.Context, ref, path string) (readmodel.Diff, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.Diff{}, err
+	}
+	d := c.diff
+	d.BaseOID, d.HeadOID = c.ov.BaseOID, c.ov.HeadOID
+	d.Files = nil
+	for _, f := range c.diff.Files {
+		if path == "" || f.Path == path {
+			d.Files = append(d.Files, f)
+		}
+	}
+	if d.Files == nil {
+		d.Files = []readmodel.DiffFile{}
+	}
+	return d, nil
+}
+
+func (q *fakeQuery) File(_ context.Context, ref, path string, limit int) (app.FileContent, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return app.FileContent{}, err
+	}
+	data, ok := c.files[path]
+	if !ok {
+		return app.FileContent{}, fmt.Errorf("no %s in the head", path)
+	}
+	if len(data) > limit {
+		return app.FileContent{}, app.ErrFileTooLarge
+	}
+	return app.FileContent{HeadOID: c.ov.HeadOID, Data: []byte(data)}, nil
+}
+
+// DataVersion is Options.DataVersion: it moves on every write.
+func (q *fakeQuery) DataVersion(context.Context) (int64, error) { return q.version.Load(), nil }
+
+// write changes the change id as another process would, and moves data_version.
+func (q *fakeQuery) write(id string, fn func(c *fakeChange)) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(id)
+	if err != nil {
+		panic(err)
+	}
+	fn(c)
+	q.version.Add(1)
+}
+
+// noWrites is a Review that is there (as wire's always is) but takes no write: a call
+// panics, so a drawing test that writes fails.
+type noWrites struct{ Threads }
+
+// options are the TUI's options on the fake: it reads the fake, and writes nothing.
+func (q *fakeQuery) options() Options {
+	return Options{Review: noWrites{}, Query: q, DataVersion: q.DataVersion, Now: time.Now}
+}
+
+// fakeModel is realModel on the fakes: a model on the diff screen of c with what q reads
+// for it.
+func fakeModel(q *fakeQuery, c *fakeChange) *Model {
+	ctx := context.Background()
+	m := New(ctx, Options{Poll: -1, Review: noWrites{}, Query: q})
+	m.width, m.height = 100, 40
+	m.changeID = c.ov.ID
+	ov, _ := q.Overview(ctx, me, c.ov.ID)
+	m.ov = &ov
+	d, _ := q.Diff(ctx, c.ov.ID, "")
+	m.diff = &d
+	m.push(scrOverview)
+	m.push(scrDiff)
+	m.diffv.clamp(m)
+	return m
+}
+
+// withCounts is ov with its board item's counts made from its threads, as app's boardItem
+// makes them for the user: by state, the user's drafts, the local threads waiting for
+// the agent.
+func withCounts(ov readmodel.Overview) readmodel.Overview {
+	ov.Threads = append([]readmodel.Thread{}, ov.Threads...)
+	ov.ChangeSummary.Threads = readmodel.ThreadCounts{}
+	ov.Drafts, ov.NeedsAgent = 0, 0
+	for _, th := range ov.Threads {
+		switch th.State {
+		case string(review.ThreadOpen):
+			ov.ChangeSummary.Threads.Open++
+		case string(review.ThreadAddressed):
+			ov.ChangeSummary.Threads.Addressed++
+		case string(review.ThreadResolved):
+			ov.ChangeSummary.Threads.Resolved++
+		}
+		for _, c := range th.Comments {
+			if c.Draft && c.Author == string(me) {
+				ov.Drafts++
+			}
+		}
+		if th.NeedsAgent && th.GitHub == nil {
+			ov.NeedsAgent++
+		}
+	}
+	ov.Unresolved = ov.ChangeSummary.Threads.Open + ov.ChangeSummary.Threads.Addressed
+	return ov
+}
+
+// fakeComment is a comment by by as the store gives it back (readmodel.FromComment: the
+// same cleaning of the author and the body). A user's comment is a draft; an agent's is
+// sent (in no round yet: written while it is the user's turn).
+func fakeComment(id string, by actor.Actor, body string) readmodel.Comment {
+	c := review.Comment{ID: id, Author: by, Body: body, State: review.SentLocal, CreatedAt: time.Now()}
+	if by.Kind() == actor.KindUser {
+		c.State = review.Draft
+	}
+	return readmodel.FromComment(c)
+}
+
+// fakeWholeThread is an open thread on the whole change with comments.
+func fakeWholeThread(id string, comments ...readmodel.Comment) readmodel.Thread {
+	return readmodel.Thread{ID: id, State: string(review.ThreadOpen), Comments: comments,
+		FixCommits: []readmodel.FixCommit{}, Origin: string(review.OriginLocal)}
+}
+
+// fakeLineThread is an open thread on lines start to line of path's side, made on the
+// head (not outdated).
+func fakeLineThread(id, path, side string, start, line int, comments ...readmodel.Comment) readmodel.Thread {
+	th := fakeWholeThread(id, comments...)
+	th.Anchor = &readmodel.Anchor{Path: path, Side: side, StartLine: start, Line: line, CommitOID: fakeHeadOID,
+		Current: &readmodel.Position{Path: path, StartLine: start, Line: line}}
+	return th
+}
+
+// fakeOIDs are the base and the head of a fake change.
+const (
+	fakeBaseOID = "1111111111111111111111111111111111111111"
+	fakeHeadOID = "2222222222222222222222222222222222222222"
+)
+
+// newFakeChange is a change the agent started on head, the user's turn, with the commits,
+// the diff and the files given.
+func newFakeChange(id, head, title, body string, commits []readmodel.Commit, files []readmodel.DiffFile, contents map[string]string) *fakeChange {
+	now := time.Now().UTC()
+	return &fakeChange{
+		ov: readmodel.Overview{
+			BoardItem: readmodel.BoardItem{
+				ChangeSummary: readmodel.ChangeSummary{ID: id, Repo: "local", Base: "main", Head: head,
+					BaseOID: fakeBaseOID, HeadOID: fakeHeadOID, Turn: string(review.TurnUser), State: string(review.StateOpen), Title: title, Role: "mine"},
+				CreatedBy: string(agent), CreatedByKind: string(agent.Kind()), UpdatedAt: now,
+			},
+			Body: body, Threads: []readmodel.Thread{},
+		},
+		commits: commits,
+		diff:    readmodel.Diff{Range: "all", Files: files},
+		files:   contents,
+	}
+}
+
+// fakeFixture is newFixture's change in the fakes: the agent's review of feat/x, whose
+// a.go has its lines 3 and 4 as "three" and "four" (one commit).
+func fakeFixture() (*fakeQuery, *fakeChange) {
+	c := newFakeChange("chg_fake0000001", "feat/x", "三と四を英語に", "a.go の 3 行と 4 行を変える",
+		[]readmodel.Commit{{OID: fakeHeadOID, Subject: "change a.go"}},
+		[]readmodel.DiffFile{{Path: "a.go", Status: "modified", Hunks: []readmodel.DiffHunk{{
+			OldStart: 1, OldLines: 5, NewStart: 1, NewLines: 5,
+			Lines: []readmodel.DiffLine{
+				{Kind: "context", Old: 1, New: 1, Text: "1"},
+				{Kind: "context", Old: 2, New: 2, Text: "2"},
+				{Kind: "del", Old: 3, Text: "3"},
+				{Kind: "del", Old: 4, Text: "4"},
+				{Kind: "add", New: 3, Text: "three"},
+				{Kind: "add", New: 4, Text: "four"},
+				{Kind: "context", Old: 5, New: 5, Text: "5"},
+			}}}}},
+		map[string]string{"a.go": "1\n2\nthree\nfour\n5\n"})
+	return &fakeQuery{changes: []*fakeChange{c}}, c
+}
+
+// fakeMD is mdFixture's change in the fakes: docs/d.md is base in main and head on feat/x.
+// base's lines are none of head's (every use: base is "base\n"), so git's diff is one hunk
+// that removes them all and adds head's.
+func fakeMD(base, head string) (*fakeQuery, *fakeChange) {
+	c := newFakeChange("chg_fake0000001", "feat/x", "三と四を英語に", "a.go の 3 行と 4 行を変える",
+		[]readmodel.Commit{{OID: fakeHeadOID, Subject: "change docs/d.md"}},
+		[]readmodel.DiffFile{replaced("docs/d.md", base, head)},
+		map[string]string{"docs/d.md": head})
+	return &fakeQuery{changes: []*fakeChange{c}}, c
+}
+
+// replaced is the diff of path from old to new when no line of old is in new: one hunk
+// with old's lines removed and new's added (as app gives them: split at \n, without a CRLF's CR).
+func replaced(path, old, new string) readmodel.DiffFile {
+	ol, nl := gitLines(old), gitLines(new)
+	for _, o := range ol {
+		if slices.Contains(nl, o) {
+			// git would keep it as context: this is not the diff git makes.
+			panic(fmt.Sprintf("replaced: %q is in both", o))
+		}
+	}
+	h := readmodel.DiffHunk{OldStart: 1, OldLines: len(ol), NewStart: 1, NewLines: len(nl)}
+	if len(ol) == 0 {
+		h.OldStart = 0
+	}
+	if len(nl) == 0 {
+		h.NewStart = 0
+	}
+	for i, l := range ol {
+		h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "del", Old: i + 1, Text: l})
+	}
+	for i, l := range nl {
+		h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "add", New: i + 1, Text: l})
+	}
+	return readmodel.DiffFile{Path: path, Status: "modified", Hunks: []readmodel.DiffHunk{h}}
+}
+
+func gitLines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	ls := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+	for i, l := range ls {
+		ls[i] = strings.TrimSuffix(l, "\r") // the diff's line drops a CRLF's CR
+	}
+	return ls
+}
