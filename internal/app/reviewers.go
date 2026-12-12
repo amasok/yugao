@@ -432,9 +432,9 @@ func approvalHasRequest(tx ReadTx, id string) (bool, error) {
 // 5.2), verified by sendOne: its fingerprint made again from its payload and the
 // repository, to the pull request of the change's signed link, which must be the one the
 // same approval's create made.
-func (p *Publish) sendPublishRequest(ctx context.Context, v outbox.Verified, approval []outbox.Op, c review.Change,
-	m review.RepoMeta, res *readmodel.SendResult) (bool, string, error) {
-	o := v.Op()
+func (p *sender) sendPublishRequest(ctx context.Context, j sendJob) (bool, string, error) {
+	approval, c, m, res := j.approval, j.c, j.m, j.res
+	o := j.v.Op()
 	rq := o.Request
 	if rq == nil || len(rq.Users)+len(rq.Teams) == 0 {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoRequestPayload.In(i18n.Default())}, res)
@@ -459,24 +459,9 @@ func (p *Publish) sendPublishRequest(ctx context.Context, v outbox.Verified, app
 		// The create's result is not signed: it only has to agree with the signed link.
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tOtherPR.In(i18n.Default())}, res)
 	}
-	viewer, err := p.remote.Viewer(ctx)
-	switch {
-	case err != nil:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
-	case viewer.ID != o.Viewer.ID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
-	}
-	if handled, done, msg, err := p.begin(ctx, &o, false, res); handled {
+	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
 		return done, msg, err
 	}
-	r := p.remote.RequestPublished(ctx, v, link.NodeID)
-	switch {
-	case r.Outcome == outbox.Refused && r.Dropped:
-		// Asking the same again is dropped again: no "S で頼み直せます".
-		r.Message = termsafe.String(tRequestRefused.F(i18n.Default(), r.Message))
-	case r.Outcome == outbox.Refused:
-		r.Message = termsafe.String(tRequestRefusedS.F(i18n.Default(), r.Message))
-	}
-	return p.finish(ctx, o, r, res)
+	// To the pull request of the signed link (publishRequestWrite).
+	return p.sendNow(ctx, j, o)
 }

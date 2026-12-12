@@ -133,7 +133,7 @@ func TestAttackRecordRespondLangEdgeCases(t *testing.T) {
 	record := func(op outbox.Op) {
 		t.Helper()
 		if err := (testStore{f.st}).Update(ctx, func(tx Tx) error {
-			return f.publish.recordRespond(ctx, tx, op, false, f.clock.Now())
+			return f.publish.sender().recordRespond(ctx, tx, op, false, f.clock.Now())
 		}); err != nil {
 			t.Fatal(err)
 		}

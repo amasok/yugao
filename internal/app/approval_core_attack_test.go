@@ -110,7 +110,7 @@ func TestAttackSendOneRowNotInApproval(t *testing.T) {
 	ghost := f.pending(t)[0]
 	ghost.ID = "op_ghost"
 	before := f.states(t)
-	done, msg, err := f.publish.sendOne(context.Background(), ghost, &readmodel.SendResult{})
+	done, msg, err := f.publish.sender().sendOne(context.Background(), ghost, &readmodel.SendResult{})
 	if err != nil || done || msg != outbox.ErrBadSignature.Error() {
 		t.Errorf("sendOne = %v, %q, %v", done, msg, err)
 	}
@@ -130,7 +130,7 @@ func TestAttackSendOneSendsTheStoredRow(t *testing.T) {
 	evil := signed
 	evil.Branch, evil.PushURL = "evil", "https://evil.example/x.git"
 	o.Push = &evil
-	if _, _, err := f.publish.sendOne(context.Background(), o, &readmodel.SendResult{}); err != nil {
+	if _, _, err := f.publish.sender().sendOne(context.Background(), o, &readmodel.SendResult{}); err != nil {
 		t.Fatal(err)
 	}
 	if f.remotePushed("evil") {

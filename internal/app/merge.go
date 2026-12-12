@@ -462,10 +462,10 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 	return ops, s, err
 }
 
-// sendMerge sends v, the merge of an approval to merge (design.md 6.6), verified by
-// sendOne.
-func (p *Publish) sendMerge(ctx context.Context, v outbox.Verified, c review.Change, m review.RepoMeta,
-	res *readmodel.SendResult) (bool, string, error) {
+// sendMerge sends j's operation, the merge of an approval to merge (design.md 6.6),
+// verified by sendOne.
+func (p *sender) sendMerge(ctx context.Context, j sendJob) (bool, string, error) {
+	v, c, m, res := j.v, j.c, j.m, j.res
 	o := v.Op()
 	ap := o.Merge
 	if ap == nil {
@@ -497,19 +497,11 @@ func (p *Publish) sendMerge(ctx context.Context, v outbox.Verified, c review.Cha
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 			Message: changedAfter(joined(outbox.MergeChanges(*ap, cur)))}, res)
 	}
-	viewer, err := p.remote.Viewer(ctx)
-	switch {
-	case err != nil:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
-	case viewer.ID != o.Viewer.ID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
-	}
-	// 3. The merge, with the approved head as expectedHeadOid.
-	if handled, done, msg, err := p.begin(ctx, &o, true, res); handled {
+	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
 		return done, msg, err
 	}
-	return p.finish(ctx, o, p.remote.Merge(ctx, v), res)
+	// 3. The merge, with the approved head as expectedHeadOid (mergeWrite).
+	return p.sendNow(ctx, j, o)
 }
 
 // recordMerged records a merge done (design.md 6.6 の 3), in the transaction that records
