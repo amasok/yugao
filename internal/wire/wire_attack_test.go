@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -334,6 +335,9 @@ func TestAttackMalformedIDs(t *testing.T) {
 		th.ID[:len(th.ID)-1], th.ID + "0", suffix(th.ID) + "0", suffix(th.ID)[1:], "ＡＢＣＤＥＦ", "００００００", "ABCDEI", "ABCDEL", "ABCDEO", "ABCDEU",
 		"\x00\x00\x00\x00\x00\x00", suffix(th.ID) + "\x00", c.ID, suffix(c.ID),
 	}
+	// A lowercased id whose letters happen to be all digits (a suffix of six digits, about
+	// one id in a thousand) is the id itself, not a malformed one.
+	bad = slices.DeleteFunc(bad, func(ref string) bool { return ref == th.ID || ref == suffix(th.ID) })
 	// A comment's id is not a thread's.
 	for _, ref := range []string{dv.Comments[0].ID, suffix(dv.Comments[0].ID)} {
 		if _, err := s.Query.Thread(ctx, user, ref); err == nil {
