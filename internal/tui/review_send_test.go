@@ -15,8 +15,7 @@ import (
 
 func reviewModel(pv readmodel.ReviewPreview) *Model {
 	m := &Model{ctx: context.Background(), width: 100, height: 40}
-	m.rsnd = &reviewSendState{pv: pv}
-	m.stack = stackOf(scrOverview, scrReviewSend)
+	m.stack = []view{legacy(scrOverview), &reviewSendView{pv: pv}}
 	return m
 }
 
@@ -31,20 +30,20 @@ func TestReviewSendKinds(t *testing.T) {
 	m := reviewModel(reviewPV())
 	want := []string{readmodel.ReviewApprove, readmodel.ReviewRequestChanges, readmodel.ReviewComment}
 	for _, w := range want {
-		m.reviewSendKey("v")
-		if m.rsnd.pv.Event != w {
-			t.Fatalf("event = %q, want %q", m.rsnd.pv.Event, w)
+		reviewSendOf(m).key(m, "v")
+		if reviewSendOf(m).pv.Event != w {
+			t.Fatalf("event = %q, want %q", reviewSendOf(m).pv.Event, w)
 		}
 	}
-	m.reviewSendKey("p")
-	if !m.rsnd.pv.IsPending() {
+	reviewSendOf(m).key(m, "p")
+	if !reviewSendOf(m).pv.IsPending() {
 		t.Fatal("p did not switch to pending")
 	}
-	m.reviewSendKey("v")
-	if m.rsnd.pv.Event != readmodel.ReviewComment {
-		t.Errorf("v changed the kind while pending: %q", m.rsnd.pv.Event)
+	reviewSendOf(m).key(m, "v")
+	if reviewSendOf(m).pv.Event != readmodel.ReviewComment {
+		t.Errorf("v changed the kind while pending: %q", reviewSendOf(m).pv.Event)
 	}
-	if out := m.renderReviewSend(); !strings.Contains(out, "Submit するときに選びます") {
+	if out := m.renderView(reviewSendOf(m)); !strings.Contains(out, "Submit するときに選びます") {
 		t.Errorf("screen = %s", out)
 	}
 }
@@ -54,12 +53,12 @@ func TestReviewSendPendingOfAnotherCommitPutsLinesOut(t *testing.T) {
 	pv := reviewPV()
 	pv.PendingReview = &readmodel.RespondPending{NodeID: "PRR_1", CommitOID: strings.Repeat("b", 40)}
 	m := reviewModel(pv)
-	m.reviewSendKey("p")
-	if m.rsnd.pv.Lines[0].Selected {
+	reviewSendOf(m).key(m, "p")
+	if reviewSendOf(m).pv.Lines[0].Selected {
 		t.Fatal("a line stays in, stacked on a pending review of another commit")
 	}
-	m.reviewSendKey("space")
-	if m.rsnd.pv.Lines[0].Selected {
+	reviewSendOf(m).key(m, "space")
+	if reviewSendOf(m).pv.Lines[0].Selected {
 		t.Error("space put the line in")
 	}
 }
@@ -70,14 +69,14 @@ func TestReviewSendYRefusesBeforeApproving(t *testing.T) {
 	pv := reviewPV()
 	pv.Lines[0].Selected = false
 	m := reviewModel(pv)
-	if cmd := m.reviewSendKey("y"); cmd != nil || !m.isErr {
+	if cmd := reviewSendOf(m).key(m, "y"); cmd != nil || !m.isErr {
 		t.Errorf("an empty comment: cmd %v, status %q", cmd != nil, m.status)
 	}
 	// A pending review there and submitting: refused.
 	pv = reviewPV()
 	pv.PendingReview = &readmodel.RespondPending{NodeID: "PRR_1", CommitOID: pv.HeadOID}
 	m = reviewModel(pv)
-	if cmd := m.reviewSendKey("y"); cmd != nil || !m.isErr {
+	if cmd := reviewSendOf(m).key(m, "y"); cmd != nil || !m.isErr {
 		t.Errorf("submit over a pending review: cmd %v, status %q", cmd != nil, m.status)
 	}
 	// Approve with nothing written goes on (a command to approve is made).
@@ -85,7 +84,7 @@ func TestReviewSendYRefusesBeforeApproving(t *testing.T) {
 	pv.Lines[0].Selected = false
 	pv.Event = readmodel.ReviewApprove
 	m = reviewModel(pv)
-	if cmd := m.reviewSendKey("y"); cmd == nil || !m.rsnd.busy {
+	if cmd := reviewSendOf(m).key(m, "y"); cmd == nil || !reviewSendOf(m).busy {
 		t.Errorf("an approval with nothing written was refused: %q", m.status)
 	}
 }

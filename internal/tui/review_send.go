@@ -16,8 +16,9 @@ import (
 // sync it runs when it opens read is kept here; only the user picks the kind of the review (v)
 // and approves it (y). space puts a line comment or the body in or out (only here).
 
-// reviewSendState is the screen's state.
-type reviewSendState struct {
+// reviewSendView is the screen to send the review (a screenView, an mdView and a
+// draftView, view.go): its state goes with it when it closes.
+type reviewSendView struct {
 	pv      readmodel.ReviewPreview
 	sel     int // the row the cursor is on (rows)
 	off     int
@@ -46,7 +47,9 @@ type (
 
 // rows are the rows the cursor moves over: the body (-1), the line comments (0 to
 // len(Lines)-1), then the replies and the resolves (design-review.md 4.3), numbered on.
-func (s *reviewSendState) rows() []int {
+func (*reviewSendView) id() screen { return scrReviewSend }
+
+func (s *reviewSendView) rows() []int {
 	var out []int
 	if s.pv.Body != nil {
 		out = append(out, -1)
@@ -58,7 +61,7 @@ func (s *reviewSendState) rows() []int {
 }
 
 // item is row r's body or line comment (nil for a reply or a resolve).
-func (s *reviewSendState) item(r int) *readmodel.ReviewItem {
+func (s *reviewSendView) item(r int) *readmodel.ReviewItem {
 	switch {
 	case r < 0:
 		return s.pv.Body
@@ -70,7 +73,7 @@ func (s *reviewSendState) item(r int) *readmodel.ReviewItem {
 
 // threadItem is row r's reply or resolve (nil for the body or a line comment); reply: it is
 // a reply.
-func (s *reviewSendState) threadItem(r int) (it *readmodel.RespondItem, reply bool) {
+func (s *reviewSendView) threadItem(r int) (it *readmodel.RespondItem, reply bool) {
 	r -= len(s.pv.Lines)
 	switch {
 	case r < 0:
@@ -89,9 +92,9 @@ func (m *Model) prepareReview(again bool, note string) tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
-	if m.rsnd != nil {
-		m.rsnd.loading = true
-		m.rsnd.reads++
+	if ss := viewOf[*reviewSendView](m); ss != nil {
+		ss.loading = true
+		ss.reads++
 	}
 	m.setStatus("GitHub から取り込んでいます…")
 	return func() tea.Msg {
@@ -104,9 +107,9 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 	if msg.id != m.changeID {
 		return nil
 	}
+	old, _ := m.top().(*reviewSendView) // the screen on show, made again
 	if msg.err != nil {
-		if m.cur() == scrReviewSend {
-			m.rsnd = nil
+		if old != nil {
 			m.pop()
 		}
 		m.setErr(msg.err)
@@ -115,7 +118,7 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 	pv := msg.pv
 	drawn := false
 	// The mode and the kind chosen hold while the screen is open (also when it is made again).
-	if old := m.rsnd; old != nil && m.cur() == scrReviewSend {
+	if old != nil {
 		drawn = old.drawn
 		if old.pv.SendMode != "" {
 			pv.SendMode = old.pv.SendMode
@@ -126,12 +129,14 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 	}
 	unpickReviewBlocked(&pv)
 	reads := 0
-	if m.rsnd != nil && m.cur() == scrReviewSend {
-		reads = max(m.rsnd.reads-1, 0) // another read again still on its way (#43)
+	if old != nil {
+		reads = max(old.reads-1, 0) // another read again still on its way (#43)
 	}
-	m.rsnd = &reviewSendState{pv: pv, drawn: drawn, reads: reads, loading: reads > 0}
-	if m.cur() != scrReviewSend {
-		m.push(scrReviewSend)
+	ss := &reviewSendView{pv: pv, drawn: drawn, reads: reads, loading: reads > 0}
+	if old != nil {
+		m.stack[len(m.stack)-1] = ss
+	} else {
+		m.pushView(ss)
 	}
 	if msg.note != "" {
 		m.setErr(errors.New(msg.note))
@@ -163,22 +168,28 @@ func eventText(e string) string {
 	return "コメント (Comment)"
 }
 
-func (m *Model) reviewSendKeys() string {
-	if m.rsnd == nil {
-		return "esc やめる"
-	}
+func (ss *reviewSendView) keys(*Model) string {
 	x := ""
-	if len(m.rsnd.pv.Replies) > 0 {
+	if len(ss.pv.Replies) > 0 {
 		x = "  x 解決も"
 	}
-	if m.rsnd.pv.IsPending() {
+	if ss.pv.IsPending() {
 		return "y 承認して積む  p 送り方  space 入れる / 外す" + x + "  e 本文を直す  m 整形 / 生  j/k  esc やめる"
 	}
 	return "y 承認して送る  p 送り方  v 種類  space 入れる / 外す" + x + "  e 本文を直す  m 整形 / 生  j/k  esc やめる"
 }
 
-func (m *Model) reviewSendLines(w int) []string {
-	ss := m.rsnd
+func (*reviewSendView) help(*Model) []string {
+	return []string{" レビューを送る y 承認して送る (積む)  p 送り方  v 種類 (コメント・承認・変更を求める)  space 入れる / 外す  e 本文を直す  m 整形 / 生  j/k  esc やめる"}
+}
+
+func (ss *reviewSendView) showsMD(*Model) bool { return ss.drawn }
+
+// drafted reads the screen again with the draft saved from its input (e).
+func (ss *reviewSendView) drafted(m *Model) tea.Cmd { return m.prepareReview(ss.pv.Reapprove, "") }
+
+// all are the screen's lines, unscrolled (they note the line of the cursor).
+func (ss *reviewSendView) all(m *Model, w int) []string {
 	pv := ss.pv
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	out := []string{label("GitHub", "@"+pv.Viewer+" として送る"),
@@ -318,43 +329,33 @@ func (m *Model) reviewSendLines(w int) []string {
 	return out
 }
 
-func (m *Model) renderReviewSend() string {
-	keys := m.reviewSendKeys()
-	if m.rsnd == nil {
-		return m.frame("レビューを送る", nil, keys)
-	}
-	w := max(m.width, 20)
-	pv := m.rsnd.pv
+func (ss *reviewSendView) title(*Model) string {
+	pv := ss.pv
 	pr := pv.Repo + " " + theirsLabel(pv.Number, pv.Author, pv.Title)
-	head := "レビューを送る ─ " + pr
 	if pv.Reapprove {
-		head = "承認し直す ─ " + pr
+		return "承認し直す ─ " + pr
 	}
-	lines := m.reviewSendLines(w)
-	room := m.room(keys)
-	ss := m.rsnd
+	return "レビューを送る ─ " + pr
+}
+
+func (ss *reviewSendView) lines(m *Model, w, room int) []string {
+	lines := ss.all(m, w)
 	if ss.selLine < ss.off {
 		ss.off = ss.selLine
 	} else if ss.selLine >= ss.off+room {
 		ss.off = ss.selLine - room + 1
 	}
-	ss.off = max(min(ss.off, len(lines)-room), 0)
-	return m.frame(head, lines[ss.off:], keys)
+	return scrolled(lines, &ss.off, room)
 }
 
-func (m *Model) reviewSendKey(s string) tea.Cmd {
-	ss := m.rsnd
-	if ss != nil && ss.busy {
+func (ss *reviewSendView) key(m *Model, s string) tea.Cmd {
+	if ss.busy {
 		return nil
 	}
 	switch s {
 	case "esc", "q":
-		m.rsnd = nil
-		m.pop()
+		m.drop(ss)
 		m.setStatus("やめました")
-		return nil
-	}
-	if ss == nil {
 		return nil
 	}
 	rows := ss.rows()
@@ -475,24 +476,20 @@ func (m *Model) reviewSendKey(s string) tea.Cmd {
 }
 
 func (m *Model) gotReviewApproved(msg reviewApprovedMsg) tea.Cmd {
-	again := m.rsnd != nil && m.rsnd.pv.Reapprove
-	if m.rsnd != nil {
-		m.rsnd.busy = false
+	ss := viewOf[*reviewSendView](m)
+	again := ss != nil && ss.pv.Reapprove
+	if ss != nil {
+		ss.busy = false
 	}
-	switch {
-	case shownAgain(msg.err):
+	if shownAgain(msg.err) {
 		return m.prepareReview(again, againNote(msg.err))
-	case msg.err != nil:
-		m.rsnd = nil
-		if m.cur() == scrReviewSend {
-			m.pop()
-		}
+	}
+	if ss != nil {
+		m.drop(ss)
+	}
+	if msg.err != nil {
 		m.setErr(msg.err)
 		return m.reload()
-	}
-	m.rsnd = nil
-	if m.cur() == scrReviewSend {
-		m.pop()
 	}
 	m.setStatus("承認しました。送っています…")
 	return tea.Batch(m.reload(), m.send())

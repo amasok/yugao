@@ -155,9 +155,10 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 		return
 	}
 	var in *nameInput
+	snd := viewOf[*sendView](m)
 	switch {
-	case msg.send && m.snd != nil && m.snd.pv.ChangeID == msg.id:
-		in = m.snd.add
+	case msg.send && snd != nil && snd.pv.ChangeID == msg.id:
+		in = snd.add
 	case !msg.send && m.pub != nil && m.pub.pv.ChangeID == msg.id:
 		in = m.pub.add
 	}
@@ -171,7 +172,7 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 	}
 	r := msg.row
 	if msg.send {
-		ss := m.snd
+		ss := snd
 		ss.add = nil
 		for i := range ss.pv.Reviewers {
 			x := &ss.pv.Reviewers[i]

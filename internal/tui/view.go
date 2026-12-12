@@ -47,6 +47,13 @@ type mdView interface {
 	showsMD(m *Model) bool
 }
 
+// draftView is a screen that shows GitHub drafts the input (e) writes: once the input saves
+// one while the screen is on show, drafted gives the command that reads the screen again.
+type draftView interface {
+	view
+	drafted(m *Model) tea.Cmd
+}
+
 // legacy is a screen not moved yet: the switches draw it and handle its keys.
 type legacy screen
 

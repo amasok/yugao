@@ -867,8 +867,9 @@ func (m *Model) atTop() bool {
 // approval, the fast-forward).
 func (m *Model) sendingNow() bool {
 	ff, mrg := viewOf[*ffView](m), viewOf[*mergeView](m)
+	snd, rsnd := viewOf[*sendView](m), viewOf[*reviewSendView](m)
 	return m.sending || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (m.pub != nil && m.pub.busy) ||
-		(m.snd != nil && m.snd.busy) || (m.rsnd != nil && m.rsnd.busy)
+		(snd != nil && snd.busy) || (rsnd != nil && rsnd.busy)
 }
 
 // syncingNow reports whether a pull request is being synced.
