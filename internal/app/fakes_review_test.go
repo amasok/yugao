@@ -60,6 +60,37 @@ func (h *fakeHub) setPending(n int, pending *hubPending) {
 	h.edit(n, func(p *hubPR) { p.pending = pending })
 }
 
+// pendingIn is the viewer's pending comment of the thread of node id on pull request n
+// (nil: none).
+func (h *fakeHub) pendingIn(n int, node string) *hubComment {
+	var out *hubComment
+	h.edit(n, func(p *hubPR) {
+		for _, th := range p.threads {
+			if th.id != node {
+				continue
+			}
+			for i := range th.comments {
+				if th.comments[i].pending {
+					c := th.comments[i]
+					out = &c
+				}
+			}
+		}
+	})
+	return out
+}
+
+// editThread changes the thread of node id of pull request n.
+func (h *fakeHub) editThread(n int, node string, fn func(th *hubThread)) {
+	h.edit(n, func(p *hubPR) {
+		for _, th := range p.threads {
+			if th.id == node {
+				fn(th)
+			}
+		}
+	})
+}
+
 func (h *fakeHub) setState(n int, state string) {
 	h.edit(n, func(p *hubPR) { p.state = state })
 }

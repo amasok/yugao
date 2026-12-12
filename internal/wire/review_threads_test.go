@@ -1,13 +1,11 @@
 package wire
 
 import (
-	"errors"
 	"testing"
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
-	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
@@ -16,7 +14,9 @@ import (
 // design-review.md 4 章, tasks 4.1〜4.5): someone's answer marks them, the author's push
 // after them is shown as the diff of the thread's file since, and the user replies and
 // resolves them from the confirmation screen to review, only the threads GitHub says the
-// viewer started.
+// viewer started. The rules of it are tested in app (review_threads_test.go,
+// review_threads_attack_test.go, #136); here is a reply and a resolve sent through ghsync,
+// and the fixture other wire tests use.
 
 // threadsFixture is a started theirs change with two GitHub threads on b.go: "PRRT_mine"
 // the viewer (me) started on the first head, and "PRRT_alice" alice started; the author
@@ -84,53 +84,12 @@ func (w *threadsFixture) thread(t *testing.T, node string) readmodel.Thread {
 	return readmodel.Thread{}
 }
 
-// Someone's answer to the viewer's thread marks it 返事あり, with the author's push after it;
-// alice's thread answered is not the viewer's to wait on. The overview counts the viewer's.
-func TestTheirsAwaitingOnlyTheViewersThreads(t *testing.T) {
-	t.Parallel()
-	w := newThreadsFixture(t)
-	mine := w.thread(t, "PRRT_mine")
-	if !mine.GitHub.Awaiting || !mine.GitHub.Mine || !mine.GitHub.NewPush {
-		t.Errorf("the viewer's thread = %+v", mine.GitHub)
-	}
-	alice := w.thread(t, "PRRT_alice")
-	if alice.GitHub.Awaiting || alice.GitHub.Mine {
-		t.Errorf("alice's thread = %+v", alice.GitHub)
-	}
-	ov, err := w.s.Query.Overview(ctx, user, w.id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ov.GH == nil || ov.GH.Awaiting != 1 {
-		t.Fatalf("overview's GitHub = %+v", ov.GH)
-	}
-}
-
-// The diff of the viewer's thread is from the commit it was made on to the head, of its file
-// only (c.go changed too and is not in it).
-func TestTheirsDiffSinceThread(t *testing.T) {
-	t.Parallel()
-	w := newThreadsFixture(t)
-	mine := w.thread(t, "PRRT_mine")
-	d, err := w.s.Query.DiffRange(ctx, user, app.DiffInput{Change: w.id, Range: app.RangeThread, Thread: mine.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d.BaseOID != w.first || d.HeadOID != w.head || len(d.Files) != 1 || d.Files[0].Path != "b.go" {
-		t.Fatalf("diff = base %s head %s files %+v note %q", d.BaseOID, d.HeadOID, d.Files, d.Note)
-	}
-}
-
 // A reply to the viewer's thread and its resolve go without a review (a comment with nothing
-// written): GitHub gets the reply and the resolve, and no review.
+// written): GitHub gets the reply and the resolve through ghsync, and no review.
 func TestTheirsReplyAndResolveWithoutReview(t *testing.T) {
 	t.Parallel()
 	w := newThreadsFixture(t)
 	mine := w.thread(t, "PRRT_mine")
-	alice := w.thread(t, "PRRT_alice")
-	if _, err := w.s.Review.SetResolveOnSend(ctx, user, alice.ID, true); !errors.Is(err, review.ErrNotStarter) {
-		t.Fatalf("resolve alice's thread: %v", err)
-	}
 	if _, err := w.s.Review.DraftReply(ctx, user, mine.ID, "確認しました"); err != nil {
 		t.Fatalf("draft: %v", err)
 	}
@@ -141,10 +100,6 @@ func TestTheirsReplyAndResolveWithoutReview(t *testing.T) {
 		t.Fatalf("resolve: %v", err)
 	}
 	pv := w.prepareReview(t, w.id)
-	if len(pv.Replies) != 1 || !pv.Replies[0].Selected || !pv.Replies[0].Resolve || !pv.Replies[0].Mine ||
-		pv.Replies[0].NodeID != "PRRT_mine" || len(pv.Lines) != 0 {
-		t.Fatalf("replies = %+v", pv.Replies)
-	}
 	ops, err := w.s.Publish.ApproveReview(ctx, user, pv)
 	if err != nil {
 		t.Fatalf("approve: %v", err)
@@ -153,7 +108,6 @@ func TestTheirsReplyAndResolveWithoutReview(t *testing.T) {
 		t.Fatalf("ops = %+v", ops)
 	}
 	res := w.send(t)
-	// Told as replies sent, not as a review (#42).
 	if len(res.Responded) != 1 || len(res.Reviewed) != 0 || res.Stacked {
 		t.Fatalf("send = %+v (%+v)", res, w.reviewOps(t, w.id))
 	}
@@ -164,80 +118,5 @@ func TestTheirsReplyAndResolveWithoutReview(t *testing.T) {
 	if len(ws) != 2 || ws[0].Op != "AddThreadReply" || ws[0].Target != "PRRT_mine" || ws[1].Op != "ResolveThread" ||
 		ws[1].Target != "PRRT_mine" {
 		t.Fatalf("writes = %+v", ws)
-	}
-	ov, err := w.s.Query.Overview(ctx, user, w.id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ov.ReviewedOID != "" && ov.ReviewedOID == w.head {
-		t.Errorf("replies alone marked the head reviewed: %s", ov.ReviewedOID)
-	}
-}
-
-// A reply GitHub will not take (the thread cannot be replied to now) is shown unsent, and the
-// thread's resolve chosen with it is not hidden on that row: it is a resolve row of its own,
-// shown and sent on its own.
-func TestTheirsUnsendableReplyKeepsResolveVisible(t *testing.T) {
-	t.Parallel()
-	w := newThreadsFixture(t)
-	mine := w.thread(t, "PRRT_mine")
-	if _, err := w.s.Review.DraftReply(ctx, user, mine.ID, "確認しました"); err != nil {
-		t.Fatalf("draft: %v", err)
-	}
-	if _, err := w.s.Review.PickReply(ctx, user, mine.ID, true); err != nil {
-		t.Fatalf("pick: %v", err)
-	}
-	if _, err := w.s.Review.SetResolveOnSend(ctx, user, mine.ID, true); err != nil {
-		t.Fatalf("resolve: %v", err)
-	}
-	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) {
-		for i := range r.Threads {
-			if r.Threads[i].ID == "PRRT_mine" {
-				r.Threads[i].CannotReply = true
-			}
-		}
-	})
-	pv := w.prepareReview(t, w.id)
-	if len(pv.Replies) != 1 || pv.Replies[0].CanSend || pv.Replies[0].Selected || pv.Replies[0].Resolve {
-		t.Fatalf("replies = %+v", pv.Replies)
-	}
-	if len(pv.Resolves) != 1 || !pv.Resolves[0].Selected || pv.Resolves[0].NodeID != "PRRT_mine" {
-		t.Fatalf("resolves = %+v", pv.Resolves)
-	}
-	ops, err := w.s.Publish.ApproveReview(ctx, user, pv)
-	if err != nil {
-		t.Fatalf("approve: %v", err)
-	}
-	if len(ops) != 1 || ops[0].Kind != outbox.KindResolve {
-		t.Fatalf("ops = %+v", ops)
-	}
-	w.send(t)
-	ws := w.pulls.Writes()
-	if len(ws) != 1 || ws[0].Op != "ResolveThread" || ws[0].Target != "PRRT_mine" {
-		t.Fatalf("writes = %+v", ws)
-	}
-}
-
-// A resolve of alice's thread slipped into the screen (as a process that writes the screen's
-// values could) is not sent: GitHub says the viewer did not start it.
-func TestTheirsResolveOthersThreadNotSent(t *testing.T) {
-	t.Parallel()
-	w := newThreadsFixture(t)
-	alice := w.thread(t, "PRRT_alice")
-	pv := w.prepareReview(t, w.id)
-	pv.Resolves = append(pv.Resolves, readmodel.RespondItem{ThreadID: alice.ID, NodeID: "PRRT_alice", Kind: "resolve_thread",
-		CanSend: true, CanResolve: true, Mine: true, Selected: true})
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
-		t.Fatalf("approve: %v", err)
-	}
-	w.send(t)
-	for _, x := range w.pulls.Writes() {
-		if x.Op == "ResolveThread" {
-			t.Fatalf("alice's thread was resolved: %+v", x)
-		}
-	}
-	ops := w.reviewOps(t, w.id)
-	if len(ops) != 1 || ops[0].State != "failed" {
-		t.Fatalf("ops = %+v", ops)
 	}
 }

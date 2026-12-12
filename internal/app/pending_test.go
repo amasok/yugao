@@ -14,26 +14,6 @@ import (
 // Stacking the replies on the viewer's pending review (openspec/changes/archive/2026-12-06-review-others
 // design-pending.md, tasks 1.1〜1.10) on the ports' fakes: the hub keeps the pending review.
 
-// pendingComment is the viewer's pending comment of the thread of node id on pull request #1
-// (nil: none).
-func (f *sendFix) pendingComment(node string) *hubComment {
-	var out *hubComment
-	f.hub.edit(1, func(p *hubPR) {
-		for _, th := range p.threads {
-			if th.id != node {
-				continue
-			}
-			for i := range th.comments {
-				if th.comments[i].pending {
-					c := th.comments[i]
-					out = &c
-				}
-			}
-		}
-	})
-	return out
-}
-
 // No pending review: one is made on the pushed head, and the reply is added to it; the
 // resolve and the request still go at once. The reply is posted and stacked, not a
 // comment of the thread, and the thread does not wait for the agent.
@@ -62,7 +42,7 @@ func TestPendingMakesOneAndStacks(t *testing.T) {
 	if pr == nil || ws[0].commit != fix || pr.commit != fix {
 		t.Fatalf("pending review = %+v, made on %s", pr, ws[0].commit)
 	}
-	if c := f.pendingComment("PRRT_1"); c == nil || !strings.HasPrefix(c.body, "2 にしました") {
+	if c := f.hub.pendingIn(1, "PRRT_1"); c == nil || !strings.HasPrefix(c.body, "2 にしました") {
 		t.Errorf("the reply is not on the pending review: %+v", c)
 	}
 	got := f.thread(t, line.ID)
@@ -114,7 +94,7 @@ func TestPendingAddsToTheOneThere(t *testing.T) {
 	if n := f.hub.wrote("AddPendingReview"); n != 0 {
 		t.Errorf("made %d pending reviews", n)
 	}
-	if p := f.hub.pendingOf(1); p == nil || p.id != "PRR_browser" || f.pendingComment("PRRT_1") == nil {
+	if p := f.hub.pendingOf(1); p == nil || p.id != "PRR_browser" || f.hub.pendingIn(1, "PRRT_1") == nil {
 		t.Errorf("the reply is not on the browser's pending review: %+v", p)
 	}
 	if n := f.onPending(t, line.ID); n != 1 {
@@ -182,7 +162,7 @@ func TestPendingStoreIDNotUsed(t *testing.T) {
 	if res := f.send(t); len(res.Responded) == 0 {
 		t.Fatalf("send = %+v (%s)", res, f.states(t))
 	}
-	if p := f.hub.pendingOf(1); p == nil || p.id != real || f.pendingComment("PRRT_1") == nil {
+	if p := f.hub.pendingOf(1); p == nil || p.id != real || f.hub.pendingIn(1, "PRRT_1") == nil {
 		t.Errorf("the reply is not on GitHub's pending review %q: %+v", real, p)
 	}
 }

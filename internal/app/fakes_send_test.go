@@ -38,6 +38,9 @@ type hubComment struct {
 	at            time.Time
 	pending       bool   // of the viewer's pending review (no one else sees it)
 	state         string // a review's (APPROVED, CHANGES_REQUESTED, COMMENTED)
+
+	// edited is when it was last edited (zero: never).
+	edited time.Time
 }
 
 // hubThread is a review thread.
@@ -1010,7 +1013,7 @@ func commentRead(c hubComment, kind string) review.GHCommentRead {
 		typ = "User"
 	}
 	return review.GHCommentRead{NodeID: c.id, URL: c.url, Body: c.body, Author: review.GitHubActor(c.login), AuthorType: typ,
-		Insider: review.Insider(c.association), Kind: kind, CreatedAt: c.at.UTC(),
+		Insider: review.Insider(c.association), Kind: kind, CreatedAt: c.at.UTC(), EditedAt: c.edited.UTC(),
 		HiddenHTML: strings.Contains(outbox.StripOwnMarkers(c.body), "<!--")}
 }
 
