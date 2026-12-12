@@ -579,6 +579,7 @@ var serialTests = map[string]map[string]string{
 		"TestConcurrentOpenMigratesOnce":                           storeMigrations,
 		"TestReadsAreTerminalSafeAndTx":                            storeMigrations,
 		"TestOpenNewFromTemplate":                                  storeMigrations,
+		"TestBusyWait":                                             storeMigrations,
 		"TestAttackMigrateFromFailureAfterFKOffRestoresEverything": storeMigrations,
 		"TestAttackMigrateFromFKViolationRollsBack":                storeMigrations,
 		"TestAttackMigrateFromFailureAtEveryStep":                  storeMigrations,
