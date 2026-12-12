@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/github"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/workspace"
 )
@@ -176,4 +179,44 @@ func TestAttackStatusMineQueryCountAndSearchFailure(t *testing.T) {
 	if len(st.Reviews.Mine) != 25 || len(st.Reviews.MineNotes) != 1 || st.Reviews.DirectNote != "" || st.Reviews.TeamNote != "" {
 		t.Errorf("reviews = %+v", st.Reviews)
 	}
+}
+
+// What the peeker gives the use case of a store: more links than the store reads is
+// LinkedFull with no links (not "no link"), and a file that is not a store is unreadable
+// (not "no data"), so that the clones' own pull requests are not shown as unlinked
+// (app's TestAttackStatusMineUnconfirmedClone has the rule).
+func TestAttackPeekLinkedFullAndGarbageStore(t *testing.T) {
+	t.Parallel()
+	t.Run("linkedfull", func(t *testing.T) {
+		t.Parallel()
+		f := published(t)
+		f.quiesce(t)
+		db := f.rawDB(t)
+		if _, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i+1 FROM n WHERE i < 1100)
+INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title,
+  pr_number, created_by, created_at, updated_at)
+SELECT 'bulk'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', i, 'user:tui','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z' FROM n`); err != nil {
+			t.Fatal(err)
+		}
+		db.Close()
+		cs := f.crossRegistered(t)
+		if r := crossRow(t, cs, "hello"); r.Status != readmodel.CrossOK || !r.LinkedFull || len(r.Linked) != 0 {
+			t.Errorf("row: status %s, linked full %v, %d links", r.Status, r.LinkedFull, len(r.Linked))
+		}
+	})
+	t.Run("garbage", func(t *testing.T) {
+		t.Parallel()
+		f := published(t)
+		f.quiesce(t)
+		p := store.Path(filepath.Join(f.repo.Dir, ".git"))
+		_ = os.Remove(p + "-wal")
+		_ = os.Remove(p + "-shm")
+		if err := os.WriteFile(p, []byte("not a sqlite database"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cs := f.crossRegistered(t)
+		if r := crossRow(t, cs, "hello"); r.Status != readmodel.CrossUnreadable || len(r.Rows) != 0 {
+			t.Errorf("row = %+v", r)
+		}
+	})
 }

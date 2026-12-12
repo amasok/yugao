@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 )
@@ -124,9 +125,13 @@ func (c *crossSync) row(t *testing.T, name string) readmodel.CrossRow {
 
 func (c *crossSync) sync(t *testing.T) readmodel.CrossSync {
 	t.Helper()
+	wrote := c.wrote()
 	res, err := c.cross.SyncOwn(context.Background(), actor.UserTUI, true)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if c.wrote() != wrote {
+		t.Errorf("the sync wrote to GitHub or the remote %d times", c.wrote()-wrote)
 	}
 	return res
 }
@@ -211,14 +216,23 @@ func TestCrossSyncChecksTheRepositoryInTheWrite(t *testing.T) {
 	c := newCrossSync(t, "repo")
 	f := c.fixes["repo"]
 	f.reviewed()
-	c.syncers.before = func() { execOn(t, f.st, `UPDATE repo_meta SET owner = 'evil', name = 'other'`) }
+	// (The hook runs in the sync's goroutine: no t.Fatal there.)
+	c.syncers.before = func() {
+		if _, err := f.db(t).Exec(`UPDATE repo_meta SET owner = 'evil', name = 'other'`); err != nil {
+			t.Error(err)
+		}
+	}
 	if res := c.sync(t); res.Tried != 1 || res.Synced != 0 {
 		t.Fatalf("sync = %+v", res)
 	}
 	if n := f.count(t, `SELECT count(*) FROM pr_snapshots`); n != 0 {
 		t.Errorf("pr_snapshots = %d", n)
 	}
-	if notes := c.cross.SyncNotes(); len(notes) != 1 || notes[0].ChangeID == "" {
+	// Refused for the repository: the link (signed with the owner/name) no longer checks
+	// out in the write, or the owner/name is not the registered one.
+	unlinked := tSyncUnlinked.F(i18n.Default(), "repo")
+	if notes := c.cross.SyncNotes(); len(notes) != 1 || notes[0].ChangeID == "" ||
+		(notes[0].Text != unlinked && !strings.Contains(notes[0].Text, ErrRepoMismatch.Error())) {
 		t.Errorf("notes = %+v", notes)
 	}
 }
