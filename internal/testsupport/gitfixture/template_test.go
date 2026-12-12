@@ -15,7 +15,7 @@ import (
 
 // oldNew makes the repository the way New made every one before Issue #149: init, write,
 // add and commit in the test's own folder.
-func oldNew(t *testing.T) *gitfixture.Repo {
+func oldNew(t testing.TB) *gitfixture.Repo {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -125,6 +125,21 @@ func TestNewStartsGitOnce(t *testing.T) {
 	if r.Head() == "" {
 		t.Error("no head")
 	}
+}
+
+// BenchmarkNew compares New with the init, add and commit it replaced (Issue #149).
+func BenchmarkNew(b *testing.B) {
+	gitfixture.Env(b)
+	b.Run("copy", func(b *testing.B) {
+		for b.Loop() {
+			gitfixture.New(b)
+		}
+	})
+	b.Run("init", func(b *testing.B) {
+		for b.Loop() {
+			oldNew(b)
+		}
+	})
 }
 
 // New called from many tests at once gives each its own repository, and a change in one
