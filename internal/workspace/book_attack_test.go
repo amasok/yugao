@@ -328,6 +328,54 @@ func TestAttackBookDoesNotKeepUnusableFolders(t *testing.T) {
 	}
 }
 
+// A registered path that is a link, retargeted over the settings' folder (a sandbox can
+// do that) and back: the registration is Refused while it covers the settings' folder, and
+// the files' stamps do not change at all, so a Refused answer must not be kept.
+func TestAttackBookRetargetedLinkRefusedNotKept(t *testing.T) {
+	t.Parallel()
+	x := newReg(t)
+	good := filepath.Join(x.base, "good")
+	if err := os.Mkdir(good, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lnk := filepath.Join(x.base, "lnk")
+	if err := os.Symlink(good, lnk); err != nil {
+		t.Fatal(err)
+	}
+	b := NewBook(x.r, nil)
+	if err := b.Add(Entry{Path: lnk}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.Lookup(lnk); !ok {
+		t.Fatal("Lookup")
+	}
+	retarget := func(to string) {
+		if err := os.Remove(lnk); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(to, lnk); err != nil {
+			t.Fatal(err)
+		}
+	}
+	retarget(x.base)
+	if es, _ := x.r.Load(); es.Refused == "" {
+		t.Fatalf("fixture: the Registry itself does not refuse: %+v", es)
+	}
+	if es, _ := b.Load(); es.Refused == "" {
+		t.Fatalf("a path covering the settings' folder is used: %+v", es)
+	}
+	if _, ok := b.Lookup(lnk); ok {
+		t.Error("Lookup in a refused registration")
+	}
+	retarget(good)
+	if es, _ := b.Load(); es.Refused != "" {
+		t.Errorf("a Refused answer was kept after the link went back: %q", es.Refused)
+	}
+	if _, ok := b.Lookup(lnk); !ok {
+		t.Error("Lookup after the link went back")
+	}
+}
+
 // The settings' folder itself replaced by a link to another settings' folder.
 func TestAttackBookSettingsFolderReplaced(t *testing.T) {
 	t.Parallel()
