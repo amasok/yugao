@@ -295,8 +295,7 @@ func TestSyncAgentRefusedWhenRateLow(t *testing.T) {
 	}
 }
 
-// Without the links' key the MCP server's sync refuses (and the user's says the link does
-// not check out).
+// Without the links' key the MCP server's sync refuses, before GitHub is asked.
 func TestSyncNoKey(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

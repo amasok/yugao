@@ -328,7 +328,7 @@ func TestSyncAttackRelinkAfterClose(t *testing.T) {
 	if !res.Fresh || res.PR == nil || res.NewThreads != 1 {
 		t.Errorf("link = %+v", res)
 	}
-	// Another live change of the same pull request is not linked.
+	// The closed change is not linked to it again.
 	other := LinkCandidate{ChangeID: f.change, Repo: cand.Repo, PR: cand.PR}
 	if _, err := f.sync.LinkPR(ctx, pubUser, other); err == nil {
 		t.Error("linked a closed change")

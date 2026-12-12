@@ -304,20 +304,20 @@ func TestMineStartStoreless(t *testing.T) {
 		})
 	}
 	// Changed while FindOpenPRs was asked: the remote, or a repo_meta written meanwhile.
-	for name, swap := range map[string]func(g *fakeGit, st *store.Store){
-		"remote swapped mid-find": func(g *fakeGit, _ *store.Store) {
+	for name, swap := range map[string]func(t *testing.T, g *fakeGit, st *store.Store){
+		"remote swapped mid-find": func(_ *testing.T, g *fakeGit, _ *store.Store) {
 			g.mu.Lock()
 			g.owner, g.name = "attacker", "evil"
 			g.mu.Unlock()
 		},
-		"repo_meta inserted mid-find": func(_ *fakeGit, st *store.Store) {
+		"repo_meta inserted mid-find": func(t *testing.T, _ *fakeGit, st *store.Store) {
 			execOn(t, st, `INSERT INTO repo_meta (id, owner, name, remote, updated_at) VALUES (1, 'attacker', 'evil', 'origin', '2026-12-10T12:00:00Z')`)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s, g, gh, st := newStorelessSync(t)
-			gh.onFind = func() { swap(g, st) }
+			gh.onFind = func() { swap(t, g, st) }
 			if _, _, err := s.StartMine(ctx, pubUser, in); !errors.Is(err, ErrRepoMismatch) {
 				t.Fatalf("err = %v, want ErrRepoMismatch", err)
 			}
