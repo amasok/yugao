@@ -7,6 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/workspace"
 )
 
 // The status, only read (openspec/changes/archive/2026-12-05-status-jsondesign.md 2・3・6 章): the stores are
@@ -26,15 +27,14 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 		return nil, err
 	}
 	if place.Cross {
-		cfg := o.configDir()
-		reg := o.registry()
-		cache := newRegCache(reg, cfg)
-		st := app.NewStatus(readmodel.StatusFolder, registryAdapter{reg: reg, cache: cache}, registryPeeker{cache: cache}, app.SystemClock{})
+		book := workspace.NewBook(o.registry(), nil)
+		clock := app.SystemClock{}
+		st := app.NewStatus(readmodel.StatusFolder, registryAdapter{book: book}, registryPeeker{book: book, clock: clock}, clock)
 		if o.reviews {
-			st.WithReviews(registryReviews(o, reg, cache))
+			st.WithReviews(registryReviews(o, book))
 		}
 		if o.planned {
-			st.WithPlanned(registryPlanned(reg, cache))
+			st.WithPlanned(registryPlanned(book))
 		}
 		return st, nil
 	}
