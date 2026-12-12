@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -121,7 +120,7 @@ func TestSendRepliesEditThenApprove(t *testing.T) {
 	r.waitFor("返信の下書き (")
 	r.typeText("NAOSHITA")
 	r.key("ctrl+s")
-	r.waitUntil("the screen read again", 5*time.Second, func(s string) bool {
+	r.waitUntil("the screen read again", screenWait, func(s string) bool {
 		return strings.Contains(s, "NAOSHITA") && strings.Contains(s, "@me として送る") && !strings.Contains(s, "取り込んでいます")
 	})
 	r.key("y")

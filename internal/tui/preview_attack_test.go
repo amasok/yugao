@@ -92,7 +92,7 @@ func TestPreviewHostileFile(t *testing.T) {
 	f := mdFixture(t, "base\n", hostile)
 	r := start(t, f.options())
 	r.openPreview("docs/d.md")
-	r.waitUntil("drawn", 5*time.Second, func(s string) bool { return strings.Contains(s, "Title") && !strings.Contains(s, "# Title") })
+	r.waitUntil("drawn", screenWait, func(s string) bool { return strings.Contains(s, "Title") && !strings.Contains(s, "# Title") })
 	r.waitFor("⟨https://evil.example/ok⟩")
 	for i := 0; i < 5; i++ {
 		assertTermSafe(t, "drawn", r.raw())
@@ -128,22 +128,29 @@ func TestMarkdownHostileBodies(t *testing.T) {
 	r := start(t, f.options())
 	r.waitFor("feat/x → main")
 	r.key("enter")
-	r.waitFor("d 差分")
+	// The overview read (its list of threads shows): t is not taken while it is being read,
+	// and on a busy machine it was not yet read when "d 差分" (on the keys' line from the
+	// start) showed (#149). Each key below waits for the screen it goes to, not a time.
+	r.waitFor("スレッド (")
 	for i := 0; i < 3; i++ {
 		time.Sleep(100 * time.Millisecond)
 		assertTermSafe(t, "overview", r.raw())
 	}
 	r.key("m")
 	assertTermSafe(t, "overview raw", r.raw())
+	const threadsKeys, threadKeys = "enter 開く  C 全体のコメント  q 戻る", "r 返信"
 	r.key("t")
-	r.waitFor("スレッド (")
+	r.waitFor(threadsKeys)
 	for i := 0; i < 2; i++ {
 		r.key("enter")
+		r.waitFor(threadKeys)
 		time.Sleep(300 * time.Millisecond)
 		assertTermSafe(t, "thread", r.raw())
 		r.key("m")
 		assertTermSafe(t, "thread raw", r.raw())
-		r.key("m", "q", "j")
+		r.key("m", "q")
+		r.waitFor(threadsKeys)
+		r.key("j")
 	}
 	r.key("q")
 	r.waitFor("d 差分")
@@ -177,7 +184,7 @@ func TestPreviewTooBig(t *testing.T) {
 			}
 			r := start(t, opt)
 			r.openPreview("docs/d.md")
-			r.waitUntil(tc.want, 15*time.Second, func(s string) bool { return strings.Contains(s, "プレビューしません") })
+			r.waitUntil(tc.want, screenWait, func(s string) bool { return strings.Contains(s, "プレビューしません") })
 			r.key("c", "j", "G", "m")
 			time.Sleep(100 * time.Millisecond)
 		})
@@ -201,7 +208,7 @@ func TestPreviewJustUnderLimits(t *testing.T) {
 	f2 := mdFixture(t, "base\n", exact)
 	r2 := start(t, f2.options())
 	r2.openPreview("docs/d.md")
-	r2.waitUntil("loaded or refused", 10*time.Second, func(s string) bool {
+	r2.waitUntil("loaded or refused", screenWait, func(s string) bool {
 		return strings.Contains(s, "┃~") || strings.Contains(s, "プレビューしません")
 	})
 	if strings.Contains(r2.screen(), "プレビューしません") {
@@ -251,7 +258,8 @@ func TestPreviewNoGoroutineGrowth(t *testing.T) {
 }
 
 // A drawing that has not finished does not freeze the keys: the screen answers within a second
-// even while a big drawing goes on.
+// even while a big drawing goes on. The bound stays on the clock (#149): how soon the screen
+// answers is what it checks, and the CPU time would not see a key waiting for the drawing.
 func TestPreviewStaysResponsive(t *testing.T) {
 	var b strings.Builder
 	for i := 0; i < 400; i++ {

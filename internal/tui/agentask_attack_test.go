@@ -283,7 +283,6 @@ func TestAskAttackHostileAskerName(t *testing.T) {
 // A huge answer (an Asker that does not keep to MaxAnswer): drawing and scrolling stay
 // quick, and the answer is not run into a reply beyond its limit.
 func TestAskAttackHugeAnswer(t *testing.T) {
-	t.Parallel()
 	th := readmodel.Thread{ID: "thr_000006", State: "open"}
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	m.opt.Now = time.Now
@@ -291,12 +290,15 @@ func TestAskAttackHugeAnswer(t *testing.T) {
 	m.aq = askState{phase: askWaiting, seq: 1, target: app.AskTarget{Change: "chg_x", Thread: th.ID}, label: "L", question: "Q", started: time.Now()}
 	m.push(scrAsk)
 	m.Update(askDoneMsg{seq: 1, answer: agentask.Answer{Text: big, Truncated: true}})
-	start := time.Now()
+	// The bound is in the CPU time of the process, not on the clock (#149): beside the
+	// parallel tests and other packages the clock runs on while the work waits for a core.
+	// The test is serial (archtest's serialTests): every goroutine of the process counts.
+	start, cpu0 := time.Now(), processCPU()
 	press(m, "ctrl+d", "ctrl+d", "j", "k", "g")
 	m.aq.off = 1 << 30 // (the end, where the notes are)
 	out := m.render()
-	if d := time.Since(start); d > 10*time.Second {
-		t.Fatalf("drawing a huge answer took %v", d)
+	if d := processCPU() - cpu0; d > 10*time.Second {
+		t.Fatalf("drawing a huge answer took %v of CPU time (%v on the clock)", d, time.Since(start))
 	}
 	if !strings.Contains(out, "KiB で切りました") {
 		t.Error("the truncation is not said")

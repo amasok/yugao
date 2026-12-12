@@ -365,7 +365,13 @@ func TestGlobalRegistry1000EntriesPerformance(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	start := time.Now()
+	// The bound is in the CPU time of the process (and of the git it runs), not on the
+	// clock (#149): go test ./... runs packages side by side on every core, and the wall
+	// time of this work then grew past the bound with nothing slower in it. The work is
+	// on the processor (the stores and folders read are local), and on one core its CPU
+	// time is its wall time, so the bound still says the reading of 1000 entries ends well
+	// inside crossPeekWait. The test is not parallel: every goroutine of the process counts.
+	start, cpu0 := time.Now(), processCPU()
 	rows, _, err := cs.Cross.Rows(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -386,8 +392,10 @@ func TestGlobalRegistry1000EntriesPerformance(t *testing.T) {
 	for _, k := range keys {
 		_ = cs.Stamp(k)
 	}
-	if elapsed := time.Since(start); elapsed > 4*time.Second {
-		t.Fatalf("1000-entry Rows+Planned+Stamp took %v, expected well under crossPeekWait (5s)", elapsed)
+	cpu, wall := processCPU()-cpu0, time.Since(start)
+	t.Logf("1000-entry Rows+Planned+Stamp: %v of CPU time, %v on the clock", cpu, wall)
+	if cpu > 4*time.Second {
+		t.Fatalf("1000-entry Rows+Planned+Stamp took %v of CPU time (%v on the clock), expected well under crossPeekWait (5s)", cpu, wall)
 	}
 }
 

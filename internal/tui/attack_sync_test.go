@@ -62,7 +62,7 @@ func TestContinuousWrites(t *testing.T) {
 	r.waitFor("スレッド (1)")
 	r.key("enter")
 	r.waitFor("始まり")
-	time.Sleep(1100 * time.Millisecond)
+	r.polled(reads, 1) // the first data_version read before the writes (#149)
 
 	const n = 60
 	var wg sync.WaitGroup
@@ -106,16 +106,22 @@ func TestOtherWriteWhileInputOpen(t *testing.T) {
 	// On the fakes: the other process's write moves the fake's data_version as the store's
 	// does (the polls on wire: TestOtherProcessWriteShows, TestContinuousWrites).
 	q, c := fakeFixture()
-	r := start(t, q.writeOptions())
+	opt := q.writeOptions()
+	reads := countReads(&opt)
+	ovs := countOverviews(&opt)
+	r := start(t, opt)
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.waitFor("三と四を英語に")
 	r.key("C")
 	r.waitFor("全体のコメント")
 	r.typeText("書いている最中")
-	time.Sleep(1200 * time.Millisecond)
+	r.waitFor("書いている最中")
+	// The first data_version read before the write, and the overview read again after it,
+	// not times (#149).
+	r.polled(reads, 1)
 	q.agentComment(c.ov.ID, "割り込み")
-	time.Sleep(1500 * time.Millisecond)
+	r.readAfter(ovs, ovs.mark())
 	if !strings.Contains(r.screen(), "書いている最中") {
 		t.Fatalf("the input lost its text:\n%s", r.screen())
 	}
@@ -139,13 +145,15 @@ func TestRequestShowsInDiffAndClears(t *testing.T) {
 	if _, err := q.writes().HandOff(ctx, me, c.ov.ID); err != nil {
 		t.Fatal(err)
 	}
-	r := start(t, q.writeOptions())
+	opt := q.writeOptions()
+	reads := countReads(&opt)
+	r := start(t, opt)
 	r.waitFor("◆ エージェント")
 	r.key("enter")
 	r.waitFor("T 取り戻す")
 	r.key("d")
 	r.waitFor("a.go (1/1)")
-	time.Sleep(1200 * time.Millisecond)
+	r.polled(reads, 1) // the first data_version read before the write (#149)
 	q.requestReview(c.ov.ID, "終わり")
 	r.waitFor("エージェントがレビューを頼みました (ラウンド 1)")
 	r.key("j")

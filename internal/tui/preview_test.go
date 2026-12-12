@@ -118,14 +118,21 @@ func TestPreviewMakesSourcesNearTheScreenOnly(t *testing.T) {
 	m := diffModel([]readmodel.DiffFile{{Path: "a.md", Status: "modified"}})
 	m.prev = &previewState{path: "a.md", doc: doc}
 	m.push(scrPreview)
-	start := time.Now()
+	// The bound is in the CPU time of the process, not on the clock (#149): under
+	// go test ./... the other packages' tests take the cores, and the time on the clock
+	// grew past it with no more work done. Laying out is work on the processor alone
+	// (the drawing goroutine's too), so on one core its CPU time is its time on the clock.
+	// The test is not parallel: every goroutine of the process counts.
+	start, cpu0 := time.Now(), processCPU()
 	for range 5 {
 		screenOf(m)
 		m.key(keyMsg("G"))
 		m.key(keyMsg("ctrl+u"))
 	}
-	if el := time.Since(start); el > 3*time.Second {
-		t.Errorf("laying out took %v", el)
+	cpu, wall := processCPU()-cpu0, time.Since(start)
+	t.Logf("laying out: %v of CPU time, %v on the clock", cpu, wall)
+	if cpu > 3*time.Second {
+		t.Errorf("laying out took %v of CPU time (%v on the clock)", cpu, wall)
 	}
 	if n := len(m.prev.src); n > 200 {
 		t.Errorf("%d sources made", n)
@@ -144,7 +151,7 @@ func TestPreviewRawToggle(t *testing.T) {
 	r.waitFor("p プレビュー")
 	r.key("p")
 	r.waitFor("足した段落の一行目。")
-	r.waitUntil("drawn heading", 5*time.Second, func(s string) bool { return !strings.Contains(s, "# 見出し") && strings.Contains(s, "見出し") })
+	r.waitUntil("drawn heading", screenWait, func(s string) bool { return !strings.Contains(s, "# 見出し") && strings.Contains(s, "見出し") })
 	r.key("m")
 	r.waitFor("# 見出し")
 	r.waitFor("┃+ 足した段落の一行目。")

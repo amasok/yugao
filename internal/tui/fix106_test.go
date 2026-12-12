@@ -158,7 +158,7 @@ func TestCrossArrowsMoveWhileFiltering(t *testing.T) {
 	}
 	first := cursorLine(r.screen())
 	r.tm.Send(keyDown)
-	r.waitUntil("the cursor to move", 2*time.Second, func(s string) bool {
+	r.waitUntil("the cursor to move", screenWait, func(s string) bool {
 		l := cursorLine(s)
 		return l != "" && l != first
 	})
