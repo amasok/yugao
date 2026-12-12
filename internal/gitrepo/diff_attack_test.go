@@ -388,30 +388,39 @@ func TestAttackOddNamePairs(t *testing.T) {
 			}
 			from, to := from, to
 			t.Run(fmt.Sprintf("%d>%d", i, j), func(t *testing.T) {
-				r := gitfixture.New(t)
 				body := "alpha\nbeta\ngamma\ndelta\nepsilon\nzeta\neta\ntheta\n"
-				r.Write("pure/"+from, body)
-				r.Write("edit/"+from, body)
-				r.Write("mode/"+from, "echo\n")
-				r.Write("del/"+from, "x\n")
-				base := r.Commit("base")
-				r.Branch("feat/x")
+				// The base of every pair from the same name is the same: built once and
+				// copied (Issue #149).
+				r := gitfixture.Prepared(t, fmt.Sprintf("odd-name-base-%d", i), func(r *gitfixture.Repo) {
+					r.Write("pure/"+from, body)
+					r.Write("edit/"+from, body)
+					r.Write("mode/"+from, "echo\n")
+					r.Write("del/"+from, "x\n")
+					r.Commit("base")
+					r.Branch("feat/x")
+				})
+				base := r.OID("main")
 				for _, d := range []string{"pure2", "edit2"} {
 					if err := os.MkdirAll(filepath.Join(r.Dir, d, filepath.Dir(to)), 0o755); err != nil {
 						t.Fatal(err)
 					}
 				}
-				r.Git("mv", "--", "pure/"+from, "pure2/"+to)
-				r.Git("mv", "--", "edit/"+from, "edit2/"+to)
+				// The moves and the removal git mv and git rm make, in the working tree:
+				// the commit of everything (git add -A) is the same.
+				for _, mv := range [][2]string{{"pure/" + from, "pure2/" + to}, {"edit/" + from, "edit2/" + to}} {
+					if err := os.Rename(filepath.Join(r.Dir, mv[0]), filepath.Join(r.Dir, mv[1])); err != nil {
+						t.Fatal(err)
+					}
+				}
 				r.Write("edit2/"+to, body+"more\n")
 				if err := os.Chmod(filepath.Join(r.Dir, "mode", from), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				r.Git("rm", "-q", "--", "del/"+from)
+				if err := os.Remove(filepath.Join(r.Dir, "del", from)); err != nil {
+					t.Fatal(err)
+				}
 				r.Write("new/"+to, "")
-				r.Git("add", "-A")
-				r.Git("commit", "-q", "-m", "c")
-				head := r.Head()
+				head := r.Commit("c")
 				repo, _ := Open(ctx, osEnv, r.Dir)
 				files, err := repo.Diff(ctx, base, head)
 				if err != nil {

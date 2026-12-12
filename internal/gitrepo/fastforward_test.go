@@ -3,11 +3,13 @@ package gitrepo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
 const ffURL = "https://github.com/octo/hello.git"
@@ -31,20 +33,32 @@ func newFF(t *testing.T) *ffFixture {
 		t.Fatal(err)
 	}
 	f := &ffFixture{root: root, work: filepath.Join(root, "work"), gh: filepath.Join(root, "gh.git")}
-	gitIn(t, root, "init", "-q", f.work)
-	gitIn(t, root, "init", "-q", "--bare", f.gh)
-	writeFile(t, filepath.Join(f.work, "a.txt"), "a\n")
-	gitIn(t, f.work, "add", "a.txt")
-	commit(t, f.work, "first")
-	gitIn(t, f.work, "branch", "feat/x")
-	f.local = gitIn(t, f.work, "rev-parse", "feat/x")
-	gitIn(t, f.work, "push", "-q", f.gh, "feat/x")
 	other := filepath.Join(root, "other")
-	gitIn(t, root, "clone", "-q", "-b", "feat/x", f.gh, other)
-	writeFile(t, filepath.Join(other, "added.txt"), "suggested\n")
-	gitIn(t, other, "add", "added.txt")
-	f.remote = commit(t, other, "Apply suggestions from code review")
-	gitIn(t, other, "push", "-q", "origin", "feat/x")
+	// The same state for every test: built once and copied (Issue #149). The clone's
+	// origin (and its reflogs) name the build's folder, and are rewritten for the copy.
+	meta, copied := gitfixture.PreparedDir(t, "gitrepo.newFF", root, []string{"other/.git/config", "other/.git/logs/"}, func() string {
+		gitIn(t, root, "init", "-q", f.work)
+		gitIn(t, root, "init", "-q", "--bare", f.gh)
+		writeFile(t, filepath.Join(f.work, "a.txt"), "a\n")
+		gitIn(t, f.work, "add", "a.txt")
+		commit(t, f.work, "first")
+		gitIn(t, f.work, "branch", "feat/x")
+		local := gitIn(t, f.work, "rev-parse", "feat/x")
+		gitIn(t, f.work, "push", "-q", f.gh, "feat/x")
+		gitIn(t, root, "clone", "-q", "-b", "feat/x", f.gh, other)
+		writeFile(t, filepath.Join(other, "added.txt"), "suggested\n")
+		gitIn(t, other, "add", "added.txt")
+		remote := commit(t, other, "Apply suggestions from code review")
+		gitIn(t, other, "push", "-q", "origin", "feat/x")
+		return local + " " + remote
+	})
+	if copied {
+		gitIn(t, f.work, "update-index", "-q", "--refresh")
+		gitIn(t, other, "update-index", "-q", "--refresh")
+	}
+	if _, err := fmt.Sscan(meta, &f.local, &f.remote); err != nil {
+		t.Fatal(err)
+	}
 	// For this repository only, so that tests running at once each have their own (#149).
 	RedirectRepoForTests(t, f.work, ffURL, f.gh)
 	f.repo, err = Open(context.Background(), osEnv, f.work)

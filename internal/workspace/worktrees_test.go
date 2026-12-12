@@ -48,6 +48,41 @@ func (x *wtFixture) add(t *testing.T, dir, branch string) string {
 	return filepath.Join(x.wts, dir)
 }
 
+// newWTGoodBad is newWT with x.add(t, "a-good", "good") and x.add(t, "b-bad", "bad"),
+// built once and copied for each test (Issue #149: dozens of cases made the same two
+// worktrees with git). The copy's worktree records and .git files name its own folders,
+// as git would have written them there. Its indexes are not refreshed (the copy's file
+// times are new): Worktrees reads no index and runs no git, nor do the tests after this.
+// It returns the fixture and the worktree b-bad.
+func newWTGoodBad(t *testing.T) (*wtFixture, string) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "repo")
+	gitfixture.PreparedDir(t, "workspace.goodbad", root,
+		[]string{"repo/.git/worktrees/", "repo/.worktrees/a-good/.git", "repo/.worktrees/b-bad/.git"}, func() string {
+			r := gitfixture.New(t)
+			if err := os.Rename(r.Dir, dir); err != nil {
+				t.Fatal(err)
+			}
+			r = gitfixture.At(t, dir)
+			r.Git("worktree", "add", "-q", "-b", "good", filepath.Join(".worktrees", "a-good"))
+			r.Git("worktree", "add", "-q", "-b", "bad", filepath.Join(".worktrees", "b-bad"))
+			return ""
+		})
+	f, err := New(filepath.Join(t.TempDir(), "yugao"), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Add([]Repo{{Name: "repo"}}); err != nil {
+		t.Fatal(err)
+	}
+	x := &wtFixture{r: gitfixture.At(t, dir), f: f, git: filepath.Join(dir, ".git"), wts: filepath.Join(dir, ".worktrees"), base: root}
+	return x, filepath.Join(x.wts, "b-bad")
+}
+
 func (x *wtFixture) scan(t *testing.T) Worktrees {
 	t.Helper()
 	w, err := x.f.Worktrees("repo", ".worktrees")
@@ -280,9 +315,7 @@ func TestWorktreesAttacks(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			x := newWT(t)
-			x.add(t, "a-good", "good")
-			w := x.add(t, "b-bad", "bad")
+			x, w := newWTGoodBad(t)
 			rec := filepath.Join(x.git, "worktrees", "b-bad")
 			c.do(t, x, w, rec)
 			got, err := x.f.Worktrees("repo", ".worktrees")
