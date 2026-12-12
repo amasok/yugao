@@ -22,7 +22,7 @@ import (
 // user's draft; the agent's thread resolved for Reopen; handed off for TakeBack and
 // RequestReview; feat/y for StartReview), and the same checks: allowed → no error; refused →
 // ErrUserOnly or ErrAgentOnly, and Threads(all) + Changes the same before and after. wire
-// keeps the user's Resolve and the agent's MarkAddressed (TestWriterTableWired).
+// keeps the user's Resolve and the agent's MarkAddressed (wire's TestWriterTable).
 
 // writerFix is a review on the fakes: main, feat/x (checked out, a.go's line 2 changed) and
 // feat/y one commit each on main; the change of feat/x started by the agent, with a thread of

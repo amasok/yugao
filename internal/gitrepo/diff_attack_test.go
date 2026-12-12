@@ -191,7 +191,7 @@ func TestAttackOddPathsMatchGit(t *testing.T) {
 				if f.Path != p {
 					continue
 				}
-				if f.Status != anchor.Modified || f.OldPath != "" && f.OldPath != p || f.Additions != 1 || f.Deletions != 0 {
+				if f.Status != anchor.Modified || f.OldPath != "" || f.Additions != 1 || f.Deletions != 0 {
 					t.Errorf("path %q: %+v", p, f)
 				}
 			}
