@@ -35,13 +35,31 @@ func inOwnProcess(t *testing.T) bool {
 		return true
 	}
 	t.Parallel()
+	out, err := runAlone(t, t.Name())
+	switch ownResult(t.Name(), out, err) {
+	case ownFailed:
+		t.Fatalf("%s in its own process: %v\n%s", t.Name(), err, out)
+	case ownSkipped:
+		t.Skipf("%s in its own process: skipped\n%s", t.Name(), out)
+	case ownNotRun:
+		// (-test.run matched no test: nothing was checked)
+		t.Fatalf("%s in its own process: it did not pass\n%s", t.Name(), out)
+	}
+	return false
+}
+
+// runAlone runs the test name of this package alone in a new process of the test binary,
+// within t's deadline, and returns what it wrote.
+func runAlone(t *testing.T, name string) ([]byte, error) {
+	t.Helper()
 	ctx := t.Context()
-	args := []string{"-test.run=^" + regexp.QuoteMeta(t.Name()) + "$", "-test.count=1", "-test.v=true"}
+	args := []string{"-test.run=^" + regexp.QuoteMeta(name) + "$", "-test.count=1", "-test.v=true"}
 	if d, ok := t.Deadline(); ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithDeadline(ctx, d)
 		defer cancel()
-		args = append(args, "-test.timeout="+time.Until(d).Round(time.Second).String())
+		// (at least a second: -test.timeout=0s would be no bound)
+		args = append(args, "-test.timeout="+max(time.Until(d).Round(time.Second), time.Second).String())
 	}
 	if testing.Short() {
 		args = append(args, "-test.short")
@@ -49,18 +67,54 @@ func inOwnProcess(t *testing.T) bool {
 	cmd := exec.CommandContext(ctx, os.Args[0], args...)
 	// The environment testguard set (HOME and the XDG folders in its private directory,
 	// YUGAO_LANG=ja), which the new process keeps (testguard's inherited).
-	cmd.Env = append(os.Environ(), ownProcessVar+"="+t.Name())
-	out, err := cmd.CombinedOutput()
+	cmd.Env = append(os.Environ(), ownProcessVar+"="+name)
+	return cmd.CombinedOutput()
+}
+
+// The results of a test run alone (ownResult).
+const (
+	ownPassed = iota
+	ownFailed
+	ownSkipped
+	ownNotRun
+)
+
+// ownResult is the result of the test name, from what its process wrote (with -test.v)
+// and how it ended.
+func ownResult(name string, out []byte, err error) int {
 	switch {
 	case err != nil:
-		t.Fatalf("%s in its own process: %v\n%s", t.Name(), err, out)
-	case strings.Contains(string(out), "--- SKIP: "+t.Name()+" "):
-		t.Skipf("%s in its own process: skipped\n%s", t.Name(), out)
-	case !strings.Contains(string(out), "--- PASS: "+t.Name()+" "):
-		// (-test.run matched no test: nothing was checked)
-		t.Fatalf("%s in its own process: it did not pass\n%s", t.Name(), out)
+		return ownFailed
+	case strings.Contains(string(out), "--- SKIP: "+name+" "):
+		return ownSkipped
+	case !strings.Contains(string(out), "--- PASS: "+name+" "):
+		return ownNotRun
 	}
-	return false
+	return ownPassed
+}
+
+// A test that fails, or that is not there, in a process of its own is not taken as passed.
+func TestOwnProcessReportsFailures(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]int{
+		"TestOwnProcessFailsAlone": ownFailed,
+		"TestOwnProcessNoSuchTest": ownNotRun,
+		"TestOwnProcessRunsAlone":  ownPassed,
+	} {
+		out, err := runAlone(t, name)
+		if got := ownResult(name, out, err); got != want {
+			t.Errorf("%s: result %d, want %d (err %v)\n%s", name, got, want, err, out)
+		}
+	}
+}
+
+// TestOwnProcessFailsAlone fails when it runs alone in a process of its own
+// (TestOwnProcessReportsFailures).
+func TestOwnProcessFailsAlone(t *testing.T) {
+	t.Parallel()
+	if os.Getenv(ownProcessVar) == t.Name() {
+		t.Fatal("failing in its own process, as TestOwnProcessReportsFailures wants")
+	}
 }
 
 // The test goes on only in the process of its own, where the default language it changes

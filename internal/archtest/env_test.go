@@ -699,15 +699,23 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 		return out
 	}
 
-	// ownProcessParallel: the package's ownProcess helper calls Parallel() on its
-	// *testing.T, in its body (after what runs the test alone in its own process).
+	// ownProcessParallel: the package's ownProcess helper is in a file of ownProcessFiles
+	// (one that was reviewed: it runs the test alone in a new process) and calls Parallel()
+	// on its *testing.T in its body. A helper of that name anywhere else is a break.
 	ownProcessParallel := false
 	for _, f := range files {
 		for _, d := range f.Decls {
-			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Body != nil && fd.Name.Name == ownProcess {
-				param, _ := testParam(fd)
-				ownProcessParallel = param != "" && param != "_" && slices.ContainsFunc(fd.Body.List, func(s ast.Stmt) bool { return isParallelCall(s, param) })
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || fd.Body == nil || fd.Name.Name != ownProcess {
+				continue
 			}
+			file := filepath.ToSlash(fset.Position(f.Pos()).Filename)
+			if !slices.ContainsFunc(ownProcessFiles, func(p string) bool { return strings.HasSuffix(file, "/"+p) }) {
+				bad = append(bad, at(fd)+": "+ownProcess+" outside ownProcessFiles")
+				continue
+			}
+			param, _ := testParam(fd)
+			ownProcessParallel = param != "" && param != "_" && slices.ContainsFunc(fd.Body.List, func(s ast.Stmt) bool { return isParallelCall(s, param) })
 		}
 	}
 
@@ -899,6 +907,9 @@ func testParam(fd *ast.FuncDecl) (name string, ok bool) {
 //
 // goes on only in that process, so it may make serialCalls.
 const ownProcess = "inOwnProcess"
+
+// ownProcessFiles are the files (from the module's root) where ownProcess may be defined.
+var ownProcessFiles = []string{"internal/wire/own_process_test.go"}
 
 // isOwnProcessCall: s is `if !inOwnProcess(param) { return }`.
 func isOwnProcessCall(s ast.Stmt, param string) bool {
@@ -1159,7 +1170,7 @@ func TestListed(t *testing.T) {
 	}
 }
 `
-	const head = `package p
+	const head = `package wire
 
 import (
 	"testing"
@@ -1167,7 +1178,10 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 `
-	parallelHelper := `
+	parallelHelper := `package wire
+
+import "testing"
+
 func inOwnProcess(t *testing.T) bool {
 	t.Helper()
 	if run() {
@@ -1177,16 +1191,24 @@ func inOwnProcess(t *testing.T) bool {
 	return false
 }
 `
-	serialHelper := `
+	serialHelper := `package wire
+
+import "testing"
+
 func inOwnProcess(t *testing.T) bool { return run() }
 `
-	parse := func(src string) (*token.FileSet, []*ast.File) {
+	// parse parses tests into w_test.go and helper into the file named helperFile.
+	parse := func(tests, helper, helperFile string) (*token.FileSet, []*ast.File) {
 		fset := token.NewFileSet()
-		f, err := parser.ParseFile(fset, "/m/internal/p/p_test.go", src, parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatal(err)
+		var files []*ast.File
+		for name, src := range map[string]string{"w_test.go": tests, helperFile: helper} {
+			f, err := parser.ParseFile(fset, "/m/internal/wire/"+name, src, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, f)
 		}
-		return fset, []*ast.File{f}
+		return fset, files
 	}
 	check := func(got, want []string) {
 		t.Helper()
@@ -1201,7 +1223,7 @@ func inOwnProcess(t *testing.T) bool { return run() }
 	}
 	serial := map[string]string{"TestListed": "x"}
 
-	fset, files := parse(head + parallelHelper + tests)
+	fset, files := parse(head+tests, parallelHelper, "own_process_test.go")
 	check(parallelBreaks(fset, files, serial), []string{
 		"TestLater calls i18n.SetDefaultForTests",
 		"TestNegated does not call t.Parallel() first", "TestNegated calls i18n.SetDefaultForTests",
@@ -1209,12 +1231,18 @@ func inOwnProcess(t *testing.T) bool { return run() }
 		"TestListed is in serialTests but runs in inOwnProcess",
 	})
 
-	fset, files = parse(head + serialHelper + tests)
-	got := parallelBreaks(fset, files, serial)
-	if !slices.ContainsFunc(got, func(g string) bool {
-		return strings.Contains(g, "TestOwn calls inOwnProcess, which does not call t.Parallel() first")
-	}) {
-		t.Errorf("a helper that is not parallel: %q", got)
+	// A helper that is not parallel, and one outside ownProcessFiles (a parallel helper of
+	// that name could make no process at all).
+	for _, c := range []struct{ helper, file, want string }{
+		{serialHelper, "own_process_test.go", "TestOwn calls inOwnProcess, which does not call t.Parallel() first"},
+		{parallelHelper, "other_test.go", "inOwnProcess outside ownProcessFiles"},
+		{parallelHelper, "other_test.go", "TestOwn calls inOwnProcess, which does not call t.Parallel() first"},
+	} {
+		fset, files = parse(head+tests, c.helper, c.file)
+		got := parallelBreaks(fset, files, serial)
+		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, c.want) }) {
+			t.Errorf("%s in %s: %q not in %q", c.helper, c.file, c.want, got)
+		}
 	}
 }
 
