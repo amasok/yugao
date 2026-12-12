@@ -72,9 +72,13 @@ func TestAttackConfirmedFetchBaseChangesMovesNothing(t *testing.T) {
 	f.push(addedFile("b.go", 2))
 	other := f.git.commit("main2", "Other base")
 	f.editAfterF(func(r *review.PRRead) { r.Theirs.BaseOID = other })
+	before := f.rgit.fetched()
 	warn, head := confirmedF(t, f, c)
 	if head != first {
 		t.Errorf("the change's head moved to %s after the base changed", head)
+	}
+	if n := f.rgit.fetched() - before; n < 2 {
+		t.Errorf("fetches asked = %d, want F's and the follow's attempt (the base is not what F fetched)", n)
 	}
 	if len(warn) == 0 {
 		t.Error("no warning for the unconfirmed fetch")
