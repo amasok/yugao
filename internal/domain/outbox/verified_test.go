@@ -60,7 +60,7 @@ func TestVerifyGivesTheCheckedOperation(t *testing.T) {
 	if got := v.Op(); got.ID != "op-1" || got.Kind != KindPush {
 		t.Errorf("Op after the caller's change = %+v", got)
 	}
-	// Nor does changing a copy Op gave.
+	// Nor does changing a field of the copy Op gave (its payloads are shared: see Op).
 	got := v.Op()
 	got.ApprovalID = "ap-other"
 	if v.Op().ApprovalID != "ap-1" {

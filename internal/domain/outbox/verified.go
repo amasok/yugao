@@ -52,8 +52,10 @@ func Verify(o Op, c Checker) (Verified, error) {
 	return Verified{op: &o}, nil
 }
 
-// Op is the verified operation (a copy). It panics on the zero Verified: one that Verify
-// did not make is a mistake in the code, never something to send.
+// Op is the verified operation, copied, though its payloads (Push, Create, Respond, Review,
+// Merge, Request) are pointers it shares: whoever holds one must not write through them. It
+// panics on the zero Verified: one that Verify did not make is a mistake in the code, never
+// something to send.
 func (v Verified) Op() Op {
 	if v.op == nil {
 		panic("outbox: an operation that was not verified")

@@ -189,7 +189,10 @@ func (p *Publish) bodyToMake(ctx context.Context, o outbox.Op, approval []outbox
 			return nil, nil
 		}
 		// Verified on its own as well, to be handed to the Remote: its signature was
-		// checked with its approval's, but it was not taken through verify.
+		// checked with its approval's, but it was not taken through verify. Refused here it
+		// cannot be today (verify checked every row of the approval and its revocation);
+		// should it be, the pending review is made without it, and the body is held by
+		// its own send.
 		b, err := p.core().check(x)
 		switch {
 		case errors.Is(err, outbox.ErrBadSignature) || errors.Is(err, outbox.ErrRevoked):
