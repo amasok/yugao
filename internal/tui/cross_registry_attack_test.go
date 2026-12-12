@@ -248,6 +248,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 }
 
 func TestCrossRegistryAttackHostileStringsAnd80x24Bounds(t *testing.T) {
+	t.Parallel() // (the view's own state: no environment, no wire)
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	long := strings.Repeat("あa", 2500)
 	evil := "\x1b[2J\x1b]52;c;aGk=\x07\x1b]8;;https://evil.example\x07\u009b\u0085\x00\r\n\t\u202e\u2066\u200f\U000e0041"
@@ -317,6 +318,7 @@ func TestCrossRegistryAttackHostileStringsAnd80x24Bounds(t *testing.T) {
 }
 
 func TestCrossRegistryAttackFoldersMigrationNotices(t *testing.T) {
+	t.Parallel() // (the view's own state: no environment, no wire)
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	c := NewCross(context.Background(), CrossOptions{
 		ConfigFile: "~/.config/yugao/repos.toml",
@@ -362,6 +364,7 @@ func TestCrossRegistryAttackFoldersMigrationNotices(t *testing.T) {
 }
 
 func TestCrossRegistryAttackDuplicateNamesAndRFilter(t *testing.T) {
+	t.Parallel() // (the view's own state: no environment, no wire)
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	home := "/home/me"
 	c := NewCross(context.Background(), CrossOptions{

@@ -73,6 +73,7 @@ func teamModel(opt CrossOptions) *CrossModel {
 }
 
 func TestCrossTeamSubheadingsMultipleAndCountOnce(t *testing.T) {
+	t.Parallel()
 	c := teamModel(CrossOptions{})
 	s := crossScreen(c)
 
@@ -120,6 +121,7 @@ func TestCrossTeamSubheadingsMultipleAndCountOnce(t *testing.T) {
 }
 
 func TestCrossTeamSubheadingsFoldAndFilter(t *testing.T) {
+	t.Parallel()
 	c := teamModel(CrossOptions{})
 
 	// z on a row inside acme/backend folds only acme/backend and moves cursor to its heading.
@@ -192,6 +194,7 @@ func TestCrossTeamSubheadingsFoldAndFilter(t *testing.T) {
 }
 
 func TestCrossTeamSubheadingsUnknownOwnerAndTeamUnsure(t *testing.T) {
+	t.Parallel()
 	c := teamModel(CrossOptions{})
 	c.reg.Repos = append(c.reg.Repos, app.RegisteredRepo{Name: "sec", GitHub: "beta/sec"})
 	c.repos["sec"] = readmodel.CrossRepo{Name: "sec", Status: readmodel.CrossOK, ReadAt: c.opt.Now()}
@@ -251,6 +254,7 @@ func TestCrossTeamSubheadingsUnknownOwnerAndTeamUnsure(t *testing.T) {
 }
 
 func TestCrossTeamSubheadingsRereadPrunesFoldedState(t *testing.T) {
+	t.Parallel()
 	c := teamModel(CrossOptions{})
 	// Fold acme/backend and acme/frontend.
 	moveTo(t, c, "o\x00api\x0077\x00acme/backend")

@@ -12,6 +12,7 @@ import (
 // A repository registered in the view reads the others' pull requests again at once (#42):
 // before, the view said there were none until the next automatic reading.
 func TestCrossRegisteringReadsOthersAgain(t *testing.T) {
+	t.Parallel()
 	c := NewCross(context.Background(), CrossOptions{Poll: -1, Auto: time.Hour})
 	t.Cleanup(c.Close)
 	c.regOK = true

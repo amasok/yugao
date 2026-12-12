@@ -122,6 +122,7 @@ func startCross(t *testing.T, opt CrossOptions) *crossRun {
 // empty → a → choose both → the list → enter into the change's overview → esc → the
 // repository's list → esc → the view again (design.md 11 章 の「入る・戻る」).
 func TestCrossRegisterEnterAndBack(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	gitBefore := listDir(t, filepath.Join(cf.folder, "web", ".git"))
 	r := startCross(t, cf.options())
@@ -242,6 +243,7 @@ func sumFile(t *testing.T, path string) string {
 // The row of an older store: enter shows the confirmation; n changes nothing; y copies
 // it to backups/, migrates it and opens the repository's list (design.md 8.5).
 func TestCrossMigratesAfterConfirming(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	want := wire.StoreVersion()
 	cf.setVersion(t, want-1)
@@ -283,6 +285,7 @@ func TestCrossMigratesAfterConfirming(t *testing.T) {
 
 // The row of a newer store does not go in, nor asks to migrate.
 func TestCrossNewerStoreDoesNotGoIn(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	cf.setVersion(t, wire.StoreVersion()+1)
 	cf.register(t, "repo")
@@ -302,6 +305,7 @@ func TestCrossNewerStoreDoesNotGoIn(t *testing.T) {
 // A store whose version changed after it was read is not gone into, nor migrated
 // (WithoutMigrate, design.md 8.4).
 func TestCrossDoesNotGoIntoAStoreThatChanged(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	cf.register(t, "repo")
 	r := startCross(t, cf.options())
@@ -319,6 +323,7 @@ func TestCrossDoesNotGoIntoAStoreThatChanged(t *testing.T) {
 // esc on the list waits for a write running (StartFromPR, LinkPR, a close, …) as for a
 // sync: the screen is not closed under it (design.md 8.4).
 func TestCrossEscWaitsForAWrite(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
 	crossPress(c, "home", "enter")
@@ -349,6 +354,7 @@ func TestCrossEscWaitsForAWrite(t *testing.T) {
 // Going in that fails reads every repository again: the readings stopped for it are not
 // left as 読んでいます….
 func TestCrossFailedEnterReadsAgain(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	cf.register(t, "repo", "web")
 	c := NewCross(context.Background(), cf.options())

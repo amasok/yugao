@@ -219,6 +219,7 @@ func attackMineCountChanges(t *testing.T, dbPath string) int {
 // CheckStart failures on storeless repos never call StartFromPR, never create changes or
 // .git/yugao, and never write to GitHub.
 func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
+	t.Parallel()
 	t.Run("swapped git remote uses repo_meta and never queries wrong repo", func(t *testing.T) {
 		e := newMineEnv(t, "repo", "octo", "hello", true)
 		e.repo.Feature("feat/y", "b.go", "b\n")
@@ -498,6 +499,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 // Spamming enter/y during cross-view sync, on the confirmation prompt, or inside the
 // entered screen while startMine is in flight never triggers duplicate starts or writes.
 func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
+	t.Parallel()
 	t.Run("spam enter/y while cross sync is running", func(t *testing.T) {
 		e := newMineEnv(t, "repo", "octo", "hello", true)
 		e.repo.Feature("feat/y", "b.go", "b\n")
@@ -584,7 +586,7 @@ func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
 			}
 			return baseClient.Transport.RoundTrip(req)
 		})}
-		e.cs, _ = wire.OpenCross(context.Background(), e.folder, wire.WithGitHubClient(e.client))
+		e.cs, _ = wire.OpenCross(context.Background(), e.folder, wire.WithGitHubClient(e.client), wire.WithEnv(e.env))
 		opt := e.mineOptions()
 		gateFn := func(context.Context) (*github.Client, error) {
 			return github.New("gho_test", github.WithEndpoint(e.fake.URL+"/graphql"), github.WithHTTPClient(gateClient))
@@ -594,7 +596,7 @@ func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
 			if err != nil {
 				return Options{}, nil, err
 			}
-			s, err := wire.Open(ctx, dir, wire.WithCommonDir(common), wire.WithoutMigrate(), wire.WithGitHubClient(gateFn), wire.WithWriteGap(time.Millisecond))
+			s, err := wire.Open(ctx, dir, wire.WithCommonDir(common), wire.WithoutMigrate(), wire.WithGitHubClient(gateFn), wire.WithWriteGap(time.Millisecond), wire.WithEnv(e.env))
 			if err != nil {
 				return Options{}, nil, err
 			}
@@ -650,6 +652,7 @@ func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
 // r/u///@me/@prefix/esc (typing vs non-typing, registration change clearing r), z/Z folding
 // and cursor stability across enter+back and rereads, and complete cancellation on n/esc.
 func TestCrossMineAttackFiltersOverlapFoldCursorAndCancel(t *testing.T) {
+	t.Parallel()
 	var enterCalls, startMineCalls int
 	c := mineModel(CrossOptions{
 		Enter: func(context.Context, string, bool, int) (Options, func() error, error) {
@@ -822,6 +825,7 @@ func TestCrossMineAttackFiltersOverlapFoldCursorAndCancel(t *testing.T) {
 // Folding secMine survives entering a repository change and pressing esc back; GitHub-sourced
 // malicious titles from fakegithub Others flow stay sanitized at 80x24.
 func TestCrossMineAttackFoldSurvivesEnterAndFakeGitHubTitles80x24(t *testing.T) {
+	t.Parallel()
 	e := newMineEnv(t, "repo", "octo", "hello", true)
 	e.repo.Feature("feat/y", "b.go", "b\n")
 	e.register(t, "repo", "octo/hello")
@@ -866,6 +870,7 @@ func TestCrossMineAttackFoldSurvivesEnterAndFakeGitHubTitles80x24(t *testing.T) 
 // Concurrent teatest run driving background peeks, others, planned, sync, and rapid
 // filter/fold/enter/cancel keys under -race.
 func TestCrossMineAttackConcurrentRace(t *testing.T) {
+	t.Parallel()
 	e := newMineEnv(t, "repo", "octo", "hello", true)
 	e.repo.Feature("feat/y", "b.go", "b\n")
 	e.repo.Git("worktree", "add", "-q", "-b", "feat/y-wt", filepath.Join(".worktrees", "wt"), "main")

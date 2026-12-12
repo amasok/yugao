@@ -18,11 +18,13 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
 
@@ -62,6 +64,7 @@ func mineModel(opt CrossOptions) *CrossModel {
 }
 
 func TestCrossMineSectionRowsHeaderAndOrder(t *testing.T) {
+	t.Parallel()
 	c := mineModel(CrossOptions{})
 	s := crossScreen(c)
 	for _, want := range []string{
@@ -89,6 +92,7 @@ func TestCrossMineSectionRowsHeaderAndOrder(t *testing.T) {
 }
 
 func TestCrossMineSectionNotShownBeforeOthersRead(t *testing.T) {
+	t.Parallel()
 	c := mineModel(CrossOptions{})
 	c.others = nil
 	c.clamp()
@@ -98,6 +102,7 @@ func TestCrossMineSectionNotShownBeforeOthersRead(t *testing.T) {
 }
 
 func TestCrossMineOverlapsPlannedByBranch(t *testing.T) {
+	t.Parallel()
 	c := mineModel(CrossOptions{})
 	p := readmodel.StatusPlannedOf([]readmodel.PlannedRepo{{Name: "web", Rows: []readmodel.PlannedRow{
 		{Branch: "fix-sync", Worktree: ".worktrees/fix-sync"}, {Branch: "other", Worktree: ".worktrees/other"}}}})
@@ -117,6 +122,7 @@ func TestCrossMineOverlapsPlannedByBranch(t *testing.T) {
 }
 
 func TestCrossMineFiltersAndFold(t *testing.T) {
+	t.Parallel()
 	c := mineModel(CrossOptions{})
 	// u on a row of mine: the viewer's rows only (the others' pull requests are gone).
 	moveTo(t, c, "n\x00api\x009")
@@ -158,6 +164,7 @@ func TestCrossMineFiltersAndFold(t *testing.T) {
 }
 
 func TestCrossMineEnterAsksAndNDoesNothing(t *testing.T) {
+	t.Parallel()
 	c := mineModel(CrossOptions{})
 	moveTo(t, c, "n\x00api\x009")
 	crossPress(c, "enter")
@@ -190,6 +197,7 @@ func TestCrossMineEnterAsksAndNDoesNothing(t *testing.T) {
 }
 
 func TestCrossMineEnterRefusals(t *testing.T) {
+	t.Parallel()
 	c := mineModel(CrossOptions{})
 	// A store of an older version cannot be started in: migrate first.
 	c.others.Mine = append(c.others.Mine, readmodel.MinePR{Repo: "api", Number: 12, Title: "x", Head: "h", Base: "main", UpdatedAt: c.opt.Now()})
@@ -231,6 +239,7 @@ func TestCrossMineEnterRefusals(t *testing.T) {
 
 // enter while the sync runs: going in waits for it, and no key works meanwhile.
 func TestCrossMineEnterWhileSyncing(t *testing.T) {
+	t.Parallel()
 	c := mineModel(CrossOptions{})
 	c.syncBusy = true
 	moveTo(t, c, "n\x00api\x009")
@@ -259,6 +268,7 @@ func TestCrossMineEnterWhileSyncing(t *testing.T) {
 }
 
 func TestCrossMineEnglishAnd80x24(t *testing.T) {
+	t.Parallel()
 	c := mineModel(CrossOptions{Lang: i18n.En})
 	c.width, c.height = 80, 24
 	c.others.Mine[1].Title = "long \x1b]52;c;aGk=\x07 title with 日本語 and more words that do not fit in the line at all, really"
@@ -293,6 +303,7 @@ func TestCrossMineEnglishAnd80x24(t *testing.T) {
 }
 
 func TestCrossMineJapanese80x24WithWorktree(t *testing.T) {
+	t.Parallel()
 	c := mineModel(CrossOptions{})
 	c.width, c.height = 80, 24
 	p := readmodel.StatusPlannedOf([]readmodel.PlannedRepo{{Name: "web", Rows: []readmodel.PlannedRow{
@@ -330,11 +341,12 @@ type mineEnv struct {
 	others *fakegithub.Others
 	pulls  *fakegithub.Pulls
 	cs     *wire.CrossServices
+	env    env.Env // the test's own (XDG folders and home): every wire.Open of the test
 }
 
 func newMineEnv(t *testing.T, repoName, owner, name string, withStore bool) *mineEnv {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	e := testenv.New(t)
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n2\n3\n")
 	r.Commit("base")
@@ -350,7 +362,7 @@ func newMineEnv(t *testing.T, repoName, owner, name string, withStore bool) *min
 	}
 	if withStore {
 		r.Feature("feat/x", "a.go", "1\ntwo\n3\n")
-		s, err := wire.Open(context.Background(), repoDir)
+		s, err := wire.Open(context.Background(), repoDir, wire.WithEnv(e))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -363,8 +375,8 @@ func newMineEnv(t *testing.T, repoName, owner, name string, withStore bool) *min
 	fake := fakegithub.New(t)
 	others := fake.ServeOthers("me")
 	pulls := fake.ServePulls(owner, name)
-	env := &mineEnv{folder: folder, repo: r, fake: fake, others: others, pulls: pulls}
-	cs, err := wire.OpenCross(context.Background(), folder, wire.WithGitHubClient(env.client))
+	env := &mineEnv{folder: folder, repo: r, fake: fake, others: others, pulls: pulls, env: e}
+	cs, err := wire.OpenCross(context.Background(), folder, wire.WithGitHubClient(env.client), wire.WithEnv(e))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -384,8 +396,7 @@ func (e *mineEnv) register(t *testing.T, name, gh string) {
 	}
 }
 
-// (not options: archtest follows a method by its name, and the parallel tests' options
-// are not this one, which opens wire with the process's environment)
+// mineOptions are the cross-repo view's options on e, every wire on e's environment.
 func (e *mineEnv) mineOptions() CrossOptions {
 	enter := func(ctx context.Context, name string, migrate bool, from int) (Options, func() error, error) {
 		dir, common, err := e.cs.Repo(name)
@@ -396,14 +407,14 @@ func (e *mineEnv) mineOptions() CrossOptions {
 		if migrate {
 			opts = []wire.Option{wire.WithCommonDir(common), wire.WithMigrateFrom(from), wire.WithGitHubClient(e.client), wire.WithWriteGap(time.Millisecond)}
 		}
-		s, err := wire.Open(ctx, dir, opts...)
+		s, err := wire.Open(ctx, dir, append([]wire.Option{wire.WithEnv(e.env)}, opts...)...)
 		if err != nil {
 			return Options{}, nil, errors.New(e.cs.EnterError(name, migrate, err))
 		}
 		return Options{Review: s.Review, Query: s.Query, DataVersion: s.DataVersion, Sync: s.Sync, Poll: -1, SyncPoll: -1}, s.Close, nil
 	}
 	startMine := func(ctx context.Context, name string, number int, head, base string) (Options, func() error, error) {
-		s, err := e.cs.OpenMine(ctx, name, number, head, base, wire.WithGitHubClient(e.client), wire.WithWriteGap(time.Millisecond))
+		s, err := e.cs.OpenMine(ctx, name, number, head, base, wire.WithGitHubClient(e.client), wire.WithWriteGap(time.Millisecond), wire.WithEnv(e.env))
 		if err != nil {
 			return Options{}, nil, errors.New(e.cs.MineError(name, err))
 		}
@@ -459,6 +470,7 @@ func countFindPullRequests(fake *fakegithub.Server, from int) int {
 }
 
 func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
+	t.Parallel()
 	e := newMineEnv(t, "repo", "octo", "hello", true)
 	e.repo.Feature("feat/y", "b.go", "b\n")
 	e.register(t, "repo", "octo/hello")
@@ -520,6 +532,7 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 }
 
 func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
+	t.Parallel()
 	e := newMineEnv(t, "web", "octo", "web", false)
 	e.repo.Git("checkout", "-q", "-b", "develop", "main")
 	e.repo.Git("checkout", "-q", "main")
@@ -596,6 +609,7 @@ func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
 }
 
 func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
+	t.Parallel()
 	t.Run("linked meanwhile", func(t *testing.T) {
 		e := newMineEnv(t, "repo", "octo", "hello", true)
 		e.repo.Feature("feat/y", "b.go", "b\n")
@@ -617,7 +631,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		}
 
 		// Another process links PR #2 after confirmation opened.
-		s, err := wire.Open(context.Background(), e.repo.Dir, wire.WithGitHubClient(e.client), wire.WithWriteGap(time.Millisecond))
+		s, err := wire.Open(context.Background(), e.repo.Dir, wire.WithGitHubClient(e.client), wire.WithWriteGap(time.Millisecond), wire.WithEnv(e.env))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -756,6 +770,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 }
 
 func TestCrossMineEndToEndOldPRWhen60Open(t *testing.T) {
+	t.Parallel()
 	e := newMineEnv(t, "repo", "octo", "hello", true)
 	e.repo.Feature("old-pr", "old.go", "old\n")
 	e.register(t, "repo", "octo/hello")
@@ -795,6 +810,7 @@ func (f rtFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r)
 
 // esc on the entered list while startMine is in flight waits for it before returning.
 func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
+	t.Parallel()
 	e := newMineEnv(t, "repo", "octo", "hello", true)
 	e.repo.Feature("feat/y", "b.go", "b\n")
 	e.register(t, "repo", "octo/hello")
@@ -820,7 +836,7 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 		}
 		return baseClient.Transport.RoundTrip(req)
 	})}
-	e.cs, _ = wire.OpenCross(context.Background(), e.folder, wire.WithGitHubClient(e.client))
+	e.cs, _ = wire.OpenCross(context.Background(), e.folder, wire.WithGitHubClient(e.client), wire.WithEnv(e.env))
 	opt := e.mineOptions()
 	gateFn := func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(e.fake.URL+"/graphql"), github.WithHTTPClient(gateClient))
@@ -830,7 +846,7 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 		if err != nil {
 			return Options{}, nil, err
 		}
-		s, err := wire.Open(ctx, dir, wire.WithCommonDir(common), wire.WithoutMigrate(), wire.WithGitHubClient(gateFn), wire.WithWriteGap(time.Millisecond))
+		s, err := wire.Open(ctx, dir, wire.WithCommonDir(common), wire.WithoutMigrate(), wire.WithGitHubClient(gateFn), wire.WithWriteGap(time.Millisecond), wire.WithEnv(e.env))
 		if err != nil {
 			return Options{}, nil, err
 		}
@@ -880,6 +896,7 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 }
 
 func TestCrossMineMultipleClonesUnionAndFilterWithNotes(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 
 	// 1. Two clones sharing the same owner/name (c.repos leaves GitHub empty as Cross.Peek does):
@@ -965,6 +982,7 @@ func TestCrossMineMultipleClonesUnionAndFilterWithNotes(t *testing.T) {
 }
 
 func TestCrossMineEndToEndTwoClonesUnion(t *testing.T) {
+	t.Parallel()
 	e := newMineEnv(t, "api1", "octo", "hello", true)
 	e.repo.Feature("feat/linked", "c.go", "c\n")
 	e.repo.Feature("feat/y", "b.go", "b\n")
@@ -978,14 +996,14 @@ func TestCrossMineEndToEndTwoClonesUnion(t *testing.T) {
 	if err := os.Rename(r2.Dir, api2Dir); err != nil {
 		t.Fatal(err)
 	}
-	s2, err := wire.Open(context.Background(), api2Dir)
+	s2, err := wire.Open(context.Background(), api2Dir, wire.WithEnv(e.env))
 	if err != nil {
 		t.Fatal(err)
 	}
 	s2.Close()
 
 	// Link PR #2 ONLY in api1.
-	s1, err := wire.Open(context.Background(), e.repo.Dir, wire.WithGitHubClient(e.client))
+	s1, err := wire.Open(context.Background(), e.repo.Dir, wire.WithGitHubClient(e.client), wire.WithEnv(e.env))
 	if err != nil {
 		t.Fatal(err)
 	}

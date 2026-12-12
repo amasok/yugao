@@ -73,6 +73,7 @@ func assertFits80x24(t *testing.T, c *CrossModel) {
 // zero-width, bidi, newlines, oversized strings) must never create subheadings or leak
 // unsafe sequences to the terminal.
 func TestCrossTeamAttackUntrustedSlugsAndOwnersSanitized(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	nastyOwner := "bad\x1b]52;c;QUFB\x07\x1b[31m\u202e\u200b\u2066\u009b31m\nowner" + strings.Repeat("X", 200)
 	c := NewCross(context.Background(), CrossOptions{
@@ -192,6 +193,7 @@ func TestCrossTeamAttackUntrustedSlugsAndOwnersSanitized(t *testing.T) {
 // PRs belonging solely to the 51st+ fall into "どのチームか分かりません", and PRs in
 // both <=50th and 51st+ omit the 51st+ from +slug.
 func TestCrossTeamAttackSubheadingCap50(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	c := teamModel(CrossOptions{})
 	c.width, c.height = 80, 24
@@ -258,6 +260,7 @@ func TestCrossTeamAttackSubheadingCap50(t *testing.T) {
 // A PR spanning 3 teams is counted once in "チームに依頼 n", even after duplicate team
 // entries and across r, u, /, /@prefix, and combined filters.
 func TestCrossTeamAttackMultiTeamCountOnceAcrossAllFilters(t *testing.T) {
+	t.Parallel()
 	c := teamModel(CrossOptions{})
 	now := c.opt.Now()
 	c.width, c.height = 80, 24
@@ -394,6 +397,7 @@ func TestCrossTeamAttackMultiTeamCountOnceAcrossAllFilters(t *testing.T) {
 // on reappear, othAgain path prunes too, stale generation or error does not prune, and
 // cursor on a disappearing subheading/row clamps safely.
 func TestCrossTeamAttackRereadPruneEdgeCases(t *testing.T) {
+	t.Parallel()
 	c := teamModel(CrossOptions{})
 	c.width, c.height = 80, 24
 
@@ -460,6 +464,7 @@ func TestCrossTeamAttackRereadPruneEdgeCases(t *testing.T) {
 // Combined key sequences on team subheadings: z/Z/enter/r/u///esc/home/G/end, empty filter
 // recovery, typing esc preserves r/u, and enter on a row opens confirmation.
 func TestCrossTeamAttackCombinedKeyOperations(t *testing.T) {
+	t.Parallel()
 	c := teamModel(CrossOptions{})
 	c.width, c.height = 80, 24
 

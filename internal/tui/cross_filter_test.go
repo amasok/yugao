@@ -32,6 +32,7 @@ func typeFilter(c *CrossModel, s string) {
 }
 
 func TestCrossFilterRepoOnNoChangesRow(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	moveTo(t, c, "s\x00infra")
 	crossPress(c, "r")
@@ -62,6 +63,7 @@ func TestCrossFilterRepoOnNoChangesRow(t *testing.T) {
 }
 
 func TestCrossFilterRepoCounts(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "r") // on api's first change
 	s := crossScreen(c)
@@ -81,6 +83,7 @@ func TestCrossFilterRepoCounts(t *testing.T) {
 }
 
 func TestCrossFilterAuthor(t *testing.T) {
+	t.Parallel()
 	// u on the viewer's own row: the own rows only.
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "u")
@@ -128,6 +131,7 @@ func TestCrossFilterAuthor(t *testing.T) {
 }
 
 func TestCrossFilterAllAndEsc(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	c.others.PRs = append(c.others.PRs, readmodel.OtherPR{Repo: "infra", Number: 9, Title: "Add cache", Author: "alice", Ask: "direct"})
 	moveTo(t, c, "o\x00api\x0052")
@@ -164,6 +168,7 @@ func TestCrossFilterAllAndEsc(t *testing.T) {
 }
 
 func TestCrossFilterRepoGoneWithItsRegistration(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	moveTo(t, c, "s\x00infra")
 	crossPress(c, "r")
@@ -181,6 +186,7 @@ func TestCrossFilterRepoGoneWithItsRegistration(t *testing.T) {
 }
 
 func TestCrossFilterLoginPrefix(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	c.folded = map[string]bool{}
 	c.others.PRs = append(c.others.PRs, readmodel.OtherPR{Repo: "api", Number: 60, Title: "ALIas fix", Author: "bob", Ask: "none"})

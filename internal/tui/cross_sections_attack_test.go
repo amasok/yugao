@@ -16,6 +16,7 @@ import (
 
 // A folded section stays folded after going into a repository and coming back.
 func TestCrossSectionsAttackFoldedSurvivesEnterAndBack(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
 	crossPress(c, "end") // the web row (no data), in "repos"
@@ -64,6 +65,7 @@ func TestCrossSectionsAttackFoldedSurvivesEnterAndBack(t *testing.T) {
 // The cursor stays on its row while the view reads again: others, planned-free, a
 // registration change, a peek.
 func TestCrossSectionsAttackCursorKeptOnRereads(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "j")
 	want := "c\x00api\x00c2"
@@ -105,6 +107,7 @@ func TestCrossSectionsAttackCursorKeptOnRereads(t *testing.T) {
 // While reading, before the user touches anything, the cursor is on the first row that is
 // not a heading, whatever arrives and in whatever order.
 func TestCrossSectionsAttackFirstCursorWhileLoading(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	c.repos = map[string]readmodel.CrossRepo{}
 	c.others = nil
@@ -146,6 +149,7 @@ func TestCrossSectionsAttackFirstCursorWhileLoading(t *testing.T) {
 // Z hides the cursor's row and the cursor goes to the outermost folded heading; z in a
 // kid section folds only the kid.
 func TestCrossSectionsAttackHiddenCursorGivesWay(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	// A row of direct.
 	crossPress(c, "end", "k", "k", "k")
@@ -189,6 +193,7 @@ func TestCrossSectionsAttackHiddenCursorGivesWay(t *testing.T) {
 
 // Keys on a narrow screen, with no rows and with nothing read: no panic, no wrong state.
 func TestCrossSectionsAttackNarrowAndEmpty(t *testing.T) {
+	t.Parallel()
 	keys := []string{"enter", "z", "Z", "x", "j", "k", "home", "end", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "G", "?", "esc", "enter"}
 	sizes := [][2]int{{20, 6}, {1, 1}, {0, 0}, {20, 3}, {200, 2}}
 	build := map[string]func() *CrossModel{
@@ -246,6 +251,7 @@ func TestCrossSectionsAttackNarrowAndEmpty(t *testing.T) {
 
 // x, enter and z on a heading or with no rows never ask to unregister or go in.
 func TestCrossSectionsAttackHeadingKeysDoNothingElse(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "k") // the changes heading
 	crossPress(c, "x")
@@ -266,6 +272,7 @@ func TestCrossSectionsAttackHeadingKeysDoNothingElse(t *testing.T) {
 
 // Filtering does not change what is folded, and the filter's home puts the cursor on a row.
 func TestCrossSectionsAttackFilterKeepsFolded(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "z") // folds changes
 	crossPress(c, "/", "r", "a", "t", "e", "enter")

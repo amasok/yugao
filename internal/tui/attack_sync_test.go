@@ -8,35 +8,43 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/amasok/yugao/internal/app"
 )
 
 // A write by another process right after the TUI starts (before its first read of
 // data_version, between it and the board, or after) always shows, within a few polls (about
-// a second each, counted: shownSoon).
+// a second each, counted: shownSoon). On wire: the store's data_version against the
+// TUI's first read of it.
 func TestWriteRightAfterStart(t *testing.T) {
 	t.Parallel()
+	// The rounds are apart (each its own repository and store): they run at once.
 	for i := 0; i < 4; i++ {
-		f := newFixture(t)
-		ctx := context.Background()
-		o := f.options()
-		reads := countReads(&o)
-		r := start(t, o)
-		if i%2 == 1 {
-			time.Sleep(time.Duration(i) * 3 * time.Millisecond)
-		}
-		if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: "起動直後"}); err != nil {
-			t.Fatal(err)
-		}
-		at := reads.Load()
-		r.waitFor("未解決 1")
-		r.shownSoon(fmt.Sprintf("round %d: the write", i), reads, at)
+		t.Run(fmt.Sprint("round", i), func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			ctx := context.Background()
+			o := f.options()
+			reads := countReads(&o)
+			r := start(t, o)
+			if i%2 == 1 {
+				time.Sleep(time.Duration(i) * 3 * time.Millisecond)
+			}
+			if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: "起動直後"}); err != nil {
+				t.Fatal(err)
+			}
+			at := reads.Load()
+			r.waitFor("未解決 1")
+			r.shownSoon(fmt.Sprintf("round %d: the write", i), reads, at)
+		})
 	}
 }
 
 // Writes that go on (every 20 ms for a second and a half) are all in the end: the screen
 // shows the last one within a few polls of it (a second each, counted: shownSoon),
-// with the TUI reading all the while.
+// with the TUI reading all the while. On wire: the store's writes and data_version from
+// another connection while the TUI reads the same store.
 func TestContinuousWrites(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
@@ -75,16 +83,15 @@ func TestContinuousWrites(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	wg.Wait()
+	// A terminal tall enough for the whole thread (61 comments): the last write shows
+	// without scrolling. The test scrolled to it before, a burst of keys each time it
+	// looked, and on a busy machine (-race, other tests) those keys' drawing took the
+	// seconds the polls were counted in (#147 段 6c). (The j and k above, during the
+	// writes, still scroll the thread on the terminal start gave.)
+	r.tm.Send(tea.WindowSizeMsg{Width: 120, Height: 400})
 	at := reads.Load()
-	// The thread's end shows: the screen is long, so scroll to the end of it.
-	// (the scroll is cut to the length of what was drawn, so press on while it shows.)
-	r.waitUntil("返信060", screenWait, func(s string) bool {
-		if strings.Contains(s, "返信060") {
-			return true
-		}
-		r.key("j", "j", "j", "j", "j", "j", "j", "j")
-		return false
-	})
+	// The thread's end shows (on the tall terminal, without scrolling).
+	r.waitFor("返信060")
 	r.shownSoon("the last write", reads, at)
 	ths, err := f.tui.Query.Thread(ctx, me, th.ID)
 	if err != nil || len(ths.Comments) != n+1 {
@@ -96,9 +103,10 @@ func TestContinuousWrites(t *testing.T) {
 // process while the user's input is open does not close or change the input.
 func TestOtherWriteWhileInputOpen(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	ctx := context.Background()
-	r := start(t, f.options())
+	// On the fakes: the other process's write moves the fake's data_version as the store's
+	// does (the polls on wire: TestOtherProcessWriteShows, TestContinuousWrites).
+	q, c := fakeFixture()
+	r := start(t, q.writeOptions())
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.waitFor("三と四を英語に")
@@ -106,9 +114,7 @@ func TestOtherWriteWhileInputOpen(t *testing.T) {
 	r.waitFor("全体のコメント")
 	r.typeText("書いている最中")
 	time.Sleep(1200 * time.Millisecond)
-	if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: "割り込み"}); err != nil {
-		t.Fatal(err)
-	}
+	q.agentComment(c.ov.ID, "割り込み")
 	time.Sleep(1500 * time.Millisecond)
 	if !strings.Contains(r.screen(), "書いている最中") {
 		t.Fatalf("the input lost its text:\n%s", r.screen())
@@ -116,9 +122,8 @@ func TestOtherWriteWhileInputOpen(t *testing.T) {
 	r.key("ctrl+s")
 	r.waitFor("下書きを保存しました")
 	r.key("esc")
-	ths, err := f.tui.Query.Threads(ctx, me, f.change, app.ThreadFilter{State: "all"})
-	if err != nil || len(ths) != 2 {
-		t.Fatalf("threads = %d, %v", len(ths), err)
+	if ths := q.fakeThreads(c.ov.ID); len(ths) != 2 {
+		t.Fatalf("threads = %d", len(ths))
 	}
 }
 
@@ -126,24 +131,22 @@ func TestOtherWriteWhileInputOpen(t *testing.T) {
 // there too, and any key clears it.
 func TestRequestShowsInDiffAndClears(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	q, c := fakeFixture()
 	ctx := context.Background()
-	if _, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "x"}); err != nil {
+	if _, err := q.writes().AddComment(ctx, me, app.CommentInput{Change: c.ov.ID, Body: "x"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.tui.Review.HandOff(ctx, me, f.change); err != nil {
+	if _, err := q.writes().HandOff(ctx, me, c.ov.ID); err != nil {
 		t.Fatal(err)
 	}
-	r := start(t, f.options())
+	r := start(t, q.writeOptions())
 	r.waitFor("◆ エージェント")
 	r.key("enter")
 	r.waitFor("T 取り戻す")
 	r.key("d")
 	r.waitFor("a.go (1/1)")
 	time.Sleep(1200 * time.Millisecond)
-	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "終わり"); err != nil {
-		t.Fatal(err)
-	}
+	q.requestReview(c.ov.ID, "終わり")
 	r.waitFor("エージェントがレビューを頼みました (ラウンド 1)")
 	r.key("j")
 	r.waitUntil("no notice", 2*time.Second, func(s string) bool {

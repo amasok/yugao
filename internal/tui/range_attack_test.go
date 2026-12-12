@@ -197,10 +197,12 @@ func TestRefreshError(t *testing.T) {
 	f.repo.Switch("main")
 	f.repo.Git("branch", "-q", "-D", "feat/x")
 	r.key("ctrl+r")
-	time.Sleep(500 * time.Millisecond)
-	if strings.Contains(r.screen(), "読み直しています") {
-		t.Fatalf("stuck reading:\n%s", r.screen())
-	}
+	// The refresh fails (git: no feat/x) and says so: the status leaves "読み直しています"
+	// for the error. Waited for (screenWait) instead of a fixed 500 ms, which a busy machine
+	// did not read git in: a refresh stuck reading never shows the error and fails.
+	r.waitUntil("the refresh's error", screenWait, func(s string) bool {
+		return strings.Contains(s, "ブランチ feat/x がありません") && !strings.Contains(s, "読み直しています")
+	})
 	r.key("d")
 	time.Sleep(200 * time.Millisecond)
 	r.key("R", "q", "q")

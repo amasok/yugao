@@ -15,9 +15,9 @@ import (
 // saved: the input stays open with what was written (review M2).
 func TestLineCommentRefusedAfterHeadMoves(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	q, c := fakeFixture()
 	ctx := context.Background()
-	r := start(t, f.options())
+	r := start(t, q.writeOptions())
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.waitFor("M a.go  +2 -2")
@@ -28,26 +28,34 @@ func TestLineCommentRefusedAfterHeadMoves(t *testing.T) {
 	r.typeText("ここ")
 
 	// The agent moves the head (a new commit and a review request) while the user writes.
-	if _, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "全体"}); err != nil {
+	// (wire's refusal of the old head: TestAddCommentHeadOID, and the fakes' is wire's:
+	// TestFakeWritesMatchWire.)
+	if _, err := q.writes().AddComment(ctx, me, app.CommentInput{Change: c.ov.ID, Body: "全体"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.tui.Review.HandOff(ctx, me, f.change); err != nil {
+	if _, err := q.writes().HandOff(ctx, me, c.ov.ID); err != nil {
 		t.Fatal(err)
 	}
-	f.repo.Write("a.go", "0\n1\n2\nthree\nfour\n5\n")
-	f.repo.Commit("one more line on top")
-	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "直しました"); err != nil {
-		t.Fatal(err)
-	}
+	moved := readmodel.DiffFile{Path: "a.go", Status: "modified", Hunks: []readmodel.DiffHunk{{
+		OldStart: 1, OldLines: 5, NewStart: 1, NewLines: 6,
+		Lines: []readmodel.DiffLine{
+			{Kind: "add", New: 1, Text: "0"},
+			{Kind: "context", Old: 1, New: 2, Text: "1"},
+			{Kind: "context", Old: 2, New: 3, Text: "2"},
+			{Kind: "del", Old: 3, Text: "3"},
+			{Kind: "del", Old: 4, Text: "4"},
+			{Kind: "add", New: 4, Text: "three"},
+			{Kind: "add", New: 5, Text: "four"},
+			{Kind: "context", Old: 5, New: 6, Text: "5"},
+		}}}}
+	q.moveHead(c.ov.ID, "3333333333333333333333333333333333333333", []readmodel.DiffFile{moved})
+	q.requestReview(c.ov.ID, "直しました")
 	r.key("ctrl+s")
 	r.waitFor("差分が新しくなりました")
 	if !strings.Contains(r.screen(), "┃ ここ") {
 		t.Fatalf("the input closed:\n%s", r.screen())
 	}
-	ths, err := f.tui.Query.Threads(ctx, me, f.change, app.ThreadFilter{State: "all"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	ths := q.fakeThreads(c.ov.ID)
 	for _, th := range ths {
 		if th.Anchor != nil {
 			t.Fatalf("a line thread was made on the moved head: %+v", th.Anchor)

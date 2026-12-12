@@ -12,6 +12,8 @@ import (
 // The main flow (Issue #4, design.md 10 章): list → overview → diff → a range comment →
 // hand off; the agent answers from another process and asks for a review; the TUI shows
 // it, the thread draws the writer from the author column, and the user resolves it.
+// On wire (#147 段 6c): the one test that sees the keys' writes reach the store and git's
+// diff, and another process's writes come back through the store's data_version.
 func TestMainFlow(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -108,7 +110,8 @@ func TestMainFlow(t *testing.T) {
 }
 
 // Another process's write shows on the open thread within a second or so (Issue #4,
-// spec: エージェントが返信する), with the TUI's default poll.
+// spec: エージェントが返信する), with the TUI's default poll. On wire: the store's
+// data_version moved by another connection is what is polled.
 func TestOtherProcessWriteShows(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -142,15 +145,15 @@ func TestOtherProcessWriteShows(t *testing.T) {
 // Taking the turn back is not the agent asking for a review: no notice.
 func TestTakeBackIsNoRequest(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	q, c := fakeFixture()
 	ctx := context.Background()
-	if _, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "全体に一言"}); err != nil {
+	if _, err := q.writes().AddComment(ctx, me, app.CommentInput{Change: c.ov.ID, Body: "全体に一言"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.tui.Review.HandOff(ctx, me, f.change); err != nil {
+	if _, err := q.writes().HandOff(ctx, me, c.ov.ID); err != nil {
 		t.Fatal(err)
 	}
-	r := start(t, f.options())
+	r := start(t, q.writeOptions())
 	r.waitFor("◆ エージェント")
 	r.key("enter")
 	r.waitFor("T 取り戻す")
@@ -161,13 +164,16 @@ func TestTakeBackIsNoRequest(t *testing.T) {
 	if strings.Contains(r.screen(), "エージェントがレビューを頼みました") {
 		t.Fatalf("taking back showed the agent's request:\n%s", r.screen())
 	}
+	if ov := q.fakeOverview(c.ov.ID); ov.Turn != "user" || ov.Round != 1 {
+		t.Fatalf("turn %s, round %d", ov.Turn, ov.Round)
+	}
 }
 
 // Closing asks first; n keeps the change open, y closes it.
 func TestCloseAsks(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	r := start(t, f.options())
+	q, c := fakeFixture()
+	r := start(t, q.writeOptions())
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.waitFor("X 閉じる")
@@ -178,8 +184,7 @@ func TestCloseAsks(t *testing.T) {
 	r.key("X", "y")
 	r.waitFor("閉じました")
 	r.waitFor("閉じた")
-	sum, err := f.tui.Query.Summary(context.Background(), me, f.change)
-	if err != nil || sum.State != "closed" {
-		t.Fatalf("summary = %+v, %v", sum, err)
+	if ov := q.fakeOverview(c.ov.ID); ov.State != "closed" {
+		t.Fatalf("summary = %+v", ov.ChangeSummary)
 	}
 }

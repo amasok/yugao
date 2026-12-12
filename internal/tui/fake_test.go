@@ -27,9 +27,12 @@ import (
 // overview, the commits, the diff and the file of newFixture's and mdFixture's changes
 // are the same as wire's, but for the ids, the oids and the times.
 //
-// What stays on wire (newFixture, mdFixture, openFixture): a test that writes through
-// the keys (a draft, a reply, a hand-off: the use cases' writes and what the store
-// makes of them), the sync's tests (data_version with another process's writes), the
+// The keys' writes of a thread and of the turn are on fakeReview (fake_write_test.go, #147
+// 段 6c), kept to wire's by TestFakeWritesMatchWire.
+//
+// What stays on wire (newFixture, mdFixture, openFixture): the main flow end to end
+// (TestMainFlow: the keys' writes reach the store and another process reads them), the
+// sync's tests (data_version of the store with another process's writes), the
 // tests with GitHub (fakegithub, Publish, Sync), what git decides (a target the use
 // case accepts, a file's size, a moved or deleted head, a hostile file or branch
 // name), and the cross-repo view (the registration, the stores and their versions).
@@ -46,6 +49,12 @@ type fakeChange struct {
 	commits []readmodel.Commit
 	diff    readmodel.Diff
 	files   map[string]string // path in the head → its content
+
+	// What fakeReview's writes made (fake_write_test.go): the domain's change (nil
+	// before the first write), the threads and the rounds.
+	chg    *review.Change
+	dom    []*fakeThread
+	rounds []review.Round
 }
 
 func (q *fakeQuery) find(ref string) (*fakeChange, error) {
@@ -65,7 +74,7 @@ func (q *fakeQuery) Board(_ context.Context, viewer actor.Actor) ([]readmodel.Bo
 	defer q.mu.Unlock()
 	out := []readmodel.BoardItem{}
 	for _, c := range q.changes {
-		out = append(out, withCounts(c.ov).BoardItem)
+		out = append(out, withCounts(c.current()).BoardItem)
 	}
 	return out, nil
 }
@@ -80,7 +89,7 @@ func (q *fakeQuery) Overview(_ context.Context, viewer actor.Actor, ref string) 
 	if err != nil {
 		return readmodel.Overview{}, err
 	}
-	return withCounts(c.ov), nil
+	return withCounts(c.current()), nil
 }
 
 func (q *fakeQuery) Commits(_ context.Context, ref string) ([]readmodel.Commit, error) {
