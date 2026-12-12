@@ -50,7 +50,7 @@ var selectorRules = []selectorRule{
 	// openspec/changes/archive/2026-12-07-web-approval design.md 7 章: the browser's server makes the same
 	// confirmation screens (it approves them only through ApproveVerified).
 	// (Prepare itself is a name database/sql has too; the agents' entry points are kept from
-	// it by approval_test.go's readerOnly.)
+	// it by type, agentface_test.go.)
 	{pkg: "", names: []string{"PrepareRespond", "PrepareMerge", "PrepareReview", "ReadForSend"},
 		allowed: []string{"internal/tui", "internal/webui", "internal/app"},
 		why:     "only the user's entry points (the TUI, the browser's server) make the confirmation screens"},

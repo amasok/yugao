@@ -27,8 +27,10 @@ const by = actor.AgentCLI
 
 // Services are the use cases the commands run, and how to let go of them.
 type Services struct {
-	Review *app.Review
-	Query  *app.Query
+	// Review and Query are the agents' side of the use cases (wire.Services.Agent, #143),
+	// never the use cases whole.
+	Review app.AgentReview
+	Query  app.AgentQuery
 	Close  func() error
 }
 

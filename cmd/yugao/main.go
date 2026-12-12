@@ -103,7 +103,8 @@ func openServices(e env.Env) func(ctx context.Context) (*cli.Services, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &cli.Services{Review: s.Review, Query: s.Query, Close: s.Close}, nil
+		a := s.Agent()
+		return &cli.Services{Review: a.Review, Query: a.Query, Close: s.Close}, nil
 	}
 }
 

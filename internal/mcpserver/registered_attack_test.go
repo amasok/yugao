@@ -112,7 +112,7 @@ func connectWireMCP(t *testing.T, dir string, opt wire.Option) *mcp.ClientSessio
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	srv := &Server{Review: s.Review, Query: s.Query, Sync: s.Sync, Status: s.Status, Approval: s.Approval, Version: "test"}
+	srv := &Server{Agent: s.Agent(), Status: s.Status, Approval: s.Approval, Version: "test"}
 	return connect(t, srv, "claude-code")
 }
 

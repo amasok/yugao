@@ -42,7 +42,9 @@ type Services struct {
 	// localBase is the remote of a bare repository without a fetch refspec, whose base is
 	// read from the local branch ("" otherwise: design-bare.md 4.4).
 	localBase string
-	store     *store.Store
+	// agent is the agents' side of the use cases (Agent).
+	agent app.Agent
+	store *store.Store
 	// approvalKey is the key that signs approvals (nil for the MCP server).
 	approvalKey *approvalkey.Key
 }
@@ -53,6 +55,12 @@ var ErrOtherCommonDir = i18n.Errorf(tOtherCommonDir)
 
 // Close closes the store.
 func (s *Services) Close() error { return s.store.Close() }
+
+// Agent is the agents' side of the use cases (#143), the only thing the agents' entry
+// points (internal/cli, internal/mcpserver) are given: the review's agent writes, the
+// reads and, for the MCP server (OpenMCP) only, the agent's sync, which checks links
+// without the key that signs. Open's sync (the user's, with the signer) is never in it.
+func (s *Services) Agent() app.Agent { return s.agent }
 
 // LocalBase is, in l, the notice said once on the repository's screen and the mark put by
 // the base when the repository is bare and has no remote-tracking refs, so that the base
@@ -278,7 +286,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	rv, q := app.New(sa, repo, app.SystemClock{}, verify)
 	q.WithSendMode(o.sendMode)
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
-	s := &Services{Review: rv, Query: q, store: st}
+	s := &Services{Review: rv, Query: q, agent: app.Agent{Review: rv, Query: q}, store: st}
 	if repo.Bare() {
 		if remote, err := repo.DefaultRemote(ctx); err == nil && repo.LocalBase(ctx, remote) {
 			s.localBase = remote
@@ -293,6 +301,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, agentVerify), o.beforeApply).WithAgentCounter(count).
 			WithTheirs(repo, reader, agentVerify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top, reg: o.registry(), env: o.env}).
 			WithAgentOthers(othersReader{reader}, othersGateOf(o, top, repo.CommonDir()))
+		s.agent.Sync = s.Sync
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
 		s.Status = RepoStatus(repo.CommonDir()).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
 			WithPlanned(repoPlanned(o, repo.CommonDir(), top))
@@ -318,7 +327,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 }
 
 // OpenMCP is Open for the MCP server (an agent's entry point): Publish is nil, and Sync
-// checks links without the key that signs and counts the agents' syncs.
+// checks links without the key that signs and counts the agents' syncs. The server is
+// given Agent (and Status, Approval) only, never the use cases whole (#143).
 func OpenMCP(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	return Open(ctx, dir, append(opts, func(o *options) { o.agent = true })...)
 }

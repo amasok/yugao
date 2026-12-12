@@ -65,7 +65,7 @@ func TestAttackEmptyConversationMCPAndCLI(t *testing.T) {
 	c := w.start(t)
 	giveTheirs(t, w, c.ID)
 	m := w.openMCP(t)
-	cs := connectMCP(t, &mcpserver.Server{Review: m.Review, Query: m.Query, Version: "test"})
+	cs := connectMCP(t, &mcpserver.Server{Agent: m.Agent(), Version: "test"})
 	var listed struct {
 		Threads []readmodel.Thread `json:"threads"`
 	}

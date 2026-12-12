@@ -4,10 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
-	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,83 +15,8 @@ import (
 // syncs, refreshes and asks GitHub) and no GitHub stage; wire.OpenApproval builds the
 // reader without the store's writing side, GitHub, ghsync or the approval key.
 
-// readerOnly are the selectors the agents' entry points may not call: Approve*,
-// Prepare*, the GitHub stage (complete*) and the sync's reading for a send.
-var readerOnly = regexp.MustCompile(`^((Approve|Prepare|complete)([A-Z]\w*)?|ReadForSend)$`)
-
-func TestAgentEntryPointsNeitherApproveNorPrepare(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var bad []string
-	for _, dir := range []string{"internal/cli", "internal/mcpserver"} {
-		b, err := prefixedCalls(root, dir, readerOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		bad = append(bad, b...)
-	}
-	report(t, bad, "the agents' entry points approve or open a confirmation screen")
-}
-
-// TestPrefixedCallsFinds checks the check: a call of PrepareX is found, ApprovalShow's
-// Show is not.
-func TestPrefixedCallsFinds(t *testing.T) {
-	for src, want := range map[string]int{
-		`package cli
-func f(p interface{ PrepareRespond() }) { p.PrepareRespond() }`: 1,
-		`package cli
-func f(p interface{ ApproveMerge() }) { p.ApproveMerge() }`: 1,
-		`package cli
-func f(p interface{ Show() }) { p.Show() }`: 0,
-		`package cli
-var _ = r.ApprovedAt`: 0,
-	} {
-		f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := len(fileSelectors(f, "x.go", readerOnly)); got != want {
-			t.Errorf("%q: %d found, want %d", src, got, want)
-		}
-	}
-}
-
-// prefixedCalls are the selectors names matches in the production files of dir
-// (module-relative).
-func prefixedCalls(root, dir string, prefixes *regexp.Regexp) ([]string, error) {
-	ents, err := os.ReadDir(filepath.Join(root, dir))
-	if err != nil {
-		return nil, err
-	}
-	var bad []string
-	fset := token.NewFileSet()
-	for _, e := range ents {
-		n := e.Name()
-		if e.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, filepath.Join(root, dir, n), nil, parser.SkipObjectResolution)
-		if err != nil {
-			return nil, err
-		}
-		bad = append(bad, fileSelectors(f, dir+"/"+n, prefixes)...)
-	}
-	sort.Strings(bad)
-	return bad, nil
-}
-
-func fileSelectors(f *ast.File, rel string, names *regexp.Regexp) []string {
-	var bad []string
-	ast.Inspect(f, func(n ast.Node) bool {
-		if sel, ok := n.(*ast.SelectorExpr); ok && names.MatchString(sel.Sel.Name) {
-			bad = append(bad, rel+": "+sel.Sel.Name)
-		}
-		return true
-	})
-	return bad
-}
+// The agents' entry points hold only the agents' side of the use cases: checked by type
+// in agentface_test.go (#143).
 
 // approvalWireFile is where wire.OpenApproval and what it builds live.
 const approvalWireFile = "internal/wire/approval.go"

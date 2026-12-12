@@ -1,0 +1,67 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The agents' side of the use cases (#143): what the agents' entry points (internal/cli,
+// internal/mcpserver) are given. They never get *Review, *Sync, *Publish or the other
+// writing use cases whole, so that no approval, confirmation screen, send or user-only
+// operation (ReadForSend, LinkPR, Close, …) can be reached from them; the user's side
+// (the TUI and the web screen) keeps the concrete types. internal/archtest
+// (approval_test.go) checks the entry points by type and pins these method sets.
+
+// AgentReview are the review's writes an agent may make: start a review, write comments,
+// replies and drafts of replies, mark a thread addressed, propose reviewers, ask for a
+// review and change the description.
+type AgentReview interface {
+	StartReview(ctx context.Context, by actor.Actor, in StartInput) (review.Change, error)
+	AddComment(ctx context.Context, by actor.Actor, in CommentInput) (review.Thread, error)
+	Reply(ctx context.Context, by actor.Actor, threadRef, body string) (review.Comment, error)
+	DraftReply(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error)
+	DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInput) (review.Thread, review.GHReply, error)
+	MarkAddressed(ctx context.Context, by actor.Actor, threadRef string, commits []string, body string) (review.Thread, error)
+	ProposeReviewers(ctx context.Context, by actor.Actor, changeRef string, names []string) (review.Change, error)
+	RequestReview(ctx context.Context, by actor.Actor, changeRef, message string) (review.Change, []string, error)
+	UpdateDescription(ctx context.Context, by actor.Actor, changeRef string, title, body *string) (review.Change, error)
+}
+
+// AgentQuery are the reads an agent may make.
+type AgentQuery interface {
+	Changes(ctx context.Context, viewer actor.Actor) ([]readmodel.ChangeSummary, error)
+	Summary(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.ChangeSummary, error)
+	Detail(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.ChangeDetail, error)
+	Threads(ctx context.Context, viewer actor.Actor, changeRef string, f ThreadFilter) ([]readmodel.Thread, error)
+	Thread(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.Thread, error)
+	DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput) (readmodel.Diff, error)
+	AskText(ctx context.Context, viewer actor.Actor, in AskInput) (string, error)
+	AskPoint(ctx context.Context, viewer actor.Actor, t AskTarget) (AskPoint, error)
+	Wait(ctx context.Context, viewer actor.Actor, changeRef string, timeout time.Duration, opt WaitOptions) (readmodel.WaitResult, error)
+}
+
+// AgentSync are the syncs an agent may run (sync_reviews and start_review {pr}): never
+// the reading for a send (ReadForSend) nor the linking of a pull request (LinkPR), which
+// are the user's.
+type AgentSync interface {
+	SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt SyncOptions) (readmodel.SyncResult, error)
+	StartTheirs(ctx context.Context, by actor.Actor, number int, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error)
+}
+
+// Agent is the agents' side of one repository's use cases. Sync is nil when the entry
+// point has no sync (the CLI).
+type Agent struct {
+	Review AgentReview
+	Query  AgentQuery
+	Sync   AgentSync
+}
+
+var (
+	_ AgentReview = (*Review)(nil)
+	_ AgentQuery  = (*Query)(nil)
+	_ AgentSync   = (*Sync)(nil)
+)
