@@ -5,9 +5,93 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 )
+
+// A signature made with the key does not verify once the key is deleted, replaced by
+// another, made a link, widened, made too long or emptied: an approval signed before is
+// not sent (wire's TestAttackKey, #156; app's TestAttackSendHoldsWithTheCause holds the
+// send when the key says no or cannot be read). Verify makes no key where there is none.
+func TestAttackKeyChangedAfterSigning(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links and modes")
+	}
+	for _, tc := range []struct {
+		name  string
+		after func(t *testing.T, p string)
+	}{
+		{"deleted", func(t *testing.T, p string) {
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"another key", func(t *testing.T, p string) {
+			if err := os.WriteFile(p, []byte(strings.Repeat("k", Size)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"a link", func(t *testing.T, p string) {
+			b, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			real := filepath.Join(t.TempDir(), "real")
+			if err := os.WriteFile(real, b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			os.Remove(p)
+			if err := os.Symlink(real, p); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"wide", func(t *testing.T, p string) {
+			if err := os.Chmod(p, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"too long", func(t *testing.T, p string) {
+			b, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, append(b, 'x'), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"empty", func(t *testing.T, p string) {
+			if err := os.WriteFile(p, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "yugao", FileName)
+			msg := []byte("the approval's rows")
+			sig, err := NewOutsideRepo(p).Sign(msg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := NewOutsideRepo(p).Verify(msg, sig); !ok || err != nil {
+				t.Fatalf("before: verify = %v, %v", ok, err)
+			}
+			tc.after(t, p)
+			ok, err := NewOutsideRepo(p).Verify(msg, sig)
+			if ok {
+				t.Errorf("verified after the key was changed (err %v)", err)
+			}
+			if tc.name == "deleted" {
+				if !errors.Is(err, ErrNoKey) {
+					t.Errorf("err = %v, want ErrNoKey", err)
+				}
+				if _, err := os.Lstat(p); err == nil {
+					t.Error("Verify made a key")
+				}
+			}
+		})
+	}
+}
 
 // Many first uses at once make one key, and every one signs with it.
 func TestAttackConcurrentFirstUse(t *testing.T) {

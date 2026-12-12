@@ -156,6 +156,14 @@ func TestAttackHeldAfterOtherChanges(t *testing.T) {
 		{"base", func(t *testing.T, f *pubFix) {
 			f.git.setTracking("origin/main", f.git.oid("feat/x"))
 		}, ""},
+		// What runs on push changed after the approval (a setting or a hook: gitrepo's
+		// TestAttackPushRunsDigestChanges has each of them change the digest, #156).
+		{"push runs", func(t *testing.T, f *pubFix) {
+			f.git.mu.Lock()
+			f.git.runs = append(f.git.runs, outbox.PushRun{Kind: outbox.RunConfig, Name: "credential.helper",
+				Value: "!echo hi", Scope: "local", Origin: ".git/config", InRepo: true})
+			f.git.mu.Unlock()
+		}, "push のときに動くもの"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
