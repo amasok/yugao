@@ -18,7 +18,8 @@ import (
 // LookReview reads what an operation of an approval to review is looked for in: for a line
 // comment, the viewer's comments of the pull request's review threads and pending review;
 // else the viewer's reviews. The pull request, its head and the pending review always.
-func (s *Sender) LookReview(ctx context.Context, o outbox.Op) outbox.Seen {
+func (s *Sender) LookReview(ctx context.Context, v outbox.Verified) outbox.Seen {
+	o := v.Op()
 	p, ok := refOf(o)
 	if !ok || o.Review == nil {
 		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoReview)}
@@ -51,7 +52,8 @@ func draftThread(l outbox.ReviewLine, token string) github.DraftThread {
 
 // SubmitReview makes and submits submit_review o's review at once on the approved head: its
 // event, its body and its line comments, each with o's marker at its end.
-func (s *Sender) SubmitReview(ctx context.Context, o outbox.Op) outbox.Report {
+func (s *Sender) SubmitReview(ctx context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	p := o.Review
 	if p == nil || o.Kind != outbox.KindSubmitReview || p.IsPending() || !outbox.ValidEvent(p.Event) {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoReview)}
@@ -80,7 +82,8 @@ func (s *Sender) SubmitReview(ctx context.Context, o outbox.Op) outbox.Report {
 
 // AddReviewThread adds review_thread o's line comment, with its marker, to the viewer's
 // pending review as GitHub has it now: only when it is of the approved head.
-func (s *Sender) AddReviewThread(ctx context.Context, o outbox.Op) outbox.Report {
+func (s *Sender) AddReviewThread(ctx context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	p := o.Review
 	if p == nil || o.Kind != outbox.KindReviewThread || !p.IsPending() || p.Line == nil {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoLineComment)}

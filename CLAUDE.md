@@ -10,8 +10,8 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 |---|---|
 | `cmd/yugao` | エントリポイント。cobra のルートと `version`、CLI (`internal/cli`) を `internal/wire` でつなぐ |
 | `internal/domain/actor`・`review`・`anchor` | 書き手と `Can` の表 (ADR 0101)、変更・スレッド・コメント・ラウンドの決まりと上限、差分の位置の検証と、新しい head への写し (`anchor.Map`・`Follow`、ADR 0105)、修正コミットの trailer の読み方。ファイル・プロセス・乱数に触れない |
-| `internal/domain/outbox` | GitHub に送る操作 (`push_branch`・`create_pr`) の状態の移り方・承認の指紋 (`Fingerprint.Digest`)・送り直してよいか・PR の本文の印 (design.md 7 章、ADR 0100) |
-| `internal/app` | ユースケース (`Review`・PR を出す `Publish`) と読み取り (`Query`)。store・git・時計はここで定義したポート (ADR 0005) |
+| `internal/domain/outbox` | GitHub に送る操作 (`push_branch`・`create_pr`) の状態の移り方・承認の指紋 (`Fingerprint.Digest`)・送り直してよいか・PR の本文の印 (design.md 7 章、ADR 0100)。署名と取り消しを確かめた操作 `Verified` (作れるのは `Verify` だけ。`app.Remote` の GitHub に読み書きするメソッドはこれを受ける。`Verify` を本番で呼んでよいのは `internal/app/approval_core.go` だけ (`archtest/verified_test.go`)、#141) |
+| `internal/app` | ユースケース (`Review`・PR を出す `Publish`) と読み取り (`Query`)。store・git・時計はここで定義したポート (ADR 0005)。承認の核 (`approval_core.go`: 承認の操作を署名して入れる `queue` と、送る前に `Verified` にする `verify`) |
 | `internal/readmodel` | CLI の `--json` (と、のちの MCP・TUI) が出す型。文字列はすべて termsafe を通す (コードとパスは `termsafe.Visible`) |
 | `internal/cli` | エージェント向けの CLI (`review`・`thread`・`diff`)。書き手は常に `agent:cli`。読むだけの `status` (`StatusCommand`、書き手なし、`wire.OpenStatus` で store を読むだけで開く。`--reviews` のときだけ `wire.WithStatusReviews()` で、登録した `owner/name` のレビューを頼まれた PR を GitHub から読む。60 秒の間隔は `approvalkey.OthersGate`。`openspec/changes/archive/2026-12-08-status-reviews/`。`--planned` のときだけ `wire.WithStatusPlanned()` で PR 予定の worktree を読む)と `approval show` (承認の確認の画面の中身と記録。書き手なし、`wire.OpenApproval` で store と git を読むだけ。GitHub・承認の鍵に触れない) |
 | `internal/tui` | ユーザーの TUI (`yugao` / `yugao tui`、Bubble Tea v2)。一覧・概要・差分・スレッド・入力欄。書き手は常に `user:tui` で、書くのはユースケースを通してだけ。`data_version` を 1 秒ごとに見て、他のプロセスの書き込みを出す。`$EDITOR` は `cmd/yugao` が `tea.ExecProcess` で動かす (入り口は `os/exec` を使わない)。リポジトリでないフォルダでは横断の画面 (`cross*.go`、`app.Cross`) を開き、行からリポジトリの画面に入る・`esc` で戻る |

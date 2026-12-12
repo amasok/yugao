@@ -59,7 +59,7 @@ func TestAttackSenderCreateAndReplyBodyLangEdges(t *testing.T) {
 			op.Create.Body = "PR body"
 			op.Create.TaskLink = link
 			op.Create.Lang = bad
-			r := s.Create(ctx, op, []string{tok})
+			r := s.Create(ctx, vf(t, op), []string{tok})
 			if r.Outcome != outbox.Moved || r.Message != outbox.ErrBadLang.Error() {
 				t.Errorf("Create(%q) = %+v, want Moved with ErrBadLang", bad, r)
 			}
@@ -95,7 +95,7 @@ func TestAttackSenderCreateAndReplyBodyLangEdges(t *testing.T) {
 				op.Create.TaskLink = link
 			}
 			op.Create.Lang = tc.bodyLang
-			r := s.Create(ctx, op, []string{tok})
+			r := s.Create(ctx, vf(t, op), []string{tok})
 			if r.Outcome != outbox.Sent {
 				t.Fatalf("Create = %+v", r)
 			}
@@ -124,7 +124,7 @@ func TestAttackSenderCreateAndReplyBodyLangEdges(t *testing.T) {
 		op.Create.Body = "body"
 		op.Create.TaskLink = link
 		op.Create.Lang = "ja"
-		r := s.Create(ctx, op, []string{tok})
+		r := s.Create(ctx, vf(t, op), []string{tok})
 		if r.Outcome != outbox.Sent || !r.Found || r.Result.Number != existing.Number {
 			t.Fatalf("Create on existing = %+v, want Found PR #%d", r, existing.Number)
 		}
@@ -154,7 +154,7 @@ func TestAttackSenderCreateAndReplyBodyLangEdges(t *testing.T) {
 						Owner: "octo", Name: "hello", Number: pr.Number, PRNodeID: pr.ID, ThreadNodeID: th, Body: tc.body,
 					},
 				}
-				r := s.Reply(ctx, op)
+				r := s.Reply(ctx, vf(t, op))
 				if r.Outcome != outbox.Sent {
 					t.Fatalf("Reply = %+v", r)
 				}

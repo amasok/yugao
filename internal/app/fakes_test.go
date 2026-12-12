@@ -619,8 +619,29 @@ func (r *fakeRemote) RemoteBranch(_ context.Context, _, branch string) (string, 
 	return oid, ok, nil
 }
 
+// trustAll takes every signature and revokes nothing: for a test that hands an operation
+// to a fake Remote itself.
+type trustAll struct{}
+
+func (trustAll) Verify([]byte, string) (bool, error) { return true, nil }
+func (trustAll) Revoked(string) (bool, error)        { return false, nil }
+
+// trusted is o verified by trustAll.
+func trusted(t testing.TB, o outbox.Op) outbox.Verified {
+	t.Helper()
+	v, err := outbox.Verify(o, trustAll{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
 // Push points the remote's branch at the commit pushed.
-func (r *fakeRemote) Push(_ context.Context, p outbox.PushPayload) outbox.Report {
+func (r *fakeRemote) Push(_ context.Context, v outbox.Verified) outbox.Report {
+	p, ok := v.PushPayload()
+	if !ok {
+		return outbox.Report{Outcome: outbox.Refused, Message: "not a push"}
+	}
 	rep, hooked := r.hooked("Push", outbox.Op{Push: &p})
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -633,7 +654,8 @@ func (r *fakeRemote) Push(_ context.Context, p outbox.PushPayload) outbox.Report
 
 // Create makes a pull request of the create's head and base, with its marker, by the
 // create's viewer.
-func (r *fakeRemote) Create(_ context.Context, o outbox.Op, tokens []string) outbox.Report {
+func (r *fakeRemote) Create(_ context.Context, v outbox.Verified, tokens []string) outbox.Report {
+	o := v.Op()
 	r.mu.Lock()
 	r.creates = append(r.creates, o)
 	r.tokens = append([]string(nil), tokens...)
@@ -653,7 +675,8 @@ func pullResult(n int) outbox.Result {
 
 // Find looks for the oldest pull request of the create's head and base with the marker of
 // one of tokens, by the create's viewer; every pull request is read.
-func (r *fakeRemote) Find(_ context.Context, o outbox.Op, tokens []string, firstSent time.Time) outbox.Lookup {
+func (r *fakeRemote) Find(_ context.Context, v outbox.Verified, tokens []string, firstSent time.Time) outbox.Lookup {
+	o := v.Op()
 	r.mu.Lock()
 	r.count("Find")
 	h := r.find
@@ -684,64 +707,68 @@ func (r *fakeRemote) Find(_ context.Context, o outbox.Op, tokens []string, first
 	return lk
 }
 
-func (r *fakeRemote) RequestPublished(_ context.Context, o outbox.Op, _ string) outbox.Report {
-	return r.answer("RequestPublished", o)
+func (r *fakeRemote) RequestPublished(_ context.Context, v outbox.Verified, _ string) outbox.Report {
+	return r.answer("RequestPublished", v.Op())
 }
 
 // The responding and reviewing calls (the fakes 3①b builds on).
 
-func (r *fakeRemote) Look(context.Context, outbox.Op) outbox.Seen {
+func (r *fakeRemote) Look(context.Context, outbox.Verified) outbox.Seen {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.count("Look")
 	return r.seen
 }
 
-func (r *fakeRemote) LookReview(context.Context, outbox.Op) outbox.Seen {
+func (r *fakeRemote) LookReview(context.Context, outbox.Verified) outbox.Seen {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.count("LookReview")
 	return r.seen
 }
 
-func (r *fakeRemote) Reply(_ context.Context, o outbox.Op) outbox.Report {
-	return r.answer("Reply", o)
+func (r *fakeRemote) Reply(_ context.Context, v outbox.Verified) outbox.Report {
+	return r.answer("Reply", v.Op())
 }
 
-func (r *fakeRemote) Resolve(_ context.Context, o outbox.Op) outbox.Report {
-	return r.answer("Resolve", o)
+func (r *fakeRemote) Resolve(_ context.Context, v outbox.Verified) outbox.Report {
+	return r.answer("Resolve", v.Op())
 }
 
-func (r *fakeRemote) RequestReviews(_ context.Context, o outbox.Op) outbox.Report {
-	return r.answer("RequestReviews", o)
+func (r *fakeRemote) RequestReviews(_ context.Context, v outbox.Verified) outbox.Report {
+	return r.answer("RequestReviews", v.Op())
 }
 
 // EnsurePending makes the viewer's pending review (seen from then on), with body's text.
-func (r *fakeRemote) EnsurePending(_ context.Context, o outbox.Op, body *outbox.Op) outbox.Report {
-	rep := r.answer("EnsurePending", o)
+func (r *fakeRemote) EnsurePending(_ context.Context, v outbox.Verified, body *outbox.Verified) outbox.Report {
+	rep := r.answer("EnsurePending", v.Op())
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.ensuredOp = body
+	r.ensuredOp = nil
+	if body != nil {
+		b := body.Op()
+		r.ensuredOp = &b
+	}
 	if rep.Outcome == outbox.Sent {
 		r.seen.Pending = &outbox.PendingReview{ID: "PRR_1"}
 	}
 	return rep
 }
 
-func (r *fakeRemote) ReviewBody(_ context.Context, o outbox.Op) outbox.Report {
-	return r.answer("ReviewBody", o)
+func (r *fakeRemote) ReviewBody(_ context.Context, v outbox.Verified) outbox.Report {
+	return r.answer("ReviewBody", v.Op())
 }
 
-func (r *fakeRemote) SubmitReview(_ context.Context, o outbox.Op) outbox.Report {
-	return r.answer("SubmitReview", o)
+func (r *fakeRemote) SubmitReview(_ context.Context, v outbox.Verified) outbox.Report {
+	return r.answer("SubmitReview", v.Op())
 }
 
-func (r *fakeRemote) AddReviewThread(_ context.Context, o outbox.Op) outbox.Report {
-	return r.answer("AddReviewThread", o)
+func (r *fakeRemote) AddReviewThread(_ context.Context, v outbox.Verified) outbox.Report {
+	return r.answer("AddReviewThread", v.Op())
 }
 
-func (r *fakeRemote) Merge(_ context.Context, o outbox.Op) outbox.Report {
-	return r.answer("Merge", o)
+func (r *fakeRemote) Merge(_ context.Context, v outbox.Verified) outbox.Report {
+	return r.answer("Merge", v.Op())
 }
 
 // LookupReviewers finds no one (none is offered unless a test says so).

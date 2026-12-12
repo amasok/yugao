@@ -101,14 +101,16 @@ func (s *Sender) lookPending(ctx context.Context, gh *github.Client, o outbox.Op
 // body of the same approval to put on the review it makes (nil: none): GitHub lets a body
 // be put on a pending review only as it is made, so the review_body after it finds the body
 // by its marker. A pending review there already is used as it is (its body is not touched).
-func (s *Sender) EnsurePending(ctx context.Context, o outbox.Op, body *outbox.Op) outbox.Report {
+func (s *Sender) EnsurePending(ctx context.Context, v outbox.Verified, vbody *outbox.Verified) outbox.Report {
+	o := v.Op()
 	p, ok := refOf(o)
 	if !ok || o.Kind != outbox.KindPendingReview || !p.Pending {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoPending)}
 	}
 	text := ""
-	if body != nil {
-		b, ok := refOf(*body)
+	if vbody != nil {
+		body := vbody.Op()
+		b, ok := refOf(body)
 		if !ok || body.Kind != outbox.KindReviewBody || body.ApprovalID != o.ApprovalID || !b.Pending ||
 			b.PRNodeID != p.PRNodeID || b.Body == "" || body.Marker == "" {
 			return outbox.Report{Outcome: outbox.Refused, Message: say(tNoPendingBody)}
@@ -151,7 +153,8 @@ func (s *Sender) EnsurePending(ctx context.Context, o outbox.Op, body *outbox.Op
 // EnsurePending makes. It reads the viewer's pending review as GitHub has it now: done when
 // its body ends with o's marker, else held (the review is gone, has no body, or has
 // another).
-func (s *Sender) ReviewBody(ctx context.Context, o outbox.Op) outbox.Report {
+func (s *Sender) ReviewBody(ctx context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	p, ok := refOf(o)
 	if !ok || o.Kind != outbox.KindReviewBody || !p.Pending {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoPendingBody)}

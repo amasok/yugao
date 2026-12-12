@@ -51,13 +51,13 @@ func TestFind(t *testing.T) {
 	p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: "x\n\n" + outbox.Marker(tok), AuthorID: "U_other", AuthorLogin: "other", State: "CLOSED"})
 	p.Add(fakegithub.PR{Head: "feat/x", Base: "dev", Body: outbox.Marker(tok), State: "CLOSED"})
 	p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: "<!-- yugao:op=" + tok + " --> then more", State: "CLOSED"})
-	got := s.Find(ctx, createOp(), []string{tok}, time.Time{})
+	got := s.Find(ctx, vf(t, createOp()), []string{tok}, time.Time{})
 	if got.Found != nil || got.Other != 1 || !got.Complete || got.Failed != nil {
 		t.Fatalf("find = %+v", got)
 	}
 	a := p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: "y\n\n" + outbox.Marker(otherTok), State: "CLOSED"})
 	p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: outbox.Marker(tok), State: "CLOSED"})
-	got = s.Find(ctx, createOp(), []string{tok, otherTok}, time.Time{})
+	got = s.Find(ctx, vf(t, createOp()), []string{tok, otherTok}, time.Time{})
 	if got.Found == nil || got.Found.Number != a.Number || !strings.Contains(got.Found.Warning, "2 つ以上") {
 		t.Fatalf("find = %+v", got)
 	}
@@ -68,7 +68,7 @@ func TestFindOtherRepository(t *testing.T) {
 	s, _ := sender(t)
 	o := createOp()
 	o.Create.RepoID = "R_other"
-	if got := s.Find(ctx, o, []string{tok}, time.Time{}); !got.Moved {
+	if got := s.Find(ctx, vf(t, o), []string{tok}, time.Time{}); !got.Moved {
 		t.Errorf("find = %+v", got)
 	}
 }
@@ -82,10 +82,10 @@ func TestFindManyPullRequests(t *testing.T) {
 		p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: "n", State: "CLOSED", CreatedAt: old.Add(time.Duration(i) * time.Hour)})
 	}
 	// The look reads the newest 20 (from 5 h): a create first sent at 2 h may be older.
-	if got := s.Find(ctx, createOp(), []string{tok}, old.Add(2*time.Hour)); got.Complete {
+	if got := s.Find(ctx, vf(t, createOp()), []string{tok}, old.Add(2*time.Hour)); got.Complete {
 		t.Errorf("sent before the oldest read: %+v", got)
 	}
-	if got := s.Find(ctx, createOp(), []string{tok}, old.Add(30*time.Hour)); !got.Complete {
+	if got := s.Find(ctx, vf(t, createOp()), []string{tok}, old.Add(30*time.Hour)); !got.Complete {
 		t.Errorf("sent after the oldest read: %+v", got)
 	}
 }
@@ -98,10 +98,10 @@ func TestFindForksFillThePage(t *testing.T) {
 	for i := 0; i < 25; i++ {
 		p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: "n", Cross: true, CreatedAt: old.Add(time.Duration(i) * time.Hour)})
 	}
-	if got := s.Find(ctx, createOp(), []string{tok}, old.Add(30*time.Hour)); !got.Complete || got.Found != nil {
+	if got := s.Find(ctx, vf(t, createOp()), []string{tok}, old.Add(30*time.Hour)); !got.Complete || got.Found != nil {
 		t.Errorf("forks only: %+v", got)
 	}
-	if got := s.Find(ctx, createOp(), []string{tok}, old.Add(2*time.Hour)); got.Complete {
+	if got := s.Find(ctx, vf(t, createOp()), []string{tok}, old.Add(2*time.Hour)); got.Complete {
 		t.Errorf("sent before the oldest read: %+v", got)
 	}
 }

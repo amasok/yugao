@@ -395,8 +395,9 @@ func refused(msg string) outbox.Report {
 
 // Create makes the pull request on GitHub as fakeRemote does, and puts it among the hub's
 // (open, of every merge method); onCreate runs after it.
-func (h *fakeHub) Create(ctx context.Context, o outbox.Op, tokens []string) outbox.Report {
-	rep := h.fakeRemote.Create(ctx, o, tokens)
+func (h *fakeHub) Create(ctx context.Context, v outbox.Verified, tokens []string) outbox.Report {
+	o := v.Op()
+	rep := h.fakeRemote.Create(ctx, v, tokens)
 	if rep.Outcome == outbox.Sent && rep.Result.Number > 0 && o.Create != nil {
 		h.hmu.Lock()
 		have := h.byNumber(rep.Result.Number) != nil
@@ -461,7 +462,8 @@ func posted(c hubComment) outbox.Posted {
 	return outbox.Posted{NodeID: c.id, URL: c.url, AuthorID: c.userID, Body: c.body, CreatedAt: c.at, State: c.state}
 }
 
-func (h *fakeHub) Look(_ context.Context, o outbox.Op) outbox.Seen {
+func (h *fakeHub) Look(_ context.Context, v outbox.Verified) outbox.Seen {
+	o := v.Op()
 	h.fakeRemote.mu.Lock()
 	h.fakeRemote.count("Look")
 	h.fakeRemote.mu.Unlock()
@@ -543,7 +545,8 @@ func (h *fakeHub) pendingComments(pr *hubPR) int {
 	return n
 }
 
-func (h *fakeHub) Reply(_ context.Context, o outbox.Op) outbox.Report {
+func (h *fakeHub) Reply(_ context.Context, vo outbox.Verified) outbox.Report {
+	o := vo.Op()
 	h.hmu.Lock()
 	defer h.hmu.Unlock()
 	p := hubRespond(o)
@@ -606,7 +609,8 @@ func (h *fakeHub) Reply(_ context.Context, o outbox.Op) outbox.Report {
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: c.id, URL: c.url, At: c.at, Pending: stacked && !p.Pending}}
 }
 
-func (h *fakeHub) Resolve(_ context.Context, o outbox.Op) outbox.Report {
+func (h *fakeHub) Resolve(_ context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	h.hmu.Lock()
 	defer h.hmu.Unlock()
 	p := hubRespond(o)
@@ -628,7 +632,8 @@ func (h *fakeHub) Resolve(_ context.Context, o outbox.Op) outbox.Report {
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: h.Now()}}
 }
 
-func (h *fakeHub) RequestReviews(_ context.Context, o outbox.Op) outbox.Report {
+func (h *fakeHub) RequestReviews(_ context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	p := o.Respond
 	if p == nil || o.Kind != outbox.KindRequest || len(p.Reviewers)+len(p.Teams) == 0 {
 		return outbox.Report{Outcome: outbox.Refused, Message: "no request"}
@@ -636,7 +641,8 @@ func (h *fakeHub) RequestReviews(_ context.Context, o outbox.Op) outbox.Report {
 	return h.request(p.PRNodeID, p.Reviewers, p.Teams)
 }
 
-func (h *fakeHub) RequestPublished(_ context.Context, o outbox.Op, prID string) outbox.Report {
+func (h *fakeHub) RequestPublished(_ context.Context, v outbox.Verified, prID string) outbox.Report {
+	o := v.Op()
 	p := o.Request
 	if p == nil || o.Kind != outbox.KindRequest || len(p.Users)+len(p.Teams) == 0 {
 		return outbox.Report{Outcome: outbox.Refused, Message: "no request"}
@@ -672,7 +678,8 @@ func (h *fakeHub) request(prID string, users []outbox.Reviewer, teams []outbox.T
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: h.Now()}}
 }
 
-func (h *fakeHub) EnsurePending(_ context.Context, o outbox.Op, body *outbox.Op) outbox.Report {
+func (h *fakeHub) EnsurePending(_ context.Context, v outbox.Verified, vbody *outbox.Verified) outbox.Report {
+	o := v.Op()
 	h.hmu.Lock()
 	defer h.hmu.Unlock()
 	ref := hubRefOf(o)
@@ -680,8 +687,9 @@ func (h *fakeHub) EnsurePending(_ context.Context, o outbox.Op, body *outbox.Op)
 		return outbox.Report{Outcome: outbox.Refused, Message: "no pending review"}
 	}
 	text := ""
-	if body != nil {
-		b := hubRefOf(*body)
+	if vbody != nil {
+		body := vbody.Op()
+		b := hubRefOf(body)
 		if !b.present || body.Kind != outbox.KindReviewBody || body.ApprovalID != o.ApprovalID || !b.pending ||
 			b.prID != ref.prID || b.body == "" || body.Marker == "" {
 			return outbox.Report{Outcome: outbox.Refused, Message: "no review body"}
@@ -706,7 +714,8 @@ func (h *fakeHub) EnsurePending(_ context.Context, o outbox.Op, body *outbox.Op)
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: pr.pending.id, At: h.Now()}}
 }
 
-func (h *fakeHub) ReviewBody(_ context.Context, o outbox.Op) outbox.Report {
+func (h *fakeHub) ReviewBody(_ context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	h.hmu.Lock()
 	defer h.hmu.Unlock()
 	ref := hubRefOf(o)
@@ -729,7 +738,8 @@ func (h *fakeHub) ReviewBody(_ context.Context, o outbox.Op) outbox.Report {
 	return outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrPendingNoBody.In(i18n.Default())}
 }
 
-func (h *fakeHub) LookReview(_ context.Context, o outbox.Op) outbox.Seen {
+func (h *fakeHub) LookReview(_ context.Context, v outbox.Verified) outbox.Seen {
+	o := v.Op()
 	h.fakeRemote.mu.Lock()
 	h.fakeRemote.count("LookReview")
 	h.fakeRemote.mu.Unlock()
@@ -800,7 +810,8 @@ func lineOf(l outbox.ReviewLine, marker string) hubLine {
 	return hubLine{path: l.Path, line: l.Line, startLine: start, side: l.Side, body: outbox.WithMarker(l.Body, marker)}
 }
 
-func (h *fakeHub) SubmitReview(_ context.Context, o outbox.Op) outbox.Report {
+func (h *fakeHub) SubmitReview(_ context.Context, vo outbox.Verified) outbox.Report {
+	o := vo.Op()
 	h.hmu.Lock()
 	defer h.hmu.Unlock()
 	p := o.Review
@@ -839,7 +850,8 @@ func (h *fakeHub) SubmitReview(_ context.Context, o outbox.Op) outbox.Report {
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: r.id, URL: r.url, At: r.at}}
 }
 
-func (h *fakeHub) AddReviewThread(_ context.Context, o outbox.Op) outbox.Report {
+func (h *fakeHub) AddReviewThread(_ context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	h.hmu.Lock()
 	defer h.hmu.Unlock()
 	p := o.Review
@@ -869,7 +881,8 @@ func (h *fakeHub) AddReviewThread(_ context.Context, o outbox.Op) outbox.Report 
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: c.id, URL: c.url, At: c.at}}
 }
 
-func (h *fakeHub) PullRequestState(_ context.Context, o outbox.Op) outbox.PRState {
+func (h *fakeHub) PullRequestState(_ context.Context, v outbox.Verified) outbox.PRState {
+	o := v.Op()
 	h.hmu.Lock()
 	defer h.hmu.Unlock()
 	if r, ok := h.readFails["PullRequestState"]; ok {
@@ -891,7 +904,8 @@ func (h *fakeHub) PullRequestState(_ context.Context, o outbox.Op) outbox.PRStat
 	return outbox.PRState{Found: true, NodeID: pr.id, State: pr.state, HeadOID: h.headOf(pr), BaseBranch: pr.base, BaseRepo: repo, At: h.Now()}
 }
 
-func (h *fakeHub) Merge(_ context.Context, o outbox.Op) outbox.Report {
+func (h *fakeHub) Merge(_ context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	h.hmu.Lock()
 	defer h.hmu.Unlock()
 	p := o.Merge

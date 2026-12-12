@@ -18,9 +18,10 @@ import (
 // row whose signature was checked, and what is sent is its payload, never a value read
 // again from the store (a sandbox can write the store).
 
-// sendRespond sends o, the next operation of an approval to respond.
-func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbox.Op, s opsState, c review.Change,
+// sendRespond sends v, the next operation of an approval to respond.
+func (p *Publish) sendRespond(ctx context.Context, v outbox.Verified, approval []outbox.Op, s opsState, c review.Change,
 	m review.RepoMeta, res *readmodel.SendResult) (bool, string, error) {
+	o := v.Op()
 	ap := o.Respond
 	if ap == nil {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoRespondPayload.In(i18n.Default())}, res)
@@ -30,7 +31,7 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 	var seen outbox.Seen
 	marked := o.Kind == outbox.KindReply || o.Kind == outbox.KindComment || o.Kind == outbox.KindReviewBody
 	if marked || o.Kind == outbox.KindResolve {
-		seen = p.remote.Look(ctx, o)
+		seen = p.remote.Look(ctx, v)
 		if seen.Failed != nil {
 			return p.finish(ctx, o, *seen.Failed, res)
 		}
@@ -132,21 +133,21 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 	var r outbox.Report
 	switch o.Kind {
 	case outbox.KindPush:
-		r = p.remote.Push(ctx, o.Respond.PushPayload())
+		r = p.remote.Push(ctx, v)
 	case outbox.KindPendingReview:
 		body, err := p.bodyToMake(ctx, o, approval, c, m)
 		if err != nil {
 			return false, "", err
 		}
-		r = p.remote.EnsurePending(ctx, o, body)
+		r = p.remote.EnsurePending(ctx, v, body)
 	case outbox.KindReviewBody:
-		r = p.remote.ReviewBody(ctx, o)
+		r = p.remote.ReviewBody(ctx, v)
 	case outbox.KindReply, outbox.KindComment:
-		r = p.remote.Reply(ctx, o)
+		r = p.remote.Reply(ctx, v)
 	case outbox.KindResolve:
-		r = p.remote.Resolve(ctx, o)
+		r = p.remote.Resolve(ctx, v)
 	case outbox.KindRequest:
-		r = p.remote.RequestReviews(ctx, o)
+		r = p.remote.RequestReviews(ctx, v)
 	default:
 		r = outbox.Report{Outcome: outbox.Refused, Message: tUnknownOp.In(i18n.Default())}
 	}
@@ -160,7 +161,7 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 // made again from what is there now). Else the pending review is made without one and the
 // review body is held by its own look.
 func (p *Publish) bodyToMake(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
-	m review.RepoMeta) (*outbox.Op, error) {
+	m review.RepoMeta) (*outbox.Verified, error) {
 	for _, x := range approval {
 		if x.Kind != outbox.KindReviewBody || x.ApprovalID != o.ApprovalID || x.State != outbox.Pending {
 			continue
@@ -187,7 +188,18 @@ func (p *Publish) bodyToMake(ctx context.Context, o outbox.Op, approval []outbox
 		default:
 			return nil, nil
 		}
-		b := x
+		// Verified on its own as well, to be handed to the Remote: its signature was
+		// checked with its approval's, but it was not taken through verify. Refused here it
+		// cannot be today (verify checked every row of the approval and its revocation);
+		// should it be, the pending review is made without it, and the body is held by
+		// its own send.
+		b, err := p.core().check(x)
+		switch {
+		case errors.Is(err, outbox.ErrBadSignature) || errors.Is(err, outbox.ErrRevoked):
+			return nil, nil
+		case err != nil:
+			return nil, err
+		}
 		return &b, nil
 	}
 	return nil, nil

@@ -290,7 +290,7 @@ func TestAttackRequestPublished(t *testing.T) {
 	pr := p.Add(fakegithub.PR{Head: "feat/x", Base: "main"})
 	p.AddTeam("core")
 	op := publishedRequest([]outbox.Reviewer{{ID: "U_alice", Login: "alice"}}, []outbox.TeamReviewer{{ID: "T_core", Slug: "octo/core"}})
-	r := s.RequestPublished(context.Background(), op, pr.ID)
+	r := s.RequestPublished(context.Background(), vf(t, op), pr.ID)
 	if r.Outcome != outbox.Sent {
 		t.Fatalf("report = %+v", r)
 	}
@@ -302,10 +302,10 @@ func TestAttackRequestPublished(t *testing.T) {
 		t.Errorf("requested teams = %v", rd.RequestedTeams)
 	}
 	// Teams only, users only.
-	if r := s.RequestPublished(context.Background(), publishedRequest(nil, op.Request.Teams), pr.ID); r.Outcome != outbox.Sent {
+	if r := s.RequestPublished(context.Background(), vf(t, publishedRequest(nil, op.Request.Teams)), pr.ID); r.Outcome != outbox.Sent {
 		t.Errorf("teams only: %+v", r)
 	}
-	if r := s.RequestPublished(context.Background(), publishedRequest(op.Request.Users, nil), pr.ID); r.Outcome != outbox.Sent {
+	if r := s.RequestPublished(context.Background(), vf(t, publishedRequest(op.Request.Users, nil)), pr.ID); r.Outcome != outbox.Sent {
 		t.Errorf("users only: %+v", r)
 	}
 }
@@ -326,7 +326,7 @@ func TestAttackRequestPublishedRefusals(t *testing.T) {
 		"an empty pr id": {op, ""},
 		"only a respond": {outbox.Op{Kind: outbox.KindRequest, Respond: &outbox.RespondPayload{PRNodeID: pr.ID}}, pr.ID},
 	} {
-		if r := s.RequestPublished(context.Background(), c.op, c.id); r.Outcome != outbox.Refused {
+		if r := s.RequestPublished(context.Background(), vf(t, c.op), c.id); r.Outcome != outbox.Refused {
 			t.Errorf("%s: %+v", name, r)
 		}
 	}
@@ -335,13 +335,13 @@ func TestAttackRequestPublishedRefusals(t *testing.T) {
 	}
 	// GitHub refuses (not a collaborator): Refused with a message free of the token.
 	p.RefuseRequests("Reviews may only be requested from collaborators. gho_test")
-	r := s.RequestPublished(context.Background(), op, pr.ID)
+	r := s.RequestPublished(context.Background(), vf(t, op), pr.ID)
 	if r.Outcome != outbox.Refused || r.Message == "" || strings.Contains(r.Message, "gho_") {
 		t.Errorf("report = %+v", r)
 	}
 	// The pull request is gone.
 	p.RefuseRequests("")
-	if r := s.RequestPublished(context.Background(), op, "PR_999"); r.Outcome != outbox.Refused {
+	if r := s.RequestPublished(context.Background(), vf(t, op), "PR_999"); r.Outcome != outbox.Refused {
 		t.Errorf("a missing pull request: %+v", r)
 	}
 }
@@ -351,19 +351,19 @@ func TestAttackRequestReviewsRespondWithTeams(t *testing.T) {
 	pr := p.Add(fakegithub.PR{Head: "feat/x", Base: "main"})
 	op := outbox.Op{Kind: outbox.KindRequest, ApprovalKind: outbox.ApprovalRespond,
 		Respond: &outbox.RespondPayload{PRNodeID: pr.ID, Teams: []outbox.TeamReviewer{{ID: "T_core", Slug: "octo/core"}}}}
-	if r := s.RequestReviews(context.Background(), op); r.Outcome != outbox.Sent {
+	if r := s.RequestReviews(context.Background(), vf(t, op)); r.Outcome != outbox.Sent {
 		t.Fatalf("%+v", r)
 	}
 	if ws := p.Writes(); len(ws) != 1 || len(ws[0].Teams) != 1 || ws[0].Teams[0] != "T_core" {
 		t.Errorf("writes = %+v", ws)
 	}
 	op.Respond.Teams = nil
-	if r := s.RequestReviews(context.Background(), op); r.Outcome != outbox.Refused {
+	if r := s.RequestReviews(context.Background(), vf(t, op)); r.Outcome != outbox.Refused {
 		t.Errorf("an empty request: %+v", r)
 	}
 	p.RefuseRequests("no")
 	op.Respond.Teams = []outbox.TeamReviewer{{ID: "T_core", Slug: "octo/core"}}
-	if r := s.RequestReviews(context.Background(), op); r.Outcome != outbox.Refused {
+	if r := s.RequestReviews(context.Background(), vf(t, op)); r.Outcome != outbox.Refused {
 		t.Errorf("a refusal: %+v", r)
 	}
 }

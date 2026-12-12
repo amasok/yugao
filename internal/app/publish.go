@@ -28,9 +28,12 @@ type Remote interface {
 	RepositoryID(ctx context.Context, owner, name string) (string, error)
 	// RemoteBranch is the commit branch points at on the remote at url (ls-remote).
 	RemoteBranch(ctx context.Context, url, branch string) (oid string, found bool, err error)
-	Push(ctx context.Context, p outbox.PushPayload) outbox.Report
-	Create(ctx context.Context, o outbox.Op, tokens []string) outbox.Report
-	Find(ctx context.Context, o outbox.Op, tokens []string, firstSent time.Time) outbox.Lookup
+	// The methods that read or write GitHub for an operation take it verified (approvalCore):
+	// an operation whose signature was not checked, or that was revoked, cannot reach them.
+	// Push sends v's payload (outbox.Verified.PushPayload).
+	Push(ctx context.Context, v outbox.Verified) outbox.Report
+	Create(ctx context.Context, v outbox.Verified, tokens []string) outbox.Report
+	Find(ctx context.Context, v outbox.Verified, tokens []string, firstSent time.Time) outbox.Lookup
 	// Now is GitHub's time now (first_sent_at).
 	Now() time.Time
 	RespondRemote
@@ -39,7 +42,7 @@ type Remote interface {
 	ReviewerRemote
 	// RequestPublished asks the reviewers of o, the review request of an approval to
 	// publish, to review pull request prID (the change's signed link).
-	RequestPublished(ctx context.Context, o outbox.Op, prID string) outbox.Report
+	RequestPublished(ctx context.Context, v outbox.Verified, prID string) outbox.Report
 }
 
 // PublishGit is what publishing reads of git besides Git (gitrepo.Repo).
@@ -70,7 +73,7 @@ type Signer interface {
 
 // ErrRevoked is why an operation of an approval that was discarded or done is held when
 // it is found to be sent again.
-var ErrRevoked = i18n.Errorf(tRevoked)
+var ErrRevoked = outbox.ErrRevoked
 
 // SendLock keeps sending to one process at a time (the store's send lock). It returns
 // ErrSendBusy when another holds it.
@@ -538,7 +541,7 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 	if err != nil {
 		return nil, err
 	}
-	return p.queue(ctx, by, pl, nil)
+	return p.core().queue(ctx, by, pl, nil)
 }
 
 // publishPlan is an approval to publish, checked before its transaction: what build makes
@@ -664,62 +667,7 @@ func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 	return ops, s, err
 }
 
-// approvalPlan is an approval of one confirmation screen, checked before its transaction.
-// build checks it against the store and git as they are in tx, and makes its operations
-// without writing anything: Approve*, ApproveVerified and ApprovalDigests share it, so the
-// fingerprint a screen is bound to is the one its approval queues.
-type approvalPlan interface {
-	build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error)
-	at() time.Time
-}
-
 func (pl *publishPlan) at() time.Time { return pl.now }
-
-// queue approves pl in one transaction: its operations are built as the store and git are
-// now, check (when given) sees them, the change's held, failed and pending operations are
-// discarded (their approvals revoked), and the new ones go in signed.
-func (p *Publish) queue(ctx context.Context, by actor.Actor, pl approvalPlan, check func(Tx, []outbox.Op) error) ([]outbox.Op, error) {
-	now := pl.at()
-	var ops []outbox.Op
-	err := p.store.Update(ctx, func(tx Tx) error {
-		built, s, err := pl.build(ctx, tx, by)
-		if err != nil {
-			return err
-		}
-		if check != nil {
-			if err := check(tx, built); err != nil {
-				return err
-			}
-		}
-		for _, o := range s.all {
-			if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
-				// Revoked first: should the transaction fail, the approval is held, not sent.
-				if err := p.signer.Revoke(o.ApprovalID); err != nil {
-					return err
-				}
-				if err := o.Discard(now); err != nil {
-					return err
-				}
-				if err := tx.UpdateOp(o); err != nil {
-					return err
-				}
-			}
-		}
-		ops = built
-		for i := range ops {
-			if ops[i].Signature, err = p.signer.Sign(outbox.SignedMessage(ops[i])); err != nil {
-				return err
-			}
-		}
-		for _, o := range ops {
-			if err := tx.InsertOp(o); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return ops, err
-}
 
 // tokenChars are the marker's characters.
 const tokenChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
@@ -921,67 +869,38 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	}
 	approval := s.byApprov[o.ApprovalID]
 
-	// The signature first (design.md 7.5): a row the TUI did not approve on this host (one
-	// written to the store from elsewhere, or changed since) is neither sent nor looked
-	// for. The other operations of its approval are checked as well, so that a create
-	// whose push was written from elsewhere stops too.
-	for _, x := range approval {
-		ok, err := p.signer.Verify(outbox.SignedMessage(x), x.Signature)
-		if err != nil || !ok {
-			msg := outbox.ErrBadSignature.Error()
-			if err != nil {
-				msg = termsafe.String(err.Error())
-			}
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
-		}
-	}
-	// From here on o is the row whose signature was checked: o itself was read in another
-	// transaction, and may have been written since.
-	verified := false
-	for _, x := range approval {
-		if x.ID == o.ID {
-			o, verified = x, true
-			break
-		}
-	}
-	if !verified {
-		// Moved out of its approval (or away) since it was read: not sent.
+	// The signature and the revocations first (design.md 7.5, approvalCore.verify): a row
+	// the TUI did not approve on this host (one written to the store from elsewhere, or
+	// changed since), or one of an approval discarded or done, is neither sent nor looked
+	// for. From here on o is the row that was verified, and only v reaches the Remote.
+	v, err := p.core().verify(o, approval)
+	switch {
+	case errors.Is(err, errNotInApproval):
 		return false, outbox.ErrBadSignature.Error(), nil
+	case err != nil:
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: verifyMessage(err)}, res)
 	}
-	// A signed approval the user discarded (or that was done), brought back by writing its
-	// state in the store, is not sent.
-	// Both the approval and the operation itself (design.md 5.2 of request-reviewers: the
-	// push and the create of an approval with a review request are revoked once the pull
-	// request is made, the approval when the request is through).
-	for _, rid := range []string{o.ApprovalID, opRevokeID(o)} {
-		if revoked, err := p.signer.Revoked(rid); err != nil || revoked {
-			msg := ErrRevoked.Error()
-			if err != nil {
-				msg = termsafe.String(err.Error())
-			}
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
-		}
-	}
+	o = v.Op()
 	if o.ApprovalKind == outbox.ApprovalRespond {
-		return p.sendRespond(ctx, o, approval, s, c, m, res)
+		return p.sendRespond(ctx, v, approval, s, c, m, res)
 	}
 	if o.ApprovalKind == outbox.ApprovalMerge {
-		return p.sendMerge(ctx, o, c, m, res)
+		return p.sendMerge(ctx, v, c, m, res)
 	}
 	if o.ApprovalKind == outbox.ApprovalReview {
-		return p.sendReview(ctx, o, s, c, m, res)
+		return p.sendReview(ctx, v, s, c, m, res)
 	}
 	if o.ApprovalKind != outbox.ApprovalPublish && o.ApprovalKind != "" {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tUnknownApproval.In(i18n.Default())}, res)
 	}
 	if o.Kind == outbox.KindRequest {
-		return p.sendPublishRequest(ctx, o, approval, c, m, res)
+		return p.sendPublishRequest(ctx, v, approval, c, m, res)
 	}
 
 	// A create that may have been made is looked for before anything else: a pull request
 	// yugao made is never lost, even when what was approved changed since.
 	if o.Kind == outbox.KindCreatePR && o.Verify {
-		lk := p.remote.Find(ctx, o, s.tokens(), o.FirstSentAt)
+		lk := p.remote.Find(ctx, v, s.tokens(), o.FirstSentAt)
 		switch {
 		case lk.Found != nil:
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: *lk.Found, Found: true}, res)
@@ -1028,9 +947,9 @@ func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendR
 	var r outbox.Report
 	switch o.Kind {
 	case outbox.KindPush:
-		r = p.remote.Push(ctx, *o.Push)
+		r = p.remote.Push(ctx, v)
 	case outbox.KindCreatePR:
-		r = p.remote.Create(ctx, o, s.tokens())
+		r = p.remote.Create(ctx, v, s.tokens())
 	default:
 		r = outbox.Report{Outcome: outbox.Refused, Message: tUnknownOp.In(i18n.Default())}
 	}

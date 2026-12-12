@@ -9,6 +9,7 @@ import "github.com/amasok/yugao/internal/i18n"
 var (
 	// An operation without its payload (a stored operation of another form).
 	tNoCreate        = i18n.New("PR の作成の中身がありません", "the PR creation has no content")
+	tNoPush          = i18n.New("push の中身がありません", "the push has no content")
 	tNoReview        = i18n.New("レビューの中身がありません", "the review has no content")
 	tNoLineComment   = i18n.New("行のコメントの中身がありません", "the line comment has no content")
 	tNoPending       = i18n.New("下書きのレビューの中身がありません", "the pending review has no content")

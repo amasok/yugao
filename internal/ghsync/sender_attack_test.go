@@ -30,7 +30,7 @@ func TestAttackFindMarkerForms(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, p := sender(t)
 			p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: tc.body, State: "CLOSED"})
-			got := s.Find(ctx, createOp(), []string{tok}, time.Time{})
+			got := s.Find(ctx, vf(t, createOp()), []string{tok}, time.Time{})
 			if (got.Found != nil) != tc.found {
 				t.Errorf("find = %+v", got)
 			}
@@ -44,11 +44,11 @@ func TestAttackFindWhoseAndState(t *testing.T) {
 	s, p := sender(t)
 	p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: outbox.Marker(tok), AuthorID: "", AuthorLogin: "ghost", State: "MERGED"})
 	p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: outbox.Marker(tok), AuthorID: "U_other", AuthorLogin: "me", State: "OPEN"})
-	if got := s.Find(ctx, createOp(), []string{tok}, time.Time{}); got.Found != nil {
+	if got := s.Find(ctx, vf(t, createOp()), []string{tok}, time.Time{}); got.Found != nil {
 		t.Fatalf("someone else's: %+v", got)
 	}
 	m := p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: outbox.Marker(tok), State: "MERGED"})
-	got := s.Find(ctx, createOp(), []string{tok}, time.Time{})
+	got := s.Find(ctx, vf(t, createOp()), []string{tok}, time.Time{})
 	if got.Found == nil || got.Found.Number != m.Number {
 		t.Errorf("a merged one of ours: %+v", got)
 	}
@@ -60,11 +60,11 @@ func TestAttackFindOtherViewer(t *testing.T) {
 	p.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: outbox.Marker(tok)})
 	o := createOp()
 	o.Viewer = outbox.Viewer{ID: "U_someone", Login: "someone"}
-	if got := s.Find(ctx, o, []string{tok}, time.Time{}); got.Found != nil {
+	if got := s.Find(ctx, vf(t, o), []string{tok}, time.Time{}); got.Found != nil {
 		t.Errorf("find = %+v", got)
 	}
 	o.Viewer = outbox.Viewer{}
-	if got := s.Find(ctx, o, []string{tok}, time.Time{}); got.Found != nil {
+	if got := s.Find(ctx, vf(t, o), []string{tok}, time.Time{}); got.Found != nil {
 		t.Errorf("a viewer without an id: %+v", got)
 	}
 }

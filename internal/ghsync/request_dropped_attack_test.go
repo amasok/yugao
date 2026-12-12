@@ -27,7 +27,7 @@ func TestAttackDroppedMessageIsTerminalSafe(t *testing.T) {
 	p.Collaborators("nobody")
 	evil := "bo\x1b]52;c;aGk=\x07b‮\nx"
 	op := publishedRequest([]outbox.Reviewer{{ID: "U_evil", Login: evil}}, nil)
-	r := s.RequestPublished(context.Background(), op, pr.ID)
+	r := s.RequestPublished(context.Background(), vf(t, op), pr.ID)
 	if r.Outcome != outbox.Refused || !strings.Contains(r.Message, "協力者でないため") {
 		t.Fatalf("report = %+v", r)
 	}
@@ -54,7 +54,7 @@ func TestAttackDroppedMessageClippedAt200(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		users = append(users, outbox.Reviewer{ID: "U_u" + strings.Repeat("x", i+1), Login: "日本語の名前" + strings.Repeat("あ", i)})
 	}
-	r := s.RequestPublished(context.Background(), publishedRequest(users, nil), pr.ID)
+	r := s.RequestPublished(context.Background(), vf(t, publishedRequest(users, nil)), pr.ID)
 	if r.Outcome != outbox.Refused {
 		t.Fatalf("report = %+v", r)
 	}
@@ -74,7 +74,7 @@ func TestAttackRequestPartialTeamOnlyAndNoList(t *testing.T) {
 	p.Collaborators("alice", "carol")
 	ctx := context.Background()
 	op := publishedRequest([]outbox.Reviewer{{ID: "U_alice", Login: "alice"}, {ID: "U_bob", Login: "bob"}, {ID: "U_carol", Login: "carol"}}, nil)
-	r := s.RequestPublished(ctx, op, pr.ID)
+	r := s.RequestPublished(ctx, vf(t, op), pr.ID)
 	if r.Outcome != outbox.Refused || !strings.Contains(r.Message, "@bob は協力者でない") || strings.Contains(r.Message, "@alice は") ||
 		!strings.Contains(r.Message, "@alice・@carol には頼みました") {
 		t.Errorf("partial: %+v", r)
@@ -82,13 +82,13 @@ func TestAttackRequestPartialTeamOnlyAndNoList(t *testing.T) {
 	// Teams only, even when nobody is a collaborator.
 	p.Collaborators()
 	op = publishedRequest(nil, []outbox.TeamReviewer{{ID: "T_core", Slug: "octo/core"}})
-	if r := s.RequestPublished(ctx, op, pr.ID); r.Outcome != outbox.Sent || r.Result.At.IsZero() {
+	if r := s.RequestPublished(ctx, vf(t, op), pr.ID); r.Outcome != outbox.Sent || r.Result.At.IsZero() {
 		t.Errorf("team only: %+v", r)
 	}
 	// No reviewRequests in the answer: not Sent.
 	p.OmitRequestList(true)
 	op = publishedRequest([]outbox.Reviewer{{ID: "U_alice", Login: "alice"}}, nil)
-	if r := s.RequestPublished(ctx, op, pr.ID); r.Outcome == outbox.Sent {
+	if r := s.RequestPublished(ctx, vf(t, op), pr.ID); r.Outcome == outbox.Sent {
 		t.Errorf("no list taken as sent: %+v", r)
 	}
 }
