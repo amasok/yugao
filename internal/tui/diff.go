@@ -555,8 +555,7 @@ func (m *Model) diffKey(s string) tea.Cmd {
 		d.build(m)
 		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
 	case "f":
-		m.files = d.file
-		m.push(scrFiles)
+		m.pushView(&filesView{cur: d.file})
 	case "V":
 		if d.anchor >= 0 {
 			d.anchor = -1
@@ -698,15 +697,34 @@ func (m *Model) inWholeDiff(path string, start, line int) bool {
 
 // Files.
 
-func (m *Model) renderFiles() string {
-	w := max(m.width, 20)
-	keys := "j/k 動く  enter そのファイルへ  q 戻る"
+// filesView is the file list of the diff shown (a screenView, view.go). cur is the file
+// under the cursor.
+type filesView struct {
+	cur int
+}
+
+func (*filesView) id() screen { return scrFiles }
+
+func (*filesView) title(m *Model) string {
 	sd := m.shown()
 	if sd == nil {
-		return m.frame("ファイル", []string{" 読み込み中…"}, keys)
+		return "ファイル"
 	}
-	room := m.room(keys)
-	off := scrollTo(0, m.files, room, len(sd.Files))
+	return "ファイル (" + itoa(len(sd.Files)) + ")"
+}
+
+func (*filesView) keys(*Model) string { return "j/k 動く  enter そのファイルへ  q 戻る" }
+
+func (*filesView) help(*Model) []string {
+	return []string{" ファイル   j/k 動く  enter そのファイルの差分へ"}
+}
+
+func (fv *filesView) lines(m *Model, w, room int) []string {
+	sd := m.shown()
+	if sd == nil {
+		return []string{" 読み込み中…"}
+	}
+	off := scrollTo(0, fv.cur, room, len(sd.Files))
 	var body []string
 	for i := off; i < len(sd.Files) && i < off+room; i++ {
 		f := sd.Files[i]
@@ -726,15 +744,15 @@ func (m *Model) renderFiles() string {
 			extra += "  未解決 " + itoa(n)
 		}
 		line := spread("  "+statusLetter(f.Status)+" "+p, extra, w-1)
-		if i == m.files {
+		if i == fv.cur {
 			line = cursorLine(line, w-1)
 		}
 		body = append(body, line)
 	}
-	return m.frame("ファイル ("+itoa(len(sd.Files))+")", body, keys)
+	return body
 }
 
-func (m *Model) filesKey(s string) tea.Cmd {
+func (fv *filesView) key(m *Model, s string) tea.Cmd {
 	n := 0
 	if sd := m.shown(); sd != nil {
 		n = len(sd.Files)
@@ -743,19 +761,19 @@ func (m *Model) filesKey(s string) tea.Cmd {
 	case "q", "esc":
 		m.pop()
 	case "j", "down":
-		m.files = min(m.files+1, n-1)
+		fv.cur = min(fv.cur+1, n-1)
 	case "k", "up":
-		m.files = max(m.files-1, 0)
+		fv.cur = max(fv.cur-1, 0)
 	case "g":
-		m.files = 0
+		fv.cur = 0
 	case "G":
-		m.files = max(n-1, 0)
+		fv.cur = max(n-1, 0)
 	case "enter":
 		if n == 0 {
 			return nil
 		}
 		m.pop()
-		m.gotoFile(m.files)
+		m.gotoFile(fv.cur)
 	}
 	return nil
 }

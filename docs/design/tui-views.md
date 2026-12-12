@@ -17,7 +17,7 @@ TUI の画面は、列挙 `screen` と、`render`・`key`・`helpLines`・`shows
 | 段 | 画面 | 足すもの |
 |---|---|---|
 | a (済) | 早送り (`scrFastForward`)・merge (`scrMerge`) | `view`・`screenView`・`legacy` |
-| b | ファイル一覧 (`scrFiles`)・スレッド一覧 (`scrThreads`) | なし (カーソルを画面の値へ) |
+| b (済) | ファイル一覧 (`scrFiles`)・スレッド一覧 (`scrThreads`) | なし (カーソルを画面の値へ) |
 | c | 相談の答え (`scrAsk`) | Markdown を描く画面の印 (`showsMD() bool` を持つ別の interface) |
 | d | 返信を送る (`scrSend`)・レビューを送る (`scrReviewSend`) | 入力欄の保存先 (`input.go` の `cur() == scrSend`) を画面の値へ |
 | e | PR を出す確認 (`scrPublish`) | なし |

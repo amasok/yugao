@@ -492,10 +492,6 @@ func (m *Model) render() string {
 		return m.renderOverview()
 	case scrDiff:
 		return m.renderDiff()
-	case scrFiles:
-		return m.renderFiles()
-	case scrThreads:
-		return m.renderThreads()
 	case scrThread:
 		return m.renderThread()
 	case scrPreview:
@@ -557,10 +553,6 @@ func helpLines(m *Model, v view, ask string) []string {
 			"            f ファイル一覧  z スレッドを畳む  esc 範囲をやめる  p Markdown のプレビュー (.md のとき)",
 			"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)",
 		}
-	case scrFiles:
-		lines = []string{" ファイル   j/k 動く  enter そのファイルの差分へ"}
-	case scrThreads:
-		lines = []string{" スレッド   j/k 動く  enter 開く"}
 	case scrThread:
 		lines = []string{" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  j/k スクロール"}
 	case scrPreview:
