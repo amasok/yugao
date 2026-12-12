@@ -44,8 +44,7 @@ func openNew(tb testing.TB, path string) *Store {
 // heldBusy is osOpening with a wait for the write lock that lasts until the test's
 // deadline: a test of what opens at the same moment do (each migrated once, none
 // refused), not of how long they wait, does not fail as busy when the machine's load
-// makes one migration outlast busyTimeout (#149). TestAttackWriteLockHeld and
-// TestBusyWait test busyTimeout itself.
+// makes one migration outlast busyTimeout (#149). TestBusyWait tests busyTimeout itself.
 func heldBusy(tb testing.TB) *opening {
 	o := osOpening()
 	o.busy = time.Hour
@@ -93,6 +92,42 @@ func TestBusyWait(t *testing.T) {
 		c1.Close()
 		c2.Close()
 		s.Close()
+	}
+
+	// The budget of the migration's tries follows busy too: with the write lock held by
+	// another connection for good, a wait of 200 ms ends as busy long before busyTimeout.
+	// The store is one migration behind, so that opening it must take the write lock.
+	path := filepath.Join(t.TempDir(), "locked.db")
+	migrations = sample[:1]
+	s, err := Open(context.Background(), path)
+	migrations = sample
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	db, err := sql.Open("sqlite", "file:"+path+"?_txlock=immediate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	short := osOpening()
+	short.busy = 200 * time.Millisecond
+	start := time.Now()
+	s, err = short.openPath(context.Background(), path)
+	if err == nil {
+		s.Close()
+		t.Fatal("opened with the write lock held")
+	}
+	if !isBusy(err) {
+		t.Errorf("err = %v, want busy", err)
+	}
+	if el := time.Since(start); el >= busyTimeout {
+		t.Errorf("a wait of 200 ms took %v: the budget is not busy", el)
 	}
 }
 

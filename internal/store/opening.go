@@ -30,7 +30,7 @@ type opening struct {
 	// the write lock in place of busyTimeout (the DSN's busy_timeout and migrateRetry's
 	// budget): a test of what opens at the same moment do, not of how long they wait, then
 	// does not fail as busy when the machine's load makes one migration outlast
-	// busyTimeout (#149). TestAttackWriteLockHeld tests busyTimeout itself.
+	// busyTimeout (#149). TestBusyWait tests the default and that both follow busy.
 	busy time.Duration
 }
 
