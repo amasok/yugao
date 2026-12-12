@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -11,8 +12,9 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 )
 
-// afterViewStore is a Store that runs a function once, right after the next View ends:
-// for Send, after drain read the next operation and before sendOne reads it again.
+// afterViewStore is a Store that runs a function once, right after the first View that
+// read the pending operations ends: for Send, after drain picked the next operation and
+// before sendOne reads it again.
 type afterViewStore struct {
 	Store
 	mu    sync.Mutex
@@ -20,8 +22,29 @@ type afterViewStore struct {
 	ran   bool
 }
 
+// pendingSeen is a ReadTx that records whether the pending operations were read.
+type pendingSeen struct {
+	ReadTx
+	seen bool
+}
+
+func (t *pendingSeen) OpsInState(states ...outbox.State) ([]outbox.Op, error) {
+	if slices.Contains(states, outbox.Pending) {
+		t.seen = true
+	}
+	return t.ReadTx.OpsInState(states...)
+}
+
 func (s *afterViewStore) View(ctx context.Context, fn func(ReadTx) error) error {
-	err := s.Store.View(ctx, fn)
+	var seen bool
+	err := s.Store.View(ctx, func(tx ReadTx) error {
+		w := &pendingSeen{ReadTx: tx}
+		defer func() { seen = w.seen }()
+		return fn(w)
+	})
+	if !seen {
+		return err
+	}
 	s.mu.Lock()
 	f := s.after
 	s.after = nil
@@ -38,7 +61,9 @@ func (s *afterViewStore) View(ctx context.Context, fn func(ReadTx) error) error 
 // A row written between drain's reading and sendOne's is checked as it is now, not as
 // drain read it: the push, or the other row of its approval, changed from elsewhere in
 // that gap holds the push with the bad signature, and nothing is sent. Without the second
-// reading (sendOne verifying the copy drain read), the push would go out (#158).
+// reading (sendOne verifying the copy drain read), the push would go out (#158). The case
+// of the create is the one only sendOne's reading catches: the push's own row is read
+// again by begin as well.
 func TestAttackSendReadsTheRowsAgainAfterDrain(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
