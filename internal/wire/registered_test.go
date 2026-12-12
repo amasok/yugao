@@ -48,6 +48,14 @@ func pushPRHead(t *testing.T, originDir string, number int, branch string) strin
 	return strings.TrimSpace(gitRun(t, other, "rev-parse", "HEAD"))
 }
 
+// The TUI and the MCP server in a worktree of a registered bare repository: the form P/.git
+// through every layer. The other forms' parts are below: the registration's match of their
+// worktrees (workspace TestRegisteredBareMatchesItsWorktrees), the fetch of a pull request
+// from their worktrees (gitrepo TestFetchPRBareForms), the store and own tree of their
+// worktrees (TestOpenBareWorktrees), and the MCP server's get_status and start_review in
+// them (mcpserver TestAttackMCPRegisteredBoundaryEndToEnd,
+// TestGetStatusReviewsRegisteredBareWorktree). ghq not run with no ghq on PATH, and the
+// unregistered clone refused, do not depend on the form: P/.git alone checks them.
 func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 	t.Parallel()
 	forms := []struct {
@@ -55,8 +63,6 @@ func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 		form int
 	}{
 		{"P/.git", gitfixture.FormDotGit},
-		{"P/.bare", gitfixture.FormDotBare},
-		{"name.git", gitfixture.FormNameGit},
 	}
 
 	for _, tc := range forms {

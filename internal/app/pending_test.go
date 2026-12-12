@@ -329,6 +329,38 @@ func TestPendingMadeAgainMarksGone(t *testing.T) {
 	}
 }
 
+// An incomplete reading does not tell the stacked replies gone, even when it saw no pending
+// review and no thread; a complete one does, and a later sync does not make them stacked
+// again. (The reading met its bound of queries: ghsync's TestImporterQueryBound.)
+func TestPendingIncompleteReadNotGone(t *testing.T) {
+	t.Parallel()
+	f, line, _ := fixed(t)
+	f.approvePending(t, false)
+	if res := f.send(t); len(res.Responded) == 0 {
+		t.Fatalf("send = %+v", res)
+	}
+	f.hub.deletePending(1)
+	f.hub.edit(1, func(p *hubPR) { p.threads = nil })
+	f.hub.setIncomplete(true)
+	if res := f.syncPR(t); res.Complete {
+		t.Fatalf("complete: %+v", res)
+	}
+	if n := f.onPending(t, line.ID); n != int(review.StackedPending) {
+		t.Fatalf("on_pending = %d after an incomplete reading", n)
+	}
+	f.hub.setIncomplete(false)
+	if res := f.syncPR(t); !res.Complete {
+		t.Fatalf("not complete: %+v", res)
+	}
+	if n := f.onPending(t, line.ID); n != int(review.GonePending) {
+		t.Errorf("on_pending = %d after a complete reading", n)
+	}
+	f.syncPR(t)
+	if n := f.onPending(t, line.ID); n != int(review.GonePending) {
+		t.Errorf("on_pending = %d after another sync", n)
+	}
+}
+
 // What was stacked stays stacked while it is on the pending review read.
 func TestPendingStillThereStaysStacked(t *testing.T) {
 	t.Parallel()

@@ -3,8 +3,10 @@ package gitrepo
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -54,6 +56,51 @@ func TestOpenBareForms(t *testing.T) {
 	}
 	if o, err := Open(ctx, osEnv, r.Dir); err != nil || o.Bare() {
 		t.Errorf("Open(plain) = %v, %v", o, err)
+	}
+}
+
+// Another person's pull request is fetched from a worktree of a bare repository of forms 2
+// and 3 (form 1 is wire's TestMCPRegisteredBareWorktreesAndMatching): its refs are in the
+// bare repository, read alike from the other worktree, and no worktree moves.
+func TestFetchPRBareForms(t *testing.T) {
+	t.Parallel()
+	for name, form := range map[string]int{"P/.bare": gitfixture.FormDotBare, "name.git": gitfixture.FormNameGit} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b := gitfixture.NewBare(t, form)
+			gh := filepath.Join(t.TempDir(), "gh.git")
+			gitIn(t, filepath.Dir(gh), "init", "-q", "--bare", gh)
+			gitIn(t, b.Main.Dir, "push", "-q", gh, "main")
+			other := filepath.Join(t.TempDir(), "other")
+			gitIn(t, filepath.Dir(other), "clone", "-q", gh, other)
+			gitIn(t, other, "switch", "-q", "-c", "fix")
+			writeFile(t, filepath.Join(other, "pr.txt"), "pr\n")
+			gitIn(t, other, "add", "pr.txt")
+			head := commit(t, other, "PR commit")
+			gitIn(t, other, "push", "-q", "origin", "fix:refs/pull/7/head")
+			base := b.Main.OID("main")
+			for _, dir := range []string{b.Common, b.Feature.Dir} {
+				RedirectRepoForTests(t, dir, ffURL, gh)
+			}
+			feat, main := b.Feature.Head(), b.Main.Head()
+			r, err := Open(ctx, osEnv, b.Feature.Dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := outbox.PRFetchRequest{Number: 7, URL: ffURL, Allowed: ffAllowed, HeadOID: head, BaseOID: base, BaseRef: "main"}
+			if err := r.FetchPR(ctx, req); err != nil {
+				t.Fatalf("FetchPR = %v", err)
+			}
+			if got := strings.TrimSpace(b.Git("rev-parse", "refs/yugao/pr/7/head")); got != head {
+				t.Errorf("head ref = %s, want %s", got, head)
+			}
+			if got := strings.TrimSpace(b.Main.Git("rev-parse", "refs/yugao/pr/7/base")); got != base {
+				t.Errorf("base ref from the other worktree = %s, want %s", got, base)
+			}
+			if b.Feature.Head() != feat || b.Main.Head() != main {
+				t.Error("a worktree moved")
+			}
+		})
 	}
 }
 

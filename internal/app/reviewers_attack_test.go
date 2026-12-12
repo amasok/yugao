@@ -717,7 +717,8 @@ func TestAttackLookupTeamScopesMissing(t *testing.T) {
 }
 
 // No name can be confirmed (GitHub fails): the screens open with gray rows, and nothing
-// is asked. (wire: the statuses as ghsync reads them, and the token not in the reason.)
+// is asked. (The statuses 500, 429, 403, 401 as ghsync reads them, and the token not in the
+// reason: ghsync's TestAttackLookupReviewersFailsAsAWhole.)
 func TestAttackLookupWholeFailure(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
