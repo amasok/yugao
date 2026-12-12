@@ -53,6 +53,7 @@ func mustContain(t *testing.T, got string, wants ...string) {
 }
 
 func TestRenderFormats(t *testing.T) {
+	t.Parallel()
 	res := render(t, "# 見出し\n\n- a\n- b\n\n`code` と **太字**\n")
 	if res.Reason != Rendered {
 		t.Fatalf("reason %v", res.Reason)
@@ -69,6 +70,7 @@ func TestRenderFormats(t *testing.T) {
 
 // Spec: a link whose text differs from its URL shows the URL, and no OSC 8 is written.
 func TestRenderLinkShowsURL(t *testing.T) {
+	t.Parallel()
 	res := render(t, "[github.com/amasok/yugao](https://evil.example/x) and [](https://empty.example) and [js](javascript:alert(1))\n")
 	got := plain(res.Text)
 	mustContain(t, got, "github.com/amasok/yugao ⟨https://evil.example/x⟩", "⟨https://empty.example⟩", "js ⟨javascript:alert(1)⟩")
@@ -78,6 +80,7 @@ func TestRenderLinkShowsURL(t *testing.T) {
 }
 
 func TestRenderAutolinksAndTables(t *testing.T) {
+	t.Parallel()
 	res := render(t, "<https://auto.example/a> www.bare.example\n\n| a | b |\n|---|---|\n| [l](https://cell.example) | 2 |\n")
 	got := plain(res.Text)
 	mustContain(t, got, "https://auto.example/a", "www.bare.example", "l ⟨https://cell.example⟩")
@@ -88,6 +91,7 @@ func TestRenderAutolinksAndTables(t *testing.T) {
 
 // Spec: an image is not fetched and HTML is shown as text.
 func TestRenderImageAndHTML(t *testing.T) {
+	t.Parallel()
 	res := render(t, "![x](https://example.com/a.png) <img src=x onerror=y>\n\n<details>\n<summary>more</summary>\nhidden\n</details>\n\n[![badge *b*](https://img.example/b.svg)](https://link.example)\n")
 	got := plain(res.Text)
 	mustContain(t, got,
@@ -98,6 +102,7 @@ func TestRenderImageAndHTML(t *testing.T) {
 
 // Entities cannot bring back what termsafe took out: &#27; is ESC, &#x9d; a C1 control.
 func TestRenderAttackEntities(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{
 		"a &#27;]8;;https://evil.example&#7;click&#27;]8;;&#7; b",
 		"&#x1b;]52;c;aGVsbG8=&#x07;",
@@ -119,6 +124,7 @@ func TestRenderAttackEntities(t *testing.T) {
 // SGR passes sgrOnly, so an SGR made from entities (hidden text, colors) must be stopped
 // before glamour: in text, code spans, strikethrough and table cells.
 func TestRenderAttackEntitySGR(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{
 		"a &#x1b;[8mhidden",
 		"`&#x1b;[31m code`",
@@ -138,6 +144,7 @@ func TestRenderAttackEntitySGR(t *testing.T) {
 
 // Entities in a URL are shown decoded; an autolink is cut like any URL.
 func TestRenderURLEntitiesAndAutolinkClip(t *testing.T) {
+	t.Parallel()
 	got := plain(render(t, "[q](https://a.example/?x=1&amp;y=2) ![i](https://b.example/?a&amp;b)").Text)
 	mustContain(t, got, "⟨https://a.example/?x=1&y=2⟩", "⟨https://b.example/?a&b⟩")
 	long := "https://auto.example/" + strings.Repeat("a", 3000)
@@ -148,6 +155,7 @@ func TestRenderURLEntitiesAndAutolinkClip(t *testing.T) {
 }
 
 func TestRenderByteOrderMark(t *testing.T) {
+	t.Parallel()
 	got := plain(render(t, "\xef\xbb\xbf# h").Text)
 	if strings.Contains(got, "#") || strings.Contains(got, "\xef\xbb\xbf") {
 		t.Errorf("got %q", got)
@@ -156,6 +164,7 @@ func TestRenderByteOrderMark(t *testing.T) {
 
 // The raw body that comes back (too large, too deep) is through termsafe too.
 func TestRenderAttackRawIsClean(t *testing.T) {
+	t.Parallel()
 	body := strings.Repeat("x", MaxBodyBytes) + "\x1b]52;c;aGk=\x07\u009b2J‮"
 	res := render(t, body)
 	if res.Reason != TooLarge || !res.Raw() {
@@ -194,6 +203,7 @@ func TestRenderLimits(t *testing.T) {
 }
 
 func TestRenderClipsURL(t *testing.T) {
+	t.Parallel()
 	long := "https://long.example/" + strings.Repeat("a", 3000)
 	got := plain(render(t, "[x]("+long+")").Text)
 	got = strings.ReplaceAll(got, "\n", "")
@@ -204,6 +214,7 @@ func TestRenderClipsURL(t *testing.T) {
 
 // Code is not colored: the line stays in one piece, not split by chroma's styles.
 func TestRenderCodeNotColored(t *testing.T) {
+	t.Parallel()
 	res := render(t, "```go\nfunc main() { return \"s\" }\n```\n")
 	if !strings.Contains(res.Text, "func main() { return \"s\" }") {
 		t.Errorf("code split by styles: %q", res.Text)
@@ -211,20 +222,6 @@ func TestRenderCodeNotColored(t *testing.T) {
 }
 
 // The style is fixed: GLAMOUR_STYLE and the like are not read. The themes differ.
-func TestRenderIgnoresEnvironment(t *testing.T) {
-	body := "# h\n\n*e* `c`\n"
-	before := New().Render(context.Background(), body, 60, Dark).Text
-	t.Setenv("GLAMOUR_STYLE", "light")
-	t.Setenv("NO_COLOR", "1")
-	t.Setenv("COLORTERM", "")
-	if after := New().Render(context.Background(), body, 60, Dark).Text; after != before {
-		t.Error("output changed with the environment")
-	}
-	if light := New().Render(context.Background(), body, 60, Light).Text; light == before {
-		t.Error("light theme equals dark")
-	}
-}
-
 // glamour prints a warning to stdout for a node it does not know; none must reach the screen.
 func TestRenderWritesNothingToStdout(t *testing.T) {
 	r, w, err := os.Pipe()
@@ -244,6 +241,7 @@ func TestRenderWritesNothingToStdout(t *testing.T) {
 
 // Spec: a reference link and an ordered list keep working when a file is drawn block by block.
 func TestRenderDocBlocks(t *testing.T) {
+	t.Parallel()
 	d, err := NewDoc([]byte("See [the spec][s].\n\n1. one\n1. two\n1. three\n\n[s]: https://spec.example\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -265,6 +263,7 @@ func TestRenderDocBlocks(t *testing.T) {
 }
 
 func TestRenderCachesByBodyWidthTheme(t *testing.T) {
+	t.Parallel()
 	r := New()
 	var calls atomic.Int32
 	r.draw = func(text string, width int, theme Theme) Result {
@@ -293,6 +292,7 @@ func TestRenderCachesByBodyWidthTheme(t *testing.T) {
 }
 
 func TestRenderPanicIsRaw(t *testing.T) {
+	t.Parallel()
 	r := New()
 	r.draw = func(string, int, Theme) Result { panic("boom") }
 	if res := r.Render(context.Background(), "x\x1b", 40, Dark); res.Reason != Failed || res.Text != "x" {
@@ -376,6 +376,7 @@ func TestRenderQueueBounded(t *testing.T) {
 
 // Many goroutines rendering the same and different bodies at once (run with -race).
 func TestRenderConcurrent(t *testing.T) {
+	t.Parallel()
 	r := New()
 	ctx := context.Background()
 	var wg sync.WaitGroup
@@ -396,6 +397,7 @@ func TestRenderConcurrent(t *testing.T) {
 }
 
 func TestRenderContextCancel(t *testing.T) {
+	t.Parallel()
 	r := New()
 	release := make(chan struct{})
 	defer close(release)
@@ -426,6 +428,7 @@ func waitGoroutines(t *testing.T, base int) {
 }
 
 func TestSGROnly(t *testing.T) {
+	t.Parallel()
 	tests := []struct{ in, want string }{
 		{"\x1b[1;38;5;252mbold\x1b[0m\x1b[m", "\x1b[1;38;5;252mbold\x1b[0m\x1b[m"},
 		{"\x1b[38:2::1:2:3mx", "\x1b[38:2::1:2:3mx"},
@@ -449,6 +452,7 @@ func TestSGROnly(t *testing.T) {
 }
 
 func TestClampWidth(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[int]int{-5: 80, 0: 80, 3: minWidth, 80: 80, 100000: maxWidth} {
 		if got := clampWidth(in); got != want {
 			t.Errorf("clampWidth(%d) = %d, want %d", in, got, want)

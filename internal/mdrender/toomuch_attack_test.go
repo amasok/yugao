@@ -93,22 +93,13 @@ func TestAttackShapesDrawQuickly(t *testing.T) {
 	if raceEnabled {
 		budget *= 10
 	}
-	for name, body := range attackBodies() {
+	bodies := attackBodies()
+	for name, body := range bodies {
 		if len(body) > MaxBodyBytes {
-			body = body[:MaxBodyBytes]
-		}
-		for _, width := range []int{10, 40, 80, 200, 500} {
-			start := time.Now()
-			res := draw(body, width, Dark)
-			d := time.Since(start)
-			if d > budget {
-				t.Errorf("%s at width %d: %v (reason %d)", name, width, d, res.Reason)
-			}
-			if res.Raw() && res.Reason == TooMuch && res.Text != strings.TrimSpace(res.Text) && false {
-				t.Log(fmt.Sprint(name))
-			}
+			bodies[name] = body[:MaxBodyBytes]
 		}
 	}
+	drawsWithin(t, bodies, []int{10, 40, 80, 200, 500}, budget, nil)
 }
 
 func within(t *testing.T, name, body string, widths ...int) {
@@ -150,6 +141,7 @@ func TestAttackDeepListLongParagraph(t *testing.T) {
 
 // An ordinary README of a few hundred lines is drawn, not shown raw, at width 200.
 func TestAttackOrdinaryReadmeIsDrawn(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString("# Project\n\n[![build](http://x/b.svg)](http://x)\n\nIntro text that is a little long and wraps around the line a bit.\n\n")
 	for i := range 20 {

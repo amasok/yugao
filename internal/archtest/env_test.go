@@ -417,13 +417,16 @@ var parallelPackages = []string{
 	"internal/tui",   // 段 5 (cross*_test.go: serialFiles)
 	// 段 7: 38.6 s (-race 43 s) serial.
 	"internal/workspace",
+	// #149: 572 s with -race, all serial (TestAttackShapesDrawQuickly alone 150 s).
+	"internal/mdrender",
 }
 
 // serialFiles are the test files of parallelPackages, by package, whose tests stay serial
 // as a whole (a pattern of filepath.Match on the file's name, with why): the rules are not
 // checked in them. Their helpers that the other tests call are still followed.
 var serialFiles = map[string][]struct{ pattern, why string }{
-	"internal/tui": {{"cross*_test.go", "the cross-repo view: t.Setenv of XDG, HOME, PATH (段 6)"}},
+	"internal/tui":      {{"cross*_test.go", "the cross-repo view: t.Setenv of XDG, HOME, PATH (段 6)"}},
+	"internal/mdrender": {{"environ_test.go", "t.Setenv: drawing does not read GLAMOUR_STYLE, NO_COLOR, COLORTERM"}},
 }
 
 // serialTests are the tests of parallelPackages that stay serial, by package, with why
@@ -486,6 +489,33 @@ var serialTests = map[string]map[string]string{
 		// the repository does, beside parallel tests (段 6 with the cross-repo view's).
 		"TestAskAttackCrossLeaveStopsAsk": "pump's 300 ms a command",
 		"TestAskAttackCrossCloseStopsAsk": "pump's 300 ms a command",
+	},
+	"internal/mdrender": {
+		// The default language (i18n.SetDefault: the image mark is in i18n.Default()).
+		"TestRenderImageInEnglish":      "i18n.SetDefault: the image mark",
+		"TestAttackImageMarkByLanguage": "i18n.SetDefault: the image mark",
+		// os.Stdout, swapped for a pipe to see that glamour writes nothing to it.
+		"TestRenderWritesNothingToStdout":    "os.Stdout swapped",
+		"TestAttackUnknownNodesWriteNothing": "os.Stdout swapped",
+		// The goroutines of the process (runtime.NumGoroutine).
+		"TestAttackRendererStorm":   "runtime.NumGoroutine",
+		"TestAttackResizeAndCancel": "runtime.NumGoroutine",
+		"TestRenderQueueBounded":    "runtime.NumGoroutine",
+		// Time: a draw or a parse against a budget, which fails beside parallel tests (#127).
+		// The draws of many bodies run a few at a time inside (drawsWithin, #149).
+		"TestRenderSlowBodyOneGoroutine":              "a time measured: Render's 30 ms wait; runtime.NumGoroutine",
+		"TestRenderLimits":                            "a time measured: a 64 KiB body drawn within Render's 2 s wait",
+		"TestBlocksAttackDeepAndSlowInput":            "a time measured: 10 seconds",
+		"TestDocSourceAttackManyDefinitionsLongBlock": "a time measured: 1 second",
+		"TestAttackBodyBoundary":                      "a time measured: 60 seconds; Render's 2 s wait",
+		"TestAttackManyDefinitions":                   "a time measured: 10 seconds",
+		"TestAttackNewDocBoundaries":                  "a time measured: 30 seconds",
+		"TestHeavyBodiesDrawQuickly":                  "a time measured: each draw",
+		"TestAttackShapesDrawQuickly":                 "a time measured: each draw",
+		"TestAttackEmptyItemsNarrow":                  "a time measured: each draw",
+		"TestAttackDeepQuoteLongParagraph":            "a time measured: each draw",
+		"TestAttackDeepListLongParagraph":             "a time measured: each draw",
+		"TestAttackDocBlocksDrawQuickly":              "a time measured: each draw",
 	},
 }
 
