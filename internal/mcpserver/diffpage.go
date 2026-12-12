@@ -91,7 +91,8 @@ func (p pos) valid(files []readmodel.DiffFile) bool {
 	if len(hunks) == 0 {
 		return p.H == 0 && p.L == 0
 	}
-	return p.H < len(hunks) && p.L < len(hunks[p.H].Lines)
+	// A page may start at a hunk with no lines (page cuts between hunks).
+	return p.H < len(hunks) && (p.L < len(hunks[p.H].Lines) || p.L == 0)
 }
 
 // diffKey is what a cursor keeps of what else makes the diff it was made on: the range and
@@ -250,8 +251,12 @@ func page(files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFi
 				if len(cur.Hunks) > 0 || !empty() {
 					return withHunks(out, cur), &pos{F: fi, H: hi, L: li}
 				}
-				part.Lines = append(part.Lines, cutLine(h.Lines[li]))
-				n = 1
+				// Alone on the page: a line is given cut; a hunk with no line left is
+				// given as it is.
+				if li < len(h.Lines) {
+					part.Lines = append(part.Lines, cutLine(h.Lines[li]))
+					n = 1
+				}
 			}
 			cur.Hunks = append(cur.Hunks, part)
 			out = append(out, cur)
