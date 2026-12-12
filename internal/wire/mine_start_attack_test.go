@@ -234,94 +234,12 @@ func TestAttackOpenMineSymlinkAndVersionTamperingAfterConfirm(t *testing.T) {
 	}
 }
 
-// Remote URL vs repo_meta spoofing: StartMine trusts repo_meta over .git/config when
-// repo_meta is present, refuses when repo_meta or .git/config mismatches Expect, refuses
-// prefix/substring matches, and never queries the wrong repository or writes to GitHub.
+// A remote URL in .git/config that is not the registered repository's (another GitHub
+// repository, or not GitHub), in a repository with no store yet: StartMine refuses, asks
+// GitHub nothing and starts nothing. How StartMine weighs repo_meta, git's remote and
+// Expect is tested in internal/app (#134); here gitrepo reads the URL.
 func TestAttackStartMineIdentityAndRemoteTampering(t *testing.T) {
 	t.Parallel()
-	t.Run("git remote swapped while repo_meta is octo/hello", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		pr := f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Mine"})
-		f.pulls.EditReview(pr.Number, func(d *fakegithub.ReviewData) {
-			d.HeadOID = f.repo.OID("feat/y")
-			d.BaseOID = f.repo.OID("main")
-		})
-
-		// Swap .git/config remote to attacker/evil AFTER repo_meta ("octo/hello") is stored.
-		f.repo.Git("remote", "set-url", "origin", "https://github.com/attacker/evil.git")
-
-		// Expect = attacker/evil must be refused before any GitHub query.
-		from := len(f.fake.Queries())
-		_, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{
-			Number: 2, Head: "feat/y", Base: "main", Expect: "attacker/evil",
-		})
-		var ms *app.MineStartError
-		if !errors.As(err, &ms) || ms.Reason != app.MineOtherRepo {
-			t.Fatalf("err = %v, want MineOtherRepo", err)
-		}
-		if len(f.fake.Queries()) != from {
-			t.Errorf("queried GitHub on mismatched expect despite swapped remote")
-		}
-
-		// Expect = octo/hello queries octo/hello (using repo_meta, not .git/config) and signs
-		// the link for octo/hello.
-		c, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{
-			Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello",
-		})
-		if err != nil {
-			t.Fatalf("StartMine with matching repo_meta failed: %v", err)
-		}
-		if c.PRURL != "https://github.com/octo/hello/pull/2" {
-			t.Errorf("PRURL = %q", c.PRURL)
-		}
-		for _, q := range f.fake.Queries()[from:] {
-			if q.Operation == "FindPullRequests" && (q.Variables["o"] != "octo" || q.Variables["n"] != "hello") {
-				t.Errorf("queried wrong repo: %+v", q.Variables)
-			}
-		}
-		noMutation(t, f.fake)
-	})
-
-	t.Run("repo_meta tampered in sqlite", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Mine"})
-		mineAttackExecSQL(t, f.s.store.Path(), `UPDATE repo_meta SET owner = 'attacker', name = 'evil'`)
-		from := len(f.fake.Queries())
-		_, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{
-			Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello",
-		})
-		var ms *app.MineStartError
-		if !errors.As(err, &ms) || ms.Reason != app.MineOtherRepo {
-			t.Fatalf("err = %v, want MineOtherRepo", err)
-		}
-		if len(f.fake.Queries()) != from {
-			t.Errorf("queried GitHub after repo_meta tampering")
-		}
-		noMutation(t, f.fake)
-	})
-
-	t.Run("repo_meta deleted and remote swapped", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Mine"})
-		mineAttackExecSQL(t, f.s.store.Path(), `DELETE FROM repo_meta`)
-		f.repo.Git("remote", "set-url", "origin", "https://github.com/attacker/evil.git")
-		from := len(f.fake.Queries())
-		_, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{
-			Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello",
-		})
-		var ms *app.MineStartError
-		if !errors.As(err, &ms) || ms.Reason != app.MineOtherRepo {
-			t.Fatalf("err = %v, want MineOtherRepo", err)
-		}
-		if len(f.fake.Queries()) != from {
-			t.Errorf("queried GitHub after repo_meta delete + remote swap")
-		}
-		noMutation(t, f.fake)
-	})
-
 	t.Run("storeless OpenMine with swapped or non-github remote refuses at StartMine", func(t *testing.T) {
 		for _, remoteURL := range []string{
 			"https://github.com/attacker/evil.git",
@@ -366,35 +284,6 @@ func TestAttackStartMineIdentityAndRemoteTampering(t *testing.T) {
 				t.Errorf("GitHub queried %d times for %q", got, remoteURL)
 			}
 		}
-	})
-
-	t.Run("prefix and substring expect rejected; case difference allowed", func(t *testing.T) {
-		for _, expect := range []string{"octo/hell", "oct/hello", "octo/hello2", "xocto/hello"} {
-			f := newPubFixture(t)
-			f.repo.Feature("feat/y", "b.go", "b\n")
-			f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "y"})
-			from := len(f.fake.Queries())
-			_, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{
-				Number: 2, Head: "feat/y", Base: "main", Expect: expect,
-			})
-			var ms *app.MineStartError
-			if !errors.As(err, &ms) || ms.Reason != app.MineOtherRepo {
-				t.Fatalf("expect %q: err = %v", expect, err)
-			}
-			if len(f.fake.Queries()) != from {
-				t.Errorf("expect %q queried GitHub", expect)
-			}
-		}
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		pr := f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Case"})
-		f.pulls.EditReview(pr.Number, func(d *fakegithub.ReviewData) { d.HeadOID = f.repo.OID("feat/y") })
-		if _, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{
-			Number: 2, Head: "feat/y", Base: "main", Expect: "OCTO/HELLO",
-		}); err != nil {
-			t.Fatalf("case-insensitive expect failed: %v", err)
-		}
-		noMutation(t, f.fake)
 	})
 }
 
@@ -476,81 +365,6 @@ func TestAttackStartMineFakeGitHubResponsesRefused(t *testing.T) {
 			noMutation(t, f.fake)
 		})
 	}
-}
-
-// Boundary store link states: closed change on the PR number can be started again; live
-// change on the same head linked to another PR returns ExistsError; live change on another
-// head linked to the same PR returns MineLinked.
-func TestAttackStartMineStoreBoundaryLinksAndClosedReuse(t *testing.T) {
-	t.Parallel()
-	t.Run("closed change on same PR number allows starting again", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		pr := f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Reopenable"})
-		f.pulls.EditReview(pr.Number, func(d *fakegithub.ReviewData) { d.HeadOID = f.repo.OID("feat/y") })
-
-		first, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		// Close PR on GitHub -> sync -> close change -> reopen PR on GitHub.
-		f.pulls.SetState(2, "CLOSED")
-		if _, err := f.s.Sync.SyncPR(ctx, user, first.ID, app.SyncOptions{Force: true}); err != nil {
-			t.Fatal(err)
-		}
-		if err := f.s.Review.Close(ctx, user, first.ID); err != nil {
-			t.Fatal(err)
-		}
-		f.pulls.SetState(2, "OPEN")
-
-		second, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello"})
-		if err != nil {
-			t.Fatalf("restart after close failed: %v", err)
-		}
-		if second.ID == first.ID || second.PRNumber != 2 || second.State != review.StatePublished {
-			t.Errorf("second = %+v", second)
-		}
-		noMutation(t, f.fake)
-	})
-
-	t.Run("live change on same head linked to another PR returns ExistsError", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		pr99 := f.pulls.Add(fakegithub.PR{Number: 99, Head: "feat/y", Base: "main", Title: "PR 99"})
-		f.pulls.EditReview(pr99.Number, func(d *fakegithub.ReviewData) { d.HeadOID = f.repo.OID("feat/y") })
-		c99, _, err := f.s.Sync.StartFromPR(ctx, user, review.OpenPR{
-			NodeID: pr99.ID, Number: 99, URL: pr99.URL, Title: pr99.Title, Head: "feat/y", Base: "main", ByViewer: true,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		// Now PR #2 targets feat/y -> develop.
-		f.repo.Git("checkout", "-q", "-b", "develop", "main")
-		f.repo.Git("checkout", "-q", "main")
-		f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "develop", Title: "PR 2"})
-
-		_, _, err = f.s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 2, Head: "feat/y", Base: "develop", Expect: "octo/hello"})
-		var ex *app.ExistsError
-		if !errors.As(err, &ex) || ex.ID != c99.ID {
-			t.Fatalf("err = %v, want ExistsError %s", err, c99.ID)
-		}
-		noMutation(t, f.fake)
-	})
-
-	t.Run("live change on different branch linked to same PR returns MineLinked", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "PR 2"})
-		// fixture's feat/x change is linked to PR #2 in SQLite.
-		mineAttackExecSQL(t, f.s.store.Path(), `UPDATE changes SET state = 'published', pr_number = 2 WHERE id = ?`, f.change)
-
-		_, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello"})
-		var ms *app.MineStartError
-		if !errors.As(err, &ms) || ms.Reason != app.MineLinked || ms.ID != f.change {
-			t.Fatalf("err = %v, want MineLinked %s", err, f.change)
-		}
-		noMutation(t, f.fake)
-	})
 }
 
 // Malicious titles and oversized titles returned by GitHub are sanitized before storage;

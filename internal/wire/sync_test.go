@@ -166,9 +166,14 @@ func TestSyncFromTheMCPServer(t *testing.T) {
 	if len(f.fake.Queries()) != before {
 		t.Error("GitHub was asked again within 60 seconds")
 	}
-	// The CLI may not sync.
+	// The CLI may not sync (Open gives its sync no agents' counter).
 	if _, err := f.s.Sync.SyncPR(ctx, agent, f.change, app.SyncOptions{}); !errors.Is(err, actor.ErrNoSyncFromCLI) {
 		t.Errorf("agent:cli: %v", err)
+	}
+	// The MCP server's sync cannot link (OpenMCP gives it no signer).
+	cand := app.LinkCandidate{ChangeID: f.change, Repo: "octo/hello", PR: review.OpenPR{Number: 1, Head: "feat/x", Base: "main"}}
+	if _, err := m.Sync.LinkPR(ctx, user, cand); !errors.Is(err, app.ErrNoSigner) {
+		t.Errorf("link from the MCP server: %v", err)
 	}
 	// No mutation reached GitHub.
 	for _, q := range f.fake.Queries() {
