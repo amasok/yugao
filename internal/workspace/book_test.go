@@ -82,7 +82,7 @@ func TestBookDoesNotKeepRefused(t *testing.T) {
 // Looking up each entry of a full registration is not N times N checks of the paths:
 // every Lookup used to check every kept path for the settings' folder (#146).
 func TestBookLookupEachOfFullRegistry(t *testing.T) {
-	t.Parallel()
+	// Not parallel: it measures time (archtest serialTests).
 	x := newReg(t)
 	b := NewBook(x.r, nil)
 	if err := b.Add(Entry{GitHub: "acme/first"}); err != nil {

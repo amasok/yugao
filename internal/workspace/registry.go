@@ -191,12 +191,13 @@ func (r *Registry) insideAny(es []Entry) string {
 	if r.dir == "" {
 		return ""
 	}
+	dirs := []string{r.dir, realPath(r.dir)}
 	for _, e := range es {
 		if e.Path == "" {
 			continue
 		}
 		rp := realPath(e.Path)
-		for _, d := range []string{r.dir, realPath(r.dir)} {
+		for _, d := range dirs {
 			if within(d, e.Path) || within(d, rp) {
 				return tSettingsInRepo.F(i18n.Default(), termsafe.Visible(r.dir))
 			}

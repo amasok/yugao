@@ -163,9 +163,11 @@ func (b *CachedBook) Load() (Entries, error) {
 }
 
 // Lookup is the entry whose key is key. A kept registration is used only while that
-// entry's path has not come to hold the settings' folder since it was read (as Load,
-// for the one entry it answers with), so looking up each of N entries checks N paths,
-// not N times N; one that has is read again, which Registry.Load refuses.
+// entry's path has not come to hold the settings' folder since it was read: only the
+// one entry it answers with is checked, not the whole registration as Load does, so
+// looking up each of N entries checks N paths, not N times N. One that has is read
+// again, which Registry.Load refuses. Another entry's path that has come to hold it
+// does not stop this answer; the next Load, or Lookup of that entry, refuses.
 func (b *CachedBook) Lookup(key string) (Entry, bool) {
 	s, err := b.snapshot(func(s *bookSnapshot) bool {
 		e, ok := s.byKey[key]
