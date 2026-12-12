@@ -66,7 +66,10 @@ func heavyBodies() map[string]string {
 // Every body of at most 64 KiB is drawn, or turned away, in about a second at any width
 // (#53). Before, many short paragraphs in a quote took 15 seconds at 500 cells.
 func TestHeavyBodiesDrawQuickly(t *testing.T) {
-	budget := 1500 * time.Millisecond // about a second, with room for a busy machine
+	// About a second, with room for a busy machine: the CI runner, with the other packages'
+	// tests in parallel, takes about 1.6 seconds for the slowest body (#127). The bug this
+	// guards against took 15 seconds.
+	budget := 4 * time.Second
 	if raceEnabled {
 		budget *= 10
 	}
