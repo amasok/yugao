@@ -109,16 +109,11 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 	web := theme.web
 	web.Credentials = s.WebCredentials()
 	notice, mark := s.LocalBase(theme.lang)
-	return tui.Options{
+	o := tui.Options{
 		LocalBase:     notice,
 		LocalBaseMark: mark,
 		Lang:          theme.lang,
 		WebKeys:       web,
-		Review:        s.Review,
-		Query:         s.Query,
-		Publish:       s.Publish,
-		Sync:          s.Sync,
-		FastForward:   s.FastForward,
 		DataVersion:   s.DataVersion,
 		RunEditor:     editorRunner(theme.editor, theme.env),
 		OpenURL:       func(u string) error { return browser.Open(theme.env, u) },
@@ -129,6 +124,24 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 		AskerName:     theme.askerName,
 		AskerTimeout:  theme.askerTimeout,
 	}
+	// The use cases go in only when there is one: a nil *app.X put in the field's
+	// interface would not be nil, and the screen would offer what is not there (#147).
+	if s.Review != nil {
+		o.Review = s.Review
+	}
+	if s.Query != nil {
+		o.Query = s.Query
+	}
+	if s.Publish != nil {
+		o.Publish = s.Publish
+	}
+	if s.Sync != nil {
+		o.Sync = s.Sync
+	}
+	if s.FastForward != nil {
+		o.FastForward = s.FastForward
+	}
+	return o
 }
 
 // screenOptions are the settings every repository's screen gets: the style, and the agent
@@ -167,10 +180,9 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 	}
 	web := theme.web
 	web.Credentials = cs.WebCredentials()
-	return tui.RunCross(ctx, tui.CrossOptions{
+	opt := tui.CrossOptions{
 		Lang:         theme.lang,
 		WebKeys:      web,
-		Cross:        cs.Cross,
 		Folder:       cs.Folder,
 		Home:         cs.Home,
 		Upper:        place.Upper,
@@ -180,7 +192,11 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 		StartPlanned: plannedFunc(cs, theme, extra...),
 		StartMine:    mineFunc(cs, theme, extra...),
 		Stamp:        cs.Stamp,
-	})
+	}
+	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
+		opt.Cross = cs.Cross
+	}
+	return tui.RunCross(ctx, opt)
 }
 
 // plannedFunc builds the screen of a registered repository to start a planned branch's

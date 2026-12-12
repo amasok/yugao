@@ -16,7 +16,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/agentask"
-	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
@@ -32,17 +31,17 @@ type Options struct {
 	// Lang is the display language, decided once by cmd/yugao's decideLang
 	// (openspec/changes/i18n/design-mechanism.md 2 章). The zero value is Japanese.
 	Lang   i18n.Lang
-	Review *app.Review
-	Query  *app.Query
+	Review Threads
+	Query  Reads
 	// Publish makes the pull request (nil: the TUI opens no confirmation screen).
-	Publish *app.Publish
+	Publish Publisher
 	// Sync reads the pull requests on GitHub (nil: no sync, no L, no N).
-	Sync *app.Sync
+	Sync Syncer
 	// SyncPoll is how often the TUI looks for syncs to run by itself: 0 is every 10
 	// seconds, below 0 never (the tests). Each change is synced every 5 minutes at most.
 	SyncPoll time.Duration
 	// FastForward takes in the commits only GitHub's branch has (nil: no F).
-	FastForward *app.FastForward
+	FastForward FastForwarder
 	// OpenURL opens a pull request's page in the browser (cmd/yugao gives it; nil: nothing
 	// is opened, and the user is told it cannot be).
 	OpenURL func(url string) error

@@ -1,0 +1,180 @@
+package tui
+
+import (
+	"context"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The use cases the screens run on, as the screens use them (#147): each screen's small
+// interface holds only the methods it calls, and the Options' fields are their sums.
+// app's types satisfy them unchanged (the assertions below); a test can give a fake.
+//
+// nil means "there is none" (Options.Publish nil: no confirmation screen). Give a field
+// only a non-nil value: a nil *app.Publish put in it is not nil (cmd/yugao's repoOptions).
+
+// ThreadOps writes a thread's comments and states (the thread and input screens).
+type ThreadOps interface {
+	AddComment(ctx context.Context, by actor.Actor, in app.CommentInput) (review.Thread, error)
+	Reply(ctx context.Context, by actor.Actor, threadRef, body string) (review.Comment, error)
+	EditDraft(ctx context.Context, by actor.Actor, commentRef, body string) (review.Comment, error)
+	DraftReply(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error)
+	DraftReplyAt(ctx context.Context, by actor.Actor, in app.DraftAtInput) (review.Thread, review.GHReply, error)
+	DeleteDraft(ctx context.Context, by actor.Actor, commentRef string) (threadDeleted bool, err error)
+	DeleteReply(ctx context.Context, by actor.Actor, threadRef string) error
+	Reopen(ctx context.Context, by actor.Actor, threadRef string) (review.Thread, error)
+	Resolve(ctx context.Context, by actor.Actor, threadRef string) (review.Thread, error)
+	SetHold(ctx context.Context, by actor.Actor, threadRef string, hold review.Hold) (review.Thread, error)
+	SetResolveOnSend(ctx context.Context, by actor.Actor, threadRef string, on bool) (review.Thread, error)
+	PickReply(ctx context.Context, by actor.Actor, threadRef string, on bool) (review.GHReply, error)
+}
+
+// ChangeOps writes a change itself (the overview, the range view, the publish screen's
+// description, a planned branch's start).
+type ChangeOps interface {
+	StartReview(ctx context.Context, by actor.Actor, in app.StartInput) (review.Change, error)
+	Close(ctx context.Context, by actor.Actor, changeRef string) error
+	TakeBack(ctx context.Context, by actor.Actor, changeRef string) error
+	HandOff(ctx context.Context, by actor.Actor, changeRef string) (review.Round, error)
+	Refresh(ctx context.Context, by actor.Actor, changeRef string) ([]string, error)
+	UpdateDescription(ctx context.Context, by actor.Actor, changeRef string, title, body *string) (review.Change, error)
+}
+
+// Threads is Options.Review (*app.Review).
+type Threads interface {
+	ThreadOps
+	ChangeOps
+}
+
+// Reads is Options.Query (*app.Query): what every screen reads.
+type Reads interface {
+	Board(ctx context.Context, viewer actor.Actor) ([]readmodel.BoardItem, error)
+	Overview(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Overview, error)
+	Commits(ctx context.Context, changeRef string) ([]readmodel.Commit, error)
+	Diff(ctx context.Context, changeRef, path string) (readmodel.Diff, error)
+	DiffRange(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.Diff, error)
+	File(ctx context.Context, changeRef, path string, limit int) (app.FileContent, error)
+	OriginCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
+	AskText(ctx context.Context, viewer actor.Actor, in app.AskInput) (string, error)
+}
+
+// PRPublisher is the pull request's confirmation screen (publish.go, reviewers.go) and
+// the outbox's retry and discard.
+type PRPublisher interface {
+	Prepare(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.PublishPreview, error)
+	Approve(ctx context.Context, by actor.Actor, in app.ApproveInput) ([]outbox.Op, error)
+	Send(ctx context.Context) (readmodel.SendResult, error)
+	Retry(ctx context.Context, by actor.Actor, changeRef string) error
+	Discard(ctx context.Context, by actor.Actor, changeRef string) error
+	LookupReviewer(ctx context.Context, by actor.Actor, changeRef, name string) (readmodel.PublishReviewer, error)
+	UnreviewedDiff(ctx context.Context, changeRef, from string) (readmodel.Diff, error)
+}
+
+// ReviewSender is the review's confirmation screen (review_send.go).
+type ReviewSender interface {
+	PrepareReview(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.ReviewPreview, error)
+	ApproveReview(ctx context.Context, by actor.Actor, pv readmodel.ReviewPreview) ([]outbox.Op, error)
+}
+
+// Responder is the replies' confirmation screen (respond.go).
+type Responder interface {
+	PrepareRespond(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.RespondPreview, error)
+	ApproveRespond(ctx context.Context, by actor.Actor, pv readmodel.RespondPreview) ([]outbox.Op, error)
+}
+
+// Merger is the merge's confirmation screen (merge.go).
+type Merger interface {
+	PrepareMerge(ctx context.Context, by actor.Actor, changeRef string) (readmodel.MergePreview, error)
+	ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel.MergePreview) ([]outbox.Op, error)
+}
+
+// Publisher is Options.Publish (*app.Publish).
+type Publisher interface {
+	PRPublisher
+	ReviewSender
+	Responder
+	Merger
+}
+
+// PRSyncer syncs the change's pull request and links one to it (github.go, response.go).
+type PRSyncer interface {
+	SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt app.SyncOptions) (readmodel.SyncResult, error)
+	HeadRelation(ctx context.Context, changeRef string) (app.HeadRelation, error)
+	FindLink(ctx context.Context, by actor.Actor, changeRef string) (app.LinkCandidate, error)
+	LinkPR(ctx context.Context, by actor.Actor, cand app.LinkCandidate) (readmodel.SyncResult, error)
+	MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error
+}
+
+// PRStarter starts a review from a pull request on GitHub (github.go).
+type PRStarter interface {
+	StartCandidates(ctx context.Context, by actor.Actor) ([]review.OpenPR, error)
+	StartFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR) (review.Change, readmodel.SyncResult, error)
+	StartMine(ctx context.Context, by actor.Actor, in app.StartMineInput) (review.Change, readmodel.SyncResult, error)
+}
+
+// TheirsSyncer reads and takes in the other people's pull requests (theirs.go).
+type TheirsSyncer interface {
+	Others(ctx context.Context) (readmodel.Others, error)
+	TheirsSettings(ctx context.Context) ([]string, []outbox.PushRun, error)
+	FetchTheirs(ctx context.Context, by actor.Actor, changeRef string, confirm *app.TheirsConfirm) (readmodel.SyncResult, error)
+	StartTheirsOf(ctx context.Context, by actor.Actor, number int, expect string, confirm *app.TheirsConfirm) (review.Change, readmodel.SyncResult, error)
+}
+
+// Syncer is Options.Sync (*app.Sync).
+type Syncer interface {
+	PRSyncer
+	PRStarter
+	TheirsSyncer
+}
+
+// FastForwarder is Options.FastForward (*app.FastForward, fastforward.go).
+type FastForwarder interface {
+	PrepareFastForward(ctx context.Context, by actor.Actor, changeRef string) (readmodel.FFPreview, error)
+	RunFastForward(ctx context.Context, by actor.Actor, p readmodel.FFPreview) (readmodel.FFResult, error)
+}
+
+// CrossRegistry reads and writes the cross-repo view's registration (cross_pick.go,
+// cross_view.go, cross_planned.go).
+type CrossRegistry interface {
+	Registration(ctx context.Context) (app.Registration, error)
+	Candidates(ctx context.Context) (app.Candidates, error)
+	Register(ctx context.Context, by actor.Actor, repos []app.RegisteredRepo) error
+	Unregister(ctx context.Context, by actor.Actor, key string) error
+	SetWorktrees(ctx context.Context, by actor.Actor, dir string) error
+}
+
+// CrossReads reads the registered repositories and the pull requests (cross.go,
+// cross_planned.go).
+type CrossReads interface {
+	Peek(ctx context.Context, name string) readmodel.CrossRepo
+	Others(ctx context.Context) (readmodel.Others, error)
+	OthersTryOrg(ctx context.Context) (readmodel.Others, error)
+	Planned(ctx context.Context) (readmodel.StatusPlanned, error)
+}
+
+// CrossSyncer syncs the user's own pull requests (cross.go, cross_view.go).
+type CrossSyncer interface {
+	SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmodel.CrossSync, error)
+	SyncNotes() []readmodel.CrossSyncNote
+	SyncProgress() (done, total int)
+}
+
+// CrossRepos is CrossOptions.Cross (*app.Cross).
+type CrossRepos interface {
+	CrossRegistry
+	CrossReads
+	CrossSyncer
+}
+
+var (
+	_ Threads       = (*app.Review)(nil)
+	_ Reads         = (*app.Query)(nil)
+	_ Publisher     = (*app.Publish)(nil)
+	_ Syncer        = (*app.Sync)(nil)
+	_ FastForwarder = (*app.FastForward)(nil)
+	_ CrossRepos    = (*app.Cross)(nil)
+)
