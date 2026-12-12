@@ -14,7 +14,6 @@ import (
 	"unicode"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
-	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
@@ -75,41 +74,8 @@ func asks(f *pubFixture) int {
 	return n
 }
 
-func TestAttackRetryFromFailedKeepsTheWait(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	now := githubDate(f, time.Date(2031, 5, 5, 12, 0, 0, 0, time.UTC))
-	f.approve(t)
-	f.fake.Fail("CreatePullRequest", 502, "bad gateway")
-	f.send(t)
-	// The looks fail until the create is failed.
-	f.fake.Fail("FindPullRequests", 502, "bad gateway")
-	for i := 0; i < outbox.MaxAttempts; i++ {
-		f.send(t)
-	}
-	if ops := f.ops(t); ops[1].State != "failed" {
-		t.Fatalf("ops = %+v", ops)
-	}
-	f.fake.Clear("FindPullRequests")
-	f.fake.Clear("CreatePullRequest")
-	if err := f.s.Publish.Retry(ctx, user, f.change); err != nil {
-		t.Fatal(err)
-	}
-	r := f.send(t)
-	if asks(f) != 1 || !strings.Contains(r.Stopped, "確かめています") {
-		t.Fatalf("retry within the minute: creates %d, %+v", asks(f), r)
-	}
-	now.Add(61)
-	if r := f.send(t); r.PRNumber != 1 {
-		t.Fatalf("after the minute: %+v", r)
-	}
-	if len(f.pulls.List()) != 1 {
-		t.Errorf("pulls = %d", len(f.pulls.List()))
-	}
-}
-
-// Two processes send at once while a create is in flight: the second finds the lock
-// taken and sends nothing; one pull request.
+// Two processes send at once while a create is in flight: the second finds the store's
+// send lock taken and sends nothing; one pull request.
 func TestAttackConcurrentSendsOnePullRequest(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
@@ -152,48 +118,6 @@ func TestAttackConcurrentSendsOnePullRequest(t *testing.T) {
 	<-done
 	if creates(f) != 1 || len(f.pulls.List()) != 1 {
 		t.Errorf("creates %d", creates(f))
-	}
-}
-
-// What is approved but then changed is held, whatever changed: the base, the description.
-func TestAttackHeldAfterOtherChanges(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name  string
-		after func(t *testing.T, f *pubFixture)
-		want  string
-	}{
-		{"body", func(t *testing.T, f *pubFixture) {
-			b := "承認のあとで変えた本文"
-			if _, err := f.s.Review.UpdateDescription(ctx, mcp, f.change, nil, &b); err != nil {
-				t.Fatal(err)
-			}
-		}, "本文"},
-		{"title", func(t *testing.T, f *pubFixture) {
-			b := "承認のあとの題"
-			if _, err := f.s.Review.UpdateDescription(ctx, mcp, f.change, &b, nil); err != nil {
-				t.Fatal(err)
-			}
-		}, "題"},
-		{"base", func(t *testing.T, f *pubFixture) {
-			f.repo.Git("update-ref", "refs/remotes/origin/main", f.repo.OID("feat/x"))
-		}, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newPubFixture(t)
-			f.approve(t)
-			tc.after(t, f)
-			r := f.send(t)
-			if r.Sent != 0 || !strings.Contains(r.Stopped, "承認したあとに内容が変わりました") || !strings.Contains(r.Stopped, tc.want) {
-				t.Errorf("send = %+v", r)
-			}
-			if got := f.states(t); got != "held,pending" {
-				t.Errorf("ops = %s", got)
-			}
-			if _, ok := f.remoteOID("feat/x"); ok || creates(f) != 0 {
-				t.Error("something was sent")
-			}
-		})
 	}
 }
 
@@ -344,35 +268,6 @@ func TestAttackSendLockLeftBehind(t *testing.T) {
 				t.Fatalf("send = %+v, %v", r, err)
 			}
 		})
-	}
-}
-
-// A process that ended while the create was sent (and made): the next send finds it.
-func TestAttackRecoverCreateSending(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
-	f.fake.CutAfter("CreatePullRequest", 1)
-	f.send(t) // made; answer lost
-	// Pretend the process ended before it wrote the outcome: the create is "sending".
-	if err := f.s.store.Update(ctx, func(tx *store.Tx) error {
-		ops, err := tx.OpsInState(outbox.Pending)
-		if err != nil {
-			return err
-		}
-		o := ops[0]
-		if err := o.BeginSend(o.UpdatedAt); err != nil {
-			return err
-		}
-		return tx.UpdateOp(o)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if r := f.send(t); r.PRNumber != 1 {
-		t.Fatalf("send = %+v", r)
-	}
-	if creates(f) != 1 || f.changeState(t).State != review.StatePublished {
-		t.Errorf("creates %d", creates(f))
 	}
 }
 

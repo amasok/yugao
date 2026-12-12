@@ -32,15 +32,23 @@ import (
 
 // ---- the clock (app.Clock) ----
 
-// fakeClock is a clock the test moves.
+// fakeClock is a clock the test moves (and that moves tick at each read, when set: the ids
+// and the times written in order then sort as they were made).
 type fakeClock struct {
-	mu  sync.Mutex
-	now time.Time
+	mu   sync.Mutex
+	now  time.Time
+	tick time.Duration
 }
 
 func newClock(now time.Time) *fakeClock { return &fakeClock{now: now} }
 
-func (c *fakeClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := c.now
+	c.now = c.now.Add(c.tick)
+	return t
+}
 
 func (c *fakeClock) add(d time.Duration) {
 	c.mu.Lock()
@@ -142,7 +150,8 @@ func (g *fakeGit) commit(branch, subject string, trailers ...string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.seq++
-	oid := fmt.Sprintf("%040x", 0xc0ffee000+g.seq)
+	sum := sha256.Sum256([]byte(fmt.Sprintf("commit %d %s", g.seq, subject)))
+	oid := hex.EncodeToString(sum[:20])
 	var parents []string
 	if p, ok := g.branches[branch]; ok {
 		parents = []string{p}
@@ -409,7 +418,8 @@ type fakePull struct {
 
 // fakeRemote is GitHub and the remote pushed to: the remote's branches, the pull requests,
 // and the account of the token. Every method counts its calls (calls, by name). A write's
-// answer is Sent unless a hook (on) answers it.
+// answer is Sent unless a hook (on) answers it; a hook's answer leaves the branches and the
+// pull requests as they are (the hook changes them if it says it made something).
 type fakeRemote struct {
 	Remote
 
@@ -424,6 +434,7 @@ type fakeRemote struct {
 	calls     map[string]int
 	pushes    []outbox.PushPayload
 	creates   []outbox.Op
+	tokens    []string   // the markers the last create was given
 	ensuredOp *outbox.Op // the body the last EnsurePending was given
 
 	hooks map[string]func(o outbox.Op) (outbox.Report, bool) // by method (Push: o.Push)
@@ -470,15 +481,50 @@ func (r *fakeRemote) count(method string) func(o outbox.Op) (outbox.Report, bool
 
 // answer is a write's answer: the hook's, else Sent.
 func (r *fakeRemote) answer(method string, o outbox.Op) outbox.Report {
+	rep, _ := r.hooked(method, o)
+	return rep
+}
+
+// hooked is a write's answer, and whether a hook gave it (the fake then does nothing of
+// its own).
+func (r *fakeRemote) hooked(method string, o outbox.Op) (outbox.Report, bool) {
 	r.mu.Lock()
 	h := r.count(method)
 	r.mu.Unlock()
 	if h != nil {
 		if rep, ok := h(o); ok {
-			return rep
+			return rep, true
 		}
 	}
-	return outbox.Report{Outcome: outbox.Sent}
+	return outbox.Report{Outcome: outbox.Sent}, false
+}
+
+// setFind makes fn answer the looks for a create while it says so (true); nil: none.
+func (r *fakeRemote) setFind(fn func(o outbox.Op, tokens []string, firstSent time.Time) (outbox.Lookup, bool)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.find = fn
+}
+
+// createOps are the creates asked, in order.
+func (r *fakeRemote) createOps() []outbox.Op {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]outbox.Op(nil), r.creates...)
+}
+
+// lastTokens are the markers the last create was given.
+func (r *fakeRemote) lastTokens() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.tokens...)
+}
+
+// pushed are the pushes asked, in order.
+func (r *fakeRemote) pushed() []outbox.PushPayload {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]outbox.PushPayload(nil), r.pushes...)
 }
 
 func (r *fakeRemote) called(method string) int {
@@ -565,11 +611,11 @@ func (r *fakeRemote) RemoteBranch(_ context.Context, _, branch string) (string, 
 
 // Push points the remote's branch at the commit pushed.
 func (r *fakeRemote) Push(_ context.Context, p outbox.PushPayload) outbox.Report {
-	rep := r.answer("Push", outbox.Op{Push: &p})
+	rep, hooked := r.hooked("Push", outbox.Op{Push: &p})
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.pushes = append(r.pushes, p)
-	if rep.Outcome == outbox.Sent {
+	if !hooked {
 		r.branches[p.Branch] = p.OID
 	}
 	return rep
@@ -577,18 +623,17 @@ func (r *fakeRemote) Push(_ context.Context, p outbox.PushPayload) outbox.Report
 
 // Create makes a pull request of the create's head and base, with its marker, by the
 // create's viewer.
-func (r *fakeRemote) Create(_ context.Context, o outbox.Op, _ []string) outbox.Report {
+func (r *fakeRemote) Create(_ context.Context, o outbox.Op, tokens []string) outbox.Report {
 	r.mu.Lock()
 	r.creates = append(r.creates, o)
+	r.tokens = append([]string(nil), tokens...)
 	r.mu.Unlock()
-	rep := r.answer("Create", o)
-	if rep.Outcome != outbox.Sent || rep.Found || o.Create == nil {
+	rep, hooked := r.hooked("Create", o)
+	if hooked || o.Create == nil {
 		return rep
 	}
 	n := r.addPull(fakePull{head: o.Create.Head, base: o.Create.Base, marker: o.Marker, authorID: o.Viewer.ID, open: true})
-	if rep.Result.Number == 0 {
-		rep.Result = pullResult(n)
-	}
+	rep.Result = pullResult(n)
 	return rep
 }
 
