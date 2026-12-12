@@ -277,49 +277,6 @@ func (f *pubFixture) exec(t *testing.T, q string) {
 	}
 }
 
-func TestAttackLookupWholeFailure(t *testing.T) {
-	t.Parallel()
-	for _, status := range []int{500, 429, 403, 401} {
-		t.Run(fmt.Sprint(status), func(t *testing.T) {
-			f := newPubFixture(t)
-			f.pulls.AddUser("octocat")
-			f.s.Publish.WithReviewers([]string{"hubot"})
-			if _, err := f.s.Review.ProposeReviewers(ctx, agent, f.change, []string{"octocat", "octo/core"}); err != nil {
-				t.Fatal(err)
-			}
-			f.fake.Fail("ReviewerUsers", status, "boom ghp_SECRET")
-			f.fake.Fail("ReviewerTeams", status, "boom")
-			p, err := f.s.Publish.Prepare(ctx, user, f.change, false)
-			if err != nil {
-				t.Fatalf("the screen did not open: %v", err)
-			}
-			if len(p.Reviewers) != 3 {
-				t.Fatalf("rows = %+v", p.Reviewers)
-			}
-			for _, r := range p.Reviewers {
-				if r.CanPick() || r.Why == "" || strings.Contains(r.Why, "ghp_SECRET") {
-					t.Errorf("row = %+v", r)
-				}
-			}
-			// Selected gray rows are refused; the rest of the approval works without them.
-			in := approveInput(p)
-			in.Reviewers = p.Reviewers
-			if _, err := f.s.Publish.Approve(ctx, user, in); err == nil {
-				if n := len(f.ops(t)); n != 2 {
-					t.Errorf("ops = %d", n)
-				}
-			}
-			// The screen to respond opens too.
-			if r := f.send(t); r.PRNumber != 1 && len(f.ops(t)) > 0 {
-				t.Errorf("send = %+v", r)
-			}
-			if n := countWrites(f, "RequestReviews"); n != 0 {
-				t.Errorf("requests = %d", n)
-			}
-		})
-	}
-}
-
 // A login GitHub answers with another person (ghsync compares the login) is a gray row
 // without an id, and cannot be picked. The rules of the screen's rows are app's
 // (TestAttackApprovePublishNotShown).

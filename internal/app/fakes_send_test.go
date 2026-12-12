@@ -147,6 +147,9 @@ type fakeHub struct {
 	onViewer    func()
 	onCreate    func() // runs after a create
 	readErr     error  // ReadPR fails with it
+	// incomplete makes the readings not complete, as ghsync's Importer's are when the
+	// reading met its bound of queries (internal/github MaxReviewQueries).
+	incomplete bool
 }
 
 // hubPerson is a user as GitHub answers it.
@@ -237,6 +240,13 @@ func (h *fakeHub) failRead(op string, r *outbox.Report) {
 		return
 	}
 	h.readFails[op] = *r
+}
+
+// setIncomplete makes the readings of the pull requests not complete (on) or complete.
+func (h *fakeHub) setIncomplete(on bool) {
+	h.hmu.Lock()
+	defer h.hmu.Unlock()
+	h.incomplete = on
 }
 
 func (h *fakeHub) setOnViewer(fn func()) {
@@ -1047,7 +1057,8 @@ func (h *fakeHub) readOf(pr *hubPR, theirs bool) review.PRRead {
 	}
 	s.MergeMethods = append([]string(nil), pr.methods...)
 	s.Checks = pr.checks
-	s.ViewerID, s.ViewerLogin, s.Complete = v.ID, v.Login, true
+	s.ViewerID, s.ViewerLogin, s.Complete = v.ID, v.Login, !h.incomplete
+	out.Complete = !h.incomplete
 	idx := map[string]int{}
 	for _, l := range pr.latest {
 		idx[l.login] = len(s.Reviewers)
