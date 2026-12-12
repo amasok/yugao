@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/testguard"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -165,8 +166,10 @@ func TestNewFollowsEnvironmentChanges(t *testing.T) {
 		t.Setenv("GIT_COMMITTER_DATE", "2030-05-06T07:08:09Z")
 		t.Setenv("GIT_AUTHOR_NAME", "someone-else")
 		r := gitfixture.New(t)
-		got := strings.TrimSpace(r.Git("log", "-1", "--format=%an %aI %cI"))
-		if got != "someone-else 2030-05-06T07:08:09+00:00 2030-05-06T07:08:09+00:00" {
+		// Unix seconds, not %aI: git 2.46 and later write a UTC date as "Z" instead of "+00:00".
+		got := strings.TrimSpace(r.Git("log", "-1", "--format=%an %at %ct"))
+		at := time.Date(2030, 5, 6, 7, 8, 9, 0, time.UTC).Unix()
+		if got != fmt.Sprintf("someone-else %d %d", at, at) {
 			t.Errorf("log: %q", got)
 		}
 		if r.Head() == usualHead {
