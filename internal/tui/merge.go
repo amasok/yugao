@@ -76,7 +76,7 @@ func (m *Model) gotMergePrep(msg mergePrepMsg) tea.Cmd {
 	return m.reload()
 }
 
-func (ms *mergeView) title() string {
+func (ms *mergeView) title(*Model) string {
 	pv := ms.pv
 	if pv.Reapprove {
 		return "merge (承認し直す) ─ " + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + " → " + pv.Base
@@ -84,19 +84,21 @@ func (ms *mergeView) title() string {
 	return "merge ─ " + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + " → " + pv.Base
 }
 
-func (*mergeView) keys() string { return "y 承認して merge する  1/2/3 方法  esc やめる" }
+func (*mergeView) keys(*Model) string {
+	return "y 承認して merge する  1/2/3 方法  esc やめる"
+}
 
-func (*mergeView) help() []string {
+func (*mergeView) help(*Model) []string {
 	return []string{" merge    y 承認して merge する  1/2/3 方法 (merge commit・squash・rebase)  j/k スクロール  esc やめる"}
 }
 
-func (ms *mergeView) lines(w, room int) []string {
+func (ms *mergeView) lines(_ *Model, w, room int) []string {
 	return scrolled(ms.all(w), &ms.off, room)
 }
 
 // all are the screen's lines, unscrolled.
-func (mv *mergeView) all(w int) []string {
-	pv := mv.pv
+func (ms *mergeView) all(w int) []string {
+	pv := ms.pv
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	out := []string{
 		label("GitHub", "@"+pv.Viewer+" として merge する"),
@@ -120,7 +122,7 @@ func (mv *mergeView) all(w int) []string {
 	}
 	out = append(out, cut(label("レビュー", review+"    CI "+ciWords(readmodel.PRChecks{State: pv.ChecksState, Failing: pv.FailedChecks})+
 		"    "+judge), w))
-	var ms []string
+	var methods []string
 	for _, x := range mergeMethods {
 		if !pv.Allows(x.method) {
 			continue
@@ -129,9 +131,9 @@ func (mv *mergeView) all(w int) []string {
 		if pv.Method == x.method {
 			mark = "(●)"
 		}
-		ms = append(ms, mark+" "+x.word)
+		methods = append(methods, mark+" "+x.word)
 	}
-	out = append(out, spread(label("方法", strings.Join(ms, "   ")), "(1・2・3 で選ぶ) ", w))
+	out = append(out, spread(label("方法", strings.Join(methods, "   ")), "(1・2・3 で選ぶ) ", w))
 	notes := append([]string{}, pv.Warnings...)
 	if len(notes)+len(pv.Notes) > 0 {
 		out = append(out, rule("注意", w))
@@ -185,9 +187,7 @@ func (ms *mergeView) key(m *Model, s string) tea.Cmd {
 func (m *Model) gotMergeApproved(msg mergeApprovedMsg) tea.Cmd {
 	if ms := viewOf[*mergeView](m); ms != nil {
 		ms.busy = false
-	}
-	if m.cur() == scrMerge {
-		m.pop()
+		m.drop(ms)
 	}
 	switch {
 	case errors.Is(msg.err, app.ErrChanged):

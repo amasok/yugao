@@ -5,7 +5,8 @@ TUI の画面は、列挙 `screen` と、`render`・`key`・`helpLines`・`shows
 ## 形
 
 - `Model.stack` は `[]view`。`view` は `id() screen` だけを持つ。
-- 移した画面は `screenView` を満たす: `title()`・`keys()`・`lines(w, room)`・`key(m, s)`・`help()`。状態は画面の値が持ち、閉じると消える。
+- 移した画面は `screenView` を満たす: `title(m)`・`keys(m)`・`lines(m, w, room)`・`key(m, s)`・`help(m)`。`m` (`*Model`) からは共通の状態 (開いている変更・Markdown の描き手・`A` のキーなど) を読む。画面だけの状態は画面の値が持ち、閉じると消える。
+- 画面の仕事が終わったとき (承認した・取り込んだ) は `m.drop(v)` で閉じる。間に別の画面が上に開いていても、その画面だけを積み上げから外す。
 - 移していない画面は `legacy` (列挙の値をそのまま包んだもの)。今の switch で描き、キーを受ける。`m.push(scr)` で積む。
 - `render` と `key` は、上の画面が `screenView` なら、それに任せる。重ねて出るもの (入力欄・確認・ヘルプ・`W`・PR の選び) と、どの画面でも効くキー (`?`・`ctrl+r`) は、今までどおり `Model` が先に受ける。
 - 画面の状態を外から触るとき (読み終わった知らせ・送っている最中か) は `viewOf[*xxxView](m)` で積み上げから探す。

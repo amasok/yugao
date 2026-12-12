@@ -473,7 +473,7 @@ func (m *Model) render() string {
 		return m.frame(header, body, keys)
 	}
 	if m.help {
-		return m.frame("yugao ─ キー", helpLines(m.top(), m.askKey()), "何かキーを押すと戻る")
+		return m.frame("yugao ─ キー", helpLines(m, m.top(), m.askKey()), "何かキーを押すと戻る")
 	}
 	if m.input != nil {
 		return m.renderInput()
@@ -515,12 +515,12 @@ func (m *Model) render() string {
 }
 
 // helpLines are the keys of a screen (design.md 3.8); ask is A's ("A 相談 (claude)").
-func helpLines(v view, ask string) []string {
+func helpLines(m *Model, v view, ask string) []string {
 	common := []string{" どこでも   ? ヘルプ  q 戻る (一覧では終わる)  ctrl+r 読み直す  ctrl+c 終わる", ""}
 	var lines []string
 	s := v.id()
 	if sv, ok := v.(screenView); ok {
-		lines = sv.help()
+		lines = sv.help(m)
 	}
 	switch s {
 	case scrList:

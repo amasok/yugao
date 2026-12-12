@@ -9,7 +9,11 @@ package tui
 // the stack, drawn and keyed by the switches of render, key, helpLines, showsMD and
 // renderInput. The plan of the moves is docs/design/tui-views.md.
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // view is what the stack holds: a legacy screen or a screenView.
 type view interface {
@@ -18,21 +22,22 @@ type view interface {
 	id() screen
 }
 
-// screenView is a screen that draws and handles its keys itself.
+// screenView is a screen that draws and handles its keys itself. Each method gets the
+// Model for the state the screens share (the change open, the Markdown renderer, A's key).
 type screenView interface {
 	view
 	// title is the heading (frame puts the crumb left of it).
-	title() string
+	title(m *Model) string
 	// keys is the line of keys at the bottom.
-	keys() string
+	keys(m *Model) string
 	// lines are the body shown in room lines of w cells: a screen that scrolls keeps its
 	// place and clamps it here.
-	lines(w, room int) []string
+	lines(m *Model, w, room int) []string
 	// key handles a key on m. The dialogs on top (the input, the confirmation, the help)
 	// and the keys of every screen (? and ctrl+r) are handled before it.
 	key(m *Model, s string) tea.Cmd
 	// help is the screen's lines in the help (?), above the input's.
-	help() []string
+	help(m *Model) []string
 }
 
 // legacy is a screen not moved yet: the switches draw it and handle its keys.
@@ -68,8 +73,20 @@ func viewOf[T view](m *Model) T {
 
 // renderView draws v in the frame.
 func (m *Model) renderView(v screenView) string {
-	keys := v.keys()
-	return m.frame(v.title(), v.lines(max(m.width, 20), m.room(keys)), keys)
+	keys := v.keys(m)
+	return m.frame(v.title(m), v.lines(m, max(m.width, 20), m.room(keys)), keys)
+}
+
+// drop closes v wherever it is on the stack: a screen whose work ended under another
+// screen opened meanwhile does not stay to be used again.
+func (m *Model) drop(v view) {
+	if m.top() == v {
+		m.pop()
+		return
+	}
+	if i := slices.Index(m.stack, v); i > 0 {
+		m.stack = slices.Delete(m.stack, i, i+1)
+	}
 }
 
 // scrolled is lines from off, off clamped so that the last screenful stays full.

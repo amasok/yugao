@@ -100,7 +100,7 @@ func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
 		return nil
 	case msg.res.Done:
 		n := len(ff.pv.Commits) + ff.pv.More
-		m.pop()
+		m.drop(ff)
 		status := "GitHub のコミットを " + itoa(n) + " つ取り込みました"
 		for _, w := range msg.res.Warnings {
 			status += " (" + w + ")"
@@ -118,18 +118,18 @@ func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
 	return nil
 }
 
-func (fs *ffView) title() string {
+func (fs *ffView) title(*Model) string {
 	return "GitHub のコミットを取り込む (早送り) ─ " + fs.pv.Branch + " (" + fs.pv.Repo + " PR #" + itoa(fs.pv.PRNumber) + ")"
 }
 
-func (fs *ffView) keys() string {
+func (fs *ffView) keys(*Model) string {
 	if fs.pv.Guide != nil {
 		return "j/k スクロール  esc 戻る"
 	}
 	return "y 取り込む  j/k スクロール  esc やめる"
 }
 
-func (*ffView) help() []string {
+func (*ffView) help(*Model) []string {
 	return []string{" 早送り     y 取り込む  j/k スクロール  esc やめる"}
 }
 
@@ -162,7 +162,7 @@ func (fs *ffView) key(m *Model, s string) tea.Cmd {
 	return nil
 }
 
-func (fs *ffView) lines(w, room int) []string {
+func (fs *ffView) lines(_ *Model, w, room int) []string {
 	return scrolled(fs.all(w), &fs.off, room)
 }
 
