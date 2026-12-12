@@ -458,3 +458,33 @@ func TestThreadsViewOnModel(t *testing.T) {
 		t.Fatal("C opened no input")
 	}
 }
+
+// An empty list keeps its cursor on the first line: j on no thread and then enter does not
+// put the cursor at -1 (it panicked indexing the threads), and j on no file leaves the
+// cursor at 0 for the files read later.
+func TestListViewsEmpty(t *testing.T) {
+	t.Parallel()
+	m := threadsModel(t)
+	m.ov.Threads = nil
+	keyCmd(m, "t")
+	keyCmd(m, "j")
+	keyCmd(m, "enter")
+	if v := viewOf[*threadsView](m); m.cur() != scrThreads || v == nil || v.cur != 0 {
+		t.Fatalf("threads j enter: screen %d %v", m.cur(), m.stack)
+	}
+
+	m = filesModel(t)
+	files := m.diff.Files
+	m.diff.Files = nil
+	keyCmd(m, "f")
+	keyCmd(m, "j")
+	keyCmd(m, "enter")
+	v := viewOf[*filesView](m)
+	if m.cur() != scrFiles || v == nil || v.cur != 0 {
+		t.Fatalf("files j enter: screen %d %v", m.cur(), m.stack)
+	}
+	m.diff.Files = files
+	if ls := v.lines(m, 80, 10); len(ls) != 3 || !strings.Contains(ls[0], "▶") {
+		t.Errorf("files read later:\n%s", strings.Join(ls, "\n"))
+	}
+}

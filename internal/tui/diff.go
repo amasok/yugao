@@ -761,7 +761,7 @@ func (fv *filesView) key(m *Model, s string) tea.Cmd {
 	case "q", "esc":
 		m.pop()
 	case "j", "down":
-		fv.cur = min(fv.cur+1, n-1)
+		fv.cur = min(fv.cur+1, max(n-1, 0))
 	case "k", "up":
 		fv.cur = max(fv.cur-1, 0)
 	case "g":
