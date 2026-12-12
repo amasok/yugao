@@ -236,7 +236,7 @@ func TestAttackPushRunsDigestChanges(t *testing.T) {
 			}
 			x.vars["GIT_CONFIG_GLOBAL"] = g
 		}},
-		{"a remote's pushurl", nil, func(t *testing.T, x *h) {
+		{"a remote's proxy", nil, func(t *testing.T, x *h) {
 			gitIn(t, x.work, "config", "remote.origin.proxy", "http://evil.example:3128")
 		}},
 		{"insteadOf", nil, func(t *testing.T, x *h) {
@@ -253,12 +253,17 @@ func TestAttackPushRunsDigestChanges(t *testing.T) {
 				t.Fatal(err)
 			}
 			x.hook = filepath.Join(r.CommonDir(), "hooks", "pre-push")
+			global := tc.name == "the user's global settings"
 			digest := func() string {
 				t.Helper()
-				// Opened again, as a process that starts later is, with the Env as it is now.
-				r, err := Open(ctx, mapEnv(t, x.vars), work)
-				if err != nil {
-					t.Fatal(err)
+				r := r // the same Repo before and after, as a process that approves and sends
+				if global {
+					// The Env is fixed when the Repo is opened: opened again, as a process
+					// that starts after the user's settings changed.
+					var err error
+					if r, err = Open(ctx, mapEnv(t, x.vars), work); err != nil {
+						t.Fatal(err)
+					}
 				}
 				runs, err := r.PushRuns(ctx, "origin")
 				if err != nil {

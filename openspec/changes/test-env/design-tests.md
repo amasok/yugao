@@ -33,7 +33,7 @@ wire の今の `serialTests` は、段 4 で 1 つずつ次のように決め、
 | `TestLocate` | `PATH` | `Env` で分けて外す |
 | `TestTooManyTrailersKeepLinks` | `GIT_AUTHOR_DATE`・`GIT_COMMITTER_DATE` | `Env` で分けて外す (gitfixture の時刻は `testenv` の値) |
 | `TestAttackRevokedFileContent`・`TestAttackRevokedFileUnreadable`・`TestAttackKey` | `XDG_CONFIG_HOME` (と `Chmod`) | `Env` で分けて外す (`Chmod` は自分の一時のフォルダだけ) |
-| `TestAttackHeldAfterPushRunsChange` | `GIT_CONFIG_GLOBAL` (と `Chmod`) | `Env` で分けて外す |
+| `TestAttackHeldAfterPushRunsChange` | `GIT_CONFIG_GLOBAL` (と `Chmod`) | `Env` で分けて外す (#156 で `GIT_CONFIG_GLOBAL` の場合は gitrepo の `TestAttackPushRunsDigestChanges` に移した) |
 | `TestAttackGitEnvironment`・`TestGitDirInEnvironment` | `GIT_DIR` ほか | `Env` で分けて外す |
 | `TestAttackMigrateBusy` | `busy_timeout` とロックの時間 | 残す (時間) |
 | `TestCrossSyncChecksTheRepositoryInTheWrite`・`TestPendingStackedDuringSyncStays` | `app.ApplyHookForTests` | `withBeforeApply` で外す (design-tests.md 5 章) |
