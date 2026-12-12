@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -95,6 +96,9 @@ func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
 	}
 	if out := w.ref(t, "refs/yugao/pr/2/head"); out == next {
 		t.Error("fetched for the agent")
+	}
+	if _, err := os.Lstat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the repository's core.sshCommand ran: %v", err)
 	}
 }
 
