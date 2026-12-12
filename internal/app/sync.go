@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -59,26 +58,10 @@ type AgentLimitError struct {
 
 func (e *AgentLimitError) Error() string { return e.Message }
 
-// BackoffError is a sync refused while GitHub's rate limit is waited out. Received: this
-// very call was refused by GitHub (a 429 or a secondary rate limit), not by a pause
-// already recorded (in this process or in the store, which a sandbox can write).
-type BackoffError struct {
-	RetryAfter time.Duration
-	Received   bool
-}
-
 // ErrRepoMismatch is a change whose repository (the store's repo_meta) is not the one it
 // was expected to be (the cross-repo view's registered owner/name): nothing is read or
 // written for it (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.4 の 5).
 var ErrRepoMismatch = i18n.Errorf(tRepoMismatch)
-
-func (e *BackoffError) Error() string { return e.Localize(i18n.Default()) }
-
-// Localize writes the error in l.
-func (e *BackoffError) Localize(l i18n.Lang) string {
-	m := max(int((e.RetryAfter+time.Minute-1)/time.Minute), 1)
-	return tBackoffMinutes.N(l, m, m)
-}
 
 // The bounds of the sync (design.md 2.1, 8 章).
 const (
@@ -172,29 +155,6 @@ func (NoLinkKey) VerifyLink([]byte, string) (bool, error) { return false, ErrNoK
 func (s *Sync) noKey() bool {
 	_, err := s.verify.VerifyLink([]byte{}, "")
 	return errors.Is(err, ErrNoKey)
-}
-
-// pause is how long syncs are still paused for: the later of this process's pause and the
-// store's, the store's capped at maxBackoff from now (a sandbox may write a time far
-// ahead).
-func (s *Sync) pause(tx ReadTx, now time.Time) (time.Duration, error) {
-	s.mu.Lock()
-	until := s.until
-	s.mu.Unlock()
-	if u, _, ok, err := tx.Backoff(); err != nil {
-		return 0, err
-	} else if ok {
-		if u.After(now.Add(maxBackoff)) {
-			u = now.Add(maxBackoff)
-		}
-		if u.After(until) {
-			until = u
-		}
-	}
-	if until.After(now) {
-		return until.Sub(now), nil
-	}
-	return 0, nil
 }
 
 // SyncOptions change a sync.
@@ -415,35 +375,6 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run sync
 		s.keepTheirs(ctx, c.ID, &res)
 	}
 	return res, &read, err
-}
-
-// paused records GitHub's rate limit: no sync for a minute, doubled on each limit in a
-// row, at most 15 minutes (ADR 0103 の 6), or until GitHub's time when that is later
-// (within the same bound). The pause is shared through the store and kept in memory.
-func (s *Sync) paused(ctx context.Context, githubUntil time.Time) error {
-	now := s.now()
-	s.mu.Lock()
-	d := minBackoff
-	if s.backoff > 0 && now.Before(s.until.Add(maxBackoff)) {
-		d = min(s.backoff*2, maxBackoff)
-	}
-	until := now.Add(d)
-	if githubUntil.After(until) {
-		until = min64(githubUntil, now.Add(maxBackoff))
-	}
-	s.backoff, s.until = d, until
-	s.mu.Unlock()
-	_ = s.store.Update(ctx, func(tx Tx) error {
-		return tx.SetBackoff(until, int(d/time.Second))
-	})
-	return &BackoffError{RetryAfter: until.Sub(now), Received: true}
-}
-
-func min64(a, b time.Time) time.Time {
-	if a.Before(b) {
-		return a
-	}
-	return b
 }
 
 // current is the result of no sync: the pull request as last read.
@@ -772,9 +703,7 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if err := tx.ClearBackoff(); err != nil {
 		return res, err
 	}
-	s.mu.Lock()
-	s.until, s.backoff = time.Time{}, 0
-	s.mu.Unlock()
+	s.resumed()
 	if c.IsTheirs() {
 		// Another person's pull request: its title and body are GitHub's
 		// (design-theirs.md 1.1), and it is done with once merged or closed (2.2).
@@ -1094,293 +1023,4 @@ func (v *changeView) notHanded() int {
 		}
 	}
 	return n
-}
-
-// LinkCandidate is the pull request L would link a change to, as the confirmation shows it.
-type LinkCandidate struct {
-	ChangeID string
-	Repo     string // owner/name
-	PR       review.OpenPR
-}
-
-var (
-	ErrNoOpenPR       = i18n.Errorf(tNoOpenPR)
-	ErrLinkedElswhere = i18n.Errorf(tLinkedElsewhere)
-	ErrNoSigner       = i18n.Errorf(tNoSigner)
-)
-
-// FindLink looks for the pull request the change changeRef names would be linked to (L,
-// design.md 2.5): the one open pull request from its head into its base, of the
-// repository's own branch, linked to no other open or published change. It reads GitHub;
-// it writes nothing.
-func (s *Sync) FindLink(ctx context.Context, by actor.Actor, changeRef string) (LinkCandidate, error) {
-	if err := actor.Check(by, actor.OpLinkPR); err != nil {
-		return LinkCandidate{}, err
-	}
-	if s.signer == nil {
-		return LinkCandidate{}, ErrNoSigner
-	}
-	id, err := s.changeID(ctx, changeRef)
-	if err != nil {
-		return LinkCandidate{}, err
-	}
-	var c review.Change
-	var m review.RepoMeta
-	var busy bool
-	if err := s.store.View(ctx, func(tx ReadTx) error {
-		var err error
-		if c, err = tx.Change(id); err != nil {
-			return err
-		}
-		if m, _, err = tx.RepoMeta(); err != nil {
-			return err
-		}
-		busy, err = unfinishedOps(tx, id)
-		return err
-	}); err != nil {
-		return LinkCandidate{}, err
-	}
-	if err := c.CheckLinkable(s.linkOK(c, m)); err != nil {
-		return LinkCandidate{}, err
-	}
-	if busy {
-		return LinkCandidate{}, ErrUnfinished
-	}
-	if m.Repo() == "" {
-		return LinkCandidate{}, ErrNotGitHub
-	}
-	prs, err := s.reader.FindOpenPRs(ctx, m.Owner, m.Name, c.HeadBranch, c.BaseBranch)
-	if err != nil {
-		return LinkCandidate{}, err
-	}
-	switch len(prs) {
-	case 0:
-		return LinkCandidate{}, i18n.Errorf(tNoOpenPROf, c.HeadBranch, c.BaseBranch, ErrNoOpenPR)
-	case 1:
-	default:
-		nums := make([]string, len(prs))
-		for i, p := range prs {
-			nums[i] = fmt.Sprintf("#%d", p.Number)
-		}
-		return LinkCandidate{}, i18n.Errorf(tManyOpenPRs, c.HeadBranch,
-			c.BaseBranch, len(prs), strings.Join(nums, tNumsJoin.In(i18n.Default())))
-	}
-	return LinkCandidate{ChangeID: id, Repo: m.Repo(), PR: prs[0]}, nil
-}
-
-func unfinishedOps(tx ReadTx, changeID string) (bool, error) {
-	ops, err := tx.OpsOfChange(changeID)
-	if err != nil {
-		return false, err
-	}
-	for _, o := range ops {
-		if !o.State.Finished() {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-// LinkPR links the change of cand to its pull request (the user said yes to it), signs the
-// link and syncs at once. GitHub is only read.
-func (s *Sync) LinkPR(ctx context.Context, by actor.Actor, cand LinkCandidate) (readmodel.SyncResult, error) {
-	if err := actor.Check(by, actor.OpLinkPR); err != nil {
-		return readmodel.SyncResult{}, err
-	}
-	if s.signer == nil {
-		return readmodel.SyncResult{}, ErrNoSigner
-	}
-	err := s.store.Update(ctx, func(tx Tx) error {
-		c, err := tx.Change(cand.ChangeID)
-		if err != nil {
-			return err
-		}
-		m, _, err := tx.RepoMeta()
-		if err != nil {
-			return err
-		}
-		if m.Repo() == "" || !strings.EqualFold(m.Repo(), cand.Repo) {
-			return ErrChanged
-		}
-		return s.link(tx, c, m, cand.PR)
-	})
-	if err != nil {
-		return readmodel.SyncResult{}, err
-	}
-	s.mu.Lock()
-	delete(s.last, cand.ChangeID)
-	s.mu.Unlock()
-	return s.syncPR(ctx, by, cand.ChangeID)
-}
-
-// link writes the link of c to pr with its signature, in tx.
-func (s *Sync) link(tx Tx, c review.Change, m review.RepoMeta, pr review.OpenPR) error {
-	if err := c.CheckLinkable(s.linkOK(c, m)); err != nil {
-		return err
-	}
-	if pr.Head != c.HeadBranch || pr.Base != c.BaseBranch {
-		return ErrChanged
-	}
-	if busy, err := unfinishedOps(tx, c.ID); err != nil {
-		return err
-	} else if busy {
-		return ErrUnfinished
-	}
-	others, err := tx.LiveChangesOfPR(pr.Number)
-	if err != nil {
-		return err
-	}
-	for _, o := range others {
-		if o.ID != c.ID {
-			return ErrLinkedElswhere
-		}
-	}
-	c.PRNumber, c.PRNodeID, c.PRURL = pr.Number, pr.NodeID, review.PullURL(m.Owner, m.Name, pr.Number)
-	link := review.LinkOf(c, m)
-	if !link.Complete() {
-		return ErrChanged
-	}
-	sig, err := s.signer.SignLink(link.Message())
-	if err != nil {
-		return err
-	}
-	return tx.SetPRLink(c.ID, pr.Number, pr.NodeID, c.PRURL, sig, s.now())
-}
-
-// StartCandidates are the open pull requests N may start from (design.md 2.5): the
-// viewer's, from a branch of the repository that is here, linked to no change.
-func (s *Sync) StartCandidates(ctx context.Context, by actor.Actor) ([]review.OpenPR, error) {
-	if err := actor.Check(by, actor.OpLinkPR); err != nil {
-		return nil, err
-	}
-	if s.signer == nil {
-		return nil, ErrNoSigner
-	}
-	owner, name, err := s.identity(ctx)
-	if err != nil {
-		return nil, err
-	}
-	prs, err := s.reader.OpenPRs(ctx, owner, name)
-	if err != nil {
-		return nil, err
-	}
-	var linked map[int]bool
-	if err := s.store.View(ctx, func(tx ReadTx) error {
-		cs, err := tx.Changes()
-		if err != nil {
-			return err
-		}
-		linked = map[int]bool{}
-		for _, c := range cs {
-			if c.State != review.StateClosed && c.PRNumber > 0 {
-				linked[c.PRNumber] = true
-			}
-		}
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-	var out []review.OpenPR
-	for _, p := range prs {
-		if !p.ByViewer || linked[p.Number] || p.Head == p.Base {
-			continue
-		}
-		if err := s.git.CheckBranch(ctx, p.Head); err != nil {
-			continue
-		}
-		out = append(out, p)
-	}
-	return out, nil
-}
-
-// identity is the repository's owner and name: the store's, or (before the first review)
-// what git says of the remote.
-func (s *Sync) identity(ctx context.Context) (string, string, error) {
-	var m review.RepoMeta
-	var ok bool
-	if err := s.store.View(ctx, func(tx ReadTx) error {
-		var err error
-		m, ok, err = tx.RepoMeta()
-		return err
-	}); err != nil {
-		return "", "", err
-	}
-	if ok {
-		if m.Repo() == "" {
-			return "", "", ErrNotGitHub
-		}
-		return m.Owner, m.Name, nil
-	}
-	remote, err := s.git.DefaultRemote(ctx)
-	if err != nil {
-		return "", "", err
-	}
-	owner, name := s.git.Identity(ctx, remote)
-	if owner == "" || name == "" {
-		return "", "", ErrNotGitHub
-	}
-	return owner, name, nil
-}
-
-// StartFromPR starts a review of pr's head branch (titled as pr) and links it to pr, in one
-// transaction, then syncs (N, design.md 2.5).
-func (s *Sync) StartFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR) (review.Change, readmodel.SyncResult, error) {
-	return s.startFromPR(ctx, by, pr, "")
-}
-
-// startFromPR starts a review of pr's head branch (titled as pr) and links it to pr, in
-// one transaction, then syncs; when expect is not "", the repository (both as prepared
-// and inside the write transaction) must match it (case-insensitively).
-func (s *Sync) startFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR, expect string) (review.Change, readmodel.SyncResult, error) {
-	if err := actor.Check(by, actor.OpLinkPR); err != nil {
-		return review.Change{}, readmodel.SyncResult{}, err
-	}
-	if s.signer == nil {
-		return review.Change{}, readmodel.SyncResult{}, ErrNoSigner
-	}
-	title := strings.TrimSpace(pr.Title)
-	if review.ValidateTitle(title) != nil {
-		title = fmt.Sprintf("PR #%d", pr.Number)
-	}
-	c, meta, err := s.prepareStart(ctx, by, StartInput{Title: title, Head: pr.Head, Base: pr.Base})
-	if err != nil {
-		return review.Change{}, readmodel.SyncResult{}, err
-	}
-	if !repoOK(meta, expect) {
-		return review.Change{}, readmodel.SyncResult{}, ErrRepoMismatch
-	}
-	err = s.store.Update(ctx, func(tx Tx) error {
-		if cur, ok, err := tx.RepoMeta(); err != nil {
-			return err
-		} else if ok && (!strings.EqualFold(cur.Repo(), meta.Repo()) || !repoOK(cur, expect)) {
-			return ErrRepoMismatch
-		}
-		if err := insertStart(tx, c, meta); err != nil {
-			return err
-		}
-		m, _, err := tx.RepoMeta()
-		if err != nil {
-			return err
-		}
-		if m.Repo() == "" {
-			return ErrNotGitHub
-		}
-		if !repoOK(m, expect) {
-			return ErrRepoMismatch
-		}
-		return s.link(tx, c, m, pr)
-	})
-	if err != nil {
-		return review.Change{}, readmodel.SyncResult{}, err
-	}
-	// The change as linked (published, with its pull request).
-	if err := s.store.View(ctx, func(tx ReadTx) error {
-		var err error
-		c, err = tx.Change(c.ID)
-		return err
-	}); err != nil {
-		return review.Change{}, readmodel.SyncResult{}, err
-	}
-	res, _, err := s.syncRead(ctx, by, c.ID, syncRun{expect: expect})
-	return c, res, err
 }
