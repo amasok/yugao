@@ -76,6 +76,7 @@ func TestMigration3KeepsTheFirstStage(t *testing.T) {
 // request's snapshot and the pause, written and read back; the GitHub text goes through
 // termsafe like any other.
 func TestGitHubRowsRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	c := sampleChange(chg1, "feat/x")
 	a := &anchor.Anchor{Path: "a.go", Side: anchor.Right, StartLine: 2, Line: 3, CommitOID: oid("a")}

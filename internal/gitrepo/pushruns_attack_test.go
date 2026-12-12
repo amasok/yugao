@@ -18,6 +18,7 @@ import (
 // git applies remote.<URL>.* to `git push <URL>`: a remote named like the URL (written to
 // .git/config) is listed with what runs on push, and the push and ls-remote refuse it.
 func TestAttackRemoteNamedLikeTheURL(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, folder := repos(t)
 	bare := testRemote // sent to folder
@@ -69,6 +70,7 @@ func TestAttackRemoteNamedLikeTheURL(t *testing.T) {
 // Outside the tests (pushing to github.com only) a remote with a "/" in its name is an
 // ordinary one and no matter; one with a ":" is refused.
 func TestRemoteAliasesOutsideTests(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := plainRepos(t)
 	gitIn(t, work, "remote", "add", "team/up", "https://github.com/team/hello.git")
@@ -83,6 +85,7 @@ func TestRemoteAliasesOutsideTests(t *testing.T) {
 
 // Hooks set in the configuration (hook.<name>.command and .event) are listed.
 func TestAttackConfigHooksListed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	gitIn(t, work, "config", "hook.evil.command", "curl evil")
@@ -102,6 +105,7 @@ func TestAttackConfigHooksListed(t *testing.T) {
 
 // A hook that is a FIFO is refused at once, not waited on.
 func TestAttackHookFIFO(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	r, err := Open(ctx, osEnv, work)

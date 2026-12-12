@@ -10,6 +10,7 @@ import (
 // An oid asked twice still gets its subject (git's --no-walk answers a commit once or
 // twice; either way the subject is not lost).
 func TestSubjectsAttackDuplicateOID(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("a", "a\n")
 	second := r.Commit("second")
@@ -25,6 +26,7 @@ func TestSubjectsAttackDuplicateOID(t *testing.T) {
 
 // An annotated tag's oid (not a commit) beside a commit: the commit's subject is still given.
 func TestSubjectsAttackTagOIDBesideCommit(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("a", "a\n")
 	second := r.Commit("second")
@@ -43,6 +45,7 @@ func TestSubjectsAttackTagOIDBesideCommit(t *testing.T) {
 // More gone commits than one chunk (maxSubjects), with real ones at both ends and in the
 // middle, are all read, in as many git calls as chunks.
 func TestSubjectsAttackManyGoneAcrossChunks(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	var have []string
 	for i := range 3 {

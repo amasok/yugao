@@ -171,6 +171,7 @@ func TestForeignKeysOffMigrationChecksTheKeys(t *testing.T) {
 // The authors of other people's pull requests are kept with the snapshot, and one of no
 // login's form is kept without its login.
 func TestSnapshotKeepsTheAuthor(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	err := s.Update(ctx, func(tx *Tx) error {
 		c := review.Change{ID: chg1, Role: review.RoleTheirs, BaseBranch: "main", HeadBranch: "x", StartOID: oid("a"),

@@ -19,6 +19,7 @@ var bareForms = map[string]int{
 // repository as its common directory; the bare repository itself is refused (ErrBare),
 // and a plain repository's .git is refused without saying bare (design-bare.md 4.1).
 func TestOpenBareForms(t *testing.T) {
+	t.Parallel()
 	for name, form := range bareForms {
 		t.Run(name, func(t *testing.T) {
 			b := gitfixture.NewBare(t, form)
@@ -60,6 +61,7 @@ func TestOpenBareForms(t *testing.T) {
 // own HEAD points at, not "main" (design-bare.md 4.4); a plain repository without
 // remote-tracking refs still says "main".
 func TestDefaultBranchBare(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	b.Git("branch", "trunk", "main")
 	b.Git("symbolic-ref", "HEAD", "refs/heads/trunk")
@@ -101,6 +103,7 @@ func TestDefaultBranchBare(t *testing.T) {
 // LocalBase is true for a bare repository cloned as git clone --bare clones (no fetch
 // refspec), false once one is added and for a plain repository (design-bare.md 4.4).
 func TestLocalBase(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotBare)
 	r, err := Open(ctx, osEnv, b.Main.Dir)
 	if err != nil {
@@ -129,6 +132,7 @@ func TestLocalBase(t *testing.T) {
 // The base of a bare repository without remote-tracking refs is read from the local
 // branch (design-bare.md 4.4).
 func TestMergeBaseBareLocal(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	b.Feature.Write("f.txt", "f\n")
 	head := b.Feature.Commit("feature")
@@ -146,6 +150,7 @@ func TestMergeBaseBareLocal(t *testing.T) {
 // (TrackingOID) and the review's merge-base read the local branch, also when a push left
 // a refs/remotes/origin/<base> behind that no fetch moves (design-bare.md 4.4).
 func TestTrackingOIDBareLocal(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	r, err := Open(ctx, osEnv, b.Feature.Dir)
 	if err != nil {
@@ -174,6 +179,7 @@ func TestTrackingOIDBareLocal(t *testing.T) {
 // git worktree list of a bare repository has the bare repository's own entry (no branch):
 // it is passed over, and each branch is found in its worktree (design-bare.md 4.3).
 func TestBranchWorktreeBare(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	r, err := Open(ctx, osEnv, b.Main.Dir)
 	if err != nil {

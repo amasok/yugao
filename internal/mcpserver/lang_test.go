@@ -78,6 +78,7 @@ func TestToolErrorsInServerLang(t *testing.T) {
 
 // toolError writes an error without pairs as it is.
 func TestToolErrorPlain(t *testing.T) {
+	t.Parallel()
 	err := toolError(i18n.En, &app.InputError{Field: "path", Err: errPlain("bad\x07 path")})
 	if err.Error() != "path: bad path" {
 		t.Errorf("toolError = %q", err)

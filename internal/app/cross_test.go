@@ -110,6 +110,7 @@ func crossFixture(n int) (*Cross, *fakeClock, *fakePeeker, *fakeOthers, *fakeSyn
 }
 
 func TestCrossOthersAtMostOnceAMinute(t *testing.T) {
+	t.Parallel()
 	c, clock, _, others, _ := crossFixture(1)
 	if _, err := c.Others(context.Background()); err != nil || others.calls != 1 {
 		t.Fatalf("first = %v, %d calls", err, others.calls)
@@ -128,6 +129,7 @@ func TestCrossOthersAtMostOnceAMinute(t *testing.T) {
 // A repository registered since the last reading is read at once (#42): the minute's gap
 // holds only for the same repositories.
 func TestCrossOthersReadAgainAfterRegistering(t *testing.T) {
+	t.Parallel()
 	c, clock, _, others, _ := crossFixture(0)
 	if _, err := c.Others(context.Background()); err != nil {
 		t.Fatal(err)
@@ -152,6 +154,7 @@ func TestCrossOthersReadAgainAfterRegistering(t *testing.T) {
 
 // A 429 of the others' reading pauses the sync too, and the pause doubles.
 func TestCrossRateLimitIsShared(t *testing.T) {
+	t.Parallel()
 	c, clock, _, others, syncers := crossFixture(2)
 	others.err = &review.RateLimitedError{}
 	var w *WaitError
@@ -170,6 +173,7 @@ func TestCrossRateLimitIsShared(t *testing.T) {
 // Less than a fifth of GitHub's points left: nothing is asked until they are reset (at
 // most an hour).
 func TestCrossLowRateWaits(t *testing.T) {
+	t.Parallel()
 	c, clock, _, others, syncers := crossFixture(1)
 	others.rate = review.GitHubRate{Known: true, Limit: 5000, Remaining: 999, ResetAt: clock.Now().Add(3 * time.Hour)}
 	if _, err := c.Others(context.Background()); err != nil {
@@ -192,6 +196,7 @@ func TestCrossLowRateWaits(t *testing.T) {
 // 31 repositories: 30 are taken this round, in turn; the one left is taken in the next
 // round, before those just tried.
 func TestCrossSyncTakesThirtyInTurn(t *testing.T) {
+	t.Parallel()
 	c, clock, _, _, syncers := crossFixture(31)
 	res, err := c.SyncOwn(context.Background(), actor.UserTUI, false)
 	if err != nil {
@@ -215,6 +220,7 @@ func TestCrossSyncTakesThirtyInTurn(t *testing.T) {
 
 // Only the user syncs, and two syncs do not run at once.
 func TestCrossSyncIsTheUsers(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := crossFixture(1)
 	if _, err := c.SyncOwn(context.Background(), actor.AgentCLI, true); err == nil {
 		t.Error("an agent synced")
@@ -229,6 +235,7 @@ func TestCrossSyncIsTheUsers(t *testing.T) {
 
 // A repository that is busy is shown as last read, marked stale.
 func TestCrossPeekKeepsTheLastReading(t *testing.T) {
+	t.Parallel()
 	c, _, peek, _, _ := crossFixture(1)
 	first := c.Peek(context.Background(), "r00")
 	if first.Status != readmodel.CrossOK || first.Stale {
@@ -243,6 +250,7 @@ func TestCrossPeekKeepsTheLastReading(t *testing.T) {
 
 // The registration's own writes are the user's.
 func TestCrossRegisterIsTheUsers(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := crossFixture(0)
 	if err := c.Register(context.Background(), actor.AgentMCP("x"), []RegisteredRepo{{Name: "api"}}); err == nil {
 		t.Error("an agent registered")
@@ -344,6 +352,7 @@ func TestCrossSyncDoesNotWaitForAHungStore(t *testing.T) {
 }
 
 func TestCrossOrgRefusedMemoryAndManualRetry(t *testing.T) {
+	t.Parallel()
 	c, clock, _, others, _ := crossFixture(1)
 	others.orgRefused = true
 

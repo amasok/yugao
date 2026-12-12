@@ -15,6 +15,7 @@ import (
 // Other ways to write a remote named like the URL: by hand in .git/config (any case of the
 // section, a ":"-only name), in an included file, and in config.worktree.
 func TestAttackRemoteAliasWrittenOtherWays(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name  string
@@ -81,6 +82,7 @@ func TestAttackRemoteAliasWrittenOtherWays(t *testing.T) {
 
 // Ordinary remotes (a dot in the name, a url with ":" and "/" in its value) are no matter.
 func TestAttackOrdinaryRemotesAllowed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	oid := gitIn(t, work, "rev-parse", "HEAD")
@@ -93,6 +95,7 @@ func TestAttackOrdinaryRemotesAllowed(t *testing.T) {
 
 // A hook that is a link to a FIFO, and a FIFO under core.hooksPath, are refused at once.
 func TestAttackHookFIFOVariants(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, tc := range []string{"symlink", "hooksPath"} {
 		t.Run(tc, func(t *testing.T) {

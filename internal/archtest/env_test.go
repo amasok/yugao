@@ -419,6 +419,12 @@ var parallelPackages = []string{
 	"internal/workspace",
 	// #149: 572 s with -race, all serial (TestAttackShapesDrawQuickly alone 150 s).
 	"internal/mdrender",
+	// #149 段 d: with -race, serial but for app's: gitrepo 479 s, mcpserver 337 s,
+	// store 274 s, app 105 s.
+	"internal/gitrepo",
+	"internal/mcpserver",
+	"internal/store",
+	"internal/app",
 }
 
 // serialFiles are the test files of parallelPackages, by package, whose tests stay serial
@@ -427,6 +433,35 @@ var parallelPackages = []string{
 var serialFiles = map[string][]struct{ pattern, why string }{
 	"internal/tui":      {{"cross*_test.go", "the cross-repo view: t.Setenv of XDG, HOME, PATH (段 6)"}},
 	"internal/mdrender": {{"environ_test.go", "t.Setenv: drawing does not read GLAMOUR_STYLE, NO_COLOR, COLORTERM"}},
+	"internal/gitrepo": {
+		// git reads the process's environment (osEnv): these set it for git to see.
+		{"processenv_test.go", "t.Setenv of GIT_*: none reaches git"},
+		{"fastforward_tmp_attack_test.go", "t.Setenv of TMPDIR: the temporary folders left"},
+		{"environ_test.go", "t.Setenv and RedirectForTests: what Environ keeps of the process's"},
+		{"file_test.go", "t.Setenv of GIT_NO_LAZY_FETCH, GIT_ALLOW_PROTOCOL"},
+		{"gitenv_test.go", "t.Setenv of GIT_CONFIG_GLOBAL and PATH, t.Chdir"},
+		{"gitrepo_test.go", "t.Setenv of GIT_CEILING_DIRECTORIES"},
+		{"lazyfetch_test.go", "t.Setenv of PATH and GIT_*: a partial clone's fetches"},
+		{"lazyfetch_attack_test.go", "t.Setenv and os.Unsetenv of PATH and GIT_*"},
+		{"locate_test.go", "t.Setenv of LANG, LC_ALL and PATH"},
+		{"log_test.go", "t.Setenv of PATH (countGit)"},
+		{"pullfetch_test.go", "t.Setenv of TMPDIR (newPR): the temporary folders left"},
+		{"pullfetch_attack_test.go", "t.Setenv of TMPDIR (newPR): the temporary folders left"},
+		{"push_test.go", "t.Setenv of GIT_DIR, GIT_WORK_TREE and more"},
+		{"push_attack_test.go", "t.Setenv of GIT_CONFIG_* and GIT_TRACE"},
+		{"repo_test.go", "t.Setenv of GIT_DIR, GIT_WORK_TREE, GIT_EXTERNAL_DIFF"},
+		{"worktreesetting_attack_test.go", "t.Setenv of GIT_DIR and GIT_CONFIG_*"},
+	},
+	"internal/mcpserver": {
+		// get_status {reviews: true} of a registered repository: the registration, the
+		// gate and the counts in the process's XDG folders (t.Setenv), with wire opened
+		// without WithEnv.
+		{"registered_attack_test.go", "t.Setenv of XDG: the registration read by get_status"},
+		{"status_mine_attack_test.go", "t.Setenv of XDG: the registration read by get_status"},
+		{"status_reviews_attack_test.go", "t.Setenv of XDG: the registration and gate of get_status"},
+		{"status_reviews_attack2_test.go", "t.Setenv of XDG: the counts of the agent's readings"},
+		{"status_reviews_team_attack_test.go", "t.Setenv of XDG: the registration read by get_status"},
+	},
 }
 
 // serialTests are the tests of parallelPackages that stay serial, by package, with why
@@ -497,7 +532,117 @@ var serialTests = map[string]map[string]string{
 		"TestAttackManyDefinitions":                   "a time measured: growth with the input",
 		"TestAttackNewDocBoundaries":                  "a time measured: growth with the input",
 	},
+	"internal/store": {
+		// The default language (i18n.SetDefaultForTests: the reasons and errors in it).
+		"TestErrorsInEnglish":                       langDefault,
+		"TestPlaceErrByValue":                       langDefault,
+		"TestSymlinkFolderRefusedInEnglish":         langDefault,
+		"TestAttackPlaceReasonsSameInBothLanguages": langDefault,
+		"TestAttackCommonDirReasonsInEnglish":       langDefault,
+		"TestAttackPlaceErrorLocalizeBothWays":      langDefault,
+		"TestAttackCrossSummaryTimeout":             "a time measured: a deadline of 20 ms ends within 900 ms",
+		// Opens at once, each waiting for the others' migration within busyTimeout (5 s):
+		// with the package's other tests at once, they fail as busy (-race -count=2).
+		"TestAttackBackupConcurrentOpens":                          "opens at once within busyTimeout",
+		"TestAttackConcurrentFirstOpen":                            "opens at once within busyTimeout",
+		"TestOpenNewAttackRace":                                    "opens at once within busyTimeout",
+		"TestOpenNewExistingAttackRace":                            "opens at once within busyTimeout",
+		"TestAttackLooseUmask":                                     "syscall.Umask: the process's",
+		"TestAttackBlobIsTerminalSafe":                             storeMigrations,
+		"TestAttackBlobEdges":                                      storeMigrations,
+		"TestMigration3KeepsTheFirstStage":                         storeMigrations,
+		"TestMigration4KeepsTheRows":                               storeMigrations,
+		"TestMigration5KeepsTheFirstStageApprovals":                storeMigrations,
+		"TestAttackMigration6KeepsOutbox":                          storeMigrations,
+		"TestMigration7KeepsOutboxAndReplies":                      storeMigrations,
+		"TestMigration8KeepsTheRowsAndTheForeignKeys":              storeMigrations,
+		"TestAttackMigration8KeepsIndexesAndTargets":               storeMigrations,
+		"TestAttackMigration8FailureRollsBack":                     storeMigrations,
+		"TestForeignKeysOffMigrationChecksTheKeys":                 storeMigrations,
+		"TestMigration9KeepsOutbox":                                storeMigrations,
+		"TestMigration10RecordsTheFirstCommentAndKeepsIt":          storeMigrations,
+		"TestMigration11KeepsEveryKindAndState":                    storeMigrations,
+		"TestMigration11TakesUserWebAndKeepsTheOutbox":             storeMigrations,
+		"TestMigration12AddsHeadRepoAndKeepsTheChanges":            storeMigrations,
+		"TestMigration12StoreRefusedByAnOlderBuild":                storeMigrations,
+		"TestMigration12FailureLeavesVersion11":                    storeMigrations,
+		"TestOpenCreatesAndMigrates":                               storeMigrations,
+		"TestOpenAppliesOnlyNewMigrations":                         storeMigrations,
+		"TestOpenNewerSchemaFails":                                 storeMigrations,
+		"TestFailedMigrationRollsBack":                             storeMigrations,
+		"TestConcurrentOpenMigratesOnce":                           storeMigrations,
+		"TestReadsAreTerminalSafeAndTx":                            storeMigrations,
+		"TestOpenNewFromTemplate":                                  storeMigrations,
+		"TestAttackMigrateFromFailureAfterFKOffRestoresEverything": storeMigrations,
+		"TestAttackMigrateFromFKViolationRollsBack":                storeMigrations,
+		"TestAttackMigrateFromFailureAtEveryStep":                  storeMigrations,
+		"TestOpenMigrateFromReportsAFailedStep":                    storeMigrations,
+		// gitDirAt: a store of an old version, made with migrations cut short.
+		"TestAttackMigrateConcurrently":                          storeMigrations,
+		"TestAttackMigrateFromBackupFailureChangesNothing":       storeMigrations,
+		"TestAttackMigrateFromCancelPutsTheStoreBack":            storeMigrations,
+		"TestAttackMigrateFromConcurrentOpensSeeNoMiddleVersion": storeMigrations,
+		"TestAttackMigrateFromRefusesTriggerAddedBeforeTheLock":  storeMigrations,
+		"TestAttackMigrateFromTwiceAtOnce":                       storeMigrations,
+		"TestAttackWriteLockHeld":                                storeMigrations,
+		"TestOpenedFileIsTheCheckedOne":                          storeMigrations,
+		"TestOpenInRepoRefusesFileSwappedWhileOpening":           storeMigrations,
+		"TestOpenMigrateFrom":                                    storeMigrations,
+		"TestOpenMigrateFromIsOneTransaction":                    storeMigrations,
+		"TestOpenMigrateFromRefuses":                             storeMigrations,
+		"TestReadOnlyOtherVersionsAreNotMigrated":                storeMigrations,
+		"TestReadOnlyViewOtherVersion":                           storeMigrations,
+		"TestStoreWithoutOpeningDoesNotPanic":                    storeMigrations,
+	},
+	"internal/gitrepo": {
+		"TestTaskFileWhyInEnglish":   langDefault,
+		"TestHookValueSameInEnglish": langDefault,
+		// RedirectForTests redirects a URL for every repository of the process.
+		"TestRedirectingAttackAnyRepository": "RedirectForTests: every repository's",
+		"TestRedirectForTests":               "RedirectForTests: every repository's",
+		"TestRedirectingAttackRelativePath":  "the process's folder (Chdir)",
+		"TestNetGitOutsideRepo":              "the process's folder (Chdir)",
+		// newPR sets TMPDIR (FetchPR's temporary folders are the process's) and RedirectForTests.
+		"TestPRRefOIDs":                  "newPR: TMPDIR and RedirectForTests",
+		"TestPRRefOIDsRefusesBadNumbers": "newPR: TMPDIR and RedirectForTests",
+	},
+	"internal/mcpserver": {
+		// The default language (i18n.SetDefaultForTests: a server's zero Lang follows it).
+		"TestServerZeroLangIsJapanese": langDefault,
+		"TestToolErrorsInServerLang":   langDefault,
+		// Time: wait_for_review against a bound (its timeout, a hand-off, a cancel).
+		"TestWaitTimeout":                    "a time measured: a 1 s timeout ends within 1 to 3 s",
+		"TestWaitSeesHandOff":                "a time measured: 2 seconds",
+		"TestWaitsAtOnce":                    "a time measured: the waits counted within 5 s",
+		"TestWaitStopsWhenTheClientGoesAway": "a time measured: 3 seconds",
+		"TestAttackWaitAlreadyYourTurn":      "a time measured: 900 ms",
+		"TestAttackWaitBadTimeouts":          "a time measured: 2 seconds",
+		"TestAttackWaitClosed":               "a time measured: 900 ms",
+		"TestAttackWaitCancel":               "runtime.NumGoroutine",
+	},
+	"internal/app": {
+		// The default language (i18n.SetDefaultForTests: the texts made in it).
+		"TestErrorsInEnglish":                                   langDefault,
+		"TestReadWordsInEnglish":                                langDefault,
+		"TestWrappedErrorsKeepTheirLanguage":                    langDefault,
+		"TestMergeBlockedReasonsFollowTheMaker":                 langDefault,
+		"TestRecordRespondUsesApprovalLang":                     langDefault,
+		"TestEnglishLookupReviewerUnknownNameIsARowWithAReason": langDefault,
+		"TestAttackTaskLinkHeadingBoundaries":                   langDefault,
+		"TestAttackSendConcurrentRace":                          langDefault,
+		// Time: a reading that must not wait for a hung store, bounded by a time.
+		"TestStatusDoesNotWaitForAHungStore":    "a time measured: 5 seconds",
+		"TestStatusBoundsTheWhole":              "a time measured: 5 seconds",
+		"TestCrossRowsDoNotWaitForAHungStore":   "a time measured: 5 seconds",
+		"TestCrossSyncDoesNotWaitForAHungStore": "a time measured: 5 seconds",
+		"TestReadPlannedAttackHungWorktrees":    "a time measured: 2 seconds",
+		"TestStatusAttackHungPlannedReader":     "a time measured: 3 seconds",
+	},
 }
+
+// storeMigrations is why a test of internal/store is serial: it changes the package's
+// list of migrations (withMigrations, gitDirAt, migrations = …), which every Open reads.
+const storeMigrations = "the package's migrations changed"
 
 // langDefault is why a test that changes the default language is serial.
 const langDefault = "i18n.SetDefaultForTests: texts made in i18n.Default()"
@@ -656,7 +801,10 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 					calls = append(calls, n.Name)
 				}
 				for _, c := range serialCalls {
-					if dots[c.path] && n.Name == c.name {
+					// (imported with a dot, or called by its name in its own package's tests:
+					// gitrepo's RedirectForTests)
+					own := strings.HasSuffix(c.path, "/"+f.Name.Name)
+					if (dots[c.path] || own) && n.Name == c.name {
 						marks = append(marks, c.name)
 					}
 				}

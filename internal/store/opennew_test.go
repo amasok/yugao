@@ -15,6 +15,7 @@ import (
 // there is none at all: a yugao.db, a -wal or -shm there is ErrNotNew, and
 // nothing in it is opened, migrated or changed.
 func TestOpenNew(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	s, err := OpenNew(context.Background(), c)
 	if err != nil {
@@ -37,6 +38,7 @@ func TestOpenNew(t *testing.T) {
 // left) is no store (ReadExisting says ErrNoData): the store is made in it, what is there
 // is left as it is.
 func TestOpenNewInAFolderWithoutAStore(t *testing.T) {
+	t.Parallel()
 	for name, put := range map[string]func(t *testing.T, dir string){
 		"empty folder": func(*testing.T, string) {},
 		"backups left": func(t *testing.T, dir string) {
@@ -78,6 +80,7 @@ func TestOpenNewInAFolderWithoutAStore(t *testing.T) {
 }
 
 func TestOpenNewRefusesWhatIsThere(t *testing.T) {
+	t.Parallel()
 	for name, put := range map[string]func(t *testing.T, dir string){
 		"db":  func(t *testing.T, dir string) { write(t, filepath.Join(dir, FileName), "old") },
 		"wal": func(t *testing.T, dir string) { write(t, filepath.Join(dir, FileName+"-wal"), "old") },
@@ -107,6 +110,7 @@ func TestOpenNewRefusesWhatIsThere(t *testing.T) {
 // A store written into the file just made, or renamed over it, before it is migrated
 // (between the user's yes and the migration): ErrNotNew, neither migrated nor used.
 func TestOpenNewRefusesWhatIsWrittenAfter(t *testing.T) {
+	t.Parallel()
 	old := filepath.Join(t.TempDir(), "old.db")
 	db, err := sql.Open("sqlite", "file:"+old)
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 // SchemaVersion reads the version the file records now: a migration by another process
 // after the store was opened shows (yugao web stops on it, web-approval design.md 1 章).
 func TestSchemaVersionSeesAnotherProcessMigrate(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "s.db")
 	s := openNew(t, path)
 	v, err := s.SchemaVersion(ctx)

@@ -28,6 +28,7 @@ func (waitTx) Change(string) (review.Change, error) {
 // A Query that was not made by New (waitPoll 0 or negative) still waits, at the default
 // pace, instead of a ticker panicking.
 func TestQueryWaitUnsetPollDoesNotPanic(t *testing.T) {
+	t.Parallel()
 	for _, poll := range []time.Duration{0, -time.Second} {
 		q := &Query{deps: deps{store: waitStore{}}, waitPoll: poll}
 		res, err := q.Wait(context.Background(), actor.AgentCLI, "pr:5", MinWait, WaitOptions{})
@@ -38,6 +39,7 @@ func TestQueryWaitUnsetPollDoesNotPanic(t *testing.T) {
 }
 
 func TestNewSetsTheWaitPoll(t *testing.T) {
+	t.Parallel()
 	_, q := New(nil, nil, nil, NoLinkKey{})
 	if q.waitPoll != time.Second {
 		t.Errorf("waitPoll = %v", q.waitPoll)
@@ -46,6 +48,7 @@ func TestNewSetsTheWaitPoll(t *testing.T) {
 
 // PlannedReads that is nil, zero or negative waits the default.
 func TestPlannedReadsRepoWaitDefaults(t *testing.T) {
+	t.Parallel()
 	var nilReads *PlannedReads
 	for name, r := range map[string]*PlannedReads{
 		"nil": nilReads, "zero": {}, "negative": {wait: -time.Second},

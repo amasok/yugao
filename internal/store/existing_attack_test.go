@@ -21,6 +21,7 @@ import (
 // The reading has no way to write: a statement that writes fails, and neither the store
 // nor its WAL changes, with changes pending in the WAL.
 func TestAttackReadOnlyCannotWrite(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	owner, err := OpenExisting(bg, c) // another yugao that keeps the store open
 	if err != nil {
@@ -78,6 +79,7 @@ func TestAttackReadOnlyCannotWrite(t *testing.T) {
 // Readings while another yugao writes: none fails, none is busy (the store is in WAL
 // mode), and they do not race.
 func TestAttackReadOnlyWhileWriting(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	w, err := OpenExisting(bg, c)
 	if err != nil {
@@ -192,6 +194,7 @@ INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) S
 }
 
 func TestAttackSizeBounds(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, file string }{{"wal", "-wal"}, {"db", ""}} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := gitDir(t, true)
@@ -216,6 +219,7 @@ func TestAttackSizeBounds(t *testing.T) {
 }
 
 func TestAttackSidecarFiles(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, c string){
 		"wal symlink": func(t *testing.T, c string) {
 			os.Remove(Path(c) + "-wal")
@@ -268,6 +272,7 @@ func TestAttackSidecarFiles(t *testing.T) {
 // A path with characters of a URL in it is opened as that path, not as a file the
 // characters name.
 func TestAttackOddPath(t *testing.T) {
+	t.Parallel()
 	for _, dir := range []string{"a?mode=rwc&x=y", "a#b", "a%2Fb", "a b", "a%00b", "日本語", "a:b", "a;b"} {
 		t.Run(dir, func(t *testing.T) {
 			base := filepath.Join(common(t), dir)
@@ -366,6 +371,7 @@ func TestAttackMigrateConcurrently(t *testing.T) {
 // A connection made later (the pool grows) is checked too: yugao.db swapped for a link to
 // another store after opening is not written to.
 func TestAttackLaterConnectionIsChecked(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	other := gitDir(t, true)
 	otherSum := sum(t, Path(other))
@@ -392,6 +398,7 @@ func TestAttackLaterConnectionIsChecked(t *testing.T) {
 
 // yugao/ swapped for a link to another repository's folder only while SQLite opens.
 func TestAttackDirSwapAtOpen(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	other := gitDir(t, true)
 	otherSum := sum(t, Path(other))
@@ -416,6 +423,7 @@ func TestAttackDirSwapAtOpen(t *testing.T) {
 
 // yugao.db replaced by a copy (not a link) between the check and the open.
 func TestAttackReplacedByACopy(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	db := Path(c)
 	o := osOpening()
@@ -442,6 +450,7 @@ func skipWithoutBorn(t *testing.T, p *place) {
 // ばかりの番号を次のファイルに使い回す)、すり替わりと分かる。macOS では番号が使い回されない
 // ので、使い回されたことにして (p.fi を写しの Lstat にして) 確かめる。
 func TestAttackReplacedByACopyWithTheSameInode(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	p, err := osOpening().checkExisting(c)
 	if err != nil {
@@ -470,6 +479,7 @@ func TestAttackReplacedByACopyWithTheSameInode(t *testing.T) {
 
 // yugao/ を消して作り直しても (中身は写し)、inode の番号が同じでもすり替わりと分かる。
 func TestAttackDirRemadeWithTheSameInode(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	p, err := osOpening().checkExisting(c)
 	if err != nil {
@@ -505,6 +515,7 @@ func TestAttackDirRemadeWithTheSameInode(t *testing.T) {
 
 // The values of a store's own columns, read as a sandbox could have written them.
 func TestAttackCrossSummaryValues(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c,
 		change+`('c1','mine','main','b1','o','o','o','user',0,'open',char(27)||'[2J'||char(7)||char(8238)||'x','agent:cli','x','2026-01-01T00:00:00Z')`,

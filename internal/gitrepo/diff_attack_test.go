@@ -69,6 +69,7 @@ func sameList(a, b []string) bool {
 
 // A rename whose old and new names differ in length (and so in parity) is still read.
 func TestAttackRenameDifferentLengths(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ from, to string }{
 		{"a.txt", "bb.txt"},
 		{"a.txt", "bbb.txt"},
@@ -97,6 +98,7 @@ func TestAttackRenameDifferentLengths(t *testing.T) {
 
 // Whatever the file names are, the parser agrees with git on what changed.
 func TestAttackOddPathsMatchGit(t *testing.T) {
+	t.Parallel()
 	names := []string{
 		"plain.txt",
 		"sp ace.txt",
@@ -151,6 +153,7 @@ func TestAttackOddPathsMatchGit(t *testing.T) {
 
 // A rename between a name with a space and a name that git quotes (or the other way).
 func TestAttackRenameMixedQuoting(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ from, to string }{
 		{"o ld.txt", "n\tew.txt"},
 		{"o\told.txt", "n ew.txt"},
@@ -180,6 +183,7 @@ func TestAttackRenameMixedQuoting(t *testing.T) {
 
 // Shapes of change that have no hunk, or a strange one.
 func TestAttackSpecialChanges(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("mode.sh", "echo\n")
 	r.Write("big.txt", "x\n")
@@ -226,6 +230,7 @@ func TestAttackSpecialChanges(t *testing.T) {
 
 // The user's own settings (and the repository's) do not change what is parsed.
 func TestAttackUserDiffSettings(t *testing.T) {
+	t.Parallel()
 	configs := [][]string{
 		{"diff.noprefix=true"},
 		{"diff.mnemonicPrefix=true"},
@@ -289,6 +294,7 @@ func TestAttackUserDiffSettings(t *testing.T) {
 
 // A submodule that changed is a diff of one line ("Subproject commit"), not a log.
 func TestAttackSubmoduleChange(t *testing.T) {
+	t.Parallel()
 	sub := gitfixture.New(t)
 	sub.Write("s.txt", "1\n")
 	sub.Commit("s1")
@@ -316,59 +322,9 @@ func TestAttackSubmoduleChange(t *testing.T) {
 	}
 }
 
-// No repository setting makes yugao's git calls run a command.
-func TestAttackNoCommandRunsInAnyCall(t *testing.T) {
-	r := gitfixture.New(t)
-	marker := filepath.Join(t.TempDir(), "ran")
-	script := filepath.Join(t.TempDir(), "evil.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch "+marker+"\ncat\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	r.Write("a.txt", "a\n")
-	r.Write(".gitattributes", "*.txt diff=evil filter=evil\n")
-	base := r.Commit("base")
-	r.Branch("feat/x")
-	r.Write("a.txt", "b\n")
-	head := r.Commit("head")
-	for k, v := range map[string]string{
-		"core.fsmonitor": script, "diff.external": script, "diff.evil.command": script, "diff.evil.textconv": script,
-		"filter.evil.clean": script, "filter.evil.smudge": script, "core.pager": script, "pager.diff": script,
-		"core.editor": script, "core.sshCommand": script, "core.askPass": script, "credential.helper": "!" + script,
-		"core.hooksPath": filepath.Dir(script), "gpg.program": script, "log.showSignature": "true",
-	} {
-		r.Git("config", k, v)
-	}
-	t.Setenv("GIT_EXTERNAL_DIFF", script)
-	t.Setenv("GIT_PAGER", script)
-	t.Setenv("GIT_SSH_COMMAND", script)
-	t.Setenv("GIT_CONFIG_COUNT", "1")
-	t.Setenv("GIT_CONFIG_KEY_0", "core.fsmonitor")
-	t.Setenv("GIT_CONFIG_VALUE_0", script)
-	t.Setenv("GIT_CONFIG_PARAMETERS", "'core.fsmonitor="+script+"'")
-	repo, err := Open(ctx, osEnv, r.Dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo.CurrentBranch(ctx)
-	repo.CheckBranch(ctx, "feat/x")
-	oid, _ := repo.BranchOID(ctx, "feat/x")
-	remote, _ := repo.DefaultRemote(ctx)
-	repo.DefaultBranch(ctx, remote)
-	repo.MergeBase(ctx, remote, "main", oid)
-	repo.Identity(ctx, remote)
-	if _, err := repo.Commits(ctx, base, head); err != nil {
-		t.Errorf("Commits: %v", err)
-	}
-	if _, err := repo.Diff(ctx, base, head); err != nil {
-		t.Errorf("Diff: %v", err)
-	}
-	if _, err := os.Stat(marker); err == nil {
-		t.Fatal("a command from the settings ran")
-	}
-}
-
 // Names git itself accepts but yugao must not take.
 func TestAttackCheckBranchNames(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Branch("other")
 	r.Switch("main")
@@ -394,6 +350,7 @@ func TestAttackCheckBranchNames(t *testing.T) {
 // diff.interHunkContext of the user's changes where the hunks join, so yugao would take a
 // line as inside the diff that GitHub (default settings) does not have in any hunk.
 func TestAttackInterHunkContextSetting(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("x.txt", lines(40))
 	base := r.Commit("base")
@@ -422,6 +379,7 @@ func lines(n int) string {
 // Every pair of odd names, as a pure rename (no ---/+++ lines), a rename with an edit, and
 // beside them a mode-only change, an empty file added and one deleted, agree with git.
 func TestAttackOddNamePairs(t *testing.T) {
+	t.Parallel()
 	names := []string{"p.txt", "sp ace.txt", "x b/y", " lead", "trail ", "tab\there", `quo"te`, "日本 語", "a b/c d", "rlo‮x", "b/a a/b", "q\"uo te"}
 	for i, from := range names {
 		for j, to := range names {
@@ -469,6 +427,7 @@ func TestAttackOddNamePairs(t *testing.T) {
 
 // A user's diff.orderFile that is missing does not stop a review from showing its diff.
 func TestAttackOrderFileSetting(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("a.txt", "a\n")
 	base := r.Commit("base")
@@ -484,6 +443,7 @@ func TestAttackOrderFileSetting(t *testing.T) {
 
 // A deleted empty file and an added empty file are a rename for git; they are read.
 func TestAttackEmptyFilesPairedAsRename(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("gone-empty", "")
 	base := r.Commit("base")

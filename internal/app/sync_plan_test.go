@@ -92,6 +92,7 @@ func readThread(node string, cs ...review.GHCommentRead) review.GHThreadRead {
 }
 
 func TestPlanSync(t *testing.T) {
+	t.Parallel()
 	own := review.Change{ID: "CH", State: review.StatePublished, PRNumber: 7}
 	resolvedLine := review.Thread{ID: "L1", ChangeID: "CH", State: review.ThreadResolved, Origin: review.OriginLocal,
 		Anchor: &anchor.Anchor{}}
@@ -280,6 +281,7 @@ func TestPlanSync(t *testing.T) {
 
 // TestPlanSyncIDError: an id that cannot be made stops the plan.
 func TestPlanSyncIDError(t *testing.T) {
+	t.Parallel()
 	boom := errors.New("boom")
 	read := review.PRRead{Complete: true, ReadAt: planReadAt,
 		Threads: []review.GHThreadRead{readThread("N1", readComment("N1c1", "bob"))}}
@@ -292,6 +294,7 @@ func TestPlanSyncIDError(t *testing.T) {
 
 // TestPlanSyncLeavesRows: planSync does not change the rows it is given.
 func TestPlanSyncLeavesRows(t *testing.T) {
+	t.Parallel()
 	st := syncState{change: review.Change{ID: "CH", State: review.StatePublished},
 		threads: []review.Thread{ghThread("T1", "N1"), ghThread("T2", "N2")}}
 	before := slices.Clone(st.threads)

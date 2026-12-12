@@ -22,6 +22,7 @@ func hunkDiff(n int) string {
 // A diff of many short lines is refused before it is parsed (#53): every line would be
 // an anchor.Line, far more memory than the bytes of the diff.
 func TestParseDiffRefusesTooManyLines(t *testing.T) {
+	t.Parallel()
 	at := hunkDiff(maxDiffLines - 5) // exactly maxDiffLines lines
 	files, err := ParseDiff([]byte(at))
 	if err != nil || len(files) != 1 || len(files[0].Hunks[0].Lines) != maxDiffLines-5 {
@@ -39,6 +40,7 @@ func TestParseDiffRefusesTooManyLines(t *testing.T) {
 
 // The limit holds through Diff on a real repository, and the error says what to do.
 func TestDiffRefusesTooManyLines(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("a.txt", "a\n")
 	base := r.Commit("base")
@@ -59,6 +61,7 @@ func TestDiffRefusesTooManyLines(t *testing.T) {
 
 // The output limit is a few MiB, not tens (#53).
 func TestDiffOutputLimit(t *testing.T) {
+	t.Parallel()
 	if maxDiffOutput > 16<<20 {
 		t.Errorf("maxDiffOutput = %d", maxDiffOutput)
 	}

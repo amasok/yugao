@@ -24,6 +24,7 @@ func signedOps(s *fakeSigner) []outbox.Op {
 // verify gives the row of the approval, verified, and refuses an approval with a row not
 // signed here (even another row than the one sent), one revoked, and a row not among them.
 func TestApprovalCoreVerify(t *testing.T) {
+	t.Parallel()
 	s := &fakeSigner{}
 	core := approvalCore{signer: s}
 	ops := signedOps(s)
@@ -63,6 +64,7 @@ func TestApprovalCoreVerify(t *testing.T) {
 }
 
 func TestVerifyMessage(t *testing.T) {
+	t.Parallel()
 	for err, want := range map[error]string{
 		outbox.ErrBadSignature:        outbox.ErrBadSignature.Error(),
 		outbox.ErrRevoked:             ErrRevoked.Error(),

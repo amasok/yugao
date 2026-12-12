@@ -36,6 +36,7 @@ func namesOf(vars []string) map[string]int {
 // A name the Env holds twice (or with no "=", or empty) is taken out every time, for every
 // Policy: one left over would be the one git used.
 func TestEnvironAttackDuplicatesAndOddEntries(t *testing.T) {
+	t.Parallel()
 	var in []string
 	for _, k := range slices.Concat(mustDrop, mustDropButNet) {
 		in = append(in, k+"=/first", k, k+"=", k+"=/last")
@@ -66,6 +67,7 @@ func TestEnvironAttackDuplicatesAndOddEntries(t *testing.T) {
 // Net keeps GIT_SSH, GIT_SSH_COMMAND and GIT_ASKPASS, with their values, and nothing else
 // of what the others take out; the three are not kept by a read or by ghq.
 func TestEnvironAttackNetKeepsOnlyThree(t *testing.T) {
+	t.Parallel()
 	m := map[string]string{}
 	for _, k := range slices.Concat(mustDrop, mustDropButNet, dropped) {
 		m[k] = "v-" + k
@@ -93,6 +95,7 @@ func TestEnvironAttackNetKeepsOnlyThree(t *testing.T) {
 
 // What begins a dropped kind goes with any ending; a name that only looks alike stays.
 func TestEnvironAttackPrefixes(t *testing.T) {
+	t.Parallel()
 	m := map[string]string{
 		"GIT_TRACE": "1", "GIT_TRACE2_PERF": "1", "GIT_TRACE_X": "1", "GIT_TRACEX": "1", "GIT_TRACE_": "1",
 		"GIT_CONFIG_KEY_": "1", "GIT_CONFIG_KEY_99": "1", "GIT_CONFIG_VALUE_": "1", "GIT_CONFIG_VALUE_abc": "1",
@@ -112,6 +115,7 @@ func TestEnvironAttackPrefixes(t *testing.T) {
 // extra comes last and wins over a Policy's additions and the Env's, also for the names
 // dropped, and what it names is not left twice from the Env.
 func TestEnvironAttackExtraWins(t *testing.T) {
+	t.Parallel()
 	e := env.Map(map[string]string{"GIT_WORK_TREE": "/evil", "LANGUAGE": "ja", "LC_ALL": "ja", "GIT_ALLOW_PROTOCOL": "ext"})
 	extra := []string{"GIT_ALLOW_PROTOCOL=https:ssh:file", "GIT_WORK_TREE=/w", "LC_ALL=C", "LANGUAGE=", "GIT_ALLOW_PROTOCOL=none"}
 	for _, p := range []Policy{Read, Net, Ghq} {
@@ -132,6 +136,7 @@ func TestEnvironAttackExtraWins(t *testing.T) {
 // Environ does not write into the slices it is given (a caller's extra with room to
 // grow), and gives the same result twice.
 func TestEnvironAttackDoesNotAlias(t *testing.T) {
+	t.Parallel()
 	extra := make([]string, 1, 16)
 	extra[0] = "A=1"
 	spare := extra[:2]
@@ -155,6 +160,7 @@ func TestEnvironAttackDoesNotAlias(t *testing.T) {
 // path with "..", a trailing slash; not a sub-folder, a linked work tree, a folder beside
 // it, a link to another.
 func TestRedirectingAttackPaths(t *testing.T) {
+	t.Parallel()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

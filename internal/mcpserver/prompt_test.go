@@ -29,6 +29,7 @@ func getPrompt(cs *mcp.ClientSession, args map[string]string) (string, error) {
 // ask_review has the question, the ids yugao found and fixed words, and none of the
 // material (openspec/changes/archive/2026-12-06-ask-agent design-entry.md 7 章).
 func TestAskReviewPrompt(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\nSECRET-CODE\n4\n5\n")
 	ctx := context.Background()
 	c, err := f.user.Review.StartReview(ctx, actor.UserTUI, app.StartInput{Title: "SECRET-TITLE", Body: "SECRET-BODY"})

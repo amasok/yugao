@@ -13,6 +13,7 @@ import (
 // of the confirmation screens' allowed few, or is named in TestWebIsRefusedAllButPreparing:
 // a method added later without a refusal for user:web fails here, not in production.
 func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
+	t.Parallel()
 	allowed := map[string]bool{
 		"Prepare": true, "PrepareRespond": true, "PrepareMerge": true, "PrepareReview": true, "ReadForSend": true,
 		// The browser's own (openspec/changes/archive/2026-12-07-web-approval design.md 4 章): binding a

@@ -10,6 +10,7 @@ import (
 // ids) never links a commit at request_review; a line alone in an earlier paragraph (CRLF
 // too) does.
 func TestAttackBodyProseDoesNotLinkOverMCP(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\n三\n4\n5\n")
 	id := f.start(t)
 	th := f.handOff(t, "四も漢字に")

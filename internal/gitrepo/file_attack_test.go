@@ -13,6 +13,7 @@ import (
 // A path that git would read against the working directory, or that holds a line break, is
 // refused before git runs; an oid that is not a plain 40-hex one too.
 func TestFilePathAndOIDChecks(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("docs/a.md", "# a\n")
 	r.Write("b.md", "secret\n")
@@ -41,6 +42,7 @@ func TestFilePathAndOIDChecks(t *testing.T) {
 
 // The limit is exact on both sides, and 0 means no byte at all.
 func TestFileLimitBoundary(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("a.md", strings.Repeat("x", 100))
 	r.Write("empty.md", "")
@@ -71,6 +73,7 @@ func TestFileLimitBoundary(t *testing.T) {
 
 // A symlink is read as the text of the link, never followed.
 func TestFileDoesNotFollowSymlink(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	secret := filepath.Join(t.TempDir(), "secret.txt")
 	if err := os.WriteFile(secret, []byte("TOPSECRET"), 0o600); err != nil {
@@ -92,6 +95,7 @@ func TestFileDoesNotFollowSymlink(t *testing.T) {
 
 // A path with the "oid:path" separator or glob characters in it is just a path.
 func TestFileOddNames(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	r.Write("we:ird*[x]?.md", "odd\n")
 	oid := r.Commit("odd")

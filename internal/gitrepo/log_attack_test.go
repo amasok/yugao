@@ -10,6 +10,7 @@ import (
 // A commit message that holds the record and field separators (\x1e, \x1f) must not make
 // Log return a commit that is not in the range, or a trailer the message does not carry.
 func TestAttackLogForgedRecords(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	base := r.Head()
 	outside := base // a real commit that is not in base..head

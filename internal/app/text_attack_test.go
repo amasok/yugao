@@ -14,6 +14,7 @@ import (
 // Attacks on stage 6 of #46: every reason of a FetchStopError, the wrapped errors, and the
 // reader of a wrapped error in the two languages.
 func TestFetchStopErrorEveryReason(t *testing.T) {
+	t.Parallel()
 	for _, r := range []outbox.FFReason{"", outbox.FFTooMany, outbox.FFNeedsConfirm, outbox.FFSettings, outbox.FFRunsChanged,
 		outbox.FFRemoteMoved, outbox.FFNotTheRepository, outbox.FFReason("something new")} {
 		for _, d := range []string{"", "core.fsmonitor"} {

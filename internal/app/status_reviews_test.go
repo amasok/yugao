@@ -79,6 +79,7 @@ func reviewsFixture(repos ...RegisteredRepo) (*fakeFolders, *prOthers, *memGate,
 }
 
 func TestGatedOthersGapAcrossProcesses(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	others.prs = []review.OtherPR{{Repo: "acme/api", Number: 52, Title: "Add", Author: "alice", Ask: review.AskDirect}}
 	read := func() (readmodel.Others, error) {
@@ -116,6 +117,7 @@ func TestGatedOthersGapAcrossProcesses(t *testing.T) {
 }
 
 func TestGatedOthersNoRepoAsksNothing(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api"})
 	_, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background())
 	if !errors.Is(err, ErrNoReviewRepo) || others.calls != 0 || gate.writes != 0 {
@@ -129,6 +131,7 @@ func TestGatedOthersNoRepoAsksNothing(t *testing.T) {
 }
 
 func TestGatedOthersGateErrorIsUnavailable(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	gate.err = errors.New("ほかのプロセスが使っています")
 	_, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background())
@@ -139,6 +142,7 @@ func TestGatedOthersGateErrorIsUnavailable(t *testing.T) {
 }
 
 func TestGatedOthersRateLimit(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	read := func() error {
 		_, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background())
@@ -169,6 +173,7 @@ func TestGatedOthersRateLimit(t *testing.T) {
 }
 
 func TestGatedOthersBoundsAPauseAhead(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	gate.rec.Until = clock.Now().Add(10 * time.Hour)
 	gate.rec.Rate = review.GitHubRate{Limit: 5000, Remaining: 10, ResetAt: clock.Now().Add(10 * time.Hour), Known: true}
@@ -190,6 +195,7 @@ func TestGatedOthersBoundsAPauseAhead(t *testing.T) {
 }
 
 func TestGatedOthersNoTokenUsesNoGap(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	others.err = outbox.ErrNotLoggedIn
 	for range 2 {
@@ -209,6 +215,7 @@ func TestGatedOthersNoTokenUsesNoGap(t *testing.T) {
 }
 
 func TestGatedOthersKeepsALongerPause(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	others.err = &review.RateLimitedError{}
 	longer := clock.Now().Add(10 * time.Minute)
@@ -221,6 +228,7 @@ func TestGatedOthersKeepsALongerPause(t *testing.T) {
 }
 
 func TestAgentOthersCountFileIsUnavailable(t *testing.T) {
+	t.Parallel()
 	s, others, _, _, _ := agentFixture("acme/api", 30)
 	s.agents = brokenAgents{}
 	_, err := s.AgentOthers(context.Background(), "api")
@@ -234,6 +242,7 @@ type brokenAgents struct{}
 func (brokenAgents) Take() error { return errors.New("agent-sync.json を読めません") }
 
 func TestGatedOthersClockBackDoesNotWait(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	if _, err := NewGatedOthers(folders, others, gate, clock).Read(context.Background()); err != nil {
 		t.Fatal(err)
@@ -272,6 +281,7 @@ func agentFixture(reg string, limit int) (*Sync, *prOthers, *memGate, *fakeClock
 }
 
 func TestAgentOthersCountsOnlyReadings(t *testing.T) {
+	t.Parallel()
 	s, others, gate, clock, agents := agentFixture("acme/api", 1)
 	if _, err := s.AgentOthers(context.Background(), "api"); err != nil || agents.taken != 1 || others.calls != 1 {
 		t.Fatalf("first: %v, taken %d, calls %d", err, agents.taken, others.calls)
@@ -324,6 +334,7 @@ func (g *racingGate) Update(ctx context.Context, fn func(r *OthersRecord) bool) 
 // Two agents at once, of which the gap lets one through: the one turned away is not
 // counted (issue #83).
 func TestAgentOthersRaceLostIsNotCounted(t *testing.T) {
+	t.Parallel()
 	s, others, gate, clock, agents := agentFixture("acme/api", 30)
 	if _, err := s.AgentOthers(context.Background(), "api"); err != nil || agents.taken != 1 {
 		t.Fatalf("first: %v, taken %d", err, agents.taken)
@@ -351,6 +362,7 @@ func (o readyOthers) Ready(context.Context) error { return o.ready }
 
 // No token: GitHub is not asked, and the agents' readings are not counted (issue #83).
 func TestAgentOthersNoTokenIsNotCounted(t *testing.T) {
+	t.Parallel()
 	s, others, gate, _, agents := agentFixture("acme/api", 30)
 	others.err = outbox.ErrNotLoggedIn
 	s.WithAgentOthers(readyOthers{prOthers: others, ready: outbox.ErrNotLoggedIn}, gate)
@@ -364,6 +376,7 @@ func TestAgentOthersNoTokenIsNotCounted(t *testing.T) {
 }
 
 func TestAgentOthersUnregisteredAsksNothing(t *testing.T) {
+	t.Parallel()
 	s, others, gate, _, agents := agentFixture("", 30)
 	_, err := s.AgentOthers(context.Background(), "api")
 	if !errors.Is(err, ErrNoReviewRepo) || others.calls != 0 || agents.taken != 0 || gate.writes != 0 {
@@ -372,6 +385,7 @@ func TestAgentOthersUnregisteredAsksNothing(t *testing.T) {
 }
 
 func TestAgentOthersReadsTheRegisteredOnly(t *testing.T) {
+	t.Parallel()
 	s, others, _, _, _ := agentFixture("acme/api", 30)
 	if _, err := s.AgentOthers(context.Background(), "api"); err != nil {
 		t.Fatal(err)
@@ -382,6 +396,7 @@ func TestAgentOthersReadsTheRegisteredOnly(t *testing.T) {
 }
 
 func TestReviewsNotReadStates(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		err   error
 		state string
@@ -429,6 +444,7 @@ func (s *stubReviews) Read(ctx context.Context) (readmodel.Others, error) {
 }
 
 func TestStatusReadWithReviews(t *testing.T) {
+	t.Parallel()
 	clock := &fakeClock{now: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api"}}}}
 	peeker := &fakePeeker{repos: map[string]readmodel.CrossRepo{"api": {Name: "api", Status: readmodel.CrossOK,
@@ -455,6 +471,7 @@ func TestStatusReadWithReviews(t *testing.T) {
 }
 
 func TestStatusReviewsTimeOut(t *testing.T) {
+	t.Parallel()
 	clock := &fakeClock{now: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api"}}}}
 	peeker := &fakePeeker{repos: map[string]readmodel.CrossRepo{"api": {Name: "api", Status: readmodel.CrossOK}}, calls: map[string]int{}}
@@ -469,6 +486,7 @@ func TestStatusReviewsTimeOut(t *testing.T) {
 }
 
 func TestGatedOthersOrgRefusedHold24h(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	others.orgRefused = true
 
@@ -516,6 +534,7 @@ func TestGatedOthersOrgRefusedHold24h(t *testing.T) {
 }
 
 func TestGatedOthersOrgRefusedIsPerEntryAndClockBackSafe(t *testing.T) {
+	t.Parallel()
 	s, others, gate, clock, agents := agentFixture("acme/api", 30)
 	// CLI already refused at now; MCP must still ask withOrg=true.
 	gate.rec.OrgRefused = map[string]time.Time{reviewsCLI: clock.Now()}

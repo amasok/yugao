@@ -11,6 +11,7 @@ import (
 
 // What every agent may read, whoever it is (openspec/changes/archive/2026-12-07-approval-show design.md 4.1).
 func TestVisibleToAnyAgent(t *testing.T) {
+	t.Parallel()
 	gh := review.Thread{ID: "t_gh", Origin: review.OriginGitHub, GH: review.GHThread{Subject: review.SubjectLine}}
 	ghHanded := review.Thread{ID: "t_gh_handed", Origin: review.OriginGitHub, GH: review.GHThread{Subject: review.SubjectLine}}
 	v := &changeView{
@@ -35,6 +36,7 @@ func TestVisibleToAnyAgent(t *testing.T) {
 // The plan of the links, laid over the links read: what it deletes is gone, what it marks
 // lost is lost, what it makes is added after them (design.md 3.1).
 func TestLinkPlanOverlay(t *testing.T) {
+	t.Parallel()
 	links := []review.FixLink{
 		{ThreadID: "t", OID: "a", Source: review.LinkTrailer},
 		{ThreadID: "t", OID: "b", Source: review.LinkExplicit},

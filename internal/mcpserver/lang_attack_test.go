@@ -17,6 +17,7 @@ import (
 // would write the agent's errors in the wrong language. No pair-made error reaches a tool
 // yet, so this is how the prompt's errors are checked until the stages move them.
 func TestToolErrorCallsGiveServerLang(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +61,7 @@ func TestToolErrorCallsGiveServerLang(t *testing.T) {
 // Wrapped input errors, nested: the pair inside is written in the server's language, and
 // a typed nil or a panicking Error does not take the server down.
 func TestToolErrorWrapsAndSurvives(t *testing.T) {
+	t.Parallel()
 	inner := i18n.Errorf(tLangTestFailed, "a")
 	for _, c := range []struct {
 		l    i18n.Lang

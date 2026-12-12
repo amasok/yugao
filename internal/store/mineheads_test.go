@@ -14,6 +14,7 @@ import (
 // one's own changes, in any state, have as their head, read in the same transaction;
 // theirs changes and heads not asked for are not.
 func TestCrossSummaryMineHeads(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c,
 		change+`('c1','mine','main','open-b','o','o','o','user',1,'open','A','agent:cli','1','1')`,

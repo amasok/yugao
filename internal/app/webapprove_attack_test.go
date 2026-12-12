@@ -21,6 +21,7 @@ func challengeInput(repo string, items []ChallengeItem) (ChallengeInput, error) 
 // The challenge's random value comes from the use cases' source of randomness (deps.rand),
 // as the ids do, and a source that fails makes no challenge.
 func TestNewChallengeInputReadsDepsRand(t *testing.T) {
+	t.Parallel()
 	items := []ChallengeItem{{"c1", readmodel.ScreenMerge, fp("1")}}
 	seed := bytes.Repeat([]byte{7}, 32)
 	in, err := (&Publish{deps: deps{rand: bytes.NewReader(seed)}}).NewChallengeInput("o/n", items)
@@ -39,6 +40,7 @@ func TestNewChallengeInputReadsDepsRand(t *testing.T) {
 // NewChallengeInput's checks (design.md 4.2): 1 to 20 screens, one of a change, a known
 // kind, a fingerprint of 64 lower-case hex digits.
 func TestAttackNewChallengeInputChecks(t *testing.T) {
+	t.Parallel()
 	item := func(change, kind, f string) ChallengeItem {
 		return ChallengeItem{Change: change, Kind: kind, Fingerprint: f}
 	}
@@ -86,6 +88,7 @@ func TestAttackNewChallengeInputChecks(t *testing.T) {
 // The items are in the order of the change's id whatever order they were given in, the
 // JSON is the design's array, and two inputs differ by their random value.
 func TestAttackChallengeInputJSON(t *testing.T) {
+	t.Parallel()
 	items := []ChallengeItem{{"c2", readmodel.ScreenReview, fp("2")}, {"c1", readmodel.ScreenMerge, fp("1")}}
 	a, err := challengeInput("o/n", items)
 	if err != nil {

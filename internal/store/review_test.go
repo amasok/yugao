@@ -35,6 +35,7 @@ const (
 )
 
 func TestReviewTablesRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	c := sampleChange(chg1, "feat/x")
 	a := &anchor.Anchor{Path: "a.go", Side: anchor.Right, StartLine: 3, Line: 4, CommitOID: oid("a")}
@@ -99,6 +100,7 @@ func TestReviewTablesRoundTrip(t *testing.T) {
 
 // One live change per head branch; a closed one does not count.
 func TestOneLiveChangePerHead(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(chg1, "feat/x")) }); err != nil {
 		t.Fatal(err)
@@ -122,6 +124,7 @@ func TestOneLiveChangePerHead(t *testing.T) {
 
 // spec: 2 つの読み直しが重なる — an older reading does not overwrite a newer head.
 func TestSetChangeHeadIsConditional(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(chg1, "feat/x")) }); err != nil {
 		t.Fatal(err)
@@ -153,6 +156,7 @@ func TestSetChangeHeadIsConditional(t *testing.T) {
 }
 
 func TestDataVersionSeesOtherWriters(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "s.db")
 	a := openNew(t, path)
 	b, err := Open(ctx, path)
@@ -175,6 +179,7 @@ func TestDataVersionSeesOtherWriters(t *testing.T) {
 
 // Moving the turn does not write back the title and description as termsafe read them.
 func TestUpdateChangeKeepsDescription(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	c := sampleChange(chg1, "feat/x")
 	c.Body = "a\r\nb"
@@ -207,6 +212,7 @@ func TestUpdateChangeKeepsDescription(t *testing.T) {
 
 // What the store reads back is terminal-safe, whatever was written.
 func TestReadTextIsTerminalSafe(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	c := sampleChange(chg1, "feat/x")
 	c.Body = "a\x1b]52;c;ZXZpbA==\x07b\U0000202Ec"

@@ -17,6 +17,7 @@ import (
 // (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2.2, 2.3, 6).
 
 func TestAttackStatusMineCloneUnionAndMixedStores(t *testing.T) {
+	t.Parallel()
 	clock := &fakeClock{now: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
 		{Name: "clone-a", GitHub: "Octo/Hello"},
@@ -61,6 +62,7 @@ func TestAttackStatusMineCloneUnionAndMixedStores(t *testing.T) {
 }
 
 func TestAttackStatusMineFilterPlannedCombinations(t *testing.T) {
+	t.Parallel()
 	t.Run("author matching viewer in different case keeps mine with worktree and removes planned overlap", func(t *testing.T) {
 		folders, peeker, r, clock := filterFixture(t)
 		r.o.Mine = []readmodel.MinePR{
@@ -148,6 +150,7 @@ func TestAttackStatusMineFilterPlannedCombinations(t *testing.T) {
 }
 
 func TestAttackCrossOthersMineMappingAndSanitization(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := crossFixture(1)
 	c.reg = &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
 		{Name: "api", GitHub: "Acme/API"},
@@ -190,6 +193,7 @@ func TestAttackCrossOthersMineMappingAndSanitization(t *testing.T) {
 }
 
 func TestAttackStatusMineConcurrentRace(t *testing.T) {
+	t.Parallel()
 	folders, peeker, _, clock := filterFixture(t)
 	folders.reg.Repos[0].GitHub = "octo/api"
 	folders.reg.Repos[1].GitHub = "octo/web"

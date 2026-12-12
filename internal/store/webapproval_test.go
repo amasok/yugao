@@ -96,6 +96,7 @@ func TestMigration11TakesUserWebAndKeepsTheOutbox(t *testing.T) {
 
 // An approval by user:web is written and read back with its writer, and signs the same.
 func TestWebApprovedOpRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: chg1, ApprovalID: "apv_1", ID: "op_1", By: actor.UserWeb, At: t0,
 		Viewer: outbox.Viewer{ID: "U_me", Login: "me"}, Merge: outbox.MergePayload{Owner: "octo", Name: "hello", Number: 1,

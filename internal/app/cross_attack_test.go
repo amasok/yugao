@@ -19,6 +19,7 @@ import (
 
 // An asking of GitHub's others at once many times reads once.
 func TestAttackCrossOthersConcurrentReadsOnce(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := crossFixture(1)
 	var calls atomic.Int32
 	c.others = funcOthers(func() (review.OthersRead, review.GitHubRate, error) {
@@ -45,6 +46,7 @@ func (f funcOthers) Read(context.Context, []string, bool) (review.OthersRead, re
 
 // GitHub's rate said in hostile numbers does not make the view wait for long.
 func TestAttackCrossHostileRate(t *testing.T) {
+	t.Parallel()
 	for name, rate := range map[string]review.GitHubRate{
 		"reset in year 3000": {Known: true, Limit: 5000, Remaining: 0, ResetAt: time.Date(3000, 1, 1, 0, 0, 0, 0, time.UTC)},
 		"reset max time":     {Known: true, Limit: 5000, Remaining: 0, ResetAt: time.Unix(1<<62, 0)},
@@ -78,6 +80,7 @@ func TestAttackCrossHostileRate(t *testing.T) {
 // The pause after a 429 is a minute at least, 15 minutes at most, whatever GitHub's own
 // time says, and doubles only while the limits come one on another.
 func TestAttackCrossPauseBounds(t *testing.T) {
+	t.Parallel()
 	c, clock, _, others, _ := crossFixture(1)
 	var want = []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 15 * time.Minute, 15 * time.Minute}
 	for i, d := range want {
@@ -108,6 +111,7 @@ func TestAttackCrossPauseBounds(t *testing.T) {
 // What the others' reading gives is shown under the registered names, and what it says
 // of repositories that are not registered is left out; the texts are safe and short.
 func TestAttackCrossOthersResult(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := crossFixture(2)
 	long := strings.Repeat("x", 5000)
 	c.others = funcOthers(func() (review.OthersRead, review.GitHubRate, error) {
@@ -147,6 +151,7 @@ func TestAttackCrossOthersResult(t *testing.T) {
 // No more than CrossPeekers stores are read at once, and a repository being read is not
 // read twice at once.
 func TestAttackCrossPeekConcurrency(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := crossFixture(40)
 	var now, peak atomic.Int32
 	per := map[string]*atomic.Int32{}
@@ -205,6 +210,7 @@ func (f funcPeeker) Peek(_ context.Context, name string) (readmodel.CrossRepo, e
 // A repository whose reading fails the first time (no earlier reading) shows what the
 // reading said, not an empty row; one that fails after working shows the last, stale.
 func TestAttackCrossPeekFailures(t *testing.T) {
+	t.Parallel()
 	c, _, peek, _, _ := crossFixture(1)
 	peek.fail["r00"] = errors.New("busy")
 	r := c.Peek(context.Background(), "r00")
@@ -228,6 +234,7 @@ func TestAttackCrossPeekFailures(t *testing.T) {
 // Syncs asked at once: one runs, the rest are refused; the opening of the stores is not
 // doubled.
 func TestAttackCrossSyncConcurrently(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := crossFixture(3)
 	release := make(chan struct{})
 	var opens atomic.Int32
@@ -277,6 +284,7 @@ func (f funcSyncers) Open(ctx context.Context, name, github string) (*Sync, func
 // A store that cannot be opened with a hostile message: the note is short and safe, one
 // per repository, and the other repositories are still tried.
 func TestAttackCrossSyncNotes(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := crossFixture(3)
 	var opened []string
 	c.syncers = funcSyncers(func(_ context.Context, name, _ string) (*Sync, func(), error) {
@@ -302,6 +310,7 @@ func TestAttackCrossSyncNotes(t *testing.T) {
 
 // A registered repository without a GitHub name is not synced and not opened.
 func TestAttackCrossSyncNoGitHubName(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := crossFixture(1)
 	c.reg.(*fakeFolders).reg.Repos[0].GitHub = ""
 	var opens atomic.Int32
@@ -319,6 +328,7 @@ func TestAttackCrossSyncNoGitHubName(t *testing.T) {
 
 // Sync targets: what a sandbox wrote in rows decides nothing it should not.
 func TestAttackCrossTargets(t *testing.T) {
+	t.Parallel()
 	c, clock, peek, _, _ := crossFixture(1)
 	now := clock.Now()
 	peek.repos["r00"] = readmodel.CrossRepo{Name: "r00", Status: readmodel.CrossOK, Rows: []readmodel.CrossRow{
@@ -362,6 +372,7 @@ func TestAttackCrossTargets(t *testing.T) {
 
 // A repository that cannot be read is not a target and does not stop the others'.
 func TestAttackCrossTargetsSkipUnreadable(t *testing.T) {
+	t.Parallel()
 	c, _, peek, _, _ := crossFixture(3)
 	peek.fail["r01"] = errors.New("busy")
 	ts, err := c.targets(context.Background(), true)
@@ -390,6 +401,7 @@ func TestAttackCrossTargetsSkipUnreadable(t *testing.T) {
 // Rows of a registration that cannot be loaded is the error, not an empty list that
 // looks like no repositories.
 func TestAttackCrossRowsLoadError(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := crossFixture(1)
 	c.reg = errFolders{}
 	if _, _, err := c.Rows(context.Background()); err == nil {
@@ -426,6 +438,7 @@ func (errFolders) Worktrees(context.Context, string, string) (Worktrees, error) 
 // Candidates: those registered are marked whatever their case, and a registration that
 // is refused does not mark any.
 func TestAttackCrossCandidatesMarks(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := crossFixture(0)
 	f := c.reg.(*fakeFolders)
 	f.reg.Repos = []RegisteredRepo{{Name: "API"}}

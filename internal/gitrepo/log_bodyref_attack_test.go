@@ -30,6 +30,7 @@ func atkLog(t *testing.T, r *gitfixture.Repo, base string) []review.LogCommit {
 
 // Text that is not a trailer line alone is never read, however it is dressed.
 func TestAttackLogBodyLinesNotTrailers(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	base := r.Head()
 	r.Branch("feat/x")
@@ -72,6 +73,7 @@ func TestAttackLogBodyLinesNotTrailers(t *testing.T) {
 // Lines that are a trailer alone are read: any paragraph, CRLF, a space or tab after the
 // colon, the key in any case, and the subject line itself.
 func TestAttackLogBodyLinesRead(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	base := r.Head()
 	r.Branch("feat/x")
@@ -102,6 +104,7 @@ func TestAttackLogBodyLinesRead(t *testing.T) {
 
 // A thread in both the last paragraph (git's own reading) and an earlier one is one ref.
 func TestAttackLogSameIDLastAndEarlier(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	base := r.Head()
 	r.Branch("feat/x")
@@ -118,6 +121,7 @@ func TestAttackLogSameIDLastAndEarlier(t *testing.T) {
 
 // The user's git settings do not change which commits are found or break the output.
 func TestAttackLogUserGitConfig(t *testing.T) {
+	t.Parallel()
 	for name, cfg := range map[string][][]string{
 		"perl grep":     {{"grep.patternType", "perl"}},
 		"fixed grep":    {{"grep.patternType", "fixed"}},
@@ -157,6 +161,7 @@ func TestAttackLogUserGitConfig(t *testing.T) {
 
 // A message in another encoding (committed as Shift_JIS) still gives the ids.
 func TestAttackLogShiftJISMessage(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	base := r.Head()
 	r.Branch("feat/x")
@@ -172,6 +177,7 @@ func TestAttackLogShiftJISMessage(t *testing.T) {
 
 // Many commits, each with a body line: all read, in order.
 func TestAttackLogManyCommits(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("slow")
 	}
@@ -197,6 +203,7 @@ func TestAttackLogManyCommits(t *testing.T) {
 // Messages near the 4 MiB output limit: just under is read; over it fails, not silently
 // partly read.
 func TestAttackLogOutputLimit(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("slow")
 	}
@@ -232,6 +239,7 @@ func TestAttackLogOutputLimit(t *testing.T) {
 
 // A single line that is huge but not a trailer is not a problem for the reader.
 func TestAttackLogHugeLines(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	base := r.Head()
 	r.Branch("feat/x")
@@ -246,6 +254,7 @@ func TestAttackLogHugeLines(t *testing.T) {
 // More than maxTrailerRefs lines of the body (not git's last paragraph) are warned of and
 // the reading is incomplete.
 func TestAttackLogManyBodyLinesWarn(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("slow")
 	}
@@ -276,6 +285,7 @@ func TestAttackLogManyBodyLinesWarn(t *testing.T) {
 
 // A merge commit's body line is not linked: it is warned of, as for a trailer.
 func TestAttackLogMergeBodyLine(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	base := r.Head()
 	r.Branch("feat/x")
@@ -308,6 +318,7 @@ func TestAttackLogMergeBodyLine(t *testing.T) {
 
 // A commit whose subject mimics the record separators cannot shift the records.
 func TestAttackLogMessageMimicsRecords(t *testing.T) {
+	t.Parallel()
 	r := gitfixture.New(t)
 	base := r.Head()
 	r.Branch("feat/x")
