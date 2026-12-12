@@ -328,7 +328,6 @@ func TestAttackChallengeClock(t *testing.T) {
 // answer) burns the challenge: the right answer after it approves nothing.
 func TestAttackFailedFinishBurnsChallenge(t *testing.T) {
 	t.Parallel()
-	id := ""
 	breakers := map[string]func(f *fixture, b beginOut) finishRequest{
 		"signature": func(f *fixture, b beginOut) finishRequest {
 			r := f.key.answer(f.srv.Origin(), b)
@@ -342,7 +341,7 @@ func TestAttackFailedFinishBurnsChallenge(t *testing.T) {
 		},
 		"empty": func(f *fixture, b beginOut) finishRequest { return finishRequest{Session: b.Session} },
 		"unknown key": func(f *fixture, b beginOut) finishRequest {
-			other := newSoftKey(t)
+			other := newSoftKey(f.t)
 			return other.answer(f.srv.Origin(), b)
 		},
 		"credential id": func(f *fixture, b beginOut) finishRequest {
@@ -358,10 +357,12 @@ func TestAttackFailedFinishBurnsChallenge(t *testing.T) {
 			return r
 		},
 	}
+	// Each breaker has its own server, so they run side by side (#149).
 	for name, mk := range breakers {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newFixture(t)
-			id = f.approvable(readmodel.ScreenPublish)
+			id := f.approvable(readmodel.ScreenPublish)
 			_, b := f.begin(id)
 			code, body := f.post("/api/approve/finish", mk(f, b))
 			if code != 400 {

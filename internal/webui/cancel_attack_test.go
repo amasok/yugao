@@ -11,44 +11,57 @@ import (
 
 // Pressing, cancelling and pressing again as fast as the gap lets: in any RefreshGap (the
 // start in, the end out) at most two begins get through (issue #83).
+//
+// Each step has its own server and clock, so the steps run side by side: a begin that
+// gets through makes its screen again with some twenty git commands, and the time of the
+// test is that of waiting on them (#149).
 func TestAttackCancelSpamBeginsAtMostTwoPerGap(t *testing.T) {
 	t.Parallel()
 	for _, step := range []time.Duration{0, time.Millisecond, time.Second, RefreshGap - time.Nanosecond, RefreshGap} {
-		f := newFixture(t)
-		id := f.approvable(readmodel.ScreenPublish)
-		f.now.add(RefreshGap)
-		var passes []time.Time
-		for i := 0; i < 60; i++ {
-			// try twice at each moment: a cancel then a begin, as a page that is pressed again would
-			for j := 0; j < 3; j++ {
-				code, body := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}})
-				if code != http.StatusOK {
-					break
-				}
-				passes = append(passes, f.now.Now())
-				var b beginOut
-				_ = json.Unmarshal(body, &b)
-				f.post("/api/approve/cancel", map[string]any{"session": b.Session})
-			}
-			f.now.add(step)
-			if step == 0 && i >= 3 {
+		t.Run(step.String(), func(t *testing.T) {
+			t.Parallel()
+			cancelSpam(t, step)
+		})
+	}
+}
+
+// cancelSpam presses, cancels and presses again every step, and fails when more than two
+// begins got through in a RefreshGap.
+func cancelSpam(t *testing.T, step time.Duration) {
+	f := newFixture(t)
+	id := f.approvable(readmodel.ScreenPublish)
+	f.now.add(RefreshGap)
+	var passes []time.Time
+	for i := 0; i < 60; i++ {
+		// try twice at each moment: a cancel then a begin, as a page that is pressed again would
+		for j := 0; j < 3; j++ {
+			code, body := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}})
+			if code != http.StatusOK {
 				break
 			}
+			passes = append(passes, f.now.Now())
+			var b beginOut
+			_ = json.Unmarshal(body, &b)
+			f.post("/api/approve/cancel", map[string]any{"session": b.Session})
 		}
-		for i := range passes {
-			n := 0
-			for _, p := range passes[i:] {
-				if p.Sub(passes[i]) < RefreshGap {
-					n++
-				}
+		f.now.add(step)
+		if step == 0 && i >= 3 {
+			break
+		}
+	}
+	for i := range passes {
+		n := 0
+		for _, p := range passes[i:] {
+			if p.Sub(passes[i]) < RefreshGap {
+				n++
 			}
-			if n > 2 {
-				t.Fatalf("step %v: %d begins within %v from %v", step, n, RefreshGap, passes[i])
-			}
 		}
-		if len(passes) == 0 {
-			t.Fatalf("step %v: no begin passed", step)
+		if n > 2 {
+			t.Fatalf("step %v: %d begins within %v from %v", step, n, RefreshGap, passes[i])
 		}
+	}
+	if len(passes) == 0 {
+		t.Fatalf("step %v: no begin passed", step)
 	}
 }
 

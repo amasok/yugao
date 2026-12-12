@@ -20,6 +20,7 @@ type ReadOnly struct {
 	db   *sql.DB
 	conn *sql.Conn // the one connection, its length limit lowered
 	path string
+	o    *opening // how it was opened (the deadline of CrossSummary)
 }
 
 // The bounds of a reading of the cross-repo view (design.md 5.1, 5.2).
@@ -60,7 +61,7 @@ func (o *opening) openReadOnly(ctx context.Context, common string) (*ReadOnly, e
 			return nil, err
 		}
 	}
-	return &ReadOnly{db: db, conn: conn, path: p.path}, nil
+	return &ReadOnly{db: db, conn: conn, path: p.path, o: o}, nil
 }
 
 // Close closes the store.
@@ -124,7 +125,7 @@ func (r *ReadOnly) CrossSummary(ctx context.Context, heads ...string) (review.Cr
 	if len(heads) > review.MaxCrossHeads {
 		return review.CrossSummary{}, i18n.Errorf(tTooManyHeads)
 	}
-	ctx, cancel := context.WithTimeout(ctx, CrossTimeout)
+	ctx, cancel := r.o.withDeadline(ctx, CrossTimeout)
 	defer cancel()
 	out, err := r.crossSummary(ctx, heads)
 	if err != nil && ctx.Err() != nil {
