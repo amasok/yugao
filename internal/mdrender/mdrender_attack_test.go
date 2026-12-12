@@ -265,47 +265,54 @@ func TestAttackBodyBoundary(t *testing.T) {
 }
 
 // Many reference definitions: Source adds only those a block mentions, so the cost does not
-// explode, and a definition cannot smuggle a second block in.
+// explode, and a definition cannot smuggle a second block in. The cost is the time of the
+// Sources as the definitions grow 8 times (assertLinear), not against a budget. (Parsing
+// definitions that follow each other takes goldmark time growing with the square of their
+// number, so NewDoc is not timed here.)
 func TestAttackManyDefinitions(t *testing.T) {
-	var b strings.Builder
-	b.WriteString("see [a0][d0] and [a1][d1]\n\n")
-	for i := 0; i < 20000; i++ {
-		fmt.Fprintf(&b, "[d%d]: https://x.example/%d\n", i, i)
+	doc := func(t *testing.T, src string) *Doc {
+		t.Helper()
+		d, err := NewDoc([]byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
 	}
-	start := time.Now()
-	d, err := NewDoc([]byte(b.String()))
-	if err != nil {
-		t.Fatal(err)
+	sources := func(d *Doc) func() {
+		return func() {
+			for i := range d.Blocks {
+				_ = d.Source(i)
+			}
+		}
 	}
-	src := d.Source(0)
-	if strings.Count(src, "[d") > 8 {
-		t.Errorf("Source pulled in too many definitions: %d", strings.Count(src, "[d"))
-	}
-	for i := range d.Blocks {
-		_ = d.Source(i)
-	}
-	if e := time.Since(start); e > 10*time.Second {
-		t.Errorf("took %v", e)
-	}
-	// Every paragraph mentioning the label gets it; 5,000 such paragraphs with 5,000 defs.
-	var c strings.Builder
-	for i := 0; i < 2000; i++ {
-		fmt.Fprintf(&c, "[x][d%d]\n\n", i)
-	}
-	for i := 0; i < 2000; i++ {
-		fmt.Fprintf(&c, "[d%d]: https://x.example/%d\n", i, i)
-	}
-	start = time.Now()
-	d, err = NewDoc([]byte(c.String()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := range d.Blocks {
-		_ = d.Source(i)
-	}
-	if e := time.Since(start); e > 10*time.Second {
-		t.Errorf("quadratic Source: %v", e)
-	}
+	// One paragraph mentioning two of n definitions (1,250 and 10,000).
+	assertLinear(t, "Source of a block among many definitions", 1250, func(n int) func() {
+		var b strings.Builder
+		b.WriteString("see [a0][d0] and [a1][d1]\n\n")
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&b, "[d%d]: https://x.example/%d\n", i, i)
+		}
+		d := doc(t, b.String())
+		if src := d.Source(0); strings.Count(src, "[d") > 8 {
+			t.Errorf("Source pulled in too many definitions: %d", strings.Count(src, "[d"))
+		}
+		return sources(d)
+	})
+	// Every paragraph mentioning the label gets it; n such paragraphs with n defs.
+	assertLinear(t, "quadratic Source", 250, func(n int) func() {
+		var c strings.Builder
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&c, "[x][d%d]\n\n", i)
+		}
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&c, "[d%d]: https://x.example/%d\n", i, i)
+		}
+		d := doc(t, c.String())
+		if got := d.Source(n - 1); !strings.Contains(got, fmt.Sprintf("[d%d]: https://x.example/%d\n", n-1, n-1)) {
+			t.Errorf("paragraph %d lacks its definition: %q", n-1, got)
+		}
+		return sources(d)
+	})
 }
 
 // Source of a code block must stay one block: a fence in front matter, a definition label
@@ -529,30 +536,38 @@ func TestAttackNewDocBoundaries(t *testing.T) {
 	if _, err := NewDoc([]byte(strings.Repeat("\r", MaxFileBytes+1))); err != ErrTooLarge {
 		t.Errorf("CR file: %v", err)
 	}
-	start := time.Now()
-	for _, src := range []string{
-		strings.Repeat("a\n", MaxFileBytes/2),
-		strings.Repeat("```\n", MaxFileBytes/4),
-		strings.Repeat("# h\n", MaxFileBytes/4),
-		strings.Repeat("    c\n\n", MaxFileBytes/7),
-		strings.Repeat("[a]: b\n\n", MaxFileBytes/8),
-		strings.Repeat("<div>\n\n", MaxFileBytes/7),
-		strings.Repeat("- a\n  - b\n    - c\n", MaxFileBytes/18),
-		strings.Repeat("a\r\n", MaxFileBytes/3),
-		"---\n" + strings.Repeat("k: v\n", MaxFileBytes/5),
+	// Each input, at an eighth of the size the file may have and at a 64th of it, takes
+	// NewDoc and the first Sources time growing with its size, not with its square
+	// (assertLinear).
+	for _, tt := range []struct {
+		name string
+		full int // how many times the unit fills the file
+		src  func(n int) string
+	}{
+		{"lines", MaxFileBytes / 2, func(n int) string { return strings.Repeat("a\n", n) }},
+		{"fences", MaxFileBytes / 4, func(n int) string { return strings.Repeat("```\n", n) }},
+		{"headings", MaxFileBytes / 4, func(n int) string { return strings.Repeat("# h\n", n) }},
+		{"indented code", MaxFileBytes / 7, func(n int) string { return strings.Repeat("    c\n\n", n) }},
+		{"definitions", MaxFileBytes / 8, func(n int) string { return strings.Repeat("[a]: b\n\n", n) }},
+		{"html", MaxFileBytes / 7, func(n int) string { return strings.Repeat("<div>\n\n", n) }},
+		{"nested lists", MaxFileBytes / 18, func(n int) string { return strings.Repeat("- a\n  - b\n    - c\n", n) }},
+		{"crlf", MaxFileBytes / 3, func(n int) string { return strings.Repeat("a\r\n", n) }},
+		{"front matter", MaxFileBytes / 5, func(n int) string { return "---\n" + strings.Repeat("k: v\n", n) }},
 	} {
-		d, err := NewDoc([]byte(src))
-		if err == nil {
-			for i := range d.Blocks {
-				if i > 200 {
-					break
+		assertLinear(t, tt.name, tt.full/8/growth, func(n int) func() {
+			src := []byte(tt.src(n))
+			return func() {
+				d, err := NewDoc(src)
+				if err == nil {
+					for i := range d.Blocks {
+						if i > 200 {
+							break
+						}
+						_ = d.Source(i)
+					}
 				}
-				_ = d.Source(i)
 			}
-		}
-	}
-	if d := time.Since(start); d > 30*time.Second {
-		t.Errorf("took %v", d)
+		})
 	}
 }
 
