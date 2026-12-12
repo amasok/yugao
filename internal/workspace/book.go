@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 )
 
@@ -113,14 +114,14 @@ func (b *CachedBook) snapshot() (*bookSnapshot, error) {
 		b.mu.RLock()
 		s := b.snap
 		b.mu.RUnlock()
-		if s != nil && s.stamp == stamp {
+		if b.fresh(s, stamp) {
 			return s, nil
 		}
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	stamp, stampOK = b.currentStamp()
-	if stampOK && b.snap != nil && b.snap.stamp == stamp {
+	if stampOK && b.fresh(b.snap, stamp) {
 		return b.snap, nil
 	}
 	es, err := b.reg.Load()
@@ -149,7 +150,17 @@ func (b *CachedBook) Load() (Entries, error) {
 	if err != nil {
 		return Entries{}, err
 	}
-	return s.es, nil
+	es := s.es
+	es.Repos = slices.Clone(s.es.Repos) // the kept one is not the caller's to change
+	return es, nil
+}
+
+// fresh reports whether the kept s may be used for stamp: the files look the same, and
+// none of its paths has come to hold the settings' folder since (a link on the way
+// changed does not change the files' stamps; Registry.Load would refuse it, or leave that
+// entry out of what folders.toml gives).
+func (b *CachedBook) fresh(s *bookSnapshot, stamp [3]fileStamp) bool {
+	return s != nil && s.stamp == stamp && b.reg.insideAny(s.es.Repos) == ""
 }
 
 func (b *CachedBook) Lookup(key string) (Entry, bool) {
