@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -18,12 +19,49 @@ import (
 // Attacks on the cross-repo view's way in and back, driving the model by hand so that the
 // order of the messages is the test's.
 
-// pump runs cmd and gives what comes back to c, until nothing is left or d passed
-// (commands that wait, such as timers, are dropped).
+// pump runs cmd and gives what comes back to c, until nothing is left or d passed.
+//
+// The commands run one by one in order. One that has not returned within pumpQuick is
+// set aside and the next runs; once the queue is empty, pump waits for the set-aside ones
+// (up to d). What they return is given to c, except a timer's message (timerMsg), which
+// is dropped so that a timer does not keep pump going. A slow command (opening a
+// repository under the load of the whole test run) is therefore still waited for, and
+// does not depend on how quick the machine is.
 func pump(c *CrossModel, cmd tea.Cmd, d time.Duration) {
 	deadline := time.Now().Add(d)
 	queue := []tea.Cmd{cmd}
-	for len(queue) > 0 && time.Now().Before(deadline) {
+	var late []chan tea.Msg
+	give := func(msg tea.Msg) {
+		switch msg := msg.(type) {
+		case nil, tea.QuitMsg:
+		case tea.BatchMsg:
+			queue = append(queue, msg...)
+		default:
+			_, next := c.Update(msg)
+			queue = append(queue, next)
+		}
+	}
+	for time.Now().Before(deadline) {
+		if len(queue) == 0 {
+			if len(late) == 0 {
+				return
+			}
+			// Wait for whichever set-aside command returns first.
+			cases := make([]reflect.SelectCase, 0, len(late)+1)
+			for _, ch := range late {
+				cases = append(cases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(ch)})
+			}
+			cases = append(cases, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(time.After(time.Until(deadline)))})
+			i, v, _ := reflect.Select(cases)
+			if i == len(late) {
+				return
+			}
+			late = append(late[:i], late[i+1:]...)
+			if msg, _ := v.Interface().(tea.Msg); !timerMsg(msg) {
+				give(msg)
+			}
+			continue
+		}
 		cmd := queue[0]
 		queue = queue[1:]
 		if cmd == nil {
@@ -31,26 +69,27 @@ func pump(c *CrossModel, cmd tea.Cmd, d time.Duration) {
 		}
 		ch := make(chan tea.Msg, 1)
 		go func() { ch <- cmd() }()
-		var msg tea.Msg
 		select {
-		case msg = <-ch:
-		case <-time.After(300 * time.Millisecond):
-			continue
+		case msg := <-ch:
+			give(msg)
+		case <-time.After(pumpQuick):
+			late = append(late, ch)
 		}
-		if msg == nil {
-			continue
-		}
-		if b, ok := msg.(tea.BatchMsg); ok {
-			queue = append(queue, b...)
-			continue
-		}
-		switch msg.(type) {
-		case tea.QuitMsg:
-			continue
-		}
-		_, next := c.Update(msg)
-		queue = append(queue, next)
 	}
+}
+
+// pumpQuick is how long pump waits for a command before running the next one.
+const pumpQuick = 300 * time.Millisecond
+
+// timerMsg reports whether msg is what one of the models' timers returns (tea.Tick).
+func timerMsg(msg tea.Msg) bool {
+	switch msg := msg.(type) {
+	case innerMsg:
+		return timerMsg(msg.msg)
+	case crossTickMsg, crossAutoMsg, plannedTickMsg, askTickMsg, syncTickMsg, mdRetryMsg, tickMsg:
+		return true
+	}
+	return false
 }
 
 func readyCross(t *testing.T, cf *crossFolder) *CrossModel {
@@ -73,6 +112,26 @@ func crossPress(c *CrossModel, keys ...string) {
 }
 
 func crossScreen(c *CrossModel) string { return ansi.Strip(c.View().Content) }
+
+// Opening a repository that takes longer than pumpQuick (as under the load of the whole
+// test run) still goes in: pump waits for it instead of dropping it.
+func TestCrossPumpWaitsForSlowEnter(t *testing.T) {
+	cf := newCrossFolder(t)
+	opt := cf.options()
+	enter := opt.Enter
+	opt.Enter = func(ctx context.Context, name string, migrate bool, from int) (Options, func() error, error) {
+		time.Sleep(2 * pumpQuick) // the load: a slow machine, not a wait for something
+		return enter(ctx, name, migrate, from)
+	}
+	cf.register(t, "repo", "web")
+	c := NewCross(context.Background(), opt)
+	t.Cleanup(c.Close)
+	pump(c, c.loadReg(), 5*time.Second)
+	crossPress(c, "home", "enter")
+	if c.inner == nil {
+		t.Fatalf("did not go in:\n%s", crossScreen(c))
+	}
+}
 
 func TestCrossAttackStaleMessagesAfterBack(t *testing.T) {
 	cf := newCrossFolder(t)
