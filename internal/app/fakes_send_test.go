@@ -1174,6 +1174,11 @@ func (g *hubGit) DropPRRefs(_ context.Context, number int) error {
 	return nil
 }
 
+// PRRefOIDs: the hub's git keeps no refs of a fetch, so they are always missing.
+func (g *hubGit) PRRefOIDs(_ context.Context, number int) (string, string, error) {
+	return "", "", fmt.Errorf("no refs of pull request %d", number)
+}
+
 func (g *hubGit) PRRefNumbers(context.Context) ([]int, error) {
 	g.dmu.Lock()
 	defer g.dmu.Unlock()

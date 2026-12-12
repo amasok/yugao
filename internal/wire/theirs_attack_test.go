@@ -102,6 +102,45 @@ func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
 	}
 }
 
+// #138: with a repository setting the user confirmed, F fetches the new push and the
+// change's head moves to it (the follow does not fetch again without the confirmation); a
+// later L with no confirmation still only warns.
+func TestAttackConfirmedFetchMovesTheHeadWithRealGit(t *testing.T) {
+	t.Parallel()
+	w := newTheirs(t)
+	c := w.start(t)
+	w.repo.Git("config", "core.sshCommand", "ssh -i other")
+	next := w.commit(t, "b.go", "parser\nmore\n", "More")
+	w.answer(t, next)
+	_, runs, err := w.s.Sync.TheirsSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := w.s.Sync.FetchTheirs(ctx, user, c.ID, &app.TheirsConfirm{Runs: runs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := w.ref(t, "refs/yugao/pr/2/head"); got != next {
+		t.Fatalf("ref = %s, want %s", got, next)
+	}
+	if cur, _ := w.s.Query.Summary(ctx, user, c.ID); cur.HeadOID != next {
+		t.Errorf("the change's head = %s after F with the confirmed setting, want %s (warnings %v)", cur.HeadOID, next, res.Warnings)
+	}
+
+	// Another push: L (no confirmation) does not fetch it, and the head stays.
+	third := w.commit(t, "b.go", "parser\nmore\nagain\n", "Again")
+	w.answer(t, third)
+	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.ref(t, "refs/yugao/pr/2/head"); got != next {
+		t.Errorf("ref = %s after an unconfirmed sync, want %s", got, next)
+	}
+	if cur, _ := w.s.Query.Summary(ctx, user, c.ID); cur.HeadOID != next {
+		t.Errorf("the change's head = %s after an unconfirmed sync, want %s", cur.HeadOID, next)
+	}
+}
+
 // A force push whose new head is not a descendant of the old: the head and the threads move
 // by the two oids' difference, and a lie in refs/yugao/pr is not believed.
 func TestAttackTheirsForcePush(t *testing.T) {

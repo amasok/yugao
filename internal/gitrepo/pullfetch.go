@@ -217,6 +217,21 @@ func (r *Repo) PRRefNumbers(ctx context.Context) ([]int, error) {
 	return out, nil
 }
 
+// PRRefOIDs are the commits refs/yugao/pr/<number>/head and base point at. It is an error
+// when either is missing or does not point at a commit the repository has.
+func (r *Repo) PRRefOIDs(ctx context.Context, number int) (head, base string, err error) {
+	if !review.ValidPRNumber(number) {
+		return "", "", fmt.Errorf("%w: a pull request number", ErrInvalid)
+	}
+	if head, err = r.revParse(ctx, prRef(number, "head")); err != nil {
+		return "", "", err
+	}
+	if base, err = r.revParse(ctx, prRef(number, "base")); err != nil {
+		return "", "", err
+	}
+	return head, base, nil
+}
+
 // DropPRRefs removes every ref under refs/yugao/pr/<number>/ (the change was closed).
 func (r *Repo) DropPRRefs(ctx context.Context, number int) error {
 	if !review.ValidPRNumber(number) {

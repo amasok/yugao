@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
@@ -115,7 +114,6 @@ func TestAttackFetchTheirsOtherNodeIDFetchesNothing(t *testing.T) {
 // where it was. After F the change shows the new head.
 func TestAttackFetchTheirsConfirmedMovesTheChangesHead(t *testing.T) {
 	t.Parallel()
-	t.Skip("#138: the follow after F fetches again without the confirmation and stops; remove the skip with the fix")
 	ctx := context.Background()
 	f := newOthersFix(t)
 	c := f.startC(t)
@@ -136,5 +134,4 @@ func TestAttackFetchTheirsConfirmedMovesTheChangesHead(t *testing.T) {
 	if cur.HeadOID != next {
 		t.Errorf("the change's head = %s after F with the confirmed setting, want %s (warnings %v)", cur.HeadOID, next, res.Warnings)
 	}
-	_ = outbox.FFNeedsConfirm
 }

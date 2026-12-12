@@ -28,6 +28,9 @@ type TheirsGit interface {
 	KeepPRRefs(ctx context.Context, number int, oids []string) error
 	DropPRRefs(ctx context.Context, number int) error
 	PRRefNumbers(ctx context.Context) ([]int, error)
+	// PRRefOIDs are the commits refs/yugao/pr/<number>/head and base point at (an error
+	// when either is missing).
+	PRRefOIDs(ctx context.Context, number int) (head, base string, err error)
 	MergeBaseOf(ctx context.Context, a, b string) (string, error)
 	PushURL(ctx context.Context, remote, owner, name string) (string, error)
 }
@@ -507,11 +510,14 @@ func (s *Sync) keepLive(ctx context.Context, number int) {
 // change's threads to it. It returns the change as it is now; what could not be done is a
 // warning, and the sync goes on with the head it had.
 func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change, m review.RepoMeta, read review.PRRead,
-	res *readmodel.SyncResult) review.Change {
+	fetched *fetchedPR, res *readmodel.SyncResult) review.Change {
 	if read.Snapshot.State != review.PROpen || read.Theirs == nil || read.Snapshot.HeadOID == c.HeadOID {
 		return c
 	}
-	if err := s.fetchTheirs(ctx, m, c.PRNumber, read, nil); err != nil {
+	if s.hasFetched(ctx, c.PRNumber, read, fetched) {
+		// F has just fetched this head with the user's confirmation (#138): nothing is
+		// fetched again (an unconfirmed fetch would stop on the setting it confirmed).
+	} else if err := s.fetchTheirs(ctx, m, c.PRNumber, read, nil); err != nil {
 		var fs *FetchStopError
 		if errors.As(err, &fs) && fs.Reason == outbox.FFNeedsConfirm {
 			res.Warnings = append(res.Warnings, tNewPushFetch.In(i18n.Default()))
@@ -589,12 +595,38 @@ func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string
 	if read.Snapshot.NodeID != c.PRNodeID {
 		return res, &review.BranchChangedError{Reason: review.ErrOtherPR}
 	}
+	var run syncRun
 	if read.Snapshot.State == review.PROpen && read.Snapshot.HeadOID != c.HeadOID {
 		if err := s.fetchTheirs(ctx, m, c.PRNumber, read, confirm); err != nil {
 			return res, err
 		}
+		// The follow takes what was fetched now, however soon after another sync.
+		run.force, run.fetched = true, &fetchedPR{head: read.Snapshot.HeadOID, base: read.Theirs.BaseOID}
 	}
-	return s.syncPR(ctx, by, id)
+	res, _, err = s.syncRead(ctx, by, id, run)
+	return res, err
+}
+
+// fetchedPR is the head and base of a pull request a confirmed fetch has just written to
+// refs/yugao/pr/<n>/.
+type fetchedPR struct{ head, base string }
+
+// hasFetched reports whether the follow may take read's head without fetching it: only
+// right after F fetched it (fetched), when GitHub still gives that head and base and
+// refs/yugao/pr/<n>/head and base, read with the send lock held, still point at them. Any
+// other sync (L, the automatic one) has no fetched and fetches with no confirmation.
+func (s *Sync) hasFetched(ctx context.Context, number int, read review.PRRead, fetched *fetchedPR) bool {
+	if fetched == nil || read.Theirs == nil || !review.ValidOID(fetched.head) || !review.ValidOID(fetched.base) ||
+		read.Snapshot.HeadOID != fetched.head || read.Theirs.BaseOID != fetched.base {
+		return false
+	}
+	unlock, err := s.theirs.lock.LockSend(ctx)
+	if err != nil {
+		return false
+	}
+	defer unlock()
+	head, base, err := s.theirs.git.PRRefOIDs(ctx, number)
+	return err == nil && head == fetched.head && base == fetched.base
 }
 
 // keepTheirs keeps the commits the change's threads and reviews point at in
