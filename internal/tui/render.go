@@ -500,10 +500,6 @@ func (m *Model) render() string {
 		return m.renderPublish()
 	case scrResponse:
 		return m.renderResponse()
-	case scrSend:
-		return m.renderSend()
-	case scrReviewSend:
-		return m.renderReviewSend()
 	}
 	return m.renderList()
 }
@@ -538,10 +534,6 @@ func helpLines(m *Model, v view, ask string) []string {
 			"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段  F 修正の差分を全部  ]/[ 次・前のスレッド",
 			"            m 整形 / 生  o GitHub で開く  j/k・ctrl+d/ctrl+u 半画面・ctrl+f/ctrl+b 1 画面・g/G スクロール",
 		}
-	case scrSend:
-		lines = []string{" 返信を送る y 承認して送る  space 入れる / 外す  + レビュアーを足す  e 本文を直す  d 未レビューの差分  m 整形 / 生  j/k・ctrl+d/ctrl+u・ctrl+f/ctrl+b  esc やめる"}
-	case scrReviewSend:
-		lines = []string{" レビューを送る y 承認して送る (積む)  p 送り方  v 種類 (コメント・承認・変更を求める)  space 入れる / 外す  e 本文を直す  m 整形 / 生  j/k  esc やめる"}
 	case scrPublish:
 		lines = []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアー (space 入れる / 外す)  + 足す  d 未レビューの差分  m 本文の整形 / 生  j/k・ctrl+d/ctrl+u・ctrl+f/ctrl+b スクロール  esc やめる"}
 	case scrDiff:

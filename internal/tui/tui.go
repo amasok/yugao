@@ -148,10 +148,8 @@ type Model struct {
 	resp   respState         // the response screen (response.go)
 	paste  map[string]string // change id → the line to paste to the agent after a hand-off
 
-	pub     *pubState        // the confirmation screen
-	snd     *sendState       // the screen to send the replies (respond.go)
-	rsnd    *reviewSendState // the screen to send the review of another person's pull request (review_send.go)
-	sending bool             // the outbox is being sent
+	pub     *pubState // the confirmation screen
+	sending bool      // the outbox is being sent
 	// inflight counts the writes running (track): going back to the cross-repo view waits
 	// for them.
 	inflight int
@@ -701,10 +699,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.publishKey(s)
 	case scrResponse:
 		return m.responseKey(s)
-	case scrSend:
-		return m.sendKey(s)
-	case scrReviewSend:
-		return m.reviewSendKey(s)
 	}
 	return nil
 }

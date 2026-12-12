@@ -18,8 +18,9 @@ import (
 // y approves what it shows. space puts a row in or out (only here: the store's choices stay
 // as they are); the bodies are raw text at first (m draws them).
 
-// sendState is the screen's state.
-type sendState struct {
+// sendView is the screen to send the replies (a screenView, an mdView and a draftView,
+// view.go): its state goes with it when it closes.
+type sendView struct {
 	pv       readmodel.RespondPreview
 	sel      int  // the row the cursor is on (rows)
 	off      int  // the scroll
@@ -58,7 +59,9 @@ type sendRow struct {
 	i    int
 }
 
-func (s *sendState) rows() []sendRow {
+func (*sendView) id() screen { return scrSend }
+
+func (s *sendView) rows() []sendRow {
 	var out []sendRow
 	for i := range s.pv.Replies {
 		out = append(out, sendRow{0, i})
@@ -78,9 +81,9 @@ func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
-	if m.snd != nil {
-		m.snd.loading = true
-		m.snd.reads++
+	if ss := viewOf[*sendView](m); ss != nil {
+		ss.loading = true
+		ss.reads++
 	}
 	m.setStatus("GitHub から取り込んでいます…")
 	return func() tea.Msg {
@@ -93,29 +96,32 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 	if msg.id != m.changeID {
 		return nil
 	}
+	shown, _ := m.top().(*sendView) // the screen on show, made again
 	if msg.err != nil {
-		if m.cur() == scrSend {
-			m.snd = nil
+		if shown != nil {
 			m.pop()
 		}
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	drawn := m.snd != nil && m.snd.drawn
+	prev := viewOf[*sendView](m)
+	drawn := prev != nil && prev.drawn
 	pv := msg.pv
 	// The mode chosen with p holds while the screen is open, also when it is made again
 	// (e, a change seen at the approval) (design-pending.md 1 章).
-	if m.snd != nil && m.cur() == scrSend && m.snd.pv.SendMode != "" {
-		pv.SendMode = m.snd.pv.SendMode
+	if shown != nil && shown.pv.SendMode != "" {
+		pv.SendMode = shown.pv.SendMode
 	}
 	unpickBlocked(&pv)
 	reads := 0
-	if m.snd != nil && m.cur() == scrSend {
-		reads = max(m.snd.reads-1, 0) // another read again still on its way (#43)
+	if shown != nil {
+		reads = max(shown.reads-1, 0) // another read again still on its way (#43)
 	}
-	m.snd = &sendState{pv: pv, drawn: drawn, reads: reads, loading: reads > 0}
-	if m.cur() != scrSend {
-		m.push(scrSend)
+	ss := &sendView{pv: pv, drawn: drawn, reads: reads, loading: reads > 0}
+	if shown != nil {
+		m.stack[len(m.stack)-1] = ss
+	} else {
+		m.pushView(ss)
 	}
 	if msg.note != "" {
 		m.setErr(errors.New(msg.note))
@@ -125,21 +131,18 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 	return m.reload()
 }
 
-func (m *Model) sendKeys() string {
-	if m.snd == nil {
-		return "esc やめる"
-	}
-	if m.snd.add != nil {
+func (ss *sendView) keys(*Model) string {
+	if ss.add != nil {
 		return addNameKeys
 	}
-	if m.snd.showDiff {
+	if ss.showDiff {
 		return "d 戻る  j/k スクロール  esc やめる"
 	}
 	s := "y 承認して送る  p 送り方  space 入れる / 外す  + レビュアーを足す  e 本文を直す"
-	if m.snd.pv.IsPending() {
+	if ss.pv.IsPending() {
 		s = "y 承認して積む  p 送り方  space 入れる / 外す  + レビュアーを足す  e 本文を直す"
 	}
-	if m.snd.pv.Unreviewed > 0 {
+	if ss.pv.Unreviewed > 0 {
 		s += "  d 未レビューの差分"
 	}
 	return s + "  m 整形 / 生  j/k  esc やめる"
@@ -152,8 +155,18 @@ func check(on bool) string {
 	return "[ ]"
 }
 
-func (m *Model) sendLines(w int) []string {
-	ss := m.snd
+func (*sendView) help(*Model) []string {
+	return []string{" 返信を送る y 承認して送る  space 入れる / 外す  + レビュアーを足す  e 本文を直す  d 未レビューの差分  m 整形 / 生  j/k・ctrl+d/ctrl+u・ctrl+f/ctrl+b  esc やめる"}
+}
+
+// showsMD: the bodies drawn, and not the unreviewed diff in their place.
+func (ss *sendView) showsMD(*Model) bool { return ss.drawn && !ss.showDiff }
+
+// drafted reads the screen again with the reply's draft saved from its input (e).
+func (ss *sendView) drafted(m *Model) tea.Cmd { return m.prepareRespond(ss.pv.Reapprove, "") }
+
+// all are the screen's lines, unscrolled (they note the lines of the cursor and of +).
+func (ss *sendView) all(m *Model, w int) []string {
 	pv := ss.pv
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	out := []string{label("GitHub", "@"+pv.Viewer+" として送る")}
@@ -310,20 +323,16 @@ func (m *Model) sendLines(w int) []string {
 	return out
 }
 
-func (m *Model) renderSend() string {
-	keys := m.sendKeys()
-	if m.snd == nil {
-		return m.frame("返信を送る", nil, keys)
-	}
-	w := max(m.width, 20)
-	pv := m.snd.pv
-	head := "返信を送る ─ " + pv.Repo + " PR #" + itoa(pv.Number)
+func (ss *sendView) title(*Model) string {
+	pv := ss.pv
 	if pv.Reapprove {
-		head = "承認し直す ─ " + pv.Repo + " PR #" + itoa(pv.Number)
+		return "承認し直す ─ " + pv.Repo + " PR #" + itoa(pv.Number)
 	}
-	lines := m.sendLines(w)
-	room := m.room(keys)
-	ss := m.snd
+	return "返信を送る ─ " + pv.Repo + " PR #" + itoa(pv.Number)
+}
+
+func (ss *sendView) lines(m *Model, w, room int) []string {
+	lines := ss.all(m, w)
 	if ss.add != nil && !ss.showDiff {
 		ss.off = showLines(ss.off, ss.addLine, 2, room)
 	} else if ss.selMoved() {
@@ -333,30 +342,24 @@ func (m *Model) renderSend() string {
 			ss.off = ss.selLine - room + 1
 		}
 	}
-	ss.off = max(min(ss.off, len(lines)-room), 0)
-	return m.frame(head, lines[ss.off:], keys)
+	return scrolled(lines, &ss.off, room)
 }
 
 // selMoved: the cursor's row is kept on the screen (always: the scroll follows it, and
 // j/k past the rows scroll).
-func (s *sendState) selMoved() bool { return !s.showDiff }
+func (s *sendView) selMoved() bool { return !s.showDiff }
 
-func (m *Model) sendKey(s string) tea.Cmd {
-	ss := m.snd
-	if ss != nil && ss.busy {
+func (ss *sendView) key(m *Model, s string) tea.Cmd {
+	if ss.busy {
 		return nil
 	}
-	if ss == nil || ss.add == nil {
+	if ss.add == nil {
 		switch s {
 		case "esc", "q":
-			m.snd = nil
-			m.pop()
+			m.drop(ss)
 			m.setStatus("やめました")
 			return nil
 		}
-	}
-	if ss == nil {
-		return nil
 	}
 	if ss.add != nil {
 		return m.nameKey(&ss.add, s, ss.pv.ChangeID, true, func(n review.ReviewerName) (bool, string) {
@@ -397,7 +400,7 @@ func (m *Model) sendKey(s string) tea.Cmd {
 		}
 	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
 		// The screen follows the cursor's row (selMoved), so the row moves as far too.
-		step := pageStep(m.room(m.sendKeys()), s)
+		step := pageStep(m.room(ss.keys(m)), s)
 		ss.off = max(ss.off+step, 0)
 		if !ss.showDiff && len(rows) > 0 {
 			ss.sel = max(min(ss.sel+step, len(rows)-1), 0)
@@ -510,39 +513,36 @@ func (m *Model) sendKey(s string) tea.Cmd {
 }
 
 func (m *Model) gotRespApproved(msg respApprovedMsg) tea.Cmd {
-	again := m.snd != nil && m.snd.pv.Reapprove
-	if m.snd != nil {
-		m.snd.busy = false
+	ss := viewOf[*sendView](m)
+	again := ss != nil && ss.pv.Reapprove
+	if ss != nil {
+		ss.busy = false
 	}
-	switch {
-	case shownAgain(msg.err):
+	if shownAgain(msg.err) {
 		return m.prepareRespond(again, againNote(msg.err))
-	case msg.err != nil:
-		m.snd = nil
-		if m.cur() == scrSend {
-			m.pop()
-		}
+	}
+	if ss != nil {
+		m.drop(ss)
+	}
+	if msg.err != nil {
 		m.setErr(msg.err)
 		return m.reload()
-	}
-	m.snd = nil
-	if m.cur() == scrSend {
-		m.pop()
 	}
 	m.setStatus("承認しました。送っています…")
 	return tea.Batch(m.reload(), m.send())
 }
 
 func (m *Model) gotRespDiff(msg respDiffMsg) {
-	if m.snd == nil {
+	ss := viewOf[*sendView](m)
+	if ss == nil {
 		return
 	}
 	if msg.err != nil {
-		m.snd.diffErr = termsafe.String(msg.err.Error())
+		ss.diffErr = termsafe.String(msg.err.Error())
 		return
 	}
 	d := msg.d
-	m.snd.diff = &d
+	ss.diff = &d
 }
 
 // hasConversation reports whether the screen has the conversation's reply.
