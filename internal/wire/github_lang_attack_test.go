@@ -20,12 +20,16 @@ import (
 // reconciliation between Japanese and English marks the draft posted without double-sending;
 // Japanese headings enforce byte limits at approval.
 
-// Note: tests here switch i18n.Default(), so none of them calls parallel(t).
+// Note: tests here switch i18n.Default(), so each runs in a process of its own
+// (inOwnProcess) and none of its subtests calls t.Parallel().
 
 // Approve both a PR (with Asana task link) and a reply (with fix commit) in Japanese, then
 // send them from an English process: no re-approval, signatures verify, and GitHub gets
 // Japanese headings with the standard marker at the end.
 func TestGitHubLangApproveJaSendEn(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("create_pr", func(t *testing.T) {
 		f := newPubFixture(t)
 		writeTask(t, f.repo.Dir, `{"task": "1203455468597469"}`)
@@ -90,6 +94,9 @@ func TestGitHubLangApproveJaSendEn(t *testing.T) {
 // JSON and the pre-stage-7 digest) and send from a Japanese process: no re-approval,
 // recorded.lang is omitted, and GitHub gets English headings.
 func TestGitHubLangApproveEnSendJaAndOldPayload(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("create_pr", func(t *testing.T) {
 		inEnglish(t)
 		f := newPubFixture(t)
@@ -173,6 +180,9 @@ func TestGitHubLangApproveEnSendJaAndOldPayload(t *testing.T) {
 // Re-approving in a different language reports "language of the body" / "本文の言語" for
 // publish_pr and updates respond_pr's preview body to the new language.
 func TestGitHubLangReapproveLanguageChange(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("publish ja -> en", func(t *testing.T) {
 		f := newPubFixture(t)
 		writeTask(t, f.repo.Dir, `{"task": "111"}`)
@@ -263,6 +273,9 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 // Rewriting payload.lang in SQLite ("ja" <-> "", "en", "fr") holds the operation (Moved)
 // and sends nothing to GitHub.
 func TestAttackGitHubLangTamperedInDB(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	for _, tc := range []struct {
 		name    string
 		startEn bool
@@ -343,6 +356,9 @@ func TestAttackGitHubLangTamperedInDB(t *testing.T) {
 // draft posted and does not send a duplicate reply (both on the same approval and when a
 // new English approval finds the earlier Japanese approval's reply via recordRespond).
 func TestGitHubLangCollateJaReplyInEn(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("same approval verify", func(t *testing.T) {
 		f, line, _ := fixed(t)
 		f.approveRespond(t, false)
@@ -395,6 +411,9 @@ func TestGitHubLangCollateJaReplyInEn(t *testing.T) {
 // A PR created with Japanese headings whose answer was lost is found by its marker from an
 // English process, and a reply sent with Japanese headings is imported by SyncPR cleanly.
 func TestGitHubLangImportAndFindWithJapaneseHeadings(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("find created PR by marker", func(t *testing.T) {
 		f := newPubFixture(t)
 		writeTask(t, f.repo.Dir, `{"task": "123"}`)
@@ -450,6 +469,9 @@ func TestGitHubLangImportAndFindWithJapaneseHeadings(t *testing.T) {
 // byte limit (including a PR body that would fit in English but exceeds MaxDescriptionBytes
 // with the longer Japanese heading).
 func TestGitHubLangLengthLimitsInJapanese(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("task link limit with Japanese vs English heading", func(t *testing.T) {
 		link := outbox.TaskURL("111")
 		enSuffix := "\n\nAsana: " + link

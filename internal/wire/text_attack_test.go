@@ -13,6 +13,9 @@ import (
 // A reason kept in a read model's field is written when it is made: switching the
 // language afterwards does not change it (Issue #46).
 func TestAttackReasonFixedAtCreation(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	i18n.SetDefaultForTests(t, i18n.En)
 	out, _ := storeFailed(readmodel.CrossRepo{}, store.ErrNoData)
 	missing := say(tMissing)

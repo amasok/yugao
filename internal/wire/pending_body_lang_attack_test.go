@@ -15,8 +15,8 @@ import (
 // i18n.Default() (heldBodyWhy, the screen's BodyWhy); with English as the default they must
 // still come out the same as with Japanese.
 
-// inEnglish makes English the default language until t ends (the tests that call it are
-// serial: archtest's serialTests).
+// inEnglish makes English the default language until t ends (the tests that call it run
+// in a process of their own: inOwnProcess).
 func inEnglish(t *testing.T) {
 	t.Helper()
 	i18n.SetDefaultForTests(t, i18n.En)
@@ -25,6 +25,9 @@ func inEnglish(t *testing.T) {
 // The screen refuses a body on an empty pending review with the English reason, and the
 // error still is app.ErrPendingNoBody.
 func TestEnglishBodyBlockedOnEmptyPending(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	inEnglish(t)
 	w, id, _ := stackedWithBody(t)
 	w.pulls.SetPending(2, &fakegithub.Pending{ID: "PRR_b", Commit: w.head})
@@ -49,6 +52,9 @@ func TestEnglishBodyBlockedOnEmptyPending(t *testing.T) {
 // An empty pending review appears after the approval: the body is held with the reason in
 // the language of the process, and nothing is written.
 func TestEnglishBodyHeldWhenEmptyPendingAppears(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	inEnglish(t)
 	w, id, pv := stackedWithBody(t)
 	pv.SendMode = readmodel.SendPending
@@ -71,6 +77,9 @@ func TestEnglishBodyHeldWhenEmptyPendingAppears(t *testing.T) {
 // The body's draft changed after the approval: the held reason is the "changed" one, not the
 // pending one, whatever the language (heldBodyWhy's comparison with the English reason).
 func TestEnglishBodyChangedAfterApprovalIsNotTakenForEmptyPending(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	inEnglish(t)
 	w, id, pv := stackedWithBody(t)
 	pv.SendMode = readmodel.SendPending
