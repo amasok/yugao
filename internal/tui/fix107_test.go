@@ -154,7 +154,7 @@ func TestPickPagesAndStopsAtTheEnds(t *testing.T) {
 
 func TestAskAnswerPages(t *testing.T) {
 	t.Parallel()
-	m := &Model{width: 100, height: 30, stack: []screen{scrList, scrAsk}}
+	m := &Model{width: 100, height: 30, stack: stackOf(scrList, scrAsk)}
 	m.aq.phase = askAnswered
 	room := m.room(m.askKeys())
 	m.askScreenKey("ctrl+f")

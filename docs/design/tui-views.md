@@ -1,0 +1,30 @@
+# TUI の画面を view にする (#153)
+
+TUI の画面は、列挙 `screen` と、`render`・`key`・`helpLines`・`showsMD`・`renderInput` の switch で振り分けてきた。画面ごとの状態は `Model` のフィールドにある。これを、画面ごとの値 (`internal/tui/view.go`) に 1〜2 画面ずつ移す。振る舞い (文字・キー・遷移・エラーの出し方) は変えない。
+
+## 形
+
+- `Model.stack` は `[]view`。`view` は `id() screen` だけを持つ。
+- 移した画面は `screenView` を満たす: `title(m)`・`keys(m)`・`lines(m, w, room)`・`key(m, s)`・`help(m)`。`m` (`*Model`) からは共通の状態 (開いている変更・Markdown の描き手・`A` のキーなど) を読む。画面だけの状態は画面の値が持ち、閉じると消える。
+- 画面の仕事が終わったとき (承認した・取り込んだ) は `m.drop(v)` で閉じる。間に別の画面が上に開いていても、その画面だけを積み上げから外す。
+- 移していない画面は `legacy` (列挙の値をそのまま包んだもの)。今の switch で描き、キーを受ける。`m.push(scr)` で積む。
+- `render` と `key` は、上の画面が `screenView` なら、それに任せる。重ねて出るもの (入力欄・確認・ヘルプ・`W`・PR の選び) と、どの画面でも効くキー (`?`・`ctrl+r`) は、今までどおり `Model` が先に受ける。
+- 画面の状態を外から触るとき (読み終わった知らせ・送っている最中か) は `viewOf[*xxxView](m)` で積み上げから探す。
+- 画面の値だけを作って `lines`・`keys`・`title` を確かめ、`Model` (偽 `fake_test.go` の上) で `key` と遷移を確かめる (`view_test.go`)。
+
+## 移す順
+
+| 段 | 画面 | 足すもの |
+|---|---|---|
+| a (済) | 早送り (`scrFastForward`)・merge (`scrMerge`) | `view`・`screenView`・`legacy` |
+| b | ファイル一覧 (`scrFiles`)・スレッド一覧 (`scrThreads`) | なし (カーソルを画面の値へ) |
+| c | 相談の答え (`scrAsk`) | Markdown を描く画面の印 (`showsMD() bool` を持つ別の interface) |
+| d | 返信を送る (`scrSend`)・レビューを送る (`scrReviewSend`) | 入力欄の保存先 (`input.go` の `cur() == scrSend`) を画面の値へ |
+| e | PR を出す確認 (`scrPublish`) | なし |
+| f | スレッド (`scrThread`)・対応 (`scrResponse`) | 入力欄の下に出す行 (`renderInput` の switch) を別の interface に |
+| g | プレビュー (`scrPreview`) | なし |
+| h | 差分 (`scrDiff`) | 範囲・`diffState` を画面の値へ |
+| i | 概要 (`scrOverview`)・一覧 (`scrList`) | 一覧の絞り込みのキー (`key` の前で受ける分)、`atTop` |
+| j | 片付け | 列挙 `screen`・`legacy`・`id()` を消し、`cur() ==` を型で比べる形にする |
+
+依存の少ない画面から移す。Markdown・入力欄と結び付く画面 (c・d・f) は、そのつど interface を 1 つ足す。足す interface は、使う画面が移る段で決める。
