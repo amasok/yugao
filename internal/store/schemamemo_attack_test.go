@@ -70,8 +70,8 @@ func TestAttackSchemaColumnsChangedAfterChecked(t *testing.T) {
 			if name[:4] == "hand" && schemaVersion(t, c) != before {
 				t.Logf("schema_version changed: %d → %d", before, schemaVersion(t, c))
 			}
-			if _, err := readSummaryWith(t, o, c); err == nil {
-				t.Error("a changed schema was read as the one checked")
+			if _, err := readSummaryWith(t, o, c); !errors.Is(err, ErrShape) {
+				t.Errorf("err = %v, want ErrShape (the changed schema was not checked again)", err)
 			}
 		})
 	}
