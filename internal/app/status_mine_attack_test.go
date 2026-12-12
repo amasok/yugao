@@ -17,7 +17,7 @@ import (
 // (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2.2, 2.3, 6).
 
 func TestAttackStatusMineCloneUnionAndMixedStores(t *testing.T) {
-	clock := &moveClock{now: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)}
+	clock := &fakeClock{now: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
 		{Name: "clone-a", GitHub: "Octo/Hello"},
 		{Name: "clone-b", GitHub: "octo/hello"},

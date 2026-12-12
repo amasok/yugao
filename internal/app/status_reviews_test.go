@@ -73,9 +73,9 @@ func (o *prOthers) Read(_ context.Context, repos []string, withOrg bool) (review
 	return review.OthersRead{PRs: o.prs, TeamsKnown: o.teamsKnown, OrgRefused: o.orgRefused}, o.rate, o.err
 }
 
-func reviewsFixture(repos ...RegisteredRepo) (*fakeFolders, *prOthers, *memGate, *moveClock) {
+func reviewsFixture(repos ...RegisteredRepo) (*fakeFolders, *prOthers, *memGate, *fakeClock) {
 	return &fakeFolders{reg: Registration{Repos: repos}}, &prOthers{}, &memGate{},
-		&moveClock{now: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
+		&fakeClock{now: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
 }
 
 func TestGatedOthersGapAcrossProcesses(t *testing.T) {
@@ -260,7 +260,7 @@ func (c *countAgents) Take() error {
 	return nil
 }
 
-func agentFixture(reg string, limit int) (*Sync, *prOthers, *memGate, *moveClock, *countAgents) {
+func agentFixture(reg string, limit int) (*Sync, *prOthers, *memGate, *fakeClock, *countAgents) {
 	_, others, gate, clock := reviewsFixture()
 	agents := &countAgents{n: limit}
 	s := &Sync{deps: deps{clock: clock}, last: map[string]time.Time{}, agents: agents}
@@ -305,7 +305,7 @@ func TestAgentOthersCountsOnlyReadings(t *testing.T) {
 // before the update numbered at (1 is the first).
 type racingGate struct {
 	*memGate
-	clock *moveClock
+	clock *fakeClock
 	at, n int
 }
 
@@ -429,7 +429,7 @@ func (s *stubReviews) Read(ctx context.Context) (readmodel.Others, error) {
 }
 
 func TestStatusReadWithReviews(t *testing.T) {
-	clock := &moveClock{now: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
+	clock := &fakeClock{now: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api"}}}}
 	peeker := &fakePeeker{repos: map[string]readmodel.CrossRepo{"api": {Name: "api", Status: readmodel.CrossOK,
 		Theirs: map[int]string{52: "c-8f2a"}, TheirsAwaiting: map[int]int{52: 2}}}, calls: map[string]int{}}
@@ -455,7 +455,7 @@ func TestStatusReadWithReviews(t *testing.T) {
 }
 
 func TestStatusReviewsTimeOut(t *testing.T) {
-	clock := &moveClock{now: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
+	clock := &fakeClock{now: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api"}}}}
 	peeker := &fakePeeker{repos: map[string]readmodel.CrossRepo{"api": {Name: "api", Status: readmodel.CrossOK}}, calls: map[string]int{}}
 	r := &stubReviews{wait: make(chan struct{})}

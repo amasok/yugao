@@ -14,9 +14,9 @@ import (
 // The status's filters (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章, design-read.md 6
 // 章): checked before anything is read, applied before the bounds.
 
-func filterFixture(t *testing.T) (*fakeFolders, *fakePeeker, *stubReviews, *moveClock) {
+func filterFixture(t *testing.T) (*fakeFolders, *fakePeeker, *stubReviews, *fakeClock) {
 	t.Helper()
-	clock := &moveClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
+	clock := &fakeClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api"}, {Name: "web"}}}}
 	peeker := newStatusPeeker(map[string]readmodel.CrossRepo{
 		"api": {Name: "api", Status: readmodel.CrossOK, Rows: []readmodel.CrossRow{{Repo: "api", Head: "fix", Mark: readmodel.MarkUser}}},
@@ -249,7 +249,7 @@ func TestStatusFilterMineAndPlannedOverlap(t *testing.T) {
 }
 
 func TestStatusRepoKeyAndAmbiguousFilter(t *testing.T) {
-	clock := &moveClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
+	clock := &fakeClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
 		{Key: "/work/a/dup", Name: "dup", GitHub: "octo/dup", Path: "/work/a/dup"},
 		{Key: "/work/b/dup", Name: "dup", GitHub: "octo/dup", Path: "/work/b/dup"},
@@ -284,7 +284,7 @@ func TestStatusRepoKeyAndAmbiguousFilter(t *testing.T) {
 // One owner/name registered at two paths is read once, its rows keyed by the first entry:
 // --repo with the second path still shows them.
 func TestStatusFilterRepoSameGitHubTwoPaths(t *testing.T) {
-	clock := &moveClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
+	clock := &fakeClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
 		{Name: "a", Path: "/p/a", GitHub: "octo/api"},
 		{Name: "b", Path: "/p/b", GitHub: "OCTO/API"},

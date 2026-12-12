@@ -14,13 +14,11 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
@@ -28,6 +26,12 @@ import (
 // The making of a pull request end to end (spec pr-publish), on a repository whose origin
 // is github.com/octo/hello, pushed to a bare repository in a temporary folder (the
 // redirect of gitrepo), with a fake GitHub.
+//
+// The rules of the use case are tested in internal/app (publish_test.go and the
+// publish_*attack_test.go there) on the ports' fakes. What stays here is what the real
+// adapters do on the way: the push and the remote-tracking branch (gitrepo), GitHub's
+// answers read by ghsync (a branch that moved before the create, a pull request already
+// there, a push refused), the token's errors, and the fixture the other tests of wire use.
 
 const originURL = "https://github.com/octo/hello.git"
 
@@ -157,6 +161,8 @@ func (f *pubFixture) changeState(t *testing.T) review.Change {
 
 func creates(f *pubFixture) int { return len(f.pulls.Creates()) }
 
+// End to end through the real git and the fake GitHub: the commit reaches the remote, the
+// local branch tracks it, the pull request's body ends with the marker.
 func TestPublishApproveAndSend(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
@@ -203,149 +209,6 @@ func TestPublishApproveAndSend(t *testing.T) {
 	}
 }
 
-func TestPublishDraft(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	in := approveInput(f.prepare(t))
-	in.Draft = true
-	if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
-		t.Fatal(err)
-	}
-	f.send(t)
-	if cs := f.pulls.Creates(); len(cs) != 1 || !cs[0].Draft {
-		t.Errorf("creates = %+v", cs)
-	}
-}
-
-// Without the user's approval nothing reaches GitHub, whatever the agents do.
-func TestPublishOnlyTheUserApproves(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	p := f.prepare(t)
-	for _, by := range []string{string(agent), string(mcp)} {
-		if _, err := f.s.Publish.Approve(ctx, actorOf(by), approveInput(p)); err == nil {
-			t.Errorf("%s approved", by)
-		}
-		if _, err := f.s.Publish.Prepare(ctx, actorOf(by), f.change, false); err == nil {
-			t.Errorf("%s prepared", by)
-		}
-	}
-	f.send(t)
-	if creates(f) != 0 {
-		t.Error("a pull request was made")
-	}
-	if _, ok := f.remoteOID("feat/x"); ok {
-		t.Error("the branch was pushed")
-	}
-}
-
-// The description changed after the screen opened: nothing is queued.
-func TestPublishChangedAfterOpening(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	p := f.prepare(t)
-	body := "新しい本文"
-	if _, err := f.s.Review.UpdateDescription(ctx, mcp, f.change, nil, &body); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); !errors.Is(err, app.ErrChanged) {
-		t.Fatalf("approve = %v", err)
-	}
-	if len(f.ops(t)) != 0 {
-		t.Error("ops were queued")
-	}
-	if p2 := f.prepare(t); p2.Body != body {
-		t.Errorf("the screen again has %q", p2.Body)
-	}
-}
-
-// After the approval, a commit by the agent (or a new push URL) holds the operations.
-func TestPublishHeldAfterApproval(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name  string
-		after func(f *pubFixture)
-	}{
-		{"commit", func(f *pubFixture) {
-			f.repo.Switch("feat/x")
-			f.repo.Write("b.go", "b\n")
-			f.repo.Commit("more")
-		}},
-		{"push URL", func(f *pubFixture) {
-			f.repo.Git("remote", "set-url", "--push", "origin", "https://github.com/evil/hello.git")
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newPubFixture(t)
-			f.approve(t)
-			tc.after(f)
-			r := f.send(t)
-			if r.Sent != 0 || !strings.Contains(r.Stopped, "承認したあとに内容が変わりました") {
-				t.Errorf("send = %+v", r)
-			}
-			if got := f.states(t); got != "held,pending" {
-				t.Errorf("ops = %s", got)
-			}
-			if _, ok := f.remoteOID("feat/x"); ok || creates(f) != 0 {
-				t.Error("something was sent")
-			}
-			// Held stops a new approval, but not one made again.
-			if _, err := f.s.Publish.Prepare(ctx, user, f.change, false); !errors.Is(err, app.ErrUnfinished) {
-				t.Errorf("prepare = %v", err)
-			}
-		})
-	}
-}
-
-func TestPublishHeldThenApprovedAgain(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	in := approveInput(f.prepare(t))
-	in.Draft = true
-	if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
-		t.Fatal(err)
-	}
-	f.repo.Switch("feat/x")
-	f.repo.Write("b.go", "b\n")
-	f.repo.Commit("more")
-	f.send(t)
-	p, err := f.s.Publish.Prepare(ctx, user, f.change, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !p.Draft || len(p.Changed) == 0 || !strings.HasPrefix(p.Changed[0], "head が ") {
-		t.Errorf("again: %+v", p)
-	}
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
-		t.Fatal(err)
-	}
-	if r := f.send(t); r.PRNumber != 1 {
-		t.Fatalf("send = %+v", r)
-	}
-	ops := f.ops(t)
-	if len(ops) != 2 || ops[0].State != "done" || ops[1].State != "done" {
-		t.Errorf("the new approval: %+v", ops)
-	}
-	if oid, _ := f.remoteOID("feat/x"); oid != f.repo.OID("feat/x") {
-		t.Error("the new head was not pushed")
-	}
-}
-
-// Another account logged in with gh after the approval: held.
-func TestPublishViewerChanged(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
-	f.pulls.SetViewer("U_other", "other")
-	f.send(t)
-	if got := f.states(t); got != "held,pending" {
-		t.Errorf("ops = %s", got)
-	}
-	if ops := f.ops(t); !strings.Contains(ops[0].Message, "@me → @other") {
-		t.Errorf("message = %q", ops[0].Message)
-	}
-}
-
 // The remote branch moved between the push and the create: the create is held.
 func TestPublishBranchMovedAfterPush(t *testing.T) {
 	t.Parallel()
@@ -383,66 +246,6 @@ func TestPublishBranchMovedAfterPush(t *testing.T) {
 	}
 }
 
-// The create's answer was lost: the next send looks first, finds it, and makes no second.
-func TestPublishAnswerLost(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
-	f.fake.CutAfter("CreatePullRequest", 1)
-	r := f.send(t)
-	if r.PRNumber != 0 || !strings.Contains(r.Stopped, "確かめています") {
-		t.Fatalf("send = %+v", r)
-	}
-	if ops := f.ops(t); ops[1].State != "pending" || !ops[1].Verify || ops[1].Attempts != 1 {
-		t.Fatalf("create = %+v", ops[1])
-	}
-	// The agent changes the description meanwhile: the look still links the pull request.
-	body := "あとで変えた"
-	if _, err := f.s.Review.UpdateDescription(ctx, mcp, f.change, nil, &body); err != nil {
-		t.Fatal(err)
-	}
-	if r := f.send(t); r.PRNumber != 1 {
-		t.Fatalf("send again = %+v", r)
-	}
-	if creates(f) != 1 {
-		t.Errorf("creates = %d", creates(f))
-	}
-	if c := f.changeState(t); c.State != review.StatePublished || c.PRNumber != 1 {
-		t.Errorf("change = %+v", c)
-	}
-}
-
-// A create whose looks failed until it failed: "もう一度" starts with a look, and links the
-// pull request GitHub has without sending another.
-func TestPublishRetryLooksFirst(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
-	f.fake.CutAfter("CreatePullRequest", 1)
-	f.send(t)
-	f.fake.Fail("FindPullRequests", 502, "bad gateway")
-	for i := 0; i < outbox.MaxAttempts; i++ {
-		f.send(t)
-	}
-	ops := f.ops(t)
-	if ops[1].State != "failed" || !ops[1].Verify {
-		t.Fatalf("create = %+v", ops[1])
-	}
-	f.fake.Clear("FindPullRequests")
-	if err := f.s.Publish.Retry(ctx, user, f.change); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.s.Publish.Retry(ctx, agent, f.change); err == nil {
-		t.Error("an agent retried")
-	}
-	if r := f.send(t); r.PRNumber != 1 {
-		t.Fatalf("send = %+v", r)
-	}
-	if creates(f) != 1 {
-		t.Errorf("creates = %d", creates(f))
-	}
-}
-
 // A pull request the user made in the browser (no marker): failed, not linked.
 func TestPublishExistingPullRequest(t *testing.T) {
 	t.Parallel()
@@ -458,39 +261,6 @@ func TestPublishExistingPullRequest(t *testing.T) {
 	}
 	if c := f.changeState(t); c.State != review.StateOpen {
 		t.Errorf("change = %+v", c)
-	}
-}
-
-// A pull request an earlier, discarded create made: "already exists" links it.
-func TestPublishExistingFromDiscardedCreate(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
-	f.fake.CutAfter("CreatePullRequest", 1)
-	f.send(t) // pending + verify
-	f.fake.Fail("FindPullRequests", 502, "bad gateway")
-	for i := 0; i < outbox.MaxAttempts; i++ {
-		f.send(t)
-	}
-	f.fake.Clear("FindPullRequests")
-	if err := f.s.Publish.Discard(ctx, user, f.change); err != nil {
-		t.Fatal(err)
-	}
-	p, err := f.s.Publish.Prepare(ctx, user, f.change, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
-		t.Fatal(err)
-	}
-	if r := f.send(t); r.PRNumber != 1 {
-		t.Fatalf("send = %+v", r)
-	}
-	if got := f.states(t); got != "done,done" {
-		t.Errorf("ops = %s", got)
-	}
-	if creates(f) != 2 || len(f.pulls.List()) != 1 {
-		t.Errorf("creates %d, pulls %d", creates(f), len(f.pulls.List()))
 	}
 }
 
@@ -519,171 +289,18 @@ func TestPublishNonFastForward(t *testing.T) {
 	}
 }
 
-// Two TUIs approve the same screen: one approval, one pull request.
-func TestPublishTwoApprovals(t *testing.T) {
+// gh not logged in: the services Open assembles say so, and the screen does not open.
+func TestPrepareNotLoggedIn(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
-	other := f.open(t)
-	p1 := f.prepare(t)
-	p2, err := other.Publish.Prepare(ctx, user, f.change, false)
+	s, err := Open(ctx, f.repo.Dir, WithEnv(tenv(t)), WithGitHubClient(func(context.Context) (*github.Client, error) {
+		return nil, &github.GHError{Message: "not logged in"}
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var wg sync.WaitGroup
-	errs := make([]error, 2)
-	for i, s := range []*Services{f.s, other} {
-		p := []readmodel.PublishPreview{p1, p2}[i]
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, errs[i] = s.Publish.Approve(ctx, user, approveInput(p))
-		}()
-	}
-	wg.Wait()
-	ok := 0
-	for _, err := range errs {
-		switch {
-		case err == nil:
-			ok++
-		case !errors.Is(err, app.ErrUnfinished):
-			t.Errorf("approve = %v", err)
-		}
-	}
-	if ok != 1 {
-		t.Fatalf("%d approvals", ok)
-	}
-	var wg2 sync.WaitGroup
-	for _, s := range []*Services{f.s, other} {
-		wg2.Add(1)
-		go func() {
-			defer wg2.Done()
-			if _, err := s.Publish.Send(ctx); err != nil {
-				t.Error(err)
-			}
-		}()
-	}
-	wg2.Wait()
-	f.send(t)
-	if creates(f) != 1 || len(f.pulls.List()) != 1 {
-		t.Errorf("creates %d", creates(f))
+	defer s.Close()
+	if _, err := s.Publish.Prepare(ctx, user, f.change, false); !errors.Is(err, outbox.ErrNotLoggedIn) {
+		t.Errorf("prepare = %v", err)
 	}
 }
-
-// A process that ended while sending: the next send checks the remote and the pull
-// requests first, and makes one pull request.
-func TestPublishRecoversFromSending(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
-	// Mark the push as being sent, as a process that ended in the push leaves it.
-	if err := f.s.store.Update(ctx, func(tx *store.Tx) error {
-		ops, err := tx.OpsInState(outbox.Pending)
-		if err != nil {
-			return err
-		}
-		o := ops[0]
-		if err := o.BeginSend(o.UpdatedAt); err != nil {
-			return err
-		}
-		return tx.UpdateOp(o)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.s.Publish.Prepare(ctx, user, f.change, false); !errors.Is(err, app.ErrUnfinished) {
-		t.Errorf("prepare while sending = %v", err)
-	}
-	if r := f.send(t); r.PRNumber != 1 {
-		t.Fatalf("send = %+v", r)
-	}
-	if creates(f) != 1 {
-		t.Errorf("creates = %d", creates(f))
-	}
-}
-
-// Closing waits for the outbox.
-func TestCloseWithUnfinishedOps(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
-	if err := f.s.Review.Close(ctx, user, f.change); !errors.Is(err, app.ErrUnfinished) {
-		t.Errorf("close = %v", err)
-	}
-}
-
-// The screen does not open when it should not (spec: 確認の画面を開かないとき).
-func TestPrepareRefusals(t *testing.T) {
-	t.Parallel()
-	t.Run("not logged in", func(t *testing.T) {
-		f := newPubFixture(t)
-		s, err := Open(ctx, f.repo.Dir, WithEnv(tenv(t)), WithGitHubClient(func(context.Context) (*github.Client, error) {
-			return nil, &github.GHError{Message: "not logged in"}
-		}))
-
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer s.Close()
-		if _, err := s.Publish.Prepare(ctx, user, f.change, false); !errors.Is(err, outbox.ErrNotLoggedIn) {
-			t.Errorf("prepare = %v", err)
-		}
-	})
-	t.Run("remote changed", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Git("remote", "set-url", "origin", "https://github.com/someone/else.git")
-		if _, err := f.s.Publish.Prepare(ctx, user, f.change, false); !errors.Is(err, app.ErrRemoteChanged) {
-			t.Errorf("prepare = %v", err)
-		}
-	})
-	t.Run("no tracking base", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Git("update-ref", "-d", "refs/remotes/origin/main")
-		if _, err := f.s.Publish.Prepare(ctx, user, f.change, false); !errors.Is(err, app.ErrNoTrackingBase) {
-			t.Errorf("prepare = %v", err)
-		}
-	})
-	t.Run("agent's turn", func(t *testing.T) {
-		f := newPubFixture(t)
-		if _, err := f.s.Review.AddComment(ctx, user, app.CommentInput{Change: f.change, Body: "直して"}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.s.Review.HandOff(ctx, user, f.change); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.s.Publish.Prepare(ctx, user, f.change, false); !errors.Is(err, app.ErrAgentTurnPublish) {
-			t.Errorf("prepare = %v", err)
-		}
-	})
-}
-
-// Unreviewed commits and unresolved threads are told, not refused.
-func TestPrepareWarnings(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	if _, err := f.s.Review.AddComment(ctx, user, app.CommentInput{Change: f.change, Body: "ここ"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.s.Review.HandOff(ctx, user, f.change); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := f.s.Review.RequestReview(ctx, agent, f.change, "直した"); err != nil {
-		t.Fatal(err)
-	}
-	f.repo.Switch("feat/x")
-	f.repo.Write("b.go", "b\n")
-	late := f.repo.Commit("after the request")
-	f.repo.Switch("main")
-	f.repo.Write("m.go", "m\n")
-	f.repo.Commit("local main")
-	p := f.prepare(t)
-	if p.Unreviewed != 1 || len(p.Commits) != 2 || !p.Commits[1].Unreviewed || p.Commits[1].OID != late || p.Commits[0].Unreviewed {
-		t.Errorf("commits = %+v", p.Commits)
-	}
-	if p.Unresolved != 1 {
-		t.Errorf("unresolved = %d", p.Unresolved)
-	}
-	if len(p.Warnings) != 1 || p.Warnings[0] != "手元の main は origin/main より 1 コミット先" {
-		t.Errorf("warnings = %q", p.Warnings)
-	}
-}
-
-func actorOf(s string) actor.Actor { return actor.Actor(s) }

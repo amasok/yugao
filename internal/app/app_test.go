@@ -11,13 +11,9 @@ import (
 
 func TestMain(m *testing.M) { testguard.Main(m) }
 
-type fixedClock time.Time
-
-func (c fixedClock) Now() time.Time { return time.Time(c) }
-
 // An id is its prefix and a ULID: the time in its first 10 characters, then the random part.
 func TestNewID(t *testing.T) {
-	d := deps{clock: fixedClock(time.UnixMilli(1469918176385)), rand: bytes.NewReader(bytes.Repeat([]byte{0xff}, 10))}
+	d := deps{clock: newClock(time.UnixMilli(1469918176385)), rand: bytes.NewReader(bytes.Repeat([]byte{0xff}, 10))}
 	id, err := d.newID(review.PrefixThread)
 	if err != nil {
 		t.Fatal(err)

@@ -27,7 +27,7 @@ func (t *insertTx) InsertGHComment(c review.Comment) error { t.got = append(t.go
 // unseen and is counted (#90).
 func TestSyncCommentsViewerOwn(t *testing.T) {
 	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
-	s := &Sync{deps: deps{clock: fixedClock(now), rand: rand.Reader}}
+	s := &Sync{deps: deps{clock: newClock(now), rand: rand.Reader}}
 	read := []review.GHCommentRead{
 		{NodeID: "PRRC_own", Author: "github:alice", AuthorType: "User", CreatedAt: now},
 		{NodeID: "PRRC_bot", Author: "github:alice", AuthorType: "Bot", CreatedAt: now},
@@ -178,47 +178,23 @@ func (s *toctouStore) Update(_ context.Context, fn func(Tx) error) error {
 	return fn(&toctouTx{st: s})
 }
 
-type toctouGit struct {
-	Git
-	owner, name string
-	headOID     string
-	baseOID     string
-}
-
-func (g *toctouGit) DefaultRemote(context.Context) (string, error) { return "origin", nil }
-func (g *toctouGit) DefaultBranch(context.Context, string) string  { return "main" }
-func (g *toctouGit) Identity(context.Context, string) (string, string) {
-	return g.owner, g.name
-}
-func (g *toctouGit) CheckBranch(context.Context, string) error         { return nil }
-func (g *toctouGit) BranchOID(context.Context, string) (string, error) { return g.headOID, nil }
-func (g *toctouGit) MergeBase(context.Context, string, string, string) (string, error) {
-	return g.baseOID, nil
+// toctouGit is origin (owner/name) with fix-sync, a commit on main.
+func toctouGit(owner, name string) *fakeGit {
+	head, base := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	g := newGit()
+	g.owner, g.name = owner, name
+	g.commits[base] = fakeCommit{subject: "base"}
+	g.commits[head] = fakeCommit{parents: []string{base}, subject: "head"}
+	g.branches["main"], g.branches["fix-sync"], g.tracking["origin/main"] = base, head, base
+	return g
 }
 
 var errStopAfterLink = errors.New("stop after link")
 
-type toctouReader struct {
-	PRReader
-	onFind func()
-	pr     review.OpenPR
+// toctouReader finds pr, and stops reading it after the link.
+func toctouReader(pr review.OpenPR, onFind func()) *fakeReader {
+	return &fakeReader{prs: []review.OpenPR{pr}, onFind: onFind, readErr: errStopAfterLink}
 }
-
-func (r *toctouReader) FindOpenPRs(_ context.Context, _, _, _, _ string) ([]review.OpenPR, error) {
-	if r.onFind != nil {
-		r.onFind()
-	}
-	return []review.OpenPR{r.pr}, nil
-}
-
-func (r *toctouReader) ReadPR(context.Context, review.PRLink) (review.PRRead, review.GitHubRate, error) {
-	return review.PRRead{}, review.GitHubRate{}, errStopAfterLink
-}
-
-type toctouLinker struct{}
-
-func (toctouLinker) VerifyLink([]byte, string) (bool, error) { return true, nil }
-func (toctouLinker) SignLink([]byte) (string, error)         { return "sig", nil }
 
 func TestStartMineExpectTOCTOU(t *testing.T) {
 	ctx := context.Background()
@@ -228,10 +204,10 @@ func TestStartMineExpectTOCTOU(t *testing.T) {
 
 	t.Run("remote swapped during FindOpenPRs when store has no repo_meta", func(t *testing.T) {
 		st := &toctouStore{}
-		g := &toctouGit{owner: "octo", name: "web", headOID: strings.Repeat("a", 40), baseOID: strings.Repeat("b", 40)}
-		rd := &toctouReader{pr: pr, onFind: func() { g.owner, g.name = "attacker", "evil" }}
-		sy := NewSync(st, g, fixedClock(now), rd, toctouLinker{})
-		sy.WithSigner(toctouLinker{})
+		g := toctouGit("octo", "web")
+		rd := toctouReader(pr, func() { g.owner, g.name = "attacker", "evil" })
+		sy := NewSync(st, g, newClock(now), rd, fakeLinks{any: true})
+		sy.WithSigner(fakeLinks{any: true})
 		_, _, err := sy.StartMine(ctx, actor.UserTUI, in)
 		if !errors.Is(err, ErrRepoMismatch) {
 			t.Fatalf("err = %v, want ErrRepoMismatch", err)
@@ -243,13 +219,13 @@ func TestStartMineExpectTOCTOU(t *testing.T) {
 
 	t.Run("repo_meta inserted during FindOpenPRs", func(t *testing.T) {
 		st := &toctouStore{}
-		g := &toctouGit{owner: "octo", name: "web", headOID: strings.Repeat("a", 40), baseOID: strings.Repeat("b", 40)}
-		rd := &toctouReader{pr: pr, onFind: func() {
+		g := toctouGit("octo", "web")
+		rd := toctouReader(pr, func() {
 			st.hasMeta = true
 			st.meta = review.RepoMeta{Owner: "attacker", Name: "evil", Remote: "origin"}
-		}}
-		sy := NewSync(st, g, fixedClock(now), rd, toctouLinker{})
-		sy.WithSigner(toctouLinker{})
+		})
+		sy := NewSync(st, g, newClock(now), rd, fakeLinks{any: true})
+		sy.WithSigner(fakeLinks{any: true})
 		_, _, err := sy.StartMine(ctx, actor.UserTUI, in)
 		if !errors.Is(err, ErrRepoMismatch) {
 			t.Fatalf("err = %v, want ErrRepoMismatch", err)
@@ -266,10 +242,10 @@ func TestStartMineExpectTOCTOU(t *testing.T) {
 				s.meta = review.RepoMeta{Owner: "attacker", Name: "evil", Remote: "origin"}
 			},
 		}
-		g := &toctouGit{owner: "octo", name: "web", headOID: strings.Repeat("a", 40), baseOID: strings.Repeat("b", 40)}
-		rd := &toctouReader{pr: pr}
-		sy := NewSync(st, g, fixedClock(now), rd, toctouLinker{})
-		sy.WithSigner(toctouLinker{})
+		g := toctouGit("octo", "web")
+		rd := toctouReader(pr, nil)
+		sy := NewSync(st, g, newClock(now), rd, fakeLinks{any: true})
+		sy.WithSigner(fakeLinks{any: true})
 		_, _, err := sy.StartMine(ctx, actor.UserTUI, in)
 		if !errors.Is(err, ErrRepoMismatch) {
 			t.Fatalf("err = %v, want ErrRepoMismatch", err)
@@ -284,10 +260,10 @@ func TestStartMineExpectTOCTOU(t *testing.T) {
 			hasMeta: true,
 			meta:    review.RepoMeta{Owner: "octo", Name: "web", Remote: "origin"},
 		}
-		g := &toctouGit{owner: "attacker", name: "evil", headOID: strings.Repeat("a", 40), baseOID: strings.Repeat("b", 40)}
-		rd := &toctouReader{pr: pr}
-		sy := NewSync(st, g, fixedClock(now), rd, toctouLinker{})
-		sy.WithSigner(toctouLinker{})
+		g := toctouGit("attacker", "evil")
+		rd := toctouReader(pr, nil)
+		sy := NewSync(st, g, newClock(now), rd, fakeLinks{any: true})
+		sy.WithSigner(fakeLinks{any: true})
 		_, _, err := sy.StartMine(ctx, actor.UserTUI, in)
 		if !errors.Is(err, errStopAfterLink) {
 			t.Fatalf("matching repo_meta err = %v, want errStopAfterLink", err)

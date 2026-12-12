@@ -9,8 +9,9 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Hostile text and odd shapes from GitHub, and the rules that need two changes or a moving
-// head.
+// Hostile text and odd shapes from GitHub, through the Importer (the logins, paths and sizes
+// it checks; the store's cleaning on the way out). The rules that need two changes or a
+// moving head are tested in internal/app (#134).
 
 // Another person's text arrives cleaned, sized and under its own name, whatever it says.
 func TestSyncAttackHostileText(t *testing.T) {
@@ -92,88 +93,5 @@ func TestSyncAttackThreadWithoutComments(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT COUNT(*) FROM threads t WHERE t.origin = 'github' AND t.gh_subject != 'conversation' AND NOT EXISTS (SELECT 1 FROM comments c WHERE c.thread_id = t.id)`); n > 0 {
 		t.Errorf("%d GitHub threads without a comment", n)
-	}
-}
-
-// Refresh (the user's ctrl+r, an agent's request_review) leaves a GitHub thread's position
-// and outdated as the sync wrote them.
-func TestSyncAttackRefreshKeepsGitHubThreads(t *testing.T) {
-	t.Parallel()
-	f := published(t)
-	f.reviewed(t)
-	f.sync(t)
-	type pos struct {
-		path     string
-		line     int
-		outdated int
-	}
-	read := func() (p pos) {
-		if err := f.db(t).QueryRow(`SELECT COALESCE(cur_path,''), COALESCE(cur_line,0), outdated FROM threads WHERE origin='github' AND gh_subject='line'`).
-			Scan(&p.path, &p.line, &p.outdated); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	before := read()
-	if before.line != 2 {
-		t.Fatalf("thread placed at %+v", before)
-	}
-	f.repo.Switch("feat/x")
-	f.repo.Write("a.go", "0\n1\ntwo\n3\n")
-	f.repo.Commit("add a line above")
-	for _, by := range []struct {
-		name string
-		do   func() error
-	}{
-		{"user", func() error { _, err := f.s.Review.Refresh(ctx, user, f.change); return err }},
-		{"agent", func() error { _, err := f.s.Review.Refresh(ctx, agent, f.change); return err }},
-	} {
-		if err := by.do(); err != nil {
-			t.Fatalf("%s refresh: %v", by.name, err)
-		}
-		if after := read(); after != before {
-			t.Errorf("GitHub thread moved by %s's Refresh: %+v -> %+v", by.name, before, after)
-		}
-	}
-}
-
-// The pull request of a closed change can be linked to a new change with L, and not to
-// two live changes.
-func TestSyncAttackRelinkAfterClose(t *testing.T) {
-	t.Parallel()
-	f := published(t)
-	f.reviewed(t)
-	// Closed on GitHub (a published change is closed only then), then opened again there.
-	f.pulls.SetState(1, "CLOSED")
-	f.sync(t)
-	if err := f.s.Review.Close(ctx, user, f.change); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-	f.pulls.SetState(1, "OPEN")
-	c, err := f.s.Review.StartReview(ctx, user, app.StartInput{Head: "feat/x", Title: "again"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cand, err := f.s.Sync.FindLink(ctx, user, c.ID)
-	if err != nil {
-		t.Fatalf("FindLink: %v", err)
-	}
-	res, err := f.s.Sync.LinkPR(ctx, user, cand)
-	if err != nil {
-		t.Fatalf("LinkPR: %v", err)
-	}
-	if !res.Fresh || res.PR == nil || res.NewThreads != 1 {
-		t.Errorf("link = %+v", res)
-	}
-	// The same PR is not linked again to another change.
-	if err := f.s.Review.Close(ctx, user, c.ID); err == nil {
-		c3, err := f.s.Review.StartReview(ctx, user, app.StartInput{Head: "feat/x", Title: "third"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		cand3 := app.LinkCandidate{ChangeID: c3.ID, Repo: cand.Repo, PR: cand.PR}
-		if _, err := f.s.Sync.LinkPR(ctx, user, cand3); err != nil {
-			t.Logf("relink after closing the second: %v", err)
-		}
 	}
 }
