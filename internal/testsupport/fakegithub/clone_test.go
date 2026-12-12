@@ -17,6 +17,15 @@ func TestCloneCopiesEveryField(t *testing.T) {
 		reflect.TypeOf(Write{}):       6,
 		reflect.TypeOf(ReviewWrite{}): 6,
 		reflect.TypeOf(Server{}):      9,
+		// Copied by value: a slice or a map added to one of these must be copied too.
+		reflect.TypeOf(PR{}):                13,
+		reflect.TypeOf(Comment{}):           11,
+		reflect.TypeOf(Review{}):            8,
+		reflect.TypeOf(Pending{}):           4,
+		reflect.TypeOf(Check{}):             5,
+		reflect.TypeOf(Person{}):            2,
+		reflect.TypeOf(Merge{}):             3,
+		reflect.TypeOf(ReviewThreadWrite{}): 5,
 	} {
 		if n := typ.NumField(); n != want {
 			t.Errorf("%s has %d fields, clone.go knows %d: copy the new ones in Clone", typ, n, want)

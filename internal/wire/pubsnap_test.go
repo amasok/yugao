@@ -187,6 +187,9 @@ func namesNone(dir string, paths []string) error {
 // state a build gives: the same commits here and on the remote, the same rows of the
 // outbox, the same pull requests on GitHub, the change where it was; and it is the test's
 // own (its folders, its fake GitHub), apart from the build's and from another copy's.
+// (Parallel subtests of one test share its folders (varsOf) once it has some: each takes
+// its own with setVar before asking for a fixture, as ownDirs does here, or two copies
+// would be written into the same folders.)
 func TestPubSnapshotsAreCopies(t *testing.T) {
 	t.Parallel()
 	for _, st := range []struct {
