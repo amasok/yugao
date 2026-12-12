@@ -241,7 +241,8 @@ func TestListensOnLoopbackOnly(t *testing.T) {
 	}
 }
 
-// No POST for Idle stops the server; a POST puts it off. This one runs on the wall clock
+// No POST for Idle stops the server (what puts it off: TestIdlePutOffByGets and the idle
+// tests of gap_attack_test.go). This one runs on the wall clock
 // (time.AfterFunc, the default): its server is not logged in, so nothing has to happen
 // before the 300ms run out, however loaded the machine is.
 func TestIdleStops(t *testing.T) {

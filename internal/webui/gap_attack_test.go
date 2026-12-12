@@ -39,9 +39,17 @@ func idleNotPutOffBy(t *testing.T, send func(f *fixture)) {
 	if ft.firedCount() != 1 {
 		t.Fatal("refused requests kept the server alive")
 	}
+	// The stop (the server's context) comes within the second, as before #149: the timer
+	// ran it in advance. Shutting down (Done) may take longer on a loaded machine, and has
+	// the 10 seconds of the other idle tests.
+	select {
+	case <-f.srv.ctx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("refused requests kept the server alive")
+	}
 	select {
 	case <-f.srv.Done():
-	case <-time.After(time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("the idle server did not stop")
 	}
 }
