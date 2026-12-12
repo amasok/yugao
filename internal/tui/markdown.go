@@ -139,11 +139,12 @@ func (m *Model) showsMD() bool {
 	if m.input != nil {
 		return m.input.preview || m.cur() == scrThread || m.cur() == scrPreview || m.cur() == scrResponse
 	}
+	if v, ok := m.top().(mdView); ok {
+		return v.showsMD(m)
+	}
 	switch m.cur() {
 	case scrOverview, scrThread, scrPreview, scrResponse:
 		return true
-	case scrAsk:
-		return m.aq.phase == askAnswered && m.aq.err == nil
 	case scrPublish:
 		return m.pub != nil && !m.pub.showDiff
 	case scrSend:
