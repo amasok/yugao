@@ -24,18 +24,27 @@ const (
 func assertLinear(t *testing.T, what string, n int, prepare func(n int) func()) {
 	t.Helper()
 	small, large := prepare(n), prepare(growth*n)
-	// Repeat the work so that the small input takes long enough to be timed.
+	small() // the first run warms caches and grows the heap; it is not counted
+	large()
+	// Each timing repeats the work for about the same span on both inputs: the small one
+	// reps times, at least window long, and the large one 1/growth as many times. A run of
+	// 1ms fits between two interruptions of a busy machine (and between two collections)
+	// while a run of 30ms never does, so timing single runs made the large input look
+	// slower than it was (#149, CI). Spans of the same length are disturbed alike.
+	const window = 20 * time.Millisecond
 	reps := 0
-	for start := time.Now(); time.Since(start) < 2*time.Millisecond; reps++ {
+	for start := time.Now(); time.Since(start) < window; reps++ {
 		small()
 	}
-	timed := func(f func()) time.Duration {
+	repsLarge := max(1, (reps+growth-1)/growth)
+	// timed returns the time of one run of f, the mean of k runs in a row.
+	timed := func(f func(), k int) time.Duration {
 		runtime.GC() // not the garbage of the run before
 		start := time.Now()
-		for range reps {
+		for range k {
 			f()
 		}
-		return time.Since(start)
+		return time.Since(start) / time.Duration(k)
 	}
 	var ratio float64
 	// Each try times the small and the large input in turn, many rounds, and keeps the
@@ -51,7 +60,7 @@ func assertLinear(t *testing.T, what string, n int, prepare func(n int) func()) 
 			if round > 0 && time.Since(start) > 10*time.Second {
 				break
 			}
-			s, l := timed(small), timed(large)
+			s, l := timed(small, reps), timed(large, repsLarge)
 			if round == 0 || s < bestSmall {
 				bestSmall = s
 			}
@@ -60,7 +69,8 @@ func assertLinear(t *testing.T, what string, n int, prepare func(n int) func()) 
 			}
 		}
 		ratio = float64(bestLarge) / float64(max(bestSmall, 1))
-		t.Logf("%s: %v for n=%d, %v for %dn (%d runs each): %.1f times", what, bestSmall, n, bestLarge, growth, reps, ratio)
+		t.Logf("%s: %v for n=%d (%d runs), %v for %dn (%d runs): %.1f times",
+			what, bestSmall, n, reps, bestLarge, growth, repsLarge, ratio)
 		if ratio <= growthLimit {
 			return
 		}
