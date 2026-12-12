@@ -33,7 +33,8 @@ type Change struct {
 //
 // The commits are the ones Commit makes: the same author, committer and dates (the
 // environment's, or r.Date), the same trees and messages, so the same oids. For that the
-// working tree must be clean (Commit would add what else is there), and a message must be
+// working tree must be clean (Commit would add what else is there; it is not checked, and
+// read-tree would drop what was there), and a message must be
 // one that Commit keeps as it is but for the newline it adds at its end: no blank line at
 // its start or end, no two blank lines together, no space at the end of a line, no CR
 // (the test fails otherwise).
@@ -134,7 +135,8 @@ func (r *Repo) Commits(cs ...Change) []string {
 // ends with a newline, as it is.
 func cleanMessage(msg string) bool {
 	lines := strings.Split(strings.TrimSuffix(msg, "\n"), "\n")
-	if strings.Contains(msg, "\r") || lines[0] == "" || lines[len(lines)-1] == "" {
+	// A NUL: git commit refuses the message, fast-import would not.
+	if strings.ContainsAny(msg, "\r\x00") || lines[0] == "" || lines[len(lines)-1] == "" {
 		return false
 	}
 	for i, l := range lines {

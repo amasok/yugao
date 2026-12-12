@@ -110,3 +110,24 @@ func TestPreparedDirNotKeptWhenAFileNamesTheFolder(t *testing.T) {
 		t.Errorf("build ran %d times, want 3", runs.Load())
 	}
 }
+
+// A link into the build's folder is not copied for another test: it would lead there.
+func TestPreparedDirNotKeptWithALinkIntoTheFolder(t *testing.T) {
+	var runs atomic.Int32
+	for range 2 {
+		root := realTemp(t)
+		build := func() string {
+			buildFolder(root, &runs)()
+			if err := os.Symlink(filepath.Join(root, "a", "plain"), filepath.Join(root, "link")); err != nil {
+				t.Fatal(err)
+			}
+			return ""
+		}
+		if _, copied := gitfixture.PreparedDir(t, t.Name(), root, []string{"a/logs/"}, build); copied {
+			t.Fatal("copied a link into the build's folder")
+		}
+	}
+	if runs.Load() != 2 {
+		t.Errorf("build ran %d times, want 2", runs.Load())
+	}
+}

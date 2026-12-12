@@ -88,7 +88,7 @@ func TestCommitsAreCommits(t *testing.T) {
 // A message that Commit would change is refused, not made into another commit.
 func TestCommitsRefusesUncleanMessages(t *testing.T) {
 	t.Parallel()
-	for _, msg := range []string{"", "\nlead", "trail\n\n", "a  \nb", "a\n\n\nb", "a\r\nb"} {
+	for _, msg := range []string{"", "\nlead", "trail\n\n", "a  \nb", "a\n\n\nb", "a\r\nb", "a\x00b"} {
 		r := gitfixture.New(t)
 		ft := &fatalRec{TB: t}
 		func() {
@@ -101,7 +101,8 @@ func TestCommitsRefusesUncleanMessages(t *testing.T) {
 	}
 }
 
-// fatalRec records Fatalf and stops there.
+// fatalRec records a Fatalf about the message (another failure is the test's) and stops
+// there.
 type fatalRec struct {
 	testing.TB
 	failed bool
@@ -109,6 +110,10 @@ type fatalRec struct {
 
 func (f *fatalRec) Helper() {}
 func (f *fatalRec) Fatalf(format string, args ...any) {
-	f.failed = true
+	if !strings.Contains(format, "message") {
+		f.TB.Errorf("another failure: "+format, args...)
+	} else {
+		f.failed = true
+	}
 	panic(f)
 }

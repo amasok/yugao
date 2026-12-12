@@ -110,8 +110,19 @@ func keepDir(base, root string, relocate []string) (string, []string, error) {
 	}
 	var named []string
 	err = filepath.WalkDir(to, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
+		if err != nil {
 			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			// A link into the build's folder would lead a copy back there.
+			link, err := os.Readlink(p)
+			if err == nil && strings.Contains(link, root) {
+				return errors.New(p + " links into the build's folder")
+			}
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
 		}
 		rel, err := filepath.Rel(to, p)
 		if err != nil {
