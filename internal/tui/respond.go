@@ -96,33 +96,30 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 	if msg.id != m.changeID {
 		return nil
 	}
-	shown, _ := m.top().(*sendView) // the screen on show, made again
+	// The screen made again: under another screen opened meanwhile, it closes there and the
+	// new one opens on top (it does not stay behind, waiting for a read already in).
+	old := viewOf[*sendView](m)
 	if msg.err != nil {
-		if shown != nil {
-			m.pop()
+		if old != nil {
+			m.drop(old)
 		}
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	prev := viewOf[*sendView](m)
-	drawn := prev != nil && prev.drawn
+	drawn := old != nil && old.drawn
 	pv := msg.pv
 	// The mode chosen with p holds while the screen is open, also when it is made again
 	// (e, a change seen at the approval) (design-pending.md 1 章).
-	if shown != nil && shown.pv.SendMode != "" {
-		pv.SendMode = shown.pv.SendMode
+	if old != nil && old.pv.SendMode != "" {
+		pv.SendMode = old.pv.SendMode
 	}
 	unpickBlocked(&pv)
 	reads := 0
-	if shown != nil {
-		reads = max(shown.reads-1, 0) // another read again still on its way (#43)
+	if old != nil {
+		reads = max(old.reads-1, 0) // another read again still on its way (#43)
 	}
 	ss := &sendView{pv: pv, drawn: drawn, reads: reads, loading: reads > 0}
-	if shown != nil {
-		m.stack[len(m.stack)-1] = ss
-	} else {
-		m.pushView(ss)
-	}
+	reopen(m, old, ss)
 	if msg.note != "" {
 		m.setErr(errors.New(msg.note))
 	} else {

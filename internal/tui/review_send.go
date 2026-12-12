@@ -107,10 +107,12 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 	if msg.id != m.changeID {
 		return nil
 	}
-	old, _ := m.top().(*reviewSendView) // the screen on show, made again
+	// The screen made again: under another screen opened meanwhile, it closes there and the
+	// new one opens on top (it does not stay behind, waiting for a read already in).
+	old := viewOf[*reviewSendView](m)
 	if msg.err != nil {
 		if old != nil {
-			m.pop()
+			m.drop(old)
 		}
 		m.setErr(msg.err)
 		return m.reload()
@@ -133,11 +135,7 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 		reads = max(old.reads-1, 0) // another read again still on its way (#43)
 	}
 	ss := &reviewSendView{pv: pv, drawn: drawn, reads: reads, loading: reads > 0}
-	if old != nil {
-		m.stack[len(m.stack)-1] = ss
-	} else {
-		m.pushView(ss)
-	}
+	reopen(m, old, ss)
 	if msg.note != "" {
 		m.setErr(errors.New(msg.note))
 	} else {
