@@ -75,272 +75,359 @@ type prKey struct {
 // the requests to the repositories' lists, marked as not told. A rate limit stops the
 // reading (*review.RateLimitedError).
 func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) (review.OthersRead, review.GitHubRate, error) {
-	out := review.OthersRead{RepoErrs: map[string]string{}, RepoMore: map[string]int{}}
-	var rate review.GitHubRate
+	rd := newOthersReading(othersQueryOf(repos))
 	c, err := i.gh(ctx)
 	if err != nil {
-		return out, rate, err
+		return rd.out, rd.rate, err
 	}
 	viewer, r, err := i.viewerLogin(ctx, c)
-	rate = newer(rate, r)
+	rd.rate = newer(rd.rate, r)
 	if err != nil {
-		return out, rate, err
+		return rd.out, rd.rate, err
 	}
+	rd.viewer = viewer
 	if github.ValidLogin(viewer) {
-		out.Viewer = viewer // openspec/changes/archive/2026-12-10-cross-organize/design-read.md 3 章
+		rd.out.Viewer = viewer // openspec/changes/archive/2026-12-10-cross-organize/design-read.md 3 章
 	}
+	if err := i.readLists(ctx, c, rd); err != nil {
+		return rd.out, rd.rate, err
+	}
+	if err := i.readSearches(ctx, c, rd, withOrg); err != nil {
+		return rd.out, rd.rate, err
+	}
+	rd.finish()
+	return rd.out, rd.rate, nil
+}
 
-	registered := map[string]string{} // lower case → as registered
-	var names []github.RepoName
+// othersQuery is what OthersPRs asks GitHub of: the registered repositories, once each
+// (case aside), and their owners in the order first registered.
+type othersQuery struct {
+	registered map[string]string // lower case → as registered
+	names      []github.RepoName
+	owners     []string // as registered first
+}
+
+// othersQueryOf is the query of repos (owner/name; one not of that form is left out).
+func othersQueryOf(repos []string) othersQuery {
+	q := othersQuery{registered: map[string]string{}}
 	owners := map[string]string{} // lower case → as registered first
-	var ownerList []string
 	for _, repo := range repos {
 		owner, name, ok := strings.Cut(repo, "/")
 		k := strings.ToLower(repo)
-		if !ok || registered[k] != "" {
+		if !ok || q.registered[k] != "" {
 			continue
 		}
-		registered[k] = repo
-		names = append(names, github.RepoName{Owner: owner, Name: name})
+		q.registered[k] = repo
+		q.names = append(q.names, github.RepoName{Owner: owner, Name: name})
 		if owners[strings.ToLower(owner)] == "" {
 			owners[strings.ToLower(owner)] = owner
-			ownerList = append(ownerList, owner)
+			q.owners = append(q.owners, owner)
 		}
 	}
+	return q
+}
+
+// othersReading is a reading of OthersPRs as it goes: what the pages gave so far, and the
+// result (out) filled in as they come and finished by finish.
+type othersReading struct {
+	q      othersQuery
+	viewer string
+	out    review.OthersRead
+	rate   review.GitHubRate
 
 	// The repositories' lists.
-	listed := map[prKey]review.OtherPR{}
-	var order []prKey
-	userAsked := map[prKey]bool{} // the viewer among the requests of the lists
-	teamAsked := map[prKey]bool{}
-	mineMap := map[prKey]review.MinePR{}
-	mineSeen := map[prKey]bool{}
-	addMine := func(repo string, p github.OtherPull) {
-		if viewer == "" || p.Author == nil || !strings.EqualFold(p.Author.Login, viewer) {
-			return
-		}
-		if p.Number < 1 || p.Number > 1<<31-1 {
-			return
-		}
-		k := prKey{repo, p.Number}
-		if mineSeen[k] {
-			return
-		}
-		mineSeen[k] = true
-		if p.IsCrossRepository {
-			if out.MineFork == nil {
-				out.MineFork = map[string]int{}
-			}
-			out.MineFork[repo]++
-			return
-		}
-		if !github.ValidRef(p.HeadRefName) || !github.ValidRef(p.BaseRefName) || p.HeadRefName == p.BaseRefName {
-			return
-		}
-		mineMap[k] = review.MinePR{
-			Repo:      repo,
-			Number:    p.Number,
-			Title:     cleanTitle(p.Title),
-			Head:      termsafe.Visible(p.HeadRefName),
-			Base:      termsafe.Visible(p.BaseRefName),
-			Draft:     p.IsDraft,
-			UpdatedAt: p.UpdatedAt,
-		}
-	}
+	listed    map[prKey]review.OtherPR
+	order     []prKey
+	userAsked map[prKey]bool // the viewer among the requests of the lists
+	teamAsked map[prKey]bool
+	mine      map[prKey]review.MinePR
+	mineSeen  map[prKey]bool
+
+	// The searches of the review requests.
+	direct     map[prKey]review.OtherPR
+	anyAsked   map[prKey]review.OtherPR
+	directOK   bool
+	anyOK      bool
+	ownerTeams map[string]map[string]bool // lower-case owner → the viewer's teams (lower case)
+	ownerKnown map[string]bool
+	orgRefused bool
+}
+
+func newOthersReading(q othersQuery) *othersReading {
+	return &othersReading{q: q,
+		out:    review.OthersRead{RepoErrs: map[string]string{}, RepoMore: map[string]int{}},
+		listed: map[prKey]review.OtherPR{}, userAsked: map[prKey]bool{}, teamAsked: map[prKey]bool{},
+		mine: map[prKey]review.MinePR{}, mineSeen: map[prKey]bool{},
+		direct: map[prKey]review.OtherPR{}, anyAsked: map[prKey]review.OtherPR{}, directOK: true, anyOK: true,
+		ownerTeams: map[string]map[string]bool{}, ownerKnown: map[string]bool{}}
+}
+
+// stops reports whether err (as i.failed made it) ends the reading: a rate limit, or ctx
+// done.
+func stops(ctx context.Context, err error) bool {
+	var rl *review.RateLimitedError
+	return errors.As(err, &rl) || ctx.Err() != nil
+}
+
+// readLists reads the repositories' lists, ten to a query. A query that fails marks its
+// repositories unread, unless it stops the reading.
+func (i *Importer) readLists(ctx context.Context, c *github.Client, rd *othersReading) error {
+	names := rd.q.names
 	for start := 0; start < len(names); start += github.MaxRepoBatch {
 		batch := names[start:min(start+github.MaxRepoBatch, len(names))]
 		if err := i.queryOK(ctx); err != nil {
-			return out, rate, err
+			return err
 		}
 		got, err := c.OpenPullsOf(ctx, batch)
-		rate = newer(rate, rateOf(got.Rate))
+		rd.rate = newer(rd.rate, rateOf(got.Rate))
 		if err != nil {
 			err = i.failed(err)
-			var rl *review.RateLimitedError
-			if errors.As(err, &rl) || ctx.Err() != nil {
-				return out, rate, err
+			if stops(ctx, err) {
+				return err
 			}
 			for _, n := range batch {
-				out.RepoErrs[n.Owner+"/"+n.Name] = tRepoUnread.F(i18n.Default(), textfit.Clip(termsafe.String(err.Error()), 200))
+				rd.out.RepoErrs[n.Owner+"/"+n.Name] = tRepoUnread.F(i18n.Default(), textfit.Clip(termsafe.String(err.Error()), 200))
 			}
 			continue
 		}
-		for j, n := range batch {
-			repo := n.Owner + "/" + n.Name
-			rp := got.Repos[j]
-			if rp == nil {
-				out.RepoErrs[repo] = tRepoUnread.F(i18n.Default(), textfit.Clip(termsafe.String(got.Errs[j]), 200))
-				continue
-			}
-			if !strings.EqualFold(rp.NameWithOwner, repo) {
-				out.RepoErrs[repo] = say(tRepoRenamed)
-				continue
-			}
-			if rp.Total > len(rp.Pulls) {
-				out.RepoMore[repo] = rp.Total - len(rp.Pulls)
-			}
-			for _, p := range rp.Pulls {
-				if viewer != "" && p.Author != nil && strings.EqualFold(p.Author.Login, viewer) {
-					addMine(repo, p)
-					continue
-				}
-				pr, ok := otherOf(repo, p)
-				if !ok || strings.EqualFold(pr.Author, viewer) {
-					continue
-				}
-				k := prKey{repo, pr.Number}
-				if _, dup := listed[k]; dup {
-					continue
-				}
-				for _, rq := range p.Requests {
-					switch rq.Typename {
-					case "User":
-						if strings.EqualFold(rq.Login, viewer) {
-							userAsked[k] = true
-						}
-					case "Team":
-						teamAsked[k] = true
-					}
-				}
-				listed[k] = pr
-				order = append(order, k)
-			}
-		}
+		rd.takeLists(batch, got)
 	}
+	return nil
+}
 
-	// The searches of the review requests, per owner.
-	direct := map[prKey]review.OtherPR{}
-	anyAsked := map[prKey]review.OtherPR{}
-	directOK, anyOK := true, true
-	ownerTeams := map[string]map[string]bool{}
-	ownerKnown := map[string]bool{}
+// readSearches reads the review requests, one search per owner (with the viewer's
+// organization teams when withOrg; once refused, the rest without). A search that fails
+// leaves its parts not told, unless it stops the reading.
+func (i *Importer) readSearches(ctx context.Context, c *github.Client, rd *othersReading, withOrg bool) error {
+	viewer := rd.viewer
 	canOrg := withOrg && github.ValidLogin(viewer) && !strings.HasSuffix(viewer, "[bot]")
-	orgRefused := false
-	for _, owner := range ownerList {
-		lo := strings.ToLower(owner)
-		useOrg := canOrg && !orgRefused
+	for _, owner := range rd.q.owners {
+		useOrg := canOrg && !rd.orgRefused
 		if err := i.queryOK(ctx); err != nil {
-			return out, rate, err
+			return err
 		}
 		d, a, m, org, r, err := c.ReviewSearch(ctx, owner, viewer, useOrg)
-		rate = newer(rate, rateOf(r))
+		rd.rate = newer(rd.rate, rateOf(r))
 		if err != nil && useOrg && isOrgRefusal(err) {
-			orgRefused = true
+			rd.orgRefused = true
 			useOrg = false
 			if qerr := i.queryOK(ctx); qerr != nil {
-				return out, rate, qerr
+				return qerr
 			}
 			d, a, m, org, r, err = c.ReviewSearch(ctx, owner, viewer, false)
-			rate = newer(rate, rateOf(r))
+			rd.rate = newer(rd.rate, rateOf(r))
 		}
 		if err != nil {
 			err = i.failed(err)
-			var rl *review.RateLimitedError
-			if errors.As(err, &rl) || ctx.Err() != nil {
-				return out, rate, err
+			if stops(ctx, err) {
+				return err
 			}
 			why := textfit.Clip(termsafe.String(err.Error()), 200)
 			d, a, m = github.SearchResult{Err: why}, github.SearchResult{Err: why}, github.SearchResult{Err: why}
 		} else if useOrg && a.Err == "" {
-			switch {
-			case org.Found:
-				teams := map[string]bool{}
-				for k, slug := range org.Teams {
-					if k >= github.SearchFirst {
-						break
-					}
-					if teamSlug.MatchString(slug) {
-						teams[strings.ToLower(slug)] = true
-					}
-				}
-				ownerTeams[lo] = teams
-				ownerKnown[lo] = true
-			case org.ErrType == "NOT_FOUND":
-				ownerTeams[lo] = map[string]bool{}
-				ownerKnown[lo] = true
-			}
+			rd.takeOrg(owner, org)
 		}
-		take := func(s github.SearchResult, into map[prKey]review.OtherPR, ok *bool, errText *string, scopes *bool, more *int) {
-			if s.Err != "" {
-				*ok = false
-				if *errText == "" {
-					*errText = textfit.Clip(termsafe.String(s.Err), 200)
-					if s.Scopes {
-						*errText = say(tScopesNote)
-						*scopes = true
-					}
-				}
-				return
-			}
-			for _, p := range s.Pulls {
-				repo := registered[strings.ToLower(p.Repo)]
-				if repo == "" {
-					continue // not a registered repository
-				}
-				pr, ok := otherOf(repo, p)
-				if !ok || strings.EqualFold(pr.Author, viewer) {
-					continue
-				}
-				into[prKey{repo, pr.Number}] = pr
-			}
-			if s.Count > len(s.Pulls) {
-				*more += s.Count - len(s.Pulls)
-			}
+		rd.takeSearch(d, rd.direct, &rd.directOK, &rd.out.DirectErr, &rd.out.DirectScopes, &rd.out.DirectMore)
+		rd.takeSearch(a, rd.anyAsked, &rd.anyOK, &rd.out.TeamErr, &rd.out.TeamScopes, &rd.out.TeamMore)
+		rd.takeMineSearch(m)
+	}
+	return nil
+}
+
+// addMine keeps p of repo as one of the viewer's own pull requests (once; a fork's only
+// counted), when the viewer wrote it and its branches are of their form.
+func (rd *othersReading) addMine(repo string, p github.OtherPull) {
+	viewer := rd.viewer
+	if viewer == "" || p.Author == nil || !strings.EqualFold(p.Author.Login, viewer) {
+		return
+	}
+	if p.Number < 1 || p.Number > 1<<31-1 {
+		return
+	}
+	k := prKey{repo, p.Number}
+	if rd.mineSeen[k] {
+		return
+	}
+	rd.mineSeen[k] = true
+	if p.IsCrossRepository {
+		if rd.out.MineFork == nil {
+			rd.out.MineFork = map[string]int{}
 		}
-		take(d, direct, &directOK, &out.DirectErr, &out.DirectScopes, &out.DirectMore)
-		take(a, anyAsked, &anyOK, &out.TeamErr, &out.TeamScopes, &out.TeamMore)
-		if m.Err != "" {
-			if out.MineErr == "" {
-				out.MineErr = textfit.Clip(termsafe.String(m.Err), 200)
+		rd.out.MineFork[repo]++
+		return
+	}
+	if !github.ValidRef(p.HeadRefName) || !github.ValidRef(p.BaseRefName) || p.HeadRefName == p.BaseRefName {
+		return
+	}
+	rd.mine[k] = review.MinePR{
+		Repo:      repo,
+		Number:    p.Number,
+		Title:     cleanTitle(p.Title),
+		Head:      termsafe.Visible(p.HeadRefName),
+		Base:      termsafe.Visible(p.BaseRefName),
+		Draft:     p.IsDraft,
+		UpdatedAt: p.UpdatedAt,
+	}
+}
+
+// takeLists copies the lists got of the repositories batch: a repository whose answer is
+// null, or whose name is not the registered one, fails alone.
+func (rd *othersReading) takeLists(batch []github.RepoName, got github.RepoBatch) {
+	viewer := rd.viewer
+	for j, n := range batch {
+		repo := n.Owner + "/" + n.Name
+		rp := got.Repos[j]
+		if rp == nil {
+			rd.out.RepoErrs[repo] = tRepoUnread.F(i18n.Default(), textfit.Clip(termsafe.String(got.Errs[j]), 200))
+			continue
+		}
+		if !strings.EqualFold(rp.NameWithOwner, repo) {
+			rd.out.RepoErrs[repo] = say(tRepoRenamed)
+			continue
+		}
+		if rp.Total > len(rp.Pulls) {
+			rd.out.RepoMore[repo] = rp.Total - len(rp.Pulls)
+		}
+		for _, p := range rp.Pulls {
+			if viewer != "" && p.Author != nil && strings.EqualFold(p.Author.Login, viewer) {
+				rd.addMine(repo, p)
+				continue
 			}
-		} else {
-			for _, p := range m.Pulls {
-				repo := registered[strings.ToLower(p.Repo)]
-				if repo == "" {
-					continue
+			pr, ok := otherOf(repo, p)
+			if !ok || strings.EqualFold(pr.Author, viewer) {
+				continue
+			}
+			k := prKey{repo, pr.Number}
+			if _, dup := rd.listed[k]; dup {
+				continue
+			}
+			for _, rq := range p.Requests {
+				switch rq.Typename {
+				case "User":
+					if strings.EqualFold(rq.Login, viewer) {
+						rd.userAsked[k] = true
+					}
+				case "Team":
+					rd.teamAsked[k] = true
 				}
-				addMine(repo, p)
 			}
-			if m.Count > len(m.Pulls) {
-				out.MinePartial = true
-			}
+			rd.listed[k] = pr
+			rd.order = append(rd.order, k)
 		}
 	}
-	if !anyOK && out.TeamErr == "" {
+}
+
+// takeOrg keeps the viewer's teams of owner's organization as the search found them (none
+// when owner is not an organization).
+func (rd *othersReading) takeOrg(owner string, org github.OrgResult) {
+	lo := strings.ToLower(owner)
+	switch {
+	case org.Found:
+		teams := map[string]bool{}
+		for k, slug := range org.Teams {
+			if k >= github.SearchFirst {
+				break
+			}
+			if teamSlug.MatchString(slug) {
+				teams[strings.ToLower(slug)] = true
+			}
+		}
+		rd.ownerTeams[lo] = teams
+		rd.ownerKnown[lo] = true
+	case org.ErrType == "NOT_FOUND":
+		rd.ownerTeams[lo] = map[string]bool{}
+		rd.ownerKnown[lo] = true
+	}
+}
+
+// takeSearch copies the pull requests of one search into into (of the registered
+// repositories only); a search that failed sets ok false and its first error.
+func (rd *othersReading) takeSearch(s github.SearchResult, into map[prKey]review.OtherPR, ok *bool, errText *string, scopes *bool, more *int) {
+	if s.Err != "" {
+		*ok = false
+		if *errText == "" {
+			*errText = textfit.Clip(termsafe.String(s.Err), 200)
+			if s.Scopes {
+				*errText = say(tScopesNote)
+				*scopes = true
+			}
+		}
+		return
+	}
+	for _, p := range s.Pulls {
+		repo := rd.q.registered[strings.ToLower(p.Repo)]
+		if repo == "" {
+			continue // not a registered repository
+		}
+		pr, ok := otherOf(repo, p)
+		if !ok || strings.EqualFold(pr.Author, rd.viewer) {
+			continue
+		}
+		into[prKey{repo, pr.Number}] = pr
+	}
+	if s.Count > len(s.Pulls) {
+		*more += s.Count - len(s.Pulls)
+	}
+}
+
+// takeMineSearch copies the search of the viewer's own pull requests.
+func (rd *othersReading) takeMineSearch(m github.SearchResult) {
+	if m.Err != "" {
+		if rd.out.MineErr == "" {
+			rd.out.MineErr = textfit.Clip(termsafe.String(m.Err), 200)
+		}
+		return
+	}
+	for _, p := range m.Pulls {
+		repo := rd.q.registered[strings.ToLower(p.Repo)]
+		if repo == "" {
+			continue
+		}
+		rd.addMine(repo, p)
+	}
+	if m.Count > len(m.Pulls) {
+		rd.out.MinePartial = true
+	}
+}
+
+// finish sorts what was read into out (6.1): asked of the viewer, of a team, of neither,
+// each newest first, at most maxOthers; and the viewer's own, at most maxMine.
+func (rd *othersReading) finish() {
+	out := &rd.out
+	if !rd.anyOK && out.TeamErr == "" {
 		out.TeamErr = say(tSearchFailed)
 	}
-	teamUnsure := !anyOK || out.TeamMore > 0
+	teamUnsure := !rd.anyOK || out.TeamMore > 0
 
-	// Sorted (6.1): asked of the viewer, of a team, of neither.
 	fill := func(k prKey, pr review.OtherPR) review.OtherPR {
-		if l, ok := listed[k]; ok {
+		if l, ok := rd.listed[k]; ok {
 			pr.Teams = l.Teams
-		} else if a, ok := anyAsked[k]; ok && len(pr.Teams) == 0 {
+		} else if a, ok := rd.anyAsked[k]; ok && len(pr.Teams) == 0 {
 			pr.Teams = a.Teams
 		}
 		return pr
 	}
 	var first, second, third []review.OtherPR
 	seen := map[prKey]bool{}
-	if directOK {
-		for k, pr := range direct {
+	if rd.directOK {
+		for k, pr := range rd.direct {
 			pr = fill(k, pr)
 			pr.Ask = review.AskDirect
 			first = append(first, pr)
 			seen[k] = true
 		}
 	} else {
-		for _, k := range order {
-			if userAsked[k] {
-				pr := listed[k]
+		for _, k := range rd.order {
+			if rd.userAsked[k] {
+				pr := rd.listed[k]
 				pr.Ask = review.AskDirect
 				first = append(first, pr)
 				seen[k] = true
 			}
 		}
 	}
-	if anyOK {
-		for k, pr := range anyAsked {
+	if rd.anyOK {
+		for k, pr := range rd.anyAsked {
 			if seen[k] {
 				continue
 			}
@@ -350,29 +437,29 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 			seen[k] = true
 		}
 	}
-	for _, k := range order {
+	for _, k := range rd.order {
 		if seen[k] {
 			continue
 		}
-		pr := listed[k]
+		pr := rd.listed[k]
 		pr.Ask = review.AskNone
-		pr.TeamUnsure = teamUnsure && teamAsked[k]
+		pr.TeamUnsure = teamUnsure && rd.teamAsked[k]
 		third = append(third, pr)
 	}
 	// Empty org teams alongside a team-asked PR (e.g. a fine-grained token): unknown.
 	for _, pr := range second {
 		lo := ownerOfRepo(pr.Repo)
-		if len(ownerTeams[lo]) == 0 {
-			ownerKnown[lo] = false
+		if len(rd.ownerTeams[lo]) == 0 {
+			rd.ownerKnown[lo] = false
 		}
 	}
 	attachTeams := func(pr *review.OtherPR) {
 		lo := ownerOfRepo(pr.Repo)
-		if !ownerKnown[lo] {
+		if !rd.ownerKnown[lo] {
 			return
 		}
 		pr.TeamsKnown = true
-		vt := ownerTeams[lo]
+		vt := rd.ownerTeams[lo]
 		seenTeam := map[string]bool{}
 		for _, t := range pr.Teams {
 			lt := strings.ToLower(t)
@@ -382,11 +469,11 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 			}
 		}
 	}
-	out.OrgRefused = orgRefused
-	if len(ownerList) > 0 {
+	out.OrgRefused = rd.orgRefused
+	if len(rd.q.owners) > 0 {
 		out.TeamsKnown = true
-		for _, owner := range ownerList {
-			if !ownerKnown[strings.ToLower(owner)] {
+		for _, owner := range rd.q.owners {
+			if !rd.ownerKnown[strings.ToLower(owner)] {
 				out.TeamsKnown = false
 				break
 			}
@@ -412,9 +499,9 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 			out.PRs = append(out.PRs, pr)
 		}
 	}
-	if len(mineMap) > 0 {
-		mineList := make([]review.MinePR, 0, len(mineMap))
-		for _, pr := range mineMap {
+	if len(rd.mine) > 0 {
+		mineList := make([]review.MinePR, 0, len(rd.mine))
+		for _, pr := range rd.mine {
 			mineList = append(mineList, pr)
 		}
 		sort.SliceStable(mineList, func(a, b int) bool {
@@ -432,7 +519,6 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 		}
 		out.Mine = mineList
 	}
-	return out, rate, nil
 }
 
 func ownerOfRepo(repo string) string {
