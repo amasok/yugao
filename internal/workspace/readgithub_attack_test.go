@@ -30,10 +30,16 @@ func TestAttackReadGitHubSwapped(t *testing.T) {
 				t.Fatalf("plain: %q", got)
 			}
 			pr.opening = func(path string) {
+				if name == "file" {
+					// Made before the old one goes, so the new file cannot reuse its inode
+					// number (Linux may give a just-freed one back, and then it is the same file).
+					other := filepath.Join(dir, "other")
+					os.WriteFile(other, []byte(ghConfig), 0o600)
+					os.Rename(other, path)
+					return
+				}
 				os.Remove(path)
 				switch name {
-				case "file":
-					os.WriteFile(path, []byte(ghConfig), 0o600)
 				case "link":
 					real := filepath.Join(dir, "real")
 					os.WriteFile(real, []byte(ghConfig), 0o600)
