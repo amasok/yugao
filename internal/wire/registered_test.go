@@ -54,7 +54,8 @@ func pushPRHead(t *testing.T, originDir string, number int, branch string) strin
 // from their worktrees (gitrepo TestFetchPRBareForms), the store and own tree of their
 // worktrees (TestOpenBareWorktrees), and the MCP server's get_status and start_review in
 // them (mcpserver TestAttackMCPRegisteredBoundaryEndToEnd,
-// TestGetStatusReviewsRegisteredBareWorktree).
+// TestGetStatusReviewsRegisteredBareWorktree). ghq not run with no ghq on PATH, and the
+// unregistered clone refused, do not depend on the form: P/.git alone checks them.
 func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 	t.Parallel()
 	forms := []struct {

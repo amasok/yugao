@@ -59,8 +59,10 @@ func TestFindRepoForms(t *testing.T) {
 // A bare repository registered by its folder P (forms 2 and 3; form 1 is wire's
 // TestMCPRegisteredBareWorktreesAndMatching) is the repository of its worktrees: the
 // entry read back from repos.toml leads, by FindRepo, to the common directory git gives in
-// a worktree (os.SameFile, as wire's registeredRepo matches), and not to the one of
-// another clone of the same owner/name.
+// a worktree (os.SameFile), and not to the one of another clone of the same owner/name.
+// wire's own match (registeredRepo: duplicates and two hits refused) is checked in these
+// forms by mcpserver's TestAttackMCPRegisteredBoundaryEndToEnd and
+// TestGetStatusReviewsRegisteredBareWorktree.
 func TestRegisteredBareMatchesItsWorktrees(t *testing.T) {
 	t.Parallel()
 	for name, form := range map[string]int{"P/.bare": gitfixture.FormDotBare, "name.git": gitfixture.FormNameGit} {
