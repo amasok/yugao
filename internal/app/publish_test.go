@@ -56,7 +56,7 @@ func newPubFix(t *testing.T) *pubFix {
 	clock := newClock(time.Date(2031, 5, 5, 12, 0, 0, 0, time.UTC))
 	clock.tick = time.Millisecond
 	f := &pubFix{st: openStore(t), git: g, remote: newRemote(clock), clock: clock, signer: &fakeSigner{}, lock: &fakeLock{}}
-	f.pubServices = f.open()
+	f.pubServices = f.on(f.st)
 	c, err := f.review.StartReview(context.Background(), pubAgent, StartInput{Head: "feat/x", Title: "二を英語に", Body: "a.go の 2 行目"})
 	if err != nil {
 		t.Fatal(err)
@@ -65,10 +65,21 @@ func newPubFix(t *testing.T) *pubFix {
 	return f
 }
 
-// open is another set of use cases on the same store, repository, keys and GitHub (another
-// process), assembled as wire assembles the TUI's.
-func (f *pubFix) open() pubServices {
-	st := testStore{f.st}
+// open is another process: the store's file opened again, and use cases on it with the
+// same repository, keys, send lock and GitHub.
+func (f *pubFix) open(t *testing.T) pubServices {
+	t.Helper()
+	s, err := store.Open(context.Background(), f.st.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return f.on(s)
+}
+
+// on are the use cases on s, assembled as wire assembles the TUI's.
+func (f *pubFix) on(s *store.Store) pubServices {
+	st := testStore{s}
 	links := fakeLinks{}
 	rv, q := New(st, f.git, f.clock, links)
 	p := NewPublish(st, f.git, f.clock, f.remote, f.lock, f.signer).WithLinkSigner(links)
@@ -548,7 +559,7 @@ func TestPublishTwoApprovals(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newPubFix(t)
-	other := f.open()
+	other := f.open(t)
 	p1 := f.prepare(t)
 	p2, err := other.publish.Prepare(ctx, pubUser, f.change, false)
 	if err != nil {

@@ -97,7 +97,7 @@ func TestAttackRetryFromFailedKeepsTheWait(t *testing.T) {
 func TestAttackConcurrentSendsOnePullRequest(t *testing.T) {
 	t.Parallel()
 	f := newPubFix(t)
-	other := f.open()
+	other := f.open(t)
 	f.approve(t)
 	inCreate := make(chan struct{})
 	release := make(chan struct{})
@@ -196,7 +196,9 @@ func TestAttackTerminalSafeFromGitHub(t *testing.T) {
 			return outbox.Report{Outcome: outbox.Refused, Message: "\x1b[2J\x1b]0;pwn\x07evil‮\U000e0041" + strings.Repeat("x", 500)}
 		})
 		r := f.send(t)
-		if bad(r.Stopped) || len([]rune(r.Stopped)) > 600 {
+		// How long it may be is the adapter's clip and Apply's (wire's test, and
+		// TestAttackPublishRefusalMessageIsClipped): here only what a terminal reads.
+		if bad(r.Stopped) {
 			t.Errorf("stopped = %q", r.Stopped)
 		}
 		for _, o := range f.ops(t) {

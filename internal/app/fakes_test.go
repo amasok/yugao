@@ -24,6 +24,13 @@ import (
 // use (a method not written stops the test that reaches it). The store is not faked: the
 // tests that read or write it open the real one (openStore).
 //
+// Not yet so (#132 3①a moved the publish tests and the fakes of the anticorruption ports
+// only): the stub stores of github_lang_test.go and github_lang_attack_test.go (rows of
+// another language or tampered, which the real store and exec can make) move onto
+// openStore with 3①b's tests of responding; those of startmine_attack_test.go and
+// sync_mine_test.go change rows in the middle of a use case's transactions (TOCTOU), which
+// the real store cannot be made to do, and stay.
+//
 // A fake answers as plainly as it can, and does not check what its adapter checks (a push
 // that is not a fast-forward, a remote branch that moved before the create, a URL that is
 // not GitHub's): a test that needs such an answer gives it with a hook. What the fakes
