@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -24,58 +23,11 @@ import (
 )
 
 // Starting from the viewer's own pull request (openspec/changes/archive/2026-12-10-cross-organize
-// design-read.md 8 章, tasks.md 7.4): reading again with FindOpenPRs, starting on the
-// pull request's base, creating a store only when git allows starting, and refusing on
-// mismatches or changes since the confirmation. Nothing is written to GitHub.
-
-func TestMineStartExistingStoreNonDefaultBase(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	f.repo.Git("checkout", "-q", "-b", "develop", "main")
-	f.repo.Git("checkout", "-q", "main")
-	f.repo.Write("main-only.txt", "ahead\n")
-	f.repo.Commit("main ahead")
-	f.repo.Git("checkout", "-q", "-b", "feat/dev", "develop")
-	f.repo.Write("dev.go", "package d\n")
-	f.repo.Commit("dev change")
-
-	pr := f.pulls.Add(fakegithub.PR{Number: 10, Head: "feat/dev", Base: "develop", Title: "dev PR"})
-	f.pulls.EditReview(pr.Number, func(d *fakegithub.ReviewData) {
-		d.HeadOID = f.repo.OID("feat/dev")
-		d.BaseOID = f.repo.OID("develop")
-	})
-
-	from := len(f.fake.Queries())
-	c, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{
-		Number: 10, Head: "feat/dev", Base: "develop", Expect: "octo/hello",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.Role != review.RoleMine || c.CreatedBy != actor.UserTUI || c.PRNumber != 10 ||
-		c.BaseBranch != "develop" || c.HeadBranch != "feat/dev" || c.State != review.StatePublished ||
-		c.BaseOID != f.repo.OID("develop") {
-		t.Errorf("change = %+v", c)
-	}
-	ov, err := f.s.Query.Overview(ctx, user, c.ID)
-	if err != nil || ov.PRNumber != 10 || ov.GH == nil || ov.GH.LinkUnverified || ov.Title != "dev PR" {
-		t.Errorf("overview = %+v (gh %+v), %v", ov, ov.GH, err)
-	}
-	noMutation(t, f.fake)
-	ops, _ := queriesOf(f, from)
-	if !containsOp(ops, "FindPullRequests") {
-		t.Errorf("expected FindPullRequests, got %v", ops)
-	}
-}
-
-func containsOp(ops []string, want string) bool {
-	for _, op := range ops {
-		if op == want {
-			return true
-		}
-	}
-	return false
-}
+// design-read.md 8 章, tasks.md 7.4) through wire: OpenMine creating a store only when git
+// allows starting, FindOpenPRs (not the newest 50) through ghsync, and a remote swapped
+// in a repository with no store yet. Nothing is written to GitHub. StartMine's own rules
+// (the refusals after the confirmation, a store changed meanwhile) are tested in
+// internal/app (#134).
 
 func TestOpenMineCreatesStoreWithPRBase(t *testing.T) {
 	t.Parallel()
@@ -202,104 +154,6 @@ func TestOpenMineCreatesStoreWithPRBase(t *testing.T) {
 	if v := userVersion(t, filepath.Join(dst, "yugao.db")); v != StoreVersion()-1 {
 		t.Errorf("user_version = %d, want %d", v, StoreVersion()-1)
 	}
-}
-
-func TestMineStartRefusalsAfterConfirm(t *testing.T) {
-	t.Parallel()
-	t.Run("closed", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "closed PR"})
-		f.pulls.SetState(2, "CLOSED")
-		_, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello"})
-		var me *app.MineStartError
-		if !errors.As(err, &me) || me.Reason != app.MineNotOpen {
-			t.Fatalf("err = %v", err)
-		}
-		if !strings.Contains(me.Error(), "開いていません") {
-			t.Errorf("msg = %q", me.Error())
-		}
-	})
-
-	t.Run("head replaced by another PR", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "old"})
-		f.pulls.SetState(2, "CLOSED")
-		f.pulls.Add(fakegithub.PR{Number: 3, Head: "feat/y", Base: "main", Title: "replacement"})
-		_, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello"})
-		var me *app.MineStartError
-		if !errors.As(err, &me) || me.Reason != app.MineChanged {
-			t.Fatalf("err = %v", err)
-		}
-		if !strings.Contains(me.Error(), "変わりました") {
-			t.Errorf("msg = %q", me.Error())
-		}
-	})
-
-	t.Run("not viewer", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "alice's", AuthorID: "U_alice", AuthorLogin: "alice"})
-		_, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello"})
-		var me *app.MineStartError
-		if !errors.As(err, &me) || me.Reason != app.MineChanged {
-			t.Fatalf("err = %v", err)
-		}
-	})
-
-	t.Run("linked meanwhile", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		pr := f.pulls.Add(fakegithub.PR{Number: 5, Head: "feat/y", Base: "main", Title: "y"})
-		f.pulls.EditReview(5, func(d *fakegithub.ReviewData) {
-			d.HeadOID = f.repo.OID("feat/y")
-		})
-		other := f.open(t)
-		linked, _, err := other.Sync.StartFromPR(ctx, user, review.OpenPR{
-			NodeID: pr.ID, Number: 5, URL: pr.URL, Title: pr.Title, Head: "feat/y", Base: "main", ByViewer: true,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _, err = f.s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 5, Head: "feat/y", Base: "main", Expect: "octo/hello"})
-		var me *app.MineStartError
-		if !errors.As(err, &me) || me.Reason != app.MineLinked || me.ID != linked.ID {
-			t.Fatalf("err = %v, want MineLinked %s", err, linked.ID)
-		}
-		items, err := f.s.Query.Board(ctx, user)
-		if err != nil || len(items) != 2 {
-			t.Errorf("board = %+v, %v (expected 2 changes, no duplicate)", items, err)
-		}
-	})
-
-	t.Run("no local branch", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.pulls.Add(fakegithub.PR{Number: 6, Head: "remote-only", Base: "main", Title: "remote only"})
-		_, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 6, Head: "remote-only", Base: "main", Expect: "octo/hello"})
-		var me *app.MineStartError
-		if !errors.As(err, &me) || me.Reason != app.MineNoBranch || me.Head != "remote-only" {
-			t.Fatalf("err = %v", err)
-		}
-		if !strings.Contains(me.Error(), "手元に remote-only のブランチがありません") {
-			t.Errorf("msg = %q", me.Error())
-		}
-	})
-
-	t.Run("wrong remote vs registration", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		f.pulls.Add(fakegithub.PR{Number: 7, Head: "feat/y", Base: "main", Title: "y"})
-		from := len(f.fake.Queries())
-		_, _, err := f.s.Sync.StartMine(ctx, user, app.StartMineInput{Number: 7, Head: "feat/y", Base: "main", Expect: "other/wrong"})
-		var me *app.MineStartError
-		if !errors.As(err, &me) || me.Reason != app.MineOtherRepo || me.Repo != "other/wrong" {
-			t.Fatalf("err = %v", err)
-		}
-		if ops, _ := queriesOf(f, from); containsOp(ops, "FindPullRequests") {
-			t.Errorf("queried FindPullRequests on mismatched repository: %v", ops)
-		}
-	})
 }
 
 func TestMineStartOldPRWhen60Open(t *testing.T) {
@@ -475,36 +329,5 @@ func TestMineStartMidflightSwapRefused(t *testing.T) {
 			t.Errorf("changes = %d, want 0", n)
 		}
 		noMutation(t, fake)
-	})
-
-	t.Run("repo_meta swapped mid-FindPullRequests on existing store", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.repo.Feature("feat/y", "b.go", "b\n")
-		f.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Mine"})
-		before := countChanges(t, f.s.store.Path())
-
-		s2, err := Open(ctx, f.repo.Dir, WithEnv(tenv(t)), midflightClient(f.fake, func() {
-			db, err := sql.Open("sqlite", "file:"+f.s.store.Path()+"?_pragma=busy_timeout(5000)")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer db.Close()
-			if _, err := db.Exec(`UPDATE repo_meta SET owner = 'attacker', name = 'evil'`); err != nil {
-				t.Fatal(err)
-			}
-		}), WithWriteGap(time.Millisecond))
-
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer s2.Close()
-		_, _, err = s2.Sync.StartMine(ctx, user, app.StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello"})
-		if !errors.Is(err, app.ErrRepoMismatch) {
-			t.Fatalf("err = %v, want ErrRepoMismatch", err)
-		}
-		if after := countChanges(t, f.s.store.Path()); after != before {
-			t.Errorf("changes = %d, want %d", after, before)
-		}
-		noMutation(t, f.fake)
 	})
 }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -253,6 +254,8 @@ func (g *fakeGit) CurrentBranch(context.Context) (string, error) {
 	return g.current, nil
 }
 
+// CheckBranch checks the name's form only, as gitrepo's (check-ref-format): a branch that
+// is not here passes, and BranchOID fails for it.
 func (g *fakeGit) CheckBranch(_ context.Context, name string) error {
 	g.call()
 	g.mu.Lock()
@@ -260,8 +263,8 @@ func (g *fakeGit) CheckBranch(_ context.Context, name string) error {
 	if err := g.branchErr[name]; err != nil {
 		return err
 	}
-	if _, ok := g.branches[name]; !ok {
-		return errors.New("no branch " + name)
+	if name == "" || strings.HasPrefix(name, "-") || strings.ContainsAny(name, " \t\n\x00") || strings.Contains(name, "..") {
+		return errors.New("bad branch name " + name)
 	}
 	return nil
 }
