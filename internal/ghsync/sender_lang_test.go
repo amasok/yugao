@@ -64,7 +64,7 @@ func TestSenderCreateBodyLang(t *testing.T) {
 			op.Create.Body = "PR body"
 			op.Create.TaskLink = link
 			op.Create.Lang = tc.bodyLang
-			r := s.Create(ctx, op, []string{tok})
+			r := s.Create(ctx, vf(t, op), []string{tok})
 			if r.Outcome != outbox.Sent {
 				t.Fatalf("Create = %+v", r)
 			}
@@ -85,7 +85,7 @@ func TestSenderCreateBodyLang(t *testing.T) {
 			op.Create.Body = "PR body"
 			op.Create.TaskLink = link
 			op.Create.Lang = bad
-			r := s.Create(ctx, op, []string{tok})
+			r := s.Create(ctx, vf(t, op), []string{tok})
 			if r.Outcome != outbox.Moved {
 				t.Errorf("Create(%q) = %+v, want Moved", bad, r)
 			}

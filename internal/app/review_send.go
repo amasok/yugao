@@ -24,9 +24,9 @@ import (
 
 // ReviewRemote is what sending a review asks of GitHub besides Remote (ghsync.Sender).
 type ReviewRemote interface {
-	LookReview(ctx context.Context, o outbox.Op) outbox.Seen
-	SubmitReview(ctx context.Context, o outbox.Op) outbox.Report
-	AddReviewThread(ctx context.Context, o outbox.Op) outbox.Report
+	LookReview(ctx context.Context, v outbox.Verified) outbox.Seen
+	SubmitReview(ctx context.Context, v outbox.Verified) outbox.Report
+	AddReviewThread(ctx context.Context, v outbox.Verified) outbox.Report
 }
 
 var (
@@ -363,7 +363,7 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 	if err != nil {
 		return nil, err
 	}
-	return p.queue(ctx, by, pl, nil)
+	return p.core().queue(ctx, by, pl, nil)
 }
 
 // reviewPlan is an approval to review, checked before its transaction.
@@ -640,9 +640,10 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 	return ops, s, err
 }
 
-// sendReview sends o, the next operation of an approval to review.
-func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c review.Change, m review.RepoMeta,
+// sendReview sends v, the next operation of an approval to review, verified by sendOne.
+func (p *Publish) sendReview(ctx context.Context, v outbox.Verified, s opsState, c review.Change, m review.RepoMeta,
 	res *readmodel.SendResult) (bool, string, error) {
+	o := v.Op()
 	ap := o.Review
 	if ap == nil {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoReviewPayload.In(i18n.Default())}, res)
@@ -650,13 +651,13 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 	switch o.Kind {
 	case outbox.KindSubmitReview, outbox.KindPendingReview, outbox.KindReviewThread, outbox.KindReviewBody:
 	case outbox.KindReply, outbox.KindResolve:
-		return p.sendReviewThread(ctx, o, s, c, m, res)
+		return p.sendReviewThread(ctx, v, s, c, m, res)
 	default:
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tUnknownOp.In(i18n.Default())}, res)
 	}
 	// The look first (design.md 3.3): before the fingerprint, so that what GitHub has is
 	// never sent again, whatever changed since.
-	seen := p.remote.LookReview(ctx, o)
+	seen := p.remote.LookReview(ctx, v)
 	if seen.Failed != nil {
 		return p.finish(ctx, o, *seen.Failed, res)
 	}
@@ -736,17 +737,17 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 	var r outbox.Report
 	switch o.Kind {
 	case outbox.KindSubmitReview:
-		r = p.remote.SubmitReview(ctx, o)
+		r = p.remote.SubmitReview(ctx, v)
 	case outbox.KindPendingReview:
 		body, err := p.bodyToMake(ctx, o, s.byApprov[o.ApprovalID], c, m)
 		if err != nil {
 			return false, "", err
 		}
-		r = p.remote.EnsurePending(ctx, o, body)
+		r = p.remote.EnsurePending(ctx, v, body)
 	case outbox.KindReviewThread:
-		r = p.remote.AddReviewThread(ctx, o)
+		r = p.remote.AddReviewThread(ctx, v)
 	case outbox.KindReviewBody:
-		r = p.remote.ReviewBody(ctx, o)
+		r = p.remote.ReviewBody(ctx, v)
 	}
 	return p.finish(ctx, o, r, res)
 }
@@ -756,10 +757,11 @@ func (p *Publish) sendReview(ctx context.Context, o outbox.Op, s opsState, c rev
 // 3.3), so that one GitHub has is never sent again; either goes only to a thread of the
 // approved pull request, and a resolve only of a thread GitHub says now the viewer started
 // (design.md 0 章の 5). The fingerprint is made again from what is there now.
-func (p *Publish) sendReviewThread(ctx context.Context, o outbox.Op, s opsState, c review.Change, m review.RepoMeta,
+func (p *Publish) sendReviewThread(ctx context.Context, v outbox.Verified, s opsState, c review.Change, m review.RepoMeta,
 	res *readmodel.SendResult) (bool, string, error) {
+	o := v.Op()
 	ap := o.Review
-	seen := p.remote.Look(ctx, o)
+	seen := p.remote.Look(ctx, v)
 	if seen.Failed != nil {
 		return p.finish(ctx, o, *seen.Failed, res)
 	}
@@ -837,9 +839,9 @@ func (p *Publish) sendReviewThread(ctx context.Context, o outbox.Op, s opsState,
 	}
 	var r outbox.Report
 	if reply {
-		r = p.remote.Reply(ctx, o)
+		r = p.remote.Reply(ctx, v)
 	} else {
-		r = p.remote.Resolve(ctx, o)
+		r = p.remote.Resolve(ctx, v)
 	}
 	return p.finish(ctx, o, r, res)
 }

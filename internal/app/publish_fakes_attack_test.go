@@ -66,7 +66,7 @@ func TestAttackPublishSendNeedsTheApprovalNotRevoked(t *testing.T) {
 	t.Parallel()
 	for name, id := range map[string]func(o outbox.Op) string{
 		"approval":  func(o outbox.Op) string { return o.ApprovalID },
-		"operation": opRevokeID,
+		"operation": func(o outbox.Op) string { return outbox.RevokeID(o.ApprovalID, o.Seq) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

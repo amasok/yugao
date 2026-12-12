@@ -62,7 +62,8 @@ func respondOf(o outbox.Op) *outbox.RespondPayload {
 
 // Look reads the target of reply, comment or resolve o on GitHub: the review thread of its
 // payload (or the pull request, for a comment), with its latest comments (design.md 6.5 の 1).
-func (s *Sender) Look(ctx context.Context, o outbox.Op) outbox.Seen {
+func (s *Sender) Look(ctx context.Context, v outbox.Verified) outbox.Seen {
+	o := v.Op()
 	p := respondOf(o)
 	if p == nil {
 		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoReply)}
@@ -114,7 +115,8 @@ func writeReport(err error) outbox.Report {
 
 // Reply sends reply or comment o: its payload's body with its marker at the end, to the
 // thread of its payload (or the pull request).
-func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
+func (s *Sender) Reply(ctx context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	p := respondOf(o)
 	if p == nil || (o.Kind != outbox.KindReply && o.Kind != outbox.KindComment) {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoReply)}
@@ -165,7 +167,8 @@ func (s *Sender) Reply(ctx context.Context, o outbox.Op) outbox.Report {
 }
 
 // Resolve resolves the thread of resolve o's payload.
-func (s *Sender) Resolve(ctx context.Context, o outbox.Op) outbox.Report {
+func (s *Sender) Resolve(ctx context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	p := respondOf(o)
 	if p == nil || o.Kind != outbox.KindResolve {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoResolve)}
@@ -192,7 +195,8 @@ func (s *Sender) Resolve(ctx context.Context, o outbox.Op) outbox.Report {
 
 // RequestReviews asks the reviewers (users and teams) of request o's payload, of an
 // approval to respond, to review again.
-func (s *Sender) RequestReviews(ctx context.Context, o outbox.Op) outbox.Report {
+func (s *Sender) RequestReviews(ctx context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	p := o.Respond
 	if p == nil || o.Kind != outbox.KindRequest || len(p.Reviewers)+len(p.Teams) == 0 {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoRerequest)}
@@ -203,7 +207,8 @@ func (s *Sender) RequestReviews(ctx context.Context, o outbox.Op) outbox.Report 
 // RequestPublished asks the reviewers of request o of an approval to publish (its third
 // operation, openspec/changes/archive/2026-12-05-request-reviewers design.md 5.2) to review pull request
 // prID: the change's signed link, which the use case checked against the approval.
-func (s *Sender) RequestPublished(ctx context.Context, o outbox.Op, prID string) outbox.Report {
+func (s *Sender) RequestPublished(ctx context.Context, v outbox.Verified, prID string) outbox.Report {
+	o := v.Op()
 	p := o.Request
 	if p == nil || o.Kind != outbox.KindRequest || len(p.Users)+len(p.Teams) == 0 || !github.ValidNodeID(prID) {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoRequest)}

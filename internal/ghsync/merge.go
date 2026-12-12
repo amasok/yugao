@@ -12,7 +12,8 @@ import (
 // is sent is the operation's payload, whose signature the use case checked.
 
 // PullRequestState reads again the pull request of merge o: its state, head and base.
-func (s *Sender) PullRequestState(ctx context.Context, o outbox.Op) outbox.PRState {
+func (s *Sender) PullRequestState(ctx context.Context, v outbox.Verified) outbox.PRState {
+	o := v.Op()
 	p := o.Merge
 	if p == nil {
 		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoMerge)}
@@ -39,7 +40,8 @@ func (s *Sender) PullRequestState(ctx context.Context, o outbox.Op) outbox.PRSta
 
 // Merge merges the pull request of merge o by its method, only while its head is the
 // approved one (expectedHeadOid).
-func (s *Sender) Merge(ctx context.Context, o outbox.Op) outbox.Report {
+func (s *Sender) Merge(ctx context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
 	p := o.Merge
 	if p == nil || o.Kind != outbox.KindMerge {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoMerge)}

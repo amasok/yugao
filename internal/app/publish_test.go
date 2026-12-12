@@ -517,7 +517,7 @@ func TestPublishExistingFromDiscardedCreate(t *testing.T) {
 	// GitHub says the pull request exists: ghsync looks for it among the markers Publish
 	// gave the create.
 	f.remote.on("Create", func(o outbox.Op) (outbox.Report, bool) {
-		lk := f.remote.Find(ctx, o, f.remote.lastTokens(), time.Time{})
+		lk := f.remote.Find(ctx, trusted(t, o), f.remote.lastTokens(), time.Time{})
 		if lk.Found == nil {
 			return outbox.Report{Outcome: outbox.Refused, Message: "exists"}, true
 		}
