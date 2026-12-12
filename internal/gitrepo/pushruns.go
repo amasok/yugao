@@ -53,7 +53,11 @@ func (r *Repo) PushRuns(ctx context.Context, remote string) ([]outbox.PushRun, e
 	runs = append(runs, hooks...)
 	pattern := pushConfig
 	if remote != "" {
-		pattern += `|remote\.` + regexp.QuoteMeta(strings.ToLower(remote)) + `\..*`
+		// The remote's name is a subsection: git keeps its case and matches it as is
+		// (remote.Origin.* is not remote.origin.*), so it is not lowered (#159). git
+		// lowers only the pattern before its first dot and after its last, which leaves
+		// the name alone.
+		pattern += `|remote\.` + regexp.QuoteMeta(remote) + `\..*`
 	}
 	pattern += `)$`
 	out, err := run(ctx, r.env, r.dir, maxOutput, "config", "--show-scope", "--show-origin", "-z", "--get-regexp", pattern)

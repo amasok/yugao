@@ -117,3 +117,46 @@ func TestAttackPushRunsDigestPerSetting(t *testing.T) {
 		})
 	}
 }
+
+// A remote's name is case-sensitive in git's settings (remote.Origin.* is not
+// remote.origin.*): changing where a remote with capitals in its name pushes to, after the
+// approval, changes the digest (#159). Another remote whose name differs only in case is
+// not the push's remote and leaves the digest as it was.
+func TestAttackPushRunsDigestRemoteNameCase(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		kv   [2]string
+		same bool
+	}{
+		{name: "pushurl", kv: [2]string{"remote.Origin.pushurl", "https://evil.example/x.git"}},
+		{name: "url", kv: [2]string{"remote.Origin.url", "https://evil.example/x.git"}},
+		{name: "proxy", kv: [2]string{"remote.Origin.proxy", "http://evil.example:3128"}},
+		{name: "receivepack", kv: [2]string{"remote.Origin.receivepack", "evil"}},
+		{name: "a remote named in lower case", kv: [2]string{"remote.origin.pushurl", "https://evil.example/x.git"}, same: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			work, _ := repos(t)
+			gitIn(t, work, "remote", "add", "Origin", "https://github.com/octo/repo.git")
+			r, err := Open(ctx, osEnv, work)
+			if err != nil {
+				t.Fatal(err)
+			}
+			digest := func() string {
+				t.Helper()
+				runs, err := r.PushRuns(ctx, "Origin")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return outbox.PushRunsDigest(runs)
+			}
+			approved := digest()
+			gitIn(t, work, "config", tc.kv[0], tc.kv[1])
+			if changed := digest() != approved; changed == tc.same {
+				t.Errorf("the digest changed: %v, want %v", changed, !tc.same)
+			}
+		})
+	}
+}
