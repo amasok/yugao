@@ -219,6 +219,9 @@ type syncRun struct {
 	force   bool
 	noPlace bool
 	expect  string
+	// fetched is the head and base the TUI's F has just fetched with the user's
+	// confirmation (#138): the follow does not fetch them again.
+	fetched *fetchedPR
 }
 
 // repoOK reports whether m is the repository expect names ("" expects none).
@@ -401,7 +404,7 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run sync
 	if c.IsTheirs() && s.theirs != nil && !run.noPlace {
 		// The author pushed: the new head is fetched and the threads moved to it first
 		// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 2.1).
-		c = s.followTheirs(ctx, by, c, m, read, &pre)
+		c = s.followTheirs(ctx, by, c, m, read, run.fetched, &pre)
 	}
 	res, err := s.write(ctx, by, c, link, read, run)
 	res.Warnings = append(pre.Warnings, res.Warnings...)

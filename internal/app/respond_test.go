@@ -41,7 +41,7 @@ func (f *sendFix) reviewed() {
 		p.reviews = append(p.reviews, hubComment{id: "PRR_1", url: "https://github.com/octo/hello/pull/1#pullrequestreview-1",
 			body: "直してください", login: "rev", userID: "U_rev", association: "MEMBER", at: now, state: "CHANGES_REQUESTED"})
 		p.comments = append(p.comments, hubComment{id: "IC_1", url: "https://github.com/octo/hello/pull/1#issuecomment-1",
-			body: "coverage 80%", login: "ci-bot", userID: "BOT_ci", authorType: "Bot", at: now})
+			body: "coverage 80%", login: "ci-bot", userID: "BOT_ci", authorType: "Bot", at: now.Add(time.Second)})
 		p.latest = []hubLatest{{login: "rev", association: "MEMBER", state: "CHANGES_REQUESTED"}}
 	})
 }

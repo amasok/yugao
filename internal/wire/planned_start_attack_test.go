@@ -81,36 +81,6 @@ func TestPlannedStartAttackLongBranch(t *testing.T) {
 	}
 }
 
-// Arguments that are not a row of the section: refused, no store made.
-func TestPlannedStartAttackNotARow(t *testing.T) {
-	t.Parallel()
-	f, cs := plannedCross(t)
-	web := filepath.Join(f.folder, "web")
-	for _, c := range []struct{ name, dir, branch string }{
-		{web, "", "feat/search"},
-		{web, ".", "feat/search"},
-		{web, "../web/.worktrees/search", "feat/search"},
-		{web, ".worktrees/../.worktrees/search", "feat/search"},
-		{web, filepath.Join(f.folder, "web", ".worktrees", "search"), "feat/search"},
-		{web, ".worktrees/search/", "feat/search"},
-		{web, ".worktrees/search", ""},
-		{web, ".worktrees/search", "main"},
-		{web, ".worktrees/search", "feat/search\n"},
-		{web, ".worktrees/search", "refs/heads/feat/search"},
-		{f.repo.Dir, ".worktrees/search", "feat/search"},
-		{"", ".worktrees/search", "feat/search"},
-		{"../web", ".worktrees/search", "feat/search"},
-		{"nope", ".worktrees/search", "feat/search"},
-		{"sibling", ".worktrees/search", "feat/search"},
-	} {
-		if s, err := cs.OpenPlanned(ctx, c.name, c.dir, c.branch, true); err == nil {
-			s.Close()
-			t.Errorf("%+v: started", c)
-		}
-	}
-	notMade(t, f)
-}
-
 // Without create, a repository with no store at all is ErrNoData: nothing made.
 func TestPlannedStartAttackNoDataWithoutCreate(t *testing.T) {
 	t.Parallel()

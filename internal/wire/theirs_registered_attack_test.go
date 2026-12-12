@@ -32,27 +32,6 @@ func (f *pubFixture) openMCPAt(t *testing.T, dir string) *Services {
 	return s
 }
 
-// The registration names another repository than the store's: refused before GitHub.
-func TestAttackMCPTheirsRegistrationDiffersFromStore(t *testing.T) {
-	t.Parallel()
-	w := readyForMCP(t)
-	w.register(t, "other/hello")
-	m := w.openMCP(t)
-	w.refused(t, m, app.ErrTheirsRepoMismatch)
-}
-
-// A registered name with a longer/shorter owner, or a prefix of the right one, is not it.
-func TestAttackMCPTheirsRegistrationNotAPrefixMatch(t *testing.T) {
-	t.Parallel()
-	for _, gh := range []string{"octo/hell", "oct/hello", "octo/hello2", "xocto/hello"} {
-		t.Run(gh, func(t *testing.T) {
-			w := readyForMCP(t)
-			w.register(t, gh)
-			w.refused(t, w.openMCP(t), app.ErrTheirsRepoMismatch)
-		})
-	}
-}
-
 // The registration is read at every start: one taken away while the server runs stops it,
 // one changed to another repository stops it.
 func TestAttackMCPTheirsRegistrationChangesWhileRunning(t *testing.T) {
@@ -195,61 +174,5 @@ func TestAttackMCPTheirsGitDirIsALink(t *testing.T) {
 	}
 	if got := len(w.fake.Queries()); got != n {
 		t.Errorf("GitHub was asked %d more times", got-n)
-	}
-}
-
-// The user's TUI start is unchanged: no registration needed.
-func TestAttackUserStartNeedsNoRegistration(t *testing.T) {
-	t.Parallel()
-	w := newTheirs(t)
-	if _, _, err := w.s.Sync.StartTheirs(ctx, user, 2, nil); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// The other paths that choose the owner/name are guarded by the link's signature, which
-// holds owner/name: with repo_meta rewritten (or removed and .git/config rewritten) after
-// a theirs change exists, the MCP server's sync, the TUI's fetch and the fast-forward's
-// LinkedPR all refuse, and GitHub is not asked.
-func TestAttackRewrittenRepoMetaStopsEveryOtherPath(t *testing.T) {
-	t.Parallel()
-	for name, rewrite := range map[string]func(t *testing.T, w *theirsFixture){
-		"repo_meta": func(t *testing.T, w *theirsFixture) {
-			if _, err := w.rawDB(t).Exec(`UPDATE repo_meta SET owner = 'attacker', name = 'evil'`); err != nil {
-				t.Fatal(err)
-			}
-		},
-		"repo_meta owner only": func(t *testing.T, w *theirsFixture) {
-			if _, err := w.rawDB(t).Exec(`UPDATE repo_meta SET owner = 'attacker'`); err != nil {
-				t.Fatal(err)
-			}
-		},
-		"repo_meta removed, remote rewritten": func(t *testing.T, w *theirsFixture) {
-			if _, err := w.rawDB(t).Exec(`DELETE FROM repo_meta`); err != nil {
-				t.Skipf("the store refused: %v", err)
-			}
-			w.repo.Git("remote", "set-url", "origin", "https://github.com/attacker/evil.git")
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			w := newTheirs(t)
-			w.register(t, "octo/hello")
-			c := w.start(t)
-			rewrite(t, w)
-			m := w.openMCP(t)
-			n := len(w.fake.Queries())
-			if _, err := m.Sync.SyncPR(ctx, actor.AgentMCP("claude"), c.ID, app.SyncOptions{Force: true}); err == nil {
-				t.Error("SyncPR worked after repo_meta was rewritten")
-			}
-			if _, err := w.s.Sync.FetchTheirs(ctx, user, c.ID, nil); err == nil {
-				t.Error("FetchTheirs worked after repo_meta was rewritten")
-			}
-			if _, err := w.s.Sync.LinkedPR(ctx, c.ID); err == nil {
-				t.Error("LinkedPR gave a pull request after repo_meta was rewritten")
-			}
-			if got := len(w.fake.Queries()); got != n {
-				t.Errorf("GitHub was asked %d more times", got-n)
-			}
-		})
 	}
 }

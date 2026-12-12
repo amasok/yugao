@@ -237,3 +237,47 @@ func TestAttackStatusMineConcurrentRace(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A clone of the same owner/name whose links are not all read (more than the store gives,
+// an older store, one that cannot be read): the group's own pull requests are not rows
+// but one note, of the repository the pull request was found in (#139, from wire's
+// TestAttackStatusMineMixedCloneStatesAndLinkedFull).
+func TestAttackStatusMineUnconfirmedClone(t *testing.T) {
+	t.Parallel()
+	for name, repo := range map[string]readmodel.CrossRepo{
+		"control":    {Name: "repo", Status: readmodel.CrossOK, Linked: map[int]bool{1: true}},
+		"linkedfull": {Name: "repo", Status: readmodel.CrossOK, Linked: map[int]bool{1: true}, LinkedFull: true},
+		"older":      {Name: "repo", Status: readmodel.CrossOlder},
+		"unreadable": {Name: "repo", Status: readmodel.CrossUnreadable, Reason: "読めません"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			clock := newClock(time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC))
+			folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
+				{Name: "clone-a", GitHub: "octo/hello"},
+				{Name: "repo", GitHub: "octo/hello"},
+			}}}
+			peeker := newStatusPeeker(map[string]readmodel.CrossRepo{
+				"clone-a": {Name: "clone-a", Status: readmodel.CrossNoData},
+				"repo":    repo,
+			})
+			rev := &stubReviews{o: readmodel.Others{ReadAt: clock.Now(), Viewer: "me", Mine: []readmodel.MinePR{
+				{Repo: "clone-a", Number: 2000, Title: "unlinked", Head: "docs-2000", Base: "main"},
+			}}}
+			got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(rev).ReadWith(context.Background(), StatusAsk{Reviews: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rv := got.Reviews
+			if name == "control" {
+				if len(rv.Mine) != 1 || rv.Counts.Mine != 1 || len(rv.MineNotes) != 0 {
+					t.Errorf("control: %+v", rv)
+				}
+				return
+			}
+			if len(rv.Mine) != 0 || rv.Counts.Mine != 0 || len(rv.MineNotes) != 1 || rv.MineNotes[0].Repo != "clone-a" {
+				t.Errorf("reviews = %+v", rv)
+			}
+		})
+	}
+}
