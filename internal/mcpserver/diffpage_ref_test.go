@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"reflect"
 	"strings"
@@ -138,7 +139,8 @@ func TestPageSameAsMarshalingHunks(t *testing.T) {
 	}
 }
 
-// hunkLen is jsonLen when it counts all the lines, and more than the limit when it stops.
+// hunkLen is jsonLen (marshaled whole, with no line lengths) when the hunk fits in the
+// limit; when it does not, more than the limit, with the jsonLen of the lines it counted.
 func TestHunkLen(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(157, 3))
@@ -154,20 +156,54 @@ func TestHunkLen(t *testing.T) {
 			}
 		}
 		want := jsonLen(h)
-		if got, lens := hunkLen(h, want); got != want || len(lens) != len(h.Lines) {
-			t.Fatalf("hunkLen(%d lines) = %d with %d lengths, want %d with %d", len(h.Lines), got, len(lens), want, len(h.Lines))
-		} else {
-			for k, l := range h.Lines {
-				if lens[k] != jsonLen(l) {
-					t.Fatalf("line %d: %d, want %d", k, lens[k], jsonLen(l))
-				}
-			}
+		if got, lens := hunkLen(h, want); got != want || lens != nil {
+			t.Fatalf("hunkLen(%d lines) = %d with %d lengths, want %d with none", len(h.Lines), got, len(lens), want)
 		}
 		if len(h.Lines) > 0 {
 			limit := r.IntN(want)
-			if got, _ := hunkLen(h, limit); got <= limit || got > want {
+			got, lens := hunkLen(h, limit)
+			if got <= limit || got > want {
 				t.Fatalf("hunkLen(limit %d) = %d: want more than the limit, at most %d", limit, got, want)
+			}
+			for k, n := range lens {
+				if n != jsonLen(h.Lines[k]) {
+					t.Fatalf("line %d: %d, want %d", k, n, jsonLen(h.Lines[k]))
+				}
 			}
 		}
 	}
 }
+
+// benchPages reads files through to the end with pageFn.
+func benchPages(b *testing.B, files []readmodel.DiffFile, pageFn func([]readmodel.DiffFile, pos, int) ([]readmodel.DiffFile, *pos)) {
+	for b.Loop() {
+		start := pos{}
+		for {
+			_, next := pageFn(files, start, diffBudget)
+			if next == nil {
+				break
+			}
+			start = *next
+		}
+	}
+}
+
+// smallHunks: an ordinary diff, whose hunks all fit in a page.
+var smallHunks = func() []readmodel.DiffFile {
+	files := make([]readmodel.DiffFile, 20)
+	for i := range files {
+		files[i] = readmodel.DiffFile{Path: fmt.Sprintf("f%d.go", i), Status: "modified"}
+		for j := range 10 {
+			files[i].Hunks = append(files[i].Hunks, hunk(j*100, 8, "<a>"))
+		}
+	}
+	return files
+}()
+
+// bigHunk: one hunk of 30000 lines, read in many pages.
+var bigHunk = []readmodel.DiffFile{{Path: "big.txt", Status: "added", Hunks: []readmodel.DiffHunk{hunk(1, 30000, "<a>")}}}
+
+func BenchmarkPageSmallHunks(b *testing.B)    { benchPages(b, smallHunks, page) }
+func BenchmarkRefPageSmallHunks(b *testing.B) { benchPages(b, smallHunks, refPage) }
+func BenchmarkPageBigHunk(b *testing.B)       { benchPages(b, bigHunk, page) }
+func BenchmarkRefPageBigHunk(b *testing.B)    { benchPages(b, bigHunk, refPage) }

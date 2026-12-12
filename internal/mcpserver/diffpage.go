@@ -148,9 +148,21 @@ func jsonLen(v any) int {
 //
 // h with lines [a, b] is h with no lines and a, b and the comma between them put in its
 // "[]": jsonLen(h) = jsonLen(h with []) + jsonLen(a) + jsonLen(b) - 1.
+//
+// A hunk that may fit (by minLineLen, which is never more than a line's jsonLen) is
+// marshaled whole, once, as before; the lengths of its lines are not given then.
 func hunkLen(h readmodel.DiffHunk, limit int) (int, []int) {
 	if len(h.Lines) == 0 {
 		return jsonLen(h), nil // nil lines are "null", not "[]"
+	}
+	least := 0
+	for _, l := range h.Lines {
+		if least += minLineLen(l); least > limit {
+			break
+		}
+	}
+	if least <= limit {
+		return jsonLen(h), nil
 	}
 	empty := h
 	empty.Lines = []readmodel.DiffLine{}
@@ -165,6 +177,15 @@ func hunkLen(h readmodel.DiffHunk, limit int) (int, []int) {
 		}
 	}
 	return n, lens
+}
+
+// minLineJSON is l's JSON with no kind, no text and no numbers (omitempty), with a comma.
+const minLineJSON = len(`{"kind":"","text":""},`)
+
+// minLineLen is at most jsonLen(l), without marshaling: JSON writes each byte of a
+// string as at least one byte.
+func minLineLen(l readmodel.DiffLine) int {
+	return minLineJSON + len(l.Kind) + len(l.Text)
 }
 
 // page is the part of files from start that fits in budget bytes of JSON, cut between

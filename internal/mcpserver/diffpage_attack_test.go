@@ -164,7 +164,7 @@ func TestHunkLenEdges(t *testing.T) {
 		want := jsonLen(h)
 		for _, limit := range []int{-5, 0, 1, want - 1, want, want + 1, 1 << 30} {
 			got, lens := hunkLen(h, limit)
-			if limit >= want && (got != want || len(lens) != len(h.Lines)) {
+			if limit >= want && (got != want || lens != nil) {
 				t.Errorf("%d lines, limit %d: %d (%d lengths), want %d", len(h.Lines), limit, got, len(lens), want)
 			}
 			if limit < want && len(h.Lines) > 0 && (got <= limit || got > want) {
