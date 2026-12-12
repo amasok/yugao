@@ -26,7 +26,7 @@ func TestStatusReadsInOrder(t *testing.T) {
 	})
 	p.fail["d"] = store.ErrBusy
 	reg := Registration{Repos: []RegisteredRepo{{Name: "a"}, {Name: "b"}, {Name: "c"}, {Name: "d"}}}
-	st, err := NewStatus(readmodel.StatusFolder, &fakeFolders{reg: reg}, p, fixedClock(now)).Read(context.Background())
+	st, err := NewStatus(readmodel.StatusFolder, &fakeFolders{reg: reg}, p, newClock(now)).Read(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -102,67 +102,6 @@ func (t *langStubTx) LastRequestedRound(string) (review.Round, bool, error) {
 	return review.Round{}, false, nil
 }
 
-type langStubGit struct {
-	PublishGit
-	headOID string
-	baseOID string
-	pushURL string
-}
-
-func (g *langStubGit) PushURL(context.Context, string, string, string) (string, error) {
-	return g.pushURL, nil
-}
-func (g *langStubGit) TrackingOID(context.Context, string, string) (string, bool, error) {
-	return g.baseOID, true, nil
-}
-func (g *langStubGit) BranchOID(context.Context, string) (string, error) { return g.headOID, nil }
-func (g *langStubGit) PushRuns(context.Context, string) ([]outbox.PushRun, error) {
-	return nil, nil
-}
-func (g *langStubGit) IsAncestor(context.Context, string, string) (bool, error) { return true, nil }
-
-type langStubRemote struct {
-	Remote
-	now     time.Time
-	headOID string
-	seen    outbox.Seen
-	created int
-	replied int
-}
-
-func (r *langStubRemote) Now() time.Time { return r.now }
-func (r *langStubRemote) Viewer(context.Context) (outbox.Viewer, error) {
-	return outbox.Viewer{ID: "U_me", Login: "me"}, nil
-}
-func (r *langStubRemote) RemoteBranch(context.Context, string, string) (string, bool, error) {
-	return r.headOID, true, nil
-}
-func (r *langStubRemote) Look(context.Context, outbox.Op) outbox.Seen { return r.seen }
-func (r *langStubRemote) Create(context.Context, outbox.Op, []string) outbox.Report {
-	r.created++
-	return outbox.Report{Outcome: outbox.Sent}
-}
-func (r *langStubRemote) Reply(context.Context, outbox.Op) outbox.Report {
-	r.replied++
-	return outbox.Report{Outcome: outbox.Sent}
-}
-
-type langStubLock struct{}
-
-func (langStubLock) LockSend(context.Context) (func(), error) { return func() {}, nil }
-
-type langPassSigner struct{}
-
-func (langPassSigner) Sign([]byte) (string, error)         { return "sig", nil }
-func (langPassSigner) Verify([]byte, string) (bool, error) { return true, nil }
-func (langPassSigner) Revoke(string) error                 { return nil }
-func (langPassSigner) Revoked(string) (bool, error)        { return false, nil }
-
-type langStubLinker struct{}
-
-func (langStubLinker) VerifyLink([]byte, string) (bool, error) { return true, nil }
-func (langStubLinker) SignLink([]byte) (string, error)         { return "sig", nil }
-
 // Even when the signer passes, sendOne and sendRespond hold an operation with an invalid
 // payload lang ("fr") or a respond payload whose lang was flipped without updating its
 // body/digest, and never call Remote.
@@ -195,17 +134,17 @@ func TestSendRefusesInvalidOrMismatchedBodyLang(t *testing.T) {
 			},
 			order: []string{"op_1"},
 		}
-		rem := &langStubRemote{now: now, headOID: oidB}
+		rem := stubRemote(now, oidB)
 		pb := &Publish{
-			deps:   deps{store: st, clock: fixedClock(now), rand: rand.Reader},
-			git:    &langStubGit{headOID: oidB, baseOID: oidA, pushURL: "https://github.com/octo/hello.git"},
-			remote: rem, lock: langStubLock{}, signer: langPassSigner{},
+			deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
+			git:    stubGit(oidB, oidA),
+			remote: rem, lock: &fakeLock{}, signer: &fakeSigner{any: true},
 		}
 		if _, err := pb.Send(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if st.ops["op_1"].State != outbox.Held || rem.created != 0 || st.ops["op_1"].Result.Message != outbox.ErrBadLang.Error() {
-			t.Fatalf("op = %+v, created = %d", st.ops["op_1"], rem.created)
+		if st.ops["op_1"].State != outbox.Held || rem.called("Create") != 0 || st.ops["op_1"].Result.Message != outbox.ErrBadLang.Error() {
+			t.Fatalf("op = %+v, created = %d", st.ops["op_1"], rem.called("Create"))
 		}
 	})
 
@@ -230,11 +169,11 @@ func TestSendRefusesInvalidOrMismatchedBodyLang(t *testing.T) {
 			o.Digest = outbox.RespondDigest(o.Kind, *o.Respond, o.Viewer.ID)
 			return o
 		}(st.ops["op_1"])
-		rem := &langStubRemote{now: now, headOID: oidA}
+		rem := stubRemote(now, oidA)
 		pb := &Publish{
-			deps:   deps{store: st, clock: fixedClock(now), rand: rand.Reader},
-			git:    &langStubGit{headOID: oidB, baseOID: oidA, pushURL: "https://github.com/octo/hello.git"},
-			remote: rem, lock: langStubLock{}, signer: langPassSigner{}, linker: langStubLinker{},
+			deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
+			git:    stubGit(oidB, oidA),
+			remote: rem, lock: &fakeLock{}, signer: &fakeSigner{any: true}, linker: fakeLinks{any: true},
 		}
 		if _, err := pb.Send(ctx); err != nil {
 			t.Fatal(err)
@@ -273,21 +212,18 @@ func TestSendRefusesInvalidOrMismatchedBodyLang(t *testing.T) {
 			},
 			order: []string{"op_1"},
 		}
-		rem := &langStubRemote{
-			now:     now,
-			headOID: oidB,
-			seen:    outbox.Seen{Found: true, PullRequestID: "PR_1", Open: true, CanReply: true, At: now},
-		}
+		rem := stubRemote(now, oidB)
+		rem.seen = outbox.Seen{Found: true, PullRequestID: "PR_1", Open: true, CanReply: true, At: now}
 		pb := &Publish{
-			deps:   deps{store: st, clock: fixedClock(now), rand: rand.Reader},
-			git:    &langStubGit{headOID: oidB, baseOID: oidA, pushURL: "https://github.com/octo/hello.git"},
-			remote: rem, lock: langStubLock{}, signer: langPassSigner{}, linker: langStubLinker{},
+			deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
+			git:    stubGit(oidB, oidA),
+			remote: rem, lock: &fakeLock{}, signer: &fakeSigner{any: true}, linker: fakeLinks{any: true},
 		}
 		if _, err := pb.Send(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if st.ops["op_1"].State != outbox.Held || rem.replied != 0 || st.ops["op_1"].Result.Message == tLinkChanged.In(i18n.Default()) {
-			t.Fatalf("op = %+v, replied = %d", st.ops["op_1"], rem.replied)
+		if st.ops["op_1"].State != outbox.Held || rem.called("Reply") != 0 || st.ops["op_1"].Result.Message == tLinkChanged.In(i18n.Default()) {
+			t.Fatalf("op = %+v, replied = %d", st.ops["op_1"], rem.called("Reply"))
 		}
 	})
 }
@@ -316,9 +252,9 @@ func TestRecordRespondUsesApprovalLang(t *testing.T) {
 		},
 	}
 	pb := &Publish{
-		deps:   deps{store: st, clock: fixedClock(now), rand: rand.Reader},
-		git:    &langStubGit{},
-		remote: &langStubRemote{now: now},
+		deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
+		git:    stubGit(strings.Repeat("b", 40), fixOID), // the fix in the head's history
+		remote: stubRemote(now, ""),
 	}
 	op := outbox.Op{
 		ID: "op_1", ChangeID: "chg_1", ApprovalKind: outbox.ApprovalRespond, Kind: outbox.KindReply,

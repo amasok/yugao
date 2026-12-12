@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -40,7 +39,7 @@ func TestQueryBoardSignedLinkWithNoKeyIsUnverified(t *testing.T) {
 
 // A verifier that checks the signature out makes the link verified (the other side).
 func TestQueryBoardSignedLinkCheckedIsVerified(t *testing.T) {
-	_, q := New(nil, nil, nil, okLinks{})
+	_, q := New(nil, nil, nil, fakeLinks{any: true})
 	b, err := q.ghBoard(boardTx{}, &changeView{change: signedChange()})
 	if err != nil {
 		t.Fatal(err)
@@ -49,10 +48,6 @@ func TestQueryBoardSignedLinkCheckedIsVerified(t *testing.T) {
 		t.Errorf("board = %+v, want the link verified", b)
 	}
 }
-
-type okLinks struct{}
-
-func (okLinks) VerifyLink([]byte, string) (bool, error) { return true, nil }
 
 // NoLinkKey checks out no link and says ErrNoKey, so the sync tells "no key" apart.
 func TestNoLinkKey(t *testing.T) {
@@ -69,21 +64,6 @@ func TestNoLinkKey(t *testing.T) {
 	}
 }
 
-type nopLock struct{}
-
-func (nopLock) LockSend(context.Context) (func(), error) { return func() {}, nil }
-
-type nopSigner struct{}
-
-func (nopSigner) Sign([]byte) (string, error)         { return "", nil }
-func (nopSigner) Verify([]byte, string) (bool, error) { return false, nil }
-func (nopSigner) Revoke(string) error                 { return nil }
-func (nopSigner) Revoked(string) (bool, error)        { return false, nil }
-
-type nopTheirsSigner struct{}
-
-func (nopTheirsSigner) SignTheirs([]byte) (string, error) { return "", nil }
-
 // The dependencies the safety rests on are required: a nil one stops at once, instead of
 // a check being skipped later (#130).
 func TestSafetyDependenciesAreRequired(t *testing.T) {
@@ -92,17 +72,17 @@ func TestSafetyDependenciesAreRequired(t *testing.T) {
 		"NewSync without a link verifier": func() { NewSync(nil, nil, nil, nil, nil) },
 		"WithSigner without a signer":     func() { NewSync(nil, nil, nil, nil, NoLinkKey{}).WithSigner(nil) },
 		"WithTheirs without a signer": func() {
-			NewSync(nil, nil, nil, nil, NoLinkKey{}).WithTheirs(nil, nil, nil, nopLock{})
+			NewSync(nil, nil, nil, nil, NoLinkKey{}).WithTheirs(nil, nil, nil, &fakeLock{})
 		},
 		"WithTheirs without a lock": func() {
-			NewSync(nil, nil, nil, nil, NoLinkKey{}).WithTheirs(nil, nil, nopTheirsSigner{}, nil)
+			NewSync(nil, nil, nil, nil, NoLinkKey{}).WithTheirs(nil, nil, fakeLinks{}, nil)
 		},
 		"WithPRRefs without a lock": func() {
 			r, _ := New(nil, nil, nil, NoLinkKey{})
 			r.WithPRRefs(nil, nil)
 		},
-		"NewPublish without a lock":     func() { NewPublish(nil, nil, nil, nil, nil, nopSigner{}) },
-		"NewPublish without a signer":   func() { NewPublish(nil, nil, nil, nil, nopLock{}, nil) },
+		"NewPublish without a lock":     func() { NewPublish(nil, nil, nil, nil, nil, &fakeSigner{}) },
+		"NewPublish without a signer":   func() { NewPublish(nil, nil, nil, nil, &fakeLock{}, nil) },
 		"NewFastForward without a lock": func() { NewFastForward(nil, nil, nil, nil, nil, nil, nil, "") },
 	}
 	for name, f := range cases {

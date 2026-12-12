@@ -16,18 +16,6 @@ import (
 // The cross-repo view's use case (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.4, 6.3, 7
 // 章) on fake ports: when GitHub is asked, and in what order the changes are synced.
 
-type moveClock struct {
-	mu  sync.Mutex
-	now time.Time
-}
-
-func (c *moveClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
-func (c *moveClock) add(d time.Duration) {
-	c.mu.Lock()
-	c.now = c.now.Add(d)
-	c.mu.Unlock()
-}
-
 type fakeFolders struct{ reg Registration }
 
 func (f *fakeFolders) Load(context.Context) (Registration, error)  { return f.reg, nil }
@@ -102,8 +90,8 @@ func (s *fakeSyncers) took() []string {
 	return append([]string(nil), s.opened...)
 }
 
-func crossFixture(n int) (*Cross, *moveClock, *fakePeeker, *fakeOthers, *fakeSyncers) {
-	clock := &moveClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+func crossFixture(n int) (*Cross, *fakeClock, *fakePeeker, *fakeOthers, *fakeSyncers) {
+	clock := &fakeClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{}
 	peek := &fakePeeker{repos: map[string]readmodel.CrossRepo{}, fail: map[string]error{}, block: map[string]chan struct{}{},
 		calls: map[string]int{}}
