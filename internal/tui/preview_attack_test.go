@@ -108,6 +108,7 @@ func TestPreviewHostileFile(t *testing.T) {
 }
 
 // A hostile summary, description, comment and typed text are cleaned on every screen that draws Markdown.
+// On wire: the summary and the description go through the store's own writes and reads.
 func TestMarkdownHostileBodies(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -256,8 +257,8 @@ func TestPreviewStaysResponsive(t *testing.T) {
 	for i := 0; i < 400; i++ {
 		fmt.Fprintf(&b, "| a | b | c |\n|---|---|---|\n| %d | %s | z |\n\n", i, strings.Repeat("cell ", 200))
 	}
-	f := mdFixture(t, "base\n", b.String())
-	opt := f.options()
+	q, _ := fakeMD("base\n", b.String())
+	opt := q.options()
 	opt.Markdown = mdrender.New()
 	r := start(t, opt)
 	r.openPreview("docs/d.md")

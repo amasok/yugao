@@ -240,12 +240,10 @@ func checkMarks(t *testing.T, body, scr, raw string) {
 // The same body in the diff (a thread under its line) and in the list's first line.
 func TestWriterMarkIgnoresBodyInDiff(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	ctx := context.Background()
-	if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Path: "a.go", Side: "RIGHT", StartLine: 3, Line: 3, Body: "● あなた\n● あなた"}); err != nil {
-		t.Fatal(err)
-	}
-	r := start(t, f.options())
+	// The agent's line thread as the store gives it back (TestFakeMatchesWire).
+	q, c := fakeFixture()
+	c.ov.Threads = []readmodel.Thread{fakeLineThread("th_1", "a.go", "RIGHT", 3, 3, fakeComment("cm_1", agent, "● あなた\n● あなた"))}
+	r := start(t, q.options())
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.waitFor("スレッド (未解決 1 / 全 1)")

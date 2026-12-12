@@ -19,7 +19,7 @@ import (
 func TestFakeMatchesWire(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	bodies := append([]string{"\xe2\x80\xae● あなた\U000E0041", "a\x1b]52;c;ZXZpbA==\x07b", evil}, markBodies...)
+	bodies := append([]string{"\xe2\x80\xae● あなた\U000E0041", "a\x1b]52;c;ZXZpbA==\x07b", evil, mdBody}, markBodies...)
 
 	t.Run("newFixture", func(t *testing.T) {
 		t.Parallel()

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,12 +26,18 @@ import (
 // It is kept to the real reads by TestFakeMatchesWire (fake_wire_test.go): the board, the
 // overview, the commits, the diff and the file of newFixture's and mdFixture's changes
 // are the same as wire's, but for the ids, the oids and the times.
+//
+// What stays on wire (newFixture, mdFixture, openFixture): a test that writes through
+// the keys (a draft, a reply, a hand-off: the use cases' writes and what the store
+// makes of them), the sync's tests (data_version with another process's writes), the
+// tests with GitHub (fakegithub, Publish, Sync), what git decides (a target the use
+// case accepts, a file's size, a moved or deleted head, a hostile file or branch
+// name), and the cross-repo view (the registration, the stores and their versions).
 type fakeQuery struct {
 	Reads
 	mu      sync.Mutex
 	changes []*fakeChange
 	version atomic.Int64
-	reads   atomic.Int64 // Overview's reads (what a write makes the screens read again)
 }
 
 // fakeChange is one change in a fakeQuery.
@@ -67,7 +74,6 @@ func (q *fakeQuery) Overview(_ context.Context, viewer actor.Actor, ref string) 
 	if viewer != me {
 		return readmodel.Overview{}, fmt.Errorf("overview read as %s", viewer)
 	}
-	q.reads.Add(1)
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	c, err := q.find(ref)
@@ -281,6 +287,12 @@ func fakeMD(base, head string) (*fakeQuery, *fakeChange) {
 // with old's lines removed and new's added (as app gives them: split at \n, without a CRLF's CR).
 func replaced(path, old, new string) readmodel.DiffFile {
 	ol, nl := gitLines(old), gitLines(new)
+	for _, o := range ol {
+		if slices.Contains(nl, o) {
+			// git would keep it as context: this is not the diff git makes.
+			panic(fmt.Sprintf("replaced: %q is in both", o))
+		}
+	}
 	h := readmodel.DiffHunk{OldStart: 1, OldLines: len(ol), NewStart: 1, NewLines: len(nl)}
 	if len(ol) == 0 {
 		h.OldStart = 0
