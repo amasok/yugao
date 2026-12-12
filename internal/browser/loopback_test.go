@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // fakeStart is an Env whose PATH holds a fake open and xdg-open (with a display) that
@@ -25,9 +26,7 @@ func fakeStart(t *testing.T) (env.Env, func(n int) []string) {
 	for _, name := range []string{"open", "xdg-open"} {
 		// One file for each run (its process id), whole once it ends with a newline.
 		script := "#!/bin/sh\nprintf '%s\\n' \"$*\" > " + log + "/o$$\n"
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		testenv.WriteScript(t, filepath.Join(bin, name), script)
 	}
 	e := env.Map(map[string]string{"PATH": bin, "DISPLAY": ":0"})
 	return e, func(n int) []string {

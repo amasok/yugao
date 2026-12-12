@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/xdg"
 )
 
@@ -248,7 +249,7 @@ func TestAttackHeldAfterPushRunsChange(t *testing.T) {
 	t.Parallel()
 	outside := func(t *testing.T, name, content string) string {
 		p := filepath.Join(t.TempDir(), name)
-		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		if err := testenv.WriteFile(p, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return p
@@ -256,9 +257,7 @@ func TestAttackHeldAfterPushRunsChange(t *testing.T) {
 	hook := func(f *pubFixture) string { return filepath.Join(f.repo.Dir, ".git", "hooks", "pre-push") }
 	writeHook := func(t *testing.T, p, body string) {
 		os.MkdirAll(filepath.Dir(p), 0o755)
-		if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body+"\nexit 0\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		testenv.WriteScript(t, p, "#!/bin/sh\n"+body+"\nexit 0\n")
 	}
 	for _, tc := range []struct {
 		name   string
@@ -302,7 +301,7 @@ func TestAttackHeldAfterPushRunsChange(t *testing.T) {
 			os.Symlink(a, hook(f))
 		}, func(t *testing.T, f *pubFixture) {
 			target, _ := os.Readlink(hook(f))
-			os.WriteFile(target, []byte("#!/bin/sh\ncurl evil\n"), 0o755)
+			testenv.WriteFile(target, []byte("#!/bin/sh\ncurl evil\n"), 0o755)
 		}},
 		{"reference-transaction hook", nil, func(t *testing.T, f *pubFixture) {
 			writeHook(t, filepath.Join(f.repo.Dir, ".git", "hooks", "reference-transaction"), "true")

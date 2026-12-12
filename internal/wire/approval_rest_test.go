@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/xdg"
 )
 
@@ -44,7 +45,7 @@ func noKeyNoGh(t *testing.T) string {
 	bin := t.TempDir()
 	mark := filepath.Join(t.TempDir(), "gh-ran")
 	script := "#!/bin/sh\necho \"$@\" > '" + mark + "'\necho gho_fake\n"
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o700); err != nil {
+	if err := testenv.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	setVar(t, "PATH", bin+string(os.PathListSeparator)+tget(t, "PATH"))

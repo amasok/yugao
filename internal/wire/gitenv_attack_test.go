@@ -13,6 +13,7 @@ import (
 
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // Every git wire runs is the one in the Env it was given (WithEnv), never the process's:
@@ -40,9 +41,7 @@ func envWithGit(t *testing.T) (e env.Env, runs string) {
 		t.Fatal(err)
 	}
 	script := "#!/bin/sh\necho run >> '" + runs + "'\nexec '" + p + "' \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(bin, "git"), script)
 	m := gitfixture.Vars()
 	m["PATH"] = bin
 	m["HOME"] = filepath.Join(base, "home")
