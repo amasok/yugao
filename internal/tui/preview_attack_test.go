@@ -158,14 +158,23 @@ func TestMarkdownHostileBodies(t *testing.T) {
 // A file over 1 MiB, over 5,000 blocks, or nested too deep is not previewed.
 func TestPreviewTooBig(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, head, want string }{
-		{"1MiB", strings.Repeat("x", 1<<20) + "\n", "プレビューしません"},
-		{"blocks", strings.Repeat("p\n\n", 5001), "プレビューしません"},
-		{"deep", strings.Repeat("> ", 300) + "x\n", "プレビューしません"},
+	for _, tc := range []struct {
+		name, head, want string
+		wire             bool // the size is git's (cat-file -s): the store and git, not the fake
+	}{
+		{"1MiB", strings.Repeat("x", 1<<20) + "\n", "プレビューしません", true},
+		{"blocks", strings.Repeat("p\n\n", 5001), "プレビューしません", false},
+		{"deep", strings.Repeat("> ", 300) + "x\n", "プレビューしません", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := mdFixture(t, "base\n", tc.head)
-			r := start(t, f.options())
+			var opt Options
+			if tc.wire {
+				opt = mdFixture(t, "base\n", tc.head).options()
+			} else {
+				q, _ := fakeMD("base\n", tc.head)
+				opt = q.options()
+			}
+			r := start(t, opt)
 			r.openPreview("docs/d.md")
 			r.waitUntil(tc.want, 15*time.Second, func(s string) bool { return strings.Contains(s, "プレビューしません") })
 			r.key("c", "j", "G", "m")
@@ -177,8 +186,8 @@ func TestPreviewTooBig(t *testing.T) {
 // Just under the limits still previews (the 5,000th block, a file of exactly 1 MiB).
 func TestPreviewJustUnderLimits(t *testing.T) {
 	t.Parallel()
-	f := mdFixture(t, "base\n", strings.Repeat("p\n\n", 4999)+"last block\n")
-	r := start(t, f.options())
+	q, _ := fakeMD("base\n", strings.Repeat("p\n\n", 4999)+"last block\n")
+	r := start(t, q.options())
 	r.openPreview("docs/d.md")
 	r.waitFor("┃~")
 	r.key("G")
@@ -186,6 +195,7 @@ func TestPreviewJustUnderLimits(t *testing.T) {
 	if strings.Contains(r.screen(), "プレビューしません") {
 		t.Fatal("refused at 5,000 blocks")
 	}
+	// The size is git's (cat-file -s): this one is on the store and git.
 	exact := strings.Repeat("y", (1<<20)-1) + "\n"
 	f2 := mdFixture(t, "base\n", exact)
 	r2 := start(t, f2.options())
@@ -342,13 +352,29 @@ func loadedPreview(t *testing.T, base, head string) *Model {
 	return m
 }
 
+// fakePreview is loadedPreview on the fakes (fakeMD): the same model, without git and the
+// store (#147 段 6b; TestFakeMatchesWire keeps fakeMD to mdFixture's reads).
+func fakePreview(t *testing.T, base, head string) *Model {
+	t.Helper()
+	m := fakeModel(fakeMD(base, head))
+	cmd := m.openPreview()
+	if cmd == nil {
+		t.Fatalf("no preview: %q", m.status)
+	}
+	m.Update(cmd())
+	return m
+}
+
+// previewFiles are the heads of docs/d.md the small screens are tried on (mdFixture's
+// base "base\n" is none of their lines).
+var previewFiles = map[string]string{"empty": "", "blank": "\n\n\n", "one": "x", "crlf": "a\r\n\r\nb\r\n", "long": strings.Repeat("あ漢🙂", 100) + "\n\n- " + strings.Repeat("y", 300) + "\n"}
+
 // Whatever the width and the height, and whatever the file (empty, blank lines only, one
 // block), the preview does not crash on any key.
 func TestPreviewSmallAndEmpty(t *testing.T) {
 	t.Parallel()
-	files := map[string]string{"empty": "", "blank": "\n\n\n", "one": "x", "crlf": "a\r\n\r\nb\r\n", "long": strings.Repeat("あ漢🙂", 100) + "\n\n- " + strings.Repeat("y", 300) + "\n"}
 	sizes := [][2]int{{0, 0}, {1, 1}, {5, 2}, {10, 3}, {19, 5}, {20, 6}, {40, 10}, {120, 40}}
-	for name, head := range files {
+	for name, head := range previewFiles {
 		for _, sz := range sizes {
 			label := fmt.Sprintf("%s/%dx%d", name, sz[0], sz[1])
 			func() {
@@ -357,7 +383,7 @@ func TestPreviewSmallAndEmpty(t *testing.T) {
 						t.Errorf("%s: panic %v", label, e)
 					}
 				}()
-				m := loadedPreview(t, "base\n", head)
+				m := fakePreview(t, "base\n", head)
 				m.Update(winSize(sz[0], sz[1]))
 				for _, k := range []string{"j", "k", "g", "G", "ctrl+d", "ctrl+u", "]", "[", "enter", "m", "m", "c", "esc", "C", "esc", "q", "p", "q"} {
 					press(m, k)

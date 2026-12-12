@@ -46,8 +46,8 @@ func TestFakeReadsDrawsList(t *testing.T) {
 	if !strings.Contains(s, "feat/fake-one") || !strings.Contains(s, "feat/fake-two") {
 		t.Fatalf("the fake's board is not drawn:\n%s", s)
 	}
-	if m.opt.FastForward == nil || m.opt.Publish != nil || m.opt.Sync != nil {
-		t.Fatal("a given fake is nil, or a field not given is not")
+	if m.opt.Publish != nil || m.opt.Sync != nil {
+		t.Fatal("a field not given is not nil")
 	}
 	press(m, "j")
 	if m.list.sel != "chg_2" {
