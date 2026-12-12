@@ -81,8 +81,12 @@ func runWeb(cmd *cobra.Command, e env.Env, printURL bool) error {
 	}
 	defer ws.Close()
 	errOut := termsafe.Writer(cmd.ErrOrStderr())
-	srv, err := webui.Start(ctx, webui.Options{Lang: cli.Lang(cmd), Publish: ws.Publish, Credentials: ws.Credentials, Log: errOut,
-		VersionChanged: ws.VersionChanged})
+	wopt := webui.Options{Lang: cli.Lang(cmd), Credentials: ws.Credentials, Log: errOut,
+		VersionChanged: ws.VersionChanged}
+	if ws.Publish != nil { // (a nil *app.Publish in the interface would not be nil, #147)
+		wopt.Publish = ws.Publish
+	}
+	srv, err := webui.Start(ctx, wopt)
 	if err != nil {
 		return refuseWeb(err)
 	}
