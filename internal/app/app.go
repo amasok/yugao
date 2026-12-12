@@ -251,6 +251,8 @@ type Query struct {
 	sendMode string
 	// waitPoll is how often Wait looks (New: a second).
 	waitPoll time.Duration
+	// diffs keeps the last diff DiffRange read from git (nil: none is kept).
+	diffs *diffMemo
 }
 
 // WithSendMode makes get_review show how the user's approval sends the replies at first.
@@ -264,7 +266,7 @@ func (q *Query) WithSendMode(mode string) *Query {
 func New(store Store, git Git, clock Clock, verify LinkVerifier) (*Review, *Query) {
 	mustHave("New", "the link verifier", verify)
 	d := newDeps(store, git, clock)
-	return &Review{deps: d, verify: verify}, &Query{deps: d, verify: verify, waitPoll: time.Second}
+	return &Review{deps: d, verify: verify}, &Query{deps: d, verify: verify, waitPoll: time.Second, diffs: &diffMemo{}}
 }
 
 func newDeps(store Store, git Git, clock Clock) deps {
