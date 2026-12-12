@@ -1,7 +1,6 @@
 package wire
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -126,22 +125,22 @@ func (w *theirsFixture) sinceThread(t *testing.T, id string) (readmodel.Diff, er
 	return readmodel.Diff{}, nil
 }
 
-// Paths that a pathspec would mangle (a space, a glob, a magic prefix, a leading dash, a
-// non-ASCII name, quotes) come out of the real git's diff as they are, and are compared as
-// strings: the thread's file and only it.
+// A path that a pathspec would mangle (a magic prefix) comes out of the real git's diff as
+// it is, through the fetch of the pull request, the store and the query, and is compared as
+// a string: the thread's file and only it. The eight paths (a space, a glob, a magic prefix,
+// a leading dash, a non-ASCII name, quotes, a directory with a space, brackets) are
+// gitrepo's TestAttackOddPathsMatchGit (since/*: HasCommit and Diff from the thread's
+// commit) and app's TestAttackThreadsDiffSpecialPaths (compared as strings), #156 段 a.
 func TestAttackThreadsDiffSpecialPaths(t *testing.T) {
 	t.Parallel()
-	for i, p := range []string{"sp ace.go", "a*b.go", "-n.go", ":x.go", "日本語.go", "q\"uote.go", "dir/sub dir/x.go", "[a].go"} {
-		t.Run(fmt.Sprint(i), func(t *testing.T) {
-			w, id, first := pathFixture(t, p, "")
-			d, err := w.sinceThread(t, id)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if d.BaseOID != first || len(d.Files) != 1 || d.Files[0].Path != p {
-				t.Fatalf("path %q: diff = base %s files %+v note %q", p, d.BaseOID, d.Files, d.Note)
-			}
-		})
+	const p = ":x.go"
+	w, id, first := pathFixture(t, p, "")
+	d, err := w.sinceThread(t, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.BaseOID != first || len(d.Files) != 1 || d.Files[0].Path != p {
+		t.Fatalf("path %q: diff = base %s files %+v note %q", p, d.BaseOID, d.Files, d.Note)
 	}
 }
 
