@@ -258,7 +258,7 @@ func TestRangeNotKeptAcrossChanges(t *testing.T) {
 	r.waitFor("コミット (")
 	r.key("d")
 	var first, other string
-	r.waitUntil("a diff screen", 5*time.Second, func(s string) bool {
+	r.waitUntil("a diff screen", screenWait, func(s string) bool {
 		switch {
 		case strings.Contains(s, "feat/x → "):
 			first, other = "feat/x", "feat/y"

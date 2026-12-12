@@ -179,7 +179,7 @@ func TestPublishReviewersOnlyPickedAreAsked(t *testing.T) {
 	r.waitUntil("bob out", 5*time.Second, func(s string) bool { return !picked(s, "bob") && rowOf(s, "bob") != "" })
 	goTo(t, r, "carol")
 	r.key("space") // carol in
-	r.waitUntil("carol in", 5*time.Second, func(s string) bool { return picked(s, "carol") })
+	r.waitUntil("carol in", screenWait, func(s string) bool { return picked(s, "carol") })
 	goTo(t, r, "ghost")
 	r.key("space") // cannot
 	r.waitFor("この行は選べません")
@@ -279,21 +279,21 @@ func TestPublishReviewersPlusLine(t *testing.T) {
 	r.key("+")
 	r.typeText("a/b/c")
 	r.key("enter")
-	r.waitUntil("a reason", 5*time.Second, func(s string) bool {
+	r.waitUntil("a reason", screenWait, func(s string) bool {
 		return strings.Contains(s, "名前 (octocat か org/team): a/b/c") && !strings.Contains(s, "問い合わせています") &&
 			strings.Contains(s, "a/b/c") && strings.Count(s, "a/b/c") >= 2
 	})
 	r.key("backspace", "backspace", "backspace", "backspace", "backspace")
 	r.typeText("other/team")
 	r.key("enter")
-	r.waitUntil("another org", 5*time.Second, func(s string) bool { return strings.Count(s, "other/team") >= 2 })
+	r.waitUntil("another org", screenWait, func(s string) bool { return strings.Count(s, "other/team") >= 2 })
 	r.key("esc")
 	// A name already a row (any case): picked, no lookup.
 	r.key("+")
 	r.typeText("CAROL")
 	r.key("enter")
 	r.waitFor("選びました: carol")
-	r.waitUntil("carol picked", 5*time.Second, func(s string) bool { return picked(s, "carol") })
+	r.waitUntil("carol picked", screenWait, func(s string) bool { return picked(s, "carol") })
 	// A gray row: said, not picked.
 	r.key("+")
 	r.typeText("ghost")
@@ -308,7 +308,7 @@ func TestPublishReviewersPlusLine(t *testing.T) {
 	r.typeText("dave")
 	r.key("enter")
 	r.waitFor("足しました: dave")
-	r.waitUntil("dave", 5*time.Second, func(s string) bool { return picked(s, "dave") })
+	r.waitUntil("dave", screenWait, func(s string) bool { return picked(s, "dave") })
 	r.key("+")
 	r.typeText("erin")
 	r.key("enter")
@@ -340,7 +340,7 @@ func TestPublishReviewersUnknownTypedName(t *testing.T) {
 	r.key("+")
 	r.typeText("nobody")
 	r.key("enter")
-	r.waitUntil("a gray row", 5*time.Second, func(s string) bool { return rowOf(s, "nobody") != "" })
+	r.waitUntil("a gray row", screenWait, func(s string) bool { return rowOf(s, "nobody") != "" })
 	if strings.Contains(rowOf(r.screen(), "nobody"), "[") {
 		t.Error("a box on a name GitHub does not know")
 	}
@@ -457,7 +457,7 @@ func TestSendReviewersRequestedAndTyped(t *testing.T) {
 			t.Fatalf("the cursor did not reach bob:\n%s", s)
 		}
 		r.key("j")
-		r.waitUntil("the cursor moved", 5*time.Second, func(now string) bool { return now != s })
+		r.waitUntil("the cursor moved", screenWait, func(now string) bool { return now != s })
 	}
 	r.key("space")
 	r.waitFor("頼み済みです")
@@ -468,7 +468,7 @@ func TestSendReviewersRequestedAndTyped(t *testing.T) {
 	r.key("+")
 	r.typeText("bob")
 	r.key("enter")
-	r.waitUntil("said", 5*time.Second, func(s string) bool { return strings.Count(s, "頼み済みです: bob") >= 1 })
+	r.waitUntil("said", screenWait, func(s string) bool { return strings.Count(s, "頼み済みです: bob") >= 1 })
 	r.key("esc")
 	if strings.Contains(sendRowOf(r.screen(), "bob"), "[✓]") {
 		t.Error("bob was picked by +")
@@ -478,7 +478,7 @@ func TestSendReviewersRequestedAndTyped(t *testing.T) {
 	r.typeText("octo/core")
 	r.key("enter")
 	r.waitFor("足しました: octo/core")
-	r.waitUntil("team row", 5*time.Second, func(s string) bool {
+	r.waitUntil("team row", screenWait, func(s string) bool {
 		return strings.Contains(sendRowOf(s, "octo/core"), "[✓]") && strings.Contains(sendRowOf(s, "octo/core"), "チーム")
 	})
 	r.key("y")

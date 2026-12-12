@@ -208,7 +208,7 @@ func TestPreviewJustUnderLimits(t *testing.T) {
 	f2 := mdFixture(t, "base\n", exact)
 	r2 := start(t, f2.options())
 	r2.openPreview("docs/d.md")
-	r2.waitUntil("loaded or refused", 10*time.Second, func(s string) bool {
+	r2.waitUntil("loaded or refused", screenWait, func(s string) bool {
 		return strings.Contains(s, "┃~") || strings.Contains(s, "プレビューしません")
 	})
 	if strings.Contains(r2.screen(), "プレビューしません") {

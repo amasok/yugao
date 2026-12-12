@@ -162,7 +162,7 @@ func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
 	}
 	r.key("x")
 	r.waitFor("送るときに解決しません")
-	r.waitUntil("the choice taken off", 5*time.Second, func(string) bool {
+	r.waitUntil("the choice taken off", screenWait, func(string) bool {
 		var n int
 		err := db.QueryRow(`SELECT COUNT(*) FROM threads WHERE resolve_on_send = 1`).Scan(&n)
 		return err == nil && n == 0

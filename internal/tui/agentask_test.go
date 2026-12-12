@@ -119,7 +119,7 @@ func TestAskEscStops(t *testing.T) {
 	r.typeText("一つ目")
 	r.key("ctrl+s")
 	r.waitFor("エージェントに相談中")
-	r.waitUntil("asked", 5*time.Second, func(string) bool { return len(a.asked()) == 1 })
+	r.waitUntil("asked", screenWait, func(string) bool { return len(a.asked()) == 1 })
 	r.key("esc")
 	select {
 	case <-a.stopped:
@@ -231,7 +231,7 @@ func TestAskDraftLocal(t *testing.T) {
 	}
 	r.key("ctrl+s")
 	r.waitFor("下書きを保存しました")
-	r.waitUntil("the thread", 5*time.Second, func(s string) bool {
+	r.waitUntil("the thread", screenWait, func(s string) bool {
 		return strings.Contains(s, "r 返信") && !strings.Contains(s, "エージェントの答え")
 	})
 	got, err = f.tui.Query.Thread(ctx, me, th.ID)
