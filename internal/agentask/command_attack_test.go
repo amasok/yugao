@@ -39,11 +39,24 @@ func readPid(t *testing.T, file string) int {
 	return pid
 }
 
+// mustBeGone fails unless the process pid is gone. A grandchild that was killed belongs to init
+// (launchd) once its parent has ended, and stays visible to kill(pid, 0) until init reaps it; on
+// a busy machine that takes a moment. A process that was not killed (the sleep 60 of the tests)
+// is still there when the wait ends, so the wait only covers the reaping.
 func mustBeGone(t *testing.T, pid int) {
 	t.Helper()
-	if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
-		t.Fatalf("process %d is left behind: %v", pid, err)
+	const reapWait = 10 * time.Second
+	deadline := time.Now().Add(reapWait)
+	for {
+		err := syscall.Kill(pid, 0)
+		if errors.Is(err, syscall.ESRCH) {
+			return
+		}
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("process %d is left behind after %v: %v", pid, reapWait, err)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
