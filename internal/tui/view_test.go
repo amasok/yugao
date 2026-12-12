@@ -443,14 +443,14 @@ func TestThreadsViewOnModel(t *testing.T) {
 	if v = viewOf[*threadsView](m); v == nil || v.cur != 0 {
 		t.Fatalf("t again: %v", m.stack)
 	}
+	m.ov.Threads[1].GitHub = nil // a local thread: enter opens the thread's screen
 	keyCmd(m, "G")
-	keyCmd(m, "k")
 	keyCmd(m, "enter")
-	if m.cur() != scrThread || m.threadID != "th_first000001" {
+	if m.cur() != scrThread || m.threadID != "th_second00002" {
 		t.Fatalf("enter: screen %d thread %q", m.cur(), m.threadID)
 	}
 	keyCmd(m, "q")
-	if m.cur() != scrThreads || viewOf[*threadsView](m).cur != 0 {
+	if m.cur() != scrThreads || viewOf[*threadsView](m).cur != 1 {
 		t.Fatalf("back: %v", m.stack)
 	}
 	keyCmd(m, "C")
