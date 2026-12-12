@@ -81,6 +81,18 @@ func TestAttackKeyChangedAfterSigning(t *testing.T) {
 			if ok {
 				t.Errorf("verified after the key was changed (err %v)", err)
 			}
+			// The key itself is refused (not only a signature that no longer matches): a key
+			// that is not the right one is not used to sign with either.
+			if tc.name != "another key" {
+				if err := NewOutsideRepo(p).Check(); err == nil {
+					t.Error("Check passed on a key that was changed")
+				}
+				if tc.name != "deleted" {
+					if _, err := NewOutsideRepo(p).Sign(msg); err == nil {
+						t.Error("signed with a key that was changed")
+					}
+				}
+			}
 			if tc.name == "deleted" {
 				if !errors.Is(err, ErrNoKey) {
 					t.Errorf("err = %v, want ErrNoKey", err)
