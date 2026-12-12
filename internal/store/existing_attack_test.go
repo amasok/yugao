@@ -159,17 +159,32 @@ func TestAttackWriteLockHeld(t *testing.T) {
 // A reading that takes too long ends in ErrTimeout, and a done context ends at once.
 func TestAttackCrossSummaryTimeout(t *testing.T) {
 	c := gitDir(t, true)
+	// Threads enough that the whole reading takes more than a second: 400000 without
+	// -race. With -race SQLite runs some fifty times slower, and a tenth of them does
+	// (making 400000 took minutes there, #149).
+	threads := 400000
+	if raceEnabled {
+		threads = 40000
+	}
 	rawExec(t, c, `DROP INDEX threads_change`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 50)
 INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title, created_by, created_at, updated_at)
 SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','t','agent:cli','x','2026-01-01T00:00:00Z' FROM n`,
-		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 400000)
-INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) SELECT 't'||i, 'c'||(i%50+1), 'resolved', 'x','x','x' FROM n`)
+		fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < %d)
+INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) SELECT 't'||i, 'c'||(i%%50+1), 'resolved', 'x','x','x' FROM n`, threads))
 	r, err := OpenReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
+	// The reading is long enough for the bound below to mean something: a deadline of
+	// 900 ms ends it too (a store too small would let a reading that is not interrupted
+	// pass).
+	long, cancelLong := context.WithTimeout(bg, 900*time.Millisecond)
+	defer cancelLong()
+	if _, err := r.CrossSummary(long); !errors.Is(err, ErrTimeout) {
+		t.Fatalf("the whole reading took less than 900 ms (%v): too few threads", err)
+	}
 	// The whole reading takes a second or more here; a caller's deadline of 20 ms (inside
 	// CrossTimeout) ends it in ErrTimeout, in time, a query under way interrupted.
 	short, cancelShort := context.WithTimeout(bg, 20*time.Millisecond)

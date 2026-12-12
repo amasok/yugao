@@ -112,7 +112,22 @@ func list(t *testing.T, dir string) []string {
 
 func readSummary(t *testing.T, c string) (int, error) {
 	t.Helper()
-	return readSummaryWith(t, osOpening(), c)
+	return readSummaryWith(t, heldDeadline(t), c)
+}
+
+// heldDeadline is osOpening with a deadline of the readings that does not end on the
+// machine's clock (it ends with the test's context): a test of what is read, not of the
+// deadline, does not fail with ErrTimeout when the machine is loaded (#149). The deadline
+// asked must still be CrossTimeout. TestCrossSummaryDeadline tests the deadline itself.
+func heldDeadline(t *testing.T) *opening {
+	o := osOpening()
+	o.deadline = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+		if d != CrossTimeout {
+			t.Errorf("deadline asked = %v, want %v", d, CrossTimeout)
+		}
+		return context.WithCancel(ctx)
+	}
+	return o
 }
 
 // readSummaryWith is readSummary, the store opened with o (a test's hooks).
@@ -267,7 +282,7 @@ func TestCrossSummaryLinkedPRs(t *testing.T) {
 		`UPDATE changes SET pr_number = 20 WHERE id = 'c2'`,
 		`UPDATE changes SET pr_number = 30 WHERE id = 'c3'`,
 	)
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +301,7 @@ func TestCrossSummaryLinkedPRs(t *testing.T) {
 INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title,
   pr_number, created_by, created_at, updated_at)
 SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', i, 'agent:cli','x','x' FROM n`)
-	r1, err := OpenReadOnly(bg, c1000)
+	r1, err := heldDeadline(t).openReadOnly(bg, c1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +312,7 @@ SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', i, 
 	}
 	rawExec(t, c1000, change+`('c1001','mine','main','b1001','o','o','o','user',0,'published','t','agent:cli','x','x')`,
 		`UPDATE changes SET pr_number = 1001 WHERE id = 'c1001'`)
-	r2, err := OpenReadOnly(bg, c1000)
+	r2, err := heldDeadline(t).openReadOnly(bg, c1000)
 	if err != nil {
 		t.Fatal(err)
 	}
