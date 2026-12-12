@@ -10,13 +10,12 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 func ghIn(t *testing.T, dir, script string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(dir, "gh"), "#!/bin/sh\n"+script)
 }
 
 // A gh in the current folder, reached through "." or an empty or relative element of the

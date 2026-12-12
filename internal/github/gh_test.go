@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // fakeGH is an Env whose PATH holds only a gh running script (sh): GHToken runs it. It
@@ -23,9 +24,7 @@ func fakeGH(t *testing.T, script string) (env.Env, string) {
 	bin := t.TempDir()
 	args := filepath.Join(t.TempDir(), "args")
 	body := "#!/bin/sh\necho \"$@\" > " + args + "\n" + script
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(bin, "gh"), body)
 	return env.Map(map[string]string{"PATH": bin + string(os.PathListSeparator) + os.Getenv("PATH"), "YUGAO_GH_SEEN": "mine"}), args
 }
 

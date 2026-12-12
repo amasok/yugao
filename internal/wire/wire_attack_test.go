@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // --- 1. a writer cannot pass for the user ---------------------------------------------
@@ -983,7 +984,7 @@ func TestAttackGitEnvironment(t *testing.T) {
 	r.Commit("fix") // before the environment is set: the fixture's own git runs without it
 	marker := filepath.Join(t.TempDir(), "ran")
 	script := filepath.Join(t.TempDir(), "x.sh")
-	os.WriteFile(script, []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755)
+	testenv.WriteScript(t, script, "#!/bin/sh\ntouch "+marker+"\n")
 	setVar(t, "GIT_DIR", filepath.Join(other.Dir, ".git"))
 	setVar(t, "GIT_WORK_TREE", other.Dir)
 	setVar(t, "GIT_INDEX_FILE", filepath.Join(other.Dir, ".git", "index"))

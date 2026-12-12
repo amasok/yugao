@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // With Docker Sandboxes the agent can write the whole repository, .git included (design.md
@@ -114,9 +115,7 @@ func TestSandboxHookAfterApproval(t *testing.T) {
 	hooks := filepath.Join(f.repo.Dir, ".git", "hooks")
 	os.MkdirAll(hooks, 0o755)
 	ran := filepath.Join(t.TempDir(), "ran")
-	if err := os.WriteFile(filepath.Join(hooks, "pre-push"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(hooks, "pre-push"), "#!/bin/sh\nexit 0\n")
 	p := f.prepare(t)
 	var shown bool
 	for _, r := range p.PushRuns {
@@ -130,9 +129,7 @@ func TestSandboxHookAfterApproval(t *testing.T) {
 	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(hooks, "pre-push"), []byte("#!/bin/sh\ntouch '"+ran+"'\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(hooks, "pre-push"), "#!/bin/sh\ntouch '"+ran+"'\nexit 0\n")
 	f.send(t)
 	states, msgs := f.held(t)
 	if states != "held,pending" || !strings.Contains(msgs, "push のときに動くもの") {
@@ -163,7 +160,7 @@ func TestSandboxHookRacesThePush(t *testing.T) {
 			if bytes.Contains(body, []byte("query Viewer")) {
 				once.Do(func() {
 					os.MkdirAll(filepath.Dir(hook), 0o755)
-					os.WriteFile(hook, []byte("#!/bin/sh\ntouch '"+ran+"'\nexit 0\n"), 0o755)
+					testenv.WriteFile(hook, []byte("#!/bin/sh\ntouch '"+ran+"'\nexit 0\n"), 0o755)
 				})
 			}
 			next.ServeHTTP(w, r)

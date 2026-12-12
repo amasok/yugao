@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // testVarsWithout are the test's variables (a copy), without the names in drop.
@@ -59,9 +60,7 @@ func TestApprovalAndPublishHomeFromTheEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(hooks) })
-	if err := os.WriteFile(filepath.Join(hooks, "pre-push"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(hooks, "pre-push"), "#!/bin/sh\nexit 0\n")
 	f.repo.Git("config", "core.hooksPath", hooks)
 
 	// The test's own folders (its approval key and the rest), with the process's HOME or

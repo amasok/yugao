@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
 
@@ -225,9 +226,7 @@ func TestPublishShowsPushRuns(t *testing.T) {
 	f := newPubFixture(t)
 	hooks := filepath.Join(f.repo.Dir, ".git", "hooks")
 	os.MkdirAll(hooks, 0o755)
-	if err := os.WriteFile(filepath.Join(hooks, "pre-push"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(hooks, "pre-push"), "#!/bin/sh\nexit 0\n")
 	f.repo.Git("config", "core.sshCommand", "ssh -i key")
 	f.repo.Git("config", "http.postBuffer", "1048576")
 	r := start(t, f.options())

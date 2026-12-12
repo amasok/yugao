@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testguard"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 func TestMain(m *testing.M) { testguard.Main(m) }
@@ -20,9 +21,7 @@ func TestMain(m *testing.M) { testguard.Main(m) }
 func program(t *testing.T, dir, name string) string {
 	t.Helper()
 	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, p, "#!/bin/sh\nexit 0\n")
 	return p
 }
 

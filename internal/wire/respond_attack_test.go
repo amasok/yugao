@@ -1,12 +1,12 @@
 package wire
 
 import (
-	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // Attacks on sending an approval to respond (design.md 5.4, 6 章), the sandbox's way (the
@@ -36,9 +36,7 @@ func TestAttackRespondPushRefused(t *testing.T) {
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	hook := filepath.Join(f.bare, "hooks", "pre-receive")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, hook, "#!/bin/sh\nexit 1\n")
 	f.send(t)
 	if len(f.pulls.Writes()) != 0 {
 		t.Errorf("sent after the push failed: %+v", f.pulls.Writes())

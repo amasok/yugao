@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // Attacks on wire.Locate (openspec/changes/ghq-anywhere/design.md 2.1): bare repositories
@@ -251,9 +252,7 @@ func TestAttackLocateMissingFilePermissionAndSafeDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	fakeGit := "#!/bin/sh\necho \"fatal: detected dubious ownership in repository at '$PWD'\" >&2\nexit 128\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(fakeGit), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(bin, "git"), fakeGit)
 	setVar(t, "PATH", bin)
 	repoDir := filepath.Join(base, "repo")
 	if err := os.MkdirAll(repoDir, 0o755); err != nil {
