@@ -175,7 +175,18 @@ func TestRenderAttackRawIsClean(t *testing.T) {
 	}
 }
 
+// The limits: each body is drawn, or turned away, within Render's 2-second wait. The wait is
+// counted in the CPU time of the drawing (cpuRenderer, #149), not on the clock of a machine
+// that other tests keep busy.
 func TestRenderLimits(t *testing.T) {
+	t.Parallel()
+	r := cpuRenderer(t, defaultWait, nil)
+	render := func(t *testing.T, body string) Result {
+		t.Helper()
+		res := r.Render(context.Background(), body, 80, Dark)
+		assertTerminalSafe(t, res.Text)
+		return res
+	}
 	if res := render(t, strings.Repeat("a", MaxBodyBytes)); res.Reason != Rendered {
 		t.Errorf("65,536 bytes: %v", res.Reason)
 	}

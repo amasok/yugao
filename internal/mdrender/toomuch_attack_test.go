@@ -88,6 +88,7 @@ func attackBodies() map[string]string {
 }
 
 func TestAttackShapesDrawQuickly(t *testing.T) {
+	t.Parallel()
 	// A blowup takes far longer; 1.5 s was hit by a slow CI runner (1.57 s).
 	budget := 5 * time.Second
 	if raceEnabled {
@@ -102,6 +103,8 @@ func TestAttackShapesDrawQuickly(t *testing.T) {
 	drawsWithin(t, bodies, []int{10, 40, 80, 200, 500}, budget, nil)
 }
 
+// within draws body at each width and fails a draw that takes more than about a second of
+// CPU time (cpuTime, #149), with room for a slow machine.
 func within(t *testing.T, name, body string, widths ...int) {
 	t.Helper()
 	// A blowup takes far longer; 1.5 s was hit by a slow CI runner (1.57 s).
@@ -110,10 +113,9 @@ func within(t *testing.T, name, body string, widths ...int) {
 		budget *= 10
 	}
 	for _, w := range widths {
-		start := time.Now()
-		res := draw(body, w, Dark)
-		if d := time.Since(start); d > budget {
-			t.Errorf("%s at width %d: %v (reason %d, want about a second or TooMuch)", name, w, d, res.Reason)
+		var res Result
+		if d := cpuTime(func() { res = draw(body, w, Dark) }); d > budget {
+			t.Errorf("%s at width %d: %v of CPU (reason %d, want about a second or TooMuch)", name, w, d, res.Reason)
 		}
 	}
 }
@@ -122,6 +124,7 @@ func within(t *testing.T, name, body string, widths ...int) {
 // 1.5M: it counts the width, but the time has a part that does not shrink with it) and take
 // about 9 seconds; at width 80 they are turned away.
 func TestAttackEmptyItemsNarrow(t *testing.T) {
+	t.Parallel()
 	within(t, "empty list items", repeatTo("-\n"), 10, 12, 16)
 }
 
@@ -129,12 +132,14 @@ func TestAttackEmptyItemsNarrow(t *testing.T) {
 // is wrapped into thousands of lines, each padded and prefixed 20 times: 3 seconds at width
 // 500, 24 seconds at width 10.
 func TestAttackDeepQuoteLongParagraph(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("word ", 12)
 	within(t, "quote 20 deep long text", strings.Repeat("> ", 20)+repeatTo(long), 10, 80, 500)
 }
 
 // The same in 20 lists.
 func TestAttackDeepListLongParagraph(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("word ", 12)
 	within(t, "list 20 deep long text", nestedList(20, "-")+strings.Repeat("  ", 20)+repeatTo(long), 10, 40, 80, 500)
 }
@@ -164,6 +169,7 @@ func TestAttackOrdinaryReadmeIsDrawn(t *testing.T) {
 // The preview's blocks, each drawn alone, stay quick too: a block that uses many link
 // definitions gets them all added after it.
 func TestAttackDocBlocksDrawQuickly(t *testing.T) {
+	t.Parallel()
 	// A blowup takes far longer; 1.5 s was hit by a slow CI runner (1.57 s).
 	budget := 5 * time.Second
 	if raceEnabled {
@@ -198,10 +204,8 @@ func TestAttackDocBlocksDrawQuickly(t *testing.T) {
 	}
 	for i := range d.Blocks {
 		s := d.Source(i)
-		start := time.Now()
-		draw(s, 200, Dark)
-		if e := time.Since(start); e > budget {
-			t.Errorf("block %d (%d bytes of source): %v", i, len(s), e)
+		if e := cpuTime(func() { draw(s, 200, Dark) }); e > budget {
+			t.Errorf("block %d (%d bytes of source): %v of CPU", i, len(s), e)
 		}
 	}
 }

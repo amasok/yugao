@@ -417,7 +417,8 @@ var parallelPackages = []string{
 	"internal/tui",   // 段 5 (cross*_test.go: serialFiles)
 	// 段 7: 38.6 s (-race 43 s) serial.
 	"internal/workspace",
-	// #149: 572 s with -race, all serial (TestAttackShapesDrawQuickly alone 150 s).
+	// #149: 572 s with -race, all serial (TestAttackShapesDrawQuickly alone 150 s). 段 g: the
+	// draws' budgets in CPU time, so those tests run in parallel too.
 	"internal/mdrender",
 	// #149 段 d: with -race, serial but for app's: gitrepo 479 s, mcpserver 337 s,
 	// store 274 s, app 105 s.
@@ -513,17 +514,10 @@ var serialTests = map[string]map[string]string{
 		"TestAttackRendererStorm":   "runtime.NumGoroutine",
 		"TestAttackResizeAndCancel": "runtime.NumGoroutine",
 		"TestRenderQueueBounded":    "runtime.NumGoroutine",
-		// Time: a draw or a parse against a budget, which fails beside parallel tests (#127).
-		// The draws of many bodies run a few at a time inside (drawsWithin, #149).
-		"TestRenderSlowBodyOneGoroutine":   "a time measured: Render's 30 ms wait; runtime.NumGoroutine",
-		"TestRenderLimits":                 "a time measured: a 64 KiB body drawn within Render's 2 s wait",
-		"TestAttackBodyBoundary":           "a time measured: 60 seconds; Render's 2 s wait",
-		"TestHeavyBodiesDrawQuickly":       "a time measured: each draw",
-		"TestAttackShapesDrawQuickly":      "a time measured: each draw",
-		"TestAttackEmptyItemsNarrow":       "a time measured: each draw",
-		"TestAttackDeepQuoteLongParagraph": "a time measured: each draw",
-		"TestAttackDeepListLongParagraph":  "a time measured: each draw",
-		"TestAttackDocBlocksDrawQuickly":   "a time measured: each draw",
+		// Time: Render's 30 ms wait on the clock. (The budgets of the draws are in the CPU
+		// time of the drawing thread, which other tests do not add to: those tests are
+		// parallel, cpuTime, #149.)
+		"TestRenderSlowBodyOneGoroutine": "a time measured: Render's 30 ms wait; runtime.NumGoroutine",
 		// Time: the growth of NewDoc's and Source's time with their input, a ratio of two
 		// times (assertLinear, #149). It does not fail beside other processes, but the
 		// tests of its own process would make its two times unlike.
