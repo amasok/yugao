@@ -30,6 +30,13 @@ func TestSenderTableIsKindOf(t *testing.T) {
 			if h.collate != nil && (h.look == nil || !h.first) {
 				t.Errorf("%s/%s: looked for by its marker without a look or its first send", a, k)
 			}
+			// The ways through that read GitHub first call look unchecked.
+			if ok && a == outbox.ApprovalReview && h.look == nil {
+				t.Errorf("%s/%s: no look", a, k)
+			}
+			if h.findMade != (a == outbox.ApprovalPublish && k == outbox.KindCreatePR) {
+				t.Errorf("%s/%s: findMade %v", a, k, h.findMade)
+			}
 		}
 	}
 	if len(opHandlers) == 0 {

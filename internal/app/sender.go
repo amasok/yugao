@@ -280,7 +280,7 @@ func (p *sender) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *
 
 // The table of what is sent (opHandlers).
 
-// opHandler is how operations of one kind of one kind of approval are sent and finished.
+// opHandler is how operations of one kind, in approvals of one kind, are sent and finished.
 // What is left nil is not done for the kind.
 type opHandler struct {
 	// send is the kind's way through: it looks (look, collate), checks where it goes
@@ -296,6 +296,9 @@ type opHandler struct {
 	target func(p *sender, ctx context.Context, j sendJob, seen outbox.Seen, pr string) (r outbox.Report, stop bool, err error)
 	// doneIfResolved: a thread look found resolved already is done, not sent.
 	doneIfResolved bool
+	// findMade: a create that may have been made (o.Verify) is looked for first
+	// (sendPublish).
+	findMade bool
 	// first: when it is first sent is recorded (begin), for a look for it should the
 	// process end while it is sent.
 	first bool
@@ -362,7 +365,7 @@ func newOpHandlers() map[opKey]opHandler {
 	look := lookWith(RespondRemote.Look)
 	return map[opKey]opHandler{
 		{outbox.ApprovalPublish, outbox.KindPush}: {send: (*sender).sendPublish, write: pushWrite},
-		{outbox.ApprovalPublish, outbox.KindCreatePR}: {send: (*sender).sendPublish, first: true, write: createWrite,
+		{outbox.ApprovalPublish, outbox.KindCreatePR}: {send: (*sender).sendPublish, findMade: true, first: true, write: createWrite,
 			finish: finishCreate},
 		{outbox.ApprovalPublish, outbox.KindRequest}: {send: (*sender).sendPublishRequest, write: publishRequestWrite,
 			finish: finishPublishRequest},
@@ -687,7 +690,7 @@ func (p *sender) sendPublish(ctx context.Context, j sendJob) (bool, string, erro
 	o, s, c, m, res := j.v.Op(), j.s, j.c, j.m, j.res
 	// A create that may have been made is looked for before anything else: a pull request
 	// yugao made is never lost, even when what was approved changed since.
-	if j.h.first && o.Verify {
+	if j.h.findMade && o.Verify {
 		lk := p.remote.Find(ctx, j.v, s.tokens(), o.FirstSentAt)
 		switch {
 		case lk.Found != nil:
