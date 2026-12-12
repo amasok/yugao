@@ -528,7 +528,7 @@ func TestAttackApprovedByIsTheSameOnCLIAndMCP(t *testing.T) {
 		if err := json.Unmarshal(buf.Bytes(), &fromCLI); err != nil {
 			t.Fatalf("%v: %s", err, buf.String())
 		}
-		cs := connectMCP(t, &mcpserver.Server{Review: f.s.Review, Query: f.s.Query, Approval: sh, Version: "test"})
+		cs := connectMCP(t, &mcpserver.Server{Agent: f.s.Agent(), Approval: sh, Version: "test"})
 		res, err := cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: "get_approval", Arguments: map[string]any{"change": "feat/x"}})
 		if err != nil || res.IsError {
 			t.Fatalf("get_approval: %v %+v", err, res)

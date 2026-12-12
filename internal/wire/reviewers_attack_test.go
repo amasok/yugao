@@ -131,7 +131,7 @@ func TestAttackProposeReviewersToolsSendNothing(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
 	m := f.openMCP(t)
-	cs := connectMCP(t, &mcpserver.Server{Review: m.Review, Query: m.Query, Version: "test"})
+	cs := connectMCP(t, &mcpserver.Server{Agent: m.Agent(), Version: "test"})
 	callMCP := func(names []string, change string) (map[string]any, bool) {
 		args := map[string]any{"reviewers": names}
 		if change != "" {
@@ -225,7 +225,7 @@ func TestAttackProposeReviewersSameShape(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
 	m := f.openMCP(t)
-	cs := connectMCP(t, &mcpserver.Server{Review: m.Review, Query: m.Query, Version: "test"})
+	cs := connectMCP(t, &mcpserver.Server{Agent: m.Agent(), Version: "test"})
 	res, err := cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: "propose_reviewers",
 		Arguments: map[string]any{"change": f.change, "reviewers": []string{"hubot", "octo/core"}}})
 	if err != nil || res.IsError {

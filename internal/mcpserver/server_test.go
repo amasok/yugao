@@ -43,7 +43,7 @@ func newFixture(t *testing.T, clientName, content string) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { agent.Close() })
-	srv := &Server{Review: agent.Review, Query: agent.Query, Version: "test"}
+	srv := &Server{Agent: agent.Agent(), Version: "test"}
 	return &fixture{repo: r, user: user, srv: srv, cs: connect(t, srv, clientName)}
 }
 

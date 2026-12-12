@@ -62,10 +62,10 @@ const (
 
 // Server holds what the tools use.
 type Server struct {
-	Review *app.Review
-	Query  *app.Query
-	// Sync is the sync of sync_reviews (built without the key that signs approvals).
-	Sync *app.Sync
+	// Agent is the agents' side of the use cases (wire.Services.Agent, #143): the review's
+	// agent writes, the reads and the sync of sync_reviews (built without the key that
+	// signs approvals; nil: no sync). The server is never given the use cases whole.
+	app.Agent
 	// Status is get_status's: the server's repository only, read as `yugao status` reads
 	// it.
 	Status *app.Status

@@ -44,7 +44,7 @@ func newRepoFixture(t *testing.T, clientName string, build func(r *gitfixture.Re
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { agent.Close() })
-	srv := &Server{Review: agent.Review, Query: agent.Query, Version: "test"}
+	srv := &Server{Agent: agent.Agent(), Version: "test"}
 	return &fixture{repo: r, user: user, srv: srv, cs: connect(t, srv, clientName)}
 }
 
