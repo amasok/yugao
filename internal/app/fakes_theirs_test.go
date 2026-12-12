@@ -147,6 +147,18 @@ func (g *refsGit) PRRefNumbers(context.Context) ([]int, error) {
 	return out, nil
 }
 
+// PRRefOIDs are refs/yugao/pr/<n>/head and base, as gitrepo's (an error when one is
+// missing).
+func (g *refsGit) PRRefOIDs(_ context.Context, number int) (string, string, error) {
+	g.rmu.Lock()
+	defer g.rmu.Unlock()
+	head, base := g.heads[number], g.bases[number]
+	if head == "" || base == "" {
+		return "", "", fmt.Errorf("refs of pull request %d: missing", number)
+	}
+	return head, base, nil
+}
+
 // head is refs/yugao/pr/<n>/head ("" when there is none).
 func (g *refsGit) head(n int) string {
 	g.rmu.Lock()
