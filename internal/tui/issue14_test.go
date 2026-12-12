@@ -3,9 +3,11 @@ package tui
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -20,7 +22,10 @@ func TestHandOffAddressedAndRequested(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := start(t, q.writeOptions())
+	opt := q.writeOptions()
+	board := &boardTurns{Reads: opt.Query}
+	opt.Query = board
+	r := start(t, opt)
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.waitFor("スレッド (")
@@ -28,6 +33,10 @@ func TestHandOffAddressedAndRequested(t *testing.T) {
 	r.waitFor("を渡します。よろしいですか (y/N)")
 	r.key("y")
 	r.waitFor("エージェントに渡しました")
+	// The agent asks once the TUI's list has seen the agent's turn (the TUI tells of the
+	// turn coming back, from its list): on the fakes the agent's writes come right after
+	// the hand-off, before the list's next read, which no agent is fast enough to do.
+	r.waitUntil("the list on the agent's turn", screenWait, func(string) bool { return board.agent.Load() })
 
 	if err := q.markAddressed(th.ID, "直しました"); err != nil {
 		t.Fatal(err)
@@ -38,6 +47,22 @@ func TestHandOffAddressedAndRequested(t *testing.T) {
 	if s := r.screen(); strings.Contains(s, "エージェントに渡しました") {
 		t.Errorf("the status still says it was handed off:\n%s", s)
 	}
+}
+
+// boardTurns notes that the list was read with a change on the agent's turn.
+type boardTurns struct {
+	Reads
+	agent atomic.Bool
+}
+
+func (b *boardTurns) Board(ctx context.Context, viewer actor.Actor) ([]readmodel.BoardItem, error) {
+	items, err := b.Reads.Board(ctx, viewer)
+	for _, it := range items {
+		if it.Turn == "agent" {
+			b.agent.Store(true)
+		}
+	}
+	return items, err
 }
 
 // An error in the status stays when the agent asks for a review: the user has not seen it.

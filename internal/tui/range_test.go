@@ -241,8 +241,10 @@ func TestFixDiffOfManyCommits(t *testing.T) {
 // last hand-off is refused on the removed side (its numbers are the head handed off's).
 func TestRangeLimits(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	r := start(t, f.options())
+	// Before the first hand-off: the fakes (the change's round, no git). After: git's
+	// range since the hand-off (newRangeFixture).
+	q, _ := fakeFixture()
+	r := start(t, q.options())
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.waitFor("M a.go")

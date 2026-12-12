@@ -50,6 +50,8 @@ func (a *fakeAsker) asked() []string {
 
 // A on the overview asks about the whole change: the input, ctrl+s, the waiting screen,
 // and the answer (drawn, control characters gone). Nothing is written to the store.
+// On wire (#147 段 6c): what is asked is Query.AskText's, made from the store and git's
+// diff, which the fakes do not make.
 func TestAskOverview(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -96,7 +98,8 @@ func TestAskNoAgent(t *testing.T) {
 }
 
 // esc while waiting stops the agent (its context); A right after is refused until the
-// stopped question returns, and its late answer is not shown.
+// stopped question returns, and its late answer is not shown. On wire: the question is
+// Query.AskText's (the store and git), which the fakes do not make.
 func TestAskEscStops(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -178,7 +181,8 @@ func TestAskDiffTargets(t *testing.T) {
 }
 
 // d on an answer about a local thread opens the reply's input with the answer; nothing is
-// written until it is saved, and saving closes the answer and shows the thread.
+// written until it is saved, and saving closes the answer and shows the thread. On wire:
+// the question about the thread is Query.AskText's (the store and git).
 func TestAskDraftLocal(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

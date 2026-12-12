@@ -7,8 +7,8 @@ import "testing"
 // (openspec/changes/ghq-anywhere design-bare.md 4.4).
 func TestLocalBaseNotice(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	opt := f.options()
+	q, _ := fakeFixture() // the notice is Options' text: the list and overview from the fakes
+	opt := q.options()
 	opt.LocalBase = "この bare には remote-tracking の ref がありません"
 	opt.LocalBaseMark = "手元のブランチ"
 	r := start(t, opt)

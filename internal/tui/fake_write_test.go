@@ -32,8 +32,6 @@ import (
 type fakeReview struct {
 	Threads
 	q *fakeQuery
-	// fail, when set, is what every write returns (a store that fails).
-	fail error
 }
 
 // fakeIDs numbers the fakes' threads and comments.
@@ -112,9 +110,6 @@ func (q *fakeQuery) thread(id string) (*fakeChange, int, error) {
 func (w *fakeReview) update(by actor.Actor, op actor.Op, fn func() error) error {
 	if err := actor.Check(by, op); err != nil {
 		return err
-	}
-	if w.fail != nil {
-		return w.fail
 	}
 	w.q.mu.Lock()
 	defer w.q.mu.Unlock()

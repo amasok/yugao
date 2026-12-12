@@ -62,11 +62,6 @@ func TestContinuousWrites(t *testing.T) {
 	r.waitFor("スレッド (1)")
 	r.key("enter")
 	r.waitFor("始まり")
-	// A terminal tall enough for the whole thread (61 comments): the last write shows
-	// without scrolling. The test scrolled to it before, a burst of keys each time it
-	// looked, and on a busy machine (-race, other tests) those keys' drawing took the
-	// seconds the polls were counted in (#147 段 6c).
-	r.tm.Send(tea.WindowSizeMsg{Width: 120, Height: 400})
 	time.Sleep(1100 * time.Millisecond)
 
 	const n = 60
@@ -88,6 +83,12 @@ func TestContinuousWrites(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	wg.Wait()
+	// A terminal tall enough for the whole thread (61 comments): the last write shows
+	// without scrolling. The test scrolled to it before, a burst of keys each time it
+	// looked, and on a busy machine (-race, other tests) those keys' drawing took the
+	// seconds the polls were counted in (#147 段 6c). (The j and k above, during the
+	// writes, still scroll the thread on the terminal start gave.)
+	r.tm.Send(tea.WindowSizeMsg{Width: 120, Height: 400})
 	at := reads.Load()
 	// The thread's end shows (on the tall terminal, without scrolling).
 	r.waitFor("返信060")

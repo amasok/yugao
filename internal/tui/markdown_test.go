@@ -54,8 +54,8 @@ func TestThreadMarkdownToggle(t *testing.T) {
 // write into the hidden textarea.
 func TestInputPreviewCtrlP(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	r := start(t, f.options())
+	q, _ := fakeFixture()
+	r := start(t, q.writeOptions())
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("三と四を英語に")
@@ -68,12 +68,12 @@ func TestInputPreviewCtrlP(t *testing.T) {
 	r.typeText("zz")
 	r.key("ctrl+p")
 	r.waitFor("ctrl+p 整形の確認")
-	if f.tuiInputBody(r) != "- x" {
-		t.Fatalf("body = %q", f.tuiInputBody(r))
+	if tuiInputBody(r) != "- x" {
+		t.Fatalf("body = %q", tuiInputBody(r))
 	}
 }
 
-func (f *fixture) tuiInputBody(r *run) string {
+func tuiInputBody(r *run) string {
 	if r.p.m.input == nil {
 		return ""
 	}

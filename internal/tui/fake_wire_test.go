@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -198,7 +197,7 @@ func TestFakeWritesMatchWire(t *testing.T) {
 			return s.request("終わりました\x1b]52;c;eA==\x07")
 		}},
 		{"reopen resolved", func(ctx context.Context, s *writeSide) error {
-			_, err := s.user.Reopen(ctx, me, s.ids["agent"])
+			_, err := s.user.Reopen(ctx, me, s.ids["lines"]) // (resolved at "resolve lines")
 			return err
 		}},
 		{"hand off 2", func(ctx context.Context, s *writeSide) error { _, err := s.user.HandOff(ctx, me, s.change); return err }},
@@ -265,12 +264,11 @@ func TestFakeWritesMatchWire(t *testing.T) {
 			t.Errorf("%s: %s, not %v", name, kinds[name], want)
 		}
 	}
-	for name, kind := range kinds {
-		if slices.Contains([]string{"add whole", "add lines", "add agent", "edit draft", "reply to agent", "resolve", "hand off",
-			"addressed", "request", "take back", "resolve all", "close"}, name) {
-			if kind != "nil" {
-				t.Errorf("%s: %s", name, kind)
-			}
+	for _, name := range []string{"add whole", "add lines", "add left", "add agent", "edit draft", "reply to agent",
+		"delete left", "resolve", "resolve lines", "hand off", "agent replies", "addressed", "request", "add on the agent's turn",
+		"reopen resolved", "hand off 2", "take back", "hand off what needs the agent", "take back 2", "resolve all", "close"} {
+		if kinds[name] != "nil" {
+			t.Errorf("%s: %q, want nil", name, kinds[name])
 		}
 	}
 }
