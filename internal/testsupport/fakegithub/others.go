@@ -82,6 +82,7 @@ func (s *Server) ServeOthers(viewer string) *Others {
 		remaining: 4999}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.others = o
 	s.funcs["OthersPRs"] = o.othersPRs
 	s.funcs["OthersSearch"] = o.othersSearch
 	if _, ok := s.funcs["Viewer"]; !ok {
