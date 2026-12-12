@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,15 +62,15 @@ func smallTerminals(t *testing.T, fit bool) {
 					}()
 					m := fullModel()
 					m.Update(winSize(sz[0], sz[1]))
-					m.stack = []screen{scrList}
+					m.stack = stackOf(scrList)
 					if scr != scrList {
-						m.stack = append(m.stack, scrOverview)
+						m.push(scrOverview)
 					}
 					if scr >= scrDiff {
-						m.stack = append(m.stack, scrDiff)
+						m.push(scrDiff)
 					}
 					if scr == scrFiles || scr == scrThreads || scr == scrThread {
-						m.stack = append(m.stack, scr)
+						m.push(scr)
 					}
 					m.threadID = "th_RIGHT000004"
 					m.diffv.build(m)
@@ -157,7 +156,7 @@ func TestEmptyList(t *testing.T) {
 func TestThreadGone(t *testing.T) {
 	t.Parallel()
 	m := fullModel()
-	m.stack = []screen{scrList, scrOverview, scrThread}
+	m.stack = stackOf(scrList, scrOverview, scrThread)
 	m.threadID = "th_nothere"
 	if !strings.Contains(screenOf(m), "もうありません") {
 		t.Errorf("screen:\n%s", screenOf(m))
@@ -242,7 +241,7 @@ func TestBigDiffDrawsFast(t *testing.T) {
 		{"the thread list", []screen{scrList, scrOverview, scrThreads}, []string{"j"}, 256 << 10},
 	} {
 		if sc.stack != nil {
-			big.stack, small.stack = slices.Clone(sc.stack), slices.Clone(sc.stack)
+			big.stack, small.stack = stackOf(sc.stack...), stackOf(sc.stack...)
 		}
 		var b, s frameCost
 		for i := 0; i < frames; i++ {
@@ -297,7 +296,7 @@ func TestFailedTakeBackDoesNotHideRequest(t *testing.T) {
 	t.Parallel()
 	m := fullModel()
 	m.ov.Turn, m.ov.State, m.ov.ID = "agent", "open", "chg_x"
-	m.stack = []screen{scrList, scrOverview}
+	m.stack = stackOf(scrList, scrOverview)
 	it := m.ov.BoardItem
 	m.gotBoard([]readmodel.BoardItem{it})
 	press(m, "T")

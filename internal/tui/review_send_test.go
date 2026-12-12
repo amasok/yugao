@@ -16,7 +16,7 @@ import (
 func reviewModel(pv readmodel.ReviewPreview) *Model {
 	m := &Model{ctx: context.Background(), width: 100, height: 40}
 	m.rsnd = &reviewSendState{pv: pv}
-	m.stack = []screen{scrOverview, scrReviewSend}
+	m.stack = stackOf(scrOverview, scrReviewSend)
 	return m
 }
 

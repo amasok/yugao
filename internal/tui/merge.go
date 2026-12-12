@@ -15,12 +15,14 @@ import (
 // it opens only when what the sync it runs reads says the pull request may be merged, and
 // keeps what GitHub gave in memory; 1/2/3 choose the method, y approves and sends.
 
-// mergeState is the screen's state.
-type mergeState struct {
+// mergeView is the screen to merge (a screenView, view.go).
+type mergeView struct {
 	pv   readmodel.MergePreview
 	busy bool // approving
 	off  int
 }
+
+func (*mergeView) id() screen { return scrMerge }
 
 type (
 	mergePrepMsg struct {
@@ -60,29 +62,41 @@ func (m *Model) gotMergePrep(msg mergePrepMsg) tea.Cmd {
 	}
 	if msg.err != nil {
 		if m.cur() == scrMerge {
-			m.mrg = nil
 			m.pop()
 		}
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	m.mrg = &mergeState{pv: msg.pv}
-	if m.cur() != scrMerge {
-		m.push(scrMerge)
+	if m.cur() == scrMerge {
+		m.stack[len(m.stack)-1] = &mergeView{pv: msg.pv} // read again: the screen starts over
+	} else {
+		m.pushView(&mergeView{pv: msg.pv})
 	}
 	m.status = ""
 	return m.reload()
 }
 
-func (m *Model) mergeKeys() string {
-	if m.mrg == nil {
-		return "esc やめる"
+func (ms *mergeView) title() string {
+	pv := ms.pv
+	if pv.Reapprove {
+		return "merge (承認し直す) ─ " + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + " → " + pv.Base
 	}
-	return "y 承認して merge する  1/2/3 方法  esc やめる"
+	return "merge ─ " + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + " → " + pv.Base
 }
 
-func (m *Model) mergeLines(w int) []string {
-	pv := m.mrg.pv
+func (*mergeView) keys() string { return "y 承認して merge する  1/2/3 方法  esc やめる" }
+
+func (*mergeView) help() []string {
+	return []string{" merge    y 承認して merge する  1/2/3 方法 (merge commit・squash・rebase)  j/k スクロール  esc やめる"}
+}
+
+func (ms *mergeView) lines(w, room int) []string {
+	return scrolled(ms.all(w), &ms.off, room)
+}
+
+// all are the screen's lines, unscrolled.
+func (mv *mergeView) all(w int) []string {
+	pv := mv.pv
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	out := []string{
 		label("GitHub", "@"+pv.Viewer+" として merge する"),
@@ -131,39 +145,15 @@ func (m *Model) mergeLines(w int) []string {
 	return out
 }
 
-func (m *Model) renderMerge() string {
-	keys := m.mergeKeys()
-	if m.mrg == nil {
-		return m.frame("merge", nil, keys)
-	}
-	w := max(m.width, 20)
-	pv := m.mrg.pv
-	head := "merge ─ " + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + " → " + pv.Base
-	if pv.Reapprove {
-		head = "merge (承認し直す) ─ " + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + " → " + pv.Base
-	}
-	lines := m.mergeLines(w)
-	room := m.room(keys)
-	m.mrg.off = max(min(m.mrg.off, len(lines)-room), 0)
-	return m.frame(head, lines[m.mrg.off:], keys)
-}
-
-func (m *Model) mergeKey(s string) tea.Cmd {
-	ms := m.mrg
-	if ms != nil && ms.busy {
+func (ms *mergeView) key(m *Model, s string) tea.Cmd {
+	if ms.busy {
 		return nil
 	}
 	switch s {
 	case "esc", "q":
-		m.mrg = nil
 		m.pop()
 		m.setStatus("やめました")
 		return nil
-	}
-	if ms == nil {
-		return nil
-	}
-	switch s {
 	case "j", "down":
 		ms.off++
 	case "k", "up":
@@ -193,10 +183,9 @@ func (m *Model) mergeKey(s string) tea.Cmd {
 }
 
 func (m *Model) gotMergeApproved(msg mergeApprovedMsg) tea.Cmd {
-	if m.mrg != nil {
-		m.mrg.busy = false
+	if ms := viewOf[*mergeView](m); ms != nil {
+		ms.busy = false
 	}
-	m.mrg = nil
 	if m.cur() == scrMerge {
 		m.pop()
 	}
