@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -97,8 +98,8 @@ func TestAttackSendBlocksAllOpsOnTamperedLang(t *testing.T) {
 // review is made without it, and the body is held.
 func TestAttackBodyToMakeIgnoresInvalidReviewBodyLang(t *testing.T) {
 	t.Parallel()
-	for _, bad := range []string{"fr", "en"} {
-		t.Run(bad, func(t *testing.T) {
+	for _, bad := range badLangs {
+		t.Run(fmt.Sprintf("%.12q", bad), func(t *testing.T) {
 			t.Parallel()
 			f, _, _ := fixed(t)
 			f.approveRespondIn(t, readmodel.SendPending)

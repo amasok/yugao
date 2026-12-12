@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
 // Attacks on sending the review of another person's pull request (review-others stage 3).
@@ -83,5 +84,26 @@ func TestAttackSubmitNeverReached(t *testing.T) {
 	}
 	if n > 2 {
 		t.Errorf("asked %d times", n)
+	}
+}
+
+// The pending review turns out to be of an older commit after the approval: held. ghsync
+// compares the pending review's commit before it adds the line (app leaves it to Remote).
+func TestAttackPendingGoesOldAfterApproval(t *testing.T) {
+	t.Parallel()
+	w, _ := drafted(t)
+	id := w.reviewID(t)
+	// The pending review (of the viewer) already stands, of the head, at the screen.
+	w.pulls.SetPending(2, &fakegithub.Pending{Body: ""})
+	pv := w.prepareReview(t, id)
+	pv.SendMode = readmodel.SendPending
+	pv.Lines[0].Selected = true
+	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+		t.Fatal(err)
+	}
+	w.pulls.SetPending(2, &fakegithub.Pending{Body: "", Commit: strings.Repeat("d", 40)})
+	w.send(t)
+	if n := len(w.pulls.ReviewWrites()); n != 0 {
+		t.Errorf("stacked on another commit's pending review: %s", reviewWrites(w.pulls.ReviewWrites()))
 	}
 }

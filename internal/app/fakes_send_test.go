@@ -947,7 +947,7 @@ func (h *fakeHub) LookupReviewers(_ context.Context, owner string, names []revie
 				out[i].Why, out[i].Kind = review.WhyNoTeam.In(l), review.FoundNoTeam
 			}
 		default:
-			if p, ok := h.liars[n.Name]; ok {
+			if p, ok := h.liars[strings.ToLower(n.Name)]; ok {
 				if strings.EqualFold(p.name, n.Name) {
 					out[i].ID, out[i].Display = p.id, p.name
 				} else {
@@ -955,7 +955,7 @@ func (h *fakeHub) LookupReviewers(_ context.Context, owner string, names []revie
 				}
 				continue
 			}
-			if id, ok := h.users[n.Name]; ok {
+			if id, ok := h.users[strings.ToLower(n.Name)]; ok {
 				out[i].ID, out[i].Display = id, n.Name
 			} else {
 				out[i].Why, out[i].Kind = review.WhyNoUser.In(l), review.FoundNoUser
