@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
 // More settings an agent can write: none of the commands they name runs in any step.
@@ -280,9 +281,13 @@ func TestAttackFastForwardInvalidRequest(t *testing.T) {
 func TestAttackFastForwardTooManyCommits(t *testing.T) {
 	f := newFF(t)
 	other := filepath.Join(f.root, "other")
-	for i := 0; i < outbox.MaxFFCommits+1; i++ {
-		f.remote = commit(t, other, "c")
+	// The empty commits commit makes, made by one git (Issue #149).
+	cs := make([]gitfixture.Change, outbox.MaxFFCommits+1)
+	for i := range cs {
+		cs[i] = gitfixture.Change{Msg: "c"}
 	}
+	oids := gitfixture.At(t, other).Commits(cs...)
+	f.remote = oids[len(oids)-1]
 	gitIn(t, other, "push", "-q", "origin", "feat/x")
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)

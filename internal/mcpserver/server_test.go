@@ -2,8 +2,11 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +17,9 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/storefile"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -33,17 +38,41 @@ type fixture struct {
 
 func newFixture(t *testing.T, clientName, content string) *fixture {
 	t.Helper()
-	r := gitfixture.New(t)
-	r.Write("a.go", "1\n2\n3\n4\n5\n")
-	r.Commit("base")
-	r.Feature("feat/x", "a.go", content)
+	// The repository is built once per content and copied for each test (Issue #149):
+	// gitfixture.Prepared, the same commits as building it here.
+	name := fmt.Sprintf("mcpserver.newFixture:%x", sha256.Sum256([]byte(content)))
+	r := gitfixture.Prepared(t, name, func(r *gitfixture.Repo) {
+		r.Write("a.go", "1\n2\n3\n4\n5\n")
+		r.Commit("base")
+		r.Feature("feat/x", "a.go", content)
+	})
 	return openFixture(t, r, clientName)
+}
+
+// newStore puts at the store's place of r (its .git) a copy of a store migrated once for
+// the test binary (storefile, Issue #149), when there is none: running every migration on
+// a new store was most of a fixture's time under -race. wire.Open checks the copy (its
+// folder, owner and permissions) as it checks a store it made, and migrates nothing.
+func newStore(t *testing.T, r *gitfixture.Repo) {
+	t.Helper()
+	common := filepath.Join(r.Dir, ".git")
+	if fi, err := os.Lstat(common); err != nil || !fi.IsDir() {
+		common = r.CommonDir()
+	}
+	storefile.Ensure(t, "mcpserver:store", store.Path(common), func(path string) error {
+		s, err := store.Open(context.Background(), path)
+		if err != nil {
+			return err
+		}
+		return s.Close()
+	})
 }
 
 // openFixture opens the user's and the agent's services on r, in an environment of the
 // test's own, and connects a client named clientName to the agent's server.
 func openFixture(t *testing.T, r *gitfixture.Repo, clientName string) *fixture {
 	t.Helper()
+	newStore(t, r)
 	e := testenv.New(t)
 	ctx := context.Background()
 	user, err := wire.Open(ctx, r.Dir, wire.WithEnv(e))

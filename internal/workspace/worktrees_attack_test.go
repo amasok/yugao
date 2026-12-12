@@ -150,9 +150,7 @@ func TestWorktreesAttackFilesOfTheCheck(t *testing.T) {
 	}
 	for name, do := range cases {
 		t.Run(name, func(t *testing.T) {
-			x := newWT(t)
-			x.add(t, "a-good", "good")
-			w := x.add(t, "b-bad", "bad")
+			x, w := newWTGoodBad(t)
 			do(t, w, filepath.Join(x.git, "worktrees", "b-bad"))
 			got := scanIn(t, x, ".worktrees")
 			if b := branches(got); b != ".worktrees/a-good=good" || got.Excluded != 1 || got.NoBranch != 0 {

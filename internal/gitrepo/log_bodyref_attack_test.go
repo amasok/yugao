@@ -185,10 +185,13 @@ func TestAttackLogManyCommits(t *testing.T) {
 	base := r.Head()
 	r.Branch("feat/x")
 	const n = 300
-	for i := 0; i < n; i++ {
-		r.Write("f", fmt.Sprint(i))
-		r.Commit(fmt.Sprintf("c%d\n\nYugao-Thread: %s\n\nCo: x", i, atkA))
+	// The commits Write and Commit would make, made by one git (Issue #149).
+	changes := make([]gitfixture.Change, n)
+	for i := range changes {
+		changes[i] = gitfixture.Change{Msg: fmt.Sprintf("c%d\n\nYugao-Thread: %s\n\nCo: x", i, atkA),
+			Files: []gitfixture.File{{Path: "f", Content: fmt.Sprint(i)}}}
 	}
+	r.Commits(changes...)
 	cs := atkLog(t, r, base)
 	if len(cs) != n {
 		t.Fatalf("commits = %d", len(cs))
