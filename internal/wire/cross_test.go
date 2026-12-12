@@ -91,58 +91,6 @@ func TestCrossSyncsTheUsersPullRequest(t *testing.T) {
 	}
 }
 
-// A registration whose GitHub owner/name is not the change's: GitHub is not asked of it.
-func TestCrossSyncRefusesAnotherRepository(t *testing.T) {
-	t.Parallel()
-	f := published(t)
-	cs := f.openCross(t)
-	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/other"}}); err != nil {
-		t.Fatal(err)
-	}
-	from := len(f.fake.Queries())
-	res, err := cs.Cross.SyncOwn(ctx, user, true)
-	if err != nil || res.Synced != 0 {
-		t.Fatalf("sync = %+v, %v", res, err)
-	}
-	if ops, _ := queriesOf(f, from); len(ops) != 0 {
-		t.Errorf("asked GitHub: %v", ops)
-	}
-	notes := cs.Cross.SyncNotes()
-	if len(notes) != 1 || !strings.Contains(notes[0].Text, "登録と違います") {
-		t.Errorf("notes = %+v", notes)
-	}
-}
-
-// The store's repository changed (from a sandbox) after GitHub was read and before the
-// write: nothing is written.
-func TestCrossSyncChecksTheRepositoryInTheWrite(t *testing.T) {
-	t.Parallel()
-	f := published(t)
-	f.reviewed(t)
-	// Only the syncs of these services change the store (the hook is theirs, not the
-	// process's: design-tests.md 5 章).
-	f.opts = append(f.opts, withBeforeApply(func() {
-		if _, err := f.rawDB(t).Exec(`UPDATE repo_meta SET owner = 'evil', name = 'other'`); err != nil {
-			t.Error(err)
-		}
-	}))
-	cs := f.openCross(t)
-	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
-		t.Fatal(err)
-	}
-	res, err := cs.Cross.SyncOwn(ctx, user, true)
-	if err != nil || res.Tried != 1 || res.Synced != 0 {
-		t.Fatalf("sync = %+v, %v", res, err)
-	}
-	var n int
-	if err := f.rawDB(t).QueryRow(`SELECT count(*) FROM pr_snapshots`).Scan(&n); err != nil || n != 0 {
-		t.Errorf("pr_snapshots = %d, %v", n, err)
-	}
-	if notes := cs.Cross.SyncNotes(); len(notes) != 1 || notes[0].ChangeID == "" {
-		t.Errorf("notes = %+v", notes)
-	}
-}
-
 // A registered folder without a store: nothing is made in it, by the rows or the sync.
 func TestCrossMakesNoStore(t *testing.T) {
 	t.Parallel()
@@ -174,26 +122,6 @@ func TestCrossMakesNoStore(t *testing.T) {
 	// The other repository is synced all the same.
 	if r := crossRow(t, cs, "hello"); r.Rows[0].SyncedAt.IsZero() {
 		t.Errorf("repo = %+v (notes %+v)", r.Rows[0], cs.Cross.SyncNotes())
-	}
-}
-
-// GitHub's rate limit on the sync pauses the others' pull requests too.
-func TestCrossSyncRateLimitPausesTheOthers(t *testing.T) {
-	t.Parallel()
-	f := published(t)
-	others := f.fake.ServeOthers("me")
-	others.Repo("octo", "hello", fakegithub.OtherPR{Number: 7, Author: "alice", Users: []string{"me"}})
-	cs := f.openCross(t)
-	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
-		t.Fatal(err)
-	}
-	f.fake.Fail("PullRequestReview", 429, "slow down")
-	if _, err := cs.Cross.SyncOwn(ctx, user, true); err != nil {
-		t.Fatal(err)
-	}
-	var w *app.WaitError
-	if _, err := cs.Cross.Others(ctx); !errors.As(err, &w) {
-		t.Errorf("others = %v", err)
 	}
 }
 

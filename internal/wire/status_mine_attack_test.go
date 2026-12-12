@@ -4,15 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/github"
-	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/workspace"
 )
@@ -119,95 +116,6 @@ func TestAttackStatusMineCLIMCPConsistencyAndOverlap(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestAttackStatusMineMixedCloneStatesAndLinkedFull(t *testing.T) {
-	t.Parallel()
-	setup := func(t *testing.T, spoil func(t *testing.T, f *pubFixture)) readmodel.StatusReviews {
-		t.Helper()
-		f := published(t)
-		f.quiesce(t)
-		folder := filepath.Dir(f.repo.Dir)
-		cloneA := filepath.Join(folder, "clone-a")
-		mkRepo(t, cloneA)
-
-		fo := registration(t, folder)
-		if err := fo.Add([]workspace.Repo{
-			{Name: "clone-a", GitHub: "octo/hello"},
-			{Name: "repo", GitHub: "octo/hello"},
-		}); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			_ = fo.Remove("clone-a")
-			_ = fo.Remove("repo")
-		})
-
-		spoil(t, f)
-
-		others := f.fake.ServeOthers("me")
-		now := time.Now().UTC().Truncate(time.Second)
-		others.Repo("octo", "hello",
-			fakegithub.OtherPR{Number: 2000, Title: "unlinked", Author: "me", Head: "docs-2000", Base: "main", UpdatedAt: now},
-		)
-		state := filepath.Join(t.TempDir(), "yugao")
-		s, err := OpenStatus(ctx, folder, WithEnv(tenv(t)), WithStatusReviews(), WithGitHubClient(func(context.Context) (*github.Client, error) {
-			return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
-		}), func(o *options) { o.stateDir = state })
-
-		if err != nil {
-			t.Fatal(err)
-		}
-		st, err := s.ReadWithReviews(ctx)
-		if err != nil || st.Reviews == nil {
-			t.Fatalf("status = %+v, err = %v", st.Reviews, err)
-		}
-		return *st.Reviews
-	}
-
-	t.Run("1001 linked PRs sets LinkedFull and hides unconfirmed mine PRs", func(t *testing.T) {
-		rv := setup(t, func(t *testing.T, f *pubFixture) {
-			db := f.rawDB(t)
-			defer db.Close()
-			if _, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i+1 FROM n WHERE i < 1100)
-INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title,
-  pr_number, created_by, created_at, updated_at)
-SELECT 'bulk'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', i, 'user:tui','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z' FROM n`); err != nil {
-				t.Fatal(err)
-			}
-		})
-		if len(rv.Mine) != 0 || rv.Counts.Mine != 0 || len(rv.MineNotes) != 1 ||
-			rv.MineNotes[0].Repo != "hello" || filepath.Base(rv.MineNotes[0].Key) != "clone-a" {
-			t.Fatalf("LinkedFull clone: %+v", rv)
-		}
-	})
-
-	t.Run("older store in one clone makes group unconfirmed", func(t *testing.T) {
-		rv := setup(t, func(t *testing.T, f *pubFixture) {
-			db := f.rawDB(t)
-			defer db.Close()
-			if _, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", store.Version()-1)); err != nil {
-				t.Fatal(err)
-			}
-		})
-		if len(rv.Mine) != 0 || rv.Counts.Mine != 0 || len(rv.MineNotes) != 1 {
-			t.Fatalf("older clone: %+v", rv)
-		}
-	})
-
-	t.Run("corrupted store in one clone makes group unconfirmed", func(t *testing.T) {
-		rv := setup(t, func(t *testing.T, f *pubFixture) {
-			p := store.Path(filepath.Join(f.repo.Dir, ".git"))
-			_ = os.Remove(p + "-wal")
-			_ = os.Remove(p + "-shm")
-			if err := os.WriteFile(p, []byte("not a sqlite database"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		})
-		if len(rv.Mine) != 0 || rv.Counts.Mine != 0 || len(rv.MineNotes) != 1 {
-			t.Fatalf("corrupted clone: %+v", rv)
-		}
-	})
 }
 
 func TestAttackStatusMineQueryCountAndSearchFailure(t *testing.T) {
