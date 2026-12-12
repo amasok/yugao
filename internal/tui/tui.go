@@ -135,8 +135,6 @@ type Model struct {
 	list     listState
 	diffv    diffState
 	rng      rangeState
-	files    int // the file list's cursor
-	threads  int // the thread list's cursor
 	threadID string
 	threadOf int // the thread screen's scroll
 	ovOff    int // the overview's scroll
@@ -694,10 +692,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.overviewKey(s)
 	case scrDiff:
 		return m.diffKey(s)
-	case scrFiles:
-		return m.filesKey(s)
-	case scrThreads:
-		return m.threadsKey(s)
 	case scrThread:
 		return m.threadKey(s)
 	case scrPreview:

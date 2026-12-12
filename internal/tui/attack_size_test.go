@@ -69,7 +69,12 @@ func smallTerminals(t *testing.T, fit bool) {
 					if scr >= scrDiff {
 						m.push(scrDiff)
 					}
-					if scr == scrFiles || scr == scrThreads || scr == scrThread {
+					switch scr {
+					case scrFiles:
+						m.pushView(&filesView{})
+					case scrThreads:
+						m.pushView(&threadsView{})
+					case scrThread:
 						m.push(scr)
 					}
 					m.threadID = "th_RIGHT000004"
@@ -230,18 +235,18 @@ func TestBigDiffDrawsFast(t *testing.T) {
 	const ratio = 200
 	for _, sc := range []struct {
 		name  string
-		stack []screen
+		stack func() []view
 		keys  []string
 		bytes uint64 // the most a frame of the big diff may allocate: about 8 times today's
 	}{
 		{"the big file", nil, []string{"j", "j", "ctrl+d"}, 2 << 20},
 		// The overview and the file list, with 2,001 files and 2,000 threads.
-		{"the overview", []screen{scrList, scrOverview}, []string{"j"}, 16 << 20},
-		{"the file list", []screen{scrList, scrOverview, scrDiff, scrFiles}, []string{"j"}, 256 << 10},
-		{"the thread list", []screen{scrList, scrOverview, scrThreads}, []string{"j"}, 256 << 10},
+		{"the overview", func() []view { return stackOf(scrList, scrOverview) }, []string{"j"}, 16 << 20},
+		{"the file list", func() []view { return append(stackOf(scrList, scrOverview, scrDiff), &filesView{}) }, []string{"j"}, 256 << 10},
+		{"the thread list", func() []view { return append(stackOf(scrList, scrOverview), &threadsView{}) }, []string{"j"}, 256 << 10},
 	} {
 		if sc.stack != nil {
-			big.stack, small.stack = stackOf(sc.stack...), stackOf(sc.stack...)
+			big.stack, small.stack = sc.stack(), sc.stack()
 		}
 		var b, s frameCost
 		for i := 0; i < frames; i++ {

@@ -290,3 +290,171 @@ func TestViewsDoneUnderAnother(t *testing.T) {
 		t.Fatalf("esc: %v", m.stack)
 	}
 }
+
+// filesModel is viewModel with three files read and the diff on top.
+func filesModel(t *testing.T) *Model {
+	t.Helper()
+	m, _ := viewModel(t, nil)
+	m.diff = &readmodel.Diff{Files: []readmodel.DiffFile{
+		sampleFile(),
+		{Path: "new.go", OldPath: "old.go", Status: "renamed"},
+		{Path: "logo.png", Status: "added", Binary: true},
+	}}
+	m.push(scrDiff)
+	m.diffv.clamp(m)
+	return m
+}
+
+// The file list's view alone: its heading, a line a file with the cursor's, and the
+// cursor kept on show in a short room.
+func TestFilesViewLines(t *testing.T) {
+	t.Parallel()
+	m := filesModel(t)
+	v := &filesView{cur: 1}
+	if got := v.title(m); got != "ファイル (3)" {
+		t.Errorf("title = %q", got)
+	}
+	if got := v.keys(m); got != "j/k 動く  enter そのファイルへ  q 戻る" {
+		t.Errorf("keys = %q", got)
+	}
+	ls := v.lines(m, 80, 10)
+	if len(ls) != 3 || !strings.Contains(ls[0], "M a.go") || !strings.Contains(ls[0], "+2 -2") ||
+		!strings.Contains(ls[1], "▶ R old.go → new.go") || !strings.Contains(ls[2], "バイナリ") {
+		t.Errorf("lines:\n%s", strings.Join(ls, "\n"))
+	}
+	v.cur = 2
+	if ls := v.lines(m, 80, 1); len(ls) != 1 || !strings.Contains(ls[0], "logo.png") {
+		t.Errorf("room 1 at the last file: %q", ls)
+	}
+	m.diff = nil
+	if v.title(m) != "ファイル" || strings.Join(v.lines(m, 80, 10), "") != " 読み込み中…" {
+		t.Errorf("not read: %q %q", v.title(m), v.lines(m, 80, 10))
+	}
+}
+
+// The file list on a Model: f opens it at the diff's file, j/k/g/G move within the files,
+// enter goes to the file under the cursor and esc goes back without moving.
+func TestFilesViewOnModel(t *testing.T) {
+	t.Parallel()
+	m := filesModel(t)
+	m.gotoFile(1)
+	keyCmd(m, "f")
+	v := viewOf[*filesView](m)
+	if m.cur() != scrFiles || v == nil || v.cur != 1 {
+		t.Fatalf("f: %v", m.stack)
+	}
+	if out := screenOf(m); !strings.Contains(out, "ファイル (3)") || !strings.Contains(out, "▶ R old.go → new.go") {
+		t.Fatalf("screen:\n%s", out)
+	}
+	m.help = true
+	if out := m.render(); !strings.Contains(out, " ファイル   j/k 動く  enter そのファイルの差分へ") {
+		t.Errorf("help:\n%s", out)
+	}
+	m.help = false
+	for _, step := range []struct {
+		key  string
+		want int
+	}{{"j", 2}, {"j", 2}, {"g", 0}, {"k", 0}, {"G", 2}, {"k", 1}, {"g", 0}} {
+		keyCmd(m, step.key)
+		if v.cur != step.want {
+			t.Fatalf("%s: cursor %d, want %d", step.key, v.cur, step.want)
+		}
+	}
+	keyCmd(m, "esc")
+	if m.cur() != scrDiff || m.diffv.file != 1 {
+		t.Fatalf("esc: screen %d file %d", m.cur(), m.diffv.file)
+	}
+	keyCmd(m, "f")
+	keyCmd(m, "G")
+	keyCmd(m, "enter")
+	if m.cur() != scrDiff || m.diffv.file != 2 || viewOf[*filesView](m) != nil {
+		t.Fatalf("enter: screen %d file %d", m.cur(), m.diffv.file)
+	}
+}
+
+// threadsModel is viewModel with two local threads in the overview.
+func threadsModel(t *testing.T) *Model {
+	t.Helper()
+	m, _ := viewModel(t, nil)
+	at := &readmodel.Anchor{Path: "a.go", Side: "RIGHT", StartLine: 3, Line: 3}
+	m.ov.Threads = []readmodel.Thread{
+		{ID: "th_first000001", State: "open", Anchor: at},
+		{ID: "th_second00002", State: "open", Anchor: at,
+			GitHub: &readmodel.ThreadGitHub{Theirs: true, Awaiting: true}},
+	}
+	return m
+}
+
+// The thread list's view alone: its heading, a line a thread (one answered on GitHub) and
+// none.
+func TestThreadsViewLines(t *testing.T) {
+	t.Parallel()
+	m := threadsModel(t)
+	v := &threadsView{cur: 1}
+	if got := v.title(m); got != "feat/x → main  スレッド (2)" {
+		t.Errorf("title = %q", got)
+	}
+	if got := v.keys(m); got != "j/k 動く  enter 開く  C 全体のコメント  q 戻る" {
+		t.Errorf("keys = %q", got)
+	}
+	ls := v.lines(m, 100, 10)
+	if len(ls) != 2 || strings.Contains(ls[0], "▶") || !strings.Contains(ls[1], "▶") ||
+		!strings.Contains(ls[1], "返事あり") || strings.Contains(ls[0], "返事あり") || !strings.Contains(ls[0], "a.go:3") {
+		t.Errorf("lines:\n%s", strings.Join(ls, "\n"))
+	}
+	if ls := v.lines(m, 100, 1); len(ls) != 1 || !strings.Contains(ls[0], "返事あり") {
+		t.Errorf("room 1 at the last thread: %q", ls)
+	}
+	m.ov.Threads = nil
+	if ls := v.lines(m, 100, 10); len(ls) != 1 || !strings.Contains(ls[0], "スレッドはありません") {
+		t.Errorf("no thread: %q", ls)
+	}
+	m.ov = nil
+	if v.title(m) != "スレッド" || strings.Join(v.lines(m, 100, 10), "") != " 読み込み中…" {
+		t.Errorf("not read: %q %q", v.title(m), v.lines(m, 100, 10))
+	}
+}
+
+// The thread list on a Model: t opens it at the first thread each time, j/k move, enter
+// opens the thread under the cursor, C writes a comment on the whole and q goes back.
+func TestThreadsViewOnModel(t *testing.T) {
+	t.Parallel()
+	m := threadsModel(t)
+	keyCmd(m, "t")
+	v := viewOf[*threadsView](m)
+	if m.cur() != scrThreads || v == nil || v.cur != 0 {
+		t.Fatalf("t: %v", m.stack)
+	}
+	if out := screenOf(m); !strings.Contains(out, "feat/x → main  スレッド (2)") || !strings.Contains(out, "C 全体のコメント") {
+		t.Fatalf("screen:\n%s", out)
+	}
+	m.help = true
+	if out := m.render(); !strings.Contains(out, " スレッド   j/k 動く  enter 開く") {
+		t.Errorf("help:\n%s", out)
+	}
+	m.help = false
+	keyCmd(m, "j")
+	keyCmd(m, "j")
+	if v.cur != 1 {
+		t.Fatalf("j j: cursor %d", v.cur)
+	}
+	keyCmd(m, "q")
+	keyCmd(m, "t")
+	if v = viewOf[*threadsView](m); v == nil || v.cur != 0 {
+		t.Fatalf("t again: %v", m.stack)
+	}
+	m.ov.Threads[1].GitHub = nil // a local thread: enter opens the thread's screen
+	keyCmd(m, "G")
+	keyCmd(m, "enter")
+	if m.cur() != scrThread || m.threadID != "th_second00002" {
+		t.Fatalf("enter: screen %d thread %q", m.cur(), m.threadID)
+	}
+	keyCmd(m, "q")
+	if m.cur() != scrThreads || viewOf[*threadsView](m).cur != 1 {
+		t.Fatalf("back: %v", m.stack)
+	}
+	keyCmd(m, "C")
+	if m.input == nil {
+		t.Fatal("C opened no input")
+	}
+}
