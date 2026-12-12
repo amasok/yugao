@@ -92,7 +92,7 @@ func TestPreviewHostileFile(t *testing.T) {
 	f := mdFixture(t, "base\n", hostile)
 	r := start(t, f.options())
 	r.openPreview("docs/d.md")
-	r.waitUntil("drawn", 5*time.Second, func(s string) bool { return strings.Contains(s, "Title") && !strings.Contains(s, "# Title") })
+	r.waitUntil("drawn", screenWait, func(s string) bool { return strings.Contains(s, "Title") && !strings.Contains(s, "# Title") })
 	r.waitFor("⟨https://evil.example/ok⟩")
 	for i := 0; i < 5; i++ {
 		assertTermSafe(t, "drawn", r.raw())
@@ -184,7 +184,7 @@ func TestPreviewTooBig(t *testing.T) {
 			}
 			r := start(t, opt)
 			r.openPreview("docs/d.md")
-			r.waitUntil(tc.want, 15*time.Second, func(s string) bool { return strings.Contains(s, "プレビューしません") })
+			r.waitUntil(tc.want, screenWait, func(s string) bool { return strings.Contains(s, "プレビューしません") })
 			r.key("c", "j", "G", "m")
 			time.Sleep(100 * time.Millisecond)
 		})

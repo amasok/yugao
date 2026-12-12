@@ -86,7 +86,7 @@ func startFrames(t *testing.T, opt Options, w, h int) *frameRun {
 
 func (r *frameRun) waitFor(want string) {
 	r.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(screenWait)
 	for time.Now().Before(deadline) {
 		if strings.Contains(r.p.screen.Load().(string), want) {
 			return

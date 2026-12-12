@@ -151,7 +151,7 @@ func TestPreviewRawToggle(t *testing.T) {
 	r.waitFor("p プレビュー")
 	r.key("p")
 	r.waitFor("足した段落の一行目。")
-	r.waitUntil("drawn heading", 5*time.Second, func(s string) bool { return !strings.Contains(s, "# 見出し") && strings.Contains(s, "見出し") })
+	r.waitUntil("drawn heading", screenWait, func(s string) bool { return !strings.Contains(s, "# 見出し") && strings.Contains(s, "見出し") })
 	r.key("m")
 	r.waitFor("# 見出し")
 	r.waitFor("┃+ 足した段落の一行目。")

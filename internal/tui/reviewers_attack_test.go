@@ -114,7 +114,7 @@ func goTo(t *testing.T, r *run, name string) {
 	for ; cur > to; cur-- {
 		r.key("k")
 	}
-	r.waitUntil("cursor on "+name, 5*time.Second, func(s string) bool {
+	r.waitUntil("cursor on "+name, screenWait, func(s string) bool {
 		rows, c := section(s)
 		return c >= 0 && rowName(rows[c]) == name
 	})
@@ -132,7 +132,7 @@ func (f *pubFixture) reviewWrites() []fakegithub.Write {
 
 func (f *pubFixture) waitWrites(t *testing.T, n int) []fakegithub.Write {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(screenWait)
 	for time.Now().Before(deadline) {
 		if w := f.reviewWrites(); len(w) >= n {
 			return w
