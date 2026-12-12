@@ -36,9 +36,12 @@ func assertTerminalSafe(t *testing.T, s string) {
 	}
 }
 
+// render draws body at width 80 through Render, waiting for the drawing however busy the
+// machine is, and fails t when it takes more than Render's 2-second wait in CPU time
+// (cpuRenderer).
 func render(t *testing.T, body string) Result {
 	t.Helper()
-	res := New().Render(context.Background(), body, 80, Dark)
+	res := cpuRenderer(t, defaultWait, nil).Render(context.Background(), body, 80, Dark)
 	assertTerminalSafe(t, res.Text)
 	return res
 }

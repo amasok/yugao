@@ -36,7 +36,8 @@ func tableOf(cols int) (head, row string) {
 
 // cpuTime runs f on a thread it keeps to itself and returns the CPU time the thread spent on
 // it (threadCPU): the time f takes, less the time other processes and goroutines take the
-// processor from it. The budgets of the draws are against this time (#149): measured on the
+// processor from it. It leaves out the garbage collector's work on its own threads, so it
+// is a little less than the time on the clock of an idle machine. The budgets of the draws are against this time (#149): measured on the
 // clock, a draw within a second alone took 55 seconds with -race beside the other packages'
 // tests (go test ./... with every processor busy), while the work of a draw that blows up
 // (#53) grows on any machine however busy.
@@ -197,10 +198,10 @@ func TestDrawCostGrowsWithWidthAndNesting(t *testing.T) {
 }
 
 // What is turned away comes back through Render raw and terminal-safe, and an ordinary
-// body is still drawn.
+// body is still drawn (within Render's 2-second wait, in CPU time: cpuRenderer).
 func TestTooMuchIsRawAndSafe(t *testing.T) {
 	t.Parallel()
-	r := New()
+	r := cpuRenderer(t, defaultWait, nil)
 	body := "\x1b]52;c;aGk=\x07" + fill("", "> a\n\n", "")[20:]
 	res := r.Render(t.Context(), body, 500, Dark)
 	if res.Reason != TooMuch || !res.Raw() {
