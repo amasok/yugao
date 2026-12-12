@@ -43,8 +43,8 @@ const (
 	askAnswered
 )
 
-// askState is the question's screen (scrAsk). seq tells one question from the next: what
-// comes back for another one is dropped.
+// askState is the question asked, shown by its screen (askView). seq tells one question
+// from the next: what comes back for another one is dropped.
 type askState struct {
 	phase    askPhase
 	seq      int
@@ -55,7 +55,6 @@ type askState struct {
 	cancel   context.CancelFunc
 	answer   agentask.Answer
 	err      error
-	off      int
 }
 
 // askRuns are the questions being asked: their stops, and a wait for them all to return.
@@ -224,7 +223,7 @@ func (m *Model) startAsk(target app.AskTarget, label, question string) (tea.Cmd,
 		m.pop()
 	}
 	m.aq = askState{phase: askWaiting, seq: m.aq.seq + 1, target: target, label: label, question: q, started: m.opt.Now()}
-	m.push(scrAsk)
+	m.pushView(&askView{})
 	return tea.Batch(m.runAsk(a), m.askTick(m.aq.seq)), true
 }
 
@@ -316,7 +315,10 @@ func (m *Model) gotAsk(msg tea.Msg) tea.Cmd {
 		// screen never carries the terminal's control characters.
 		msg.answer.Text = termsafe.String(strings.ToValidUTF8(msg.answer.Text, "�"))
 		m.aq.cancel = nil
-		m.aq.phase, m.aq.answer, m.aq.err, m.aq.off = askAnswered, msg.answer, msg.err, 0
+		m.aq.phase, m.aq.answer, m.aq.err = askAnswered, msg.answer, msg.err
+		if v := viewOf[*askView](m); v != nil {
+			v.off = 0
+		}
 	}
 	return nil
 }
@@ -330,7 +332,45 @@ func (m *Model) closeAsk() {
 	m.aq = askState{seq: m.aq.seq}
 }
 
-func (m *Model) askScreenKey(s string) tea.Cmd {
+// askView is the question's screen (a screenView and an mdView, view.go): the question
+// asked (m.aq) while waiting, then its answer. off is the answer's scroll. It takes every
+// key before the Model (? and ctrl+r included: Model.key), so that nothing but esc works
+// while waiting.
+type askView struct {
+	off int
+}
+
+func (*askView) id() screen { return scrAsk }
+
+func (*askView) title(m *Model) string {
+	name := m.askerName()
+	switch {
+	case m.aq.phase != askAnswered:
+		return "エージェントに相談中 (" + name + ")"
+	case m.aq.err != nil:
+		return "エージェントに聞けませんでした (" + name + ")"
+	}
+	return "エージェントの答え (" + name + ", " + askDuration(m.aq.answer.Took) + ")"
+}
+
+func (*askView) keys(m *Model) string {
+	switch {
+	case m.aq.phase != askAnswered:
+		return "esc やめる"
+	case m.canDraft():
+		return "j/k 動く  d 返信の下書きにする  a もう一度聞く  esc 閉じる"
+	}
+	return "j/k 動く  a もう一度聞く  esc 閉じる"
+}
+
+func (*askView) help(*Model) []string {
+	return []string{" 相談の答え j/k・ctrl+d/ctrl+u・ctrl+f/ctrl+b 動く  d 返信の下書きにする (スレッドについて聞いたとき)  a もう一度聞く  esc 閉じる (待っているあいだは esc でやめる)"}
+}
+
+// showsMD: the answer is Markdown (not the waiting, nor a failure).
+func (*askView) showsMD(m *Model) bool { return m.aq.phase == askAnswered && m.aq.err == nil }
+
+func (v *askView) key(m *Model, s string) tea.Cmd {
 	if m.aq.phase != askAnswered {
 		if s == "esc" || m.aq.phase == 0 {
 			m.closeAsk()
@@ -344,19 +384,19 @@ func (m *Model) askScreenKey(s string) tea.Cmd {
 	case "esc", "q":
 		m.closeAsk()
 	case "j", "down":
-		m.aq.off++
+		v.off++
 	case "k", "up":
-		m.aq.off = max(0, m.aq.off-1)
+		v.off = max(0, v.off-1)
 	case "g", "home":
-		m.aq.off = 0
+		v.off = 0
 	case "ctrl+d", "pgdown":
-		m.aq.off += 10
+		v.off += 10
 	case "ctrl+u", "pgup":
-		m.aq.off = max(0, m.aq.off-10)
+		v.off = max(0, v.off-10)
 	case "ctrl+f":
-		m.aq.off += m.room(m.askKeys())
+		v.off += m.room(v.keys(m))
 	case "ctrl+b":
-		m.aq.off = max(0, m.aq.off-m.room(m.askKeys()))
+		v.off = max(0, v.off-m.room(v.keys(m)))
 	case "d":
 		return m.draftAnswer()
 	case "a":
@@ -365,14 +405,6 @@ func (m *Model) askScreenKey(s string) tea.Cmd {
 		return m.openAsk(target, label)
 	}
 	return nil
-}
-
-// askKeys are the keys of the answer's screen.
-func (m *Model) askKeys() string {
-	if m.canDraft() {
-		return "j/k 動く  d 返信の下書きにする  a もう一度聞く  esc 閉じる"
-	}
-	return "j/k 動く  a もう一度聞く  esc 閉じる"
 }
 
 // threadAnswered reports whether the answer on show is one about a thread, not a failure.
@@ -467,9 +499,7 @@ func cutBytes(s string, n int) (string, bool) {
 // askSpinner are the waiting screen's frames, one a second.
 var askSpinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
-func (m *Model) renderAsk() string {
-	w := max(m.width, 20)
-	name := m.askerName()
+func (v *askView) lines(m *Model, w, room int) []string {
 	if m.aq.phase != askAnswered {
 		secs := max(int(m.opt.Now().Sub(m.aq.started)/time.Second), 0)
 		wait := " " + askSpinner[secs%len(askSpinner)] + " 待っています… " + itoa(secs) + " 秒"
@@ -478,17 +508,13 @@ func (m *Model) renderAsk() string {
 		}
 		body := wrap(m.aq.label, " ", w)
 		body = append(body, wrap("「"+m.aq.question+"」", " ", w)...)
-		body = append(body, "", wait)
-		return m.frame("エージェントに相談中 ("+name+")", body, "esc やめる")
+		return append(body, "", wait)
 	}
-	keys := m.askKeys()
 	var body []string
 	body = append(body, wrap("Q: "+m.aq.question, " ", w)...)
 	body = append(body, wrap("対象: "+m.aq.label, " ", w)...)
 	body = append(body, rule("", w))
-	header := "エージェントの答え (" + name + ", " + askDuration(m.aq.answer.Took) + ")"
 	if m.aq.err != nil {
-		header = "エージェントに聞けませんでした (" + name + ")"
 		for _, l := range wrap(termsafe.String(m.aq.err.Error()), " ", w) {
 			body = append(body, stErr.Render(l))
 		}
@@ -499,9 +525,7 @@ func (m *Model) renderAsk() string {
 		}
 		body = append(body, stDim.Render(" ※ エージェントの答えです。中身を確かめてから使ってください"))
 	}
-	room := m.room(keys)
-	m.aq.off = max(min(m.aq.off, len(body)-room), 0)
-	return m.frame(header, body[m.aq.off:], keys)
+	return scrolled(body, &v.off, room)
 }
 
 // askDuration is d as the screens say it ("18 秒", "5 分", "1 分 30 秒").

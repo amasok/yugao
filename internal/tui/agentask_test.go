@@ -249,7 +249,7 @@ func TestAskDraftGitHub(t *testing.T) {
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	long := strings.Repeat("あ", review.MaxReplyBytes/3+10)
 	m.aq = askState{phase: askAnswered, seq: 4, target: app.AskTarget{Change: "chg_x", Thread: th.ID}, answer: agentask.Answer{Text: long}}
-	m.push(scrAsk)
+	m.pushView(&askView{})
 	press(m, "d")
 	if m.confirm == nil || m.input != nil {
 		t.Fatal("the reply draft there was not asked about")
@@ -311,7 +311,7 @@ func TestAskKeysCannotReply(t *testing.T) {
 		GitHub: &readmodel.ThreadGitHub{CanReply: false}}
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	m.aq = askState{phase: askAnswered, seq: 1, target: app.AskTarget{Change: "chg_x", Thread: th.ID}, answer: agentask.Answer{Text: "答え"}}
-	m.push(scrAsk)
+	m.pushView(&askView{})
 	if s := screenOf(m); strings.Contains(s, "d 返信の下書きにする") || !strings.Contains(s, "a もう一度聞く") {
 		t.Fatalf("keys:\n%s", s)
 	}

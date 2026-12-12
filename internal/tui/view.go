@@ -40,6 +40,13 @@ type screenView interface {
 	help(m *Model) []string
 }
 
+// mdView is a screen that draws Markdown (the drawings are asked for while it is on show,
+// Model.showsMD). showsMD reports whether it draws some now.
+type mdView interface {
+	view
+	showsMD(m *Model) bool
+}
+
 // legacy is a screen not moved yet: the switches draw it and handle its keys.
 type legacy screen
 

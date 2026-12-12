@@ -90,7 +90,7 @@ func TestAskAttackDraftRefusedWhenCannotReply(t *testing.T) {
 		GitHub: &readmodel.ThreadGitHub{CanReply: false}}
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	m.aq = askState{phase: askAnswered, seq: 1, target: app.AskTarget{Change: "chg_x", Thread: th.ID}, answer: agentask.Answer{Text: "返せない"}}
-	m.push(scrAsk)
+	m.pushView(&askView{})
 	press(m, "d")
 	if m.input != nil || m.confirm != nil {
 		t.Fatal("the reply's input opened on a thread that cannot be replied to")
@@ -109,7 +109,7 @@ func TestAskAttackDraftEmptyAndGone(t *testing.T) {
 	th := readmodel.Thread{ID: "thr_000004", State: "open"}
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	m.aq = askState{phase: askAnswered, seq: 1, target: app.AskTarget{Change: "chg_x", Thread: th.ID}, answer: agentask.Answer{Text: " \n\t "}}
-	m.push(scrAsk)
+	m.pushView(&askView{})
 	press(m, "d")
 	if m.input != nil || !strings.Contains(m.status, "答えが空") {
 		t.Fatalf("input %v, status %q", m.input != nil, m.status)
@@ -129,7 +129,7 @@ func TestAskAttackDraftInputEscAndFailedSave(t *testing.T) {
 	th := readmodel.Thread{ID: "thr_000005", State: "open"}
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	m.aq = askState{phase: askAnswered, seq: 3, target: app.AskTarget{Change: "chg_x", Thread: th.ID}, answer: agentask.Answer{Text: "答え"}}
-	m.push(scrAsk)
+	m.pushView(&askView{})
 	press(m, "d")
 	if m.input == nil || m.input.kind != inReply || m.input.fromAsk != 3 || m.input.body() != "答え" {
 		t.Fatalf("input = %+v", m.input)
@@ -164,7 +164,7 @@ func TestAskAttackLateAnswerOfOlderQuestion(t *testing.T) {
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.opt.Now = time.Now
 	m.aq = askState{phase: askWaiting, seq: 2, label: "L", question: "二つ目", started: time.Now()}
-	m.push(scrAsk)
+	m.pushView(&askView{})
 	m.Update(askDoneMsg{seq: 1, answer: agentask.Answer{Text: "一つ目の答え"}})
 	if m.aq.phase != askWaiting || m.aq.answer.Text != "" {
 		t.Fatalf("an older answer was taken: %+v", m.aq)
@@ -207,7 +207,7 @@ func TestAskAttackHostileAnswerNeverReachesScreen(t *testing.T) {
 			m := diffModel([]readmodel.DiffFile{sampleFile()})
 			m.opt.Now = time.Now
 			m.aq = askState{phase: askWaiting, seq: 1, label: "L", question: "Q", started: time.Now()}
-			m.push(scrAsk)
+			m.pushView(&askView{})
 			m.Update(askDoneMsg{seq: 1, answer: agentask.Answer{Text: text, Took: time.Second}})
 			if m.aq.phase != askAnswered {
 				t.Fatal("not answered")
@@ -262,7 +262,7 @@ func TestAskAttackHostileErrorNeverReachesScreen(t *testing.T) {
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.opt.Now = time.Now
 	m.aq = askState{phase: askWaiting, seq: 1, label: "L", question: "Q", started: time.Now()}
-	m.push(scrAsk)
+	m.pushView(&askView{})
 	m.Update(askDoneMsg{seq: 1, err: errors.New("失敗\x1b]52;c;aGk=\x07\x1b[2J‮終")})
 	assertScreenSafe(t, m.render())
 }
@@ -288,14 +288,14 @@ func TestAskAttackHugeAnswer(t *testing.T) {
 	m.opt.Now = time.Now
 	big := strings.Repeat("あいう えお、かきくけこ。\n", (agentask.MaxAnswer*2)/40)
 	m.aq = askState{phase: askWaiting, seq: 1, target: app.AskTarget{Change: "chg_x", Thread: th.ID}, label: "L", question: "Q", started: time.Now()}
-	m.push(scrAsk)
+	m.pushView(&askView{})
 	m.Update(askDoneMsg{seq: 1, answer: agentask.Answer{Text: big, Truncated: true}})
 	// The bound is in the CPU time of the process, not on the clock (#149): beside the
 	// parallel tests and other packages the clock runs on while the work waits for a core.
 	// The test is serial (archtest's serialTests): every goroutine of the process counts.
 	start, cpu0 := time.Now(), processCPU()
 	press(m, "ctrl+d", "ctrl+d", "j", "k", "g")
-	m.aq.off = 1 << 30 // (the end, where the notes are)
+	viewOf[*askView](m).off = 1 << 30 // (the end, where the notes are)
 	out := m.render()
 	if d := processCPU() - cpu0; d > 10*time.Second {
 		t.Fatalf("drawing a huge answer took %v of CPU time (%v on the clock)", d, time.Since(start))

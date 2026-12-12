@@ -92,7 +92,7 @@ func (tv *threadsView) key(m *Model, s string) tea.Cmd {
 	case "q", "esc":
 		m.pop()
 	case "j", "down":
-		tv.cur = min(tv.cur+1, n-1)
+		tv.cur = min(tv.cur+1, max(n-1, 0))
 	case "k", "up":
 		tv.cur = max(tv.cur-1, 0)
 	case "g":

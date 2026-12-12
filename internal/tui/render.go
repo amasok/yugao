@@ -504,8 +504,6 @@ func (m *Model) render() string {
 		return m.renderSend()
 	case scrReviewSend:
 		return m.renderReviewSend()
-	case scrAsk:
-		return m.renderAsk()
 	}
 	return m.renderList()
 }
@@ -561,8 +559,6 @@ func helpLines(m *Model, v view, ask string) []string {
 			"            c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る",
 			"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
 		}
-	case scrAsk:
-		lines = []string{" 相談の答え j/k・ctrl+d/ctrl+u・ctrl+f/ctrl+b 動く  d 返信の下書きにする (スレッドについて聞いたとき)  a もう一度聞く  esc 閉じる (待っているあいだは esc でやめる)"}
 	}
 	switch s {
 	case scrOverview, scrDiff, scrThread, scrResponse:

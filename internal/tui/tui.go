@@ -666,8 +666,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	m.banner = ""
 	m.status = ""
-	if m.cur() == scrAsk {
-		return m.askScreenKey(s)
+	// The question's screen takes ? and ctrl+r too: nothing but esc works while waiting.
+	if v, ok := m.top().(*askView); ok {
+		return v.key(m, s)
 	}
 	switch s {
 	case "?":
