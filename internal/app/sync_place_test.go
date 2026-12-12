@@ -10,16 +10,14 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// placeGit is a Git whose diff fails (only HasCommit and Diff are used by place).
-type placeGit struct {
-	Git
-	diffErr error
-}
-
-func (placeGit) HasCommit(context.Context, string) (bool, error) { return true, nil }
-
-func (g placeGit) Diff(context.Context, string, string) ([]anchor.File, error) {
-	return nil, g.diffErr
+// placeGit is a repository with the commits gh and local whose diff fails (only HasCommit
+// and Diff are used by place).
+func placeGit(gh, local string, diffErr error) *fakeGit {
+	g := newGit()
+	g.commits[gh] = fakeCommit{subject: "gh"}
+	g.commits[local] = fakeCommit{parents: []string{gh}, subject: "local"}
+	g.diffErr = diffErr
+	return g
 }
 
 // A diff git cannot give leaves the positions out, marked as changed locally, instead of
@@ -29,7 +27,7 @@ func TestPlaceWithoutDiff(t *testing.T) {
 	gh, local := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	read := review.PRRead{Snapshot: review.PRSnapshot{HeadOID: gh}, Threads: []review.GHThreadRead{{NodeID: "PRRT_1",
 		Anchor: &anchor.Anchor{Path: "a.go", Side: anchor.Right, StartLine: 2, Line: 2}, HeadStart: 2, HeadLine: 2}}}
-	s := &Sync{deps: deps{git: placeGit{diffErr: errors.New("差分が大きすぎます")}}}
+	s := &Sync{deps: deps{git: placeGit(gh, local, errors.New("差分が大きすぎます"))}}
 	got, err := s.place(context.Background(), read, local, false)
 	if err != nil {
 		t.Fatal(err)

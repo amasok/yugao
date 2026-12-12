@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,53 +12,6 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 )
-
-type attackLangRemote struct {
-	*langStubRemote
-	pushed    int
-	ensured   int
-	ensuredOp *outbox.Op
-	reviewed  int
-	resolved  int
-	requested int
-}
-
-func (r *attackLangRemote) Push(context.Context, outbox.PushPayload) outbox.Report {
-	r.pushed++
-	return outbox.Report{Outcome: outbox.Sent}
-}
-func (r *attackLangRemote) EnsurePending(_ context.Context, _ outbox.Op, body *outbox.Op) outbox.Report {
-	r.ensured++
-	r.ensuredOp = body
-	r.seen.Pending = &outbox.PendingReview{ID: "PRR_1"}
-	return outbox.Report{Outcome: outbox.Sent}
-}
-func (r *attackLangRemote) ReviewBody(context.Context, outbox.Op) outbox.Report {
-	r.reviewed++
-	return outbox.Report{Outcome: outbox.Sent}
-}
-func (r *attackLangRemote) Resolve(context.Context, outbox.Op) outbox.Report {
-	r.resolved++
-	return outbox.Report{Outcome: outbox.Sent}
-}
-func (r *attackLangRemote) RequestReviews(context.Context, outbox.Op) outbox.Report {
-	r.requested++
-	return outbox.Report{Outcome: outbox.Sent}
-}
-
-func (r *attackLangRemote) totalWrites() int {
-	return r.created + r.replied + r.pushed + r.ensured + r.reviewed + r.resolved + r.requested
-}
-
-type attackLangGit struct {
-	*langStubGit
-	taskFile outbox.TaskFile
-	taskErr  error
-}
-
-func (g *attackLangGit) TaskFile(context.Context, string) (outbox.TaskFile, error) {
-	return g.taskFile, g.taskErr
-}
 
 type attackLangStore struct {
 	mu sync.Mutex
@@ -111,17 +63,6 @@ func (t *attackLangTx) SetPRLinkSig(_ string, sig string) error {
 	return nil
 }
 
-type attackBusyLock struct {
-	mu sync.Mutex
-}
-
-func (l *attackBusyLock) LockSend(context.Context) (func(), error) {
-	if !l.mu.TryLock() {
-		return nil, ErrSendBusy
-	}
-	return l.mu.Unlock, nil
-}
-
 // Even when the signer passes (e.g. a bug or test stub), sendOne and sendRespond hold
 // every kind of operation if payload lang is tampered to any invalid value, without calling
 // any remote write.
@@ -168,11 +109,11 @@ func TestAttackSendBlocksAllOpsOnTamperedLang(t *testing.T) {
 				},
 				order: []string{"op_1", "op_2"},
 			}
-			rem := &attackLangRemote{langStubRemote: &langStubRemote{now: now, headOID: oidB}}
+			rem := stubRemote(now, oidB)
 			pb := &Publish{
-				deps:   deps{store: st, clock: fixedClock(now), rand: rand.Reader},
-				git:    &langStubGit{headOID: oidB, baseOID: oidA, pushURL: "https://github.com/octo/hello.git"},
-				remote: rem, lock: langStubLock{}, signer: langPassSigner{},
+				deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
+				git:    stubGit(oidB, oidA),
+				remote: rem, lock: &fakeLock{}, signer: &fakeSigner{any: true},
 			}
 			if _, err := pb.Send(ctx); err != nil {
 				t.Fatal(err)
@@ -180,8 +121,8 @@ func TestAttackSendBlocksAllOpsOnTamperedLang(t *testing.T) {
 			if st.ops["op_1"].State != outbox.Held || st.ops["op_1"].Result.Message != outbox.ErrBadLang.Error() {
 				t.Fatalf("bad=%q: op_1 = %+v, want Held with ErrBadLang", bad, st.ops["op_1"])
 			}
-			if rem.totalWrites() != 0 {
-				t.Fatalf("bad=%q: remote writes = %d, want 0", bad, rem.totalWrites())
+			if rem.writes() != 0 {
+				t.Fatalf("bad=%q: remote writes = %d, want 0", bad, rem.writes())
 			}
 		}
 	})
@@ -248,15 +189,12 @@ func TestAttackSendBlocksAllOpsOnTamperedLang(t *testing.T) {
 				if rk.kind == outbox.KindReviewBody {
 					seen.Pending = &outbox.PendingReview{ID: "PRR_1"}
 				}
-				rem := &attackLangRemote{langStubRemote: &langStubRemote{
-					now:     now,
-					headOID: oidB,
-					seen:    seen,
-				}}
+				rem := stubRemote(now, oidB)
+				rem.seen = seen
 				pb := &Publish{
-					deps:   deps{store: st, clock: fixedClock(now), rand: rand.Reader},
-					git:    &langStubGit{headOID: oidB, baseOID: oidA, pushURL: "https://github.com/octo/hello.git"},
-					remote: rem, lock: langStubLock{}, signer: langPassSigner{}, linker: langStubLinker{},
+					deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
+					git:    stubGit(oidB, oidA),
+					remote: rem, lock: &fakeLock{}, signer: &fakeSigner{any: true}, linker: fakeLinks{any: true},
 				}
 				if _, err := pb.Send(ctx); err != nil {
 					t.Fatal(err)
@@ -264,8 +202,8 @@ func TestAttackSendBlocksAllOpsOnTamperedLang(t *testing.T) {
 				if st.ops["op_1"].State != outbox.Held || st.ops["op_1"].Result.Message != outbox.ErrBadLang.Error() {
 					t.Fatalf("op_1 = %+v, want Held with ErrBadLang", st.ops["op_1"])
 				}
-				if rem.totalWrites() != 0 {
-					t.Fatalf("remote writes = %d, want 0", rem.totalWrites())
+				if rem.writes() != 0 {
+					t.Fatalf("remote writes = %d, want 0", rem.writes())
 				}
 			})
 		}
@@ -311,25 +249,24 @@ func TestAttackBodyToMakeIgnoresInvalidReviewBodyLang(t *testing.T) {
 		},
 		order: []string{"op_1", "op_2"},
 	}
-	rem := &attackLangRemote{langStubRemote: &langStubRemote{
-		now: now, headOID: oidB, seen: outbox.Seen{Found: true, PullRequestID: "PR_1", Open: true, At: now},
-	}}
+	rem := stubRemote(now, oidB)
+	rem.seen = outbox.Seen{Found: true, PullRequestID: "PR_1", Open: true, At: now}
 	pb := &Publish{
-		deps:   deps{store: st, clock: fixedClock(now), rand: rand.Reader},
-		git:    &langStubGit{headOID: oidB, baseOID: oidB, pushURL: "https://github.com/octo/hello.git"},
-		remote: rem, lock: langStubLock{}, signer: langPassSigner{}, linker: langStubLinker{},
+		deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
+		git:    stubGit(oidB, oidB),
+		remote: rem, lock: &fakeLock{}, signer: &fakeSigner{any: true}, linker: fakeLinks{any: true},
 	}
 	if _, err := pb.Send(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if rem.ensured != 1 || rem.ensuredOp != nil {
-		t.Fatalf("ensured = %d, ensuredOp = %+v, want 1 with nil body", rem.ensured, rem.ensuredOp)
+	if rem.called("EnsurePending") != 1 || rem.ensuredOp != nil {
+		t.Fatalf("ensured = %d, ensuredOp = %+v, want 1 with nil body", rem.called("EnsurePending"), rem.ensuredOp)
 	}
 	if st.ops["op_2"].State != outbox.Held || st.ops["op_2"].Result.Message != outbox.ErrBadLang.Error() {
 		t.Fatalf("op_2 = %+v, want Held with ErrBadLang", st.ops["op_2"])
 	}
-	if rem.reviewed != 0 {
-		t.Fatalf("reviewed = %d, want 0", rem.reviewed)
+	if rem.called("ReviewBody") != 0 {
+		t.Fatalf("reviewed = %d, want 0", rem.called("ReviewBody"))
 	}
 }
 
@@ -348,9 +285,9 @@ func TestAttackRecordRespondLangEdgeCases(t *testing.T) {
 			fixes:   map[string][]review.FixLink{"thr_1": {{ThreadID: "thr_1", OID: fixOID}}},
 		}
 		pb := &Publish{
-			deps:   deps{store: st, clock: fixedClock(now), rand: rand.Reader},
-			git:    &langStubGit{},
-			remote: &langStubRemote{now: now},
+			deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
+			git:    stubGit(strings.Repeat("b", 40), fixOID), // the fix in the head's history
+			remote: stubRemote(now, ""),
 		}
 		op := outbox.Op{
 			ID: "op_1", ChangeID: "chg_1", ApprovalKind: outbox.ApprovalRespond, Kind: outbox.KindReply,
@@ -380,9 +317,9 @@ func TestAttackRecordRespondLangEdgeCases(t *testing.T) {
 		fixes:   map[string][]review.FixLink{"thr_1": {{ThreadID: "thr_1", OID: fixOID}}},
 	}
 	pb := &Publish{
-		deps:   deps{store: st, clock: fixedClock(now), rand: rand.Reader},
-		git:    &langStubGit{},
-		remote: &langStubRemote{now: now},
+		deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
+		git:    stubGit(strings.Repeat("b", 40), fixOID), // the fix in the head's history
+		remote: stubRemote(now, ""),
 	}
 	op := outbox.Op{
 		ID: "op_1", ChangeID: "chg_1", ApprovalKind: outbox.ApprovalRespond, Kind: outbox.KindReply,
@@ -411,12 +348,9 @@ func TestAttackTaskLinkHeadingBoundaries(t *testing.T) {
 	jaSuffix := "\n\nAsana のタスク: " + link
 	boundaryBody := strings.Repeat("x", review.MaxDescriptionBytes-len(jaSuffix)+1)
 
-	alEn := approvalLocal{
-		git: &attackLangGit{
-			langStubGit: &langStubGit{},
-			taskFile:    outbox.TaskFile{Data: []byte(`{"task":"12345"}`), Where: ".asana.json"},
-		},
-	}
+	g := newGit()
+	g.taskFile, g.taskErr = outbox.TaskFile{Data: []byte(`{"task":"12345"}`), Where: ".asana.json"}, nil
+	alEn := approvalLocal{git: g}
 	i18n.SetDefaultForTests(t, i18n.En)
 	gotLink, note, _ := alEn.taskLink(ctx, review.Change{HeadBranch: "feat/x", Body: boundaryBody})
 	if gotLink != link || note != "" {
@@ -478,12 +412,11 @@ func TestAttackSendConcurrentRace(t *testing.T) {
 			order: []string{"op_1"},
 		},
 	}
-	var created atomic.Int32
-	rem := &attackConcurrentRemote{langStubRemote: &langStubRemote{now: now, headOID: oidB}, created: &created}
+	rem := stubRemote(now, oidB)
 	pb := &Publish{
-		deps:   deps{store: st, clock: fixedClock(now), rand: rand.Reader},
-		git:    &langStubGit{headOID: oidB, baseOID: oidA, pushURL: "https://github.com/octo/hello.git"},
-		remote: rem, lock: &attackBusyLock{}, signer: langPassSigner{},
+		deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
+		git:    stubGit(oidB, oidA),
+		remote: rem, lock: &fakeLock{}, signer: &fakeSigner{any: true},
 	}
 
 	var wg sync.WaitGroup
@@ -497,17 +430,7 @@ func TestAttackSendConcurrentRace(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if got := created.Load(); got != 1 {
+	if got := rem.called("Create"); got != 1 {
 		t.Fatalf("created = %d, want 1", got)
 	}
-}
-
-type attackConcurrentRemote struct {
-	*langStubRemote
-	created *atomic.Int32
-}
-
-func (r *attackConcurrentRemote) Create(context.Context, outbox.Op, []string) outbox.Report {
-	r.created.Add(1)
-	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{Number: 1, NodeID: "PR_1", URL: "https://github.com/octo/hello/pull/1"}}
 }

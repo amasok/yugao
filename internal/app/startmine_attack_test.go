@@ -44,88 +44,26 @@ func (s *attackMineStore) Update(_ context.Context, _ func(Tx) error) error {
 	return errors.New("unexpected store write")
 }
 
-type attackMineGit struct {
-	Git
-	calls         int
-	remote        string
-	remoteErr     error
-	defaultBranch string
-	owner, name   string
-	badBranches   map[string]error
-	oids          map[string]string
-	mergeBase     map[string]string
-	mergeBaseErr  map[string]error
-	mergeBases    []string
-}
+var mineNow = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 
-func (g *attackMineGit) DefaultRemote(context.Context) (string, error) {
-	g.calls++
-	return g.remote, g.remoteErr
-}
-
-func (g *attackMineGit) DefaultBranch(context.Context, string) string {
-	g.calls++
-	return g.defaultBranch
-}
-
-func (g *attackMineGit) Identity(context.Context, string) (string, string) {
-	g.calls++
-	return g.owner, g.name
-}
-
-func (g *attackMineGit) CheckBranch(_ context.Context, name string) error {
-	g.calls++
-	if err := g.badBranches[name]; err != nil {
-		return err
+// mineGit is a repository of remote (owner/name) with branches (name → oid).
+func mineGit(remote, owner, name string, branches map[string]string) *fakeGit {
+	g := newGit()
+	g.remote, g.owner, g.name, g.defaultBranch = remote, owner, name, ""
+	for b, oid := range branches {
+		g.branches[b] = oid
 	}
-	return nil
+	return g
 }
 
-func (g *attackMineGit) BranchOID(_ context.Context, name string) (string, error) {
-	g.calls++
-	if oid, ok := g.oids[name]; ok {
-		return oid, nil
-	}
-	return "", errors.New("no branch " + name)
+func mineReader(prs []review.OpenPR) *fakeReader {
+	return &fakeReader{clock: newClock(mineNow), prs: prs}
 }
 
-func (g *attackMineGit) MergeBase(_ context.Context, _, base, headOID string) (string, error) {
-	g.calls++
-	g.mergeBases = append(g.mergeBases, base)
-	if err := g.mergeBaseErr[base]; err != nil {
-		return "", err
-	}
-	if oid, ok := g.mergeBase[base]; ok {
-		return oid, nil
-	}
-	return "", errors.New("no merge base with " + base)
-}
-
-type attackMineReader struct {
-	PRReader
-	calls int
-	prs   []review.OpenPR
-	err   error
-	got   struct{ owner, name, head, base string }
-}
-
-func (r *attackMineReader) FindOpenPRs(_ context.Context, owner, name, head, base string) ([]review.OpenPR, error) {
-	r.calls++
-	r.got.owner, r.got.name, r.got.head, r.got.base = owner, name, head, base
-	return r.prs, r.err
-}
-
-func (r *attackMineReader) Now() time.Time { return time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC) }
-
-type attackMineLinker struct{}
-
-func (attackMineLinker) VerifyLink([]byte, string) (bool, error) { return true, nil }
-func (attackMineLinker) SignLink([]byte) (string, error)         { return "sig", nil }
-
-func newAttackMineSync(st *attackMineStore, g *attackMineGit, rd *attackMineReader, withSigner bool) *Sync {
-	sy := NewSync(st, g, fixedClock(time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)), rd, attackMineLinker{})
+func newAttackMineSync(st *attackMineStore, g *fakeGit, rd *fakeReader, withSigner bool) *Sync {
+	sy := NewSync(st, g, newClock(mineNow), rd, fakeLinks{any: true})
 	if withSigner {
-		sy.WithSigner(attackMineLinker{})
+		sy.WithSigner(fakeLinks{any: true})
 	}
 	return sy
 }
@@ -143,8 +81,8 @@ func TestAttackStartMineActorAndSignerRefused(t *testing.T) {
 		actor.Actor("unknown:x"),
 	} {
 		st := &attackMineStore{hasMeta: true, meta: review.RepoMeta{Owner: "octo", Name: "hello", Remote: "origin"}}
-		g := &attackMineGit{remote: "origin", owner: "octo", name: "hello"}
-		rd := &attackMineReader{}
+		g := mineGit("origin", "octo", "hello", nil)
+		rd := mineReader(nil)
 		sy := newAttackMineSync(st, g, rd, true)
 		if _, _, err := sy.StartMine(ctx, by, in); err == nil {
 			t.Errorf("actor %q was allowed", by)
@@ -155,8 +93,8 @@ func TestAttackStartMineActorAndSignerRefused(t *testing.T) {
 	}
 
 	st := &attackMineStore{hasMeta: true, meta: review.RepoMeta{Owner: "octo", Name: "hello", Remote: "origin"}}
-	g := &attackMineGit{remote: "origin", owner: "octo", name: "hello"}
-	rd := &attackMineReader{}
+	g := mineGit("origin", "octo", "hello", nil)
+	rd := mineReader(nil)
 	sy := newAttackMineSync(st, g, rd, false)
 	if _, _, err := sy.StartMine(ctx, actor.UserTUI, in); !errors.Is(err, ErrNoSigner) {
 		t.Fatalf("missing signer err = %v, want ErrNoSigner", err)
@@ -172,8 +110,8 @@ func TestAttackStartMineExpectAndRepoMetaGuards(t *testing.T) {
 	ctx := context.Background()
 	for _, expect := range []string{"other/wrong", "octo/hell", "oct/hello", "octo/hello2", "xocto/hello", "attacker/evil"} {
 		st := &attackMineStore{hasMeta: true, meta: review.RepoMeta{Owner: "octo", Name: "hello", Remote: "origin"}}
-		g := &attackMineGit{remote: "origin", owner: "octo", name: "hello"}
-		rd := &attackMineReader{}
+		g := mineGit("origin", "octo", "hello", nil)
+		rd := mineReader(nil)
 		sy := newAttackMineSync(st, g, rd, true)
 		_, _, err := sy.StartMine(ctx, actor.UserTUI, StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: expect})
 		var ms *MineStartError
@@ -187,8 +125,8 @@ func TestAttackStartMineExpectAndRepoMetaGuards(t *testing.T) {
 
 	// No repo_meta in store: falls back to git identity and refuses if remote was swapped.
 	st := &attackMineStore{hasMeta: false}
-	g := &attackMineGit{remote: "origin", owner: "attacker", name: "evil"}
-	rd := &attackMineReader{}
+	g := mineGit("origin", "attacker", "evil", nil)
+	rd := mineReader(nil)
 	sy := newAttackMineSync(st, g, rd, true)
 	_, _, err := sy.StartMine(ctx, actor.UserTUI, StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello"})
 	var ms *MineStartError
@@ -210,7 +148,7 @@ func TestAttackStartMineExpectAndRepoMetaGuards(t *testing.T) {
 
 	// Case-insensitive match proceeds to FindOpenPRs with repo_meta's owner/name.
 	st = &attackMineStore{hasMeta: true, meta: review.RepoMeta{Owner: "octo", Name: "hello", Remote: "origin"}}
-	rd = &attackMineReader{}
+	rd = mineReader(nil)
 	sy = newAttackMineSync(st, g, rd, true)
 	_, _, err = sy.StartMine(ctx, actor.UserTUI, StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "OCTO/HELLO"})
 	if !errors.As(err, &ms) || ms.Reason != MineNotOpen {
@@ -245,8 +183,8 @@ func TestAttackStartMinePRAndStoreGuards(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := &attackMineStore{hasMeta: true, meta: meta}
-			g := &attackMineGit{oids: map[string]string{"feat/y": strings.Repeat("a", 40)}}
-			rd := &attackMineReader{prs: tc.prs}
+			g := mineGit("", "", "", map[string]string{"feat/y": strings.Repeat("a", 40)})
+			rd := mineReader(tc.prs)
 			sy := newAttackMineSync(st, g, rd, true)
 			_, _, err := sy.StartMine(ctx, actor.UserTUI, tc.in)
 			var ms *MineStartError
@@ -265,8 +203,8 @@ func TestAttackStartMinePRAndStoreGuards(t *testing.T) {
 		meta:    meta,
 		changes: []review.Change{{ID: "chg_live", State: review.StatePublished, PRNumber: 2}},
 	}
-	gLinked := &attackMineGit{}
-	rdLinked := &attackMineReader{prs: []review.OpenPR{{Number: 2, Head: "feat/y", Base: "main", ByViewer: true}}}
+	gLinked := mineGit("", "", "", nil)
+	rdLinked := mineReader([]review.OpenPR{{Number: 2, Head: "feat/y", Base: "main", ByViewer: true}})
 	sy := newAttackMineSync(stLinked, gLinked, rdLinked, true)
 	_, _, err := sy.StartMine(ctx, actor.UserTUI, in)
 	var ms *MineStartError
@@ -283,7 +221,8 @@ func TestAttackStartMinePRAndStoreGuards(t *testing.T) {
 		meta:    meta,
 		changes: []review.Change{{ID: "chg_closed", State: review.StateClosed, PRNumber: 2}},
 	}
-	gNoBranch := &attackMineGit{oids: map[string]string{}}
+	gNoBranch := mineGit("", "", "", map[string]string{"feat/y": strings.Repeat("a", 40)})
+	gNoBranch.oidErr = map[string]error{"feat/y": errors.New("no branch feat/y")}
 	sy = newAttackMineSync(stClosed, gNoBranch, rdLinked, true)
 	_, _, err = sy.StartMine(ctx, actor.UserTUI, in)
 	if !errors.As(err, &ms) || ms.Reason != MineNoBranch {
@@ -325,13 +264,10 @@ func TestAttackCheckStartUsesExplicitBase(t *testing.T) {
 	ctx := context.Background()
 	headOID := strings.Repeat("a", 40)
 	baseOID := strings.Repeat("b", 40)
-	g := &attackMineGit{
-		remote:        "origin",
-		defaultBranch: "main",
-		oids:          map[string]string{"feat/x": headOID},
-		mergeBase:     map[string]string{"main": baseOID},
-		mergeBaseErr:  map[string]error{"develop": errors.New("no base develop")},
-	}
+	g := mineGit("origin", "", "", map[string]string{"feat/x": headOID, "main": baseOID, "develop": baseOID})
+	g.defaultBranch = "main"
+	g.mergeBase = map[string]string{"main": baseOID}
+	g.mergeBaseErr = map[string]error{"develop": errors.New("no base develop")}
 
 	if err := CheckStart(ctx, g, "feat/x", ""); err != nil {
 		t.Fatalf("CheckStart on default branch failed: %v", err)
