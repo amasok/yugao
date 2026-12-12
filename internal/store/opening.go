@@ -32,6 +32,9 @@ type opening struct {
 	// does not fail as busy when the machine's load makes one migration outlast
 	// busyTimeout (#149). TestBusyWait tests the default and that both follow busy.
 	busy time.Duration
+	// checkSchema, when set (by a test), runs when CrossSummary checks the schema (and not
+	// when it skips the checks of a schema it checked: checkedSchemas, #157).
+	checkSchema func()
 }
 
 // busyWait is how long a Store waits for the write lock: busyTimeout, unless a test set
