@@ -14,13 +14,13 @@ import (
 // the thread as addressed, as the CLI does, not as unresolved.
 func TestHandOffAddressedAndRequested(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	q, c := fakeFixture()
 	ctx := context.Background()
-	th, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "全体に一言"})
+	th, err := q.writes().AddComment(ctx, me, app.CommentInput{Change: c.ov.ID, Body: "全体に一言"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := start(t, f.options())
+	r := start(t, q.writeOptions())
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.waitFor("スレッド (")
@@ -29,12 +29,10 @@ func TestHandOffAddressedAndRequested(t *testing.T) {
 	r.key("y")
 	r.waitFor("エージェントに渡しました")
 
-	if _, err := f.other.Review.MarkAddressed(ctx, agent, th.ID, nil, "直しました"); err != nil {
+	if err := q.markAddressed(th.ID, "直しました"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "見てください"); err != nil {
-		t.Fatal(err)
-	}
+	q.requestReview(c.ov.ID, "見てください")
 	r.waitFor("エージェントがレビューを頼みました")
 	r.waitFor("スレッド (未解決 0・対応済み 1 / 全 1)")
 	if s := r.screen(); strings.Contains(s, "エージェントに渡しました") {

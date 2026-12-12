@@ -40,6 +40,7 @@ func plannedWithPlace(t *testing.T) (*crossFolder, CrossOptions) {
 // A branch of 200 characters: shown cut, started whole (the change's head is the whole
 // name, user:tui).
 func TestCrossPlannedAttackLongBranch(t *testing.T) {
+	t.Parallel()
 	cf, opt := plannedWithPlace(t)
 	long := "feat/" + strings.Repeat("y", 195)
 	gitfixture.At(t, cf.f.repo.Dir).Git("worktree", "add", "-q", "-b", long, filepath.Join(".worktrees", "long"), "main")
@@ -69,6 +70,7 @@ func TestCrossPlannedAttackLongBranch(t *testing.T) {
 // Another process starts the branch's review after the confirmation: opened as it was
 // started already, no second change.
 func TestCrossPlannedAttackExistsMeanwhile(t *testing.T) {
+	t.Parallel()
 	cf, opt := plannedWithPlace(t)
 	r := startCross(t, opt)
 	r.waitFor(".worktrees/add-cache")
@@ -101,6 +103,7 @@ func TestCrossPlannedAttackExistsMeanwhile(t *testing.T) {
 // A yugao/ put in place in the repository shown to have none, after the confirmation:
 // not made over, not migrated, the view reads again.
 func TestCrossPlannedAttackStorePutMeanwhile(t *testing.T) {
+	t.Parallel()
 	cf, opt := plannedWithPlace(t)
 	r := startCross(t, opt)
 	r.waitFor(".worktrees/search")
@@ -130,6 +133,7 @@ func TestCrossPlannedAttackStorePutMeanwhile(t *testing.T) {
 // The worktree's folder swapped for a link to another's after the confirmation: nothing
 // started.
 func TestCrossPlannedAttackWorktreeSwapped(t *testing.T) {
+	t.Parallel()
 	cf, opt := plannedWithPlace(t)
 	r := startCross(t, opt)
 	r.waitFor(".worktrees/add-cache")

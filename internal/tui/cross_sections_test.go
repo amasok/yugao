@@ -47,6 +47,7 @@ func cursorKey(t *testing.T, c *CrossModel) string {
 }
 
 func TestCrossSectionsHeadingsAndFirstCursor(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	s := crossScreen(c)
 	for _, want := range []string{"▾ 自分の変更 2", "▾ リポジトリの状態 1", "▾ ほかの人の PR", "▾ あなたに依頼 1", "▾ チームに依頼 1", "▸ 指定なし・見るだけ 1"} {
@@ -79,6 +80,7 @@ func TestCrossSectionsHeadingsAndFirstCursor(t *testing.T) {
 }
 
 func TestCrossSectionsFoldKeys(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	// z on a row folds its section and puts the cursor on the heading.
 	crossPress(c, "z")
@@ -146,6 +148,7 @@ func TestCrossSectionsFoldKeys(t *testing.T) {
 
 // What is folded stays in the model; a new one starts from the first state.
 func TestCrossSectionsFoldedStateIsTheModels(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "z")
 	c.clamp() // read again
@@ -160,6 +163,7 @@ func TestCrossSectionsFoldedStateIsTheModels(t *testing.T) {
 
 // The rows read again: the cursor stays on its row, even when rows come above it.
 func TestCrossSectionsCursorKeptOnReading(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "j")
 	if k := cursorKey(t, c); k != "c\x00api\x00c2" {
@@ -175,6 +179,7 @@ func TestCrossSectionsCursorKeptOnReading(t *testing.T) {
 }
 
 func TestCrossSectionsFitTheScreen(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "Z", "Z")
 	lines := strings.Split(c.View().Content, "\n")
@@ -198,6 +203,7 @@ func TestCrossSectionsFitTheScreen(t *testing.T) {
 // Z before the others' pull requests are read opens the sections not shown yet too: no
 // section stays folded once they are read.
 func TestCrossSectionsZOpensSectionsNotShownYet(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	others := c.others
 	c.others = nil
@@ -218,6 +224,7 @@ func TestCrossSectionsZOpensSectionsNotShownYet(t *testing.T) {
 
 // A repositories' section of notes only (the repositories have changes) shows no count.
 func TestCrossSectionsNotesOnlyHaveNoCount(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	sec := &crossSection{id: secRepos}
 	sec.add("  api  取り込めません", nil)

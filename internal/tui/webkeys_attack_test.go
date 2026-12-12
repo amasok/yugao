@@ -195,7 +195,7 @@ func (f failingKeys) Remove(id []byte) error {
 
 func startWebWith(t *testing.T, mk func(*memKeys) app.WebCredentials, regs app.WebRegistrar, open func(string) error) *webRun {
 	t.Helper()
-	f := newFixture(t)
+	q, _ := fakeFixture() // the list, read from the fakes (startWebSettle)
 	w := &webRun{keys: &memKeys{}, reg: newFakeReg()}
 	w.regs = &fakeRegistrar{reg: w.reg}
 	var creds app.WebCredentials = w.keys
@@ -205,7 +205,7 @@ func startWebWith(t *testing.T, mk func(*memKeys) app.WebCredentials, regs app.W
 	if regs == nil {
 		regs = w.regs
 	}
-	opt := f.options()
+	opt := q.options()
 	// y is taken at once (the wait for the browser: TestWebKeysYWaitsForTheBrowser).
 	opt.WebKeys = WebKeys{Enabled: true, Credentials: creds, Registrar: regs, OpenURL: open, Settle: time.Nanosecond}
 	w.run = start(t, opt)

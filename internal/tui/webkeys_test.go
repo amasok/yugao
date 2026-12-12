@@ -126,10 +126,12 @@ func startWeb(t *testing.T, enabled bool) *webRun {
 
 func startWebSettle(t *testing.T, enabled bool, settle time.Duration) *webRun {
 	t.Helper()
-	f := newFixture(t)
+	// The keys' screen is the TUI's own (the keys and the registration are fakes): the
+	// list it opens over is read from the fakes, no store or git (#147 段 6c).
+	q, _ := fakeFixture()
 	w := &webRun{keys: &memKeys{}, reg: newFakeReg()}
 	w.regs = &fakeRegistrar{reg: w.reg}
-	opt := f.options()
+	opt := q.options()
 	opt.WebKeys = WebKeys{Enabled: enabled, Credentials: w.keys, Registrar: w.regs,
 		OpenURL: func(string) error { w.opened.Add(1); return nil }, Settle: settle}
 	w.run = start(t, opt)

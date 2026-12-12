@@ -44,6 +44,7 @@ func (o *tuiFlakyOthers) Read(_ context.Context, _ []string, withOrg bool) (revi
 }
 
 func TestAttackCrossTUIFailedGTryOrgDoesNotClearRefusal(t *testing.T) {
+	t.Parallel()
 	clock := &tuiMoveClock{now: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)}
 	others := &tuiFlakyOthers{orgRefused: true}
 	cross := app.NewCross(tuiFixedFolders{repos: []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}}},
@@ -87,6 +88,7 @@ func TestAttackCrossTUIFailedGTryOrgDoesNotClearRefusal(t *testing.T) {
 }
 
 func TestAttackCrossTUIOrgReadsConcurrentRace(t *testing.T) {
+	t.Parallel()
 	clock := &tuiMoveClock{now: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)}
 	others := &tuiFlakyOthers{orgRefused: true}
 	cross := app.NewCross(tuiFixedFolders{repos: []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}}},

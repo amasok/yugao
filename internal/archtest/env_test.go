@@ -431,7 +431,15 @@ var parallelPackages = []string{
 // as a whole (a pattern of filepath.Match on the file's name, with why): the rules are not
 // checked in them. Their helpers that the other tests call are still followed.
 var serialFiles = map[string][]struct{ pattern, why string }{
-	"internal/tui":      {{"cross*_test.go", "the cross-repo view: t.Setenv of XDG, HOME, PATH (段 6)"}},
+	// The cross-repo view's files that set the process's environment (the others run in
+	// parallel on the fixture's Env, #147 段 6c).
+	"internal/tui": {
+		{"cross_registry_test.go", "t.Setenv of XDG, HOME, PATH, GHQ_ROOT: the registration and ghq's root"},
+		{"cross_registry_attack_test.go", "t.Setenv of XDG: the registration"},
+		{"cross_team_attack_test.go", "t.Setenv of XDG_STATE_HOME, XDG_CONFIG_HOME"},
+		{"cross_mine_test.go", "t.Setenv of XDG (newMineEnv), wire opened without WithEnv"},
+		{"cross_mine_attack_test.go", "newMineEnv's t.Setenv of XDG, wire opened without WithEnv"},
+	},
 	"internal/mdrender": {{"environ_test.go", "t.Setenv: drawing does not read GLAMOUR_STYLE, NO_COLOR, COLORTERM"}},
 	"internal/gitrepo": {
 		// git reads the process's environment (osEnv): these set it for git to see.
@@ -488,8 +496,13 @@ var serialTests = map[string]map[string]string{
 	"internal/tui": {
 		// The default language, changed to see that a model does not follow it (its
 		// language is Options.Lang): without the change there is nothing to see.
-		"TestModelLanguage":     "i18n.SetDefaultForTests: a model does not follow the default",
-		"TestModelKeepsItsLang": "i18n.SetDefaultForTests: a model does not follow the default",
+		"TestModelLanguage": "i18n.SetDefaultForTests: a model does not follow the default",
+		// The cross-repo view in English (i18n.SetDefaultForTests: app's texts).
+		"TestCrossSectionsEnglish":                              "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossSectionsAttackEnglishKeys":                    "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossTeamSubheadings80x24AndEnglish":               "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossTeamAttackMixedKnownUnknownOwnersAndFallback": "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestModelKeepsItsLang":                                 "i18n.SetDefaultForTests: a model does not follow the default",
 		// What the process shares: the bytes allocated (runtime.MemStats) and the goroutines.
 		"TestBigDiffDrawsFast":         "runtime.MemStats: the bytes a frame allocates",
 		"TestPreviewNoGoroutineGrowth": "runtime.NumGoroutine",
