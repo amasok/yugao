@@ -109,6 +109,7 @@ func TestMigration7KeepsOutboxAndReplies(t *testing.T) {
 // A reply posted to the pending review is read back stacked; the sync's states are written
 // only to a posted reply that was stacked.
 func TestReplyOnPending(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	th := review.Thread{ID: th1, ChangeID: chg1, State: review.ThreadOpen, Origin: review.OriginGitHub,
 		CreatedBy: "github:rev", CreatedAt: t0, UpdatedAt: t0, GH: review.GHThread{NodeID: "PRRT_1", Subject: review.SubjectLine}}

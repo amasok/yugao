@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -17,6 +18,7 @@ import (
 // code span, a heading, a table cell, an emphasis, a quote, a list item, fenced code, an HTML
 // block, a reference definition. The payloads are built from entities and from raw bytes.
 func TestAttackPayloadsEverywhere(t *testing.T) {
+	t.Parallel()
 	payloads := []string{
 		"&#27;]8;;https://evil.example&#7;X&#27;]8;;&#7;",
 		"&#x1b;]52;c;aGVsbG8=&#x1b;\\",
@@ -94,6 +96,7 @@ func TestAttackPayloadsEverywhere(t *testing.T) {
 // A link whose text and URL differ always shows the URL. A URL with a newline or spaces is
 // on one line and is still readable as a whole.
 func TestAttackLinkURLVisible(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name, body string
 		want       []string
@@ -134,6 +137,7 @@ func TestAttackLinkURLVisible(t *testing.T) {
 // A URL longer than the limit is cut at 2,048 characters (not bytes), in any script, with
 // a newline or control character in it.
 func TestAttackURLClipBoundary(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{MaxURLRunes - 1, MaxURLRunes, MaxURLRunes + 1} {
 		u := "https://x.example/" + strings.Repeat("あ", n-len("https://x.example/"))
 		if got := []rune(clipURL(u)); (n <= MaxURLRunes && string(got) != u) || (n > MaxURLRunes && len(got) != MaxURLRunes+1) {
@@ -201,6 +205,7 @@ func TestAttackUnknownNodesWriteNothing(t *testing.T) {
 // Content must not vanish: footnote text, HTML block text and reference definitions are
 // either shown or turned into text, not dropped without a trace.
 func TestAttackNoSilentContentLoss(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ body, want string }{
 		{"<div>secret-div</div>", "secret-div"},
 		{"<!-- hidden-comment -->", "hidden-comment"},
@@ -220,8 +225,11 @@ func TestAttackNoSilentContentLoss(t *testing.T) {
 }
 
 // Boundaries around the 65,536-byte limit, counted on the body as given (before termsafe).
+// A body at the limit is drawn within Render's 2-second wait, counted in the CPU time of the
+// drawing (cpuRenderer, #149).
 func TestAttackBodyBoundary(t *testing.T) {
-	r := New()
+	t.Parallel()
+	r := cpuRenderer(t, defaultWait, nil)
 	for _, n := range []int{0, 1, MaxBodyBytes - 1, MaxBodyBytes, MaxBodyBytes + 1} {
 		body := strings.Repeat("a", n)
 		want := Rendered
@@ -239,8 +247,9 @@ func TestAttackBodyBoundary(t *testing.T) {
 	if got := r.Render(context.Background(), strings.Repeat("あ", MaxBodyBytes/3+1), 80, Dark); got.Reason != TooLarge {
 		t.Errorf("multi-byte over limit: %v", got.Reason)
 	}
-	// A body at the limit that is all markup must not hang.
-	start := time.Now()
+	// A body at the limit that is all markup must not hang: the drawings, each waited for to
+	// its end, take at most 60 seconds of CPU time together.
+	var spent atomic.Int64
 	for _, b := range []string{
 		strings.Repeat("*a ", MaxBodyBytes/3),
 		strings.Repeat("[a](b) ", MaxBodyBytes/7),
@@ -252,61 +261,69 @@ func TestAttackBodyBoundary(t *testing.T) {
 		strings.Repeat("- a\n", MaxBodyBytes/4),
 		strings.Repeat("[a]: b\n", MaxBodyBytes/7),
 	} {
-		res := New().Render(context.Background(), b, 80, Dark)
+		res := cpuRenderer(t, time.Hour, &spent).Render(context.Background(), b, 80, Dark)
 		assertTerminalSafe(t, res.Text)
 	}
-	if d := time.Since(start); d > 60*time.Second {
-		t.Errorf("took %v", d)
+	if d := time.Duration(spent.Load()); d > 60*time.Second {
+		t.Errorf("took %v of CPU", d)
 	}
 }
 
 // Many reference definitions: Source adds only those a block mentions, so the cost does not
-// explode, and a definition cannot smuggle a second block in.
+// explode, and a definition cannot smuggle a second block in. The cost is the time of the
+// Sources as the definitions grow 8 times (assertLinear), not against a budget. (Parsing
+// definitions that follow each other takes goldmark time growing with the square of their
+// number, so NewDoc is not timed here.)
 func TestAttackManyDefinitions(t *testing.T) {
-	var b strings.Builder
-	b.WriteString("see [a0][d0] and [a1][d1]\n\n")
-	for i := 0; i < 20000; i++ {
-		fmt.Fprintf(&b, "[d%d]: https://x.example/%d\n", i, i)
+	doc := func(t *testing.T, src string) *Doc {
+		t.Helper()
+		d, err := NewDoc([]byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
 	}
-	start := time.Now()
-	d, err := NewDoc([]byte(b.String()))
-	if err != nil {
-		t.Fatal(err)
+	sources := func(d *Doc) func() {
+		return func() {
+			for i := range d.Blocks {
+				_ = d.Source(i)
+			}
+		}
 	}
-	src := d.Source(0)
-	if strings.Count(src, "[d") > 8 {
-		t.Errorf("Source pulled in too many definitions: %d", strings.Count(src, "[d"))
-	}
-	for i := range d.Blocks {
-		_ = d.Source(i)
-	}
-	if e := time.Since(start); e > 10*time.Second {
-		t.Errorf("took %v", e)
-	}
-	// Every paragraph mentioning the label gets it; 5,000 such paragraphs with 5,000 defs.
-	var c strings.Builder
-	for i := 0; i < 2000; i++ {
-		fmt.Fprintf(&c, "[x][d%d]\n\n", i)
-	}
-	for i := 0; i < 2000; i++ {
-		fmt.Fprintf(&c, "[d%d]: https://x.example/%d\n", i, i)
-	}
-	start = time.Now()
-	d, err = NewDoc([]byte(c.String()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := range d.Blocks {
-		_ = d.Source(i)
-	}
-	if e := time.Since(start); e > 10*time.Second {
-		t.Errorf("quadratic Source: %v", e)
-	}
+	// One paragraph mentioning two of n definitions (1,250 and 10,000).
+	assertLinear(t, "Source of a block among many definitions", 1250, func(n int) func() {
+		var b strings.Builder
+		b.WriteString("see [a0][d0] and [a1][d1]\n\n")
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&b, "[d%d]: https://x.example/%d\n", i, i)
+		}
+		d := doc(t, b.String())
+		if src := d.Source(0); strings.Count(src, "[d") > 8 {
+			t.Errorf("Source pulled in too many definitions: %d", strings.Count(src, "[d"))
+		}
+		return sources(d)
+	})
+	// Every paragraph mentioning the label gets it; n such paragraphs with n defs.
+	assertLinear(t, "quadratic Source", 250, func(n int) func() {
+		var c strings.Builder
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&c, "[x][d%d]\n\n", i)
+		}
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&c, "[d%d]: https://x.example/%d\n", i, i)
+		}
+		d := doc(t, c.String())
+		if got := d.Source(n - 1); !strings.Contains(got, fmt.Sprintf("[d%d]: https://x.example/%d\n", n-1, n-1)) {
+			t.Errorf("paragraph %d lacks its definition: %q", n-1, got)
+		}
+		return sources(d)
+	})
 }
 
 // Source of a code block must stay one block: a fence in front matter, a definition label
 // that looks like markup.
 func TestAttackSourceStaysOneBlock(t *testing.T) {
+	t.Parallel()
 	for _, src := range []string{
 		"---\na: ```\nb: ````\n---\n\nx\n",
 		"---\n```\n---\n",
@@ -332,6 +349,7 @@ func TestAttackSourceStaysOneBlock(t *testing.T) {
 // Ordered list numbers: large, zero, huge and nested numbers must keep the item in the
 // list and the nested content nested.
 func TestAttackRenumber(t *testing.T) {
+	t.Parallel()
 	for _, src := range []string{
 		"9. a\n10. b\n11. c\n",
 		"0. a\n1. b\n",
@@ -363,6 +381,7 @@ func TestAttackRenumber(t *testing.T) {
 // Randomized Markdown: Blocks never overlap, are in order, cover every non-blank line,
 // and never panic; Render of every Source is terminal safe.
 func TestAttackBlocksRandom(t *testing.T) {
+	t.Parallel()
 	frags := []string{
 		"# h", "## h", "Title", "=====", "-----", "---", "***", "- a", "* b", "+ c", "1. x", "2) y",
 		"  - nested", "    code", "\tcode", "> q", ">> qq", "> - li", "```", "```go", "~~~", "````",
@@ -446,6 +465,7 @@ func checkBlocks(t *testing.T, src string) {
 
 // Blocks is the top level only: a nested thing never makes a block of its own.
 func TestAttackBlocksNestedSpecifics(t *testing.T) {
+	t.Parallel()
 	type B = Block
 	for _, tt := range []struct {
 		name, src string
@@ -521,35 +541,44 @@ func TestAttackNewDocBoundaries(t *testing.T) {
 	if _, err := NewDoc([]byte(strings.Repeat("\r", MaxFileBytes+1))); err != ErrTooLarge {
 		t.Errorf("CR file: %v", err)
 	}
-	start := time.Now()
-	for _, src := range []string{
-		strings.Repeat("a\n", MaxFileBytes/2),
-		strings.Repeat("```\n", MaxFileBytes/4),
-		strings.Repeat("# h\n", MaxFileBytes/4),
-		strings.Repeat("    c\n\n", MaxFileBytes/7),
-		strings.Repeat("[a]: b\n\n", MaxFileBytes/8),
-		strings.Repeat("<div>\n\n", MaxFileBytes/7),
-		strings.Repeat("- a\n  - b\n    - c\n", MaxFileBytes/18),
-		strings.Repeat("a\r\n", MaxFileBytes/3),
-		"---\n" + strings.Repeat("k: v\n", MaxFileBytes/5),
+	// Each input, at an eighth of the size the file may have and at a 64th of it, takes
+	// NewDoc and the first Sources time growing with its size, not with its square
+	// (assertLinear).
+	for _, tt := range []struct {
+		name string
+		full int // how many times the unit fills the file
+		src  func(n int) string
+	}{
+		{"lines", MaxFileBytes / 2, func(n int) string { return strings.Repeat("a\n", n) }},
+		{"fences", MaxFileBytes / 4, func(n int) string { return strings.Repeat("```\n", n) }},
+		{"headings", MaxFileBytes / 4, func(n int) string { return strings.Repeat("# h\n", n) }},
+		{"indented code", MaxFileBytes / 7, func(n int) string { return strings.Repeat("    c\n\n", n) }},
+		{"definitions", MaxFileBytes / 8, func(n int) string { return strings.Repeat("[a]: b\n\n", n) }},
+		{"html", MaxFileBytes / 7, func(n int) string { return strings.Repeat("<div>\n\n", n) }},
+		{"nested lists", MaxFileBytes / 18, func(n int) string { return strings.Repeat("- a\n  - b\n    - c\n", n) }},
+		{"crlf", MaxFileBytes / 3, func(n int) string { return strings.Repeat("a\r\n", n) }},
+		{"front matter", MaxFileBytes / 5, func(n int) string { return "---\n" + strings.Repeat("k: v\n", n) }},
 	} {
-		d, err := NewDoc([]byte(src))
-		if err == nil {
-			for i := range d.Blocks {
-				if i > 200 {
-					break
+		assertLinear(t, tt.name, tt.full/8/growth, func(n int) func() {
+			src := []byte(tt.src(n))
+			return func() {
+				d, err := NewDoc(src)
+				if err == nil {
+					for i := range d.Blocks {
+						if i > 200 {
+							break
+						}
+						_ = d.Source(i)
+					}
 				}
-				_ = d.Source(i)
 			}
-		}
-	}
-	if d := time.Since(start); d > 30*time.Second {
-		t.Errorf("took %v", d)
+		})
 	}
 }
 
 // Source and Blocks have no state shared between calls: concurrent use of a Doc is fine.
 func TestAttackDocConcurrentSource(t *testing.T) {
+	t.Parallel()
 	d, err := NewDoc([]byte("# a\n\n1. x\n2. y\n\n[l][r]\n\n[r]: https://x.example\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -632,6 +661,7 @@ func TestAttackResizeAndCancel(t *testing.T) {
 // A slow draw (hook) is remembered as TooSlow for any width or theme of the same body; a
 // panic is not remembered as slow; Cached reports both without drawing.
 func TestAttackSlowBodyAnyWidth(t *testing.T) {
+	t.Parallel()
 	r := New()
 	r.slow = 20 * time.Millisecond
 	calls := 0
@@ -667,6 +697,7 @@ func TestAttackSlowBodyAnyWidth(t *testing.T) {
 // not trusted either: what Render returns must be safe whatever draw returned? The draw step
 // is the only thing that cleans, so this checks the real one on hostile Markdown instead.
 func TestAttackRandomMarkdownIsSafe(t *testing.T) {
+	t.Parallel()
 	frags := []string{
 		"&#27;", "&#x9b;", "\x1b", "\x1b]8;;u\x07", "\u009d", "[", "](", ")", "<", ">", "`", "*", "_", "~~", "!", "#", "|", "---",
 		"\n", "\n\n", " ", "> ", "- ", "1. ", "a", "link", "http://x.y/", "<b>", "</b>", "&amp;", "&lt;", "\\", "[x]: y\n", "[^1]", "\t",

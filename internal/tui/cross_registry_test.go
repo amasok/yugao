@@ -382,6 +382,7 @@ func TestCrossRegistryEnglish(t *testing.T) {
 }
 
 func TestCrossRegistrySingleLineSanitizationAndLabelCache(t *testing.T) {
+	t.Parallel() // (the view's own state: no environment, no wire)
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	c := NewCross(context.Background(), CrossOptions{
 		Home:       "/home/me",

@@ -29,7 +29,7 @@ type CrossOptions struct {
 	// Lang is the display language, decided once by cmd/yugao's decideLang. The zero
 	// value is Japanese. A repository gone into gets its own (Options.Lang, from Enter).
 	Lang  i18n.Lang
-	Cross *app.Cross
+	Cross CrossRepos
 	// Folder is the launched folder's real path (used for folder scan tab and crumb).
 	Folder string
 	// Home is the user's home folder for shortening disambiguated paths ("": none, nothing

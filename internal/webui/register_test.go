@@ -230,16 +230,44 @@ func TestRegistrationInterruptedBeforeTheKey(t *testing.T) {
 	}
 }
 
-// (The timeout is long next to startReg's first GET, which takes longer when the tests run
-// in parallel on few CPUs.)
+// The timeout's timer is a fakeTimers (faketimer_test.go): startReg's first GET may take
+// longer than the timeout on a loaded machine (#149).
 func TestRegistrationTimesOut(t *testing.T) {
 	t.Parallel()
-	c := startReg(t, RegisterOptions{Timeout: 2 * time.Second})
+	const timeout = 2 * time.Second
+	ft := &fakeTimers{}
+	c := startReg(t, RegisterOptions{Timeout: timeout, afterFunc: ft.afterFunc})
+	ft.advance(timeout - time.Millisecond)
+	select {
+	case <-c.reg.finished:
+		t.Fatal("timed out before the timeout")
+	default:
+	}
+	ft.advance(time.Millisecond)
 	if _, err := received(t, c.reg); !errors.Is(err, app.ErrWebRegistrationTimeout) {
 		t.Errorf("Received = %v", err)
 	}
 	select {
 	case <-c.reg.Done():
+	case <-time.After(10 * time.Second):
+		t.Error("the server did not stop")
+	}
+}
+
+// The default timer (time.AfterFunc) times the registration out on the wall clock. No
+// request is made, so nothing has to happen before the timeout, however loaded the machine.
+func TestRegistrationTimesOutOnTheWallClock(t *testing.T) {
+	t.Parallel()
+	reg, err := StartRegistration(context.Background(), RegisterOptions{Timeout: 300 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(reg.Close)
+	if _, err := received(t, reg); !errors.Is(err, app.ErrWebRegistrationTimeout) {
+		t.Errorf("Received = %v", err)
+	}
+	select {
+	case <-reg.Done():
 	case <-time.After(10 * time.Second):
 		t.Error("the server did not stop")
 	}

@@ -112,7 +112,22 @@ func list(t *testing.T, dir string) []string {
 
 func readSummary(t *testing.T, c string) (int, error) {
 	t.Helper()
-	return readSummaryWith(t, osOpening(), c)
+	return readSummaryWith(t, heldDeadline(t), c)
+}
+
+// heldDeadline is osOpening with a deadline of the readings that does not end on the
+// machine's clock (it ends with the test's context): a test of what is read, not of the
+// deadline, does not fail with ErrTimeout when the machine is loaded (#149). The deadline
+// asked must still be CrossTimeout. TestCrossSummaryDeadline tests the deadline itself.
+func heldDeadline(t *testing.T) *opening {
+	o := osOpening()
+	o.deadline = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+		if d != CrossTimeout {
+			t.Errorf("deadline asked = %v, want %v", d, CrossTimeout)
+		}
+		return context.WithCancel(ctx)
+	}
+	return o
 }
 
 // readSummaryWith is readSummary, the store opened with o (a test's hooks).
@@ -131,6 +146,7 @@ const change = `INSERT INTO changes (id, role, base_branch, head_branch, start_o
   created_by, created_at, updated_at) VALUES `
 
 func TestReadOnlyNoDataMakesNothing(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, false)
 	before := list(t, c)
 	if _, err := readSummary(t, c); !errors.Is(err, ErrNoData) {
@@ -176,6 +192,7 @@ func TestReadOnlyOtherVersionsAreNotMigrated(t *testing.T) {
 }
 
 func TestCrossSummaryReadsTheLiveChanges(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	now := time.Now().UTC()
 	at := func(d time.Duration) string { return fmtTime(now.Add(d)) }
@@ -198,7 +215,7 @@ func TestCrossSummaryReadsTheLiveChanges(t *testing.T) {
   ('o2','c1','a2','respond_pr',1,'push_branch','{}','d','user:tui','x','U','me','held','2','2'),
   ('o3','c1','a2','respond_pr',2,'reply_thread','{}','d','user:tui','x','U','me','pending','2','2')`,
 	)
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,13 +247,14 @@ func TestCrossSummaryReadsTheLiveChanges(t *testing.T) {
 }
 
 func TestCrossSummaryBoundsTheChanges(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	long := strings.Repeat("あ", 1000)
 	rawExec(t, c, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 60)
 INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title,
   created_by, created_at, updated_at)
 SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','`+long+`','agent:cli','x', printf('2026-01-01T00:00:%02d.000000000Z', i) FROM n`)
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,6 +272,7 @@ SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','`+long+`','a
 }
 
 func TestCrossSummaryLinkedPRs(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c,
 		change+`('c1','mine','main','feat/a','o','o','o','user',1,'published','A','agent:cli','1','1')`,
@@ -263,7 +282,7 @@ func TestCrossSummaryLinkedPRs(t *testing.T) {
 		`UPDATE changes SET pr_number = 20 WHERE id = 'c2'`,
 		`UPDATE changes SET pr_number = 30 WHERE id = 'c3'`,
 	)
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +301,7 @@ func TestCrossSummaryLinkedPRs(t *testing.T) {
 INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title,
   pr_number, created_by, created_at, updated_at)
 SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', i, 'agent:cli','x','x' FROM n`)
-	r1, err := OpenReadOnly(bg, c1000)
+	r1, err := heldDeadline(t).openReadOnly(bg, c1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +312,7 @@ SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', i, 
 	}
 	rawExec(t, c1000, change+`('c1001','mine','main','b1001','o','o','o','user',0,'published','t','agent:cli','x','x')`,
 		`UPDATE changes SET pr_number = 1001 WHERE id = 'c1001'`)
-	r2, err := OpenReadOnly(bg, c1000)
+	r2, err := heldDeadline(t).openReadOnly(bg, c1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,6 +324,7 @@ SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', i, 
 }
 
 func TestReadOnlyRefusesSwappedOrWidePlaces(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, c string){
 		"symlinked db": func(t *testing.T, c string) {
 			other := gitDir(t, true)
@@ -372,6 +392,7 @@ func TestReadOnlyRefusesSwappedOrWidePlaces(t *testing.T) {
 
 // A value over the connection's length limit is refused, not read whole.
 func TestReadOnlyRefusesAHugeValue(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c, change+`('c1','mine','main','b','o','o','o','user',0,'open', printf('%.*c', 3000000, 'x'),'agent:cli','x','x')`)
 	if _, err := readSummary(t, c); !errors.Is(err, ErrTooBigValue) {
@@ -381,6 +402,7 @@ func TestReadOnlyRefusesAHugeValue(t *testing.T) {
 
 // The read-only connection attaches no database (ATTACH would make the file).
 func TestReadOnlyAttachesNothing(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	ro, err := OpenReadOnly(bg, c)
 	if err != nil {
@@ -397,6 +419,7 @@ func TestReadOnlyAttachesNothing(t *testing.T) {
 }
 
 func TestOpenExistingWritesAndChecksTriggersAgain(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	s, err := OpenExisting(bg, c)
 	if err != nil {
@@ -413,6 +436,7 @@ func TestOpenExistingWritesAndChecksTriggersAgain(t *testing.T) {
 }
 
 func TestOpenExistingRefusesARollbackJournal(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c, `PRAGMA journal_mode = DELETE`)
 	before := sum(t, Path(c))
@@ -561,6 +585,7 @@ func TestOpenedFileIsTheCheckedOne(t *testing.T) {
 // checks, put back before the checks after opening) is found too: the path SQLite says it
 // opened is compared with the checked names, not with their links resolved.
 func TestOpenedGitFolderIsTheCheckedOne(t *testing.T) {
+	t.Parallel()
 	for name, open := range map[string]func(o *opening, c string) error{
 		"read only": func(o *opening, c string) error { _, err := readSummaryWith(t, o, c); return err },
 		"existing": func(o *opening, c string) error {

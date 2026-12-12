@@ -157,7 +157,8 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 }
 
 // Several processes (here, stores) opening a new file at once each apply every migration
-// exactly once.
+// exactly once. They wait for the one that migrates as long as the test runs (heldBusy),
+// whatever the load.
 func TestConcurrentOpenMigratesOnce(t *testing.T) {
 	withMigrations(t, sample)
 	ctx := context.Background()
@@ -168,7 +169,7 @@ func TestConcurrentOpenMigratesOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s, err := Open(ctx, path)
+			s, err := heldBusy(t).openPath(ctx, path)
 			if err != nil {
 				errs <- err
 				return
@@ -195,6 +196,7 @@ func TestConcurrentOpenMigratesOnce(t *testing.T) {
 
 // The real migrations open: an empty path becomes a store at their version.
 func TestOpenWithTheRealMigrations(t *testing.T) {
+	t.Parallel()
 	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)

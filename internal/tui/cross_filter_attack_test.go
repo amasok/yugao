@@ -16,6 +16,7 @@ func headerLine(c *CrossModel) string {
 
 // The counts at the top right are of everything, whatever the filters.
 func TestCrossFilterAttackHeaderCountsUnfiltered(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	c.others.Viewer = "kai"
 	before := headerLine(c)
@@ -36,6 +37,7 @@ func TestCrossFilterAttackHeaderCountsUnfiltered(t *testing.T) {
 
 // A folded section still shows the count of the matches.
 func TestCrossFilterAttackFoldedCounts(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "z") // folds the changes
 	typeFilter(c, "login")
@@ -54,6 +56,7 @@ func TestCrossFilterAttackFoldedCounts(t *testing.T) {
 
 // Cursor after r, u and esc is the first row, not a heading; G/end stay on the last row.
 func TestCrossFilterAttackCursorAfterKeys(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "G")
 	if k := cursorKey(t, c); k != "o\x00api\x0077" {
@@ -89,6 +92,7 @@ func TestCrossFilterAttackCursorAfterKeys(t *testing.T) {
 
 // esc while typing clears only the typed text; r/u stay.
 func TestCrossFilterAttackEscWhileTyping(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "r") // on api's first change
 	crossPress(c, "u")
@@ -111,6 +115,7 @@ func TestCrossFilterAttackEscWhileTyping(t *testing.T) {
 
 // While typing, the typed text is on the typing line, not repeated as a filter part.
 func TestCrossFilterAttackTypingLine(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "/", "l", "o")
 	s := crossScreen(c)
@@ -122,6 +127,7 @@ func TestCrossFilterAttackTypingLine(t *testing.T) {
 // The others' section is hidden while filtering when it is loading, failed or not read;
 // and shown again when the filter goes.
 func TestCrossFilterAttackOthersStates(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		set  func(c *CrossModel)
@@ -162,6 +168,7 @@ func TestCrossFilterAttackOthersStates(t *testing.T) {
 // The planned section: shown with matching rows and "n / total"; hidden when the read is
 // not done, failed, or nothing matches; no count with no rows and no filter.
 func TestCrossFilterAttackPlanned(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	c.reg.Worktrees = ".worktrees"
 	c.planned = &readmodel.StatusPlanned{State: readmodel.PlannedOK, Rows: []readmodel.PlannedRow{
@@ -217,6 +224,7 @@ func TestCrossFilterAttackPlanned(t *testing.T) {
 
 // The others' read notes of another repository do not show under a repository filter.
 func TestCrossFilterAttackOthersNotesByRepo(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	c.others.Notes = []readmodel.RepoNote{{Repo: "infra", Text: "NOTE-INFRA"}, {Repo: "api", Text: "NOTE-API"}}
 	if s := crossScreen(c); !strings.Contains(s, "NOTE-INFRA") {
@@ -231,6 +239,7 @@ func TestCrossFilterAttackOthersNotesByRepo(t *testing.T) {
 
 // A repository filter on a repo, with the text of the other repo: nothing, with the line.
 func TestCrossFilterAttackRepoPlusOtherText(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	moveTo(t, c, "s\x00infra")
 	crossPress(c, "r")
@@ -248,6 +257,7 @@ func TestCrossFilterAttackRepoPlusOtherText(t *testing.T) {
 
 // A registration that gone while the repo filter is on and the cursor is on its row.
 func TestCrossFilterAttackRepoGoneKeepsOthers(t *testing.T) {
+	t.Parallel()
 	c := sectionsModel(CrossOptions{})
 	crossPress(c, "r") // api
 	typeFilter(c, "rate")

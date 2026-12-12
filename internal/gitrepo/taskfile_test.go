@@ -42,6 +42,7 @@ func taskWhy(err error) string {
 }
 
 func TestTaskFileReads(t *testing.T) {
+	t.Parallel()
 	r, repo := taskRepo(t)
 	if _, err := repo.TaskFile(context.Background(), "feat/x"); !errors.Is(err, outbox.ErrNoTaskFile) {
 		t.Errorf("no file = %v", err)
@@ -62,6 +63,7 @@ func TestTaskFileReads(t *testing.T) {
 }
 
 func TestTaskFileRefusesWhatIsNotAPlainFile(t *testing.T) {
+	t.Parallel()
 	r, repo := taskRepo(t)
 	p := filepath.Join(r.Dir, ".asana.json")
 	check := func(name, want string) {
@@ -104,6 +106,7 @@ func TestTaskFileRefusesWhatIsNotAPlainFile(t *testing.T) {
 
 // A work tree that may not be checked: yugao's words, no file read.
 func TestTaskFileOfAnUncheckedWorktree(t *testing.T) {
+	t.Parallel()
 	r, repo := taskRepo(t)
 	os.WriteFile(filepath.Join(r.Dir, ".asana.json"), []byte(`{"task": "1"}`), 0o600)
 	// The branch is being rebased (head-name names it).

@@ -14,9 +14,10 @@ import (
 // get_approval (openspec/changes/archive/2026-12-07-approval-show design.md 1・2 章): the shape of `yugao
 // approval show --json`, read only, not counted as a write, said to be read only.
 func TestGetApproval(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
-	s, err := wire.OpenMCP(context.Background(), f.repo.Dir)
+	s, err := wire.OpenMCP(context.Background(), f.repo.Dir, wire.WithEnv(f.env))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,7 @@ import (
 
 func openRO(t *testing.T, c string) *ReadOnly {
 	t.Helper()
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,6 +24,7 @@ func openRO(t *testing.T, c string) *ReadOnly {
 
 // A head of a change beyond the newest MaxCrossChanges is still found.
 func TestMineHeadsBeyondTheListedChanges(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	var stmts []string
 	for i := range review.MaxCrossChanges + 30 {
@@ -41,6 +42,7 @@ func TestMineHeadsBeyondTheListedChanges(t *testing.T) {
 
 // Exactly MaxCrossHeads heads are read; all matched.
 func TestMineHeadsExactBound(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	var stmts []string
 	var heads []string
@@ -62,6 +64,7 @@ func TestMineHeadsExactBound(t *testing.T) {
 
 // Heads are compared as they are: no pattern, no case folding, no SQL, no prefix.
 func TestMineHeadsExactMatchOnly(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c,
 		change+`('c1','mine','main','feat/abc','o','o','o','user',1,'open','A','agent:cli','1','1')`,
@@ -84,6 +87,7 @@ func TestMineHeadsExactMatchOnly(t *testing.T) {
 // A head stored as a blob, a number or NULL-like is not a head; a theirs change with the
 // same head, and a role of another spelling, are not one's own.
 func TestMineHeadsOddStored(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c,
 		change+`('c1','mine','main',x'6162','o','o','o','user',1,'open','A','agent:cli','1','1')`,
@@ -102,6 +106,7 @@ func TestMineHeadsOddStored(t *testing.T) {
 
 // A head of 256 characters or more stored: a long asked head never matches by a cut.
 func TestMineHeadsLongStored(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	long := strings.Repeat("a", 300)
 	rawExec(t, c, change+`('c1','mine','main','`+long+`','o','o','o','user',1,'open','A','agent:cli','1','1')`)
@@ -117,12 +122,13 @@ func TestMineHeadsLongStored(t *testing.T) {
 // The reading writes nothing: the file is the same after, and it can be read repeatedly
 // and at once.
 func TestMineHeadsReadsOnly(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c, change+`('c1','mine','main','h','o','o','o','user',1,'open','A','agent:cli','1','1')`)
 	done := make(chan error, 8)
 	for range 8 {
 		go func() {
-			r, err := OpenReadOnly(bg, c)
+			r, err := heldDeadline(t).openReadOnly(bg, c)
 			if err != nil {
 				done <- err
 				return

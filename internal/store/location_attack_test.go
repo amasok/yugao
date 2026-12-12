@@ -12,23 +12,13 @@ import (
 	"time"
 )
 
-// openWithin opens the store and fails the test if it blocks (a FIFO would block a read).
+// openWithin opens the store and fails the test if it blocks (a FIFO would block a read):
+// for the tests of special files, which are refused before SQLite opens anything, so
+// that the wall clock it is held to does not depend on the machine's load.
 func openWithin(t *testing.T, c string) error {
 	t.Helper()
-	return openWithinBy(t, osOpening(), c)
-}
-
-// openWithinBy is openWithin, the store opened with o (a test's user or hooks).
-func openWithinBy(t *testing.T, o *opening, c string) error {
-	t.Helper()
 	done := make(chan error, 1)
-	go func() {
-		s, err := o.openRepoStore(ctx, c, false)
-		if err == nil {
-			s.Close()
-		}
-		done <- err
-	}()
+	go func() { done <- openClose(osOpening(), c) }()
 	select {
 	case err := <-done:
 		return err
@@ -36,6 +26,18 @@ func openWithinBy(t *testing.T, o *opening, c string) error {
 		t.Fatal("OpenInRepo blocked")
 		return nil
 	}
+}
+
+// openClose opens the store with o (osOpening, or a test's user or hooks) as OpenInRepo
+// does, closes it, and says how the opening ended. It is not held to a wall clock: a store
+// it opens may be made and migrated, which takes seconds on a loaded machine (#149), and
+// an opening that hangs is caught by go test's -timeout, with every goroutine's stack.
+func openClose(o *opening, c string) error {
+	s, err := o.openRepoStore(ctx, c, false)
+	if err == nil {
+		s.Close()
+	}
+	return err
 }
 
 func yugaoDir(t *testing.T, c string) string {
@@ -49,12 +51,13 @@ func yugaoDir(t *testing.T, c string) string {
 
 // The common directory itself is a link, a file, or missing.
 func TestAttackCommonDirIsNotADirectory(t *testing.T) {
+	t.Parallel()
 	real := common(t)
 	link := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := openWithin(t, link); err == nil {
+	if err := openClose(osOpening(), link); err == nil {
 		t.Error("opened through a symbolic link as the common directory")
 	}
 	if _, err := os.Lstat(filepath.Join(real, DirName)); err == nil {
@@ -62,27 +65,29 @@ func TestAttackCommonDirIsNotADirectory(t *testing.T) {
 	}
 	file := filepath.Join(t.TempDir(), "file")
 	os.WriteFile(file, nil, 0o600)
-	if err := openWithin(t, file); err == nil {
+	if err := openClose(osOpening(), file); err == nil {
 		t.Error("opened a file as the common directory")
 	}
-	if err := openWithin(t, filepath.Join(t.TempDir(), "missing")); err == nil {
+	if err := openClose(osOpening(), filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Error("opened a missing common directory")
 	}
 }
 
 // yugao/ is a regular file.
 func TestAttackYugaoIsAFile(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	if err := os.WriteFile(filepath.Join(c, DirName), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := openWithin(t, c); err == nil {
+	if err := openClose(osOpening(), c); err == nil {
 		t.Error("opened with yugao a file")
 	}
 }
 
 // A FIFO, a socket or a directory as yugao.db, -wal or -shm: refused, without blocking.
 func TestAttackSpecialFilesAsStoreFiles(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{FileName, FileName + "-wal", FileName + "-shm"} {
 		for _, kind := range []string{"fifo", "dir"} {
 			t.Run(name+"/"+kind, func(t *testing.T) {
@@ -112,13 +117,14 @@ func TestAttackSpecialFilesAsStoreFiles(t *testing.T) {
 
 // A dangling link as yugao.db is not written through (O_CREATE would make its target).
 func TestAttackDanglingSymlinkDB(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	dir := yugaoDir(t, c)
 	target := filepath.Join(t.TempDir(), "victim")
 	if err := os.Symlink(target, filepath.Join(dir, FileName)); err != nil {
 		t.Fatal(err)
 	}
-	if err := openWithin(t, c); err == nil {
+	if err := openClose(osOpening(), c); err == nil {
 		t.Error("opened")
 	}
 	if _, err := os.Lstat(target); err == nil {
@@ -128,6 +134,7 @@ func TestAttackDanglingSymlinkDB(t *testing.T) {
 
 // A link to a real store file of the user's (a swap to another repository's store) is refused too.
 func TestAttackSymlinkToOtherStore(t *testing.T) {
+	t.Parallel()
 	other := common(t)
 	s, err := OpenInRepo(ctx, other)
 	if err != nil {
@@ -139,7 +146,7 @@ func TestAttackSymlinkToOtherStore(t *testing.T) {
 	if err := os.Symlink(Path(other), filepath.Join(dir, FileName)); err != nil {
 		t.Fatal(err)
 	}
-	if err := openWithin(t, c); err == nil {
+	if err := openClose(osOpening(), c); err == nil {
 		t.Error("opened another repository's store through a link")
 	}
 }
@@ -147,10 +154,11 @@ func TestAttackSymlinkToOtherStore(t *testing.T) {
 // yugao.db, -wal or -shm with another name elsewhere (a hard link, #63) is refused, and
 // the file is left as it was.
 func TestAttackHardLinkedStoreFiles(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{FileName, FileName + "-wal", FileName + "-shm"} {
 		t.Run(name, func(t *testing.T) {
 			c := common(t)
-			if err := openWithin(t, c); err != nil {
+			if err := openClose(osOpening(), c); err != nil {
 				t.Fatal(err)
 			}
 			p := filepath.Join(c, DirName, name)
@@ -164,7 +172,7 @@ func TestAttackHardLinkedStoreFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			before, _ := os.ReadFile(p)
-			if err := openWithin(t, c); err == nil || !strings.Contains(err.Error(), "ハードリンク") {
+			if err := openClose(osOpening(), c); err == nil || !strings.Contains(err.Error(), "ハードリンク") {
 				t.Errorf("err = %v, want one of a hard link", err)
 			}
 			if after, _ := os.ReadFile(p); string(after) != string(before) {
@@ -177,20 +185,22 @@ func TestAttackHardLinkedStoreFiles(t *testing.T) {
 // A hard link to yugao.db made between the checks and the open is found by the check after
 // opening.
 func TestAttackHardLinkMadeWhileOpening(t *testing.T) {
+	t.Parallel()
 	c := common(t)
-	if err := openWithin(t, c); err != nil {
+	if err := openClose(osOpening(), c); err != nil {
 		t.Fatal(err)
 	}
 	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
 	o := osOpening()
 	o.open = func() { os.Link(Path(c), elsewhere) }
-	if err := openWithinBy(t, o, c); err == nil {
+	if err := openClose(o, c); err == nil {
 		t.Error("opened with a hard link made while opening")
 	}
 }
 
 // Who may write the common directory: only the owner may.
 func TestAttackCommonDirModes(t *testing.T) {
+	t.Parallel()
 	for mode, ok := range map[os.FileMode]bool{
 		0o700: true, 0o750: true, 0o755: true, 0o705: true,
 		0o770: false, 0o775: false, 0o720: false, 0o702: false, 0o707: false, 0o777: false, 0o757: false,
@@ -199,7 +209,7 @@ func TestAttackCommonDirModes(t *testing.T) {
 		if err := os.Chmod(c, mode); err != nil {
 			t.Fatal(err)
 		}
-		err := openWithin(t, c)
+		err := openClose(osOpening(), c)
 		if ok && err != nil {
 			t.Errorf("mode %o refused: %v", mode, err)
 		}
@@ -212,11 +222,12 @@ func TestAttackCommonDirModes(t *testing.T) {
 
 // A yugao/ that others can enter, or only read, is refused; so is one the owner cannot use.
 func TestAttackYugaoDirModes(t *testing.T) {
+	t.Parallel()
 	for mode, ok := range map[os.FileMode]bool{0o700: true, 0o710: false, 0o701: false, 0o750: false, 0o755: false, 0o777: false} {
 		c := common(t)
 		dir := yugaoDir(t, c)
 		os.Chmod(dir, mode)
-		err := openWithin(t, c)
+		err := openClose(osOpening(), c)
 		if ok && err != nil {
 			t.Errorf("mode %o refused: %v", mode, err)
 		}
@@ -229,8 +240,9 @@ func TestAttackYugaoDirModes(t *testing.T) {
 
 // Another owner for yugao/ alone, or for the database file alone.
 func TestAttackOtherOwnerOfEachPart(t *testing.T) {
+	t.Parallel()
 	c := common(t)
-	if err := openWithin(t, c); err != nil {
+	if err := openClose(osOpening(), c); err != nil {
 		t.Fatal(err)
 	}
 	st, _ := os.Stat(c)
@@ -240,7 +252,7 @@ func TestAttackOtherOwnerOfEachPart(t *testing.T) {
 	// and nothing in it is touched.
 	before, _ := os.ReadFile(Path(c))
 	o.uid = mine + 1
-	if err := openWithinBy(t, o, c); err == nil {
+	if err := openClose(o, c); err == nil {
 		t.Error("opened another user's store")
 	}
 	after, _ := os.ReadFile(Path(c))
@@ -248,12 +260,13 @@ func TestAttackOtherOwnerOfEachPart(t *testing.T) {
 		t.Error("the other user's store was changed")
 	}
 	o.uid = mine
-	if err := openWithinBy(t, o, c); err != nil {
+	if err := openClose(o, c); err != nil {
 		t.Errorf("the owner is refused: %v", err)
 	}
 }
 
-// Many processes start at the same moment on a repository with no store yet.
+// Many processes start at the same moment on a repository with no store yet. They wait
+// for the one that migrates as long as the test runs (heldBusy), whatever the load.
 func TestAttackConcurrentFirstOpen(t *testing.T) {
 	c := common(t)
 	var wg sync.WaitGroup
@@ -262,7 +275,7 @@ func TestAttackConcurrentFirstOpen(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs <- openWithin(t, c)
+			errs <- openClose(heldBusy(t), c)
 		}()
 	}
 	wg.Wait()
@@ -279,7 +292,7 @@ func TestAttackLooseUmask(t *testing.T) {
 	old := syscall.Umask(0)
 	t.Cleanup(func() { syscall.Umask(old) })
 	c := common(t)
-	if err := openWithin(t, c); err != nil {
+	if err := openClose(osOpening(), c); err != nil {
 		t.Fatal(err)
 	}
 	di, _ := os.Stat(filepath.Join(c, DirName))

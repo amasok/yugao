@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -30,6 +31,7 @@ func within(t *testing.T, d time.Duration, what string, f func()) {
 // Close, View, Update and Init at once on many goroutines while the screen gone into is
 // open: no data race (-race), no deadlock, and the repository's store is closed once.
 func TestCrossCloseAttackHammer(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	cf.register(t, "repo", "web")
 	var closed atomic.Int32
@@ -77,6 +79,7 @@ func TestCrossCloseAttackHammer(t *testing.T) {
 // Keys sent to the model after Close (the program still draws for a moment) neither panic
 // nor open anything.
 func TestCrossCloseAttackKeysAfterClose(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	cf.register(t, "repo", "web")
 	r := startCross(t, cf.options())
@@ -95,6 +98,7 @@ func TestCrossCloseAttackKeysAfterClose(t *testing.T) {
 // The repository finished opening after Close (the program is still running when Close is
 // called on another goroutine): the store opened is closed, not kept open for good.
 func TestCrossCloseAttackLateEntered(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	cf.register(t, "repo", "web")
 	var closed atomic.Int32
@@ -115,7 +119,10 @@ func TestCrossCloseAttackLateEntered(t *testing.T) {
 	<-opening
 	r.c.Close()
 	close(release)
-	time.Sleep(time.Second) // the program handles the opened repository
+	// The program handles the opened repository: its screen shows. (A second on the clock
+	// was too short for opening the store on a busy machine, #149: the count was then 0
+	// because Close ran before the repository was gone into.)
+	r.waitFor(filepath.Base(cf.folder) + " ›")
 	r.c.Close()
 	if closed.Load() != 1 {
 		t.Errorf("a store opened after Close was closed %d times, want 1 (it stays open)", closed.Load())
@@ -125,6 +132,7 @@ func TestCrossCloseAttackLateEntered(t *testing.T) {
 // Update from inside the screen gone into (esc to go back, which closes the store) does
 // not block on the lock it holds: going in and back many times does not hang.
 func TestCrossCloseAttackEnterAndBackDoesNotHang(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	cf.register(t, "repo", "web")
 	r := startCross(t, cf.options())

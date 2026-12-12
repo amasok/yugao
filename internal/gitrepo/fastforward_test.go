@@ -3,11 +3,13 @@ package gitrepo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
 const ffURL = "https://github.com/octo/hello.git"
@@ -31,21 +33,34 @@ func newFF(t *testing.T) *ffFixture {
 		t.Fatal(err)
 	}
 	f := &ffFixture{root: root, work: filepath.Join(root, "work"), gh: filepath.Join(root, "gh.git")}
-	gitIn(t, root, "init", "-q", f.work)
-	gitIn(t, root, "init", "-q", "--bare", f.gh)
-	writeFile(t, filepath.Join(f.work, "a.txt"), "a\n")
-	gitIn(t, f.work, "add", "a.txt")
-	commit(t, f.work, "first")
-	gitIn(t, f.work, "branch", "feat/x")
-	f.local = gitIn(t, f.work, "rev-parse", "feat/x")
-	gitIn(t, f.work, "push", "-q", f.gh, "feat/x")
 	other := filepath.Join(root, "other")
-	gitIn(t, root, "clone", "-q", "-b", "feat/x", f.gh, other)
-	writeFile(t, filepath.Join(other, "added.txt"), "suggested\n")
-	gitIn(t, other, "add", "added.txt")
-	f.remote = commit(t, other, "Apply suggestions from code review")
-	gitIn(t, other, "push", "-q", "origin", "feat/x")
-	RedirectForTests(t, ffURL, f.gh)
+	// The same state for every test: built once and copied (Issue #149). The clone's
+	// origin (and its reflogs) name the build's folder, and are rewritten for the copy.
+	meta, copied := gitfixture.PreparedDir(t, "gitrepo.newFF", root, []string{"other/.git/config", "other/.git/logs/"}, func() string {
+		gitIn(t, root, "init", "-q", f.work)
+		gitIn(t, root, "init", "-q", "--bare", f.gh)
+		writeFile(t, filepath.Join(f.work, "a.txt"), "a\n")
+		gitIn(t, f.work, "add", "a.txt")
+		commit(t, f.work, "first")
+		gitIn(t, f.work, "branch", "feat/x")
+		local := gitIn(t, f.work, "rev-parse", "feat/x")
+		gitIn(t, f.work, "push", "-q", f.gh, "feat/x")
+		gitIn(t, root, "clone", "-q", "-b", "feat/x", f.gh, other)
+		writeFile(t, filepath.Join(other, "added.txt"), "suggested\n")
+		gitIn(t, other, "add", "added.txt")
+		remote := commit(t, other, "Apply suggestions from code review")
+		gitIn(t, other, "push", "-q", "origin", "feat/x")
+		return local + " " + remote
+	})
+	if copied {
+		gitIn(t, f.work, "update-index", "-q", "--refresh")
+		gitIn(t, other, "update-index", "-q", "--refresh")
+	}
+	if _, err := fmt.Sscan(meta, &f.local, &f.remote); err != nil {
+		t.Fatal(err)
+	}
+	// For this repository only, so that tests running at once each have their own (#149).
+	RedirectRepoForTests(t, f.work, ffURL, f.gh)
 	f.repo, err = Open(context.Background(), osEnv, f.work)
 	if err != nil {
 		t.Fatal(err)
@@ -101,6 +116,7 @@ func (f *ffFixture) noIncoming(t *testing.T) {
 }
 
 func TestFastForwardNotCheckedOut(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	if err := f.repo.FastForward(context.Background(), f.req(t)); err != nil {
 		t.Fatal(err)
@@ -115,6 +131,7 @@ func TestFastForwardNotCheckedOut(t *testing.T) {
 }
 
 func TestFastForwardMainWorktree(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	gitIn(t, f.work, "switch", "-q", "feat/x")
 	if err := f.repo.FastForward(context.Background(), f.req(t)); err != nil {
@@ -133,6 +150,7 @@ func TestFastForwardMainWorktree(t *testing.T) {
 }
 
 func TestFastForwardLinkedWorktree(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	wt := filepath.Join(f.root, "wt")
 	gitIn(t, f.work, "worktree", "add", "-q", wt, "feat/x")
@@ -152,6 +170,7 @@ func TestFastForwardLinkedWorktree(t *testing.T) {
 }
 
 func TestFastForwardStops(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	t.Run("diverged", func(t *testing.T) {
 		f := newFF(t)
@@ -222,20 +241,14 @@ func TestFastForwardStops(t *testing.T) {
 			t.Error("the branch moved")
 		}
 	})
-	t.Run("insteadOf outside the repository", func(t *testing.T) {
-		f := newFF(t)
-		global := filepath.Join(f.root, "gitconfig")
-		writeFile(t, global, "[url \"https://example.com/\"]\n\tinsteadOf = https://github.com/\n")
-		t.Setenv("GIT_CONFIG_GLOBAL", global)
-		if err := f.repo.FastForward(ctx, f.req(t)); reason(err) != outbox.FFNotTheRepository {
-			t.Fatalf("err = %v", err)
-		}
-	})
+	// The stop by an insteadOf outside the repository sets the process's environment:
+	// TestFastForwardStopsInsteadOfOutsideTheRepository (processenv_test.go).
 }
 
 // The settings in the repository: one of one value is pinned and marked, one of many is
 // not used, a filter stops the work tree.
 func TestFastForwardRunsUses(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	gitIn(t, f.work, "config", "core.sshCommand", "ssh -i ~/.ssh/work")
 	gitIn(t, f.work, "config", "credential.helper", "store")
@@ -260,6 +273,7 @@ func TestFastForwardRunsUses(t *testing.T) {
 }
 
 func TestCleanFastForward(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	gitIn(t, f.work, "update-ref", IncomingRefs+"ch_old", f.local)
 	if err := f.repo.CleanFastForward(context.Background()); err != nil {

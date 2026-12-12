@@ -18,6 +18,7 @@ func newStatusPeeker(repos map[string]readmodel.CrossRepo) *fakePeeker {
 // Every registered repository in order, with the status's own words; one that cannot be
 // read (busy) is its status row, the others read.
 func TestStatusReadsInOrder(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 	p := newStatusPeeker(map[string]readmodel.CrossRepo{
 		"a": {Name: "a", Status: readmodel.CrossOK, Rows: []readmodel.CrossRow{{Mark: readmodel.MarkUser}}, ReadAt: now},
@@ -90,6 +91,7 @@ func TestStatusBoundsTheWhole(t *testing.T) {
 // A folder: nothing registered is a note; a registration that may not be used is its
 // reason, and nothing is read.
 func TestStatusNotes(t *testing.T) {
+	t.Parallel()
 	p := newStatusPeeker(map[string]readmodel.CrossRepo{"a": {Name: "a", Status: readmodel.CrossOK}})
 	st, _ := NewStatus(readmodel.StatusFolder, &fakeFolders{}, p, SystemClock{}).Read(context.Background())
 	if st.Note != statusNoRepos() || len(st.Repos) != 0 {

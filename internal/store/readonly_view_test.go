@@ -17,6 +17,7 @@ import (
 
 // ReadOnly.View reads the rows with ReadTx's functions and changes nothing.
 func TestReadOnlyViewReads(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	now := fmtTime(time.Now().UTC())
 	rawExec(t, c,
@@ -77,6 +78,7 @@ func TestReadOnlyViewOtherVersion(t *testing.T) {
 
 // A trigger written from a sandbox stops the reading before fn.
 func TestReadOnlyViewRefusesTriggers(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c, `CREATE TRIGGER x AFTER INSERT ON changes BEGIN SELECT 1; END`)
 	r, err := OpenReadOnly(bg, c)
@@ -92,6 +94,7 @@ func TestReadOnlyViewRefusesTriggers(t *testing.T) {
 
 // ReadTx has no function that writes: only Tx (which embeds it) has them.
 func TestReadTxHasNoWriter(t *testing.T) {
+	t.Parallel()
 	writes := []string{"Insert", "Update", "Delete", "Set", "Put", "Clear", "PostReply", "Add", "Show", "Init"}
 	rt := reflect.TypeOf((*ReadTx)(nil))
 	for i := range rt.NumMethod() {

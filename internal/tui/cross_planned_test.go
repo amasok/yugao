@@ -48,9 +48,13 @@ func plannedFolder(t *testing.T) (*crossFolder, CrossOptions) {
 }
 
 // cursorTo moves the cursor with keys (processed in order, so that the enter sent after
-// them is on the same row) and waits until its row has want.
+// them is on the same row) and waits until its row has want. It first waits until nothing
+// on the view is being read: enter on a planned branch whose repository has not been read
+// yet only says it is being read (askPlanned), and the planned rows can show before the
+// repository's reading comes back on a busy machine (#149).
 func (r *crossRun) cursorTo(want string, keys ...string) {
 	r.t.Helper()
+	r.waitUntil("every reading back", screenWait, func(s string) bool { return !strings.Contains(s, "読んでいます…") })
 	r.key(keys...)
 	r.waitUntil("the cursor on "+want, screenWait, func(s string) bool {
 		for _, l := range strings.Split(s, "\n") {
@@ -80,6 +84,7 @@ func createdBy(t *testing.T, db, head string) string {
 // review as user:tui and opens it; the store-less repository's store is made only after
 // the confirmation said so; p y takes the place away again.
 func TestCrossPlannedSetStartAndTakeAway(t *testing.T) {
+	t.Parallel()
 	cf, opt := plannedFolder(t)
 	// The place p sets is taken away again even when the test stops on the way (#97).
 	t.Cleanup(func() { _ = cf.cs.Cross.SetWorktrees(context.Background(), me, "") })
@@ -161,6 +166,7 @@ func TestCrossPlannedSetStartAndTakeAway(t *testing.T) {
 // The worktree's branch changed after the confirmation: nothing started, the section read
 // again.
 func TestCrossPlannedBranchChanged(t *testing.T) {
+	t.Parallel()
 	cf, opt := plannedFolder(t)
 	if err := cf.cs.Cross.SetWorktrees(context.Background(), me, ".worktrees"); err != nil {
 		t.Fatal(err)
@@ -183,6 +189,7 @@ func TestCrossPlannedBranchChanged(t *testing.T) {
 
 // p with a broken folders.toml: refused, the file left as it was.
 func TestCrossPlannedPlaceRefusedOnBrokenRegistration(t *testing.T) {
+	t.Parallel()
 	cf, opt := plannedFolder(t)
 	broken := "[[folder]\nthis is not toml"
 	// folders.toml is the package's tests' own (one settings folder for them all): put

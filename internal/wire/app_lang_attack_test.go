@@ -35,6 +35,9 @@ func opWords(f *pubFixture, t *testing.T) []string {
 
 // The merge screen's reasons, in English, for every state GitHub can say.
 func TestEnglishMergeBlockedReasons(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	inEnglish(t)
 	for name, edit := range map[string]func(*fakegithub.ReviewData){
 		"blocked":           func(r *fakegithub.ReviewData) { r.MergeState = "BLOCKED" },
@@ -65,6 +68,9 @@ func TestEnglishMergeBlockedReasons(t *testing.T) {
 // A merge through to the end, and held and failed, in English: the preview's warnings and
 // notes and every operation's message and warning.
 func TestEnglishMergeFlows(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	inEnglish(t)
 	t.Run("preview", func(t *testing.T) {
 		f := mergeable(t)
@@ -163,6 +169,9 @@ func TestEnglishMergeFlows(t *testing.T) {
 
 // Publishing and the reports of a send, in English: the preview and every operation.
 func TestEnglishPublishFlows(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	inEnglish(t)
 	t.Run("preview and send", func(t *testing.T) {
 		f := newPubFixture(t)
@@ -222,6 +231,9 @@ func TestEnglishPublishFlows(t *testing.T) {
 
 // A SendResult read in English has no Japanese in its other fields either.
 func TestEnglishSendResultFields(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	inEnglish(t)
 	f := published(t)
 	var r readmodel.SendResult = f.send(t)

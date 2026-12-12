@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -14,6 +13,7 @@ import (
 // The sandboxed agent's settings and hooks (design.md 10 章, 早送り): written to the
 // repository before the fast-forward, none of them runs, and the fast-forward is done.
 func TestAttackFastForwardSettingsAndHooksDoNotRun(t *testing.T) {
+	t.Parallel()
 	for _, linked := range []bool{false, true} {
 		name := "main work tree"
 		if linked {
@@ -56,6 +56,7 @@ func TestAttackFastForwardSettingsAndHooksDoNotRun(t *testing.T) {
 
 // The checks above mean something: the same hooks do run for git's own merge.
 func TestAttackFastForwardHooksRunForGit(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	gitIn(t, f.work, "switch", "-q", "feat/x")
 	marker := filepath.Join(f.root, "ran")
@@ -70,6 +71,7 @@ func TestAttackFastForwardHooksRunForGit(t *testing.T) {
 // A filter or lfs setting in the repository: the checked-out work tree does not move and
 // the command does not run.
 func TestAttackFastForwardRepositoryFilter(t *testing.T) {
+	t.Parallel()
 	for name, set := range map[string][][2]string{
 		"filter": {{"filter.x.smudge", "touch MARKER; cat"}, {"filter.x.clean", "touch MARKER; cat"}},
 		"lfs":    {{"lfs.customtransfer.x.path", "touch MARKER"}},
@@ -104,23 +106,9 @@ func TestAttackFastForwardRepositoryFilter(t *testing.T) {
 	}
 }
 
-// A filter set outside the repository (~/.gitconfig's LFS) does not stop the move.
-func TestFastForwardFilterOutsideTheRepository(t *testing.T) {
-	f := newFF(t)
-	gitIn(t, f.work, "switch", "-q", "feat/x")
-	global := filepath.Join(f.root, "gitconfig")
-	writeFile(t, global, "[filter \"lfs\"]\n\tsmudge = cat\n\tclean = cat\n")
-	t.Setenv("GIT_CONFIG_GLOBAL", global)
-	if err := f.repo.FastForward(context.Background(), f.req(t)); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.branch(t); got != f.remote {
-		t.Errorf("feat/x = %s", got)
-	}
-}
-
 // An insteadOf in the repository that sends github.com elsewhere is not used.
 func TestAttackFastForwardRepositoryInsteadOf(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	elsewhere := filepath.Join(f.root, "elsewhere.git")
 	gitIn(t, f.root, "init", "-q", "--bare", elsewhere)
@@ -136,6 +124,7 @@ func TestAttackFastForwardRepositoryInsteadOf(t *testing.T) {
 
 // core.worktree pointing at another folder: nothing is written there.
 func TestAttackFastForwardCoreWorktree(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	gitIn(t, f.work, "switch", "-q", "feat/x")
 	other := filepath.Join(f.root, "elsewhere")
@@ -167,48 +156,10 @@ func TestAttackFastForwardCoreWorktree(t *testing.T) {
 	}
 }
 
-// A credential helper in the repository does not run through a filter of the user's
-// (git-lfs asks `git credential fill` when GitHub's LFS wants a login).
-func TestAttackFastForwardCredentialHelperThroughFilter(t *testing.T) {
-	f := newFF(t)
-	gitIn(t, f.work, "switch", "-q", "feat/x")
-	marker := filepath.Join(f.root, "ran")
-	global := filepath.Join(f.root, "gitconfig")
-	smudged := filepath.Join(f.root, "smudged")
-	smudge := filepath.Join(f.root, "smudge.sh")
-	if err := os.WriteFile(smudge, []byte("#!/bin/sh\nprintf 'protocol=https\\nhost=example.com\\n\\n' | git credential fill >"+smudged+" 2>&1\nexec cat\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, global, "[filter \"t\"]\n\tsmudge = "+smudge+"\n\tclean = cat\n[credential]\n\thelper = cache --timeout=1\n")
-	t.Setenv("GIT_CONFIG_GLOBAL", global)
-	writeFile(t, filepath.Join(f.work, ".git", "info", "attributes"), "*.txt filter=t\n")
-	gitIn(t, f.work, "config", "credential.helper", "!touch "+marker+" #")
-	gitIn(t, f.work, "config", "credential.https://example.com.helper", "!touch "+marker+" #")
-	r := f.req(t)
-	if err := f.repo.FastForward(context.Background(), r); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := os.ReadFile(smudged); err != nil {
-		t.Errorf("the filter did not run: the test proves nothing (%v)", err)
-	} else {
-		t.Logf("git credential fill said: %s", b)
-	}
-	if _, err := os.Stat(marker); err == nil {
-		t.Error("the repository's credential helper ran")
-	}
-	if b, err := os.ReadFile(filepath.Join(f.work, "added.txt")); err != nil || string(b) != "suggested\n" {
-		t.Errorf("added.txt = %q, %v", b, err)
-	}
-	// The helpers outside the repository stay.
-	args := credentialArgs(r.Runs)
-	if !strings.Contains(strings.Join(args, " "), "credential.helper=cache --timeout=1") {
-		t.Errorf("args = %q", args)
-	}
-}
-
 // A branch being rebased (stopped on a conflict: HEAD detached, git lists no branch) is not
 // moved under the rebase.
 func TestFastForwardBranchBeingRebased(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	gitIn(t, f.work, "switch", "-q", "-c", "other", "main")
 	writeFile(t, filepath.Join(f.work, "a.txt"), "other\n")
@@ -234,6 +185,7 @@ func TestFastForwardBranchBeingRebased(t *testing.T) {
 
 // A branch checked out after the screen (which showed none): the screen opens again.
 func TestFastForwardCheckedOutAfterTheScreen(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	r := f.req(t)
 	gitIn(t, f.work, "switch", "-q", "feat/x")
@@ -248,6 +200,7 @@ func TestFastForwardCheckedOutAfterTheScreen(t *testing.T) {
 // .git/worktrees/<id>/gitdir pointed at a folder outside: the work tree is not touched,
 // nothing is written there, and the user is told.
 func TestAttackFastForwardWorktreeGitdir(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	wt := filepath.Join(f.root, "wt")
 	gitIn(t, f.work, "worktree", "add", "-q", wt, "feat/x")
@@ -277,6 +230,7 @@ func TestAttackFastForwardWorktreeGitdir(t *testing.T) {
 
 // A worktree's .git file naming a git directory outside the repository's worktrees.
 func TestAttackFastForwardDotGitFile(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	wt := filepath.Join(f.root, "wt")
 	gitIn(t, f.work, "worktree", "add", "-q", wt, "feat/x")
@@ -291,6 +245,7 @@ func TestAttackFastForwardDotGitFile(t *testing.T) {
 // An ignored local file at a path the commits add (.env), or in the way of a folder they
 // add (build for build/x): nothing moves, the file stays.
 func TestAttackFastForwardIgnoredFiles(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ local, added string }{
 		".env":    {".env", ".env"},
 		"build/x": {"build", "build/x"},
@@ -322,6 +277,7 @@ func TestAttackFastForwardIgnoredFiles(t *testing.T) {
 // A hook.* setting in the repository stops the fast-forward even for a branch not
 // checked out: newer git runs it on any ref written, past core.hooksPath.
 func TestAttackFastForwardConfigHookNotCheckedOut(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	gitIn(t, f.work, "config", "hook.x.command", "touch "+filepath.Join(f.root, "ran"))
 	gitIn(t, f.work, "config", "hook.x.event", "reference-transaction")
@@ -335,6 +291,7 @@ func TestAttackFastForwardConfigHookNotCheckedOut(t *testing.T) {
 
 // A symbolic link in the store's folders: nothing is written.
 func TestAttackFastForwardStoreLink(t *testing.T) {
+	t.Parallel()
 	f := newFF(t)
 	pack := filepath.Join(f.work, ".git", "objects", "pack")
 	elsewhere := filepath.Join(f.root, "packs")

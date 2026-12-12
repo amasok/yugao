@@ -181,6 +181,34 @@ func TestAttackStatusMineQueryCountAndSearchFailure(t *testing.T) {
 	}
 }
 
+// crossRowFinished is name's row from a reading of its store that finished: a reading that
+// ran out of time (store.CrossTimeout, or
+// the view's own wait, both on the clock: a store of 1000 links read under -race on a
+// machine busy with go test ./... can take that long, #149), or that is still running
+// after one that did, is read again for up to a minute. What a finished reading gives is
+// what the caller checks; the times out themselves are store's TestCrossSummaryDeadline
+// and app's TestCrossRowsDoNotWaitForAHungStore. Only those reasons are read again: a row
+// unreadable for any other reason is given back at once, and a store that runs out of time
+// every time fails the caller.
+func crossRowFinished(t *testing.T, cs *CrossServices, name string) readmodel.CrossRepo {
+	t.Helper()
+	// The reasons of a reading that did not finish in time: the store's (wire's rows) and
+	// the view's own (app's tTimedOut and tReading, in the tests' language, testguard's ja).
+	again := map[string]bool{
+		unreadable(store.ErrTimeout): true,
+		unreadable(store.ErrBusy):    true,
+		"読めません: 時間切れ":                true,
+		"読んでいます":                     true,
+	}
+	r := crossRow(t, cs, name)
+	for end := time.Now().Add(time.Minute); r.Status == readmodel.CrossUnreadable && again[r.Reason] && time.Now().Before(end); {
+		t.Logf("the reading of %s did not finish (%s): read again", name, r.Reason)
+		time.Sleep(100 * time.Millisecond)
+		r = crossRow(t, cs, name)
+	}
+	return r
+}
+
 // What the peeker gives the use case of a store: more links than the store reads is
 // LinkedFull with no links (not "no link"), and a file that is not a store is unreadable
 // (not "no data"), so that the clones' own pull requests are not shown as unlinked
@@ -200,8 +228,8 @@ SELECT 'bulk'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', 
 		}
 		db.Close()
 		cs := f.crossRegistered(t)
-		if r := crossRow(t, cs, "hello"); r.Status != readmodel.CrossOK || !r.LinkedFull || len(r.Linked) != 0 {
-			t.Errorf("row: status %s, linked full %v, %d links", r.Status, r.LinkedFull, len(r.Linked))
+		if r := crossRowFinished(t, cs, "hello"); r.Status != readmodel.CrossOK || !r.LinkedFull || len(r.Linked) != 0 {
+			t.Errorf("row: status %s (%s), linked full %v, %d links", r.Status, r.Reason, r.LinkedFull, len(r.Linked))
 		}
 	})
 	t.Run("garbage", func(t *testing.T) {

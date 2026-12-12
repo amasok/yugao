@@ -16,6 +16,7 @@ func hexOID(i int) string { return fmt.Sprintf("%040x", i+1) }
 // first, each once, whole oids only. The change's own head and base come first: the head
 // ref may already be a newer fetch's.
 func TestAttackKeepOIDsBounded(t *testing.T) {
+	t.Parallel()
 	t0 := time.Unix(1_700_000_000, 0)
 	c := review.Change{HeadOID: hexOID(9999), BaseOID: hexOID(9996), ReviewedOID: hexOID(9998), StartOID: hexOID(9997)}
 	var ths []review.Thread

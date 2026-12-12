@@ -38,6 +38,7 @@ func (f *firstBlocked) count() int {
 }
 
 func TestPlannedReadsGivenUpIsNotJoined(t *testing.T) {
+	t.Parallel()
 	block := make(chan struct{})
 	f := &firstBlocked{plannedFolders: &plannedFolders{
 		reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},

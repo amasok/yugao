@@ -417,13 +417,58 @@ var parallelPackages = []string{
 	"internal/tui",   // 段 5 (cross*_test.go: serialFiles)
 	// 段 7: 38.6 s (-race 43 s) serial.
 	"internal/workspace",
+	// #149: 572 s with -race, all serial (TestAttackShapesDrawQuickly alone 150 s). 段 g: the
+	// draws' budgets in CPU time, so those tests run in parallel too.
+	"internal/mdrender",
+	// #149 段 d: with -race, serial but for app's: gitrepo 479 s, mcpserver 337 s,
+	// store 274 s, app 105 s.
+	"internal/gitrepo",
+	"internal/mcpserver",
+	"internal/store",
+	"internal/app",
 }
 
 // serialFiles are the test files of parallelPackages, by package, whose tests stay serial
 // as a whole (a pattern of filepath.Match on the file's name, with why): the rules are not
 // checked in them. Their helpers that the other tests call are still followed.
 var serialFiles = map[string][]struct{ pattern, why string }{
-	"internal/tui": {{"cross*_test.go", "the cross-repo view: t.Setenv of XDG, HOME, PATH (段 6)"}},
+	// The cross-repo view's registration on the process's environment (t.Setenv of XDG,
+	// HOME, PATH, GHQ_ROOT: ghq's root). The tests there that draw from the view's own
+	// state call t.Parallel(); the others of cross*_test.go are checked (#147 段 6c).
+	"internal/tui": {
+		{"cross_registry_test.go", "t.Setenv of XDG, HOME, PATH, GHQ_ROOT: the registration and ghq's root"},
+		{"cross_registry_attack_test.go", "t.Setenv of XDG: the registration, wire opened without WithEnv"},
+	},
+	"internal/mdrender": {{"environ_test.go", "t.Setenv: drawing does not read GLAMOUR_STYLE, NO_COLOR, COLORTERM"}},
+	"internal/gitrepo": {
+		// git reads the process's environment (osEnv): these set it for git to see.
+		{"processenv_test.go", "t.Setenv of GIT_*: none reaches git"},
+		{"fastforward_tmp_attack_test.go", "t.Setenv of TMPDIR: the temporary folders left"},
+		{"environ_test.go", "t.Setenv and RedirectForTests: what Environ keeps of the process's"},
+		{"file_test.go", "t.Setenv of GIT_NO_LAZY_FETCH, GIT_ALLOW_PROTOCOL"},
+		{"gitenv_test.go", "t.Setenv of GIT_CONFIG_GLOBAL and PATH, t.Chdir"},
+		{"gitrepo_test.go", "t.Setenv of GIT_CEILING_DIRECTORIES"},
+		{"lazyfetch_test.go", "t.Setenv of PATH and GIT_*: a partial clone's fetches"},
+		{"lazyfetch_attack_test.go", "t.Setenv and os.Unsetenv of PATH and GIT_*"},
+		{"locate_test.go", "t.Setenv of LANG, LC_ALL and PATH"},
+		{"log_test.go", "t.Setenv of PATH (countGit)"},
+		{"pullfetch_test.go", "t.Setenv of TMPDIR (newPR): the temporary folders left"},
+		{"pullfetch_attack_test.go", "t.Setenv of TMPDIR (newPR): the temporary folders left"},
+		{"push_test.go", "t.Setenv of GIT_DIR, GIT_WORK_TREE and more"},
+		{"push_attack_test.go", "t.Setenv of GIT_CONFIG_* and GIT_TRACE"},
+		{"repo_test.go", "t.Setenv of GIT_DIR, GIT_WORK_TREE, GIT_EXTERNAL_DIFF"},
+		{"worktreesetting_attack_test.go", "t.Setenv of GIT_DIR and GIT_CONFIG_*"},
+	},
+	"internal/mcpserver": {
+		// get_status {reviews: true} of a registered repository: the registration, the
+		// gate and the counts in the process's XDG folders (t.Setenv), with wire opened
+		// without WithEnv.
+		{"registered_attack_test.go", "t.Setenv of XDG: the registration read by get_status"},
+		{"status_mine_attack_test.go", "t.Setenv of XDG: the registration read by get_status"},
+		{"status_reviews_attack_test.go", "t.Setenv of XDG: the registration and gate of get_status"},
+		{"status_reviews_attack2_test.go", "t.Setenv of XDG: the counts of the agent's readings"},
+		{"status_reviews_team_attack_test.go", "t.Setenv of XDG: the registration read by get_status"},
+	},
 }
 
 // serialTests are the tests of parallelPackages that stay serial, by package, with why
@@ -438,43 +483,26 @@ var serialTests = map[string]map[string]string{
 	},
 	"internal/wire": {
 		// Time: the store's busy_timeout and how long the lock is held (design-tests.md 2 章).
+		// (A process of its own would not help: the parallel tests still take the CPU.)
 		"TestAttackMigrateBusy": "busy_timeout and the lock's time",
 		// Time: it measures how long 1000 entries take (it failed beside parallel tests).
 		"TestGlobalRegistry1000EntriesPerformance": "a time measured",
-		// The folder of the process.
+		// The folder of the process (under a second: a process of its own costs as much).
 		"TestOwnTreeRelativeDir": "t.Chdir",
-		// The default language, which makes the texts they look at (not only an error's,
-		// which i18n.Message(i18n.En, err) would read without it): reasons, held messages,
-		// rows, what goes to GitHub.
-		"TestAttackReasonFixedAtCreation":                              langDefault,
-		"TestReasonsInEnglish":                                         langDefault,
-		"TestAttackMineUntrustedStringsInDBAndErrors":                  langDefault,
-		"TestEnglishMergeBlockedReasons":                               langDefault,
-		"TestEnglishMergeFlows":                                        langDefault,
-		"TestEnglishPublishFlows":                                      langDefault,
-		"TestEnglishSendResultFields":                                  langDefault,
-		"TestEnglishBodyBlockedOnEmptyPending":                         langDefault,
-		"TestEnglishBodyHeldWhenEmptyPendingAppears":                   langDefault,
-		"TestEnglishBodyChangedAfterApprovalIsNotTakenForEmptyPending": langDefault,
-		"TestGitHubLangApproveJaSendEn":                                langDefault,
-		"TestGitHubLangApproveEnSendJaAndOldPayload":                   langDefault,
-		"TestGitHubLangReapproveLanguageChange":                        langDefault,
-		"TestAttackGitHubLangTamperedInDB":                             langDefault,
-		"TestGitHubLangCollateJaReplyInEn":                             langDefault,
-		"TestGitHubLangImportAndFindWithJapaneseHeadings":              langDefault,
-		"TestGitHubLangLengthLimitsInJapanese":                         langDefault,
-		"TestAttackGitHubLangLegacyWithoutTaskLinkAndPendingEnToJa":    langDefault,
-		"TestAttackGitHubLangPendingRespondJaToEnAndCollate":           langDefault,
-		"TestAttackGitHubLangPublishWithReviewersJaToEn":               langDefault,
-		"TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa":        langDefault,
-		"TestAttackGitHubLangMaxFixLinksAndExistingHeadingInDraft":     langDefault,
-		"TestAttackGitHubLangConcurrentSendInEnAfterJaApproval":        langDefault,
+		// The tests that change the default language (app writes its texts in
+		// i18n.Default()) run in a process of their own instead (inOwnProcess, #149).
 	},
 	"internal/tui": {
 		// The default language, changed to see that a model does not follow it (its
 		// language is Options.Lang): without the change there is nothing to see.
-		"TestModelLanguage":     "i18n.SetDefaultForTests: a model does not follow the default",
-		"TestModelKeepsItsLang": "i18n.SetDefaultForTests: a model does not follow the default",
+		"TestModelLanguage": "i18n.SetDefaultForTests: a model does not follow the default",
+		"TestCrossMineAttackUntrustedInputsSanitizedAnd80x24": "i18n.SetDefaultForTests: the cross-repo view in both languages",
+		// The cross-repo view in English (i18n.SetDefaultForTests: app's texts).
+		"TestCrossSectionsEnglish":                              "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossSectionsAttackEnglishKeys":                    "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossTeamSubheadings80x24AndEnglish":               "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossTeamAttackMixedKnownUnknownOwnersAndFallback": "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestModelKeepsItsLang":                                 "i18n.SetDefaultForTests: a model does not follow the default",
 		// What the process shares: the bytes allocated (runtime.MemStats) and the goroutines.
 		"TestBigDiffDrawsFast":         "runtime.MemStats: the bytes a frame allocates",
 		"TestPreviewNoGoroutineGrowth": "runtime.NumGoroutine",
@@ -482,12 +510,147 @@ var serialTests = map[string]map[string]string{
 		"TestContinuousWrites":                     "a time measured: reads of data_version in a time",
 		"TestPreviewMakesSourcesNearTheScreenOnly": "a time measured: 3 seconds",
 		"TestPreviewStaysResponsive":               "a time measured: 2 seconds",
+		"TestAskAttackHugeAnswer":                  "a time measured: 10 seconds of the process's CPU time",
 		// pump (cross_attack_test.go) leaves a command that takes over 300 ms: going into
 		// the repository does, beside parallel tests (段 6 with the cross-repo view's).
 		"TestAskAttackCrossLeaveStopsAsk": "pump's 300 ms a command",
 		"TestAskAttackCrossCloseStopsAsk": "pump's 300 ms a command",
 	},
+	"internal/mdrender": {
+		// The default language (i18n.SetDefault: the image mark is in i18n.Default()).
+		"TestRenderImageInEnglish":      "i18n.SetDefault: the image mark",
+		"TestAttackImageMarkByLanguage": "i18n.SetDefault: the image mark",
+		// os.Stdout, swapped for a pipe to see that glamour writes nothing to it.
+		"TestRenderWritesNothingToStdout":    "os.Stdout swapped",
+		"TestAttackUnknownNodesWriteNothing": "os.Stdout swapped",
+		// The goroutines of the process (runtime.NumGoroutine).
+		"TestAttackRendererStorm":   "runtime.NumGoroutine",
+		"TestAttackResizeAndCancel": "runtime.NumGoroutine",
+		"TestRenderQueueBounded":    "runtime.NumGoroutine",
+		// Time: Render's 30 ms wait on the clock. (The budgets of the draws are in the CPU
+		// time of the drawing thread, which other tests do not add to: those tests are
+		// parallel, cpuTime, #149.)
+		"TestRenderSlowBodyOneGoroutine": "a time measured: Render's 30 ms wait; runtime.NumGoroutine",
+		// Time: the growth of NewDoc's and Source's time with their input, a ratio of two
+		// times (assertLinear, #149). It does not fail beside other processes, but the
+		// tests of its own process would make its two times unlike.
+		"TestBlocksAttackDeepAndSlowInput":            "a time measured: growth with the input",
+		"TestDocSourceAttackManyDefinitionsLongBlock": "a time measured: growth with the input",
+		"TestAttackManyDefinitions":                   "a time measured: growth with the input",
+		"TestAttackNewDocBoundaries":                  "a time measured: growth with the input",
+	},
+	"internal/store": {
+		// The default language (i18n.SetDefaultForTests: the reasons and errors in it).
+		"TestErrorsInEnglish":                       langDefault,
+		"TestPlaceErrByValue":                       langDefault,
+		"TestSymlinkFolderRefusedInEnglish":         langDefault,
+		"TestAttackPlaceReasonsSameInBothLanguages": langDefault,
+		"TestAttackCommonDirReasonsInEnglish":       langDefault,
+		"TestAttackPlaceErrorLocalizeBothWays":      langDefault,
+		"TestAttackCrossSummaryTimeout":             "a time measured: a deadline of 20 ms ends within 900 ms",
+		// Opens at once, each waiting for the others' migration within busyTimeout (5 s):
+		// with the package's other tests at once, they fail as busy (-race -count=2).
+		"TestAttackBackupConcurrentOpens":                          "opens at once within busyTimeout",
+		"TestAttackConcurrentFirstOpen":                            "opens at once within busyTimeout",
+		"TestOpenNewAttackRace":                                    "opens at once within busyTimeout",
+		"TestOpenNewExistingAttackRace":                            "opens at once within busyTimeout",
+		"TestAttackLooseUmask":                                     "syscall.Umask: the process's",
+		"TestAttackBlobIsTerminalSafe":                             storeMigrations,
+		"TestAttackBlobEdges":                                      storeMigrations,
+		"TestMigration3KeepsTheFirstStage":                         storeMigrations,
+		"TestMigration4KeepsTheRows":                               storeMigrations,
+		"TestMigration5KeepsTheFirstStageApprovals":                storeMigrations,
+		"TestAttackMigration6KeepsOutbox":                          storeMigrations,
+		"TestMigration7KeepsOutboxAndReplies":                      storeMigrations,
+		"TestMigration8KeepsTheRowsAndTheForeignKeys":              storeMigrations,
+		"TestAttackMigration8KeepsIndexesAndTargets":               storeMigrations,
+		"TestAttackMigration8FailureRollsBack":                     storeMigrations,
+		"TestForeignKeysOffMigrationChecksTheKeys":                 storeMigrations,
+		"TestMigration9KeepsOutbox":                                storeMigrations,
+		"TestMigration10RecordsTheFirstCommentAndKeepsIt":          storeMigrations,
+		"TestMigration11KeepsEveryKindAndState":                    storeMigrations,
+		"TestMigration11TakesUserWebAndKeepsTheOutbox":             storeMigrations,
+		"TestMigration12AddsHeadRepoAndKeepsTheChanges":            storeMigrations,
+		"TestMigration12StoreRefusedByAnOlderBuild":                storeMigrations,
+		"TestMigration12FailureLeavesVersion11":                    storeMigrations,
+		"TestOpenCreatesAndMigrates":                               storeMigrations,
+		"TestOpenAppliesOnlyNewMigrations":                         storeMigrations,
+		"TestOpenNewerSchemaFails":                                 storeMigrations,
+		"TestFailedMigrationRollsBack":                             storeMigrations,
+		"TestConcurrentOpenMigratesOnce":                           storeMigrations,
+		"TestReadsAreTerminalSafeAndTx":                            storeMigrations,
+		"TestOpenNewFromTemplate":                                  storeMigrations,
+		"TestBusyWait":                                             storeMigrations,
+		"TestAttackMigrateFromFailureAfterFKOffRestoresEverything": storeMigrations,
+		"TestAttackMigrateFromFKViolationRollsBack":                storeMigrations,
+		"TestAttackMigrateFromFailureAtEveryStep":                  storeMigrations,
+		"TestOpenMigrateFromReportsAFailedStep":                    storeMigrations,
+		// gitDirAt: a store of an old version, made with migrations cut short.
+		"TestAttackMigrateConcurrently":                          storeMigrations,
+		"TestAttackMigrateFromBackupFailureChangesNothing":       storeMigrations,
+		"TestAttackMigrateFromCancelPutsTheStoreBack":            storeMigrations,
+		"TestAttackMigrateFromConcurrentOpensSeeNoMiddleVersion": storeMigrations,
+		"TestAttackMigrateFromRefusesTriggerAddedBeforeTheLock":  storeMigrations,
+		"TestAttackMigrateFromTwiceAtOnce":                       storeMigrations,
+		"TestAttackWriteLockHeld":                                storeMigrations,
+		"TestOpenedFileIsTheCheckedOne":                          storeMigrations,
+		"TestOpenInRepoRefusesFileSwappedWhileOpening":           storeMigrations,
+		"TestOpenMigrateFrom":                                    storeMigrations,
+		"TestOpenMigrateFromIsOneTransaction":                    storeMigrations,
+		"TestOpenMigrateFromRefuses":                             storeMigrations,
+		"TestReadOnlyOtherVersionsAreNotMigrated":                storeMigrations,
+		"TestReadOnlyViewOtherVersion":                           storeMigrations,
+		"TestStoreWithoutOpeningDoesNotPanic":                    storeMigrations,
+	},
+	"internal/gitrepo": {
+		"TestTaskFileWhyInEnglish":   langDefault,
+		"TestHookValueSameInEnglish": langDefault,
+		// RedirectForTests redirects a URL for every repository of the process.
+		"TestRedirectingAttackAnyRepository": "RedirectForTests: every repository's",
+		"TestRedirectForTests":               "RedirectForTests: every repository's",
+		"TestRedirectingAttackRelativePath":  "the process's folder (Chdir)",
+		"TestNetGitOutsideRepo":              "the process's folder (Chdir)",
+		// newPR sets TMPDIR (FetchPR's temporary folders are the process's) and RedirectForTests.
+		"TestPRRefOIDs":                  "newPR: TMPDIR and RedirectForTests",
+		"TestPRRefOIDsRefusesBadNumbers": "newPR: TMPDIR and RedirectForTests",
+	},
+	"internal/mcpserver": {
+		// The default language (i18n.SetDefaultForTests: a server's zero Lang follows it).
+		"TestServerZeroLangIsJapanese": langDefault,
+		"TestToolErrorsInServerLang":   langDefault,
+		// Time: wait_for_review against a bound (its timeout, a hand-off, a cancel).
+		"TestWaitTimeout":                    "a time measured: a 1 s timeout ends within 1 to 3 s",
+		"TestWaitSeesHandOff":                "a time measured: 2 seconds",
+		"TestWaitsAtOnce":                    "a time measured: the waits counted within 5 s",
+		"TestWaitStopsWhenTheClientGoesAway": "a time measured: 3 seconds",
+		"TestAttackWaitAlreadyYourTurn":      "a time measured: 900 ms",
+		"TestAttackWaitBadTimeouts":          "a time measured: 2 seconds",
+		"TestAttackWaitClosed":               "a time measured: 900 ms",
+		"TestAttackWaitCancel":               "runtime.NumGoroutine",
+	},
+	"internal/app": {
+		// The default language (i18n.SetDefaultForTests: the texts made in it).
+		"TestErrorsInEnglish":                                   langDefault,
+		"TestReadWordsInEnglish":                                langDefault,
+		"TestWrappedErrorsKeepTheirLanguage":                    langDefault,
+		"TestMergeBlockedReasonsFollowTheMaker":                 langDefault,
+		"TestRecordRespondUsesApprovalLang":                     langDefault,
+		"TestEnglishLookupReviewerUnknownNameIsARowWithAReason": langDefault,
+		"TestAttackTaskLinkHeadingBoundaries":                   langDefault,
+		"TestAttackSendConcurrentRace":                          langDefault,
+		// Time: a reading that must not wait for a hung store, bounded by a time.
+		"TestStatusDoesNotWaitForAHungStore":    "a time measured: 5 seconds",
+		"TestStatusBoundsTheWhole":              "a time measured: 5 seconds",
+		"TestCrossRowsDoNotWaitForAHungStore":   "a time measured: 5 seconds",
+		"TestCrossSyncDoesNotWaitForAHungStore": "a time measured: 5 seconds",
+		"TestReadPlannedAttackHungWorktrees":    "a time measured: 2 seconds",
+		"TestStatusAttackHungPlannedReader":     "a time measured: 3 seconds",
+	},
 }
+
+// storeMigrations is why a test of internal/store is serial: it changes the package's
+// list of migrations (withMigrations, gitDirAt, migrations = …), which every Open reads.
+const storeMigrations = "the package's migrations changed"
 
 // langDefault is why a test that changes the default language is serial.
 const langDefault = "i18n.SetDefaultForTests: texts made in i18n.Default()"
@@ -646,7 +809,10 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 					calls = append(calls, n.Name)
 				}
 				for _, c := range serialCalls {
-					if dots[c.path] && n.Name == c.name {
+					// (imported with a dot, or called by its name in its own package's tests:
+					// gitrepo's RedirectForTests)
+					own := strings.HasSuffix(c.path, "/"+f.Name.Name)
+					if (dots[c.path] || own) && n.Name == c.name {
 						marks = append(marks, c.name)
 					}
 				}
@@ -692,6 +858,26 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 		return out
 	}
 
+	// ownProcessParallel: the package's ownProcess helper is in a file of ownProcessFiles
+	// (one that was reviewed: it runs the test alone in a new process) and calls Parallel()
+	// on its *testing.T in its body. A helper of that name anywhere else is a break.
+	ownProcessParallel := false
+	for _, f := range files {
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || fd.Body == nil || fd.Name.Name != ownProcess {
+				continue
+			}
+			file := filepath.ToSlash(fset.Position(f.Pos()).Filename)
+			if !slices.ContainsFunc(ownProcessFiles, func(p string) bool { return strings.HasSuffix(file, "/"+p) }) {
+				bad = append(bad, at(fd)+": "+ownProcess+" outside ownProcessFiles")
+				continue
+			}
+			param, _ := testParam(fd)
+			ownProcessParallel = param != "" && param != "_" && slices.ContainsFunc(fd.Body.List, func(s ast.Stmt) bool { return isParallelCall(s, param) })
+		}
+	}
+
 	found := map[string]bool{}
 	for _, f := range files {
 		if slices.ContainsFunc(serialFiles, func(p string) bool { return matchFile(fset, f, p) }) {
@@ -735,6 +921,17 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 					if isParallelCall(s, param) {
 						bad = append(bad, at(fd)+": "+name+" is in serialTests but calls "+param+".Parallel()")
 					}
+					if isOwnProcessCall(s, param) {
+						bad = append(bad, at(fd)+": "+name+" is in serialTests but runs in "+ownProcess)
+					}
+				}
+				continue
+			}
+			// A test that runs again alone in a process of its own (the helper is parallel in
+			// the test binary's process) may change what that process shares.
+			if len(fd.Body.List) > 0 && isOwnProcessCall(fd.Body.List[0], param) {
+				if !ownProcessParallel {
+					bad = append(bad, at(fd)+": "+name+" calls "+ownProcess+", which does not call t.Parallel() first")
 				}
 				continue
 			}
@@ -857,6 +1054,42 @@ func testParam(fd *ast.FuncDecl) (name string, ok bool) {
 		return "", true
 	}
 	return ps[0].Names[0].Name, true
+}
+
+// ownProcess is the test helper of a parallel package that runs the calling test again
+// alone in a new process of the test binary, and is parallel itself in the binary's
+// process (internal/wire's own_process_test.go, #149). A test whose first statement is
+//
+//	if !inOwnProcess(t) {
+//		return
+//	}
+//
+// goes on only in that process, so it may make serialCalls.
+const ownProcess = "inOwnProcess"
+
+// ownProcessFiles are the files (from the module's root) where ownProcess may be defined.
+var ownProcessFiles = []string{"internal/wire/own_process_test.go"}
+
+// isOwnProcessCall: s is `if !inOwnProcess(param) { return }`.
+func isOwnProcessCall(s ast.Stmt, param string) bool {
+	is, ok := s.(*ast.IfStmt)
+	if !ok || is.Init != nil || is.Else != nil || len(is.Body.List) != 1 {
+		return false
+	}
+	if r, ok := is.Body.List[0].(*ast.ReturnStmt); !ok || len(r.Results) != 0 {
+		return false
+	}
+	not, ok := is.Cond.(*ast.UnaryExpr)
+	if !ok || not.Op != token.NOT {
+		return false
+	}
+	call, ok := not.X.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return false
+	}
+	fn, ok := call.Fun.(*ast.Ident)
+	arg, ok2 := call.Args[0].(*ast.Ident)
+	return ok && ok2 && fn.Name == ownProcess && arg.Name == param
 }
 
 func isParallelCall(s ast.Stmt, param string) bool {
@@ -1056,6 +1289,119 @@ func TestNotParallel(t *testing.T) {}
 	// Without the pattern, the serial file breaks the rules.
 	if got := parallelBreaks(fset, files, nil); len(got) <= len(want) {
 		t.Errorf("without serialFiles: %q", got)
+	}
+}
+
+// A test that starts with `if !inOwnProcess(t) { return }` may change the default
+// language, when the helper is parallel; in any other place or form it may not (#149).
+func TestParallelBreaksOwnProcess(t *testing.T) {
+	const tests = `
+func english(t *testing.T) { i18n.SetDefaultForTests(t, i18n.En) }
+
+func TestOwn(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
+	english(t)
+}
+func TestLater(t *testing.T) {
+	t.Parallel()
+	if !inOwnProcess(t) {
+		return
+	}
+	english(t)
+}
+func TestNegated(t *testing.T) {
+	if inOwnProcess(t) {
+		return
+	}
+	english(t)
+}
+func TestOtherT(t *testing.T) {
+	if !inOwnProcess(u) {
+		return
+	}
+	english(t)
+}
+func TestListed(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
+}
+`
+	const head = `package wire
+
+import (
+	"testing"
+
+	"github.com/amasok/yugao/internal/i18n"
+)
+`
+	parallelHelper := `package wire
+
+import "testing"
+
+func inOwnProcess(t *testing.T) bool {
+	t.Helper()
+	if run() {
+		return true
+	}
+	t.Parallel()
+	return false
+}
+`
+	serialHelper := `package wire
+
+import "testing"
+
+func inOwnProcess(t *testing.T) bool { return run() }
+`
+	// parse parses tests into w_test.go and helper into the file named helperFile.
+	parse := func(tests, helper, helperFile string) (*token.FileSet, []*ast.File) {
+		fset := token.NewFileSet()
+		var files []*ast.File
+		for name, src := range map[string]string{"w_test.go": tests, helperFile: helper} {
+			f, err := parser.ParseFile(fset, "/m/internal/wire/"+name, src, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, f)
+		}
+		return fset, files
+	}
+	check := func(got, want []string) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Errorf("found %d, want %d: %q", len(got), len(want), got)
+		}
+		for _, w := range want {
+			if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, w) }) {
+				t.Errorf("not found: %q in %q", w, got)
+			}
+		}
+	}
+	serial := map[string]string{"TestListed": "x"}
+
+	fset, files := parse(head+tests, parallelHelper, "own_process_test.go")
+	check(parallelBreaks(fset, files, serial), []string{
+		"TestLater calls i18n.SetDefaultForTests",
+		"TestNegated does not call t.Parallel() first", "TestNegated calls i18n.SetDefaultForTests",
+		"TestOtherT does not call t.Parallel() first", "TestOtherT calls i18n.SetDefaultForTests",
+		"TestListed is in serialTests but runs in inOwnProcess",
+	})
+
+	// A helper that is not parallel, and one outside ownProcessFiles (a parallel helper of
+	// that name could make no process at all).
+	for _, c := range []struct{ helper, file, want string }{
+		{serialHelper, "own_process_test.go", "TestOwn calls inOwnProcess, which does not call t.Parallel() first"},
+		{parallelHelper, "other_test.go", "inOwnProcess outside ownProcessFiles"},
+		{parallelHelper, "other_test.go", "TestOwn calls inOwnProcess, which does not call t.Parallel() first"},
+	} {
+		fset, files = parse(head+tests, c.helper, c.file)
+		got := parallelBreaks(fset, files, serial)
+		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, c.want) }) {
+			t.Errorf("%s in %s: %q not in %q", c.helper, c.file, c.want, got)
+		}
 	}
 }
 

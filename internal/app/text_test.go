@@ -85,6 +85,7 @@ func TestErrorsInEnglish(t *testing.T) {
 // A MergeBlockedError keeps its reasons in the language it was made in, and writes itself
 // in the one asked.
 func TestMergeBlockedLanguages(t *testing.T) {
+	t.Parallel()
 	e := mergeBlocked([]error{whyDraft, whyBehind})
 	if len(e.Reasons) != 2 || e.Reasons[1] != tWhyBehind.In(i18n.Ja) {
 		t.Errorf("Reasons %q", e.Reasons)
@@ -100,6 +101,7 @@ func TestMergeBlockedLanguages(t *testing.T) {
 // The text handed to an agent has its headings in the language asked (design.md 4.6); the
 // question and the material stay as they are.
 func TestAskHeadingsInEnglish(t *testing.T) {
+	t.Parallel()
 	d := readmodel.ChangeDetail{Body: "The body.",
 		Commits: []readmodel.Commit{{OID: "0123456789abcdef", Subject: "Add a"}},
 		Files:   []readmodel.FileSummary{{Path: "a.go", Status: "modified", Additions: 1}},

@@ -182,6 +182,7 @@ func TestMigration5KeepsTheFirstStageApprovals(t *testing.T) {
 // An approval to respond is written and read back whole, its payload with it; a payload
 // rewritten in the file (outside yugao) changes its signed message.
 func TestRespondOpsRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	p := outbox.RespondPayload{Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", PushURL: "https://github.com/octo/hello.git",
 		Remote: "origin", Branch: "feat/x", HeadOID: oid("a"), GitHubOID: oid("a")}

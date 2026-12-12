@@ -1,6 +1,10 @@
 package store
 
-import "os"
+import (
+	"context"
+	"os"
+	"time"
+)
 
 // opening is how a store is opened: whose files it trusts, and what the tests run between
 // its checks and the opening (openspec/changes/test-env design-tests.md 3 章). The
@@ -18,6 +22,34 @@ type opening struct {
 	migrateStep func(version int)
 	// backup, when set (by a test), runs after backups/ is opened and before the copy.
 	backup func()
+	// deadline, when set (by a test), makes the deadline of a ReadOnly's reading in place
+	// of context.WithTimeout: the test then decides when it ends, whatever the machine's
+	// load (#149). It is asked with CrossTimeout.
+	deadline func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc)
+	// busy, when set (by a test), is how long a Store opened with openFileAs waits for
+	// the write lock in place of busyTimeout (the DSN's busy_timeout and migrateRetry's
+	// budget): a test of what opens at the same moment do, not of how long they wait, then
+	// does not fail as busy when the machine's load makes one migration outlast
+	// busyTimeout (#149). TestBusyWait tests the default and that both follow busy.
+	busy time.Duration
+}
+
+// busyWait is how long a Store waits for the write lock: busyTimeout, unless a test set
+// o.busy.
+func (o *opening) busyWait() time.Duration {
+	if o != nil && o.busy > 0 {
+		return o.busy
+	}
+	return busyTimeout
+}
+
+// withDeadline is ctx with the deadline d of a reading: context.WithTimeout, unless a
+// test set o.deadline.
+func (o *opening) withDeadline(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+	if o.deadline != nil {
+		return o.deadline(ctx, d)
+	}
+	return context.WithTimeout(ctx, d)
 }
 
 // osOpening trusts the current user's files and runs nothing between the checks.

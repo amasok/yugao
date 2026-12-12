@@ -29,6 +29,7 @@ func inserted(p *syncPlan) []review.Comment {
 // counted in NewComments; one of another's, or of a Bot of the viewer's login, comes in
 // unseen and is counted (#90).
 func TestSyncCommentsViewerOwn(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
 	s := &Sync{deps: deps{clock: newClock(now), rand: rand.Reader}}
 	read := []review.GHCommentRead{
@@ -76,6 +77,7 @@ func TestSyncCommentsViewerOwn(t *testing.T) {
 // TestViewerWrote: a comment read comes in seen only when a User of the viewer's login
 // (case aside) wrote it (#90).
 func TestViewerWrote(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, viewer, typ string
 		author            actor.Actor
@@ -200,6 +202,7 @@ func toctouReader(pr review.OpenPR, onFind func()) *fakeReader {
 }
 
 func TestStartMineExpectTOCTOU(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	pr := review.OpenPR{Number: 41, NodeID: "PR_41", Head: "fix-sync", Base: "main", Title: "Fix", ByViewer: true}

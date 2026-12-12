@@ -214,7 +214,7 @@ func TestAttackPreviewCtrlFBStopsAtTheEnds(t *testing.T) {
 	for i := range 300 {
 		fmt.Fprintf(&b, "paragraph %d\n\n", i)
 	}
-	m := loadedPreview(t, "base\n", b.String())
+	m := fakePreview(t, "base\n", b.String())
 	p := m.prev
 	last := len(p.doc.Blocks) - 1
 	if last < 100 {
@@ -268,7 +268,7 @@ func TestAttackPreviewPagingOnEmptyAndTinyScreens(t *testing.T) {
 	t.Parallel()
 	for _, head := range []string{"", "\n\n\n", "x"} {
 		for _, sz := range [][2]int{{0, 0}, {1, 1}, {20, 6}, {120, 40}} {
-			m := loadedPreview(t, "base\n", head)
+			m := fakePreview(t, "base\n", head)
 			m.Update(winSize(sz[0], sz[1]))
 			press(m, "ctrl+f", "ctrl+b", "ctrl+f", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u")
 			_ = m.render()

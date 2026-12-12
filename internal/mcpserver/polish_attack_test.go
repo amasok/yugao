@@ -10,6 +10,7 @@ import (
 // get_diff says marked: true for a file with a direction control or tag character (in a
 // line or in the path), and not for a file that only has the text ⟨U+202E⟩ written in it.
 func TestAttackDiffMarkedOverMCP(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\nif x ‮} {\n4\n5\n")
 	f.repo.Write("doc.md", "shows ⟨U+202E⟩ and ⟨U+E0041⟩\n")
 	f.repo.Write("p‮x.txt", "plain\n")
@@ -34,6 +35,7 @@ func TestAttackDiffMarkedOverMCP(t *testing.T) {
 // fix commits changed comes once, every line once, and each page has the same base and
 // head.
 func TestAttackThreadDiffPagesAsOne(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	th := f.handOff(t, "直して")

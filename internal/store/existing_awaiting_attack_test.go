@@ -10,6 +10,7 @@ import (
 // The count of 返事あり on other people's pull requests (review-others stage 4) as the
 // cross-repo view reads it, from a store written as a sandbox could.
 func TestAttackCrossSummaryTheirsAwaiting(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	// id makes a change id of the right form from a two-character tail.
 	id := func(tail string) string { return "chg_01M942345S9R3877DVM4VNZB" + tail }
@@ -42,7 +43,7 @@ func TestAttackCrossSummaryTheirsAwaiting(t *testing.T) {
 		th+`('c1',`+at("T3")+`,'open','x','x','x',1,'auto'),('d1',`+at("T4")+`,'open','x','x','x',1,'auto'),('e1',`+at("M1")+`,'open','x','x','x',1,'auto')`,
 	)
 	rawExec(t, c, stmts...)
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}

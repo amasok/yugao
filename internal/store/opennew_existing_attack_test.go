@@ -27,6 +27,7 @@ func mkYugao(t *testing.T, c string, mode os.FileMode) string {
 
 // A yugao/ that is not a folder to make a store in is ErrNotNew, and nothing is made in it.
 func TestOpenNewExistingAttackBadFolder(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, c string) string{
 		"open to the group": func(t *testing.T, c string) string { return mkYugao(t, c, 0o770) },
 		"open to others":    func(t *testing.T, c string) string { return mkYugao(t, c, 0o707) },
@@ -62,6 +63,7 @@ func TestOpenNewExistingAttackBadFolder(t *testing.T) {
 
 // yugao.db, -wal and -shm that are links (even dangling), folders or fifos count as there.
 func TestOpenNewExistingAttackOddEntries(t *testing.T) {
+	t.Parallel()
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		for name, put := range map[string]func(t *testing.T, p string){
 			"dangling link": func(t *testing.T, p string) {
@@ -151,6 +153,7 @@ func TestOpenNewExistingAttackRace(t *testing.T) {
 
 // A store that is there is not migrated, moved or backed up by OpenNew.
 func TestOpenNewExistingAttackLeavesStore(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	s, err := OpenInRepo(context.Background(), c)
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 // A store of an older version is copied before it is migrated (ADR 0106 の 6), once, to a
 // file only the user can read; a new store is not.
 func TestBackupBeforeMigration(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "yugao.db")
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)")

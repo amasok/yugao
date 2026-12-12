@@ -14,6 +14,7 @@ import (
 // readPointer opens without following a link, without waiting on a FIFO, and stops at
 // maxPointer bytes (#131).
 func TestAttackReadPointerRefuses(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	plain := filepath.Join(dir, "plain")
 	if err := os.WriteFile(plain, []byte("gitdir: /x\n"), 0o600); err != nil {
@@ -45,6 +46,7 @@ func TestAttackReadPointerRefuses(t *testing.T) {
 }
 
 func TestAttackReadPointerSizeAndLines(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := filepath.Join(dir, "p")
 	for _, tc := range []struct {

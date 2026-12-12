@@ -183,6 +183,7 @@ func TestMigration11KeepsEveryKindAndState(t *testing.T) {
 // signed message, and the writer is part of what is signed: the same operation approved by
 // user:tui signs differently, so a row flipped between the two no longer verifies.
 func TestWebApprovalsSignedMessageCarriesTheWriter(t *testing.T) {
+	t.Parallel()
 	mk := func(by actor.Actor) outbox.Op {
 		ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: chg1, ApprovalID: "apv_1", ID: "op_1", By: by, At: t0,
 			Viewer: outbox.Viewer{ID: "U_me", Login: "me"}, Merge: outbox.MergePayload{Owner: "octo", Name: "hello", Number: 1,

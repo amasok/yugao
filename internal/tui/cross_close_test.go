@@ -9,6 +9,7 @@ import (
 // #97: Close called on another goroutine while the program still draws the repository's
 // screen gone into is no data race (run with -race), and the cross view is drawn after.
 func TestCrossCloseWhileDrawingTheScreenGoneInto(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	cf.register(t, "repo", "web")
 	r := startCross(t, cf.options())

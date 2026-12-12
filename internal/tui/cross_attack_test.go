@@ -116,6 +116,7 @@ func crossScreen(c *CrossModel) string { return ansi.Strip(c.View().Content) }
 // Opening a repository that takes longer than pumpQuick (as under the load of the whole
 // test run) still goes in: pump waits for it instead of dropping it.
 func TestCrossPumpWaitsForSlowEnter(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	opt := cf.options()
 	enter := opt.Enter
@@ -134,6 +135,7 @@ func TestCrossPumpWaitsForSlowEnter(t *testing.T) {
 }
 
 func TestCrossAttackStaleMessagesAfterBack(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
 	crossPress(c, "home", "enter")
@@ -182,6 +184,7 @@ func (m *Model) loadMsgForTest() tea.Msg { return dataTickLike{} }
 type dataTickLike struct{}
 
 func TestCrossAttackEscWhileSending(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
 	crossPress(c, "home", "enter")
@@ -205,6 +208,7 @@ func TestCrossAttackEscWhileSending(t *testing.T) {
 }
 
 func TestCrossAttackNoKeysWhileMigrating(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
 	c.opening, c.migrating = "repo を移しています…", true
@@ -223,6 +227,7 @@ func TestCrossAttackNoKeysWhileMigrating(t *testing.T) {
 // Going in waits for the view's work: with a reading running, nothing is opened until it
 // ended; its late result does not change the rows.
 func TestCrossAttackEnterWaitsForPeeks(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
 	webKey := filepath.Join(cf.folder, "web")
@@ -246,6 +251,7 @@ func TestCrossAttackEnterWaitsForPeeks(t *testing.T) {
 
 // The way in after the store was deleted: the view says why, makes nothing.
 func TestCrossAttackEnterDeletedStore(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
 	if err := os.RemoveAll(filepath.Join(cf.f.repo.Dir, ".git", "yugao")); err != nil {
@@ -266,6 +272,7 @@ func TestCrossAttackEnterDeletedStore(t *testing.T) {
 // The migration's confirmation, then the version moved to the current one by another
 // process: y does not migrate, and no copy is made.
 func TestCrossAttackMigrateAfterVersionMoved(t *testing.T) {
+	t.Parallel()
 	for _, moved := range []int{wire.StoreVersion(), wire.StoreVersion() - 2} {
 		cf := newCrossFolder(t)
 		want := wire.StoreVersion()
@@ -300,6 +307,7 @@ func TestCrossAttackMigrateAfterVersionMoved(t *testing.T) {
 
 // Control characters in a repository's name (a folder name) do not reach the screen.
 func TestCrossAttackControlCharsInNames(t *testing.T) {
+	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
 	c.reg.Repos[0].Name = "re\x1b]0;pwn\x07po‮"

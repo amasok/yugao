@@ -26,7 +26,10 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/webauthn"
 )
@@ -51,8 +54,9 @@ type Options struct {
 	// Lang is the display language of `yugao web`'s process, decided once by cmd/yugao's
 	// decideLang (openspec/changes/i18n/design.md 4.5). The zero value is Japanese.
 	Lang i18n.Lang
-	// Publish makes, binds and approves the screens (its WebCredentials connected).
-	Publish *app.Publish
+	// Publish makes, binds and approves the screens (its WebCredentials connected). Give
+	// it only a non-nil *app.Publish: a nil one put in it is not nil (#147).
+	Publish Publisher
 	// Credentials are the registered passkeys, read again at every check.
 	Credentials app.WebCredentials
 	// Log gets the details the browser is not told (why a passkey's check failed).
@@ -66,7 +70,43 @@ type Options struct {
 	VersionChanged func(ctx context.Context) bool
 	// VersionPoll is how often VersionChanged is asked: VersionPoll unless set (the tests).
 	VersionPoll time.Duration
+
+	// afterFunc makes the idle stop's timer: time.AfterFunc unless a test sets its own,
+	// which it fires itself (so a loaded machine does not stop the server early, #149).
+	afterFunc afterFuncHook
 }
+
+// stopTimer is the part of *time.Timer that the idle stop and the registration's timeout
+// use.
+type stopTimer interface {
+	Reset(d time.Duration) bool
+	Stop() bool
+}
+
+// afterFuncHook is a time.AfterFunc of the tests.
+type afterFuncHook func(d time.Duration, f func()) stopTimer
+
+// afterFunc is hook(d, f), or time.AfterFunc(d, f) when hook is nil (outside the tests).
+func afterFunc(hook afterFuncHook, d time.Duration, f func()) stopTimer {
+	if hook != nil {
+		return hook(d, f)
+	}
+	return time.AfterFunc(d, f)
+}
+
+// Publisher is what the server runs on of *app.Publish (#147): the screens, their binding
+// to a passkey's check, the approval and the send.
+type Publisher interface {
+	WebScreens(ctx context.Context, by actor.Actor) (app.WebScreenSet, error)
+	WebScreenAgain(ctx context.Context, by actor.Actor, change, kind string) (app.WebScreenIn, error)
+	ApprovalDigests(ctx context.Context, by actor.Actor, preview any) (app.ChallengeItem, error)
+	NewChallengeInput(repo string, items []app.ChallengeItem) (app.ChallengeInput, error)
+	NewWebProof(result webauthn.Result, input app.ChallengeInput) (*app.WebProof, error)
+	ApproveVerified(ctx context.Context, by actor.Actor, preview any, proof *app.WebProof) ([]outbox.Op, error)
+	Send(ctx context.Context) (readmodel.SendResult, error)
+}
+
+var _ Publisher = (*app.Publish)(nil)
 
 // VersionPoll is how often the store's version is looked at.
 const VersionPoll = 2 * time.Second
@@ -81,7 +121,7 @@ type Server struct {
 	http   *http.Server
 	lns    []net.Listener
 	done   chan struct{}
-	idle   *time.Timer
+	idle   stopTimer
 
 	mu          sync.Mutex
 	set         *screenSet
@@ -122,7 +162,7 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	s.http = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
 		IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 		BaseContext: func(net.Listener) context.Context { return s.ctx }}
-	s.idle = time.AfterFunc(opt.Idle, s.stop)
+	s.idle = afterFunc(opt.afterFunc, opt.Idle, s.stop)
 	if opt.VersionChanged != nil {
 		go s.watchVersion()
 	}

@@ -246,3 +246,38 @@ func TestAttackMCPRegisteredBoundaryEndToEnd(t *testing.T) {
 		}
 	})
 }
+
+func TestGetStatusReviewsRegisteredBareWorktree(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+
+	b := gitfixture.NewBare(t, gitfixture.FormDotBare)
+	fake := fakegithub.New(t)
+	fake.ServeOthers("me").Repo("octo", "hello", fakegithub.OtherPR{
+		Number: 11, Title: "Bare PR", Author: "alice", Users: []string{"me"}, UpdatedAt: time.Now().UTC(),
+	})
+	clientOpt := wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
+		return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
+	})
+
+	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+	if err := reg.Add(workspace.Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := wire.OpenMCP(context.Background(), b.Feature.Dir, clientOpt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
+	f.srv.Status = s.Status
+	cs := connect(t, f.srv, "claude-code")
+
+	var st readmodel.Status
+	mustCall(t, cs, "get_status", map[string]any{"reviews": true}, &st)
+	if st.Reviews == nil || st.Reviews.State != readmodel.ReviewsOK || len(st.Reviews.PRs) != 1 || st.Reviews.PRs[0].Number != 11 {
+		t.Fatalf("get_status reviews = %+v", st.Reviews)
+	}
+}

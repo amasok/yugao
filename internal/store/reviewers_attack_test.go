@@ -167,6 +167,7 @@ func proposed(t *testing.T, s *Store) ([]string, bool) {
 }
 
 func TestAttackProposedReviewers(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(chg1, "feat/x")) }); err != nil {
 		t.Fatal(err)
@@ -292,6 +293,7 @@ func update(t *testing.T, s *Store, o outbox.Op, st outbox.State) {
 // The request round-trips (and verifies as it was signed) through the store, with the
 // approval kind "" or publish_pr alike.
 func TestAttackRequestOpRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	ops := requestApproval(t, s, []outbox.Reviewer{{ID: "U_a", Login: "alice"}}, []outbox.TeamReviewer{{ID: "T_1", Slug: "octo/core"}})
 	if len(ops) != 3 {
@@ -329,6 +331,7 @@ func TestAttackRequestOpRoundTrip(t *testing.T) {
 }
 
 func TestAttackProposalsUsedOnce(t *testing.T) {
+	t.Parallel()
 	type tc struct {
 		name     string
 		stored   string
@@ -374,6 +377,7 @@ func TestAttackProposalsUsedOnce(t *testing.T) {
 // The push's and the create's becoming done never use the proposals; a request already
 // done does not empty what the agent proposed after it.
 func TestAttackProposalsOnlyTheFirstDone(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	ops := requestApproval(t, s, []outbox.Reviewer{{ID: "U_a", Login: "alice"}}, nil)
 	setProposed(t, s, `["alice"]`)
@@ -412,6 +416,7 @@ func TestAttackProposalsOnlyTheFirstDone(t *testing.T) {
 
 // A request of an approval to respond uses the proposals too (design.md 2.2).
 func TestAttackRespondRequestUsesProposals(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	ops, err := outbox.NewRespondApproval(outbox.RespondApproval{ChangeID: chg1, ApprovalID: "apv_x", By: actor.UserTUI, At: t0,
 		Viewer: outbox.Viewer{ID: "U_me", Login: "me"}, PushID: "op_p",

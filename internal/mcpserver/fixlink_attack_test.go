@@ -23,6 +23,7 @@ func bigFile(tag string) string {
 // refused with another range, another thread (even with the same commits) and after the
 // thread got another fix commit.
 func TestAttackCursorBoundToRangeAndThread(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\n三\n4\n5\n")
 	id := f.start(t)
 	ctx := context.Background()

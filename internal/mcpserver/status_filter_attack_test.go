@@ -11,9 +11,10 @@ import (
 
 // Attacks on get_status {author}.
 func TestGetStatusAuthorAttack(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
 	f.start(t)
-	s, err := wire.OpenMCP(context.Background(), f.repo.Dir)
+	s, err := wire.OpenMCP(context.Background(), f.repo.Dir, wire.WithEnv(f.env))
 	if err != nil {
 		t.Fatal(err)
 	}

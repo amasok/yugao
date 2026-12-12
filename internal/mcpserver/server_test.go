@@ -2,8 +2,11 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,15 +15,22 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/storefile"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
 
 // fixture is a repository on feat/x with a change of a.go, the services of the user (the
-// TUI's side) and an MCP client connected to a server on the same repository.
+// TUI's side) and an MCP client connected to a server on the same repository. env is the
+// test's own environment (home and XDG folders), which the user's and the agent's
+// services share, as two processes of one person would.
 type fixture struct {
 	repo *gitfixture.Repo
+	env  env.Env
 	user *wire.Services
 	srv  *Server
 	cs   *mcp.ClientSession
@@ -28,23 +38,55 @@ type fixture struct {
 
 func newFixture(t *testing.T, clientName, content string) *fixture {
 	t.Helper()
-	r := gitfixture.New(t)
-	r.Write("a.go", "1\n2\n3\n4\n5\n")
-	r.Commit("base")
-	r.Feature("feat/x", "a.go", content)
+	// The repository is built once per content and copied for each test (Issue #149):
+	// gitfixture.Prepared, the same commits as building it here.
+	name := fmt.Sprintf("mcpserver.newFixture:%x", sha256.Sum256([]byte(content)))
+	r := gitfixture.Prepared(t, name, func(r *gitfixture.Repo) {
+		r.Write("a.go", "1\n2\n3\n4\n5\n")
+		r.Commit("base")
+		r.Feature("feat/x", "a.go", content)
+	})
+	return openFixture(t, r, clientName)
+}
+
+// newStore puts at the store's place of r (its .git) a copy of a store migrated once for
+// the test binary (storefile, Issue #149), when there is none: running every migration on
+// a new store was most of a fixture's time under -race. wire.Open checks the copy (its
+// folder, owner and permissions) as it checks a store it made, and migrates nothing.
+func newStore(t *testing.T, r *gitfixture.Repo) {
+	t.Helper()
+	common := filepath.Join(r.Dir, ".git")
+	if fi, err := os.Lstat(common); err != nil || !fi.IsDir() {
+		common = r.CommonDir()
+	}
+	storefile.Ensure(t, "mcpserver:store", store.Path(common), func(path string) error {
+		s, err := store.Open(context.Background(), path)
+		if err != nil {
+			return err
+		}
+		return s.Close()
+	})
+}
+
+// openFixture opens the user's and the agent's services on r, in an environment of the
+// test's own, and connects a client named clientName to the agent's server.
+func openFixture(t *testing.T, r *gitfixture.Repo, clientName string) *fixture {
+	t.Helper()
+	newStore(t, r)
+	e := testenv.New(t)
 	ctx := context.Background()
-	user, err := wire.Open(ctx, r.Dir)
+	user, err := wire.Open(ctx, r.Dir, wire.WithEnv(e))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { user.Close() })
-	agent, err := wire.Open(ctx, r.Dir)
+	agent, err := wire.Open(ctx, r.Dir, wire.WithEnv(e))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { agent.Close() })
 	srv := &Server{Agent: agent.Agent(), Version: "test"}
-	return &fixture{repo: r, user: user, srv: srv, cs: connect(t, srv, clientName)}
+	return &fixture{repo: r, env: e, user: user, srv: srv, cs: connect(t, srv, clientName)}
 }
 
 func connect(t *testing.T, s *Server, clientName string) *mcp.ClientSession {
@@ -120,6 +162,7 @@ func (f *fixture) handOff(t *testing.T, body string) string {
 
 // The thirteen tools and no more (sync_reviews the only one to reach GitHub, to read): none approves, publishes, resolves or hands off (spec: 道具の一覧に承認がない).
 func TestToolList(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
 	res, err := f.cs.ListTools(context.Background(), nil)
 	if err != nil {
@@ -189,6 +232,7 @@ func sorted(s []string) []string {
 // The agent's flow: start, wait for the user's hand-off, reply, mark addressed, request.
 // It writes as agent:mcp:<the client's name, cleaned>, and an argument cannot change it.
 func TestAgentFlow(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "Claude Code:user:tui‮", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 
@@ -250,6 +294,7 @@ func TestAgentFlow(t *testing.T) {
 
 // The user's drafts are not shown to the agent.
 func TestDraftsAreHidden(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	if _, err := f.user.Review.AddComment(context.Background(), actor.UserTUI, app.CommentInput{Body: "下書き", Path: "a.go", Line: 3}); err != nil {
@@ -323,6 +368,7 @@ func TestWaitSeesHandOff(t *testing.T) {
 
 // The 601st write in an hour is refused, and nothing is written.
 func TestWriteLimit(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t) // one write
 	now := time.Now()
@@ -346,6 +392,7 @@ func TestWriteLimit(t *testing.T) {
 
 // A direction control in a diff line is shown, not dropped or kept.
 func TestDiffShowsBidi(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nif x ‮} {\n4\n5\n")
 	id := f.start(t)
 	var d readmodel.Diff
@@ -368,6 +415,7 @@ func TestDiffShowsBidi(t *testing.T) {
 // one big hunk; following the cursors gives every line once. A cursor of an old head is
 // refused.
 func TestDiffPages(t *testing.T) {
+	t.Parallel()
 	var big strings.Builder
 	for i := range 30000 {
 		fmt.Fprintf(&big, "line %05d %s\n", i, strings.Repeat("x", 30))

@@ -41,9 +41,10 @@ type Server struct {
 	srv *httptest.Server
 	mux *http.ServeMux
 
-	mu   sync.Mutex
-	reqs []Request
-	wrap []func(http.Handler) http.Handler
+	mu       sync.Mutex
+	reqs     []Request
+	wrap     []func(http.Handler) http.Handler
+	patterns []string // the routes set (Handle), in order
 }
 
 // New starts a server with no routes. Add them with Handle before the code under test
@@ -67,7 +68,40 @@ func (s *Server) Close() { s.srv.Close() }
 // Handle answers the requests that pattern matches with h. pattern is an http.ServeMux
 // pattern: "GET /repos/{owner}/{repo}/pulls", "/user" (any method), "POST /graphql". Each
 // pattern may be set once (ServeMux panics on a second registration of the same one).
-func (s *Server) Handle(pattern string, h http.HandlerFunc) { s.mux.HandleFunc(pattern, h) }
+func (s *Server) Handle(pattern string, h http.HandlerFunc) {
+	s.mux.HandleFunc(pattern, h)
+	s.mu.Lock()
+	s.patterns = append(s.patterns, pattern)
+	s.mu.Unlock()
+}
+
+// Clone starts another server for t (closed when t ends) that has a copy of the requests
+// s received so far, and no routes: the caller sets them again (a fake's state copied to
+// another test, Issue #149). patterns are the routes s has, for the caller to check that
+// it sets them all. ok is false, and nothing is started, when s has wrappers (Wrap): those
+// are functions of the test that set them, which cannot be copied.
+func (s *Server) Clone(t testing.TB) (c *Server, patterns []string, ok bool) {
+	t.Helper()
+	s.mu.Lock()
+	if len(s.wrap) != 0 {
+		s.mu.Unlock()
+		return nil, nil, false
+	}
+	reqs := make([]Request, len(s.reqs))
+	for i, r := range s.reqs {
+		q := make(url.Values, len(r.Query))
+		for k, v := range r.Query {
+			q[k] = slices.Clone(v)
+		}
+		r.Query, r.Header, r.Body = q, r.Header.Clone(), bytes.Clone(r.Body)
+		reqs[i] = r
+	}
+	patterns = slices.Clone(s.patterns)
+	s.mu.Unlock()
+	c = New(t)
+	c.reqs = reqs
+	return c, patterns, true
+}
 
 // Wrap puts mw around the routes, for what a test does to every answer (a Date header, a
 // path answered differently for a while). The request is recorded before mw sees it, and

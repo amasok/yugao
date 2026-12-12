@@ -11,6 +11,7 @@ import (
 // A path with a newline, a tab or a direction control is shown with marks on the
 // confirmation screen's rows, not as a fake line nor silently changed (#52).
 func TestAttackLabelPaths(t *testing.T) {
+	t.Parallel()
 	const evil = "a.go\nb\t‮.go"
 	const shown = "a.go⟨U+000A⟩b⟨U+0009⟩⟨U+202E⟩.go"
 	th := review.Thread{Anchor: &anchor.Anchor{Path: evil, Side: anchor.Right, Line: 3}}

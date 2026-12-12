@@ -28,6 +28,7 @@ func TestNetGitOutsideRepo(t *testing.T) {
 
 // The settings of one value are pinned with -c, and core.hooksPath always.
 func TestPushPins(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	r, err := Open(ctx, osEnv, work)

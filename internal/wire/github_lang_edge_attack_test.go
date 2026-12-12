@@ -19,6 +19,9 @@ import (
 // and approval show, MaxFixLinks + existing heading in draft, and concurrent Send under -race.
 
 func TestAttackGitHubLangLegacyWithoutTaskLinkAndPendingEnToJa(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("publish without task_link approved in En sent in Ja", func(t *testing.T) {
 		inEnglish(t)
 		f := newPubFixture(t)
@@ -107,6 +110,9 @@ func TestAttackGitHubLangLegacyWithoutTaskLinkAndPendingEnToJa(t *testing.T) {
 }
 
 func TestAttackGitHubLangPendingRespondJaToEnAndCollate(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("pending respond with review body approved in Ja sent in En", func(t *testing.T) {
 		f, line, fix := fixed(t)
 		conv := f.convThread(t)
@@ -175,6 +181,9 @@ func TestAttackGitHubLangPendingRespondJaToEnAndCollate(t *testing.T) {
 }
 
 func TestAttackGitHubLangPublishWithReviewersJaToEn(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("ja to en", func(t *testing.T) {
 		f := newPubFixture(t)
 		f.pulls.AddUser("octocat")
@@ -218,6 +227,9 @@ func TestAttackGitHubLangPublishWithReviewersJaToEn(t *testing.T) {
 }
 
 func TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("ja -> en without task link still reports language diff", func(t *testing.T) {
 		f := newPubFixture(t)
 		f.approve(t)
@@ -350,6 +362,9 @@ func TestAttackGitHubLangTamperedEdgeValuesInDBAndShow(t *testing.T) {
 }
 
 func TestAttackGitHubLangMaxFixLinksAndExistingHeadingInDraft(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("max fix links", func(t *testing.T) {
 		f := handedOffMine(t)
 		line := f.lineThread(t)
@@ -396,6 +411,9 @@ func TestAttackGitHubLangMaxFixLinksAndExistingHeadingInDraft(t *testing.T) {
 }
 
 func TestAttackGitHubLangConcurrentSendInEnAfterJaApproval(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	t.Run("concurrent send", func(t *testing.T) {
 		f := newPubFixture(t)
 		writeTask(t, f.repo.Dir, `{"task": "555"}`)

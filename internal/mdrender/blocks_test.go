@@ -6,12 +6,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 // Blocks gives each kind of block the lines of the file it comes from, markers included and
 // trailing blank lines left out (design.md 3.10, ADR 0107).
 func TestBlocksTable(t *testing.T) {
+	t.Parallel()
 	type B = Block
 	tests := []struct {
 		name string
@@ -72,6 +72,7 @@ func TestBlocksTable(t *testing.T) {
 
 // The blocks never overlap and cover every non-blank line of the file.
 func TestBlocksCoverAndDoNotOverlap(t *testing.T) {
+	t.Parallel()
 	src := "---\na: b\n---\n# T\n\npara [x][r]\nmore\n\n- a\n  - b\n\n  c\n- d\n\n1. x\n2. y\n\n> q\n\n| a |\n|---|\n\n```\nc\n```\n\n[r]: https://r.example\n\n<div>\n</div>\n\n***\n"
 	lines := strings.Split(strings.TrimSuffix(src, "\n"), "\n")
 	covered := make([]bool, len(lines)+1)
@@ -93,6 +94,7 @@ func TestBlocksCoverAndDoNotOverlap(t *testing.T) {
 }
 
 func TestNewDocLimits(t *testing.T) {
+	t.Parallel()
 	if _, err := NewDoc(make([]byte, MaxFileBytes+1)); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("over 1 MiB: %v", err)
 	}
@@ -122,23 +124,31 @@ func TestBlocksAttackDeepAndSlowInput(t *testing.T) {
 	if b := Blocks([]byte(strings.Repeat("- ", 200) + "\n")); len(b) != 1 || b[0].Kind != KindRule {
 		t.Errorf("a long thematic break: %v", b)
 	}
-	start := time.Now()
-	for _, src := range []string{
-		strings.Repeat(">", MaxFileBytes-1) + "\n",
-		strings.Repeat("1. ", MaxFileBytes/3),
-		strings.Repeat("[a](", MaxFileBytes/4),
-		strings.Repeat("> ", 100) + "x\n" + strings.Repeat("lazy\n", 200000),
-		strings.Repeat("| a | b |\n|---|---|\n", 50000),
-		strings.Repeat("*a _b ", MaxFileBytes/6),
+	// Each input, at a quarter of the size the file may have and at a 32nd of it, takes
+	// NewDoc time growing with its size, not with its square (assertLinear).
+	for _, tt := range []struct {
+		name string
+		full int // how many times the unit fills the file
+		src  func(n int) string
+	}{
+		{"quotes", MaxFileBytes - 1, func(n int) string { return strings.Repeat(">", n) + "\n" }},
+		{"ordered lists", MaxFileBytes / 3, func(n int) string { return strings.Repeat("1. ", n) }},
+		{"open links", MaxFileBytes / 4, func(n int) string { return strings.Repeat("[a](", n) }},
+		{"lazy lines in 100 quotes", 200000, func(n int) string {
+			return strings.Repeat("> ", 100) + "x\n" + strings.Repeat("lazy\n", n)
+		}},
+		{"tables", 50000, func(n int) string { return strings.Repeat("| a | b |\n|---|---|\n", n) }},
+		{"emphasis", MaxFileBytes / 6, func(n int) string { return strings.Repeat("*a _b ", n) }},
 	} {
-		_, _ = NewDoc([]byte(src))
-	}
-	if d := time.Since(start); d > 10*time.Second {
-		t.Errorf("took %v", d)
+		assertLinear(t, tt.name, tt.full/4/growth, func(n int) func() {
+			src := []byte(tt.src(n))
+			return func() { _, _ = NewDoc(src) }
+		})
 	}
 }
 
 func TestOpensDeeper(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		line  string
 		limit int
@@ -164,6 +174,7 @@ func TestOpensDeeper(t *testing.T) {
 
 // A block drawn on its own keeps its reference links and its list number.
 func TestDocSource(t *testing.T) {
+	t.Parallel()
 	src := "Read [the spec][Spec] and [other].\n\n" +
 		"1. one\n1. two\n1. three\n\n" +
 		"5) five\n6) six\n\n" +
@@ -199,6 +210,7 @@ func TestDocSource(t *testing.T) {
 // Labels match as CommonMark matches them (case and blanks), the first definition wins, and
 // a definition is added once however often the block mentions it.
 func TestDocSourceLabels(t *testing.T) {
+	t.Parallel()
 	d, err := NewDoc([]byte("[A  b][Foo   BAR] [foo bar] [x][foo\nbar]\n\n[foo bar]: https://first.example\n[FOO BAR]: https://second.example\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -210,31 +222,34 @@ func TestDocSourceLabels(t *testing.T) {
 }
 
 // Finding the definitions a block uses does not take the number of definitions times the
-// length of the block (40,000 definitions and a long paragraph of brackets, under 1 MiB).
+// length of the block: with 8 times the definitions and a paragraph of brackets 8 times as
+// long, Source takes about 8 times as long, not 64 (assertLinear; 1,250 then 10,000
+// definitions).
 func TestDocSourceAttackManyDefinitionsLongBlock(t *testing.T) {
-	var b strings.Builder
-	for i := range 40000 {
-		b.WriteString("[a" + strconv.Itoa(i) + "]: u\n")
-	}
-	b.WriteString("\n" + strings.Repeat("[x ", 20000) + "[a39999]\n")
-	d, err := NewDoc([]byte(b.String()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := time.Now()
-	got := d.Source(len(d.Blocks) - 1)
-	if el := time.Since(start); el > time.Second {
-		t.Errorf("Source took %v", el)
-	}
-	if !strings.Contains(got, "[a39999]: u") {
-		t.Errorf("definition not added: %q", got[len(got)-40:])
-	}
+	assertLinear(t, "Source", 1250, func(n int) func() {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString("[a" + strconv.Itoa(i) + "]: u\n")
+		}
+		last := "[a" + strconv.Itoa(n-1) + "]"
+		b.WriteString("\n" + strings.Repeat("[x ", n/2) + last + "\n")
+		d, err := NewDoc([]byte(b.String()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		block := len(d.Blocks) - 1
+		if got := d.Source(block); !strings.Contains(got, last+": u") {
+			t.Errorf("definition not added: %q", got[len(got)-40:])
+		}
+		return func() { _ = d.Source(block) }
+	})
 }
 
 // The definitions added to a block stop at MaxBodyBytes: 676 long definitions that each of
 // 150 paragraphs mentions would otherwise make every block's source about 420 KB (60 MB in
 // all, cleaned on every layout of the preview).
 func TestDocSourceAttackDefinitionsBounded(t *testing.T) {
+	t.Parallel()
 	var b, para strings.Builder
 	url := strings.Repeat("u", 600)
 	for x := 'a'; x <= 'z'; x++ {
@@ -271,6 +286,7 @@ func TestDocSourceAttackDefinitionsBounded(t *testing.T) {
 }
 
 func TestRenumber(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		lines []string
 		n     int
@@ -291,6 +307,7 @@ func TestRenumber(t *testing.T) {
 
 // fence makes a fence longer than any run of backticks in the lines.
 func TestFence(t *testing.T) {
+	t.Parallel()
 	got := fence([]string{"a", "````", "b"})
 	if got != "`````\na\n````\nb\n`````\n" {
 		t.Errorf("fence = %q", got)

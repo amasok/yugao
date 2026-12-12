@@ -19,10 +19,10 @@ import (
 // user can open, reads back what the editor wrote through termsafe, and removes both.
 func TestEditor(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	q, c := fakeFixture()
 	tmp := t.TempDir()
 	var seen string
-	opt := f.options()
+	opt := q.writeOptions()
 	opt.TempDir = tmp
 	opt.RunEditor = func(path string, done func(error) tea.Msg) tea.Cmd {
 		return func() tea.Msg {
@@ -64,9 +64,9 @@ func TestEditor(t *testing.T) {
 	}
 	r.key("ctrl+s")
 	r.waitFor("下書きを保存しました")
-	ths, err := f.tui.Query.Threads(context.Background(), me, f.change, app.ThreadFilter{State: "all"})
-	if err != nil || len(ths) != 1 || ths[0].Anchor != nil || ths[0].Comments[0].Body != "エディターで]52;c;aGk=書いた" {
-		t.Fatalf("threads = %+v, %v", ths, err)
+	ths := q.fakeThreads(c.ov.ID)
+	if len(ths) != 1 || ths[0].Anchor != nil || ths[0].Comments[0].Body != "エディターで]52;c;aGk=書いた" {
+		t.Fatalf("threads = %+v", ths)
 	}
 }
 
@@ -74,8 +74,8 @@ func TestEditor(t *testing.T) {
 // ($VISUAL / $EDITOR) and the status line says why the setting was not used.
 func TestEditorRefusedSaysWhy(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	opt := f.options()
+	q, _ := fakeFixture()
+	opt := q.writeOptions()
 	opt.TempDir = t.TempDir()
 	opt.EditorRefused = "設定ファイルをほかの人が書けるので [ui] editor を使いません"
 	opt.RunEditor = func(path string, done func(error) tea.Msg) tea.Cmd {
@@ -140,12 +140,12 @@ func TestInputTooLong(t *testing.T) {
 // The thread screen edits and deletes the user's draft through the use cases.
 func TestThreadDraftEditDelete(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	q, c := fakeFixture()
 	ctx := context.Background()
-	if _, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "最初の文"}); err != nil {
+	if _, err := q.writes().AddComment(ctx, me, app.CommentInput{Change: c.ov.ID, Body: "最初の文"}); err != nil {
 		t.Fatal(err)
 	}
-	r := start(t, f.options())
+	r := start(t, q.writeOptions())
 	r.waitFor("下書き 1")
 	r.key("enter")
 	r.waitFor("スレッド (未解決 0 / 全 1)")
@@ -165,8 +165,7 @@ func TestThreadDraftEditDelete(t *testing.T) {
 	r.key("y")
 	r.waitFor("下書きを消しました")
 	r.waitFor("スレッド (0)")
-	ths, err := f.tui.Query.Threads(ctx, me, f.change, app.ThreadFilter{State: "all"})
-	if err != nil || len(ths) != 0 {
-		t.Fatalf("threads = %+v, %v", ths, err)
+	if ths := q.fakeThreads(c.ov.ID); len(ths) != 0 {
+		t.Fatalf("threads = %+v", ths)
 	}
 }

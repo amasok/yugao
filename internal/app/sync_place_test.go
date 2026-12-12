@@ -24,6 +24,7 @@ func placeGit(gh, local string, diffErr error) *fakeGit {
 // failing every sync (openspec/changes/archive/2026-12-04-review-response design.md 2.4 の 4); a cancel still
 // stops it.
 func TestPlaceWithoutDiff(t *testing.T) {
+	t.Parallel()
 	gh, local := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	read := review.PRRead{Snapshot: review.PRSnapshot{HeadOID: gh}, Threads: []review.GHThreadRead{{NodeID: "PRRT_1",
 		Anchor: &anchor.Anchor{Path: "a.go", Side: anchor.Right, StartLine: 2, Line: 2}, HeadStart: 2, HeadLine: 2}}}
@@ -46,6 +47,7 @@ func TestPlaceWithoutDiff(t *testing.T) {
 // that needs git is left to keep; one that does not (the same heads, the left side) is
 // placed as before.
 func TestPlaceWithoutGit(t *testing.T) {
+	t.Parallel()
 	gh, local := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	read := review.PRRead{Snapshot: review.PRSnapshot{HeadOID: gh}, Threads: []review.GHThreadRead{
 		{NodeID: "right", Anchor: &anchor.Anchor{Path: "a.go", Side: anchor.Right, Line: 2}, HeadLine: 2},

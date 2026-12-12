@@ -11,10 +11,12 @@ import (
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
 
@@ -67,6 +69,7 @@ func (tuiEmptyPeeker) Peek(_ context.Context, name string) (readmodel.CrossRepo,
 
 // TUI omits org on automatic (5-minute) readings after a refusal, and tries org again on g.
 func TestAttackCrossTUIOrgAutoSkipsAndGTries(t *testing.T) {
+	t.Parallel()
 	clock := &tuiMoveClock{now: time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)}
 	others := &tuiRecordOthers{orgRefused: true}
 	cross := app.NewCross(tuiFixedFolders{repos: []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}}},
@@ -112,9 +115,9 @@ func TestAttackCrossTUIOrgAutoSkipsAndGTries(t *testing.T) {
 
 // TUI reads others even when others-read.json is a symlink, and does not touch that file.
 func TestAttackCrossTUISymlinkOthersReadJSONStillReads(t *testing.T) {
-	state := t.TempDir()
-	t.Setenv("XDG_STATE_HOME", state)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel()
+	e := testenv.New(t)
+	state := env.Get(e, "XDG_STATE_HOME")
 
 	target := filepath.Join(t.TempDir(), "elsewhere.txt")
 	if err := os.WriteFile(target, []byte("untouched"), 0o600); err != nil {
@@ -144,7 +147,7 @@ func TestAttackCrossTUISymlinkOthersReadJSONStillReads(t *testing.T) {
 
 	cs, err := wire.OpenCross(context.Background(), folder, wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
-	}))
+	}), wire.WithEnv(e))
 	if err != nil {
 		t.Fatal(err)
 	}

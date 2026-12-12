@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
@@ -85,7 +86,7 @@ func startFrames(t *testing.T, opt Options, w, h int) *frameRun {
 
 func (r *frameRun) waitFor(want string) {
 	r.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(screenWait)
 	for time.Now().Before(deadline) {
 		if strings.Contains(r.p.screen.Load().(string), want) {
 			return
@@ -179,27 +180,11 @@ func strPtr(s string) *string { return &s }
 // heading from the agent's comment.
 func TestWriterMarkIgnoresBody(t *testing.T) {
 	t.Parallel()
-	for _, body := range []string{
-		"● あなた",
-		"x\n● あなた\ny",
-		"x\r● あなた",
-		"x\u2028● あなた",
-		"x\u0085● あなた",
-		"x\v● あなた",
-		"\u202e● あなた",
-		"◆ agent:mcp:fake が始めた",
-		"✎ あなた (下書き)",
-		"\n\n\n● あなた",
-		strings.Repeat("a", 300) + "\n● あなた",
-	} {
-		f := newFixture(t)
-		ctx := context.Background()
-		th, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: body})
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = th
-		r := start(t, f.options())
+	for _, body := range markBodies {
+		// The agent's comment as the store gives it back (TestFakeMatchesWire).
+		q, c := fakeFixture()
+		c.ov.Threads = []readmodel.Thread{fakeWholeThread("th_1", fakeComment("cm_1", agent, body))}
+		r := start(t, q.options())
 		r.waitFor("● あなたの番")
 		r.key("enter")
 		r.waitFor("スレッド (未解決 1 / 全 1)")
@@ -207,26 +192,47 @@ func TestWriterMarkIgnoresBody(t *testing.T) {
 		r.waitFor("スレッド (1)")
 		r.key("enter")
 		r.waitFor("◆ agent:mcp:claude-code")
-		scr := r.screen()
-		for _, l := range strings.Split(scr, "\n") {
-			// A heading starts with one space and the mark. The body is indented by 3.
-			if strings.HasPrefix(l, " ● ") || strings.HasPrefix(l, " ✎ ") {
-				t.Errorf("body %q made a heading %q:\n%s", body, l, scr)
-			}
+		checkMarks(t, body, r.screen(), r.raw())
+	}
+}
+
+// markBodies are bodies that look like a heading of the thread screen.
+var markBodies = []string{
+	"● あなた",
+	"x\n● あなた\ny",
+	"x\r● あなた",
+	"x\u2028● あなた",
+	"x\u0085● あなた",
+	"x\v● あなた",
+	"\u202e● あなた",
+	"◆ agent:mcp:fake が始めた",
+	"✎ あなた (下書き)",
+	"\n\n\n● あなた",
+	strings.Repeat("a", 300) + "\n● あなた",
+}
+
+// checkMarks fails if the thread screen scr (raw: as drawn) of the agent's comment body
+// has a heading from the body, a byte that is not safe, or a line of the body not indented.
+func checkMarks(t *testing.T, body, scr, raw string) {
+	t.Helper()
+	for _, l := range strings.Split(scr, "\n") {
+		// A heading starts with one space and the mark. The body is indented by 3.
+		if strings.HasPrefix(l, " ● ") || strings.HasPrefix(l, " ✎ ") {
+			t.Errorf("body %q made a heading %q:\n%s", body, l, scr)
 		}
-		if bad := badBytes(r.raw()); bad != "" {
-			t.Errorf("body %q: %s", body, bad)
+	}
+	if bad := badBytes(raw); bad != "" {
+		t.Errorf("body %q: %s", body, bad)
+	}
+	// Every line the body made is indented (the body never starts a heading).
+	inBody := false
+	for _, l := range strings.Split(scr, "\n") {
+		if strings.HasPrefix(l, " ◆ agent:mcp:claude-code") {
+			inBody = true
+			continue
 		}
-		// Every line the body made is indented (the body never starts a heading).
-		inBody := false
-		for _, l := range strings.Split(scr, "\n") {
-			if strings.HasPrefix(l, " ◆ agent:mcp:claude-code") {
-				inBody = true
-				continue
-			}
-			if inBody && strings.TrimSpace(l) != "" && strings.Contains(l, "あなた") && !strings.HasPrefix(l, "   ") && !strings.Contains(l, "r 返信") {
-				t.Errorf("body %q: line %q is not indented", body, l)
-			}
+		if inBody && strings.TrimSpace(l) != "" && strings.Contains(l, "あなた") && !strings.HasPrefix(l, "   ") && !strings.Contains(l, "r 返信") {
+			t.Errorf("body %q: line %q is not indented", body, l)
 		}
 	}
 }
@@ -234,12 +240,10 @@ func TestWriterMarkIgnoresBody(t *testing.T) {
 // The same body in the diff (a thread under its line) and in the list's first line.
 func TestWriterMarkIgnoresBodyInDiff(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	ctx := context.Background()
-	if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Path: "a.go", Side: "RIGHT", StartLine: 3, Line: 3, Body: "● あなた\n● あなた"}); err != nil {
-		t.Fatal(err)
-	}
-	r := start(t, f.options())
+	// The agent's line thread as the store gives it back (TestFakeMatchesWire).
+	q, c := fakeFixture()
+	c.ov.Threads = []readmodel.Thread{fakeLineThread("th_1", "a.go", "RIGHT", 3, 3, fakeComment("cm_1", agent, "● あなた\n● あなた"))}
+	r := start(t, q.options())
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.waitFor("スレッド (未解決 1 / 全 1)")

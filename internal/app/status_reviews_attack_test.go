@@ -10,6 +10,7 @@ import (
 // A reading that the file's error stopped writes no gap time, and the next one (the file
 // mended) is counted once and read: nothing is lost or counted twice (issue #83).
 func TestAttackAgentOthersFileErrorThenMended(t *testing.T) {
+	t.Parallel()
 	s, others, gate, _, agents := agentFixture("acme/api", 30)
 	s.agents = brokenAgents{}
 	if _, err := s.AgentOthers(context.Background(), "api"); err == nil {
@@ -27,6 +28,7 @@ func TestAttackAgentOthersFileErrorThenMended(t *testing.T) {
 // Over the limit: the gap is not written and nothing is read, again and again; the count
 // does not go above the limit.
 func TestAttackAgentOthersOverLimitRepeatedly(t *testing.T) {
+	t.Parallel()
 	s, others, gate, clock, agents := agentFixture("acme/api", 1)
 	if _, err := s.AgentOthers(context.Background(), "api"); err != nil {
 		t.Fatal(err)
@@ -47,6 +49,7 @@ func TestAttackAgentOthersOverLimitRepeatedly(t *testing.T) {
 // Exactly at the gap (60 s) the reading is let through and counted; one nanosecond short
 // it is not counted.
 func TestAttackAgentOthersGapBoundaryCounts(t *testing.T) {
+	t.Parallel()
 	s, others, _, clock, agents := agentFixture("acme/api", 30)
 	if _, err := s.AgentOthers(context.Background(), "api"); err != nil {
 		t.Fatal(err)

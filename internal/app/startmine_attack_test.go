@@ -71,6 +71,7 @@ func newAttackMineSync(st *attackMineStore, g *fakeGit, rd *fakeReader, withSign
 // Agents, web actors, empty actors, and missing signers are refused before touching the
 // store, git, or GitHub.
 func TestAttackStartMineActorAndSignerRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	in := StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello"}
 	for _, by := range []actor.Actor{
@@ -107,6 +108,7 @@ func TestAttackStartMineActorAndSignerRefused(t *testing.T) {
 // Expect mismatches (including substring/prefix attacks and missing/tampered repo_meta vs
 // git remote) refuse before any GitHub query or store write.
 func TestAttackStartMineExpectAndRepoMetaGuards(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, expect := range []string{"other/wrong", "octo/hell", "oct/hello", "octo/hello2", "xocto/hello", "attacker/evil"} {
 		st := &attackMineStore{hasMeta: true, meta: review.RepoMeta{Owner: "octo", Name: "hello", Remote: "origin"}}
@@ -163,6 +165,7 @@ func TestAttackStartMineExpectAndRepoMetaGuards(t *testing.T) {
 // missing local branches without writing to the store. Closed changes on the PR number do
 // not block starting again.
 func TestAttackStartMinePRAndStoreGuards(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	in := StartMineInput{Number: 2, Head: "feat/y", Base: "main", Expect: "octo/hello"}
 	meta := review.RepoMeta{Owner: "octo", Name: "hello", Remote: "origin"}
@@ -236,6 +239,7 @@ func TestAttackStartMinePRAndStoreGuards(t *testing.T) {
 // MineStartError sanitizes control, ANSI, bidi, zero-width, and tag characters in Head and
 // Repo in both Japanese and English.
 func TestAttackStartMineErrorSanitizesAndLocalizes(t *testing.T) {
+	t.Parallel()
 	nasty := "feat/\x1b]52;c;aGk=\x07\x1b[31m\x00\x7f\u009b\r\u202e\u2066\u200f\u200b\u00ad\ufeff\U000e0041\u2028evil"
 	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
 		for _, e := range []*MineStartError{
@@ -261,6 +265,7 @@ func TestAttackStartMineErrorSanitizesAndLocalizes(t *testing.T) {
 // CheckStart validates against the explicit base passed to it rather than silently falling
 // back to the repository's default branch.
 func TestAttackCheckStartUsesExplicitBase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	headOID := strings.Repeat("a", 40)
 	baseOID := strings.Repeat("b", 40)

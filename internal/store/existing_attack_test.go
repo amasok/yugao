@@ -21,6 +21,7 @@ import (
 // The reading has no way to write: a statement that writes fails, and neither the store
 // nor its WAL changes, with changes pending in the WAL.
 func TestAttackReadOnlyCannotWrite(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	owner, err := OpenExisting(bg, c) // another yugao that keeps the store open
 	if err != nil {
@@ -78,6 +79,7 @@ func TestAttackReadOnlyCannotWrite(t *testing.T) {
 // Readings while another yugao writes: none fails, none is busy (the store is in WAL
 // mode), and they do not race.
 func TestAttackReadOnlyWhileWriting(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	w, err := OpenExisting(bg, c)
 	if err != nil {
@@ -157,12 +159,33 @@ func TestAttackWriteLockHeld(t *testing.T) {
 // A reading that takes too long ends in ErrTimeout, and a done context ends at once.
 func TestAttackCrossSummaryTimeout(t *testing.T) {
 	c := gitDir(t, true)
+	// Threads enough that the whole reading takes more than a second: 400000 without
+	// -race. With -race SQLite runs some fifty times slower, and a tenth of them does
+	// (making 400000 took minutes there, #149).
+	threads := 400000
+	if raceEnabled {
+		threads = 40000
+	}
 	rawExec(t, c, `DROP INDEX threads_change`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 50)
 INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title, created_by, created_at, updated_at)
 SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','t','agent:cli','x','2026-01-01T00:00:00Z' FROM n`,
-		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 400000)
-INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) SELECT 't'||i, 'c'||(i%50+1), 'resolved', 'x','x','x' FROM n`)
+		fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < %d)
+INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) SELECT 't'||i, 'c'||(i%%50+1), 'resolved', 'x','x','x' FROM n`, threads))
+	// The reading is long enough for the bound below to mean something: a deadline of
+	// 900 ms ends it too (a store too small would let a reading that is not interrupted
+	// pass). On a connection of its own, so that what follows is on a fresh one as before.
+	pre, err := OpenReadOnly(bg, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	long, cancelLong := context.WithTimeout(bg, 900*time.Millisecond)
+	_, err = pre.CrossSummary(long)
+	cancelLong()
+	pre.Close()
+	if !errors.Is(err, ErrTimeout) {
+		t.Fatalf("the whole reading took less than 900 ms (%v): too few threads", err)
+	}
 	r, err := OpenReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
@@ -192,6 +215,7 @@ INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) S
 }
 
 func TestAttackSizeBounds(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, file string }{{"wal", "-wal"}, {"db", ""}} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := gitDir(t, true)
@@ -216,6 +240,7 @@ func TestAttackSizeBounds(t *testing.T) {
 }
 
 func TestAttackSidecarFiles(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, c string){
 		"wal symlink": func(t *testing.T, c string) {
 			os.Remove(Path(c) + "-wal")
@@ -268,6 +293,7 @@ func TestAttackSidecarFiles(t *testing.T) {
 // A path with characters of a URL in it is opened as that path, not as a file the
 // characters name.
 func TestAttackOddPath(t *testing.T) {
+	t.Parallel()
 	for _, dir := range []string{"a?mode=rwc&x=y", "a#b", "a%2Fb", "a b", "a%00b", "日本語", "a:b", "a;b"} {
 		t.Run(dir, func(t *testing.T) {
 			base := filepath.Join(common(t), dir)
@@ -366,6 +392,7 @@ func TestAttackMigrateConcurrently(t *testing.T) {
 // A connection made later (the pool grows) is checked too: yugao.db swapped for a link to
 // another store after opening is not written to.
 func TestAttackLaterConnectionIsChecked(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	other := gitDir(t, true)
 	otherSum := sum(t, Path(other))
@@ -392,6 +419,7 @@ func TestAttackLaterConnectionIsChecked(t *testing.T) {
 
 // yugao/ swapped for a link to another repository's folder only while SQLite opens.
 func TestAttackDirSwapAtOpen(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	other := gitDir(t, true)
 	otherSum := sum(t, Path(other))
@@ -416,6 +444,7 @@ func TestAttackDirSwapAtOpen(t *testing.T) {
 
 // yugao.db replaced by a copy (not a link) between the check and the open.
 func TestAttackReplacedByACopy(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	db := Path(c)
 	o := osOpening()
@@ -442,6 +471,7 @@ func skipWithoutBorn(t *testing.T, p *place) {
 // ばかりの番号を次のファイルに使い回す)、すり替わりと分かる。macOS では番号が使い回されない
 // ので、使い回されたことにして (p.fi を写しの Lstat にして) 確かめる。
 func TestAttackReplacedByACopyWithTheSameInode(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	p, err := osOpening().checkExisting(c)
 	if err != nil {
@@ -470,6 +500,7 @@ func TestAttackReplacedByACopyWithTheSameInode(t *testing.T) {
 
 // yugao/ を消して作り直しても (中身は写し)、inode の番号が同じでもすり替わりと分かる。
 func TestAttackDirRemadeWithTheSameInode(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	p, err := osOpening().checkExisting(c)
 	if err != nil {
@@ -505,6 +536,7 @@ func TestAttackDirRemadeWithTheSameInode(t *testing.T) {
 
 // The values of a store's own columns, read as a sandbox could have written them.
 func TestAttackCrossSummaryValues(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c,
 		change+`('c1','mine','main','b1','o','o','o','user',0,'open',char(27)||'[2J'||char(7)||char(8238)||'x','agent:cli','x','2026-01-01T00:00:00Z')`,
@@ -515,7 +547,7 @@ func TestAttackCrossSummaryValues(t *testing.T) {
 		`UPDATE changes SET title = randomblob(40) WHERE id = 'c2'`,
 		`INSERT INTO rounds (change_id, number, handed_off_at, handed_off_oid) VALUES ('c1', 1, 'nonsense', 'o'), ('c1', 2, char(27), 'o')`,
 	)
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}

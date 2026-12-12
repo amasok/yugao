@@ -75,8 +75,15 @@ type PR struct {
 func (s *Server) ServePulls(owner, name string) *Pulls {
 	p := &Pulls{owner: owner, name: name, repoID: "R_1", viewerID: "U_me", viewerLogin: "me",
 		now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), rateLimit: 5000, rateRemaining: 4999}
+	s.servePulls(p)
+	return p
+}
+
+// servePulls answers the operations of pull requests from p.
+func (s *Server) servePulls(p *Pulls) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.pulls = p
 	s.funcs["Viewer"] = p.viewer
 	s.funcs["RepositoryID"] = p.repositoryID
 	s.funcs["CreatePullRequest"] = p.create
@@ -88,7 +95,6 @@ func (s *Server) ServePulls(owner, name string) *Pulls {
 	s.funcs["ReviewerTeams"] = p.reviewerTeams
 	p.serveRespond(s)
 	p.serveMerge(s)
-	return p
 }
 
 // RepoID is the repository's node id.

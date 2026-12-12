@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
@@ -79,7 +78,7 @@ func TestSyncOnScreen(t *testing.T) {
 	r.key("enter")
 	r.waitFor("○ github:rev")
 	r.key("q")
-	r.waitUntil("the thread seen", 5*time.Second, func(s string) bool {
+	r.waitUntil("the thread seen", screenWait, func(s string) bool {
 		return strings.Contains(s, "a.go:3") && !strings.Contains(s, "返事がまだ  新") && strings.Contains(s, "未対応 ・ 返事がまだ") && strings.Contains(s, "解決  新")
 	})
 }

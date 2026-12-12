@@ -73,7 +73,7 @@ func TestAttackRateLimitRest(t *testing.T) {
 	o.SyncPoll = 30 * time.Millisecond
 	r := start(t, o)
 	r.waitFor("feat/x → main")
-	r.waitUntil("a rest told", 10*time.Second, func(s string) bool { return strings.Contains(s, "休みます") })
+	r.waitUntil("a rest told", screenWait, func(s string) bool { return strings.Contains(s, "休みます") })
 	asked := func() int {
 		n := 0
 		for _, q := range f.fake.Queries() {

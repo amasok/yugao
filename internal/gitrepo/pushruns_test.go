@@ -13,6 +13,7 @@ import (
 // What runs on push: the hooks git would run (core.hooksPath included) and the settings
 // that run commands or change where git sends, with where they are set.
 func TestPushRuns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	r, err := Open(ctx, osEnv, work)

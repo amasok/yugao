@@ -1,7 +1,11 @@
 package mdrender
 
 import (
+	"maps"
+	"runtime"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -28,6 +32,66 @@ func nestedList(depth int, marker string) string {
 func tableOf(cols int) (head, row string) {
 	row = strings.Repeat("|a", cols) + "|\n"
 	return row + strings.Repeat("|-", cols) + "|\n", row
+}
+
+// cpuTime runs f on a thread it keeps to itself and returns the CPU time the thread spent on
+// it (threadCPU): the time f takes, less the time other processes and goroutines take the
+// processor from it. It leaves out the garbage collector's work on its own threads, so it
+// is a little less than the time on the clock of an idle machine. The budgets of the draws are against this time (#149): measured on the
+// clock, a draw within a second alone took 55 seconds with -race beside the other packages'
+// tests (go test ./... with every processor busy), while the work of a draw that blows up
+// (#53) grows on any machine however busy.
+func cpuTime(f func()) time.Duration {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	start := threadCPU()
+	f()
+	return threadCPU() - start
+}
+
+// drawsWithin draws each body at each width and fails a draw that takes longer than
+// budget of CPU time (cpuTime); check, when not nil, looks at each result. Each body is a
+// subtest of its own, run in parallel with the others.
+func drawsWithin(t *testing.T, bodies map[string]string, widths []int, budget time.Duration, check func(t *testing.T, name, body string, width int, res Result)) {
+	t.Helper()
+	for _, name := range slices.Sorted(maps.Keys(bodies)) {
+		body := bodies[name]
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, width := range widths {
+				var res Result
+				if d := cpuTime(func() { res = draw(body, width, Dark) }); d > budget {
+					t.Errorf("%s at width %d: %v of CPU (reason %d)", name, width, d, res.Reason)
+				}
+				if check != nil {
+					check(t, name, body, width, res)
+				}
+			}
+		})
+	}
+}
+
+// cpuRenderer returns a Renderer that waits for every drawing (its wait and slow are an
+// hour) and fails t when a drawing takes more than budget of CPU time (cpuTime). With
+// budget at Render's 2-second wait, a test sees that a body is drawn within the wait, not
+// that the machine was free enough to draw it within the wait (#149: a 20-deep list came
+// back Waiting beside the other packages' tests). spent, when not nil, adds up the CPU time
+// of the drawings.
+func cpuRenderer(t *testing.T, budget time.Duration, spent *atomic.Int64) *Renderer {
+	t.Helper()
+	r := New()
+	r.wait, r.slow = time.Hour, time.Hour
+	r.draw = func(text string, width int, theme Theme) (res Result) {
+		d := cpuTime(func() { res = draw(text, width, theme) })
+		if spent != nil {
+			spent.Add(int64(d))
+		}
+		if d > budget {
+			t.Errorf("%d bytes at width %d: %v of CPU, over %v (reason %d)", len(text), width, d, budget, res.Reason)
+		}
+		return res
+	}
+	return r
 }
 
 // heavyBodies are bodies of at most 64 KiB that glamour drew slowly before #53: wide tables,
@@ -66,35 +130,33 @@ func heavyBodies() map[string]string {
 // Every body of at most 64 KiB is drawn, or turned away, in about a second at any width
 // (#53). Before, many short paragraphs in a quote took 15 seconds at 500 cells.
 func TestHeavyBodiesDrawQuickly(t *testing.T) {
-	// About a second, with room for a busy machine: the CI runner, with the other packages'
-	// tests in parallel, takes about 1.6 seconds for the slowest body (#127). The bug this
-	// guards against took 15 seconds.
+	t.Parallel()
+	// About a second, with room for a slow machine: the CI runner, with the other packages'
+	// tests in parallel, took about 1.6 seconds on the clock for the slowest body (#127). The
+	// bug this guards against took 15 seconds.
 	budget := 4 * time.Second
 	if raceEnabled {
 		budget *= 10
 	}
-	for name, body := range heavyBodies() {
+	bodies := heavyBodies()
+	for name, body := range bodies {
 		if len(body) > MaxBodyBytes {
 			t.Fatalf("%s: %d bytes", name, len(body))
 		}
-		for _, width := range []int{10, 40, 80, 500} {
-			start := time.Now()
-			res := draw(body, width, Dark)
-			if d := time.Since(start); d > budget {
-				t.Errorf("%s at width %d: %v (reason %d)", name, width, d, res.Reason)
-			}
-			if res.Reason != Rendered && res.Reason != TooMuch && res.Reason != TooDeep {
-				t.Errorf("%s at width %d: reason %d", name, width, res.Reason)
-			}
-			if res.Raw() && res.Text != body {
-				t.Errorf("%s at width %d: raw text is not the body", name, width)
-			}
-		}
 	}
+	drawsWithin(t, bodies, []int{10, 40, 80, 500}, budget, func(t *testing.T, name, body string, width int, res Result) {
+		if res.Reason != Rendered && res.Reason != TooMuch && res.Reason != TooDeep {
+			t.Errorf("%s at width %d: reason %d", name, width, res.Reason)
+		}
+		if res.Raw() && res.Text != body {
+			t.Errorf("%s at width %d: raw text is not the body", name, width)
+		}
+	})
 }
 
 // A table is shown raw past MaxTableColumns columns or MaxTableCells cells.
 func TestTableLimits(t *testing.T) {
+	t.Parallel()
 	head, _ := tableOf(MaxTableColumns)
 	if res := draw(head, 80, Dark); res.Reason != Rendered {
 		t.Errorf("%d columns: reason %d", MaxTableColumns, res.Reason)
@@ -117,6 +179,7 @@ func TestTableLimits(t *testing.T) {
 // The cost grows with the width and the nesting: the same list is drawn at a narrow width
 // and turned away at a wide one, and a deeper list is turned away sooner.
 func TestDrawCostGrowsWithWidthAndNesting(t *testing.T) {
+	t.Parallel()
 	body := strings.Repeat("- a\n", 1000)
 	if res := draw(body, 80, Dark); res.Reason != Rendered {
 		t.Errorf("1000 items at 80: reason %d", res.Reason)
@@ -135,9 +198,10 @@ func TestDrawCostGrowsWithWidthAndNesting(t *testing.T) {
 }
 
 // What is turned away comes back through Render raw and terminal-safe, and an ordinary
-// body is still drawn.
+// body is still drawn (within Render's 2-second wait, in CPU time: cpuRenderer).
 func TestTooMuchIsRawAndSafe(t *testing.T) {
-	r := New()
+	t.Parallel()
+	r := cpuRenderer(t, defaultWait, nil)
 	body := "\x1b]52;c;aGk=\x07" + fill("", "> a\n\n", "")[20:]
 	res := r.Render(t.Context(), body, 500, Dark)
 	if res.Reason != TooMuch || !res.Raw() {
