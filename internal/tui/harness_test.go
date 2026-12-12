@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testguard"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
@@ -179,6 +180,45 @@ func countReads(opt *Options) *atomic.Int64 {
 		return dv(ctx)
 	}
 	return &n
+}
+
+// overviewReads counts the overviews opt reads (Options.Query.Overview), the screens'
+// reading of the change again, so that a test waits for a reading begun after what it
+// wrote instead of a time (#149).
+type overviewReads struct {
+	Reads
+	begun atomic.Int64 // readings begun, numbered from 1
+	done  atomic.Int64 // the highest number of a reading that returned
+}
+
+func (o *overviewReads) Overview(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Overview, error) {
+	n := o.begun.Add(1)
+	defer func() {
+		for d := o.done.Load(); d < n && !o.done.CompareAndSwap(d, n); d = o.done.Load() {
+		}
+	}()
+	return o.Reads.Overview(ctx, viewer, changeRef)
+}
+
+func countOverviews(opt *Options) *overviewReads {
+	o := &overviewReads{Reads: opt.Query}
+	opt.Query = o
+	return o
+}
+
+// mark is taken right after a write: readAfter waits until a reading begun after it returned.
+func (o *overviewReads) mark() int64 { return o.begun.Load() }
+
+func (r *run) readAfter(o *overviewReads, mark int64) {
+	r.t.Helper()
+	r.waitUntil("the overview read again", screenWait, func(string) bool { return o.done.Load() > mark })
+}
+
+// polled waits until reads (countReads) has at least n reads of data_version that returned:
+// the reads are one after the other, so the n+1st begun means the nth returned.
+func (r *run) polled(reads *atomic.Int64, n int64) {
+	r.t.Helper()
+	r.waitUntil("data_version read", screenWait, func(string) bool { return reads.Load() > n })
 }
 
 // soonReads is how many reads of data_version (one a second by default) may go by from a

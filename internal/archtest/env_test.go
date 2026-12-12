@@ -510,6 +510,7 @@ var serialTests = map[string]map[string]string{
 		"TestContinuousWrites":                     "a time measured: reads of data_version in a time",
 		"TestPreviewMakesSourcesNearTheScreenOnly": "a time measured: 3 seconds",
 		"TestPreviewStaysResponsive":               "a time measured: 2 seconds",
+		"TestAskAttackHugeAnswer":                  "a time measured: 10 seconds of the process's CPU time",
 		// pump (cross_attack_test.go) leaves a command that takes over 300 ms: going into
 		// the repository does, beside parallel tests (段 6 with the cross-repo view's).
 		"TestAskAttackCrossLeaveStopsAsk": "pump's 300 ms a command",

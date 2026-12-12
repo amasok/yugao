@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,12 +17,13 @@ import (
 // fakeAsker is the agent of the tests: it records the texts asked, and answers with
 // answer (or, when block is set, once its context is done, after delay).
 type fakeAsker struct {
-	mu      sync.Mutex
-	texts   []string
-	answer  string
-	block   bool
-	delay   time.Duration
-	stopped chan struct{}
+	mu       sync.Mutex
+	texts    []string
+	answer   string
+	block    bool
+	delay    time.Duration
+	stopped  chan struct{}
+	returned atomic.Int32 // the questions stopped that returned
 }
 
 func newFakeAsker(answer string) *fakeAsker {
@@ -37,6 +39,7 @@ func (a *fakeAsker) Ask(ctx context.Context, text string) (agentask.Answer, erro
 		<-ctx.Done()
 		a.stopped <- struct{}{}
 		time.Sleep(delay)
+		defer a.returned.Add(1)
 		return agentask.Answer{}, ctx.Err()
 	}
 	return agentask.Answer{Text: answer, Took: 3 * time.Second}, nil
@@ -130,9 +133,19 @@ func TestAskEscStops(t *testing.T) {
 	a.mu.Lock()
 	a.block, a.answer = false, "二つ目の答え"
 	a.mu.Unlock()
-	time.Sleep(time.Second) // (the stopped question returns 0.7 s after it stopped)
-	r.key("A")
-	r.waitFor("ctrl+s 送る")
+	// The stopped question returns 0.7 s after it stopped: A is refused until then, and
+	// asks once it did. The test waits for it to return, not for a time (#149), and presses
+	// A again while the screen does not take it (the model counts the question as running
+	// until just after Ask returns).
+	r.waitUntil("the stopped question returned", screenWait, func(string) bool { return a.returned.Load() == 1 })
+	r.waitUntil("A taken once the question returned", screenWait, func(s string) bool {
+		if strings.Contains(s, "ctrl+s 送る") {
+			return true
+		}
+		r.key("A")
+		time.Sleep(100 * time.Millisecond)
+		return false
+	})
 	r.typeText("二つ目")
 	r.key("ctrl+s")
 	r.waitFor("二つ目の答え")

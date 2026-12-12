@@ -130,8 +130,9 @@ func TestOtherProcessWriteShows(t *testing.T) {
 	r.waitFor("スレッド (1)")
 	r.key("enter")
 	r.waitFor("ここを見てください")
-	// Let the first data_version be read before writing.
-	time.Sleep(1200 * time.Millisecond)
+	// Let the first data_version be read before writing (a read that returned, not a
+	// time: #149).
+	r.polled(reads, 1)
 
 	if _, err := f.other.Review.Reply(ctx, agent, th.ID, "続きです"); err != nil {
 		t.Fatal(err)

@@ -258,7 +258,8 @@ func TestPreviewNoGoroutineGrowth(t *testing.T) {
 }
 
 // A drawing that has not finished does not freeze the keys: the screen answers within a second
-// even while a big drawing goes on.
+// even while a big drawing goes on. The bound stays on the clock (#149): how soon the screen
+// answers is what it checks, and the CPU time would not see a key waiting for the drawing.
 func TestPreviewStaysResponsive(t *testing.T) {
 	var b strings.Builder
 	for i := 0; i < 400; i++ {
