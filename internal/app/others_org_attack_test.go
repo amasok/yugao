@@ -14,6 +14,7 @@ import (
 // concurrent Cross/GatedOthers calls.
 
 func TestAttackOthersGate24hExactBoundaryAndReRefusal(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	others.orgRefused = true
 
@@ -56,6 +57,7 @@ func TestAttackOthersGate24hExactBoundaryAndReRefusal(t *testing.T) {
 }
 
 func TestAttackOthersGateEntryIsolationClearingAndScopeChange(t *testing.T) {
+	t.Parallel()
 	s, others, gate, clock, _ := agentFixture("acme/api", 30)
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api", GitHub: "acme/api"}}}}
 
@@ -103,6 +105,7 @@ func TestAttackOthersGateEntryIsolationClearingAndScopeChange(t *testing.T) {
 }
 
 func TestAttackOthersGateNoTokenPreservesOrgRefused(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	t0 := clock.Now()
 	gate.rec.OrgRefused = map[string]time.Time{reviewsCLI: t0}
@@ -123,6 +126,7 @@ func TestAttackOthersGateNoTokenPreservesOrgRefused(t *testing.T) {
 }
 
 func TestAttackOthersGateErrorStopsGitHubAndAgentCount(t *testing.T) {
+	t.Parallel()
 	s, others, gate, _, agents := agentFixture("acme/api", 30)
 	gate.err = errors.New("broken gate")
 	if _, err := s.AgentOthers(context.Background(), "api"); err == nil {
@@ -134,6 +138,7 @@ func TestAttackOthersGateErrorStopsGitHubAndAgentCount(t *testing.T) {
 }
 
 func TestAttackCrossAndGatedOthersConcurrentRace(t *testing.T) {
+	t.Parallel()
 	t.Run("Cross Others and OthersTryOrg concurrent", func(t *testing.T) {
 		c, clock, _, others, _ := crossFixture(2)
 		others.orgRefused = true

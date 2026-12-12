@@ -16,6 +16,7 @@ import (
 // every other operation is the TUI's or an agent's. Each is refused before any port is
 // used: the use cases here have none.
 func TestWebIsRefusedAllButPreparing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	by := actor.UserWeb
 	rv, pb, sy, cr, ff := &Review{}, &Publish{}, &Sync{}, &Cross{}, &FastForward{}
@@ -90,6 +91,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 // The checks leave the TUI's user and the agents as they were: tuiOnly refuses only
 // user:web, refuseWebApprove only user:web.
 func TestWebChecksLeaveOthers(t *testing.T) {
+	t.Parallel()
 	for _, by := range []actor.Actor{actor.UserTUI, actor.AgentCLI, actor.AgentMCP("x"), "github:me", ""} {
 		if err := tuiOnly(by); err != nil {
 			t.Errorf("tuiOnly(%q) = %v", by, err)

@@ -10,6 +10,7 @@ import (
 // held apart from send.lock (the TUI sends while the Web server runs), and a second Web
 // server, of this process or another, is refused.
 func TestWebLock(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "s.db")
 	a := openNew(t, path)
 	b, err := Open(ctx, path)

@@ -40,6 +40,7 @@ func seenBy(t *testing.T, more map[string]string, run func(ctx context.Context, 
 // mustDropButNet but for the gits that talk to a remote): a read with GIT_EXEC_PATH would
 // run the programs of another folder.
 func TestGitsAreGivenTheirPolicysEnvironment(t *testing.T) {
+	t.Parallel()
 	bad := map[string]string{"YUGAO_OTHER": "kept"}
 	for _, k := range slices.Concat(mustDrop, mustDropButNet) {
 		bad[k] = "/evil"

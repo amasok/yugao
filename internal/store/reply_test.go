@@ -68,6 +68,7 @@ func TestMigration4KeepsTheRows(t *testing.T) {
 // A thread has at most one reply draft; a posted one does not count; the choices and the
 // closer are written and read back.
 func TestReplyRows(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	th := review.Thread{ID: th1, ChangeID: chg1, State: review.ThreadOpen, Origin: review.OriginGitHub,
 		CreatedBy: "github:rev", CreatedAt: t0, UpdatedAt: t0, GH: review.GHThread{NodeID: "PRRT_1", Subject: review.SubjectConversation}}

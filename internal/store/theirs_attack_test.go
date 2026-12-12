@@ -111,6 +111,7 @@ func TestAttackMigration8FailureRollsBack(t *testing.T) {
 // Many writers insert the open change of the same pull request at once: exactly one wins,
 // the rest get ErrChangeExists.
 func TestAttackInsertTheirsRace(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	var wg sync.WaitGroup
 	errs := make([]error, 8)
@@ -141,6 +142,7 @@ func TestAttackInsertTheirsRace(t *testing.T) {
 // Rows a sandbox writes by hand: a role of no kind, a theirs row with no number or number 0
 // or negative is not a live change of any pull request that is read back as one.
 func TestAttackTheirsRowsByHand(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	ts := fmtTime(t0)
 	ins := func(id, role string, pr any) error {

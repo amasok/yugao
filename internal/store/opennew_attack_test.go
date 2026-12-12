@@ -48,6 +48,7 @@ func TestOpenNewAttackRace(t *testing.T) {
 // yugao/ a link (to a folder with a store, or to nowhere): ErrNotNew, nothing made or
 // written through it.
 func TestOpenNewAttackLinkedFolder(t *testing.T) {
+	t.Parallel()
 	for name, target := range map[string]func(t *testing.T) string{
 		"folder":   func(t *testing.T) string { return t.TempDir() },
 		"dangling": func(t *testing.T) string { return filepath.Join(t.TempDir(), "gone") },
@@ -71,6 +72,7 @@ func TestOpenNewAttackLinkedFolder(t *testing.T) {
 // yugao.db a link (dangling too), or a folder, in a yugao/ that is there: ErrNotNew, the
 // target not made.
 func TestOpenNewAttackLinkedDB(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	dir := filepath.Join(c, DirName)
 	if err := os.Mkdir(dir, 0o700); err != nil {
@@ -90,6 +92,7 @@ func TestOpenNewAttackLinkedDB(t *testing.T) {
 
 // The common directory itself a link: refused as OpenInRepo refuses it, nothing made.
 func TestOpenNewAttackLinkedCommon(t *testing.T) {
+	t.Parallel()
 	real := common(t)
 	link := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink(real, link); err != nil {

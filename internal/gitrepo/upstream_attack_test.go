@@ -9,6 +9,7 @@ import (
 // SetUpstream on a commit the repository does not have fails and leaves no half of its
 // settings behind.
 func TestAttackSetUpstreamBadOIDLeavesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	if err := SetUpstream(ctx, osEnv, work, "origin", "feat/x", strings.Repeat("a", 40)); err == nil {

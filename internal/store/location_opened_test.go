@@ -54,6 +54,7 @@ func TestOpenInRepoRefusesFileSwappedWhileOpening(t *testing.T) {
 // nor written before the check refuses it: the DSN does not make the file, and WAL is set
 // only on a checked connection.
 func TestOpenInRepoLeavesLinkTargetAlone(t *testing.T) {
+	t.Parallel()
 	// swap is an opening that makes c's yugao.db a link to target while SQLite opens it.
 	swap := func(c, target string) *opening {
 		db := Path(c)
@@ -107,6 +108,7 @@ func TestOpenInRepoLeavesLinkTargetAlone(t *testing.T) {
 
 // sameOpened, the check every opener shares, takes only the file that was checked.
 func TestSameOpenedTakesOnlyTheCheckedFile(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	other := gitDir(t, true)
 	fi, err := os.Lstat(Path(c))

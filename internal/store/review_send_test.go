@@ -85,6 +85,7 @@ func TestMigration9KeepsOutbox(t *testing.T) {
 // An operation to review is written and read back with its payload; a local thread with no
 // comment (a line draft's) is too.
 func TestReviewOpAndDraftThreadRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	c := review.Change{ID: chg1, Role: review.RoleTheirs, BaseBranch: "main", HeadBranch: "pr/1", StartOID: oid("a"), BaseOID: oid("b"),
 		HeadOID: oid("a"), Turn: review.TurnUser, State: review.StateOpen, Title: "t", PRNumber: 1, PRNodeID: "PR_1",

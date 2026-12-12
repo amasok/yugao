@@ -11,6 +11,7 @@ import (
 // request_review warns of the trailers it did not link, and get_diff shows the ranges
 // since_review and thread.
 func TestFixCommitsOverMCP(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\n三\n4\n5\n")
 	id := f.start(t)
 	th := f.handOff(t, "四も漢字に")
@@ -66,6 +67,7 @@ func TestFixCommitsOverMCP(t *testing.T) {
 // A Yugao-Thread trailer with a Co-Authored-By paragraph after it links the commit at
 // request_review (#80).
 func TestTrailerBeforeCoAuthoredByOverMCP(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\n三\n4\n5\n")
 	id := f.start(t)
 	th := f.handOff(t, "四も漢字に")
@@ -85,6 +87,7 @@ func TestTrailerBeforeCoAuthoredByOverMCP(t *testing.T) {
 
 // A trailer request_review reads itself comes back as a warning.
 func TestRequestReviewWarnings(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\n三\n4\n5\n")
 	id := f.start(t)
 	f.handOff(t, "x")

@@ -16,6 +16,7 @@ func termsafeString(s string) string { return termsafe.String(s) }
 
 // Ten readings of the same head race: one writes.
 func TestAttackSetChangeHeadRace(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(chg1, "feat/x")) }); err != nil {
 		t.Fatal(err)
@@ -51,6 +52,7 @@ func TestAttackSetChangeHeadRace(t *testing.T) {
 
 // SetChangeHead of a change that is not there, or with an empty "from", writes nothing.
 func TestAttackSetChangeHeadMissing(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(chg1, "feat/x")) })
 	s.Update(ctx, func(tx *Tx) error {
@@ -69,6 +71,7 @@ func TestAttackSetChangeHeadMissing(t *testing.T) {
 
 // FindIDs takes characters of SQL and LIKE as plain text; it never matches more than it says.
 func TestAttackFindIDsOddSuffixes(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	s.Update(ctx, func(tx *Tx) error {
 		if err := tx.InsertChange(sampleChange(chg1, "feat/x")); err != nil {
@@ -102,6 +105,7 @@ func TestAttackFindIDsOddSuffixes(t *testing.T) {
 // Rows with no parent, a second live change on one head, and the same id twice are refused
 // by the store itself.
 func TestAttackStoreIntegrity(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	err := s.Update(ctx, func(tx *Tx) error {
 		return tx.InsertThread(review.Thread{ID: th1, ChangeID: chg1, State: review.ThreadOpen, CreatedBy: actor.AgentCLI, CreatedAt: t0, UpdatedAt: t0})
@@ -142,6 +146,7 @@ func TestAttackStoreIntegrity(t *testing.T) {
 
 // A NUL in a body, a long body, and text SQLite might cut or fold are stored as they are.
 func TestAttackBodyRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	bodies := []string{"a\x00b", strings.Repeat("あ", 21845), "'; DROP TABLE comments; --", "line1\r\nline2\n", "  ", "𝒳", "x\x1b]52;c;aGk=\x07"}
 	s.Update(ctx, func(tx *Tx) error {
@@ -172,6 +177,7 @@ func TestAttackBodyRoundTrip(t *testing.T) {
 
 // Two writers (two opened stores on one file, as two processes) never lose an update.
 func TestAttackTwoStoresOneFile(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "s.db")
 	a := openNew(t, path)
 	b, err := Open(ctx, path)

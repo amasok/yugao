@@ -49,6 +49,7 @@ func yugaoDir(t *testing.T, c string) string {
 
 // The common directory itself is a link, a file, or missing.
 func TestAttackCommonDirIsNotADirectory(t *testing.T) {
+	t.Parallel()
 	real := common(t)
 	link := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink(real, link); err != nil {
@@ -72,6 +73,7 @@ func TestAttackCommonDirIsNotADirectory(t *testing.T) {
 
 // yugao/ is a regular file.
 func TestAttackYugaoIsAFile(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	if err := os.WriteFile(filepath.Join(c, DirName), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -83,6 +85,7 @@ func TestAttackYugaoIsAFile(t *testing.T) {
 
 // A FIFO, a socket or a directory as yugao.db, -wal or -shm: refused, without blocking.
 func TestAttackSpecialFilesAsStoreFiles(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{FileName, FileName + "-wal", FileName + "-shm"} {
 		for _, kind := range []string{"fifo", "dir"} {
 			t.Run(name+"/"+kind, func(t *testing.T) {
@@ -112,6 +115,7 @@ func TestAttackSpecialFilesAsStoreFiles(t *testing.T) {
 
 // A dangling link as yugao.db is not written through (O_CREATE would make its target).
 func TestAttackDanglingSymlinkDB(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	dir := yugaoDir(t, c)
 	target := filepath.Join(t.TempDir(), "victim")
@@ -128,6 +132,7 @@ func TestAttackDanglingSymlinkDB(t *testing.T) {
 
 // A link to a real store file of the user's (a swap to another repository's store) is refused too.
 func TestAttackSymlinkToOtherStore(t *testing.T) {
+	t.Parallel()
 	other := common(t)
 	s, err := OpenInRepo(ctx, other)
 	if err != nil {
@@ -147,6 +152,7 @@ func TestAttackSymlinkToOtherStore(t *testing.T) {
 // yugao.db, -wal or -shm with another name elsewhere (a hard link, #63) is refused, and
 // the file is left as it was.
 func TestAttackHardLinkedStoreFiles(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{FileName, FileName + "-wal", FileName + "-shm"} {
 		t.Run(name, func(t *testing.T) {
 			c := common(t)
@@ -177,6 +183,7 @@ func TestAttackHardLinkedStoreFiles(t *testing.T) {
 // A hard link to yugao.db made between the checks and the open is found by the check after
 // opening.
 func TestAttackHardLinkMadeWhileOpening(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	if err := openWithin(t, c); err != nil {
 		t.Fatal(err)
@@ -191,6 +198,7 @@ func TestAttackHardLinkMadeWhileOpening(t *testing.T) {
 
 // Who may write the common directory: only the owner may.
 func TestAttackCommonDirModes(t *testing.T) {
+	t.Parallel()
 	for mode, ok := range map[os.FileMode]bool{
 		0o700: true, 0o750: true, 0o755: true, 0o705: true,
 		0o770: false, 0o775: false, 0o720: false, 0o702: false, 0o707: false, 0o777: false, 0o757: false,
@@ -212,6 +220,7 @@ func TestAttackCommonDirModes(t *testing.T) {
 
 // A yugao/ that others can enter, or only read, is refused; so is one the owner cannot use.
 func TestAttackYugaoDirModes(t *testing.T) {
+	t.Parallel()
 	for mode, ok := range map[os.FileMode]bool{0o700: true, 0o710: false, 0o701: false, 0o750: false, 0o755: false, 0o777: false} {
 		c := common(t)
 		dir := yugaoDir(t, c)
@@ -229,6 +238,7 @@ func TestAttackYugaoDirModes(t *testing.T) {
 
 // Another owner for yugao/ alone, or for the database file alone.
 func TestAttackOtherOwnerOfEachPart(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	if err := openWithin(t, c); err != nil {
 		t.Fatal(err)
@@ -276,6 +286,7 @@ func TestAttackConcurrentFirstOpen(t *testing.T) {
 
 // What the store made is 0700 / 0600 even under a loose umask.
 func TestAttackLooseUmask(t *testing.T) {
+	t.Parallel()
 	old := syscall.Umask(0)
 	t.Cleanup(func() { syscall.Umask(old) })
 	c := common(t)

@@ -26,6 +26,7 @@ func envOf(lines []string) map[string]string {
 // that must not reach a folder still do not: a read, runC, and a fast-forward's local
 // git end with GIT_ALLOW_PROTOCOL=none; a git of another repository, https:ssh.
 func TestGitsAttackRedirectDoesNotWidenOthers(t *testing.T) {
+	t.Parallel()
 	mine, other := t.TempDir(), t.TempDir()
 	RedirectRepoForTests(t, mine, testRemote, t.TempDir())
 	hostile := map[string]string{"GIT_ALLOW_PROTOCOL": "file:ext", "GIT_EXEC_PATH": "/evil"}
@@ -74,6 +75,7 @@ func TestGitsAttackRedirectDoesNotWidenOthers(t *testing.T) {
 // A real git is given neither the Env's names taken out (twice, in odd cases) nor, for a
 // read, the three Net keeps.
 func TestGitsAttackRealChildSeesNoDroppedName(t *testing.T) {
+	t.Parallel()
 	bad := map[string]string{}
 	for _, k := range append(append([]string{}, mustDrop...), mustDropButNet...) {
 		bad[k] = "/evil"

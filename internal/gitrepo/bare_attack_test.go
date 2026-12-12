@@ -14,6 +14,7 @@ import (
 // Folders inside a bare repository (G/refs, G/objects, G/worktrees/<id>, ...) are not
 // worktrees: Open refuses them as ErrBare and Locate tells Bare (or fails), never a Top.
 func TestBareSubfoldersAreNotWorktrees(t *testing.T) {
+	t.Parallel()
 	for name, form := range bareForms {
 		t.Run(name, func(t *testing.T) {
 			b := gitfixture.NewBare(t, form)
@@ -59,6 +60,7 @@ func TestBareSubfoldersAreNotWorktrees(t *testing.T) {
 // false): the worktrees keep opening, and the bare repository itself never opens as a
 // plain one with a Top.
 func TestCoreBareSpellings(t *testing.T) {
+	t.Parallel()
 	spell := map[string][]string{
 		"yes":       {"core.bare", "yes"},
 		"true":      {"core.bare", "true"},
@@ -110,6 +112,7 @@ func TestCoreBareSpellings(t *testing.T) {
 // anything else (a tag, another namespace, a name git or the callers must not take, a
 // detached HEAD, a file that is not a ref) is "main". Nothing makes git fail.
 func TestDefaultBranchOddBareHEAD(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, head, want string }{
 		{"branch", "ref: refs/heads/feat/x\n", "feat/x"},
 		{"unborn branch", "ref: refs/heads/nope\n", "nope"},
@@ -146,6 +149,7 @@ func TestDefaultBranchOddBareHEAD(t *testing.T) {
 // A refs/remotes/origin/HEAD wins over G/HEAD, and is not read from a worktree's own HEAD
 // (the worktree is on feat/x).
 func TestDefaultBranchBareUsesCommonHEADNotWorktrees(t *testing.T) {
+	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	b.Git("branch", "dev", "main")
 	b.Git("symbolic-ref", "HEAD", "refs/heads/dev")

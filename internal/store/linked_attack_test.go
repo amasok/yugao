@@ -25,6 +25,7 @@ func readCrossSummary(t *testing.T, c string) (review.CrossSummary, error) {
 }
 
 func TestAttackCrossSummaryLinkedBoundaryAndHostilePRNumbers(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	// Insert 999 distinct valid pr_numbers (1..999) + 2147483647 (max int32) = 1000 valid.
 	// Also insert noise that MUST NOT count toward the 1000 limit or enter Linked:
@@ -91,6 +92,7 @@ SELECT 'closed'||i, 'mine', 'main', 'bc'||i, 'o','o','o','user',0,'closed','t', 
 }
 
 func TestAttackCrossSummaryLinkedConcurrent(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 50)

@@ -42,6 +42,7 @@ func (*slowFolders) SetWorktrees(context.Context, string) error  { return nil }
 // ReadPlanned reads many repositories at once but gives them in the registration's order,
 // whichever comes back first.
 func TestReadPlannedAttackOrderWhateverComesFirst(t *testing.T) {
+	t.Parallel()
 	const n = 30
 	var repos []RegisteredRepo
 	for i := range n {
@@ -75,6 +76,7 @@ func TestReadPlannedAttackOrderWhateverComesFirst(t *testing.T) {
 
 // Each of the several states of a store: nothing is decided, a note is given, no row.
 func TestReadPlannedAttackStoreStates(t *testing.T) {
+	t.Parallel()
 	for status, wantText := range map[string]string{
 		readmodel.CrossNewer:      statusNewer(),
 		readmodel.CrossOlder:      statusOlder(),
@@ -96,6 +98,7 @@ func TestReadPlannedAttackStoreStates(t *testing.T) {
 // A store that answers OK with no heads of one's own: every worktree is planned; and one
 // that answers with all of them: none is.
 func TestReadPlannedAttackMineHeads(t *testing.T) {
+	t.Parallel()
 	f := &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 		wts: map[string]Worktrees{"api": {List: []Worktree{{".w/a", "a"}, {".w/b", "b"}}}}}
 	h := &headsPeeker{status: map[string]string{"api": readmodel.CrossOK}}
@@ -114,6 +117,7 @@ func TestReadPlannedAttackMineHeads(t *testing.T) {
 
 // No worktree: the store is not even opened.
 func TestReadPlannedAttackNoWorktreesNoStore(t *testing.T) {
+	t.Parallel()
 	f := &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 		wts: map[string]Worktrees{"api": {Excluded: 3}}}
 	h := &headsPeeker{status: map[string]string{"api": readmodel.CrossOK}}
@@ -125,6 +129,7 @@ func TestReadPlannedAttackNoWorktreesNoStore(t *testing.T) {
 
 // An error of the worktrees' reading is shown made safe, on one line.
 func TestReadPlannedAttackErrorText(t *testing.T) {
+	t.Parallel()
 	f := &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 		err: map[string]error{"api": errors.New("bad\x1b[2J\n" + strings.Repeat("x", 1000))}}
 	p := ReadPlanned(context.Background(), f, &headsPeeker{})
@@ -135,6 +140,7 @@ func TestReadPlannedAttackErrorText(t *testing.T) {
 
 // A registration of no repositories, an empty place: ok with nothing.
 func TestReadPlannedAttackEmpty(t *testing.T) {
+	t.Parallel()
 	f := &plannedFolders{reg: Registration{Worktrees: ".w"}}
 	p := ReadPlanned(context.Background(), f, &headsPeeker{})
 	if p.State != readmodel.PlannedOK || p.Rows == nil || p.Notes == nil || len(p.Rows) != 0 {
@@ -179,6 +185,7 @@ func (b *blockingNamed) Worktrees(ctx context.Context, name, dir string) (Worktr
 // PlannedOf: a name that is not in the registration, one that looks like a path, and one
 // that differs by case: unavailable, and nothing is looked at.
 func TestPlannedOfAttackNames(t *testing.T) {
+	t.Parallel()
 	f := &slowFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 		wts: func(string) (Worktrees, error) { return Worktrees{List: []Worktree{{".w/a", "a"}}}, nil }}
 	h := &headsPeeker{status: map[string]string{"api": readmodel.CrossNoData}}
@@ -194,6 +201,7 @@ func TestPlannedOfAttackNames(t *testing.T) {
 
 // A refused registration or a missing place for PlannedOf: no reading.
 func TestPlannedOfAttackNoPlace(t *testing.T) {
+	t.Parallel()
 	f := &slowFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api"}}, Skipped: 2},
 		wts: func(string) (Worktrees, error) { return Worktrees{}, nil }}
 	p := PlannedOf(context.Background(), f, &headsPeeker{}, "api")
@@ -209,6 +217,7 @@ func TestPlannedOfAttackNoPlace(t *testing.T) {
 // Cross.Planned with a peeker that cannot read heads: unavailable, not a panic; the
 // reading flag is not left set.
 func TestCrossPlannedAttackNoHeadsPeeker(t *testing.T) {
+	t.Parallel()
 	c := NewCross(&fakeFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}}},
 		&fakePeeker{}, nil, nil, SystemClock{})
 	for range 2 {
@@ -221,6 +230,7 @@ func TestCrossPlannedAttackNoHeadsPeeker(t *testing.T) {
 
 // Many at once: only one reading runs, the others are told so; afterwards another runs.
 func TestCrossPlannedAttackConcurrent(t *testing.T) {
+	t.Parallel()
 	f := &slowFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 		wait: func(string) time.Duration { return 100 * time.Millisecond },
 		wts:  func(string) (Worktrees, error) { return Worktrees{List: []Worktree{{".w/a", "a"}}}, nil }}
@@ -256,6 +266,7 @@ func TestCrossPlannedAttackConcurrent(t *testing.T) {
 
 // A cancelled context ends the reading and frees the flag.
 func TestCrossPlannedAttackCancelled(t *testing.T) {
+	t.Parallel()
 	block := make(chan struct{})
 	defer close(block)
 	f := &blockingNamed{plannedFolders: &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}}}, hang: "api", block: block}
@@ -290,6 +301,7 @@ func (s *setFolders) SetWorktrees(_ context.Context, dir string) error {
 }
 
 func TestCrossSetWorktreesAttackWho(t *testing.T) {
+	t.Parallel()
 	f := &setFolders{fakeFolders: &fakeFolders{}}
 	c := NewCross(f, &headsOnly{}, nil, nil, SystemClock{})
 	for _, by := range []actor.Actor{actor.AgentCLI, actor.AgentMCP("x"), actor.AgentMCP(""), actor.Actor(""), actor.Actor("user:evil"), actor.Actor("github:x")} {
@@ -329,6 +341,7 @@ func TestStatusAttackHungPlannedReader(t *testing.T) {
 
 // Read and ReadWithReviews never read the planned branches, even with a reader.
 func TestStatusAttackPlannedOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
 	s := NewStatus(readmodel.StatusRepo, &fakeFolders{}, &fakePeeker{}, SystemClock{})
 	var called atomic.Int32
 	s.WithPlanned(PlannedReaderFunc(func(context.Context) readmodel.StatusPlanned {

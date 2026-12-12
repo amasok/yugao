@@ -89,6 +89,7 @@ func TestMigration12AddsHeadRepoAndKeepsTheChanges(t *testing.T) {
 
 // One's own change is never given a head repository.
 func TestSetHeadRepoOnlyOfTheirs(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(chg1, "feat/x")) }); err != nil {
 		t.Fatal(err)

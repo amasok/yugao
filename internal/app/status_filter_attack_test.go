@@ -15,6 +15,7 @@ import (
 // Attacks on the status's filters (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章).
 
 func TestStatusFilterAuthorBoundaries(t *testing.T) {
+	t.Parallel()
 	ok := []string{strings.Repeat("a", 39), "a-", "a--b", "A1", "x", "@me", "@ME", "@Me", "me", "ALICE"}
 	bad := []string{strings.Repeat("a", 40), "a\n", "alice ", " alice", "@", "@me2", "@@me", "-a", "a_b", "a.b",
 		"ａlice", "x[bot]", "a/b", "alice\x00", "‮alice", "@alice", "me@"}
@@ -40,6 +41,7 @@ func TestStatusFilterAuthorBoundaries(t *testing.T) {
 }
 
 func TestStatusFilterAuthorNormalised(t *testing.T) {
+	t.Parallel()
 	folders, peeker, r, clock := filterFixture(t)
 	got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
 		ReadWith(context.Background(), StatusAsk{Reviews: true, Author: "@ME"})
@@ -52,6 +54,7 @@ func TestStatusFilterAuthorNormalised(t *testing.T) {
 }
 
 func TestStatusFilterRepoBoundaries(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("あ", 100)
 	for _, c := range []struct {
 		name string
@@ -74,6 +77,7 @@ func TestStatusFilterRepoBoundaries(t *testing.T) {
 }
 
 func TestStatusFilterRepoRefusedRegistrationReadsNothing(t *testing.T) {
+	t.Parallel()
 	folders, peeker, r, clock := filterFixture(t)
 	folders.reg.Refused = "folder refused"
 	_, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
@@ -85,6 +89,7 @@ func TestStatusFilterRepoRefusedRegistrationReadsNothing(t *testing.T) {
 
 // The viewer's own login typed as the author is "@me" (the reviews' viewer).
 func TestStatusFilterAuthorIsViewerLogin(t *testing.T) {
+	t.Parallel()
 	for _, a := range []string{"me", "ME", "Me"} {
 		folders, peeker, r, clock := filterFixture(t)
 		got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
@@ -106,6 +111,7 @@ func TestStatusFilterAuthorIsViewerLogin(t *testing.T) {
 
 // Another's login that merely starts like the viewer's is not the viewer.
 func TestStatusFilterAuthorNotViewerPrefix(t *testing.T) {
+	t.Parallel()
 	folders, peeker, r, clock := filterFixture(t)
 	r.o.PRs = append(r.o.PRs, readmodel.OtherPR{Repo: "api", Number: 950, Author: "me2", Ask: "none"})
 	got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
@@ -121,6 +127,7 @@ func TestStatusFilterAuthorNotViewerPrefix(t *testing.T) {
 // Reviews not read (wait, failed, no reviewer): the filter is there, Before is not, and
 // the changes are still filtered.
 func TestStatusFilterReviewsNotRead(t *testing.T) {
+	t.Parallel()
 	for name, mk := range map[string]func(*stubReviews){
 		"error": func(r *stubReviews) { r.err = errors.New("boom") },
 	} {
@@ -150,6 +157,7 @@ func TestStatusFilterReviewsNotRead(t *testing.T) {
 }
 
 func TestStatusFilterNoReviewerRegistered(t *testing.T) {
+	t.Parallel()
 	folders, peeker, _, clock := filterFixture(t)
 	got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).
 		ReadWith(context.Background(), StatusAsk{Reviews: true, Author: "alice"})
@@ -163,6 +171,7 @@ func TestStatusFilterNoReviewerRegistered(t *testing.T) {
 
 // The reading is cancelled while the reviews wait: the filter's shape holds.
 func TestStatusFilterReviewsTimeout(t *testing.T) {
+	t.Parallel()
 	folders, peeker, r, clock := filterFixture(t)
 	r.wait = make(chan struct{})
 	defer close(r.wait)
@@ -181,6 +190,7 @@ func TestStatusFilterReviewsTimeout(t *testing.T) {
 // More than the bound pass: the rows are cut after the filter, counts are of the rows
 // kept, before is of all that were read, more is what was cut.
 func TestStatusFilterCountsAfterBoundOfPassing(t *testing.T) {
+	t.Parallel()
 	folders, peeker, r, clock := filterFixture(t)
 	r.o.PRs = nil
 	for i := range 250 {
@@ -214,6 +224,7 @@ func TestStatusFilterCountsAfterBoundOfPassing(t *testing.T) {
 }
 
 func TestStatusFilterUnknownAndGoneAuthors(t *testing.T) {
+	t.Parallel()
 	folders, peeker, r, clock := filterFixture(t)
 	r.o.PRs = []readmodel.OtherPR{
 		{Repo: "api", Number: 1, Author: "?", Ask: "none"},
@@ -232,6 +243,7 @@ func TestStatusFilterUnknownAndGoneAuthors(t *testing.T) {
 
 // Notes of the repositories filtered away are not kept; nothing becomes JSON null.
 func TestStatusFilterNotesAndNoNulls(t *testing.T) {
+	t.Parallel()
 	folders, peeker, r, clock := filterFixture(t)
 	r.o.Notes = []readmodel.RepoNote{{Repo: "api", Text: "a"}, {Repo: "web", Text: "w"}}
 	p := readmodel.StatusPlannedOf([]readmodel.PlannedRepo{{Name: "api", Rows: []readmodel.PlannedRow{{Branch: "b", Worktree: "w"}}}})
@@ -255,6 +267,7 @@ func TestStatusFilterNotesAndNoNulls(t *testing.T) {
 }
 
 func TestStatusFilterPlannedBoundAfterFilter(t *testing.T) {
+	t.Parallel()
 	folders, peeker, _, clock := filterFixture(t)
 	var api, web []readmodel.PlannedRow
 	for i := range readmodel.MaxPlannedRows + 10 {
@@ -292,6 +305,7 @@ func TestStatusFilterPlannedBoundAfterFilter(t *testing.T) {
 
 // Planned unavailable stays unavailable under a filter.
 func TestStatusFilterPlannedUnavailable(t *testing.T) {
+	t.Parallel()
 	folders, peeker, _, clock := filterFixture(t)
 	got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).
 		ReadWith(context.Background(), StatusAsk{Planned: true, Author: "alice"})
@@ -306,6 +320,7 @@ func TestStatusFilterPlannedUnavailable(t *testing.T) {
 // The filter does not change what GitHub is asked: the same single reading, with or
 // without it.
 func TestStatusFilterDoesNotChangeTheReading(t *testing.T) {
+	t.Parallel()
 	for _, ask := range []StatusAsk{{Reviews: true}, {Reviews: true, Author: "alice"}, {Reviews: true, Repo: "api"}, {Reviews: true, Author: "@me", Repo: "web"}} {
 		folders, peeker, r, clock := filterFixture(t)
 		if _, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).ReadWith(context.Background(), ask); err != nil {
@@ -320,6 +335,7 @@ func TestStatusFilterDoesNotChangeTheReading(t *testing.T) {
 // A filter that nothing passes: the repository of a status row (no author) goes with an
 // author filter, and stays with a repo filter.
 func TestStatusFilterRepoStatusRows(t *testing.T) {
+	t.Parallel()
 	folders, peeker, _, clock := filterFixture(t)
 	peeker.repos["web"] = readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNewer, Reason: "x"}
 	st := NewStatus(readmodel.StatusFolder, folders, peeker, clock)

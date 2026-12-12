@@ -76,6 +76,7 @@ func linked(t *testing.T, r *gitfixture.Repo) (wt, rec string) {
 
 // The honest forms are accepted (so the refusals below mean something).
 func TestAttackOwnTreeAccepts(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	r := gitfixture.New(t)
 	common := r.CommonDir()
@@ -105,6 +106,7 @@ func TestAttackOwnTreeAccepts(t *testing.T) {
 }
 
 func TestAttackOwnTreeDotGit(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	v := gitfixture.New(t)
 	vc := v.CommonDir()
@@ -208,6 +210,7 @@ func TestAttackOwnTreeDotGit(t *testing.T) {
 // A linked worktree whose record does not name its .git back, or names it in a way that
 // is not the same path.
 func TestAttackOwnTreeRecord(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	for name, mod := range map[string]func(t *testing.T, wt, rec string){
 		"record names another folder": func(t *testing.T, wt, rec string) {
@@ -280,6 +283,7 @@ func TestAttackOwnTreeRecord(t *testing.T) {
 // directory of the other repository itself: the record names the real worktree's .git,
 // not the sandbox's.
 func TestAttackOwnTreeHardLinkedGitfile(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	r := gitfixture.New(t)
 	common := r.CommonDir()
@@ -298,6 +302,7 @@ func TestAttackOwnTreeHardLinkedGitfile(t *testing.T) {
 
 // A record folder that is not under <common>/worktrees, or one of another repository.
 func TestAttackOwnTreeRecordPlace(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	r := gitfixture.New(t)
 	common := r.CommonDir()
@@ -336,6 +341,7 @@ func TestAttackOwnTreeRecordPlace(t *testing.T) {
 
 // dir must be top or under it, as files.
 func TestAttackOwnTreeDirOutside(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	r := gitfixture.New(t)
 	common := r.CommonDir()
@@ -383,6 +389,7 @@ func TestAttackOwnTreeDirOutside(t *testing.T) {
 // A submodule's gitfile names common itself; only its config's core.worktree naming top
 // makes it this work tree's.
 func TestAttackOwnTreeSubmodule(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	for name, c := range map[string]struct {
 		set  func(t *testing.T, r *gitfixture.Repo, sb string)

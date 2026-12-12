@@ -10,14 +10,16 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// isolate keeps git away from the user's settings.
+// isolate keeps git away from the user's settings: gitfixture.ProcessEnv (gitrepo_test.go's
+// init) set GIT_CONFIG_GLOBAL to os.DevNull and GIT_CONFIG_NOSYSTEM=1 for the whole test
+// binary, and a test that changes them is serial and has them back after. It changes
+// nothing, so the test may be parallel (#149).
 func isolate(t *testing.T) {
 	t.Helper()
-	needGit(t)
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	gitfixture.Env(t)
 }
 
 // gitIn runs git in dir for a test's setup and returns its output.

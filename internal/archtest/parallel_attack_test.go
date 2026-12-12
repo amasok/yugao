@@ -41,6 +41,52 @@ import (
 
 `
 
+// A serial call of the package's own, called by its name in its own tests (gitrepo's
+// RedirectForTests), is a serial call too (#149).
+func TestAttackParallelOwnPackageSerialCall(t *testing.T) {
+	got := breaksOf(t, `package gitrepo
+
+import "testing"
+
+func redirect(t *testing.T) { RedirectForTests(t, "u", "d") }
+
+func TestOwn(t *testing.T) {
+	t.Parallel()
+	RedirectForTests(t, "u", "d")
+}
+
+func TestOwnViaHelper(t *testing.T) {
+	t.Parallel()
+	redirect(t)
+}
+
+func TestOtherPackage(t *testing.T) {
+	t.Parallel()
+	RedirectRepoForTests(t, "r", "u", "d")
+}
+`, nil)
+	wantBreak(t, got, "TestOwn calls RedirectForTests")
+	wantBreak(t, got, "TestOwnViaHelper calls RedirectForTests")
+	if slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, "TestOtherPackage") }) {
+		t.Errorf("RedirectRepoForTests is not serial: %q", got)
+	}
+	// The same name in another package is not gitrepo's.
+	other := breaksOf(t, `package p
+
+import "testing"
+
+func RedirectForTests(*testing.T, string, string) {}
+
+func TestNotGitrepo(t *testing.T) {
+	t.Parallel()
+	RedirectForTests(t, "u", "d")
+}
+`, nil)
+	if len(other) != 0 {
+		t.Errorf("another package's RedirectForTests: %q", other)
+	}
+}
+
 // A serial call reached through a helper that is handed over as a value (t.Run("x", helper),
 // defer helper-as-func) is a call of the test too.
 func TestAttackParallelHelperPassedAsValue(t *testing.T) {

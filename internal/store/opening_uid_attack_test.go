@@ -12,6 +12,7 @@ import (
 // Every way of opening a repository's store checks the owner with the opening's uid, and
 // leaves the store as it was when that is another user.
 func TestOpeningUIDEveryDoorRefusesAnotherOwner(t *testing.T) {
+	t.Parallel()
 	doors := map[string]func(o *opening, c string) error{
 		"openRepoStore": func(o *opening, c string) error {
 			s, err := o.openRepoStore(bg, c, false)
@@ -76,6 +77,7 @@ func TestOpeningUIDEveryDoorRefusesAnotherOwner(t *testing.T) {
 
 // The same doors, with the user's own uid, are not refused for the owner.
 func TestOpeningUIDOwnerIsNotRefused(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	s, err := osOpening().openExisting(bg, c)
 	if err != nil {

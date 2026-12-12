@@ -25,6 +25,7 @@ func hunk(start, n int, prefix string) readmodel.DiffHunk {
 // Pages of many files and hunks: every line once, in order; no text file shows without
 // its hunks; a cut falls between hunks when the next hunk fits in a page.
 func TestPageNeverShowsAFileWithoutItsHunks(t *testing.T) {
+	t.Parallel()
 	files := []readmodel.DiffFile{
 		{Path: "a", Status: "modified", Hunks: []readmodel.DiffHunk{hunk(1, 30, "a0"), hunk(100, 30, "a1")}},
 		{Path: "bin", Status: "modified", Binary: true, Hunks: []readmodel.DiffHunk{}},
@@ -77,6 +78,7 @@ func TestPageNeverShowsAFileWithoutItsHunks(t *testing.T) {
 // Threads too many for one result: wait_for_review still answers your_turn, with those
 // that need the agent, or none, and says so.
 func TestFitWait(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("あ", 20000) // 60 KB
 	th := func(id string, needs bool) readmodel.Thread {
 		return readmodel.Thread{ID: id, State: "open", NeedsAgent: needs, Comments: []readmodel.Comment{{Body: long}}}

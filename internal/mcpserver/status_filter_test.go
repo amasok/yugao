@@ -13,9 +13,10 @@ import (
 // user's changes, a login another's rows only, and a value of another form is an
 // argument's error.
 func TestGetStatusAuthor(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
-	s, err := wire.OpenMCP(context.Background(), f.repo.Dir)
+	s, err := wire.OpenMCP(context.Background(), f.repo.Dir, wire.WithEnv(f.env))
 	if err != nil {
 		t.Fatal(err)
 	}

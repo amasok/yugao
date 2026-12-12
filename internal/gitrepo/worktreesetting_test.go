@@ -14,6 +14,7 @@ import (
 // read). A setting git cannot go to ("", say) is an error: the caller
 // (wire's check of a submodule) takes it as not confirmed.
 func TestWorkTreeSetting(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	ctx := context.Background()
 	elsewhere := t.TempDir()
@@ -64,6 +65,7 @@ func TestWorkTreeSetting(t *testing.T) {
 
 // A git directory that is not there is an error, not "".
 func TestWorkTreeSettingMissing(t *testing.T) {
+	t.Parallel()
 	needGit(t)
 	if got, err := WorkTreeSetting(context.Background(), osEnv, filepath.Join(t.TempDir(), "none")); err == nil {
 		t.Errorf("WorkTreeSetting = %q, no error", got)

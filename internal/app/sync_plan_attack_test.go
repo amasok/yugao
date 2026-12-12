@@ -20,6 +20,7 @@ func convThread(id string, state review.ThreadState) review.Thread {
 }
 
 func TestPlanSyncAttackTable(t *testing.T) {
+	t.Parallel()
 	own := review.Change{ID: "CH", State: review.StatePublished, PRNumber: 7}
 	theirs := review.Change{ID: "CH", State: review.StateOpen, Role: review.RoleTheirs, PRNumber: 7, Title: "old", Body: "old body"}
 	snapDone := []string{"snapshot complete=true", "clear-backoff"}
@@ -286,6 +287,7 @@ func TestPlanSyncAttackTable(t *testing.T) {
 // The plan's change is the one the sync leaves (closed when it closed it); the snapshot
 // written is the reading's, of the change, at now, complete as the sync is.
 func TestPlanSyncAttackChangeAndSnapshot(t *testing.T) {
+	t.Parallel()
 	own := review.Change{ID: "CH", State: review.StatePublished}
 	read := review.PRRead{Complete: true, ReadAt: planReadAt, Snapshot: review.PRSnapshot{State: review.PRMerged, Number: 4}}
 	p, err := planSync(syncState{change: own}, read, nil, planNow, planIDs())
@@ -314,6 +316,7 @@ func TestPlanSyncAttackChangeAndSnapshot(t *testing.T) {
 // between before and after: the snapshot, and clear-backoff right after it, are always the
 // first two of after.
 func TestPlanSyncAttackAfterStartsWithSnapshotThenBackoff(t *testing.T) {
+	t.Parallel()
 	for _, theirs := range []bool{false, true} {
 		c := review.Change{ID: "CH", State: review.StatePublished}
 		if theirs {
@@ -340,6 +343,7 @@ func TestPlanSyncAttackAfterStartsWithSnapshotThenBackoff(t *testing.T) {
 // An id that cannot be made fails the plan at the comment of a thread already there too,
 // and at the conversation's thread.
 func TestPlanSyncAttackIDErrorEverywhere(t *testing.T) {
+	t.Parallel()
 	boom := fmt.Errorf("boom")
 	fails := func(prefix string) func(string) (string, error) {
 		return func(p string) (string, error) {

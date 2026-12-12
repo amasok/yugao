@@ -15,6 +15,7 @@ import (
 // The errors of running git are written in the language of whoever shows them (Issue
 // #46): in English, no Japanese, and errors.Is still sees the sentinels.
 func TestErrorsInEnglish(t *testing.T) {
+	t.Parallel()
 	_, specErr := blobSpec("x", "a")
 	_, pathErr := blobSpec(strings.Repeat("a", 40), "../a")
 	_, hunkErr := parseHunkHeader("@@ nonsense")

@@ -15,6 +15,7 @@ import (
 
 // A repository registered during GitHub's pause is not read at once: the pause holds.
 func TestAttackOthersRegisteredDuringPauseWaits(t *testing.T) {
+	t.Parallel()
 	c, clock, _, others, _ := crossFixture(1)
 	others.err = &review.RateLimitedError{}
 	var w *WaitError
@@ -32,6 +33,7 @@ func TestAttackOthersRegisteredDuringPauseWaits(t *testing.T) {
 // A repository without a GitHub name, a duplicate under another case, and a changed local
 // name of the same repository do not make the set another one.
 func TestAttackOthersKeyIgnoresNoise(t *testing.T) {
+	t.Parallel()
 	c, clock, _, others, _ := crossFixture(1)
 	if _, err := c.Others(context.Background()); err != nil || others.calls != 1 {
 		t.Fatalf("first = %v, %d calls", err, others.calls)
@@ -52,6 +54,7 @@ func TestAttackOthersKeyIgnoresNoise(t *testing.T) {
 // minute after that; the reading that answers the removal does not open a hole for the old
 // set to be read again at once (add, remove, add).
 func TestAttackOthersRemoveAndAddBack(t *testing.T) {
+	t.Parallel()
 	c, clock, _, others, _ := crossFixture(2)
 	if _, err := c.Others(context.Background()); err != nil || others.calls != 1 {
 		t.Fatalf("first = %v, %d calls", err, others.calls)
@@ -77,6 +80,7 @@ func TestAttackOthersRemoveAndAddBack(t *testing.T) {
 
 // All repositories removed: the empty set is read (it says none) at once, with no call to GitHub.
 func TestAttackOthersEmptiedAtOnce(t *testing.T) {
+	t.Parallel()
 	c, clock, _, others, _ := crossFixture(1)
 	if _, err := c.Others(context.Background()); err != nil {
 		t.Fatal(err)
@@ -92,6 +96,7 @@ func TestAttackOthersEmptiedAtOnce(t *testing.T) {
 
 // Many at once of the same set read once.
 func TestAttackOthersConcurrentSameSetReadsOnce(t *testing.T) {
+	t.Parallel()
 	c, _, _, others, _ := crossFixture(2)
 	var wg sync.WaitGroup
 	for range 12 {

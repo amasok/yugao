@@ -13,6 +13,7 @@ func TestMain(m *testing.M) { testguard.Main(m) }
 
 // An id is its prefix and a ULID: the time in its first 10 characters, then the random part.
 func TestNewID(t *testing.T) {
+	t.Parallel()
 	d := deps{clock: newClock(time.UnixMilli(1469918176385)), rand: bytes.NewReader(bytes.Repeat([]byte{0xff}, 10))}
 	id, err := d.newID(review.PrefixThread)
 	if err != nil {

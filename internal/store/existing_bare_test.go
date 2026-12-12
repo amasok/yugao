@@ -13,6 +13,7 @@ import (
 // design-bare.md 4.2) opens like a .git's, and what is wrong with it is told with the git
 // folder's own name, not ".git".
 func TestOpenExistingBareNames(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{".bare", "proj.git"} {
 		t.Run(name, func(t *testing.T) {
 			c := filepath.Join(common(t), name)

@@ -23,6 +23,7 @@ func hookDir(t *testing.T, body string) (dir, marker string) {
 // A hooks folder written to the repository after the pins were taken does not run: the
 // pinned folder wins; and a pinned hook that refuses does refuse the push.
 func TestAttackPushPinsWinOverTheRepository(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, bare := repos(t)
 	good := t.TempDir()
@@ -57,6 +58,7 @@ func TestAttackPushPinsWinOverTheRepository(t *testing.T) {
 // Pins that are not the ones PushPins gives (another key, a key in capitals, an option
 // smuggled in the value) are refused before git runs.
 func TestAttackPinArgs(t *testing.T) {
+	t.Parallel()
 	for _, p := range []string{"core.fsmonitor=x", "core.sshCommand=x", "alias.x=!evil", "core.hookspath", "=x", "",
 		"credential.helper=!evil", "core.pager=less", "http.proxy.x=y"} {
 		if _, err := pinArgs([]string{p}); err == nil {
@@ -72,6 +74,7 @@ func TestAttackPinArgs(t *testing.T) {
 // A setting that is on without a value ("[http] sslVerify", or push.gpgSign) must not be
 // pinned as an empty string, which git reads as false.
 func TestAttackPushPinsOfBooleanWithoutValue(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	r, err := Open(ctx, osEnv, work)

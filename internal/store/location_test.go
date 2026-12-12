@@ -40,6 +40,7 @@ func wantRefused(t *testing.T, c, part string) {
 }
 
 func TestOpenInRepoMakesPrivateStore(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	s, err := openInRepo(t, c)
 	if err != nil {
@@ -66,6 +67,7 @@ func TestOpenInRepoMakesPrivateStore(t *testing.T) {
 
 // spec: store の置き場所がシンボリックリンク
 func TestOpenInRepoRefusesSymlinkedDir(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	target := t.TempDir()
 	if err := os.Symlink(target, filepath.Join(c, DirName)); err != nil {
@@ -78,6 +80,7 @@ func TestOpenInRepoRefusesSymlinkedDir(t *testing.T) {
 }
 
 func TestOpenInRepoRefusesSymlinkedFiles(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{FileName, FileName + "-wal", FileName + "-shm"} {
 		t.Run(name, func(t *testing.T) {
 			c := common(t)
@@ -104,6 +107,7 @@ func TestOpenInRepoRefusesSymlinkedFiles(t *testing.T) {
 
 // spec: 権限が広い
 func TestOpenInRepoRefusesWideDir(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	if err := os.Mkdir(filepath.Join(c, DirName), 0o700); err != nil {
 		t.Fatal(err)
@@ -115,6 +119,7 @@ func TestOpenInRepoRefusesWideDir(t *testing.T) {
 }
 
 func TestOpenInRepoRefusesGroupWritableCommonDir(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	if err := os.Chmod(c, 0o775); err != nil {
 		t.Fatal(err)
@@ -126,6 +131,7 @@ func TestOpenInRepoRefusesGroupWritableCommonDir(t *testing.T) {
 }
 
 func TestOpenInRepoRefusesOtherOwner(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	if _, err := openInRepo(t, c); err != nil { // made by "me"
 		t.Fatal(err)
@@ -138,6 +144,7 @@ func TestOpenInRepoRefusesOtherOwner(t *testing.T) {
 }
 
 func TestOpenInRepoRefusesNonRegularDB(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	dir := filepath.Join(c, DirName)
 	if err := os.MkdirAll(filepath.Join(dir, FileName), 0o700); err != nil {
@@ -148,6 +155,7 @@ func TestOpenInRepoRefusesNonRegularDB(t *testing.T) {
 
 // A store file made wider than 0600 (by hand) is made 0600 again.
 func TestOpenInRepoNarrowsWideFile(t *testing.T) {
+	t.Parallel()
 	c := common(t)
 	dir := filepath.Join(c, DirName)
 	if err := os.Mkdir(dir, 0o700); err != nil {

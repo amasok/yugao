@@ -10,6 +10,7 @@ import (
 
 // #24: a refusal for an unfinished operation says which key moves on.
 func TestUnfinishedErrNamesTheKey(t *testing.T) {
+	t.Parallel()
 	op := func(kind outbox.ApprovalKind, st outbox.State) outbox.Op {
 		return outbox.Op{ApprovalKind: kind, State: st}
 	}

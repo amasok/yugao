@@ -53,6 +53,7 @@ func openers() []opener {
 }
 
 func TestAttackHardLinkRefusedByEveryOpener(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{FileName, FileName + "-wal", FileName + "-shm"} {
 		for _, o := range openers() {
 			t.Run(o.name+"/"+name, func(t *testing.T) {
@@ -100,6 +101,7 @@ func TestAttackHardLinkRefusedByEveryOpener(t *testing.T) {
 // OpenInRepo (which makes and mends) refuses a hard link as well, for all three files,
 // and does not write through it.
 func TestAttackHardLinkOpenInRepoNoWrite(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{FileName, FileName + "-wal", FileName + "-shm"} {
 		t.Run(name, func(t *testing.T) {
 			c := gitDir(t, true)
@@ -126,6 +128,7 @@ func TestAttackHardLinkOpenInRepoNoWrite(t *testing.T) {
 // Ordinary stores still open: one never linked, a fresh one, a copy storefile made, and
 // one whose second name has been removed again.
 func TestHardLinkOrdinaryStoresStillOpen(t *testing.T) {
+	t.Parallel()
 	t.Run("plain", func(t *testing.T) {
 		c := gitDir(t, true)
 		for _, o := range openers() {

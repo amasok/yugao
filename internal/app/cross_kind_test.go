@@ -11,6 +11,7 @@ import (
 // #103: the notes of the others' reading carry their kinds, so that an agent can tell
 // them apart without reading the texts (which follow the display's language).
 func TestCrossOthersNoteKinds(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name                 string
 		read                 review.OthersRead
@@ -72,6 +73,7 @@ func TestCrossOthersNoteKinds(t *testing.T) {
 
 // #103: the owner cut by the reading's query budget is said with the kind owner_cut.
 func TestGatedOthersOwnerCutKind(t *testing.T) {
+	t.Parallel()
 	folders, others, gate, clock := reviewsFixture(
 		RegisteredRepo{Name: "a", GitHub: "acme/a"}, RegisteredRepo{Name: "b", GitHub: "beta/b"})
 	// Both owners take 1 + 1 + 2 queries (and one kept); acme alone fits in 4.

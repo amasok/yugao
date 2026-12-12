@@ -51,6 +51,7 @@ func rowsJSON(p readmodel.StatusPlanned) string {
 }
 
 func TestReadPlanned(t *testing.T) {
+	t.Parallel()
 	f := &plannedFolders{
 		reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}, {Name: "web"}, {Name: "old"}, {Name: "gone"}}},
 		wts: map[string]Worktrees{
@@ -87,6 +88,7 @@ func TestReadPlanned(t *testing.T) {
 }
 
 func TestPlannedOfOneRepository(t *testing.T) {
+	t.Parallel()
 	f := &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}, {Name: "web"}}},
 		wts: map[string]Worktrees{"api": {List: []Worktree{{".w/a", "a"}}}, "web": {List: []Worktree{{".w/s", "s"}}}}}
 	h := &headsPeeker{status: map[string]string{"api": readmodel.CrossNoData, "web": readmodel.CrossNoData}}
@@ -100,6 +102,7 @@ func TestPlannedOfOneRepository(t *testing.T) {
 
 // A store that never comes back: the repository's note says so, and the others are read.
 func TestReadPlannedHungStore(t *testing.T) {
+	t.Parallel()
 	f := &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 		wts: map[string]Worktrees{"api": {List: []Worktree{{".w/a", "a"}}}}}
 	h := &headsPeeker{block: make(chan struct{})}
@@ -114,6 +117,7 @@ func TestReadPlannedHungStore(t *testing.T) {
 
 // A status asked for its planned branches without a reader: unavailable; not asked: none.
 func TestStatusPlannedWithoutReader(t *testing.T) {
+	t.Parallel()
 	s := NewStatus(readmodel.StatusRepo, &fakeFolders{}, &fakePeeker{}, SystemClock{})
 	st, err := s.ReadWith(context.Background(), StatusAsk{Planned: true})
 	if err != nil || st.Planned == nil || st.Planned.State != readmodel.PlannedUnavailable {
@@ -138,6 +142,7 @@ func TestStatusPlannedWithoutReader(t *testing.T) {
 
 // The cross-repo view does not begin a reading while one runs.
 func TestCrossPlannedNotDoubled(t *testing.T) {
+	t.Parallel()
 	f := &blockingFolders{fakeFolders: &fakeFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}}},
 		block: make(chan struct{}), started: make(chan struct{}, 1)}
 	c := NewCross(f, &headsOnly{}, nil, nil, SystemClock{})

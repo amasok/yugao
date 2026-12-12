@@ -34,6 +34,7 @@ func filterFixture(t *testing.T) (*fakeFolders, *fakePeeker, *stubReviews, *fake
 }
 
 func TestStatusFilterByAuthorBeyondTheBounds(t *testing.T) {
+	t.Parallel()
 	folders, peeker, r, clock := filterFixture(t)
 	st := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r)
 	got, err := st.ReadWith(context.Background(), StatusAsk{Reviews: true, Author: "ALICE"})
@@ -60,6 +61,7 @@ func TestStatusFilterByAuthorBeyondTheBounds(t *testing.T) {
 }
 
 func TestStatusFilterMeAndViewerLogin(t *testing.T) {
+	t.Parallel()
 	for _, author := range []string{"@me", "@ME", "Me"} {
 		folders, peeker, r, clock := filterFixture(t)
 		got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
@@ -74,6 +76,7 @@ func TestStatusFilterMeAndViewerLogin(t *testing.T) {
 }
 
 func TestStatusFilterByRepo(t *testing.T) {
+	t.Parallel()
 	folders, peeker, r, clock := filterFixture(t)
 	got, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
 		ReadWith(context.Background(), StatusAsk{Reviews: true, Repo: "web"})
@@ -89,6 +92,7 @@ func TestStatusFilterByRepo(t *testing.T) {
 }
 
 func TestStatusFilterRefusedReadsNothing(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		mode string
 		ask  StatusAsk
@@ -119,6 +123,7 @@ func TestStatusFilterRefusedReadsNothing(t *testing.T) {
 }
 
 func TestStatusFilterPlannedBeyondTheBounds(t *testing.T) {
+	t.Parallel()
 	folders, peeker, _, clock := filterFixture(t)
 	var api []readmodel.PlannedRow
 	for i := range readmodel.MaxPlannedRows + 10 {
@@ -142,6 +147,7 @@ func TestStatusFilterPlannedBeyondTheBounds(t *testing.T) {
 }
 
 func TestStatusFilterMineAndPlannedOverlap(t *testing.T) {
+	t.Parallel()
 	folders, peeker, r, clock := filterFixture(t)
 	r.o.Mine = []readmodel.MinePR{
 		{Repo: "api", Number: 10, Title: "My PR", Head: "add-cache", Base: "main", UpdatedAt: clock.Now()},
@@ -249,6 +255,7 @@ func TestStatusFilterMineAndPlannedOverlap(t *testing.T) {
 }
 
 func TestStatusRepoKeyAndAmbiguousFilter(t *testing.T) {
+	t.Parallel()
 	clock := &fakeClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
 		{Key: "/work/a/dup", Name: "dup", GitHub: "octo/dup", Path: "/work/a/dup"},
@@ -284,6 +291,7 @@ func TestStatusRepoKeyAndAmbiguousFilter(t *testing.T) {
 // One owner/name registered at two paths is read once, its rows keyed by the first entry:
 // --repo with the second path still shows them.
 func TestStatusFilterRepoSameGitHubTwoPaths(t *testing.T) {
+	t.Parallel()
 	clock := &fakeClock{now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)}
 	folders := &fakeFolders{reg: Registration{Repos: []RegisteredRepo{
 		{Name: "a", Path: "/p/a", GitHub: "octo/api"},

@@ -10,6 +10,7 @@ import (
 // The count of 返事あり on other people's pull requests (review-others stage 4) as the
 // cross-repo view reads it, from a store written as a sandbox could.
 func TestAttackCrossSummaryTheirsAwaiting(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	// id makes a change id of the right form from a two-character tail.
 	id := func(tail string) string { return "chg_01M942345S9R3877DVM4VNZB" + tail }

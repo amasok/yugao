@@ -30,6 +30,7 @@ func sampleOps(t *testing.T, approval string, by actor.Actor) []outbox.Op {
 }
 
 func TestOutboxRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	ops := sampleOps(t, "apv_1", actor.UserTUI)
 	err := s.Update(ctx, func(tx *Tx) error {
@@ -99,6 +100,7 @@ func TestOutboxRoundTrip(t *testing.T) {
 
 // The table refuses an approval by anyone but the user, whatever the use case let through.
 func TestOutboxOnlyUserApproves(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	err := s.Update(ctx, func(tx *Tx) error {
 		if err := tx.InsertChange(sampleChange(chg1, "feat/x")); err != nil {
@@ -112,6 +114,7 @@ func TestOutboxOnlyUserApproves(t *testing.T) {
 }
 
 func TestSetPublished(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	err := s.Update(ctx, func(tx *Tx) error {
 		if err := tx.InsertChange(sampleChange(chg1, "feat/x")); err != nil {
@@ -135,6 +138,7 @@ func TestSetPublished(t *testing.T) {
 }
 
 func TestSendLock(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "s.db")
 	a := openNew(t, path)
 	b, err := Open(ctx, path) // another process's store on the same file
@@ -160,6 +164,7 @@ func TestSendLock(t *testing.T) {
 
 // The lock is a file of another process: a lock held there keeps this one from sending.
 func TestSendLockAcrossFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	unlock, err := lockFile(ctx, filepath.Join(dir, LockFile))
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 // #42 (13): threads is [] not null on a closed change, and after fitWait cut it.
 
 func TestAttackWaitClosedEmptyThreadsJSON(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	if err := f.user.Review.Close(context.Background(), actor.UserTUI, id); err != nil {
@@ -26,6 +27,7 @@ func TestAttackWaitClosedEmptyThreadsJSON(t *testing.T) {
 
 // fitWait that cuts every thread (none needs the agent, or none fits) leaves [] in the JSON.
 func TestAttackFitWaitNeverNull(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("あ", 20000)
 	for _, needs := range []bool{false, true} {
 		var res readmodel.WaitResult

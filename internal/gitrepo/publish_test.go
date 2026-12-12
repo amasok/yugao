@@ -6,6 +6,7 @@ import (
 )
 
 func TestTrackingAndAhead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, _ := repos(t)
 	first := gitIn(t, work, "rev-parse", "main")
@@ -60,6 +61,7 @@ func TestRedirectForTests(t *testing.T) {
 // pushes of the same URL go to its own folder, and one with none to a folder that is not
 // there, never to the URL.
 func TestRedirectRepoForTests(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, bare := plainRepos(t)
 	work2, bare2 := plainRepos(t)

@@ -24,7 +24,6 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
-	"github.com/amasok/yugao/internal/wire"
 )
 
 // newRepoFixture is newFixture for a repository the test builds itself: build is called on
@@ -33,19 +32,7 @@ func newRepoFixture(t *testing.T, clientName string, build func(r *gitfixture.Re
 	t.Helper()
 	r := gitfixture.New(t)
 	build(r)
-	ctx := context.Background()
-	user, err := wire.Open(ctx, r.Dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { user.Close() })
-	agent, err := wire.Open(ctx, r.Dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { agent.Close() })
-	srv := &Server{Agent: agent.Agent(), Version: "test"}
-	return &fixture{repo: r, user: user, srv: srv, cs: connect(t, srv, clientName)}
+	return openFixture(t, r, clientName)
 }
 
 // unsafeRune is what must not come out raw in a result.
@@ -72,6 +59,7 @@ func assertSafe(t *testing.T, what, s string) {
 
 // Whatever the client calls itself, the writer is agent:mcp:<cleaned name>, an agent.
 func TestAttackClientNames(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, want string }{
 		{"claude-code", "agent:mcp:claude-code"},
 		{"", "agent:mcp:unknown"},
@@ -99,6 +87,7 @@ func TestAttackClientNames(t *testing.T) {
 
 // Arguments that look like a writer are refused or ignored, never used.
 func TestAttackWriterArguments(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	for _, extra := range []map[string]any{
@@ -123,6 +112,7 @@ func TestAttackWriterArguments(t *testing.T) {
 // --- 4. drafts ---
 
 func TestAttackDraftsEverywhere(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	ctx := context.Background()
@@ -181,6 +171,7 @@ func TestAttackDraftsEverywhere(t *testing.T) {
 // --- mark_addressed and the user ---
 
 func TestAttackMarkAddressed(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	ctx := context.Background()
@@ -258,6 +249,7 @@ func TestAttackWaitAlreadyYourTurn(t *testing.T) {
 // The errors the SDK words itself, before a tool runs (the validation of the arguments,
 // an unknown tool), quote the agent's input: they reach the client through termsafe.
 func TestAttackSDKErrorsAreSafe(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	evil := "x\x1b]52;c;ZXZpbA==\x07\x1b[2J\U0000202Egnp.exe\U000E0041"
@@ -291,6 +283,7 @@ func TestAttackSDKErrorsAreSafe(t *testing.T) {
 // A protocol error keeps its code with a safe message; data that is not JSON is dropped;
 // another error keeps what it wraps.
 func TestAttackSafeError(t *testing.T) {
+	t.Parallel()
 	evil := "a\x1b[2J\U0000202Eb"
 	got := safeError(&jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: evil, Data: json.RawMessage("\"\U0000202Ex\"")})
 	we, ok := got.(*jsonrpc.Error)
@@ -400,6 +393,7 @@ func TestAttackWaitCancel(t *testing.T) {
 // --- 6. the write limit ---
 
 func TestAttackCallWindow(t *testing.T) {
+	t.Parallel()
 	var w callWindow
 	t0 := time.Unix(1_000_000, 0)
 	for i := range 3 {
@@ -432,6 +426,7 @@ func TestAttackCallWindow(t *testing.T) {
 }
 
 func TestAttackCallWindowConcurrent(t *testing.T) {
+	t.Parallel()
 	var w callWindow
 	var ok atomic.Int64
 	var wg sync.WaitGroup
@@ -454,6 +449,7 @@ func TestAttackCallWindowConcurrent(t *testing.T) {
 // At the limit: every write tool refuses and changes nothing; reads are free and do not
 // count; two sessions of one server share the limit.
 func TestAttackWriteLimitEverywhere(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	thID := f.handOff(t, "直して")
@@ -505,6 +501,7 @@ func TestAttackWriteLimitEverywhere(t *testing.T) {
 // Many writes at once at the edge: exactly the room left gets through, and exactly those
 // are in the store.
 func TestAttackWriteLimitConcurrent(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	now := time.Now()
@@ -543,6 +540,7 @@ func TestAttackWriteLimitConcurrent(t *testing.T) {
 // --- 7. output ---
 
 func TestAttackOutputTooLarge(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	body := strings.Repeat("あいうえお\n", 10000)[:60000]
@@ -566,6 +564,7 @@ func TestAttackOutputTooLarge(t *testing.T) {
 // A comment full of controls comes out escaped in the JSON, in the text and in the
 // structured content alike; and so do errors.
 func TestAttackRawControlsInResults(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	nasty := "a\x1b[31mred\x00\x07 ‮ evil \U000E0041 tag ⁦ \x7f \u0085 ‏   end"
@@ -613,6 +612,7 @@ func TestAttackRawControlsInResults(t *testing.T) {
 // A file name with direction controls (git allows it) is shown, not raw, in the diff and
 // the review.
 func TestAttackHostileFileName(t *testing.T) {
+	t.Parallel()
 	f := newRepoFixture(t, "a", func(r *gitfixture.Repo) {
 		r.Branch("feat/x")
 		r.Write("evil‮txt.go", "x\n")
@@ -705,6 +705,7 @@ func padded(s string, n int) string { return s + " " + strings.Repeat("x", n) }
 // Many files with many small hunks, with a rename, a deletion and a binary file in the
 // middle: the pages are cut between hunks, every line comes once and in order.
 func TestAttackDiffPagesManyHunks(t *testing.T) {
+	t.Parallel()
 	const files, lines = 5, 2000
 	content := func(f int, mod bool) string {
 		var b strings.Builder
@@ -825,6 +826,7 @@ func TestAttackDiffPagesManyHunks(t *testing.T) {
 
 // A single hunk of 1.9 MiB (everything replaced) is cut between its lines.
 func TestAttackDiffPagesOneBigHunk(t *testing.T) {
+	t.Parallel()
 	const n = 12000
 	gen := func(p string) string {
 		var b strings.Builder
@@ -871,6 +873,7 @@ func TestAttackDiffPagesOneBigHunk(t *testing.T) {
 // One very long line does not stop the paging, whatever it is made of; its neighbours
 // are given whole.
 func TestAttackDiffPagesLongLine(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, unit string }{
 		{"ascii", "x"}, {"quote", `"`}, {"html", "<"}, {"multibyte", "あ"}, {"emoji", "😀"}, {"bidi", "‮"},
 	} {
@@ -913,6 +916,7 @@ func TestAttackDiffPagesLongLine(t *testing.T) {
 // Lines that are long, but not too long to give whole, with an escape that makes them six
 // times as long in JSON.
 func TestAttackDiffPagesEscapeHeavy(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	for i := range 40 {
 		fmt.Fprintf(&b, "%02d %s\n", i, strings.Repeat("<", 30<<10))
@@ -938,6 +942,7 @@ func TestAttackDiffPagesEscapeHeavy(t *testing.T) {
 // The cursor is a bearer of nothing: a hand-made one that is out of range, of another
 // diff, or of another version is refused, and one that is a real place works.
 func TestAttackDiffCursorTampering(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)
 	var d readmodel.Diff
@@ -991,6 +996,7 @@ func TestAttackDiffCursorTampering(t *testing.T) {
 // Random diffs against the pager itself, with a small budget: the lines come back once,
 // in order, and every page is within the budget.
 func TestAttackPageRandom(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewSource(1))
 	for iter := range 300 {
 		var files []readmodel.DiffFile
@@ -1082,6 +1088,7 @@ func TestAttackPageRandom(t *testing.T) {
 
 // An empty diff (no files) and the head equal to the base.
 func TestAttackDiffEmpty(t *testing.T) {
+	t.Parallel()
 	f := newRepoFixture(t, "a", func(r *gitfixture.Repo) {
 		r.Branch("feat/x")
 		r.Commit("empty") // --allow-empty

@@ -131,6 +131,7 @@ const change = `INSERT INTO changes (id, role, base_branch, head_branch, start_o
   created_by, created_at, updated_at) VALUES `
 
 func TestReadOnlyNoDataMakesNothing(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, false)
 	before := list(t, c)
 	if _, err := readSummary(t, c); !errors.Is(err, ErrNoData) {
@@ -176,6 +177,7 @@ func TestReadOnlyOtherVersionsAreNotMigrated(t *testing.T) {
 }
 
 func TestCrossSummaryReadsTheLiveChanges(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	now := time.Now().UTC()
 	at := func(d time.Duration) string { return fmtTime(now.Add(d)) }
@@ -230,6 +232,7 @@ func TestCrossSummaryReadsTheLiveChanges(t *testing.T) {
 }
 
 func TestCrossSummaryBoundsTheChanges(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	long := strings.Repeat("あ", 1000)
 	rawExec(t, c, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 60)
@@ -254,6 +257,7 @@ SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','`+long+`','a
 }
 
 func TestCrossSummaryLinkedPRs(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c,
 		change+`('c1','mine','main','feat/a','o','o','o','user',1,'published','A','agent:cli','1','1')`,
@@ -305,6 +309,7 @@ SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', i, 
 }
 
 func TestReadOnlyRefusesSwappedOrWidePlaces(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, c string){
 		"symlinked db": func(t *testing.T, c string) {
 			other := gitDir(t, true)
@@ -372,6 +377,7 @@ func TestReadOnlyRefusesSwappedOrWidePlaces(t *testing.T) {
 
 // A value over the connection's length limit is refused, not read whole.
 func TestReadOnlyRefusesAHugeValue(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c, change+`('c1','mine','main','b','o','o','o','user',0,'open', printf('%.*c', 3000000, 'x'),'agent:cli','x','x')`)
 	if _, err := readSummary(t, c); !errors.Is(err, ErrTooBigValue) {
@@ -381,6 +387,7 @@ func TestReadOnlyRefusesAHugeValue(t *testing.T) {
 
 // The read-only connection attaches no database (ATTACH would make the file).
 func TestReadOnlyAttachesNothing(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	ro, err := OpenReadOnly(bg, c)
 	if err != nil {
@@ -397,6 +404,7 @@ func TestReadOnlyAttachesNothing(t *testing.T) {
 }
 
 func TestOpenExistingWritesAndChecksTriggersAgain(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	s, err := OpenExisting(bg, c)
 	if err != nil {
@@ -413,6 +421,7 @@ func TestOpenExistingWritesAndChecksTriggersAgain(t *testing.T) {
 }
 
 func TestOpenExistingRefusesARollbackJournal(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c, `PRAGMA journal_mode = DELETE`)
 	before := sum(t, Path(c))
@@ -561,6 +570,7 @@ func TestOpenedFileIsTheCheckedOne(t *testing.T) {
 // checks, put back before the checks after opening) is found too: the path SQLite says it
 // opened is compared with the checked names, not with their links resolved.
 func TestOpenedGitFolderIsTheCheckedOne(t *testing.T) {
+	t.Parallel()
 	for name, open := range map[string]func(o *opening, c string) error{
 		"read only": func(o *opening, c string) error { _, err := readSummaryWith(t, o, c); return err },
 		"existing": func(o *opening, c string) error {

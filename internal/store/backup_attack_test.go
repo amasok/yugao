@@ -75,6 +75,7 @@ func TestAttackBackupConcurrentOpens(t *testing.T) {
 // the last migration fails after the one before it succeeded: the store stays at its old
 // version, and the open that migrates it next copies that version.
 func TestAttackMigrationNeverStopsHalfway(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "yugao.db")
 	oldStore(t, path)
@@ -104,6 +105,7 @@ func TestAttackMigrationNeverStopsHalfway(t *testing.T) {
 // A backups folder that is a link, or a file, stops the migration: the store stays as it
 // was (version 1) and nothing is written through the link.
 func TestAttackBackupFolderIsNotAFolder(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"symlink", "file"} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
@@ -141,6 +143,7 @@ func TestAttackBackupFolderIsNotAFolder(t *testing.T) {
 // backups/ replaced by a link after it was looked at (from a sandbox, at any moment): the
 // copy is still written into the folder that was opened, and nothing through the link.
 func TestAttackBackupFolderSwappedForALink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "yugao.db")
 	oldStore(t, path)
@@ -168,6 +171,7 @@ func TestAttackBackupFolderSwappedForALink(t *testing.T) {
 
 // A store that is opened read-only-ly up to date, or newer, gets no copy.
 func TestAttackNoCopyWhenUpToDate(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "yugao.db")
 	s := openNew(t, path)

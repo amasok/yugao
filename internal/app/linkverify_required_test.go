@@ -27,6 +27,7 @@ func signedChange() review.Change {
 // With no key, a signed link is not taken as checked: the query shows it unverified,
 // like the sync does (#130: before, a query without a verifier took any signature).
 func TestQueryBoardSignedLinkWithNoKeyIsUnverified(t *testing.T) {
+	t.Parallel()
 	_, q := New(nil, nil, nil, NoLinkKey{})
 	b, err := q.ghBoard(boardTx{}, &changeView{change: signedChange()})
 	if err != nil {
@@ -39,6 +40,7 @@ func TestQueryBoardSignedLinkWithNoKeyIsUnverified(t *testing.T) {
 
 // A verifier that checks the signature out makes the link verified (the other side).
 func TestQueryBoardSignedLinkCheckedIsVerified(t *testing.T) {
+	t.Parallel()
 	_, q := New(nil, nil, nil, fakeLinks{any: true})
 	b, err := q.ghBoard(boardTx{}, &changeView{change: signedChange()})
 	if err != nil {
@@ -51,6 +53,7 @@ func TestQueryBoardSignedLinkCheckedIsVerified(t *testing.T) {
 
 // NoLinkKey checks out no link and says ErrNoKey, so the sync tells "no key" apart.
 func TestNoLinkKey(t *testing.T) {
+	t.Parallel()
 	ok, err := NoLinkKey{}.VerifyLink([]byte("m"), "sig")
 	if ok || err != ErrNoKey {
 		t.Errorf("VerifyLink = %v, %v", ok, err)
@@ -67,6 +70,7 @@ func TestNoLinkKey(t *testing.T) {
 // The dependencies the safety rests on are required: a nil one stops at once, instead of
 // a check being skipped later (#130).
 func TestSafetyDependenciesAreRequired(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(){
 		"New without a link verifier":     func() { New(nil, nil, nil, nil) },
 		"NewSync without a link verifier": func() { NewSync(nil, nil, nil, nil, nil) },

@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
 
@@ -18,13 +19,14 @@ import (
 // the bare repository itself (or a folder of it) the server does not open and makes no
 // G/yugao (ghq-anywhere tasks.md 1.5).
 func TestGetStatusInBareWorktrees(t *testing.T) {
+	t.Parallel()
 	forms := map[string]int{"P/.git": gitfixture.FormDotGit, "P/.bare": gitfixture.FormDotBare, "name.git": gitfixture.FormNameGit}
 	for name, form := range forms {
 		t.Run(name, func(t *testing.T) {
 			b := gitfixture.NewBare(t, form)
 			b.Feature.Write("a.go", "changed\n")
 			b.Feature.Commit("change")
-			s, err := wire.OpenMCP(context.Background(), b.Feature.Dir)
+			s, err := wire.OpenMCP(context.Background(), b.Feature.Dir, wire.WithEnv(testenv.New(t)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -43,7 +45,7 @@ func TestGetStatusInBareWorktrees(t *testing.T) {
 		t.Run(name+" itself", func(t *testing.T) {
 			b := gitfixture.NewBare(t, form)
 			for _, dir := range []string{b.Common, filepath.Join(b.Common, "refs")} {
-				if _, err := wire.OpenMCP(context.Background(), dir); !errors.Is(err, gitrepo.ErrBare) {
+				if _, err := wire.OpenMCP(context.Background(), dir, wire.WithEnv(testenv.New(t))); !errors.Is(err, gitrepo.ErrBare) {
 					t.Errorf("OpenMCP(%s) = %v", dir, err)
 				}
 			}
