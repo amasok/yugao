@@ -912,7 +912,8 @@ func (p *sender) recordReview(ctx context.Context, tx Tx, o outbox.Op, own bool,
 		if !own && draftBody(r) != sent {
 			return nil
 		}
-		if _, err := tx.PostReply(r.ID, r.ThreadID, sent, o.Result.NodeID, o.Result.URL, stacked, now); err != nil {
+		if _, err := tx.PostReply(review.PostedReply{ID: r.ID, ThreadID: r.ThreadID, Body: sent,
+			NodeID: o.Result.NodeID, URL: o.Result.URL, OnPending: stacked}, now); err != nil {
 			return err
 		}
 		if !line {

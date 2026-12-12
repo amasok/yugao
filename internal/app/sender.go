@@ -659,7 +659,7 @@ func finishMerge(p *sender, _ context.Context, tx Tx, _, cur outbox.Op, _ outbox
 // store's states guard. With a review request after it, only the push and the create are
 // (request-reviewers design.md 5.2), the approval when the request is through.
 func finishCreate(p *sender, _ context.Context, tx Tx, _, cur outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error) {
-	if err := tx.SetPublished(cur.ChangeID, r.Result.Number, r.Result.NodeID, r.Result.URL, now); err != nil {
+	if err := tx.SetPublished(review.PRCreated{ChangeID: cur.ChangeID, Number: r.Result.Number, NodeID: r.Result.NodeID, URL: r.Result.URL}, now); err != nil {
 		return nil, err
 	}
 	if err := p.signLink(tx, cur.ChangeID); err != nil {

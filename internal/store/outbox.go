@@ -210,9 +210,9 @@ func (t *ReadTx) OpsInState(states ...outbox.State) ([]outbox.Op, error) {
 
 // SetPublished links a change to the pull request a create made and marks it published,
 // in the transaction that records the create done (aggregates.md, the outbox's 6).
-func (t *Tx) SetPublished(changeID string, number int, nodeID, url string, now time.Time) error {
+func (t *Tx) SetPublished(p review.PRCreated, now time.Time) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET state = 'published', pr_number = ?, pr_node_id = ?, pr_url = ?, updated_at = ?
-  WHERE id = ? AND state = 'open'`, number, nodeID, url, fmtTime(now), changeID)
+  WHERE id = ? AND state = 'open'`, p.Number, p.NodeID, p.URL, fmtTime(now), p.ChangeID)
 	if err != nil {
 		return err
 	}

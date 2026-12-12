@@ -31,7 +31,7 @@ func TestAttackSetChangeHeadRace(t *testing.T) {
 			var w bool
 			err := s.Update(ctx, func(tx *Tx) error {
 				var err error
-				w, err = tx.SetChangeHead(chg1, oid("a"), oid(string(rune('c'+i))), oid("b"), t0)
+				w, err = tx.SetChangeHead(review.HeadMove{ID: chg1, FromHead: oid("a"), Head: oid(string(rune('c' + i))), Base: oid("b")}, t0)
 				return err
 			})
 			if err != nil {
@@ -56,13 +56,13 @@ func TestAttackSetChangeHeadMissing(t *testing.T) {
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(chg1, "feat/x")) })
 	s.Update(ctx, func(tx *Tx) error {
-		if w, err := tx.SetChangeHead(chg2, oid("a"), oid("c"), oid("b"), t0); w || err != nil {
+		if w, err := tx.SetChangeHead(review.HeadMove{ID: chg2, FromHead: oid("a"), Head: oid("c"), Base: oid("b")}, t0); w || err != nil {
 			t.Errorf("missing change: %v, %v", w, err)
 		}
-		if w, err := tx.SetChangeHead(chg1, "", oid("c"), oid("b"), t0); w || err != nil {
+		if w, err := tx.SetChangeHead(review.HeadMove{ID: chg1, FromHead: "", Head: oid("c"), Base: oid("b")}, t0); w || err != nil {
 			t.Errorf("empty from: %v, %v", w, err)
 		}
-		if w, err := tx.SetChangeHead(chg1, "' OR '1'='1", oid("c"), oid("b"), t0); w || err != nil {
+		if w, err := tx.SetChangeHead(review.HeadMove{ID: chg1, FromHead: "' OR '1'='1", Head: oid("c"), Base: oid("b")}, t0); w || err != nil {
 			t.Errorf("sql from: %v, %v", w, err)
 		}
 		return nil

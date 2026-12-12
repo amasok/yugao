@@ -372,7 +372,8 @@ func (p *sender) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own bool
 			}
 		}
 		if post {
-			if _, err := tx.PostReply(ap.ReplyID, o.Target, ap.Body, o.Result.NodeID, o.Result.URL, stacked, now); err != nil {
+			if _, err := tx.PostReply(review.PostedReply{ID: ap.ReplyID, ThreadID: o.Target, Body: ap.Body,
+				NodeID: o.Result.NodeID, URL: o.Result.URL, OnPending: stacked}, now); err != nil {
 				return err
 			}
 		}

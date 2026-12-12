@@ -102,7 +102,7 @@ func TestGitHubRowsRoundTrip(t *testing.T) {
 		if err := tx.InsertChange(c); err != nil {
 			return err
 		}
-		if err := tx.SetPRLink(chg1, 1, "PR_1", "https://github.com/octocat/hello/pull/1", "sig", t0); err != nil {
+		if err := tx.SetPRLink(review.SignedPRLink{ChangeID: chg1, Number: 1, NodeID: "PR_1", URL: "https://github.com/octocat/hello/pull/1", Sig: "sig"}, t0); err != nil {
 			return err
 		}
 		for _, x := range []review.Thread{th, file} {
