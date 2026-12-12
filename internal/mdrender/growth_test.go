@@ -8,8 +8,7 @@ import (
 
 // growth is how many times larger assertLinear makes the input, and growthLimit how many
 // times longer the work on it may take. Work that grows with the input takes about 8 times
-// as long (a little more on a busy machine: the longer run is more often interrupted);
-// work that grows with the square of it takes about 64 times as long.
+// as long (a little more or less on a busy machine); work that grows with the square of it takes about 64 times as long.
 const (
 	growth      = 8
 	growthLimit = 20
@@ -24,19 +23,31 @@ const (
 func assertLinear(t *testing.T, what string, n int, prepare func(n int) func()) {
 	t.Helper()
 	small, large := prepare(n), prepare(growth*n)
-	// Repeat the work so that the small input takes long enough to be timed.
-	reps := 0
-	for start := time.Now(); time.Since(start) < 2*time.Millisecond; reps++ {
-		small()
-	}
-	timed := func(f func()) time.Duration {
+	small() // the first run warms caches and grows the heap; it is not counted
+	large()
+	// Each timing repeats the work for about the same span on both inputs: the small one
+	// reps times, at least window long (see below), and the large one 1/growth as many times. A run of
+	// 1ms fits between two interruptions of a busy machine (and between two collections)
+	// while a run of 30ms never does, so timing single runs made the large input look
+	// slower than it was (#149, CI). Spans of the same length are disturbed alike.
+	const window = 20 * time.Millisecond
+	// timed returns the time of one run of f, the mean of k runs in a row.
+	timed := func(f func(), k int) time.Duration {
 		runtime.GC() // not the garbage of the run before
 		start := time.Now()
-		for range reps {
+		for range k {
 			f()
 		}
-		return time.Since(start)
+		return time.Since(start) / time.Duration(k)
 	}
+	// reps is found by timing as the rounds below do (after a collection), doubling it until
+	// the span reaches the window, so that the garbage of the large run above does not make
+	// the small one look slower and reps too few.
+	reps := 1
+	for timed(small, reps)*time.Duration(reps) < window {
+		reps *= 2
+	}
+	repsLarge := max(1, (reps+growth-1)/growth)
 	var ratio float64
 	// Each try times the small and the large input in turn, many rounds, and keeps the
 	// fastest of each: the rounds least disturbed by other processes (and, on a machine with
@@ -51,7 +62,7 @@ func assertLinear(t *testing.T, what string, n int, prepare func(n int) func()) 
 			if round > 0 && time.Since(start) > 10*time.Second {
 				break
 			}
-			s, l := timed(small), timed(large)
+			s, l := timed(small, reps), timed(large, repsLarge)
 			if round == 0 || s < bestSmall {
 				bestSmall = s
 			}
@@ -60,7 +71,8 @@ func assertLinear(t *testing.T, what string, n int, prepare func(n int) func()) 
 			}
 		}
 		ratio = float64(bestLarge) / float64(max(bestSmall, 1))
-		t.Logf("%s: %v for n=%d, %v for %dn (%d runs each): %.1f times", what, bestSmall, n, bestLarge, growth, reps, ratio)
+		t.Logf("%s: %v for n=%d (%d runs), %v for %dn (%d runs): %.1f times",
+			what, bestSmall, n, reps, bestLarge, growth, repsLarge, ratio)
 		if ratio <= growthLimit {
 			return
 		}
