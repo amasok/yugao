@@ -15,79 +15,78 @@ import (
 // The idle stop is put off only by requests the gate let through, and begin / refresh
 // each have their own RefreshGap, which a clock that went back does not hold up.
 
-// The idle times of these tests are long next to one request, which takes longer when the
-// tests run in parallel on few CPUs (-cpu 2 under -race: a GET of the screens took over two
-// seconds), and the requests go on for twice as long. gapIdle is for the tests where the
-// server should stop; putOffIdle, longer, for those where it must not.
+// The idle times of these tests: gapIdle is for the tests where the server should stop;
+// putOffIdle, longer, for those where it must not. Their idle timers are fakeTimers
+// (faketimer_test.go), moved by the test: a request that takes seconds on a loaded machine
+// (-cpu 2 under -race: a GET of the screens took over two) does not move them (#149).
 const (
 	gapIdle    = 2 * time.Second
 	putOffIdle = 5 * time.Second
 )
 
-// refusedReq is f.req for a request the server may refuse by having stopped (it is idle):
-// stopped is true when the request could not be made and the server is done.
-func (f *fixture) refusedReq(hc *http.Client, method, path string, body []byte, edit ...func(*http.Request)) (code int, stopped bool) {
+// idleNotPutOffBy checks that requests do not put the idle stop off: they are sent a
+// moment before it is due (gapIdle after the start), each must be refused, and the stop
+// must then run at gapIdle, not gapIdle after them.
+func idleNotPutOffBy(t *testing.T, send func(f *fixture)) {
+	t.Helper()
+	ft := &fakeTimers{}
+	f := newFixture(t, withFakeIdle(ft, gapIdle))
+	ft.advance(gapIdle - time.Millisecond)
+	mustNotHaveFired(t, ft, "before the requests")
+	send(f)
+	mustNotHaveFired(t, ft, "before gapIdle")
+	ft.advance(time.Millisecond)
+	if ft.firedCount() != 1 {
+		t.Fatal("refused requests kept the server alive")
+	}
+	// The stop (the server's context) comes within the second, as before #149: the timer
+	// ran it in advance. Shutting down (Done) may take longer on a loaded machine, and has
+	// the 10 seconds of the other idle tests.
+	select {
+	case <-f.srv.ctx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("refused requests kept the server alive")
+	}
+	select {
+	case <-f.srv.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the idle server did not stop")
+	}
+}
+
+// mustBeRefused makes the request and fails when the server took it.
+func (f *fixture) mustBeRefused(hc *http.Client, method, path string, body []byte, edit ...func(*http.Request)) {
 	f.t.Helper()
 	resp, err := hc.Do(f.newReq(f.srv, method, path, body, edit...))
 	if err != nil {
-		select {
-		case <-f.srv.Done():
-			return 0, true
-		case <-time.After(5 * time.Second):
-			f.t.Fatal(err)
-		}
+		f.t.Fatal(err)
 	}
 	defer resp.Body.Close()
 	io.Copy(io.Discard, resp.Body)
-	return resp.StatusCode, false
+	if resp.StatusCode == http.StatusOK {
+		f.t.Fatalf("%s %s was taken", method, path)
+	}
 }
 
 // GETs the gate refuses (no cookie, a wrong Host, a wrong cookie) do not put the idle
 // stop off: someone who cannot log in cannot keep the server alive.
 func TestAttackIdleNotPutOffByRefusedGets(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, func(o *Options) { o.Idle = gapIdle })
-	stranger := &http.Client{Timeout: time.Minute}
-	until := time.Now().Add(2 * gapIdle)
-	var refused atomic.Int32
-	for i := 0; time.Now().Before(until); i++ {
-		select {
-		case <-f.srv.Done():
-			if refused.Load() == 0 {
-				t.Fatal("stopped before any refused request was sent")
-			}
-			return
-		default:
-		}
-		for _, path := range []string{"/api/screens", "/api/results/none"} {
-			var edit []func(*http.Request)
-			switch i % 3 {
-			case 1:
-				edit = append(edit, func(r *http.Request) { r.Host = "evil.example" })
-			case 2:
-				edit = append(edit, func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "yugao", Value: "wrong"}) })
-			}
-			code, stopped := f.refusedReq(stranger, http.MethodGet, path, nil, edit...)
-			if stopped {
-				if refused.Load() == 0 {
-					t.Fatal("stopped before any refused request was sent")
+	idleNotPutOffBy(t, func(f *fixture) {
+		stranger := &http.Client{Timeout: time.Minute}
+		for i := range 3 {
+			for _, path := range []string{"/api/screens", "/api/results/none"} {
+				var edit []func(*http.Request)
+				switch i {
+				case 1:
+					edit = append(edit, func(r *http.Request) { r.Host = "evil.example" })
+				case 2:
+					edit = append(edit, func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "yugao", Value: "wrong"}) })
 				}
-				return
+				f.mustBeRefused(stranger, http.MethodGet, path, nil, edit...)
 			}
-			if code == http.StatusOK {
-				t.Fatalf("a stranger read %s", path)
-			}
-			refused.Add(1)
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	// It stops gapIdle after the login, well before the requests end; refused requests
-	// that put it off would keep it alive until gapIdle after the last one.
-	select {
-	case <-f.srv.Done():
-	case <-time.After(time.Second):
-		t.Fatal("refused GETs kept the server alive")
-	}
+	})
 }
 
 // Each of the two GETs puts the idle stop off by itself (not only the two together).
@@ -96,16 +95,7 @@ func TestAttackIdlePutOffByEachGet(t *testing.T) {
 	for _, path := range []string{"/api/screens", "/api/results/none"} {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
-			f := newFixture(t, func(o *Options) { o.Idle = putOffIdle })
-			until := time.Now().Add(2*putOffIdle + 500*time.Millisecond)
-			for time.Now().Before(until) {
-				f.req(f.hc, f.srv, http.MethodGet, path, nil)
-				select {
-				case <-f.srv.Done():
-					t.Fatalf("stopped while %s was being read", path)
-				case <-time.After(100 * time.Millisecond):
-				}
-			}
+			idlePutOffByGets(t, path)
 		})
 	}
 }
@@ -113,33 +103,15 @@ func TestAttackIdlePutOffByEachGet(t *testing.T) {
 // A GET with another method, or a POST that the gate refuses, does not put it off either.
 func TestAttackIdleNotPutOffByRefusedPosts(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, func(o *Options) { o.Idle = gapIdle })
-	until := time.Now().Add(2 * gapIdle)
-	for time.Now().Before(until) {
-		select {
-		case <-f.srv.Done():
-			return
-		default:
-		}
+	idleNotPutOffBy(t, func(f *fixture) {
 		// no CSRF header, no Origin
-		if _, stopped := f.refusedReq(f.hc, http.MethodPost, "/api/screens/refresh", []byte("{}"), func(r *http.Request) {
+		f.mustBeRefused(f.hc, http.MethodPost, "/api/screens/refresh", []byte("{}"), func(r *http.Request) {
 			r.Header.Del("X-Yugao-CSRF")
 			r.Header.Del("Origin")
-		}); stopped {
-			return
-		}
+		})
 		// a method the route does not take
-		if _, stopped := f.refusedReq(f.hc, http.MethodDelete, "/api/screens", nil); stopped {
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	// (as in TestAttackIdleNotPutOffByRefusedGets)
-	select {
-	case <-f.srv.Done():
-	case <-time.After(time.Second):
-		t.Fatal("refused requests kept the server alive")
-	}
+		f.mustBeRefused(f.hc, http.MethodDelete, "/api/screens", nil)
+	})
 }
 
 // Touch ID cancelled and the button pressed again at once: the page's cancel lets the

@@ -748,24 +748,35 @@ func TestAttackRecordedAsWebAndSent(t *testing.T) {
 // Only a POST that passes the guards keeps the server awake: refused ones do not.
 func TestAttackIdleIgnoresRefusedPosts(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, func(o *Options) { o.Idle = 700 * time.Millisecond })
-	stop := time.After(10 * time.Second)
-	tick := time.NewTicker(100 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		select {
-		case <-f.srv.Done():
-			return
-		case <-stop:
-			t.Fatal("refused POSTs kept the server alive")
-		case <-tick.C:
-			r, _ := http.NewRequest(http.MethodPost, f.srv.Origin()+"/api/screens/refresh", strings.NewReader(`{}`))
-			r.Header.Set("Content-Type", "application/json")
-			r.Header.Set("Origin", f.srv.Origin()) // no CSRF token
-			if resp, err := f.hc.Do(r); err == nil {
-				resp.Body.Close()
-			}
+	// The idle's timer is a fakeTimers (faketimer_test.go): the login and the POSTs may
+	// take longer than 700ms on a loaded machine (#149).
+	const idle = 700 * time.Millisecond
+	ft := &fakeTimers{}
+	f := newFixture(t, withFakeIdle(ft, idle))
+	for range 7 {
+		ft.advance(idle / 7)
+		if ft.firedCount() != 0 {
+			break
 		}
+		r, _ := http.NewRequest(http.MethodPost, f.srv.Origin()+"/api/screens/refresh", strings.NewReader(`{}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", f.srv.Origin()) // no CSRF token
+		resp, err := f.hc.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			t.Fatal("a POST with no CSRF token was taken")
+		}
+	}
+	if ft.firedCount() != 1 {
+		t.Fatal("refused POSTs kept the server alive")
+	}
+	select {
+	case <-f.srv.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the idle server did not stop")
 	}
 }
 

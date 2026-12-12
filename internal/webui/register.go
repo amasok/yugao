@@ -59,6 +59,10 @@ type RegisterOptions struct {
 	Registered []webauthn.Credential
 	Log        io.Writer
 	Timeout    time.Duration
+
+	// afterFunc makes the timeout's timer: time.AfterFunc unless a test sets its own
+	// (Options.afterFunc).
+	afterFunc afterFuncHook
 }
 
 // regStep is how far a registration went.
@@ -83,7 +87,7 @@ type Registration struct {
 	http   *http.Server
 	lns    []net.Listener
 	done   chan struct{}
-	timer  *time.Timer
+	timer  stopTimer
 
 	mu        sync.Mutex
 	step      regStep
@@ -118,7 +122,7 @@ func StartRegistration(ctx context.Context, opt RegisterOptions) (*Registration,
 	g.http = &http.Server{Handler: g.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
 		IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 		BaseContext: func(net.Listener) context.Context { return g.ctx }}
-	g.timer = time.AfterFunc(opt.Timeout, func() {
+	g.timer = afterFunc(opt.afterFunc, opt.Timeout, func() {
 		if g.finish(webauthn.Credential{}, app.ErrWebRegistrationTimeout) {
 			g.cancel()
 		}
