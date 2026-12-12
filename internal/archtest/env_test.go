@@ -441,37 +441,14 @@ var serialTests = map[string]map[string]string{
 	},
 	"internal/wire": {
 		// Time: the store's busy_timeout and how long the lock is held (design-tests.md 2 章).
+		// (A process of its own would not help: the parallel tests still take the CPU.)
 		"TestAttackMigrateBusy": "busy_timeout and the lock's time",
 		// Time: it measures how long 1000 entries take (it failed beside parallel tests).
 		"TestGlobalRegistry1000EntriesPerformance": "a time measured",
-		// The folder of the process.
+		// The folder of the process (under a second: a process of its own costs as much).
 		"TestOwnTreeRelativeDir": "t.Chdir",
-		// The default language, which makes the texts they look at (not only an error's,
-		// which i18n.Message(i18n.En, err) would read without it): reasons, held messages,
-		// rows, what goes to GitHub.
-		"TestAttackReasonFixedAtCreation":                              langDefault,
-		"TestReasonsInEnglish":                                         langDefault,
-		"TestAttackMineUntrustedStringsInDBAndErrors":                  langDefault,
-		"TestEnglishMergeBlockedReasons":                               langDefault,
-		"TestEnglishMergeFlows":                                        langDefault,
-		"TestEnglishPublishFlows":                                      langDefault,
-		"TestEnglishSendResultFields":                                  langDefault,
-		"TestEnglishBodyBlockedOnEmptyPending":                         langDefault,
-		"TestEnglishBodyHeldWhenEmptyPendingAppears":                   langDefault,
-		"TestEnglishBodyChangedAfterApprovalIsNotTakenForEmptyPending": langDefault,
-		"TestGitHubLangApproveJaSendEn":                                langDefault,
-		"TestGitHubLangApproveEnSendJaAndOldPayload":                   langDefault,
-		"TestGitHubLangReapproveLanguageChange":                        langDefault,
-		"TestAttackGitHubLangTamperedInDB":                             langDefault,
-		"TestGitHubLangCollateJaReplyInEn":                             langDefault,
-		"TestGitHubLangImportAndFindWithJapaneseHeadings":              langDefault,
-		"TestGitHubLangLengthLimitsInJapanese":                         langDefault,
-		"TestAttackGitHubLangLegacyWithoutTaskLinkAndPendingEnToJa":    langDefault,
-		"TestAttackGitHubLangPendingRespondJaToEnAndCollate":           langDefault,
-		"TestAttackGitHubLangPublishWithReviewersJaToEn":               langDefault,
-		"TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa":        langDefault,
-		"TestAttackGitHubLangMaxFixLinksAndExistingHeadingInDraft":     langDefault,
-		"TestAttackGitHubLangConcurrentSendInEnAfterJaApproval":        langDefault,
+		// The tests that change the default language (app writes its texts in
+		// i18n.Default()) run in a process of their own instead (inOwnProcess, #149).
 	},
 	"internal/tui": {
 		// The default language, changed to see that a model does not follow it (its
@@ -725,6 +702,26 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 		return out
 	}
 
+	// ownProcessParallel: the package's ownProcess helper is in a file of ownProcessFiles
+	// (one that was reviewed: it runs the test alone in a new process) and calls Parallel()
+	// on its *testing.T in its body. A helper of that name anywhere else is a break.
+	ownProcessParallel := false
+	for _, f := range files {
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || fd.Body == nil || fd.Name.Name != ownProcess {
+				continue
+			}
+			file := filepath.ToSlash(fset.Position(f.Pos()).Filename)
+			if !slices.ContainsFunc(ownProcessFiles, func(p string) bool { return strings.HasSuffix(file, "/"+p) }) {
+				bad = append(bad, at(fd)+": "+ownProcess+" outside ownProcessFiles")
+				continue
+			}
+			param, _ := testParam(fd)
+			ownProcessParallel = param != "" && param != "_" && slices.ContainsFunc(fd.Body.List, func(s ast.Stmt) bool { return isParallelCall(s, param) })
+		}
+	}
+
 	found := map[string]bool{}
 	for _, f := range files {
 		if slices.ContainsFunc(serialFiles, func(p string) bool { return matchFile(fset, f, p) }) {
@@ -768,6 +765,17 @@ func parallelBreaks(fset *token.FileSet, files []*ast.File, serial map[string]st
 					if isParallelCall(s, param) {
 						bad = append(bad, at(fd)+": "+name+" is in serialTests but calls "+param+".Parallel()")
 					}
+					if isOwnProcessCall(s, param) {
+						bad = append(bad, at(fd)+": "+name+" is in serialTests but runs in "+ownProcess)
+					}
+				}
+				continue
+			}
+			// A test that runs again alone in a process of its own (the helper is parallel in
+			// the test binary's process) may change what that process shares.
+			if len(fd.Body.List) > 0 && isOwnProcessCall(fd.Body.List[0], param) {
+				if !ownProcessParallel {
+					bad = append(bad, at(fd)+": "+name+" calls "+ownProcess+", which does not call t.Parallel() first")
 				}
 				continue
 			}
@@ -890,6 +898,42 @@ func testParam(fd *ast.FuncDecl) (name string, ok bool) {
 		return "", true
 	}
 	return ps[0].Names[0].Name, true
+}
+
+// ownProcess is the test helper of a parallel package that runs the calling test again
+// alone in a new process of the test binary, and is parallel itself in the binary's
+// process (internal/wire's own_process_test.go, #149). A test whose first statement is
+//
+//	if !inOwnProcess(t) {
+//		return
+//	}
+//
+// goes on only in that process, so it may make serialCalls.
+const ownProcess = "inOwnProcess"
+
+// ownProcessFiles are the files (from the module's root) where ownProcess may be defined.
+var ownProcessFiles = []string{"internal/wire/own_process_test.go"}
+
+// isOwnProcessCall: s is `if !inOwnProcess(param) { return }`.
+func isOwnProcessCall(s ast.Stmt, param string) bool {
+	is, ok := s.(*ast.IfStmt)
+	if !ok || is.Init != nil || is.Else != nil || len(is.Body.List) != 1 {
+		return false
+	}
+	if r, ok := is.Body.List[0].(*ast.ReturnStmt); !ok || len(r.Results) != 0 {
+		return false
+	}
+	not, ok := is.Cond.(*ast.UnaryExpr)
+	if !ok || not.Op != token.NOT {
+		return false
+	}
+	call, ok := not.X.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return false
+	}
+	fn, ok := call.Fun.(*ast.Ident)
+	arg, ok2 := call.Args[0].(*ast.Ident)
+	return ok && ok2 && fn.Name == ownProcess && arg.Name == param
 }
 
 func isParallelCall(s ast.Stmt, param string) bool {
@@ -1089,6 +1133,119 @@ func TestNotParallel(t *testing.T) {}
 	// Without the pattern, the serial file breaks the rules.
 	if got := parallelBreaks(fset, files, nil); len(got) <= len(want) {
 		t.Errorf("without serialFiles: %q", got)
+	}
+}
+
+// A test that starts with `if !inOwnProcess(t) { return }` may change the default
+// language, when the helper is parallel; in any other place or form it may not (#149).
+func TestParallelBreaksOwnProcess(t *testing.T) {
+	const tests = `
+func english(t *testing.T) { i18n.SetDefaultForTests(t, i18n.En) }
+
+func TestOwn(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
+	english(t)
+}
+func TestLater(t *testing.T) {
+	t.Parallel()
+	if !inOwnProcess(t) {
+		return
+	}
+	english(t)
+}
+func TestNegated(t *testing.T) {
+	if inOwnProcess(t) {
+		return
+	}
+	english(t)
+}
+func TestOtherT(t *testing.T) {
+	if !inOwnProcess(u) {
+		return
+	}
+	english(t)
+}
+func TestListed(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
+}
+`
+	const head = `package wire
+
+import (
+	"testing"
+
+	"github.com/amasok/yugao/internal/i18n"
+)
+`
+	parallelHelper := `package wire
+
+import "testing"
+
+func inOwnProcess(t *testing.T) bool {
+	t.Helper()
+	if run() {
+		return true
+	}
+	t.Parallel()
+	return false
+}
+`
+	serialHelper := `package wire
+
+import "testing"
+
+func inOwnProcess(t *testing.T) bool { return run() }
+`
+	// parse parses tests into w_test.go and helper into the file named helperFile.
+	parse := func(tests, helper, helperFile string) (*token.FileSet, []*ast.File) {
+		fset := token.NewFileSet()
+		var files []*ast.File
+		for name, src := range map[string]string{"w_test.go": tests, helperFile: helper} {
+			f, err := parser.ParseFile(fset, "/m/internal/wire/"+name, src, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, f)
+		}
+		return fset, files
+	}
+	check := func(got, want []string) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Errorf("found %d, want %d: %q", len(got), len(want), got)
+		}
+		for _, w := range want {
+			if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, w) }) {
+				t.Errorf("not found: %q in %q", w, got)
+			}
+		}
+	}
+	serial := map[string]string{"TestListed": "x"}
+
+	fset, files := parse(head+tests, parallelHelper, "own_process_test.go")
+	check(parallelBreaks(fset, files, serial), []string{
+		"TestLater calls i18n.SetDefaultForTests",
+		"TestNegated does not call t.Parallel() first", "TestNegated calls i18n.SetDefaultForTests",
+		"TestOtherT does not call t.Parallel() first", "TestOtherT calls i18n.SetDefaultForTests",
+		"TestListed is in serialTests but runs in inOwnProcess",
+	})
+
+	// A helper that is not parallel, and one outside ownProcessFiles (a parallel helper of
+	// that name could make no process at all).
+	for _, c := range []struct{ helper, file, want string }{
+		{serialHelper, "own_process_test.go", "TestOwn calls inOwnProcess, which does not call t.Parallel() first"},
+		{parallelHelper, "other_test.go", "inOwnProcess outside ownProcessFiles"},
+		{parallelHelper, "other_test.go", "TestOwn calls inOwnProcess, which does not call t.Parallel() first"},
+	} {
+		fset, files = parse(head+tests, c.helper, c.file)
+		got := parallelBreaks(fset, files, serial)
+		if !slices.ContainsFunc(got, func(g string) bool { return strings.Contains(g, c.want) }) {
+			t.Errorf("%s in %s: %q not in %q", c.helper, c.file, c.want, got)
+		}
 	}
 }
 

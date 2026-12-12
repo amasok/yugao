@@ -39,6 +39,9 @@ func TestErrorsInEnglish(t *testing.T) {
 // What is written into a read model's field and the words of EnterError and PlannedError
 // are in the language of now, with the store's error in that language too.
 func TestReasonsInEnglish(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	org := t.TempDir()
 	f, err := workspace.New(filepath.Join(t.TempDir(), "yugao"), org)
 	if err != nil {

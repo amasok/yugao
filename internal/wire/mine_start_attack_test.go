@@ -370,6 +370,9 @@ func TestAttackStartMineFakeGitHubResponsesRefused(t *testing.T) {
 // Malicious titles and oversized titles returned by GitHub are sanitized before storage;
 // MineError sanitizes malicious Head, Repo, and repo name in both languages.
 func TestAttackMineUntrustedStringsInDBAndErrors(t *testing.T) {
+	if !inOwnProcess(t) {
+		return
+	}
 	f := newPubFixture(t)
 	f.repo.Feature("feat/y", "b.go", "b\n")
 	f.repo.Feature("feat/long", "c.go", "c\n")
