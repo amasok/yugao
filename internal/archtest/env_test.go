@@ -503,19 +503,22 @@ var serialTests = map[string]map[string]string{
 		"TestRenderQueueBounded":    "runtime.NumGoroutine",
 		// Time: a draw or a parse against a budget, which fails beside parallel tests (#127).
 		// The draws of many bodies run a few at a time inside (drawsWithin, #149).
-		"TestRenderSlowBodyOneGoroutine":              "a time measured: Render's 30 ms wait; runtime.NumGoroutine",
-		"TestRenderLimits":                            "a time measured: a 64 KiB body drawn within Render's 2 s wait",
-		"TestBlocksAttackDeepAndSlowInput":            "a time measured: 10 seconds",
-		"TestDocSourceAttackManyDefinitionsLongBlock": "a time measured: 1 second",
-		"TestAttackBodyBoundary":                      "a time measured: 60 seconds; Render's 2 s wait",
-		"TestAttackManyDefinitions":                   "a time measured: 10 seconds",
-		"TestAttackNewDocBoundaries":                  "a time measured: 30 seconds",
-		"TestHeavyBodiesDrawQuickly":                  "a time measured: each draw",
-		"TestAttackShapesDrawQuickly":                 "a time measured: each draw",
-		"TestAttackEmptyItemsNarrow":                  "a time measured: each draw",
-		"TestAttackDeepQuoteLongParagraph":            "a time measured: each draw",
-		"TestAttackDeepListLongParagraph":             "a time measured: each draw",
-		"TestAttackDocBlocksDrawQuickly":              "a time measured: each draw",
+		"TestRenderSlowBodyOneGoroutine":   "a time measured: Render's 30 ms wait; runtime.NumGoroutine",
+		"TestRenderLimits":                 "a time measured: a 64 KiB body drawn within Render's 2 s wait",
+		"TestAttackBodyBoundary":           "a time measured: 60 seconds; Render's 2 s wait",
+		"TestHeavyBodiesDrawQuickly":       "a time measured: each draw",
+		"TestAttackShapesDrawQuickly":      "a time measured: each draw",
+		"TestAttackEmptyItemsNarrow":       "a time measured: each draw",
+		"TestAttackDeepQuoteLongParagraph": "a time measured: each draw",
+		"TestAttackDeepListLongParagraph":  "a time measured: each draw",
+		"TestAttackDocBlocksDrawQuickly":   "a time measured: each draw",
+		// Time: the growth of NewDoc's and Source's time with their input, a ratio of two
+		// times (assertLinear, #149). It does not fail beside other processes, but the
+		// tests of its own process would make its two times unlike.
+		"TestBlocksAttackDeepAndSlowInput":            "a time measured: growth with the input",
+		"TestDocSourceAttackManyDefinitionsLongBlock": "a time measured: growth with the input",
+		"TestAttackManyDefinitions":                   "a time measured: growth with the input",
+		"TestAttackNewDocBoundaries":                  "a time measured: growth with the input",
 	},
 }
 
