@@ -14,13 +14,16 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// insertTx keeps the comments syncComments inserts (nothing else is used).
-type insertTx struct {
-	Tx
-	got []review.Comment
+// inserted are the comments the plan p inserts.
+func inserted(p *syncPlan) []review.Comment {
+	var out []review.Comment
+	for _, op := range p.before {
+		if op.kind == syncInsertComment {
+			out = append(out, op.comment)
+		}
+	}
+	return out
 }
-
-func (t *insertTx) InsertGHComment(c review.Comment) error { t.got = append(t.got, c); return nil }
 
 // TestSyncCommentsViewerOwn: a new comment of the viewer's comes in seen and is not
 // counted in NewComments; one of another's, or of a Bot of the viewer's login, comes in
@@ -33,23 +36,23 @@ func TestSyncCommentsViewerOwn(t *testing.T) {
 		{NodeID: "PRRC_bot", Author: "github:alice", AuthorType: "Bot", CreatedAt: now},
 		{NodeID: "PRRC_bob", Author: "github:bob", AuthorType: "User", CreatedAt: now},
 	}
-	tx := &insertTx{}
-	res := &readmodel.SyncResult{Complete: true}
-	others, err := s.syncComments(tx, "T1", nil, read, "Alice", now, res)
+	p := &syncPlan{res: readmodel.SyncResult{Complete: true}}
+	others, err := p.planComments("T1", nil, read, "Alice", now, s.newID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !others {
 		t.Fatal("no new comment of others reported")
 	}
-	if res.NewComments != 2 {
-		t.Fatalf("NewComments = %d, want 2 (the viewer's own left out)", res.NewComments)
+	if p.res.NewComments != 2 {
+		t.Fatalf("NewComments = %d, want 2 (the viewer's own left out)", p.res.NewComments)
 	}
-	if len(tx.got) != 3 {
-		t.Fatalf("inserted %d comments, want 3", len(tx.got))
+	got := inserted(p)
+	if len(got) != 3 {
+		t.Fatalf("inserted %d comments, want 3", len(got))
 	}
 	seen := map[string]bool{}
-	for _, c := range tx.got {
+	for _, c := range got {
 		seen[c.GH.NodeID] = c.Seen
 		if c.AgentVisible {
 			t.Fatalf("%s visible to the agent", c.GH.NodeID)
@@ -60,13 +63,13 @@ func TestSyncCommentsViewerOwn(t *testing.T) {
 	}
 
 	// Only the viewer's own: nothing new to tell.
-	tx, res = &insertTx{}, &readmodel.SyncResult{Complete: true}
-	others, err = s.syncComments(tx, "T2", nil, read[:1], "alice", now, res)
+	p = &syncPlan{res: readmodel.SyncResult{Complete: true}}
+	others, err = p.planComments("T2", nil, read[:1], "alice", now, s.newID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if others || res.NewComments != 0 || len(tx.got) != 1 {
-		t.Fatalf("others = %v, NewComments = %d, inserted %d", others, res.NewComments, len(tx.got))
+	if others || p.res.NewComments != 0 || len(inserted(p)) != 1 {
+		t.Fatalf("others = %v, NewComments = %d, inserted %d", others, p.res.NewComments, len(inserted(p)))
 	}
 }
 

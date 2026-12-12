@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -13,7 +14,6 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The sync (openspec/changes/archive/2026-12-04-review-response design.md 2 章): reading a change's pull
@@ -529,243 +529,112 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if err != nil {
 		return res, err
 	}
-	// The change must still be published (another person's: open), with the same link
-	// (signature, number, node id, role).
-	if !c.Synced() || c.PRLinkSig != c0.PRLinkSig || review.LinkOf(c, m) != link {
-		return res, review.ErrLinkUnverified
-	}
-	if !repoOK(m, expect) {
-		return res, ErrRepoMismatch
-	}
-	if c.HeadOID != c0.HeadOID {
-		return res, errStaleHead
+	if err := syncGuard(c0, c, m, link, expect); err != nil {
+		return res, err
 	}
 	if old, ok, err := tx.PRSnapshot(c.ID); err != nil {
 		return res, err
-	} else if ok && old.ReadAt.After(read.ReadAt) && !old.ReadAt.After(read.ReadAt.Add(maxReadAtAhead)) {
-		// A newer reading was written meanwhile: an older one does not put it back. A
-		// read_at far ahead of this reading (written from a sandbox) is not a reading's.
+	} else if ok && newerReading(old, read) {
 		res.Fresh = false
 		return res, nil
 	}
-	ths, err := tx.Threads(c.ID)
+	st, err := readSyncState(tx, c, m, read)
 	if err != nil {
 		return res, err
 	}
-	cms, err := tx.CommentsOfChange(c.ID)
+	plan, err := planSync(st, read, pos, now, s.newID)
 	if err != nil {
+		return plan.res, err
+	}
+	res = plan.res
+	if err := s.writeOps(tx, plan.before); err != nil {
 		return res, err
 	}
-	byThread := map[string][]review.Comment{}
-	for _, cm := range cms {
-		byThread[cm.ThreadID] = append(byThread[cm.ThreadID], cm)
-	}
-	byNode := map[string]*review.Thread{}
-	var conv *review.Thread
-	for i := range ths {
-		th := &ths[i]
-		switch {
-		case !th.IsGitHub():
-		case th.GH.Subject == review.SubjectConversation:
-			conv = th
-		case th.GH.NodeID != "":
-			byNode[th.GH.NodeID] = th
-		}
-	}
-	viewer := read.Snapshot.ViewerLogin
-	total := len(ths)
-	seenNodes := map[string]bool{}
-	readComments := map[string]map[string]bool{} // thread id → the node ids read
-	for _, t := range read.Threads {
-		seenNodes[t.NodeID] = true
-		th, exists := byNode[t.NodeID]
-		if !exists {
-			if total >= review.MaxThreadsPerChange {
-				res.Complete = false
-				continue
-			}
-			total++
-			id, err := s.newID(review.PrefixThread)
-			if err != nil {
-				return res, err
-			}
-			th = &review.Thread{ID: id, ChangeID: c.ID, State: review.ThreadOpen, Origin: review.OriginGitHub,
-				CreatedBy: t.Comments[0].Author, CreatedAt: now, UpdatedAt: now}
-			res.NewThreads++
-		}
-		th.Anchor, th.Outdated = t.Anchor, t.Outdated
-		th.GH.NodeID, th.GH.Subject, th.GH.Path = t.NodeID, t.Subject, t.Path
-		th.GH.CanReply, th.GH.CanResolve, th.GH.Gone = t.CanReply, t.CanResolve, false
-		if th.GH.FirstComment == "" && (!exists || (t.Starter != "" && t.Starter == th.CreatedBy)) {
-			// The first comment as first read, kept afterwards (review.StarterRecorded). A
-			// thread made before it was recorded gets it only when its writer is the one
-			// who started the thread as first copied: else its first comment may be
-			// another now (deleted), and none is recorded, so it is not resolved.
-			th.GH.FirstComment = t.FirstCommentID
-		}
-		p := pos[t.NodeID]
-		if !p.keep || !exists {
-			th.Current, th.GH.OutdatedLocal = p.cur, p.changed
-		}
-		if t.Anchor != nil && t.HeadLine == 0 {
-			th.Current = nil
-		}
-		if !exists {
-			if t.Resolved {
-				th.State = review.ThreadResolved
-			}
-			if err := tx.InsertGHThread(*th); err != nil {
-				return res, err
-			}
-		}
-		newOthers, err := s.syncComments(tx, th.ID, byThread[th.ID], t.Comments, viewer, now, &res)
-		if err != nil {
-			return res, err
-		}
-		readComments[th.ID] = nodeSet(t.Comments)
-		if exists {
-			th.SyncState(t.Resolved, newOthers, read.ReadAt, now)
-			th.UpdatedAt = now
-			if err := tx.UpdateGHThread(*th); err != nil {
-				return res, err
-			}
-			if err := unhold(tx, th, newOthers); err != nil {
-				return res, err
-			}
-		}
-		byNode[t.NodeID] = th
-	}
-	// The conversation: one thread per change, made when there is something in it, and on
-	// another person's pull request always: its draft is the review's body (#41), which the
-	// first review may have with nothing yet in the conversation.
-	if (len(read.Conversation) > 0 || c.IsTheirs()) && conv == nil && total < review.MaxThreadsPerChange {
-		id, err := s.newID(review.PrefixThread)
-		if err != nil {
-			return res, err
-		}
-		by := review.GitHubActor("")
-		switch {
-		case len(read.Conversation) > 0:
-			by = read.Conversation[0].Author
-		case read.Theirs != nil:
-			by = review.GitHubActor(read.Theirs.Author.Login) // the pull request's, whose conversation it is
-		}
-		conv = &review.Thread{ID: id, ChangeID: c.ID, State: review.ThreadOpen, Origin: review.OriginGitHub,
-			CreatedBy: by, CreatedAt: now, UpdatedAt: now,
-			GH: review.GHThread{Subject: review.SubjectConversation, CanReply: true}}
-		if err := tx.InsertGHThread(*conv); err != nil {
-			return res, err
-		}
-		total++
-	}
-	if len(read.Conversation) > 0 && conv == nil {
-		res.Complete = false // no room for the conversation's thread
-	}
-	if conv != nil {
-		newOthers, err := s.syncComments(tx, conv.ID, byThread[conv.ID], read.Conversation, viewer, now, &res)
-		if err != nil {
-			return res, err
-		}
-		readComments[conv.ID] = nodeSet(read.Conversation)
-		// The conversation cannot be resolved; a new comment opens it again.
-		if conv.State == review.ThreadResolved || (conv.State == review.ThreadAddressed && newOthers) {
-			conv.State = review.ThreadOpen
-		}
-		conv.UpdatedAt = now
-		if err := tx.UpdateGHThread(*conv); err != nil {
-			return res, err
-		}
-		if err := unhold(tx, conv, newOthers); err != nil {
-			return res, err
-		}
-	}
-	if err := syncPending(tx, c.ID, read, now); err != nil {
+	if err := s.writeAwaiting(tx, c, read.Snapshot.ViewerLogin, now); err != nil {
 		return res, err
 	}
-	if res.Complete {
-		if err := s.removeGone(tx, ths, seenNodes, readComments, read.ReadAt, now); err != nil {
-			return res, err
-		}
-	} else {
-		res.Warnings = append(res.Warnings, tPartlySynced.In(i18n.Default()))
-	}
-	if read.Dropped > 0 {
-		res.Warnings = append(res.Warnings, tDroppedValues.N(i18n.Default(), read.Dropped, read.Dropped))
-	}
-	if err := s.writeAwaiting(tx, c, viewer, now); err != nil {
+	if err := s.writeOps(tx, plan.after); err != nil {
 		return res, err
 	}
-	snap := read.Snapshot
-	snap.ChangeID, snap.ReadAt, snap.SyncedAt, snap.Complete = c.ID, read.ReadAt, now, res.Complete
-	if err := tx.PutPRSnapshot(snap); err != nil {
-		return res, err
-	}
-	if err := tx.ClearBackoff(); err != nil {
-		return res, err
-	}
-	s.resumed()
-	if c.IsTheirs() {
-		// Another person's pull request: its title and body are GitHub's
-		// (design-theirs.md 1.1), and it is done with once merged or closed (2.2).
-		// Compared as the store gives them back (through termsafe), not to write them on
-		// every sync.
-		if t := read.Theirs; t != nil && (termsafe.String(t.Title) != c.Title || termsafe.String(t.Body) != c.Body) &&
-			strings.TrimSpace(t.Title) != "" {
-			title, body := t.Title, t.Body
-			if err := tx.SetDescription(c.ID, &title, &body, now); err != nil {
-				return res, err
-			}
-		}
-		// The head's repository of a fork (#42 の 5), kept also for a change taken in
-		// before it was. A fork that is gone (no headRepository) or a name not of
-		// GitHub's form leaves what was kept; the repository's own head clears it.
-		if t := read.Theirs; t != nil && review.ValidRepoName(t.HeadRepo) {
-			if fork := review.ForkHead(t.HeadRepo, m.Owner+"/"+m.Name); fork != c.HeadRepo {
-				if err := tx.SetHeadRepo(c.ID, fork); err != nil {
-					return res, err
-				}
-			}
-		}
-		if snap.State != review.PROpen && c.CloseTheirs(now) {
-			if err := tx.UpdateChange(c); err != nil {
-				return res, err
-			}
-			res.Closed = true
-		}
-	}
-	// The pull request merged on GitHub closes the change, unless something is still to
-	// be sent (design.md 2.4 の 10). It copies GitHub's state, whoever synced.
-	if snap.State == review.PRMerged && !c.IsTheirs() {
-		unfinished, err := unfinishedOps(tx, c.ID)
-		if err != nil {
-			return res, err
-		}
-		if unfinished {
-			res.Warnings = append(res.Warnings, tMergedUnfinished.In(i18n.Default()))
-		} else if c.CloseMerged(now) {
-			if err := tx.UpdateChange(c); err != nil {
-				return res, err
-			}
-			res.Closed = true
-		}
-	}
-	v, err := loadView(tx, c)
+	v, err := loadView(tx, plan.change)
 	if err != nil {
 		return res, err
 	}
 	res.NotHanded = v.notHanded()
-	res.PR = readmodel.FromSnapshot(snap, review.PullURL(m.Owner, m.Name, c.PRNumber), res.NotHanded)
+	res.PR = readmodel.FromSnapshot(plan.snap, review.PullURL(m.Owner, m.Name, plan.change.PRNumber), res.NotHanded)
 	return res, nil
 }
 
-// unhold puts a held thread back to auto when someone other than the viewer wrote in it
-// since (design.md 4.2: a new comment is not missed).
-func unhold(tx Tx, th *review.Thread, newOthers bool) error {
-	if !newOthers || th.Hold != review.HoldHold {
-		return nil
+// readSyncState reads the rows planSync works on, in the sync's transaction: the change c
+// of repository m, read on GitHub as read.
+func readSyncState(tx ReadTx, c review.Change, m review.RepoMeta, read review.PRRead) (syncState, error) {
+	st := syncState{change: c, meta: m}
+	var err error
+	if st.threads, err = tx.Threads(c.ID); err != nil {
+		return st, err
 	}
-	th.Hold = review.HoldAuto
-	return tx.SetThreadChoices(*th)
+	if st.comments, err = tx.CommentsOfChange(c.ID); err != nil {
+		return st, err
+	}
+	if st.replies, err = tx.RepliesOfChange(c.ID); err != nil {
+		return st, err
+	}
+	if len(st.threads) > 0 {
+		// The replies sent from here stay (design.md 2.4 の 7).
+		if st.posted, err = tx.PostedReplyNodes(c.ID); err != nil {
+			return st, err
+		}
+	}
+	if read.Snapshot.State == review.PRMerged && !c.IsTheirs() {
+		if st.unfinished, err = unfinishedOps(tx, c.ID); err != nil {
+			return st, err
+		}
+	}
+	return st, nil
+}
+
+// writeOps writes ops in tx, in their order.
+func (s *Sync) writeOps(tx Tx, ops []syncOp) error {
+	for _, op := range ops {
+		var err error
+		switch op.kind {
+		case syncInsertThread:
+			err = tx.InsertGHThread(op.thread)
+		case syncUpdateGHThread:
+			err = tx.UpdateGHThread(op.thread)
+		case syncSetThreadChoices:
+			err = tx.SetThreadChoices(op.thread)
+		case syncUpdateThread:
+			err = tx.UpdateThread(op.thread)
+		case syncInsertComment:
+			err = tx.InsertGHComment(op.comment)
+		case syncUpdateComment:
+			err = tx.UpdateGHComment(op.comment)
+		case syncDeleteComment:
+			err = tx.DeleteComment(op.id)
+		case syncSetReplyPending:
+			err = tx.SetReplyPending(op.id, op.pending, op.at)
+		case syncPutSnapshot:
+			err = tx.PutPRSnapshot(op.snap)
+		case syncClearBackoff:
+			if err = tx.ClearBackoff(); err == nil {
+				s.resumed()
+			}
+		case syncSetDescription:
+			title, body := op.title, op.body
+			err = tx.SetDescription(op.id, &title, &body, op.at)
+		case syncSetHeadRepo:
+			err = tx.SetHeadRepo(op.id, op.headRepo)
+		case syncUpdateChange:
+			err = tx.UpdateChange(op.change)
+		default:
+			err = fmt.Errorf("sync: unknown write %d", op.kind)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func nodeSet(cs []review.GHCommentRead) map[string]bool {
@@ -774,68 +643,6 @@ func nodeSet(cs []review.GHCommentRead) map[string]bool {
 		out[c.NodeID] = true
 	}
 	return out
-}
-
-// syncComments copies the comments read of one thread (design.md 2.4 の 5): a new one
-// comes in unseen and hidden from the agent; an edited one (its version changed) gets the
-// new body, unseen and hidden again. A new comment of the viewer's own (what yugao sent as
-// the viewer, or the viewer wrote on GitHub) comes in seen (#88): the user wrote it, so it
-// is no news; it is hidden from the agent all the same until a hand-off. An edit of it
-// makes it unseen like any other, as the editor may be someone else. res.NewComments
-// counts only the new ones of others (#90). It reports whether a new comment of someone
-// other than the viewer came in.
-func (s *Sync) syncComments(tx Tx, threadID string, have []review.Comment, read []review.GHCommentRead, viewer string,
-	now time.Time, res *readmodel.SyncResult) (bool, error) {
-	byNode := map[string]review.Comment{}
-	for _, c := range have {
-		if c.IsGitHub() && c.GH.NodeID != "" {
-			byNode[c.GH.NodeID] = c
-		}
-	}
-	count := len(have)
-	newOthers := false
-	for _, r := range read {
-		cur, exists := byNode[r.NodeID]
-		mine := viewerWrote(r, viewer)
-		next := review.Comment{ThreadID: threadID, Author: r.Author, State: review.SentLocal, Body: r.Body,
-			CreatedAt: r.CreatedAt, UpdatedAt: r.Version(), Origin: review.OriginGitHub,
-			GH: review.GHComment{NodeID: r.NodeID, URL: r.URL, Kind: r.Kind, ReviewState: r.ReviewState, AuthorType: r.AuthorType,
-				Insider: r.Insider, HiddenHTML: r.HiddenHTML, Truncated: r.Truncated}}
-		if !exists {
-			if count >= review.MaxCommentsPerThread {
-				res.Complete = false
-				continue
-			}
-			count++
-			id, err := s.newID(review.PrefixComment)
-			if err != nil {
-				return false, err
-			}
-			next.ID, next.Seen, next.AgentVisible = id, mine, false
-			if err := tx.InsertGHComment(next); err != nil {
-				return false, err
-			}
-			if !mine {
-				res.NewComments++
-				newOthers = true
-			}
-			continue
-		}
-		next.ID, next.GH.LocalAt = cur.ID, cur.GH.LocalAt
-		next.Seen, next.AgentVisible, next.GH.Edited = cur.Seen, cur.AgentVisible, cur.GH.Edited
-		if !r.Version().Equal(cur.UpdatedAt) {
-			// Edited on GitHub: what the user has not read is not shown to the agent
-			// until it is handed off again.
-			// The viewer's own one too: someone with write access may have edited it.
-			next.GH.Edited, next.Seen, next.AgentVisible = true, false, false
-		} else if sameGH(cur, next) {
-			continue
-		}
-		if err := tx.UpdateGHComment(next); err != nil {
-			return false, err
-		}
-	}
-	return newOthers, nil
 }
 
 // viewerWrote reports whether a comment read is the viewer's own (#88, #90): its writer is
@@ -859,124 +666,10 @@ func sameGH(a, b review.Comment) bool {
 		a.GH.HiddenHTML == b.GH.HiddenHTML && a.GH.Truncated == b.GH.Truncated
 }
 
-// syncPending tells where the replies stacked on the viewer's pending review are
-// (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章): submitted (0) when what they made
-// was read as a submitted comment (a reply) or review (a review body, by its review's node
-// id); gone (2) when a complete reading found no pending review of the viewer's and not
-// them either. Nothing is sent again.
-func syncPending(tx Tx, changeID string, read review.PRRead, now time.Time) error {
-	rps, err := tx.RepliesOfChange(changeID)
-	if err != nil {
-		return err
-	}
-	submitted := map[string]bool{}
-	for _, t := range read.Threads {
-		for _, cm := range t.Comments {
-			submitted[cm.NodeID] = true
-		}
-	}
-	for _, cm := range read.Conversation {
-		submitted[cm.NodeID] = true
-	}
-	for _, r := range rps {
-		if r.State != review.ReplyPosted || r.OnPending == review.NotPending || r.PostedNodeID == "" {
-			continue
-		}
-		switch {
-		case submitted[r.PostedNodeID]:
-			err = tx.SetReplyPending(r.ID, review.NotPending, now)
-		case r.OnPending == review.StackedPending && read.Complete && (read.Pending == nil || stackedBefore(r, read) && !read.Pending.Holds(r.PostedNodeID)):
-			// None, or one made again (deleted in the browser and begun anew, #43): what was
-			// stacked is not on it. A reply stacked after the reading began is not on what was
-			// read: it is left to the next sync.
-			if err = tx.SetReplyPending(r.ID, review.GonePending, now); err == nil {
-				err = reopenGoneLine(tx, r, now)
-			}
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // stackedBefore reports whether reply r was stacked (recorded posted, by this computer's
 // clock) before the reading read began; false when that is not known.
 func stackedBefore(r review.GHReply, read review.PRRead) bool {
 	return !read.LocalStart.IsZero() && r.UpdatedAt.Before(read.LocalStart)
-}
-
-// reopenGoneLine opens again the local line thread of another person's pull request whose
-// comment r, stacked on the pending review, never reached (#43): sending it resolved the
-// thread, and a resolved one takes no new draft, so the comment could not be written again.
-func reopenGoneLine(tx Tx, r review.GHReply, now time.Time) error {
-	th, err := tx.Thread(r.ThreadID)
-	if err != nil {
-		return ignoreNotFound(err)
-	}
-	if th.IsGitHub() || th.Anchor == nil || th.ChangeID != r.ChangeID || th.State != review.ThreadResolved {
-		return nil
-	}
-	th.State, th.UpdatedAt = review.ThreadOpen, now
-	return tx.UpdateThread(th)
-}
-
-// removeGone handles what is no longer on GitHub, after a complete reading (design.md 2.4
-// の 7): a GitHub thread not read is marked gone (it and its comments stay); a GitHub
-// comment not read is removed from the threads not gone and the conversation, unless the
-// outbox added it after the reading began; a GitHub comment in a local thread is removed.
-func (s *Sync) removeGone(tx Tx, ths []review.Thread, seen map[string]bool, readComments map[string]map[string]bool, readAt, now time.Time) error {
-	if len(ths) == 0 {
-		return nil
-	}
-	// The replies sent from here stay (design.md 2.4 の 7).
-	posted, err := tx.PostedReplyNodes(ths[0].ChangeID)
-	if err != nil {
-		return err
-	}
-	for _, th := range ths {
-		if !th.IsGitHub() || th.GH.Subject == review.SubjectConversation || th.GH.NodeID == "" || seen[th.GH.NodeID] {
-			continue
-		}
-		if !th.GH.Gone {
-			th.GH.Gone, th.UpdatedAt = true, now
-			if err := tx.UpdateGHThread(th); err != nil {
-				return err
-			}
-		}
-	}
-	for _, th := range ths {
-		cms, err := tx.Comments(th.ID)
-		if err != nil {
-			return err
-		}
-		var keep map[string]bool
-		switch {
-		case !th.IsGitHub():
-			keep = map[string]bool{} // none: a GitHub comment in a local thread is not GitHub's
-		case th.GH.Subject == review.SubjectConversation:
-			keep = readComments[th.ID]
-		case th.GH.NodeID != "" && seen[th.GH.NodeID]:
-			keep = readComments[th.ID]
-		default:
-			continue // gone: what was copied stays
-		}
-		for _, cm := range cms {
-			if !cm.IsGitHub() || keep[cm.GH.NodeID] {
-				continue
-			}
-			if th.IsGitHub() && !cm.GH.LocalAt.IsZero() && cm.GH.LocalAt.After(readAt) {
-				continue // the outbox added it after the reading began
-			}
-			if th.IsGitHub() && posted[cm.GH.NodeID] {
-				continue
-			}
-			if err := tx.DeleteComment(cm.ID); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // writeAwaiting works out which GitHub threads wait for an answer (design.md 2.4 の 9; on
