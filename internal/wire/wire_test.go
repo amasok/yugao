@@ -44,12 +44,17 @@ func lines(n int, change map[int]string) string {
 // with its services open.
 func setup(t *testing.T) (*gitfixture.Repo, *Services) {
 	t.Helper()
-	r := gitfixture.New(t)
+	r := gitfixture.Prepared(t, "wire:setup", buildSetup)
+	newStore(t, r.Dir)
+	return r, open(t, r.Dir)
+}
+
+// buildSetup makes setup's repository: a.go of 30 lines on main, and feat/x changing line
+// 10, checked out.
+func buildSetup(r *gitfixture.Repo) {
 	r.Write("a.go", lines(30, nil))
 	r.Commit("base")
 	r.Feature("feat/x", "a.go", lines(30, map[int]string{10: "changed 10"}))
-	newStore(t, r.Dir)
-	return r, open(t, r.Dir)
 }
 
 func open(t *testing.T, dir string) *Services {
@@ -248,11 +253,17 @@ func TestWriterTable(t *testing.T) {
 	for _, uc := range cases {
 		for _, by := range []actor.Actor{user, agent, mcp} {
 			t.Run(string(uc.op)+"/"+string(by), func(t *testing.T) {
-				r, s := setup(t)
-				r.Branch("feat/y")
-				r.Write("y.txt", "y\n")
-				r.Commit("y")
-				r.Switch("feat/x")
+				// setup's repository with a branch feat/y more (for StartReview), feat/x
+				// checked out.
+				r := gitfixture.Prepared(t, "wire:writer-table", func(r *gitfixture.Repo) {
+					buildSetup(r)
+					r.Branch("feat/y")
+					r.Write("y.txt", "y\n")
+					r.Commit("y")
+					r.Switch("feat/x")
+				})
+				newStore(t, r.Dir)
+				s := open(t, r.Dir)
 				c := start(t, s)
 				th := comment(t, s, agent, c, "エージェントの指摘")
 				if uc.op == actor.OpReopen {

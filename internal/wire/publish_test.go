@@ -48,7 +48,15 @@ type pubFixture struct {
 	opts []Option
 }
 
+// newPubFixture is a repository whose change feat/x was started, with a fake GitHub and an
+// empty bare repository to push to: a copy of one built once (pubsnap_test.go).
 func newPubFixture(t *testing.T) *pubFixture {
+	t.Helper()
+	return pubFrom(t, "new", buildPubFixture)
+}
+
+// buildPubFixture builds what newPubFixture copies.
+func buildPubFixture(t *testing.T) *pubFixture {
 	t.Helper()
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n2\n3\n")

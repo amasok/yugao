@@ -42,6 +42,8 @@ type Server struct {
 	funcs   map[string]func(Query) answer // operations answered from a state (ServePulls)
 	cuts    map[string]int                // operations whose next answers are cut (CutAfter)
 	queries []Query
+	pulls   *Pulls  // what ServePulls serves (nil: none)
+	others  *Others // what ServeOthers serves (nil: none)
 }
 
 // CutAfter makes the next n requests of op be handled (what they change is changed) and

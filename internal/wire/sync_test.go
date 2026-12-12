@@ -18,12 +18,19 @@ import (
 // published through the fake GitHub, reviewed there, synced by the TUI and by the MCP
 // server.
 
-// published is a pubFixture whose change was published (pull request #1, its link signed).
+// published is a pubFixture whose change was published (pull request #1, its link signed):
+// a copy of one built once (pubsnap_test.go).
 func published(t *testing.T) *pubFixture {
+	t.Helper()
+	return pubFrom(t, "published", buildPublished)
+}
+
+// buildPublished builds what published copies.
+func buildPublished(t *testing.T) *pubFixture {
 	t.Helper()
 	// The agents' syncs are counted per test (they are counted across processes): in the
 	// fixture's stateDir.
-	f := newPubFixture(t)
+	f := buildPubFixture(t)
 	f.approve(t)
 	if r := f.send(t); r.PRNumber != 1 {
 		t.Fatalf("send = %+v", r)
