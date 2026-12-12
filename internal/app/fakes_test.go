@@ -449,6 +449,8 @@ type fakeRemote struct {
 
 	hooks map[string]func(o outbox.Op) (outbox.Report, bool) // by method (Push: o.Push)
 	find  func(o outbox.Op, tokens []string, firstSent time.Time) (outbox.Lookup, bool)
+
+	onViewer func() // run on every Viewer before it answers (setOnViewer)
 }
 
 // writeCalls are the methods of the fake that write to GitHub or the remote.
@@ -599,9 +601,23 @@ func (r *fakeRemote) Now() time.Time {
 
 func (r *fakeRemote) Viewer(context.Context) (outbox.Viewer, error) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.count("Viewer")
+	hook := r.onViewer
+	r.mu.Unlock()
+	// While GitHub is asked, before it answers (fakegithub's OnViewer).
+	if hook != nil {
+		hook()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	return r.viewer, r.viewerErr
+}
+
+// setOnViewer runs fn on every Viewer, while GitHub is asked (nil: none).
+func (r *fakeRemote) setOnViewer(fn func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.onViewer = fn
 }
 
 func (r *fakeRemote) RepositoryID(context.Context, string, string) (string, error) {

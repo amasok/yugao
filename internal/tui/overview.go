@@ -414,8 +414,7 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 		m.push(scrDiff)
 		return tea.Batch(m.loadGit(false), m.loadRange(false))
 	case "t":
-		m.threads = 0
-		m.push(scrThreads)
+		m.pushView(&threadsView{})
 	case "C":
 		return m.openWholeComment()
 	case "s":

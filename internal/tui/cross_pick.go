@@ -87,7 +87,7 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 		case "space", " ":
 			p.toggle(rows)
 		case "down":
-			p.cursor = min(p.cursor+1, len(rows)-1)
+			p.cursor = min(p.cursor+1, max(len(rows)-1, 0))
 		case "up":
 			p.cursor = max(p.cursor-1, 0)
 		default:
@@ -110,7 +110,7 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 		c.pick = nil
 		c.setStatus("やめました")
 	case "j", "down":
-		p.cursor = min(p.cursor+1, len(rows)-1)
+		p.cursor = min(p.cursor+1, max(len(rows)-1, 0))
 	case "k", "up":
 		p.cursor = max(p.cursor-1, 0)
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u":
@@ -118,7 +118,7 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 	case "home":
 		p.cursor = 0
 	case "G", "end":
-		p.cursor = len(rows) - 1
+		p.cursor = max(len(rows)-1, 0)
 	case "/":
 		p.filtering = true
 	case "space", " ":

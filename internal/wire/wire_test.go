@@ -191,117 +191,52 @@ func TestHandOffRules(t *testing.T) {
 	}
 }
 
-// The table of ADR 0101 over every use case and three writers (design.md 10 章).
+// The table of ADR 0101 through the real store and git (design.md 10 章): one op of the
+// user's and one of the agent's, each refused to the other kind (nothing changes) and then
+// done by its own. The whole table (13 ops × user, agent, mcp) is app's TestWriterTable on
+// the ports' fakes, and which kind may do an op is actor's TestCan (#156 段 a).
 func TestWriterTable(t *testing.T) {
 	t.Parallel()
-	type useCase struct {
-		op  actor.Op
-		run func(s *Services, by actor.Actor, c review.Change, th review.Thread, draft string) error
-	}
-	cases := []useCase{
-		{actor.OpStartReview, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {
-			_, err := s.Review.StartReview(ctx, by, app.StartInput{Head: "feat/y", Title: "Y"})
-			return err
-		}},
-		{actor.OpUpdateDescription, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {
-			_, err := s.Review.UpdateDescription(ctx, by, c.ID, new("新しい題"), nil)
-			return err
-		}},
-		{actor.OpComment, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {
-			_, err := s.Review.AddComment(ctx, by, app.CommentInput{Change: c.ID, Body: "x"})
-			return err
-		}},
-		{actor.OpEditDraft, func(s *Services, by actor.Actor, _ review.Change, _ review.Thread, d string) error {
-			_, err := s.Review.EditDraft(ctx, by, d, "直した下書き")
-			return err
-		}},
-		{actor.OpDeleteDraft, func(s *Services, by actor.Actor, _ review.Change, _ review.Thread, d string) error {
-			_, err := s.Review.DeleteDraft(ctx, by, d)
-			return err
-		}},
-		{actor.OpHandOff, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {
-			_, err := s.Review.HandOff(ctx, by, c.ID)
-			return err
-		}},
-		{actor.OpTakeBack, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {
-			return s.Review.TakeBack(ctx, by, c.ID)
-		}},
-		{actor.OpRequestReview, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {
-			_, _, err := s.Review.RequestReview(ctx, by, c.ID, "")
-			return err
-		}},
-		{actor.OpResolve, func(s *Services, by actor.Actor, _ review.Change, th review.Thread, _ string) error {
+	for _, tc := range []struct {
+		op           actor.Op
+		refused, own actor.Actor
+		want         error
+		run          func(s *Services, by actor.Actor, th review.Thread) error
+	}{
+		{actor.OpResolve, mcp, user, actor.ErrUserOnly, func(s *Services, by actor.Actor, th review.Thread) error {
 			_, err := s.Review.Resolve(ctx, by, th.ID)
 			return err
 		}},
-		{actor.OpReopen, func(s *Services, by actor.Actor, _ review.Change, th review.Thread, _ string) error {
-			_, err := s.Review.Reopen(ctx, by, th.ID)
-			return err
-		}},
-		{actor.OpClose, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {
-			return s.Review.Close(ctx, by, c.ID)
-		}},
-		{actor.OpRefresh, func(s *Services, by actor.Actor, c review.Change, _ review.Thread, _ string) error {
-			_, err := s.Review.Refresh(ctx, by, c.ID)
-			return err
-		}},
-		{actor.OpMarkAddressed, func(s *Services, by actor.Actor, _ review.Change, th review.Thread, _ string) error {
+		{actor.OpMarkAddressed, user, agent, actor.ErrAgentOnly, func(s *Services, by actor.Actor, th review.Thread) error {
 			_, err := s.Review.MarkAddressed(ctx, by, th.ID, nil, "直しました")
 			return err
 		}},
-	}
-	for _, uc := range cases {
-		for _, by := range []actor.Actor{user, agent, mcp} {
-			t.Run(string(uc.op)+"/"+string(by), func(t *testing.T) {
-				// setup's repository with a branch feat/y more (for StartReview), feat/x
-				// checked out.
-				r := gitfixture.Prepared(t, "wire:writer-table", func(r *gitfixture.Repo) {
-					buildSetup(r)
-					r.Branch("feat/y")
-					r.Write("y.txt", "y\n")
-					r.Commit("y")
-					r.Switch("feat/x")
-				})
-				newStore(t, r.Dir)
-				s := open(t, r.Dir)
-				c := start(t, s)
-				th := comment(t, s, agent, c, "エージェントの指摘")
-				if uc.op == actor.OpReopen {
-					if _, err := s.Review.Resolve(ctx, user, th.ID); err != nil {
-						t.Fatal(err)
-					}
-				}
-				dth := comment(t, s, user, c, "ユーザーの下書き")
-				cms, _ := s.Query.Thread(ctx, user, dth.ID)
-				draft := cms.Comments[0].ID
-				if uc.op == actor.OpTakeBack || uc.op == actor.OpRequestReview {
-					if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
-						t.Fatal(err)
-					}
-				}
-				state := func() string {
-					ths, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
-					sums, _ := s.Query.Changes(ctx, user)
-					b, _ := json.Marshal([]any{ths, sums})
-					return string(b)
-				}
-				before := state()
-				err := uc.run(s, by, c, th, draft)
-				refused := errors.Is(err, actor.ErrUserOnly) || errors.Is(err, actor.ErrAgentOnly)
-				if by.Can(uc.op) {
-					if err != nil {
-						t.Errorf("allowed, but %v", err)
-					}
-					return
-				}
-				if !refused {
-					t.Fatalf("not allowed, but %v", err)
-				}
-				if after := state(); after != before {
-					t.Errorf("a refused call changed the review:\n%s\n%s", before, after)
-				}
-			})
-		}
+	} {
+		t.Run(string(tc.op), func(t *testing.T) {
+			_, s := setup(t)
+			c := start(t, s)
+			th := comment(t, s, agent, c, "エージェントの指摘")
+			comment(t, s, user, c, "ユーザーの下書き")
+			state := func() string {
+				ths, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
+				sums, _ := s.Query.Changes(ctx, user)
+				b, _ := json.Marshal([]any{ths, sums})
+				return string(b)
+			}
+			before := state()
+			if err := tc.run(s, tc.refused, th); !errors.Is(err, tc.want) {
+				t.Fatalf("%s by %s = %v, want %v", tc.op, tc.refused, err, tc.want)
+			}
+			if after := state(); after != before {
+				t.Errorf("a refused call changed the review:\n%s\n%s", before, after)
+			}
+			if err := tc.run(s, tc.own, th); err != nil {
+				t.Errorf("%s by %s = %v", tc.op, tc.own, err)
+			}
+			if after := state(); after == before {
+				t.Errorf("%s by %s changed nothing", tc.op, tc.own)
+			}
+		})
 	}
 }
 

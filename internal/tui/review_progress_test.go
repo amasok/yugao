@@ -48,7 +48,7 @@ func TestThreadListSideAndAnswered(t *testing.T) {
 	answered.ID = "th_answered"
 	answered.GitHub = &readmodel.ThreadGitHub{Subject: "line", Theirs: true, Awaiting: true}
 	m := &Model{width: 120, height: 20, ov: &readmodel.Overview{Threads: []readmodel.Thread{left, answered}}}
-	if s := m.renderThreads(); !strings.Contains(s, "返事あり") || !strings.Contains(s, "calc.go:7 (LEFT)") {
+	if s := m.renderView(&threadsView{}); !strings.Contains(s, "返事あり") || !strings.Contains(s, "calc.go:7 (LEFT)") {
 		t.Errorf("threads:\n%s", s)
 	}
 }

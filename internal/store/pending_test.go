@@ -133,10 +133,10 @@ func TestReplyOnPending(t *testing.T) {
 				return err
 			}
 		}
-		if ok, err := tx.PostReply(r1.ID, th1, "直しました", "PRRC_9", "https://x", true, t0); !ok || err != nil {
+		if ok, err := tx.PostReply(review.PostedReply{ID: r1.ID, ThreadID: th1, Body: "直しました", NodeID: "PRRC_9", URL: "https://x", OnPending: true}, t0); !ok || err != nil {
 			return fmt.Errorf("post: %v %v", ok, err)
 		}
-		if ok, err := tx.PostReply(r2.ID, r2.ThreadID, "直しました", "PRRC_8", "https://x", false, t0); !ok || err != nil {
+		if ok, err := tx.PostReply(review.PostedReply{ID: r2.ID, ThreadID: r2.ThreadID, Body: "直しました", NodeID: "PRRC_8", URL: "https://x"}, t0); !ok || err != nil {
 			return fmt.Errorf("post: %v %v", ok, err)
 		}
 		return nil

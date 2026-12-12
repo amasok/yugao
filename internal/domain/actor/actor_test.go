@@ -74,11 +74,14 @@ func TestCan(t *testing.T) {
 			if (err == nil) != want {
 				t.Errorf("Check(%q, %s) = %v", a, op, err)
 			}
-			if a == AgentCLI && userOnly[op] && !errors.Is(err, ErrUserOnly) {
-				t.Errorf("Check(agent, %s) = %v, want ErrUserOnly", op, err)
+			// Every agent (the CLI's and an MCP client's) is refused a user's op with
+			// ErrUserOnly, and the user an agent's op with ErrAgentOnly (wire's
+			// TestWriterTable took either; #156).
+			if a.Kind() == KindAgent && userOnly[op] && !errors.Is(err, ErrUserOnly) {
+				t.Errorf("Check(%q, %s) = %v, want ErrUserOnly", a, op, err)
 			}
-			if a == UserTUI && agentOnly[op] && !errors.Is(err, ErrAgentOnly) {
-				t.Errorf("Check(user, %s) = %v, want ErrAgentOnly", op, err)
+			if a.Kind() == KindUser && agentOnly[op] && !errors.Is(err, ErrAgentOnly) {
+				t.Errorf("Check(%q, %s) = %v, want ErrAgentOnly", a, op, err)
 			}
 		}
 	}

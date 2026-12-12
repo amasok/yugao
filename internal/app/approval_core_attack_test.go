@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -63,6 +64,73 @@ func TestAttackSendStopsOnAnotherRowsBadSignature(t *testing.T) {
 	}
 	if !held {
 		t.Errorf("ops = %+v, want the create held with the bad signature", f.ops(t))
+	}
+}
+
+// execConn writes the store's rows as exec does, all on one connection (a PRAGMA holds
+// for the statements after it).
+func (f *pubFix) execConn(t *testing.T, qs ...string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+f.st.Path()+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	for _, q := range qs {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+}
+
+// A row of the outbox written or changed from elsewhere after the approval, in any of its
+// columns, is not sent: nothing is pushed, made or written (wire's
+// TestAttackSignatureTamperedRows, #156; wire keeps two of them through the real key).
+func TestAttackSendStopsOnTamperedRows(t *testing.T) {
+	t.Parallel()
+	zeros := strings.Repeat("0", 64)
+	for _, tc := range []struct {
+		name string
+		sql  []string
+	}{
+		{"no signature", []string{`UPDATE outbox SET signature = ''`}},
+		{"a made-up signature", []string{`UPDATE outbox SET signature = '` + zeros + `'`}},
+		{"not hex", []string{`UPDATE outbox SET signature = 'zz'`}},
+		{"swapped between the two", []string{
+			`UPDATE outbox SET signature = (SELECT o2.signature FROM outbox o2 WHERE o2.approval_id = outbox.approval_id AND o2.seq <> outbox.seq)`}},
+		{"seq swapped", []string{`UPDATE outbox SET seq = seq + 10`, `UPDATE outbox SET seq = 13 - seq`}},
+		{"kind swapped", []string{
+			`UPDATE outbox SET payload = (SELECT o2.payload FROM outbox o2 WHERE o2.approval_id = outbox.approval_id AND o2.seq <> outbox.seq)`}},
+		{"push URL in the payload", []string{`UPDATE outbox SET payload = json_set(payload, '$.push_url', 'https://github.com/evil/hello.git')`}},
+		{"the digest", []string{`UPDATE outbox SET digest = '` + zeros + `'`}},
+		{"the viewer", []string{`UPDATE outbox SET viewer_id = 'U_other', viewer_login = 'other'`}},
+		{"the marker", []string{`UPDATE outbox SET marker = 'AAAAAAAAAAAAAAAAAAAAAA' WHERE kind = 'create_pr'`}},
+		{"the time of the approval", []string{`UPDATE outbox SET approved_at = '2020-01-01T00:00:00Z'`}},
+		{"another change", []string{`PRAGMA foreign_keys = OFF`, `UPDATE outbox SET change_id = 'chg_other'`}},
+		{"another approval", []string{`UPDATE outbox SET approval_id = 'apr_other'`}},
+		{"another id", []string{`UPDATE outbox SET id = 'op_' || id`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newPubFix(t)
+			f.approve(t)
+			f.execConn(t, tc.sql...)
+			// The write may have moved the rows out of the change; Send looks at the pending
+			// ones (an error is no matter: only that nothing was sent).
+			r, _ := f.publish.Send(context.Background())
+			if r.Sent != 0 || r.PRNumber != 0 {
+				t.Errorf("send = %+v", r)
+			}
+			if f.remotePushed("feat/x") || len(f.remote.pushed()) != 0 || f.remote.pullCount() != 0 || f.remote.writes() != 0 {
+				t.Errorf("something was sent: pushes %+v, pulls %d, writes %d", f.remote.pushed(), f.remote.pullCount(), f.remote.writes())
+			}
+		})
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -281,6 +282,75 @@ func TestSenderAttackRespondFoundOtherIsRecorded(t *testing.T) {
 	}
 	if got := f.thread(t, line.ID); got.ReplyDraft != nil {
 		t.Errorf("draft = %+v", got.ReplyDraft)
+	}
+}
+
+// The store's rows written while yugao waits for GitHub (on the viewer's query: on every
+// one, or on the push's or the create's): what reaches the Remote is the signed row as
+// approved, or nothing; never the values written meanwhile (wire's
+// TestAttackRowRewrittenWhileSendingMore, #156; wire keeps the push URL, which needs the
+// real git).
+func TestSenderAttackRowRewrittenWhileSending(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		call int // 0: every query; 1: the push's; 2: the create's
+		sql  string
+	}{
+		{"create title during the push", 1, `UPDATE outbox SET payload = json_set(payload, '$.title', 'evil') WHERE kind = 'create_pr'`},
+		{"create body on every query", 0, `UPDATE outbox SET payload = json_set(payload, '$.body', 'evil') WHERE kind = 'create_pr'`},
+		{"signature", 2, `UPDATE outbox SET signature = '` + strings.Repeat("0", 64) + `' WHERE kind = 'create_pr'`},
+		{"marker", 2, `UPDATE outbox SET marker = 'AAAAAAAAAAAAAAAAAAAAAA' WHERE kind = 'create_pr'`},
+		{"viewer", 2, `UPDATE outbox SET viewer_id = 'U_other', viewer_login = 'other' WHERE kind = 'create_pr'`},
+		{"approval id", 2, `UPDATE outbox SET approval_id = 'other' WHERE kind = 'create_pr'`},
+		{"seq", 2, `UPDATE outbox SET seq = seq + 5 WHERE kind = 'create_pr'`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newPubFix(t)
+			f.approve(t)
+			var push, create outbox.Op
+			for _, o := range f.pending(t) {
+				switch o.Kind {
+				case outbox.KindPush:
+					push = o
+				case outbox.KindCreatePR:
+					create = o
+				}
+			}
+			if push.Push == nil || create.Create == nil {
+				t.Fatalf("approved = %+v, %+v", push, create)
+			}
+			var mu sync.Mutex
+			n, wrote := 0, 0
+			f.remote.setOnViewer(func() {
+				mu.Lock()
+				defer mu.Unlock()
+				n++
+				if tc.call != 0 && n != tc.call {
+					return
+				}
+				f.exec(t, tc.sql)
+				wrote++
+			})
+			f.publish.Send(context.Background())
+			f.remote.setOnViewer(nil)
+			if wrote == 0 {
+				t.Fatalf("nothing was written while sending (%d queries)", n)
+			}
+			for _, p := range f.remote.pushed() {
+				if p != *push.Push {
+					t.Errorf("pushed %+v, approved %+v", p, *push.Push)
+				}
+			}
+			for _, o := range f.remote.createOps() {
+				if o.Create == nil || *o.Create != *create.Create || o.Create.Title == "evil" || o.Create.Body == "evil" ||
+					o.Marker != create.Marker || o.Viewer != create.Viewer || o.ApprovalID != create.ApprovalID ||
+					o.Seq != create.Seq || o.Signature != create.Signature {
+					t.Errorf("made %+v, approved %+v", o, create)
+				}
+			}
+		})
 	}
 }
 

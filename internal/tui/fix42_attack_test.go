@@ -49,7 +49,7 @@ func TestAttackAwaitingMarkOnlyForWaitingThreads(t *testing.T) {
 		th.ID = "th_x"
 		th.GitHub = tc.g
 		m := &Model{width: 120, height: 20, ov: &readmodel.Overview{Threads: []readmodel.Thread{th}}}
-		if got := strings.Contains(m.renderThreads(), "返事あり"); got != tc.want {
+		if got := strings.Contains(m.renderView(&threadsView{}), "返事あり"); got != tc.want {
 			t.Errorf("%s: 返事あり = %v", tc.name, got)
 		}
 	}

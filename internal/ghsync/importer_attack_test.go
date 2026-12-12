@@ -162,6 +162,49 @@ func TestImporterRefusesAnotherBranch(t *testing.T) {
 	}
 }
 
+// A pull request read past the bound of queries: 60 threads of 150 comments each (the first
+// page of comments is cut, and each thread needs another query) is read with
+// github.MaxReviewQueries queries and no more, keeping what was read, and the reading and
+// its snapshot say it is not complete. (What an incomplete reading does in the store is
+// app's: TestSyncAttackIncompleteRemovesNothing, TestPendingIncompleteReadNotGone.)
+func TestImporterQueryBound(t *testing.T) {
+	imp, f, pulls, link := newImporter(t)
+	pulls.EditReview(1, func(r *fakegithub.ReviewData) {
+		for range 60 {
+			var cs []fakegithub.Comment
+			for range 150 {
+				cs = append(cs, fakegithub.Comment{Author: "rev", Body: "x"})
+			}
+			r.Threads = append(r.Threads, fakegithub.Thread{Path: "a.go", Line: 2, Comments: cs})
+		}
+	})
+	got, _, err := imp.ReadPR(context.Background(), link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Complete || got.Snapshot.Complete {
+		t.Errorf("a reading of more than %d queries was complete: %v, %v", github.MaxReviewQueries, got.Complete, got.Snapshot.Complete)
+	}
+	// The pages of the pull request and of the threads' comments count alike.
+	if n := len(f.Queries()); n != github.MaxReviewQueries || countOps(f, "ThreadComments") == 0 {
+		t.Errorf("%d queries (%d of comments), want %d", n, countOps(f, "ThreadComments"), github.MaxReviewQueries)
+	}
+	if len(got.Threads) == 0 || len(got.Threads) > 60 {
+		t.Errorf("%d threads kept", len(got.Threads))
+	}
+	// The same pull request of a few threads is read whole.
+	imp, f, pulls, link = newImporter(t)
+	pulls.EditReview(1, func(r *fakegithub.ReviewData) {
+		r.Threads = []fakegithub.Thread{{Path: "a.go", Line: 2, Comments: []fakegithub.Comment{{Author: "rev", Body: "x"}}}}
+	})
+	if got, _, err := imp.ReadPR(context.Background(), link); err != nil || !got.Complete || !got.Snapshot.Complete {
+		t.Errorf("a small reading: complete %v, %v (%v)", got.Complete, got.Snapshot.Complete, err)
+	}
+	if n := len(f.Queries()); n > 2 {
+		t.Errorf("a small reading sent %d queries", n)
+	}
+}
+
 // The reading only reads: no mutation reaches GitHub, and errors carry no token.
 func TestImporterOnlyReads(t *testing.T) {
 	imp, f, _, link := newImporter(t)

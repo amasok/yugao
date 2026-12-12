@@ -113,7 +113,8 @@ var crossColumns = map[string][]string{
 // CrossSummary reads what the cross-repo view shows of the store (design.md 5.2), in one
 // read transaction of at most CrossTimeout: first that the store is of this build's
 // version (else a *VersionError: an older store is not migrated here) with no views or
-// triggers and the tables and columns it reads (else ErrShape), then the live changes,
+// triggers and the tables and columns it reads (else ErrShape; these are skipped for a
+// schema of the same digest as one checked before, checkedSchemas), then the live changes,
 // the newest first, at most review.MaxCrossChanges of them with their counts, and how
 // many more there are. Texts are cut in the SQL; nothing else is read (no bodies, no
 // comments, no URLs).
@@ -149,16 +150,30 @@ func (r *ReadOnly) crossSummary(ctx context.Context, heads []string) (review.Cro
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
 		return out, err
 	}
-	if err := noViewsOrTriggers(ctx, tx); err != nil {
-		return out, err
+	// The schema is checked unless this store's was checked with the same digest
+	// (checkedSchemas). A digest that cannot be read is no reason to skip.
+	digest, derr := schemaDigest(ctx, tx, v)
+	known := derr == nil && checkedSchemas.checked(r.path, digest)
+	if !known {
+		if r.o.checkSchema != nil {
+			r.o.checkSchema()
+		}
+		if err := noViewsOrTriggers(ctx, tx); err != nil {
+			return out, err
+		}
 	}
 	if v != len(migrations) {
 		// An older store lacks the columns read below: only its version is said.
 		return out, &VersionError{Have: v, Want: len(migrations)}
 	}
-	for table, cols := range crossColumns {
-		if err := hasColumns(ctx, tx, table, cols); err != nil {
-			return out, err
+	if !known {
+		for table, cols := range crossColumns {
+			if err := hasColumns(ctx, tx, table, cols); err != nil {
+				return out, err
+			}
+		}
+		if derr == nil {
+			checkedSchemas.put(r.path, digest)
 		}
 	}
 

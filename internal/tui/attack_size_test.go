@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,15 +62,20 @@ func smallTerminals(t *testing.T, fit bool) {
 					}()
 					m := fullModel()
 					m.Update(winSize(sz[0], sz[1]))
-					m.stack = []screen{scrList}
+					m.stack = stackOf(scrList)
 					if scr != scrList {
-						m.stack = append(m.stack, scrOverview)
+						m.push(scrOverview)
 					}
 					if scr >= scrDiff {
-						m.stack = append(m.stack, scrDiff)
+						m.push(scrDiff)
 					}
-					if scr == scrFiles || scr == scrThreads || scr == scrThread {
-						m.stack = append(m.stack, scr)
+					switch scr {
+					case scrFiles:
+						m.pushView(&filesView{})
+					case scrThreads:
+						m.pushView(&threadsView{})
+					case scrThread:
+						m.push(scr)
 					}
 					m.threadID = "th_RIGHT000004"
 					m.diffv.build(m)
@@ -157,7 +161,7 @@ func TestEmptyList(t *testing.T) {
 func TestThreadGone(t *testing.T) {
 	t.Parallel()
 	m := fullModel()
-	m.stack = []screen{scrList, scrOverview, scrThread}
+	m.stack = stackOf(scrList, scrOverview, scrThread)
 	m.threadID = "th_nothere"
 	if !strings.Contains(screenOf(m), "もうありません") {
 		t.Errorf("screen:\n%s", screenOf(m))
@@ -231,18 +235,18 @@ func TestBigDiffDrawsFast(t *testing.T) {
 	const ratio = 200
 	for _, sc := range []struct {
 		name  string
-		stack []screen
+		stack func() []view
 		keys  []string
 		bytes uint64 // the most a frame of the big diff may allocate: about 8 times today's
 	}{
 		{"the big file", nil, []string{"j", "j", "ctrl+d"}, 2 << 20},
 		// The overview and the file list, with 2,001 files and 2,000 threads.
-		{"the overview", []screen{scrList, scrOverview}, []string{"j"}, 16 << 20},
-		{"the file list", []screen{scrList, scrOverview, scrDiff, scrFiles}, []string{"j"}, 256 << 10},
-		{"the thread list", []screen{scrList, scrOverview, scrThreads}, []string{"j"}, 256 << 10},
+		{"the overview", func() []view { return stackOf(scrList, scrOverview) }, []string{"j"}, 16 << 20},
+		{"the file list", func() []view { return append(stackOf(scrList, scrOverview, scrDiff), &filesView{}) }, []string{"j"}, 256 << 10},
+		{"the thread list", func() []view { return append(stackOf(scrList, scrOverview), &threadsView{}) }, []string{"j"}, 256 << 10},
 	} {
 		if sc.stack != nil {
-			big.stack, small.stack = slices.Clone(sc.stack), slices.Clone(sc.stack)
+			big.stack, small.stack = sc.stack(), sc.stack()
 		}
 		var b, s frameCost
 		for i := 0; i < frames; i++ {
@@ -297,7 +301,7 @@ func TestFailedTakeBackDoesNotHideRequest(t *testing.T) {
 	t.Parallel()
 	m := fullModel()
 	m.ov.Turn, m.ov.State, m.ov.ID = "agent", "open", "chg_x"
-	m.stack = []screen{scrList, scrOverview}
+	m.stack = stackOf(scrList, scrOverview)
 	it := m.ov.BoardItem
 	m.gotBoard([]readmodel.BoardItem{it})
 	press(m, "T")

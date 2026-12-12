@@ -152,10 +152,10 @@ func TestAttackSendCtrlFBScrolls(t *testing.T) {
 	for i := range 60 {
 		pv.Reviewers = append(pv.Reviewers, readmodel.RespondReviewer{Login: fmt.Sprintf("rev%02d", i), Selected: false})
 	}
-	m.snd = &sendState{pv: pv}
-	m.push(scrSend)
+	ss := &sendView{pv: pv}
+	m.pushView(ss)
 	_ = m.render()
-	room := m.room(m.sendKeys())
+	room := m.room(ss.keys(m))
 	// Walk the cursor to the last row, then page up and down.
 	press(m, "G")
 	for range 70 {
@@ -163,19 +163,19 @@ func TestAttackSendCtrlFBScrolls(t *testing.T) {
 		_ = m.render()
 	}
 	_ = m.render()
-	bottom := m.snd.off
+	bottom := ss.off
 	if bottom == 0 {
 		t.Fatalf("the screen did not scroll to the last row (room %d)", room)
 	}
 	press(m, "ctrl+b")
 	_ = m.render()
-	if m.snd.off >= bottom {
-		t.Fatalf("ctrl+b did not scroll up: off %d (was %d)", m.snd.off, bottom)
+	if ss.off >= bottom {
+		t.Fatalf("ctrl+b did not scroll up: off %d (was %d)", ss.off, bottom)
 	}
 	press(m, "ctrl+f")
 	_ = m.render()
-	if m.snd.off > bottom || m.snd.off < 0 {
-		t.Fatalf("ctrl+f: off %d, bottom %d", m.snd.off, bottom)
+	if ss.off > bottom || ss.off < 0 {
+		t.Fatalf("ctrl+f: off %d, bottom %d", ss.off, bottom)
 	}
 }
 
@@ -183,28 +183,29 @@ func TestAttackAskCtrlFBStopsAtTheEnds(t *testing.T) {
 	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.Update(winSize(100, 30))
-	m.push(scrAsk)
+	v := &askView{}
+	m.pushView(v)
 	m.aq.phase = askAnswered
 	m.aq.answer.Text = manyThreadBody(200)
 	_ = m.render()
-	room := m.room(m.askKeys())
+	room := m.room(v.keys(m))
 	for range 100 {
-		m.askScreenKey("ctrl+f")
+		v.key(m, "ctrl+f")
 		_ = m.render()
 	}
-	end := m.aq.off
+	end := v.off
 	if end <= room {
 		t.Fatalf("end %d, room %d", end, room)
 	}
-	m.askScreenKey("ctrl+f")
+	v.key(m, "ctrl+f")
 	_ = m.render()
-	if m.aq.off != end {
-		t.Fatalf("ctrl+f past the end moved: %d -> %d", end, m.aq.off)
+	if v.off != end {
+		t.Fatalf("ctrl+f past the end moved: %d -> %d", end, v.off)
 	}
-	m.askScreenKey("ctrl+b")
+	v.key(m, "ctrl+b")
 	_ = m.render()
-	if m.aq.off != end-room {
-		t.Fatalf("ctrl+b: off %d, want %d", m.aq.off, end-room)
+	if v.off != end-room {
+		t.Fatalf("ctrl+b: off %d, want %d", v.off, end-room)
 	}
 }
 

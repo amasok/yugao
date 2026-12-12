@@ -133,7 +133,7 @@ func TestSetChangeHeadIsConditional(t *testing.T) {
 		var wrote bool
 		if err := s.Update(ctx, func(tx *Tx) error {
 			var err error
-			wrote, err = tx.SetChangeHead(chg1, from, head, oid("b"), t0)
+			wrote, err = tx.SetChangeHead(review.HeadMove{ID: chg1, FromHead: from, Head: head, Base: oid("b")}, t0)
 			return err
 		}); err != nil {
 			t.Fatal(err)

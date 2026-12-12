@@ -115,7 +115,7 @@ type Model struct {
 	ctx    context.Context
 	width  int
 	height int
-	stack  []screen
+	stack  []view // the screens open, the one on show last (view.go)
 
 	// What was read.
 	board    []readmodel.BoardItem
@@ -135,8 +135,6 @@ type Model struct {
 	list     listState
 	diffv    diffState
 	rng      rangeState
-	files    int // the file list's cursor
-	threads  int // the thread list's cursor
 	threadID string
 	threadOf int // the thread screen's scroll
 	ovOff    int // the overview's scroll
@@ -145,17 +143,11 @@ type Model struct {
 	mdr *mdrender.Renderer
 	md  mdState
 
-	gh     ghState           // the pull requests (github.go)
-	others *othersPick       // O's list of the others' pull requests (theirs.go)
-	resp   respState         // the response screen (response.go)
-	paste  map[string]string // change id → the line to paste to the agent after a hand-off
-
-	pub     *pubState        // the confirmation screen
-	snd     *sendState       // the screen to send the replies (respond.go)
-	rsnd    *reviewSendState // the screen to send the review of another person's pull request (review_send.go)
-	mrg     *mergeState      // the screen to merge (merge.go)
-	ff      *ffState         // the fast-forward's screen
-	sending bool             // the outbox is being sent
+	gh      ghState           // the pull requests (github.go)
+	others  *othersPick       // O's list of the others' pull requests (theirs.go)
+	resp    respState         // the response screen (response.go)
+	paste   map[string]string // change id → the line to paste to the agent after a hand-off
+	sending bool              // the outbox is being sent
 	// inflight counts the writes running (track): going back to the cross-repo view waits
 	// for them.
 	inflight int
@@ -201,7 +193,7 @@ func New(ctx context.Context, opt Options) *Model {
 	if mdr == nil {
 		mdr = mdrender.New()
 	}
-	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: []screen{scrList},
+	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: stackOf(scrList),
 		lastTurn: map[string]string{}, tookBack: map[string]bool{}, diffv: diffState{anchor: -1}, mdr: mdr}
 	if opt.LocalBase != "" {
 		m.setStatus(opt.LocalBase)
@@ -238,9 +230,10 @@ func (m *Model) openWebKeys() tea.Cmd {
 	return cmd
 }
 
-func (m *Model) cur() screen { return m.stack[len(m.stack)-1] }
+func (m *Model) cur() screen { return m.top().id() }
 
-func (m *Model) push(s screen) { m.stack = append(m.stack, s) }
+// push opens the legacy screen s on top (a screenView opens with pushView).
+func (m *Model) push(s screen) { m.pushView(legacy(s)) }
 
 func (m *Model) pop() {
 	if len(m.stack) > 1 {
@@ -576,12 +569,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case ffDoneMsg:
 		return m, m.gotFFDone(msg)
 	case pubDiffMsg:
-		if m.pub != nil {
+		if ps := viewOf[*pubView](m); ps != nil {
 			if msg.err != nil {
-				m.pub.diffErr = termsafe.String(msg.err.Error())
+				ps.diffErr = termsafe.String(msg.err.Error())
 			} else {
 				d := msg.d
-				m.pub.diff = &d
+				ps.diff = &d
 			}
 		}
 		return m, nil
@@ -669,8 +662,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	m.banner = ""
 	m.status = ""
-	if m.cur() == scrAsk {
-		return m.askScreenKey(s)
+	// The question's screen takes ? and ctrl+r too: nothing but esc works while waiting.
+	if v, ok := m.top().(*askView); ok {
+		return v.key(m, s)
 	}
 	switch s {
 	case "?":
@@ -685,6 +679,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return tea.Batch(m.refreshThen(func(m *Model) tea.Cmd { return m.send() }), sync)
 	}
+	if v, ok := m.top().(screenView); ok {
+		return v.key(m, s)
+	}
 	switch m.cur() {
 	case scrList:
 		return m.listKey(s)
@@ -692,26 +689,12 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.overviewKey(s)
 	case scrDiff:
 		return m.diffKey(s)
-	case scrFiles:
-		return m.filesKey(s)
-	case scrThreads:
-		return m.threadsKey(s)
 	case scrThread:
 		return m.threadKey(s)
 	case scrPreview:
 		return m.previewKey(s)
-	case scrPublish:
-		return m.publishKey(s)
-	case scrFastForward:
-		return m.fastForwardKey(s)
 	case scrResponse:
 		return m.responseKey(s)
-	case scrSend:
-		return m.sendKey(s)
-	case scrMerge:
-		return m.mergeKey(s)
-	case scrReviewSend:
-		return m.reviewSendKey(s)
 	}
 	return nil
 }

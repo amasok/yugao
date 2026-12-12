@@ -318,9 +318,9 @@ func (t *Tx) SetDescription(id string, title, body *string, now time.Time) error
 // SetChangeHead writes the head and the merge-base read from git, only when the change's
 // head is still fromHead (what the reader saw when it began reading): an older reading
 // never overwrites a newer one. It reports whether it wrote.
-func (t *Tx) SetChangeHead(id, fromHead, head, base string, now time.Time) (bool, error) {
+func (t *Tx) SetChangeHead(m review.HeadMove, now time.Time) (bool, error) {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET head_oid = ?, base_oid = ?, updated_at = ? WHERE id = ? AND head_oid = ?`,
-		head, base, fmtTime(now), id, fromHead)
+		m.Head, m.Base, fmtTime(now), m.ID, m.FromHead)
 	if err != nil {
 		return false, err
 	}

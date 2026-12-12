@@ -359,11 +359,8 @@ func (m *Model) save() tea.Cmd {
 		if kind == inGHReply {
 			// Written from the screen to send: the screen is read again with the new body.
 			done.then = func(m *Model) tea.Cmd {
-				switch {
-				case m.cur() == scrSend && m.snd != nil:
-					return m.prepareRespond(m.snd.pv.Reapprove, "")
-				case m.cur() == scrReviewSend && m.rsnd != nil:
-					return m.prepareReview(m.rsnd.pv.Reapprove, "")
+				if v, ok := m.top().(draftView); ok {
+					return v.drafted(m)
 				}
 				return nil
 			}

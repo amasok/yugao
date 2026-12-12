@@ -196,14 +196,15 @@ func TestAttackLookupReviewersFailsAsAWhole(t *testing.T) {
 			s, f, p := senderWithServer(t)
 			p.AddUser("alice")
 			p.AddTeam("core")
-			f.Fail("ReviewerUsers", c.status, "boom gho_test")
-			f.Fail("ReviewerTeams", c.status, "boom gho_test")
+			f.Fail("ReviewerUsers", c.status, "boom gho_test ghp_SECRET")
+			f.Fail("ReviewerTeams", c.status, "boom gho_test ghp_SECRET")
 			got := s.LookupReviewers(context.Background(), "octo", rns(t, "alice", "octo/core", "bob"))
 			if len(got) != 3 {
 				t.Fatalf("%d rows", len(got))
 			}
 			for _, g := range got {
-				if g.OK() || g.ID != "" || g.Why == "" || strings.Contains(g.Why, "gho_") {
+				if g.OK() || g.ID != "" || g.Why == "" || strings.Contains(g.Why, "gho_") || strings.Contains(g.Why, "ghp_") ||
+					strings.Contains(g.Display, "ghp_") || strings.Contains(g.Display, "gho_") {
 					t.Errorf("row = %+v", g)
 				}
 				if c.status >= 500 || c.status == 429 {

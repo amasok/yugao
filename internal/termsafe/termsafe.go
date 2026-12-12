@@ -86,8 +86,30 @@ func unsafeRune(r, prev rune) bool {
 }
 
 // Safe reports whether s has nothing String would change.
+//
+// Text of ASCII only is read byte by byte: of ASCII, String changes only the controls
+// (controlRune: below 0x20 but \n and \t, and DEL); hiddenRune and presentation concern no
+// ASCII character. From the first byte of 0x80 or more, the rest is read rune by rune
+// (safeAfter), after the ASCII character before it.
 func Safe(s string) bool {
-	prev := noPrev
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= utf8.RuneSelf {
+			prev := noPrev
+			if i > 0 {
+				prev = rune(s[i-1])
+			}
+			return safeAfter(s[i:], prev)
+		}
+		if c < 0x20 && c != '\n' && c != '\t' || c == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// safeAfter is Safe of s, which comes after prev (noPrev for none), read rune by rune.
+func safeAfter(s string, prev rune) bool {
 	for i, r := range s {
 		if unsafeRune(r, prev) {
 			return false

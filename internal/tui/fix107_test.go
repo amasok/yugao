@@ -154,22 +154,23 @@ func TestPickPagesAndStopsAtTheEnds(t *testing.T) {
 
 func TestAskAnswerPages(t *testing.T) {
 	t.Parallel()
-	m := &Model{width: 100, height: 30, stack: []screen{scrList, scrAsk}}
+	v := &askView{}
+	m := &Model{width: 100, height: 30, stack: append(stackOf(scrList), v)}
 	m.aq.phase = askAnswered
-	room := m.room(m.askKeys())
-	m.askScreenKey("ctrl+f")
-	if m.aq.off != room {
-		t.Fatalf("ctrl+f: off %d, want %d", m.aq.off, room)
+	room := m.room(v.keys(m))
+	v.key(m, "ctrl+f")
+	if v.off != room {
+		t.Fatalf("ctrl+f: off %d, want %d", v.off, room)
 	}
-	m.askScreenKey("ctrl+f")
-	m.askScreenKey("ctrl+b")
-	if m.aq.off != room {
-		t.Fatalf("ctrl+b: off %d, want %d", m.aq.off, room)
+	v.key(m, "ctrl+f")
+	v.key(m, "ctrl+b")
+	if v.off != room {
+		t.Fatalf("ctrl+b: off %d, want %d", v.off, room)
 	}
-	m.askScreenKey("ctrl+b")
-	m.askScreenKey("ctrl+b")
-	if m.aq.off != 0 {
-		t.Fatalf("ctrl+b at the top: off %d", m.aq.off)
+	v.key(m, "ctrl+b")
+	v.key(m, "ctrl+b")
+	if v.off != 0 {
+		t.Fatalf("ctrl+b at the top: off %d", v.off)
 	}
 }
 

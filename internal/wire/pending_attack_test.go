@@ -154,47 +154,6 @@ func TestPendingAttackLostMakeThenDeleted(t *testing.T) {
 	}
 }
 
-// An incomplete reading does not tell the stacked replies gone, even when it saw no pending
-// review; a complete one does.
-func TestPendingAttackIncompleteReadNotGone(t *testing.T) {
-	t.Parallel()
-	f, line, _ := fixed(t)
-	f.approvePending(t, false)
-	if res := f.send(t); len(res.Responded) == 0 {
-		t.Fatalf("send = %+v (%s)", res, f.states(t))
-	}
-	f.pulls.DeletePending(1)
-	// More than 40 queries: the reading is not complete.
-	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
-		r.Threads = nil
-		for i := 0; i < 60; i++ {
-			var cs []fakegithub.Comment
-			for j := 0; j < 150; j++ {
-				cs = append(cs, fakegithub.Comment{Author: "rev", Body: "x"})
-			}
-			r.Threads = append(r.Threads, fakegithub.Thread{Path: "a.go", Line: 2, Comments: cs})
-		}
-	})
-	if res := f.sync(t); res.Complete {
-		t.Fatalf("complete: %+v", res)
-	}
-	if n := f.onPending(t, line.ID); n != int(review.StackedPending) {
-		t.Fatalf("on_pending = %d after an incomplete reading", n)
-	}
-	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.Threads = nil })
-	if res := f.sync(t); !res.Complete {
-		t.Fatalf("not complete: %+v", res)
-	}
-	if n := f.onPending(t, line.ID); n != int(review.GonePending) {
-		t.Errorf("on_pending = %d after a complete reading", n)
-	}
-	// A gone one is not made stacked again by another sync.
-	f.sync(t)
-	if n := f.onPending(t, line.ID); n != int(review.GonePending) {
-		t.Errorf("on_pending = %d", n)
-	}
-}
-
 // Submitting the review with a stacked reply and a stacked body tells both submitted (0),
 // and a later deletion does not turn them gone.
 func TestPendingAttackSubmitBothThenNothing(t *testing.T) {

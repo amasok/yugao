@@ -86,9 +86,9 @@ func (t *Tx) UpdateGHComment(c review.Comment) error {
 
 // SetPRLink links a change (open, or published) to a pull request with the link's
 // signature and marks it published (the user's L and N, design.md 2.5).
-func (t *Tx) SetPRLink(changeID string, number int, nodeID, url, sig string, now time.Time) error {
+func (t *Tx) SetPRLink(l review.SignedPRLink, now time.Time) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET state = 'published', pr_number = ?, pr_node_id = ?, pr_url = ?,
-  pr_link_sig = ?, updated_at = ? WHERE id = ? AND state IN ('open','published')`, number, nodeID, url, sig, fmtTime(now), changeID)
+  pr_link_sig = ?, updated_at = ? WHERE id = ? AND state IN ('open','published')`, l.Number, l.NodeID, l.URL, l.Sig, fmtTime(now), l.ChangeID)
 	if err != nil {
 		return err
 	}

@@ -18,8 +18,9 @@ import (
 // again when it opens; y approves it and sends it at once. The outbox's progress shows in
 // the overview.
 
-// pubState is the confirmation screen's state.
-type pubState struct {
+// pubView is the confirmation screen (a screenView and an mdView, view.go): its state goes
+// with it when it closes.
+type pubView struct {
 	pv       readmodel.PublishPreview
 	draft    bool
 	taskOff  bool // t: the Asana task's link left out of the body
@@ -38,6 +39,8 @@ type pubState struct {
 	add     *nameInput
 	addLine int // the line of the + line, kept on the screen with why under it
 }
+
+func (*pubView) id() screen { return scrPublish }
 
 type (
 	prepMsg struct {
@@ -63,7 +66,7 @@ type (
 )
 
 // taskLink is the Asana task's link the user leaves in ("" none, or left out).
-func (ps *pubState) taskLink() string {
+func (ps *pubView) taskLink() string {
 	if ps.taskOff {
 		return ""
 	}
@@ -72,7 +75,7 @@ func (ps *pubState) taskLink() string {
 
 // body is the body the approval sends: the description, with the task's link at its end
 // when it is left in (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 4・6 章).
-func (ps *pubState) body() string {
+func (ps *pubView) body() string {
 	if ps.taskLink() != "" {
 		return ps.pv.BodyWithTask
 	}
@@ -80,7 +83,7 @@ func (ps *pubState) body() string {
 }
 
 // taskLines are the screen's Asana line: none without a .asana.json to read.
-func (ps *pubState) taskLines(label func(k, v string) string, w int) []string {
+func (ps *pubView) taskLines(label func(k, v string) string, w int) []string {
 	pv := ps.pv
 	switch {
 	case pv.TaskLink != "" && ps.taskOff:
@@ -117,7 +120,7 @@ func reviewerPick(team bool, name string) string {
 }
 
 // lostTyped reports whether one of the names typed (reviewerPick) is not a row of ps.
-func (ps *pubState) lostTyped(typed []string) bool {
+func (ps *pubView) lostTyped(typed []string) bool {
 	for _, k := range typed {
 		if !slices.ContainsFunc(ps.pv.Reviewers, func(r readmodel.PublishReviewer) bool { return reviewerPick(r.Team, r.Name) == k }) {
 			return true
@@ -128,11 +131,12 @@ func (ps *pubState) lostTyped(typed []string) bool {
 
 // keepPub is what the open confirmation screen's user chose.
 func (m *Model) keepPub() *pubKeep {
-	if m.pub == nil {
+	ps := viewOf[*pubView](m)
+	if ps == nil {
 		return &pubKeep{}
 	}
-	k := &pubKeep{draft: m.pub.draft, taskOff: m.pub.taskOff, hadLink: m.pub.pv.TaskLink != "", picks: map[string]bool{}}
-	for _, r := range m.pub.pv.Reviewers {
+	k := &pubKeep{draft: ps.draft, taskOff: ps.taskOff, hadLink: ps.pv.TaskLink != "", picks: map[string]bool{}}
+	for _, r := range ps.pv.Reviewers {
 		if r.CanPick() {
 			k.picks[reviewerPick(r.Team, r.Name)] = r.Selected
 		}
@@ -149,8 +153,8 @@ func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
-	if m.pub != nil {
-		m.pub.reads++
+	if ps := viewOf[*pubView](m); ps != nil {
+		ps.reads++
 	}
 	m.setStatus("GitHub に問い合わせています…")
 	return func() tea.Msg {
@@ -163,16 +167,19 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 	if msg.id != m.changeID {
 		return nil
 	}
+	// The screen read again: under another screen opened meanwhile, it closes there and the
+	// new one opens on top (it does not stay behind, waiting for a read already in).
+	old := viewOf[*pubView](m)
 	if msg.err != nil {
-		if m.cur() == scrPublish {
-			m.pop()
+		if old != nil {
+			m.drop(old)
 		}
 		m.setErr(msg.err)
 		return nil
 	}
-	ps := &pubState{pv: msg.pv, draft: msg.pv.Draft, taskOff: msg.pv.TaskOff}
-	if m.pub != nil && m.cur() == scrPublish {
-		ps.reads = max(m.pub.reads-1, 0)
+	ps := &pubView{pv: msg.pv, draft: msg.pv.Draft, taskOff: msg.pv.TaskOff}
+	if old != nil {
+		ps.reads = max(old.reads-1, 0) // another read again still on its way (#43)
 	}
 	if msg.keep != nil {
 		ps.draft = msg.keep.draft
@@ -186,10 +193,7 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 			}
 		}
 	}
-	m.pub = ps
-	if m.cur() != scrPublish {
-		m.push(scrPublish)
-	}
+	reopen(m, old, ps)
 	note := msg.note
 	if msg.keep != nil && ps.lostTyped(msg.keep.typed) {
 		lost := "+ で足した名前は、もう一度 + で足してください"
@@ -256,32 +260,58 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func (m *Model) publishKeys() string {
-	if m.pub == nil {
-		return "esc やめる"
-	}
-	if m.pub.add != nil {
+func (ps *pubView) keys(*Model) string {
+	if ps.add != nil {
 		return addNameKeys
 	}
-	if m.pub.revOn {
+	if ps.revOn {
 		return "j/k 動く  space 入れる / 外す  + 足す  r/esc 段から出る"
 	}
-	if m.pub.showDiff {
+	if ps.showDiff {
 		return "d 本文に戻る  j/k スクロール  esc やめる"
 	}
 	s := "y 承認して送る  e 題と本文を直す  D draft"
-	if m.pub.pv.TaskLink != "" {
+	if ps.pv.TaskLink != "" {
 		s += "  t Asana"
 	}
 	s += "  r レビュアー  + 足す"
-	if m.pub.pv.Unreviewed > 0 {
+	if ps.pv.Unreviewed > 0 {
 		s += "  d 未レビューの差分"
 	}
 	return s + "  m 整形 / 生  j/k スクロール  esc やめる"
 }
 
-func (m *Model) publishLines(w int) []string {
-	ps := m.pub
+func (*pubView) help(*Model) []string {
+	return []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアー (space 入れる / 外す)  + 足す  d 未レビューの差分  m 本文の整形 / 生  j/k・ctrl+d/ctrl+u・ctrl+f/ctrl+b スクロール  esc やめる"}
+}
+
+// showsMD: the body, drawn or raw (m), and not the unreviewed diff in its place.
+func (ps *pubView) showsMD(*Model) bool { return !ps.showDiff }
+
+func (ps *pubView) title(*Model) string {
+	if ps.pv.Reapprove {
+		return "承認し直す ─ " + ps.pv.Repo
+	}
+	return "PR を出す ─ " + ps.pv.Repo
+}
+
+func (ps *pubView) lines(m *Model, w, room int) []string {
+	lines := ps.all(m, w)
+	if !ps.showDiff {
+		switch {
+		case ps.add != nil:
+			// The + line and why under it (two lines) are kept on the screen.
+			ps.off = showLines(ps.off, ps.addLine, 2, room)
+		case ps.revOn:
+			ps.off = showLines(ps.off, ps.revLine, 1, room)
+		}
+	}
+	return scrolled(lines, &ps.off, room)
+}
+
+// all are the screen's lines, unscrolled (they note the lines of the reviewers' cursor and
+// of +).
+func (ps *pubView) all(m *Model, w int) []string {
 	pv := ps.pv
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	var out []string
@@ -312,7 +342,7 @@ func (m *Model) publishLines(w int) []string {
 		}
 	}
 	if ps.showDiff {
-		return append(out, m.pubDiffLines(w)...)
+		return append(out, unreviewedLines(pv.UnreviewedOf, ps.diff, ps.diffErr, w)...)
 	}
 	out = append(out, rule("push するコミット ("+itoa(len(pv.Commits))+")", w))
 	for _, c := range pv.Commits {
@@ -322,7 +352,7 @@ func (m *Model) publishLines(w int) []string {
 		}
 		out = append(out, "   "+shortOID(c.OID)+"  "+c.Subject)
 	}
-	out = append(out, m.pushRunLines(w)...)
+	out = append(out, pushRunLines(pv.PushRuns, pv.MorePushRuns, w)...)
 	out = append(out, rule("本文 (全文)", w))
 	if body := ps.body(); strings.TrimSpace(body) == "" {
 		out = append(out, stDim.Render("   (本文なし)"))
@@ -343,7 +373,7 @@ func (m *Model) publishLines(w int) []string {
 
 // reviewerLines are the section of who to ask to review once the pull request is made
 // (openspec/changes/archive/2026-12-05-request-reviewers design.md 9.1), starting on line at of the screen.
-func (ps *pubState) reviewerLines(at, w int) []string {
+func (ps *pubView) reviewerLines(at, w int) []string {
 	rows := ps.pv.Reviewers
 	n := pickedCount(rows, func(r readmodel.PublishReviewer) bool { return r.Selected })
 	out := []string{rule("レビューを頼む ("+itoa(n)+") ─ r で選ぶ ─ + で足す", w)}
@@ -365,9 +395,8 @@ func (ps *pubState) reviewerLines(at, w int) []string {
 	return out
 }
 
-// publishRevKey handles a key in the reviewers' section.
-func (m *Model) publishRevKey(s string) tea.Cmd {
-	ps := m.pub
+// revKey handles a key in the reviewers' section.
+func (ps *pubView) revKey(m *Model, s string) tea.Cmd {
 	rows := ps.pv.Reviewers
 	switch s {
 	case "r", "esc":
@@ -392,9 +421,8 @@ func (m *Model) publishRevKey(s string) tea.Cmd {
 	return nil
 }
 
-// publishNameKey handles a key on the + line of the screen to publish.
-func (m *Model) publishNameKey(s string) tea.Cmd {
-	ps := m.pub
+// nameKey handles a key on the + line of the screen to publish.
+func (ps *pubView) nameKey(m *Model, s string) tea.Cmd {
 	return m.nameKey(&ps.add, s, ps.pv.ChangeID, false, func(n review.ReviewerName) (bool, string) {
 		for i := range ps.pv.Reviewers {
 			r := &ps.pv.Reviewers[i]
@@ -416,10 +444,6 @@ func (m *Model) publishNameKey(s string) tea.Cmd {
 // say so; the usual ones (every clone's remote url and fetch, the user's includes) are
 // dimmed at the end so that the marks are not ones the user learns to skip. Only how they
 // are shown: all of them are listed and in the approval.
-func (m *Model) pushRunLines(w int) []string {
-	return pushRunLines(m.pub.pv.PushRuns, m.pub.pv.MorePushRuns, w)
-}
-
 func pushRunLines(runs []readmodel.PushRun, more, w int) []string {
 	out := []string{rule("push のときに動くもの (承認の前に確かめてください)", w)}
 	if len(runs) == 0 {
@@ -466,10 +490,6 @@ func pushRunLines(runs []readmodel.PushRun, more, w int) []string {
 	return out
 }
 
-func (m *Model) pubDiffLines(w int) []string {
-	return unreviewedLines(m.pub.pv.UnreviewedOf, m.pub.diff, m.pub.diffErr, w)
-}
-
 // unreviewedLines are the lines of the unreviewed commits' diff d (from from), or of why
 // it is not there.
 func unreviewedLines(from string, d *readmodel.Diff, derr string, w int) []string {
@@ -507,65 +527,32 @@ func unreviewedLines(from string, d *readmodel.Diff, derr string, w int) []strin
 	return out
 }
 
-func (m *Model) renderPublish() string {
-	w := max(m.width, 20)
-	keys := m.publishKeys()
-	if m.pub == nil {
-		return m.frame("PR を出す", nil, keys)
-	}
-	head := "PR を出す ─ " + m.pub.pv.Repo
-	if m.pub.pv.Reapprove {
-		head = "承認し直す ─ " + m.pub.pv.Repo
-	}
-	lines := m.publishLines(w)
-	room := m.room(keys)
-	if ps := m.pub; !ps.showDiff {
-		switch {
-		case ps.add != nil:
-			// The + line and why under it (two lines) are kept on the screen.
-			ps.off = showLines(ps.off, ps.addLine, 2, room)
-		case ps.revOn:
-			ps.off = showLines(ps.off, ps.revLine, 1, room)
-		}
-	}
-	m.pub.off = max(min(m.pub.off, len(lines)-room), 0)
-	return m.frame(head, lines[m.pub.off:], keys)
-}
-
-func (m *Model) publishKey(s string) tea.Cmd {
-	ps := m.pub
-	if ps != nil && ps.busy {
+func (ps *pubView) key(m *Model, s string) tea.Cmd {
+	if ps.busy {
 		return nil // approving: what comes of it closes the screen
 	}
-	if ps != nil && ps.add != nil {
-		return m.publishNameKey(s)
+	if ps.add != nil {
+		return ps.nameKey(m, s)
 	}
-	if ps != nil && ps.revOn && !ps.showDiff {
-		return m.publishRevKey(s)
+	if ps.revOn && !ps.showDiff {
+		return ps.revKey(m, s)
 	}
 	switch s {
 	case "esc", "q":
-		m.pub = nil
-		m.pop()
+		m.drop(ps)
 		m.setStatus("やめました")
-		return nil
-	}
-	if ps == nil {
-		return nil
-	}
-	switch s {
 	case "j", "down":
 		ps.off++
 	case "k", "up":
 		ps.off = max(ps.off-1, 0)
 	case "ctrl+d":
-		ps.off += m.room(m.publishKeys()) / 2
+		ps.off += m.room(ps.keys(m)) / 2
 	case "ctrl+u":
-		ps.off = max(ps.off-m.room(m.publishKeys())/2, 0)
+		ps.off = max(ps.off-m.room(ps.keys(m))/2, 0)
 	case "ctrl+f":
-		ps.off += m.room(m.publishKeys())
+		ps.off += m.room(ps.keys(m))
 	case "ctrl+b":
-		ps.off = max(ps.off-m.room(m.publishKeys()), 0)
+		ps.off = max(ps.off-m.room(ps.keys(m)), 0)
 	case "D":
 		ps.draft = !ps.draft
 	case "t":
@@ -596,20 +583,19 @@ func (m *Model) publishKey(s string) tea.Cmd {
 			ps.add = &nameInput{}
 		}
 	case "e":
-		return m.openDescription()
+		return ps.openDescription(m)
 	case "y":
-		if m.pub.reads > 0 {
+		if ps.reads > 0 {
 			m.setStatus(readingAgain)
 			return nil
 		}
-		return m.approve()
+		return ps.approve(m)
 	}
 	return nil
 }
 
 // approve approves what the screen shows, and sends it.
-func (m *Model) approve() tea.Cmd {
-	ps := m.pub
+func (ps *pubView) approve(m *Model) tea.Cmd {
 	pv := ps.pv
 	in := app.ApproveInput{Change: pv.ChangeID, Repo: pv.Repo, Head: pv.Head, Base: pv.Base, PushURL: pv.PushURL, BaseOID: pv.BaseOID, HeadOID: pv.HeadOID,
 		Title: pv.Title, Body: pv.Body, Draft: ps.draft, ViewerID: pv.ViewerID, Viewer: pv.Viewer, RepoID: pv.RepoID,
@@ -624,24 +610,20 @@ func (m *Model) approve() tea.Cmd {
 }
 
 func (m *Model) gotApproved(msg approvedMsg) tea.Cmd {
-	if m.pub != nil {
-		m.pub.busy = false
+	ps := viewOf[*pubView](m)
+	if ps != nil {
+		ps.busy = false
 	}
-	switch {
-	case shownAgain(msg.err):
-		again := m.pub != nil && m.pub.pv.Reapprove
+	if shownAgain(msg.err) {
+		again := ps != nil && ps.pv.Reapprove
 		return m.prepare(again, m.keepPub(), againNote(msg.err))
-	case msg.err != nil:
-		m.pub = nil
-		if m.cur() == scrPublish {
-			m.pop()
-		}
+	}
+	if ps != nil {
+		m.drop(ps)
+	}
+	if msg.err != nil {
 		m.setErr(msg.err)
 		return m.reload()
-	}
-	m.pub = nil
-	if m.cur() == scrPublish {
-		m.pop()
 	}
 	m.setStatus("承認しました。送っています…")
 	return tea.Batch(m.reload(), m.send())
@@ -661,8 +643,8 @@ func againNote(err error) string {
 
 // openDescription opens the title and the description in the input ("題\n\n本文"): saving
 // writes them through the use case and reads the screen again.
-func (m *Model) openDescription() tea.Cmd {
-	pv := m.pub.pv
+func (ps *pubView) openDescription(m *Model) tea.Cmd {
+	pv := ps.pv
 	return m.openInput(inputState{kind: inDescription, title: "題と本文を直す (1 行目が題、空行のあとが本文)",
 		initial: pv.Title + "\n\n" + pv.Body, change: pv.ChangeID})
 }
@@ -689,7 +671,8 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 	m.input.saving = true
 	id, rv := m.input.change, m.opt.Review
 	keep := m.keepPub()
-	again := m.pub != nil && m.pub.pv.Reapprove
+	ps := viewOf[*pubView](m)
+	again := ps != nil && ps.pv.Reapprove
 	return func() tea.Msg {
 		_, err := rv.UpdateDescription(m.ctx, me, id, &title, &body)
 		return doneMsg{status: "題と本文を直しました", err: err, saved: true,

@@ -16,8 +16,8 @@ import (
 // 8 章, 10 章) on the ports' fakes and the real store: bounds, readings not complete, many
 // processes, what a sandbox writes in the store, hostile text.
 
-// A reading that is not complete (the Importer met its bound of queries) removes nothing,
-// and its snapshot says so.
+// A reading that is not complete (the Importer met its bound of queries: ghsync's
+// TestImporterQueryBound) removes nothing, and its snapshot says so.
 func TestSyncAttackIncompleteRemovesNothing(t *testing.T) {
 	t.Parallel()
 	f := newSyncFix(t)

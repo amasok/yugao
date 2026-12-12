@@ -34,15 +34,35 @@ func (m *Model) openThread(id string) tea.Cmd {
 
 // Thread list.
 
-func (m *Model) renderThreads() string {
-	w := max(m.width, 20)
-	keys := "j/k 動く  enter 開く  C 全体のコメント  q 戻る"
+// threadsView is the open change's thread list (a screenView, view.go). cur is the thread
+// under the cursor.
+type threadsView struct {
+	cur int
+}
+
+func (*threadsView) id() screen { return scrThreads }
+
+func (*threadsView) title(m *Model) string {
 	if m.ov == nil {
-		return m.frame("スレッド", []string{" 読み込み中…"}, keys)
+		return "スレッド"
+	}
+	return m.ov.Head + " → " + m.ov.Base + "  スレッド (" + itoa(len(m.ov.Threads)) + ")"
+}
+
+func (*threadsView) keys(*Model) string {
+	return "j/k 動く  enter 開く  C 全体のコメント  q 戻る"
+}
+
+func (*threadsView) help(*Model) []string {
+	return []string{" スレッド   j/k 動く  enter 開く"}
+}
+
+func (tv *threadsView) lines(m *Model, w, room int) []string {
+	if m.ov == nil {
+		return []string{" 読み込み中…"}
 	}
 	ths := m.ov.Threads
-	room := m.room(keys)
-	off := scrollTo(0, m.threads, room, len(ths))
+	off := scrollTo(0, tv.cur, room, len(ths))
 	var body []string
 	if len(ths) == 0 {
 		body = append(body, " スレッドはありません (差分の行で c、全体には C でコメントできます)")
@@ -55,15 +75,15 @@ func (m *Model) renderThreads() string {
 			state = "返事あり ・ " + state
 		}
 		line := spread("  "+threadMark(th)+" "+short(th.ID)+"  "+fit(where(th), 24)+" "+firstLine(th), state, w-1)
-		if i == m.threads {
+		if i == tv.cur {
 			line = cursorLine(line, w-1)
 		}
 		body = append(body, line)
 	}
-	return m.frame(m.ov.Head+" → "+m.ov.Base+"  スレッド ("+itoa(len(ths))+")", body, keys)
+	return body
 }
 
-func (m *Model) threadsKey(s string) tea.Cmd {
+func (tv *threadsView) key(m *Model, s string) tea.Cmd {
 	n := 0
 	if m.ov != nil {
 		n = len(m.ov.Threads)
@@ -72,18 +92,18 @@ func (m *Model) threadsKey(s string) tea.Cmd {
 	case "q", "esc":
 		m.pop()
 	case "j", "down":
-		m.threads = min(m.threads+1, n-1)
+		tv.cur = min(tv.cur+1, max(n-1, 0))
 	case "k", "up":
-		m.threads = max(m.threads-1, 0)
+		tv.cur = max(tv.cur-1, 0)
 	case "g":
-		m.threads = 0
+		tv.cur = 0
 	case "G":
-		m.threads = max(n-1, 0)
+		tv.cur = max(n-1, 0)
 	case "C":
 		return m.openWholeComment()
 	case "enter":
-		if m.threads < n {
-			return m.openThread(m.ov.Threads[m.threads].ID)
+		if tv.cur < n {
+			return m.openThread(m.ov.Threads[tv.cur].ID)
 		}
 	}
 	return nil

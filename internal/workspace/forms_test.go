@@ -56,6 +56,58 @@ func TestFindRepoForms(t *testing.T) {
 	}
 }
 
+// A bare repository registered by its folder P (forms 2 and 3; form 1 is wire's
+// TestMCPRegisteredBareWorktreesAndMatching) is the repository of its worktrees: the
+// entry read back from repos.toml leads, by FindRepo, to the common directory git gives in
+// a worktree (os.SameFile), and not to the one of another clone of the same owner/name.
+// wire's own match (registeredRepo: duplicates and two hits refused) is checked in these
+// forms by mcpserver's TestAttackMCPRegisteredBoundaryEndToEnd and
+// TestGetStatusReviewsRegisteredBareWorktree.
+func TestRegisteredBareMatchesItsWorktrees(t *testing.T) {
+	t.Parallel()
+	for name, form := range map[string]int{"P/.bare": gitfixture.FormDotBare, "name.git": gitfixture.FormNameGit} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b := gitfixture.NewBare(t, form)
+			reg := NewRegistry(filepath.Join(t.TempDir(), "cfg"), "")
+			if err := reg.Add(Entry{GitHub: "octo/hello", Path: b.Dir}, false); err != nil {
+				t.Fatal(err)
+			}
+			es, err := reg.Load()
+			if err != nil || es.Refused != "" || len(es.Repos) != 1 {
+				t.Fatalf("load = %+v, %v", es, err)
+			}
+			e := es.Repos[0]
+			if e.GitHub != "octo/hello" || e.Path != b.Dir || e.Duplicate {
+				t.Fatalf("entry = %+v", e)
+			}
+			f, err := FindRepo(e.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry, err := os.Stat(f.Common)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, wt := range []*gitfixture.Repo{b.Feature, b.Main} {
+				common := strings.TrimSpace(wt.Git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+				fi, err := os.Stat(common)
+				if err != nil || !os.SameFile(entry, fi) {
+					t.Errorf("%s: git's common %s is not the entry's %s (%v)", wt.Dir, common, f.Common, err)
+				}
+			}
+			other := gitfixture.New(t)
+			ofi, err := os.Stat(filepath.Join(other.Dir, ".git"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if os.SameFile(entry, ofi) {
+				t.Error("another clone matches the entry")
+			}
+		})
+	}
+}
+
 // core.bare is read as git reads it.
 func TestParseCore(t *testing.T) {
 	t.Parallel()

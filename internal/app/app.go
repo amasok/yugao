@@ -128,7 +128,7 @@ type Tx interface {
 	UpdateChange(c review.Change) error                                 // not the title and description
 	SetDescription(id string, title, body *string, now time.Time) error // each only when given
 	SetHeadRepo(id, repo string) error                                  // another person's only
-	SetChangeHead(id, fromHead, head, base string, now time.Time) (bool, error)
+	SetChangeHead(m review.HeadMove, now time.Time) (bool, error)
 
 	InsertThread(th review.Thread) error
 	UpdateThread(th review.Thread) error
@@ -145,7 +145,7 @@ type Tx interface {
 	UpdateOp(o outbox.Op) error // the state, verify, tries, first sent and result
 	// InsertWebApproval keeps the passkey's result of an approval in the browser.
 	InsertWebApproval(w outbox.WebApproval) error
-	SetPublished(changeID string, number int, nodeID, url string, now time.Time) error
+	SetPublished(p review.PRCreated, now time.Time) error
 	InsertFixLink(l review.FixLink) error // a link of the same thread and commit stays as it is
 	DeleteFixLink(threadID, oid string) error
 	SetFixLinkLost(threadID, oid string, lost bool) error
@@ -155,7 +155,7 @@ type Tx interface {
 	UpdateGHThread(th review.Thread) error
 	InsertGHComment(c review.Comment) error
 	UpdateGHComment(c review.Comment) error
-	SetPRLink(changeID string, number int, nodeID, url, sig string, now time.Time) error
+	SetPRLink(l review.SignedPRLink, now time.Time) error
 	SetPRLinkSig(changeID, sig string) error
 	PutPRSnapshot(s review.PRSnapshot) error
 	SetBackoff(until time.Time, sec int) error
@@ -166,7 +166,7 @@ type Tx interface {
 	UpdateReply(r review.GHReply) error
 	DeleteReply(id string) error
 	ShowGitHubComments(threadID string, ids []string) error
-	PostReply(id, threadID, body, nodeID, url string, onPending bool, now time.Time) (bool, error)
+	PostReply(p review.PostedReply, now time.Time) (bool, error)
 	SetReplyPending(id string, s review.PendingState, now time.Time) error
 	AddPostedComment(c review.Comment) error
 
@@ -251,6 +251,8 @@ type Query struct {
 	sendMode string
 	// waitPoll is how often Wait looks (New: a second).
 	waitPoll time.Duration
+	// diffs keeps the last diff DiffRange read from git (nil: none is kept).
+	diffs *diffMemo
 }
 
 // WithSendMode makes get_review show how the user's approval sends the replies at first.
@@ -264,7 +266,7 @@ func (q *Query) WithSendMode(mode string) *Query {
 func New(store Store, git Git, clock Clock, verify LinkVerifier) (*Review, *Query) {
 	mustHave("New", "the link verifier", verify)
 	d := newDeps(store, git, clock)
-	return &Review{deps: d, verify: verify}, &Query{deps: d, verify: verify, waitPoll: time.Second}
+	return &Review{deps: d, verify: verify}, &Query{deps: d, verify: verify, waitPoll: time.Second, diffs: &diffMemo{}}
 }
 
 func newDeps(store Store, git Git, clock Clock) deps {

@@ -76,20 +76,27 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 			return readmodel.Diff{}, err
 		}
 	}
-	files, err := q.git.Diff(ctx, out.BaseOID, c.HeadOID)
-	if err != nil {
-		return readmodel.Diff{}, err
-	}
-	kept := files[:0]
-	for _, f := range files {
-		if keep(f) {
-			kept = append(kept, f)
+	// The diff of the same base and head (and path) as the last one read is the one kept
+	// (diffMemo): the change and the range were read again above.
+	files, ok := q.diffs.get(out.BaseOID, c.HeadOID, in.Path)
+	if !ok {
+		all, err := q.git.Diff(ctx, out.BaseOID, c.HeadOID)
+		if err != nil {
+			return readmodel.Diff{}, err
 		}
+		kept := all[:0]
+		for _, f := range all {
+			if keep(f) {
+				kept = append(kept, f)
+			}
+		}
+		files = readmodel.FromDiff(kept)
+		q.diffs.put(out.BaseOID, c.HeadOID, in.Path, files)
 	}
-	if in.Path != "" && len(kept) == 0 && out.BaseOID == c.BaseOID {
+	if in.Path != "" && len(files) == 0 && out.BaseOID == c.BaseOID {
 		return readmodel.Diff{}, inputErr("path", errPathNotInDiff)
 	}
-	out.Files = readmodel.FromDiff(kept)
+	out.Files = files
 	return out, nil
 }
 

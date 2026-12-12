@@ -91,7 +91,8 @@ func (p pos) valid(files []readmodel.DiffFile) bool {
 	if len(hunks) == 0 {
 		return p.H == 0 && p.L == 0
 	}
-	return p.H < len(hunks) && p.L < len(hunks[p.H].Lines)
+	// A page may start at a hunk with no lines (page cuts between hunks).
+	return p.H < len(hunks) && (p.L < len(hunks[p.H].Lines) || p.L == 0)
 }
 
 // diffKey is what a cursor keeps of what else makes the diff it was made on: the range and
@@ -142,6 +143,52 @@ func jsonLen(v any) int {
 	return len(b) + 1
 }
 
+// hunkLen is jsonLen(h), counted from its lines so that each line is marshaled once, and
+// the jsonLen of the lines it counted. It stops counting once the length is over limit:
+// then the length it gives is more than limit but may be less than jsonLen(h).
+//
+// h with lines [a, b] is h with no lines and a, b and the comma between them put in its
+// "[]": jsonLen(h) = jsonLen(h with []) + jsonLen(a) + jsonLen(b) - 1.
+//
+// A hunk that may fit (by minLineLen, which is never more than a line's jsonLen) is
+// marshaled whole, once, as before; the lengths of its lines are not given then.
+func hunkLen(h readmodel.DiffHunk, limit int) (int, []int) {
+	if len(h.Lines) == 0 {
+		return jsonLen(h), nil // nil lines are "null", not "[]"
+	}
+	least := 0
+	for _, l := range h.Lines {
+		if least += minLineLen(l); least > limit {
+			break
+		}
+	}
+	if least <= limit {
+		return jsonLen(h), nil
+	}
+	empty := h
+	empty.Lines = []readmodel.DiffLine{}
+	n := jsonLen(empty) - 1
+	lens := make([]int, 0, min(len(h.Lines), 1024))
+	for _, l := range h.Lines {
+		ls := jsonLen(l)
+		lens = append(lens, ls)
+		n += ls
+		if n > limit {
+			break
+		}
+	}
+	return n, lens
+}
+
+// minLineJSON is l's JSON with no kind, no text and no numbers (omitempty), with a comma.
+const minLineJSON = len(`{"kind":"","text":""},`)
+
+// minLineLen is at most jsonLen(l), without marshaling: JSON writes each byte of a
+// string as at least one byte.
+func minLineLen(l readmodel.DiffLine) int {
+	return minLineJSON + len(l.Kind) + len(l.Text)
+}
+
 // page is the part of files from start that fits in budget bytes of JSON, cut between
 // hunks, or between the lines of a hunk that alone does not fit; and where the next page
 // starts (nil after the last). A page always has something, so that the cursor moves on:
@@ -172,7 +219,8 @@ func page(files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFi
 			}
 			part := h
 			part.Lines = h.Lines[li:]
-			if hs := jsonLen(part); size+hs <= budget {
+			hs, lens := hunkLen(part, budget-fsize)
+			if size+hs <= budget {
 				cur.Hunks = append(cur.Hunks, part)
 				size += hs
 				continue
@@ -185,8 +233,13 @@ func page(files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFi
 			part.Lines = []readmodel.DiffLine{}
 			size += jsonLen(part)
 			n := 0
-			for _, l := range h.Lines[li:] {
-				ls := jsonLen(l)
+			for k, l := range h.Lines[li:] {
+				var ls int
+				if k < len(lens) {
+					ls = lens[k]
+				} else {
+					ls = jsonLen(l)
+				}
 				if size+ls > budget {
 					break
 				}
@@ -198,8 +251,12 @@ func page(files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFi
 				if len(cur.Hunks) > 0 || !empty() {
 					return withHunks(out, cur), &pos{F: fi, H: hi, L: li}
 				}
-				part.Lines = append(part.Lines, cutLine(h.Lines[li]))
-				n = 1
+				// Alone on the page: a line is given cut; a hunk with no line left is
+				// given as it is.
+				if li < len(h.Lines) {
+					part.Lines = append(part.Lines, cutLine(h.Lines[li]))
+					n = 1
+				}
 			}
 			cur.Hunks = append(cur.Hunks, part)
 			out = append(out, cur)

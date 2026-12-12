@@ -149,6 +149,54 @@ func TestAttackOddPathsMatchGit(t *testing.T) {
 			}
 		})
 	}
+	// The paths of wire's TestAttackThreadsDiffSpecialPaths (#156 段 a), as they are (no
+	// prefix: a leading dash, a magic ":", a glob), in its shape: a thread's file p made on
+	// the first head, then a push adding c.go and changing p. What the diff since a thread
+	// asks git (app's sinceThread): HasCommit(first), then Diff(first, head), whose p is p
+	// to the byte. app compares it as a string (app's TestAttackThreadsDiffSpecialPaths);
+	// wire keeps ":x.go" through all the layers.
+	//
+	// wire's case → here: path p; diff.BaseOID == first → HasCommit(first) and Diff from
+	// first; len(diff.Files) == 1 && Files[0].Path == p → Diff has M:p (Path p, its added
+	// line 3) and A:c.go only, as git's --name-status says.
+	for i, p := range []string{"sp ace.go", "a*b.go", "-n.go", ":x.go", "日本語.go", "q\"uote.go", "dir/sub dir/x.go", "[a].go"} {
+		t.Run(fmt.Sprintf("since/%d", i), func(t *testing.T) {
+			r := gitfixture.New(t)
+			r.Write("keep", "1\n")
+			r.Commit("base")
+			r.Branch("pr2")
+			r.Write(p, "one\ntwo\n")
+			first := r.Commit("Add p")
+			r.Write("c.go", "other\n")
+			r.Commit("Add c")
+			r.Write(p, "one\ntwo\nthree\n")
+			head := r.Commit("edit")
+			repo, err := Open(ctx, osEnv, r.Dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := repo.HasCommit(ctx, first); !ok || err != nil {
+				t.Fatalf("HasCommit(first) = %v, %v", ok, err)
+			}
+			files, err := repo.Diff(ctx, first, head)
+			if err != nil {
+				t.Fatalf("Diff: %v", err)
+			}
+			want := []string{"A:c.go", "M:" + p}
+			sort.Strings(want)
+			if git, got := nameStatus(t, r, first, head), parsedStatus(files); !sameList(git, got) || !sameList(want, got) {
+				t.Fatalf("path %q: git says %q, parsed %q, want %q", p, git, got, want)
+			}
+			for _, f := range files {
+				if f.Path != p {
+					continue
+				}
+				if f.Status != anchor.Modified || f.OldPath != "" || f.Additions != 1 || f.Deletions != 0 {
+					t.Errorf("path %q: %+v", p, f)
+				}
+			}
+		})
+	}
 }
 
 // A rename between a name with a space and a name that git quotes (or the other way).

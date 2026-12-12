@@ -143,11 +143,11 @@ func (t *toctouTx) InsertChange(c review.Change) error {
 	t.st.inserted = append(t.st.inserted, c)
 	return nil
 }
-func (t *toctouTx) SetPRLink(id string, num int, nodeID, url, sig string, now time.Time) error {
+func (t *toctouTx) SetPRLink(l review.SignedPRLink, now time.Time) error {
 	t.st.linkCalls++
 	for i := range t.st.inserted {
-		if t.st.inserted[i].ID == id {
-			t.st.inserted[i].PRNumber, t.st.inserted[i].PRNodeID, t.st.inserted[i].PRURL, t.st.inserted[i].PRLinkSig = num, nodeID, url, sig
+		if t.st.inserted[i].ID == l.ChangeID {
+			t.st.inserted[i].PRNumber, t.st.inserted[i].PRNodeID, t.st.inserted[i].PRURL, t.st.inserted[i].PRLinkSig = l.Number, l.NodeID, l.URL, l.Sig
 			t.st.inserted[i].State = review.StatePublished
 		}
 	}

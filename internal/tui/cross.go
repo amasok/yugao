@@ -866,8 +866,10 @@ func (m *Model) atTop() bool {
 // sendingNow reports whether something is being sent to GitHub (the outbox, a merge, an
 // approval, the fast-forward).
 func (m *Model) sendingNow() bool {
-	return m.sending || (m.ff != nil && m.ff.busy) || (m.mrg != nil && m.mrg.busy) || (m.pub != nil && m.pub.busy) ||
-		(m.snd != nil && m.snd.busy) || (m.rsnd != nil && m.rsnd.busy)
+	ff, mrg := viewOf[*ffView](m), viewOf[*mergeView](m)
+	snd, rsnd, pub := viewOf[*sendView](m), viewOf[*reviewSendView](m), viewOf[*pubView](m)
+	return m.sending || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy) ||
+		(snd != nil && snd.busy) || (rsnd != nil && rsnd.busy)
 }
 
 // syncingNow reports whether a pull request is being synced.

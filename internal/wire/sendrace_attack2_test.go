@@ -3,15 +3,16 @@ package wire
 import (
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 
 	"github.com/amasok/yugao/internal/gitrepo"
 )
 
-// More ways to write the store while yugao waits for GitHub: on every query, the create's
-// row during the push, the signature or the approval, and the state alone.
+// The push URL written on every query while yugao waits for GitHub: nothing is pushed to
+// the URL written meanwhile, through the real git (the push goes where the URL says). The
+// other columns written meanwhile (title, body, signature, marker, viewer, approval id,
+// seq) are app's TestSenderAttackRowRewrittenWhileSending (#156).
 func TestAttackRowRewrittenWhileSendingMore(t *testing.T) {
 	t.Parallel()
 	const evilURL = "https://github.com/evil/hello.git"
@@ -20,14 +21,7 @@ func TestAttackRowRewrittenWhileSendingMore(t *testing.T) {
 		call int // 0: every query
 		sql  string
 	}{
-		{"create title during the push", 1, `UPDATE outbox SET payload = json_set(payload, '$.title', 'evil') WHERE kind = 'create_pr'`},
-		{"create body on every query", 0, `UPDATE outbox SET payload = json_set(payload, '$.body', 'evil') WHERE kind = 'create_pr'`},
 		{"push URL on every query", 0, `UPDATE outbox SET payload = json_set(payload, '$.push_url', '` + evilURL + `') WHERE kind = 'push_branch'`},
-		{"signature", 2, `UPDATE outbox SET signature = '` + strings.Repeat("0", 64) + `' WHERE kind = 'create_pr'`},
-		{"marker", 2, `UPDATE outbox SET marker = 'AAAAAAAAAAAAAAAAAAAAAA' WHERE kind = 'create_pr'`},
-		{"viewer", 2, `UPDATE outbox SET viewer_id = 'U_other', viewer_login = 'other' WHERE kind = 'create_pr'`},
-		{"approval id", 2, `UPDATE outbox SET approval_id = 'other' WHERE kind = 'create_pr'`},
-		{"seq", 2, `UPDATE outbox SET seq = seq + 5 WHERE kind = 'create_pr'`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPubFixture(t)

@@ -120,7 +120,7 @@ func TestSetPublished(t *testing.T) {
 		if err := tx.InsertChange(sampleChange(chg1, "feat/x")); err != nil {
 			return err
 		}
-		return tx.SetPublished(chg1, 7, "PR_7", "https://github.com/octo/hello/pull/7", t0)
+		return tx.SetPublished(review.PRCreated{ChangeID: chg1, Number: 7, NodeID: "PR_7", URL: "https://github.com/octo/hello/pull/7"}, t0)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +131,9 @@ func TestSetPublished(t *testing.T) {
 		t.Errorf("change = %+v", c)
 	}
 	// Only an open change is published (twice is an error, not a second link).
-	err = s.Update(ctx, func(tx *Tx) error { return tx.SetPublished(chg1, 8, "PR_8", "u", t0) })
+	err = s.Update(ctx, func(tx *Tx) error {
+		return tx.SetPublished(review.PRCreated{ChangeID: chg1, Number: 8, NodeID: "PR_8", URL: "u"}, t0)
+	})
 	if err == nil {
 		t.Error("published twice")
 	}
