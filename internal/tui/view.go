@@ -103,6 +103,25 @@ func (m *Model) drop(v view) {
 	}
 }
 
+// reopen puts v, a screen read again, in place of old (the zero T: none) on top: old in
+// place when it is on show, else dropped from under the screens opened meanwhile, so that
+// it does not stay there waiting for a read already in.
+func reopen[T interface {
+	view
+	comparable
+}](m *Model, old, v T) {
+	var none T
+	switch {
+	case old != none && m.top() == view(old):
+		m.stack[len(m.stack)-1] = v
+	case old != none:
+		m.drop(old)
+		m.pushView(v)
+	default:
+		m.pushView(v)
+	}
+}
+
 // scrolled is lines from off, off clamped so that the last screenful stays full.
 func scrolled(lines []string, off *int, room int) []string {
 	*off = max(min(*off, len(lines)-room), 0)

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -320,5 +321,65 @@ func TestSendViewsDoneUnderAnother(t *testing.T) {
 	m.update(approve())
 	if reviewSendOf(m) != nil || m.cur() != scrOverview || !m.isErr || m.status != "送れません" {
 		t.Fatalf("review failed: %v status %q", m.stack, m.status)
+	}
+}
+
+// An approval refused for a change seen while another screen opened on top reads the
+// screen to send again: the new one opens on top and the old one, left under the other
+// screen waiting for a read already in, goes. Going back does not find it, and y on the
+// new one approves.
+func TestSendViewsReadAgainUnderAnother(t *testing.T) {
+	t.Parallel()
+	count := func(m *Model, of func(view) bool) int {
+		n := 0
+		for _, v := range m.stack {
+			if of(v) {
+				n++
+			}
+		}
+		return n
+	}
+	p := &fakeSender{fail: app.ErrChanged}
+	m, c := viewModel(t, func(o *Options) { o.Publish = p })
+
+	m.update(respPrepMsg{id: c.ov.ID, pv: respPV(c.ov.ID)})
+	approve := keyCmd(m, "y")
+	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	_, read := m.update(approve())
+	if read == nil {
+		t.Fatal("replies refused for a change: not read again")
+	}
+	m.update(read())
+	sends := count(m, func(v view) bool { _, ok := v.(*sendView); return ok })
+	if sends != 1 || m.cur() != scrSend || sendOf(m).loading || len(m.stack) != 4 {
+		t.Fatalf("replies read again under the merge: %v (%d screens to send)", m.stack, sends)
+	}
+	p.fail = nil
+	if approve = keyCmd(m, "y"); approve == nil {
+		t.Fatalf("y on the screen read again: status %q", m.status)
+	}
+	m.update(approve())
+	keyCmd(m, "esc")
+	if m.cur() != scrOverview || sendOf(m) != nil {
+		t.Fatalf("back from the merge: %v", m.stack)
+	}
+
+	p.fail = app.ErrChanged
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+	approve = keyCmd(m, "y")
+	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	_, read = m.update(approve())
+	if read == nil {
+		t.Fatal("review refused for a change: not read again")
+	}
+	m.update(read())
+	reviews := count(m, func(v view) bool { _, ok := v.(*reviewSendView); return ok })
+	if reviews != 1 || m.cur() != scrReviewSend || reviewSendOf(m).loading || len(m.stack) != 4 {
+		t.Fatalf("review read again under the merge: %v (%d screens to send)", m.stack, reviews)
+	}
+	keyCmd(m, "esc")
+	keyCmd(m, "esc")
+	if m.cur() != scrOverview || reviewSendOf(m) != nil {
+		t.Fatalf("back from the merge: %v", m.stack)
 	}
 }

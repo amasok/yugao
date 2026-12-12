@@ -193,15 +193,7 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 			}
 		}
 	}
-	switch {
-	case old != nil && m.top() == old:
-		m.stack[len(m.stack)-1] = ps
-	case old != nil:
-		m.drop(old)
-		m.pushView(ps)
-	default:
-		m.pushView(ps)
-	}
+	reopen(m, old, ps)
 	note := msg.note
 	if msg.keep != nil && ps.lostTyped(msg.keep.typed) {
 		lost := "+ で足した名前は、もう一度 + で足してください"
