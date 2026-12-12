@@ -36,9 +36,12 @@ func assertTerminalSafe(t *testing.T, s string) {
 	}
 }
 
+// render draws body at width 80 through Render, waiting for the drawing however busy the
+// machine is, and fails t when it takes more than Render's 2-second wait in CPU time
+// (cpuRenderer).
 func render(t *testing.T, body string) Result {
 	t.Helper()
-	res := New().Render(context.Background(), body, 80, Dark)
+	res := cpuRenderer(t, defaultWait, nil).Render(context.Background(), body, 80, Dark)
 	assertTerminalSafe(t, res.Text)
 	return res
 }
@@ -175,7 +178,18 @@ func TestRenderAttackRawIsClean(t *testing.T) {
 	}
 }
 
+// The limits: each body is drawn, or turned away, within Render's 2-second wait. The wait is
+// counted in the CPU time of the drawing (cpuRenderer, #149), not on the clock of a machine
+// that other tests keep busy.
 func TestRenderLimits(t *testing.T) {
+	t.Parallel()
+	r := cpuRenderer(t, defaultWait, nil)
+	render := func(t *testing.T, body string) Result {
+		t.Helper()
+		res := r.Render(context.Background(), body, 80, Dark)
+		assertTerminalSafe(t, res.Text)
+		return res
+	}
 	if res := render(t, strings.Repeat("a", MaxBodyBytes)); res.Reason != Rendered {
 		t.Errorf("65,536 bytes: %v", res.Reason)
 	}

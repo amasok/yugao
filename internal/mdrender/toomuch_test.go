@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -33,26 +34,34 @@ func tableOf(cols int) (head, row string) {
 	return row + strings.Repeat("|-", cols) + "|\n", row
 }
 
+// cpuTime runs f on a thread it keeps to itself and returns the CPU time the thread spent on
+// it (threadCPU): the time f takes, less the time other processes and goroutines take the
+// processor from it. It leaves out the garbage collector's work on its own threads, so it
+// is a little less than the time on the clock of an idle machine. The budgets of the draws are against this time (#149): measured on the
+// clock, a draw within a second alone took 55 seconds with -race beside the other packages'
+// tests (go test ./... with every processor busy), while the work of a draw that blows up
+// (#53) grows on any machine however busy.
+func cpuTime(f func()) time.Duration {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	start := threadCPU()
+	f()
+	return threadCPU() - start
+}
+
 // drawsWithin draws each body at each width and fails a draw that takes longer than
-// budget; check, when not nil, looks at each result. Each body is a subtest of its own, and
-// the draws run a few at a time (drawWorkers), each timed alone: one by one, the shapes of
-// TestAttackShapesDrawQuickly took 150 seconds with -race (#149). The callers are serial
-// tests (archtest serialTests), so no other test of the package runs beside the draws.
+// budget of CPU time (cpuTime); check, when not nil, looks at each result. Each body is a
+// subtest of its own, run in parallel with the others.
 func drawsWithin(t *testing.T, bodies map[string]string, widths []int, budget time.Duration, check func(t *testing.T, name, body string, width int, res Result)) {
 	t.Helper()
-	sem := make(chan struct{}, drawWorkers())
 	for _, name := range slices.Sorted(maps.Keys(bodies)) {
 		body := bodies[name]
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			for _, width := range widths {
-				sem <- struct{}{}
-				start := time.Now()
-				res := draw(body, width, Dark)
-				d := time.Since(start)
-				<-sem
-				if d > budget {
-					t.Errorf("%s at width %d: %v (reason %d)", name, width, d, res.Reason)
+				var res Result
+				if d := cpuTime(func() { res = draw(body, width, Dark) }); d > budget {
+					t.Errorf("%s at width %d: %v of CPU (reason %d)", name, width, d, res.Reason)
 				}
 				if check != nil {
 					check(t, name, body, width, res)
@@ -62,11 +71,28 @@ func drawsWithin(t *testing.T, bodies map[string]string, widths []int, budget ti
 	}
 }
 
-// drawWorkers is how many draws drawsWithin runs at once: a quarter of the processors, 1 or
-// 2, so that each draw stays far within its budget on a busy machine (#127). Draws beside
-// each other slow each other (-race, 10 processors, a load of 20: the slowest draw took
-// 14 s with 2 at once and 22 s with 4, against a budget of 50 s).
-func drawWorkers() int { return max(1, min(2, runtime.GOMAXPROCS(0)/4)) }
+// cpuRenderer returns a Renderer that waits for every drawing (its wait and slow are an
+// hour) and fails t when a drawing takes more than budget of CPU time (cpuTime). With
+// budget at Render's 2-second wait, a test sees that a body is drawn within the wait, not
+// that the machine was free enough to draw it within the wait (#149: a 20-deep list came
+// back Waiting beside the other packages' tests). spent, when not nil, adds up the CPU time
+// of the drawings.
+func cpuRenderer(t *testing.T, budget time.Duration, spent *atomic.Int64) *Renderer {
+	t.Helper()
+	r := New()
+	r.wait, r.slow = time.Hour, time.Hour
+	r.draw = func(text string, width int, theme Theme) (res Result) {
+		d := cpuTime(func() { res = draw(text, width, theme) })
+		if spent != nil {
+			spent.Add(int64(d))
+		}
+		if d > budget {
+			t.Errorf("%d bytes at width %d: %v of CPU, over %v (reason %d)", len(text), width, d, budget, res.Reason)
+		}
+		return res
+	}
+	return r
+}
 
 // heavyBodies are bodies of at most 64 KiB that glamour drew slowly before #53: wide tables,
 // many cells, long and deep lists, many paragraphs (in quotes), headings, rules, code.
@@ -104,9 +130,10 @@ func heavyBodies() map[string]string {
 // Every body of at most 64 KiB is drawn, or turned away, in about a second at any width
 // (#53). Before, many short paragraphs in a quote took 15 seconds at 500 cells.
 func TestHeavyBodiesDrawQuickly(t *testing.T) {
-	// About a second, with room for a busy machine: the CI runner, with the other packages'
-	// tests in parallel, takes about 1.6 seconds for the slowest body (#127). The bug this
-	// guards against took 15 seconds.
+	t.Parallel()
+	// About a second, with room for a slow machine: the CI runner, with the other packages'
+	// tests in parallel, took about 1.6 seconds on the clock for the slowest body (#127). The
+	// bug this guards against took 15 seconds.
 	budget := 4 * time.Second
 	if raceEnabled {
 		budget *= 10
@@ -171,10 +198,10 @@ func TestDrawCostGrowsWithWidthAndNesting(t *testing.T) {
 }
 
 // What is turned away comes back through Render raw and terminal-safe, and an ordinary
-// body is still drawn.
+// body is still drawn (within Render's 2-second wait, in CPU time: cpuRenderer).
 func TestTooMuchIsRawAndSafe(t *testing.T) {
 	t.Parallel()
-	r := New()
+	r := cpuRenderer(t, defaultWait, nil)
 	body := "\x1b]52;c;aGk=\x07" + fill("", "> a\n\n", "")[20:]
 	res := r.Render(t.Context(), body, 500, Dark)
 	if res.Reason != TooMuch || !res.Raw() {

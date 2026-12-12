@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -224,8 +225,11 @@ func TestAttackNoSilentContentLoss(t *testing.T) {
 }
 
 // Boundaries around the 65,536-byte limit, counted on the body as given (before termsafe).
+// A body at the limit is drawn within Render's 2-second wait, counted in the CPU time of the
+// drawing (cpuRenderer, #149).
 func TestAttackBodyBoundary(t *testing.T) {
-	r := New()
+	t.Parallel()
+	r := cpuRenderer(t, defaultWait, nil)
 	for _, n := range []int{0, 1, MaxBodyBytes - 1, MaxBodyBytes, MaxBodyBytes + 1} {
 		body := strings.Repeat("a", n)
 		want := Rendered
@@ -243,8 +247,9 @@ func TestAttackBodyBoundary(t *testing.T) {
 	if got := r.Render(context.Background(), strings.Repeat("あ", MaxBodyBytes/3+1), 80, Dark); got.Reason != TooLarge {
 		t.Errorf("multi-byte over limit: %v", got.Reason)
 	}
-	// A body at the limit that is all markup must not hang.
-	start := time.Now()
+	// A body at the limit that is all markup must not hang: the drawings, each waited for to
+	// its end, take at most 60 seconds of CPU time together.
+	var spent atomic.Int64
 	for _, b := range []string{
 		strings.Repeat("*a ", MaxBodyBytes/3),
 		strings.Repeat("[a](b) ", MaxBodyBytes/7),
@@ -256,11 +261,11 @@ func TestAttackBodyBoundary(t *testing.T) {
 		strings.Repeat("- a\n", MaxBodyBytes/4),
 		strings.Repeat("[a]: b\n", MaxBodyBytes/7),
 	} {
-		res := New().Render(context.Background(), b, 80, Dark)
+		res := cpuRenderer(t, time.Hour, &spent).Render(context.Background(), b, 80, Dark)
 		assertTerminalSafe(t, res.Text)
 	}
-	if d := time.Since(start); d > 60*time.Second {
-		t.Errorf("took %v", d)
+	if d := time.Duration(spent.Load()); d > 60*time.Second {
+		t.Errorf("took %v of CPU", d)
 	}
 }
 
