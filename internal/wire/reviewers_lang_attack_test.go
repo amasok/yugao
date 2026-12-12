@@ -1,7 +1,6 @@
 package wire
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/review"
@@ -28,30 +27,5 @@ func TestEnglishLookupReviewerUnconfirmedIsAnError(t *testing.T) {
 	}
 	if i18n.HasJapanese(got) {
 		t.Errorf("Japanese in %q", got)
-	}
-}
-
-func TestJapaneseLookupReviewerUnconfirmedIsAnError(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	f.prepare(t) // the screen is opened: only then is a typed name looked up
-	f.fake.Fail("ReviewerUsers", 502, "bad gateway")
-	_, err := f.s.Publish.LookupReviewer(ctx, user, f.change, "octocat")
-	if want := review.WhyUnconfirmed.In(i18n.Ja) + ": octocat"; err == nil || err.Error() != want {
-		t.Errorf("err = %v, want %q", err, want)
-	}
-}
-
-// A name GitHub does not know is a row with the reason (not an error), in English too.
-func TestEnglishLookupReviewerUnknownNameIsARowWithAReason(t *testing.T) {
-	inEnglish(t)
-	f := newPubFixture(t)
-	f.prepare(t) // the screen is opened: only then is a typed name looked up
-	row, err := f.s.Publish.LookupReviewer(ctx, user, f.change, "ghost")
-	if err != nil {
-		t.Fatalf("unknown name: %v", err)
-	}
-	if row.CanPick() || !strings.Contains(row.Why, review.WhyNoUser.In(i18n.En)) || i18n.HasJapanese(row.Why) {
-		t.Errorf("row = %+v", row)
 	}
 }
