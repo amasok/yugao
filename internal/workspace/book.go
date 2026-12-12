@@ -106,23 +106,24 @@ func (b *CachedBook) invalidate() {
 }
 
 // snapshot is the registration as Load reads it, read again unless the files' stamps are
-// those of the kept one. A refused registration, or a folders.toml that may not be used,
-// is never kept.
-func (b *CachedBook) snapshot() (*bookSnapshot, error) {
+// those of the kept one and usable(kept) holds. A refused registration, or a folders.toml
+// that may not be used, is never kept. A registration read again has been checked whole
+// by Registry.Load, so usable is asked only of a kept one.
+func (b *CachedBook) snapshot(usable func(*bookSnapshot) bool) (*bookSnapshot, error) {
 	stamp, stampOK := b.currentStamp()
 	if stampOK {
 		b.mu.RLock()
 		s := b.snap
 		b.mu.RUnlock()
-		if b.fresh(s, stamp) {
+		if s != nil && s.stamp == stamp && usable(s) {
 			return s, nil
 		}
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	stamp, stampOK = b.currentStamp()
-	if stampOK && b.fresh(b.snap, stamp) {
-		return b.snap, nil
+	if s := b.snap; stampOK && s != nil && s.stamp == stamp && usable(s) {
+		return s, nil
 	}
 	es, err := b.reg.Load()
 	if err != nil {
@@ -145,8 +146,14 @@ func (b *CachedBook) snapshot() (*bookSnapshot, error) {
 	return s, nil
 }
 
+// Load is the registration. A kept one is used only while none of its paths has come to
+// hold the settings' folder since it was read (a link on the way changed does not change
+// the files' stamps; Registry.Load would refuse it, or leave that entry out of what
+// folders.toml gives): each Load checks every path once.
 func (b *CachedBook) Load() (Entries, error) {
-	s, err := b.snapshot()
+	s, err := b.snapshot(func(s *bookSnapshot) bool {
+		return b.reg.insideAny(s.es.Repos) == ""
+	})
 	if err != nil {
 		return Entries{}, err
 	}
@@ -155,16 +162,17 @@ func (b *CachedBook) Load() (Entries, error) {
 	return es, nil
 }
 
-// fresh reports whether the kept s may be used for stamp: the files look the same, and
-// none of its paths has come to hold the settings' folder since (a link on the way
-// changed does not change the files' stamps; Registry.Load would refuse it, or leave that
-// entry out of what folders.toml gives).
-func (b *CachedBook) fresh(s *bookSnapshot, stamp [3]fileStamp) bool {
-	return s != nil && s.stamp == stamp && b.reg.insideAny(s.es.Repos) == ""
-}
-
+// Lookup is the entry whose key is key. A kept registration is used only while that
+// entry's path has not come to hold the settings' folder since it was read: only the
+// one entry it answers with is checked, not the whole registration as Load does, so
+// looking up each of N entries checks N paths, not N times N. One that has is read
+// again, which Registry.Load refuses. Another entry's path that has come to hold it
+// does not stop this answer; the next Load, or Lookup of that entry, refuses.
 func (b *CachedBook) Lookup(key string) (Entry, bool) {
-	s, err := b.snapshot()
+	s, err := b.snapshot(func(s *bookSnapshot) bool {
+		e, ok := s.byKey[key]
+		return !ok || b.reg.insideAny([]Entry{e}) == ""
+	})
 	if err != nil || s.es.Refused != "" {
 		return Entry{}, false
 	}

@@ -433,6 +433,8 @@ var serialTests = map[string]map[string]string{
 	"internal/workspace": {
 		"TestTextsInEnglish":                    langDefault,
 		"TestAttackRefusedAndRepoErrorLanguage": "i18n.SetDefault: RepoError.Error is in i18n.Default()",
+		// Time: it measures how long looking up 1000 entries takes.
+		"TestBookLookupEachOfFullRegistry": "a time measured",
 	},
 	"internal/wire": {
 		// Time: the store's busy_timeout and how long the lock is held (design-tests.md 2 章).
