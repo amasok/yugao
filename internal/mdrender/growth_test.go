@@ -8,8 +8,7 @@ import (
 
 // growth is how many times larger assertLinear makes the input, and growthLimit how many
 // times longer the work on it may take. Work that grows with the input takes about 8 times
-// as long (a little more on a busy machine: the longer run is more often interrupted);
-// work that grows with the square of it takes about 64 times as long.
+// as long (a little more or less on a busy machine); work that grows with the square of it takes about 64 times as long.
 const (
 	growth      = 8
 	growthLimit = 20
@@ -27,16 +26,11 @@ func assertLinear(t *testing.T, what string, n int, prepare func(n int) func()) 
 	small() // the first run warms caches and grows the heap; it is not counted
 	large()
 	// Each timing repeats the work for about the same span on both inputs: the small one
-	// reps times, at least window long, and the large one 1/growth as many times. A run of
+	// reps times, at least window long (see below), and the large one 1/growth as many times. A run of
 	// 1ms fits between two interruptions of a busy machine (and between two collections)
 	// while a run of 30ms never does, so timing single runs made the large input look
 	// slower than it was (#149, CI). Spans of the same length are disturbed alike.
 	const window = 20 * time.Millisecond
-	reps := 0
-	for start := time.Now(); time.Since(start) < window; reps++ {
-		small()
-	}
-	repsLarge := max(1, (reps+growth-1)/growth)
 	// timed returns the time of one run of f, the mean of k runs in a row.
 	timed := func(f func(), k int) time.Duration {
 		runtime.GC() // not the garbage of the run before
@@ -46,6 +40,14 @@ func assertLinear(t *testing.T, what string, n int, prepare func(n int) func()) 
 		}
 		return time.Since(start) / time.Duration(k)
 	}
+	// reps is found by timing as the rounds below do (after a collection), doubling it until
+	// the span reaches the window, so that the garbage of the large run above does not make
+	// the small one look slower and reps too few.
+	reps := 1
+	for timed(small, reps)*time.Duration(reps) < window {
+		reps *= 2
+	}
+	repsLarge := max(1, (reps+growth-1)/growth)
 	var ratio float64
 	// Each try times the small and the large input in turn, many rounds, and keeps the
 	// fastest of each: the rounds least disturbed by other processes (and, on a machine with
