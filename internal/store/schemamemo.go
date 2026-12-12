@@ -59,24 +59,21 @@ func schemaDigest(ctx context.Context, tx *sql.Tx, v int) ([sha256.Size]byte, er
 	}
 	binary.BigEndian.PutUint64(n[:], uint64(int64(v)))
 	h.Write(n[:])
-	rows, err := tx.QueryContext(ctx, `SELECT hex(type), hex(name), hex(tbl_name), sql IS NULL, ifnull(hex(sql), '') FROM sqlite_schema`)
+	// With each value its storage class: the checks compare type and name as text, so a
+	// BLOB of the same bytes is another schema to them.
+	rows, err := tx.QueryContext(ctx, `SELECT typeof(type) || ':' || hex(type), typeof(name) || ':' || hex(name),
+  typeof(tbl_name) || ':' || hex(tbl_name), typeof(sql) || ':' || hex(sql) FROM sqlite_schema`)
 	if err != nil {
 		return [sha256.Size]byte{}, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var typ, name, tbl, text string
-		var null bool
-		if err := rows.Scan(&typ, &name, &tbl, &null, &text); err != nil {
+		var vals [4]string
+		if err := rows.Scan(&vals[0], &vals[1], &vals[2], &vals[3]); err != nil {
 			return [sha256.Size]byte{}, err
 		}
-		put(typ)
-		put(name)
-		put(tbl)
-		if null {
-			put("-")
-		} else {
-			put("+" + text)
+		for _, s := range vals {
+			put(s)
 		}
 	}
 	if err := rows.Err(); err != nil {

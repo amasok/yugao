@@ -103,6 +103,24 @@ func TestCrossSummaryChecksAChangedSchemaAgain(t *testing.T) {
 	}
 }
 
+// A schema whose table name is made a BLOB of the same bytes (writable_schema) is another
+// schema: it is checked again, and the check does not find the table.
+func TestCrossSummaryChecksABlobNameAgain(t *testing.T) {
+	t.Parallel()
+	c := gitDir(t, true)
+	o, n := countedOpening(t)
+	if _, err := readSummaryWith(t, o, c); err != nil {
+		t.Fatal(err)
+	}
+	rawExec(t, c, `PRAGMA writable_schema = ON`, `UPDATE sqlite_schema SET name = CAST(name AS BLOB) WHERE name = 'rounds'`)
+	if _, err := readSummaryWith(t, o, c); err == nil {
+		t.Error("a schema with a BLOB table name was read")
+	}
+	if got := n.Load(); got != 2 {
+		t.Errorf("schema checked %d times, want 2", got)
+	}
+}
+
 // A store of another version is told so every time, its schema checked or not.
 func TestCrossSummaryVersionEveryTime(t *testing.T) {
 	t.Parallel()
