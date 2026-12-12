@@ -29,7 +29,7 @@ func TestGetStatusInBareWorktrees(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { s.Close() })
-			srv := &Server{Review: s.Review, Query: s.Query, Status: s.Status, Version: "test"}
+			srv := &Server{Agent: s.Agent(), Status: s.Status, Version: "test"}
 			cs := connect(t, srv, "claude-code")
 			var st readmodel.Status
 			mustCall(t, cs, "get_status", map[string]any{}, &st)

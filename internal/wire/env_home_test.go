@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/settings"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // noHomeEnv is an Env without HOME (its folders under the test's own), while the process
@@ -85,9 +86,7 @@ func TestNewClientRunsTheEnvsGH(t *testing.T) {
 	bin := t.TempDir()
 	mark := filepath.Join(t.TempDir(), "ran")
 	script := "#!/bin/sh\necho \"$YUGAO_TEST_MARK\" > " + mark + "\necho gho_fromtheenv\n"
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(bin, "gh"), script)
 	// The process has no YUGAO_TEST_MARK (a gh of its PATH, run by mistake, would find no
 	// token either: its HOME and XDG folders are testguard's).
 	e := env.Map(map[string]string{"PATH": bin, "YUGAO_TEST_MARK": "env"})

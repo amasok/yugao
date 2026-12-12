@@ -338,7 +338,7 @@ func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview a
 		return nil, err
 	}
 	enc := base64.RawURLEncoding.EncodeToString
-	return p.queue(ctx, by, sp.plan, func(tx Tx, ops []outbox.Op) error {
+	return p.core().queue(ctx, by, sp.plan, func(tx Tx, ops []outbox.Op) error {
 		m, _, err := tx.RepoMeta()
 		if err != nil {
 			return err

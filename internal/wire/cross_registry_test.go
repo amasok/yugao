@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -35,9 +36,7 @@ func gitOnlyPATH(t *testing.T, ghqMarker string) string {
 	}
 	if ghqMarker != "" {
 		script := "#!/bin/sh\necho called > \"" + ghqMarker + "\"\nexit 1\n"
-		if err := os.WriteFile(filepath.Join(bin, "ghq"), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		testenv.WriteScript(t, filepath.Join(bin, "ghq"), script)
 	}
 	return bin
 }

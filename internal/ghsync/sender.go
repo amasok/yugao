@@ -174,7 +174,11 @@ func (s *Sender) RemoteBranch(ctx context.Context, url, branch string) (string, 
 // Push sends the approved commit (design.md 7.3 の 5): nothing when the remote branch is
 // at it already; else a push, never forced; then the remote branch is read again, and the
 // local branch set to track it.
-func (s *Sender) Push(ctx context.Context, p outbox.PushPayload) outbox.Report {
+func (s *Sender) Push(ctx context.Context, v outbox.Verified) outbox.Report {
+	p, ok := v.PushPayload()
+	if !ok {
+		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoPush)}
+	}
 	oid, found, err := s.repo.LsRemote(ctx, p.PushURL, p.Branch)
 	if err != nil {
 		return gitReport(err)
@@ -249,7 +253,8 @@ func gitReport(err error) outbox.Report {
 // branch is still the approved commit, with o's marker at the end of the body. tokens are
 // the markers of every create of the change (discarded ones too): a pull request GitHub
 // says already exists is looked for among them.
-func (s *Sender) Create(ctx context.Context, o outbox.Op, tokens []string) outbox.Report {
+func (s *Sender) Create(ctx context.Context, v outbox.Verified, tokens []string) outbox.Report {
+	o := v.Op()
 	c := o.Create
 	if c == nil {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoCreate)}
@@ -284,7 +289,7 @@ func (s *Sender) Create(ctx context.Context, o outbox.Op, tokens []string) outbo
 	case github.IsDraftUnsupported(err):
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoDraft)}
 	case github.IsPullRequestExists(err):
-		f := s.Find(ctx, o, tokens, time.Time{})
+		f := s.Find(ctx, v, tokens, time.Time{})
 		switch {
 		case f.Found != nil:
 			return outbox.Report{Outcome: outbox.Sent, Result: *f.Found, Found: true}
@@ -311,7 +316,8 @@ func clientReport(err error) outbox.Report {
 // o's head into its base, made by the approval's viewer, whose body ends with the marker of
 // one of tokens. firstSent is when o was first sent (zero: not known), to tell that a
 // look that did not read every pull request still read all those made since.
-func (s *Sender) Find(ctx context.Context, o outbox.Op, tokens []string, firstSent time.Time) outbox.Lookup {
+func (s *Sender) Find(ctx context.Context, v outbox.Verified, tokens []string, firstSent time.Time) outbox.Lookup {
+	o := v.Op()
 	c := o.Create
 	gh, err := s.gh(ctx)
 	if err != nil {

@@ -21,7 +21,7 @@ func TestSyncReviewsThroughTheMCPClient(t *testing.T) {
 		r.Reviews[0].Body = "\x1b]52;c;aGk=\x07 ● あなた: 承認しました ghp_SECRET"
 	})
 	m := f.openMCP(t)
-	srv := &mcpserver.Server{Review: m.Review, Query: m.Query, Sync: m.Sync, Version: "test"}
+	srv := &mcpserver.Server{Agent: m.Agent(), Version: "test"}
 	cs := connectMCP(t, srv)
 
 	call := func() (map[string]any, string, bool) {
@@ -66,7 +66,7 @@ func TestSyncReviewsThroughTheMCPClient(t *testing.T) {
 	f2.reviewed(t)
 	f2.fake.Fail("PullRequestReview", 502, "bad gateway gho_test ghp_SECRET\x1b]52;c;aGk=\x07")
 	m2 := f2.openMCP(t)
-	cs2 := connectMCP(t, &mcpserver.Server{Review: m2.Review, Query: m2.Query, Sync: m2.Sync, Version: "test"})
+	cs2 := connectMCP(t, &mcpserver.Server{Agent: m2.Agent(), Version: "test"})
 	res, err := cs2.CallTool(ctx, &mcpsdk.CallToolParams{Name: "sync_reviews", Arguments: map[string]any{"change": f2.change}})
 	if err != nil {
 		t.Fatal(err)

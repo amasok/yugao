@@ -68,7 +68,7 @@ func TestAttackBigDiffReachesCLIAndMCP(t *testing.T) {
 		}
 	}
 
-	cs := connectMCP(t, &mcpserver.Server{Review: s.Review, Query: s.Query, Version: "test"})
+	cs := connectMCP(t, &mcpserver.Server{Agent: s.Agent(), Version: "test"})
 	for _, tool := range []string{"get_diff", "get_review"} {
 		res, err := cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: tool, Arguments: map[string]any{"change": c.ID}})
 		var msg string

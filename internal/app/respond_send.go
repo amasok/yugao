@@ -9,7 +9,6 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
-	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -18,9 +17,9 @@ import (
 // row whose signature was checked, and what is sent is its payload, never a value read
 // again from the store (a sandbox can write the store).
 
-// sendRespond sends o, the next operation of an approval to respond.
-func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbox.Op, s opsState, c review.Change,
-	m review.RepoMeta, res *readmodel.SendResult) (bool, string, error) {
+// sendRespond sends j's operation, the next of an approval to respond.
+func (p *sender) sendRespond(ctx context.Context, j sendJob) (bool, string, error) {
+	o, approval, s, c, m, res := j.v.Op(), j.approval, j.s, j.c, j.m, j.res
 	ap := o.Respond
 	if ap == nil {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoRespondPayload.In(i18n.Default())}, res)
@@ -28,25 +27,18 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 	// The target first, and, for a reply or a comment, the look for it (6.5): before the
 	// fingerprint, so that a reply GitHub has is never sent again, whatever changed since.
 	var seen outbox.Seen
-	marked := o.Kind == outbox.KindReply || o.Kind == outbox.KindComment || o.Kind == outbox.KindReviewBody
-	if marked || o.Kind == outbox.KindResolve {
-		seen = p.remote.Look(ctx, o)
+	if j.h.look != nil {
+		seen = j.h.look(p, ctx, j.v)
 		if seen.Failed != nil {
 			return p.finish(ctx, o, *seen.Failed, res)
 		}
 	}
-	if marked {
+	if j.h.collate != nil {
 		others, err := p.verifiedOthers(s.all, o)
 		if err != nil {
 			return false, "", err
 		}
-		var col outbox.Collation
-		if o.Kind == outbox.KindReviewBody {
-			// The pending review's body and the viewer's submitted reviews (design-pending.md 3 章).
-			col = outbox.CollateBody(o, others, seen.Pending, seen.Comments, p.remote.Now())
-		} else {
-			col = outbox.Collate(o, others, seen.Comments, p.remote.Now())
-		}
+		col := j.h.collate(o, others, seen, p.remote.Now())
 		if len(col.Others) > 0 {
 			if err := p.recordFound(ctx, col.Others); err != nil {
 				return false, "", err
@@ -70,37 +62,9 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 		}
 	}
 	// Where it goes: the thread must be of the approved pull request (6.2), and still take
-	// a reply.
-	switch o.Kind {
-	case outbox.KindReply, outbox.KindResolve:
-		switch {
-		case !seen.Found:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tThreadGone.In(i18n.Default())}, res)
-		case seen.PullRequestID != ap.PRNodeID:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tNotThisPR.In(i18n.Default())}, res)
-		case o.Kind == outbox.KindReply && (!seen.CanReply || !seen.Open):
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tCannotReplyNow.In(i18n.Default())}, res)
-		case o.Kind == outbox.KindResolve && (seen.StarterID == "" || seen.StarterID != o.Viewer.ID):
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: review.ErrNotStarter.Error()}, res)
-		}
-		if o.Kind == outbox.KindResolve {
-			// The first comment GitHub has now must be the one recorded as the thread's
-			// start (review.StarterRecorded).
-			ok, err := p.starterRecorded(ctx, c, o.Target, seen.StarterCommentID)
-			if err != nil {
-				return false, "", err
-			}
-			if !ok {
-				return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: review.ErrStarterUnknown.Error()}, res)
-			}
-		}
-	case outbox.KindComment, outbox.KindReviewBody:
-		switch {
-		case !seen.Found || seen.PullRequestID != ap.PRNodeID:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tNotThisPR.In(i18n.Default())}, res)
-		case !seen.Open:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tPRNotOpenErr.In(i18n.Default())}, res)
-		}
+	// a reply (the handler's target).
+	if stop, done, msg, err := p.checkTarget(ctx, j, o, seen, ap.PRNodeID); stop {
+		return done, msg, err
 	}
 	// The fingerprint, made again from what is there now (6.2).
 	cur, msg, err := p.respondNow(ctx, o, approval, c, m)
@@ -114,43 +78,14 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 			Message: changedAfter(joined(outbox.RespondChanges(o.Kind, *ap, cur)))}, res)
 	}
-	viewer, err := p.remote.Viewer(ctx)
-	switch {
-	case err != nil:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
-	case viewer.ID != o.Viewer.ID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
+	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
+		return done, msg, err
 	}
-	if o.Kind == outbox.KindResolve && seen.Resolved {
+	if j.h.doneIfResolved && seen.Resolved {
 		// Resolved on GitHub already: nothing to send (6.5 の 6).
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: seen.At}}, res)
 	}
-	if handled, done, msg, err := p.begin(ctx, &o, marked, res); handled {
-		return done, msg, err
-	}
-	var r outbox.Report
-	switch o.Kind {
-	case outbox.KindPush:
-		r = p.remote.Push(ctx, o.Respond.PushPayload())
-	case outbox.KindPendingReview:
-		body, err := p.bodyToMake(ctx, o, approval, c, m)
-		if err != nil {
-			return false, "", err
-		}
-		r = p.remote.EnsurePending(ctx, o, body)
-	case outbox.KindReviewBody:
-		r = p.remote.ReviewBody(ctx, o)
-	case outbox.KindReply, outbox.KindComment:
-		r = p.remote.Reply(ctx, o)
-	case outbox.KindResolve:
-		r = p.remote.Resolve(ctx, o)
-	case outbox.KindRequest:
-		r = p.remote.RequestReviews(ctx, o)
-	default:
-		r = outbox.Report{Outcome: outbox.Refused, Message: tUnknownOp.In(i18n.Default())}
-	}
-	return p.finish(ctx, o, r, res)
+	return p.sendNow(ctx, j, o)
 }
 
 // bodyToMake is the review body of pending_review o's approval (whose signatures sendOne
@@ -159,8 +94,8 @@ func (p *Publish) sendRespond(ctx context.Context, o outbox.Op, approval []outbo
 // goes with it: only a review body not sent yet, still what was approved (its fingerprint
 // made again from what is there now). Else the pending review is made without one and the
 // review body is held by its own look.
-func (p *Publish) bodyToMake(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
-	m review.RepoMeta) (*outbox.Op, error) {
+func (p *sender) bodyToMake(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
+	m review.RepoMeta) (*outbox.Verified, error) {
 	for _, x := range approval {
 		if x.Kind != outbox.KindReviewBody || x.ApprovalID != o.ApprovalID || x.State != outbox.Pending {
 			continue
@@ -187,7 +122,18 @@ func (p *Publish) bodyToMake(ctx context.Context, o outbox.Op, approval []outbox
 		default:
 			return nil, nil
 		}
-		b := x
+		// Verified on its own as well, to be handed to the Remote: its signature was
+		// checked with its approval's, but it was not taken through verify. Refused here it
+		// cannot be today (verify checked every row of the approval and its revocation);
+		// should it be, the pending review is made without it, and the body is held by
+		// its own send.
+		b, err := p.core().check(x)
+		switch {
+		case errors.Is(err, outbox.ErrBadSignature) || errors.Is(err, outbox.ErrRevoked):
+			return nil, nil
+		case err != nil:
+			return nil, err
+		}
 		return &b, nil
 	}
 	return nil, nil
@@ -196,7 +142,7 @@ func (p *Publish) bodyToMake(ctx context.Context, o outbox.Op, approval []outbox
 // heldBodyWhy is why review body o is held when its look found the pending review without a
 // body (hold outbox.HoldPendingNoBody): its draft changed since the approval (so bodyToMake
 // made the pending review without it) is said as such (#42), else why.
-func (p *Publish) heldBodyWhy(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
+func (p *sender) heldBodyWhy(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
 	m review.RepoMeta, hold outbox.HoldWhy, why string) (string, error) {
 	if o.Kind != outbox.KindReviewBody || hold != outbox.HoldPendingNoBody {
 		return why, nil
@@ -229,7 +175,7 @@ func (p *Publish) heldBodyWhy(ctx context.Context, o outbox.Op, approval []outbo
 // verifiedOthers are the change's operations a look for o searches the markers of: of the
 // same target, not done, discarded ones too (6.5 の 2), whose signatures check out (a row
 // written to the store from elsewhere is not one of them).
-func (p *Publish) verifiedOthers(all []outbox.Op, o outbox.Op) ([]outbox.Op, error) {
+func (p *sender) verifiedOthers(all []outbox.Op, o outbox.Op) ([]outbox.Op, error) {
 	var out []outbox.Op
 	for _, x := range all {
 		if x.ID == o.ID || (x.Target != o.Target && !outbox.ShareDrafts(x, o)) || x.Marker == "" || x.State == outbox.Done ||
@@ -251,7 +197,7 @@ func (p *Publish) verifiedOthers(all []outbox.Op, o outbox.Op) ([]outbox.Op, err
 // recordFound records the operations a look found sent (6.5 の 3): done, with what they
 // made recorded as their own sending would (6.4), their drafts posted only when they are
 // still what was sent.
-func (p *Publish) recordFound(ctx context.Context, found []outbox.FoundOp) error {
+func (p *sender) recordFound(ctx context.Context, found []outbox.FoundOp) error {
 	now := p.now()
 	return p.store.Update(ctx, func(tx Tx) error {
 		for _, f := range found {
@@ -268,14 +214,10 @@ func (p *Publish) recordFound(ctx context.Context, found []outbox.FoundOp) error
 			}
 			x := f.Op
 			x.State, x.Result = cur.State, cur.Result
-			if x.ApprovalKind == outbox.ApprovalReview {
-				if err := p.recordReview(ctx, tx, x, false, now); err != nil {
+			if h, ok := p.handlerOf(x); ok && h.record != nil {
+				if err := h.record(p, ctx, tx, x, false, now); err != nil {
 					return err
 				}
-				continue
-			}
-			if err := p.recordRespond(ctx, tx, x, false, now); err != nil {
-				return err
 			}
 		}
 		return nil
@@ -285,7 +227,7 @@ func (p *Publish) recordFound(ctx context.Context, found []outbox.FoundOp) error
 // respondNow is o's payload with what is there now in place of what may change (6.2): the
 // link and the push URL, the local head, GitHub's branch, what runs on push, and o's own
 // target and draft. msg says why o is held outright (a link that does not check out).
-func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
+func (p *sender) respondNow(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
 	m review.RepoMeta) (outbox.RespondPayload, string, error) {
 	ap := *o.Respond
 	cur := ap
@@ -360,7 +302,7 @@ func (p *Publish) respondNow(ctx context.Context, o outbox.Op, approval []outbox
 			cur.Body = ""
 			return nil
 		}
-		cur.Body, err = p.local().replyBody(ctx, tx, link, th, r, ap.HeadOID, lang)
+		cur.Body, err = p.loc.replyBody(ctx, tx, link, th, r, ap.HeadOID, lang)
 		return err
 	})
 	return cur, "", err
@@ -385,7 +327,7 @@ func approvalDone(tx ReadTx, id string) (bool, error) {
 // a comment the sync put in first stays as it is. own: o was sent now (its draft becomes
 // posted); else o was found sent by a look for another, and its draft becomes posted only
 // when it is still what o sent.
-func (p *Publish) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own bool, now time.Time) error {
+func (p *sender) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own bool, now time.Time) error {
 	ap := o.Respond
 	if ap == nil {
 		return nil
@@ -421,7 +363,7 @@ func (p *Publish) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own boo
 					var lang i18n.Lang
 					if lang, bodyOK = outbox.ParseBodyLang(ap.Lang); bodyOK {
 						link := review.PRLink{Owner: ap.Owner, Name: ap.Name, Number: ap.Number}
-						if body, err = p.local().replyBody(ctx, tx, link, th, r, ap.HeadOID, lang); err != nil {
+						if body, err = p.loc.replyBody(ctx, tx, link, th, r, ap.HeadOID, lang); err != nil {
 							return err
 						}
 					}

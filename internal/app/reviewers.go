@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -412,11 +411,8 @@ func (p *Publish) LookupReviewer(ctx context.Context, by actor.Actor, changeRef,
 }
 
 // revokeID is what is revoked of operation seq of approval id alone (design.md 5.2):
-// "<approval>#<seq>".
-func revokeID(approvalID string, seq int) string { return fmt.Sprintf("%s#%d", approvalID, seq) }
-
-// opRevokeID is revokeID of o.
-func opRevokeID(o outbox.Op) string { return revokeID(o.ApprovalID, o.Seq) }
+// "<approval>#<seq>" (outbox.RevokeID, which outbox.Verify checks).
+func revokeID(approvalID string, seq int) string { return outbox.RevokeID(approvalID, seq) }
 
 // approvalHasRequest reports whether approval id has a review request.
 func approvalHasRequest(tx ReadTx, id string) (bool, error) {
@@ -432,12 +428,13 @@ func approvalHasRequest(tx ReadTx, id string) (bool, error) {
 	return false, nil
 }
 
-// sendPublishRequest sends o, the review request of an approval to publish (design.md
-// 5.2): its fingerprint made again from its payload and the repository, to the pull
-// request of the change's signed link, which must be the one the same approval's create
-// made. o is the row whose signature was checked.
-func (p *Publish) sendPublishRequest(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
-	m review.RepoMeta, res *readmodel.SendResult) (bool, string, error) {
+// sendPublishRequest sends v, the review request of an approval to publish (design.md
+// 5.2), verified by sendOne: its fingerprint made again from its payload and the
+// repository, to the pull request of the change's signed link, which must be the one the
+// same approval's create made.
+func (p *sender) sendPublishRequest(ctx context.Context, j sendJob) (bool, string, error) {
+	approval, c, m, res := j.approval, j.c, j.m, j.res
+	o := j.v.Op()
 	rq := o.Request
 	if rq == nil || len(rq.Users)+len(rq.Teams) == 0 {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoRequestPayload.In(i18n.Default())}, res)
@@ -462,24 +459,9 @@ func (p *Publish) sendPublishRequest(ctx context.Context, o outbox.Op, approval 
 		// The create's result is not signed: it only has to agree with the signed link.
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tOtherPR.In(i18n.Default())}, res)
 	}
-	viewer, err := p.remote.Viewer(ctx)
-	switch {
-	case err != nil:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
-	case viewer.ID != o.Viewer.ID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
-	}
-	if handled, done, msg, err := p.begin(ctx, &o, false, res); handled {
+	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
 		return done, msg, err
 	}
-	r := p.remote.RequestPublished(ctx, o, link.NodeID)
-	switch {
-	case r.Outcome == outbox.Refused && r.Dropped:
-		// Asking the same again is dropped again: no "S で頼み直せます".
-		r.Message = termsafe.String(tRequestRefused.F(i18n.Default(), r.Message))
-	case r.Outcome == outbox.Refused:
-		r.Message = termsafe.String(tRequestRefusedS.F(i18n.Default(), r.Message))
-	}
-	return p.finish(ctx, o, r, res)
+	// To the pull request of the signed link (publishRequestWrite).
+	return p.sendNow(ctx, j, o)
 }

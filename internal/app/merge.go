@@ -22,8 +22,8 @@ import (
 
 // MergeRemote is what merging asks of GitHub besides Remote (ghsync.Sender).
 type MergeRemote interface {
-	PullRequestState(ctx context.Context, o outbox.Op) outbox.PRState
-	Merge(ctx context.Context, o outbox.Op) outbox.Report
+	PullRequestState(ctx context.Context, v outbox.Verified) outbox.PRState
+	Merge(ctx context.Context, v outbox.Verified) outbox.Report
 }
 
 // MergeBlockedError is the merge screen refused: what is not as it must be, in words.
@@ -382,7 +382,7 @@ func (p *Publish) ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel
 	if err != nil {
 		return nil, err
 	}
-	return p.queue(ctx, by, pl, nil)
+	return p.core().queue(ctx, by, pl, nil)
 }
 
 // mergePlan is an approval to merge, checked before its transaction.
@@ -462,17 +462,18 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 	return ops, s, err
 }
 
-// sendMerge sends o, the merge of an approval to merge (design.md 6.6). sendOne has
-// checked its signature and that it was not revoked.
-func (p *Publish) sendMerge(ctx context.Context, o outbox.Op, c review.Change, m review.RepoMeta,
-	res *readmodel.SendResult) (bool, string, error) {
+// sendMerge sends j's operation, the merge of an approval to merge (design.md 6.6),
+// verified by sendOne.
+func (p *sender) sendMerge(ctx context.Context, j sendJob) (bool, string, error) {
+	v, c, m, res := j.v, j.c, j.m, j.res
+	o := v.Op()
 	ap := o.Merge
 	if ap == nil {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoMergePayload.In(i18n.Default())}, res)
 	}
 	// 1. The pull request read again, before the fingerprint: a branch GitHub deleted with
 	// the merge must not hold a merge that was made.
-	st := p.remote.PullRequestState(ctx, o)
+	st := p.remote.PullRequestState(ctx, v)
 	if st.Failed != nil {
 		return p.finish(ctx, o, *st.Failed, res)
 	}
@@ -496,19 +497,11 @@ func (p *Publish) sendMerge(ctx context.Context, o outbox.Op, c review.Change, m
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 			Message: changedAfter(joined(outbox.MergeChanges(*ap, cur)))}, res)
 	}
-	viewer, err := p.remote.Viewer(ctx)
-	switch {
-	case err != nil:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
-	case viewer.ID != o.Viewer.ID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
-	}
-	// 3. The merge, with the approved head as expectedHeadOid.
-	if handled, done, msg, err := p.begin(ctx, &o, true, res); handled {
+	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
 		return done, msg, err
 	}
-	return p.finish(ctx, o, p.remote.Merge(ctx, o), res)
+	// 3. The merge, with the approved head as expectedHeadOid (mergeWrite).
+	return p.sendNow(ctx, j, o)
 }
 
 // recordMerged records a merge done (design.md 6.6 の 3), in the transaction that records

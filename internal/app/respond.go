@@ -36,17 +36,17 @@ var (
 
 // RespondRemote is what responding asks of GitHub besides Remote (ghsync.Sender).
 type RespondRemote interface {
-	Look(ctx context.Context, o outbox.Op) outbox.Seen
-	Reply(ctx context.Context, o outbox.Op) outbox.Report
-	Resolve(ctx context.Context, o outbox.Op) outbox.Report
-	RequestReviews(ctx context.Context, o outbox.Op) outbox.Report
+	Look(ctx context.Context, v outbox.Verified) outbox.Seen
+	Reply(ctx context.Context, v outbox.Verified) outbox.Report
+	Resolve(ctx context.Context, v outbox.Verified) outbox.Report
+	RequestReviews(ctx context.Context, v outbox.Verified) outbox.Report
 	// EnsurePending finds or makes the viewer's pending review (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 2 章), with body (the approval's review body, nil none) when it makes
 	// one: GitHub lets a body be put on a pending review only as it is made. ReviewBody
 	// writes nothing: it finds the body by its marker, or holds it. Both read the pending
 	// review on GitHub first.
-	EnsurePending(ctx context.Context, o outbox.Op, body *outbox.Op) outbox.Report
-	ReviewBody(ctx context.Context, o outbox.Op) outbox.Report
+	EnsurePending(ctx context.Context, v outbox.Verified, body *outbox.Verified) outbox.Report
+	ReviewBody(ctx context.Context, v outbox.Verified) outbox.Report
 }
 
 // ErrPendingHasBody is the conversation's reply stacked on a pending review whose body is
@@ -464,7 +464,7 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 	if err != nil {
 		return nil, err
 	}
-	return p.queue(ctx, by, pl, nil)
+	return p.core().queue(ctx, by, pl, nil)
 }
 
 // respondWant is one operation an approval to respond asks for: the screen's item and the

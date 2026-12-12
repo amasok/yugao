@@ -126,7 +126,7 @@ func TestRecordRespondUsesApprovalLang(t *testing.T) {
 	rid := f.replyID(t, line.ID)
 	op := f.sentReply(line, rid, outbox.ReplyBody(i18n.Ja, "2 にしました", "octo", "hello", 1, []string{fix}), "ja")
 	if err := (testStore{f.st}).Update(ctx, func(tx Tx) error {
-		return f.publish.recordRespond(ctx, tx, op, false, f.clock.Now())
+		return f.publish.sender().recordRespond(ctx, tx, op, false, f.clock.Now())
 	}); err != nil {
 		t.Fatal(err)
 	}

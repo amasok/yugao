@@ -13,7 +13,6 @@ import (
 // written in i18n.Default() as they are made (openspec/changes/i18n/design.md 4.4).
 var (
 	// publish.go
-	tRevoked          = i18n.New("この承認は捨てたか済んだものなので送りません。確認の画面で承認し直してください", "this approval was discarded or is done, so it is not sent; approve again on the confirmation screen")
 	tSendBusy         = i18n.New("別のプロセスが送っています", "another process is sending")
 	tUnfinished       = i18n.New("送り出しの操作が終わっていません", "an operation to send is not finished")
 	tChanged          = i18n.New("画面を開いたあとに内容が変わりました", "what the screen shows changed after it opened")

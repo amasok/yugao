@@ -19,7 +19,7 @@ func TestRequestDroppedIsRefused(t *testing.T) {
 
 	op := publishedRequest([]outbox.Reviewer{{ID: "U_alice", Login: "alice"}, {ID: "U_bob", Login: "bob"}}, nil)
 	op.Viewer = outbox.Viewer{ID: "U_me", Login: "me"}
-	r := s.RequestPublished(ctx, op, pr.ID)
+	r := s.RequestPublished(ctx, vf(t, op), pr.ID)
 	if r.Outcome != outbox.Refused {
 		t.Fatalf("a dropped reviewer: %+v", r)
 	}
@@ -32,14 +32,14 @@ func TestRequestDroppedIsRefused(t *testing.T) {
 	// The viewer (the pull request's author) is dropped too, with its own reason.
 	resp := outbox.Op{Kind: outbox.KindRequest, ApprovalKind: outbox.ApprovalRespond, Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
 		Respond: &outbox.RespondPayload{PRNodeID: pr.ID, Reviewers: []outbox.Reviewer{{ID: "U_me", Login: "me"}}}}
-	r = s.RequestReviews(ctx, resp)
+	r = s.RequestReviews(ctx, vf(t, resp))
 	if r.Outcome != outbox.Refused || !strings.Contains(r.Message, "@me は PR を出した本人のため") || strings.Contains(r.Message, "には頼みました") {
 		t.Errorf("the viewer: %+v", r)
 	}
 
 	// Everyone a collaborator: sent, as before.
 	resp.Respond.Reviewers = []outbox.Reviewer{{ID: "U_alice", Login: "alice"}}
-	if r := s.RequestReviews(ctx, resp); r.Outcome != outbox.Sent {
+	if r := s.RequestReviews(ctx, vf(t, resp)); r.Outcome != outbox.Sent {
 		t.Errorf("a collaborator: %+v", r)
 	}
 }
@@ -67,12 +67,12 @@ func TestRequestDroppedTeamSentWithWarning(t *testing.T) {
 	pr := p.Add(fakegithub.PR{Head: "feat/x", Base: "main"})
 	p.DropTeams(true)
 	op := publishedRequest(nil, []outbox.TeamReviewer{{ID: "T_core", Slug: "octo/core"}})
-	r := s.RequestPublished(context.Background(), op, pr.ID)
+	r := s.RequestPublished(context.Background(), vf(t, op), pr.ID)
 	if r.Outcome != outbox.Sent || r.Dropped || !strings.Contains(r.Result.Warning, "チーム @octo/core は依頼の一覧に見当たりません") {
 		t.Errorf("a team left out: %+v", r)
 	}
 	p.Collaborators()
-	r = s.RequestPublished(context.Background(), publishedRequest([]outbox.Reviewer{{ID: "U_bob", Login: "bob"}}, nil), pr.ID)
+	r = s.RequestPublished(context.Background(), vf(t, publishedRequest([]outbox.Reviewer{{ID: "U_bob", Login: "bob"}}, nil)), pr.ID)
 	if r.Outcome != outbox.Refused || !r.Dropped {
 		t.Errorf("a user dropped: %+v", r)
 	}

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -28,9 +27,12 @@ type Remote interface {
 	RepositoryID(ctx context.Context, owner, name string) (string, error)
 	// RemoteBranch is the commit branch points at on the remote at url (ls-remote).
 	RemoteBranch(ctx context.Context, url, branch string) (oid string, found bool, err error)
-	Push(ctx context.Context, p outbox.PushPayload) outbox.Report
-	Create(ctx context.Context, o outbox.Op, tokens []string) outbox.Report
-	Find(ctx context.Context, o outbox.Op, tokens []string, firstSent time.Time) outbox.Lookup
+	// The methods that read or write GitHub for an operation take it verified (approvalCore):
+	// an operation whose signature was not checked, or that was revoked, cannot reach them.
+	// Push sends v's payload (outbox.Verified.PushPayload).
+	Push(ctx context.Context, v outbox.Verified) outbox.Report
+	Create(ctx context.Context, v outbox.Verified, tokens []string) outbox.Report
+	Find(ctx context.Context, v outbox.Verified, tokens []string, firstSent time.Time) outbox.Lookup
 	// Now is GitHub's time now (first_sent_at).
 	Now() time.Time
 	RespondRemote
@@ -39,7 +41,7 @@ type Remote interface {
 	ReviewerRemote
 	// RequestPublished asks the reviewers of o, the review request of an approval to
 	// publish, to review pull request prID (the change's signed link).
-	RequestPublished(ctx context.Context, o outbox.Op, prID string) outbox.Report
+	RequestPublished(ctx context.Context, v outbox.Verified, prID string) outbox.Report
 }
 
 // PublishGit is what publishing reads of git besides Git (gitrepo.Repo).
@@ -70,7 +72,7 @@ type Signer interface {
 
 // ErrRevoked is why an operation of an approval that was discarded or done is held when
 // it is found to be sent again.
-var ErrRevoked = i18n.Errorf(tRevoked)
+var ErrRevoked = outbox.ErrRevoked
 
 // SendLock keeps sending to one process at a time (the store's send lock). It returns
 // ErrSendBusy when another holds it.
@@ -538,7 +540,7 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 	if err != nil {
 		return nil, err
 	}
-	return p.queue(ctx, by, pl, nil)
+	return p.core().queue(ctx, by, pl, nil)
 }
 
 // publishPlan is an approval to publish, checked before its transaction: what build makes
@@ -664,62 +666,7 @@ func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 	return ops, s, err
 }
 
-// approvalPlan is an approval of one confirmation screen, checked before its transaction.
-// build checks it against the store and git as they are in tx, and makes its operations
-// without writing anything: Approve*, ApproveVerified and ApprovalDigests share it, so the
-// fingerprint a screen is bound to is the one its approval queues.
-type approvalPlan interface {
-	build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error)
-	at() time.Time
-}
-
 func (pl *publishPlan) at() time.Time { return pl.now }
-
-// queue approves pl in one transaction: its operations are built as the store and git are
-// now, check (when given) sees them, the change's held, failed and pending operations are
-// discarded (their approvals revoked), and the new ones go in signed.
-func (p *Publish) queue(ctx context.Context, by actor.Actor, pl approvalPlan, check func(Tx, []outbox.Op) error) ([]outbox.Op, error) {
-	now := pl.at()
-	var ops []outbox.Op
-	err := p.store.Update(ctx, func(tx Tx) error {
-		built, s, err := pl.build(ctx, tx, by)
-		if err != nil {
-			return err
-		}
-		if check != nil {
-			if err := check(tx, built); err != nil {
-				return err
-			}
-		}
-		for _, o := range s.all {
-			if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
-				// Revoked first: should the transaction fail, the approval is held, not sent.
-				if err := p.signer.Revoke(o.ApprovalID); err != nil {
-					return err
-				}
-				if err := o.Discard(now); err != nil {
-					return err
-				}
-				if err := tx.UpdateOp(o); err != nil {
-					return err
-				}
-			}
-		}
-		ops = built
-		for i := range ops {
-			if ops[i].Signature, err = p.signer.Sign(outbox.SignedMessage(ops[i])); err != nil {
-				return err
-			}
-		}
-		for _, o := range ops {
-			if err := tx.InsertOp(o); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return ops, err
-}
 
 // tokenChars are the marker's characters.
 const tokenChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
@@ -822,409 +769,6 @@ func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string)
 		}
 		return nil
 	})
-}
-
-// maxSendSteps bounds one send (every approval's operations, a few times over).
-const maxSendSteps = 64
-
-// Send sends the approved operations (design.md 7.3): holding the send lock, those left
-// sending by a process that ended are put back to be looked for first; then each
-// approval's operations go in order, each only after the one before is done.
-func (p *Publish) Send(ctx context.Context) (readmodel.SendResult, error) {
-	var res readmodel.SendResult
-	unlock, err := p.lock.LockSend(ctx)
-	if errors.Is(err, ErrSendBusy) {
-		res.Busy = true
-		return res, nil
-	}
-	if err != nil {
-		return res, err
-	}
-	defer unlock()
-	now := p.now()
-	if err := p.store.Update(ctx, func(tx Tx) error {
-		left, err := tx.OpsInState(outbox.Sending)
-		if err != nil {
-			return err
-		}
-		for _, o := range left {
-			o.Recover(now)
-			if err := tx.UpdateOp(o); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); err != nil {
-		return res, err
-	}
-	skip := map[string]bool{} // approvals that stopped in this send
-	for range maxSendSteps {
-		var next *outbox.Op
-		if err := p.store.View(ctx, func(tx ReadTx) error {
-			pending, err := tx.OpsInState(outbox.Pending)
-			if err != nil {
-				return err
-			}
-			for _, o := range pending {
-				if skip[o.ApprovalID] {
-					continue
-				}
-				ops, err := tx.OpsOfApproval(o.ApprovalID)
-				if err != nil {
-					return err
-				}
-				if n := outbox.Next(ops); n != nil && n.State == outbox.Pending {
-					next = n
-					return nil
-				}
-				skip[o.ApprovalID] = true // behind a held or failed one
-			}
-			return nil
-		}); err != nil {
-			return res, err
-		}
-		if next == nil {
-			return res, nil
-		}
-		done, msg, err := p.sendOne(ctx, *next, &res)
-		if err != nil {
-			return res, err
-		}
-		if !done {
-			skip[next.ApprovalID] = true
-			if msg != "" {
-				res.Stopped = msg
-			}
-		}
-	}
-	return res, nil
-}
-
-// sendOne sends operation o (pending, next in its approval) and reports whether it is done
-// now, and else why not.
-func (p *Publish) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendResult) (bool, string, error) {
-	var c review.Change
-	var m review.RepoMeta
-	var s opsState
-	if err := p.store.View(ctx, func(tx ReadTx) error {
-		var err error
-		if c, err = tx.Change(o.ChangeID); err != nil {
-			return err
-		}
-		if m, _, err = tx.RepoMeta(); err != nil {
-			return err
-		}
-		s, err = readOps(tx, o.ChangeID)
-		return err
-	}); err != nil {
-		return false, "", err
-	}
-	approval := s.byApprov[o.ApprovalID]
-
-	// The signature first (design.md 7.5): a row the TUI did not approve on this host (one
-	// written to the store from elsewhere, or changed since) is neither sent nor looked
-	// for. The other operations of its approval are checked as well, so that a create
-	// whose push was written from elsewhere stops too.
-	for _, x := range approval {
-		ok, err := p.signer.Verify(outbox.SignedMessage(x), x.Signature)
-		if err != nil || !ok {
-			msg := outbox.ErrBadSignature.Error()
-			if err != nil {
-				msg = termsafe.String(err.Error())
-			}
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
-		}
-	}
-	// From here on o is the row whose signature was checked: o itself was read in another
-	// transaction, and may have been written since.
-	verified := false
-	for _, x := range approval {
-		if x.ID == o.ID {
-			o, verified = x, true
-			break
-		}
-	}
-	if !verified {
-		// Moved out of its approval (or away) since it was read: not sent.
-		return false, outbox.ErrBadSignature.Error(), nil
-	}
-	// A signed approval the user discarded (or that was done), brought back by writing its
-	// state in the store, is not sent.
-	// Both the approval and the operation itself (design.md 5.2 of request-reviewers: the
-	// push and the create of an approval with a review request are revoked once the pull
-	// request is made, the approval when the request is through).
-	for _, rid := range []string{o.ApprovalID, opRevokeID(o)} {
-		if revoked, err := p.signer.Revoked(rid); err != nil || revoked {
-			msg := ErrRevoked.Error()
-			if err != nil {
-				msg = termsafe.String(err.Error())
-			}
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: msg}, res)
-		}
-	}
-	if o.ApprovalKind == outbox.ApprovalRespond {
-		return p.sendRespond(ctx, o, approval, s, c, m, res)
-	}
-	if o.ApprovalKind == outbox.ApprovalMerge {
-		return p.sendMerge(ctx, o, c, m, res)
-	}
-	if o.ApprovalKind == outbox.ApprovalReview {
-		return p.sendReview(ctx, o, s, c, m, res)
-	}
-	if o.ApprovalKind != outbox.ApprovalPublish && o.ApprovalKind != "" {
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tUnknownApproval.In(i18n.Default())}, res)
-	}
-	if o.Kind == outbox.KindRequest {
-		return p.sendPublishRequest(ctx, o, approval, c, m, res)
-	}
-
-	// A create that may have been made is looked for before anything else: a pull request
-	// yugao made is never lost, even when what was approved changed since.
-	if o.Kind == outbox.KindCreatePR && o.Verify {
-		lk := p.remote.Find(ctx, o, s.tokens(), o.FirstSentAt)
-		switch {
-		case lk.Found != nil:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: *lk.Found, Found: true}, res)
-		case lk.Failed != nil:
-			return p.finish(ctx, o, *lk.Failed, res)
-		case lk.Moved:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tRepoMoved.In(i18n.Default())}, res)
-		case !lk.Complete:
-			// Not every pull request of the branch could be read: counted, so that it
-			// ends as failed (still to be looked for) and the user can retry or discard it.
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Retryable,
-				Message: tLookingIncomplete.In(i18n.Default())}, res)
-		case !o.FirstSentAt.IsZero() && p.remote.Now().Sub(o.FirstSentAt) < outbox.ResendAfter:
-			return false, tLooking.In(i18n.Default()), nil
-		}
-		// Every pull request was read and none is the create's: it was not made.
-	}
-
-	cur, _, err := p.local().current(ctx, c, m)
-	approved := outbox.Approved(approval)
-	// The link and body language are the approved ones: .asana.json is not read again (design.md 5 章).
-	cur.Draft, cur.ViewerID, cur.TaskLink, cur.Lang = approved.Draft, approved.ViewerID, approved.TaskLink, approved.Lang
-	switch {
-	case err != nil:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: changedAfterErr(err)}, res)
-	case !outbox.ValidBodyLang(approved.Lang):
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrBadLang.Error()}, res)
-	case cur.Digest() != o.Digest:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: changedAfter(joined(outbox.Changes(approved, cur)))}, res)
-	}
-	viewer, err := p.remote.Viewer(ctx)
-	switch {
-	case err != nil:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
-	case viewer.ID != o.Viewer.ID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
-	}
-
-	if handled, done, msg, err := p.begin(ctx, &o, o.Kind == outbox.KindCreatePR, res); handled {
-		return done, msg, err
-	}
-	var r outbox.Report
-	switch o.Kind {
-	case outbox.KindPush:
-		r = p.remote.Push(ctx, *o.Push)
-	case outbox.KindCreatePR:
-		r = p.remote.Create(ctx, o, s.tokens())
-	default:
-		r = outbox.Report{Outcome: outbox.Refused, Message: tUnknownOp.In(i18n.Default())}
-	}
-	return p.finish(ctx, o, r, res)
-}
-
-// begin records o as being sent, first, so that a process that ends now leaves it to be
-// looked for (first: and when it was first sent, GitHub's time). What is sent is o, whose
-// signature was checked; the row read again here gives only its state, and must be what
-// was checked (it may have been written meanwhile, while git was read and GitHub asked).
-// handled: o is not to be sent, and done, msg and err are what sendOne returns.
-func (p *Publish) begin(ctx context.Context, o *outbox.Op, first bool, res *readmodel.SendResult) (handled, done bool, msg string, err error) {
-	sentAt := p.remote.Now()
-	if err := p.store.Update(ctx, func(tx Tx) error {
-		cur, err := tx.Op(o.ID)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(outbox.SignedMessage(cur), outbox.SignedMessage(*o)) || cur.Signature != o.Signature {
-			return outbox.ErrBadSignature
-		}
-		if err := cur.BeginSend(p.now()); err != nil {
-			return err
-		}
-		if first {
-			cur.SentFirst(sentAt)
-		}
-		o.State, o.Verify, o.Attempts, o.FirstSentAt, o.Result, o.UpdatedAt =
-			cur.State, cur.Verify, cur.Attempts, cur.FirstSentAt, cur.Result, cur.UpdatedAt
-		return tx.UpdateOp(*o)
-	}); err != nil {
-		switch {
-		case errors.Is(err, outbox.ErrNotPending):
-			return true, false, "", nil // discarded meanwhile
-		case errors.Is(err, outbox.ErrBadSignature):
-			done, msg, err := p.finish(ctx, *o, outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrBadSignature.Error()}, res)
-			return true, done, msg, err
-		}
-		return true, false, "", err
-	}
-	return false, false, "", nil
-}
-
-// finish records what came of o, and links the change to the pull request a create made,
-// in the same transaction.
-func (p *Publish) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *readmodel.SendResult) (bool, string, error) {
-	now := p.now()
-	through := false    // the whole approval to respond is done
-	merged := false     // the merge is done
-	hasRequest := false // the create's approval asks reviewers after it
-	reviewed := false   // the whole approval to review is done
-	reviewStacked := false
-	reviewMade := false // the approval to review made or stacked a review (not only replies and resolves)
-	err := p.store.Update(ctx, func(tx Tx) error {
-		cur, err := tx.Op(o.ID)
-		if err != nil {
-			return err
-		}
-		if cur.State != outbox.Sending && cur.State != outbox.Pending {
-			return nil // discarded meanwhile (only a pending one can be)
-		}
-		if err := cur.Apply(r, now); err != nil {
-			return err
-		}
-		if err := tx.UpdateOp(cur); err != nil {
-			return err
-		}
-		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalRespond {
-			// What was sent is o's payload, whose signature was checked.
-			o.State, o.Result = cur.State, cur.Result
-			if err := p.recordRespond(ctx, tx, o, true, now); err != nil {
-				return err
-			}
-			if through, err = approvalDone(tx, cur.ApprovalID); err != nil {
-				return err
-			}
-		}
-		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalReview {
-			// What was sent is o's payload, whose signature was checked.
-			o.State, o.Result = cur.State, cur.Result
-			if err := p.recordReview(ctx, tx, o, true, now); err != nil {
-				return err
-			}
-			if reviewed, err = approvalDone(tx, cur.ApprovalID); err != nil {
-				return err
-			}
-			if reviewed {
-				if err := recordReviewed(tx, o, now); err != nil {
-					return err
-				}
-				// Stacked: the approval had a pending review (only resolves reach at once).
-				ops, err := tx.OpsOfApproval(cur.ApprovalID)
-				if err != nil {
-					return err
-				}
-				for _, x := range ops {
-					reviewStacked = reviewStacked || x.Kind == outbox.KindPendingReview
-					reviewMade = reviewMade || x.Kind == outbox.KindPendingReview || x.Kind == outbox.KindSubmitReview
-				}
-			}
-		}
-		if cur.State == outbox.Done && cur.ApprovalKind == outbox.ApprovalMerge {
-			if err := recordMerged(tx, cur.ChangeID, now); err != nil {
-				return err
-			}
-			merged = true
-		}
-		if cur.State == outbox.Done && cur.Kind == outbox.KindCreatePR {
-			if err := tx.SetPublished(cur.ChangeID, r.Result.Number, r.Result.NodeID, r.Result.URL, now); err != nil {
-				return err
-			}
-			if err := p.signLink(tx, cur.ChangeID); err != nil {
-				return err
-			}
-			if hasRequest, err = approvalHasRequest(tx, cur.ApprovalID); err != nil {
-				return err
-			}
-		}
-		o = cur
-		return nil
-	})
-	if err != nil {
-		return false, "", err
-	}
-	if o.State == outbox.Done {
-		res.Sent++
-		// A reply sent at once that GitHub added to the viewer's pending review: the user is
-		// told it was stacked, as when it was sent so.
-		res.Stacked = res.Stacked || o.Result.Pending
-		if through {
-			_ = p.signer.Revoke(o.ApprovalID)
-			res.Responded = append(res.Responded, o.ChangeID)
-			res.Stacked = res.Stacked || (o.Respond != nil && o.Respond.IsPending())
-		}
-		if merged {
-			_ = p.signer.Revoke(o.ApprovalID)
-			res.Merged = append(res.Merged, o.ChangeID)
-		}
-		switch {
-		case reviewed && reviewMade:
-			_ = p.signer.Revoke(o.ApprovalID)
-			res.Reviewed = append(res.Reviewed, o.ChangeID)
-			res.Stacked = res.Stacked || reviewStacked
-		case reviewed:
-			// Only replies and resolves: told as replies sent, not as a review (#42).
-			_ = p.signer.Revoke(o.ApprovalID)
-			res.Responded = append(res.Responded, o.ChangeID)
-		}
-		if o.Kind == outbox.KindCreatePR {
-			// The approval is through: none of it is to be sent again. Failing to note it
-			// leaves only what the store's states guard. With a review request after it, only
-			// the push and the create are (request-reviewers design.md 5.2), the approval
-			// when the request is through.
-			if hasRequest {
-				_ = p.signer.Revoke(revokeID(o.ApprovalID, 1))
-				_ = p.signer.Revoke(revokeID(o.ApprovalID, 2))
-			} else {
-				_ = p.signer.Revoke(o.ApprovalID)
-			}
-			res.PRNumber, res.PRURL, res.PRFound = o.Result.Number, termsafe.String(o.Result.URL), r.Found
-		}
-		if o.Kind == outbox.KindRequest && o.ApprovalKind != outbox.ApprovalRespond && o.ApprovalKind != outbox.ApprovalMerge {
-			_ = p.signer.Revoke(o.ApprovalID)
-		}
-		return true, "", nil
-	}
-	return false, termsafe.String(o.Result.Message), nil
-}
-
-// signLink signs the link of the change to the pull request its create just made, in the
-// transaction that records the create done (openspec/changes/archive/2026-12-04-review-response design.md
-// 2.5: the user approved it). A key that cannot sign leaves the link unsigned: the user
-// links it again with L.
-func (p *Publish) signLink(tx Tx, changeID string) error {
-	if p.linker == nil {
-		return nil
-	}
-	c, err := tx.Change(changeID)
-	if err != nil {
-		return err
-	}
-	m, _, err := tx.RepoMeta()
-	if err != nil {
-		return err
-	}
-	link := review.LinkOf(c, m)
-	if !link.Complete() {
-		return nil
-	}
-	sig, err := p.linker.SignLink(link.Message())
-	if err != nil {
-		return nil
-	}
-	return tx.SetPRLinkSig(changeID, sig)
 }
 
 // WithLinkSigner makes a pull request made by a create be linked with a signature.

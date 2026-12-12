@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // ghEnv is the test's environment with a fake gh first in PATH: it writes its mark to
@@ -17,9 +18,7 @@ func ghEnv(t *testing.T) (env.Env, func() bool) {
 	bin := t.TempDir()
 	mark := filepath.Join(t.TempDir(), "gh-ran")
 	script := "#!/bin/sh\n: > \"$YUGAO_GH_MARK\"\necho 'not a token'\n"
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(bin, "gh"), script)
 	setVar(t, "PATH", bin+string(os.PathListSeparator)+tget(t, "PATH"))
 	setVar(t, "YUGAO_GH_MARK", mark)
 	ran := func() bool {
