@@ -21,7 +21,9 @@ import (
 
 // Attacks on the status's reviews through wire (openspec/changes/archive/2026-12-08-status-reviews design.md
 // 2・3・4・7・9 章). The tests' names have "Status" so that the one folders.toml is not
-// shared by two of them at once.
+// shared by two of them at once. The gap's rules on a gate in memory (the scopes, a clock
+// set back, a pause and points bounded, the CLI's and the MCP server's own gaps) are tested
+// in internal/app, and the rows' bounds in internal/readmodel (#137).
 
 type reviewsFx struct {
 	f      *pubFixture
@@ -328,32 +330,6 @@ func TestAttackStatusReviewsMCPCountsOnlyAReading(t *testing.T) {
 	}
 }
 
-// The CLI and the MCP server have their own gap: both are ok one after the other.
-func TestAttackStatusReviewsCLIAndMCPHaveTheirOwnGap(t *testing.T) {
-	t.Parallel()
-	x := newReviewsFx(t)
-	f := x.f
-	cli := x.read(t, f.repo.Dir, f.stateDir)
-	if cli.State != readmodel.ReviewsOK {
-		t.Fatalf("cli = %+v", cli)
-	}
-	s := f.openMCP(t)
-	st, err := s.Status.ReadWithReviews(ctx)
-	if err != nil || st.Reviews.State != readmodel.ReviewsOK {
-		t.Fatalf("mcp = %+v %v", st.Reviews, err)
-	}
-	if st.Reviews.External != true {
-		t.Error("not external")
-	}
-	// Each is within its gap now.
-	if again := x.read(t, f.repo.Dir, f.stateDir); again.State != readmodel.ReviewsWait {
-		t.Errorf("cli again = %+v", again)
-	}
-	if st, _ = s.Status.ReadWithReviews(ctx); st.Reviews.State != readmodel.ReviewsWait {
-		t.Errorf("mcp again = %+v", st.Reviews)
-	}
-}
-
 // The gap's file that may not be used: GitHub is not asked.
 func TestAttackStatusReviewsGateFileRefused(t *testing.T) {
 	t.Parallel()
@@ -514,59 +490,6 @@ func TestAttackStatusReviewsConcurrentReadingsAskOnce(t *testing.T) {
 	}
 }
 
-// Another folder (another scope) is read within the minute; the clock set back is not a gap.
-func TestAttackStatusReviewsScopesAndClock(t *testing.T) {
-	t.Parallel()
-	x := newReviewsFx(t)
-	state := x.state(t)
-	x.read(t, x.folder, state)
-	// The same scope, with its time set a day ahead (a clock set back): read again.
-	b, _ := os.ReadFile(gateFile(state))
-	var d map[string]any
-	_ = json.Unmarshal(b, &d)
-	reads := d["reads"].(map[string]any)
-	for k := range reads {
-		reads[k] = time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)
-	}
-	nb, _ := json.Marshal(d)
-	if err := os.WriteFile(gateFile(state), nb, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if r := x.read(t, x.folder, state); r.State != readmodel.ReviewsOK {
-		t.Errorf("a reading ahead of now is a gap: %+v", r)
-	}
-	// And the same scope 61 seconds later.
-	d["reads"] = func() map[string]any {
-		m := map[string]any{}
-		for k := range reads {
-			m[k] = time.Now().Add(-61 * time.Second).UTC().Format(time.RFC3339)
-		}
-		return m
-	}()
-	nb, _ = json.Marshal(d)
-	_ = os.WriteFile(gateFile(state), nb, 0o600)
-	if r := x.read(t, x.folder, state); r.State != readmodel.ReviewsOK {
-		t.Errorf("61 seconds: %+v", r)
-	}
-}
-
-// A pause written ten hours ahead waits at most 15 minutes.
-func TestAttackStatusReviewsFarPauseIsCut(t *testing.T) {
-	t.Parallel()
-	x := newReviewsFx(t)
-	state := x.state(t)
-	os.MkdirAll(state, 0o700)
-	until := time.Now().Add(10 * time.Hour).UTC().Format(time.RFC3339)
-	if err := os.WriteFile(gateFile(state), []byte(`{"version":1,"until":"`+until+`","backoff_sec":900}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	n0 := x.asked()
-	r := x.read(t, x.folder, state)
-	if r.State != readmodel.ReviewsWait || r.RetryAfterSec > 15*60 || x.asked() != n0 {
-		t.Errorf("reviews = %+v", r)
-	}
-}
-
 // GitHub's rate limit writes the pause; the next reading waits; another one doubles it.
 func TestAttackStatusReviewsRateLimitPause(t *testing.T) {
 	t.Parallel()
@@ -615,40 +538,6 @@ func TestAttackStatusReviewsRateLimitPause(t *testing.T) {
 	}
 }
 
-// GitHub's points under a fifth: wait, not asked.
-func TestAttackStatusReviewsLowPointsWait(t *testing.T) {
-	t.Parallel()
-	x := newReviewsFx(t)
-	state := x.state(t)
-	x.others.Remaining(500)
-	if r := x.read(t, x.folder, state); r.State != readmodel.ReviewsOK {
-		t.Fatalf("first = %+v", r)
-	}
-	// Another scope's reading (the minute is of the scope) is held by the points.
-	os.WriteFile(gateFile(state), mustJSON(t, map[string]any{"version": 1, "rate": map[string]any{
-		"remaining": 500, "limit": 5000, "reset_at": time.Now().Add(30 * time.Minute).UTC().Format(time.RFC3339)}}), 0o600)
-	n := x.asked()
-	r := x.read(t, x.folder, state)
-	if r.State != readmodel.ReviewsWait || x.asked() != n {
-		t.Errorf("low points = %+v", r)
-	}
-	// A reset far ahead is cut to an hour.
-	os.WriteFile(gateFile(state), mustJSON(t, map[string]any{"version": 1, "rate": map[string]any{
-		"remaining": 1, "limit": 5000, "reset_at": time.Now().Add(100 * time.Hour).UTC().Format(time.RFC3339)}}), 0o600)
-	if r = x.read(t, x.folder, state); r.State != readmodel.ReviewsWait || r.RetryAfterSec > 3600+5 {
-		t.Errorf("far reset = %+v", r)
-	}
-}
-
-func mustJSON(t *testing.T, v any) []byte {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
-}
-
 // Titles, logins and teams come from GitHub: nothing a terminal obeys, and bounded.
 func TestAttackStatusReviewsHostileTextIsClean(t *testing.T) {
 	t.Parallel()
@@ -688,65 +577,5 @@ func TestAttackStatusReviewsHostileTextIsClean(t *testing.T) {
 	}
 	if len(b) > readmodel.MaxReviewsJSON {
 		t.Errorf("%d bytes", len(b))
-	}
-}
-
-// A hostile reviewing change and answered count (the store is writable from a sandbox).
-func TestAttackStatusReviewsHostileReviewingChange(t *testing.T) {
-	t.Parallel()
-	long := strings.Repeat("c", 500)
-	repos := []readmodel.CrossRepo{{Name: "repo",
-		Theirs:         map[int]string{7: "\x1b[31mid‮" + long, 8: "", 9: "ok"},
-		TheirsAwaiting: map[int]int{7: 1 << 40, 9: -5}}}
-	o := readmodel.Others{ReadAt: time.Now(), PRs: []readmodel.OtherPR{
-		{Repo: "repo", Number: 7, Title: "\x1b[31ma" + strings.Repeat("t", 1000), Author: "x‮" + long, Ask: "direct"},
-		{Repo: "repo", Number: 8, Title: "b", Author: "y", Ask: "weird"},
-		{Repo: "repo", Number: 9, Title: "c", Author: "z", Ask: "none"}}}
-	r := readmodel.ReviewsOf(o, repos)
-	b, _ := json.Marshal(r)
-	if hostile(string(b)) {
-		t.Errorf("hostile text in %s", b)
-	}
-	if got := r.PRs[0]; len([]rune(got.ReviewingChange)) > 64 || got.Answered != readmodel.MaxReviewAnswered {
-		t.Errorf("row 0 = %+v", got)
-	}
-	if len([]rune(r.PRs[0].Title)) > 256 || len([]rune(r.PRs[0].Author)) > 64 {
-		t.Errorf("row 0 not clipped: %d, %d", len([]rune(r.PRs[0].Title)), len([]rune(r.PRs[0].Author)))
-	}
-	if r.PRs[1].ReviewingChange != "" || r.PRs[1].Ask != "none" {
-		t.Errorf("row 1 = %+v", r.PRs[1])
-	}
-	if r.PRs[2].Answered != 0 {
-		t.Errorf("row 2 = %+v", r.PRs[2])
-	}
-}
-
-// 600 pull requests of 4-byte letters: 200 rows and More, in 192 KiB.
-func TestAttackStatusReviewsManyAndBigRows(t *testing.T) {
-	t.Parallel()
-	big := strings.Repeat("𠮷", 1000)
-	var prs []readmodel.OtherPR
-	for i := 0; i < 600; i++ {
-		var teams []string
-		for j := 0; j < 50; j++ {
-			teams = append(teams, big)
-		}
-		prs = append(prs, readmodel.OtherPR{Repo: "repo", Number: i + 1, Title: big, Author: big, Ask: "team", Teams: teams})
-	}
-	r := readmodel.ReviewsOf(readmodel.Others{ReadAt: time.Now(), PRs: prs}, nil)
-	b, _ := json.Marshal(r)
-	if len(b) > readmodel.MaxReviewsJSON {
-		t.Errorf("%d bytes", len(b))
-	}
-	if len(r.PRs) > readmodel.MaxReviewPRs || len(r.PRs)+r.More != 600 {
-		t.Errorf("rows %d more %d", len(r.PRs), r.More)
-	}
-	var plain []readmodel.OtherPR
-	for i := 0; i < 600; i++ {
-		plain = append(plain, readmodel.OtherPR{Repo: "repo", Number: i + 1, Title: "t", Author: "a", Ask: "none"})
-	}
-	r = readmodel.ReviewsOf(readmodel.Others{PRs: plain}, nil)
-	if len(r.PRs) != 200 || r.More != 400 || r.Counts.None != 200 {
-		t.Errorf("rows %d more %d counts %+v", len(r.PRs), r.More, r.Counts)
 	}
 }
