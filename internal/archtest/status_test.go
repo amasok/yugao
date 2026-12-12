@@ -38,8 +38,14 @@ func TestStatusOnlyReads(t *testing.T) {
 	}
 }
 
-// statusReadsRegistration are the uses of workspace or xdg in RepoStatus and oneRepo's
-// methods.
+// registrationNames are wire's names that read the registration (the adapters of
+// workspace.Book), and the old ones of folders.toml.
+var registrationNames = map[string]bool{
+	"registryAdapter": true, "registryPeeker": true, "registrySyncers": true, "folders": true, "peeker": true,
+}
+
+// statusReadsRegistration are the uses of workspace or xdg, or of registrationNames, in
+// RepoStatus and oneRepo's methods.
 func statusReadsRegistration(f *ast.File) []string {
 	var bad []string
 	for _, d := range f.Decls {
@@ -58,11 +64,11 @@ func statusReadsRegistration(f *ast.File) []string {
 		}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
 			if sel, ok := n.(*ast.SelectorExpr); ok {
-				if id, ok := sel.X.(*ast.Ident); ok && (id.Name == "workspace" || id.Name == "xdg" || id.Name == "folders" || id.Name == "peeker") {
+				if id, ok := sel.X.(*ast.Ident); ok && (id.Name == "workspace" || id.Name == "xdg" || registrationNames[id.Name]) {
 					bad = append(bad, id.Name+"."+sel.Sel.Name)
 				}
 			}
-			if id, ok := n.(*ast.Ident); ok && (id.Name == "folders" || id.Name == "peeker") {
+			if id, ok := n.(*ast.Ident); ok && registrationNames[id.Name] {
 				bad = append(bad, id.Name)
 			}
 			return true
@@ -103,7 +109,7 @@ var othersGateNames = map[string]bool{
 // and any added later) is refused.
 var reviewsMayUse = map[string]bool{
 	"Option": true, "options": true, "othersReader": true, "registeredRepo": true,
-	"registryAdapter": true, "regCache": true, "newRegCache": true,
+	"registryAdapter": true,
 }
 
 // storeFields are the fields and methods of wire's values that lead to a store or to the
@@ -240,15 +246,13 @@ func a() { ak.New(""); ak.NewOthersGate("") }`, "uses approvalkey.New"},
 import . "github.com/amasok/yugao/internal/approvalkey"
 func a() { New("") }`, "imports github.com/amasok/yugao/internal/approvalkey with a dot"},
 		{`package wire
-func a() { _ = peeker{} }`, "uses peeker"},
+func a() { _ = storeFailed }`, "uses storeFailed"},
 		{`package wire
 func a() { _ = registryPeeker{} }`, "uses registryPeeker"},
 		{`package wire
 func a() { _ = registrySyncers{} }`, "uses registrySyncers"},
 		{`package wire
 func a() { _ = readOnly{""} }`, "uses readOnly"},
-		{`package wire
-func a(f *workspace.Folder) { _ = syncers{f: f} }`, "uses syncers"},
 		{`package wire
 func a() { _ = keyAdapter{nil}; _ = linkVerifier{nil} }`, "uses keyAdapter"},
 		{`package wire
@@ -294,13 +298,23 @@ func a(s *Services) { _ = s }`, "uses Services"},
 func TestStatusRuleCatchesViolations(t *testing.T) {
 	src := `package wire
 func RepoStatus(c string) *app.Status { f, _ := workspace.New(xdg.ConfigDir(), c); return app.NewStatus("repo", folders{f}, peeker{f}, nil) }
-func (o oneRepo) Load() {}
+func (o oneRepo) Load() { _ = registryAdapter{}; _ = registryPeeker{} }
 func other() { workspace.New("", "") }`
 	f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := statusReadsRegistration(f); len(got) < 4 {
+	got := statusReadsRegistration(f)
+	if len(got) < 6 {
 		t.Errorf("found %v", got)
+	}
+	for _, want := range []string{"registryAdapter", "registryPeeker"} {
+		found := false
+		for _, g := range got {
+			found = found || g == want
+		}
+		if !found {
+			t.Errorf("%q not found in %v", want, got)
+		}
 	}
 }

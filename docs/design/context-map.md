@@ -98,7 +98,7 @@ adapter は app を import できない (archtest) ので、adapter の型・エ
 ### 横断 → ローカルの保存・ホストのファイル
 
 - 登録は `internal/workspace` が読み書きし、app は `Registry`・`PlannedRegistry`・`RepoRegistry` のポートで受ける。登録したリポジトリの store は `Peeker` (読むだけ) と `Syncers` (自分の PR の取り込みだけ書く) のポートで開く。横断の画面は GitHub に書かない ([ADR 0111](adr/0111-cross-repo-view.md)・[0113](adr/0113-global-registry-and-bare-worktrees.md))。
-- 今の形の注意: ポートの実装 (`registryAdapter`・`folders`、`registryPeeker`・`peeker` など) が `internal/wire/cross.go` にあり、repos.toml 用と folders.toml 用が対になって 2 組ある。作業ツリーの持ち主の確かめ (`wire/registered.go`) も wire にある。`Registry` は `app.Registration` などの app の型を返し、`Syncers.Open` は `*app.Sync` を返すので、adapter を丸ごと workspace には移せない。処理と確かめは workspace に寄せ、app の型への写しだけを wire に薄く残すのが本来の形 (見直しの報告の C11)。
+- 登録の読み書きは workspace の 1 つの interface `Book` (`book.go`: Load・Lookup・Scan・Add・Remove・Worktrees・SetWorktrees) を通す。実装 `CachedBook` は repos.toml (無い間は folders.toml を読むだけ。初めて書くときにロックの中で移す) を読み、設定のフォルダ・repos.toml・folders.toml の `Lstat` の印が変わらない間は読んだものを使い回す。`Registry` は `app.Registration` などの app の型を返し、`Syncers.Open` は `*app.Sync` を返すので、wire には app の型への写し (`internal/wire/cross.go` の `registryAdapter`・`registryPeeker`・`registrySyncers` の 1 組) だけを残す (見直しの報告の C11、#146)。作業ツリーの持ち主の確かめは git を動かすので `gitrepo.OwnTree` (`owntree.go`) にあり、wire の `checkOwnTree` はそれを `ErrForeignGitDir` にするだけ。
 
 ### Web の承認 → 送り出し
 

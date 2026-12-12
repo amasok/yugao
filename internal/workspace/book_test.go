@@ -1,0 +1,114 @@
+//go:build !windows
+
+package workspace
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// The Book (#146): its kept Load is read again when the registration's files change,
+// whoever changes them, and its own changes are seen at once.
+func TestBookSeesChanges(t *testing.T) {
+	t.Parallel()
+	x := newReg(t)
+	b := NewBook(x.r, nil)
+	if es, err := b.Load(); err != nil || len(es.Repos) != 0 {
+		t.Fatalf("empty: %+v %v", es, err)
+	}
+	if err := b.Add(Entry{GitHub: "acme/one"}); err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := b.Lookup("acme/one"); !ok || e.GitHub != "acme/one" {
+		t.Fatalf("Lookup after Add = %+v %v", e, ok)
+	}
+	// Another process (another Registry) adds an entry: the file's size changes.
+	if err := NewRegistry(x.cfg, "").Add(Entry{GitHub: "acme/two"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.Lookup("acme/two"); !ok {
+		t.Fatal("an entry written by another process is not seen")
+	}
+	if err := b.Remove("acme/one"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.Lookup("acme/one"); ok {
+		t.Fatal("a removed entry is still seen")
+	}
+	if err := b.SetWorktrees(".worktrees"); err != nil {
+		t.Fatal(err)
+	}
+	if es, _ := b.Load(); es.Planned != ".worktrees" {
+		t.Fatalf("Planned = %q", es.Planned)
+	}
+}
+
+// A refused repos.toml is not kept: once it is mended, the next Load reads it.
+func TestBookDoesNotKeepRefused(t *testing.T) {
+	t.Parallel()
+	x := newReg(t)
+	b := NewBook(x.r, nil)
+	if err := b.Add(Entry{GitHub: "acme/one"}); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(x.cfg, ReposFile)
+	good, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("not = [toml"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if es, err := b.Load(); err != nil || es.Refused == "" {
+		t.Fatalf("broken repos.toml: %+v %v", es, err)
+	}
+	if _, ok := b.Lookup("acme/one"); ok {
+		t.Fatal("Lookup in a refused registration")
+	}
+	if err := os.WriteFile(p, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := b.Lookup("acme/one"); !ok {
+		t.Fatal("the mended repos.toml is not read")
+	}
+}
+
+// With no launched folder, Scan is refused and Folder is "".
+func TestBookWithoutFolder(t *testing.T) {
+	t.Parallel()
+	b := NewBook(newReg(t).r, nil)
+	if b.Folder() != "" {
+		t.Errorf("Folder = %q", b.Folder())
+	}
+	if _, err := b.Scan(); !errors.Is(err, fs.ErrInvalid) {
+		t.Errorf("Scan = %v", err)
+	}
+}
+
+// With a launched folder, Scan reads what is right under it.
+func TestBookScan(t *testing.T) {
+	t.Parallel()
+	x := newReg(t)
+	dir := x.folder(t, "work", "")
+	f, err := New(x.cfg, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "web", ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b := NewBook(x.r, f)
+	if b.Folder() != f.Path() {
+		t.Errorf("Folder = %q, want %q", b.Folder(), f.Path())
+	}
+	s, err := b.Scan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Candidates) != 1 || s.Candidates[0].Name != "web" {
+		t.Errorf("Scan = %+v", s)
+	}
+}
