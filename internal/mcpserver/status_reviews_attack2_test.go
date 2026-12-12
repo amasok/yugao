@@ -77,17 +77,22 @@ func TestAttackGetStatusReviewsIsNotAWrite(t *testing.T) {
 	if asked == 0 {
 		t.Fatal("GitHub was not asked")
 	}
+	start := time.Now()
 	for i := 1; i < writesPerHour+100; i++ {
 		res := call(t, cs, "get_status", map[string]any{"reviews": true}, nil)
 		if res.IsError {
 			t.Fatalf("call %d: %s", i, text(res))
 		}
 	}
-	if n := len(fake.Queries()); n != asked {
-		t.Errorf("GitHub was asked %d more times", n-asked)
+	// One reading is let through every 60 seconds (app's othersGap): on a busy machine the
+	// calls take longer than that (70 seconds under the full -race run, #127), and each
+	// gap that passed lets one more reading go. Without the gap, there would be hundreds.
+	gaps := int(time.Since(start) / (60 * time.Second))
+	if n := len(fake.Queries()); n < asked || n > asked*(1+gaps) {
+		t.Errorf("GitHub was asked %d more times (%d gaps passed)", n-asked, gaps)
 	}
-	if after := agentSyncCount(t, state); after != before+1 {
-		t.Errorf("agent-sync.json: %d -> %d", before, after)
+	if after := agentSyncCount(t, state); after < before+1 || after > before+1+gaps {
+		t.Errorf("agent-sync.json: %d -> %d (%d gaps passed)", before, after, gaps)
 	}
 	mustCall(t, cs, "update_description", map[string]any{"change": id, "title": "書ける"}, nil)
 }
