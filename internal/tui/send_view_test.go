@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -23,11 +24,11 @@ func reviewSendOf(m *Model) *reviewSendView { return viewOf[*reviewSendView](m) 
 // records the again of each reading and what was approved.
 type fakeSender struct {
 	Publisher
-	mu       sync.Mutex
-	again    []bool
-	replies  []readmodel.RespondPreview
-	reviews  []readmodel.ReviewPreview
-	reviewPV readmodel.ReviewPreview
+	mu      sync.Mutex
+	again   []bool
+	replies []readmodel.RespondPreview
+	reviews []readmodel.ReviewPreview
+	fail    error // what the approvals give back
 }
 
 func (f *fakeSender) PrepareRespond(_ context.Context, _ actor.Actor, id string, again bool) (readmodel.RespondPreview, error) {
@@ -41,7 +42,7 @@ func (f *fakeSender) ApproveRespond(_ context.Context, _ actor.Actor, pv readmod
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.replies = append(f.replies, pv)
-	return nil, nil
+	return nil, f.fail
 }
 
 func (f *fakeSender) PrepareReview(_ context.Context, _ actor.Actor, id string, again bool) (readmodel.ReviewPreview, error) {
@@ -55,7 +56,7 @@ func (f *fakeSender) ApproveReview(_ context.Context, _ actor.Actor, pv readmode
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reviews = append(f.reviews, pv)
-	return nil, nil
+	return nil, f.fail
 }
 
 func (f *fakeSender) agains() []bool {
@@ -169,13 +170,14 @@ func TestSendViewOnModel(t *testing.T) {
 	}
 
 	// drafted reads it again as the screen was asked (again when approving again).
-	sendOf(m).pv.Reapprove = true
 	dv, ok := m.top().(draftView)
 	if !ok {
 		t.Fatal("the screen to send is no draftView")
 	}
 	m.update(dv.drafted(m)())
-	if got := p.agains(); len(got) != 1 || !got[0] {
+	sendOf(m).pv.Reapprove = true
+	m.update(m.top().(draftView).drafted(m)())
+	if got := p.agains(); len(got) != 2 || got[0] || !got[1] {
 		t.Errorf("read again with again %v", got)
 	}
 
@@ -300,5 +302,23 @@ func TestSendViewsDoneUnderAnother(t *testing.T) {
 	m.update(approve())
 	if reviewSendOf(m) != nil || m.cur() != scrMerge || len(m.stack) != 3 {
 		t.Fatalf("review approved: %v", m.stack)
+	}
+	keyCmd(m, "esc")
+
+	// An approval that fails (not for a change seen) closes the screen too, saying why.
+	p.fail = errors.New("送れません")
+	m.update(respPrepMsg{id: c.ov.ID, pv: respPV(c.ov.ID)})
+	approve = keyCmd(m, "y")
+	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	m.update(approve())
+	if sendOf(m) != nil || m.cur() != scrMerge || len(m.stack) != 3 || !m.isErr || m.status != "送れません" {
+		t.Fatalf("replies failed: %v status %q", m.stack, m.status)
+	}
+	keyCmd(m, "esc")
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+	approve = keyCmd(m, "y")
+	m.update(approve())
+	if reviewSendOf(m) != nil || m.cur() != scrOverview || !m.isErr || m.status != "送れません" {
+		t.Fatalf("review failed: %v status %q", m.stack, m.status)
 	}
 }

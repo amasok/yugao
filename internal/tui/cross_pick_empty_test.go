@@ -13,7 +13,7 @@ func TestPickEmptyKeepsCursorAtZero(t *testing.T) {
 	t.Parallel()
 	end := tea.KeyPressMsg{Code: tea.KeyEnd}
 	for _, keys := range [][]tea.KeyPressMsg{{keyMsg("j")}, {keyDown}, {keyMsg("G")}, {end}, {keyMsg("ctrl+f")},
-		{keyMsg("G"), keyMsg("j"), keyMsg("k")}} {
+		{keyMsg("G"), keyMsg("j"), keyMsg("k")}, {keyMsg("/"), keyDown}} {
 		c := newPickModel()
 		for _, k := range keys {
 			c.pickKey(k)
