@@ -377,7 +377,11 @@ func TestSendViewsReadAgainUnderAnother(t *testing.T) {
 	if reviews != 1 || m.cur() != scrReviewSend || reviewSendOf(m).loading || len(m.stack) != 4 {
 		t.Fatalf("review read again under the merge: %v (%d screens to send)", m.stack, reviews)
 	}
-	keyCmd(m, "esc")
+	p.fail = nil
+	if approve = keyCmd(m, "y"); approve == nil {
+		t.Fatalf("y on the review read again: status %q", m.status)
+	}
+	m.update(approve())
 	keyCmd(m, "esc")
 	if m.cur() != scrOverview || reviewSendOf(m) != nil {
 		t.Fatalf("back from the merge: %v", m.stack)
