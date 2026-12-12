@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -118,7 +119,10 @@ func TestCrossCloseAttackLateEntered(t *testing.T) {
 	<-opening
 	r.c.Close()
 	close(release)
-	time.Sleep(time.Second) // the program handles the opened repository
+	// The program handles the opened repository: its screen shows. (A second on the clock
+	// was too short for opening the store on a busy machine, #149: the count was then 0
+	// because Close ran before the repository was gone into.)
+	r.waitFor(filepath.Base(cf.folder) + " ›")
 	r.c.Close()
 	if closed.Load() != 1 {
 		t.Errorf("a store opened after Close was closed %d times, want 1 (it stays open)", closed.Load())

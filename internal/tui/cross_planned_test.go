@@ -48,9 +48,13 @@ func plannedFolder(t *testing.T) (*crossFolder, CrossOptions) {
 }
 
 // cursorTo moves the cursor with keys (processed in order, so that the enter sent after
-// them is on the same row) and waits until its row has want.
+// them is on the same row) and waits until its row has want. It first waits until nothing
+// on the view is being read: enter on a planned branch whose repository has not been read
+// yet only says it is being read (askPlanned), and the planned rows can show before the
+// repository's reading comes back on a busy machine (#149).
 func (r *crossRun) cursorTo(want string, keys ...string) {
 	r.t.Helper()
+	r.waitUntil("every reading back", screenWait, func(s string) bool { return !strings.Contains(s, "読んでいます…") })
 	r.key(keys...)
 	r.waitUntil("the cursor on "+want, screenWait, func(s string) bool {
 		for _, l := range strings.Split(s, "\n") {

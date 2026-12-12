@@ -128,22 +128,29 @@ func TestMarkdownHostileBodies(t *testing.T) {
 	r := start(t, f.options())
 	r.waitFor("feat/x → main")
 	r.key("enter")
-	r.waitFor("d 差分")
+	// The overview read (its list of threads shows): t is not taken while it is being read,
+	// and on a busy machine it was not yet read when "d 差分" (on the keys' line from the
+	// start) showed (#149). Each key below waits for the screen it goes to, not a time.
+	r.waitFor("スレッド (")
 	for i := 0; i < 3; i++ {
 		time.Sleep(100 * time.Millisecond)
 		assertTermSafe(t, "overview", r.raw())
 	}
 	r.key("m")
 	assertTermSafe(t, "overview raw", r.raw())
+	const threadsKeys, threadKeys = "enter 開く  C 全体のコメント  q 戻る", "r 返信"
 	r.key("t")
-	r.waitFor("スレッド (")
+	r.waitFor(threadsKeys)
 	for i := 0; i < 2; i++ {
 		r.key("enter")
+		r.waitFor(threadKeys)
 		time.Sleep(300 * time.Millisecond)
 		assertTermSafe(t, "thread", r.raw())
 		r.key("m")
 		assertTermSafe(t, "thread raw", r.raw())
-		r.key("m", "q", "j")
+		r.key("m", "q")
+		r.waitFor(threadsKeys)
+		r.key("j")
 	}
 	r.key("q")
 	r.waitFor("d 差分")
