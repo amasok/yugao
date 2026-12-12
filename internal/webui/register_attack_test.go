@@ -445,11 +445,16 @@ func TestAttackRegisterBadOrigins(t *testing.T) {
 // timeout must not turn it into an error: the TUI looks at Interrupted.
 func TestAttackRegisterTimeoutAfterKey(t *testing.T) {
 	t.Parallel()
-	// (the timeout is long next to the registration, which takes longer when the tests run
-	// in parallel on few CPUs)
-	c := startReg(t, RegisterOptions{Timeout: 2 * time.Second})
+	// (the timeout's timer is a fakeTimers, faketimer_test.go: the registration may take
+	// longer than the timeout on a loaded machine, #149)
+	const timeout = 2 * time.Second
+	ft := &fakeTimers{}
+	c := startReg(t, RegisterOptions{Timeout: timeout, afterFunc: ft.afterFunc})
 	c.register()
-	time.Sleep(2500 * time.Millisecond)
+	ft.advance(timeout + 500*time.Millisecond)
+	if ft.firedCount() != 1 {
+		t.Fatal("the timeout did not run")
+	}
 	cred, err := received(t, c.reg)
 	if err != nil || len(cred.ID) == 0 {
 		t.Fatalf("Received after the timeout = %v", err)

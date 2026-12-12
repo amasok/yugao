@@ -70,6 +70,28 @@ type Options struct {
 	VersionChanged func(ctx context.Context) bool
 	// VersionPoll is how often VersionChanged is asked: VersionPoll unless set (the tests).
 	VersionPoll time.Duration
+
+	// afterFunc makes the idle stop's timer: time.AfterFunc unless a test sets its own,
+	// which it fires itself (so a loaded machine does not stop the server early, #149).
+	afterFunc afterFuncHook
+}
+
+// stopTimer is the part of *time.Timer that the idle stop and the registration's timeout
+// use.
+type stopTimer interface {
+	Reset(d time.Duration) bool
+	Stop() bool
+}
+
+// afterFuncHook is a time.AfterFunc of the tests.
+type afterFuncHook func(d time.Duration, f func()) stopTimer
+
+// afterFunc is hook(d, f), or time.AfterFunc(d, f) when hook is nil (outside the tests).
+func afterFunc(hook afterFuncHook, d time.Duration, f func()) stopTimer {
+	if hook != nil {
+		return hook(d, f)
+	}
+	return time.AfterFunc(d, f)
 }
 
 // Publisher is what the server runs on of *app.Publish (#147): the screens, their binding
@@ -99,7 +121,7 @@ type Server struct {
 	http   *http.Server
 	lns    []net.Listener
 	done   chan struct{}
-	idle   *time.Timer
+	idle   stopTimer
 
 	mu          sync.Mutex
 	set         *screenSet
@@ -140,7 +162,7 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	s.http = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
 		IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 		BaseContext: func(net.Listener) context.Context { return s.ctx }}
-	s.idle = time.AfterFunc(opt.Idle, s.stop)
+	s.idle = afterFunc(opt.afterFunc, opt.Idle, s.stop)
 	if opt.VersionChanged != nil {
 		go s.watchVersion()
 	}

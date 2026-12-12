@@ -241,12 +241,15 @@ func TestListensOnLoopbackOnly(t *testing.T) {
 	}
 }
 
-// No POST for Idle stops the server; a POST puts it off.
+// No POST for Idle stops the server; a POST puts it off. This one runs on the wall clock
+// (time.AfterFunc, the default): its server is not logged in, so nothing has to happen
+// before the 300ms run out, however loaded the machine is.
 func TestIdleStops(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, func(o *Options) { o.Idle = 300 * time.Millisecond })
+	f := newFixture(t)
+	srv := f.start(Options{Publish: f.s.Publish, Credentials: f.creds, Now: f.now.Now, Idle: 300 * time.Millisecond})
 	select {
-	case <-f.srv.Done():
+	case <-srv.Done():
 	case <-time.After(10 * time.Second):
 		t.Fatal("the idle server did not stop")
 	}
@@ -256,19 +259,33 @@ func TestIdleStops(t *testing.T) {
 // user who only reads is not cut off (putOffIdle: gap_attack_test.go).
 func TestIdlePutOffByGets(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, func(o *Options) { o.Idle = putOffIdle })
-	until := time.Now().Add(2*putOffIdle + 500*time.Millisecond)
-	for i := 0; time.Now().Before(until); i++ {
-		path := "/api/screens"
-		if i%2 == 1 {
-			path = "/api/results/none"
+	idlePutOffByGets(t, "/api/screens", "/api/results/none")
+}
+
+// idlePutOffByGets reads paths in turn, each a moment before the idle stop is due, for
+// longer than twice putOffIdle: the server must not stop. With no GET for putOffIdle after
+// that, it stops. The idle's timer is a fakeTimers: a GET that took long on a loaded
+// machine does not move it (#149).
+func idlePutOffByGets(t *testing.T, paths ...string) {
+	t.Helper()
+	ft := &fakeTimers{}
+	f := newFixture(t, withFakeIdle(ft, putOffIdle))
+	const step = putOffIdle - time.Millisecond
+	var read time.Duration
+	for i := 0; read < 2*putOffIdle+500*time.Millisecond; i++ {
+		path := paths[i%len(paths)]
+		ft.advance(step)
+		read += step
+		mustNotHaveFired(t, ft, "before "+path+" was read")
+		if code, b := f.req(f.hc, f.srv, http.MethodGet, path, nil); code == http.StatusForbidden {
+			t.Fatalf("GET %s = %d %s", path, code, b)
 		}
-		f.req(f.hc, f.srv, http.MethodGet, path, nil)
-		select {
-		case <-f.srv.Done():
-			t.Fatalf("stopped while %s was being read", path)
-		case <-time.After(100 * time.Millisecond):
-		}
+	}
+	ft.advance(step)
+	mustNotHaveFired(t, ft, "a moment before putOffIdle after the last GET")
+	ft.advance(time.Millisecond)
+	if ft.firedCount() != 1 {
+		t.Fatal("the idle stop did not run putOffIdle after the last GET")
 	}
 	select {
 	case <-f.srv.Done():
