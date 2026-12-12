@@ -286,7 +286,6 @@ func TestAttackConcurrentFirstOpen(t *testing.T) {
 
 // What the store made is 0700 / 0600 even under a loose umask.
 func TestAttackLooseUmask(t *testing.T) {
-	t.Parallel()
 	old := syscall.Umask(0)
 	t.Cleanup(func() { syscall.Umask(old) })
 	c := common(t)

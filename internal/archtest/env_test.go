@@ -570,6 +570,7 @@ var serialTests = map[string]map[string]string{
 		"TestAttackConcurrentFirstOpen":                            "opens at once within busyTimeout",
 		"TestOpenNewAttackRace":                                    "opens at once within busyTimeout",
 		"TestOpenNewExistingAttackRace":                            "opens at once within busyTimeout",
+		"TestAttackLooseUmask":                                     "syscall.Umask: the process's",
 		"TestAttackBlobIsTerminalSafe":                             storeMigrations,
 		"TestAttackBlobEdges":                                      storeMigrations,
 		"TestMigration3KeepsTheFirstStage":                         storeMigrations,
