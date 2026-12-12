@@ -14,7 +14,9 @@ import (
 
 // The MCP server starts another person's pull request only of the repository the user
 // registered in folders.toml (#50): the store's repo_meta and .git/config, which a sandbox
-// can write, name no other repository to read with the user's token.
+// can write, name no other repository to read with the user's token. Here: the registration
+// as wire reads it (folders.toml, the folder and the common directory); the use case's
+// check of it against repo_meta and .git/config is tested in internal/app (#137).
 
 // register registers the fixture's repository in the cross-repo view's folders.toml with
 // owner/name gh.
@@ -93,30 +95,6 @@ func TestMCPTheirsRegisteredStarts(t *testing.T) {
 	if c.HeadOID != w.head {
 		t.Errorf("head = %s, want %s", c.HeadOID, w.head)
 	}
-}
-
-func TestAttackMCPTheirsRepoMetaRewritten(t *testing.T) {
-	t.Parallel()
-	w := readyForMCP(t)
-	w.register(t, "octo/hello")
-	if _, err := w.rawDB(t).Exec(`UPDATE repo_meta SET owner = 'attacker', name = 'evil'`); err != nil {
-		t.Fatal(err)
-	}
-	m := w.openMCP(t)
-	w.refused(t, m, app.ErrTheirsRepoMismatch)
-}
-
-func TestAttackMCPTheirsRemoteRewritten(t *testing.T) {
-	t.Parallel()
-	w := readyForMCP(t)
-	w.register(t, "octo/hello")
-	// No repo_meta: the owner/name comes from .git/config.
-	if _, err := w.rawDB(t).Exec(`DELETE FROM repo_meta`); err != nil {
-		t.Fatal(err)
-	}
-	w.repo.Git("remote", "set-url", "origin", "https://github.com/attacker/evil.git")
-	m := w.openMCP(t)
-	w.refused(t, m, app.ErrTheirsRepoMismatch)
 }
 
 // The registration of another folder's repository of the same name does not count.
