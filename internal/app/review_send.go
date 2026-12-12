@@ -640,52 +640,33 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 	return ops, s, err
 }
 
-// sendReview sends v, the next operation of an approval to review, verified by sendOne.
-func (p *Publish) sendReview(ctx context.Context, v outbox.Verified, s opsState, c review.Change, m review.RepoMeta,
-	res *readmodel.SendResult) (bool, string, error) {
-	o := v.Op()
+// sendReview sends j's operation, the next of an approval to review, but for a reply to a
+// thread or a resolve (sendReviewThread).
+func (p *sender) sendReview(ctx context.Context, j sendJob) (bool, string, error) {
+	o, s, c, m, res := j.v.Op(), j.s, j.c, j.m, j.res
 	ap := o.Review
 	if ap == nil {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoReviewPayload.In(i18n.Default())}, res)
 	}
-	switch o.Kind {
-	case outbox.KindSubmitReview, outbox.KindPendingReview, outbox.KindReviewThread, outbox.KindReviewBody:
-	case outbox.KindReply, outbox.KindResolve:
-		return p.sendReviewThread(ctx, v, s, c, m, res)
-	default:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tUnknownOp.In(i18n.Default())}, res)
-	}
 	// The look first (design.md 3.3): before the fingerprint, so that what GitHub has is
 	// never sent again, whatever changed since.
-	seen := p.remote.LookReview(ctx, v)
+	seen := j.h.look(p, ctx, j.v)
 	if seen.Failed != nil {
 		return p.finish(ctx, o, *seen.Failed, res)
 	}
-	marked := o.Kind != outbox.KindPendingReview
-	if marked {
+	if j.h.collate != nil {
 		others, err := p.verifiedOthers(s.all, o)
 		if err != nil {
 			return false, "", err
 		}
-		var col outbox.Collation
-		switch o.Kind {
-		case outbox.KindSubmitReview:
-			col = outbox.CollateSubmit(o, others, seen.Comments, seen.Pending, p.remote.Now())
-		case outbox.KindReviewBody:
-			col = outbox.CollateBody(o, others, seen.Pending, seen.Comments, p.remote.Now())
-		default:
-			col = outbox.Collate(o, others, seen.Comments, p.remote.Now())
-		}
+		// A pending review of the viewer's that appeared after the approval holds a
+		// submit_review (collateSubmit).
+		col := j.h.collate(o, others, seen, p.remote.Now())
 		// A submit_review found in the pending review was not submitted: not recorded.
 		if found := col.Recordable(); len(found) > 0 {
 			if err := p.recordFound(ctx, found); err != nil {
 				return false, "", err
 			}
-		}
-		// A pending review of the viewer's appeared after the approval (made in the browser):
-		// GitHub allows one, so the review is held, not failed (design-review.md 3.3).
-		if o.Kind == outbox.KindSubmitReview && col.Verdict == outbox.SendNow && seen.Pending != nil {
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: ErrPendingExists.Error()}, res)
 		}
 		switch col.Verdict {
 		case outbox.FoundIt:
@@ -704,13 +685,9 @@ func (p *Publish) sendReview(ctx context.Context, v outbox.Verified, s opsState,
 			return false, tLooking.In(i18n.Default()), nil
 		}
 	}
-	switch {
-	case !seen.Found || seen.PullRequestID != ap.PRNodeID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tNotThisPR.In(i18n.Default())}, res)
-	case !seen.Open:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tPRNotOpenErr.In(i18n.Default())}, res)
-	case seen.HeadOID != ap.HeadOID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tAuthorPushed.In(i18n.Default())}, res)
+	// The approved pull request, open, at the head reviewed (reviewTarget).
+	if stop, done, msg, err := p.checkTarget(ctx, j, o, seen, ap.PRNodeID); stop {
+		return done, msg, err
 	}
 	cur, msg, err := p.reviewNow(ctx, o, c, m)
 	if err != nil {
@@ -723,55 +700,34 @@ func (p *Publish) sendReview(ctx context.Context, v outbox.Verified, s opsState,
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 			Message: changedAfter(joined(outbox.ReviewChanges(o.Kind, *ap, cur)))}, res)
 	}
-	viewer, err := p.remote.Viewer(ctx)
-	switch {
-	case err != nil:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
-	case viewer.ID != o.Viewer.ID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
-	}
-	if handled, done, msg, err := p.begin(ctx, &o, marked, res); handled {
+	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
 		return done, msg, err
 	}
-	var r outbox.Report
-	switch o.Kind {
-	case outbox.KindSubmitReview:
-		r = p.remote.SubmitReview(ctx, v)
-	case outbox.KindPendingReview:
-		body, err := p.bodyToMake(ctx, o, s.byApprov[o.ApprovalID], c, m)
-		if err != nil {
-			return false, "", err
-		}
-		r = p.remote.EnsurePending(ctx, v, body)
-	case outbox.KindReviewThread:
-		r = p.remote.AddReviewThread(ctx, v)
-	case outbox.KindReviewBody:
-		r = p.remote.ReviewBody(ctx, v)
-	}
-	return p.finish(ctx, o, r, res)
+	return p.sendNow(ctx, j, o)
 }
 
-// sendReviewThread sends o, a reply to a GitHub review thread or a resolve of one, of an
-// approval to review (design-review.md 4.3). A reply is looked for on GitHub first (design.md
-// 3.3), so that one GitHub has is never sent again; either goes only to a thread of the
-// approved pull request, and a resolve only of a thread GitHub says now the viewer started
-// (design.md 0 章の 5). The fingerprint is made again from what is there now.
-func (p *Publish) sendReviewThread(ctx context.Context, v outbox.Verified, s opsState, c review.Change, m review.RepoMeta,
-	res *readmodel.SendResult) (bool, string, error) {
-	o := v.Op()
+// sendReviewThread sends j's operation, a reply to a GitHub review thread or a resolve of
+// one, of an approval to review (design-review.md 4.3). A reply is looked for on GitHub
+// first (design.md 3.3), so that one GitHub has is never sent again; either goes only to a
+// thread of the approved pull request, and a resolve only of a thread GitHub says now the
+// viewer started (design.md 0 章の 5, resolveTarget). The fingerprint is made again from
+// what is there now.
+func (p *sender) sendReviewThread(ctx context.Context, j sendJob) (bool, string, error) {
+	o, s, c, m, res := j.v.Op(), j.s, j.c, j.m, j.res
 	ap := o.Review
-	seen := p.remote.Look(ctx, v)
+	if ap == nil {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoReviewPayload.In(i18n.Default())}, res)
+	}
+	seen := j.h.look(p, ctx, j.v)
 	if seen.Failed != nil {
 		return p.finish(ctx, o, *seen.Failed, res)
 	}
-	reply := o.Kind == outbox.KindReply
-	if reply {
+	if j.h.collate != nil {
 		others, err := p.verifiedOthers(s.all, o)
 		if err != nil {
 			return false, "", err
 		}
-		col := outbox.Collate(o, others, seen.Comments, p.remote.Now())
+		col := j.h.collate(o, others, seen, p.remote.Now())
 		if found := col.Recordable(); len(found) > 0 {
 			if err := p.recordFound(ctx, found); err != nil {
 				return false, "", err
@@ -790,26 +746,8 @@ func (p *Publish) sendReviewThread(ctx context.Context, v outbox.Verified, s ops
 			return false, tLooking.In(i18n.Default()), nil
 		}
 	}
-	switch {
-	case !seen.Found:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tThreadGone.In(i18n.Default())}, res)
-	case seen.PullRequestID != ap.PRNodeID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tNotThisPR.In(i18n.Default())}, res)
-	case reply && (!seen.CanReply || !seen.Open):
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tCannotReplyNow.In(i18n.Default())}, res)
-	case !reply && (seen.StarterID == "" || seen.StarterID != o.Viewer.ID):
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: review.ErrNotStarter.Error()}, res)
-	}
-	if !reply {
-		// The first comment GitHub has now must be the one recorded as the thread's start:
-		// one deleted leaves a reply (the viewer's, say) heading another's thread.
-		ok, err := p.starterRecorded(ctx, c, o.Target, seen.StarterCommentID)
-		if err != nil {
-			return false, "", err
-		}
-		if !ok {
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: review.ErrStarterUnknown.Error()}, res)
-		}
+	if stop, done, msg, err := p.checkTarget(ctx, j, o, seen, ap.PRNodeID); stop {
+		return done, msg, err
 	}
 	cur, msg, err := p.reviewNow(ctx, o, c, m)
 	if err != nil {
@@ -822,34 +760,20 @@ func (p *Publish) sendReviewThread(ctx context.Context, v outbox.Verified, s ops
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 			Message: changedAfter(joined(outbox.ReviewChanges(o.Kind, *ap, cur)))}, res)
 	}
-	viewer, err := p.remote.Viewer(ctx)
-	switch {
-	case err != nil:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
-	case viewer.ID != o.Viewer.ID:
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
+	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
+		return done, msg, err
 	}
-	if !reply && seen.Resolved {
+	if j.h.doneIfResolved && seen.Resolved {
 		// Resolved on GitHub already: nothing to send.
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: seen.At}}, res)
 	}
-	if handled, done, msg, err := p.begin(ctx, &o, reply, res); handled {
-		return done, msg, err
-	}
-	var r outbox.Report
-	if reply {
-		r = p.remote.Reply(ctx, v)
-	} else {
-		r = p.remote.Resolve(ctx, v)
-	}
-	return p.finish(ctx, o, r, res)
+	return p.sendNow(ctx, j, o)
 }
 
 // starterRecorded reports whether firstID, the first comment GitHub has now of the store's
 // thread threadID of change c, is the one the store knows as its start
 // (review.StarterRecorded).
-func (p *Publish) starterRecorded(ctx context.Context, c review.Change, threadID, firstID string) (bool, error) {
+func (p *sender) starterRecorded(ctx context.Context, c review.Change, threadID, firstID string) (bool, error) {
 	ok := false
 	err := p.store.View(ctx, func(tx ReadTx) error {
 		th, err := tx.Thread(threadID)
@@ -873,7 +797,7 @@ func (p *Publish) starterRecorded(ctx context.Context, c review.Change, threadID
 // reviewNow is o's payload with what is there now in place of what may change: the link,
 // the change's head, and o's own drafts — each line's place on the head's diff and each
 // draft's body as the store has them. msg says why o is held outright.
-func (p *Publish) reviewNow(ctx context.Context, o outbox.Op, c review.Change, m review.RepoMeta) (outbox.ReviewPayload, string, error) {
+func (p *sender) reviewNow(ctx context.Context, o outbox.Op, c review.Change, m review.RepoMeta) (outbox.ReviewPayload, string, error) {
 	ap := *o.Review
 	cur := ap
 	cur.Lines = append([]outbox.ReviewLine(nil), ap.Lines...)
@@ -968,7 +892,7 @@ func (p *Publish) reviewNow(ctx context.Context, o outbox.Op, c review.Change, m
 // was found sent by a look for another, and a draft becomes posted only when it is still
 // what o sent. A reply to a GitHub thread and a resolve are recorded as those of an approval
 // to respond are (the reply's draft posted, the thread answered or resolved).
-func (p *Publish) recordReview(ctx context.Context, tx Tx, o outbox.Op, own bool, now time.Time) error {
+func (p *sender) recordReview(ctx context.Context, tx Tx, o outbox.Op, own bool, now time.Time) error {
 	ap := o.Review
 	if ap == nil {
 		return nil
