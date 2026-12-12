@@ -114,8 +114,8 @@ func countedReviews(o options, repos app.StatusRepos, gate app.OthersGate, insid
 		})
 }
 
-func registryInside(cache *regCache) ([]string, error) {
-	es, err := cache.load()
+func registryInside(book workspace.Book) ([]string, error) {
+	es, err := book.Load()
 	if err != nil {
 		return nil, err
 	}
@@ -133,20 +133,20 @@ func registryInside(cache *regCache) ([]string, error) {
 }
 
 // registryReviews is the reader of the reviews of the global registration's repositories.
-func registryReviews(o options, reg *workspace.Registry, cache *regCache) app.StatusReviewsReader {
-	insideFn := func() ([]string, error) { return registryInside(cache) }
-	return countedReviews(o, registryAdapter{reg: reg, cache: cache}, registryGate{o: o, cache: cache}, insideFn)
+func registryReviews(o options, book workspace.Book) app.StatusReviewsReader {
+	insideFn := func() ([]string, error) { return registryInside(book) }
+	return countedReviews(o, registryAdapter{book: book}, registryGate{o: o, book: book}, insideFn)
 }
 
 // registryGate is the gap's file of a global status: it may be inside none of the
 // registered repositories (their work trees and common directories), read at every use.
 type registryGate struct {
-	o     options
-	cache *regCache
+	o    options
+	book workspace.Book
 }
 
 func (g registryGate) Update(ctx context.Context, fn func(r *app.OthersRecord) bool) error {
-	inside, err := registryInside(g.cache)
+	inside, err := registryInside(g.book)
 	if err != nil {
 		return err
 	}

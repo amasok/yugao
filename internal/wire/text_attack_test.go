@@ -14,7 +14,7 @@ import (
 // language afterwards does not change it (Issue #46).
 func TestAttackReasonFixedAtCreation(t *testing.T) {
 	i18n.SetDefaultForTests(t, i18n.En)
-	out, _ := peeker{}.failed(readmodel.CrossRepo{}, store.ErrNoData)
+	out, _ := storeFailed(readmodel.CrossRepo{}, store.ErrNoData)
 	missing := say(tMissing)
 	unread := unreadable(store.ErrBusy)
 	i18n.SetDefaultForTests(t, i18n.Ja)
@@ -27,7 +27,7 @@ func TestAttackReasonFixedAtCreation(t *testing.T) {
 	if got := say(tMissing); got != "見つかりません" {
 		t.Errorf("Japanese reason = %q", got)
 	}
-	ja, _ := peeker{}.failed(readmodel.CrossRepo{}, store.ErrNoData)
+	ja, _ := storeFailed(readmodel.CrossRepo{}, store.ErrNoData)
 	if ja.Reason != "データなし" {
 		t.Errorf("Japanese no data = %q", ja.Reason)
 	}

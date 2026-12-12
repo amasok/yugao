@@ -110,13 +110,10 @@ func (c *CrossServices) ConfigFile() string {
 }
 
 func (c *CrossServices) lookup(key string) (workspace.Entry, bool) {
-	if c.cache != nil {
-		return c.cache.lookup(key)
-	}
-	if c.reg == nil {
+	if c.book == nil {
 		return workspace.Entry{}, false
 	}
-	return findRegistryEntry(c.reg, key)
+	return c.book.Lookup(key)
 }
 
 func (c *CrossServices) displayName(key string) string {

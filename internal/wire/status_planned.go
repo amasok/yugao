@@ -2,7 +2,6 @@ package wire
 
 import (
 	"context"
-	"errors"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -24,10 +23,10 @@ func WithStatusPlanned() Option {
 
 // registryPlanned is the reader of the planned branches of the global registration's
 // repositories.
-func registryPlanned(reg *workspace.Registry, cache *regCache) app.StatusPlannedReader {
+func registryPlanned(book workspace.Book) app.StatusPlannedReader {
 	reads := &app.PlannedReads{}
 	return app.PlannedReaderFunc(func(ctx context.Context) readmodel.StatusPlanned {
-		return reads.Read(ctx, registryAdapter{reg: reg, cache: cache}, registryPeeker{cache: cache})
+		return reads.Read(ctx, registryAdapter{book: book}, registryPeeker{book: book, clock: app.SystemClock{}})
 	})
 }
 
@@ -76,18 +75,7 @@ func (s singlePlannedRepo) Load(context.Context) (app.Registration, error) {
 }
 
 func (s singlePlannedRepo) Worktrees(_ context.Context, _, dir string) (app.Worktrees, error) {
-	w, err := s.reg.RepoWorktrees(s.entry.Path, dir)
-	if errors.Is(err, workspace.ErrMissing) {
-		return app.Worktrees{}, errMissing
-	}
-	if err != nil {
-		return app.Worktrees{}, reasonError{err}
-	}
-	out := app.Worktrees{Excluded: w.Excluded, NoBranch: w.NoBranch, More: w.More}
-	for _, t := range w.List {
-		out.List = append(out.List, app.Worktree{Dir: t.Dir, Branch: t.Branch})
-	}
-	return out, nil
+	return worktreesOf(s.reg.RepoWorktrees(s.entry.Path, dir))
 }
 
 func (s singlePlannedRepo) PeekHeads(ctx context.Context, _ string, heads []string) (readmodel.CrossRepo, map[string]bool, error) {

@@ -70,7 +70,7 @@ func TestReasonsInEnglish(t *testing.T) {
 		if se := storeState(e); se != nil && i18n.HasJapanese(se.Reason) {
 			t.Errorf("storeState(%v) = %q", e, se.Reason)
 		}
-		out, _ := peeker{}.failed(readmodel.CrossRepo{}, e)
+		out, _ := storeFailed(readmodel.CrossRepo{}, e)
 		if i18n.HasJapanese(out.Reason) {
 			t.Errorf("failed(%v) = %q", e, out.Reason)
 		}
