@@ -263,11 +263,20 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	sopts := []ghsync.Option{ghsync.WithClient(o.newClient())}
 	sa := storeAdapter{st}
-	rv, q := app.New(sa, repo, app.SystemClock{})
-	q.WithSendMode(o.sendMode)
 	// The approvals' key lives outside the repository (design.md 7.5): a sandboxed agent
 	// can write the work tree and .git, not yugao's config folder.
-	ak := approvalkey.New(filepath.Join(o.configDir(), approvalkey.FileName), top, repo.CommonDir())
+	ak := approvalkey.New(filepath.Join(o.configDir(), approvalkey.FileName),
+		approvalkey.Inside{Top: top, Common: repo.CommonDir()})
+	// The MCP server checks links with the link key alone: the key that signs approvals is
+	// never loaded (design.md 2.5). The TUI keeps the links' checks (#16): the list is read
+	// again every time the store changes, not approval.key each time.
+	agentVerify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
+	var verify app.LinkVerifier = agentVerify
+	if !o.agent {
+		verify = &verifiedLinks{v: keyAdapter{ak}, seen: map[string]bool{}}
+	}
+	rv, q := app.New(sa, repo, app.SystemClock{}, verify)
+	q.WithSendMode(o.sendMode)
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 	s := &Services{Review: rv, Query: q, store: st}
 	if repo.Bare() {
@@ -281,10 +290,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		// counted outside the repository, for all repositories and processes (2.1).
 		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(stateDirOf(o), approvalkey.AgentSyncFile), top,
 			repo.CommonDir())}
-		verify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
-		q.WithLinkVerifier(verify)
-		s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, verify), o.beforeApply).WithAgentCounter(count).
-			WithTheirs(repo, reader, verify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top, reg: o.registry(), env: o.env}).
+		s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, agentVerify), o.beforeApply).WithAgentCounter(count).
+			WithTheirs(repo, reader, agentVerify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top, reg: o.registry(), env: o.env}).
 			WithAgentOthers(othersReader{reader}, othersGateOf(o, top, repo.CommonDir()))
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
 		s.Status = RepoStatus(repo.CommonDir()).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
@@ -294,11 +301,6 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	s.approvalKey = ak
 	key := keyAdapter{ak}
-	// The list is read again every time the store changes: the links' checks are kept,
-	// not read from approval.key each time (#16).
-	checked := &verifiedLinks{v: key, seen: map[string]bool{}}
-	q.WithLinkVerifier(checked)
-	rv.WithLinkVerifier(checked)
 	home := o.home
 	sender := ghsync.New(repo, append(sopts, o.sender...)...)
 	s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, key), o.beforeApply).WithSigner(key).WithTheirs(repo, reader, key, sa).

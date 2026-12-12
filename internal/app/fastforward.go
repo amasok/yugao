@@ -75,8 +75,8 @@ type FastForward struct {
 
 // NewFastForward makes the fast-forward's use cases. home: paths under it are shown as ~.
 func NewFastForward(store Store, git Git, ffGit FFGit, clock Clock, remote FFRemote, links PRLinks, lock SendLock, home string) *FastForward {
-	_, q := New(store, git, clock)
-	return &FastForward{deps: q.deps, git: ffGit, remote: remote, links: links, lock: lock, home: home}
+	mustHave("NewFastForward", "the send lock", lock)
+	return &FastForward{deps: newDeps(store, git, clock), git: ffGit, remote: remote, links: links, lock: lock, home: home}
 }
 
 // PrepareFastForward is the fast-forward's confirmation screen (design.md 5.7 の 1〜3), or

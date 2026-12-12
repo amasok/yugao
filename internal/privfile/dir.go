@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 )
 
 // Dir is a folder the user named ([agent] exchange_dir), checked by OpenDirAs. The names
@@ -140,23 +141,8 @@ func (d *Dir) removeTemps(before time.Time) {
 }
 
 // under reports whether the folder dir is p or one of the folders p is in (p's real path
-// walked up to /).
-func under(p string, dir os.FileInfo) bool {
-	r, err := filepath.EvalSymlinks(p)
-	if err != nil {
-		return false
-	}
-	for {
-		if fi, err := os.Stat(r); err == nil && os.SameFile(fi, dir) {
-			return true
-		}
-		up := filepath.Dir(r)
-		if up == r {
-			return false
-		}
-		r = up
-	}
-}
+// walked up to /, safefile.Under).
+func under(p string, dir os.FileInfo) bool { return safefile.Under(p, dir) }
 
 // The files of a shared folder ([agent] exchange_dir, openspec/changes/archive/2026-12-06-ask-agent
 // design-command.md 5 章): yugao writes a question into it, and whatever is on the other

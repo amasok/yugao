@@ -53,6 +53,8 @@ type theirsDeps struct {
 
 // WithTheirs lets the sync start and follow other people's pull requests.
 func (s *Sync) WithTheirs(git TheirsGit, reader TheirsReader, signer TheirsSigner, lock SendLock) *Sync {
+	mustHave("WithTheirs", "the signer", signer)
+	mustHave("WithTheirs", "the send lock", lock)
 	s.theirs = &theirsDeps{git: git, reader: reader, signer: signer, lock: lock}
 	return s
 }

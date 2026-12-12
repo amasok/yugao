@@ -111,9 +111,6 @@ func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, ki
 // (the check before a send, design.md 7.5): false when one does not, or the key does not
 // read.
 func (p *Publish) signedHere(ops []outbox.Op) bool {
-	if p.signer == nil {
-		return false
-	}
 	for _, x := range ops {
 		ok, err := p.signer.Verify(outbox.SignedMessage(x), x.Signature)
 		if err != nil || !ok {

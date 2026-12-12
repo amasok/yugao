@@ -121,14 +121,15 @@ type Sync struct {
 }
 
 // NewSync makes the sync on store, git and the reader of GitHub, checking links with
-// verify.
+// verify (required: NoLinkKey when there is no key).
 func NewSync(store Store, git Git, clock Clock, reader PRReader, verify LinkVerifier) *Sync {
-	_, q := New(store, git, clock)
-	return &Sync{deps: q.deps, reader: reader, verify: verify, last: map[string]time.Time{}}
+	mustHave("NewSync", "the link verifier", verify)
+	return &Sync{deps: newDeps(store, git, clock), reader: reader, verify: verify, last: map[string]time.Time{}}
 }
 
 // WithSigner lets the sync link pull requests (the TUI).
 func (s *Sync) WithSigner(signer LinkSigner) *Sync {
+	mustHave("WithSigner", "the link signer", signer)
 	s.signer, s.verify = signer, signer
 	return s
 }
@@ -147,7 +148,7 @@ func (s *Sync) linkOK(c review.Change, m review.RepoMeta) bool { return linkVeri
 // signature checks out with v.
 func linkVerified(v LinkVerifier, c review.Change, m review.RepoMeta) bool {
 	link := review.LinkOf(c, m)
-	if !link.Complete() || c.PRLinkSig == "" || v == nil {
+	if !link.Complete() || c.PRLinkSig == "" || v == nil { // v nil: Publish without a link signer
 		return false
 	}
 	ok, err := v.VerifyLink(link.Message(), c.PRLinkSig)
@@ -161,11 +162,14 @@ var ErrNoLinkKey = i18n.Errorf(tNoLinkKey)
 // ErrNoKey is what a LinkVerifier returns when there is no key yet.
 var ErrNoKey = errors.New("no key")
 
+// NoLinkKey is the LinkVerifier when there is no key: no link checks out (ErrNoKey).
+type NoLinkKey struct{}
+
+// VerifyLink says ErrNoKey for any message.
+func (NoLinkKey) VerifyLink([]byte, string) (bool, error) { return false, ErrNoKey }
+
 // noKey reports whether the verifier has no key (it says ErrNoKey for any message).
 func (s *Sync) noKey() bool {
-	if s.verify == nil {
-		return true
-	}
 	_, err := s.verify.VerifyLink([]byte{}, "")
 	return errors.Is(err, ErrNoKey)
 }

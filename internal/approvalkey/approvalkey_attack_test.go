@@ -19,7 +19,7 @@ func TestAttackConcurrentFirstUse(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			sigs[i], errs[i] = New(path).Sign([]byte("m"))
+			sigs[i], errs[i] = NewOutsideRepo(path).Sign([]byte("m"))
 		}()
 	}
 	wg.Wait()
@@ -40,12 +40,12 @@ func TestAttackConcurrentFirstUse(t *testing.T) {
 func TestAttackHalfWrittenKeyIsNotSeen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "yugao", FileName)
 	var seen error
-	k := New(path)
+	k := NewOutsideRepo(path)
 	k.write = func(f *os.File, key []byte) error {
 		if _, err := f.Write(key[:Size/2]); err != nil {
 			return err
 		}
-		_, seen = New(path).Verify([]byte("m"), "00")
+		_, seen = NewOutsideRepo(path).Verify([]byte("m"), "00")
 		_, err := f.Write(key[Size/2:])
 		return err
 	}
@@ -60,7 +60,7 @@ func TestAttackHalfWrittenKeyIsNotSeen(t *testing.T) {
 // A key that fails to be written leaves nothing behind, and the next use makes one.
 func TestAttackFailedWriteLeavesNoKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "yugao", FileName)
-	k := New(path)
+	k := NewOutsideRepo(path)
 	k.write = func(f *os.File, key []byte) error {
 		f.Write(key[:1])
 		return errors.New("disk full")
@@ -71,7 +71,7 @@ func TestAttackFailedWriteLeavesNoKey(t *testing.T) {
 	if left, _ := os.ReadDir(filepath.Dir(path)); len(left) != 0 {
 		t.Errorf("left in the key's folder: %v", left)
 	}
-	if _, err := New(path).Sign([]byte("m")); err != nil {
+	if _, err := NewOutsideRepo(path).Sign([]byte("m")); err != nil {
 		t.Errorf("the next use made no key: %v", err)
 	}
 }
@@ -86,7 +86,7 @@ func TestAttackPlaces(t *testing.T) {
 		os.MkdirAll(real, 0o700)
 		link := filepath.Join(base, "yugao")
 		os.Symlink(real, link)
-		if _, err := New(filepath.Join(link, FileName)).Sign([]byte("m")); err == nil {
+		if _, err := NewOutsideRepo(filepath.Join(link, FileName)).Sign([]byte("m")); err == nil {
 			t.Error("signed with a key in a linked folder")
 		}
 		if left, _ := os.ReadDir(real); len(left) != 0 {
@@ -97,14 +97,14 @@ func TestAttackPlaces(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "yugao")
 		os.MkdirAll(dir, 0o700)
 		os.Chmod(dir, 0o777)
-		if _, err := New(filepath.Join(dir, FileName)).Sign([]byte("m")); err == nil {
+		if _, err := NewOutsideRepo(filepath.Join(dir, FileName)).Sign([]byte("m")); err == nil {
 			t.Error("signed with a key in a folder others can write")
 		}
 	})
 	t.Run("the key is a folder or a pipe", func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "yugao")
 		os.MkdirAll(filepath.Join(dir, FileName), 0o700)
-		if _, err := New(filepath.Join(dir, FileName)).Sign([]byte("m")); err == nil {
+		if _, err := NewOutsideRepo(filepath.Join(dir, FileName)).Sign([]byte("m")); err == nil {
 			t.Error("signed with a folder")
 		}
 	})
@@ -113,7 +113,7 @@ func TestAttackPlaces(t *testing.T) {
 		os.MkdirAll(dir, 0o700)
 		victim := filepath.Join(t.TempDir(), "victim")
 		os.Symlink(victim, filepath.Join(dir, FileName))
-		if _, err := New(filepath.Join(dir, FileName)).Sign([]byte("m")); err == nil {
+		if _, err := NewOutsideRepo(filepath.Join(dir, FileName)).Sign([]byte("m")); err == nil {
 			t.Error("signed through a dangling link")
 		}
 		if _, err := os.Stat(victim); err == nil {
@@ -121,7 +121,7 @@ func TestAttackPlaces(t *testing.T) {
 		}
 	})
 	t.Run("too long a key", func(t *testing.T) {
-		k := New(filepath.Join(t.TempDir(), "yugao", FileName))
+		k := NewOutsideRepo(filepath.Join(t.TempDir(), "yugao", FileName))
 		k.Sign([]byte("m"))
 		os.WriteFile(k.Path(), make([]byte, Size+1), 0o600)
 		if _, err := k.Sign([]byte("m")); err == nil {
@@ -132,26 +132,26 @@ func TestAttackPlaces(t *testing.T) {
 		repo := t.TempDir()
 		os.MkdirAll(filepath.Join(repo, "a"), 0o700)
 		rel := filepath.Join(repo, "a", "..", "cfg", FileName)
-		if _, err := New(rel, repo).Sign([]byte("m")); err == nil {
+		if _, err := New(rel, Inside{Common: repo}).Sign([]byte("m")); err == nil {
 			t.Error("signed with a key reached by ..")
 		}
 		os.MkdirAll(filepath.Join(repo, "real"), 0o700)
 		link := filepath.Join(t.TempDir(), "cfg")
 		os.Symlink(filepath.Join(repo, "real"), link)
-		if _, err := New(filepath.Join(link, FileName), repo).Sign([]byte("m")); err == nil {
+		if _, err := New(filepath.Join(link, FileName), Inside{Common: repo}).Sign([]byte("m")); err == nil {
 			t.Error("signed with a key reached through a link")
 		}
 		// The repository reached through a link, the key by its real path.
 		alias := filepath.Join(t.TempDir(), "alias")
 		os.Symlink(repo, alias)
 		os.MkdirAll(filepath.Join(repo, "cfg1"), 0o700)
-		if _, err := New(filepath.Join(repo, "cfg1", FileName), alias).Sign([]byte("m")); err == nil {
+		if _, err := New(filepath.Join(repo, "cfg1", FileName), Inside{Common: alias}).Sign([]byte("m")); err == nil {
 			t.Error("signed with a key in the repository named through a link")
 		}
 		// The same, with the key's folder not made yet: its real path cannot be found, so
 		// the (unresolved) path is compared with the repository's real one.
 		t.Run("folder not made yet", func(t *testing.T) {
-			if _, err := New(filepath.Join(repo, "cfg2", "deeper", FileName), alias).Sign([]byte("m")); err == nil {
+			if _, err := New(filepath.Join(repo, "cfg2", "deeper", FileName), Inside{Common: alias}).Sign([]byte("m")); err == nil {
 				t.Error("signed with a key whose folder, not made yet, is in the repository named through a link")
 			}
 		})

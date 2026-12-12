@@ -3,7 +3,6 @@ package approvalkey
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -50,7 +49,7 @@ type AgentSyncs struct {
 
 // NewAgentSyncs is the count kept at path.
 func NewAgentSyncs(path string, inside ...string) *AgentSyncs {
-	k := New(path, inside...) // the same checks of where it is
+	k := newKey(path, inside...) // the same checks of where it is
 	return &AgentSyncs{path: k.path, inside: k.inside, uid: k.uid, now: time.Now}
 }
 
@@ -161,17 +160,10 @@ func (a *AgentSyncs) read() ([]time.Time, error) {
 	if err := checkFile(a.path, fi, a.uid); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(a.path, os.O_RDONLY|noFollow, 0)
+	b, err := readChecked(tKeyWhat, a.path, fi, a.uid, maxAgentSyncFile,
+		i18n.Errorf(tFileSwapped, tKeyWhat, a.path), i18n.Errorf(tFileTooLarge, a.path))
 	if err != nil {
 		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxAgentSyncFile+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > maxAgentSyncFile {
-		return nil, i18n.Errorf(tFileTooLarge, a.path)
 	}
 	var d agentSyncDoc
 	if err := json.Unmarshal(b, &d); err != nil {

@@ -161,7 +161,7 @@ func fileBytes(t *testing.T, path string) []byte {
 
 func realCreds(t *testing.T) *approvalkey.WebCredentials {
 	t.Helper()
-	key := approvalkey.New(filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.FileName))
+	key := approvalkey.NewOutsideRepo(filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.FileName))
 	creds := approvalkey.NewWebCredentials(key)
 	os.Remove(creds.Path())
 	t.Cleanup(func() { os.Remove(creds.Path()) })

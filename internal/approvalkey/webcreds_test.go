@@ -18,7 +18,7 @@ import (
 func newWebCreds(t *testing.T) (*WebCredentials, string) {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "yugao")
-	w := NewWebCredentials(New(filepath.Join(dir, FileName)))
+	w := NewWebCredentials(NewOutsideRepo(filepath.Join(dir, FileName)))
 	return w, dir
 }
 
@@ -170,7 +170,7 @@ func TestWebCredentialsRefusesBadSignature(t *testing.T) {
 		t.Errorf("mac without the purpose: %v", err)
 	}
 	// Signed by another approval key.
-	other := NewWebCredentials(New(filepath.Join(t.TempDir(), FileName)))
+	other := NewWebCredentials(NewOutsideRepo(filepath.Join(t.TempDir(), FileName)))
 	other.Add(testCred("a"))
 	ob, _ := os.ReadFile(other.Path())
 	os.WriteFile(w.Path(), ob, 0o600)
@@ -239,7 +239,7 @@ func TestWebCredentialsRefusesUnsafeFile(t *testing.T) {
 // Inside the repository (a sandboxed agent writes there), the file is not used.
 func TestWebCredentialsRefusesInsideRepository(t *testing.T) {
 	repo := t.TempDir()
-	w := NewWebCredentials(New(filepath.Join(repo, ".config", "yugao", FileName), repo))
+	w := NewWebCredentials(New(filepath.Join(repo, ".config", "yugao", FileName), Inside{Common: repo}))
 	if err := w.Add(testCred("a")); err == nil {
 		t.Error("added inside the repository")
 	}

@@ -10,13 +10,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 )
 
 // FileName is the key's file in yugao's config folder.
@@ -36,9 +36,32 @@ type Key struct {
 	write func(f *os.File, key []byte) error
 }
 
-// New is the key at path, which must not be inside any of inside (the repository's work
-// tree and git folder: a sandboxed agent can write them).
-func New(path string, inside ...string) *Key {
+// Inside is the repository a file must not be in: a sandboxed agent can write it.
+type Inside struct {
+	Top    string // the work tree ("" for a bare repository)
+	Common string // the git folder (required)
+	// Folder is a folder holding the repository that an agent may write too (the
+	// cross-repo view's opened folder; "" for none).
+	Folder string
+}
+
+// New is the key at path, which must not be inside the repository in (its work tree and
+// git folder: a sandboxed agent can write them). in.Common is required: a key used with
+// no repository is NewOutsideRepo's, said so where it is made (#130).
+func New(path string, in Inside) *Key {
+	if in.Common == "" {
+		panic("approvalkey.New: the repository's git folder is not given")
+	}
+	return newKey(path, in.Top, in.Common, in.Folder)
+}
+
+// NewOutsideRepo is the key at path where no repository is open (the cross-repo view):
+// there is no folder to keep it out of, and it is checked as anywhere else (not a link,
+// the user's own, 0600).
+func NewOutsideRepo(path string) *Key { return newKey(path) }
+
+// newKey is the key at path, which must not be inside any of inside ("" is skipped).
+func newKey(path string, inside ...string) *Key {
 	var dirs []string
 	for _, d := range inside {
 		if d != "" {
@@ -123,7 +146,7 @@ func (k *Key) checkPlace() error {
 				continue
 			}
 			for _, pp := range []string{p, realPath(p)} {
-				if within(pp, ad) {
+				if safefile.Within(pp, ad) {
 					return i18n.Errorf(tKeyInRepo, k.path)
 				}
 			}
@@ -201,17 +224,10 @@ func (k *Key) Revoked(id string) (bool, error) {
 	if err := checkFile(path, fi, k.uid); err != nil {
 		return false, err
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0)
+	b, err := readChecked(tKeyWhat, path, fi, k.uid, maxRevoked,
+		i18n.Errorf(tFileSwapped, tKeyWhat, path), i18n.Errorf(tFileTooLarge, path))
 	if err != nil {
 		return false, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxRevoked+1))
-	if err != nil {
-		return false, err
-	}
-	if len(b) > maxRevoked {
-		return false, i18n.Errorf(tFileTooLarge, path)
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		if line == id {
@@ -241,9 +257,22 @@ func validID(id string) bool {
 	return true
 }
 
-func within(p, dir string) bool {
-	rel, err := filepath.Rel(dir, p)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+// readChecked reads the file what at path, looked at as fi and checked already
+// (checkFileAs): opened without following a link or waiting on a FIFO, the same file of
+// the user uid's, at most max bytes (else tooLarge).
+func readChecked(what i18n.Text, path string, fi fs.FileInfo, uid int, max int64, swapped, tooLarge error) ([]byte, error) {
+	b, _, err := safefile.ReadSeen(path, fi, safefile.Policy{
+		Max:   max,
+		Owner: func(fi fs.FileInfo) bool { return safefile.OwnedBy(fi, uid) },
+		Errors: safefile.Errors{
+			Link:       i18n.Errorf(tFileSymlink, what, path),
+			NotRegular: i18n.Errorf(tFileNotRegular, what, path),
+			Swapped:    swapped,
+			NotMine:    i18n.Errorf(tFileNotMine, what, path),
+			TooLarge:   tooLarge,
+		},
+	})
+	return b, err
 }
 
 // read reads the key, refusing a link, another user's file, a file others can read or
@@ -262,15 +291,8 @@ func (k *Key) read() ([]byte, error) {
 	if err := checkFile(k.path, fi, k.uid); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(k.path, os.O_RDONLY|noFollow, 0)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	if fi2, err := f.Stat(); err != nil || !os.SameFile(fi, fi2) {
-		return nil, i18n.Errorf(tKeySwapped, k.path)
-	}
-	b, err := io.ReadAll(io.LimitReader(f, Size+1))
+	b, err := readChecked(tKeyWhat, k.path, fi, k.uid, Size,
+		i18n.Errorf(tKeySwapped, k.path), i18n.Errorf(tKeySize, k.path))
 	if err != nil {
 		return nil, err
 	}
@@ -361,7 +383,7 @@ func checkDirAs(what i18n.Text, dir string, fi fs.FileInfo, uid int) error {
 		return i18n.Errorf(tDirSymlink, what, dir)
 	case !fi.IsDir():
 		return i18n.Errorf(tDirNotDir, what, dir)
-	case !ownedByMe(fi, uid):
+	case !safefile.OwnedBy(fi, uid):
 		return i18n.Errorf(tDirNotMine, what, dir)
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
 		return i18n.Errorf(tDirWritable, what, dir)
@@ -382,7 +404,7 @@ func checkFileAs(what i18n.Text, path string, fi fs.FileInfo, uid int) error {
 		return i18n.Errorf(tFileSymlink, what, path)
 	case !fi.Mode().IsRegular():
 		return i18n.Errorf(tFileNotRegular, what, path)
-	case !ownedByMe(fi, uid):
+	case !safefile.OwnedBy(fi, uid):
 		return i18n.Errorf(tFileNotMine, what, path)
 	case checkPerms && fi.Mode().Perm() != 0o600:
 		return i18n.Errorf(tFilePerm, what, path)

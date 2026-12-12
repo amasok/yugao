@@ -3,7 +3,6 @@ package approvalkey
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -66,7 +65,7 @@ type OthersGate struct {
 
 // NewOthersGate is the file at path.
 func NewOthersGate(path string, inside ...string) *OthersGate {
-	k := New(path, inside...)
+	k := newKey(path, inside...)
 	return &OthersGate{path: k.path, inside: k.inside, uid: k.uid}
 }
 
@@ -130,17 +129,13 @@ func (g *OthersGate) read() (OthersRecord, error) {
 	if err := checkFileAs(othersWhat, g.path, fi, g.uid); err != nil {
 		return OthersRecord{}, err
 	}
-	f, err := os.OpenFile(g.path, os.O_RDONLY|noFollow, 0)
-	if err != nil {
-		return OthersRecord{}, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxOthersReadDoc+1))
+	b, err := readChecked(othersWhat, g.path, fi, g.uid, maxOthersReadDoc,
+		i18n.Errorf(tFileSwapped, othersWhat, g.path), ErrOthersReadBroken)
 	if err != nil {
 		return OthersRecord{}, err
 	}
 	var d othersDoc
-	if len(b) > maxOthersReadDoc || json.Unmarshal(b, &d) != nil || d.Version != 1 {
+	if json.Unmarshal(b, &d) != nil || d.Version != 1 {
 		return OthersRecord{}, ErrOthersReadBroken
 	}
 	return d.OthersRecord, nil

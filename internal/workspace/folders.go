@@ -28,6 +28,7 @@ import (
 
 	"github.com/amasok/yugao/internal/filelock"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -250,53 +251,21 @@ var errSwapped = i18n.Errorf(tSwapped)
 // rename, so a reader can see it change between Lstat and open: that is tried again a
 // few times before it is refused.
 func (p *probe) readFile(path string) ([]byte, error) {
-	for range 4 {
-		b, err := p.readFileOnce(path)
-		if !errors.Is(err, errSwapped) {
-			return b, err
-		}
-	}
-	return nil, errSwapped
-}
-
-func (p *probe) readFileOnce(path string) ([]byte, error) {
-	fi, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if fi.Mode()&fs.ModeSymlink != 0 {
-		return nil, i18n.Errorf(tFileSymlink)
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, i18n.Errorf(tFileNotRegular)
-	}
-	fd, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0)
-	if err != nil {
-		return nil, err
-	}
-	defer fd.Close()
-	st, err := fd.Stat()
-	if err != nil {
-		return nil, err
-	}
-	switch {
-	case !os.SameFile(fi, st) || !st.Mode().IsRegular():
-		return nil, errSwapped
-	case !p.mine(st):
-		return nil, i18n.Errorf(tFileNotMine)
-	case checkPerms && st.Mode().Perm()&0o022 != 0:
-		return nil, i18n.Errorf(tFileWritable)
-	case st.Size() > MaxFile:
-		return nil, i18n.Errorf(tFileOver)
-	}
-	b, err := io.ReadAll(io.LimitReader(fd, MaxFile+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > MaxFile {
-		return nil, i18n.Errorf(tFileOver)
-	}
-	return b, nil
+	b, _, err := safefile.Read(path, safefile.Policy{
+		Max:          MaxFile,
+		Owner:        p.mine,
+		NoGroupWrite: true,
+		Retry:        3,
+		Errors: safefile.Errors{
+			Link:       i18n.Errorf(tFileSymlink),
+			NotRegular: i18n.Errorf(tFileNotRegular),
+			Swapped:    errSwapped,
+			NotMine:    i18n.Errorf(tFileNotMine),
+			Writable:   i18n.Errorf(tFileWritable),
+			TooLarge:   i18n.Errorf(tFileOver),
+		},
+	})
+	return b, err
 }
 
 // Add registers repos for the folder (those registered already, ignoring case, are left
@@ -494,17 +463,5 @@ func realPath(p string) string {
 	}
 }
 
-// within reports whether p is dir or inside it.
-func within(p, dir string) bool {
-	ap, err1 := filepath.Abs(p)
-	ad, err2 := filepath.Abs(dir)
-	if err1 != nil || err2 != nil {
-		return false
-	}
-	if foldPaths {
-		ap = strings.ToLower(ap)
-		ad = strings.ToLower(ad)
-	}
-	rel, err := filepath.Rel(ad, ap)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
-}
+// within reports whether p is dir or inside it (safefile.Within).
+func within(p, dir string) bool { return safefile.Within(p, dir) }

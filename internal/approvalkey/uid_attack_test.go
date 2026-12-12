@@ -57,7 +57,7 @@ func TestUIDOthersGateRefusesAnotherOwner(t *testing.T) {
 // users that pretend the same.
 func TestUIDUsersCopyTheKeys(t *testing.T) {
 	dir := t.TempDir()
-	k := New(filepath.Join(dir, FileName))
+	k := NewOutsideRepo(filepath.Join(dir, FileName))
 	k.uid += 7
 	if w := NewWebCredentials(k); w.file.uid != k.uid {
 		t.Errorf("WebCredentials uid = %d, want %d", w.file.uid, k.uid)

@@ -3,14 +3,12 @@ package gitrepo
 import (
 	"context"
 	"errors"
-	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
-	"syscall"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 )
 
 // TaskFile reads asagao's .asana.json at the top of the work tree branch is checked out in
@@ -44,39 +42,27 @@ func unreadable(why i18n.Text) error {
 
 // readTaskFile reads p (design.md 3 章 の 1〜3).
 func readTaskFile(p string) ([]byte, error) {
-	fi, err := os.Lstat(p)
-	if errors.Is(err, fs.ErrNotExist) {
+	b, _, err := safefile.Read(p, safefile.Policy{
+		Max:   outbox.MaxTaskFile,
+		Owner: safefile.OwnedByMe,
+		Errors: safefile.Errors{
+			Link:       unreadable(tTaskSymlink),
+			NotRegular: unreadable(tTaskNotRegular),
+			Swapped:    unreadable(tTaskChanged),
+			NotMine:    unreadable(tTaskNotMine),
+			TooLarge:   unreadable(tTaskTooLarge),
+		},
+	})
+	var refused *outbox.TaskFileError
+	switch {
+	case err == nil:
+		return b, nil
+	case errors.As(err, &refused):
+		return nil, err
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, outbox.ErrNoTaskFile
 	}
-	if err != nil {
-		return nil, unreadable(tTaskUnreadable)
-	}
-	switch {
-	case fi.Mode()&fs.ModeSymlink != 0:
-		return nil, unreadable(tTaskSymlink)
-	case !fi.Mode().IsRegular():
-		return nil, unreadable(tTaskNotRegular)
-	case !ownedByMe(fi):
-		return nil, unreadable(tTaskNotMine)
-	case fi.Size() > outbox.MaxTaskFile:
-		return nil, unreadable(tTaskTooLarge)
-	}
-	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK|noFollow, 0)
-	if err != nil {
-		return nil, unreadable(tTaskChanged)
-	}
-	defer f.Close()
-	if now, err := f.Stat(); err != nil || !now.Mode().IsRegular() || !os.SameFile(fi, now) {
-		return nil, unreadable(tTaskChanged)
-	}
-	b, err := io.ReadAll(io.LimitReader(f, outbox.MaxTaskFile+1))
-	if err != nil {
-		return nil, unreadable(tTaskUnreadable)
-	}
-	if len(b) > outbox.MaxTaskFile {
-		return nil, unreadable(tTaskTooLarge)
-	}
-	return b, nil
+	return nil, unreadable(tTaskUnreadable)
 }
 
 // shown is where p is, to show: relative to the main work tree (the common directory's
