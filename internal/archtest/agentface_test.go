@@ -145,6 +145,25 @@ func f(ctx context.Context, a approver) { var by actor.Actor; a.ApproveMerge(ctx
 		{"a link through a local interface", `type linker interface{ LinkPR(context.Context) error }
 
 func f(ctx context.Context, x linker) { x.LinkPR(ctx) }`, true},
+		{"a user-only method through an interface embedded in a struct", `type wide interface {
+	Close(context.Context, actor.Actor, string) error
+}
+
+type holder struct{ wide }
+
+func f(ctx context.Context, r app.AgentReview) {
+	var by actor.Actor
+	var x any = r
+	w, _ := x.(wide)
+	holder{w}.Close(ctx, by, "c")
+}`, true},
+		{"the reading for a send through an embedded interface", `type reader interface {
+	ReadForSend(context.Context, actor.Actor, string) error
+}
+
+type holder struct{ reader }
+
+func f(ctx context.Context, h holder) { var by actor.Actor; h.ReadForSend(ctx, by, "c") }`, true},
 		{"a method found by reflection", `func f(r app.AgentReview) { reflect.ValueOf(r).MethodByName("Close") }`, true},
 		{"a constructor of a use case", `func f() { _ = app.NewPublish }`, true},
 	} {
@@ -215,7 +234,9 @@ func agentFaceProblems(fset *token.FileSet, files []*ast.File, info *types.Info,
 		if !ok || s.Kind() == types.FieldVal {
 			continue
 		}
-		if types.IsInterface(s.Recv()) && forbidden[f.Name()] && takesContext(f) {
+		// The method's own receiver, not the selected value's: an interface's method stays
+		// the interface's when it is promoted through a struct that embeds it.
+		if forbidden[f.Name()] && takesContext(f) && interfaceMethod(f) {
 			at(sel.Sel.Pos(), "calls "+f.Name()+" through an interface")
 		}
 	}
@@ -269,6 +290,12 @@ func forbiddenMethods(app *types.Package) map[string]bool {
 		}
 	}
 	return out
+}
+
+// interfaceMethod is a method declared by an interface.
+func interfaceMethod(f *types.Func) bool {
+	sig, ok := f.Type().(*types.Signature)
+	return ok && sig.Recv() != nil && types.IsInterface(sig.Recv().Type())
 }
 
 func inApp(n *types.Named) bool {
@@ -383,7 +410,7 @@ func loadAgentEntryPoints(t *testing.T) agentEntryLoad {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"list", "-deps", "-export", "-json=ImportPath,Dir,GoFiles,Export"}
+	args := []string{"list", "-deps", "-export", "-json=ImportPath,Dir,GoFiles,IgnoredGoFiles,Export"}
 	for _, d := range agentEntryPoints {
 		args = append(args, "./"+d)
 	}
@@ -398,7 +425,7 @@ func loadAgentEntryPoints(t *testing.T) agentEntryLoad {
 	}
 	type listed struct {
 		ImportPath, Dir, Export string
-		GoFiles                 []string
+		GoFiles, IgnoredGoFiles []string
 	}
 	exports := map[string]string{}
 	var own []listed
@@ -412,6 +439,11 @@ func loadAgentEntryPoints(t *testing.T) agentEntryLoad {
 		}
 		exports[p.ImportPath] = p.Export
 		if rel, ok := moduleRel(p.ImportPath); ok && slices.Contains(agentEntryPoints, rel) {
+			// Only the files built for this GOOS and these tags are checked: a file left out
+			// (a build tag) would not be.
+			if len(p.IgnoredGoFiles) > 0 {
+				t.Errorf("%s: files left out of the build are not checked: %v", rel, p.IgnoredGoFiles)
+			}
 			own = append(own, p)
 		}
 	}

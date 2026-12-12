@@ -14,7 +14,7 @@ import (
 // writing use cases whole, so that no approval, confirmation screen, send or user-only
 // operation (ReadForSend, LinkPR, Close, …) can be reached from them; the user's side
 // (the TUI and the web screen) keeps the concrete types. internal/archtest
-// (approval_test.go) checks the entry points by type and pins these method sets.
+// (agentface_test.go) checks the entry points by type and pins these method sets.
 
 // AgentReview are the review's writes an agent may make: start a review, write comments,
 // replies and drafts of replies, mark a thread addressed, propose reviewers, ask for a
