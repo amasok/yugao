@@ -215,7 +215,7 @@ func TestCrossSummaryReadsTheLiveChanges(t *testing.T) {
   ('o2','c1','a2','respond_pr',1,'push_branch','{}','d','user:tui','x','U','me','held','2','2'),
   ('o3','c1','a2','respond_pr',2,'reply_thread','{}','d','user:tui','x','U','me','pending','2','2')`,
 	)
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestCrossSummaryBoundsTheChanges(t *testing.T) {
 INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title,
   created_by, created_at, updated_at)
 SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','`+long+`','agent:cli','x', printf('2026-01-01T00:00:%02d.000000000Z', i) FROM n`)
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}

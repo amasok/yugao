@@ -22,7 +22,8 @@ func oldStore(t *testing.T, path string) {
 }
 
 // Several processes (here, several opens) move an old store at once: it ends up migrated
-// once, every open succeeds, and every copy is of the old version and private.
+// once, every open succeeds, and every copy is of the old version and private. They wait
+// for the one that migrates as long as the test runs (heldBusy), whatever the load.
 func TestAttackBackupConcurrentOpens(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "yugao.db")
@@ -33,7 +34,7 @@ func TestAttackBackupConcurrentOpens(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s, err := Open(ctx, path)
+			s, err := heldBusy(t).openPath(ctx, path)
 			errs[i] = err
 			if err == nil {
 				s.Close()
