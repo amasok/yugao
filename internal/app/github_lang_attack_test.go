@@ -2,340 +2,153 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
 )
 
-type attackLangStore struct {
-	mu sync.Mutex
-	*langStubStore
-}
+// The languages a tampered payload may carry: none of them is one the bodies are made in.
+// A NUL is not among them: the store reads JSON columns through termsafe, which drops it,
+// so it reads as "" (the English of before there was a language), and only the signature
+// holds it (the stub store of before this test was moved let it reach app as it was).
+var badLangs = []string{"en", "fr", "JA", "ja\n", " ja", "ja\x1b[31m", strings.Repeat("ja", 5000)}
 
-func (s *attackLangStore) View(ctx context.Context, fn func(ReadTx) error) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return fn(&attackLangTx{langStubTx: &langStubTx{s: s.langStubStore}})
-}
-
-func (s *attackLangStore) Update(ctx context.Context, fn func(Tx) error) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return fn(&attackLangTx{langStubTx: &langStubTx{s: s.langStubStore}})
-}
-
-type attackLangTx struct {
-	*langStubTx
-}
-
-func (t *attackLangTx) Threads(string) ([]review.Thread, error) {
-	var out []review.Thread
-	for _, th := range t.s.threads {
-		out = append(out, th)
-	}
-	return out, nil
-}
-
-func (t *attackLangTx) RepliesOfChange(string) ([]review.GHReply, error) {
-	var out []review.GHReply
-	for _, r := range t.s.replies {
-		out = append(out, r)
-	}
-	return out, nil
-}
-
-func (t *attackLangTx) SetPublished(_ string, number int, nodeID, url string, _ time.Time) error {
-	t.s.change.State = review.StatePublished
-	t.s.change.PRNumber = number
-	t.s.change.PRNodeID = nodeID
-	t.s.change.PRURL = url
-	return nil
-}
-
-func (t *attackLangTx) SetPRLinkSig(_ string, sig string) error {
-	t.s.change.PRLinkSig = sig
-	return nil
-}
-
-// Even when the signer passes (e.g. a bug or test stub), sendOne and sendRespond hold
-// every kind of operation if payload lang is tampered to any invalid value, without calling
-// any remote write.
-func TestAttackSendBlocksAllOpsOnTamperedLang(t *testing.T) {
+// pickConversation drafts a reply to the conversation of the pull request and puts it in
+// what to send.
+func (f *sendFix) pickConversation(t *testing.T) {
+	t.Helper()
 	ctx := context.Background()
-	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
-	oidA := strings.Repeat("a", 40)
-	oidB := strings.Repeat("b", 40)
-
-	badLangs := []string{"en", "fr", "JA", "ja\n", " ja", "\x00", "ja\x1b[31m", strings.Repeat("ja", 5000)}
-
-	t.Run("publish_pr KindPush blocked before push when create_pr has bad lang", func(t *testing.T) {
-		for _, bad := range badLangs {
-			fp := outbox.Fingerprint{
-				Owner: "octo", Name: "hello", PushURL: "https://github.com/octo/hello.git",
-				BaseBranch: "main", BaseOID: oidA, HeadBranch: "feat/x", HeadOID: oidB,
-				Title: "t", Body: "b", ViewerID: "U_me", PushRuns: outbox.PushRunsDigest(nil), Lang: bad,
-			}
-			d := fp.Digest()
-			st := &langStubStore{
-				change: review.Change{ID: "chg_1", Role: review.RoleMine, State: review.StateOpen, HeadBranch: "feat/x", BaseBranch: "main", Title: "t", Body: "b"},
-				meta:   review.RepoMeta{Owner: "octo", Name: "hello", Remote: "origin"},
-				ops: map[string]outbox.Op{
-					"op_1": {
-						ID: "op_1", ChangeID: "chg_1", ApprovalID: "apv_1", Seq: 1, Kind: outbox.KindPush,
-						State: outbox.Pending, Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
-						Push: &outbox.PushPayload{
-							PushURL: "https://github.com/octo/hello.git", Remote: "origin", Branch: "feat/x",
-							OID: oidB, PushRuns: outbox.PushRunsDigest(nil),
-						},
-						Digest: d,
-					},
-					"op_2": {
-						ID: "op_2", ChangeID: "chg_1", ApprovalID: "apv_1", Seq: 2, Kind: outbox.KindCreatePR,
-						State: outbox.Pending, Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
-						Marker: "abcdefghijABCDEFGHIJ01",
-						Create: &outbox.CreatePayload{
-							PushURL: "https://github.com/octo/hello.git", Owner: "octo", Name: "hello", RepoID: "R_1",
-							Base: "main", BaseOID: oidA, Head: "feat/x", HeadOID: oidB, Title: "t", Body: "b",
-							PushRuns: outbox.PushRunsDigest(nil), Lang: bad,
-						},
-						Digest: d,
-					},
-				},
-				order: []string{"op_1", "op_2"},
-			}
-			rem := stubRemote(now, oidB)
-			pb := &Publish{
-				deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
-				git:    stubGit(oidB, oidA),
-				remote: rem, lock: &fakeLock{}, signer: &fakeSigner{any: true},
-			}
-			if _, err := pb.Send(ctx); err != nil {
+	for _, th := range f.ghThreads(t) {
+		if th.GitHub != nil && th.GitHub.Subject == "conversation" {
+			if _, err := f.review.DraftReply(ctx, pubUser, th.ID, "全体へのお返事"); err != nil {
 				t.Fatal(err)
 			}
-			if st.ops["op_1"].State != outbox.Held || st.ops["op_1"].Result.Message != outbox.ErrBadLang.Error() {
-				t.Fatalf("bad=%q: op_1 = %+v, want Held with ErrBadLang", bad, st.ops["op_1"])
+			if _, err := f.review.PickReply(ctx, pubUser, th.ID, true); err != nil {
+				t.Fatal(err)
 			}
-			if rem.writes() != 0 {
-				t.Fatalf("bad=%q: remote writes = %d, want 0", bad, rem.writes())
+			return
+		}
+	}
+	t.Fatal("no conversation")
+}
+
+// approveRespondIn approves what fixed picked, and the conversation's reply, in mode.
+func (f *sendFix) approveRespondIn(t *testing.T, mode string) {
+	t.Helper()
+	f.pickConversation(t)
+	pv := f.prepareRespond(t)
+	pv.SendMode = mode
+	if _, err := f.publish.ApproveRespond(context.Background(), pubUser, pv); err != nil {
+		t.Fatalf("approve respond: %v", err)
+	}
+}
+
+// Even when the signer passes, the send holds every kind of operation whose payload lang
+// is tampered to any invalid value, and writes nothing of it.
+func TestAttackSendBlocksAllOpsOnTamperedLang(t *testing.T) {
+	t.Parallel()
+	t.Run("publish_pr push held before the push when create_pr has a bad lang", func(t *testing.T) {
+		t.Parallel()
+		for _, bad := range badLangs {
+			f := newSendFix(t)
+			f.approve(t)
+			f.setLang(t, "create_pr", bad)
+			f.send(t)
+			push := f.query1(t, `SELECT state || ' ' || coalesce(json_extract(result, '$.message'), '') FROM outbox WHERE kind = 'push_branch'`)
+			if want := "held " + outbox.ErrBadLang.Error(); push != want {
+				t.Fatalf("bad=%q: push = %q, want %q", bad, push, want)
+			}
+			if f.creates() != 0 || len(f.remote.pushed()) != 0 {
+				t.Fatalf("bad=%q: created %d, pushed %d", bad, f.creates(), len(f.remote.pushed()))
 			}
 		}
 	})
-
-	respondKinds := []struct {
-		name string
-		kind outbox.Kind
-		mode string
-		subj review.GHSubject
+	for _, rk := range []struct {
+		kind, mode, write string
 	}{
-		{"reply", outbox.KindReply, "", review.SubjectLine},
-		{"comment", outbox.KindComment, "", review.SubjectConversation},
-		{"pending_review", outbox.KindPendingReview, outbox.ModePending, review.SubjectLine},
-		{"review_body", outbox.KindReviewBody, outbox.ModePending, review.SubjectConversation},
-		{"resolve", outbox.KindResolve, "", review.SubjectLine},
-		{"request", outbox.KindRequest, "", review.SubjectLine},
-	}
-
-	for _, rk := range respondKinds {
-		for _, bad := range badLangs {
-			t.Run(rk.name+"_"+bad, func(t *testing.T) {
-				p := outbox.RespondPayload{
-					Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1",
-					PushURL: "https://github.com/octo/hello.git", Remote: "origin", Branch: "feat/x",
-					HeadOID: oidB, GitHubOID: oidB, Mode: rk.mode, Lang: bad,
+		{"reply_thread", readmodel.SendSubmit, "AddThreadReply"},
+		{"comment_pr", readmodel.SendSubmit, "AddPRComment"},
+		{"pending_review", readmodel.SendPending, "AddPendingReview"},
+		{"resolve_thread", readmodel.SendSubmit, "ResolveThread"},
+		{"request_reviews", readmodel.SendSubmit, "RequestReviews"},
+	} {
+		t.Run(rk.kind, func(t *testing.T) {
+			t.Parallel()
+			f, _, _ := fixed(t)
+			f.approveRespondIn(t, rk.mode)
+			for _, bad := range badLangs {
+				f.setLang(t, rk.kind, bad)
+				f.send(t)
+				f.heldForLang(t, rk.kind)
+				if n := f.hub.wrote(rk.write); n != 0 {
+					t.Fatalf("bad=%q: %s written %d times", bad, rk.write, n)
 				}
-				switch rk.kind {
-				case outbox.KindReply:
-					p.ThreadNodeID, p.ReplyID, p.Body = "PRRT_1", "rpl_1", "ok"
-				case outbox.KindComment, outbox.KindReviewBody:
-					p.ReplyID, p.Body = "rpl_1", "ok"
-				case outbox.KindResolve:
-					p.ThreadNodeID = "PRRT_1"
-				case outbox.KindRequest:
-					p.Reviewers = []outbox.Reviewer{{ID: "U_rev", Login: "rev"}}
-				}
-				op := outbox.Op{
-					ID: "op_1", ChangeID: "chg_1", ApprovalID: "apv_1", ApprovalKind: outbox.ApprovalRespond,
-					Seq: 1, Kind: rk.kind, Target: "thr_1", Marker: "abcdefghijABCDEFGHIJ01",
-					State: outbox.Pending, Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
-					Respond: &p, Digest: outbox.RespondDigest(rk.kind, p, "U_me"),
-				}
-				st := &attackLangStore{
-					langStubStore: &langStubStore{
-						change: review.Change{ID: "chg_1", Role: review.RoleMine, State: review.StatePublished, HeadBranch: "feat/x", BaseBranch: "main", PRNumber: 1, PRNodeID: "PR_1", PRLinkSig: "sig"},
-						meta:   review.RepoMeta{Owner: "octo", Name: "hello", Remote: "origin"},
-						threads: map[string]review.Thread{
-							"thr_1": {
-								ID: "thr_1", ChangeID: "chg_1", Origin: review.OriginGitHub,
-								GH: review.GHThread{NodeID: "PRRT_1", Subject: rk.subj, FirstComment: "C_1"},
-							},
-						},
-						replies: map[string]review.GHReply{
-							"rpl_1": {ID: "rpl_1", ChangeID: "chg_1", ThreadID: "thr_1", Body: "ok", State: review.ReplyDraft},
-						},
-						ops:   map[string]outbox.Op{"op_1": op},
-						order: []string{"op_1"},
-					},
-				}
-				seen := outbox.Seen{
-					Found: true, PullRequestID: "PR_1", Open: true, CanReply: true,
-					StarterID: "U_me", StarterCommentID: "C_1", At: now,
-				}
-				if rk.kind == outbox.KindReviewBody {
-					seen.Pending = &outbox.PendingReview{ID: "PRR_1"}
-				}
-				rem := stubRemote(now, oidB)
-				rem.seen = seen
-				pb := &Publish{
-					deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
-					git:    stubGit(oidB, oidA),
-					remote: rem, lock: &fakeLock{}, signer: &fakeSigner{any: true}, linker: fakeLinks{any: true},
-				}
-				if _, err := pb.Send(ctx); err != nil {
-					t.Fatal(err)
-				}
-				if st.ops["op_1"].State != outbox.Held || st.ops["op_1"].Result.Message != outbox.ErrBadLang.Error() {
-					t.Fatalf("op_1 = %+v, want Held with ErrBadLang", st.ops["op_1"])
-				}
-				if rem.writes() != 0 {
-					t.Fatalf("remote writes = %d, want 0", rem.writes())
-				}
-			})
-		}
+			}
+		})
 	}
 }
 
-// bodyToMake skips a KindReviewBody operation whose Lang is invalid, so EnsurePending never
-// creates a pending review with a tampered review body, and KindReviewBody is subsequently held.
+// A review body whose lang is invalid is not made with the pending review: the pending
+// review is made without it, and the body is held.
 func TestAttackBodyToMakeIgnoresInvalidReviewBodyLang(t *testing.T) {
-	ctx := context.Background()
-	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
-	oidB := strings.Repeat("b", 40)
-
-	pPending := outbox.RespondPayload{
-		Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1",
-		PushURL: "https://github.com/octo/hello.git", Remote: "origin", Branch: "feat/x",
-		HeadOID: oidB, GitHubOID: oidB, Mode: outbox.ModePending, Lang: "",
-	}
-	pBody := pPending
-	pBody.ReplyID, pBody.Body, pBody.Lang = "rpl_1", "overall", "fr"
-
-	st := &langStubStore{
-		change: review.Change{ID: "chg_1", Role: review.RoleMine, State: review.StatePublished, HeadBranch: "feat/x", BaseBranch: "main", PRNumber: 1, PRNodeID: "PR_1", PRLinkSig: "sig"},
-		meta:   review.RepoMeta{Owner: "octo", Name: "hello", Remote: "origin"},
-		threads: map[string]review.Thread{
-			"thr_conv": {ID: "thr_conv", ChangeID: "chg_1", Origin: review.OriginGitHub, GH: review.GHThread{Subject: review.SubjectConversation}},
-		},
-		replies: map[string]review.GHReply{
-			"rpl_1": {ID: "rpl_1", ChangeID: "chg_1", ThreadID: "thr_conv", Body: "overall", State: review.ReplyDraft},
-		},
-		ops: map[string]outbox.Op{
-			"op_1": {
-				ID: "op_1", ChangeID: "chg_1", ApprovalID: "apv_1", ApprovalKind: outbox.ApprovalRespond,
-				Seq: 1, Kind: outbox.KindPendingReview, State: outbox.Pending, Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
-				Respond: &pPending, Digest: outbox.RespondDigest(outbox.KindPendingReview, pPending, "U_me"),
-			},
-			"op_2": {
-				ID: "op_2", ChangeID: "chg_1", ApprovalID: "apv_1", ApprovalKind: outbox.ApprovalRespond,
-				Seq: 2, Kind: outbox.KindReviewBody, Target: "thr_conv", Marker: "abcdefghijABCDEFGHIJ01",
-				State: outbox.Pending, Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
-				Respond: &pBody, Digest: outbox.RespondDigest(outbox.KindReviewBody, pBody, "U_me"),
-			},
-		},
-		order: []string{"op_1", "op_2"},
-	}
-	rem := stubRemote(now, oidB)
-	rem.seen = outbox.Seen{Found: true, PullRequestID: "PR_1", Open: true, At: now}
-	pb := &Publish{
-		deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
-		git:    stubGit(oidB, oidB),
-		remote: rem, lock: &fakeLock{}, signer: &fakeSigner{any: true}, linker: fakeLinks{any: true},
-	}
-	if _, err := pb.Send(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if rem.called("EnsurePending") != 1 || rem.ensuredOp != nil {
-		t.Fatalf("ensured = %d, ensuredOp = %+v, want 1 with nil body", rem.called("EnsurePending"), rem.ensuredOp)
-	}
-	if st.ops["op_2"].State != outbox.Held || st.ops["op_2"].Result.Message != outbox.ErrBadLang.Error() {
-		t.Fatalf("op_2 = %+v, want Held with ErrBadLang", st.ops["op_2"])
-	}
-	if rem.called("ReviewBody") != 0 {
-		t.Fatalf("reviewed = %d, want 0", rem.called("ReviewBody"))
+	t.Parallel()
+	for _, bad := range []string{"fr", "en"} {
+		t.Run(bad, func(t *testing.T) {
+			t.Parallel()
+			f, _, _ := fixed(t)
+			f.approveRespondIn(t, readmodel.SendPending)
+			f.setLang(t, "review_body", bad)
+			f.send(t)
+			var made []hubWrite
+			for _, w := range f.hub.writesOf() {
+				if w.op == "AddPendingReview" {
+					made = append(made, w)
+				}
+			}
+			if len(made) != 1 || made[0].body != "" {
+				t.Fatalf("pending reviews made = %+v", made)
+			}
+			if p := f.hub.pendingOf(1); p == nil || p.body != "" {
+				t.Errorf("pending = %+v", p)
+			}
+			f.heldForLang(t, "review_body")
+		})
 	}
 }
 
-// recordRespond refuses to mark a draft posted if ap.Lang is tampered (even if own=false),
-// and still matches legacy English replies (Lang="") while the process runs in Japanese.
+// recordRespond does not mark a draft posted if the approval's Lang is tampered, and still
+// matches an English reply of before there was a language (Lang "") while the process runs
+// in Japanese.
 func TestAttackRecordRespondLangEdgeCases(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
-	fixOID := strings.Repeat("c", 40)
-
-	for _, bad := range []string{"fr", "JA", "ja\n", "en"} {
-		st := &langStubStore{
-			change:  review.Change{ID: "chg_1", Role: review.RoleMine, State: review.StatePublished, PRNumber: 1, PRNodeID: "PR_1"},
-			threads: map[string]review.Thread{"thr_1": {ID: "thr_1", ChangeID: "chg_1", Origin: review.OriginGitHub, GH: review.GHThread{NodeID: "PRRT_1", Subject: review.SubjectLine}}},
-			replies: map[string]review.GHReply{"rpl_1": {ID: "rpl_1", ChangeID: "chg_1", ThreadID: "thr_1", Body: "ok", State: review.ReplyDraft}},
-			fixes:   map[string][]review.FixLink{"thr_1": {{ThreadID: "thr_1", OID: fixOID}}},
-		}
-		pb := &Publish{
-			deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
-			git:    stubGit(strings.Repeat("b", 40), fixOID), // the fix in the head's history
-			remote: stubRemote(now, ""),
-		}
-		op := outbox.Op{
-			ID: "op_1", ChangeID: "chg_1", ApprovalKind: outbox.ApprovalRespond, Kind: outbox.KindReply,
-			Target: "thr_1", Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
-			Result: outbox.Result{NodeID: "PRRC_1", URL: "https://github.com/octo/hello/pull/1#discussion_r1", At: now},
-			Respond: &outbox.RespondPayload{
-				Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1",
-				HeadOID: strings.Repeat("b", 40), ThreadNodeID: "PRRT_1", ReplyID: "rpl_1",
-				Body: outbox.ReplyBody(i18n.En, "ok", "octo", "hello", 1, []string{fixOID}), Lang: bad,
-			},
-		}
-		if err := st.Update(ctx, func(tx Tx) error { return pb.recordRespond(ctx, tx, op, false, now) }); err != nil {
+	f, line, fix := fixed(t)
+	rid := f.replyID(t, line.ID)
+	record := func(op outbox.Op) {
+		t.Helper()
+		if err := (testStore{f.st}).Update(ctx, func(tx Tx) error {
+			return f.publish.recordRespond(ctx, tx, op, false, f.clock.Now())
+		}); err != nil {
 			t.Fatal(err)
 		}
-		if len(st.posted) != 0 {
-			t.Fatalf("bad=%q: posted = %v, want empty", bad, st.posted)
+	}
+	for _, bad := range []string{"fr", "JA", "ja\n", "en"} {
+		record(f.sentReply(line, rid, outbox.ReplyBody(i18n.En, "2 にしました", "octo", "hello", 1, []string{fix}), bad))
+		if s := f.query1(t, `SELECT state FROM gh_replies WHERE id = ?`, rid); s != "draft" {
+			t.Fatalf("bad=%q: reply = %s, want draft", bad, s)
 		}
 	}
-
-	// Legacy English approval (Lang="") reconciled by a Japanese process marks the draft posted.
-	i18n.SetDefaultForTests(t, i18n.Ja)
-	enBody := outbox.ReplyBody(i18n.En, "fixed", "octo", "hello", 1, []string{fixOID})
-	st := &langStubStore{
-		change:  review.Change{ID: "chg_1", Role: review.RoleMine, State: review.StatePublished, PRNumber: 1, PRNodeID: "PR_1"},
-		threads: map[string]review.Thread{"thr_1": {ID: "thr_1", ChangeID: "chg_1", Origin: review.OriginGitHub, GH: review.GHThread{NodeID: "PRRT_1", Subject: review.SubjectLine}}},
-		replies: map[string]review.GHReply{"rpl_1": {ID: "rpl_1", ChangeID: "chg_1", ThreadID: "thr_1", Body: "fixed", State: review.ReplyDraft}},
-		fixes:   map[string][]review.FixLink{"thr_1": {{ThreadID: "thr_1", OID: fixOID}}},
+	if i18n.Default() != i18n.Ja {
+		t.Fatalf("the process runs in %v", i18n.Default())
 	}
-	pb := &Publish{
-		deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
-		git:    stubGit(strings.Repeat("b", 40), fixOID), // the fix in the head's history
-		remote: stubRemote(now, ""),
-	}
-	op := outbox.Op{
-		ID: "op_1", ChangeID: "chg_1", ApprovalKind: outbox.ApprovalRespond, Kind: outbox.KindReply,
-		Target: "thr_1", Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
-		Result: outbox.Result{NodeID: "PRRC_1", URL: "https://github.com/octo/hello/pull/1#discussion_r1", At: now},
-		Respond: &outbox.RespondPayload{
-			Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1",
-			HeadOID: strings.Repeat("b", 40), ThreadNodeID: "PRRT_1", ReplyID: "rpl_1",
-			Body: enBody, Lang: "",
-		},
-	}
-	if err := st.Update(ctx, func(tx Tx) error { return pb.recordRespond(ctx, tx, op, false, now) }); err != nil {
-		t.Fatal(err)
-	}
-	if len(st.posted) != 1 || st.posted[0] != "rpl_1" {
-		t.Fatalf("posted = %v, want [rpl_1]", st.posted)
+	record(f.sentReply(line, rid, outbox.ReplyBody(i18n.En, "2 にしました", "octo", "hello", 1, []string{fix}), ""))
+	if s := f.query1(t, `SELECT state FROM gh_replies WHERE id = ?`, rid); s != "posted" {
+		t.Fatalf("reply = %s, want posted", s)
 	}
 }
 
@@ -380,57 +193,29 @@ func TestAttackTaskLinkHeadingBoundaries(t *testing.T) {
 	}
 }
 
-// Concurrent Send calls under -race on a Japanese approval while Default() is English do not
-// race or create duplicate PRs.
+// Concurrent sends in English of a Japanese approval, through the store's send lock, make
+// one pull request. Serial: it changes the default language.
 func TestAttackSendConcurrentRace(t *testing.T) {
-	i18n.SetDefaultForTests(t, i18n.En)
+	i18n.SetDefaultForTests(t, i18n.Ja)
 	ctx := context.Background()
-	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
-	oidA := strings.Repeat("a", 40)
-	oidB := strings.Repeat("b", 40)
-	fp := outbox.Fingerprint{
-		Owner: "octo", Name: "hello", PushURL: "https://github.com/octo/hello.git",
-		BaseBranch: "main", BaseOID: oidA, HeadBranch: "feat/x", HeadOID: oidB,
-		Title: "t", Body: "b", ViewerID: "U_me", PushRuns: outbox.PushRunsDigest(nil), Lang: "ja",
+	f := newSendFix(t)
+	f.approve(t)
+	if lang := f.query1(t, `SELECT json_extract(payload, '$.lang') FROM outbox WHERE kind = 'create_pr'`); lang != "ja" {
+		t.Fatalf("lang = %q", lang)
 	}
-	st := &attackLangStore{
-		langStubStore: &langStubStore{
-			change: review.Change{ID: "chg_1", Role: review.RoleMine, State: review.StateOpen, HeadBranch: "feat/x", BaseBranch: "main", Title: "t", Body: "b"},
-			meta:   review.RepoMeta{Owner: "octo", Name: "hello", Remote: "origin"},
-			ops: map[string]outbox.Op{
-				"op_1": {
-					ID: "op_1", ChangeID: "chg_1", ApprovalID: "apv_1", Seq: 1, Kind: outbox.KindCreatePR,
-					Marker: "abcdefghijABCDEFGHIJ01", State: outbox.Pending, Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
-					Create: &outbox.CreatePayload{
-						PushURL: "https://github.com/octo/hello.git", Owner: "octo", Name: "hello", RepoID: "R_1",
-						Base: "main", BaseOID: oidA, Head: "feat/x", HeadOID: oidB, Title: "t", Body: "b",
-						PushRuns: outbox.PushRunsDigest(nil), Lang: "ja",
-					},
-					Digest: fp.Digest(),
-				},
-			},
-			order: []string{"op_1"},
-		},
-	}
-	rem := stubRemote(now, oidB)
-	pb := &Publish{
-		deps:   deps{store: st, clock: newClock(now), rand: rand.Reader},
-		git:    stubGit(oidB, oidA),
-		remote: rem, lock: &fakeLock{}, signer: &fakeSigner{any: true},
-	}
-
+	i18n.SetDefaultForTests(t, i18n.En)
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := pb.Send(ctx); err != nil {
+			if _, err := f.publish.Send(ctx); err != nil {
 				t.Errorf("Send: %v", err)
 			}
 		}()
 	}
 	wg.Wait()
-	if got := rem.called("Create"); got != 1 {
-		t.Fatalf("created = %d, want 1", got)
+	if got := f.creates(); got != 1 {
+		t.Fatalf("created = %d, want 1 (%s)", got, f.rows(t))
 	}
 }
