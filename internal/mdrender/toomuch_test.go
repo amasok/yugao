@@ -1,6 +1,9 @@
 package mdrender
 
 import (
+	"maps"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +32,41 @@ func tableOf(cols int) (head, row string) {
 	row = strings.Repeat("|a", cols) + "|\n"
 	return row + strings.Repeat("|-", cols) + "|\n", row
 }
+
+// drawsWithin draws each body at each width and fails a draw that takes longer than
+// budget; check, when not nil, looks at each result. Each body is a subtest of its own, and
+// the draws run a few at a time (drawWorkers), each timed alone: one by one, the shapes of
+// TestAttackShapesDrawQuickly took 150 seconds with -race (#149). The callers are serial
+// tests (archtest serialTests), so no other test of the package runs beside the draws.
+func drawsWithin(t *testing.T, bodies map[string]string, widths []int, budget time.Duration, check func(t *testing.T, name, body string, width int, res Result)) {
+	t.Helper()
+	sem := make(chan struct{}, drawWorkers())
+	for _, name := range slices.Sorted(maps.Keys(bodies)) {
+		body := bodies[name]
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, width := range widths {
+				sem <- struct{}{}
+				start := time.Now()
+				res := draw(body, width, Dark)
+				d := time.Since(start)
+				<-sem
+				if d > budget {
+					t.Errorf("%s at width %d: %v (reason %d)", name, width, d, res.Reason)
+				}
+				if check != nil {
+					check(t, name, body, width, res)
+				}
+			}
+		})
+	}
+}
+
+// drawWorkers is how many draws drawsWithin runs at once: a quarter of the processors, 1 or
+// 2, so that each draw stays far within its budget on a busy machine (#127). Draws beside
+// each other slow each other (-race, 10 processors, a load of 20: the slowest draw took
+// 14 s with 2 at once and 22 s with 4, against a budget of 50 s).
+func drawWorkers() int { return max(1, min(2, runtime.GOMAXPROCS(0)/4)) }
 
 // heavyBodies are bodies of at most 64 KiB that glamour drew slowly before #53: wide tables,
 // many cells, long and deep lists, many paragraphs (in quotes), headings, rules, code.
@@ -73,28 +111,25 @@ func TestHeavyBodiesDrawQuickly(t *testing.T) {
 	if raceEnabled {
 		budget *= 10
 	}
-	for name, body := range heavyBodies() {
+	bodies := heavyBodies()
+	for name, body := range bodies {
 		if len(body) > MaxBodyBytes {
 			t.Fatalf("%s: %d bytes", name, len(body))
 		}
-		for _, width := range []int{10, 40, 80, 500} {
-			start := time.Now()
-			res := draw(body, width, Dark)
-			if d := time.Since(start); d > budget {
-				t.Errorf("%s at width %d: %v (reason %d)", name, width, d, res.Reason)
-			}
-			if res.Reason != Rendered && res.Reason != TooMuch && res.Reason != TooDeep {
-				t.Errorf("%s at width %d: reason %d", name, width, res.Reason)
-			}
-			if res.Raw() && res.Text != body {
-				t.Errorf("%s at width %d: raw text is not the body", name, width)
-			}
-		}
 	}
+	drawsWithin(t, bodies, []int{10, 40, 80, 500}, budget, func(t *testing.T, name, body string, width int, res Result) {
+		if res.Reason != Rendered && res.Reason != TooMuch && res.Reason != TooDeep {
+			t.Errorf("%s at width %d: reason %d", name, width, res.Reason)
+		}
+		if res.Raw() && res.Text != body {
+			t.Errorf("%s at width %d: raw text is not the body", name, width)
+		}
+	})
 }
 
 // A table is shown raw past MaxTableColumns columns or MaxTableCells cells.
 func TestTableLimits(t *testing.T) {
+	t.Parallel()
 	head, _ := tableOf(MaxTableColumns)
 	if res := draw(head, 80, Dark); res.Reason != Rendered {
 		t.Errorf("%d columns: reason %d", MaxTableColumns, res.Reason)
@@ -117,6 +152,7 @@ func TestTableLimits(t *testing.T) {
 // The cost grows with the width and the nesting: the same list is drawn at a narrow width
 // and turned away at a wide one, and a deeper list is turned away sooner.
 func TestDrawCostGrowsWithWidthAndNesting(t *testing.T) {
+	t.Parallel()
 	body := strings.Repeat("- a\n", 1000)
 	if res := draw(body, 80, Dark); res.Reason != Rendered {
 		t.Errorf("1000 items at 80: reason %d", res.Reason)
@@ -137,6 +173,7 @@ func TestDrawCostGrowsWithWidthAndNesting(t *testing.T) {
 // What is turned away comes back through Render raw and terminal-safe, and an ordinary
 // body is still drawn.
 func TestTooMuchIsRawAndSafe(t *testing.T) {
+	t.Parallel()
 	r := New()
 	body := "\x1b]52;c;aGk=\x07" + fill("", "> a\n\n", "")[20:]
 	res := r.Render(t.Context(), body, 500, Dark)

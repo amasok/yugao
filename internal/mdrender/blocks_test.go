@@ -12,6 +12,7 @@ import (
 // Blocks gives each kind of block the lines of the file it comes from, markers included and
 // trailing blank lines left out (design.md 3.10, ADR 0107).
 func TestBlocksTable(t *testing.T) {
+	t.Parallel()
 	type B = Block
 	tests := []struct {
 		name string
@@ -72,6 +73,7 @@ func TestBlocksTable(t *testing.T) {
 
 // The blocks never overlap and cover every non-blank line of the file.
 func TestBlocksCoverAndDoNotOverlap(t *testing.T) {
+	t.Parallel()
 	src := "---\na: b\n---\n# T\n\npara [x][r]\nmore\n\n- a\n  - b\n\n  c\n- d\n\n1. x\n2. y\n\n> q\n\n| a |\n|---|\n\n```\nc\n```\n\n[r]: https://r.example\n\n<div>\n</div>\n\n***\n"
 	lines := strings.Split(strings.TrimSuffix(src, "\n"), "\n")
 	covered := make([]bool, len(lines)+1)
@@ -93,6 +95,7 @@ func TestBlocksCoverAndDoNotOverlap(t *testing.T) {
 }
 
 func TestNewDocLimits(t *testing.T) {
+	t.Parallel()
 	if _, err := NewDoc(make([]byte, MaxFileBytes+1)); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("over 1 MiB: %v", err)
 	}
@@ -139,6 +142,7 @@ func TestBlocksAttackDeepAndSlowInput(t *testing.T) {
 }
 
 func TestOpensDeeper(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		line  string
 		limit int
@@ -164,6 +168,7 @@ func TestOpensDeeper(t *testing.T) {
 
 // A block drawn on its own keeps its reference links and its list number.
 func TestDocSource(t *testing.T) {
+	t.Parallel()
 	src := "Read [the spec][Spec] and [other].\n\n" +
 		"1. one\n1. two\n1. three\n\n" +
 		"5) five\n6) six\n\n" +
@@ -199,6 +204,7 @@ func TestDocSource(t *testing.T) {
 // Labels match as CommonMark matches them (case and blanks), the first definition wins, and
 // a definition is added once however often the block mentions it.
 func TestDocSourceLabels(t *testing.T) {
+	t.Parallel()
 	d, err := NewDoc([]byte("[A  b][Foo   BAR] [foo bar] [x][foo\nbar]\n\n[foo bar]: https://first.example\n[FOO BAR]: https://second.example\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -235,6 +241,7 @@ func TestDocSourceAttackManyDefinitionsLongBlock(t *testing.T) {
 // 150 paragraphs mentions would otherwise make every block's source about 420 KB (60 MB in
 // all, cleaned on every layout of the preview).
 func TestDocSourceAttackDefinitionsBounded(t *testing.T) {
+	t.Parallel()
 	var b, para strings.Builder
 	url := strings.Repeat("u", 600)
 	for x := 'a'; x <= 'z'; x++ {
@@ -271,6 +278,7 @@ func TestDocSourceAttackDefinitionsBounded(t *testing.T) {
 }
 
 func TestRenumber(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		lines []string
 		n     int
@@ -291,6 +299,7 @@ func TestRenumber(t *testing.T) {
 
 // fence makes a fence longer than any run of backticks in the lines.
 func TestFence(t *testing.T) {
+	t.Parallel()
 	got := fence([]string{"a", "````", "b"})
 	if got != "`````\na\n````\nb\n`````\n" {
 		t.Errorf("fence = %q", got)

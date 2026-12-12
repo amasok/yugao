@@ -17,6 +17,7 @@ import (
 // code span, a heading, a table cell, an emphasis, a quote, a list item, fenced code, an HTML
 // block, a reference definition. The payloads are built from entities and from raw bytes.
 func TestAttackPayloadsEverywhere(t *testing.T) {
+	t.Parallel()
 	payloads := []string{
 		"&#27;]8;;https://evil.example&#7;X&#27;]8;;&#7;",
 		"&#x1b;]52;c;aGVsbG8=&#x1b;\\",
@@ -94,6 +95,7 @@ func TestAttackPayloadsEverywhere(t *testing.T) {
 // A link whose text and URL differ always shows the URL. A URL with a newline or spaces is
 // on one line and is still readable as a whole.
 func TestAttackLinkURLVisible(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name, body string
 		want       []string
@@ -134,6 +136,7 @@ func TestAttackLinkURLVisible(t *testing.T) {
 // A URL longer than the limit is cut at 2,048 characters (not bytes), in any script, with
 // a newline or control character in it.
 func TestAttackURLClipBoundary(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{MaxURLRunes - 1, MaxURLRunes, MaxURLRunes + 1} {
 		u := "https://x.example/" + strings.Repeat("あ", n-len("https://x.example/"))
 		if got := []rune(clipURL(u)); (n <= MaxURLRunes && string(got) != u) || (n > MaxURLRunes && len(got) != MaxURLRunes+1) {
@@ -201,6 +204,7 @@ func TestAttackUnknownNodesWriteNothing(t *testing.T) {
 // Content must not vanish: footnote text, HTML block text and reference definitions are
 // either shown or turned into text, not dropped without a trace.
 func TestAttackNoSilentContentLoss(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ body, want string }{
 		{"<div>secret-div</div>", "secret-div"},
 		{"<!-- hidden-comment -->", "hidden-comment"},
@@ -307,6 +311,7 @@ func TestAttackManyDefinitions(t *testing.T) {
 // Source of a code block must stay one block: a fence in front matter, a definition label
 // that looks like markup.
 func TestAttackSourceStaysOneBlock(t *testing.T) {
+	t.Parallel()
 	for _, src := range []string{
 		"---\na: ```\nb: ````\n---\n\nx\n",
 		"---\n```\n---\n",
@@ -332,6 +337,7 @@ func TestAttackSourceStaysOneBlock(t *testing.T) {
 // Ordered list numbers: large, zero, huge and nested numbers must keep the item in the
 // list and the nested content nested.
 func TestAttackRenumber(t *testing.T) {
+	t.Parallel()
 	for _, src := range []string{
 		"9. a\n10. b\n11. c\n",
 		"0. a\n1. b\n",
@@ -363,6 +369,7 @@ func TestAttackRenumber(t *testing.T) {
 // Randomized Markdown: Blocks never overlap, are in order, cover every non-blank line,
 // and never panic; Render of every Source is terminal safe.
 func TestAttackBlocksRandom(t *testing.T) {
+	t.Parallel()
 	frags := []string{
 		"# h", "## h", "Title", "=====", "-----", "---", "***", "- a", "* b", "+ c", "1. x", "2) y",
 		"  - nested", "    code", "\tcode", "> q", ">> qq", "> - li", "```", "```go", "~~~", "````",
@@ -446,6 +453,7 @@ func checkBlocks(t *testing.T, src string) {
 
 // Blocks is the top level only: a nested thing never makes a block of its own.
 func TestAttackBlocksNestedSpecifics(t *testing.T) {
+	t.Parallel()
 	type B = Block
 	for _, tt := range []struct {
 		name, src string
@@ -550,6 +558,7 @@ func TestAttackNewDocBoundaries(t *testing.T) {
 
 // Source and Blocks have no state shared between calls: concurrent use of a Doc is fine.
 func TestAttackDocConcurrentSource(t *testing.T) {
+	t.Parallel()
 	d, err := NewDoc([]byte("# a\n\n1. x\n2. y\n\n[l][r]\n\n[r]: https://x.example\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -632,6 +641,7 @@ func TestAttackResizeAndCancel(t *testing.T) {
 // A slow draw (hook) is remembered as TooSlow for any width or theme of the same body; a
 // panic is not remembered as slow; Cached reports both without drawing.
 func TestAttackSlowBodyAnyWidth(t *testing.T) {
+	t.Parallel()
 	r := New()
 	r.slow = 20 * time.Millisecond
 	calls := 0
@@ -667,6 +677,7 @@ func TestAttackSlowBodyAnyWidth(t *testing.T) {
 // not trusted either: what Render returns must be safe whatever draw returned? The draw step
 // is the only thing that cleans, so this checks the real one on hostile Markdown instead.
 func TestAttackRandomMarkdownIsSafe(t *testing.T) {
+	t.Parallel()
 	frags := []string{
 		"&#27;", "&#x9b;", "\x1b", "\x1b]8;;u\x07", "\u009d", "[", "](", ")", "<", ">", "`", "*", "_", "~~", "!", "#", "|", "---",
 		"\n", "\n\n", " ", "> ", "- ", "1. ", "a", "link", "http://x.y/", "<b>", "</b>", "&amp;", "&lt;", "\\", "[x]: y\n", "[^1]", "\t",
