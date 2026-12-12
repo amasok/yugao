@@ -97,6 +97,10 @@ func (r *Repo) cmd(args ...string) *exec.Cmd {
 }
 
 // New makes a repository on branch main with one commit (README), after Env.
+//
+// It copies a template made once per environment (Issue #149: the tests make hundreds of
+// these, and starting git for each was much of their time), and refreshes the copy's
+// index; the repository is the same as one made with init, add and commit.
 func New(tb testing.TB) *Repo {
 	tb.Helper()
 	Env(tb)
@@ -105,10 +109,20 @@ func New(tb testing.TB) *Repo {
 		tb.Fatal(err)
 	}
 	dir = filepath.Join(dir, "repo")
+	r := &Repo{tb: tb, Dir: dir}
+	if src, ok := templateFor(); ok {
+		if err := copyTree(src, dir); err != nil {
+			tb.Fatal(err)
+		}
+		// The index has the template's file times and inode numbers: refresh it, so that
+		// the working tree is clean to plumbing (git diff-files) too, whatever order the
+		// files were copied in.
+		r.Git("update-index", "-q", "--refresh")
+		return r
+	}
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		tb.Fatal(err)
 	}
-	r := &Repo{tb: tb, Dir: dir}
 	r.Git("init", "-q", "-b", "main")
 	r.Write("README", "readme\n")
 	r.Commit("init")
