@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"testing"
 
 	"github.com/amasok/yugao/internal/testguard"
 )
@@ -71,6 +72,92 @@ func templateFor() (dir string, ok bool) {
 	return t.dir, t.dir != ""
 }
 
+// prepared are the repositories Prepared made so far, by name and environment.
+var (
+	preparedMu sync.Mutex
+	prepared   = map[string]*template{}
+)
+
+// Prepared is New with build run on it, for a fixture whose commits many tests make the
+// same (Issue #149): the first test that asks for name builds it on its own New and gets
+// that, and a copy of it is kept (in testguard's private directory) for the later tests,
+// which get a copy of the copy with its index refreshed, as New does. A repository is kept
+// per environment, as New's template is (envKey); without one (or when build failed) each
+// test builds its own.
+//
+// build must make the same repository whatever test runs it, from nothing but r: commits
+// at the fixed dates (or r.Date), no path of the test's in what it writes.
+func Prepared(tb testing.TB, name string, build func(r *Repo)) *Repo {
+	tb.Helper()
+	key, ok := envKey()
+	base := testguard.Dir()
+	if !ok || base == "" {
+		r := New(tb)
+		build(r)
+		return r
+	}
+	preparedMu.Lock()
+	p := prepared[name+"\x00"+key]
+	if p == nil {
+		p = &template{}
+		prepared[name+"\x00"+key] = p
+	}
+	preparedMu.Unlock()
+	var built *Repo
+	p.once.Do(func() {
+		built = New(tb)
+		build(built)
+		p.dir = keep(base, built.Dir)
+	})
+	switch {
+	case built != nil:
+		return built
+	case p.dir == "":
+		r := New(tb)
+		build(r)
+		return r
+	}
+	Env(tb)
+	dir, err := filepath.EvalSymlinks(tb.TempDir())
+	if err != nil {
+		tb.Fatal(err)
+	}
+	r := &Repo{tb: tb, Dir: filepath.Join(dir, "repo")}
+	if err := copyTree(p.dir, r.Dir); err != nil {
+		tb.Fatal(err)
+	}
+	r.Git("update-index", "-q", "--refresh")
+	return r
+}
+
+// keep copies the repository at dir under base, and returns the copy's working tree ("" on
+// an error, or when a file of the repository names dir: a copy elsewhere would be wrong).
+func keep(base, dir string) string {
+	tmp, err := os.MkdirTemp(base, "prepared-")
+	if err != nil {
+		return ""
+	}
+	to := filepath.Join(tmp, "repo")
+	if copyTree(dir, to) != nil {
+		return ""
+	}
+	named := false
+	err = filepath.WalkDir(to, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err == nil && strings.Contains(string(b), dir) {
+			named = true
+		}
+		return err
+	})
+	if err != nil || named {
+		return ""
+	}
+	return to
+}
+
 // makeTemplate makes the template under base as New made every repository before: git
 // init on main, README, git add -A and git commit of "init". It returns "" on an error.
 func makeTemplate(base string) string {
@@ -103,8 +190,13 @@ func makeTemplate(base string) string {
 	return dir
 }
 
-// copyTree copies the folder src to dst (which must not exist), keeping the files' and
-// folders' permissions and the symbolic links as they are.
+// CopyTree copies the folder src to dst (which must not exist), keeping the files' and
+// folders' permissions and the symbolic links as they are, in the test's process (no cp):
+// for a test's fixture made once and copied (Issue #149). Other kinds of files (a FIFO, a
+// socket) are left out. The files' times are not kept: refresh a repository's index after.
+func CopyTree(src, dst string) error { return copyTree(src, dst) }
+
+// copyTree is CopyTree.
 func copyTree(src, dst string) error {
 	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

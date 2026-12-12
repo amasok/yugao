@@ -201,7 +201,7 @@ SELECT 'bulk'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', 
 		db.Close()
 		cs := f.crossRegistered(t)
 		if r := crossRow(t, cs, "hello"); r.Status != readmodel.CrossOK || !r.LinkedFull || len(r.Linked) != 0 {
-			t.Errorf("row: status %s, linked full %v, %d links", r.Status, r.LinkedFull, len(r.Linked))
+			t.Errorf("row: status %s (%s), linked full %v, %d links", r.Status, r.Reason, r.LinkedFull, len(r.Linked))
 		}
 	})
 	t.Run("garbage", func(t *testing.T) {
