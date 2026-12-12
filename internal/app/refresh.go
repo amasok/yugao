@@ -216,7 +216,7 @@ func (d *deps) writeRefresh(ctx context.Context, by actor.Actor, p *headPlan) er
 			return nil
 		}
 		now := d.now()
-		if ok, err := tx.SetChangeHead(id, c.HeadOID, p.head, p.base, now); err != nil {
+		if ok, err := tx.SetChangeHead(review.HeadMove{ID: id, FromHead: c.HeadOID, Head: p.head, Base: p.base}, now); err != nil {
 			return err
 		} else if !ok {
 			return errRetry

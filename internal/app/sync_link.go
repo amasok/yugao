@@ -162,7 +162,7 @@ func (s *Sync) link(tx Tx, c review.Change, m review.RepoMeta, pr review.OpenPR)
 	if err != nil {
 		return err
 	}
-	return tx.SetPRLink(c.ID, pr.Number, pr.NodeID, c.PRURL, sig, s.now())
+	return tx.SetPRLink(review.SignedPRLink{ChangeID: c.ID, Number: pr.Number, NodeID: pr.NodeID, URL: c.PRURL, Sig: sig}, s.now())
 }
 
 // StartCandidates are the open pull requests N may start from (design.md 2.5): the
