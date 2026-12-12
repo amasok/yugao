@@ -155,12 +155,12 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 		return
 	}
 	var in *nameInput
-	snd := viewOf[*sendView](m)
+	snd, ps := viewOf[*sendView](m), viewOf[*pubView](m)
 	switch {
 	case msg.send && snd != nil && snd.pv.ChangeID == msg.id:
 		in = snd.add
-	case !msg.send && m.pub != nil && m.pub.pv.ChangeID == msg.id:
-		in = m.pub.add
+	case !msg.send && ps != nil && ps.pv.ChangeID == msg.id:
+		in = ps.add
 	}
 	if in == nil {
 		return
@@ -189,7 +189,6 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 		m.setStatus("足しました: " + termsafe.String(r.Name))
 		return
 	}
-	ps := m.pub
 	ps.add = nil
 	for i := range ps.pv.Reviewers {
 		x := &ps.pv.Reviewers[i]

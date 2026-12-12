@@ -867,8 +867,8 @@ func (m *Model) atTop() bool {
 // approval, the fast-forward).
 func (m *Model) sendingNow() bool {
 	ff, mrg := viewOf[*ffView](m), viewOf[*mergeView](m)
-	snd, rsnd := viewOf[*sendView](m), viewOf[*reviewSendView](m)
-	return m.sending || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (m.pub != nil && m.pub.busy) ||
+	snd, rsnd, pub := viewOf[*sendView](m), viewOf[*reviewSendView](m), viewOf[*pubView](m)
+	return m.sending || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy) ||
 		(snd != nil && snd.busy) || (rsnd != nil && rsnd.busy)
 }
 

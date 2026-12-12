@@ -55,23 +55,23 @@ func TestSendRepliesYWaitsWhileReadAgain(t *testing.T) {
 // written (e), holds y the same way until the last read is in.
 func TestPublishYWaitsWhileReadAgain(t *testing.T) {
 	t.Parallel()
-	m := &Model{width: 100, height: 40, pub: &pubState{pv: readmodel.PublishPreview{ChangeID: "c1"}},
-		stack: stackOf(scrOverview, scrPublish)}
+	m := &Model{width: 100, height: 40, stack: stackOf(scrOverview)}
+	m.pushView(&pubView{pv: readmodel.PublishPreview{ChangeID: "c1"}})
 	m.opt.Publish = &app.Publish{}
 	m.ov = &readmodel.Overview{ID: "c1"}
 	m.changeID = "c1"
 	m.prepare(false, nil, "")
 	m.prepare(false, nil, "")
-	if cmd := m.publishKey("y"); cmd != nil || m.pub.busy {
+	if cmd := pubOf(m).key(m, "y"); cmd != nil || pubOf(m).busy {
 		t.Fatal("y approved while the screen was read again")
 	}
 	m.gotPrep(prepMsg{id: "c1", pv: readmodel.PublishPreview{ChangeID: "c1"}})
-	if cmd := m.publishKey("y"); cmd != nil || m.pub.busy {
+	if cmd := pubOf(m).key(m, "y"); cmd != nil || pubOf(m).busy {
 		t.Fatal("y approved after the first of two reads")
 	}
 	m.gotPrep(prepMsg{id: "c1", pv: readmodel.PublishPreview{ChangeID: "c1"}})
-	if m.pub.reads != 0 {
-		t.Errorf("reads = %d after both answers", m.pub.reads)
+	if pubOf(m).reads != 0 {
+		t.Errorf("reads = %d after both answers", pubOf(m).reads)
 	}
 }
 

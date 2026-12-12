@@ -20,7 +20,7 @@ TUI の画面は、列挙 `screen` と、`render`・`key`・`helpLines`・`shows
 | b (済) | ファイル一覧 (`scrFiles`)・スレッド一覧 (`scrThreads`) | なし (カーソルを画面の値へ) |
 | c (済) | 相談の答え (`scrAsk`) | Markdown を描く画面の印 (`mdView`: `showsMD(m) bool` を持つ別の interface)。答えのスクロールを画面の値へ |
 | d (済) | 返信を送る (`scrSend`)・レビューを送る (`scrReviewSend`) | 入力欄の保存先を画面の値へ (`draftView`: `drafted(m) tea.Cmd` を持つ別の interface。入力欄が GitHub の下書きを保存したとき、上の画面がこれなら読み直す) |
-| e | PR を出す確認 (`scrPublish`) | なし |
+| e (済) | PR を出す確認 (`scrPublish`) | なし (`Model.pub` を画面の値へ。読み直しの結果が来たとき、別の画面の下に残った古い確認の画面は `drop` で外す) |
 | f | スレッド (`scrThread`)・対応 (`scrResponse`) | 入力欄の下に出す行 (`renderInput` の switch) を別の interface に |
 | g | プレビュー (`scrPreview`) | なし |
 | h | 差分 (`scrDiff`) | 範囲・`diffState` を画面の値へ |

@@ -143,13 +143,11 @@ type Model struct {
 	mdr *mdrender.Renderer
 	md  mdState
 
-	gh     ghState           // the pull requests (github.go)
-	others *othersPick       // O's list of the others' pull requests (theirs.go)
-	resp   respState         // the response screen (response.go)
-	paste  map[string]string // change id → the line to paste to the agent after a hand-off
-
-	pub     *pubState // the confirmation screen
-	sending bool      // the outbox is being sent
+	gh      ghState           // the pull requests (github.go)
+	others  *othersPick       // O's list of the others' pull requests (theirs.go)
+	resp    respState         // the response screen (response.go)
+	paste   map[string]string // change id → the line to paste to the agent after a hand-off
+	sending bool              // the outbox is being sent
 	// inflight counts the writes running (track): going back to the cross-repo view waits
 	// for them.
 	inflight int
@@ -571,12 +569,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case ffDoneMsg:
 		return m, m.gotFFDone(msg)
 	case pubDiffMsg:
-		if m.pub != nil {
+		if ps := viewOf[*pubView](m); ps != nil {
 			if msg.err != nil {
-				m.pub.diffErr = termsafe.String(msg.err.Error())
+				ps.diffErr = termsafe.String(msg.err.Error())
 			} else {
 				d := msg.d
-				m.pub.diff = &d
+				ps.diff = &d
 			}
 		}
 		return m, nil
@@ -695,8 +693,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.threadKey(s)
 	case scrPreview:
 		return m.previewKey(s)
-	case scrPublish:
-		return m.publishKey(s)
 	case scrResponse:
 		return m.responseKey(s)
 	}
