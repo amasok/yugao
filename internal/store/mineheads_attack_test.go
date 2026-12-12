@@ -14,7 +14,7 @@ import (
 
 func openRO(t *testing.T, c string) *ReadOnly {
 	t.Helper()
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestMineHeadsReadsOnly(t *testing.T) {
 	done := make(chan error, 8)
 	for range 8 {
 		go func() {
-			r, err := OpenReadOnly(bg, c)
+			r, err := heldDeadline(t).openReadOnly(bg, c)
 			if err != nil {
 				done <- err
 				return

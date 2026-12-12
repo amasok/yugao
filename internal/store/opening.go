@@ -26,6 +26,21 @@ type opening struct {
 	// of context.WithTimeout: the test then decides when it ends, whatever the machine's
 	// load (#149). It is asked with CrossTimeout.
 	deadline func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc)
+	// busy, when set (by a test), is how long a Store opened with openFileAs waits for
+	// the write lock in place of busyTimeout (the DSN's busy_timeout and migrateRetry's
+	// budget): a test of what opens at the same moment do, not of how long they wait, then
+	// does not fail as busy when the machine's load makes one migration outlast
+	// busyTimeout (#149). TestAttackWriteLockHeld tests busyTimeout itself.
+	busy time.Duration
+}
+
+// busyWait is how long a Store waits for the write lock: busyTimeout, unless a test set
+// o.busy.
+func (o *opening) busyWait() time.Duration {
+	if o != nil && o.busy > 0 {
+		return o.busy
+	}
+	return busyTimeout
 }
 
 // withDeadline is ctx with the deadline d of a reading: context.WithTimeout, unless a

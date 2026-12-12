@@ -3,10 +3,12 @@ package store
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/testsupport/storefile"
 )
@@ -37,6 +39,61 @@ func openNew(tb testing.TB, path string) *Store {
 	}
 	tb.Cleanup(func() { s.Close() })
 	return s
+}
+
+// heldBusy is osOpening with a wait for the write lock that lasts until the test's
+// deadline: a test of what opens at the same moment do (each migrated once, none
+// refused), not of how long they wait, does not fail as busy when the machine's load
+// makes one migration outlast busyTimeout (#149). TestAttackWriteLockHeld and
+// TestBusyWait test busyTimeout itself.
+func heldBusy(tb testing.TB) *opening {
+	o := osOpening()
+	o.busy = time.Hour
+	if t, ok := tb.(interface{ Deadline() (time.Time, bool) }); ok {
+		if dl, ok := t.Deadline(); ok {
+			o.busy = max(time.Until(dl), busyTimeout)
+		}
+	}
+	return o
+}
+
+// The wait for the write lock: busyTimeout, in the DSN and after a migration, unless a
+// test set another (heldBusy).
+func TestBusyWait(t *testing.T) {
+	withMigrations(t, sample)
+	if d := osOpening().busyWait(); d != busyTimeout {
+		t.Errorf("busyWait = %v, want %v", d, busyTimeout)
+	}
+	if d := (*opening)(nil).busyWait(); d != busyTimeout {
+		t.Errorf("busyWait of no opening = %v, want %v", d, busyTimeout)
+	}
+	held := osOpening()
+	held.busy = 7 * time.Second
+	for o, want := range map[*opening]int{osOpening(): int(busyTimeout / time.Millisecond), held: 7000} {
+		s, err := o.openPath(context.Background(), filepath.Join(t.TempDir(), "s.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Two connections at once: the one migrateWithin set back and a new one from the DSN.
+		ctx := context.Background()
+		c1, err := s.db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c2, err := s.db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []*sql.Conn{c1, c2} {
+			var got int
+			if err := c.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&got); err != nil || got != want {
+				t.Errorf("busy_timeout = %d (%v), want %d", got, err, want)
+			}
+		}
+		c1.Close()
+		c2.Close()
+		s.Close()
+	}
 }
 
 // A store copied by storefile opens at the same version as one Open makes.

@@ -82,7 +82,7 @@ func (o *opening) openFileAs(ctx context.Context, path string, check func(contex
 	// run while the driver opens the file, before check, so a yugao.db made a link for the
 	// moment it is opened would have its target made or written (#27).
 	dsn := "file:" + (&url.URL{Path: path}).EscapedPath() +
-		"?mode=rw&_pragma=busy_timeout(" + strconv.Itoa(int(busyTimeout/time.Millisecond)) + ")&_pragma=foreign_keys(1)&_txlock=immediate"
+		"?mode=rw&_pragma=busy_timeout(" + strconv.Itoa(int(o.busyWait()/time.Millisecond)) + ")&_pragma=foreign_keys(1)&_txlock=immediate"
 	db := sql.OpenDB(safeConnector{dsn: dsn, drv: &sqlite.Driver{}, check: check})
 	s := &Store{db: db, path: path, fresh: fresh, o: o}
 	if err := s.migrateRetry(ctx); err != nil {
@@ -106,7 +106,8 @@ func (s *Store) Close() error {
 // Path is the database file.
 func (s *Store) Path() string { return s.path }
 
-// busyTimeout is the busy_timeout set in Open's DSN.
+// busyTimeout is the busy_timeout set in Open's DSN (opening.busyWait: a test may set
+// another).
 const busyTimeout = 5 * time.Second
 
 // isBusy reports whether err is SQLite's "database is locked" (SQLITE_BUSY and its
@@ -123,7 +124,7 @@ func isBusy(err error) bool {
 // a connection can fail as busy without waiting for busy_timeout. migrate is safe to run
 // again: it reads the version under the write lock.
 func (s *Store) migrateRetry(ctx context.Context) error {
-	return retryBusy(ctx, busyTimeout, s.migrateWithin)
+	return retryBusy(ctx, s.o.busyWait(), s.migrateWithin)
 }
 
 // retryBusy calls try until it does not fail as busy, or budget has passed since the
@@ -168,7 +169,7 @@ func (s *Store) migrateWithin(ctx context.Context, wait time.Duration) (err erro
 		return err
 	}
 	defer func() {
-		if setWait(context.Background(), busyTimeout) != nil {
+		if setWait(context.Background(), s.o.busyWait()) != nil {
 			conn.Raw(func(any) error { return driver.ErrBadConn })
 		}
 	}()

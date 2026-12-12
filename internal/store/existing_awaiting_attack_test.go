@@ -43,7 +43,7 @@ func TestAttackCrossSummaryTheirsAwaiting(t *testing.T) {
 		th+`('c1',`+at("T3")+`,'open','x','x','x',1,'auto'),('d1',`+at("T4")+`,'open','x','x','x',1,'auto'),('e1',`+at("M1")+`,'open','x','x','x',1,'auto')`,
 	)
 	rawExec(t, c, stmts...)
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}

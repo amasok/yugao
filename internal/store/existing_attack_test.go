@@ -547,7 +547,7 @@ func TestAttackCrossSummaryValues(t *testing.T) {
 		`UPDATE changes SET title = randomblob(40) WHERE id = 'c2'`,
 		`INSERT INTO rounds (change_id, number, handed_off_at, handed_off_oid) VALUES ('c1', 1, 'nonsense', 'o'), ('c1', 2, char(27), 'o')`,
 	)
-	r, err := OpenReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, c)
 	if err != nil {
 		t.Fatal(err)
 	}
