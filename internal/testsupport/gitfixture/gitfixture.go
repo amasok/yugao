@@ -2,7 +2,8 @@
 // per test, under t.TempDir(), with commits made by a fixed author at fixed times, and git
 // kept away from the user's own settings (GIT_CONFIG_GLOBAL=/dev/null,
 // GIT_CONFIG_NOSYSTEM=1, set in the test's environment so that the code under test runs
-// git the same way).
+// git the same way), and with no maintenance or gc started after a commit
+// (maintenance.auto=false, gc.auto=0 through GIT_CONFIG_COUNT).
 //
 // Only tests import it (archtest).
 package gitfixture
@@ -21,6 +22,15 @@ var (
 	gitEnv = map[string]string{
 		"GIT_CONFIG_GLOBAL":   os.DevNull,
 		"GIT_CONFIG_NOSYSTEM": "1",
+		// No maintenance after a commit: git commit starts git maintenance run --auto
+		// (detached on newer gits), which holds objects/maintenance.lock while the test
+		// reads or copies .git, and is one more git each time. The code under test drops
+		// these (gitrepo.Environ); it starts none (its fetch has --no-auto-maintenance).
+		"GIT_CONFIG_COUNT":    "2",
+		"GIT_CONFIG_KEY_0":    "maintenance.auto",
+		"GIT_CONFIG_VALUE_0":  "false",
+		"GIT_CONFIG_KEY_1":    "gc.auto",
+		"GIT_CONFIG_VALUE_1":  "0",
 		"GIT_AUTHOR_NAME":     "octocat",
 		"GIT_AUTHOR_EMAIL":    "octocat@example.com",
 		"GIT_COMMITTER_NAME":  "octocat",
