@@ -36,9 +36,7 @@ type ffWire struct {
 
 func newFFWire(t *testing.T) *ffWire {
 	t.Helper()
-	f := newPubFixture(t)
-	f.approve(t)
-	f.send(t)
+	f := published(t)
 	w := &ffWire{pubFixture: f, local: f.repo.OID("feat/x")}
 	w.other = filepath.Join(t.TempDir(), "other")
 	gitRun(t, "", "clone", "-q", "-b", "feat/x", f.bare, w.other)
@@ -142,10 +140,13 @@ func TestFastForwardTakesInTheSuggestion(t *testing.T) {
 	}
 }
 
+// The refusals but the open change's read GitHub's answer and change nothing: they share
+// one fixture, each with GitHub's answer put back first.
 func TestFastForwardRefusals(t *testing.T) {
 	t.Parallel()
+	w := newFFWire(t)
 	t.Run("agents", func(t *testing.T) {
-		w := newFFWire(t)
+		w.answerHead(t, "OPEN", w.remote, []string{w.local, w.remote})
 		for _, a := range []actor.Actor{actor.AgentCLI, actor.AgentMCP("claude-code")} {
 			if _, err := w.s.FastForward.PrepareFastForward(ctx, a, w.change); !errors.Is(err, actor.ErrUserOnly) {
 				t.Errorf("%s: %v", a, err)
@@ -153,21 +154,19 @@ func TestFastForwardRefusals(t *testing.T) {
 		}
 	})
 	t.Run("no signed link", func(t *testing.T) {
-		w := newFFWire(t)
+		w.answerHead(t, "OPEN", w.remote, []string{w.local, w.remote})
 		s := w.openWith(t, fakeLinks{err: app.ErrNoPRLink})
 		if _, err := s.FastForward.PrepareFastForward(ctx, user, w.change); !errors.Is(err, app.ErrNoPRLink) {
 			t.Errorf("err = %v", err)
 		}
 	})
 	t.Run("closed", func(t *testing.T) {
-		w := newFFWire(t)
 		w.answerHead(t, "CLOSED", w.remote, []string{w.local, w.remote})
 		if _, err := w.s.FastForward.PrepareFastForward(ctx, user, w.change); !errors.Is(err, app.ErrPRClosed) {
 			t.Errorf("err = %v", err)
 		}
 	})
 	t.Run("nothing only on GitHub", func(t *testing.T) {
-		w := newFFWire(t)
 		w.answerHead(t, "OPEN", w.local, []string{w.local})
 		if _, err := w.s.FastForward.PrepareFastForward(ctx, user, w.change); !errors.Is(err, app.ErrNothingToFastForward) {
 			t.Errorf("err = %v", err)

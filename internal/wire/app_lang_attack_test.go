@@ -211,8 +211,7 @@ func TestEnglishPublishFlows(t *testing.T) {
 		noJapanese(t, "agent's approve", i18n.Message(i18n.En, err))
 	})
 	t.Run("the branch moved after the approval", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.approve(t)
+		f := approved(t)
 		f.repo.Write("a.go", "1\n2\n3\n4\n")
 		f.repo.Commit("more")
 		res := f.send(t)
@@ -220,8 +219,7 @@ func TestEnglishPublishFlows(t *testing.T) {
 		noJapanese(t, "ops", opWords(f, t)...)
 	})
 	t.Run("the push is refused", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.approve(t)
+		f := approved(t)
 		f.fake.Fail("CreatePullRequest", 502, "bad gateway")
 		res := f.send(t)
 		noJapanese(t, "send", res.Stopped)

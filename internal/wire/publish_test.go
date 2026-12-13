@@ -46,6 +46,9 @@ type pubFixture struct {
 	stateDir string
 	// opts are given to every Open of the fixture's (open, openCross) after its own.
 	opts []Option
+	// clones are the fixture's clones of the bare repository (name → folder), kept with a
+	// stage's state and copied with it (pubsnap_test.go).
+	clones map[string]string
 }
 
 // newPubFixture is a repository whose change feat/x was started, with a fake GitHub and an
@@ -79,6 +82,21 @@ func buildPubFixture(t *testing.T) *pubFixture {
 		t.Fatal(err)
 	}
 	f.change = c.ID
+	return f
+}
+
+// approved is newPubFixture with the change approved (not sent): a copy of one built once
+// (pubsnap_test.go).
+func approved(t *testing.T) *pubFixture {
+	t.Helper()
+	return pubFrom(t, "approved", buildApproved)
+}
+
+// buildApproved builds what approved copies.
+func buildApproved(t *testing.T) *pubFixture {
+	t.Helper()
+	f := newPubFixture(t)
+	f.approve(t)
 	return f
 }
 
@@ -220,8 +238,7 @@ func TestPublishApproveAndSend(t *testing.T) {
 // The remote branch moved between the push and the create: the create is held.
 func TestPublishBranchMovedAfterPush(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	// Someone pushes to the branch as soon as yugao's push is there: when the create asks
 	// GitHub who the viewer is, the remote branch has moved on.
 	other := gitfixture.New(t)
@@ -257,8 +274,7 @@ func TestPublishBranchMovedAfterPush(t *testing.T) {
 // A pull request the user made in the browser (no marker): failed, not linked.
 func TestPublishExistingPullRequest(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	f.pulls.Add(fakegithub.PR{Head: "feat/x", Base: "main", Body: "made in the browser"})
 	r := f.send(t)
 	if !strings.Contains(r.Stopped, "既に PR #1 があります") {
