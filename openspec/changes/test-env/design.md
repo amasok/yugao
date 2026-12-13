@@ -123,7 +123,7 @@ func New(tb testing.TB) env.Env            // env.Map(Vars(tb))
 
 - `HOME`・`XDG_CONFIG_HOME`・`XDG_DATA_HOME`・`XDG_CACHE_HOME`・`XDG_STATE_HOME`: `tb.TempDir()` の下の別々のフォルダ (0700)。
 - `PATH`・`TMPDIR`: プロセスのもの (git と偽のコマンドを見つけるため)。偽の `ghq`・`gh` を使うテストは `PATH` を自分で組む。
-- `YUGAO_LANG=ja`、`gitfixture` の git の値 (`GIT_CONFIG_GLOBAL=/dev/null`・`GIT_CONFIG_NOSYSTEM=1`・書き手と時刻)。
+- `YUGAO_LANG=ja`、`gitfixture` の git の値 (`GIT_CONFIG_GLOBAL=/dev/null`・`GIT_CONFIG_NOSYSTEM=1`・`GIT_CONFIG_COUNT` で入れる `maintenance.auto=false` と `gc.auto=0`・書き手と時刻)。
 - ほかは入れない (手元の `GH_TOKEN` などがテストに入らない)。
 - 層は `testsupport`。`internal/env` を import してよい (表の例外)。`gitfixture` に値を取り出す `Vars()` を足し、`testenv` はそれを使う (同じ値を 2 か所に書かない)。
 
