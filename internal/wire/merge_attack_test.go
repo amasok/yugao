@@ -62,6 +62,9 @@ func TestAttackMergeControlCharacters(t *testing.T) {
 			r.Checks = []fakegithub.Check{{Name: "lint" + esc, Conclusion: "FAILURE"}}
 		})
 		pv := f.prepareMerge(t)
+		if len(pv.FailedChecks) == 0 {
+			t.Errorf("no failed check: %+v", pv)
+		}
 		for _, s := range append(append([]string{pv.MergeState, pv.Mergeable}, pv.Warnings...), append(pv.FailedChecks, pv.Approvers...)...) {
 			if bad(s) {
 				t.Errorf("control character in %q", s)
@@ -93,6 +96,10 @@ func TestAttackMergeControlCharacters(t *testing.T) {
 			r.Latest = []fakegithub.Review{{Author: "rev" + esc, Association: "MEMBER", State: "APPROVED"}}
 		})
 		pv := f.prepareMerge(t)
+		// (A login not of its form is left out: Approvers may be empty.)
+		if pv.ReviewDecision != "APPROVED" || pv.MergeState != "CLEAN" {
+			t.Errorf("not the mergeable pull request: %+v", pv)
+		}
 		for _, a := range pv.Approvers {
 			if bad(a) {
 				t.Errorf("control character in %q", a)

@@ -25,10 +25,14 @@ import (
 // The pubFixtures' states built once and copied (Issue #149). Building one runs git a few
 // dozen times (the commits, yugao's reads, the push): hundreds of tests build the same
 // state, and starting those processes was most of the package's time. The first test that
-// asks for a stage (newPubFixture's "new", published's "published") builds it as before
-// and takes it; a copy of its files (the repository with its store, the bare repository,
-// the test's home and XDG folders with the approval key, the state folder) and of its
-// fake GitHub's state (fakegithub's Clone) is kept in testguard's private directory. Each
+// asks for a stage (newPubFixture's "new", published's "published", approved's
+// "approved", fixed's "fixed", newTheirs' "theirs") builds it as before and takes it; a
+// copy of its files (the repository with its store, its WAL written back first, the bare
+// repository, the test's home and XDG folders with the approval key, the state folder,
+// the build's clones of the bare repository (pubFixture.clones: their origin kept as a
+// placeholder the copy puts its own bare repository in, their reflogs not kept)) and of
+// its fake GitHub's state (fakegithub's Clone) is kept in testguard's private directory,
+// with what the build gave besides the fixture (pubFromWith). Each
 // later test gets its own copy of these: nothing is shared between two tests, and a copy
 // is the same state as the one the build left, opened again (another process's Open).
 //
@@ -366,6 +370,11 @@ func checkPubKept(t *testing.T, s *pubSnap, fresh *pubFixture, freshExtra any, s
 		}
 		for name, p := range fresh.clones {
 			dirs = append(dirs, [3]string{f.clones[name], filepath.Join(s.dir, "clones", name), p})
+			// gitState names the kept placeholder BARE too: the copy's origin is its own
+			// bare repository.
+			if got := gitRun(t, f.clones[name], "config", "remote.origin.url"); got != f.bare {
+				t.Errorf("clone %s's origin = %q, want %q", name, got, f.bare)
+			}
 		}
 		for _, d := range dirs {
 			got := gitState(t, d[0], f.bare)
