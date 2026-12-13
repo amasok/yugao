@@ -124,8 +124,7 @@ func TestAttackConcurrentSendsOnePullRequest(t *testing.T) {
 // The remote branch is deleted between the push and the create.
 func TestAttackBranchDeletedAfterPush(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	var once sync.Once
 	f.fake.Wrap(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -160,8 +159,7 @@ func TestAttackTerminalSafeFromGitHub(t *testing.T) {
 		return false
 	}
 	t.Run("refusal", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.approve(t)
+		f := approved(t)
 		f.fake.Fail("CreatePullRequest", 422, "\x1b[2J\x1b]0;pwn\x07evil‮\U000e0041"+strings.Repeat("x", 500))
 		r := f.send(t)
 		if bad(r.Stopped) || len([]rune(r.Stopped)) > 400 {
@@ -174,8 +172,7 @@ func TestAttackTerminalSafeFromGitHub(t *testing.T) {
 		}
 	})
 	t.Run("pull request's URL", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.approve(t)
+		f := approved(t)
 		// Another pull request of the branch is there, made by the user's token (an old
 		// attempt), with a URL full of escapes: the look links it.
 		f.fake.CutAfter("CreatePullRequest", 1)
@@ -223,8 +220,7 @@ func jsonString(s string) string {
 // The send lock is not followed to another file.
 func TestAttackSendLockSymlink(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	lock := filepath.Join(f.repo.Dir, ".git", "yugao", store.LockFile)
 	target := filepath.Join(t.TempDir(), "victim")
 	// Empty: SQLite would take it for a database of its own, so only the check refuses it.
@@ -257,8 +253,7 @@ func TestAttackSendLockLeftBehind(t *testing.T) {
 	t.Parallel()
 	for name, content := range map[string][]byte{"empty": nil, "junk": []byte("not a database, left by a crash\x00\x01")} {
 		t.Run(name, func(t *testing.T) {
-			f := newPubFixture(t)
-			f.approve(t)
+			f := approved(t)
 			lock := filepath.Join(f.repo.Dir, ".git", "yugao", store.LockFile)
 			if err := os.WriteFile(lock, content, 0o600); err != nil {
 				t.Fatal(err)
@@ -275,8 +270,7 @@ func TestAttackSendLockLeftBehind(t *testing.T) {
 // its body, and one of a repository's fork are not the create's.
 func TestAttackLookIgnoresLookalikes(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	f.fake.CutAfter("CreatePullRequest", 1)
 	f.send(t) // made, answer lost
 	made := f.pulls.List()[0]

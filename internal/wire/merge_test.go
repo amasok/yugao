@@ -95,18 +95,19 @@ func TestMergeRoundTrip(t *testing.T) {
 	}
 }
 
-// GitHub refusing the merge (a protection rule): failed, with GitHub's words; closed: failed.
+// GitHub refusing the merge (a protection rule): failed, with GitHub's words without their
+// control characters (an OSC 52, a color, a direction change); closed: failed.
 func TestMergeRefused(t *testing.T) {
 	t.Parallel()
 	t.Run("protection", func(t *testing.T) {
 		f := mergeable(t)
 		f.approveMerge(t, "")
 		f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
-			r.MergeRefusal = "Required status check \"ci\" is expected.\x1b]52;c;aGk=\x07"
+			r.MergeRefusal = "Required status check \"ci\" is expected.\x1b]52;c;aGk=\x07\x1b[31m‮"
 		})
 		f.send(t)
 		s, m := f.held(t)
-		if s != "failed" || !strings.Contains(m, "Required status check") || strings.ContainsRune(m, 0x1b) {
+		if s != "failed" || !strings.Contains(m, "Required status check") || strings.ContainsAny(m, "\x1b\x07‮") {
 			t.Fatalf("ops = %s (%q)", s, m)
 		}
 		if c := f.changeState(t); c.State != "published" {

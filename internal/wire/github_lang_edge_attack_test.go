@@ -231,8 +231,7 @@ func TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa(t *testing.T) {
 		return
 	}
 	t.Run("ja -> en without task link still reports language diff", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.approve(t)
+		f := approved(t)
 		f.pulls.SetViewer("U_other", "other")
 		f.send(t)
 		f.pulls.SetViewer("U_me", "me")
@@ -291,74 +290,67 @@ func TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa(t *testing.T) {
 	})
 }
 
+// A bad lang written into the store's payload, read back through the real store: the
+// approval's record shows "?" and nothing is sent. One value for each kind of approval: the
+// values (upper case, a newline, a leading space, a tab, a huge one) are tried one by one
+// on the send in app (badLangs of TestAttackSendBlocksAllOpsOnTamperedLang, for create_pr
+// and resolve_thread among others) and on the record in readmodel
+// (TestAttackApprovalRecordedLangNormalization). Both values here keep their control
+// character through termsafe, which the store's reads go through.
 func TestAttackGitHubLangTamperedEdgeValuesInDBAndShow(t *testing.T) {
 	t.Parallel()
-	badValues := []struct {
-		name string
-		val  string
-	}{
-		{"upper", "JA"},
-		{"newline", "ja\n"},
-		{"leading_space", " ja"},
-		{"tab", "ja\t"},
-		{"huge", strings.Repeat("ja", 5000)},
-	}
+	t.Run("create_newline", func(t *testing.T) {
+		f := newPubFixture(t)
+		writeTask(t, f.repo.Dir, `{"task": "111"}`)
+		p := f.prepare(t)
+		in := approveInput(p)
+		in.TaskLink = p.TaskLink
+		if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.rawDB(t).Exec(`UPDATE outbox SET payload = json_set(payload, '$.lang', ?) WHERE kind = 'create_pr'`, "ja\n"); err != nil {
+			t.Fatal(err)
+		}
+		a := showApproval(t, f.repo.Dir, "feat/x")
+		if a.Recorded == nil || a.Recorded.Lang != "?" {
+			t.Errorf("recorded = %+v, want ?", a.Recorded)
+		}
+		f.send(t)
+		if len(f.pulls.Creates()) != 0 {
+			t.Errorf("created PR despite tampered lang")
+		}
+		if _, ok := f.remoteOID("feat/x"); ok {
+			t.Errorf("pushed branch despite tampered lang")
+		}
+		if s := f.states(t); !strings.Contains(s, "held") {
+			t.Errorf("states = %s, want held", s)
+		}
+	})
 
-	for _, tc := range badValues {
-		bad := tc.val
-		t.Run("create_"+tc.name, func(t *testing.T) {
-			f := newPubFixture(t)
-			writeTask(t, f.repo.Dir, `{"task": "111"}`)
-			p := f.prepare(t)
-			in := approveInput(p)
-			in.TaskLink = p.TaskLink
-			if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
-				t.Fatal(err)
+	t.Run("respond_resolve_tab", func(t *testing.T) {
+		f, line, _ := fixed(t)
+		// Remove reply draft so only push + resolve + request remain; tamper resolve_thread's lang.
+		if _, err := f.s.Review.PickReply(ctx, user, line.ID, false); err != nil {
+			t.Fatal(err)
+		}
+		f.approveRespond(t, false)
+		if _, err := f.rawDB(t).Exec(`UPDATE outbox SET payload = json_set(payload, '$.lang', ?) WHERE kind = 'resolve_thread'`, "ja\t"); err != nil {
+			t.Fatal(err)
+		}
+		a := showApproval(t, f.repo.Dir, "feat/x")
+		if a.Recorded == nil || a.Recorded.Lang != "?" {
+			t.Errorf("recorded = %+v, want ?", a.Recorded)
+		}
+		f.send(t)
+		for _, w := range f.pulls.Writes() {
+			if w.Op == "ResolveThread" || w.Op == "RequestReviews" {
+				t.Errorf("wrote %s despite tampered lang", w.Op)
 			}
-			if _, err := f.rawDB(t).Exec(`UPDATE outbox SET payload = json_set(payload, '$.lang', ?) WHERE kind = 'create_pr'`, bad); err != nil {
-				t.Fatal(err)
-			}
-			a := showApproval(t, f.repo.Dir, "feat/x")
-			if a.Recorded == nil || a.Recorded.Lang != "?" {
-				t.Errorf("recorded = %+v, want ?", a.Recorded)
-			}
-			f.send(t)
-			if len(f.pulls.Creates()) != 0 {
-				t.Errorf("created PR despite tampered lang")
-			}
-			if _, ok := f.remoteOID("feat/x"); ok {
-				t.Errorf("pushed branch despite tampered lang")
-			}
-			if s := f.states(t); !strings.Contains(s, "held") {
-				t.Errorf("states = %s, want held", s)
-			}
-		})
-
-		t.Run("respond_resolve_"+tc.name, func(t *testing.T) {
-			f, line, _ := fixed(t)
-			// Remove reply draft so only push + resolve + request remain; tamper resolve_thread's lang.
-			if _, err := f.s.Review.PickReply(ctx, user, line.ID, false); err != nil {
-				t.Fatal(err)
-			}
-			f.approveRespond(t, false)
-			if _, err := f.rawDB(t).Exec(`UPDATE outbox SET payload = json_set(payload, '$.lang', ?) WHERE kind = 'resolve_thread'`, bad); err != nil {
-				t.Fatal(err)
-			}
-			a := showApproval(t, f.repo.Dir, "feat/x")
-			if a.Recorded == nil || a.Recorded.Lang != "?" {
-				t.Errorf("recorded = %+v, want ?", a.Recorded)
-			}
-			f.send(t)
-			for _, w := range f.pulls.Writes() {
-				if w.Op == "ResolveThread" || w.Op == "RequestReviews" {
-					t.Errorf("wrote %s despite tampered lang", w.Op)
-				}
-			}
-			if s, _ := f.held(t); !strings.Contains(s, "held") {
-				t.Errorf("states = %s, want held", s)
-			}
-		})
-	}
+		}
+		if s, _ := f.held(t); !strings.Contains(s, "held") {
+			t.Errorf("states = %s, want held", s)
+		}
+	})
 }
 
 func TestAttackGitHubLangMaxFixLinksAndExistingHeadingInDraft(t *testing.T) {

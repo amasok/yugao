@@ -55,8 +55,7 @@ func TestAttackSignatureTamperedRows(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			f := newPubFixture(t)
-			f.approve(t)
+			f := approved(t)
 			db := f.rawDB(t)
 			conn, err := db.Conn(ctx)
 			if err != nil {
@@ -82,8 +81,7 @@ func TestAttackSignatureTamperedRows(t *testing.T) {
 // same state of the world) does not make them sent.
 func TestAttackSignatureReplayedToNewApproval(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	// Hold the first approval, then put everything back, so that what it approved is what
 	// is there again, and discard it.
 	f.pulls.SetViewer("U_other", "other")
@@ -129,8 +127,7 @@ func TestAttackSignatureReplayedToNewApproval(t *testing.T) {
 // (The state is not in what is signed: this tells what that allows.)
 func TestAttackStateRewriteOfDiscardedApproval(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	f.pulls.SetViewer("U_other", "other")
 	f.send(t)
 	f.pulls.SetViewer("U_me", "me")
@@ -160,8 +157,7 @@ func TestAttackKey(t *testing.T) {
 	t.Run("deleted", func(t *testing.T) {
 		t.Parallel()
 		setVar(t, "XDG_CONFIG_HOME", t.TempDir())
-		f := newPubFixture(t)
-		f.approve(t)
+		f := approved(t)
 		if err := os.Remove(filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.FileName)); err != nil {
 			t.Fatal(err)
 		}

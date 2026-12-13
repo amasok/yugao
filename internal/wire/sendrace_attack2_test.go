@@ -64,8 +64,7 @@ func TestAttackStateRewrittenWhileSending(t *testing.T) {
 	t.Parallel()
 	for _, state := range []string{"discarded", "done", "held", "failed"} {
 		t.Run(state, func(t *testing.T) {
-			f := newPubFixture(t)
-			f.approve(t)
+			f := approved(t)
 			db := f.rawDB(t)
 			f.pulls.OnViewer(func() {
 				if _, err := db.ExecContext(ctx, `UPDATE outbox SET state = '`+state+`' WHERE kind = 'create_pr'`); err != nil {

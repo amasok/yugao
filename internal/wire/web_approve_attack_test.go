@@ -182,8 +182,7 @@ func mustVersion(t *testing.T, f *pubFixture) int64 {
 // operations as they were: nothing is discarded before the screen is checked (3.1).
 func TestAttackTUIRefusalKeepsHeldOps(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	f.repo.Switch("feat/x")
 	f.repo.Write("b.go", "b\n")
 	f.repo.Commit("more")
@@ -493,8 +492,7 @@ func TestAttackWebApprovesRespondMergeReviewAndTheyAreSent(t *testing.T) {
 // sent: the browser's approved_by is no more trusted than the TUI's.
 func TestAttackForgedWebApprovalNotSent(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	if _, err := f.db(t).Exec(`UPDATE outbox SET approved_by = 'user:web'`); err != nil {
 		t.Fatal(err)
 	}
@@ -558,8 +556,7 @@ func TestAttackApprovedByIsTheSameOnCLIAndMCP(t *testing.T) {
 		}
 	})
 	t.Run("tui", func(t *testing.T) {
-		f := newPubFixture(t)
-		f.approve(t)
+		f := approved(t)
 		c, m := read(t, f)
 		if c.Recorded == nil || m.Recorded == nil || c.Recorded.ApprovedBy != "user:tui" || m.Recorded.ApprovedBy != "user:tui" {
 			t.Errorf("cli %+v, mcp %+v", c.Recorded, m.Recorded)

@@ -23,8 +23,7 @@ func TestWebScreensSignatureHeld(t *testing.T) {
 		{"signed, held for another reason", `UPDATE outbox SET state = 'held', result = json_object('message', 'GitHub に届きません')`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newPubFixture(t)
-			f.approve(t)
+			f := approved(t)
 			if _, err := f.rawDB(t).ExecContext(ctx, tc.sql); err != nil {
 				t.Fatal(err)
 			}
