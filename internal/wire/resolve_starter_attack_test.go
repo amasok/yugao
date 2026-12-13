@@ -54,7 +54,10 @@ func (f *pubFixture) resolveAlone(t *testing.T) (pv readmodel.RespondPreview, re
 // What GitHub says of the first comment decides: a first comment that was not kept (a
 // deleted account, pending, not of an id's form) makes the thread nobody's the viewer's,
 // whatever the viewer wrote later or the store says; the viewer's login in another case
-// is the viewer's.
+// is the viewer's. Through the store and the confirmation screen: one thread the viewer
+// started and one whose first comment was not kept. Which comment starts a thread (the
+// login in another case, a deleted account, a pending comment, the dates) is ghsync's
+// reading, tried in its TestImporterStarter with these and the others.
 func TestAttackResolveStarterFromGitHub(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
@@ -66,24 +69,9 @@ func TestAttackResolveStarterFromGitHub(t *testing.T) {
 		{"the viewer first", func(rev fakegithub.Comment) []fakegithub.Comment {
 			return []fakegithub.Comment{{Author: "me", Body: "メモ", CreatedAt: at}, rev}
 		}, 1},
-		{"the viewer's login in another case", func(rev fakegithub.Comment) []fakegithub.Comment {
-			return []fakegithub.Comment{{Author: "ME", AuthorID: "U_me", Body: "メモ", CreatedAt: at}, rev}
-		}, 1},
-		{"a deleted account first", func(rev fakegithub.Comment) []fakegithub.Comment {
-			return []fakegithub.Comment{{Author: "", Body: "消えた人", CreatedAt: at}, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Minute)}}
-		}, 0},
-		{"a pending first comment", func(rev fakegithub.Comment) []fakegithub.Comment {
-			return []fakegithub.Comment{{Author: "rev", Body: "下書き", CreatedAt: at, ReviewState: "PENDING"}, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Minute)}}
-		}, 0},
 		{"a first comment of no id's form", func(rev fakegithub.Comment) []fakegithub.Comment {
 			return []fakegithub.Comment{{ID: "not an id", Author: "rev", Body: "x", CreatedAt: at}, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Minute)}}
 		}, 0},
-		{"the viewer's comment after rev's", func(rev fakegithub.Comment) []fakegithub.Comment {
-			return []fakegithub.Comment{rev, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Hour)}}
-		}, 0},
-		{"the viewer's comment first but dated after rev's", func(rev fakegithub.Comment) []fakegithub.Comment {
-			return []fakegithub.Comment{{Author: "me", Body: "メモ", CreatedAt: at.Add(time.Hour)}, rev}
-		}, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := handOffWith(t, tc.make)

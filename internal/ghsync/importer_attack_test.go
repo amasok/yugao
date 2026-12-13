@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
@@ -118,21 +119,30 @@ func TestImporterChecksValues(t *testing.T) {
 // (only the one who started a thread resolves it, design.md 5.3).
 func TestImporterStarter(t *testing.T) {
 	imp, _, pulls, link := newImporter(t)
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	pulls.EditReview(1, func(r *fakegithub.ReviewData) {
 		r.Threads = []fakegithub.Thread{
 			{Path: "a.go", Line: 1, Comments: []fakegithub.Comment{{Author: "me", Body: "メモ"}, {Author: "rev", Body: "x"}}},
 			{Path: "a.go", Line: 2, Comments: []fakegithub.Comment{{Author: "rev", Body: "x"}, {Author: "me", Body: "直しました"}}},
 			{Path: "a.go", Line: 3, Comments: []fakegithub.Comment{{ID: "not an id", Author: "rev", Body: "x"}, {Author: "me", Body: "直しました"}}},
+			// The viewer's login in another case.
+			{Path: "a.go", Line: 1, Comments: []fakegithub.Comment{{Author: "ME", AuthorID: "U_me", Body: "メモ", CreatedAt: at}, {Author: "rev", Body: "x", CreatedAt: at}}},
+			// A deleted account first.
+			{Path: "a.go", Line: 2, Comments: []fakegithub.Comment{{Author: "", Body: "消えた人", CreatedAt: at}, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Minute)}}},
+			// A pending first comment.
+			{Path: "a.go", Line: 3, Comments: []fakegithub.Comment{{Author: "rev", Body: "下書き", CreatedAt: at, ReviewState: "PENDING"}, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Minute)}}},
+			// The viewer's comment first, but dated after rev's: GitHub's order decides.
+			{Path: "a.go", Line: 1, Comments: []fakegithub.Comment{{Author: "me", Body: "メモ", CreatedAt: at.Add(time.Hour)}, {Author: "rev", Body: "x", CreatedAt: at}}},
 		}
 	})
 	got, _, err := imp.ReadPR(context.Background(), link)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Threads) != 3 {
+	if len(got.Threads) != 7 {
 		t.Fatalf("threads = %+v", got.Threads)
 	}
-	for i, want := range []bool{true, false, false} {
+	for i, want := range []bool{true, false, false, true, false, false, true} {
 		if th := got.Threads[i]; th.StartedBy("me") != want {
 			t.Errorf("thread %d: started by me = %v, want %v (starter %q, comments %d)", i, !want, want, th.Starter, len(th.Comments))
 		}

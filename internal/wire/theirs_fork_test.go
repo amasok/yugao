@@ -50,10 +50,12 @@ func wantHeads(t *testing.T, got []string, want string) {
 }
 
 // A head repository not of GitHub's form (control characters, no owner, a fork gone) is
-// not shown: the branch is.
+// not shown: the branch is. Through the fake GitHub and ghsync: a name with a control
+// character (which ghsync's reads take through termsafe) and one of another form. The
+// other forms are tried in app (TestTheirsHeadRepoNotOfTheFormIsNotShown there, with these).
 func TestTheirsHeadRepoNotOfTheFormIsNotShown(t *testing.T) {
 	t.Parallel()
-	for _, repo := range []string{"ev\x1b[31mil/hello", "evil", "/hello", "a/b/c", "-x/hello", "x/.."} {
+	for _, repo := range []string{"ev\x1b[31mil/hello", "a/b/c"} {
 		t.Run(repo, func(t *testing.T) {
 			w := newTheirs(t)
 			w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.HeadRepo = repo })

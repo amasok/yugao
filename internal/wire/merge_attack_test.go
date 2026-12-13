@@ -45,12 +45,18 @@ func TestAttackMergeServerErrorStops(t *testing.T) {
 }
 
 // Strings GitHub sends do not carry control characters to the screen's values or messages.
+// (GitHub's words refusing the merge: TestMergeRefused.) The screen's reads share one
+// fixture: each case starts from the mergeable pull request.
 func TestAttackMergeControlCharacters(t *testing.T) {
 	t.Parallel()
 	const esc = "\x1b]52;c;aGk=\x07\x1b[31m‮"
 	bad := func(s string) bool { return strings.ContainsAny(s, "\x1b\x07‮") }
+	f := mergeable(t)
+	var orig fakegithub.ReviewData
+	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { orig = *r })
+	reset := func() { f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { *r = orig }) }
 	t.Run("check names", func(t *testing.T) {
-		f := mergeable(t)
+		reset()
 		f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
 			r.MergeState, r.ChecksState = "UNSTABLE", "FAILURE"
 			r.Checks = []fakegithub.Check{{Name: "lint" + esc, Conclusion: "FAILURE"}}
@@ -63,7 +69,7 @@ func TestAttackMergeControlCharacters(t *testing.T) {
 		}
 	})
 	t.Run("merge state", func(t *testing.T) {
-		f := mergeable(t)
+		reset()
 		f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.MergeState = "BLOCKED" + esc })
 		_, err := f.s.Publish.PrepareMerge(ctx, user, f.change)
 		if err != nil && bad(err.Error()) {
@@ -82,7 +88,7 @@ func TestAttackMergeControlCharacters(t *testing.T) {
 		}
 	})
 	t.Run("approver login", func(t *testing.T) {
-		f := mergeable(t)
+		reset()
 		f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
 			r.Latest = []fakegithub.Review{{Author: "rev" + esc, Association: "MEMBER", State: "APPROVED"}}
 		})
@@ -91,16 +97,6 @@ func TestAttackMergeControlCharacters(t *testing.T) {
 			if bad(a) {
 				t.Errorf("control character in %q", a)
 			}
-		}
-	})
-	t.Run("refusal", func(t *testing.T) {
-		f := mergeable(t)
-		f.approveMerge(t, "")
-		f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.MergeRefusal = "no" + esc })
-		f.send(t)
-		_, m := f.held(t)
-		if bad(m) {
-			t.Errorf("control character in %q", m)
 		}
 	})
 }

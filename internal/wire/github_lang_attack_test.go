@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -224,8 +223,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 
 	t.Run("publish en -> ja", func(t *testing.T) {
 		inEnglish(t)
-		f := newPubFixture(t)
-		f.approve(t)
+		f := approved(t)
 		f.pulls.SetViewer("U_other", "other")
 		f.send(t)
 		f.pulls.SetViewer("U_me", "me")
@@ -478,40 +476,19 @@ func TestGitHubLangLengthLimitsInJapanese(t *testing.T) {
 		jaSuffix := "\n\nAsana のタスク: " + link
 		// Exactly fits with Japanese heading: allowed in Ja.
 		// 1 byte over Japanese heading (still 12 bytes below English limit): rejected in Ja, allowed in En.
+		// The Japanese side (offered at the bound; one byte over, not offered, the note, and
+		// a forced approval refused with ErrChanged) is TestAttackTaskLinkBodyBound's, in
+		// the tests' Japanese: only the English side is tried here.
 		for _, tc := range []struct {
 			name     string
 			bodyLen  int
-			wantInJa bool
 			wantInEn bool
 		}{
-			{"at ja bound", review.MaxDescriptionBytes - len(jaSuffix), true, true},
-			{"one over ja bound (fits en)", review.MaxDescriptionBytes - len(jaSuffix) + 1, false, true},
+			{"at ja bound", review.MaxDescriptionBytes - len(jaSuffix), true},
+			{"one over ja bound (fits en)", review.MaxDescriptionBytes - len(jaSuffix) + 1, true},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				body := strings.Repeat("x", tc.bodyLen)
-				// Check in Japanese.
-				i18n.SetDefaultForTests(t, i18n.Ja)
-				fJa := newPubFixture(t)
-				if _, err := fJa.s.Review.UpdateDescription(ctx, user, fJa.change, nil, &body); err != nil {
-					t.Fatal(err)
-				}
-				writeTask(t, fJa.repo.Dir, `{"task": "111"}`)
-				pJa := fJa.prepare(t)
-				if (pJa.TaskLink != "") != tc.wantInJa {
-					t.Fatalf("Ja TaskLink = %q (note %q), want offered=%v", pJa.TaskLink, pJa.TaskNote, tc.wantInJa)
-				}
-				if !tc.wantInJa {
-					if pJa.TaskNote != outbox.TaskTooLong.In(i18n.Ja) {
-						t.Errorf("Ja TaskNote = %q", pJa.TaskNote)
-					}
-					in := approveInput(pJa)
-					in.TaskLink = link
-					if _, err := fJa.s.Publish.Approve(ctx, user, in); !errors.Is(err, app.ErrChanged) {
-						t.Errorf("forced Approve in Ja = %v, want ErrChanged", err)
-					}
-				}
-
-				// Check in English.
 				inEnglish(t)
 				fEn := newPubFixture(t)
 				if _, err := fEn.s.Review.UpdateDescription(ctx, user, fEn.change, nil, &body); err != nil {
