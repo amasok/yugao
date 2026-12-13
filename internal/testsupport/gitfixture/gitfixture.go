@@ -24,8 +24,11 @@ var (
 		"GIT_CONFIG_NOSYSTEM": "1",
 		// No maintenance after a commit: git commit starts git maintenance run --auto
 		// (detached on newer gits), which holds objects/maintenance.lock while the test
-		// reads or copies .git, and is one more git each time. The code under test drops
-		// these (gitrepo.Environ); it starts none (its fetch has --no-auto-maintenance).
+		// reads or copies .git, and is one more git each time. gc.auto=0 is for a git
+		// without maintenance (before 2.29), whose commit starts gc --auto. The code under
+		// test drops these (gitrepo.Environ): its fetches have --no-auto-maintenance, but
+		// FastForward's merge --ff-only may still start maintenance in a test (left as it
+		// is: the code under test runs as it does for the user).
 		"GIT_CONFIG_COUNT":    "2",
 		"GIT_CONFIG_KEY_0":    "maintenance.auto",
 		"GIT_CONFIG_VALUE_0":  "false",
