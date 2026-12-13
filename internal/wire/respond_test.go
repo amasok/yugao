@@ -17,8 +17,21 @@ import (
 // fixed is a handed-off change whose agent made a fix commit for the line thread, drafted
 // a reply to it and asked the user; the user put the reply in what to send and chose to
 // resolve the thread (the viewer started it, rev answered). rev's latest review asked for
-// changes.
+// changes. A copy of one built once (pubsnap_test.go).
 func fixed(t *testing.T) (*pubFixture, readmodel.Thread, string) {
+	t.Helper()
+	f, x := pubFromWith(t, "fixed", buildFixed)
+	return f, x.line, x.fix
+}
+
+// fixedExtra is what fixed gives besides the fixture.
+type fixedExtra struct {
+	line readmodel.Thread
+	fix  string
+}
+
+// buildFixed builds what fixed copies.
+func buildFixed(t *testing.T) (*pubFixture, fixedExtra) {
 	t.Helper()
 	f := handedOffMine(t)
 	line := f.lineThread(t)
@@ -39,7 +52,7 @@ func fixed(t *testing.T) (*pubFixture, readmodel.Thread, string) {
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) {
 		r.Latest = []fakegithub.Review{{Author: "rev", Association: "MEMBER", State: "CHANGES_REQUESTED"}}
 	})
-	return f, line, fix
+	return f, fixedExtra{line: line, fix: fix}
 }
 
 func (f *pubFixture) prepareRespond(t *testing.T) readmodel.RespondPreview {

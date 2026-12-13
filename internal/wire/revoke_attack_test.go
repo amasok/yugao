@@ -14,8 +14,7 @@ import (
 // in the store (a sandboxed agent can write it): no second push, no second create.
 func TestAttackReplayOfDoneApproval(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	if r := f.send(t); r.PRNumber != 1 {
 		t.Fatalf("send = %+v", r)
 	}
@@ -47,8 +46,7 @@ func TestAttackReplayOfDoneApproval(t *testing.T) {
 // the new one is sent once.
 func TestAttackDiscardedThenNewApproval(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	f.pulls.SetViewer("U_other", "other")
 	f.send(t)
 	f.pulls.SetViewer("U_me", "me")
@@ -73,8 +71,7 @@ func TestAttackRevokedFileUnreadable(t *testing.T) {
 	for _, kind := range []string{"link", "wide", "folder"} {
 		t.Run(kind, func(t *testing.T) {
 			setVar(t, "XDG_CONFIG_HOME", t.TempDir())
-			f := newPubFixture(t)
-			f.approve(t)
+			f := approved(t)
 			p := filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.RevokedFile)
 			switch kind {
 			case "link":
@@ -102,8 +99,7 @@ func TestAttackRevokedFileUnreadable(t *testing.T) {
 func TestAttackRevokedFileContent(t *testing.T) {
 	t.Parallel()
 	setVar(t, "XDG_CONFIG_HOME", t.TempDir())
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	f.send(t)
 	b, err := os.ReadFile(filepath.Join(xdg.ConfigDir(tenv(t)), approvalkey.RevokedFile))
 	if err != nil {

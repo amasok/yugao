@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -211,6 +212,7 @@ func TestAttackTheirsUnrelatedHistory(t *testing.T) {
 // written.
 func TestAttackGitHubSendsBadOIDs(t *testing.T) {
 	t.Parallel()
+	w := newTheirs(t)
 	for name, edit := range map[string]func(r *fakegithub.ReviewData){
 		"head short":   func(r *fakegithub.ReviewData) { r.HeadOID = "abc123" },
 		"head upper":   func(r *fakegithub.ReviewData) { r.HeadOID = strings.ToUpper(r.HeadOID) },
@@ -221,34 +223,59 @@ func TestAttackGitHubSendsBadOIDs(t *testing.T) {
 		"head moved":   func(r *fakegithub.ReviewData) { r.HeadOID = strings.Repeat("a", 40) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := newTheirs(t)
-			w.pulls.EditReview(2, edit)
-			if _, _, err := w.s.Sync.StartTheirs(ctx, user, 2, nil); err == nil {
-				t.Error("started")
-			}
-			if out := gitRun(t, w.repo.Dir, "for-each-ref", "refs/yugao/pr/"); out != "" {
-				t.Errorf("refs written: %s", out)
-			}
-			if _, err := w.s.Query.Detail(ctx, agent, "pr:2"); err == nil {
+			s := w.refusedStart(t, edit)
+			if _, err := s.Query.Detail(ctx, agent, "pr:2"); err == nil {
 				t.Error("a change was made")
 			}
 			noMutation(t, w.fake)
 		})
 	}
+	w.startsAsMade(t)
 }
 
 // A hostile base branch name and PR title/body from GitHub: refused or made safe.
 func TestAttackHostileNamesFromGitHub(t *testing.T) {
 	t.Parallel()
+	w := newTheirs(t)
 	for _, base := range []string{"--upload-pack=x", "a..b", "a b", "x:y", "main\x1b[2J", "a.lock", "@{u}", "/main", "main/"} {
-		w := newTheirs(t)
-		w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.BaseRef = base })
-		if _, _, err := w.s.Sync.StartTheirs(ctx, user, 2, nil); err == nil {
-			t.Errorf("base %q: started", base)
-		}
-		if out := gitRun(t, w.repo.Dir, "for-each-ref", "refs/yugao/pr/"); out != "" {
-			t.Errorf("base %q: refs written: %s", base, out)
-		}
+		t.Run(fmt.Sprintf("%q", base), func(t *testing.T) {
+			w.refusedStart(t, func(r *fakegithub.ReviewData) { r.BaseRef = base })
+		})
+	}
+	w.startsAsMade(t)
+}
+
+// refusedStart edits what GitHub says of pull request #2 and checks that starting its review
+// (from a newly opened store) is refused and writes no refs. Before, it checks that nothing
+// is left of an earlier case; after, it puts GitHub's answer back as newTheirs made it. It
+// gives the services it started with.
+func (w *theirsFixture) refusedStart(t *testing.T, edit func(r *fakegithub.ReviewData)) *Services {
+	t.Helper()
+	if out := gitRun(t, w.repo.Dir, "for-each-ref", "refs/yugao/pr/"); out != "" {
+		t.Fatalf("refs left by an earlier case: %s", out)
+	}
+	s := w.open(t)
+	if _, err := s.Query.Detail(ctx, agent, "pr:2"); err == nil {
+		t.Fatal("a change left by an earlier case")
+	}
+	made := w.pulls.ReviewOf(2)
+	t.Cleanup(func() { w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { *r = made }) })
+	w.pulls.EditReview(2, edit)
+	if _, _, err := s.Sync.StartTheirs(ctx, user, 2, nil); err == nil {
+		t.Error("started")
+	}
+	if out := gitRun(t, w.repo.Dir, "for-each-ref", "refs/yugao/pr/"); out != "" {
+		t.Errorf("refs written: %s", out)
+	}
+	return s
+}
+
+// startsAsMade checks, after the refused cases, that GitHub's answer was put back: the
+// review starts.
+func (w *theirsFixture) startsAsMade(t *testing.T) {
+	t.Helper()
+	if c, _, err := w.open(t).Sync.StartTheirs(ctx, user, 2, nil); err != nil || c.HeadOID != w.head {
+		t.Errorf("start after the cases = %+v, %v", c, err)
 	}
 }
 

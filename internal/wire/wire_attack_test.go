@@ -15,6 +15,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -47,18 +48,31 @@ func TestAttackSpoofedWriters(t *testing.T) {
 		actor.Actor("agent:cli "),
 		actor.Actor("agent:cli:user:tui"),
 	}
+	// One review for all the writers: every call below is refused, and each case checks that
+	// the review is still as it was made (so the next case starts from the same state).
+	_, s := setup(t)
+	c := start(t, s)
+	ath := comment(t, s, agent, c, "エージェントの指摘")
+	dth := comment(t, s, user, c, "ユーザーの下書き")
+	dv, _ := s.Query.Thread(ctx, user, dth.ID)
+	draft := dv.Comments[0].ID
+	if _, err := s.Review.Resolve(ctx, user, ath.ID); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(t, s, c.ID)
+	changes := func() int {
+		cs, err := s.Query.Changes(ctx, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(cs)
+	}
+	nChanges := changes()
 	for _, by := range spoofs {
 		t.Run(fmt.Sprintf("%q", string(by)), func(t *testing.T) {
-			_, s := setup(t)
-			c := start(t, s)
-			ath := comment(t, s, agent, c, "エージェントの指摘")
-			dth := comment(t, s, user, c, "ユーザーの下書き")
-			dv, _ := s.Query.Thread(ctx, user, dth.ID)
-			draft := dv.Comments[0].ID
-			if _, err := s.Review.Resolve(ctx, user, ath.ID); err != nil {
-				t.Fatal(err)
+			if now := snapshot(t, s, c.ID); now != before {
+				t.Fatalf("the review is not as it was made:\nmade %s\nnow  %s", before, now)
 			}
-			before := snapshot(t, s, c.ID)
 			userOnly := by.Kind() != actor.KindUser
 			if by.IsUser() {
 				t.Fatalf("%q reads as the user", by)
@@ -91,6 +105,9 @@ func TestAttackSpoofedWriters(t *testing.T) {
 			}
 			if after := snapshot(t, s, c.ID); after != before {
 				t.Errorf("refused calls changed the review:\nbefore %s\nafter  %s", before, after)
+			}
+			if n := changes(); n != nChanges {
+				t.Errorf("refused calls left %d changes, want %d", n, nChanges)
 			}
 		})
 	}
@@ -649,13 +666,61 @@ func addThreads(t *testing.T, s *Services, changeID string, from, n int) {
 	}
 }
 
+// addLineDrafts puts n line drafts of `by` on b.go line 1 of change changeID (another
+// person's pull request) straight into the store, as DraftReplyAt writes them (a local line
+// thread with no comment and its draft), without running git's diff for each.
+func addLineDrafts(t *testing.T, s *Services, changeID string, by actor.Actor, body string, n int) {
+	t.Helper()
+	now := time.Now()
+	err := s.store.Update(ctx, func(tx *store.Tx) error {
+		c, err := tx.Change(changeID)
+		if err != nil {
+			return err
+		}
+		for i := range n {
+			th := review.NewLineDraftThread(fmt.Sprintf("th_01M%023d", i), c, anchor.Anchor{Path: "b.go", Side: anchor.Right, StartLine: 1, Line: 1}, by, now)
+			rp, err := review.WriteDraft(&th, c, nil, by, body, false, fmt.Sprintf("rp_01M%023d", i), now)
+			if err != nil {
+				return err
+			}
+			if err := tx.InsertThread(th); err != nil {
+				return err
+			}
+			if err := tx.InsertReply(rp); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The thread limit of a change, first with many comments at once at its edge (what was
+// TestAttackLimitsUnderRace): of 8 at once at the 2000th, exactly one is taken.
 func TestAttackThreadLimit(t *testing.T) {
 	t.Parallel()
 	r, s := setup(t)
 	c := start(t, s)
 	addThreads(t, s, c.ID, 1, review.MaxThreadsPerChange-1)
-	if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: "the 2000th"}); err != nil {
-		t.Fatalf("the 2000th thread: %v", err)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	ok := 0
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: "the 2000th"}); err == nil {
+				mu.Lock()
+				ok++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if ok != 1 {
+		t.Fatalf("%d threads were added at the limit, want 1", ok)
 	}
 	for _, by := range []actor.Actor{agent, user} {
 		if _, err := s.Review.AddComment(ctx, by, app.CommentInput{Change: c.ID, Body: "the 2001st"}); !errors.Is(err, review.ErrTooManyThreads) {
@@ -1152,36 +1217,6 @@ func TestAttackTurnRaces(t *testing.T) {
 		)
 		d, _ = s.Query.Detail(ctx, user, c.ID)
 		checkRounds(t, s, c.ID, d.Round, map[bool]int{true: 1, false: 0}[d.Turn == "agent"])
-	}
-}
-
-// Many replies and comments at once at the edge of the limits.
-func TestAttackLimitsUnderRace(t *testing.T) {
-	t.Parallel()
-	_, s := setup(t)
-	c := start(t, s)
-	addThreads(t, s, c.ID, 1, review.MaxThreadsPerChange-1)
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	ok := 0
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: "x"}); err == nil {
-				mu.Lock()
-				ok++
-				mu.Unlock()
-			}
-		}()
-	}
-	wg.Wait()
-	if ok != 1 {
-		t.Errorf("%d threads were added at the limit, want 1", ok)
-	}
-	ths, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
-	if len(ths) != review.MaxThreadsPerChange {
-		t.Errorf("%d threads", len(ths))
 	}
 }
 

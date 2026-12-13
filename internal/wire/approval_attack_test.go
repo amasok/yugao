@@ -3,11 +3,13 @@ package wire
 import (
 	"encoding/json"
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
 // Attacks on approval show (openspec/changes/archive/2026-12-07-approval-show design-output.md 4 章): what it
@@ -149,18 +151,74 @@ func TestApprovalAttackOverMiBIsUnreadable(t *testing.T) {
 	}
 }
 
-// 150 commits and a long subject: at most 100 shown, the rest counted.
-func TestApprovalAttackManyCommits(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
+// manyCommits is TestApprovalAttackManyCommits's 150 commits: what many.txt holds in each,
+// and each message (the first with a long subject and an escape).
+func manyCommits() (contents, msgs []string) {
 	for i := range 150 {
-		f.repo.Write("many.txt", fmt.Sprintf("%d\n", i))
 		msg := fmt.Sprintf("c%d ", i)
 		if i == 0 {
 			msg += strings.Repeat("長", 5000) + "\x1b[2J"
 		}
-		f.repo.Commit(msg)
+		contents = append(contents, fmt.Sprintf("%d\n", i))
+		msgs = append(msgs, msg)
 	}
+	return contents, msgs
+}
+
+// commitAll makes on the branch checked out in r one commit for each msgs[i] whose file at
+// path holds contents[i], by one git fast-import: the same commits as r.Write and r.Commit
+// for each (one-line messages, as git commit leaves them: trailing blanks taken off; the
+// identity and date of gitfixture's environment), without starting git twice per commit.
+func commitAll(t *testing.T, r *gitfixture.Repo, path string, contents, msgs []string) {
+	t.Helper()
+	branch := strings.TrimSpace(r.Git("symbolic-ref", "-q", "HEAD"))
+	ident := strings.TrimSpace(r.Git("var", "GIT_COMMITTER_IDENT"))
+	var stream strings.Builder
+	for i, msg := range msgs {
+		if strings.Contains(msg, "\n") {
+			t.Fatalf("commitAll takes one-line messages: %q", msg)
+		}
+		msg = strings.TrimRight(msg, " \t") + "\n"
+		fmt.Fprintf(&stream, "commit %s\nauthor %s\ncommitter %s\ndata %d\n%s", branch, ident, ident, len(msg), msg)
+		if i == 0 {
+			fmt.Fprintf(&stream, "from %s^0\n", branch)
+		}
+		fmt.Fprintf(&stream, "M 100644 inline %s\ndata %d\n%s\n", path, len(contents[i]), contents[i])
+	}
+	imp := exec.Command("git", "-C", r.Dir, "fast-import", "--quiet")
+	imp.Stdin = strings.NewReader(stream.String())
+	if out, err := imp.CombinedOutput(); err != nil {
+		t.Fatalf("git fast-import: %v\n%s", err, out)
+	}
+	// The work tree and the index as after the last commit.
+	r.Git("reset", "-q", "--hard")
+}
+
+// commitAll makes the same commits as Write and Commit one by one.
+func TestCommitAllIsWriteAndCommit(t *testing.T) {
+	t.Parallel()
+	contents, msgs := manyCommits()
+	contents, msgs = contents[:5], msgs[:5]
+	one, all := gitfixture.New(t), gitfixture.New(t)
+	for i := range msgs {
+		one.Write("many.txt", contents[i])
+		one.Commit(msgs[i])
+	}
+	commitAll(t, all, "many.txt", contents, msgs)
+	if one.Head() != all.Head() {
+		t.Errorf("head %s, want %s:\n%s", all.Head(), one.Head(), all.Git("log", "--format=raw", "-2"))
+	}
+	if st := all.Git("status", "--porcelain"); st != "" {
+		t.Errorf("work tree after commitAll: %s", st)
+	}
+}
+
+// 150 commits and a long subject: at most 100 shown, the rest counted.
+func TestApprovalAttackManyCommits(t *testing.T) {
+	t.Parallel()
+	f := newPubFixture(t)
+	contents, msgs := manyCommits()
+	commitAll(t, f.repo, "many.txt", contents, msgs)
 	a := showApproval(t, f.repo.Dir, "feat/x")
 	s := screenOf(t, a, readmodel.ScreenPublish)
 	if s.Push == nil || len(s.Push.Commits) > readmodel.MaxApprovalCommits || s.Push.MoreCommits < 50 {

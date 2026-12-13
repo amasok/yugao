@@ -18,7 +18,9 @@ func TestAttackApprovalRecordedLangNormalization(t *testing.T) {
 		"ja\n",
 		" ja",
 		"ja ",
+		"ja\t",
 		"\x00",
+		strings.Repeat("ja", 5000),
 		"ja\x1b[31m",
 		strings.Repeat("a", 10000),
 	}

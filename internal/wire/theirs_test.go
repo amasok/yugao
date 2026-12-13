@@ -27,12 +27,21 @@ type theirsFixture struct {
 }
 
 // newTheirs is a repository whose GitHub has pull request #2 by octocat (refs/pull/2/head),
-// from a fork.
+// from a fork. A copy of one built once (pubsnap_test.go).
 func newTheirs(t *testing.T) *theirsFixture {
+	t.Helper()
+	f, head := pubFromWith(t, "theirs", buildTheirs)
+	return &theirsFixture{pubFixture: f, other: f.clones["other"], head: head}
+}
+
+// buildTheirs builds what newTheirs copies: the fixture (with its clone "other") and the
+// pull request's head.
+func buildTheirs(t *testing.T) (*pubFixture, string) {
 	t.Helper()
 	f := newPubFixture(t)
 	gitRun(t, f.repo.Dir, "push", "-q", f.bare, "main")
 	w := &theirsFixture{pubFixture: f, other: filepath.Join(t.TempDir(), "other")}
+	f.clones = map[string]string{"other": w.other}
 	gitRun(t, "", "clone", "-q", "-b", "main", f.bare, w.other)
 	gitRun(t, w.other, "config", "user.email", "octocat@example.invalid")
 	gitRun(t, w.other, "config", "user.name", "octocat")
@@ -41,7 +50,7 @@ func newTheirs(t *testing.T) *theirsFixture {
 	f.pulls.Add(fakegithub.PR{Number: 2, Head: "fix", Base: "main", Title: "Fix parser", Body: "直しました <!-- 秘密 -->",
 		AuthorID: "U_octocat", AuthorLogin: "octocat", Cross: true})
 	w.answer(t, w.head)
-	return w
+	return f, w.head
 }
 
 // commit makes a commit of the author's and puts it at refs/pull/2/head on GitHub.

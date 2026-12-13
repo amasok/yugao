@@ -188,8 +188,7 @@ func TestAttackTaskLinkFileRemovedBeforeReapprove(t *testing.T) {
 // An approval made without a link has no task_link in its payload, and is sent as before.
 func TestAttackTaskLinkOldApprovalPayload(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	db := f.rawDB(t)
 	var payload string
 	if err := db.QueryRow(`SELECT payload FROM outbox WHERE kind = 'create_pr'`).Scan(&payload); err != nil {
@@ -207,8 +206,7 @@ func TestAttackTaskLinkOldApprovalPayload(t *testing.T) {
 // A task_link of the payload that TaskURL does not make is held, even if put in alone.
 func TestAttackTaskLinkForeignURLInPayload(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	db := f.rawDB(t)
 	if _, err := db.Exec(`UPDATE outbox SET payload = json_set(payload, '$.task_link', 'https://evil.example/0/0/1') WHERE kind = 'create_pr'`); err != nil {
 		t.Fatal(err)

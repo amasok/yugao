@@ -17,7 +17,7 @@ import (
 // A NUL is not among them: the store reads JSON columns through termsafe, which drops it,
 // so it reads as "" (the English of before there was a language), and only the signature
 // holds it (the stub store of before this test was moved let it reach app as it was).
-var badLangs = []string{"en", "fr", "JA", "ja\n", " ja", "ja\x1b[31m", strings.Repeat("ja", 5000)}
+var badLangs = []string{"en", "fr", "JA", "ja\n", "ja\t", " ja", "ja\x1b[31m", strings.Repeat("ja", 5000)}
 
 // pickConversation drafts a reply to the conversation of the pull request and puts it in
 // what to send.

@@ -210,8 +210,7 @@ func TestWebApprovesPublishWithThePasskey(t *testing.T) {
 // The TUI's approval is the TUI's in the record.
 func TestTUIApprovalIsNotMarkedWeb(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	f.approve(t)
+	f := approved(t)
 	a := showApproval(t, f.repo.Dir, "feat/x")
 	if a.Recorded == nil || a.Recorded.ApprovedBy != "user:tui" {
 		t.Errorf("recorded = %+v", a.Recorded)
