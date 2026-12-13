@@ -413,6 +413,9 @@ func TestWorktreesAttackExactBound(t *testing.T) {
 	for i := range MaxWorktrees + 1 {
 		x.add(t, fmt.Sprintf("w%03d", i), fmt.Sprintf("b%03d", i))
 	}
+	// The count bound is what is checked here; the time budget has its own test
+	// (TestWorktreesAttackTimeout), so a loaded machine must not run it out.
+	x.f.p.budget = time.Minute
 	w := x.scan(t)
 	if len(w.List) != MaxWorktrees || w.More != 1 || w.Excluded != 0 {
 		t.Fatalf("list %d more %d excluded %d", len(w.List), w.More, w.Excluded)
@@ -439,6 +442,7 @@ func TestWorktreesAttackBoundCountsAll(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	x.f.p.budget = time.Minute // see TestWorktreesAttackExactBound
 	w := x.scan(t)
 	if w.Excluded != MaxWorktrees || w.More != 10 {
 		t.Errorf("w = %+v", w)
