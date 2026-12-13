@@ -130,7 +130,7 @@ func TestImporterStarter(t *testing.T) {
 			// A deleted account first.
 			{Path: "a.go", Line: 2, Comments: []fakegithub.Comment{{Author: "", Body: "消えた人", CreatedAt: at}, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Minute)}}},
 			// A pending first comment.
-			{Path: "a.go", Line: 3, Comments: []fakegithub.Comment{{Author: "rev", Body: "下書き", CreatedAt: at, ReviewState: "PENDING"}, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Minute)}}},
+			{Path: "a.go", Line: 3, Comments: []fakegithub.Comment{{Author: "me", Body: "下書き", CreatedAt: at, ReviewState: "PENDING"}, {Author: "me", Body: "直しました", CreatedAt: at.Add(time.Minute)}}},
 			// The viewer's comment first, but dated after rev's: GitHub's order decides.
 			{Path: "a.go", Line: 1, Comments: []fakegithub.Comment{{Author: "me", Body: "メモ", CreatedAt: at.Add(time.Hour)}, {Author: "rev", Body: "x", CreatedAt: at}}},
 		}
