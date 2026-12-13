@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,6 +122,9 @@ func TestApprovalShowManyDraftsInTheStore(t *testing.T) {
 	addLineDrafts(t, w.s, ch.ID, agent, body, review.MaxLineDrafts-1)
 	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: ch.ID, Path: "b.go", Line: 1, Body: body}); err != nil {
 		t.Fatalf("the %dth draft: %v", review.MaxLineDrafts, err)
+	}
+	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: ch.ID, Path: "b.go", Line: 1, Body: body}); !errors.Is(err, review.ErrTooManyLineDrafts) {
+		t.Fatalf("the %dth draft = %v, want ErrTooManyLineDrafts", review.MaxLineDrafts+1, err)
 	}
 	if _, _, err := w.s.Review.RequestReview(ctx, agent, ch.ID, "読みました"); err != nil {
 		t.Fatal(err)
