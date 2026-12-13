@@ -254,8 +254,25 @@ func TestAttackPushRunsBounds(t *testing.T) {
 	t.Parallel()
 	t.Run("many settings", func(t *testing.T) {
 		f := newPubFixture(t)
+		// The 300 values of credential.helper written to .git/config at once (what 300 of
+		// git config --add write, without starting git for each).
+		var helpers strings.Builder
+		helpers.WriteString("[credential]\n")
 		for i := 0; i < 300; i++ {
-			f.repo.Git("config", "--add", "credential.helper", strings.Repeat("x", 400)+string(rune('a'+i%26))+strings.Repeat("y", i))
+			helpers.WriteString("\thelper = " + strings.Repeat("x", 400) + string(rune('a'+i%26)) + strings.Repeat("y", i) + "\n")
+		}
+		cfg, err := os.OpenFile(filepath.Join(f.repo.Dir, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := cfg.WriteString(helpers.String()); err != nil {
+			t.Fatal(err)
+		}
+		if err := cfg.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(f.repo.Git("config", "--get-all", "credential.helper"), "\n"); n != 300 {
+			t.Fatalf("%d helpers", n)
 		}
 		p := f.prepare(t)
 		if len(p.PushRuns) > 200 || p.MorePushRuns < 100 {
