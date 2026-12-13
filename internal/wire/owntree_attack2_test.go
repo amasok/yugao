@@ -33,6 +33,7 @@ func notOpened(t *testing.T, dir string) {
 
 func TestAttackMalformedGitfile(t *testing.T) {
 	t.Parallel()
+	v := victim(t) // only named by the gitfiles; nothing changes it
 	for name, body := range map[string]func(v string) string{
 		"empty":           func(v string) string { return "" },
 		"prefix only":     func(v string) string { return "gitdir: \n" },
@@ -52,7 +53,6 @@ func TestAttackMalformedGitfile(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			v := victim(t)
 			sb := sandboxRepo(t)
 			write(t, filepath.Join(sb, ".git"), body(v))
 			notOpened(t, sb)

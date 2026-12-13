@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
 // #54: a work tree whose .git was rewritten (by a sandbox that can write it) to name
@@ -26,12 +28,16 @@ func victim(t *testing.T) string {
 }
 
 // sandboxRepo is the repository the sandbox works in, its .git taken away for the attack
-// to put another in its place.
+// to put another in its place: what is left of mkRepo's repository without its .git (the
+// README of its work tree), made without running git.
 func sandboxRepo(t *testing.T) string {
 	t.Helper()
+	gitfixture.Env(t)
 	dir := filepath.Join(realTempDir(t), "sandbox")
-	mkRepo(t, dir)
-	if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "README"), []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -58,6 +64,9 @@ func refusedEverywhere(t *testing.T, dir string) {
 
 func TestAttackForeignGitDir(t *testing.T) {
 	t.Parallel()
+	// One victim for the cases that only name its .git (they change nothing in it); the
+	// case that adds a worktree to the victim makes its own.
+	shared := victim(t)
 	for name, rewrite := range map[string]func(t *testing.T, sb, v string){
 		".git is a link to another repository's .git": func(t *testing.T, sb, v string) {
 			if err := os.Symlink(filepath.Join(v, ".git"), filepath.Join(sb, ".git")); err != nil {
@@ -74,7 +83,8 @@ func TestAttackForeignGitDir(t *testing.T) {
 			}
 			write(t, filepath.Join(sb, ".git"), "gitdir: "+rel+"\n")
 		},
-		".git is a gitfile naming another repository's linked worktree": func(t *testing.T, sb, v string) {
+		".git is a gitfile naming another repository's linked worktree": func(t *testing.T, sb, _ string) {
+			v := victim(t)
 			wt := filepath.Join(realTempDir(t), "wt")
 			gitRun(t, v, "worktree", "add", "-q", "-b", "wt", wt)
 			write(t, filepath.Join(sb, ".git"), "gitdir: "+filepath.Join(v, ".git", "worktrees", "wt")+"\n")
@@ -89,9 +99,8 @@ func TestAttackForeignGitDir(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			v := victim(t)
 			sb := sandboxRepo(t)
-			rewrite(t, sb, v)
+			rewrite(t, sb, shared)
 			refusedEverywhere(t, sb)
 			// From a folder under the work tree too.
 			sub := filepath.Join(sb, "sub")

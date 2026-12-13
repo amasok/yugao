@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,10 +116,15 @@ func TestApprovalShowManyDraftsInTheStore(t *testing.T) {
 	ch := w.start(t)
 	giveTheirs(t, w, ch.ID)
 	body := "ユーザー: " + strings.Repeat("<", 4096)
-	for i := range review.MaxLineDrafts {
-		if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: ch.ID, Path: "b.go", Line: 1, Body: body}); err != nil {
-			t.Fatalf("draft %d: %v", i, err)
-		}
+	// The first 99 go into the store as DraftReplyAt writes them (the same thread and
+	// draft, without running git's diff each time); the 100th through DraftReplyAt is the
+	// one at the limit, which must still be taken.
+	addLineDrafts(t, w.s, ch.ID, agent, body, review.MaxLineDrafts-1)
+	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: ch.ID, Path: "b.go", Line: 1, Body: body}); err != nil {
+		t.Fatalf("the %dth draft: %v", review.MaxLineDrafts, err)
+	}
+	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: ch.ID, Path: "b.go", Line: 1, Body: body}); !errors.Is(err, review.ErrTooManyLineDrafts) {
+		t.Fatalf("the %dth draft = %v, want ErrTooManyLineDrafts", review.MaxLineDrafts+1, err)
 	}
 	if _, _, err := w.s.Review.RequestReview(ctx, agent, ch.ID, "読みました"); err != nil {
 		t.Fatal(err)
