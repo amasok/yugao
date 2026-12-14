@@ -37,8 +37,17 @@ func (r *Review) Refresh(ctx context.Context, by actor.Actor, changeRef string) 
 // refresh is Refresh on the change id. It writes only over the head and merge-base it
 // began reading from (design.md 4 章): when another writer moved them, or made a line
 // thread, meanwhile, it reads again.
-func (d *deps) refresh(ctx context.Context, by actor.Actor, id string) ([]string, error) {
+func (d *deps) refresh(ctx context.Context, by actor.Actor, id review.ChangeID) ([]string, error) {
 	return d.refreshTo(ctx, by, id, nil)
+}
+
+// refreshStored is refresh of the change an approved operation names (as text).
+func (d *deps) refreshStored(ctx context.Context, by actor.Actor, changeID string) ([]string, error) {
+	id, err := storedChange(changeID)
+	if err != nil {
+		return nil, err
+	}
+	return d.refresh(ctx, by, id)
 }
 
 // headTo is the head another person's pull request moves to (fetched by the sync): from
@@ -48,7 +57,7 @@ type headTo struct{ from, head, base string }
 // refreshTo is refresh. Another person's pull request has no branch to read: its head
 // moves only to what the sync fetched (to), from the head it had, and the trailers of its
 // author's commits link nothing (they are not trusted). With to nil it is left as it is.
-func (d *deps) refreshTo(ctx context.Context, by actor.Actor, id string, to *headTo) ([]string, error) {
+func (d *deps) refreshTo(ctx context.Context, by actor.Actor, id review.ChangeID, to *headTo) ([]string, error) {
 	var remote string
 	if to == nil {
 		var err error
@@ -83,7 +92,7 @@ func (d *deps) refreshTo(ctx context.Context, by actor.Actor, id string, to *hea
 // without writing (refreshPlan): the head and merge-base read, the threads' places on
 // them, and the trailers of the commits between them.
 type headPlan struct {
-	id     string
+	id     review.ChangeID
 	from   review.Change // the change as read: the head and merge-base the plan began from
 	theirs bool
 	// read: the change's head was read (it is not closed, nor another person's pull request
@@ -96,7 +105,7 @@ type headPlan struct {
 	commits  []review.LogCommit
 	refs     []review.TrailerRef
 	complete bool // all the trailers were read
-	moved    map[string]placement
+	moved    map[review.ThreadID]placement
 	w        review.Warnings
 	// links is what the refresh would change of the fix links (one's own change, when
 	// write): the TUI writes it again in its write transaction, a screen that writes
@@ -114,7 +123,7 @@ func (p *headPlan) on(c review.Change) review.Change {
 }
 
 // linksOf is the fix links of thread threadID as p would leave them.
-func (p *headPlan) linksOf(threadID string, links []review.FixLink) []review.FixLink {
+func (p *headPlan) linksOf(threadID review.ThreadID, links []review.FixLink) []review.FixLink {
 	if p == nil || !p.write {
 		return links
 	}
@@ -125,7 +134,7 @@ func (p *headPlan) linksOf(threadID string, links []review.FixLink) []review.Fix
 // pull request) and merge-base with remote's base, and computes what refresh would write
 // (openspec/changes/archive/2026-12-07-approval-show design.md 3.1). It reads the store and git only: it
 // writes nothing.
-func refreshPlan(ctx context.Context, st ReadStore, git Git, remote, id string, to *headTo) (*headPlan, error) {
+func refreshPlan(ctx context.Context, st ReadStore, git Git, remote string, id review.ChangeID, to *headTo) (*headPlan, error) {
 	p := &headPlan{id: id, complete: true}
 	var ths []review.Thread
 	if err := st.View(ctx, func(tx ReadTx) error {
@@ -272,7 +281,7 @@ func (p placement) place(th *review.Thread) bool {
 
 // remap is where each line thread of ths that is not outdated points on head (whose
 // merge-base is base), by its id (ADR 0105 の 3). It runs git; it writes nothing.
-func remap(ctx context.Context, git Git, ths []review.Thread, base, head string) (map[string]placement, error) {
+func remap(ctx context.Context, git Git, ths []review.Thread, base, head string) (map[review.ThreadID]placement, error) {
 	diffs := map[[2]string][]anchor.File{}
 	diff := func(from, to string) ([]anchor.File, error) {
 		k := [2]string{from, to}
@@ -298,7 +307,7 @@ func remap(ctx context.Context, git Git, ths []review.Thread, base, head string)
 		have[oid] = ok
 		return ok, nil
 	}
-	out := map[string]placement{}
+	out := map[review.ThreadID]placement{}
 	for _, th := range ths {
 		if th.Anchor == nil || th.Outdated || th.IsGitHub() {
 			continue
@@ -395,8 +404,8 @@ func follow(th review.Thread, base, head string,
 
 // ownRefs are the refs that name a thread of the change; the others (a thread that is not
 // there, or another change's) go to w.
-func ownRefs(tx ReadTx, changeID string, refs []review.TrailerRef, w *review.Warnings) ([]review.TrailerRef, error) {
-	ours := map[string]bool{}
+func ownRefs(tx ReadTx, changeID review.ChangeID, refs []review.TrailerRef, w *review.Warnings) ([]review.TrailerRef, error) {
+	ours := map[review.ThreadID]bool{}
 	var out []review.TrailerRef
 	for _, ref := range refs {
 		ok, seen := ours[ref.ThreadID]
@@ -429,13 +438,13 @@ func ownRefs(tx ReadTx, changeID string, refs []review.TrailerRef, w *review.War
 // commit), kept only as a record: no permission and no screen reads linked_by.
 type trailerLinkers struct {
 	tx       Tx
-	changeID string
+	changeID review.ChangeID
 	by       actor.Actor
-	byThread map[string]actor.Actor
+	byThread map[review.ThreadID]actor.Actor
 	change   *actor.Actor // the change's linker, once found
 }
 
-func (t *trailerLinkers) of(threadID string) (actor.Actor, error) {
+func (t *trailerLinkers) of(threadID review.ThreadID) (actor.Actor, error) {
 	if t.by.IsAgent() {
 		return t.by, nil
 	}
@@ -443,7 +452,7 @@ func (t *trailerLinkers) of(threadID string) (actor.Actor, error) {
 		return a, nil
 	}
 	if t.byThread == nil {
-		t.byThread = map[string]actor.Actor{}
+		t.byThread = map[review.ThreadID]actor.Actor{}
 	}
 	a, _, err := t.lastAgent(threadID)
 	if err != nil {
@@ -493,7 +502,7 @@ func (t *trailerLinkers) ofChange() (actor.Actor, error) {
 }
 
 // lastAgent is the agent that last wrote a comment on the thread, and when ("" if none).
-func (t *trailerLinkers) lastAgent(threadID string) (actor.Actor, time.Time, error) {
+func (t *trailerLinkers) lastAgent(threadID review.ThreadID) (actor.Actor, time.Time, error) {
 	cms, err := t.tx.Comments(threadID)
 	if err != nil {
 		return "", time.Time{}, err
@@ -512,7 +521,7 @@ func (t *trailerLinkers) lastAgent(threadID string) (actor.Actor, time.Time, err
 // a trailer link for each thread of the change a commit's trailer names (the others go to
 // w), no trailer link a trailer no longer names (the history was rewritten), and the
 // explicit links whose commit left the range marked lost.
-func syncLinks(tx Tx, by actor.Actor, changeID string, commits []review.LogCommit, refs []review.TrailerRef,
+func syncLinks(tx Tx, by actor.Actor, changeID review.ChangeID, commits []review.LogCommit, refs []review.TrailerRef,
 	complete bool, w *review.Warnings, now time.Time) error {
 	lp, err := planLinks(tx, changeID, commits, refs, complete, w)
 	if err != nil {
@@ -534,7 +543,7 @@ type linkPlan struct {
 // link for each thread of the change a commit's trailer names (the others go to w), no
 // trailer link a trailer no longer names (the history was rewritten), and the explicit
 // links whose commit left the range marked lost.
-func planLinks(tx ReadTx, changeID string, commits []review.LogCommit, refs []review.TrailerRef,
+func planLinks(tx ReadTx, changeID review.ChangeID, commits []review.LogCommit, refs []review.TrailerRef,
 	complete bool, w *review.Warnings) (linkPlan, error) {
 	lp := linkPlan{del: map[review.TrailerRef]bool{}, lost: map[review.TrailerRef]bool{}}
 	inRange := map[string]bool{}
@@ -556,7 +565,7 @@ func planLinks(tx ReadTx, changeID string, commits []review.LogCommit, refs []re
 		return lp, err
 	}
 	have := map[review.TrailerRef]bool{}
-	count := map[string]int{}
+	count := map[review.ThreadID]int{}
 	for _, l := range links {
 		k := review.TrailerRef{ThreadID: l.ThreadID, OID: l.OID}
 		switch l.Source {
@@ -590,7 +599,7 @@ func planLinks(tx ReadTx, changeID string, commits []review.LogCommit, refs []re
 }
 
 // applyLinks writes lp, the links made by who trailerLinkers finds.
-func applyLinks(tx Tx, by actor.Actor, changeID string, lp linkPlan, now time.Time) error {
+func applyLinks(tx Tx, by actor.Actor, changeID review.ChangeID, lp linkPlan, now time.Time) error {
 	for k := range lp.del {
 		if err := tx.DeleteFixLink(k.ThreadID, k.OID); err != nil {
 			return err
@@ -617,7 +626,7 @@ func applyLinks(tx Tx, by actor.Actor, changeID string, lp linkPlan, now time.Ti
 
 // overlay is links, thread threadID's as read (in the order linked), as they would be once
 // lp is written: nil lp leaves them as they are.
-func (lp *linkPlan) overlay(threadID string, links []review.FixLink) []review.FixLink {
+func (lp *linkPlan) overlay(threadID review.ThreadID, links []review.FixLink) []review.FixLink {
 	if lp == nil {
 		return links
 	}

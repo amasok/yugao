@@ -156,13 +156,13 @@ func TestAttackBodyRoundTrip(t *testing.T) {
 	for i, b := range bodies {
 		id := fmt.Sprintf("cm_01J%023d", i+1)
 		err := s.Update(ctx, func(tx *Tx) error {
-			return tx.InsertComment(review.Comment{ID: id, ThreadID: th1, Author: actor.AgentCLI, State: review.SentLocal, Body: b, CreatedAt: t0, UpdatedAt: t0})
+			return tx.InsertComment(review.Comment{ID: review.CommentID(id), ThreadID: th1, Author: actor.AgentCLI, State: review.SentLocal, Body: b, CreatedAt: t0, UpdatedAt: t0})
 		})
 		if err != nil {
 			t.Fatalf("body %d: %v", i, err)
 		}
 		s.View(ctx, func(tx *Tx) error {
-			c, err := tx.Comment(id)
+			c, err := tx.Comment(review.CommentID(id))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -194,7 +194,7 @@ func TestAttackTwoStoresOneFile(t *testing.T) {
 			for j := 0; j < 20; j++ {
 				id := fmt.Sprintf("th_01J%023d", i*100+j+1)
 				err := s.Update(ctx, func(tx *Tx) error {
-					return tx.InsertThread(review.Thread{ID: id, ChangeID: chg1, State: review.ThreadOpen, CreatedBy: actor.AgentCLI, CreatedAt: t0, UpdatedAt: t0})
+					return tx.InsertThread(review.Thread{ID: review.ThreadID(id), ChangeID: chg1, State: review.ThreadOpen, CreatedBy: actor.AgentCLI, CreatedAt: t0, UpdatedAt: t0})
 				})
 				if err != nil {
 					t.Errorf("writer %d: %v", i, err)

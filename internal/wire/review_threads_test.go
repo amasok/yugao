@@ -51,10 +51,10 @@ func newThreadsFixture(t *testing.T) *threadsFixture {
 	// The sync fetches the new head (design-theirs.md 2.1). GitHub's time is known to the
 	// second: a reading in the same second as the start's may be taken for an older one.
 	time.Sleep(1100 * time.Millisecond)
-	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
+	if _, err := w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true}); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
-	return &threadsFixture{theirsFixture: w, id: c.ID, first: first}
+	return &threadsFixture{theirsFixture: w, id: string(c.ID), first: first}
 }
 
 // thread is the change's GitHub thread of GitHub's node id node, as the user sees it.

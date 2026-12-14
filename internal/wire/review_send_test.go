@@ -19,15 +19,15 @@ func drafted(t *testing.T) (*theirsFixture, string) {
 	t.Helper()
 	w := newTheirs(t)
 	c := w.start(t)
-	giveTheirs(t, w, c.ID)
-	th, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: c.ID, Path: "b.go", Line: 1, Body: "名前が分かりにくい"})
+	giveTheirs(t, w, string(c.ID))
+	th, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: string(c.ID), Path: "b.go", Line: 1, Body: "名前が分かりにくい"})
 	if err != nil {
 		t.Fatalf("draft at: %v", err)
 	}
-	if _, _, err := w.s.Review.RequestReview(ctx, agent, c.ID, "読みました"); err != nil {
+	if _, _, err := w.s.Review.RequestReview(ctx, agent, string(c.ID), "読みました"); err != nil {
 		t.Fatal(err)
 	}
-	return w, th.ID
+	return w, string(th.ID)
 }
 
 // giveTheirs gives the change to the agent with a whole comment of the user's.

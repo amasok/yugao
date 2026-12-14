@@ -82,7 +82,7 @@ func TestCLIReviewAsk(t *testing.T) {
 	user.Close()
 
 	before := storeSum(t, r.Dir)
-	text, err := askCLI("", "review", "ask", "--thread", th.ID, "-q", "返し方の案は？")
+	text, err := askCLI("", "review", "ask", "--thread", string(th.ID), "-q", "返し方の案は？")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestCLIReviewAsk(t *testing.T) {
 	}
 
 	for _, args := range [][]string{
-		{"review", "ask", "--thread", th.ID, "--path", "a.go", "--line", "3", "-q", "q"},
+		{"review", "ask", "--thread", string(th.ID), "--path", "a.go", "--line", "3", "-q", "q"},
 		{"review", "ask", "--line", "3", "-q", "q"},
 		{"review", "ask", "-q", ""},
 		{"review", "ask"}, // no question on the standard input

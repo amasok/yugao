@@ -110,7 +110,7 @@ func TestAttackTerminalControlsInOutput(t *testing.T) {
 		[]string{"thread", "list", "--state", "all"},
 		[]string{"thread", "comment", "--path", "a.txt", "--line", "3", "--body-file", bodyFile(t, "agent "+evil)},
 		[]string{"thread", "comment", "--body-file", bodyFile(t, "whole "+evil)},
-		[]string{"thread", "reply", uth.ID, "--body-file", bodyFile(t, "reply "+evil)},
+		[]string{"thread", "reply", string(uth.ID), "--body-file", bodyFile(t, "reply "+evil)},
 		[]string{"review", "describe", "--body-file", bodyFile(t, "new body "+evil)},
 		[]string{"diff"},
 		[]string{"diff", "--path", "a.txt"},

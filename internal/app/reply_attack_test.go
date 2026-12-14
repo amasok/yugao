@@ -181,13 +181,13 @@ func TestAttackReplyLocalThread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.DraftReply(ctx, pubUser, th.ID, "x"); err == nil {
+	if _, err := f.review.DraftReply(ctx, pubUser, string(th.ID), "x"); err == nil {
 		t.Error("a reply draft on a local thread")
 	}
-	if _, err := f.review.SetHold(ctx, pubUser, th.ID, review.HoldHold); err == nil {
+	if _, err := f.review.SetHold(ctx, pubUser, string(th.ID), review.HoldHold); err == nil {
 		t.Error("hold on a local thread")
 	}
-	if _, err := f.review.SetResolveOnSend(ctx, pubUser, th.ID, true); err == nil {
+	if _, err := f.review.SetResolveOnSend(ctx, pubUser, string(th.ID), true); err == nil {
 		t.Error("resolve on sending on a local thread")
 	}
 }

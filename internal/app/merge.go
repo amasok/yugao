@@ -317,7 +317,7 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 	if len(why) > 0 {
 		return out, mergeBlocked(why)
 	}
-	out = readmodel.MergePreview{ChangeID: c.ID, Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name,
+	out = readmodel.MergePreview{ChangeID: string(c.ID), Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name,
 		Number: link.Number, PRNodeID: link.NodeID,
 		Head: c.HeadBranch, HeadOID: local, Base: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name,
 		Approvers: []string{}, ReviewDecision: snap.ReviewDecision, ChecksState: snap.Checks.State,
@@ -349,7 +349,7 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 }
 
 // openLocalThreads counts the change's local threads not resolved.
-func (p approvalLocal) openLocalThreads(ctx context.Context, id string) (int, error) {
+func (p approvalLocal) openLocalThreads(ctx context.Context, id review.ChangeID) (int, error) {
 	n := 0
 	err := p.store.View(ctx, func(tx ReadTx) error {
 		ths, err := tx.Threads(id)
@@ -389,7 +389,7 @@ func (p *Publish) ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel
 type mergePlan struct {
 	p          *Publish
 	pv         readmodel.MergePreview
-	id         string
+	id         review.ChangeID
 	apID, opID string
 	now        time.Time
 }
@@ -455,7 +455,7 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 	if err != nil || local != pv.HeadOID {
 		return nil, opsState{}, ErrChanged
 	}
-	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: c.ID, ApprovalID: pl.apID, ID: pl.opID, By: by, At: pl.now,
+	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: string(c.ID), ApprovalID: pl.apID, ID: pl.opID, By: by, At: pl.now,
 		Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer},
 		Merge: outbox.MergePayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
 			Branch: c.HeadBranch, HeadOID: local, BaseBranch: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name, Method: pv.Method}})
@@ -507,7 +507,11 @@ func (p *sender) sendMerge(ctx context.Context, j sendJob) (bool, string, error)
 // recordMerged records a merge done (design.md 6.6 の 3), in the transaction that records
 // it: the pull request's copy says merged, and the change is closed (one closed already
 // stays as it is).
-func recordMerged(tx Tx, changeID string, now time.Time) error {
+func recordMerged(tx Tx, stored string, now time.Time) error {
+	changeID, err := storedChange(stored)
+	if err != nil {
+		return nil // no such change: nothing to record, as for one gone
+	}
 	snap, ok, err := tx.PRSnapshot(changeID)
 	if err != nil {
 		return err

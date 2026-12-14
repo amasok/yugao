@@ -15,14 +15,20 @@ import (
 // The read transactions of a store opened only to read (openspec/changes/archive/2026-12-07-approval-show
 // design.md 2 章, tasks.md 1.4).
 
+// The ids of the rows TestReadOnlyViewReads writes.
+const (
+	roC1 = "chg_01J00000000000000000000RC1"
+	roT1 = "th_01J00000000000000000000RT1"
+)
+
 // ReadOnly.View reads the rows with ReadTx's functions and changes nothing.
 func TestReadOnlyViewReads(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
 	now := fmtTime(time.Now().UTC())
 	rawExec(t, c,
-		change+`('c1','mine','main','feat/a','o','o','o','user',1,'open','\x1b[2JA','agent:cli','`+now+`','`+now+`')`,
-		`INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) VALUES ('t1','c1','open','user:tui','x','x')`,
+		change+`('`+roC1+`','mine','main','feat/a','o','o','o','user',1,'open','\x1b[2JA','agent:cli','`+now+`','`+now+`')`,
+		`INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) VALUES ('`+roT1+`','`+roC1+`','open','user:tui','x','x')`,
 	)
 	before := sum(t, Path(c))
 	r, err := OpenReadOnly(bg, c)
@@ -34,15 +40,15 @@ func TestReadOnlyViewReads(t *testing.T) {
 	var ths []review.Thread
 	if err := r.View(bg, func(tx *ReadTx) error {
 		var err error
-		if got, err = tx.Change("c1"); err != nil {
+		if got, err = tx.Change(roC1); err != nil {
 			return err
 		}
-		ths, err = tx.Threads("c1")
+		ths, err = tx.Threads(roC1)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != "c1" || got.HeadBranch != "feat/a" || len(ths) != 1 || ths[0].ID != "t1" {
+	if got.ID != roC1 || got.HeadBranch != "feat/a" || len(ths) != 1 || ths[0].ID != roT1 {
 		t.Fatalf("change = %+v, threads = %+v", got, ths)
 	}
 	if strings.ContainsRune(got.Title, 0x1b) {

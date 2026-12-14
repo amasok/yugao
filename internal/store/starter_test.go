@@ -3,6 +3,8 @@ package store
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/amasok/yugao/internal/domain/review"
 )
 
 // Migration 10 records each GitHub review thread's first comment from the oldest GitHub
@@ -67,7 +69,7 @@ func TestMigration10RecordsTheFirstCommentAndKeepsIt(t *testing.T) {
 	err = s.Update(ctx, func(tx *Tx) error {
 		ths, err := tx.Threads(chg1)
 		for _, th := range ths {
-			got[th.ID] = th.GH.FirstComment
+			got[string(th.ID)] = th.GH.FirstComment
 		}
 		return err
 	})
@@ -84,7 +86,7 @@ func TestMigration10RecordsTheFirstCommentAndKeepsIt(t *testing.T) {
 	// comment (the first deleted on GitHub) keeps the one recorded.
 	err = s.Update(ctx, func(tx *Tx) error {
 		for _, id := range []string{th1, thEmpty} {
-			th, err := tx.Thread(id)
+			th, err := tx.Thread(review.ThreadID(id))
 			if err != nil {
 				return err
 			}
@@ -100,7 +102,7 @@ func TestMigration10RecordsTheFirstCommentAndKeepsIt(t *testing.T) {
 	}
 	err = s.Update(ctx, func(tx *Tx) error {
 		for id, w := range map[string]string{th1: "PRRC_first", thEmpty: "PRRC_reply"} {
-			th, err := tx.Thread(id)
+			th, err := tx.Thread(review.ThreadID(id))
 			if err != nil {
 				return err
 			}

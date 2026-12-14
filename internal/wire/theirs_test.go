@@ -156,7 +156,7 @@ func TestTheirsFollowsAPushAndClosesWithThePR(t *testing.T) {
 	w := newTheirs(t)
 	c := w.start(t)
 	// A local thread on the first head.
-	if _, err := w.s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "ここ", Path: "b.go", Side: "RIGHT",
+	if _, err := w.s.Review.AddComment(ctx, user, app.CommentInput{Change: string(c.ID), Body: "ここ", Path: "b.go", Side: "RIGHT",
 		StartLine: 1, Line: 1}); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestTheirsFollowsAPushAndClosesWithThePR(t *testing.T) {
 	if len(res.Warnings) > 0 {
 		t.Logf("warnings: %v", res.Warnings)
 	}
-	cur, err := w.s.Query.Summary(ctx, user, c.ID)
+	cur, err := w.s.Query.Summary(ctx, user, string(c.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,11 +186,11 @@ func TestTheirsFollowsAPushAndClosesWithThePR(t *testing.T) {
 	// GitHub's time is known to the second (the Date header): a reading in the same
 	// second as the last may be taken for an older one.
 	time.Sleep(1100 * time.Millisecond)
-	res, err = w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true})
+	res, err = w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := w.s.Query.Summary(ctx, user, c.ID); got.State != "closed" || !res.Closed {
+	if got, _ := w.s.Query.Summary(ctx, user, string(c.ID)); got.State != "closed" || !res.Closed {
 		t.Logf("res = %+v", res)
 		t.Errorf("state = %s", got.State)
 	}

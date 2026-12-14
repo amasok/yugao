@@ -52,7 +52,7 @@ func (q *fakeQuery) writes() *fakeReview { return &fakeReview{q: q} }
 // change is c as the domain has it (made from its overview on the first write).
 func (c *fakeChange) change() *review.Change {
 	if c.chg == nil {
-		c.chg = &review.Change{ID: c.ov.ID, BaseBranch: c.ov.Base, HeadBranch: c.ov.Head, BaseOID: c.ov.BaseOID,
+		c.chg = &review.Change{ID: review.ChangeID(c.ov.ID), BaseBranch: c.ov.Base, HeadBranch: c.ov.Head, BaseOID: c.ov.BaseOID,
 			HeadOID: c.ov.HeadOID, ReviewedOID: c.ov.ReviewedOID, Turn: review.Turn(c.ov.Turn), Round: c.ov.Round,
 			State: review.State(c.ov.State), Title: c.ov.Title, Body: c.ov.Body, CreatedBy: actor.Actor(c.ov.CreatedBy),
 			UpdatedAt: c.ov.UpdatedAt}
@@ -98,7 +98,7 @@ func (c *fakeChange) open() *review.Round {
 func (q *fakeQuery) thread(id string) (*fakeChange, int, error) {
 	for _, c := range q.changes {
 		for i, ft := range c.dom {
-			if ft.th.ID == id {
+			if string(ft.th.ID) == id {
 				return c, i, nil
 			}
 		}
@@ -147,7 +147,7 @@ func (w *fakeReview) AddComment(_ context.Context, by actor.Actor, in app.Commen
 			return err
 		}
 		now := time.Now()
-		th = review.Thread{ID: fakeID("th_"), ChangeID: ch.ID, State: review.ThreadOpen, CreatedBy: by, CreatedAt: now, UpdatedAt: now}
+		th = review.Thread{ID: review.ThreadID(fakeID("th_")), ChangeID: ch.ID, State: review.ThreadOpen, CreatedBy: by, CreatedAt: now, UpdatedAt: now}
 		switch {
 		case in.Path != "":
 			if in.Line == 0 {
@@ -181,7 +181,7 @@ func (w *fakeReview) AddComment(_ context.Context, by actor.Actor, in app.Commen
 		if len(c.ov.Threads)+len(c.dom) >= review.MaxThreadsPerChange {
 			return review.ErrTooManyThreads
 		}
-		cm, err := review.NewComment(fakeID("cm_"), th.ID, by, in.Body, ch.Round, now)
+		cm, err := review.NewComment(review.CommentID(fakeID("cm_")), th.ID, by, in.Body, ch.Round, now)
 		if err != nil {
 			return &app.InputError{Field: "body", Err: err}
 		}
@@ -215,7 +215,7 @@ func (w *fakeReview) Reply(_ context.Context, by actor.Actor, threadRef, body st
 		if len(ft.cms) >= review.MaxCommentsPerThread {
 			return review.ErrTooManyComments
 		}
-		if cm, err = review.NewComment(fakeID("cm_"), ft.th.ID, by, body, ch.Round, time.Now()); err != nil {
+		if cm, err = review.NewComment(review.CommentID(fakeID("cm_")), ft.th.ID, by, body, ch.Round, time.Now()); err != nil {
 			return &app.InputError{Field: "body", Err: err}
 		}
 		ft.cms = append(ft.cms, cm)
@@ -229,7 +229,7 @@ func (q *fakeQuery) draft(by actor.Actor, id string) (*fakeChange, *fakeThread, 
 	for _, c := range q.changes {
 		for _, ft := range c.dom {
 			for j := range ft.cms {
-				if ft.cms[j].ID != id {
+				if string(ft.cms[j].ID) != id {
 					continue
 				}
 				if !ft.cms[j].VisibleTo(by) {
@@ -436,7 +436,7 @@ func (q *fakeQuery) markAddressed(id, body string) error {
 		if err := th.MarkAddressed(now); err != nil {
 			return err
 		}
-		cm, err := review.NewComment(fakeID("cm_"), th.ID, agent, body, ch.Round, now)
+		cm, err := review.NewComment(review.CommentID(fakeID("cm_")), th.ID, agent, body, ch.Round, now)
 		if err != nil {
 			return &app.InputError{Field: "body", Err: err}
 		}
@@ -451,7 +451,7 @@ func (q *fakeQuery) agentComment(id, body string) string {
 	if err != nil {
 		panic(err)
 	}
-	return th.ID
+	return string(th.ID)
 }
 
 // agentReply is the agent's reply on the thread id.

@@ -148,7 +148,7 @@ func TestLogTrailerBeforeCoAuthoredBy(t *testing.T) {
 	}
 	var w review.Warnings
 	refs, complete := review.TrailerRefs(cs, &w)
-	if !complete || len(refs) != 3 || refs[0] != (review.TrailerRef{ThreadID: a, OID: one}) || len(w.List()) != 0 {
+	if !complete || len(refs) != 3 || refs[0] != (review.TrailerRef{ThreadID: review.ThreadID(a), OID: one}) || len(w.List()) != 0 {
 		t.Errorf("TrailerRefs = %v, %v, %q", refs, complete, w.List())
 	}
 }

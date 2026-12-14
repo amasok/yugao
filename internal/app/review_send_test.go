@@ -54,7 +54,7 @@ func (w *theirsFix) start(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c.ID
+	return string(c.ID)
 }
 
 // give gives the change to the agent with a whole comment of the user's.
@@ -84,7 +84,7 @@ func drafted(t *testing.T) (*theirsFix, string, string) {
 	if _, _, err := w.review.RequestReview(ctx, pubAgent, id, "読みました"); err != nil {
 		t.Fatal(err)
 	}
-	return w, id, th.ID
+	return w, id, string(th.ID)
 }
 
 func (w *theirsFix) prepareReview(t *testing.T, id string) readmodel.ReviewPreview {

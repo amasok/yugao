@@ -242,11 +242,11 @@ func newRefFix(t *testing.T) *refFix {
 	t.Helper()
 	ctx := context.Background()
 	f := newRefStart(t)
-	th, err := f.review.AddComment(ctx, pubUser, CommentInput{Change: f.c.ID, Body: "42 行目", Path: "a.go", Line: 42})
+	th, err := f.review.AddComment(ctx, pubUser, CommentInput{Change: string(f.c.ID), Body: "42 行目", Path: "a.go", Line: 42})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.HandOff(ctx, pubUser, f.c.ID); err != nil {
+	if _, err := f.review.HandOff(ctx, pubUser, string(f.c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	f.th = th
@@ -276,7 +276,7 @@ func (f *refFix) fix(subject string, threads ...string) string {
 // request is the agent giving the turn back (it refreshes): its warnings.
 func (f *refFix) request(t *testing.T) []string {
 	t.Helper()
-	_, warnings, err := f.review.RequestReview(context.Background(), pubAgent, f.c.ID, "直しました")
+	_, warnings, err := f.review.RequestReview(context.Background(), pubAgent, string(f.c.ID), "直しました")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func (f *refFix) request(t *testing.T) []string {
 // refresh is the agent's refresh.
 func (f *refFix) refresh(t *testing.T) {
 	t.Helper()
-	if _, err := f.review.Refresh(context.Background(), pubAgent, f.c.ID); err != nil {
+	if _, err := f.review.Refresh(context.Background(), pubAgent, string(f.c.ID)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -332,7 +332,7 @@ func (f *refFix) otherChange(t *testing.T) (review.Change, review.Thread) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	th, err := f.review.AddComment(ctx, pubAgent, CommentInput{Change: c.ID, Body: "y", Path: "y.go", Line: 1})
+	th, err := f.review.AddComment(ctx, pubAgent, CommentInput{Change: string(c.ID), Body: "y", Path: "y.go", Line: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

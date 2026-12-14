@@ -70,7 +70,7 @@ func TestContinuousWrites(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := 1; i <= n; i++ {
-			if _, err := f.other.Review.Reply(ctx, agent, th.ID, fmt.Sprintf("返信%03d", i)); err != nil {
+			if _, err := f.other.Review.Reply(ctx, agent, string(th.ID), fmt.Sprintf("返信%03d", i)); err != nil {
 				t.Error(err)
 				return
 			}
@@ -93,7 +93,7 @@ func TestContinuousWrites(t *testing.T) {
 	// The thread's end shows (on the tall terminal, without scrolling).
 	r.waitFor("返信060")
 	r.shownSoon("the last write", reads, at)
-	ths, err := f.tui.Query.Thread(ctx, me, th.ID)
+	ths, err := f.tui.Query.Thread(ctx, me, string(th.ID))
 	if err != nil || len(ths.Comments) != n+1 {
 		t.Fatalf("comments = %d, %v", len(ths.Comments), err)
 	}

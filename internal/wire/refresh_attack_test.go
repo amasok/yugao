@@ -37,14 +37,14 @@ func TestAttackForgedLogRecord(t *testing.T) {
 	r, s, c, th := setup60(t)
 	mainOID := r.OID("main")
 	r.Write("a.go", lines(60, with(map[int]string{50: "x"})))
-	forged := "\x1e" + mainOID + "\x1f\x1f" + th.ID + "\x1fforged"
+	forged := "\x1e" + mainOID + "\x1f\x1f" + string(th.ID) + "\x1fforged"
 	r.Commit("fix" + forged)
 	var ie *app.InputError
-	if _, err := s.Review.MarkAddressed(ctx, agent, th.ID, []string{mainOID}, ""); !errors.As(err, &ie) || ie.Field != "commits" {
+	if _, err := s.Review.MarkAddressed(ctx, agent, string(th.ID), []string{mainOID}, ""); !errors.As(err, &ie) || ie.Field != "commits" {
 		t.Errorf("a commit outside the range was taken: %v", err)
 	}
 	request(t, s, c)
-	if l := linkOIDs(oneThread(t, s, th.ID)); len(l) != 0 {
+	if l := linkOIDs(oneThread(t, s, string(th.ID))); len(l) != 0 {
 		for oid := range l {
 			if oid == mainOID {
 				t.Errorf("the forged record linked the base commit: %+v", l)
@@ -62,10 +62,10 @@ func TestAttackMarkAddressedMore(t *testing.T) {
 	r.Write("a.go", lines(60, with(map[int]string{50: "x"})))
 	fix := r.Commit("fix")
 	r.Git("branch", "abcdef0", "main")
-	if _, err := s.Review.MarkAddressed(ctx, agent, th.ID, []string{"abcdef0"}, ""); err == nil {
+	if _, err := s.Review.MarkAddressed(ctx, agent, string(th.ID), []string{"abcdef0"}, ""); err == nil {
 		t.Error("a branch named like an oid took a commit outside the range")
 	}
-	if got, err := s.Review.MarkAddressed(ctx, agent, th.ID, []string{fix[:12]}, "done"); err != nil || len(oneThread(t, s, got.ID).FixCommits) != 1 {
+	if got, err := s.Review.MarkAddressed(ctx, agent, string(th.ID), []string{fix[:12]}, "done"); err != nil || len(oneThread(t, s, string(got.ID)).FixCommits) != 1 {
 		t.Fatalf("mark the in-range commit: %v", err)
 	}
 }
@@ -78,7 +78,7 @@ func TestAttackRefreshConcurrent(t *testing.T) {
 	r, s1, c, th := setup60(t)
 	s2 := open(t, r.Dir)
 	content := lines(60, with(nil))
-	made := []string{th.ID}
+	made := []string{string(th.ID)}
 	var mu sync.Mutex
 	for i := 0; i < 8; i++ {
 		content = fmt.Sprintf("top %d\n", i) + content
@@ -90,9 +90,9 @@ func TestAttackRefreshConcurrent(t *testing.T) {
 			wg.Add(1)
 			go func() { defer wg.Done(); <-start; f() }()
 		}
-		run(func() { s1.Review.Refresh(ctx, agent, c.ID) })
-		run(func() { s2.Review.Refresh(ctx, agent, c.ID) })
-		run(func() { s2.Review.RequestReview(ctx, agent, c.ID, "x") })
+		run(func() { s1.Review.Refresh(ctx, agent, string(c.ID)) })
+		run(func() { s2.Review.Refresh(ctx, agent, string(c.ID)) })
+		run(func() { s2.Review.RequestReview(ctx, agent, string(c.ID), "x") })
 		run(func() {
 			// the line of "changed 42" as the file is now
 			n := 0
@@ -101,10 +101,10 @@ func TestAttackRefreshConcurrent(t *testing.T) {
 					n = j + 1
 				}
 			}
-			nt, err := s1.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: fmt.Sprintf("c%d", i), Path: "a.go", Line: n})
+			nt, err := s1.Review.AddComment(ctx, agent, app.CommentInput{Change: string(c.ID), Body: fmt.Sprintf("c%d", i), Path: "a.go", Line: n})
 			if err == nil {
 				mu.Lock()
-				made = append(made, nt.ID)
+				made = append(made, string(nt.ID))
 				mu.Unlock()
 			}
 		})
@@ -112,11 +112,11 @@ func TestAttackRefreshConcurrent(t *testing.T) {
 		wg.Wait()
 	}
 	for _, s := range []*Services{s1, s2} {
-		if _, err := s.Review.Refresh(ctx, agent, c.ID); err != nil {
+		if _, err := s.Review.Refresh(ctx, agent, string(c.ID)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	ths, err := s1.Query.Threads(ctx, user, c.ID, app.ThreadFilter{})
+	ths, err := s1.Query.Threads(ctx, user, string(c.ID), app.ThreadFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}

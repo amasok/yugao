@@ -54,12 +54,12 @@ func TestAttackSpoofedWriters(t *testing.T) {
 	c := start(t, s)
 	ath := comment(t, s, agent, c, "エージェントの指摘")
 	dth := comment(t, s, user, c, "ユーザーの下書き")
-	dv, _ := s.Query.Thread(ctx, user, dth.ID)
+	dv, _ := s.Query.Thread(ctx, user, string(dth.ID))
 	draft := dv.Comments[0].ID
-	if _, err := s.Review.Resolve(ctx, user, ath.ID); err != nil {
+	if _, err := s.Review.Resolve(ctx, user, string(ath.ID)); err != nil {
 		t.Fatal(err)
 	}
-	before := snapshot(t, s, c.ID)
+	before := snapshot(t, s, string(c.ID))
 	changes := func() int {
 		cs, err := s.Query.Changes(ctx, user)
 		if err != nil {
@@ -70,7 +70,7 @@ func TestAttackSpoofedWriters(t *testing.T) {
 	nChanges := changes()
 	for _, by := range spoofs {
 		t.Run(fmt.Sprintf("%q", string(by)), func(t *testing.T) {
-			if now := snapshot(t, s, c.ID); now != before {
+			if now := snapshot(t, s, string(c.ID)); now != before {
 				t.Fatalf("the review is not as it was made:\nmade %s\nnow  %s", before, now)
 			}
 			userOnly := by.Kind() != actor.KindUser
@@ -78,11 +78,11 @@ func TestAttackSpoofedWriters(t *testing.T) {
 				t.Fatalf("%q reads as the user", by)
 			}
 			errs := map[string]error{}
-			_, errs["reopen"] = s.Review.Reopen(ctx, by, ath.ID)
-			_, errs["resolve"] = s.Review.Resolve(ctx, by, dth.ID)
-			_, errs["handoff"] = s.Review.HandOff(ctx, by, c.ID)
-			errs["takeback"] = s.Review.TakeBack(ctx, by, c.ID)
-			errs["close"] = s.Review.Close(ctx, by, c.ID)
+			_, errs["reopen"] = s.Review.Reopen(ctx, by, string(ath.ID))
+			_, errs["resolve"] = s.Review.Resolve(ctx, by, string(dth.ID))
+			_, errs["handoff"] = s.Review.HandOff(ctx, by, string(c.ID))
+			errs["takeback"] = s.Review.TakeBack(ctx, by, string(c.ID))
+			errs["close"] = s.Review.Close(ctx, by, string(c.ID))
 			_, errs["edit"] = s.Review.EditDraft(ctx, by, draft, "書き換え")
 			_, errs["delete"] = s.Review.DeleteDraft(ctx, by, draft)
 			for name, err := range errs {
@@ -92,18 +92,18 @@ func TestAttackSpoofedWriters(t *testing.T) {
 			}
 			if !by.IsAgent() {
 				// A writer of no kind writes nothing.
-				_, errs["comment"] = s.Review.AddComment(ctx, by, app.CommentInput{Change: c.ID, Body: "x"})
-				_, errs["reply"] = s.Review.Reply(ctx, by, ath.ID, "x")
+				_, errs["comment"] = s.Review.AddComment(ctx, by, app.CommentInput{Change: string(c.ID), Body: "x"})
+				_, errs["reply"] = s.Review.Reply(ctx, by, string(ath.ID), "x")
 				_, errs["start"] = s.Review.StartReview(ctx, by, app.StartInput{Head: "feat/x", Title: "x"})
-				_, errs["describe"] = s.Review.UpdateDescription(ctx, by, c.ID, new("x"), nil)
-				_, _, errs["request"] = s.Review.RequestReview(ctx, by, c.ID, "x")
+				_, errs["describe"] = s.Review.UpdateDescription(ctx, by, string(c.ID), new("x"), nil)
+				_, _, errs["request"] = s.Review.RequestReview(ctx, by, string(c.ID), "x")
 				for _, n := range []string{"comment", "reply", "start", "describe", "request"} {
 					if errs[n] == nil {
 						t.Errorf("%s as %q succeeded", n, by)
 					}
 				}
 			}
-			if after := snapshot(t, s, c.ID); after != before {
+			if after := snapshot(t, s, string(c.ID)); after != before {
 				t.Errorf("refused calls changed the review:\nbefore %s\nafter  %s", before, after)
 			}
 			if n := changes(); n != nChanges {
@@ -145,21 +145,21 @@ func TestAttackBodyCannotChangeAuthor(t *testing.T) {
 	}
 	for _, by := range []actor.Actor{agent, mcp} {
 		for _, b := range bodies {
-			th, err := s.Review.AddComment(ctx, by, app.CommentInput{Change: c.ID, Body: b, Path: "a.go", Line: 10})
+			th, err := s.Review.AddComment(ctx, by, app.CommentInput{Change: string(c.ID), Body: b, Path: "a.go", Line: 10})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.Review.Reply(ctx, by, th.ID, b); err != nil {
+			if _, err := s.Review.Reply(ctx, by, string(th.ID), b); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err == nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err == nil {
 		// the agent's own threads are nothing to hand off, but the user may try
 		t.Log("hand off with agent threads only was accepted")
 	}
 	for _, viewer := range []actor.Actor{user, agent, mcp} {
-		ths, err := s.Query.Threads(ctx, viewer, c.ID, app.ThreadFilter{State: "all"})
+		ths, err := s.Query.Threads(ctx, viewer, string(c.ID), app.ThreadFilter{State: "all"})
 		if err != nil || len(ths) != 2*len(bodies) {
 			t.Fatalf("%s sees %d threads, %v", viewer, len(ths), err)
 		}
@@ -172,8 +172,8 @@ func TestAttackBodyCannotChangeAuthor(t *testing.T) {
 		}
 	}
 	// And the user's, said by the user, is the user's whatever it claims.
-	th, _ := s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "agent:cli"})
-	v, _ := s.Query.Thread(ctx, user, th.ID)
+	th, _ := s.Review.AddComment(ctx, user, app.CommentInput{Change: string(c.ID), Body: "agent:cli"})
+	v, _ := s.Query.Thread(ctx, user, string(th.ID))
 	if v.Comments[0].Author != "user:tui" || v.Comments[0].AuthorKind != "user" {
 		t.Errorf("user comment = %+v", v.Comments[0])
 	}
@@ -197,15 +197,15 @@ func TestAttackDraftsNeverLeak(t *testing.T) {
 	// user's; 3. a sent comment of the user's, then a draft after it.
 	only := comment(t, s, user, c, secret+"-only")
 	ath := comment(t, s, agent, c, "エージェントの指摘")
-	if _, err := s.Review.Reply(ctx, user, ath.ID, secret+"-reply"); err != nil {
+	if _, err := s.Review.Reply(ctx, user, string(ath.ID), secret+"-reply"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.Resolve(ctx, user, ath.ID); err != nil {
+	if _, err := s.Review.Resolve(ctx, user, string(ath.ID)); err != nil {
 		t.Fatal(err)
 	}
-	ov, _ := s.Query.Thread(ctx, user, only.ID)
+	ov, _ := s.Query.Thread(ctx, user, string(only.ID))
 	draftOnly := ov.Comments[0].ID
-	av, _ := s.Query.Thread(ctx, user, ath.ID)
+	av, _ := s.Query.Thread(ctx, user, string(ath.ID))
 	draftReply := av.Comments[1].ID
 
 	for _, by := range []actor.Actor{agent, mcp, actor.AgentMCP("x")} {
@@ -214,12 +214,12 @@ func TestAttackDraftsNeverLeak(t *testing.T) {
 			add := func(v any) { b, _ := json.Marshal(v); seen = append(seen, string(b)) }
 			for _, st := range []string{"", "open", "addressed", "resolved", "all"} {
 				for _, na := range []*bool{nil, new(true), new(false)} {
-					ths, err := s.Query.Threads(ctx, by, c.ID, app.ThreadFilter{State: st, NeedsAgent: na})
+					ths, err := s.Query.Threads(ctx, by, string(c.ID), app.ThreadFilter{State: st, NeedsAgent: na})
 					if err != nil {
 						t.Fatal(err)
 					}
 					for _, th := range ths {
-						if th.ID == only.ID {
+						if th.ID == string(only.ID) {
 							t.Errorf("state %q: the draft-only thread is listed", st)
 						}
 						if th.NeedsAgent {
@@ -229,12 +229,12 @@ func TestAttackDraftsNeverLeak(t *testing.T) {
 					add(ths)
 				}
 			}
-			sum, err := s.Query.Summary(ctx, by, c.ID)
+			sum, err := s.Query.Summary(ctx, by, string(c.ID))
 			if err != nil || sum.Threads.Open != 0 || sum.Threads.Resolved != 1 || sum.Threads.Addressed != 0 {
 				t.Errorf("summary counts = %+v, %v", sum.Threads, err)
 			}
 			add(sum)
-			d, err := s.Query.Detail(ctx, by, c.ID)
+			d, err := s.Query.Detail(ctx, by, string(c.ID))
 			if err != nil || d.Threads.Open != 0 || d.Threads.Resolved != 1 {
 				t.Errorf("detail counts = %+v, %v", d.Threads, err)
 			}
@@ -245,7 +245,7 @@ func TestAttackDraftsNeverLeak(t *testing.T) {
 			}
 			add(list)
 			// By the whole id and by the last 6 characters.
-			for _, ref := range []string{only.ID, suffix(only.ID)} {
+			for _, ref := range []string{string(only.ID), suffix(string(only.ID))} {
 				if _, err := s.Query.Thread(ctx, by, ref); !errors.Is(err, app.ErrThreadNotFound) {
 					t.Errorf("Thread(%q) = %v", ref, err)
 				}
@@ -253,7 +253,7 @@ func TestAttackDraftsNeverLeak(t *testing.T) {
 					t.Errorf("Reply(%q) = %v", ref, err)
 				}
 			}
-			for _, ref := range []string{ath.ID, suffix(ath.ID)} {
+			for _, ref := range []string{string(ath.ID), suffix(string(ath.ID))} {
 				v, err := s.Query.Thread(ctx, by, ref)
 				if err != nil || len(v.Comments) != 1 {
 					t.Errorf("Thread(%q) = %+v, %v", ref, v, err)
@@ -261,12 +261,12 @@ func TestAttackDraftsNeverLeak(t *testing.T) {
 				add(v)
 			}
 			// The id of an unreadable thread is as unknown as one that was never made.
-			_, e1 := s.Query.Thread(ctx, by, only.ID)
+			_, e1 := s.Query.Thread(ctx, by, string(only.ID))
 			_, e2 := s.Query.Thread(ctx, by, "th_01J00000000000000000000001")
 			if fmt.Sprint(e1) != fmt.Sprint(e2) {
 				t.Errorf("the draft thread's error %q differs from an unknown thread's %q", e1, e2)
 			}
-			_, e1 = s.Review.Reply(ctx, by, only.ID, "x")
+			_, e1 = s.Review.Reply(ctx, by, string(only.ID), "x")
 			_, e2 = s.Review.Reply(ctx, by, "th_01J00000000000000000000001", "x")
 			if fmt.Sprint(e1) != fmt.Sprint(e2) {
 				t.Errorf("Reply's error on the draft thread %q differs from an unknown thread's %q", e1, e2)
@@ -288,11 +288,11 @@ func TestAttackDraftsNeverLeak(t *testing.T) {
 		})
 	}
 	// The drafts are still there for the user, unchanged.
-	ov, _ = s.Query.Thread(ctx, user, only.ID)
+	ov, _ = s.Query.Thread(ctx, user, string(only.ID))
 	if len(ov.Comments) != 1 || ov.Comments[0].Body != secret+"-only" || !ov.Comments[0].Draft {
 		t.Errorf("the user's draft = %+v", ov)
 	}
-	av, _ = s.Query.Thread(ctx, user, ath.ID)
+	av, _ = s.Query.Thread(ctx, user, string(ath.ID))
 	if len(av.Comments) != 2 || av.Comments[1].Body != secret+"-reply" {
 		t.Errorf("the user's reply = %+v", av)
 	}
@@ -305,27 +305,27 @@ func TestAttackDraftAfterHandOff(t *testing.T) {
 	_, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, user, c, "渡す指摘")
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.Reply(ctx, agent, th.ID, "直しました"); err != nil {
+	if _, err := s.Review.Reply(ctx, agent, string(th.ID), "直しました"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Review.TakeBack(ctx, user, c.ID); err != nil {
+	if err := s.Review.TakeBack(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.Reply(ctx, user, th.ID, secret+"-later"); err != nil {
+	if _, err := s.Review.Reply(ctx, user, string(th.ID), secret+"-later"); err != nil {
 		t.Fatal(err)
 	}
 	for _, by := range []actor.Actor{agent, mcp} {
-		v, err := s.Query.Thread(ctx, by, th.ID)
+		v, err := s.Query.Thread(ctx, by, string(th.ID))
 		if err != nil || len(v.Comments) != 2 {
 			t.Fatalf("%s sees %+v, %v", by, v, err)
 		}
 		if v.NeedsAgent {
 			t.Errorf("%s: a draft made the thread wait for the agent", by)
 		}
-		ths, _ := s.Query.Threads(ctx, by, c.ID, app.ThreadFilter{NeedsAgent: new(true)})
+		ths, _ := s.Query.Threads(ctx, by, string(c.ID), app.ThreadFilter{NeedsAgent: new(true)})
 		if len(ths) != 0 {
 			t.Errorf("%s: needs-agent lists %+v", by, ths)
 		}
@@ -344,17 +344,18 @@ func TestAttackMalformedIDs(t *testing.T) {
 	c := start(t, s)
 	th := comment(t, s, agent, c, "x")
 	dth := comment(t, s, user, c, "d")
-	dv, _ := s.Query.Thread(ctx, user, dth.ID)
+	dv, _ := s.Query.Thread(ctx, user, string(dth.ID))
+	tid, cid := string(th.ID), string(c.ID)
 	bad := []string{
 		"", " ", "%", "%%%%%%", "_", "______", "'", "' OR 1=1 --", "\"; DROP TABLE threads; --", "*", "..", "../..",
-		"th_", "th_%", "th_" + strings.Repeat("%", 26), "th_01J8Z2DWC614PJ03VKDSHABH9\n", "\nABCDEF", suffix(th.ID) + "\n",
-		strings.ToLower(suffix(th.ID)), strings.ToLower(th.ID), strings.ToUpper("th_") + th.ID[3:], th.ID + " ", " " + th.ID,
-		th.ID[:len(th.ID)-1], th.ID + "0", suffix(th.ID) + "0", suffix(th.ID)[1:], "ＡＢＣＤＥＦ", "００００００", "ABCDEI", "ABCDEL", "ABCDEO", "ABCDEU",
-		"\x00\x00\x00\x00\x00\x00", suffix(th.ID) + "\x00", c.ID, suffix(c.ID),
+		"th_", "th_%", "th_" + strings.Repeat("%", 26), "th_01J8Z2DWC614PJ03VKDSHABH9\n", "\nABCDEF", suffix(tid) + "\n",
+		strings.ToLower(suffix(tid)), strings.ToLower(tid), strings.ToUpper("th_") + tid[3:], tid + " ", " " + tid,
+		tid[:len(tid)-1], tid + "0", suffix(tid) + "0", suffix(tid)[1:], "ＡＢＣＤＥＦ", "００００００", "ABCDEI", "ABCDEL", "ABCDEO", "ABCDEU",
+		"\x00\x00\x00\x00\x00\x00", suffix(tid) + "\x00", cid, suffix(cid),
 	}
 	// A lowercased id whose letters happen to be all digits (a suffix of six digits, about
 	// one id in a thousand) is the id itself, not a malformed one.
-	bad = slices.DeleteFunc(bad, func(ref string) bool { return ref == th.ID || ref == suffix(th.ID) })
+	bad = slices.DeleteFunc(bad, func(ref string) bool { return ref == tid || ref == suffix(tid) })
 	// A comment's id is not a thread's.
 	for _, ref := range []string{dv.Comments[0].ID, suffix(dv.Comments[0].ID)} {
 		if _, err := s.Query.Thread(ctx, user, ref); err == nil {
@@ -385,7 +386,7 @@ func TestAttackMalformedIDs(t *testing.T) {
 		}
 	}
 	for _, ref := range append(bad, "") {
-		if ref == "" || ref == c.ID || ref == suffix(c.ID) {
+		if ref == "" || ref == cid || ref == suffix(cid) {
 			continue
 		}
 		if _, err := s.Query.Threads(ctx, user, ref, app.ThreadFilter{}); err == nil {
@@ -405,7 +406,7 @@ func TestAttackMalformedIDs(t *testing.T) {
 		}
 	}
 	// Nothing changed and nothing is lost.
-	ths, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
+	ths, _ := s.Query.Threads(ctx, user, string(c.ID), app.ThreadFilter{State: "all"})
 	if len(ths) != 2 || ths[0].State != "open" || ths[1].State != "open" || len(ths[0].Comments)+len(ths[1].Comments) != 2 {
 		t.Errorf("threads = %+v", ths)
 	}
@@ -426,7 +427,7 @@ func TestAttackOtherChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	thx := comment(t, s, agent, cx, "on x")
-	thy, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: cy.ID, Body: "on y", Path: "b.go", Line: 1})
+	thy, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: string(cy.ID), Body: "on y", Path: "b.go", Line: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,32 +435,32 @@ func TestAttackOtherChange(t *testing.T) {
 		change string
 		own    string
 		other  string
-	}{{cx.ID, thx.ID, thy.ID}, {cy.ID, thy.ID, thx.ID}} {
+	}{{string(cx.ID), string(thx.ID), string(thy.ID)}, {string(cy.ID), string(thy.ID), string(thx.ID)}} {
 		ths, _ := s.Query.Threads(ctx, user, c.change, app.ThreadFilter{State: "all"})
 		if len(ths) != 1 || ths[0].ID != c.own {
 			t.Errorf("change %s lists %+v", c.change, ths)
 		}
 	}
 	// The line of x's file is not in y's diff.
-	if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: cy.ID, Body: "x", Path: "a.go", Line: 10}); err == nil {
+	if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: string(cy.ID), Body: "x", Path: "a.go", Line: 10}); err == nil {
 		t.Error("commented on a file that is in the other change's diff only")
 	}
 	// The diff of a change is its own.
-	d, err := s.Query.Diff(ctx, cy.ID, "a.go")
+	d, err := s.Query.Diff(ctx, string(cy.ID), "a.go")
 	if err == nil {
 		t.Errorf("Diff of y has a.go: %+v", d)
 	}
 	// Closing x leaves y's threads writable.
-	if err := s.Review.Close(ctx, user, cx.ID); err != nil {
+	if err := s.Review.Close(ctx, user, string(cx.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.Reply(ctx, agent, thx.ID, "x"); !errors.Is(err, review.ErrChangeClosed) {
+	if _, err := s.Review.Reply(ctx, agent, string(thx.ID), "x"); !errors.Is(err, review.ErrChangeClosed) {
 		t.Errorf("reply to a closed change's thread = %v", err)
 	}
-	if _, err := s.Review.Reply(ctx, agent, thy.ID, "x"); err != nil {
+	if _, err := s.Review.Reply(ctx, agent, string(thy.ID), "x"); err != nil {
 		t.Errorf("reply to y = %v", err)
 	}
-	if _, err := s.Review.Resolve(ctx, user, thx.ID); !errors.Is(err, review.ErrChangeClosed) {
+	if _, err := s.Review.Resolve(ctx, user, string(thx.ID)); !errors.Is(err, review.ErrChangeClosed) {
 		t.Errorf("resolve in a closed change = %v", err)
 	}
 }
@@ -471,13 +472,13 @@ func TestAttackAmbiguousSuffix(t *testing.T) {
 	c := start(t, s)
 	mk := func(id string) {
 		err := s.store.Update(ctx, func(tx *store.Tx) error {
-			return tx.InsertThread(review.Thread{ID: id, ChangeID: c.ID, State: review.ThreadOpen, CreatedBy: agent, CreatedAt: time.Now(), UpdatedAt: time.Now()})
+			return tx.InsertThread(review.Thread{ID: review.ThreadID(id), ChangeID: c.ID, State: review.ThreadOpen, CreatedBy: agent, CreatedAt: time.Now(), UpdatedAt: time.Now()})
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		err = s.store.Update(ctx, func(tx *store.Tx) error {
-			return tx.InsertComment(review.Comment{ID: "cm_" + id[3:], ThreadID: id, Author: agent, State: review.SentLocal, Body: "x", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+			return tx.InsertComment(review.Comment{ID: review.CommentID("cm_" + id[3:]), ThreadID: review.ThreadID(id), Author: agent, State: review.SentLocal, Body: "x", CreatedAt: time.Now(), UpdatedAt: time.Now()})
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -524,7 +525,7 @@ func TestAttackBodyLimits(t *testing.T) {
 		{"nul", "a\x00b", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: tc.body})
+			_, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: string(c.ID), Body: tc.body})
 			if (err == nil) != tc.ok {
 				t.Errorf("AddComment = %v, ok=%v", err, tc.ok)
 			}
@@ -535,7 +536,7 @@ func TestAttackBodyLimits(t *testing.T) {
 		})
 	}
 	// What was accepted is read back whole (a NUL is dropped as a control, nothing else).
-	ths, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{})
+	ths, _ := s.Query.Threads(ctx, user, string(c.ID), app.ThreadFilter{})
 	got := map[int]bool{}
 	for _, th := range ths {
 		got[len(th.Comments[0].Body)] = true
@@ -602,38 +603,38 @@ func TestAttackTitleDescriptionMessageLimits(t *testing.T) {
 			t.Errorf("StartReview(body of %d bytes) = %v, ok=%v", len(tc.body), err, tc.ok)
 		}
 		if err == nil {
-			if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, nil, new(tc.body)); err != nil {
+			if _, err := s.Review.UpdateDescription(ctx, agent, string(c.ID), nil, new(tc.body)); err != nil {
 				t.Errorf("UpdateDescription of the same body = %v", err)
 			}
-			if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, nil, new(tc.body+"a")); (err == nil) != (len(tc.body)+1 <= 65000) {
+			if _, err := s.Review.UpdateDescription(ctx, agent, string(c.ID), nil, new(tc.body+"a")); (err == nil) != (len(tc.body)+1 <= 65000) {
 				t.Errorf("UpdateDescription +1 = %v", err)
 			}
-			s.Review.Close(ctx, user, c.ID)
+			s.Review.Close(ctx, user, string(c.ID))
 		}
 	}
 	c := start(t, s)
-	if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, new(strings.Repeat("a", 257)), nil); err == nil {
+	if _, err := s.Review.UpdateDescription(ctx, agent, string(c.ID), new(strings.Repeat("a", 257)), nil); err == nil {
 		t.Error("UpdateDescription with a long title")
 	}
-	if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, nil, nil); err == nil {
+	if _, err := s.Review.UpdateDescription(ctx, agent, string(c.ID), nil, nil); err == nil {
 		t.Error("UpdateDescription with nothing")
 	}
-	if _, err := s.Review.UpdateDescription(ctx, agent, c.ID, new(""), nil); err == nil {
+	if _, err := s.Review.UpdateDescription(ctx, agent, string(c.ID), new(""), nil); err == nil {
 		t.Error("UpdateDescription with an empty title")
 	}
 	// The message of a request.
-	if _, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "x"}); err != nil {
+	if _, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: string(c.ID), Body: "x"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	for _, m := range []string{strings.Repeat("a", 65537), "a\xff"} {
-		if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, m); err == nil {
+		if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), m); err == nil {
 			t.Errorf("RequestReview with a message of %d bytes", len(m))
 		}
 	}
-	if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, strings.Repeat("a", 65536)); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), strings.Repeat("a", 65536)); err != nil {
 		t.Errorf("RequestReview with a message of 65,536 bytes = %v", err)
 	}
 }
@@ -651,11 +652,11 @@ func addThreads(t *testing.T, s *Services, changeID string, from, n int) {
 	now := time.Now()
 	err := s.store.Update(ctx, func(tx *store.Tx) error {
 		for i := from; i < from+n; i++ {
-			th := fmt.Sprintf("th_01K%023d", i)
-			if err := tx.InsertThread(review.Thread{ID: th, ChangeID: changeID, State: review.ThreadOpen, CreatedBy: agent, CreatedAt: now, UpdatedAt: now}); err != nil {
+			th := review.ThreadID(fmt.Sprintf("th_01K%023d", i))
+			if err := tx.InsertThread(review.Thread{ID: th, ChangeID: review.ChangeID(changeID), State: review.ThreadOpen, CreatedBy: agent, CreatedAt: now, UpdatedAt: now}); err != nil {
 				return err
 			}
-			if err := tx.InsertComment(review.Comment{ID: fmt.Sprintf("cm_01K%023d", i), ThreadID: th, Author: agent, State: review.SentLocal, Body: "x", Round: 0, CreatedAt: now, UpdatedAt: now}); err != nil {
+			if err := tx.InsertComment(review.Comment{ID: review.CommentID(fmt.Sprintf("cm_01K%023d", i)), ThreadID: th, Author: agent, State: review.SentLocal, Body: "x", Round: 0, CreatedAt: now, UpdatedAt: now}); err != nil {
 				return err
 			}
 		}
@@ -673,12 +674,12 @@ func addLineDrafts(t *testing.T, s *Services, changeID string, by actor.Actor, b
 	t.Helper()
 	now := time.Now()
 	err := s.store.Update(ctx, func(tx *store.Tx) error {
-		c, err := tx.Change(changeID)
+		c, err := tx.Change(review.ChangeID(changeID))
 		if err != nil {
 			return err
 		}
 		for i := range n {
-			th := review.NewLineDraftThread(fmt.Sprintf("th_01M%023d", i), c, anchor.Anchor{Path: "b.go", Side: anchor.Right, StartLine: 1, Line: 1}, by, now)
+			th := review.NewLineDraftThread(review.ThreadID(fmt.Sprintf("th_01M%023d", i)), c, anchor.Anchor{Path: "b.go", Side: anchor.Right, StartLine: 1, Line: 1}, by, now)
 			rp, err := review.WriteDraft(&th, c, nil, by, body, false, fmt.Sprintf("rp_01M%023d", i), now)
 			if err != nil {
 				return err
@@ -703,7 +704,7 @@ func TestAttackThreadLimit(t *testing.T) {
 	t.Parallel()
 	r, s := setup(t)
 	c := start(t, s)
-	addThreads(t, s, c.ID, 1, review.MaxThreadsPerChange-1)
+	addThreads(t, s, string(c.ID), 1, review.MaxThreadsPerChange-1)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	ok := 0
@@ -711,7 +712,7 @@ func TestAttackThreadLimit(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: "the 2000th"}); err == nil {
+			if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: string(c.ID), Body: "the 2000th"}); err == nil {
 				mu.Lock()
 				ok++
 				mu.Unlock()
@@ -723,7 +724,7 @@ func TestAttackThreadLimit(t *testing.T) {
 		t.Fatalf("%d threads were added at the limit, want 1", ok)
 	}
 	for _, by := range []actor.Actor{agent, user} {
-		if _, err := s.Review.AddComment(ctx, by, app.CommentInput{Change: c.ID, Body: "the 2001st"}); !errors.Is(err, review.ErrTooManyThreads) {
+		if _, err := s.Review.AddComment(ctx, by, app.CommentInput{Change: string(c.ID), Body: "the 2001st"}); !errors.Is(err, review.ErrTooManyThreads) {
 			t.Errorf("%s: the 2001st thread = %v", by, err)
 		}
 	}
@@ -732,7 +733,7 @@ func TestAttackThreadLimit(t *testing.T) {
 		t.Errorf("reply at the thread limit = %v", err)
 	}
 	// Deleting a draft frees a place (the user's drafts count as threads).
-	ths, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
+	ths, _ := s.Query.Threads(ctx, user, string(c.ID), app.ThreadFilter{State: "all"})
 	if len(ths) != review.MaxThreadsPerChange {
 		t.Errorf("%d threads", len(ths))
 	}
@@ -743,7 +744,7 @@ func TestAttackThreadLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c2.ID, Body: "x"}); err != nil {
+	if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: string(c2.ID), Body: "x"}); err != nil {
 		t.Errorf("another change at the limit of the first: %v", err)
 	}
 }
@@ -756,7 +757,7 @@ func TestAttackCommentLimit(t *testing.T) {
 	now := time.Now()
 	err := s.store.Update(ctx, func(tx *store.Tx) error {
 		for i := 2; i < review.MaxCommentsPerThread; i++ { // the 499th
-			if err := tx.InsertComment(review.Comment{ID: fmt.Sprintf("cm_01K%023d", i), ThreadID: th.ID, Author: agent, State: review.SentLocal, Body: "x", CreatedAt: now, UpdatedAt: now}); err != nil {
+			if err := tx.InsertComment(review.Comment{ID: review.CommentID(fmt.Sprintf("cm_01K%023d", i)), ThreadID: th.ID, Author: agent, State: review.SentLocal, Body: "x", CreatedAt: now, UpdatedAt: now}); err != nil {
 				return err
 			}
 		}
@@ -765,11 +766,11 @@ func TestAttackCommentLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.Reply(ctx, agent, th.ID, "the 500th"); err != nil {
+	if _, err := s.Review.Reply(ctx, agent, string(th.ID), "the 500th"); err != nil {
 		t.Fatalf("the 500th comment: %v", err)
 	}
 	for _, by := range []actor.Actor{agent, user} {
-		if _, err := s.Review.Reply(ctx, by, th.ID, "the 501st"); !errors.Is(err, review.ErrTooManyComments) {
+		if _, err := s.Review.Reply(ctx, by, string(th.ID), "the 501st"); !errors.Is(err, review.ErrTooManyComments) {
 			t.Errorf("%s: the 501st comment = %v", by, err)
 		}
 	}
@@ -860,7 +861,7 @@ func shapedRepo(t *testing.T) (*gitfixture.Repo, *Services, review.Change) {
 func TestAttackAnchorsAgainstTheDiff(t *testing.T) {
 	t.Parallel()
 	_, s, c := shapedRepo(t)
-	d, err := s.Query.Diff(ctx, c.ID, "")
+	d, err := s.Query.Diff(ctx, string(c.ID), "")
 	if err != nil {
 		t.Fatalf("Diff: %v", err)
 	}
@@ -938,7 +939,7 @@ func TestAttackAnchorsAgainstTheDiff(t *testing.T) {
 		{"whole change", app.CommentInput{}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tc.in.Change, tc.in.Body = c.ID, "x"
+			tc.in.Change, tc.in.Body = string(c.ID), "x"
 			th, err := s.Review.AddComment(ctx, agent, tc.in)
 			if (err == nil) != tc.ok {
 				t.Errorf("AddComment(%+v) = %v, ok=%v", tc.in, err, tc.ok)
@@ -950,7 +951,7 @@ func TestAttackAnchorsAgainstTheDiff(t *testing.T) {
 				}
 			}
 			if err == nil && tc.in.Path != "" {
-				v, _ := s.Query.Thread(ctx, agent, th.ID)
+				v, _ := s.Query.Thread(ctx, agent, string(th.ID))
 				if v.Anchor == nil || v.Anchor.Path != tc.in.Path || v.Anchor.CommitOID != c.HeadOID {
 					t.Errorf("anchor = %+v", v.Anchor)
 				}
@@ -967,11 +968,11 @@ func TestAttackCommentWhileHeadMoves(t *testing.T) {
 	c := start(t, s)
 	r.Write("a.go", lines(30, map[int]string{10: "fixed 10", 20: "second"}))
 	r.Commit("more")
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err == nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err == nil {
 		t.Fatal("hand off with nothing")
 	}
 	// The change still points at its old head: line 20 is not in its diff.
-	if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: "x", Path: "a.go", Line: 20}); err == nil {
+	if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: string(c.ID), Body: "x", Path: "a.go", Line: 20}); err == nil {
 		t.Error("commented on a line of a head the change does not have yet")
 	}
 }
@@ -1065,17 +1066,17 @@ func TestAttackGitEnvironment(t *testing.T) {
 	setVar(t, "GIT_CONFIG_VALUE_0", script)
 	setVar(t, "GIT_NAMESPACE", "evil")
 	s2 := open(t, r.Dir)
-	d, err := s2.Query.Detail(ctx, agent, c.ID)
+	d, err := s2.Query.Detail(ctx, agent, string(c.ID))
 	if err != nil || len(d.Files) != 1 || d.Files[0].Path != "a.go" || len(d.Commits) != 1 {
 		t.Errorf("detail = %+v, %v", d, err)
 	}
-	if _, err := s2.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "x", Path: "a.go", Line: 10}); err != nil {
+	if _, err := s2.Review.AddComment(ctx, user, app.CommentInput{Change: string(c.ID), Body: "x", Path: "a.go", Line: 10}); err != nil {
 		t.Errorf("AddComment = %v", err)
 	}
-	if _, err := s2.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s2.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s2.Review.RequestReview(ctx, agent, c.ID, "x"); err != nil {
+	if _, _, err := s2.Review.RequestReview(ctx, agent, string(c.ID), "x"); err != nil {
 		t.Errorf("RequestReview = %v", err)
 	}
 	if _, err := os.Stat(marker); err == nil {
@@ -1114,28 +1115,29 @@ func TestAttackHandOffTwice(t *testing.T) {
 					s2 = open(t, r.Dir)
 				}
 				e1, e2 := both(
-					func() error { _, err := s.Review.HandOff(ctx, user, c.ID); return err },
-					func() error { _, err := s2.Review.HandOff(ctx, user, c.ID); return err },
+					func() error { _, err := s.Review.HandOff(ctx, user, string(c.ID)); return err },
+					func() error { _, err := s2.Review.HandOff(ctx, user, string(c.ID)); return err },
 				)
 				if (e1 == nil) == (e2 == nil) {
 					t.Fatalf("hand offs: %v, %v (exactly one must work)", e1, e2)
 				}
-				d, _ := s.Query.Detail(ctx, user, c.ID)
+				d, _ := s.Query.Detail(ctx, user, string(c.ID))
 				if d.Round != 1 || d.Turn != "agent" {
 					t.Fatalf("round %d, turn %s", d.Round, d.Turn)
 				}
-				ths, _ := s.Query.Threads(ctx, agent, c.ID, app.ThreadFilter{})
+				ths, _ := s.Query.Threads(ctx, agent, string(c.ID), app.ThreadFilter{})
 				if len(ths) != 1 || *ths[0].Comments[0].Round != 1 {
 					t.Fatalf("threads = %+v", ths)
 				}
-				checkRounds(t, s, c.ID, 1, 1)
+				checkRounds(t, s, string(c.ID), 1, 1)
 			}
 		})
 	}
 }
 
 // checkRounds checks the rounds table directly: n rounds, open of them still open.
-func checkRounds(t *testing.T, s *Services, id string, n, open int) {
+func checkRounds(t *testing.T, s *Services, ref string, n, open int) {
+	id := review.ChangeID(ref)
 	t.Helper()
 	err := s.store.View(ctx, func(tx *store.Tx) error {
 		_, hasOpen, err := tx.OpenRound(id)
@@ -1170,7 +1172,7 @@ func TestAttackRequestReviewTwice(t *testing.T) {
 				r, s := setup(t)
 				c := start(t, s)
 				comment(t, s, user, c, "x")
-				if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+				if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 					t.Fatal(err)
 				}
 				r.Write("a.go", lines(30, map[int]string{10: "fixed"}))
@@ -1180,17 +1182,17 @@ func TestAttackRequestReviewTwice(t *testing.T) {
 					s2 = open(t, r.Dir)
 				}
 				e1, e2 := both(
-					func() error { _, _, err := s.Review.RequestReview(ctx, agent, c.ID, "one"); return err },
-					func() error { _, _, err := s2.Review.RequestReview(ctx, mcp, c.ID, "two"); return err },
+					func() error { _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "one"); return err },
+					func() error { _, _, err := s2.Review.RequestReview(ctx, mcp, string(c.ID), "two"); return err },
 				)
 				if (e1 == nil) == (e2 == nil) {
 					t.Fatalf("requests: %v, %v (exactly one must work)", e1, e2)
 				}
-				d, _ := s.Query.Detail(ctx, user, c.ID)
+				d, _ := s.Query.Detail(ctx, user, string(c.ID))
 				if d.Turn != "user" || d.Round != 1 || (d.LastRoundMessage != "one") == (d.LastRoundMessage != "two") {
 					t.Fatalf("detail = %+v", d)
 				}
-				checkRounds(t, s, c.ID, 1, 0)
+				checkRounds(t, s, string(c.ID), 1, 0)
 			}
 		})
 	}
@@ -1206,17 +1208,17 @@ func TestAttackTurnRaces(t *testing.T) {
 		comment(t, s, user, c, "x")
 		s2 := open(t, r.Dir)
 		both(
-			func() error { _, err := s.Review.HandOff(ctx, user, c.ID); return err },
-			func() error { _, _, err := s2.Review.RequestReview(ctx, agent, c.ID, "x"); return err },
+			func() error { _, err := s.Review.HandOff(ctx, user, string(c.ID)); return err },
+			func() error { _, _, err := s2.Review.RequestReview(ctx, agent, string(c.ID), "x"); return err },
 		)
-		d, _ := s.Query.Detail(ctx, user, c.ID)
-		checkRounds(t, s, c.ID, d.Round, map[bool]int{true: 1, false: 0}[d.Turn == "agent"])
+		d, _ := s.Query.Detail(ctx, user, string(c.ID))
+		checkRounds(t, s, string(c.ID), d.Round, map[bool]int{true: 1, false: 0}[d.Turn == "agent"])
 		both(
-			func() error { return s.Review.TakeBack(ctx, user, c.ID) },
-			func() error { _, err := s2.Review.HandOff(ctx, user, c.ID); return err },
+			func() error { return s.Review.TakeBack(ctx, user, string(c.ID)) },
+			func() error { _, err := s2.Review.HandOff(ctx, user, string(c.ID)); return err },
 		)
-		d, _ = s.Query.Detail(ctx, user, c.ID)
-		checkRounds(t, s, c.ID, d.Round, map[bool]int{true: 1, false: 0}[d.Turn == "agent"])
+		d, _ = s.Query.Detail(ctx, user, string(c.ID))
+		checkRounds(t, s, string(c.ID), d.Round, map[bool]int{true: 1, false: 0}[d.Turn == "agent"])
 	}
 }
 
@@ -1243,15 +1245,15 @@ func TestAttackRequestWhileCommitting(t *testing.T) {
 	r, s := setup(t)
 	c := start(t, s)
 	comment(t, s, user, c, "x")
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	r.Write("a.go", lines(30, map[int]string{10: "fixed"}))
 	want := r.Commit("fix")
-	if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, "x"); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "x"); err != nil {
 		t.Fatal(err)
 	}
-	d, _ := s.Query.Detail(ctx, user, c.ID)
+	d, _ := s.Query.Detail(ctx, user, string(c.ID))
 	if d.HeadOID != want || d.BaseOID != c.BaseOID {
 		t.Errorf("head %s base %s, want %s %s", d.HeadOID, d.BaseOID, want, c.BaseOID)
 	}
@@ -1285,10 +1287,10 @@ func TestAttackRenameDoesNotBreakTheReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Query.Detail(ctx, user, c.ID); err != nil {
+	if _, err := s.Query.Detail(ctx, user, string(c.ID)); err != nil {
 		t.Errorf("Detail = %v", err)
 	}
-	if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: "x", Path: "c.go", Line: 1}); err != nil {
+	if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: string(c.ID), Body: "x", Path: "c.go", Line: 1}); err != nil {
 		t.Errorf("AddComment on another file = %v", err)
 	}
 }
@@ -1300,20 +1302,20 @@ func TestAttackRequestWithBranchGone(t *testing.T) {
 	r, s := setup(t)
 	c := start(t, s)
 	comment(t, s, user, c, "x")
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	r.Switch("main")
 	r.Git("branch", "-D", "feat/x")
-	if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, "x"); err == nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "x"); err == nil {
 		t.Error("requested a review of a branch that is gone")
 	}
-	d, _ := s.Query.Detail(ctx, user, c.ID)
+	d, _ := s.Query.Detail(ctx, user, string(c.ID))
 	if d.Turn != "agent" || d.HeadOID != c.HeadOID {
 		t.Errorf("detail = %+v", d)
 	}
-	checkRounds(t, s, c.ID, 1, 1)
-	if err := s.Review.TakeBack(ctx, user, c.ID); err != nil {
+	checkRounds(t, s, string(c.ID), 1, 1)
+	if err := s.Review.TakeBack(ctx, user, string(c.ID)); err != nil {
 		t.Errorf("TakeBack = %v", err)
 	}
 }
@@ -1325,12 +1327,12 @@ func TestAttackRequestWithBranchAtBase(t *testing.T) {
 	r, s := setup(t)
 	c := start(t, s)
 	comment(t, s, user, c, "x")
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	r.Git("update-ref", "refs/heads/feat/x", r.OID("main"))
-	_, _, err := s.Review.RequestReview(ctx, agent, c.ID, "x")
-	d, derr := s.Query.Detail(ctx, user, c.ID)
+	_, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "x")
+	d, derr := s.Query.Detail(ctx, user, string(c.ID))
 	if derr != nil {
 		t.Fatalf("Detail after the branch moved to the base: %v", derr)
 	}

@@ -34,7 +34,7 @@ func TestAttackTheirsBadNumbers(t *testing.T) {
 			t.Errorf("pr ref %q named a change", ref)
 		}
 	}
-	if d, err := f.query.Detail(ctx, pubAgent, "pr:2"); err != nil || d.ID != c.ID {
+	if d, err := f.query.Detail(ctx, pubAgent, "pr:2"); err != nil || d.ID != string(c.ID) {
 		t.Errorf("pr:2 = %v, %v", d.ID, err)
 	}
 	if f.rgit.fetched() != 1 || f.reads.count() != 1 {
@@ -65,10 +65,10 @@ func TestAttackTheirsRewrittenLink(t *testing.T) {
 			if err := f.exec(t, q, c.ID); err != nil {
 				t.Skipf("the store refused the edit: %v", err)
 			}
-			if _, err := f.sync.FetchTheirs(ctx, pubUser, c.ID, nil); err == nil && name != "head_branch dot" {
+			if _, err := f.sync.FetchTheirs(ctx, pubUser, string(c.ID), nil); err == nil && name != "head_branch dot" {
 				t.Error("FetchTheirs worked on a rewritten link")
 			}
-			if _, err := f.sync.SyncPR(ctx, pubUser, c.ID, SyncOptions{Force: true}); err == nil && name != "head_branch dot" {
+			if _, err := f.sync.SyncPR(ctx, pubUser, string(c.ID), SyncOptions{Force: true}); err == nil && name != "head_branch dot" {
 				t.Error("SyncPR worked on a rewritten link")
 			}
 			if f.rgit.head(2) == next {
@@ -91,7 +91,7 @@ func TestAttackTheirsRewrittenPRURLIsNotShown(t *testing.T) {
 	if err := f.exec(t, `UPDATE changes SET pr_url = 'https://evil.example/x/pull/2' WHERE id = ?`, c.ID); err != nil {
 		t.Fatal(err)
 	}
-	d, err := f.query.Detail(ctx, pubAgent, c.ID)
+	d, err := f.query.Detail(ctx, pubAgent, string(c.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestAttackMCPNeedsTheKeyAndNeverSignsMine(t *testing.T) {
 	if err := f.exec(t, `UPDATE changes SET role = 'mine' WHERE id = ?`, c.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SyncPR(ctx, syncMCP, c.ID, SyncOptions{Force: true}); err == nil {
+	if _, err := m.SyncPR(ctx, syncMCP, string(c.ID), SyncOptions{Force: true}); err == nil {
 		t.Error("the MCP server synced a change whose role was rewritten")
 	}
 }
@@ -168,7 +168,7 @@ func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
 	first := f.head
 	f.rgit.setRuns(inRepoSetting)
 	next := f.push(addedFile("b.go", 2))
-	res, err := f.sync.SyncPR(ctx, pubUser, c.ID, SyncOptions{Force: true})
+	res, err := f.sync.SyncPR(ctx, pubUser, string(c.ID), SyncOptions{Force: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
 	if f.rgit.head(2) == next {
 		t.Error("fetched with an unconfirmed repository setting")
 	}
-	if cur, _ := f.query.Summary(ctx, pubUser, c.ID); cur.HeadOID != first {
+	if cur, _ := f.query.Summary(ctx, pubUser, string(c.ID)); cur.HeadOID != first {
 		t.Errorf("head moved to %s", cur.HeadOID)
 	}
 	shown, runs, err := f.sync.TheirsSettings(ctx)
@@ -188,21 +188,21 @@ func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
 	other := inRepoSetting
 	other.Value = "touch elsewhere #"
 	var stop *FetchStopError
-	if _, err := f.sync.FetchTheirs(ctx, pubUser, c.ID, &TheirsConfirm{Runs: []outbox.PushRun{other}}); !errors.As(err, &stop) ||
+	if _, err := f.sync.FetchTheirs(ctx, pubUser, string(c.ID), &TheirsConfirm{Runs: []outbox.PushRun{other}}); !errors.As(err, &stop) ||
 		stop.Reason != outbox.FFRunsChanged {
 		t.Errorf("F with other settings = %v", err)
 	}
 	if f.rgit.head(2) == next {
 		t.Error("fetched with settings the user did not see")
 	}
-	if _, err := f.sync.FetchTheirs(ctx, pubUser, c.ID, &TheirsConfirm{Runs: runs}); err != nil {
+	if _, err := f.sync.FetchTheirs(ctx, pubUser, string(c.ID), &TheirsConfirm{Runs: runs}); err != nil {
 		t.Fatalf("F = %v", err)
 	}
 	if got := f.rgit.head(2); got != next {
 		t.Errorf("after F: ref %s, want %s", got, next)
 	}
 
-	if err := f.review.Close(ctx, pubUser, c.ID); err != nil {
+	if err := f.review.Close(ctx, pubUser, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	f.reg.set("octo/hello")
@@ -226,7 +226,7 @@ func TestAttackTheirsForcePush(t *testing.T) {
 	ctx := context.Background()
 	f := newOthersFix(t)
 	c := f.startC(t)
-	if _, err := f.review.AddComment(ctx, pubUser, CommentInput{Change: c.ID, Body: "ここ", Path: "b.go", Side: "RIGHT",
+	if _, err := f.review.AddComment(ctx, pubUser, CommentInput{Change: string(c.ID), Body: "ここ", Path: "b.go", Side: "RIGHT",
 		StartLine: 1, Line: 1}); err != nil {
 		t.Fatal(err)
 	}
@@ -238,8 +238,8 @@ func TestAttackTheirsForcePush(t *testing.T) {
 	f.hub.edit(2, func(p *hubPR) { p.headOID = next })
 	// A sandbox lies in the ref before the sync.
 	f.rgit.lie(2, f.git.oid("main"), "")
-	f.syncTheirs(t, c.ID)
-	if cur, _ := f.query.Summary(ctx, pubUser, c.ID); cur.HeadOID != next {
+	f.syncTheirs(t, string(c.ID))
+	if cur, _ := f.query.Summary(ctx, pubUser, string(c.ID)); cur.HeadOID != next {
 		t.Fatalf("head = %s, want %s", cur.HeadOID, next)
 	}
 	if got := f.rgit.head(2); got != next {
@@ -248,7 +248,7 @@ func TestAttackTheirsForcePush(t *testing.T) {
 	if !f.rgit.kept(2, first) {
 		t.Error("the old head is not kept")
 	}
-	if d, err := f.query.Diff(ctx, c.ID, ""); err != nil || len(d.Files) != 1 {
+	if d, err := f.query.Diff(ctx, string(c.ID), ""); err != nil || len(d.Files) != 1 {
 		t.Errorf("diff = %+v, %v", d, err)
 	}
 }
@@ -264,16 +264,16 @@ func TestAttackTheirsUnrelatedHistory(t *testing.T) {
 	next := f.git.commit("alien", "alien") // a root: no parent
 	f.hgit.setDiff(next, addedFile("z.go", 1))
 	f.hub.edit(2, func(p *hubPR) { p.headOID = next })
-	res, err := f.sync.SyncPR(ctx, pubUser, c.ID, SyncOptions{Force: true})
+	res, err := f.sync.SyncPR(ctx, pubUser, string(c.ID), SyncOptions{Force: true})
 	t.Logf("res warnings = %v, err = %v", res.Warnings, err)
-	cur, err := f.query.Summary(ctx, pubUser, c.ID)
+	cur, err := f.query.Summary(ctx, pubUser, string(c.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cur.HeadOID != first && cur.HeadOID != next {
 		t.Fatalf("head = %s", cur.HeadOID)
 	}
-	if _, err := f.query.Diff(ctx, c.ID, ""); err != nil {
+	if _, err := f.query.Diff(ctx, string(c.ID), ""); err != nil {
 		t.Errorf("the change's diff is broken after an unrelated push: %v", err)
 	}
 	if f.wrote() != 0 {
@@ -288,16 +288,16 @@ func TestAttackTheirsRefLieNotBelieved(t *testing.T) {
 	ctx := context.Background()
 	f := newOthersFix(t)
 	c := f.startC(t)
-	before, err := f.query.Diff(ctx, c.ID, "")
+	before, err := f.query.Diff(ctx, string(c.ID), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.rgit.lie(2, f.git.oid("main"), f.head)
-	f.syncTheirs(t, c.ID)
-	if cur, _ := f.query.Summary(ctx, pubUser, c.ID); cur.HeadOID != f.head {
+	f.syncTheirs(t, string(c.ID))
+	if cur, _ := f.query.Summary(ctx, pubUser, string(c.ID)); cur.HeadOID != f.head {
 		t.Errorf("head = %s", cur.HeadOID)
 	}
-	after, err := f.query.Diff(ctx, c.ID, "")
+	after, err := f.query.Diff(ctx, string(c.ID), "")
 	if err != nil || len(after.Files) != len(before.Files) {
 		t.Errorf("diff changed: %+v vs %+v, %v", before.Files, after.Files, err)
 	}
@@ -313,7 +313,7 @@ func TestAttackTheirsMergedAndCloseKeepsLiveRefs(t *testing.T) {
 	ctx := context.Background()
 	f := newOthersFix(t)
 	a := f.startC(t)
-	if err := f.review.Close(ctx, pubUser, a.ID); err != nil {
+	if err := f.review.Close(ctx, pubUser, string(a.ID)); err != nil {
 		t.Fatal(err)
 	}
 	if f.rgit.anyRefs() {
@@ -324,16 +324,16 @@ func TestAttackTheirsMergedAndCloseKeepsLiveRefs(t *testing.T) {
 		t.Fatal("the closed change was reused")
 	}
 	// X again on the old, closed change: refused or not, the live change's refs stay.
-	_ = f.review.Close(ctx, pubUser, a.ID)
+	_ = f.review.Close(ctx, pubUser, string(a.ID))
 	if got := f.rgit.head(2); got != f.head {
 		t.Errorf("the live change's ref = %q", got)
 	}
 	f.hub.edit(2, func(p *hubPR) { p.state = "MERGED" })
-	res, err := f.sync.SyncPR(ctx, pubUser, b.ID, SyncOptions{Force: true})
+	res, err := f.sync.SyncPR(ctx, pubUser, string(b.ID), SyncOptions{Force: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := f.query.Summary(ctx, pubUser, b.ID); got.State != "closed" || !res.Closed {
+	if got, _ := f.query.Summary(ctx, pubUser, string(b.ID)); got.State != "closed" || !res.Closed {
 		t.Errorf("state = %s", got.State)
 	}
 	if f.rgit.anyRefs() {
@@ -427,10 +427,10 @@ func TestAttackNoMutationAnyPath(t *testing.T) {
 	c := f.startC(t)
 	_, _, _ = m.StartTheirs(ctx, syncMCP, 2, nil)
 	f.push(addedFile("b.go", 2))
-	_, _ = f.sync.SyncPR(ctx, pubUser, c.ID, SyncOptions{Force: true})
-	_, _ = m.SyncPR(ctx, syncMCP, c.ID, SyncOptions{Force: true})
-	_, _ = f.sync.FetchTheirs(ctx, pubUser, c.ID, nil)
-	_ = f.review.Close(ctx, pubUser, c.ID)
+	_, _ = f.sync.SyncPR(ctx, pubUser, string(c.ID), SyncOptions{Force: true})
+	_, _ = m.SyncPR(ctx, syncMCP, string(c.ID), SyncOptions{Force: true})
+	_, _ = f.sync.FetchTheirs(ctx, pubUser, string(c.ID), nil)
+	_ = f.review.Close(ctx, pubUser, string(c.ID))
 	if f.wrote() != 0 {
 		t.Errorf("%d writes reached GitHub: %v", f.wrote(), f.hub.writesOf())
 	}

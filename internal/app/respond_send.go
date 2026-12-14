@@ -283,7 +283,7 @@ func (p *sender) respondNow(ctx context.Context, o outbox.Op, approval []outbox.
 		return cur, "", nil
 	}
 	err = p.store.View(ctx, func(tx ReadTx) error {
-		th, err := tx.Thread(o.Target)
+		th, err := storedThreadOf(tx, o.Target)
 		if err != nil || th.ChangeID != c.ID || !th.IsGitHub() || th.GH.Gone {
 			cur.ThreadNodeID, cur.Body = "\x00gone", ""
 			return nil
@@ -336,7 +336,7 @@ func (p *sender) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own bool
 	if at.IsZero() {
 		at = p.remote.Now()
 	}
-	th, err := tx.Thread(o.Target)
+	th, err := storedThreadOf(tx, o.Target)
 	hasThread := err == nil && th.IsGitHub()
 	if err != nil && !isNotFound(err) {
 		return err
@@ -371,8 +371,9 @@ func (p *sender) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own bool
 				post = bodyOK && body == ap.Body
 			}
 		}
-		if post {
-			if _, err := tx.PostReply(review.PostedReply{ID: ap.ReplyID, ThreadID: o.Target, Body: ap.Body,
+		// A target not of a thread's id names no draft: nothing is marked sent.
+		if tid, terr := storedThread(o.Target); post && terr == nil {
+			if _, err := tx.PostReply(review.PostedReply{ID: ap.ReplyID, ThreadID: tid, Body: ap.Body,
 				NodeID: o.Result.NodeID, URL: o.Result.URL, OnPending: stacked}, now); err != nil {
 				return err
 			}
@@ -380,7 +381,7 @@ func (p *sender) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own bool
 		if stacked || !hasThread || o.Result.NodeID == "" {
 			return nil
 		}
-		id, err := p.newID(review.PrefixComment)
+		id, err := p.newCommentID()
 		if err != nil {
 			return err
 		}
@@ -406,7 +407,11 @@ func (p *sender) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own bool
 		}
 		return ignoreNotFound(tx.SetThreadChoices(th))
 	case outbox.KindRequest:
-		snap, ok, err := tx.PRSnapshot(o.ChangeID)
+		id, err := storedChange(o.ChangeID)
+		if err != nil {
+			return nil // no such change: no copy to write the request in
+		}
+		snap, ok, err := tx.PRSnapshot(id)
 		if err != nil || !ok {
 			return err
 		}

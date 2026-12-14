@@ -66,7 +66,7 @@ func StarterRecorded(t Thread, firstID string, threads []Thread, replies []GHRep
 	if t.GH.FirstComment != "" {
 		return t.GH.FirstComment == firstID
 	}
-	local := map[string]bool{}
+	local := map[ThreadID]bool{}
 	for _, x := range threads {
 		if x.ChangeID == t.ChangeID && !x.IsGitHub() {
 			local[x.ID] = true
@@ -160,7 +160,7 @@ func LoginOf(a actor.Actor) string {
 
 // PRSnapshot is the pull request as the last sync read it (one row per change).
 type PRSnapshot struct {
-	ChangeID       string
+	ChangeID       ChangeID
 	Number         int
 	NodeID         string
 	State          string // OPEN, CLOSED or MERGED
@@ -263,7 +263,7 @@ type PRLink struct {
 // LinkOf is the link c has with the repository m (the values the store has now).
 func LinkOf(c Change, m RepoMeta) PRLink {
 	return PRLink{Owner: m.Owner, Name: m.Name, Number: c.PRNumber, NodeID: c.PRNodeID, Head: c.HeadBranch,
-		Base: c.BaseBranch, ChangeID: c.ID, Theirs: c.Role == RoleTheirs}
+		Base: c.BaseBranch, ChangeID: string(c.ID), Theirs: c.Role == RoleTheirs}
 }
 
 // The forms of the link's message: v1 for one's own pull requests (as before), v2 for

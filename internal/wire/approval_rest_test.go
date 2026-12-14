@@ -73,11 +73,11 @@ func TestApprovalShowNeedsNoKeyNorGitHub(t *testing.T) {
 		{"review", func(t *testing.T) (*pubFixture, string, []string) {
 			w := newTheirs(t)
 			ch := w.start(t)
-			giveTheirs(t, w, ch.ID)
-			if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: ch.ID, Path: "b.go", Line: 1, Body: "名前"}); err != nil {
+			giveTheirs(t, w, string(ch.ID))
+			if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: string(ch.ID), Path: "b.go", Line: 1, Body: "名前"}); err != nil {
 				t.Fatal(err)
 			}
-			return w.pubFixture, ch.ID, []string{readmodel.ScreenReview}
+			return w.pubFixture, string(ch.ID), []string{readmodel.ScreenReview}
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -114,27 +114,27 @@ func TestApprovalShowManyDraftsInTheStore(t *testing.T) {
 	t.Parallel()
 	w := newTheirs(t)
 	ch := w.start(t)
-	giveTheirs(t, w, ch.ID)
+	giveTheirs(t, w, string(ch.ID))
 	body := "ユーザー: " + strings.Repeat("<", 4096)
 	// The first 99 go into the store as DraftReplyAt writes them (the same thread and
 	// draft, without running git's diff each time); the 100th through DraftReplyAt is the
 	// one at the limit, which must still be taken.
-	addLineDrafts(t, w.s, ch.ID, agent, body, review.MaxLineDrafts-1)
-	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: ch.ID, Path: "b.go", Line: 1, Body: body}); err != nil {
+	addLineDrafts(t, w.s, string(ch.ID), agent, body, review.MaxLineDrafts-1)
+	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: string(ch.ID), Path: "b.go", Line: 1, Body: body}); err != nil {
 		t.Fatalf("the %dth draft: %v", review.MaxLineDrafts, err)
 	}
-	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: ch.ID, Path: "b.go", Line: 1, Body: body}); !errors.Is(err, review.ErrTooManyLineDrafts) {
+	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: string(ch.ID), Path: "b.go", Line: 1, Body: body}); !errors.Is(err, review.ErrTooManyLineDrafts) {
 		t.Fatalf("the %dth draft = %v, want ErrTooManyLineDrafts", review.MaxLineDrafts+1, err)
 	}
-	if _, _, err := w.s.Review.RequestReview(ctx, agent, ch.ID, "読みました"); err != nil {
+	if _, _, err := w.s.Review.RequestReview(ctx, agent, string(ch.ID), "読みました"); err != nil {
 		t.Fatal(err)
 	}
-	pv := w.prepareReview(t, ch.ID)
+	pv := w.prepareReview(t, string(ch.ID))
 	if len(pv.Lines) != review.MaxLineDrafts {
 		t.Fatalf("the TUI's lines = %d", len(pv.Lines))
 	}
 
-	a := showApproval(t, w.repo.Dir, ch.ID)
+	a := showApproval(t, w.repo.Dir, string(ch.ID))
 	if a.Status != readmodel.ApprovalOK || len(a.Screens) != 1 || !a.Screens[0].Opens {
 		t.Fatalf("approval = %+v", a)
 	}

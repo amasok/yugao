@@ -51,7 +51,7 @@ func newRangeFixture(t *testing.T) *rangeFixture {
 		if err != nil {
 			t.Fatal(err)
 		}
-		*c.id = th.ID
+		*c.id = string(th.ID)
 	}
 	if _, err := f.tui.Review.HandOff(ctx, me, f.change); err != nil {
 		t.Fatal(err)

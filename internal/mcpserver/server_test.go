@@ -157,7 +157,7 @@ func (f *fixture) handOff(t *testing.T, body string) string {
 	if _, err := f.user.Review.HandOff(ctx, actor.UserTUI, ""); err != nil {
 		t.Fatal(err)
 	}
-	return th.ID
+	return string(th.ID)
 }
 
 // The thirteen tools and no more (sync_reviews the only one to reach GitHub, to read): none approves, publishes, resolves or hands off (spec: 道具の一覧に承認がない).

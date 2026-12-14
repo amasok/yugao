@@ -6,7 +6,7 @@ package review
 // HeadMove is what SetChangeHead writes: change ID's head and merge-base read from git,
 // only when its head is still FromHead (what the reader saw when it began reading).
 type HeadMove struct {
-	ID       string
+	ID       ChangeID
 	FromHead string
 	Head     string
 	Base     string
@@ -14,7 +14,7 @@ type HeadMove struct {
 
 // PRCreated is the pull request a create made for change ChangeID (SetPublished).
 type PRCreated struct {
-	ChangeID string
+	ChangeID ChangeID
 	Number   int
 	NodeID   string
 	URL      string
@@ -23,7 +23,7 @@ type PRCreated struct {
 // SignedPRLink is change ChangeID's link to its pull request with the link's signature
 // (SetPRLink).
 type SignedPRLink struct {
-	ChangeID string
+	ChangeID ChangeID
 	Number   int
 	NodeID   string
 	URL      string
@@ -34,7 +34,7 @@ type SignedPRLink struct {
 // sent and GitHub's comment. OnPending: it was stacked on the viewer's pending review.
 type PostedReply struct {
 	ID        string
-	ThreadID  string
+	ThreadID  ThreadID
 	Body      string
 	NodeID    string
 	URL       string

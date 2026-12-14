@@ -51,7 +51,7 @@ func TestAskPromptQuestionIsCleaned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text, err := getPrompt(f.cs, map[string]string{"question": "a\x1b[31mb\x00c‮d", "change": c.ID})
+	text, err := getPrompt(f.cs, map[string]string{"question": "a\x1b[31mb\x00c‮d", "change": string(c.ID)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,30 +70,30 @@ func TestAskPromptNumbersAndSide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ok := map[string]string{"question": "q", "change": c.ID, "path": "a.go", "line": "3"}
+	ok := map[string]string{"question": "q", "change": string(c.ID), "path": "a.go", "line": "3"}
 	if _, err := getPrompt(f.cs, ok); err != nil {
 		t.Fatalf("the base case: %v", err)
 	}
 	for _, line := range []string{"0", "-3", "3.0", "0x3", "3e0", " 3", "3 ", "３", "٣", "1234567890", "99999999999999999999", "٣٣", "３３"} {
-		args := map[string]string{"question": "q", "change": c.ID, "path": "a.go", "line": line}
+		args := map[string]string{"question": "q", "change": string(c.ID), "path": "a.go", "line": line}
 		if text, err := getPrompt(f.cs, args); err == nil {
 			t.Errorf("line %q was taken: %s", line, text)
 		}
 	}
 	for _, start := range []string{"-1", "x", "４", "4", "1.5"} { // 4 is after line 3
-		args := map[string]string{"question": "q", "change": c.ID, "path": "a.go", "line": "3", "start_line": start}
+		args := map[string]string{"question": "q", "change": string(c.ID), "path": "a.go", "line": "3", "start_line": start}
 		if _, err := getPrompt(f.cs, args); err == nil {
 			t.Errorf("start_line %q was taken", start)
 		}
 	}
 	for _, side := range []string{"left", "MIDDLE", "RIGHT ", "BOTH"} {
-		args := map[string]string{"question": "q", "change": c.ID, "path": "a.go", "line": "3", "side": side}
+		args := map[string]string{"question": "q", "change": string(c.ID), "path": "a.go", "line": "3", "side": side}
 		if _, err := getPrompt(f.cs, args); err == nil {
 			t.Errorf("side %q was taken", side)
 		}
 	}
 	for _, extra := range []string{"line", "start_line", "side"} {
-		args := map[string]string{"question": "q", "change": c.ID, extra: "3"}
+		args := map[string]string{"question": "q", "change": string(c.ID), extra: "3"}
 		if extra == "side" {
 			args[extra] = "RIGHT"
 		}
@@ -102,7 +102,7 @@ func TestAskPromptNumbersAndSide(t *testing.T) {
 		}
 	}
 	// A range with start_line gives both lines, in the order of the lines.
-	args := map[string]string{"question": "q", "change": c.ID, "path": "a.go", "line": "3", "start_line": "3", "side": "LEFT"}
+	args := map[string]string{"question": "q", "change": string(c.ID), "path": "a.go", "line": "3", "start_line": "3", "side": "LEFT"}
 	if text, err := getPrompt(f.cs, args); err == nil {
 		t.Logf("left 3: %s", text)
 	}
@@ -118,10 +118,10 @@ func TestAskPromptRefusalsAndNoWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := getPrompt(f.cs, map[string]string{"question": strings.Repeat("あ", app.MaxAskQuestion+1), "change": c.ID}); err == nil {
+	if _, err := getPrompt(f.cs, map[string]string{"question": strings.Repeat("あ", app.MaxAskQuestion+1), "change": string(c.ID)}); err == nil {
 		t.Error("a question over the limit was taken")
 	}
-	if _, err := getPrompt(f.cs, map[string]string{"question": strings.Repeat("あ", app.MaxAskQuestion), "change": c.ID}); err != nil {
+	if _, err := getPrompt(f.cs, map[string]string{"question": strings.Repeat("あ", app.MaxAskQuestion), "change": string(c.ID)}); err != nil {
 		t.Errorf("a question at the limit: %v", err)
 	}
 	if _, err := getPrompt(f.cs, map[string]string{"question": "q", "change": "pr:2"}); err == nil {

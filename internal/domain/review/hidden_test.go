@@ -19,11 +19,11 @@ func TestHandedComments(t *testing.T) {
 	local := Comment{ID: "cm_local", Author: "user:tui", Origin: OriginLocal}
 	cs = append(cs, seen, local)
 	th := ghThread()
-	if got := HandedComments(th, cs, "ME"); !reflect.DeepEqual(got, []string{"cm_rev", "cm_me"}) {
+	if got := HandedComments(th, cs, "ME"); !reflect.DeepEqual(got, []CommentID{"cm_rev", "cm_me"}) {
 		t.Errorf("auto: %v", got)
 	}
 	th.Hold = HoldGive
-	if got := HandedComments(th, cs, "me"); !reflect.DeepEqual(got, []string{"cm_rev", "cm_me", "cm_stranger", "cm_ci", "cm_app"}) {
+	if got := HandedComments(th, cs, "me"); !reflect.DeepEqual(got, []CommentID{"cm_rev", "cm_me", "cm_stranger", "cm_ci", "cm_app"}) {
 		t.Errorf("given: %v", got)
 	}
 }

@@ -22,7 +22,7 @@ func TestAttackTheirsSyncDropsAtMostMaxDropLeft(t *testing.T) {
 	for i := 0; i < extra; i++ {
 		f.rgit.lie(1000+i, f.head, f.git.oid("main"))
 	}
-	f.syncTheirs(t, c.ID)
+	f.syncTheirs(t, string(c.ID))
 	left := 0
 	for i := 0; i < extra; i++ {
 		if f.rgit.refsOf(1000 + i) {
@@ -32,7 +32,7 @@ func TestAttackTheirsSyncDropsAtMostMaxDropLeft(t *testing.T) {
 	if left != extra-maxDropLeft {
 		t.Errorf("%d pull requests' refs left after one sync, want %d", left, extra-maxDropLeft)
 	}
-	f.syncTheirs(t, c.ID)
+	f.syncTheirs(t, string(c.ID))
 	for i := 0; i < extra; i++ {
 		if f.rgit.refsOf(1000 + i) {
 			t.Errorf("refs of #%d left after the second sync", 1000+i)
@@ -53,7 +53,7 @@ func TestAttackTheirsKeepWhileLockedWarnsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := f.sync.SyncPR(ctx, pubUser, c.ID, SyncOptions{Force: true})
+	res, err := f.sync.SyncPR(ctx, pubUser, string(c.ID), SyncOptions{Force: true})
 	unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestAttackFetchTheirsKeepsTheOpenHeadAtOnce(t *testing.T) {
 		f.hub.hmu.Unlock()
 	}
 	// ReadTheirs ran with the failure set after it began: ReadPR (the sync) fails.
-	res, err := f.sync.FetchTheirs(ctx, pubUser, c.ID, nil)
+	res, err := f.sync.FetchTheirs(ctx, pubUser, string(c.ID), nil)
 	t.Logf("F = %+v, %v", res, err)
 	if f.rgit.head(2) == first {
 		t.Fatal("the new head was not fetched")
@@ -100,7 +100,7 @@ func TestAttackFetchTheirsOtherNodeIDFetchesNothing(t *testing.T) {
 	f.hub.edit(2, func(p *hubPR) { p.id = "PR_other" })
 	fetched := f.rgit.fetched()
 	var bc *review.BranchChangedError
-	if _, err := f.sync.FetchTheirs(ctx, pubUser, c.ID, nil); !errors.As(err, &bc) {
+	if _, err := f.sync.FetchTheirs(ctx, pubUser, string(c.ID), nil); !errors.As(err, &bc) {
 		t.Fatalf("F on another pull request = %v", err)
 	}
 	if f.rgit.fetched() != fetched {
@@ -123,14 +123,14 @@ func TestAttackFetchTheirsConfirmedMovesTheChangesHead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := f.sync.FetchTheirs(ctx, pubUser, c.ID, &TheirsConfirm{Runs: runs})
+	res, err := f.sync.FetchTheirs(ctx, pubUser, string(c.ID), &TheirsConfirm{Runs: runs})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if f.rgit.head(2) != next {
 		t.Fatalf("ref = %s, want %s", f.rgit.head(2), next)
 	}
-	cur, _ := f.query.Summary(ctx, pubUser, c.ID)
+	cur, _ := f.query.Summary(ctx, pubUser, string(c.ID))
 	if cur.HeadOID != next {
 		t.Errorf("the change's head = %s after F with the confirmed setting, want %s (warnings %v)", cur.HeadOID, next, res.Warnings)
 	}

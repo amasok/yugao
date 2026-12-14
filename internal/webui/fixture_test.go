@@ -102,7 +102,7 @@ func newFixture(t *testing.T, opts ...func(*Options)) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.change = c.ID
+	f.change = string(c.ID)
 	f.key = newSoftKey(t)
 	f.creds = &memCreds{counts: map[string]uint32{}, list: []webauthn.Credential{f.key.cred()}}
 	s.Publish.WithWebCredentials(f.creds)

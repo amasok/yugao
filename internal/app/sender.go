@@ -140,14 +140,17 @@ func (p *sender) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendRe
 	var m review.RepoMeta
 	var s opsState
 	if err := p.store.View(ctx, func(tx ReadTx) error {
-		var err error
-		if c, err = tx.Change(o.ChangeID); err != nil {
+		id, err := storedChange(o.ChangeID)
+		if err != nil {
+			return err
+		}
+		if c, err = tx.Change(id); err != nil {
 			return err
 		}
 		if m, _, err = tx.RepoMeta(); err != nil {
 			return err
 		}
-		s, err = readOps(tx, o.ChangeID)
+		s, err = readOps(tx, id)
 		return err
 	}); err != nil {
 		return false, "", err
@@ -659,10 +662,14 @@ func finishMerge(p *sender, _ context.Context, tx Tx, _, cur outbox.Op, _ outbox
 // store's states guard. With a review request after it, only the push and the create are
 // (request-reviewers design.md 5.2), the approval when the request is through.
 func finishCreate(p *sender, _ context.Context, tx Tx, _, cur outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error) {
-	if err := tx.SetPublished(review.PRCreated{ChangeID: cur.ChangeID, Number: r.Result.Number, NodeID: r.Result.NodeID, URL: r.Result.URL}, now); err != nil {
+	id, err := storedChange(cur.ChangeID)
+	if err != nil {
 		return nil, err
 	}
-	if err := p.signLink(tx, cur.ChangeID); err != nil {
+	if err := tx.SetPublished(review.PRCreated{ChangeID: id, Number: r.Result.Number, NodeID: r.Result.NodeID, URL: r.Result.URL}, now); err != nil {
+		return nil, err
+	}
+	if err := p.signLink(tx, id); err != nil {
 		return nil, err
 	}
 	hasRequest, err := approvalHasRequest(tx, cur.ApprovalID)
@@ -749,7 +756,7 @@ func (p *sender) checkViewer(ctx context.Context, o outbox.Op, res *readmodel.Se
 // transaction that records the create done (openspec/changes/archive/2026-12-04-review-response design.md
 // 2.5: the user approved it). A key that cannot sign leaves the link unsigned: the user
 // links it again with L.
-func (p *sender) signLink(tx Tx, changeID string) error {
+func (p *sender) signLink(tx Tx, changeID review.ChangeID) error {
 	if p.linker == nil {
 		return nil
 	}

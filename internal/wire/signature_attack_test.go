@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/xdg"
@@ -93,7 +94,7 @@ func TestAttackSignatureReplayedToNewApproval(t *testing.T) {
 	var old []outbox.Op
 	if err := f.s.store.View(ctx, func(tx *store.Tx) error {
 		var err error
-		old, err = tx.OpsOfChange(f.change)
+		old, err = tx.OpsOfChange(review.ChangeID(f.change))
 		return err
 	}); err != nil {
 		t.Fatal(err)

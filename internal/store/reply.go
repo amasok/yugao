@@ -16,12 +16,18 @@ const replyCols = `id, change_id, thread_id, body, written_by, picked, state, po
 
 func scanReply(sc interface{ Scan(...any) error }) (review.GHReply, error) {
 	var r review.GHReply
-	var by, state, created, updated string
+	var chg, th, by, state, created, updated string
 	var nodeID, url sql.NullString
 	var onPending int
-	err := sc.Scan(&r.ID, &r.ChangeID, &r.ThreadID, &r.Body, &by, &r.Picked, &state, &nodeID, &url, &onPending, &created, &updated)
+	err := sc.Scan(&r.ID, &chg, &th, &r.Body, &by, &r.Picked, &state, &nodeID, &url, &onPending, &created, &updated)
 	if err != nil {
 		return r, err
+	}
+	if r.ChangeID, err = changeID(chg); err != nil {
+		return review.GHReply{}, err
+	}
+	if r.ThreadID, err = threadID(th); err != nil {
+		return review.GHReply{}, err
 	}
 	r.WrittenBy, r.State, r.OnPending = actor.Actor(by), review.ReplyState(state), review.PendingState(onPending)
 	r.PostedNodeID, r.PostedURL = nodeID.String, url.String
@@ -30,7 +36,7 @@ func scanReply(sc interface{ Scan(...any) error }) (review.GHReply, error) {
 }
 
 // LiveReply is the thread's reply draft not sent, if there is one.
-func (t *ReadTx) LiveReply(threadID string) (review.GHReply, bool, error) {
+func (t *ReadTx) LiveReply(threadID review.ThreadID) (review.GHReply, bool, error) {
 	r, err := scanReply(t.tx.QueryRowContext(t.ctx, `SELECT `+replyCols+` FROM gh_replies WHERE thread_id = ? AND state = 'draft'`, threadID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, false, nil
@@ -39,7 +45,7 @@ func (t *ReadTx) LiveReply(threadID string) (review.GHReply, bool, error) {
 }
 
 // RepliesOfChange are the change's replies (drafts and sent ones), in the order made.
-func (t *ReadTx) RepliesOfChange(changeID string) ([]review.GHReply, error) {
+func (t *ReadTx) RepliesOfChange(changeID review.ChangeID) ([]review.GHReply, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+replyCols+` FROM gh_replies WHERE change_id = ? ORDER BY rowid`, changeID)
 	if err != nil {
 		return nil, err
@@ -80,7 +86,7 @@ func (t *Tx) DeleteReply(id string) error {
 
 // PostedReplyNodes are the node ids of the change's replies sent to GitHub (the sync does
 // not remove those comments, design.md 2.4 の 7).
-func (t *ReadTx) PostedReplyNodes(changeID string) (map[string]bool, error) {
+func (t *ReadTx) PostedReplyNodes(changeID review.ChangeID) (map[string]bool, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT posted_node_id FROM gh_replies WHERE change_id = ? AND posted_node_id IS NOT NULL`, changeID)
 	if err != nil {
 		return nil, err
@@ -99,7 +105,7 @@ func (t *ReadTx) PostedReplyNodes(changeID string) (map[string]bool, error) {
 
 // ShowGitHubComments lets the agent's entry points show the GitHub comments ids of the
 // thread (the user handed it off, design.md 4.3).
-func (t *Tx) ShowGitHubComments(threadID string, ids []string) error {
+func (t *Tx) ShowGitHubComments(threadID review.ThreadID, ids []review.CommentID) error {
 	for _, id := range ids {
 		if _, err := t.tx.ExecContext(t.ctx, `UPDATE comments SET agent_visible = 1
   WHERE id = ? AND thread_id = ? AND origin = 'github' AND agent_visible = 0`, id, threadID); err != nil {

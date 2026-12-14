@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
 )
 
 // user:web (openspec/changes/archive/2026-12-07-web-approval design.md 2 章), through the real wiring: it opens
@@ -154,10 +155,10 @@ func TestWebPreparesReviewButCannotApprove(t *testing.T) {
 func TestWebReadForSendAndRefusedSyncs(t *testing.T) {
 	t.Parallel()
 	f := mergeable(t)
-	if _, _, err := f.s.Sync.ReadForSend(ctx, user, f.change); err != nil {
+	if _, _, err := f.s.Sync.ReadForSend(ctx, user, review.ChangeID(f.change)); err != nil {
 		t.Fatalf("ReadForSend as tui: %v", err)
 	}
-	if _, _, err := f.s.Sync.ReadForSend(ctx, web, f.change); err != nil {
+	if _, _, err := f.s.Sync.ReadForSend(ctx, web, review.ChangeID(f.change)); err != nil {
 		t.Fatalf("ReadForSend as web: %v", err)
 	}
 	q := len(f.fake.Queries())

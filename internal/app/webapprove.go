@@ -89,25 +89,25 @@ func (p *Publish) planOf(ctx context.Context, preview any) (screenPlan, error) {
 		if err != nil {
 			return screenPlan{}, err
 		}
-		return screenPlan{readmodel.ScreenPublish, pl.id, actor.OpApprove, pl}, nil
+		return screenPlan{readmodel.ScreenPublish, string(pl.id), actor.OpApprove, pl}, nil
 	case readmodel.RespondPreview:
 		pl, err := p.planRespond(ctx, pv)
 		if err != nil {
 			return screenPlan{}, err
 		}
-		return screenPlan{readmodel.ScreenRespond, pl.id, actor.OpApproveRespond, pl}, nil
+		return screenPlan{readmodel.ScreenRespond, string(pl.id), actor.OpApproveRespond, pl}, nil
 	case readmodel.MergePreview:
 		pl, err := p.planMerge(ctx, pv)
 		if err != nil {
 			return screenPlan{}, err
 		}
-		return screenPlan{readmodel.ScreenMerge, pl.id, actor.OpApproveMerge, pl}, nil
+		return screenPlan{readmodel.ScreenMerge, string(pl.id), actor.OpApproveMerge, pl}, nil
 	case readmodel.ReviewPreview:
 		pl, err := p.planReview(ctx, pv)
 		if err != nil {
 			return screenPlan{}, err
 		}
-		return screenPlan{readmodel.ScreenReview, pl.id, actor.OpApproveReview, pl}, nil
+		return screenPlan{readmodel.ScreenReview, string(pl.id), actor.OpApproveReview, pl}, nil
 	}
 	return screenPlan{}, i18n.Errorf(tBadScreen, preview)
 }

@@ -68,11 +68,11 @@ has it, with its fix_commits ([{oid, subject, source, lost}]).`,
 				if err != nil {
 					return err
 				}
-				view, err := s.Query.Thread(cmd.Context(), by, th.ID)
+				view, err := s.Query.Thread(cmd.Context(), by, string(th.ID))
 				if err != nil {
 					return err
 				}
-				sum, err := s.Query.Summary(cmd.Context(), by, th.ChangeID)
+				sum, err := s.Query.Summary(cmd.Context(), by, string(th.ChangeID))
 				if err != nil {
 					return err
 				}
@@ -277,7 +277,7 @@ in reply_draft.`,
 					if err != nil {
 						return err
 					}
-					thread = th.ID
+					thread = string(th.ID)
 				} else {
 					thread = args[0]
 					if _, err := s.Review.DraftReply(cmd.Context(), by, thread, b); err != nil {
@@ -337,7 +337,7 @@ sent to GitHub.
 				if err != nil {
 					return err
 				}
-				view, err := s.Query.Thread(cmd.Context(), by, th.ID)
+				view, err := s.Query.Thread(cmd.Context(), by, string(th.ID))
 				if err != nil {
 					return err
 				}

@@ -118,7 +118,7 @@ func (q *Query) diffSubject(ctx context.Context, viewer actor.Actor, in DiffInpu
 		})
 		return c, review.Thread{}, nil, err
 	}
-	want := ""
+	var want review.ChangeID
 	if in.Change != "" {
 		var err error
 		if want, err = q.changeID(ctx, in.Change); err != nil {

@@ -133,7 +133,7 @@ func TestHostileTextOnEveryScreen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.other.Review.Reply(ctx, agent, th.ID, "返信 "+evil); err != nil {
+	if _, err := f.other.Review.Reply(ctx, agent, string(th.ID), "返信 "+evil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.tui.Review.AddComment(ctx, me, app.CommentInput{Change: f.change, Body: "ユーザー"}); err != nil {

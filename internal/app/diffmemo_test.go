@@ -34,7 +34,7 @@ func TestDiffRangeKeepsTheLastDiff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := DiffInput{Change: c.ID}
+	in := DiffInput{Change: string(c.ID)}
 	first, err := q.DiffRange(ctx, pubUser, in)
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestDiffRangeKeepsTheLastDiff(t *testing.T) {
 	}
 
 	// Another path is read again.
-	if _, err := q.DiffRange(ctx, pubUser, DiffInput{Change: c.ID, Path: "a.go"}); err != nil {
+	if _, err := q.DiffRange(ctx, pubUser, DiffInput{Change: string(c.ID), Path: "a.go"}); err != nil {
 		t.Fatal(err)
 	}
 	if n := g.n.Load(); n != 2 {
@@ -72,7 +72,7 @@ func TestDiffRangeKeepsTheLastDiff(t *testing.T) {
 	// A new head is read again, and its diff is given, not the one kept.
 	head := g.commit("feat/x", "more")
 	g.setDiff(g.base, head, addedFile("b.go", 3))
-	if _, err := rev.Refresh(ctx, pubAgent, c.ID); err != nil {
+	if _, err := rev.Refresh(ctx, pubAgent, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	moved, err := q.DiffRange(ctx, pubUser, in)
