@@ -11,7 +11,7 @@ import (
 )
 
 // LookPath is exec.LookPath with the PATH of e instead of the process's
-// (openspec/changes/test-env design.md 1.1):
+// (openspec/changes/archive/2026-12-14-test-env design.md 1.1):
 //   - A name with a separator in it is only checked, and returned as it is (relative stays
 //     relative: exec reads it from cmd.Dir).
 //   - Otherwise each element of PATH is tried in turn. A program found through an empty or

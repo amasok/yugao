@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 )
 
-// The least ghq's (and its git's) environment must leave out (openspec/changes/test-env
+// The least ghq's (and its git's) environment must leave out (openspec/changes/archive/2026-12-14-test-env
 // design-process.md 3.4, Policy Ghq), written out here on its own: ghq root and git config
 // do not go to the network, so the user's ssh command and askpass are left out too.
 var mustDrop = []string{

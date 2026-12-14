@@ -73,7 +73,7 @@ var layers = map[string]layer{
 
 	"internal/termsafe": layerCommon,
 	"internal/xdg":      layerCommon,
-	// Where the environment is read (openspec/changes/test-env design.md 1 章): the
+	// Where the environment is read (openspec/changes/archive/2026-12-14-test-env design.md 1 章): the
 	// standard library only.
 	"internal/env": layerCommon,
 	// Text already safe on one line and within n characters (OneLine, Clip), for the
@@ -125,12 +125,12 @@ var adapterImports = map[string][]string{
 	"internal/workspace":   {"internal/filelock"},
 	"internal/approvalkey": {"internal/filelock"},
 	// ghq runs ghq and git in git's one rule of the environment (gitrepo.Environ,
-	// openspec/changes/test-env design-process.md 3.4).
+	// openspec/changes/archive/2026-12-14-test-env design-process.md 3.4).
 	"internal/ghq": {"internal/gitrepo"},
 }
 
 // envImporters may import internal/env although their layer may not import a common
-// package otherwise (openspec/changes/test-env design.md 1 章・7 章): xdg reads the base
+// package otherwise (openspec/changes/archive/2026-12-14-test-env design.md 1 章・7 章): xdg reads the base
 // directories from the Env it is given, and testenv makes the tests' Env.
 var envImporters = []string{"internal/xdg", "internal/testsupport/testenv"}
 

@@ -8,7 +8,7 @@ import (
 )
 
 // The folders come from the Env given, not from the process's environment: the process's
-// own HOME and XDG values differ and lose (openspec/changes/test-env design.md 2 章).
+// own HOME and XDG values differ and lose (openspec/changes/archive/2026-12-14-test-env design.md 2 章).
 func TestDirsReadTheEnv(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

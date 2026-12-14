@@ -19,7 +19,7 @@ import (
 // Every git wire runs is the one in the Env it was given (WithEnv), never the process's:
 // the Env's PATH has a git of the test's own (it notes each run, then runs the real one),
 // which the process's PATH has not, so a call that was not given the Env (it would use
-// env.OS()) runs another git and notes nothing (openspec/changes/test-env tasks.md 2.3).
+// env.OS()) runs another git and notes nothing (openspec/changes/archive/2026-12-14-test-env tasks.md 2.3).
 // The process's PATH is not changed: the tests run in parallel.
 
 // envWithGit is an Env whose PATH has only the test's git, which appends a line to the

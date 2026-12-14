@@ -21,7 +21,7 @@ import (
 )
 
 // The process's environment is read in one place, internal/env, and given down as an
-// env.Env from the entry points (openspec/changes/test-env design.md 2 章, 6 章 1〜3).
+// env.Env from the entry points (openspec/changes/archive/2026-12-14-test-env design.md 2 章, 6 章 1〜3).
 
 // envReaders are the functions that read (or change) the process's environment or find a
 // program in its PATH: only internal/env calls them (6 章 1).
@@ -56,7 +56,7 @@ func TestEnvIsReadInOnePlace(t *testing.T) {
 		bad = append(bad, envUses(fset, f, pkg, rel)...)
 	})
 	report(t, bad, "production code that reads the process's environment or makes a command outside internal/env, "+
-		"or makes env.OS() outside main, wire's newOptions and xdg (openspec/changes/test-env design.md 6 章)")
+		"or makes env.OS() outside main, wire's newOptions and xdg (openspec/changes/archive/2026-12-14-test-env design.md 6 章)")
 }
 
 // productionFiles gives each production file of the module (not a test's, nor
@@ -222,7 +222,7 @@ func f() {
 	if got := envUses(fset, f, "internal/env", "internal/env/p.go"); len(got) != 0 {
 		t.Errorf("internal/env: %q", got)
 	}
-	// gitrepo has no exception left (openspec/changes/test-env tasks.md 2.4).
+	// gitrepo has no exception left (openspec/changes/archive/2026-12-14-test-env tasks.md 2.4).
 	if got := envUses(fset, f, "internal/gitrepo", "internal/gitrepo/p.go"); len(got) != 8 {
 		t.Errorf("gitrepo: found %d, want 8: %q", len(got), got)
 	}
@@ -239,7 +239,7 @@ func f() {
 	}
 }
 
-// git's environment has one rule, gitrepo.Environ (openspec/changes/test-env design.md 6
+// git's environment has one rule, gitrepo.Environ (openspec/changes/archive/2026-12-14-test-env design.md 6
 // 章 5, design-process.md 3.4).
 
 // gitVarFiles are the production files that may write a string beginning with "GIT_": the
@@ -273,7 +273,7 @@ func TestGitEnvironmentIsOneRule(t *testing.T) {
 			bad = append(bad, pkg+": "+fn+" does not give the command Environ's variables")
 		}
 	}
-	report(t, bad, "git's environment made outside gitrepo.Environ (openspec/changes/test-env design.md 6 章 5)")
+	report(t, bad, "git's environment made outside gitrepo.Environ (openspec/changes/archive/2026-12-14-test-env design.md 6 章 5)")
 }
 
 // gitEnvUses are the breaks of git's rule in the file f of the package pkg: a "GIT_…"
@@ -405,7 +405,7 @@ func other(e env.Env) {
 	}
 }
 
-// The tests run in parallel, package by package (openspec/changes/test-env design.md 6 章
+// The tests run in parallel, package by package (openspec/changes/archive/2026-12-14-test-env design.md 6 章
 // 4, design-tests.md 1・4 章).
 
 // parallelPackages are the packages whose tests run in parallel: their tests do not change
@@ -694,7 +694,7 @@ func TestParallelPackages(t *testing.T) {
 			bad = append(bad, pkg+": in serialFiles, not in parallelPackages")
 		}
 	}
-	report(t, bad, "tests of a package that runs in parallel (openspec/changes/test-env design.md 6 章 4): "+
+	report(t, bad, "tests of a package that runs in parallel (openspec/changes/archive/2026-12-14-test-env design.md 6 章 4): "+
 		"call t.Parallel() first, or put the test in serialTests with why")
 }
 
@@ -1599,7 +1599,7 @@ var goneVars = []string{
 
 func TestNoNewPackageVars(t *testing.T) {
 	report(t, packageVarBreaks(funcAndDurationVars(t)),
-		"package variables (openspec/changes/test-env design.md 6 章 6, design-tests.md 3 章)")
+		"package variables (openspec/changes/archive/2026-12-14-test-env design.md 6 章 6, design-tests.md 3 章)")
 }
 
 // packageVarBreaks are the variables found (funcAndDurationVars) that are not in

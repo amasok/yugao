@@ -14,7 +14,7 @@ import (
 
 // noHomeEnv is an Env without HOME (its folders under the test's own), while the process
 // has a HOME of its own (testguard's private folder): what is read must come from the Env
-// (openspec/changes/test-env design.md 2.1).
+// (openspec/changes/archive/2026-12-14-test-env design.md 2.1).
 func noHomeEnv(t *testing.T) env.Env {
 	t.Helper()
 	base := t.TempDir()

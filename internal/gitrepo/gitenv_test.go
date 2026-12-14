@@ -16,7 +16,7 @@ import (
 )
 
 // What git runs with is read from the Env it is given, never from the process
-// (openspec/changes/test-env tasks.md 2.5): the variables that point git at another
+// (openspec/changes/archive/2026-12-14-test-env tasks.md 2.5): the variables that point git at another
 // repository or run a command are taken out of the Env's, and git is the one in the Env's
 // PATH.
 

@@ -42,7 +42,7 @@ func TestGHToken(t *testing.T) {
 }
 
 // gh is found in the Env's PATH and given the Env's variables, not the process's
-// (openspec/changes/test-env tasks.md 1.10).
+// (openspec/changes/archive/2026-12-14-test-env tasks.md 1.10).
 func TestGHTokenReadsTheEnv(t *testing.T) {
 	e, _ := fakeGH(t, "echo \"gho_${YUGAO_GH_SEEN}${YUGAO_GH_PROCESS}\"\n")
 	t.Setenv("YUGAO_GH_PROCESS", "process")

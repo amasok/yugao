@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The opener is found in the Env's PATH, not the process's (openspec/changes/test-env
+// The opener is found in the Env's PATH, not the process's (openspec/changes/archive/2026-12-14-test-env
 // tasks.md 1.10): with an empty PATH nothing is opened, though the process has an opener.
 func TestStartReadsTheEnvPATH(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
