@@ -128,7 +128,8 @@ func (t *ReadTx) LiveChangesOfPR(number int) ([]review.Change, error) {
 }
 
 const snapshotCols = `change_id, number, node_id, state, is_draft, head_oid, base_branch, review_decision, mergeable, merge_state,
-  merge_methods, checks, reviewers, viewer_id, viewer_login, complete, read_at, synced_at, author`
+  merge_methods, checks, reviewers, viewer_id, viewer_login, complete, read_at, synced_at, author,
+  title, body, body_cut, text_read`
 
 // PRSnapshot is the change's pull request as last read, if it was.
 func (t *ReadTx) PRSnapshot(id review.ChangeID) (review.PRSnapshot, bool, error) {
@@ -137,7 +138,8 @@ func (t *ReadTx) PRSnapshot(id review.ChangeID) (review.PRSnapshot, bool, error)
 	var chg, methods, checks, reviewers, readAt, syncedAt, author string
 	err := t.tx.QueryRowContext(t.ctx, `SELECT `+snapshotCols+` FROM pr_snapshots WHERE change_id = ?`, id).Scan(
 		&chg, &s.Number, &s.NodeID, &s.State, &s.IsDraft, &s.HeadOID, &s.BaseBranch, &decision, &mergeable, &mergeState,
-		&methods, &checks, &reviewers, &s.ViewerID, &s.ViewerLogin, &s.Complete, &readAt, &syncedAt, &author)
+		&methods, &checks, &reviewers, &s.ViewerID, &s.ViewerLogin, &s.Complete, &readAt, &syncedAt, &author,
+		&s.Title, &s.Body, &s.BodyCut, &s.TextRead)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, false, nil
 	}
@@ -195,16 +197,25 @@ func (t *Tx) PutPRSnapshot(s review.PRSnapshot) error {
 		}
 		author = string(b)
 	}
-	_, err = t.tx.ExecContext(t.ctx, `INSERT INTO pr_snapshots (`+snapshotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	if !s.TextRead {
+		// A snapshot without the title and body read (#166) does not empty those written.
+		s.Title, s.Body, s.BodyCut = "", "", false
+	}
+	_, err = t.tx.ExecContext(t.ctx, `INSERT INTO pr_snapshots (`+snapshotCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
   ON CONFLICT (change_id) DO UPDATE SET number = excluded.number, node_id = excluded.node_id, state = excluded.state,
   is_draft = excluded.is_draft, head_oid = excluded.head_oid, base_branch = excluded.base_branch,
   review_decision = excluded.review_decision, mergeable = excluded.mergeable, merge_state = excluded.merge_state,
   merge_methods = excluded.merge_methods, checks = excluded.checks, reviewers = excluded.reviewers,
   viewer_id = excluded.viewer_id, viewer_login = excluded.viewer_login, complete = excluded.complete,
-  read_at = excluded.read_at, synced_at = excluded.synced_at, author = excluded.author`,
+  read_at = excluded.read_at, synced_at = excluded.synced_at, author = excluded.author,
+  title = CASE WHEN excluded.text_read THEN excluded.title ELSE pr_snapshots.title END,
+  body = CASE WHEN excluded.text_read THEN excluded.body ELSE pr_snapshots.body END,
+  body_cut = CASE WHEN excluded.text_read THEN excluded.body_cut ELSE pr_snapshots.body_cut END,
+  text_read = CASE WHEN excluded.text_read THEN excluded.text_read ELSE pr_snapshots.text_read END`,
 		s.ChangeID, s.Number, s.NodeID, s.State, s.IsDraft, s.HeadOID, s.BaseBranch, nullStr(s.ReviewDecision),
 		nullStr(s.Mergeable), nullStr(s.MergeState), string(methods), string(checks), string(reviewers),
-		s.ViewerID, s.ViewerLogin, s.Complete, fmtTime(s.ReadAt), fmtTime(s.SyncedAt), author)
+		s.ViewerID, s.ViewerLogin, s.Complete, fmtTime(s.ReadAt), fmtTime(s.SyncedAt), author,
+		s.Title, s.Body, s.BodyCut, s.TextRead)
 	return err
 }
 

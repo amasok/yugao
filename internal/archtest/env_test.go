@@ -564,6 +564,7 @@ var serialTests = map[string]map[string]string{
 		"TestMigration12AddsHeadRepoAndKeepsTheChanges":            storeMigrations,
 		"TestMigration12StoreRefusedByAnOlderBuild":                storeMigrations,
 		"TestMigration12FailureLeavesVersion11":                    storeMigrations,
+		"TestMigration13KeepsTheOutboxAndSnapshots":                storeMigrations,
 		"TestOpenCreatesAndMigrates":                               storeMigrations,
 		"TestOpenAppliesOnlyNewMigrations":                         storeMigrations,
 		"TestOpenNewerSchemaFails":                                 storeMigrations,
