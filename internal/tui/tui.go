@@ -138,7 +138,9 @@ type Model struct {
 	// place (the pointer stays, so that every diff screen on the stack is this one).
 	dview *diffView
 	ovOff int // the overview's scroll
-	prev  *previewState
+	// pview is the open change's preview screen (preview.go), kept like dview: p opens it
+	// where it was left on the same file.
+	pview *previewView
 
 	mdr *mdrender.Renderer
 	md  mdState
@@ -193,7 +195,7 @@ func New(ctx context.Context, opt Options) *Model {
 		mdr = mdrender.New()
 	}
 	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: stackOf(scrList),
-		lastTurn: map[string]string{}, tookBack: map[string]bool{}, dview: newDiffView(), mdr: mdr}
+		lastTurn: map[string]string{}, tookBack: map[string]bool{}, dview: newDiffView(), pview: &previewView{}, mdr: mdr}
 	if opt.LocalBase != "" {
 		m.setStatus(opt.LocalBase)
 	}
@@ -361,7 +363,7 @@ func (m *Model) open(id string) tea.Cmd {
 		// the open change's one all the same.
 		*m.dview = *newDiffView()
 		m.ovOff = 0
-		m.prev = nil
+		m.pview.clear()
 	}
 	if m.changeID != id {
 		m.gh.sel, m.gh.head, m.gh.headKey, m.gh.headErr = 0, nil, "", ""
@@ -687,8 +689,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.listKey(s)
 	case scrOverview:
 		return m.overviewKey(s)
-	case scrPreview:
-		return m.previewKey(s)
 	}
 	return nil
 }

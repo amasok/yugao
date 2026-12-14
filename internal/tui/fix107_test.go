@@ -21,15 +21,15 @@ func TestPreviewPagesPastALongBlock(t *testing.T) {
 	for _, key := range []string{"ctrl+f", "ctrl+d"} {
 		m := diffModel([]readmodel.DiffFile{{Path: "a.md", Status: "modified"}})
 		m.height = 14 // a screen much shorter than the block
-		m.prev = &previewState{path: "a.md", doc: doc}
-		m.push(scrPreview)
+		m.pview = &previewView{path: "a.md", doc: doc}
+		m.pushView(m.pview)
 		screenOf(m)
 		m.key(keyMsg("j")) // onto the code block
 		screenOf(m)
-		code := m.prev.block
+		code := m.pview.block
 		m.key(keyMsg(key))
 		screenOf(m)
-		if m.prev.block == code {
+		if m.pview.block == code {
 			t.Errorf("%s stayed on the long block %d", key, code)
 		}
 	}

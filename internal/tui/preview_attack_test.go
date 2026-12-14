@@ -451,8 +451,8 @@ func previewOf(t *testing.T, src string, f readmodel.DiffFile, ths ...readmodel.
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.prev = &previewState{path: f.Path, doc: doc}
-	m.push(scrPreview)
+	m.pview = &previewView{path: f.Path, doc: doc}
+	m.pushView(m.pview)
 	return m, screenOf(m)
 }
 
@@ -574,8 +574,8 @@ func TestPreviewFileKinds(t *testing.T) {
 func TestPreviewStaleHeadTakesNoComment(t *testing.T) {
 	t.Parallel()
 	m := loadedPreview(t, "one\n\ntwo\n", "one\n\ntwo\n\nadded\n")
-	m.prev.headOID = strings.Repeat("0", 40)
-	m.prev.key = ""
+	m.pview.headOID = strings.Repeat("0", 40)
+	m.pview.built = ""
 	press(m, "G", "c")
 	if m.input != nil {
 		t.Fatalf("a comment was opened on a stale preview: %q", m.input.title)
@@ -589,7 +589,7 @@ func TestPreviewStaleHeadTakesNoComment(t *testing.T) {
 func TestPreviewRereadsAtMostTwice(t *testing.T) {
 	t.Parallel()
 	m := loadedPreview(t, "one\n", "one\n\ntwo\n")
-	p := m.prev
+	p := m.pview
 	reads := 0
 	for i := 0; i < 6; i++ {
 		msg := previewMsg{seq: p.seq, path: p.path, head: strings.Repeat("1", 40), doc: p.doc}

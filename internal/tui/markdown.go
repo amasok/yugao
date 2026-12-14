@@ -137,7 +137,7 @@ func (m *Model) showsMD() bool {
 		return false
 	}
 	if m.input != nil {
-		if m.input.preview || m.cur() == scrPreview {
+		if m.input.preview {
 			return true
 		}
 		// The screen kept in sight under the input (underView) draws its Markdown there.
@@ -149,7 +149,7 @@ func (m *Model) showsMD() bool {
 		return v.showsMD(m)
 	}
 	switch m.cur() {
-	case scrOverview, scrPreview:
+	case scrOverview:
 		return true
 	}
 	return false
