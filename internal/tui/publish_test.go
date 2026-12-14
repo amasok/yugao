@@ -46,6 +46,8 @@ func newPubFixture(t *testing.T) *pubFixture {
 	if out, err := exec.Command("git", "init", "-q", "--bare", bare).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
+	// GitHub has the base: an approval to publish binds a base GitHub has (ADR 0100).
+	r.Git("push", "-q", bare, "main:refs/heads/main")
 	gitrepo.RedirectRepoForTests(t, r.Dir, originURL, bare)
 	f := &pubFixture{bare: bare, fake: fakegithub.New(t)}
 	f.pulls = f.fake.ServePulls("octo", "hello")
