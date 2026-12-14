@@ -12,7 +12,7 @@ import (
 func TestAttackWhyNotWebEdit(t *testing.T) {
 	t.Parallel()
 	mk := func(e readmodel.ApprovalEdit, gh *readmodel.WebGitHub) app.WebScreenIn {
-		in := app.WebScreenIn{Screen: readmodel.WebScreen{ApprovalScreen: readmodel.ApprovalScreen{
+		in := app.WebScreenIn{Screen: readmodel.WebScreen{ApprovalScreen: readmodel.ApprovalScreen{Opens: true,
 			Sends: []readmodel.ApprovalSend{{Op: "update_pr", Edit: &e}}}}}
 		in.Screen.GitHub = gh
 		return in
