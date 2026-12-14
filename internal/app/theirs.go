@@ -163,7 +163,7 @@ func (s *Sync) FindTheirs(ctx context.Context, number int) (string, bool, error)
 	var ok bool
 	err := s.store.View(ctx, func(tx ReadTx) error {
 		c, found, err := tx.LiveTheirs(number)
-		id, ok = c.ID, found
+		id, ok = string(c.ID), found
 		return err
 	})
 	return id, ok, err
@@ -314,7 +314,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 	if err != nil {
 		return review.Change{}, res, err
 	}
-	id, err := s.newID(review.PrefixChange)
+	id, err := s.newChangeID()
 	if err != nil {
 		return review.Change{}, res, err
 	}
@@ -637,7 +637,7 @@ func (s *Sync) hasFetched(ctx context.Context, number int, read review.PRRead, f
 // nothing is done: the next sync or start of another person's pull request does it (the
 // other may be fetching this very pull request). The refs of pull requests with no open
 // change (a close that met the lock held, a start that failed after its fetch) go then too.
-func (s *Sync) keepTheirs(ctx context.Context, id string, res *readmodel.SyncResult) {
+func (s *Sync) keepTheirs(ctx context.Context, id review.ChangeID, res *readmodel.SyncResult) {
 	if s.theirs == nil {
 		return
 	}
@@ -693,7 +693,7 @@ func (s *Sync) dropLeftRefs(ctx context.Context, res *readmodel.SyncResult) {
 }
 
 // keepLocked is keepTheirs with the send lock held.
-func (s *Sync) keepLocked(ctx context.Context, id string, res *readmodel.SyncResult) {
+func (s *Sync) keepLocked(ctx context.Context, id review.ChangeID, res *readmodel.SyncResult) {
 	var c review.Change
 	var ths []review.Thread
 	var live bool

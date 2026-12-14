@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -30,9 +31,10 @@ var (
 // Everything but the current branch is read through its common directory (--git-dir), so
 // that every worktree of the repository reads the same refs.
 type Repo struct {
-	dir    string // the directory yugao started in
-	common string // the common directory, absolute, without symbolic links
-	bare   bool   // the common directory is a bare repository (dir is in a worktree of it)
+	dir    string          // the directory yugao started in
+	common string          // the common directory, absolute, without symbolic links
+	loc    repopath.Common // the same, as the checked path handed to the store
+	bare   bool            // the common directory is a bare repository (dir is in a worktree of it)
 	env    env.Env
 }
 
@@ -53,10 +55,11 @@ func Open(ctx context.Context, e env.Env, dir string) (*Repo, error) {
 	if !filepath.IsAbs(common) {
 		return nil, ErrOldGit
 	}
-	if common, err = filepath.EvalSymlinks(common); err != nil {
+	loc, err := repopath.ResolveCommon(common)
+	if err != nil {
 		return nil, err
 	}
-	r := &Repo{dir: dir, common: common, env: e}
+	r := &Repo{dir: dir, common: loc.String(), loc: loc, env: e}
 	bare, err := r.git(ctx, "rev-parse", "--is-bare-repository")
 	if err != nil {
 		return nil, err
@@ -94,8 +97,9 @@ func (r *Repo) LocalBase(ctx context.Context, remote string) bool {
 	return err == nil && strings.TrimSpace(out) == ""
 }
 
-// CommonDir is the repository's common directory (the store lives under it).
-func (r *Repo) CommonDir() string { return r.common }
+// CommonDir is the repository's common directory (the store lives under it), its links
+// resolved when Open found it.
+func (r *Repo) CommonDir() repopath.Common { return r.loc }
 
 // git runs git on the common directory.
 func (r *Repo) git(ctx context.Context, args ...string) (string, error) {

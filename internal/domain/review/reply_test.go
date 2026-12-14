@@ -20,7 +20,7 @@ func ghThread() Thread {
 }
 
 func ghc(login string, at int, f func(*GHComment)) Comment {
-	c := Comment{ID: "cm_" + login, Author: actor.Actor("github:" + login), State: SentLocal, Body: "直して",
+	c := Comment{ID: CommentID("cm_" + login), Author: actor.Actor("github:" + login), State: SentLocal, Body: "直して",
 		Origin: OriginGitHub, CreatedAt: r0.Add(time.Duration(at) * time.Minute),
 		GH: GHComment{Kind: KindReviewComment, AuthorType: "User", Insider: true}}
 	if f != nil {

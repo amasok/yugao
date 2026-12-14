@@ -22,28 +22,28 @@ type opener struct {
 func openers() []opener {
 	return []opener{
 		{"OpenInRepo", func(c string) error {
-			s, err := OpenInRepo(bg, c)
+			s, err := OpenInRepo(bg, foundAt(c))
 			if err == nil {
 				s.Close()
 			}
 			return err
 		}},
 		{"OpenExisting", func(c string) error {
-			s, err := OpenExisting(bg, c)
+			s, err := OpenExisting(bg, foundAt(c))
 			if err == nil {
 				s.Close()
 			}
 			return err
 		}},
 		{"OpenMigrateFrom", func(c string) error {
-			s, err := OpenMigrateFrom(bg, c, 0)
+			s, err := OpenMigrateFrom(bg, foundAt(c), 0)
 			if err == nil {
 				s.Close()
 			}
 			return err
 		}},
 		{"OpenReadOnly", func(c string) error {
-			r, err := OpenReadOnly(bg, c)
+			r, err := OpenReadOnly(bg, foundAt(c))
 			if err == nil {
 				r.Close()
 			}
@@ -114,7 +114,7 @@ func TestAttackHardLinkOpenInRepoNoWrite(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := sum(t, other)
-			if s, err := OpenInRepo(bg, c); err == nil {
+			if s, err := OpenInRepo(bg, foundAt(c)); err == nil {
 				s.Close()
 				t.Fatal("opened")
 			}

@@ -20,13 +20,13 @@ func TestSymlinkFolderRefusedInEnglish(t *testing.T) {
 	if err := os.Symlink(real, filepath.Join(c, DirName)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := OpenExisting(bg, c)
+	_, err := OpenExisting(bg, foundAt(c))
 	var pe *PlaceError
 	if !errors.As(err, &pe) || pe.why != tWhySymlink {
 		t.Fatalf("OpenExisting = %v, want a PlaceError of a symbolic link", err)
 	}
 	noJapanese(t, "error", err.Error())
-	if _, err := OpenInRepo(bg, c); err == nil {
+	if _, err := OpenInRepo(bg, foundAt(c)); err == nil {
 		t.Fatal("OpenInRepo opened a linked folder")
 	} else {
 		noJapanese(t, "OpenInRepo", err.Error())

@@ -42,7 +42,7 @@ type PRLink struct {
 // PRLinks reads a change's signed PR link. A link that is missing or whose signature does
 // not check out is an error (ErrNoPRLink, or the checker's).
 type PRLinks interface {
-	LinkedPR(ctx context.Context, changeID string) (PRLink, error)
+	LinkedPR(ctx context.Context, changeID review.ChangeID) (PRLink, error)
 }
 
 // FFRemote reads a pull request on GitHub again (read only; ghsync.Sender).
@@ -136,10 +136,10 @@ func (f *FastForward) PrepareFastForward(ctx context.Context, by actor.Actor, ch
 		return out, err
 	}
 	out = readmodel.FFPreview{
-		ChangeID: c.ID, Repo: termsafe.Visible(link.Owner + "/" + link.Name), PRNumber: link.Number,
+		ChangeID: string(c.ID), Repo: termsafe.Visible(link.Owner + "/" + link.Name), PRNumber: link.Number,
 		Branch: c.HeadBranch, LocalOID: local, RemoteOID: head.HeadOID, URL: termsafe.Visible(url),
 		CheckedOut: wt.CheckedOut, Commits: []readmodel.FFCommit{},
-		Request: outbox.FFRequest{ChangeID: c.ID, Branch: c.HeadBranch, URL: url, Allowed: allowed,
+		Request: outbox.FFRequest{ChangeID: string(c.ID), Branch: c.HeadBranch, URL: url, Allowed: allowed,
 			RemoteOID: head.HeadOID, LocalOID: local, Runs: runs, CheckedOut: wt.CheckedOut, Worktree: wt.Path},
 	}
 	if wt.CheckedOut && wtErr == nil {
@@ -179,7 +179,7 @@ func (f *FastForward) PrepareFastForward(ctx context.Context, by actor.Actor, ch
 
 // loadFF reads a published change and the repository, refusing one with an operation of
 // the outbox not finished.
-func (f *FastForward) loadFF(ctx context.Context, id string) (review.Change, review.RepoMeta, error) {
+func (f *FastForward) loadFF(ctx context.Context, id review.ChangeID) (review.Change, review.RepoMeta, error) {
 	var c review.Change
 	var m review.RepoMeta
 	err := f.store.View(ctx, func(tx ReadTx) error {
@@ -301,7 +301,11 @@ func (f *FastForward) RunFastForward(ctx context.Context, by actor.Actor, p read
 		return res, err
 	}
 	defer unlock()
-	if _, _, err := f.loadFF(ctx, p.ChangeID); err != nil {
+	id, err := storedChange(p.ChangeID)
+	if err != nil {
+		return res, err
+	}
+	if _, _, err := f.loadFF(ctx, id); err != nil {
 		return res, err
 	}
 	if err := f.git.CleanFastForward(ctx); err != nil {
@@ -316,7 +320,7 @@ func (f *FastForward) RunFastForward(ctx context.Context, by actor.Actor, p read
 		return res, nil
 	}
 	res.Done = true
-	if _, err := f.refresh(ctx, by, p.ChangeID); err != nil {
+	if _, err := f.refreshStored(ctx, by, p.ChangeID); err != nil {
 		res.Warnings = append(res.Warnings, tFFRefreshFailed.F(i18n.Default(), termsafe.String(i18n.Message(i18n.Default(), err))))
 	}
 	return res, nil

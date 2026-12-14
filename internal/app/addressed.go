@@ -38,7 +38,7 @@ func (r *Review) MarkAddressed(ctx context.Context, by actor.Actor, threadRef st
 			return review.Thread{}, inputErr("body", err)
 		}
 	}
-	cmID, err := r.newID(review.PrefixComment)
+	cmID, err := r.newCommentID()
 	if err != nil {
 		return review.Thread{}, err
 	}
@@ -136,7 +136,7 @@ func (r *Review) addressable(tx ReadTx, by actor.Actor, ref string, comment bool
 
 // fixCommits are the whole oids of revs, each a commit of the change's range that is not a
 // merge, and the head the range was read at.
-func (d *deps) fixCommits(ctx context.Context, changeID string, revs []string) ([]string, string, error) {
+func (d *deps) fixCommits(ctx context.Context, changeID review.ChangeID, revs []string) ([]string, string, error) {
 	var c review.Change
 	if err := d.store.View(ctx, func(tx ReadTx) error {
 		var err error

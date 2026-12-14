@@ -83,30 +83,6 @@ type Options struct {
 	LocalBase, LocalBaseMark string
 }
 
-// screen is one of the TUI's screens.
-type screen int
-
-const (
-	scrList screen = iota
-	scrOverview
-	scrDiff
-	scrFiles
-	scrThreads
-	scrThread
-	scrPreview
-	scrPublish     // the confirmation screen (design.md 3.7)
-	scrFastForward // the fast-forward's screen (design.md 5.7)
-	scrResponse    // a GitHub thread's response screen (design.md 5.3)
-	scrSend        // the screen to send the replies (design.md 5.4)
-	scrMerge       // the screen to merge (design.md 5.5)
-	// scrReviewSend is the screen to send the review of another person's pull request
-	// (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
-	scrReviewSend
-	// scrAsk is the question to the agent of [agent]: waiting, then its answer
-	// (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章, agentask.go).
-	scrAsk
-)
-
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
 // same model.
 type Model struct {
@@ -131,21 +107,24 @@ type Model struct {
 	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
 	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
 
-	// The screens' state.
-	list     listState
-	diffv    diffState
-	rng      rangeState
-	threadID string
-	threadOf int // the thread screen's scroll
-	ovOff    int // the overview's scroll
-	prev     *previewState
+	// The screens' state (the list's is the bottom of the stack, theList).
+	//
+	// oview is the open change's overview (overview.go), kept like dview: opening another
+	// change clears it in place.
+	oview *overviewView
+	// dview is the open change's diff screen (diff.go): d and F open this one, so that it
+	// is where it was left when it is opened again; opening another change clears it in
+	// place (the pointer stays, so that every diff screen on the stack is this one).
+	dview *diffView
+	// pview is the open change's preview screen (preview.go), kept like dview: p opens it
+	// where it was left on the same file.
+	pview *previewView
 
 	mdr *mdrender.Renderer
 	md  mdState
 
 	gh      ghState           // the pull requests (github.go)
 	others  *othersPick       // O's list of the others' pull requests (theirs.go)
-	resp    respState         // the response screen (response.go)
 	paste   map[string]string // change id → the line to paste to the agent after a hand-off
 	sending bool              // the outbox is being sent
 	// inflight counts the writes running (track): going back to the cross-repo view waits
@@ -193,8 +172,8 @@ func New(ctx context.Context, opt Options) *Model {
 	if mdr == nil {
 		mdr = mdrender.New()
 	}
-	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: stackOf(scrList),
-		lastTurn: map[string]string{}, tookBack: map[string]bool{}, diffv: diffState{anchor: -1}, mdr: mdr}
+	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: []view{&listView{}},
+		lastTurn: map[string]string{}, tookBack: map[string]bool{}, oview: newOverviewView(), dview: newDiffView(), pview: &previewView{}, mdr: mdr}
 	if opt.LocalBase != "" {
 		m.setStatus(opt.LocalBase)
 	}
@@ -230,16 +209,11 @@ func (m *Model) openWebKeys() tea.Cmd {
 	return cmd
 }
 
-func (m *Model) cur() screen { return m.top().id() }
-
-// push opens the legacy screen s on top (a screenView opens with pushView).
-func (m *Model) push(s screen) { m.pushView(legacy(s)) }
-
 func (m *Model) pop() {
 	if len(m.stack) > 1 {
 		m.stack = m.stack[:len(m.stack)-1]
 	}
-	if m.cur() == scrList {
+	if onTop[*listView](m) {
 		m.changeID, m.ov = "", nil
 	}
 }
@@ -358,16 +332,17 @@ func (m *Model) reload() tea.Cmd {
 func (m *Model) open(id string) tea.Cmd {
 	if m.changeID != id {
 		m.ov, m.commits, m.diff, m.stats, m.gitKey, m.gitBusy, m.gitErr = nil, nil, nil, nil, "", "", ""
-		m.diffv = diffState{anchor: -1}
-		m.rng = rangeState{}
-		m.ovOff = 0
-		m.prev = nil
+		// In place: a diff screen still on the stack (opened while a start was on its way) is
+		// the open change's one all the same.
+		*m.dview = *newDiffView()
+		m.oview.off, m.oview.sel = 0, 0
+		m.pview.clear()
 	}
 	if m.changeID != id {
-		m.gh.sel, m.gh.head, m.gh.headKey, m.gh.headErr = 0, nil, "", ""
+		m.gh.head, m.gh.headKey, m.gh.headErr = nil, "", ""
 	}
 	m.changeID = id
-	m.push(scrOverview)
+	m.pushView(m.oview)
 	return tea.Batch(m.loadOverview(), m.syncOnOpen(id))
 }
 
@@ -431,8 +406,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ov = &ov
 		m.ovGen++
 		m.fillFixSubjects()
-		if n := len(m.selectable()); m.gh.sel >= n {
-			m.gh.sel = max(n-1, 0)
+		// Every overview on the stack: the Model's one (oview), and a test's own.
+		n := len(m.selectable())
+		m.oview.clampSel(n)
+		for _, v := range m.stack {
+			if o, ok := v.(*overviewView); ok {
+				o.clampSel(n)
+			}
 		}
 		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false))
 	case syncMsg:
@@ -478,7 +458,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if f := m.diffFile(); f != nil && !m.inRange() {
 			for i := range d.Files {
 				if d.Files[i].Path == f.Path {
-					m.diffv.file = i
+					m.dview.file = i
 					break
 				}
 			}
@@ -492,7 +472,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			add, del := fileStats(f)
 			m.stats[i] = [2]int{add, del}
 		}
-		m.diffv.clamp(m)
+		m.dview.clamp(m)
 		return m, m.previewHeadMoved()
 	case tickMsg:
 		return m, m.readDV()
@@ -625,7 +605,9 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 		}
 		m.lastTurn[it.ID] = it.Turn
 	}
-	m.list.clamp(m)
+	if l := m.theList(); l != nil {
+		l.clamp(m)
+	}
 }
 
 // key handles a key: the dialog on top first, then the screen's keys.
@@ -657,8 +639,10 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if m.others != nil {
 		return m.othersKey(s)
 	}
-	if m.cur() == scrList && m.list.filtering {
-		return m.list.filterKey(m, k)
+	if v, ok := m.top().(grabView); ok {
+		if cmd, took := v.grab(m, k); took {
+			return cmd
+		}
 	}
 	m.banner = ""
 	m.status = ""
@@ -674,29 +658,12 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		// The approved operations are sent after the change is read again (design.md 7.3).
 		// A published change's pull request is read again too.
 		var sync tea.Cmd
-		if m.ov != nil && m.cur() != scrList && m.ov.State == "published" && m.ov.GH != nil && !m.ov.GH.LinkUnverified {
+		if m.ov != nil && !onTop[*listView](m) && m.ov.State == "published" && m.ov.GH != nil && !m.ov.GH.LinkUnverified {
 			sync = m.syncChange(m.ov.ID, false)
 		}
 		return tea.Batch(m.refreshThen(func(m *Model) tea.Cmd { return m.send() }), sync)
 	}
-	if v, ok := m.top().(screenView); ok {
-		return v.key(m, s)
-	}
-	switch m.cur() {
-	case scrList:
-		return m.listKey(s)
-	case scrOverview:
-		return m.overviewKey(s)
-	case scrDiff:
-		return m.diffKey(s)
-	case scrThread:
-		return m.threadKey(s)
-	case scrPreview:
-		return m.previewKey(s)
-	case scrResponse:
-		return m.responseKey(s)
-	}
-	return nil
+	return m.top().key(m, s)
 }
 
 // confirmState is a yes/no question in the footer.

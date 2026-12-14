@@ -324,7 +324,7 @@ func (m *Model) startPlanned(head string) tea.Cmd {
 	m.setStatus(termsafe.Visible(head) + " のレビューを始めています…")
 	return m.track(func() tea.Msg {
 		c, err := rv.StartReview(m.ctx, me, app.StartInput{Head: head, Title: head})
-		return plannedStartedMsg{head: head, id: c.ID, err: err}
+		return plannedStartedMsg{head: head, id: string(c.ID), err: err}
 	})
 }
 

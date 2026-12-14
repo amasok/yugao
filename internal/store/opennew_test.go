@@ -17,7 +17,7 @@ import (
 func TestOpenNew(t *testing.T) {
 	t.Parallel()
 	c := common(t)
-	s, err := OpenNew(context.Background(), c)
+	s, err := OpenNew(context.Background(), foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestOpenNew(t *testing.T) {
 	if fi, err := os.Lstat(filepath.Join(c, DirName)); err != nil || fi.Mode().Perm() != 0o700 {
 		t.Errorf("yugao/: %v %v", fi, err)
 	}
-	if _, err := OpenNew(context.Background(), c); !errors.Is(err, ErrNotNew) {
+	if _, err := OpenNew(context.Background(), foundAt(c)); !errors.Is(err, ErrNotNew) {
 		t.Errorf("second: %v", err)
 	}
 }
@@ -55,10 +55,10 @@ func TestOpenNewInAFolderWithoutAStore(t *testing.T) {
 				t.Fatal(err)
 			}
 			put(t, dir)
-			if _, err := OpenExisting(context.Background(), c); !errors.Is(err, ErrNoData) {
+			if _, err := OpenExisting(context.Background(), foundAt(c)); !errors.Is(err, ErrNoData) {
 				t.Fatalf("OpenExisting: %v", err)
 			}
-			s, err := OpenNew(context.Background(), c)
+			s, err := OpenNew(context.Background(), foundAt(c))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -72,7 +72,7 @@ func TestOpenNewInAFolderWithoutAStore(t *testing.T) {
 					t.Errorf("backups/old.db = %q, %v", b, err)
 				}
 			}
-			if _, err := OpenNew(context.Background(), c); !errors.Is(err, ErrNotNew) {
+			if _, err := OpenNew(context.Background(), foundAt(c)); !errors.Is(err, ErrNotNew) {
 				t.Errorf("second: %v", err)
 			}
 		})
@@ -93,7 +93,7 @@ func TestOpenNewRefusesWhatIsThere(t *testing.T) {
 				t.Fatal(err)
 			}
 			put(t, dir)
-			if _, err := OpenNew(context.Background(), c); !errors.Is(err, ErrNotNew) {
+			if _, err := OpenNew(context.Background(), foundAt(c)); !errors.Is(err, ErrNotNew) {
 				t.Fatalf("err = %v", err)
 			}
 			ents, _ := os.ReadDir(dir)
@@ -137,7 +137,7 @@ func TestOpenNewRefusesWhatIsWrittenAfter(t *testing.T) {
 			c := common(t)
 			o := osOpening()
 			o.open = func() { put(t, Path(c)) }
-			s, oerr := o.openRepoStore(context.Background(), c, true)
+			s, oerr := o.openRepoStore(context.Background(), foundAt(c), true)
 			if oerr == nil {
 				s.Close()
 				t.Fatal("opened")

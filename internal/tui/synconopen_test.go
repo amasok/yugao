@@ -71,7 +71,7 @@ func TestDueSyncsWhileUnknown(t *testing.T) {
 		m.gh.synced["chg_1"] = now.Add(-40 * time.Second)
 		if tc.open {
 			m.ov = &readmodel.Overview{BoardItem: it}
-			m.push(scrOverview)
+			m.pushView(m.oview)
 		}
 		if got := m.dueSyncs() != nil; got != tc.want {
 			t.Errorf("%s: syncs = %v, want %v", tc.name, got, tc.want)

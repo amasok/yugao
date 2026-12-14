@@ -49,11 +49,11 @@ func TestCLIFixCommits(t *testing.T) {
 	r.Write("a.go", "1\n2\nthree\nfour\n5\n")
 	fix := r.Commit("fix: four\n\nYugao-Thread: th_NOPE")
 
-	if _, err := cliText("thread", "addressed", th.ID); err == nil {
+	if _, err := cliText("thread", "addressed", string(th.ID)); err == nil {
 		t.Error("addressed with neither a commit nor a body")
 	}
 	var marked readmodel.AddressedResult
-	cliJSON(t, "", &marked, "thread", "addressed", th.ID, "--commit", fix[:9])
+	cliJSON(t, "", &marked, "thread", "addressed", string(th.ID), "--commit", fix[:9])
 	if marked.Thread.State != "addressed" || len(marked.Thread.FixCommits) != 1 || marked.Thread.FixCommits[0].OID != fix ||
 		marked.Thread.FixCommits[0].Source != "explicit" || marked.NextAction == "" {
 		t.Fatalf("addressed = %+v", marked)
@@ -64,11 +64,11 @@ func TestCLIFixCommits(t *testing.T) {
 	}
 
 	var d readmodel.Diff
-	cliJSON(t, "", &d, "diff", "--range", "thread", "--thread", th.ID)
+	cliJSON(t, "", &d, "diff", "--range", "thread", "--thread", string(th.ID))
 	if len(d.Files) != 1 || d.HeadOID != fix || d.BaseOID == "" {
 		t.Fatalf("diff --range thread = %+v", d)
 	}
-	if text, err := cliText("diff", "--range", "thread", "--thread", th.ID); err != nil || !strings.Contains(text, "# 修正コミット "+d.BaseOID+".."+fix) {
+	if text, err := cliText("diff", "--range", "thread", "--thread", string(th.ID)); err != nil || !strings.Contains(text, "# 修正コミット "+d.BaseOID+".."+fix) {
 		t.Errorf("diff --range thread = %v\n%s", err, text)
 	}
 	if _, err := cliText("diff", "--range", "bogus"); err == nil {

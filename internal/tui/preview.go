@@ -28,9 +28,12 @@ const (
 
 const noLineComment = "差分と重ならないブロックには行のコメントを付けられません。全体のコメントは C"
 
-// previewState is the preview's file and place.
-type previewState struct {
-	path        string
+// previewView is the preview screen (a view, an mdView and an underView, view.go): its
+// file and place. The Model keeps the open change's one (Model.pview), so that p opens it
+// where it was left when it shows the same file; another file, or another change, clears it
+// in place (the pointer stays, so that every preview screen on the stack is this one).
+type previewView struct {
+	path        string // the file ("" before a preview is opened)
 	pathAltered bool   // the path is shown other than it is (readmodel)
 	seq         int    // numbers the reads, so that an older one is dropped
 	loading     bool   // a read runs
@@ -54,11 +57,18 @@ type previewState struct {
 	thread string
 	off    int
 
-	key   string // what rows were made for
+	built string // what rows were made for
 	rows  []prow
 	marks []blockMark
 	bw    int // the width blocks are drawn at
 }
+
+// showsMD: the preview draws its blocks as Markdown, under an input too.
+func (*previewView) showsMD(*Model) bool { return true }
+
+// clear forgets the file and the place, keeping the count of the reads so that one still on
+// its way is dropped.
+func (p *previewView) clear() { *p = previewView{seq: p.seq} }
 
 // blockText is a block's lines; done when nothing more is to be drawn for it.
 type blockText struct {
@@ -147,16 +157,17 @@ func (m *Model) openPreview() tea.Cmd {
 		return nil
 	}
 	line := 0
-	if d := &m.diffv; d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
+	if d := m.dview; d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
 		line = d.rows[d.cursor].line.New
 	}
 	var cmd tea.Cmd
-	if p := m.prev; p == nil || p.path != f.Path || (p.err != "" && !p.loading) ||
+	p := m.pview
+	if p.path != f.Path || (p.err != "" && !p.loading) ||
 		(!p.loading && m.diff != nil && p.loadedFor != m.diff.HeadOID) {
-		m.prev = &previewState{path: f.Path, pathAltered: f.PathAltered}
+		p.clear()
+		p.path, p.pathAltered = f.Path, f.PathAltered
 		cmd = m.loadPreview()
 	}
-	p := m.prev
 	p.thread = ""
 	if line > 0 {
 		if p.doc != nil {
@@ -165,13 +176,13 @@ func (m *Model) openPreview() tea.Cmd {
 			p.wantLine = line
 		}
 	}
-	m.push(scrPreview)
+	m.pushView(p)
 	return cmd
 }
 
 // loadPreview reads the file and splits it into blocks off the UI's goroutine.
 func (m *Model) loadPreview() tea.Cmd {
-	p := m.prev
+	p := m.pview
 	p.seq++
 	p.loading = true
 	p.loadedFor = ""
@@ -204,11 +215,11 @@ func previewErr(err error) string {
 
 // gotPreview keeps a read file.
 func (m *Model) gotPreview(msg previewMsg) tea.Cmd {
-	p := m.prev
-	if p == nil || msg.path != p.path || msg.seq != p.seq {
+	p := m.pview
+	if p.path == "" || msg.path != p.path || msg.seq != p.seq {
 		return nil
 	}
-	p.loading, p.key = false, ""
+	p.loading, p.built = false, ""
 	if msg.err != nil {
 		p.doc, p.headOID, p.err = nil, "", previewErr(msg.err)
 		return nil
@@ -233,8 +244,8 @@ func (m *Model) gotPreview(msg previewMsg) tea.Cmd {
 
 // previewHeadMoved reads the file again when a new diff came for another head.
 func (m *Model) previewHeadMoved() tea.Cmd {
-	p := m.prev
-	if p == nil || p.loading || m.diff == nil || p.loadedFor == m.diff.HeadOID {
+	p := m.pview
+	if p.path == "" || p.loading || m.diff == nil || p.loadedFor == m.diff.HeadOID {
 		return nil
 	}
 	p.retries = 0
@@ -344,11 +355,11 @@ func previewMarks(blocks []mdrender.Block, f *readmodel.DiffFile) ([]blockMark, 
 
 // previewFile is the diff's file the preview shows (nil when the diff has it not).
 func (m *Model) previewFile() *readmodel.DiffFile {
-	if m.diff == nil || m.prev == nil {
+	if m.diff == nil || m.pview.path == "" {
 		return nil
 	}
 	for i := range m.diff.Files {
-		if m.diff.Files[i].Path == m.prev.path {
+		if m.diff.Files[i].Path == m.pview.path {
 			return &m.diff.Files[i]
 		}
 	}
@@ -356,7 +367,7 @@ func (m *Model) previewFile() *readmodel.DiffFile {
 }
 
 // srcOf is what to draw for block i, kept for the blocks asked for lately.
-func (p *previewState) srcOf(i int) string {
+func (p *previewView) srcOf(i int) string {
 	if s, ok := p.src[i]; ok {
 		return s
 	}
@@ -370,7 +381,7 @@ func (p *previewState) srcOf(i int) string {
 
 // blockLines are block i's lines as last made: drawn when they were, raw otherwise. They
 // never ask the renderer, so laying out the whole file costs no drawing and no source.
-func (p *previewState) blockLines(i int, raw bool) []string {
+func (p *previewView) blockLines(i int, raw bool) []string {
 	if t, ok := p.text[i]; ok {
 		return t.lines
 	}
@@ -381,7 +392,7 @@ func (p *previewState) blockLines(i int, raw bool) []string {
 
 // refresh takes block i's drawing when the renderer has it, and asks for it when it has
 // not. It reports whether the block's lines changed.
-func (p *previewState) refresh(m *Model, i int) bool {
+func (p *previewView) refresh(m *Model, i int) bool {
 	t, ok := p.text[i]
 	if ok && t.done {
 		return false
@@ -401,23 +412,23 @@ func (p *previewState) refresh(m *Model, i int) bool {
 }
 
 // build makes the preview's rows when what they show changed.
-func (p *previewState) build(m *Model) {
+func (p *previewView) build(m *Model) {
 	if p.doc == nil {
 		p.rows = nil
 		return
 	}
 	w := max(m.width, 20)
-	raw := m.rawMD(scrPreview)
+	raw := rawMD[*previewView](m)
 	p.bw = max(w-5, 10)
 	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.opt.Theme); tk != p.textKey || p.text == nil {
 		p.textKey, p.text = tk, map[int]blockText{}
 		p.textVer++
 	}
 	key := fmt.Sprintf("%p/%p/%d/%d/%v/%d", p.doc, m.diff, m.ovGen, p.textVer, raw, w)
-	if key == p.key {
+	if key == p.built {
 		return
 	}
-	p.key = key
+	p.built = key
 	blocks := p.doc.Blocks
 	marks, runs, left := previewMarks(blocks, m.previewFile())
 	p.marks = marks
@@ -516,7 +527,7 @@ func (p *previewState) build(m *Model) {
 }
 
 // cursorRows are the first and last rows of what the cursor is on.
-func (p *previewState) cursorRows() (lo, hi int) {
+func (p *previewView) cursorRows() (lo, hi int) {
 	if p.thread != "" {
 		for i, r := range p.rows {
 			if r.kind == prThread && r.head && r.thread == p.thread {
@@ -540,28 +551,58 @@ func (p *previewState) cursorRows() (lo, hi int) {
 	return lo, hi
 }
 
-func (m *Model) previewKeys() string {
+func (*previewView) keys(*Model) string {
 	return "j/k ブロック  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  p 差分に戻る  m 整形 / 生  q 戻る"
 }
 
-func (m *Model) previewHeader() string {
+func (*previewView) help(*Model) []string {
+	return []string{
+		" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  g/G 先頭/末尾  ]/[ スレッド  enter スレッド",
+		"            c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る",
+		"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
+	}
+}
+
+// title is the change's branches, and the file with the head it was read at.
+func (p *previewView) title(m *Model) string {
+	if p.path == "" {
+		return "プレビュー"
+	}
 	w := max(m.width, 20)
 	head := ""
 	if m.ov != nil {
 		head = m.ov.Head + " → " + m.ov.Base
 	}
-	right := m.prev.path + "  プレビュー"
-	if m.prev.headOID != "" {
-		right += " (head " + shortOID(m.prev.headOID) + ")"
+	right := p.path + "  プレビュー"
+	if p.headOID != "" {
+		right += " (head " + shortOID(p.headOID) + ")"
 	}
 	return spread(head, right, w-1)
 }
 
-// previewBody is the rows in room lines with the cursor shown, and asks for the blocks near
-// them to be drawn (those on the screen first, then a screen before and after).
-func (m *Model) previewBody(room int) []string {
-	p := m.prev
-	w := max(m.width, 20)
+func (p *previewView) lines(m *Model, w, room int) []string {
+	switch {
+	case p.path == "":
+		return nil
+	case p.err != "":
+		return []string{" " + p.err}
+	case p.doc == nil:
+		return []string{" 読み込み中…"}
+	}
+	return p.body(m, w, room)
+}
+
+// under are the blocks around the cursor, shown above the input of c or C.
+func (p *previewView) under(m *Model, w, room int) []string {
+	if p.doc == nil {
+		return nil
+	}
+	return p.body(m, w, room)
+}
+
+// body is the rows in room lines of w cells with the cursor shown, and asks for the blocks
+// near them to be drawn (those on the screen first, then a screen before and after).
+func (p *previewView) body(m *Model, w, room int) []string {
 	var lo, hi int
 	// The blocks near the screen take what the renderer drew for them; their new heights
 	// move the rows, so lay out once more (what is left waits for the next time).
@@ -584,7 +625,7 @@ func (m *Model) previewBody(room int) []string {
 
 // refreshNear refreshes the blocks on the screen, then a screen after and before it. It
 // reports whether any block's lines changed.
-func (p *previewState) refreshNear(m *Model, room int) bool {
+func (p *previewView) refreshNear(m *Model, room int) bool {
 	seen := map[int]bool{}
 	changed := false
 	near := func(from, to int) {
@@ -601,22 +642,6 @@ func (p *previewState) refreshNear(m *Model, room int) bool {
 	near(p.off+room, p.off+2*room)
 	near(p.off-room, p.off)
 	return changed
-}
-
-func (m *Model) renderPreview() string {
-	keys := m.previewKeys()
-	p := m.prev
-	if p == nil {
-		return m.frame("プレビュー", nil, keys)
-	}
-	header := m.previewHeader()
-	switch {
-	case p.err != "":
-		return m.frame(header, []string{" " + p.err}, keys)
-	case p.doc == nil:
-		return m.frame(header, []string{" 読み込み中…"}, keys)
-	}
-	return m.frame(header, m.previewBody(m.room(keys)), keys)
 }
 
 func renderPRow(r prow, cursor bool, w int) string {
@@ -653,24 +678,23 @@ func renderPRow(r prow, cursor bool, w int) string {
 	return mark + s
 }
 
-func (m *Model) previewKey(s string) tea.Cmd {
-	p := m.prev
+func (p *previewView) key(m *Model, s string) tea.Cmd {
 	switch s {
 	case "q", "esc", "p":
-		m.backToDiff()
+		p.backToDiff(m)
 		return nil
 	case "m":
-		m.toggleRaw(scrPreview)
+		toggleRaw[*previewView](m)
 		return nil
 	case "C":
 		return m.openWholeComment()
 	}
-	if p == nil || p.doc == nil {
+	if p.doc == nil {
 		return nil
 	}
 	p.build(m)
 	lo, hi := p.cursorRows()
-	room := m.room(m.previewKeys())
+	room := m.room(p.keys(m))
 	blockFrom := func(i, dir int) bool {
 		for ; i >= 0 && i < len(p.rows); i += dir {
 			if p.rows[i].kind == prBlock {
@@ -737,26 +761,25 @@ func (m *Model) previewKey(s string) tea.Cmd {
 		}
 		m.setStatus("このブロックにスレッドはありません")
 	case "c":
-		return m.openPreviewComment()
+		return p.openComment(m)
 	}
 	return nil
 }
 
 // backToDiff goes back to the diff, on the file of the preview and the first line of the
 // block (or the thread) under the cursor.
-func (m *Model) backToDiff() {
-	p := m.prev
+func (p *previewView) backToDiff(m *Model) {
 	m.pop()
-	if m.cur() != scrDiff || p == nil || p.doc == nil || m.diff == nil {
+	if !onTop[*diffView](m) || p.doc == nil || m.diff == nil {
 		return
 	}
 	for i, f := range m.diff.Files {
-		if f.Path == p.path && i != m.diffv.file {
+		if f.Path == p.path && i != m.dview.file {
 			m.gotoFile(i)
 			break
 		}
 	}
-	d := &m.diffv
+	d := m.dview
 	d.build(m)
 	if p.thread != "" {
 		if i := d.find(rowID{kind: rowThread, thread: p.thread}); i >= 0 {
@@ -776,15 +799,14 @@ func (m *Model) backToDiff() {
 	}
 }
 
-// openPreviewComment opens the textarea for the block under the cursor: on the lines of
-// the block that overlap a hunk of the whole diff (ADR 0107).
-func (m *Model) openPreviewComment() tea.Cmd {
+// openComment opens the textarea for the block under the cursor: on the lines of the block
+// that overlap a hunk of the whole diff (ADR 0107).
+func (p *previewView) openComment(m *Model) tea.Cmd {
 	if m.ov == nil || m.ov.State != "open" {
 		m.setStatus("この変更は開いていないので、コメントできません")
 		return nil
 	}
-	p := m.prev
-	if p == nil || p.doc == nil {
+	if p.doc == nil {
 		m.setStatus("プレビューを読み込み中です")
 		return nil
 	}

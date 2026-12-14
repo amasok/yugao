@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/safefile"
 )
 
@@ -37,11 +38,19 @@ const (
 // Bare reports whether the form has no main work tree.
 func (f Form) Bare() bool { return f != FormNormal }
 
-// Found is a repository found at Dir (P) of a form, its git directory Common (G).
+// Found is a repository found at Dir (P) of a form, its git directory Common (G): the
+// path as FindRepo checked it with Lstat (not a link, the user's, without commondir), its
+// links not resolved (repopath.FoundCommon). The zero Common when none was found.
 type Found struct {
 	Form   Form
 	Dir    string
-	Common string
+	Common repopath.Common
+}
+
+// foundCommon is the git folder p (never "") FindRepo checked.
+func foundCommon(p string) repopath.Common {
+	c, _ := repopath.FoundCommon(p)
+	return c
 }
 
 // maxGitfileForm is the most bytes of a form 2 gitfile (design-bare.md 1 章).
@@ -85,7 +94,7 @@ func (p *probe) findRepo(dir string) (Found, error) {
 		if err != nil {
 			return out, err
 		}
-		out.Common = dotgit
+		out.Common = foundCommon(dotgit)
 		if core.bare {
 			out.Form = FormDotGit
 		}
@@ -150,7 +159,7 @@ func (p *probe) findDotBare(out Found, dotgit string, gi fs.FileInfo) (Found, er
 	if !core.bare {
 		return out, &RepoError{tGitFile}
 	}
-	out.Form, out.Common = FormDotBare, q
+	out.Form, out.Common = FormDotBare, foundCommon(q)
 	return out, nil
 }
 
@@ -178,7 +187,7 @@ func (p *probe) findNameGit(out Found, fi fs.FileInfo) (Found, error) {
 	if !core.bare {
 		return out, &RepoError{tRepoNotGit}
 	}
-	out.Form, out.Common = FormNameGit, dir
+	out.Form, out.Common = FormNameGit, foundCommon(dir)
 	return out, nil
 }
 

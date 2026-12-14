@@ -29,6 +29,46 @@ func (m *Model) turnText(it readmodel.BoardItem) string {
 	return "番: あなた ・ ラウンド " + itoa(it.Round)
 }
 
+// overviewView is the open change's overview. Like the diff (Model.dview), the Model keeps
+// the open change's one (Model.oview): opening another change clears it in place.
+type overviewView struct {
+	off int // the scroll
+
+	// The published overview's selected thread (GitHub's first, then the local ones).
+	sel      int
+	selLine  int  // the line it was drawn on (-1: none)
+	selMoved bool // the selection moved: the overview scrolls to it
+}
+
+func newOverviewView() *overviewView { return &overviewView{selLine: -1} }
+
+func (*overviewView) asksAgent() {}
+
+// showsMD: the overview draws the change's description and the agent's summary.
+func (*overviewView) showsMD(*Model) bool { return true }
+
+func (*overviewView) keys(m *Model) string { return m.overviewKeys() }
+
+func (*overviewView) help(*Model) []string {
+	return []string{
+		" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
+		"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く",
+		"            L 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)",
+		" PR を出した変更  j/k スレッドを選ぶ  enter 開く  n 渡さない  g 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す",
+		"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)",
+		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)",
+		"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
+		" ほかの人の PR  g 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
+	}
+}
+
+// clampSel keeps the selected thread among n (o nil: none).
+func (o *overviewView) clampSel(n int) {
+	if o != nil && o.sel >= n {
+		o.sel = max(n-1, 0)
+	}
+}
+
 func (m *Model) overviewKeys() string {
 	if m.ov == nil {
 		return m.overviewKeysBase()
@@ -177,7 +217,7 @@ func (m *Model) commitsSinceReview() (n int, ok bool) {
 	return 0, false
 }
 
-func (m *Model) overviewLines(w int) []string {
+func (m *Model) overviewLines(o *overviewView, w int) []string {
 	ov := m.ov
 	var body []string
 	body = append(body, spread(" "+ov.Title, whoMade(ov.BoardItem), w-1))
@@ -186,9 +226,9 @@ func (m *Model) overviewLines(w int) []string {
 		if ov.PRURL != "" {
 			body = append(body, cut("   ⟨"+ov.PRURL+"⟩", w))
 		}
-		body = append(body, m.ghLines(w)...)
+		body = append(body, m.ghLines(o, w)...)
 	}
-	raw := m.rawMD(scrOverview)
+	raw := rawMD[*overviewView](m)
 	if isTheirs(ov.BoardItem) {
 		body = append(body, m.theirsLines(w)...)
 	}
@@ -304,11 +344,11 @@ func (m *Model) overviewLines(w int) []string {
 	return body
 }
 
-func (m *Model) renderOverview() string {
+// title is the branches, the repository and whose turn it is.
+func (*overviewView) title(m *Model) string {
 	w := max(m.width, 20)
-	keys := m.overviewKeys()
 	if m.ov == nil {
-		return m.frame("読み込み中…", nil, keys)
+		return "読み込み中…"
 	}
 	ov := m.ov
 	head := ov.Head + " → " + ov.Base
@@ -321,23 +361,28 @@ func (m *Model) renderOverview() string {
 	if ov.PR != nil && ov.PR.ViewerLogin != "" {
 		head += "  @" + ov.PR.ViewerLogin
 	}
-	header := spread(head, m.turnText(ov.BoardItem), w-1)
-	lines := m.overviewLines(w)
-	room := m.room(keys)
-	// The selected thread stays on the screen.
-	if l := m.gh.selLine; ov.State == "published" && l >= 0 && m.gh.selMoved {
-		m.gh.selMoved = false
-		if l < m.ovOff {
-			m.ovOff = l
-		} else if l >= m.ovOff+room {
-			m.ovOff = l - room + 1
-		}
-	}
-	m.ovOff = max(min(m.ovOff, len(lines)-room), 0)
-	return m.frame(header, lines[m.ovOff:], keys)
+	return spread(head, m.turnText(ov.BoardItem), w-1)
 }
 
-func (m *Model) overviewKey(s string) tea.Cmd {
+func (o *overviewView) lines(m *Model, w, room int) []string {
+	if m.ov == nil {
+		return nil
+	}
+	lines := m.overviewLines(o, w)
+	// The selected thread stays on the screen.
+	if l := o.selLine; m.ov.State == "published" && l >= 0 && o.selMoved {
+		o.selMoved = false
+		if l < o.off {
+			o.off = l
+		} else if l >= o.off+room {
+			o.off = l - room + 1
+		}
+	}
+	o.off = max(min(o.off, len(lines)-room), 0)
+	return lines[o.off:]
+}
+
+func (o *overviewView) key(m *Model, s string) tea.Cmd {
 	switch s {
 	case "q", "esc":
 		m.pop()
@@ -346,19 +391,19 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 		return m.askChange()
 	}
 	if m.ov != nil {
-		if cmd, ok := m.ghOverviewKey(s); ok {
+		if cmd, ok := m.ghOverviewKey(o, s); ok {
 			return cmd
 		}
 	}
 	switch s {
 	case "j", "down":
-		m.ovOff++
+		o.off++
 		return nil
 	case "k", "up":
-		m.ovOff = max(m.ovOff-1, 0)
+		o.off = max(o.off-1, 0)
 		return nil
 	case "m":
-		m.toggleRaw(scrOverview)
+		toggleRaw[*overviewView](m)
 		return nil
 	}
 	ov := m.ov
@@ -411,7 +456,7 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	}
 	switch s {
 	case "d":
-		m.push(scrDiff)
+		m.pushView(m.dview)
 		return tea.Batch(m.loadGit(false), m.loadRange(false))
 	case "t":
 		m.pushView(&threadsView{})

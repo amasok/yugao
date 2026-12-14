@@ -162,11 +162,14 @@ func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
 	var c review.Change
 	var reviewed, nodeID, prURL, sig, closedBy sql.NullString
 	var prNumber sql.NullInt64
-	var role, turn, state, by, created, updated string
-	err := sc.Scan(&c.ID, &role, &c.BaseBranch, &c.HeadBranch, &c.StartOID, &c.BaseOID, &c.HeadOID, &reviewed,
+	var id, role, turn, state, by, created, updated string
+	err := sc.Scan(&id, &role, &c.BaseBranch, &c.HeadBranch, &c.StartOID, &c.BaseOID, &c.HeadOID, &reviewed,
 		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &c.HeadRepo, &sig, &closedBy)
 	if err != nil {
 		return c, err
+	}
+	if c.ID, err = changeID(id); err != nil {
+		return review.Change{}, err
 	}
 	c.Role, c.Turn, c.State, c.CreatedBy = review.Role(role), review.Turn(turn), review.State(state), actor.Actor(by)
 	c.ReviewedOID, c.PRNodeID, c.PRURL, c.PRNumber = reviewed.String, nodeID.String, prURL.String, int(prNumber.Int64)
@@ -189,7 +192,7 @@ func (t *Tx) InsertChange(c review.Change) error {
 }
 
 // Change is the change id (review.ErrNotFound when there is none).
-func (t *ReadTx) Change(id string) (review.Change, error) {
+func (t *ReadTx) Change(id review.ChangeID) (review.Change, error) {
 	c, err := scanChange(t.tx.QueryRowContext(t.ctx, `SELECT `+changeSelect+` FROM changes WHERE id = ?`, id))
 	return c, notFound(err)
 }
@@ -303,13 +306,13 @@ func (t *Tx) UpdateChange(c review.Change) error {
 
 // SetHeadRepo writes the head's repository of another person's pull request
 // (review.ForkHead's).
-func (t *Tx) SetHeadRepo(id, repo string) error {
+func (t *Tx) SetHeadRepo(id review.ChangeID, repo string) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET head_repo = ? WHERE id = ? AND role = 'theirs'`, repo, id)
 	return affectedOne(res, err)
 }
 
 // SetDescription writes the change's title and description, each only when given.
-func (t *Tx) SetDescription(id string, title, body *string, now time.Time) error {
+func (t *Tx) SetDescription(id review.ChangeID, title, body *string, now time.Time) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET title = coalesce(?, title), body = coalesce(?, body), updated_at = ? WHERE id = ?`,
 		title, body, fmtTime(now), id)
 	return affectedOne(res, err)
@@ -354,13 +357,19 @@ func scanThread(sc interface{ Scan(...any) error }) (review.Thread, error) {
 	var th review.Thread
 	var path, side, commit, base, curPath, origin, nodeID, subject, localAt, first sql.NullString
 	var start, line, curStart, curLine sql.NullInt64
-	var state, by, created, updated, hold string
-	err := sc.Scan(&th.ID, &th.ChangeID, &state, &path, &side, &start, &line, &commit, &base,
+	var id, chg, state, by, created, updated, hold string
+	err := sc.Scan(&id, &chg, &state, &path, &side, &start, &line, &commit, &base,
 		&curPath, &curStart, &curLine, &th.Outdated, &by, &created, &updated,
 		&origin, &nodeID, &subject, &th.GH.OutdatedLocal, &th.GH.CanReply, &th.GH.CanResolve, &th.GH.Gone, &th.GH.Awaiting, &localAt,
 		&th.ResolveOnSend, &hold, &first)
 	if err != nil {
 		return th, err
+	}
+	if th.ID, err = threadID(id); err != nil {
+		return review.Thread{}, err
+	}
+	if th.ChangeID, err = changeID(chg); err != nil {
+		return review.Thread{}, err
 	}
 	th.State, th.CreatedBy, th.Hold = review.ThreadState(state), actor.Actor(by), review.Hold(hold)
 	th.BaseOID = base.String
@@ -405,13 +414,13 @@ func (t *Tx) InsertThread(th review.Thread) error {
 }
 
 // Thread is the thread id (review.ErrNotFound when there is none).
-func (t *ReadTx) Thread(id string) (review.Thread, error) {
+func (t *ReadTx) Thread(id review.ThreadID) (review.Thread, error) {
 	th, err := scanThread(t.tx.QueryRowContext(t.ctx, `SELECT `+threadSelect+` FROM threads WHERE id = ?`, id))
 	return th, notFound(err)
 }
 
 // Threads are the change's threads, in the order they were made.
-func (t *ReadTx) Threads(changeID string) ([]review.Thread, error) {
+func (t *ReadTx) Threads(changeID review.ChangeID) ([]review.Thread, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+threadSelect+` FROM threads WHERE change_id = ? ORDER BY rowid`, changeID)
 	if err != nil {
 		return nil, err
@@ -455,7 +464,7 @@ func (t *Tx) SetThreadChoices(th review.Thread) error {
 }
 
 // DeleteThread removes the thread and its comments and fix links.
-func (t *Tx) DeleteThread(id string) error {
+func (t *Tx) DeleteThread(id review.ThreadID) error {
 	for _, q := range []string{`DELETE FROM comments WHERE thread_id = ?`, `DELETE FROM fix_links WHERE thread_id = ?`} {
 		if _, err := t.tx.ExecContext(t.ctx, q, id); err != nil {
 			return err
@@ -473,12 +482,18 @@ func scanComment(sc interface{ Scan(...any) error }) (review.Comment, error) {
 	var c review.Comment
 	var round sql.NullInt64
 	var origin, nodeID, url, kind, reviewState, authorType, localAt sql.NullString
-	var author, state, created, updated string
-	err := sc.Scan(&c.ID, &c.ThreadID, &author, &state, &c.Body, &round, &created, &updated,
+	var id, th, author, state, created, updated string
+	err := sc.Scan(&id, &th, &author, &state, &c.Body, &round, &created, &updated,
 		&origin, &nodeID, &url, &kind, &reviewState, &authorType, &c.GH.Insider, &c.GH.Edited, &localAt,
 		&c.GH.HiddenHTML, &c.GH.Truncated, &c.Seen, &c.AgentVisible)
 	if err != nil {
 		return c, err
+	}
+	if c.ID, err = commentID(id); err != nil {
+		return review.Comment{}, err
+	}
+	if c.ThreadID, err = threadID(th); err != nil {
+		return review.Comment{}, err
 	}
 	c.Author, c.State, c.Round = actor.Actor(author), review.CommentState(state), int(round.Int64)
 	c.CreatedAt, c.UpdatedAt = parseTime(created), parseTime(updated)
@@ -500,21 +515,21 @@ func (t *Tx) InsertComment(c review.Comment) error {
 }
 
 // Comment is the comment id (review.ErrNotFound when there is none).
-func (t *ReadTx) Comment(id string) (review.Comment, error) {
+func (t *ReadTx) Comment(id review.CommentID) (review.Comment, error) {
 	c, err := scanComment(t.tx.QueryRowContext(t.ctx, `SELECT `+commentCols+` FROM comments c WHERE c.id = ?`, id))
 	return c, notFound(err)
 }
 
 // Comments are the thread's comments, in the order they were written.
-func (t *ReadTx) Comments(threadID string) ([]review.Comment, error) {
-	return t.comments(`SELECT `+commentCols+` FROM comments c WHERE c.thread_id = ? ORDER BY c.rowid`, threadID)
+func (t *ReadTx) Comments(threadID review.ThreadID) ([]review.Comment, error) {
+	return t.comments(`SELECT `+commentCols+` FROM comments c WHERE c.thread_id = ? ORDER BY c.rowid`, string(threadID))
 }
 
 // CommentsOfChange are the comments of every thread of the change, in the order they were
 // written.
-func (t *ReadTx) CommentsOfChange(changeID string) ([]review.Comment, error) {
+func (t *ReadTx) CommentsOfChange(changeID review.ChangeID) ([]review.Comment, error) {
 	return t.comments(`SELECT `+commentCols+` FROM comments c JOIN threads th ON th.id = c.thread_id
-  WHERE th.change_id = ? ORDER BY c.rowid`, changeID)
+  WHERE th.change_id = ? ORDER BY c.rowid`, string(changeID))
 }
 
 func (t *ReadTx) comments(q string, arg string) ([]review.Comment, error) {
@@ -542,7 +557,7 @@ func (t *Tx) UpdateComment(c review.Comment) error {
 }
 
 // DeleteComment removes the comment.
-func (t *Tx) DeleteComment(id string) error {
+func (t *Tx) DeleteComment(id review.CommentID) error {
 	res, err := t.tx.ExecContext(t.ctx, `DELETE FROM comments WHERE id = ?`, id)
 	return affectedOne(res, err)
 }
@@ -551,11 +566,14 @@ const roundCols = `change_id, number, handed_off_at, handed_off_oid, requested_a
 
 func scanRound(sc interface{ Scan(...any) error }) (review.Round, error) {
 	var r review.Round
-	var handed string
+	var chg, handed string
 	var requestedAt, requestedOID, message, closedBy sql.NullString
-	err := sc.Scan(&r.ChangeID, &r.Number, &handed, &r.HandedOffOID, &requestedAt, &requestedOID, &message, &closedBy)
+	err := sc.Scan(&chg, &r.Number, &handed, &r.HandedOffOID, &requestedAt, &requestedOID, &message, &closedBy)
 	if err != nil {
 		return r, err
+	}
+	if r.ChangeID, err = changeID(chg); err != nil {
+		return review.Round{}, err
 	}
 	r.HandedOffAt = parseTime(handed)
 	if requestedAt.Valid {
@@ -574,22 +592,22 @@ func (t *Tx) InsertRound(r review.Round) error {
 }
 
 // OpenRound is the change's round that has not ended, if any.
-func (t *ReadTx) OpenRound(changeID string) (review.Round, bool, error) {
+func (t *ReadTx) OpenRound(changeID review.ChangeID) (review.Round, bool, error) {
 	return t.oneRound(`SELECT `+roundCols+` FROM rounds WHERE change_id = ? AND closed_by IS NULL ORDER BY number DESC LIMIT 1`, changeID)
 }
 
 // LastClosedRound is the change's latest round that has ended, if any.
-func (t *ReadTx) LastClosedRound(changeID string) (review.Round, bool, error) {
+func (t *ReadTx) LastClosedRound(changeID review.ChangeID) (review.Round, bool, error) {
 	return t.oneRound(`SELECT `+roundCols+` FROM rounds WHERE change_id = ? AND closed_by IS NOT NULL ORDER BY number DESC LIMIT 1`, changeID)
 }
 
 // LastRequestedRound is the change's latest round the agent closed by asking for a review
 // (the head the user was last asked to review), if any.
-func (t *ReadTx) LastRequestedRound(changeID string) (review.Round, bool, error) {
+func (t *ReadTx) LastRequestedRound(changeID review.ChangeID) (review.Round, bool, error) {
 	return t.oneRound(`SELECT `+roundCols+` FROM rounds WHERE change_id = ? AND requested_oid IS NOT NULL ORDER BY number DESC LIMIT 1`, changeID)
 }
 
-func (t *ReadTx) oneRound(q, changeID string) (review.Round, bool, error) {
+func (t *ReadTx) oneRound(q string, changeID review.ChangeID) (review.Round, bool, error) {
 	r, err := scanRound(t.tx.QueryRowContext(t.ctx, q, changeID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, false, nil

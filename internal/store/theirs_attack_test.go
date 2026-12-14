@@ -14,7 +14,7 @@ import (
 )
 
 func theirsChange(id, head string, pr int) review.Change {
-	return review.Change{ID: id, Role: review.RoleTheirs, BaseBranch: "main", HeadBranch: head, StartOID: oid("a"),
+	return review.Change{ID: review.ChangeID(id), Role: review.RoleTheirs, BaseBranch: "main", HeadBranch: head, StartOID: oid("a"),
 		BaseOID: oid("b"), HeadOID: oid("a"), Turn: review.TurnUser, State: review.StateOpen, Title: "t", PRNumber: pr,
 		PRLinkSig: "sig", CreatedBy: actor.UserTUI, CreatedAt: t0, UpdatedAt: t0}
 }
@@ -201,7 +201,7 @@ func TestAttackTheirsRowsByHand(t *testing.T) {
 	_ = s.View(ctx, func(tx *Tx) error {
 		cs, err := tx.Changes()
 		for _, c := range cs {
-			ids = append(ids, c.ID)
+			ids = append(ids, string(c.ID))
 		}
 		return err
 	})

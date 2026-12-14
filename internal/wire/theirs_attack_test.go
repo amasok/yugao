@@ -68,7 +68,7 @@ func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
 	w.repo.Git("config", "core.sshCommand", "touch "+marker+" #")
 	next := w.commit(t, "b.go", "parser\nmore\n", "More")
 	w.answer(t, next)
-	res, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true})
+	res, err := w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,10 +84,10 @@ func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
 	if w.ref(t, "refs/yugao/pr/2/head") == next {
 		t.Error("fetched with an unconfirmed repository setting")
 	}
-	if cur, _ := w.s.Query.Summary(ctx, user, c.ID); cur.HeadOID != w.head {
+	if cur, _ := w.s.Query.Summary(ctx, user, string(c.ID)); cur.HeadOID != w.head {
 		t.Errorf("head moved to %s", cur.HeadOID)
 	}
-	if err := w.s.Review.Close(ctx, user, c.ID); err != nil {
+	if err := w.s.Review.Close(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	w.register(t, "octo/hello")
@@ -117,27 +117,27 @@ func TestAttackConfirmedFetchMovesTheHeadWithRealGit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := w.s.Sync.FetchTheirs(ctx, user, c.ID, &app.TheirsConfirm{Runs: runs})
+	res, err := w.s.Sync.FetchTheirs(ctx, user, string(c.ID), &app.TheirsConfirm{Runs: runs})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := w.ref(t, "refs/yugao/pr/2/head"); got != next {
 		t.Fatalf("ref = %s, want %s", got, next)
 	}
-	if cur, _ := w.s.Query.Summary(ctx, user, c.ID); cur.HeadOID != next {
+	if cur, _ := w.s.Query.Summary(ctx, user, string(c.ID)); cur.HeadOID != next {
 		t.Errorf("the change's head = %s after F with the confirmed setting, want %s (warnings %v)", cur.HeadOID, next, res.Warnings)
 	}
 
 	// Another push: L (no confirmation) does not fetch it, and the head stays.
 	third := w.commit(t, "b.go", "parser\nmore\nagain\n", "Again")
 	w.answer(t, third)
-	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
+	if _, err := w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true}); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.ref(t, "refs/yugao/pr/2/head"); got != next {
 		t.Errorf("ref = %s after an unconfirmed sync, want %s", got, next)
 	}
-	if cur, _ := w.s.Query.Summary(ctx, user, c.ID); cur.HeadOID != next {
+	if cur, _ := w.s.Query.Summary(ctx, user, string(c.ID)); cur.HeadOID != next {
 		t.Errorf("the change's head = %s after an unconfirmed sync, want %s", cur.HeadOID, next)
 	}
 }
@@ -148,7 +148,7 @@ func TestAttackTheirsForcePush(t *testing.T) {
 	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
-	if _, err := w.s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "ここ", Path: "b.go", Side: "RIGHT",
+	if _, err := w.s.Review.AddComment(ctx, user, app.CommentInput{Change: string(c.ID), Body: "ここ", Path: "b.go", Side: "RIGHT",
 		StartLine: 1, Line: 1}); err != nil {
 		t.Fatal(err)
 	}
@@ -163,10 +163,10 @@ func TestAttackTheirsForcePush(t *testing.T) {
 	// A sandbox lies in the ref before the sync.
 	gitRun(t, w.repo.Dir, "update-ref", "refs/yugao/pr/2/head", w.repo.OID("main"))
 	w.answer(t, next)
-	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
+	if _, err := w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true}); err != nil {
 		t.Fatal(err)
 	}
-	cur, _ := w.s.Query.Summary(ctx, user, c.ID)
+	cur, _ := w.s.Query.Summary(ctx, user, string(c.ID))
 	if cur.HeadOID != next {
 		t.Fatalf("head = %s, want %s", cur.HeadOID, next)
 	}
@@ -176,7 +176,7 @@ func TestAttackTheirsForcePush(t *testing.T) {
 	if w.ref(t, "refs/yugao/pr/2/keep/"+first) != first {
 		t.Error("the old head is not kept")
 	}
-	d, err := w.s.Query.Diff(ctx, c.ID, "")
+	d, err := w.s.Query.Diff(ctx, string(c.ID), "")
 	if err != nil || len(d.Files) != 1 {
 		t.Errorf("diff = %+v, %v", d, err)
 	}
@@ -193,16 +193,16 @@ func TestAttackTheirsUnrelatedHistory(t *testing.T) {
 	w.commit(t, "z.go", "z\n", "alien")
 	next := gitRun(t, w.other, "rev-parse", "HEAD")
 	w.answer(t, next)
-	res, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true})
+	res, err := w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true})
 	t.Logf("res warnings = %v, err = %v", res.Warnings, err)
-	cur, serr := w.s.Query.Summary(ctx, user, c.ID)
+	cur, serr := w.s.Query.Summary(ctx, user, string(c.ID))
 	if serr != nil {
 		t.Fatal(serr)
 	}
 	if cur.HeadOID != w.head && cur.HeadOID != next {
 		t.Fatalf("head = %s", cur.HeadOID)
 	}
-	if _, err := w.s.Query.Diff(ctx, c.ID, ""); err != nil {
+	if _, err := w.s.Query.Diff(ctx, string(c.ID), ""); err != nil {
 		t.Errorf("the change's diff is broken after an unrelated push: %v", err)
 	}
 	noMutation(t, w.fake)
@@ -333,8 +333,8 @@ func TestAttackNoMutationAnyPath(t *testing.T) {
 	m := w.openMCP(t)
 	c := w.start(t)
 	_, _, _ = m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
-	_, _ = w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true})
-	_, _ = w.s.Sync.FetchTheirs(ctx, user, c.ID, nil)
-	_ = w.s.Review.Close(ctx, user, c.ID)
+	_, _ = w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true})
+	_, _ = w.s.Sync.FetchTheirs(ctx, user, string(c.ID), nil)
+	_ = w.s.Review.Close(ctx, user, string(c.ID))
 	noMutation(t, w.fake)
 }

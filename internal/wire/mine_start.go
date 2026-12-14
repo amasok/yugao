@@ -26,7 +26,7 @@ func (c *CrossServices) OpenMine(ctx context.Context, key string, number int, he
 	if err != nil {
 		return nil, err
 	}
-	if repo.CommonDir() != common {
+	if repo.CommonDir().String() != common.String() {
 		return nil, ErrOtherCommonDir
 	}
 	if err := repo.CheckBranch(ctx, head); err == nil {

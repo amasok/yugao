@@ -40,7 +40,7 @@ func TestOpenBareWorktrees(t *testing.T) {
 			}
 			other := open(t, b.Main.Dir)
 			cs, err := other.Query.Changes(ctx, user)
-			if err != nil || len(cs) != 1 || cs[0].ID != c.ID {
+			if err != nil || len(cs) != 1 || cs[0].ID != string(c.ID) {
 				t.Errorf("Changes from the other worktree = %+v, %v", cs, err)
 			}
 			// A bare clone has no fetch refspec: the base is the local branch, said once.

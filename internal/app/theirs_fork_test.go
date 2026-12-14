@@ -64,7 +64,7 @@ func TestTheirsFromAForkShowsOwnerColonBranch(t *testing.T) {
 	}
 	wantHeads(t, f.heads(t), "octocat:fix")
 	// A sync keeps the branch the link signs: still syncable, still shown the same.
-	f.syncTheirs(t, c.ID)
+	f.syncTheirs(t, string(c.ID))
 	wantHeads(t, f.heads(t), "octocat:fix")
 }
 
@@ -110,11 +110,11 @@ func TestTheirsSyncFillsTheHeadRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantHeads(t, f.heads(t), "fix")
-	f.syncTheirs(t, c.ID)
+	f.syncTheirs(t, string(c.ID))
 	wantHeads(t, f.heads(t), "octocat:fix")
 
 	f.setHeadRepo("-") // not of the form
-	f.syncTheirs(t, c.ID)
+	f.syncTheirs(t, string(c.ID))
 	wantHeads(t, f.heads(t), "octocat:fix")
 }
 
@@ -129,7 +129,7 @@ func TestTheirsSyncClearsAHeadRepoOfTheSameRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantHeads(t, f.heads(t), "evil:fix")
-	f.syncTheirs(t, c.ID)
+	f.syncTheirs(t, string(c.ID))
 	wantHeads(t, f.heads(t), "fix")
 }
 
@@ -240,14 +240,14 @@ func TestAttackSyncFollowsAForkRenameAndKeepsTheLink(t *testing.T) {
 	c := f.startC(t)
 	for _, repo := range []string{"newowner/hello", "NewOwner/Hello", "octocat/other-name"} {
 		f.setHeadRepo(repo)
-		f.syncTheirs(t, c.ID)
+		f.syncTheirs(t, string(c.ID))
 		owner, _, _ := strings.Cut(repo, "/")
 		wantHeads(t, f.heads(t), owner+":fix")
 	}
 	// The fork's name becomes garbage: what was kept stays, and the sync still passes.
 	for _, repo := range []string{"a/b/c", "x/y/z", "-"} {
 		f.setHeadRepo(repo)
-		f.syncTheirs(t, c.ID)
+		f.syncTheirs(t, string(c.ID))
 		wantHeads(t, f.heads(t), "octocat:fix")
 	}
 }
@@ -259,6 +259,6 @@ func TestAttackSameRepositoryInOtherLettersAtSync(t *testing.T) {
 	f := newOthersFix(t)
 	c := f.startC(t)
 	f.setHeadRepo("OCTO/HELLO")
-	f.syncTheirs(t, c.ID)
+	f.syncTheirs(t, string(c.ID))
 	wantHeads(t, f.heads(t), "fix")
 }

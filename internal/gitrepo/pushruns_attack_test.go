@@ -112,7 +112,7 @@ func TestAttackHookFIFO(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(r.CommonDir(), "hooks")
+	dir := filepath.Join(r.CommonDir().String(), "hooks")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestAttackPushRunsDigestChanges(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			x.hook = filepath.Join(r.CommonDir(), "hooks", "pre-push")
+			x.hook = filepath.Join(r.CommonDir().String(), "hooks", "pre-push")
 			global := tc.name == "the user's global settings"
 			digest := func() string {
 				t.Helper()

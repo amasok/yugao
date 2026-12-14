@@ -36,7 +36,7 @@ func TestReviewSendYWaitsWhileReadAgain(t *testing.T) {
 func TestSendRepliesYWaitsWhileReadAgain(t *testing.T) {
 	t.Parallel()
 	pv := readmodel.RespondPreview{ChangeID: "c1", Push: true}
-	m := &Model{width: 100, height: 40, stack: []view{legacy(scrOverview), &sendView{pv: pv}}}
+	m := &Model{width: 100, height: 40, stack: []view{newOverviewView(), &sendView{pv: pv}}}
 	m.opt.Publish = &app.Publish{}
 	m.ov = &readmodel.Overview{ID: "c1"}
 	m.changeID = "c1"
@@ -55,7 +55,7 @@ func TestSendRepliesYWaitsWhileReadAgain(t *testing.T) {
 // written (e), holds y the same way until the last read is in.
 func TestPublishYWaitsWhileReadAgain(t *testing.T) {
 	t.Parallel()
-	m := &Model{width: 100, height: 40, stack: stackOf(scrOverview)}
+	m := &Model{width: 100, height: 40, stack: []view{newOverviewView()}}
 	m.pushView(&pubView{pv: readmodel.PublishPreview{ChangeID: "c1"}})
 	m.opt.Publish = &app.Publish{}
 	m.ov = &readmodel.Overview{ID: "c1"}
@@ -84,15 +84,15 @@ func TestApprovalRefusedForAChangeShowsTheScreenAgain(t *testing.T) {
 		m.opt.Publish = &app.Publish{}
 		m.ov = &readmodel.Overview{ID: "c1"}
 		m.changeID = "c1"
-		if cmd := m.gotReviewApproved(reviewApprovedMsg{id: "c1", err: err}); cmd == nil || m.cur() != scrReviewSend || reviewSendOf(m) == nil {
+		if cmd := m.gotReviewApproved(reviewApprovedMsg{id: "c1", err: err}); cmd == nil || !onTop[*reviewSendView](m) || reviewSendOf(m) == nil {
 			t.Errorf("%v: the review screen closed", err)
 		}
 		pv := readmodel.RespondPreview{ChangeID: "c1", Push: true}
-		m = &Model{width: 100, height: 40, stack: []view{legacy(scrOverview), &sendView{pv: pv}}}
+		m = &Model{width: 100, height: 40, stack: []view{newOverviewView(), &sendView{pv: pv}}}
 		m.opt.Publish = &app.Publish{}
 		m.ov = &readmodel.Overview{ID: "c1"}
 		m.changeID = "c1"
-		if cmd := m.gotRespApproved(respApprovedMsg{id: "c1", err: err}); cmd == nil || m.cur() != scrSend || sendOf(m) == nil {
+		if cmd := m.gotRespApproved(respApprovedMsg{id: "c1", err: err}); cmd == nil || !onTop[*sendView](m) || sendOf(m) == nil {
 			t.Errorf("%v: the reply screen closed", err)
 		}
 		if !strings.Contains(m.status, "GitHub から取り込んでいます") {

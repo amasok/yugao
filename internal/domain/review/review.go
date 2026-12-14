@@ -54,7 +54,7 @@ func (m RepoMeta) Repo() string {
 
 // Change is a branch under local review.
 type Change struct {
-	ID         string
+	ID         ChangeID
 	Role       Role
 	BaseBranch string
 	HeadBranch string
@@ -278,7 +278,7 @@ func (c *Change) UpdateDescription(title, body *string, now time.Time) error {
 
 // Round is one hand-off to the agent and its end.
 type Round struct {
-	ChangeID     string
+	ChangeID     ChangeID
 	Number       int
 	HandedOffAt  time.Time
 	HandedOffOID string

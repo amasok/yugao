@@ -16,48 +16,48 @@ func TestAttackTrailerLinkedByLatestAgents(t *testing.T) {
 	t.Parallel()
 	r, s, c, th := setup60(t)
 	other := actor.AgentMCP("other-client")
-	if err := s.Review.TakeBack(ctx, user, c.ID); err != nil {
+	if err := s.Review.TakeBack(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	th2, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "二つ目", Path: "a.go", Line: 41})
+	th2, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: string(c.ID), Body: "二つ目", Path: "a.go", Line: 41})
 	if err != nil {
 		t.Fatal(err)
 	}
-	th3, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "三つ目", Path: "a.go", Line: 43})
+	th3, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: string(c.ID), Body: "三つ目", Path: "a.go", Line: 43})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.Reply(ctx, mcp, th.ID, "一つ目に答える"); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(1100 * time.Millisecond)
-	if _, err := s.Review.Reply(ctx, other, th2.ID, "二つ目に答える"); err != nil {
+	if _, err := s.Review.Reply(ctx, mcp, string(th.ID), "一つ目に答える"); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(1100 * time.Millisecond)
-	if _, err := s.Review.Reply(ctx, mcp, th.ID, "また一つ目"); err != nil {
+	if _, err := s.Review.Reply(ctx, other, string(th2.ID), "二つ目に答える"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	if _, err := s.Review.Reply(ctx, mcp, string(th.ID), "また一つ目"); err != nil {
 		t.Fatal(err)
 	}
 	r.Write("a.go", lines(60, with(map[int]string{50: "f50"})))
-	f1 := r.Commit("fix 1\n\nYugao-Thread: " + th.ID)
+	f1 := r.Commit("fix 1\n\nYugao-Thread: " + string(th.ID))
 	r.Write("a.go", lines(60, with(map[int]string{50: "f50", 52: "f52"})))
-	f2 := r.Commit("fix 2\n\nYugao-Thread: " + th2.ID)
+	f2 := r.Commit("fix 2\n\nYugao-Thread: " + string(th2.ID))
 	r.Write("a.go", lines(60, with(map[int]string{50: "f50", 52: "f52", 54: "f54"})))
-	f3 := r.Commit("fix 3\n\nYugao-Thread: " + th3.ID)
-	if _, err := s.Review.Refresh(ctx, user, c.ID); err != nil {
+	f3 := r.Commit("fix 3\n\nYugao-Thread: " + string(th3.ID))
+	if _, err := s.Review.Refresh(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if got := linkedBy(t, s, th.ID, f1); got != mcp {
+	if got := linkedBy(t, s, string(th.ID), f1); got != mcp {
 		t.Errorf("thread 1 linked by %q, want %q", got, mcp)
 	}
-	if got := linkedBy(t, s, th2.ID, f2); got != other {
+	if got := linkedBy(t, s, string(th2.ID), f2); got != other {
 		t.Errorf("thread 2 linked by %q, want %q", got, other)
 	}
 	// th3 has no agent comment: the change's latest agent write is th's last reply.
-	if got := linkedBy(t, s, th3.ID, f3); got != mcp {
+	if got := linkedBy(t, s, string(th3.ID), f3); got != mcp {
 		t.Errorf("thread 3 linked by %q, want %q (the change's latest)", got, mcp)
 	}
 }
@@ -68,11 +68,11 @@ func TestAttackTrailerNeverLinkedByUserWhenAgentKnown(t *testing.T) {
 	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "f50"})))
-	f := r.Commit("fix\n\nYugao-Thread: " + th.ID)
-	if _, err := s.Review.Refresh(ctx, user, c.ID); err != nil {
+	f := r.Commit("fix\n\nYugao-Thread: " + string(th.ID))
+	if _, err := s.Review.Refresh(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if got := linkedBy(t, s, th.ID, f); !got.IsAgent() {
+	if got := linkedBy(t, s, string(th.ID), f); !got.IsAgent() {
 		t.Errorf("linked by %q, want an agent", got)
 	}
 }
@@ -85,9 +85,9 @@ func TestAttackThreadDiffSingleMergeAndRename(t *testing.T) {
 	r, s, c, th := setup60(t)
 	before := r.Head()
 	r.Write("a.go", lines(60, with(map[int]string{50: "f50"})))
-	fix := r.Commit("fix\n\nYugao-Thread: " + th.ID)
+	fix := r.Commit("fix\n\nYugao-Thread: " + string(th.ID))
 	request(t, s, c)
-	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
+	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: string(th.ID)})
 	if err != nil || d.BaseOID != before || d.HeadOID != fix || len(d.Files) != 1 || d.Note != "" {
 		t.Fatalf("single fix diff = %+v, %v", d, err)
 	}
@@ -98,11 +98,11 @@ func TestAttackThreadDiffSingleMergeAndRename(t *testing.T) {
 	r.Write("b.go", "side\n")
 	r.Commit("side work")
 	r.Switch("feat/x")
-	r.Git("merge", "--no-ff", "-q", "-m", "merge side\n\nYugao-Thread: "+th.ID, "side")
+	r.Git("merge", "--no-ff", "-q", "-m", "merge side\n\nYugao-Thread: "+string(th.ID), "side")
 	_ = feat
 	handBack(t, s, c)
 	request(t, s, c)
-	d, err = s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
+	d, err = s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: string(th.ID)})
 	if err != nil || d.HeadOID != fix || d.BaseOID != before {
 		t.Fatalf("diff with a merge named = %+v, %v", d, err)
 	}
@@ -110,16 +110,16 @@ func TestAttackThreadDiffSingleMergeAndRename(t *testing.T) {
 	// A rename after: the old path finds it.
 	r.Git("mv", "a.go", "moved.go")
 	r.Write("moved.go", lines(60, with(map[int]string{50: "f50", 57: "f57"})))
-	fix2 := r.Commit("fix 2\n\nYugao-Thread: " + th.ID)
+	fix2 := r.Commit("fix 2\n\nYugao-Thread: " + string(th.ID))
 	handBack(t, s, c)
 	request(t, s, c)
 	for _, p := range []string{"a.go", "moved.go"} {
-		d, err = s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID, Path: p})
+		d, err = s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: string(th.ID), Path: p})
 		if err != nil || d.HeadOID != fix2 || len(d.Files) != 1 {
 			t.Errorf("path %q: diff = %+v, %v", p, d, err)
 		}
 	}
-	d, err = s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID, Path: "b.go"})
+	d, err = s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: string(th.ID), Path: "b.go"})
 	// b.go came in between the fix commits (the merge): it is in the one diff, with a note.
 	if err != nil || len(d.Files) != 1 || d.Files[0].Path != "b.go" || d.Note == "" {
 		t.Errorf("path b.go (the merge's, in between): %+v, %v", d, err)
@@ -129,7 +129,7 @@ func TestAttackThreadDiffSingleMergeAndRename(t *testing.T) {
 // handBack gives the turn to the agent again (the user hands off).
 func handBack(t *testing.T, s *Services, c review.Change) {
 	t.Helper()
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -139,7 +139,7 @@ func handBack(t *testing.T, s *Services, c review.Change) {
 func TestAttackThreadDiffNoFixCommits(t *testing.T) {
 	t.Parallel()
 	_, s, c, th := setup60(t)
-	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
+	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: string(th.ID)})
 	if err != nil || len(d.Files) != 0 || d.Note == "" || d.BaseOID == "" || d.HeadOID == "" {
 		t.Fatalf("no fix commits: %+v, %v", d, err)
 	}

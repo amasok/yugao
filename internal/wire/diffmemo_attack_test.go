@@ -67,7 +67,7 @@ func TestAttackGetDiffHeadMovesBetweenPages(t *testing.T) {
 
 	r.Write("big.txt", bigLines("new", 6000))
 	r.Commit("big again")
-	if _, err := s.Review.Refresh(ctx, agent, c.ID); err != nil {
+	if _, err := s.Review.Refresh(ctx, agent, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	_, msg = getDiffPage(t, cs, map[string]any{"change": c.ID, "cursor": first.Cursor})

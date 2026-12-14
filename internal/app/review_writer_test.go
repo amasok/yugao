@@ -54,25 +54,25 @@ func newWriterFix(t *testing.T, op actor.Op) *writerFix {
 	if err != nil {
 		t.Fatal(err)
 	}
-	th, err := rv.AddComment(ctx, pubAgent, CommentInput{Change: c.ID, Body: "エージェントの指摘", Path: "a.go", Line: 2})
+	th, err := rv.AddComment(ctx, pubAgent, CommentInput{Change: string(c.ID), Body: "エージェントの指摘", Path: "a.go", Line: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if op == actor.OpReopen {
-		if _, err := rv.Resolve(ctx, pubUser, th.ID); err != nil {
+		if _, err := rv.Resolve(ctx, pubUser, string(th.ID)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	dth, err := rv.AddComment(ctx, pubUser, CommentInput{Change: c.ID, Body: "ユーザーの下書き", Path: "a.go", Line: 2})
+	dth, err := rv.AddComment(ctx, pubUser, CommentInput{Change: string(c.ID), Body: "ユーザーの下書き", Path: "a.go", Line: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	cms, err := q.Thread(ctx, pubUser, dth.ID)
+	cms, err := q.Thread(ctx, pubUser, string(dth.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if op == actor.OpTakeBack || op == actor.OpRequestReview {
-		if _, err := rv.HandOff(ctx, pubUser, c.ID); err != nil {
+		if _, err := rv.HandOff(ctx, pubUser, string(c.ID)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -83,7 +83,7 @@ func newWriterFix(t *testing.T, op actor.Op) *writerFix {
 func (f *writerFix) state(t *testing.T) string {
 	t.Helper()
 	ctx := context.Background()
-	ths, err := f.query.Threads(ctx, pubUser, f.change.ID, ThreadFilter{State: "all"})
+	ths, err := f.query.Threads(ctx, pubUser, string(f.change.ID), ThreadFilter{State: "all"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,11 +108,11 @@ var writerUseCases = []struct {
 		return err
 	}},
 	{actor.OpUpdateDescription, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		_, err := f.review.UpdateDescription(ctx, by, f.change.ID, new("新しい題"), nil)
+		_, err := f.review.UpdateDescription(ctx, by, string(f.change.ID), new("新しい題"), nil)
 		return err
 	}},
 	{actor.OpComment, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		_, err := f.review.AddComment(ctx, by, CommentInput{Change: f.change.ID, Body: "x"})
+		_, err := f.review.AddComment(ctx, by, CommentInput{Change: string(f.change.ID), Body: "x"})
 		return err
 	}},
 	{actor.OpEditDraft, func(ctx context.Context, f *writerFix, by actor.Actor) error {
@@ -124,33 +124,33 @@ var writerUseCases = []struct {
 		return err
 	}},
 	{actor.OpHandOff, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		_, err := f.review.HandOff(ctx, by, f.change.ID)
+		_, err := f.review.HandOff(ctx, by, string(f.change.ID))
 		return err
 	}},
 	{actor.OpTakeBack, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		return f.review.TakeBack(ctx, by, f.change.ID)
+		return f.review.TakeBack(ctx, by, string(f.change.ID))
 	}},
 	{actor.OpRequestReview, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		_, _, err := f.review.RequestReview(ctx, by, f.change.ID, "")
+		_, _, err := f.review.RequestReview(ctx, by, string(f.change.ID), "")
 		return err
 	}},
 	{actor.OpResolve, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		_, err := f.review.Resolve(ctx, by, f.thread.ID)
+		_, err := f.review.Resolve(ctx, by, string(f.thread.ID))
 		return err
 	}},
 	{actor.OpReopen, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		_, err := f.review.Reopen(ctx, by, f.thread.ID)
+		_, err := f.review.Reopen(ctx, by, string(f.thread.ID))
 		return err
 	}},
 	{actor.OpClose, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		return f.review.Close(ctx, by, f.change.ID)
+		return f.review.Close(ctx, by, string(f.change.ID))
 	}},
 	{actor.OpRefresh, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		_, err := f.review.Refresh(ctx, by, f.change.ID)
+		_, err := f.review.Refresh(ctx, by, string(f.change.ID))
 		return err
 	}},
 	{actor.OpMarkAddressed, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		_, err := f.review.MarkAddressed(ctx, by, f.thread.ID, nil, "直しました")
+		_, err := f.review.MarkAddressed(ctx, by, string(f.thread.ID), nil, "直しました")
 		return err
 	}},
 }

@@ -138,7 +138,7 @@ type FastForwarder interface {
 }
 
 // CrossRegistry reads and writes the cross-repo view's registration (cross_pick.go,
-// cross_view.go, cross_planned.go).
+// cross_keys.go, cross_planned.go).
 type CrossRegistry interface {
 	Registration(ctx context.Context) (app.Registration, error)
 	Candidates(ctx context.Context) (app.Candidates, error)
@@ -156,7 +156,7 @@ type CrossReads interface {
 	Planned(ctx context.Context) (readmodel.StatusPlanned, error)
 }
 
-// CrossSyncer syncs the user's own pull requests (cross.go, cross_view.go).
+// CrossSyncer syncs the user's own pull requests (cross.go, cross_render.go).
 type CrossSyncer interface {
 	SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmodel.CrossSync, error)
 	SyncNotes() []readmodel.CrossSyncNote

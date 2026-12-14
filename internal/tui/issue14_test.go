@@ -38,7 +38,7 @@ func TestHandOffAddressedAndRequested(t *testing.T) {
 	// the hand-off, before the list's next read, which no agent is fast enough to do.
 	r.waitUntil("the list on the agent's turn", screenWait, func(string) bool { return board.agent.Load() })
 
-	if err := q.markAddressed(th.ID, "直しました"); err != nil {
+	if err := q.markAddressed(string(th.ID), "直しました"); err != nil {
 		t.Fatal(err)
 	}
 	q.requestReview(c.ov.ID, "見てください")

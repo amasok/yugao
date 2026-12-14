@@ -27,8 +27,8 @@ type Position struct {
 // Thread is a thread of comments on a change: on lines (Anchor) or on the whole change
 // (Anchor nil).
 type Thread struct {
-	ID        string
-	ChangeID  string
+	ID        ThreadID
+	ChangeID  ChangeID
 	State     ThreadState
 	Anchor    *anchor.Anchor // the original position; nil for a thread on the whole change
 	BaseOID   string         // the merge-base the anchor was made against
@@ -110,8 +110,8 @@ const (
 
 // Comment is one comment of a thread.
 type Comment struct {
-	ID        string
-	ThreadID  string
+	ID        CommentID
+	ThreadID  ThreadID
 	Author    actor.Actor
 	State     CommentState
 	Body      string
@@ -139,7 +139,7 @@ var (
 
 // NewComment makes a comment by `by`: the user's is a draft until handed off, an agent's is
 // sent at once in the change's current round.
-func NewComment(id, threadID string, by actor.Actor, body string, round int, now time.Time) (Comment, error) {
+func NewComment(id CommentID, threadID ThreadID, by actor.Actor, body string, round int, now time.Time) (Comment, error) {
 	if err := ValidateCommentBody(body); err != nil {
 		return Comment{}, err
 	}

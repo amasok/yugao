@@ -353,17 +353,17 @@ func TestApprovalAttackReviewParityWithTUI(t *testing.T) {
 	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
-	giveTheirs(t, w, c.ID)
-	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: c.ID, Path: "b.go", Line: 1, Body: "名前が分かりにくい"}); err != nil {
+	giveTheirs(t, w, string(c.ID))
+	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: string(c.ID), Path: "b.go", Line: 1, Body: "名前が分かりにくい"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{}); err != nil {
+	if _, err := w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	check := func(label string) {
 		t.Helper()
-		_, err := w.s.Publish.PrepareReview(ctx, user, c.ID, false)
-		a := showApproval(t, w.repo.Dir, c.ID)
+		_, err := w.s.Publish.PrepareReview(ctx, user, string(c.ID), false)
+		a := showApproval(t, w.repo.Dir, string(c.ID))
 		if a.Status != readmodel.ApprovalOK || len(a.Screens) != 1 || a.Screens[0].Kind != readmodel.ScreenReview {
 			t.Fatalf("%s: approval = %+v", label, a)
 		}

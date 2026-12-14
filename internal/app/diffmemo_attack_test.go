@@ -50,7 +50,7 @@ func TestAttackDiffMemoAlternatingChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 6 {
-		for _, c := range []struct{ id, path string }{{cx.ID, "a.go"}, {cy.ID, "y.go"}} {
+		for _, c := range []struct{ id, path string }{{string(cx.ID), "a.go"}, {string(cy.ID), "y.go"}} {
 			d, err := q.DiffRange(ctx, pubUser, DiffInput{Change: c.id})
 			if err != nil {
 				t.Fatal(err)
@@ -76,7 +76,7 @@ func TestAttackDiffMemoPaths(t *testing.T) {
 	paths := map[string][]string{"": {"a.go", "b.go"}, "a.go": {"a.go"}, "b.go": {"b.go"}}
 	for i := range 3 {
 		for _, p := range []string{"", "a.go", "b.go", "a.go", ""} {
-			d, err := q.DiffRange(ctx, pubUser, DiffInput{Change: c.ID, Path: p})
+			d, err := q.DiffRange(ctx, pubUser, DiffInput{Change: string(c.ID), Path: p})
 			if err != nil {
 				t.Fatalf("round %d path %q: %v", i, p, err)
 			}
@@ -90,7 +90,7 @@ func TestAttackDiffMemoPaths(t *testing.T) {
 			}
 		}
 		for range 2 {
-			if _, err := q.DiffRange(ctx, pubUser, DiffInput{Change: c.ID, Path: "zzz.go"}); err == nil {
+			if _, err := q.DiffRange(ctx, pubUser, DiffInput{Change: string(c.ID), Path: "zzz.go"}); err == nil {
 				t.Fatalf("round %d: a path not in the diff was given", i)
 			}
 		}
@@ -110,7 +110,7 @@ func TestAttackDiffMemoEmptyDiffSameJSON(t *testing.T) {
 	g.diffBase = nil
 	var js [3]string
 	for i := range js {
-		d, err := q.DiffRange(ctx, pubUser, DiffInput{Change: c.ID})
+		d, err := q.DiffRange(ctx, pubUser, DiffInput{Change: string(c.ID)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,13 +151,13 @@ func TestAttackDiffMemoMovingHead(t *testing.T) {
 			for i := range 60 {
 				if w == 0 {
 					g.setBranch("feat/x", heads[i%len(heads)])
-					if _, err := rev.Refresh(ctx, pubAgent, c.ID); err != nil {
+					if _, err := rev.Refresh(ctx, pubAgent, string(c.ID)); err != nil {
 						errs <- err
 						return
 					}
 					continue
 				}
-				d, err := q.DiffRange(ctx, pubUser, DiffInput{Change: c.ID})
+				d, err := q.DiffRange(ctx, pubUser, DiffInput{Change: string(c.ID)})
 				if err != nil {
 					errs <- err
 					return

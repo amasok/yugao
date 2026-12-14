@@ -87,11 +87,19 @@ func TestSyncOnScreen(t *testing.T) {
 // line says so, with the work tree to pull in.
 func TestHeadBehindOnScreen(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	r := start(t, f.syncOptions())
-	publishOnScreen(r)
-	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) { d.HeadOID = strings.Repeat("ab", 20) })
-	// g only works once the overview knows the change is published (slow under -race).
+	// On the fakes (fakeHub, #153 段 l; TestFakeGitHubMatchesWire's "unknown head" keeps
+	// the heads to wire's), with no F: the head line says what to run by hand.
+	q, c := fakeFixture()
+	h := q.hub()
+	o := h.options()
+	o.FastForward = nil
+	r := start(t, o)
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("P PR を出す")
+	h.publish(c.ov.ID)
+	h.editReview(c.ov.ID, func(d *fakegithub.ReviewData) { d.HeadOID = strings.Repeat("ab", 20) })
+	// g only works once the overview knows the change is published.
 	r.waitFor("まだ取り込んでいません (g で取り込む)")
 	r.key("g")
 	r.waitFor("(GitHub が先)")

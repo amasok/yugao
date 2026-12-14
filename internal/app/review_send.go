@@ -79,7 +79,7 @@ func reviewLineOf(th review.Thread, head string, files []anchor.File) (outbox.Re
 	if err := anchor.Validate(a, files); err != nil {
 		return outbox.ReviewLine{}, tOutOfDiff.In(i18n.Default()), false
 	}
-	l := outbox.ReviewLine{ThreadID: th.ID, Path: cur.Path, Side: string(a.Side), StartLine: a.StartLine, Line: a.Line}
+	l := outbox.ReviewLine{ThreadID: string(th.ID), Path: cur.Path, Side: string(a.Side), StartLine: a.StartLine, Line: a.Line}
 	if l.StartLine == l.Line {
 		l.StartLine = 0
 	}
@@ -162,7 +162,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 	if err != nil {
 		return out, err
 	}
-	out = readmodel.ReviewPreview{ChangeID: c.ID, Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name, Number: link.Number,
+	out = readmodel.ReviewPreview{ChangeID: string(c.ID), Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name, Number: link.Number,
 		PRNodeID: link.NodeID, Title: termsafe.String(c.Title),
 		HeadOID: c.HeadOID, SendMode: sendModeOf(p.sendMode), Event: readmodel.ReviewComment, Lines: []readmodel.ReviewItem{},
 		Replies: []readmodel.RespondItem{}, Resolves: []readmodel.RespondItem{}, Warnings: []string{}, Reapprove: again}
@@ -182,7 +182,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 		if err != nil {
 			return err
 		}
-		live := map[string]review.GHReply{}
+		live := map[review.ThreadID]review.GHReply{}
 		for _, r := range replies {
 			if r.State == review.ReplyDraft && r.ChangeID == c.ID {
 				live[r.ThreadID] = r
@@ -195,7 +195,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 				continue
 			}
 			body := draftBody(r)
-			item := readmodel.ReviewItem{ThreadID: th.ID, ReplyID: r.ID, WrittenBy: termsafe.String(string(r.WrittenBy)),
+			item := readmodel.ReviewItem{ThreadID: string(th.ID), ReplyID: r.ID, WrittenBy: termsafe.String(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), Body: body, Hidden: review.HiddenParts(body), CanSend: true}
 			if outbox.CheckSent(body) != nil {
 				item.CanSend, item.Why = false, outbox.ErrBodyTooLong.Error()
@@ -262,7 +262,7 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 		if err != nil {
 			return err
 		}
-		live := map[string]review.GHReply{}
+		live := map[review.ThreadID]review.GHReply{}
 		for _, r := range replies {
 			if r.State == review.ReplyDraft && r.ChangeID == c.ID {
 				live[r.ThreadID] = r
@@ -293,7 +293,7 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 			started := gt.StartedBy(viewer)
 			recorded := review.StarterRecorded(th, gt.FirstCommentID, v.threads, replies)
 			mine := started && recorded
-			item := readmodel.RespondItem{ThreadID: th.ID, NodeID: gt.NodeID, Label: threadLabel(shown, review.LoginOf(gt.Starter)),
+			item := readmodel.RespondItem{ThreadID: string(th.ID), NodeID: gt.NodeID, Label: threadLabel(shown, review.LoginOf(gt.Starter)),
 				CanResolve: gt.CanResolve && !gt.Resolved && mine, Mine: mine}
 			if picked {
 				body := draftBody(r)
@@ -370,7 +370,7 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 type reviewPlan struct {
 	p                        *Publish
 	pv                       readmodel.ReviewPreview
-	id                       string
+	id                       review.ChangeID
 	pending                  bool
 	event                    string
 	lines                    []readmodel.ReviewItem
@@ -557,7 +557,7 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 		}
 		var rls []outbox.ReviewLine
 		for _, item := range lines {
-			th, err := tx.Thread(item.ThreadID)
+			th, err := storedThreadOf(tx, item.ThreadID)
 			if err != nil || !th.IsLineDraftThread(c) || th.State == review.ThreadResolved {
 				return ErrChanged
 			}
@@ -577,7 +577,7 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 		}
 		var rb *outbox.ReviewBody
 		if body != nil {
-			th, err := tx.Thread(body.ThreadID)
+			th, err := storedThreadOf(tx, body.ThreadID)
 			if err != nil || th.ChangeID != c.ID || !th.IsGitHub() || th.GH.Subject != review.SubjectConversation || th.GH.Gone {
 				return ErrChanged
 			}
@@ -588,12 +588,12 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			if !ok || r.State != review.ReplyDraft || r.ThreadID != th.ID || r.ChangeID != c.ID || draftBody(r) != body.Body {
 				return ErrChanged
 			}
-			rb = &outbox.ReviewBody{ThreadID: th.ID, ReplyID: r.ID, Body: body.Body}
+			rb = &outbox.ReviewBody{ThreadID: string(th.ID), ReplyID: r.ID, Body: body.Body}
 		}
 		// A reply's and a resolve's thread: the change's review thread on GitHub, still the
 		// node the screen read (its id is GitHub's, not the store's).
 		ghThreadOf := func(it readmodel.RespondItem) (review.Thread, error) {
-			th, err := tx.Thread(it.ThreadID)
+			th, err := storedThreadOf(tx, it.ThreadID)
 			if err != nil || th.ChangeID != c.ID || !th.IsGitHub() || th.GH.Subject == review.SubjectConversation ||
 				th.GH.Gone || th.GH.NodeID != it.NodeID {
 				return th, ErrChanged
@@ -613,7 +613,7 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			if !ok || r.State != review.ReplyDraft || r.ThreadID != th.ID || r.ChangeID != c.ID || draftBody(r) != it.Body {
 				return ErrChanged
 			}
-			rrs = append(rrs, outbox.ReviewReply{ThreadID: th.ID, ThreadNodeID: it.NodeID, ReplyID: r.ID, Body: it.Body,
+			rrs = append(rrs, outbox.ReviewReply{ThreadID: string(th.ID), ThreadNodeID: it.NodeID, ReplyID: r.ID, Body: it.Body,
 				ID: threadIDs[i], Token: replyTokens[i]})
 		}
 		var rss []outbox.ReviewResolve
@@ -622,7 +622,7 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			if err != nil {
 				return err
 			}
-			rss = append(rss, outbox.ReviewResolve{ThreadID: th.ID, ThreadNodeID: it.NodeID, ID: threadIDs[len(replies)+i]})
+			rss = append(rss, outbox.ReviewResolve{ThreadID: string(th.ID), ThreadNodeID: it.NodeID, ID: threadIDs[len(replies)+i]})
 		}
 		whole := outbox.ReviewPayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID, HeadOID: c.HeadOID,
 			Mode: outbox.ModeSubmit}
@@ -632,7 +632,7 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 				whole.PendingCommit = pv.PendingReview.CommitOID
 			}
 		}
-		ops, err = outbox.NewReviewApproval(outbox.ReviewApproval{ChangeID: c.ID, ApprovalID: approvalID, By: by, At: now,
+		ops, err = outbox.NewReviewApproval(outbox.ReviewApproval{ChangeID: string(c.ID), ApprovalID: approvalID, By: by, At: now,
 			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer}, Whole: whole, Event: event, Body: rb, Lines: rls,
 			Replies: rrs, Resolves: rss, OpIDs: opIDs, Tokens: tokens})
 		return err
@@ -776,7 +776,7 @@ func (p *sender) sendReviewThread(ctx context.Context, j sendJob) (bool, string,
 func (p *sender) starterRecorded(ctx context.Context, c review.Change, threadID, firstID string) (bool, error) {
 	ok := false
 	err := p.store.View(ctx, func(tx ReadTx) error {
-		th, err := tx.Thread(threadID)
+		th, err := storedThreadOf(tx, threadID)
 		if err != nil || th.ChangeID != c.ID {
 			return ignoreNotFound(err)
 		}
@@ -816,7 +816,7 @@ func (p *sender) reviewNow(ctx context.Context, o outbox.Op, c review.Change, m 
 	err := p.store.View(ctx, func(tx ReadTx) error {
 		if o.Kind == outbox.KindReply || o.Kind == outbox.KindResolve {
 			// The thread o goes to and, for a reply, its draft, as the store has them now.
-			th, err := tx.Thread(o.Target)
+			th, err := storedThreadOf(tx, o.Target)
 			if err != nil || th.ChangeID != c.ID || !th.IsGitHub() || th.GH.Subject == review.SubjectConversation || th.GH.Gone {
 				cur.ThreadNodeID, cur.Body = "\x00gone", ""
 				return nil
@@ -837,7 +837,7 @@ func (p *sender) reviewNow(ctx context.Context, o outbox.Op, c review.Change, m 
 		}
 		lineNow := func(l outbox.ReviewLine) (outbox.ReviewLine, error) {
 			gone := outbox.ReviewLine{ThreadID: l.ThreadID, ReplyID: l.ReplyID}
-			th, err := tx.Thread(l.ThreadID)
+			th, err := storedThreadOf(tx, l.ThreadID)
 			if err != nil || !th.IsLineDraftThread(c) || th.State == review.ThreadResolved {
 				return gone, nil
 			}
@@ -863,7 +863,7 @@ func (p *sender) reviewNow(ctx context.Context, o outbox.Op, c review.Change, m 
 			}
 			if ok && r.State == review.ReplyDraft && r.ChangeID == c.ID {
 				if th, err := tx.Thread(r.ThreadID); err == nil && th.IsGitHub() && th.GH.Subject == review.SubjectConversation &&
-					(o.Kind != outbox.KindReviewBody || th.ID == o.Target) {
+					(o.Kind != outbox.KindReviewBody || string(th.ID) == o.Target) {
 					cur.Body = draftBody(r)
 				}
 			}
@@ -906,7 +906,7 @@ func (p *sender) recordReview(ctx context.Context, tx Tx, o outbox.Op, own bool,
 	stacked := o.Kind != outbox.KindSubmitReview
 	post := func(replyID, sent string, line bool) error {
 		r, ok, err := tx.Reply(replyID)
-		if err != nil || !ok || r.State != review.ReplyDraft || r.ChangeID != o.ChangeID {
+		if err != nil || !ok || r.State != review.ReplyDraft || string(r.ChangeID) != o.ChangeID {
 			return err
 		}
 		if !own && draftBody(r) != sent {
@@ -970,7 +970,11 @@ func recordReviewed(tx Tx, o outbox.Op, now time.Time) error {
 	if !reviewed {
 		return nil
 	}
-	c, err := tx.Change(o.ChangeID)
+	id, err := storedChange(o.ChangeID)
+	if err != nil {
+		return ignoreNotFound(err)
+	}
+	c, err := tx.Change(id)
 	if err != nil {
 		return ignoreNotFound(err)
 	}

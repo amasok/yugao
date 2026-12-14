@@ -446,7 +446,7 @@ func TestAttackRegisteredNoEnvAndNoGHQ(t *testing.T) {
 	// Direct registeredRepo call with completely empty PATH and GHQ_ROOT.
 	setVar(t, "PATH", "")
 	setVar(t, "GHQ_ROOT", "")
-	gotGH, err := (registeredRepo{common: b.Common, top: b.Feature.Dir, reg: reg, env: tenv(t)}).RegisteredRepo(ctx)
+	gotGH, err := (registeredRepo{common: resolvedCommon(t, b.Common), top: resolvedTop(t, b.Feature.Dir), reg: reg, env: tenv(t)}).RegisteredRepo(ctx)
 	if err != nil || gotGH != "octo/hello" {
 		t.Fatalf("RegisteredRepo with PATH=\"\" GHQ_ROOT=\"\" = %q, %v", gotGH, err)
 	}

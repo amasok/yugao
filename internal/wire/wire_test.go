@@ -78,7 +78,7 @@ func start(t *testing.T, s *Services) review.Change {
 
 func comment(t *testing.T, s *Services, by actor.Actor, c review.Change, body string) review.Thread {
 	t.Helper()
-	th, err := s.Review.AddComment(ctx, by, app.CommentInput{Change: c.ID, Body: body, Path: "a.go", Line: 10})
+	th, err := s.Review.AddComment(ctx, by, app.CommentInput{Change: string(c.ID), Body: body, Path: "a.go", Line: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,33 +94,33 @@ func TestFlow(t *testing.T) {
 		t.Fatalf("started: %+v", c)
 	}
 	th := comment(t, s, user, c, "境界が違う")
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Query.Threads(ctx, mcp, c.ID, app.ThreadFilter{})
+	got, err := s.Query.Threads(ctx, mcp, string(c.ID), app.ThreadFilter{})
 	if err != nil || len(got) != 1 || !got[0].NeedsAgent || got[0].Comments[0].AuthorKind != "user" || got[0].Comments[0].Round == nil || *got[0].Comments[0].Round != 1 {
 		t.Fatalf("agent sees %+v, %v", got, err)
 	}
-	if _, err := s.Review.Reply(ctx, agent, th.ID, "直しました"); err != nil {
+	if _, err := s.Review.Reply(ctx, agent, string(th.ID), "直しました"); err != nil {
 		t.Fatal(err)
 	}
 	r.Write("a.go", lines(30, map[int]string{10: "fixed 10"}))
 	fixed := r.Commit("fix")
-	if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, "1 件直しました"); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "1 件直しました"); err != nil {
 		t.Fatal(err)
 	}
-	d, err := s.Query.Detail(ctx, user, c.ID)
+	d, err := s.Query.Detail(ctx, user, string(c.ID))
 	if err != nil || d.Turn != "user" || d.HeadOID != fixed || d.LastRoundMessage != "1 件直しました" || len(d.Commits) != 2 {
 		t.Fatalf("after request: %+v, %v", d, err)
 	}
-	if _, err := s.Review.Resolve(ctx, user, th.ID); err != nil {
+	if _, err := s.Review.Resolve(ctx, user, string(th.ID)); err != nil {
 		t.Fatal(err)
 	}
-	all, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
+	all, _ := s.Query.Threads(ctx, user, string(c.ID), app.ThreadFilter{State: "all"})
 	if len(all) != 1 || all[0].State != "resolved" || len(all[0].Comments) != 2 {
 		t.Fatalf("threads = %+v", all)
 	}
-	if open, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{}); len(open) != 0 {
+	if open, _ := s.Query.Threads(ctx, user, string(c.ID), app.ThreadFilter{}); len(open) != 0 {
 		t.Errorf("open threads = %+v", open)
 	}
 }
@@ -132,20 +132,20 @@ func TestDraftsAreHiddenFromAgents(t *testing.T) {
 	c := start(t, s)
 	th := comment(t, s, user, c, "下書き")
 	for _, a := range []actor.Actor{agent, mcp} {
-		if got, _ := s.Query.Threads(ctx, a, c.ID, app.ThreadFilter{State: "all"}); len(got) != 0 {
+		if got, _ := s.Query.Threads(ctx, a, string(c.ID), app.ThreadFilter{State: "all"}); len(got) != 0 {
 			t.Errorf("%s sees %+v", a, got)
 		}
-		if sum, _ := s.Query.Summary(ctx, a, c.ID); sum.Threads.Open != 0 {
+		if sum, _ := s.Query.Summary(ctx, a, string(c.ID)); sum.Threads.Open != 0 {
 			t.Errorf("%s counts %+v", a, sum.Threads)
 		}
-		if _, err := s.Query.Thread(ctx, a, th.ID); !errors.Is(err, app.ErrThreadNotFound) {
+		if _, err := s.Query.Thread(ctx, a, string(th.ID)); !errors.Is(err, app.ErrThreadNotFound) {
 			t.Errorf("%s reads the thread: %v", a, err)
 		}
-		if _, err := s.Review.Reply(ctx, a, th.ID, "x"); !errors.Is(err, app.ErrThreadNotFound) {
+		if _, err := s.Review.Reply(ctx, a, string(th.ID), "x"); !errors.Is(err, app.ErrThreadNotFound) {
 			t.Errorf("%s replies to a draft thread: %v", a, err)
 		}
 	}
-	if got, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{}); len(got) != 1 || !got[0].Comments[0].Draft {
+	if got, _ := s.Query.Threads(ctx, user, string(c.ID), app.ThreadFilter{}); len(got) != 1 || !got[0].Comments[0].Draft {
 		t.Errorf("the user sees %+v", got)
 	}
 }
@@ -155,38 +155,38 @@ func TestHandOffRules(t *testing.T) {
 	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
-	if _, err := s.Review.HandOff(ctx, user, c.ID); !errors.Is(err, review.ErrNothingToHandOff) {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); !errors.Is(err, review.ErrNothingToHandOff) {
 		t.Fatalf("HandOff with nothing = %v", err)
 	}
 	// An agent's thread only: nothing for the agent.
 	ath := comment(t, s, agent, c, "メモ")
-	if _, err := s.Review.HandOff(ctx, user, c.ID); !errors.Is(err, review.ErrNothingToHandOff) {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); !errors.Is(err, review.ErrNothingToHandOff) {
 		t.Fatalf("HandOff with the agent's thread only = %v", err)
 	}
 	// The user replies to the resolved thread: it opens again when handed off.
-	if _, err := s.Review.Resolve(ctx, user, ath.ID); err != nil {
+	if _, err := s.Review.Resolve(ctx, user, string(ath.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.Reply(ctx, user, ath.ID, "やはり違う"); err != nil {
+	if _, err := s.Review.Reply(ctx, user, string(ath.ID), "やはり違う"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.Query.Threads(ctx, agent, c.ID, app.ThreadFilter{State: "resolved"}); len(got) != 1 || len(got[0].Comments) != 1 {
+	if got, _ := s.Query.Threads(ctx, agent, string(c.ID), app.ThreadFilter{State: "resolved"}); len(got) != 1 || len(got[0].Comments) != 1 {
 		t.Fatalf("before hand-off the agent sees %+v", got)
 	}
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := s.Query.Threads(ctx, agent, c.ID, app.ThreadFilter{NeedsAgent: new(true)})
+	got, _ := s.Query.Threads(ctx, agent, string(c.ID), app.ThreadFilter{NeedsAgent: new(true)})
 	if len(got) != 1 || got[0].State != "open" || len(got[0].Comments) != 2 {
 		t.Fatalf("after hand-off the agent sees %+v", got)
 	}
-	if _, _, err := s.Review.RequestReview(ctx, user, c.ID, ""); !errors.Is(err, actor.ErrAgentOnly) {
+	if _, _, err := s.Review.RequestReview(ctx, user, string(c.ID), ""); !errors.Is(err, actor.ErrAgentOnly) {
 		t.Errorf("user requests = %v", err)
 	}
-	if err := s.Review.TakeBack(ctx, user, c.ID); err != nil {
+	if err := s.Review.TakeBack(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, ""); !errors.Is(err, review.ErrUserTurn) {
+	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), ""); !errors.Is(err, review.ErrUserTurn) {
 		t.Errorf("request on the user's turn = %v", err)
 	}
 }
@@ -204,11 +204,11 @@ func TestWriterTable(t *testing.T) {
 		run          func(s *Services, by actor.Actor, th review.Thread) error
 	}{
 		{actor.OpResolve, mcp, user, actor.ErrUserOnly, func(s *Services, by actor.Actor, th review.Thread) error {
-			_, err := s.Review.Resolve(ctx, by, th.ID)
+			_, err := s.Review.Resolve(ctx, by, string(th.ID))
 			return err
 		}},
 		{actor.OpMarkAddressed, user, agent, actor.ErrAgentOnly, func(s *Services, by actor.Actor, th review.Thread) error {
-			_, err := s.Review.MarkAddressed(ctx, by, th.ID, nil, "直しました")
+			_, err := s.Review.MarkAddressed(ctx, by, string(th.ID), nil, "直しました")
 			return err
 		}},
 	} {
@@ -218,7 +218,7 @@ func TestWriterTable(t *testing.T) {
 			th := comment(t, s, agent, c, "エージェントの指摘")
 			comment(t, s, user, c, "ユーザーの下書き")
 			state := func() string {
-				ths, _ := s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
+				ths, _ := s.Query.Threads(ctx, user, string(c.ID), app.ThreadFilter{State: "all"})
 				sums, _ := s.Query.Changes(ctx, user)
 				b, _ := json.Marshal([]any{ths, sums})
 				return string(b)
@@ -247,13 +247,13 @@ func TestStartTwiceAndAfterClose(t *testing.T) {
 	c := start(t, s)
 	_, err := s.Review.StartReview(ctx, mcp, app.StartInput{Head: "feat/x", Title: "again"})
 	var ex *app.ExistsError
-	if !errors.As(err, &ex) || ex.ID != c.ID || !strings.Contains(err.Error(), "このブランチのレビューは既にあります") {
+	if !errors.As(err, &ex) || ex.ID != string(c.ID) || !strings.Contains(err.Error(), "このブランチのレビューは既にあります") {
 		t.Fatalf("second start = %v", err)
 	}
-	if err := s.Review.Close(ctx, user, c.ID); err != nil {
+	if err := s.Review.Close(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: "x"}); !errors.Is(err, review.ErrChangeClosed) {
+	if _, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: string(c.ID), Body: "x"}); !errors.Is(err, review.ErrChangeClosed) {
 		t.Errorf("comment on a closed change = %v", err)
 	}
 	c2, err := s.Review.StartReview(ctx, mcp, app.StartInput{Head: "feat/x", Title: "again"})
@@ -311,14 +311,14 @@ func TestCommentOutsideDiff(t *testing.T) {
 		{Path: "a\U0000202E.go", Line: 10},
 		{Line: 10},
 	} {
-		in.Change, in.Body = c.ID, "x"
+		in.Change, in.Body = string(c.ID), "x"
 		if _, err := s.Review.AddComment(ctx, agent, in); err == nil {
 			t.Errorf("AddComment(%+v) made a thread", in)
 		}
 	}
 	// Context lines and a range inside the hunk are fine, on both sides.
 	for _, in := range []app.CommentInput{{Path: "a.go", StartLine: 7, Line: 13}, {Path: "a.go", Line: 10, Side: "LEFT"}} {
-		in.Change, in.Body = c.ID, "x"
+		in.Change, in.Body = string(c.ID), "x"
 		if _, err := s.Review.AddComment(ctx, agent, in); err != nil {
 			t.Errorf("AddComment(%+v) = %v", in, err)
 		}
@@ -342,7 +342,7 @@ func TestWorktreeSharesStore(t *testing.T) {
 	}
 	rs := open(t, r.Dir)
 	list, _ := rs.Query.Changes(ctx, agent)
-	if len(list) != 1 || list[0].ID != c.ID {
+	if len(list) != 1 || list[0].ID != string(c.ID) {
 		t.Errorf("root sees %+v", list)
 	}
 	if _, err := os.Stat(filepath.Join(r.CommonDir(), store.DirName, store.FileName)); err != nil {
@@ -402,7 +402,7 @@ func TestGitDirInEnvironment(t *testing.T) {
 	setVar(t, "GIT_WORK_TREE", other.Dir)
 	s2 := open(t, r.Dir)
 	list, _ := s2.Query.Changes(ctx, agent)
-	if len(list) != 1 || list[0].ID != c.ID {
+	if len(list) != 1 || list[0].ID != string(c.ID) {
 		t.Errorf("changes = %+v", list)
 	}
 	if _, err := os.Stat(filepath.Join(other.Dir, ".git", store.DirName)); err == nil {

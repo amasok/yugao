@@ -15,7 +15,7 @@ import (
 
 func reviewModel(pv readmodel.ReviewPreview) *Model {
 	m := &Model{ctx: context.Background(), width: 100, height: 40}
-	m.stack = []view{legacy(scrOverview), &reviewSendView{pv: pv}}
+	m.stack = []view{newOverviewView(), &reviewSendView{pv: pv}}
 	return m
 }
 

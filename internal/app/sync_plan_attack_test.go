@@ -15,7 +15,7 @@ import (
 // the writes (#145).
 
 func convThread(id string, state review.ThreadState) review.Thread {
-	return review.Thread{ID: id, ChangeID: "CH", State: state, Origin: review.OriginGitHub, CreatedBy: "github:bob",
+	return review.Thread{ID: review.ThreadID(id), ChangeID: "CH", State: state, Origin: review.OriginGitHub, CreatedBy: "github:bob",
 		GH: review.GHThread{Subject: review.SubjectConversation, CanReply: true}}
 }
 
@@ -107,7 +107,7 @@ func TestPlanSyncAttackTable(t *testing.T) {
 			st: syncState{change: own, threads: func() []review.Thread {
 				ths := make([]review.Thread, review.MaxThreadsPerChange-1)
 				for i := range ths {
-					ths[i] = review.Thread{ID: fmt.Sprintf("L%d", i), ChangeID: "CH", Origin: review.OriginLocal, State: review.ThreadOpen}
+					ths[i] = review.Thread{ID: review.ThreadID(fmt.Sprintf("L%d", i)), ChangeID: "CH", Origin: review.OriginLocal, State: review.ThreadOpen}
 				}
 				return ths
 			}()},
@@ -199,7 +199,7 @@ func TestPlanSyncAttackTable(t *testing.T) {
 				replies: func() []review.GHReply {
 					var rs []review.GHReply
 					for i, th := range []string{"L1", "L2", "L3", "T1", "NOPE"} {
-						rs = append(rs, review.GHReply{ID: fmt.Sprintf("R%d", i), ChangeID: "CH", ThreadID: th, State: review.ReplyPosted,
+						rs = append(rs, review.GHReply{ID: fmt.Sprintf("R%d", i), ChangeID: "CH", ThreadID: review.ThreadID(th), State: review.ReplyPosted,
 							PostedNodeID: fmt.Sprintf("P%d", i), OnPending: review.StackedPending, UpdatedAt: planNow.Add(-time.Hour)})
 					}
 					return rs

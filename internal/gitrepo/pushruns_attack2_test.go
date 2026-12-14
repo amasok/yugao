@@ -104,7 +104,7 @@ func TestAttackHookFIFOVariants(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			dir := filepath.Join(r.CommonDir(), "hooks")
+			dir := filepath.Join(r.CommonDir().String(), "hooks")
 			fifo := filepath.Join(t.TempDir(), "f")
 			if tc == "hooksPath" {
 				dir = t.TempDir()

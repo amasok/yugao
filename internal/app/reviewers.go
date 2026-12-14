@@ -51,7 +51,7 @@ type candidate struct {
 // proposals are change id's stored proposals that are of their form: the teams of the
 // repository's owner only, at most review.MaxReviewers. dropped counts those left out;
 // unread, a stored value that was not read at all.
-func proposals(tx ReadTx, id string) (kept []review.ReviewerName, dropped int, err error) {
+func proposals(tx ReadTx, id review.ChangeID) (kept []review.ReviewerName, dropped int, err error) {
 	names, unread, err := tx.ProposedReviewers(id)
 	if err != nil {
 		return nil, 0, err
@@ -194,7 +194,8 @@ func reviewerKey(team bool, id, name string) string {
 
 // keepCandidates replaces what change id's screen may ask with keys, and keeps the viewer
 // (login) the screen was opened as: a name typed on it is never the viewer.
-func (p *Publish) keepCandidates(id, viewer string, keys []string) {
+func (p *Publish) keepCandidates(cid review.ChangeID, viewer string, keys []string) {
+	id := string(cid) // by the id as text: the operations' change ids are text
 	set := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		set[k] = true
@@ -226,7 +227,8 @@ func notViewer(cs []candidate, viewer string) []candidate {
 var ErrAskSelf = i18n.Errorf(tAskSelf)
 
 // addCandidate adds a key to what change id's screen may ask.
-func (p *Publish) addCandidate(id, key string) {
+func (p *Publish) addCandidate(cid review.ChangeID, key string) {
+	id := string(cid)
 	p.mineMu.Lock()
 	defer p.mineMu.Unlock()
 	if p.cands == nil {
@@ -381,7 +383,7 @@ func (p *Publish) LookupReviewer(ctx context.Context, by actor.Actor, changeRef,
 		return out, inputErr("reviewer", &review.ReviewerError{Name: review.ShowName(n.Name), Err: review.ErrReviewerOrg})
 	}
 	p.mineMu.Lock()
-	viewer, opened := p.viewers[id]
+	viewer, opened := p.viewers[string(id)]
 	if !opened {
 		// Typed only on a screen that was opened: it is not the viewer then.
 		p.mineMu.Unlock()

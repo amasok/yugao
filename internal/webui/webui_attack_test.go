@@ -646,15 +646,15 @@ func TestAttackTwoScreensOneChanges(t *testing.T) {
 			ids[s.Change] = s.ID
 		}
 	}
-	if len(ids) != 2 || ids[f.change] == "" || ids[c2.ID] == "" {
+	if len(ids) != 2 || ids[f.change] == "" || ids[string(c2.ID)] == "" {
 		t.Fatalf("screens = %+v", ids)
 	}
-	_, b := f.begin(ids[f.change], ids[c2.ID])
+	_, b := f.begin(ids[f.change], ids[string(c2.ID)])
 	if len(b.Items) != 2 || b.Session == "" {
 		t.Fatalf("begin = %+v", b)
 	}
 	title := "別の題"
-	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, c2.ID, &title, nil); err != nil {
+	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, string(c2.ID), &title, nil); err != nil {
 		t.Fatal(err)
 	}
 	code, out := f.finish(b)
@@ -668,13 +668,13 @@ func TestAttackTwoScreensOneChanges(t *testing.T) {
 			t.Errorf("refused without the reason: %+v", r)
 		}
 	}
-	if !approved[ids[f.change]] || approved[ids[c2.ID]] {
+	if !approved[ids[f.change]] || approved[ids[string(c2.ID)]] {
 		t.Fatalf("approved = %v", approved)
 	}
 	if cs := f.pulls.Creates(); len(cs) != 1 || cs[0].Head != "feat/x" {
 		t.Errorf("creates = %+v", cs)
 	}
-	ov2, err := f.s.Query.Overview(bg, actor.AgentCLI, c2.ID)
+	ov2, err := f.s.Query.Overview(bg, actor.AgentCLI, string(c2.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -709,8 +709,8 @@ func TestAttackTwoScreensOneExcludedAtBegin(t *testing.T) {
 	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, f.change, &title, nil); err != nil {
 		t.Fatal(err)
 	}
-	_, b := f.begin(ids[f.change], ids[c2.ID])
-	if len(b.Items) != 1 || b.Items[0].Change != c2.ID || len(b.Excluded) != 1 || b.Excluded[0].ID != ids[f.change] {
+	_, b := f.begin(ids[f.change], ids[string(c2.ID)])
+	if len(b.Items) != 1 || b.Items[0].Change != string(c2.ID) || len(b.Excluded) != 1 || b.Excluded[0].ID != ids[f.change] {
 		t.Fatalf("begin = %+v", b)
 	}
 	code, out := f.finish(b)

@@ -120,7 +120,7 @@ func (s *Sync) StartMine(ctx context.Context, by actor.Actor, in StartMineInput)
 		}
 		for _, c := range cs {
 			if c.State != review.StateClosed && c.PRNumber == pr.Number {
-				linked = c.ID
+				linked = string(c.ID)
 			}
 		}
 		return nil

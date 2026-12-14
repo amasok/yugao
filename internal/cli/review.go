@@ -107,7 +107,7 @@ proposed_reviewers.`,
 				if err != nil {
 					return err
 				}
-				d, err := s.Query.Detail(cmd.Context(), by, ch.ID)
+				d, err := s.Query.Detail(cmd.Context(), by, string(ch.ID))
 				if err != nil {
 					return err
 				}
@@ -175,7 +175,7 @@ head_oid, base_oid, turn ("user" or "agent"), round, state ("open", "published" 
 				if err != nil {
 					return err
 				}
-				sum, err := s.Query.Summary(cmd.Context(), by, ch.ID)
+				sum, err := s.Query.Summary(cmd.Context(), by, string(ch.ID))
 				if err != nil {
 					return err
 				}
@@ -333,7 +333,7 @@ Only what is given is changed.
 				if err != nil {
 					return err
 				}
-				sum, err := s.Query.Summary(cmd.Context(), by, ch.ID)
+				sum, err := s.Query.Summary(cmd.Context(), by, string(ch.ID))
 				if err != nil {
 					return err
 				}
@@ -375,7 +375,7 @@ linked (e.g. one that names no thread of the change).`,
 				if err != nil {
 					return err
 				}
-				sum, err := s.Query.Summary(cmd.Context(), by, ch.ID)
+				sum, err := s.Query.Summary(cmd.Context(), by, string(ch.ID))
 				if err != nil {
 					return err
 				}

@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
 )
 
@@ -24,7 +25,9 @@ type fakeLinks struct {
 	err  error
 }
 
-func (l fakeLinks) LinkedPR(context.Context, string) (app.PRLink, error) { return l.link, l.err }
+func (l fakeLinks) LinkedPR(context.Context, review.ChangeID) (app.PRLink, error) {
+	return l.link, l.err
+}
 
 type ffWire struct {
 	*pubFixture
@@ -178,7 +181,7 @@ func TestFastForwardRefusals(t *testing.T) {
 		if err != nil {
 			t.Skip(err)
 		}
-		if _, err := w.s.FastForward.PrepareFastForward(ctx, user, c.ID); !errors.Is(err, app.ErrNotPublished) {
+		if _, err := w.s.FastForward.PrepareFastForward(ctx, user, string(c.ID)); !errors.Is(err, app.ErrNotPublished) {
 			t.Errorf("err = %v", err)
 		}
 	})

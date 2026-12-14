@@ -18,7 +18,7 @@ import (
 // again when it opens; y approves it and sends it at once. The outbox's progress shows in
 // the overview.
 
-// pubView is the confirmation screen (a screenView and an mdView, view.go): its state goes
+// pubView is the confirmation screen (a view and an mdView, view.go): its state goes
 // with it when it closes.
 type pubView struct {
 	pv       readmodel.PublishPreview
@@ -39,8 +39,6 @@ type pubView struct {
 	add     *nameInput
 	addLine int // the line of the + line, kept on the screen with why under it
 }
-
-func (*pubView) id() screen { return scrPublish }
 
 type (
 	prepMsg struct {
@@ -358,7 +356,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 		out = append(out, stDim.Render("   (本文なし)"))
 	} else {
 		// Drawn as GitHub will show it, or raw with m: what is approved is the raw text.
-		out = append(out, m.mdLines(body, "   ", w, m.rawMD(scrPublish))...)
+		out = append(out, m.mdLines(body, "   ", w, rawMD[*pubView](m))...)
 	}
 	// The same words approval show prints (readmodel.ApprovalOf).
 	notes := readmodel.PublishNotes(pv.Unresolved, pv.Unreviewed)
@@ -560,7 +558,7 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 			ps.taskOff = !ps.taskOff
 		}
 	case "m":
-		m.toggleRaw(scrPublish)
+		toggleRaw[*pubView](m)
 	case "d":
 		if ps.pv.Unreviewed == 0 && !ps.showDiff {
 			m.setStatus("レビューしていないコミットはありません")

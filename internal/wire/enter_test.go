@@ -110,7 +110,7 @@ func TestOpenWithCommonDirAndWithoutMigrate(t *testing.T) {
 		t.Fatal(err)
 	}
 	// No store: not made.
-	if _, err := Open(ctx, child, WithEnv(tenv(t)), WithCommonDir(common), WithoutMigrate()); !errors.Is(err, store.ErrNoData) {
+	if _, err := Open(ctx, child, WithEnv(tenv(t)), WithCommonDir(foundCommon(common)), WithoutMigrate()); !errors.Is(err, store.ErrNoData) {
 		t.Errorf("Open(no store) = %v", err)
 	}
 	if _, err := os.Lstat(filepath.Join(common, "yugao")); !errors.Is(err, os.ErrNotExist) {
@@ -121,7 +121,7 @@ func TestOpenWithCommonDirAndWithoutMigrate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(ctx, child, WithEnv(tenv(t)), WithCommonDir(other)); !errors.Is(err, ErrOtherCommonDir) {
+	if _, err := Open(ctx, child, WithEnv(tenv(t)), WithCommonDir(foundCommon(other))); !errors.Is(err, ErrOtherCommonDir) {
 		t.Errorf("Open(other common) = %v", err)
 	}
 	// .git made a link to another repository's .git after it was checked (Repo gives it
@@ -132,7 +132,7 @@ func TestOpenWithCommonDirAndWithoutMigrate(t *testing.T) {
 	if err := os.Symlink(other, filepath.Join(child, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(ctx, child, WithEnv(tenv(t)), WithCommonDir(filepath.Join(child, ".git")), WithoutMigrate()); !errors.Is(err, ErrOtherCommonDir) {
+	if _, err := Open(ctx, child, WithEnv(tenv(t)), WithCommonDir(foundCommon(filepath.Join(child, ".git"))), WithoutMigrate()); !errors.Is(err, ErrOtherCommonDir) {
 		t.Errorf("Open(.git made a link) = %v", err)
 	}
 	if _, err := os.Lstat(filepath.Join(other, "yugao")); !errors.Is(err, os.ErrNotExist) {
@@ -147,7 +147,7 @@ func TestOpenWithCommonDirAndWithoutMigrate(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(child, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(ctx, child, WithEnv(tenv(t)), WithCommonDir(common)); !errors.Is(err, ErrOtherCommonDir) {
+	if _, err := Open(ctx, child, WithEnv(tenv(t)), WithCommonDir(foundCommon(common))); !errors.Is(err, ErrOtherCommonDir) {
 		t.Errorf("Open(.git taken away) = %v", err)
 	}
 	if _, err := os.Lstat(filepath.Join(r.Dir, ".git", "yugao")); !errors.Is(err, os.ErrNotExist) {

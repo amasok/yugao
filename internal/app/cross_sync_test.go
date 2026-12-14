@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/store"
 )
 
@@ -34,7 +35,8 @@ func (p storePeeker) Peek(ctx context.Context, key string) (readmodel.CrossRepo,
 		out.Status = readmodel.CrossMissing
 		return out, nil
 	}
-	ro, err := store.OpenReadOnly(ctx, filepath.Dir(filepath.Dir(f.st.Path())))
+	common, _ := repopath.FoundCommon(filepath.Dir(filepath.Dir(f.st.Path())))
+	ro, err := store.OpenReadOnly(ctx, common)
 	if err != nil {
 		out.Status, out.Reason = readmodel.CrossUnreadable, err.Error()
 		return out, nil

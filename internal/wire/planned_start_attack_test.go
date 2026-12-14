@@ -182,7 +182,7 @@ func TestPlannedStartAttackExistsMeanwhile(t *testing.T) {
 	defer s.Close()
 	_, err = s.Review.StartReview(ctx, actor.UserTUI, app.StartInput{Head: "add-cache", Title: "add-cache"})
 	var ex *app.ExistsError
-	if !errors.As(err, &ex) || ex.ID != first.ID {
+	if !errors.As(err, &ex) || ex.ID != string(first.ID) {
 		t.Fatalf("err = %v, want ExistsError %s", err, first.ID)
 	}
 }

@@ -23,6 +23,10 @@ import (
 // sync of the user's own pull requests; and the way into a repository's screen and back.
 // It writes only through app.Cross (the registration, the sync) and, after the user said
 // yes to it, the migration done by the way in (CrossOptions.Enter).
+//
+// This file holds the model, its life (reading, syncing, going in and back) and Update.
+// The drawing is in cross_render.go, the keys in cross_keys.go, the filters in
+// cross_filter.go (#153, docs/design/tui-views.md).
 
 // CrossOptions are what the cross-repo view runs on.
 type CrossOptions struct {
@@ -766,31 +770,6 @@ func (c *CrossModel) othersIfUnread() tea.Cmd {
 	return c.readOthers(false)
 }
 
-// innerKey gives a key to the screen gone into; esc on its list (with no filter) goes
-// back to the view, once nothing is being sent and its syncs ended (design.md 8.4).
-func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
-	in := c.inner
-	if c.leaving {
-		if s := k.String(); s == "ctrl+c" || s == "q" {
-			return tea.Quit
-		}
-		return nil
-	}
-	if k.String() == "esc" && in.atTop() {
-		if in.sendingNow() {
-			in.setStatus("送っています。終わってから戻れます")
-			return nil
-		}
-		if in.syncingNow() || in.inflight > 0 {
-			c.leaving = true
-			in.setStatus("取り込み・書き込みが終わるのを待っています")
-			return nil
-		}
-		return c.leave()
-	}
-	return c.forward(k)
-}
-
 // forward gives msg to the screen gone into, and goes back once it may when waiting to.
 func (c *CrossModel) forward(msg tea.Msg) tea.Cmd {
 	_, cmd := c.inner.Update(msg)
@@ -844,23 +823,11 @@ func (c *CrossModel) gotInner(m innerMsg) tea.Cmd {
 	return c.forward(m.msg)
 }
 
-// View draws the view, or the screen gone into.
-func (c *CrossModel) View() tea.View {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.inner != nil {
-		return c.inner.View()
-	}
-	v := tea.NewView(c.render())
-	v.AltScreen = true
-	return v
-}
-
 // atTop reports whether the screen is the list with nothing on top of it and no filter:
 // esc there goes back to the cross-repo view.
 func (m *Model) atTop() bool {
-	return m.cur() == scrList && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil &&
-		!m.list.filtering && m.list.filter == ""
+	l, ok := m.top().(*listView)
+	return ok && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil && l.atTop()
 }
 
 // sendingNow reports whether something is being sent to GitHub (the outbox, a merge, an

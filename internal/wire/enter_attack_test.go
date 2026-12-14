@@ -76,7 +76,7 @@ func (m migRepo) backupsAbsent(t *testing.T) {
 }
 
 func (m migRepo) migrate(from int) (*Services, error) {
-	return Open(ctx, m.dir, WithEnv(m.env), WithCommonDir(m.common), WithMigrateFrom(from))
+	return Open(ctx, m.dir, WithEnv(m.env), WithCommonDir(foundCommon(m.common)), WithMigrateFrom(from))
 }
 
 func TestAttackMigrateRefusesAndChangesNothing(t *testing.T) {
@@ -239,7 +239,7 @@ func TestAttackEnterSwapped(t *testing.T) {
 		t.Error("Repo accepted a .git with commondir")
 	}
 	before := sum(t, other.db)
-	if s, err := Open(ctx, m.dir, WithEnv(tenv(t)), WithCommonDir(m.common), WithoutMigrate()); err == nil {
+	if s, err := Open(ctx, m.dir, WithEnv(tenv(t)), WithCommonDir(foundCommon(m.common)), WithoutMigrate()); err == nil {
 		s.Close()
 		t.Error("opened after commondir was written")
 	}
@@ -253,7 +253,7 @@ func TestAttackEnterSwapped(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(m.common, "yugao")); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := Open(ctx, m.dir, WithEnv(tenv(t)), WithCommonDir(m.common), WithoutMigrate()); err == nil {
+	if s, err := Open(ctx, m.dir, WithEnv(tenv(t)), WithCommonDir(foundCommon(m.common)), WithoutMigrate()); err == nil {
 		s.Close()
 		t.Error("opened a deleted store")
 	}

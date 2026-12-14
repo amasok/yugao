@@ -68,7 +68,7 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 		return l, err
 	}
 	out := readmodel.PublishPreview{
-		ChangeID: c.ID, Repo: termsafe.String(m.Repo()),
+		ChangeID: string(c.ID), Repo: termsafe.String(m.Repo()),
 		Remote: m.Remote, PushURL: termsafe.String(cur.PushURL),
 		Base: c.BaseBranch, BaseOID: cur.BaseOID, BaseRef: m.Remote + "/" + c.BaseBranch,
 		Head: c.HeadBranch, HeadOID: cur.HeadOID, Title: termsafe.String(c.Title), Body: termsafe.String(c.Body),
@@ -220,7 +220,7 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 			return l, ErrGitHubAhead
 		}
 	}
-	out := readmodel.RespondPreview{ChangeID: c.ID, Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name,
+	out := readmodel.RespondPreview{ChangeID: string(c.ID), Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name,
 		Number: link.Number, PRNodeID: link.NodeID,
 		Remote: m.Remote, PushURL: termsafe.String(pushURL), Head: c.HeadBranch, LocalOID: local, GitHubOID: ghOID, Push: push,
 		Commits: []readmodel.PublishCommit{}, Replies: []readmodel.RespondItem{}, Resolves: []readmodel.RespondItem{},

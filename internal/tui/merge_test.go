@@ -10,15 +10,26 @@ import (
 // The screen to merge (openspec/changes/archive/2026-12-04-review-response design.md 5.5): M opens it from the
 // overview of a published change only when GitHub says it may be merged; 1/2/3 choose the
 // method, y merges, and the change is closed.
+//
+// The tests run on the fakes (fakeHub, #153 段 l): TestFakeGitHubMatchesWire keeps the
+// fakes' sync, merge screen and merge to wire's for every pull request here.
 
 // mergeableOnScreen is a published change, approved on GitHub with its checks passed, its
-// overview open and synced.
-func mergeableOnScreen(t *testing.T, f *pubFixture, r *run, edit func(*fakegithub.ReviewData)) {
+// overview open and synced; it returns the hub and the change.
+func mergeableOnScreen(t *testing.T, edit func(*fakegithub.ReviewData)) (*run, *fakeHub, string) {
 	t.Helper()
-	publishOnScreen(r)
-	head := f.repo.OID("feat/x")
-	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) {
-		d.HeadOID = head
+	q, c := fakeFixture()
+	h := q.hub()
+	id := c.ov.ID
+	r := start(t, h.options())
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("P PR を出す")
+	// The pull request made (P, y: TestPublishFlow on wire), read through data_version.
+	h.publish(id)
+	r.waitFor("M merge")
+	h.editReview(id, func(d *fakegithub.ReviewData) {
+		d.HeadOID = fakeHeadOID
 		d.ReviewDecision = "APPROVED"
 		d.ChecksState = "SUCCESS"
 		d.Latest = []fakegithub.Review{{Author: "octocat", Association: "MEMBER", State: "APPROVED"}}
@@ -30,13 +41,12 @@ func mergeableOnScreen(t *testing.T, f *pubFixture, r *run, edit func(*fakegithu
 	r.key("g")
 	r.waitFor("取り込みました")
 	r.waitFor("M merge")
+	return r, h, id
 }
 
 func TestMergeOnScreen(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	r := start(t, f.syncOptions())
-	mergeableOnScreen(t, f, r, nil)
+	r, h, _ := mergeableOnScreen(t, nil)
 	r.key("M")
 	r.waitFor("merge ─ octo/hello PR #1  feat/x → main")
 	r.waitFor("@me として merge する")
@@ -51,8 +61,8 @@ func TestMergeOnScreen(t *testing.T) {
 	r.key("y")
 	r.waitFor("merge しました")
 	r.waitFor("merge ✓")
-	ms := f.pulls.Merges()
-	if len(ms) != 1 || ms[0].Method != "REBASE" || ms[0].HeadOID != f.repo.OID("feat/x") {
+	ms := h.Merges()
+	if len(ms) != 1 || ms[0].Method != "REBASE" || ms[0].HeadOID != fakeHeadOID {
 		t.Fatalf("merges = %+v", ms)
 	}
 }
@@ -61,16 +71,14 @@ func TestMergeOnScreen(t *testing.T) {
 // chosen.
 func TestMergeScreenCancel(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	r := start(t, f.syncOptions())
-	mergeableOnScreen(t, f, r, func(d *fakegithub.ReviewData) { d.NoRebase = true })
+	r, h, _ := mergeableOnScreen(t, func(d *fakegithub.ReviewData) { d.NoRebase = true })
 	r.key("M")
 	r.waitFor("(●) squash")
 	r.key("3")
 	r.waitFor("rebase はこのリポジトリで許されていません")
 	r.key("esc")
 	r.waitFor("やめました")
-	if ms := f.pulls.Merges(); len(ms) != 0 {
+	if ms := h.Merges(); len(ms) != 0 {
 		t.Fatalf("merges = %+v", ms)
 	}
 }
@@ -78,9 +86,7 @@ func TestMergeScreenCancel(t *testing.T) {
 // Blocked by a protection rule: the screen does not open, and says why.
 func TestMergeScreenBlocked(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	r := start(t, f.syncOptions())
-	mergeableOnScreen(t, f, r, func(d *fakegithub.ReviewData) { d.MergeState = "BLOCKED" })
+	r, _, _ := mergeableOnScreen(t, func(d *fakegithub.ReviewData) { d.MergeState = "BLOCKED" })
 	r.key("M")
 	r.waitFor("保護のルールで止まっています")
 	if strings.Contains(r.screen(), "y 承認して merge する") {

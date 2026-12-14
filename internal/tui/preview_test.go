@@ -116,8 +116,8 @@ func TestPreviewMakesSourcesNearTheScreenOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := diffModel([]readmodel.DiffFile{{Path: "a.md", Status: "modified"}})
-	m.prev = &previewState{path: "a.md", doc: doc}
-	m.push(scrPreview)
+	m.pview = &previewView{path: "a.md", doc: doc}
+	m.pushView(m.pview)
 	// The bound is in the CPU time of the process, not on the clock (#149): under
 	// go test ./... the other packages' tests take the cores, and the time on the clock
 	// grew past it with no more work done. Laying out is work on the processor alone
@@ -134,7 +134,7 @@ func TestPreviewMakesSourcesNearTheScreenOnly(t *testing.T) {
 	if cpu > 3*time.Second {
 		t.Errorf("laying out took %v of CPU time (%v on the clock)", cpu, wall)
 	}
-	if n := len(m.prev.src); n > 200 {
+	if n := len(m.pview.src); n > 200 {
 		t.Errorf("%d sources made", n)
 	}
 }
@@ -165,8 +165,8 @@ func TestPreviewOnlyForMarkdown(t *testing.T) {
 		t.Error("p is offered for a.go")
 	}
 	m.key(keyMsg("p"))
-	if m.cur() != scrDiff || !strings.Contains(m.status, ".md・.markdown") {
-		t.Errorf("p on a.go: screen %v, status %q", m.cur(), m.status)
+	if !onTop[*diffView](m) || !strings.Contains(m.status, ".md・.markdown") {
+		t.Errorf("p on a.go: screen %T, status %q", m.top(), m.status)
 	}
 }
 
@@ -281,8 +281,8 @@ func TestPreviewDeletedRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.prev = &previewState{path: "a.md", doc: doc}
-	m.push(scrPreview)
+	m.pview = &previewView{path: "a.md", doc: doc}
+	m.pushView(m.pview)
 	scr := screenOf(m)
 	ia, irun, ith, ib := strings.Index(scr, "┃  a"), strings.Index(scr, "消えた 3 行"), strings.Index(scr, "消してよい?"), strings.Index(scr, "┃  b")
 	if ia < 0 || irun < ia || ith < irun || ib < ith {

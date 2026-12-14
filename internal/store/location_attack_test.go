@@ -33,7 +33,7 @@ func openWithin(t *testing.T, c string) error {
 // it opens may be made and migrated, which takes seconds on a loaded machine (#149), and
 // an opening that hangs is caught by go test's -timeout, with every goroutine's stack.
 func openClose(o *opening, c string) error {
-	s, err := o.openRepoStore(ctx, c, false)
+	s, err := o.openRepoStore(ctx, foundAt(c), false)
 	if err == nil {
 		s.Close()
 	}
@@ -136,7 +136,7 @@ func TestAttackDanglingSymlinkDB(t *testing.T) {
 func TestAttackSymlinkToOtherStore(t *testing.T) {
 	t.Parallel()
 	other := common(t)
-	s, err := OpenInRepo(ctx, other)
+	s, err := OpenInRepo(ctx, foundAt(other))
 	if err != nil {
 		t.Fatal(err)
 	}

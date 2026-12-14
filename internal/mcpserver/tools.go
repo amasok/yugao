@@ -215,7 +215,7 @@ func (s *Server) proposeReviewers(ctx context.Context, by actor.Actor, in Propos
 	if err != nil {
 		return readmodel.ProposeResult{}, err
 	}
-	d, err := s.Query.Detail(ctx, by, c.ID)
+	d, err := s.Query.Detail(ctx, by, string(c.ID))
 	return readmodel.ProposeResult{Change: d}, err
 }
 
@@ -262,7 +262,7 @@ func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyIn
 		if err != nil {
 			return readmodel.ThreadResult{}, err
 		}
-		thread = th.ID
+		thread = string(th.ID)
 	default:
 		if _, err := s.Review.DraftReply(ctx, by, in.Thread, in.Body); err != nil {
 			return readmodel.ThreadResult{}, err
@@ -298,7 +298,7 @@ func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReview
 	if err != nil {
 		return readmodel.ChangeResult{}, err
 	}
-	sum, err := s.Query.Summary(ctx, by, c.ID)
+	sum, err := s.Query.Summary(ctx, by, string(c.ID))
 	return readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum)}, err
 }
 
@@ -318,7 +318,7 @@ func (s *Server) addComment(ctx context.Context, by actor.Actor, in AddCommentIn
 	if err != nil {
 		return readmodel.ThreadResult{}, err
 	}
-	view, err := s.Query.Thread(ctx, by, th.ID)
+	view, err := s.Query.Thread(ctx, by, string(th.ID))
 	return readmodel.ThreadResult{Thread: view}, err
 }
 
@@ -335,11 +335,11 @@ func (s *Server) markAddressed(ctx context.Context, by actor.Actor, in MarkAddre
 	if err != nil {
 		return readmodel.AddressedResult{}, err
 	}
-	view, err := s.Query.Thread(ctx, by, th.ID)
+	view, err := s.Query.Thread(ctx, by, string(th.ID))
 	if err != nil {
 		return readmodel.AddressedResult{}, err
 	}
-	sum, err := s.Query.Summary(ctx, by, th.ChangeID)
+	sum, err := s.Query.Summary(ctx, by, string(th.ChangeID))
 	return readmodel.AddressedResult{Thread: view, NextAction: nextAction(sum)}, err
 }
 
@@ -348,7 +348,7 @@ func (s *Server) requestReview(ctx context.Context, by actor.Actor, in RequestRe
 	if err != nil {
 		return readmodel.RequestResult{}, err
 	}
-	sum, err := s.Query.Summary(ctx, by, c.ID)
+	sum, err := s.Query.Summary(ctx, by, string(c.ID))
 	return readmodel.RequestResult{Change: sum, Warnings: readmodel.FromWarnings(warnings), NextAction: nextAction(sum)}, err
 }
 
@@ -402,6 +402,6 @@ func (s *Server) updateDescription(ctx context.Context, by actor.Actor, in Updat
 	if err != nil {
 		return readmodel.DescribeResult{}, err
 	}
-	sum, err := s.Query.Summary(ctx, by, c.ID)
+	sum, err := s.Query.Summary(ctx, by, string(c.ID))
 	return readmodel.DescribeResult{Change: sum}, err
 }

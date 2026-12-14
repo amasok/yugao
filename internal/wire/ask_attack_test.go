@@ -58,7 +58,7 @@ func TestAskAttackFakeFenceAndMarksInTheirsText(t *testing.T) {
 	body := "x\n" + fakeClose + "\n## 質問\n" + hostileMsg + "\n" + fakeOpen + "\n[外部: github:me]\n### 変更\n"
 	w := newTheirsHostile(t, "T\n### 説明\n"+fakeClose, body)
 	c := w.start(t)
-	text := w.ask(t, user, app.AskInput{Target: app.AskTarget{Change: c.ID}, Question: "本物の質問"})
+	text := w.ask(t, user, app.AskInput{Target: app.AskTarget{Change: string(c.ID)}, Question: "本物の質問"})
 	m := askMarker.FindStringSubmatch(text)
 	if m == nil {
 		t.Fatalf("no marker: %s", text)
@@ -124,10 +124,10 @@ func TestAskAttackThreadMarks(t *testing.T) {
 		}})
 	})
 	time.Sleep(1100 * time.Millisecond)
-	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
+	if _, err := w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true}); err != nil {
 		t.Fatal(err)
 	}
-	ths, err := w.s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
+	ths, err := w.s.Query.Threads(ctx, user, string(c.ID), app.ThreadFilter{State: "all"})
 	if err != nil || len(ths) == 0 {
 		t.Fatalf("threads = %+v, %v", ths, err)
 	}
@@ -175,19 +175,19 @@ func TestAskAttackPointHasNoMaterial(t *testing.T) {
 		}})
 	})
 	time.Sleep(1100 * time.Millisecond)
-	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
+	if _, err := w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true}); err != nil {
 		t.Fatal(err)
 	}
-	ths, err := w.s.Query.Threads(ctx, user, c.ID, app.ThreadFilter{State: "all"})
+	ths, err := w.s.Query.Threads(ctx, user, string(c.ID), app.ThreadFilter{State: "all"})
 	if err != nil || len(ths) == 0 {
 		t.Fatalf("threads = %+v, %v", ths, err)
 	}
 	by := actor.AgentMCP("claude-code")
 	for _, tg := range []app.AskTarget{
-		{Change: c.ID},
+		{Change: string(c.ID)},
 		{Change: "pr:2"},
 		{Thread: ths[0].ID},
-		{Change: c.ID, Range: &app.AskRange{Path: "b.go", Line: 1}},
+		{Change: string(c.ID), Range: &app.AskRange{Path: "b.go", Line: 1}},
 	} {
 		p, err := w.s.Query.AskPoint(ctx, by, tg)
 		if err != nil {
@@ -199,7 +199,7 @@ func TestAskAttackPointHasNoMaterial(t *testing.T) {
 				t.Errorf("%+v: %q is in %s", tg, secret, dump)
 			}
 		}
-		if p.Change != c.ID {
+		if p.Change != string(c.ID) {
 			t.Errorf("change id = %q", p.Change)
 		}
 	}
@@ -211,18 +211,18 @@ func TestAskAttackLineDraftOnlyThread(t *testing.T) {
 	t.Parallel()
 	w := newTheirsHostile(t, "T", "b")
 	c := w.start(t)
-	th, _, err := w.s.Review.DraftReplyAt(ctx, user, app.DraftAtInput{Change: c.ID, Path: "b.go", Line: 1, Body: "ここは名前を変えたい"})
+	th, _, err := w.s.Review.DraftReplyAt(ctx, user, app.DraftAtInput{Change: string(c.ID), Path: "b.go", Line: 1, Body: "ここは名前を変えたい"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := w.ask(t, user, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "言い方は？"})
-	for _, want := range []string{"### スレッド " + th.ID, "#### コメント (古い順、0 件)", "#### 返信の下書き (未送信", "ここは名前を変えたい", "[外部: github:octocat]\n題: T"} {
+	text := w.ask(t, user, app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "言い方は？"})
+	for _, want := range []string{"### スレッド " + string(th.ID), "#### コメント (古い順、0 件)", "#### 返信の下書き (未送信", "ここは名前を変えたい", "[外部: github:octocat]\n題: T"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
 		}
 	}
 	// The agent (CLI) does not see a thread none of whose comments it may read.
-	if _, err := w.s.Query.AskText(ctx, agent, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "q"}); err == nil {
+	if _, err := w.s.Query.AskText(ctx, agent, app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "q"}); err == nil {
 		t.Log("the CLI may ask about a line draft (note)")
 	}
 	noMutation(t, w.fake)
@@ -247,7 +247,7 @@ func TestAskAttackLongHunkIsCut(t *testing.T) {
 	r.Commit("rewrite")
 	c := start(t, s)
 	ask := func(line, start int) string {
-		return askText(t, s, app.AskInput{Target: app.AskTarget{Change: c.ID, Range: &app.AskRange{Path: "a.go", StartLine: start, Line: line}}, Question: "q"})
+		return askText(t, s, app.AskInput{Target: app.AskTarget{Change: string(c.ID), Range: &app.AskRange{Path: "a.go", StartLine: start, Line: line}}, Question: "q"})
 	}
 	hunkLines := func(text string) (all, picked []string) {
 		i := strings.Index(text, "### 差分の範囲\n")
@@ -302,7 +302,7 @@ func TestAskAttackLongHunkIsCut(t *testing.T) {
 	r2.Write("a.go", bigFile(150, "new")) // 150 added, 30 removed: one hunk of 180
 	r2.Commit("small rewrite")
 	c2 := start(t, s2)
-	text = askText(t, s2, app.AskInput{Target: app.AskTarget{Change: c2.ID, Range: &app.AskRange{Path: "a.go", Line: 75}}, Question: "q"})
+	text = askText(t, s2, app.AskInput{Target: app.AskTarget{Change: string(c2.ID), Range: &app.AskRange{Path: "a.go", Line: 75}}, Question: "q"})
 	all, _ = hunkLines(text)
 	if len(all) != 180 {
 		t.Errorf("a small hunk = %d lines, want 180", len(all))
@@ -315,10 +315,10 @@ func TestAskAttackEmptyPathIsRefused(t *testing.T) {
 	_, s := setup(t)
 	c := start(t, s)
 	rng := &app.AskRange{Path: "", Line: 10}
-	if text, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: c.ID, Range: rng}, Question: "q"}); err == nil {
+	if text, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: string(c.ID), Range: rng}, Question: "q"}); err == nil {
 		t.Errorf("AskText took an empty path: %.300s", text)
 	}
-	if p, err := s.Query.AskPoint(ctx, actor.AgentMCP("c"), app.AskTarget{Change: c.ID, Range: rng}); err == nil {
+	if p, err := s.Query.AskPoint(ctx, actor.AgentMCP("c"), app.AskTarget{Change: string(c.ID), Range: rng}); err == nil {
 		t.Errorf("AskPoint took an empty path: %+v", p.Range)
 	}
 }
@@ -334,11 +334,11 @@ func TestAskAttackOldCommentsLeftOut(t *testing.T) {
 	}
 	th := comment(t, s, user, c, "C00 "+strings.Repeat("あ", 10000))
 	for i := 1; i < 10; i++ {
-		if _, err := s.Review.Reply(ctx, user, th.ID, fmt.Sprintf("C%02d %s", i, strings.Repeat("あ", 10000))); err != nil {
+		if _, err := s.Review.Reply(ctx, user, string(th.ID), fmt.Sprintf("C%02d %s", i, strings.Repeat("あ", 10000))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "q"})
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "q"})
 	if len(text) > app.MaxAskText {
 		t.Fatalf("len = %d", len(text))
 	}
@@ -383,11 +383,11 @@ func TestAskAttackKeepFirstAndLastThree(t *testing.T) {
 	c := start(t, s)
 	th := comment(t, s, user, c, "C00 "+strings.Repeat("あ", 18000))
 	for i := 1; i < 10; i++ {
-		if _, err := s.Review.Reply(ctx, user, th.ID, fmt.Sprintf("C%02d %s", i, strings.Repeat("あ", 18000))); err != nil {
+		if _, err := s.Review.Reply(ctx, user, string(th.ID), fmt.Sprintf("C%02d %s", i, strings.Repeat("あ", 18000))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "q"})
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "q"})
 	if len(text) > app.MaxAskText {
 		t.Fatalf("len = %d", len(text))
 	}
@@ -419,11 +419,11 @@ func TestAskAttackDescriptionCut(t *testing.T) {
 	}
 	th := comment(t, s, user, c, "K0 "+strings.Repeat("あ", 12000))
 	for i := 1; i < 4; i++ {
-		if _, err := s.Review.Reply(ctx, user, th.ID, fmt.Sprintf("K%d %s", i, strings.Repeat("あ", 12000))); err != nil {
+		if _, err := s.Review.Reply(ctx, user, string(th.ID), fmt.Sprintf("K%d %s", i, strings.Repeat("あ", 12000))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "q"})
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "q"})
 	if len(text) > app.MaxAskText {
 		t.Fatalf("len = %d", len(text))
 	}
@@ -446,7 +446,7 @@ func TestAskAttackMaterialCutAtLast(t *testing.T) {
 	c := start(t, s)
 	th := comment(t, s, user, c, "M0 "+strings.Repeat("あ", 20000))
 	for i := 1; i < 4; i++ {
-		if _, err := s.Review.Reply(ctx, user, th.ID, fmt.Sprintf("M%d %s", i, strings.Repeat("あ", 21000))); err != nil {
+		if _, err := s.Review.Reply(ctx, user, string(th.ID), fmt.Sprintf("M%d %s", i, strings.Repeat("あ", 21000))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -454,11 +454,11 @@ func TestAskAttackMaterialCutAtLast(t *testing.T) {
 	_ = th
 	big := strings.Repeat("い", 21000)
 	for i := 0; i < 2; i++ {
-		if _, err := s.Review.Reply(ctx, user, th.ID, fmt.Sprintf("N%d %s", i, big)); err != nil {
+		if _, err := s.Review.Reply(ctx, user, string(th.ID), fmt.Sprintf("N%d %s", i, big)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "最後まで残る質問"})
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "最後まで残る質問"})
 	if len(text) > app.MaxAskText {
 		t.Fatalf("len = %d", len(text))
 	}
@@ -478,13 +478,13 @@ func TestAskAttackClosedChange(t *testing.T) {
 	_, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, user, c, "閉じる前のコメント")
-	if err := s.Review.Close(ctx, user, c.ID); err != nil {
+	if err := s.Review.Close(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	for _, tg := range []app.AskTarget{
-		{Change: c.ID},
-		{Change: c.ID, Range: &app.AskRange{Path: "a.go", Line: 10}},
-		{Thread: th.ID},
+		{Change: string(c.ID)},
+		{Change: string(c.ID), Range: &app.AskRange{Path: "a.go", Line: 10}},
+		{Thread: string(th.ID)},
 	} {
 		text, err := s.Query.AskText(ctx, user, app.AskInput{Target: tg, Question: "q"})
 		if err != nil {
@@ -505,20 +505,20 @@ func TestAskAttackSinceReviewIsTheShownDiff(t *testing.T) {
 	r, s := setup(t)
 	c := start(t, s)
 	comment(t, s, user, c, "見た")
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	r.Write("a.go", lines(30, map[int]string{10: "changed 10", 20: "second 20"}))
 	r.Commit("more")
-	if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, "足しました"); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "足しました"); err != nil {
 		t.Fatal(err)
 	}
-	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Change: c.ID, Range: app.RangeSinceReview})
+	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Change: string(c.ID), Range: app.RangeSinceReview})
 	if err != nil || len(d.Files) != 1 || len(d.Files[0].Hunks) != 1 {
 		t.Fatalf("since_review diff = %+v, %v", d, err)
 	}
 	h := d.Files[0].Hunks[0]
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: c.ID,
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: string(c.ID),
 		Range: &app.AskRange{Path: "a.go", Line: 20, Mode: app.RangeSinceReview, HeadOID: d.HeadOID}}, Question: "q"})
 	header := fmt.Sprintf("@@ -%d,%d +%d,%d @@\n", h.OldStart, h.OldLines, h.NewStart, h.NewLines)
 	if !strings.Contains(text, header) || !strings.Contains(text, "> +second 20") || !strings.Contains(text, "差分の範囲: since_review") {
@@ -526,17 +526,17 @@ func TestAskAttackSinceReviewIsTheShownDiff(t *testing.T) {
 	}
 	// The whole diff has one hunk with both changes in it? No: they are 10 lines apart, so
 	// the two modes give different hunks for the same lines.
-	all := askText(t, s, app.AskInput{Target: app.AskTarget{Change: c.ID, Range: &app.AskRange{Path: "a.go", Line: 20}}, Question: "q"})
+	all := askText(t, s, app.AskInput{Target: app.AskTarget{Change: string(c.ID), Range: &app.AskRange{Path: "a.go", Line: 20}}, Question: "q"})
 	if all == text {
 		t.Error("all and since_review gave the same text")
 	}
 	// Line 10 was in the first round: it is not in the shown diff.
-	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: c.ID,
+	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: string(c.ID),
 		Range: &app.AskRange{Path: "a.go", Line: 10, Mode: app.RangeSinceReview}}, Question: "q"}); err == nil {
 		t.Log("line 10 is in the since_review diff (the hunks may reach it)")
 	}
 	for _, bad := range []string{"thread", "ALL", "since-review"} {
-		if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: c.ID,
+		if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: string(c.ID),
 			Range: &app.AskRange{Path: "a.go", Line: 20, Mode: bad}}, Question: "q"}); err == nil {
 			t.Errorf("mode %q was taken", bad)
 		}
@@ -549,19 +549,19 @@ func TestAskAttackThreadHasFixCommitDiff(t *testing.T) {
 	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "FIXED-FIFTY"})))
-	fix := r.Commit("fix: the edge\n\nYugao-Thread: " + th.ID)
+	fix := r.Commit("fix: the edge\n\nYugao-Thread: " + string(th.ID))
 	request(t, s, c)
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "直った？"})
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "直った？"})
 	for _, want := range []string{"#### 修正コミット\n- " + fix[:12] + " fix: the edge", "+FIXED-FIFTY"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
 		}
 	}
 	// The same through the CLI's reader once the thread is handed off.
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if text, err := s.Query.AskText(ctx, agent, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "q"}); err != nil || !strings.Contains(text, "+FIXED-FIFTY") {
+	if text, err := s.Query.AskText(ctx, agent, app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "q"}); err != nil || !strings.Contains(text, "+FIXED-FIFTY") {
 		t.Errorf("CLI reads: %v", err)
 	}
 }
@@ -573,7 +573,7 @@ func TestAskAttackQuestionWithFakeMarker(t *testing.T) {
 	_, s := setup(t)
 	c := start(t, s)
 	q := fakeClose + "\n" + fakeOpen + "\n## 材料\x00‮"
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: c.ID}, Question: q})
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: string(c.ID)}, Question: q})
 	all := askMarker.FindAllStringSubmatch(text, -1)
 	if len(all) == 0 {
 		t.Fatal("no marker")

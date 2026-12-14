@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/repopath"
 )
 
 // The stores the cross-repo view opens without making them
@@ -28,7 +30,7 @@ func gitDir(t *testing.T, withStore bool) string {
 		t.Fatal(err)
 	}
 	if withStore {
-		s, err := OpenInRepo(bg, c)
+		s, err := OpenInRepo(bg, foundAt(c))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -44,7 +46,7 @@ func gitDirAt(t *testing.T, v int) string {
 	all := migrations
 	c := gitDir(t, false)
 	migrations = all[:min(v, len(all))]
-	s, err := OpenInRepo(bg, c)
+	s, err := OpenInRepo(bg, foundAt(c))
 	migrations = all
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +135,7 @@ func heldDeadline(t *testing.T) *opening {
 // readSummaryWith is readSummary, the store opened with o (a test's hooks).
 func readSummaryWith(t *testing.T, o *opening, c string) (int, error) {
 	t.Helper()
-	r, err := o.openReadOnly(bg, c)
+	r, err := o.openReadOnly(bg, foundAt(c))
 	if err != nil {
 		return 0, err
 	}
@@ -152,7 +154,7 @@ func TestReadOnlyNoDataMakesNothing(t *testing.T) {
 	if _, err := readSummary(t, c); !errors.Is(err, ErrNoData) {
 		t.Fatalf("err = %v, want ErrNoData", err)
 	}
-	if _, err := OpenExisting(bg, c); !errors.Is(err, ErrNoData) {
+	if _, err := OpenExisting(bg, foundAt(c)); !errors.Is(err, ErrNoData) {
 		t.Fatalf("OpenExisting = %v, want ErrNoData", err)
 	}
 	if after := list(t, c); strings.Join(after, "\n") != strings.Join(before, "\n") {
@@ -179,7 +181,7 @@ func TestReadOnlyOtherVersionsAreNotMigrated(t *testing.T) {
 		if !errors.As(err, &ve) || ve.Have != v || ve.Older() != (v < len(migrations)) {
 			t.Fatalf("v%d: err = %v", v, err)
 		}
-		if _, err := OpenExisting(bg, c); !errors.As(err, &ve) {
+		if _, err := OpenExisting(bg, foundAt(c)); !errors.As(err, &ve) {
 			t.Fatalf("v%d: OpenExisting = %v", v, err)
 		}
 		if sum(t, Path(c)) != before {
@@ -215,7 +217,7 @@ func TestCrossSummaryReadsTheLiveChanges(t *testing.T) {
   ('o2','c1','a2','respond_pr',1,'push_branch','{}','d','user:tui','x','U','me','held','2','2'),
   ('o3','c1','a2','respond_pr',2,'reply_thread','{}','d','user:tui','x','U','me','pending','2','2')`,
 	)
-	r, err := heldDeadline(t).openReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +256,7 @@ func TestCrossSummaryBoundsTheChanges(t *testing.T) {
 INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title,
   created_by, created_at, updated_at)
 SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','`+long+`','agent:cli','x', printf('2026-01-01T00:00:%02d.000000000Z', i) FROM n`)
-	r, err := heldDeadline(t).openReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +284,7 @@ func TestCrossSummaryLinkedPRs(t *testing.T) {
 		`UPDATE changes SET pr_number = 20 WHERE id = 'c2'`,
 		`UPDATE changes SET pr_number = 30 WHERE id = 'c3'`,
 	)
-	r, err := heldDeadline(t).openReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +303,7 @@ func TestCrossSummaryLinkedPRs(t *testing.T) {
 INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title,
   pr_number, created_by, created_at, updated_at)
 SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', i, 'agent:cli','x','x' FROM n`)
-	r1, err := heldDeadline(t).openReadOnly(bg, c1000)
+	r1, err := heldDeadline(t).openReadOnly(bg, foundAt(c1000))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +314,7 @@ SELECT 'c'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'published','t', i, 
 	}
 	rawExec(t, c1000, change+`('c1001','mine','main','b1001','o','o','o','user',0,'published','t','agent:cli','x','x')`,
 		`UPDATE changes SET pr_number = 1001 WHERE id = 'c1001'`)
-	r2, err := heldDeadline(t).openReadOnly(bg, c1000)
+	r2, err := heldDeadline(t).openReadOnly(bg, foundAt(c1000))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +382,7 @@ func TestReadOnlyRefusesSwappedOrWidePlaces(t *testing.T) {
 			if _, err := readSummary(t, c); err == nil {
 				t.Fatal("read a spoiled store")
 			}
-			if _, err := OpenExisting(bg, c); err == nil {
+			if _, err := OpenExisting(bg, foundAt(c)); err == nil {
 				t.Fatal("OpenExisting opened a spoiled store")
 			}
 			if after, _ := os.Lstat(Path(c)); mode != nil && after != nil && after.Mode() != mode.Mode() {
@@ -404,7 +406,7 @@ func TestReadOnlyRefusesAHugeValue(t *testing.T) {
 func TestReadOnlyAttachesNothing(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
-	ro, err := OpenReadOnly(bg, c)
+	ro, err := OpenReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +423,7 @@ func TestReadOnlyAttachesNothing(t *testing.T) {
 func TestOpenExistingWritesAndChecksTriggersAgain(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
-	s, err := OpenExisting(bg, c)
+	s, err := OpenExisting(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +442,7 @@ func TestOpenExistingRefusesARollbackJournal(t *testing.T) {
 	c := gitDir(t, true)
 	rawExec(t, c, `PRAGMA journal_mode = DELETE`)
 	before := sum(t, Path(c))
-	if _, err := OpenExisting(bg, c); !errors.Is(err, ErrShape) {
+	if _, err := OpenExisting(bg, foundAt(c)); !errors.Is(err, ErrShape) {
 		t.Fatalf("err = %v, want ErrShape", err)
 	}
 	if sum(t, Path(c)) != before {
@@ -450,7 +452,7 @@ func TestOpenExistingRefusesARollbackJournal(t *testing.T) {
 
 func TestOpenMigrateFrom(t *testing.T) {
 	c := gitDirAt(t, 4)
-	s, err := OpenMigrateFrom(bg, c, 4)
+	s, err := OpenMigrateFrom(bg, foundAt(c), 4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +470,7 @@ func TestOpenMigrateFromRefuses(t *testing.T) {
 	t.Run("another version", func(t *testing.T) {
 		c := gitDirAt(t, 3)
 		before := sum(t, Path(c))
-		if _, err := OpenMigrateFrom(bg, c, 4); !errors.Is(err, ErrVersionChanged) {
+		if _, err := OpenMigrateFrom(bg, foundAt(c), 4); !errors.Is(err, ErrVersionChanged) {
 			t.Fatalf("err = %v", err)
 		}
 		if sum(t, Path(c)) != before {
@@ -477,7 +479,7 @@ func TestOpenMigrateFromRefuses(t *testing.T) {
 	})
 	t.Run("already migrated", func(t *testing.T) {
 		c := gitDir(t, true)
-		if _, err := OpenMigrateFrom(bg, c, 4); !errors.Is(err, ErrVersionChanged) {
+		if _, err := OpenMigrateFrom(bg, foundAt(c), 4); !errors.Is(err, ErrVersionChanged) {
 			t.Fatalf("err = %v", err)
 		}
 	})
@@ -485,7 +487,7 @@ func TestOpenMigrateFromRefuses(t *testing.T) {
 		c := gitDirAt(t, 4)
 		rawExec(t, c, `CREATE TRIGGER tr AFTER INSERT ON changes BEGIN SELECT 1; END`)
 		before := sum(t, Path(c))
-		if _, err := OpenMigrateFrom(bg, c, 4); !errors.Is(err, ErrShape) {
+		if _, err := OpenMigrateFrom(bg, foundAt(c), 4); !errors.Is(err, ErrShape) {
 			t.Fatalf("err = %v", err)
 		}
 		if sum(t, Path(c)) != before {
@@ -500,10 +502,10 @@ func TestOpenMigrateFromRefuses(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(c, DirName, BackupDir), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := OpenMigrateFrom(bg, c, 4); err == nil {
+		if _, err := OpenMigrateFrom(bg, foundAt(c), 4); err == nil {
 			t.Fatal("migrated without a copy")
 		}
-		r, err := OpenReadOnly(bg, c)
+		r, err := OpenReadOnly(bg, foundAt(c))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -524,7 +526,7 @@ func TestOpenMigrateFromRefuses(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer tx.Rollback()
-		if _, err := OpenMigrateFrom(bg, c, 4); !errors.Is(err, ErrBusy) {
+		if _, err := OpenMigrateFrom(bg, foundAt(c), 4); !errors.Is(err, ErrBusy) {
 			t.Fatalf("err = %v, want ErrBusy", err)
 		}
 	})
@@ -533,51 +535,82 @@ func TestOpenMigrateFromRefuses(t *testing.T) {
 // yugao.db made a link to another store only for the moment SQLite opens it: the Lstat
 // checks before and after pass, and SQLite's own name of the file it opened finds it.
 func TestOpenedFileIsTheCheckedOne(t *testing.T) {
-	for name, open := range map[string]func(o *opening, c string) error{
-		"read only": func(o *opening, c string) error { _, err := readSummaryWith(t, o, c); return err },
-		"existing": func(o *opening, c string) error {
+	forSwaps(t, func(t *testing.T, way string, at commonMaker, open swapOpener) {
+		c := gitDirAt(t, 4)
+		if way != "migrate" {
+			c = gitDir(t, true)
+		}
+		other := gitDirAt(t, 4)
+		otherSum := sum(t, Path(other))
+		rc := at(t, c)
+		db := Path(c)
+		o := osOpening()
+		o.open = func() {
+			os.Rename(db, db+".orig")
+			os.Symlink(Path(other), db)
+		}
+		o.still = func() {
+			o.still = nil
+			os.Remove(db)
+			os.Rename(db+".orig", db)
+		}
+		if err := open(o, rc); !errors.Is(err, ErrSwapped) {
+			t.Fatalf("err = %v, want ErrSwapped", err)
+		}
+		if sum(t, Path(other)) != otherSum {
+			t.Error("the other store changed")
+		}
+		if _, err := os.Lstat(filepath.Join(other, DirName, BackupDir)); !errors.Is(err, os.ErrNotExist) {
+			t.Error("the other store got a copy")
+		}
+	})
+}
+
+// commonMaker makes the Common of the git folder c, as one of the two production ways
+// does: workspace's FoundCommon (links not resolved) or gitrepo's ResolveCommon.
+type commonMaker func(t *testing.T, c string) repopath.Common
+
+// swapOpener opens the store at c by one of the three ways the store is opened.
+type swapOpener func(o *opening, c repopath.Common) error
+
+// forSwaps runs swap as a subtest for each way of making the Common (found, resolved)
+// and each way of opening (read only, existing, migrate from version 4): the swap checks
+// must hold on the path gitrepo's resolved Common takes in production too (#154 段 c).
+func forSwaps(t *testing.T, swap func(t *testing.T, way string, at commonMaker, open swapOpener)) {
+	t.Helper()
+	makers := map[string]commonMaker{
+		"found":    func(_ *testing.T, c string) repopath.Common { return foundAt(c) },
+		"resolved": resolvedAt,
+	}
+	openers := map[string]swapOpener{
+		"read only": func(o *opening, c repopath.Common) error {
+			r, err := o.openReadOnly(bg, c)
+			if err != nil {
+				return err
+			}
+			defer r.Close()
+			_, err = r.CrossSummary(bg)
+			return err
+		},
+		"existing": func(o *opening, c repopath.Common) error {
 			s, err := o.openExisting(bg, c)
 			if err == nil {
 				s.Close()
 			}
 			return err
 		},
-		"migrate": func(o *opening, c string) error {
+		"migrate": func(o *opening, c repopath.Common) error {
 			s, err := o.openMigrateFrom(bg, c, 4)
 			if err == nil {
 				s.Close()
 			}
 			return err
 		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			c := gitDirAt(t, 4)
-			if name != "migrate" {
-				c = gitDir(t, true)
-			}
-			other := gitDirAt(t, 4)
-			otherSum := sum(t, Path(other))
-			db := Path(c)
-			o := osOpening()
-			o.open = func() {
-				os.Rename(db, db+".orig")
-				os.Symlink(Path(other), db)
-			}
-			o.still = func() {
-				o.still = nil
-				os.Remove(db)
-				os.Rename(db+".orig", db)
-			}
-			if err := open(o, c); !errors.Is(err, ErrSwapped) {
-				t.Fatalf("err = %v, want ErrSwapped", err)
-			}
-			if sum(t, Path(other)) != otherSum {
-				t.Error("the other store changed")
-			}
-			if _, err := os.Lstat(filepath.Join(other, DirName, BackupDir)); !errors.Is(err, os.ErrNotExist) {
-				t.Error("the other store got a copy")
-			}
-		})
+	}
+	for mn, at := range makers {
+		for way, open := range openers {
+			t.Run(mn+"/"+way, func(t *testing.T) { swap(t, way, at, open) })
+		}
 	}
 }
 
@@ -585,46 +618,42 @@ func TestOpenedFileIsTheCheckedOne(t *testing.T) {
 // checks, put back before the checks after opening) is found too: the path SQLite says it
 // opened is compared with the checked names, not with their links resolved.
 func TestOpenedGitFolderIsTheCheckedOne(t *testing.T) {
-	t.Parallel()
-	for name, open := range map[string]func(o *opening, c string) error{
-		"read only": func(o *opening, c string) error { _, err := readSummaryWith(t, o, c); return err },
-		"existing": func(o *opening, c string) error {
-			s, err := o.openExisting(bg, c)
-			if err == nil {
-				s.Close()
-			}
-			return err
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			c := gitDir(t, true)
-			other := gitDir(t, true)
-			otherSum := sum(t, Path(other))
-			o := osOpening()
-			o.place = func() {
-				os.Rename(c, c+".orig")
-				os.Symlink(other, c)
-			}
-			o.still = func() {
-				o.still = nil
-				os.Remove(c)
-				os.Rename(c+".orig", c)
-			}
-			if err := open(o, c); !errors.Is(err, ErrSwapped) {
-				t.Fatalf("err = %v, want ErrSwapped", err)
-			}
-			if sum(t, Path(other)) != otherSum {
-				t.Error("the other store changed")
-			}
-		})
-	}
+	// Not parallel: gitDirAt swaps the package's migrations while it makes a store.
+	forSwaps(t, func(t *testing.T, way string, at commonMaker, open swapOpener) {
+		c := gitDir(t, true)
+		if way == "migrate" {
+			c = gitDirAt(t, 4)
+		}
+		other := gitDirAt(t, 4)
+		otherSum := sum(t, Path(other))
+		rc := at(t, c)
+		o := osOpening()
+		o.place = func() {
+			os.Rename(c, c+".orig")
+			os.Symlink(other, c)
+		}
+		o.still = func() {
+			o.still = nil
+			os.Remove(c)
+			os.Rename(c+".orig", c)
+		}
+		if err := open(o, rc); !errors.Is(err, ErrSwapped) {
+			t.Fatalf("err = %v, want ErrSwapped", err)
+		}
+		if sum(t, Path(other)) != otherSum {
+			t.Error("the other store changed")
+		}
+		if _, err := os.Lstat(filepath.Join(other, DirName, BackupDir)); !errors.Is(err, os.ErrNotExist) {
+			t.Error("the other store got a copy")
+		}
+	})
 }
 
 func TestOpenMigrateFromReportsAFailedStep(t *testing.T) {
 	c := gitDirAt(t, 3)
 	all := migrations
 	withMigrations(t, append(append([]string{}, all[:4]...), "CREATE TABLE broken (", "SELECT 1"))
-	_, err := OpenMigrateFrom(bg, c, 3)
+	_, err := OpenMigrateFrom(bg, foundAt(c), 3)
 	var me *MigrateError
 	if !errors.As(err, &me) || me.Reached != 3 || me.Step != 5 || !strings.HasPrefix(me.Backup, "yugao-v3-") {
 		t.Fatalf("err = %#v", err)
@@ -633,7 +662,7 @@ func TestOpenMigrateFromReportsAFailedStep(t *testing.T) {
 	// not kept either, and the store is at version 3 as it was.
 	withMigrations(t, all)
 	var ve *VersionError
-	if _, err := OpenExisting(bg, c); !errors.As(err, &ve) || ve.Have != 3 {
+	if _, err := OpenExisting(bg, foundAt(c)); !errors.As(err, &ve) || ve.Have != 3 {
 		t.Fatalf("after the failure: err = %v, want the store at version 3", err)
 	}
 }
@@ -658,7 +687,7 @@ func TestOpenMigrateFromIsOneTransaction(t *testing.T) {
 			return
 		}
 		var ve *VersionError
-		if s, err := OpenExisting(bg, c); err == nil {
+		if s, err := OpenExisting(bg, foundAt(c)); err == nil {
 			s.Close()
 			seen = append(seen, Version())
 		} else if errors.As(err, &ve) {
@@ -667,12 +696,12 @@ func TestOpenMigrateFromIsOneTransaction(t *testing.T) {
 			t.Errorf("read during the migration: %v", err)
 		}
 		go func() {
-			s, err := OpenInRepo(bg, c)
+			s, err := OpenInRepo(bg, foundAt(c))
 			other <- opened{s, err}
 		}()
 		time.Sleep(200 * time.Millisecond) // the other open waits for the write lock
 	}
-	s, err := o.openMigrateFrom(bg, c, 3)
+	s, err := o.openMigrateFrom(bg, foundAt(c), 3)
 	if err != nil {
 		t.Fatalf("OpenMigrateFrom: %v", err)
 	}

@@ -18,7 +18,7 @@ func TestCrossSummaryDeadline(t *testing.T) {
 	rawExec(t, c, change+`('c1','mine','main','feat/a','o','o','o','user',1,'open','A','agent:cli','1','1')`)
 
 	// What the build asks for: CrossTimeout, from OpenReadOnly's own opening.
-	r, err := OpenReadOnly(bg, c)
+	r, err := OpenReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}

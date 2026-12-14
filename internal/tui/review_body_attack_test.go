@@ -30,7 +30,7 @@ func theirsEmpty(t *testing.T, f *pubFixture) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c.ID
+	return string(c.ID)
 }
 
 func TestTheirsEmptyConversationBodyOnScreen(t *testing.T) {

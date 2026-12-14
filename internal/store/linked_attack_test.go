@@ -16,7 +16,7 @@ import (
 
 func readCrossSummary(t *testing.T, c string) (review.CrossSummary, error) {
 	t.Helper()
-	r, err := heldDeadline(t).openReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
 	if err != nil {
 		return review.CrossSummary{}, err
 	}

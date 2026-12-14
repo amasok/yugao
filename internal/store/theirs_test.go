@@ -93,7 +93,7 @@ func TestMigration8KeepsTheRowsAndTheForeignKeys(t *testing.T) {
 	}
 	defer s.Close()
 	mk := func(id, role, head, state string, pr int) review.Change {
-		return review.Change{ID: id, Role: review.Role(role), BaseBranch: "main", HeadBranch: head, StartOID: oid("a"),
+		return review.Change{ID: review.ChangeID(id), Role: review.Role(role), BaseBranch: "main", HeadBranch: head, StartOID: oid("a"),
 			BaseOID: oid("b"), HeadOID: oid("a"), Turn: review.TurnUser, State: review.State(state), Title: "t", PRNumber: pr,
 			CreatedBy: actor.UserTUI, CreatedAt: t0, UpdatedAt: t0}
 	}

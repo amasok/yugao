@@ -11,12 +11,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/agentask"
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The screens as views (#153): a screenView is tested on its own (its lines, its keys)
+// The screens as views (#153): a view is tested on its own (its lines, its keys)
 // and on a Model of the fakes (fake_test.go), with no wire, no git and no GitHub.
 
 // runFF is Options.FastForward: it records what y ran.
@@ -66,7 +67,7 @@ func viewModel(t *testing.T, edit func(*Options)) (*Model, *fakeChange) {
 	m.changeID = c.ov.ID
 	ov, _ := q.Overview(context.Background(), me, c.ov.ID)
 	m.ov = &ov
-	m.push(scrOverview)
+	m.pushView(m.oview)
 	return m, c
 }
 
@@ -122,7 +123,7 @@ func TestFFViewOnModel(t *testing.T) {
 	ff := &runFF{res: readmodel.FFResult{Done: true}}
 	m, c := viewModel(t, func(o *Options) { o.FastForward = ff })
 	m.update(ffPrepMsg{id: c.ov.ID, pv: ffPreview(c.ov.ID)})
-	if m.cur() != scrFastForward || len(m.stack) != 3 {
+	if !onTop[*ffView](m) || len(m.stack) != 3 {
 		t.Fatalf("not opened: %v", m.stack)
 	}
 	if out := m.render(); !strings.Contains(out, "(早送り) ─ feat/x") || !strings.Contains(out, "y 取り込む") {
@@ -137,7 +138,7 @@ func TestFFViewOnModel(t *testing.T) {
 	if cmd == nil || !m.sendingNow() || m.status != "GitHub のコミットを取り込んでいます…" {
 		t.Fatalf("y: cmd %v, sending %v, status %q", cmd != nil, m.sendingNow(), m.status)
 	}
-	if keyCmd(m, "esc"); m.cur() != scrFastForward {
+	if keyCmd(m, "esc"); !onTop[*ffView](m) {
 		t.Fatal("esc closed the screen while taking the commits in")
 	}
 	msg := cmd()
@@ -145,8 +146,8 @@ func TestFFViewOnModel(t *testing.T) {
 		t.Fatalf("ran %+v by %v", ff.ran, ff.by)
 	}
 	m.update(msg)
-	if m.cur() != scrOverview || m.status != "GitHub のコミットを 1 つ取り込みました" || m.sendingNow() {
-		t.Fatalf("after: screen %d, status %q", m.cur(), m.status)
+	if !onTop[*overviewView](m) || m.status != "GitHub のコミットを 1 つ取り込みました" || m.sendingNow() {
+		t.Fatalf("after: screen %T, status %q", m.top(), m.status)
 	}
 }
 
@@ -163,8 +164,8 @@ func TestFFViewEscAndReopen(t *testing.T) {
 		t.Fatalf("reopened: %v off %d status %q", m.stack, viewOf[*ffView](m).off, m.status)
 	}
 	keyCmd(m, "esc")
-	if m.cur() != scrOverview || len(ff.ran) != 0 || viewOf[*ffView](m) != nil {
-		t.Fatalf("esc: screen %d, ran %d", m.cur(), len(ff.ran))
+	if !onTop[*overviewView](m) || len(ff.ran) != 0 || viewOf[*ffView](m) != nil {
+		t.Fatalf("esc: screen %T, ran %d", m.top(), len(ff.ran))
 	}
 }
 
@@ -205,7 +206,7 @@ func TestMergeViewOnModel(t *testing.T) {
 	p := &fakeMerger{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
-	if m.cur() != scrMerge || !strings.Contains(m.render(), "y 承認して merge する  1/2/3 方法  esc やめる") {
+	if !onTop[*mergeView](m) || !strings.Contains(m.render(), "y 承認して merge する  1/2/3 方法  esc やめる") {
 		t.Fatalf("not opened: %v\n%s", m.stack, m.render())
 	}
 	keyCmd(m, "3")
@@ -225,14 +226,14 @@ func TestMergeViewOnModel(t *testing.T) {
 		t.Fatalf("approved %+v", p.approved)
 	}
 	m.update(msg)
-	if m.cur() != scrOverview || m.status != "承認しました。merge しています…" {
-		t.Fatalf("after: screen %d status %q", m.cur(), m.status)
+	if !onTop[*overviewView](m) || m.status != "承認しました。merge しています…" {
+		t.Fatalf("after: screen %T status %q", m.top(), m.status)
 	}
 
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
 	keyCmd(m, "esc")
-	if m.cur() != scrOverview || m.status != "やめました" || len(p.approved) != 1 {
-		t.Fatalf("esc: screen %d status %q approved %d", m.cur(), m.status, len(p.approved))
+	if !onTop[*overviewView](m) || m.status != "やめました" || len(p.approved) != 1 {
+		t.Fatalf("esc: screen %T status %q approved %d", m.top(), m.status, len(p.approved))
 	}
 }
 
@@ -245,15 +246,15 @@ func TestMergeViewBusyAndFailed(t *testing.T) {
 	if keyCmd(m, "y") == nil {
 		t.Fatal("y: nothing approved")
 	}
-	if keyCmd(m, "esc"); m.cur() != scrMerge {
+	if keyCmd(m, "esc"); !onTop[*mergeView](m) {
 		t.Fatal("esc closed the screen while approving")
 	}
 	if keyCmd(m, "y") != nil {
 		t.Fatal("y approved twice")
 	}
 	m.update(mergePrepMsg{id: c.ov.ID, err: errors.New("読めません")})
-	if m.cur() != scrOverview || m.status != "読めません" || !m.isErr {
-		t.Fatalf("failed: screen %d status %q", m.cur(), m.status)
+	if !onTop[*overviewView](m) || m.status != "読めません" || !m.isErr {
+		t.Fatalf("failed: screen %T status %q", m.top(), m.status)
 	}
 }
 
@@ -268,11 +269,11 @@ func TestViewsDoneUnderAnother(t *testing.T) {
 	approve := keyCmd(m, "y")
 	m.update(ffPrepMsg{id: c.ov.ID, pv: ffPreview(c.ov.ID)})
 	m.update(approve())
-	if viewOf[*mergeView](m) != nil || m.cur() != scrFastForward {
+	if viewOf[*mergeView](m) != nil || !onTop[*ffView](m) {
 		t.Fatalf("approved: %v", m.stack)
 	}
 	keyCmd(m, "esc")
-	if m.cur() != scrOverview {
+	if !onTop[*overviewView](m) {
 		t.Fatalf("esc: %v", m.stack)
 	}
 	keyCmd(m, "y")
@@ -284,11 +285,11 @@ func TestViewsDoneUnderAnother(t *testing.T) {
 	run := keyCmd(m, "y")
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
 	m.update(run())
-	if viewOf[*ffView](m) != nil || m.cur() != scrMerge {
+	if viewOf[*ffView](m) != nil || !onTop[*mergeView](m) {
 		t.Fatalf("done: %v", m.stack)
 	}
 	keyCmd(m, "esc")
-	if m.cur() != scrOverview || len(m.stack) != 2 {
+	if !onTop[*overviewView](m) || len(m.stack) != 2 {
 		t.Fatalf("esc: %v", m.stack)
 	}
 }
@@ -302,9 +303,92 @@ func filesModel(t *testing.T) *Model {
 		{Path: "new.go", OldPath: "old.go", Status: "renamed"},
 		{Path: "logo.png", Status: "added", Binary: true},
 	}}
-	m.push(scrDiff)
-	m.diffv.clamp(m)
+	m.pushView(m.dview)
+	m.dview.clamp(m)
 	return m
+}
+
+// The diff screen as a view (#153 f): its heading with the file, its rows in the room, its
+// keys and help, the rows it leaves under an input, and d opening it again where q left it.
+func TestDiffViewLines(t *testing.T) {
+	t.Parallel()
+	m := filesModel(t)
+	v := m.dview
+	if m.top() != view(v) {
+		t.Fatalf("top = %v", m.top())
+	}
+	var sv view = v
+	var uv underView = v
+	if got := sv.title(m); !strings.Contains(got, "a.go (1/3)") || !strings.Contains(got, "範囲: [全体]") {
+		t.Errorf("title = %q", got)
+	}
+	if got := sv.keys(m); !strings.Contains(got, "V 範囲") || !strings.HasSuffix(got, "q 戻る") {
+		t.Errorf("keys = %q", got)
+	}
+	ls := sv.lines(m, 80, 3)
+	if len(ls) != 3 || !strings.Contains(ls[0], "@@ -1,5 +1,5 @@") || !strings.Contains(ls[0], "▌") {
+		t.Errorf("lines:\n%s", strings.Join(ls, "\n"))
+	}
+	if ls := uv.under(m, 80, 2); len(ls) != 2 || !strings.Contains(ls[0], "@@ -1,5 +1,5 @@") {
+		t.Errorf("under:\n%s", strings.Join(ls, "\n"))
+	}
+	help := strings.Join(helpLines(m, v, "A 相談"), "\n")
+	if !strings.Contains(help, " 差分       j/k 行") || !strings.Contains(help, " 相談       A 相談") {
+		t.Errorf("help:\n%s", help)
+	}
+
+	// Nothing read: the lines say so, and nothing is left under an input.
+	none := newDiffView()
+	diff := m.diff
+	m.diff = nil
+	m.dview = none
+	if ls := none.lines(m, 80, 3); len(ls) != 1 || ls[0] != " 差分を読み込み中…" {
+		t.Errorf("loading: %q", ls)
+	}
+	if ls := none.under(m, 80, 3); ls != nil {
+		t.Errorf("under while loading: %q", ls)
+	}
+	m.diff, m.dview = diff, v
+
+	// q, then d: the same screen, on the line left.
+	keyCmd(m, "j")
+	keyCmd(m, "j")
+	keyCmd(m, "q")
+	if !onTop[*overviewView](m) {
+		t.Fatalf("q: %v", m.stack)
+	}
+	keyCmd(m, "d")
+	if m.top() != view(v) || v.cursor != 2 {
+		t.Fatalf("d: top %v cursor %d", m.top(), v.cursor)
+	}
+
+	// An input opened on it keeps its rows in sight above the textarea.
+	keyCmd(m, "C")
+	if m.input == nil {
+		t.Fatalf("C: no input (%q)", m.status)
+	}
+	if s := screenOf(m); !strings.Contains(s, "@@ -1,5 +1,5 @@") {
+		t.Errorf("the diff is not under the input:\n%s", s)
+	}
+}
+
+// Another change opened over a diff screen (a start ended while the diff was open) clears
+// that screen in place: going back finds the open change's diff screen, which q leaves,
+// not the fix commits' diff of the change before with no way out.
+func TestDiffViewClearedInPlaceOnOpen(t *testing.T) {
+	t.Parallel()
+	m := filesModel(t)
+	v := m.dview
+	v.rng = rangeState{mode: app.RangeThread, thread: "th_x", diff: &readmodel.Diff{}}
+	m.open("chg_other")
+	m.pop()
+	if m.top() != view(m.dview) || m.dview != v || v.rng.mode != "" || v.anchor != -1 {
+		t.Fatalf("back on %v (dview %p, rng %+v)", m.top(), m.dview, v.rng)
+	}
+	keyCmd(m, "q")
+	if !onTop[*overviewView](m) {
+		t.Fatalf("q: %v", m.stack)
+	}
 }
 
 // The file list's view alone: its heading, a line a file with the cursor's, and the
@@ -342,7 +426,7 @@ func TestFilesViewOnModel(t *testing.T) {
 	m.gotoFile(1)
 	keyCmd(m, "f")
 	v := viewOf[*filesView](m)
-	if m.cur() != scrFiles || v == nil || v.cur != 1 {
+	if !onTop[*filesView](m) || v == nil || v.cur != 1 {
 		t.Fatalf("f: %v", m.stack)
 	}
 	if out := screenOf(m); !strings.Contains(out, "ファイル (3)") || !strings.Contains(out, "▶ R old.go → new.go") {
@@ -363,14 +447,14 @@ func TestFilesViewOnModel(t *testing.T) {
 		}
 	}
 	keyCmd(m, "esc")
-	if m.cur() != scrDiff || m.diffv.file != 1 {
-		t.Fatalf("esc: screen %d file %d", m.cur(), m.diffv.file)
+	if !onTop[*diffView](m) || m.dview.file != 1 {
+		t.Fatalf("esc: screen %T file %d", m.top(), m.dview.file)
 	}
 	keyCmd(m, "f")
 	keyCmd(m, "G")
 	keyCmd(m, "enter")
-	if m.cur() != scrDiff || m.diffv.file != 2 || viewOf[*filesView](m) != nil {
-		t.Fatalf("enter: screen %d file %d", m.cur(), m.diffv.file)
+	if !onTop[*diffView](m) || m.dview.file != 2 || viewOf[*filesView](m) != nil {
+		t.Fatalf("enter: screen %T file %d", m.top(), m.dview.file)
 	}
 }
 
@@ -424,7 +508,7 @@ func TestThreadsViewOnModel(t *testing.T) {
 	m := threadsModel(t)
 	keyCmd(m, "t")
 	v := viewOf[*threadsView](m)
-	if m.cur() != scrThreads || v == nil || v.cur != 0 {
+	if !onTop[*threadsView](m) || v == nil || v.cur != 0 {
 		t.Fatalf("t: %v", m.stack)
 	}
 	if out := screenOf(m); !strings.Contains(out, "feat/x → main  スレッド (2)") || !strings.Contains(out, "C 全体のコメント") {
@@ -448,11 +532,11 @@ func TestThreadsViewOnModel(t *testing.T) {
 	m.ov.Threads[1].GitHub = nil // a local thread: enter opens the thread's screen
 	keyCmd(m, "G")
 	keyCmd(m, "enter")
-	if m.cur() != scrThread || m.threadID != "th_second00002" {
-		t.Fatalf("enter: screen %d thread %q", m.cur(), m.threadID)
+	if tv, ok := m.top().(*threadView); !ok || tv.thread != "th_second00002" {
+		t.Fatalf("enter: screen %T top %#v", m.top(), m.top())
 	}
 	keyCmd(m, "q")
-	if m.cur() != scrThreads || viewOf[*threadsView](m).cur != 1 {
+	if !onTop[*threadsView](m) || viewOf[*threadsView](m).cur != 1 {
 		t.Fatalf("back: %v", m.stack)
 	}
 	keyCmd(m, "C")
@@ -527,16 +611,16 @@ func TestAskViewOnModel(t *testing.T) {
 	m.aq = askState{phase: askWaiting, seq: 1, label: "L", question: "Q", started: m.opt.Now()}
 	m.pushView(&askView{})
 	for _, k := range []string{"?", "ctrl+r", "j", "q"} {
-		if cmd := keyCmd(m, k); cmd != nil || m.help || m.cur() != scrAsk {
-			t.Fatalf("%s while waiting: help %v screen %d", k, m.help, m.cur())
+		if cmd := keyCmd(m, k); cmd != nil || m.help || !onTop[*askView](m) {
+			t.Fatalf("%s while waiting: help %v screen %T", k, m.help, m.top())
 		}
 	}
 	if m.showsMD() {
 		t.Error("waiting shows Markdown")
 	}
 	keyCmd(m, "esc")
-	if m.cur() != scrOverview || viewOf[*askView](m) != nil || m.aq.phase != 0 || !strings.Contains(m.status, "相談をやめました") {
-		t.Fatalf("esc while waiting: screen %d phase %d status %q", m.cur(), m.aq.phase, m.status)
+	if !onTop[*overviewView](m) || viewOf[*askView](m) != nil || m.aq.phase != 0 || !strings.Contains(m.status, "相談をやめました") {
+		t.Fatalf("esc while waiting: screen %T phase %d status %q", m.top(), m.aq.phase, m.status)
 	}
 
 	m.aq = askState{phase: askWaiting, seq: 2, label: "L", question: "Q", started: m.opt.Now()}
@@ -567,8 +651,8 @@ func TestAskViewOnModel(t *testing.T) {
 	}
 	m.input = nil
 	keyCmd(m, "esc")
-	if m.cur() != scrOverview || viewOf[*askView](m) != nil || m.aq.seq != 2 || m.aq.phase != 0 {
-		t.Fatalf("esc: screen %d seq %d phase %d", m.cur(), m.aq.seq, m.aq.phase)
+	if !onTop[*overviewView](m) || viewOf[*askView](m) != nil || m.aq.seq != 2 || m.aq.phase != 0 {
+		t.Fatalf("esc: screen %T seq %d phase %d", m.top(), m.aq.seq, m.aq.phase)
 	}
 }
 
@@ -582,8 +666,8 @@ func TestListViewsEmpty(t *testing.T) {
 	keyCmd(m, "t")
 	keyCmd(m, "j")
 	keyCmd(m, "enter")
-	if v := viewOf[*threadsView](m); m.cur() != scrThreads || v == nil || v.cur != 0 {
-		t.Fatalf("threads j enter: screen %d %v", m.cur(), m.stack)
+	if v := viewOf[*threadsView](m); !onTop[*threadsView](m) || v == nil || v.cur != 0 {
+		t.Fatalf("threads j enter: screen %T %v", m.top(), m.stack)
 	}
 
 	m = filesModel(t)
@@ -593,8 +677,8 @@ func TestListViewsEmpty(t *testing.T) {
 	keyCmd(m, "j")
 	keyCmd(m, "enter")
 	v := viewOf[*filesView](m)
-	if m.cur() != scrFiles || v == nil || v.cur != 0 {
-		t.Fatalf("files j enter: screen %d %v", m.cur(), m.stack)
+	if !onTop[*filesView](m) || v == nil || v.cur != 0 {
+		t.Fatalf("files j enter: screen %T %v", m.top(), m.stack)
 	}
 	m.diff.Files = files
 	if ls := v.lines(m, 80, 10); len(ls) != 3 || !strings.Contains(ls[0], "▶") {

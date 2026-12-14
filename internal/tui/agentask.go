@@ -22,7 +22,7 @@ import (
 // Asking the agent of [agent] about a change, a range of its diff or a thread (Issue #35,
 // openspec/changes/archive/2026-12-06-ask-agent design.md 6 章): A opens the question's input for what the
 // cursor is on (fixed then: the change, the thread, the lines and the head they were
-// picked on); ctrl+s asks, and a screen (scrAsk) waits for the answer (esc stops the
+// picked on); ctrl+s asks, and a screen (askView) waits for the answer (esc stops the
 // agent) and then shows it. The answer is only shown: d opens the reply's input with it,
 // which the user reads and saves (or not), never put anywhere without the user.
 
@@ -150,13 +150,13 @@ func (m *Model) askFromDiff() tea.Cmd {
 	if m.ov == nil {
 		return nil
 	}
-	if m.rng.mode == app.RangeThread {
-		return m.askThread(m.rng.thread)
+	if m.dview.rng.mode == app.RangeThread {
+		return m.askThread(m.dview.rng.thread)
 	}
 	if m.shown() != nil {
-		m.diffv.build(m)
+		m.dview.build(m)
 	}
-	d := &m.diffv
+	d := m.dview
 	if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowThread {
 		return m.askThread(d.rows[d.cursor].thread)
 	}
@@ -165,7 +165,7 @@ func (m *Model) askFromDiff() tea.Cmd {
 		m.setStatus(bad)
 		return nil
 	}
-	m.diffv.anchor = -1
+	m.dview.anchor = -1
 	return m.openAsk(target, label)
 }
 
@@ -176,7 +176,7 @@ func (m *Model) askTarget() (target app.AskTarget, label, bad string) {
 	if sd == nil || sd.HeadOID != m.ov.HeadOID || (m.inRange() && (m.diff == nil || m.diff.HeadOID != m.ov.HeadOID)) {
 		return app.AskTarget{}, "", "差分を読み直しています。少し待ってから、もう一度押してください"
 	}
-	d := &m.diffv
+	d := m.dview
 	f := m.diffFile()
 	if f == nil || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine {
 		return app.AskTarget{}, "", "差分の行かスレッドの上で A を押してください (変更全体は概要で A)"
@@ -189,7 +189,7 @@ func (m *Model) askTarget() (target app.AskTarget, label, bad string) {
 		return app.AskTarget{}, "", "選んだ行が差分にありません"
 	}
 	mode := app.RangeAll
-	if m.rng.mode == app.RangeSinceReview {
+	if m.dview.rng.mode == app.RangeSinceReview {
 		mode = app.RangeSinceReview
 	}
 	r := &app.AskRange{Path: f.Path, Side: side, Line: line, HeadOID: sd.HeadOID, Mode: mode}
@@ -219,7 +219,7 @@ func (m *Model) startAsk(target app.AskTarget, label, question string) (tea.Cmd,
 		return nil, false
 	}
 	m.stopAsk()
-	if m.cur() == scrAsk {
+	if onTop[*askView](m) {
 		m.pop()
 	}
 	m.aq = askState{phase: askWaiting, seq: m.aq.seq + 1, target: target, label: label, question: q, started: m.opt.Now()}
@@ -326,21 +326,19 @@ func (m *Model) gotAsk(msg tea.Msg) tea.Cmd {
 // closeAsk closes the question's screen and forgets the answer.
 func (m *Model) closeAsk() {
 	m.stopAsk()
-	if m.cur() == scrAsk {
+	if onTop[*askView](m) {
 		m.pop()
 	}
 	m.aq = askState{seq: m.aq.seq}
 }
 
-// askView is the question's screen (a screenView and an mdView, view.go): the question
+// askView is the question's screen (a view and an mdView, view.go): the question
 // asked (m.aq) while waiting, then its answer. off is the answer's scroll. It takes every
 // key before the Model (? and ctrl+r included: Model.key), so that nothing but esc works
 // while waiting.
 type askView struct {
 	off int
 }
-
-func (*askView) id() screen { return scrAsk }
 
 func (*askView) title(m *Model) string {
 	name := m.askerName()
@@ -475,12 +473,19 @@ func (m *Model) draftAnswer() tea.Cmd {
 // askDrafted closes the answer of question seq once its reply to thread id was saved, and
 // shows the thread.
 func (m *Model) askDrafted(seq int, id string) tea.Cmd {
-	if m.cur() != scrAsk || m.aq.seq != seq {
+	if !onTop[*askView](m) || m.aq.seq != seq {
 		return nil
 	}
 	m.closeAsk()
-	if (m.cur() == scrThread && m.threadID == id) || (m.cur() == scrResponse && m.resp.id == id) {
-		return nil
+	switch v := m.top().(type) {
+	case *threadView:
+		if v.thread == id {
+			return nil
+		}
+	case *responseView:
+		if v.thread == id {
+			return nil
+		}
 	}
 	return m.openThread(id)
 }

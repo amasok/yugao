@@ -33,7 +33,8 @@ import (
 // What stays on wire (newFixture, mdFixture, openFixture): the main flow end to end
 // (TestMainFlow: the keys' writes reach the store and another process reads them), the
 // sync's tests (data_version of the store with another process's writes), the
-// tests with GitHub (fakegithub, Publish, Sync), what git decides (a target the use
+// tests with GitHub but the merge screen's and the fast-forward's (those are on fakeHub,
+// fake_github_test.go, #153 段 l), what git decides (a target the use
 // case accepts, a file's size, a moved or deleted head, a hostile file or branch
 // name), and the cross-repo view (the registration, the stores and their versions).
 type fakeQuery struct {
@@ -175,9 +176,9 @@ func fakeModel(q *fakeQuery, c *fakeChange) *Model {
 	m.ov = &ov
 	d, _ := q.Diff(ctx, c.ov.ID, "")
 	m.diff = &d
-	m.push(scrOverview)
-	m.push(scrDiff)
-	m.diffv.clamp(m)
+	m.pushView(m.oview)
+	m.pushView(m.dview)
+	m.dview.clamp(m)
 	return m
 }
 
@@ -214,7 +215,7 @@ func withCounts(ov readmodel.Overview) readmodel.Overview {
 // same cleaning of the author and the body). A user's comment is a draft; an agent's is
 // sent (in no round yet: written while it is the user's turn).
 func fakeComment(id string, by actor.Actor, body string) readmodel.Comment {
-	c := review.Comment{ID: id, Author: by, Body: body, State: review.SentLocal, CreatedAt: time.Now()}
+	c := review.Comment{ID: review.CommentID(id), Author: by, Body: body, State: review.SentLocal, CreatedAt: time.Now()}
 	if by.Kind() == actor.KindUser {
 		c.State = review.Draft
 	}

@@ -219,12 +219,12 @@ func (d demo) branch(name, msg string, files map[string]string) error {
 
 func (d demo) start(head, title, body string) (string, error) {
 	c, err := d.rv.StartReview(d.ctx, actor.AgentCLI, app.StartInput{Head: head, Base: "main", Title: title, Body: body})
-	return c.ID, err
+	return string(c.ID), err
 }
 
 func (d demo) comment(change, path string, line int, body string) (string, error) {
 	th, err := d.rv.AddComment(d.ctx, actor.UserTUI, app.CommentInput{Change: change, Path: path, Line: line, Body: body})
-	return th.ID, err
+	return string(th.ID), err
 }
 
 const sortV1 = `package main

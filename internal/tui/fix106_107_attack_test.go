@@ -26,7 +26,7 @@ func manyThreadBody(n int) string {
 func TestAttackDiffCtrlFBStopsAtTheEnds(t *testing.T) {
 	t.Parallel()
 	m := bigDiffModel(300, "x", 1, 0)
-	d := &m.diffv
+	d := m.dview
 	room := m.room(m.diffKeysForTest())
 	if room < 2 {
 		t.Fatalf("room = %d", room)
@@ -62,44 +62,44 @@ func TestAttackDiffCtrlFBStopsAtTheEnds(t *testing.T) {
 }
 
 // diffKeysForTest is the keys line the diff screen's room is counted with.
-func (m *Model) diffKeysForTest() string { return m.diffKeys() }
+func (m *Model) diffKeysForTest() string { return m.dview.keys(m) }
 
 func TestAttackResponseCtrlFBPagesAndStops(t *testing.T) {
 	t.Parallel()
 	th := lineThread("th_LONG0000001", "RIGHT", 3, 4, false,
 		readmodel.Comment{ID: "cm_1", AuthorKind: "user", Author: "user:tui", Body: manyThreadBody(120)})
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
-	m.resp.id = th.ID
-	m.push(scrResponse)
+	rv := &responseView{thread: th.ID}
+	m.pushView(rv)
 	_ = m.render()
 	room := m.room(m.respKeys(m.findThread(th.ID)))
-	lines := m.respLines(*m.findThread(th.ID), max(m.width, 20))
+	lines := rv.respLines(m, *m.findThread(th.ID), max(m.width, 20))
 	max0 := len(lines) - room
 	if max0 < 2*room {
 		t.Skipf("not enough lines (%d) for room %d", len(lines), room)
 	}
 	press(m, "ctrl+b")
 	_ = m.render()
-	if m.resp.off != 0 {
-		t.Fatalf("ctrl+b at the top: off %d", m.resp.off)
+	if rv.off != 0 {
+		t.Fatalf("ctrl+b at the top: off %d", rv.off)
 	}
 	press(m, "ctrl+f")
 	_ = m.render()
-	if m.resp.off != room {
-		t.Fatalf("ctrl+f: off %d, want %d", m.resp.off, room)
+	if rv.off != room {
+		t.Fatalf("ctrl+f: off %d, want %d", rv.off, room)
 	}
 	for range 50 {
 		press(m, "ctrl+f")
 		_ = m.render()
 	}
-	if m.resp.off != max0 {
-		t.Fatalf("ctrl+f at the end: off %d, want %d", m.resp.off, max0)
+	if rv.off != max0 {
+		t.Fatalf("ctrl+f at the end: off %d, want %d", rv.off, max0)
 	}
 	// One ctrl+b from the end goes back a full screen at once (no slack stored past the end).
 	press(m, "ctrl+b")
 	_ = m.render()
-	if m.resp.off != max0-room {
-		t.Fatalf("ctrl+b from the end: off %d, want %d", m.resp.off, max0-room)
+	if rv.off != max0-room {
+		t.Fatalf("ctrl+b from the end: off %d, want %d", rv.off, max0-room)
 	}
 	// Even without drawing between the keys, going past the end does not strand ctrl+b.
 	for range 50 {
@@ -107,8 +107,8 @@ func TestAttackResponseCtrlFBPagesAndStops(t *testing.T) {
 	}
 	press(m, "ctrl+b")
 	_ = m.render()
-	if m.resp.off > max0 {
-		t.Fatalf("off %d past the end %d", m.resp.off, max0)
+	if rv.off > max0 {
+		t.Fatalf("off %d past the end %d", rv.off, max0)
 	}
 }
 
@@ -216,7 +216,7 @@ func TestAttackPreviewCtrlFBStopsAtTheEnds(t *testing.T) {
 		fmt.Fprintf(&b, "paragraph %d\n\n", i)
 	}
 	m := fakePreview(t, "base\n", b.String())
-	p := m.prev
+	p := m.pview
 	last := len(p.doc.Blocks) - 1
 	if last < 100 {
 		t.Fatalf("blocks = %d", last+1)
@@ -288,7 +288,7 @@ func TestAttackInputKeepsPagingKeys(t *testing.T) {
 		t.Fatalf("no input: %q", m.status)
 	}
 	press(m, "a", "b", "c")
-	d := &m.diffv
+	d := m.dview
 	cur, off := d.cursor, d.off
 	val := m.input.ta.Value()
 	for _, k := range []string{"ctrl+f", "ctrl+b"} {
@@ -325,19 +325,19 @@ func TestAttackListFilterEmptyArrows(t *testing.T) {
 	m.key(keyDown)
 	m.key(keyMsg("ctrl+f"))
 	m.key(keyMsg("ctrl+b"))
-	if m.list.cursor < 0 {
-		t.Fatalf("cursor = %d", m.list.cursor)
+	if m.theList().cursor < 0 {
+		t.Fatalf("cursor = %d", m.theList().cursor)
 	}
-	_ = m.renderList()
+	_ = m.renderView(m.theList())
 	m.key(keyMsg("backspace"))
 	m.key(keyMsg("backspace"))
 	m.key(keyMsg("backspace"))
 	m.key(keyMsg("backspace"))
 	m.key(keyMsg("enter"))
-	if m.list.cursor < 0 || m.list.cursor > 4 {
-		t.Fatalf("cursor = %d after clearing", m.list.cursor)
+	if m.theList().cursor < 0 || m.theList().cursor > 4 {
+		t.Fatalf("cursor = %d after clearing", m.theList().cursor)
 	}
-	_ = m.renderList()
+	_ = m.renderView(m.theList())
 }
 
 func TestAttackPageMoveEmpty(t *testing.T) {

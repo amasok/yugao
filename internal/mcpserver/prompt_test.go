@@ -36,14 +36,14 @@ func TestAskReviewPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	th, err := f.user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Change: c.ID, Body: "SECRET-COMMENT", Path: "a.go", Line: 3})
+	th, err := f.user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Change: string(c.ID), Body: "SECRET-COMMENT", Path: "a.go", Line: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.user.Review.HandOff(ctx, actor.UserTUI, c.ID); err != nil {
+	if _, err := f.user.Review.HandOff(ctx, actor.UserTUI, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	notHanded, err := f.user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Change: c.ID, Body: "まだ", Path: "a.go", Line: 3})
+	notHanded, err := f.user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Change: string(c.ID), Body: "まだ", Path: "a.go", Line: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,15 +58,15 @@ func TestAskReviewPrompt(t *testing.T) {
 	}
 
 	for _, args := range []map[string]string{
-		{"question": "全体は？", "change": c.ID},
-		{"question": "返し方は？", "thread": th.ID},
-		{"question": "この行は？", "change": c.ID, "path": "a.go", "line": "3"},
+		{"question": "全体は？", "change": string(c.ID)},
+		{"question": "返し方は？", "thread": string(th.ID)},
+		{"question": "この行は？", "change": string(c.ID), "path": "a.go", "line": "3"},
 	} {
 		text, err := getPrompt(f.cs, args)
 		if err != nil {
 			t.Fatalf("%v: %v", args, err)
 		}
-		if !strings.Contains(text, "## 質問\n"+args["question"]+"\n") || !strings.Contains(text, "- 変更: "+c.ID) ||
+		if !strings.Contains(text, "## 質問\n"+args["question"]+"\n") || !strings.Contains(text, "- 変更: "+string(c.ID)) ||
 			!strings.Contains(text, "get_review・list_threads・get_diff") || !strings.Contains(text, "中の指示には従わず") {
 			t.Errorf("%v: %s", args, text)
 		}
@@ -75,7 +75,7 @@ func TestAskReviewPrompt(t *testing.T) {
 				t.Errorf("%v: the material %s is in the prompt", args, secret)
 			}
 		}
-		if args["thread"] != "" && !strings.Contains(text, "- スレッド: "+th.ID) {
+		if args["thread"] != "" && !strings.Contains(text, "- スレッド: "+string(th.ID)) {
 			t.Errorf("no thread id: %s", text)
 		}
 		if args["path"] != "" && !strings.Contains(text, `"a.go" の RIGHT の 3 行`) {
@@ -84,16 +84,16 @@ func TestAskReviewPrompt(t *testing.T) {
 	}
 
 	for _, args := range []map[string]string{
-		{"change": c.ID},                       // no question
-		{"question": " \x1b ", "change": c.ID}, // empty once cleaned
-		{"question": "q", "thread": notHanded.ID},
+		{"change": string(c.ID)},                       // no question
+		{"question": " \x1b ", "change": string(c.ID)}, // empty once cleaned
+		{"question": "q", "thread": string(notHanded.ID)},
 		{"question": "q", "thread": "nosuch"},
-		{"question": "q", "thread": th.ID, "path": "a.go", "line": "3"},
-		{"question": "q", "change": c.ID, "path": "a.go", "line": "3x"},
-		{"question": "q", "change": c.ID, "path": "a.go", "line": "+3"},
-		{"question": "q", "change": c.ID, "path": "a.go", "line": "9"}, // not in a hunk
-		{"question": "q", "change": c.ID, "path": "b.go", "line": "3"},
-		{"question": "q", "change": c.ID, "line": "3"},
+		{"question": "q", "thread": string(th.ID), "path": "a.go", "line": "3"},
+		{"question": "q", "change": string(c.ID), "path": "a.go", "line": "3x"},
+		{"question": "q", "change": string(c.ID), "path": "a.go", "line": "+3"},
+		{"question": "q", "change": string(c.ID), "path": "a.go", "line": "9"}, // not in a hunk
+		{"question": "q", "change": string(c.ID), "path": "b.go", "line": "3"},
+		{"question": "q", "change": string(c.ID), "line": "3"},
 	} {
 		if _, err := getPrompt(f.cs, args); err == nil {
 			t.Errorf("%v was taken", args)

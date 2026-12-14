@@ -143,7 +143,7 @@ func TestNewDiffKeepsFileDropsRange(t *testing.T) {
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.ov.BaseOID, m.ov.HeadOID = "b1", "h1"
 	press(m, "j", "j", "j", "j", "j", "V", "j")
-	if m.diffv.anchor < 0 {
+	if m.dview.anchor < 0 {
 		t.Fatal("no range")
 	}
 	other := sampleFile()
@@ -153,16 +153,16 @@ func TestNewDiffKeepsFileDropsRange(t *testing.T) {
 	if f := m.diffFile(); f == nil || f.Path != "a.go" {
 		t.Fatalf("the screen moved to %+v", f)
 	}
-	if m.diffv.anchor != -1 || !strings.Contains(m.status, "範囲をやめました") {
-		t.Fatalf("anchor %d, status %q", m.diffv.anchor, m.status)
+	if m.dview.anchor != -1 || !strings.Contains(m.status, "範囲をやめました") {
+		t.Fatalf("anchor %d, status %q", m.dview.anchor, m.status)
 	}
 	// A file that is gone: the screen shows another file, without the range.
-	m.diffv.anchor = -1
+	m.dview.anchor = -1
 	press(m, "j", "V")
 	m.ov.HeadOID = "h3"
 	m.Update(gitMsg{key: "b1…h3", diff: readmodel.Diff{BaseOID: "b1", HeadOID: "h3", Files: []readmodel.DiffFile{other}}})
-	if m.diffv.anchor != -1 {
-		t.Fatalf("the range stayed on another file: %d", m.diffv.anchor)
+	if m.dview.anchor != -1 {
+		t.Fatalf("the range stayed on another file: %d", m.dview.anchor)
 	}
 }
 
@@ -174,7 +174,7 @@ func TestListCursorFollowsChange(t *testing.T) {
 	m.gotBoard([]readmodel.BoardItem{item("chg_a", "a", "user", "open", now), item("chg_b", "b", "user", "open", now.Add(-time.Hour))})
 	press(m, "j")
 	m.gotBoard([]readmodel.BoardItem{item("chg_a", "a", "user", "open", now.Add(-2*time.Hour)), item("chg_b", "b", "user", "open", now.Add(-time.Hour))})
-	if rows := m.list.rows(m); rows[m.list.cursor].item.ID != "chg_b" {
-		t.Fatalf("cursor on %s", rows[m.list.cursor].item.ID)
+	if rows := m.theList().rows(m); rows[m.theList().cursor].item.ID != "chg_b" {
+		t.Fatalf("cursor on %s", rows[m.theList().cursor].item.ID)
 	}
 }

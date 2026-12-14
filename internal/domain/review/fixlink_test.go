@@ -21,7 +21,7 @@ func TestTrailerRefs(t *testing.T) {
 	if !complete {
 		t.Error("not complete")
 	}
-	want := []TrailerRef{{good, oid('a')}, {other, oid('a')}}
+	want := []TrailerRef{{ThreadID(good), oid('a')}, {ThreadID(other), oid('a')}}
 	if fmt.Sprint(refs) != fmt.Sprint(want) {
 		t.Errorf("refs = %v, want %v", refs, want)
 	}

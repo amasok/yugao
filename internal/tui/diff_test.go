@@ -18,9 +18,9 @@ func diffModel(files []readmodel.DiffFile, threads ...readmodel.Thread) *Model {
 	m.ov = &readmodel.Overview{BoardItem: readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: "chg_x", Head: "feat/x", Base: "main", State: "open", Turn: "user"}},
 		Threads: threads}
 	m.diff = &readmodel.Diff{Files: files}
-	m.push(scrOverview)
-	m.push(scrDiff)
-	m.diffv.clamp(m)
+	m.pushView(m.oview)
+	m.pushView(m.dview)
+	m.dview.clamp(m)
 	return m
 }
 
@@ -94,11 +94,11 @@ func TestRangeStaysInHunk(t *testing.T) {
 	if _, side, start, line, bad := m.lineTarget(); bad != "" || side != "RIGHT" || start != 5 || line != 5 {
 		t.Fatalf("target = %s %d-%d %q", side, start, line, bad)
 	}
-	if r := m.diffv.rows[m.diffv.cursor]; r.kind != rowLine || r.line.Text != "5" {
+	if r := m.dview.rows[m.dview.cursor]; r.kind != rowLine || r.line.Text != "5" {
 		t.Fatalf("cursor on %+v", r)
 	}
 	press(m, "esc", "j", "j")
-	if r := m.diffv.rows[m.diffv.cursor]; r.kind != rowLine || r.line.Text != "twenty" {
+	if r := m.dview.rows[m.dview.cursor]; r.kind != rowLine || r.line.Text != "twenty" {
 		t.Fatalf("without a range the cursor goes on: %+v", r)
 	}
 }
@@ -148,8 +148,8 @@ func TestThreadsInDiff(t *testing.T) {
 	}
 	// ] goes to the next thread and enter opens it.
 	press(m, "g", "]", "]", "enter")
-	if m.cur() != scrThread || m.threadID != "th_LEFT0000003" {
-		t.Fatalf("screen %v thread %s", m.cur(), m.threadID)
+	if tv, ok := m.top().(*threadView); !ok || tv.thread != "th_LEFT0000003" {
+		t.Fatalf("top %#v", m.top())
 	}
 }
 
@@ -219,13 +219,13 @@ func TestBigDiffDrawsOneFile(t *testing.T) {
 		files = append(files, f)
 	}
 	m := diffModel(files)
-	if len(m.diffv.rows) != 10 {
-		t.Fatalf("rows = %d", len(m.diffv.rows))
+	if len(m.dview.rows) != 10 {
+		t.Fatalf("rows = %d", len(m.dview.rows))
 	}
-	key := m.diffv.key
+	key := m.dview.built
 	press(m, "j", "j")
 	m.render()
-	if m.diffv.key != key {
+	if m.dview.built != key {
 		t.Fatal("moving the cursor made the rows again")
 	}
 	if n := strings.Count(screenOf(m), "\n") + 1; n != m.height {

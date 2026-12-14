@@ -98,7 +98,7 @@ func TestAskAttackDraftRefusedWhenCannotReply(t *testing.T) {
 	if !m.isErr || !strings.Contains(m.status, review.ErrCannotReply.Error()) {
 		t.Fatalf("status %q (err %v)", m.status, m.isErr)
 	}
-	if m.cur() != scrAsk {
+	if !onTop[*askView](m) {
 		t.Error("the answer's screen went away")
 	}
 }
@@ -135,8 +135,8 @@ func TestAskAttackDraftInputEscAndFailedSave(t *testing.T) {
 		t.Fatalf("input = %+v", m.input)
 	}
 	press(m, "esc")
-	if m.input != nil || m.cur() != scrAsk || m.aq.phase != askAnswered || m.aq.answer.Text != "答え" {
-		t.Fatalf("after esc: input %v, screen %v, aq %+v", m.input != nil, m.cur(), m.aq)
+	if m.input != nil || !onTop[*askView](m) || m.aq.phase != askAnswered || m.aq.answer.Text != "答え" {
+		t.Fatalf("after esc: input %v, screen %T, aq %+v", m.input != nil, m.top(), m.aq)
 	}
 	// Emptied, ctrl+s fails (the body is empty): the input stays, the answer too.
 	press(m, "d")
@@ -144,8 +144,8 @@ func TestAskAttackDraftInputEscAndFailedSave(t *testing.T) {
 		press(m, "backspace")
 	}
 	press(m, "ctrl+s")
-	if m.input == nil || !m.isErr || m.cur() != scrAsk || m.aq.phase != askAnswered {
-		t.Fatalf("after a failed save: input %v, err %v (%q), screen %v", m.input != nil, m.isErr, m.status, m.cur())
+	if m.input == nil || !m.isErr || !onTop[*askView](m) || m.aq.phase != askAnswered {
+		t.Fatalf("after a failed save: input %v, err %v (%q), screen %T", m.input != nil, m.isErr, m.status, m.top())
 	}
 	// Changed text asks before leaving, and n keeps the input.
 	press(m, "x", "esc")
@@ -382,21 +382,19 @@ func TestAskAttackNoAgentOnEveryScreen(t *testing.T) {
 		"none":   {nil, "[agent] がありません"},
 		"broken": {errors.New("[agent] command: 空です"), "[agent] command: 空です"},
 	} {
-		for _, scr := range []screen{scrOverview, scrThread, scrResponse} {
+		for _, scr := range []string{"overview", "thread", "response"} {
 			m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 			m.opt.AskerErr = tc.err
 			m.pop() // the overview
 			switch scr {
-			case scrThread:
-				m.threadID = th.ID
-				m.push(scrThread)
-			case scrResponse:
-				m.resp.id = th.ID
-				m.push(scrResponse)
+			case "thread":
+				m.pushView(&threadView{thread: th.ID})
+			case "response":
+				m.pushView(&responseView{thread: th.ID})
 			}
 			m.Update(keyMsg("A"))
-			if m.input != nil || m.cur() == scrAsk || !strings.Contains(m.status, tc.want) || !m.isErr {
-				t.Errorf("%s/%v: input %v, screen %v, status %q (err %v)", name, scr, m.input != nil, m.cur(), m.status, m.isErr)
+			if m.input != nil || onTop[*askView](m) || !strings.Contains(m.status, tc.want) || !m.isErr {
+				t.Errorf("%s/%s: input %v, screen %T, status %q (err %v)", name, scr, m.input != nil, m.top(), m.status, m.isErr)
 			}
 		}
 	}
@@ -423,8 +421,8 @@ func TestAskAttackStillStoppingKeepsInput(t *testing.T) {
 	}
 	m.asks.running.Add(1)
 	press(m, "x", "ctrl+s")
-	if m.input == nil || m.cur() == scrAsk || !strings.Contains(m.status, askStillStopping) {
-		t.Fatalf("input %v, screen %v, status %q", m.input != nil, m.cur(), m.status)
+	if m.input == nil || onTop[*askView](m) || !strings.Contains(m.status, askStillStopping) {
+		t.Fatalf("input %v, screen %T, status %q", m.input != nil, m.top(), m.status)
 	}
 	// an empty / control-only question keeps the input as well
 	m.asks.running.Add(-1)

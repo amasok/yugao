@@ -24,8 +24,8 @@ func TestOpenAndCommonDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if repo.CommonDir() != r.CommonDir() {
-		t.Errorf("CommonDir = %q, want %q", repo.CommonDir(), r.CommonDir())
+	if repo.CommonDir().String() != r.CommonDir() {
+		t.Errorf("CommonDir = %q, want %q", repo.CommonDir().String(), r.CommonDir())
 	}
 	// A worktree has the same common directory, and its own current branch.
 	r.Git("branch", "feat/x")
@@ -35,8 +35,8 @@ func TestOpenAndCommonDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if wrepo.CommonDir() != r.CommonDir() {
-		t.Errorf("worktree CommonDir = %q", wrepo.CommonDir())
+	if wrepo.CommonDir().String() != r.CommonDir() {
+		t.Errorf("worktree CommonDir = %q", wrepo.CommonDir().String())
 	}
 	if b, err := wrepo.CurrentBranch(ctx); err != nil || b != "feat/x" {
 		t.Errorf("worktree CurrentBranch = %q, %v", b, err)
@@ -57,7 +57,7 @@ func TestOpenRefusesBare(t *testing.T) {
 	// design-bare.md 4.1); a folder of the bare repository is still refused.
 	wt := filepath.Join(filepath.Dir(r.Dir), "bare-wt")
 	gitfixture.At(t, bare).Git("worktree", "add", "-q", wt, "main")
-	if o, err := Open(ctx, osEnv, wt); err != nil || o.CommonDir() != bare {
+	if o, err := Open(ctx, osEnv, wt); err != nil || o.CommonDir().String() != bare {
 		t.Errorf("Open(worktree of bare) = %v, %v", o, err)
 	}
 	if _, err := Open(ctx, osEnv, filepath.Join(bare, "refs")); !errors.Is(err, ErrBare) {
@@ -76,8 +76,8 @@ func TestEnvironmentDoesNotMoveGit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if repo.CommonDir() != want {
-		t.Errorf("CommonDir = %q, want %q", repo.CommonDir(), want)
+	if repo.CommonDir().String() != want {
+		t.Errorf("CommonDir = %q, want %q", repo.CommonDir().String(), want)
 	}
 }
 

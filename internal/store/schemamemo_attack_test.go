@@ -118,7 +118,7 @@ func TestAttackSchemaConcurrentSpoil(t *testing.T) {
 				default:
 				}
 				// errors while it is written (busy, a shape) are fine here.
-				r, err := o.openReadOnly(bg, c)
+				r, err := o.openReadOnly(bg, foundAt(c))
 				if err != nil {
 					continue
 				}

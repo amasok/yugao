@@ -21,16 +21,16 @@ func TestOpenExistingBareNames(t *testing.T) {
 				t.Fatal(err)
 			}
 			// No store yet: ErrNoData, as for a .git.
-			if _, err := OpenExisting(bg, c); !errors.Is(err, ErrNoData) {
+			if _, err := OpenExisting(bg, foundAt(c)); !errors.Is(err, ErrNoData) {
 				t.Fatalf("OpenExisting(empty) = %v", err)
 			}
-			s, err := OpenInRepo(bg, c)
+			s, err := OpenInRepo(bg, foundAt(c))
 			if err != nil {
 				t.Fatal(err)
 			}
 			s.Close()
 			os.RemoveAll(filepath.Join(c, DirName, BackupDir))
-			s, err = OpenExisting(bg, c)
+			s, err = OpenExisting(bg, foundAt(c))
 			if err != nil {
 				t.Fatalf("OpenExisting = %v", err)
 			}
@@ -41,7 +41,7 @@ func TestOpenExistingBareNames(t *testing.T) {
 				t.Fatal(err)
 			}
 			var pe *PlaceError
-			if _, err := OpenExisting(bg, c); !errors.As(err, &pe) || pe.Path != name+"/commondir" {
+			if _, err := OpenExisting(bg, foundAt(c)); !errors.As(err, &pe) || pe.Path != name+"/commondir" {
 				t.Errorf("OpenExisting(commondir) = %v, want a PlaceError of %s/commondir", err, name)
 			}
 			os.Remove(filepath.Join(c, "commondir"))
@@ -50,7 +50,7 @@ func TestOpenExistingBareNames(t *testing.T) {
 			if err := os.Chmod(Path(c), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := OpenExisting(bg, c); !errors.As(err, &pe) || pe.Path != name+"/"+DirName+"/"+FileName {
+			if _, err := OpenExisting(bg, foundAt(c)); !errors.As(err, &pe) || pe.Path != name+"/"+DirName+"/"+FileName {
 				t.Errorf("OpenExisting(0644) = %v, want a PlaceError of %s/%s/%s", err, name, DirName, FileName)
 			}
 		})
@@ -58,7 +58,7 @@ func TestOpenExistingBareNames(t *testing.T) {
 	// A git folder that is missing is told by its name too.
 	missing := filepath.Join(common(t), "gone.git")
 	var pe *PlaceError
-	if _, err := OpenExisting(bg, missing); !errors.As(err, &pe) || pe.Path != "gone.git" {
+	if _, err := OpenExisting(bg, foundAt(missing)); !errors.As(err, &pe) || pe.Path != "gone.git" {
 		t.Errorf("OpenExisting(missing) = %v", err)
 	}
 }

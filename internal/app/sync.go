@@ -97,17 +97,17 @@ type Sync struct {
 	beforeApply func()
 
 	mu      sync.Mutex
-	until   time.Time            // the pause this process knows of (kept when the store's row is removed)
-	backoff time.Duration        // the last pause
-	last    map[string]time.Time // when each change was last synced by this process
-	rate    review.GitHubRate    // GitHub's points as last seen
+	until   time.Time                     // the pause this process knows of (kept when the store's row is removed)
+	backoff time.Duration                 // the last pause
+	last    map[review.ChangeID]time.Time // when each change was last synced by this process
+	rate    review.GitHubRate             // GitHub's points as last seen
 }
 
 // NewSync makes the sync on store, git and the reader of GitHub, checking links with
 // verify (required: NoLinkKey when there is no key).
 func NewSync(store Store, git Git, clock Clock, reader PRReader, verify LinkVerifier) *Sync {
 	mustHave("NewSync", "the link verifier", verify)
-	return &Sync{deps: newDeps(store, git, clock), reader: reader, verify: verify, last: map[string]time.Time{}}
+	return &Sync{deps: newDeps(store, git, clock), reader: reader, verify: verify, last: map[review.ChangeID]time.Time{}}
 }
 
 // WithSigner lets the sync link pull requests (the TUI).
@@ -213,7 +213,7 @@ func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt
 // LinkedPR is the pull request change changeID is linked to, when the link's signature
 // checks out (design.md 2.5): the fast-forward reads GitHub only through it. A change with
 // no link, or whose link does not check out, is ErrNoPRLink; no key yet is ErrNoLinkKey.
-func (s *Sync) LinkedPR(ctx context.Context, changeID string) (PRLink, error) {
+func (s *Sync) LinkedPR(ctx context.Context, changeID review.ChangeID) (PRLink, error) {
 	var c review.Change
 	var m review.RepoMeta
 	err := s.store.View(ctx, func(tx ReadTx) error {
@@ -236,7 +236,7 @@ func (s *Sync) LinkedPR(ctx context.Context, changeID string) (PRLink, error) {
 	return PRLink{Owner: m.Owner, Name: m.Name, Number: c.PRNumber}, nil
 }
 
-func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id string) (readmodel.SyncResult, error) {
+func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id review.ChangeID) (readmodel.SyncResult, error) {
 	res, _, err := s.syncRead(ctx, by, id, syncRun{})
 	return res, err
 }
@@ -244,7 +244,7 @@ func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id string) (readmodel
 // ReadForSend syncs change id for the confirmation screen to respond (design.md 5.4: it
 // always reads, however soon after another sync) and gives what was read, which the screen
 // keeps in memory: GitHub's values are taken from it, not from the store's copy (6.2).
-func (s *Sync) ReadForSend(ctx context.Context, by actor.Actor, id string) (readmodel.SyncResult, review.PRRead, error) {
+func (s *Sync) ReadForSend(ctx context.Context, by actor.Actor, id review.ChangeID) (readmodel.SyncResult, review.PRRead, error) {
 	if err := actor.Check(by, actor.OpApproveRespond); err != nil {
 		return readmodel.SyncResult{}, review.PRRead{}, err
 	}
@@ -260,7 +260,7 @@ func (s *Sync) ReadForSend(ctx context.Context, by actor.Actor, id string) (read
 
 // syncRead is a sync, and what it read (nil when it read nothing). run.force: read even
 // when the change was synced less than syncGap ago (the user's own syncs only).
-func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run syncRun) (readmodel.SyncResult, *review.PRRead, error) {
+func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id review.ChangeID, run syncRun) (readmodel.SyncResult, *review.PRRead, error) {
 	force := run.force
 	var c review.Change
 	var m review.RepoMeta
@@ -378,7 +378,7 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id string, run sync
 }
 
 // current is the result of no sync: the pull request as last read.
-func (s *Sync) current(ctx context.Context, id string) (readmodel.SyncResult, error) {
+func (s *Sync) current(ctx context.Context, id review.ChangeID) (readmodel.SyncResult, error) {
 	var res readmodel.SyncResult
 	err := s.store.View(ctx, func(tx ReadTx) error {
 		c, err := tx.Change(id)
@@ -611,7 +611,7 @@ func (s *Sync) writeOps(tx Tx, ops []syncOp) error {
 		case syncUpdateComment:
 			err = tx.UpdateGHComment(op.comment)
 		case syncDeleteComment:
-			err = tx.DeleteComment(op.id)
+			err = tx.DeleteComment(op.cmID)
 		case syncSetReplyPending:
 			err = tx.SetReplyPending(op.id, op.pending, op.at)
 		case syncPutSnapshot:
@@ -622,9 +622,9 @@ func (s *Sync) writeOps(tx Tx, ops []syncOp) error {
 			}
 		case syncSetDescription:
 			title, body := op.title, op.body
-			err = tx.SetDescription(op.id, &title, &body, op.at)
+			err = tx.SetDescription(op.changeID, &title, &body, op.at)
 		case syncSetHeadRepo:
-			err = tx.SetHeadRepo(op.id, op.headRepo)
+			err = tx.SetHeadRepo(op.changeID, op.headRepo)
 		case syncUpdateChange:
 			err = tx.UpdateChange(op.change)
 		default:

@@ -51,8 +51,8 @@ func TestMCPAndCLIShowTheSameThreads(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rep struct{}
-	cliJSON(t, "返事\n", &rep, "thread", "reply", a.ID, "--body-file", "-")
-	if _, err := user.Review.Resolve(ctx, actor.UserTUI, a.ID); err != nil {
+	cliJSON(t, "返事\n", &rep, "thread", "reply", string(a.ID), "--body-file", "-")
+	if _, err := user.Review.Resolve(ctx, actor.UserTUI, string(a.ID)); err != nil {
 		t.Fatal(err)
 	}
 

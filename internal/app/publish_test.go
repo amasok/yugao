@@ -61,7 +61,7 @@ func newPubFix(t *testing.T) *pubFix {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.change = c.ID
+	f.change = string(c.ID)
 	return f
 }
 

@@ -68,7 +68,7 @@ func insertStart(tx Tx, c review.Change, m review.RepoMeta) error {
 	if live, ok, err := tx.LiveChangeByHead(c.HeadBranch); err != nil {
 		return err
 	} else if ok {
-		return &ExistsError{ID: live.ID}
+		return &ExistsError{ID: string(live.ID)}
 	}
 	if err := tx.InitRepoMeta(m); err != nil {
 		return err
@@ -99,7 +99,7 @@ func (r *deps) newChange(ctx context.Context, by actor.Actor, in StartInput) (re
 	if err != nil {
 		return review.Change{}, err
 	}
-	id, err := r.newID(review.PrefixChange)
+	id, err := r.newChangeID()
 	if err != nil {
 		return review.Change{}, err
 	}
@@ -266,11 +266,11 @@ func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput
 			return review.Thread{}, inputErr(field, err)
 		}
 	}
-	thID, err := r.newID(review.PrefixThread)
+	thID, err := r.newThreadID()
 	if err != nil {
 		return review.Thread{}, err
 	}
-	cmID, err := r.newID(review.PrefixComment)
+	cmID, err := r.newCommentID()
 	if err != nil {
 		return review.Thread{}, err
 	}
@@ -320,7 +320,7 @@ func (r *Review) Reply(ctx context.Context, by actor.Actor, threadRef, body stri
 	if err := review.ValidateCommentBody(body); err != nil {
 		return review.Comment{}, inputErr("body", err)
 	}
-	cmID, err := r.newID(review.PrefixComment)
+	cmID, err := r.newCommentID()
 	if err != nil {
 		return review.Comment{}, err
 	}
@@ -361,8 +361,8 @@ func anyVisible(comments []review.Comment, viewer actor.Actor) bool {
 }
 
 // commentID finds the comment ref names.
-func commentID(tx ReadTx, ref string) (string, error) {
-	id, err := resolveID(tx, review.PrefixComment, ref, ErrCommentNotFound)
+func commentID(tx ReadTx, ref string) (review.CommentID, error) {
+	id, err := resolveID(tx, review.PrefixComment, ref, ErrCommentNotFound, review.ParseCommentID)
 	if err != nil {
 		return "", inputErr("comment", err)
 	}

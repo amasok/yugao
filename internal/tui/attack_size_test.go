@@ -51,9 +51,9 @@ func TestSmallTerminalsFit(t *testing.T) { t.Parallel(); smallTerminals(t, true)
 func smallTerminals(t *testing.T, fit bool) {
 	sizes := [][2]int{{0, 0}, {1, 1}, {5, 2}, {20, 6}, {19, 5}, {20, 1}, {21, 7}, {40, 3}, {200, 2}, {3, 100}, {80, 24}, {300, 80}}
 	for _, sz := range sizes {
-		for _, scr := range []screen{scrList, scrOverview, scrDiff, scrFiles, scrThreads, scrThread} {
+		for _, scr := range []string{"list", "overview", "diff", "files", "threads", "thread"} {
 			for _, mode := range []string{"", "help", "confirm", "input", "status", "reply"} {
-				name := fmt.Sprintf("%dx%d/screen%d/%s", sz[0], sz[1], scr, mode)
+				name := fmt.Sprintf("%dx%d/%s/%s", sz[0], sz[1], scr, mode)
 				func() {
 					defer func() {
 						if e := recover(); e != nil {
@@ -62,37 +62,36 @@ func smallTerminals(t *testing.T, fit bool) {
 					}()
 					m := fullModel()
 					m.Update(winSize(sz[0], sz[1]))
-					m.stack = stackOf(scrList)
-					if scr != scrList {
-						m.push(scrOverview)
+					m.stack = []view{&listView{}}
+					if scr != "list" {
+						m.pushView(m.oview)
 					}
-					if scr >= scrDiff {
-						m.push(scrDiff)
+					if scr != "list" && scr != "overview" {
+						m.pushView(m.dview)
 					}
 					switch scr {
-					case scrFiles:
+					case "files":
 						m.pushView(&filesView{})
-					case scrThreads:
+					case "threads":
 						m.pushView(&threadsView{})
-					case scrThread:
-						m.push(scr)
+					case "thread":
+						m.pushView(&threadView{thread: "th_RIGHT000004"})
 					}
-					m.threadID = "th_RIGHT000004"
-					m.diffv.build(m)
+					m.dview.build(m)
 					switch mode {
 					case "help":
 						m.help = true
 					case "confirm":
 						m.ask("下書き 1 件を渡します。よろしいですか (y/N)"+strings.Repeat("あ", 50), nil)
 					case "input":
-						if scr == scrDiff {
+						if scr == "diff" {
 							cursorTo(m, "1")
 							press(m, "c")
 						} else {
 							m.openWholeComment()
 						}
 					case "reply":
-						if scr == scrThread {
+						if scr == "thread" {
 							press(m, "r")
 							m.Update(keyMsg("a"))
 						}
@@ -147,7 +146,7 @@ func TestEmptyList(t *testing.T) {
 		m.Update(keyMsg(k))
 		_ = m.render()
 	}
-	if m.cur() != scrList {
+	if !onTop[*listView](m) {
 		t.Errorf("left the list: %v", m.stack)
 	}
 	if !strings.Contains(screenOf(m), "レビューがありません") && !strings.Contains(screenOf(m), "読み込み中") {
@@ -161,8 +160,7 @@ func TestEmptyList(t *testing.T) {
 func TestThreadGone(t *testing.T) {
 	t.Parallel()
 	m := fullModel()
-	m.stack = stackOf(scrList, scrOverview, scrThread)
-	m.threadID = "th_nothere"
+	m.stack = []view{&listView{}, newOverviewView(), &threadView{thread: "th_nothere"}}
 	if !strings.Contains(screenOf(m), "もうありません") {
 		t.Errorf("screen:\n%s", screenOf(m))
 	}
@@ -235,18 +233,18 @@ func TestBigDiffDrawsFast(t *testing.T) {
 	const ratio = 200
 	for _, sc := range []struct {
 		name  string
-		stack func() []view
+		stack func(m *Model) []view
 		keys  []string
 		bytes uint64 // the most a frame of the big diff may allocate: about 8 times today's
 	}{
 		{"the big file", nil, []string{"j", "j", "ctrl+d"}, 2 << 20},
 		// The overview and the file list, with 2,001 files and 2,000 threads.
-		{"the overview", func() []view { return stackOf(scrList, scrOverview) }, []string{"j"}, 16 << 20},
-		{"the file list", func() []view { return append(stackOf(scrList, scrOverview, scrDiff), &filesView{}) }, []string{"j"}, 256 << 10},
-		{"the thread list", func() []view { return append(stackOf(scrList, scrOverview), &threadsView{}) }, []string{"j"}, 256 << 10},
+		{"the overview", func(*Model) []view { return []view{&listView{}, newOverviewView()} }, []string{"j"}, 16 << 20},
+		{"the file list", func(m *Model) []view { return []view{&listView{}, newOverviewView(), m.dview, &filesView{}} }, []string{"j"}, 256 << 10},
+		{"the thread list", func(*Model) []view { return []view{&listView{}, newOverviewView(), &threadsView{}} }, []string{"j"}, 256 << 10},
 	} {
 		if sc.stack != nil {
-			big.stack, small.stack = sc.stack(), sc.stack()
+			big.stack, small.stack = sc.stack(big), sc.stack(small)
 		}
 		var b, s frameCost
 		for i := 0; i < frames; i++ {
@@ -290,7 +288,7 @@ func TestLargeBoundary(t *testing.T) {
 		t.Error("a comment opened on the folded file")
 	}
 	press(m, "V")
-	if m.diffv.anchor >= 0 {
+	if m.dview.anchor >= 0 {
 		t.Error("a range started on the folded file")
 	}
 }
@@ -301,7 +299,7 @@ func TestFailedTakeBackDoesNotHideRequest(t *testing.T) {
 	t.Parallel()
 	m := fullModel()
 	m.ov.Turn, m.ov.State, m.ov.ID = "agent", "open", "chg_x"
-	m.stack = stackOf(scrList, scrOverview)
+	m.stack = []view{&listView{}, newOverviewView()}
 	it := m.ov.BoardItem
 	m.gotBoard([]readmodel.BoardItem{it})
 	press(m, "T")
