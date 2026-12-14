@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// The repositories of an owner (openspec/changes/ghq-anywhere/design-github.md 1 章): read
+// The repositories of an owner (openspec/changes/archive/2026-12-14-ghq-anywhere/design-github.md 1 章): read
 // only, a hundred to a page, at most ten pages.
 const (
 	OwnerReposFirst    = 100 // repositories of a page

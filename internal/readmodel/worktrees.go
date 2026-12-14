@@ -3,7 +3,7 @@ package readmodel
 import "github.com/amasok/yugao/internal/termsafe"
 
 // RepoWorktrees are the worktrees of a bare repository to choose one of
-// (openspec/changes/ghq-anywhere design-tui.md 3 章): those found right under its folder
+// (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 3 章): those found right under its folder
 // (forms 1 and 2) or under the place set with p (form 3) whose gitfile, record and HEAD
 // check out, and its store as read only to read. The TUI's only.
 type RepoWorktrees struct {

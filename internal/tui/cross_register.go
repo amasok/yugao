@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The registration screen's GitHub tab (openspec/changes/ghq-anywhere design-tui.md 1.1,
+// The registration screen's GitHub tab (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 1.1,
 // 1.3), the confirmation before ghq get and the fetch (design-github.md 3 章), and the
 // enter on a status row of a repository not here or without data (design-tui.md 2 章).
 // GitHub is read only on enter in the input and on g (the same owner within a minute from

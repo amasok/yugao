@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The way into a bare repository of forms 1, 2 and 3 (openspec/changes/ghq-anywhere
+// The way into a bare repository of forms 1, 2 and 3 (openspec/changes/archive/2026-12-14-ghq-anywhere
 // design-tui.md 3 章, design-bare.md 2・3・4.2): started inside it, its worktrees, the
 // one chosen looked for again, and the planned PRs of its forms.
 

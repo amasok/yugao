@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Repos are the use cases of `yugao repos` (openspec/changes/ghq-anywhere design-cli.md
+// Repos are the use cases of `yugao repos` (openspec/changes/archive/2026-12-14-ghq-anywhere design-cli.md
 // 1・2 章, wire.ReposServices).
 type Repos interface {
 	List(ctx context.Context) (readmodel.RegisteredRepos, error)

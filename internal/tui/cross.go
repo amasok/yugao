@@ -88,7 +88,7 @@ type CrossOptions struct {
 	// The error's text is shown as it is.
 	Create func(ctx context.Context, name string) (opt Options, close func() error, err error)
 	// Worktrees reads the worktrees of the bare repository name to choose one of, and its
-	// store only to read (openspec/changes/ghq-anywhere design-tui.md 3 章; nil: none is
+	// store only to read (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 3 章; nil: none is
 	// offered).
 	Worktrees func(ctx context.Context, name string) (readmodel.RepoWorktrees, error)
 	// EnterWorktree builds the screen of the bare repository name in its worktree wt (a

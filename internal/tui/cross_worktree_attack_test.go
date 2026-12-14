@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// The screen to choose a worktree of a bare repository (openspec/changes/ghq-anywhere
+// The screen to choose a worktree of a bare repository (openspec/changes/archive/2026-12-14-ghq-anywhere
 // design-tui.md 3 章), through wire with real bare repositories of forms 1, 2 and 3.
 
 type bareView struct {

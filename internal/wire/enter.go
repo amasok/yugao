@@ -30,7 +30,7 @@ type Place struct {
 	// made safe to show.
 	Upper string
 	// Bare is the folder P of the bare repository the TUI started in, outside its
-	// worktrees (openspec/changes/ghq-anywhere design-tui.md 3.1): the global view opens
+	// worktrees (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 3.1): the global view opens
 	// with the screen to choose one of its worktrees (CrossServices.StartBare). "" none.
 	Bare string
 	// Notice is why the view opened instead of what the folder asked for (the bare
@@ -52,7 +52,7 @@ func Locate(ctx context.Context, dir string, opts ...Option) (Place, error) {
 	return locate(ctx, dir, false, opts)
 }
 
-// LocateTUI is Locate for the TUI (openspec/changes/ghq-anywhere design.md 2.1,
+// LocateTUI is Locate for the TUI (openspec/changes/archive/2026-12-14-ghq-anywhere design.md 2.1,
 // design-tui.md 3.1): in a bare repository itself (outside its worktrees) the global view
 // with its worktrees to choose one of (Place.Bare), or with why it cannot (Place.Notice,
 // git's safe.bareRepository refusing it too).

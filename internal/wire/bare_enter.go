@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// The way into a bare repository (openspec/changes/ghq-anywhere design-tui.md 3 章,
+// The way into a bare repository (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 3 章,
 // design-bare.md 2・4.2): its worktrees found as workspace finds them (Lstat and small
 // reads, no git), the one chosen looked for again, and the repository opened in it with
 // the common directory that was read (WithCommonDir), so a gitfile pointed elsewhere

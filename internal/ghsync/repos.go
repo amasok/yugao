@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The repositories of an owner (openspec/changes/ghq-anywhere/design-github.md 1 章):
+// The repositories of an owner (openspec/changes/archive/2026-12-14-ghq-anywhere/design-github.md 1 章):
 // read only, checked for their form and their owner, and kept in memory only.
 
 const maxDefaultBranch = 128

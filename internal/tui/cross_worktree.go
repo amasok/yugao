@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen to choose a worktree of a bare repository (openspec/changes/ghq-anywhere
+// The screen to choose a worktree of a bare repository (openspec/changes/archive/2026-12-14-ghq-anywhere
 // design-tui.md 3 章): shown on enter on a bare repository's row, and when the TUI started
 // in a bare repository (3.1). The worktrees are those workspace finds (no git); the one
 // chosen is looked for again by the way in (CrossOptions.EnterWorktree), which opens the

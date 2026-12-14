@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The host's one registration of repositories (openspec/changes/ghq-anywhere design.md 1
+// The host's one registration of repositories (openspec/changes/archive/2026-12-14-ghq-anywhere design.md 1
 // 章): repos.toml in the settings' folder, which a sandbox cannot write. While there is
 // none, the one folders.toml holds is used as it is, only read (1.3); the first write
 // makes repos.toml from it, under the lock.

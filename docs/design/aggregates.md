@@ -20,7 +20,7 @@ store の外 (ホストの設定と状態のフォルダ) の持ち物。リポ�
 
 | 持ち物 | 置き場所 | 決まりの場所 | 主な決まり |
 |---|---|---|---|
-| 登録 | `$XDG_CONFIG_HOME/yugao/repos.toml` (無い間は `folders.toml` を読むだけ) | `internal/workspace` (registry.go・folders.go)、ポートは `app.Registry` | 1,000 件・1 MiB まで、`owner/name` は登録のときに決めて読み直さない、書くのは TUI と、端末で確かめる `yugao repos` (予定、`openspec/changes/ghq-anywhere/` の 6.2) だけ ([ADR 0111](adr/0111-cross-repo-view.md)・[0113](adr/0113-global-registry-and-bare-worktrees.md)) |
+| 登録 | `$XDG_CONFIG_HOME/yugao/repos.toml` (無い間は `folders.toml` を読むだけ) | `internal/workspace` (registry.go・folders.go)、ポートは `app.Registry` | 1,000 件・1 MiB まで、`owner/name` は登録のときに決めて読み直さない、書くのは TUI と、端末で確かめる `yugao repos` (予定、`openspec/changes/archive/2026-12-14-ghq-anywhere/` の 6.2) だけ ([ADR 0111](adr/0111-cross-repo-view.md)・[0113](adr/0113-global-registry-and-bare-worktrees.md)) |
 | 承認の鍵と取り消し | `approval.key`・`revoked-approvals` | `internal/approvalkey`、ポートは `app.Signer`・`LinkSigner` | 承認と PR の結び付きに署名する。store の状態はサンドボックスから書けるので、取り消しはホストの側に持つ ([ADR 0100](adr/0100-local-first-approval-gate.md) の 7) |
 | Web の承認の鍵 | `web-credentials.json` | `internal/approvalkey` (webcreds.go)、ポートは `app.WebCredentials` | 承認の鍵の HMAC つき、sign count は下げない ([ADR 0112](adr/0112-web-approval-with-user-verification.md)) |
 | GitHub の読みの回数 | `agent-sync.json`・`others-read.json` (状態のフォルダ) | `internal/approvalkey` (agentsync.go・othersgate.go) | エージェントの読みは 1 時間 30 回、`status --reviews` は 60 秒の間隔。時刻だけを書く |

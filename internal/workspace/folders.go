@@ -5,7 +5,7 @@
 // repositories.
 //
 // Locate (registry.go), which finds a repository under ghq's roots, is not called in
-// production yet (stage 2.3 of openspec/changes/ghq-anywhere/tasks.md made it ahead): it is
+// production yet (stage 2.3 of openspec/changes/archive/2026-12-14-ghq-anywhere/tasks.md made it ahead): it is
 // first used, with ghq.Roots, when a repository is registered, by the CLI's
 // `yugao repos add` / `repos get` (stage 6.2) and the TUI's registration screen after
 // `ghq get` (stages 7.1, 7.2), to write the place it finds as the registration's path.

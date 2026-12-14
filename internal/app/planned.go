@@ -48,7 +48,7 @@ type Worktrees struct {
 	Excluded, NoBranch, More int
 	// Head is the branch a bare repository's G/HEAD names ("" for the normal form, or
 	// when it could not be read): its worktree stands for the main work tree and is not a
-	// planned PR (openspec/changes/ghq-anywhere design-bare.md 3 章).
+	// planned PR (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 3 章).
 	Head string
 }
 
@@ -223,7 +223,7 @@ func plannedRefused(reg Registration) string {
 
 // plannedWorktreesDir is where r's worktrees are looked for: its entry's place; else, for
 // the bare forms 1 and 2, right under its folder ("."; [planned] is not theirs), none for
-// form 3; else the registration's [planned] (openspec/changes/ghq-anywhere design-bare.md
+// form 3; else the registration's [planned] (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md
 // 2・3 章).
 func plannedWorktreesDir(reg Registration, r RegisteredRepo) string {
 	switch {

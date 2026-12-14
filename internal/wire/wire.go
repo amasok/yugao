@@ -69,7 +69,7 @@ func (s *Services) Agent() app.Agent { return s.agent }
 
 // LocalBase is, in l, the notice said once on the repository's screen and the mark put by
 // the base when the repository is bare and has no remote-tracking refs, so that the base
-// is read from the local branch (openspec/changes/ghq-anywhere design-bare.md 4.4); "",
+// is read from the local branch (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 4.4); "",
 // "" otherwise.
 func (s *Services) LocalBase(l i18n.Lang) (notice, mark string) {
 	if s.localBase == "" {

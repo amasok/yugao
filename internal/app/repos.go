@@ -20,7 +20,7 @@ type OwnerReposReader interface {
 	OneRepo(ctx context.Context, owner, name string) (review.OwnerRepos, review.GitHubRate, error)
 }
 
-// The bounds of the search (openspec/changes/ghq-anywhere/design-github.md 2 章).
+// The bounds of the search (openspec/changes/archive/2026-12-14-ghq-anywhere/design-github.md 2 章).
 const (
 	repoSearchGap     = 60 * time.Second // between two readings of the same owner
 	repoSearchKept    = 64               // readings kept in memory
@@ -272,7 +272,7 @@ func (s *RepoSearch) Search(ctx context.Context, query string, withArchived bool
 	return readmodel.OwnerReposOf(got, now, withArchived), nil
 }
 
-// The CLI's `yugao repos` (openspec/changes/ghq-anywhere design-cli.md 1・2 章): what a
+// The CLI's `yugao repos` (openspec/changes/archive/2026-12-14-ghq-anywhere design-cli.md 1・2 章): what a
 // command would change, shown on the user's terminal before they say yes.
 
 // RepoAdd is a repository `yugao repos add` would register.
@@ -310,7 +310,7 @@ type RepoGet struct {
 }
 
 // RepoLook is where a GitHub repository is on this computer, as the TUI's registration
-// screen marks it (openspec/changes/ghq-anywhere design-tui.md 1.1).
+// screen marks it (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 1.1).
 type RepoLook struct {
 	GitHub string
 	// Local is readmodel.LocalOK, LocalBare, LocalMissing or LocalUnreadable (Reason says

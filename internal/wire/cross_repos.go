@@ -7,7 +7,7 @@ import (
 )
 
 // The TUI's registration screen and the fetch from the cross-repo view
-// (openspec/changes/ghq-anywhere design-tui.md 1・2 章, design-github.md 3 章).
+// (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 1・2 章, design-github.md 3 章).
 
 // Repos is `yugao repos`'s use cases for the cross-repo view's registration screen: an
 // owner's repositories read with the view's searcher (kept in memory for a minute, the

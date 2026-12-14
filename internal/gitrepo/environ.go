@@ -28,7 +28,7 @@ const (
 	// prompting.
 	Ghq
 	// GhqGet is ghq get, run on the user's terminal for the user (internal/ghq's Get,
-	// openspec/changes/ghq-anywhere design-github.md 4 章): git may ask the user for their
+	// openspec/changes/archive/2026-12-14-ghq-anywhere design-github.md 4 章): git may ask the user for their
 	// credentials, and the user's ssh command and askpass are kept (netKeeps), as Net.
 	GhqGet
 )

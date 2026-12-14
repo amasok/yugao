@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/gitrepo"
 )
 
-// `ghq get` (openspec/changes/ghq-anywhere design-github.md 4 章): yugao builds the URL
+// `ghq get` (openspec/changes/archive/2026-12-14-ghq-anywhere design-github.md 4 章): yugao builds the URL
 // itself from a checked owner/name, gives ghq that URL and --no-recursive (and --bare when
 // the settings ask) only, runs it in an empty temporary folder (so neither ghq nor git
 // reads a repository's .git/config), without the variables that point git at another

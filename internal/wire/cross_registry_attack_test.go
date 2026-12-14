@@ -20,7 +20,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// Attacks on wire/cross.go (openspec/changes/ghq-anywhere/design.md 1.1–1.3, 2.2):
+// Attacks on wire/cross.go (openspec/changes/archive/2026-12-14-ghq-anywhere/design.md 1.1–1.3, 2.2):
 // - never executes ghq on the cross-repo path (even with a hostile ghq at the front of PATH)
 // - disappeared/swapped paths remain unreadable and never re-search ghq
 // - duplicate common dirs are refused everywhere

@@ -1,4 +1,4 @@
-// Package ghq runs ghq for yugao (openspec/changes/ghq-anywhere design.md 1.2・5 章,
+// Package ghq runs ghq for yugao (openspec/changes/archive/2026-12-14-ghq-anywhere design.md 1.2・5 章,
 // design-github.md 5 章): the roots ghq keeps its repositories under (ghq root --all), and
 // when there is no ghq the same rule ghq follows. Only internal/wire imports it. It runs
 // ghq and git in an empty temporary folder, without the variables that point git at

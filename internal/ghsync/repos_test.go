@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The repositories of an owner (openspec/changes/ghq-anywhere/design-github.md 1・6 章),
+// The repositories of an owner (openspec/changes/archive/2026-12-14-ghq-anywhere/design-github.md 1・6 章),
 // read from the fake GitHub.
 
 func ownerImporter(t *testing.T) (*Importer, *fakegithub.Server, *fakegithub.OwnerRepos) {
