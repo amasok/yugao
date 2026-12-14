@@ -26,6 +26,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"ApproveRespond": func() error { _, err := pb.ApproveRespond(ctx, by, readmodel.RespondPreview{}); return err },
 		"ApproveMerge":   func() error { _, err := pb.ApproveMerge(ctx, by, readmodel.MergePreview{}); return err },
 		"ApproveReview":  func() error { _, err := pb.ApproveReview(ctx, by, readmodel.ReviewPreview{}); return err },
+		"ApproveEdit":    func() error { _, err := pb.ApproveEdit(ctx, by, readmodel.EditPreview{}); return err },
 		// Operations webOps holds for the preparation only.
 		"Retry":          func() error { return pb.Retry(ctx, by, "c") },
 		"Discard":        func() error { return pb.Discard(ctx, by, "c") },
@@ -69,11 +70,12 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"Close":              func() error { return rv.Close(ctx, by, "c") },
 		"UpdateDescription":  func() error { _, err := rv.UpdateDescription(ctx, by, "c", nil, nil); return err },
 		"ProposeReviewers":   func() error { _, err := rv.ProposeReviewers(ctx, by, "c", nil); return err },
+		"DiscardEdit":        func() error { return rv.DiscardEdit(ctx, by, "c") },
 	}
 	for name, call := range calls {
 		err := call()
 		switch name {
-		case "Approve", "ApproveRespond", "ApproveMerge", "ApproveReview":
+		case "Approve", "ApproveRespond", "ApproveMerge", "ApproveReview", "ApproveEdit":
 			if !errors.Is(err, ErrWebApproveNeedsProof) {
 				t.Errorf("%s: %v, want ErrWebApproveNeedsProof", name, err)
 			}

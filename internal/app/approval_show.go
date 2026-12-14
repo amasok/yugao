@@ -164,11 +164,14 @@ func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, 
 func whyNot(err error) ([]string, error) {
 	var se *StoreStateError
 	var mb *MergeBlockedError
+	var eb *EditBlockedError
 	switch {
 	case errors.As(err, &se), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return nil, err
 	case errors.As(err, &mb):
 		return mb.Reasons, nil
+	case errors.As(err, &eb):
+		return eb.Reasons, nil
 	}
 	return []string{err.Error()}, nil
 }

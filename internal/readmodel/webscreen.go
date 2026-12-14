@@ -1,6 +1,10 @@
 package readmodel
 
-import "github.com/amasok/yugao/internal/termsafe"
+import (
+	"time"
+
+	"github.com/amasok/yugao/internal/termsafe"
+)
 
 // WebScreen is one confirmation screen as `yugao web` shows it (openspec/changes/archive/2026-12-07-web-approval
 // design.md 6.1, design-web.md 1.1): the element of approval show's screens[] (what the
@@ -32,6 +36,12 @@ type WebGitHub struct {
 	Unshown int `json:"unshown,omitempty"`
 	// PendingReview is the viewer's pending review on GitHub.
 	PendingReview *WebPending `json:"pending_review,omitempty"`
+	// PRNodeID and ReadAt are the pull request a rewrite is sent to and when its title and
+	// body were read on GitHub (edit_pr).
+	PRNodeID string     `json:"pr_node_id,omitempty"`
+	ReadAt   *time.Time `json:"read_at,omitempty"`
+	// BodyDiff is the rewrite's body from before to after (edit_pr), drawn as lines.
+	BodyDiff []EditLine `json:"body_diff,omitempty"`
 }
 
 // WebPending is the viewer's pending review on GitHub, as a screen read it.
@@ -69,11 +79,34 @@ func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {
 	case in.Review != nil:
 		pv := in.Review
 		g.HeadOID, g.PendingReview = code(pv.HeadOID), webPending(pv.PendingReview)
+	case in.Edit != nil:
+		pv := in.Edit
+		g.PRNodeID = code(pv.PRNodeID)
+		if !pv.ReadAt.IsZero() {
+			t := pv.ReadAt.UTC()
+			g.ReadAt = &t
+		}
+		g.BodyDiff = editLines(pv.BodyDiff)
 	default:
 		return w
 	}
 	w.GitHub = g
 	return w
+}
+
+// maxWebEditLines bounds a rewrite's diff the browser is sent.
+const maxWebEditLines = 4000
+
+// editLines are a body's diff lines, of known ops, each cut at MaxApprovalBody.
+func editLines(ls []EditLine) []EditLine {
+	var out []EditLine
+	for _, l := range ls {
+		if len(out) == maxWebEditLines {
+			break
+		}
+		out = append(out, EditLine{Op: oneOf(l.Op, false, " ", "+", "-"), Text: clipText(l.Text, MaxApprovalBody)})
+	}
+	return out
 }
 
 func webPending(p *RespondPending) *WebPending {
