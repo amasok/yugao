@@ -33,7 +33,8 @@ import (
 // What stays on wire (newFixture, mdFixture, openFixture): the main flow end to end
 // (TestMainFlow: the keys' writes reach the store and another process reads them), the
 // sync's tests (data_version of the store with another process's writes), the
-// tests with GitHub (fakegithub, Publish, Sync), what git decides (a target the use
+// tests with GitHub but the merge screen's and the fast-forward's (those are on fakeHub,
+// fake_github_test.go, #153 段 l), what git decides (a target the use
 // case accepts, a file's size, a moved or deleted head, a hostile file or branch
 // name), and the cross-repo view (the registration, the stores and their versions).
 type fakeQuery struct {
