@@ -468,8 +468,15 @@ func distrustStores(t *testing.T, per int) {
 		t.Fatal(err)
 	}
 	var li readmodel.ApprovalList
-	if err := json.Unmarshal([]byte(in), &li); err != nil || len(li.Repos) != 1 || li.Repos[0].More != max(per-200, 0) || len(li.Approvals) > 200 {
-		t.Errorf("inside = %d approvals, repos %+v, %v", len(li.Approvals), li.Repos, err)
+	err = json.Unmarshal([]byte(in), &li)
+	// The bound of 200 is of changes: a published change is two items (respond_pr and
+	// merge_pr), so the items may be more than 200.
+	changes := map[string]bool{}
+	for _, it := range li.Approvals {
+		changes[it.ChangeID] = true
+	}
+	if err != nil || len(li.Repos) != 1 || li.Repos[0].More != max(per-200, 0) || len(changes) != min(per, 200) {
+		t.Errorf("inside = %d approvals of %d changes, repos %+v, %v", len(li.Approvals), len(changes), li.Repos, err)
 	}
 }
 
