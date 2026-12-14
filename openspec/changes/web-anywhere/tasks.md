@@ -25,7 +25,7 @@
 
 - [ ] b.1 `internal/webui/guard.go`: `gate` のトークンを表に (`tokens map[[32]byte]tokenEntry{path, until}`、16 まで)・`IssueToken(path string) (string, error)`・`takeToken` を design-open.md 3 章に (引いたら消す・`EscapedPath()` で `path` の一致・表の `path` へ 200 の meta refresh)。起動のトークンも meta refresh に。`touch` をトークンの使用に移し、作るときは止まるまでの残りを 90 秒以上にするだけ
 - [ ] b.2 `internal/webui/socket.go` (新、`//go:build unix`): `ServeSocket(ctx, path string, s *Server)`・`peerUID(conn)` (`peer_linux.go`・`peer_darwin.go`)・1 行の要求の読み (1 KiB・2 秒)・`url` と `open` (web のプロセスが `browser.OpenLoopback`)・1 分 10 回・`error` の決まった文
-- [ ] b.3 `internal/webui/sockdir.go` (新): `SocketDirs(e env.Env) []string` (design-open.md 2.1 の候補・確かめ・長さ・登録の外)・候補すべてのロック・`removeStale(path)` (つないで `ECONNREFUSED` のときだけ)。`internal/xdg` に `RuntimeDir(e)`
+- [ ] b.3 `internal/webui/sockdir.go` (新): `SocketDirs(e env.Env) []string` (design-open.md 2.1 の候補・確かめ・長さ・登録の外)・候補すべてのロックとソケット・`removeStale(path)` (つないで `ECONNREFUSED` のときだけ)。`internal/xdg` に `RuntimeDir(e)`
 - [ ] b.4 `internal/webui/dial.go` (新): `RequestURL(ctx, e, path) (string, error)`・`RequestOpen(ctx, e, path) error` (候補を順に・フォルダとソケットの確かめ・相手の uid・2.3 のやりとり)。`cmd/yugao` と `mcpserver` が使う (mcpserver には `wire` のポートで渡す)
 - [ ] b.5 `internal/browser/browser.go`: `loopbackURL` に `/c/<1 段>/<1 段>` と `t` だけのクエリ
 - [ ] b.6 `cmd/yugao/web_open.go` (新): `web open [--print-url] [<scope>:<change> | <web_path>]`・引数の直し (`readmodel.WebPath`)・起こす前の軽い確かめ・起こす (`spawnWeb`、design-open.md 4 章、`env.Command`、fd 3 の起動の成否)・`web.log` (`privfile` の開き方、1 MiB、`archtest/open_test.go`)・終了コードと `<コード>: <文>`。`web --serve` (隠したフラグ。`Locate` によらず横断、起動のトークンを作らない)。Windows (`web_open_windows.go`) は断る
