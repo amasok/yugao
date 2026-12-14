@@ -59,11 +59,33 @@ func (f *fakeRepos) PlanGet(context.Context, string) (app.RepoGet, error) {
 	f.calls = append(f.calls, "planget")
 	return f.get, nil
 }
-func (f *fakeRepos) Get(_ context.Context, _ app.RepoGet, _ io.Reader, _ io.Writer, errOut io.Writer, _ bool) error {
+func (f *fakeRepos) Get(_ context.Context, _ app.RepoGet, _ io.Reader, out io.Writer, errOut io.Writer, _ bool) error {
 	f.calls = append(f.calls, "get")
 	f.fetched = true
-	_, _ = io.WriteString(errOut, "ghq: an error of ghq")
+	_, _ = io.WriteString(out, "git: cloning\x1b]0;title\x07")
+	_, _ = io.WriteString(errOut, "ghq: an error of ghq\x1b[2J")
 	return nil
+}
+
+// What ghq and git write reaches the terminal through termsafe (as the TUI's GetRun).
+func TestReposGetGhqOutputTermsafe(t *testing.T) {
+	f := &fakeRepos{get: app.RepoGet{GitHub: "acme/web", Command: "ghq get"}}
+	root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
+	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return true }))
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetIn(strings.NewReader("y\n"))
+	root.SetArgs([]string{"repos", "get", "acme/web"})
+	if err := root.Execute(); err != nil || !f.fetched {
+		t.Fatalf("fetched %v, %v", f.fetched, err)
+	}
+	if strings.ContainsAny(out.String(), "\x1b\x07") || strings.ContainsAny(errOut.String(), "\x1b\x07") {
+		t.Errorf("out = %q, errOut = %q", out.String(), errOut.String())
+	}
+	if !strings.Contains(out.String(), "git: cloning") || !strings.Contains(errOut.String(), "ghq: an error of ghq") {
+		t.Errorf("out = %q, errOut = %q", out.String(), errOut.String())
+	}
 }
 
 // ghq's errors go to the standard error, not into the standard output.

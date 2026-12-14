@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 )
@@ -475,8 +476,10 @@ registration is kept and nothing is removed. It runs only on a terminal.`,
 				return nil
 			}
 			// ghq is given the terminal itself (not the reader of the answers: exec would
-			// copy from it until it ends, after ghq has).
-			if err := s.Get(cmd.Context(), g, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), true); err != nil {
+			// copy from it until it ends, after ghq has). What ghq and git write goes
+			// through termsafe, as in the TUI (wire.GetRun).
+			if err := s.Get(cmd.Context(), g, cmd.InOrStdin(), termsafe.Writer(cmd.OutOrStdout()),
+				termsafe.Writer(cmd.ErrOrStderr()), true); err != nil {
 				return err
 			}
 			fmt.Fprintln(w, tReposGetDone.F(lang, g.GitHub))

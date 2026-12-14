@@ -9,8 +9,10 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -118,7 +120,7 @@ func webApprove[R ~string](t *testing.T, f *pubFixture, key *softKey, repo R, pr
 		}
 		items = append(items, it)
 	}
-	in, err := f.s.Publish.NewChallengeInput(string(repo), items)
+	in, err := challengeOf(f.s.Publish, string(repo), items)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +128,7 @@ func webApprove[R ~string](t *testing.T, f *pubFixture, key *softKey, repo R, pr
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof, err := f.s.Publish.NewWebProof(key.get(ch), in)
+	proof, err := prover(f.s.Publish).NewWebProof(key.get(ch), in)
 	if err != nil {
 		t.Fatalf("proof: %v", err)
 	}
@@ -151,7 +153,7 @@ func webApprovalRow(t *testing.T, f *pubFixture, approvalID string) (outbox.WebA
 func TestWebApprovesPublishWithThePasskey(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
-	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
 	if err != nil {
 		t.Fatal(err)
@@ -175,10 +177,11 @@ func TestWebApprovesPublishWithThePasskey(t *testing.T) {
 		w.AuthenticatorData == "" {
 		t.Fatalf("web_approvals = %+v, %v", w, ok)
 	}
-	// The challenge kept is the one signed: its SHA-256 is clientDataJSON's challenge.
-	raw, err := base64.RawURLEncoding.DecodeString(w.ChallengeInput)
-	if err != nil {
-		t.Fatal(err)
+	// The challenge kept is the one signed: the SHA-256 of T is clientDataJSON's challenge,
+	// and the part kept is in T (openspec/changes/web-anywhere design.md 7.3).
+	raw, part := webRecord(t, w.ChallengeInput)
+	if psum := sha256.Sum256(part); !strings.Contains(string(raw), hex.EncodeToString(psum[:])) {
+		t.Errorf("the part %s is not in the whole %s", part, raw)
 	}
 	cdRaw, _ := base64.RawURLEncoding.DecodeString(w.ClientDataJSON)
 	var cd struct{ Challenge string }
@@ -228,7 +231,7 @@ func TestTUIApprovalIsNotMarkedWeb(t *testing.T) {
 func TestWebApproveRefusesWhatChangedAfterTheProof(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
-	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +259,7 @@ func TestWebApproveRefusesWhatChangedAfterTheProof(t *testing.T) {
 func TestApproveVerifiedRefuses(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
-	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
 	if err != nil {
 		t.Fatal(err)
@@ -272,16 +275,16 @@ func TestApproveVerifiedRefuses(t *testing.T) {
 		t.Errorf("no proof = %v", err)
 	}
 	// A proof whose challenge is not its input's: the passkey signed another one.
-	in2, err := f.s.Publish.NewChallengeInput(string(pv.Repo), items)
+	in2, err := challengeOf(f.s.Publish, string(pv.Repo), items)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _ := f.s.Publish.NewChallengeInput(string(pv.Repo), items)
+	other, _ := challengeOf(f.s.Publish, string(pv.Repo), items)
 	ch, _ := other.Challenge()
-	if _, err := f.s.Publish.NewWebProof(key.get(ch), in2); !errors.Is(err, app.ErrWebProof) {
+	if _, err := prover(f.s.Publish).NewWebProof(key.get(ch), in2); !errors.Is(err, app.ErrWebProof) {
 		t.Errorf("proof of another challenge = %v", err)
 	}
-	if _, err := f.s.Publish.NewWebProof(webauthn.Result{}, in2); !errors.Is(err, app.ErrWebProof) {
+	if _, err := prover(f.s.Publish).NewWebProof(webauthn.Result{}, in2); !errors.Is(err, app.ErrWebProof) {
 		t.Errorf("proof of no check = %v", err)
 	}
 	if len(f.ops(t)) != 0 {
@@ -299,7 +302,7 @@ func TestApproveVerifiedRefuses(t *testing.T) {
 func TestApproveVerifiedRefusesAScreenNotInTheChallenge(t *testing.T) {
 	t.Parallel()
 	f := mergeable(t)
-	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 	mv, err := f.s.Publish.PrepareMerge(ctx, web, f.change)
 	if err != nil {
 		t.Fatal(err)
@@ -309,12 +312,12 @@ func TestApproveVerifiedRefusesAScreenNotInTheChallenge(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The challenge names the merge of another change only.
-	in, err := f.s.Publish.NewChallengeInput(mv.Repo, []app.ChallengeItem{{Change: "c_other", Kind: item.Kind, Fingerprint: item.Fingerprint}})
+	in, err := challengeOf(f.s.Publish, mv.Repo, []app.ChallengeItem{{Change: "c_other", Kind: item.Kind, Fingerprint: item.Fingerprint}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ch, _ := in.Challenge()
-	proof, err := f.s.Publish.NewWebProof(newSoftKey(t).get(ch), in)
+	proof, err := prover(f.s.Publish).NewWebProof(newSoftKey(t).get(ch), in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,24 +346,24 @@ func TestNewWebProofNeedsTheSignCountSaved(t *testing.T) {
 	key := newSoftKey(t)
 	// Each try is a new challenge (a challenge makes one proof).
 	prove := func() error {
-		in, err := f.s.Publish.NewChallengeInput(string(pv.Repo), []app.ChallengeItem{item})
+		in, err := challengeOf(f.s.Publish, string(pv.Repo), []app.ChallengeItem{item})
 		if err != nil {
 			t.Fatal(err)
 		}
 		ch, _ := in.Challenge()
-		_, err = f.s.Publish.NewWebProof(key.get(ch), in)
+		_, err = prover(f.s.Publish).NewWebProof(key.get(ch), in)
 		return err
 	}
 	if err := prove(); !errors.Is(err, app.ErrNoWebCredentials) {
 		t.Errorf("without the keys' file = %v", err)
 	}
 	gone := errors.New("消された鍵")
-	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}, fail: gone})
+	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}, fail: gone})
 	if err := prove(); !errors.Is(err, gone) {
 		t.Errorf("key gone = %v", err)
 	}
 	creds := &memCreds{counts: map[string]uint32{string(key.id): 100}}
-	f.s.Publish.WithWebCredentials(creds)
+	webCreds(f.s.Publish, creds)
 	if err := prove(); !errors.Is(err, webauthn.ErrSignCount) {
 		t.Errorf("count gone back = %v", err)
 	}
@@ -379,7 +382,7 @@ func TestNewWebProofOncePerChallenge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in, err := f.s.Publish.NewChallengeInput(string(pv.Repo), []app.ChallengeItem{item})
+	in, err := challengeOf(f.s.Publish, string(pv.Repo), []app.ChallengeItem{item})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,11 +393,11 @@ func TestNewWebProofOncePerChallenge(t *testing.T) {
 	if res.SignCount() != 0 {
 		t.Fatalf("count %d", res.SignCount())
 	}
-	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{string(key.id): 0}})
-	if _, err := f.s.Publish.NewWebProof(res, in); err != nil {
+	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{string(key.id): 0}})
+	if _, err := prover(f.s.Publish).NewWebProof(res, in); err != nil {
 		t.Fatalf("first proof: %v", err)
 	}
-	if _, err := f.s.Publish.NewWebProof(res, in); !errors.Is(err, app.ErrWebProof) {
+	if _, err := prover(f.s.Publish).NewWebProof(res, in); !errors.Is(err, app.ErrWebProof) {
 		t.Errorf("second proof of one check = %v", err)
 	}
 }

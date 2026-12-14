@@ -1,7 +1,10 @@
 package store
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -119,5 +122,38 @@ func TestWebApprovedOpRoundTrip(t *testing.T) {
 	}
 	if got.ApprovedBy != actor.UserWeb || string(outbox.SignedMessage(got)) != string(outbox.SignedMessage(ops[0])) {
 		t.Errorf("got %q\n%s\n%s", got.ApprovedBy, outbox.SignedMessage(got), outbox.SignedMessage(ops[0]))
+	}
+}
+
+// The challenge v2's record (openspec/changes/web-anywhere design.md 7.3) goes in the
+// TEXT column as it is, with no migration: base64url of the JSON array
+// ["yugao-web-approval-record/v2", <T, base64url>, <P_s, base64url>], read back byte for byte.
+func TestWebApprovalKeepsTheV2Record(t *testing.T) {
+	t.Parallel()
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	enc := base64.RawURLEncoding.EncodeToString
+	whole := `["yugao-web-approval/v2","bm9uY2U",["` + strings.Repeat("ab", 32) + `","` + strings.Repeat("cd", 32) + `"]]`
+	part := `["yugao-web-approval-part/v2","cGFydA","octo/hello",[["chg_1","merge","` + strings.Repeat("e", 64) + `"]]]`
+	rec, err := json.Marshal([]string{"yugao-web-approval-record/v2", enc([]byte(whole)), enc([]byte(part))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := outbox.WebApproval{ApprovalID: "apv_v2", CredentialID: "Y3JlZA", ChallengeInput: enc(rec), ClientDataJSON: "e30",
+		AuthenticatorData: "YXV0aA", Signature: "c2ln", CreatedAt: t0}
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertWebApproval(w) }); err != nil {
+		t.Fatal(err)
+	}
+	var got outbox.WebApproval
+	var ok bool
+	if err := s.View(ctx, func(tx *Tx) error { got, ok, err = tx.WebApproval("apv_v2"); return err }); err != nil || !ok {
+		t.Fatalf("read: %v %v", ok, err)
+	}
+	if got.ChallengeInput != w.ChallengeInput {
+		t.Errorf("challenge_input = %q, want %q", got.ChallengeInput, w.ChallengeInput)
+	}
+	var typ string
+	if err := s.db.QueryRow(`SELECT type FROM pragma_table_info('web_approvals') WHERE name = 'challenge_input'`).Scan(&typ); err != nil ||
+		typ != "TEXT" {
+		t.Errorf("challenge_input's type = %q %v", typ, err)
 	}
 }

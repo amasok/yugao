@@ -15,6 +15,11 @@
 </header>
 <main>
   <p id="status" role="status"></p>
+  <section id="sections-box" hidden>
+    <h2>リポジトリ</h2>
+    <ul id="sections" class="screens"></ul>
+    <p id="sections-more"></p>
+  </section>
   <section>
     <h2 id="ok-title">承認できるもの</h2>
     <ul id="ok-list" class="screens"></ul>
@@ -41,6 +46,7 @@
 <dialog id="confirm">
   <h2 id="confirm-title"></h2>
   <p id="confirm-merge" hidden>merge を含みます</p>
+  <p id="confirm-repos" hidden></p>
   <ul id="confirm-list"></ul>
   <ul id="confirm-excluded"></ul>
   <p>承認すると、すぐに GitHub に送ります。</p>

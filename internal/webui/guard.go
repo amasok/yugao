@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/amasok/yugao/internal/readmodel"
 )
 
 //go:embed assets/index.html assets/app.js assets/app.css assets/register.html assets/register.js
@@ -188,6 +190,20 @@ func (s *Server) handler() http.Handler {
 	return s.serve(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch {
+		case strings.HasPrefix(r.URL.EscapedPath(), "/c/"):
+			// A screen's own path (openspec/changes/web-anywhere design.md 6.1): the page,
+			// which opens its section and the screen. Cut as every other reader cuts it,
+			// from the escaped path.
+			if _, _, err := readmodel.ParseWebPath(r.URL.EscapedPath()); err != nil || r.URL.RawQuery != "" {
+				http.NotFound(w, r)
+				return
+			}
+			if r.Method != http.MethodGet {
+				methodNotAllowed(w, http.MethodGet)
+				return
+			}
+			s.touch()
+			s.serveAsset(w, "index.html")
 		case path == "/" || path == "/app.js" || path == "/app.css":
 			if r.Method != http.MethodGet {
 				methodNotAllowed(w, http.MethodGet)
@@ -213,7 +229,7 @@ func (s *Server) handler() http.Handler {
 			s.touch()
 			s.getResults(w, strings.TrimPrefix(path, "/api/results/"))
 		case path == "/api/screens/refresh" || path == "/api/approve/begin" || path == "/api/approve/finish" ||
-			path == "/api/approve/cancel":
+			path == "/api/approve/cancel" || (path == "/api/repos/open" && s.cross):
 			if r.Method != http.MethodPost {
 				methodNotAllowed(w, http.MethodPost)
 				return
@@ -229,6 +245,8 @@ func (s *Server) handler() http.Handler {
 				s.postBegin(w, r)
 			case "/api/approve/cancel":
 				s.postCancel(w, r)
+			case "/api/repos/open":
+				s.postOpen(w, r)
 			default:
 				s.postFinish(w, r)
 			}

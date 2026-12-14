@@ -27,6 +27,8 @@ type Remote interface {
 	RepositoryID(ctx context.Context, owner, name string) (string, error)
 	// RemoteBranch is the commit branch points at on the remote at url (ls-remote).
 	RemoteBranch(ctx context.Context, url, branch string) (oid string, found bool, err error)
+	// CommitExists is whether GitHub has commit oid in repository owner/name.
+	CommitExists(ctx context.Context, owner, name, oid string) (bool, error)
 	// The methods that read or write GitHub for an operation take it verified (approvalCore):
 	// an operation whose signature was not checked, or that was revoked, cannot reach them.
 	// Push sends v's payload (outbox.Verified.PushPayload).
@@ -102,6 +104,8 @@ var (
 	ErrRemoteChanged = i18n.Errorf(tRemoteChanged)
 	// ErrNoTrackingBase is a base without its remote-tracking ref.
 	ErrNoTrackingBase = i18n.Errorf(tNoTrackingBase)
+	// ErrBaseNotOnGitHub is an approval's base with commits GitHub has not (githubBase).
+	ErrBaseNotOnGitHub = i18n.Errorf(tBaseNotOnGitHub)
 	// ErrNothingToRetry is a change with no failed operation.
 	ErrNothingToRetry = i18n.Errorf(tNothingToRetry)
 	// ErrNothingToDiscard is a change with no held or failed operation.
@@ -138,13 +142,9 @@ type Publish struct {
 	linker LinkSigner // signs the link to a pull request a create made (nil: none)
 	home   string     // the user's home folder, shown as ~
 	sync   *Sync      // reads the pull request for the screen to respond (nil: none)
-	// webCreds are the passkeys registered for approving in the browser (nil: none, and
-	// NewWebProof refuses).
-	webCreds WebCredentials
-	// webProved are the challenges NewWebProof made a proof of (memory only): one
-	// passkey's check makes one proof, even with a key whose sign count stays 0.
-	webMu     sync.Mutex
-	webProved map[string]bool
+	// scope is the repository (owner/name) the cross-repo `yugao web` opened it for
+	// (WithScope; "": the store's repo_meta).
+	scope string
 
 	// mine is, by change, the review threads (node ids) the viewer started as GitHub said
 	// when the screen to respond last opened: only those are resolved (design.md 6.2,
@@ -444,6 +444,48 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 	return f, runs, nil
 }
 
+// githubBase checks the base an approval to publish binds (the remote-tracking base, or
+// the local branch in a bare repository without one) against GitHub's base branch (ADR
+// 0100): the screen, the objects checked and the fingerprint cover base..head only, and
+// the push sends what base has that GitHub has not too, so the base must be one GitHub has
+// already. It is GitHub's base, or one of its ancestors as the repository has them (a
+// fetch behind); else GitHub is asked whether it has the base's commit (GitHub's base at a
+// commit not fetched). refuse is ErrBaseNotOnGitHub when GitHub has not; err is GitHub or
+// git not read.
+func githubBase(ctx context.Context, r Remote, g PublishGit, m review.RepoMeta, pushURL, branch, base string) (refuse, err error) {
+	gh, found, err := r.RemoteBranch(ctx, pushURL, branch)
+	if err != nil {
+		return nil, err
+	}
+	if found {
+		if gh == base {
+			return nil, nil
+		}
+		has, err := g.HasCommit(ctx, gh)
+		if err != nil {
+			return nil, err
+		}
+		if has {
+			in, err := g.IsAncestor(ctx, base, gh)
+			if err != nil {
+				return nil, err
+			}
+			if in {
+				return nil, nil
+			}
+		}
+	}
+	// A commit GitHub has, it has with its history: the push sends nothing of base.
+	on, err := r.CommitExists(ctx, m.Owner, m.Name, base)
+	if err != nil {
+		return nil, err
+	}
+	if !on {
+		return ErrBaseNotOnGitHub, nil
+	}
+	return nil, nil
+}
+
 // load reads a change, the repository and the change's operations.
 func (p approvalLocal) load(ctx context.Context, id review.ChangeID) (review.Change, review.RepoMeta, opsState, error) {
 	var c review.Change
@@ -511,6 +553,15 @@ func (p *Publish) completePublish(ctx context.Context, l publishLocal) (readmode
 		return readmodel.PublishPreview{}, err
 	}
 	remoteOID, remoteHas, err := p.remote.RemoteBranch(ctx, cur.PushURL, c.HeadBranch)
+	if err != nil {
+		return readmodel.PublishPreview{}, err
+	}
+	// The base the approval binds is GitHub's, or one GitHub's has: said here, before the
+	// user approves, as the sender refuses it.
+	refuse, err := githubBase(ctx, p.remote, p.git, m, cur.PushURL, c.BaseBranch, cur.BaseOID)
+	if err == nil {
+		err = refuse
+	}
 	if err != nil {
 		return readmodel.PublishPreview{}, err
 	}

@@ -448,6 +448,9 @@ type fakeRemote struct {
 	clock     Clock // GitHub's time (nil: zero)
 	viewer    outbox.Viewer
 	viewerErr error
+	branchErr map[string]error // RemoteBranch's answer for a branch (setBranchErr)
+	commits   map[string]bool  // the commits GitHub has (CommitExists; addCommit)
+	commitErr error            // CommitExists's error
 	repoID    string
 	branches  map[string]string // the remote's branches
 	pulls     []fakePull        // oldest first
@@ -588,6 +591,36 @@ func (r *fakeRemote) setBranch(branch, oid string) {
 	r.branches[branch] = oid
 }
 
+// addCommit puts commit oid on GitHub (with its history, as CommitExists reads it).
+func (r *fakeRemote) addCommit(oid string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.commits == nil {
+		r.commits = map[string]bool{}
+	}
+	r.commits[oid] = true
+}
+
+func (r *fakeRemote) CommitExists(_ context.Context, _, _, oid string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.count("CommitExists")
+	if r.commitErr != nil {
+		return false, r.commitErr
+	}
+	return r.commits[oid], nil
+}
+
+// setBranchErr makes RemoteBranch of branch fail with err (nil: answer again).
+func (r *fakeRemote) setBranchErr(branch string, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.branchErr == nil {
+		r.branchErr = map[string]error{}
+	}
+	r.branchErr[branch] = err
+}
+
 // addPull puts a pull request on GitHub (made elsewhere): its number.
 func (r *fakeRemote) addPull(p fakePull) int {
 	r.mu.Lock()
@@ -642,6 +675,9 @@ func (r *fakeRemote) RemoteBranch(_ context.Context, _, branch string) (string, 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.count("RemoteBranch")
+	if err := r.branchErr[branch]; err != nil {
+		return "", false, err
+	}
 	oid, ok := r.branches[branch]
 	return oid, ok, nil
 }
