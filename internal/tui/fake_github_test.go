@@ -33,9 +33,21 @@ import (
 // same pull request on the fake server and on the hub gives the same sync, overview,
 // merge screen (or the same refusal), merge, fast-forward screen and fast-forward.
 //
-// What stays on wire: making the pull request (push, createPullRequest), the replies and
-// the reviews, the other people's pull requests, the cross-repo view, and what git and
-// the store decide (the link's signature, a store swapped, a remote changed).
+// What stays on wire, and why:
+//   - making the pull request (publish_test.go, publish_view_test.go's flows,
+//     reviewers*_test.go): its screen shows what git and the store give (the push runs
+//     of git's settings and hooks, the remote's branch, the base's oid, the commits not
+//     reviewed) and the approval is signed with the key; a fake would have to
+//     reimplement Prepare and Approve (a later step, if wanted).
+//   - the replies and the reviews (send_*_test.go, respond_test.go, response*_test.go,
+//     pending_test.go): the GitHub threads written into the store by the sync.
+//   - TestHeadBehindSaysF: the commits behind are counted by git once GitHub's head is
+//     fetched here.
+//   - TestSyncOnScreen and the agent's sync: another process's writes through the store.
+//   - the other people's pull requests and the cross-repo view (cross_mine*_test.go,
+//     TestCrossMineAttackRefusalsNeverStartOrWriteGitHub among them): what the store's
+//     repo_meta, a store swapped or an old one, a remote changed and the registration
+//     decide before GitHub is asked; that is the behavior they check.
 
 // fakeHub is GitHub's side of a fakeQuery's changes.
 type fakeHub struct {
@@ -173,9 +185,15 @@ func runningChecks(d fakegithub.ReviewData) []string {
 }
 
 // sync reads the pull request into the change c (q.mu held), as wire's sync writes it.
-func (h *fakeHub) sync(c *fakeChange) *readmodel.PRState {
+func (h *fakeHub) sync(c *fakeChange) (*readmodel.PRState, error) {
 	pr := h.prs[c.ov.ID]
 	d := pr.data
+	if !review.ValidOID(d.HeadOID) {
+		return nil, errBadPRHead // GitHub's read is refused whole: nothing is written
+	}
+	if d.BaseRef != "" && d.BaseRef != c.ov.Base {
+		return nil, fmt.Errorf("PR のブランチが変わりました (base が %s です)", termsafe.String(d.BaseRef))
+	}
 	state := review.PROpen
 	if pr.merged {
 		state = "MERGED"
@@ -199,8 +217,11 @@ func (h *fakeHub) sync(c *fakeChange) *readmodel.PRState {
 		c.change().State, c.change().ClosedBy = review.StateClosed, review.ClosedByGitHub
 	}
 	cp := *ps
-	return &cp
+	return &cp, nil
 }
+
+// errBadPRHead is ghsync's refusal of a pull request whose head is not an oid.
+var errBadPRHead = errors.New("GitHub の PR の head が読めません")
 
 // fakeSync is Options.Sync on a fakeHub.
 type fakeSync struct {
@@ -221,7 +242,11 @@ func (s *fakeSync) SyncPR(_ context.Context, by actor.Actor, id string, _ app.Sy
 		if s.h.prs[id] == nil {
 			return app.ErrNotPublished
 		}
-		res = readmodel.SyncResult{PR: s.h.sync(c), Fresh: true, Complete: true,
+		ps, err := s.h.sync(c)
+		if err != nil {
+			return err
+		}
+		res = readmodel.SyncResult{PR: ps, Fresh: true, Complete: true,
 			GitHubRate: review.GitHubRate{Limit: 5000, Remaining: 4999, Known: true}}
 		return nil
 	})
@@ -237,9 +262,8 @@ func (s *fakeSync) HeadRelation(_ context.Context, id string) (app.HeadRelation,
 	if err != nil {
 		return app.HeadRelation{}, err
 	}
-	pr := s.h.prs[id]
-	if pr == nil || c.ov.PR == nil {
-		return app.HeadRelation{}, nil
+	if pr := s.h.prs[id]; pr == nil || c.ov.PR == nil || !review.ValidOID(c.ov.PR.GitHubHeadOID) {
+		return app.HeadRelation{}, nil // no sync yet, or no head GitHub gave
 	}
 	// GitHub's commits not here are not fetched (only F takes them in): not counted; the
 	// work tree F would move is named then.
@@ -261,8 +285,6 @@ type fakePublish struct {
 const (
 	whyAgentTurnJA   = "エージェントの番です。取り戻してから"
 	whyGitHubAheadJA = "GitHub のブランチに手元にないコミットがあります。F で取り込んでから"
-	whyHeadsDifferJA = "手元と GitHub の head が違います"
-	whyNoHeadJA      = "GitHub の head を読めませんでした"
 	whyUnfinishedJA  = "終わっていない送り出しの操作があります。送り終えるか、x で捨ててから"
 	whyChangesJA     = "変更の依頼が残っています"
 	whyBlockedJA     = "保護のルールで止まっています (必須のレビュー・必須の check など)"
@@ -274,7 +296,6 @@ const (
 	whyChecksJA      = "CI が成功していません"
 	whyReviewReqJA   = "必須のレビューが残っています"
 	whyNoMethodJA    = "このリポジトリで使える merge の方法がありません"
-	whyBaseMovedJA   = "PR の base が結び付けたときと違います"
 	noteBranchKeptJA = "merge したあと、ブランチは消しません (GitHub の設定に任せます)"
 	mergeAgainJA     = "保留・失敗した merge の操作は、承認し直すと捨てます"
 )
@@ -338,7 +359,8 @@ func (p *fakePublish) PrepareMerge(_ context.Context, by actor.Actor, id string)
 	if err := actor.Check(by, actor.OpApproveMerge); err != nil {
 		return out, err
 	}
-	// The screen syncs the pull request first: what it read is the overview's too.
+	// The screen syncs the pull request first: what it read is the overview's too, and
+	// stays (data_version moves) when the screen then does not open.
 	err := p.h.q.writes().update(by, actor.OpApproveMerge, func() error {
 		c, err := p.h.q.find(id)
 		if err != nil {
@@ -350,8 +372,18 @@ func (p *fakePublish) PrepareMerge(_ context.Context, by actor.Actor, id string)
 		case review.StateClosed:
 			return review.ErrChangeClosed
 		}
+		_, err = p.h.sync(c)
+		return err
+	})
+	if err != nil {
+		return out, err
+	}
+	err = p.h.q.writes().update(by, actor.OpApproveMerge, func() error {
+		c, err := p.h.q.find(id)
+		if err != nil {
+			return err
+		}
 		pr := p.h.prs[id]
-		p.h.sync(c)
 		if pr.merged {
 			return app.ErrPRNotOpen
 		}
@@ -360,17 +392,10 @@ func (p *fakePublish) PrepareMerge(_ context.Context, by actor.Actor, id string)
 		if c.change().Turn != review.TurnUser {
 			why = append(why, whyAgentTurnJA)
 		}
-		switch {
-		case d.HeadOID == "":
-			why = append(why, whyNoHeadJA)
-		case d.HeadOID == c.ov.HeadOID:
-		case len(pr.remote) > 0 && pr.remote[0].OID == d.HeadOID:
+		// The sync refused a head that is not an oid. GitHub's commits are never here
+		// before F (no fetch), so a head that is not the local one is GitHub's ahead.
+		if d.HeadOID != c.ov.HeadOID {
 			why = append(why, whyGitHubAheadJA)
-		default:
-			why = append(why, whyHeadsDifferJA)
-		}
-		if d.BaseRef != "" && d.BaseRef != c.ov.Base {
-			why = append(why, whyBaseMovedJA)
 		}
 		again, blocked := outboxState(c)
 		if blocked {
@@ -499,7 +524,9 @@ func (p *fakePublish) Send(context.Context) (readmodel.SendResult, error) {
 				}
 				c.ov.Outbox[i].State = string(outbox.Done)
 				pr.merged = true
-				p.h.sync(c)
+				if _, err := p.h.sync(c); err != nil {
+					return err
+				}
 				res.Sent++
 				res.Merged = append(res.Merged, c.ov.ID)
 			}

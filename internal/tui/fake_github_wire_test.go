@@ -267,6 +267,27 @@ func TestFakeGitHubMatchesWire(t *testing.T) {
 		{"only rebase", func(d *fakegithub.ReviewData) { d.NoMerge, d.NoSquash = true, true }, "REBASE"},
 		{"github ahead", nil, ""},
 		{"local threads", nil, "SQUASH"},
+		{"no head", func(d *fakegithub.ReviewData) { d.HeadOID = "" }, ""},
+		// What the screen's tests do not reach yet, kept the same all the same.
+		{"behind", func(d *fakegithub.ReviewData) { d.MergeState = "BEHIND" }, ""},
+		{"dirty", func(d *fakegithub.ReviewData) { d.MergeState = "DIRTY" }, ""},
+		{"draft", func(d *fakegithub.ReviewData) { d.MergeState = "DRAFT" }, ""},
+		{"unknown", func(d *fakegithub.ReviewData) { d.MergeState = "UNKNOWN" }, ""},
+		{"not mergeable", func(d *fakegithub.ReviewData) {
+			d.NoMergeState, d.Mergeable, d.ReviewDecision = true, "CONFLICTING", "REVIEW_REQUIRED"
+		}, ""},
+		{"running", func(d *fakegithub.ReviewData) {
+			d.MergeState, d.ChecksState = "UNSTABLE", "PENDING"
+			d.Checks = []fakegithub.Check{{Name: "e2e", Status: "IN_PROGRESS"}}
+		}, "SQUASH"},
+		{"pending, none named", func(d *fakegithub.ReviewData) { d.MergeState, d.ChecksState = "UNSTABLE", "PENDING" }, "SQUASH"},
+		{"base moved", func(d *fakegithub.ReviewData) { d.BaseRef = "develop" }, ""},
+		{"no method", func(d *fakegithub.ReviewData) { d.NoMerge, d.NoSquash, d.NoRebase = true, true, true }, ""},
+		{"unknown head", func(d *fakegithub.ReviewData) { d.HeadOID = strings.Repeat("ab", 20) }, ""},
+		{"outside reviewer", func(d *fakegithub.ReviewData) {
+			d.Latest = append(d.Latest, fakegithub.Review{Author: "passer", Association: "CONTRIBUTOR", State: "APPROVED"},
+				fakegithub.Review{Author: "owner", Association: "OWNER", State: "COMMENTED"})
+		}, "SQUASH"},
 	}
 	for _, tc := range cases {
 		t.Run("merge/"+tc.name, func(t *testing.T) {
