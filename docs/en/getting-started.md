@@ -25,6 +25,7 @@ gh auth status
 ```
 
 - The local rounds in steps 3 and 4 below need no login. You need it from step 5 (opening a PR).
+- If you keep your repositories with [ghq](https://github.com/x-motemen/ghq), `yugao repos search <owner>` finds GitHub repositories, `yugao repos add <owner/name>` registers them for the cross-repository screen, and `yugao repos get <owner/name>` fetches one that is not on this computer (they run after you confirm on the terminal; [cli.md](cli.md#repos-the-global-registration), [Install](install.md#what-it-works-with-gh-and-ghq)).
 - The token is sent only to `https://api.github.com/graphql`. Pushing is left to git, which uses your git authentication (credential helper, SSH keys) as it is ([Token](github.md#token)).
 
 ## 3. Try it in a repository in a temporary folder

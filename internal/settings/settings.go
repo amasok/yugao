@@ -33,7 +33,31 @@ type Config struct {
 	// it, and empties UI.Editor ($VISUAL and $EDITOR are then used), when config.toml can be
 	// written by someone else.
 	EditorRefused string `toml:"-"`
+	// Ghq is [ghq]: how `ghq get` is run when yugao fetches a registered repository
+	// (openspec/changes/ghq-anywhere design-github.md 4 章).
+	Ghq GhqConfig `toml:"ghq"`
 }
+
+// GhqConfig is [ghq]. Neither is set by default.
+type GhqConfig struct {
+	// Protocol is "https" (or "") for https://github.com/<owner>/<name>, "ssh" for
+	// ssh://git@github.com/<owner>/<name>.
+	Protocol string `toml:"protocol"`
+	// Bare is whether ghq get is given --bare.
+	Bare bool `toml:"bare"`
+}
+
+// The values GhqConfig.Protocol may take ("" is https).
+const (
+	GhqHTTPS = "https"
+	GhqSSH   = "ssh"
+)
+
+// GhqProtocols are the values GhqConfig.Protocol may take.
+var GhqProtocols = []string{"", GhqHTTPS, GhqSSH}
+
+// SSH reports whether ghq get is given the ssh URL.
+func (g GhqConfig) SSH() bool { return g.Protocol == GhqSSH }
 
 // WebApprovalConfig is [web_approval]. Only whether it is on: the port, the address and
 // how long the server waits are not settings (no way to widen them).

@@ -19,6 +19,12 @@ import (
 // or login.
 const OthersReadFile = "others-read.json"
 
+// ReposReadFile is the file of the same form (an OthersGate) that keeps when each owner
+// (lower case) was last read by `yugao repos search` and GitHub's pause
+// (openspec/changes/ghq-anywhere design-github.md 2 章): owners' names and times only, no
+// repository that was read.
+const ReposReadFile = "repos-read.json"
+
 // othersWhat is the file's name in the messages.
 var othersWhat = tOthersWhat
 

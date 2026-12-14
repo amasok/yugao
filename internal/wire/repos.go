@@ -1,0 +1,480 @@
+package wire
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/approvalkey"
+	"github.com/amasok/yugao/internal/ghq"
+	"github.com/amasok/yugao/internal/ghsync"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/workspace"
+)
+
+// The CLI's `yugao repos` (openspec/changes/ghq-anywhere design-cli.md 1・2 章,
+// design-github.md 2・4 章): the global registration read and written (repos.toml, under
+// its lock), an owner's repositories read from GitHub with a gap of a minute per owner
+// kept in repos-read.json and each GraphQL query counted as one of the agents' hourly
+// readings, and `ghq get` run on the user's terminal. ghq's roots are looked up only for
+// add, search and get. No store is opened to write; no approval key is loaded.
+
+var (
+	tReposBadRepo    = i18n.New("owner/name の形ではありません: %q", "not of the form owner/name: %q")
+	tReposNoRepo     = i18n.New("owner/name を 1 つ以上打ってください", "give one owner/name or more")
+	tReposPathOne    = i18n.New("--path は owner/name 1 つと使ってください", "use --path with one owner/name")
+	tReposPathBad    = i18n.New("--path のフォルダを使えません: %s", "cannot use the folder of --path: %s")
+	tReposTwoPlaces  = i18n.New("%[1]s は手元の %[2]d か所にあります。--path で選んでください", "%[1]s is in %[2]d places on this computer; pick one with --path")
+	tReposUnreadable = i18n.New("%s の手元の場所を使えません: %s", "cannot use the local folder of %s: %s")
+	tReposUnknown    = i18n.New("登録にありません: %q", "not registered: %q")
+	tReposAmbiguous  = i18n.New("%[2]q に合う登録が %[1]d 件あります。owner/name か、repos.toml の path で選んでください", "%[1]d registered repositories match %[2]q; name one by owner/name or by its path in repos.toml")
+	tReposNoRoot     = i18n.New("ghq の root が見つかりません (ghq root で確かめてください)", "no root of ghq was found (check it with ghq root)")
+	tReposAlready    = i18n.New("既に %s があります。登録だけなら yugao repos add を使ってください", "%s is there already; to register it only, use yugao repos add")
+	tReposNoGhq      = i18n.New("ghq がありません。入れるか、自分で取ってきてください: git clone %s %s", "there is no ghq; install it, or fetch it yourself: git clone %s %s")
+	tReposGetFailed  = i18n.New("ghq get が失敗しました (終了コード %d)。登録はそのままです。もう一度 yugao repos get で取ってこられます", "ghq get failed (exit code %d); the registration is kept, and yugao repos get fetches it again")
+	tReposNotFound   = i18n.New("取ってきた場所が見つかりません (ghq list -p で確かめ、yugao repos add で登録してください)", "the place it was fetched to is not found (check it with ghq list -p, and register it with yugao repos add)")
+)
+
+// WithGhq gives OpenRepos the settings' [ghq] (settings.GhqConfig): the ssh URL, and
+// ghq get --bare.
+func WithGhq(ssh, bare bool) Option {
+	return func(o *options) { o.ghq = ghq.GetOptions{SSH: ssh, Bare: bare} }
+}
+
+// ReposServices are the use cases of `yugao repos`.
+type ReposServices struct {
+	o      options
+	reg    *workspace.Registry
+	book   *workspace.CachedBook
+	search *app.RepoSearch
+	// sizes reads one repository's size for repos get: the user's own action at the
+	// terminal, not counted as an agent's reading (design-github.md 4 章).
+	sizes *ghsync.Importer
+	clock app.Clock
+	// roots are ghq's roots (ghq.Roots), run only when a command needs them.
+	roots func(ctx context.Context) []string
+}
+
+// OpenRepos builds `yugao repos`'s use cases on the global registration of o's
+// environment.
+func OpenRepos(_ context.Context, opts ...Option) (*ReposServices, error) {
+	o := newOptions(opts)
+	reg := o.registry()
+	book := workspace.NewBook(reg, nil)
+	insideFn := func() ([]string, error) { return registryInside(book) }
+	syncs := func() (*approvalkey.AgentSyncs, error) { return statusAgentSyncs(o, insideFn) }
+	counted := ghsync.NewImporter(ghsync.ImportWith(o.newClient()), ghsync.ImportWithBeforeQuery(func(context.Context) error {
+		a, err := syncs()
+		if err != nil {
+			return err
+		}
+		return agentLimitErr(a.Take())
+	}))
+	clock := app.SystemClock{}
+	search := app.NewRepoSearch(counted, clock, nil).WithGapFile(reposGate{o: o, book: book}, func() error {
+		a, err := syncs()
+		if err != nil {
+			return err
+		}
+		return agentLimitErr(a.CheckN(1))
+	})
+	e := o.env
+	return &ReposServices{o: o, reg: reg, book: book, search: search, clock: clock,
+		sizes: ghsync.NewImporter(ghsync.ImportWith(o.newClient())),
+		roots: func(ctx context.Context) []string { return ghq.Roots(ctx, e) }}, nil
+}
+
+// reposGate is repos-read.json: it may be inside none of the registered repositories,
+// read at every use.
+type reposGate struct {
+	o    options
+	book workspace.Book
+}
+
+func (g reposGate) Update(ctx context.Context, fn func(r *app.OthersRecord) bool) error {
+	inside, err := registryInside(g.book)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(stateDirOf(g.o), approvalkey.ReposReadFile)
+	return othersGate{approvalkey.NewOthersGate(path, inside...)}.Update(ctx, fn)
+}
+
+// shown is p with the user's home folder as ~ (for the user's terminal only).
+func (r *ReposServices) shown(p string) string {
+	h := r.o.home
+	if h != "" && (p == h || strings.HasPrefix(p, h+string(filepath.Separator))) {
+		p = "~" + p[len(h):]
+	}
+	return termsafe.Visible(p)
+}
+
+func usage(t i18n.Text, args ...any) error {
+	return &app.UsageError{Err: i18n.Errorf(t, args...)}
+}
+
+// formOf is how f's folder holds git, as the JSON names it.
+func formOf(f workspace.Form) string {
+	switch f {
+	case workspace.FormDotGit:
+		return readmodel.FormBare1
+	case workspace.FormDotBare:
+		return readmodel.FormBare2
+	case workspace.FormNameGit:
+		return readmodel.FormBare3
+	}
+	return readmodel.FormNormal
+}
+
+// List is the registration (design-cli.md 2 章), each repository read as `yugao status`
+// reads it (its store only to read): no path of this computer is given.
+func (r *ReposServices) List(ctx context.Context) (readmodel.RegisteredRepos, error) {
+	es, err := r.book.Load()
+	if err != nil {
+		return readmodel.RegisteredRepos{}, err
+	}
+	out := readmodel.RegisteredRepos{SchemaVersion: readmodel.RegisteredReposVersion, Source: readmodel.ReposToml,
+		Repos: []readmodel.RegisteredRepo{}, Skipped: es.Skipped, Refused: termsafe.TextOf(es.Refused)}
+	if es.FromFolders {
+		out.Source = readmodel.FoldersToml
+		out.Unmovable, out.UnmovableReason = es.Unmovable.Count(), termsafe.TextOf(es.Unmovable.Unusable)
+	}
+	if es.Refused != "" {
+		return out, nil
+	}
+	peek := registryPeeker{book: r.book, clock: r.clock}
+	for _, e := range es.Repos {
+		row := readmodel.RegisteredRepo{GitHub: termsafe.Visible(e.GitHub), Name: termsafe.Visible(entryName(e))}
+		row.Key = row.GitHub
+		if row.Key == "" {
+			row.Key = row.Name
+		}
+		if filepath.IsAbs(e.Worktrees) {
+			row.WorktreesAbsolute = true
+		} else {
+			row.Worktrees = termsafe.Visible(e.Worktrees)
+		}
+		c, err := peek.Peek(ctx, e.Key())
+		if err != nil {
+			row.Status, row.Reason = readmodel.CrossUnreadable, termsafe.ErrorText(err)
+		} else {
+			row.Status, row.Reason, row.Bare = c.Status, c.Reason, c.Bare
+		}
+		if e.Path != "" && !e.Duplicate {
+			if f, err := workspace.FindRepo(e.Path); err == nil {
+				row.Form = formOf(f.Form)
+			}
+		}
+		out.Repos = append(out.Repos, row)
+	}
+	return out, nil
+}
+
+// SearchOwner reads query's repositories (an owner, or owner/name) from GitHub
+// (app.RepoSearch: a minute between two readings of an owner, counted as the agents'
+// readings), each marked with where it is on this computer and whether it is registered.
+func (r *ReposServices) SearchOwner(ctx context.Context, query string, withArchived bool) (readmodel.OwnerRepos, error) {
+	got, err := r.search.Search(ctx, query, withArchived)
+	if err != nil {
+		return got, err
+	}
+	es, _ := r.book.Load()
+	roots := r.roots(ctx)
+	for i := range got.Repos {
+		gh := string(got.Repos[i].GitHub)
+		got.Repos[i].Local = localOf(workspace.Locate(roots, gh))
+		for _, e := range es.Repos {
+			if strings.EqualFold(e.GitHub, gh) {
+				got.Repos[i].Registered = true
+			}
+		}
+	}
+	return got, nil
+}
+
+// localOf is where a repository Locate found is.
+func localOf(ls []workspace.Located) string {
+	out := readmodel.LocalMissing
+	for _, l := range ls {
+		if l.Err != nil {
+			out = readmodel.LocalUnreadable
+			continue
+		}
+		if l.Found.Form.Bare() {
+			return readmodel.LocalBare
+		}
+		return readmodel.LocalOK
+	}
+	return out
+}
+
+// checkRepoArg is gh as typed, checked as the registration's github.
+func checkRepoArg(gh string) error {
+	if !workspace.ValidRepoGitHub(gh) {
+		return usage(tReposBadRepo, termsafe.Visible(gh))
+	}
+	return nil
+}
+
+// PlanAdd is what `yugao repos add` would register (design-cli.md 1.2): each owner/name
+// with its folder looked up under ghq's roots (design.md 1.2), or the folder path.
+// Nothing is written.
+func (r *ReposServices) PlanAdd(ctx context.Context, ghs []string, path string) ([]app.RepoAdd, error) {
+	if len(ghs) == 0 {
+		return nil, usage(tReposNoRepo)
+	}
+	if path != "" && len(ghs) != 1 {
+		return nil, usage(tReposPathOne)
+	}
+	seen := map[string]bool{}
+	var list []string
+	for _, gh := range ghs {
+		if err := checkRepoArg(gh); err != nil {
+			return nil, err
+		}
+		if !seen[strings.ToLower(gh)] {
+			seen[strings.ToLower(gh)] = true
+			list = append(list, gh)
+		}
+	}
+	es, err := r.book.Load()
+	if err != nil {
+		return nil, err
+	}
+	var roots []string
+	if path == "" {
+		roots = r.roots(ctx)
+	}
+	var out []app.RepoAdd
+	for _, gh := range list {
+		a := app.RepoAdd{GitHub: gh, Local: readmodel.LocalMissing}
+		if path != "" {
+			p, err := realFolder(path)
+			if err != nil {
+				return nil, usage(tReposPathBad, termsafe.ErrorText(err))
+			}
+			f, err := workspace.FindRepo(p)
+			if err != nil {
+				return nil, usage(tReposPathBad, termsafe.ErrorText(err))
+			}
+			a.Path, a.Local = p, readmodel.LocalOK
+			if f.Form.Bare() {
+				a.Local = readmodel.LocalBare
+			}
+		} else {
+			ls := workspace.Locate(roots, gh)
+			switch {
+			case len(ls) > 1:
+				return nil, usage(tReposTwoPlaces, termsafe.Visible(gh), len(ls))
+			case len(ls) == 1 && ls[0].Err != nil:
+				return nil, i18n.Errorf(tReposUnreadable, termsafe.Visible(gh), termsafe.ErrorText(ls[0].Err))
+			case len(ls) == 1:
+				a.Path, a.Local = ls[0].Path, readmodel.LocalOK
+				if ls[0].Found.Form.Bare() {
+					a.Local = readmodel.LocalBare
+				}
+			}
+		}
+		a.Shown = r.shown(a.Path)
+		for _, e := range es.Repos {
+			if strings.EqualFold(e.GitHub, gh) && (e.Path == a.Path || (e.Path != "" && a.Path != "" && sameFolder(e.Path, a.Path))) {
+				a.Registered = true
+			}
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// realFolder is p as an absolute path with its links resolved.
+func realFolder(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(abs)
+}
+
+// sameFolder reports whether a and b are the same folder.
+func sameFolder(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	fb, err := os.Stat(b)
+	return err == nil && os.SameFile(fa, fb)
+}
+
+// Unmovable is why the first write would leave something of folders.toml behind (a
+// *workspace.UnmovableError, to show before asking), nil when nothing would be.
+func (r *ReposServices) Unmovable() error {
+	es, err := r.book.Load()
+	if err != nil || !es.FromFolders || !es.Unmovable.Any() {
+		return nil
+	}
+	return &workspace.UnmovableError{Unmovable: es.Unmovable}
+}
+
+// RegisterRepos registers adds (those not registered already); leave: what of
+// folders.toml cannot be moved may be left (the user said yes to Unmovable).
+func (r *ReposServices) RegisterRepos(_ context.Context, adds []app.RepoAdd, leave bool) error {
+	for _, a := range adds {
+		if a.Registered {
+			continue
+		}
+		if err := r.reg.Add(workspace.Entry{GitHub: a.GitHub, Path: a.Path}, leave); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Pick is the registered repository arg names: its owner/name, its name (without an
+// owner/name) or its folder's path; refused when none or more than one is.
+func (r *ReposServices) Pick(_ context.Context, arg string) (app.RepoPick, error) {
+	es, err := r.book.Load()
+	if err != nil {
+		return app.RepoPick{}, err
+	}
+	var found []workspace.Entry
+	for _, e := range es.Repos {
+		var ok bool
+		switch {
+		case filepath.IsAbs(arg):
+			ok = e.Path != "" && (filepath.Clean(arg) == e.Path || sameFolder(arg, e.Path))
+		case strings.Contains(arg, "/"):
+			ok = strings.EqualFold(e.GitHub, arg)
+		default:
+			ok = entryName(e) == arg
+		}
+		if ok {
+			found = append(found, e)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return app.RepoPick{}, usage(tReposUnknown, termsafe.Visible(arg))
+	case 1:
+	default:
+		return app.RepoPick{}, usage(tReposAmbiguous, len(found), termsafe.Visible(arg))
+	}
+	e := found[0]
+	shown := termsafe.Visible(e.GitHub)
+	if e.Path != "" {
+		if shown != "" {
+			shown += "  "
+		}
+		shown += r.shown(e.Path)
+	}
+	return app.RepoPick{Key: e.Key(), Shown: shown, GitHub: e.GitHub}, nil
+}
+
+// UnregisterRepo takes p out of the registration (its folder is left as it is).
+func (r *ReposServices) UnregisterRepo(_ context.Context, p app.RepoPick, leave bool) error {
+	return r.reg.Remove(p.Key, leave)
+}
+
+// SetPlace sets where the worktrees are: of p, or the default ([planned] worktrees)
+// when p is nil; dir "" for none.
+func (r *ReposServices) SetPlace(_ context.Context, p *app.RepoPick, dir string, leave bool) error {
+	if p == nil {
+		return r.reg.SetPlanned(dir, leave)
+	}
+	return r.reg.SetWorktrees(p.Key, dir, leave)
+}
+
+// PlanGet is what `yugao repos get` would run for gh (design-github.md 3・4 章): where
+// ghq is expected to put it, the command, and its size read once from GitHub (not counted
+// as an agent's reading; "unknown" when it cannot be read). Something already where it
+// would go is refused. Nothing is written or run.
+func (r *ReposServices) PlanGet(ctx context.Context, gh string) (app.RepoGet, error) {
+	if err := checkRepoArg(gh); err != nil {
+		return app.RepoGet{}, err
+	}
+	owner, name, _ := strings.Cut(gh, "/")
+	out := app.RepoGet{GitHub: gh}
+	if got, _, err := r.sizes.OneRepo(ctx, owner, name); err == nil && len(got.Repos) == 1 {
+		o := got.Repos[0]
+		out.GitHub, out.SizeKnown, out.DiskKiB, out.Fork, out.Archived = o.GitHub, true, o.DiskKiB, o.Fork, o.Archived
+		out.BigConfirmation = o.DiskKiB > app.GiBKiB
+	}
+	roots := r.roots(ctx)
+	if len(roots) == 0 {
+		return app.RepoGet{}, i18n.Errorf(tReposNoRoot)
+	}
+	if ls := workspace.Locate(roots, out.GitHub); len(ls) > 0 {
+		return app.RepoGet{}, i18n.Errorf(tReposAlready, r.shown(ls[0].Path))
+	}
+	owner, name, _ = strings.Cut(out.GitHub, "/")
+	dest := filepath.Join(roots[0], "github.com", owner, name)
+	if r.o.ghq.Bare {
+		dest += ".git"
+	}
+	if _, err := os.Lstat(dest); err == nil {
+		return app.RepoGet{}, i18n.Errorf(tReposAlready, r.shown(dest))
+	}
+	out.Dest, out.Shown = dest, r.shown(dest)
+	args, _ := ghq.Args(out.GitHub, r.o.ghq)
+	out.Command = "ghq " + strings.Join(args, " ")
+	if !ghq.Available(r.o.env) {
+		u, _ := ghq.URL(out.GitHub, r.o.ghq.SSH)
+		return app.RepoGet{}, i18n.Errorf(tReposNoGhq, u, out.Shown)
+	}
+	es, err := r.book.Load()
+	if err != nil {
+		return app.RepoGet{}, err
+	}
+	for _, e := range es.Repos {
+		if e.Path == "" && strings.EqualFold(e.GitHub, out.GitHub) {
+			out.Registered = true
+		}
+	}
+	return out, nil
+}
+
+// Get registers g (without a path, unless it is already), runs ghq get on in, out and
+// errOut (the user's terminal), and gives the entry the place it was fetched to, looked
+// up again under ghq's roots. A failed ghq get leaves the registration as it is.
+func (r *ReposServices) Get(ctx context.Context, g app.RepoGet, in io.Reader, out, errOut io.Writer, leave bool) error {
+	if !g.Registered {
+		if err := r.reg.Add(workspace.Entry{GitHub: g.GitHub}, leave); err != nil {
+			return err
+		}
+	}
+	c, done, err := ghq.Get(ctx, r.o.env, g.GitHub, r.o.ghq)
+	if errors.Is(err, ghq.ErrNoGhq) {
+		u, _ := ghq.URL(g.GitHub, r.o.ghq.SSH)
+		return i18n.Errorf(tReposNoGhq, u, g.Shown)
+	}
+	if err != nil {
+		return err
+	}
+	c.Stdin, c.Stdout, c.Stderr = in, out, errOut
+	runErr := c.Run()
+	done()
+	if runErr != nil {
+		code := -1
+		var ee *exec.ExitError
+		if errors.As(runErr, &ee) {
+			code = ee.ExitCode()
+		}
+		return i18n.Errorf(tReposGetFailed, code)
+	}
+	var usable []workspace.Located
+	for _, l := range workspace.Locate(r.roots(ctx), g.GitHub) {
+		if l.Err == nil {
+			usable = append(usable, l)
+		}
+	}
+	if len(usable) != 1 {
+		return i18n.Errorf(tReposNotFound)
+	}
+	return r.reg.SetPath(g.GitHub, usable[0].Path, true)
+}

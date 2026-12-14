@@ -4,6 +4,18 @@
 
 yugao は Go の 1 つのバイナリです。macOS と Linux (amd64・arm64) で動きます。入れたあとの最初の 1 回は [はじめる](getting-started.md) に、うまくいかないときは [困ったとき](troubleshooting.md) にあります。
 
+## 一緒に使うもの (gh と ghq)
+
+- **gh** ([GitHub CLI](https://cli.github.com/)): PR を出す・レビューを取り込む・`yugao repos search` のとき、`gh auth token` のトークンを借ります (`gh auth login` しておきます)。ローカルのレビューだけなら要りません。
+- **ghq** (任意、[x-motemen/ghq](https://github.com/x-motemen/ghq)): 横断の画面と `yugao repos add`・`search` は、ghq の root (`ghq root --all`。無ければ `GHQ_ROOT` → `git config --global ghq.root` → `~/ghq`) の下の `github.com/<owner>/<name>` で手元の場所を引きます。`yugao repos get` は ghq で取ってきます (無いときは、自分で `git clone` するコマンドを出します)。`ghq get` の URL と bare は設定で選べます:
+
+```toml
+# $XDG_CONFIG_HOME/yugao/config.toml
+[ghq]
+protocol = "ssh"   # 既定は https
+bare = true        # ghq get --bare (既定は無し)
+```
+
 ## Homebrew
 
 ```sh
