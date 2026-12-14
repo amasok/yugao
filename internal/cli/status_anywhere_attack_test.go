@@ -131,15 +131,15 @@ func TestAttackCLIStatusMissingBareMoreReposAndTermSafe(t *testing.T) {
 	evil := "\x1b]0;pwn\x07\x1b[2J\u202e\U000E0041\nforged"
 	st := readmodel.Status{
 		Mode: readmodel.StatusFolder,
-		Note: "note" + evil,
+		Note: termsafe.TextOf("note" + evil),
 		Repos: []readmodel.CrossRepo{
 			{Key: "octo/miss", Name: "miss" + evil, Status: readmodel.CrossMissing},
 			{
 				Key: "/bare/withrows", Name: "bare-rows", Status: readmodel.CrossOK, Bare: true, More: 2,
-				Rows: []readmodel.CrossRow{{Repo: "bare-rows", Head: termsafe.Text("feat" + evil), Title: termsafe.Text("title" + evil), Mark: readmodel.MarkUser, Awaiting: 1, Unresolved: 2}},
+				Rows: []readmodel.CrossRow{{Repo: "bare-rows", Head: termsafe.VisibleText("feat" + evil), Title: termsafe.VisibleText("title" + evil), Mark: readmodel.MarkUser, Awaiting: 1, Unresolved: 2}},
 			},
 			{Key: "/bare/onlymore", Name: "bare-more", Status: readmodel.CrossOK, Bare: true, More: 4},
-			{Key: "/bare/err", Name: "bare-err", Status: readmodel.CrossUnreadable, Reason: "bad" + evil, Bare: true, Worktrees: -1, WorktreeNote: evil},
+			{Key: "/bare/err", Name: "bare-err", Status: readmodel.CrossUnreadable, Reason: termsafe.TextOf("bad" + evil), Bare: true, Worktrees: -1, WorktreeNote: evil},
 		},
 		Totals: readmodel.StatusTotals{Changes: 1, NeedsYou: 1, User: 1, Awaiting: 1, More: 6, ReposUnread: 2},
 		Reviews: &readmodel.StatusReviews{
@@ -164,7 +164,7 @@ func TestAttackCLIStatusMissingBareMoreReposAndTermSafe(t *testing.T) {
 		"bare-rows  bare  ● あなたの番  feat]0;pwn[2J⟨U+202E⟩⟨U+E0041⟩ forged  title]0;pwn[2J⟨U+202E⟩⟨U+E0041⟩ forged  返事がまだ 1・未解決 2",
 		"bare-rows  bare  ほか 2 件",
 		"bare-more  bare  ほか 4 件",
-		"bare-err  bare  bad]0;pwn[2J⟨U+202E⟩⟨U+E0041⟩ forged",
+		"bare-err  bare  bad]0;pwn[2J forged",
 		"ほか 1 リポジトリ (1 回で 100 リポジトリ・GitHub の問い合わせ 30 回まで)",
 	} {
 		if !strings.Contains(ja, want) {

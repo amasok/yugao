@@ -38,10 +38,10 @@ type ApprovalStore interface {
 // (readmodel.ApprovalNoData, ...) and why.
 type StoreStateError struct {
 	Status string
-	Reason string
+	Reason termsafe.Text
 }
 
-func (e *StoreStateError) Error() string { return e.Reason }
+func (e *StoreStateError) Error() string { return e.Reason.String() }
 
 // NewApprovalShow reads approvals of the store open opens, with git to read; home is shown
 // as ~, settings gives the settings when read.
@@ -72,7 +72,7 @@ func (a *ApprovalShow) Show(ctx context.Context, changeRef string) (readmodel.Ap
 func (a *ApprovalShow) notRead(err error) (readmodel.Approval, error) {
 	var se *StoreStateError
 	if errors.As(err, &se) {
-		return readmodel.ApprovalNotRead(a.clock.Now(), se.Status, se.Reason), nil
+		return readmodel.ApprovalNotRead(a.clock.Now(), se.Status, se.Reason.String()), nil
 	}
 	return readmodel.Approval{}, err
 }

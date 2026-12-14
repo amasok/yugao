@@ -380,7 +380,7 @@ func (f *Folder) change(add bool, fn func(*folderDoc) error) error {
 	defer unlock()
 	d, err := f.read()
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return i18n.Errorf(tFoldersUnreadable, termsafe.String(err.Error()))
+		return i18n.Errorf(tFoldersUnreadable, termsafe.ErrorText(err))
 	}
 	i := -1
 	for j, fd := range d.Folder {

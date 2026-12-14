@@ -213,7 +213,7 @@ func TestAttackSinceReviewAncestry(t *testing.T) {
 	if err != nil || d.Note == "" || d.BaseOID != f.git.base {
 		t.Fatalf("diff = %+v, %v", d, err)
 	}
-	if strings.ContainsAny(d.Note, "\x1b‮") {
+	if strings.ContainsAny(d.Note.String(), "\x1b‮") {
 		t.Errorf("note: %q", d.Note)
 	}
 }

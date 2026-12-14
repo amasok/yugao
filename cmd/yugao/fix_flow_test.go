@@ -78,7 +78,7 @@ func TestCLIFixCommits(t *testing.T) {
 	var req readmodel.RequestResult
 	cliJSON(t, "", &req, "review", "request")
 	// thread addressed read the head first; request still warns of the trailer.
-	if len(req.Warnings) != 1 || !strings.Contains(req.Warnings[0], "th_NOPE") {
+	if len(req.Warnings) != 1 || !strings.Contains(req.Warnings[0].String(), "th_NOPE") {
 		t.Errorf("warnings = %q", req.Warnings)
 	}
 	cliJSON(t, "", &d, "diff", "--range", "since_review")

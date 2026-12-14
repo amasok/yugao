@@ -45,7 +45,7 @@ func (c *CrossModel) gotPick(msg pickMsg) tea.Cmd {
 	}
 	p.loading = false
 	if msg.err != nil {
-		p.err = termsafe.String(msg.err.Error())
+		p.err = termsafe.ErrorText(msg.err).String()
 		return nil
 	}
 	p.list, p.excluded, p.truncated = msg.cs.List, msg.cs.Excluded, msg.cs.Truncated
@@ -281,7 +281,7 @@ func (c *CrossModel) gotMigPeek(msg migPeekMsg) tea.Cmd {
 	case msg.repo.Status == readmodel.CrossOK:
 		c.setStatus(n + " は移さずに開けるようになりました")
 	default:
-		c.status, c.isErr = n+": "+msg.repo.Reason, true
+		c.status, c.isErr = n+": "+msg.repo.Reason.String(), true
 	}
 	c.clamp()
 	return nil

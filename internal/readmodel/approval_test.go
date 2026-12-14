@@ -177,8 +177,8 @@ func TestApprovalOfBounds(t *testing.T) {
 		t.Fatalf("sends = %d, more %d", len(s.Sends), s.MoreItems)
 	}
 	x := s.Sends[1]
-	if x.Op != "?" || x.AuthorKind != "?" || strings.Contains(x.Label, "\x1b") || !x.Text.Truncated ||
-		len(x.Text.Body) > MaxApprovalBody || !strings.HasSuffix(x.Text.Body, "あ") || x.Text.Bytes != len(big) {
+	if x.Op != "?" || x.AuthorKind != "?" || strings.Contains(x.Label.String(), "\x1b") || !x.Text.Truncated ||
+		len(x.Text.Body) > MaxApprovalBody || !strings.HasSuffix(x.Text.Body.String(), "あ") || x.Text.Bytes != len(big) {
 		t.Errorf("send = %+v (%d bytes)", x, len(x.Text.Body))
 	}
 	if n := ApprovalSize(a); n > MaxApprovalOutput {

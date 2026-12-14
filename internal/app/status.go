@@ -313,7 +313,7 @@ func (s *Status) read(ctx context.Context, targetRepos []RegisteredRepo) []readm
 				Name:   r.Name,
 				GitHub: r.GitHub,
 				Status: readmodel.CrossUnreadable,
-				Reason: tDuplicateRepo.In(i18n.Default()),
+				Reason: termsafe.TextOf(tDuplicateRepo.In(i18n.Default())),
 				ReadAt: s.clock.Now(),
 			}
 			continue
@@ -323,7 +323,7 @@ func (s *Status) read(ctx context.Context, targetRepos []RegisteredRepo) []readm
 				Name:   r.Name,
 				GitHub: r.GitHub,
 				Status: readmodel.CrossMissing,
-				Reason: tMissingLocal.In(i18n.Default()),
+				Reason: termsafe.TextOf(tMissingLocal.In(i18n.Default())),
 				ReadAt: s.clock.Now(),
 			}
 			continue
@@ -334,7 +334,7 @@ func (s *Status) read(ctx context.Context, targetRepos []RegisteredRepo) []readm
 			GitHub: r.GitHub,
 			Bare:   r.Form == FormBare,
 			Status: readmodel.CrossUnreadable,
-			Reason: statusTimeout(),
+			Reason: termsafe.TextOf(statusTimeout()),
 			ReadAt: s.clock.Now(),
 		}
 		wg.Add(1)
@@ -405,11 +405,11 @@ func (s *Status) peek(ctx context.Context, name string) (readmodel.CrossRepo, bo
 func (s *Status) words(r readmodel.CrossRepo) readmodel.CrossRepo {
 	switch r.Status {
 	case readmodel.CrossOlder:
-		r.Reason = statusOlder()
+		r.Reason = termsafe.TextOf(statusOlder())
 	case readmodel.CrossNewer:
-		r.Reason = statusNewer()
+		r.Reason = termsafe.TextOf(statusNewer())
 	case "":
-		r.Status, r.Reason = readmodel.CrossUnreadable, statusTimeout()
+		r.Status, r.Reason = readmodel.CrossUnreadable, termsafe.TextOf(statusTimeout())
 	}
 	if r.ReadAt.IsZero() {
 		r.ReadAt = s.clock.Now()

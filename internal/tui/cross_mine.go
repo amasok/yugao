@@ -8,7 +8,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The cross-repo view's 「自分の PR (まだ yugao にない)」 (openspec/changes/archive/2026-12-10-cross-organize
@@ -90,7 +89,7 @@ func (c *CrossModel) mineSection(rows []readmodel.MinePR, notes []readmodel.Repo
 		if !hasRepo && on || hasRepo && !m.RepoByKey(n.RepoKey(), n.Repo) {
 			continue
 		}
-		text := oneLine(termsafe.String(n.Text))
+		text := oneLine(n.Text)
 		if hasRepo {
 			text = fit(labelOf(labels, n.RepoKey(), n.Repo), nw) + " " + text
 		}
@@ -147,7 +146,7 @@ func (c *CrossModel) askMine(it crossItem) tea.Cmd {
 		c.status, c.isErr = tMineOlder.F(c.lang, name), true
 		return nil
 	case cr.Status != readmodel.CrossOK && cr.Status != readmodel.CrossNoData:
-		c.status, c.isErr = name+": "+cr.Reason, true
+		c.status, c.isErr = name+": "+cr.Reason.String(), true
 		return nil
 	case expect == "":
 		c.status, c.isErr = tMineNoGitHub.F(c.lang, name), true

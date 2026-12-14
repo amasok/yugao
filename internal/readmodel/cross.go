@@ -30,13 +30,13 @@ const (
 
 // CrossRepo is one registered repository of the cross-repo view.
 type CrossRepo struct {
-	Name    string     `json:"name"` // the registered name (not a value of its store)
-	Status  string     `json:"status"`
-	Reason  string     `json:"reason,omitempty"`  // the status row's text, when not ok
-	Version int        `json:"version,omitempty"` // older, newer: the store's version
-	Rows    []CrossRow `json:"rows"`
-	More    int        `json:"more,omitempty"` // live changes beyond Rows
-	ReadAt  time.Time  `json:"read_at"`
+	Name    string        `json:"name"` // the registered name (not a value of its store)
+	Status  string        `json:"status"`
+	Reason  termsafe.Text `json:"reason,omitempty"`  // the status row's text, when not ok
+	Version int           `json:"version,omitempty"` // older, newer: the store's version
+	Rows    []CrossRow    `json:"rows"`
+	More    int           `json:"more,omitempty"` // live changes beyond Rows
+	ReadAt  time.Time     `json:"read_at"`
 	// Stale: reading it again failed for a while (busy, a time out), and this is the last
 	// reading that worked, of ReadAt.
 	Stale bool `json:"stale,omitempty"`
@@ -252,10 +252,10 @@ func (p OtherPR) RepoKey() string {
 // said (one of the Note* values), so that it can be told apart without reading Text,
 // which is in the display's language (#103).
 type RepoNote struct {
-	Key  string `json:"-"`
-	Repo string `json:"repo"`
-	Kind string `json:"kind"`
-	Text string `json:"text"`
+	Key  string        `json:"-"`
+	Repo string        `json:"repo"`
+	Kind string        `json:"kind"`
+	Text termsafe.Text `json:"text"`
 }
 
 // The kinds of a RepoNote and of a search's note (#103). They do not change with the
@@ -442,7 +442,7 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 	notes := []RepoNote{}
 	for _, key := range unconfirmedOrder {
 		n := unconfirmed[key]
-		notes = append(notes, RepoNote{Key: key, Repo: unconfirmedName[key], Kind: NoteUnconfirmed, Text: tMineUnconfirmed.N(i18n.Default(), n, n)})
+		notes = append(notes, RepoNote{Key: key, Repo: unconfirmedName[key], Kind: NoteUnconfirmed, Text: termsafe.TextOf(tMineUnconfirmed.N(i18n.Default(), n, n))})
 	}
 	if len(others.MineForkKeys) > 0 {
 		forkKeys := make([]string, 0, len(others.MineForkKeys))
@@ -458,7 +458,7 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 			if r, ok := byKey[k]; ok && r.Name != "" {
 				repoName = r.Name
 			}
-			notes = append(notes, RepoNote{Key: k, Repo: textfit.Clip(termsafe.Visible(repoName), 256), Kind: NoteFork, Text: tMineFork.N(i18n.Default(), n, n)})
+			notes = append(notes, RepoNote{Key: k, Repo: textfit.Clip(termsafe.Visible(repoName), 256), Kind: NoteFork, Text: termsafe.TextOf(tMineFork.N(i18n.Default(), n, n))})
 		}
 	} else if len(others.MineFork) > 0 {
 		forkRepos := make([]string, 0, len(others.MineFork))
@@ -470,14 +470,14 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 		sort.Strings(forkRepos)
 		for _, r := range forkRepos {
 			k := others.MineFork[r]
-			notes = append(notes, RepoNote{Repo: textfit.Clip(termsafe.Visible(r), 256), Kind: NoteFork, Text: tMineFork.N(i18n.Default(), k, k)})
+			notes = append(notes, RepoNote{Repo: textfit.Clip(termsafe.Visible(r), 256), Kind: NoteFork, Text: termsafe.TextOf(tMineFork.N(i18n.Default(), k, k))})
 		}
 	}
 	if others.MinePartial {
-		notes = append(notes, RepoNote{Kind: NotePartial, Text: tMinePartial.In(i18n.Default())})
+		notes = append(notes, RepoNote{Kind: NotePartial, Text: termsafe.TextOf(tMinePartial.In(i18n.Default()))})
 	}
 	if others.MineNote != "" {
-		notes = append(notes, RepoNote{Kind: NoteFailed, Text: textfit.Clip(termsafe.Visible(others.MineNote), 512)})
+		notes = append(notes, RepoNote{Kind: NoteFailed, Text: termsafe.VisibleText(others.MineNote).Clip(512)})
 	}
 	return rows, notes
 }
@@ -638,11 +638,11 @@ func (m CrossMatch) Other(p OtherPR) bool {
 // or a repository: Text is "取り込めません: …" when it was not tried (the checks before
 // writing), "取り込めませんでした: …" when it failed. ChangeID is "" for the repository.
 type CrossSyncNote struct {
-	Key      string    `json:"-"`
-	Repo     string    `json:"repo"`
-	ChangeID string    `json:"change_id,omitempty"`
-	Text     string    `json:"text"`
-	At       time.Time `json:"at"`
+	Key      string        `json:"-"`
+	Repo     string        `json:"repo"`
+	ChangeID string        `json:"change_id,omitempty"`
+	Text     termsafe.Text `json:"text"`
+	At       time.Time     `json:"at"`
 }
 
 // RepoKey returns n.Key when set, falling back to n.Repo.

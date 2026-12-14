@@ -34,7 +34,7 @@ func TestAttackTooManyPushRuns(t *testing.T) {
 	if p.MorePushRuns == 0 {
 		t.Fatalf("more = %d", p.MorePushRuns)
 	}
-	if !strings.Contains(strings.Join(p.Warnings, "\n"), "出しきれません") {
+	if !strings.Contains(joinTexts(p.Warnings, "\n"), "出しきれません") {
 		t.Errorf("warnings = %q", p.Warnings)
 	}
 	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); !errors.Is(err, app.ErrTooManyPushRuns) {

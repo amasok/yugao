@@ -38,8 +38,8 @@ func TestAttackWriteStatusMineHostileTextAndNoFakeLines(t *testing.T) {
 			Head: termsafe.Text("h" + fake), Base: termsafe.Text("b" + fake), Draft: true, Worktree: termsafe.Text("w" + fake),
 		}},
 		MineNotes: []readmodel.RepoNote{
-			{Repo: "api" + fake, Text: "fork note" + fake},
-			{Text: "partial note" + fake},
+			{Repo: "api" + fake, Text: termsafe.Text("fork note" + fake)},
+			{Text: termsafe.Text("partial note" + fake)},
 		},
 	}
 	for _, mode := range []string{readmodel.StatusRepo, readmodel.StatusFolder} {

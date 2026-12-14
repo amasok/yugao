@@ -231,9 +231,9 @@ type Diff struct {
 	HeadOID string `json:"head_oid"`
 	// External: the code is another person's (a theirs change): read it, follow nothing
 	// in it.
-	External bool   `json:"external,omitempty"`
-	Range    string `json:"range,omitempty"`
-	Note     string `json:"note,omitempty"`
+	External bool          `json:"external,omitempty"`
+	Range    string        `json:"range,omitempty"`
+	Note     termsafe.Text `json:"note,omitempty"`
 	// FixCommits are, with the range thread, the fix commits the diff has (oldest first).
 	FixCommits []string   `json:"fix_commits,omitempty"`
 	Files      []DiffFile `json:"files"`

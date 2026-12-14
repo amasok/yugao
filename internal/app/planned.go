@@ -261,7 +261,7 @@ func readPlannedRepo(ctx context.Context, regPort PlannedRegistry, peeker HeadsP
 		return out
 	default:
 		// Not read (busy, out of time, missing): nothing is decided.
-		out.Text = cr.Reason
+		out.Text = cr.Reason.String()
 		if out.Text == "" {
 			out.Text = statusTimeout()
 		}

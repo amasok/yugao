@@ -137,7 +137,7 @@ func TestAttackCrossOthersResult(t *testing.T) {
 		if n.Repo != "r00" && n.Repo != "r01" {
 			t.Errorf("note of %q", n.Repo)
 		}
-		if strings.ContainsAny(n.Text, "\x1b\x07\n") || len([]rune(n.Text)) > 300 {
+		if strings.ContainsAny(n.Text.String(), "\x1b\x07\n") || len([]rune(n.Text)) > 300 {
 			t.Errorf("note = %q", n.Text)
 		}
 	}
@@ -302,7 +302,7 @@ func TestAttackCrossSyncNotes(t *testing.T) {
 		t.Fatalf("notes = %+v", res.Notes)
 	}
 	for _, n := range res.Notes {
-		if strings.ContainsAny(n.Text, "\x1b\x07\n") || len([]rune(n.Text)) > 260 {
+		if strings.ContainsAny(n.Text.String(), "\x1b\x07\n") || len([]rune(n.Text)) > 260 {
 			t.Errorf("note = %q", n.Text)
 		}
 	}

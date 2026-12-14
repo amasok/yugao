@@ -107,7 +107,7 @@ var (
 // changedBy is ErrChanged with what could not be read again at the approval (what, and
 // why: terminal-safe), so that the screen opened again says it (#43).
 func changedBy(what i18n.Text, err error) error {
-	return i18n.Errorf(tChangedBy, ErrChanged, what, termsafe.String(err.Error()))
+	return i18n.Errorf(tChangedBy, ErrChanged, what, termsafe.ErrorText(err))
 }
 
 // pushRunsWhat names the hooks and settings in changedBy.
@@ -389,7 +389,7 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 	}
 	u, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
 	if err != nil {
-		return f, nil, i18n.Errorf(tWithDetail, ErrRemoteChanged, termsafe.String(err.Error()))
+		return f, nil, i18n.Errorf(tWithDetail, ErrRemoteChanged, termsafe.ErrorText(err))
 	}
 	f.PushURL = u
 	base, ok, err := p.git.TrackingOID(ctx, m.Remote, c.BaseBranch)

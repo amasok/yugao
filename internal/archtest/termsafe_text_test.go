@@ -12,7 +12,7 @@ import (
 
 // Text that is shown on a terminal has its own type, termsafe.Text (C14, #155), and a value
 // of it is made only by the functions of internal/termsafe/text.go (TextOf, VisibleText,
-// PathText, TextsOf, Clip), which take the control, bidi and tag characters out. The
+// PathText, TextsOf, ErrorText, Clip, CutBytes), which take the control, bidi and tag characters out. The
 // production code is type checked here so that none of it makes one another way: the same
 // back doors as the review ids (ids_test.go: a conversion, also to a pointer or through a
 // type parameter, a constant other than "", a part, the address or new of one), except
@@ -27,7 +27,7 @@ const termsafePkgPath = modulePath + "/internal/termsafe"
 // textMakers are the production files allowed to make a Text from a string, and how many
 // places of each do.
 var textMakers = map[string]int{
-	"internal/termsafe/text.go": 4, // TextOf, VisibleText, PathText, Clip
+	"internal/termsafe/text.go": 5, // TextOf, VisibleText, PathText, CutBytes, Clip
 }
 
 // textType reports whether t is termsafe.Text.

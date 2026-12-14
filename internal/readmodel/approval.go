@@ -10,13 +10,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
-	"github.com/amasok/yugao/internal/textfit"
 )
 
 // Approval is what `yugao approval show --json` and the MCP tool get_approval print: the
@@ -29,7 +27,7 @@ type Approval struct {
 	SchemaVersion int               `json:"schema_version"`
 	ReadAt        time.Time         `json:"read_at"`
 	Status        string            `json:"status"` // ApprovalOK, ApprovalNoData, ...
-	Reason        string            `json:"reason,omitempty"`
+	Reason        termsafe.Text     `json:"reason,omitempty"`
 	Change        *ApprovalChange   `json:"change,omitempty"`
 	Screens       []ApprovalScreen  `json:"screens"`
 	Recorded      *ApprovalRecorded `json:"recorded,omitempty"`
@@ -91,47 +89,47 @@ const (
 
 // ApprovalChange is the change the screens are of (washed as CrossRow is).
 type ApprovalChange struct {
-	ChangeID string `json:"change_id"`
-	Role     string `json:"role"` // mine, theirs
-	Head     string `json:"head"`
-	Base     string `json:"base"`
-	Turn     string `json:"turn"`
-	State    string `json:"state"`
-	PRNumber int    `json:"pr_number,omitempty"`
+	ChangeID string        `json:"change_id"`
+	Role     string        `json:"role"` // mine, theirs
+	Head     termsafe.Text `json:"head"`
+	Base     termsafe.Text `json:"base"`
+	Turn     string        `json:"turn"`
+	State    string        `json:"state"`
+	PRNumber int           `json:"pr_number,omitempty"`
 }
 
 // ApprovalScreen is one confirmation screen the TUI may open on the change. When it does
 // not open (Opens false), only WhyNot is given: its contents are not shown.
 type ApprovalScreen struct {
-	Kind   string   `json:"kind"`
-	TUIKey string   `json:"tui_key"`
-	Opens  bool     `json:"opens"`
-	WhyNot []string `json:"why_not,omitempty"`
+	Kind   string          `json:"kind"`
+	TUIKey string          `json:"tui_key"`
+	Opens  bool            `json:"opens"`
+	WhyNot []termsafe.Text `json:"why_not,omitempty"`
 
-	Reapprove *bool    `json:"reapprove,omitempty"`
-	Changed   []string `json:"changed,omitempty"` // publish_pr approved again: what changed (the viewer not compared)
+	Reapprove *bool           `json:"reapprove,omitempty"`
+	Changed   []termsafe.Text `json:"changed,omitempty"` // publish_pr approved again: what changed (the viewer not compared)
 	// AsOf is when the values last read from GitHub (the store's copy) were read.
-	AsOf            *time.Time     `json:"as_of,omitempty"`
-	CheckedOnGitHub *bool          `json:"checked_on_github,omitempty"` // always false
-	LeftToTUI       []string       `json:"left_to_tui,omitempty"`
-	Repo            string         `json:"repo,omitempty"`
-	PRNumber        int            `json:"pr_number,omitempty"`
-	Push            *ApprovalPush  `json:"push,omitempty"`
-	Sends           []ApprovalSend `json:"sends,omitempty"`
-	MoreItems       int            `json:"more_items,omitempty"`
-	HiddenItems     *int           `json:"hidden_items,omitempty"`
-	Warnings        []string       `json:"warnings,omitempty"`
+	AsOf            *time.Time      `json:"as_of,omitempty"`
+	CheckedOnGitHub *bool           `json:"checked_on_github,omitempty"` // always false
+	LeftToTUI       []string        `json:"left_to_tui,omitempty"`
+	Repo            termsafe.Text   `json:"repo,omitempty"`
+	PRNumber        int             `json:"pr_number,omitempty"`
+	Push            *ApprovalPush   `json:"push,omitempty"`
+	Sends           []ApprovalSend  `json:"sends,omitempty"`
+	MoreItems       int             `json:"more_items,omitempty"`
+	HiddenItems     *int            `json:"hidden_items,omitempty"`
+	Warnings        []termsafe.Text `json:"warnings,omitempty"`
 }
 
 // ApprovalPush is what a screen pushes.
 type ApprovalPush struct {
-	Remote  string `json:"remote"`
-	PushURL string `json:"push_url"` // its userinfo hidden
-	Head    string `json:"head"`
-	HeadOID string `json:"head_oid"`
-	Base    string `json:"base,omitempty"`
-	BaseRef string `json:"base_ref,omitempty"`
-	BaseOID string `json:"base_oid,omitempty"`
+	Remote  termsafe.Text `json:"remote"`
+	PushURL termsafe.Text `json:"push_url"` // its userinfo hidden
+	Head    termsafe.Text `json:"head"`
+	HeadOID string        `json:"head_oid"`
+	Base    termsafe.Text `json:"base,omitempty"`
+	BaseRef termsafe.Text `json:"base_ref,omitempty"`
+	BaseOID string        `json:"base_oid,omitempty"`
 	// Estimated: the screen to respond compares the head with the remote-tracking ref, not
 	// with GitHub's branch (the TUI asks GitHub).
 	Estimated    bool              `json:"estimated,omitempty"`
@@ -144,49 +142,49 @@ type ApprovalPush struct {
 
 // ApprovalCommit is one commit a push sends. Its subject is the agent's (not trusted).
 type ApprovalCommit struct {
-	OID        string `json:"oid"`
-	Subject    string `json:"subject"`
-	Unreviewed bool   `json:"unreviewed"`
+	OID        string        `json:"oid"`
+	Subject    termsafe.Text `json:"subject"`
+	Unreviewed bool          `json:"unreviewed"`
 }
 
 // ApprovalPushRun is one thing that runs on push, without a setting's value nor its hash
 // (design.md 4.3: they may hold secrets).
 type ApprovalPushRun struct {
-	Kind     string `json:"kind"` // config, hook
-	Name     string `json:"name,omitempty"`
-	HasValue *bool  `json:"has_value,omitempty"`
-	Scope    string `json:"scope,omitempty"`
-	Origin   string `json:"origin,omitempty"`
-	InRepo   bool   `json:"in_repo"`
-	Command  bool   `json:"command,omitempty"`
-	Usual    bool   `json:"usual,omitempty"`
-	Path     string `json:"path,omitempty"` // a hook's
-	Size     int64  `json:"size,omitempty"`
-	SHA256   string `json:"sha256,omitempty"`
+	Kind     string        `json:"kind"` // config, hook
+	Name     termsafe.Text `json:"name,omitempty"`
+	HasValue *bool         `json:"has_value,omitempty"`
+	Scope    termsafe.Text `json:"scope,omitempty"`
+	Origin   termsafe.Text `json:"origin,omitempty"`
+	InRepo   bool          `json:"in_repo"`
+	Command  bool          `json:"command,omitempty"`
+	Usual    bool          `json:"usual,omitempty"`
+	Path     termsafe.Text `json:"path,omitempty"` // a hook's
+	Size     int64         `json:"size,omitempty"`
+	SHA256   string        `json:"sha256,omitempty"`
 }
 
 // ApprovalSend is one operation a screen sends, as the screen chooses at first.
 type ApprovalSend struct {
 	Op    string        `json:"op"`
-	Label string        `json:"label"`
+	Label termsafe.Text `json:"label"`
 	Text  *ApprovalText `json:"text,omitempty"`
 	// Who wrote the text, from the store's columns (never from the text), and whether the
 	// text or the label came from GitHub (design.md 4.2).
-	Author        string             `json:"author,omitempty"`
+	Author        termsafe.Text      `json:"author,omitempty"`
 	AuthorKind    string             `json:"author_kind,omitempty"`
 	External      *bool              `json:"external,omitempty"`
 	LabelExternal *bool              `json:"label_external,omitempty"`
 	Selected      *bool              `json:"selected,omitempty"`
 	CanSend       *bool              `json:"can_send,omitempty"`
-	Why           string             `json:"why,omitempty"`
+	Why           termsafe.Text      `json:"why,omitempty"`
 	Resolve       *bool              `json:"resolve,omitempty"`
 	Draft         *bool              `json:"draft,omitempty"`
-	TaskLink      string             `json:"task_link,omitempty"`
+	TaskLink      termsafe.Text      `json:"task_link,omitempty"`
 	Reviewers     []ApprovalReviewer `json:"reviewers,omitempty"`
 	Event         string             `json:"event,omitempty"`
 	SendMode      string             `json:"send_mode,omitempty"`
 	Method        string             `json:"method,omitempty"`
-	Path          string             `json:"path,omitempty"`
+	Path          termsafe.Text      `json:"path,omitempty"`
 	Side          string             `json:"side,omitempty"`
 	StartLine     int                `json:"start_line,omitempty"`
 	Line          int                `json:"line,omitempty"`
@@ -194,21 +192,21 @@ type ApprovalSend struct {
 
 // ApprovalText is a text a send carries, cut at its bound.
 type ApprovalText struct {
-	Title       string   `json:"title,omitempty"`
-	Body        string   `json:"body"`
-	Truncated   bool     `json:"truncated"`
-	Bytes       int      `json:"bytes"` // the body's whole length
-	BodyOmitted bool     `json:"body_omitted,omitempty"`
-	Hidden      []string `json:"hidden,omitempty"` // the parts GitHub's page does not show
+	Title       termsafe.Text   `json:"title,omitempty"`
+	Body        termsafe.Text   `json:"body"`
+	Truncated   bool            `json:"truncated"`
+	Bytes       int             `json:"bytes"` // the body's whole length
+	BodyOmitted bool            `json:"body_omitted,omitempty"`
+	Hidden      []termsafe.Text `json:"hidden,omitempty"` // the parts GitHub's page does not show
 }
 
 // ApprovalReviewer is one reviewer a request offers (its GitHub id is the TUI's to find).
 type ApprovalReviewer struct {
-	Name      string `json:"name"`
-	Team      bool   `json:"team,omitempty"`
-	Source    string `json:"source"` // agent, settings, earlier, reviewed
-	Selected  bool   `json:"selected"`
-	Requested bool   `json:"requested,omitempty"`
+	Name      termsafe.Text `json:"name"`
+	Team      bool          `json:"team,omitempty"`
+	Source    string        `json:"source"` // agent, settings, earlier, reviewed
+	Selected  bool          `json:"selected"`
+	Requested bool          `json:"requested,omitempty"`
 }
 
 // SourceReviewed is the source of a reviewer offered for having reviewed.
@@ -236,15 +234,15 @@ type ApprovalRecorded struct {
 
 // ApprovalRecordedOp is one operation of the approval recorded.
 type ApprovalRecordedOp struct {
-	Op          string   `json:"op"`
-	State       string   `json:"state"`
-	Verify      bool     `json:"verify,omitempty"`
-	Attempts    int      `json:"attempts"`
-	Message     string   `json:"message,omitempty"`
-	Warning     string   `json:"warning,omitempty"`
-	Draft       bool     `json:"draft,omitempty"`
-	Reviewers   []string `json:"reviewers,omitempty"`
-	Fingerprint string   `json:"fingerprint"`
+	Op          string          `json:"op"`
+	State       string          `json:"state"`
+	Verify      bool            `json:"verify,omitempty"`
+	Attempts    int             `json:"attempts"`
+	Message     termsafe.Text   `json:"message,omitempty"`
+	Warning     termsafe.Text   `json:"warning,omitempty"`
+	Draft       bool            `json:"draft,omitempty"`
+	Reviewers   []termsafe.Text `json:"reviewers,omitempty"`
+	Fingerprint string          `json:"fingerprint"`
 }
 
 // ApprovalScreenIn is one screen of the change, made by the local stage: WhyNot when it
@@ -278,7 +276,7 @@ var (
 func ApprovalNotRead(readAt time.Time, status, reason string) Approval {
 	return Approval{SchemaVersion: ApprovalSchemaVersion, ReadAt: readAt.UTC(),
 		Status: oneOf(status, false, ApprovalNoData, ApprovalOlder, ApprovalNewer, ApprovalUnreadable),
-		Reason: clipText(termsafe.String(reason), maxApprovalNote), Screens: []ApprovalScreen{}}
+		Reason: note(reason), Screens: []ApprovalScreen{}}
 }
 
 // ApprovalOf writes change c's screens and its latest approval (recorded: its operations)
@@ -291,7 +289,7 @@ func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, v
 		role = "theirs"
 	}
 	a := Approval{SchemaVersion: ApprovalSchemaVersion, ReadAt: readAt.UTC(), Status: ApprovalOK,
-		Change: &ApprovalChange{ChangeID: vis(string(c.ID)), Role: role, Head: vis(c.HeadLabel()), Base: vis(c.BaseBranch),
+		Change: &ApprovalChange{ChangeID: code(c.ID), Role: role, Head: vis(c.HeadLabel()), Base: vis(c.BaseBranch),
 			Turn: oneOf(string(c.Turn), false, "user", "agent"), State: oneOf(string(c.State), false, "open", "published", "closed"),
 			PRNumber: prNumber(int64(c.PRNumber))},
 		Screens: []ApprovalScreen{}}
@@ -311,7 +309,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 	if len(in.WhyNot) > 0 || !content {
 		s.WhyNot = notes(in.WhyNot)
 		if len(s.WhyNot) == 0 {
-			s.WhyNot = []string{tCannotOpen.In(i18n.Default())}
+			s.WhyNot = []termsafe.Text{termsafe.TextOf(tCannotOpen.In(i18n.Default()))}
 		}
 		return s
 	}
@@ -330,42 +328,42 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Changed = notes(pv.Changed)
 		s.LeftToTUI = []string{LeftViewer, LeftRemoteBranch, LeftReviewerIDs}
 		s.Repo = vis(pv.Repo)
-		s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: noUserinfo(vis(pv.PushURL)), Head: vis(pv.Head), HeadOID: vis(pv.HeadOID),
-			Base: vis(pv.Base), BaseRef: vis(pv.BaseRef), BaseOID: vis(pv.BaseOID), Unreviewed: max(pv.Unreviewed, 0)}
+		s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: visURL(pv.PushURL.String()), Head: vis(pv.Head), HeadOID: code(pv.HeadOID),
+			Base: vis(pv.Base), BaseRef: vis(pv.BaseRef), BaseOID: code(pv.BaseOID), Unreviewed: max(pv.Unreviewed, 0)}
 		s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
 		s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
 		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindPush), Label: vis(string(pv.Head) + " → " + string(pv.Remote))})
-		create := ApprovalSend{Op: string(outbox.KindCreatePR), Label: "PR", Draft: new(pv.Draft)}
+		create := ApprovalSend{Op: string(outbox.KindCreatePR), Label: termsafe.TextOf("PR"), Draft: new(pv.Draft)}
 		create.Text = textOf(pv.Title, pv.Body, MaxApprovalPRBody)
 		trust(&create, "", "unknown", false, false)
 		if pv.TaskLink != "" && !pv.TaskOff {
-			create.TaskLink = clipText(termsafe.Visible(pv.TaskLink), maxApprovalNote)
+			create.TaskLink = clipText(termsafe.VisibleText(pv.TaskLink), maxApprovalNote)
 		}
 		s.Sends = append(s.Sends, create)
 		if len(pv.Reviewers) > 0 {
-			req := ApprovalSend{Op: string(outbox.KindRequest), Label: tLabelRequest.In(i18n.Default())}
+			req := ApprovalSend{Op: string(outbox.KindRequest), Label: termsafe.TextOf(tLabelRequest.In(i18n.Default()))}
 			for _, r := range pv.Reviewers {
 				req.Reviewers = append(req.Reviewers, ApprovalReviewer{Name: vis(r.Name), Team: r.Team,
 					Source: oneOf(r.Source, false, reviewerSource...), Selected: r.Selected})
 			}
 			s.Sends = append(s.Sends, req)
 		}
-		warnings = append(slices.Clone(pv.Warnings), PublishNotes(pv.Unresolved, pv.Unreviewed)...)
+		warnings = append(textStrings(pv.Warnings), PublishNotes(pv.Unresolved, pv.Unreviewed)...)
 	case in.Respond != nil:
 		pv := in.Respond
 		s.Reapprove = new(pv.Reapprove)
 		s.LeftToTUI = []string{LeftViewer, LeftRemoteBranch, LeftReviewerIDs, LeftPRLinkSignature, LeftThreadsOnGitHub, LeftPendingReview}
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 		if pv.Push {
-			s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: noUserinfo(vis(pv.PushURL)), Head: vis(pv.Head),
-				HeadOID: vis(pv.LocalOID), Estimated: true, Unreviewed: max(pv.Unreviewed, 0)}
+			s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: visURL(string(pv.PushURL)), Head: vis(pv.Head),
+				HeadOID: code(pv.LocalOID), Estimated: true, Unreviewed: max(pv.Unreviewed, 0)}
 			s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
 			s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
 			s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindPush), Label: vis(string(pv.Head) + " → " + string(pv.Remote))})
 		}
 		s.Sends = append(s.Sends, threadSends(pv.Replies, pv.Resolves, visible, &hidden)...)
 		if len(pv.Reviewers) > 0 {
-			req := ApprovalSend{Op: string(outbox.KindRequest), Label: tLabelRequest.In(i18n.Default())}
+			req := ApprovalSend{Op: string(outbox.KindRequest), Label: termsafe.TextOf(tLabelRequest.In(i18n.Default()))}
 			for _, r := range pv.Reviewers {
 				src := r.Source
 				if src == "" {
@@ -382,7 +380,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Reapprove = new(pv.Reapprove)
 		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature, LeftMergeConditions}
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
-		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindMerge), Label: "merge",
+		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindMerge), Label: termsafe.TextOf("merge"),
 			Method: oneOf(pv.Method, true, outbox.MethodMerge, outbox.MethodSquash, outbox.MethodRebase)})
 		warnings = append(slices.Clone(pv.Warnings), pv.Notes...)
 	case in.Review != nil:
@@ -416,7 +414,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		}
 		s.Sends = append(s.Sends, threadSends(pv.Replies, pv.Resolves, visible, &hidden)...)
 		// The review itself, with the pull request's title (its author's, from GitHub).
-		submit := ApprovalSend{Op: string(outbox.KindSubmitReview), Label: tLabelSubmit.In(i18n.Default()), Text: textOf(pv.Title, "", MaxApprovalBody),
+		submit := ApprovalSend{Op: string(outbox.KindSubmitReview), Label: termsafe.TextOf(tLabelSubmit.In(i18n.Default())), Text: textOf(pv.Title, "", MaxApprovalBody),
 			Event:    oneOf(pv.Event, false, ReviewComment, ReviewApprove, ReviewRequestChanges),
 			SendMode: oneOf(pv.SendMode, false, SendSubmit, SendPending)}
 		author := ""
@@ -496,7 +494,7 @@ func commitsOf(cs []PublishCommit) ([]ApprovalCommit, int) {
 		if i == MaxApprovalCommits {
 			return out, len(cs) - i
 		}
-		out = append(out, ApprovalCommit{OID: vis(c.OID), Subject: vis(c.Subject), Unreviewed: c.Unreviewed})
+		out = append(out, ApprovalCommit{OID: code(c.OID), Subject: vis(c.Subject), Unreviewed: c.Unreviewed})
 	}
 	return out, 0
 }
@@ -519,7 +517,7 @@ func pushRunsOf(runs []PushRun, more int) ([]ApprovalPushRun, int) {
 		} else {
 			x.Name = vis(runName(string(r.Name)))
 			x.HasValue = new(r.Value != "" || r.Hidden)
-			x.Scope, x.Origin, x.Usual = vis(r.Scope), noUserinfo(vis(r.Origin)), r.Usual
+			x.Scope, x.Origin, x.Usual = vis(r.Scope), visURL(string(r.Origin)), r.Usual
 		}
 		out = append(out, x)
 	}
@@ -638,49 +636,56 @@ func ApprovalFingerprint(ops []outbox.Op) string {
 // textOf is a text: its title as it is (but cut at MaxApprovalBody) and its body cut at
 // limit bytes, on a character's boundary.
 func textOf[S ~string](title, b S, limit int) *ApprovalText {
-	body := termsafe.String(string(b))
-	t := &ApprovalText{Title: clipText(termsafe.String(string(title)), MaxApprovalBody), Bytes: len(body)}
-	t.Body, t.Truncated = clipBytes(body, limit)
+	body := termsafe.TextOf(string(b))
+	t := &ApprovalText{Title: clipText(termsafe.TextOf(string(title)), MaxApprovalBody), Bytes: len(body)}
+	t.Body, t.Truncated = body.CutBytes(limit)
 	return t
 }
 
-// clipBytes is s cut at n bytes on a character's boundary, and whether it was cut.
-func clipBytes(s string, n int) (string, bool) {
-	if len(s) <= n {
-		return s, false
-	}
-	cut := n
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut], true
-}
+// ellipsis marks a text that was cut.
+var ellipsis = termsafe.TextOf("…")
 
-// clipText is s cut at n bytes, marked with … when cut.
-func clipText(s string, n int) string {
-	c, cut := clipBytes(s, n)
+// clipText is s cut at n bytes on a character's boundary, marked with … when cut.
+func clipText(s termsafe.Text, n int) termsafe.Text {
+	c, cut := s.CutBytes(n)
 	if cut {
-		return c + "…"
+		return c + ellipsis
 	}
 	return c
 }
 
-// vis is a branch, path, oid or label: visible characters only, at most maxApprovalText.
-// It takes a Text too (the previews' values): approval show is changed in 段 c of #155.
-func vis[S ~string](s S) string { return textfit.Clip(termsafe.Visible(string(s)), maxApprovalText) }
+// vis is a branch, path or label: visible characters only, at most maxApprovalText.
+func vis[S ~string](s S) termsafe.Text {
+	return termsafe.VisibleText(string(s)).Clip(maxApprovalText)
+}
+
+// code is an id or an oid, shown as vis shows it: a value compared as it is, not a text.
+func code[S ~string](s S) string { return vis(s).String() }
+
+// visURL is a URL as vis shows it, its userinfo hidden.
+func visURL(s string) termsafe.Text { return termsafe.TextOf(noUserinfo(vis(s).String())) }
 
 // note is a warning, a message or a reason: made safe, at most maxApprovalNote bytes.
-func note(s string) string { return clipText(termsafe.String(s), maxApprovalNote) }
+func note(s string) termsafe.Text { return clipText(termsafe.TextOf(s), maxApprovalNote) }
 
 // notes are ss made safe, at most maxApprovalNotes of them (nil for none).
-func notes(ss []string) []string {
-	var out []string
+// textStrings is ts as strings, for the notes made of them and of the app's own words.
+func textStrings(ts []termsafe.Text) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.String()
+	}
+	return out
+}
+
+func notes(ss []string) []termsafe.Text {
+	var out []termsafe.Text
 	for _, s := range ss {
 		if len(out) == maxApprovalNotes {
 			break
 		}
-		if s = note(s); s != "" {
-			out = append(out, s)
+		if t := note(s); t != "" {
+			out = append(out, t)
 		}
 	}
 	return out

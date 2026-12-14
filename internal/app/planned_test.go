@@ -110,7 +110,7 @@ func TestReadPlannedHungStore(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	p := ReadPlanned(ctx, f, h)
-	if len(p.Rows) != 0 || len(p.Notes) != 1 || p.Notes[0].Text != statusTimeout() {
+	if len(p.Rows) != 0 || len(p.Notes) != 1 || p.Notes[0].Text.String() != statusTimeout() {
 		t.Errorf("planned = %+v", p)
 	}
 }

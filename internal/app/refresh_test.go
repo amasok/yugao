@@ -60,7 +60,7 @@ func TestThreadDiffIsOneFromFirstParentToLast(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if d.BaseOID != before || d.HeadOID != fix2 || len(d.Files) != 1 || !strings.Contains(d.Note, "ほかのコミット 1 個") ||
+		if d.BaseOID != before || d.HeadOID != fix2 || len(d.Files) != 1 || !strings.Contains(d.Note.String(), "ほかのコミット 1 個") ||
 			strings.Join(d.FixCommits, ",") != fix1+","+fix2 {
 			t.Fatalf("thread diff = %+v (fix1 %s)", d, fix1)
 		}
@@ -86,7 +86,7 @@ func TestThreadDiffWithMainMergedBetween(t *testing.T) {
 	f.request(t)
 	d := f.threadDiff(t, string(f.th.ID))
 	if d.BaseOID != parent || d.HeadOID != fix2 || len(d.Files) != 2 ||
-		!strings.Contains(d.Note, "マージ ("+review.Short(merge)+")") || strings.Contains(d.Note, "ほかのコミット") {
+		!strings.Contains(d.Note.String(), "マージ ("+review.Short(merge)+")") || strings.Contains(d.Note.String(), "ほかのコミット") {
 		t.Fatalf("thread diff = %+v", d)
 	}
 }
@@ -103,7 +103,7 @@ func TestThreadDiffOfFixCommitsOnTwoLines(t *testing.T) {
 	head := f.git.merge("feat/x", "side", "merge side")
 	f.request(t)
 	d := f.threadDiff(t, string(f.th.ID))
-	if d.BaseOID != fork || d.HeadOID != head || len(d.FixCommits) != 2 || !strings.Contains(d.Note, "一本の線の上にない") {
+	if d.BaseOID != fork || d.HeadOID != head || len(d.FixCommits) != 2 || !strings.Contains(d.Note.String(), "一本の線の上にない") {
 		t.Fatalf("thread diff = %+v (side %s, main %s)", d, sideFix, mainFix)
 	}
 }
@@ -221,7 +221,7 @@ func TestRebaseRelinksTrailerAndLosesExplicit(t *testing.T) {
 	if l, ok := got[explicit]; !ok || l.Source != "explicit" || !l.Lost || l.Subject != "fix 55" {
 		t.Errorf("the explicit link is not lost: %+v", got)
 	}
-	if d := f.threadDiff(t, string(f.th.ID)); len(d.Files) != 1 || d.HeadOID != squashed || !strings.Contains(d.Note, "1 個") {
+	if d := f.threadDiff(t, string(f.th.ID)); len(d.Files) != 1 || d.HeadOID != squashed || !strings.Contains(d.Note.String(), "1 個") {
 		t.Fatalf("thread diff = %+v", d)
 	}
 }

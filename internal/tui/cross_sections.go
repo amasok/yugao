@@ -252,7 +252,7 @@ func (c *CrossModel) sections(w int) []*crossSection {
 			it = &crossItem{kind: itemStatus, repo: rk, cr: &cr}
 		case cr.Status != readmodel.CrossOK:
 			cr := cr
-			body := cr.Reason
+			body := cr.Reason.String()
 			if bare != "" {
 				body = bare + "  " + body
 			}
@@ -377,7 +377,7 @@ func (c *CrossModel) othersSection(m readmodel.CrossMatch, on bool, now time.Tim
 	}
 	for _, n := range o.Notes {
 		if c.fRepo == "" || n.RepoKey() == c.fRepo {
-			s.addTail(stDim.Render("   "+labelOf(labels, n.RepoKey(), n.Repo)+": "+n.Text), nil)
+			s.addTail(stDim.Render("   "+labelOf(labels, n.RepoKey(), n.Repo)+": "+n.Text.String()), nil)
 		}
 	}
 	return s

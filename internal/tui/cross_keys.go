@@ -300,7 +300,7 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	case readmodel.CrossOlder:
 		return c.migPeek(it.repo)
 	default:
-		c.status, c.isErr = name+": "+cr.Reason, true
+		c.status, c.isErr = name+": "+cr.Reason.String(), true
 	}
 	return nil
 }

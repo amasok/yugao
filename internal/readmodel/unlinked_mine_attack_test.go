@@ -57,10 +57,10 @@ func TestAttackMinePROfAndSafeMinePRSanitization(t *testing.T) {
 
 	// ReviewsWithMine also sanitizes MinePR and MineNotes passed directly without MinePROf.
 	r := ReviewsWithMine(
-		Others{ReadAt: time.Now(), Notes: []RepoNote{{Repo: evil, Text: evil}}},
+		Others{ReadAt: time.Now(), Notes: []RepoNote{{Repo: evil, Text: termsafe.Text(evil)}}},
 		[]CrossRepo{{Name: "api", Status: CrossOK}},
 		[]MinePR{{Repo: evil, Number: 7, Title: termsafe.Text(evil), Head: termsafe.Text(evil), Base: termsafe.Text(evil), Worktree: termsafe.Text(evil)}},
-		[]RepoNote{{Repo: evil, Text: evil}},
+		[]RepoNote{{Repo: evil, Text: termsafe.Text(evil)}},
 	)
 	b, err := json.Marshal(r)
 	if err != nil {
@@ -75,7 +75,7 @@ func TestAttackMinePROfAndSafeMinePRSanitization(t *testing.T) {
 			t.Errorf("direct %s runes = %d", name, n)
 		}
 	}
-	if utf8.RuneCountInString(r.MineNotes[0].Repo) > 256 || utf8.RuneCountInString(r.MineNotes[0].Text) > 512 {
+	if utf8.RuneCountInString(r.MineNotes[0].Repo) > 256 || utf8.RuneCountInString(r.MineNotes[0].Text.String()) > 512 {
 		t.Errorf("mine_notes clipping failed: %+v", r.MineNotes[0])
 	}
 }
@@ -127,7 +127,7 @@ func TestAttackUnlinkedMineCloneUnionAndMixedStores(t *testing.T) {
 			if len(got) != 1 || got[0].Number != 4 {
 				t.Fatalf("got = %+v, want [#4]", got)
 			}
-			if len(notes) != 1 || notes[0].Repo != "clone-a" || !strings.Contains(notes[0].Text, "3") {
+			if len(notes) != 1 || notes[0].Repo != "clone-a" || !strings.Contains(notes[0].Text.String(), "3") {
 				t.Fatalf("notes = %+v", notes)
 			}
 		})
@@ -145,7 +145,7 @@ func TestAttackUnlinkedMineCloneUnionAndMixedStores(t *testing.T) {
 		if hasUnsafeRunes(notes[0].Repo) || !strings.HasPrefix(notes[0].Repo, "a[2J") || notes[1].Repo != "z-repo" {
 			t.Errorf("fork order/sanitization: %+v", notes)
 		}
-		if hasUnsafeRunes(notes[3].Text) {
+		if hasUnsafeRunes(notes[3].Text.String()) {
 			t.Errorf("unsafe mine note: %+v", notes[3])
 		}
 	})

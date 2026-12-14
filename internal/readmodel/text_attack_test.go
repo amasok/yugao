@@ -56,11 +56,11 @@ func TestAttackGuideForInBothLanguages(t *testing.T) {
 				if g.Reason != string(r) {
 					t.Errorf("%v %q: reason %q", l, r, g.Reason)
 				}
-				if strings.Contains(g.Text, "%!") {
+				if strings.Contains(g.Text.String(), "%!") {
 					t.Errorf("%v %q: verb left: %q", l, r, g.Text)
 				}
 				if l == i18n.En && args[2] == "" {
-					noJapanese(t, "guide "+string(r), g.Text)
+					noJapanese(t, "guide "+string(r), g.Text.String())
 				}
 			}
 		}

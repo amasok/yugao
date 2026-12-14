@@ -533,7 +533,7 @@ func (m *Model) gotRespDiff(msg respDiffMsg) {
 		return
 	}
 	if msg.err != nil {
-		ss.diffErr = termsafe.String(msg.err.Error())
+		ss.diffErr = termsafe.ErrorText(msg.err).String()
 		return
 	}
 	d := msg.d

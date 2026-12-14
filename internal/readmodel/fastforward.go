@@ -47,15 +47,15 @@ type FFPreview struct {
 
 // FFGuide is a fast-forward that cannot be done: why, and what to do by hand (design.md 5.2).
 type FFGuide struct {
-	Reason string `json:"reason"` // outbox.FFReason
-	Text   string `json:"text"`
+	Reason string        `json:"reason"` // outbox.FFReason
+	Text   termsafe.Text `json:"text"`
 }
 
 // FFResult is a fast-forward done, or stopped with the branch as it was.
 type FFResult struct {
-	Done     bool     `json:"done"`
-	Guide    *FFGuide `json:"guide,omitempty"`
-	Warnings []string `json:"warnings,omitempty"`
+	Done     bool            `json:"done"`
+	Guide    *FFGuide        `json:"guide,omitempty"`
+	Warnings []termsafe.Text `json:"warnings,omitempty"`
 }
 
 // ffCommandKeyRE matches the settings the fast-forward lists that name a command.
@@ -128,5 +128,5 @@ func GuideFor(reason outbox.FFReason, worktree, branch, detail string) *FFGuide 
 	default:
 		text = tFFFailed.F(l, detail, at)
 	}
-	return &FFGuide{Reason: string(reason), Text: text}
+	return &FFGuide{Reason: string(reason), Text: termsafe.TextOf(text)}
 }

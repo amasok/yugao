@@ -42,7 +42,7 @@ type PublishPreview struct {
 	Unresolved   int             `json:"unresolved"`
 	Unreviewed   int             `json:"unreviewed"`
 	UnreviewedOf string          `json:"unreviewed_of"` // the head last asked to review (or the start)
-	Warnings     []string        `json:"warnings"`      // the base's, and what else to know
+	Warnings     []termsafe.Text `json:"warnings"`      // the base's, and what else to know
 	Reapprove    bool            `json:"reapprove"`
 	Changed      []string        `json:"changed,omitempty"` // what changed since the approval approved again
 	PushRuns     []PushRun       `json:"push_runs"`         // what runs on push (design.md 7.5)
@@ -84,7 +84,7 @@ type PublishReviewer struct {
 	Source   string        `json:"source"`
 	Selected bool          `json:"selected"`
 	// Why it cannot be picked ("" when it can).
-	Why string `json:"why,omitempty"`
+	Why termsafe.Text `json:"why,omitempty"`
 }
 
 // CanPick reports whether r may be picked.

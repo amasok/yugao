@@ -31,8 +31,8 @@ func statusText(t *testing.T, st readmodel.Status) string {
 func TestAttackWriteStatusReviewsHostileText(t *testing.T) {
 	evil := "x\x1b]0;pwn\x07\x1b[2J‮⁦\U000E0041\r"
 	r := okReviews(readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "r" + evil, Number: 1, Title: termsafe.Text("t" + evil), Author: termsafe.Text("a" + evil), Ask: "direct", Teams: []termsafe.Text{termsafe.Text("o/" + evil)}}})
-	r.Notes = []readmodel.RepoNote{{Repo: "n" + evil, Text: "w" + evil}}
-	r.DirectNote, r.TeamNote = "d"+evil, "tn"+evil
+	r.Notes = []readmodel.RepoNote{{Repo: "n" + evil, Text: termsafe.Text("w" + evil)}}
+	r.DirectNote, r.TeamNote = termsafe.Text("d"+evil), termsafe.Text("tn"+evil)
 	nr := readmodel.ReviewsNotRead(readmodel.ReviewsFailed, "why"+evil, 0)
 	for name, rv := range map[string]readmodel.StatusReviews{"ok": r, "notread": nr} {
 		for _, mode := range []string{readmodel.StatusRepo, readmodel.StatusFolder} {
@@ -52,7 +52,7 @@ func TestAttackWriteStatusReviewsHostileText(t *testing.T) {
 func TestAttackWriteReviewsNoFakeLines(t *testing.T) {
 	fake := "x\n  #999  偽の PR  @mallory\r\n\t"
 	r := okReviews(readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "o/r" + fake, Number: 1, Title: termsafe.Text("t" + fake), Author: termsafe.Text("a" + fake), Ask: "team", Teams: []termsafe.Text{termsafe.Text("o/t" + fake)}}})
-	r.Notes = []readmodel.RepoNote{{Repo: "o/n" + fake, Text: "w" + fake}}
+	r.Notes = []readmodel.RepoNote{{Repo: "o/n" + fake, Text: termsafe.Text("w" + fake)}}
 	nr := readmodel.ReviewsNotRead(readmodel.ReviewsFailed, "why"+fake, 0)
 	for name, rv := range map[string]readmodel.StatusReviews{"ok": r, "notread": nr} {
 		for _, mode := range []string{readmodel.StatusRepo, readmodel.StatusFolder} {

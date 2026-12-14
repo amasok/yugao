@@ -11,7 +11,17 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/termsafe"
 )
+
+// joinTexts joins Texts as strings.Join does strings.
+func joinTexts(ts []termsafe.Text, sep string) string {
+	s := make([]string, len(ts))
+	for i, t := range ts {
+		s[i] = t.String()
+	}
+	return strings.Join(s, sep)
+}
 
 // Tests for stage 7 of #46 (openspec/changes/i18n/design-github.md 4 章):
 // GitHub-sent headings follow the language of the approval, never the sending process;
@@ -207,7 +217,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 			t.Fatalf("Changed = %q, want [language of the body]", again.Changed)
 		}
 		a := showApproval(t, f.repo.Dir, "feat/x")
-		if len(a.Screens) == 0 || strings.Join(a.Screens[0].Changed, "|") != "language of the body" {
+		if len(a.Screens) == 0 || joinTexts(a.Screens[0].Changed, "|") != "language of the body" {
 			t.Errorf("approval show Changed = %+v", a.Screens)
 		}
 		in2 := approveInput(again)

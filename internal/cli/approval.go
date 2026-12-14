@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/spf13/cobra"
 )
 
@@ -109,10 +110,10 @@ func writeApproval(w io.Writer, a readmodel.Approval) {
 		return
 	}
 	c := a.Change
-	head := c.Head + " → " + c.Base
+	head := fmt.Sprintf("%s → %s", c.Head, c.Base)
 	for _, s := range a.Screens {
 		if s.Opens && s.Repo != "" {
-			head += " (" + s.Repo + ")"
+			head += fmt.Sprintf(" (%s)", s.Repo)
 			break
 		}
 	}
@@ -127,7 +128,7 @@ func writeApproval(w io.Writer, a readmodel.Approval) {
 	for _, s := range a.Screens {
 		name := screenNames[s.Kind]
 		if !s.Opens {
-			fmt.Fprintf(w, "%s %s  開けません: %s\n", s.TUIKey, name, strings.Join(s.WhyNot, "。"))
+			fmt.Fprintf(w, "%s %s  開けません: %s\n", s.TUIKey, name, joinTexts(s.WhyNot, "。"))
 			continue
 		}
 		var notes []string
@@ -186,10 +187,10 @@ func sendLine(x readmodel.ApprovalSend) string {
 	}
 	parts := []string{name}
 	if x.Label != "" {
-		parts = append(parts, x.Label)
+		parts = append(parts, x.Label.String())
 	}
 	if x.Author != "" {
-		parts = append(parts, "["+x.Author+"]")
+		parts = append(parts, fmt.Sprintf("[%s]", x.Author))
 	}
 	if t := x.Text; t != nil {
 		switch {
@@ -203,7 +204,7 @@ func sendLine(x readmodel.ApprovalSend) string {
 	}
 	for _, r := range x.Reviewers {
 		if r.Selected {
-			parts = append(parts, r.Name)
+			parts = append(parts, r.Name.String())
 		}
 	}
 	if x.Method != "" {
@@ -217,9 +218,18 @@ func sendLine(x readmodel.ApprovalSend) string {
 	return strings.Join(parts, "  ")
 }
 
-// firstLine is s's first line, at most n characters.
-func firstLine(s string, n int) string {
-	s, _, _ = strings.Cut(s, "\n")
+// joinTexts is ts joined with sep.
+func joinTexts(ts []termsafe.Text, sep string) string {
+	ss := make([]string, len(ts))
+	for i, t := range ts {
+		ss[i] = t.String()
+	}
+	return strings.Join(ss, sep)
+}
+
+// firstLine is t's first line, at most n characters.
+func firstLine(t termsafe.Text, n int) string {
+	s, _, _ := strings.Cut(t.String(), "\n")
 	if r := []rune(s); len(r) > n {
 		return string(r[:n-1]) + "…"
 	}

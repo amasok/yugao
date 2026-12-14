@@ -28,7 +28,7 @@ func TestFixCommitsOverMCP(t *testing.T) {
 	var req readmodel.RequestResult
 	mustCall(t, f.cs, "request_review", map[string]any{"change": id}, &req)
 	// mark_addressed read the head first; request_review still warns of the trailer.
-	if len(req.Warnings) != 1 || !strings.Contains(req.Warnings[0], "th_bogus") {
+	if len(req.Warnings) != 1 || !strings.Contains(req.Warnings[0].String(), "th_bogus") {
 		t.Fatalf("warnings = %q", req.Warnings)
 	}
 	var threads readmodel.ThreadsResult
@@ -95,8 +95,8 @@ func TestRequestReviewWarnings(t *testing.T) {
 	f.repo.Commit("fix\n\nYugao-Thread: \x1b]52;c;AAAA\x07th_x")
 	var req readmodel.RequestResult
 	mustCall(t, f.cs, "request_review", map[string]any{"change": id}, &req)
-	if len(req.Warnings) != 1 || !strings.Contains(req.Warnings[0], "Yugao-Thread") {
+	if len(req.Warnings) != 1 || !strings.Contains(req.Warnings[0].String(), "Yugao-Thread") {
 		t.Fatalf("warnings = %q", req.Warnings)
 	}
-	assertSafe(t, "warning", req.Warnings[0])
+	assertSafe(t, "warning", req.Warnings[0].String())
 }

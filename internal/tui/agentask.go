@@ -520,7 +520,7 @@ func (v *askView) lines(m *Model, w, room int) []string {
 	body = append(body, wrap("対象: "+m.aq.label, " ", w)...)
 	body = append(body, rule("", w))
 	if m.aq.err != nil {
-		for _, l := range wrap(termsafe.String(m.aq.err.Error()), " ", w) {
+		for _, l := range wrap(termsafe.ErrorText(m.aq.err), " ", w) {
 			body = append(body, stErr.Render(l))
 		}
 	} else {

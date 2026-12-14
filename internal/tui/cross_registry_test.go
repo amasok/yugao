@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/amasok/yugao/internal/workspace"
@@ -351,7 +352,7 @@ func TestCrossRegistryEnglish(t *testing.T) {
 	}
 	c.repos["acme/ghost"] = readmodel.CrossRepo{
 		Key: "acme/ghost", Name: "ghost", GitHub: "acme/ghost",
-		Status: readmodel.CrossMissing, Reason: tCrossMissing.In(i18n.En), ReadAt: now, Worktrees: -1,
+		Status: readmodel.CrossMissing, Reason: termsafe.Text(tCrossMissing.In(i18n.En)), ReadAt: now, Worktrees: -1,
 	}
 	c.repos["/work/infra"] = readmodel.CrossRepo{
 		Key: "/work/infra", Name: "infra", GitHub: "acme/infra",

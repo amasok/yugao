@@ -1,6 +1,10 @@
 package readmodel
 
-import "time"
+import (
+	"time"
+
+	"github.com/amasok/yugao/internal/termsafe"
+)
 
 // The state of the changes and their operations, read only (`yugao status`, MCP
 // get_status; openspec/changes/archive/2026-12-05-status-jsondesign.md 4 章). Its repositories and rows are
@@ -19,12 +23,12 @@ const (
 
 // Status is what `yugao status --json` and get_status give.
 type Status struct {
-	SchemaVersion int          `json:"schema_version"`
-	Mode          string       `json:"mode"`
-	ReadAt        time.Time    `json:"read_at"`
-	Note          string       `json:"note"`
-	Totals        StatusTotals `json:"totals"`
-	Repos         []CrossRepo  `json:"repos"`
+	SchemaVersion int           `json:"schema_version"`
+	Mode          string        `json:"mode"`
+	ReadAt        time.Time     `json:"read_at"`
+	Note          termsafe.Text `json:"note"`
+	Totals        StatusTotals  `json:"totals"`
+	Repos         []CrossRepo   `json:"repos"`
 	// Reviews are there only when asked for (--reviews, get_status {reviews: true}).
 	Reviews *StatusReviews `json:"reviews,omitempty"`
 	// Planned are there only when asked for (--planned, get_status {planned: true}).
@@ -55,7 +59,7 @@ func StatusOf(mode string, repos []CrossRepo, readAt time.Time, note string) Sta
 	if repos == nil {
 		repos = []CrossRepo{}
 	}
-	s := Status{SchemaVersion: StatusSchemaVersion, Mode: mode, ReadAt: readAt.UTC(), Note: note, Repos: repos}
+	s := Status{SchemaVersion: StatusSchemaVersion, Mode: mode, ReadAt: readAt.UTC(), Note: termsafe.TextOf(note), Repos: repos}
 	t := &s.Totals
 	for i := range repos {
 		r := &repos[i]

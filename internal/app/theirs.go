@@ -522,7 +522,7 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 		if errors.As(err, &fs) && fs.Reason == outbox.FFNeedsConfirm {
 			res.Warnings = append(res.Warnings, tNewPushFetch.In(i18n.Default()))
 		} else {
-			res.Warnings = append(res.Warnings, tNewPushFailed.F(i18n.Default(), termsafe.String(err.Error())))
+			res.Warnings = append(res.Warnings, tNewPushFailed.F(i18n.Default(), termsafe.ErrorText(err)))
 		}
 		return c
 	}
@@ -535,7 +535,7 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 	warnings, err := s.refreshTo(ctx, by, c.ID, &headTo{from: c.HeadOID, head: head, base: base})
 	res.Warnings = append(res.Warnings, warnings...)
 	if err != nil {
-		res.Warnings = append(res.Warnings, tNewHeadFailed.F(i18n.Default(), termsafe.String(err.Error())))
+		res.Warnings = append(res.Warnings, tNewHeadFailed.F(i18n.Default(), termsafe.ErrorText(err)))
 	}
 	_ = s.store.View(ctx, func(tx ReadTx) error {
 		cur, err := tx.Change(c.ID)

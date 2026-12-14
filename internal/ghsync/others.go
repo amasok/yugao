@@ -186,7 +186,7 @@ func (i *Importer) readLists(ctx context.Context, c *github.Client, rd *othersRe
 				return err
 			}
 			for _, n := range batch {
-				rd.out.RepoErrs[n.Owner+"/"+n.Name] = tRepoUnread.F(i18n.Default(), textfit.Clip(termsafe.String(err.Error()), 200))
+				rd.out.RepoErrs[n.Owner+"/"+n.Name] = tRepoUnread.F(i18n.Default(), termsafe.ErrorText(err).Clip(200))
 			}
 			continue
 		}
@@ -222,7 +222,7 @@ func (i *Importer) readSearches(ctx context.Context, c *github.Client, rd *other
 			if stops(ctx, err) {
 				return err
 			}
-			why := textfit.Clip(termsafe.String(err.Error()), 200)
+			why := termsafe.ErrorText(err).Clip(200).String()
 			d, a, m = github.SearchResult{Err: why}, github.SearchResult{Err: why}, github.SearchResult{Err: why}
 		} else if useOrg && a.Err == "" {
 			rd.takeOrg(owner, org)

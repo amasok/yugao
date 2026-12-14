@@ -133,7 +133,7 @@ func (c *CrossModel) plannedSection(p *readmodel.StatusPlanned, m readmodel.Cros
 		s.add(stDim.Render("  読んでいます…"), nil)
 		return s
 	case p.State != readmodel.PlannedOK:
-		s.add(stWarn.Render(" "+p.Reason), nil)
+		s.add(stWarn.Render(" "+p.Reason.String()), nil)
 		return s
 	}
 	if len(p.Rows) == 0 && p.More == 0 {
@@ -201,7 +201,7 @@ func (c *CrossModel) askPlanned(it crossItem) tea.Cmd {
 		c.status, c.isErr = name+" は古い yugao のデータです。先に enter で移してください", true
 		return nil
 	case cr.Status != readmodel.CrossOK && cr.Status != readmodel.CrossNoData:
-		c.status, c.isErr = name+": "+cr.Reason, true
+		c.status, c.isErr = name+": "+cr.Reason.String(), true
 		return nil
 	}
 	c.planAsk = &planAsk{repo: it.repo, row: *it.plan, create: cr.Status == readmodel.CrossNoData}

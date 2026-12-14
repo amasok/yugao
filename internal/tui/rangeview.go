@@ -107,7 +107,7 @@ func (m *Model) gotRange(msg rangeMsg) tea.Cmd {
 	}
 	m.dview.rng.key = msg.key
 	if msg.err != nil {
-		m.dview.rng.err = termsafe.String(msg.err.Error())
+		m.dview.rng.err = termsafe.ErrorText(msg.err).String()
 		return nil
 	}
 	d := msg.diff

@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -56,5 +59,44 @@ func TestDrawHelpersTakeText(t *testing.T) {
 	}
 	if !isMarkdown(termsafe.PathText("docs/x.MD")) || isMarkdown(termsafe.PathText("x.go")) {
 		t.Error("isMarkdown")
+	}
+}
+
+// The one-line fields of readmodel keep a line break (the JSON is as before); the rows of the
+// cross-repo view fold it, so a branch or a title never draws a second line.
+func TestOneLineFieldsFoldBreaks(t *testing.T) {
+	t.Parallel()
+	evil := "a\x1b[2J‮b\nforged\r\nline"
+	c := &CrossModel{width: 120, height: 30}
+	now := time.Now()
+	row := readmodel.CrossRow{Repo: "r", Head: termsafe.VisibleText(evil), Title: termsafe.VisibleText(evil)}
+	other := readmodel.OtherPR{Repo: "r", Number: 1, Title: termsafe.VisibleText(evil), Author: termsafe.VisibleText(evil)}
+	for name, line := range map[string]string{
+		"changeLine": c.changeLine(row, now, 10, 200, nil, nil),
+		"otherLine":  c.otherLine(other, now, 10, 200, false, nil, nil),
+	} {
+		if strings.ContainsAny(line, "\n\r\x1b‮") || !strings.Contains(line, "forged") {
+			t.Errorf("%s = %q", name, line)
+		}
+	}
+}
+
+// The rows of the reviewers and the label of someone else's pull request take a Text or a
+// string; neither lets a terminal escape through.
+func TestReviewerTextAndTheirsLabelAreSafe(t *testing.T) {
+	t.Parallel()
+	const evil = "a\x1b]0;x\x07\x1b[2Jb‮c"
+	bad := func(name, s string) {
+		t.Helper()
+		if strings.ContainsAny(s, "\x1b\x07‮") {
+			t.Errorf("%s = %q", name, s)
+		}
+	}
+	bad("reviewerText(string)", reviewerText(evil, "agent", false, true, false, evil))
+	bad("reviewerText(Text)", reviewerText(termsafe.VisibleText(evil), "agent", true, false, true, termsafe.TextOf(evil).String()))
+	bad("theirsLabel(string)", theirsLabel(1, evil, evil))
+	bad("theirsLabel(Text)", theirsLabel(2, termsafe.VisibleText(evil), termsafe.VisibleText(evil)))
+	if got := theirsLabel(3, termsafe.VisibleText("o‮b"), termsafe.TextOf("t")); !strings.Contains(got, "⟨U+202E⟩") {
+		t.Errorf("theirsLabel shows no direction control: %q", got)
 	}
 }

@@ -151,7 +151,7 @@ func (m *Model) gotOrigin(msg originMsg) tea.Cmd {
 			continue
 		}
 		if msg.err != nil {
-			rv.origin = &readmodel.OriginCode{Missing: "元の位置のコードを読めませんでした: " + termsafe.String(msg.err.Error())}
+			rv.origin = &readmodel.OriginCode{Missing: "元の位置のコードを読めませんでした: " + termsafe.ErrorText(msg.err).String()}
 			continue
 		}
 		code := msg.code
@@ -253,7 +253,7 @@ func (m *Model) gotFixDiff(msg fixDiffMsg) tea.Cmd {
 		}
 		rv.fixBusy, rv.fixKey = "", msg.key
 		if msg.err != nil {
-			rv.fix, rv.fixErr = nil, termsafe.String(msg.err.Error())
+			rv.fix, rv.fixErr = nil, termsafe.ErrorText(msg.err).String()
 			continue
 		}
 		rv.fix, rv.fixErr = &d, ""
@@ -555,7 +555,7 @@ func (rv *responseView) sinceLines(m *Model, th readmodel.Thread, w int) []strin
 	}
 	var out []string
 	if n := rv.fix.Note; n != "" {
-		out = append(out, stDim.Render(cut("   ("+n+")", w-1)))
+		out = append(out, stDim.Render(cut("   ("+n.String()+")", w-1)))
 	}
 	body, more := diffLines(rv.fix.Files, w, 0, maxSinceBytes)
 	out = append(out, body...)

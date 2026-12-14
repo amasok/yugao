@@ -280,7 +280,7 @@ func TestEnglishLookupReviewerUnknownNameIsARowWithAReason(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unknown name: %v", err)
 	}
-	if row.CanPick() || !strings.Contains(row.Why, review.WhyNoUser.In(i18n.En)) || i18n.HasJapanese(row.Why) {
+	if row.CanPick() || !strings.Contains(row.Why.String(), review.WhyNoUser.In(i18n.En)) || i18n.HasJapanese(row.Why.String()) {
 		t.Errorf("row = %+v", row)
 	}
 }

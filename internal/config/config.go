@@ -43,7 +43,7 @@ func LoadFile(path string) (Config, error) {
 		return cfg, err
 	}
 	if err := toml.Unmarshal(b, &cfg); err != nil {
-		return settings.Default(), fmt.Errorf("parse %s: %s", path, termsafe.String(err.Error()))
+		return settings.Default(), fmt.Errorf("parse %s: %s", path, termsafe.ErrorText(err))
 	}
 	if err := validate(cfg); err != nil {
 		cfg.Agent.Command = nil // not run from settings that were refused
@@ -100,7 +100,7 @@ func validate(c Config) error {
 	// one and its name (quoted, 64 bytes) are in the error. Any organization's team may be
 	// listed; the screens offer those of the repository's owner.
 	if _, err := review.ParseReviewers(c.Review.Reviewers, "", review.MaxReviewerSettings); err != nil {
-		return fmt.Errorf("review.reviewers: %s", termsafe.String(err.Error()))
+		return fmt.Errorf("review.reviewers: %s", termsafe.ErrorText(err))
 	}
 	return validateAgent(c.Agent)
 }

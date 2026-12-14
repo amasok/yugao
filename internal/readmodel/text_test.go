@@ -58,7 +58,7 @@ func TestTextsInEnglish(t *testing.T) {
 	for _, r := range reasons {
 		for _, wt := range []string{"", "/work/tree"} {
 			g := GuideFor(r, wt, "main", "detail")
-			noJapanese(t, "guide "+string(r), g.Text)
+			noJapanese(t, "guide "+string(r), g.Text.String())
 			if g.Reason != string(r) {
 				t.Errorf("guide reason = %q, want %q", g.Reason, r)
 			}
@@ -89,7 +89,7 @@ func TestTextsInJapanese(t *testing.T) {
 	if got := GuideFor(outbox.FFRemoteMoved, "", "main", "").Text; got != "GitHub のブランチが進みました。もう一度 F を" {
 		t.Errorf("guide = %q", got)
 	}
-	if got := GuideFor(outbox.FFDirty, "", "main", "").Text; !strings.HasPrefix(got, "ブランチ main をチェックアウトした作業ツリー に commit") {
+	if got := GuideFor(outbox.FFDirty, "", "main", "").Text.String(); !strings.HasPrefix(got, "ブランチ main をチェックアウトした作業ツリー に commit") {
 		t.Errorf("guide = %q", got)
 	}
 	if PendingBodyWhy(&RespondPending{HasBody: true}) != MsgPendingHasBody {

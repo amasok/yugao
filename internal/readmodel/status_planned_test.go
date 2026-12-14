@@ -79,8 +79,8 @@ func TestStatusPlannedBoundsAndSafety(t *testing.T) {
 	if utf8.RuneCountInString(string(r.Branch)) != MaxPlannedBranch || strings.ContainsAny(string(r.Branch)+string(r.Worktree)+r.Repo, "\x1b\x07‮") {
 		t.Errorf("row = %q", r)
 	}
-	if strings.ContainsAny(p.Notes[0].Text, "\x1b\n") || !strings.HasPrefix(p.Notes[0].Text, "bad ") {
-		t.Errorf("note = %q", p.Notes[0].Text)
+	if strings.ContainsAny(p.Notes[0].Text.String(), "\x1b\n") || !strings.HasPrefix(p.Notes[0].Text.String(), "bad ") {
+		t.Errorf("note = %q", p.Notes[0].Text.String())
 	}
 	if len(p.Notes) != 1 {
 		t.Errorf("notes = %+v", p.Notes)
