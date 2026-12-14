@@ -33,7 +33,7 @@ yugao は、MCP サーバーからのエージェントの書き込み (コメ�
 - **THEN** 断られ、コメントを作らない
 
 ### Requirement: 状態の道具はそのリポジトリだけを読む
-MCP の `get_status` は引数 `reviews`・`planned`・`author` (`[mcp] repos` があれば `repo` も) だけを持ち、サーバーのリポジトリ (`repo` を渡せばそのリポジトリ) の store だけを読むだけの開き方で読み、CLI の `yugao status --json` と同じ形 (`mode` は `repo`) を返す (MUST)。外で起動したときの例外は「リポジトリの外で起動した MCP サーバー」。許していない登録したリポジトリの名前・変更・PR は返さない。store に書かず、書き込みの回数に数えない。
+MCP の `get_status` は引数 `reviews`・`planned`・`author` (`[mcp] repos` があれば `repo` も) だけを持ち、サーバーのリポジトリ (`repo` を渡せばそのリポジトリ) の store だけを読むだけの開き方で読み、CLI の `yugao status --json` と同じ形 (`mode` は `repo`) を返す (MUST)。外で起動したときの例外は「リポジトリの外で起動した MCP サーバー」。許していない登録したリポジトリの名前・変更・PR は返さない。store に書かず (`reviews` なしでは state のファイルも書かない)、書き込みの回数に数えない。
 根拠: 実装で書く (status-json の design 6a 章、status-reviews の design.md 1 章、cross-organize の design.md 6 章、mcp-repos の design-mcp.md 1 章)
 
 #### Scenario: CLI と同じ形
@@ -49,7 +49,7 @@ MCP の `get_status` は引数 `reviews`・`planned`・`author` (`[mcp] repos` �
 - **THEN** どれも書き込みの回数の上限に当たらずに返り、そのあいだ store の `data_version`・`user_version` と `yugao.db` の中身は変わらず、偽の GitHub には何も届かない
 
 ### Requirement: MCP に承認と送り出しの道具を出さない
-`yugao mcp` は、承認・送り出し・解決・開き直し・エージェントに渡す・取り戻す・送るものの選び・merge・早送りの道具を出さない (MUST)。GitHub に問い合わせるのは `sync_reviews`・`start_review` の `pr`・`get_status` の `reviews` の読みだけで、どの道具も GitHub に書かない。`propose_reviewers` の案も承認まで届かない。`get_approval` と `list_approvals` は読むだけ。`list_approvals` はサーバーのリポジトリ (`repo` を渡せばそのリポジトリ) だけ。
+`yugao mcp` は、承認・送り出し・解決・開き直し・エージェントに渡す・取り戻す・送るものの選び・merge・早送りの道具を出さない (MUST)。GitHub に問い合わせるのは `sync_reviews`・`start_review` の `pr`・`get_status` の `reviews` の読みだけで、どの道具も GitHub に書かない。`propose_reviewers` の案も承認まで届かない。`get_approval` と `list_approvals` は読むだけで、その出力を承認・却下・編集に使う道具はない。`list_approvals` はサーバーのリポジトリ (`repo` を渡せばそのリポジトリ) だけ。
 根拠: 実装で書く (ADR 0104・0108・0115、request-reviewers の design 7 章、approval-show の design 6 章、status-reviews の design.md 6 章、approval-list の design.md 7 章)
 
 #### Scenario: どの道具を呼んでも GitHub に書かない
@@ -99,12 +99,16 @@ MCP サーバーは、全体の登録を読む・書く道具、GitHub の owner
 - **THEN** `repos` は `[{"scope":"acme/api"}]` だけで、出力のどこにも `acme/old`・`acme/dup`・パスが出ず、標準エラーに `acme/old` と `acme/dup` を使わない旨が 1 回ずつ出る
 
 ### Requirement: 許す設定を確かめられるときだけ使う
-yugao は、次のどれかのとき `[mcp] repos` を空と同じにし、標準エラーにだけわけを 1 回出す (MUST): `config.toml` を自分のほかが書ける (読んだファイルの持ち主と権限)、`config.toml` (リンクの先を含む) が登録したリポジトリのどれかの作業ツリーか共通ディレクトリの中にある、設定のフォルダか state のフォルダが許したリポジトリ (とサーバーのリポジトリ) のどれかの中にある、101 件以上、形の違う名前 (`*`・owner だけ・パターンを含む) が 1 つでもある。
+yugao は、次のどれかのとき `[mcp] repos` を空と同じにし、標準エラーにだけわけを 1 回出す (MUST): `config.toml` を自分のほかが書ける (読んだファイルの持ち主と権限)、`config.toml` を読むまでに通ったリンクの場所か実体のどれかが、登録したリポジトリの作業ツリー・共通ディレクトリ・worktree の場所の中にある、設定のフォルダか state のフォルダが許したリポジトリ (とサーバーのリポジトリ) のどれかの中にある、101 件以上、形の違う名前 (`*`・owner だけ・パターンを含む) が 1 つでもある。
 根拠: 実装で書く (mcp-repos の design.md 1・6 章、Issue #170 の質問 6)
 
 #### Scenario: dotfiles のリポジトリの中の設定
 - **WHEN** `config.toml` を、登録したリポジトリ `acme/dotfiles` の中のファイルへのシンボリックリンクにし、そこに `[mcp] repos = ["acme/web"]` を書いて MCP サーバーを起動する
 - **THEN** `repo: "acme/web"` は許していない名前と同じ文で断られ、`list_repos` は空で、標準エラーに「config.toml が登録したリポジトリの中にあります」がパスなしで出る
+
+#### Scenario: リンクを重ねてすり抜ける
+- **WHEN** 登録した `acme/dotfiles` の中の `config.toml` を、さらに登録していないフォルダのファイルへのリンクにし、`~/.config/yugao/config.toml` はその `acme/dotfiles` の中のファイルへのリンクのままで起動する
+- **THEN** `repos` は使われない
 
 #### Scenario: まとめての指定
 - **WHEN** `repos = ["acme/api", "*"]` で起動する
@@ -127,7 +131,7 @@ yugao は、次のどれかのとき `[mcp] repos` を空と同じにし、標�
 - **THEN** 「repo を渡してください」の引数のエラーになる
 
 ### Requirement: 許したリポジトリの store は作るが移さない
-yugao は、`repo` で開くリポジトリの store が無ければ作り、版がこのビルドと違えば作らず移さずに断る (古い版は「利用者が TUI で開いて移すまで使えない」) (MUST)。開くときは、登録の `path` から見つけた共通ディレクトリと、git が見つけた共通ディレクトリが同じで、作業ツリーの `.git` がそのリポジトリのものであることを確かめ、違えば開かない。view か trigger のある store は開かない。サーバーのリポジトリは今までどおり起動のときに移す。
+yugao は、`repo` で開くリポジトリの store が無ければ書く道具のときだけ作り (読む道具は作らない)、版がこのビルドと違えば移さずに断る (MUST)。開くときのエラーは決まった文で返し、パスを出さない。開くときは、登録の `path` から見つけた共通ディレクトリと、git が見つけた共通ディレクトリが同じで、作業ツリーの `.git` がそのリポジトリのものであることを確かめ、違えば開かない。view か trigger のある store は開かない。サーバーのリポジトリは今までどおり起動のときに移す。
 根拠: 実装で書く (mcp-repos の design.md 3 章、Issue #170 の質問 2、ADR 0111 の 5)
 
 #### Scenario: 古い版の store
@@ -135,8 +139,8 @@ yugao は、`repo` で開くリポジトリの store が無ければ作り、版
 - **THEN** 断られ、store の `user_version` は変わらず、写し (`backups/`) も作られない
 
 #### Scenario: store が無い
-- **WHEN** 許したリポジトリに `.git/yugao` が無い状態で、`repo` を渡して `start_review` を呼ぶ
-- **THEN** store が作られ、変更がそこに書かれる
+- **WHEN** 許したリポジトリに `.git/yugao` が無い状態で、`repo` を渡して `get_review` を呼び、次に `start_review` を呼ぶ
+- **THEN** `get_review` は「まだ yugao の変更がありません」で断られて `.git/yugao` はできず、`start_review` で store が作られて変更がそこに書かれる
 
 #### Scenario: .git の付け替え
 - **WHEN** 許したリポジトリの `.git` を、ほかのリポジトリの `.git` へのシンボリックリンクにして、`repo` を渡して `get_review` を呼ぶ
