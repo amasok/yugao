@@ -20,6 +20,8 @@ type CrossChange struct {
 	PRState, ReviewDecision, Checks string
 	SyncedAt                        time.Time
 	HandedOffAt                     time.Time // the open round's
+	// Edit: a proposal of rewriting the pull request's title and body is there.
+	Edit bool
 }
 
 // CrossSummary is what the cross-repo view reads of one store: at most MaxCrossChanges

@@ -45,6 +45,9 @@ type Overview struct {
 	PRURL       termsafe.Text `json:"pr_url,omitempty"`
 	// PR is the pull request as the last sync read it (nil before the first).
 	PR *PRState `json:"pr,omitempty"`
+	// PREdit is the proposal of rewriting one's own published pull request's title and body
+	// (openspec/changes/pr-edit design-ui.md 1.1: the overview's line), nil when none.
+	PREdit *PREditState `json:"pr_edit,omitempty"`
 }
 
 // FromBoard shows c in the TUI's list.

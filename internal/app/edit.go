@@ -165,6 +165,13 @@ func editMatches(e *review.PREdit, p outbox.EditPayload) bool {
 // common start and end are shown removed, then added.
 const maxDiffCells = 1 << 20
 
+// EditDiff is the lines of before to after as a rewrite's screen shows them (the TUI's
+// writing again on GitHub's text, design-ui.md 1.2): kept, removed and added, with their
+// counts.
+func EditDiff(before, after string) (lines []readmodel.EditLine, added, removed int) {
+	return lineDiff(before, after)
+}
+
 // lineDiff is the lines of before to after: kept, removed and added, with their counts.
 func lineDiff(before, after string) (out []readmodel.EditLine, added, removed int) {
 	a, b := strings.Split(before, "\n"), strings.Split(after, "\n")

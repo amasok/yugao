@@ -389,6 +389,10 @@ func (c *CrossModel) changeLine(r readmodel.CrossRow, now time.Time, nw, w int, 
 	}
 	extra += c.noteText(notes[rk+"\x00"+r.ChangeID], now)
 	branch := oneLine(r.Head) + " → " + oneLine(r.Base)
+	if r.Edit {
+		// A proposal of rewriting the pull request's title and body (E on the overview).
+		branch = "✎ " + branch
+	}
 	cw := 30
 	if w >= 120 {
 		cw = 50

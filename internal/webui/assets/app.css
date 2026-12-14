@@ -22,3 +22,6 @@ pre { white-space: pre-wrap; word-break: break-word; background: #f8f8f8; paddin
 .scope { color: #335; min-width: 9em; }
 .screens li.target { outline: 2px solid #36c; }
 #sections-more { color: #666; }
+.diff .add { color: #164; background: #e6ffec; display: block; }
+.diff .del { color: #a33; background: #ffebe9; display: block; }
+.diff .keep { display: block; }

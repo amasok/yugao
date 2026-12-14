@@ -30,6 +30,9 @@ const (
 	// inAsk is a question to the agent of [agent] (A, openspec/changes/archive/2026-12-06-ask-agent design.md
 	// 6 章): ctrl+s asks it (agentask.go), nothing is saved.
 	inAsk
+	// inPREdit is the proposal of rewriting a published pull request's title and body (e on
+	// the screen of a rewrite, edit.go): written as the user's, sent only once approved.
+	inPREdit
 )
 
 // inputState is the comment being written: a textarea on the lower half of the screen
@@ -41,7 +44,8 @@ type inputState struct {
 	comment string // inEdit: the draft
 	thread  string // inReply: the thread
 	target  app.CommentInput
-	change  string        // inDescription: the change
+	change  string        // inDescription, inPREdit: the change
+	edit    editBase      // inPREdit: what saving compares with
 	header  string        // where it is written ("" for a comment)
 	ask     app.AskTarget // inAsk: what is asked about (title says it)
 	// fromAsk is the question whose answer the reply was opened with (d on the answer's screen; 0: none):
@@ -72,6 +76,10 @@ func (in *inputState) body() string {
 	}
 	return in.raw
 }
+
+// describes reports whether the input is a title and a body (the first line, a blank line,
+// the body).
+func (in *inputState) describes() bool { return in.kind == inDescription || in.kind == inPREdit }
 
 // changed reports whether something was written since the input opened.
 func (in *inputState) changed() bool { return in.body() != in.initial }
@@ -288,6 +296,9 @@ func (m *Model) save() tea.Cmd {
 	if in.kind == inDescription {
 		return m.saveDescription(body)
 	}
+	if in.kind == inPREdit {
+		return m.savePREdit(body)
+	}
 	if in.kind == inAsk {
 		cmd, ok := m.startAsk(in.ask, in.title, body)
 		if ok {
@@ -417,7 +428,7 @@ func (m *Model) editorDone(msg editorDoneMsg) tea.Cmd {
 	}
 	defer f.Close()
 	limit := maxEditorBytes
-	if in.kind == inDescription {
+	if in.describes() {
 		limit = maxDescriptionEditorBytes
 	}
 	b, err := io.ReadAll(io.LimitReader(f, int64(limit)))
@@ -427,7 +438,7 @@ func (m *Model) editorDone(msg editorDoneMsg) tea.Cmd {
 	}
 	if len(b) >= limit {
 		// Too long: keep what was there, rather than a cut text that might then fit.
-		if in.kind == inDescription {
+		if in.describes() {
 			m.setErr(review.ErrDescription)
 		} else {
 			m.setErr(review.ValidateCommentBody(string(b)))
