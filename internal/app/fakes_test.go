@@ -107,7 +107,9 @@ type fakeGit struct {
 	runs       []outbox.PushRun
 	runsErr    error
 	taskFile   outbox.TaskFile
-	taskErr    error // outbox.ErrNoTaskFile when there is none (newGit)
+	taskErr    error      // outbox.ErrNoTaskFile when there is none (newGit)
+	checkErr   error      // CheckObjects fails so (an object that does not match its id)
+	checked    [][]string // what CheckObjects was asked: base, head, from…
 
 	diff    []anchor.File
 	diffErr error
@@ -413,6 +415,15 @@ func (g *fakeGit) PushRuns(context.Context, string) ([]outbox.PushRun, error) {
 func (g *fakeGit) TaskFile(context.Context, string) (outbox.TaskFile, error) {
 	g.call()
 	return g.taskFile, g.taskErr
+}
+
+// CheckObjects records what it was asked to check, and fails with checkErr. It is not
+// counted in calls: it reads what the other methods read already.
+func (g *fakeGit) CheckObjects(_ context.Context, base, head string, from ...string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.checked = append(g.checked, append([]string{base, head}, from...))
+	return g.checkErr
 }
 
 // ---- GitHub and the remote (ghsync: Remote, PRReader) ----

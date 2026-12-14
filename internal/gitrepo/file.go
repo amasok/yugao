@@ -2,7 +2,6 @@ package gitrepo
 
 import (
 	"context"
-	"errors"
 	"strconv"
 	"strings"
 
@@ -46,15 +45,19 @@ func (r *Repo) FileSize(ctx context.Context, oid, path string) (int64, error) {
 
 // File is path in commit oid as git keeps it (git cat-file blob: no text conversion, no
 // filters), at most limit bytes: a longer one is ErrFileTooLarge. Something that is not a
-// file (a directory, a submodule) is an error.
+// file (a directory, a submodule) is an error. The commit, the trees on the way and the
+// blob are each read and hashed again (verifiedFile, ADR 0100): what it gives is what the
+// commit's id names, or ErrObjectMismatch.
 func (r *Repo) File(ctx context.Context, oid, path string, limit int) ([]byte, error) {
-	spec, err := blobSpec(oid, path)
-	if err != nil {
+	if _, err := blobSpec(oid, path); err != nil {
 		return nil, err
 	}
-	out, err := run(ctx, r.env, r.common, limit, "--git-dir="+r.common, "cat-file", "blob", spec)
-	if errors.Is(err, ErrTooLarge) {
-		return nil, ErrFileTooLarge
+	if limit < 0 {
+		limit = 0
 	}
-	return out, err
+	out, err := r.verifiedFile(ctx, oid, path, limit)
+	if err != nil {
+		return nil, r.missing(ctx, err)
+	}
+	return out, nil
 }

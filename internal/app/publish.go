@@ -57,6 +57,12 @@ type PublishGit interface {
 	// (openspec/changes/archive/2026-12-05-asana-task-linkdesign.md 2・3 章): outbox.ErrNoTaskFile when there
 	// is none to read, an *outbox.TaskFileError when it is there and may not be read.
 	TaskFile(ctx context.Context, branch string) (outbox.TaskFile, error)
+	// CheckObjects reads again the objects of head that its merge base with the
+	// remote-tracking base does not have, the commits from base down to it, and those of
+	// head that each of from does not have, and checks each hashes to its id (ADR 0100):
+	// git itself does not, and the sandbox can write .git's objects. An error refuses the
+	// screen, the approval and the send alike; past its limits it is an error too.
+	CheckObjects(ctx context.Context, base, head string, from ...string) error
 }
 
 // Signer signs an approval's operations with a key only the host has, and checks them
@@ -401,6 +407,11 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 	}
 	f.BaseOID = base
 	if f.HeadOID, err = p.git.BranchOID(ctx, c.HeadBranch); err != nil {
+		return f, nil, err
+	}
+	// The fingerprint binds the ids only: what the screen shows of them, and what the push
+	// sends, must be their content (the screen lists the commits from the change's base).
+	if err := p.git.CheckObjects(ctx, f.BaseOID, f.HeadOID, c.BaseOID); err != nil {
 		return f, nil, err
 	}
 	runs, err := p.git.PushRuns(ctx, m.Remote)

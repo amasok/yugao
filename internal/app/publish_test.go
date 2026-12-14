@@ -336,6 +336,48 @@ func TestPublishHeldAfterApproval(t *testing.T) {
 	}
 }
 
+// The objects the approval shows and sends are checked against their ids (ADR 0100): a
+// forged one refuses the screen, and, found after the approval, holds the send.
+func TestPublishObjectsChecked(t *testing.T) {
+	t.Parallel()
+	forged := errors.New("an object does not match its id")
+	t.Run("screen", func(t *testing.T) {
+		t.Parallel()
+		f := newPubFix(t)
+		p := f.prepare(t)
+		f.git.mu.Lock()
+		checked := f.git.checked
+		f.git.mu.Unlock()
+		if len(checked) == 0 || checked[0][0] != p.BaseOID || checked[0][1] != p.HeadOID {
+			t.Errorf("checked = %v, want the tracking base and the head of the screen", checked)
+		}
+		f.git.mu.Lock()
+		f.git.checkErr = forged
+		f.git.mu.Unlock()
+		if _, err := f.publish.Prepare(context.Background(), pubUser, f.change, false); !errors.Is(err, forged) {
+			t.Errorf("prepare = %v, want the check's error", err)
+		}
+	})
+	t.Run("send", func(t *testing.T) {
+		t.Parallel()
+		f := newPubFix(t)
+		f.approve(t)
+		f.git.mu.Lock()
+		f.git.checkErr = forged
+		f.git.mu.Unlock()
+		r := f.send(t)
+		if r.Sent != 0 {
+			t.Errorf("send = %+v", r)
+		}
+		if got := f.states(t); got != "held,pending" {
+			t.Errorf("ops = %s", got)
+		}
+		if f.remote.writes() != 0 {
+			t.Error("something was sent")
+		}
+	})
+}
+
 func TestPublishHeldThenApprovedAgain(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

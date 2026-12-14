@@ -19,10 +19,16 @@ var ErrDiffTooLarge = anchor.ErrDiffTooLarge
 
 // Diff is the diff of base..head, parsed. git runs no external diff and no text
 // conversion whatever the repository's settings say, and the output's form is fixed on the
-// command line (prefixes, no colour, plain submodule lines).
+// command line (prefixes, no colour, plain submodule lines). Every object the diff reads
+// (both commits, their trees, both sides of each path that differs) is first read and
+// hashed again (checkDiff, ADR 0100): one whose content is not its id's is
+// ErrObjectMismatch, and no diff.
 func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, error) {
 	if !review.ValidOID(base) || !review.ValidOID(head) {
 		return nil, i18n.Errorf(tBadOID)
+	}
+	if err := r.checkDiff(ctx, base, head); err != nil {
+		return nil, err
 	}
 	out, err := run(ctx, r.env, r.common, maxDiffOutput,
 		"--git-dir="+r.common, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--unified=3",
