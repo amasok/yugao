@@ -60,7 +60,7 @@ func (c *Cross) round(repos []string) []string {
 // the round is not all of repos, gives read with what the last readings gave of the rest.
 // What is kept of a repository no longer registered is dropped.
 func (c *Cross) mergeRound(read review.OthersRead, round, repos []string, now time.Time) review.OthersRead {
-	inRound := map[string]bool{}
+	inRound, carried := map[string]bool{}, map[string]bool{}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, r := range round {
@@ -78,6 +78,12 @@ func (c *Cross) mergeRound(read review.OthersRead, round, repos []string, now ti
 				p.mine = append(p.mine, m)
 			}
 		}
+		// A repository whose list could not be read now keeps the pull requests its last
+		// reading gave (with the note of why), until it is read again.
+		if old, ok := c.othersParts[k]; ok && p.hasErr && len(p.prs) == 0 && len(p.mine) == 0 {
+			p.prs, p.mine = old.prs, old.mine
+			carried[k] = true
+		}
 		c.othersParts[k], c.othersReadAt[k] = p, now
 	}
 	registered := map[string]bool{}
@@ -94,7 +100,7 @@ func (c *Cross) mergeRound(read review.OthersRead, round, repos []string, now ti
 			delete(c.othersReadAt, k)
 		}
 	}
-	if len(round) == len(repos) {
+	if len(round) == len(repos) && len(carried) == 0 {
 		return read
 	}
 	out := read
@@ -104,6 +110,11 @@ func (c *Cross) mergeRound(read review.OthersRead, round, repos []string, now ti
 	for _, r := range repos {
 		k := strings.ToLower(r)
 		p, ok := c.othersParts[k]
+		if carried[k] {
+			out.PRs = append(out.PRs, p.prs...)
+			out.Mine = append(out.Mine, p.mine...)
+			continue
+		}
 		if inRound[k] || !ok {
 			continue
 		}

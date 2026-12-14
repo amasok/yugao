@@ -22,6 +22,46 @@ type roundOthers struct {
 	spend  int
 	err    error
 	rate   review.GitHubRate
+	// failing are the repositories whose lists fail (a RepoErrs entry, no PRs).
+	failing map[string]bool
+}
+
+// A repository whose list fails for a time keeps the pull requests of its last reading,
+// with the note of why, in a round of all (≤100) and in a round of some.
+func TestOthersRoundKeepsPRsOfAFailedList(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{5, 150} {
+		others := &roundOthers{spend: 1}
+		clock := newClock(t0)
+		c := NewCross(manyRepos(n), nil, others, nil, clock)
+		if _, err := c.Others(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		clock.add(othersGap)
+		if n > othersRound { // read the rest, so that acme/r000 is next
+			if _, err := c.Others(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			clock.add(othersGap)
+		}
+		others.mu.Lock()
+		others.failing = map[string]bool{"acme/r000": true}
+		others.mu.Unlock()
+		got, err := c.Others(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		found, noted := false, false
+		for _, p := range got.PRs {
+			found = found || p.Repo == "acme/r000"
+		}
+		for _, nt := range got.Notes {
+			noted = noted || nt.Repo == "acme/r000"
+		}
+		if !found || !noted {
+			t.Errorf("%d repos: the failed repository's PR kept %v, noted %v", n, found, noted)
+		}
+	}
 }
 
 func (o *roundOthers) Read(_ context.Context, repos []string, _ bool) (review.OthersRead, review.GitHubRate, error) {
@@ -33,6 +73,10 @@ func (o *roundOthers) Read(_ context.Context, repos []string, _ bool) (review.Ot
 		return read, o.rate, o.err
 	}
 	for i, r := range repos {
+		if o.failing[r] {
+			read.RepoErrs[r] = "HTTP 502"
+			continue
+		}
 		read.PRs = append(read.PRs, review.OtherPR{Repo: r, Number: len(o.rounds), Title: "t", Author: "bob",
 			Ask: review.AskNone, UpdatedAt: t0.Add(time.Duration(i) * time.Minute)})
 	}

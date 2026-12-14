@@ -162,7 +162,9 @@ func (s *RepoSearch) Search(ctx context.Context, query string, withArchived bool
 	}
 	var oe *review.OwnerReadError
 	if errors.As(err, &oe) {
-		s.keep(key, keptSearch{at: now, err: oe})
+		if !oe.SSO { // an SSO refused may be let in at once (gh auth refresh)
+			s.keep(key, keptSearch{at: now, err: oe})
+		}
 		return readmodel.OwnerRepos{}, oe
 	}
 	if err != nil {

@@ -111,6 +111,25 @@ func TestRepoSearchKeepsNotFound(t *testing.T) {
 	}
 }
 
+// An SSO refusal is not kept: after gh auth refresh, the owner is read at once.
+func TestRepoSearchDoesNotKeepSSO(t *testing.T) {
+	t.Parallel()
+	r := &fakeOwnerReader{err: &review.OwnerReadError{Name: "acme", SSO: true}}
+	s := NewRepoSearch(r, newClock(t0), nil)
+	if _, err := s.Search(context.Background(), "acme", false); err == nil {
+		t.Fatal("no error")
+	}
+	r.mu.Lock()
+	r.err, r.got = nil, acmeRepos()
+	r.mu.Unlock()
+	if _, err := s.Search(context.Background(), "acme", false); err != nil {
+		t.Fatalf("after the SSO was let in: %v", err)
+	}
+	if r.count() != 2 {
+		t.Errorf("asked %d times", r.count())
+	}
+}
+
 // GitHub's rate limit met by the search pauses the cross-repo view's readings, and the
 // other way round.
 func TestRepoSearchSharesThePause(t *testing.T) {
