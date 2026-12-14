@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 	"unicode"
+
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The rows of the status's reviews (ReviewsOf) attacked, moved from wire (#137): what
@@ -30,7 +32,7 @@ func TestAttackStatusReviewsHostileReviewingChange(t *testing.T) {
 		Theirs:         map[int]string{7: "\x1b[31mid‮" + long, 8: "", 9: "ok"},
 		TheirsAwaiting: map[int]int{7: 1 << 40, 9: -5}}}
 	o := Others{ReadAt: time.Now(), PRs: []OtherPR{
-		{Repo: "repo", Number: 7, Title: "\x1b[31ma" + strings.Repeat("t", 1000), Author: "x‮" + long, Ask: "direct"},
+		{Repo: "repo", Number: 7, Title: termsafe.Text("\x1b[31ma" + strings.Repeat("t", 1000)), Author: termsafe.Text("x‮" + long), Ask: "direct"},
 		{Repo: "repo", Number: 8, Title: "b", Author: "y", Ask: "weird"},
 		{Repo: "repo", Number: 9, Title: "c", Author: "z", Ask: "none"}}}
 	r := ReviewsOf(o, repos)
@@ -58,11 +60,11 @@ func TestAttackStatusReviewsManyAndBigRows(t *testing.T) {
 	big := strings.Repeat("𠮷", 1000)
 	var prs []OtherPR
 	for i := 0; i < 600; i++ {
-		var teams []string
+		var teams []termsafe.Text
 		for j := 0; j < 50; j++ {
-			teams = append(teams, big)
+			teams = append(teams, termsafe.Text(big))
 		}
-		prs = append(prs, OtherPR{Repo: "repo", Number: i + 1, Title: big, Author: big, Ask: "team", Teams: teams})
+		prs = append(prs, OtherPR{Repo: "repo", Number: i + 1, Title: termsafe.Text(big), Author: termsafe.Text(big), Ask: "team", Teams: teams})
 	}
 	r := ReviewsOf(Others{ReadAt: time.Now(), PRs: prs}, nil)
 	b, _ := json.Marshal(r)

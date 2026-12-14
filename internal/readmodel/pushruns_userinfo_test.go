@@ -39,12 +39,12 @@ func TestPushRunsHideUserinfo(t *testing.T) {
 			t.Fatalf("%s: runs = %v", c.name, runs)
 		}
 		r := runs[0]
-		for _, s := range []string{r.Name, r.Value, r.Origin} {
+		for _, s := range []string{string(r.Name), string(r.Value), string(r.Origin)} {
 			if strings.Contains(s, "s3cr") {
 				t.Errorf("%s = %q: a secret shown in %q", c.name, c.value, s)
 			}
 		}
-		if c.want != "" && r.Value != c.want {
+		if c.want != "" && string(r.Value) != c.want {
 			t.Errorf("%s = %q: value %q, want %q", c.name, c.value, r.Value, c.want)
 		}
 	}
@@ -55,7 +55,7 @@ func TestPushRunsKeepAt(t *testing.T) {
 	name := "includeIf.hasconfig:remote.*.url:git@github.com:org/**.path"
 	origin := "file:~/Library/CloudStorage/GoogleDrive-me@example.com/My Drive/repo/.git/config"
 	runs, _ := FromPushRuns([]outbox.PushRun{{Kind: outbox.RunConfig, Name: name, Value: "~/x", Scope: "local", Origin: origin}}, "", "", "")
-	if len(runs) != 1 || runs[0].Name != name || runs[0].Origin != origin {
+	if len(runs) != 1 || string(runs[0].Name) != name || string(runs[0].Origin) != origin {
 		t.Errorf("runs = %+v", runs)
 	}
 }

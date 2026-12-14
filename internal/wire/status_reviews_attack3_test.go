@@ -103,7 +103,7 @@ func TestAttackStatusReviewsTeamSearchForbidden(t *testing.T) {
 	if r.DirectNote != "" {
 		t.Errorf("direct_note = %q", r.DirectNote)
 	}
-	if hostile(r.TeamNote) {
+	if hostile(r.TeamNote.String()) {
 		t.Errorf("team_note = %q", r.TeamNote)
 	}
 }

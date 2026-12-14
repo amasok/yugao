@@ -348,7 +348,7 @@ func (m *Model) open(id string) tea.Cmd {
 
 func (m *Model) setStatus(s string) { m.status, m.isErr = s, false }
 
-func (m *Model) setErr(err error) { m.status, m.isErr = termsafe.String(err.Error()), true }
+func (m *Model) setErr(err error) { m.status, m.isErr = termsafe.ErrorText(err).String(), true }
 
 // Update handles a message, then starts drawing the Markdown the screen wants.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -448,7 +448,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.loadGit(false)
 		}
 		if msg.err != nil {
-			m.gitErr = termsafe.String(msg.err.Error())
+			m.gitErr = termsafe.ErrorText(msg.err).String()
 			m.gitKey = msg.key
 			return m, nil
 		}
@@ -551,7 +551,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pubDiffMsg:
 		if ps := viewOf[*pubView](m); ps != nil {
 			if msg.err != nil {
-				ps.diffErr = termsafe.String(msg.err.Error())
+				ps.diffErr = termsafe.ErrorText(msg.err).String()
 			} else {
 				d := msg.d
 				ps.diff = &d
@@ -595,7 +595,7 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 			if m.tookBack[it.ID] {
 				delete(m.tookBack, it.ID)
 			} else {
-				m.banner = "エージェントがレビューを頼みました (ラウンド " + itoa(it.Round) + ") ─ " + it.Head
+				m.banner = "エージェントがレビューを頼みました (ラウンド " + itoa(it.Round) + ") ─ " + oneLine(it.Head)
 				// The hand-off the status told of is over; anything else it says (an
 				// error, another change's news) stays.
 				if !m.isErr && m.status == handedOff {

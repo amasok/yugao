@@ -43,7 +43,7 @@ func (*threadsView) title(m *Model) string {
 	if m.ov == nil {
 		return "スレッド"
 	}
-	return m.ov.Head + " → " + m.ov.Base + "  スレッド (" + itoa(len(m.ov.Threads)) + ")"
+	return oneLine(m.ov.Head) + " → " + oneLine(m.ov.Base) + "  スレッド (" + itoa(len(m.ov.Threads)) + ")"
 }
 
 func (*threadsView) keys(*Model) string {
@@ -245,17 +245,17 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 	}
 	for _, c := range th.Comments {
 		out = append(out, " "+cut(commentHead(c), w-2))
-		out = append(out, m.mdLines(c.Body, "   ", w-1, rawMD[*threadView](m))...)
+		out = append(out, mdLines(m, c.Body, "   ", w-1, rawMD[*threadView](m))...)
 	}
 	// The draft to GitHub (a line draft of the review of another person's pull request,
 	// written by the agent or the user): shown as not sent (#81). S sends it.
 	if head := ghDraftHead(th); head != "" {
 		r := ghDraft(th)
 		out = append(out, " "+cut(head, w-2))
-		if parts := review.HiddenParts(r.Body); len(parts) > 0 {
+		if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
 			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(parts), w-1)))
 		}
-		out = append(out, m.mdLines(r.Body, "   ", w-1, rawMD[*threadView](m))...)
+		out = append(out, mdLines(m, r.Body, "   ", w-1, rawMD[*threadView](m))...)
 		if th.Draft() != nil {
 			out = append(out, stDim.Render(cut("   (S のレビューの確認の画面で、送るに入れて送ります)", w-1)))
 		}
@@ -269,7 +269,7 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 func (m *Model) threadHeader(th readmodel.Thread) string {
 	s := short(th.ID) + "  "
 	if a := th.Anchor; a != nil {
-		s += a.Path + ":" + itoa(a.StartLine)
+		s += oneLine(a.Path) + ":" + itoa(a.StartLine)
 		if a.Line != a.StartLine {
 			s += "-" + itoa(a.Line)
 		}
@@ -283,7 +283,7 @@ func (m *Model) threadHeader(th readmodel.Thread) string {
 				s += shortOID(m.ov.HeadOID) + " の "
 			}
 			if a.Current.Path != a.Path {
-				s += a.Current.Path + " "
+				s += oneLine(a.Current.Path) + " "
 			}
 			s += itoa(a.Current.Line) + " 行"
 		}
@@ -336,7 +336,7 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 			m.setStatus("直せる下書きがありません")
 			return nil
 		}
-		return m.openInput(inputState{kind: inEdit, comment: d.ID, title: "下書きを直す (" + short(id) + ")", initial: d.Body})
+		return m.openInput(inputState{kind: inEdit, comment: d.ID, title: "下書きを直す (" + short(id) + ")", initial: d.Body.String()})
 	case "D":
 		d := myDraft(*th)
 		if d == nil {

@@ -37,7 +37,7 @@ func TestAttackRespondBodyChangedAfterApprovalSaysSo(t *testing.T) {
 	held := ""
 	for _, o := range f.ops(t) {
 		if o.Kind == string(outbox.KindReviewBody) {
-			held = o.State + ":" + o.Message
+			held = o.State + ":" + string(o.Message)
 		}
 	}
 	if !strings.HasPrefix(held, "held:承認したあとに内容が変わりました") {
@@ -60,7 +60,7 @@ func TestAttackRespondBodyUnchangedKeepsOldReason(t *testing.T) {
 	f.pulls.SetPending(1, &fakegithub.Pending{ID: "PRR_b"})
 	f.send(t)
 	for _, o := range f.ops(t) {
-		if o.Kind == string(outbox.KindReviewBody) && o.State == "held" && o.Message != outbox.ErrPendingNoBody.In(i18n.Ja) {
+		if o.Kind == string(outbox.KindReviewBody) && o.State == "held" && string(o.Message) != outbox.ErrPendingNoBody.In(i18n.Ja) {
 			t.Errorf("reason = %q", o.Message)
 		}
 	}

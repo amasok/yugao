@@ -393,7 +393,7 @@ func TestAttackMineUntrustedStringsInDBAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !termsafe.Safe(ov2.Title) || strings.ContainsAny(ov2.Title, "\x1b\x00\x07\u202e\u200b\U000e0041") {
+	if !termsafe.Safe(string(ov2.Title)) || strings.ContainsAny(string(ov2.Title), "\x1b\x00\x07\u202e\u200b\U000e0041") {
 		t.Errorf("unsafe stored title: %q", ov2.Title)
 	}
 
@@ -405,7 +405,7 @@ func TestAttackMineUntrustedStringsInDBAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len([]rune(ov3.Title)) > review.MaxTitleRunes || !termsafe.Safe(ov3.Title) {
+	if len([]rune(ov3.Title)) > review.MaxTitleRunes || !termsafe.Safe(string(ov3.Title)) {
 		t.Errorf("oversized title leaked: runes=%d title=%q", len([]rune(ov3.Title)), ov3.Title)
 	}
 

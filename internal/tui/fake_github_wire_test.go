@@ -54,9 +54,9 @@ func wireSide(t *testing.T) *ghSide {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.tui.Publish.Approve(ctx, me, app.ApproveInput{Change: pv.ChangeID, Repo: pv.Repo, Head: pv.Head, Base: pv.Base,
-			PushURL: pv.PushURL, BaseOID: pv.BaseOID, HeadOID: pv.HeadOID, Title: pv.Title, Body: pv.Body, ViewerID: pv.ViewerID,
-			Viewer: pv.Viewer, RepoID: pv.RepoID, PushRuns: pv.PushRunsOf}); err != nil {
+		if _, err := f.tui.Publish.Approve(ctx, me, app.ApproveInput{Change: pv.ChangeID, Repo: string(pv.Repo), Head: string(pv.Head), Base: string(pv.Base),
+			PushURL: string(pv.PushURL), BaseOID: pv.BaseOID, HeadOID: pv.HeadOID, Title: string(pv.Title), Body: string(pv.Body), ViewerID: pv.ViewerID,
+			Viewer: string(pv.Viewer), RepoID: pv.RepoID, PushRuns: pv.PushRunsOf}); err != nil {
 			t.Fatal(err)
 		}
 		if res, err := f.tui.Publish.Send(ctx); err != nil || res.PRNumber != 1 {

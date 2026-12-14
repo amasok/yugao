@@ -30,6 +30,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -182,7 +183,7 @@ func safeError(err error) error {
 // it wraps.
 type wrappedSafe struct{ err error }
 
-func (e wrappedSafe) Error() string { return termsafe.String(e.err.Error()) }
+func (e wrappedSafe) Error() string { return termsafe.ErrorText(e.err).String() }
 func (e wrappedSafe) Unwrap() error { return e.err }
 
 // callWindow counts calls in the last hour.
@@ -296,12 +297,12 @@ func result(v any, limit int) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// toolError words err for the agent in l (i18n.Message), with the argument it is about,
-// terminal-safe.
+// toolError words err for the agent in l (readmodel.MessageText, the exit of the errors
+// shown), with the argument it is about, terminal-safe.
 func toolError(l i18n.Lang, err error) error {
 	var ie *app.InputError
 	if errors.As(err, &ie) {
-		return errors.New(termsafe.String(ie.Field + ": " + i18n.Message(l, ie.Err)))
+		return errors.New(termsafe.TextOf(ie.Field + ": " + i18n.Message(l, ie.Err)).String())
 	}
-	return errors.New(termsafe.String(i18n.Message(l, err)))
+	return errors.New(readmodel.MessageText(l, err).String())
 }

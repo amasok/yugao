@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -451,13 +452,13 @@ func previewOf(t *testing.T, src string, f readmodel.DiffFile, ths ...readmodel.
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.pview = &previewView{path: f.Path, doc: doc}
+	m.pview = &previewView{path: termsafe.Text(f.Path), doc: doc}
 	m.pushView(m.pview)
 	return m, screenOf(m)
 }
 
 func cmt(body string) readmodel.Comment {
-	return readmodel.Comment{ID: "cm_" + body, Body: body, AuthorKind: "user"}
+	return readmodel.Comment{ID: "cm_" + body, Body: termsafe.Text(body), AuthorKind: "user"}
 }
 
 // Lines removed before the first line of the file show above the first block, and lines
@@ -560,7 +561,7 @@ func TestPreviewFileKinds(t *testing.T) {
 		path, status string
 		ok           bool
 	}{{"a.MD", "modified", true}, {"a.Markdown", "added", true}, {"a.md.txt", "modified", false}, {"md", "modified", false}, {".md", "modified", true}, {"a.md", "deleted", false}} {
-		f := readmodel.DiffFile{Path: tc.path, Status: tc.status}
+		f := readmodel.DiffFile{Path: termsafe.Text(tc.path), Status: tc.status}
 		m := diffModel([]readmodel.DiffFile{f})
 		cmd := m.openPreview()
 		if (cmd != nil) != tc.ok {
@@ -607,7 +608,7 @@ func TestPreviewRereadsAtMostTwice(t *testing.T) {
 func TestPreviewRefusesOddNames(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"a⟨U+001B⟩.md", "a⟨U+202E⟩.md", "a⟨U+000A⟩b.md", "a⟨U+E0041⟩.md"} { // as readmodel shows them
-		m := diffModel([]readmodel.DiffFile{{Path: name, Status: "modified", PathAltered: true}})
+		m := diffModel([]readmodel.DiffFile{{Path: termsafe.Text(name), Status: "modified", PathAltered: true}})
 		m.opt.Query = nil // a read would crash: nothing may be read
 		func() {
 			defer func() {

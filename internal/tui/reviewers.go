@@ -110,7 +110,7 @@ func sourceMark(source string) string {
 
 // reviewerLine is one reviewer's row of w cells, the cursor's (cur) reversed and the ones
 // that cannot be picked dimmed.
-func reviewerLine(name, source string, team, selected, canPick bool, why string, cur bool, w int) string {
+func reviewerLine[S ~string](name S, source string, team, selected, canPick bool, why string, cur bool, w int) string {
 	line := reviewerText(name, source, team, selected, canPick, why)
 	switch {
 	case cur:
@@ -123,7 +123,8 @@ func reviewerLine(name, source string, team, selected, canPick bool, why string,
 
 // reviewerText is one reviewer's row: the box (none when it cannot be picked), the name,
 // where it comes from, whether it is a team, and why it cannot be picked.
-func reviewerText(name, source string, team, selected, canPick bool, why string) string {
+// name is a termsafe.Text (drawn as it is), or a string of a preview not made a Text yet.
+func reviewerText[S ~string](name S, source string, team, selected, canPick bool, why string) string {
 	box := "    "
 	if canPick {
 		box = check(selected) + " "
@@ -132,7 +133,7 @@ func reviewerText(name, source string, team, selected, canPick bool, why string)
 	if team {
 		kind = "チーム"
 	}
-	line := "  " + box + fit(termsafe.String(name), 22) + " " + fit(sourceMark(source), 14) + " " + fit(kind, 7)
+	line := "  " + box + fit(shown(name), 22) + " " + fit(sourceMark(source), 14) + " " + fit(kind, 7)
 	if why != "" {
 		line += " " + termsafe.String(why)
 	}
@@ -144,7 +145,7 @@ func reviewerText(name, source string, team, selected, canPick bool, why string)
 func typedName(s string) (review.ReviewerName, error) {
 	n, err := review.ParseReviewerName(s)
 	if err != nil {
-		return n, errors.New(termsafe.String((&review.ReviewerError{Name: review.ShowName(s), Err: err}).Error()))
+		return n, errors.New(termsafe.ErrorText(&review.ReviewerError{Name: review.ShowName(s), Err: err}).String())
 	}
 	return n, nil
 }
@@ -167,7 +168,7 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 	}
 	in.busy = false
 	if msg.err != nil {
-		in.err = termsafe.String(msg.err.Error())
+		in.err = termsafe.ErrorText(msg.err).String()
 		return
 	}
 	r := msg.row
@@ -176,34 +177,34 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 		ss.add = nil
 		for i := range ss.pv.Reviewers {
 			x := &ss.pv.Reviewers[i]
-			if x.Team == r.Team && strings.EqualFold(x.Login, r.Name) {
+			if x.Team == r.Team && strings.EqualFold(x.Login, r.Name.String()) {
 				if x.CanPick() {
 					x.Selected = true
 				}
-				m.setStatus("足しました: " + termsafe.String(r.Name))
+				m.setStatus("足しました: " + oneLine(r.Name))
 				return
 			}
 		}
-		ss.pv.Reviewers = append(ss.pv.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: r.Name, Team: r.Team,
-			Source: r.Source, Selected: r.Selected && r.CanPick(), Why: r.Why})
-		m.setStatus("足しました: " + termsafe.String(r.Name))
+		ss.pv.Reviewers = append(ss.pv.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: r.Name.String(), Team: r.Team,
+			Source: r.Source, Selected: r.Selected && r.CanPick(), Why: r.Why.String()})
+		m.setStatus("足しました: " + oneLine(r.Name))
 		return
 	}
 	ps.add = nil
 	for i := range ps.pv.Reviewers {
 		x := &ps.pv.Reviewers[i]
-		if x.Team == r.Team && strings.EqualFold(x.Name, r.Name) {
+		if x.Team == r.Team && strings.EqualFold(x.Name.String(), r.Name.String()) {
 			if x.CanPick() {
 				x.Selected = true
 			}
-			m.setStatus("足しました: " + termsafe.String(r.Name))
+			m.setStatus("足しました: " + oneLine(r.Name))
 			return
 		}
 	}
 	r.Selected = r.Selected && r.CanPick()
 	ps.pv.Reviewers = append(ps.pv.Reviewers, r)
 	ps.revSel = len(ps.pv.Reviewers) - 1
-	m.setStatus("足しました: " + termsafe.String(r.Name))
+	m.setStatus("足しました: " + oneLine(r.Name))
 }
 
 // nameKey hands a key to the + line of change id's screen (send: the one to respond).

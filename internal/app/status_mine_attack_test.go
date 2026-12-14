@@ -174,10 +174,10 @@ func TestAttackCrossOthersMineMappingAndSanitization(t *testing.T) {
 	if len(got.Mine) != 1 || got.Mine[0].Repo != "api" || got.Mine[0].Number != 11 {
 		t.Fatalf("mine = %+v", got.Mine)
 	}
-	if strings.ContainsAny(got.Mine[0].Title, "\x1b\x07\u202e") || utf8.RuneCountInString(got.Mine[0].Title) > 256 {
+	if strings.ContainsAny(string(got.Mine[0].Title), "\x1b\x07\u202e") || utf8.RuneCountInString(string(got.Mine[0].Title)) > 256 {
 		t.Errorf("unsafe/long title = %q", got.Mine[0].Title)
 	}
-	if strings.ContainsRune(got.Mine[0].Head, 0x1b) {
+	if strings.ContainsRune(string(got.Mine[0].Head), 0x1b) {
 		t.Errorf("unsafe head = %q", got.Mine[0].Head)
 	}
 	if got.MineFork["api"] != 3 || len(got.MineFork) != 1 {

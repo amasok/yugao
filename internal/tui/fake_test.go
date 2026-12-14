@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // fakeQuery is the store and git as the screens read them, made in the test (#147 段 6b),
@@ -114,7 +115,7 @@ func (q *fakeQuery) Diff(_ context.Context, ref, path string) (readmodel.Diff, e
 	d.BaseOID, d.HeadOID = c.ov.BaseOID, c.ov.HeadOID
 	d.Files = nil
 	for _, f := range c.diff.Files {
-		if path == "" || f.Path == path {
+		if path == "" || string(f.Path) == path {
 			d.Files = append(d.Files, f)
 		}
 	}
@@ -199,7 +200,7 @@ func withCounts(ov readmodel.Overview) readmodel.Overview {
 			ov.ChangeSummary.Threads.Resolved++
 		}
 		for _, c := range th.Comments {
-			if c.Draft && c.Author == string(me) {
+			if c.Draft && string(c.Author) == string(me) {
 				ov.Drafts++
 			}
 		}
@@ -232,8 +233,8 @@ func fakeWholeThread(id string, comments ...readmodel.Comment) readmodel.Thread 
 // head (not outdated).
 func fakeLineThread(id, path, side string, start, line int, comments ...readmodel.Comment) readmodel.Thread {
 	th := fakeWholeThread(id, comments...)
-	th.Anchor = &readmodel.Anchor{Path: path, Side: side, StartLine: start, Line: line, CommitOID: fakeHeadOID,
-		Current: &readmodel.Position{Path: path, StartLine: start, Line: line}}
+	th.Anchor = &readmodel.Anchor{Path: termsafe.Text(path), Side: side, StartLine: start, Line: line, CommitOID: fakeHeadOID,
+		Current: &readmodel.Position{Path: termsafe.Text(path), StartLine: start, Line: line}}
 	return th
 }
 
@@ -250,11 +251,11 @@ func newFakeChange(id, head, title, body string, commits []readmodel.Commit, fil
 	return &fakeChange{
 		ov: readmodel.Overview{
 			BoardItem: readmodel.BoardItem{
-				ChangeSummary: readmodel.ChangeSummary{ID: id, Repo: "local", Base: "main", Head: head,
-					BaseOID: fakeBaseOID, HeadOID: fakeHeadOID, Turn: string(review.TurnUser), State: string(review.StateOpen), Title: title, Role: "mine"},
-				CreatedBy: string(agent), CreatedByKind: string(agent.Kind()), UpdatedAt: now,
+				ChangeSummary: readmodel.ChangeSummary{ID: id, Repo: "local", Base: "main", Head: termsafe.Text(head),
+					BaseOID: fakeBaseOID, HeadOID: fakeHeadOID, Turn: string(review.TurnUser), State: string(review.StateOpen), Title: termsafe.Text(title), Role: "mine"},
+				CreatedBy: termsafe.Text(agent), CreatedByKind: string(agent.Kind()), UpdatedAt: now,
 			},
-			Body: body, Threads: []readmodel.Thread{},
+			Body: termsafe.Text(body), Threads: []readmodel.Thread{},
 		},
 		commits: commits,
 		diff:    readmodel.Diff{Range: "all", Files: files},
@@ -311,12 +312,12 @@ func replaced(path, old, new string) readmodel.DiffFile {
 		h.NewStart = 0
 	}
 	for i, l := range ol {
-		h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "del", Old: i + 1, Text: l})
+		h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "del", Old: i + 1, Text: termsafe.Text(l)})
 	}
 	for i, l := range nl {
-		h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "add", New: i + 1, Text: l})
+		h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "add", New: i + 1, Text: termsafe.Text(l)})
 	}
-	return readmodel.DiffFile{Path: path, Status: "modified", Hunks: []readmodel.DiffHunk{h}}
+	return readmodel.DiffFile{Path: termsafe.Text(path), Status: "modified", Hunks: []readmodel.DiffHunk{h}}
 }
 
 func gitLines(s string) []string {

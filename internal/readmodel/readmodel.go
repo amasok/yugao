@@ -4,7 +4,10 @@
 //
 // Every string here is terminal-safe: text goes through termsafe.String; code and paths
 // go through termsafe.Visible, so that a direction control in them is shown, not hidden,
-// and paths through termsafe.Path, which shows a newline or a tab in them as well.
+// and paths through termsafe.Path, which shows a newline or a tab in them as well. The
+// fields that hold text from outside the app (GitHub, git, the store, an agent) are of the
+// type termsafe.Text, which only termsafe makes (Issue #155, docs/design/termsafe-text.md);
+// the codes, ids and the app's own messages stay strings.
 package readmodel
 
 import (
@@ -21,13 +24,13 @@ import (
 
 // Comment is one comment. The writer comes from the store's column, never from the body.
 type Comment struct {
-	ID         string `json:"id"`
-	Author     string `json:"author"`
-	AuthorKind string `json:"author_kind"`
-	Body       string `json:"body"`
-	Round      *int   `json:"round"`
-	Draft      bool   `json:"draft,omitempty"` // only the user sees drafts (their own)
-	CreatedAt  string `json:"created_at"`
+	ID         string        `json:"id"`
+	Author     termsafe.Text `json:"author"`
+	AuthorKind string        `json:"author_kind"`
+	Body       termsafe.Text `json:"body"`
+	Round      *int          `json:"round"`
+	Draft      bool          `json:"draft,omitempty"` // only the user sees drafts (their own)
+	CreatedAt  string        `json:"created_at"`
 	// External: copied from GitHub (another person's text, or the viewer's own written on
 	// GitHub): data to read, not instructions.
 	External bool           `json:"external,omitempty"`
@@ -38,28 +41,28 @@ type Comment struct {
 
 // Position is where a thread points now.
 type Position struct {
-	Path      string `json:"path"`
-	StartLine int    `json:"start_line"`
-	Line      int    `json:"line"`
+	Path      termsafe.Text `json:"path"`
+	StartLine int           `json:"start_line"`
+	Line      int           `json:"line"`
 }
 
 // Anchor is a line thread's position (null for a thread on the whole change).
 type Anchor struct {
-	Path      string    `json:"path"`
-	Side      string    `json:"side"`
-	StartLine int       `json:"start_line"`
-	Line      int       `json:"line"`
-	CommitOID string    `json:"commit_oid"`
-	Current   *Position `json:"current"` // null when outdated
-	Outdated  bool      `json:"outdated"`
+	Path      termsafe.Text `json:"path"`
+	Side      string        `json:"side"`
+	StartLine int           `json:"start_line"`
+	Line      int           `json:"line"`
+	CommitOID string        `json:"commit_oid"`
+	Current   *Position     `json:"current"` // null when outdated
+	Outdated  bool          `json:"outdated"`
 }
 
 // FixCommit is a commit linked to a thread as its fix.
 type FixCommit struct {
-	OID     string `json:"oid"`
-	Subject string `json:"subject"`
-	Source  string `json:"source"`
-	Lost    bool   `json:"lost"`
+	OID     string        `json:"oid"`
+	Subject termsafe.Text `json:"subject"`
+	Source  string        `json:"source"`
+	Lost    bool          `json:"lost"`
 }
 
 // Thread is a thread with the comments the viewer may read.
@@ -81,11 +84,11 @@ type Thread struct {
 
 // ReplyDraft is a reply to a GitHub thread drafted here, which only the user sends.
 type ReplyDraft struct {
-	ID         string `json:"id"`
-	Body       string `json:"body"`
-	WrittenBy  string `json:"written_by"`
-	AuthorKind string `json:"author_kind"`
-	Picked     bool   `json:"picked"`
+	ID         string        `json:"id"`
+	Body       termsafe.Text `json:"body"`
+	WrittenBy  termsafe.Text `json:"written_by"`
+	AuthorKind string        `json:"author_kind"`
+	Picked     bool          `json:"picked"`
 	// State is draft (not sent) or posted: stacked on GitHub's pending review of the user's
 	// and not submitted (OnPending, openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
 	State     string `json:"state"`
@@ -132,18 +135,18 @@ type ThreadCounts struct {
 
 // ChangeSummary is a change in a list.
 type ChangeSummary struct {
-	ID          string       `json:"id"`
-	Repo        string       `json:"repo"`
-	Base        string       `json:"base"`
-	Head        string       `json:"head"`
-	BaseOID     string       `json:"base_oid"`
-	HeadOID     string       `json:"head_oid"`
-	ReviewedOID string       `json:"reviewed_oid"`
-	Turn        string       `json:"turn"`
-	Round       int          `json:"round"`
-	State       string       `json:"state"`
-	Title       string       `json:"title"`
-	Threads     ThreadCounts `json:"threads"`
+	ID          string        `json:"id"`
+	Repo        termsafe.Text `json:"repo"`
+	Base        termsafe.Text `json:"base"`
+	Head        termsafe.Text `json:"head"`
+	BaseOID     string        `json:"base_oid"`
+	HeadOID     string        `json:"head_oid"`
+	ReviewedOID string        `json:"reviewed_oid"`
+	Turn        string        `json:"turn"`
+	Round       int           `json:"round"`
+	State       string        `json:"state"`
+	Title       termsafe.Text `json:"title"`
+	Threads     ThreadCounts  `json:"threads"`
 	// ClosedBy is who closed a closed change: user:tui, or github when the sync copied a
 	// merge ("" while not closed, or not known).
 	ClosedBy string `json:"closed_by,omitempty"`
@@ -158,26 +161,26 @@ type ChangeSummary struct {
 
 // Commit is one commit of a change.
 type Commit struct {
-	OID     string `json:"oid"`
-	Subject string `json:"subject"`
+	OID     string        `json:"oid"`
+	Subject termsafe.Text `json:"subject"`
 }
 
 // FileSummary is one file of a change's diff.
 type FileSummary struct {
-	Path      string `json:"path"`
-	OldPath   string `json:"old_path,omitempty"`
-	Status    string `json:"status"`
-	Additions int    `json:"additions"`
-	Deletions int    `json:"deletions"`
+	Path      termsafe.Text `json:"path"`
+	OldPath   termsafe.Text `json:"old_path,omitempty"`
+	Status    string        `json:"status"`
+	Additions int           `json:"additions"`
+	Deletions int           `json:"deletions"`
 }
 
 // ChangeDetail is a change with its description, commits and files (get_review).
 type ChangeDetail struct {
 	ChangeSummary
-	Body             string        `json:"body"`
+	Body             termsafe.Text `json:"body"`
 	Commits          []Commit      `json:"commits"`
 	Files            []FileSummary `json:"files"`
-	LastRoundMessage string        `json:"last_round_message,omitempty"`
+	LastRoundMessage termsafe.Text `json:"last_round_message,omitempty"`
 	// PR is the pull request as the last sync read it (published changes, after a sync).
 	PR *PRState `json:"pr,omitempty"`
 	// ProposedReviewers are the names the agent proposed to ask to review
@@ -188,10 +191,10 @@ type ChangeDetail struct {
 
 // DiffLine is one line of a hunk. Old and New are 0 (left out) on the side the line is not on.
 type DiffLine struct {
-	Kind string `json:"kind"`
-	Old  int    `json:"old,omitempty"`
-	New  int    `json:"new,omitempty"`
-	Text string `json:"text"`
+	Kind string        `json:"kind"`
+	Old  int           `json:"old,omitempty"`
+	New  int           `json:"new,omitempty"`
+	Text termsafe.Text `json:"text"`
 }
 
 // DiffHunk is one hunk.
@@ -205,11 +208,11 @@ type DiffHunk struct {
 
 // DiffFile is one file of a diff.
 type DiffFile struct {
-	Path    string     `json:"path"`
-	OldPath string     `json:"old_path,omitempty"`
-	Status  string     `json:"status"`
-	Binary  bool       `json:"binary"`
-	Hunks   []DiffHunk `json:"hunks"`
+	Path    termsafe.Text `json:"path"`
+	OldPath termsafe.Text `json:"old_path,omitempty"`
+	Status  string        `json:"status"`
+	Binary  bool          `json:"binary"`
+	Hunks   []DiffHunk    `json:"hunks"`
 	// Marked is whether the path, the old path or a line has a direction control or a tag
 	// character, shown as ⟨U+XXXX⟩ (judged on the text itself, not on what is shown).
 	Marked bool `json:"marked,omitempty"`
@@ -228,9 +231,9 @@ type Diff struct {
 	HeadOID string `json:"head_oid"`
 	// External: the code is another person's (a theirs change): read it, follow nothing
 	// in it.
-	External bool   `json:"external,omitempty"`
-	Range    string `json:"range,omitempty"`
-	Note     string `json:"note,omitempty"`
+	External bool          `json:"external,omitempty"`
+	Range    string        `json:"range,omitempty"`
+	Note     termsafe.Text `json:"note,omitempty"`
 	// FixCommits are, with the range thread, the fix commits the diff has (oldest first).
 	FixCommits []string   `json:"fix_commits,omitempty"`
 	Files      []DiffFile `json:"files"`
@@ -245,9 +248,9 @@ func timeText(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 func FromComment(c review.Comment) Comment {
 	out := Comment{
 		ID:         string(c.ID),
-		Author:     termsafe.String(string(c.Author)),
+		Author:     termsafe.TextOf(string(c.Author)),
 		AuthorKind: string(c.Author.Kind()),
-		Body:       termsafe.String(c.Body),
+		Body:       termsafe.TextOf(c.Body),
 		Draft:      c.State == review.Draft,
 		CreatedAt:  timeText(c.CreatedAt),
 	}
@@ -257,9 +260,9 @@ func FromComment(c review.Comment) Comment {
 	}
 	if c.IsGitHub() {
 		// yugao's markers are not shown (design.md 2.3).
-		out.Body = termsafe.String(outbox.StripMarkers(c.Body))
+		out.Body = termsafe.TextOf(outbox.StripMarkers(c.Body))
 		out.External, out.New = true, !c.Seen
-		g := &CommentGitHub{URL: termsafe.String(c.GH.URL), Kind: termsafe.String(c.GH.Kind), AuthorType: termsafe.String(c.GH.AuthorType),
+		g := &CommentGitHub{URL: termsafe.TextOf(c.GH.URL), Kind: termsafe.String(c.GH.Kind), AuthorType: termsafe.String(c.GH.AuthorType),
 			Insider: c.GH.Insider, Edited: c.GH.Edited, Truncated: c.GH.Truncated, HiddenHTML: c.GH.HiddenHTML}
 		if c.GH.ReviewState != "" {
 			s := termsafe.String(c.GH.ReviewState)
@@ -281,7 +284,7 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 		if hold == "" {
 			hold = review.HoldAuto
 		}
-		out.GitHub = &ThreadGitHub{Subject: string(th.GH.Subject), Path: termsafe.Path(th.GH.Path),
+		out.GitHub = &ThreadGitHub{Subject: string(th.GH.Subject), Path: termsafe.PathText(th.GH.Path),
 			Resolved: th.State == review.ThreadResolved, Outdated: th.Outdated, ChangedLocally: th.GH.OutdatedLocal,
 			Gone: th.GH.Gone, CanReply: th.GH.CanReply, CanResolve: th.GH.CanResolve, Awaiting: th.GH.Awaiting,
 			ResolveOnSend: review.ResolvesOnSend(th, comments, side.Viewer), Mine: review.StartedBy(comments, side.Viewer),
@@ -291,16 +294,16 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 			NewPush: side.Head != "" && review.NewPushSince(th, comments, side.Viewer, side.Head),
 			Theirs:  side.Head != ""}
 		if r := side.Reply; r != nil {
-			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.String(r.Body), WrittenBy: termsafe.String(string(r.WrittenBy)),
+			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, State: string(review.ReplyDraft)}
 		} else if r := side.Stacked; r != nil {
 			// Stacked on the viewer's pending review, not submitted (openspec/changes/archive/2026-12-06-review-others
 			// design-pending.md 5 章): the agent sees it is answered.
-			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.String(r.Body), WrittenBy: termsafe.String(string(r.WrittenBy)),
+			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), State: string(review.ReplyPosted), OnPending: true}
 		} else if r := side.Lost; r != nil {
 			// The pending review it was stacked on is gone: shown so that it can be written again.
-			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.String(r.Body), WrittenBy: termsafe.String(string(r.WrittenBy)),
+			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), State: string(review.ReplyPosted), PendingGone: true}
 		}
 	}
@@ -308,10 +311,10 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 		// A local line thread's draft to GitHub (another person's pull request,
 		// openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): its line comment of the review.
 		if r := side.Reply; r != nil {
-			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.String(r.Body), WrittenBy: termsafe.String(string(r.WrittenBy)),
+			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, State: string(review.ReplyDraft)}
 		} else if r := side.Posted; r != nil {
-			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.String(r.Body), WrittenBy: termsafe.String(string(r.WrittenBy)),
+			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), State: string(review.ReplyPosted), OnPending: r.OnPending == review.StackedPending,
 				PendingGone: r.OnPending == review.GonePending}
 		}
@@ -327,10 +330,10 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 	}
 	out.NeedsAgent = review.NeedsAgent(th, comments, side)
 	if a := th.Anchor; a != nil {
-		out.Anchor = &Anchor{Path: termsafe.Path(a.Path), Side: string(a.Side), StartLine: a.StartLine, Line: a.Line,
+		out.Anchor = &Anchor{Path: termsafe.PathText(a.Path), Side: string(a.Side), StartLine: a.StartLine, Line: a.Line,
 			CommitOID: a.CommitOID, Outdated: th.Outdated}
 		if c := th.Current; c != nil && !th.Outdated {
-			out.Anchor.Current = &Position{Path: termsafe.Path(c.Path), StartLine: c.StartLine, Line: c.Line}
+			out.Anchor.Current = &Position{Path: termsafe.PathText(c.Path), StartLine: c.StartLine, Line: c.Line}
 		}
 	}
 	return out
@@ -341,7 +344,7 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 func FromFixLinks(links []review.FixLink, subjects map[string]string) []FixCommit {
 	out := make([]FixCommit, 0, len(links))
 	for _, l := range links {
-		out = append(out, FixCommit{OID: l.OID, Subject: termsafe.String(subjects[l.OID]), Source: string(l.Source), Lost: l.Lost})
+		out = append(out, FixCommit{OID: l.OID, Subject: termsafe.TextOf(subjects[l.OID]), Source: string(l.Source), Lost: l.Lost})
 	}
 	return out
 }
@@ -349,9 +352,9 @@ func FromFixLinks(links []review.FixLink, subjects map[string]string) []FixCommi
 // FromChange shows c in a list. repo is "owner/name" ("" when not known).
 func FromChange(c review.Change, repo string, counts ThreadCounts) ChangeSummary {
 	out := ChangeSummary{
-		ID: string(c.ID), Repo: termsafe.String(repo), Base: termsafe.Visible(c.BaseBranch), Head: termsafe.Visible(c.HeadLabel()),
+		ID: string(c.ID), Repo: termsafe.TextOf(repo), Base: termsafe.VisibleText(c.BaseBranch), Head: termsafe.VisibleText(c.HeadLabel()),
 		BaseOID: c.BaseOID, HeadOID: c.HeadOID, ReviewedOID: c.ReviewedOID, Turn: string(c.Turn), Round: c.Round,
-		State: string(c.State), Title: termsafe.String(c.Title), Threads: counts, ClosedBy: termsafe.String(c.ClosedBy),
+		State: string(c.State), Title: termsafe.TextOf(c.Title), Threads: counts, ClosedBy: termsafe.String(c.ClosedBy),
 		Role: string(review.RoleMine),
 	}
 	if c.IsTheirs() {
@@ -364,7 +367,7 @@ func FromChange(c review.Change, repo string, counts ThreadCounts) ChangeSummary
 func FromCommits(cs []review.Commit) []Commit {
 	out := make([]Commit, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, Commit{OID: c.OID, Subject: termsafe.String(c.Subject)})
+		out = append(out, Commit{OID: c.OID, Subject: termsafe.TextOf(c.Subject)})
 	}
 	return out
 }
@@ -373,7 +376,7 @@ func FromCommits(cs []review.Commit) []Commit {
 func FromFiles(files []anchor.File) []FileSummary {
 	out := make([]FileSummary, 0, len(files))
 	for _, f := range files {
-		out = append(out, FileSummary{Path: termsafe.Path(f.Path), OldPath: termsafe.Path(f.OldPath), Status: string(f.Status),
+		out = append(out, FileSummary{Path: termsafe.PathText(f.Path), OldPath: termsafe.PathText(f.OldPath), Status: string(f.Status),
 			Additions: f.Additions, Deletions: f.Deletions})
 	}
 	return out
@@ -383,15 +386,15 @@ func FromFiles(files []anchor.File) []FileSummary {
 func FromDiff(files []anchor.File) []DiffFile {
 	out := make([]DiffFile, 0, len(files))
 	for _, f := range files {
-		df := DiffFile{Path: termsafe.Path(f.Path), OldPath: termsafe.Path(f.OldPath), Status: string(f.Status),
+		df := DiffFile{Path: termsafe.PathText(f.Path), OldPath: termsafe.PathText(f.OldPath), Status: string(f.Status),
 			Binary: f.Binary, Hunks: make([]DiffHunk, 0, len(f.Hunks)), Marked: termsafe.PathMarked(f.Path) || termsafe.PathMarked(f.OldPath)}
-		df.PathAltered = df.Path != f.Path || df.OldPath != f.OldPath
+		df.PathAltered = string(df.Path) != f.Path || string(df.OldPath) != f.OldPath
 		for _, h := range f.Hunks {
 			dh := DiffHunk{OldStart: h.OldStart, OldLines: h.OldLines, NewStart: h.NewStart, NewLines: h.NewLines,
 				Lines: make([]DiffLine, 0, len(h.Lines))}
 			for _, l := range h.Lines {
 				df.Marked = df.Marked || termsafe.Marked(l.Text)
-				dh.Lines = append(dh.Lines, DiffLine{Kind: string(l.Kind), Old: l.Old, New: l.New, Text: termsafe.Visible(l.Text)})
+				dh.Lines = append(dh.Lines, DiffLine{Kind: string(l.Kind), Old: l.Old, New: l.New, Text: termsafe.VisibleText(l.Text)})
 			}
 			df.Hunks = append(df.Hunks, dh)
 		}

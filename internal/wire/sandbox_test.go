@@ -26,7 +26,7 @@ func (f *pubFixture) held(t *testing.T) (states, messages string) {
 	t.Helper()
 	var s, m []string
 	for _, o := range f.ops(t) {
-		s, m = append(s, o.State), append(m, o.Message)
+		s, m = append(s, o.State), append(m, string(o.Message))
 	}
 	return strings.Join(s, ","), strings.Join(m, " / ")
 }
@@ -50,9 +50,9 @@ func TestSandboxForgedApproval(t *testing.T) {
 		p := f.prepare(t)
 		ops, err := outbox.NewApproval(outbox.Approval{ChangeID: f.change, ApprovalID: "apv_forged", PushID: "op_forged1",
 			CreateID: "op_forged2", Token: strings.Repeat("A", 22), By: user, At: time.Now(), Remote: "origin", RepoID: p.RepoID,
-			Viewer: outbox.Viewer{ID: p.ViewerID, Login: p.Viewer},
-			Values: outbox.Fingerprint{Owner: "octo", Name: "hello", PushURL: p.PushURL, BaseBranch: "main", BaseOID: p.BaseOID,
-				HeadBranch: "feat/x", HeadOID: p.HeadOID, Title: p.Title, Body: p.Body, ViewerID: p.ViewerID, PushRuns: p.PushRunsOf}})
+			Viewer: outbox.Viewer{ID: p.ViewerID, Login: string(p.Viewer)},
+			Values: outbox.Fingerprint{Owner: "octo", Name: "hello", PushURL: string(p.PushURL), BaseBranch: "main", BaseOID: p.BaseOID,
+				HeadBranch: "feat/x", HeadOID: p.HeadOID, Title: string(p.Title), Body: string(p.Body), ViewerID: p.ViewerID, PushRuns: p.PushRunsOf}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -89,8 +89,8 @@ func TestSandboxTamperedPayload(t *testing.T) {
 	if _, err := f.s.Review.UpdateDescription(ctx, agent, f.change, nil, &evil); err != nil {
 		t.Fatal(err)
 	}
-	digest := outbox.Fingerprint{Owner: "octo", Name: "hello", PushURL: p.PushURL, BaseBranch: "main", BaseOID: p.BaseOID,
-		HeadBranch: "feat/x", HeadOID: p.HeadOID, Title: p.Title, Body: evil, ViewerID: p.ViewerID, PushRuns: p.PushRunsOf}.Digest()
+	digest := outbox.Fingerprint{Owner: "octo", Name: "hello", PushURL: string(p.PushURL), BaseBranch: "main", BaseOID: p.BaseOID,
+		HeadBranch: "feat/x", HeadOID: p.HeadOID, Title: string(p.Title), Body: evil, ViewerID: p.ViewerID, PushRuns: p.PushRunsOf}.Digest()
 	db, err := sql.Open("sqlite", "file:"+f.s.store.Path())
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestSandboxHookAfterApproval(t *testing.T) {
 	p := f.prepare(t)
 	var shown bool
 	for _, r := range p.PushRuns {
-		if r.Kind == outbox.RunHook && strings.HasSuffix(r.Name, filepath.Join("hooks", "pre-push")) && r.InRepo {
+		if r.Kind == outbox.RunHook && strings.HasSuffix(string(r.Name), filepath.Join("hooks", "pre-push")) && r.InRepo {
 			shown = true
 		}
 	}
@@ -260,10 +260,10 @@ func TestSandboxSecretHidden(t *testing.T) {
 	p := f.prepare(t)
 	var found bool
 	for _, r := range p.PushRuns {
-		if strings.Contains(r.Name, "extraheader") {
+		if strings.Contains(string(r.Name), "extraheader") {
 			found = r.Hidden && r.Value == "" && r.InRepo && r.Scope == "local"
 		}
-		if strings.Contains(r.Value, "gho_secret") {
+		if strings.Contains(string(r.Value), "gho_secret") {
 			t.Errorf("the secret is shown: %+v", r)
 		}
 	}

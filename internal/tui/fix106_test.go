@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // #106: while typing the / filter, space still chooses the cursor's row and ↑/↓ still move,
@@ -102,7 +103,7 @@ func boardModel(n int) *Model {
 	m := &Model{width: 120, height: 30, boardOK: true, stack: []view{&listView{}}}
 	for i := range n {
 		m.board = append(m.board, readmodel.BoardItem{
-			ChangeSummary: readmodel.ChangeSummary{ID: "c" + itoa(i), Head: "feat/" + itoa(i), Base: "main", Title: "t", State: "open", Turn: "user"},
+			ChangeSummary: readmodel.ChangeSummary{ID: "c" + itoa(i), Head: termsafe.Text("feat/" + itoa(i)), Base: "main", Title: "t", State: "open", Turn: "user"},
 			UpdatedAt:     now.Add(-time.Duration(i) * time.Minute),
 		})
 	}

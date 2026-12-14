@@ -166,7 +166,7 @@ func TestAttackTerminalSafeFromGitHub(t *testing.T) {
 			t.Errorf("stopped = %q", r.Stopped)
 		}
 		for _, o := range f.ops(t) {
-			if bad(o.Message) || bad(o.Warning) {
+			if bad(string(o.Message)) || bad(string(o.Warning)) {
 				t.Errorf("message = %q", o.Message)
 			}
 		}
@@ -184,7 +184,7 @@ func TestAttackTerminalSafeFromGitHub(t *testing.T) {
 			jsonString(pr.Body)+`,"createdAt":"2026-12-01T00:01:00Z","baseRefName":"main","headRefName":"feat/x","isCrossRepository":false,`+
 			`"author":{"id":"U_me","login":"me"}}]}},"viewer":{"id":"U_me","login":"me"},"rateLimit":{"remaining":4999,"resetAt":"2099-01-01T00:00:00Z","cost":1}}`)
 		r := f.send(t)
-		if bad(r.PRURL) {
+		if bad(string(r.PRURL)) {
 			t.Errorf("url = %q", r.PRURL)
 		}
 		c := f.changeState(t)
@@ -192,7 +192,7 @@ func TestAttackTerminalSafeFromGitHub(t *testing.T) {
 			t.Errorf("change url = %q", c.PRURL)
 		}
 		for _, o := range f.ops(t) {
-			if bad(o.PRURL) {
+			if bad(string(o.PRURL)) {
 				t.Errorf("op url = %q", o.PRURL)
 			}
 		}

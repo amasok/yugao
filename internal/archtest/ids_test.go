@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/importer"
 	"go/parser"
 	"go/token"
@@ -124,28 +125,52 @@ func idType(t types.Type) bool {
 	return o.Pkg() != nil && o.Pkg().Path() == reviewPkgPath && idTypes[o.Name()]
 }
 
-// idOrPointer reports whether t is an id type or a pointer of one. These are the only types
-// holding an id that a value of another type converts to: Go converts *string to
+// orPointer reports whether t is of a type is reports, or a pointer of one. These are the
+// only types holding one that a value of another type converts to: Go converts *string to
 // *review.ChangeID (their bases have the same underlying type), but a slice, map or struct
 // of ids only from a type whose elements or fields are the same id types.
-func idOrPointer(t types.Type) bool {
+func orPointer(is func(types.Type) bool, t types.Type) bool {
 	t = types.Unalias(t)
-	if idType(t) {
+	if is(t) {
 		return true
 	}
 	p, ok := t.Underlying().(*types.Pointer)
-	return ok && idType(types.Unalias(p.Elem()))
+	return ok && is(types.Unalias(p.Elem()))
 }
 
 // idBackDoors are the places of f (type checked into info) that make an id without its
 // Parse function: a conversion to an id type (from something that is not one), a constant
 // of an id type other than "", and the address of an id (or new of one).
 func idBackDoors(fset *token.FileSet, f *ast.File, info *types.Info) []string {
+	return madeBackDoors(fset, f, info, idType, false)
+}
+
+// madeBackDoors are the places of f (type checked into info) that make a value of a type is
+// reports (a string type whose values only its own functions make) another way: a
+// conversion to it (from something that is not of it), a conversion to a type parameter, a
+// constant of it other than "" (and, in generic code, a string constant other than "" of a
+// type parameter's type), a part of one (x[:4]), the address of one (or new of one), a
+// conversion of an unsafe.Pointer to a pointer of something holding one, and, unless
+// joinOK, a joining of two of them (a + b, a += b).
+func madeBackDoors(fset *token.FileSet, f *ast.File, info *types.Info, is func(types.Type) bool, joinOK bool) []string {
+	idType := is
+	idOrPointer := func(t types.Type) bool { return orPointer(is, t) }
 	var out []string
 	at := func(n ast.Node, what string) {
 		out = append(out, fmt.Sprintf("%d: %s", fset.Position(n.Pos()).Line, what))
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
+		if e, ok := n.(ast.Expr); ok {
+			// In generic code a string constant (or constant expression) has the type
+			// parameter's type until the function is called with one of these types:
+			// refused whatever it is called with, as a conversion to a type parameter is.
+			if tv := info.Types[e]; true {
+				if s, ok := typeParamString(e, tv, info); ok && s != `""` {
+					at(e, "the constant "+s+" as the type parameter "+tv.Type.String())
+					return false
+				}
+			}
+		}
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			fun := info.Types[n.Fun]
@@ -153,6 +178,10 @@ func idBackDoors(fset *token.FileSet, f *ast.File, info *types.Info) []string {
 				arg := info.Types[n.Args[0]]
 				if _, ok := types.Unalias(fun.Type).(*types.TypeParam); ok && !types.Identical(fun.Type, arg.Type) {
 					at(n, "a conversion to the type parameter "+fun.Type.String())
+					return false
+				}
+				if p, ok := fun.Type.Underlying().(*types.Pointer); ok && isUnsafePointer(arg.Type) && !idOrPointer(fun.Type) && holds(is, p.Elem(), map[types.Type]bool{}) {
+					at(n, "a conversion from unsafe.Pointer to "+fun.Type.String())
 					return false
 				}
 				if idOrPointer(fun.Type) && !types.Identical(fun.Type, arg.Type) {
@@ -169,7 +198,7 @@ func idBackDoors(fset *token.FileSet, f *ast.File, info *types.Info) []string {
 				}
 			}
 		case *ast.BinaryExpr:
-			if n.Op == token.ADD && idType(info.Types[n].Type) {
+			if n.Op == token.ADD && idType(info.Types[n].Type) && !joinOK {
 				at(n, "a joining of ids")
 				return false
 			}
@@ -179,7 +208,7 @@ func idBackDoors(fset *token.FileSet, f *ast.File, info *types.Info) []string {
 				return false
 			}
 		case *ast.AssignStmt:
-			if n.Tok == token.ADD_ASSIGN && len(n.Lhs) == 1 && idType(info.Types[n.Lhs[0]].Type) {
+			if n.Tok == token.ADD_ASSIGN && len(n.Lhs) == 1 && idType(info.Types[n.Lhs[0]].Type) && !joinOK {
 				at(n, "a joining of ids")
 			}
 		case *ast.UnaryExpr:
@@ -198,6 +227,77 @@ func idBackDoors(fset *token.FileSet, f *ast.File, info *types.Info) []string {
 		return true
 	})
 	return out
+}
+
+// typeParamString is the string constant n is (as its exact Go form), when its type is a
+// type parameter: go/types records no value for it then.
+func typeParamString(n ast.Expr, tv types.TypeAndValue, info *types.Info) (string, bool) {
+	if _, ok := types.Unalias(tv.Type).(*types.TypeParam); !ok || tv.IsType() {
+		return "", false
+	}
+	if tv.Value != nil {
+		// a constant expression ("a" + "b") has its value recorded
+		return tv.Value.ExactString(), tv.Value.Kind() == constant.String
+	}
+	switch n := ast.Unparen(n).(type) {
+	case *ast.BasicLit:
+		if n.Kind != token.STRING {
+			return "", false
+		}
+		v := constant.MakeFromLiteral(n.Value, n.Kind, 0)
+		return v.ExactString(), v.Kind() == constant.String
+	case *ast.Ident:
+		c, ok := info.Uses[n].(*types.Const)
+		if !ok || c.Val().Kind() != constant.String {
+			return "", false
+		}
+		return c.Val().ExactString(), true
+	case *ast.SelectorExpr:
+		c, ok := info.Uses[n.Sel].(*types.Const)
+		if !ok || c.Val().Kind() != constant.String {
+			return "", false
+		}
+		return c.Val().ExactString(), true
+	}
+	return "", false
+}
+
+// isUnsafePointer reports whether t is unsafe.Pointer.
+func isUnsafePointer(t types.Type) bool {
+	b, ok := types.Unalias(t).(*types.Basic)
+	return ok && b.Kind() == types.UnsafePointer
+}
+
+// holds reports whether a value of t holds a value of a type is reports: t is one, or a
+// pointer, slice, array, map, channel or struct with one inside.
+func holds(is func(types.Type) bool, t types.Type, seen map[types.Type]bool) bool {
+	t = types.Unalias(t)
+	if is(t) {
+		return true
+	}
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch u := t.Underlying().(type) {
+	case *types.Pointer:
+		return holds(is, u.Elem(), seen)
+	case *types.Slice:
+		return holds(is, u.Elem(), seen)
+	case *types.Array:
+		return holds(is, u.Elem(), seen)
+	case *types.Chan:
+		return holds(is, u.Elem(), seen)
+	case *types.Map:
+		return holds(is, u.Key(), seen) || holds(is, u.Elem(), seen)
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if holds(is, u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type typedModule struct {

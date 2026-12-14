@@ -11,7 +11,17 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/termsafe"
 )
+
+// joinTexts joins Texts as strings.Join does strings.
+func joinTexts(ts []termsafe.Text, sep string) string {
+	s := make([]string, len(ts))
+	for i, t := range ts {
+		s[i] = t.String()
+	}
+	return strings.Join(s, sep)
+}
 
 // Tests for stage 7 of #46 (openspec/changes/i18n/design-github.md 4 章):
 // GitHub-sent headings follow the language of the approval, never the sending process;
@@ -34,7 +44,7 @@ func TestGitHubLangApproveJaSendEn(t *testing.T) {
 		writeTask(t, f.repo.Dir, `{"task": "1203455468597469"}`)
 		p := f.prepare(t)
 		link := outbox.TaskURL("1203455468597469")
-		if !strings.HasSuffix(p.BodyWithTask, "\n\nAsana のタスク: "+link) {
+		if !strings.HasSuffix(string(p.BodyWithTask), "\n\nAsana のタスク: "+link) {
 			t.Fatalf("BodyWithTask = %q", p.BodyWithTask)
 		}
 		in := approveInput(p)
@@ -102,7 +112,7 @@ func TestGitHubLangApproveEnSendJaAndOldPayload(t *testing.T) {
 		writeTask(t, f.repo.Dir, `{"task": "12"}`)
 		p := f.prepare(t)
 		link := outbox.TaskURL("12")
-		if !strings.HasSuffix(p.BodyWithTask, "\n\nAsana: "+link) {
+		if !strings.HasSuffix(string(p.BodyWithTask), "\n\nAsana: "+link) {
 			t.Fatalf("BodyWithTask = %q", p.BodyWithTask)
 		}
 		in := approveInput(p)
@@ -207,7 +217,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 			t.Fatalf("Changed = %q, want [language of the body]", again.Changed)
 		}
 		a := showApproval(t, f.repo.Dir, "feat/x")
-		if len(a.Screens) == 0 || strings.Join(a.Screens[0].Changed, "|") != "language of the body" {
+		if len(a.Screens) == 0 || joinTexts(a.Screens[0].Changed, "|") != "language of the body" {
 			t.Errorf("approval show Changed = %+v", a.Screens)
 		}
 		in2 := approveInput(again)
@@ -453,7 +463,7 @@ func TestGitHubLangImportAndFindWithJapaneseHeadings(t *testing.T) {
 		found := false
 		wantPrefix := "2 にしました\n\n修正: [" + fix[:7] + "]("
 		for _, c := range got.Comments {
-			if c.Author == "github:me" && strings.HasPrefix(c.Body, wantPrefix) {
+			if c.Author == "github:me" && strings.HasPrefix(string(c.Body), wantPrefix) {
 				found = true
 			}
 		}

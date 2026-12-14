@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on the CLI status output of the viewer's own PRs (Mine)
@@ -33,12 +34,12 @@ func TestAttackWriteStatusMineHostileTextAndNoFakeLines(t *testing.T) {
 		ReadAt:   time.Date(2026, 12, 10, 10, 0, 0, 0, time.Local),
 		External: true,
 		Mine: []readmodel.MinePR{{
-			Repo: "api" + fake, Number: 12, Title: "t" + fake,
-			Head: "h" + fake, Base: "b" + fake, Draft: true, Worktree: "w" + fake,
+			Repo: "api" + fake, Number: 12, Title: termsafe.Text("t" + fake),
+			Head: termsafe.Text("h" + fake), Base: termsafe.Text("b" + fake), Draft: true, Worktree: termsafe.Text("w" + fake),
 		}},
 		MineNotes: []readmodel.RepoNote{
-			{Repo: "api" + fake, Text: "fork note" + fake},
-			{Text: "partial note" + fake},
+			{Repo: "api" + fake, Text: termsafe.Text("fork note" + fake)},
+			{Text: termsafe.Text("partial note" + fake)},
 		},
 	}
 	for _, mode := range []string{readmodel.StatusRepo, readmodel.StatusFolder} {

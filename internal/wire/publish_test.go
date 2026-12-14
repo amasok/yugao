@@ -137,8 +137,8 @@ func (f *pubFixture) prepare(t *testing.T) readmodel.PublishPreview {
 }
 
 func approveInput(p readmodel.PublishPreview) app.ApproveInput {
-	return app.ApproveInput{Change: p.ChangeID, Repo: p.Repo, Head: p.Head, Base: p.Base, PushURL: p.PushURL, BaseOID: p.BaseOID, HeadOID: p.HeadOID, Title: p.Title,
-		Body: p.Body, Draft: p.Draft, ViewerID: p.ViewerID, Viewer: p.Viewer, RepoID: p.RepoID, PushRuns: p.PushRunsOf,
+	return app.ApproveInput{Change: p.ChangeID, Repo: string(p.Repo), Head: string(p.Head), Base: string(p.Base), PushURL: string(p.PushURL), BaseOID: p.BaseOID, HeadOID: p.HeadOID, Title: string(p.Title),
+		Body: string(p.Body), Draft: p.Draft, ViewerID: p.ViewerID, Viewer: string(p.Viewer), RepoID: p.RepoID, PushRuns: p.PushRunsOf,
 		Again: p.Reapprove}
 }
 
@@ -182,7 +182,7 @@ func (f *pubFixture) changeState(t *testing.T) review.Change {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return review.Change{State: review.State(sum.State), PRNumber: sum.PRNumber, PRURL: sum.PRURL}
+	return review.Change{State: review.State(sum.State), PRNumber: sum.PRNumber, PRURL: string(sum.PRURL)}
 }
 
 func creates(f *pubFixture) int { return len(f.pulls.Creates()) }

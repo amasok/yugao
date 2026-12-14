@@ -178,7 +178,7 @@ func TestAttackTheirsBodyHeldWhenEmptyPendingAppears(t *testing.T) {
 		t.Errorf("pending = %+v", pr)
 	}
 	o, ok := w.bodyOp(t, id)
-	if !ok || o.State != "held" || o.Message != outbox.ErrPendingNoBody.In(i18n.Ja) {
+	if !ok || o.State != "held" || string(o.Message) != outbox.ErrPendingNoBody.In(i18n.Ja) {
 		t.Errorf("review body = %+v", o)
 	}
 }
@@ -204,7 +204,7 @@ func TestTheirsBodyChangedAfterApprovalSaysSo(t *testing.T) {
 	}
 	w.send(t)
 	o, ok := w.bodyOp(t, id)
-	if !ok || o.State != "held" || !strings.HasPrefix(o.Message, "承認したあとに内容が変わりました") {
+	if !ok || o.State != "held" || !strings.HasPrefix(string(o.Message), "承認したあとに内容が変わりました") {
 		t.Errorf("review body = %+v", o)
 	}
 }

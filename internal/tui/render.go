@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/textfit"
 )
 
@@ -33,14 +34,37 @@ func itoa(n int) string { return strconv.Itoa(n) }
 // oneLine is s with its line breaks and tabs as spaces (textfit.OneLine): a title or a
 // name from GitHub with a newline would make a line of its own on the screen, and a tab is
 // wider than ansi.StringWidth counts.
-func oneLine(s string) string { return textfit.OneLine(s) }
+//
+// The helpers that draw a piece of text (oneLine, fit, cut, spread, expandTabs, wrap) take
+// a termsafe.Text as it is (#155): what comes from outside reaches the screen as a Text of
+// readmodel, never passed through termsafe here again; the app's own words are strings.
+func oneLine[S ~string](s S) string { return textfit.OneLine(string(s)) }
+
+// shown is s as it is drawn: a termsafe.Text as it is (it went through termsafe in
+// readmodel, #155), any other string (typed, an agent's answer, a value of a readmodel type
+// not made a Text yet) through termsafe.String.
+func shown[S ~string](s S) string {
+	if t, ok := any(s).(termsafe.Text); ok {
+		return t.String()
+	}
+	return termsafe.String(string(s))
+}
+
+// shownVisible is shown for a name or a branch: a string other than a termsafe.Text
+// through termsafe.Visible.
+func shownVisible[S ~string](s S) string {
+	if t, ok := any(s).(termsafe.Text); ok {
+		return t.String()
+	}
+	return termsafe.Visible(string(s))
+}
 
 // fit is s cut or padded with spaces to w cells, on one line (oneLine).
-func fit(s string, w int) string {
+func fit[S ~string](t S, w int) string {
 	if w <= 0 {
 		return ""
 	}
-	s = oneLine(s)
+	s := oneLine(t)
 	if ansi.StringWidth(s) > w {
 		s = ansi.Truncate(s, w, "…")
 	}
@@ -60,20 +84,20 @@ func cursorLine(line string, w int) string {
 }
 
 // cut is s cut to w cells (not padded), on one line (oneLine).
-func cut(s string, w int) string {
+func cut[S ~string](t S, w int) string {
 	if w <= 0 {
 		return ""
 	}
-	s = oneLine(s)
+	s := oneLine(t)
 	if ansi.StringWidth(s) > w {
 		return ansi.Truncate(s, w, "…")
 	}
 	return s
 }
 
-// spread is left and right on one line of w cells, right flush right.
-func spread(left, right string, w int) string {
-	left, right = oneLine(left), oneLine(right)
+// spread is l and r on one line of w cells, r flush right.
+func spread[L, R ~string](l L, r R, w int) string {
+	left, right := oneLine(l), oneLine(r)
 	lw, rw := ansi.StringWidth(left), ansi.StringWidth(right)
 	if lw+rw+1 > w {
 		return cut(left+" "+right, w)
@@ -91,7 +115,8 @@ func rule(title string, w int) string {
 }
 
 // expandTabs makes the tabs of code 4 spaces wide, so that the columns stay put.
-func expandTabs(s string) string {
+func expandTabs[S ~string](t S) string {
+	s := string(t)
 	if !strings.Contains(s, "\t") {
 		return s
 	}
@@ -111,10 +136,10 @@ func expandTabs(s string) string {
 }
 
 // wrap is text broken into lines of at most w cells, every line indented by indent.
-func wrap(text, indent string, w int) []string {
+func wrap[S ~string](text S, indent string, w int) []string {
 	var out []string
 	inner := max(w-ansi.StringWidth(indent), 10)
-	for _, line := range strings.Split(text, "\n") {
+	for _, line := range strings.Split(string(text), "\n") {
 		line = expandTabs(line)
 		wrapped := ansi.Hardwrap(ansi.Wrap(line, inner, ""), inner, true)
 		for _, l := range strings.Split(wrapped, "\n") {
@@ -170,11 +195,11 @@ func who(c readmodel.Comment) string {
 	case "user":
 		return "● あなた"
 	case "agent":
-		return "◆ " + c.Author
+		return "◆ " + oneLine(c.Author)
 	case "github":
-		return "○ " + c.Author
+		return "○ " + oneLine(c.Author)
 	}
-	return "? " + c.Author
+	return "? " + oneLine(c.Author)
 }
 
 // whoMade is who started a change.
@@ -183,9 +208,9 @@ func whoMade(it readmodel.BoardItem) string {
 	case "user":
 		return "● あなたが始めた"
 	case "agent":
-		return "◆ " + it.CreatedBy + " が始めた"
+		return "◆ " + oneLine(it.CreatedBy) + " が始めた"
 	}
-	return "? " + it.CreatedBy + " が始めた"
+	return "? " + oneLine(it.CreatedBy) + " が始めた"
 }
 
 // commentHead is a comment's heading: who, the round and the time.
@@ -236,7 +261,7 @@ func threadState(th readmodel.Thread) string {
 func fixLine(fc readmodel.FixCommit) string {
 	s := "修正コミット: " + shortOID(fc.OID)
 	if fc.Subject != "" {
-		s += " " + fc.Subject
+		s += " " + oneLine(fc.Subject)
 	}
 	if fc.Lost {
 		s += " (見つからない)"
@@ -282,9 +307,9 @@ func where(th readmodel.Thread) string {
 	if a == nil {
 		return "全体"
 	}
-	p, start, line := a.Path, a.StartLine, a.Line
+	p, start, line := oneLine(a.Path), a.StartLine, a.Line
 	if a.Current != nil {
-		p, start, line = a.Current.Path, a.Current.StartLine, a.Current.Line
+		p, start, line = oneLine(a.Current.Path), a.Current.StartLine, a.Current.Line
 	}
 	if i := strings.LastIndexByte(p, '/'); i >= 0 {
 		p = p[i+1:]
@@ -301,7 +326,7 @@ func where(th readmodel.Thread) string {
 
 // firstLine is the first line of a thread's first comment.
 func firstLine(th readmodel.Thread) string {
-	body := ""
+	var body termsafe.Text
 	switch {
 	case len(th.Comments) > 0:
 		body = th.Comments[0].Body
@@ -310,7 +335,7 @@ func firstLine(th readmodel.Thread) string {
 		// request has no comment: its draft is what it says (#81).
 		body = ghDraft(th).Body
 	}
-	s, _, _ := strings.Cut(body, "\n")
+	s, _, _ := strings.Cut(body.String(), "\n")
 	return s
 }
 
@@ -343,7 +368,7 @@ func ghDraftHead(th readmodel.Thread) string {
 	if r := th.Draft(); r != nil {
 		mark := "● あなた"
 		if r.AuthorKind == "agent" {
-			mark = "◆ " + r.WrittenBy
+			mark = "◆ " + oneLine(r.WrittenBy)
 		}
 		s := "✎ " + mark + " ─ " + what + " (未送信)"
 		if r.Picked {

@@ -30,13 +30,13 @@ const (
 
 // CrossRepo is one registered repository of the cross-repo view.
 type CrossRepo struct {
-	Name    string     `json:"name"` // the registered name (not a value of its store)
-	Status  string     `json:"status"`
-	Reason  string     `json:"reason,omitempty"`  // the status row's text, when not ok
-	Version int        `json:"version,omitempty"` // older, newer: the store's version
-	Rows    []CrossRow `json:"rows"`
-	More    int        `json:"more,omitempty"` // live changes beyond Rows
-	ReadAt  time.Time  `json:"read_at"`
+	Name    string        `json:"name"` // the registered name (not a value of its store)
+	Status  string        `json:"status"`
+	Reason  termsafe.Text `json:"reason,omitempty"`  // the status row's text, when not ok
+	Version int           `json:"version,omitempty"` // older, newer: the store's version
+	Rows    []CrossRow    `json:"rows"`
+	More    int           `json:"more,omitempty"` // live changes beyond Rows
+	ReadAt  time.Time     `json:"read_at"`
 	// Stale: reading it again failed for a while (busy, a time out), and this is the last
 	// reading that worked, of ReadAt.
 	Stale bool `json:"stale,omitempty"`
@@ -90,17 +90,17 @@ const MaxCount = 9999
 
 // CrossRow is one change of the cross-repo view.
 type CrossRow struct {
-	Key      string    `json:"-"`    // registration key (falls back to Repo)
-	Repo     string    `json:"repo"` // the registered name
-	ChangeID string    `json:"change_id"`
-	Head     string    `json:"head"`
-	Base     string    `json:"base"`
-	Title    string    `json:"title"`
-	Turn     string    `json:"turn"`  // user, agent or "?"
-	State    string    `json:"state"` // open, published or "?"
-	Round    int       `json:"round"`
-	PRNumber int       `json:"pr_number,omitempty"` // shown only: no URL is made of it
-	Updated  time.Time `json:"updated_at"`
+	Key      string        `json:"-"`    // registration key (falls back to Repo)
+	Repo     string        `json:"repo"` // the registered name
+	ChangeID string        `json:"change_id"`
+	Head     termsafe.Text `json:"head"`
+	Base     termsafe.Text `json:"base"`
+	Title    termsafe.Text `json:"title"`
+	Turn     string        `json:"turn"`  // user, agent or "?"
+	State    string        `json:"state"` // open, published or "?"
+	Round    int           `json:"round"`
+	PRNumber int           `json:"pr_number,omitempty"` // shown only: no URL is made of it
+	Updated  time.Time     `json:"updated_at"`
 
 	Unresolved int `json:"unresolved"`
 	Awaiting   int `json:"awaiting"` // GitHub's threads waiting for an answer (返事がまだ)
@@ -135,9 +135,9 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 	r := CrossRow{
 		Repo:           repo,
 		ChangeID:       textfit.Clip(termsafe.Visible(c.ID), 64),
-		Head:           textfit.Clip(termsafe.Visible(c.Head), 256),
-		Base:           textfit.Clip(termsafe.Visible(c.Base), 256),
-		Title:          textfit.Clip(termsafe.Visible(c.Title), 256),
+		Head:           termsafe.VisibleText(c.Head).Clip(256),
+		Base:           termsafe.VisibleText(c.Base).Clip(256),
+		Title:          termsafe.VisibleText(c.Title).Clip(256),
 		Turn:           oneOf(c.Turn, false, "user", "agent"),
 		State:          oneOf(c.State, false, "open", "published"),
 		Round:          count(c.Round),
@@ -225,19 +225,19 @@ func prNumber(n int64) int {
 // OtherPR is another person's open pull request of a registered repository (design.md 6
 // 章), read from GitHub and kept in memory only.
 type OtherPR struct {
-	Key    string `json:"-"`    // registration key (falls back to Repo)
-	Repo   string `json:"repo"` // the registered name
-	Number int    `json:"number"`
-	Title  string `json:"title"`
-	Author string `json:"author"` // a login, or "?"
-	Draft  bool   `json:"draft,omitempty"`
+	Key    string        `json:"-"`    // registration key (falls back to Repo)
+	Repo   string        `json:"repo"` // the registered name
+	Number int           `json:"number"`
+	Title  termsafe.Text `json:"title"`
+	Author termsafe.Text `json:"author"` // a login, or "?"
+	Draft  bool          `json:"draft,omitempty"`
 	// Ask is direct, team or none (6.1).
-	Ask         string    `json:"ask"`
-	Teams       []string  `json:"teams,omitempty"`
-	ViewerTeams []string  `json:"viewer_teams,omitempty"`
-	TeamsKnown  bool      `json:"-"`
-	TeamUnsure  bool      `json:"team_unsure,omitempty"` // shown as チーム?
-	UpdatedAt   time.Time `json:"updated_at"`
+	Ask         string          `json:"ask"`
+	Teams       []termsafe.Text `json:"teams,omitempty"`
+	ViewerTeams []termsafe.Text `json:"viewer_teams,omitempty"`
+	TeamsKnown  bool            `json:"-"`
+	TeamUnsure  bool            `json:"team_unsure,omitempty"` // shown as チーム?
+	UpdatedAt   time.Time       `json:"updated_at"`
 }
 
 // RepoKey returns p.Key when set, falling back to p.Repo.
@@ -252,10 +252,10 @@ func (p OtherPR) RepoKey() string {
 // said (one of the Note* values), so that it can be told apart without reading Text,
 // which is in the display's language (#103).
 type RepoNote struct {
-	Key  string `json:"-"`
-	Repo string `json:"repo"`
-	Kind string `json:"kind"`
-	Text string `json:"text"`
+	Key  string        `json:"-"`
+	Repo string        `json:"repo"`
+	Kind string        `json:"kind"`
+	Text termsafe.Text `json:"text"`
 }
 
 // The kinds of a RepoNote and of a search's note (#103). They do not change with the
@@ -287,15 +287,15 @@ func (n RepoNote) RepoKey() string {
 // (openspec/changes/archive/2026-12-10-cross-organize/design.md 4.1, 6 章), read from GitHub and kept in
 // memory only.
 type MinePR struct {
-	Key       string    `json:"-"`
-	Repo      string    `json:"repo"`
-	Number    int       `json:"number"`
-	Title     string    `json:"title"`
-	Head      string    `json:"head"`
-	Base      string    `json:"base"`
-	Draft     bool      `json:"draft,omitempty"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Worktree  string    `json:"worktree,omitempty"`
+	Key       string        `json:"-"`
+	Repo      string        `json:"repo"`
+	Number    int           `json:"number"`
+	Title     termsafe.Text `json:"title"`
+	Head      termsafe.Text `json:"head"`
+	Base      termsafe.Text `json:"base"`
+	Draft     bool          `json:"draft,omitempty"`
+	UpdatedAt time.Time     `json:"updated_at"`
+	Worktree  termsafe.Text `json:"worktree,omitempty"`
 }
 
 // RepoKey returns p.Key when set, falling back to p.Repo.
@@ -311,9 +311,9 @@ func MinePROf(repo string, p review.MinePR) MinePR {
 	return MinePR{
 		Repo:      textfit.Clip(termsafe.Visible(repo), 256),
 		Number:    prNumber(int64(p.Number)),
-		Title:     textfit.Clip(termsafe.Visible(p.Title), 256),
-		Head:      textfit.Clip(termsafe.Visible(p.Head), 256),
-		Base:      textfit.Clip(termsafe.Visible(p.Base), 256),
+		Title:     termsafe.VisibleText(p.Title).Clip(256),
+		Head:      termsafe.VisibleText(p.Head).Clip(256),
+		Base:      termsafe.VisibleText(p.Base).Clip(256),
 		Draft:     p.Draft,
 		UpdatedAt: p.UpdatedAt,
 	}
@@ -325,12 +325,12 @@ func safeMinePR(p MinePR) MinePR {
 		Key:       p.Key,
 		Repo:      textfit.Clip(termsafe.Visible(p.Repo), 256),
 		Number:    p.Number,
-		Title:     textfit.Clip(termsafe.Visible(p.Title), 256),
-		Head:      textfit.Clip(termsafe.Visible(p.Head), 256),
-		Base:      textfit.Clip(termsafe.Visible(p.Base), 256),
+		Title:     termsafe.VisibleText(string(p.Title)).Clip(256),
+		Head:      termsafe.VisibleText(string(p.Head)).Clip(256),
+		Base:      termsafe.VisibleText(string(p.Base)).Clip(256),
 		Draft:     p.Draft,
 		UpdatedAt: p.UpdatedAt.UTC(),
-		Worktree:  textfit.Clip(termsafe.Visible(p.Worktree), 256),
+		Worktree:  termsafe.VisibleText(string(p.Worktree)).Clip(256),
 	}
 }
 
@@ -442,7 +442,7 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 	notes := []RepoNote{}
 	for _, key := range unconfirmedOrder {
 		n := unconfirmed[key]
-		notes = append(notes, RepoNote{Key: key, Repo: unconfirmedName[key], Kind: NoteUnconfirmed, Text: tMineUnconfirmed.N(i18n.Default(), n, n)})
+		notes = append(notes, RepoNote{Key: key, Repo: unconfirmedName[key], Kind: NoteUnconfirmed, Text: termsafe.TextOf(tMineUnconfirmed.N(i18n.Default(), n, n))})
 	}
 	if len(others.MineForkKeys) > 0 {
 		forkKeys := make([]string, 0, len(others.MineForkKeys))
@@ -458,7 +458,7 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 			if r, ok := byKey[k]; ok && r.Name != "" {
 				repoName = r.Name
 			}
-			notes = append(notes, RepoNote{Key: k, Repo: textfit.Clip(termsafe.Visible(repoName), 256), Kind: NoteFork, Text: tMineFork.N(i18n.Default(), n, n)})
+			notes = append(notes, RepoNote{Key: k, Repo: textfit.Clip(termsafe.Visible(repoName), 256), Kind: NoteFork, Text: termsafe.TextOf(tMineFork.N(i18n.Default(), n, n))})
 		}
 	} else if len(others.MineFork) > 0 {
 		forkRepos := make([]string, 0, len(others.MineFork))
@@ -470,14 +470,14 @@ func UnlinkedMine(others Others, repos []CrossRepo) ([]MinePR, []RepoNote) {
 		sort.Strings(forkRepos)
 		for _, r := range forkRepos {
 			k := others.MineFork[r]
-			notes = append(notes, RepoNote{Repo: textfit.Clip(termsafe.Visible(r), 256), Kind: NoteFork, Text: tMineFork.N(i18n.Default(), k, k)})
+			notes = append(notes, RepoNote{Repo: textfit.Clip(termsafe.Visible(r), 256), Kind: NoteFork, Text: termsafe.TextOf(tMineFork.N(i18n.Default(), k, k))})
 		}
 	}
 	if others.MinePartial {
-		notes = append(notes, RepoNote{Kind: NotePartial, Text: tMinePartial.In(i18n.Default())})
+		notes = append(notes, RepoNote{Kind: NotePartial, Text: termsafe.TextOf(tMinePartial.In(i18n.Default()))})
 	}
 	if others.MineNote != "" {
-		notes = append(notes, RepoNote{Kind: NoteFailed, Text: textfit.Clip(termsafe.Visible(others.MineNote), 512)})
+		notes = append(notes, RepoNote{Kind: NoteFailed, Text: termsafe.VisibleText(others.MineNote).Clip(512)})
 	}
 	return rows, notes
 }
@@ -579,13 +579,16 @@ func (m CrossMatch) own() bool {
 	return !m.prefOn || (m.viewer != "" && m.hasPrefix(m.viewer))
 }
 
-func (m CrossMatch) repoTexts(key, name string, rest ...string) []string {
+func (m CrossMatch) repoTexts(key, name string, rest ...termsafe.Text) []string {
 	out := make([]string, 0, len(rest)+2)
 	out = append(out, name)
 	if lbl := m.labels[key]; lbl != "" && lbl != name {
 		out = append(out, lbl)
 	}
-	return append(out, rest...)
+	for _, t := range rest {
+		out = append(out, string(t))
+	}
+	return out
 }
 
 // Change reports whether the viewer's change r passes.
@@ -620,11 +623,12 @@ func (m CrossMatch) Other(p OtherPR) bool {
 	if m.repo != "" && p.RepoKey() != m.repo {
 		return false
 	}
-	known := p.Author != "" && p.Author != "?"
+	author := string(p.Author)
+	known := author != "" && author != "?"
 	switch {
-	case m.author == AuthorMe, m.author != "" && (!known || !strings.EqualFold(p.Author, m.author)):
+	case m.author == AuthorMe, m.author != "" && (!known || !strings.EqualFold(author, m.author)):
 		return false
-	case m.prefOn && (!known || !m.hasPrefix(p.Author)):
+	case m.prefOn && (!known || !m.hasPrefix(author)):
 		return false
 	}
 	return m.texts(m.repoTexts(p.RepoKey(), p.Repo, p.Title, p.Author)...)
@@ -634,11 +638,11 @@ func (m CrossMatch) Other(p OtherPR) bool {
 // or a repository: Text is "取り込めません: …" when it was not tried (the checks before
 // writing), "取り込めませんでした: …" when it failed. ChangeID is "" for the repository.
 type CrossSyncNote struct {
-	Key      string    `json:"-"`
-	Repo     string    `json:"repo"`
-	ChangeID string    `json:"change_id,omitempty"`
-	Text     string    `json:"text"`
-	At       time.Time `json:"at"`
+	Key      string        `json:"-"`
+	Repo     string        `json:"repo"`
+	ChangeID string        `json:"change_id,omitempty"`
+	Text     termsafe.Text `json:"text"`
+	At       time.Time     `json:"at"`
 }
 
 // RepoKey returns n.Key when set, falling back to n.Repo.
@@ -658,15 +662,15 @@ type CrossSync struct {
 
 // OtherPROf is p of the registered repository named repo, its texts made safe.
 func OtherPROf(repo string, p review.OtherPR) OtherPR {
-	out := OtherPR{Repo: repo, Number: p.Number, Title: textfit.Clip(termsafe.Visible(p.Title), 256),
-		Author: textfit.Clip(termsafe.Visible(p.Author), 64), Draft: p.Draft, Ask: string(p.Ask),
+	out := OtherPR{Repo: repo, Number: p.Number, Title: termsafe.VisibleText(p.Title).Clip(256),
+		Author: termsafe.VisibleText(p.Author).Clip(64), Draft: p.Draft, Ask: string(p.Ask),
 		TeamsKnown: p.TeamsKnown, TeamUnsure: p.TeamUnsure, UpdatedAt: p.UpdatedAt}
 	for _, t := range p.Teams {
-		out.Teams = append(out.Teams, textfit.Clip(termsafe.Visible(t), 256))
+		out.Teams = append(out.Teams, termsafe.VisibleText(t).Clip(256))
 	}
 	if p.TeamsKnown {
 		for _, t := range p.ViewerTeams {
-			out.ViewerTeams = append(out.ViewerTeams, textfit.Clip(termsafe.Visible(t), 256))
+			out.ViewerTeams = append(out.ViewerTeams, termsafe.VisibleText(t).Clip(256))
 		}
 	}
 	return out

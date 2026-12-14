@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on the thread and response screens as views (#153 g).
@@ -19,7 +20,7 @@ import (
 func longLocal(n int) readmodel.Thread {
 	var cs []readmodel.Comment
 	for i := 0; i < n; i++ {
-		cs = append(cs, readmodel.Comment{ID: fmt.Sprintf("cm_l%02d", i), Author: "user:tui", AuthorKind: "user", Body: fmt.Sprintf("line-%02d", i)})
+		cs = append(cs, readmodel.Comment{ID: fmt.Sprintf("cm_l%02d", i), Author: "user:tui", AuthorKind: "user", Body: termsafe.Text(fmt.Sprintf("line-%02d", i))})
 	}
 	return lineThread("th_long0000001", "RIGHT", 3, 4, false, cs...)
 }
@@ -28,7 +29,7 @@ func longGH(id string, n int) readmodel.Thread {
 	th := ghThread(id, 3, "first")
 	for i := 0; i < n; i++ {
 		th.Comments = append(th.Comments, readmodel.Comment{ID: fmt.Sprintf("cm_g%02d", i), Author: "github:rev", AuthorKind: "github",
-			Body: fmt.Sprintf("gh-%02d", i), GitHub: &readmodel.CommentGitHub{Kind: "review_comment", Insider: true}})
+			Body: termsafe.Text(fmt.Sprintf("gh-%02d", i)), GitHub: &readmodel.CommentGitHub{Kind: "review_comment", Insider: true}})
 	}
 	return th
 }

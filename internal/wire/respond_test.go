@@ -124,7 +124,7 @@ func TestRespondRoundTrip(t *testing.T) {
 	}
 	found := false
 	for _, c := range got.Comments {
-		if c.Author == "github:me" && strings.HasPrefix(c.Body, "2 にしました") {
+		if c.Author == "github:me" && strings.HasPrefix(string(c.Body), "2 にしました") {
 			found = true
 		}
 	}

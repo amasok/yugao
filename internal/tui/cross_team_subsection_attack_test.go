@@ -89,7 +89,7 @@ func TestCrossTeamAttackUntrustedSlugsAndOwnersSanitized(t *testing.T) {
 	c.repos["api"] = readmodel.CrossRepo{Name: "api", Status: readmodel.CrossOK, ReadAt: now}
 	c.repos["nasty"] = readmodel.CrossRepo{Name: "nasty", Status: readmodel.CrossOK, ReadAt: now}
 
-	badTeams := []string{
+	rawTeams := []string{
 		"acme/bad\x1b[31m",
 		"acme/osc\x1b]52;c;AAAA\x07",
 		"acme/zw\u200bsp",
@@ -112,6 +112,12 @@ func TestCrossTeamAttackUntrustedSlugsAndOwnersSanitized(t *testing.T) {
 		"acme/" + strings.Repeat("b", 101), // slug > 100
 		"acme/" + strings.Repeat("c", 500), // very long
 	}
+	// As readmodel.OtherPROf makes them (#155 stage b: the TUI draws a Text as it is); the
+	// TUI still checks each as a heading.
+	badTeams := make([]termsafe.Text, len(rawTeams))
+	for i, s := range rawTeams {
+		badTeams[i] = termsafe.VisibleText(s)
+	}
 	maxValid := strings.Repeat("a", 39) + "/" + strings.Repeat("z", 100)
 
 	c.folded[secNone] = false
@@ -120,10 +126,12 @@ func TestCrossTeamAttackUntrustedSlugsAndOwnersSanitized(t *testing.T) {
 		TeamsKnown: false,
 		PRs: []readmodel.OtherPR{
 			{
-				Repo:        "api",
-				Number:      1,
-				Title:       "Evil\x1b]52;c;AAAA\x07\u202e\u200bTitle\nNext",
-				Author:      "bob\x1b[31m\u202e",
+				Repo:   "api",
+				Number: 1,
+				// The title and author as readmodel.OtherPROf makes them (#155 stage b: a Text is
+				// drawn as it is).
+				Title:       termsafe.VisibleText("Evil\x1b]52;c;AAAA\x07\u202e\u200bTitle\nNext"),
+				Author:      termsafe.VisibleText("bob\x1b[31m\u202e"),
 				Ask:         "team",
 				Teams:       badTeams,
 				ViewerTeams: badTeams,
@@ -136,8 +144,8 @@ func TestCrossTeamAttackUntrustedSlugsAndOwnersSanitized(t *testing.T) {
 				Title:       "Boundary max team",
 				Author:      "carol",
 				Ask:         "team",
-				Teams:       []string{maxValid},
-				ViewerTeams: []string{maxValid},
+				Teams:       []termsafe.Text{termsafe.Text(maxValid)},
+				ViewerTeams: []termsafe.Text{termsafe.Text(maxValid)},
 				TeamsKnown:  true,
 				UpdatedAt:   now,
 			},
@@ -147,7 +155,7 @@ func TestCrossTeamAttackUntrustedSlugsAndOwnersSanitized(t *testing.T) {
 				Title:      "Unknown owner nasty",
 				Author:     "dave",
 				Ask:        "team",
-				Teams:      []string{"nasty/core", "nasty/bad\u202e\x1b[31m"},
+				Teams:      []termsafe.Text{"nasty/core", "nasty/bad\u202e\x1b[31m"},
 				TeamsKnown: false,
 				UpdatedAt:  now,
 			},
@@ -171,9 +179,19 @@ func TestCrossTeamAttackUntrustedSlugsAndOwnersSanitized(t *testing.T) {
 	if !strings.Contains(s, "▾ "+strings.Repeat("a", 39)+"/") {
 		t.Errorf("max-boundary valid team subheading missing:\n%s", s)
 	}
-	// All invalid teams on PR #1 fall into the unknown subheading.
-	if !strings.Contains(s, "▾ どのチームか分かりません 1") {
-		t.Errorf("invalid teams PR #1 did not land in unknown bucket:\n%s", s)
+	// The teams of PR #1 that are not team names once through termsafe make no subheading;
+	// those termsafe made into names (a NUL, DEL or C1 dropped) do, as when app reads them.
+	for _, bad := range []string{"▾ acme/bad", "▾ acme/osc", "▾ acme/zw", "▾ acme/bom", "▾ acme/bidi", "▾ acme/lri",
+		"▾ acme/nl", "▾ acme/tab", "▾ acme/badutf8", "▾ acme/tag", "▾ -leading", "▾ acme/nested", "▾ acme/日本語",
+		"▾ /noslug", "▾ " + strings.Repeat("a", 40) + "/", "▾ acme/bbb", "▾ acme/ccc"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("invalid team %q made a subheading:\n%s", bad, s)
+		}
+	}
+	for _, made := range []string{"▾ acme/del 1", "▾ acme/nulbyte 1", "▾ acme/c131m 1"} {
+		if !strings.Contains(s, made) {
+			t.Errorf("no subheading %q:\n%s", made, s)
+		}
 	}
 	// Unknown owner warning must be sanitized (bidi converted to ⟨U+202E⟩, never raw).
 	if !strings.Contains(s, "⟨U+202E⟩") {
@@ -204,11 +222,11 @@ func TestCrossTeamAttackSubheadingCap50(t *testing.T) {
 		prs = append(prs, readmodel.OtherPR{
 			Repo:        "api",
 			Number:      100 + i,
-			Title:       fmt.Sprintf("PR %02d", i),
+			Title:       termsafe.Text(fmt.Sprintf("PR %02d", i)),
 			Author:      "alice",
 			Ask:         "team",
-			Teams:       []string{slug},
-			ViewerTeams: []string{slug},
+			Teams:       []termsafe.Text{termsafe.Text(slug)},
+			ViewerTeams: []termsafe.Text{termsafe.Text(slug)},
 			TeamsKnown:  true,
 			UpdatedAt:   now,
 		})
@@ -220,8 +238,8 @@ func TestCrossTeamAttackSubheadingCap50(t *testing.T) {
 		Title:       "Spans cap",
 		Author:      "bob",
 		Ask:         "team",
-		Teams:       []string{"acme/t01", "acme/t51"},
-		ViewerTeams: []string{"acme/t01", "acme/t51"},
+		Teams:       []termsafe.Text{"acme/t01", "acme/t51"},
+		ViewerTeams: []termsafe.Text{"acme/t01", "acme/t51"},
 		TeamsKnown:  true,
 		UpdatedAt:   now,
 	})
@@ -273,8 +291,8 @@ func TestCrossTeamAttackMultiTeamCountOnceAcrossAllFilters(t *testing.T) {
 			Title:       "Multi team PR",
 			Author:      "Carol",
 			Ask:         "team",
-			Teams:       []string{"acme/gamma", "acme/alpha", "acme/beta", "acme/alpha", "acme/outsider"},
-			ViewerTeams: []string{"acme/gamma", "acme/alpha", "acme/beta", "acme/alpha"},
+			Teams:       []termsafe.Text{"acme/gamma", "acme/alpha", "acme/beta", "acme/alpha", "acme/outsider"},
+			ViewerTeams: []termsafe.Text{"acme/gamma", "acme/alpha", "acme/beta", "acme/alpha"},
 			TeamsKnown:  true,
 			UpdatedAt:   now,
 		},
@@ -284,8 +302,8 @@ func TestCrossTeamAttackMultiTeamCountOnceAcrossAllFilters(t *testing.T) {
 			Title:       "Single team PR",
 			Author:      "bob",
 			Ask:         "team",
-			Teams:       []string{"acme/alpha"},
-			ViewerTeams: []string{"acme/alpha"},
+			Teams:       []termsafe.Text{"acme/alpha"},
+			ViewerTeams: []termsafe.Text{"acme/alpha"},
 			TeamsKnown:  true,
 			UpdatedAt:   now,
 		},
@@ -295,7 +313,7 @@ func TestCrossTeamAttackMultiTeamCountOnceAcrossAllFilters(t *testing.T) {
 			Title:       "Unknown team PR",
 			Author:      "Carol",
 			Ask:         "team",
-			Teams:       []string{"acme/other"},
+			Teams:       []termsafe.Text{"acme/other"},
 			ViewerTeams: nil,
 			TeamsKnown:  true,
 			UpdatedAt:   now,
@@ -447,7 +465,7 @@ func TestCrossTeamAttackRereadPruneEdgeCases(t *testing.T) {
 		Title:       "Another unknown",
 		Author:      "dave",
 		Ask:         "team",
-		Teams:       []string{"acme/other"},
+		Teams:       []termsafe.Text{"acme/other"},
 		ViewerTeams: nil,
 		TeamsKnown:  true,
 		UpdatedAt:   c.opt.Now(),
@@ -579,8 +597,8 @@ func TestCrossTeamAttackMixedKnownUnknownOwnersAndFallback(t *testing.T) {
 				Title:       "Known owner",
 				Author:      "alice",
 				Ask:         "team",
-				Teams:       []string{"acme/backend", "acme/ops"},
-				ViewerTeams: []string{"acme/backend"},
+				Teams:       []termsafe.Text{"acme/backend", "acme/ops"},
+				ViewerTeams: []termsafe.Text{"acme/backend"},
 				TeamsKnown:  true,
 				UpdatedAt:   now,
 			},
@@ -592,8 +610,8 @@ func TestCrossTeamAttackMixedKnownUnknownOwnersAndFallback(t *testing.T) {
 				Title:       "Unknown owner 1",
 				Author:      "bob",
 				Ask:         "team",
-				Teams:       []string{"Beta/core"},
-				ViewerTeams: []string{"Beta/should-be-ignored"},
+				Teams:       []termsafe.Text{"Beta/core"},
+				ViewerTeams: []termsafe.Text{"Beta/should-be-ignored"},
 				TeamsKnown:  false,
 				UpdatedAt:   now,
 			},
@@ -614,7 +632,7 @@ func TestCrossTeamAttackMixedKnownUnknownOwnersAndFallback(t *testing.T) {
 				Title:      "Direct PR",
 				Author:     "carol",
 				Ask:        "direct",
-				Teams:      []string{"acme/ops"},
+				Teams:      []termsafe.Text{"acme/ops"},
 				TeamsKnown: true,
 				UpdatedAt:  now,
 			},
@@ -670,7 +688,7 @@ func TestCrossTeamAttackMixedKnownUnknownOwnersAndFallback(t *testing.T) {
 		Title:      "No slash repo",
 		Author:     "eve",
 		Ask:        "team",
-		Teams:      []string{"other/team"},
+		Teams:      []termsafe.Text{"other/team"},
 		TeamsKnown: false,
 		UpdatedAt:  now,
 	}}

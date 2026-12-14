@@ -411,7 +411,7 @@ func TestAttackThreadsDiffSpecialPaths(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if d.BaseOID != first || len(d.Files) != 1 || d.Files[0].Path != p {
+			if d.BaseOID != first || len(d.Files) != 1 || string(d.Files[0].Path) != p {
 				t.Fatalf("path %q: diff = base %s files %+v note %q", p, d.BaseOID, d.Files, d.Note)
 			}
 		})

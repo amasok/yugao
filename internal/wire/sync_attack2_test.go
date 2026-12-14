@@ -49,18 +49,18 @@ func TestSyncAttackHostileText(t *testing.T) {
 	bad := "\x1b\x07‮⁦\U000E0041"
 	seen := 0
 	for _, th := range ov.Threads {
-		if th.Anchor != nil && strings.ContainsAny(th.Anchor.Path, bad) {
+		if th.Anchor != nil && strings.ContainsAny(string(th.Anchor.Path), bad) {
 			t.Errorf("path %q", th.Anchor.Path)
 		}
 		for _, c := range th.Comments {
 			seen++
-			if strings.ContainsAny(c.Body, bad) || strings.ContainsAny(c.Author, bad) {
+			if strings.ContainsAny(string(c.Body), bad) || strings.ContainsAny(string(c.Author), bad) {
 				t.Errorf("uncleaned: %q by %q", c.Body, c.Author)
 			}
 			if len(c.Body) > review.MaxImportedBody+64 {
 				t.Errorf("body of %d bytes", len(c.Body))
 			}
-			if !strings.HasPrefix(c.Author, "github:") {
+			if !strings.HasPrefix(string(c.Author), "github:") {
 				t.Errorf("author %q of a GitHub comment", c.Author)
 			}
 			if !c.External {

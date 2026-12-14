@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // largeLines is how many lines of a file's diff are shown without asking: a bigger one
@@ -125,7 +126,7 @@ func (m *Model) rowsKey(f *readmodel.DiffFile) string {
 }
 
 // threadPath is the path a thread points at now.
-func threadPath(th readmodel.Thread) string {
+func threadPath(th readmodel.Thread) termsafe.Text {
 	if th.Anchor.Current != nil {
 		return th.Anchor.Current.Path
 	}
@@ -199,7 +200,7 @@ func (d *diffState) build(m *Model) {
 	}
 	var rows []row
 	if sd.Note != "" {
-		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ " + sd.Note})
+		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ " + sd.Note.String()})
 	}
 	if m.dview.rng.mode == app.RangeThread {
 		// The fix commits as one diff: the oldest's first parent to the newest (design.md 3.3).
@@ -224,7 +225,7 @@ func (d *diffState) build(m *Model) {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ 見えない文字・向きを変える文字・改行などを含む (⟨U+202E⟩ のように見える形で出す)"})
 	}
 	if f.OldPath != "" {
-		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + f.OldPath + " → " + f.Path})
+		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + oneLine(f.OldPath) + " → " + oneLine(f.Path)})
 	}
 	if f.Binary {
 		rows = append(rows, row{kind: rowInfo, text: "バイナリ"})
@@ -381,13 +382,13 @@ func (m *Model) diffKeysBase() string {
 func (d *diffView) title(m *Model) string {
 	head := ""
 	if m.ov != nil {
-		head = m.ov.Head + " → " + m.ov.Base + "  " + m.rangeTitle()
+		head = oneLine(m.ov.Head) + " → " + oneLine(m.ov.Base) + "  " + m.rangeTitle()
 	}
 	f := m.diffFile()
 	if f == nil {
 		return head
 	}
-	return spread(head, f.Path+" ("+itoa(d.file+1)+"/"+itoa(len(m.shown().Files))+")", max(m.width, 20)-1)
+	return spread(head, oneLine(f.Path)+" ("+itoa(d.file+1)+"/"+itoa(len(m.shown().Files))+")", max(m.width, 20)-1)
 }
 
 func (d *diffView) lines(m *Model, w, room int) []string {
@@ -400,7 +401,7 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 		case m.inRange() && d.rng.err != "":
 			msg = " 差分を読めません: " + d.rng.err
 		case sd != nil && sd.Note != "":
-			msg = " " + sd.Note
+			msg = " " + sd.Note.String()
 		case sd != nil && d.rng.mode == app.RangeSinceReview:
 			msg = " 前回から変わったところはありません (R で全体に)"
 		case sd != nil:
@@ -669,7 +670,7 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 			return "", "", 0, 0, "この行は変更全体の差分の中にないので、コメントを付けられません (R で全体に)"
 		}
 	}
-	return f.Path, side, start, line, ""
+	return f.Path.String(), side, start, line, "" // the comment's path, for the use case
 }
 
 // pickLines are the lines the diff's cursor picks (c's and A's): the line under the
@@ -716,7 +717,7 @@ func (m *Model) pickLines() (side string, start, line int) {
 
 // inWholeDiff reports whether the head's lines start to line of path are in one hunk of
 // the change's whole diff (anchor.Validate).
-func (m *Model) inWholeDiff(path string, start, line int) bool {
+func (m *Model) inWholeDiff(path termsafe.Text, start, line int) bool {
 	if m.diff == nil {
 		return false
 	}
@@ -768,9 +769,9 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 		if sd == m.diff {
 			add, del = m.fileStat(i)
 		}
-		p := f.Path
+		p := oneLine(f.Path)
 		if f.OldPath != "" {
-			p = f.OldPath + " → " + f.Path
+			p = oneLine(f.OldPath) + " → " + p
 		}
 		extra := "+" + itoa(add) + " -" + itoa(del)
 		if f.Binary {

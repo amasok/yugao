@@ -151,7 +151,7 @@ func (m *Model) gotOrigin(msg originMsg) tea.Cmd {
 			continue
 		}
 		if msg.err != nil {
-			rv.origin = &readmodel.OriginCode{Missing: "元の位置のコードを読めませんでした: " + termsafe.String(msg.err.Error())}
+			rv.origin = &readmodel.OriginCode{Missing: "元の位置のコードを読めませんでした: " + termsafe.ErrorText(msg.err).String()}
 			continue
 		}
 		code := msg.code
@@ -253,7 +253,7 @@ func (m *Model) gotFixDiff(msg fixDiffMsg) tea.Cmd {
 		}
 		rv.fixBusy, rv.fixKey = "", msg.key
 		if msg.err != nil {
-			rv.fix, rv.fixErr = nil, termsafe.String(msg.err.Error())
+			rv.fix, rv.fixErr = nil, termsafe.ErrorText(msg.err).String()
 			continue
 		}
 		rv.fix, rv.fixErr = &d, ""
@@ -304,11 +304,13 @@ func commentKind(c readmodel.Comment) string {
 }
 
 // suggestions puts a heading on each ```suggestion block (shown as code, never applied).
-func suggestions(body string) string {
-	if !strings.Contains(body, "```suggestion") {
+// The body with headings put in is a Text again by TextOf: only whole lines of body and the
+// app's own words are in it, so String finds nothing to drop.
+func suggestions(body termsafe.Text) termsafe.Text {
+	if !strings.Contains(body.String(), "```suggestion") {
 		return body
 	}
-	lines := strings.Split(body, "\n")
+	lines := strings.Split(body.String(), "\n")
 	out := make([]string, 0, len(lines)+4)
 	for _, l := range lines {
 		if t := strings.TrimSpace(l); strings.HasPrefix(t, "```suggestion") {
@@ -317,11 +319,11 @@ func suggestions(body string) string {
 		}
 		out = append(out, l)
 	}
-	return strings.Join(out, "\n")
+	return termsafe.TextOf(strings.Join(out, "\n"))
 }
 
 // hiddenHTML reports whether s has an HTML comment, which GitHub does not show.
-func hiddenHTML(s string) bool { return strings.Contains(s, "<!--") }
+func hiddenHTML[S ~string](s S) bool { return strings.Contains(string(s), "<!--") }
 
 const hiddenWarn = "⚠ GitHub では見えない文 (HTML のコメント) を含む"
 
@@ -344,13 +346,13 @@ func (m *Model) respHeader(th readmodel.Thread) string {
 	if th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation) {
 		s += "会話"
 	} else if a := th.Anchor; a != nil {
-		s += a.Path + ":" + itoa(a.StartLine)
+		s += oneLine(a.Path) + ":" + itoa(a.StartLine)
 		if a.Line != a.StartLine {
 			s += "-" + itoa(a.Line)
 		}
 		s += " (" + a.Side + ")"
 	} else if th.GitHub != nil {
-		s += th.GitHub.Path
+		s += oneLine(th.GitHub.Path)
 	}
 	pos := ""
 	gh := m.ghThreads()
@@ -450,7 +452,7 @@ func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string
 		if (c.GitHub != nil && c.GitHub.HiddenHTML) || hiddenHTML(c.Body) {
 			out = append(out, stWarn.Render(cut("   "+hiddenWarn, w-1)))
 		}
-		out = append(out, m.mdLines(suggestions(c.Body), "   ", w-1, raw)...)
+		out = append(out, mdLines(m, suggestions(c.Body), "   ", w-1, raw)...)
 		if c.GitHub != nil && c.GitHub.Truncated {
 			out = append(out, stDim.Render("   (長いので途中まで取り込みました)"))
 		}
@@ -463,7 +465,7 @@ func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string
 	head(secLocal, "ローカルのやりとり (GitHub には送りません)")
 	for _, c := range local {
 		out = append(out, " "+cut(commentHead(c), w-2))
-		out = append(out, m.mdLines(c.Body, "   ", w-1, raw)...)
+		out = append(out, mdLines(m, c.Body, "   ", w-1, raw)...)
 	}
 	if len(local) == 0 {
 		out = append(out, stDim.Render("   (なし。r でエージェントに質問できます)"))
@@ -475,7 +477,7 @@ func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string
 	if r != nil {
 		mark := "● あなた"
 		if r.AuthorKind == "agent" {
-			mark = "◆ " + r.WrittenBy
+			mark = "◆ " + oneLine(r.WrittenBy)
 		}
 		title += " ─ " + mark + " ─ " + box(r.Picked) + " 送るに入れた]"
 	}
@@ -484,10 +486,10 @@ func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string
 	}
 	head(secReply, title)
 	if r != nil {
-		if parts := review.HiddenParts(r.Body); len(parts) > 0 {
+		if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
 			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(parts), w-1)))
 		}
-		out = append(out, m.mdLines(r.Body, "   ", w-1, raw)...)
+		out = append(out, mdLines(m, r.Body, "   ", w-1, raw)...)
 		for _, f := range th.FixCommits {
 			if !f.Lost {
 				out = append(out, stDim.Render(cut("   + Fixed in "+shortOID(f.OID)+" (送るときに yugao が足します)", w-1)))
@@ -496,11 +498,11 @@ func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string
 	} else if stacked != nil {
 		// Stacked on the pending review (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
 		out = append(out, stDim.Render(cut("   GitHub の下書きのレビューに積んだ返信 (未提出。Submit は GitHub で。e で次の返信を書けます)", w-1)))
-		out = append(out, m.mdLines(stacked.Body, "   ", w-1, raw)...)
+		out = append(out, mdLines(m, stacked.Body, "   ", w-1, raw)...)
 	} else if lost := th.Lost(); lost != nil {
 		// The pending review it was stacked on is gone: it never reached (design-pending.md 5 章).
 		out = append(out, stWarn.Render(cut("   GitHub の下書きのレビューから消えました (届いていません。e で書き直せます)", w-1)))
-		out = append(out, m.mdLines(lost.Body, "   ", w-1, raw)...)
+		out = append(out, mdLines(m, lost.Body, "   ", w-1, raw)...)
 	} else {
 		out = append(out, stDim.Render("   (なし。e で書けます)"))
 	}
@@ -521,7 +523,7 @@ func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string
 		for _, f := range th.FixCommits {
 			s := shortOID(f.OID)
 			if f.Subject != "" {
-				s += " " + f.Subject
+				s += " " + oneLine(f.Subject)
 			}
 			if f.Lost {
 				s += " (見つからない)"
@@ -553,7 +555,7 @@ func (rv *responseView) sinceLines(m *Model, th readmodel.Thread, w int) []strin
 	}
 	var out []string
 	if n := rv.fix.Note; n != "" {
-		out = append(out, stDim.Render(cut("   ("+n+")", w-1)))
+		out = append(out, stDim.Render(cut("   ("+n.String()+")", w-1)))
 	}
 	body, more := diffLines(rv.fix.Files, w, 0, maxSinceBytes)
 	out = append(out, body...)
@@ -589,7 +591,7 @@ func (rv *responseView) fixLines(m *Model, th readmodel.Thread, w int) []string 
 func diffLines(files []readmodel.DiffFile, w, maxLines, maxBytes int) ([]string, bool) {
 	var out []string
 	more, size := false, 0
-	full := func(text string) bool {
+	full := func(text termsafe.Text) bool {
 		size += len(text)
 		return (maxLines > 0 && len(out) >= maxLines) || (maxBytes > 0 && size > maxBytes)
 	}
@@ -598,7 +600,7 @@ func diffLines(files []readmodel.DiffFile, w, maxLines, maxBytes int) ([]string,
 			more = true
 			break
 		}
-		out = append(out, stHeader.Render(cut("  "+f.Path, w-1)))
+		out = append(out, stHeader.Render(cut("  "+oneLine(f.Path), w-1)))
 		for _, h := range f.Hunks {
 			for _, l := range h.Lines {
 				if full(l.Text) {
@@ -789,7 +791,7 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 				m.setStatus("直せるローカルの下書きがありません (r で書けます)")
 				return nil
 			}
-			return m.openInput(inputState{kind: inEdit, comment: d.ID, title: "下書きを直す (" + short(id) + ")", initial: d.Body,
+			return m.openInput(inputState{kind: inEdit, comment: d.ID, title: "下書きを直す (" + short(id) + ")", initial: d.Body.String(),
 				header: "エージェントへの質問 (ローカル。GitHub には送りません)"})
 		}
 		if th.GitHub != nil && !th.GitHub.CanReply {
@@ -798,7 +800,7 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		}
 		initial := ""
 		if d := th.Draft(); d != nil {
-			initial = d.Body
+			initial = d.Body.String()
 		}
 		return m.openInput(inputState{kind: inGHReply, thread: id, title: "返信の下書き (" + short(id) + ")", initial: initial,
 			header: "GitHub に送る返信 (承認するまで送りません)"})
@@ -835,17 +837,17 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 	case "o":
 		// Only a URL yugao makes again from the checked parts of the stored one: the store
 		// may have been written by a sandbox (design.md 2.3, 5.6).
-		owner, name, ok := strings.Cut(m.ov.Repo, "/")
+		owner, name, ok := strings.Cut(m.ov.Repo.String(), "/")
 		for _, c := range th.Comments {
 			if c.GitHub == nil || c.GitHub.URL == "" {
 				continue
 			}
 			u := ""
 			if ok {
-				u = review.CheckCommentURL(c.GitHub.URL, owner, name, m.ov.PRNumber)
+				u = review.CheckCommentURL(c.GitHub.URL.String(), owner, name, m.ov.PRNumber)
 			}
 			if u == "" {
-				m.setErr(errors.New("コメントの URL が思った形ではないので開きません: " + termsafe.String(c.GitHub.URL)))
+				m.setErr(errors.New("コメントの URL が思った形ではないので開きません: " + oneLine(c.GitHub.URL)))
 				return nil
 			}
 			open := m.opt.OpenURL

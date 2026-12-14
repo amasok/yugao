@@ -28,7 +28,7 @@ func opWords(f *pubFixture, t *testing.T) []string {
 	t.Helper()
 	var out []string
 	for _, o := range f.ops(t) {
-		out = append(out, o.Message, o.Warning)
+		out = append(out, string(o.Message), string(o.Warning))
 	}
 	return out
 }
@@ -176,7 +176,7 @@ func TestEnglishPublishFlows(t *testing.T) {
 	t.Run("preview and send", func(t *testing.T) {
 		f := newPubFixture(t)
 		p := f.prepare(t)
-		noJapanese(t, "preview warnings", p.Warnings...)
+		noJapanese(t, "preview warnings", joinTexts(p.Warnings, "\n"))
 		if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
 			t.Fatal(err)
 		}

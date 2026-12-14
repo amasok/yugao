@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on #106 / #107: ctrl+f / ctrl+b on every scrolling screen, the cross-repo view's
@@ -67,7 +68,7 @@ func (m *Model) diffKeysForTest() string { return m.dview.keys(m) }
 func TestAttackResponseCtrlFBPagesAndStops(t *testing.T) {
 	t.Parallel()
 	th := lineThread("th_LONG0000001", "RIGHT", 3, 4, false,
-		readmodel.Comment{ID: "cm_1", AuthorKind: "user", Author: "user:tui", Body: manyThreadBody(120)})
+		readmodel.Comment{ID: "cm_1", AuthorKind: "user", Author: "user:tui", Body: termsafe.Text(manyThreadBody(120))})
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	rv := &responseView{thread: th.ID}
 	m.pushView(rv)
@@ -452,7 +453,7 @@ func crossLayoutModel(nChange, nQuiet int) *CrossModel {
 			if j%3 != i {
 				continue
 			}
-			cr.Rows = append(cr.Rows, readmodel.CrossRow{Repo: name, ChangeID: fmt.Sprintf("c%d_%d", i, j), Head: fmt.Sprintf("feat/%d", j), Base: "main",
+			cr.Rows = append(cr.Rows, readmodel.CrossRow{Repo: name, ChangeID: fmt.Sprintf("c%d_%d", i, j), Head: termsafe.Text(fmt.Sprintf("feat/%d", j)), Base: "main",
 				Title: "t", Turn: "user", State: "open", Updated: now.Add(-time.Duration(j) * time.Minute)})
 		}
 		c.reg.Repos = append(c.reg.Repos, app.RegisteredRepo{Name: name})

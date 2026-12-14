@@ -53,7 +53,7 @@ func TestPendingMakesOneAndStacks(t *testing.T) {
 		t.Error("a thread with a stacked reply waits for the agent")
 	}
 	for _, c := range got.Comments {
-		if c.Author == "github:me" && strings.HasPrefix(c.Body, "2 にしました") {
+		if c.Author == "github:me" && strings.HasPrefix(string(c.Body), "2 にしました") {
 			t.Errorf("the stacked reply is a comment of the thread: %+v", c)
 		}
 	}
@@ -139,7 +139,7 @@ func TestPendingGoneBeforeTheReply(t *testing.T) {
 	}
 	held := false
 	for _, o := range f.ops(t) {
-		if o.Kind == string(outbox.KindReply) && o.State == "held" && strings.Contains(o.Message, "下書きのレビューがなくなりました") {
+		if o.Kind == string(outbox.KindReply) && o.State == "held" && strings.Contains(string(o.Message), "下書きのレビューがなくなりました") {
 			held = true
 		}
 	}
@@ -272,7 +272,7 @@ func TestPendingReviewBodyNotOverAnother(t *testing.T) {
 	}
 	held := false
 	for _, o := range f.ops(t) {
-		if o.Kind == string(outbox.KindReviewBody) && o.State == "held" && strings.Contains(o.Message, "本文があります") {
+		if o.Kind == string(outbox.KindReviewBody) && o.State == "held" && strings.Contains(string(o.Message), "本文があります") {
 			held = true
 		}
 	}

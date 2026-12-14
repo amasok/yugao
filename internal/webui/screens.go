@@ -68,7 +68,7 @@ func (s *Server) getScreens(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if set, err = s.build(r.Context()); err != nil {
 			s.logf("yugao web: 画面を作れません: %v", err)
-			fail(w, http.StatusInternalServerError, "画面を作れません: "+termsafe.String(err.Error()))
+			fail(w, http.StatusInternalServerError, "画面を作れません: "+termsafe.ErrorText(err).String())
 			return
 		}
 	}
@@ -93,7 +93,7 @@ func (s *Server) postRefresh(w http.ResponseWriter, r *http.Request) {
 	set, err := s.build(r.Context())
 	if err != nil {
 		s.logf("yugao web: 画面を作れません: %v", err)
-		fail(w, http.StatusInternalServerError, "画面を作れません: "+termsafe.String(err.Error()))
+		fail(w, http.StatusInternalServerError, "画面を作れません: "+termsafe.ErrorText(err).String())
 		return
 	}
 	writeJSON(w, http.StatusOK, set.json())
@@ -120,7 +120,7 @@ func (s *Server) build(ctx context.Context) (*screenSet, error) {
 		set.order = append(set.order, b)
 		set.byID[b.id] = b
 		if set.repo == "" && b.in.Screen.Repo != "" {
-			set.repo = b.in.Screen.Repo
+			set.repo = b.in.Screen.Repo.String()
 		}
 	}
 	s.mu.Lock()
@@ -144,7 +144,7 @@ func (s *Server) bind(ctx context.Context, in app.WebScreenIn) (*bound, error) {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			b.whyNotWeb = []string{"承認の指紋を作れません: " + termsafe.String(err.Error())}
+			b.whyNotWeb = []string{"承認の指紋を作れません: " + termsafe.ErrorText(err).String()}
 		} else {
 			b.fingerprint = item.Fingerprint
 		}

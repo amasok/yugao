@@ -176,11 +176,11 @@ func (p *Publish) lookup(ctx context.Context, owner string, cs []candidate) []re
 }
 
 // shownName is the name a row shows: GitHub's when it was found, else the one asked.
-func shownName(f review.FoundReviewer) string {
+func shownName(f review.FoundReviewer) termsafe.Text {
 	if f.Display != "" {
-		return termsafe.String(f.Display)
+		return termsafe.TextOf(f.Display)
 	}
-	return f.Name.Name
+	return termsafe.TextOf(f.Name.Name)
 }
 
 // reviewerKey is what the memory of the screens keeps of a reviewer that may be asked.
@@ -271,10 +271,10 @@ func publishRows(cs []candidate, found []review.FoundReviewer) ([]readmodel.Publ
 	var keys []string
 	for i, c := range cs {
 		f := found[i]
-		r := readmodel.PublishReviewer{ID: f.ID, Name: shownName(f), Team: c.name.Team, Source: c.source, Why: f.Why}
+		r := readmodel.PublishReviewer{ID: f.ID, Name: shownName(f), Team: c.name.Team, Source: c.source, Why: termsafe.TextOf(f.Why)}
 		if r.CanPick() {
 			r.Selected = c.selected
-			keys = append(keys, reviewerKey(r.Team, r.ID, r.Name))
+			keys = append(keys, reviewerKey(r.Team, r.ID, string(r.Name)))
 		}
 		out = append(out, r)
 	}
@@ -324,7 +324,7 @@ next:
 				continue next
 			}
 		}
-		row := readmodel.RespondReviewer{ID: f.ID, Login: shownName(f), Team: cd.name.Team, Source: cd.source, Why: f.Why}
+		row := readmodel.RespondReviewer{ID: f.ID, Login: string(shownName(f)), Team: cd.name.Team, Source: cd.source, Why: f.Why}
 		if asked(cd.name, f.ID) {
 			row.Requested, row.Why = true, ""
 		}

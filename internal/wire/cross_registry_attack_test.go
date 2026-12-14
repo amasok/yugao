@@ -206,7 +206,7 @@ func TestAttackCrossDuplicateCommonDirRefused(t *testing.T) {
 		if !reg.Repos[i].Duplicate {
 			t.Errorf("repo[%d] Duplicate=false", i)
 		}
-		if r.Status != readmodel.CrossUnreadable || !strings.Contains(r.Reason, "同じリポジトリ") {
+		if r.Status != readmodel.CrossUnreadable || !strings.Contains(r.Reason.String(), "同じリポジトリ") {
 			t.Errorf("row[%d] = %+v", i, r)
 		}
 		if _, _, err := cs.Repo(r.Key); err == nil {

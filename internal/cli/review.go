@@ -272,7 +272,7 @@ pull request, pr (number, url, state, review_decision, checks, ...).`,
 				fmt.Fprintf(w, "head %s  merge-base %s\n", short(d.HeadOID), short(d.BaseOID))
 				fmt.Fprintf(w, "スレッド: 未解決 %d・対応済み %d・解決 %d\n", d.Threads.Open, d.Threads.Addressed, d.Threads.Resolved)
 				if d.Body != "" {
-					fmt.Fprintf(w, "\n%s\n", strings.TrimRight(d.Body, "\n"))
+					fmt.Fprintf(w, "\n%s\n", strings.TrimRight(d.Body.String(), "\n"))
 				}
 				if d.LastRoundMessage != "" {
 					fmt.Fprintf(w, "\nエージェントのまとめ: %s\n", d.LastRoundMessage)
@@ -283,9 +283,9 @@ pull request, pr (number, url, state, review_decision, checks, ...).`,
 				}
 				fmt.Fprintf(w, "\nファイル (%d):\n", len(d.Files))
 				for _, f := range d.Files {
-					name := f.Path
+					name := f.Path.String()
 					if f.OldPath != "" {
-						name = f.OldPath + " → " + f.Path
+						name = f.OldPath.String() + " → " + name
 					}
 					fmt.Fprintf(w, "  %-8s +%d -%d  %s\n", f.Status, f.Additions, f.Deletions, name)
 				}

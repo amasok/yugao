@@ -30,7 +30,7 @@ const (
 // order and, in each, in the order of the worktrees' folders.
 type StatusPlanned struct {
 	State  string        `json:"state"`
-	Reason string        `json:"reason"`
+	Reason termsafe.Text `json:"reason"`
 	Rows   []PlannedRow  `json:"rows"`
 	More   int           `json:"more"` // rows beyond MaxPlannedRows
 	Notes  []PlannedNote `json:"notes"`
@@ -41,13 +41,13 @@ type StatusPlanned struct {
 // PlannedRow is a worktree whose branch has no change of one's own: Worktree is its
 // folder relative to the repository (never an absolute path).
 type PlannedRow struct {
-	Key      string `json:"-"`
-	Repo     string `json:"repo"`
-	Branch   string `json:"branch"`
-	Worktree string `json:"worktree"`
+	Key      string        `json:"-"`
+	Repo     string        `json:"repo"`
+	Branch   termsafe.Text `json:"branch"`
+	Worktree termsafe.Text `json:"worktree"`
 	// Head is the branch whole (Branch is cut to MaxPlannedBranch characters): what the
 	// TUI starts a review of once the user said yes. Never printed.
-	Head string `json:"-"`
+	Head termsafe.Text `json:"-"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Repo.
@@ -62,12 +62,12 @@ func (r PlannedRow) RepoKey() string {
 // the worktrees with no branch, those beyond the bounds, and why the repository could not
 // be read (Text, "" when it could).
 type PlannedNote struct {
-	Key      string `json:"-"`
-	Repo     string `json:"repo"`
-	Excluded int    `json:"excluded"`
-	NoBranch int    `json:"no_branch"`
-	More     int    `json:"more"`
-	Text     string `json:"text"`
+	Key      string        `json:"-"`
+	Repo     string        `json:"repo"`
+	Excluded int           `json:"excluded"`
+	NoBranch int           `json:"no_branch"`
+	More     int           `json:"more"`
+	Text     termsafe.Text `json:"text"`
 }
 
 // RepoKey returns n.Key when set, falling back to n.Repo.
@@ -111,8 +111,9 @@ func StatusPlannedOf(repos []PlannedRepo) StatusPlanned {
 				out.More++
 				continue
 			}
-			out.Rows = append(out.Rows, PlannedRow{Key: r.Key, Repo: name, Branch: textfit.Clip(termsafe.Visible(row.Branch), MaxPlannedBranch),
-				Worktree: termsafe.Visible(row.Worktree), Head: termsafe.Visible(row.Branch)})
+			head := termsafe.VisibleText(string(row.Branch))
+			out.Rows = append(out.Rows, PlannedRow{Key: r.Key, Repo: name, Branch: head.Clip(MaxPlannedBranch),
+				Worktree: termsafe.VisibleText(string(row.Worktree)), Head: head})
 		}
 		n := PlannedNote{Key: r.Key, Repo: name, Excluded: count(int64(r.Excluded)), NoBranch: count(int64(r.NoBranch)),
 			More: count(int64(r.More)), Text: plannedText(r.Text)}
@@ -130,11 +131,11 @@ func PlannedNotRead(why string) StatusPlanned {
 }
 
 // plannedText is s on one line, safe to show, at most maxPlannedText characters.
-func plannedText(s string) string {
-	return textfit.Clip(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(s))), " "), maxPlannedText)
+func plannedText(s string) termsafe.Text {
+	return termsafe.TextOf(textfit.Clip(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(s))), " "), maxPlannedText))
 }
 
-func plannedBranch(r PlannedRow) string {
+func plannedBranch(r PlannedRow) termsafe.Text {
 	if r.Head != "" {
 		return r.Head
 	}
@@ -148,8 +149,11 @@ func ApplyMinePlanned(mine []MinePR, p StatusPlanned) ([]MinePR, StatusPlanned) 
 	if p.State != PlannedOK || len(mine) == 0 {
 		return mine, p
 	}
-	type repoBranch struct{ repo, branch string }
-	wtByKey := map[repoBranch]string{}
+	type repoBranch struct {
+		repo   string
+		branch termsafe.Text
+	}
+	wtByKey := map[repoBranch]termsafe.Text{}
 	if p.src != nil {
 		for _, r := range p.src {
 			rk := r.Key
@@ -157,9 +161,9 @@ func ApplyMinePlanned(mine []MinePR, p StatusPlanned) ([]MinePR, StatusPlanned) 
 				rk = termsafe.Visible(r.Name)
 			}
 			for _, row := range r.Rows {
-				k := repoBranch{rk, termsafe.Visible(row.Branch)}
+				k := repoBranch{rk, termsafe.VisibleText(string(row.Branch))}
 				if _, ok := wtByKey[k]; !ok {
-					wtByKey[k] = termsafe.Visible(row.Worktree)
+					wtByKey[k] = termsafe.VisibleText(string(row.Worktree))
 				}
 			}
 		}
@@ -193,7 +197,7 @@ func ApplyMinePlanned(mine []MinePR, p StatusPlanned) ([]MinePR, StatusPlanned) 
 			}
 			var kept []PlannedRow
 			for _, row := range r.Rows {
-				if !used[repoBranch{rk, termsafe.Visible(row.Branch)}] {
+				if !used[repoBranch{rk, termsafe.VisibleText(string(row.Branch))}] {
 					kept = append(kept, row)
 				}
 			}

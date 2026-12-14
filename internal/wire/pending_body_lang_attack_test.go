@@ -69,7 +69,7 @@ func TestEnglishBodyHeldWhenEmptyPendingAppears(t *testing.T) {
 		t.Errorf("writes = %s", writeOps(w.pulls.Writes()))
 	}
 	o, ok := w.bodyOp(t, id)
-	if !ok || o.State != "held" || o.Message != outbox.ErrPendingNoBody.In(i18n.En) {
+	if !ok || o.State != "held" || string(o.Message) != outbox.ErrPendingNoBody.In(i18n.En) {
 		t.Errorf("review body = %+v", o)
 	}
 }
@@ -97,7 +97,7 @@ func TestEnglishBodyChangedAfterApprovalIsNotTakenForEmptyPending(t *testing.T) 
 	}
 	w.send(t)
 	o, ok := w.bodyOp(t, id)
-	if !ok || o.State != "held" || o.Message == outbox.ErrPendingNoBody.In(i18n.En) {
+	if !ok || o.State != "held" || string(o.Message) == outbox.ErrPendingNoBody.In(i18n.En) {
 		t.Errorf("review body = %+v", o)
 	}
 }

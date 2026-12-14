@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The status's reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 4・7 章): the rows'
@@ -22,7 +24,7 @@ func TestReviewsOfRowsAndCounts(t *testing.T) {
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.FixedZone("JST", 9*3600))
 	o := Others{ReadAt: at, TeamNote: "チーム", DirectMore: 3, PRs: []OtherPR{
 		{Repo: "api", Number: 52, Ask: "direct"},
-		{Repo: "web", Number: 31, Ask: "team", Teams: []string{"acme/frontend"}},
+		{Repo: "web", Number: 31, Ask: "team", Teams: []termsafe.Text{"acme/frontend"}},
 		{Repo: "infra", Number: 7, Ask: "none", TeamUnsure: true},
 		{Repo: "infra", Number: 8, Ask: "bogus"},
 	}, Notes: []RepoNote{{Repo: "docs", Text: "PR を読めません"}}}
@@ -59,28 +61,28 @@ func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
 func TestReviewsOfBounds(t *testing.T) {
 	var o Others
 	for i := range 600 {
-		o.PRs = append(o.PRs, OtherPR{Repo: "api", Number: i + 1, Ask: "none", Title: "t‮" + strings.Repeat("x", 1000)})
+		o.PRs = append(o.PRs, OtherPR{Repo: "api", Number: i + 1, Ask: "none", Title: termsafe.Text("t‮" + strings.Repeat("x", 1000))})
 	}
 	r := ReviewsOf(o, nil)
 	if len(r.PRs) != MaxReviewPRs || r.More != 400 {
 		t.Fatalf("rows %d more %d", len(r.PRs), r.More)
 	}
-	if strings.ContainsRune(r.PRs[0].Title, '‮') || len([]rune(r.PRs[0].Title)) > 256 {
+	if strings.ContainsRune(string(r.PRs[0].Title), '‮') || len([]rune(r.PRs[0].Title)) > 256 {
 		t.Fatalf("title %q", r.PRs[0].Title)
 	}
 
 	// Rows of four-byte titles and many teams: cut by the JSON's size, from "none".
 	var big Others
-	teams := make([]string, 50)
+	teams := make([]termsafe.Text, 50)
 	for i := range teams {
-		teams[i] = fmt.Sprintf("acme/%s%d", strings.Repeat("😀", 250), i)
+		teams[i] = termsafe.Text(fmt.Sprintf("acme/%s%d", strings.Repeat("😀", 250), i))
 	}
 	for i := range 200 {
 		ask := "direct"
 		if i >= 100 {
 			ask = "none"
 		}
-		big.PRs = append(big.PRs, OtherPR{Repo: "api", Number: i + 1, Ask: ask, Title: strings.Repeat("😀", 300), Teams: teams})
+		big.PRs = append(big.PRs, OtherPR{Repo: "api", Number: i + 1, Ask: ask, Title: termsafe.Text(strings.Repeat("😀", 300)), Teams: teams})
 	}
 	r = ReviewsOf(big, nil)
 	b, _ := json.Marshal(r)
@@ -108,9 +110,9 @@ func TestReviewsNotRead(t *testing.T) {
 
 func TestReviewsOfViewerTeamsAndControlChars(t *testing.T) {
 	at := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
-	var many []string
+	var many []termsafe.Text
 	for i := range 15 {
-		many = append(many, fmt.Sprintf("acme/t%d\x1b[2J\u202e", i))
+		many = append(many, termsafe.Text(fmt.Sprintf("acme/t%d\x1b[2J\u202e", i)))
 	}
 	// Known owner + unknown owner: reviews.viewer_teams_known must be false, and the
 	// unknown row must not emit viewer_teams.
@@ -119,7 +121,7 @@ func TestReviewsOfViewerTeamsAndControlChars(t *testing.T) {
 		TeamsKnown: true,
 		PRs: []OtherPR{
 			{Repo: "api", Number: 1, Ask: "team", TeamsKnown: true, ViewerTeams: many},
-			{Repo: "web", Number: 2, Ask: "team", TeamsKnown: false, ViewerTeams: []string{"beta/secret"}},
+			{Repo: "web", Number: 2, Ask: "team", TeamsKnown: false, ViewerTeams: []termsafe.Text{"beta/secret"}},
 		},
 	}
 	r := ReviewsOf(o, nil)
@@ -130,7 +132,7 @@ func TestReviewsOfViewerTeamsAndControlChars(t *testing.T) {
 		t.Fatalf("viewer_teams len = %d", len(r.PRs[0].ViewerTeams))
 	}
 	for _, vt := range r.PRs[0].ViewerTeams {
-		if strings.ContainsRune(vt, 0x1b) || strings.ContainsRune(vt, '\u202e') {
+		if strings.ContainsRune(string(vt), 0x1b) || strings.ContainsRune(string(vt), '\u202e') {
 			t.Errorf("control in viewer_teams: %q", vt)
 		}
 	}
@@ -181,7 +183,7 @@ func TestUnlinkedMineAndPlannedOverlap(t *testing.T) {
 	if len(mine) != 2 || mine[0].Number != 11 || mine[1].Number != 12 {
 		t.Fatalf("mine = %+v", mine)
 	}
-	if strings.ContainsAny(mine[0].Title, "\x1b\u202e") {
+	if strings.ContainsAny(string(mine[0].Title), "\x1b\u202e") {
 		t.Errorf("control/bidi in title: %q", mine[0].Title)
 	}
 	if len(notes) != 5 {
@@ -208,7 +210,7 @@ func TestReviewsOfMineBoundsAndFilter(t *testing.T) {
 	now := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
 	var many []MinePR
 	for i := range 120 {
-		many = append(many, MinePR{Repo: "api", Number: i + 1, Title: "t", Head: fmt.Sprintf("b%d", i), Base: "main", UpdatedAt: now})
+		many = append(many, MinePR{Repo: "api", Number: i + 1, Title: "t", Head: termsafe.Text(fmt.Sprintf("b%d", i)), Base: "main", UpdatedAt: now})
 	}
 	repos := []CrossRepo{{Name: "api", Status: CrossOK}}
 	r := ReviewsOf(Others{ReadAt: now, Mine: many}, repos)
@@ -228,7 +230,7 @@ func TestReviewsOfMineBoundsAndFilter(t *testing.T) {
 	}
 
 	// Hitting MaxReviewsJSON inside mine counts remaining mine and truncated prs in More.
-	mbTitle := strings.Repeat("あ", 256)
+	mbTitle := termsafe.Text(strings.Repeat("あ", 256))
 	var hugeMine []MinePR
 	for i := range 90 {
 		hugeMine = append(hugeMine, MinePR{Repo: "api", Number: i + 1, Title: mbTitle, Head: mbTitle, Base: mbTitle, UpdatedAt: now})
@@ -236,7 +238,7 @@ func TestReviewsOfMineBoundsAndFilter(t *testing.T) {
 	var hugePRs []OtherPR
 	for i := range 10 {
 		hugePRs = append(hugePRs, OtherPR{Repo: "api", Number: 2000 + i, Title: mbTitle, Author: "alice", Ask: "none",
-			Teams: []string{mbTitle, mbTitle, mbTitle, mbTitle}})
+			Teams: []termsafe.Text{mbTitle, mbTitle, mbTitle, mbTitle}})
 	}
 	rJSON := ReviewsOf(Others{ReadAt: now, Mine: hugeMine, PRs: hugePRs}, repos)
 	if len(rJSON.Mine) == 0 || len(rJSON.Mine) >= len(hugeMine) || len(rJSON.PRs) != 0 {

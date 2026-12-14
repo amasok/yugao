@@ -683,7 +683,7 @@ func finishCreate(p *sender, _ context.Context, tx Tx, _, cur outbox.Op, r outbo
 		} else {
 			_ = p.signer.Revoke(cur.ApprovalID)
 		}
-		res.PRNumber, res.PRURL, res.PRFound = cur.Result.Number, termsafe.String(cur.Result.URL), r.Found
+		res.PRNumber, res.PRURL, res.PRFound = cur.Result.Number, termsafe.TextOf(cur.Result.URL), r.Found
 	}, nil
 }
 
@@ -742,7 +742,7 @@ func (p *sender) checkViewer(ctx context.Context, o outbox.Op, res *readmodel.Se
 	viewer, err := p.remote.Viewer(ctx)
 	switch {
 	case err != nil:
-		done, msg, err := p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.String(err.Error())}, res)
+		done, msg, err := p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.ErrorText(err).String()}, res)
 		return true, done, msg, err
 	case viewer.ID != o.Viewer.ID:
 		done, msg, err := p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,

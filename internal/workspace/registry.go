@@ -560,7 +560,7 @@ func (r *Registry) change(leave bool, fn func(*reposDoc) error) error {
 			d.Repo = append(d.Repo, reposEntry{GitHub: e.GitHub, Path: e.Path, Worktrees: e.Worktrees})
 		}
 	case err != nil:
-		return i18n.Errorf(tReposUnreadable, termsafe.String(err.Error()))
+		return i18n.Errorf(tReposUnreadable, termsafe.ErrorText(err))
 	}
 	if why := r.insideAny(r.entries(d).Repos); why != "" {
 		return errors.New(why)

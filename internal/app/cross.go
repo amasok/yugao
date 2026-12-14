@@ -265,7 +265,7 @@ func (c *Cross) Rows(ctx context.Context) ([]readmodel.CrossRepo, Registration, 
 					Key:       rk,
 					Name:      r.Name,
 					Status:    readmodel.CrossUnreadable,
-					Reason:    tDuplicateRepo.In(i18n.Default()),
+					Reason:    termsafe.TextOf(tDuplicateRepo.In(i18n.Default())),
 					ReadAt:    c.clock.Now(),
 					Worktrees: -1,
 				}
@@ -274,7 +274,7 @@ func (c *Cross) Rows(ctx context.Context) ([]readmodel.CrossRepo, Registration, 
 					Key:       rk,
 					Name:      r.Name,
 					Status:    readmodel.CrossMissing,
-					Reason:    tMissingLocal.In(i18n.Default()),
+					Reason:    termsafe.TextOf(tMissingLocal.In(i18n.Default())),
 					ReadAt:    c.clock.Now(),
 					Worktrees: -1,
 				}
@@ -332,7 +332,7 @@ var errPeekRunning = i18n.Errorf(tReading)
 // a reading not to be trusted to be current (busy, out of time, still running).
 func (c *Cross) peek(ctx context.Context, name string) (readmodel.CrossRepo, error) {
 	unread := func(why string) readmodel.CrossRepo {
-		return readmodel.CrossRepo{Key: name, Name: name, Status: readmodel.CrossUnreadable, Reason: why, Worktrees: -1}
+		return readmodel.CrossRepo{Key: name, Name: name, Status: readmodel.CrossUnreadable, Reason: termsafe.TextOf(why), Worktrees: -1}
 	}
 	c.mu.Lock()
 	if c.peeking[name] {
@@ -578,10 +578,10 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	for _, r := range repos {
 		tg := targetOf(r)
 		if why, ok := read.RepoErrs[r]; ok {
-			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteUnreadable, Text: clipReason(why)})
+			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteUnreadable, Text: termsafe.TextOf(clipReason(why))})
 		}
 		if n := read.RepoMore[r]; n > 0 {
-			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteMore, Text: tMoreOf.F(i18n.Default(), n)})
+			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteMore, Text: termsafe.TextOf(tMoreOf.F(i18n.Default(), n))})
 		}
 	}
 	searchKind := func(scopes bool) string {
@@ -903,7 +903,7 @@ func (c *Cross) targets(ctx context.Context, force bool) ([]target, error) {
 func (c *Cross) note(key, repo, change, text string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.notes[key+"\x00"+change] = readmodel.CrossSyncNote{Key: key, Repo: repo, ChangeID: change, Text: text, At: c.clock.Now()}
+	c.notes[key+"\x00"+change] = readmodel.CrossSyncNote{Key: key, Repo: repo, ChangeID: change, Text: termsafe.TextOf(text), At: c.clock.Now()}
 }
 
 func (c *Cross) clearNote(key, change string) {

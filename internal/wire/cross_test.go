@@ -145,7 +145,7 @@ func TestCrossReadsTheOthers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.PRs) != 1 || got.PRs[0].Number != 7 || got.PRs[0].Repo != "hello" || strings.Contains(got.PRs[0].Title, "\x1b") {
+	if len(got.PRs) != 1 || got.PRs[0].Number != 7 || got.PRs[0].Repo != "hello" || strings.Contains(string(got.PRs[0].Title), "\x1b") {
 		t.Fatalf("others = %+v", got)
 	}
 	n := len(f.fake.Queries())

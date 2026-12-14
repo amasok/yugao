@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // A review request GitHub dropped (#40) is a failed operation: the overview shows the
@@ -15,7 +16,7 @@ func TestAttackDroppedRequestShowsFailureNotCheck(t *testing.T) {
 	for _, approval := range []string{"publish_pr", "respond_pr"} {
 		m := &Model{ov: &readmodel.Overview{Outbox: []readmodel.PublishOp{
 			{Approval: approval, Kind: "create_pr", State: "done", PRNumber: 1, PRURL: "https://github.com/o/r/pull/1"},
-			{Approval: approval, Kind: "request_reviews", State: "failed", Message: msg},
+			{Approval: approval, Kind: "request_reviews", State: "failed", Message: termsafe.Text(msg)},
 		}}}
 		lines := m.overviewOutbox(300)
 		s := strings.Join(lines, "\n")

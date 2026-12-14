@@ -89,7 +89,7 @@ func TestReadPlannedAttackStoreStates(t *testing.T) {
 			wts: map[string]Worktrees{"api": {List: []Worktree{{".w/a", "a"}}}}}
 		h := &headsPeeker{status: map[string]string{"api": status}}
 		p := ReadPlanned(context.Background(), f, h)
-		if len(p.Rows) != 0 || len(p.Notes) != 1 || p.Notes[0].Text != wantText {
+		if len(p.Rows) != 0 || len(p.Notes) != 1 || p.Notes[0].Text.String() != wantText {
 			t.Errorf("status %q: rows %d notes %+v", status, len(p.Rows), p.Notes)
 		}
 	}
@@ -133,7 +133,7 @@ func TestReadPlannedAttackErrorText(t *testing.T) {
 	f := &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 		err: map[string]error{"api": errors.New("bad\x1b[2J\n" + strings.Repeat("x", 1000))}}
 	p := ReadPlanned(context.Background(), f, &headsPeeker{})
-	if len(p.Notes) != 1 || strings.ContainsAny(p.Notes[0].Text, "\x1b\n") || len(p.Notes[0].Text) > 1000 {
+	if len(p.Notes) != 1 || strings.ContainsAny(p.Notes[0].Text.String(), "\x1b\n") || len(p.Notes[0].Text.String()) > 1000 {
 		t.Errorf("notes = %+v", p.Notes)
 	}
 }
@@ -164,7 +164,7 @@ func TestReadPlannedAttackHungWorktrees(t *testing.T) {
 	if time.Since(start) > 2*time.Second {
 		t.Errorf("took %v", time.Since(start))
 	}
-	if len(p.Notes) == 0 || p.Notes[0].Repo != "hung" || p.Notes[0].Text != statusTimeout() {
+	if len(p.Notes) == 0 || p.Notes[0].Repo != "hung" || p.Notes[0].Text.String() != statusTimeout() {
 		t.Errorf("notes = %+v", p.Notes)
 	}
 }
@@ -205,7 +205,7 @@ func TestPlannedOfAttackNoPlace(t *testing.T) {
 	f := &slowFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api"}}, Skipped: 2},
 		wts: func(string) (Worktrees, error) { return Worktrees{}, nil }}
 	p := PlannedOf(context.Background(), f, &headsPeeker{}, "api")
-	if p.State != readmodel.PlannedUnavailable || p.Reason != ErrNoPlannedPlace.Error() || f.calls.Load() != 0 {
+	if p.State != readmodel.PlannedUnavailable || p.Reason.String() != ErrNoPlannedPlace.Error() || f.calls.Load() != 0 {
 		t.Errorf("planned = %+v", p)
 	}
 	f.reg = Registration{Worktrees: ".w", Refused: "だめ", Repos: f.reg.Repos}
@@ -334,7 +334,7 @@ func TestStatusAttackHungPlannedReader(t *testing.T) {
 	if err != nil || time.Since(start) > 3*time.Second {
 		t.Fatalf("%v after %v", err, time.Since(start))
 	}
-	if st.Planned == nil || st.Planned.State != readmodel.PlannedUnavailable || st.Planned.Reason != statusTimeout() {
+	if st.Planned == nil || st.Planned.State != readmodel.PlannedUnavailable || st.Planned.Reason.String() != statusTimeout() {
 		t.Errorf("planned = %+v", st.Planned)
 	}
 }

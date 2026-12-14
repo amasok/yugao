@@ -50,7 +50,7 @@ func TestPlannedReadsGivenUpIsNotJoined(t *testing.T) {
 		if len(p.Notes) != 1 {
 			return ""
 		}
-		return p.Notes[0].Text
+		return p.Notes[0].Text.String()
 	}
 	if p := reads.Read(ctx, f, h); note(p) != statusTimeout() {
 		t.Fatalf("first = %+v", p)

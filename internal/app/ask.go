@@ -287,7 +287,7 @@ func (q *Query) askRange(ctx context.Context, viewer actor.Actor, d readmodel.Ch
 		return ErrAskHeadMoved
 	}
 	for _, f := range diff.Files {
-		if f.Path != r.Path && f.OldPath != r.Path {
+		if string(f.Path) != r.Path && string(f.OldPath) != r.Path {
 			continue
 		}
 		for _, h := range f.Hunks {
@@ -388,7 +388,7 @@ func (q *Query) askThread(ctx context.Context, viewer actor.Actor, th readmodel.
 		case r.State != string(review.ReplyDraft):
 			state = oneLine(r.State)
 		}
-		m.threadTail = tAskReplyDraft.F(l, state, oneLine(r.WrittenBy), strings.TrimSpace(r.Body))
+		m.threadTail = tAskReplyDraft.F(l, state, oneLine(r.WrittenBy), strings.TrimSpace(string(r.Body)))
 	}
 	if len(th.FixCommits) > 0 {
 		var fb strings.Builder
@@ -432,7 +432,7 @@ func askComment(l i18n.Lang, c readmodel.Comment) string {
 	if c.GitHub != nil && c.GitHub.HiddenHTML {
 		b.WriteString(tAskHiddenHTML.In(l))
 	}
-	b.WriteString(strings.TrimSpace(c.Body) + "\n")
+	b.WriteString(strings.TrimSpace(string(c.Body)) + "\n")
 	return b.String()
 }
 
@@ -461,7 +461,7 @@ type askMaterial struct {
 // change puts the change of d into m.
 func (m *askMaterial) change(d readmodel.ChangeDetail) {
 	title, body := d.Title, d.Body
-	author := ""
+	var author termsafe.Text
 	if d.PR != nil && d.External {
 		if d.PR.Title != "" {
 			title = d.PR.Title
@@ -492,7 +492,7 @@ func (m *askMaterial) change(d readmodel.ChangeDetail) {
 		b.WriteString("\n")
 	}
 	m.info = b.String()
-	m.body = strings.TrimSpace(body)
+	m.body = strings.TrimSpace(string(body))
 	m.bodyMark = m.external
 	if d.PR != nil && d.PR.HiddenHTML {
 		m.bodyMark += tAskHiddenHTML.In(l)
@@ -515,7 +515,7 @@ func (m *askMaterial) change(d readmodel.ChangeDetail) {
 
 // wholeDiff puts the change's diff into m, a file each.
 func (m *askMaterial) wholeDiff(d readmodel.ChangeDetail, diff readmodel.Diff) {
-	counts := map[string][2]int{}
+	counts := map[termsafe.Text][2]int{}
 	for _, f := range d.Files {
 		counts[f.Path] = [2]int{f.Additions, f.Deletions}
 	}
@@ -529,7 +529,7 @@ func (m *askMaterial) wholeDiff(d readmodel.ChangeDetail, diff readmodel.Diff) {
 // rangeSection puts the range picked into m.
 func (m *askMaterial) rangeSection(d readmodel.ChangeDetail, f readmodel.DiffFile, side string, start, end int, mode string,
 	h readmodel.DiffHunk, lines []string) {
-	m.rangePath, m.rangeSide, m.rangeStart = f.Path, side, start
+	m.rangePath, m.rangeSide, m.rangeStart = string(f.Path), side, start
 	var b strings.Builder
 	b.WriteString(tAskRangeHead.In(m.l))
 	b.WriteString(tAskRangeInfo.F(m.l, oneLine(f.Path), side, lineSpan(m.l, start, end), mode))
@@ -672,11 +672,11 @@ func diffFileText(l i18n.Lang, f readmodel.DiffFile, mark string) string {
 func diffLine(l readmodel.DiffLine) string {
 	switch l.Kind {
 	case "add":
-		return "+" + l.Text
+		return "+" + string(l.Text)
 	case "del":
-		return "-" + l.Text
+		return "-" + string(l.Text)
 	}
-	return " " + l.Text
+	return " " + string(l.Text)
 }
 
 func lineSpan(l i18n.Lang, start, end int) string {
@@ -704,8 +704,8 @@ func askTime(s string) string {
 }
 
 // oneLine keeps a name on one line, so that it cannot start a heading of its own.
-func oneLine(s string) string {
-	return strings.Join(strings.Fields(s), " ")
+func oneLine[S ~string](s S) string {
+	return strings.Join(strings.Fields(string(s)), " ")
 }
 
 // cutBytes is the head of s within n bytes, not cutting a character.

@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // publishedModel is a Model on the overview of a published change of octo/hello, PR #1,
@@ -24,7 +25,7 @@ func publishedModel(t *testing.T, url string, opened *[]string) *Model {
 	ov.GH = &readmodel.GHBoard{State: "OPEN"}
 	ov.Threads = []readmodel.Thread{{ID: "th_1", State: "open", GitHub: &readmodel.ThreadGitHub{Subject: "conversation", CanReply: true},
 		Comments: []readmodel.Comment{{ID: "cm_1", Author: "github:rev", AuthorKind: "github", Body: "直して", External: true,
-			GitHub: &readmodel.CommentGitHub{URL: url, Kind: "pr_comment", AuthorType: "User", Insider: true}}}}}
+			GitHub: &readmodel.CommentGitHub{URL: termsafe.Text(url), Kind: "pr_comment", AuthorType: "User", Insider: true}}}}}
 	m.changeID, m.ov = "chg_1", &ov
 	m.pushView(m.oview)
 	return m

@@ -245,7 +245,7 @@ func TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa(t *testing.T) {
 			t.Fatalf("Changed = %q, want [language of the body]", again.Changed)
 		}
 		a := showApproval(t, f.repo.Dir, "feat/x")
-		if len(a.Screens) == 0 || strings.Join(a.Screens[0].Changed, "|") != "language of the body" {
+		if len(a.Screens) == 0 || joinTexts(a.Screens[0].Changed, "|") != "language of the body" {
 			t.Errorf("approval show Changed = %+v", a.Screens)
 		}
 		if a.Recorded == nil || a.Recorded.Lang != "ja" {

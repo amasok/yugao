@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on the status's filters (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章).
@@ -271,8 +272,8 @@ func TestStatusFilterPlannedBoundAfterFilter(t *testing.T) {
 	folders, peeker, _, clock := filterFixture(t)
 	var api, web []readmodel.PlannedRow
 	for i := range readmodel.MaxPlannedRows + 10 {
-		api = append(api, readmodel.PlannedRow{Branch: fmt.Sprintf("b%d", i), Worktree: "w"})
-		web = append(web, readmodel.PlannedRow{Branch: fmt.Sprintf("c%d", i), Worktree: "w"})
+		api = append(api, readmodel.PlannedRow{Branch: termsafe.Text(fmt.Sprintf("b%d", i)), Worktree: "w"})
+		web = append(web, readmodel.PlannedRow{Branch: termsafe.Text(fmt.Sprintf("c%d", i)), Worktree: "w"})
 	}
 	p := readmodel.StatusPlannedOf([]readmodel.PlannedRepo{{Name: "api", Rows: api}, {Name: "web", Rows: web}})
 	if p.More == 0 {

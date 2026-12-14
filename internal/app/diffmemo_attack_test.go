@@ -55,7 +55,7 @@ func TestAttackDiffMemoAlternatingChanges(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(d.Files) != 1 || d.Files[0].Path != c.path {
+			if len(d.Files) != 1 || string(d.Files[0].Path) != c.path {
 				t.Fatalf("round %d change %s: files = %+v, want %s", i, c.id, d.Files, c.path)
 			}
 		}
@@ -82,7 +82,7 @@ func TestAttackDiffMemoPaths(t *testing.T) {
 			}
 			var got []string
 			for _, f := range d.Files {
-				got = append(got, f.Path)
+				got = append(got, string(f.Path))
 			}
 			want := paths[p]
 			if len(got) != len(want) || (len(got) > 0 && got[0] != want[0]) || (len(got) > 1 && got[1] != want[1]) {
@@ -162,7 +162,7 @@ func TestAttackDiffMemoMovingHead(t *testing.T) {
 					errs <- err
 					return
 				}
-				if len(d.Files) != 1 || d.Files[0].Path != wantPath(want, d.HeadOID) {
+				if len(d.Files) != 1 || string(d.Files[0].Path) != wantPath(want, d.HeadOID) {
 					errs <- errors.New("head " + d.HeadOID + " given the diff of " + pathsOf(d.Files))
 					return
 				}
@@ -187,7 +187,7 @@ func wantPath(want map[string]string, head string) string {
 func pathsOf(fs []readmodel.DiffFile) string {
 	s := ""
 	for _, f := range fs {
-		s += f.Path + " "
+		s += string(f.Path) + " "
 	}
 	return s
 }

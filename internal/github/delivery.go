@@ -18,7 +18,7 @@ type TransportError struct {
 	Err  error
 }
 
-func (e *TransportError) Error() string { return "github: " + termsafe.String(e.Err.Error()) }
+func (e *TransportError) Error() string { return "github: " + termsafe.ErrorText(e.Err).String() }
 
 func (e *TransportError) Unwrap() error { return e.Err }
 

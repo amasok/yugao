@@ -124,5 +124,5 @@ func verifyMessage(err error) string {
 	case errors.Is(err, outbox.ErrRevoked):
 		return outbox.ErrRevoked.Error()
 	}
-	return termsafe.String(err.Error())
+	return termsafe.ErrorText(err).String()
 }

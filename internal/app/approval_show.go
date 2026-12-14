@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // ApprovalShow reads what the TUI's confirmation screens would show on a change, only to
@@ -37,10 +38,10 @@ type ApprovalStore interface {
 // (readmodel.ApprovalNoData, ...) and why.
 type StoreStateError struct {
 	Status string
-	Reason string
+	Reason termsafe.Text
 }
 
-func (e *StoreStateError) Error() string { return e.Reason }
+func (e *StoreStateError) Error() string { return e.Reason.String() }
 
 // NewApprovalShow reads approvals of the store open opens, with git to read; home is shown
 // as ~, settings gives the settings when read.
@@ -71,7 +72,7 @@ func (a *ApprovalShow) Show(ctx context.Context, changeRef string) (readmodel.Ap
 func (a *ApprovalShow) notRead(err error) (readmodel.Approval, error) {
 	var se *StoreStateError
 	if errors.As(err, &se) {
-		return readmodel.ApprovalNotRead(a.clock.Now(), se.Status, se.Reason), nil
+		return readmodel.ApprovalNotRead(a.clock.Now(), se.Status, se.Reason.String()), nil
 	}
 	return readmodel.Approval{}, err
 }
@@ -195,7 +196,7 @@ func (a *ApprovalShow) publish(ctx context.Context, l approvalLocal, hp *headPla
 	}
 	pv.Reviewers = []readmodel.PublishReviewer{}
 	for _, cd := range pl.cands {
-		pv.Reviewers = append(pv.Reviewers, readmodel.PublishReviewer{Name: cd.name.Name, Team: cd.name.Team, Source: cd.source,
+		pv.Reviewers = append(pv.Reviewers, readmodel.PublishReviewer{Name: termsafe.TextOf(cd.name.Name), Team: cd.name.Team, Source: cd.source,
 			Selected: cd.selected})
 	}
 	in.Publish = &pv

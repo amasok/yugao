@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Edges of the reviews' text (openspec/changes/archive/2026-12-08-status-reviews design.md 5・7 章) through
@@ -29,9 +30,9 @@ func statusText(t *testing.T, st readmodel.Status) string {
 // note do not reach the terminal.
 func TestAttackWriteStatusReviewsHostileText(t *testing.T) {
 	evil := "x\x1b]0;pwn\x07\x1b[2J‮⁦\U000E0041\r"
-	r := okReviews(readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "r" + evil, Number: 1, Title: "t" + evil, Author: "a" + evil, Ask: "direct", Teams: []string{"o/" + evil}}})
-	r.Notes = []readmodel.RepoNote{{Repo: "n" + evil, Text: "w" + evil}}
-	r.DirectNote, r.TeamNote = "d"+evil, "tn"+evil
+	r := okReviews(readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "r" + evil, Number: 1, Title: termsafe.Text("t" + evil), Author: termsafe.Text("a" + evil), Ask: "direct", Teams: []termsafe.Text{termsafe.Text("o/" + evil)}}})
+	r.Notes = []readmodel.RepoNote{{Repo: "n" + evil, Text: termsafe.Text("w" + evil)}}
+	r.DirectNote, r.TeamNote = termsafe.Text("d"+evil), termsafe.Text("tn"+evil)
 	nr := readmodel.ReviewsNotRead(readmodel.ReviewsFailed, "why"+evil, 0)
 	for name, rv := range map[string]readmodel.StatusReviews{"ok": r, "notread": nr} {
 		for _, mode := range []string{readmodel.StatusRepo, readmodel.StatusFolder} {
@@ -50,8 +51,8 @@ func TestAttackWriteStatusReviewsHostileText(t *testing.T) {
 // reason do not make a line of their own: each PR is one row, and no fake row appears.
 func TestAttackWriteReviewsNoFakeLines(t *testing.T) {
 	fake := "x\n  #999  偽の PR  @mallory\r\n\t"
-	r := okReviews(readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "o/r" + fake, Number: 1, Title: "t" + fake, Author: "a" + fake, Ask: "team", Teams: []string{"o/t" + fake}}})
-	r.Notes = []readmodel.RepoNote{{Repo: "o/n" + fake, Text: "w" + fake}}
+	r := okReviews(readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "o/r" + fake, Number: 1, Title: termsafe.Text("t" + fake), Author: termsafe.Text("a" + fake), Ask: "team", Teams: []termsafe.Text{termsafe.Text("o/t" + fake)}}})
+	r.Notes = []readmodel.RepoNote{{Repo: "o/n" + fake, Text: termsafe.Text("w" + fake)}}
 	nr := readmodel.ReviewsNotRead(readmodel.ReviewsFailed, "why"+fake, 0)
 	for name, rv := range map[string]readmodel.StatusReviews{"ok": r, "notread": nr} {
 		for _, mode := range []string{readmodel.StatusRepo, readmodel.StatusFolder} {

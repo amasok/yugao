@@ -68,21 +68,21 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 		return l, err
 	}
 	out := readmodel.PublishPreview{
-		ChangeID: string(c.ID), Repo: termsafe.String(m.Repo()),
-		Remote: m.Remote, PushURL: termsafe.String(cur.PushURL),
-		Base: c.BaseBranch, BaseOID: cur.BaseOID, BaseRef: m.Remote + "/" + c.BaseBranch,
-		Head: c.HeadBranch, HeadOID: cur.HeadOID, Title: termsafe.String(c.Title), Body: termsafe.String(c.Body),
-		Commits: []readmodel.PublishCommit{}, Warnings: []string{}, Reapprove: again, PushRunsOf: cur.PushRuns,
+		ChangeID: string(c.ID), Repo: termsafe.TextOf(m.Repo()),
+		Remote: termsafe.TextOf(m.Remote), PushURL: termsafe.TextOf(cur.PushURL),
+		Base: termsafe.TextOf(c.BaseBranch), BaseOID: cur.BaseOID, BaseRef: termsafe.TextOf(m.Remote + "/" + c.BaseBranch),
+		Head: termsafe.TextOf(c.HeadBranch), HeadOID: cur.HeadOID, Title: termsafe.TextOf(c.Title), Body: termsafe.TextOf(c.Body),
+		Commits: []readmodel.PublishCommit{}, Warnings: []termsafe.Text{}, Reapprove: again, PushRunsOf: cur.PushRuns,
 	}
 	link, note, where := p.taskLink(ctx, c)
 	out.TaskLink, out.TaskNote, out.TaskFrom = link, note, where
 	if link != "" {
-		out.BodyWithTask = termsafe.String(outbox.WithTaskLink(i18n.Default(), c.Body, link))
+		out.BodyWithTask = termsafe.TextOf(outbox.WithTaskLink(i18n.Default(), c.Body, link))
 	}
 	cur.TaskLink = link
 	out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home, m.Remote, cur.PushURL)
 	if out.MorePushRuns > 0 {
-		out.Warnings = append(out.Warnings, ErrTooManyPushRuns.Error())
+		out.Warnings = append(out.Warnings, termsafe.ErrorText(ErrTooManyPushRuns))
 	}
 	l.reapprove = again && len(s.stuck) > 0
 	if l.reapprove {
@@ -96,10 +96,10 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 	}
 	if ahead, behind, ok, err := p.git.Ahead(ctx, c.BaseBranch, cur.BaseOID); err == nil && ok {
 		if ahead > 0 {
-			out.Warnings = append(out.Warnings, tLocalAhead.N(i18n.Default(), ahead, c.BaseBranch, out.BaseRef, ahead))
+			out.Warnings = append(out.Warnings, termsafe.TextOf(tLocalAhead.N(i18n.Default(), ahead, c.BaseBranch, out.BaseRef, ahead)))
 		}
 		if behind > 0 {
-			out.Warnings = append(out.Warnings, tLocalBehind.N(i18n.Default(), behind, c.BaseBranch, out.BaseRef, behind))
+			out.Warnings = append(out.Warnings, termsafe.TextOf(tLocalBehind.N(i18n.Default(), behind, c.BaseBranch, out.BaseRef, behind)))
 		}
 	}
 	// The commits the push sends, and those after the head last asked to review.
@@ -133,7 +133,7 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 		if u {
 			out.Unreviewed++
 		}
-		out.Commits = append(out.Commits, readmodel.PublishCommit{OID: x.OID, Subject: termsafe.String(x.Subject), Unreviewed: u})
+		out.Commits = append(out.Commits, readmodel.PublishCommit{OID: x.OID, Subject: termsafe.TextOf(x.Subject), Unreviewed: u})
 	}
 	if err := p.store.View(ctx, func(tx ReadTx) error {
 		v, err := loadView(tx, c)
@@ -156,7 +156,7 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 	if err != nil {
 		return l, err
 	}
-	out.Warnings = append(out.Warnings, ws...)
+	out.Warnings = append(out.Warnings, termsafe.TextsOf(ws)...)
 	l.out, l.cur, l.cands = out, cur, cands
 	return l, nil
 }
@@ -187,7 +187,7 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 	link := review.LinkOf(c, m)
 	pushURL, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
 	if err != nil {
-		return l, i18n.Errorf(tWithDetail, ErrRemoteChanged, termsafe.String(err.Error()))
+		return l, i18n.Errorf(tWithDetail, ErrRemoteChanged, termsafe.ErrorText(err))
 	}
 	local, err := p.git.BranchOID(ctx, c.HeadBranch)
 	if err != nil {

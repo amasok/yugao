@@ -17,6 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -96,19 +97,19 @@ func TestCrossMineAttackUntrustedInputsSanitizedAnd80x24(t *testing.T) {
 					{
 						Repo:      longName,
 						Number:    98,
-						Title:     nasty,
-						Head:      "head-" + nasty,
-						Base:      "base-" + nasty,
+						Title:     termsafe.Text(nasty),
+						Head:      termsafe.Text("head-" + nasty),
+						Base:      termsafe.Text("base-" + nasty),
 						Draft:     true,
 						UpdatedAt: now.Add(-time.Hour),
-						Worktree:  ".worktrees/" + nasty,
+						Worktree:  termsafe.Text(".worktrees/" + nasty),
 					},
 					{
 						Repo:      "api",
 						Number:    99,
-						Title:     nasty,
-						Head:      "h2-" + nasty,
-						Base:      "b2-" + nasty,
+						Title:     termsafe.Text(nasty),
+						Head:      termsafe.Text("h2-" + nasty),
+						Base:      termsafe.Text("b2-" + nasty),
 						UpdatedAt: now.Add(-2 * time.Hour),
 					},
 				},
@@ -149,9 +150,10 @@ func TestCrossMineAttackUntrustedInputsSanitizedAnd80x24(t *testing.T) {
 				err: errors.New((&app.MineStartError{Reason: app.MineNoBranch, Number: 98, Head: nasty}).Localize(lang)),
 			})
 			assertSafe80x24(t, lang.String()+"-cross-err", c.View().Content)
-			// 5b. Direct defense-in-depth checks on mineLine and renderMineAsk with raw unsanitized
-			// MinePR (bypassing UnlinkedMine's safeMinePR).
-			rawPR := readmodel.MinePR{
+			// 5b. Direct checks on mineLine and renderMineAsk with a MinePR as readmodel.MinePROf
+			// makes it, not through UnlinkedMine's safeMinePR (#155 段 b: the TUI draws a Text as
+			// it is, and a Text is made only by termsafe).
+			rawPR := readmodel.MinePROf(longName, review.MinePR{
 				Repo:      longName,
 				Number:    98,
 				Title:     nasty,
@@ -159,8 +161,8 @@ func TestCrossMineAttackUntrustedInputsSanitizedAnd80x24(t *testing.T) {
 				Base:      "base-" + nasty,
 				Draft:     true,
 				UpdatedAt: now.Add(-time.Hour),
-				Worktree:  ".worktrees/" + nasty,
-			}
+			})
+			rawPR.Worktree = termsafe.VisibleText(".worktrees/" + nasty)
 			line := c.mineLine(rawPR, now, 14, 80)
 			if strings.ContainsAny(ansi.Strip(line), "\x1b\x00\x07\x7f\r\n\t\u202e\u2066\u200f\u200b\u00ad\ufeff\U000e0041\u2028") || ansi.StringWidth(ansi.Strip(line)) > 80 {
 				t.Errorf("%s direct mineLine unsafe or >80: %q", lang, line)

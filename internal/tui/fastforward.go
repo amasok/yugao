@@ -101,12 +101,12 @@ func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
 		m.drop(ff)
 		status := "GitHub のコミットを " + itoa(n) + " つ取り込みました"
 		for _, w := range msg.res.Warnings {
-			status += " (" + w + ")"
+			status += " (" + w.String() + ")"
 		}
 		m.setStatus(status)
 		return m.reload()
 	case msg.res.Guide != nil && msg.res.Guide.Reason == string(outbox.FFRunsChanged):
-		return m.openFastForward(msg.res.Guide.Text)
+		return m.openFastForward(msg.res.Guide.Text.String())
 	case msg.res.Guide != nil:
 		ff.pv.Guide = msg.res.Guide
 		ff.off = 0
@@ -117,7 +117,7 @@ func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
 }
 
 func (fs *ffView) title(*Model) string {
-	return "GitHub のコミットを取り込む (早送り) ─ " + fs.pv.Branch + " (" + fs.pv.Repo + " PR #" + itoa(fs.pv.PRNumber) + ")"
+	return "GitHub のコミットを取り込む (早送り) ─ " + oneLine(fs.pv.Branch) + " (" + oneLine(fs.pv.Repo) + " PR #" + itoa(fs.pv.PRNumber) + ")"
 }
 
 func (fs *ffView) keys(*Model) string {
@@ -171,7 +171,7 @@ func (fs *ffView) all(w int) []string {
 	var out []string
 	if pv.Guide != nil {
 		out = append(out, rule("早送りできません", w))
-		for _, l := range wrapText(pv.Guide.Text, w-3) {
+		for _, l := range wrapText(pv.Guide.Text.String(), w-3) {
 			out = append(out, stWarn.Render("   "+l))
 		}
 	}
@@ -181,7 +181,7 @@ func (fs *ffView) all(w int) []string {
 	for _, c := range pv.Commits {
 		who := stDim.Render("(GitHub の人でない)")
 		if c.Author != "" {
-			who = "○ github:" + c.Author
+			who = "○ github:" + oneLine(c.Author)
 		}
 		out = append(out, cut("   "+shortOID(c.OID)+"  "+fit(c.Headline, max(w-40, 10))+"  ", w-20)+who)
 	}
@@ -189,20 +189,20 @@ func (fs *ffView) all(w int) []string {
 		out = append(out, stDim.Render("   ほか "+itoa(pv.More)))
 	}
 	out = append(out, rule("取り込み先", w))
-	out = append(out, label("ブランチ", pv.Branch))
+	out = append(out, label("ブランチ", oneLine(pv.Branch)))
 	switch {
 	case pv.CheckedOut && pv.Worktree != "":
 		state := "(きれい)"
 		if pv.Guide != nil {
 			state = ""
 		}
-		out = append(out, label("作業ツリー", pv.Worktree+" "+state))
+		out = append(out, label("作業ツリー", oneLine(pv.Worktree)+" "+state))
 	case pv.CheckedOut:
 		out = append(out, label("作業ツリー", stWarn.Render("場所を確かめられません")))
 	default:
 		out = append(out, label("作業ツリー", stDim.Render("(どこにもチェックアウトされていません。ブランチだけを進めます)")))
 	}
-	out = append(out, label("取り先", pv.URL+" (PR の結び付きから)"))
+	out = append(out, label("取り先", oneLine(pv.URL)+" (PR の結び付きから)"))
 	out = append(out, rule("動くもの (確かめてから y)", w))
 	for _, r := range pv.Runs {
 		out = append(out, ffRunLine(r, w))
@@ -216,13 +216,13 @@ func (fs *ffView) all(w int) []string {
 
 // ffRunLine is one setting: those in the repository marked ⚠, the ones not used said so.
 func ffRunLine(r readmodel.FFRun, w int) string {
-	v := r.Value
+	name, v := oneLine(r.Name), oneLine(r.Value)
 	if r.Hidden {
 		v = "(値は隠しています)"
 	}
-	where := "(" + r.Origin + ")"
+	where := "(" + oneLine(r.Origin) + ")"
 	if r.Kind == outbox.RunFile {
-		return cut("   "+r.Name+"  "+r.Value+"  (比べます)", w)
+		return cut("   "+name+"  "+oneLine(r.Value)+"  (比べます)", w)
 	}
 	cmd := ""
 	if r.Command {
@@ -230,19 +230,19 @@ func ffRunLine(r readmodel.FFRun, w int) string {
 	}
 	switch outbox.FFUse(r.Use) {
 	case outbox.FFUnused:
-		return stDim.Render(cut("   使わない: "+r.Name+" "+where, w))
+		return stDim.Render(cut("   使わない: "+name+" "+where, w))
 	case outbox.FFStops, outbox.FFStopsWorktree:
-		return stWarn.Render(cut("   ⚠ リポジトリの中  "+r.Name+" = "+v+"  "+where+"  ・止めます", w))
+		return stWarn.Render(cut("   ⚠ リポジトリの中  "+name+" = "+v+"  "+where+"  ・止めます", w))
 	case outbox.FFListed:
-		return cut("   "+r.Name+" = "+v+"  "+where+"  (比べます)", w)
+		return cut("   "+name+" = "+v+"  "+where+"  (比べます)", w)
 	}
 	if r.InRepo {
-		return stWarn.Render(cut("   ⚠ リポジトリの中  "+r.Name+" = "+v+"  "+where+cmd, w))
+		return stWarn.Render(cut("   ⚠ リポジトリの中  "+name+" = "+v+"  "+where+cmd, w))
 	}
-	if r.Command && strings.HasPrefix(r.Name, "filter.") {
+	if r.Command && strings.HasPrefix(name, "filter.") {
 		cmd += " (filter のコマンドはリポジトリの中の設定も読みます)"
 	}
-	return cut("   "+r.Name+" = "+v+"  "+where+cmd, w)
+	return cut("   "+name+" = "+v+"  "+where+cmd, w)
 }
 
 // wrapText cuts s into lines of at most w cells.

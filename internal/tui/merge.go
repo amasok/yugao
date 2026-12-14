@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The screen to merge the pull request (openspec/changes/archive/2026-12-04-review-response design.md 5.5):
@@ -118,7 +119,7 @@ func (ms *mergeView) all(w int) []string {
 	if pv.MergeState != "" {
 		judge += " (" + pv.MergeState + ")"
 	}
-	out = append(out, cut(label("レビュー", review+"    CI "+ciWords(readmodel.PRChecks{State: pv.ChecksState, Failing: pv.FailedChecks})+
+	out = append(out, cut(label("レビュー", review+"    CI "+ciWords(readmodel.PRChecks{State: pv.ChecksState, Failing: termsafe.TextsOf(pv.FailedChecks)})+
 		"    "+judge), w))
 	var methods []string
 	for _, x := range mergeMethods {

@@ -55,8 +55,8 @@ func TestSyncCopiesTheReview(t *testing.T) {
 		t.Errorf("line thread = %+v", line)
 	}
 	c := line.Comments[0]
-	if strings.ContainsAny(c.Body, "\x1b\x07") || !c.External || !c.New || c.GitHub == nil || !c.GitHub.Insider ||
-		c.Author != "github:rev" || !strings.HasPrefix(c.GitHub.URL, "https://github.com/octo/hello/pull/1#discussion_r") {
+	if strings.ContainsAny(string(c.Body), "\x1b\x07") || !c.External || !c.New || c.GitHub == nil || !c.GitHub.Insider ||
+		c.Author != "github:rev" || !strings.HasPrefix(string(c.GitHub.URL), "https://github.com/octo/hello/pull/1#discussion_r") {
 		t.Errorf("comment = %+v (%+v)", c, c.GitHub)
 	}
 	if len(conv.Comments) != 2 {

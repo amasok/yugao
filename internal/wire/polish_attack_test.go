@@ -144,7 +144,7 @@ func TestAttackThreadDiffNoFixCommits(t *testing.T) {
 		t.Fatalf("no fix commits: %+v, %v", d, err)
 	}
 	_ = c
-	if strings.Contains(d.Note, "\x1b") {
+	if strings.Contains(d.Note.String(), "\x1b") {
 		t.Errorf("note %q", d.Note)
 	}
 }

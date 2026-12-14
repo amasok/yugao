@@ -70,16 +70,16 @@ func TestApprovalShowPublish(t *testing.T) {
 	}
 	s := screenOf(t, a, readmodel.ScreenPublish)
 	pv := f.prepare(t)
-	if !s.Opens || s.TUIKey != "P" || s.CheckedOnGitHub == nil || *s.CheckedOnGitHub || s.Repo != pv.Repo || s.Push == nil {
+	if !s.Opens || s.TUIKey != "P" || s.CheckedOnGitHub == nil || *s.CheckedOnGitHub || s.Repo.String() != string(pv.Repo) || s.Push == nil {
 		t.Fatalf("screen = %+v", s)
 	}
 	p := s.Push
-	if p.HeadOID != pv.HeadOID || p.BaseOID != pv.BaseOID || p.Head != pv.Head || p.Base != pv.Base || p.PushURL != pv.PushURL ||
+	if p.HeadOID != pv.HeadOID || p.BaseOID != pv.BaseOID || p.Head.String() != string(pv.Head) || p.Base.String() != string(pv.Base) || p.PushURL.String() != string(pv.PushURL) ||
 		len(p.Commits) != len(pv.Commits) || p.Commits[0].OID != pv.Commits[0].OID {
 		t.Errorf("push = %+v, preview %+v", p, pv)
 	}
 	create := sendOf(s, "create_pr")
-	if create == nil || create.Text == nil || create.Text.Title != pv.Title || create.Text.Body != pv.Body ||
+	if create == nil || create.Text == nil || create.Text.Title.String() != string(pv.Title) || create.Text.Body.String() != string(pv.Body) ||
 		create.AuthorKind != "unknown" || create.External == nil || *create.External {
 		t.Errorf("create = %+v", create)
 	}
@@ -180,14 +180,14 @@ func TestApprovalShowRefreshesWithoutWriting(t *testing.T) {
 	}
 	s := screenOf(t, a, readmodel.ScreenRespond)
 	reply := sendOf(s, "reply_thread")
-	if !s.Opens || reply == nil || reply.Text == nil || !strings.Contains(reply.Text.Body, fix2[:7]) {
+	if !s.Opens || reply == nil || reply.Text == nil || !strings.Contains(reply.Text.Body.String(), fix2[:7]) {
 		t.Fatalf("screen = %+v, reply %+v", s, reply)
 	}
-	if reply.AuthorKind != "agent" || reply.Author != string(mcp) || reply.External == nil || *reply.External {
+	if reply.AuthorKind != "agent" || reply.Author.String() != string(mcp) || reply.External == nil || *reply.External {
 		t.Errorf("reply's writer = %+v", reply)
 	}
 	pv := f.prepareRespond(t)
-	if len(pv.Replies) != 1 || pv.Replies[0].Body != reply.Text.Body {
+	if len(pv.Replies) != 1 || pv.Replies[0].Body != reply.Text.Body.String() {
 		t.Errorf("the TUI's reply = %+v, approval show's %q", pv.Replies, reply.Text.Body)
 	}
 	if s.Push == nil || s.Push.HeadOID != pv.LocalOID || !s.Push.Estimated {
@@ -237,7 +237,7 @@ func TestApprovalShowHidesPushSecrets(t *testing.T) {
 	}
 	n := 0
 	for _, r := range s.Push.PushRuns {
-		if r.Kind == "config" && (r.HasValue == nil || !*r.HasValue) && strings.HasPrefix(r.Name, "http.proxy") {
+		if r.Kind == "config" && (r.HasValue == nil || !*r.HasValue) && strings.HasPrefix(r.Name.String(), "http.proxy") {
 			t.Errorf("run = %+v", r)
 		}
 		if r.Kind == "config" {

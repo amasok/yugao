@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The planned branches (openspec/changes/cross-planned design.md 2・3・5 章): the
@@ -260,7 +261,7 @@ func readPlannedRepo(ctx context.Context, regPort PlannedRegistry, peeker HeadsP
 		return out
 	default:
 		// Not read (busy, out of time, missing): nothing is decided.
-		out.Text = cr.Reason
+		out.Text = cr.Reason.String()
 		if out.Text == "" {
 			out.Text = statusTimeout()
 		}
@@ -268,7 +269,8 @@ func readPlannedRepo(ctx context.Context, regPort PlannedRegistry, peeker HeadsP
 	}
 	for _, t := range w.List {
 		if !mine[t.Branch] {
-			out.Rows = append(out.Rows, readmodel.PlannedRow{Key: rk, Repo: r.Name, Branch: t.Branch, Worktree: t.Dir})
+			out.Rows = append(out.Rows, readmodel.PlannedRow{Key: rk, Repo: r.Name, Branch: termsafe.VisibleText(t.Branch),
+				Worktree: termsafe.VisibleText(t.Dir)})
 		}
 	}
 	return out
