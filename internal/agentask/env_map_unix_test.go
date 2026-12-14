@@ -14,7 +14,7 @@ import (
 )
 
 // The command is found in, and its environment made from, the Env it is given, not the
-// process's (openspec/changes/test-env tasks.md 1.10).
+// process's (openspec/changes/archive/2026-12-14-test-env tasks.md 1.10).
 
 // TestCommandEnvFromTheEnv: the secrets of the Env are taken out (dropEnv), its other
 // variables reach the agent, and the process's do not.

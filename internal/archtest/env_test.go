@@ -21,7 +21,7 @@ import (
 )
 
 // The process's environment is read in one place, internal/env, and given down as an
-// env.Env from the entry points (openspec/changes/test-env design.md 2 章, 6 章 1〜3).
+// env.Env from the entry points (openspec/changes/archive/2026-12-14-test-env design.md 2 章, 6 章 1〜3).
 
 // envReaders are the functions that read (or change) the process's environment or find a
 // program in its PATH: only internal/env calls them (6 章 1).
@@ -56,7 +56,7 @@ func TestEnvIsReadInOnePlace(t *testing.T) {
 		bad = append(bad, envUses(fset, f, pkg, rel)...)
 	})
 	report(t, bad, "production code that reads the process's environment or makes a command outside internal/env, "+
-		"or makes env.OS() outside main, wire's newOptions and xdg (openspec/changes/test-env design.md 6 章)")
+		"or makes env.OS() outside main, wire's newOptions and xdg (openspec/changes/archive/2026-12-14-test-env design.md 6 章)")
 }
 
 // productionFiles gives each production file of the module (not a test's, nor
@@ -222,7 +222,7 @@ func f() {
 	if got := envUses(fset, f, "internal/env", "internal/env/p.go"); len(got) != 0 {
 		t.Errorf("internal/env: %q", got)
 	}
-	// gitrepo has no exception left (openspec/changes/test-env tasks.md 2.4).
+	// gitrepo has no exception left (openspec/changes/archive/2026-12-14-test-env tasks.md 2.4).
 	if got := envUses(fset, f, "internal/gitrepo", "internal/gitrepo/p.go"); len(got) != 8 {
 		t.Errorf("gitrepo: found %d, want 8: %q", len(got), got)
 	}
@@ -239,7 +239,7 @@ func f() {
 	}
 }
 
-// git's environment has one rule, gitrepo.Environ (openspec/changes/test-env design.md 6
+// git's environment has one rule, gitrepo.Environ (openspec/changes/archive/2026-12-14-test-env design.md 6
 // 章 5, design-process.md 3.4).
 
 // gitVarFiles are the production files that may write a string beginning with "GIT_": the
@@ -273,7 +273,7 @@ func TestGitEnvironmentIsOneRule(t *testing.T) {
 			bad = append(bad, pkg+": "+fn+" does not give the command Environ's variables")
 		}
 	}
-	report(t, bad, "git's environment made outside gitrepo.Environ (openspec/changes/test-env design.md 6 章 5)")
+	report(t, bad, "git's environment made outside gitrepo.Environ (openspec/changes/archive/2026-12-14-test-env design.md 6 章 5)")
 }
 
 // gitEnvUses are the breaks of git's rule in the file f of the package pkg: a "GIT_…"
@@ -405,7 +405,7 @@ func other(e env.Env) {
 	}
 }
 
-// The tests run in parallel, package by package (openspec/changes/test-env design.md 6 章
+// The tests run in parallel, package by package (openspec/changes/archive/2026-12-14-test-env design.md 6 章
 // 4, design-tests.md 1・4 章).
 
 // parallelPackages are the packages whose tests run in parallel: their tests do not change
@@ -414,7 +414,7 @@ func other(e env.Env) {
 var parallelPackages = []string{
 	"internal/webui", // 段 3
 	"internal/wire",  // 段 4
-	"internal/tui",   // 段 5 (cross*_test.go: serialFiles)
+	"internal/tui",   // 段 5, and cross*_test.go 段 6
 	// 段 7: 38.6 s (-race 43 s) serial.
 	"internal/workspace",
 	// #149: 572 s with -race, all serial (TestAttackShapesDrawQuickly alone 150 s). 段 g: the
@@ -432,13 +432,6 @@ var parallelPackages = []string{
 // as a whole (a pattern of filepath.Match on the file's name, with why): the rules are not
 // checked in them. Their helpers that the other tests call are still followed.
 var serialFiles = map[string][]struct{ pattern, why string }{
-	// The cross-repo view's registration on the process's environment (t.Setenv of XDG,
-	// HOME, PATH, GHQ_ROOT: ghq's root). The tests there that draw from the view's own
-	// state call t.Parallel(); the others of cross*_test.go are checked (#147 段 6c).
-	"internal/tui": {
-		{"cross_registry_test.go", "t.Setenv of XDG, HOME, PATH, GHQ_ROOT: the registration and ghq's root"},
-		{"cross_registry_attack_test.go", "t.Setenv of XDG: the registration, wire opened without WithEnv"},
-	},
 	"internal/mdrender": {{"environ_test.go", "t.Setenv: drawing does not read GLAMOUR_STYLE, NO_COLOR, COLORTERM"}},
 	"internal/gitrepo": {
 		// git reads the process's environment (osEnv): these set it for git to see.
@@ -502,6 +495,8 @@ var serialTests = map[string]map[string]string{
 		"TestCrossSectionsAttackEnglishKeys":                    "i18n.SetDefaultForTests: the cross-repo view in English",
 		"TestCrossTeamSubheadings80x24AndEnglish":               "i18n.SetDefaultForTests: the cross-repo view in English",
 		"TestCrossTeamAttackMixedKnownUnknownOwnersAndFallback": "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossRegistryEnglish":                              "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossRegistryAttackMissingAndBareEnterNoStore":     "i18n.SetDefaultForTests: the cross-repo view in both languages",
 		"TestModelKeepsItsLang":                                 "i18n.SetDefaultForTests: a model does not follow the default",
 		// What the process shares: the bytes allocated (runtime.MemStats) and the goroutines.
 		"TestBigDiffDrawsFast":         "runtime.MemStats: the bytes a frame allocates",
@@ -511,10 +506,6 @@ var serialTests = map[string]map[string]string{
 		"TestPreviewMakesSourcesNearTheScreenOnly": "a time measured: 3 seconds",
 		"TestPreviewStaysResponsive":               "a time measured: 2 seconds",
 		"TestAskAttackHugeAnswer":                  "a time measured: 10 seconds of the process's CPU time",
-		// pump (cross_attack_test.go) leaves a command that takes over 300 ms: going into
-		// the repository does, beside parallel tests (段 6 with the cross-repo view's).
-		"TestAskAttackCrossLeaveStopsAsk": "pump's 300 ms a command",
-		"TestAskAttackCrossCloseStopsAsk": "pump's 300 ms a command",
 	},
 	"internal/mdrender": {
 		// The default language (i18n.SetDefault: the image mark is in i18n.Default()).
@@ -703,7 +694,7 @@ func TestParallelPackages(t *testing.T) {
 			bad = append(bad, pkg+": in serialFiles, not in parallelPackages")
 		}
 	}
-	report(t, bad, "tests of a package that runs in parallel (openspec/changes/test-env design.md 6 章 4): "+
+	report(t, bad, "tests of a package that runs in parallel (openspec/changes/archive/2026-12-14-test-env design.md 6 章 4): "+
 		"call t.Parallel() first, or put the test in serialTests with why")
 }
 
@@ -1608,7 +1599,7 @@ var goneVars = []string{
 
 func TestNoNewPackageVars(t *testing.T) {
 	report(t, packageVarBreaks(funcAndDurationVars(t)),
-		"package variables (openspec/changes/test-env design.md 6 章 6, design-tests.md 3 章)")
+		"package variables (openspec/changes/archive/2026-12-14-test-env design.md 6 章 6, design-tests.md 3 章)")
 }
 
 // packageVarBreaks are the variables found (funcAndDurationVars) that are not in

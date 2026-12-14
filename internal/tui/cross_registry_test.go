@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
@@ -55,7 +56,8 @@ func gitOnlyPATHTUI(t *testing.T) string {
 // PATH, colliding names disambiguated, missing & bare rows and their stage-3 enter
 // guidance, and r filtering by registration key.
 func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel() // (the test's own environment: testenv.Vars, wire.WithEnv)
+	vars := testenv.Vars(t)
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -70,12 +72,16 @@ func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("HOME", home)
+	vars["HOME"] = home
+	// No ghq on PATH (git only) and no GHQ_ROOT.
+	vars["PATH"] = gitOnlyPATHTUI(t)
+	delete(vars, "GHQ_ROOT")
+	e := env.Map(vars)
 
 	// 1. acme/api under ghq root 1 (with an open change).
 	api1 := filepath.Join(orgDir, "api")
 	mkRepoTUI(t, api1)
-	s, err := wire.Open(context.Background(), api1)
+	s, err := wire.Open(context.Background(), api1, wire.WithEnv(e))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,8 +106,8 @@ func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 	// 5. Bare Form 1 repository.
 	bare := gitfixture.NewBare(t, gitfixture.FormDotGit)
 
-	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
-	for _, e := range []workspace.Entry{
+	reg := workspace.NewRegistry(xdg.ConfigDir(e), home)
+	for _, en := range []workspace.Entry{
 		{GitHub: "acme/api", Path: api1},
 		{GitHub: "other/api", Path: api2},
 		{GitHub: "acme/api", Path: api3},
@@ -109,21 +115,17 @@ func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 		{GitHub: "acme/infra", Path: bare.Dir},
 		{GitHub: "acme/ghost"},
 	} {
-		if err := reg.Add(e, false); err != nil {
+		if err := reg.Add(en, false); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	// Remove ghq from PATH and clear GHQ_ROOT.
-	t.Setenv("PATH", gitOnlyPATHTUI(t))
-	t.Setenv("GHQ_ROOT", "")
-
 	openView := func(launchDir string) *CrossModel {
-		place, err := wire.Locate(context.Background(), launchDir)
+		place, err := wire.Locate(context.Background(), launchDir, wire.WithEnv(e))
 		if err != nil || !place.Cross || place.Upper != "" {
 			t.Fatalf("Locate(%s) = %+v, %v", launchDir, place, err)
 		}
-		cs, err := wire.OpenCross(context.Background(), place.Folder)
+		cs, err := wire.OpenCross(context.Background(), place.Folder, wire.WithEnv(e))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -199,14 +201,16 @@ func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 }
 
 func TestCrossRegistryDotfilesHomeNotice(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel() // (the test's own environment: testenv.Vars, wire.WithEnv)
+	vars := testenv.Vars(t)
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	home := filepath.Join(base, "dotfiles")
 	mkRepoTUI(t, home)
-	t.Setenv("HOME", home)
+	vars["HOME"] = home
+	e := env.Map(vars)
 
 	src := filepath.Join(home, "src")
 	mkRepoTUI(t, filepath.Join(src, "r1"))
@@ -214,15 +218,15 @@ func TestCrossRegistryDotfilesHomeNotice(t *testing.T) {
 
 	other := filepath.Join(base, "other")
 	mkRepoTUI(t, other)
-	if err := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME")).Add(workspace.Entry{GitHub: "acme/other", Path: other}, false); err != nil {
+	if err := workspace.NewRegistry(xdg.ConfigDir(e), home).Add(workspace.Entry{GitHub: "acme/other", Path: other}, false); err != nil {
 		t.Fatal(err)
 	}
 
-	place, err := wire.Locate(context.Background(), src)
+	place, err := wire.Locate(context.Background(), src, wire.WithEnv(e))
 	if err != nil || !place.Cross || place.Upper != "dotfiles" {
 		t.Fatalf("Locate = %+v, %v", place, err)
 	}
-	cs, err := wire.OpenCross(context.Background(), place.Folder)
+	cs, err := wire.OpenCross(context.Background(), place.Folder, wire.WithEnv(e))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +257,8 @@ func TestCrossRegistryDotfilesHomeNotice(t *testing.T) {
 }
 
 func TestCrossRegistryFoldersTOMLOnlyView(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel() // (the test's own environment: testenv.New, wire.WithEnv)
+	e := testenv.New(t)
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -264,14 +269,14 @@ func TestCrossRegistryFoldersTOMLOnlyView(t *testing.T) {
 	mkRepoTUI(t, filepath.Join(dirA, "web"))
 	mkRepoTUI(t, filepath.Join(dirB, "docs"))
 
-	foA, err := workspace.New(xdg.ConfigDir(env.OS()), dirA)
+	foA, err := workspace.New(xdg.ConfigDir(e), dirA)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := foA.Add([]workspace.Repo{{Name: "api", GitHub: "acme/api"}, {Name: "web", GitHub: "acme/web"}}); err != nil {
 		t.Fatal(err)
 	}
-	foB, err := workspace.New(xdg.ConfigDir(env.OS()), dirB)
+	foB, err := workspace.New(xdg.ConfigDir(e), dirB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,18 +284,18 @@ func TestCrossRegistryFoldersTOMLOnlyView(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	foldersPath := filepath.Join(xdg.ConfigDir(env.OS()), workspace.FoldersFile)
+	foldersPath := filepath.Join(xdg.ConfigDir(e), workspace.FoldersFile)
 	beforeFolders, err := os.ReadFile(foldersPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	reposPath := filepath.Join(xdg.ConfigDir(env.OS()), workspace.ReposFile)
+	reposPath := filepath.Join(xdg.ConfigDir(e), workspace.ReposFile)
 
 	home := filepath.Join(base, "home")
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := wire.OpenCross(context.Background(), home)
+	cs, err := wire.OpenCross(context.Background(), home, wire.WithEnv(e))
 	if err != nil {
 		t.Fatal(err)
 	}

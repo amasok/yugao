@@ -1,5 +1,5 @@
 // Package env is the one place that reads the environment of the process
-// (openspec/changes/test-env design.md 1 章). Every other package reads the Env it is given:
+// (openspec/changes/archive/2026-12-14-test-env design.md 1 章). Every other package reads the Env it is given:
 // the entry point makes OS() once and passes it down, and a test passes a Map of its own,
 // so that tests do not share the process's environment and can run in parallel.
 //

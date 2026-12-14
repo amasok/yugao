@@ -152,7 +152,7 @@ type Model struct {
 
 // errNoBrowser is a page opened without a way to open it (Options.OpenURL and
 // WebKeysOptions.OpenURL not given): the TUI reads no environment to find a browser
-// itself (openspec/changes/test-env design.md 2 章).
+// itself (openspec/changes/archive/2026-12-14-test-env design.md 2 章).
 var errNoBrowser = errors.New("ブラウザを開く手段が渡されていません")
 
 func noBrowser(string) error { return errNoBrowser }

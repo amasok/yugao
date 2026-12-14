@@ -22,6 +22,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
@@ -47,7 +48,9 @@ func assertRegistrySafe80x24(t *testing.T, label, raw string) {
 }
 
 func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	// (serial for i18n.SetDefaultForTests: serialTests in internal/archtest/env_test.go)
+	vars := testenv.Vars(t)
+	e := env.Map(vars)
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -57,14 +60,14 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 	if err := os.MkdirAll(launch, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
+	reg := workspace.NewRegistry(xdg.ConfigDir(e), vars["HOME"])
 	if err := reg.Add(workspace.Entry{GitHub: "acme/bare", Path: bare.Dir}, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := reg.Add(workspace.Entry{GitHub: "acme/ghost"}, false); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := wire.OpenCross(context.Background(), launch)
+	cs, err := wire.OpenCross(context.Background(), launch, wire.WithEnv(e))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +79,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 		if err != nil {
 			return Options{}, nil, errors.New(cs.EnterError(key, migrate, err))
 		}
-		s, err := wire.Open(ctx, dir, wire.WithCommonDir(common), wire.WithoutMigrate())
+		s, err := wire.Open(ctx, dir, wire.WithEnv(e), wire.WithCommonDir(common), wire.WithoutMigrate())
 		if err != nil {
 			return Options{}, nil, errors.New(cs.EnterError(key, migrate, err))
 		}
@@ -475,7 +478,8 @@ func TestCrossRegistryAttackDuplicateNamesAndRFilter(t *testing.T) {
 }
 
 func TestCrossRegistryAttackConcurrentRace(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Parallel() // (the test's own environment: testenv.New, wire.WithEnv)
+	e := testenv.New(t)
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -484,17 +488,21 @@ func TestCrossRegistryAttackConcurrentRace(t *testing.T) {
 	r2 := filepath.Join(base, "b", "api")
 	mkRepoTUI(t, r1)
 	mkRepoTUI(t, r2)
-	reg := workspace.NewRegistry(xdg.ConfigDir(env.OS()), os.Getenv("HOME"))
-	for _, e := range []workspace.Entry{
+	home, err := env.Home(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := workspace.NewRegistry(xdg.ConfigDir(e), home)
+	for _, en := range []workspace.Entry{
 		{GitHub: "acme/api", Path: r1},
 		{GitHub: "other/api", Path: r2},
 		{GitHub: "acme/missing"},
 	} {
-		if err := reg.Add(e, false); err != nil {
+		if err := reg.Add(en, false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	cs, err := wire.OpenCross(context.Background(), base)
+	cs, err := wire.OpenCross(context.Background(), base, wire.WithEnv(e))
 	if err != nil {
 		t.Fatal(err)
 	}

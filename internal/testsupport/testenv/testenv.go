@@ -1,4 +1,4 @@
-// Package testenv makes the environment of one test (openspec/changes/test-env design.md
+// Package testenv makes the environment of one test (openspec/changes/archive/2026-12-14-test-env design.md
 // 7 章): a small map with a home and XDG folders of the test's own, so that tests that pass
 // it (env.Map) instead of the process's environment can run in parallel.
 //

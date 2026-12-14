@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The least that git's environment must leave out (openspec/changes/test-env
+// The least that git's environment must leave out (openspec/changes/archive/2026-12-14-test-env
 // design-process.md 3.4), written out here on its own (the union of the three lists before
 // stage 2b, and the history's and diff's variables its review found), so that taking a name out of dropped fails the tests. The names that begin a
 // kind (GIT_TRACE*, GIT_CONFIG_KEY_*, GIT_CONFIG_VALUE_*) are given by examples.

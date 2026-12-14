@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
-// The environment of a test (openspec/changes/test-env design.md 7 章): every test has its
+// The environment of a test (openspec/changes/archive/2026-12-14-test-env design.md 7 章): every test has its
 // own home and XDG folders (testenv.Vars), which all it opens reads (WithEnv(tenv(t))), so
 // that the tests run in parallel without sharing folders.toml, approval.key or the state's
 // files. A test changes its own variables with setVar, as it did the process's with

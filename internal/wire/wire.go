@@ -132,7 +132,7 @@ func hooked(s *app.Sync, f func()) *app.Sync {
 
 // WithEnv makes everything built read the environment from e (the settings' and state's
 // folders, the home folder, PATH for gh, ghq and the agent's command) instead of the
-// process's (openspec/changes/test-env design.md 2 章). cmd/yugao always gives it.
+// process's (openspec/changes/archive/2026-12-14-test-env design.md 2 章). cmd/yugao always gives it.
 func WithEnv(e env.Env) Option {
 	return func(o *options) { o.env = e }
 }

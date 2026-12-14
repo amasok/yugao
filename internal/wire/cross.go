@@ -33,7 +33,7 @@ type CrossServices struct {
 	Search *app.RepoSearch
 	Folder string
 	// Home is the user's home folder ("": none), decided once from the environment
-	// (openspec/changes/test-env design.md 2.1): the view shortens paths with it.
+	// (openspec/changes/archive/2026-12-14-test-env design.md 2.1): the view shortens paths with it.
 	Home      string
 	folder    *workspace.Folder
 	book      workspace.Book

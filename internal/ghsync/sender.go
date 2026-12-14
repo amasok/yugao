@@ -58,7 +58,7 @@ func New(repo *gitrepo.Repo, opts ...Option) *Sender {
 }
 
 // errNoClient is a Sender or Importer made without its GitHub client (WithClient,
-// ImportWith): the wiring always gives one (openspec/changes/test-env design.md 2 章).
+// ImportWith): the wiring always gives one (openspec/changes/archive/2026-12-14-test-env design.md 2 章).
 var errNoClient = errors.New("ghsync: no GitHub client was given")
 
 // gh is the client, made on first use. A client that failed (no gh, not logged in) is

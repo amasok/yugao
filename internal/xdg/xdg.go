@@ -88,7 +88,7 @@ func userDirs() []string {
 		return nil
 	}
 	// The process's own environment, whatever Env the callers are given: this guards the
-	// real folders of the person running the tests (openspec/changes/test-env design.md
+	// real folders of the person running the tests (openspec/changes/archive/2026-12-14-test-env design.md
 	// 2 章, the one exception).
 	osEnv := env.OS()
 	var bases []string
