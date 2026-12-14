@@ -116,7 +116,8 @@ func mac(key, msg []byte) string {
 }
 
 // load reads the key, making it when make is set and there is none.
-func (k *Key) load(make bool) ([]byte, error) {
+func (k *Key) load(make bool) (_ []byte, err error) {
+	defer func() { err = hidePath(err) }()
 	if err := k.checkPlace(); err != nil {
 		return nil, err
 	}
@@ -147,7 +148,7 @@ func (k *Key) checkPlace() error {
 			}
 			for _, pp := range []string{p, realPath(p)} {
 				if safefile.Within(pp, ad) {
-					return i18n.Errorf(tKeyInRepo, k.path)
+					return i18n.Errorf(tKeyInRepo, shown(k.path))
 				}
 			}
 		}
@@ -181,7 +182,8 @@ const RevokedFile = "revoked-approvals"
 const maxRevoked = 4 << 20
 
 // Revoke adds approval id to the list of those not to send again.
-func (k *Key) Revoke(id string) error {
+func (k *Key) Revoke(id string) (err error) {
+	defer func() { err = hidePath(err) }()
 	if !validID(id) {
 		return i18n.Errorf(tBadID)
 	}
@@ -209,7 +211,8 @@ func (k *Key) Revoke(id string) error {
 }
 
 // Revoked reports whether approval id was revoked.
-func (k *Key) Revoked(id string) (bool, error) {
+func (k *Key) Revoked(id string) (_ bool, err error) {
+	defer func() { err = hidePath(err) }()
 	if err := k.checkPlace(); err != nil {
 		return false, err
 	}
@@ -225,7 +228,7 @@ func (k *Key) Revoked(id string) (bool, error) {
 		return false, err
 	}
 	b, err := readChecked(tKeyWhat, path, fi, k.uid, maxRevoked,
-		i18n.Errorf(tFileSwapped, tKeyWhat, path), i18n.Errorf(tFileTooLarge, path))
+		i18n.Errorf(tFileSwapped, tKeyWhat, shown(path)), i18n.Errorf(tFileTooLarge, shown(path)))
 	if err != nil {
 		return false, err
 	}
@@ -265,10 +268,10 @@ func readChecked(what i18n.Text, path string, fi fs.FileInfo, uid int, max int64
 		Max:   max,
 		Owner: func(fi fs.FileInfo) bool { return safefile.OwnedBy(fi, uid) },
 		Errors: safefile.Errors{
-			Link:       i18n.Errorf(tFileSymlink, what, path),
-			NotRegular: i18n.Errorf(tFileNotRegular, what, path),
+			Link:       i18n.Errorf(tFileSymlink, what, shown(path)),
+			NotRegular: i18n.Errorf(tFileNotRegular, what, shown(path)),
 			Swapped:    swapped,
-			NotMine:    i18n.Errorf(tFileNotMine, what, path),
+			NotMine:    i18n.Errorf(tFileNotMine, what, shown(path)),
 			TooLarge:   tooLarge,
 		},
 	})
@@ -292,12 +295,12 @@ func (k *Key) read() ([]byte, error) {
 		return nil, err
 	}
 	b, err := readChecked(tKeyWhat, k.path, fi, k.uid, Size,
-		i18n.Errorf(tKeySwapped, k.path), i18n.Errorf(tKeySize, k.path))
+		i18n.Errorf(tKeySwapped, shown(k.path)), i18n.Errorf(tKeySize, shown(k.path)))
 	if err != nil {
 		return nil, err
 	}
 	if len(b) != Size {
-		return nil, i18n.Errorf(tKeySize, k.path)
+		return nil, i18n.Errorf(tKeySize, shown(k.path))
 	}
 	return b, nil
 }
@@ -313,7 +316,8 @@ func writeKey(f *os.File, key []byte) error {
 // temporary file first and then linked to its name, which fails if the name is taken:
 // another process never sees a half-written key, and when several make one at once, one
 // key wins and all of them read it (Issue #33).
-func (k *Key) create() error {
+func (k *Key) create() (err error) {
+	defer func() { err = hidePath(err) }()
 	dir := filepath.Dir(k.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -356,7 +360,7 @@ func (k *Key) create() error {
 		if errors.Is(err, fs.ErrExist) {
 			return err
 		}
-		return i18n.Errorf(tNoHardLink, err)
+		return i18n.Errorf(tNoHardLink, hidePath(err))
 	}
 	syncDir(dir)
 	return nil
@@ -380,15 +384,44 @@ func checkDir(dir string, fi fs.FileInfo, uid int) error {
 func checkDirAs(what i18n.Text, dir string, fi fs.FileInfo, uid int) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return i18n.Errorf(tDirSymlink, what, dir)
+		return i18n.Errorf(tDirSymlink, what, shown(dir))
 	case !fi.IsDir():
-		return i18n.Errorf(tDirNotDir, what, dir)
+		return i18n.Errorf(tDirNotDir, what, shown(dir))
 	case !safefile.OwnedBy(fi, uid):
-		return i18n.Errorf(tDirNotMine, what, dir)
+		return i18n.Errorf(tDirNotMine, what, shown(dir))
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
-		return i18n.Errorf(tDirWritable, what, dir)
+		return i18n.Errorf(tDirWritable, what, shown(dir))
 	}
 	return nil
+}
+
+// hidePath is err with the paths of an error of the operating system (fs.PathError,
+// os.LinkError) cut to their last names (the failing name may be any folder above the
+// file, so even its parent's name is not given): it still matches what it matched
+// (errors.Is).
+func hidePath(err error) error {
+	switch e := err.(type) {
+	case *fs.PathError:
+		return &fs.PathError{Op: e.Op, Path: filepath.Base(e.Path), Err: e.Err}
+	case *os.LinkError:
+		return &os.LinkError{Op: e.Op, Old: filepath.Base(e.Old), New: filepath.Base(e.New), Err: e.Err}
+	}
+	return err
+}
+
+// shown is how a path of this package's files is put in a message: its last two names
+// (yugao/approval.key, .config/yugao), never the whole path. The messages reach an agent
+// (MCP's errors, get_status's reasons), and the whole path holds the home folder's (the
+// user's name).
+func shown(p string) string {
+	dir, name := filepath.Split(filepath.Clean(p))
+	if name == "" {
+		return p
+	}
+	if parent := filepath.Base(dir); parent != "." && parent != string(filepath.Separator) && dir != "" {
+		return filepath.Join(parent, name)
+	}
+	return name
 }
 
 // checkFile checks the key's file path, looked at as fi: not a link, a regular file of the
@@ -401,13 +434,13 @@ func checkFile(path string, fi fs.FileInfo, uid int) error {
 func checkFileAs(what i18n.Text, path string, fi fs.FileInfo, uid int) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return i18n.Errorf(tFileSymlink, what, path)
+		return i18n.Errorf(tFileSymlink, what, shown(path))
 	case !fi.Mode().IsRegular():
-		return i18n.Errorf(tFileNotRegular, what, path)
+		return i18n.Errorf(tFileNotRegular, what, shown(path))
 	case !safefile.OwnedBy(fi, uid):
-		return i18n.Errorf(tFileNotMine, what, path)
+		return i18n.Errorf(tFileNotMine, what, shown(path))
 	case checkPerms && fi.Mode().Perm() != 0o600:
-		return i18n.Errorf(tFilePerm, what, path)
+		return i18n.Errorf(tFilePerm, what, shown(path))
 	}
 	return nil
 }

@@ -45,6 +45,9 @@ func TestGitsAreGivenTheirPolicysEnvironment(t *testing.T) {
 	for _, k := range slices.Concat(mustDrop, mustDropButNet) {
 		bad[k] = "/evil"
 	}
+	for k := range mustSet {
+		bad[k] = "/evil"
+	}
 	gits := []struct {
 		name string
 		net  bool
@@ -65,6 +68,7 @@ func TestGitsAreGivenTheirPolicysEnvironment(t *testing.T) {
 	for _, g := range gits {
 		t.Run(g.name, func(t *testing.T) {
 			seen := seenBy(t, bad, g.run)
+			checkMustSet(t, g.name, seen)
 			names := map[string]string{}
 			for _, kv := range seen {
 				k, v, _ := strings.Cut(kv, "=")

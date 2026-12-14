@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,8 +21,20 @@ import (
 // git runs and GitHub is not asked. The TUI, `status --planned` and get_status {planned}
 // read them the same way.
 
+// shownWorktree is how a worktree's folder dir is shown and printed: as it is when
+// relative to the repository, its name alone when absolute (form 3's place). An absolute
+// path is never shown (it may hold the home folder's path); the TUI opens dir itself
+// (readmodel.PlannedRow.Open).
+func shownWorktree(dir string) string {
+	if filepath.IsAbs(dir) || strings.HasPrefix(dir, "/") || strings.HasPrefix(dir, `\`) {
+		return filepath.Base(dir)
+	}
+	return dir
+}
+
 // Worktree is a worktree of a registered repository: its folder relative to the
-// repository and the branch its HEAD names.
+// repository (absolute for form 3, name.git, whose place is an absolute path) and the
+// branch its HEAD names.
 type Worktree struct {
 	Dir    string
 	Branch string
@@ -270,7 +284,7 @@ func readPlannedRepo(ctx context.Context, regPort PlannedRegistry, peeker HeadsP
 	for _, t := range w.List {
 		if !mine[t.Branch] {
 			out.Rows = append(out.Rows, readmodel.PlannedRow{Key: rk, Repo: r.Name, Branch: termsafe.VisibleText(t.Branch),
-				Worktree: termsafe.VisibleText(t.Dir)})
+				Worktree: termsafe.VisibleText(shownWorktree(t.Dir)), Open: termsafe.VisibleText(t.Dir)})
 		}
 	}
 	return out
