@@ -414,7 +414,7 @@ func other(e env.Env) {
 var parallelPackages = []string{
 	"internal/webui", // 段 3
 	"internal/wire",  // 段 4
-	"internal/tui",   // 段 5 (cross*_test.go: serialFiles)
+	"internal/tui",   // 段 5, and cross*_test.go 段 6
 	// 段 7: 38.6 s (-race 43 s) serial.
 	"internal/workspace",
 	// #149: 572 s with -race, all serial (TestAttackShapesDrawQuickly alone 150 s). 段 g: the
@@ -432,13 +432,6 @@ var parallelPackages = []string{
 // as a whole (a pattern of filepath.Match on the file's name, with why): the rules are not
 // checked in them. Their helpers that the other tests call are still followed.
 var serialFiles = map[string][]struct{ pattern, why string }{
-	// The cross-repo view's registration on the process's environment (t.Setenv of XDG,
-	// HOME, PATH, GHQ_ROOT: ghq's root). The tests there that draw from the view's own
-	// state call t.Parallel(); the others of cross*_test.go are checked (#147 段 6c).
-	"internal/tui": {
-		{"cross_registry_test.go", "t.Setenv of XDG, HOME, PATH, GHQ_ROOT: the registration and ghq's root"},
-		{"cross_registry_attack_test.go", "t.Setenv of XDG: the registration, wire opened without WithEnv"},
-	},
 	"internal/mdrender": {{"environ_test.go", "t.Setenv: drawing does not read GLAMOUR_STYLE, NO_COLOR, COLORTERM"}},
 	"internal/gitrepo": {
 		// git reads the process's environment (osEnv): these set it for git to see.
@@ -502,6 +495,8 @@ var serialTests = map[string]map[string]string{
 		"TestCrossSectionsAttackEnglishKeys":                    "i18n.SetDefaultForTests: the cross-repo view in English",
 		"TestCrossTeamSubheadings80x24AndEnglish":               "i18n.SetDefaultForTests: the cross-repo view in English",
 		"TestCrossTeamAttackMixedKnownUnknownOwnersAndFallback": "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossRegistryEnglish":                              "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossRegistryAttackMissingAndBareEnterNoStore":     "i18n.SetDefaultForTests: the cross-repo view in both languages",
 		"TestModelKeepsItsLang":                                 "i18n.SetDefaultForTests: a model does not follow the default",
 		// What the process shares: the bytes allocated (runtime.MemStats) and the goroutines.
 		"TestBigDiffDrawsFast":         "runtime.MemStats: the bytes a frame allocates",
@@ -511,10 +506,6 @@ var serialTests = map[string]map[string]string{
 		"TestPreviewMakesSourcesNearTheScreenOnly": "a time measured: 3 seconds",
 		"TestPreviewStaysResponsive":               "a time measured: 2 seconds",
 		"TestAskAttackHugeAnswer":                  "a time measured: 10 seconds of the process's CPU time",
-		// pump (cross_attack_test.go) leaves a command that takes over 300 ms: going into
-		// the repository does, beside parallel tests (段 6 with the cross-repo view's).
-		"TestAskAttackCrossLeaveStopsAsk": "pump's 300 ms a command",
-		"TestAskAttackCrossCloseStopsAsk": "pump's 300 ms a command",
 	},
 	"internal/mdrender": {
 		// The default language (i18n.SetDefault: the image mark is in i18n.Default()).
