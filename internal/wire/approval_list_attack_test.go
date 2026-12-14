@@ -394,7 +394,7 @@ func checkSafe(t *testing.T, what, s string, max int) {
 // bounded (more = 100), and three such stores stay within the output bound.
 func TestAttackListDistrustsTheStore(t *testing.T) {
 	t.Parallel()
-	distrustStores(t, 40)
+	distrustStores(t, 300)
 }
 
 // distrustStores fills three registered stores with per live changes each (hostile titles
