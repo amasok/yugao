@@ -618,7 +618,7 @@ func forSwaps(t *testing.T, swap func(t *testing.T, way string, at commonMaker, 
 // checks, put back before the checks after opening) is found too: the path SQLite says it
 // opened is compared with the checked names, not with their links resolved.
 func TestOpenedGitFolderIsTheCheckedOne(t *testing.T) {
-	t.Parallel()
+	// Not parallel: gitDirAt swaps the package's migrations while it makes a store.
 	forSwaps(t, func(t *testing.T, way string, at commonMaker, open swapOpener) {
 		c := gitDir(t, true)
 		if way == "migrate" {
