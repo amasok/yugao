@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // #81 attack: the shapes of a line draft / reply draft (agent, user, stacked, lost,
@@ -28,7 +29,7 @@ func rowsText(rows []row) string {
 }
 
 func agentDraft(body string) *readmodel.ReplyDraft {
-	return &readmodel.ReplyDraft{ID: "rd_1", Body: body, WrittenBy: "claude", AuthorKind: "agent", State: "draft"}
+	return &readmodel.ReplyDraft{ID: "rd_1", Body: termsafe.Text(body), WrittenBy: "claude", AuthorKind: "agent", State: "draft"}
 }
 
 func TestFix81AttackFoldedLineDraftIsOneRow(t *testing.T) {
@@ -126,9 +127,9 @@ func TestFix81AttackLongAndManyLinesStayInWidth(t *testing.T) {
 		for _, body := range []string{long, many, "", "\n\n", strings.Repeat("\n", 50)} {
 			for _, d := range []*readmodel.ReplyDraft{
 				agentDraft(body),
-				{Body: body, WrittenBy: "me", AuthorKind: "user", State: "draft"},
-				{Body: body, AuthorKind: "agent", State: "posted", OnPending: true},
-				{Body: body, AuthorKind: "agent", State: "posted", PendingGone: true},
+				{Body: termsafe.Text(body), WrittenBy: "me", AuthorKind: "user", State: "draft"},
+				{Body: termsafe.Text(body), AuthorKind: "agent", State: "posted", OnPending: true},
+				{Body: termsafe.Text(body), AuthorKind: "agent", State: "posted", PendingGone: true},
 			} {
 				th := localDraftThread(d)
 				for _, fold := range []bool{true, false} {

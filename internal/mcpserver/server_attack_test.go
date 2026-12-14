@@ -78,7 +78,7 @@ func TestAttackClientNames(t *testing.T) {
 			var th readmodel.ThreadResult
 			mustCall(t, f.cs, "add_comment", map[string]any{"change": id, "body": "x"}, &th)
 			c := th.Thread.Comments[0]
-			if c.Author != tc.want || c.AuthorKind != "agent" {
+			if string(c.Author) != tc.want || c.AuthorKind != "agent" {
 				t.Fatalf("author = %q (%s), want %q (agent)", c.Author, c.AuthorKind, tc.want)
 			}
 		})
@@ -588,7 +588,7 @@ func TestAttackRawControlsInResults(t *testing.T) {
 	// The value is not lost: it decodes to what was written (JSON escapes, not a rewrite).
 	var ths readmodel.ThreadsResult
 	mustCall(t, f.cs, "list_threads", map[string]any{"change": id}, &ths)
-	if len(ths.Threads) != 1 || !strings.Contains(ths.Threads[0].Comments[0].Body, "evil") {
+	if len(ths.Threads) != 1 || !strings.Contains(string(ths.Threads[0].Comments[0].Body), "evil") {
 		t.Errorf("threads = %+v", ths)
 	}
 	// Errors with a hostile argument.
@@ -691,7 +691,7 @@ func (r pageRun) lines(kind string) map[string][]string {
 			for _, h := range f.Hunks {
 				for _, l := range h.Lines {
 					if l.Kind == kind {
-						out[f.Path] = append(out[f.Path], l.Text)
+						out[string(f.Path)] = append(out[string(f.Path)], string(l.Text))
 					}
 				}
 			}
@@ -763,7 +763,7 @@ func TestAttackDiffPagesManyHunks(t *testing.T) {
 	seen := map[string][]readmodel.DiffFile{}
 	for _, d := range run.diffs {
 		for _, f := range d.Files {
-			seen[f.Path] = append(seen[f.Path], f)
+			seen[string(f.Path)] = append(seen[string(f.Path)], f)
 		}
 	}
 	for _, p := range []string{"bin.dat", "ren_new.txt", "gone.txt", "new.go"} {
@@ -894,7 +894,7 @@ func TestAttackDiffPagesLongLine(t *testing.T) {
 				for _, fl := range d.Files {
 					for _, h := range fl.Hunks {
 						for _, l := range h.Lines {
-							all = append(all, l.Text)
+							all = append(all, string(l.Text))
 						}
 					}
 				}
@@ -1002,13 +1002,13 @@ func TestAttackPageRandom(t *testing.T) {
 		var files []readmodel.DiffFile
 		var want []string
 		for fi := range 1 + rng.Intn(5) {
-			f := readmodel.DiffFile{Path: fmt.Sprintf("p%d", fi), Status: "modified", Hunks: []readmodel.DiffHunk{}}
-			want = append(want, f.Path+"|")
+			f := readmodel.DiffFile{Path: termsafe.Text(fmt.Sprintf("p%d", fi)), Status: "modified", Hunks: []readmodel.DiffHunk{}}
+			want = append(want, string(f.Path)+"|")
 			for hi := range rng.Intn(5) {
 				h := readmodel.DiffHunk{OldStart: 1, NewStart: 1, Lines: []readmodel.DiffLine{}}
 				for li := range 1 + rng.Intn(40) {
 					txt := fmt.Sprintf("%s/%d/%d/", f.Path, hi, li) + strings.Repeat("y", rng.Intn(200))
-					h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "add", Text: txt})
+					h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "add", Text: termsafe.Text(txt)})
 					want = append(want, txt)
 				}
 				f.Hunks = append(f.Hunks, h)
@@ -1031,18 +1031,19 @@ func TestAttackPageRandom(t *testing.T) {
 			}
 			seenFile := ""
 			for _, f := range out {
-				if f.Path != seenFile {
+				p := string(f.Path)
+				if p != seenFile {
 					if len(f.Hunks) == 0 {
-						got = append(got, f.Path+"|")
+						got = append(got, p+"|")
 					}
 				}
-				seenFile = f.Path
+				seenFile = p
 				for hi, h := range f.Hunks {
-					if hi == 0 && (len(got) == 0 || !strings.HasPrefix(got[len(got)-1], f.Path+"/") && !strings.HasSuffix(got[len(got)-1], f.Path+"|")) {
-						got = append(got, f.Path+"|")
+					if hi == 0 && (len(got) == 0 || !strings.HasPrefix(got[len(got)-1], p+"/") && !strings.HasSuffix(got[len(got)-1], p+"|")) {
+						got = append(got, p+"|")
 					}
 					for _, l := range h.Lines {
-						got = append(got, l.Text)
+						got = append(got, string(l.Text))
 					}
 				}
 			}
@@ -1066,7 +1067,7 @@ func TestAttackPageRandom(t *testing.T) {
 			t.Fatalf("iter %d: lines differ: got %d, want %d", iter, len(strip(got)), len(strip(want)))
 		}
 		// And every file is in some page.
-		seen := map[string]bool{}
+		seen := map[termsafe.Text]bool{}
 		start = pos{}
 		for {
 			out, next := page(files, start, budget)

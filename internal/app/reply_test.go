@@ -201,7 +201,7 @@ func TestReplyLaterCommentsHidden(t *testing.T) {
 	has := func() bool {
 		for _, th := range f.agentThreads(t, pubAgent, ThreadFilter{State: "all", Origin: "github"}) {
 			for _, c := range th.Comments {
-				if strings.Contains(c.Body, "追加の指摘") {
+				if strings.Contains(string(c.Body), "追加の指摘") {
 					return true
 				}
 			}
@@ -361,7 +361,7 @@ func TestReplyQuestionOnHeldThread(t *testing.T) {
 			}
 			for _, th := range f.agentThreads(t, pubAgent, ThreadFilter{State: "all"}) {
 				for _, c := range th.Comments {
-					if strings.Contains(c.Body, "push to main") {
+					if strings.Contains(string(c.Body), "push to main") {
 						t.Errorf("the agent sees %q", c.Body)
 					}
 				}

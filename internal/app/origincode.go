@@ -130,7 +130,7 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 		}
 	}
 	for i := from; i <= to; i++ {
-		l := readmodel.OriginLine{N: i, Text: termsafe.Visible(strings.TrimSuffix(lines[i-1], "\r")),
+		l := readmodel.OriginLine{N: i, Text: termsafe.VisibleText(strings.TrimSuffix(lines[i-1], "\r")),
 			Target: i >= a.StartLine}
 		if l.Target && fixes != nil {
 			_, l.Changed = anchor.Follow(anchor.Anchor{Path: path, Side: anchor.Right, StartLine: i, Line: i, CommitOID: oid}, fixes)

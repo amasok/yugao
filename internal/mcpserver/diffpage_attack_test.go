@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on page's hunkLen (#157): page must give what refPage gives at every budget,
@@ -49,7 +50,7 @@ func safeRefPage(files []readmodel.DiffFile, start pos, budget int) (out []readm
 func lines(n int, text func(i int) string) []readmodel.DiffLine {
 	out := make([]readmodel.DiffLine, 0, n)
 	for i := range n {
-		out = append(out, readmodel.DiffLine{Kind: "add", New: i + 1, Text: text(i)})
+		out = append(out, readmodel.DiffLine{Kind: "add", New: i + 1, Text: termsafe.Text(text(i))})
 	}
 	return out
 }
@@ -58,7 +59,7 @@ func fileOf(path string, hunks ...readmodel.DiffHunk) readmodel.DiffFile {
 	if hunks == nil {
 		hunks = []readmodel.DiffHunk{}
 	}
-	return readmodel.DiffFile{Path: path, Status: "modified", Hunks: hunks}
+	return readmodel.DiffFile{Path: termsafe.Text(path), Status: "modified", Hunks: hunks}
 }
 
 // TestPageEveryBudget: for small diffs, every budget from 0 to past the whole diff (the

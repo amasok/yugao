@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 func winSize(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w, Height: h} }
@@ -22,18 +23,19 @@ func winSize(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w, He
 func fullModel() *Model {
 	long := strings.Repeat("あいう漢字🙂x", 40)
 	f := sampleFile()
-	f.Hunks[0].Lines = append(f.Hunks[0].Lines, readmodel.DiffLine{Kind: "add", New: 6, Text: long}, readmodel.DiffLine{Kind: "add", New: 7, Text: "\t\ttabbed\t" + long})
-	user := readmodel.Comment{ID: "cm_u", AuthorKind: "user", Author: "user:tui", Body: long + "\n" + long}
-	agentC := readmodel.Comment{ID: "cm_a", AuthorKind: "agent", Author: "agent:mcp:" + long, Body: "● あなた\n" + long}
-	m := diffModel([]readmodel.DiffFile{f, {Path: "新しい/" + long + ".go", OldPath: "old.go", Status: "renamed", Hunks: sampleFile().Hunks}, {Path: "b.bin", Binary: true, Status: "added"}},
+	lt := termsafe.Text(long)
+	f.Hunks[0].Lines = append(f.Hunks[0].Lines, readmodel.DiffLine{Kind: "add", New: 6, Text: lt}, readmodel.DiffLine{Kind: "add", New: 7, Text: "\t\ttabbed\t" + lt})
+	user := readmodel.Comment{ID: "cm_u", AuthorKind: "user", Author: "user:tui", Body: lt + "\n" + lt}
+	agentC := readmodel.Comment{ID: "cm_a", AuthorKind: "agent", Author: "agent:mcp:" + lt, Body: "● あなた\n" + lt}
+	m := diffModel([]readmodel.DiffFile{f, {Path: "新しい/" + lt + ".go", OldPath: "old.go", Status: "renamed", Hunks: sampleFile().Hunks}, {Path: "b.bin", Binary: true, Status: "added"}},
 		lineThread("th_RIGHT000004", "RIGHT", 3, 4, false, agentC, user),
 		lineThread("th_OLD00000009", "RIGHT", 9, 9, true, user),
 		readmodel.Thread{ID: "th_WHOLE0000001", State: "open", Comments: []readmodel.Comment{user}},
 	)
-	m.ov.Title, m.ov.Body, m.ov.LastRoundMessage = long, long+"\n"+long, long
+	m.ov.Title, m.ov.Body, m.ov.LastRoundMessage = lt, lt+"\n"+lt, lt
 	m.ov.BaseOID, m.ov.HeadOID = strings.Repeat("a", 40), strings.Repeat("b", 40)
 	m.diff.BaseOID, m.diff.HeadOID = m.ov.BaseOID, m.ov.HeadOID // the diff of that head
-	m.commits = []readmodel.Commit{{OID: strings.Repeat("c", 40), Subject: long}}
+	m.commits = []readmodel.Commit{{OID: strings.Repeat("c", 40), Subject: lt}}
 	m.board = []readmodel.BoardItem{m.ov.BoardItem}
 	m.boardOK = true
 	m.banner = "エージェントがレビューを頼みました (ラウンド 1) ─ " + long
@@ -178,12 +180,12 @@ func TestThreadGone(t *testing.T) {
 func bigDiffModel(n int, text string, files, threads int) *Model {
 	lines := make([]readmodel.DiffLine, 0, n)
 	for i := 1; i <= n; i++ {
-		lines = append(lines, readmodel.DiffLine{Kind: "add", New: i, Text: text})
+		lines = append(lines, readmodel.DiffLine{Kind: "add", New: i, Text: termsafe.Text(text)})
 	}
 	fs := []readmodel.DiffFile{{Path: "big.txt", Status: "added", Hunks: []readmodel.DiffHunk{{NewStart: 1, NewLines: n, Lines: lines}}}}
 	for i := 0; i < files-1; i++ {
 		f := sampleFile()
-		f.Path = fmt.Sprintf("dir%d/f%d.go", i%50, i)
+		f.Path = termsafe.Text(fmt.Sprintf("dir%d/f%d.go", i%50, i))
 		fs = append(fs, f)
 	}
 	var ths []readmodel.Thread
@@ -319,7 +321,7 @@ func TestBannerCases(t *testing.T) {
 	t.Parallel()
 	m := New(context.Background(), Options{Poll: -1})
 	mk := func(id, turn, state string) readmodel.BoardItem {
-		return readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: id, Head: "h-" + id, Base: "main", Turn: turn, State: state, Round: 2}}
+		return readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: id, Head: termsafe.Text("h-" + id), Base: "main", Turn: turn, State: state, Round: 2}}
 	}
 	m.gotBoard([]readmodel.BoardItem{mk("a", "user", "open"), mk("b", "agent", "open"), mk("c", "agent", "open")})
 	if m.banner != "" {

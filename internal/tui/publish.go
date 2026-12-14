@@ -499,9 +499,9 @@ func unreviewedLines(from string, d *readmodel.Diff, derr string, w int) []strin
 		return append(out, " 読み込み中…")
 	}
 	for _, f := range d.Files {
-		p := f.Path
+		p := string(f.Path)
 		if f.OldPath != "" {
-			p = f.OldPath + " → " + f.Path
+			p = string(f.OldPath) + " → " + string(f.Path)
 		}
 		out = append(out, stHeader.Render(" "+statusLetter(f.Status)+" "+p))
 		if f.Binary {
@@ -510,7 +510,7 @@ func unreviewedLines(from string, d *readmodel.Diff, derr string, w int) []strin
 		for _, h := range f.Hunks {
 			out = append(out, stHunk.Render(cut("   @@ -"+itoa(h.OldStart)+","+itoa(h.OldLines)+" +"+itoa(h.NewStart)+","+itoa(h.NewLines)+" @@", w)))
 			for _, l := range h.Lines {
-				text := expandTabs(l.Text)
+				text := expandTabs(string(l.Text))
 				switch l.Kind {
 				case "add":
 					out = append(out, stAdd.Render(cut("   +"+text, w)))
@@ -851,9 +851,9 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			m.setStatus("まだ PR がありません")
 			return nil, true
 		}
-		u := ov.PRURL
-		if !validPRURL(u, ov.Repo, ov.PRNumber) {
-			m.setErr(errors.New("PR の URL が思った形ではないので開きません: " + termsafe.String(u)))
+		u := string(ov.PRURL)
+		if !validPRURL(u, string(ov.Repo), ov.PRNumber) {
+			m.setErr(errors.New("PR の URL が思った形ではないので開きません: " + u))
 			return nil, true
 		}
 		open := m.opt.OpenURL

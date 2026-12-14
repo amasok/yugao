@@ -64,7 +64,7 @@ func TestSyncGone(t *testing.T) {
 				t.Errorf("line thread = %+v", th)
 			}
 		case "conversation":
-			if len(th.Comments) != 1 || !strings.Contains(th.Comments[0].Body, "直して") {
+			if len(th.Comments) != 1 || !strings.Contains(string(th.Comments[0].Body), "直して") {
 				t.Errorf("conversation = %+v", th.Comments)
 			}
 		}

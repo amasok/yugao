@@ -170,11 +170,11 @@ func who(c readmodel.Comment) string {
 	case "user":
 		return "● あなた"
 	case "agent":
-		return "◆ " + c.Author
+		return "◆ " + string(c.Author)
 	case "github":
-		return "○ " + c.Author
+		return "○ " + string(c.Author)
 	}
-	return "? " + c.Author
+	return "? " + string(c.Author)
 }
 
 // whoMade is who started a change.
@@ -183,9 +183,9 @@ func whoMade(it readmodel.BoardItem) string {
 	case "user":
 		return "● あなたが始めた"
 	case "agent":
-		return "◆ " + it.CreatedBy + " が始めた"
+		return "◆ " + string(it.CreatedBy) + " が始めた"
 	}
-	return "? " + it.CreatedBy + " が始めた"
+	return "? " + string(it.CreatedBy) + " が始めた"
 }
 
 // commentHead is a comment's heading: who, the round and the time.
@@ -236,7 +236,7 @@ func threadState(th readmodel.Thread) string {
 func fixLine(fc readmodel.FixCommit) string {
 	s := "修正コミット: " + shortOID(fc.OID)
 	if fc.Subject != "" {
-		s += " " + fc.Subject
+		s += " " + string(fc.Subject)
 	}
 	if fc.Lost {
 		s += " (見つからない)"
@@ -282,9 +282,9 @@ func where(th readmodel.Thread) string {
 	if a == nil {
 		return "全体"
 	}
-	p, start, line := a.Path, a.StartLine, a.Line
+	p, start, line := string(a.Path), a.StartLine, a.Line
 	if a.Current != nil {
-		p, start, line = a.Current.Path, a.Current.StartLine, a.Current.Line
+		p, start, line = string(a.Current.Path), a.Current.StartLine, a.Current.Line
 	}
 	if i := strings.LastIndexByte(p, '/'); i >= 0 {
 		p = p[i+1:]
@@ -304,11 +304,11 @@ func firstLine(th readmodel.Thread) string {
 	body := ""
 	switch {
 	case len(th.Comments) > 0:
-		body = th.Comments[0].Body
+		body = string(th.Comments[0].Body)
 	case !th.IsGitHub() && ghDraft(th) != nil:
 		// A local thread made by a line draft of the review of another person's pull
 		// request has no comment: its draft is what it says (#81).
-		body = ghDraft(th).Body
+		body = string(ghDraft(th).Body)
 	}
 	s, _, _ := strings.Cut(body, "\n")
 	return s
@@ -343,7 +343,7 @@ func ghDraftHead(th readmodel.Thread) string {
 	if r := th.Draft(); r != nil {
 		mark := "● あなた"
 		if r.AuthorKind == "agent" {
-			mark = "◆ " + r.WrittenBy
+			mark = "◆ " + string(r.WrittenBy)
 		}
 		s := "✎ " + mark + " ─ " + what + " (未送信)"
 		if r.Picked {

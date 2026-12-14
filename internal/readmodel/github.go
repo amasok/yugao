@@ -12,11 +12,11 @@ import (
 
 // CommentGitHub is what a comment copied from GitHub has besides a local one.
 type CommentGitHub struct {
-	URL         string  `json:"url,omitempty"` // made again by yugao from checked parts
-	Kind        string  `json:"kind"`
-	ReviewState *string `json:"review_state"`
-	AuthorType  string  `json:"author_type"`
-	Insider     bool    `json:"insider"` // GitHub's authorAssociation says one of the repository's people
+	URL         termsafe.Text `json:"url,omitempty"` // made again by yugao from checked parts
+	Kind        string        `json:"kind"`
+	ReviewState *string       `json:"review_state"`
+	AuthorType  string        `json:"author_type"`
+	Insider     bool          `json:"insider"` // GitHub's authorAssociation says one of the repository's people
 	// Mine: the viewer (the token's account) wrote it, whatever GitHub's association (#42).
 	Mine       bool `json:"mine,omitempty"`
 	Edited     bool `json:"edited"`
@@ -26,15 +26,15 @@ type CommentGitHub struct {
 
 // ThreadGitHub is what a GitHub thread has besides a local one.
 type ThreadGitHub struct {
-	Subject        string `json:"subject"`
-	Path           string `json:"path,omitempty"` // a file thread's, or the path not used as a position
-	Resolved       bool   `json:"resolved"`
-	Outdated       bool   `json:"outdated"`
-	ChangedLocally bool   `json:"changed_locally"`
-	Gone           bool   `json:"gone"`
-	CanReply       bool   `json:"can_reply"`
-	CanResolve     bool   `json:"can_resolve"`
-	Awaiting       bool   `json:"awaiting"`
+	Subject        string        `json:"subject"`
+	Path           termsafe.Text `json:"path,omitempty"` // a file thread's, or the path not used as a position
+	Resolved       bool          `json:"resolved"`
+	Outdated       bool          `json:"outdated"`
+	ChangedLocally bool          `json:"changed_locally"`
+	Gone           bool          `json:"gone"`
+	CanReply       bool          `json:"can_reply"`
+	CanResolve     bool          `json:"can_resolve"`
+	Awaiting       bool          `json:"awaiting"`
 	// NewPush: a thread the viewer started on another person's pull request, made on
 	// another commit than the head now (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1).
 	NewPush bool `json:"new_push,omitempty"`
@@ -51,26 +51,26 @@ type ThreadGitHub struct {
 
 // PRChecks is the head's checks: the rollup's state and those that failed.
 type PRChecks struct {
-	State   string   `json:"state"`
-	Failing []string `json:"failing"`
+	State   string          `json:"state"`
+	Failing []termsafe.Text `json:"failing"`
 }
 
 // PRReviewer is one person who reviewed or is asked to.
 type PRReviewer struct {
-	Login     string `json:"login"`
-	Insider   bool   `json:"insider"`
-	State     string `json:"state,omitempty"`
-	Requested bool   `json:"requested,omitempty"`
+	Login     termsafe.Text `json:"login"`
+	Insider   bool          `json:"insider"`
+	State     string        `json:"state,omitempty"`
+	Requested bool          `json:"requested,omitempty"`
 }
 
 // PRState is a change's pull request as the last sync read it.
 type PRState struct {
-	Number         int      `json:"number"`
-	URL            string   `json:"url,omitempty"`
-	State          string   `json:"state"`
-	ReviewDecision string   `json:"review_decision,omitempty"`
-	Checks         PRChecks `json:"checks"`
-	GitHubHeadOID  string   `json:"github_head_oid"`
+	Number         int           `json:"number"`
+	URL            termsafe.Text `json:"url,omitempty"`
+	State          string        `json:"state"`
+	ReviewDecision string        `json:"review_decision,omitempty"`
+	Checks         PRChecks      `json:"checks"`
+	GitHubHeadOID  string        `json:"github_head_oid"`
 	// SendMode is how the user's approval sends the replies at first, as the settings say
 	// (submit or pending, openspec/changes/archive/2026-12-06-review-others design-pending.md 1 章): the user
 	// may change it on the confirmation screen.
@@ -79,26 +79,26 @@ type PRState struct {
 	// its author, title and body (the author's, External), whether the body hides HTML,
 	// how many commits came since the last review, and whether GitHub's head is not
 	// fetched yet.
-	Author      *PRAuthor `json:"author,omitempty"`
-	Title       string    `json:"title,omitempty"`
-	Body        string    `json:"body,omitempty"`
-	External    bool      `json:"external,omitempty"`
-	HiddenHTML  bool      `json:"hidden_html,omitempty"`
-	NewPush     int       `json:"new_push,omitempty"`
-	FetchNeeded bool      `json:"fetch_needed,omitempty"`
+	Author      *PRAuthor     `json:"author,omitempty"`
+	Title       termsafe.Text `json:"title,omitempty"`
+	Body        termsafe.Text `json:"body,omitempty"`
+	External    bool          `json:"external,omitempty"`
+	HiddenHTML  bool          `json:"hidden_html,omitempty"`
+	NewPush     int           `json:"new_push,omitempty"`
+	FetchNeeded bool          `json:"fetch_needed,omitempty"`
 	// Drafts is how many drafts to GitHub of the review of another person's pull request are
 	// not sent (the line comments and the body, openspec/changes/archive/2026-12-06-review-others design-review.md 5 章).
 	Drafts int `json:"drafts,omitempty"`
 	// The TUI's only (the agents get the fields of design.md 7.2).
-	IsDraft     bool         `json:"-"`
-	Mergeable   string       `json:"-"`
-	MergeState  string       `json:"-"`
-	Reviewers   []PRReviewer `json:"-"`
-	ViewerLogin string       `json:"-"`
-	ReadAt      string       `json:"read_at"`
-	SyncedAt    time.Time    `json:"-"` // this computer's time of the sync
-	Complete    bool         `json:"complete"`
-	NotHanded   int          `json:"not_handed"`
+	IsDraft     bool          `json:"-"`
+	Mergeable   string        `json:"-"`
+	MergeState  string        `json:"-"`
+	Reviewers   []PRReviewer  `json:"-"`
+	ViewerLogin termsafe.Text `json:"-"`
+	ReadAt      string        `json:"read_at"`
+	SyncedAt    time.Time     `json:"-"` // this computer's time of the sync
+	Complete    bool          `json:"complete"`
+	NotHanded   int           `json:"not_handed"`
 }
 
 // SyncResult is what a sync did (sync_reviews, design.md 7.1): numbers and the pull
@@ -126,19 +126,19 @@ type SyncResult struct {
 // PRAuthor is another person's pull request's author: a login ("" when not known), and
 // whether they are one of the repository's people or a bot.
 type PRAuthor struct {
-	Login   string `json:"login"`
-	Insider bool   `json:"insider"`
-	Bot     bool   `json:"bot"`
+	Login   termsafe.Text `json:"login"`
+	Insider bool          `json:"insider"`
+	Bot     bool          `json:"bot"`
 }
 
 // WithTheirs adds what another person's pull request shows: c's title and body (the
 // author's), s's author, and newPush, the commits since the last review.
 func (p *PRState) WithTheirs(c review.Change, s review.PRSnapshot, newPush int) {
 	p.External = true
-	p.Title, p.Body = termsafe.String(c.Title), termsafe.String(c.Body)
+	p.Title, p.Body = termsafe.TextOf(c.Title), termsafe.TextOf(c.Body)
 	p.HiddenHTML = len(review.HiddenParts(c.Body)) > 0
 	if a := s.Author; a != nil {
-		p.Author = &PRAuthor{Login: termsafe.String(a.Login), Insider: a.Insider, Bot: a.Bot}
+		p.Author = &PRAuthor{Login: termsafe.TextOf(a.Login), Insider: a.Insider, Bot: a.Bot}
 	}
 	p.NewPush = newPush
 	p.FetchNeeded = s.State == review.PROpen && review.ValidOID(s.HeadOID) && s.HeadOID != c.HeadOID
@@ -147,19 +147,19 @@ func (p *PRState) WithTheirs(c review.Change, s review.PRSnapshot, newPush int) 
 // FromSnapshot shows s, with the URL made from the repository's names and the number of
 // the GitHub threads not handed to the agent.
 func FromSnapshot(s review.PRSnapshot, url string, notHanded int) *PRState {
-	out := &PRState{Number: s.Number, URL: termsafe.String(url), State: termsafe.String(s.State), IsDraft: s.IsDraft,
+	out := &PRState{Number: s.Number, URL: termsafe.TextOf(url), State: termsafe.String(s.State), IsDraft: s.IsDraft,
 		ReviewDecision: termsafe.String(s.ReviewDecision), Mergeable: termsafe.String(s.Mergeable),
 		MergeState: termsafe.String(s.MergeState), GitHubHeadOID: termsafe.String(s.HeadOID),
-		ViewerLogin: termsafe.String(s.ViewerLogin), ReadAt: timeText(s.ReadAt), SyncedAt: s.SyncedAt,
+		ViewerLogin: termsafe.TextOf(s.ViewerLogin), ReadAt: timeText(s.ReadAt), SyncedAt: s.SyncedAt,
 		Complete: s.Complete, NotHanded: notHanded,
-		Checks: PRChecks{State: termsafe.String(s.Checks.State), Failing: []string{}}}
+		Checks: PRChecks{State: termsafe.String(s.Checks.State), Failing: []termsafe.Text{}}}
 	// Only those that failed: a check still running is not failing (GitHub's merge state is
 	// UNSTABLE meanwhile all the same).
 	for _, name := range s.Checks.Failed() {
-		out.Checks.Failing = append(out.Checks.Failing, termsafe.String(name))
+		out.Checks.Failing = append(out.Checks.Failing, termsafe.TextOf(name))
 	}
 	for _, r := range s.Reviewers {
-		out.Reviewers = append(out.Reviewers, PRReviewer{Login: termsafe.String(r.Login), Insider: r.Insider,
+		out.Reviewers = append(out.Reviewers, PRReviewer{Login: termsafe.TextOf(r.Login), Insider: r.Insider,
 			State: termsafe.String(r.State), Requested: r.Requested})
 	}
 	return out
@@ -176,9 +176,9 @@ type OriginCode struct {
 
 // OriginLine is one line of OriginCode.
 type OriginLine struct {
-	N      int    `json:"n"`
-	Text   string `json:"text"`
-	Target bool   `json:"target"` // a line the thread points at (not one of the lines before)
+	N      int           `json:"n"`
+	Text   termsafe.Text `json:"text"`
+	Target bool          `json:"target"` // a line the thread points at (not one of the lines before)
 	// Changed: a commit here since the thread's commit changed or removed the line (a fix).
 	Changed bool `json:"changed"`
 }
@@ -203,6 +203,6 @@ type GHBoard struct {
 	SyncedAt *time.Time `json:"-"`
 	// Another person's pull request: its author's login, and whether GitHub has a head
 	// not fetched yet (新しい push, F).
-	Author      string `json:"author,omitempty"`
-	FetchNeeded bool   `json:"fetch_needed,omitempty"`
+	Author      termsafe.Text `json:"author,omitempty"`
+	FetchNeeded bool          `json:"fetch_needed,omitempty"`
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on #106 / #107: ctrl+f / ctrl+b on every scrolling screen, the cross-repo view's
@@ -67,7 +68,7 @@ func (m *Model) diffKeysForTest() string { return m.dview.keys(m) }
 func TestAttackResponseCtrlFBPagesAndStops(t *testing.T) {
 	t.Parallel()
 	th := lineThread("th_LONG0000001", "RIGHT", 3, 4, false,
-		readmodel.Comment{ID: "cm_1", AuthorKind: "user", Author: "user:tui", Body: manyThreadBody(120)})
+		readmodel.Comment{ID: "cm_1", AuthorKind: "user", Author: "user:tui", Body: termsafe.Text(manyThreadBody(120))})
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	rv := &responseView{thread: th.ID}
 	m.pushView(rv)

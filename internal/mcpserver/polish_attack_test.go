@@ -21,7 +21,7 @@ func TestAttackDiffMarkedOverMCP(t *testing.T) {
 	mustCall(t, f.cs, "get_diff", map[string]any{"change": id}, &d)
 	marked := map[string]bool{}
 	for _, file := range d.Files {
-		marked[file.Path] = file.Marked
+		marked[string(file.Path)] = file.Marked
 	}
 	for path, want := range map[string]bool{"a.go": true, "doc.md": false, "p⟨U+202E⟩x.txt": true, "tag.txt": true} {
 		got, ok := marked[path]

@@ -124,23 +124,34 @@ func idType(t types.Type) bool {
 	return o.Pkg() != nil && o.Pkg().Path() == reviewPkgPath && idTypes[o.Name()]
 }
 
-// idOrPointer reports whether t is an id type or a pointer of one. These are the only types
-// holding an id that a value of another type converts to: Go converts *string to
+// orPointer reports whether t is of a type is reports, or a pointer of one. These are the
+// only types holding one that a value of another type converts to: Go converts *string to
 // *review.ChangeID (their bases have the same underlying type), but a slice, map or struct
 // of ids only from a type whose elements or fields are the same id types.
-func idOrPointer(t types.Type) bool {
+func orPointer(is func(types.Type) bool, t types.Type) bool {
 	t = types.Unalias(t)
-	if idType(t) {
+	if is(t) {
 		return true
 	}
 	p, ok := t.Underlying().(*types.Pointer)
-	return ok && idType(types.Unalias(p.Elem()))
+	return ok && is(types.Unalias(p.Elem()))
 }
 
 // idBackDoors are the places of f (type checked into info) that make an id without its
 // Parse function: a conversion to an id type (from something that is not one), a constant
 // of an id type other than "", and the address of an id (or new of one).
 func idBackDoors(fset *token.FileSet, f *ast.File, info *types.Info) []string {
+	return madeBackDoors(fset, f, info, idType, false)
+}
+
+// madeBackDoors are the places of f (type checked into info) that make a value of a type is
+// reports (a string type whose values only its own functions make) another way: a
+// conversion to it (from something that is not of it), a conversion to a type parameter, a
+// constant of it other than "", a part of one (x[:4]), the address of one (or new of one),
+// and, unless joinOK, a joining of two of them (a + b, a += b).
+func madeBackDoors(fset *token.FileSet, f *ast.File, info *types.Info, is func(types.Type) bool, joinOK bool) []string {
+	idType := is
+	idOrPointer := func(t types.Type) bool { return orPointer(is, t) }
 	var out []string
 	at := func(n ast.Node, what string) {
 		out = append(out, fmt.Sprintf("%d: %s", fset.Position(n.Pos()).Line, what))
@@ -169,7 +180,7 @@ func idBackDoors(fset *token.FileSet, f *ast.File, info *types.Info) []string {
 				}
 			}
 		case *ast.BinaryExpr:
-			if n.Op == token.ADD && idType(info.Types[n].Type) {
+			if n.Op == token.ADD && idType(info.Types[n].Type) && !joinOK {
 				at(n, "a joining of ids")
 				return false
 			}
@@ -179,7 +190,7 @@ func idBackDoors(fset *token.FileSet, f *ast.File, info *types.Info) []string {
 				return false
 			}
 		case *ast.AssignStmt:
-			if n.Tok == token.ADD_ASSIGN && len(n.Lhs) == 1 && idType(info.Types[n.Lhs[0]].Type) {
+			if n.Tok == token.ADD_ASSIGN && len(n.Lhs) == 1 && idType(info.Types[n.Lhs[0]].Type) && !joinOK {
 				at(n, "a joining of ids")
 			}
 		case *ast.UnaryExpr:

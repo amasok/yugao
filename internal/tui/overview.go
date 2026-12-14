@@ -220,11 +220,11 @@ func (m *Model) commitsSinceReview() (n int, ok bool) {
 func (m *Model) overviewLines(o *overviewView, w int) []string {
 	ov := m.ov
 	var body []string
-	body = append(body, spread(" "+ov.Title, whoMade(ov.BoardItem), w-1))
+	body = append(body, spread(" "+string(ov.Title), whoMade(ov.BoardItem), w-1))
 	published := ov.State == "published"
 	if published {
 		if ov.PRURL != "" {
-			body = append(body, cut("   ⟨"+ov.PRURL+"⟩", w))
+			body = append(body, cut("   ⟨"+string(ov.PRURL)+"⟩", w))
 		}
 		body = append(body, m.ghLines(o, w)...)
 	}
@@ -233,7 +233,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		body = append(body, m.theirsLines(w)...)
 	}
 	if ov.Body != "" {
-		lines := m.mdLines(ov.Body, "   ", w, raw)
+		lines := m.mdLines(string(ov.Body), "   ", w, raw)
 		if len(lines) > 6 {
 			lines = append(lines[:6], "   …")
 		}
@@ -241,7 +241,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 	}
 	if ov.LastRoundMessage != "" {
 		body = append(body, " ◆ エージェントのまとめ (ラウンド "+itoa(ov.LastRound)+"):")
-		lines := m.mdLines(ov.LastRoundMessage, "   ", w, raw)
+		lines := m.mdLines(string(ov.LastRoundMessage), "   ", w, raw)
 		if len(lines) > 4 {
 			lines = append(lines[:4], "   …")
 		}
@@ -265,7 +265,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 			body = append(body, stDim.Render("   … ほか "+itoa(len(m.commits)-8)+" 件"))
 			break
 		}
-		line := "   " + shortOID(c.OID) + "  " + c.Subject
+		line := "   " + shortOID(c.OID) + "  " + string(c.Subject)
 		// A fix commit points at its threads (design.md 3.2).
 		if ths := fixes[c.OID]; len(ths) > 0 {
 			line = fit(line, max(w/2, 20)) + "  → " + short(ths[0].ID) + " " + firstLine(ths[0])
@@ -282,9 +282,9 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		nfiles = len(m.diff.Files)
 		for i, f := range m.diff.Files {
 			add, del := m.fileStat(i)
-			p := f.Path
+			p := string(f.Path)
 			if f.OldPath != "" {
-				p = f.OldPath + " → " + f.Path
+				p = string(f.OldPath) + " → " + string(f.Path)
 			}
 			files = append(files, "   "+statusLetter(f.Status)+" "+p+"  +"+itoa(add)+" -"+itoa(del))
 		}
@@ -351,15 +351,15 @@ func (*overviewView) title(m *Model) string {
 		return "読み込み中…"
 	}
 	ov := m.ov
-	head := ov.Head + " → " + ov.Base
+	head := string(ov.Head) + " → " + string(ov.Base)
 	if m.opt.LocalBaseMark != "" {
 		head += " (" + m.opt.LocalBaseMark + ")"
 	}
 	if ov.Repo != "" {
-		head += " (" + ov.Repo + ")"
+		head += " (" + string(ov.Repo) + ")"
 	}
 	if ov.PR != nil && ov.PR.ViewerLogin != "" {
-		head += "  @" + ov.PR.ViewerLogin
+		head += "  @" + string(ov.PR.ViewerLogin)
 	}
 	return spread(head, m.turnText(ov.BoardItem), w-1)
 }
@@ -501,7 +501,7 @@ func (m *Model) localWritable() bool {
 // pasteLine is what the user pastes to a new agent session after handing a published
 // change (design.md 4.6).
 func pasteLine(ov *readmodel.Overview) string {
-	return "yugao の変更 " + ov.Head + " (" + ov.ID + ") の指摘を `wait_for_review` (`change: \"" + ov.Head +
+	return "yugao の変更 " + string(ov.Head) + " (" + ov.ID + ") の指摘を `wait_for_review` (`change: \"" + string(ov.Head) +
 		"\"`) で受け取って対応して"
 }
 

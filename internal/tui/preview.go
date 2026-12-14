@@ -146,7 +146,7 @@ func (m *Model) openPreview() tea.Cmd {
 		// The preview's marks are the whole change's hunks.
 		m.setStatus("プレビューは範囲が全体のときだけです (R で切り替え)")
 		return nil
-	case !isMarkdown(f.Path):
+	case !isMarkdown(string(f.Path)):
 		m.setStatus("Markdown のファイル (.md・.markdown) のときだけプレビューできます")
 		return nil
 	case f.Status == "deleted":
@@ -162,10 +162,10 @@ func (m *Model) openPreview() tea.Cmd {
 	}
 	var cmd tea.Cmd
 	p := m.pview
-	if p.path != f.Path || (p.err != "" && !p.loading) ||
+	if p.path != string(f.Path) || (p.err != "" && !p.loading) ||
 		(!p.loading && m.diff != nil && p.loadedFor != m.diff.HeadOID) {
 		p.clear()
-		p.path, p.pathAltered = f.Path, f.PathAltered
+		p.path, p.pathAltered = string(f.Path), f.PathAltered
 		cmd = m.loadPreview()
 	}
 	p.thread = ""
@@ -359,7 +359,7 @@ func (m *Model) previewFile() *readmodel.DiffFile {
 		return nil
 	}
 	for i := range m.diff.Files {
-		if m.diff.Files[i].Path == m.pview.path {
+		if string(m.diff.Files[i].Path) == m.pview.path {
 			return &m.diff.Files[i]
 		}
 	}
@@ -571,7 +571,7 @@ func (p *previewView) title(m *Model) string {
 	w := max(m.width, 20)
 	head := ""
 	if m.ov != nil {
-		head = m.ov.Head + " → " + m.ov.Base
+		head = string(m.ov.Head) + " → " + string(m.ov.Base)
 	}
 	right := p.path + "  プレビュー"
 	if p.headOID != "" {
@@ -774,7 +774,7 @@ func (p *previewView) backToDiff(m *Model) {
 		return
 	}
 	for i, f := range m.diff.Files {
-		if f.Path == p.path && i != m.dview.file {
+		if string(f.Path) == p.path && i != m.dview.file {
 			m.gotoFile(i)
 			break
 		}

@@ -120,7 +120,7 @@ func (f *sendFix) threadBy(t *testing.T, login string) readmodel.Thread {
 	t.Helper()
 	for _, th := range f.ghThreads(t) {
 		for _, c := range th.Comments {
-			if c.Author == "github:"+login {
+			if string(c.Author) == "github:"+login {
 				return th
 			}
 		}

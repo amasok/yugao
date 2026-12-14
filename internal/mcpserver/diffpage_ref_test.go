@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // refPage is page from before it counted a hunk from its lines (#157): it marshals every
@@ -91,7 +92,7 @@ func randomLineText(r *rand.Rand) string {
 func randomFiles(r *rand.Rand) []readmodel.DiffFile {
 	files := make([]readmodel.DiffFile, 1+r.IntN(4))
 	for fi := range files {
-		f := readmodel.DiffFile{Path: strings.Repeat("p", 1+r.IntN(40)), Status: "modified", Hunks: []readmodel.DiffHunk{}}
+		f := readmodel.DiffFile{Path: termsafe.Text(strings.Repeat("p", 1+r.IntN(40))), Status: "modified", Hunks: []readmodel.DiffHunk{}}
 		if r.IntN(6) == 0 {
 			f.Binary = true
 		}
@@ -102,7 +103,7 @@ func randomFiles(r *rand.Rand) []readmodel.DiffFile {
 				h.Lines = make([]readmodel.DiffLine, 0, n) // some hunks have no lines, as [] or as nil
 			}
 			for i := range n {
-				h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "add", New: i + 1, Old: r.IntN(3), Text: randomLineText(r)})
+				h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "add", New: i + 1, Old: r.IntN(3), Text: termsafe.Text(randomLineText(r))})
 			}
 			f.Hunks = append(f.Hunks, h)
 		}
@@ -152,7 +153,7 @@ func TestHunkLen(t *testing.T) {
 			h.Lines = []readmodel.DiffLine{}
 		default:
 			for i := range 1 + r.IntN(20) {
-				h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "del", Old: i, Text: randomLineText(r)})
+				h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "del", Old: i, Text: termsafe.Text(randomLineText(r))})
 			}
 		}
 		want := jsonLen(h)
@@ -192,7 +193,7 @@ func benchPages(b *testing.B, files []readmodel.DiffFile, pageFn func([]readmode
 var smallHunks = func() []readmodel.DiffFile {
 	files := make([]readmodel.DiffFile, 20)
 	for i := range files {
-		files[i] = readmodel.DiffFile{Path: fmt.Sprintf("f%d.go", i), Status: "modified"}
+		files[i] = readmodel.DiffFile{Path: termsafe.Text(fmt.Sprintf("f%d.go", i)), Status: "modified"}
 		for j := range 10 {
 			files[i].Hunks = append(files[i].Hunks, hunk(j*100, 8, "<a>"))
 		}

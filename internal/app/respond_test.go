@@ -509,7 +509,7 @@ func TestHandOffHidesOutsidersInTheThread(t *testing.T) {
 		}
 		var s []string
 		for _, c := range got.Comments {
-			s = append(s, c.Author)
+			s = append(s, string(c.Author))
 		}
 		return strings.Join(s, ",")
 	}

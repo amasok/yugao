@@ -50,7 +50,7 @@ func cursorTo(m *Model, text string) {
 	press(m, "g")
 	for i := 0; i < 100; i++ {
 		d := m.dview
-		if r := d.rows[d.cursor]; r.kind == rowLine && r.line.Text == text {
+		if r := d.rows[d.cursor]; r.kind == rowLine && string(r.line.Text) == text {
 			return
 		}
 		press(m, "j")

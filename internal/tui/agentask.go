@@ -131,7 +131,7 @@ func (m *Model) askChange() tea.Cmd {
 	if m.ov == nil {
 		return nil
 	}
-	return m.openAsk(app.AskTarget{Change: m.ov.ID}, "変更全体 ("+m.ov.Head+" → "+m.ov.Base+")")
+	return m.openAsk(app.AskTarget{Change: m.ov.ID}, "変更全体 ("+string(m.ov.Head)+" → "+string(m.ov.Base)+")")
 }
 
 // askThread opens the question about thread id of the open change.
@@ -192,13 +192,13 @@ func (m *Model) askTarget() (target app.AskTarget, label, bad string) {
 	if m.dview.rng.mode == app.RangeSinceReview {
 		mode = app.RangeSinceReview
 	}
-	r := &app.AskRange{Path: f.Path, Side: side, Line: line, HeadOID: sd.HeadOID, Mode: mode}
+	r := &app.AskRange{Path: string(f.Path), Side: side, Line: line, HeadOID: sd.HeadOID, Mode: mode}
 	where := itoa(line) + " 行"
 	if start != line {
 		r.StartLine = start
 		where = itoa(start) + "〜" + itoa(line) + " 行"
 	}
-	return app.AskTarget{Change: m.ov.ID, Range: r}, f.Path + " の " + where + " (" + side + ")", ""
+	return app.AskTarget{Change: m.ov.ID, Range: r}, string(f.Path) + " の " + where + " (" + side + ")", ""
 }
 
 // startAsk asks question about target (label) and opens the waiting screen. It reports

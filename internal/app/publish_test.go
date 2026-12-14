@@ -141,7 +141,7 @@ func (f *pubFix) changeState(t *testing.T) review.Change {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return review.Change{State: review.State(sum.State), PRNumber: sum.PRNumber, PRURL: sum.PRURL}
+	return review.Change{State: review.State(sum.State), PRNumber: sum.PRNumber, PRURL: string(sum.PRURL)}
 }
 
 // exec writes the store's rows as whoever can write the file would (not through the use

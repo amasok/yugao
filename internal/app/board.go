@@ -83,13 +83,13 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		if out.BoardItem, err = q.boardItem(tx, v, viewer); err != nil {
 			return err
 		}
-		out.Body = termsafe.String(c.Body)
+		out.Body = termsafe.TextOf(c.Body)
 		r, ok, err := tx.LastClosedRound(c.ID)
 		if err != nil {
 			return err
 		}
 		if ok && r.ClosedBy == review.ClosedByRequest {
-			out.LastRoundMessage = termsafe.String(r.Message)
+			out.LastRoundMessage = termsafe.TextOf(r.Message)
 			out.LastRound = r.Number
 		}
 		out.Threads = []readmodel.Thread{}
@@ -104,7 +104,7 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		if m, _, err := tx.RepoMeta(); err != nil {
 			return err
 		} else if c.PRNumber > 0 {
-			out.PRURL = review.CheckPullURL(c.PRURL, m.Owner, m.Name, c.PRNumber)
+			out.PRURL = termsafe.TextOf(review.CheckPullURL(c.PRURL, m.Owner, m.Name, c.PRNumber))
 		}
 		if out.PR, err = prState(tx, v); err != nil {
 			return err

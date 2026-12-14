@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // diffModel is a model showing diff on the diff screen, with threads, without a store.
@@ -215,7 +216,7 @@ func TestBigDiffDrawsOneFile(t *testing.T) {
 	var files []readmodel.DiffFile
 	for i := 0; i < 200; i++ {
 		f := sampleFile()
-		f.Path = "f" + itoa(i) + ".go"
+		f.Path = termsafe.Text("f" + itoa(i) + ".go")
 		files = append(files, f)
 	}
 	m := diffModel(files)

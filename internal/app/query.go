@@ -307,7 +307,7 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		return readmodel.ChangeDetail{}, err
 	}
 	c := v.change
-	d := readmodel.ChangeDetail{ChangeSummary: readmodel.FromChange(c, v.repo, v.counts(viewer)), Body: termsafe.String(c.Body)}
+	d := readmodel.ChangeDetail{ChangeSummary: readmodel.FromChange(c, v.repo, v.counts(viewer)), Body: termsafe.TextOf(c.Body)}
 	commits, err := q.git.Commits(ctx, c.BaseOID, c.HeadOID)
 	if err != nil {
 		return d, err
@@ -321,7 +321,7 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 	err = q.store.View(ctx, func(tx ReadTx) error {
 		r, ok, err := tx.LastClosedRound(c.ID)
 		if ok && r.ClosedBy == review.ClosedByRequest {
-			d.LastRoundMessage = termsafe.String(r.Message)
+			d.LastRoundMessage = termsafe.TextOf(r.Message)
 		}
 		if err != nil {
 			return err
@@ -416,7 +416,7 @@ func (q *Query) ghBoard(tx ReadTx, v *changeView) (*readmodel.GHBoard, error) {
 		out.SyncedAt = &at
 		if c.IsTheirs() {
 			if snap.Author != nil {
-				out.Author = termsafe.String(snap.Author.Login)
+				out.Author = termsafe.TextOf(snap.Author.Login)
 			}
 			out.FetchNeeded = snap.State == review.PROpen && review.ValidOID(snap.HeadOID) && snap.HeadOID != c.HeadOID
 		}
