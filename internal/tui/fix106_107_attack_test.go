@@ -325,19 +325,19 @@ func TestAttackListFilterEmptyArrows(t *testing.T) {
 	m.key(keyDown)
 	m.key(keyMsg("ctrl+f"))
 	m.key(keyMsg("ctrl+b"))
-	if m.list.cursor < 0 {
-		t.Fatalf("cursor = %d", m.list.cursor)
+	if m.theList().cursor < 0 {
+		t.Fatalf("cursor = %d", m.theList().cursor)
 	}
-	_ = m.renderList()
+	_ = m.renderView(m.theList())
 	m.key(keyMsg("backspace"))
 	m.key(keyMsg("backspace"))
 	m.key(keyMsg("backspace"))
 	m.key(keyMsg("backspace"))
 	m.key(keyMsg("enter"))
-	if m.list.cursor < 0 || m.list.cursor > 4 {
-		t.Fatalf("cursor = %d after clearing", m.list.cursor)
+	if m.theList().cursor < 0 || m.theList().cursor > 4 {
+		t.Fatalf("cursor = %d after clearing", m.theList().cursor)
 	}
-	_ = m.renderList()
+	_ = m.renderView(m.theList())
 }
 
 func TestAttackPageMoveEmpty(t *testing.T) {

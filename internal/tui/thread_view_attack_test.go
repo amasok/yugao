@@ -326,7 +326,7 @@ func TestAttackThreadDeleteClosesOnlyItsOwnScreen(t *testing.T) {
 		m.width, m.height = 100, 40
 		ov := q.fakeOverview(c.ov.ID)
 		m.changeID, m.ov = ov.ID, &ov
-		m.push(scrOverview)
+		m.pushView(m.oview)
 		m.pushView(m.dview)
 		return m, q, ov.Threads[0].ID
 	}

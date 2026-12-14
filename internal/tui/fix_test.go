@@ -174,7 +174,7 @@ func TestListCursorFollowsChange(t *testing.T) {
 	m.gotBoard([]readmodel.BoardItem{item("chg_a", "a", "user", "open", now), item("chg_b", "b", "user", "open", now.Add(-time.Hour))})
 	press(m, "j")
 	m.gotBoard([]readmodel.BoardItem{item("chg_a", "a", "user", "open", now.Add(-2*time.Hour)), item("chg_b", "b", "user", "open", now.Add(-time.Hour))})
-	if rows := m.list.rows(m); rows[m.list.cursor].item.ID != "chg_b" {
-		t.Fatalf("cursor on %s", rows[m.list.cursor].item.ID)
+	if rows := m.theList().rows(m); rows[m.theList().cursor].item.ID != "chg_b" {
+		t.Fatalf("cursor on %s", rows[m.theList().cursor].item.ID)
 	}
 }

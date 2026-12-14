@@ -131,13 +131,15 @@ type Model struct {
 	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
 	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
 
-	// The screens' state.
-	list listState
+	// The screens' state (the list's is the bottom of the stack, theList).
+	//
+	// oview is the open change's overview (overview.go), kept like dview: opening another
+	// change clears it in place.
+	oview *overviewView
 	// dview is the open change's diff screen (diff.go): d and F open this one, so that it
 	// is where it was left when it is opened again; opening another change clears it in
 	// place (the pointer stays, so that every diff screen on the stack is this one).
 	dview *diffView
-	ovOff int // the overview's scroll
 	// pview is the open change's preview screen (preview.go), kept like dview: p opens it
 	// where it was left on the same file.
 	pview *previewView
@@ -194,8 +196,8 @@ func New(ctx context.Context, opt Options) *Model {
 	if mdr == nil {
 		mdr = mdrender.New()
 	}
-	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: stackOf(scrList),
-		lastTurn: map[string]string{}, tookBack: map[string]bool{}, dview: newDiffView(), pview: &previewView{}, mdr: mdr}
+	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: []view{&listView{}},
+		lastTurn: map[string]string{}, tookBack: map[string]bool{}, oview: newOverviewView(), dview: newDiffView(), pview: &previewView{}, mdr: mdr}
 	if opt.LocalBase != "" {
 		m.setStatus(opt.LocalBase)
 	}
@@ -362,14 +364,14 @@ func (m *Model) open(id string) tea.Cmd {
 		// In place: a diff screen still on the stack (opened while a start was on its way) is
 		// the open change's one all the same.
 		*m.dview = *newDiffView()
-		m.ovOff = 0
+		m.oview.off, m.oview.sel = 0, 0
 		m.pview.clear()
 	}
 	if m.changeID != id {
-		m.gh.sel, m.gh.head, m.gh.headKey, m.gh.headErr = 0, nil, "", ""
+		m.gh.head, m.gh.headKey, m.gh.headErr = nil, "", ""
 	}
 	m.changeID = id
-	m.push(scrOverview)
+	m.pushView(m.oview)
 	return tea.Batch(m.loadOverview(), m.syncOnOpen(id))
 }
 
@@ -433,8 +435,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ov = &ov
 		m.ovGen++
 		m.fillFixSubjects()
-		if n := len(m.selectable()); m.gh.sel >= n {
-			m.gh.sel = max(n-1, 0)
+		// Every overview on the stack: the Model's one (oview), and a test's own.
+		n := len(m.selectable())
+		m.oview.clampSel(n)
+		for _, v := range m.stack {
+			if o, ok := v.(*overviewView); ok {
+				o.clampSel(n)
+			}
 		}
 		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false))
 	case syncMsg:
@@ -627,7 +634,9 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 		}
 		m.lastTurn[it.ID] = it.Turn
 	}
-	m.list.clamp(m)
+	if l := m.theList(); l != nil {
+		l.clamp(m)
+	}
 }
 
 // key handles a key: the dialog on top first, then the screen's keys.
@@ -659,8 +668,10 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if m.others != nil {
 		return m.othersKey(s)
 	}
-	if m.cur() == scrList && m.list.filtering {
-		return m.list.filterKey(m, k)
+	if v, ok := m.top().(grabView); ok {
+		if cmd, took := v.grab(m, k); took {
+			return cmd
+		}
 	}
 	m.banner = ""
 	m.status = ""
@@ -683,12 +694,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if v, ok := m.top().(screenView); ok {
 		return v.key(m, s)
-	}
-	switch m.cur() {
-	case scrList:
-		return m.listKey(s)
-	case scrOverview:
-		return m.overviewKey(s)
 	}
 	return nil
 }

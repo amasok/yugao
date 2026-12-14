@@ -26,7 +26,7 @@ func publishedModel(t *testing.T, url string, opened *[]string) *Model {
 		Comments: []readmodel.Comment{{ID: "cm_1", Author: "github:rev", AuthorKind: "github", Body: "直して", External: true,
 			GitHub: &readmodel.CommentGitHub{URL: url, Kind: "pr_comment", AuthorType: "User", Insider: true}}}}}
 	m.changeID, m.ov = "chg_1", &ov
-	m.push(scrOverview)
+	m.pushView(m.oview)
 	return m
 }
 

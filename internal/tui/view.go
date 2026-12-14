@@ -7,7 +7,8 @@ package tui
 //
 // While the screens move one or two at a time, the others stay legacy: a screen enum on
 // the stack, drawn and keyed by the switches of render, key, helpLines, showsMD and
-// renderInput. The plan of the moves is docs/design/tui-views.md.
+// renderInput. Every screen has moved now; legacy is left for the tests' stacks until the
+// enum goes. The plan of the moves is docs/design/tui-views.md.
 
 import (
 	"slices"
@@ -61,16 +62,32 @@ type underView interface {
 	under(m *Model, w, room int) []string
 }
 
+// grabView is a screen that takes keys before the keys of every screen (? and ctrl+r) while
+// it says so: the list while its filter is typed. took is false for a key it leaves to the
+// rest.
+type grabView interface {
+	view
+	grab(m *Model, k tea.KeyPressMsg) (cmd tea.Cmd, took bool)
+}
+
 // legacy is a screen not moved yet: the switches draw it and handle its keys.
 type legacy screen
 
 func (s legacy) id() screen { return screen(s) }
 
-// stackOf is a stack of legacy screens.
+// stackOf is a stack of screens: the list and the overview as new views of their own, the
+// others legacy.
 func stackOf(ss ...screen) []view {
 	out := make([]view, len(ss))
 	for i, s := range ss {
-		out[i] = legacy(s)
+		switch s {
+		case scrList:
+			out[i] = &listView{}
+		case scrOverview:
+			out[i] = newOverviewView()
+		default:
+			out[i] = legacy(s)
+		}
 	}
 	return out
 }

@@ -859,8 +859,8 @@ func (c *CrossModel) View() tea.View {
 // atTop reports whether the screen is the list with nothing on top of it and no filter:
 // esc there goes back to the cross-repo view.
 func (m *Model) atTop() bool {
-	return m.cur() == scrList && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil &&
-		!m.list.filtering && m.list.filter == ""
+	l, ok := m.top().(*listView)
+	return ok && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil && l.atTop()
 }
 
 // sendingNow reports whether something is being sent to GitHub (the outbox, a merge, an

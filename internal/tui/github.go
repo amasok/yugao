@@ -41,10 +41,6 @@ type ghState struct {
 	headBusy string
 	headErr  string
 
-	sel      int  // the published overview's selected thread (GitHub's first, then the local ones)
-	selLine  int  // the line it was drawn on (-1: none)
-	selMoved bool // the selection moved: the overview scrolls to it
-
 	pick *pickState // N's choice of a pull request
 }
 
@@ -98,7 +94,6 @@ type (
 func (g *ghState) init() {
 	if g.syncing == nil {
 		g.syncing, g.synced, g.fail, g.lastNew = map[string]bool{}, map[string]time.Time{}, map[string]syncFail{}, map[string]int{}
-		g.selLine = -1
 	}
 }
 
@@ -596,8 +591,9 @@ func (m *Model) headWords() (string, string) {
 	return s + " (" + itoa(h.Ahead) + " コミット先、未 push)", ""
 }
 
-// ghLines are the published overview's GitHub part and its two thread lists.
-func (m *Model) ghLines(w int) []string {
+// ghLines are the published overview's GitHub part and its two thread lists, o's selected
+// thread marked.
+func (m *Model) ghLines(o *overviewView, w int) []string {
 	ov := m.ov
 	var body []string
 	now := m.opt.Now()
@@ -652,8 +648,8 @@ func (m *Model) ghLines(w int) []string {
 			body = append(body, stWarn.Render(cut("   PR は閉じられています (X で変更を閉じる)", w)))
 		}
 	}
-	sel := m.gh.sel
-	m.gh.selLine = -1
+	sel := o.sel
+	o.selLine = -1
 	gh := m.ghThreads()
 	needs, picked, addressed, held, newN, resolved := 0, 0, 0, 0, 0, 0
 	for _, th := range gh {
@@ -679,7 +675,7 @@ func (m *Model) ghLines(w int) []string {
 	for i, th := range gh {
 		line := cut(ghThreadLine(th, w), w)
 		if i == sel {
-			m.gh.selLine = len(body)
+			o.selLine = len(body)
 			line = cursorLine(line, w)
 		}
 		body = append(body, line)
@@ -698,7 +694,7 @@ func (m *Model) ghLines(w int) []string {
 	for i, th := range local {
 		line := cut("   "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(th), w)
 		if len(gh)+i == sel {
-			m.gh.selLine = len(body)
+			o.selLine = len(body)
 			line = cursorLine(line, w)
 		}
 		body = append(body, line)
@@ -709,9 +705,9 @@ func (m *Model) ghLines(w int) []string {
 	return body
 }
 
-// ghOverviewKey handles the keys of the pull request's side in the overview. ok is false
+// ghOverviewKey handles the keys of the pull request's side in the overview o. ok is false
 // for a key it does not take.
-func (m *Model) ghOverviewKey(s string) (tea.Cmd, bool) {
+func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 	ov := m.ov
 	published := ov.State == "published"
 	switch s {
@@ -719,28 +715,28 @@ func (m *Model) ghOverviewKey(s string) (tea.Cmd, bool) {
 		rows := m.selectable()
 		down := s == "j" || s == "down"
 		// Past the last thread (or before the first), the keys scroll the overview.
-		if len(rows) == 0 || (down && m.gh.sel >= len(rows)-1) || (!down && m.gh.sel == 0) {
+		if len(rows) == 0 || (down && o.sel >= len(rows)-1) || (!down && o.sel == 0) {
 			return nil, false
 		}
 		if down {
-			m.gh.sel++
+			o.sel++
 		} else {
-			m.gh.sel = max(m.gh.sel-1, 0)
+			o.sel = max(o.sel-1, 0)
 		}
-		m.gh.selMoved = true
+		o.selMoved = true
 		return nil, true
 	case "enter":
 		rows := m.selectable()
-		if m.gh.sel >= len(rows) {
+		if o.sel >= len(rows) {
 			return nil, published
 		}
-		return m.openThread(rows[m.gh.sel].ID), true
+		return m.openThread(rows[o.sel].ID), true
 	case "n":
 		rows := m.selectable()
-		if !published || m.gh.sel >= len(rows) || !rows[m.gh.sel].IsGitHub() {
+		if !published || o.sel >= len(rows) || !rows[o.sel].IsGitHub() {
 			return nil, false
 		}
-		th := rows[m.gh.sel]
+		th := rows[o.sel]
 		id, next := th.ID, review.Hold(th.GitHub.Hold).Next()
 		return m.write("エージェントに渡すかどうか: "+holdWord(&readmodel.ThreadGitHub{Hold: string(next)}), func(ctx context.Context) error {
 			_, err := m.opt.Review.SetHold(ctx, me, id, next)

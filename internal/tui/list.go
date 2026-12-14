@@ -13,14 +13,37 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// listState is the list's cursor and filter.
-type listState struct {
+// listView is the list of the changes (the bottom of the stack): its cursor and filter.
+type listView struct {
 	cursor     int
 	sel        string // the id of the change under the cursor
 	off        int
 	filter     string
 	filtering  bool
 	showClosed bool
+}
+
+func (*listView) id() screen { return scrList }
+
+// theList is the list on the stack (its bottom; nil: none, on a test's stack).
+func (m *Model) theList() *listView { return viewOf[*listView](m) }
+
+// atTop reports whether the list shows no filter (nor one being typed): esc there goes back
+// to the cross-repo view (Model.atTop).
+func (l *listView) atTop() bool { return !l.filtering && l.filter == "" }
+
+// grab takes the keys while the filter is typed, before ? and ctrl+r.
+func (l *listView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if !l.filtering {
+		return nil, false
+	}
+	return l.filterKey(m, k), true
+}
+
+func (*listView) help(*Model) []string {
+	return []string{" 一覧       j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面  enter 開く  / 絞り込み (入力中も ↑/↓ で動く)",
+		"            g PR を取り込む  N 既にある PR から始める  O ほかの人の PR",
+		"            W Web の承認の鍵 (yugao web で使う passkey の登録と削除)"}
 }
 
 // listRow is one row of the list: a change, or the folded "閉じた" row.
@@ -55,7 +78,7 @@ func sortGroup(it readmodel.BoardItem) float64 {
 }
 
 // rows are the list's rows, filtered, in order.
-func (l *listState) rows(m *Model) []listRow {
+func (l *listView) rows(m *Model) []listRow {
 	items := make([]readmodel.BoardItem, 0, len(m.board))
 	f := strings.ToLower(l.filter)
 	for _, it := range m.board {
@@ -95,7 +118,7 @@ func (l *listState) rows(m *Model) []listRow {
 
 // clamp keeps the cursor on the change it was on when the list is read again and its
 // order changes.
-func (l *listState) clamp(m *Model) {
+func (l *listView) clamp(m *Model) {
 	rows := l.rows(m)
 	for i, r := range rows {
 		if r.item != nil && r.item.ID == l.sel {
@@ -109,27 +132,27 @@ func (l *listState) clamp(m *Model) {
 	}
 }
 
-func (m *Model) listKey(s string) tea.Cmd {
+func (l *listView) key(m *Model, s string) tea.Cmd {
 	defer func() {
-		m.list.cursor = max(m.list.cursor, 0)
-		if rows := m.list.rows(m); m.list.cursor < len(rows) && rows[m.list.cursor].item != nil {
-			m.list.sel = rows[m.list.cursor].item.ID
+		l.cursor = max(l.cursor, 0)
+		if rows := l.rows(m); l.cursor < len(rows) && rows[l.cursor].item != nil {
+			l.sel = rows[l.cursor].item.ID
 		} else {
-			m.list.sel = ""
+			l.sel = ""
 		}
 	}()
-	rows := m.list.rows(m)
+	rows := l.rows(m)
 	switch s {
 	case "q":
 		return tea.Quit
 	case "j", "down":
-		m.list.cursor = min(m.list.cursor+1, len(rows)-1)
+		l.cursor = min(l.cursor+1, len(rows)-1)
 	case "k", "up":
-		m.list.cursor = max(m.list.cursor-1, 0)
+		l.cursor = max(l.cursor-1, 0)
 	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u":
-		m.list.cursor = pageMove(m.list.cursor, len(rows), m.listRoom(), s)
+		l.cursor = pageMove(l.cursor, len(rows), l.room(m), s)
 	case "home":
-		m.list.cursor = 0
+		l.cursor = 0
 	case "g":
 		return m.syncAll()
 	case "N":
@@ -139,19 +162,19 @@ func (m *Model) listKey(s string) tea.Cmd {
 	case "W":
 		return m.openWebKeys()
 	case "G", "end":
-		m.list.cursor = max(len(rows)-1, 0)
+		l.cursor = max(len(rows)-1, 0)
 	case "/":
-		m.list.filtering = true
+		l.filtering = true
 	case "esc":
-		m.list.filter = ""
-		m.list.clamp(m)
+		l.filter = ""
+		l.clamp(m)
 	case "enter":
-		if m.list.cursor >= len(rows) {
+		if l.cursor >= len(rows) {
 			return nil
 		}
-		r := rows[m.list.cursor]
+		r := rows[l.cursor]
 		if r.item == nil {
-			m.list.showClosed = !m.list.showClosed
+			l.showClosed = !l.showClosed
 			return nil
 		}
 		return m.open(r.item.ID)
@@ -161,10 +184,10 @@ func (m *Model) listKey(s string) tea.Cmd {
 
 // filterKey edits the filter: typed text, backspace, enter keeps it, esc clears it. ↑/↓
 // still move the cursor while typing (#106).
-func (l *listState) filterKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
+func (l *listView) filterKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "up", "down":
-		return m.listKey(k.String())
+		return l.key(m, k.String())
 	case "enter":
 		l.filtering = false
 	case "esc":
@@ -183,10 +206,10 @@ func (l *listState) filterKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// listRoom is how many rows of the list show (renderList's room when there are rows).
-func (m *Model) listRoom() int {
-	room := m.room(m.listKeys())
-	if m.list.filtering || m.list.filter != "" {
+// room is how many rows of the list show (lines' room when there are rows).
+func (l *listView) room(m *Model) int {
+	room := m.room(l.keys(m))
+	if l.filtering || l.filter != "" {
 		room-- // the filter's line
 	}
 	return max(room, 1)
@@ -214,9 +237,9 @@ func pageMove(cursor, n, room int, key string) int {
 	return max(min(cursor+pageStep(room, key), n-1), 0)
 }
 
-// listKeys are the list's keys; while typing the filter, the ones that work there.
-func (m *Model) listKeys() string {
-	if m.list.filtering {
+// keys are the list's keys; while typing the filter, the ones that work there.
+func (l *listView) keys(m *Model) string {
+	if l.filtering {
 		return "文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
 	}
 	keys := "enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
@@ -229,7 +252,8 @@ func (m *Model) listKeys() string {
 	return keys
 }
 
-func (m *Model) renderList() string {
+// title is the repository and the count of the changes in each turn.
+func (*listView) title(m *Model) string {
 	repo := ""
 	user, agent := 0, 0
 	for _, it := range m.board {
@@ -248,16 +272,19 @@ func (m *Model) renderList() string {
 		title += " (" + repo + ")"
 	}
 	w := max(m.width, 20)
-	header := spread(title, "あなたの番 "+itoa(user)+" ・ エージェントの番 "+itoa(agent), w-1)
-	keys := m.listKeys()
-	rows := m.list.rows(m)
+	return spread(title, "あなたの番 "+itoa(user)+" ・ エージェントの番 "+itoa(agent), w-1)
+}
+
+// lines are the filter, a word when there is no row, and the rows around the cursor.
+func (l *listView) lines(m *Model, w, room int) []string {
+	rows := l.rows(m)
 	var body []string
-	if m.list.filtering || m.list.filter != "" {
+	if l.filtering || l.filter != "" {
 		cursor := ""
-		if m.list.filtering {
+		if l.filtering {
 			cursor = "▏"
 		}
-		body = append(body, " / "+m.list.filter+cursor)
+		body = append(body, " / "+l.filter+cursor)
 	}
 	switch {
 	case !m.boardOK:
@@ -267,24 +294,24 @@ func (m *Model) renderList() string {
 	case len(rows) == 0:
 		body = append(body, " 絞り込みに合う変更がありません")
 	}
-	room := m.room(keys) - len(body)
-	m.list.off = scrollTo(m.list.off, m.list.cursor, room, len(rows))
+	room -= len(body)
+	l.off = scrollTo(l.off, l.cursor, room, len(rows))
 	now := m.opt.Now()
-	for i := m.list.off; i < len(rows) && i < m.list.off+room; i++ {
-		line := m.listLine(rows[i], now, w)
-		if i == m.list.cursor {
+	for i := l.off; i < len(rows) && i < l.off+room; i++ {
+		line := l.line(m, rows[i], now, w)
+		if i == l.cursor {
 			line = stCursor.Render(fit("▶"+ansi.Strip(line)[1:], w))
 		}
 		body = append(body, line)
 	}
-	return m.frame(header, body, keys)
+	return body
 }
 
-// listLine is one row: "  ● あなたの番    feat/x → main    ラウンド 2  未解決 3  下書き 2   5 分前".
-func (m *Model) listLine(r listRow, now time.Time, w int) string {
+// line is one row: "  ● あなたの番    feat/x → main    ラウンド 2  未解決 3  下書き 2   5 分前".
+func (l *listView) line(m *Model, r listRow, now time.Time, w int) string {
 	if r.item == nil {
 		mark := "▸"
-		if m.list.showClosed {
+		if l.showClosed {
 			mark = "▾"
 		}
 		return "  " + stDim.Render(mark+" 閉じた ("+itoa(r.closed)+")  enter で開く / 畳む")

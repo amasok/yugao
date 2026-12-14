@@ -57,46 +57,46 @@ func TestPageStep(t *testing.T) {
 func TestListPagesAndStopsAtTheEnds(t *testing.T) {
 	t.Parallel()
 	m := boardModel(50)
-	room := m.listRoom()
+	room := m.theList().room(m)
 	if room < 2 || room >= 50 {
 		t.Fatalf("room = %d", room)
 	}
 	m.key(keyMsg("ctrl+f"))
-	if m.list.cursor != room {
-		t.Fatalf("ctrl+f: cursor %d, want %d", m.list.cursor, room)
+	if m.theList().cursor != room {
+		t.Fatalf("ctrl+f: cursor %d, want %d", m.theList().cursor, room)
 	}
-	if rows := m.list.rows(m); m.list.sel != rows[room].item.ID {
-		t.Fatalf("sel = %q, want %q", m.list.sel, rows[room].item.ID)
+	if rows := m.theList().rows(m); m.theList().sel != rows[room].item.ID {
+		t.Fatalf("sel = %q, want %q", m.theList().sel, rows[room].item.ID)
 	}
 	m.key(keyMsg("ctrl+u"))
-	if m.list.cursor != room-room/2 {
-		t.Fatalf("ctrl+u: cursor %d, want %d", m.list.cursor, room-room/2)
+	if m.theList().cursor != room-room/2 {
+		t.Fatalf("ctrl+u: cursor %d, want %d", m.theList().cursor, room-room/2)
 	}
 	m.key(keyMsg("ctrl+d"))
-	if m.list.cursor != room {
-		t.Fatalf("ctrl+d: cursor %d, want %d", m.list.cursor, room)
+	if m.theList().cursor != room {
+		t.Fatalf("ctrl+d: cursor %d, want %d", m.theList().cursor, room)
 	}
 	for range 10 {
 		m.key(keyMsg("ctrl+f"))
 	}
-	if m.list.cursor != 49 {
-		t.Fatalf("ctrl+f at the end: cursor %d, want 49", m.list.cursor)
+	if m.theList().cursor != 49 {
+		t.Fatalf("ctrl+f at the end: cursor %d, want 49", m.theList().cursor)
 	}
 	m.key(keyMsg("ctrl+b"))
-	if m.list.cursor != 49-room {
-		t.Fatalf("ctrl+b: cursor %d, want %d", m.list.cursor, 49-room)
+	if m.theList().cursor != 49-room {
+		t.Fatalf("ctrl+b: cursor %d, want %d", m.theList().cursor, 49-room)
 	}
 	for range 10 {
 		m.key(keyMsg("ctrl+b"))
 	}
-	if m.list.cursor != 0 {
-		t.Fatalf("ctrl+b at the top: cursor %d, want 0", m.list.cursor)
+	if m.theList().cursor != 0 {
+		t.Fatalf("ctrl+b at the top: cursor %d, want 0", m.theList().cursor)
 	}
 	// The cursor shows after paging (render scrolls to it).
 	m.opt.Now = time.Now
 	m.key(keyMsg("ctrl+f"))
 	m.key(keyMsg("ctrl+f"))
-	if s := m.renderList(); !strings.Contains(s, "▶") {
+	if s := m.renderView(m.theList()); !strings.Contains(s, "▶") {
 		t.Fatalf("cursor not shown after paging:\n%s", s)
 	}
 }
@@ -107,8 +107,8 @@ func TestListPagingKeysDoNothingWhileFiltering(t *testing.T) {
 	m.key(keyMsg("/"))
 	m.key(keyMsg("ctrl+f"))
 	m.key(keyMsg("ctrl+d"))
-	if !m.list.filtering || m.list.filter != "" || m.list.cursor != 0 {
-		t.Fatalf("filtering %v filter %q cursor %d", m.list.filtering, m.list.filter, m.list.cursor)
+	if !m.theList().filtering || m.theList().filter != "" || m.theList().cursor != 0 {
+		t.Fatalf("filtering %v filter %q cursor %d", m.theList().filtering, m.theList().filter, m.theList().cursor)
 	}
 }
 

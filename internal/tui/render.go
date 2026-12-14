@@ -487,11 +487,12 @@ func (m *Model) render() string {
 	if v, ok := m.top().(screenView); ok {
 		return m.renderView(v)
 	}
-	switch m.cur() {
-	case scrOverview:
-		return m.renderOverview()
+	// A legacy screen left on a test's stack: the list, as before the screens moved.
+	l := m.theList()
+	if l == nil {
+		l = &listView{}
 	}
-	return m.renderList()
+	return m.renderView(l)
 }
 
 // helpLines are the keys of a screen (design.md 3.8); ask is A's ("A 相談 (claude)").
@@ -501,23 +502,6 @@ func helpLines(m *Model, v view, ask string) []string {
 	s := v.id()
 	if sv, ok := v.(screenView); ok {
 		lines = sv.help(m)
-	}
-	switch s {
-	case scrList:
-		lines = []string{" 一覧       j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面  enter 開く  / 絞り込み (入力中も ↑/↓ で動く)",
-			"            g PR を取り込む  N 既にある PR から始める  O ほかの人の PR",
-			"            W Web の承認の鍵 (yugao web で使う passkey の登録と削除)"}
-	case scrOverview:
-		lines = []string{
-			" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
-			"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く",
-			"            L 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)",
-			" PR を出した変更  j/k スレッドを選ぶ  enter 開く  n 渡さない  g 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す",
-			"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)",
-			"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)",
-			"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
-			" ほかの人の PR  g 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
-		}
 	}
 	switch s {
 	case scrOverview, scrDiff, scrThread, scrResponse:

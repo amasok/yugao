@@ -116,21 +116,21 @@ func TestListArrowsMoveWhileFiltering(t *testing.T) {
 	m.key(keyMsg("f"))
 	m.key(keyDown)
 	m.key(keyDown)
-	if !m.list.filtering || m.list.filter != "f" {
-		t.Fatalf("filtering %v filter %q", m.list.filtering, m.list.filter)
+	if !m.theList().filtering || m.theList().filter != "f" {
+		t.Fatalf("filtering %v filter %q", m.theList().filtering, m.theList().filter)
 	}
-	if m.list.cursor != 2 {
-		t.Fatalf("cursor = %d, want 2", m.list.cursor)
+	if m.theList().cursor != 2 {
+		t.Fatalf("cursor = %d, want 2", m.theList().cursor)
 	}
-	rows := m.list.rows(m)
-	if m.list.sel != rows[2].item.ID {
-		t.Fatalf("sel = %q, want %q", m.list.sel, rows[2].item.ID)
+	rows := m.theList().rows(m)
+	if m.theList().sel != rows[2].item.ID {
+		t.Fatalf("sel = %q, want %q", m.theList().sel, rows[2].item.ID)
 	}
 	m.key(keyUp)
-	if m.list.cursor != 1 {
-		t.Fatalf("cursor after up = %d, want 1", m.list.cursor)
+	if m.theList().cursor != 1 {
+		t.Fatalf("cursor after up = %d, want 1", m.theList().cursor)
 	}
-	if k := m.listKeys(); !strings.Contains(k, "↑/↓ 動く") || !strings.Contains(k, "enter 絞り込みを決める") {
+	if k := m.theList().keys(m); !strings.Contains(k, "↑/↓ 動く") || !strings.Contains(k, "enter 絞り込みを決める") {
 		t.Errorf("keys while filtering = %q", k)
 	}
 }

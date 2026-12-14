@@ -36,7 +36,7 @@ func TestReviewSendYWaitsWhileReadAgain(t *testing.T) {
 func TestSendRepliesYWaitsWhileReadAgain(t *testing.T) {
 	t.Parallel()
 	pv := readmodel.RespondPreview{ChangeID: "c1", Push: true}
-	m := &Model{width: 100, height: 40, stack: []view{legacy(scrOverview), &sendView{pv: pv}}}
+	m := &Model{width: 100, height: 40, stack: []view{newOverviewView(), &sendView{pv: pv}}}
 	m.opt.Publish = &app.Publish{}
 	m.ov = &readmodel.Overview{ID: "c1"}
 	m.changeID = "c1"
@@ -88,7 +88,7 @@ func TestApprovalRefusedForAChangeShowsTheScreenAgain(t *testing.T) {
 			t.Errorf("%v: the review screen closed", err)
 		}
 		pv := readmodel.RespondPreview{ChangeID: "c1", Push: true}
-		m = &Model{width: 100, height: 40, stack: []view{legacy(scrOverview), &sendView{pv: pv}}}
+		m = &Model{width: 100, height: 40, stack: []view{newOverviewView(), &sendView{pv: pv}}}
 		m.opt.Publish = &app.Publish{}
 		m.ov = &readmodel.Overview{ID: "c1"}
 		m.changeID = "c1"

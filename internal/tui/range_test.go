@@ -174,7 +174,7 @@ func TestFixSubjectAfterCommitsRead(t *testing.T) {
 	m.ov = &readmodel.Overview{Threads: []readmodel.Thread{{ID: "th_1", State: "open",
 		FixCommits: []readmodel.FixCommit{{OID: fix, Source: "trailer"}}}}}
 	m.ov.ID, m.ov.BaseOID, m.ov.HeadOID = "chg_1", strings.Repeat("b", 40), fix
-	m.push(scrOverview)
+	m.pushView(m.oview)
 	m.pushView(m.dview)
 	m.dview.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
 		BaseOID: strings.Repeat("b", 40), HeadOID: fix, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}
@@ -226,7 +226,7 @@ func TestFixDiffOfManyCommits(t *testing.T) {
 	m.ov = &readmodel.Overview{Threads: []readmodel.Thread{{ID: "th_1", State: "open",
 		FixCommits: []readmodel.FixCommit{{OID: fix1, Source: "trailer"}, {OID: fix2, Source: "trailer"}, {OID: lost, Source: "explicit", Lost: true}}}}}
 	m.ov.ID, m.ov.BaseOID, m.ov.HeadOID = "chg_1", base, fix2
-	m.push(scrOverview)
+	m.pushView(m.oview)
 	m.pushView(m.dview)
 	m.dview.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
 		BaseOID: base, HeadOID: fix2, FixCommits: []string{fix1, fix2}, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}

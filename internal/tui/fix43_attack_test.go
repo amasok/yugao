@@ -11,7 +11,7 @@ import (
 
 func sendModel() *Model {
 	pv := readmodel.RespondPreview{ChangeID: "c1", Push: true}
-	m := &Model{ctx: context.Background(), width: 100, height: 40, stack: []view{legacy(scrOverview), &sendView{pv: pv}}}
+	m := &Model{ctx: context.Background(), width: 100, height: 40, stack: []view{newOverviewView(), &sendView{pv: pv}}}
 	m.opt.Publish = &app.Publish{}
 	m.ov = &readmodel.Overview{ID: "c1"}
 	m.changeID = "c1"
