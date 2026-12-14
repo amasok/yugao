@@ -538,6 +538,12 @@ func (c *CrossModel) render() string {
 		return c.renderMineAsk()
 	case c.place != nil:
 		return c.renderPlace()
+	case c.places != nil:
+		return c.renderPlacePick()
+	case c.getAsk != nil:
+		return c.renderGet()
+	case c.ghReg != nil && !c.ghReg.away:
+		return c.renderGh()
 	case c.pick != nil:
 		return c.renderPick()
 	}

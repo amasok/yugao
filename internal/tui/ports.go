@@ -170,6 +170,19 @@ type CrossRepos interface {
 	CrossSyncer
 }
 
+// RepoRegistrar is the registration screen's GitHub tab and the fetch with ghq get
+// (cross_register.go): wire.ReposServices.
+type RepoRegistrar interface {
+	Search(ctx context.Context, query string, withArchived bool) (readmodel.OwnerRepos, error)
+	Look(ctx context.Context, ghs []string) ([]app.RepoLook, error)
+	OwnerOf(ctx context.Context, dir string) string
+	Unmovable() error
+	RegisterRepos(ctx context.Context, adds []app.RepoAdd, leave bool) error
+	SetFound(ctx context.Context, gh, path string, leave bool) error
+	PlanGet(ctx context.Context, gh string) (app.RepoGet, error)
+	Fetched(ctx context.Context, g app.RepoGet, runErr error) (string, error)
+}
+
 var (
 	_ Threads       = (*app.Review)(nil)
 	_ Reads         = (*app.Query)(nil)

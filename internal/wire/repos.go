@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
@@ -476,33 +477,98 @@ func (r *ReposServices) PlanGet(ctx context.Context, gh string) (app.RepoGet, er
 // errOut (the user's terminal), and gives the entry the place it was fetched to, looked
 // up again under ghq's roots. A failed ghq get leaves the registration as it is.
 func (r *ReposServices) Get(ctx context.Context, g app.RepoGet, in io.Reader, out, errOut io.Writer, leave bool) error {
-	// Refused before anything is registered: ghq get could not fetch it.
-	if err := checkGetArg(g.GitHub, r.o.ghq); err != nil {
-		return err
-	}
-	if !g.Registered {
-		if err := r.reg.Add(workspace.Entry{GitHub: g.GitHub}, leave); err != nil {
-			return err
-		}
-	}
-	c, done, err := ghq.Get(ctx, r.o.env, g.GitHub, r.o.ghq)
-	if errors.Is(err, ghq.ErrNoGhq) {
-		u, _ := ghq.URL(g.GitHub, r.o.ghq.SSH)
-		return i18n.Errorf(tReposNoGhq, u, g.Shown)
-	}
+	c, done, err := r.GetCommand(ctx, g, leave)
 	if err != nil {
 		return err
 	}
 	c.Stdin, c.Stdout, c.Stderr = in, out, errOut
 	runErr := c.Run()
 	done()
+	_, err = r.Fetched(ctx, g, runErr)
+	return err
+}
+
+// GetCommand registers g (without a path, unless it is already) and builds its ghq get,
+// for the caller to run on the user's terminal (the TUI hands the terminal over with
+// tea.ExecProcess): done removes its temporary folder once it has ended. Fetched is
+// called with what running it gave.
+func (r *ReposServices) GetCommand(ctx context.Context, g app.RepoGet, leave bool) (*exec.Cmd, func(), error) {
+	// Refused before anything is registered: ghq get could not fetch it.
+	if err := checkGetArg(g.GitHub, r.o.ghq); err != nil {
+		return nil, nil, err
+	}
+	// Something put where it would go since it was planned: not run (design-github.md 3
+	// 章).
+	if g.Dest != "" {
+		if _, err := os.Lstat(g.Dest); err == nil {
+			return nil, nil, i18n.Errorf(tReposAlready, r.shown(g.Dest))
+		}
+	}
+	if !g.Registered {
+		if err := r.reg.Add(workspace.Entry{GitHub: g.GitHub}, leave); err != nil {
+			return nil, nil, err
+		}
+	}
+	c, done, err := ghq.Get(ctx, r.o.env, g.GitHub, r.o.ghq)
+	if errors.Is(err, ghq.ErrNoGhq) {
+		u, _ := ghq.URL(g.GitHub, r.o.ghq.SSH)
+		return nil, nil, i18n.Errorf(tReposNoGhq, u, g.Shown)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return c, done, nil
+}
+
+// GetRun is ghq get, built by GetRunner, to hand the user's terminal to (it is a
+// Bubble Tea ExecCommand): what ghq and git write is put through termsafe on its way to
+// the terminal, and its temporary folder is removed once it has ended.
+type GetRun struct {
+	c    *exec.Cmd
+	done func()
+}
+
+// GetRunner registers g (without a path, unless it is already) and builds its ghq get
+// as a GetRun.
+func (r *ReposServices) GetRunner(ctx context.Context, g app.RepoGet, leave bool) (*GetRun, error) {
+	c, done, err := r.GetCommand(ctx, g, leave)
+	if err != nil {
+		return nil, err
+	}
+	return &GetRun{c: c, done: sync.OnceFunc(done)}, nil
+}
+
+// Run runs ghq get to its end, once.
+func (g *GetRun) Run() error {
+	defer g.done()
+	return g.c.Run()
+}
+
+// Cleanup removes the temporary folder when Run was never called (the terminal could not
+// be handed over); after Run it does nothing.
+func (g *GetRun) Cleanup() { g.done() }
+
+// SetStdin gives ghq the terminal's input (git may ask for a password there).
+func (g *GetRun) SetStdin(in io.Reader) { g.c.Stdin = in }
+
+// SetStdout gives ghq the terminal's output, through termsafe.
+func (g *GetRun) SetStdout(w io.Writer) { g.c.Stdout = termsafe.Writer(w) }
+
+// SetStderr gives ghq the terminal's error output, through termsafe.
+func (g *GetRun) SetStderr(w io.Writer) { g.c.Stderr = termsafe.Writer(w) }
+
+// Fetched is what follows ghq get of g ending with runErr: a failure is an
+// *app.GetFailedError (the registration kept as it is); else the place it was fetched to
+// is looked up again under ghq's roots, and, found in one usable place, given to the
+// entry. It returns that place (the entry's key from now on).
+func (r *ReposServices) Fetched(ctx context.Context, g app.RepoGet, runErr error) (string, error) {
 	if runErr != nil {
 		code := -1
 		var ee *exec.ExitError
 		if errors.As(runErr, &ee) {
 			code = ee.ExitCode()
 		}
-		return i18n.Errorf(tReposGetFailed, code)
+		return "", &app.GetFailedError{Code: code, Err: i18n.Errorf(tReposGetFailed, code)}
 	}
 	var usable []workspace.Located
 	for _, l := range workspace.Locate(r.roots(ctx), g.GitHub) {
@@ -511,7 +577,95 @@ func (r *ReposServices) Get(ctx context.Context, g app.RepoGet, in io.Reader, ou
 		}
 	}
 	if len(usable) != 1 {
-		return i18n.Errorf(tReposNotFound)
+		return "", i18n.Errorf(tReposNotFound)
 	}
-	return r.reg.SetPath(g.GitHub, usable[0].Path, true)
+	if err := r.reg.SetPath(g.GitHub, usable[0].Path, true); err != nil {
+		return "", err
+	}
+	return usable[0].Path, nil
+}
+
+// The TUI's registration screen (design-tui.md 1・2 章).
+
+// Search reads query's repositories from GitHub with the searcher r was given (the TUI:
+// the cross-repo view's, kept in memory for a minute and not counted as an agent's).
+func (r *ReposServices) Search(ctx context.Context, query string, withArchived bool) (readmodel.OwnerRepos, error) {
+	return r.search.Search(ctx, query, withArchived)
+}
+
+// Look is where each of ghs is on this computer (under ghq's roots, run once), and
+// whether the registration has it so already. Nothing is written.
+func (r *ReposServices) Look(ctx context.Context, ghs []string) ([]app.RepoLook, error) {
+	es, err := r.book.Load()
+	if err != nil {
+		return nil, err
+	}
+	roots := r.roots(ctx)
+	out := make([]app.RepoLook, 0, len(ghs))
+	for _, gh := range ghs {
+		lk := app.RepoLook{GitHub: gh, Local: readmodel.LocalMissing}
+		if !workspace.ValidRepoGitHub(gh) {
+			lk.Local, lk.Reason = readmodel.LocalUnreadable, i18n.Errorf(tReposBadRepo, termsafe.Visible(gh)).Error()
+			out = append(out, lk)
+			continue
+		}
+		for _, l := range workspace.Locate(roots, gh) {
+			if l.Err != nil {
+				lk.Reason = termsafe.ErrorText(l.Err).String()
+				continue
+			}
+			lk.Places = append(lk.Places, app.RepoPlace{Path: l.Path, Shown: r.shown(l.Path), Bare: l.Found.Form.Bare()})
+		}
+		switch {
+		case len(lk.Places) == 0 && lk.Reason != "":
+			lk.Local = readmodel.LocalUnreadable
+		case len(lk.Places) > 0 && lk.Places[0].Bare && len(lk.Places) == 1:
+			lk.Local = readmodel.LocalBare
+		case len(lk.Places) > 0:
+			lk.Local = readmodel.LocalOK
+		}
+		for _, e := range es.Repos {
+			if !strings.EqualFold(e.GitHub, gh) {
+				continue
+			}
+			if len(lk.Places) == 0 {
+				lk.Registered = true
+			}
+			for _, p := range lk.Places {
+				if e.Path != "" && (e.Path == p.Path || sameFolder(e.Path, p.Path)) {
+					lk.Registered = true
+				}
+			}
+		}
+		out = append(out, lk)
+	}
+	return out, nil
+}
+
+// SetFound gives gh, registered without a path, the folder path found for it (one Look
+// gave), checked again first as a repository of a known form.
+func (r *ReposServices) SetFound(_ context.Context, gh, path string, leave bool) error {
+	if err := checkRepoArg(gh); err != nil {
+		return err
+	}
+	if _, err := workspace.FindRepo(path); err != nil {
+		return i18n.Errorf(tReposUnreadable, termsafe.Visible(gh), termsafe.ErrorText(err))
+	}
+	return r.reg.SetPath(gh, path, leave)
+}
+
+// OwnerOf is the owner of the folder dir when it is under <a root of ghq>/github.com/
+// <owner> ("" otherwise): the registration screen's first value.
+func (r *ReposServices) OwnerOf(ctx context.Context, dir string) string {
+	for _, root := range r.roots(ctx) {
+		rel, err := filepath.Rel(filepath.Join(root, "github.com"), dir)
+		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		owner, _, _ := strings.Cut(rel, string(filepath.Separator))
+		if _, _, ok := app.ParseRepoQuery(owner); ok {
+			return owner
+		}
+	}
+	return ""
 }

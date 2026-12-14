@@ -43,10 +43,10 @@
 - [x] 6.4 文書: `docs/cli.md`・`docs/en/cli.md`、`docs/getting-started.md`・`docs/install.md` (gh と ghq) と英語版
 
 ## 7. TUI の登録の画面と取ってきて開く流れ (PR 7、#114)
-- [ ] 7.1 `internal/tui/cross_register.go` (新)・`cross_registry_text.go` (新): T の 1 章 (フォーカスとキーの表、選んだものを残す、2 か所のとき選ぶ)
-- [ ] 7.2 G の 3 章の確かめ、`cmd/yugao/tui.go` で `tea.ExecProcess`、戻ったあとに場所を引いて `path` を書く、T の 2 章 (手元にない行・見つかった行・「データなし」を確かめて開く・手元にない自分の PR)
-- [ ] 7.3 テスト: 入力欄で `.`・`g`・`-` が文字になる、`i` で戻る、owner を変えても選んだものが残る、60 秒以内はメモリ、gh がないとき、手元にないものを選んで `y`/`r`/`n`、1 GiB の 2 回目の確かめ、`ghq get` の失敗と取ってくる先が既にある、「データなし」の行で `y` なら store ができ `n` ならできない、幅 80x24
-- [ ] 7.4 文書: `docs/tui.md`・`docs/en/tui.md`
+- [x] 7.1 `internal/tui/cross_register.go` (新)・`cross_registry_text.go` (新): T の 1 章 (フォーカスとキーの表、選んだものを残す、2 か所のとき選ぶ)
+- [x] 7.2 G の 3 章の確かめ、`cmd/yugao/tui.go` で `tea.ExecProcess`、戻ったあとに場所を引いて `path` を書く、T の 2 章 (手元にない行・見つかった行・「データなし」を確かめて開く・手元にない自分の PR)
+- [x] 7.3 テスト: 入力欄で `.`・`g`・`-` が文字になる、`i` で戻る、owner を変えても選んだものが残る、60 秒以内はメモリ、gh がないとき、手元にないものを選んで `y`/`r`/`n`、1 GiB の 2 回目の確かめ、`ghq get` の失敗と取ってくる先が既にある、「データなし」の行で `y` なら store ができ `n` ならできない、幅 80x24
+- [x] 7.4 文書: `docs/tui.md`・`docs/en/tui.md`
 
 ## 8. bare: worktree を選ぶ画面・bare の中での起動・PR 予定 (PR 8、#110)
 - [ ] 8.1 `internal/tui/cross_worktree.go` (新): T の 3 章の画面、初めのカーソル、1 つならそのまま入る、store の状態ごとの入り方
