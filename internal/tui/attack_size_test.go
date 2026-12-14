@@ -75,9 +75,8 @@ func smallTerminals(t *testing.T, fit bool) {
 					case scrThreads:
 						m.pushView(&threadsView{})
 					case scrThread:
-						m.push(scr)
+						m.pushView(&threadView{thread: "th_RIGHT000004"})
 					}
-					m.threadID = "th_RIGHT000004"
 					m.dview.build(m)
 					switch mode {
 					case "help":
@@ -161,8 +160,7 @@ func TestEmptyList(t *testing.T) {
 func TestThreadGone(t *testing.T) {
 	t.Parallel()
 	m := fullModel()
-	m.stack = stackOf(scrList, scrOverview, scrThread)
-	m.threadID = "th_nothere"
+	m.stack = append(stackOf(scrList, scrOverview), &threadView{thread: "th_nothere"})
 	if !strings.Contains(screenOf(m), "もうありません") {
 		t.Errorf("screen:\n%s", screenOf(m))
 	}

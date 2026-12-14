@@ -532,8 +532,8 @@ func TestThreadsViewOnModel(t *testing.T) {
 	m.ov.Threads[1].GitHub = nil // a local thread: enter opens the thread's screen
 	keyCmd(m, "G")
 	keyCmd(m, "enter")
-	if m.cur() != scrThread || m.threadID != "th_second00002" {
-		t.Fatalf("enter: screen %d thread %q", m.cur(), m.threadID)
+	if tv, ok := m.top().(*threadView); !ok || tv.thread != "th_second00002" {
+		t.Fatalf("enter: screen %d top %#v", m.cur(), m.top())
 	}
 	keyCmd(m, "q")
 	if m.cur() != scrThreads || viewOf[*threadsView](m).cur != 1 {

@@ -490,12 +490,8 @@ func (m *Model) render() string {
 	switch m.cur() {
 	case scrOverview:
 		return m.renderOverview()
-	case scrThread:
-		return m.renderThread()
 	case scrPreview:
 		return m.renderPreview()
-	case scrResponse:
-		return m.renderResponse()
 	}
 	return m.renderList()
 }
@@ -524,14 +520,6 @@ func helpLines(m *Model, v view, ask string) []string {
 			"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
 			" ほかの人の PR  g 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
 		}
-	case scrResponse:
-		lines = []string{
-			" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r エージェントに質問 (ローカル)  D 消す",
-			"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段  F 修正の差分を全部  ]/[ 次・前のスレッド",
-			"            m 整形 / 生  o GitHub で開く  j/k・ctrl+d/ctrl+u 半画面・ctrl+f/ctrl+b 1 画面・g/G スクロール",
-		}
-	case scrThread:
-		lines = []string{" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  j/k スクロール"}
 	case scrPreview:
 		lines = []string{
 			" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  g/G 先頭/末尾  ]/[ スレッド  enter スレッド",

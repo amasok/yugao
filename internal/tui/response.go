@@ -40,9 +40,10 @@ func theirsThread(th readmodel.Thread) bool {
 	return th.GitHub != nil && th.GitHub.Theirs && th.GitHub.Subject != string(review.SubjectConversation)
 }
 
-// respState is the response screen's state.
-type respState struct {
-	id      string // the thread
+// responseView is the response screen (a screenView, an mdView and an underView, view.go):
+// the thread, the section, the scroll and what is read for the thread.
+type responseView struct {
+	thread  string // the thread
 	sec     int    // the section e and D act on
 	off     int    // the scroll
 	starts  [secCount]int
@@ -51,6 +52,50 @@ type respState struct {
 	fixBusy string
 	fixErr  string
 	origin  *readmodel.OriginCode // the code the thread was made on (nil while it is read)
+}
+
+func (*responseView) id() screen { return scrResponse }
+
+func (*responseView) showsMD(*Model) bool { return true }
+
+func (rv *responseView) keys(m *Model) string { return m.respKeys(m.findThread(rv.thread)) }
+
+func (*responseView) help(*Model) []string {
+	return []string{
+		" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r エージェントに質問 (ローカル)  D 消す",
+		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段  F 修正の差分を全部  ]/[ 次・前のスレッド",
+		"            m 整形 / 生  o GitHub で開く  j/k・ctrl+d/ctrl+u 半画面・ctrl+f/ctrl+b 1 画面・g/G スクロール",
+	}
+}
+
+func (rv *responseView) title(m *Model) string {
+	th := m.findThread(rv.thread)
+	if th == nil {
+		return short(rv.thread)
+	}
+	return m.respHeader(*th)
+}
+
+func (rv *responseView) lines(m *Model, w, room int) []string {
+	th := m.findThread(rv.thread)
+	if th == nil {
+		return []string{" このスレッドはもうありません"}
+	}
+	return scrolled(rv.respLines(m, *th, w), &rv.off, room)
+}
+
+// under are the lines of the section e and D act on, shown above the input of e or r.
+func (rv *responseView) under(m *Model, w, room int) []string {
+	th := m.findThread(rv.thread)
+	if th == nil {
+		return nil
+	}
+	out := rv.respLines(m, *th, w)
+	if len(out) > room {
+		start := min(rv.starts[rv.sec], len(out)-room)
+		out = out[start : start+room]
+	}
+	return out
 }
 
 type fixDiffMsg struct {
@@ -62,9 +107,9 @@ type fixDiffMsg struct {
 // openResponse opens the response screen of the GitHub thread id, marking its comments
 // seen.
 func (m *Model) openResponse(id string) tea.Cmd {
-	m.resp = respState{id: id, sec: secReply}
-	m.push(scrResponse)
-	return tea.Batch(m.markSeen(id), m.loadFix(), m.loadOrigin())
+	rv := &responseView{thread: id, sec: secReply}
+	m.pushView(rv)
+	return tea.Batch(m.markSeen(id), rv.loadFix(m), rv.loadOrigin(m))
 }
 
 type originMsg struct {
@@ -75,8 +120,8 @@ type originMsg struct {
 
 // loadOrigin reads the code the open thread was made on, at the commit it was made on
 // (design.md 5.3).
-func (m *Model) loadOrigin() tea.Cmd {
-	th := m.findThread(m.resp.id)
+func (rv *responseView) loadOrigin(m *Model) tea.Cmd {
+	th := m.findThread(rv.thread)
 	if th == nil || th.Anchor == nil || m.opt.Query == nil {
 		return nil
 	}
@@ -87,23 +132,25 @@ func (m *Model) loadOrigin() tea.Cmd {
 	}
 }
 
+// gotOrigin keeps the code read for the response screen on the stack (the topmost).
 func (m *Model) gotOrigin(msg originMsg) tea.Cmd {
-	if msg.id != m.resp.id {
+	rv := viewOf[*responseView](m)
+	if rv == nil || msg.id != rv.thread {
 		return nil
 	}
 	if msg.err != nil {
-		m.resp.origin = &readmodel.OriginCode{Missing: "元の位置のコードを読めませんでした: " + termsafe.String(msg.err.Error())}
+		rv.origin = &readmodel.OriginCode{Missing: "元の位置のコードを読めませんでした: " + termsafe.String(msg.err.Error())}
 		return nil
 	}
 	code := msg.code
-	m.resp.origin = &code
+	rv.origin = &code
 	return nil
 }
 
 // originLines are the code above the review: the lines at the commit the thread was made
 // on, each a fix here changed marked (design.md 5.3).
-func (m *Model) originLines(w int) []string {
-	o := m.resp.origin
+func (rv *responseView) originLines(w int) []string {
+	o := rv.origin
 	if o == nil {
 		return []string{stDim.Render("   (元の位置のコードを読んでいます…)")}
 	}
@@ -164,16 +211,16 @@ func (m *Model) fixKey(th readmodel.Thread) string {
 }
 
 // loadFix reads the open thread's fix commits' diff when it is not read yet.
-func (m *Model) loadFix() tea.Cmd {
-	th := m.findThread(m.resp.id)
+func (rv *responseView) loadFix(m *Model) tea.Cmd {
+	th := m.findThread(rv.thread)
 	if th == nil {
 		return nil
 	}
 	key := m.fixKey(*th)
-	if key == "" || key == m.resp.fixKey || key == m.resp.fixBusy {
+	if key == "" || key == rv.fixKey || key == rv.fixBusy {
 		return nil
 	}
-	m.resp.fixBusy = key
+	rv.fixBusy = key
 	in := app.DiffInput{Change: m.changeID, Range: app.RangeThread, Thread: th.ID}
 	q := m.opt.Query
 	return func() tea.Msg {
@@ -182,17 +229,22 @@ func (m *Model) loadFix() tea.Cmd {
 	}
 }
 
+// gotFixDiff keeps the diff read for the response screen on the stack (the topmost).
 func (m *Model) gotFixDiff(msg fixDiffMsg) tea.Cmd {
-	if m.resp.fixBusy == msg.key {
-		m.resp.fixBusy = ""
+	rv := viewOf[*responseView](m)
+	if rv == nil {
+		return nil
 	}
-	m.resp.fixKey = msg.key
+	if rv.fixBusy == msg.key {
+		rv.fixBusy = ""
+	}
+	rv.fixKey = msg.key
 	if msg.err != nil {
-		m.resp.fix, m.resp.fixErr = nil, termsafe.String(msg.err.Error())
+		rv.fix, rv.fixErr = nil, termsafe.String(msg.err.Error())
 		return nil
 	}
 	d := msg.diff
-	m.resp.fix, m.resp.fixErr = &d, ""
+	rv.fix, rv.fixErr = &d, ""
 	return nil
 }
 
@@ -343,18 +395,18 @@ func box(on bool) string {
 }
 
 // respLines are the response screen's body; it notes where each section starts.
-func (m *Model) respLines(th readmodel.Thread, w int) []string {
+func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string {
 	var out []string
 	raw := m.rawMD(scrResponse)
 	head := func(sec int, title string) {
-		m.resp.starts[sec] = len(out)
+		rv.starts[sec] = len(out)
 		mark := "─"
-		if m.resp.sec == sec {
+		if rv.sec == sec {
 			mark = "▶"
 		}
 		line := rule(title, w-1)
 		line = mark + strings.TrimPrefix(line, "─")
-		if m.resp.sec == sec {
+		if rv.sec == sec {
 			line = stHeader.Render(line)
 		}
 		out = append(out, line)
@@ -364,7 +416,7 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 
 	head(secReview, "指摘 (GitHub)")
 	if !conv && th.Anchor != nil {
-		out = append(out, m.originLines(w)...)
+		out = append(out, rv.originLines(w)...)
 	}
 	for _, c := range gh {
 		h := who(c)
@@ -449,7 +501,7 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 			title += " (スレッドを立てた " + shortOID(th.Anchor.CommitOID) + " → 今の head " + shortOID(m.ov.HeadOID) + "、このファイルだけ)"
 		}
 		head(secFix, title)
-		out = append(out, m.sinceLines(th, w)...)
+		out = append(out, rv.sinceLines(m, th, w)...)
 	} else if !conv {
 		title := "修正"
 		var fixes []string
@@ -467,30 +519,30 @@ func (m *Model) respLines(th readmodel.Thread, w int) []string {
 			title += " (" + strings.Join(fixes, " ・ ") + ")"
 		}
 		head(secFix, title)
-		out = append(out, m.fixLines(th, w)...)
+		out = append(out, rv.fixLines(m, th, w)...)
 	} else {
-		m.resp.starts[secFix] = len(out)
+		rv.starts[secFix] = len(out)
 	}
 	return out
 }
 
 // sinceLines are the diff of a thread of another person's pull request since it was made,
 // up to maxSinceBytes, or why there is none (design-review.md 4.2).
-func (m *Model) sinceLines(th readmodel.Thread, w int) []string {
+func (rv *responseView) sinceLines(m *Model, th readmodel.Thread, w int) []string {
 	key := m.fixKey(th)
 	switch {
 	case key == "":
 		return []string{stDim.Render("   (スレッドを立てたときのコミットが分かりません)")}
-	case m.resp.fixKey != key || (m.resp.fix == nil && m.resp.fixErr == ""):
+	case rv.fixKey != key || (rv.fix == nil && rv.fixErr == ""):
 		return []string{stDim.Render("   読み込み中…")}
-	case m.resp.fixErr != "":
-		return []string{stErr.Render(cut("   "+m.resp.fixErr, w-1))}
+	case rv.fixErr != "":
+		return []string{stErr.Render(cut("   "+rv.fixErr, w-1))}
 	}
 	var out []string
-	if n := m.resp.fix.Note; n != "" {
+	if n := rv.fix.Note; n != "" {
 		out = append(out, stDim.Render(cut("   ("+n+")", w-1)))
 	}
-	body, more := diffLines(m.resp.fix.Files, w, 0, maxSinceBytes)
+	body, more := diffLines(rv.fix.Files, w, 0, maxSinceBytes)
 	out = append(out, body...)
 	if more {
 		out = append(out, stDim.Render("   … (64 KiB まで。F で全部)"))
@@ -499,17 +551,17 @@ func (m *Model) sinceLines(th readmodel.Thread, w int) []string {
 }
 
 // fixLines are the fix commits' diff, up to maxFixLines.
-func (m *Model) fixLines(th readmodel.Thread, w int) []string {
+func (rv *responseView) fixLines(m *Model, th readmodel.Thread, w int) []string {
 	key := m.fixKey(th)
 	switch {
 	case key == "":
 		return []string{stDim.Render("   修正コミットなし (返信だけ)")}
-	case m.resp.fixKey != key || (m.resp.fix == nil && m.resp.fixErr == ""):
+	case rv.fixKey != key || (rv.fix == nil && rv.fixErr == ""):
 		return []string{stDim.Render("   読み込み中…")}
-	case m.resp.fixErr != "":
-		return []string{stErr.Render(cut("   "+m.resp.fixErr, w-1))}
+	case rv.fixErr != "":
+		return []string{stErr.Render(cut("   "+rv.fixErr, w-1))}
 	}
-	out, more := diffLines(m.resp.fix.Files, w, maxFixLines, 0)
+	out, more := diffLines(rv.fix.Files, w, maxFixLines, 0)
 	if more {
 		out = append(out, stDim.Render("   … ("+itoa(maxFixLines)+" 行まで。F で全部)"))
 	}
@@ -582,24 +634,11 @@ func (m *Model) respKeys(th *readmodel.Thread) string {
 	return s + "  ]/[ 次・前  m 整形 / 生  o GitHub で開く  " + m.askKey() + "  q 戻る"
 }
 
-func (m *Model) renderResponse() string {
-	w := max(m.width, 20)
-	th := m.findThread(m.resp.id)
-	keys := m.respKeys(th)
-	if th == nil {
-		return m.frame(short(m.resp.id), []string{" このスレッドはもうありません"}, keys)
-	}
-	lines := m.respLines(*th, w)
-	room := m.room(keys)
-	m.resp.off = max(min(m.resp.off, len(lines)-room), 0)
-	return m.frame(m.respHeader(*th), lines[m.resp.off:], keys)
-}
-
-// step moves to the next (d 1) or the previous (d -1) GitHub thread.
-func (m *Model) step(d int) tea.Cmd {
+// step moves to the next (d 1) or the previous (d -1) GitHub thread, in place.
+func (rv *responseView) step(m *Model, d int) tea.Cmd {
 	gh := m.ghThreads()
 	for i := range gh {
-		if gh[i].ID != m.resp.id {
+		if gh[i].ID != rv.thread {
 			continue
 		}
 		j := i + d
@@ -607,15 +646,15 @@ func (m *Model) step(d int) tea.Cmd {
 			m.setStatus("ここが端です")
 			return nil
 		}
-		sec := m.resp.sec
-		m.resp = respState{id: gh[j].ID, sec: sec}
-		return tea.Batch(m.markSeen(gh[j].ID), m.loadFix(), m.loadOrigin())
+		sec := rv.sec
+		*rv = responseView{thread: gh[j].ID, sec: sec}
+		return tea.Batch(m.markSeen(gh[j].ID), rv.loadFix(m), rv.loadOrigin(m))
 	}
 	return nil
 }
 
-func (m *Model) responseKey(s string) tea.Cmd {
-	th := m.findThread(m.resp.id)
+func (rv *responseView) key(m *Model, s string) tea.Cmd {
+	th := m.findThread(rv.thread)
 	page := m.room(m.respKeys(th))
 	half := max(page/2, 1)
 	switch s {
@@ -623,36 +662,36 @@ func (m *Model) responseKey(s string) tea.Cmd {
 		m.pop()
 		return nil
 	case "j", "down":
-		m.resp.off++
+		rv.off++
 		return nil
 	case "k", "up":
-		m.resp.off = max(m.resp.off-1, 0)
+		rv.off = max(rv.off-1, 0)
 		return nil
 	case "ctrl+d":
-		m.resp.off += half
+		rv.off += half
 		return nil
 	case "ctrl+u":
-		m.resp.off = max(m.resp.off-half, 0)
+		rv.off = max(rv.off-half, 0)
 		return nil
 	case "ctrl+f":
-		m.resp.off += page
+		rv.off += page
 		return nil
 	case "ctrl+b":
-		m.resp.off = max(m.resp.off-page, 0)
+		rv.off = max(rv.off-page, 0)
 		return nil
 	case "g":
-		m.resp.off = 0
+		rv.off = 0
 		return nil
 	case "G":
-		m.resp.off = 1 << 30
+		rv.off = 1 << 30
 		return nil
 	case "m":
 		m.toggleRaw(scrResponse)
 		return nil
 	case "]":
-		return m.step(1)
+		return rv.step(m, 1)
 	case "[":
-		return m.step(-1)
+		return rv.step(m, -1)
 	}
 	if th == nil {
 		return nil
@@ -668,12 +707,12 @@ func (m *Model) responseKey(s string) tea.Cmd {
 			d = secCount - 1
 		}
 		for {
-			m.resp.sec = (m.resp.sec + d) % secCount
-			if !(conv && m.resp.sec == secFix) {
+			rv.sec = (rv.sec + d) % secCount
+			if !(conv && rv.sec == secFix) {
 				break
 			}
 		}
-		m.resp.off = m.resp.starts[m.resp.sec]
+		rv.off = rv.starts[rv.sec]
 		return nil
 	case "a":
 		r := th.Draft()
@@ -731,7 +770,7 @@ func (m *Model) responseKey(s string) tea.Cmd {
 		return m.openInput(inputState{kind: inReply, thread: id, title: "エージェントへの質問 (" + short(id) + ")",
 			header: "エージェントへの質問 (ローカル。GitHub には送りません)"})
 	case "e":
-		if m.resp.sec == secLocal {
+		if rv.sec == secLocal {
 			d := myDraft(*th)
 			if d == nil {
 				m.setStatus("直せるローカルの下書きがありません (r で書けます)")
@@ -751,7 +790,7 @@ func (m *Model) responseKey(s string) tea.Cmd {
 		return m.openInput(inputState{kind: inGHReply, thread: id, title: "返信の下書き (" + short(id) + ")", initial: initial,
 			header: "GitHub に送る返信 (承認するまで送りません)"})
 	case "D":
-		if m.resp.sec == secLocal {
+		if rv.sec == secLocal {
 			d := myDraft(*th)
 			if d == nil {
 				m.setStatus("消せるローカルの下書きがありません")
