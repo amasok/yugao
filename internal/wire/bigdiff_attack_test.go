@@ -57,10 +57,10 @@ func TestAttackBigDiffReachesCLIAndMCP(t *testing.T) {
 	}
 
 	for _, args := range [][]string{
-		{"diff", c.ID},
-		{"diff", c.ID, "--json"},
-		{"review", "show", c.ID},
-		{"review", "show", c.ID, "--json"},
+		{"diff", string(c.ID)},
+		{"diff", string(c.ID), "--json"},
+		{"review", "show", string(c.ID)},
+		{"review", "show", string(c.ID), "--json"},
 	} {
 		_, err := cliRunAll(t, s, args...)
 		if err == nil || !strings.Contains(err.Error(), tooLargeSentence) {
@@ -98,7 +98,7 @@ func TestAttackBigDiffErrorIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.Query.DiffRange(ctx, agent, app.DiffInput{Change: c.ID})
+	_, err = s.Query.DiffRange(ctx, agent, app.DiffInput{Change: string(c.ID)})
 	if err == nil || !strings.Contains(err.Error(), gitrepo.ErrDiffTooLarge.Error()) {
 		t.Fatalf("err = %v", err)
 	}

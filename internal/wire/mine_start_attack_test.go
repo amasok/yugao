@@ -389,7 +389,7 @@ func TestAttackMineUntrustedStringsInDBAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ov2, err := f.s.Query.Overview(ctx, user, c2.ID)
+	ov2, err := f.s.Query.Overview(ctx, user, string(c2.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +401,7 @@ func TestAttackMineUntrustedStringsInDBAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ov3, err := f.s.Query.Overview(ctx, user, c3.ID)
+	ov3, err := f.s.Query.Overview(ctx, user, string(c3.ID))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -150,7 +150,7 @@ func (q *Query) AskText(ctx context.Context, viewer actor.Actor, in AskInput) (s
 				return "", inputErr("thread", ErrThreadNotFound)
 			}
 		}
-		changeRef = id
+		changeRef = string(id)
 	}
 	d, err := q.Detail(ctx, viewer, changeRef)
 	if err != nil {
@@ -216,7 +216,7 @@ func (q *Query) AskPoint(ctx context.Context, viewer actor.Actor, t AskTarget) (
 				return AskPoint{}, inputErr("thread", ErrThreadNotFound)
 			}
 		}
-		out.Thread, changeRef = th.ID, id
+		out.Thread, changeRef = th.ID, string(id)
 	}
 	s, err := q.Summary(ctx, viewer, changeRef)
 	if err != nil {
@@ -237,8 +237,8 @@ func (q *Query) AskPoint(ctx context.Context, viewer actor.Actor, t AskTarget) (
 }
 
 // threadChange is the id of thread id's change.
-func (q *Query) threadChange(ctx context.Context, id string) (string, error) {
-	var out string
+func (q *Query) threadChange(ctx context.Context, id string) (review.ChangeID, error) {
+	var out review.ChangeID
 	err := q.store.View(ctx, func(tx ReadTx) error {
 		_, c, err := loadThread(tx, id)
 		out = c.ID

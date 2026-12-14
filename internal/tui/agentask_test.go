@@ -225,7 +225,7 @@ func TestAskDraftLocal(t *testing.T) {
 	}
 	r.key("d")
 	r.waitFor("ctrl+s 下書きとして保存")
-	got, err := f.tui.Query.Thread(ctx, me, th.ID)
+	got, err := f.tui.Query.Thread(ctx, me, string(th.ID))
 	if err != nil || len(got.Comments) != 1 {
 		t.Fatalf("written before saving: %+v, %v", got, err)
 	}
@@ -234,7 +234,7 @@ func TestAskDraftLocal(t *testing.T) {
 	r.waitUntil("the thread", screenWait, func(s string) bool {
 		return strings.Contains(s, "r 返信") && !strings.Contains(s, "エージェントの答え")
 	})
-	got, err = f.tui.Query.Thread(ctx, me, th.ID)
+	got, err = f.tui.Query.Thread(ctx, me, string(th.ID))
 	if err != nil || len(got.Comments) != 2 || got.Comments[1].Body != "こう返すとよい" || got.Comments[1].Author != string(me) {
 		t.Fatalf("thread = %+v, %v", got, err)
 	}

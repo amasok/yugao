@@ -25,7 +25,7 @@ const (
 // is no longer in the change (the history was rewritten); a trailer link is linked again
 // to the new commit instead.
 type FixLink struct {
-	ThreadID string
+	ThreadID ThreadID
 	OID      string
 	Source   LinkSource
 	Lost     bool
@@ -91,7 +91,7 @@ func MessageThreadRefs(msg string) []string {
 
 // TrailerRef is a thread a commit's trailer names, in the form of a thread's id.
 type TrailerRef struct {
-	ThreadID string
+	ThreadID ThreadID
 	OID      string
 }
 
@@ -175,11 +175,12 @@ func TrailerRefs(commits []LogCommit, w *Warnings) (refs []TrailerRef, complete 
 				w.AddText(tWarnTooManyTrailers, TrailerKey, maxTrailerRefs+1)
 				return out, false
 			}
-			if !ValidID(PrefixThread, v) {
+			id, err := ParseThreadID(v)
+			if err != nil {
 				w.AddText(tWarnNotThreadID, Short(c.OID), TrailerKey, shown(v))
 				continue
 			}
-			ref := TrailerRef{ThreadID: v, OID: c.OID}
+			ref := TrailerRef{ThreadID: id, OID: c.OID}
 			if !seen[ref] {
 				seen[ref] = true
 				out = append(out, ref)

@@ -21,7 +21,7 @@ var (
 func oid(c string) string { return strings.Repeat(c, 40) }
 
 func sampleChange(id, head string) review.Change {
-	return review.Change{ID: id, Role: review.RoleMine, BaseBranch: "main", HeadBranch: head, StartOID: oid("a"),
+	return review.Change{ID: review.ChangeID(id), Role: review.RoleMine, BaseBranch: "main", HeadBranch: head, StartOID: oid("a"),
 		BaseOID: oid("b"), HeadOID: oid("a"), Turn: review.TurnUser, State: review.StateOpen, Title: "題",
 		CreatedBy: actor.AgentCLI, CreatedAt: t0, UpdatedAt: t0}
 }

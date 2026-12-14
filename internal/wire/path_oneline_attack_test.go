@@ -38,7 +38,7 @@ func TestAttackCLIPathAndTitleOneLine(t *testing.T) {
 		}
 		return buf.String()
 	}
-	for _, args := range [][]string{{"diff", c.ID}, {"review", "show", c.ID}, {"review", "list"}} {
+	for _, args := range [][]string{{"diff", string(c.ID)}, {"review", "show", string(c.ID)}, {"review", "list"}} {
 		out := run(args...)
 		for _, l := range strings.Split(out, "\n") {
 			tl := strings.TrimSpace(l)
@@ -51,13 +51,13 @@ func TestAttackCLIPathAndTitleOneLine(t *testing.T) {
 			t.Errorf("%v: a CR or a tab in %q", args, out)
 		}
 	}
-	if out := run("diff", c.ID); !strings.Contains(out, "ok.go⟨U+000A⟩M        fake_admin.go⟨U+000D⟩⟨U+0009⟩+9 -9") {
+	if out := run("diff", string(c.ID)); !strings.Contains(out, "ok.go⟨U+000A⟩M        fake_admin.go⟨U+000D⟩⟨U+0009⟩+9 -9") {
 		t.Errorf("diff does not show the file name as one marked line:\n%s", out)
 	}
 	if out := run("review", "list"); strings.Contains(out, "\n●") && !strings.Contains(out, "Fix ● 承認済み (admin) done") {
 		t.Errorf("title not on one line:\n%s", out)
 	}
-	if out := run("review", "show", c.ID); !strings.Contains(out, "Fix ● 承認済み (admin) done") {
+	if out := run("review", "show", string(c.ID)); !strings.Contains(out, "Fix ● 承認済み (admin) done") {
 		t.Errorf("show: title is not one line:\n%s", out)
 	}
 }

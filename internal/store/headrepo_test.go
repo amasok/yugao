@@ -143,7 +143,7 @@ func readChange(s *Store, id string) (review.Change, error) {
 	var c review.Change
 	err := s.View(ctx, func(tx *Tx) error {
 		var err error
-		c, err = tx.Change(id)
+		c, err = tx.Change(review.ChangeID(id))
 		return err
 	})
 	return c, err

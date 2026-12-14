@@ -244,7 +244,7 @@ func timeText(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 // FromComment shows c.
 func FromComment(c review.Comment) Comment {
 	out := Comment{
-		ID:         c.ID,
+		ID:         string(c.ID),
 		Author:     termsafe.String(string(c.Author)),
 		AuthorKind: string(c.Author.Kind()),
 		Body:       termsafe.String(c.Body),
@@ -274,7 +274,7 @@ func FromComment(c review.Comment) Comment {
 // are all of the thread's: needs_agent is decided on the sent ones, whoever looks. side is
 // a GitHub thread's reply draft and the viewer's login.
 func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor, side review.GHSide) Thread {
-	out := Thread{ID: th.ID, State: string(th.State), Comments: []Comment{}, FixCommits: []FixCommit{}, Origin: string(review.OriginLocal)}
+	out := Thread{ID: string(th.ID), State: string(th.State), Comments: []Comment{}, FixCommits: []FixCommit{}, Origin: string(review.OriginLocal)}
 	if th.IsGitHub() {
 		out.Origin = string(review.OriginGitHub)
 		hold := th.Hold
@@ -349,7 +349,7 @@ func FromFixLinks(links []review.FixLink, subjects map[string]string) []FixCommi
 // FromChange shows c in a list. repo is "owner/name" ("" when not known).
 func FromChange(c review.Change, repo string, counts ThreadCounts) ChangeSummary {
 	out := ChangeSummary{
-		ID: c.ID, Repo: termsafe.String(repo), Base: termsafe.Visible(c.BaseBranch), Head: termsafe.Visible(c.HeadLabel()),
+		ID: string(c.ID), Repo: termsafe.String(repo), Base: termsafe.Visible(c.BaseBranch), Head: termsafe.Visible(c.HeadLabel()),
 		BaseOID: c.BaseOID, HeadOID: c.HeadOID, ReviewedOID: c.ReviewedOID, Turn: string(c.Turn), Round: c.Round,
 		State: string(c.State), Title: termsafe.String(c.Title), Threads: counts, ClosedBy: termsafe.String(c.ClosedBy),
 		Role: string(review.RoleMine),

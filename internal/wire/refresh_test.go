@@ -29,11 +29,11 @@ func setup60(t *testing.T) (*gitfixture.Repo, *Services, review.Change, review.T
 	newStore(t, r.Dir)
 	s := open(t, r.Dir)
 	c := start(t, s)
-	th, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: c.ID, Body: "42 行目", Path: "a.go", Line: 42})
+	th, err := s.Review.AddComment(ctx, user, app.CommentInput{Change: string(c.ID), Body: "42 行目", Path: "a.go", Line: 42})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
 	return r, s, c, th
@@ -50,7 +50,7 @@ func oneThread(t *testing.T, s *Services, id string) readmodel.Thread {
 
 func request(t *testing.T, s *Services, c review.Change) []string {
 	t.Helper()
-	_, warnings, err := s.Review.RequestReview(ctx, agent, c.ID, "直しました")
+	_, warnings, err := s.Review.RequestReview(ctx, agent, string(c.ID), "直しました")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func linkedBy(t *testing.T, s *Services, threadID, oid string) actor.Actor {
 	t.Helper()
 	var by actor.Actor
 	err := s.store.View(ctx, func(tx *store.Tx) error {
-		links, err := tx.FixLinks(threadID)
+		links, err := tx.FixLinks(review.ThreadID(threadID))
 		for _, l := range links {
 			if l.OID == oid {
 				by = l.LinkedBy
@@ -94,7 +94,7 @@ func TestRefreshMovesThreadDown(t *testing.T) {
 	r.Write("a.go", strings.Join(parts[:9], "")+"new 1\nnew 2\nnew 3\n"+parts[9])
 	r.Commit("add 3 lines at line 10")
 	request(t, s, c)
-	got := oneThread(t, s, th.ID)
+	got := oneThread(t, s, string(th.ID))
 	a := got.Anchor
 	if a.Outdated || a.Current == nil || a.Current.Line != 45 || a.Current.StartLine != 45 || a.Current.Path != "a.go" || a.Line != 42 {
 		t.Fatalf("anchor = %+v (current %+v)", a, a.Current)
@@ -108,16 +108,16 @@ func TestRefreshOutdatesChangedLineAndStays(t *testing.T) {
 	r.Write("a.go", lines(60, map[int]string{42: "rewritten 42"}))
 	r.Commit("rewrite 42")
 	request(t, s, c)
-	if a := oneThread(t, s, th.ID).Anchor; !a.Outdated || a.Current != nil || a.CommitOID != c.HeadOID {
+	if a := oneThread(t, s, string(th.ID)).Anchor; !a.Outdated || a.Current != nil || a.CommitOID != c.HeadOID {
 		t.Fatalf("anchor = %+v", a)
 	}
 	// The head goes back: the thread stays outdated.
 	r.Write("a.go", lines(60, with(nil)))
 	r.Commit("back")
-	if _, err := s.Review.Refresh(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.Refresh(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if a := oneThread(t, s, th.ID).Anchor; !a.Outdated {
+	if a := oneThread(t, s, string(th.ID)).Anchor; !a.Outdated {
 		t.Fatalf("came back: %+v", a)
 	}
 }
@@ -130,7 +130,7 @@ func TestRefreshOutdatesLineLeavingTheDiff(t *testing.T) {
 	r.Write("b.go", "b\n")
 	r.Commit("undo 42")
 	request(t, s, c)
-	if a := oneThread(t, s, th.ID).Anchor; !a.Outdated {
+	if a := oneThread(t, s, string(th.ID)).Anchor; !a.Outdated {
 		t.Fatalf("anchor = %+v", a)
 	}
 }
@@ -141,7 +141,7 @@ func TestRefreshFollowsRename(t *testing.T) {
 	r.Git("mv", "a.go", "b.go")
 	r.Commit("rename")
 	request(t, s, c)
-	a := oneThread(t, s, th.ID).Anchor
+	a := oneThread(t, s, string(th.ID)).Anchor
 	if a.Outdated || a.Current == nil || a.Current.Path != "b.go" || a.Current.Line != 42 || a.Path != "a.go" {
 		t.Fatalf("anchor = %+v (current %+v)", a, a.Current)
 	}
@@ -152,17 +152,17 @@ func TestRefreshFollowsRename(t *testing.T) {
 func TestRefreshMovesLeftLineWithMergeBase(t *testing.T) {
 	t.Parallel()
 	r, s, c, _ := setup60(t)
-	left, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: c.ID, Body: "元の 42 行目", Path: "a.go", Line: 42, Side: "LEFT"})
+	left, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: string(c.ID), Body: "元の 42 行目", Path: "a.go", Line: 42, Side: "LEFT"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A commit on the branch that does not touch the base's lines: the LEFT line stays.
 	r.Write("b.go", "b\n")
 	r.Commit("b")
-	if _, err := s.Review.Refresh(ctx, agent, c.ID); err != nil {
+	if _, err := s.Review.Refresh(ctx, agent, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if a := oneThread(t, s, left.ID).Anchor; a.Outdated || a.Current == nil || a.Current.Line != 42 {
+	if a := oneThread(t, s, string(left.ID)).Anchor; a.Outdated || a.Current == nil || a.Current.Line != 42 {
 		t.Fatalf("after a commit: %+v (current %+v)", a, a.Current)
 	}
 	// main gets 3 lines at the top, and the branch merges it: the merge-base moves.
@@ -171,10 +171,10 @@ func TestRefreshMovesLeftLineWithMergeBase(t *testing.T) {
 	r.Commit("top")
 	r.Switch("feat/x")
 	r.Git("merge", "-q", "--no-edit", "main")
-	if _, err := s.Review.Refresh(ctx, agent, c.ID); err != nil {
+	if _, err := s.Review.Refresh(ctx, agent, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if a := oneThread(t, s, left.ID).Anchor; a.Outdated || a.Current == nil || a.Current.Line != 45 || a.Line != 42 {
+	if a := oneThread(t, s, string(left.ID)).Anchor; a.Outdated || a.Current == nil || a.Current.Line != 45 || a.Line != 42 {
 		t.Fatalf("after the merge-base moved: %+v (current %+v)", a, a.Current)
 	}
 }
@@ -185,21 +185,21 @@ func TestTrailerLinksFixCommit(t *testing.T) {
 	t.Parallel()
 	r, s, c, th := setup60(t)
 	r.Write("a.go", lines(60, with(map[int]string{50: "fixed 50"})))
-	fix := r.Commit("fix: the edge\n\nYugao-Thread: " + th.ID)
+	fix := r.Commit("fix: the edge\n\nYugao-Thread: " + string(th.ID))
 	if w := request(t, s, c); len(w) != 0 {
 		t.Fatalf("warnings = %q", w)
 	}
-	got := oneThread(t, s, th.ID).FixCommits
+	got := oneThread(t, s, string(th.ID)).FixCommits
 	if len(got) != 1 || got[0].OID != fix || got[0].Source != "trailer" || got[0].Lost || got[0].Subject != "fix: the edge" {
 		t.Fatalf("fix commits = %+v", got)
 	}
 	// The agent sees them too (list_threads and wait_for_review).
-	ths, err := s.Query.Threads(ctx, mcp, c.ID, app.ThreadFilter{})
+	ths, err := s.Query.Threads(ctx, mcp, string(c.ID), app.ThreadFilter{})
 	if err != nil || len(ths) != 1 || len(ths[0].FixCommits) != 1 {
 		t.Fatalf("threads = %+v, %v", ths, err)
 	}
 	// Only that commit's diff with the range thread.
-	d, err := s.Query.DiffRange(ctx, mcp, app.DiffInput{Range: app.RangeThread, Thread: th.ID})
+	d, err := s.Query.DiffRange(ctx, mcp, app.DiffInput{Range: app.RangeThread, Thread: string(th.ID)})
 	if err != nil || len(d.Files) != 1 || d.HeadOID != fix || len(d.Files[0].Hunks) != 1 || d.Files[0].Hunks[0].OldStart != 47 {
 		t.Fatalf("thread diff = %+v, %v", d, err)
 	}

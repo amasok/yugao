@@ -104,10 +104,10 @@ func pathFixture(t *testing.T, p, q string) (*theirsFixture, string, string) {
 	w.head = push()
 	w.answer(t, w.head)
 	time.Sleep(1100 * time.Millisecond)
-	if _, err := w.s.Sync.SyncPR(ctx, user, c.ID, app.SyncOptions{Force: true}); err != nil {
+	if _, err := w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true}); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
-	return w, c.ID, first
+	return w, string(c.ID), first
 }
 
 func (w *theirsFixture) sinceThread(t *testing.T, id string) (readmodel.Diff, error) {

@@ -214,7 +214,7 @@ func withCounts(ov readmodel.Overview) readmodel.Overview {
 // same cleaning of the author and the body). A user's comment is a draft; an agent's is
 // sent (in no round yet: written while it is the user's turn).
 func fakeComment(id string, by actor.Actor, body string) readmodel.Comment {
-	c := review.Comment{ID: id, Author: by, Body: body, State: review.SentLocal, CreatedAt: time.Now()}
+	c := review.Comment{ID: review.CommentID(id), Author: by, Body: body, State: review.SentLocal, CreatedAt: time.Now()}
 	if by.Kind() == actor.KindUser {
 		c.State = review.Draft
 	}

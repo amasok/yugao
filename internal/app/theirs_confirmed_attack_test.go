@@ -18,11 +18,11 @@ func confirmedF(t *testing.T, f *othersFix, c review.Change) (readmodelWarnings 
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := f.sync.FetchTheirs(ctx, pubUser, c.ID, &TheirsConfirm{Runs: runs})
+	res, err := f.sync.FetchTheirs(ctx, pubUser, string(c.ID), &TheirsConfirm{Runs: runs})
 	if err != nil {
 		t.Fatalf("F: %v", err)
 	}
-	cur, err := f.query.Summary(ctx, pubUser, c.ID)
+	cur, err := f.query.Summary(ctx, pubUser, string(c.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,11 +128,11 @@ func TestAttackSyncPRRefsEqualToGitHubStillNeedsConfirm(t *testing.T) {
 	f.rgit.setRuns(inRepoSetting)
 	next := f.push(addedFile("b.go", 2))
 	f.rgit.lie(2, next, "")
-	res, err := f.sync.SyncPR(ctx, pubUser, c.ID, SyncOptions{Force: true})
+	res, err := f.sync.SyncPR(ctx, pubUser, string(c.ID), SyncOptions{Force: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	cur, _ := f.query.Summary(ctx, pubUser, c.ID)
+	cur, _ := f.query.Summary(ctx, pubUser, string(c.ID))
 	if cur.HeadOID != first {
 		t.Errorf("L moved the head to %s under a setting needing a confirmation", cur.HeadOID)
 	}
@@ -151,10 +151,10 @@ func TestAttackMCPSyncRefsEqualToGitHubStillNeedsConfirm(t *testing.T) {
 	f.rgit.setRuns(inRepoSetting)
 	next := f.push(addedFile("b.go", 2))
 	f.rgit.lie(2, next, "")
-	if _, err := f.mcp(fakeLinks{}).SyncPR(ctx, syncMCP, c.ID, SyncOptions{Force: true}); err != nil {
+	if _, err := f.mcp(fakeLinks{}).SyncPR(ctx, syncMCP, string(c.ID), SyncOptions{Force: true}); err != nil {
 		t.Logf("mcp sync: %v", err)
 	}
-	cur, _ := f.query.Summary(ctx, pubUser, c.ID)
+	cur, _ := f.query.Summary(ctx, pubUser, string(c.ID))
 	if cur.HeadOID != first {
 		t.Errorf("the MCP sync moved the head to %s", cur.HeadOID)
 	}
@@ -170,13 +170,13 @@ func TestAttackFetchTheirsSameHeadFetchesNothing(t *testing.T) {
 	f.rgit.setRuns(inRepoSetting)
 	before := f.rgit.fetched()
 	_, runs, _ := f.sync.TheirsSettings(ctx)
-	if _, err := f.sync.FetchTheirs(ctx, pubUser, c.ID, &TheirsConfirm{Runs: runs}); err != nil {
+	if _, err := f.sync.FetchTheirs(ctx, pubUser, string(c.ID), &TheirsConfirm{Runs: runs}); err != nil {
 		t.Fatal(err)
 	}
 	if f.rgit.fetched() != before {
 		t.Error("F fetched a head the change already has")
 	}
-	cur, _ := f.query.Summary(ctx, pubUser, c.ID)
+	cur, _ := f.query.Summary(ctx, pubUser, string(c.ID))
 	if cur.HeadOID != f.head {
 		t.Errorf("head = %s, want %s", cur.HeadOID, f.head)
 	}

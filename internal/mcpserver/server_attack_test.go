@@ -129,7 +129,7 @@ func TestAttackDraftsEverywhere(t *testing.T) {
 		args["change"] = id
 		var ths readmodel.ThreadsResult
 		res := call(t, f.cs, "list_threads", args, &ths)
-		if strings.Contains(text(res), "下書きの秘密") || strings.Contains(text(res), d.ID) {
+		if strings.Contains(text(res), "下書きの秘密") || strings.Contains(text(res), string(d.ID)) {
 			t.Errorf("list_threads %v shows the draft: %s", args, text(res))
 		}
 	}
@@ -147,7 +147,7 @@ func TestAttackDraftsEverywhere(t *testing.T) {
 	// The draft's thread is "not found", and says the same as a thread that is not there.
 	var missing string
 	for _, tool := range []string{"reply", "mark_addressed"} {
-		for _, ref := range []string{d.ID, d.ID[len(d.ID)-6:]} {
+		for _, ref := range []string{string(d.ID), string(d.ID)[len(string(d.ID))-6:]} {
 			res := call(t, f.cs, tool, map[string]any{"thread": ref, "body": "覗き見"}, nil)
 			if !res.IsError {
 				t.Fatalf("%s on the draft %s: %s", tool, ref, text(res))
@@ -163,7 +163,7 @@ func TestAttackDraftsEverywhere(t *testing.T) {
 		}
 	}
 	// The draft is still the user's alone: nothing was added to it.
-	if cs, err := f.user.Query.Thread(ctx, actor.UserTUI, d.ID); err != nil || len(cs.Comments) != 1 {
+	if cs, err := f.user.Query.Thread(ctx, actor.UserTUI, string(d.ID)); err != nil || len(cs.Comments) != 1 {
 		t.Fatalf("draft thread = %+v, %v", cs, err)
 	}
 }

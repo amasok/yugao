@@ -160,7 +160,7 @@ type Publish struct {
 // keepMine remembers the threads read started by the viewer, for change id: GitHub's first
 // comment of each is the viewer's, and it is the one the store recorded as the thread's
 // start (review.StarterRecorded).
-func (p *Publish) keepMine(ctx context.Context, id string, read review.PRRead) error {
+func (p *Publish) keepMine(ctx context.Context, id review.ChangeID, read review.PRRead) error {
 	set := map[string]bool{}
 	err := p.store.View(ctx, func(tx ReadTx) error {
 		ths, err := tx.Threads(id)
@@ -194,7 +194,7 @@ func (p *Publish) keepMine(ctx context.Context, id string, read review.PRRead) e
 	if p.mine == nil {
 		p.mine = map[string]map[string]bool{}
 	}
-	p.mine[id] = set
+	p.mine[string(id)] = set // by the id as text: the operations' change ids are text
 	return nil
 }
 
@@ -229,7 +229,7 @@ type opsState struct {
 	byApprov map[string][]outbox.Op
 }
 
-func readOps(tx ReadTx, changeID string) (opsState, error) {
+func readOps(tx ReadTx, changeID review.ChangeID) (opsState, error) {
 	all, err := tx.OpsOfChange(changeID)
 	if err != nil {
 		return opsState{}, err
@@ -412,7 +412,7 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 }
 
 // load reads a change, the repository and the change's operations.
-func (p approvalLocal) load(ctx context.Context, id string) (review.Change, review.RepoMeta, opsState, error) {
+func (p approvalLocal) load(ctx context.Context, id review.ChangeID) (review.Change, review.RepoMeta, opsState, error) {
 	var c review.Change
 	var m review.RepoMeta
 	var s opsState
@@ -548,7 +548,7 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 type publishPlan struct {
 	p      *Publish
 	in     ApproveInput
-	id     string
+	id     review.ChangeID
 	picked []readmodel.PublishReviewer
 	token  string
 	ids    []string
@@ -650,7 +650,7 @@ func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 	var users []outbox.Reviewer
 	var teams []outbox.TeamReviewer
 	for _, r := range pl.picked {
-		if err := p.checkPicked(id, m.Owner, r.Team, r.ID, r.Name); err != nil {
+		if err := p.checkPicked(string(id), m.Owner, r.Team, r.ID, r.Name); err != nil {
 			return nil, opsState{}, err
 		}
 		if r.Team {
@@ -659,7 +659,7 @@ func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 			users = append(users, outbox.Reviewer{ID: r.ID, Login: r.Name})
 		}
 	}
-	ops, err := outbox.NewApproval(outbox.Approval{ChangeID: id, ApprovalID: pl.ids[0], PushID: pl.ids[1], CreateID: pl.ids[2],
+	ops, err := outbox.NewApproval(outbox.Approval{ChangeID: string(id), ApprovalID: pl.ids[0], PushID: pl.ids[1], CreateID: pl.ids[2],
 		Token: pl.token, By: by, At: pl.now, Remote: m.Remote, RepoID: in.RepoID,
 		Viewer: outbox.Viewer{ID: in.ViewerID, Login: in.Viewer}, Values: cur,
 		RequestID: pl.ids[3], Users: users, Teams: teams})
@@ -813,7 +813,7 @@ func (p *Publish) UnreviewedDiff(ctx context.Context, changeRef, from string) (r
 
 // OpsOf are the operations of a change's latest approval (the overview's progress), and
 // the approval's fingerprint (approval show's recorded.fingerprint, design.md 5 章).
-func (q *Query) opsOf(tx ReadTx, changeID string) ([]readmodel.PublishOp, string, bool, error) {
+func (q *Query) opsOf(tx ReadTx, changeID review.ChangeID) ([]readmodel.PublishOp, string, bool, error) {
 	s, err := readOps(tx, changeID)
 	if err != nil {
 		return nil, "", false, err

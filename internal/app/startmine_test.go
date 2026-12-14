@@ -77,7 +77,7 @@ func TestMineStartExistingStoreNonDefaultBase(t *testing.T) {
 	if got := f.gh.got; got.owner != "octo" || got.name != "hello" || got.head != "feat/dev" || got.base != "develop" {
 		t.Errorf("FindOpenPRs(%+v)", got)
 	}
-	ov, err := f.query.Overview(ctx, pubUser, c.ID)
+	ov, err := f.query.Overview(ctx, pubUser, string(c.ID))
 	if err != nil || ov.PRNumber != 10 || ov.GH == nil || ov.GH.LinkUnverified || ov.Title != "dev PR" {
 		t.Errorf("overview = %+v (gh %+v), %v", ov, ov.GH, err)
 	}
@@ -136,7 +136,7 @@ func TestMineStartRefusalsAfterConfirm(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = f.startMine(5, "feat/y", "main", "octo/hello")
-		if me := mineReason(t, err, MineLinked); me.ID != linked.ID {
+		if me := mineReason(t, err, MineLinked); me.ID != string(linked.ID) {
 			t.Fatalf("err = %v, want MineLinked %s", err, linked.ID)
 		}
 		if items, err := f.query.Board(ctx, pubUser); err != nil || len(items) != 2 {
@@ -360,10 +360,10 @@ func TestMineStartStoreBoundaries(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.edit(2, func(r *review.PRRead) { r.Snapshot.State = review.PRClosed })
-		if _, err := f.sync.SyncPR(ctx, pubUser, first.ID, SyncOptions{Force: true}); err != nil {
+		if _, err := f.sync.SyncPR(ctx, pubUser, string(first.ID), SyncOptions{Force: true}); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.review.Close(ctx, pubUser, first.ID); err != nil {
+		if err := f.review.Close(ctx, pubUser, string(first.ID)); err != nil {
 			t.Fatal(err)
 		}
 		f.edit(2, func(r *review.PRRead) { r.Snapshot.State = review.PROpen })
@@ -389,7 +389,7 @@ func TestMineStartStoreBoundaries(t *testing.T) {
 		f.offer(mine(2, "feat/y", "develop", "PR 2"))
 		_, err = f.startMine(2, "feat/y", "develop", "octo/hello")
 		var ex *ExistsError
-		if !errors.As(err, &ex) || ex.ID != c99.ID {
+		if !errors.As(err, &ex) || ex.ID != string(c99.ID) {
 			t.Fatalf("err = %v, want ExistsError %s", err, c99.ID)
 		}
 	})
@@ -420,7 +420,7 @@ func TestMineStartUntrustedTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ov, err := f.query.Overview(ctx, pubUser, c2.ID)
+	ov, err := f.query.Overview(ctx, pubUser, string(c2.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +432,7 @@ func TestMineStartUntrustedTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ov, err := f.query.Overview(ctx, pubUser, c3.ID); err != nil || ov.Title != "PR #3" {
+	if ov, err := f.query.Overview(ctx, pubUser, string(c3.ID)); err != nil || ov.Title != "PR #3" {
 		t.Errorf("title = %q, %v", ov.Title, err)
 	}
 }

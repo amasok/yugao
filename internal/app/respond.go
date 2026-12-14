@@ -113,7 +113,7 @@ var oidRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // fixesOf are the fix commits of thread threadID a reply links to (design.md 6.3): not
 // lost, whole oids, in head's history; at most outbox.MaxFixLinks.
-func (p approvalLocal) fixesOf(ctx context.Context, tx ReadTx, threadID, head string) ([]string, error) {
+func (p approvalLocal) fixesOf(ctx context.Context, tx ReadTx, threadID review.ThreadID, head string) ([]string, error) {
 	links, err := tx.FixLinks(threadID)
 	if err != nil {
 		return nil, err
@@ -318,13 +318,13 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 		if err != nil {
 			return err
 		}
-		live := map[string]review.GHReply{}
+		live := map[review.ThreadID]review.GHReply{}
 		for _, r := range replies {
 			if r.State == review.ReplyDraft && r.ChangeID == c.ID {
 				live[r.ThreadID] = r
 			}
 		}
-		answered := map[string]bool{} // the threads this approval answers
+		answered := map[review.ThreadID]bool{} // the threads this approval answers
 		for _, th := range v.threads {
 			if !th.IsGitHub() || th.GH.Gone {
 				continue
@@ -358,7 +358,7 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 			started := !conv && gt.StartedBy(read.Snapshot.ViewerLogin)
 			recorded := !conv && review.StarterRecorded(th, gt.FirstCommentID, v.threads, replies)
 			mine := started && recorded
-			item := readmodel.RespondItem{ThreadID: th.ID, NodeID: gt.NodeID, Label: threadLabel(th, first),
+			item := readmodel.RespondItem{ThreadID: string(th.ID), NodeID: gt.NodeID, Label: threadLabel(th, first),
 				CanResolve: !conv && gt.CanResolve && !gt.Resolved && mine, Mine: mine}
 			if picked {
 				item.Kind, item.ReplyID = string(outbox.KindReply), r.ID
@@ -478,7 +478,7 @@ type respondWant struct {
 type respondPlan struct {
 	p                 *Publish
 	pv                readmodel.RespondPreview
-	id                string
+	id                review.ChangeID
 	pending           bool
 	wants             []respondWant
 	picked            []readmodel.RespondReviewer
@@ -555,7 +555,7 @@ func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) 
 	// Only a thread the screen read on GitHub as the viewer's is resolved, whatever the
 	// values handed back say (決めたこと 7).
 	for _, w := range wants {
-		if w.kind == outbox.KindResolve && !p.isMine(id, w.item.NodeID) {
+		if w.kind == outbox.KindResolve && !p.isMine(string(id), w.item.NodeID) {
 			return nil, ErrChanged
 		}
 	}
@@ -649,7 +649,7 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 		}
 		var rops []outbox.RespondOp
 		for i, w := range wants {
-			th, err := tx.Thread(w.item.ThreadID)
+			th, err := storedThreadOf(tx, w.item.ThreadID)
 			if err != nil || th.ChangeID != c.ID || !th.IsGitHub() || th.GH.Gone {
 				return ErrChanged
 			}
@@ -657,7 +657,7 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 			if conv != (w.item.NodeID == "") || (!conv && th.GH.NodeID != w.item.NodeID) {
 				return ErrChanged
 			}
-			op := outbox.RespondOp{Kind: w.kind, Target: th.ID, ID: ids[i+2], ThreadNodeID: w.item.NodeID}
+			op := outbox.RespondOp{Kind: w.kind, Target: string(th.ID), ID: ids[i+2], ThreadNodeID: w.item.NodeID}
 			switch w.kind {
 			case outbox.KindReply, outbox.KindComment, outbox.KindReviewBody:
 				if conv != (w.kind == outbox.KindComment || w.kind == outbox.KindReviewBody) {
@@ -695,7 +695,7 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 			if r.Requested {
 				return ErrPickedUnknown
 			}
-			if err := p.checkPicked(id, m.Owner, r.Team, r.ID, r.Login); err != nil {
+			if err := p.checkPicked(string(id), m.Owner, r.Team, r.ID, r.Login); err != nil {
 				return err
 			}
 			if r.Team {
@@ -707,7 +707,7 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 		if len(users)+len(teams) > 0 {
 			rops = append(rops, outbox.RespondOp{Kind: outbox.KindRequest, ID: ids[1], Reviewers: users, Teams: teams})
 		}
-		ops, err = outbox.NewRespondApproval(outbox.RespondApproval{ChangeID: c.ID, ApprovalID: ids[0], By: by, At: now,
+		ops, err = outbox.NewRespondApproval(outbox.RespondApproval{ChangeID: string(c.ID), ApprovalID: ids[0], By: by, At: now,
 			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer}, Whole: whole, PushID: pl.pushID, PendingID: pl.pendingID, Ops: rops})
 		return err
 	}()

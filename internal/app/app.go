@@ -72,7 +72,7 @@ type Store interface {
 type ReadTx interface {
 	RepoMeta() (review.RepoMeta, bool, error)
 
-	Change(id string) (review.Change, error)
+	Change(id review.ChangeID) (review.Change, error)
 	LiveChangeByHead(branch string) (review.Change, bool, error) // one's own only
 	// Other people's pull requests (openspec/changes/archive/2026-12-06-review-others design-theirs.md 1 章).
 	LiveTheirs(number int) (review.Change, bool, error)
@@ -80,41 +80,41 @@ type ReadTx interface {
 	Changes() ([]review.Change, error)
 	FindIDs(prefix, suffix string) ([]string, error)
 
-	Thread(id string) (review.Thread, error)
-	Threads(changeID string) ([]review.Thread, error)
+	Thread(id review.ThreadID) (review.Thread, error)
+	Threads(changeID review.ChangeID) ([]review.Thread, error)
 
-	Comment(id string) (review.Comment, error)
-	Comments(threadID string) ([]review.Comment, error)
-	CommentsOfChange(changeID string) ([]review.Comment, error)
+	Comment(id review.CommentID) (review.Comment, error)
+	Comments(threadID review.ThreadID) ([]review.Comment, error)
+	CommentsOfChange(changeID review.ChangeID) ([]review.Comment, error)
 
-	OpenRound(changeID string) (review.Round, bool, error)
-	LastClosedRound(changeID string) (review.Round, bool, error)
-	LastRequestedRound(changeID string) (review.Round, bool, error)
+	OpenRound(changeID review.ChangeID) (review.Round, bool, error)
+	LastClosedRound(changeID review.ChangeID) (review.Round, bool, error)
+	LastRequestedRound(changeID review.ChangeID) (review.Round, bool, error)
 
 	Op(id string) (outbox.Op, error)
-	OpsOfChange(changeID string) ([]outbox.Op, error)
+	OpsOfChange(changeID review.ChangeID) ([]outbox.Op, error)
 	OpsOfApproval(approvalID string) ([]outbox.Op, error)
 	OpsInState(states ...outbox.State) ([]outbox.Op, error)
 	// WebApproval is the passkey's result an approval in the browser was made with (false:
 	// not made in the browser).
 	WebApproval(approvalID string) (outbox.WebApproval, bool, error)
-	FixLinks(threadID string) ([]review.FixLink, error)
-	FixLinksOfChange(changeID string) ([]review.FixLink, error)
+	FixLinks(threadID review.ThreadID) ([]review.FixLink, error)
+	FixLinksOfChange(changeID review.ChangeID) ([]review.FixLink, error)
 
 	// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1).
 	LiveChangesOfPR(number int) ([]review.Change, error)
-	PRSnapshot(changeID string) (review.PRSnapshot, bool, error)
+	PRSnapshot(changeID review.ChangeID) (review.PRSnapshot, bool, error)
 	Backoff() (until time.Time, sec int, ok bool, err error)
 
 	// The round trip after the pull request (design.md 3.2, 4 章).
-	LiveReply(threadID string) (review.GHReply, bool, error)
-	RepliesOfChange(changeID string) ([]review.GHReply, error)
-	PostedReplyNodes(changeID string) (map[string]bool, error)
+	LiveReply(threadID review.ThreadID) (review.GHReply, bool, error)
+	RepliesOfChange(changeID review.ChangeID) ([]review.GHReply, error)
+	PostedReplyNodes(changeID review.ChangeID) (map[string]bool, error)
 	Reply(id string) (review.GHReply, bool, error)
 
 	// The agent's proposals of reviewers (openspec/changes/archive/2026-12-05-request-reviewers design.md 6
 	// 章): as stored, checked by the caller (review.FilterReviewers) before use.
-	ProposedReviewers(id string) (names []string, unread bool, err error)
+	ProposedReviewers(id review.ChangeID) (names []string, unread bool, err error)
 }
 
 // Tx is one write transaction (store.Tx): the reading functions and the writing ones.
@@ -124,19 +124,19 @@ type Tx interface {
 	InitRepoMeta(m review.RepoMeta) error
 
 	InsertChange(c review.Change) error
-	InsertTheirs(c review.Change) error                                 // with its link's signature
-	UpdateChange(c review.Change) error                                 // not the title and description
-	SetDescription(id string, title, body *string, now time.Time) error // each only when given
-	SetHeadRepo(id, repo string) error                                  // another person's only
+	InsertTheirs(c review.Change) error                                          // with its link's signature
+	UpdateChange(c review.Change) error                                          // not the title and description
+	SetDescription(id review.ChangeID, title, body *string, now time.Time) error // each only when given
+	SetHeadRepo(id review.ChangeID, repo string) error                           // another person's only
 	SetChangeHead(m review.HeadMove, now time.Time) (bool, error)
 
 	InsertThread(th review.Thread) error
 	UpdateThread(th review.Thread) error
-	DeleteThread(id string) error
+	DeleteThread(id review.ThreadID) error
 
 	InsertComment(c review.Comment) error
 	UpdateComment(c review.Comment) error
-	DeleteComment(id string) error
+	DeleteComment(id review.CommentID) error
 
 	InsertRound(r review.Round) error
 	UpdateRound(r review.Round) error
@@ -147,8 +147,8 @@ type Tx interface {
 	InsertWebApproval(w outbox.WebApproval) error
 	SetPublished(p review.PRCreated, now time.Time) error
 	InsertFixLink(l review.FixLink) error // a link of the same thread and commit stays as it is
-	DeleteFixLink(threadID, oid string) error
-	SetFixLinkLost(threadID, oid string, lost bool) error
+	DeleteFixLink(threadID review.ThreadID, oid string) error
+	SetFixLinkLost(threadID review.ThreadID, oid string, lost bool) error
 
 	// Only the sync writes the rows of origin github.
 	InsertGHThread(th review.Thread) error
@@ -156,7 +156,7 @@ type Tx interface {
 	InsertGHComment(c review.Comment) error
 	UpdateGHComment(c review.Comment) error
 	SetPRLink(l review.SignedPRLink, now time.Time) error
-	SetPRLinkSig(changeID, sig string) error
+	SetPRLinkSig(changeID review.ChangeID, sig string) error
 	PutPRSnapshot(s review.PRSnapshot) error
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
@@ -165,12 +165,12 @@ type Tx interface {
 	InsertReply(r review.GHReply) error
 	UpdateReply(r review.GHReply) error
 	DeleteReply(id string) error
-	ShowGitHubComments(threadID string, ids []string) error
+	ShowGitHubComments(threadID review.ThreadID, ids []review.CommentID) error
 	PostReply(p review.PostedReply, now time.Time) (bool, error)
 	SetReplyPending(id string, s review.PendingState, now time.Time) error
 	AddPostedComment(c review.Comment) error
 
-	SetProposedReviewers(id string, names []string, now time.Time) error
+	SetProposedReviewers(id review.ChangeID, names []string, now time.Time) error
 }
 
 // InputError is an input that is wrong, with the name of its field ("title", "body",
@@ -319,12 +319,74 @@ func (d *deps) newID(prefix string) (string, error) {
 	return prefix + string(out), nil
 }
 
+// idGen makes a new id with a prefix (deps.newID).
+type idGen = func(prefix string) (string, error)
+
+// newChangeID, newThreadID and newCommentID are a new id of their kind from gen, checked
+// as every id of the type is (review.ParseChangeID, …).
+func newChangeID(gen idGen) (review.ChangeID, error) {
+	s, err := gen(review.PrefixChange)
+	if err != nil {
+		return "", err
+	}
+	return review.ParseChangeID(s)
+}
+
+func newThreadID(gen idGen) (review.ThreadID, error) {
+	s, err := gen(review.PrefixThread)
+	if err != nil {
+		return "", err
+	}
+	return review.ParseThreadID(s)
+}
+
+func newCommentID(gen idGen) (review.CommentID, error) {
+	s, err := gen(review.PrefixComment)
+	if err != nil {
+		return "", err
+	}
+	return review.ParseCommentID(s)
+}
+
+// storedChange and storedThread are the change and the thread an approved operation or
+// its payload names (kept as text in the outbox): one not of an id's form names nothing,
+// as no row of the store has it (review.ErrNotFound).
+func storedChange(s string) (review.ChangeID, error) {
+	id, err := review.ParseChangeID(s)
+	if err != nil {
+		return "", review.ErrNotFound
+	}
+	return id, nil
+}
+
+func storedThread(s string) (review.ThreadID, error) {
+	id, err := review.ParseThreadID(s)
+	if err != nil {
+		return "", review.ErrNotFound
+	}
+	return id, nil
+}
+
+// storedThreadOf is the thread s names (storedThread), read in tx.
+func storedThreadOf(tx ReadTx, s string) (review.Thread, error) {
+	id, err := storedThread(s)
+	if err != nil {
+		return review.Thread{}, err
+	}
+	return tx.Thread(id)
+}
+
+func (d *deps) newChangeID() (review.ChangeID, error)   { return newChangeID(d.newID) }
+func (d *deps) newThreadID() (review.ThreadID, error)   { return newThreadID(d.newID) }
+func (d *deps) newCommentID() (review.CommentID, error) { return newCommentID(d.newID) }
+
 // resolveID finds the id that ref names: a whole id with prefix, or its last 6
-// characters when only one id ends in them.
-func resolveID(tx ReadTx, prefix, ref string, notFound error) (string, error) {
+// characters when only one id ends in them. The id becomes its type through parse (the
+// entry points' refs and the ids found in the store both pass it).
+func resolveID[T ~string](tx ReadTx, prefix, ref string, notFound error, parse func(string) (T, error)) (T, error) {
 	switch {
 	case review.ValidID(prefix, ref):
-		return ref, nil
+		return parse(ref)
 	case review.ValidSuffix(ref):
 		ids, err := tx.FindIDs(prefix, ref)
 		if err != nil {
@@ -334,7 +396,7 @@ func resolveID(tx ReadTx, prefix, ref string, notFound error) (string, error) {
 		case 0:
 			return "", notFound
 		case 1:
-			return ids[0], nil
+			return parse(ids[0])
 		}
 		return "", ErrAmbiguous
 	}
@@ -343,12 +405,12 @@ func resolveID(tx ReadTx, prefix, ref string, notFound error) (string, error) {
 
 // changeRef finds the change ref names, or the live change of the current branch when
 // ref is "". It reads git outside any transaction.
-func (d *deps) changeID(ctx context.Context, ref string) (string, error) {
+func (d *deps) changeID(ctx context.Context, ref string) (review.ChangeID, error) {
 	return changeIDOf(ctx, d.store, d.git, ref)
 }
 
 // changeIDOf is changeID on st and git (reading only).
-func changeIDOf(ctx context.Context, st ReadStore, git Git, ref string) (string, error) {
+func changeIDOf(ctx context.Context, st ReadStore, git Git, ref string) (review.ChangeID, error) {
 	if n, ok := strings.CutPrefix(ref, "pr:"); ok {
 		// Another person's pull request by its number: its open change
 		// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3).
@@ -356,7 +418,7 @@ func changeIDOf(ctx context.Context, st ReadStore, git Git, ref string) (string,
 		if err != nil || !review.ValidPRNumber(num) || n != strconv.Itoa(num) {
 			return "", inputErr("change", review.ErrBadPRNumber)
 		}
-		var id string
+		var id review.ChangeID
 		err = st.View(ctx, func(tx ReadTx) error {
 			c, ok, err := tx.LiveTheirs(num)
 			if err != nil {
@@ -371,10 +433,10 @@ func changeIDOf(ctx context.Context, st ReadStore, git Git, ref string) (string,
 		return id, err
 	}
 	if ref != "" {
-		var id string
+		var id review.ChangeID
 		err := st.View(ctx, func(tx ReadTx) error {
 			var err error
-			id, err = resolveID(tx, review.PrefixChange, ref, ErrChangeNotFound)
+			id, err = resolveID(tx, review.PrefixChange, ref, ErrChangeNotFound, review.ParseChangeID)
 			if errors.Is(err, ErrChangeNotFound) && !review.ValidID(review.PrefixChange, ref) {
 				// A branch's name: its open or published change (design.md 4.6).
 				c, ok, err := tx.LiveChangeByHead(ref)
@@ -405,7 +467,7 @@ func changeIDOf(ctx context.Context, st ReadStore, git Git, ref string) (string,
 	if err != nil {
 		return "", inputErr("change", err)
 	}
-	var id string
+	var id review.ChangeID
 	err = st.View(ctx, func(tx ReadTx) error {
 		c, ok, err := tx.LiveChangeByHead(branch)
 		if err != nil {
@@ -421,8 +483,8 @@ func changeIDOf(ctx context.Context, st ReadStore, git Git, ref string) (string,
 }
 
 // threadID finds the thread ref names.
-func threadID(tx ReadTx, ref string) (string, error) {
-	id, err := resolveID(tx, review.PrefixThread, ref, ErrThreadNotFound)
+func threadID(tx ReadTx, ref string) (review.ThreadID, error) {
+	id, err := resolveID(tx, review.PrefixThread, ref, ErrThreadNotFound, review.ParseThreadID)
 	if err != nil {
 		return "", inputErr("thread", err)
 	}

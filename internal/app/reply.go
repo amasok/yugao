@@ -52,7 +52,7 @@ func checkLineDrafts(tx ReadTx, c review.Change) error {
 	if err != nil {
 		return err
 	}
-	line := map[string]bool{}
+	line := map[review.ThreadID]bool{}
 	for _, th := range ths {
 		line[th.ID] = th.IsLineDraftThread(c)
 	}
@@ -147,7 +147,7 @@ func (r *Review) DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInp
 		}
 		return review.Thread{}, review.GHReply{}, inputErr(field, err)
 	}
-	thID, err := r.newID(review.PrefixThread)
+	thID, err := r.newThreadID()
 	if err != nil {
 		return review.Thread{}, review.GHReply{}, err
 	}

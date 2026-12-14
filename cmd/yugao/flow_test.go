@@ -78,14 +78,14 @@ func TestCLIFlow(t *testing.T) {
 		}
 	}
 	cliJSON(t, "", &listed, "thread", "list", "--needs-agent")
-	if len(listed.Threads) != 1 || listed.Threads[0].ID != uth.ID || listed.Threads[0].Comments[0].AuthorKind != "user" {
+	if len(listed.Threads) != 1 || listed.Threads[0].ID != string(uth.ID) || listed.Threads[0].Comments[0].AuthorKind != "user" {
 		t.Fatalf("thread list = %+v", listed)
 	}
 
 	var replied struct {
 		Comment struct{ Author, Body string }
 	}
-	cliJSON(t, "user:tui: 直しました\n", &replied, "thread", "reply", uth.ID[len(uth.ID)-6:], "--body-file", "-")
+	cliJSON(t, "user:tui: 直しました\n", &replied, "thread", "reply", string(uth.ID[len(uth.ID)-6:]), "--body-file", "-")
 	if replied.Comment.Author != "agent:cli" || !strings.Contains(replied.Comment.Body, "直しました") {
 		t.Fatalf("reply = %+v", replied)
 	}
@@ -100,7 +100,7 @@ func TestCLIFlow(t *testing.T) {
 	if requested.Change.Turn != "user" || requested.Warnings == nil {
 		t.Fatalf("request = %+v", requested)
 	}
-	if _, err := user.Review.Resolve(context.Background(), actor.UserTUI, uth.ID); err != nil {
+	if _, err := user.Review.Resolve(context.Background(), actor.UserTUI, string(uth.ID)); err != nil {
 		t.Fatal(err)
 	}
 	var all struct {

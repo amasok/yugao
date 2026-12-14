@@ -116,9 +116,9 @@ func (t *toctouTx) Changes() ([]review.Change, error) { return nil, nil }
 func (t *toctouTx) LiveChangeByHead(string) (review.Change, bool, error) {
 	return review.Change{}, false, nil
 }
-func (t *toctouTx) LiveChangesOfPR(int) ([]review.Change, error) { return nil, nil }
-func (t *toctouTx) OpsOfChange(string) ([]outbox.Op, error)      { return nil, nil }
-func (t *toctouTx) Change(id string) (review.Change, error) {
+func (t *toctouTx) LiveChangesOfPR(int) ([]review.Change, error)     { return nil, nil }
+func (t *toctouTx) OpsOfChange(review.ChangeID) ([]outbox.Op, error) { return nil, nil }
+func (t *toctouTx) Change(id review.ChangeID) (review.Change, error) {
 	for _, c := range t.st.inserted {
 		if c.ID == id {
 			return c, nil
@@ -126,7 +126,7 @@ func (t *toctouTx) Change(id string) (review.Change, error) {
 	}
 	return review.Change{}, review.ErrNotFound
 }
-func (t *toctouTx) PRSnapshot(string) (review.PRSnapshot, bool, error) {
+func (t *toctouTx) PRSnapshot(review.ChangeID) (review.PRSnapshot, bool, error) {
 	return review.PRSnapshot{}, false, nil
 }
 func (t *toctouTx) Backoff() (time.Time, int, bool, error) { return time.Time{}, 0, false, nil }

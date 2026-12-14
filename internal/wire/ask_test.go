@@ -47,7 +47,7 @@ func TestAskWholeChange(t *testing.T) {
 	_, s := setup(t)
 	c := start(t, s)
 	comment(t, s, user, c, "スレッドの本文")
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: c.ID}, Question: "何を変えた？"})
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: string(c.ID)}, Question: "何を変えた？"})
 	n1 := checkFenced(t, text, "何を変えた？")
 	for _, want := range []string{"題: X を足す", "a.go", "+changed 10", "-line 10", "あなたは、GitHub の PR のレビューについての質問に答えます"} {
 		if !strings.Contains(text, want) {
@@ -60,7 +60,7 @@ func TestAskWholeChange(t *testing.T) {
 	if strings.Contains(text, "[外部: github") {
 		t.Error("one's own change is marked external")
 	}
-	again := askText(t, s, app.AskInput{Target: app.AskTarget{Change: c.ID}, Question: "何を変えた？"})
+	again := askText(t, s, app.AskInput{Target: app.AskTarget{Change: string(c.ID)}, Question: "何を変えた？"})
 	if n2 := checkFenced(t, again, "何を変えた？"); n1 == n2 {
 		t.Error("the marker is the same for two questions")
 	}
@@ -79,21 +79,21 @@ func TestAskThread(t *testing.T) {
 	if other.ID == c.ID {
 		t.Fatal("the second change is the first")
 	}
-	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: other.ID, Thread: th.ID}, Question: "q"}); !errors.Is(err, app.ErrThreadNotFound) {
+	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: string(other.ID), Thread: string(th.ID)}, Question: "q"}); !errors.Is(err, app.ErrThreadNotFound) {
 		t.Errorf("a thread of another change was taken: %v", err)
 	}
-	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: c.ID, Thread: th.ID}, Question: "q"}); err != nil {
+	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: string(c.ID), Thread: string(th.ID)}, Question: "q"}); err != nil {
 		t.Errorf("the thread with its own change: %v", err)
 	}
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "返し方の案は？"})
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "返し方の案は？"})
 	checkFenced(t, text, "返し方の案は？")
-	for _, want := range []string{"### スレッド " + th.ID, "境界が違う", "user:tui", "> 10: changed 10", "題: X を足す"} {
+	for _, want := range []string{"### スレッド " + string(th.ID), "境界が違う", "user:tui", "> 10: changed 10", "題: X を足す"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in %s", want, text)
 		}
 	}
 	// A change that is not there.
-	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: "nosuch", Thread: th.ID}, Question: "q"}); err == nil {
+	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: "nosuch", Thread: string(th.ID)}, Question: "q"}); err == nil {
 		t.Error("a change that is not there was taken")
 	}
 }
@@ -104,17 +104,17 @@ func TestAskCLIReadsWhatIsHandedOff(t *testing.T) {
 	_, s := setup(t)
 	c := start(t, s)
 	th := comment(t, s, user, c, "渡した")
-	in := app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "q"}
+	in := app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "q"}
 	if _, err := s.Query.AskText(ctx, agent, in); !errors.Is(err, app.ErrThreadNotFound) {
 		t.Fatalf("a thread not handed off: %v", err)
 	}
 	if _, err := s.Query.AskText(ctx, user, in); err != nil {
 		t.Fatalf("the TUI reads it: %v", err)
 	}
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Review.Reply(ctx, user, th.ID, "まだ渡していない"); err != nil {
+	if _, err := s.Review.Reply(ctx, user, string(th.ID), "まだ渡していない"); err != nil {
 		t.Fatal(err)
 	}
 	text, err := s.Query.AskText(ctx, agent, in)
@@ -131,7 +131,7 @@ func TestAskRange(t *testing.T) {
 	r, s := setup(t)
 	c := start(t, s)
 	rng := &app.AskRange{Path: "a.go", Side: "RIGHT", Line: 10, HeadOID: c.HeadOID}
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: c.ID, Range: rng}, Question: "この行は？"})
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: string(c.ID), Range: rng}, Question: "この行は？"})
 	if !strings.Contains(text, "> +changed 10") || !strings.Contains(text, "  -line 10") && !strings.Contains(text, "> -line 10") {
 		t.Errorf("the hunk = %s", text)
 	}
@@ -139,7 +139,7 @@ func TestAskRange(t *testing.T) {
 		t.Error("a range has the whole diff in it")
 	}
 	left := &app.AskRange{Path: "a.go", Side: "LEFT", Line: 10}
-	if text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: c.ID, Range: left}, Question: "q"}); !strings.Contains(text, "> -line 10") {
+	if text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: string(c.ID), Range: left}, Question: "q"}); !strings.Contains(text, "> -line 10") {
 		t.Errorf("LEFT = %s", text)
 	}
 	for _, bad := range []*app.AskRange{
@@ -150,7 +150,7 @@ func TestAskRange(t *testing.T) {
 		{Path: "a.go", Line: 10, Mode: "thread"}, // not a range shown
 		{Path: "a.go", Line: 0},                  // no line
 	} {
-		if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: c.ID, Range: bad}, Question: "q"}); err == nil {
+		if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: string(c.ID), Range: bad}, Question: "q"}); err == nil {
 			t.Errorf("%+v was taken", bad)
 		}
 	}
@@ -158,13 +158,13 @@ func TestAskRange(t *testing.T) {
 	r.Write("a.go", lines(30, map[int]string{10: "fixed 10"}))
 	r.Commit("fix")
 	comment(t, s, user, c, "直して")
-	if _, err := s.Review.HandOff(ctx, user, c.ID); err != nil {
+	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Review.RequestReview(ctx, agent, c.ID, "直しました"); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "直しました"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: c.ID, Range: rng}, Question: "q"}); !errors.Is(err, app.ErrAskHeadMoved) {
+	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: string(c.ID), Range: rng}, Question: "q"}); !errors.Is(err, app.ErrAskHeadMoved) {
 		t.Errorf("an old head: %v", err)
 	}
 	// Both a thread and a range: refused.
@@ -177,10 +177,10 @@ func TestAskQuestionCleaned(t *testing.T) {
 	t.Parallel()
 	_, s := setup(t)
 	c := start(t, s)
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: c.ID}, Question: "  a\x1b[31mb\x07\tc\nd‮  "})
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: string(c.ID)}, Question: "  a\x1b[31mb\x07\tc\nd‮  "})
 	checkFenced(t, text, "a[31mb\tc\nd")
 	for _, q := range []string{"", " \n\t ", "\x1b\x07", strings.Repeat("あ", app.MaxAskQuestion+1)} {
-		if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: c.ID}, Question: q}); err == nil {
+		if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: string(c.ID)}, Question: q}); err == nil {
 			t.Errorf("question %q was taken", q)
 		}
 	}
@@ -203,7 +203,7 @@ func TestAskTooLarge(t *testing.T) {
 	}
 	r.Commit("big")
 	c := start(t, s)
-	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: c.ID}, Question: "大きい？"})
+	text := askText(t, s, app.AskInput{Target: app.AskTarget{Change: string(c.ID)}, Question: "大きい？"})
 	if len(text) > app.MaxAskText {
 		t.Fatalf("len = %d", len(text))
 	}
@@ -231,7 +231,7 @@ func TestAskTheirs(t *testing.T) {
 		}
 	}
 	th := w.thread(t, "PRRT_alice")
-	text, err = w.s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Thread: th.ID}, Question: "q"})
+	text, err = w.s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "q"})
 	if err != nil {
 		t.Fatal(err)
 	}

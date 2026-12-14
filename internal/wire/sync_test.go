@@ -178,7 +178,7 @@ func TestSyncFromTheMCPServer(t *testing.T) {
 		t.Errorf("agent:cli: %v", err)
 	}
 	// The MCP server's sync cannot link (OpenMCP gives it no signer).
-	cand := app.LinkCandidate{ChangeID: f.change, Repo: "octo/hello", PR: review.OpenPR{Number: 1, Head: "feat/x", Base: "main"}}
+	cand := app.LinkCandidate{ChangeID: review.ChangeID(f.change), Repo: "octo/hello", PR: review.OpenPR{Number: 1, Head: "feat/x", Base: "main"}}
 	if _, err := m.Sync.LinkPR(ctx, user, cand); !errors.Is(err, app.ErrNoSigner) {
 		t.Errorf("link from the MCP server: %v", err)
 	}

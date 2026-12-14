@@ -317,7 +317,7 @@ func TestSyncAttackRelinkAfterClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cand, err := f.sync.FindLink(ctx, pubUser, c.ID)
+	cand, err := f.sync.FindLink(ctx, pubUser, string(c.ID))
 	if err != nil {
 		t.Fatalf("FindLink: %v", err)
 	}
@@ -329,7 +329,7 @@ func TestSyncAttackRelinkAfterClose(t *testing.T) {
 		t.Errorf("link = %+v", res)
 	}
 	// The closed change is not linked to it again.
-	other := LinkCandidate{ChangeID: f.change, Repo: cand.Repo, PR: cand.PR}
+	other := LinkCandidate{ChangeID: review.ChangeID(f.change), Repo: cand.Repo, PR: cand.PR}
 	if _, err := f.sync.LinkPR(ctx, pubUser, other); err == nil {
 		t.Error("linked a closed change")
 	}

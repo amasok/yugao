@@ -183,12 +183,12 @@ func TestSyncRemovesWithCare(t *testing.T) {
 	f.reviewed()
 	f.syncNow(t)
 	line := f.line(t).ID
-	local := "th_01J0000000000000000000LOC1"
+	local := "th_01J000000000000000000001C1"
 	f.sqlExec(t, `INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at)
   VALUES (?, ?, 'open', 'user:tui', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')`, local, f.change)
 	ins := `INSERT INTO comments (id, thread_id, author, state, body, created_at, updated_at, origin, gh_node_id, gh_kind, gh_local_at)
   VALUES (?, ?, 'github:me', 'sent_local', ?, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', 'github', ?, 'review_comment', ?)`
-	f.sqlExec(t, ins, "cm_01J0000000000000000000OUT1", line, "送った返信", "PRRC_out", "2099-01-01T00:00:00Z")
+	f.sqlExec(t, ins, "cm_01J000000000000000000000T1", line, "送った返信", "PRRC_out", "2099-01-01T00:00:00Z")
 	f.sqlExec(t, ins, "cm_01J0000000000000000000FAK1", local, "偽の GitHub のコメント", "PRRC_fake", nil)
 	f.syncNow(t)
 	if n := f.count(t, `SELECT count(*) FROM comments WHERE gh_node_id = 'PRRC_out'`); n != 1 {
@@ -270,7 +270,7 @@ func TestSyncAgentRefusedWhenRateLow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.change = c2.ID
+	f.change = string(c2.ID)
 	f.approve(t)
 	if r := f.send(t); r.PRNumber != 2 {
 		t.Fatalf("send = %+v", r)
@@ -282,7 +282,7 @@ func TestSyncAgentRefusedWhenRateLow(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := f.gh.asked()
-	_, err = m.SyncPR(ctx, syncMCP, c2.ID, SyncOptions{})
+	_, err = m.SyncPR(ctx, syncMCP, string(c2.ID), SyncOptions{})
 	var lim *AgentLimitError
 	if !errors.As(err, &lim) {
 		t.Fatalf("second change: %v", err)
@@ -290,7 +290,7 @@ func TestSyncAgentRefusedWhenRateLow(t *testing.T) {
 	if f.gh.asked() != before || f.agents.taken() != 1 {
 		t.Errorf("GitHub was asked with the points low (taken %d)", f.agents.taken())
 	}
-	if _, err := m.SyncPR(ctx, pubUser, c2.ID, SyncOptions{}); err != nil {
+	if _, err := m.SyncPR(ctx, pubUser, string(c2.ID), SyncOptions{}); err != nil {
 		t.Errorf("user sync: %v", err)
 	}
 }
@@ -316,7 +316,7 @@ func TestSyncWriterTable(t *testing.T) {
 	ctx := context.Background()
 	f := newSyncFix(t)
 	f.reviewed()
-	cand := LinkCandidate{ChangeID: f.change, Repo: "octo/hello", PR: review.OpenPR{NodeID: "PR_1", Number: 1, Head: "feat/x", Base: "main"}}
+	cand := LinkCandidate{ChangeID: review.ChangeID(f.change), Repo: "octo/hello", PR: review.OpenPR{NodeID: "PR_1", Number: 1, Head: "feat/x", Base: "main"}}
 	for _, by := range []actor.Actor{pubAgent, syncMCP} {
 		if _, err := f.sync.LinkPR(ctx, by, cand); err == nil {
 			t.Errorf("%s linked", by)

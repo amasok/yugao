@@ -104,7 +104,13 @@ func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, ki
 	default:
 		return WebScreenIn{}, i18n.Errorf(tBadScreenQ, kind)
 	}
-	return p.webScreen(ctx, by, change, kind)
+	// The change the browser names: one not of an id's form names none (the store has no
+	// such row).
+	id, err := storedChange(change)
+	if err != nil {
+		return WebScreenIn{}, err
+	}
+	return p.webScreen(ctx, by, id, kind)
 }
 
 // signedHere reports whether every operation of an approval carries this host's signature
@@ -152,11 +158,12 @@ func kindsOf(c review.Change) []string {
 
 // webScreen makes one screen of change as the TUI would open it now: approving again
 // when the latest approval has a held or a failed operation.
-func (p *Publish) webScreen(ctx context.Context, by actor.Actor, change, kind string) (WebScreenIn, error) {
+func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.ChangeID, kind string) (WebScreenIn, error) {
+	change := string(id) // the ref the screens' use cases take
 	out := WebScreenIn{Change: change, Kind: kind}
 	var again bool
 	err := p.store.View(ctx, func(tx ReadTx) error {
-		c, err := tx.Change(change)
+		c, err := tx.Change(id)
 		if err != nil {
 			return err
 		}
@@ -221,7 +228,7 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, change, kind st
 	}
 	var visible map[string]bool
 	err = p.store.View(ctx, func(tx ReadTx) error {
-		c, err := tx.Change(change)
+		c, err := tx.Change(id)
 		if err != nil {
 			return err
 		}

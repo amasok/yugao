@@ -150,7 +150,7 @@ func TestBareWorktreePublishWithoutTrackingRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Publish.Prepare(ctx, user, c.ID, false); err != nil {
+	if _, err := s.Publish.Prepare(ctx, user, string(c.ID), false); err != nil {
 		t.Fatalf("Prepare in a bare clone without remote-tracking refs: %v", err)
 	}
 }
@@ -173,7 +173,7 @@ func TestBareWorktreePublishFastForwardAndFetchPR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := s.Publish.Prepare(ctx, user, c.ID, false)
+	p, err := s.Publish.Prepare(ctx, user, string(c.ID), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestBareWorktreePublishFastForwardAndFetchPR(t *testing.T) {
 	ff := &ffWire{pubFixture: &pubFixture{fake: g.fake}}
 	ff.local, ff.remote = head, remote
 	ff.answerHead(t, "OPEN", remote, []string{head, remote})
-	pv, err := s.FastForward.PrepareFastForward(ctx, user, c.ID)
+	pv, err := s.FastForward.PrepareFastForward(ctx, user, string(c.ID))
 	if err != nil {
 		t.Fatal(err)
 	}

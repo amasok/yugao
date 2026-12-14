@@ -137,8 +137,8 @@ func Held(t Thread, comments []Comment, viewer string) bool {
 // HandedComments are the GitHub comments of thread t that a hand-off shows the agent
 // (design.md 4.3): the viewer's and those of the repository's people who are not bots;
 // a bot's or an outsider's only when the user gave the thread explicitly (HoldGive).
-func HandedComments(t Thread, comments []Comment, viewer string) []string {
-	var out []string
+func HandedComments(t Thread, comments []Comment, viewer string) []CommentID {
+	var out []CommentID
 	for _, c := range comments {
 		if !c.IsGitHub() || c.AgentVisible {
 			continue
@@ -193,8 +193,8 @@ const (
 // A thread has at most one draft; it reaches GitHub only when the user approves sending it.
 type GHReply struct {
 	ID        string
-	ChangeID  string
-	ThreadID  string
+	ChangeID  ChangeID
+	ThreadID  ThreadID
 	Body      string
 	WrittenBy actor.Actor // who wrote it last
 	Picked    bool        // the user put it in what to send
@@ -318,7 +318,7 @@ func (t Thread) CheckDraftable(c Change) error {
 
 // NewLineDraftThread is the local thread a line draft is written on (design-review.md 1 章):
 // no comment, on position a of the diff of change c's head (checked by the caller).
-func NewLineDraftThread(id string, c Change, a anchor.Anchor, by actor.Actor, now time.Time) Thread {
+func NewLineDraftThread(id ThreadID, c Change, a anchor.Anchor, by actor.Actor, now time.Time) Thread {
 	a.CommitOID = c.HeadOID
 	return Thread{ID: id, ChangeID: c.ID, State: ThreadOpen, Anchor: &a, BaseOID: c.BaseOID,
 		Current: &Position{Path: a.Path, StartLine: a.StartLine, Line: a.Line}, CreatedBy: by, CreatedAt: now, UpdatedAt: now}

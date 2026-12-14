@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,16 +19,29 @@ var (
 	planReadAt = planNow.Add(-time.Minute)
 )
 
-// planIDs makes the ids T1, T2, … and C1, C2, … in the order asked.
+// planIDs makes ids of the right form in the order asked; describe shows them as NT1, NT2, …
+// and NC1, NC2, ….
 func planIDs() func(string) (string, error) {
 	n := map[string]int{}
 	return func(prefix string) (string, error) {
 		n[prefix]++
+		name := fmt.Sprintf("NC%d", n[prefix])
 		if prefix == review.PrefixThread {
-			return fmt.Sprintf("NT%d", n[prefix]), nil
+			name = fmt.Sprintf("NT%d", n[prefix])
 		}
-		return fmt.Sprintf("NC%d", n[prefix]), nil
+		return prefix + strings.Repeat("0", 26-len(name)) + name, nil
 	}
+}
+
+// short is the name planIDs made an id from (other ids are shown as they are).
+func short[T ~string](id T) string {
+	s := string(id)
+	for _, p := range []string{review.PrefixThread, review.PrefixComment} {
+		if rest, ok := strings.CutPrefix(s, p); ok && len(rest) == 26 {
+			return strings.TrimLeft(rest, "0")
+		}
+	}
+	return s
 }
 
 // describe writes ops one per line, with what each writes that the tables look at.
@@ -37,21 +51,21 @@ func describe(ops []syncOp) []string {
 		var s string
 		switch op.kind {
 		case syncInsertThread:
-			s = fmt.Sprintf("insert-thread %s %s", op.thread.ID, op.thread.State)
+			s = fmt.Sprintf("insert-thread %s %s", short(op.thread.ID), op.thread.State)
 		case syncUpdateGHThread:
-			s = fmt.Sprintf("update-gh-thread %s %s gone=%v", op.thread.ID, op.thread.State, op.thread.GH.Gone)
+			s = fmt.Sprintf("update-gh-thread %s %s gone=%v", short(op.thread.ID), op.thread.State, op.thread.GH.Gone)
 		case syncSetThreadChoices:
-			s = fmt.Sprintf("choices %s %s", op.thread.ID, op.thread.Hold)
+			s = fmt.Sprintf("choices %s %s", short(op.thread.ID), op.thread.Hold)
 		case syncUpdateThread:
-			s = fmt.Sprintf("update-thread %s %s", op.thread.ID, op.thread.State)
+			s = fmt.Sprintf("update-thread %s %s", short(op.thread.ID), op.thread.State)
 		case syncInsertComment:
-			s = fmt.Sprintf("insert-comment %s %s %s seen=%v", op.comment.ID, op.comment.ThreadID, op.comment.GH.NodeID, op.comment.Seen)
+			s = fmt.Sprintf("insert-comment %s %s %s seen=%v", short(op.comment.ID), short(op.comment.ThreadID), op.comment.GH.NodeID, op.comment.Seen)
 		case syncUpdateComment:
-			s = fmt.Sprintf("update-comment %s edited=%v", op.comment.ID, op.comment.GH.Edited)
+			s = fmt.Sprintf("update-comment %s edited=%v", short(op.comment.ID), op.comment.GH.Edited)
 		case syncDeleteComment:
-			s = "delete-comment " + op.id
+			s = "delete-comment " + short(op.cmID)
 		case syncSetReplyPending:
-			s = fmt.Sprintf("reply-pending %s %d", op.id, op.pending)
+			s = fmt.Sprintf("reply-pending %s %d", short(op.id), op.pending)
 		case syncPutSnapshot:
 			s = fmt.Sprintf("snapshot complete=%v", op.snap.Complete)
 		case syncClearBackoff:
@@ -71,12 +85,12 @@ func describe(ops []syncOp) []string {
 }
 
 func ghThread(id, node string) review.Thread {
-	return review.Thread{ID: id, ChangeID: "CH", State: review.ThreadOpen, Origin: review.OriginGitHub,
+	return review.Thread{ID: review.ThreadID(id), ChangeID: "CH", State: review.ThreadOpen, Origin: review.OriginGitHub,
 		CreatedBy: "github:bob", GH: review.GHThread{NodeID: node, Subject: review.SubjectLine, FirstComment: node + "c1"}}
 }
 
 func planComment(id, threadID, node string) review.Comment {
-	return review.Comment{ID: id, ThreadID: threadID, Author: "github:bob", State: review.SentLocal, Origin: review.OriginGitHub,
+	return review.Comment{ID: review.CommentID(id), ThreadID: review.ThreadID(threadID), Author: "github:bob", State: review.SentLocal, Origin: review.OriginGitHub,
 		CreatedAt: planReadAt.Add(-time.Hour), UpdatedAt: planReadAt.Add(-time.Hour),
 		GH: review.GHComment{NodeID: node, AuthorType: "User"}}
 }
@@ -234,7 +248,7 @@ func TestPlanSync(t *testing.T) {
 			st: syncState{change: own, threads: func() []review.Thread {
 				ths := make([]review.Thread, review.MaxThreadsPerChange)
 				for i := range ths {
-					ths[i] = review.Thread{ID: fmt.Sprintf("L%d", i), ChangeID: "CH", Origin: review.OriginLocal, State: review.ThreadOpen}
+					ths[i] = review.Thread{ID: review.ThreadID(fmt.Sprintf("L%d", i)), ChangeID: "CH", Origin: review.OriginLocal, State: review.ThreadOpen}
 				}
 				return ths
 			}()},

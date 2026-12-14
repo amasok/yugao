@@ -842,7 +842,7 @@ func (m *Model) gotFindLink(msg findLinkMsg) tea.Cmd {
 	m.ask(text+" と結び、取り込みます (y/N)", func() tea.Cmd {
 		return m.track(func() tea.Msg {
 			res, err := sy.LinkPR(m.ctx, me, c)
-			return syncMsg{id: c.ChangeID, res: res, err: err, manual: true}
+			return syncMsg{id: string(c.ChangeID), res: res, err: err, manual: true}
 		})
 	})
 	return nil
@@ -900,7 +900,7 @@ func (m *Model) gotStarted(msg startedMsg) tea.Cmd {
 	} else {
 		m.setStatus("PR #" + itoa(msg.c.PRNumber) + " から始めました")
 	}
-	return tea.Batch(m.loadBoard(), m.open(msg.c.ID))
+	return tea.Batch(m.loadBoard(), m.open(string(msg.c.ID)))
 }
 
 // startMine starts the review of the viewer's own pull request number (head into base),

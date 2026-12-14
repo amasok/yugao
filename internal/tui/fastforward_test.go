@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/wire"
 )
 
@@ -19,7 +20,7 @@ import (
 
 type ffLinks struct{}
 
-func (ffLinks) LinkedPR(context.Context, string) (app.PRLink, error) {
+func (ffLinks) LinkedPR(context.Context, review.ChangeID) (app.PRLink, error) {
 	return app.PRLink{Owner: "octo", Name: "hello", Number: 1}, nil
 }
 

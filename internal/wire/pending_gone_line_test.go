@@ -29,7 +29,7 @@ func TestPendingStackedDuringSyncStays(t *testing.T) {
 	pv = w.prepareReview(t, id)
 	pv.SendMode = readmodel.SendPending
 	for i := range pv.Lines {
-		pv.Lines[i].Selected = pv.Lines[i].ThreadID == th2.ID
+		pv.Lines[i].Selected = pv.Lines[i].ThreadID == string(th2.ID)
 	}
 	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestPendingStackedDuringSyncStays(t *testing.T) {
 	if !sent {
 		t.Fatal("the hook did not run")
 	}
-	if got := w.onPending(t, th2.ID); got != 1 {
+	if got := w.onPending(t, string(th2.ID)); got != 1 {
 		t.Errorf("on_pending = %d, want stacked (1)", got)
 	}
 }

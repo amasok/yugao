@@ -16,7 +16,7 @@ import (
 
 // LinkCandidate is the pull request L would link a change to, as the confirmation shows it.
 type LinkCandidate struct {
-	ChangeID string
+	ChangeID review.ChangeID
 	Repo     string // owner/name
 	PR       review.OpenPR
 }
@@ -86,7 +86,7 @@ func (s *Sync) FindLink(ctx context.Context, by actor.Actor, changeRef string) (
 	return LinkCandidate{ChangeID: id, Repo: m.Repo(), PR: prs[0]}, nil
 }
 
-func unfinishedOps(tx ReadTx, changeID string) (bool, error) {
+func unfinishedOps(tx ReadTx, changeID review.ChangeID) (bool, error) {
 	ops, err := tx.OpsOfChange(changeID)
 	if err != nil {
 		return false, err

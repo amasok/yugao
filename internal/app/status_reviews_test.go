@@ -272,7 +272,7 @@ func (c *countAgents) Take() error {
 func agentFixture(reg string, limit int) (*Sync, *prOthers, *memGate, *fakeClock, *countAgents) {
 	_, others, gate, clock := reviewsFixture()
 	agents := &countAgents{n: limit}
-	s := &Sync{deps: deps{clock: clock}, last: map[string]time.Time{}, agents: agents}
+	s := &Sync{deps: deps{clock: clock}, last: map[review.ChangeID]time.Time{}, agents: agents}
 	if reg != "" {
 		s.WithRegisteredRepo(fakeRegistry(reg))
 	}

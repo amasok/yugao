@@ -87,12 +87,12 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 }
 
 // waitLook reads the change once: done when Wait has its answer.
-func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id string, opt WaitOptions) (readmodel.WaitResult, bool, error) {
+func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id review.ChangeID, opt WaitOptions) (readmodel.WaitResult, bool, error) {
 	// Threads is an empty list, not null, with every status (#42): a timeout, published or
 	// closed result has no threads to read.
 	res := readmodel.WaitResult{Threads: []readmodel.Thread{}}
 	var done bool
-	var links map[string][]review.FixLink
+	var links map[review.ThreadID][]review.FixLink
 	err := q.store.View(ctx, func(tx ReadTx) error {
 		c, err := tx.Change(id)
 		if err != nil {

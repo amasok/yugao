@@ -26,8 +26,8 @@ func bigTheirs(t *testing.T, n int) (*theirsFixture, string) {
 	w.head = w.commit(t, "b.go", sb.String(), "b")
 	w.answer(t, w.head)
 	c := w.start(t)
-	giveTheirs(t, w, c.ID)
-	return w, c.ID
+	giveTheirs(t, w, string(c.ID))
+	return w, string(c.ID)
 }
 
 func (w *theirsFixture) draftAt(t *testing.T, id string, in app.DraftAtInput) (review.Thread, error) {

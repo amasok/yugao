@@ -17,18 +17,18 @@ type changeView struct {
 	change   review.Change
 	repo     string
 	threads  []review.Thread
-	comments map[string][]review.Comment // all of each thread's, oldest first
-	links    map[string][]review.FixLink // each thread's fix commits, in the order linked
-	replies  map[string]*review.GHReply  // each GitHub thread's reply draft not sent
-	stacked  map[string]*review.GHReply  // each GitHub thread's latest reply stacked on the pending review
-	lost     map[string]*review.GHReply  // each GitHub thread's latest reply stacked and gone with the pending review
-	posted   map[string]*review.GHReply  // each thread's latest reply sent (a local line thread's: its line comment)
-	viewer   string                      // the pull request's viewer, as the last sync read it
-	prState  string                      // the pull request's state, as the last sync read it
+	comments map[review.ThreadID][]review.Comment // all of each thread's, oldest first
+	links    map[review.ThreadID][]review.FixLink // each thread's fix commits, in the order linked
+	replies  map[review.ThreadID]*review.GHReply  // each GitHub thread's reply draft not sent
+	stacked  map[review.ThreadID]*review.GHReply  // each GitHub thread's latest reply stacked on the pending review
+	lost     map[review.ThreadID]*review.GHReply  // each GitHub thread's latest reply stacked and gone with the pending review
+	posted   map[review.ThreadID]*review.GHReply  // each thread's latest reply sent (a local line thread's: its line comment)
+	viewer   string                               // the pull request's viewer, as the last sync read it
+	prState  string                               // the pull request's state, as the last sync read it
 }
 
 // side is what the rules of GitHub thread id read besides it (its reply draft, the viewer).
-func (v *changeView) side(id string) review.GHSide {
+func (v *changeView) side(id review.ThreadID) review.GHSide {
 	s := review.GHSide{Reply: v.replies[id], Viewer: v.viewer, Stacked: v.stacked[id], Lost: v.lost[id], Posted: v.posted[id]}
 	if v.change.IsTheirs() {
 		s.Head = v.change.HeadOID
@@ -37,8 +37,8 @@ func (v *changeView) side(id string) review.GHSide {
 }
 
 // postedOf is, by thread, the latest reply sent.
-func postedOf(rps []review.GHReply) map[string]*review.GHReply {
-	out := map[string]*review.GHReply{}
+func postedOf(rps []review.GHReply) map[review.ThreadID]*review.GHReply {
+	out := map[review.ThreadID]*review.GHReply{}
 	for i := range rps {
 		if rps[i].State == review.ReplyPosted {
 			out[rps[i].ThreadID] = &rps[i]
@@ -61,14 +61,14 @@ func draftOnly(th review.Thread, comments []review.Comment) bool {
 // stackedOf is, by thread, the latest reply sent when it is stacked on the viewer's pending
 // review and not submitted, and lost: when it was stacked and the pending review is gone
 // (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
-func stackedOf(rps []review.GHReply) (stacked, lost map[string]*review.GHReply) {
-	latest := map[string]*review.GHReply{}
+func stackedOf(rps []review.GHReply) (stacked, lost map[review.ThreadID]*review.GHReply) {
+	latest := map[review.ThreadID]*review.GHReply{}
 	for i := range rps {
 		if rps[i].State == review.ReplyPosted {
 			latest[rps[i].ThreadID] = &rps[i] // in the order made: the latest stays
 		}
 	}
-	stacked, lost = map[string]*review.GHReply{}, map[string]*review.GHReply{}
+	stacked, lost = map[review.ThreadID]*review.GHReply{}, map[review.ThreadID]*review.GHReply{}
 	for id, r := range latest {
 		switch r.OnPending {
 		case review.StackedPending:
@@ -147,7 +147,7 @@ func (v *changeView) visibleToAnyAgent() map[string]bool {
 			}
 		}
 		if ok {
-			out[th.ID] = true
+			out[string(th.ID)] = true // by the id as text: the screens' targets are text
 		}
 	}
 	return out
@@ -190,8 +190,8 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &changeView{change: c, repo: m.Repo(), threads: ths, comments: map[string][]review.Comment{},
-		links: map[string][]review.FixLink{}, replies: map[string]*review.GHReply{}}
+	v := &changeView{change: c, repo: m.Repo(), threads: ths, comments: map[review.ThreadID][]review.Comment{},
+		links: map[review.ThreadID][]review.FixLink{}, replies: map[review.ThreadID]*review.GHReply{}}
 	for _, cm := range cms {
 		v.comments[cm.ThreadID] = append(v.comments[cm.ThreadID], cm)
 	}
@@ -224,11 +224,16 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 
 // withFixes fills the fix commits of the threads out from links (by thread), with the
 // commits' subjects read from git outside any transaction.
-func (d *deps) withFixes(ctx context.Context, out []readmodel.Thread, links map[string][]review.FixLink) error {
+func (d *deps) withFixes(ctx context.Context, out []readmodel.Thread, links map[review.ThreadID][]review.FixLink) error {
+	// out's ids are the threads' ids as text (readmodel): links by the same text.
+	byID := make(map[string][]review.FixLink, len(links))
+	for id, ls := range links {
+		byID[string(id)] = ls
+	}
 	var oids []string
 	seen := map[string]bool{}
 	for _, th := range out {
-		for _, l := range links[th.ID] {
+		for _, l := range byID[th.ID] {
 			if !seen[l.OID] {
 				seen[l.OID] = true
 				oids = append(oids, l.OID)
@@ -243,7 +248,7 @@ func (d *deps) withFixes(ctx context.Context, out []readmodel.Thread, links map[
 		return err
 	}
 	for i := range out {
-		out[i].FixCommits = readmodel.FromFixLinks(links[out[i].ID], subjects)
+		out[i].FixCommits = readmodel.FromFixLinks(byID[out[i].ID], subjects)
 	}
 	return nil
 }
@@ -364,7 +369,7 @@ func (q *Query) withTheirs(ctx context.Context, c review.Change, d *readmodel.Ch
 }
 
 // proposedNames are change id's stored proposals that are of their form (never nil).
-func proposedNames(tx ReadTx, id string) ([]string, error) {
+func proposedNames(tx ReadTx, id review.ChangeID) ([]string, error) {
 	kept, _, err := proposals(tx, id)
 	out := make([]string, 0, len(kept))
 	for _, n := range kept {
@@ -520,11 +525,13 @@ func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef strin
 func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.Thread, error) {
 	var out readmodel.Thread
 	var links []review.FixLink
+	var id review.ThreadID
 	err := q.store.View(ctx, func(tx ReadTx) error {
 		th, c, err := loadThread(tx, threadRef)
 		if err != nil {
 			return err
 		}
+		id = th.ID
 		cms, err := tx.Comments(th.ID)
 		if err != nil {
 			return err
@@ -544,7 +551,7 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 		return out, err
 	}
 	one := []readmodel.Thread{out}
-	err = q.withFixes(ctx, one, map[string][]review.FixLink{out.ID: links})
+	err = q.withFixes(ctx, one, map[review.ThreadID][]review.FixLink{id: links})
 	return one[0], err
 }
 

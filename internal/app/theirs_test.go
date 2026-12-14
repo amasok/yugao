@@ -57,7 +57,7 @@ func TestStartTheirsFetchesIntoThePRRefs(t *testing.T) {
 	if _, err := f.review.ProposeReviewers(ctx, pubAgent, "pr:2", []string{"alice"}); !errors.Is(err, review.ErrTheirs) {
 		t.Errorf("propose_reviewers = %v", err)
 	}
-	if _, err := f.publish.Prepare(ctx, pubUser, c.ID, false); !errors.Is(err, review.ErrTheirs) {
+	if _, err := f.publish.Prepare(ctx, pubUser, string(c.ID), false); !errors.Is(err, review.ErrTheirs) {
 		t.Errorf("publish = %v", err)
 	}
 }
@@ -80,7 +80,7 @@ func TestTheirsFollowsAPushAndClosesWithThePR(t *testing.T) {
 	f := newOthersFix(t)
 	c := f.startC(t)
 	// A local thread on the first head.
-	if _, err := f.review.AddComment(ctx, pubUser, CommentInput{Change: c.ID, Body: "ここ", Path: "b.go", Side: "RIGHT",
+	if _, err := f.review.AddComment(ctx, pubUser, CommentInput{Change: string(c.ID), Body: "ここ", Path: "b.go", Side: "RIGHT",
 		StartLine: 1, Line: 1}); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestTheirsFollowsAPushAndClosesWithThePR(t *testing.T) {
 	if _, err := f.sync.SyncPR(ctx, pubUser, "pr:2", SyncOptions{Force: true}); err != nil {
 		t.Fatal(err)
 	}
-	cur, err := f.query.Summary(ctx, pubUser, c.ID)
+	cur, err := f.query.Summary(ctx, pubUser, string(c.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,11 +104,11 @@ func TestTheirsFollowsAPushAndClosesWithThePR(t *testing.T) {
 	}
 
 	f.hub.edit(2, func(p *hubPR) { p.state = "CLOSED" })
-	res, err := f.sync.SyncPR(ctx, pubUser, c.ID, SyncOptions{Force: true})
+	res, err := f.sync.SyncPR(ctx, pubUser, string(c.ID), SyncOptions{Force: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := f.query.Summary(ctx, pubUser, c.ID); got.State != "closed" || !res.Closed {
+	if got, _ := f.query.Summary(ctx, pubUser, string(c.ID)); got.State != "closed" || !res.Closed {
 		t.Errorf("state = %s, res = %+v", got.State, res)
 	}
 	if f.rgit.anyRefs() {
@@ -126,13 +126,13 @@ func TestTheirsLinkRewrittenIsNotSynced(t *testing.T) {
 	if err := f.exec(t, `UPDATE changes SET role = 'mine', state = 'published' WHERE id = ?`, c.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.sync.SyncPR(ctx, pubUser, c.ID, SyncOptions{Force: true}); !errors.Is(err, review.ErrLinkUnverified) {
+	if _, err := f.sync.SyncPR(ctx, pubUser, string(c.ID), SyncOptions{Force: true}); !errors.Is(err, review.ErrLinkUnverified) {
 		t.Errorf("theirs made mine = %v", err)
 	}
-	if _, err := f.publish.PrepareRespond(ctx, pubUser, c.ID, false); err == nil {
+	if _, err := f.publish.PrepareRespond(ctx, pubUser, string(c.ID), false); err == nil {
 		t.Error("the response screen opened on a rewritten link")
 	}
-	if _, err := f.publish.PrepareMerge(ctx, pubUser, c.ID); err == nil {
+	if _, err := f.publish.PrepareMerge(ctx, pubUser, string(c.ID)); err == nil {
 		t.Error("the merge screen opened on a rewritten link")
 	}
 
@@ -351,10 +351,10 @@ func TestAttackRewrittenRepoMetaStopsEveryOtherPath(t *testing.T) {
 			c := f.startC(t)
 			rewrite(t, f)
 			n := f.reads.count()
-			if _, err := f.mcp(fakeLinks{}).SyncPR(ctx, syncMCP, c.ID, SyncOptions{Force: true}); err == nil {
+			if _, err := f.mcp(fakeLinks{}).SyncPR(ctx, syncMCP, string(c.ID), SyncOptions{Force: true}); err == nil {
 				t.Error("SyncPR worked after repo_meta was rewritten")
 			}
-			if _, err := f.sync.FetchTheirs(ctx, pubUser, c.ID, nil); err == nil {
+			if _, err := f.sync.FetchTheirs(ctx, pubUser, string(c.ID), nil); err == nil {
 				t.Error("FetchTheirs worked after repo_meta was rewritten")
 			}
 			if _, err := f.sync.LinkedPR(ctx, c.ID); err == nil {

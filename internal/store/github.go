@@ -103,7 +103,7 @@ func (t *Tx) SetPRLink(l review.SignedPRLink, now time.Time) error {
 }
 
 // SetPRLinkSig writes the signature of the change's link to its pull request.
-func (t *Tx) SetPRLinkSig(changeID, sig string) error {
+func (t *Tx) SetPRLinkSig(changeID review.ChangeID, sig string) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET pr_link_sig = ? WHERE id = ?`, sig, changeID)
 	return affectedOne(res, err)
 }
@@ -131,18 +131,21 @@ const snapshotCols = `change_id, number, node_id, state, is_draft, head_oid, bas
   merge_methods, checks, reviewers, viewer_id, viewer_login, complete, read_at, synced_at, author`
 
 // PRSnapshot is the change's pull request as last read, if it was.
-func (t *ReadTx) PRSnapshot(changeID string) (review.PRSnapshot, bool, error) {
+func (t *ReadTx) PRSnapshot(id review.ChangeID) (review.PRSnapshot, bool, error) {
 	var s review.PRSnapshot
 	var decision, mergeable, mergeState sql.NullString
-	var methods, checks, reviewers, readAt, syncedAt, author string
-	err := t.tx.QueryRowContext(t.ctx, `SELECT `+snapshotCols+` FROM pr_snapshots WHERE change_id = ?`, changeID).Scan(
-		&s.ChangeID, &s.Number, &s.NodeID, &s.State, &s.IsDraft, &s.HeadOID, &s.BaseBranch, &decision, &mergeable, &mergeState,
+	var chg, methods, checks, reviewers, readAt, syncedAt, author string
+	err := t.tx.QueryRowContext(t.ctx, `SELECT `+snapshotCols+` FROM pr_snapshots WHERE change_id = ?`, id).Scan(
+		&chg, &s.Number, &s.NodeID, &s.State, &s.IsDraft, &s.HeadOID, &s.BaseBranch, &decision, &mergeable, &mergeState,
 		&methods, &checks, &reviewers, &s.ViewerID, &s.ViewerLogin, &s.Complete, &readAt, &syncedAt, &author)
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, false, nil
 	}
 	if err != nil {
 		return s, false, err
+	}
+	if s.ChangeID, err = changeID(chg); err != nil {
+		return review.PRSnapshot{}, false, err
 	}
 	s.ReviewDecision, s.Mergeable, s.MergeState = decision.String, mergeable.String, mergeState.String
 	s.ReadAt, s.SyncedAt = parseTime(readAt), parseTime(syncedAt)

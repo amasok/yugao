@@ -103,7 +103,7 @@ func TestFakeWritesMatchWire(t *testing.T) {
 			}
 			th, err := w.AddComment(ctx, by, in)
 			if err == nil {
-				s.ids[name] = th.ID
+				s.ids[name] = string(th.ID)
 			}
 			return err
 		}}
@@ -145,7 +145,7 @@ func TestFakeWritesMatchWire(t *testing.T) {
 		}},
 		{"reply to agent", func(ctx context.Context, s *writeSide) error {
 			cm, err := s.user.Reply(ctx, me, s.ids["agent"], "返事")
-			s.ids["reply"] = cm.ID
+			s.ids["reply"] = string(cm.ID)
 			return err
 		}},
 		{"delete left", func(ctx context.Context, s *writeSide) error {

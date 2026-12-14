@@ -187,8 +187,8 @@ func (t *ReadTx) ops(q string, args ...any) ([]outbox.Op, error) {
 }
 
 // OpsOfChange are every operation of a change, in the order they were approved.
-func (t *ReadTx) OpsOfChange(changeID string) ([]outbox.Op, error) {
-	return t.ops(`WHERE change_id = ? ORDER BY created_at, approval_id, seq`, changeID)
+func (t *ReadTx) OpsOfChange(changeID review.ChangeID) ([]outbox.Op, error) {
+	return t.ops(`WHERE change_id = ? ORDER BY created_at, approval_id, seq`, string(changeID))
 }
 
 // OpsOfApproval are the operations of one approval, by seq.

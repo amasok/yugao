@@ -65,7 +65,7 @@ func (f *failTx) UpdateGHComment(c review.Comment) error {
 	return f.Tx.UpdateGHComment(c)
 }
 
-func (f *failTx) DeleteComment(id string) error {
+func (f *failTx) DeleteComment(id review.CommentID) error {
 	if err := f.hit("DeleteComment"); err != nil {
 		return err
 	}

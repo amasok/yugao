@@ -19,7 +19,7 @@ func TestVisibleToAnyAgent(t *testing.T) {
 			{ID: "t_sent"}, {ID: "t_user_draft"}, {ID: "t_agent_draft"}, gh, ghHanded,
 			{ID: "t_line_draft", Anchor: &anchor.Anchor{Path: "a.go", Line: 1}},
 		},
-		comments: map[string][]review.Comment{
+		comments: map[review.ThreadID][]review.Comment{
 			"t_sent":        {{Author: actor.UserTUI, State: review.SentLocal}},
 			"t_user_draft":  {{Author: actor.UserTUI, State: review.Draft}},
 			"t_agent_draft": {{Author: actor.AgentMCP("x"), State: review.Draft}},

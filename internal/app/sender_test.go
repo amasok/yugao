@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 )
 
@@ -93,7 +94,7 @@ func (f *pubFix) allOps(t *testing.T) []outbox.Op {
 	t.Helper()
 	var ops []outbox.Op
 	err := testStore{f.st}.View(context.Background(), func(tx ReadTx) error {
-		s, err := readOps(tx, f.change)
+		s, err := readOps(tx, review.ChangeID(f.change))
 		ops = s.all
 		return err
 	})

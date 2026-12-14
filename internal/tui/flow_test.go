@@ -134,7 +134,7 @@ func TestOtherProcessWriteShows(t *testing.T) {
 	// time: #149).
 	r.polled(reads, 1)
 
-	if _, err := f.other.Review.Reply(ctx, agent, th.ID, "続きです"); err != nil {
+	if _, err := f.other.Review.Reply(ctx, agent, string(th.ID), "続きです"); err != nil {
 		t.Fatal(err)
 	}
 	// Counted in polls (a second each): within a few of them (shownSoon).

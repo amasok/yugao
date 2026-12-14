@@ -14,7 +14,7 @@ func (boardTx) RepoMeta() (review.RepoMeta, bool, error) {
 	return review.RepoMeta{Owner: "o", Name: "n"}, true, nil
 }
 
-func (boardTx) PRSnapshot(string) (review.PRSnapshot, bool, error) {
+func (boardTx) PRSnapshot(review.ChangeID) (review.PRSnapshot, bool, error) {
 	return review.PRSnapshot{}, false, nil
 }
 

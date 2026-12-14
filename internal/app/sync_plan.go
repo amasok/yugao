@@ -56,7 +56,9 @@ type syncOp struct {
 	kind     syncOpKind
 	thread   review.Thread
 	comment  review.Comment
-	id       string // the comment, reply or change written
+	id       string           // the reply written
+	changeID review.ChangeID  // the change written
+	cmID     review.CommentID // the comment deleted
 	pending  review.PendingState
 	at       time.Time
 	snap     review.PRSnapshot
@@ -113,7 +115,7 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 	p := syncPlan{res: readmodel.SyncResult{Fresh: true, Complete: read.Complete, Dropped: read.Dropped}}
 	c, m := st.change, st.meta
 	ths := slices.Clone(st.threads)
-	byThread := map[string][]review.Comment{}
+	byThread := map[review.ThreadID][]review.Comment{}
 	for _, cm := range st.comments {
 		byThread[cm.ThreadID] = append(byThread[cm.ThreadID], cm)
 	}
@@ -132,7 +134,7 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 	viewer := read.Snapshot.ViewerLogin
 	total := len(ths)
 	seenNodes := map[string]bool{}
-	readComments := map[string]map[string]bool{} // thread id → the node ids read
+	readComments := map[review.ThreadID]map[string]bool{} // thread id → the node ids read
 	for _, t := range read.Threads {
 		seenNodes[t.NodeID] = true
 		th, exists := byNode[t.NodeID]
@@ -142,7 +144,7 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 				continue
 			}
 			total++
-			id, err := newID(review.PrefixThread)
+			id, err := newThreadID(newID)
 			if err != nil {
 				return p, err
 			}
@@ -190,7 +192,7 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 	// another person's pull request always: its draft is the review's body (#41), which the
 	// first review may have with nothing yet in the conversation.
 	if (len(read.Conversation) > 0 || c.IsTheirs()) && conv == nil && total < review.MaxThreadsPerChange {
-		id, err := newID(review.PrefixThread)
+		id, err := newThreadID(newID)
 		if err != nil {
 			return p, err
 		}
@@ -251,14 +253,14 @@ func (p *syncPlan) planAfter(c review.Change, m review.RepoMeta, read review.PRR
 		// every sync.
 		if t := read.Theirs; t != nil && (termsafe.String(t.Title) != c.Title || termsafe.String(t.Body) != c.Body) &&
 			strings.TrimSpace(t.Title) != "" {
-			p.after = append(p.after, syncOp{kind: syncSetDescription, id: c.ID, title: t.Title, body: t.Body, at: now})
+			p.after = append(p.after, syncOp{kind: syncSetDescription, changeID: c.ID, title: t.Title, body: t.Body, at: now})
 		}
 		// The head's repository of a fork (#42 の 5), kept also for a change taken in
 		// before it was. A fork that is gone (no headRepository) or a name not of
 		// GitHub's form leaves what was kept; the repository's own head clears it.
 		if t := read.Theirs; t != nil && review.ValidRepoName(t.HeadRepo) {
 			if fork := review.ForkHead(t.HeadRepo, m.Owner+"/"+m.Name); fork != c.HeadRepo {
-				p.after = append(p.after, syncOp{kind: syncSetHeadRepo, id: c.ID, headRepo: fork})
+				p.after = append(p.after, syncOp{kind: syncSetHeadRepo, changeID: c.ID, headRepo: fork})
 			}
 		}
 		if snap.State != review.PROpen && c.CloseTheirs(now) {
@@ -297,7 +299,7 @@ func (p *syncPlan) unhold(th *review.Thread, newOthers bool) {
 // makes it unseen like any other, as the editor may be someone else. res.NewComments
 // counts only the new ones of others (#90). It reports whether a new comment of someone
 // other than the viewer came in.
-func (p *syncPlan) planComments(threadID string, have []review.Comment, read []review.GHCommentRead, viewer string,
+func (p *syncPlan) planComments(threadID review.ThreadID, have []review.Comment, read []review.GHCommentRead, viewer string,
 	now time.Time, newID func(prefix string) (string, error)) (bool, error) {
 	byNode := map[string]review.Comment{}
 	for _, c := range have {
@@ -320,7 +322,7 @@ func (p *syncPlan) planComments(threadID string, have []review.Comment, read []r
 				continue
 			}
 			count++
-			id, err := newID(review.PrefixComment)
+			id, err := newCommentID(newID)
 			if err != nil {
 				return false, err
 			}
@@ -362,7 +364,7 @@ func (p *syncPlan) planPending(threads []review.Thread, rps []review.GHReply, re
 	for _, cm := range read.Conversation {
 		submitted[cm.NodeID] = true
 	}
-	var lines map[string]*review.Thread // the local threads, as reopened here
+	var lines map[review.ThreadID]*review.Thread // the local threads, as reopened here
 	for _, r := range rps {
 		if r.State != review.ReplyPosted || r.OnPending == review.NotPending || r.PostedNodeID == "" {
 			continue
@@ -376,7 +378,7 @@ func (p *syncPlan) planPending(threads []review.Thread, rps []review.GHReply, re
 			// read: it is left to the next sync.
 			p.write(syncOp{kind: syncSetReplyPending, id: r.ID, pending: review.GonePending, at: now})
 			if lines == nil {
-				lines = map[string]*review.Thread{}
+				lines = map[review.ThreadID]*review.Thread{}
 				for _, th := range threads {
 					if !th.IsGitHub() {
 						lines[th.ID] = &th
@@ -392,7 +394,7 @@ func (p *syncPlan) planPending(threads []review.Thread, rps []review.GHReply, re
 // comment r, stacked on the pending review, never reached (#43): sending it resolved the
 // thread, and a resolved one takes no new draft, so the comment could not be written again.
 // lines are the change's local threads.
-func (p *syncPlan) reopenGoneLine(lines map[string]*review.Thread, r review.GHReply, now time.Time) {
+func (p *syncPlan) reopenGoneLine(lines map[review.ThreadID]*review.Thread, r review.GHReply, now time.Time) {
 	th, ok := lines[r.ThreadID]
 	if !ok || th.Anchor == nil || th.ChangeID != r.ChangeID || th.State != review.ThreadResolved {
 		return
@@ -407,8 +409,8 @@ func (p *syncPlan) reopenGoneLine(lines map[string]*review.Thread, r review.GHRe
 // outbox added it after the reading began or it is a reply sent from here (posted); a
 // GitHub comment in a local thread is removed. ths are the threads as the sync left them,
 // byThread their comments as read before it (the ones it adds are all read).
-func (p *syncPlan) planGone(ths []review.Thread, byThread map[string][]review.Comment, posted map[string]bool,
-	seen map[string]bool, readComments map[string]map[string]bool, readAt, now time.Time) {
+func (p *syncPlan) planGone(ths []review.Thread, byThread map[review.ThreadID][]review.Comment, posted map[string]bool,
+	seen map[string]bool, readComments map[review.ThreadID]map[string]bool, readAt, now time.Time) {
 	for _, th := range ths {
 		if !th.IsGitHub() || th.GH.Subject == review.SubjectConversation || th.GH.NodeID == "" || seen[th.GH.NodeID] {
 			continue
@@ -440,7 +442,7 @@ func (p *syncPlan) planGone(ths []review.Thread, byThread map[string][]review.Co
 			if th.IsGitHub() && posted[cm.GH.NodeID] {
 				continue
 			}
-			p.write(syncOp{kind: syncDeleteComment, id: cm.ID})
+			p.write(syncOp{kind: syncDeleteComment, cmID: cm.ID})
 		}
 	}
 }

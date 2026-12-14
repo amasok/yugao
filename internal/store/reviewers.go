@@ -34,7 +34,12 @@ func readProposed(s string) (names []string, unread bool) {
 // ProposedReviewers are change id's proposals as stored (not checked yet: the use case
 // checks them with review.FilterReviewers). unread: the stored value was not read (larger
 // than review.MaxProposedBytes, or not a list of strings); none is used then.
-func (t *ReadTx) ProposedReviewers(id string) (names []string, unread bool, err error) {
+func (t *ReadTx) ProposedReviewers(id review.ChangeID) (names []string, unread bool, err error) {
+	return t.proposedReviewers(string(id))
+}
+
+// proposedReviewers is ProposedReviewers of the change id an outbox operation names.
+func (t *ReadTx) proposedReviewers(id string) (names []string, unread bool, err error) {
 	var s string
 	if err := t.tx.QueryRowContext(t.ctx, `SELECT proposed_reviewers FROM changes WHERE id = ?`, id).Scan(&s); err != nil {
 		return nil, false, notFound(err)
@@ -45,7 +50,7 @@ func (t *ReadTx) ProposedReviewers(id string) (names []string, unread bool, err 
 
 // SetProposedReviewers replaces change id's proposals with names (checked by the caller:
 // review.ParseReviewers' names, in lower case). An empty list takes them away.
-func (t *Tx) SetProposedReviewers(id string, names []string, now time.Time) error {
+func (t *Tx) SetProposedReviewers(id review.ChangeID, names []string, now time.Time) error {
 	if names == nil {
 		names = []string{}
 	}
@@ -64,7 +69,7 @@ func (t *Tx) SetProposedReviewers(id string, names []string, now time.Time) erro
 // is now done asked, has one of them (design.md 2.2: a proposal is used once). Proposals
 // that cannot be read are emptied too.
 func (t *Tx) useProposals(id string, asked []string) error {
-	names, unread, err := t.ProposedReviewers(id)
+	names, unread, err := t.proposedReviewers(id)
 	if err != nil {
 		return err
 	}

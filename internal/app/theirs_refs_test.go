@@ -24,7 +24,7 @@ func TestTheirsCloseLeavesRefsWhileLocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.review.Close(ctx, pubUser, a.ID); err != nil {
+	if err := f.review.Close(ctx, pubUser, string(a.ID)); err != nil {
 		unlock()
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestTheirsKeepRefsWaitForTheLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.sync.SyncPR(ctx, pubUser, c.ID, SyncOptions{Force: true})
+	_, err = f.sync.SyncPR(ctx, pubUser, string(c.ID), SyncOptions{Force: true})
 	got := f.rgit.kept(2, c.HeadOID)
 	unlock()
 	if err != nil {
@@ -59,7 +59,7 @@ func TestTheirsKeepRefsWaitForTheLock(t *testing.T) {
 	if got {
 		t.Error("keep ref written while the send lock was held")
 	}
-	f.syncTheirs(t, c.ID)
+	f.syncTheirs(t, string(c.ID))
 	if !f.rgit.kept(2, c.HeadOID) {
 		t.Error("the head is not kept by the sync after the lock was let go")
 	}
@@ -135,7 +135,7 @@ func TestAttackTheirsCloseLockedThenSyncDropsRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.review.Close(ctx, pubUser, c.ID); err != nil {
+	if err := f.review.Close(ctx, pubUser, string(c.ID)); err != nil {
 		unlock()
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestAttackTheirsCloseLockedThenSyncDropsRefs(t *testing.T) {
 	// The same through a sync: refs of #2 written again (as a start that failed after its
 	// fetch would leave them) go with the next sync of #3.
 	f.rgit.lie(2, f.head, "")
-	f.syncTheirs(t, d.ID)
+	f.syncTheirs(t, string(d.ID))
 	if f.rgit.refsOf(2) {
 		t.Error("refs with no open change left after the sync")
 	}
@@ -172,7 +172,7 @@ func TestAttackTheirsCloseThenRestartKeepsLiveRefs(t *testing.T) {
 	ctx := context.Background()
 	f := newOthersFix(t)
 	a := f.startC(t)
-	if err := f.review.Close(ctx, pubUser, a.ID); err != nil {
+	if err := f.review.Close(ctx, pubUser, string(a.ID)); err != nil {
 		t.Fatal(err)
 	}
 	f.lockFree(t, "after a close")
@@ -184,7 +184,7 @@ func TestAttackTheirsCloseThenRestartKeepsLiveRefs(t *testing.T) {
 		t.Errorf("head ref = %q, want %s", got, f.head)
 	}
 	// Closing the already closed one again must not remove the live one's refs.
-	_ = f.review.Close(ctx, pubUser, a.ID)
+	_ = f.review.Close(ctx, pubUser, string(a.ID))
 	if got := f.rgit.head(2); got != f.head {
 		t.Errorf("closing the old change removed the live one's refs: %q", got)
 	}
@@ -202,10 +202,10 @@ func TestAttackTheirsCloseSyncStartRace(t *testing.T) {
 		var wg sync.WaitGroup
 		old := cur
 		wg.Add(3)
-		go func() { defer wg.Done(); _ = f.review.Close(ctx, pubUser, old.ID) }()
+		go func() { defer wg.Done(); _ = f.review.Close(ctx, pubUser, string(old.ID)) }()
 		go func() {
 			defer wg.Done()
-			_, _ = f.sync.SyncPR(ctx, pubUser, old.ID, SyncOptions{Force: true})
+			_, _ = f.sync.SyncPR(ctx, pubUser, string(old.ID), SyncOptions{Force: true})
 		}()
 		go func() { defer wg.Done(); _, _, _ = f.sync.StartTheirs(ctx, pubUser, 2, nil) }()
 		wg.Wait()

@@ -285,7 +285,7 @@ func openEmpty(t *testing.T, r *gitfixture.Repo, head string) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.change = c.ID
+	f.change = string(c.ID)
 	if f.tui, err = wire.Open(ctx, r.Dir, wire.WithEnv(f.env)); err != nil {
 		t.Fatal(err)
 	}

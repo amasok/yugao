@@ -32,7 +32,7 @@ func TestAttackCursorBoundToRangeAndThread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	th2 := th2s.ID
+	th2 := string(th2s.ID)
 	f.repo.Write("big1.txt", bigFile("one"))
 	f.repo.Commit("big one\n\nYugao-Thread: " + th1 + "\nYugao-Thread: " + th2)
 	f.repo.Write("big2.txt", bigFile("two"))

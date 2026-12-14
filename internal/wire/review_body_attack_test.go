@@ -63,7 +63,7 @@ func TestAttackEmptyConversationMCPAndCLI(t *testing.T) {
 	t.Parallel()
 	w := newTheirs(t)
 	c := w.start(t)
-	giveTheirs(t, w, c.ID)
+	giveTheirs(t, w, string(c.ID))
 	m := w.openMCP(t)
 	cs := connectMCP(t, &mcpserver.Server{Agent: m.Agent(), Version: "test"})
 	var listed struct {
@@ -97,10 +97,10 @@ func TestAttackEmptyConversationMCPAndCLI(t *testing.T) {
 	if err := root.ExecuteContext(ctx); err != nil {
 		t.Fatalf("cli: %v", err)
 	}
-	if _, _, err := w.s.Review.RequestReview(ctx, actor.AgentMCP("claude"), c.ID, "書きました"); err != nil {
+	if _, _, err := w.s.Review.RequestReview(ctx, actor.AgentMCP("claude"), string(c.ID), "書きました"); err != nil {
 		t.Fatal(err)
 	}
-	pv := w.prepareReview(t, c.ID)
+	pv := w.prepareReview(t, string(c.ID))
 	if pv.Body == nil || !pv.Body.CanSend || !strings.Contains(pv.Body.Body, "CLI の本文") {
 		t.Fatalf("body = %+v", pv.Body)
 	}
