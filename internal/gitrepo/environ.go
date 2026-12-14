@@ -84,6 +84,12 @@ var sameHistory = []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=" + noGra
 // one would show another tree than the one a push sends.
 var noReplaceArgs = []string{"-c", "core.useReplaceRefs=false", "-c", "core.commitGraph=false"}
 
+// objectsOnly is the extra variable (for runWith) of a Read git that reads its objects
+// from dir alone: the folder of checked copies Diff makes (ADR 0100), so that the
+// repository's objects folder, and any alternates, are not read (dropped already takes
+// the Env's GIT_ALTERNATE_OBJECT_DIRECTORIES out, and dir has no info/alternates).
+func objectsOnly(dir string) []string { return []string{"GIT_OBJECT_DIRECTORY=" + dir} }
+
 // adds are what each Policy puts after the Env's variables, in this order.
 var adds = map[Policy][]string{
 	// GIT_NO_LAZY_FETCH (git 2.44 and later) and GIT_ALLOW_PROTOCOL=none keep a read in a
