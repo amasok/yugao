@@ -267,7 +267,7 @@ func TestBareWorktreeStoreStates(t *testing.T) {
 		v.withStore(t)
 		db := filepath.Join(v.storeDir(), "yugao.db")
 		setStoreVersion(t, db, wire.StoreVersion()-1)
-		execStore(t, db, "ALTER TABLE changes DROP COLUMN head_repo")
+		execStore(t, db, undoLastMigration)
 		r := startCross(t, v.options())
 		r.waitFor(filepath.Base(v.b.Dir))
 		r.firstRowEnter(v.b.Dir)

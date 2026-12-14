@@ -240,6 +240,15 @@ func sumFile(t *testing.T, path string) string {
 	return hex.EncodeToString(s[:])
 }
 
+// undoLastMigration takes out of a store what the last migration (13, pr-edit) added, so
+// that one set to the version before migrates again: the proposals' table and the pull
+// request copy's title and body (its outbox, made again, is the same as before).
+const undoLastMigration = `DROP TABLE pr_edits;
+ALTER TABLE pr_snapshots DROP COLUMN title;
+ALTER TABLE pr_snapshots DROP COLUMN body;
+ALTER TABLE pr_snapshots DROP COLUMN body_cut;
+ALTER TABLE pr_snapshots DROP COLUMN text_read`
+
 // The row of an older store: enter shows the confirmation; n changes nothing; y copies
 // it to backups/, migrates it and opens the repository's list (design.md 8.5).
 func TestCrossMigratesAfterConfirming(t *testing.T) {
@@ -247,8 +256,7 @@ func TestCrossMigratesAfterConfirming(t *testing.T) {
 	cf := newCrossFolder(t)
 	want := wire.StoreVersion()
 	cf.setVersion(t, want-1)
-	// The last migration adds a column to changes: a store of the version before has none.
-	cf.exec(t, "ALTER TABLE changes DROP COLUMN head_repo")
+	cf.exec(t, undoLastMigration)
 	// The copies taken while the fixture's store was made are not the test's.
 	if err := os.RemoveAll(filepath.Join(cf.f.repo.Dir, ".git", "yugao", "backups")); err != nil {
 		t.Fatal(err)
