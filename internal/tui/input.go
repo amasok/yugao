@@ -44,7 +44,7 @@ type inputState struct {
 	change  string        // inDescription: the change
 	header  string        // where it is written ("" for a comment)
 	ask     app.AskTarget // inAsk: what is asked about (title says it)
-	// fromAsk is the question whose answer the reply was opened with (d on scrAsk; 0: none):
+	// fromAsk is the question whose answer the reply was opened with (d on the answer's screen; 0: none):
 	// once saved, the answer's screen closes.
 	fromAsk int
 	ta      textarea.Model

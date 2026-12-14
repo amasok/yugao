@@ -15,14 +15,12 @@ import (
 // it opens only when what the sync it runs reads says the pull request may be merged, and
 // keeps what GitHub gave in memory; 1/2/3 choose the method, y approves and sends.
 
-// mergeView is the screen to merge (a screenView, view.go).
+// mergeView is the screen to merge (a view, view.go).
 type mergeView struct {
 	pv   readmodel.MergePreview
 	busy bool // approving
 	off  int
 }
-
-func (*mergeView) id() screen { return scrMerge }
 
 type (
 	mergePrepMsg struct {
@@ -61,13 +59,13 @@ func (m *Model) gotMergePrep(msg mergePrepMsg) tea.Cmd {
 		return nil
 	}
 	if msg.err != nil {
-		if m.cur() == scrMerge {
+		if onTop[*mergeView](m) {
 			m.pop()
 		}
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	if m.cur() == scrMerge {
+	if onTop[*mergeView](m) {
 		m.stack[len(m.stack)-1] = &mergeView{pv: msg.pv} // read again: the screen starts over
 	} else {
 		m.pushView(&mergeView{pv: msg.pv})

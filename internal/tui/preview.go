@@ -28,7 +28,7 @@ const (
 
 const noLineComment = "差分と重ならないブロックには行のコメントを付けられません。全体のコメントは C"
 
-// previewView is the preview screen (a screenView, an mdView and an underView, view.go): its
+// previewView is the preview screen (a view, an mdView and an underView, view.go): its
 // file and place. The Model keeps the open change's one (Model.pview), so that p opens it
 // where it was left when it shows the same file; another file, or another change, clears it
 // in place (the pointer stays, so that every preview screen on the stack is this one).
@@ -62,8 +62,6 @@ type previewView struct {
 	marks []blockMark
 	bw    int // the width blocks are drawn at
 }
-
-func (*previewView) id() screen { return scrPreview }
 
 // showsMD: the preview draws its blocks as Markdown, under an input too.
 func (*previewView) showsMD(*Model) bool { return true }
@@ -420,7 +418,7 @@ func (p *previewView) build(m *Model) {
 		return
 	}
 	w := max(m.width, 20)
-	raw := m.rawMD(scrPreview)
+	raw := rawMD[*previewView](m)
 	p.bw = max(w-5, 10)
 	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.opt.Theme); tk != p.textKey || p.text == nil {
 		p.textKey, p.text = tk, map[int]blockText{}
@@ -686,7 +684,7 @@ func (p *previewView) key(m *Model, s string) tea.Cmd {
 		p.backToDiff(m)
 		return nil
 	case "m":
-		m.toggleRaw(scrPreview)
+		toggleRaw[*previewView](m)
 		return nil
 	case "C":
 		return m.openWholeComment()
@@ -772,7 +770,7 @@ func (p *previewView) key(m *Model, s string) tea.Cmd {
 // block (or the thread) under the cursor.
 func (p *previewView) backToDiff(m *Model) {
 	m.pop()
-	if m.cur() != scrDiff || p.doc == nil || m.diff == nil {
+	if !onTop[*diffView](m) || p.doc == nil || m.diff == nil {
 		return
 	}
 	for i, f := range m.diff.Files {

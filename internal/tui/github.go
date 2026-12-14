@@ -159,7 +159,7 @@ func (m *Model) dueSyncs() tea.Cmd {
 		every := syncEvery
 		// Every 30 seconds only while its overview is open and its checks run, or GitHub is
 		// still working out whether it may be merged (design.md 5.5).
-		open := m.ov != nil && m.ov.ID == it.ID && m.cur() == scrOverview
+		open := m.ov != nil && m.ov.ID == it.ID && onTop[*overviewView](m)
 		if open && (it.GH.ChecksState == "PENDING" || it.GH.ChecksState == "EXPECTED" || it.GH.MergeState == "UNKNOWN") {
 			every = syncEveryPending
 		}

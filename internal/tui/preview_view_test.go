@@ -17,7 +17,7 @@ func TestPreviewViewLines(t *testing.T) {
 	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{{Path: "a.md", Status: "modified"}})
 	var none previewView
-	var sv screenView = &none
+	var sv view = &none
 	var uv underView = &none
 	var mv mdView = &none
 	if got := sv.title(m); got != "プレビュー" {

@@ -16,7 +16,7 @@ import (
 // sync it runs when it opens read is kept here; only the user picks the kind of the review (v)
 // and approves it (y). space puts a line comment or the body in or out (only here).
 
-// reviewSendView is the screen to send the review (a screenView, an mdView and a
+// reviewSendView is the screen to send the review (a view, an mdView and a
 // draftView, view.go): its state goes with it when it closes.
 type reviewSendView struct {
 	pv      readmodel.ReviewPreview
@@ -47,8 +47,6 @@ type (
 
 // rows are the rows the cursor moves over: the body (-1), the line comments (0 to
 // len(Lines)-1), then the replies and the resolves (design-review.md 4.3), numbered on.
-func (*reviewSendView) id() screen { return scrReviewSend }
-
 func (s *reviewSendView) rows() []int {
 	var out []int
 	if s.pv.Body != nil {

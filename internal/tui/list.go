@@ -23,8 +23,6 @@ type listView struct {
 	showClosed bool
 }
 
-func (*listView) id() screen { return scrList }
-
 // theList is the list on the stack (its bottom; nil: none, on a test's stack).
 func (m *Model) theList() *listView { return viewOf[*listView](m) }
 

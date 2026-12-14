@@ -83,30 +83,6 @@ type Options struct {
 	LocalBase, LocalBaseMark string
 }
 
-// screen is one of the TUI's screens.
-type screen int
-
-const (
-	scrList screen = iota
-	scrOverview
-	scrDiff
-	scrFiles
-	scrThreads
-	scrThread
-	scrPreview
-	scrPublish     // the confirmation screen (design.md 3.7)
-	scrFastForward // the fast-forward's screen (design.md 5.7)
-	scrResponse    // a GitHub thread's response screen (design.md 5.3)
-	scrSend        // the screen to send the replies (design.md 5.4)
-	scrMerge       // the screen to merge (design.md 5.5)
-	// scrReviewSend is the screen to send the review of another person's pull request
-	// (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
-	scrReviewSend
-	// scrAsk is the question to the agent of [agent]: waiting, then its answer
-	// (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章, agentask.go).
-	scrAsk
-)
-
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
 // same model.
 type Model struct {
@@ -233,16 +209,11 @@ func (m *Model) openWebKeys() tea.Cmd {
 	return cmd
 }
 
-func (m *Model) cur() screen { return m.top().id() }
-
-// push opens the legacy screen s on top (a screenView opens with pushView).
-func (m *Model) push(s screen) { m.pushView(legacy(s)) }
-
 func (m *Model) pop() {
 	if len(m.stack) > 1 {
 		m.stack = m.stack[:len(m.stack)-1]
 	}
-	if m.cur() == scrList {
+	if onTop[*listView](m) {
 		m.changeID, m.ov = "", nil
 	}
 }
@@ -687,15 +658,12 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		// The approved operations are sent after the change is read again (design.md 7.3).
 		// A published change's pull request is read again too.
 		var sync tea.Cmd
-		if m.ov != nil && m.cur() != scrList && m.ov.State == "published" && m.ov.GH != nil && !m.ov.GH.LinkUnverified {
+		if m.ov != nil && !onTop[*listView](m) && m.ov.State == "published" && m.ov.GH != nil && !m.ov.GH.LinkUnverified {
 			sync = m.syncChange(m.ov.ID, false)
 		}
 		return tea.Batch(m.refreshThen(func(m *Model) tea.Cmd { return m.send() }), sync)
 	}
-	if v, ok := m.top().(screenView); ok {
-		return v.key(m, s)
-	}
-	return nil
+	return m.top().key(m, s)
 }
 
 // confirmState is a yes/no question in the footer.

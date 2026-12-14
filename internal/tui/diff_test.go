@@ -149,7 +149,7 @@ func TestThreadsInDiff(t *testing.T) {
 	// ] goes to the next thread and enter opens it.
 	press(m, "g", "]", "]", "enter")
 	if tv, ok := m.top().(*threadView); !ok || tv.thread != "th_LEFT0000003" {
-		t.Fatalf("screen %v top %#v", m.cur(), m.top())
+		t.Fatalf("top %#v", m.top())
 	}
 }
 

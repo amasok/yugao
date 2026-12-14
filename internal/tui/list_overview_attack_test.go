@@ -45,7 +45,7 @@ func TestAttackAtTopMatrix(t *testing.T) {
 		{"others", func(m *Model) { m.others = &othersPick{} }, false},
 		{"web keys", func(m *Model) { m.wk = &webKeys{} }, false},
 		{"overview on top", func(m *Model) { m.pushView(newOverviewView()) }, false},
-		{"empty stack of legacy list", func(m *Model) { m.stack = []view{legacy(scrList)} }, false},
+		{"no list on the stack", func(m *Model) { m.stack = []view{newOverviewView()} }, false},
 	}
 	for _, tc := range cases {
 		m := boardModel(2)
@@ -389,7 +389,7 @@ func TestAttackOverviewShowsMD(t *testing.T) {
 	// m toggles the raw drawing of the overview, and stays on after a re-open.
 	m2 := ovAttackModel(1)
 	press(m2, "m")
-	if !m2.rawMD(scrOverview) {
+	if !rawMD[*overviewView](m2) {
 		t.Error("m did not switch to raw")
 	}
 }
@@ -409,8 +409,8 @@ func TestAttackLoadingOverviewKeys(t *testing.T) {
 	}
 	for _, k := range []string{"j", "k", "enter", "n", "d", "t", "C", "s", "T", "X", "P", "S", "M", "F", "L", "g", "A", "x", "r", "o", "c", "m"} {
 		m.key(keyMsg(k)) // no panic on a nil overview
-		if m.cur() != scrOverview && k != "d" && k != "t" && k != "A" {
-			t.Errorf("%s left the overview: %v", k, m.cur())
+		if !onTop[*overviewView](m) && k != "d" && k != "t" && k != "A" {
+			t.Errorf("%s left the overview: %T", k, m.top())
 		}
 		for len(m.stack) > 2 {
 			m.pop()
@@ -440,6 +440,6 @@ func TestAttackBoardShrinks(t *testing.T) {
 		t.Errorf("cursor = %d", c)
 	}
 	_ = m.render()
-	m2 := &Model{width: 80, height: 20, stack: stackOf(scrOverview)}
+	m2 := &Model{width: 80, height: 20, stack: []view{newOverviewView()}}
 	m2.gotBoard(m.board) // no list on the stack
 }

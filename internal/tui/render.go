@@ -484,27 +484,14 @@ func (m *Model) render() string {
 	if m.others != nil {
 		return m.renderOthers()
 	}
-	if v, ok := m.top().(screenView); ok {
-		return m.renderView(v)
-	}
-	// A legacy screen left on a test's stack: the list, as before the screens moved.
-	l := m.theList()
-	if l == nil {
-		l = &listView{}
-	}
-	return m.renderView(l)
+	return m.renderView(m.top())
 }
 
 // helpLines are the keys of a screen (design.md 3.8); ask is A's ("A 相談 (claude)").
 func helpLines(m *Model, v view, ask string) []string {
 	common := []string{" どこでも   ? ヘルプ  q 戻る (一覧では終わる)  ctrl+r 読み直す  ctrl+c 終わる", ""}
-	var lines []string
-	s := v.id()
-	if sv, ok := v.(screenView); ok {
-		lines = sv.help(m)
-	}
-	switch s {
-	case scrOverview, scrDiff, scrThread, scrResponse:
+	lines := v.help(m)
+	if _, ok := v.(agentView); ok {
 		lines = append(lines, " 相談       "+ask+": 変更全体 (概要)・差分の行や V の範囲・スレッドについてエージェントに聞く (答えは画面に出すだけ)")
 	}
 	lines = append(lines, " 入力欄     ctrl+s 保存 (相談では送る)  ctrl+e $EDITOR  ctrl+p 整形の確認 / 入力に戻る  esc やめる")

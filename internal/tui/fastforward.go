@@ -16,14 +16,12 @@ import (
 // in, where to, from where, what runs); y takes them in. When it cannot be done, the
 // screen shows why and what to do by hand instead.
 
-// ffView is the fast-forward's screen (a screenView, view.go).
+// ffView is the fast-forward's screen (a view, view.go).
 type ffView struct {
 	pv   readmodel.FFPreview
 	off  int
 	busy bool // taking the commits in
 }
-
-func (*ffView) id() screen { return scrFastForward }
 
 type (
 	ffPrepMsg struct {
@@ -69,13 +67,13 @@ func (m *Model) gotFFPrep(msg ffPrepMsg) tea.Cmd {
 		return nil
 	}
 	if msg.err != nil {
-		if m.cur() == scrFastForward {
+		if onTop[*ffView](m) {
 			m.pop()
 		}
 		m.setErr(msg.err)
 		return nil
 	}
-	if m.cur() == scrFastForward {
+	if onTop[*ffView](m) {
 		m.stack[len(m.stack)-1] = &ffView{pv: msg.pv} // read again: the screen starts over
 	} else {
 		m.pushView(&ffView{pv: msg.pv})

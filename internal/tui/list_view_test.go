@@ -19,7 +19,7 @@ func TestListViewLines(t *testing.T) {
 	m.opt.Now = time.Now
 	m.board[0].Repo = "octo/hello"
 	m.board[2].Turn = "agent"
-	var sv screenView = m.theList()
+	var sv view = m.theList()
 	if got := sv.title(m); !strings.Contains(got, "yugao ─ レビュー (octo/hello)") || !strings.Contains(got, "あなたの番 2 ・ エージェントの番 1") {
 		t.Errorf("title = %q", got)
 	}
@@ -58,7 +58,7 @@ func TestListViewLines(t *testing.T) {
 		t.Error("no filter is not at the top")
 	}
 
-	empty := &Model{width: 100, height: 30, stack: stackOf(scrList), opt: Options{Now: time.Now}}
+	empty := &Model{width: 100, height: 30, stack: []view{&listView{}}, opt: Options{Now: time.Now}}
 	if ls := empty.theList().lines(empty, 100, 10); len(ls) != 1 || ls[0] != " 読み込み中…" {
 		t.Errorf("before the board = %q", ls)
 	}
@@ -119,7 +119,7 @@ func TestOverviewViewLines(t *testing.T) {
 	m := New(context.Background(), Options{Poll: -1})
 	m.width, m.height = 100, 40
 	o := m.oview
-	var sv screenView = o
+	var sv view = o
 	var mv mdView = o
 	if got := sv.title(m); got != "読み込み中…" {
 		t.Errorf("title while loading = %q", got)
@@ -159,7 +159,7 @@ func TestOverviewViewOpen(t *testing.T) {
 	m := New(context.Background(), Options{Poll: -1})
 	o := m.oview
 	m.open("chg_a")
-	if m.top() != view(o) || m.cur() != scrOverview {
+	if m.top() != view(o) || !onTop[*overviewView](m) {
 		t.Fatalf("opened %v", m.top())
 	}
 	o.off, o.sel = 5, 2
@@ -201,17 +201,36 @@ func TestOverviewReadClampsSelection(t *testing.T) {
 	}
 }
 
-// stackOf makes the list and the overview as views.
-func TestStackOfMovedScreens(t *testing.T) {
+// onTop compares the screen on show by its type, whatever is under it.
+func TestOnTopByType(t *testing.T) {
 	t.Parallel()
-	s := stackOf(scrList, scrOverview, scrDiff)
-	if _, ok := s[0].(*listView); !ok {
-		t.Errorf("list = %T", s[0])
+	m := &Model{stack: []view{&listView{}, newOverviewView()}}
+	if !onTop[*overviewView](m) || onTop[*listView](m) || onTop[*diffView](m) {
+		t.Errorf("overview on top: overview %v list %v diff %v", onTop[*overviewView](m), onTop[*listView](m), onTop[*diffView](m))
 	}
-	if o, ok := s[1].(*overviewView); !ok || o.selLine != -1 {
-		t.Errorf("overview = %#v", s[1])
+	m.pop()
+	if !onTop[*listView](m) || onTop[*overviewView](m) {
+		t.Errorf("after pop: %T", m.top())
 	}
-	if s[2] != view(legacy(scrDiff)) {
-		t.Errorf("diff = %#v", s[2])
+}
+
+// The help shows the line of 相談 (A) on the overview, the diff, a thread and a response
+// only: the screens that are agentViews.
+func TestHelpAskLineByScreen(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		v    view
+		asks bool
+	}{
+		{&listView{}, false}, {newOverviewView(), true}, {newDiffView(), true}, {&filesView{}, false},
+		{&threadsView{}, false}, {&threadView{}, true}, {&responseView{}, true}, {&previewView{}, false},
+		{&pubView{}, false}, {&ffView{}, false}, {&sendView{}, false}, {&mergeView{}, false},
+		{&reviewSendView{}, false}, {&askView{}, false},
+	} {
+		m := &Model{width: 100, height: 30, opt: Options{Now: time.Now}, stack: []view{&listView{}, tc.v}}
+		help := strings.Join(helpLines(m, tc.v, "A 相談"), "\n")
+		if got := strings.Contains(help, " 相談       A 相談: "); got != tc.asks {
+			t.Errorf("%T: the line of 相談 %v, want %v", tc.v, got, tc.asks)
+		}
 	}
 }

@@ -397,7 +397,7 @@ func TestPreviewSmallAndEmpty(t *testing.T) {
 				for _, k := range []string{"j", "k", "g", "G", "ctrl+d", "ctrl+u", "]", "[", "enter", "m", "m", "c", "esc", "C", "esc", "q", "p", "q"} {
 					press(m, k)
 					_ = screenOf(m)
-					if m.cur() == scrPreview || m.cur() == scrDiff {
+					if onTop[*previewView](m) || onTop[*diffView](m) {
 						continue
 					}
 					break

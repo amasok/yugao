@@ -165,8 +165,8 @@ func TestPreviewOnlyForMarkdown(t *testing.T) {
 		t.Error("p is offered for a.go")
 	}
 	m.key(keyMsg("p"))
-	if m.cur() != scrDiff || !strings.Contains(m.status, ".md・.markdown") {
-		t.Errorf("p on a.go: screen %v, status %q", m.cur(), m.status)
+	if !onTop[*diffView](m) || !strings.Contains(m.status, ".md・.markdown") {
+		t.Errorf("p on a.go: screen %T, status %q", m.top(), m.status)
 	}
 }
 

@@ -40,7 +40,7 @@ func theirsThread(th readmodel.Thread) bool {
 	return th.GitHub != nil && th.GitHub.Theirs && th.GitHub.Subject != string(review.SubjectConversation)
 }
 
-// responseView is the response screen (a screenView, an mdView and an underView, view.go):
+// responseView is the response screen (a view, an mdView, an underView and an agentView, view.go):
 // the thread, the section, the scroll and what is read for the thread.
 type responseView struct {
 	thread  string // the thread
@@ -54,7 +54,7 @@ type responseView struct {
 	origin  *readmodel.OriginCode // the code the thread was made on (nil while it is read)
 }
 
-func (*responseView) id() screen { return scrResponse }
+func (*responseView) asksAgent() {}
 
 func (*responseView) showsMD(*Model) bool { return true }
 
@@ -410,7 +410,7 @@ func box(on bool) string {
 // respLines are the response screen's body; it notes where each section starts.
 func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string {
 	var out []string
-	raw := m.rawMD(scrResponse)
+	raw := rawMD[*responseView](m)
 	head := func(sec int, title string) {
 		rv.starts[sec] = len(out)
 		mark := "─"
@@ -699,7 +699,7 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		rv.off = 1 << 30
 		return nil
 	case "m":
-		m.toggleRaw(scrResponse)
+		toggleRaw[*responseView](m)
 		return nil
 	case "]":
 		return rv.step(m, 1)

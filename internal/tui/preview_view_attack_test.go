@@ -220,7 +220,7 @@ func TestPreviewViewRawToggle(t *testing.T) {
 	m := fakePreview(t, "base\n", "# Title\n\n**bold**\n")
 	drawn := screenOf(m)
 	press(m, "m")
-	if !m.rawMD(scrPreview) || m.rawMD(scrDiff) {
+	if !rawMD[*previewView](m) || rawMD[*diffView](m) {
 		t.Fatal("m did not switch the preview alone")
 	}
 	raw := screenOf(m)
@@ -228,7 +228,7 @@ func TestPreviewViewRawToggle(t *testing.T) {
 		t.Errorf("raw screen:\n%s", raw)
 	}
 	press(m, "m")
-	if m.rawMD(scrPreview) {
+	if rawMD[*previewView](m) {
 		t.Errorf("m twice left the preview raw (first drawing:\n%s)", drawn)
 	}
 }

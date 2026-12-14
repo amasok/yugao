@@ -33,8 +33,8 @@ func TestFix43AttackFailedReadAgainLeavesNoLoading(t *testing.T) {
 	m := sendModel()
 	m.prepareRespond(false, "")
 	m.gotRespPrep(respPrepMsg{id: "c1", err: errors.New("offline")})
-	if sendOf(m) != nil || m.cur() == scrSend {
-		t.Fatalf("screen still there after the failure: snd %v cur %v", sendOf(m), m.cur())
+	if sendOf(m) != nil || onTop[*sendView](m) {
+		t.Fatalf("screen still there after the failure: snd %v cur %T", sendOf(m), m.top())
 	}
 	m.gotRespPrep(respPrepMsg{id: "c1", pv: readmodel.RespondPreview{ChangeID: "c1"}})
 	if sendOf(m) == nil || sendOf(m).loading {
@@ -44,7 +44,7 @@ func TestFix43AttackFailedReadAgainLeavesNoLoading(t *testing.T) {
 	r := reviewModel43()
 	r.prepareReview(false, "")
 	r.gotReviewPrep(reviewPrepMsg{id: "c1", err: errors.New("offline")})
-	if reviewSendOf(r) != nil || r.cur() == scrReviewSend {
+	if reviewSendOf(r) != nil || onTop[*reviewSendView](r) {
 		t.Fatal("review screen still there after the failure")
 	}
 	r.gotReviewPrep(reviewPrepMsg{id: "c1", pv: reviewPV()})
