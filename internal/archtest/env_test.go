@@ -615,7 +615,9 @@ var serialTests = map[string]map[string]string{
 		"TestPRRefOIDs":                  "newPR: TMPDIR and RedirectForTests",
 		"TestPRRefOIDsRefusesBadNumbers": "newPR: TMPDIR and RedirectForTests",
 		// It lowers the package's limits of the object check (checkObjects, checkBytes).
-		"TestCheckLimitsRefuse": "the object check's limits lowered",
+		"TestCheckLimitsRefuse":             "the object check's limits lowered",
+		"TestAttackCheckLimitsBoundary":     "the object check's limits lowered",
+		"TestAttackListingPastLimitRefused": "the object check's limits lowered",
 	},
 	"internal/mcpserver": {
 		// The default language (i18n.SetDefaultForTests: a server's zero Lang follows it).
