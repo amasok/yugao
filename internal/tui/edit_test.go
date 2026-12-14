@@ -112,7 +112,6 @@ func openEdit(t *testing.T, m *Model) {
 	m.gotEditPrep(msg)
 }
 
-
 func editOf(m *Model) *editView { return viewOf[*editView](m) }
 
 func TestEditScreenOpensOnE(t *testing.T) {
