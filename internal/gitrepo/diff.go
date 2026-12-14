@@ -29,7 +29,7 @@ func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, erro
 	if !review.ValidOID(base) || !review.ValidOID(head) {
 		return nil, i18n.Errorf(tBadOID)
 	}
-	store, done, err := r.checkedStore(ctx, base, head)
+	gitDir, done, err := r.checkedStore(ctx, base, head)
 	if errors.Is(err, ErrCheckTooLarge) {
 		return nil, diffCheckTooLarge{}
 	}
@@ -37,10 +37,14 @@ func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, erro
 		return nil, err
 	}
 	defer done()
-	// The repository's objects folder (and its alternates) are not read: only the checked
-	// copies are.
-	out, err := runWith(ctx, r.env, r.common, maxDiffOutput, objectsOnly(store),
-		"--git-dir="+r.common, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--unified=3",
+	// The repository is not read (its objects folder and alternates, its settings, its
+	// info/attributes, index and working tree): only the checked copies, in a repository
+	// of yugao's own. No attributes are read at all (noAttributes, core.attributesFile):
+	// one that says "-diff", "binary" or "diff=<driver>" would show a text file's change as
+	// "Binary files differ", so that it would be approved unseen.
+	out, err := runWith(ctx, r.env, gitDir, maxDiffOutput, noAttributes(len(base) == 64),
+		"--git-dir="+gitDir, "-c", "core.attributesFile="+os.DevNull,
+		"diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--unified=3",
 		"--src-prefix=a/", "--dst-prefix=b/", "--no-relative", "--submodule=short", "--ignore-submodules=none",
 		// The hunks as GitHub cuts them, whatever diff.interHunkContext, diff.algorithm and
 		// diff.indentHeuristic say; no order file (diff.orderFile could name a missing file
