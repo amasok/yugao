@@ -50,7 +50,7 @@ func TestFakeReadsDrawsList(t *testing.T) {
 		t.Fatal("a field not given is not nil")
 	}
 	press(m, "j")
-	if m.list.sel != "chg_2" {
-		t.Fatalf("j moved to %q, want chg_2", m.list.sel)
+	if m.theList().sel != "chg_2" {
+		t.Fatalf("j moved to %q, want chg_2", m.theList().sel)
 	}
 }

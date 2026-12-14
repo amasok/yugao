@@ -148,10 +148,6 @@ func (m *Model) showsMD() bool {
 	if v, ok := m.top().(mdView); ok {
 		return v.showsMD(m)
 	}
-	switch m.cur() {
-	case scrOverview:
-		return true
-	}
 	return false
 }
 

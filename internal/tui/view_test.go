@@ -67,7 +67,7 @@ func viewModel(t *testing.T, edit func(*Options)) (*Model, *fakeChange) {
 	m.changeID = c.ov.ID
 	ov, _ := q.Overview(context.Background(), me, c.ov.ID)
 	m.ov = &ov
-	m.push(scrOverview)
+	m.pushView(m.oview)
 	return m, c
 }
 

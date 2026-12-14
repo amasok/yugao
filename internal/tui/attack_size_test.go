@@ -64,7 +64,7 @@ func smallTerminals(t *testing.T, fit bool) {
 					m.Update(winSize(sz[0], sz[1]))
 					m.stack = stackOf(scrList)
 					if scr != scrList {
-						m.push(scrOverview)
+						m.pushView(m.oview)
 					}
 					if scr >= scrDiff {
 						m.pushView(m.dview)

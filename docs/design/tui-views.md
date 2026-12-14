@@ -25,7 +25,7 @@ TUI の画面は、列挙 `screen` と、`render`・`key`・`helpLines`・`shows
 | f (済) | 差分 (`scrDiff`) | 入力欄の下に出す行 (`underView`: `under(m, w, room)` を持つ別の interface。`renderInput` は上の画面がこれならその行を出す)。範囲・`diffState` を画面の値 (`diffView`) へ。閉じて開き直しても場所と範囲が残るように、`Model.dview` に今の変更の画面を 1 つ持ち、`d` とスレッドからの `F` はそれを積む (別の変更を開くと、ポインタはそのままで中身を初めに戻す。積み上げに残った差分の画面も、いつも `Model.dview`) |
 | g (済) | スレッド (`scrThread`)・対応 (`scrResponse`) | なし。`threadView`・`responseView` (どちらも `mdView`・`underView`) に、`Model.threadID`・`threadOf`・`resp` を移す。画面ごとにスレッドとスクロールを持つので、スレッドの画面の上に別のスレッドを開いて戻っても、下の画面は元のスレッドのまま。読み終わった知らせは、積み上げのどこにあっても頼んだ対応の画面へ届ける (元の位置のコードはそのスレッドの画面へ、修正の差分は `fixBusy` がその鍵の画面へ。`]` で別のスレッドに移った画面・閉じた画面には届かず捨てる)。入力欄を開いているときの `showsMD` は、上の画面が `underView` かつ `mdView` なら、その `showsMD` で決める。ヘルプの相談の行は、まだ `id()` で振り分ける (j で片付ける) |
 | h (済) | プレビュー (`scrPreview`) | なし。`Model.prev` を `previewView` (`mdView`・`underView`) にし、差分と同じく `Model.pview` に今の変更の画面を 1 つ持つ (同じファイルを開き直すと場所が残る。別のファイル・別の変更ではポインタはそのままで中身を初めに戻し、読みの番号は残して途中の読みを捨てる) |
-| i | 概要 (`scrOverview`)・一覧 (`scrList`) | 一覧の絞り込みのキー (`key` の前で受ける分)、`atTop` |
+| i (済) | 概要 (`scrOverview`)・一覧 (`scrList`) | 一覧の絞り込みのキー: `?`・`ctrl+r` より前にキーを受ける画面の印 (`grabView`: `grab(m, k) (tea.Cmd, bool)` を持つ別の interface。一覧は絞り込みを打っている間だけ受ける)。`atTop`: `Model.atTop` は上の画面が `*listView` で、その `atTop` (絞り込みがない) のときだけ。`Model.list` を `listView` (積み上げの底、`m.theList()`) にし、`Model.ovOff` と `gh.sel`・`selLine`・`selMoved` を `overviewView` (`mdView`) へ。差分と同じく `Model.oview` に今の変更の画面を 1 つ持つ (別の変更を開くと場所と選んだスレッドを初めに戻す)。概要を読み直したときの選んだスレッドの詰めは、積み上げの概要すべてに。`stackOf` は一覧と概要を画面の値で作る。これで移していない画面はなく、`legacy` はテストの積み上げだけに残る |
 | j | 片付け | 列挙 `screen`・`legacy`・`id()` を消し、`cur() ==` を型で比べる形にする |
 
 依存の少ない画面から移す。Markdown・入力欄と結び付く画面 (c・d・f) は、そのつど interface を 1 つ足す。足す interface は、使う画面が移る段で決める。

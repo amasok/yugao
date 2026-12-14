@@ -18,7 +18,7 @@ func diffModel(files []readmodel.DiffFile, threads ...readmodel.Thread) *Model {
 	m.ov = &readmodel.Overview{BoardItem: readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: "chg_x", Head: "feat/x", Base: "main", State: "open", Turn: "user"}},
 		Threads: threads}
 	m.diff = &readmodel.Diff{Files: files}
-	m.push(scrOverview)
+	m.pushView(m.oview)
 	m.pushView(m.dview)
 	m.dview.clamp(m)
 	return m

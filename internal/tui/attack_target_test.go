@@ -39,7 +39,7 @@ func realModel(t *testing.T, f *fixture) *Model {
 		t.Fatal(err)
 	}
 	m.diff = &d
-	m.push(scrOverview)
+	m.pushView(m.oview)
 	m.pushView(m.dview)
 	m.dview.clamp(m)
 	return m
