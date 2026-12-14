@@ -29,7 +29,7 @@ var openLoopback func(env.Env, string) error = browser.OpenLoopback
 var webStarted = func(*webui.Server) {}
 
 // webCommand is `yugao web` (openspec/changes/archive/2026-12-07-web-approval design.md 1 章, and
-// outside a repository the cross-repo one of openspec/changes/web-anywhere design.md 2 章):
+// outside a repository the cross-repo one of openspec/changes/archive/2026-12-15-web-anywhere design.md 2 章):
 // the approvals in the browser, each with the passkey's check.
 func webCommand(e env.Env) *cobra.Command {
 	var printURL, serve bool
@@ -132,7 +132,7 @@ func noBrowser(w io.Writer, err error) {
 	fmt.Fprintln(w, "yugao web: ブラウザを開けません ("+err.Error()+")。yugao web --print-url で URL を出して開いてください")
 }
 
-// runCrossWeb is `yugao web` outside a repository (openspec/changes/web-anywhere design.md 2
+// runCrossWeb is `yugao web` outside a repository (openspec/changes/archive/2026-12-15-web-anywhere design.md 2
 // 章): the registration's sections, a repository opened only when its section is.
 func runCrossWeb(ctx context.Context, cmd *cobra.Command, e env.Env, printURL bool, opts []wire.Option) error {
 	cw, err := wire.OpenCrossWeb(ctx, opts...)

@@ -53,7 +53,7 @@ func loopbackURL(rawURL string) bool {
 
 // loopbackPath reports whether u's path is / or a screen's /c/<scope>/<change>, cut as
 // every other reader cuts it (readmodel.ParseWebPath, of the escaped path: the scope's
-// one %2F, openspec/changes/web-anywhere design-open.md 6 章).
+// one %2F, openspec/changes/archive/2026-12-15-web-anywhere design-open.md 6 章).
 func loopbackPath(u *url.URL) bool {
 	if u.Path == "/" && u.RawPath == "" {
 		return true

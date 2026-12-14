@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// The cross-repo `yugao web`'s socket (openspec/changes/web-anywhere design-open.md 2 章):
+// The cross-repo `yugao web`'s socket (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2 章):
 // `yugao web open` and the MCP server ask the running web, on this computer, for a
 // screen's URL or to open it. The folder is 0700 and the user's own, the socket 0600, and
 // every connection's peer must be of the user's own uid: the real guard is the folder and

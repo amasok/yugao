@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// The socket's exchange (openspec/changes/web-anywhere design-open.md 2.3): one line of
+// The socket's exchange (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2.3): one line of
 // JSON asked, one line of JSON answered, then closed. Two operations only: url (a token
 // of the path, its URL returned) and open (the web's process opens the URL itself; the
 // caller gets whether it opened, never the URL).

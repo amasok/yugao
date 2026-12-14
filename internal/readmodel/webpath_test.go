@@ -7,7 +7,7 @@ import (
 )
 
 // ParseWebPath cuts a screen's path as WebPath made it, from its escaped form only
-// (openspec/changes/web-anywhere design-open.md 1 章).
+// (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 1 章).
 func TestParseWebPath(t *testing.T) {
 	t.Parallel()
 	id := "chg_" + strings.Repeat("0", 26)

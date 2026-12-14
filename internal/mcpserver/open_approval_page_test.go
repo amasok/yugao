@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// open_approval_page (openspec/changes/web-anywhere design-open.md 5 章): it asks the web to
+// open_approval_page (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 5 章): it asks the web to
 // open a screen's web_path of the server's repository (the socket's open only), returns
 // {"opened": true} and nothing of the URL, once a minute, only for a change waiting.
 

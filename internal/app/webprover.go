@@ -13,7 +13,7 @@ import (
 )
 
 // WebProver makes the passkey's challenges and their proofs for one `yugao web`
-// (openspec/changes/web-anywhere design.md 7.2): the passkeys' file, the source of
+// (openspec/changes/archive/2026-12-15-web-anywhere design.md 7.2): the passkeys' file, the source of
 // randomness and the challenges proved already. There is one a server: the cross-repo
 // `yugao web` shares it among every repository's Publish, so that one check raises the
 // sign count once and makes one proof.

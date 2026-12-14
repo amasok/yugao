@@ -43,7 +43,7 @@ type gate struct {
 
 	tokenMu   sync.Mutex
 	tokenUsed bool
-	// tokens are the one-time tokens of a path (openspec/changes/web-anywhere design-open.md
+	// tokens are the one-time tokens of a path (openspec/changes/archive/2026-12-15-web-anywhere design-open.md
 	// 3 章), by the SHA-256 of the token, in memory only; order is their making's order.
 	tokens map[[32]byte]tokenEntry
 	order  [][32]byte
@@ -183,7 +183,7 @@ func methodNotAllowed(w http.ResponseWriter, allow string) {
 	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 }
 
-// takeToken moves a token into the cookie, once (openspec/changes/web-anywhere
+// takeToken moves a token into the cookie, once (openspec/changes/archive/2026-12-15-web-anywhere
 // design-open.md 3 章): a token of a path is dropped from the table as it is looked up,
 // good or not, and must be used on its own path (compared escaped); the start's token is
 // of /. The browser is then sent to the path kept with the token (never one made of the
@@ -293,7 +293,7 @@ func (s *Server) handler() http.Handler {
 		path := r.URL.Path
 		switch {
 		case strings.HasPrefix(r.URL.EscapedPath(), "/c/"):
-			// A screen's own path (openspec/changes/web-anywhere design.md 6.1): the page,
+			// A screen's own path (openspec/changes/archive/2026-12-15-web-anywhere design.md 6.1): the page,
 			// which opens its section and the screen. Cut as every other reader cuts it,
 			// from the escaped path.
 			if _, _, err := readmodel.ParseWebPath(r.URL.EscapedPath()); err != nil || r.URL.RawQuery != "" {

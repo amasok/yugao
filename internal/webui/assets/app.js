@@ -1,7 +1,7 @@
 // yugao web: the page draws only with textContent (no HTML from text), and approves only
 // what the server's begin returned (openspec/changes/archive/2026-12-07-web-approval design-web.md).
 // Outside a repository, every registered repository is a section, opened when pressed
-// (openspec/changes/web-anywhere design.md 6 章); /c/<scope>/<change> opens its section and
+// (openspec/changes/archive/2026-12-15-web-anywhere design.md 6 章); /c/<scope>/<change> opens its section and
 // its screen.
 "use strict";
 

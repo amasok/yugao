@@ -21,7 +21,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// `yugao web open` (openspec/changes/web-anywhere design-open.md 1・4 章): a screen opened
+// `yugao web open` (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 1・4 章): a screen opened
 // in the running cross-repo web, through its socket; the web started first when none runs.
 
 // The codes of web open's own refusals (the socket's are webui's).

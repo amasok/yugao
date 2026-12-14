@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/webui"
 )
 
-// Attacks on `yugao web open` (openspec/changes/web-anywhere design-open.md 1・4 章): the
+// Attacks on `yugao web open` (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 1・4 章): the
 // exit codes, one line on stderr, nothing on stdout, no token anywhere but the URL asked.
 
 func oneLine(s string) bool { return strings.Count(s, "\n") == 1 && strings.HasSuffix(s, "\n") }

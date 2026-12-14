@@ -103,7 +103,7 @@ var scopeRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{
 
 // ParseWebPath is the scope and the change's id of a screen's path as WebPath makes it,
 // given escaped (URL.EscapedPath, never the decoded URL.Path): exactly /c/<scope>/<change>
-// (openspec/changes/web-anywhere design-open.md 1 章). The scope's element may hold one
+// (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 1 章). The scope's element may hold one
 // escape only, %2F upper case, between the owner and the name; the change's none. The
 // decoded scope must be an owner/name (not ending .git, its name not . or ..) and the
 // change an id of a change. Anything else (a query, a #, //, .., another escape, the scope

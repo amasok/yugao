@@ -1,6 +1,6 @@
 # ADR 0114: リポジトリの外の `yugao web` (横断の web) と、リポジトリをまたぐ 1 回の本人確認
 
-- 状態: 採用 (Issue #167 の後半の段 a、`openspec/changes/web-anywhere/`。設計は利用者が承認した)
+- 状態: 採用 (Issue #167 の後半の段 a、`openspec/changes/archive/2026-12-15-web-anywhere/`。設計は利用者が承認した)
 - 日付: 2026-12-15
 - 関係: [ADR 0111](0111-cross-repo-view.md) (の「利用者が開いていないリポジトリで git を動かさない」を、段を開いたときに限って緩めた)・[0112](0112-web-approval-with-user-verification.md) (の「対象は起動したリポジトリ 1 つ」と challenge の形を決め直した)・[0113](0113-global-registry-and-bare-worktrees.md)
 

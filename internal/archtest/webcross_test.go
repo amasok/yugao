@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// The cross-repo `yugao web` (openspec/changes/web-anywhere design.md 8 章): the registration,
+// The cross-repo `yugao web` (openspec/changes/archive/2026-12-15-web-anywhere design.md 8 章): the registration,
 // the locks and how a store is opened stay in the wiring (wire/web_cross.go); the browser's
 // server reaches the repositories through its port (webui.RepoSource) only, and imports
 // neither internal/workspace nor internal/store.

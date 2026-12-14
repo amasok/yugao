@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// This system has no socket of the cross-repo web (openspec/changes/web-anywhere
+// This system has no socket of the cross-repo web (openspec/changes/archive/2026-12-15-web-anywhere
 // design-open.md 2.1: Windows): `yugao web open` and open_approval_page are refused.
 
 // SocketsSupported reports whether this system has the socket.

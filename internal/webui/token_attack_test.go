@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Attacks on the one-time tokens of a path (openspec/changes/web-anywhere design-open.md
+// Attacks on the one-time tokens of a path (openspec/changes/archive/2026-12-15-web-anywhere design-open.md
 // 3 章): one use, the query's shape, the path's spelling, the table's bound, the idle stop.
 
 // Making tokens, however often, must not keep an unused server alive: design-open.md's

@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 )
 
-// The tests' prover of a Publish (openspec/changes/web-anywhere design.md 7.2): the
+// The tests' prover of a Publish (openspec/changes/archive/2026-12-15-web-anywhere design.md 7.2): the
 // server's one app.WebProver, given the passkeys a test sets with webCreds.
 
 var provers sync.Map // *app.Publish → *app.WebProver

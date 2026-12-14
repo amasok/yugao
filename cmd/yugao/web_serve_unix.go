@@ -19,7 +19,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The started web of `yugao web open` (openspec/changes/web-anywhere design-open.md 4 章 の
+// The started web of `yugao web open` (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 4 章 の
 // 2): `yugao web --serve`, in a new session, its standard files /dev/null, its log
 // web.log in the state folder, telling its start on fd 3.
 

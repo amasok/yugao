@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// open_approval_page (openspec/changes/web-anywhere design-open.md 5 章): the screen of a
+// open_approval_page (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 5 章): the screen of a
 // change of the server's repository, opened in the user's browser by the running
 // cross-repo `yugao web` itself, through its socket. The server never gets the URL or its
 // token; the agent cannot approve (the user's Touch ID is needed). It does not start a

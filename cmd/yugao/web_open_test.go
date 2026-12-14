@@ -25,7 +25,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// `yugao web open` (openspec/changes/web-anywhere design-open.md 1・4 章). The tests start
+// `yugao web open` (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 1・4 章). The tests start
 // no process: the web is `yugao web --serve` run in this process, and web open's start of
 // a web is swapped.
 

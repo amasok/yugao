@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The folders of the cross-repo `yugao web`'s socket and lock (openspec/changes/web-anywhere
+// The folders of the cross-repo `yugao web`'s socket and lock (openspec/changes/archive/2026-12-15-web-anywhere
 // design-open.md 2.1): the one rule of where they are, for the server, the wiring (the
 // lock) and the opener (`yugao web open`, the MCP server's open_approval_page).
 

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// The one-time tokens of a path (openspec/changes/web-anywhere design-open.md 3 章).
+// The one-time tokens of a path (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 3 章).
 
 const tokenTestPath = "/c/acme%2Fapi/" + crossChange
 

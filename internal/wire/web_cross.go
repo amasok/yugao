@@ -26,7 +26,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The cross-repo `yugao web` (openspec/changes/web-anywhere design.md 2〜5 章, ADR 0114):
+// The cross-repo `yugao web` (openspec/changes/archive/2026-12-15-web-anywhere design.md 2〜5 章, ADR 0114):
 // started outside a repository, it reads the registration's approvals only (as `approval
 // list` does: no git, no store made or migrated, no web.lock), and opens a repository
 // (its Services, its web.lock) only when the user opens its section. One cross-repo web

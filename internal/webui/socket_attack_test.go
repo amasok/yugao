@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// Attacks on the socket (openspec/changes/web-anywhere design-open.md 2 章).
+// Attacks on the socket (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2 章).
 
 // rawAsk sends b to the socket at p and returns the answer line ("" when it closed
 // without one) and how long it took.

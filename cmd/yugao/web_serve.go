@@ -21,7 +21,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// runServe is `yugao web --serve` (openspec/changes/web-anywhere design-open.md 4 章 の 2):
+// runServe is `yugao web --serve` (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 4 章 の 2):
 // the cross-repo web, whatever the folder it runs in, with no browser and no start's
 // token. Its start is told on fd 3 (ok, or one line "<code>: <words>") once its socket
 // listens; its log is web.log. No URL or token is written anywhere.

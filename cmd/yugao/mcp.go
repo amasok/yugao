@@ -15,7 +15,7 @@ import (
 )
 
 // errWebNotRunning is open_approval_page's words when no cross-repo web runs: it does not
-// start one (openspec/changes/web-anywhere design-open.md 5 章).
+// start one (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 5 章).
 var errWebNotRunning = errors.New("yugao web が動いていません。利用者に yugao web を起動してもらってください")
 
 // mcpOpenPage is open_approval_page's way to the running cross-repo web: its socket's open

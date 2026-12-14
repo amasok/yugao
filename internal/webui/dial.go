@@ -21,7 +21,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The opener's side of the socket (openspec/changes/web-anywhere design-open.md 2.2・2.3):
+// The opener's side of the socket (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2.2・2.3):
 // `yugao web open` and the MCP server. The folders of SocketDirs are tried in order, each
 // folder and socket checked as the server checks them, and the server's uid checked once
 // connected (a folder made again by someone else).

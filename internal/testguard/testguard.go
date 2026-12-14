@@ -106,7 +106,7 @@ func Setup() error {
 		}
 	}
 	// The user's runtime folder is not used either (the cross-repo yugao web's lock and
-	// socket, openspec/changes/web-anywhere design-open.md 2.1): a test that wants one sets
+	// socket, openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2.1): a test that wants one sets
 	// its own.
 	if err := os.Unsetenv(RuntimeVar); err != nil {
 		os.RemoveAll(tmp)

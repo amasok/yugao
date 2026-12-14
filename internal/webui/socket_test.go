@@ -23,7 +23,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The socket of the cross-repo web (openspec/changes/web-anywhere design-open.md 2 章).
+// The socket of the cross-repo web (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2 章).
 
 // sockEnv is an environment whose SocketDirs are under a short folder of the test's own
 // (a socket's path is at most 103 bytes: the system's temporary folder is too deep on

@@ -25,7 +25,7 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// The cross-repo `yugao web` on a fake RepoSource (openspec/changes/web-anywhere design.md
+// The cross-repo `yugao web` on a fake RepoSource (openspec/changes/archive/2026-12-15-web-anywhere design.md
 // 3・5・6・7 章): one assertion for the screens of two repositories, a section that does
 // not open, the sections' versions, and the paths of the screens.
 

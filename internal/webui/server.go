@@ -58,7 +58,7 @@ type Options struct {
 	// Give it only a non-nil *app.Publish: a nil one put in it is not nil (#147). Unset
 	// when Repos is.
 	Publish Publisher
-	// Repos are the sections of the cross-repo `yugao web` (openspec/changes/web-anywhere
+	// Repos are the sections of the cross-repo `yugao web` (openspec/changes/archive/2026-12-15-web-anywhere
 	// design.md 2・3 章): a section a registered repository, opened when the user opens it.
 	// Unset, the server is Publish's one repository.
 	Repos RepoSource
@@ -354,7 +354,7 @@ func (s *Server) keepFor(d time.Duration) {
 }
 
 // IssueToken makes a one-time token of path (/ or a screen's /c/<scope>/<change>,
-// escaped): good for TokenTTL, once, on that path only (openspec/changes/web-anywhere
+// escaped): good for TokenTTL, once, on that path only (openspec/changes/archive/2026-12-15-web-anywhere
 // design-open.md 3 章). Making it is not using the server, but the server runs on for
 // TokenKeep at least.
 func (s *Server) IssueToken(path string) (string, error) {

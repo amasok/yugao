@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// The approval (design.md 4.2・4.3, design-web.md 2・3 章, and openspec/changes/web-anywhere
+// The approval (design.md 4.2・4.3, design-web.md 2・3 章, and openspec/changes/archive/2026-12-15-web-anywhere
 // design.md 7 章): begin makes the chosen screens again, of every section they are in,
 // compares them with what their ids are bound to, and makes the passkey's challenge, a
 // part for each repository; finish checks the passkey's answer once, within ChallengeTTL,

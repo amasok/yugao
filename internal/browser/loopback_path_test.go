@@ -6,7 +6,7 @@ import (
 )
 
 // OpenLoopback opens a screen's path /c/<scope>/<change> (one %2F) and a query of t alone
-// (openspec/changes/web-anywhere design-open.md 6 章), and nothing else of the kind.
+// (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 6 章), and nothing else of the kind.
 func TestOpenLoopbackScreenPath(t *testing.T) {
 	e, opened := fakeStart(t)
 	ok := []string{
