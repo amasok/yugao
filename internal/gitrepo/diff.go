@@ -43,7 +43,10 @@ func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, erro
 	// one that says "-diff", "binary" or "diff=<driver>" would show a text file's change as
 	// "Binary files differ", so that it would be approved unseen.
 	out, err := runWith(ctx, r.env, gitDir, maxDiffOutput, noAttributes(len(base) == 64),
-		"--git-dir="+gitDir, "-c", "core.attributesFile="+os.DevNull,
+		// A file over core.bigFileThreshold is shown as binary unread: the threshold is
+		// above what the check reads (1 GiB), so a large text file's change is too large to
+		// show (ErrDiffTooLarge), never hidden.
+		"--git-dir="+gitDir, "-c", "core.attributesFile="+os.DevNull, "-c", "core.bigFileThreshold=2g",
 		"diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--unified=3",
 		"--src-prefix=a/", "--dst-prefix=b/", "--no-relative", "--submodule=short", "--ignore-submodules=none",
 		// The hunks as GitHub cuts them, whatever diff.interHunkContext, diff.algorithm and

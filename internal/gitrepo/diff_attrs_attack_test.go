@@ -64,6 +64,17 @@ var attrSpots = []struct {
 		writeAttrFile(t, filepath.Join(dir, "git", "attributes"), line)
 		return map[string]string{"XDG_CONFIG_HOME": dir}
 	}},
+	{"global attr.tree", func(t *testing.T, r *gitfixture.Repo, line string) map[string]string {
+		// The head's own tree (in the diff's store) with the line, named by the settings
+		// (only noAttributes' GIT_ATTR_SOURCE is stronger).
+		r.Write(".gitattributes", line+"\n")
+		r.Commit("attributes")
+		cfg := filepath.Join(t.TempDir(), "gitconfig")
+		if out, err := exec.Command("git", "config", "--file", cfg, "attr.tree", r.OID("HEAD^{tree}")).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		return map[string]string{"GIT_CONFIG_GLOBAL": cfg}
+	}},
 	{"GIT_ATTR_SOURCE", func(t *testing.T, r *gitfixture.Repo, line string) map[string]string {
 		// A tree of the store (the head's own, which the diff reads) that has the line.
 		r.Write(".gitattributes", line+"\n")
