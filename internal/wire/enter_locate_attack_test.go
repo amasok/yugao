@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
-// Attacks on wire.Locate (openspec/changes/ghq-anywhere/design.md 2.1): bare repositories
+// Attacks on wire.Locate (openspec/changes/archive/2026-12-14-ghq-anywhere/design.md 2.1): bare repositories
 // and their subdirectories across all 3 forms, normal .git internals, dotfiles home, /tmp,
 // symlinks, missing/unreadable paths, and safe.directory refusals.
 

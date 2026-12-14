@@ -8,7 +8,7 @@ import (
 )
 
 // OwnerRepo is a repository of an owner as GitHub answered it
-// (openspec/changes/ghq-anywhere/design-github.md 1 章、design-cli.md 2 章).
+// (openspec/changes/archive/2026-12-14-ghq-anywhere/design-github.md 1 章、design-cli.md 2 章).
 type OwnerRepo struct {
 	GitHub        termsafe.Text `json:"github"` // nameWithOwner (GitHub's spelling)
 	Private       bool          `json:"private"`
@@ -34,7 +34,7 @@ const (
 )
 
 // RegisteredRepos is the global registration as `yugao repos list --json` prints it
-// (openspec/changes/ghq-anywhere design-cli.md 2 章). It has no path of this computer:
+// (openspec/changes/archive/2026-12-14-ghq-anywhere design-cli.md 2 章). It has no path of this computer:
 // a repository is named by its owner/name (or, without one, its folder's name).
 type RegisteredRepos struct {
 	SchemaVersion int `json:"schema_version"`

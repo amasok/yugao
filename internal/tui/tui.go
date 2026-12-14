@@ -79,7 +79,7 @@ type Options struct {
 	// LocalBase is said once on the status line when the screen opens, and
 	// LocalBaseMark is put by the base on the overview: a bare repository without
 	// remote-tracking refs, whose base is the local branch (wire.Services.LocalBase,
-	// openspec/changes/ghq-anywhere design-bare.md 4.4). "" none.
+	// openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 4.4). "" none.
 	LocalBase, LocalBaseMark string
 }
 

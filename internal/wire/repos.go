@@ -21,7 +21,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// The CLI's `yugao repos` (openspec/changes/ghq-anywhere design-cli.md 1・2 章,
+// The CLI's `yugao repos` (openspec/changes/archive/2026-12-14-ghq-anywhere design-cli.md 1・2 章,
 // design-github.md 2・4 章): the global registration read and written (repos.toml, under
 // its lock), an owner's repositories read from GitHub with a gap of a minute per owner
 // kept in repos-read.json and each GraphQL query counted as one of the agents' hourly

@@ -532,6 +532,8 @@ func (c *CrossModel) render() string {
 		return c.frame("yugao ─ キー (横断の画面)", help, "何かキーを押すと戻る")
 	case c.mig != nil:
 		return c.renderMig()
+	case c.wtPick != nil:
+		return c.renderWtPick()
 	case c.planAsk != nil:
 		return c.renderPlanAsk()
 	case c.mineAsk != nil:
@@ -576,7 +578,8 @@ func (c *CrossModel) render() string {
 var crossHelp = []string{
 	" 横断の画面  j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面",
 	"             enter 開く (変更の行は概要、状態の行は一覧、ほかの人の PR と PR 予定と自分の PR はレビューを始める)  a 登録  x 登録を外す (データは消えません)",
-	"             p PR 予定の場所 (worktree を置くフォルダ。登録したリポジトリの中の相対パス。設定したときだけ PR 予定の段を出す)",
+	"             p 行のリポジトリの PR 予定の場所 (空にすると既定。name.git の形の bare は絶対パス)",
+	"             P PR 予定の場所の既定 (worktree を置くフォルダ。リポジトリの中の相対パス。bare の .git・.bare の形は決めなくても直下を見る)",
 	"             g GitHub から読み直す (ほかの人の PR と自分の PR の取り込み。60 秒に 1 回)",
 	"             / 絞り込み (入力中も ↑/↓ で動く)  ctrl+r store を読み直す (GitHub には問い合わせない)  q 終わる",
 	"             W Web の承認の鍵 (yugao web で使う passkey の登録と削除)",

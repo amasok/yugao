@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The forms of a bare repository with worktrees (openspec/changes/ghq-anywhere
+// The forms of a bare repository with worktrees (openspec/changes/archive/2026-12-14-ghq-anywhere
 // design-bare.md 0 章).
 const (
 	// FormDotGit: P/.git is a bare repository (core.bare = true), its worktrees right

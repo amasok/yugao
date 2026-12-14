@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -44,10 +45,65 @@ type planAsk struct {
 // placeInput is p's entry of the worktrees' place.
 type placeInput struct {
 	text string
+	// key is the registered repository whose own place p sets (openspec/changes/
+	// ghq-anywhere design-tui.md 4 章); "" for P, the default of every repository.
+	key string
+	// abs: the repository is a bare name.git, whose place is an absolute path.
+	abs bool
+}
+
+// The texts of p (design-tui.md 4 章).
+var (
+	tRepoPlaceTitle = i18n.New(" %s の PR 予定の場所: worktree を置くフォルダ (リポジトリの中の相対パス)", " Planned PRs' place of %s: the folder of its worktrees (relative to the repository)")
+	tRepoPlaceAbs   = i18n.New(" %s の PR 予定の場所: worktree を置くフォルダ (絶対パス)", " Planned PRs' place of %s: the folder of its worktrees (an absolute path)")
+	tRepoPlaceEmpty = i18n.New(" 空にすると既定に戻します (P で決めた場所。bare の .git・.bare の形はリポジトリの直下)。", " Empty puts the default back (the place set with P; right under the repository for a bare .git or .bare).")
+	tRepoPlaceSaved = i18n.New(" 設定 (%s) に保存し、リポジトリと worktree には何も書きません。", " It is saved in the settings (%s); nothing is written to the repository or its worktrees.")
+	tRepoPlaceSet   = i18n.New("%s の PR 予定の場所を %s にしました", "the planned PRs' place of %s is now %s")
+	tRepoPlaceReset = i18n.New("%s の PR 予定の場所を既定に戻しました", "the planned PRs' place of %s is the default again")
+	tRepoPlaceKeys  = i18n.New("enter 保存  esc やめる", "enter save  esc cancel")
+	tRepoPlaceRow   = i18n.New("リポジトリの行の上で押してください (P は全体の既定)", "press it on a repository's row (P sets the default of all)")
+)
+
+// askRepoPlace is p: the entry of the place of the registered repository key's worktrees,
+// with its value now (design-tui.md 4 章).
+func (c *CrossModel) askRepoPlace(key string) tea.Cmd {
+	if c.reg.Refused != "" {
+		c.status, c.isErr = c.reg.Refused, true
+		return nil
+	}
+	if !c.regOK {
+		return nil
+	}
+	for _, r := range c.reg.Repos {
+		if key != "" && r.RepoKey() == key {
+			c.place = &placeInput{key: key, text: r.Worktrees, abs: r.Form == app.FormBare && r.NeedsPlace}
+			return nil
+		}
+	}
+	c.setStatus(tRepoPlaceRow.In(c.lang))
+	return nil
+}
+
+// writeRepoPlace writes the place of key's worktrees (dir, "" the default) and reads the
+// registration again.
+func (c *CrossModel) writeRepoPlace(key, dir string) tea.Cmd {
+	cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
+	name := c.repoLabel(key, "")
+	done := tRepoPlaceReset.F(c.lang, name)
+	if dir != "" {
+		done = tRepoPlaceSet.F(c.lang, name, termsafe.Visible(dir))
+	}
+	return func() tea.Msg {
+		err := cross.SetRepoWorktrees(ctx, me, key, dir)
+		return crossWriteMsg{gen: gen, status: done, err: err}
+	}
 }
 
 // maxPlaceRunes bounds what p's entry takes.
 const maxPlaceRunes = 100
+
+// maxAbsPlaceRunes bounds what p's entry takes of a name.git's absolute place.
+const maxAbsPlaceRunes = 1024
 
 func (c *CrossModel) plannedTick() tea.Cmd {
 	if c.opt.PlannedPoll < 0 {
@@ -282,8 +338,12 @@ func (c *CrossModel) placeKey(k tea.KeyPressMsg) tea.Cmd {
 		c.setStatus("やめました")
 	case "enter":
 		dir := strings.TrimSpace(p.text)
+		if p.key != "" {
+			c.place = nil
+			return c.writeRepoPlace(p.key, dir)
+		}
 		if dir == "" {
-			c.status, c.isErr = "場所を入れてください (p で出さないようにできます)", true
+			c.status, c.isErr = "場所を入れてください (P で出さないようにできます)", true
 			return nil
 		}
 		c.place = nil
@@ -293,7 +353,11 @@ func (c *CrossModel) placeKey(k tea.KeyPressMsg) tea.Cmd {
 			p.text = string(r[:len(r)-1])
 		}
 	default:
-		if k.Text != "" && len([]rune(p.text)) < maxPlaceRunes {
+		limit := maxPlaceRunes
+		if p.abs {
+			limit = maxAbsPlaceRunes
+		}
+		if k.Text != "" && len([]rune(p.text)) < limit {
 			p.text += termsafe.Visible(termsafe.String(k.Text))
 		}
 	}
@@ -302,6 +366,17 @@ func (c *CrossModel) placeKey(k tea.KeyPressMsg) tea.Cmd {
 
 // renderPlace draws p's entry.
 func (c *CrossModel) renderPlace() string {
+	if p := c.place; p.key != "" {
+		name := c.repoLabel(p.key, "")
+		title := tRepoPlaceTitle.F(c.lang, name)
+		if p.abs {
+			title = tRepoPlaceAbs.F(c.lang, name)
+		}
+		body := []string{title, "", "   > " + p.text + "▏", "",
+			tRepoPlaceEmpty.In(c.lang),
+			tRepoPlaceSaved.F(c.lang, termsafe.Visible(termsafe.String(c.opt.ConfigFile)))}
+		return c.frame(c.header(max(c.width, 20)), body, tRepoPlaceKeys.In(c.lang))
+	}
 	body := []string{
 		" PR 予定の場所: worktree を置くフォルダ (登録したリポジトリの中の相対パス)",
 		"",

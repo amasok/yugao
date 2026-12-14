@@ -41,6 +41,9 @@ type CrossServices struct {
 	// env is the environment the repositories gone into are opened with (OpenMine,
 	// OpenPlanned; the caller's options come after it).
 	env env.Env
+	// started is the bare repository (forms 1 and 2) the TUI started in, not registered
+	// (StartBare): looked up by key as an entry, never written.
+	started *workspace.Entry
 }
 
 // OpenCross builds the global cross-repo view (launched from folder), using repos.toml
@@ -111,6 +114,7 @@ func (a registryAdapter) Load(context.Context) (app.Registration, error) {
 	for _, e := range es.Repos {
 		var form app.RepoForm
 		var common string
+		needsPlace := false
 		switch {
 		case e.Duplicate:
 			form = app.FormNormal
@@ -121,6 +125,7 @@ func (a registryAdapter) Load(context.Context) (app.Registration, error) {
 				common = f.Common.String()
 				if f.Form.Bare() {
 					form = app.FormBare
+					needsPlace = f.Form == workspace.FormNameGit
 				} else {
 					form = app.FormNormal
 				}
@@ -129,14 +134,15 @@ func (a registryAdapter) Load(context.Context) (app.Registration, error) {
 			}
 		}
 		out.Repos = append(out.Repos, app.RegisteredRepo{
-			Key:       e.Key(),
-			Name:      entryName(e),
-			GitHub:    e.GitHub,
-			Path:      e.Path,
-			Form:      form,
-			Common:    common,
-			Worktrees: e.Worktrees,
-			Duplicate: e.Duplicate,
+			Key:        e.Key(),
+			Name:       entryName(e),
+			GitHub:     e.GitHub,
+			Path:       e.Path,
+			Form:       form,
+			Common:     common,
+			Worktrees:  e.Worktrees,
+			Duplicate:  e.Duplicate,
+			NeedsPlace: needsPlace,
 		})
 	}
 	return out, nil
@@ -205,7 +211,7 @@ func worktreesOf(w workspace.Worktrees, err error) (app.Worktrees, error) {
 	if err != nil {
 		return app.Worktrees{}, reasonError{err}
 	}
-	out := app.Worktrees{Excluded: w.Excluded, NoBranch: w.NoBranch, More: w.More}
+	out := app.Worktrees{Excluded: w.Excluded, NoBranch: w.NoBranch, More: w.More, Head: w.Head}
 	for _, t := range w.List {
 		out.List = append(out.List, app.Worktree{Dir: t.Dir, Branch: t.Branch})
 	}
@@ -214,6 +220,10 @@ func worktreesOf(w workspace.Worktrees, err error) (app.Worktrees, error) {
 
 func (a registryAdapter) SetWorktrees(_ context.Context, dir string) error {
 	return a.book.SetWorktrees(dir)
+}
+
+func (a registryAdapter) SetRepoWorktrees(_ context.Context, key, dir string) error {
+	return a.book.SetRepoWorktrees(key, dir)
 }
 
 // registryPeeker reads a registered repository's store only to read (design.md 5.1,

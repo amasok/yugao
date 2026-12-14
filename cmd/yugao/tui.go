@@ -21,6 +21,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/settings"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/tui"
 	"github.com/amasok/yugao/internal/webui"
 	"github.com/amasok/yugao/internal/wire"
@@ -87,7 +88,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env) error {
 	theme.web = tui.WebKeys{Enabled: cfg.WebApproval.Enabled, Refused: cfg.WebApprovalRefused,
 		Registrar: webui.Registrar{Lang: lang}, OpenURL: func(u string) error { return browser.OpenLoopback(e, u) }}
 	// Where it started decides the screen, before any store is opened (made).
-	place, err := wire.Locate(ctx, dir, wire.WithEnv(e))
+	place, err := wire.LocateTUI(ctx, dir, wire.WithEnv(e))
 	if err != nil {
 		return err
 	}
@@ -200,7 +201,7 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross
 	}
-	// The registration screen's GitHub tab and ghq get (openspec/changes/ghq-anywhere
+	// The registration screen's GitHub tab and ghq get (openspec/changes/archive/2026-12-14-ghq-anywhere
 	// design-tui.md 1・2 章).
 	ropts := []wire.Option{wire.WithEnv(theme.env)}
 	if theme.ghq != nil {
@@ -211,7 +212,46 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 		opt.RunGet = getRunner(rs)
 	}
 	opt.Create = createFunc(cs, theme, extra...)
+	// A bare repository's worktrees, and the one started in (openspec/changes/archive/2026-12-14-ghq-anywhere
+	// design-tui.md 3 章).
+	opt.Worktrees = cs.Worktrees
+	opt.EnterWorktree = worktreeFunc(cs, theme, extra...)
+	if place.Notice != nil {
+		opt.StartNotice = noticeText(theme.lang, place.Notice)
+	}
+	if place.Bare != "" {
+		key, err := cs.StartBare(place.Bare)
+		if err != nil {
+			opt.StartNotice = noticeText(theme.lang, err)
+		} else {
+			opt.StartBare = key
+		}
+	}
 	return tui.RunCross(ctx, opt)
+}
+
+// noticeText is err in l, made safe and on one line, to show on top of the view.
+func noticeText(l i18n.Lang, err error) string {
+	return strings.Join(strings.Fields(termsafe.Visible(termsafe.String(i18n.Message(l, err)))), " ")
+}
+
+// worktreeFunc builds the screen of a bare repository in one of its worktrees, looked
+// for again first, its store opened as how says (design-tui.md 3 章).
+func worktreeFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option) func(ctx context.Context, name, wt string, how tui.WorktreeEnter) (tui.Options, func() error, error) {
+	return func(ctx context.Context, name, wt string, how tui.WorktreeEnter) (tui.Options, func() error, error) {
+		w := wire.WorktreeOpen{Migrate: how.Migrate, From: how.From, Create: how.Create, Mine: how.Mine, Head: how.Head, Base: how.Base}
+		s, err := cs.OpenWorktree(ctx, name, wt, w, extra...)
+		if err != nil {
+			if how.Mine > 0 {
+				return tui.Options{}, nil, errors.New(cs.MineError(name, err))
+			}
+			if how.Create {
+				return tui.Options{}, nil, errors.New(cs.PlannedError(name, err))
+			}
+			return tui.Options{}, nil, errors.New(cs.EnterError(name, how.Migrate, err))
+		}
+		return repoOptions(s, theme), s.Close, nil
+	}
 }
 
 // getRunner hands the terminal to ghq get (tea.Exec: the TUI is suspended while it runs);

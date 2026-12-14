@@ -70,6 +70,8 @@ var (
 	tPlannedRunning = i18n.New("PR 予定を読んでいます", "reading the planned branches")
 	tCannotReadOf   = i18n.New("読めません: %s", "cannot read: %s")
 	tBranchChanged  = i18n.New("ブランチが変わりました", "the branch changed")
+	tRepoPlaceGone  = i18n.New("そのリポジトリは登録にありません (読み直してください)", "that repository is not in the registration (read it again)")
+	tRepoPlaceForm  = i18n.New("絶対パスは name.git の形の bare だけに使えます (ほかは リポジトリの中の相対パス)", "an absolute path is only for a bare name.git (others take a path relative to the repository)")
 
 	// sync.go
 	tRepoMismatch     = i18n.New("GitHub の名前が登録と違います", "the GitHub name differs from the registered one")

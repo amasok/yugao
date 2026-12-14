@@ -34,7 +34,7 @@ type Config struct {
 	// written by someone else.
 	EditorRefused string `toml:"-"`
 	// Ghq is [ghq]: how `ghq get` is run when yugao fetches a registered repository
-	// (openspec/changes/ghq-anywhere design-github.md 4 章).
+	// (openspec/changes/archive/2026-12-14-ghq-anywhere design-github.md 4 章).
 	Ghq GhqConfig `toml:"ghq"`
 }
 

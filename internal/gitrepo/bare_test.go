@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// The forms of openspec/changes/ghq-anywhere design-bare.md 0 章.
+// The forms of openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 0 章.
 var bareForms = map[string]int{
 	"P/.git":   gitfixture.FormDotGit,
 	"P/.bare":  gitfixture.FormDotBare,

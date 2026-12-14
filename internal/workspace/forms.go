@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/safefile"
 )
 
-// The forms of a repository (openspec/changes/ghq-anywhere design-bare.md 0・1 章), found
+// The forms of a repository (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 0・1 章), found
 // with Lstat and the reading of small files only: no git runs, nothing is made.
 
 // Form is how a repository's folder P holds its git directory G.

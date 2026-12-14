@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The forms of a repository and its worktrees (openspec/changes/ghq-anywhere
+// The forms of a repository and its worktrees (openspec/changes/archive/2026-12-14-ghq-anywhere
 // design-bare.md 1・2・3・5 章), with real repositories made by git in temporary folders.
 
 func repoErr(t *testing.T, err error) string {

@@ -3,7 +3,7 @@ package tui
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts added for the global registration, startup routing, and repository forms
-// (openspec/changes/ghq-anywhere/design.md 6 章). Kept separate from cross_organize_text.go
+// (openspec/changes/archive/2026-12-14-ghq-anywhere/design.md 6 章). Kept separate from cross_organize_text.go
 // and i18n stage 10.
 var (
 	// Header and top-of-screen notices (design.md 1.3, 2.2).
@@ -27,11 +27,10 @@ var (
 	tBareWorktrees     = i18n.NewN("bare・worktree %d", "bare · %d worktree", "bare · %d worktrees")
 	tBareTag           = i18n.New("bare", "bare")
 	tBareNote          = i18n.New("bare (%s)", "bare (%s)")
-	tCrossBareEnter    = i18n.New("worktree を選ぶ画面は次の版で入ります。worktree の中で yugao を開いてください", "the screen to choose a worktree comes in the next version; open yugao inside a worktree")
 )
 
 // The registration screen's GitHub tab, the fetch with ghq get and the enter on a status
-// row (openspec/changes/ghq-anywhere design-tui.md 1・2 章, design-github.md 3 章).
+// row (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 1・2 章, design-github.md 3 章).
 var (
 	tGhTabs        = i18n.New("リポジトリを登録する   [GitHub]  フォルダ", "Register repositories   [GitHub]  Folder")
 	tFolderTabs    = i18n.New("リポジトリを登録する   GitHub  [フォルダ] (%s の直下)", "Register repositories   GitHub  [Folder] (under %s)")

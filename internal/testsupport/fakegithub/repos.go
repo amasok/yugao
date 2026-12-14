@@ -9,7 +9,7 @@ import (
 )
 
 // OwnerRepos is GitHub's state of owners' repositories
-// (openspec/changes/ghq-anywhere/design-github.md 1 章): OwnerRepos (the pages of
+// (openspec/changes/archive/2026-12-14-ghq-anywhere/design-github.md 1 章): OwnerRepos (the pages of
 // repositoryOwner.repositories, cursors "c<offset>") and OneRepo answer from it.
 //
 //	owners := fake.ServeOwnerRepos()

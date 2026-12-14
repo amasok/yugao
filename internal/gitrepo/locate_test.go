@@ -37,7 +37,7 @@ func TestLocate(t *testing.T) {
 	}
 
 	// A bare repository is told as Bare; a worktree of one is in a repository
-	// (openspec/changes/ghq-anywhere design-bare.md 4.1).
+	// (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 4.1).
 	bare := filepath.Join(filepath.Dir(r.Dir), "bare.git")
 	r.Git("clone", "-q", "--bare", r.Dir, bare)
 	if loc, err := Locate(ctx, osEnv, bare); err != nil || !loc.Bare || loc.Common.String() != bare || loc.Top.String() != "" || loc.Outside {

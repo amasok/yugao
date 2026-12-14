@@ -46,6 +46,10 @@ type Worktree struct {
 type Worktrees struct {
 	List                     []Worktree
 	Excluded, NoBranch, More int
+	// Head is the branch a bare repository's G/HEAD names ("" for the normal form, or
+	// when it could not be read): its worktree stands for the main work tree and is not a
+	// planned PR (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 3 章).
+	Head string
 }
 
 // PlannedRegistry is the registration (with its worktrees' place) and the worktrees of a
@@ -153,7 +157,7 @@ func readPlanned(ctx context.Context, reads *PlannedReads, regPort PlannedRegist
 	out := make([]readmodel.PlannedRepo, len(reg.Repos))
 	for i, r := range reg.Repos {
 		out[i] = readmodel.PlannedRepo{Key: r.RepoKey(), Name: r.Name}
-		if r.Duplicate || r.Form == FormMissing || r.Form == FormBare {
+		if r.Duplicate || r.Form == FormMissing {
 			continue
 		}
 		dir := plannedWorktreesDir(reg, r)
@@ -193,7 +197,7 @@ func plannedOf(ctx context.Context, reads *PlannedReads, regPort PlannedRegistry
 	}
 	for _, r := range reg.Repos {
 		if r.RepoKey() == name || r.Name == name {
-			if r.Duplicate || r.Form == FormMissing || r.Form == FormBare {
+			if r.Duplicate || r.Form == FormMissing {
 				return readmodel.PlannedNotRead(ErrNoPlannedPlace.Error())
 			}
 			dir := plannedWorktreesDir(reg, r)
@@ -217,9 +221,18 @@ func plannedRefused(reg Registration) string {
 	return ""
 }
 
+// plannedWorktreesDir is where r's worktrees are looked for: its entry's place; else, for
+// the bare forms 1 and 2, right under its folder ("."; [planned] is not theirs), none for
+// form 3; else the registration's [planned] (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md
+// 2・3 章).
 func plannedWorktreesDir(reg Registration, r RegisteredRepo) string {
-	if r.Worktrees != "" {
+	switch {
+	case r.Worktrees != "":
 		return r.Worktrees
+	case r.Form == FormBare && r.NeedsPlace:
+		return ""
+	case r.Form == FormBare:
+		return "."
 	}
 	return reg.Worktrees
 }
@@ -282,6 +295,9 @@ func readPlannedRepo(ctx context.Context, regPort PlannedRegistry, peeker HeadsP
 		return out
 	}
 	for _, t := range w.List {
+		if w.Head != "" && t.Branch == w.Head {
+			continue // the bare repository's own branch (design-bare.md 3 章)
+		}
 		if !mine[t.Branch] {
 			out.Rows = append(out.Rows, readmodel.PlannedRow{Key: rk, Repo: r.Name, Branch: termsafe.VisibleText(t.Branch),
 				Worktree: termsafe.VisibleText(shownWorktree(t.Dir)), Open: termsafe.VisibleText(t.Dir)})
@@ -334,7 +350,7 @@ func (c *Cross) CheckPlanned(ctx context.Context, key, dir, branch string) error
 			break
 		}
 	}
-	if target == nil || target.Duplicate || target.Form == FormMissing || target.Form == FormBare {
+	if target == nil || target.Duplicate || target.Form == FormMissing {
 		return ErrNoPlannedPlace
 	}
 	wtDir := plannedWorktreesDir(reg, *target)
@@ -363,6 +379,50 @@ func (c *Cross) SetWorktrees(ctx context.Context, by actor.Actor, dir string) er
 		return err
 	}
 	return c.reg.SetWorktrees(ctx, dir)
+}
+
+// RepoWorktreesSetter sets one registered repository's worktrees' place (the entry's
+// worktrees). A Registry that has it lets the TUI's p set it.
+type RepoWorktreesSetter interface {
+	SetRepoWorktrees(ctx context.Context, key, dir string) error
+}
+
+// ErrRepoPlaceForm is a place of the wrong kind for the repository: an absolute path is
+// form 3's (name.git) only, and form 3 takes nothing else (design-bare.md 2.1,
+// design-tui.md 4 章).
+var ErrRepoPlaceForm = i18n.Errorf(tRepoPlaceForm)
+
+// ErrRepoPlaceGone is a place set for a repository no longer registered.
+var ErrRepoPlaceGone = i18n.Errorf(tRepoPlaceGone)
+
+// SetRepoWorktrees sets where the worktrees of the registered repository key are (the user
+// only, the TUI's p): "" takes the entry's value away (the default again).
+func (c *Cross) SetRepoWorktrees(ctx context.Context, by actor.Actor, key, dir string) error {
+	if err := actor.Check(by, actor.OpRegisterRepo); err != nil {
+		return err
+	}
+	s, ok := c.reg.(RepoWorktreesSetter)
+	if !ok {
+		return errOneRepo
+	}
+	reg, err := c.reg.Load(ctx)
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, r := range reg.Repos {
+		if r.RepoKey() != key {
+			continue
+		}
+		found = true
+		if dir != "" && filepath.IsAbs(dir) != (r.Form == FormBare && r.NeedsPlace) {
+			return ErrRepoPlaceForm
+		}
+	}
+	if !found {
+		return ErrRepoPlaceGone // (taken out meanwhile: nothing would be written)
+	}
+	return s.SetRepoWorktrees(ctx, key, dir)
 }
 
 // StatusPlannedReader reads the planned branches of a status.

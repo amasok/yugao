@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The registration screen's GitHub tab (openspec/changes/ghq-anywhere design-tui.md 1.1,
+// The registration screen's GitHub tab (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 1.1,
 // 1.3), the confirmation before ghq get and the fetch (design-github.md 3 章), and the
 // enter on a status row of a repository not here or without data (design-tui.md 2 章).
 // GitHub is read only on enter in the input and on g (the same owner within a minute from
@@ -690,9 +690,12 @@ func (c *CrossModel) gotFetchPeek(msg fetchPeekMsg) tea.Cmd {
 	if c.inner != nil || msg.repo.Status != readmodel.CrossNoData {
 		return nil
 	}
-	if msg.repo.Bare { // ([ghq] bare = true): opened through a worktree (stage 8)
-		c.setStatus(tCrossBareEnter.In(c.lang))
-		return nil
+	if msg.repo.Bare { // ([ghq] bare = true): gone into by a worktree (design-tui.md 3 章)
+		if f := msg.follow; f.mine != nil {
+			a := &mineAsk{repo: msg.key, pr: *f.mine, expect: f.expect, create: true}
+			return c.toWorktree(msg.key, wtFollow{branch: f.mine.Head.String(), mine: a})
+		}
+		return c.toWorktree(msg.key, wtFollow{})
 	}
 	if f := msg.follow; f.mine != nil {
 		c.mineAsk = &mineAsk{repo: msg.key, pr: *f.mine, expect: f.expect, create: true}

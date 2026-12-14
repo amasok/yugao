@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// The store of a bare repository (.bare, name.git: openspec/changes/ghq-anywhere
+// The store of a bare repository (.bare, name.git: openspec/changes/archive/2026-12-14-ghq-anywhere
 // design-bare.md 4.2) opens like a .git's, and what is wrong with it is told with the git
 // folder's own name, not ".git".
 func TestOpenExistingBareNames(t *testing.T) {

@@ -29,15 +29,21 @@ func (c *CrossServices) OpenMine(ctx context.Context, key string, number int, he
 	if repo.CommonDir().String() != common.String() {
 		return nil, ErrOtherCommonDir
 	}
-	if err := repo.CheckBranch(ctx, head); err == nil {
-		if _, err := repo.BranchOID(ctx, head); err != nil {
-			return nil, &app.MineStartError{Reason: app.MineNoBranch, Number: number, Head: head}
-		}
-	}
-	if err := app.CheckStart(ctx, repo, head, base); err != nil {
+	if err := mineCheck(ctx, repo, number, head, base); err != nil {
 		return nil, err
 	}
 	return Open(ctx, rdir, append([]Option{WithEnv(c.env), WithCommonDir(common), WithCreateNew()}, opts...)...)
+}
+
+// mineCheck asks git whether the review of pull request number (head into base) may be
+// started in repo.
+func mineCheck(ctx context.Context, repo *gitrepo.Repo, number int, head, base string) error {
+	if err := repo.CheckBranch(ctx, head); err == nil {
+		if _, err := repo.BranchOID(ctx, head); err != nil {
+			return &app.MineStartError{Reason: app.MineNoBranch, Number: number, Head: head}
+		}
+	}
+	return app.CheckStart(ctx, repo, head, base)
 }
 
 // MineError is why the review of a pull request of the registered repository key was not

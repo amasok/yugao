@@ -29,16 +29,38 @@ type Place struct {
 	// Upper is the last element of the repository above that was passed over ("" none),
 	// made safe to show.
 	Upper string
+	// Bare is the folder P of the bare repository the TUI started in, outside its
+	// worktrees (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 3.1): the global view opens
+	// with the screen to choose one of its worktrees (CrossServices.StartBare). "" none.
+	Bare string
+	// Notice is why the view opened instead of what the folder asked for (the bare
+	// repository could not be used, git's safe.bareRepository refused it): shown on top
+	// of the view. nil none.
+	Notice error
 }
 
 // Locate tells whether the TUI started in dir opens the repository's screen or the
 // cross-repo view, touching no store: outside any repository the view; in a repository
 // whose root is above dir and with repositories right under dir (design.md 2.1) the view
 // too; in a repository otherwise its screen. git failing otherwise (no git, refused by
-// safe.directory, a bare repository, …) is the error: no empty view is opened.
+// safe.directory, a bare repository, …) is the error: no empty view is opened. The CLI,
+// the MCP server and yugao web use it (a bare repository itself is gitrepo.ErrBare); the
+// TUI uses LocateTUI.
 //
 // opts are the caller's: git runs with the Env of WithEnv.
 func Locate(ctx context.Context, dir string, opts ...Option) (Place, error) {
+	return locate(ctx, dir, false, opts)
+}
+
+// LocateTUI is Locate for the TUI (openspec/changes/archive/2026-12-14-ghq-anywhere design.md 2.1,
+// design-tui.md 3.1): in a bare repository itself (outside its worktrees) the global view
+// with its worktrees to choose one of (Place.Bare), or with why it cannot (Place.Notice,
+// git's safe.bareRepository refusing it too).
+func LocateTUI(ctx context.Context, dir string, opts ...Option) (Place, error) {
+	return locate(ctx, dir, true, opts)
+}
+
+func locate(ctx context.Context, dir string, tui bool, opts []Option) (Place, error) {
 	o := newOptions(opts)
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -49,16 +71,30 @@ func Locate(ctx context.Context, dir string, opts ...Option) (Place, error) {
 		return Place{}, err
 	}
 	loc, err := gitrepo.Locate(ctx, o.env, real)
+	if !tui && errors.Is(err, gitrepo.ErrBareRefused) {
+		return Place{}, gitrepo.ErrBare
+	}
+	if errors.Is(err, gitrepo.ErrBareRefused) {
+		// git's safe.bareRepository: the global view, saying why (design-tui.md 3.1).
+		return Place{Cross: true, Folder: real, Notice: err}, nil
+	}
 	if err != nil {
 		return Place{}, err
 	}
 	if loc.Outside {
 		return Place{Cross: true, Folder: real}, nil
 	}
-	// The bare repository itself (outside its worktrees): refused until the screen to
-	// choose one of its worktrees (openspec/changes/ghq-anywhere tasks.md 8).
-	if loc.Bare {
+	// The bare repository itself (outside its worktrees): the global view with the screen
+	// to choose one of its worktrees, or the view saying why it cannot (design-tui.md 3.1).
+	if loc.Bare && !tui {
 		return Place{}, gitrepo.ErrBare
+	}
+	if loc.Bare {
+		p, err := bareFolder(loc.Common)
+		if err != nil {
+			return Place{Cross: true, Folder: real, Notice: err}, nil
+		}
+		return Place{Cross: true, Folder: real, Bare: p}, nil
 	}
 	if loc.Top.String() == real {
 		return Place{Folder: real}, nil
@@ -111,10 +147,15 @@ func (c *CrossServices) ConfigFile() string {
 }
 
 func (c *CrossServices) lookup(key string) (workspace.Entry, bool) {
-	if c.book == nil {
-		return workspace.Entry{}, false
+	if c.book != nil {
+		if e, ok := c.book.Lookup(key); ok {
+			return e, true
+		}
 	}
-	return c.book.Lookup(key)
+	if c.started != nil && key == c.started.Key() {
+		return *c.started, true
+	}
+	return workspace.Entry{}, false
 }
 
 func (c *CrossServices) displayName(key string) string {

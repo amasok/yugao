@@ -171,7 +171,9 @@ func TestCheckPlannedAttackNoPlace(t *testing.T) {
 	for name, spoil := range map[string]func(r *RegisteredRepo){
 		"duplicate": func(r *RegisteredRepo) { r.Duplicate = true },
 		"missing":   func(r *RegisteredRepo) { r.Form = FormMissing },
-		"bare":      func(r *RegisteredRepo) { r.Form = FormBare },
+		// form 3 (name.git) with no place of its own; forms 1 and 2 look right under it
+		// (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 3 章).
+		"bare name.git": func(r *RegisteredRepo) { r.Form, r.NeedsPlace = FormBare, true },
 	} {
 		f.reg.Repos[1] = RegisteredRepo{Name: "web"}
 		spoil(&f.reg.Repos[1])

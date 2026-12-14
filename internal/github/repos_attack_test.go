@@ -15,7 +15,7 @@ import (
 )
 
 // Attacks on the reading of an owner's repositories: a hostile GitHub, a bad network, a
-// hostile owner string, a redirect (openspec/changes/ghq-anywhere/design-github.md 6 章).
+// hostile owner string, a redirect (openspec/changes/archive/2026-12-14-ghq-anywhere/design-github.md 6 章).
 
 func ownerNodesJSON(n int, owner string) string {
 	var b strings.Builder
