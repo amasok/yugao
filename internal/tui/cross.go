@@ -87,6 +87,20 @@ type CrossOptions struct {
 	// with its store made, after the user was shown there was none (design-tui.md 2 章).
 	// The error's text is shown as it is.
 	Create func(ctx context.Context, name string) (opt Options, close func() error, err error)
+	// Worktrees reads the worktrees of the bare repository name to choose one of, and its
+	// store only to read (openspec/changes/ghq-anywhere design-tui.md 3 章; nil: none is
+	// offered).
+	Worktrees func(ctx context.Context, name string) (readmodel.RepoWorktrees, error)
+	// EnterWorktree builds the screen of the bare repository name in its worktree wt (a
+	// WorktreeRow's Open), looking for it again first, its store opened as how says. The
+	// error's text is shown as it is.
+	EnterWorktree func(ctx context.Context, name, wt string, how WorktreeEnter) (opt Options, close func() error, err error)
+	// StartBare is the key of the bare repository the TUI started in: its worktrees are
+	// offered when the view opens (design-tui.md 3.1). "" none.
+	StartBare string
+	// StartNotice is why the view opened instead of what the folder asked for (shown as
+	// an error when it opens). "" none.
+	StartNotice string
 }
 
 // RunCross runs the cross-repo view on the terminal until the user quits.
@@ -163,6 +177,10 @@ type CrossModel struct {
 	planAsk   *planAsk  // the confirmation to start a planned branch
 	mineAsk   *mineAsk  // the confirmation to start one of the viewer's pull requests
 	place     *placeInput
+	// The screen to choose a bare repository's worktree (cross_worktree.go), and the
+	// worktree last gone into of each bare repository in this process.
+	wtPick *wtPick
+	lastWT map[string]string
 	// The registration's GitHub tab and the fetch (cross_register.go).
 	ghReg       *ghRegState
 	places      *placePick
@@ -202,6 +220,9 @@ type enterReq struct {
 	head, base string
 	// fresh: the repository has no store; it is made (CrossOptions.Create).
 	fresh bool
+	// wt is the worktree of a bare repository to go in by (CrossOptions.EnterWorktree):
+	// "" for a repository with a work tree of its own.
+	wt string
 }
 
 // NewCross makes the cross-repo view on opt.
@@ -229,7 +250,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 		}
 	}
 	c := &CrossModel{opt: opt, lang: opt.Lang, ctx: ctx, home: home, realHome: realHome, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
-		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst()}
+		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst(), lastWT: map[string]string{}}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c
 }
@@ -315,6 +336,14 @@ func (c *CrossModel) Init() tea.Cmd {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick()}
+	if c.opt.StartNotice != "" {
+		c.status, c.isErr = c.opt.StartNotice, true
+	}
+	if c.opt.StartBare != "" {
+		// Started in a bare repository: its worktrees first; esc shows the view
+		// (design-tui.md 3.1).
+		cmds = append(cmds, c.toWorktree(c.opt.StartBare, wtFollow{}))
+	}
 	if c.opt.Auto > 0 {
 		cmds = append(cmds, c.readOthers(false), c.syncOwn(false), c.autoTick())
 	}
@@ -641,6 +670,8 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, tea.Batch(c.gotMigPeek(msg), c.next())
 	case enteredMsg:
 		return c, c.entered(msg)
+	case wtListMsg:
+		return c, c.gotWorktrees(msg)
 	case wkMsg:
 		if c.wk == nil || msg.owner() != c.wk {
 			if c.inner != nil {
@@ -727,6 +758,24 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
 		}
 	}
+	if req.wt != "" {
+		// A bare repository, by one of its worktrees (design-tui.md 3 章).
+		in := c.opt.EnterWorktree
+		if in == nil {
+			c.opening = ""
+			c.resumeBG()
+			c.setStatus(tWtNoWay.In(c.lang))
+			return nil
+		}
+		how := WorktreeEnter{Migrate: req.migrate, From: req.from, Create: req.fresh}
+		if req.mine > 0 && req.create {
+			how.Create, how.Mine, how.Head, how.Base = true, req.mine, req.head, req.base
+		}
+		return func() tea.Msg {
+			opt, closeFn, err := in(ctx, req.name, req.wt, how)
+			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
+		}
+	}
 	if req.mine > 0 && req.create {
 		start := c.opt.StartMine
 		if start == nil {
@@ -786,6 +835,9 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())
 	}
 	c.gen++
+	if msg.req.wt != "" {
+		c.lastWT[msg.req.name] = msg.req.wt
+	}
 	ictx, cancel := context.WithCancel(c.ctx)
 	opt := msg.opt
 	opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"

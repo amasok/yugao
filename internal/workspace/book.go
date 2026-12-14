@@ -31,6 +31,9 @@ type Book interface {
 	Worktrees(path, place string) (Worktrees, error)
 	// SetWorktrees sets [planned] worktrees (Registry.SetPlanned).
 	SetWorktrees(dir string) error
+	// SetRepoWorktrees sets the worktrees of the entries whose key is key
+	// (Registry.SetWorktrees; "" for the default).
+	SetRepoWorktrees(key, dir string) error
 }
 
 // NewBook is reg as a Book, launched from folder (nil when none). Load is kept between
@@ -213,4 +216,9 @@ func (b *CachedBook) Worktrees(path, place string) (Worktrees, error) {
 func (b *CachedBook) SetWorktrees(dir string) error {
 	defer b.invalidate()
 	return b.reg.SetPlanned(dir, false)
+}
+
+func (b *CachedBook) SetRepoWorktrees(key, dir string) error {
+	defer b.invalidate()
+	return b.reg.SetWorktrees(key, dir, false)
 }

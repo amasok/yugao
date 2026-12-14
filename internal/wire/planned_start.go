@@ -25,7 +25,8 @@ func (c *CrossServices) OpenPlanned(ctx context.Context, key, dir, branch string
 	if err := c.Cross.CheckPlanned(ctx, key, dir, branch); err != nil {
 		return nil, err
 	}
-	rdir, common, err := c.Repo(key)
+	// A bare repository's planned branch is started in its worktree dir (design-tui.md 3 章).
+	rdir, common, err := c.repoDir(key, dir)
 	if err != nil {
 		return nil, err
 	}

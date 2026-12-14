@@ -49,8 +49,8 @@
 - [x] 7.4 文書: `docs/tui.md`・`docs/en/tui.md`
 
 ## 8. bare: worktree を選ぶ画面・bare の中での起動・PR 予定 (PR 8、#110)
-- [ ] 8.1 `internal/tui/cross_worktree.go` (新): T の 3 章の画面、初めのカーソル、1 つならそのまま入る、store の状態ごとの入り方
-- [ ] 8.2 `cmd/yugao/tui.go`・`internal/wire/enter.go`: bare の中で起動したとき (T の 3.1、登録していない bare・形 3・`safe.bareRepository`) とその `esc`、選んだ worktree を確かめ直して `WithCommonDir(G)` で入る
-- [ ] 8.3 `internal/tui/cross_planned.go`: 形 1・2 の既定の場所、`G/HEAD` のブランチを出さない、PR 予定と自分の変更の行から入る worktree。`p`・`P` (T の 4 章)
-- [ ] 8.4 テスト: 形 1・2・3 の行で選んで入る・戻る (データあり・なし・古い・新しい)、bare の中で起動 (登録あり・なし・形 3・`safe.bareRepository=explicit`)、worktree がない・場所が決まっていない、確かめのあとに worktree の gitfile が別のリポジトリを指すように変わった
-- [ ] 8.5 文書: `docs/tui.md`・`docs/en/tui.md`
+- [x] 8.1 `internal/tui/cross_worktree.go` (新): T の 3 章の画面、初めのカーソル、1 つならそのまま入る、store の状態ごとの入り方
+- [x] 8.2 `cmd/yugao/tui.go`・`internal/wire/enter.go`: bare の中で起動したとき (T の 3.1、登録していない bare・形 3・`safe.bareRepository`) とその `esc`、選んだ worktree を確かめ直して `WithCommonDir(G)` で入る
+- [x] 8.3 `internal/tui/cross_planned.go`: 形 1・2 の既定の場所、`G/HEAD` のブランチを出さない、PR 予定と自分の変更の行から入る worktree。`p`・`P` (T の 4 章)
+- [x] 8.4 テスト: 形 1・2・3 の行で選んで入る・戻る (データあり・なし・古い・新しい)、bare の中で起動 (登録あり・なし・形 3・`safe.bareRepository=explicit`)、worktree がない・場所が決まっていない、確かめのあとに worktree の gitfile が別のリポジトリを指すように変わった
+- [x] 8.5 文書: `docs/tui.md`・`docs/en/tui.md`

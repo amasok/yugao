@@ -179,7 +179,7 @@ func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 	// enter on bare row gives guidance only and creates no store.
 	moveTo(t, cHome, "s\x00"+bare.Dir)
 	crossPress(cHome, "enter")
-	if !strings.Contains(crossScreen(cHome), "worktree を選ぶ画面は次の版で入ります。worktree の中で yugao を開いてください") {
+	if !strings.Contains(crossScreen(cHome), "worktree を選べません。worktree の中で yugao を開いてください") {
 		t.Errorf("bare enter guidance:\n%s", crossScreen(cHome))
 	}
 	if _, err := os.Lstat(filepath.Join(bare.Common, "yugao")); !errors.Is(err, os.ErrNotExist) {
@@ -377,7 +377,7 @@ func TestCrossRegistryEnglish(t *testing.T) {
 	}
 	moveTo(t, c, "s\x00/work/infra")
 	crossPress(c, "enter")
-	if !strings.Contains(crossScreen(c), "the screen to choose a worktree comes in the next version") {
+	if !strings.Contains(crossScreen(c), "cannot choose a worktree; open yugao inside a worktree") {
 		t.Errorf("missing English bare enter:\n%s", crossScreen(c))
 	}
 }

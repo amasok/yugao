@@ -22,6 +22,7 @@ type mineAsk struct {
 	pr     readmodel.MinePR
 	expect string // the registration's owner/name the pull request was read of
 	create bool   // the repository has no store: it is made
+	wt     string // a bare repository's worktree to start in ("" none)
 }
 
 // crossRepos are the repositories as last read, in the registration's order, with each
@@ -139,9 +140,6 @@ func (c *CrossModel) askMine(it crossItem) tea.Cmd {
 	case !ok:
 		c.setStatus(tMineReading.F(c.lang, name))
 		return nil
-	case cr.Bare:
-		c.setStatus(tCrossBareEnter.In(c.lang))
-		return nil
 	case cr.Status == readmodel.CrossMissing && c.opt.Repos != nil && expect != "":
 		// Not here: fetched first, then started (design-tui.md 2 章).
 		pr := *it.mine
@@ -156,7 +154,12 @@ func (c *CrossModel) askMine(it crossItem) tea.Cmd {
 		c.status, c.isErr = tMineNoGitHub.F(c.lang, name), true
 		return nil
 	}
-	c.mineAsk = &mineAsk{repo: it.repo, pr: *it.mine, expect: expect, create: cr.Status == readmodel.CrossNoData}
+	a := &mineAsk{repo: it.repo, pr: *it.mine, expect: expect, create: cr.Status == readmodel.CrossNoData}
+	if cr.Bare {
+		// Started in the worktree of its head, else the one chosen (design-tui.md 3 章).
+		return c.toWorktree(it.repo, wtFollow{branch: it.mine.Head.String(), mine: a})
+	}
+	c.mineAsk = a
 	return nil
 }
 
@@ -168,7 +171,7 @@ func (c *CrossModel) mineAskKey(s string) tea.Cmd {
 		c.setStatus(tMineCancel.In(c.lang))
 		return nil
 	}
-	return c.enter(enterReq{name: a.repo, mine: a.pr.Number, head: a.pr.Head.String(), base: a.pr.Base.String(), expect: a.expect, create: a.create})
+	return c.enter(enterReq{name: a.repo, mine: a.pr.Number, head: a.pr.Head.String(), base: a.pr.Base.String(), expect: a.expect, create: a.create, wt: a.wt})
 }
 
 // renderMineAsk draws the confirmation (design-read.md 8 章).

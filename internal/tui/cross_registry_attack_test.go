@@ -138,10 +138,11 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 				t.Errorf("missing enter guidance:\n%s", crossScreen(c))
 			}
 
-			// 2. Bare status row enter across all store statuses & worktree counts: guidance only.
-			wantBare := "worktree を選ぶ画面は次の版で入ります。worktree の中で yugao を開いてください"
+			// 2. Bare status row enter across all store statuses & worktree counts: without a
+			// way to read its worktrees (CrossOptions.Worktrees), guidance only (stage 8).
+			wantBare := "worktree を選べません。worktree の中で yugao を開いてください"
 			if lang == i18n.En {
-				wantBare = "the screen to choose a worktree comes in the next version"
+				wantBare = "cannot choose a worktree; open yugao inside a worktree"
 			}
 			for _, st := range []struct {
 				status string
@@ -170,7 +171,8 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 				}
 			}
 
-			// 3. Bare & Missing rows in Changes, More, Planned, Mine: enter shows guidance only.
+			// 3. Bare & Missing rows in Changes, More, Mine: enter shows guidance only (a planned
+			// row has its worktree: it asks to start, stage 8).
 			c.reg.Worktrees = ".worktrees"
 			c.repos[bare.Dir] = readmodel.CrossRepo{
 				Key: bare.Dir, Name: "bare", GitHub: "acme/bare",
@@ -203,7 +205,6 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 			for _, key := range []string{
 				"c\x00" + bare.Dir + "\x00chg_1",
 				"m\x00" + bare.Dir,
-				"p\x00" + bare.Dir + "\x00plan",
 				"n\x00" + bare.Dir + "\x0010",
 			} {
 				moveTo(t, c, key)

@@ -60,17 +60,18 @@ type singlePlannedRepo struct {
 }
 
 func (s singlePlannedRepo) Load(context.Context) (app.Registration, error) {
-	form := app.FormNormal
+	form, needsPlace := app.FormNormal, false
 	if f, err := workspace.FindRepo(s.entry.Path); err == nil && f.Form.Bare() {
-		form = app.FormBare
+		form, needsPlace = app.FormBare, f.Form == workspace.FormNameGit
 	}
 	return app.Registration{
 		Worktrees: s.planned,
 		Repos: []app.RegisteredRepo{{
-			Name:      s.name,
-			Form:      form,
-			Common:    s.common.String(),
-			Worktrees: s.entry.Worktrees,
+			Name:       s.name,
+			Form:       form,
+			Common:     s.common.String(),
+			Worktrees:  s.entry.Worktrees,
+			NeedsPlace: needsPlace,
 		}},
 	}, nil
 }

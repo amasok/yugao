@@ -27,7 +27,6 @@ var (
 	tBareWorktrees     = i18n.NewN("bare・worktree %d", "bare · %d worktree", "bare · %d worktrees")
 	tBareTag           = i18n.New("bare", "bare")
 	tBareNote          = i18n.New("bare (%s)", "bare (%s)")
-	tCrossBareEnter    = i18n.New("worktree を選ぶ画面は次の版で入ります。worktree の中で yugao を開いてください", "the screen to choose a worktree comes in the next version; open yugao inside a worktree")
 )
 
 // The registration screen's GitHub tab, the fetch with ghq get and the enter on a status

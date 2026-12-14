@@ -275,6 +275,13 @@ func (c *CrossModel) renderPick() string {
 type migState struct {
 	name string
 	have int
+	wt   string // a bare repository's worktree to go in by ("" none)
+	// req is what the row asked for, done once migrated (a bare repository's worktree
+	// chosen; nil: the list is opened).
+	req *enterReq
+	// gitDir is the name of a bare repository's git directory (.git, .bare, name.git;
+	// "" a repository with a work tree, .git).
+	gitDir string
 }
 
 // gotMigPeek shows the migration's confirmation when the store read again is still of an
@@ -302,12 +309,31 @@ func (c *CrossModel) migKey(s string) tea.Cmd {
 	switch s {
 	case "y", "Y":
 		c.mig = nil
-		return c.enter(enterReq{name: mg.name, migrate: true, from: mg.have})
+		req := enterReq{name: mg.name}
+		if mg.req != nil {
+			req = *mg.req
+		}
+		req.migrate, req.from, req.wt = true, mg.have, mg.wt
+		return c.enter(req)
 	case "n", "N", "esc", "q":
 		c.mig = nil
 		c.setStatus("やめました")
 	}
 	return nil
+}
+
+// migBackups is where the copy before the migration is left: under the git directory
+// gitDir of the repository shown as n (.git when ""; a bare name.git is itself the git
+// directory, design-bare.md 2 章).
+func migBackups(n, gitDir string) string {
+	switch gitDir {
+	case "", ".git", ".bare":
+		if gitDir == "" {
+			gitDir = ".git"
+		}
+		return n + "/" + gitDir + "/yugao/backups/"
+	}
+	return gitDir + "/yugao/backups/"
 }
 
 func (c *CrossModel) renderMig() string {
@@ -318,7 +344,7 @@ func (c *CrossModel) renderMig() string {
 		"  移すと、古い yugao では " + n + " を開けなくなります。",
 		"  sandbox の中のエージェントが古い yugao (MCP) を使っているなら、",
 		"  先にそちらを新しくしてください。",
-		"  移す前の写しを " + n + "/.git/yugao/backups/ に残します (yugao は消しません)。",
+		"  移す前の写しを " + migBackups(n, mg.gitDir) + " に残します (yugao は消しません)。",
 	}
 	return c.frame(n+" の store を新しい版に移してから開きます", body, "y 移して開く   n・esc やめる")
 }

@@ -690,9 +690,12 @@ func (c *CrossModel) gotFetchPeek(msg fetchPeekMsg) tea.Cmd {
 	if c.inner != nil || msg.repo.Status != readmodel.CrossNoData {
 		return nil
 	}
-	if msg.repo.Bare { // ([ghq] bare = true): opened through a worktree (stage 8)
-		c.setStatus(tCrossBareEnter.In(c.lang))
-		return nil
+	if msg.repo.Bare { // ([ghq] bare = true): gone into by a worktree (design-tui.md 3 章)
+		if f := msg.follow; f.mine != nil {
+			a := &mineAsk{repo: msg.key, pr: *f.mine, expect: f.expect, create: true}
+			return c.toWorktree(msg.key, wtFollow{branch: f.mine.Head.String(), mine: a})
+		}
+		return c.toWorktree(msg.key, wtFollow{})
 	}
 	if f := msg.follow; f.mine != nil {
 		c.mineAsk = &mineAsk{repo: msg.key, pr: *f.mine, expect: f.expect, create: true}

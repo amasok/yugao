@@ -49,6 +49,9 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	if c.mig != nil {
 		return c.migKey(s)
 	}
+	if c.wtPick != nil {
+		return c.wtPickKey(s)
+	}
 	if c.planAsk != nil {
 		return c.planAskKey(s)
 	}
@@ -153,6 +156,12 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return c.askUnregister(items[c.cursor].repo)
 	case "p":
+		key := ""
+		if c.cursor < len(items) {
+			key = items[c.cursor].repo
+		}
+		return c.askRepoPlace(key)
+	case "P":
 		return c.askPlace()
 	case "enter":
 		if c.cursor >= len(items) {
@@ -249,11 +258,16 @@ func (c *CrossModel) askUnregister(key string) tea.Cmd {
 // enterItem is enter on a row (design.md 8.3).
 func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	name := c.repoLabel(it.repo, "")
+	// A bare repository is gone into by one of its worktrees (design-tui.md 3 章): a
+	// change's in the worktree of its branch when there is one, else the one chosen; the
+	// store's state is dealt with once the worktree is known. A planned branch has its
+	// worktree already; the viewer's pull request asks first (askMine).
 	if cr, ok := c.repos[it.repo]; ok && cr.Bare {
 		switch it.kind {
-		case itemStatus, itemMore, itemChange, itemPlanned, itemMine:
-			c.setStatus(tCrossBareEnter.In(c.lang))
-			return nil
+		case itemStatus, itemMore:
+			return c.toWorktree(it.repo, wtFollow{})
+		case itemChange:
+			return c.toWorktree(it.repo, wtFollow{req: enterReq{change: it.row.ChangeID}, branch: it.row.Head.String()})
 		}
 	}
 	switch it.kind {
@@ -262,7 +276,7 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		// 3.1): its open change is opened; else it is started once the user says y.
 		p := *it.pr
 		if id := c.theirsOf(it.repo, p.Number); id != "" {
-			return c.enter(enterReq{name: it.repo, change: id})
+			return c.enterVia(enterReq{name: it.repo, change: id})
 		}
 		label := theirsLabel(p.Number, p.Author, p.Title)
 		repo := it.repo
@@ -280,7 +294,7 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		}
 		c.confirm = &confirmState{text: label + " のレビューを始めます。head を取ってきます (チェックアウトしません)  y 始める  esc やめる",
 			yes: func() tea.Cmd {
-				return c.enter(enterReq{name: repo, pr: p.Number, label: label, expect: expect})
+				return c.enterVia(enterReq{name: repo, pr: p.Number, label: label, expect: expect})
 			}}
 		return nil
 	case itemChange:
