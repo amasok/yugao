@@ -179,13 +179,15 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate) ([]readmode
 	mark := readmodel.MarkOf(review.CrossChange{ID: cd.ID, Turn: cd.Turn, State: cd.State, PRState: cd.PRState,
 		OpsPending: cd.OpsPending, OpsHeld: cd.OpsHeld, OpsFailed: cd.OpsFailed})
 	needs := readmodel.NeedsYou(mark)
-	edited := cd.HasEdit && c.Role == review.RoleMine && c.State == review.StatePublished
+	s := candidateOps(cd)
+	es := editSeen{has: cd.HasEdit, staleTitle: cd.EditStaleTitle, staleBody: cd.EditStaleBody, bodyCut: cd.EditBodyCut}
+	// The rewrite's item shows whatever the row's mark, as approval show's screen does: with
+	// a proposal, or with a rewrite held or failed (editShown).
+	edited := c.Role == review.RoleMine && c.State == review.StatePublished && editShown(es, s)
 	if !needs && !edited {
 		return nil, nil
 	}
-	s := candidateOps(cd)
 	pr := prSeen{synced: cd.PRSynced, state: cd.PRState, headOID: cd.PRHeadOID, syncedAt: cd.PRSyncedAt}
-	es := editSeen{has: cd.HasEdit, staleTitle: cd.EditStaleTitle, staleBody: cd.EditStaleBody, bodyCut: cd.EditBodyCut}
 	since := cd.HandedOffAt
 	if since.IsZero() {
 		since = cd.CreatedAt

@@ -81,7 +81,7 @@ func TestGetApproval(t *testing.T) {
 	if v1.SchemaVersion != 1 || len(v1.Screens) != 1 {
 		t.Errorf("v1 = %+v", v1)
 	}
-	for _, v := range []int{3, -1} {
+	for _, v := range []int{0, 3, -1} {
 		if res := call(t, cs, "get_approval", map[string]any{"change": id, "schema_version": v}, nil); !res.IsError ||
 			!strings.Contains(text(res), "schema_version") {
 			t.Errorf("schema_version %d = %s", v, text(res))

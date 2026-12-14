@@ -39,6 +39,25 @@ func TestApprovalVersion2HasTheRewrite(t *testing.T) {
 	}
 }
 
+// A proposal written by the user does not make GitHub's text the user's: the before and
+// the after's fields not changed are marked GitHub's, in the screen and in the record.
+func TestApprovalRewriteMarksGitHubsText(t *testing.T) {
+	in := editIn()
+	in.Edit.ProposedBy, in.Edit.ProposerKind = "user:tui", "user"
+	a := ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{in}, nil, nil, 2)
+	x := a.Screens[0].Sends[0]
+	if x.AuthorKind != "user" || !x.Edit.Before.TitleExternal || !x.Edit.Before.BodyExternal ||
+		!x.Edit.After.TitleExternal || x.Edit.After.BodyExternal {
+		t.Errorf("edit = %+v / %+v", x.Edit.Before, x.Edit.After)
+	}
+	ops := []outbox.Op{{Seq: 1, Kind: outbox.KindUpdatePR, ApprovalKind: outbox.ApprovalEdit, State: outbox.Held, ApprovedAt: approvalAt,
+		Digest: strings.Repeat("a", 64), Edit: &outbox.EditPayload{SetTitle: true, BeforeTitle: "a", AfterTitle: "b", BeforeBody: "x", AfterBody: "x"}}}
+	r := ApprovalOf(approvalAt, mine(), nil, nil, ops, 2).Recorded.Ops[0].Edit
+	if !r.Before.TitleExternal || !r.Before.BodyExternal || r.After.TitleExternal || !r.After.BodyExternal {
+		t.Errorf("recorded = %+v / %+v", r.Before, r.After)
+	}
+}
+
 // Version 1 is written as it was: no edit_pr screen (counted in hidden_screens), the
 // recorded rewrite's kind and op unknown ("?") and without its edit.
 func TestApprovalVersion1HidesTheRewrite(t *testing.T) {

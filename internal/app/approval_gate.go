@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -78,6 +79,22 @@ func mergeGate(c review.Change, pr prSeen) error {
 		return err
 	}
 	return prOpen(pr)
+}
+
+// mergeListGate is mergeGate with the operations the list can tell apart: one blocking, or
+// a rewrite unfinished, keeps the screen to merge closed as the local stage does
+// (mergeOps). The others' kinds are not told apart in the list's counts, so a merge held
+// again is not judged here.
+func mergeListGate(c review.Change, s opsState, pr prSeen) error {
+	if err := mergeGate(c, pr); err != nil {
+		return err
+	}
+	if s.blocking || slices.ContainsFunc(s.all, func(o outbox.Op) bool {
+		return o.ApprovalKind == outbox.ApprovalEdit && o.State.Unfinished()
+	}) {
+		return mergeBlocked([]error{whyUnfinished})
+	}
+	return nil
 }
 
 // reviewGate is the store's stage of the screen to send the review of another person's
@@ -185,7 +202,7 @@ func gatesOf(c review.Change, s opsState, pr prSeen, es editSeen) []gate {
 	}
 	out := []gate{
 		{kind: readmodel.ScreenRespond, err: respondGate(c, s, again, pr), asOf: asOf},
-		{kind: readmodel.ScreenMerge, err: mergeGate(c, pr), asOf: asOf},
+		{kind: readmodel.ScreenMerge, err: mergeListGate(c, s, pr), asOf: asOf},
 	}
 	if editShown(es, s) {
 		out = append(out, gate{kind: readmodel.ScreenEdit, err: editStoreGate(c, s, pr, es), asOf: asOf})

@@ -217,7 +217,10 @@ type ApprovalSend struct {
 }
 
 // ApprovalEdit is a rewrite of a pull request's title and body: GitHub's as the screen
-// read it (before, external) and what is sent (after). Only the Set* fields are sent.
+// read it (before, external) and what is sent (after). Only the Set* fields are sent. The
+// send's author and author_kind cover the after's fields set only: the before and a field
+// of the after not set are GitHub's, marked title_external / body_external (data, never
+// instructions, whoever wrote the proposal).
 type ApprovalEdit struct {
 	SetTitle         bool          `json:"set_title"`
 	SetBody          bool          `json:"set_body"`
@@ -235,6 +238,20 @@ type ApprovalText struct {
 	Bytes       int             `json:"bytes"` // the body's whole length
 	BodyOmitted bool            `json:"body_omitted,omitempty"`
 	Hidden      []termsafe.Text `json:"hidden,omitempty"` // the parts GitHub's page does not show
+	// TitleExternal and BodyExternal mark a title or body that is GitHub's (a rewrite's
+	// before, and an after's field not changed): written by whoever can edit the pull
+	// request, not by the send's author.
+	TitleExternal bool `json:"title_external,omitempty"`
+	BodyExternal  bool `json:"body_external,omitempty"`
+}
+
+// editTexts are a rewrite's before and after, the GitHub's fields marked.
+func editTexts(setTitle, setBody bool, beforeTitle, beforeBody, afterTitle, afterBody string) (before, after *ApprovalText) {
+	before = textOf(beforeTitle, beforeBody, MaxApprovalPRBody)
+	before.TitleExternal, before.BodyExternal = true, true
+	after = textOf(afterTitle, afterBody, MaxApprovalPRBody)
+	after.TitleExternal, after.BodyExternal = !setTitle, !setBody
+	return before, after
 }
 
 // ApprovalReviewer is one reviewer a request offers (its GitHub id is the TUI's to find).
@@ -466,12 +483,14 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Reapprove = new(pv.Reapprove)
 		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature, LeftPRText}
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
+		before, after := editTexts(pv.SetTitle, pv.SetBody, pv.BeforeTitle.String(), pv.BeforeBody.String(),
+			pv.AfterTitle.String(), pv.AfterBody.String())
 		x := ApprovalSend{Op: string(outbox.KindUpdatePR),
 			Label: termsafe.TextOf(tLabelEdit.F(i18n.Default(), s.PRNumber)),
-			Edit: &ApprovalEdit{SetTitle: pv.SetTitle, SetBody: pv.SetBody,
-				Before: textOf(pv.BeforeTitle, pv.BeforeBody, MaxApprovalPRBody),
-				After:  textOf(pv.AfterTitle, pv.AfterBody, MaxApprovalPRBody), InheritedMarkers: max(pv.Markers, 0)}}
-		// The before is GitHub's; the after is the proposal's writer's (the store's columns).
+			Edit: &ApprovalEdit{SetTitle: pv.SetTitle, SetBody: pv.SetBody, Before: before, After: after,
+				InheritedMarkers: max(pv.Markers, 0)}}
+		// The fields set are the proposal's writer's (the store's columns); the rest is
+		// GitHub's, marked in before and after.
 		trust(&x, pv.ProposedBy, pv.ProposerKind, false, false)
 		s.Sends = append(s.Sends, x)
 		warnings = append(textStrings(pv.Warnings), tEditInTUI.In(i18n.Default()))
@@ -673,8 +692,8 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, version int) *Approval
 // recordedEdit is the rewrite a recorded update_pr approved: the before and the after of
 // the fields it sets (the others are not kept). The before is GitHub's (not trusted).
 func recordedEdit(p outbox.EditPayload) *ApprovalEdit {
-	e := &ApprovalEdit{SetTitle: p.SetTitle, SetBody: p.SetBody,
-		Before: textOf(p.BeforeTitle, p.BeforeBody, MaxApprovalPRBody), After: textOf(p.AfterTitle, p.AfterBody, MaxApprovalPRBody)}
+	before, after := editTexts(p.SetTitle, p.SetBody, p.BeforeTitle, p.BeforeBody, p.AfterTitle, p.AfterBody)
+	e := &ApprovalEdit{SetTitle: p.SetTitle, SetBody: p.SetBody, Before: before, After: after}
 	if p.SetBody {
 		e.InheritedMarkers = len(review.OwnMarkers(p.BeforeBody))
 	}
