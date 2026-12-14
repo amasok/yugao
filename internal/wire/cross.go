@@ -28,7 +28,9 @@ import (
 
 // CrossServices are the cross-repo view's use cases.
 type CrossServices struct {
-	Cross  *app.Cross
+	Cross *app.Cross
+	// Search reads an owner's repositories for the registration, sharing Cross's pause.
+	Search *app.RepoSearch
 	Folder string
 	// Home is the user's home folder ("": none), decided once from the environment
 	// (openspec/changes/test-env design.md 2.1): the view shortens paths with it.
@@ -60,7 +62,10 @@ func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServic
 		registrySyncers{book: book, key: filepath.Join(cfg, approvalkey.FileName), reader: reader, beforeApply: o.beforeApply},
 		clock,
 	)
-	return &CrossServices{Cross: cross, Folder: f.Path(), Home: o.home, folder: f, book: book, configDir: cfg,
+	// The search of an owner's repositories (the registration screen) shares the view's
+	// pause after GitHub's rate limit (design-github.md 1 章).
+	search := app.NewRepoSearch(reader, clock, cross.GitHubGate())
+	return &CrossServices{Cross: cross, Search: search, Folder: f.Path(), Home: o.home, folder: f, book: book, configDir: cfg,
 		env: o.env}, nil
 }
 

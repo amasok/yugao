@@ -482,6 +482,39 @@ func (r *Registry) Add(e Entry, leave bool) error {
 	})
 }
 
+// SetPath gives the GitHub repository gh, registered without a path before it was fetched
+// (design-github.md 3 章), the path p where it was fetched: the entries of gh without a
+// path are replaced by one with p (nothing more when p is registered already).
+func (r *Registry) SetPath(gh, p string, leave bool) error {
+	x, ok := r.checkEntry(reposEntry{GitHub: gh, Path: p})
+	if !ok || gh == "" || p == "" {
+		return i18n.Errorf(tBadEntry, termsafe.Visible(gh))
+	}
+	if why := r.insideAny([]Entry{x}); why != "" {
+		return errors.New(why)
+	}
+	return r.change(leave, func(d *reposDoc) error {
+		kept := d.Repo[:0]
+		have := false
+		for _, e := range d.Repo {
+			if e.Path == "" && strings.EqualFold(e.GitHub, gh) {
+				continue
+			}
+			have = have || (e.Path != "" && pathKey(e.Path) == pathKey(p))
+			kept = append(kept, e)
+		}
+		d.Repo = kept
+		if have {
+			return nil
+		}
+		if len(d.Repo) >= MaxRegistry {
+			return i18n.Errorf(tTooManyEntries, MaxRegistry)
+		}
+		d.Repo = append(d.Repo, reposEntry{GitHub: x.GitHub, Path: x.Path})
+		return nil
+	})
+}
+
 // Remove takes the entries whose key is key out of the registration.
 func (r *Registry) Remove(key string, leave bool) error {
 	return r.change(leave, func(d *reposDoc) error {

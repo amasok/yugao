@@ -69,6 +69,23 @@ func TestLoadReviewSend(t *testing.T) {
 	}
 }
 
+// [ghq] protocol and bare are read (ghq-anywhere design-github.md 4 章); neither is set by
+// default, and an unknown protocol is refused.
+func TestLoadGhq(t *testing.T) {
+	if d := settings.Default(); d.Ghq.SSH() || d.Ghq.Bare {
+		t.Errorf("default ghq = %+v", d.Ghq)
+	}
+	writeConfig(t, "[ghq]\nprotocol = \"ssh\"\nbare = true\n")
+	cfg, err := Load(env.OS())
+	if err != nil || !cfg.Ghq.SSH() || !cfg.Ghq.Bare {
+		t.Fatalf("cfg = %+v, %v", cfg.Ghq, err)
+	}
+	writeConfig(t, "[ghq]\nprotocol = \"git\"\n")
+	if _, err := Load(env.OS()); err == nil || !strings.Contains(err.Error(), "ghq.protocol") {
+		t.Fatalf("protocol git: err = %v", err)
+	}
+}
+
 // A broken file, an unknown value, a file too large or not a regular file is an error,
 // and the error is terminal-safe.
 func TestLoadErrors(t *testing.T) {

@@ -12,6 +12,17 @@ var (
 	tNotFetched = i18n.New("部分クローンで手元にないオブジェクトを読もうとしました。yugao は読むときに取得しません。git で取ってきてから (例: 同じ差分を git diff で、同じファイルを git show <コミット>:<パス> で一度表示する)、やり直してください",
 		"tried to read an object a partial clone does not have here; yugao does not fetch while reading. Fetch it with git first (for one, show the same diff once with git diff, or the same file with git show <commit>:<path>), then try again")
 
+	// objcheck.go
+	tObjectMismatch = i18n.New("リポジトリのオブジェクトの中身が、その id と合いません (.git の中のオブジェクトが書き換えられています)。表示も送り出しもしません",
+		"an object of the repository does not match its id (the objects in .git were changed); it is neither shown nor sent")
+	tCheckTooLarge = i18n.New("オブジェクトが多すぎて、中身が id と合うかを確かめられません (%d 個・%d MiB まで)。表示も送り出しもしません",
+		"too many objects to check that their content matches their ids (at most %d objects, %d MiB); nothing is shown or sent")
+	tObjectMissing = i18n.New("オブジェクトがありません", "the object is missing")
+	tDiffTreeLine  = i18n.New("git diff-tree の出力を読めません", "cannot read the output of git diff-tree")
+	tCatFileLine   = i18n.New("git cat-file --batch の出力を読めません", "cannot read the output of git cat-file --batch")
+	tNotAFile      = i18n.New("ファイルではありません", "it is not a file")
+	tNoSuchPath    = i18n.New("そのパスはありません", "there is no such path")
+
 	// file.go
 	tFileTooLarge = i18n.New("ファイルが大きすぎます", "the file is too large")
 	tBadOID       = i18n.New("oid が正しくありません", "the oid is not valid")

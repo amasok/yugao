@@ -20,6 +20,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/wire"
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 )
 
@@ -153,6 +154,24 @@ func openApproval(e env.Env) func(ctx context.Context) (*app.ApprovalShow, error
 	}
 }
 
+// openRepos is `yugao repos`'s use cases on the global registration, with the settings'
+// [ghq] (settings that cannot be read are no [ghq]: https, not bare).
+func openRepos(e env.Env) cli.ReposOpener {
+	return func(ctx context.Context) (cli.Repos, error) {
+		opts := []wire.Option{wire.WithEnv(e)}
+		if cfg, err := config.Load(e); err == nil {
+			opts = append(opts, wire.WithGhq(cfg.Ghq.SSH(), cfg.Ghq.Bare))
+		}
+		return wire.OpenRepos(ctx, opts...)
+	}
+}
+
+// stdioTerminal reports whether the process's standard input and output are a terminal
+// (yugao repos changes the registration and fetches only then).
+func stdioTerminal() bool {
+	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
+}
+
 // decideLang decides the display language once, before the commands are made (cobra
 // runs no PersistentPreRunE for --help and for wrong arguments, and the help's text is
 // needed when the commands are made): YUGAO_LANG, then config.toml's [ui] language, then
@@ -207,6 +226,7 @@ out of time.`,
 	root.AddCommand(cli.Commands(openServices(e))...)
 	root.AddCommand(cli.StatusCommand(openStatus(e)))
 	root.AddCommand(cli.ApprovalCommand(openApproval(e)))
+	root.AddCommand(cli.ReposCommand(openRepos(e), stdioTerminal))
 	root.Args, root.RunE = cobra.NoArgs, runTUI(e) // `yugao` alone opens the TUI
 	root.AddCommand(tuiCommand(e))
 	root.AddCommand(mcpCommand(e))

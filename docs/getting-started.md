@@ -25,6 +25,7 @@ gh auth status
 ```
 
 - このあとの 3〜4 のローカルの往復には、ログインは要りません。要るのは 5 (PR を出す) からです。
+- リポジトリを [ghq](https://github.com/x-motemen/ghq) で置いているなら、`yugao repos search <owner>` で GitHub のリポジトリを探し、`yugao repos add <owner/name>` で横断の画面に登録し、手元に無いものは `yugao repos get <owner/name>` で取ってこられます (端末で確かめてから動きます。[cli.md](cli.md#repos-全体の登録)・[入れ方](install.md#一緒に使うもの-gh-と-ghq))。
 - トークンは `https://api.github.com/graphql` にだけ送ります。push は git に任せ、git の認証 (credential helper・SSH の鍵) をそのまま使います ([トークン](github.md#トークン))。
 
 ## 3. 一時フォルダのリポジトリで試す

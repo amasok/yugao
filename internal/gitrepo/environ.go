@@ -27,6 +27,10 @@ const (
 	// Ghq is ghq root --all and git config --global ghq.root (internal/ghq): never
 	// prompting.
 	Ghq
+	// GhqGet is ghq get, run on the user's terminal for the user (internal/ghq's Get,
+	// openspec/changes/ghq-anywhere design-github.md 4 章): git may ask the user for their
+	// credentials, and the user's ssh command and askpass are kept (netKeeps), as Net.
+	GhqGet
 )
 
 // dropped are the variables taken out of the Env's for every Policy: they would point git
@@ -80,6 +84,12 @@ var sameHistory = []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=" + noGra
 // one would show another tree than the one a push sends.
 var noReplaceArgs = []string{"-c", "core.useReplaceRefs=false", "-c", "core.commitGraph=false"}
 
+// objectsOnly is the extra variable (for runWith) of a Read git that reads its objects
+// from dir alone: the folder of checked copies Diff makes (ADR 0100), so that the
+// repository's objects folder, and any alternates, are not read (dropped already takes
+// the Env's GIT_ALTERNATE_OBJECT_DIRECTORIES out, and dir has no info/alternates).
+func objectsOnly(dir string) []string { return []string{"GIT_OBJECT_DIRECTORY=" + dir} }
+
 // adds are what each Policy puts after the Env's variables, in this order.
 var adds = map[Policy][]string{
 	// GIT_NO_LAZY_FETCH (git 2.44 and later) and GIT_ALLOW_PROTOCOL=none keep a read in a
@@ -90,6 +100,8 @@ var adds = map[Policy][]string{
 	// (unreachable tells them apart).
 	Net: append([]string{"GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh", "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never"}, sameHistory...),
 	Ghq: append([]string{"GIT_TERMINAL_PROMPT=0"}, sameHistory...),
+	// The user is at the terminal: git may ask for their credentials.
+	GhqGet: append([]string{}, sameHistory...),
 }
 
 // alsoDropped are names a Policy takes out of the Env's besides dropped and the names it
@@ -128,7 +140,7 @@ func drops(p Policy, k string) bool {
 	}
 	for _, d := range dropped {
 		if k == d {
-			if p == Net {
+			if p == Net || p == GhqGet {
 				for _, n := range netKeeps {
 					if k == n {
 						return false

@@ -231,6 +231,44 @@ The same promise as `status`: while `schema_version` (currently 1) stays the sam
 - The fingerprints (`recorded.fingerprint`, `ops[].fingerprint`) are the values the TUI's overview shows as `指紋` (the first 12 digits), to tell whether it is the same approval. A screen not yet approved has no fingerprint. Signatures, key values and PR URLs are not printed.
 - Strings have terminal control characters removed, but are not escaped for HTML. Escape them in the outside screen when showing them as HTML.
 
+## repos (the global registration)
+
+Reads and changes, from the CLI, the global registration that the cross-repository screen and `status` outside a repository read (`$XDG_CONFIG_HOME/yugao/repos.toml`; while it does not exist, `folders.toml` is only read). The commands that only read (`list`, `search`) run anywhere. Those that change the registration or fetch (`add`, `remove`, `set-worktrees`, `get`) run only when the standard input and output are a terminal: they print what they would change and wait for `y`. Elsewhere they print "run it on a terminal" and stop with exit code 2, changing nothing. No flag skips the confirmation (this keeps an agent's shell from changing the registration or fetching something large by mistake; it is not a boundary). MCP has no such tools ([mcp.md](mcp.md)).
+
+| Command | What it does |
+|---|---|
+| `yugao repos list [--json]` | The registered repositories. Each repository's store is only read, as `status` reads it. GitHub is not read |
+| `yugao repos search <owner\|owner/name> [--json] [--archived]` | Reads an owner's (an organization's or a user's) repositories from GitHub (most recently pushed first, up to 1,000), marked with whether they are on this computer (looked up under ghq's roots) and whether they are registered |
+| `yugao repos add <owner/name>... [--path <dir>]` | Registers them. Each is looked up under ghq's roots: when it is there its folder is written, when not it is written without a place ("not found locally"). When it is in two places, pick one with `--path`. GitHub is not read |
+| `yugao repos remove <owner/name\|name\|path>` | Takes one out of the registration. Its folder and store are left as they are |
+| `yugao repos set-worktrees [--repo <owner/name\|name\|path>] <dir>` | Where the planned PRs' worktrees are (`p` and `P` on the cross-repository screen). Without `--repo`, the registration's default (`[planned] worktrees`). `""` sets none |
+| `yugao repos get <owner/name>` | Registers it, fetches it with `ghq get`, and writes the place it was fetched to into the registration |
+
+- `search` only reads GitHub, with your token (`gh auth token`). The same owner is read at most once a minute (the times are kept in `$XDG_STATE_HOME/yugao/repos-read.json`, owners' names in lower case and times only; nothing that was read is written), and not while GitHub's limit is waited out. Each GraphQL query counts as one of the agents' GitHub reads (30 an hour, `agent-sync.json`). Archived repositories are shown only with `--archived` (the hidden ones are counted in `hidden_archived`); disabled and locked ones are not shown.
+- `get`'s confirmation shows where it goes (`github.com/<owner>/<name>` under ghq's first root), the command it runs, the size (GitHub's `diskUsage`, without LFS files; "the size is not known" when it cannot be read) and whether it is a fork or archived. Beyond 1 GiB it asks a second time. If something is already where it would go, it does not run.
+- `get` runs `ghq get --no-recursive <URL>`. yugao builds the URL as `https://github.com/<owner>/<name>` (`ssh://git@github.com/<owner>/<name>` with `[ghq] protocol = "ssh"` in the settings) and adds `--bare` with `[ghq] bare = true`. ghq runs in an empty temporary folder, without the variables that point git at another repository or settings, such as `GIT_DIR` and `GIT_CONFIG_PARAMETERS`. yugao adds no token (authentication is your git's credential helper or SSH as it is). Submodules are not fetched. When ghq fails, the registration (without a place) is kept and no folder is removed. When ghq is not in `PATH`, it stops and prints the command to `git clone` it yourself.
+- Local places are printed, shortened with `~`, only in the confirmations. `list --json`, `search --json` and the errors never print an absolute path of this computer (the places are in `repos.toml`).
+
+### The `list --json` shape (a promise)
+
+```json
+{"schema_version":1,"source":"repos.toml",
+ "repos":[{"key":"acme/api","github":"acme/api","name":"api","status":"ok","bare":false,"form":"normal","reason":"","worktrees":".worktrees"},
+          {"key":"acme/web","github":"acme/web","name":"web","status":"missing","bare":false,"form":"","reason":"not found locally","worktrees":""}],
+ "skipped":0}
+```
+
+| Key | Contents |
+|---|---|
+| `source` | `repos.toml`, or `folders.toml` (while there is no `repos.toml` and what was moved from it is read) |
+| `repos[].key` | The name `remove` and `set-worktrees --repo` take: the `owner/name` (or the folder's name without one). Two clones of the same `owner/name` share a `key`; pick one by its `path` in `repos.toml` then |
+| `repos[].status`, `bare` | The same values as `yugao status --json`'s `repos[]` (`ok`, `nodata`, `older`, `newer`, `missing`, `unreadable`) |
+| `repos[].form` | `normal`, `bare1` (`.git` is bare), `bare2` (`.bare`), `bare3` (`name.git`); `""` when not on this computer |
+| `repos[].worktrees`, `worktrees_absolute` | Where the planned PRs are (relative to the repository). Form 3's absolute place is not printed: `worktrees_absolute: true` |
+| `skipped`, `refused`, `unmovable`, `unmovable_reason` | How many entries could not be read, why the registration cannot be used, and how many entries of `folders.toml` cannot be moved and why |
+
+`search --json` is `{"owner","total","read","more","hidden_archived","read_at","repos":[{"github","private","visibility","archived","fork","disk_kib","pushed_at","default_branch","local","registered"}]}`, with `local` one of `ok`, `bare`, `missing` and `unreadable`. Names and default branches are strings from GitHub. While `schema_version` stays 1, no key is removed or renamed (keys may be added).
+
 ## Pulling in from GitHub
 
 The CLI has no command to pull in from GitHub, because in sbx the CLI runs inside the sandbox, which has no token. Pulling in is done by the TUI and MCP's `sync_reviews` ([mcp.md](mcp.md#sync_reviews)).
@@ -247,7 +285,7 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 |---|---|
 | 0 | Done |
 | 1 | Could not be done (the message says why and what to do) |
-| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author` was refused (nothing was read) |
+| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author` was refused (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed) |
 | 3 | `review wait` timed out |
 
 ## Opening PRs

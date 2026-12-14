@@ -229,6 +229,44 @@ sequenceDiagram
 - 指紋 (`recorded.fingerprint`・`ops[].fingerprint`) は TUI の概要の `指紋` (先頭 12 桁) と同じ値で、同じ承認かを見分けるためのものです。承認する前の画面には指紋はありません。署名・鍵の値・PR の URL は出しません。
 - 文字列は端末の制御文字を取り除いていますが、HTML 向けのエスケープはしていません。HTML に出すときのエスケープは、外の画面で行ってください。
 
+## repos (全体の登録)
+
+横断の画面と、リポジトリの外の `status` が読む全体の登録 (`$XDG_CONFIG_HOME/yugao/repos.toml`。無い間は `folders.toml` を読むだけで使います) を、CLI で読み書きします。読むだけのもの (`list`・`search`) はどこでも動きます。登録を変える・取ってくるもの (`add`・`remove`・`set-worktrees`・`get`) は、標準入力と標準出力が端末のときだけ動き、変える中身を出して `y` を待ちます。端末でなければ「端末で動かしてください」と出して、何も変えずに終了コード 2 で止まります。確かめを飛ばすフラグはありません (エージェントのシェルが打ち間違えて登録を変える・大きなものを取ってくることを防ぐためで、境界ではありません)。MCP にはこれらの道具はありません ([mcp.md](mcp.md))。
+
+| コマンド | すること |
+|---|---|
+| `yugao repos list [--json]` | 登録の一覧。各リポジトリの store を `status` と同じく読むだけで開きます。GitHub は読みません |
+| `yugao repos search <owner\|owner/name> [--json] [--archived]` | owner (org か利用者) のリポジトリを GitHub から読みます (push の新しい順、1,000 件まで)。手元にあるか (ghq の root の下を引きます) と、登録済みかの印つき |
+| `yugao repos add <owner/name>... [--path <dir>]` | 登録します。ghq の root の下で場所を引き、あればそのフォルダを、無ければ場所なし (「手元にありません」) で書きます。2 か所にあるときは `--path` で選びます。GitHub は読みません |
+| `yugao repos remove <owner/name\|name\|path>` | 登録から外します。フォルダと store はそのままです |
+| `yugao repos set-worktrees [--repo <owner/name\|name\|path>] <dir>` | PR 予定の worktree の場所 (横断の画面の `p`・`P`)。`--repo` が無ければ登録の既定 (`[planned] worktrees`)。`""` で無しに |
+| `yugao repos get <owner/name>` | 登録して `ghq get` で取ってきて、取ってきた場所を登録に書きます |
+
+- `search` は利用者のトークン (`gh auth token`) で GitHub を読むだけです。同じ owner は 60 秒あけ (時刻は `$XDG_STATE_HOME/yugao/repos-read.json` に、owner の名前 (小文字) と時刻だけを持ちます。読んだリポジトリは書きません)、GitHub の上限の休みの間は読みません。GraphQL の問い合わせ 1 回を、エージェントの GitHub の読み (1 時間 30 回、`agent-sync.json`) の 1 回に数えます。archived は `--archived` のときだけ出し (隠した数は `hidden_archived`)、disabled・locked は出しません。
+- `get` の確かめには、取ってくる先 (1 つ目の ghq の root の `github.com/<owner>/<name>`)・動かすコマンド・大きさ (GitHub の `diskUsage`。LFS のファイルは入りません。読めなければ「大きさは分かりません」)・fork と archived の印を出します。1 GiB を超えるときは、もう一度聞きます。取ってくる先に何かがあれば動かしません。
+- `get` は `ghq get --no-recursive <URL>` を動かします。URL は yugao が `https://github.com/<owner>/<name>` (設定の `[ghq] protocol = "ssh"` なら `ssh://git@github.com/<owner>/<name>`) に組み、`[ghq] bare = true` なら `--bare` を足します。ghq は空の一時フォルダで、`GIT_DIR`・`GIT_CONFIG_PARAMETERS` など git をほかのリポジトリや設定に向ける変数を外して動かします。yugao はトークンを足しません (認証は利用者の git の credential helper・SSH のまま)。submodule は取りません。ghq が失敗したときは、登録 (場所なし) はそのままで、フォルダは消しません。ghq が PATH に無いときは、自分で `git clone` するためのコマンドを出して止まります。
+- 確かめのときだけ手元の場所を `~` で短くして出します。`list --json`・`search --json`・エラーには、手元の絶対パスを出しません (場所は `repos.toml` にあります)。
+
+### `list --json` の形 (約束)
+
+```json
+{"schema_version":1,"source":"repos.toml",
+ "repos":[{"key":"acme/api","github":"acme/api","name":"api","status":"ok","bare":false,"form":"normal","reason":"","worktrees":".worktrees"},
+          {"key":"acme/web","github":"acme/web","name":"web","status":"missing","bare":false,"form":"","reason":"手元にありません","worktrees":""}],
+ "skipped":0}
+```
+
+| キー | 中身 |
+|---|---|
+| `source` | `repos.toml`、または `folders.toml` (`repos.toml` が無く、移したものを読んでいる間) |
+| `repos[].key` | `remove`・`set-worktrees --repo` に渡せる名前。`owner/name` (無ければフォルダの名前)。同じ `owner/name` の 2 つの clone は同じ `key` になるので、そのときは `repos.toml` の `path` で選びます |
+| `repos[].status`・`bare` | `yugao status --json` の `repos[]` と同じ値 (`ok`・`nodata`・`older`・`newer`・`missing`・`unreadable`) |
+| `repos[].form` | `normal`・`bare1` (`.git` が bare)・`bare2` (`.bare`)・`bare3` (`name.git`)。手元に無いときは `""` |
+| `repos[].worktrees`・`worktrees_absolute` | PR 予定の場所 (リポジトリの中の相対)。形 3 の絶対パスは出さず `worktrees_absolute: true` |
+| `skipped`・`refused`・`unmovable`・`unmovable_reason` | 読めなかった項目の数、登録を使えないわけ、`folders.toml` から移せないものの数とわけ |
+
+`search --json` は `{"owner","total","read","more","hidden_archived","read_at","repos":[{"github","private","visibility","archived","fork","disk_kib","pushed_at","default_branch","local","registered"}]}` です。`local` は `ok`・`bare`・`missing`・`unreadable`。名前と既定のブランチは GitHub から来た文字列です。`schema_version` が 1 の間は、キーを消したり名前を変えたりしません (足すことはあります)。
+
 ## GitHub の取り込み
 
 CLI には GitHub を取り込むコマンドはありません。sbx では CLI が sandbox の中で動き、トークンがないためです。取り込みは TUI と MCP の `sync_reviews` ([mcp.md](mcp.md#sync_reviews)) で行います。
@@ -245,7 +283,7 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 |---|---|
 | 0 | できた |
 | 1 | できなかった (メッセージに、わけとすることが出ます) |
-| 2 | `yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author` を断った (何も読んでいない) |
+| 2 | `yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author` を断った (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない) |
 | 3 | `review wait` の時間切れ |
 
 ## PR を出すこと

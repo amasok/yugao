@@ -4,11 +4,10 @@
 // ghq and git in an empty temporary folder, without the variables that point git at
 // another repository or settings, with bounds on time and output.
 //
-// Nothing in production calls it yet (stage 2.3 of openspec/changes/ghq-anywhere/tasks.md
-// made it ahead): Roots is first used when a repository is registered, by the CLI's
-// `yugao repos add` / `repos get` (stage 6.2, internal/wire/repos.go) and the TUI's
-// registration screen, which looks the place up after `ghq get` (stages 7.1, 7.2). Stage
-// 6.1 adds `ghq get` here (get.go).
+// Roots is used when a repository is registered, by the CLI's `yugao repos add` / `repos
+// get` / `repos search` (internal/wire/repos.go) and, later, the TUI's registration
+// screen. Get (get.go) makes `ghq get` as a command for the caller to run on the user's
+// terminal.
 package ghq
 
 import (
@@ -17,6 +16,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -47,7 +47,7 @@ func Roots(ctx context.Context, e env.Env) []string {
 
 // roots is Roots with each command running for at most timeout (shorter in the tests).
 func roots(ctx context.Context, e env.Env, timeout time.Duration) []string {
-	if out, err := runIn(ctx, e, timeout, "ghq", "root", "--all"); err == nil {
+	if out, err := runBounded(ctx, e, timeout, "ghq", "root", "--all"); err == nil {
 		if roots := usable(lines(out)); len(roots) > 0 {
 			return roots
 		}
@@ -60,7 +60,7 @@ func fallback(ctx context.Context, e env.Env, timeout time.Duration) []string {
 	if v := env.Get(e, "GHQ_ROOT"); v != "" {
 		return filepath.SplitList(v)
 	}
-	if out, err := runIn(ctx, e, timeout, "git", "config", "--global", "--get-all", "--path", "ghq.root"); err == nil {
+	if out, err := runBounded(ctx, e, timeout, "git", "config", "--global", "--get-all", "--path", "ghq.root"); err == nil {
 		if ls := lines(out); len(ls) > 0 {
 			return ls
 		}
@@ -74,24 +74,35 @@ func fallback(ctx context.Context, e env.Env, timeout time.Duration) []string {
 // errTooLarge is output beyond maxOutput.
 var errTooLarge = errors.New("ghq: output too large")
 
-// runIn runs the command name (found in e's PATH) with args in an empty temporary folder,
-// its standard input empty, for at most timeout, reading at most maxOutput bytes of its
-// output. Its environment is git's rule for ghq (gitrepo.Environ, gitrepo.Ghq): without
-// the variables that point git at another repository, settings or program.
-func runIn(ctx context.Context, e env.Env, timeout time.Duration, name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+// runIn is the command name (found in e's PATH) with args, to run in a new empty
+// temporary folder (done removes it), its environment git's rule of kind p
+// (gitrepo.Environ): without the variables that point git at another repository, settings
+// or program. It is the one place this package makes a command (archtest).
+func runIn(ctx context.Context, e env.Env, p gitrepo.Policy, name string, args ...string) (*exec.Cmd, func(), error) {
 	c, err := env.Command(ctx, e, name, args...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tmp, err := os.MkdirTemp("", "yugao-ghq-")
 	if err != nil {
+		return nil, nil, err
+	}
+	c.Dir = tmp
+	c.Env = gitrepo.Environ(e, p)
+	return c, func() { os.RemoveAll(tmp) }, nil
+}
+
+// runBounded runs the command name with args as runIn makes it, its standard input empty,
+// for at most timeout, reading at most maxOutput bytes of its output (ghq's rule,
+// gitrepo.Ghq).
+func runBounded(ctx context.Context, e env.Env, timeout time.Duration, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	c, done, err := runIn(ctx, e, gitrepo.Ghq, name, args...)
+	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(tmp)
-	c.Dir = tmp
-	c.Env = gitrepo.Environ(e, gitrepo.Ghq)
+	defer done()
 	c.Stdin = nil
 	c.WaitDelay = time.Second
 	out := &limited{max: maxOutput}

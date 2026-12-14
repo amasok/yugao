@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/ghq"
 	"github.com/amasok/yugao/internal/ghsync"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
@@ -113,6 +114,9 @@ type options struct {
 	// beforeApply runs in every sync built, after GitHub was read and before the write
 	// (nil: nothing). Only this package's tests set it (withBeforeApply).
 	beforeApply func()
+
+	// ghq is the settings' [ghq] (WithGhq), how yugao repos get runs ghq get.
+	ghq ghq.GetOptions
 }
 
 // hooked gives s the test's hook f (beforeApply), when there is one.
