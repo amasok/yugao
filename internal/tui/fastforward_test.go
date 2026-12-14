@@ -74,29 +74,29 @@ func (f *pubFixture) ffOptions(t *testing.T) Options {
 	return o
 }
 
-// waitPublished waits until the overview has read the change back as published. "PR #1 を
-// 作りました" is shown before the reload that follows the send comes back; F before that
-// finds the change still open and only says so (#43 item 15: this failed under load).
-// "F 早送り" is in the overview's keys only once the change is published.
-func waitPublished(r *run) {
-	r.t.Helper()
-	r.waitFor("F 早送り")
-}
-
-func TestFastForwardFlow(t *testing.T) {
-	t.Parallel()
-	f := newPubFixture(t)
-	r := start(t, f.ffOptions(t))
+// publishedOnFakes is fakeFixture's change with its pull request made (P, y:
+// TestPublishFlow on wire), its overview open: the hub and the change.
+// "F 早送り" is in the overview's keys only once the change is read back as published (F
+// before that finds the change still open and only says so: #43 item 15).
+func publishedOnFakes(t *testing.T) (*run, *fakeHub, string) {
+	t.Helper()
+	q, c := fakeFixture()
+	h := q.hub()
+	r := start(t, h.options())
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.key("P")
-	r.waitFor("PR を出す ─ octo/hello")
-	r.key("y")
-	r.waitFor("PR #1 を作りました")
-	waitPublished(r)
-	local := f.repo.OID("feat/x")
-	remote := f.suggest(t, local, false)
+	h.publish(c.ov.ID)
+	r.waitFor("F 早送り")
+	return r, h, c.ov.ID
+}
+
+// The fast-forward on the fakes (fakeHub, #153 段 l): TestFakeGitHubMatchesWire keeps
+// the fakes' screen, guide and result to wire's.
+func TestFastForwardFlow(t *testing.T) {
+	t.Parallel()
+	r, h, id := publishedOnFakes(t)
+	remote := h.suggest(id, "Apply suggestions from code review", "octocat")
 	r.key("F")
 	r.waitFor("GitHub のコミットを取り込む (早送り) ─ feat/x (octo/hello PR #1)")
 	r.waitFor("取り込むコミット (1)")
@@ -106,7 +106,7 @@ func TestFastForwardFlow(t *testing.T) {
 	r.waitFor("フックは動かしません")
 	r.key("y")
 	r.waitFor("GitHub のコミットを 1 つ取り込みました")
-	if got := f.repo.OID("feat/x"); got != remote {
+	if got := h.q.fakeOverview(id).HeadOID; got != remote {
 		t.Errorf("feat/x = %s, want %s", got, remote)
 	}
 }
@@ -114,19 +114,10 @@ func TestFastForwardFlow(t *testing.T) {
 // A work tree with changes not committed: F shows why and what to do, and y does nothing.
 func TestFastForwardGuideOnScreen(t *testing.T) {
 	t.Parallel()
-	f := newPubFixture(t)
-	r := start(t, f.ffOptions(t))
-	r.waitFor("feat/x → main")
-	r.key("enter")
-	r.waitFor("P PR を出す")
-	r.key("P")
-	r.waitFor("PR を出す ─ octo/hello")
-	r.key("y")
-	r.waitFor("PR #1 を作りました")
-	waitPublished(r)
-	local := f.repo.OID("feat/x")
-	f.suggest(t, local, false)
-	f.repo.Write("a.go", "dirty\n")
+	r, h, id := publishedOnFakes(t)
+	h.worktree = "/tmp/TestFastForwardGuideOnScreen" + strings.Repeat("0123456789", 10) + "/001/repo"
+	h.suggest(id, "Apply suggestions from code review", "octocat")
+	h.setDirty(id, true)
 	r.key("F")
 	r.waitFor("早送りできません")
 	// The temporary path before it is long, and its length changes from run to run: the
@@ -135,7 +126,7 @@ func TestFastForwardGuideOnScreen(t *testing.T) {
 		return strings.Contains(strings.Join(strings.Fields(s), ""), "commitしていない変更があります")
 	})
 	r.key("y")
-	if got := f.repo.OID("feat/x"); got != local {
+	if got := h.q.fakeOverview(id).HeadOID; got != fakeHeadOID {
 		t.Errorf("feat/x moved to %s", got)
 	}
 	r.key("esc")
