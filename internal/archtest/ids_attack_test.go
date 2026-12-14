@@ -27,7 +27,16 @@ func f() review.ChangeID { return mk[review.ChangeID]("chg_x") }`, 1},
 		{"a typed constant in a const block", `const (
 	a review.CommentID = "cm_x"
 )`, 1},
-		{"a decoder into a struct holding ids", `func f(b []byte) (c review.Change, err error) { err = json.Unmarshal(b, &c); return }`, 1},
+		// Not found (reflect): ids_test.go says so; the production code decodes only into
+		// types of plain strings.
+		{"a decoder into a struct holding ids is not found", `func f(b []byte) (c review.Change, err error) { err = json.Unmarshal(b, &c); return }`, 0},
+		{"a conversion to a slice of a type parameter", `func mk[T ~string](s string) []T { return []T{T(s)} }`, 1},
+		{"a conversion of a pointer of a string", `func f(s *string) *review.ThreadID { return (*review.ThreadID)(s) }`, 1},
+		{"a part of an id", `func f(c review.Change) review.ChangeID { return c.ID[:4] }`, 1},
+		{"a joining of ids", `func f(a, b review.ThreadID) review.ThreadID { return a + b }`, 1},
+		{"a joining assigned", `func f(a, b review.ThreadID) review.ThreadID { a += b; return a }`, 1},
+		{"a part as a string is not an id", `func f(c review.Change) string { return string(c.ID)[:4] }`, 0},
+		{"the same id type converts", `func f(c review.Change) review.ChangeID { return review.ChangeID(c.ID) }`, 0},
 		{"a decoder into an id", `func f(b []byte) (id review.ChangeID, err error) { err = json.Unmarshal(b, &id); return }`, 1},
 		{"a parenthesised conversion", `func f(s string) review.ChangeID { return (review.ChangeID)(s) }`, 1},
 		{"a conversion through an alias", `type A = review.ChangeID

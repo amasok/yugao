@@ -22,11 +22,18 @@ import (
 // ThreadID, CommentID; C13, #154), and a value of them is made only by the Parse functions
 // of internal/domain/review/ids.go, which check the id's form. The production code is type
 // checked here so that none of it makes one another way:
-//   - a conversion to one of them (review.ChangeID(s)), whatever the name of the import;
+//   - a conversion to one of them (review.ChangeID(s)), whatever the name of the import,
+//     from anything but the same type (a thread's id is not a change's), and a conversion
+//     to a pointer of one ((*review.ChangeID)(p), from a pointer of a string);
+//   - a conversion to a type parameter (T(s) made a ChangeID when T is one);
+//   - a part of one (id[:4]) or a joining of them (a + b, a += b), still of an id type;
 //   - a constant of one of them other than "" (the zero value, "no id"): an untyped string
 //     constant given where one is wanted converts without a conversion;
 //   - the address of one of them (&c.ID): a pointer handed to Scan or to a decoder writes a
 //     value nothing checked.
+//
+// Not found here: a decoder (reflect) writing into a struct that holds an id (&change);
+// the production code decodes only into types of plain strings.
 
 // idTypes are the id types, in reviewPkgPath.
 var idTypes = map[string]bool{"ChangeID": true, "ThreadID": true, "CommentID": true}
@@ -117,6 +124,19 @@ func idType(t types.Type) bool {
 	return o.Pkg() != nil && o.Pkg().Path() == reviewPkgPath && idTypes[o.Name()]
 }
 
+// idOrPointer reports whether t is an id type or a pointer of one. These are the only types
+// holding an id that a value of another type converts to: Go converts *string to
+// *review.ChangeID (their bases have the same underlying type), but a slice, map or struct
+// of ids only from a type whose elements or fields are the same id types.
+func idOrPointer(t types.Type) bool {
+	t = types.Unalias(t)
+	if idType(t) {
+		return true
+	}
+	p, ok := t.Underlying().(*types.Pointer)
+	return ok && idType(types.Unalias(p.Elem()))
+}
+
 // idBackDoors are the places of f (type checked into info) that make an id without its
 // Parse function: a conversion to an id type (from something that is not one), a constant
 // of an id type other than "", and the address of an id (or new of one).
@@ -129,14 +149,38 @@ func idBackDoors(fset *token.FileSet, f *ast.File, info *types.Info) []string {
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			fun := info.Types[n.Fun]
-			if fun.IsType() && idType(fun.Type) && len(n.Args) == 1 && !idType(info.Types[n.Args[0]].Type) {
-				at(n, "a conversion to "+fun.Type.String())
-				return false // its argument, a constant, is the same back door
+			if fun.IsType() && len(n.Args) == 1 {
+				arg := info.Types[n.Args[0]]
+				if _, ok := types.Unalias(fun.Type).(*types.TypeParam); ok && !types.Identical(fun.Type, arg.Type) {
+					at(n, "a conversion to the type parameter "+fun.Type.String())
+					return false
+				}
+				if idOrPointer(fun.Type) && !types.Identical(fun.Type, arg.Type) {
+					if arg.Value != nil && arg.Value.ExactString() == `""` {
+						return false // the zero value, "no id"
+					}
+					at(n, "a conversion to "+fun.Type.String())
+					return false // its argument, a constant, is the same back door
+				}
 			}
 			if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok && id.Name == "new" && len(n.Args) == 1 {
 				if b, ok := info.Uses[id].(*types.Builtin); ok && b.Name() == "new" && idType(info.Types[n.Args[0]].Type) {
 					at(n, "new of "+info.Types[n.Args[0]].Type.String())
 				}
+			}
+		case *ast.BinaryExpr:
+			if n.Op == token.ADD && idType(info.Types[n].Type) {
+				at(n, "a joining of ids")
+				return false
+			}
+		case *ast.SliceExpr:
+			if idType(info.Types[n].Type) {
+				at(n, "a part of an id")
+				return false
+			}
+		case *ast.AssignStmt:
+			if n.Tok == token.ADD_ASSIGN && len(n.Lhs) == 1 && idType(info.Types[n.Lhs[0]].Type) {
+				at(n, "a joining of ids")
 			}
 		case *ast.UnaryExpr:
 			if n.Op == token.AND && idType(info.Types[n.X].Type) {
