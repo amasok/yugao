@@ -221,7 +221,7 @@ func (r *Registry) Load() (Entries, error) {
 	}
 	if err != nil {
 		l := i18n.Default()
-		return Entries{Refused: tReposUnreadable.F(l, termsafe.String(i18n.Message(l, err)))}, nil
+		return Entries{Refused: tReposUnreadable.F(l, termsafe.String(i18n.Message(l, baseOnly(err))))}, nil
 	}
 	out := r.entries(d)
 	if why := r.insideAny(out.Repos); why != "" {

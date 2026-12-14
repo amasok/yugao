@@ -74,7 +74,8 @@ func NewOthersGate(path string, inside ...string) *OthersGate {
 // link, another user's file, a file others may read and a file inside the repository are
 // refused; a broken one is replaced with an empty one (ErrOthersReadBroken), fn not
 // called.
-func (g *OthersGate) Update(fn func(r *OthersRecord) bool) error {
+func (g *OthersGate) Update(fn func(r *OthersRecord) bool) (err error) {
+	defer func() { err = hidePath(err) }()
 	k := &Key{path: g.path, inside: g.inside, uid: g.uid}
 	if err := k.checkPlace(); err != nil {
 		return i18n.Errorf(tOthersInRepo, shown(g.path))

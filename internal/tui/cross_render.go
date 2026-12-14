@@ -61,7 +61,7 @@ func (it crossItem) key() string {
 	case itemMore:
 		return "m\x00" + it.repo
 	case itemPlanned:
-		return "p\x00" + it.repo + "\x00" + it.plan.Worktree.String()
+		return "p\x00" + it.repo + "\x00" + it.plan.OpenDir().String()
 	case itemMine:
 		return fmt.Sprintf("n\x00%s\x00%d", it.repo, it.mine.Number)
 	}

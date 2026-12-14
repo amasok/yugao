@@ -78,7 +78,8 @@ func (a *AgentSyncs) Check() error {
 	return a.take(1, false)
 }
 
-func (a *AgentSyncs) take(n int, consume bool) error {
+func (a *AgentSyncs) take(n int, consume bool) (err error) {
+	defer func() { err = hidePath(err) }()
 	k := &Key{path: a.path, inside: a.inside, uid: a.uid}
 	if err := k.checkPlace(); err != nil {
 		return err

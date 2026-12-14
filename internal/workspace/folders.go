@@ -157,9 +157,19 @@ func (f *Folder) Load() (Registration, error) {
 	}
 	if err != nil {
 		l := i18n.Default()
-		return Registration{Refused: tFoldersUnreadable.F(l, termsafe.String(i18n.Message(l, err)))}, nil
+		return Registration{Refused: tFoldersUnreadable.F(l, termsafe.String(i18n.Message(l, baseOnly(err))))}, nil
 	}
 	return f.registration(d), nil
+}
+
+// baseOnly is err with the path of an error of the operating system (fs.PathError) cut to
+// its last name: a refusal's reason reaches an agent (get_status's planned.reason), and
+// the whole path holds the home folder's (the user's name).
+func baseOnly(err error) error {
+	if pe, ok := err.(*fs.PathError); ok {
+		return &fs.PathError{Op: pe.Op, Path: filepath.Base(pe.Path), Err: pe.Err}
+	}
+	return err
 }
 
 // registration is this folder's part of d, its entries checked.

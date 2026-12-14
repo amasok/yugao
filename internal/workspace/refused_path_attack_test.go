@@ -40,6 +40,23 @@ func TestAttackRefusedReasonHoldsNoPath(t *testing.T) {
 		t.Errorf("the reason holds the path: %q", es.Refused)
 	}
 
+	// A settings' folder that cannot be looked at (a file where its parent should be): the
+	// error of the operating system names its last name only.
+	y := newReg(t)
+	if err := os.WriteFile(filepath.Dir(y.cfg), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if es, _ := y.r.Load(); es.Refused == "" || strings.Contains(es.Refused, y.base) {
+		t.Errorf("a folder not looked at: %q", es.Refused)
+	}
+	fy, err := New(y.cfg, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reg, _ := fy.Load(); reg.Refused == "" || strings.Contains(reg.Refused, y.base) {
+		t.Errorf("a folder not looked at (folders.toml): %q", reg.Refused)
+	}
+
 	f, err := New(x.cfg, x.base)
 	if err != nil {
 		t.Fatal(err)

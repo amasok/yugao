@@ -90,7 +90,8 @@ type webCredentialJSON struct {
 
 // Load is the registered keys (none without a file).
 func (w *WebCredentials) Load() ([]webauthn.Credential, error) {
-	return w.read()
+	cs, err := w.read()
+	return cs, hidePath(err)
 }
 
 // Add registers c, stamping when when it has no time. A file that cannot be trusted (its
@@ -161,7 +162,8 @@ func (w *WebCredentials) RaiseSignCount(id []byte, count uint32) error {
 // change reads the file again under the lock, and writes what f makes of it when it
 // changed something. With reset, a file that cannot be trusted is set aside and taken as
 // empty (see Add).
-func (w *WebCredentials) change(reset bool, f func([]webauthn.Credential) ([]webauthn.Credential, bool, error)) error {
+func (w *WebCredentials) change(reset bool, f func([]webauthn.Credential) ([]webauthn.Credential, bool, error)) (err error) {
+	defer func() { err = hidePath(err) }()
 	if err := w.file.checkPlace(); err != nil {
 		return err
 	}

@@ -116,7 +116,8 @@ func mac(key, msg []byte) string {
 }
 
 // load reads the key, making it when make is set and there is none.
-func (k *Key) load(make bool) ([]byte, error) {
+func (k *Key) load(make bool) (_ []byte, err error) {
+	defer func() { err = hidePath(err) }()
 	if err := k.checkPlace(); err != nil {
 		return nil, err
 	}
@@ -181,7 +182,8 @@ const RevokedFile = "revoked-approvals"
 const maxRevoked = 4 << 20
 
 // Revoke adds approval id to the list of those not to send again.
-func (k *Key) Revoke(id string) error {
+func (k *Key) Revoke(id string) (err error) {
+	defer func() { err = hidePath(err) }()
 	if !validID(id) {
 		return i18n.Errorf(tBadID)
 	}
@@ -209,7 +211,8 @@ func (k *Key) Revoke(id string) error {
 }
 
 // Revoked reports whether approval id was revoked.
-func (k *Key) Revoked(id string) (bool, error) {
+func (k *Key) Revoked(id string) (_ bool, err error) {
+	defer func() { err = hidePath(err) }()
 	if err := k.checkPlace(); err != nil {
 		return false, err
 	}
@@ -313,7 +316,8 @@ func writeKey(f *os.File, key []byte) error {
 // temporary file first and then linked to its name, which fails if the name is taken:
 // another process never sees a half-written key, and when several make one at once, one
 // key wins and all of them read it (Issue #33).
-func (k *Key) create() error {
+func (k *Key) create() (err error) {
+	defer func() { err = hidePath(err) }()
 	dir := filepath.Dir(k.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -356,7 +360,7 @@ func (k *Key) create() error {
 		if errors.Is(err, fs.ErrExist) {
 			return err
 		}
-		return i18n.Errorf(tNoHardLink, err)
+		return i18n.Errorf(tNoHardLink, hidePath(err))
 	}
 	syncDir(dir)
 	return nil
@@ -389,6 +393,20 @@ func checkDirAs(what i18n.Text, dir string, fi fs.FileInfo, uid int) error {
 		return i18n.Errorf(tDirWritable, what, shown(dir))
 	}
 	return nil
+}
+
+// hidePath is err with the paths of an error of the operating system (fs.PathError,
+// os.LinkError) cut to their last names (the failing name may be any folder above the
+// file, so even its parent's name is not given): it still matches what it matched
+// (errors.Is).
+func hidePath(err error) error {
+	switch e := err.(type) {
+	case *fs.PathError:
+		return &fs.PathError{Op: e.Op, Path: filepath.Base(e.Path), Err: e.Err}
+	case *os.LinkError:
+		return &os.LinkError{Op: e.Op, Old: filepath.Base(e.Old), New: filepath.Base(e.New), Err: e.Err}
+	}
+	return err
 }
 
 // shown is how a path of this package's files is put in a message: its last two names
