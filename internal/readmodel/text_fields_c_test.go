@@ -89,14 +89,14 @@ func TestStageCTextsAreSafe(t *testing.T) {
 	check("StatusReviews.TeamNote", r.TeamNote)
 	check("StatusReviews.Notes", r.Notes[0].Text)
 	check("FFGuide.Text", GuideFor(outbox.FFDirty, evil, "main", evil).Text)
-	a := ApprovalNotRead(time.Now(), ApprovalUnreadable, evil)
+	a := ApprovalNotRead(time.Now(), ApprovalUnreadable, evil, ApprovalSchemaVersion)
 	check("Approval.Reason", a.Reason)
 	b, err := json.Marshal(a)
 	if err != nil || !strings.Contains(string(b), `"reason":"x]52;c;ZXZpbA==y"`) {
 		t.Errorf("json %s %v", b, err)
 	}
 	c := review.Change{ID: "c", HeadBranch: evil, BaseBranch: evil}
-	ap := ApprovalOf(time.Now(), c, []ApprovalScreenIn{{Kind: ScreenPublish, WhyNot: []string{evil}}}, nil, nil)
+	ap := ApprovalOf(time.Now(), c, []ApprovalScreenIn{{Kind: ScreenPublish, WhyNot: []string{evil}}}, nil, nil, ApprovalSchemaVersion)
 	check("ApprovalChange.Head", ap.Change.Head)
 	check("ApprovalScreen.WhyNot", ap.Screens[0].WhyNot[0])
 }

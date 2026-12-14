@@ -183,6 +183,10 @@ type ChangeDetail struct {
 	LastRoundMessage termsafe.Text `json:"last_round_message,omitempty"`
 	// PR is the pull request as the last sync read it (published changes, after a sync).
 	PR *PRState `json:"pr,omitempty"`
+	// PREdit is the proposal of rewriting the pull request's title and body (one's own
+	// published change, openspec/changes/pr-edit design.md 3.3): nothing is sent until the
+	// user approves it.
+	PREdit *PREditState `json:"pr_edit,omitempty"`
 	// ProposedReviewers are the names the agent proposed to ask to review
 	// (propose_reviewers): nothing is sent until the user approves them on a confirmation
 	// screen. Names stored not of their form are left out.

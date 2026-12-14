@@ -89,6 +89,11 @@ type PRState struct {
 	// Drafts is how many drafts to GitHub of the review of another person's pull request are
 	// not sent (the line comments and the body, openspec/changes/archive/2026-12-06-review-others design-review.md 5 章).
 	Drafts int `json:"drafts,omitempty"`
+	// One's own pull request's title and body as the last sync copied them (#166,
+	// openspec/changes/pr-edit design.md 3.3; External): the body without yugao's markers
+	// (CanonBody), Markers counting them; BodyTruncated when the copy was cut.
+	Markers       int  `json:"markers,omitempty"`
+	BodyTruncated bool `json:"body_truncated,omitempty"`
 	// The TUI's only (the agents get the fields of design.md 7.2).
 	IsDraft     bool          `json:"-"`
 	Mergeable   string        `json:"-"`
@@ -142,6 +147,50 @@ func (p *PRState) WithTheirs(c review.Change, s review.PRSnapshot, newPush int) 
 	}
 	p.NewPush = newPush
 	p.FetchNeeded = s.State == review.PROpen && review.ValidOID(s.HeadOID) && s.HeadOID != c.HeadOID
+}
+
+// WithMine adds one's own pull request's title and body as the sync copied them (design.md
+// 3.3): GitHub's text (External), the body in the form a proposal is made on (CanonBody)
+// and how many of yugao's markers it has. Nothing before the copy has them (TextRead).
+func (p *PRState) WithMine(s review.PRSnapshot) {
+	if !s.TextRead {
+		return
+	}
+	p.External = true
+	p.Title, p.Body = termsafe.TextOf(s.Title), termsafe.TextOf(review.CanonBody(s.Body))
+	p.Markers = len(review.OwnMarkers(s.Body))
+	p.BodyTruncated = s.BodyCut
+}
+
+// PREditState is a proposal of rewriting a pull request's title and body (pr_edit,
+// design.md 3.3): the fields it changes only, its writer (the store's), when it was
+// written, and Stale when GitHub's copy changed a field it changes since it was made.
+type PREditState struct {
+	// SetTitle and SetBody tell which fields the proposal changes (a body proposed empty is
+	// left out of body but set_body says so).
+	SetTitle   bool          `json:"set_title"`
+	SetBody    bool          `json:"set_body"`
+	Title      termsafe.Text `json:"title,omitempty"`
+	Body       termsafe.Text `json:"body,omitempty"`
+	Author     termsafe.Text `json:"author"`
+	AuthorKind string        `json:"author_kind"`
+	UpdatedAt  time.Time     `json:"updated_at"`
+	Stale      bool          `json:"stale"`
+}
+
+// FromPREdit shows proposal e on the copy snap.
+func FromPREdit(e review.PREdit, snap review.PRSnapshot) *PREditState {
+	out := &PREditState{Author: vis(string(e.CreatedBy)), AuthorKind: oneOf(string(e.CreatedBy.Kind()), false, authorKinds...),
+		UpdatedAt: e.UpdatedAt.UTC()}
+	if e.Title != nil {
+		out.SetTitle, out.Title = true, termsafe.TextOf(*e.Title)
+	}
+	if e.Body != nil {
+		out.SetBody, out.Body = true, termsafe.TextOf(*e.Body)
+	}
+	title, body := e.Stale(snap)
+	out.Stale = title || body
+	return out
 }
 
 // FromSnapshot shows s, with the URL made from the repository's names and the number of

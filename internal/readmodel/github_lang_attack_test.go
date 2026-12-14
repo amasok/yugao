@@ -34,7 +34,7 @@ func TestAttackApprovalRecordedLangNormalization(t *testing.T) {
 				{Kind: outbox.KindReply, ApprovalKind: outbox.ApprovalRespond, Respond: &outbox.RespondPayload{Lang: bad}},
 			},
 		} {
-			a := ApprovalOf(approvalAt, mine(), nil, map[string]bool{}, ops)
+			a := ApprovalOf(approvalAt, mine(), nil, map[string]bool{}, ops, ApprovalSchemaVersion)
 			if a.Recorded == nil || a.Recorded.Lang != "?" {
 				t.Fatalf("bad=%q: recorded = %+v, want lang \"?\"", bad, a.Recorded)
 			}
@@ -111,7 +111,7 @@ func TestAttackApprovalRecordedLangNormalization(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			a := ApprovalOf(approvalAt, mine(), nil, tc.visible, tc.ops)
+			a := ApprovalOf(approvalAt, mine(), nil, tc.visible, tc.ops, ApprovalSchemaVersion)
 			if a.Recorded == nil || a.Recorded.Lang != tc.wantLang {
 				t.Fatalf("recorded = %+v, want %q", a.Recorded, tc.wantLang)
 			}
@@ -145,7 +145,7 @@ func TestAttackApprovalOfLangConcurrent(t *testing.T) {
 					ops = []outbox.Op{{Kind: outbox.KindCreatePR, Create: &outbox.CreatePayload{Lang: "fr"}}}
 					want = "?"
 				}
-				a := ApprovalOf(approvalAt, mine(), nil, map[string]bool{}, ops)
+				a := ApprovalOf(approvalAt, mine(), nil, map[string]bool{}, ops, ApprovalSchemaVersion)
 				if a.Recorded == nil || a.Recorded.Lang != want {
 					t.Errorf("got %+v, want %q", a.Recorded, want)
 				}

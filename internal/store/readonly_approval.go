@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/review"
@@ -15,7 +16,8 @@ var approvalColumns = map[string][]string{
 	"changes":      {"id", "role", "state", "turn", "head_oid", "title", "body", "created_by", "created_at"},
 	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
 	"outbox":       {"change_id", "approval_id", "approval_kind", "seq", "state", "created_at"},
-	"pr_snapshots": {"change_id", "state", "head_oid", "synced_at"},
+	"pr_snapshots": {"change_id", "state", "head_oid", "synced_at", "title", "body", "body_cut", "text_read"},
+	"pr_edits":     {"change_id", "title", "body", "seen_title", "seen_body", "created_by", "updated_at"},
 }
 
 // ApprovalCandidates reads what the list of approvals needs of the store
@@ -131,7 +133,68 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 	if err := approvalOps(ctx, tx, out.Changes); err != nil {
 		return out, err
 	}
+	if err := approvalEdits(ctx, tx, out.Changes); err != nil {
+		return out, err
+	}
 	return out, nil
+}
+
+// approvalEdits reads the proposals of rewriting the pull requests of changes cs
+// (openspec/changes/pr-edit design-ui.md 4 章): their writer and time, and whether a field
+// one changes moved on the copy since, compared in Go (TextDigest) on one copy's title
+// and body a candidate. A copy longer than the sync writes is not read: it counts as moved.
+func approvalEdits(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate) error {
+	if len(cs) == 0 {
+		return nil
+	}
+	at := make(map[string]int, len(cs))
+	args := make([]any, 0, len(cs))
+	marks := make([]string, 0, len(cs))
+	for i, c := range cs {
+		at[c.ID] = i
+		args = append(args, c.ID)
+		marks = append(marks, "?")
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT `+txt("e.change_id", "64")+`, e.title IS NOT NULL, e.body IS NOT NULL,
+  `+txt("e.seen_title", "64")+`, `+txt("e.seen_body", "64")+`, `+txt("e.created_by", "256")+`, `+txt("e.updated_at", "64")+`,
+  p.change_id IS NOT NULL AND ifnull(p.text_read, 0) <> 0, ifnull(p.body_cut, 0) <> 0,
+  CASE WHEN length(CAST(p.title AS BLOB)) <= `+strconv.Itoa(review.MaxSnapshotTitleBytes)+` THEN CAST(p.title AS TEXT) END,
+  CASE WHEN length(CAST(p.body AS BLOB)) <= `+strconv.Itoa(review.MaxImportedBody)+` THEN CAST(p.body AS TEXT) END
+FROM pr_edits e LEFT JOIN pr_snapshots p ON p.change_id = e.change_id
+WHERE e.change_id IN (`+strings.Join(marks, ", ")+`)`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, seenTitle, seenBody, by, updated string
+		var hasTitle, hasBody, read, cut bool
+		var title, body sql.NullString
+		if err := rows.Scan(&id, &hasTitle, &hasBody, &seenTitle, &seenBody, &by, &updated, &read, &cut, &title, &body); err != nil {
+			return err
+		}
+		i, ok := at[id]
+		if !ok || (!hasTitle && !hasBody) {
+			continue
+		}
+		c := &cs[i]
+		c.HasEdit, c.EditBy, c.EditAt = true, by, parseTime(updated)
+		c.EditBodyCut = hasBody && cut
+		e := review.PREdit{SeenTitle: seenTitle, SeenBody: seenBody}
+		if hasTitle {
+			e.Title = new(string)
+		}
+		if hasBody {
+			e.Body = new(string)
+		}
+		snap := review.PRSnapshot{TextRead: read, Title: title.String, Body: body.String}
+		c.EditStaleTitle, c.EditStaleBody = e.Stale(snap)
+		// A copy not read (none, from before it was copied, or too long) is not the one the
+		// proposal was made on.
+		c.EditStaleTitle = c.EditStaleTitle || hasTitle && (!read || !title.Valid)
+		c.EditStaleBody = c.EditStaleBody || hasBody && (!read || !body.Valid)
+	}
+	return rows.Err()
 }
 
 // approvalOps reads the operations of changes cs as approval show's readOps judges them,
@@ -192,7 +255,11 @@ WHERE rn <= ? ORDER BY change_id, rn`, append(args, review.MaxApprovalLatestOps)
   sum(o.state IN ('pending', 'sending', 'held', 'failed')),
   max(o.state = 'sending' OR (o.state = 'pending' AND NOT EXISTS (
     SELECT 1 FROM outbox p WHERE p.change_id = o.change_id AND p.approval_id = o.approval_id
-      AND p.state NOT IN ('done', 'discarded') AND p.seq < o.seq)))
+      AND p.state NOT IN ('done', 'discarded') AND p.seq < o.seq))),
+  sum(ifnull(o.approval_kind, '') = 'edit_pr' AND o.state IN ('pending', 'sending')),
+  sum(ifnull(o.approval_kind, '') = 'edit_pr' AND o.state IN ('held', 'failed')),
+  sum(ifnull(o.approval_kind, '') <> 'edit_pr' AND o.state IN ('pending', 'sending')),
+  sum(ifnull(o.approval_kind, '') <> 'edit_pr' AND o.state IN ('held', 'failed'))
 FROM outbox o WHERE o.change_id IN `+in+` AND o.state NOT IN ('done', 'discarded') GROUP BY o.change_id`, args[:len(cs)]...)
 	if err != nil {
 		return err
@@ -200,13 +267,15 @@ FROM outbox o WHERE o.change_id IN `+in+` AND o.state NOT IN ('done', 'discarded
 	defer rows.Close()
 	for rows.Next() {
 		var id string
-		var n int64
+		var n, editWay, editStuck, otherWay, otherStuck int64
 		var blocking bool
-		if err := rows.Scan(&id, &n, &blocking); err != nil {
+		if err := rows.Scan(&id, &n, &blocking, &editWay, &editStuck, &otherWay, &otherStuck); err != nil {
 			return err
 		}
 		if i, ok := at[id]; ok {
-			cs[i].Unfinished, cs[i].Blocking = n, blocking
+			c := &cs[i]
+			c.Unfinished, c.Blocking = n, blocking
+			c.EditOnTheWay, c.EditStuck, c.OtherOnTheWay, c.OtherStuck = editWay, editStuck, otherWay, otherStuck
 		}
 	}
 	return rows.Err()

@@ -52,7 +52,7 @@ func TestWebScreenShowsTheWebFields(t *testing.T) {
 			if !strings.Contains(string(g), mark) && !strings.Contains(string(g), ":7") {
 				t.Errorf("%s.%s: not in github: %s", typ.Name(), name, g)
 			}
-			a, _ := json.Marshal(ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{in}, nil, nil))
+			a, _ := json.Marshal(ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{in}, nil, nil, ApprovalSchemaVersion))
 			if strings.Contains(string(a), mark) || strings.Contains(string(a), `"unshown"`) ||
 				strings.Contains(string(a), `"comments":7`) {
 				t.Errorf("%s.%s: approval show prints it: %s", typ.Name(), name, a)
@@ -87,7 +87,7 @@ func TestApprovalRecordedApprovedBy(t *testing.T) {
 		actor.AgentCLI: "?", "user:evil": "?", "": "?"} {
 		ops := []outbox.Op{{Seq: 1, Kind: outbox.KindMerge, ApprovalKind: outbox.ApprovalMerge, State: outbox.Pending,
 			Digest: strings.Repeat("1", 64), ApprovedBy: by, ApprovedAt: approvalAt}}
-		a := ApprovalOf(approvalAt, mine(), nil, nil, ops)
+		a := ApprovalOf(approvalAt, mine(), nil, nil, ops, ApprovalSchemaVersion)
 		if a.Recorded == nil || a.Recorded.ApprovedBy != want {
 			t.Errorf("%q: recorded = %+v, want %q", by, a.Recorded, want)
 		}

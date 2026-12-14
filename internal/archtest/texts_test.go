@@ -36,6 +36,7 @@ import (
 	_ "github.com/amasok/yugao/internal/ghsync"
 	_ "github.com/amasok/yugao/internal/github"
 	_ "github.com/amasok/yugao/internal/gitrepo"
+	_ "github.com/amasok/yugao/internal/mcpserver"
 	_ "github.com/amasok/yugao/internal/mdrender"
 	_ "github.com/amasok/yugao/internal/privfile"
 	_ "github.com/amasok/yugao/internal/readmodel"
