@@ -12,8 +12,8 @@
 ## 何を変えるか
 
 1. **外に出すリポジトリの鍵 `scope` を `owner/name` に決める** (spec `repo-scope`、新しい): 鍵は全体の登録 (`repos.toml`) の `github` だけから作り、store・`.git/config` からは作らない。同じ `owner/name` の項目が 2 つ以上あれば、どれも出さずに「登録が重なっています」とだけ出す。`owner/name` のない項目は数だけを出す。手元のパスは JSON・URL・MCP に出さない。`web_path` の形 `/c/<scope をエスケープ>/<change_id>` もここで決める。#170 と `repos list` はこの spec を指す。
-2. **`yugao approval list [--json] [--repo <鍵>]` を足す** (spec `approval-report` に足す): リポジトリの外では登録のすべて、中ではそのリポジトリの、TUI で承認が要る変更 (横断の画面の ● あなたの番・⏸ 保留・✗ 失敗の行) について、確認の画面ごとに 1 件を出す。新しい出力なので `schema_version` 1 から。
-3. **store だけを読む**: リポジトリの外でも中でも、git を動かさず (場所を決める `Locate` を除く)、store を読むだけで開く。画面が開くかは「store から分かる範囲」で、`approval show` と同じ判定の関数の store の部分だけを使い、各件に `checked_git: false` を付ける。正しい判定は、TUI (と後の web) が画面を開くときに行う。書き込み・移行・store を作ること・GitHub への問い合わせ・`approval.key` の読み込みをしない。
+2. **`yugao approval list [--json] [--repo <鍵>]` を足す** (spec `approval-report` に足す): リポジトリの外では登録のすべて、中ではそのリポジトリの、TUI で承認が要る変更 (自分の変更は横断の画面の ● あなたの番・⏸ 保留・✗ 失敗の行、ほかの人の変更は開いていてユーザーの番か保留・失敗のあるもの) について、確認の画面ごとに 1 件を出す。新しい出力なので `schema_version` 1 から。
+3. **store だけを読む**: リポジトリの外でも中でも、起動したフォルダで場所を決める git (`Locate`) のほかに git を動かさず、store を読むだけで開く。1 つの store の読みに締め切りと件数の上限を置き、1 つが壊れていても全体は止めない。store の送り先 (`repo_meta`) が登録の `owner/name` と違うリポジトリは出さない。画面が開くかは「store から分かる範囲」で、`approval show` と同じ判定の関数の store の部分だけを使い、各件に `checked_git: false` を付ける。正しい判定は、TUI (と後の web) が画面を開くときに行う。書き込み・移行・store を作ること・GitHub への問い合わせ・`approval.key` の読み込みをしない。
 4. **asagao と鍵をそろえる**: 1 件に、asagao と共通の `tool` (`"yugao"`)・`scope`・`id` (`<change_id>/<kind>`)・`kind`・`summary`・`created_by`・`created_at`・`state` (`awaiting_approval` か `blocked`)・`web_path` と、yugao だけの `change_id`・`opens`・`why_not`・`as_of`・`checked_git` を置く。`fingerprint` は出さない (yugao では承認の前に決まらない)。外側も asagao と同じく `schema_version`・`read_at`・`approvals`。
 5. **MCP に `list_approvals` を足す** (spec `agent-interface` の道具の一覧を 16 にする): CLI のリポジトリの中の `--json` と同じ型で、サーバーのリポジトリだけを読む。書き込みの回数に数えない。#170 が入れば、許したリポジトリも読む。
 6. **TUI は変えない**: 一覧に出る変更は、横断の画面の ●・⏸・✗ の行と同じ (design.md 6 章)。

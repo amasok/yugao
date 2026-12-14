@@ -24,8 +24,16 @@ yugao は、同じ `owner/name` (大文字と小文字を区別しない) の登
 - **WHEN** パスだけの項目を 1 つ登録して `yugao approval list --json` を動かす
 - **THEN** `unscoped` が 1 で、そのフォルダの名前は出力に出ない
 
+### Requirement: 登録の owner/name と store の送り先が違えば出さない
+yugao は、`scope` のあるリポジトリで、store の `repo_meta` の `owner/name` が `scope` と違う (大文字と小文字を区別せずに比べる) とき、そのリポジトリの変更を `scope` の下に出さず、リポジトリの行を「GitHub の名前が登録と違います」(`mismatch`) にする (MUST)。`repo_meta` がまだ無い store は比べない。
+根拠: 実装で書く (approval-list の design.md 2.1、cross-repo-view の spec の同じ断り方)
+
+#### Scenario: store の送り先の書き換え
+- **WHEN** `acme/api` として登録したリポジトリの store の `repo_meta` を `evil/x` に書き換え、承認待ちの変更がある状態で、リポジトリの外で `yugao approval list --json` を動かす
+- **THEN** `acme/api` の行が `status: "mismatch"` で、その変更の件は `approvals` に出ない
+
 ### Requirement: web_path の形
-yugao は、変更の承認の画面を指すパスを `/c/<scope を URL のパスの 1 段としてエスケープしたもの>/<change_id を同じくエスケープしたもの>` の形で作り、`scope` が決まらないときは作らない (MUST)。
+yugao は、変更の承認の画面を指すパスを `/c/<scope を URL のパスの 1 段としてエスケープしたもの>/<change_id を同じくエスケープしたもの>` の形で作り、`scope` が決まらないときと bare の形の登録 (作業ツリーなしでは開けない) では作らない (MUST)。
 根拠: 実装で書く (approval-list の design.md 2.2)
 
 #### Scenario: スラッシュのエスケープ

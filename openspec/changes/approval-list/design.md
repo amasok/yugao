@@ -11,8 +11,8 @@ proposal.md の 1〜6 の作り。出力の形・文・例・テストは design
 | MCP `list_approvals` (引数なし) | サーバーのリポジトリだけ。`mode: "repo"` | なし |
 
 - 場所の決め方は `status` と同じ `wire.Locate`。bare の中 (作業ツリーなし) は `status` と同じく断る (`gitrepo.ErrBare`)。
-- `--repo` は `status` と同じもの (登録の鍵か、ほかと重ならない名前) に加えて、`scope` (`owner/name`、大文字と小文字を区別しない) を受ける。重なった `scope` は「登録が重なっています」で断る。断るときは何も読まず終了コード 2 (`status` の `ExitUsage`)。リポジトリの中では `--repo` は `status` と同じに、そのリポジトリに合わなければ空の一覧を返す。
-- 読めない登録や store があっても終了コード 0 (`status` と同じ。`repos[].status` に出す)。1 は場所を決める git が失敗したときだけ。
+- `--repo` は `status` と同じもの (登録の鍵か、ほかと重ならない名前) に加えて、`scope` (`owner/name`、大文字と小文字を区別しない) を受ける。重なった `scope` は「登録が重なっています」で断る。断るときは何も読まず終了コード 2 (`status` の `ExitUsage`)。リポジトリの中で `--repo` を付けると、`status` と同じく断る (`ErrStatusRepoInRepo` にあたるエラー、終了コード 2)。
+- 読めない登録や store があっても終了コード 0 (`status` と同じ。`repos[].status` に出す)。1 つのリポジトリの読みで出たエラーは、呼び出し全体の ctx が取り消されたときのほかは、どれもそのリポジトリの `unreadable` にして続ける (sandbox が 1 つの store を壊しても一覧の全体は止まらない)。1 は場所を決める git が失敗したときだけ。
 - MCP の `list_approvals` は引数を持たない (パス・フォルダ・リポジトリを受けない)。`get_status`・`get_approval` と同じく読むだけで、書き込みの回数に数えない。#170 が入れば「サーバーが許したリポジトリ」も読む (そのときは #170 の設計で引数を決める)。
 
 ## 2. 外に出すリポジトリの鍵 `scope` (spec `repo-scope`)
@@ -25,26 +25,31 @@ proposal.md の 1〜6 の作り。出力の形・文・例・テストは design
 - `github` のない項目 (パスだけの登録) は一覧に出さず、数だけ (`unscoped`) を出す。名前 (フォルダの名前) も出さない。
 - 手元のパス (`Entry.Key()`・`Path`・共通ディレクトリ・ホーム) は、JSON・MCP・`web_path`・`reason` に出さない。`reason` は決まった文 (組) だけで作り、store や OS のエラーの文 (パスを含みうる) を入れない (design-output.md 3 章)。
 - リポジトリの中・MCP では、`scope` はそのリポジトリが登録のどれか 1 つに当たるとき (`wire.registeredRepo` の照らし合わせ: 作業ツリーの確かめ・共通ディレクトリの `os.SameFile`) の、その項目の `github`。上の重なりの決まりも当てる。当たらない・重なるときは `scope: ""` で、`web_path` を出さない (`repos[0].status` は store の状態のまま、`note` に「登録していないリポジトリです」)。
+- **store の `owner/name` と比べる**: `scope` があるリポジトリで、store の `repo_meta` の `owner/name` (送り先) が `scope` と違う (大文字と小文字を区別せずに比べる) ときは、その変更を出さず、リポジトリの行を `status: "mismatch"`・「GitHub の名前が登録と違います。TUI で開いて確かめてください」にする。sandbox が `repo_meta` を書き換えて、ダッシュボードに「`acme/api` の PR を出す」と見せながら別の送り先にさせないため (横断の画面が同じ場合に断るのと同じ)。`repo_meta` がまだ無い store (PR を出す前で読んでいない) は比べずに出す。web-anywhere は `/c/<scope>/…` から store を引くときに同じ比べをする。
 
 ### 2.2 1 か所に置く
 
 - 決まりの関数は `internal/workspace/scope.go` の `Entries.Scopes() Scopes` (登録を読んだ結果から、`scope` → 項目 (重ならないものだけ)・重なった `scope` の集合・`github` のない数) と、`ScopeKey(github) string` (比べる形)。wire はこれだけを使い、ほかで `strings.EqualFold` などを書かない。
-- `web_path` は `readmodel.WebPath(scope, changeID)`: `"/c/" + url.PathEscape(scope) + "/" + url.PathEscape(changeID)` (例 `/c/acme%2Fapi/c_8h2kq9`)。`scope` が空なら空。サーバー (web-anywhere) は Go の `ServeMux` の `/c/{scope}/{change}` で受け、`%2F` は区切りにならずに `scope` に戻る。
+- `web_path` は `readmodel.WebPath(scope, changeID)` (bare の形 1〜3 の登録は、web も TUI も作業ツリーなしでは開かないので、ghq-anywhere の段 8 までは出さない): `"/c/" + url.PathEscape(scope) + "/" + url.PathEscape(changeID)` (例 `/c/acme%2Fapi/c_8h2kq9`)。`scope` が空なら空。サーバー (web-anywhere) は Go の `ServeMux` の `/c/{scope}/{change}` で受け、`%2F` は区切りにならずに `scope` に戻る。
 - #170 の `list_repos` と ghq-anywhere の段 6 の `repos list --json` は、この spec を指して `scope` を足す (`repos list` の `key`・`path` は利用者の端末に出すものとして今の設計のまま残し、ダッシュボードには `scope` を使うよう docs に書く)。この変更ではその 2 つを書き換えない。
 
 ## 3. 読み方 (何も書かない・git を動かさない)
 
 - 登録: `workspace.Book.Load` (今の横断の画面・`status` と同じ。`Lstat` と小さな読みだけ)。`Refused` (他人が書ける `repos.toml` など) なら読まずに `note` に出す。
 - 形と store の場所: `workspace.FindRepo(e.Path)` の共通ディレクトリ (git を動かさない)。bare の形 1〜3 も store は共通ディレクトリの下なので読む (`repos[].bare: true`)。手元にない (`path` なし・`Lstat` で無い) ものは `missing`。
-- store: 各リポジトリで `store.OpenReadOnly` (今の `wire.readOnly`)。作らない・移さない・直さない。無ければ `nodata`、版が違えば `older`/`newer`、大きすぎる値・形の崩れ・忙しい・時間切れは `unreadable`。どれも「TUI で開いてください」の文を添え、ほかのリポジトリは読み続ける。1 つの store の読みは今の読むだけの接続の上限 (時間・行・大きさ) を使う。
-- リポジトリの中: 場所を決める `Locate` と `checkOwnTree` (今の `status` と同じ) のほかに git を動かさない。`approval show` のような head の読み直し・push の設定の読みはしない。
+- store: 各リポジトリで `store.OpenReadOnly`。作らない・移さない・直さない。無ければ `nodata`、版が違えば `older`/`newer`、大きすぎる値・形の崩れ・忙しい・時間切れは `unreadable`。どれも決まった文を添え、ほかのリポジトリは読み続ける。
+- **一覧のための読み口** (store に足す。マイグレーションなし): `ReadOnly.ApprovalCandidates(ctx, max)`。`CrossSummary` と同じ作りで、`CrossTimeout` (2 秒) の締め切り・列の確かめ (`ErrShape`) つき。読むのは `role IN ('mine','theirs') AND state IN ('open','published')` の変更を、待ちはじめた時刻 (4.3 の `created_at`) の古い順に `max` (200) 件と超えた数。1 件は、変更の判定に要る列 (本文を除く。題と本文の 1 行目は SQL で 256 文字に切る)・最後の承認の操作の状態 (1 変更 50 件まで)・取り込んだ PR の状態と head と時刻 (`pr_snapshots` の 1 行だけ。スレッドとコメントは読まない)・開いているラウンドの渡した時刻。`ReadTx.Changes()` (閉じた変更と本文も読む) は使わない。
+- 全体の時間: 1 回の呼び出しで 20 秒まで。超えたら残りのリポジトリを `unreadable` (時間切れ) にして返す。store は 1 つずつ開いてすぐ閉じる。
+- git: 起動したフォルダで場所を決める `Locate` の `rev-parse` (外かどうかを決めるのに要る) と、リポジトリの中の `checkOwnTree` (今の `status` と同じ) のほかに git を動かさない。登録したリポジトリ (外のとき) では git を一度も動かさない。`approval show` のような head の読み直し・push の設定の読みはしない。
+- 理由の文: 一覧の store の adapter (wire の `listStore`) は、エラーの種類 (sentinel・型) から決まった文の組を選ぶ。今の `readOnly`・`storeState`・`unreadable(err)` はエラーの文 (パスを含みうる) を入れるので使わない。gate (4.2) の読みのエラーも `why_not` にせず、そのリポジトリの `unreadable` にする。
 - 触れないもの: GitHub (client を作らない)・`gh`・`approval.key`・`web-credentials.json`・`revoked-approvals`・state のフォルダ。書くファイルは無い (SQLite が既にある `.git/yugao` の中に作る `-shm`・`-wal` のほか)。`wire` の一覧の組み立て (`approval_list.go`) は `github`・`ghsync`・`approvalkey`・`gitrepo` と store の書く口を import しない (archtest)。リポジトリの中の分の `Locate` は `approval.go` 側に置く。
 
 ## 4. どの変更と画面を出すか
 
 ### 4.1 変更
 
-一覧に出す変更は、横断の画面の **● あなたの番・⏸ 保留・✗ 失敗** の行 (`readmodel.CrossRowOf` の `Mark` が `user`・`held`・`failed`。`status` の `totals.needs_you` に数える行) と同じにする。⇡ 送り出し中・◆ エージェント・✗ PR 閉じた・閉じた変更は出さない。同じ判定を 2 つ書かないよう、mark の決め方 (`CrossRowOf` の switch) を `readmodel.MarkOf(c review.CrossChange) string` に出して両方で使う。
+- 自分の変更: 横断の画面の **● あなたの番・⏸ 保留・✗ 失敗** の行 (`readmodel.CrossRowOf` の `Mark` が `user`・`held`・`failed`。`status` の `totals.needs_you` に数える行) と同じ。⇡ 送り出し中・◆ エージェント・✗ PR 閉じた・閉じた変更は出さない。同じ判定を 2 つ書かないよう、mark の決め方 (`CrossRowOf` の switch) を `readmodel.MarkOf(c review.CrossChange) string` に出して両方で使う。
+- ほかの人の変更 (レビューを始めた PR): 開いていて、ユーザーの番か、最後の承認に保留・失敗の操作があるもの (同じ `MarkOf` を当てて `user`・`held`・`failed`)。横断の画面・`status` の行には入らない (`CrossSummary` は自分の変更だけを行にする) ので、`needs_you` には数えない。
 
 ### 4.2 画面と、store から分かる判定
 
@@ -58,7 +63,8 @@ proposal.md の 1〜6 の作り。出力の形・文・例・テストは design
 | ほかの人の・`open` | `review_pr` | `canReview` と、取り込んだ PR があり開いていて、head が取り込んだ head と同じこと | 行の位置・GitHub の待っているレビュー |
 
 - `again` (承認し直し) は `approval show` と同じく、最後の承認に保留か失敗の操作があるとき。
-- 判定の関数は `approval show` と同じものを使う。そのために `ApprovalShow.respond`・`merge`・`review` の頭の「store だけの確かめ」(`can*` と `storedRead` の状態・head の比べ) を `approval_gate.go` の `respondGate`・`mergeGate`・`reviewGate(tx, c, s, again) (asOf time.Time, err error)` に出し、`ApprovalShow` もそれを呼ぶ (振る舞いは変えない)。`publish_pr` は `canApprove` がそのまま store だけの確かめ。
+- 判定の関数は `approval show` と同じものを使う。そのために `ApprovalShow.respond`・`merge`・`review` の頭の「store だけの確かめ」(`can*` と `storedRead` の状態・head の比べ) を `approval_gate.go` の `respondGate`・`mergeGate`・`reviewGate(c, s, again, pr prState) error` に出し、`ApprovalShow` もそれを呼ぶ (振る舞いは変えない)。`publish_pr` は `canApprove` がそのまま store だけの確かめ。
+- gate は `ReadTx` を受けず、読んだ値 (変更・`opsState`・取り込んだ PR の状態と head と時刻) だけを受ける純粋な関数にする。`approval show` は `storedRead` の結果から同じ値を作って渡し、一覧は `ApprovalCandidates` の 1 件から作る (`opsState` は `readOps` から出した `opsStateOf(latest)` で)。gate が返すのは sentinel のエラーだけで、`why_not` にするのはそれだけ。
 - だから「一覧で開かない」なら「`approval show` でも開かず、`why_not` の 1 つ目が同じ」が成り立つ (テストで確かめる)。逆に一覧で開く (`opens: true`) 画面が、git の分で開かないことはある (例: 返信も push もなく送るものがない・head が読めない)。その分は `approval show` か、開いたときの画面が正。
 - `state`: `opens` が真なら `awaiting_approval`、偽なら `blocked`。`why_not` は `approval show` と同じ文 (表示の言語の組) を termsafe に通して出す。
 - `as_of`: 取り込んだ PR から判定した画面 (`respond_pr`・`merge_pr`・`review_pr`) の、最後に取り込んだ時刻 (`approval show` の `as_of` と同じ)。`publish_pr` は無し。
@@ -69,13 +75,13 @@ proposal.md の 1〜6 の作り。出力の形・文・例・テストは design
 |---|---|
 | `tool` | いつも `"yugao"` |
 | `scope` | 2 章。決まらないときは `""` |
-| `id` | `<change_id>/<kind>` (例 `c_8h2kq9/publish_pr`)。同じ出力の中で重ならない |
+| `id` | `<change_id>/<kind>` (例 `c_8h2kq9/publish_pr`)。重ならないのは (`scope`, `id`) の組 (ほかの store に同じ変更の id があり得る) |
 | `kind` | `publish_pr`・`respond_pr`・`merge_pr`・`review_pr` (`approval show` の `screens[].kind` と同じ値の集合) |
 | `summary` | 変更の題 (空なら本文の 1 行目)。termsafe を通し、1 行にして 60 文字まで。ほかの人の PR の題は GitHub から来た文 |
 | `created_by` | 変更を作った書き手 (`agent:mcp:<名前>`・`agent:cli`・`user:tui` など)。termsafe と 64 文字まで |
-| `created_at` | 承認を待ちはじめた時刻: 最後にユーザーの番に渡された時刻 (`status` の `handed_off_at`)。無ければ変更を作った時刻。UTC |
+| `created_at` | 承認を待ちはじめた時刻: 開いているラウンドの渡した時刻 (`status` の `handed_off_at` と同じ値)。無ければ変更を作った時刻。UTC |
 | `state` | `awaiting_approval` か `blocked` |
-| `web_path` | `readmodel.WebPath(scope, change_id)`。`scope` が空なら出さない (`omitempty`)。web-anywhere が入るまで、開くサーバーは無い |
+| `web_path` | `readmodel.WebPath(scope, change_id)`。`scope` が空か bare の登録なら出さない (`omitempty`)。web-anywhere が入るまで、開くサーバーは無い |
 | `change_id` | 変更の id (`approval show <change_id>` にそのまま渡せる) |
 | `opens`・`why_not` | 4.2 |
 | `as_of` | 4.2 |
@@ -87,14 +93,15 @@ proposal.md の 1〜6 の作り。出力の形・文・例・テストは design
 ### 4.4 並びと上限
 
 - 並び: `awaiting_approval` が先、その中は `created_at` の古い順 (長く待っているものが上)、同じなら `scope`・`id` の順。決まった順なので 2 回呼んでも同じ。
-- 上限: 1 つのリポジトリで変更 200 件まで (新しい順に読み、超えた数を `repos[].more`)、出力全体で 500 件まで (超えた数を `more`)。JSON の全体は 512 KiB 以下 (MCP の上限。500 件 × 1 件 1 KiB 未満で収まる。`why_not` は 1 件 5 文・1 文 256 文字まで)。
-- 時間: 登録は 1,000 件まであり得る。store は 1 つずつ開いてすぐ閉じる (同時に開くのは 1 つ)。`status` と同じ読み方なので、かかる時間も `status` と同じ程度。
+- 上限: 1 つのリポジトリで変更 200 件まで (長く待っている順に選び、超えた**変更**の数を `repos[].more`)、出力全体で 500 件まで、かつ組み立てた JSON が 512 KiB (MCP の上限) を超えない件数まで (並びの後ろから落とし、落とした**件**の数を `more`)。`why_not` は 1 件 5 文・1 文 256 文字まで。2 つの `more` の単位の違いは docs に書く。
+- 時間: 3 章の 1 store 2 秒・全体 20 秒。
 
 ## 5. 型と置き場所
 
 - `internal/readmodel/approval_list.go`: `ApprovalList`・`ApprovalItem`・`ApprovalListRepo`・`ApprovalListSchemaVersion = 1`・`WebPath`・`ApprovalListOf` (洗い・切り・並び・上限)。`ApprovalShow` の `Approval` 型は変えない (`approval show` の `schema_version` 1 の約束をそのまま守る)。
-- `internal/app/approval_list.go`: `ApprovalList` (読むだけのユースケース。書き手・GitHub・鍵・git を持たない)。ポートは `ApprovalListRepos` (`Load(ctx) ([]ApprovalListRepo, note, error)`。1 つずつ `scope`・登録の状態・`bare`・その store を開く `ApprovalStore` を持つ) だけ。`ApprovalStore` は `approval show` の今のポート (`OpenRead`) をそのまま使う。
-- `internal/app/approval_gate.go`: 4.2 の `*Gate` と、変更ごとの画面の組を作る `gatesOf(tx, c, s)`。
+- `internal/app/approval_list.go`: `ApprovalList` (読むだけのユースケース。書き手・GitHub・鍵・git を持たない)。ポートは `ApprovalListRepos` (`Load(ctx) ([]ApprovalListEntry, note, error)`。1 つずつ `scope`・登録の状態・`bare`・`--repo` の照らし合わせだけに使う `Key`・`Name` (手元のパスとフォルダの名前。出力に混ぜない)・その store の候補を読む `ApprovalCandidates` を持つ) だけ。
+- `internal/app/approval_gate.go`: 4.2 の `*Gate` と、変更ごとの画面の組を作る `gatesOf(c, s, pr)`。
+- `internal/store/readonly.go`: 3 章の `ApprovalCandidates`。
 - `internal/wire/approval_list.go`: `OpenApprovalList(ctx, dir, opts...)`・`RepoApprovalList(common, scope)` (MCP 用)・登録からポートを作る `registryApprovals`。リポジトリの中の `scope` は `registeredRepo` の照らし合わせに `Scopes` の重なりの決まりを重ねた `repoScope`。
 - `internal/workspace/scope.go`: 2.2。
 - `internal/cli/approval.go`: `approval list` (`ApprovalListCommand`、`ApprovalCommand` の下に足す)。`cmd/yugao/main.go` で `wire.OpenApprovalList` をつなぐ。
@@ -104,13 +111,13 @@ proposal.md の 1〜6 の作り。出力の形・文・例・テストは design
 
 | できること | TUI | CLI | MCP |
 |---|---|---|---|
-| 登録のすべての承認待ちを見る | 横断の画面の ●・⏸・✗ の行 (と行の `approval`) | `approval list` (外) | なし (サーバーのリポジトリだけ、ADR 0111) |
+| 登録のすべての承認待ちを見る | 横断の画面の ●・⏸・✗ の行 (と行の `approval`)。ほかの人の変更は、そのリポジトリの画面の一覧 | `approval list` (外) | なし (サーバーのリポジトリだけ、ADR 0111) |
 | 1 つのリポジトリの承認待ちを見る | そのリポジトリの画面の一覧 | `approval list` (中) | `list_approvals` |
 | 画面の中身を見る | `P`・`S`・`M` の確認の画面 | `approval show` | `get_approval` |
 | 承認する | 確認の画面 | なし | なし |
 
 - TUI は変えない (決めること 1)。一覧に出す変更は横断の画面の ●・⏸・✗ の行と同じで、その行から入って `P`・`S`・`M` を押せば同じ画面が開く。横断の画面の見出しには今も「あなたの番 N」の数がある。画面ごと (変更 1 つから `respond_pr` と `merge_pr` の 2 件) の数え方の違いは、TUI では行で見えるので足さない。
-- `status --json` とは数が合うようにする: `approval list` の変更の数 (同じ `change_id` を 1 つと数える) = 同じ登録の `status` の `totals.needs_you` (上限を超えない範囲で。テストで確かめる)。
+- `status --json` とは数が合うようにする: `approval list` の自分の変更の数 (同じ `change_id` を 1 つと数える) = 同じ登録の `status` の `totals.needs_you`。ただし、重なった登録・`owner/name` のない登録・`mismatch` のリポジトリ (一覧は読まず、`status` は読む) を除いた範囲で、上限を超えないとき (テストで確かめる)。ほかの人の変更は `status` の行に無いので数えない。
 
 ## 7. ほかの決まりとの関係
 
