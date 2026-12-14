@@ -22,9 +22,9 @@ TUI の画面は、列挙 `screen` と、`render`・`key`・`helpLines`・`shows
 | c (済) | 相談の答え (`scrAsk`) | Markdown を描く画面の印 (`mdView`: `showsMD(m) bool` を持つ別の interface)。答えのスクロールを画面の値へ |
 | d (済) | 返信を送る (`scrSend`)・レビューを送る (`scrReviewSend`) | 入力欄の保存先を画面の値へ (`draftView`: `drafted(m) tea.Cmd` を持つ別の interface。入力欄が GitHub の下書きを保存したとき、上の画面がこれなら読み直す) |
 | e (済) | PR を出す確認 (`scrPublish`) | なし (`Model.pub` を画面の値へ。読み直しの結果が来たとき、別の画面の下に残った古い確認の画面は `drop` で外す) |
-| f | スレッド (`scrThread`)・対応 (`scrResponse`) | 入力欄の下に出す行 (`renderInput` の switch) を別の interface に |
-| g | プレビュー (`scrPreview`) | なし |
-| h | 差分 (`scrDiff`) | 範囲・`diffState` を画面の値へ |
+| f (済) | 差分 (`scrDiff`) | 入力欄の下に出す行 (`underView`: `under(m, w, room)` を持つ別の interface。`renderInput` は上の画面がこれならその行を出す)。範囲・`diffState` を画面の値 (`diffView`) へ。閉じて開き直しても場所と範囲が残るように、`Model.dview` に今の変更の画面を 1 つ持ち、`d` とスレッドからの `F` はそれを積む (別の変更を開くと作り直す) |
+| g | スレッド (`scrThread`)・対応 (`scrResponse`) | なし (入力欄の下の行は `underView` で) |
+| h | プレビュー (`scrPreview`) | なし |
 | i | 概要 (`scrOverview`)・一覧 (`scrList`) | 一覧の絞り込みのキー (`key` の前で受ける分)、`atTop` |
 | j | 片付け | 列挙 `screen`・`legacy`・`id()` を消し、`cur() ==` を型で比べる形にする |
 

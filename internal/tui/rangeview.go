@@ -33,14 +33,14 @@ type rangeBack struct {
 
 // shown is the diff the diff screen shows (nil while it is read).
 func (m *Model) shown() *readmodel.Diff {
-	if m.rng.mode == "" || m.rng.mode == app.RangeAll {
+	if m.dview.rng.mode == "" || m.dview.rng.mode == app.RangeAll {
 		return m.diff
 	}
-	return m.rng.diff
+	return m.dview.rng.diff
 }
 
 // inRange reports whether the diff screen shows a range other than the whole change.
-func (m *Model) inRange() bool { return m.rng.mode != "" && m.rng.mode != app.RangeAll }
+func (m *Model) inRange() bool { return m.dview.rng.mode != "" && m.dview.rng.mode != app.RangeAll }
 
 // fileKey tells the files of a diff apart (a path comes once in a diff).
 func fileKey(f *readmodel.DiffFile) string {
@@ -56,13 +56,13 @@ func (m *Model) rangeKey() string {
 	if m.ov == nil || !m.inRange() {
 		return ""
 	}
-	k := m.rng.mode + "/" + m.ov.BaseOID + "…" + m.ov.HeadOID
-	switch m.rng.mode {
+	k := m.dview.rng.mode + "/" + m.ov.BaseOID + "…" + m.ov.HeadOID
+	switch m.dview.rng.mode {
 	case app.RangeSinceReview:
 		k += "/" + m.ov.ReviewedOID
 	case app.RangeThread:
-		k += "/" + m.rng.thread
-		if th := m.findThread(m.rng.thread); th != nil {
+		k += "/" + m.dview.rng.thread
+		if th := m.findThread(m.dview.rng.thread); th != nil {
 			for _, fc := range th.FixCommits {
 				k += "/" + fc.OID
 				if fc.Lost {
@@ -83,13 +83,13 @@ type rangeMsg struct {
 // loadRange reads the range's diff when what it depends on changed since it was read.
 func (m *Model) loadRange(force bool) tea.Cmd {
 	key := m.rangeKey()
-	if key == "" || (!force && key == m.rng.key) || key == m.rng.busy {
+	if key == "" || (!force && key == m.dview.rng.key) || key == m.dview.rng.busy {
 		return nil
 	}
-	m.rng.busy = key
-	in := app.DiffInput{Change: m.changeID, Range: m.rng.mode}
+	m.dview.rng.busy = key
+	in := app.DiffInput{Change: m.changeID, Range: m.dview.rng.mode}
 	if in.Range == app.RangeThread {
-		in.Thread = m.rng.thread
+		in.Thread = m.dview.rng.thread
 	}
 	q := m.opt.Query
 	return func() tea.Msg {
@@ -99,31 +99,31 @@ func (m *Model) loadRange(force bool) tea.Cmd {
 }
 
 func (m *Model) gotRange(msg rangeMsg) tea.Cmd {
-	if m.rng.busy == msg.key {
-		m.rng.busy = ""
+	if m.dview.rng.busy == msg.key {
+		m.dview.rng.busy = ""
 	}
 	if msg.key != m.rangeKey() {
 		return m.loadRange(false)
 	}
-	m.rng.key = msg.key
+	m.dview.rng.key = msg.key
 	if msg.err != nil {
-		m.rng.err = termsafe.String(msg.err.Error())
+		m.dview.rng.err = termsafe.String(msg.err.Error())
 		return nil
 	}
 	d := msg.diff
-	want := m.rng.want
+	want := m.dview.rng.want
 	if want == "" {
 		want = fileKey(m.diffFile())
 	}
-	m.rng.diff, m.rng.err, m.rng.want = &d, "", ""
-	m.diffv.file = 0
+	m.dview.rng.diff, m.dview.rng.err, m.dview.rng.want = &d, "", ""
+	m.dview.file = 0
 	for i := range d.Files {
 		if fileKey(&d.Files[i]) == want {
-			m.diffv.file = i
+			m.dview.file = i
 			break
 		}
 	}
-	m.diffv.clamp(m)
+	m.dview.clamp(m)
 	return nil
 }
 
@@ -134,19 +134,19 @@ func (m *Model) setRange(mode string) tea.Cmd {
 	if f != nil {
 		want = ":" + f.Path
 	}
-	m.rng.mode, m.rng.diff, m.rng.key, m.rng.err, m.rng.want = mode, nil, "", "", want
-	m.diffv.cursor, m.diffv.off, m.diffv.anchor = 0, 0, -1
+	m.dview.rng.mode, m.dview.rng.diff, m.dview.rng.key, m.dview.rng.err, m.dview.rng.want = mode, nil, "", "", want
+	m.dview.cursor, m.dview.off, m.dview.anchor = 0, 0, -1
 	if mode == app.RangeAll {
-		m.rng.thread, m.rng.back = "", nil
-		m.diffv.file = 0
+		m.dview.rng.thread, m.dview.rng.back = "", nil
+		m.dview.file = 0
 		if m.diff != nil {
 			for i := range m.diff.Files {
 				if f != nil && m.diff.Files[i].Path == f.Path {
-					m.diffv.file = i
+					m.dview.file = i
 				}
 			}
 		}
-		m.diffv.clamp(m)
+		m.dview.clamp(m)
 		return nil
 	}
 	return m.loadRange(true)
@@ -157,7 +157,7 @@ func (m *Model) cycleRange() tea.Cmd {
 	if m.ov == nil {
 		return nil
 	}
-	switch m.rng.mode {
+	switch m.dview.rng.mode {
 	case app.RangeSinceReview, app.RangeThread:
 		m.setStatus("範囲: 全体")
 		return m.setRange(app.RangeAll)
@@ -187,7 +187,7 @@ func (m *Model) showFixes(id string, fromThread bool) tea.Cmd {
 		m.setStatus("このスレッドには修正コミットがありません")
 		return nil
 	}
-	if m.rng.mode == app.RangeThread {
+	if m.dview.rng.mode == app.RangeThread {
 		// The fix commits' diff shows no threads, so F comes here only from a thread
 		// screen opened before it: nothing to stack.
 		m.setStatus("修正コミットの差分を出しています (esc で戻る)")
@@ -195,26 +195,26 @@ func (m *Model) showFixes(id string, fromThread bool) tea.Cmd {
 	}
 	// esc goes back to the diff screen's range and place as they were (the diff screen
 	// keeps them while the thread screen is open).
-	back := &rangeBack{mode: m.rng.mode, diff: m.rng.diff, key: m.rng.key,
-		file: m.diffv.file, cursor: m.diffv.cursor, off: m.diffv.off, pop: fromThread}
-	m.rng.thread = id
+	back := &rangeBack{mode: m.dview.rng.mode, diff: m.dview.rng.diff, key: m.dview.rng.key,
+		file: m.dview.file, cursor: m.dview.cursor, off: m.dview.off, pop: fromThread}
+	m.dview.rng.thread = id
 	cmd := m.setRange(app.RangeThread)
-	m.rng.back = back
+	m.dview.rng.back = back
 	if fromThread {
-		m.push(scrDiff)
+		m.pushView(m.dview)
 	}
 	return tea.Batch(cmd, m.loadGit(false))
 }
 
 // leaveFixes is esc on the fix commits' diff: the range and the place before F.
 func (m *Model) leaveFixes() tea.Cmd {
-	b := m.rng.back
+	b := m.dview.rng.back
 	if b == nil {
 		b = &rangeBack{mode: app.RangeAll}
 	}
-	m.rng = rangeState{mode: b.mode, diff: b.diff, key: b.key}
-	m.diffv.file, m.diffv.cursor, m.diffv.off, m.diffv.anchor = b.file, b.cursor, b.off, -1
-	m.diffv.clamp(m)
+	m.dview.rng = rangeState{mode: b.mode, diff: b.diff, key: b.key}
+	m.dview.file, m.dview.cursor, m.dview.off, m.dview.anchor = b.file, b.cursor, b.off, -1
+	m.dview.clamp(m)
 	if b.pop {
 		m.pop()
 	}
@@ -224,18 +224,18 @@ func (m *Model) leaveFixes() tea.Cmd {
 // rangeTitle is the range in the diff screen's header.
 func (m *Model) rangeTitle() string {
 	ov := m.ov
-	switch m.rng.mode {
+	switch m.dview.rng.mode {
 	case app.RangeSinceReview:
 		from := ov.ReviewedOID
-		if d := m.rng.diff; d != nil {
+		if d := m.dview.rng.diff; d != nil {
 			from = d.BaseOID
 		}
 		return "範囲: [前回から] " + shortOID(from) + "…" + shortOID(ov.HeadOID)
 	case app.RangeThread:
-		if th := m.findThread(m.rng.thread); th != nil && theirsThread(*th) {
-			return "範囲: [スレッドのあと " + short(m.rng.thread) + "] (esc で戻る)"
+		if th := m.findThread(m.dview.rng.thread); th != nil && theirsThread(*th) {
+			return "範囲: [スレッドのあと " + short(m.dview.rng.thread) + "] (esc で戻る)"
 		}
-		return "範囲: [修正コミット " + short(m.rng.thread) + "] (esc で戻る)"
+		return "範囲: [修正コミット " + short(m.dview.rng.thread) + "] (esc で戻る)"
 	}
 	return "範囲: [全体] " + shortOID(ov.BaseOID) + "…" + shortOID(ov.HeadOID)
 }
@@ -244,7 +244,7 @@ func (m *Model) rangeTitle() string {
 // base's side: since the last hand-off (and not the whole change instead), or fix commits.
 func (m *Model) sinceNarrowed() bool {
 	d := m.shown()
-	return m.inRange() && d != nil && m.ov != nil && (m.rng.mode == app.RangeThread || d.BaseOID != m.ov.BaseOID)
+	return m.inRange() && d != nil && m.ov != nil && (m.dview.rng.mode == app.RangeThread || d.BaseOID != m.ov.BaseOID)
 }
 
 // fillFixSubjects writes the fix commits' subjects, which the overview reads without, from

@@ -132,9 +132,10 @@ type Model struct {
 	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
 
 	// The screens' state.
-	list     listState
-	diffv    diffState
-	rng      rangeState
+	list listState
+	// dview is the open change's diff screen (diff.go): d and F open this one, so that it
+	// is where it was left when it is opened again; opening another change makes a new one.
+	dview    *diffView
 	threadID string
 	threadOf int // the thread screen's scroll
 	ovOff    int // the overview's scroll
@@ -194,7 +195,7 @@ func New(ctx context.Context, opt Options) *Model {
 		mdr = mdrender.New()
 	}
 	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: stackOf(scrList),
-		lastTurn: map[string]string{}, tookBack: map[string]bool{}, diffv: diffState{anchor: -1}, mdr: mdr}
+		lastTurn: map[string]string{}, tookBack: map[string]bool{}, dview: newDiffView(), mdr: mdr}
 	if opt.LocalBase != "" {
 		m.setStatus(opt.LocalBase)
 	}
@@ -358,8 +359,7 @@ func (m *Model) reload() tea.Cmd {
 func (m *Model) open(id string) tea.Cmd {
 	if m.changeID != id {
 		m.ov, m.commits, m.diff, m.stats, m.gitKey, m.gitBusy, m.gitErr = nil, nil, nil, nil, "", "", ""
-		m.diffv = diffState{anchor: -1}
-		m.rng = rangeState{}
+		m.dview = newDiffView()
 		m.ovOff = 0
 		m.prev = nil
 	}
@@ -478,7 +478,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if f := m.diffFile(); f != nil && !m.inRange() {
 			for i := range d.Files {
 				if d.Files[i].Path == f.Path {
-					m.diffv.file = i
+					m.dview.file = i
 					break
 				}
 			}
@@ -492,7 +492,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			add, del := fileStats(f)
 			m.stats[i] = [2]int{add, del}
 		}
-		m.diffv.clamp(m)
+		m.dview.clamp(m)
 		return m, m.previewHeadMoved()
 	case tickMsg:
 		return m, m.readDV()
@@ -687,8 +687,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.listKey(s)
 	case scrOverview:
 		return m.overviewKey(s)
-	case scrDiff:
-		return m.diffKey(s)
 	case scrThread:
 		return m.threadKey(s)
 	case scrPreview:

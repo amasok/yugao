@@ -54,6 +54,13 @@ type draftView interface {
 	drafted(m *Model) tea.Cmd
 }
 
+// underView is a screen that stays in sight under the input (e, c) opened on it: under are
+// its lines shown above the textarea, in room lines of w cells.
+type underView interface {
+	view
+	under(m *Model, w, room int) []string
+}
+
 // legacy is a screen not moved yet: the switches draw it and handle its keys.
 type legacy screen
 

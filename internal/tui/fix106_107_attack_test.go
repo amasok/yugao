@@ -26,7 +26,7 @@ func manyThreadBody(n int) string {
 func TestAttackDiffCtrlFBStopsAtTheEnds(t *testing.T) {
 	t.Parallel()
 	m := bigDiffModel(300, "x", 1, 0)
-	d := &m.diffv
+	d := m.dview
 	room := m.room(m.diffKeysForTest())
 	if room < 2 {
 		t.Fatalf("room = %d", room)
@@ -62,7 +62,7 @@ func TestAttackDiffCtrlFBStopsAtTheEnds(t *testing.T) {
 }
 
 // diffKeysForTest is the keys line the diff screen's room is counted with.
-func (m *Model) diffKeysForTest() string { return m.diffKeys() }
+func (m *Model) diffKeysForTest() string { return m.dview.keys(m) }
 
 func TestAttackResponseCtrlFBPagesAndStops(t *testing.T) {
 	t.Parallel()
@@ -288,7 +288,7 @@ func TestAttackInputKeepsPagingKeys(t *testing.T) {
 		t.Fatalf("no input: %q", m.status)
 	}
 	press(m, "a", "b", "c")
-	d := &m.diffv
+	d := m.dview
 	cur, off := d.cursor, d.off
 	val := m.input.ta.Value()
 	for _, k := range []string{"ctrl+f", "ctrl+b"} {

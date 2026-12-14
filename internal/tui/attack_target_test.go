@@ -40,8 +40,8 @@ func realModel(t *testing.T, f *fixture) *Model {
 	}
 	m.diff = &d
 	m.push(scrOverview)
-	m.push(scrDiff)
-	m.diffv.clamp(m)
+	m.pushView(m.dview)
+	m.dview.clamp(m)
 	return m
 }
 
@@ -49,7 +49,7 @@ func realModel(t *testing.T, f *fixture) *Model {
 func cursorTo(m *Model, text string) {
 	press(m, "g")
 	for i := 0; i < 100; i++ {
-		d := &m.diffv
+		d := m.dview
 		if r := d.rows[d.cursor]; r.kind == rowLine && r.line.Text == text {
 			return
 		}
@@ -66,7 +66,7 @@ func (m *Model) reread(t *testing.T) {
 	}
 	m.ov = &ov
 	m.ovGen++
-	m.diffv.clamp(m)
+	m.dview.clamp(m)
 }
 
 // Every line of every kind of file, alone or in a range, makes a position the use case
@@ -118,20 +118,20 @@ func TestEveryTargetIsAccepted(t *testing.T) {
 	for fi := range m.diff.Files {
 		m.gotoFile(fi)
 		file := m.diff.Files[fi]
-		if m.diffv.rows != nil && len(m.diffv.rows) > 0 && m.diffv.rows[0].kind == rowLarge {
+		if m.dview.rows != nil && len(m.dview.rows) > 0 && m.dview.rows[0].kind == rowLarge {
 			press(m, "G")
 			if _, _, _, _, bad := m.lineTarget(); bad == "" {
 				t.Errorf("%s: a line target on the folded file", file.Path)
 			}
 			press(m, "g", "enter")
 		}
-		rows := m.diffv.rows
+		rows := m.dview.rows
 		for i := range rows {
 			if rows[i].kind != rowLine {
 				continue
 			}
 			// A single line.
-			m.diffv.cursor, m.diffv.anchor = i, -1
+			m.dview.cursor, m.dview.anchor = i, -1
 			check := func(what string) {
 				path, side, start, line, bad := m.lineTarget()
 				if bad != "" {
@@ -153,7 +153,7 @@ func TestEveryTargetIsAccepted(t *testing.T) {
 				continue
 			}
 			for j := i + 1; j < len(rows) && rows[j].kind == rowLine && rows[j].hunk == rows[i].hunk; j++ {
-				m.diffv.anchor, m.diffv.cursor = i, j
+				m.dview.anchor, m.dview.cursor = i, j
 				check(fmt.Sprintf("range %d-%d", i, j))
 			}
 		}
@@ -192,7 +192,7 @@ func TestCursorStaysOnLineWhenRowsAppearAbove(t *testing.T) {
 	q, c := fakeFixture()
 	m := fakeModel(q, c)
 	cursorTo(m, "four")
-	before := m.diffv.rows[m.diffv.cursor].line
+	before := m.dview.rows[m.dview.cursor].line
 	if before.Text != "four" {
 		t.Fatalf("on %+v", before)
 	}
@@ -201,7 +201,7 @@ func TestCursorStaysOnLineWhenRowsAppearAbove(t *testing.T) {
 		c.ov.Threads = append(c.ov.Threads, fakeLineThread("th_1", "a.go", "RIGHT", 1, 1, fakeComment("cm_1", agent, "上に\nできる\n行")))
 	})
 	m.reread(t)
-	d := &m.diffv
+	d := m.dview
 	if r := d.rows[d.cursor]; r.kind != rowLine || r.line.Text != "four" {
 		t.Fatalf("the cursor moved off \"four\" to %+v when rows came above it; a comment would go on another line", r)
 	}

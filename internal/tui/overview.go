@@ -411,7 +411,7 @@ func (m *Model) overviewKey(s string) tea.Cmd {
 	}
 	switch s {
 	case "d":
-		m.push(scrDiff)
+		m.pushView(m.dview)
 		return tea.Batch(m.loadGit(false), m.loadRange(false))
 	case "t":
 		m.pushView(&threadsView{})

@@ -122,7 +122,7 @@ func (m *Model) openLineComment() tea.Cmd {
 	if start != line {
 		where = itoa(start) + "〜" + itoa(line) + " 行"
 	}
-	m.diffv.anchor = -1
+	m.dview.anchor = -1
 	return m.openInput(inputState{kind: inLine, title: path + " の " + where + " (" + side + ") に付けます",
 		// The use case refuses it if the head moves before it is saved.
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
@@ -167,7 +167,7 @@ func (m *Model) openLineDraft() tea.Cmd {
 	if start != line {
 		where = itoa(start) + "〜" + itoa(line) + " 行"
 	}
-	m.diffv.anchor = -1
+	m.dview.anchor = -1
 	return m.openInput(inputState{kind: inLineDraft, title: path + " の " + where + " (" + side + ")",
 		header: "GitHub に送る行のコメントの下書き (S で承認するまで送りません)",
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
@@ -192,17 +192,10 @@ func (m *Model) renderInput() string {
 	w := max(m.width, 20)
 	// The screen under the textarea stays: the diff or the thread being answered.
 	var under []string
+	if u, ok := m.top().(underView); ok {
+		under = u.under(m, w, max(m.height-in.ta.Height()-8, 1))
+	}
 	switch m.cur() {
-	case scrDiff:
-		if f := m.diffFile(); f != nil {
-			d := &m.diffv
-			d.build(m)
-			room := max(m.height-in.ta.Height()-8, 1)
-			off := scrollTo(d.off, d.cursor, room, len(d.rows))
-			for i := off; i < len(d.rows) && i < off+room; i++ {
-				under = append(under, renderRow(d.rows[i], i == d.cursor, false, w))
-			}
-		}
 	case scrThread:
 		if th := m.findThread(m.threadID); th != nil {
 			under = m.threadLines(*th, w)

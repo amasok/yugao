@@ -175,15 +175,15 @@ func TestFixSubjectAfterCommitsRead(t *testing.T) {
 		FixCommits: []readmodel.FixCommit{{OID: fix, Source: "trailer"}}}}}
 	m.ov.ID, m.ov.BaseOID, m.ov.HeadOID = "chg_1", strings.Repeat("b", 40), fix
 	m.push(scrOverview)
-	m.push(scrDiff)
-	m.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
+	m.pushView(m.dview)
+	m.dview.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
 		BaseOID: strings.Repeat("b", 40), HeadOID: fix, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}
-	m.diffv.build(m)
+	m.dview.build(m)
 	m.Update(gitMsg{key: m.ov.BaseOID + "…" + m.ov.HeadOID, commits: []readmodel.Commit{{OID: fix, Subject: "fix fifteen"}},
 		diff: readmodel.Diff{Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}})
-	m.diffv.build(m)
-	if len(m.diffv.rows) == 0 || !strings.Contains(m.diffv.rows[0].text, "fix fifteen") {
-		t.Fatalf("the rows were not made again with the subject: %+v", m.diffv.rows)
+	m.dview.build(m)
+	if len(m.dview.rows) == 0 || !strings.Contains(m.dview.rows[0].text, "fix fifteen") {
+		t.Fatalf("the rows were not made again with the subject: %+v", m.dview.rows)
 	}
 }
 
@@ -227,13 +227,13 @@ func TestFixDiffOfManyCommits(t *testing.T) {
 		FixCommits: []readmodel.FixCommit{{OID: fix1, Source: "trailer"}, {OID: fix2, Source: "trailer"}, {OID: lost, Source: "explicit", Lost: true}}}}}
 	m.ov.ID, m.ov.BaseOID, m.ov.HeadOID = "chg_1", base, fix2
 	m.push(scrOverview)
-	m.push(scrDiff)
-	m.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
+	m.pushView(m.dview)
+	m.dview.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
 		BaseOID: base, HeadOID: fix2, FixCommits: []string{fix1, fix2}, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}
-	m.diffv.build(m)
+	m.dview.build(m)
 	want := "修正コミット 2 個 " + shortOID(base) + "…" + shortOID(fix2) + " (最初の親から最後まで)"
-	if len(m.diffv.rows) == 0 || !strings.Contains(m.diffv.rows[0].text, want) {
-		t.Fatalf("head row = %+v, want %q", m.diffv.rows, want)
+	if len(m.dview.rows) == 0 || !strings.Contains(m.dview.rows[0].text, want) {
+		t.Fatalf("head row = %+v, want %q", m.dview.rows, want)
 	}
 }
 

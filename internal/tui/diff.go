@@ -43,10 +43,22 @@ type diffState struct {
 	fold     bool
 	open     map[string]bool // big files opened
 	rows     []row
-	key      string // what rows were made for
+	built    string // what rows were made for
 	rowsPath string // the file rows were made of
 	rowsDiff *readmodel.Diff
 }
+
+// diffView is the diff screen (a screenView and an underView, view.go): its place and the
+// range it shows. The Model keeps the open change's one (Model.dview), so that d opens it
+// where it was left, and F from a thread screen puts it on top again.
+type diffView struct {
+	diffState
+	rng rangeState
+}
+
+func newDiffView() *diffView { return &diffView{diffState: diffState{anchor: -1}} }
+
+func (*diffView) id() screen { return scrDiff }
 
 // rowID is what a row is, apart from where it is: a line by its kind and numbers, a
 // thread by its id.
@@ -98,7 +110,7 @@ func (m *Model) diffFile() *readmodel.DiffFile {
 	if sd == nil || len(sd.Files) == 0 {
 		return nil
 	}
-	return &sd.Files[max(min(m.diffv.file, len(sd.Files)-1), 0)]
+	return &sd.Files[max(min(m.dview.file, len(sd.Files)-1), 0)]
 }
 
 // rowsKey is fileKey with the fix commits' diff told apart from the other ranges: its
@@ -106,7 +118,7 @@ func (m *Model) diffFile() *readmodel.DiffFile {
 // to it or back (esc goes back to the place before), and a large file opened in one is
 // not opened in the other.
 func (m *Model) rowsKey(f *readmodel.DiffFile) string {
-	if m.rng.mode == app.RangeThread {
+	if m.dview.rng.mode == app.RangeThread {
 		return "fix:" + fileKey(f)
 	}
 	return fileKey(f)
@@ -129,16 +141,16 @@ type place struct {
 func (d *diffState) build(m *Model) {
 	f := m.diffFile()
 	if f == nil {
-		d.rows, d.key = nil, ""
+		d.rows, d.built = nil, ""
 		return
 	}
 	w := max(m.width, 20)
 	sd := m.shown()
-	key := fmt.Sprintf("%p/%s/%d/%d/%v/%v/%d", sd, m.rng.mode, d.file, m.ovGen, d.fold, d.open[m.rowsKey(f)], w)
-	if key == d.key {
+	key := fmt.Sprintf("%p/%s/%d/%d/%v/%v/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.fold, d.open[m.rowsKey(f)], w)
+	if key == d.built {
 		return
 	}
-	d.key = key
+	d.built = key
 	// The cursor and the range's start stay on the same line when the rows are made
 	// again (a thread added above them, z, a new width), not on the same row number.
 	var cur, anc rowID
@@ -178,7 +190,7 @@ func (d *diffState) build(m *Model) {
 	var ths []readmodel.Thread
 	// The fix commits' diff has the lines of each commit, not the head's: no thread is
 	// at its lines.
-	if m.ov != nil && m.rng.mode != app.RangeThread {
+	if m.ov != nil && m.dview.rng.mode != app.RangeThread {
 		for _, th := range m.ov.Threads {
 			if th.Anchor != nil && threadPath(th) == f.Path {
 				ths = append(ths, th)
@@ -189,9 +201,9 @@ func (d *diffState) build(m *Model) {
 	if sd.Note != "" {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ " + sd.Note})
 	}
-	if m.rng.mode == app.RangeThread {
+	if m.dview.rng.mode == app.RangeThread {
 		// The fix commits as one diff: the oldest's first parent to the newest (design.md 3.3).
-		th := m.findThread(m.rng.thread)
+		th := m.findThread(m.dview.rng.thread)
 		n := len(sd.FixCommits) // those in the diff: not the lost ones, nor those out of the range
 		text := "修正コミット " + shortOID(sd.HeadOID) + " " + m.commitSubject(sd.HeadOID)
 		switch {
@@ -339,10 +351,19 @@ func threadRows(th readmodel.Thread, fold bool, w int) []row {
 	return rows
 }
 
-func (m *Model) diffKeys() string { return m.withAsk(m.diffKeysBase()) }
+func (*diffView) keys(m *Model) string { return m.withAsk(m.diffKeysBase()) }
+
+func (*diffView) help(*Model) []string {
+	return []string{
+		" 差分       j/k 行  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  g/G 先頭/末尾  n/N ファイル  ]/[ スレッド",
+		"            V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く",
+		"            f ファイル一覧  z スレッドを畳む  esc 範囲をやめる  p Markdown のプレビュー (.md のとき)",
+		"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)",
+	}
+}
 
 func (m *Model) diffKeysBase() string {
-	if m.rng.mode == app.RangeThread {
+	if m.dview.rng.mode == app.RangeThread {
 		return "j/k 行  n/N ファイル  f ファイル一覧  R 全体に  esc 戻る"
 	}
 	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  n/N ファイル  R 範囲  F 修正コミット  f ファイル一覧  z スレッドを畳む"
@@ -355,35 +376,39 @@ func (m *Model) diffKeysBase() string {
 	return keys + "  q 戻る"
 }
 
-func (m *Model) renderDiff() string {
-	w := max(m.width, 20)
-	keys := m.diffKeys()
+// title is the change's branches and the range, with the file and its number when there
+// is one.
+func (d *diffView) title(m *Model) string {
 	head := ""
 	if m.ov != nil {
 		head = m.ov.Head + " → " + m.ov.Base + "  " + m.rangeTitle()
 	}
 	f := m.diffFile()
 	if f == nil {
+		return head
+	}
+	return spread(head, f.Path+" ("+itoa(d.file+1)+"/"+itoa(len(m.shown().Files))+")", max(m.width, 20)-1)
+}
+
+func (d *diffView) lines(m *Model, w, room int) []string {
+	if m.diffFile() == nil {
 		msg := " 差分を読み込み中…"
 		sd := m.shown()
 		switch {
 		case m.gitErr != "":
 			msg = " git を読めません: " + m.gitErr
-		case m.inRange() && m.rng.err != "":
-			msg = " 差分を読めません: " + m.rng.err
+		case m.inRange() && d.rng.err != "":
+			msg = " 差分を読めません: " + d.rng.err
 		case sd != nil && sd.Note != "":
 			msg = " " + sd.Note
-		case sd != nil && m.rng.mode == app.RangeSinceReview:
+		case sd != nil && d.rng.mode == app.RangeSinceReview:
 			msg = " 前回から変わったところはありません (R で全体に)"
 		case sd != nil:
 			msg = " 差分がありません"
 		}
-		return m.frame(head, []string{msg}, keys)
+		return []string{msg}
 	}
-	d := &m.diffv
 	d.build(m)
-	header := spread(head, f.Path+" ("+itoa(d.file+1)+"/"+itoa(len(m.shown().Files))+")", w-1)
-	room := m.room(keys)
 	d.off = scrollTo(d.off, d.cursor, room, len(d.rows))
 	lo, hi := d.cursor, d.cursor
 	if d.anchor >= 0 {
@@ -393,7 +418,21 @@ func (m *Model) renderDiff() string {
 	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
 		body = append(body, renderRow(d.rows[i], i == d.cursor, d.anchor >= 0 && i >= lo && i <= hi, w))
 	}
-	return m.frame(header, body, keys)
+	return body
+}
+
+// under are the rows around the cursor, shown above the input of c or C.
+func (d *diffView) under(m *Model, w, room int) []string {
+	if m.diffFile() == nil {
+		return nil
+	}
+	d.build(m)
+	var out []string
+	off := scrollTo(d.off, d.cursor, room, len(d.rows))
+	for i := off; i < len(d.rows) && i < off+room; i++ {
+		out = append(out, renderRow(d.rows[i], i == d.cursor, false, w))
+	}
+	return out
 }
 
 func renderRow(r row, cursor, selected bool, w int) string {
@@ -472,10 +511,9 @@ func (d *diffState) moveTo(step int) int {
 	return best
 }
 
-func (m *Model) diffKey(s string) tea.Cmd {
-	d := &m.diffv
+func (d *diffView) key(m *Model, s string) tea.Cmd {
 	sd := m.shown()
-	if m.rng.mode == app.RangeThread && (s == "q" || s == "esc") {
+	if d.rng.mode == app.RangeThread && (s == "q" || s == "esc") {
 		return m.leaveFixes()
 	}
 	if s == "R" {
@@ -491,7 +529,7 @@ func (m *Model) diffKey(s string) tea.Cmd {
 		return nil
 	}
 	d.build(m)
-	room := m.room(m.diffKeys())
+	room := m.room(d.keys(m))
 	switch s {
 	case "q":
 		m.pop()
@@ -505,7 +543,7 @@ func (m *Model) diffKey(s string) tea.Cmd {
 		if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowThread {
 			return m.showFixes(d.rows[d.cursor].thread, false)
 		}
-		if m.rng.mode == app.RangeThread {
+		if m.dview.rng.mode == app.RangeThread {
 			m.setStatus("修正コミットの差分を出しています (esc で戻る)")
 			return nil
 		}
@@ -561,7 +599,7 @@ func (m *Model) diffKey(s string) tea.Cmd {
 			d.anchor = -1
 			return nil
 		}
-		if m.rng.mode == app.RangeThread {
+		if m.dview.rng.mode == app.RangeThread {
 			m.setStatus("修正コミットの差分にはコメントを付けられません (esc で戻ってから付けてください)")
 			return nil
 		}
@@ -600,15 +638,15 @@ func (m *Model) diffKey(s string) tea.Cmd {
 
 // gotoFile shows file i of the diff from its top.
 func (m *Model) gotoFile(i int) {
-	m.diffv.file, m.diffv.cursor, m.diffv.off, m.diffv.anchor = i, 0, 0, -1
-	m.diffv.build(m)
+	m.dview.file, m.dview.cursor, m.dview.off, m.dview.anchor = i, 0, 0, -1
+	m.dview.build(m)
 }
 
 // lineTarget is where c on the diff puts a comment: the line under the cursor, or the
 // range V started. A range is in one hunk; it is on the head's side (RIGHT) unless it
 // has removed lines and no added one (design.md 3.4).
 func (m *Model) lineTarget() (path, side string, start, line int, err string) {
-	d := &m.diffv
+	d := m.dview
 	f := m.diffFile()
 	if f == nil || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine {
 		return "", "", 0, 0, "差分の行の上で c を押してください (全体のコメントは C)"
@@ -616,7 +654,7 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 	if f.PathAltered {
 		return "", "", 0, 0, "このファイル名にはコメントを付けられません"
 	}
-	if m.rng.mode == app.RangeThread {
+	if m.dview.rng.mode == app.RangeThread {
 		return "", "", 0, 0, "修正コミットの差分にはコメントを付けられません (esc で戻ってから付けてください)"
 	}
 	side, start, line = m.pickLines()
@@ -638,7 +676,7 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 // cursor, or the range V started, on rows of lines. A range is in one hunk; it is on the
 // head's side (RIGHT) unless it has removed lines and no added one (design.md 3.4).
 func (m *Model) pickLines() (side string, start, line int) {
-	d := &m.diffv
+	d := m.dview
 	lo, hi := d.cursor, d.cursor
 	if d.anchor >= 0 {
 		lo, hi = min(d.anchor, d.cursor), max(d.anchor, d.cursor)
