@@ -1,6 +1,6 @@
 # 設計: Web の確認の画面での選び (後半、段 c・d)
 
-design.md の続き。今の `yugao web` は `openspec/changes/archive/2026-12-07-web-approval/` (ADR 0112)。web-anywhere (段 a) の後に作る前提で書き、その前の形との違いは 6 章に書く。
+design.md の続き。今の `yugao web` は `openspec/changes/archive/2026-12-07-web-approval/` (ADR 0112)。web-anywhere (段 a) の後に作る前提で書き、その前の形との違いは 7 章に書く。
 
 ## 1. 決め (Issue のコメントの 2・3・4)
 
@@ -43,7 +43,9 @@ func ApplyWebPicks(preview any, w WebPicks) (any, error) // 純粋な関数
 | `merge_pr` | `Method` (`Allows(m)` のものだけ) | 許されていない方法 |
 | `review_pr` | `Items` (`line:`・`body:`・`reply:`・`resolve:`、`CanSend` だけ)、`Resolve`、`Event` (3 つ)、`SendMode` | 同上 |
 
-- 当てたあとに、TUI と同じ外しをする: pending にしたときに積めない行・本文を外す (今の `internal/tui/review_send.go` の `unpickReviewBlocked` を `readmodel.ReviewPreview` のメソッド `UnpickBlocked` に移し、TUI と Web の両方が呼ぶ)。
+- 「鍵が画面にない」は、その画面の `Choices` (4 章、見せている範囲だけ) の鍵と比べる。見せていないスレッドの鍵は当てない。
+- 送り方を pending にしたときは、TUI と同じ外しをする: レビューの画面は積めない行・本文を外し (`(*ReviewPreview).UnpickBlocked`、段 a で readmodel に移す。design.md 4 章)、返信の画面は積めない会話の返信を外す (今の `internal/tui/respond.go` の `blockedBody`・`unpickBlocked` を `RespondPreview.BlockedBody`・`(*RespondPreview).UnpickBlocked` に移し、TUI と Web の両方が呼ぶ)。
+- 積めないもの (pending で積めない行・本文・会話の返信) を `true` にする選びは、黙って外さず `ErrBadPick` にする (TUI の `space` が入れさせないのと同じ)。
 - `Event` は pending のときは使わない (今の `planReview` と同じ)。`APPROVE` は人が Web で選んでよい (人の選び)。
 - 承認できない組 (提出なのに pending review がある、本文も行もない変更の依頼、など) はここでは断らず、指紋を作る `ApprovalDigests` (`planOf`) が今のとおり断り、画面に「承認の指紋を作れません: <わけ>」と出る。
 
@@ -64,13 +66,14 @@ func (p *Publish) WebScreenAgain(ctx, by actor.Actor, change, kind string, picks
 
 `bound` (見せた画面) に足す: `base app.WebScreenIn` (当てる前)・`picks app.WebPicks`・`rev int` (選びを変えるたびに 1 増える)。`fingerprint`・`shown` は当てた後の画面のもの。
 
-1. **選びを変える** (`POST /api/screens/pick`、5 章): `rev` が今の `b.rev` と同じときだけ受ける。`WebScreenPicked` と `bind` (`ApprovalDigests`) で指紋と見せた中身を作り直し、`b` を置き換えて `rev++`。そのとき出していた challenge (`s.session`) は、どの画面のものでも捨てる。
-2. **`begin`**: 今のとおり選んだ画面を作り直すが、`WebScreenAgain(…, b.picks)` に選びを渡す。作り直した指紋・見せた中身・最後の承認が `b` と同じものだけを challenge に入れる。`session` の項目に `rev` を持つ。
-3. **`finish`**: 項目ごとに `b.rev` が `session` の `rev` と同じかを確かめ、違えば「中身が変わりました」でその画面を承認しない。合うものは今のとおり `ApproveVerified` (トランザクションの中で指紋を作り直して比べる)。
+1. **選びを変える** (`POST /api/screens/pick`、5 章): `rev` が今の `b.rev` と同じときだけ受ける。`WebScreenPicked` と `bind` (`ApprovalDigests`) で指紋と見せた中身を作り直した新しい `*bound` (`rev+1`) を作る。今の `b` は書き換えない (4 の写し)。そのとき出していた challenge (`s.session`) は、どの画面のものでも捨てる。
+2. **`begin`**: 要求を `{"screens": [{"id", "rev"}]}` に変える。ページが見ている `rev` がサーバーの `b.rev` と違う画面は外し、「選びが変わりました。見直してください」と返す。残りは今のとおり作り直すが、`WebScreenAgain(…, b.picks)` に選びを渡し、作り直した指紋・見せた中身・最後の承認が `b` と同じものだけを challenge に入れる。`sessionItem` に `rev` を持つ。`beginItem` に、サーバーが当てた後の値 (種類・送り方・方法・draft・Asana のリンク・送る数・頼む人) を足し、ページの `<dialog>` はこれだけから描く (6 章)。
+3. **`finish`**: 項目ごとに今の `s.set` の `b` を引き、無い (読み直し・承認のあとに `s.set` が変わった) か、`b.rev` が `sessionItem` の `rev` と違えば、「中身が変わりました」でその画面を承認しない。合うものは今のとおり `ApproveVerified` (トランザクションの中で指紋を作り直して比べる)。
+4. **写しとロック**: `pick` は `screenSet` の写し (`order`・`byID` を写し、その画面だけ新しい `*bound`) を作り、`s.mu` の中で `s.set` を入れ替える。読み手 (`getScreens`・`postBegin`) は `s.mu` で受け取った `set` を最後まで使い、書き換えられない。ロックは `buildMu` → `mu` の順に取る。`pick` は `buildMu` を取ってから `busy` を確かめ、承認を進めている間は断る (`msgBusy`)。`begin` は画面を作り直して `session` を置くまで、`finish` は `session` を取り出して `busy = true` にするまで `buildMu` を持つ (送り出しの間は持たない)。
 
-- 「選びを変えた後、古い指紋で作った challenge の assertion では承認できない」(受け入れ条件) は 2 つで守る: 選びを変えると session を捨てる (1)、`rev` が違えば承認しない (3)。session の項目は変える前の選びを当てた画面なので、どちらも無ければ、人が画面で見ている内容と違う内容 (変える前の選び) を積んでしまう。
-- 選びを変える要求・`begin`・`finish` は `s.buildMu` で 1 つずつにする (選びの途中に `begin` が前の `rev` を読まない)。承認を進めている間 (`s.busy`) は選びの変更を断る (`msgBusy`)。
-- 一覧の読み直し (`/api/screens/refresh`) は選びを捨てる (画面の id も変わる)。ページは読み直す前に「選びは初めに戻ります」と確かめる。
+- 「選びを変えた後、古い指紋で作った challenge の assertion では承認できない」(受け入れ条件) は、選びを変えると session を捨てること (1) と、`finish` で `rev` を比べること (3) で守る。session の項目は変える前の選びを当てた画面なので、どちらも無ければ、人が見ている内容と違う内容を積んでしまう。
+- **人が見ていない選びを承認させない**: ページの cookie を持つ同じ利用者のプロセス (web-anywhere の後は `web open --print-url` でトークンを得られる、エージェントを含む) や、別のタブは、`pick` を送れる (承認はできない)。ほかから選びを変えられても、(a) `begin` はページが見ている `rev` と違う画面を外し、(b) Touch ID の前の `<dialog>` はサーバーが当てた後の値だけを描くので、人は署名する中身を見てから本人確認する。ページは `pick` の応答のほか、`begin` で外されたときも一覧を読み直して描き直す。
+- 一覧の読み直し (`/api/screens/refresh`) は選びと session を捨てる (画面の id も変わる)。ページは読み直す前に「選びは初めに戻ります」と確かめる。
 - store の版が変わったときは今のとおり (web-anywhere の後は、その段の画面と選びを捨てる)。
 
 ## 4. 画面の型 (`internal/readmodel/webscreen.go`)
@@ -145,7 +148,8 @@ POST /api/screens/pick
 
 - 部品は `<input type=checkbox>`・`<select>`・`<input type=radio>` を DOM で作り、文字は `textContent` だけ。変えたら `pick` を送り、返った画面で描き直す (失敗したら元に戻して、わけを出す)。
 - `APPROVE` を選ぶと、その画面の枠に注意の色と「承認 (Approve) として送ります。送ったら取り消せません」を出す (TUI の注記と同じ文)。
-- Touch ID の前の `<dialog>` は、画面ごとに今の選び (種類・送り方・方法・draft・送る数・頼む人) を並べる。
+- Touch ID の前の `<dialog>` は、`begin` の応答の `items` (サーバーが当てた後の値: 種類・送り方・方法・draft・Asana のリンク・送る数・頼む人) だけから描き、ページの手元の状態を使わない。ページの値と違う画面があれば、その画面に「ページの表示と違います。見直してください」を出し、`<dialog>` で承認させない。
+- `begin` には、画面ごとにページが描いている `rev` を送る。
 - 承認中 (`busy`) は部品を押せなくする。
 
 ## 7. 前提 (web-anywhere) との違い
@@ -161,7 +165,7 @@ pr-edit の `edit_pr` の画面は選びを持たない (`Choices` は nil、`pi
 
 ## 8. 文書と ADR
 
-- ADR 0115 (新) 「Web の確認の画面の選び」: ADR 0112 の表の「Web の送るものの選び ×」を「メモリだけで ○ (store に書かない、名前で足すのと本文の編集は ×)」に。理由 (承認の場所を 1 つにする) と守り (3 章の 3 重の結び) を書く。web-anywhere の ADR 0114 と番号がぶつかるので、後に入る方が番号を合わせる。
+- ADR 0115 (新) 「Web の確認の画面の選び」: ADR 0112 の表の「Web の送るものの選び ×」を「メモリだけで ○ (store に書かない、名前で足すのと本文の編集は ×)」に。理由 (承認の場所を 1 つにする) と守り (3 章: session を捨てる・`rev` の比べ・`begin` の `rev`・`<dialog>` はサーバーの値) と、脅威 (cookie かトークンを持つ者は選びを変えられるが、人が見たものだけを承認する) を書く。web-anywhere の ADR 0114 と番号がぶつかるので、後に入る方が番号を合わせる。
 - `docs/web.md` の「merge の方法・判定・送る返信・draft・レビュアーは TUI の初めの選びのまま」を、選べるものと選べないもの (名前で足す・本文の編集) に書き換える。英語版 `docs/en/web.md` も。
 - `CLAUDE.md` の `internal/webui` の行に `POST /api/screens/pick` と、選びはメモリだけを足す。
 
@@ -171,6 +175,9 @@ pr-edit の `edit_pr` の画面は選びを持たない (`Choices` は nil、`pi
 - 受け入れ条件: Web の画面で種類を「変更の要求」、送り方を「下書きに積む」に変えて承認すると、偽の GitHub が受けた要求がその内容で、`web_approvals` の challenge と記録の指紋が変えた後の内容のもの。
 - 受け入れ条件: 選びを変えた後、変える前に `begin` で受けた challenge に署名した assertion を `finish` に送ると承認されず、送り出しの行が増えない (session が捨てられた場合と、session を残して `rev` だけ違う場合の両方を、`Server` の中を直に組んで確かめる)。
 - 受け入れ条件: Web でレビュアーを 1 人外して承認すると、偽の GitHub の `requestReviews` にその人がいない。
+- ほかからの選び: ページが rev N を見ている間に、ほかの要求で `pick` (種類を `APPROVE`) が送られて N+1 になり、ページが rev N で `begin` を送る → その画面は challenge に入らず「選びが変わりました」。`begin` の応答の `items` の値が、サーバーが当てた後の値である。
+- 同時に動かす: `pick` と `getScreens`・`begin` を並べて `-race` で回しても、壊れた JSON・指紋の混ざりが出ない。`refresh` のあとの `finish` は承認しない。
+- 返信の画面で送り方を pending にすると、積めない会話の返信が外れる。積めない行・会話の返信を `true` にする `pick` は 400。見せていないスレッドの鍵は 400。
 - 守り: `pick` に cookie なし・CSRF のトークンなし・違う `Origin`・`text/plain` を送ると断り、選びが変わらない。`rev` の古い `pick` は 409。承認中の `pick` は 409。1 秒に 6 回目は 429。
 - エージェントが人の選びを変えられない: 選んだあとに `propose_review` で案を変えても、画面の種類は人の選びのまま変わらず、その画面は承認されない (web-anywhere の後は `begin` で「中身が変わりました」で外れる。前はサーバーが止まる)。前の選びでも、案の値でも送られない。`ApplyWebPicks` の単体のテストで、`Base` の初めの値が案で変わっても人が触った値は当てた値のままであることも確かめる。
 - `refresh` で選びが初めに戻る。`edit_pr` の画面 (pr-edit の後) に `pick` は 400。

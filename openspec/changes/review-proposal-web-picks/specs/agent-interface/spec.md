@@ -32,7 +32,7 @@ MCP の `propose_review` (`change`・`event`・`send_mode`・`reason`・`discard
 
 ### Requirement: MCP の道具の一覧
 `yugao mcp` は stdio の MCP サーバーとして、`start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply`・`sync_reviews`・`get_status`・`propose_reviewers`・`get_approval`・`list_approvals`・`propose_review` の 17 の道具を出す (MUST)。出さない道具は「MCP に承認と送り出しの道具を出さない」に書く。
-根拠: 実装で書く (ADR 0104・0108、各変更の design の道具の章、review-proposal-web-picks の design.md 7 章)
+根拠: 実装で書く (ADR 0104・0108、各 design: 第 1・2 段階・status-json・request-reviewers・approval-show・approval-list・本変更)
 
 #### Scenario: 道具の一覧に承認がない
 - **WHEN** MCP のクライアントが `tools/list` を呼ぶ
@@ -47,8 +47,8 @@ MCP の `propose_review` (`change`・`event`・`send_mode`・`reason`・`discard
 - **THEN** 偽の GitHub には何も届かず、`next_action` は `draft_reply` で下書きして `request_review` を呼ぶよう案内する
 
 ### Requirement: MCP に承認と送り出しの道具を出さない
-`yugao mcp` は、承認・送り出し・解決・開き直し・エージェントに渡す・取り戻す・送るものの選び・merge・早送りの道具を出さない (MUST)。GitHub に問い合わせるのは `sync_reviews`・`start_review` の `pr`・`get_status` の `reviews` の読む問い合わせだけで、どの道具も GitHub に書かない。`propose_reviewers` と `propose_review` で置いた案も、ユーザーが確認の画面で選んで承認するまで GitHub に届かない。`get_approval` と `list_approvals` は読むだけで、その出力を承認・却下・編集に使う道具はない。`list_approvals` はサーバーのリポジトリだけ。
-根拠: 実装で書く (ADR 0104・0108、各変更の design の道具の章、review-proposal-web-picks の design.md 7 章)
+`yugao mcp` は、承認・送り出し・解決・開き直し・エージェントに渡す・取り戻す・送るものの選び・merge・早送りの道具を出さない (MUST)。GitHub に問い合わせるのは `sync_reviews`・`start_review` の `pr`・`get_status` の `reviews` の読む問い合わせだけで、どの道具も GitHub に書かない。`propose_reviewers`・`propose_review` の案も、人が承認するまで GitHub に届かない。`get_approval` と `list_approvals` は読むだけで、その出力を承認・却下・編集に使う道具はない。`list_approvals` はサーバーのリポジトリだけ。
+根拠: 実装で書く (ADR 0104・0108、各 design: request-reviewers・approval-show・status-reviews・approval-list・本変更)
 
 #### Scenario: どの道具を呼んでも GitHub に書かない
 - **WHEN** エージェントが `propose_reviewers` と `propose_review` と `get_approval` と `list_approvals` と `reviews: true` の `get_status` を含む 17 のすべての道具を呼び、ユーザーは確認の画面を開かない

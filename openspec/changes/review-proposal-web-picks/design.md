@@ -16,7 +16,7 @@ review_proposals に 1 行 (書き手・head)   … GitHub には何も送らな
    ▼ y (web は本人確認) で承認 → 今の ApproveReview・ApproveVerified のまま
 ```
 
-- 案は初めの値を決めるだけで、承認・指紋・送り出しの型は変えない。承認の指紋は今のまま画面の値 (`pv.Event`・`pv.SendMode`) から作る。
+- 案は初めの値を決めるだけで、承認・指紋・送り出しの型は変えない (決めること 1 が C なら、初めの値にするかを決めるときに、outbox の `review_pr` の承認の時刻を読むだけ)。承認の指紋は今のまま画面の値 (`pv.Event`・`pv.SendMode`) から作る。
 - 送るのは人の承認のあとだけ (ADR 0100)。エージェントは承認できない (`OpApproveReview` は人だけのまま)。
 
 ## 2. データ (マイグレーション 15)
@@ -30,7 +30,7 @@ CREATE TABLE review_proposals (
   send_mode   TEXT NOT NULL DEFAULT '' CHECK (send_mode IN ('', 'submit', 'pending')),
   reason      TEXT NOT NULL DEFAULT '' CHECK (length(CAST(reason AS BLOB)) <= 1024),
   head_oid    TEXT NOT NULL,
-  proposed_by TEXT NOT NULL CHECK (proposed_by LIKE 'agent:%'),
+  proposed_by TEXT NOT NULL CHECK (substr(proposed_by, 1, 6) = 'agent:'),
   proposed_at TEXT NOT NULL,
   CHECK (event <> '' OR send_mode <> '')
 );
@@ -66,7 +66,7 @@ func (p ReviewProposal) Current(c Change) bool // p.HeadOID == c.HeadOID
 var ErrProposalEmpty, ErrProposalReason, ErrProposalEvent, ErrProposalSendMode
 ```
 
-- `NewReviewProposal` が確かめること: `event` と `send_mode` の片方は空でない (`ErrProposalEmpty`)。値は表の中 (`outbox.ValidEvent` と同じ 3 つ、送り方は 2 つ)。`reason` は 1,024 バイトまで・正しい UTF-8・NUL を含まない (`ErrProposalReason`)。端末の制御文字は断らずに保存し、出すときに termsafe で取り除く (ほかのエージェントの文と同じ)。
+- `NewReviewProposal` が確かめること: `c.HeadOID` が `review.ValidOID` (空の head に結んだ案は、いつも `Current` になってしまう)。`event` と `send_mode` の片方は空でない (`ErrProposalEmpty`)。値は表の中 (`outbox.ValidEvent` と同じ 3 つ、送り方は 2 つ)。`reason` は 1,024 バイトまで・正しい UTF-8・NUL を含まない (`ErrProposalReason`)。端末の制御文字は断らずに保存し、出すときに termsafe で取り除く (ほかのエージェントの文と同じ)。
 - 種類の値の定数は `outbox` の `EventComment` などを使い、文字で比べない。
 
 ### 3.3 use case (`internal/app/review_proposal.go`、新)
@@ -84,7 +84,7 @@ type ProposeReviewInput struct{ Event, SendMode, Reason string }
 
 ### 3.4 store のポート
 
-`app.ReadTx` に `ReviewProposal(id) (review.ReviewProposal, bool, error)`、`app.Tx` に `PutReviewProposal(p)`・`DeleteReviewProposal(id)`。実装は `internal/store/proposal.go` (新)。読んだ `event`・`send_mode` が表にない値 (DB を直に書き換えた) なら、その案は無いものとして扱う (エラーにしない。画面を開けなくしない)。
+`app.ReadTx` に `ReviewProposal(id) (review.ReviewProposal, bool, error)`、`app.Tx` に `PutReviewProposal(p)`・`DeleteReviewProposal(id)`。実装は `internal/store/proposal.go` (新)。読んだ行が壊れている (DB を直に書き換えた: `event`・`send_mode` が表にない値・`proposed_at` が読めない・`proposed_by` が `actor.Parse` でエージェントの書き手にならない・`head_oid` が oid の形でない) なら、その案は無いものとして扱う (エラーにしない。sandbox が DB を書いてレビューの画面を開けなくすることを防ぐ)。
 
 ## 4. 初めの値 (確認の画面・`approval show`・`yugao web` に共通)
 
@@ -95,7 +95,8 @@ type ProposeReviewInput struct{ Event, SendMode, Reason string }
 3. `Current` (案の head が変更の head と同じ) のときだけ初めの値にする:
    - `SendMode` が空でなければ `out.SendMode = 案`。
    - `Event` が `COMMENT` か `REQUEST_CHANGES` なら `out.Event = 案`。`APPROVE` なら初めの値にせず (`COMMENT` のまま、質問 1 の B)、注記を足す (5 章)。
-4. `again` (保留・失敗の承認し直し) のときも同じ。
+4. 案を当てたあと、TUI と同じ外しをする: `(*ReviewPreview).UnpickBlocked` (今の `internal/tui/review_send.go` の `unpickReviewBlocked` を readmodel に移したもの) を呼ぶ。案で pending になり、viewer の古いコミットの pending review に積めない行・本文があれば外す。これで TUI・`approval show`・Web の初めの値が同じになる (TUI からの呼び出しは残してよい。何度呼んでも同じ)。
+5. `again` (保留・失敗の承認し直し) のときも同じ。
 
 - head が違う案 (作者が push した後の、古い案) は初めの値にせず、画面には「前の head への案 (使っていません)」とだけ出す。`approval show` には出さない (6 章)。
 - 画面を作り直すとき (TUI の `gotReviewPrep`) は、今のとおり画面で選んだ種類と送り方を持ち越す。開いている間にエージェントが案を変えても、画面の選びは変わらない。
@@ -130,7 +131,7 @@ type ProposeReviewInput struct{ Event, SendMode, Reason string }
 
 ### 5.2 Web (前半は見せるだけ)
 
-前半の `yugao web` は選びを変えられないので、TUI の初めの選び (案を当てたもの) をそのまま承認する。だまって案の値で承認させないため、`submit_review` の行に `approval show` と同じ案の欄 (6 章) を出し、`internal/webui/assets/app.js` が「agent の案」の印と理由 (`textContent`)・`APPROVE` の案の注記 (「承認するなら TUI で」) を描く。Touch ID の前の `<dialog>` にも種類と送り方を出し、案から来た値には印を付ける。
+前半の `yugao web` は選びを変えられないので、TUI の初めの選び (案を当てたもの) をそのまま承認する。だまって案の値で承認させないため、`submit_review` の行に `approval show` と同じ案の欄 (6 章) を出し、`internal/webui/assets/app.js` が「agent の案」の印と理由 (`textContent`)・`APPROVE` の案の注記 (「承認するなら TUI で」) を描く。Touch ID の前の `<dialog>` にも種類と送り方を出し、案から来た値には印を付ける。`<dialog>` の値はページの手元の状態ではなく、`begin` の応答の項目 (`beginItem` に `event`・`send_mode`・`proposed` を足す、`internal/webui/approve.go`) から描く。後半はこの項目に選びの値を足す (design-web.md 3 章)。
 
 ### 5.3 CLI と MCP の出力
 
@@ -221,7 +222,7 @@ spec の差分 (`specs/agent-interface` の「MCP の道具の一覧」など) �
 - ドメイン: `NewReviewProposal` の境界 (両方空・表の外・理由 1,024 / 1,025 バイト・NUL・壊れた UTF-8)。`CheckOp` で自分の PR の `OpProposeReview` が `ErrNotTheirs`。表で `user:tui`・`user:web` が `OpProposeReview` を持たない。
 - store: マイグレーション 15 の前後 (12〜14 の store から上げる)、CHECK (人の書き手・表の外の値・両方空・理由 1,025 バイト) が断る、置き換えと消す。
 - use case: 自分の PR・閉じた変更を断り何も書かない。`discard` で消える。書き手が記録される。
-- 初めの値: `REQUEST_CHANGES`・`pending` の案で TUI の `S` の画面と `approval show` の初めの値がそれになる。`APPROVE` の案は `COMMENT` のままで注記が出る。作者の push (head が変わる) 後の案は初めの値にならず、`approval show` に鍵が出ない。案のあと `v` で `COMMENT` にして `y` → 偽の GitHub の `event` が `COMMENT`。
+- 初めの値: `REQUEST_CHANGES`・`pending` の案で TUI の `S` の画面と `approval show` の初めの値がそれになる。`APPROVE` の案は `COMMENT` のままで注記が出る。作者の push (head が変わる) 後の案は初めの値にならず、`approval show` に鍵が出ない。案のあと `v` で `COMMENT` にして `y` → 偽の GitHub の `event` が `COMMENT`。 `pending` の案と、viewer の古いコミットの pending review があるとき、`approval show` の行の `selected` が false で、TUI と同じ。決めること 1 が C なら、案の後に `review_pr` を承認すると次の画面で初めの値にならない。HEAD が空の変更に案を置けない。DB で `proposed_by` を `AGENT:x`・`user:tui` に書き換えた行は CHECK で入らず、読みで壊れた行は無いものとして画面が開く。
 - 何も届かない: `propose_review` を呼んでも、偽の GitHub に問い合わせも mutation も届かない (受け入れ条件)。承認なしでは送られない。
 - 入り口: MCP と CLI の出力が同じキーと値。`tools/list` が 17 で、名前の決まり (承認の語を含まない) を満たす。`approval show --json` に案が出る (受け入れ条件)。
 - 信用しない: 理由に端末の制御文字・向きを変える文字を入れても TUI・`approval show`・Web に出ない。DB に表の外の `event` を直に書いても画面が開き、案は無いものとして扱われる。
@@ -231,7 +232,8 @@ spec の差分 (`specs/agent-interface` の「MCP の道具の一覧」など) �
 1. **送ったあとの案**
    - A: 消さない。案は head に結ぶので、作者が push すれば使われなくなる。同じ head でもう一度送るときは、同じ案がまた初めの値になる
    - B: 承認して積んだときに同じトランザクションで消す
-   - 推奨: **A**。理由: 承認の核 (`queue`) に案の書き込みを足さずに済み、同じ head では案の意味も変わらない。
+   - C: 消さないが、案を置いた時刻より後に同じ変更の `review_pr` の承認があれば、初めの値にせず「この案のあとに送ったレビューがあります」とだけ出す
+   - 推奨: **C**。理由: 承認の核 (`queue`) に案の書き込みを足さずに済み (読むだけ)、同じ head で続けて送るときに `REQUEST_CHANGES` を二重に送りにくい。
 2. **CLI の名前**
    - A: `yugao review propose` (Issue の例のまま)
    - B: `yugao review propose-review`

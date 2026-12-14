@@ -17,8 +17,12 @@
 - **THEN** 断られ、その画面の選びも指紋も変わらない
 
 ### Requirement: Web の選びと承認を結ぶ
-`yugao web` は、選びを変えるとその画面の指紋と見せる中身を作り直し、出していた challenge を捨てる (MUST)。承認の前の作り直しには同じ選びを当てて比べ、`finish` では challenge を作ったときの画面の版と今の版が違う画面を承認しない。
+`yugao web` は、選びを変えるとその画面の指紋と見せる中身を作り直し、出していた challenge を捨てる (MUST)。`begin` ではページが見ている画面の版と今の版が違う画面を外し、承認の前の作り直しには同じ選びを当てて比べる。`finish` では challenge を作ったときの版と今の版が違う画面を承認しない。本人確認の前の確かめは、サーバーが当てた後の値だけで描く。
 根拠: 実装で書く (review-proposal-web-picks の design-web.md 3 章)
+
+#### Scenario: ほかから選びを変えられた画面
+- **WHEN** ページが版 N を見ている間に、ほかの要求が同じ画面の種類を承認に変えて版を N+1 にし、ページが版 N で `begin` を送る
+- **THEN** その画面は challenge に入らず「選びが変わりました」と返る
 
 #### Scenario: 選びを変えた後の古い challenge
 - **WHEN** `begin` で challenge を受けた後に同じ画面の選びを変え、変える前の challenge に署名した assertion を `finish` に送る
