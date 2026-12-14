@@ -41,5 +41,5 @@
 - [ ] d.2 `internal/webui/guard.go`: `POST /api/screens/pick` を `POST` の道の表に
 - [ ] d.3 `internal/webui/approve.go`: `beginRequest` を `screens: [{id, rev}]` に (`rev` が違う画面は外す)、`WebScreenAgain` に `b.picks`、`sessionItem` に `rev`、`beginItem` に当てた後の値、`postFinish`・`approve` で今の `s.set` の `b` と `rev` を比べる。`buildMu` を持つ範囲 (design-web.md 3 章の 2〜4)
 - [ ] d.4 `internal/webui/assets/app.js`・`index.html`・`app.css`: 部品・`pick` の送り・描き直し・`APPROVE` の注意・`begin` に `rev`・`<dialog>` は `begin` の応答の値だけから描く・読み直しの確かめ (design-web.md 3・6 章)
-- [ ] d.5 `docs/design/adr/0115-web-picks.md` (新)、`docs/web.md`・`docs/en/web.md`、`CLAUDE.md` の `internal/webui` の行 (design-web.md 8 章)
+- [ ] d.5 `docs/design/adr/0116-web-picks.md` (新)、`docs/web.md`・`docs/en/web.md`、`CLAUDE.md` の `internal/webui` の行 (design-web.md 8 章)
 - [ ] d.6 テスト: design-web.md 9 章の受け入れ条件と守りの行 (`internal/webui/picks_test.go`・`picks_attack_test.go`、`internal/wire` の偽の GitHub を通す 1 本)
