@@ -27,4 +27,19 @@ TUI の画面は、列挙 `screen` と、`render`・`key`・`helpLines`・`shows
 | i (済) | 概要 (`scrOverview`)・一覧 (`scrList`) | 一覧の絞り込みのキー: `?`・`ctrl+r` より前にキーを受ける画面の印 (`grabView`: `grab(m, k) (tea.Cmd, bool)` を持つ別の interface。一覧は絞り込みを打っている間だけ受ける)。`atTop`: `Model.atTop` は上の画面が `*listView` で、その `atTop` (絞り込みがない) のときだけ。`Model.list` を `listView` (積み上げの底、`m.theList()`) にし、`Model.ovOff` と `gh.sel`・`selLine`・`selMoved` を `overviewView` (`mdView`) へ。差分と同じく `Model.oview` に今の変更の画面を 1 つ持つ (別の変更を開くと場所と選んだスレッドを初めに戻す)。概要を読み直したときの選んだスレッドの詰めは、積み上げの概要すべてに。`stackOf` は一覧と概要を画面の値で作る。これで移していない画面はなく、`legacy` はテストの積み上げだけに残る |
 | j (済) | 片付け | 列挙 `screen`・`legacy`・`id()`・`stackOf`・`push` を消し、`screenView` を `view` にまとめる。`cur() ==` は `onTop[T](m)` (型で比べる) に、生の Markdown の印は画面の型ごと (`rawMD[T]`) に、ヘルプの相談の行は `agentView` (`asksAgent()` を持つ別の interface) にする。`render` の使い捨ての一覧もなくす |
 
+| k (済) | 横断の画面のファイル分け | なし。`CrossModel` の関数を、中身を変えずに置き場所だけ移す (下の「横断の画面のファイル」) |
+
 依存の少ない画面から移す。Markdown・入力欄と結び付く画面 (c・d・f) は、そのつど interface を 1 つ足す。足す interface は、使う画面が移る段で決める。
+
+## 横断の画面のファイル
+
+`CrossModel` (横断の画面) は `view` の積み上げを使わず、次のファイルに分ける。
+
+| ファイル | 置くもの |
+|---|---|
+| `cross.go` | 型・作り方・読み込みと同期・`Update`・リポジトリの画面に入る・戻る・入った画面へのメッセージの受け渡し |
+| `cross_render.go` | 行 (`crossItem`・`layout`)・リポジトリの名前・行の文字・見出し・`render`・`frame`・`View` |
+| `cross_keys.go` | 画面のキー (`key`)・ページ送り・カーソルの保ち方 (`clamp`)・行の `enter`・登録を外す確認・入った画面へのキー (`innerKey`) |
+| `cross_filter.go` | 絞り込み (`/`・`r`・`u`) のキーと上の行、変更の行を絞る `changeRows`。行が合うかは `cross_sections.go` の `crossFilter` |
+
+段・PR 予定・自分の PR・登録の選び方は、今までどおり `cross_sections.go`・`cross_planned.go`・`cross_mine.go`・`cross_pick.go` にある。
