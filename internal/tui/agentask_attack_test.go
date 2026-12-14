@@ -491,6 +491,7 @@ func askInCross(t *testing.T, a *returningAsker) (*CrossModel, *Model) {
 // Going back to the cross view stops the question being asked, and waits for it to return
 // (before the repository's store is closed).
 func TestAskAttackCrossLeaveStopsAsk(t *testing.T) {
+	t.Parallel() // (pump waits for a command slower than pumpQuick: going into the repository)
 	a := &returningAsker{delay: 300 * time.Millisecond, started: make(chan struct{}, 4)}
 	c, inner := askInCross(t, a)
 	if !inner.askRunning() {
@@ -507,6 +508,7 @@ func TestAskAttackCrossLeaveStopsAsk(t *testing.T) {
 
 // Closing the cross view while a repository's question is being asked does the same.
 func TestAskAttackCrossCloseStopsAsk(t *testing.T) {
+	t.Parallel() // (as TestAskAttackCrossLeaveStopsAsk)
 	a := &returningAsker{delay: 300 * time.Millisecond, started: make(chan struct{}, 4)}
 	c, _ := askInCross(t, a)
 	c.Close()
