@@ -122,5 +122,6 @@ yugao mcp: [mcp] repos を使いません: 名前の形が違います (2 つ目
   - `repos` に無くても、ホームの `scope` は `repo` に渡せる (2 章の 3)。
   - 道具の形は起動のときに決め、空から足したときは起動し直す (4 章)。
   - `status` の `repos[]` に `scope` を足す (CLI と MCP。リポジトリの外の `get_status` の行から `repo` に渡す値が要るため。design-mcp.md 2 章)。
+- 2 回目に聞いたこと (2026-12-15 Issue のコメント): 設定のリンク 1:A、空から足したら起動し直す 2:A、`status` の `scope` 3:A。
   - 読む道具は store を作らない。`get_status`・`list_approvals` は git も動かさない (3 章)。
   - 開くときのエラーは決まった文にし、わけは標準エラーにだけ出す (2 章の 6)。
