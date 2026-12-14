@@ -134,7 +134,8 @@ type Model struct {
 	// The screens' state.
 	list listState
 	// dview is the open change's diff screen (diff.go): d and F open this one, so that it
-	// is where it was left when it is opened again; opening another change makes a new one.
+	// is where it was left when it is opened again; opening another change clears it in
+	// place (the pointer stays, so that every diff screen on the stack is this one).
 	dview    *diffView
 	threadID string
 	threadOf int // the thread screen's scroll
@@ -359,7 +360,9 @@ func (m *Model) reload() tea.Cmd {
 func (m *Model) open(id string) tea.Cmd {
 	if m.changeID != id {
 		m.ov, m.commits, m.diff, m.stats, m.gitKey, m.gitBusy, m.gitErr = nil, nil, nil, nil, "", "", ""
-		m.dview = newDiffView()
+		// In place: a diff screen still on the stack (opened while a start was on its way) is
+		// the open change's one all the same.
+		*m.dview = *newDiffView()
 		m.ovOff = 0
 		m.prev = nil
 	}

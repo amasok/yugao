@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/agentask"
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -368,6 +369,25 @@ func TestDiffViewLines(t *testing.T) {
 	}
 	if s := screenOf(m); !strings.Contains(s, "@@ -1,5 +1,5 @@") {
 		t.Errorf("the diff is not under the input:\n%s", s)
+	}
+}
+
+// Another change opened over a diff screen (a start ended while the diff was open) clears
+// that screen in place: going back finds the open change's diff screen, which q leaves,
+// not the fix commits' diff of the change before with no way out.
+func TestDiffViewClearedInPlaceOnOpen(t *testing.T) {
+	t.Parallel()
+	m := filesModel(t)
+	v := m.dview
+	v.rng = rangeState{mode: app.RangeThread, thread: "th_x", diff: &readmodel.Diff{}}
+	m.open("chg_other")
+	m.pop()
+	if m.top() != view(m.dview) || m.dview != v || v.rng.mode != "" || v.anchor != -1 {
+		t.Fatalf("back on %v (dview %p, rng %+v)", m.top(), m.dview, v.rng)
+	}
+	keyCmd(m, "q")
+	if m.cur() != scrOverview {
+		t.Fatalf("q: %v", m.stack)
 	}
 }
 

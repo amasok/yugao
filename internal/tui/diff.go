@@ -543,7 +543,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowThread {
 			return m.showFixes(d.rows[d.cursor].thread, false)
 		}
-		if m.dview.rng.mode == app.RangeThread {
+		if d.rng.mode == app.RangeThread {
 			m.setStatus("修正コミットの差分を出しています (esc で戻る)")
 			return nil
 		}
@@ -599,7 +599,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			d.anchor = -1
 			return nil
 		}
-		if m.dview.rng.mode == app.RangeThread {
+		if d.rng.mode == app.RangeThread {
 			m.setStatus("修正コミットの差分にはコメントを付けられません (esc で戻ってから付けてください)")
 			return nil
 		}
