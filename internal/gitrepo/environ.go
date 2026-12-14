@@ -71,10 +71,14 @@ var noGraftFile = filepath.Join(os.DevNull, "yugao-no-grafts")
 // both into .git.
 var sameHistory = []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=" + noGraftFile}
 
-// noReplaceArgs come before every git gitCmd makes: before git 2.42, the repository's
-// core.useReplaceRefs=true would turn the replace refs back on over GIT_NO_REPLACE_OBJECTS;
-// the command line's setting is stronger than the repository's.
-var noReplaceArgs = []string{"-c", "core.useReplaceRefs=false"}
+// noReplaceArgs come before every git gitCmd makes (the command line's settings are
+// stronger than the repository's, and reach the gits git runs through
+// GIT_CONFIG_PARAMETERS): before git 2.42 the repository's core.useReplaceRefs=true would
+// turn the replace refs back on over GIT_NO_REPLACE_OBJECTS; and the commit-graph
+// (objects/info/commit-graph, which the sandbox can write) is not read, since git takes a
+// commit's tree and parents from it without checking them against the commit, so a forged
+// one would show another tree than the one a push sends.
+var noReplaceArgs = []string{"-c", "core.useReplaceRefs=false", "-c", "core.commitGraph=false"}
 
 // adds are what each Policy puts after the Env's variables, in this order.
 var adds = map[Policy][]string{

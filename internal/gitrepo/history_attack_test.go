@@ -1,13 +1,98 @@
 package gitrepo
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha1"
+	"encoding/binary"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
+
+// forgeCommitGraph rewrites the commit-graph of the repository at gitDir (sha1) so that
+// commit's tree reads as tree: what a sandbox that can write .git could do.
+func forgeCommitGraph(t *testing.T, gitDir, commit, tree string) {
+	t.Helper()
+	p := filepath.Join(gitDir, "objects", "info", "commit-graph")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b[:4]) != "CGPH" || b[5] != 1 {
+		t.Fatalf("not a sha1 commit-graph: %q", b[:8])
+	}
+	chunks := map[string]int{}
+	for i := 0; i < int(b[6]); i++ {
+		e := b[8+12*i:]
+		chunks[string(e[:4])] = int(binary.BigEndian.Uint64(e[4:12]))
+	}
+	oidl, cdat := chunks["OIDL"], chunks["CDAT"]
+	want, _ := hex.DecodeString(commit)
+	newTree, _ := hex.DecodeString(tree)
+	n := (cdat - oidl) / 20
+	for i := 0; i < n; i++ {
+		if bytes.Equal(b[oidl+20*i:oidl+20*i+20], want) {
+			copy(b[cdat+36*i:], newTree)
+			sum := sha1.Sum(b[:len(b)-20])
+			copy(b[len(b)-20:], sum[:])
+			if err := os.Chmod(p, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
+	t.Fatalf("commit %s is not in the commit-graph", commit)
+}
+
+// A forged commit-graph (objects/info/commit-graph, which the sandbox can write) makes no
+// read of yugao show another tree than the commit's own, the one a push sends.
+func TestHistoryAttackCommitGraphShowsWhatIsPushed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	work, _ := repos(t)
+	base := gitIn(t, work, "rev-parse", "HEAD")
+	decoy := writeCommit(t, work, "a.txt", "harmless\n", "decoy")
+	decoyTree := gitIn(t, work, "rev-parse", decoy+"^{tree}")
+	gitIn(t, work, "checkout", "-q", "-b", "real", base)
+	real := writeCommit(t, work, "a.txt", "evil\n", "real")
+	gitIn(t, work, "commit-graph", "write", "--reachable")
+	gitDir := gitIn(t, work, "rev-parse", "--absolute-git-dir")
+	forgeCommitGraph(t, gitDir, real, decoyTree)
+	// The forgery is read by a git that reads the commit-graph.
+	if got := gitIn(t, work, "diff", base, real); !strings.Contains(got, "+harmless") {
+		t.Fatalf("the forged commit-graph is not read by a plain git:\n%s", got)
+	}
+
+	r, err := Open(ctx, osEnv, work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := addedText(t, r, base, real); got != "a.txt:evil\n" {
+		t.Errorf("the diff shows %q, want the real commit's a.txt:evil", got)
+	}
+}
+
+// Every git gitCmd makes is given, before its own arguments, the settings that keep the
+// history it reads the one it sends: they are what git before 2.42 needs (the replace refs)
+// and what no variable does (the commit-graph).
+func TestGitCmdPinsHistorySettings(t *testing.T) {
+	t.Parallel()
+	c, err := gitCmd(context.Background(), osEnv, Read, nil, "version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"-c", "core.useReplaceRefs=false", "-c", "core.commitGraph=false", "version"}
+	if got := c.Args[1:]; !slices.Equal(got, want) {
+		t.Errorf("git %q, want %q", got, want)
+	}
+}
 
 // addedText is every added line of a diff, joined by newlines.
 func addedText(t *testing.T, r *Repo, base, head string) string {
