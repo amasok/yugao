@@ -48,6 +48,18 @@ type PlannedRow struct {
 	// Head is the branch whole (Branch is cut to MaxPlannedBranch characters): what the
 	// TUI starts a review of once the user said yes. Never printed.
 	Head termsafe.Text `json:"-"`
+	// Open is the folder the TUI opens the worktree at: Worktree, or the absolute path of a
+	// worktree of form 3 (name.git). Never printed: it may hold the home folder's path.
+	Open termsafe.Text `json:"-"`
+}
+
+// OpenDir is the folder to open the row's worktree at: Open, or Worktree when Open is not
+// set.
+func (r PlannedRow) OpenDir() termsafe.Text {
+	if r.Open != "" {
+		return r.Open
+	}
+	return r.Worktree
 }
 
 // RepoKey returns r.Key when set, falling back to r.Repo.
@@ -113,7 +125,7 @@ func StatusPlannedOf(repos []PlannedRepo) StatusPlanned {
 			}
 			head := termsafe.VisibleText(string(row.Branch))
 			out.Rows = append(out.Rows, PlannedRow{Key: r.Key, Repo: name, Branch: head.Clip(MaxPlannedBranch),
-				Worktree: termsafe.VisibleText(string(row.Worktree)), Head: head})
+				Worktree: termsafe.VisibleText(string(row.Worktree)), Head: head, Open: termsafe.VisibleText(string(row.Open))})
 		}
 		n := PlannedNote{Key: r.Key, Repo: name, Excluded: count(int64(r.Excluded)), NoBranch: count(int64(r.NoBranch)),
 			More: count(int64(r.More)), Text: plannedText(r.Text)}

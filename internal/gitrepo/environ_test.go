@@ -28,7 +28,8 @@ func hostileEnv() env.Env {
 		"HOME": "/home/u", "PATH": "/usr/bin",
 		"GIT_TERMINAL_PROMPT": "1", "GIT_OPTIONAL_LOCKS": "1", "GIT_NO_LAZY_FETCH": "0",
 		"GIT_ALLOW_PROTOCOL": "ext:file", "LC_ALL": "ja_JP.UTF-8", "LANGUAGE": "ja",
-		"SSH_ASKPASS_REQUIRE": "force",
+		"SSH_ASKPASS_REQUIRE":    "force",
+		"GIT_NO_REPLACE_OBJECTS": "0", "GIT_GRAFT_FILE": "/evil",
 	}
 	for _, k := range slices.Concat(mustDrop, mustDropButNet, dropped) {
 		m[k] = "/evil"
@@ -45,9 +46,9 @@ func TestEnvironPolicies(t *testing.T) {
 		adds []string
 		keep []string // of mustDropButNet
 	}{
-		{Read, "Read", []string{"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none"}, nil},
-		{Net, "Net", []string{"GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh", "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never"}, mustDropButNet},
-		{Ghq, "Ghq", []string{"GIT_TERMINAL_PROMPT=0"}, nil},
+		{Read, "Read", []string{"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none", "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=" + noGrafts}, nil},
+		{Net, "Net", []string{"GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh", "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never", "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=" + noGrafts}, mustDropButNet},
+		{Ghq, "Ghq", []string{"GIT_TERMINAL_PROMPT=0", "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=" + noGrafts}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -80,6 +81,7 @@ func TestEnvironPolicies(t *testing.T) {
 					t.Errorf("%s is there %d times", k, names[k])
 				}
 			}
+			checkMustSet(t, tt.name, vars)
 			if tt.p == Net && names["LANGUAGE"] > 0 {
 				t.Error("LANGUAGE (stronger than LC_ALL=C) is given to the gits that talk to a remote")
 			}
@@ -118,7 +120,7 @@ func TestEnvironReadsOnlyItsArguments(t *testing.T) {
 	t.Setenv("YUGAO_PROCESS_ONLY", "x")
 	RedirectForTests(t, testRemote, t.TempDir())
 	vars := Environ(env.Map(map[string]string{"HOME": "/h"}), Net)
-	want := []string{"HOME=/h", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh", "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never"}
+	want := []string{"HOME=/h", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh", "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never", "GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=" + noGrafts}
 	if !slices.Equal(vars, want) {
 		t.Errorf("Environ = %q, want %q", vars, want)
 	}

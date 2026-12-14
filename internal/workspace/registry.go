@@ -199,7 +199,8 @@ func (r *Registry) insideAny(es []Entry) string {
 		rp := realPath(e.Path)
 		for _, d := range dirs {
 			if within(d, e.Path) || within(d, rp) {
-				return tSettingsInRepo.F(i18n.Default(), termsafe.Visible(r.dir))
+				// No path: the reason reaches an agent (get_status's planned.reason).
+				return tSettingsInRepo.In(i18n.Default())
 			}
 		}
 	}
@@ -220,7 +221,7 @@ func (r *Registry) Load() (Entries, error) {
 	}
 	if err != nil {
 		l := i18n.Default()
-		return Entries{Refused: tReposUnreadable.F(l, termsafe.String(i18n.Message(l, err)))}, nil
+		return Entries{Refused: tReposUnreadable.F(l, termsafe.String(i18n.Message(l, baseOnly(err))))}, nil
 	}
 	out := r.entries(d)
 	if why := r.insideAny(out.Repos); why != "" {

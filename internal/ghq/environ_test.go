@@ -18,7 +18,7 @@ import (
 var mustDrop = []string{
 	"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_NAMESPACE", "GIT_OBJECT_DIRECTORY",
 	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_IMPLICIT_WORK_TREE",
-	"GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_DIFF_OPTS",
+	"GIT_SHALLOW_FILE", "GIT_DIFF_OPTS",
 	"GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0",
 	"GIT_EXEC_PATH", "GIT_EXTERNAL_DIFF", "GIT_PAGER", "GIT_EDITOR",
 	"GIT_TRACE", "GIT_TRACE_PACKET", "GIT_TRACE2_EVENT",
@@ -39,6 +39,8 @@ func TestRootsGivesGhqGitsRule(t *testing.T) {
 	for _, k := range mustDrop {
 		m[k] = "/evil"
 	}
+	m["GIT_GRAFT_FILE"] = "/evil"
+	m["GIT_NO_REPLACE_OBJECTS"] = "0"
 	Roots(context.Background(), env.Map(m))
 	b, err := os.ReadFile(out)
 	if err != nil {
@@ -53,6 +55,11 @@ func TestRootsGivesGhqGitsRule(t *testing.T) {
 		if _, ok := seen[k]; ok {
 			t.Errorf("%s is given to ghq", k)
 		}
+	}
+	// The history ghq's git would read is the one yugao's gits read: no replace refs, no
+	// grafts.
+	if seen["GIT_NO_REPLACE_OBJECTS"] != "1" || seen["GIT_GRAFT_FILE"] != filepath.Join(os.DevNull, "yugao-no-grafts") {
+		t.Errorf("ghq saw GIT_NO_REPLACE_OBJECTS=%q GIT_GRAFT_FILE=%q", seen["GIT_NO_REPLACE_OBJECTS"], seen["GIT_GRAFT_FILE"])
 	}
 	if seen["GIT_TERMINAL_PROMPT"] != "0" || seen["YUGAO_MINE"] != "mine" || seen["GIT_CONFIG_GLOBAL"] != os.DevNull {
 		t.Errorf("ghq saw %q", seen)

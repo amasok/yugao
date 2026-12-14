@@ -82,9 +82,13 @@ func TestGitsAttackRealChildSeesNoDroppedName(t *testing.T) {
 	}
 	bad["GIT_TRACE_PERF"] = "/evil"
 	bad["GIT_CONFIG_KEY_7"] = "/evil"
+	for k := range mustSet {
+		bad[k] = "/evil"
+	}
 	seen := seenBy(t, bad, func(ctx context.Context, e env.Env, dir string) {
 		_, _, _ = netGitFor(ctx, e, "", "", "version")
 	})
+	checkMustSet(t, "a real git", seen)
 	got := envOf(seen)
 	for _, k := range mustDrop {
 		if _, ok := got[k]; ok {
@@ -100,7 +104,8 @@ func TestGitsAttackRealChildSeesNoDroppedName(t *testing.T) {
 	for k := range got {
 		if strings.HasPrefix(k, "GIT_") && os.Getenv(k) == "" {
 			switch k {
-			case "GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS", "GIT_TERMINAL_PROMPT", "GIT_ALLOW_PROTOCOL", "GIT_CEILING_DIRECTORIES":
+			case "GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS", "GIT_TERMINAL_PROMPT", "GIT_ALLOW_PROTOCOL", "GIT_CEILING_DIRECTORIES",
+				"GIT_NO_REPLACE_OBJECTS", "GIT_GRAFT_FILE":
 			default:
 				t.Errorf("unexpected %s=%s", k, got[k])
 			}

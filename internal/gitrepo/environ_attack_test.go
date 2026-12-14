@@ -1,6 +1,8 @@
 package gitrepo
 
 import (
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,13 +40,14 @@ func namesOf(vars []string) map[string]int {
 func TestEnvironAttackDuplicatesAndOddEntries(t *testing.T) {
 	t.Parallel()
 	var in []string
-	for _, k := range slices.Concat(mustDrop, mustDropButNet) {
+	for _, k := range slices.Concat(mustDrop, mustDropButNet, slices.Collect(maps.Keys(mustSet))) {
 		in = append(in, k+"=/first", k, k+"=", k+"=/last")
 	}
 	in = append(in, "KEEP=1", "KEEP=2", "NOEQUALS", "GIT_TERMINAL_PROMPT=1", "GIT_TERMINAL_PROMPT=1", "LC_ALL=x", "LC_ALL=y")
 	for _, p := range []Policy{Read, Net, Ghq} {
 		vars := Environ(listEnv(in), p)
 		names := namesOf(vars)
+		checkMustSet(t, fmt.Sprintf("policy %d", p), vars)
 		for _, k := range mustDrop {
 			if names[k] != 0 {
 				t.Errorf("policy %d: %s left %d times", p, k, names[k])
@@ -151,7 +154,7 @@ func TestEnvironAttackDoesNotAlias(t *testing.T) {
 	if b[0] != "HOME=/h" {
 		t.Errorf("second call = %q", b)
 	}
-	if adds[Net][0] != "GIT_TERMINAL_PROMPT=0" || len(adds[Net]) != 4 {
+	if adds[Net][0] != "GIT_TERMINAL_PROMPT=0" || len(adds[Net]) != 6 {
 		t.Errorf("a Policy's additions changed: %q", adds[Net])
 	}
 }
