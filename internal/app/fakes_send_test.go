@@ -145,8 +145,9 @@ type fakeHub struct {
 	fails       map[string]outbox.Report
 	readFails   map[string]outbox.Report // the reads (Look, LookReview, PullRequestState) that fail
 	onViewer    func()
-	onCreate    func() // runs after a create
-	readErr     error  // ReadPR fails with it
+	onCreate    func()         // runs after a create
+	onUpdate    func(p *hubPR) // runs after a rewrite is made, before it is answered
+	readErr     error          // ReadPR fails with it
 	// incomplete makes the readings not complete, as ghsync's Importer's are when the
 	// reading met its bound of queries (internal/github MaxReviewQueries).
 	incomplete bool
@@ -413,7 +414,8 @@ func (h *fakeHub) Create(ctx context.Context, v outbox.Verified, tokens []string
 		have := h.byNumber(rep.Result.Number) != nil
 		h.hmu.Unlock()
 		if !have {
-			h.add(&hubPR{number: rep.Result.Number, id: rep.Result.NodeID, head: o.Create.Head, base: o.Create.Base})
+			h.add(&hubPR{number: rep.Result.Number, id: rep.Result.NodeID, head: o.Create.Head, base: o.Create.Base,
+				title: o.Create.Title, body: outbox.WithMarker(o.Create.Body, o.Marker)})
 		}
 	}
 	h.hmu.Lock()
@@ -947,6 +949,79 @@ func (h *fakeHub) Merge(_ context.Context, v outbox.Verified) outbox.Report {
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: h.Now()}}
 }
 
+// PullRequestText answers as ghsync's: GitHub's title and body compared with the
+// rewrite's before and after ("\r\n" as "\n").
+func (h *fakeHub) PullRequestText(_ context.Context, v outbox.Verified) outbox.EditSeen {
+	o := v.Op()
+	h.hmu.Lock()
+	defer h.hmu.Unlock()
+	h.log = append(h.log, hubWrite{op: "PullRequestText"})
+	if r, ok := h.readFails["PullRequestText"]; ok {
+		return outbox.EditSeen{Failed: &r}
+	}
+	p := o.Edit
+	if p == nil || o.Kind != outbox.KindUpdatePR {
+		r := outbox.Report{Outcome: outbox.Refused, Message: "no rewrite"}
+		return outbox.EditSeen{Failed: &r}
+	}
+	pr := h.byID(p.PRNodeID)
+	if pr == nil {
+		return outbox.EditSeen{At: h.Now()}
+	}
+	field := func(set bool, s, before, after string) outbox.FieldSeen {
+		if !set {
+			return outbox.FieldSeen{}
+		}
+		n := review.NormalizeNL(s)
+		return outbox.FieldSeen{IsBefore: n == before, IsAfter: n == after}
+	}
+	return outbox.EditSeen{Found: true, NodeID: pr.id, State: pr.state, At: h.Now(),
+		Title: field(p.SetTitle, pr.title, p.BeforeTitle, p.AfterTitle), Body: field(p.SetBody, pr.body, p.BeforeBody, p.AfterBody)}
+}
+
+// UpdatePullRequest rewrites the fields the rewrite sets, as ghsync's.
+func (h *fakeHub) UpdatePullRequest(_ context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
+	h.hmu.Lock()
+	defer h.hmu.Unlock()
+	p := o.Edit
+	if p == nil || o.Kind != outbox.KindUpdatePR {
+		return outbox.Report{Outcome: outbox.Refused, Message: "no rewrite"}
+	}
+	w := hubWrite{op: "UpdatePullRequest", target: p.PRNodeID}
+	if p.SetBody {
+		w.body = p.AfterBody
+	}
+	if p.SetTitle {
+		w.event = p.AfterTitle // the title, kept where a write has room
+	}
+	fail, lost := h.write(w)
+	if fail != nil {
+		return *fail
+	}
+	pr := h.byID(p.PRNodeID)
+	if pr == nil {
+		return refused("Could not resolve to a node")
+	}
+	if p.SetTitle {
+		pr.title = p.AfterTitle
+	}
+	if p.SetBody {
+		pr.body = p.AfterBody
+	}
+	if h.onUpdate != nil {
+		h.onUpdate(pr)
+	}
+	if lost {
+		return hubLost
+	}
+	r := outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: h.Now()}, Edited: &outbox.EditedText{Title: pr.title, Body: pr.body}}
+	if (p.SetTitle && review.NormalizeNL(pr.title) != p.AfterTitle) || (p.SetBody && review.NormalizeNL(pr.body) != p.AfterBody) {
+		r.Result.Warning = "送りましたが、GitHub の今の題と本文は承認したものと違います"
+	}
+	return r
+}
+
 // LookupReviewers answers as ghsync's: a row a name, in order, with GitHub's id when it
 // knows the name, else why not.
 func (h *fakeHub) LookupReviewers(_ context.Context, owner string, names []review.ReviewerName) []review.FoundReviewer {
@@ -1044,7 +1119,7 @@ func commentRead(c hubComment, kind string) review.GHCommentRead {
 // readOf is what a reading of pr gives (locked).
 func (h *fakeHub) readOf(pr *hubPR, theirs bool) review.PRRead {
 	v := h.viewerNow()
-	out := review.PRRead{ReadAt: h.Now(), Complete: true}
+	out := review.PRRead{ReadAt: h.Now(), Complete: true, RawTitle: pr.title, RawBody: pr.body}
 	s := &out.Snapshot
 	s.Number, s.NodeID, s.State, s.IsDraft, s.HeadOID, s.BaseBranch = pr.number, pr.id, pr.state, pr.draft, h.headOf(pr), pr.base
 	s.ReviewDecision = pr.decision

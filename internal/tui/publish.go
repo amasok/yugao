@@ -814,7 +814,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			m.setStatus("送っている途中です。終わってから開いてください")
 			return nil, true
 		}
-		return m.prepareRespond(m.stuck(), ""), true
+		return m.prepareRespond(m.stuckFor(false), ""), true
 	case "M":
 		if m.opt.Publish == nil || ov.State != "published" {
 			return nil, false

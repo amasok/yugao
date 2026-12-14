@@ -24,7 +24,7 @@ func (s *Server) Clone(t testing.TB) (c *Server, pulls *Pulls, err error) {
 	case s.others != nil:
 		err = errors.New("fakegithub: Clone of a server that serves Others")
 	case s.pulls != nil && s.pulls.hasHook():
-		err = errors.New("fakegithub: Clone of pulls with an OnViewer hook")
+		err = errors.New("fakegithub: Clone of pulls with an OnViewer or OnUpdate hook")
 	}
 	if err != nil {
 		s.mu.Unlock()
@@ -77,11 +77,11 @@ func cloneVars(v map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
-// hasHook reports whether p has an OnViewer hook.
+// hasHook reports whether p has an OnViewer or OnUpdate hook.
 func (p *Pulls) hasHook() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.onViewer != nil
+	return p.onViewer != nil || p.onUpdate != nil
 }
 
 // clone is a deep copy of p without its Branches function. Every field of Pulls is
@@ -98,11 +98,13 @@ func (p *Pulls) clone() *Pulls {
 		creates: slices.Clone(p.creates),
 		now:     p.now,
 		// onViewer: Clone refuses pulls that have one
-		seq:              p.seq,
-		rateLimit:        p.rateLimit,
-		rateRemaining:    p.rateRemaining,
-		locked:           maps.Clone(p.locked),
-		merges:           slices.Clone(p.merges),
+		seq:           p.seq,
+		rateLimit:     p.rateLimit,
+		rateRemaining: p.rateRemaining,
+		locked:        maps.Clone(p.locked),
+		merges:        slices.Clone(p.merges),
+		updates:       slices.Clone(p.updates), // the pointers' strings are not changed
+		// onUpdate: Clone refuses pulls that have one
 		users:            maps.Clone(p.users),
 		teams:            maps.Clone(p.teams),
 		ownerIsUser:      p.ownerIsUser,

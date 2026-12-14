@@ -38,6 +38,7 @@ type Remote interface {
 	RespondRemote
 	ReviewRemote
 	MergeRemote
+	EditRemote
 	ReviewerRemote
 	// RequestPublished asks the reviewers of o, the review request of an approval to
 	// publish, to review pull request prID (the change's signed link).
@@ -306,6 +307,7 @@ func (s opsState) stuckWords() (what i18n.Text, merge, failed, ok bool) {
 	}
 	held := false
 	merge = true
+	edit := true
 	for _, o := range s.stuck {
 		if o.State == outbox.Failed {
 			failed = true
@@ -315,8 +317,17 @@ func (s opsState) stuckWords() (what i18n.Text, merge, failed, ok bool) {
 		if o.ApprovalKind != outbox.ApprovalMerge {
 			merge = false
 		}
+		if o.ApprovalKind != outbox.ApprovalEdit {
+			edit = false
+		}
 	}
 	switch {
+	case held && failed && edit:
+		what = tStuckHeldFailedEdit
+	case failed && edit:
+		what = tStuckFailedEdit
+	case edit:
+		what = tStuckHeldEdit
 	case held && failed && merge:
 		what = tStuckHeldFailedMerge
 	case failed && merge:

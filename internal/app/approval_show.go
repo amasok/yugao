@@ -127,8 +127,8 @@ func (a *ApprovalShow) show(ctx context.Context, st ReadStore, changeRef string)
 func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, hp *headPlan, c review.Change,
 	m review.RepoMeta, s opsState) ([]readmodel.ApprovalScreenIn, error) {
 	// The TUI opens a screen to approve again when the latest approval has a held or a
-	// failed operation.
-	again := againOf(s)
+	// failed operation (of an approval other than a rewrite: againOf).
+	again := againOf(s, outbox.ApprovalRespond)
 	var out []readmodel.ApprovalScreenIn
 	add := func(in readmodel.ApprovalScreenIn, err error) error {
 		if err != nil {

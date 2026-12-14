@@ -11,7 +11,8 @@ import (
 // (or to what it holds) must be added there too, and the count here with it.
 func TestCloneCopiesEveryField(t *testing.T) {
 	for typ, want := range map[reflect.Type]int{
-		reflect.TypeOf(Pulls{}):       28,
+		reflect.TypeOf(Pulls{}):       30,
+		reflect.TypeOf(Update{}):      3,
 		reflect.TypeOf(ReviewData{}):  29,
 		reflect.TypeOf(Thread{}):      14,
 		reflect.TypeOf(Write{}):       6,

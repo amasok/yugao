@@ -29,10 +29,33 @@ func prSeenOf(snap review.PRSnapshot, ok bool) prSeen {
 	return prSeen{synced: true, state: snap.State, headOID: snap.HeadOID, syncedAt: snap.SyncedAt}
 }
 
-// againOf reports whether a screen opens to approve again: the latest approval has a held
-// or a failed operation.
-func againOf(s opsState) bool {
-	for _, o := range s.latest {
+// againOf reports whether the screen of approval kind opens to approve again: the latest
+// approval it would discard has a held or a failed operation. A rewrite's screen
+// (edit_pr) looks at the rewrites only, the others at every other approval: approving one
+// never discards a held rewrite (canRespond refuses while one is there,
+// openspec/changes/pr-edit design.md 4.5).
+func againOf(s opsState, kind outbox.ApprovalKind) bool {
+	edit := kind == outbox.ApprovalEdit
+	if len(s.all) == 0 {
+		// The list of approvals counts the latest approval's states only, without the
+		// operations (candidateOps): as it is, until it counts them by kind (tasks c.3).
+		for _, o := range s.latest {
+			if o.State == outbox.Held || o.State == outbox.Failed {
+				return true
+			}
+		}
+		return false
+	}
+	var latest string
+	for _, o := range s.all {
+		if (o.ApprovalKind == outbox.ApprovalEdit) == edit {
+			latest = o.ApprovalID
+		}
+	}
+	if latest == "" {
+		return false
+	}
+	for _, o := range s.byApprov[latest] {
 		if o.State == outbox.Held || o.State == outbox.Failed {
 			return true
 		}
@@ -94,7 +117,8 @@ type gate struct {
 // gatesOf are the screens the TUI may open on change c, as approval show's screens
 // chooses them, each judged on the store alone.
 func gatesOf(c review.Change, s opsState, pr prSeen) []gate {
-	again := againOf(s)
+	// The screens below are all of approvals other than a rewrite's: the same again.
+	again := againOf(s, outbox.ApprovalRespond)
 	var asOf time.Time
 	if pr.synced {
 		asOf = pr.syncedAt

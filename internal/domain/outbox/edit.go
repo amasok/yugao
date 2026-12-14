@@ -156,6 +156,12 @@ type FieldSeen struct {
 	IsAfter  bool // the same as the payload's after
 }
 
+// EditedText is a pull request's title and body exactly as a rewrite's answer gave them
+// (raw: copied with review.CopyPRText, never shown as they are).
+type EditedText struct {
+	Title, Body string
+}
+
 // EditSeen is the pull request as a rewrite reads it again before it is sent (design.md
 // 6.1 の 1).
 type EditSeen struct {

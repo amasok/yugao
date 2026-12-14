@@ -41,6 +41,8 @@ type Pulls struct {
 	reviewWrites          []ReviewWrite // reviewsend.go
 	locked                map[int]bool  // respond.go
 	merges                []Merge       // merge.go
+	updates               []Update      // edit.go
+	onUpdate              func(pr *PR)  // edit.go
 	// The reviewers' lookups and requests (respond.go, openspec/changes/archive/2026-12-05-request-reviewers).
 	users          map[string]Person // by login in lower case
 	teams          map[string]Person // by slug (without the organization) in lower case
@@ -95,6 +97,7 @@ func (s *Server) servePulls(p *Pulls) {
 	s.funcs["ReviewerTeams"] = p.reviewerTeams
 	p.serveRespond(s)
 	p.serveMerge(s)
+	p.serveEdit(s)
 }
 
 // RepoID is the repository's node id.

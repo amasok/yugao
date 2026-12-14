@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
@@ -783,12 +784,96 @@ func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, changeRe
 		if c, err = tx.Change(id); err != nil {
 			return err
 		}
+		if !c.IsTheirs() && c.State == review.StatePublished {
+			// After the pull request is opened, a proposal (openspec/changes/pr-edit
+			// design.md 3.2): nothing is sent, the change is not changed.
+			return proposeEdit(tx, c, by, title, body, r.now())
+		}
 		if err := c.UpdateDescription(title, body, r.now()); err != nil {
 			return err
 		}
 		return tx.SetDescription(c.ID, title, body, c.UpdatedAt)
 	})
 	return c, err
+}
+
+// proposeEdit puts the proposal of rewriting published change c's pull request's title
+// and body (design.md 3.2 の 1〜4), in tx: refused while an approved rewrite is being sent,
+// or before GitHub's title and body were copied; taken away when it changes nothing.
+func proposeEdit(tx Tx, c review.Change, by actor.Actor, title, body *string, now time.Time) error {
+	s, err := readOps(tx, c.ID)
+	if err != nil {
+		return err
+	}
+	if _, _, sending := editOps(s); sending {
+		return review.ErrEditSending
+	}
+	snap, ok, err := tx.PRSnapshot(c.ID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return review.ErrEditNotRead
+	}
+	var cur *review.PREdit
+	e, has, err := tx.PREdit(c.ID)
+	if err != nil {
+		return err
+	}
+	if has {
+		cur = &e
+	}
+	next, err := review.ApplyEdit(cur, title, body, by, snap, now, termsafe.Safe)
+	if err != nil {
+		return err
+	}
+	if next.Empty() {
+		if has {
+			return tx.DeletePREdit(c.ID)
+		}
+		return nil
+	}
+	return tx.PutPREdit(next)
+}
+
+// DiscardEdit takes away the proposal of rewriting the change's pull request (design.md
+// 3.2): nothing when there is none. Refused before the pull request is opened, while an
+// approved rewrite is being sent, and for an agent on the user's proposal.
+func (r *Review) DiscardEdit(ctx context.Context, by actor.Actor, changeRef string) error {
+	if err := actor.Check(by, actor.OpUpdateDescription); err != nil {
+		return err
+	}
+	id, err := r.changeID(ctx, changeRef)
+	if err != nil {
+		return err
+	}
+	return r.store.Update(ctx, func(tx Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		if err := c.CheckEditable(); err != nil {
+			if errors.Is(err, review.ErrNotPublished) {
+				return inputErr("change", i18n.Errorf(tEditNotPublished))
+			}
+			return err
+		}
+		s, err := readOps(tx, id)
+		if err != nil {
+			return err
+		}
+		if _, _, sending := editOps(s); sending {
+			return review.ErrEditSending
+		}
+		e, ok, err := tx.PREdit(id)
+		if err != nil || !ok {
+			return err
+		}
+		if err := e.CheckWriter(by); err != nil {
+			return err
+		}
+		return tx.DeletePREdit(id)
+	})
 }
 
 // maxProposeArgs bounds the names read from one call, before any is checked.

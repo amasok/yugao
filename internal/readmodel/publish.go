@@ -296,4 +296,7 @@ type SendResult struct {
 	// syncs them at once, openspec/changes/archive/2026-12-06-review-others design-review.md 3.4); Stacked
 	// tells when it was stacked on the pending review.
 	Reviewed []string `json:"reviewed,omitempty"`
+	// Edited are the changes whose pull request's title and body a rewrite rewrote (or
+	// found rewritten, openspec/changes/pr-edit design.md 6.2).
+	Edited []string `json:"edited,omitempty"`
 }

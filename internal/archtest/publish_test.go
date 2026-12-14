@@ -57,6 +57,17 @@ var selectorRules = []selectorRule{
 	// openspec/changes/archive/2026-12-04-review-response design.md 5.5, 6.6.
 	{pkg: "", names: []string{"ApproveMerge"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves a merge (the user)"},
+	// openspec/changes/pr-edit design.md 4〜6 章: only the sender rewrites a pull request's
+	// title and body, only the user's entry points open its screen, and only the TUI
+	// approves it here (the browser through ApproveVerified).
+	{pkg: "internal/github", names: []string{"UpdatePullRequest", "PullRequestText"},
+		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
+	{pkg: "", names: []string{"UpdatePullRequest"}, allowed: []string{"internal/github", "internal/ghsync", "internal/app"},
+		why: "only the sending parts rewrite a pull request's title and body"},
+	{pkg: "", names: []string{"PrepareEdit"}, allowed: []string{"internal/tui", "internal/webui", "internal/app"},
+		why: "only the user's entry points (the TUI, the browser's server) make the confirmation screens"},
+	{pkg: "", names: []string{"ApproveEdit"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI approves a rewrite (the user)"},
 	// openspec/changes/archive/2026-12-06-review-others design.md 0 章の 2, design-review.md 2・3 章.
 	{pkg: "internal/github", names: []string{"SubmitReview", "AddReviewThread", "AddPendingReview"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
