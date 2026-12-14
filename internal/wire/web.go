@@ -2,6 +2,7 @@ package wire
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"path/filepath"
 
@@ -18,17 +19,12 @@ import (
 
 var _ app.WebCredentials = (*approvalkey.WebCredentials)(nil)
 
-// ErrWebOutside is `yugao web` run outside a repository.
-var ErrWebOutside = i18n.Errorf(tWebOutside)
-
-// ErrWebRunning is another `yugao web` running on the repository.
-var ErrWebRunning = store.ErrWebLocked
-
-// WebServices are what `yugao web` runs on: the services (Publish with the passkeys) and the
-// passkeys' file (read again at each check).
+// WebServices are what `yugao web` runs on: the services, the passkeys' file (read again
+// at each check) and the prover of the passkey's checks.
 type WebServices struct {
 	*Services
 	Credentials app.WebCredentials
+	Prover      *app.WebProver
 	unlock      func()
 }
 
@@ -38,16 +34,17 @@ func (w *WebServices) Close() error {
 	return w.Services.Close()
 }
 
-// OpenWeb opens the repository dir is in for `yugao web`: refused outside a repository,
-// when another `yugao web` runs on it, when the approval key does not pass its checks, and
-// when no passkey is registered (or their file cannot be trusted).
+// OpenWeb opens the repository dir is in for `yugao web`: ErrWebCross outside a
+// repository (the caller opens the cross-repo web, OpenCrossWeb), refused when another
+// `yugao web` (the cross-repo one included) holds it, when the approval key does not pass
+// its checks, and when no passkey is registered (or their file cannot be trusted).
 func OpenWeb(ctx context.Context, dir string, opts ...Option) (*WebServices, error) {
 	place, err := Locate(ctx, dir, opts...)
 	if err != nil {
 		return nil, err
 	}
 	if place.Cross {
-		return nil, ErrWebOutside
+		return nil, ErrWebCross
 	}
 	s, err := Open(ctx, place.Folder, opts...)
 	if err != nil {
@@ -58,6 +55,9 @@ func OpenWeb(ctx context.Context, dir string, opts ...Option) (*WebServices, err
 		return nil, err
 	}
 	unlock, err := s.store.LockWeb(ctx)
+	if errors.Is(err, store.ErrWebLocked) {
+		return fail(ErrWebRunning)
+	}
 	if err != nil {
 		return fail(err)
 	}
@@ -79,8 +79,7 @@ func OpenWeb(ctx context.Context, dir string, opts ...Option) (*WebServices, err
 	if len(list) == 0 {
 		return failLocked(app.ErrNoWebCredentials)
 	}
-	s.Publish.WithWebCredentials(creds)
-	return &WebServices{Services: s, Credentials: creds, unlock: unlock}, nil
+	return &WebServices{Services: s, Credentials: creds, Prover: app.NewWebProver(creds, rand.Reader), unlock: unlock}, nil
 }
 
 // VersionChanged reports whether the store's version is no longer this build's: another

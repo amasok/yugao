@@ -50,6 +50,9 @@ var (
 	tNextUserCLI = i18n.New("ユーザーがレビューしています。yugao review wait で待ってください。PR を出すのはユーザーが TUI で承認したときで、あなたは push も PR の作成もしません",
 		"The user is reviewing. Wait with yugao review wait. The PR is made when the user approves it in the TUI; you do not push or make the PR")
 
+	// approval_list.go
+	tBadWebPath = i18n.New("画面のパスの形が違います", "not the path of a screen")
+
 	// approval.go
 	tCannotOpen     = i18n.New("開けません", "cannot be opened")
 	tLabelRequest   = i18n.New("レビューを頼む", "request reviews")

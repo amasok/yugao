@@ -1,5 +1,8 @@
 // yugao web: the page draws only with textContent (no HTML from text), and approves only
 // what the server's begin returned (openspec/changes/archive/2026-12-07-web-approval design-web.md).
+// Outside a repository, every registered repository is a section, opened when pressed
+// (openspec/changes/web-anywhere design.md 6 章); /c/<scope>/<change> opens its section and
+// its screen.
 "use strict";
 
 (function () {
@@ -8,8 +11,23 @@
   const $ = (id) => document.getElementById(id);
   let screens = [];
   const opened = new Set();
-  const picked = new Map(); // change -> screen id
+  const picked = new Map(); // scope + change -> screen id
   let current = null;
+  let cross = false;
+  // The screen the page's path names (/c/<owner>%2F<name>/<change>): cut as the server's
+  // readmodel.ParseWebPath cuts it, from the escaped path.
+  const target = parseWebPath(location.pathname);
+  let targetShown = false;
+
+  function parseWebPath(p) {
+    const m = /^\/c\/([A-Za-z0-9][A-Za-z0-9-]{0,38})%2F([A-Za-z0-9._-]{1,100})\/(chg_[0-9A-HJKMNP-TV-Z]{26})$/.exec(p || "");
+    if (!m) return null;
+    const name = m[2];
+    if (name === "." || name === ".." || name.toLowerCase().endsWith(".git")) return null;
+    return { scope: m[1] + "/" + name, change: m[3] };
+  }
+  function pickKey(sc) { return (sc.scope || "").toLowerCase() + "\u0000" + sc.change; }
+  function same(a, b) { return (a || "").toLowerCase() === (b || "").toLowerCase(); }
 
   function el(tag, text, cls) {
     const e = document.createElement(tag);
@@ -52,9 +70,57 @@
     return parts.slice(0, 4).join("・");
   }
 
+  // renderSections draws the sections (the cross-repo web only): open ones ▼, closed ones ▶
+  // (pressing opens them), those that cannot be opened ⊘ with why; those with no approval
+  // waiting are counted on one line.
+  function renderSections(data) {
+    const box = $("sections-box"), ul = $("sections");
+    clear(ul);
+    box.hidden = !cross;
+    if (!cross) return;
+    const secs = data.sections || [];
+    $("repo").textContent = "登録した " + (secs.length + (data.unscoped || 0)) + " のリポジトリ";
+    let none = 0;
+    for (const sec of secs) {
+      if (sec.status === "ok" && !sec.open && !sec.approvals) { none++; continue; }
+      const li = el("li");
+      if (sec.status !== "ok") {
+        li.className = "off";
+        li.appendChild(el("span", "⊘ " + sec.scope));
+        li.appendChild(el("span", "承認待ち " + sec.approvals));
+        li.appendChild(el("span", sec.reason || "開けません", "why"));
+      } else if (sec.open) {
+        li.appendChild(el("span", "▼ " + sec.scope));
+        li.appendChild(el("span", "承認待ち " + sec.approvals));
+      } else {
+        li.appendChild(el("span", "▶ " + sec.scope));
+        li.appendChild(el("span", "承認待ち " + sec.approvals + "  (押すと開きます)"));
+        li.addEventListener("click", () => openSection(sec.scope));
+      }
+      ul.appendChild(li);
+    }
+    const tail = [];
+    if (none) tail.push("承認待ちのないリポジトリ " + none);
+    if (data.unscoped) tail.push("GitHub の名前のない登録 " + data.unscoped);
+    if (data.note) tail.push(data.note);
+    $("sections-more").textContent = tail.join("・");
+  }
+
+  async function openSection(scope) {
+    status(scope + " を開いています…");
+    try {
+      const data = await post("/api/repos/open", { scope: scope });
+      lastData = data;
+      render(data);
+      status("");
+    } catch (e) { status(e.message, true); }
+  }
+
   function render(data) {
     screens = data.screens || [];
+    cross = !!data.cross;
     $("repo").textContent = data.repo || "";
+    renderSections(data);
     $("read-at").textContent = data.read_at ? "読んだ時刻 " + new Date(data.read_at).toLocaleTimeString() : "";
     const ok = $("ok-list"), tui = $("tui-list");
     clear(ok); clear(tui);
@@ -63,20 +129,22 @@
     let nOK = 0, nTUI = 0;
     for (const sc of screens) {
       const li = el("li");
+      if (target && same(sc.scope, target.scope) && sc.change === target.change) li.classList.add("target");
       if (sc.web_approvable) {
         const cb = el("input");
         cb.type = "checkbox";
         cb.disabled = !opened.has(sc.id);
-        cb.checked = picked.get(sc.change) === sc.id;
+        cb.checked = picked.get(pickKey(sc)) === sc.id;
         cb.title = cb.disabled ? "中身を開いてから選べます" : "";
         cb.addEventListener("click", (ev) => { ev.stopPropagation(); pick(sc, cb.checked); });
         li.appendChild(cb);
         nOK++;
       } else {
-        li.className = "off";
+        li.classList.add("off");
         li.appendChild(el("span", "⊘"));
         nTUI++;
       }
+      if (sc.scope) li.appendChild(el("span", sc.scope, "scope"));
       li.appendChild(el("span", sc.head));
       li.appendChild(el("span", kinds[sc.screen.kind] || sc.screen.kind, "kind"));
       const why = sc.screen.opens ? (sc.why_not_web || []) : (sc.screen.why_not || []);
@@ -94,8 +162,8 @@
   }
 
   function pick(sc, on) {
-    if (on) picked.set(sc.change, sc.id);
-    else if (picked.get(sc.change) === sc.id) picked.delete(sc.change);
+    if (on) picked.set(pickKey(sc), sc.id);
+    else if (picked.get(pickKey(sc)) === sc.id) picked.delete(pickKey(sc));
     reloadOthers();
   }
   let lastData = null;
@@ -104,7 +172,8 @@
   function updateApprove() {
     const b = $("approve");
     b.disabled = picked.size === 0;
-    b.textContent = "選んだ " + picked.size + " 件を Touch ID で承認";
+    const repos = new Set(Array.from(picked.keys()).map((k) => k.split("\u0000")[0]));
+    b.textContent = "選んだ " + picked.size + " 件" + (cross && repos.size > 1 ? " (" + repos.size + " つのリポジトリ)" : "") + "を Touch ID で承認";
   }
 
   function dl(parent, key, value, ext) {
@@ -121,7 +190,8 @@
     current = sc;
     opened.add(sc.id);
     const s = sc.screen;
-    $("detail-title").textContent = sc.head + " · " + (kinds[s.kind] || s.kind) + (sc.approval_fp ? "  fp " + sc.approval_fp : "");
+    $("detail-title").textContent = (sc.scope ? sc.scope + "  " : "") + sc.head + " · " + (kinds[s.kind] || s.kind) +
+      (sc.approval_fp ? "  fp " + sc.approval_fp : "");
     const body = $("detail-body");
     clear(body);
     const d = el("dl");
@@ -176,7 +246,7 @@
     body.appendChild(d);
     const pickBox = $("detail-pick");
     pickBox.disabled = !sc.web_approvable;
-    pickBox.checked = picked.get(sc.change) === sc.id;
+    pickBox.checked = picked.get(pickKey(sc)) === sc.id;
     $("detail").hidden = false;
     reloadOthers();
   }
@@ -193,7 +263,26 @@
       lastData = data;
       render(data);
       status("");
+      await toTarget(data);
     } catch (e) { status(e.message, true); }
+  }
+
+  // toTarget opens, once, the section and the screen the page's path names.
+  async function toTarget(data) {
+    if (!target || targetShown) return;
+    targetShown = true;
+    if (data.cross) {
+      const sec = (data.sections || []).find((x) => same(x.scope, target.scope));
+      if (!sec) { status(target.scope + " は登録にありません", true); return; }
+      if (sec.status !== "ok") { status(sec.scope + ": " + (sec.reason || "開けません"), true); return; }
+      if (!sec.open) {
+        await openSection(sec.scope);
+        data = lastData;
+      }
+    }
+    const sc = screens.find((x) => (!data.cross || same(x.scope, target.scope)) && x.change === target.change);
+    if (sc && sc.screen.opens) show(sc);
+    else if (!sc) status("その画面は一覧にありません (承認したか、閉じた変更です)", true);
   }
 
   let pending = null;
@@ -203,15 +292,19 @@
     try { r = await post("/api/approve/begin", { screen_ids: Array.from(picked.values()) }); } catch (e) { status(e.message, true); return; }
     status("");
     pending = r;
-    $("confirm-title").textContent = (r.items || []).length + " 件を承認します";
+    $("confirm-title").textContent = "次の " + (r.items || []).length + " 件を承認します";
     $("confirm-merge").hidden = !r.merge;
+    $("confirm-repos").hidden = !(r.repos > 1);
+    $("confirm-repos").textContent = r.repos + " つのリポジトリにまたがります";
     const list = $("confirm-list"), ex = $("confirm-excluded");
     clear(list); clear(ex);
-    for (const it of r.items || []) list.appendChild(el("li", it.head + "  " + (kinds[it.kind] || it.kind) + "  fp " + it.approval_fp));
+    for (const it of r.items || []) {
+      list.appendChild(el("li", (it.scope ? it.scope + "  " : "") + it.head + "  " + (kinds[it.kind] || it.kind) + "  fp " + it.approval_fp));
+    }
     const byID = new Map(screens.map((s) => [s.id, s]));
     for (const x of r.excluded || []) {
       const sc = byID.get(x.id);
-      ex.appendChild(el("li", "外しました: " + (sc ? sc.head : x.id) + "  " + x.message, "ng"));
+      ex.appendChild(el("li", "外しました: " + (sc ? (sc.scope ? sc.scope + " " : "") + sc.head : x.id) + "  " + x.message, "ng"));
     }
     $("confirm-ok").disabled = !r.session;
     $("confirm").showModal();
@@ -261,7 +354,8 @@
     clear(ul);
     for (const x of rs || []) {
       const mark = x.approved ? "✓ " : "✗ ";
-      ul.appendChild(el("li", mark + x.head + "  " + (kinds[x.kind] || x.kind) + "  " + x.message, x.approved ? "ok" : "ng"));
+      ul.appendChild(el("li", mark + (x.scope ? x.scope + "  " : "") + x.head + "  " + (kinds[x.kind] || x.kind) + "  " + x.message,
+        x.approved ? "ok" : "ng"));
     }
     $("results-box").hidden = false;
     status("");

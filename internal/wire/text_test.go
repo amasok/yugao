@@ -19,7 +19,8 @@ import (
 // i18n.Message (Issue #46): in English, no Japanese.
 func TestErrorsInEnglish(t *testing.T) {
 	t.Parallel()
-	errs := []error{ErrNoAgent, ErrOtherCommonDir, ErrForeignGitDir, ErrWebOutside, ErrApprovalOutside,
+	errs := []error{ErrNoAgent, ErrOtherCommonDir, ErrForeignGitDir, ErrWebCross, ErrWebRunning, ErrCrossWebRunning,
+		ErrNoRunDir, ErrKeyInRegistered, ErrApprovalOutside,
 		errMissing, reasonError{store.ErrBusy},
 		i18n.Errorf(tNoKeyYet, approvalkey.ErrNoKey), i18n.Errorf(tKeyUnusable, errors.New("x"))}
 	for _, err := range errs {
