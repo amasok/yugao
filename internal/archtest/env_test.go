@@ -601,6 +601,7 @@ var serialTests = map[string]map[string]string{
 		"TestReadOnlyOtherVersionsAreNotMigrated":                storeMigrations,
 		"TestReadOnlyViewOtherVersion":                           storeMigrations,
 		"TestStoreWithoutOpeningDoesNotPanic":                    storeMigrations,
+		"TestOpenedGitFolderIsTheCheckedOne":                     storeMigrations,
 	},
 	"internal/gitrepo": {
 		"TestTaskFileWhyInEnglish":   langDefault,
