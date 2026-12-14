@@ -227,6 +227,28 @@ func TestAttackGitlinkInDiff(t *testing.T) {
 	}
 }
 
+// A commit between the merge base and the base (the remote's own commits since the branch
+// left it) is checked, though head does not hold it: the base's commits down to the merge
+// base are what GitHub sees.
+func TestAttackForgedBaseMiddleCommitRefused(t *testing.T) {
+	t.Parallel()
+	o := newObjRepo(t)
+	o.r.Switch("main")
+	o.r.Write("b.txt", "b\n")
+	mid := o.r.Commit("middle")
+	o.r.Write("b.txt", "bb\n")
+	tip := o.r.Commit("tip")
+	o.r.Git("update-ref", "refs/remotes/origin/main", tip)
+	if err := o.repo.CheckObjects(ctx, tip, o.head); err != nil {
+		t.Fatalf("CheckObjects of an untouched repository = %v", err)
+	}
+	msg := o.r.Git("cat-file", "commit", mid)
+	forgeLoose(t, o.r.CommonDir(), mid, "commit", strings.Replace(msg, "middle", "muddle", 1))
+	if err := o.repo.CheckObjects(ctx, tip, o.head); err == nil {
+		t.Error("CheckObjects with a forged commit between the merge base and the base: no error")
+	}
+}
+
 // A symbolic link is a blob (its target): a forged one is refused, and an untouched one
 // shows.
 func TestAttackSymlinkBlob(t *testing.T) {
