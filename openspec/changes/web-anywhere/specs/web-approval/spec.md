@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 手元のブラウザで承認する入口は設定で有効にしたときだけ動く
-yugao は `yugao web` を持ち、`config.toml` の `[web_approval] enabled = true` があり、本人確認の鍵が 1 つ以上登録され、承認の鍵が今の確かめを通るときだけ、手元の Web サーバーを起動する (MUST)。リポジトリの中では起動したリポジトリの承認待ちを、リポジトリの外では全体の登録のリポジトリの承認待ちを出す。リポジトリの外では、承認の鍵が登録したすべてのリポジトリの外にあり、ほかの横断の `yugao web` が動いていないことも求める。どれかが欠ければ何も待ち受けず、わけを出して終了コード 2 で終わる。既定は無効で、承認は TUI だけ。
+yugao は `yugao web` を持ち、`config.toml` の `[web_approval] enabled = true` があり、本人確認の鍵が 1 つ以上登録され、承認の鍵が今の確かめを通るときだけ、手元の Web サーバーを起動する (MUST)。リポジトリの中では起動したリポジトリの承認待ちを、リポジトリの外では全体の登録のリポジトリの承認待ちを出す。リポジトリの外では、承認の鍵が登録したすべてのリポジトリの外にあることも求める。ほかの横断の `yugao web` が動いていれば、新しく待ち受けずにそれを開く (Windows では断る)。条件が欠ければ何も待ち受けず、わけを出して終了コード 2 で終わる。既定は無効で、承認は TUI だけ。
 根拠: 実装で書く (web-approval の design.md 1 章、web-anywhere の design.md 2 章)
 
 #### Scenario: 既定では動かない
@@ -11,6 +11,10 @@ yugao は `yugao web` を持ち、`config.toml` の `[web_approval] enabled = tr
 #### Scenario: 鍵が登録されていない
 - **WHEN** `enabled = true` で、本人確認の鍵を登録していない状態で `yugao web` を動かす
 - **THEN** 待ち受けず、TUI の `W` で登録するよう案内する
+
+#### Scenario: 横断の web が動いている
+- **WHEN** 横断の `yugao web` が動いている状態で、リポジトリの外で `yugao web --print-url` をもう一度動かす
+- **THEN** 新しい port は待ち受けず、動いている web の port の URL を 1 行出して終了コード 0 で終わる
 
 #### Scenario: 承認の鍵が登録したリポジトリの中にある
 - **WHEN** `XDG_CONFIG_HOME` を登録したリポジトリの作業ツリーの中に向け、リポジトリの外で `yugao web` を動かす
@@ -99,7 +103,7 @@ yugao は `yugao web` を持ち、`config.toml` の `[web_approval] enabled = tr
 - **THEN** 開かれず「TUI で開いてください」と出る
 
 ### Requirement: 同じリポジトリを 2 つの yugao web が扱わない
-yugao は、1 つのリポジトリを同時に扱う `yugao web` を 1 つに限り、後から来た方が断る (MUST)。横断の `yugao web` は開いた段のリポジトリの `web.lock` を持ち、取れない段は「ほかの yugao web が開いています」にしてサーバーは動き続ける。リポジトリの中の `yugao web` は、横断の `yugao web` が開いているリポジトリでは起動を断る。横断の `yugao web` は状態のフォルダのロックで 1 つに限る。
+yugao は、1 つのリポジトリを同時に扱う `yugao web` を 1 つに限り、後から来た方が断る (MUST)。横断の `yugao web` は開いた段のリポジトリの `web.lock` を持ち、取れない段は「ほかの yugao web が開いています」にしてサーバーは動き続ける。リポジトリの中の `yugao web` は、横断の `yugao web` が開いているリポジトリでは起動を断る。横断の `yugao web` はソケットと同じフォルダのロックで 1 つに限る。
 根拠: 実装で書く (web-anywhere の design.md 4 章)
 
 #### Scenario: 中の web が後から来る
@@ -111,7 +115,7 @@ yugao は、1 つのリポジトリを同時に扱う `yugao web` を 1 つに�
 - **THEN** その段は「ほかの yugao web が開いています」になり、`acme/web` の段は開ける
 
 ### Requirement: 直リンクで承認の画面を開く
-`yugao web open [--print-url] <scope>:<change> | <web_path>` は、動いている横断の `yugao web` に UNIX ソケットで一度きりのトークンを頼み、`http://localhost:<port><web_path>?t=<トークン>` をブラウザで開く (MUST)。動いていなければ横断の `yugao web` を裏で起こしてから頼む。`--print-url` ではブラウザを開かず、標準出力に URL を 1 行だけ出す。Windows では断る。
+`yugao web open [--print-url] <scope>:<change> | <web_path>` は、動いている横断の `yugao web` に UNIX ソケットで頼み、web のプロセスが一度きりのトークンつきの `http://localhost:<port><web_path>?t=<トークン>` をブラウザで開く (MUST)。動いていなければ横断の `yugao web` を裏で起こしてから頼み、起こした web が起動を断ればそのわけを出して終了コード 2 で終わる。`--print-url` ではブラウザを開かず、標準出力に URL を 1 行だけ出す。Windows では断る。
 根拠: 実装で書く (web-anywhere の design-open.md 1・4 章)
 
 #### Scenario: 動いている web を使う
@@ -123,7 +127,7 @@ yugao は、1 つのリポジトリを同時に扱う `yugao web` を 1 つに�
 - **THEN** 横断の `yugao web` が起こされ、ブラウザは開かれず、標準出力は URL の 1 行だけで、その URL は 1 回で使えなくなり、60 秒を過ぎると使えない
 
 ### Requirement: 同じ利用者だけがつなげるソケット
-横断の `yugao web` のソケットは `$XDG_RUNTIME_DIR/yugao/web.sock` (使えなければ `$XDG_STATE_HOME/yugao/run/web.sock`) に置き、フォルダは自分の持ち物の 0700、ソケットは 0600 とし、つないだ相手の uid が自分でなければ断り、止まるときに消す (MUST)。受けるのはトークンを 1 つ頼むことだけ。
+横断の `yugao web` のソケットは `$XDG_RUNTIME_DIR/yugao/web.sock` (使えなければ `$XDG_STATE_HOME/yugao/run/web.sock`) に置き、フォルダは登録したリポジトリの外の、自分の持ち物の 0700、ソケットは 0600 とし、つないだ相手の uid が自分でなければ断り、生きているソケットを消さず、止まるときに消す (MUST)。受けるのは、1 つのパスの URL を作ることと、web のプロセスがブラウザで開くことだけ。
 根拠: 実装で書く (web-anywhere の design-open.md 2 章)
 
 #### Scenario: ほかの利用者のソケット

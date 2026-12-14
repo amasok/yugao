@@ -31,12 +31,12 @@
 ## ADDED Requirements
 
 ### Requirement: 承認の画面を利用者のブラウザで開く道具
-MCP の `open_approval_page` (`change`) は、サーバーのリポジトリの承認待ちの変更の画面を、動いている横断の `yugao web` に頼んで利用者のブラウザで開くだけにする (MUST)。結果に URL・トークンを入れない。`yugao web` が動いていなければ起こさずに断る。`[web_approval] enabled` が無い・承認待ちでない変更・サーバーのリポジトリの `scope` が決まらない (登録が無い・重なる・bare) ときは断る。1 つのサーバーで 1 分に 1 回まで。書き込みの回数には数えない。
+MCP の `open_approval_page` (`change`) は、サーバーのリポジトリの承認待ちの変更の画面を、動いている横断の `yugao web` に頼み、web のプロセスが利用者のブラウザで開くだけにする (MUST)。トークンは MCP のプロセスに来ず、結果に URL・トークンを入れない。`yugao web` が動いていなければ起こさずに断る。`[web_approval] enabled` が無い・承認待ちでない変更・サーバーのリポジトリの `scope` が決まらない (登録が無い・重なる・bare) ときは断る。1 つのサーバーで 1 分に 1 回まで。書き込みの回数には数えない。
 根拠: 実装で書く (web-anywhere の design-open.md 5 章)
 
 #### Scenario: URL をエージェントに渡さない
 - **WHEN** 横断の `yugao web` が動いている状態で、承認待ちの変更について `open_approval_page` を呼ぶ
-- **THEN** 差し替えたブラウザを開く処理に `/c/<scope>/<change>?t=` の URL が 1 回渡り、道具の結果には `http` も `t=` も入らない
+- **THEN** web のプロセスの差し替えたブラウザを開く処理に `/c/<scope>/<change>?t=` の URL が 1 回渡り、MCP のプロセスはソケットでトークンを受け取らず、道具の結果には `http` も `t=` も入らない
 
 #### Scenario: 動いていなければ起こさない
 - **WHEN** `yugao web` が動いていない状態で `open_approval_page` を呼ぶ
