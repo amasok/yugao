@@ -199,6 +199,10 @@ func TestAttackListMatchesApprovalShow(t *testing.T) {
 		"theirs no snapshot held":    {theirs, held, `DELETE FROM pr_snapshots`},
 		"theirs pr closed held":      {theirs, sameHead, held, `UPDATE pr_snapshots SET state='CLOSED'`},
 	}
+	mustBlock := map[string]string{
+		"theirs pushed held":         readmodel.ScreenReview,
+		"published no snapshot held": readmodel.ScreenRespond,
+	}
 	var mu sync.Mutex
 	blocked := map[string]int{}
 	t.Run("scenarios", func(t *testing.T) {
@@ -255,6 +259,16 @@ func TestAttackListMatchesApprovalShow(t *testing.T) {
 					mu.Unlock()
 					if sc.Opens || len(sc.WhyNot) == 0 || sc.WhyNot[0] != it.WhyNot[0] {
 						t.Errorf("%s: list %q, show opens=%v %q", it.ID, it.WhyNot, sc.Opens, sc.WhyNot)
+					}
+				}
+				// What must not open does not open in the list either.
+				if k, ok := mustBlock[name]; ok {
+					found := false
+					for _, it := range l.Approvals {
+						found = found || (it.Scope == "octo/hello" && it.Kind == k && !it.Opens)
+					}
+					if !found {
+						t.Errorf("the list has no %s that does not open: %+v", k, l.Approvals)
 					}
 				}
 			})
