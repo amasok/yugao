@@ -26,7 +26,6 @@ TUI の画面は、列挙 `screen` と、`render`・`key`・`helpLines`・`shows
 | h (済) | プレビュー (`scrPreview`) | なし。`Model.prev` を `previewView` (`mdView`・`underView`) にし、差分と同じく `Model.pview` に今の変更の画面を 1 つ持つ (同じファイルを開き直すと場所が残る。別のファイル・別の変更ではポインタはそのままで中身を初めに戻し、読みの番号は残して途中の読みを捨てる) |
 | i (済) | 概要 (`scrOverview`)・一覧 (`scrList`) | 一覧の絞り込みのキー: `?`・`ctrl+r` より前にキーを受ける画面の印 (`grabView`: `grab(m, k) (tea.Cmd, bool)` を持つ別の interface。一覧は絞り込みを打っている間だけ受ける)。`atTop`: `Model.atTop` は上の画面が `*listView` で、その `atTop` (絞り込みがない) のときだけ。`Model.list` を `listView` (積み上げの底、`m.theList()`) にし、`Model.ovOff` と `gh.sel`・`selLine`・`selMoved` を `overviewView` (`mdView`) へ。差分と同じく `Model.oview` に今の変更の画面を 1 つ持つ (別の変更を開くと場所と選んだスレッドを初めに戻す)。概要を読み直したときの選んだスレッドの詰めは、積み上げの概要すべてに。`stackOf` は一覧と概要を画面の値で作る。これで移していない画面はなく、`legacy` はテストの積み上げだけに残る |
 | j (済) | 片付け | 列挙 `screen`・`legacy`・`id()`・`stackOf`・`push` を消し、`screenView` を `view` にまとめる。`cur() ==` は `onTop[T](m)` (型で比べる) に、生の Markdown の印は画面の型ごと (`rawMD[T]`) に、ヘルプの相談の行は `agentView` (`asksAgent()` を持つ別の interface) にする。`render` の使い捨ての一覧もなくす |
-
 | k (済) | 横断の画面のファイル分け | なし。`CrossModel` の関数を、中身を変えずに置き場所だけ移す (下の「横断の画面のファイル」) |
 
 依存の少ない画面から移す。Markdown・入力欄と結び付く画面 (c・d・f) は、そのつど interface を 1 つ足す。足す interface は、使う画面が移る段で決める。
