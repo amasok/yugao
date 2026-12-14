@@ -99,7 +99,7 @@ func (h *fakeHub) publish(id string) {
 		n := len(h.prs) + 1
 		h.prs[id] = &fakePR{number: n}
 		c.change().State = review.StatePublished
-		c.ov.State, c.ov.PRNumber, c.ov.PRURL = string(review.StatePublished), n, prURL(n)
+		c.ov.State, c.ov.PRNumber, c.ov.PRURL = string(review.StatePublished), n, termsafe.Text(prURL(n))
 		c.ov.Outbox = []readmodel.PublishOp{
 			{ID: fakeID("op_"), Approval: string(outbox.ApprovalPublish), Kind: string(outbox.KindPush), State: string(outbox.Done)},
 			{ID: fakeID("op_"), Approval: string(outbox.ApprovalPublish), Kind: string(outbox.KindCreatePR), State: string(outbox.Done),
@@ -191,7 +191,7 @@ func (h *fakeHub) sync(c *fakeChange) (*readmodel.PRState, error) {
 	if !review.ValidOID(d.HeadOID) {
 		return nil, errBadPRHead // GitHub's read is refused whole: nothing is written
 	}
-	if d.BaseRef != "" && d.BaseRef != c.ov.Base {
+	if d.BaseRef != "" && d.BaseRef != string(c.ov.Base) {
 		return nil, fmt.Errorf("PR のブランチが変わりました (base が %s です)", termsafe.String(d.BaseRef))
 	}
 	state := review.PROpen
@@ -199,15 +199,15 @@ func (h *fakeHub) sync(c *fakeChange) (*readmodel.PRState, error) {
 		state = "MERGED"
 	}
 	now := time.Now().UTC()
-	ps := &readmodel.PRState{Number: pr.number, URL: prURL(pr.number), State: string(state),
-		ReviewDecision: d.ReviewDecision, Checks: readmodel.PRChecks{State: d.ChecksState, Failing: failedChecks(d)},
+	ps := &readmodel.PRState{Number: pr.number, URL: termsafe.Text(prURL(pr.number)), State: string(state),
+		ReviewDecision: d.ReviewDecision, Checks: readmodel.PRChecks{State: d.ChecksState, Failing: termsafe.TextsOf(failedChecks(d))},
 		GitHubHeadOID: d.HeadOID, Mergeable: mergeable(d), MergeState: termsafe.String(mergeState(d)),
 		ViewerLogin: "me", ReadAt: now.Format(time.RFC3339), SyncedAt: now, Complete: true}
 	for _, r := range d.Latest {
 		if !review.ValidLogin(r.Author) {
 			continue // GitHub's sync drops a login that is not one
 		}
-		ps.Reviewers = append(ps.Reviewers, readmodel.PRReviewer{Login: termsafe.String(r.Author), State: r.State, Insider: r.Association == "MEMBER" || r.Association == "OWNER" || r.Association == "COLLABORATOR"})
+		ps.Reviewers = append(ps.Reviewers, readmodel.PRReviewer{Login: termsafe.TextOf(r.Author), State: r.State, Insider: r.Association == "MEMBER" || r.Association == "OWNER" || r.Association == "COLLABORATOR"})
 	}
 	gh := *c.ov.GH
 	gh.State, gh.ReviewDecision, gh.ChecksState, gh.MergeState = ps.State, ps.ReviewDecision, ps.Checks.State, ps.MergeState
@@ -427,7 +427,7 @@ func (p *fakePublish) PrepareMerge(_ context.Context, by actor.Actor, id string)
 		}
 		out = readmodel.MergePreview{ChangeID: id, Repo: fakeRepo, Owner: "octo", Name: "hello", Number: pr.number,
 			PRNodeID: fmt.Sprint("PR_", pr.number), Viewer: "me", ViewerID: "U_me",
-			Head: c.ov.Head, HeadOID: c.ov.HeadOID, Base: c.ov.Base, BaseRepo: fakeRepo,
+			Head: string(c.ov.Head), HeadOID: c.ov.HeadOID, Base: string(c.ov.Base), BaseRepo: fakeRepo,
 			Approvers: []string{}, ReviewDecision: d.ReviewDecision, ChecksState: d.ChecksState,
 			MergeState: termsafe.String(mergeState(d)), Mergeable: termsafe.String(mergeable(d)),
 			Methods: methods, Method: method, Warnings: []string{}, Notes: []string{}, Reapprove: again}
@@ -482,7 +482,7 @@ func (p *fakePublish) ApproveMerge(_ context.Context, by actor.Actor, pv readmod
 		if c.change().State != review.StatePublished {
 			return review.ErrChangeClosed
 		}
-		if c.ov.HeadOID != pv.HeadOID || c.ov.Head != pv.Head || c.ov.Base != pv.Base {
+		if c.ov.HeadOID != pv.HeadOID || string(c.ov.Head) != pv.Head || string(c.ov.Base) != pv.Base {
 			return app.ErrChanged
 		}
 		if _, blocked := outboxState(c); blocked {
@@ -564,7 +564,7 @@ func (f *fakeForward) PrepareFastForward(_ context.Context, by actor.Actor, id s
 	if len(pr.remote) == 0 {
 		return readmodel.FFPreview{}, errors.New("fakeForward: nothing on GitHub to take in")
 	}
-	pv := readmodel.FFPreview{ChangeID: id, Repo: fakeRepo, PRNumber: pr.number, Branch: c.ov.Head, LocalOID: c.ov.HeadOID,
+	pv := readmodel.FFPreview{ChangeID: id, Repo: fakeRepo, PRNumber: pr.number, Branch: string(c.ov.Head), LocalOID: c.ov.HeadOID,
 		RemoteOID: pr.remote[0].OID, Commits: slices.Clone(pr.remote), URL: "https://github.com/" + fakeRepo + ".git",
 		Worktree: f.h.worktree, CheckedOut: true, Runs: []readmodel.FFRun{}}
 	if pr.dirty {

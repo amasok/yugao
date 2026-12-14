@@ -53,7 +53,7 @@ func TestPendingMakesOneAndStacks(t *testing.T) {
 		t.Error("a thread with a stacked reply waits for the agent")
 	}
 	for _, c := range got.Comments {
-		if c.Author == "github:me" && strings.HasPrefix(c.Body, "2 にしました") {
+		if c.Author == "github:me" && strings.HasPrefix(string(c.Body), "2 にしました") {
 			t.Errorf("the stacked reply is a comment of the thread: %+v", c)
 		}
 	}

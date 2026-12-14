@@ -595,7 +595,7 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 			if m.tookBack[it.ID] {
 				delete(m.tookBack, it.ID)
 			} else {
-				m.banner = "エージェントがレビューを頼みました (ラウンド " + itoa(it.Round) + ") ─ " + it.Head
+				m.banner = "エージェントがレビューを頼みました (ラウンド " + itoa(it.Round) + ") ─ " + string(it.Head)
 				// The hand-off the status told of is over; anything else it says (an
 				// error, another change's news) stays.
 				if !m.isErr && m.status == handedOff {

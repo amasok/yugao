@@ -12,14 +12,14 @@ import (
 // the user needs to see whose turn it is and what waits to be handed off.
 type BoardItem struct {
 	ChangeSummary
-	CreatedBy     string    `json:"created_by"`
-	CreatedByKind string    `json:"created_by_kind"`
-	Drafts        int       `json:"drafts"`      // the viewer's drafts
-	Unresolved    int       `json:"unresolved"`  // open and addressed threads
-	NeedsAgent    int       `json:"needs_agent"` // threads waiting for the agent's answer
-	PRNumber      int       `json:"pr_number,omitempty"`
-	UpdatedAt     time.Time `json:"updated_at"`
-	HandedOffAt   time.Time `json:"handed_off_at,omitzero"` // the open round's, while it is the agent's turn
+	CreatedBy     termsafe.Text `json:"created_by"`
+	CreatedByKind string        `json:"created_by_kind"`
+	Drafts        int           `json:"drafts"`      // the viewer's drafts
+	Unresolved    int           `json:"unresolved"`  // open and addressed threads
+	NeedsAgent    int           `json:"needs_agent"` // threads waiting for the agent's answer
+	PRNumber      int           `json:"pr_number,omitempty"`
+	UpdatedAt     time.Time     `json:"updated_at"`
+	HandedOffAt   time.Time     `json:"handed_off_at,omitzero"` // the open round's, while it is the agent's turn
 	// GH is the pull request's side (published and closed changes with a pull request).
 	GH *GHBoard `json:"github,omitempty"`
 }
@@ -30,10 +30,10 @@ type BoardItem struct {
 // commits come without their subjects.
 type Overview struct {
 	BoardItem
-	Body             string   `json:"body"`
-	LastRoundMessage string   `json:"last_round_message,omitempty"`
-	LastRound        int      `json:"last_round,omitempty"` // the round LastRoundMessage closed
-	Threads          []Thread `json:"threads"`
+	Body             termsafe.Text `json:"body"`
+	LastRoundMessage termsafe.Text `json:"last_round_message,omitempty"`
+	LastRound        int           `json:"last_round,omitempty"` // the round LastRoundMessage closed
+	Threads          []Thread      `json:"threads"`
 	// Outbox is the latest approval's operations (push, then the pull request), none
 	// before the first approval.
 	Outbox []PublishOp `json:"outbox,omitempty"`
@@ -41,8 +41,8 @@ type Overview struct {
 	// show prints it: the overview shows its first 12 digits.
 	OutboxFingerprint string `json:"outbox_fingerprint,omitempty"`
 	// OutboxByWeb: that approval was made in the browser (user:web): the overview marks it.
-	OutboxByWeb bool   `json:"outbox_by_web,omitempty"`
-	PRURL       string `json:"pr_url,omitempty"`
+	OutboxByWeb bool          `json:"outbox_by_web,omitempty"`
+	PRURL       termsafe.Text `json:"pr_url,omitempty"`
 	// PR is the pull request as the last sync read it (nil before the first).
 	PR *PRState `json:"pr,omitempty"`
 }
@@ -51,7 +51,7 @@ type Overview struct {
 func FromBoard(c review.Change, repo string, counts ThreadCounts) BoardItem {
 	return BoardItem{
 		ChangeSummary: FromChange(c, repo, counts),
-		CreatedBy:     termsafe.String(string(c.CreatedBy)),
+		CreatedBy:     termsafe.TextOf(string(c.CreatedBy)),
 		CreatedByKind: string(c.CreatedBy.Kind()),
 		Unresolved:    counts.Open + counts.Addressed,
 		PRNumber:      c.PRNumber,

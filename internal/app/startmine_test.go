@@ -424,7 +424,7 @@ func TestMineStartUntrustedTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !termsafe.Safe(ov.Title) || strings.ContainsAny(ov.Title, "\x1b\x07‮​\U000e0041") {
+	if !termsafe.Safe(string(ov.Title)) || strings.ContainsAny(string(ov.Title), "\x1b\x07‮​\U000e0041") {
 		t.Errorf("unsafe stored title: %q", ov.Title)
 	}
 	f.offer(mine(3, "feat/long", "main", strings.Repeat("あ", 300)))

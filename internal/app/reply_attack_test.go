@@ -230,7 +230,7 @@ func TestAttackReplyBodyLimits(t *testing.T) {
 		if got.ReplyDraft == nil {
 			t.Fatalf("%+v", got)
 		}
-		if strings.ContainsAny(got.ReplyDraft.Body, "\x1b\x07\x00‮") {
+		if strings.ContainsAny(string(got.ReplyDraft.Body), "\x1b\x07\x00‮") {
 			t.Errorf("raw control characters shown: %q", got.ReplyDraft.Body)
 		}
 	}
@@ -380,7 +380,7 @@ func TestAttackReplyForgedRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.reopen(t)
-	if got := f.thread(t, line.ID); got.ReplyDraft == nil || strings.ContainsAny(got.ReplyDraft.Body, "\x1b\x07‮") {
+	if got := f.thread(t, line.ID); got.ReplyDraft == nil || strings.ContainsAny(string(got.ReplyDraft.Body), "\x1b\x07‮") {
 		t.Errorf("body shown: %+v", got.ReplyDraft)
 	}
 	// A draft marked as the user's from outside is the user's as far as the agent goes: it

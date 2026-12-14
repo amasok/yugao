@@ -35,7 +35,7 @@ func TestFixCommitsOverMCP(t *testing.T) {
 	mustCall(t, f.cs, "list_threads", map[string]any{"change": id, "state": "all"}, &threads)
 	got := map[string]string{}
 	for _, fc := range threads.Threads[0].FixCommits {
-		got[fc.OID] = fc.Source + ":" + fc.Subject
+		got[fc.OID] = fc.Source + ":" + string(fc.Subject)
 	}
 	if got[byTrailer] != "trailer:fix: 四" || got[explicit] != "explicit:fix: 一" {
 		t.Fatalf("fix commits = %v", got)

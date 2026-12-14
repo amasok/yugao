@@ -52,9 +52,9 @@ func (q *fakeQuery) writes() *fakeReview { return &fakeReview{q: q} }
 // change is c as the domain has it (made from its overview on the first write).
 func (c *fakeChange) change() *review.Change {
 	if c.chg == nil {
-		c.chg = &review.Change{ID: review.ChangeID(c.ov.ID), BaseBranch: c.ov.Base, HeadBranch: c.ov.Head, BaseOID: c.ov.BaseOID,
+		c.chg = &review.Change{ID: review.ChangeID(c.ov.ID), BaseBranch: string(c.ov.Base), HeadBranch: string(c.ov.Head), BaseOID: c.ov.BaseOID,
 			HeadOID: c.ov.HeadOID, ReviewedOID: c.ov.ReviewedOID, Turn: review.Turn(c.ov.Turn), Round: c.ov.Round,
-			State: review.State(c.ov.State), Title: c.ov.Title, Body: c.ov.Body, CreatedBy: actor.Actor(c.ov.CreatedBy),
+			State: review.State(c.ov.State), Title: string(c.ov.Title), Body: string(c.ov.Body), CreatedBy: actor.Actor(c.ov.CreatedBy),
 			UpdatedAt: c.ov.UpdatedAt}
 	}
 	return c.chg
@@ -77,7 +77,7 @@ func (c *fakeChange) current() readmodel.Overview {
 		for i := len(c.rounds) - 1; i >= 0; i-- {
 			if r := c.rounds[i]; r.Closed() {
 				if r.ClosedBy == review.ClosedByRequest {
-					ov.LastRoundMessage, ov.LastRound = termsafe.String(r.Message), r.Number
+					ov.LastRoundMessage, ov.LastRound = termsafe.TextOf(r.Message), r.Number
 				}
 				break
 			}
@@ -124,7 +124,7 @@ func (w *fakeReview) update(by actor.Actor, op actor.Op, fn func() error) error 
 func (c *fakeChange) diffFiles() []anchor.File {
 	var out []anchor.File
 	for _, f := range c.diff.Files {
-		af := anchor.File{Path: f.Path}
+		af := anchor.File{Path: string(f.Path)}
 		for _, h := range f.Hunks {
 			af.Hunks = append(af.Hunks, anchor.Hunk{OldStart: h.OldStart, OldLines: h.OldLines, NewStart: h.NewStart, NewLines: h.NewLines})
 		}

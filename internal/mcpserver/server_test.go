@@ -400,10 +400,10 @@ func TestDiffShowsBidi(t *testing.T) {
 	found := false
 	for _, h := range d.Files[0].Hunks {
 		for _, l := range h.Lines {
-			if strings.ContainsRune(l.Text, '‮') {
+			if strings.ContainsRune(string(l.Text), '‮') {
 				t.Fatalf("raw U+202E: %q", l.Text)
 			}
-			found = found || strings.Contains(l.Text, "⟨U+202E⟩")
+			found = found || strings.Contains(string(l.Text), "⟨U+202E⟩")
 		}
 	}
 	if !found {
@@ -443,7 +443,7 @@ func TestDiffPages(t *testing.T) {
 			for _, h := range f.Hunks {
 				for _, l := range h.Lines {
 					if l.Kind == "add" {
-						lines = append(lines, l.Text)
+						lines = append(lines, string(l.Text))
 					}
 				}
 			}

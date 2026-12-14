@@ -9,13 +9,14 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The thread and response screens as views (#153 g).
 
 func localThreadModel() *Model {
 	says := func(body string) readmodel.Comment {
-		return readmodel.Comment{ID: "cm_" + body, Author: "user:tui", AuthorKind: "user", Body: body}
+		return readmodel.Comment{ID: "cm_" + body, Author: "user:tui", AuthorKind: "user", Body: termsafe.Text(body)}
 	}
 	m := diffModel([]readmodel.DiffFile{sampleFile()},
 		lineThread("th_first000001", "RIGHT", 3, 4, false, says("one"), says("two"), says("three")),
@@ -130,7 +131,7 @@ func TestThreadViewAskDraftedKeepsTheScreen(t *testing.T) {
 
 func ghThread(id string, line int, body string) readmodel.Thread {
 	th := lineThread(id, "RIGHT", line, line, false, readmodel.Comment{ID: "cm_" + id, Author: "github:rev", AuthorKind: "github",
-		Body: body, GitHub: &readmodel.CommentGitHub{Kind: "review_comment", Insider: true}})
+		Body: termsafe.Text(body), GitHub: &readmodel.CommentGitHub{Kind: "review_comment", Insider: true}})
 	th.Origin = string(review.OriginGitHub)
 	th.GitHub = &readmodel.ThreadGitHub{Subject: "line", CanReply: true}
 	return th

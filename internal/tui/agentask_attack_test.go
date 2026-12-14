@@ -75,7 +75,7 @@ func TestAskAttackGitHubReplyDraftIsUsers(t *testing.T) {
 	if err != nil || d == nil {
 		t.Fatalf("no reply draft: %v", err)
 	}
-	if d.Body != "3 にしました。理由は境界です" || d.WrittenBy != string(me) || d.AuthorKind != "user" || d.State != "draft" {
+	if d.Body != "3 にしました。理由は境界です" || string(d.WrittenBy) != string(me) || d.AuthorKind != "user" || d.State != "draft" {
 		t.Fatalf("draft = %+v", d)
 	}
 	if after := outboxCount(t, f); after != before {

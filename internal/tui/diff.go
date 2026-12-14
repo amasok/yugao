@@ -127,9 +127,9 @@ func (m *Model) rowsKey(f *readmodel.DiffFile) string {
 // threadPath is the path a thread points at now.
 func threadPath(th readmodel.Thread) string {
 	if th.Anchor.Current != nil {
-		return th.Anchor.Current.Path
+		return string(th.Anchor.Current.Path)
 	}
-	return th.Anchor.Path
+	return string(th.Anchor.Path)
 }
 
 type place struct {
@@ -192,7 +192,7 @@ func (d *diffState) build(m *Model) {
 	// at its lines.
 	if m.ov != nil && m.dview.rng.mode != app.RangeThread {
 		for _, th := range m.ov.Threads {
-			if th.Anchor != nil && threadPath(th) == f.Path {
+			if th.Anchor != nil && threadPath(th) == string(f.Path) {
 				ths = append(ths, th)
 			}
 		}
@@ -224,7 +224,7 @@ func (d *diffState) build(m *Model) {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ 見えない文字・向きを変える文字・改行などを含む (⟨U+202E⟩ のように見える形で出す)"})
 	}
 	if f.OldPath != "" {
-		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + f.OldPath + " → " + f.Path})
+		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + string(f.OldPath) + " → " + string(f.Path)})
 	}
 	if f.Binary {
 		rows = append(rows, row{kind: rowInfo, text: "バイナリ"})
@@ -330,7 +330,7 @@ func threadRows(th readmodel.Thread, fold bool, w int) []row {
 			head = spread(head, right, w-1)
 		}
 		rows = append(rows, row{kind: rowThread, thread: th.ID, head: i == 0, text: head})
-		for _, l := range wrap(c.Body, bar+"  ", w-1) {
+		for _, l := range wrap(string(c.Body), bar+"  ", w-1) {
 			rows = append(rows, row{kind: rowThread, thread: th.ID, text: l})
 		}
 	}
@@ -341,7 +341,7 @@ func threadRows(th readmodel.Thread, fold bool, w int) []row {
 			head = spread(cut(head, w-len(right)-2), right, w-1)
 		}
 		rows = append(rows, row{kind: rowThread, thread: th.ID, head: len(rows) == 0, text: head})
-		for _, l := range wrap(ghDraft(th).Body, bar+"  ", w-1) {
+		for _, l := range wrap(string(ghDraft(th).Body), bar+"  ", w-1) {
 			rows = append(rows, row{kind: rowThread, thread: th.ID, text: l})
 		}
 	}
@@ -370,7 +370,7 @@ func (m *Model) diffKeysBase() string {
 	if m.ov != nil && isTheirs(m.ov.BoardItem) {
 		keys += "  W GitHub に送る行の下書き"
 	}
-	if f := m.diffFile(); f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" {
+	if f := m.diffFile(); f != nil && !m.inRange() && isMarkdown(string(f.Path)) && f.Status != "deleted" {
 		keys += "  p プレビュー"
 	}
 	return keys + "  q 戻る"
@@ -381,13 +381,13 @@ func (m *Model) diffKeysBase() string {
 func (d *diffView) title(m *Model) string {
 	head := ""
 	if m.ov != nil {
-		head = m.ov.Head + " → " + m.ov.Base + "  " + m.rangeTitle()
+		head = string(m.ov.Head) + " → " + string(m.ov.Base) + "  " + m.rangeTitle()
 	}
 	f := m.diffFile()
 	if f == nil {
 		return head
 	}
-	return spread(head, f.Path+" ("+itoa(d.file+1)+"/"+itoa(len(m.shown().Files))+")", max(m.width, 20)-1)
+	return spread(head, string(f.Path)+" ("+itoa(d.file+1)+"/"+itoa(len(m.shown().Files))+")", max(m.width, 20)-1)
 }
 
 func (d *diffView) lines(m *Model, w, room int) []string {
@@ -456,7 +456,7 @@ func renderRow(r row, cursor, selected bool, w int) string {
 		case "del":
 			sign = "-"
 		}
-		text := fit(num(r.line.Old)+" "+num(r.line.New)+" "+sign+" "+expandTabs(r.line.Text), w-1)
+		text := fit(num(r.line.Old)+" "+num(r.line.New)+" "+sign+" "+expandTabs(string(r.line.Text)), w-1)
 		switch {
 		case selected:
 			text = stSelect.Render(text)
@@ -665,11 +665,11 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 		if left {
 			return "", "", 0, 0, "前回からの範囲では、消した行にはコメントを付けられません (R で全体に)"
 		}
-		if !m.inWholeDiff(f.Path, start, line) {
+		if !m.inWholeDiff(string(f.Path), start, line) {
 			return "", "", 0, 0, "この行は変更全体の差分の中にないので、コメントを付けられません (R で全体に)"
 		}
 	}
-	return f.Path, side, start, line, ""
+	return string(f.Path), side, start, line, ""
 }
 
 // pickLines are the lines the diff's cursor picks (c's and A's): the line under the
@@ -721,7 +721,7 @@ func (m *Model) inWholeDiff(path string, start, line int) bool {
 		return false
 	}
 	for _, f := range m.diff.Files {
-		if f.Path != path {
+		if string(f.Path) != path {
 			continue
 		}
 		for _, h := range f.Hunks {
@@ -768,15 +768,15 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 		if sd == m.diff {
 			add, del = m.fileStat(i)
 		}
-		p := f.Path
+		p := string(f.Path)
 		if f.OldPath != "" {
-			p = f.OldPath + " → " + f.Path
+			p = string(f.OldPath) + " → " + string(f.Path)
 		}
 		extra := "+" + itoa(add) + " -" + itoa(del)
 		if f.Binary {
 			extra = "バイナリ"
 		}
-		if n := m.unresolvedIn(f.Path); n > 0 {
+		if n := m.unresolvedIn(string(f.Path)); n > 0 {
 			extra += "  未解決 " + itoa(n)
 		}
 		line := spread("  "+statusLetter(f.Status)+" "+p, extra, w-1)

@@ -453,7 +453,7 @@ func TestGitHubLangImportAndFindWithJapaneseHeadings(t *testing.T) {
 		found := false
 		wantPrefix := "2 にしました\n\n修正: [" + fix[:7] + "]("
 		for _, c := range got.Comments {
-			if c.Author == "github:me" && strings.HasPrefix(c.Body, wantPrefix) {
+			if c.Author == "github:me" && strings.HasPrefix(string(c.Body), wantPrefix) {
 				found = true
 			}
 		}

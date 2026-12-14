@@ -235,7 +235,7 @@ func TestAskDraftLocal(t *testing.T) {
 		return strings.Contains(s, "r 返信") && !strings.Contains(s, "エージェントの答え")
 	})
 	got, err = f.tui.Query.Thread(ctx, me, string(th.ID))
-	if err != nil || len(got.Comments) != 2 || got.Comments[1].Body != "こう返すとよい" || got.Comments[1].Author != string(me) {
+	if err != nil || len(got.Comments) != 2 || got.Comments[1].Body != "こう返すとよい" || string(got.Comments[1].Author) != string(me) {
 		t.Fatalf("thread = %+v, %v", got, err)
 	}
 }

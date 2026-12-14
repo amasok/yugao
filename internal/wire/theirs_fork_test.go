@@ -20,21 +20,21 @@ func (w *theirsFixture) heads(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := []string{d.Head}
+	out := []string{string(d.Head)}
 	list, err := w.s.Query.Changes(ctx, agent)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range list {
 		if c.PRNumber == 2 {
-			out = append(out, c.Head)
+			out = append(out, string(c.Head))
 		}
 	}
 	md, err := w.openMCP(t).Query.Detail(ctx, mcp, "pr:2")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return append(out, md.Head)
+	return append(out, string(md.Head))
 }
 
 func wantHeads(t *testing.T, got []string, want string) {

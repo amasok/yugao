@@ -7,10 +7,11 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 func item(id, head, turn, state string, updated time.Time) readmodel.BoardItem {
-	return readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: id, Head: head, Base: "main", Turn: turn, State: state, Title: head},
+	return readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: id, Head: termsafe.Text(head), Base: "main", Turn: turn, State: state, Title: termsafe.Text(head)},
 		UpdatedAt: updated}
 }
 

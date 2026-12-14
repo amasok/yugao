@@ -43,7 +43,7 @@ func TestRunMakesTheReviews(t *testing.T) {
 		t.Fatalf("%d changes, want %d: %+v", len(items), len(wants), items)
 	}
 	for _, it := range items {
-		w, ok := wants[it.Head]
+		w, ok := wants[string(it.Head)]
 		if !ok {
 			t.Errorf("unexpected change %s", it.Head)
 			continue

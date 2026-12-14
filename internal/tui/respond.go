@@ -457,7 +457,7 @@ func (ss *sendView) key(m *Model, s string) tea.Cmd {
 		if m.ov != nil {
 			for _, th := range m.ov.Threads {
 				if d := th.Draft(); th.ID == it.ThreadID && d != nil {
-					body = d.Body
+					body = string(d.Body)
 				}
 			}
 		}

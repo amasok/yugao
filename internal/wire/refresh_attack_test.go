@@ -138,8 +138,8 @@ func TestAttackRefreshConcurrent(t *testing.T) {
 			t.Errorf("%s: not outdated and no current position: %+v", id, a)
 			continue
 		}
-		was := fileLines(r, a.CommitOID, a.Path)[a.Line-1]
-		now := fileLines(r, "feat/x", a.Current.Path)
+		was := fileLines(r, a.CommitOID, string(a.Path))[a.Line-1]
+		now := fileLines(r, "feat/x", string(a.Current.Path))
 		if a.Current.Line < 1 || a.Current.Line > len(now) || now[a.Current.Line-1] != was {
 			t.Errorf("%s: pointed at %q on %s, now at line %d of head", id, was, a.CommitOID[:7], a.Current.Line)
 		}

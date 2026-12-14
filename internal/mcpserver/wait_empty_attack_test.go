@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // #42 (13): threads is [] not null on a closed change, and after fitWait cut it.
@@ -28,7 +29,7 @@ func TestAttackWaitClosedEmptyThreadsJSON(t *testing.T) {
 // fitWait that cuts every thread (none needs the agent, or none fits) leaves [] in the JSON.
 func TestAttackFitWaitNeverNull(t *testing.T) {
 	t.Parallel()
-	long := strings.Repeat("あ", 20000)
+	long := termsafe.Text(strings.Repeat("あ", 20000))
 	for _, needs := range []bool{false, true} {
 		var res readmodel.WaitResult
 		res.Status, res.NextAction = "your_turn", "n"

@@ -261,7 +261,7 @@ func (m *Model) noticeNew(items []readmodel.BoardItem) {
 		}
 		n := it.GH.NewComments
 		if before := m.gh.lastNew[it.ID]; m.gh.seen && n > before {
-			m.banner = "PR #" + itoa(it.PRNumber) + " に新しい指摘が " + itoa(n-before) + " 件 ─ " + it.Head
+			m.banner = "PR #" + itoa(it.PRNumber) + " に新しい指摘が " + itoa(n-before) + " 件 ─ " + string(it.Head)
 		}
 		m.gh.lastNew[it.ID] = n
 	}
@@ -338,7 +338,7 @@ func (m *Model) selectable() []readmodel.Thread {
 
 // ghLogin is the login of a GitHub comment's writer ("github:octocat" → "octocat").
 func ghLogin(c readmodel.Comment) string {
-	return strings.TrimPrefix(c.Author, "github:")
+	return strings.TrimPrefix(string(c.Author), "github:")
 }
 
 // ghWhere is a GitHub thread's place: "map.go:42", "map.go" (on the file), "会話".
@@ -349,7 +349,7 @@ func ghWhere(th readmodel.Thread) string {
 	case th.GitHub.Subject == string(review.SubjectConversation):
 		return "会話"
 	case th.Anchor == nil:
-		p := th.GitHub.Path
+		p := string(th.GitHub.Path)
 		if i := strings.LastIndexByte(p, '/'); i >= 0 {
 			p = p[i+1:]
 		}
@@ -537,7 +537,10 @@ func ciWords(c readmodel.PRChecks) string {
 	case "FAILURE", "ERROR":
 		s := "✗ 失敗 " + itoa(len(c.Failing))
 		if len(c.Failing) > 0 {
-			names := c.Failing
+			var names []string
+			for _, n := range c.Failing {
+				names = append(names, string(n))
+			}
 			if len(names) > 3 {
 				names = append(names[:3:3], "…")
 			}
@@ -565,7 +568,7 @@ func (m *Model) headWords() (string, string) {
 	s := "GitHub " + shortOID(h.GitHubOID) + " ・ 手元 " + shortOID(h.LocalOID)
 	// Where to run git: the work tree with the branch (checked to point back), else the
 	// branch's name.
-	where := m.ov.Head + " を取り出した作業ツリー"
+	where := string(m.ov.Head) + " を取り出した作業ツリー"
 	if h.Worktree != "" {
 		where = termsafe.Visible(h.Worktree)
 	}
@@ -627,9 +630,9 @@ func (m *Model) ghLines(o *overviewView, w int) []string {
 		state := "   状態     " + prStateWord(pr)
 		for _, r := range pr.Reviewers {
 			if r.State != "" {
-				state += " ・ " + reviewWord(r.State) + " (○ github:" + r.Login + ")"
+				state += " ・ " + reviewWord(r.State) + " (○ github:" + string(r.Login) + ")"
 			} else if r.Requested {
-				state += " ・ 依頼中 (○ github:" + r.Login + ")"
+				state += " ・ 依頼中 (○ github:" + string(r.Login) + ")"
 			}
 		}
 		body = append(body, cut(state, w), cut("   CI       "+ciWords(pr.Checks), w))

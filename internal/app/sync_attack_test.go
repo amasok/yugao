@@ -238,10 +238,10 @@ func TestSyncAttackHostileText(t *testing.T) {
 	for _, th := range ov.Threads {
 		for _, c := range th.Comments {
 			seen++
-			if strings.ContainsAny(c.Body, bad) || strings.ContainsAny(c.Author, bad) {
+			if strings.ContainsAny(string(c.Body), bad) || strings.ContainsAny(string(c.Author), bad) {
 				t.Errorf("uncleaned: %q by %q", c.Body, c.Author)
 			}
-			if !strings.HasPrefix(c.Author, "github:") || !c.External {
+			if !strings.HasPrefix(string(c.Author), "github:") || !c.External {
 				t.Errorf("not GitHub's: %+v", c)
 			}
 			if c.Author == "github:sneaky[bot]" && c.GitHub != nil && c.GitHub.AuthorType == "Bot" {

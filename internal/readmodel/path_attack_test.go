@@ -27,7 +27,7 @@ func TestAttackPathLineBreaks(t *testing.T) {
 	if th.Anchor == nil || th.Anchor.Path != shown {
 		t.Errorf("thread anchor = %+v", th.Anchor)
 	}
-	for _, p := range []string{d.Path, d.OldPath, s.Path, s.OldPath} {
+	for _, p := range []string{string(d.Path), string(d.OldPath), string(s.Path), string(s.OldPath)} {
 		if strings.ContainsAny(p, "\n\r\t") {
 			t.Errorf("a line break is left: %+q", p)
 		}

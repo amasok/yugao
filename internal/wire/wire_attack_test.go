@@ -867,7 +867,7 @@ func TestAttackAnchorsAgainstTheDiff(t *testing.T) {
 	}
 	paths := map[string]bool{}
 	for _, f := range d.Files {
-		paths[f.Path] = true
+		paths[string(f.Path)] = true
 	}
 	for _, p := range []string{"two.go", "ins.go", "gone.go", "added.go", "newer name.go", "bin.dat", "empty.txt", "mode.sh"} {
 		if !paths[p] {
@@ -952,7 +952,7 @@ func TestAttackAnchorsAgainstTheDiff(t *testing.T) {
 			}
 			if err == nil && tc.in.Path != "" {
 				v, _ := s.Query.Thread(ctx, agent, string(th.ID))
-				if v.Anchor == nil || v.Anchor.Path != tc.in.Path || v.Anchor.CommitOID != c.HeadOID {
+				if v.Anchor == nil || string(v.Anchor.Path) != tc.in.Path || v.Anchor.CommitOID != c.HeadOID {
 					t.Errorf("anchor = %+v", v.Anchor)
 				}
 			}

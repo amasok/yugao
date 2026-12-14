@@ -11,13 +11,14 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // hunk is a hunk of n added lines, each of the text given.
 func hunk(start, n int, prefix string) readmodel.DiffHunk {
 	h := readmodel.DiffHunk{NewStart: start, NewLines: n}
 	for i := range n {
-		h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "add", New: start + i, Text: fmt.Sprintf("%s %04d %s", prefix, i, strings.Repeat("x", 40))})
+		h.Lines = append(h.Lines, readmodel.DiffLine{Kind: "add", New: start + i, Text: termsafe.Text(fmt.Sprintf("%s %04d %s", prefix, i, strings.Repeat("x", 40)))})
 	}
 	return h
 }
@@ -36,7 +37,7 @@ func TestPageNeverShowsAFileWithoutItsHunks(t *testing.T) {
 	for _, f := range files {
 		for _, h := range f.Hunks {
 			for _, l := range h.Lines {
-				want = append(want, f.Path+":"+l.Text)
+				want = append(want, string(f.Path+":"+l.Text))
 			}
 		}
 	}
@@ -60,7 +61,7 @@ func TestPageNeverShowsAFileWithoutItsHunks(t *testing.T) {
 				}
 				for _, h := range f.Hunks {
 					for _, l := range h.Lines {
-						got = append(got, f.Path+":"+l.Text)
+						got = append(got, string(f.Path+":"+l.Text))
 					}
 				}
 			}
@@ -79,7 +80,7 @@ func TestPageNeverShowsAFileWithoutItsHunks(t *testing.T) {
 // that need the agent, or none, and says so.
 func TestFitWait(t *testing.T) {
 	t.Parallel()
-	long := strings.Repeat("あ", 20000) // 60 KB
+	long := termsafe.Text(strings.Repeat("あ", 20000)) // 60 KB
 	th := func(id string, needs bool) readmodel.Thread {
 		return readmodel.Thread{ID: id, State: "open", NeedsAgent: needs, Comments: []readmodel.Comment{{Body: long}}}
 	}

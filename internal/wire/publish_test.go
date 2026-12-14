@@ -182,7 +182,7 @@ func (f *pubFixture) changeState(t *testing.T) review.Change {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return review.Change{State: review.State(sum.State), PRNumber: sum.PRNumber, PRURL: sum.PRURL}
+	return review.Change{State: review.State(sum.State), PRNumber: sum.PRNumber, PRURL: string(sum.PRURL)}
 }
 
 func creates(f *pubFixture) int { return len(f.pulls.Creates()) }

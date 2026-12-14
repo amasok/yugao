@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 const (
@@ -297,10 +298,11 @@ func cutLine(l readmodel.DiffLine) readmodel.DiffLine {
 	if len(l.Text) <= maxLineText {
 		return l
 	}
-	t := l.Text[:maxLineText]
+	t := string(l.Text)[:maxLineText]
 	for len(t) > 0 && !utf8.ValidString(t) {
 		t = t[:len(t)-1]
 	}
-	l.Text = t + cutMark
+	// The head of a Text, cut at a character's edge, is still safe: TextOf changes nothing.
+	l.Text = termsafe.TextOf(t + cutMark)
 	return l
 }

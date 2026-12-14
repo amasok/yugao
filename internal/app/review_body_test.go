@@ -255,7 +255,7 @@ func TestAttackEmptyConversationAfterSend(t *testing.T) {
 	conv := w.convOf(t, id)
 	found := false
 	for _, cm := range conv.Comments {
-		if strings.Contains(cm.Body, "送った本文") && !cm.Draft {
+		if strings.Contains(string(cm.Body), "送った本文") && !cm.Draft {
 			found = true
 		}
 	}
