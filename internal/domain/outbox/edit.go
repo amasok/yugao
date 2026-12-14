@@ -107,7 +107,8 @@ var (
 )
 
 // CheckEdit is nil when p is of a rewrite's form: a pull request, at least one field set,
-// a field not set empty, a title GitHub takes, a body within MaxSentBody of UTF-8, the
+// a field not set empty, a title GitHub takes, a body within MaxSentBody of UTF-8 (and
+// befores of UTF-8 within the copy's bounds), the
 // after of each field set not its before, a writer.
 func CheckEdit(p EditPayload) error {
 	switch {
@@ -118,6 +119,9 @@ func CheckEdit(p EditPayload) error {
 	case p.SetTitle && review.ValidateTitle(p.AfterTitle) != nil:
 		return ErrBadEdit
 	case p.SetBody && (len(p.AfterBody) > MaxSentBody || !utf8.ValidString(p.AfterBody)):
+		return ErrBadEdit
+	case p.SetTitle && (len(p.BeforeTitle) > review.MaxSnapshotTitleBytes || !utf8.ValidString(p.BeforeTitle)),
+		p.SetBody && (len(p.BeforeBody) > MaxSentBody || !utf8.ValidString(p.BeforeBody)):
 		return ErrBadEdit
 	case p.ProposedBy == "" || len(p.ProposedBy) > 200:
 		return ErrBadEdit

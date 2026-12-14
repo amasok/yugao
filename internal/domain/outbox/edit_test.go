@@ -125,14 +125,18 @@ func TestNewEditApproval(t *testing.T) {
 		"nothing set": func(p *EditPayload) {
 			*p = EditPayload{Owner: "o", Name: "n", Number: 1, PRNodeID: "P", ProposedBy: "agent:cli"}
 		},
-		"title unset with text": func(p *EditPayload) { p.SetTitle = false },
-		"body unset with text":  func(p *EditPayload) { p.SetBody = false },
-		"title not changed":     func(p *EditPayload) { p.AfterTitle = p.BeforeTitle },
-		"body not changed":      func(p *EditPayload) { p.AfterBody = p.BeforeBody },
-		"bad title":             func(p *EditPayload) { p.AfterTitle = "a\nb" },
-		"body too long":         func(p *EditPayload) { p.AfterBody = strings.Repeat("a", MaxSentBody+1) },
-		"body not UTF-8":        func(p *EditPayload) { p.AfterBody = "a\xff" },
-		"no writer":             func(p *EditPayload) { p.ProposedBy = "" },
+		"title unset with text":  func(p *EditPayload) { p.SetTitle = false },
+		"body unset with text":   func(p *EditPayload) { p.SetBody = false },
+		"title not changed":      func(p *EditPayload) { p.AfterTitle = p.BeforeTitle },
+		"body not changed":       func(p *EditPayload) { p.AfterBody = p.BeforeBody },
+		"bad title":              func(p *EditPayload) { p.AfterTitle = "a\nb" },
+		"body too long":          func(p *EditPayload) { p.AfterBody = strings.Repeat("a", MaxSentBody+1) },
+		"body not UTF-8":         func(p *EditPayload) { p.AfterBody = "a\xff" },
+		"no writer":              func(p *EditPayload) { p.ProposedBy = "" },
+		"before body too long":   func(p *EditPayload) { p.BeforeBody = strings.Repeat("a", MaxSentBody+1) },
+		"before body not UTF-8":  func(p *EditPayload) { p.BeforeBody = "a\xff" },
+		"before title too long":  func(p *EditPayload) { p.BeforeTitle = strings.Repeat("a", 4*256+1) },
+		"before title not UTF-8": func(p *EditPayload) { p.BeforeTitle = "a\xff" },
 	} {
 		b := a
 		change(&b.Edit)

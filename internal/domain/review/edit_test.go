@@ -59,6 +59,31 @@ func TestCanonBody(t *testing.T) {
 	}
 }
 
+// Markers nested to cost a round each are taken out a bounded number of times: the body
+// is then not read as canonical (a proposal of it is refused), and nothing in what is
+// left reads as a marker; it does not take long.
+func TestCanonBodyBoundsNestedMarkers(t *testing.T) {
+	nested := "<!-- yugao:op=x -->"
+	for len(nested) < MaxDescriptionBytes-64 {
+		nested = "<!" + nested + "-- yugao:op=x -->"
+	}
+	start := time.Now()
+	s, ok := CanonBodyOK(nested)
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("took %v", d)
+	}
+	if ok || strings.Contains(s, "<") || markerRE.MatchString(s) {
+		t.Errorf("ok %v, %q…", ok, s[:min(len(s), 80)])
+	}
+	if _, err := ApplyEdit(nil, nil, &nested, actor.AgentCLI, snapOf("題", "前"), editAt, safeForTest); !errors.Is(err, ErrEditUnsafe) {
+		t.Errorf("ApplyEdit of nested markers: %v", err)
+	}
+	// A few levels come out whole.
+	if s, ok := CanonBodyOK("<!<!-- yugao:op=x -->-- yugao:op=y -->本文"); !ok || s != "本文" {
+		t.Errorf("two levels: %q %v", s, ok)
+	}
+}
+
 func TestCopyPRText(t *testing.T) {
 	title, body, cut := CopyPRText("  題\r\n ", "a\r\nb\rc  ")
 	if title != "  題\n " || body != "a\nb\rc  " || cut {

@@ -73,17 +73,34 @@ func StripOwnMarkers(body string) string { return exactMarkerRE.ReplaceAllString
 func OwnMarkers(body string) []string { return exactMarkerRE.FindAllString(body, -1) }
 
 // CanonBody is a pull request's body as a proposal and the copy are compared and shown
-// (design.md 4.4): without anything that reads as a marker (taken out again until none is
-// left, so that taking one out does not make another), without the white space at its end.
+// (design.md 4.4): without anything that reads as a marker (taken out again so that taking
+// one out does not make another), without the white space at its end. See CanonBodyOK.
 func CanonBody(b string) string {
-	for {
+	s, _ := CanonBodyOK(b)
+	return s
+}
+
+// maxStripRounds is how many times the markers are taken out again: markers nested
+// deeper than this (made to cost time, each round taking out one level) are not read.
+const maxStripRounds = 8
+
+// CanonBodyOK is CanonBody and whether the markers came out within maxStripRounds. When
+// they did not (ok false: a body made to nest them), every "<" is taken out as well, so
+// that nothing reads as a marker; a proposal of such a body is refused (ApplyEdit).
+func CanonBodyOK(b string) (string, bool) {
+	ok := false
+	for range maxStripRounds {
 		s := StripMarkers(StripOwnMarkers(b))
 		if s == b {
+			ok = true
 			break
 		}
 		b = s
 	}
-	return strings.TrimRight(b, " \t\r\n")
+	if !ok {
+		b = strings.ReplaceAll(b, "<", "")
+	}
+	return strings.TrimRight(b, " \t\r\n"), ok
 }
 
 // CopyPRText is GitHub's title and body (raw, as read) as the sync copies them
@@ -172,11 +189,11 @@ func ApplyEdit(cur *PREdit, title, body *string, by actor.Actor, snap PRSnapshot
 		}
 	}
 	if body != nil {
-		b := CanonBody(NormalizeNL(*body))
+		b, canon := CanonBodyOK(NormalizeNL(*body))
 		if err := ValidateDescription(b); err != nil {
 			return PREdit{}, err
 		}
-		if safe == nil || !safe(b) {
+		if !canon || safe == nil || !safe(b) {
 			return PREdit{}, ErrEditUnsafe
 		}
 		out.Body, out.SeenBody = nil, ""
