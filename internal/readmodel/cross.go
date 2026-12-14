@@ -155,24 +155,38 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 		SyncedAt:       c.SyncedAt,
 		HandedOffAt:    c.HandedOffAt,
 	}
-	switch {
-	case r.OpsFailed > 0:
-		r.Mark = MarkFailed
-	case r.OpsHeld > 0:
-		r.Mark = MarkHeld
-	case r.OpsPending > 0:
-		r.Mark = MarkSending
-	default:
-		switch review.BoardGroup(r.State, r.Turn, r.PRState) {
-		case review.GroupUser:
-			r.Mark = MarkUser
-		case review.GroupPRClosed:
-			r.Mark = MarkPRClosed
-		default:
-			r.Mark = MarkAgent
-		}
-	}
+	r.Mark = MarkOf(c)
 	return r
+}
+
+// MarkOf is the mark of change c's row in the cross-repo view (its values checked as
+// CrossRowOf checks them): the one place the marks are decided (approval-list design.md 4.1).
+func MarkOf(c review.CrossChange) string {
+	switch {
+	case count(c.OpsFailed) > 0:
+		return MarkFailed
+	case count(c.OpsHeld) > 0:
+		return MarkHeld
+	case count(c.OpsPending) > 0:
+		return MarkSending
+	}
+	state := oneOf(c.State, false, "open", "published")
+	turn := oneOf(c.Turn, false, "user", "agent")
+	pr := oneOf(c.PRState, true, review.PROpen, review.PRClosed, review.PRMerged)
+	switch review.BoardGroup(state, turn, pr) {
+	case review.GroupUser:
+		return MarkUser
+	case review.GroupPRClosed:
+		return MarkPRClosed
+	default:
+		return MarkAgent
+	}
+}
+
+// NeedsYou reports whether a row of mark is one to open in the TUI (● あなたの番, ⏸ 保留,
+// ✗ 失敗): those status counts in totals.needs_you.
+func NeedsYou(mark string) bool {
+	return mark == MarkUser || mark == MarkHeld || mark == MarkFailed
 }
 
 // SortCrossRows orders rows as the view shows them (8.1): by their marks, rows with

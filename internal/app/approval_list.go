@@ -1,0 +1,212 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// ApprovalList reads the approvals waiting across the registration, or in one repository
+// (`yugao approval list`, MCP list_approvals; openspec/changes/approval-list design.md).
+// It only reads the stores (no git, no GitHub, no key, no writer): whether a screen opens
+// is told as far as the store tells (checked_git false).
+type ApprovalList struct {
+	mode    string
+	repos   ApprovalListRepos
+	clock   Clock
+	allWait time.Duration
+}
+
+// ApprovalListRepos are the repositories a list reads: the registration, or the one
+// repository it runs in.
+type ApprovalListRepos interface {
+	// Load reads the registration, its entries narrowed to the one repo names ("" all):
+	// a registration key, a name no other entry has, or a scope (owner/name, any case).
+	// It refuses repo with ErrStatusRepoUnknown, ErrStatusRepoAmbiguous or
+	// ErrScopeDuplicated before any store is read.
+	Load(ctx context.Context, repo string) (ApprovalListLoad, error)
+}
+
+// ApprovalListLoad is a registration as the list reads it.
+type ApprovalListLoad struct {
+	Entries []ApprovalListEntry
+	// Note is about the registration ("" when none): it cannot be used, or the repository
+	// the list runs in is not registered.
+	Note termsafe.Text
+	// Unscoped is how many entries have no owner/name.
+	Unscoped int
+}
+
+// ApprovalListEntry is one repository of the list. Nothing of where it is goes out: the
+// store is read through Store only.
+type ApprovalListEntry struct {
+	Scope string // its owner/name ("" when it has none to show)
+	// Status is why it is not read (readmodel.CrossMissing, CrossDuplicate, ...: "" when
+	// it is), Reason in words of a fixed set.
+	Status string
+	Reason termsafe.Text
+	Bare   bool
+	Store  ApprovalCandidateStore // nil when Status is set
+}
+
+// ApprovalCandidateStore reads one store's candidates. An error of the store is a
+// *StoreStateError in words of a fixed set (it never carries a path); ctx's are returned
+// as they are.
+type ApprovalCandidateStore interface {
+	ApprovalCandidates(ctx context.Context, max int) (review.ApprovalCandidates, error)
+}
+
+// ErrScopeDuplicated is --repo naming a scope registered more than once.
+var ErrScopeDuplicated = i18n.Errorf(tScopeDuplicated)
+
+// approvalListWait bounds one list (design.md 3 章).
+const approvalListWait = 20 * time.Second
+
+// NewApprovalList reads the approvals of repos; mode is readmodel.StatusFolder or
+// StatusRepo.
+func NewApprovalList(mode string, repos ApprovalListRepos, clock Clock) *ApprovalList {
+	return &ApprovalList{mode: mode, repos: repos, clock: clock, allWait: approvalListWait}
+}
+
+// List is the list (of the one repository repoFilter names, "" all). A repository that
+// cannot be read is a row of repos; the others are still read. Only a refused repoFilter
+// or ctx's end is an error.
+func (a *ApprovalList) List(ctx context.Context, repoFilter string) (readmodel.ApprovalList, error) {
+	if repoFilter != "" && a.mode != readmodel.StatusFolder {
+		return readmodel.ApprovalList{}, ErrStatusRepoInRepo
+	}
+	load, err := a.repos.Load(ctx, repoFilter)
+	if err != nil {
+		return readmodel.ApprovalList{}, err
+	}
+	all, cancel := context.WithTimeout(ctx, a.allWait)
+	defer cancel()
+	var items []readmodel.ApprovalItem
+	var repos []readmodel.ApprovalListRepo
+	for _, e := range load.Entries {
+		row := readmodel.ApprovalListRepo{Scope: termsafe.Visible(e.Scope), Status: readmodel.CrossOK, Bare: e.Bare}
+		got, err := a.read(all, e)
+		if err != nil {
+			if ctx.Err() != nil {
+				return readmodel.ApprovalList{}, ctx.Err()
+			}
+			row.Status, row.Reason = readmodel.CrossUnreadable, termsafe.TextOf(tListUnreadable.In(i18n.Default()))
+			var se *StoreStateError
+			switch {
+			case errors.As(err, &se) && (e.Status != "" || all.Err() == nil):
+				row.Status, row.Reason = se.Status, se.Reason
+			case all.Err() != nil:
+				row.Reason = termsafe.TextOf(tListTimedOut.In(i18n.Default()))
+			}
+			repos = append(repos, row)
+			continue
+		}
+		row.Approvals, row.More = len(got.items), got.more
+		items = append(items, got.items...)
+		repos = append(repos, row)
+	}
+	return readmodel.ApprovalListOf(a.mode, a.clock.Now(), load.Note, items, repos, load.Unscoped), nil
+}
+
+// listed is what was read of one repository.
+type listed struct {
+	items []readmodel.ApprovalItem
+	more  int
+}
+
+// read reads entry e: its items, or why it was not read.
+func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, error) {
+	var out listed
+	if e.Status != "" {
+		return out, &StoreStateError{Status: e.Status, Reason: e.Reason}
+	}
+	if e.Store == nil {
+		return out, &StoreStateError{Status: readmodel.CrossUnreadable, Reason: termsafe.TextOf(tListUnreadable.In(i18n.Default()))}
+	}
+	if err := ctx.Err(); err != nil {
+		return out, err
+	}
+	cands, err := e.Store.ApprovalCandidates(ctx, review.MaxApprovalCandidates)
+	if err != nil {
+		return out, err
+	}
+	if err := ctx.Err(); err != nil {
+		return out, err
+	}
+	out.more = int(min(max(cands.More, 0), 1<<31-1))
+	for _, cd := range cands.Changes {
+		its, err := approvalItems(e, cd)
+		if err != nil {
+			return listed{}, err
+		}
+		out.items = append(out.items, its...)
+	}
+	return out, nil
+}
+
+// approvalItems are the screens of candidate cd the user is to approve (design.md 4.1):
+// one's own change on a row ●, ⏸ or ✗ of the cross-repo view, another person's open change
+// of the same marks; none else.
+func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate) ([]readmodel.ApprovalItem, error) {
+	id, err := review.ParseChangeID(cd.ID)
+	if err != nil {
+		return nil, err
+	}
+	c := review.Change{ID: id, Role: review.Role(cd.Role), State: review.State(cd.State),
+		Turn: review.Turn(cd.Turn), HeadOID: cd.HeadOID}
+	switch {
+	case c.Role == review.RoleMine:
+	case c.IsTheirs() && c.State == review.StateOpen:
+	default:
+		return nil, nil
+	}
+	mark := readmodel.MarkOf(review.CrossChange{ID: cd.ID, Turn: cd.Turn, State: cd.State, PRState: cd.PRState,
+		OpsPending: cd.OpsPending, OpsHeld: cd.OpsHeld, OpsFailed: cd.OpsFailed})
+	if !readmodel.NeedsYou(mark) {
+		return nil, nil
+	}
+	s := candidateOps(cd)
+	pr := prSeen{synced: cd.PRSynced, state: cd.PRState, headOID: cd.PRHeadOID, syncedAt: cd.PRSyncedAt}
+	since := cd.HandedOffAt
+	if since.IsZero() {
+		since = cd.CreatedAt
+	}
+	var out []readmodel.ApprovalItem
+	for _, g := range gatesOf(c, s, pr) {
+		in := readmodel.ApprovalItemIn{Scope: e.Scope, Bare: e.Bare, ChangeID: cd.ID, Kind: g.kind, Summary: cd.Title,
+			CreatedBy: cd.CreatedBy, CreatedAt: since, AsOf: g.asOf}
+		if g.err != nil {
+			why, err := whyNot(g.err)
+			if err != nil {
+				return nil, err
+			}
+			in.WhyNot = why
+			if len(in.WhyNot) == 0 {
+				in.WhyNot = []string{tListUnreadable.In(i18n.Default())}
+			}
+		}
+		out = append(out, readmodel.ApprovalItemOf(in))
+	}
+	return out, nil
+}
+
+// candidateOps is the state of cd's operations as the store counted them: whether the
+// latest approval has a held or a failed one (a screen opens to approve again; counted
+// over all of them, not only the states read), whether one blocks, and whether one is
+// unfinished.
+func candidateOps(cd review.ApprovalCandidate) opsState {
+	s := opsState{blocking: cd.Blocking, counted: cd.Unfinished > 0}
+	if cd.OpsHeld > 0 {
+		s.latest = append(s.latest, outbox.Op{State: outbox.Held})
+	}
+	if cd.OpsFailed > 0 {
+		s.latest = append(s.latest, outbox.Op{State: outbox.Failed})
+	}
+	return s
+}

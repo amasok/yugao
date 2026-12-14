@@ -172,6 +172,19 @@ func stdioTerminal() bool {
 	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
 }
 
+// openApprovalList is the list of approvals of the current directory: the registered
+// repositories outside a repository, the one repository inside; their stores only read
+// (openspec/changes/approval-list design.md 1・3 章).
+func openApprovalList(e env.Env) func(ctx context.Context) (*app.ApprovalList, error) {
+	return func(ctx context.Context) (*app.ApprovalList, error) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		return wire.OpenApprovalList(ctx, dir, wire.WithEnv(e))
+	}
+}
+
 // decideLang decides the display language once, before the commands are made (cobra
 // runs no PersistentPreRunE for --help and for wrong arguments, and the help's text is
 // needed when the commands are made): YUGAO_LANG, then config.toml's [ui] language, then
@@ -227,6 +240,7 @@ out of time.`,
 	root.AddCommand(cli.StatusCommand(openStatus(e)))
 	root.AddCommand(cli.ApprovalCommand(openApproval(e)))
 	root.AddCommand(cli.ReposCommand(openRepos(e), stdioTerminal))
+	cli.AddApprovalList(root, openApprovalList(e))
 	root.Args, root.RunE = cobra.NoArgs, runTUI(e) // `yugao` alone opens the TUI
 	root.AddCommand(tuiCommand(e))
 	root.AddCommand(mcpCommand(e))
