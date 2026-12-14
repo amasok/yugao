@@ -49,6 +49,18 @@ TUI は、つながらない、`gh` がない・ログインしていない、pu
 - **WHEN** `start_review` のあとに `git remote set-url origin` で別の `owner/name` を指すようにして、概要で `P` を押す
 - **THEN** 「remote が始めたときと違います」と出し、確認の画面を開かない
 
+### Requirement: 承認の base は GitHub の base と照らし合わせる
+yugao は、確認の画面を開くときと push を送る直前に、承認の base (remote 追跡の ref。refspec のない bare ではローカルの base のブランチ) が GitHub にあるかを確かめる (MUST)。GitHub の base と同じか、手元の git でその祖先なら通し、GitHub の base が手元にないときは GitHub にその base のコミットがあるかを問い合わせる。手元の base に GitHub にないコミットがあれば、画面を開かず (送る前なら push を `held` にして)、`git fetch` して手元の base を GitHub の base に合わせるよう案内する。GitHub を読めないときは画面を開かず、送る前なら `pending` のまま次に確かめ直す。
+根拠: 実装で書く (ADR 0100。差分・コミットの一覧・オブジェクトの確かめ・承認の指紋は base..head だけを見るが、push は base の GitHub にないコミットも送るため)
+
+#### Scenario: 手元の base にだけコミットがある
+- **WHEN** refspec のない bare の worktree で、手元の `main` に GitHub にないコミットを積み、その上の head で概要の `P` を押す
+- **THEN** 「手元の base に、GitHub にないコミットがあります」と、`git fetch` して手元の base を GitHub の base に合わせることを出し、確認の画面を開かない。GitHub には何も届かない
+
+#### Scenario: GitHub の base が先に進んでいる
+- **WHEN** 手元で fetch していない間に、GitHub の `main` に他の人のコミットが入っていて、概要で `P` を押して承認して送る
+- **THEN** 今までどおり確認の画面を開き、push と PR の作成が済む
+
 ### Requirement: 承認は内容に結ぶ
 yugao は、確認の画面に出した値 (リポジトリ・push 先の URL・base のブランチと oid・head のブランチと oid・題・本文・draft・viewer) を承認に渡し、承認のトランザクションでそれらを今の DB と git の値と比べ、違えば積まずに画面を出し直す (MUST)。積むときはその値の指紋を記録し、送る直前に今の git (`rev-parse`・`remote get-url --push`) と DB から作り直した指紋と違えば送らずに `held` にする。送るときの viewer が承認したときと違うときも `held` にする。`held` の操作は、ユーザーが承認し直すか捨てるまで送らない。
 根拠: 実装で書く (ADR 0100、aggregates.md の送り出しの操作の 2・3)
