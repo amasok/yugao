@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/repopath"
 )
 
 // The stores the cross-repo view opens without making them
@@ -533,51 +535,82 @@ func TestOpenMigrateFromRefuses(t *testing.T) {
 // yugao.db made a link to another store only for the moment SQLite opens it: the Lstat
 // checks before and after pass, and SQLite's own name of the file it opened finds it.
 func TestOpenedFileIsTheCheckedOne(t *testing.T) {
-	for name, open := range map[string]func(o *opening, c string) error{
-		"read only": func(o *opening, c string) error { _, err := readSummaryWith(t, o, c); return err },
-		"existing": func(o *opening, c string) error {
-			s, err := o.openExisting(bg, foundAt(c))
+	forSwaps(t, func(t *testing.T, way string, at commonMaker, open swapOpener) {
+		c := gitDirAt(t, 4)
+		if way != "migrate" {
+			c = gitDir(t, true)
+		}
+		other := gitDirAt(t, 4)
+		otherSum := sum(t, Path(other))
+		rc := at(t, c)
+		db := Path(c)
+		o := osOpening()
+		o.open = func() {
+			os.Rename(db, db+".orig")
+			os.Symlink(Path(other), db)
+		}
+		o.still = func() {
+			o.still = nil
+			os.Remove(db)
+			os.Rename(db+".orig", db)
+		}
+		if err := open(o, rc); !errors.Is(err, ErrSwapped) {
+			t.Fatalf("err = %v, want ErrSwapped", err)
+		}
+		if sum(t, Path(other)) != otherSum {
+			t.Error("the other store changed")
+		}
+		if _, err := os.Lstat(filepath.Join(other, DirName, BackupDir)); !errors.Is(err, os.ErrNotExist) {
+			t.Error("the other store got a copy")
+		}
+	})
+}
+
+// commonMaker makes the Common of the git folder c, as one of the two production ways
+// does: workspace's FoundCommon (links not resolved) or gitrepo's ResolveCommon.
+type commonMaker func(t *testing.T, c string) repopath.Common
+
+// swapOpener opens the store at c by one of the three ways the store is opened.
+type swapOpener func(o *opening, c repopath.Common) error
+
+// forSwaps runs swap as a subtest for each way of making the Common (found, resolved)
+// and each way of opening (read only, existing, migrate from version 4): the swap checks
+// must hold on the path gitrepo's resolved Common takes in production too (#154 段 c).
+func forSwaps(t *testing.T, swap func(t *testing.T, way string, at commonMaker, open swapOpener)) {
+	t.Helper()
+	makers := map[string]commonMaker{
+		"found":    func(_ *testing.T, c string) repopath.Common { return foundAt(c) },
+		"resolved": resolvedAt,
+	}
+	openers := map[string]swapOpener{
+		"read only": func(o *opening, c repopath.Common) error {
+			r, err := o.openReadOnly(bg, c)
+			if err != nil {
+				return err
+			}
+			defer r.Close()
+			_, err = r.CrossSummary(bg)
+			return err
+		},
+		"existing": func(o *opening, c repopath.Common) error {
+			s, err := o.openExisting(bg, c)
 			if err == nil {
 				s.Close()
 			}
 			return err
 		},
-		"migrate": func(o *opening, c string) error {
-			s, err := o.openMigrateFrom(bg, foundAt(c), 4)
+		"migrate": func(o *opening, c repopath.Common) error {
+			s, err := o.openMigrateFrom(bg, c, 4)
 			if err == nil {
 				s.Close()
 			}
 			return err
 		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			c := gitDirAt(t, 4)
-			if name != "migrate" {
-				c = gitDir(t, true)
-			}
-			other := gitDirAt(t, 4)
-			otherSum := sum(t, Path(other))
-			db := Path(c)
-			o := osOpening()
-			o.open = func() {
-				os.Rename(db, db+".orig")
-				os.Symlink(Path(other), db)
-			}
-			o.still = func() {
-				o.still = nil
-				os.Remove(db)
-				os.Rename(db+".orig", db)
-			}
-			if err := open(o, c); !errors.Is(err, ErrSwapped) {
-				t.Fatalf("err = %v, want ErrSwapped", err)
-			}
-			if sum(t, Path(other)) != otherSum {
-				t.Error("the other store changed")
-			}
-			if _, err := os.Lstat(filepath.Join(other, DirName, BackupDir)); !errors.Is(err, os.ErrNotExist) {
-				t.Error("the other store got a copy")
-			}
-		})
+	}
+	for mn, at := range makers {
+		for way, open := range openers {
+			t.Run(mn+"/"+way, func(t *testing.T) { swap(t, way, at, open) })
+		}
 	}
 }
 
@@ -586,38 +619,34 @@ func TestOpenedFileIsTheCheckedOne(t *testing.T) {
 // opened is compared with the checked names, not with their links resolved.
 func TestOpenedGitFolderIsTheCheckedOne(t *testing.T) {
 	t.Parallel()
-	for name, open := range map[string]func(o *opening, c string) error{
-		"read only": func(o *opening, c string) error { _, err := readSummaryWith(t, o, c); return err },
-		"existing": func(o *opening, c string) error {
-			s, err := o.openExisting(bg, foundAt(c))
-			if err == nil {
-				s.Close()
-			}
-			return err
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			c := gitDir(t, true)
-			other := gitDir(t, true)
-			otherSum := sum(t, Path(other))
-			o := osOpening()
-			o.place = func() {
-				os.Rename(c, c+".orig")
-				os.Symlink(other, c)
-			}
-			o.still = func() {
-				o.still = nil
-				os.Remove(c)
-				os.Rename(c+".orig", c)
-			}
-			if err := open(o, c); !errors.Is(err, ErrSwapped) {
-				t.Fatalf("err = %v, want ErrSwapped", err)
-			}
-			if sum(t, Path(other)) != otherSum {
-				t.Error("the other store changed")
-			}
-		})
-	}
+	forSwaps(t, func(t *testing.T, way string, at commonMaker, open swapOpener) {
+		c := gitDir(t, true)
+		if way == "migrate" {
+			c = gitDirAt(t, 4)
+		}
+		other := gitDirAt(t, 4)
+		otherSum := sum(t, Path(other))
+		rc := at(t, c)
+		o := osOpening()
+		o.place = func() {
+			os.Rename(c, c+".orig")
+			os.Symlink(other, c)
+		}
+		o.still = func() {
+			o.still = nil
+			os.Remove(c)
+			os.Rename(c+".orig", c)
+		}
+		if err := open(o, rc); !errors.Is(err, ErrSwapped) {
+			t.Fatalf("err = %v, want ErrSwapped", err)
+		}
+		if sum(t, Path(other)) != otherSum {
+			t.Error("the other store changed")
+		}
+		if _, err := os.Lstat(filepath.Join(other, DirName, BackupDir)); !errors.Is(err, os.ErrNotExist) {
+			t.Error("the other store got a copy")
+		}
+	})
 }
 
 func TestOpenMigrateFromReportsAFailedStep(t *testing.T) {
