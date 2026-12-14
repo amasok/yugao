@@ -490,8 +490,6 @@ func (m *Model) render() string {
 	switch m.cur() {
 	case scrOverview:
 		return m.renderOverview()
-	case scrPreview:
-		return m.renderPreview()
 	}
 	return m.renderList()
 }
@@ -519,12 +517,6 @@ func helpLines(m *Model, v view, ask string) []string {
 			"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)",
 			"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
 			" ほかの人の PR  g 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
-		}
-	case scrPreview:
-		lines = []string{
-			" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  g/G 先頭/末尾  ]/[ スレッド  enter スレッド",
-			"            c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る",
-			"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
 		}
 	}
 	switch s {

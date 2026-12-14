@@ -190,15 +190,10 @@ func (m *Model) inputKeys() string {
 func (m *Model) renderInput() string {
 	in := m.input
 	w := max(m.width, 20)
-	// The screen under the textarea stays: the diff or the thread being answered.
+	// The screen under the textarea stays: the diff, the preview or the thread being answered.
 	var under []string
 	if u, ok := m.top().(underView); ok {
 		under = u.under(m, w, max(m.height-in.ta.Height()-8, 1))
-	}
-	if m.cur() == scrPreview {
-		if p := m.prev; p != nil && p.doc != nil {
-			under = m.previewBody(max(m.height-in.ta.Height()-8, 1))
-		}
 	}
 	body := append(under, rule(in.title, w))
 	if in.preview {

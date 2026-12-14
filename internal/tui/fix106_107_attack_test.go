@@ -216,7 +216,7 @@ func TestAttackPreviewCtrlFBStopsAtTheEnds(t *testing.T) {
 		fmt.Fprintf(&b, "paragraph %d\n\n", i)
 	}
 	m := fakePreview(t, "base\n", b.String())
-	p := m.prev
+	p := m.pview
 	last := len(p.doc.Blocks) - 1
 	if last < 100 {
 		t.Fatalf("blocks = %d", last+1)
