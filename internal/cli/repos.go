@@ -476,7 +476,7 @@ registration is kept and nothing is removed. It runs only on a terminal.`,
 			}
 			// ghq is given the terminal itself (not the reader of the answers: exec would
 			// copy from it until it ends, after ghq has).
-			if err := s.Get(cmd.Context(), g, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.OutOrStdout(), true); err != nil {
+			if err := s.Get(cmd.Context(), g, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), true); err != nil {
 				return err
 			}
 			fmt.Fprintln(w, tReposGetDone.F(lang, g.GitHub))

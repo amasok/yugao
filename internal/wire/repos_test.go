@@ -230,6 +230,84 @@ func TestReposAddListRemove(t *testing.T) {
 	}
 }
 
+// A repository registered without a path and fetched by hand since is given its path by
+// add (not registered twice); one registered with a path elsewhere is not added again
+// without one by add or get.
+func TestReposAddKeepsOneEntryOfARepository(t *testing.T) {
+	t.Parallel()
+	f := newReposFixture(t)
+	s := f.open(t)
+	adds, err := s.PlanAdd(ctx, []string{"acme/web"}, "")
+	if err != nil || adds[0].Path != "" {
+		t.Fatalf("adds = %+v, %v", adds, err)
+	}
+	if err := s.RegisterRepos(ctx, adds, true); err != nil {
+		t.Fatal(err)
+	}
+	web := filepath.Join(f.root, "github.com", "acme", "web")
+	mkRepo(t, web)
+	adds, err = s.PlanAdd(ctx, []string{"acme/web"}, "")
+	if err != nil || adds[0].Path != web || adds[0].Registered {
+		t.Fatalf("fetched by hand: adds = %+v, %v", adds, err)
+	}
+	if err := s.RegisterRepos(ctx, adds, true); err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.List(ctx)
+	if err != nil || len(l.Repos) != 1 || l.Repos[0].Status == readmodel.CrossMissing {
+		t.Fatalf("list = %+v, %v", l, err)
+	}
+	if p, err := s.Pick(ctx, "acme/web"); err != nil || p.Key != web {
+		t.Fatalf("pick = %+v, %v", p, err)
+	}
+
+	elsewhere := filepath.Join(filepath.Dir(f.root), "work", "api")
+	mkRepo(t, elsewhere)
+	adds, err = s.PlanAdd(ctx, []string{"acme/api"}, elsewhere)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RegisterRepos(ctx, adds, true); err != nil {
+		t.Fatal(err)
+	}
+	adds, err = s.PlanAdd(ctx, []string{"acme/api"}, "")
+	if err != nil || !adds[0].Registered {
+		t.Fatalf("with a path elsewhere: adds = %+v, %v", adds, err)
+	}
+	f.owners.Many("acme", 0)
+	g, err := s.PlanGet(ctx, "acme/api")
+	if err != nil || !g.Registered {
+		t.Fatalf("get with a path elsewhere: %+v, %v", g, err)
+	}
+}
+
+// The file's gap is the owner's: owner/name readings of one owner are a minute apart too,
+// and no repository's name is written to repos-read.json. A query of the wrong form is a
+// usage error (exit code 2).
+func TestReposSearchOwnerNameGap(t *testing.T) {
+	t.Parallel()
+	f := newReposFixture(t)
+	f.owners.Many("acme", 3)
+	if _, err := f.open(t).SearchOwner(ctx, "acme/r0001", false); err != nil {
+		t.Fatal(err)
+	}
+	var w *app.WaitError
+	if _, err := f.open(t).SearchOwner(ctx, "acme/r0002", false); !errors.As(err, &w) {
+		t.Fatalf("another name of acme within the minute: %v", err)
+	}
+	b, err := os.ReadFile(filepath.Join(f.state, approvalkey.ReposReadFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"acme"`) || strings.Contains(string(b), "r000") || strings.Contains(string(b), "acme/") {
+		t.Errorf("repos-read.json = %s", b)
+	}
+	var ue *app.UsageError
+	if _, err := f.open(t).SearchOwner(ctx, "a b", false); !errors.As(err, &ue) {
+		t.Errorf("a b: %v", err)
+	}
+}
+
 // search reads an owner at most once a minute across processes (repos-read.json, owners'
 // names only), counts each GraphQL query as one of the agents' readings, and marks what is
 // on this computer and registered.

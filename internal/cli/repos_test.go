@@ -59,10 +59,29 @@ func (f *fakeRepos) PlanGet(context.Context, string) (app.RepoGet, error) {
 	f.calls = append(f.calls, "planget")
 	return f.get, nil
 }
-func (f *fakeRepos) Get(context.Context, app.RepoGet, io.Reader, io.Writer, io.Writer, bool) error {
+func (f *fakeRepos) Get(_ context.Context, _ app.RepoGet, _ io.Reader, _ io.Writer, errOut io.Writer, _ bool) error {
 	f.calls = append(f.calls, "get")
 	f.fetched = true
+	_, _ = io.WriteString(errOut, "ghq: an error of ghq")
 	return nil
+}
+
+// ghq's errors go to the standard error, not into the standard output.
+func TestReposGetGivesGhqTheStandardError(t *testing.T) {
+	f := &fakeRepos{get: app.RepoGet{GitHub: "acme/web", Command: "ghq get"}}
+	root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
+	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return true }))
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetIn(strings.NewReader("y\n"))
+	root.SetArgs([]string{"repos", "get", "acme/web"})
+	if err := root.Execute(); err != nil || !f.fetched {
+		t.Fatalf("fetched %v, %v", f.fetched, err)
+	}
+	if strings.Contains(out.String(), "an error of ghq") || !strings.Contains(errOut.String(), "an error of ghq") {
+		t.Errorf("out:\n%s\nerr:\n%s", out.String(), errOut.String())
+	}
 }
 
 // runRepos runs yugao repos args with in as the standard input, terminal as the terminal

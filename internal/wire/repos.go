@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/amasok/yugao/internal/app"
@@ -215,6 +216,18 @@ func localOf(ls []workspace.Located) string {
 	return out
 }
 
+// checkGetArg: gh is an owner/name `ghq get` may be given (ghq.Args: no name beginning
+// with "-" or ending with ".git"), a *app.UsageError when it is not.
+func checkGetArg(gh string, o ghq.GetOptions) error {
+	if err := checkRepoArg(gh); err != nil {
+		return err
+	}
+	if _, ok := ghq.Args(gh, o); !ok {
+		return usage(tReposBadRepo, termsafe.Visible(gh))
+	}
+	return nil
+}
+
 // checkRepoArg is gh as typed, checked as the registration's github.
 func checkRepoArg(gh string) error {
 	if !workspace.ValidRepoGitHub(gh) {
@@ -284,7 +297,9 @@ func (r *ReposServices) PlanAdd(ctx context.Context, ghs []string, path string) 
 		}
 		a.Shown = r.shown(a.Path)
 		for _, e := range es.Repos {
-			if strings.EqualFold(e.GitHub, gh) && (e.Path == a.Path || (e.Path != "" && a.Path != "" && sameFolder(e.Path, a.Path))) {
+			// Not on this computer: any entry of gh will do (one without a path is not
+			// added next to one with a path, which `repos remove` could not tell apart).
+			if strings.EqualFold(e.GitHub, gh) && (a.Path == "" || e.Path == a.Path || (e.Path != "" && sameFolder(e.Path, a.Path))) {
 				a.Registered = true
 			}
 		}
@@ -325,8 +340,22 @@ func (r *ReposServices) Unmovable() error {
 // RegisterRepos registers adds (those not registered already); leave: what of
 // folders.toml cannot be moved may be left (the user said yes to Unmovable).
 func (r *ReposServices) RegisterRepos(_ context.Context, adds []app.RepoAdd, leave bool) error {
+	es, err := r.book.Load()
+	if err != nil {
+		return err
+	}
 	for _, a := range adds {
 		if a.Registered {
+			continue
+		}
+		// Found now, registered without a path before (fetched by hand since): that
+		// entry is given the path, not kept next to it.
+		if a.Path != "" && slices.ContainsFunc(es.Repos, func(e workspace.Entry) bool {
+			return e.Path == "" && strings.EqualFold(e.GitHub, a.GitHub)
+		}) {
+			if err := r.reg.SetPath(a.GitHub, a.Path, leave); err != nil {
+				return err
+			}
 			continue
 		}
 		if err := r.reg.Add(workspace.Entry{GitHub: a.GitHub, Path: a.Path}, leave); err != nil {
@@ -395,7 +424,7 @@ func (r *ReposServices) SetPlace(_ context.Context, p *app.RepoPick, dir string,
 // as an agent's reading; "unknown" when it cannot be read). Something already where it
 // would go is refused. Nothing is written or run.
 func (r *ReposServices) PlanGet(ctx context.Context, gh string) (app.RepoGet, error) {
-	if err := checkRepoArg(gh); err != nil {
+	if err := checkGetArg(gh, r.o.ghq); err != nil {
 		return app.RepoGet{}, err
 	}
 	owner, name, _ := strings.Cut(gh, "/")
@@ -421,7 +450,10 @@ func (r *ReposServices) PlanGet(ctx context.Context, gh string) (app.RepoGet, er
 		return app.RepoGet{}, i18n.Errorf(tReposAlready, r.shown(dest))
 	}
 	out.Dest, out.Shown = dest, r.shown(dest)
-	args, _ := ghq.Args(out.GitHub, r.o.ghq)
+	args, ok := ghq.Args(out.GitHub, r.o.ghq)
+	if !ok { // GitHub's own name, read back, is refused by ghq.URL
+		return app.RepoGet{}, usage(tReposBadRepo, termsafe.Visible(out.GitHub))
+	}
 	out.Command = "ghq " + strings.Join(args, " ")
 	if !ghq.Available(r.o.env) {
 		u, _ := ghq.URL(out.GitHub, r.o.ghq.SSH)
@@ -432,7 +464,8 @@ func (r *ReposServices) PlanGet(ctx context.Context, gh string) (app.RepoGet, er
 		return app.RepoGet{}, err
 	}
 	for _, e := range es.Repos {
-		if e.Path == "" && strings.EqualFold(e.GitHub, out.GitHub) {
+		// With a path elsewhere (--path) too: Get then only adds where ghq puts it.
+		if strings.EqualFold(e.GitHub, out.GitHub) {
 			out.Registered = true
 		}
 	}
@@ -443,6 +476,10 @@ func (r *ReposServices) PlanGet(ctx context.Context, gh string) (app.RepoGet, er
 // errOut (the user's terminal), and gives the entry the place it was fetched to, looked
 // up again under ghq's roots. A failed ghq get leaves the registration as it is.
 func (r *ReposServices) Get(ctx context.Context, g app.RepoGet, in io.Reader, out, errOut io.Writer, leave bool) error {
+	// Refused before anything is registered: ghq get could not fetch it.
+	if err := checkGetArg(g.GitHub, r.o.ghq); err != nil {
+		return err
+	}
 	if !g.Registered {
 		if err := r.reg.Add(workspace.Entry{GitHub: g.GitHub}, leave); err != nil {
 			return err

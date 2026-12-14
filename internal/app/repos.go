@@ -191,9 +191,12 @@ func validRepoName(s string) bool {
 func (s *RepoSearch) Search(ctx context.Context, query string, withArchived bool) (_ readmodel.OwnerRepos, retErr error) {
 	owner, name, ok := ParseRepoQuery(query)
 	if !ok {
-		return readmodel.OwnerRepos{}, i18n.Errorf(tSearchWhat)
+		return readmodel.OwnerRepos{}, &UsageError{Err: i18n.Errorf(tSearchWhat)}
 	}
-	key := strings.ToLower(owner)
+	// The file's gap is the owner's (design-github.md 2 章: owners' names and times only,
+	// no repository written to it); the readings kept in memory are query's.
+	ownerKey := strings.ToLower(owner)
+	key := ownerKey
 	if name != "" {
 		key += "/" + strings.ToLower(name)
 	}
@@ -223,7 +226,7 @@ func (s *RepoSearch) Search(ctx context.Context, query string, withArchived bool
 	var recorded time.Time
 	if s.file != nil {
 		var err error
-		if recorded, err = s.fileCheck(ctx, key); err != nil {
+		if recorded, err = s.fileCheck(ctx, ownerKey); err != nil {
 			return readmodel.OwnerRepos{}, err
 		}
 		now = recorded
@@ -233,7 +236,7 @@ func (s *RepoSearch) Search(ctx context.Context, query string, withArchived bool
 	}
 	if s.file != nil {
 		fctx := context.WithoutCancel(ctx)
-		defer func() { s.fileAfter(fctx, key, recorded, retErr) }()
+		defer func() { s.fileAfter(fctx, ownerKey, recorded, retErr) }()
 	}
 	ctx, cancel := context.WithTimeout(ctx, repoSearchTimeout)
 	defer cancel()
