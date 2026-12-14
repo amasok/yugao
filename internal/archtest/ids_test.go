@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/importer"
 	"go/parser"
 	"go/token"
@@ -147,8 +148,10 @@ func idBackDoors(fset *token.FileSet, f *ast.File, info *types.Info) []string {
 // madeBackDoors are the places of f (type checked into info) that make a value of a type is
 // reports (a string type whose values only its own functions make) another way: a
 // conversion to it (from something that is not of it), a conversion to a type parameter, a
-// constant of it other than "", a part of one (x[:4]), the address of one (or new of one),
-// and, unless joinOK, a joining of two of them (a + b, a += b).
+// constant of it other than "" (and, in generic code, a string constant other than "" of a
+// type parameter's type), a part of one (x[:4]), the address of one (or new of one), a
+// conversion of an unsafe.Pointer to a pointer of something holding one, and, unless
+// joinOK, a joining of two of them (a + b, a += b).
 func madeBackDoors(fset *token.FileSet, f *ast.File, info *types.Info, is func(types.Type) bool, joinOK bool) []string {
 	idType := is
 	idOrPointer := func(t types.Type) bool { return orPointer(is, t) }
@@ -164,6 +167,10 @@ func madeBackDoors(fset *token.FileSet, f *ast.File, info *types.Info, is func(t
 				arg := info.Types[n.Args[0]]
 				if _, ok := types.Unalias(fun.Type).(*types.TypeParam); ok && !types.Identical(fun.Type, arg.Type) {
 					at(n, "a conversion to the type parameter "+fun.Type.String())
+					return false
+				}
+				if p, ok := fun.Type.Underlying().(*types.Pointer); ok && isUnsafePointer(arg.Type) && !idOrPointer(fun.Type) && holds(is, p.Elem(), map[types.Type]bool{}) {
+					at(n, "a conversion from unsafe.Pointer to "+fun.Type.String())
 					return false
 				}
 				if idOrPointer(fun.Type) && !types.Identical(fun.Type, arg.Type) {
@@ -199,6 +206,13 @@ func madeBackDoors(fset *token.FileSet, f *ast.File, info *types.Info, is func(t
 			}
 		case ast.Expr:
 			tv, ok := info.Types[n]
+			if s, ok := typeParamString(n, tv, info); ok && s != `""` {
+				// In generic code a string constant has the type parameter's type (and no
+				// value) until the function is called with one of these types: refused
+				// whatever it is called with, as a conversion to a type parameter is.
+				at(n, "the constant "+s+" as the type parameter "+tv.Type.String())
+				return false
+			}
 			if ok && tv.Value != nil && idType(tv.Type) && !tv.IsType() {
 				if s := tv.Value.ExactString(); s != `""` {
 					at(n, "the constant "+s+" as "+tv.Type.String())
@@ -209,6 +223,73 @@ func madeBackDoors(fset *token.FileSet, f *ast.File, info *types.Info, is func(t
 		return true
 	})
 	return out
+}
+
+// typeParamString is the string constant n is (as its exact Go form), when its type is a
+// type parameter: go/types records no value for it then.
+func typeParamString(n ast.Expr, tv types.TypeAndValue, info *types.Info) (string, bool) {
+	if _, ok := types.Unalias(tv.Type).(*types.TypeParam); !ok || tv.IsType() {
+		return "", false
+	}
+	switch n := ast.Unparen(n).(type) {
+	case *ast.BasicLit:
+		if n.Kind != token.STRING {
+			return "", false
+		}
+		v := constant.MakeFromLiteral(n.Value, n.Kind, 0)
+		return v.ExactString(), v.Kind() == constant.String
+	case *ast.Ident:
+		c, ok := info.Uses[n].(*types.Const)
+		if !ok || c.Val().Kind() != constant.String {
+			return "", false
+		}
+		return c.Val().ExactString(), true
+	case *ast.SelectorExpr:
+		c, ok := info.Uses[n.Sel].(*types.Const)
+		if !ok || c.Val().Kind() != constant.String {
+			return "", false
+		}
+		return c.Val().ExactString(), true
+	}
+	return "", false
+}
+
+// isUnsafePointer reports whether t is unsafe.Pointer.
+func isUnsafePointer(t types.Type) bool {
+	b, ok := types.Unalias(t).(*types.Basic)
+	return ok && b.Kind() == types.UnsafePointer
+}
+
+// holds reports whether a value of t holds a value of a type is reports: t is one, or a
+// pointer, slice, array, map, channel or struct with one inside.
+func holds(is func(types.Type) bool, t types.Type, seen map[types.Type]bool) bool {
+	t = types.Unalias(t)
+	if is(t) {
+		return true
+	}
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch u := t.Underlying().(type) {
+	case *types.Pointer:
+		return holds(is, u.Elem(), seen)
+	case *types.Slice:
+		return holds(is, u.Elem(), seen)
+	case *types.Array:
+		return holds(is, u.Elem(), seen)
+	case *types.Chan:
+		return holds(is, u.Elem(), seen)
+	case *types.Map:
+		return holds(is, u.Key(), seen) || holds(is, u.Elem(), seen)
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if holds(is, u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type typedModule struct {

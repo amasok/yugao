@@ -6,9 +6,9 @@
 
 - `termsafe.Text` は `string` を下に持つ型 (`internal/termsafe/text.go`)。JSON にはそのままの文字列で出るので、CLI の `--json`・MCP の結果の形は変わらない。
 - 作れるのは `text.go` の関数だけ: `TextOf` (`String`)・`VisibleText` (`Visible`、コード・ブランチの名前)・`PathText` (`Path`、ファイルのパス)・`TextsOf`・`Text.Clip`。
-- 本番のコードがほかの作り方をしていないことを `internal/archtest/termsafe_text_test.go` が型で確かめる。見つける抜け道は review の id (`ids_test.go`) と同じ: 変換 (`termsafe.Text(s)`、ポインタへ、型パラメータを通して)、`""` 以外の定数 (`c.Body = "x"`、`"x" + t`)、一部 (`t[:4]`)、アドレス (`&c.Body`)・`new`。
+- 本番のコードがほかの作り方をしていないことを `internal/archtest/termsafe_text_test.go` が型で確かめる。見つける抜け道は review の id (`ids_test.go`) と同じ: 変換 (`termsafe.Text(s)`、ポインタへ、型パラメータを通して)、`""` 以外の定数 (`c.Body = "x"`、`"x" + t`。汎用のコードで型パラメータの型になる定数 `func mk[T ~string]() T { return "x" }` も、どの型で使うかによらず断る)、一部 (`t[:4]`)、アドレス (`&c.Body`)・`new`、`unsafe.Pointer` から `Text` を持つ型のポインタへの変換。
 - 2 つの `Text` をつなぐ (`a + b`) のは許す。`String` が落とすものはどちらにもなく、つないでも新しく落とすものはできない (U+FE0F が見える文字の後で残るのだけが前の文字で変わるが、`Text` の先頭に U+FE0F は来ない)。
-- 見ないもの: `Text` を持つ構造体への JSON のデコード (reflect が変換なしで書く)。本番は readmodel の形をデコードしない (テストだけが MCP の結果を読み直す)。デコードする所を足すときは、ここを見直す。
+- 見ないもの: `Text` を持つ構造体への JSON のデコード (reflect が変換なしで書く)。本番は readmodel の形をデコードしない (テストだけが MCP の結果を読み直す)。デコードする所を足すときは、ここを見直す。ほかの reflect の書き込み (`fmt.Sscan` に `Text` のアドレスを渡すのはアドレスとして見つかる) と、`unsafe.Slice` などの `unsafe` の細工のうちポインタの変換を通らないものも見ない (本番は `unsafe` を import していない)。
 - テストのコードは `termsafe.Text("…")` で作ってよい (archtest は本番のファイルだけを見る)。
 
 ## 分け方
@@ -17,6 +17,7 @@
 |---|---|---|
 | 外から来た文 (GitHub・git・store・エージェントが書いたもの) で、端末に出すもの | `termsafe.Text` | 本文・コメント・題・ブランチの名前・パス・login・URL・差分の行・コミットの件名・失敗したチェックの名前 |
 | コードの値 (決まった語の 1 つ) | `string` のまま | `State`・`Kind`・`Turn`・`AuthorType`・`ReviewState`・`ClosedBy`・`ReviewDecision`・`Mergeable`・`MergeState`・`Checks.State` |
+| エージェントが書いた名前で、形を確かめてから入れたもの | `string` のまま | `ChangeDetail.ProposedReviewers` (login の形を確かめてある) |
 | id・oid | `string` (review の id は `review.ChangeID` など) | `ID`・`HeadOID`・`GitHubHeadOID` |
 | アプリ自身の文 (i18n の組から作る) | `string` のまま (段 c で `i18n.Message` の出口と合わせて決める) | `NextAction`・`Note`・`Warnings` |
 

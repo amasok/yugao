@@ -115,6 +115,13 @@ func f() termsafe.Text { return mk[termsafe.Text]("x") }`, 1},
 		{"the same type converts", `func f(t termsafe.Text) termsafe.Text { return termsafe.Text(t) }`, 0},
 		{"made by TextOf", `func f(s string) readmodel.Comment { return readmodel.Comment{Body: termsafe.TextOf(s), Author: ts.VisibleText(s)} }`, 0},
 		{"a Text as a string", `func f(t termsafe.Text) string { return string(t)[:4] + "x" }`, 0},
+		{"a constant of a type parameter", `func mk[T ~string]() T { return "x" }`, 1},
+		{"a named constant of a type parameter", `const k = "\x1b"
+func add[T ~string](t T) T { return t + k }`, 1},
+		{"an empty constant of a type parameter", `func mk[T ~string]() T { return "" }`, 0},
+		{"a struct holding a Text through unsafe", `type raw struct{ Body string }
+func f(r *raw) *readmodel.Comment { return (*readmodel.Comment)(unsafe.Pointer(r)) }`, 1},
+		{"a string through unsafe is not a Text", `func f(p *[]byte) *string { return (*string)(unsafe.Pointer(p)) }`, 0},
 		{"the zero value", `func f() (t termsafe.Text) { var z termsafe.Text; t = z; return }`, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
