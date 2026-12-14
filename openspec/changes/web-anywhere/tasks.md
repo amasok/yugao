@@ -15,7 +15,7 @@
 - [x] a.9 `internal/webui/approve.go`: `postBegin` で `repoOf` の「1 リポジトリだけ」をやめ、`scope` ごとに部分を作る。`postFinish`・`approve` で項目ごとにその段の `Publisher` を引く。外した段の項目は「閉じました」。`send` を承認したリポジトリごとに
 - [x] a.10 `internal/webui/guard.go`: `GET /c/<1 段>/<1 段>` で `index.html` を返す (cookie が要る)
 - [x] a.11 `internal/webui/assets/app.js`・`index.html`・`app.css`: 段 (開く・閉じる・状態の文)、`/c/…` で来たときの段と画面、`<dialog>` と結果に `scope` (design.md 6 章)。`textContent` だけ
-- [x] a.12 `cmd/yugao/web.go`: リポジトリの外で `wire.OpenCrossWeb` → `webui.Start`。起動の文 (design.md 2 章)。文を i18n の組に (`cmd/yugao/text.go`)
+- [x] a.12 `cmd/yugao/web.go`: リポジトリの外で `wire.OpenCrossWeb` → `webui.Start`。起動の文 (design.md 2 章)。cmd/yugao は i18n の組に移していない (main は archtest の組の検査で import できない) ので、今の `yugao web` の文と同じく日本語のまま
 - [x] a.12s `internal/readmodel/approval_list.go`: `ParseWebPath(escaped string) (scope, change string, err error)` (design-open.md 1 章の段の切り方。クライアント・`gate`・`browser` が使う)
 - [x] a.13 `internal/archtest`: `WebProver.NewWebProof` は webui だけ、`OpenCrossWeb` は `cmd/yugao` だけ、`webui` は `workspace`・`store` を import しない
 - [x] a.14 テスト: design-open.md 7 章の段 a の行 (`wire/web_cross_test.go`・`web_cross_attack_test.go`、`app/webprover_test.go`、`webui/cross_test.go`)

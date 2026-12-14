@@ -14,6 +14,9 @@
   const picked = new Map(); // scope + change -> screen id
   let current = null;
   let cross = false;
+  // The statuses a section gets only when it is opened: pressing it opens it again (the
+  // server checks everything again).
+  const retryable = new Set(["held", "limit", "no_meta", "unreadable"]);
   // The screen the page's path names (/c/<owner>%2F<name>/<change>): cut as the server's
   // readmodel.ParseWebPath cuts it, from the escaped path.
   const target = parseWebPath(location.pathname);
@@ -84,7 +87,14 @@
     for (const sec of secs) {
       if (sec.status === "ok" && !sec.open && !sec.approvals) { none++; continue; }
       const li = el("li");
-      if (sec.status !== "ok") {
+      if (sec.status !== "ok" && retryable.has(sec.status)) {
+        // Found when it was opened (another yugao web held it, the 20 were full...): it
+        // may open now, so it can be pressed again.
+        li.appendChild(el("span", "⊘ " + sec.scope));
+        li.appendChild(el("span", "承認待ち " + sec.approvals));
+        li.appendChild(el("span", (sec.reason || "開けません") + "  (押すともう一度開きます)", "why"));
+        li.addEventListener("click", () => openSection(sec.scope));
+      } else if (sec.status !== "ok") {
         li.className = "off";
         li.appendChild(el("span", "⊘ " + sec.scope));
         li.appendChild(el("span", "承認待ち " + sec.approvals));
@@ -274,7 +284,7 @@
     if (data.cross) {
       const sec = (data.sections || []).find((x) => same(x.scope, target.scope));
       if (!sec) { status(target.scope + " は登録にありません", true); return; }
-      if (sec.status !== "ok") { status(sec.scope + ": " + (sec.reason || "開けません"), true); return; }
+      if (sec.status !== "ok" && !retryable.has(sec.status)) { status(sec.scope + ": " + (sec.reason || "開けません"), true); return; }
       if (!sec.open) {
         await openSection(sec.scope);
         data = lastData;
