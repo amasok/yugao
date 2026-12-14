@@ -80,9 +80,19 @@ type Options struct {
 	// VersionPoll is how often VersionChanged is asked: VersionPoll unless set (the tests).
 	VersionPoll time.Duration
 
+	// NoStartToken makes no start's token (`yugao web --serve`, design-open.md 4 章): the
+	// browser comes in with a token of a path only (IssueToken, through the socket).
+	NoStartToken bool
+	// OpenURL opens a URL of the server in the user's browser, for the socket's open
+	// (design-open.md 2.3): the web's process opens it, with its own environment. nil:
+	// open is refused (no_browser).
+	OpenURL func(url string) error
+
 	// afterFunc makes the idle stop's timer: time.AfterFunc unless a test sets its own,
 	// which it fires itself (so a loaded machine does not stop the server early, #149).
 	afterFunc afterFuncHook
+	// peerUID reads the uid of a socket's peer: the system's unless a test sets its own.
+	peerUID func(*net.UnixConn) (int, error)
 }
 
 // stopTimer is the part of *time.Timer that the idle stop and the registration's timeout
@@ -129,6 +139,12 @@ type Server struct {
 	lns    []net.Listener
 	done   chan struct{}
 	idle   stopTimer
+	idleMu sync.Mutex
+	idleAt time.Time // when the idle stop fires
+
+	// sockCalls are the socket's requests of the last minute (design-open.md 2.3).
+	sockMu    sync.Mutex
+	sockCalls []time.Time
 
 	// cross: the cross-repo `yugao web` (Options.Repos given).
 	cross bool
@@ -186,10 +202,15 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	}
 	s.mergeLocked()
 	s.gate = newGate(port, s.logf)
+	s.gate.now, s.gate.used = opt.Now, s.touch
+	if opt.NoStartToken {
+		s.gate.token = ""
+	}
 	s.ctx, s.cancel = context.WithCancel(ctx)
 	s.http = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
 		IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 		BaseContext: func(net.Listener) context.Context { return s.ctx }}
+	s.idleAt = opt.Now().Add(opt.Idle)
 	s.idle = afterFunc(opt.afterFunc, opt.Idle, s.stop)
 	switch {
 	case cross:
@@ -298,8 +319,44 @@ func tooSoon(last, now time.Time) bool {
 	return !last.IsZero() && d >= 0 && d < RefreshGap
 }
 
-// touch puts off the idle stop: a POST came, or the page read the screens or a result.
-func (s *Server) touch() { s.idle.Reset(s.opt.Idle) }
+// touch puts off the idle stop: a POST came, the page read the screens or a result, or a
+// token was used.
+func (s *Server) touch() {
+	s.idleMu.Lock()
+	defer s.idleMu.Unlock()
+	s.idleAt = s.opt.Now().Add(s.opt.Idle)
+	s.idle.Reset(s.opt.Idle)
+}
+
+// TokenKeep is the least time the server runs on after it made a token: making one is
+// not using the server (design.md 5 章), but the token must be usable.
+const TokenKeep = 90 * time.Second
+
+// keepFor makes the idle stop come no sooner than d from now (it is never brought
+// forward).
+func (s *Server) keepFor(d time.Duration) {
+	s.idleMu.Lock()
+	defer s.idleMu.Unlock()
+	now := s.opt.Now()
+	if s.idleAt.Sub(now) >= d {
+		return
+	}
+	s.idleAt = now.Add(d)
+	s.idle.Reset(d)
+}
+
+// IssueToken makes a one-time token of path (/ or a screen's /c/<scope>/<change>,
+// escaped): good for TokenTTL, once, on that path only (openspec/changes/web-anywhere
+// design-open.md 3 章). Making it is not using the server, but the server runs on for
+// TokenKeep at least.
+func (s *Server) IssueToken(path string) (string, error) {
+	tok, err := s.issueToken(path)
+	if err != nil {
+		return "", err
+	}
+	s.keepFor(TokenKeep)
+	return tok, nil
+}
 
 // watchVersion stops the server once the store's version changed: its screens and
 // approvals would be read and written with another version's schema.

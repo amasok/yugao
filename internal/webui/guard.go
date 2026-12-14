@@ -2,16 +2,21 @@ package webui
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
+	"html"
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -32,23 +37,90 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self'; connect-sr
 type gate struct {
 	port   int
 	origin string
-	token  string // the start's token, used once
+	token  string // the start's token, used once ("" none: `yugao web --serve`)
 	cookie string // the cookie's value after the token
 	csrf   string
 
 	tokenMu   sync.Mutex
 	tokenUsed bool
+	// tokens are the one-time tokens of a path (openspec/changes/web-anywhere design-open.md
+	// 3 章), by the SHA-256 of the token, in memory only; order is their making's order.
+	tokens map[[32]byte]tokenEntry
+	order  [][32]byte
 
+	// now is the tokens' clock.
+	now func() time.Time
 	// logf gets why a POST was refused.
 	logf func(format string, args ...any)
 	// refused, when set, is told every request the guards refused: the registration is
 	// called off by it (design.md 3.1 の 4).
 	refused func(why string)
+	// used, when set, is told a token was used (the idle stop is put off).
+	used func()
 }
+
+// tokenEntry is a token's path and when it is no longer good.
+type tokenEntry struct {
+	path  string
+	until time.Time
+}
+
+const (
+	// TokenTTL is how long a token of a path is good.
+	TokenTTL = 60 * time.Second
+	// maxTokens is how many tokens of a path are kept at once: past it, the oldest goes.
+	maxTokens = 16
+)
 
 func newGate(port int, logf func(string, ...any)) *gate {
 	return &gate{port: port, origin: "http://localhost:" + strconv.Itoa(port), token: random(32),
-		cookie: random(32), csrf: random(32), logf: logf}
+		cookie: random(32), csrf: random(32), logf: logf, now: time.Now, tokens: map[[32]byte]tokenEntry{}}
+}
+
+// tokenPath reports whether path is one a token may be made for and sent to: / or a
+// screen's /c/<scope>/<change> (escaped, readmodel.ParseWebPath).
+func tokenPath(path string) bool {
+	if path == "/" {
+		return true
+	}
+	_, _, err := readmodel.ParseWebPath(path)
+	return err == nil
+}
+
+// issueToken makes a one-time token of path (TokenTTL, once, that path only).
+func (g *gate) issueToken(path string) (string, error) {
+	if !tokenPath(path) {
+		return "", readmodel.ErrBadWebPath
+	}
+	tok := random(32)
+	h := sha256.Sum256([]byte(tok))
+	g.tokenMu.Lock()
+	defer g.tokenMu.Unlock()
+	for len(g.order) >= maxTokens {
+		delete(g.tokens, g.order[0])
+		g.order = g.order[1:]
+	}
+	g.tokens[h] = tokenEntry{path: path, until: g.now().Add(TokenTTL)}
+	g.order = append(g.order, h)
+	return tok, nil
+}
+
+// takeTableToken looks tok up and drops it, whether it is good or not: its path when it
+// is good, "" else.
+func (g *gate) takeTableToken(tok string) (path string, found bool) {
+	h := sha256.Sum256([]byte(tok))
+	g.tokenMu.Lock()
+	defer g.tokenMu.Unlock()
+	e, ok := g.tokens[h]
+	if !ok {
+		return "", false
+	}
+	delete(g.tokens, h)
+	g.order = slices.DeleteFunc(g.order, func(k [32]byte) bool { return k == h })
+	if !g.now().Before(e.until) {
+		return "", true
+	}
+	return e.path, true
 }
 
 func (g *gate) cookieName() string { return "yugao_" + strconv.Itoa(g.port) }
@@ -78,7 +150,7 @@ func (g *gate) serve(route func(w http.ResponseWriter, r *http.Request)) http.Ha
 			g.refuse(w, http.StatusMisdirectedRequest, "Host が localhost:<port> ではありません")
 			return
 		}
-		if r.Method == http.MethodGet && r.URL.Path == "/" && r.URL.Query().Has("t") {
+		if r.Method == http.MethodGet && r.URL.Query().Has("t") {
 			g.takeToken(w, r)
 			return
 		}
@@ -111,28 +183,58 @@ func methodNotAllowed(w http.ResponseWriter, allow string) {
 	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 }
 
-// takeToken moves the start's token into the cookie, once, and sends the browser to / so
-// that the token stays out of the history and the Referer.
+// takeToken moves a token into the cookie, once (openspec/changes/web-anywhere
+// design-open.md 3 章): a token of a path is dropped from the table as it is looked up,
+// good or not, and must be used on its own path (compared escaped); the start's token is
+// of /. The browser is then sent to the path kept with the token (never one made of the
+// request) by a small page of the same origin: a navigation started from another site
+// (a dashboard) carries the SameSite=Strict cookie only once it moves again from here.
 func (g *gate) takeToken(w http.ResponseWriter, r *http.Request) {
-	got := r.URL.Query().Get("t")
-	g.tokenMu.Lock()
-	used := g.tokenUsed
-	ok := !used && equal(got, g.token)
-	if ok {
-		g.tokenUsed = true
-	}
-	g.tokenMu.Unlock()
-	if !ok {
-		why := "トークンが合いません"
-		if used {
-			why = "トークンの 2 回目です"
-		}
-		g.refuse(w, http.StatusForbidden, why)
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	got := q.Get("t")
+	if err != nil || len(q) != 1 || len(q["t"]) != 1 || got == "" {
+		g.refuse(w, http.StatusForbidden, "トークンの形が違います")
 		return
+	}
+	escaped := r.URL.EscapedPath()
+	to, found := g.takeTableToken(got)
+	switch {
+	case found && to == "":
+		g.refuse(w, http.StatusForbidden, "トークンの期限が切れています")
+		return
+	case found && to != escaped:
+		g.refuse(w, http.StatusForbidden, "トークンのパスが違います")
+		return
+	case !found:
+		g.tokenMu.Lock()
+		used := g.tokenUsed
+		ok := escaped == "/" && !used && equal(got, g.token)
+		if ok {
+			g.tokenUsed = true
+		}
+		g.tokenMu.Unlock()
+		if !ok {
+			why := "トークンが合いません"
+			if used && equal(got, g.token) {
+				why = "トークンの 2 回目です"
+			}
+			g.refuse(w, http.StatusForbidden, why)
+			return
+		}
+		to = "/"
+	}
+	if !tokenPath(to) { // never: a path is checked as its token is made
+		g.refuse(w, http.StatusForbidden, "トークンのパスが違います")
+		return
+	}
+	if g.used != nil {
+		g.used()
 	}
 	http.SetCookie(w, &http.Cookie{Name: g.cookieName(), Value: g.cookie, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteStrictMode})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, `<!doctype html><meta http-equiv="refresh" content="0;url=`+html.EscapeString(to)+`">`)
 }
 
 func (g *gate) hasCookie(r *http.Request) bool {

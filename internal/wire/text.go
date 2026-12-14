@@ -27,7 +27,7 @@ var (
 
 	// web.go, approval.go
 	tWebCross        = i18n.New("リポジトリの外です (横断の yugao web で開きます)", "outside a repository (the cross-repo yugao web opens it)")
-	tWebRunning      = i18n.New("ほかの yugao web (リポジトリの外で起動したものを含む) が、このリポジトリを開いています。その yugao web の画面で承認してください", "another yugao web (one started outside a repository included) has this repository open; approve in that yugao web's page")
+	tWebRunning      = i18n.New("ほかの yugao web (リポジトリの外で起動したものを含む) が、このリポジトリを開いています。その yugao web の画面で承認してください (yugao web open で開けます)", "another yugao web (one started outside a repository included) has this repository open; approve in that yugao web's page (yugao web open opens it)")
 	tNoKeyYet        = i18n.New("%w。TUI で一度承認すると作られます", "%w; it is made when you approve once in the TUI")
 	tKeyUnusable     = i18n.New("承認の鍵を使えません: %w", "cannot use the approval key: %w")
 	tApprovalOutside = i18n.New("リポジトリの中で動かしてください", "run it inside a repository")

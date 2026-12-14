@@ -45,6 +45,18 @@ func RuntimeDir(e env.Env) string {
 	return filepath.Clean(d)
 }
 
+// WebRunDirs are the folders the cross-repo `yugao web`'s lock and socket may be in, in the
+// order they are tried (openspec/changes/web-anywhere design-open.md 2.1):
+// $XDG_RUNTIME_DIR/yugao (when $XDG_RUNTIME_DIR is an absolute path) and
+// $XDG_STATE_HOME/yugao/run. Paths only: nothing is made or checked.
+func WebRunDirs(e env.Env) []string {
+	var out []string
+	if rt := RuntimeDir(e); rt != "" {
+		out = append(out, filepath.Join(rt, AppName))
+	}
+	return append(out, filepath.Join(StateDir(e), "run"))
+}
+
 // StateDir is $XDG_STATE_HOME/yugao or ~/.local/state/yugao (state kept across runs, such
 // as how many syncs the agents asked for).
 func StateDir(e env.Env) string { return filepath.Join(StateHome(e), AppName) }

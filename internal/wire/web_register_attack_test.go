@@ -12,9 +12,11 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"html"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -42,7 +44,10 @@ type browser struct {
 	id   []byte
 }
 
-var csrfMeta = regexp.MustCompile(`<meta name="yugao-csrf" content="([A-Za-z0-9_-]+)">`)
+var (
+	csrfMeta    = regexp.MustCompile(`<meta name="yugao-csrf" content="([A-Za-z0-9_-]+)">`)
+	metaRefresh = regexp.MustCompile(`<meta http-equiv="refresh" content="0;url=([^"]+)">`)
+)
 
 func openBrowser(t *testing.T, reg *webui.Registration) *browser {
 	t.Helper()
@@ -59,6 +64,17 @@ func openBrowser(t *testing.T, reg *webui.Registration) *browser {
 	}
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
+	// The token's page moves on by a meta refresh to the page itself.
+	if r := metaRefresh.FindSubmatch(page); r != nil {
+		u, _ := url.Parse(reg.URL())
+		u.RawQuery = ""
+		u.Path = html.UnescapeString(string(r[1]))
+		if resp, err = b.hc.Get(u.String()); err != nil {
+			t.Fatal(err)
+		}
+		page, _ = io.ReadAll(resp.Body)
+		resp.Body.Close()
+	}
 	m := csrfMeta.FindSubmatch(page)
 	if m == nil {
 		t.Fatalf("no CSRF token in the page (%d)", resp.StatusCode)

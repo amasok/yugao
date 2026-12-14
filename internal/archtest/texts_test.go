@@ -42,6 +42,7 @@ import (
 	_ "github.com/amasok/yugao/internal/store"
 	_ "github.com/amasok/yugao/internal/tui"
 	_ "github.com/amasok/yugao/internal/webauthn"
+	_ "github.com/amasok/yugao/internal/webui"
 	_ "github.com/amasok/yugao/internal/wire"
 	_ "github.com/amasok/yugao/internal/workspace"
 )

@@ -1,0 +1,382 @@
+//go:build unix
+
+package webui
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The socket of the cross-repo web (openspec/changes/web-anywhere design-open.md 2 章).
+
+// sockEnv is an environment whose SocketDirs are under a short folder of the test's own
+// (a socket's path is at most 103 bytes: the system's temporary folder is too deep on
+// macOS): with $XDG_RUNTIME_DIR when rt.
+type sockEnv struct {
+	base  string
+	rtEnv env.Env // with XDG_RUNTIME_DIR
+	stEnv env.Env // without
+	dirs  []string
+}
+
+func newSockEnv(t *testing.T) *sockEnv {
+	t.Helper()
+	base, err := os.MkdirTemp("/tmp", "yw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(base) })
+	rt, st, home := filepath.Join(base, "rt"), filepath.Join(base, "st"), filepath.Join(base, "h")
+	for _, d := range []string{rt, filepath.Join(rt, "yugao"), st, filepath.Join(st, "yugao"), filepath.Join(st, "yugao", "run"), home} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	se := &sockEnv{base: base,
+		rtEnv: env.Map(map[string]string{"HOME": home, "XDG_RUNTIME_DIR": rt, "XDG_STATE_HOME": st}),
+		stEnv: env.Map(map[string]string{"HOME": home, "XDG_STATE_HOME": st})}
+	se.dirs = SocketDirs(se.rtEnv)
+	if len(se.dirs) != 2 || len(SocketDirs(se.stEnv)) != 1 {
+		t.Fatalf("dirs %q", se.dirs)
+	}
+	return se
+}
+
+// opened is the URLs the web's process opened (no real browser).
+type opened struct {
+	mu   sync.Mutex
+	urls []string
+	err  error
+}
+
+func (o *opened) open(u string) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.urls = append(o.urls, u)
+	return o.err
+}
+
+func (o *opened) list() []string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return append([]string(nil), o.urls...)
+}
+
+// syncBuffer is a log the server writes from its goroutines.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func serveSockets(t *testing.T, c *crossFixture, dirs []string) *Sockets {
+	t.Helper()
+	ss, err := ServeSockets(context.Background(), dirs, c.srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(ss.Close)
+	return ss
+}
+
+// A web with XDG_RUNTIME_DIR listens in both folders; an opener without it finds the
+// web; the URL is the running web's port and path, with a token used once.
+func TestSocketURLFromAnotherEnvironment(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	c := newCross(t)
+	ss := serveSockets(t, c, se.dirs)
+	if len(ss.Paths()) != 2 {
+		t.Fatalf("paths %q", ss.Paths())
+	}
+	for _, p := range ss.Paths() {
+		fi, err := os.Lstat(p)
+		if err != nil || fi.Mode().Type() != fs.ModeSocket || fi.Mode().Perm() != 0o600 {
+			t.Fatalf("%s: %v %v", p, fi.Mode(), err)
+		}
+		di, _ := os.Lstat(filepath.Dir(p))
+		if di.Mode().Perm() != 0o700 {
+			t.Errorf("%s: %v", filepath.Dir(p), di.Mode())
+		}
+	}
+	u, err := RequestURL(context.Background(), se.stEnv, tokenTestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pu, err := url.Parse(u)
+	if err != nil || pu.Host != "localhost:"+itoa(c.srv.Port()) || pu.EscapedPath() != tokenTestPath || !strings.HasPrefix(pu.RawQuery, "t=") {
+		t.Fatalf("url %s", u)
+	}
+	if code, _, _ := getStatus(t, freshClient(t), c.srv, tokenTestPath+"?"+pu.RawQuery); code != 200 {
+		t.Errorf("first use = %d", code)
+	}
+	if code, _, _ := getStatus(t, freshClient(t), c.srv, tokenTestPath+"?"+pu.RawQuery); code != 403 {
+		t.Errorf("second use = %d", code)
+	}
+	// "/" too.
+	if u, err := RequestURL(context.Background(), se.rtEnv, "/"); err != nil || !strings.Contains(u, "/?t=") {
+		t.Errorf("/ = %s %v", u, err)
+	}
+}
+
+// open has the web's process open the URL: the opener gets no URL.
+func TestSocketOpenByTheWeb(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	o := &opened{}
+	c := newCross(t, func(opt *Options) { opt.OpenURL = o.open })
+	serveSockets(t, c, se.dirs)
+	if err := RequestOpen(context.Background(), se.rtEnv, tokenTestPath); err != nil {
+		t.Fatal(err)
+	}
+	got := o.list()
+	if len(got) != 1 || !strings.HasPrefix(got[0], c.srv.Origin()+tokenTestPath+"?t=") {
+		t.Fatalf("opened %q", got)
+	}
+	o.err = errors.New("no display")
+	if err := RequestOpen(context.Background(), se.rtEnv, tokenTestPath); ErrorCode(err) != CodeNoBrowser {
+		t.Errorf("no browser: %v", err)
+	}
+	c2 := newCross(t) // no OpenURL
+	se2 := newSockEnv(t)
+	serveSockets(t, c2, se2.dirs)
+	if err := RequestOpen(context.Background(), se2.rtEnv, tokenTestPath); ErrorCode(err) != CodeNoBrowser {
+		t.Errorf("no opener: %v", err)
+	}
+}
+
+// The path is checked, the section opened and the change looked for.
+func TestSocketRefusals(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	c := newCross(t)
+	c.src.list.Sections = append(c.src.list.Sections, SectionIn{Scope: "acme/held", Status: readmodel.CrossOK, Approvals: 1},
+		SectionIn{Scope: "acme/old", Status: readmodel.CrossOlder})
+	c.src.openErr["acme/held"] = &app.StoreStateError{Status: readmodel.WebHeld, Reason: termsafe.TextOf("ほかの yugao web")}
+	serveSockets(t, c, se.dirs)
+	for path, want := range map[string]string{
+		"/c/acme/api/" + crossChange:                       CodeBadPath,
+		"/c/acme%2Fapi/" + crossChange + "?x":              CodeBadPath,
+		"/api/screens":                                     CodeBadPath,
+		"/c/acme%2Fother/" + crossChange:                   CodeNotRegistered,
+		"/c/acme%2Fapi/chg_01HYYYYYYYYYYYYYYYYYYYYYYY":     CodeNoChange,
+		"/c/acme%2Fheld/" + crossChange:                    readmodel.WebHeld,
+		"/c/acme%2Fold/" + crossChange:                     readmodel.CrossOlder,
+		"/c/acme%2Fapi%2F..%2Fx/" + crossChange:            CodeBadPath,
+		"/c/acme%2Fapi/" + crossChange + "/../../etc/x":    CodeBadPath,
+		"/c/acme%2Fapi/" + crossChange + "#" + crossChange: CodeBadPath,
+	} {
+		_, err := RequestURL(context.Background(), se.rtEnv, path)
+		var sock *SocketError
+		if !errors.As(err, &sock) || sock.Code != want || strings.Contains(sock.Message, "/") {
+			t.Errorf("%s: %v, want %s", path, err, want)
+		}
+	}
+}
+
+// At most 10 requests a minute, whoever asks: the 11th is busy, and a minute later it
+// takes requests again.
+func TestSocketRate(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	c := newCross(t)
+	serveSockets(t, c, se.dirs)
+	for i := range socketCallsPerMinute {
+		if _, err := RequestURL(context.Background(), se.rtEnv, "/"); err != nil {
+			t.Fatalf("%d: %v", i, err)
+		}
+	}
+	if _, err := RequestURL(context.Background(), se.rtEnv, "/"); ErrorCode(err) != CodeBusy {
+		t.Fatalf("11th: %v", err)
+	}
+	c.now.add(61e9)
+	if _, err := RequestURL(context.Background(), se.rtEnv, "/"); err != nil {
+		t.Errorf("a minute later: %v", err)
+	}
+}
+
+// A peer of another uid is closed before anything is read.
+func TestSocketRefusesAnotherUID(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	c := newCross(t, func(o *Options) {
+		o.peerUID = func(*net.UnixConn) (int, error) { return os.Getuid() + 1, nil }
+	})
+	ss := serveSockets(t, c, se.dirs)
+	conn, err := net.Dial("unix", ss.Paths()[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_, _ = conn.Write([]byte(`{"v":1,"op":"url","path":"/"}` + "\n"))
+	if line, err := bufio.NewReader(conn).ReadString('\n'); err == nil || line != "" {
+		t.Errorf("answered %q", line)
+	}
+	if _, err := RequestURL(context.Background(), se.rtEnv, "/"); err == nil {
+		t.Error("RequestURL got an answer")
+	}
+	if len(c.srv.gate.order) != 0 {
+		t.Error("a token was made")
+	}
+}
+
+// A request of another form, or too long, is refused.
+func TestSocketRequestForm(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	c := newCross(t)
+	ss := serveSockets(t, c, se.dirs)
+	for _, req := range []string{
+		`{"v":2,"op":"url","path":"/"}`, `{"v":1,"op":"approve","path":"/"}`, `{"v":1,"op":"url","path":"/","x":1}`,
+		`not json`, `{"v":1,"op":"url","path":"/` + strings.Repeat("a", 2000) + `"}`,
+	} {
+		conn, err := net.Dial("unix", ss.Paths()[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = conn.Write([]byte(req + "\n"))
+		line, _ := bufio.NewReader(conn).ReadString('\n')
+		conn.Close()
+		var a socketAnswer
+		if err := json.Unmarshal([]byte(line), &a); err != nil || a.Error == "" || a.URL != "" {
+			t.Errorf("%.40s: %q", req, line)
+		}
+	}
+}
+
+// The folder must be the user's own 0700 one, not a link: the server makes no socket in
+// one that is not, and the opener does not use it.
+func TestSocketFolderChecks(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	c := newCross(t)
+	open := filepath.Join(se.base, "open")
+	if err := os.Mkdir(open, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(se.base, "link")
+	if err := os.Symlink(se.dirs[0], link); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{open, link, filepath.Join(se.base, "none")} {
+		if _, err := ServeSockets(context.Background(), []string{d}, c.srv); err == nil {
+			t.Errorf("%s: served", d)
+		}
+	}
+	// The opener: the runtime folder made 0755 (with a socket of another server in it).
+	ss := serveSockets(t, c, se.dirs[:1])
+	if err := os.Chmod(se.dirs[0], 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RequestURL(context.Background(), se.rtEnv, "/"); ErrorCode(err) != CodeUnsafeSocket {
+		t.Errorf("0755: %v", err)
+	}
+	_ = os.Chmod(se.dirs[0], 0o700)
+	ss.Close()
+	if _, err := os.Lstat(ss.Paths()[0]); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("socket left after Close: %v", err)
+	}
+	if _, err := RequestURL(context.Background(), se.rtEnv, "/"); ErrorCode(err) != CodeNotRunning {
+		t.Errorf("after Close: %v", err)
+	}
+}
+
+// A socket left by a killed web (it refuses connections) is made again; a live one and
+// another file are not removed.
+func TestSocketStaleAndLive(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	p := filepath.Join(se.dirs[0], SocketFile)
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: p, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Live: not removed.
+	var log syncBuffer
+	c := newCross(t, func(o *Options) { o.Log = &log })
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("log:\n%s", log.String())
+		}
+	})
+	if _, err := ServeSockets(context.Background(), se.dirs[:1], c.srv); err == nil {
+		t.Fatal("served over a live socket")
+	}
+	if _, err := os.Lstat(p); err != nil {
+		t.Fatalf("the live socket was removed: %v", err)
+	}
+	// Killed: the file stays, nothing answers.
+	ln.SetUnlinkOnClose(false)
+	ln.Close()
+	ss := serveSockets(t, c, se.dirs[:1])
+	if _, err := RequestURL(context.Background(), se.rtEnv, "/"); err != nil {
+		t.Errorf("after the stale one: %v", err)
+	}
+	ss.Close()
+	// Another file: not removed.
+	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ServeSockets(context.Background(), se.dirs[:1], c.srv); err == nil {
+		t.Error("served over a file")
+	}
+	if b, err := os.ReadFile(p); err != nil || string(b) != "x" {
+		t.Errorf("the file was touched: %q %v", b, err)
+	}
+}
+
+// A path longer than a socket's address makes no socket there.
+func TestSocketPathTooLong(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	long := filepath.Join(se.base, strings.Repeat("d", 100))
+	if err := os.Mkdir(long, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c := newCross(t)
+	_, err := ServeSockets(context.Background(), []string{long}, c.srv)
+	if ErrorCode(err) != CodeSocketTooLong {
+		t.Errorf("err %v", err)
+	}
+}
+
+// The server's stop removes its sockets.
+func TestSocketRemovedOnStop(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	c := newCross(t)
+	ss := serveSockets(t, c, se.dirs)
+	c.srv.Close()
+	ss.Close()
+	for _, p := range ss.Paths() {
+		if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s left: %v", p, err)
+		}
+	}
+}

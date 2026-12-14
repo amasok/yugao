@@ -47,6 +47,8 @@ var parity = []parityRow{
 	{useCase: "the state of the changes", cli: "status", mcp: "get_status", tui: "the cross screen and the list"},
 	{useCase: "what an approval would send", cli: "approval show", mcp: "get_approval", tui: "P / S / M (overview: the confirmation screens)"},
 	{useCase: "list the approvals waiting", cli: "approval list", mcp: "list_approvals", tui: "the cross screen's ● / ⏸ / ✗ rows and the list"},
+	{useCase: "open an approval's screen in the browser", cli: "web open", mcp: "open_approval_page",
+		why: "TUI: it shows the confirmation screens itself (P / S / M); the browser's screen is the cross-repo yugao web's (openspec/changes/web-anywhere design-open.md)"},
 	{useCase: "pull in GitHub's reviews", mcp: "sync_reviews", tui: "g (overview)",
 		why: "CLI: agent:cli does not read GitHub to sync (openspec/changes/archive/2026-12-06-review-others)"},
 	{useCase: "list the global registration", cli: "repos list", tui: "the cross screen",
