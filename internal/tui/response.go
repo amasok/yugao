@@ -132,18 +132,31 @@ func (rv *responseView) loadOrigin(m *Model) tea.Cmd {
 	}
 }
 
-// gotOrigin keeps the code read for the response screen on the stack (the topmost).
+// responseViews are the response screens on the stack, the topmost first.
+func (m *Model) responseViews() []*responseView {
+	var out []*responseView
+	for i := len(m.stack) - 1; i >= 0; i-- {
+		if rv, ok := m.stack[i].(*responseView); ok {
+			out = append(out, rv)
+		}
+	}
+	return out
+}
+
+// gotOrigin keeps the code read on the response screens of its thread, wherever they are on
+// the stack (none: it is dropped).
 func (m *Model) gotOrigin(msg originMsg) tea.Cmd {
-	rv := viewOf[*responseView](m)
-	if rv == nil || msg.id != rv.thread {
-		return nil
+	for _, rv := range m.responseViews() {
+		if rv.thread != msg.id {
+			continue
+		}
+		if msg.err != nil {
+			rv.origin = &readmodel.OriginCode{Missing: "元の位置のコードを読めませんでした: " + termsafe.String(msg.err.Error())}
+			continue
+		}
+		code := msg.code
+		rv.origin = &code
 	}
-	if msg.err != nil {
-		rv.origin = &readmodel.OriginCode{Missing: "元の位置のコードを読めませんでした: " + termsafe.String(msg.err.Error())}
-		return nil
-	}
-	code := msg.code
-	rv.origin = &code
 	return nil
 }
 
@@ -229,22 +242,22 @@ func (rv *responseView) loadFix(m *Model) tea.Cmd {
 	}
 }
 
-// gotFixDiff keeps the diff read for the response screen on the stack (the topmost).
+// gotFixDiff keeps the diff read on the response screens that asked for it (fixBusy),
+// wherever they are on the stack; a screen moved to another thread (]) or closed meanwhile
+// does not take it.
 func (m *Model) gotFixDiff(msg fixDiffMsg) tea.Cmd {
-	rv := viewOf[*responseView](m)
-	if rv == nil {
-		return nil
-	}
-	if rv.fixBusy == msg.key {
-		rv.fixBusy = ""
-	}
-	rv.fixKey = msg.key
-	if msg.err != nil {
-		rv.fix, rv.fixErr = nil, termsafe.String(msg.err.Error())
-		return nil
-	}
 	d := msg.diff
-	rv.fix, rv.fixErr = &d, ""
+	for _, rv := range m.responseViews() {
+		if rv.fixBusy != msg.key {
+			continue
+		}
+		rv.fixBusy, rv.fixKey = "", msg.key
+		if msg.err != nil {
+			rv.fix, rv.fixErr = nil, termsafe.String(msg.err.Error())
+			continue
+		}
+		rv.fix, rv.fixErr = &d, ""
+	}
 	return nil
 }
 

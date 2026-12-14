@@ -214,6 +214,7 @@ func TestAttackResponseReadsReachScreenUnder(t *testing.T) {
 		if rv.origin == nil {
 			t.Errorf("%s: origin dropped", name)
 		}
+		rv.fixBusy = "k" // the read it asked for
 		m.gotFixDiff(fixDiffMsg{key: "k", diff: readmodel.Diff{Note: "n"}})
 		if rv.fix == nil || rv.fixKey != "k" {
 			t.Errorf("%s: fix dropped: %+v", name, rv.fix)
@@ -240,8 +241,7 @@ func TestAttackResponseReadsReachScreenUnder(t *testing.T) {
 	}
 }
 
-// Two response screens on the stack: a read goes to the one on top, and the one under is
-// left alone.
+// Two response screens on the stack: a read goes to the one of its thread, on top or under.
 func TestAttackStackedResponsesKeepTheirOwn(t *testing.T) {
 	t.Parallel()
 	m := responseModel()
@@ -254,7 +254,7 @@ func TestAttackStackedResponsesKeepTheirOwn(t *testing.T) {
 	}
 	m.gotOrigin(originMsg{id: "th_ghsecond002", err: errors.New("b")})
 	m.gotOrigin(originMsg{id: "th_ghfirst0001", err: errors.New("a")})
-	if b.origin == nil || a.origin != nil {
+	if b.origin == nil || !strings.Contains(b.origin.Missing, ": b") || a.origin == nil || !strings.Contains(a.origin.Missing, ": a") {
 		t.Errorf("origin: a %v b %v", a.origin, b.origin)
 	}
 	// ] on the top screen moves it in place and leaves the other thread of the stack.

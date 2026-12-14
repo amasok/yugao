@@ -114,8 +114,8 @@ func TestThreadViewsKeepTheirThread(t *testing.T) {
 	}
 }
 
-// The draft gone (D on its last draft) closes the thread screen only when it is on top and
-// is that thread's.
+// A reply saved from the answer of a question goes back to the thread screen under it, not
+// opening the same thread again.
 func TestThreadViewAskDraftedKeepsTheScreen(t *testing.T) {
 	t.Parallel()
 	m := localThreadModel()
@@ -216,6 +216,49 @@ func TestResponseViewLines(t *testing.T) {
 	}
 	if ls := gone.under(m, 80, 3); ls != nil {
 		t.Errorf("gone under = %q", ls)
+	}
+}
+
+// What is read for a response screen reaches that screen, even when another response screen
+// was opened on top of it before it came in (F, then enter on another thread), in either
+// order; the one on top keeps its own.
+func TestResponseViewReadsReachTheScreenThatAsked(t *testing.T) {
+	t.Parallel()
+	for _, aFirst := range []bool{true, false} {
+		m := responseModel()
+		a := &responseView{thread: "th_ghfirst0001", sec: secReply, fixBusy: "kA"}
+		b := &responseView{thread: "th_ghsecond002", sec: secReply, fixBusy: "kB"}
+		m.pushView(a)
+		m.pushView(m.dview)
+		m.pushView(b)
+		toA := func() {
+			m.gotOrigin(originMsg{id: a.thread, err: errors.New("A's code")})
+			m.gotFixDiff(fixDiffMsg{key: "kA", err: errors.New("A's diff")})
+		}
+		toB := func() { m.gotFixDiff(fixDiffMsg{key: "kB", err: errors.New("B's diff")}) }
+		if aFirst {
+			toA()
+			toB()
+		} else {
+			toB()
+			toA()
+		}
+		if a.origin == nil || !strings.Contains(a.origin.Missing, "A's code") || a.fixBusy != "" || a.fixKey != "kA" || a.fixErr != "A's diff" {
+			t.Errorf("aFirst %v: A origin %+v busy %q key %q err %q", aFirst, a.origin, a.fixBusy, a.fixKey, a.fixErr)
+		}
+		if b.origin != nil || b.fixBusy != "" || b.fixKey != "kB" || b.fixErr != "B's diff" {
+			t.Errorf("aFirst %v: B origin %+v busy %q key %q err %q", aFirst, b.origin, b.fixBusy, b.fixKey, b.fixErr)
+		}
+	}
+	// A screen moved on by ] does not take the diff of the thread it left.
+	m := responseModel()
+	m.openThread("th_ghfirst0001")
+	v := m.top().(*responseView)
+	v.fixBusy = "kOld"
+	keyCmd(m, "]")
+	m.gotFixDiff(fixDiffMsg{key: "kOld", err: errors.New("old")})
+	if v.fixKey == "kOld" || v.fixErr != "" {
+		t.Errorf("]: key %q err %q", v.fixKey, v.fixErr)
 	}
 }
 
