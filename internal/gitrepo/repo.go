@@ -17,6 +17,9 @@ import (
 var (
 	// ErrBare is why a bare repository is refused outside its worktrees.
 	ErrBare = i18n.Errorf(tBare)
+	// ErrBareRefused is git's safe.bareRepository refusing the bare repository dir is in
+	// (Locate; openspec/changes/ghq-anywhere design-tui.md 3.1).
+	ErrBareRefused = i18n.Errorf(tBareRefused)
 	// ErrNotRepo is why a directory outside a git repository is refused.
 	ErrNotRepo = i18n.Errorf(tNotRepo)
 	// ErrBadBranch is why a branch name that is not safe to use is refused.

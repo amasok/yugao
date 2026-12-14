@@ -42,6 +42,9 @@ func Locate(ctx context.Context, e env.Env, dir string) (Location, error) {
 			if strings.Contains(ge.Msg, "path-format") {
 				return Location{}, ErrOldGit
 			}
+			if strings.Contains(ge.Msg, "safe.bareRepository") {
+				return Location{}, ErrBareRefused
+			}
 		}
 		return Location{}, err
 	}

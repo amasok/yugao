@@ -34,8 +34,8 @@ var sectionTitles = map[string]i18n.Text{
 var (
 	// tCrossKeys is the view's keys (design.md 3 章).
 	tCrossKeys = i18n.New(
-		"enter 入る/畳む  z・Z 畳む  r リポジトリ  u 作者  / 絞り込み  g GitHub  ? ヘルプ  q 終わる",
-		"enter open/fold  z/Z fold  r repository  u author  / filter  g GitHub  ? help  q quit")
+		"enter 入る/畳む  z・Z 畳む  r リポジトリ  u 作者  / 絞り込み  g GitHub  p・P PR 予定の場所  ? ヘルプ  q 終わる",
+		"enter open/fold  z/Z fold  r repository  u author  / filter  g GitHub  p/P planned place  ? help  q quit")
 	// tCrossHelpFilter is the help's line of the filters (design.md 2 章).
 	tCrossHelpFilter = i18n.New(
 		"             r 行のリポジトリで絞る・戻す  u 行の作者で絞る・戻す (自分の行は「自分」)  /@login 作者の login の始まり  esc 絞り込みを全部外す",

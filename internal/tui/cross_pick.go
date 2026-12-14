@@ -275,6 +275,7 @@ func (c *CrossModel) renderPick() string {
 type migState struct {
 	name string
 	have int
+	wt   string // a bare repository's worktree to go in by ("" none)
 }
 
 // gotMigPeek shows the migration's confirmation when the store read again is still of an
@@ -302,7 +303,7 @@ func (c *CrossModel) migKey(s string) tea.Cmd {
 	switch s {
 	case "y", "Y":
 		c.mig = nil
-		return c.enter(enterReq{name: mg.name, migrate: true, from: mg.have})
+		return c.enter(enterReq{name: mg.name, migrate: true, from: mg.have, wt: mg.wt})
 	case "n", "N", "esc", "q":
 		c.mig = nil
 		c.setStatus("やめました")

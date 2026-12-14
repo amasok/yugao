@@ -31,6 +31,7 @@ var (
 
 	// repo.go
 	tBare          = i18n.New("bare のリポジトリです。worktree の中で開いてください", "this is a bare repository; open it inside a worktree")
+	tBareRefused   = i18n.New("git の safe.bareRepository が bare の中を断りました。worktree の中で開くか、横断の画面から入ってください", "git's safe.bareRepository refused the bare repository; open yugao inside a worktree, or go in from the cross-repo view")
 	tNotRepo       = i18n.New("git のリポジトリの中で実行してください", "run it inside a git repository")
 	tBadBranch     = i18n.New("このブランチの名前は使えません", "this branch name cannot be used")
 	tDetached      = i18n.New("今のブランチがありません (detached HEAD)。ブランチを指定してください", "there is no current branch (detached HEAD); name a branch")
