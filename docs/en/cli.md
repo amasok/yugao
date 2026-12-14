@@ -231,6 +231,48 @@ The same promise as `status`: while `schema_version` (currently 1) stays the sam
 - The fingerprints (`recorded.fingerprint`, `ops[].fingerprint`) are the values the TUI's overview shows as `指紋` (the first 12 digits), to tell whether it is the same approval. A screen not yet approved has no fingerprint. Signatures, key values and PR URLs are not printed.
 - Strings have terminal control characters removed, but are not escaped for HTML. Escape them in the outside screen when showing them as HTML.
 
+## approval list (read-only)
+
+`yugao approval list [--json] [--repo <key>]` lists the confirmation screens waiting for the user's approval (opening a PR, sending replies, merge, reviewing someone else's PR). It lets outside screens such as dashboards list what is waiting. Read one of them with `approval show <change_id>`.
+
+| Item | Behavior |
+|---|---|
+| Scope | Outside a repository: every entry of the global registration (`repos.toml`) (`mode: "folder"`). Inside a repository: that repository only (`mode: "repo"`). MCP's `list_approvals` prints the same as inside the repository (except `read_at`) |
+| `--repo` | Outside a repository only. Narrows to one entry by the same key or name as `status`, or by `owner/name` (case-insensitive). A duplicated `owner/name`, and any `--repo` inside a repository, is refused (exit code 2, nothing is read) |
+| What it reads | The registration and each repository's store (opened read-only). It does not create, migrate or write any store. It runs no git in the registered repositories (only to find where it was started, and to check the work tree inside a repository). It does not ask GitHub (and does not run `gh`). It does not read the approval key (`approval.key`) |
+| Which changes | Your own changes: the same as the cross-repository screen's ● (your turn), ⏸ (held) and ✗ (failed) rows. Someone else's PR: open, and the user's turn or with held or failed operations. One item per screen of a change (a published change can give both `respond_pr` and `merge_pr`) |
+| Time | 2 seconds per store, 20 seconds in all. What is left over is `unreadable` |
+| Exit code | 0 when printed (also when a registration or a store cannot be read; see `repos[].status`). 1 when git fails to find where it runs. 2 when `--repo` is refused |
+| Without `--json` | A heading with the counts, then per repository a line per screen: the TUI key (`P`, `S`, `M`), the kind, the title, the author and the time. Items that do not open show the first reason. Last, the registrations not read |
+
+**`checked_git: false`: whether a screen opens is decided by the screen itself when it opens.** The list judges from the store only, so a screen with `opens: true` may still be refused when it opens, by git's or GitHub's values (nothing to send, the head cannot be read, and so on). Conversely, with `opens: false` the same screen of `approval show` does not open either, and the first `why_not` is the same. **Do not decide an approval by what an outside screen shows.** Only the TUI and `yugao web` can approve.
+
+### The rules of `scope` (the repository's key)
+
+- `scope` comes only from the `github` (`owner/name`) of a global registration entry, never from the store or `.git/config` (a sandbox may rewrite them). It is printed as written in the registration.
+- When two or more entries have the same `owner/name` (case-insensitive), none of them is read, and that `scope` is listed once with `status: "duplicate"`. Two entries pointing at the same repository are treated the same. Fix it in the TUI or with `yugao repos`.
+- Entries without `owner/name` are not listed; only their count is, in `unscoped`.
+- Local paths (the registration key, path, common directory, folder name, home) appear nowhere: not in the JSON, `web_path` or `reason`. `reason` is one of a fixed set of sentences.
+- Inside a repository (and in MCP), `scope` is set only when the repository matches one registration entry. When it matches none or a duplicated one, `scope` is `""`, there is no `web_path`, and `note` says why.
+- `mismatch`: a repository whose store records a destination (`owner/name`) other than its registration's lists no changes, and its row has `status: "mismatch"`. Open it in the TUI to check.
+- Items of a bare-form registration (`repos[].bare: true`) have no `web_path` (they cannot be opened without a work tree).
+
+### The `--json` shape (a contract)
+
+The same contract as `status`: while `schema_version` (now 1) stays the same, the keys below are not removed or renamed, and their meanings and sets of values do not change. Keys may be added (ignore keys you do not know). Some keys are omitted when they have no value (`web_path`, `why_not`, `as_of`, `reason`).
+
+| Key | Values |
+|---|---|
+| Top level | `schema_version`, `mode` (`folder`, `repo`), `read_at`, `note` (about the registration; empty if none), `approvals[]`, `more`, `repos[]`, `unscoped` |
+| `approvals[]` | `tool` (always `yugao`), `scope`, `id` (`<change_id>/<kind>`), `kind` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`), `summary` (the title, up to 60 characters), `created_by`, `created_at` (when it started waiting for approval, UTC), `state` (`awaiting_approval`, `blocked`), `web_path`, `change_id`, `opens`, `why_not` (only when it does not open; up to 5 sentences), `as_of` (`respond_pr`, `merge_pr` and `review_pr` only: when the PR was last pulled in), `checked_git` (always `false`) |
+| `repos[]` | `scope`, `status` (`ok`, `nodata`, `older`, `newer`, `missing`, `unreadable`, `duplicate`, `mismatch`), `reason` (only when not `ok`; a fixed sentence), `bare`, `approvals` (the number of items of this repository), `more` |
+
+- Order: `awaiting_approval` first, then the oldest `created_at` first, then by `scope` and `id`. What is unique is the pair (`scope`, `id`) (another store may have the same change id).
+- **The two `more`s count different things.** `repos[].more` is the number of **changes** over 200 in that repository, not read. The top-level `more` is the number of **items** (screens) dropped from the end of the order to stay within 500 items and 512 KiB of JSON.
+- `web_path` has the form `/c/<escaped scope>/<change_id>` (for example `/c/acme%2Fapi/c_8h2kq9`). No server opens it yet.
+- It shares with asagao's list of approvals the top level (`schema_version`, `read_at`, `approvals`) and an item's `tool`, `scope`, `id`, `kind`, `summary`, `created_by`, `created_at`, `state` and `web_path`. The differences: asagao's `scope` is a workspace gid, yugao's is `owner/name`. There is nothing like asagao's `reason` (why it is held or failed); yugao gives `why_not` (why a screen does not open), and a held or failed change is listed as `awaiting_approval`, as the screen that approves it again. There is no `fingerprint` (a fingerprint before approval includes git's and GitHub's values, which are not known here).
+- `summary`, `created_by` and `why_not` have terminal control characters removed, but are not escaped for HTML. The titles of other people's PRs come from GitHub. Escape them in the outside screen when you put them in HTML.
+
 ## repos (the global registration)
 
 Reads and changes, from the CLI, the global registration that the cross-repository screen and `status` outside a repository read (`$XDG_CONFIG_HOME/yugao/repos.toml`; while it does not exist, `folders.toml` is only read). The commands that only read (`list`, `search`) run anywhere. Those that change the registration or fetch (`add`, `remove`, `set-worktrees`, `get`) run only when the standard input and output are a terminal: they print what they would change and wait for `y`. Elsewhere they print "run it on a terminal" and stop with exit code 2, changing nothing. No flag skips the confirmation (this keeps an agent's shell from changing the registration or fetching something large by mistake; it is not a boundary). MCP has no such tools ([mcp.md](mcp.md)).
@@ -285,7 +327,7 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 |---|---|
 | 0 | Done |
 | 1 | Could not be done (the message says why and what to do) |
-| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author` was refused (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed) |
+| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed) |
 | 3 | `review wait` timed out |
 
 ## Opening PRs

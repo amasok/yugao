@@ -229,6 +229,48 @@ sequenceDiagram
 - 指紋 (`recorded.fingerprint`・`ops[].fingerprint`) は TUI の概要の `指紋` (先頭 12 桁) と同じ値で、同じ承認かを見分けるためのものです。承認する前の画面には指紋はありません。署名・鍵の値・PR の URL は出しません。
 - 文字列は端末の制御文字を取り除いていますが、HTML 向けのエスケープはしていません。HTML に出すときのエスケープは、外の画面で行ってください。
 
+## approval list (読むだけ)
+
+`yugao approval list [--json] [--repo <鍵>]` は、ユーザーの承認を待っている確認の画面 (PR を出す・返信を送る・merge・ほかの人の PR のレビュー) を一覧にします。ダッシュボードなどの外の画面が、承認待ちを並べるための口です。1 件の中身は `approval show <change_id>` で読みます。
+
+| 項目 | 振る舞い |
+|---|---|
+| 範囲 | リポジトリの外では、全体の登録 (`repos.toml`) のすべて (`mode: "folder"`)。リポジトリの中では、そのリポジトリだけ (`mode: "repo"`)。MCP の `list_approvals` はリポジトリの中と同じ出力です (`read_at` のほか) |
+| `--repo` | リポジトリの外だけ。`status` と同じ鍵か名前、または `owner/name` (大文字と小文字を区別しない) で 1 つに絞る。重なった `owner/name` とリポジトリの中では断る (終了コード 2、何も読まない) |
+| 読むもの | 登録と、各リポジトリの store (読むだけで開く)。store を作らない・移さない・書かない。登録したリポジトリでは git を動かさない (動かすのは、起動したフォルダで場所を決める分と、リポジトリの中の作業ツリーの確かめだけ)。GitHub に問い合わせない (`gh` も呼ばない)。承認の鍵 (`approval.key`) を読まない |
+| 出す変更 | 自分の変更は、横断の画面の ● (あなたの番)・⏸ (保留)・✗ (失敗) の行と同じ。ほかの人の PR の変更は、開いていてユーザーの番か、保留・失敗の操作があるもの。1 つの変更から画面ごとに 1 件 (公開した変更は `respond_pr` と `merge_pr` の 2 件になりうる) |
+| 時間 | 1 つの store に 2 秒、全体で 20 秒まで。超えた分は `unreadable` |
+| 終了コード | 出せたら 0 (読めない登録や store があっても 0 で、`repos[].status` で分かる)。場所を決める git の失敗は 1。`--repo` を断ったときは 2 |
+| `--json` なし | 件数の見出しと、リポジトリごとに画面のキー (`P`・`S`・`M`)・種類・題・書き手・時刻の行。開けない件には、わけの 1 つ目。最後に読まなかった登録 |
+
+**`checked_git: false`: 画面が開くかは、開いたときの画面が正です。** 一覧は store だけで判定するので、`opens: true` でも、開いたときに git や GitHub の値で断ることがあります (送るものがない・head が読めない など)。逆に `opens: false` なら、`approval show` の同じ画面も開かず、`why_not` の 1 つ目は同じです。**外の画面の内容で承認を決めないでください。** 承認できるのは TUI と `yugao web` だけです。
+
+### `scope` (リポジトリの鍵) の決まり
+
+- `scope` は全体の登録の項目の `github` (`owner/name`) だけから作ります。store や `.git/config` からは作りません (sandbox が書き換えうるため)。出すときは登録に書いた形のままです。
+- 同じ `owner/name` (大文字と小文字を区別しない) の項目が 2 つ以上あると、どれも読まず、その `scope` の行を 1 つだけ `status: "duplicate"` で出します。同じリポジトリを指す 2 項目も同じです。直すのは TUI か `yugao repos` で行います。
+- `owner/name` のない登録は出さず、数だけを `unscoped` に出します。
+- 手元のパス (登録の鍵・パス・共通ディレクトリ・フォルダの名前・ホーム) は、JSON・`web_path`・`reason` のどこにも出しません。`reason` は決まった文だけです。
+- リポジトリの中 (と MCP) では、そのリポジトリが登録の 1 項目に当たるときだけ `scope` が付きます。当たらない・重なるときは `scope: ""` で `web_path` も無く、`note` にわけが出ます。
+- `mismatch`: store に記録された送り先 (`owner/name`) が登録と違うリポジトリは、変更を出さず、行を `status: "mismatch"` にします。TUI で開いて確かめてください。
+- bare の形の登録 (`repos[].bare: true`) の件には `web_path` がありません (作業ツリーなしでは開けないため)。
+
+### `--json` の形 (約束)
+
+`status` と同じ約束です: `schema_version` (今は 1) が同じあいだは、下のキーを消さない・名前を変えない・意味と値の集合を変えません。足すことはあります (知らないキーは無視してください)。値がないときに出ないキーがあります (`web_path`・`why_not`・`as_of`・`reason`)。
+
+| キー | 値 |
+|---|---|
+| 外側 | `schema_version`・`mode` (`folder`・`repo`)・`read_at`・`note` (登録の注意。無ければ空)・`approvals[]`・`more`・`repos[]`・`unscoped` |
+| `approvals[]` | `tool` (いつも `yugao`)・`scope`・`id` (`<change_id>/<kind>`)・`kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`)・`summary` (題、60 文字まで)・`created_by`・`created_at` (承認を待ちはじめた時刻、UTC)・`state` (`awaiting_approval`・`blocked`)・`web_path`・`change_id`・`opens`・`why_not` (開けないときだけ、5 文まで)・`as_of` (`respond_pr`・`merge_pr`・`review_pr` だけ。取り込んだ PR の時刻)・`checked_git` (いつも `false`) |
+| `repos[]` | `scope`・`status` (`ok`・`nodata`・`older`・`newer`・`missing`・`unreadable`・`duplicate`・`mismatch`)・`reason` (`ok` でないときだけ、決まった文)・`bare`・`approvals` (このリポジトリの件数)・`more` |
+
+- 並び: `awaiting_approval` が先、その中は `created_at` の古い順、同じなら `scope`・`id` の順。重ならないのは (`scope`, `id`) の組です (ほかの store に同じ変更の id がありえます)。
+- **2 つの `more` は単位が違います。** `repos[].more` は、そのリポジトリで 200 件を超えて読まなかった**変更**の数です。外側の `more` は、全体の 500 件か JSON の 512 KiB を超えないよう、並びの後ろから落とした**件** (画面) の数です。
+- `web_path` は `/c/<scope をエスケープ>/<change_id>` (例 `/c/acme%2Fapi/c_8h2kq9`) の形です。今は開くサーバーはありません。
+- asagao の承認待ちの一覧とは、外側 (`schema_version`・`read_at`・`approvals`) と 1 件の `tool`・`scope`・`id`・`kind`・`summary`・`created_by`・`created_at`・`state`・`web_path` をそろえています。違うのは次のところです: asagao の `scope` はワークスペースの gid、yugao は `owner/name`。asagao の `reason` (保留・失敗のわけ) にあたるものは無く、yugao は `why_not` (画面が開かないわけ) を出し、保留・失敗の変更は承認し直す画面として `awaiting_approval` で出ます。`fingerprint` はありません (承認の前の画面の指紋は git と GitHub の値を含み、ここでは決まらないため)。
+- `summary`・`created_by`・`why_not` は端末の制御文字を取り除いていますが、HTML 向けのエスケープはしていません。ほかの人の PR の題は GitHub から来た文です。HTML に出すときのエスケープは、外の画面で行ってください。
+
 ## repos (全体の登録)
 
 横断の画面と、リポジトリの外の `status` が読む全体の登録 (`$XDG_CONFIG_HOME/yugao/repos.toml`。無い間は `folders.toml` を読むだけで使います) を、CLI で読み書きします。読むだけのもの (`list`・`search`) はどこでも動きます。登録を変える・取ってくるもの (`add`・`remove`・`set-worktrees`・`get`) は、標準入力と標準出力が端末のときだけ動き、変える中身を出して `y` を待ちます。端末でなければ「端末で動かしてください」と出して、何も変えずに終了コード 2 で止まります。確かめを飛ばすフラグはありません (エージェントのシェルが打ち間違えて登録を変える・大きなものを取ってくることを防ぐためで、境界ではありません)。MCP にはこれらの道具はありません ([mcp.md](mcp.md))。
@@ -283,7 +325,7 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 |---|---|
 | 0 | できた |
 | 1 | できなかった (メッセージに、わけとすることが出ます) |
-| 2 | `yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author` を断った (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない) |
+| 2 | `yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない) |
 | 3 | `review wait` の時間切れ |
 
 ## PR を出すこと
