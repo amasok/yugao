@@ -82,6 +82,9 @@ func (i *Importer) OthersPRs(ctx context.Context, repos []string, withOrg bool) 
 	}
 	viewer, r, err := i.viewerLogin(ctx, c)
 	rd.rate = newer(rd.rate, r)
+	if r.Known {
+		rd.out.Spent++ // the viewer's query (a kept login asks nothing)
+	}
 	if err != nil {
 		return rd.out, rd.rate, err
 	}
@@ -180,6 +183,7 @@ func (i *Importer) readLists(ctx context.Context, c *github.Client, rd *othersRe
 		}
 		got, err := c.OpenPullsOf(ctx, batch)
 		rd.rate = newer(rd.rate, rateOf(got.Rate))
+		rd.out.Spent += github.Cost(got.Rate)
 		if err != nil {
 			err = i.failed(err)
 			if stops(ctx, err) {
@@ -208,6 +212,7 @@ func (i *Importer) readSearches(ctx context.Context, c *github.Client, rd *other
 		}
 		d, a, m, org, r, err := c.ReviewSearch(ctx, owner, viewer, useOrg)
 		rd.rate = newer(rd.rate, rateOf(r))
+		rd.out.Spent += github.Cost(r)
 		if err != nil && useOrg && isOrgRefusal(err) {
 			rd.orgRefused = true
 			useOrg = false
@@ -216,6 +221,7 @@ func (i *Importer) readSearches(ctx context.Context, c *github.Client, rd *other
 			}
 			d, a, m, org, r, err = c.ReviewSearch(ctx, owner, viewer, false)
 			rd.rate = newer(rd.rate, rateOf(r))
+			rd.out.Spent += github.Cost(r)
 		}
 		if err != nil {
 			err = i.failed(err)
