@@ -83,8 +83,12 @@ var sameHistory = []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=" + noGra
 // turn the replace refs back on over GIT_NO_REPLACE_OBJECTS; and the commit-graph
 // (objects/info/commit-graph, which the sandbox can write) is not read, since git takes a
 // commit's tree and parents from it without checking them against the commit, so a forged
-// one would show another tree than the one a push sends.
-var noReplaceArgs = []string{"-c", "core.useReplaceRefs=false", "-c", "core.commitGraph=false"}
+// one would show another tree than the one a push sends. Nor are the pack bitmaps
+// (objects/pack/*.bitmap, the multi-pack index's too): pack-objects, which a push runs,
+// would take what each commit reaches from them instead of from the objects the reads
+// check (push.useBitmaps is git 2.38 and later; an older git ignores it).
+var noReplaceArgs = []string{"-c", "core.useReplaceRefs=false", "-c", "core.commitGraph=false",
+	"-c", "pack.useBitmaps=false", "-c", "push.useBitmaps=false"}
 
 // noAttributes are the extra variables (for runWith) of the git that shows a diff (Diff):
 // no system gitattributes, and attributes read from the empty tree (emptyTree) instead of

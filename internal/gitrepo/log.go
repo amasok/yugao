@@ -3,6 +3,7 @@ package gitrepo
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/review"
@@ -226,6 +227,37 @@ func (r *Repo) Subjects(ctx context.Context, oids []string) (map[string]string, 
 				out[oid] = s
 			}
 		}
+	}
+	return r.verifyFound(ctx, out)
+}
+
+// verifyFound gives the subjects found again from each commit read and hashed again
+// (verifiedSubjects, ADR 0100): git does not check what it reads, and .git's objects can
+// be written from the sandbox. A commit that does not hash to its id is left out, as a
+// gone one is.
+func (r *Repo) verifyFound(ctx context.Context, found map[string]string) (map[string]string, error) {
+	oids := make([]string, 0, len(found))
+	for oid := range found {
+		oids = append(oids, oid)
+	}
+	slices.Sort(oids)
+	out := make(map[string]string, len(oids))
+	if subj, err := r.verifiedSubjects(ctx, oids); err == nil {
+		for i, oid := range oids {
+			out[oid] = termsafe.String(subj[i])
+		}
+		return out, nil
+	}
+	// One of them is not what its id says: each alone, the others kept.
+	for _, oid := range oids {
+		subj, err := r.verifiedSubjects(ctx, []string{oid})
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			continue
+		}
+		out[oid] = termsafe.String(subj[0])
 	}
 	return out, nil
 }

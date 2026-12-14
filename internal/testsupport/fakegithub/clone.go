@@ -16,7 +16,8 @@ import (
 //
 // A state that holds a test's functions cannot be copied, and Clone returns an error
 // instead: routes set with Handle, wrappers (Wrap), ServeOthers, and OnViewer. Branches
-// is not copied either: the caller sets it again on pulls, for its own repository.
+// and Commits are not copied either: the caller sets them again on pulls, for its own
+// repository.
 func (s *Server) Clone(t testing.TB) (c *Server, pulls *Pulls, err error) {
 	t.Helper()
 	s.mu.Lock()
@@ -94,6 +95,7 @@ func (p *Pulls) clone() *Pulls {
 		viewerID: p.viewerID, viewerLogin: p.viewerLogin,
 		noDrafts: p.noDrafts,
 		// branch: a function of the test that set it (the caller sets it again)
+		// commit: the same (Commits; the caller sets it again)
 		prs:     slices.Clone(p.prs),
 		creates: slices.Clone(p.creates),
 		now:     p.now,

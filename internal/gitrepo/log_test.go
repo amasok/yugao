@@ -59,8 +59,9 @@ func TestSubjectsWithGoneCommitsInOneCall(t *testing.T) {
 	if err != nil || subjects[second] != "second" || subjects[first] != "init" || len(subjects) != 2 {
 		t.Errorf("Subjects = %v, %v", subjects, err)
 	}
-	if n := calls(); n != 1 {
-		t.Errorf("Subjects ran git %d times, want 1", n)
+	// One log, and one read of the commits found to check them (verifyFound).
+	if n := calls(); n != 2 {
+		t.Errorf("Subjects ran git %d times, want 2", n)
 	}
 	// Only gone ones: no subjects, and not HEAD's.
 	if subjects, err := repo.Subjects(ctx, oids[1:21]); err != nil || len(subjects) != 0 {

@@ -29,6 +29,7 @@ type Pulls struct {
 	viewerID, viewerLogin string
 	noDrafts              bool
 	branch                func(head string) bool
+	commit                func(oid string) bool // CommitExists (Commits; nil: none)
 	prs                   []PR
 	creates               []PR
 	now                   time.Time
@@ -86,6 +87,7 @@ func (s *Server) servePulls(p *Pulls) {
 	s.pulls = p
 	s.funcs["Viewer"] = p.viewer
 	s.funcs["RepositoryID"] = p.repositoryID
+	s.funcs["CommitExists"] = p.commitExists
 	s.funcs["CreatePullRequest"] = p.create
 	s.funcs["FindPullRequests"] = p.find
 	s.funcs["PullRequestReview"] = p.pullRequestReview
@@ -114,6 +116,14 @@ func (p *Pulls) Branches(exists func(head string) bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.branch = exists
+}
+
+// Commits makes CommitExists answer from has (a test reads the bare repository pushed
+// to). Without it GitHub has no commit.
+func (p *Pulls) Commits(has func(oid string) bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.commit = has
 }
 
 // NoDrafts makes the repository refuse draft pull requests (or take them again).
@@ -211,6 +221,20 @@ func (p *Pulls) repositoryID(q Query) answer {
 		return p.refuse("repository", "NOT_FOUND", fmt.Sprintf("Could not resolve to a Repository with the name '%s/%s'.", str(q, "o"), str(q, "n")))
 	}
 	return p.data(map[string]any{"repository": map[string]any{"id": p.repoID}})
+}
+
+func (p *Pulls) commitExists(q Query) answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if str(q, "o") != p.owner || str(q, "n") != p.name {
+		return p.refuse("repository", "NOT_FOUND", fmt.Sprintf("Could not resolve to a Repository with the name '%s/%s'.", str(q, "o"), str(q, "n")))
+	}
+	oid := str(q, "oid")
+	var obj any // null: GitHub has no such object
+	if p.commit != nil && p.commit(oid) {
+		obj = map[string]any{"__typename": "Commit", "oid": oid}
+	}
+	return p.data(map[string]any{"repository": map[string]any{"object": obj}})
 }
 
 func (p *Pulls) create(q Query) answer {

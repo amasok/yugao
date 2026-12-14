@@ -20,6 +20,8 @@ var (
 	tNotGitHub        = i18n.New("GitHub のリポジトリではありません (レビューを始めたときの remote が github.com ではありません)", "not a GitHub repository (the remote was not github.com when the review started)")
 	tRemoteChanged    = i18n.New("remote が始めたときと違います", "the remote differs from when the review started")
 	tNoTrackingBase   = i18n.New("base の remote 追跡のブランチがありません。git fetch してから開いてください", "the base has no remote-tracking branch; run git fetch, then open it")
+	tBaseNotOnGitHub  = i18n.New("手元の base に、GitHub にないコミットがあります。git fetch してから、手元の base (remote 追跡のブランチがない bare では base のブランチ) を GitHub の base に合わせて、開き直してください",
+		"the local base has commits GitHub does not have; run git fetch, set the local base (in a bare repository without remote-tracking branches, the base branch) to GitHub's base, then open it again")
 	tNothingToRetry   = i18n.New("もう一度送れる操作がありません", "there is no operation to send again")
 	tNothingToDiscard = i18n.New("捨てる操作がありません", "there is no operation to discard")
 	tTooManyPushRuns  = i18n.New("push のときに動くフックと設定が %d 件より多く、確認の画面に出しきれません。減らしてから開き直してください", "more than %d hooks and settings run on push, more than the confirmation screen shows; reduce them and open it again")

@@ -160,6 +160,20 @@ func (s *Sender) RepositoryID(ctx context.Context, owner, name string) (string, 
 	return id, nil
 }
 
+// CommitExists is whether GitHub has commit oid in repository owner/name.
+func (s *Sender) CommitExists(ctx context.Context, owner, name, oid string) (bool, error) {
+	c, err := s.gh(ctx)
+	if err != nil {
+		return false, err
+	}
+	ok, err := c.CommitExists(ctx, owner, name, oid)
+	if err != nil {
+		s.forget(err)
+		return false, loginErr(err)
+	}
+	return ok, nil
+}
+
 // RemoteBranch is the commit branch points at on the remote at url (ls-remote), and
 // whether it is there. Not reaching the remote is outbox.ErrOffline (wrapped).
 func (s *Sender) RemoteBranch(ctx context.Context, url, branch string) (string, bool, error) {

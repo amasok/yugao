@@ -71,10 +71,15 @@ func buildPubFixture(t *testing.T) *pubFixture {
 	if out, err := exec.Command("git", "init", "-q", "--bare", bare).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
+	// GitHub has the base (the commits it has are the bare repository's).
+	r.Git("push", "-q", bare, "main")
 	gitrepo.RedirectRepoForTests(t, r.Dir, originURL, bare)
 	f := &pubFixture{repo: r, bare: bare, fake: fakegithub.New(t), stateDir: filepath.Join(t.TempDir(), "yugao")}
 	f.pulls = f.fake.ServePulls("octo", "hello")
 	f.pulls.Branches(func(head string) bool { _, ok := f.remoteOID(head); return ok })
+	f.pulls.Commits(func(oid string) bool {
+		return exec.Command("git", "--git-dir", f.bare, "cat-file", "-e", oid+"^{commit}").Run() == nil
+	})
 	newStore(t, r.Dir)
 	f.s = f.open(t)
 	c, err := f.s.Review.StartReview(ctx, agent, app.StartInput{Head: "feat/x", Title: "二を英語に", Body: "a.go の 2 行目"})

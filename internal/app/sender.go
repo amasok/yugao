@@ -730,6 +730,18 @@ func (p *sender) sendPublish(ctx context.Context, j sendJob) (bool, string, erro
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 			Message: changedAfter(joined(outbox.Changes(approved, cur)))}, res)
 	}
+	// The push sends what the base has that GitHub has not, too: the base approved must
+	// be GitHub's, or one GitHub's has (ADR 0100).
+	if o.Kind == outbox.KindPush {
+		refuse, err := githubBase(ctx, p.remote, p.git, m, cur.PushURL, c.BaseBranch, cur.BaseOID)
+		switch {
+		case err != nil:
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.ErrorText(err).String()}, res)
+		case refuse != nil:
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
+				Message: termsafe.String(i18n.Message(i18n.Default(), refuse))}, res)
+		}
+	}
 	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
 		return done, msg, err
 	}
