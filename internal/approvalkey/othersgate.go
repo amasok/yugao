@@ -77,7 +77,7 @@ func NewOthersGate(path string, inside ...string) *OthersGate {
 func (g *OthersGate) Update(fn func(r *OthersRecord) bool) error {
 	k := &Key{path: g.path, inside: g.inside, uid: g.uid}
 	if err := k.checkPlace(); err != nil {
-		return i18n.Errorf(tOthersInRepo, g.path)
+		return i18n.Errorf(tOthersInRepo, shown(g.path))
 	}
 	dir := filepath.Dir(g.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -130,7 +130,7 @@ func (g *OthersGate) read() (OthersRecord, error) {
 		return OthersRecord{}, err
 	}
 	b, err := readChecked(othersWhat, g.path, fi, g.uid, maxOthersReadDoc,
-		i18n.Errorf(tFileSwapped, othersWhat, g.path), ErrOthersReadBroken)
+		i18n.Errorf(tFileSwapped, othersWhat, shown(g.path)), ErrOthersReadBroken)
 	if err != nil {
 		return OthersRecord{}, err
 	}
@@ -156,7 +156,7 @@ func (g *OthersGate) write(rec OthersRecord) error {
 		return err
 	}
 	if len(b) > maxOthersReadDoc {
-		return i18n.Errorf(tFileTooLarge, g.path)
+		return i18n.Errorf(tFileTooLarge, shown(g.path))
 	}
 	f, err := os.CreateTemp(filepath.Dir(g.path), ".others-read-*")
 	if err != nil {

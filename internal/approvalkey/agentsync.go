@@ -161,14 +161,14 @@ func (a *AgentSyncs) read() ([]time.Time, error) {
 		return nil, err
 	}
 	b, err := readChecked(tKeyWhat, a.path, fi, a.uid, maxAgentSyncFile,
-		i18n.Errorf(tFileSwapped, tKeyWhat, a.path), i18n.Errorf(tFileTooLarge, a.path))
+		i18n.Errorf(tFileSwapped, tKeyWhat, shown(a.path)), i18n.Errorf(tFileTooLarge, shown(a.path)))
 	if err != nil {
 		return nil, err
 	}
 	var d agentSyncDoc
 	if err := json.Unmarshal(b, &d); err != nil {
 		// A file that is not ours to read is not a reason to sync without a count: refuse.
-		return nil, i18n.Errorf(tFileUnread, a.path, err)
+		return nil, i18n.Errorf(tFileUnread, shown(a.path), err)
 	}
 	return d.Times, nil
 }

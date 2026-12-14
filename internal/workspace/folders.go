@@ -136,7 +136,8 @@ type repoDoc struct {
 func (f *Folder) inside() string {
 	for _, d := range []string{f.dir, realPath(f.dir)} {
 		if within(d, f.path) {
-			return tSettingsInside.F(i18n.Default(), termsafe.Visible(f.dir))
+			// No path: the reason reaches an agent (get_status's planned.reason).
+			return tSettingsInside.In(i18n.Default())
 		}
 	}
 	return ""

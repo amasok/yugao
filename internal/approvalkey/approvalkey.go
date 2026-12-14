@@ -147,7 +147,7 @@ func (k *Key) checkPlace() error {
 			}
 			for _, pp := range []string{p, realPath(p)} {
 				if safefile.Within(pp, ad) {
-					return i18n.Errorf(tKeyInRepo, k.path)
+					return i18n.Errorf(tKeyInRepo, shown(k.path))
 				}
 			}
 		}
@@ -225,7 +225,7 @@ func (k *Key) Revoked(id string) (bool, error) {
 		return false, err
 	}
 	b, err := readChecked(tKeyWhat, path, fi, k.uid, maxRevoked,
-		i18n.Errorf(tFileSwapped, tKeyWhat, path), i18n.Errorf(tFileTooLarge, path))
+		i18n.Errorf(tFileSwapped, tKeyWhat, shown(path)), i18n.Errorf(tFileTooLarge, shown(path)))
 	if err != nil {
 		return false, err
 	}
@@ -265,10 +265,10 @@ func readChecked(what i18n.Text, path string, fi fs.FileInfo, uid int, max int64
 		Max:   max,
 		Owner: func(fi fs.FileInfo) bool { return safefile.OwnedBy(fi, uid) },
 		Errors: safefile.Errors{
-			Link:       i18n.Errorf(tFileSymlink, what, path),
-			NotRegular: i18n.Errorf(tFileNotRegular, what, path),
+			Link:       i18n.Errorf(tFileSymlink, what, shown(path)),
+			NotRegular: i18n.Errorf(tFileNotRegular, what, shown(path)),
 			Swapped:    swapped,
-			NotMine:    i18n.Errorf(tFileNotMine, what, path),
+			NotMine:    i18n.Errorf(tFileNotMine, what, shown(path)),
 			TooLarge:   tooLarge,
 		},
 	})
@@ -292,12 +292,12 @@ func (k *Key) read() ([]byte, error) {
 		return nil, err
 	}
 	b, err := readChecked(tKeyWhat, k.path, fi, k.uid, Size,
-		i18n.Errorf(tKeySwapped, k.path), i18n.Errorf(tKeySize, k.path))
+		i18n.Errorf(tKeySwapped, shown(k.path)), i18n.Errorf(tKeySize, shown(k.path)))
 	if err != nil {
 		return nil, err
 	}
 	if len(b) != Size {
-		return nil, i18n.Errorf(tKeySize, k.path)
+		return nil, i18n.Errorf(tKeySize, shown(k.path))
 	}
 	return b, nil
 }
@@ -380,15 +380,30 @@ func checkDir(dir string, fi fs.FileInfo, uid int) error {
 func checkDirAs(what i18n.Text, dir string, fi fs.FileInfo, uid int) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return i18n.Errorf(tDirSymlink, what, dir)
+		return i18n.Errorf(tDirSymlink, what, shown(dir))
 	case !fi.IsDir():
-		return i18n.Errorf(tDirNotDir, what, dir)
+		return i18n.Errorf(tDirNotDir, what, shown(dir))
 	case !safefile.OwnedBy(fi, uid):
-		return i18n.Errorf(tDirNotMine, what, dir)
+		return i18n.Errorf(tDirNotMine, what, shown(dir))
 	case checkPerms && fi.Mode().Perm()&0o022 != 0:
-		return i18n.Errorf(tDirWritable, what, dir)
+		return i18n.Errorf(tDirWritable, what, shown(dir))
 	}
 	return nil
+}
+
+// shown is how a path of this package's files is put in a message: its last two names
+// (yugao/approval.key, .config/yugao), never the whole path. The messages reach an agent
+// (MCP's errors, get_status's reasons), and the whole path holds the home folder's (the
+// user's name).
+func shown(p string) string {
+	dir, name := filepath.Split(filepath.Clean(p))
+	if name == "" {
+		return p
+	}
+	if parent := filepath.Base(dir); parent != "." && parent != string(filepath.Separator) && dir != "" {
+		return filepath.Join(parent, name)
+	}
+	return name
 }
 
 // checkFile checks the key's file path, looked at as fi: not a link, a regular file of the
@@ -401,13 +416,13 @@ func checkFile(path string, fi fs.FileInfo, uid int) error {
 func checkFileAs(what i18n.Text, path string, fi fs.FileInfo, uid int) error {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return i18n.Errorf(tFileSymlink, what, path)
+		return i18n.Errorf(tFileSymlink, what, shown(path))
 	case !fi.Mode().IsRegular():
-		return i18n.Errorf(tFileNotRegular, what, path)
+		return i18n.Errorf(tFileNotRegular, what, shown(path))
 	case !safefile.OwnedBy(fi, uid):
-		return i18n.Errorf(tFileNotMine, what, path)
+		return i18n.Errorf(tFileNotMine, what, shown(path))
 	case checkPerms && fi.Mode().Perm() != 0o600:
-		return i18n.Errorf(tFilePerm, what, path)
+		return i18n.Errorf(tFilePerm, what, shown(path))
 	}
 	return nil
 }

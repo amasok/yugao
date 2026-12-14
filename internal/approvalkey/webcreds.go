@@ -223,14 +223,14 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 		return nil, err
 	}
 	b, err := readChecked(webCredentialsWhat, path, fi, w.file.uid, maxWebCredentialsFile,
-		i18n.Errorf(tFileSwapped, webCredentialsWhat, path),
-		i18n.Errorf(tWebCredsTooLarge, webCredentialsWhat, path, ErrWebCredentialsBroken))
+		i18n.Errorf(tFileSwapped, webCredentialsWhat, shown(path)),
+		i18n.Errorf(tWebCredsTooLarge, webCredentialsWhat, shown(path), ErrWebCredentialsBroken))
 	if err != nil {
 		return nil, err
 	}
 	var doc webCredentialsDoc
 	if err := strictJSON(b, &doc); err != nil || len(doc.Credentials) == 0 {
-		return nil, i18n.Errorf(tWebCredsIn, webCredentialsWhat, path, ErrWebCredentialsBroken)
+		return nil, i18n.Errorf(tWebCredsIn, webCredentialsWhat, shown(path), ErrWebCredentialsBroken)
 	}
 	ok, err := w.key.Verify(signedCredentials(doc.Credentials), doc.MAC)
 	if err != nil {
@@ -241,17 +241,17 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 	}
 	var list []webCredentialJSON
 	if err := strictJSON(doc.Credentials, &list); err != nil || len(list) > MaxWebCredentials {
-		return nil, i18n.Errorf(tWebCredsIn, webCredentialsWhat, path, ErrWebCredentialsBroken)
+		return nil, i18n.Errorf(tWebCredsIn, webCredentialsWhat, shown(path), ErrWebCredentialsBroken)
 	}
 	out := make([]webauthn.Credential, 0, len(list))
 	for _, j := range list {
 		c, err := fromJSON(j)
 		if err != nil {
-			return nil, i18n.Errorf(tWebCredsField, webCredentialsWhat, path, err, ErrWebCredentialsBroken)
+			return nil, i18n.Errorf(tWebCredsField, webCredentialsWhat, shown(path), err, ErrWebCredentialsBroken)
 		}
 		for _, x := range out {
 			if bytes.Equal(x.ID, c.ID) {
-				return nil, i18n.Errorf(tWebCredsTwice, webCredentialsWhat, path, ErrWebCredentialsBroken)
+				return nil, i18n.Errorf(tWebCredsTwice, webCredentialsWhat, shown(path), ErrWebCredentialsBroken)
 			}
 		}
 		out = append(out, c)

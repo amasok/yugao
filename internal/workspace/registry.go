@@ -199,7 +199,8 @@ func (r *Registry) insideAny(es []Entry) string {
 		rp := realPath(e.Path)
 		for _, d := range dirs {
 			if within(d, e.Path) || within(d, rp) {
-				return tSettingsInRepo.F(i18n.Default(), termsafe.Visible(r.dir))
+				// No path: the reason reaches an agent (get_status's planned.reason).
+				return tSettingsInRepo.In(i18n.Default())
 			}
 		}
 	}
