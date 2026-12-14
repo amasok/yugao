@@ -20,7 +20,7 @@ func TestPageShowsWhatIsSigned(t *testing.T) {
 		"p.push_url", "p.commits", "p.push_runs", "g.merge_state", "g.mergeable", "g.checks_state", "g.unshown", "s.warnings",
 		// A rewrite (edit_pr, openspec/changes/pr-edit design-ui.md 2 章).
 		"sd.edit", "e.set_title", "e.set_body", "before.title", "after.title", "g.body_diff", "after.body", "after.body_external",
-		"before.title_external", "e.inherited_markers", "g.pr_node_id", "g.read_at", `edit_pr: "題と本文の書き換え"`} {
+		"before.title_external", "e.inherited_markers", "g.pr_node_id", "g.read_at", `edit_pr: "題と本文の書き換え"`, "TUI の E で行います"} {
 		if !strings.Contains(src, key) {
 			t.Errorf("the page does not show %s", key)
 		}

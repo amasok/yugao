@@ -143,6 +143,18 @@ func TestEditScreenOpensOnE(t *testing.T) {
 	}
 }
 
+// A title is shown whole, wrapped (y approves all of it): its end is on a narrow screen.
+func TestEditTitleShownWhole(t *testing.T) {
+	t.Parallel()
+	pv := editPV()
+	pv.SetTitle, pv.AfterTitle = true, termsafe.TextOf(strings.Repeat("あ", 190)+" TAIL-OF-THE-TITLE")
+	m := editModel(&fakeRewriter{pv: pv}, &fakeProposals{})
+	openEdit(t, m)
+	if text := strings.Join(editOf(m).all(m, 60), ""); !strings.Contains(text, "TAIL-OF-THE-TITLE") {
+		t.Errorf("the title's end is not shown:\n%s", text)
+	}
+}
+
 // E opens the screen only for one's own published change.
 func TestEditKeyOnlyOnPublished(t *testing.T) {
 	t.Parallel()

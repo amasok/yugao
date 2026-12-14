@@ -168,10 +168,15 @@ func (ev *editView) all(m *Model, w int) []string {
 	out = append(out, "")
 	if pv.SetTitle {
 		out = append(out, label("題", "(書き換える)"))
-		out = append(out, stDel.Render(cut("   − "+oneLine(pv.BeforeTitle), w)))
-		out = append(out, stAdd.Render(cut("   + "+oneLine(pv.AfterTitle), w)))
+		// Wrapped, not cut: the whole title is what y approves.
+		for _, s := range wrap("   − "+oneLine(pv.BeforeTitle), "     ", w) {
+			out = append(out, stDel.Render(s))
+		}
+		for _, s := range wrap("   + "+oneLine(pv.AfterTitle), "     ", w) {
+			out = append(out, stAdd.Render(s))
+		}
 	} else {
-		out = append(out, cut(label("題", "(変えない) "+oneLine(pv.BeforeTitle)), w))
+		out = append(out, wrap(label("題", "(変えない) "+oneLine(pv.BeforeTitle)), "            ", w)...)
 	}
 	out = append(out, "")
 	switch {
@@ -211,7 +216,7 @@ func (ev *editView) blockedLines(m *Model, w int) []string {
 	e := ov.PREdit
 	at := ""
 	if !e.UpdatedAt.IsZero() {
-		at = "、" + e.UpdatedAt.Local().Format("01-02 15:04")
+		at = "、案を書いたのは " + e.UpdatedAt.Local().Format("01-02 15:04")
 	}
 	out = append(out, cut("  (案: "+oneLine(e.Author)+at+")", w))
 	if !ev.blocked.Moved || ov.PR == nil || !ov.PR.External {
@@ -219,8 +224,12 @@ func (ev *editView) blockedLines(m *Model, w int) []string {
 	}
 	out = append(out, "", rule("今の GitHub → 案", w))
 	if e.SetTitle {
-		out = append(out, stDel.Render(cut(" 題 − "+oneLine(ov.PR.Title), w)))
-		out = append(out, stAdd.Render(cut(" 題 + "+oneLine(e.Title), w)))
+		for _, s := range wrap(" 題 − "+oneLine(ov.PR.Title), "      ", w) {
+			out = append(out, stDel.Render(s))
+		}
+		for _, s := range wrap(" 題 + "+oneLine(e.Title), "      ", w) {
+			out = append(out, stAdd.Render(s))
+		}
 	}
 	if e.SetBody {
 		ls, _, _ := app.EditDiff(ov.PR.Body.String(), e.Body.String())
@@ -416,7 +425,7 @@ func (m *Model) editLine(w int) string {
 	e := ov.PREdit
 	who := oneLine(e.Author)
 	if e.AuthorKind == "user" {
-		who = "あなた。エージェントは直せません"
+		who += "、あなたの案。エージェントは直せません"
 	}
 	if a := ago(m.opt.Now(), e.UpdatedAt); a != "" {
 		who += "、" + a

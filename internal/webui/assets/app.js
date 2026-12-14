@@ -202,6 +202,7 @@
   // body whole. What came from GitHub (the before, a field not changed) is marked.
   function showEdit(d, e, g) {
     const before = e.before || {}, after = e.after || {};
+    dl(d, "直すとき", "案を直す・捨てるのは TUI の E で行います");
     if (e.set_title) {
       dl(d, "題 (前)", before.title, before.title_external);
       dl(d, "題 (後)", after.title, after.title_external);
