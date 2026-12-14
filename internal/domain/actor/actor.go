@@ -144,6 +144,11 @@ const (
 	// (openspec/changes/archive/2026-12-06-review-others design-review.md 2・3 章): the TUI's user only, who
 	// also chooses its kind (comment, approve, request changes).
 	OpApproveReview Op = "approve_review"
+	// OpApproveEdit opens the confirmation screen of rewriting a pull request's title and
+	// body after it is opened, and approves sending it (#166, openspec/changes/pr-edit
+	// design.md 4.1・5.1): the user only (the TUI and the browser). An agent only puts the
+	// proposal (OpUpdateDescription).
+	OpApproveEdit Op = "approve_edit"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -151,7 +156,7 @@ var Ops = []Op{
 	OpStartReview, OpUpdateDescription, OpComment, OpEditDraft, OpDeleteDraft, OpMarkAddressed,
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
 	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
-	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview,
+	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview, OpApproveEdit,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -183,10 +188,11 @@ var table = map[Op][]Kind{
 	OpRegisterRepo:      {KindUser},
 	OpProposeReviewers:  {KindAgent},
 	OpApproveReview:     {KindUser},
+	OpApproveEdit:       {KindUser},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
-// the four approvals and, for their confirmation screens, the reading of the head again
+// the approvals (the rewriting of a pull request's title and body too, #166) and, for their confirmation screens, the reading of the head again
 // (OpRefresh) and the sync before sending (OpSync). The use cases also refuse user:web the
 // public methods of these operations that are no approval's preparation (the TUI's R, g,
 // F, retry, discard, ...): every other operation of the user's is the TUI's.
@@ -195,6 +201,7 @@ var webOps = map[Op]bool{
 	OpApproveRespond: true,
 	OpApproveMerge:   true,
 	OpApproveReview:  true,
+	OpApproveEdit:    true,
 	OpRefresh:        true,
 	OpSync:           true,
 }
@@ -212,6 +219,7 @@ var mineOnly = map[Op]bool{
 	OpFastForward:       true,
 	OpLinkPR:            true,
 	OpApproveRespond:    true,
+	OpApproveEdit:       true,
 }
 
 // MineOnly reports whether op is an operation of one's own pull request only (the domain's

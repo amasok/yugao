@@ -34,7 +34,7 @@ const appPkgPath = modulePath + "/internal/app"
 // exported methods. A method added to one of them (an approval put on AgentReview, say)
 // fails TestAgentFaceIsPinned until it is written here, where the review sees it.
 var agentFace = map[string][]string{
-	"AgentReview": {"AddComment", "DraftReply", "DraftReplyAt", "MarkAddressed", "ProposeReviewers", "Reply",
+	"AgentReview": {"AddComment", "DiscardEdit", "DraftReply", "DraftReplyAt", "MarkAddressed", "ProposeReviewers", "Reply",
 		"RequestReview", "StartReview", "UpdateDescription"},
 	"AgentQuery": {"AskPoint", "AskText", "Changes", "Detail", "DiffRange", "Summary", "Thread", "Threads", "Wait"},
 	"AgentSync":  {"StartTheirs", "SyncPR"},

@@ -26,13 +26,29 @@ var (
 	tExchangeAdvice = i18n.New("受け渡し専用のフォルダを作って exchange_dir に書いてください", "make a folder only for handing over and write it in exchange_dir")
 
 	// web.go, approval.go
-	tWebOutside      = i18n.New("リポジトリの中で動かしてください (yugao web は起動したリポジトリの承認だけを出します)", "run it inside a repository (yugao web shows only the approvals of the repository it started in)")
+	tWebCross        = i18n.New("リポジトリの外です (横断の yugao web で開きます)", "outside a repository (the cross-repo yugao web opens it)")
+	tWebRunning      = i18n.New("ほかの yugao web (リポジトリの外で起動したものを含む) が、このリポジトリを開いています。その yugao web の画面で承認してください (yugao web open で開けます)", "another yugao web (one started outside a repository included) has this repository open; approve in that yugao web's page (yugao web open opens it)")
 	tNoKeyYet        = i18n.New("%w。TUI で一度承認すると作られます", "%w; it is made when you approve once in the TUI")
 	tKeyUnusable     = i18n.New("承認の鍵を使えません: %w", "cannot use the approval key: %w")
 	tApprovalOutside = i18n.New("リポジトリの中で動かしてください", "run it inside a repository")
 	tStoreTooBig     = i18n.New("store の値が大きすぎます", "a value in the store is too large")
 	tOlderOpenYugao  = i18n.New("版が違います (古い yugao のデータ)。yugao で開くと移せます", "another version (data of an older yugao); opening it in yugao migrates it")
 	tNewer           = i18n.New("版が違います (新しい yugao のデータ)", "another version (data of a newer yugao)")
+
+	// web_cross.go (openspec/changes/archive/2026-12-15-web-anywhere design.md 2・3 章)
+	tCrossWebRunning = i18n.New("ほかの yugao web (リポジトリの外で起動したもの) が動いています。その画面を使ってください", "another yugao web (one started outside a repository) is running; use its page")
+	tNoRunDir        = i18n.New("yugao web のロックを置くフォルダがありません (XDG_STATE_HOME か XDG_RUNTIME_DIR を確かめてください)", "there is no folder for yugao web's lock (check XDG_STATE_HOME or XDG_RUNTIME_DIR)")
+	tRunDirUnsafe    = i18n.New("yugao web のロックを置くフォルダを使えません (シンボリックリンク・ほかの利用者のもの・0700 でない): %s", "cannot use the folder for yugao web's lock (a symbolic link, another user's, or not 0700): %s")
+	tKeyInRegistered = i18n.New("承認の鍵か yugao web のフォルダが、登録したリポジトリの中にあります。リポジトリの外 (XDG_CONFIG_HOME・XDG_STATE_HOME) に置いてください", "the approval key or yugao web's folder is inside a registered repository; keep them outside (XDG_CONFIG_HOME, XDG_STATE_HOME)")
+	tWebNotListed    = i18n.New("登録にないか、承認待ちを読めないリポジトリです", "a repository not registered, or whose approvals cannot be read")
+	tWebOlder        = i18n.New("store の版が古いです。TUI で開いて移してください", "the store is of an older version; open it in the TUI to migrate it")
+	tWebNewer        = i18n.New("この yugao より新しい store です。yugao web を止めて、新しい yugao で起動し直してください", "the store is newer than this yugao; stop yugao web and start it again with the newer yugao")
+	tWebNoMeta       = i18n.New("GitHub の名前がまだありません。TUI で開いてください", "it has no GitHub name yet; open it in the TUI")
+	tWebBare         = i18n.New("bare の形は、まだ web で開けません。TUI で開いてください", "the bare forms cannot be opened in the web yet; open it in the TUI")
+	tWebHeld         = i18n.New("ほかの yugao web が開いています", "another yugao web has it open")
+	tWebLimit        = i18n.New("同時に開けるのは %d リポジトリまでです", "at most %d repositories can be open at once")
+	tWebKeyInside    = i18n.New("承認の鍵か yugao web のフォルダが、このリポジトリの中にあります", "the approval key or yugao web's folder is inside this repository")
+	tWebCannotOpen   = i18n.New("開けません", "cannot be opened")
 
 	// cross.go
 	tMissing       = i18n.New("見つかりません", "not found")

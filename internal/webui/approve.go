@@ -15,14 +15,17 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// The approval (design.md 4.2・4.3, design-web.md 2・3 章): begin makes the chosen
-// screens again, compares them with what their ids are bound to, and makes the passkey's
-// challenge; finish checks the passkey's answer once, within ChallengeTTL, and approves
-// each screen with ApproveVerified on the server's context, then sends.
+// The approval (design.md 4.2・4.3, design-web.md 2・3 章, and openspec/changes/archive/2026-12-15-web-anywhere
+// design.md 7 章): begin makes the chosen screens again, of every section they are in,
+// compares them with what their ids are bound to, and makes the passkey's challenge, a
+// part for each repository; finish checks the passkey's answer once, within ChallengeTTL,
+// and approves each screen with its own repository's ApproveVerified on the server's
+// context, then sends each repository approved.
 
 // The words the page shows (design-web.md 2 章).
 const (
 	msgChanged    = "中身が変わりました。見直してください"
+	msgClosed     = "閉じました (このリポジトリの段を閉じたため、承認していません)"
 	msgBadProof   = "本人確認の結果が正しくありません"
 	msgCopiedKey  = "鍵が写された疑いがあります。TUI の W で鍵を確かめてください"
 	msgNoSession  = "本人確認ができませんでした。もう一度押してください"
@@ -30,17 +33,28 @@ const (
 	msgNotWebable = "この画面はブラウザで承認できません。TUI で承認してください"
 )
 
-// session is one passkey's challenge: the screens it approves.
+// session is one passkey's challenge: the screens it approves, and the repositories it
+// keeps from being let go to make room (unpins).
 type session struct {
 	id      string
 	input   app.ChallengeInput
 	ch      []byte
 	created time.Time
 	items   []sessionItem
+	unpins  []func()
+}
+
+// unpin lets go of the session's repositories.
+func (sess *session) unpin() {
+	for _, u := range sess.unpins {
+		u()
+	}
 }
 
 type sessionItem struct {
 	id      string // the screen's id
+	scope   string // its section's ("" for the one repository's)
+	repo    Repo   // the repository it is approved in
 	change  string
 	head    string
 	kind    string
@@ -53,6 +67,7 @@ type beginRequest struct {
 
 type beginItem struct {
 	ID         string `json:"id"`
+	Scope      string `json:"scope,omitempty"`
 	Change     string `json:"change"`
 	Head       string `json:"head"`
 	Kind       string `json:"kind"`
@@ -70,8 +85,18 @@ type beginResponse struct {
 	RPID             string      `json:"rp_id,omitempty"`
 	AllowCredentials []string    `json:"allow_credentials,omitempty"`
 	Items            []beginItem `json:"items"`
+	Repos            int         `json:"repos,omitempty"` // how many repositories the items are of
 	Merge            bool        `json:"merge,omitempty"`
 	Excluded         []excluded  `json:"excluded"`
+}
+
+// setSession makes sess the one session (nil: none), letting go of the one before.
+// s.mu is held.
+func (s *Server) setSessionLocked(sess *session) {
+	if s.session != nil && s.session != sess {
+		s.session.unpin()
+	}
+	s.session = sess
 }
 
 func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +125,10 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	seenID, seenChange := map[string]bool{}, map[string]bool{}
 	for _, id := range req.ScreenIDs {
 		b, ok := set.byID[id]
+		var change string
+		if ok {
+			change = strings.ToLower(scopeOf(b)) + "\x00" + b.in.Change
+		}
 		switch {
 		case !ok:
 			fail(w, http.StatusConflict, "一覧にない画面です。一覧を読み直してください")
@@ -107,14 +136,14 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		case seenID[id]:
 			fail(w, http.StatusBadRequest, "同じ画面を 2 回選んでいます")
 			return
-		case seenChange[b.in.Change]:
+		case seenChange[change]:
 			fail(w, http.StatusBadRequest, "1 つの変更から選べるのは 1 画面だけです")
 			return
 		case !b.approvable:
 			fail(w, http.StatusBadRequest, msgNotWebable)
 			return
 		}
-		seenID[id], seenChange[b.in.Change] = true, true
+		seenID[id], seenChange[change] = true, true
 		chosen = append(chosen, b)
 	}
 	// Each begin makes its screens again and a challenge: once in RefreshGap, as the
@@ -128,46 +157,56 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.lastBegin = now
 	s.mu.Unlock()
-	// 1: each screen made again and compared with what its id is bound to.
+	// 1: each screen made again in its own repository and compared with what its id is
+	// bound to.
 	resp := beginResponse{Items: []beginItem{}, Excluded: []excluded{}}
-	var items []app.ChallengeItem
+	parts := map[string][]app.ChallengeItem{}
 	var sitems []sessionItem
-	repo := ""
+	repos := map[Repo]bool{}
 	for _, b := range chosen {
-		again, err := s.opt.Publish.WebScreenAgain(r.Context(), web, b.in.Change, b.in.Kind)
+		again, nb, err := s.again(r.Context(), b)
+		if r.Context().Err() != nil {
+			return
+		}
+		if errors.Is(err, errClosed) {
+			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgClosed})
+			continue
+		}
 		if err != nil {
-			if r.Context().Err() != nil {
-				return
-			}
-			s.logf("yugao web: 画面を作り直せません (%s): %v", b.in.Head, err)
+			s.logf("yugao web: 画面を作り直せません (%s %s): %v", scopeOf(b), b.in.Head, err)
 			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgChanged})
 			continue
 		}
-		nb, err := s.bind(r.Context(), again)
-		if err != nil || !nb.approvable || nb.fingerprint != b.fingerprint || nb.shown != b.shown ||
-			again.LastApproval != b.in.LastApproval {
+		if !nb.approvable || nb.fingerprint != b.fingerprint || nb.shown != b.shown || again.LastApproval != b.in.LastApproval {
 			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgChanged})
 			continue
 		}
+		// The part is the section's scope (the registration's owner/name); the one
+		// repository's is its store's. The screen's own repository must be it.
 		pr := repoOf(again.Preview)
-		if pr == "" || (repo != "" && !strings.EqualFold(repo, pr)) {
+		part := scopeOf(b)
+		if part == "" {
+			part = pr
+		}
+		if pr == "" || !strings.EqualFold(part, pr) {
 			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgChanged})
 			continue
 		}
-		repo = pr
-		items = append(items, app.ChallengeItem{Change: again.Change, Kind: again.Kind, Fingerprint: nb.fingerprint})
-		sitems = append(sitems, sessionItem{id: b.id, change: again.Change, head: again.Head, kind: again.Kind,
-			preview: again.Preview})
-		resp.Items = append(resp.Items, beginItem{ID: b.id, Change: again.Change, Head: again.Head, Kind: again.Kind,
+		parts[part] = append(parts[part], app.ChallengeItem{Change: again.Change, Kind: again.Kind, Fingerprint: nb.fingerprint})
+		sitems = append(sitems, sessionItem{id: b.id, scope: scopeOf(b), repo: b.repo, change: again.Change, head: again.Head,
+			kind: again.Kind, preview: again.Preview})
+		resp.Items = append(resp.Items, beginItem{ID: b.id, Scope: scopeOf(b), Change: again.Change, Head: again.Head, Kind: again.Kind,
 			ApprovalFP: nb.fingerprint[:fpLen]})
+		repos[b.repo] = true
 		if again.Kind == readmodel.ScreenMerge {
 			resp.Merge = true
 		}
 	}
-	if len(items) == 0 {
+	if len(sitems) == 0 {
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
+	resp.Repos = len(parts)
 	creds, err := s.opt.Credentials.Load()
 	if err != nil {
 		s.logf("yugao web: 本人確認の鍵を読めません: %v", err)
@@ -178,7 +217,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, app.ErrNoWebCredentials.Error())
 		return
 	}
-	in, err := s.opt.Publish.NewChallengeInput(repo, items)
+	in, err := s.opt.Prover.NewChallengeInput(parts)
 	if err != nil {
 		fail(w, http.StatusBadRequest, termsafe.ErrorText(err).String())
 		return
@@ -189,13 +228,17 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess := &session{id: random(32), input: in, ch: ch, created: s.opt.Now(), items: sitems}
+	for repo := range repos {
+		sess.unpins = append(sess.unpins, repo.Pin())
+	}
 	s.mu.Lock()
 	if s.busy {
 		s.mu.Unlock()
+		sess.unpin()
 		fail(w, http.StatusConflict, msgBusy)
 		return
 	}
-	s.session = sess // one at a time: an earlier challenge is dropped
+	s.setSessionLocked(sess) // one at a time: an earlier challenge is dropped
 	s.mu.Unlock()
 	enc := base64.RawURLEncoding.EncodeToString
 	resp.Session, resp.Challenge, resp.RPID = sess.id, enc(ch), "localhost"
@@ -203,6 +246,39 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		resp.AllowCredentials = append(resp.AllowCredentials, enc(c.ID))
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// errClosed is a screen whose section's repository was let go.
+var errClosed = errors.New("webui: the section was closed")
+
+// again makes b's screen again in its repository, and binds it.
+func (s *Server) again(ctx context.Context, b *bound) (app.WebScreenIn, *bound, error) {
+	s.mu.Lock()
+	live := b.repo != nil && (b.sec == nil || b.sec.repo == b.repo)
+	s.mu.Unlock()
+	if !live {
+		return app.WebScreenIn{}, nil, errClosed
+	}
+	release, ok := b.repo.Use()
+	if !ok {
+		return app.WebScreenIn{}, nil, errClosed
+	}
+	defer release()
+	pub := b.repo.Publisher()
+	again, err := pub.WebScreenAgain(ctx, web, b.in.Change, b.in.Kind)
+	if err != nil {
+		return again, nil, err
+	}
+	nb, err := s.bind(ctx, pub, again)
+	return again, nb, err
+}
+
+// scopeOf is the scope of b's section ("" for the one repository's).
+func scopeOf(b *bound) string {
+	if b.sec == nil {
+		return ""
+	}
+	return b.sec.scope
 }
 
 type cancelRequest struct {
@@ -221,7 +297,7 @@ func (s *Server) postCancel(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	if sess := s.session; sess != nil && !s.busy && equal(req.Session, sess.id) {
-		s.session = nil
+		s.setSessionLocked(nil)
 		if now := s.opt.Now(); !tooSoon(s.lastFreed, now) {
 			s.lastBegin, s.lastFreed = time.Time{}, now
 		}
@@ -256,6 +332,7 @@ type finishRequest struct {
 // result is one screen's outcome.
 type result struct {
 	ID        string `json:"id"`
+	Scope     string `json:"scope,omitempty"`
 	Head      string `json:"head"`
 	Kind      string `json:"kind"`
 	Approved  bool   `json:"approved"`
@@ -288,20 +365,23 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, msgNoSession)
 		return
 	}
-	s.session = nil
+	s.session = nil // its pins are let go below, or when its approval ends
 	if s.busy {
 		s.mu.Unlock()
+		sess.unpin()
 		fail(w, http.StatusConflict, msgBusy)
 		return
 	}
 	if age := s.opt.Now().Sub(sess.created); age < 0 || age > ChallengeTTL {
 		s.mu.Unlock()
+		sess.unpin()
 		fail(w, http.StatusBadRequest, msgNoSession)
 		return
 	}
 	s.busy = true
 	s.mu.Unlock()
 	release := func() {
+		sess.unpin()
 		s.mu.Lock()
 		s.busy = false
 		s.mu.Unlock()
@@ -331,7 +411,7 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, msgBadProof)
 		return
 	}
-	proof, err := s.opt.Publish.NewWebProof(res, sess.input)
+	proof, err := s.opt.Prover.NewWebProof(res, sess.input)
 	if err != nil {
 		release()
 		s.logf("yugao web: 本人確認の結果を使えません: %v", err)
@@ -391,42 +471,65 @@ func assertion(req finishRequest, ch []byte) (webauthn.AssertionInput, error) {
 	return in, nil
 }
 
-// approve approves each screen of sess with proof, one transaction each (one refused, the
-// others go on: design.md 8 章の 5), then sends what was approved.
+// approve approves each screen of sess with proof in its own repository, one transaction
+// each (one refused, the others go on: design.md 8 章の 5; a screen whose repository was
+// let go meanwhile is "closed"), then sends each repository approved.
 func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof, out *outcome) {
 	defer close(out.done)
 	var results []result
-	approved := 0
+	var sendOrder []Repo
+	approved := map[Repo][]int{}
 	for _, it := range sess.items {
-		rs := result{ID: it.id, Head: it.head, Kind: it.kind}
-		if _, err := s.opt.Publish.ApproveVerified(ctx, web, it.preview, proof); err != nil {
-			s.logf("yugao web: 承認していません (%s): %v", it.head, err)
+		rs := result{ID: it.id, Scope: it.scope, Head: it.head, Kind: it.kind}
+		if err := s.approveOne(ctx, it, proof); err != nil {
+			s.logf("yugao web: 承認していません (%s %s): %v", it.scope, it.head, err)
 			rs.Message = "承認していません: " + approveWords(err)
+			if errors.Is(err, errClosed) {
+				rs.Message = msgClosed
+			}
 		} else {
 			rs.Approved = true
-			approved++
+			if approved[it.repo] == nil {
+				sendOrder = append(sendOrder, it.repo)
+			}
+			approved[it.repo] = append(approved[it.repo], len(results))
 		}
 		results = append(results, rs)
 	}
 	// What the browser showed is stale now.
-	s.mu.Lock()
-	s.set = nil
-	s.mu.Unlock()
-	if approved > 0 {
-		state, msg := s.send(ctx)
-		for i := range results {
-			if results[i].Approved {
-				results[i].SentState = state
-				results[i].Message = "承認しました → " + msg
-			}
+	s.stale()
+	for _, repo := range sendOrder {
+		state, msg := s.send(ctx, repo)
+		for _, i := range approved[repo] {
+			results[i].SentState = state
+			results[i].Message = "承認しました → " + msg
 		}
 	}
 	out.results = results
 }
 
-// send sends what is queued: how it went, in words.
-func (s *Server) send(ctx context.Context) (string, string) {
-	res, err := s.opt.Publish.Send(ctx)
+// approveOne approves it in its repository, unless the repository is being let go.
+func (s *Server) approveOne(ctx context.Context, it sessionItem, proof *app.WebProof) error {
+	if it.repo == nil {
+		return errClosed
+	}
+	release, ok := it.repo.Use()
+	if !ok {
+		return errClosed
+	}
+	defer release()
+	_, err := it.repo.Publisher().ApproveVerified(ctx, web, it.preview, proof)
+	return err
+}
+
+// send sends what is queued in repo: how it went, in words.
+func (s *Server) send(ctx context.Context, repo Repo) (string, string) {
+	release, ok := repo.Use()
+	if !ok {
+		return "queued", "積みました。段を閉じたため送っていません (TUI を開くか r で送ります)"
+	}
+	defer release()
+	res, err := repo.Publisher().Send(ctx)
 	switch {
 	case errors.Is(err, app.ErrSendBusy) || (err == nil && res.Busy):
 		return "queued", "ほかのプロセスが送っています。TUI を開くか r で送ります"

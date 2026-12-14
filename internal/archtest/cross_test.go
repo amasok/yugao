@@ -102,7 +102,7 @@ func TestOpenCrossNeitherWritesNorSigns(t *testing.T) {
 	rules := []selectorRule{
 		{pkg: "", names: []string{"Sign", "SignLink", "WithSigner", "WithLinkSigner", "WithResponding", "NewPublish", "NewFastForward",
 			"CreatePullRequest", "AddThreadReply", "AddPRComment", "ResolveThread", "RequestReviews", "MergePullRequest",
-			"SubmitReview", "AddReviewThread", "AddPendingReview"},
+			"SubmitReview", "AddReviewThread", "AddPendingReview", "UpdatePullRequest"},
 			why: "the cross-repo view's building holds no signing key and no writer to GitHub"},
 		{pkg: "internal/ghsync", names: []string{"New"}, why: "the cross-repo view's building makes no sender"},
 	}

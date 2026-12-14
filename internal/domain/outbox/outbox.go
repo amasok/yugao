@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 )
 
@@ -69,6 +70,9 @@ func KindOf(a ApprovalKind, k Kind) bool {
 		// openspec/changes/archive/2026-12-06-review-others design.md 3.1, design-review.md 3.1・4.3.
 		return k == KindReply || k == KindResolve || k == KindSubmitReview || k == KindPendingReview ||
 			k == KindReviewThread || k == KindReviewBody
+	case ApprovalEdit:
+		// openspec/changes/pr-edit design.md 5.1.
+		return k == KindUpdatePR
 	}
 	return false
 }
@@ -356,6 +360,7 @@ type Op struct {
 	Merge       *MergePayload   // the operation of merge_pr
 	Request     *RequestPayload // KindRequest of publish_pr
 	Review      *ReviewPayload  // every operation of review_pr
+	Edit        *EditPayload    // the operation of edit_pr (#166)
 	Digest      string
 	ApprovedBy  actor.Actor
 	ApprovedAt  time.Time
@@ -666,6 +671,10 @@ type Report struct {
 	// Dropped: Refused because GitHub took a review request but dropped reviewers it will
 	// drop again (not collaborators, the author): asking again the same is no use.
 	Dropped bool
+	// Edited: Sent by a rewrite's update, the pull request's title and body as GitHub
+	// answered (memory only, never in the operation's result: the sender copies them as the
+	// sync does, openspec/changes/pr-edit design.md 6.2). nil: no answer read.
+	Edited *EditedText
 }
 
 // Lookup is what a look for a create's pull request found (design.md 7.3 の 7).
@@ -718,19 +727,15 @@ func ValidToken(s string) bool { return tokenRE.MatchString(s) }
 // Marker is the marker a create puts at the end of the body: <!-- yugao:op=<token> -->.
 func Marker(token string) string { return "<!-- yugao:op=" + token + " -->" }
 
-// markerRE matches anything that reads as a marker, of any token, spaces and case.
-var markerRE = regexp.MustCompile(`(?is)<!--\s*yugao\s*:\s*op\s*=.*?-->`)
-
-// StripMarkers takes every marker out of body (a marker a body brings is not yugao's).
-func StripMarkers(body string) string { return markerRE.ReplaceAllString(body, "") }
-
-// exactMarkerRE matches only a marker as yugao writes it (Marker).
-var exactMarkerRE = regexp.MustCompile(`<!-- yugao:op=[A-Za-z0-9]{22} -->`)
+// StripMarkers takes every marker out of body (a marker a body brings is not yugao's):
+// anything that reads as a marker, of any token, spaces and case. The patterns are the
+// review package's, which compares a pull request's body with a proposal (#166).
+func StripMarkers(body string) string { return review.StripMarkers(body) }
 
 // StripOwnMarkers takes out of body only the markers written as yugao writes them: what is
 // left tells whether the body hides something else from GitHub's screen (#42). A comment that
 // only reads as a marker (other words inside it) is left.
-func StripOwnMarkers(body string) string { return exactMarkerRE.ReplaceAllString(body, "") }
+func StripOwnMarkers(body string) string { return review.StripOwnMarkers(body) }
 
 // WithMarker is body as a create sends it: without the markers it had, with token's at the
 // end.

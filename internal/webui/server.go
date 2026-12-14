@@ -54,9 +54,17 @@ type Options struct {
 	// Lang is the display language of `yugao web`'s process, decided once by cmd/yugao's
 	// decideLang (openspec/changes/i18n/design.md 4.5). The zero value is Japanese.
 	Lang i18n.Lang
-	// Publish makes, binds and approves the screens (its WebCredentials connected). Give
-	// it only a non-nil *app.Publish: a nil one put in it is not nil (#147).
+	// Publish makes, binds and approves the screens of the `yugao web` of one repository.
+	// Give it only a non-nil *app.Publish: a nil one put in it is not nil (#147). Unset
+	// when Repos is.
 	Publish Publisher
+	// Repos are the sections of the cross-repo `yugao web` (openspec/changes/archive/2026-12-15-web-anywhere
+	// design.md 2・3 章): a section a registered repository, opened when the user opens it.
+	// Unset, the server is Publish's one repository.
+	Repos RepoSource
+	// Prover makes the passkey's challenges and proofs, one for every section
+	// (app.NewWebProver of Credentials unless set).
+	Prover Prover
 	// Credentials are the registered passkeys, read again at every check.
 	Credentials app.WebCredentials
 	// Log gets the details the browser is not told (why a passkey's check failed).
@@ -66,14 +74,25 @@ type Options struct {
 	// Now is time.Now unless set (the tests).
 	Now func() time.Time
 	// VersionChanged reports whether the store's version is no longer this build's
-	// (another yugao migrated it): the server then stops (design.md 1 章). nil: never.
+	// (another yugao migrated it): the server of one repository then stops (design.md 1
+	// 章). nil: never. The cross-repo one asks each open section's Repo instead.
 	VersionChanged func(ctx context.Context) bool
 	// VersionPoll is how often VersionChanged is asked: VersionPoll unless set (the tests).
 	VersionPoll time.Duration
 
+	// NoStartToken makes no start's token (`yugao web --serve`, design-open.md 4 章): the
+	// browser comes in with a token of a path only (IssueToken, through the socket).
+	NoStartToken bool
+	// OpenURL opens a URL of the server in the user's browser, for the socket's open
+	// (design-open.md 2.3): the web's process opens it, with its own environment. nil:
+	// open is refused (no_browser).
+	OpenURL func(url string) error
+
 	// afterFunc makes the idle stop's timer: time.AfterFunc unless a test sets its own,
 	// which it fires itself (so a loaded machine does not stop the server early, #149).
 	afterFunc afterFuncHook
+	// peerUID reads the uid of a socket's peer: the system's unless a test sets its own.
+	peerUID func(*net.UnixConn) (int, error)
 }
 
 // stopTimer is the part of *time.Timer that the idle stop and the registration's timeout
@@ -100,8 +119,6 @@ type Publisher interface {
 	WebScreens(ctx context.Context, by actor.Actor) (app.WebScreenSet, error)
 	WebScreenAgain(ctx context.Context, by actor.Actor, change, kind string) (app.WebScreenIn, error)
 	ApprovalDigests(ctx context.Context, by actor.Actor, preview any) (app.ChallengeItem, error)
-	NewChallengeInput(repo string, items []app.ChallengeItem) (app.ChallengeInput, error)
-	NewWebProof(result webauthn.Result, input app.ChallengeInput) (*app.WebProof, error)
 	ApproveVerified(ctx context.Context, by actor.Actor, preview any, proof *app.WebProof) ([]outbox.Op, error)
 	Send(ctx context.Context) (readmodel.SendResult, error)
 }
@@ -122,16 +139,31 @@ type Server struct {
 	lns    []net.Listener
 	done   chan struct{}
 	idle   stopTimer
+	idleMu sync.Mutex
+	idleAt time.Time // when the idle stop fires
+	usedAt time.Time // the last use (the start, a POST, a read, a token used)
 
-	mu          sync.Mutex
-	set         *screenSet
-	lastRefresh time.Time
-	lastBegin   time.Time // the last begin that got past the choices' checks
-	lastFreed   time.Time // the last cancel that let the begin's gap go
-	session     *session
-	busy        bool
-	results     map[string]*outcome
-	resultOrder []string
+	// sockCalls are the socket's requests of the last minute (design-open.md 2.3).
+	sockMu    sync.Mutex
+	sockCalls []time.Time
+
+	// cross: the cross-repo `yugao web` (Options.Repos given).
+	cross bool
+
+	mu           sync.Mutex
+	sections     []*section // in the scopes' order (one, of scope "", for one repository)
+	sectionsRead bool
+	unscoped     int
+	note         string
+	stopped      bool
+	set          *screenSet // the open sections' screens together
+	lastRefresh  time.Time
+	lastBegin    time.Time // the last begin that got past the choices' checks
+	lastFreed    time.Time // the last cancel that let the begin's gap go
+	session      *session
+	busy         bool
+	results      map[string]*outcome
+	resultOrder  []string
 
 	buildMu sync.Mutex     // one making of the screens at a time
 	work    sync.WaitGroup // the approvals and sends running on ctx
@@ -140,8 +172,15 @@ type Server struct {
 // Start listens on 127.0.0.1 and ::1, on a port the system picks, and serves until ctx is
 // done, Close is called, or no POST came for Idle.
 func Start(ctx context.Context, opt Options) (*Server, error) {
-	if opt.Publish == nil || opt.Credentials == nil {
-		return nil, errors.New("webui: Publish and Credentials are needed")
+	if (opt.Publish == nil && opt.Repos == nil) || opt.Credentials == nil {
+		return nil, errors.New("webui: Publish or Repos, and Credentials are needed")
+	}
+	cross := opt.Repos != nil
+	if !cross {
+		opt.Repos = oneRepo{pub: opt.Publish}
+	}
+	if opt.Prover == nil {
+		opt.Prover = app.NewWebProver(opt.Credentials, rand.Reader)
 	}
 	if opt.Log == nil {
 		opt.Log = io.Discard
@@ -156,14 +195,29 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{opt: opt, lns: lns, done: make(chan struct{}), results: map[string]*outcome{}}
+	s := &Server{opt: opt, cross: cross, lns: lns, done: make(chan struct{}), results: map[string]*outcome{}}
+	if !cross {
+		// The one repository is the one section, open from the start.
+		s.sections = []*section{{status: readmodel.CrossOK, repo: oneRepo{pub: opt.Publish}}}
+		s.sectionsRead = true
+	}
+	s.mergeLocked()
 	s.gate = newGate(port, s.logf)
+	s.gate.now, s.gate.used = opt.Now, s.touch
+	if opt.NoStartToken {
+		s.gate.token = ""
+	}
 	s.ctx, s.cancel = context.WithCancel(ctx)
 	s.http = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
 		IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 		BaseContext: func(net.Listener) context.Context { return s.ctx }}
+	s.usedAt = opt.Now()
+	s.idleAt = s.usedAt.Add(opt.Idle)
 	s.idle = afterFunc(opt.afterFunc, opt.Idle, s.stop)
-	if opt.VersionChanged != nil {
+	switch {
+	case cross:
+		go s.watchVersions()
+	case opt.VersionChanged != nil:
 		go s.watchVersion()
 	}
 	var wg sync.WaitGroup
@@ -182,11 +236,27 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 		wg.Wait()
 		s.idle.Stop()
 		s.mu.Lock()
-		s.set, s.session, s.results = nil, nil, nil
+		if s.session != nil {
+			s.session.unpin()
+		}
+		s.set, s.session, s.results, s.stopped = nil, nil, nil, true
+		var open []Repo
+		for _, sec := range s.sections {
+			if sec.repo != nil {
+				open = append(open, sec.repo)
+			}
+			sec.repo, sec.set = nil, nil
+		}
 		s.mu.Unlock()
 		// The store is closed after Done: an approval or a send running (ctx done, it
 		// stops soon) ends first. No new one starts once results is nil.
 		s.work.Wait()
+		// The cross-repo web's repositories are let go (their web.lock) before Done.
+		if s.cross {
+			for _, r := range open {
+				r.Release("")
+			}
+		}
 		close(s.done)
 	}()
 	return s, nil
@@ -251,8 +321,50 @@ func tooSoon(last, now time.Time) bool {
 	return !last.IsZero() && d >= 0 && d < RefreshGap
 }
 
-// touch puts off the idle stop: a POST came, or the page read the screens or a result.
-func (s *Server) touch() { s.idle.Reset(s.opt.Idle) }
+// touch puts off the idle stop: a POST came, the page read the screens or a result, or a
+// token was used.
+func (s *Server) touch() {
+	s.idleMu.Lock()
+	defer s.idleMu.Unlock()
+	s.usedAt = s.opt.Now()
+	s.idleAt = s.usedAt.Add(s.opt.Idle)
+	s.idle.Reset(s.opt.Idle)
+}
+
+// TokenKeep is the least time the server runs on after it made a token: making one is
+// not using the server (design.md 5 章), but the token must be usable.
+const TokenKeep = 90 * time.Second
+
+// keepFor makes the idle stop come no sooner than d from now (it is never brought
+// forward), but never later than the last use + Idle + TokenKeep: making tokens again and
+// again does not keep an unused server running.
+func (s *Server) keepFor(d time.Duration) {
+	s.idleMu.Lock()
+	defer s.idleMu.Unlock()
+	now := s.opt.Now()
+	at := now.Add(d)
+	if limit := s.usedAt.Add(s.opt.Idle + TokenKeep); at.After(limit) {
+		at = limit
+	}
+	if !at.After(s.idleAt) {
+		return
+	}
+	s.idleAt = at
+	s.idle.Reset(at.Sub(now))
+}
+
+// IssueToken makes a one-time token of path (/ or a screen's /c/<scope>/<change>,
+// escaped): good for TokenTTL, once, on that path only (openspec/changes/archive/2026-12-15-web-anywhere
+// design-open.md 3 章). Making it is not using the server, but the server runs on for
+// TokenKeep at least.
+func (s *Server) IssueToken(path string) (string, error) {
+	tok, err := s.issueToken(path)
+	if err != nil {
+		return "", err
+	}
+	s.keepFor(TokenKeep)
+	return tok, nil
+}
 
 // watchVersion stops the server once the store's version changed: its screens and
 // approvals would be read and written with another version's schema.

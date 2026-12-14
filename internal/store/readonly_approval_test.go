@@ -36,7 +36,7 @@ second line' WHERE id = '`+apC2+`'`,
 		change+`('`+apC3+`','mine','main','feat/c','o','o','o','user',1,'closed','C','agent:cli','`+at(-3*time.Hour)+`','`+at(0)+`')`,
 		// c4: another person's, open.
 		change+`('`+apC4+`','theirs','main','feat/d','o','o','h4','user',0,'open','D','user:tui','`+at(-30*time.Minute)+`','`+at(0)+`')`,
-		`INSERT INTO pr_snapshots VALUES ('`+apC2+`',7,'PR_1','OPEN',0,'g2','main',NULL,NULL,NULL,'[]',
+		`INSERT INTO pr_snapshots (`+snapshotCols12Names+`) VALUES ('`+apC2+`',7,'PR_1','OPEN',0,'g2','main',NULL,NULL,NULL,'[]',
   '{"state":"SUCCESS","items":[]}','[]','U','me',1,'`+at(-2*time.Minute)+`','`+at(-2*time.Minute)+`','')`,
 		`INSERT INTO outbox (id, change_id, approval_id, approval_kind, seq, kind, payload, digest, approved_by, approved_at,
   viewer_id, viewer_login, state, created_at, updated_at) VALUES

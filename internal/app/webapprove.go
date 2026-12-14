@@ -5,8 +5,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
-	"io"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,12 +19,13 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// Approving in the browser (openspec/changes/archive/2026-12-07-web-approval design.md 4 章, ADR 0112): the
+// Approving in the browser (openspec/changes/archive/2026-12-07-web-approval design.md 4 章, ADR 0112,
+// and the challenge v2 of openspec/changes/archive/2026-12-15-web-anywhere design.md 7 章, ADR 0114): the
 // screens the browser shows are bound to their whole fingerprints (ApprovalDigests, the
 // approval's own calculation); the passkey signs the SHA-256 of a ChallengeInput naming
-// them; and ApproveVerified approves one screen only when that challenge is the one
-// checked, the screen is in it, and the fingerprint made again in the approval's
-// transaction is the one it names.
+// them, a part for each repository; and ApproveVerified approves one screen only when that
+// challenge is the one checked, the screen is in its repository's part, and the
+// fingerprint made again in the approval's transaction is the one it names.
 
 var (
 	// ErrWebOnly: ApproveVerified is the browser's approval (user:web) only.
@@ -43,16 +44,23 @@ var (
 )
 
 const (
-	// challengeVersion is the first value of a ChallengeInput's JSON.
-	challengeVersion = "yugao-web-approval/v1"
-	// MaxWebScreens is how many screens one passkey's check approves (design.md 4.2).
+	// challengeVersion is the first value of the whole's JSON (T).
+	challengeVersion = "yugao-web-approval/v2"
+	// challengePartVersion is the first value of a part's JSON (P_s).
+	challengePartVersion = "yugao-web-approval-part/v2"
+	// challengeRecordVersion is the first value of what web_approvals keeps (design.md 7.3).
+	challengeRecordVersion = "yugao-web-approval-record/v2"
+	// MaxWebScreens is how many screens one passkey's check approves, all the
+	// repositories' together (design.md 7.1).
 	MaxWebScreens = 20
 )
 
-// WithWebCredentials gives the passkeys registered for approving in the browser: their
-// sign count is raised by NewWebProof.
-func (p *Publish) WithWebCredentials(c WebCredentials) *Publish {
-	p.webCreds = c
+// WithScope is the repository (its registration's owner/name) the cross-repo `yugao web`
+// opened these use cases for (design.md 3 章の 6): ApproveVerified approves only with its
+// part of a challenge, and only when the store's repo_meta names it. Unset (the `yugao
+// web` of one repository) the store's repo_meta is the scope.
+func (p *Publish) WithScope(scope string) *Publish {
+	p.scope = scope
 	return p
 }
 
@@ -108,6 +116,12 @@ func (p *Publish) planOf(ctx context.Context, preview any) (screenPlan, error) {
 			return screenPlan{}, err
 		}
 		return screenPlan{readmodel.ScreenReview, string(pl.id), actor.OpApproveReview, pl}, nil
+	case readmodel.EditPreview:
+		pl, err := p.planEdit(ctx, pv)
+		if err != nil {
+			return screenPlan{}, err
+		}
+		return screenPlan{readmodel.ScreenEdit, string(pl.id), actor.OpApproveEdit, pl}, nil
 	}
 	return screenPlan{}, i18n.Errorf(tBadScreen, preview)
 }
@@ -123,6 +137,8 @@ func opOf(preview any) (actor.Op, error) {
 		return actor.OpApproveMerge, nil
 	case readmodel.ReviewPreview:
 		return actor.OpApproveReview, nil
+	case readmodel.EditPreview:
+		return actor.OpApproveEdit, nil
 	}
 	return "", i18n.Errorf(tBadScreen, preview)
 }
@@ -167,65 +183,129 @@ type ChallengeItem struct {
 	Fingerprint string
 }
 
-// ChallengeInput is what the passkey's challenge is the SHA-256 of (design.md 4.2): the
-// JSON array ["yugao-web-approval/v1", <32 random bytes, base64url>, <the repository,
-// owner/name>, [[<change>, <kind>, <whole fingerprint>], …]], the items in the order of
-// the change's id. Only NewChallengeInput makes one.
+// challengePart is one repository's part of a ChallengeInput (P_s, design.md 7.1).
+type challengePart struct {
+	nonce string // 32 random bytes, base64url
+	scope string // the repository (owner/name)
+	items []ChallengeItem
+}
+
+// json is the part's JSON: ["yugao-web-approval-part/v2", <nonce>, <scope>,
+// [[<change>, <kind>, <whole fingerprint>], …]] (the items in the order of the change's id).
+func (pt challengePart) json() ([]byte, error) {
+	rows := make([][]string, 0, len(pt.items))
+	for _, it := range pt.items {
+		rows = append(rows, []string{it.Change, it.Kind, it.Fingerprint})
+	}
+	return json.Marshal([]any{challengePartVersion, pt.nonce, pt.scope, rows})
+}
+
+// ChallengeInput is what the passkey's challenge is the SHA-256 of (design.md 7.1): the
+// whole T, the JSON array ["yugao-web-approval/v2", <32 random bytes, base64url>,
+// [<SHA-256 of a part's JSON, hex>, …]] (in the order of the hex), over a part P_s for each
+// repository. The whole names no repository: only the parts' hashes. Only
+// WebProver.NewChallengeInput makes one.
 type ChallengeInput struct {
 	nonce string
-	repo  string
-	items []ChallengeItem
+	parts []challengePart // in the order of their scope
 }
 
 var fingerprintRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// NewChallengeInput is the challenge's input for items of repository repo (owner/name),
-// with a new random value (from the use cases' source of randomness). It fails on no
-// items, more than MaxWebScreens, two of one change, an unknown kind or a fingerprint that
-// is not one.
-func (p *Publish) NewChallengeInput(repo string, items []ChallengeItem) (ChallengeInput, error) {
-	var b [32]byte
-	if _, err := io.ReadFull(p.rand, b[:]); err != nil {
-		return ChallengeInput{}, err
-	}
-	in := ChallengeInput{nonce: base64.RawURLEncoding.EncodeToString(b[:]), repo: repo, items: slices.Clone(items)}
-	slices.SortFunc(in.items, func(a, b ChallengeItem) int { return strings.Compare(a.Change, b.Change) })
-	if err := in.check(); err != nil {
-		return ChallengeInput{}, err
-	}
-	return in, nil
-}
+// screenKinds are the kinds a challenge's item may be of.
+var screenKinds = []string{readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview,
+	readmodel.ScreenEdit}
 
-// check reports whether in is well formed.
+// check reports whether in is well formed: a part at least, each of a scope no other part's
+// is the same as without case, of one screen a change in the change's order, MaxWebScreens
+// screens at most in all, of known kinds and whole fingerprints.
 func (in ChallengeInput) check() error {
-	if in.nonce == "" || in.repo == "" || len(in.items) == 0 || len(in.items) > MaxWebScreens {
+	if in.nonce == "" || len(in.parts) == 0 {
 		return errChallengeInput
 	}
-	for i, it := range in.items {
-		if it.Change == "" || !fingerprintRE.MatchString(it.Fingerprint) ||
-			!slices.Contains([]string{readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview}, it.Kind) {
+	n := 0
+	seen := map[string]bool{}
+	for _, pt := range in.parts {
+		// The scopes compared as GitHub compares owner/name (without case), here without
+		// workspace: the parts of acme/API and acme/api are one repository's.
+		key := strings.ToLower(pt.scope)
+		if pt.nonce == "" || pt.scope == "" || len(pt.items) == 0 || seen[key] {
 			return errChallengeInput
 		}
-		if i > 0 && in.items[i-1].Change >= it.Change { // one screen of a change (design.md 4.2)
-			return errChallengeInput
+		seen[key] = true
+		for i, it := range pt.items {
+			if it.Change == "" || !fingerprintRE.MatchString(it.Fingerprint) || !slices.Contains(screenKinds, it.Kind) {
+				return errChallengeInput
+			}
+			if i > 0 && pt.items[i-1].Change >= it.Change { // one screen of a change (design.md 4.2)
+				return errChallengeInput
+			}
 		}
+		n += len(pt.items)
+	}
+	if n > MaxWebScreens {
+		return errChallengeInput
 	}
 	return nil
 }
 
-// Items are the screens in.
-func (in ChallengeInput) Items() []ChallengeItem { return slices.Clone(in.items) }
+// Scopes are the repositories in has a part of, in their order.
+func (in ChallengeInput) Scopes() []string {
+	out := make([]string, 0, len(in.parts))
+	for _, pt := range in.parts {
+		out = append(out, pt.scope)
+	}
+	return out
+}
 
-// JSON is in as the JSON array the challenge is the SHA-256 of.
+// Items are the screens of scope's part (its scope compared without case).
+func (in ChallengeInput) Items(scope string) []ChallengeItem {
+	if pt, ok := in.part(scope); ok {
+		return slices.Clone(pt.items)
+	}
+	return nil
+}
+
+// part is scope's part (compared without case: check keeps two from being the same so).
+func (in ChallengeInput) part(scope string) (challengePart, bool) {
+	for _, pt := range in.parts {
+		if strings.EqualFold(pt.scope, scope) {
+			return pt, true
+		}
+	}
+	return challengePart{}, false
+}
+
+// Part is the JSON of scope's part P_s (false when in has none of it, or is not well
+// formed).
+func (in ChallengeInput) Part(scope string) ([]byte, bool) {
+	if in.check() != nil {
+		return nil, false
+	}
+	pt, ok := in.part(scope)
+	if !ok {
+		return nil, false
+	}
+	b, err := pt.json()
+	return b, err == nil
+}
+
+// JSON is the whole T: the JSON array the challenge is the SHA-256 of.
 func (in ChallengeInput) JSON() ([]byte, error) {
 	if err := in.check(); err != nil {
 		return nil, err
 	}
-	rows := make([][]string, 0, len(in.items))
-	for _, it := range in.items {
-		rows = append(rows, []string{it.Change, it.Kind, it.Fingerprint})
+	sums := make([]string, 0, len(in.parts))
+	for _, pt := range in.parts {
+		b, err := pt.json()
+		if err != nil {
+			return nil, err
+		}
+		sum := sha256.Sum256(b)
+		sums = append(sums, hex.EncodeToString(sum[:]))
 	}
-	return json.Marshal([]any{challengeVersion, in.nonce, in.repo, rows})
+	slices.Sort(sums)
+	return json.Marshal([]any{challengeVersion, in.nonce, sums})
 }
 
 // Challenge is the passkey's challenge for in: the SHA-256 of its JSON.
@@ -238,76 +318,64 @@ func (in ChallengeInput) Challenge() ([]byte, error) {
 	return sum[:], nil
 }
 
-// WebProof is a passkey's check of a ChallengeInput (NewWebProof): each of its screens may
-// be approved with it once (ApproveVerified).
+// WebProof is a passkey's check of a ChallengeInput (WebProver.NewWebProof): each of its
+// screens may be approved with it once (ApproveVerified).
 type WebProof struct {
 	input  ChallengeInput
 	result webauthn.Result
-	json   []byte
+	json   []byte // the whole T
 
 	mu   sync.Mutex
-	used map[string]bool // by change
+	used map[[2]string]bool // by (scope without case, change)
 }
 
-// NewWebProof binds result, an assertion webauthn.VerifyAssertion checked, to input, the
-// challenge's input it was made for: the challenge signed must be input's. The key's sign
-// count is saved first (WebCredentials.RaiseSignCount, under the file's lock): when that
-// fails (the key was removed meanwhile, or another approval with the same count went
-// first) there is no proof and nothing is approved.
-func (p *Publish) NewWebProof(result webauthn.Result, input ChallengeInput) (*WebProof, error) {
-	if !result.OK() {
-		return nil, ErrWebProof
-	}
-	b, err := input.JSON()
-	if err != nil {
-		return nil, err
-	}
-	if sum := sha256.Sum256(b); !bytes.Equal(sum[:], result.Challenge()) {
-		return nil, ErrWebProof
-	}
-	if p.webCreds == nil {
-		return nil, ErrNoWebCredentials
-	}
-	// One proof a challenge: taken before the sign count, whatever comes of it.
-	p.webMu.Lock()
-	if p.webProved == nil {
-		p.webProved = map[string]bool{}
-	}
-	ch := string(result.Challenge())
-	again := p.webProved[ch]
-	p.webProved[ch] = true
-	p.webMu.Unlock()
-	if again {
-		return nil, ErrWebProof
-	}
-	if err := p.webCreds.RaiseSignCount(result.CredentialID(), result.SignCount()); err != nil {
-		return nil, err
-	}
-	return &WebProof{input: input, result: result, json: b, used: map[string]bool{}}, nil
-}
-
-// take is the item of change and kind in the proof's challenge, used up: a second take of
-// the change fails.
-func (w *WebProof) take(change, kind string) (ChallengeItem, error) {
+// take is the item of change and kind in scope's part of the proof's challenge, used up
+// with the part's JSON: a second take of (scope, change) fails.
+func (w *WebProof) take(scope, change, kind string) (ChallengeItem, []byte, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for _, it := range w.input.items {
-		if it.Change == change && it.Kind == kind && !w.used[change] {
-			w.used[change] = true
-			return it, nil
+	pt, ok := w.input.part(scope)
+	if !ok {
+		return ChallengeItem{}, nil, ErrNotInChallenge
+	}
+	key := [2]string{strings.ToLower(pt.scope), change}
+	for _, it := range pt.items {
+		if it.Change == change && it.Kind == kind && !w.used[key] {
+			b, err := pt.json()
+			if err != nil {
+				return ChallengeItem{}, nil, err
+			}
+			w.used[key] = true
+			return it, b, nil
 		}
 	}
-	return ChallengeItem{}, ErrNotInChallenge
+	return ChallengeItem{}, nil, ErrNotInChallenge
+}
+
+// partIn reports whether part's SHA-256 is one the whole T lists.
+func partIn(whole, part []byte) bool {
+	var t []json.RawMessage
+	if err := json.Unmarshal(whole, &t); err != nil || len(t) != 3 {
+		return false
+	}
+	var sums []string
+	if err := json.Unmarshal(t[2], &sums); err != nil {
+		return false
+	}
+	sum := sha256.Sum256(part)
+	return slices.Contains(sums, hex.EncodeToString(sum[:]))
 }
 
 // ApproveVerified approves preview (with the TUI's first choices, as ApprovalDigests made
-// its fingerprint) for the browser's user, with proof (design.md 4.3). It approves only
-// when (1) the SHA-256 of proof's ChallengeInput is the challenge the passkey signed,
-// (2) the screen's change and kind are in it, and (3) the whole fingerprint made again in
-// the approval's transaction, from the store and git as they are, is the one it names
-// (ErrChangedSinceProof otherwise); the repository must be the one it names too. The
-// operations are recorded approved by user:web, signed with the approval key as the TUI's
-// are, and the passkey's result goes in web_approvals in the same transaction.
+// its fingerprint) for the browser's user, with proof (design.md 7.2). It approves only
+// when (1) the part P_s of this repository's scope (WithScope's, else the store's
+// repo_meta) is in proof's challenge, its SHA-256 is one the whole T lists, and the
+// SHA-256 of T is the challenge the passkey signed; (2) in the approval's transaction the
+// store's repo_meta names the scope; and (3) the whole fingerprint made again there, from
+// the store and git as they are, is the one P_s names for the screen's change and kind
+// (ErrChangedSinceProof otherwise). The operations are recorded approved by user:web,
+// signed with the approval key as the TUI's are, and the passkey's result goes in
+// web_approvals in the same transaction, with T and P_s (design.md 7.3).
 func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview any, proof *WebProof) ([]outbox.Op, error) {
 	op, err := opOf(preview)
 	if err != nil {
@@ -322,35 +390,55 @@ func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview a
 	if proof == nil || !proof.result.OK() {
 		return nil, ErrWebProof
 	}
-	b, err := proof.input.JSON()
+	whole, err := proof.input.JSON()
 	if err != nil {
 		return nil, err
 	}
-	if sum := sha256.Sum256(b); !bytes.Equal(b, proof.json) || !bytes.Equal(sum[:], proof.result.Challenge()) {
+	if sum := sha256.Sum256(whole); !bytes.Equal(whole, proof.json) || !bytes.Equal(sum[:], proof.result.Challenge()) {
 		return nil, ErrWebProof
+	}
+	scope := p.scope
+	if scope == "" {
+		if err := p.store.View(ctx, func(tx ReadTx) error {
+			m, _, err := tx.RepoMeta()
+			scope = m.Repo()
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		if scope == "" {
+			return nil, ErrChangedSinceProof
+		}
 	}
 	sp, err := p.planOf(ctx, preview)
 	if err != nil {
 		return nil, err
 	}
-	item, err := proof.take(sp.change, sp.kind)
+	item, part, err := proof.take(scope, sp.change, sp.kind)
 	if err != nil {
 		return nil, err
 	}
+	if !partIn(whole, part) {
+		return nil, ErrWebProof
+	}
 	enc := base64.RawURLEncoding.EncodeToString
+	record, err := json.Marshal([]string{challengeRecordVersion, enc(whole), enc(part)})
+	if err != nil {
+		return nil, err
+	}
 	return p.core().queue(ctx, by, sp.plan, func(tx Tx, ops []outbox.Op) error {
 		m, _, err := tx.RepoMeta()
 		if err != nil {
 			return err
 		}
-		if m.Repo() == "" || !strings.EqualFold(m.Repo(), proof.input.repo) {
+		if m.Repo() == "" || !strings.EqualFold(m.Repo(), scope) {
 			return ErrChangedSinceProof
 		}
 		if len(ops) == 0 || readmodel.ApprovalFingerprint(ops) != item.Fingerprint {
 			return ErrChangedSinceProof
 		}
 		return tx.InsertWebApproval(outbox.WebApproval{ApprovalID: ops[0].ApprovalID, CredentialID: enc(proof.result.CredentialID()),
-			ChallengeInput: enc(b), ClientDataJSON: enc(proof.result.ClientDataJSON()),
+			ChallengeInput: enc(record), ClientDataJSON: enc(proof.result.ClientDataJSON()),
 			AuthenticatorData: enc(proof.result.AuthenticatorData()), Signature: enc(proof.result.Signature()),
 			CreatedAt: sp.plan.at()})
 	})

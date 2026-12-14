@@ -34,6 +34,9 @@ func TestSetupMovesHomeAndXDG(t *testing.T) {
 			t.Errorf("%s = %q, not in %s", k, v, d)
 		}
 	}
+	if v, ok := os.LookupEnv(RuntimeVar); ok {
+		t.Errorf("%s = %q, want unset (the user's runtime folder)", RuntimeVar, v)
+	}
 	if v := os.Getenv(EnvDir); v != d {
 		t.Errorf("%s = %q, want %q", EnvDir, v, d)
 	}

@@ -244,6 +244,10 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 func (p *syncPlan) planAfter(c review.Change, m review.RepoMeta, read review.PRRead, unfinished bool, now time.Time) {
 	snap := read.Snapshot
 	snap.ChangeID, snap.ReadAt, snap.SyncedAt, snap.Complete = c.ID, read.ReadAt, now, p.res.Complete
+	// GitHub's title and body, NormalizeNL'd only and the body cut (#166, openspec/changes/pr-edit
+	// design.md 3.3): one's own and another person's alike.
+	snap.Title, snap.Body, snap.BodyCut = review.CopyPRText(read.RawTitle, read.RawBody)
+	snap.TextRead = true
 	p.snap = snap
 	p.after = append(p.after, syncOp{kind: syncPutSnapshot, snap: snap}, syncOp{kind: syncClearBackoff})
 	if c.IsTheirs() {

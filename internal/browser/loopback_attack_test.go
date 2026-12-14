@@ -51,8 +51,8 @@ func TestAttackOpenLoopbackEscapes(t *testing.T) {
 func TestAttackOpenLoopbackPassesThroughOnlyTheSame(t *testing.T) {
 	e, opened := fakeStart(t)
 	for _, u := range []string{
-		"http://localhost:43123/?t=abc", "http://localhost:65535/", "http://localhost:1/?", "http://localhost:80/?a=b&c=d%20e",
-		"http://localhost:43123/?t=" + strings.Repeat("a", 4000),
+		"http://localhost:43123/?t=abc", "http://localhost:65535/", "http://localhost:1/?", "http://localhost:80/c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ?t=abc",
+		"http://localhost:43123/?t=" + strings.Repeat("a", 128),
 	} {
 		if err := OpenLoopback(e, u); err != nil {
 			t.Errorf("OpenLoopback(%q) = %v", u, err)
@@ -64,7 +64,7 @@ func TestAttackOpenLoopbackPassesThroughOnlyTheSame(t *testing.T) {
 			t.Errorf("opened %q", o)
 		}
 		pu, err := url.Parse(o)
-		if err != nil || pu.Hostname() != "localhost" || pu.Path != "/" {
+		if err != nil || pu.Hostname() != "localhost" || (pu.Path != "/" && pu.EscapedPath() != "/c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ") {
 			t.Errorf("opened %q is not the page", o)
 		}
 	}

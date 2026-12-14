@@ -44,6 +44,9 @@ func startReg(t *testing.T, opt RegisterOptions) *regClient {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
+	if resp.StatusCode == 200 {
+		body = followRefresh(t, c.hc, reg.Origin(), body)
+	}
 	m := metaCSRF.FindSubmatch(body)
 	if resp.StatusCode != 200 || m == nil {
 		t.Fatalf("GET %s = %d %s", reg.URL(), resp.StatusCode, body)

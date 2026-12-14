@@ -74,7 +74,7 @@ yugao web: ブラウザで開きました (15 分なにもしなければ止ま�
 
 (The message says it opened the browser, that it stops after 15 minutes of nothing done, and that ctrl+c stops it.)
 
-- It covers the one repository it started in. It refuses in a folder that is not a repository. One `yugao web` per repository (it may run alongside the TUI; sends go one at a time).
+- Started inside a repository, it covers that one repository. Started outside one, it covers every repository of the global registration (`repos.toml`; see "Using it outside a repository" below). One `yugao web` may handle a repository (it may run alongside the TUI; sends go one at a time).
 - Conditions to start (if any is missing it listens to nothing, says why, and exits with code 2): turned on in the settings; one key or more; the approval key is not a symbolic link, is yours, is 0600 and is outside the repository; the key file's signature checks.
 - Open a screen's contents from the list, choose the screens to approve, and press "選んだ画面を Touch ID で承認" (approve the chosen screens with Touch ID). Before approving, the contents are made again and compared with what you saw; a screen that changed is left out.
 - Screens that cannot be approved in the browser (re-approving an operation held because its signature did not check, or one with contents the page does not show) are listed under "TUI で承認してください" (approve in the TUI). The merge method, the review verdict, the replies to send, draft and reviewers stay as the TUI first chooses them; to change them, approve in the TUI.
@@ -82,12 +82,59 @@ yugao web: ブラウザで開きました (15 分なにもしなければ止ま�
 - It stops on `ctrl+c`, after 15 minutes with nothing done (no request that changes state, and no reading of the list or the results), and when another yugao migrated the repository's store to another version. When it stops, everything in memory (screens, challenges, tokens) is dropped.
 - An approval made here shows as `recorded.approved_by` (`user:web`) in `approval show --json` and MCP's `get_approval`, and as "Web で承認" (approved on the Web) on the sending line of the TUI's overview.
 
+### Using it outside a repository
+
+```
+$ cd /tmp && yugao web
+yugao web: ブラウザで開きました。登録した 12 のリポジトリのうち、承認待ちは 3 つです
+           (15 分なにもしなければ止まります。ctrl+c で止める)
+```
+
+(The message says it opened the browser, that 12 repositories are registered and 3 of them have approvals waiting.)
+
+- The registered repositories are the page's sections (`owner/name`). At the start it only reads each repository's store: it runs no git and neither makes nor migrates a store. The sections with nothing waiting are counted on one line.
+- A repository is opened only when its section is pressed (git is read and the repository's `web.lock` taken). Up to 20 repositories are open at once; past that, the section used longest ago that is not in an approval under way is closed.
+- A section that cannot be opened shows ⊘ with why, and cannot be chosen: two registrations of it, a store sending to another `owner/name`, no store, a store of an older version (open it in the TUI to migrate it) or a newer one (start a newer yugao), no GitHub name yet (open it in the TUI), a bare form (not yet opened on the web), another `yugao web` holding it, or past the 20.
+- Screens of several repositories are approved with one Touch ID. The confirmation dialog and the results show each one's `owner/name`. The approval's record (`approval show --json`) keeps only that repository's part.
+- When another yugao migrates the store of an open repository, only that section is closed (the server goes on).
+- It starts on the conditions inside a repository, and two more: no other `yugao web` outside a repository runs (the `web.lock` in `$XDG_RUNTIME_DIR/yugao` and `$XDG_STATE_HOME/yugao/run`), and the approval key, the keys' file and the lock's folders are inside no registered repository.
+- `http://localhost:<port>/c/<owner>%2F<name>/<change>` opens that section and screen (only in a browser that came in by the start's URL).
+- When a `yugao web` started outside a repository runs, running `yugao web` outside a repository again opens the running one (with `--print-url`, prints its URL).
+
+### Opening a screen directly (`yugao web open`)
+
+```
+$ yugao web open acme/api:chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
+yugao web: 動いている yugao web で開きました
+
+$ yugao web open --print-url /c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
+http://localhost:51234/c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ?t=Q2x5...
+
+$ yugao web open acme/infra:chg_01HYYYYYYYYYYYYYYYYYYYYYYY
+held: another yugao web has that repository open; open it in that yugao web's page
+```
+
+- The argument is `<owner/name>:<change id>` or a `web_path` of `yugao approval list` (`/c/…`). No argument opens the list (`/`).
+- When a `yugao web` started outside a repository runs, it is asked (also when run inside a repository; a `yugao web` started inside one is not asked). When none runs, one is started in the background first (it too stops after 15 minutes with nothing done; its log is `$XDG_STATE_HOME/yugao/web.log`).
+- The browser is opened by the `yugao web` process (`open` / `xdg-open` of the environment of the user who started it). `web open` never gets the token.
+- `--print-url` opens no browser and prints the URL as the only line of the standard output. Its token works once, for 60 seconds, on that path only.
+- On a refusal nothing is printed on the standard output and one line `<code>: <words>` on the standard error. The code does not change with the language (`bad_path`, `not_registered`, `no_change`, a section's state such as `held` or `older`, `busy`, `no_browser`, `disabled`, `no_passkey`, ...). Exit codes: 0 opened (printed), 2 refused, 1 otherwise (`busy`, `no_browser`, could not start one).
+- It talks to `yugao web` over `$XDG_RUNTIME_DIR/yugao/web.sock` and `$XDG_STATE_HOME/yugao/run/web.sock` (in a 0700 folder of the user's own, 0600, the peer's uid checked). At most 10 requests a minute (callers of the same user cannot be told apart, so they are counted together). Making a token does not count as using the server for its 15 minutes, but it does not stop within 90 seconds of one.
+- Not available on Windows (use `yugao web --print-url`).
+- The MCP tool `open_approval_page` opens screens the same way ([mcp.md](mcp.md)).
+
+#### Rules for a dashboard that uses it
+
+- Do not log or show the URL of `yugao web open --print-url` (it holds the token) or the `yugao_<port>` cookie.
+- Open the URL in the same tab as it is. When the token is used, yugao moves to the screen again from a small page of the same origin (a navigation that came from another site carries no `SameSite=Strict` cookie).
+
 ## Protections
 
 `yugao web` and the TUI's registration server have the same protections.
 
 - **Local only**: it listens on `127.0.0.1` and `::1` only (the OS picks the port at each start). Other machines and containers cannot reach it. A request whose `Host` is not `localhost:<port>` is refused (DNS rebinding).
-- **Token**: a random token made at each start is passed once in the URL and moved into a cookie (`HttpOnly`, `SameSite=Strict`, the port in its name). Requests without the cookie are refused.
+- **Token**: a random token made at each start is passed once in the URL and moved into a cookie (`HttpOnly`, `SameSite=Strict`, the port in its name). Requests without the cookie are refused. A token of `yugao web open` works once, for 60 seconds, on one path, and is kept in memory only (16 at most).
+- **The token is no secret to processes of the same user**: a process running outside a sandbox as the same OS user (an agent with a shell included) can get a URL with a token by `yugao web open --print-url`. With it, it can read the screens or disturb an approval going on, but it cannot approve (the passkey's check is needed).
 - **No calls from other sites**: requests that change state are `POST` only, and need the cookie, the page's CSRF token, exactly the same `Origin`, and `Content-Type: application/json`. No CORS headers are sent.
 - **The page**: the HTML, JS and CSS are built into yugao, and no outside URL is loaded. Contents are drawn as text only. CSP and other headers are set.
 - **User verification**: each approval has a one-time challenge (2 minutes) made by the server, signed by a registered key with user verification (UV); the origin, rpId, signature and sign count are checked. The challenge is made from the fingerprints of the chosen screens, so contents that change after the check are not approved.

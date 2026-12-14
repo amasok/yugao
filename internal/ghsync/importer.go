@@ -214,7 +214,9 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 	if !github.ValidNodeID(got.Viewer.ID) || !review.ValidLogin(got.Viewer.Login) {
 		return review.PRRead{}, i18n.Errorf(tBadViewer)
 	}
-	out := review.PRRead{Complete: got.Complete}
+	// The title and body as GitHub gave them (#166): the sync copies them, the rewrite's
+	// screen compares them; nothing shows them (archtest).
+	out := review.PRRead{Complete: got.Complete, RawTitle: pr.Title, RawBody: pr.Body}
 	s := &out.Snapshot
 	s.Number, s.NodeID, s.State, s.IsDraft, s.HeadOID, s.BaseBranch = pr.Number, pr.ID, pr.State, pr.IsDraft, pr.HeadRefOID, pr.BaseRefName
 	s.ReviewDecision = enum(pr.ReviewDecision, "APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED")

@@ -56,6 +56,7 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 		return out, err
 	}
 	var cs []review.Change
+	edits := map[review.ChangeID]bool{} // the changes a rewrite's screen is made for
 	err := p.store.View(ctx, func(tx ReadTx) error {
 		all, err := tx.Changes()
 		if err != nil {
@@ -66,6 +67,9 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 				continue
 			}
 			cs = append(cs, c)
+			if edits[c.ID], err = editScreenFor(tx, c); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -82,7 +86,7 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 			out.More++
 			continue
 		}
-		for _, kind := range kindsOf(c) {
+		for _, kind := range kindsOf(c, edits[c.ID]) {
 			s, err := p.webScreen(ctx, by, c.ID, kind)
 			if err != nil {
 				return out, err
@@ -100,7 +104,7 @@ func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, ki
 		return WebScreenIn{}, err
 	}
 	switch kind {
-	case readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview:
+	case readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview, readmodel.ScreenEdit:
 	default:
 		return WebScreenIn{}, i18n.Errorf(tBadScreenQ, kind)
 	}
@@ -143,8 +147,9 @@ func headOf(c review.Change) string {
 	return c.HeadBranch
 }
 
-// kindsOf are the screens the TUI may open on c (approval show's, design.md 3.3).
-func kindsOf(c review.Change) []string {
+// kindsOf are the screens the TUI may open on c (approval show's, design.md 3.3), and the
+// rewrite's (edit_pr) when edit (editScreenFor).
+func kindsOf(c review.Change, edit bool) []string {
 	switch {
 	case c.State == review.StateClosed:
 		return nil
@@ -153,7 +158,44 @@ func kindsOf(c review.Change) []string {
 	case c.State == review.StateOpen:
 		return []string{readmodel.ScreenPublish}
 	}
+	if edit {
+		return []string{readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenEdit}
+	}
 	return []string{readmodel.ScreenRespond, readmodel.ScreenMerge}
+}
+
+// editScreenFor reports whether a rewrite's screen is made for c: its own published
+// change with a proposal, or a rewrite held or failed (openspec/changes/pr-edit
+// design-ui.md 2・3 章). Without either, PrepareEdit is not called.
+func editScreenFor(tx ReadTx, c review.Change) (bool, error) {
+	if c.State != review.StatePublished || c.IsTheirs() {
+		return false, nil
+	}
+	if _, ok, err := tx.PREdit(c.ID); err != nil || ok {
+		return ok, err
+	}
+	s, err := readOps(tx, c.ID)
+	if err != nil {
+		return false, err
+	}
+	again, _, _ := editOps(s)
+	return again, nil
+}
+
+// latestOf are the operations of the latest approval a screen of kind would discard: the
+// rewrites' for edit_pr, every other approval's for the others (againOf).
+func latestOf(s opsState, kind string) []outbox.Op {
+	edit := kind == readmodel.ScreenEdit
+	var latest string
+	for _, o := range s.all {
+		if (o.ApprovalKind == outbox.ApprovalEdit) == edit {
+			latest = o.ApprovalID
+		}
+	}
+	if latest == "" {
+		return nil
+	}
+	return s.byApprov[latest]
 }
 
 // webScreen makes one screen of change as the TUI would open it now: approving again
@@ -173,7 +215,8 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 			return err
 		}
 		held := false
-		for _, o := range s.latest {
+		latest := latestOf(s, kind)
+		for _, o := range latest {
 			out.LastApproval = o.ApprovalID
 			if o.State == outbox.Held || o.State == outbox.Failed {
 				again = true
@@ -185,7 +228,7 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 		// Checked as the send checks it, not by the held message's words (older stores
 		// hold the older words, and a key that does not read holds its error's).
 		if held {
-			out.SignatureHeld = !p.signedHere(s.latest)
+			out.SignatureHeld = !p.signedHere(latest)
 		}
 		return nil
 	})
@@ -214,6 +257,11 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 		var pv readmodel.ReviewPreview
 		if pv, perr = p.PrepareReview(ctx, by, change, again); perr == nil {
 			in.Review, out.Preview = &pv, pv
+		}
+	case readmodel.ScreenEdit:
+		var pv readmodel.EditPreview
+		if pv, perr = p.PrepareEdit(ctx, by, change); perr == nil {
+			in.Edit, out.Preview = &pv, pv
 		}
 	}
 	if perr != nil {

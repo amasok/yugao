@@ -181,6 +181,14 @@ type PRSnapshot struct {
 	Complete bool
 	ReadAt   time.Time // GitHub's clock when the reading began
 	SyncedAt time.Time // this computer's clock when it was written
+	// Title and Body are GitHub's as read (#166, openspec/changes/pr-edit design.md 3.3):
+	// NormalizeNL only (CopyPRText), the body cut at MaxImportedBody bytes (BodyCut). Not
+	// trusted. TextRead is false for a row written before they were copied (migration 13):
+	// a proposal is not put on it.
+	Title    string
+	Body     string
+	BodyCut  bool
+	TextRead bool
 }
 
 // The pull request's states.
@@ -434,6 +442,12 @@ type PRRead struct {
 	Pending *PendingReview
 	// Theirs is what another person's pull request is reviewed with (nil for one's own).
 	Theirs *TheirsRead
+	// RawTitle and RawBody are the pull request's title and body exactly as GitHub gave them
+	// (#166, openspec/changes/pr-edit design.md 3.3・4.1): not checked, not made safe, not
+	// cut. The sync copies them with CopyPRText; the confirmation screen of a rewrite
+	// compares them. The read models and the entry points never read them (archtest).
+	RawTitle string
+	RawBody  string
 }
 
 // PendingReview is the viewer's pending review as a reading saw it.

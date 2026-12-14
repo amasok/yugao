@@ -57,6 +57,17 @@ var selectorRules = []selectorRule{
 	// openspec/changes/archive/2026-12-04-review-response design.md 5.5, 6.6.
 	{pkg: "", names: []string{"ApproveMerge"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves a merge (the user)"},
+	// openspec/changes/pr-edit design.md 4〜6 章: only the sender rewrites a pull request's
+	// title and body, only the user's entry points open its screen, and only the TUI
+	// approves it here (the browser through ApproveVerified).
+	{pkg: "internal/github", names: []string{"UpdatePullRequest", "PullRequestText"},
+		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
+	{pkg: "", names: []string{"UpdatePullRequest"}, allowed: []string{"internal/github", "internal/ghsync", "internal/app"},
+		why: "only the sending parts rewrite a pull request's title and body"},
+	{pkg: "", names: []string{"PrepareEdit"}, allowed: []string{"internal/tui", "internal/webui", "internal/app"},
+		why: "only the user's entry points (the TUI, the browser's server) make the confirmation screens"},
+	{pkg: "", names: []string{"ApproveEdit"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI approves a rewrite (the user)"},
 	// openspec/changes/archive/2026-12-06-review-others design.md 0 章の 2, design-review.md 2・3 章.
 	{pkg: "internal/github", names: []string{"SubmitReview", "AddReviewThread", "AddPendingReview"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
@@ -75,6 +86,10 @@ var selectorRules = []selectorRule{
 	// the passkey's check, and only the Web server makes that check's proof.
 	{pkg: "", names: []string{"ApproveVerified", "NewWebProof"}, allowed: []string{"internal/webui", "internal/app"},
 		why: "only the Web server approves with the passkey's check (user:web)"},
+	// openspec/changes/archive/2026-12-15-web-anywhere design.md 8 章: the cross-repo `yugao web` (its lock, the
+	// registration's repositories opened) is built by cmd/yugao's web command only.
+	{pkg: "internal/wire", names: []string{"OpenCrossWeb"}, allowed: []string{"cmd/yugao", "internal/wire"},
+		why: "only `yugao web` builds the cross-repo web"},
 	// design.md 3.1: the passkeys' file is built by the wiring only; the TUI's key screen
 	// gets it as a port (and saves a key only on the user's y), the MCP server not at all.
 	{pkg: "internal/approvalkey", names: []string{"NewWebCredentials"}, allowed: []string{"internal/wire", "internal/approvalkey"},

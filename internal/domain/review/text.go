@@ -76,6 +76,15 @@ var (
 	tHiddenHTMLComments   = i18n.New("HTML のコメント %d", "HTML comments %d")
 	tHiddenRefDefs        = i18n.New("リンクの参照の定義 %d", "link reference definitions %d")
 	tHiddenExternalImages = i18n.New("github.com でない画像・URL %d", "images and URLs not on github.com %d")
+
+	// edit.go (#166)
+	tEditUnsafe  = i18n.New("題か本文に、画面に出せない文字 (制御文字・向きを変える文字など) があります", "the title or body has characters that cannot be shown on screen (control or direction characters, ...)")
+	tEditByUser  = i18n.New("ユーザーが書いた案は、エージェントからは置き換えも消しもできません", "a proposal the user wrote cannot be replaced or discarded by an agent")
+	tEditSending = i18n.New("承認した書き換えを送っています。済んでから書いてください", "the approved rewrite is being sent; write after it is done")
+	tEditNotRead = i18n.New("PR の題と本文をまだ取り込んでいません。ユーザーが TUI でこの変更を開くか、エージェントが sync_reviews を呼ぶまで置けません",
+		"the PR's title and body are not read yet; a proposal can be put after the user opens this change in the TUI or an agent calls sync_reviews")
+	tEditTooLong = i18n.New("GitHub の PR の本文が 65,536 バイトを超えていて、元の本文を読めないので、本文の案は置けません",
+		"the PR's body on GitHub is over 65,536 bytes and cannot be read whole, so a body cannot be proposed")
 )
 
 // Why a name looked up on GitHub cannot be asked (design.md 3 章 of request-reviewers).

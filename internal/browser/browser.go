@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
 )
 
 // Open opens url in the default browser (macOS: open, Linux: xdg-open). Only https URLs
@@ -33,18 +34,52 @@ func OpenLoopback(e env.Env, rawURL string) error {
 	return start(e, rawURL)
 }
 
+// IsLoopbackURL reports whether OpenLoopback would open rawURL.
+func IsLoopbackURL(rawURL string) bool { return loopbackURL(rawURL) }
+
 func loopbackURL(rawURL string) bool {
 	if strings.Contains(rawURL, "#") { // an empty fragment ("/#") is not seen by url.Parse
 		return false
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != "http" || u.Opaque != "" || u.User != nil || u.Fragment != "" ||
-		u.RawFragment != "" || u.Hostname() != "localhost" || u.Path != "/" || u.RawPath != "" {
+		u.RawFragment != "" || u.Hostname() != "localhost" || !loopbackPath(u) || !loopbackQuery(u.RawQuery) {
 		return false
 	}
 	p, err := strconv.Atoi(u.Port())
 	// The port as the server printed it: digits only, no leading zero.
 	return err == nil && p > 0 && p <= 65535 && strconv.Itoa(p) == u.Port() && u.Host == "localhost:"+u.Port()
+}
+
+// loopbackPath reports whether u's path is / or a screen's /c/<scope>/<change>, cut as
+// every other reader cuts it (readmodel.ParseWebPath, of the escaped path: the scope's
+// one %2F, openspec/changes/archive/2026-12-15-web-anywhere design-open.md 6 章).
+func loopbackPath(u *url.URL) bool {
+	if u.Path == "/" && u.RawPath == "" {
+		return true
+	}
+	if u.RawPath == "" { // a screen's path always holds its %2F
+		return false
+	}
+	_, _, err := readmodel.ParseWebPath(u.RawPath)
+	return err == nil && u.EscapedPath() == u.RawPath
+}
+
+// loopbackQuery reports whether the query is empty or t=<a token> alone (base64url).
+func loopbackQuery(q string) bool {
+	if q == "" {
+		return true
+	}
+	tok, ok := strings.CutPrefix(q, "t=")
+	if !ok || tok == "" || len(tok) > 128 {
+		return false
+	}
+	for _, c := range tok {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 // start runs the command that opens rawURL: open (macOS) or xdg-open (Linux, when e has a
@@ -67,5 +102,10 @@ func start(e env.Env, rawURL string) error {
 	if err != nil {
 		return err
 	}
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	// Reap the opener (a long-running yugao web opens many).
+	go func() { _ = cmd.Wait() }()
+	return nil
 }

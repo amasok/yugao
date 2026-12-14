@@ -122,15 +122,20 @@ func TestAttackWebRefusals(t *testing.T) {
 	}
 }
 
-// Outside a repository (a plain folder) nothing starts.
+// Outside a repository (a plain folder) the cross-repo web starts (openspec/changes/
+// web-anywhere design.md 2 章), on the same conditions: without a passkey nothing starts.
 func TestAttackWebOutsideRepo(t *testing.T) {
 	e := newWebEnv(t)
 	e.config(t, "[web_approval]\nenabled = true\n")
-	e.passkey(t, true)
 	t.Chdir(t.TempDir())
 	out, _, err := runWebCmd("--print-url")
 	if cli.ExitCode(err) != 2 || strings.Contains(out, "localhost") || *e.started {
-		t.Errorf("outside: exit %d %v %q", cli.ExitCode(err), err, out)
+		t.Errorf("outside without a passkey: exit %d %v %q", cli.ExitCode(err), err, out)
+	}
+	e.passkey(t, true)
+	out, errOut, err := runWebCmd("--print-url")
+	if err != nil || !strings.Contains(out, "localhost") || !*e.started || !strings.Contains(errOut, "登録した 0 のリポジトリ") {
+		t.Errorf("outside: %v %q %q", err, out, errOut)
 	}
 }
 

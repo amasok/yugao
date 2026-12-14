@@ -2,10 +2,12 @@ package readmodel
 
 import (
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/textfit"
@@ -22,6 +24,15 @@ const (
 	ApprovalBlocked  = "blocked"           // its screen does not open: WhyNot says why
 	CrossDuplicate   = "duplicate"         // two or more registrations of the scope: none is read
 	CrossMismatch    = "mismatch"          // the store sends elsewhere than the scope: not listed
+)
+
+// The statuses of a section only the cross-repo `yugao web` has (openspec/changes/
+// web-anywhere design.md 2.1).
+const (
+	WebNoMeta = "no_meta" // the store has no owner/name yet
+	WebBare   = "bare"    // a bare form: not opened in the web yet
+	WebHeld   = "held"    // another yugao web holds the repository's web.lock
+	WebLimit  = "limit"   // as many repositories as may be are open
 )
 
 // The bounds of the list (design.md 4.4).
@@ -81,6 +92,44 @@ func WebPath(scope, changeID string) string {
 		return ""
 	}
 	return "/c/" + url.PathEscape(scope) + "/" + url.PathEscape(changeID)
+}
+
+// ErrBadWebPath is a path that is not a screen's web_path.
+var ErrBadWebPath = i18n.Errorf(tBadWebPath)
+
+// scopeRE is an owner/name as the registration takes it (workspace.ValidRepoGitHub,
+// repeated here: readmodel does not import workspace).
+var scopeRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
+
+// ParseWebPath is the scope and the change's id of a screen's path as WebPath makes it,
+// given escaped (URL.EscapedPath, never the decoded URL.Path): exactly /c/<scope>/<change>
+// (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 1 章). The scope's element may hold one
+// escape only, %2F upper case, between the owner and the name; the change's none. The
+// decoded scope must be an owner/name (not ending .git, its name not . or ..) and the
+// change an id of a change. Anything else (a query, a #, //, .., another escape, the scope
+// unescaped as two elements) is ErrBadWebPath. The browser's page, the server's guard and
+// the opener all cut a path with this one function.
+func ParseWebPath(escaped string) (scope, change string, err error) {
+	rest, ok := strings.CutPrefix(escaped, "/c/")
+	if !ok {
+		return "", "", ErrBadWebPath
+	}
+	seg, change, ok := strings.Cut(rest, "/")
+	if !ok || strings.ContainsAny(change, "/%?#") || strings.Count(seg, "%") != 1 {
+		return "", "", ErrBadWebPath
+	}
+	owner, name, ok := strings.Cut(seg, "%2F")
+	if !ok || strings.Contains(owner+name, "%") {
+		return "", "", ErrBadWebPath
+	}
+	scope = owner + "/" + name
+	if !scopeRE.MatchString(scope) || name == "." || name == ".." || strings.HasSuffix(strings.ToLower(name), ".git") {
+		return "", "", ErrBadWebPath
+	}
+	if _, err := review.ParseChangeID(change); err != nil {
+		return "", "", ErrBadWebPath
+	}
+	return scope, change, nil
 }
 
 // ApprovalItemIn is one screen as the app judged it, its values not checked yet.

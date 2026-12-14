@@ -88,7 +88,8 @@ func TestAttackTokenOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if got[http.StatusSeeOther] != 1 || got[http.StatusForbidden] != 23 {
+	// The token's page is a 200 that moves by itself (design-open.md 3 章), no 303.
+	if got[http.StatusOK] != 1 || got[http.StatusForbidden] != 23 {
 		t.Errorf("token used by %v", got)
 	}
 }

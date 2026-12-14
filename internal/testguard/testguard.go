@@ -30,6 +30,9 @@ import (
 // base directories that the tool, and the libraries it uses, read.
 var Vars = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"}
 
+// RuntimeVar is $XDG_RUNTIME_DIR, unset by Setup.
+const RuntimeVar = "XDG_RUNTIME_DIR"
+
 // EnvDir names the private directory in the environment, for the processes a test starts
 // from its own binary (helper processes, `os.Args[0] -test.run=...`): they inherit HOME and
 // the XDG folders the test chose, which Setup keeps (see inherited).
@@ -101,6 +104,13 @@ func Setup() error {
 			os.RemoveAll(tmp)
 			return err
 		}
+	}
+	// The user's runtime folder is not used either (the cross-repo yugao web's lock and
+	// socket, openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2.1): a test that wants one sets
+	// its own.
+	if err := os.Unsetenv(RuntimeVar); err != nil {
+		os.RemoveAll(tmp)
+		return err
 	}
 	if err := os.Setenv(EnvDir, tmp); err != nil {
 		os.RemoveAll(tmp)

@@ -107,7 +107,6 @@ func newFixture(t *testing.T, opts ...func(*Options)) *fixture {
 	f.change = string(c.ID)
 	f.key = newSoftKey(t)
 	f.creds = &memCreds{counts: map[string]uint32{}, list: []webauthn.Credential{f.key.cred()}}
-	s.Publish.WithWebCredentials(f.creds)
 	o := Options{Publish: s.Publish, Credentials: f.creds, Now: f.now.Now}
 	for _, fn := range opts {
 		fn(&o)
@@ -129,6 +128,28 @@ func (f *fixture) start(o Options) *Server {
 
 var metaCSRF = regexp.MustCompile(`<meta name="yugao-csrf" content="([A-Za-z0-9_-]+)">`)
 
+var metaRefresh = regexp.MustCompile(`^<!doctype html><meta http-equiv="refresh" content="0;url=([^"]+)">$`)
+
+// followRefresh moves as the browser does after a token's page (a meta refresh to a path of
+// the same origin): the page the path answers, or body itself when it is no such page.
+func followRefresh(t *testing.T, hc *http.Client, origin string, body []byte) []byte {
+	t.Helper()
+	m := metaRefresh.FindSubmatch(body)
+	if m == nil {
+		return body
+	}
+	resp, err := hc.Get(origin + string(m[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s = %d %s", m[1], resp.StatusCode, b)
+	}
+	return b
+}
+
 // login opens the server's URL as the browser does: the token goes into the cookie, and
 // the page gives the CSRF token.
 func (f *fixture) login(srv *Server) (*http.Client, string) {
@@ -144,6 +165,7 @@ func (f *fixture) login(srv *Server) (*http.Client, string) {
 	if resp.StatusCode != http.StatusOK {
 		f.t.Fatalf("GET %s = %d %s", srv.URL(), resp.StatusCode, body)
 	}
+	body = followRefresh(f.t, hc, srv.Origin(), body)
 	m := metaCSRF.FindSubmatch(body)
 	if m == nil {
 		f.t.Fatalf("no CSRF token in %s", body)
