@@ -366,3 +366,163 @@ func TestRegisterScreensFit80x24(t *testing.T) {
 	typeKeys(c, "i")
 	check("input")
 }
+
+// peekOnly is a CrossRepos that only reads a repository (Peek): anything else panics
+// (drive drops it).
+type peekOnly struct {
+	CrossRepos
+	repo readmodel.CrossRepo
+}
+
+func (p peekOnly) Peek(context.Context, string) readmodel.CrossRepo { return p.repo }
+func (peekOnly) SyncNotes() []readmodel.CrossSyncNote               { return nil }
+func (peekOnly) SyncProgress() (int, int)                           { return 0, 0 }
+
+// missingModel is the view with acme/web registered and not here, f its registrar.
+func missingModel(f *fakeRepoReg, ran *[]string, after readmodel.CrossRepo) *CrossModel {
+	c := regModel(f, ran, nil)
+	c.opt.Cross = peekOnly{repo: after}
+	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: []app.RegisteredRepo{{Key: "acme/web", Name: "web", GitHub: "acme/web", Form: app.FormMissing}}}})
+	c.repos["acme/web"] = readmodel.CrossRepo{Key: "acme/web", Name: "web", Status: readmodel.CrossMissing}
+	return c
+}
+
+// enterRow presses enter on the status row of key.
+func enterRow(t *testing.T, c *CrossModel, key string) {
+	t.Helper()
+	items, _ := c.layout(80)
+	for i, it := range items {
+		if it.kind == itemStatus && it.repo == key {
+			c.cursor = i
+			_, cmd := c.Update(keyMsg("enter"))
+			drive(c, cmd)
+			return
+		}
+	}
+	t.Fatalf("no status row of %s", key)
+}
+
+// The row not here: fetched after y, then "no data" is asked (design-tui.md 2 章).
+func TestCrossMissingRowFetchesThenAsksNoData(t *testing.T) {
+	t.Parallel()
+	var ran []string
+	f := &fakeRepoReg{fetchPath: "/r/github.com/acme/web"}
+	c := missingModel(f, &ran, readmodel.CrossRepo{Key: "/r/github.com/acme/web", Name: "web", Status: readmodel.CrossNoData})
+	enterRow(t, c, "acme/web")
+	if c.getAsk == nil || !c.getAsk.row {
+		t.Fatalf("no confirmation before ghq get: %+v", c.getAsk)
+	}
+	if strings.Contains(c.render(), "r 登録だけ") {
+		t.Fatal("the row's confirmation offers r")
+	}
+	_, cmd := c.Update(keyMsg("r"))
+	drive(c, cmd)
+	if len(ran) != 0 || c.getAsk == nil {
+		t.Fatal("r did something on the row's confirmation")
+	}
+	_, cmd = c.Update(keyMsg("y"))
+	// drive runs fetchPeekMsg too.
+	for cmd != nil {
+		msg := func() (m tea.Msg) {
+			defer func() { _ = recover() }()
+			return cmd()
+		}()
+		cmd = nil
+		switch m := msg.(type) {
+		case tea.BatchMsg:
+			for _, x := range m {
+				if x == nil {
+					continue
+				}
+				func() {
+					defer func() { _ = recover() }()
+					if pm, ok := x().(fetchPeekMsg); ok {
+						c.Update(pm)
+					}
+				}()
+			}
+		case getRanMsg, fetchedMsg:
+			_, cmd = c.Update(m)
+		}
+	}
+	if len(ran) != 1 || len(f.written) != 0 {
+		t.Fatalf("ran %v written %v", ran, f.written)
+	}
+	if c.confirm == nil || !strings.Contains(c.confirm.text, ".git/yugao") {
+		t.Fatalf("no confirmation of the data after fetching: %+v (status %q)", c.confirm, c.status)
+	}
+	c.Update(keyMsg("n"))
+	if c.inner != nil || c.opening != "" {
+		t.Fatal("n went into the repository")
+	}
+}
+
+// Found under ghq's root: y writes the place, n writes nothing.
+func TestCrossMissingRowFoundWritesPlace(t *testing.T) {
+	t.Parallel()
+	for _, yes := range []bool{true, false} {
+		var ran []string
+		f := &fakeRepoReg{looks: map[string]app.RepoLook{"acme/web": {GitHub: "acme/web", Local: readmodel.LocalOK,
+			Places: []app.RepoPlace{{Path: "/r/github.com/acme/web", Shown: "~/ghq/github.com/acme/web"}}}}}
+		c := missingModel(f, &ran, readmodel.CrossRepo{})
+		enterRow(t, c, "acme/web")
+		if c.confirm == nil || !strings.Contains(c.confirm.text, "~/ghq/github.com/acme/web で見つかりました") {
+			t.Fatalf("no confirmation: %+v", c.confirm)
+		}
+		k := "n"
+		if yes {
+			k = "y"
+		}
+		_, cmd := c.Update(keyMsg(k))
+		if cmd != nil {
+			if m, ok := cmd().(crossWriteMsg); ok && m.err != nil {
+				t.Fatal(m.err)
+			}
+		}
+		if (len(f.found) == 1) != yes || len(ran) != 0 {
+			t.Fatalf("%s: found %v ran %v", k, f.found, ran)
+		}
+	}
+}
+
+// Found in two places: the place is chosen first.
+func TestCrossMissingRowTwoPlacesPicks(t *testing.T) {
+	t.Parallel()
+	var ran []string
+	f := &fakeRepoReg{looks: map[string]app.RepoLook{"acme/web": {GitHub: "acme/web", Local: readmodel.LocalOK,
+		Places: []app.RepoPlace{{Path: "/a/acme/web", Shown: "/a/acme/web"}, {Path: "/b/acme/web", Shown: "/b/acme/web"}}}}}
+	c := missingModel(f, &ran, readmodel.CrossRepo{})
+	enterRow(t, c, "acme/web")
+	if c.places == nil || !strings.Contains(c.render(), "2 か所") {
+		t.Fatalf("no choice of the place:\n%s", c.render())
+	}
+	_, cmd := c.Update(keyMsg("j"))
+	_, cmd = c.Update(keyMsg("enter"))
+	if cmd != nil {
+		cmd()
+	}
+	if len(f.found) != 1 || f.found[0] != "acme/web=/b/acme/web" {
+		t.Fatalf("found %v", f.found)
+	}
+}
+
+// The viewer's pull request of a repository not here: fetched first, then the start is
+// asked with the store made.
+func TestCrossMissingMineFetchesThenAsks(t *testing.T) {
+	t.Parallel()
+	var ran []string
+	f := &fakeRepoReg{fetchPath: "/r/github.com/acme/web"}
+	c := missingModel(f, &ran, readmodel.CrossRepo{Key: "/r/github.com/acme/web", Name: "web", Status: readmodel.CrossNoData})
+	pr := readmodel.MinePR{Repo: "web", Number: 7, Head: termsafe.TextOf("feat"), Base: termsafe.TextOf("main")}
+	drive(c, c.askMine(crossItem{kind: itemMine, repo: "acme/web", mine: &pr}))
+	if c.getAsk == nil {
+		t.Fatalf("no fetch confirmation (status %q)", c.status)
+	}
+	if c.getAsk.follow == nil || c.getAsk.follow.mine == nil {
+		t.Fatal("the pull request does not follow the fetch")
+	}
+	c.gotFetchPeek(fetchPeekMsg{key: "/r/github.com/acme/web", repo: readmodel.CrossRepo{Status: readmodel.CrossNoData}, follow: c.getAsk.follow})
+	if c.mineAsk == nil || !c.mineAsk.create || c.mineAsk.pr.Number != 7 || c.mineAsk.expect != "acme/web" {
+		t.Fatalf("mineAsk = %+v", c.mineAsk)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
@@ -534,7 +535,7 @@ func (r *ReposServices) GetRunner(ctx context.Context, g app.RepoGet, leave bool
 	if err != nil {
 		return nil, err
 	}
-	return &GetRun{c: c, done: done}, nil
+	return &GetRun{c: c, done: sync.OnceFunc(done)}, nil
 }
 
 // Run runs ghq get to its end, once.
@@ -542,6 +543,10 @@ func (g *GetRun) Run() error {
 	defer g.done()
 	return g.c.Run()
 }
+
+// Cleanup removes the temporary folder when Run was never called (the terminal could not
+// be handed over); after Run it does nothing.
+func (g *GetRun) Cleanup() { g.done() }
 
 // SetStdin gives ghq the terminal's input (git may ask for a password there).
 func (g *GetRun) SetStdin(in io.Reader) { g.c.Stdin = in }

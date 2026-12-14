@@ -301,7 +301,8 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	case readmodel.CrossOK:
 		return c.enter(enterReq{name: it.repo})
 	case readmodel.CrossMissing:
-		return c.enterMissing(it.repo, nil)
+		// Once fetched, the confirmation of "no data" follows (design-tui.md 2 章).
+		return c.enterMissing(it.repo, &fetchFollow{})
 	case readmodel.CrossNoData:
 		if c.opt.Create != nil {
 			c.askNoData(it.repo, name)

@@ -223,7 +223,10 @@ func getRunner(rs *wire.ReposServices) func(ctx context.Context, g app.RepoGet, 
 		if err != nil {
 			return func() tea.Msg { return done(false, err) }
 		}
-		return tea.Exec(run, func(err error) tea.Msg { return done(true, err) })
+		return tea.Exec(run, func(err error) tea.Msg {
+			run.Cleanup() // (when the terminal could not be handed over, Run never ran)
+			return done(true, err)
+		})
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/workspace"
@@ -592,5 +593,40 @@ func TestAttackOpenNewOtherCommonDirMakesNoStore(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(other, ".git", "yugao")); err == nil {
 		t.Error("a store was made in the other repository")
+	}
+}
+
+// A store put there after the user was shown there was none is not opened by OpenNew
+// (store.ErrNotNew), nor changed.
+func TestOpenNewRefusesAStorePutAfterTheCheck(t *testing.T) {
+	t.Parallel()
+	f := newReposFixture(t)
+	dir := filepath.Join(f.root, "github.com", "acme", "web")
+	mkRepo(t, dir)
+	if err := registryOf(t).Add(workspace.Entry{GitHub: "acme/web", Path: dir}, true); err != nil {
+		t.Fatal(err)
+	}
+	cs := f.openCrossRepos(t)
+	rows, _, err := cs.Cross.Rows(ctx)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("rows %+v, %v", rows, err)
+	}
+	db := filepath.Join(dir, ".git", "yugao", "yugao.db")
+	if err := os.MkdirAll(filepath.Dir(db), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(db, []byte("planted"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := cs.OpenNew(ctx, rows[0].Key)
+	if err == nil {
+		s.Close()
+		t.Fatal("OpenNew opened a store put after the check")
+	}
+	if !errors.Is(err, store.ErrNotNew) {
+		t.Errorf("err = %v, want store.ErrNotNew", err)
+	}
+	if b, _ := os.ReadFile(db); string(b) != "planted" {
+		t.Error("the store put there was changed")
 	}
 }

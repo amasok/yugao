@@ -91,8 +91,9 @@ var (
 	tGetNoRun    = i18n.New("この画面からは取ってこられません", "cannot fetch from this screen")
 
 	// The enter on a status row (design-tui.md 2 章).
-	tRowFound   = i18n.New("%s で見つかりました。登録に場所を書きますか y/n", "found in %s; write the place into the registration? y/n")
-	tRowPlaced  = i18n.New("%s の場所を登録しました", "the place of %s was registered")
-	tRowNoData  = i18n.New("%s に yugao のデータを作って開きますか (.git/yugao を作ります) y/n", "make yugao's data in %s and open it (makes .git/yugao)? y/n")
-	tRowLooking = i18n.New("%s を探しています…", "looking for %s…")
+	tRowFound    = i18n.New("%s で見つかりました。登録に場所を書きますか y/n", "found in %s; write the place into the registration? y/n")
+	tRowPlaced   = i18n.New("%s の場所を登録しました", "the place of %s was registered")
+	tRowNoData   = i18n.New("%s に yugao のデータを作って開きますか (.git/yugao を作ります) y/n", "make yugao's data in %s and open it (makes .git/yugao)? y/n")
+	tRowNoCreate = i18n.New("リポジトリの画面に入れません", "cannot open the repository's screen")
+	tRowLooking  = i18n.New("%s を探しています…", "looking for %s…")
 )

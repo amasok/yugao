@@ -617,7 +617,11 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case fetchPeekMsg:
 		return c, c.gotFetchPeek(msg)
 	case crossWriteMsg:
-		if msg.closePick {
+		switch {
+		case msg.closePick && c.ghReg != nil && len(c.ghReg.chosen) > 0:
+			// Registered from the folder tab: what the GitHub tab chose stays (design-tui.md 1.1).
+			c.pick, c.ghReg.away = nil, false
+		case msg.closePick:
 			c.closeRegister()
 		}
 		if msg.gen != c.gen || c.inner != nil {
@@ -741,7 +745,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 		if create == nil {
 			c.opening = ""
 			c.resumeBG()
-			c.setStatus("リポジトリの画面に入れません")
+			c.setStatus(tRowNoCreate.In(c.lang))
 			return nil
 		}
 		return func() tea.Msg {
