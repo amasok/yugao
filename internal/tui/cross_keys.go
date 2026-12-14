@@ -1,0 +1,361 @@
+package tui
+
+import (
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The cross-repo view's keys (design.md 8.3, 8.4): the view's own, paging, enter on a row,
+// and the keys given to the screen gone into. The drawing is in cross_render.go, the
+// filters in cross_filter.go.
+
+// key handles a key of the view.
+func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
+	s := k.String()
+	if c.opening != "" {
+		// Nothing while going in; while migrating not even quitting (design.md 8.5).
+		if s == "ctrl+c" && !c.migrating {
+			return tea.Quit
+		}
+		return nil
+	}
+	if s == "ctrl+c" {
+		return tea.Quit
+	}
+	if c.wk != nil {
+		cmd, closed := c.wk.key(s)
+		if closed {
+			c.wk = nil
+		}
+		return cmd
+	}
+	if c.confirm != nil {
+		cf := c.confirm
+		c.confirm = nil
+		if s == "y" || s == "Y" {
+			return cf.yes()
+		}
+		if f := cf.keys[s]; f != nil {
+			return f()
+		}
+		c.setStatus("やめました")
+		return nil
+	}
+	if c.help {
+		c.help = false
+		return nil
+	}
+	if c.mig != nil {
+		return c.migKey(s)
+	}
+	if c.planAsk != nil {
+		return c.planAskKey(s)
+	}
+	if c.mineAsk != nil {
+		return c.mineAskKey(s)
+	}
+	if c.place != nil {
+		return c.placeKey(k)
+	}
+	if c.pick != nil {
+		return c.pickKey(k)
+	}
+	if c.filtering {
+		return c.filterKey(k)
+	}
+	c.status = ""
+	items, _ := c.layout(max(c.width, 20))
+	onHeading := c.cursor >= 0 && c.cursor < len(items) && items[c.cursor].kind == itemSection
+	switch {
+	case s == "z", s == "Z", s == "enter" && onHeading:
+		// The sections fold and the rows move: fold puts the cursor (design.md 1.3).
+		c.picked = true
+		c.fold(items, s == "Z")
+		return nil
+	case s == "x" && onHeading:
+		c.setStatus(tXOnHeading.In(c.lang))
+		return nil
+	case s == "r", s == "u":
+		// The rows change: refilter puts the cursor (design.md 1.3).
+		c.filterBy(items, s == "r")
+		return nil
+	case s == "esc":
+		// Every filter goes; the folded sections stay (design.md 2.1).
+		if c.crossFilter().Active() {
+			c.filter, c.fRepo, c.fAuthor = "", "", ""
+			c.refilter()
+		}
+		return nil
+	}
+	switch s {
+	case "j", "down", "k", "up", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "home", "G", "end":
+		c.picked = true
+	}
+	defer func() {
+		c.cursor = max(min(c.cursor, len(items)-1), 0)
+		if c.cursor < len(items) {
+			c.selKey = items[c.cursor].key()
+		}
+	}()
+	switch s {
+	case "q":
+		return tea.Quit
+	case "?":
+		c.help = true
+	case "j", "down":
+		c.cursor = min(c.cursor+1, len(items)-1)
+	case "k", "up":
+		c.cursor = max(c.cursor-1, 0)
+	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u":
+		c.cursor = c.pageMove(s)
+	case "home":
+		c.cursor = firstRow(items)
+	case "G", "end":
+		c.cursor = lastRow(items)
+	case "/":
+		c.filtering = true
+	case "ctrl+r":
+		c.setStatus("読み直しています")
+		return tea.Batch(c.loadReg())
+	case "g":
+		return tea.Batch(c.readOthers(true), c.syncOwn(true))
+	case "W":
+		w, cmd, why := openWebKeys(c.ctx, c.opt.WebKeys, c.opt.Now)
+		if w == nil {
+			c.status, c.isErr = why, true
+			return nil
+		}
+		c.wk = w
+		return cmd
+	case "a":
+		if c.reg.Refused != "" {
+			c.status, c.isErr = c.reg.Refused, true
+			return nil
+		}
+		return c.openPick()
+	case "x":
+		if c.cursor >= len(items) {
+			return nil
+		}
+		if c.reg.Refused != "" {
+			c.status, c.isErr = c.reg.Refused, true
+			return nil
+		}
+		return c.askUnregister(items[c.cursor].repo)
+	case "p":
+		return c.askPlace()
+	case "enter":
+		if c.cursor >= len(items) {
+			return nil
+		}
+		return c.enterItem(items[c.cursor])
+	}
+	return nil
+}
+
+// pageMove is the row the cursor goes to on a paging key (#107): the row about a screen
+// (ctrl+f/ctrl+b) or half of one (ctrl+d/ctrl+u) of lines away, counting the lines that
+// are not rows (headings, notes) as render shows them, and stopping at the first and last
+// rows.
+func (c *CrossModel) pageMove(key string) int {
+	items, lines := c.layout(max(c.width, 20))
+	if len(items) == 0 {
+		return 0
+	}
+	step := pageStep(c.room(c.viewKeys()), key)
+	sel := -1
+	for i, l := range lines {
+		if l.item == c.cursor {
+			sel = i
+			break
+		}
+	}
+	if sel < 0 {
+		return c.cursor
+	}
+	target := max(min(sel+step, len(lines)-1), 0)
+	if step > 0 {
+		// The last row at or above the target; past the last row, the last row.
+		for i := target; i > sel; i-- {
+			if lines[i].item >= 0 {
+				return lines[i].item
+			}
+		}
+		for i := target + 1; i < len(lines); i++ {
+			if lines[i].item >= 0 {
+				return lines[i].item
+			}
+		}
+		return c.cursor
+	}
+	for i := target; i < sel; i++ {
+		if lines[i].item >= 0 {
+			return lines[i].item
+		}
+	}
+	for i := target - 1; i >= 0; i-- {
+		if lines[i].item >= 0 {
+			return lines[i].item
+		}
+	}
+	return c.cursor
+}
+
+// clamp keeps the cursor on the row it was on; on the first row that is not a heading till
+// the user moves it, and when no row was chosen (design.md 1.3).
+func (c *CrossModel) clamp() {
+	items, _ := c.layout(max(c.width, 20))
+	if !c.picked || c.selKey == "" {
+		c.cursor = firstRow(items)
+	} else {
+		for i, it := range items {
+			if it.key() == c.selKey {
+				c.cursor = i
+				return
+			}
+		}
+		c.cursor = max(min(c.cursor, len(items)-1), 0)
+	}
+	if c.cursor < len(items) {
+		c.selKey = items[c.cursor].key()
+	}
+}
+
+// askUnregister asks before taking key out of the registration (its store is not
+// touched).
+func (c *CrossModel) askUnregister(key string) tea.Cmd {
+	n := c.repoLabel(key, "")
+	cross, gen := c.opt.Cross, c.gen
+	c.confirm = &confirmState{text: n + " の登録を外しますか (データは消えません) y/n", yes: func() tea.Cmd {
+		ctx := c.ctx
+		return func() tea.Msg {
+			err := cross.Unregister(ctx, me, key)
+			return crossWriteMsg{gen: gen, status: n + " の登録を外しました", err: err}
+		}
+	}}
+	return nil
+}
+
+// enterItem is enter on a row (design.md 8.3).
+func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
+	name := c.repoLabel(it.repo, "")
+	if cr, ok := c.repos[it.repo]; ok && cr.Bare {
+		switch it.kind {
+		case itemStatus, itemMore, itemChange, itemPlanned, itemMine:
+			c.setStatus(tCrossBareEnter.In(c.lang))
+			return nil
+		}
+	}
+	switch it.kind {
+	case itemOther:
+		// Another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md
+		// 3.1): its open change is opened; else it is started once the user says y.
+		p := *it.pr
+		if id := c.theirsOf(it.repo, p.Number); id != "" {
+			return c.enter(enterReq{name: it.repo, change: id})
+		}
+		label := theirsLabel(p.Number, p.Author, p.Title)
+		repo := it.repo
+		// The pull request was read of the registration's owner/name: the repository gone
+		// into must be recorded as that one.
+		expect := ""
+		for _, r := range c.reg.Repos {
+			if r.RepoKey() == repo {
+				expect = r.GitHub
+			}
+		}
+		if expect == "" {
+			c.status, c.isErr = name+" の GitHub のリポジトリが分かりません", true
+			return nil
+		}
+		c.confirm = &confirmState{text: label + " のレビューを始めます。head を取ってきます (チェックアウトしません)  y 始める  esc やめる",
+			yes: func() tea.Cmd {
+				return c.enter(enterReq{name: repo, pr: p.Number, label: label, expect: expect})
+			}}
+		return nil
+	case itemChange:
+		return c.enter(enterReq{name: it.repo, change: it.row.ChangeID})
+	case itemMore:
+		return c.enter(enterReq{name: it.repo})
+	case itemPlanned:
+		return c.askPlanned(it)
+	case itemMine:
+		return c.askMine(it)
+	}
+	cr := it.cr
+	if cr == nil {
+		c.setStatus(name + " を読んでいます")
+		return nil
+	}
+	switch cr.Status {
+	case readmodel.CrossOK:
+		return c.enter(enterReq{name: it.repo})
+	case readmodel.CrossMissing:
+		c.setStatus(tCrossMissingEnter.F(c.lang, name))
+	case readmodel.CrossNoData:
+		c.setStatus(name + " にはまだ yugao のレビューがありません (エージェントが yugao review start で始めます)")
+	case readmodel.CrossNewer:
+		c.status, c.isErr = name+" は新しい yugao のデータです。新しい yugao で開いてください", true
+	case readmodel.CrossOlder:
+		return c.migPeek(it.repo)
+	default:
+		c.status, c.isErr = name+": "+cr.Reason, true
+	}
+	return nil
+}
+
+// theirsOf is the open change of pull request number of the registered repository key,
+// as its store was last read ("" when none).
+func (c *CrossModel) theirsOf(key string, number int) string {
+	if r, ok := c.repos[key]; ok {
+		return r.Theirs[number]
+	}
+	return ""
+}
+
+// theirsAwaiting is how many threads of the viewer's someone answered on pull request
+// number of the registered repository key, as its store was last read.
+func (c *CrossModel) theirsAwaiting(key string, number int) int {
+	if r, ok := c.repos[key]; ok {
+		return r.TheirsAwaiting[number]
+	}
+	return 0
+}
+
+// migPeek reads the store again (only to read) before the migration's confirmation
+// (design.md 8.5).
+func (c *CrossModel) migPeek(key string) tea.Cmd {
+	if c.peeking[key] {
+		c.setStatus(c.repoLabel(key, "") + " を読んでいます")
+		return nil
+	}
+	c.peeking[key] = true
+	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	return func() tea.Msg { return migPeekMsg{gen: gen, name: key, repo: cross.Peek(ctx, key)} }
+}
+
+// innerKey gives a key to the screen gone into; esc on its list (with no filter) goes
+// back to the view, once nothing is being sent and its syncs ended (design.md 8.4).
+func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
+	in := c.inner
+	if c.leaving {
+		if s := k.String(); s == "ctrl+c" || s == "q" {
+			return tea.Quit
+		}
+		return nil
+	}
+	if k.String() == "esc" && in.atTop() {
+		if in.sendingNow() {
+			in.setStatus("送っています。終わってから戻れます")
+			return nil
+		}
+		if in.syncingNow() || in.inflight > 0 {
+			c.leaving = true
+			in.setStatus("取り込み・書き込みが終わるのを待っています")
+			return nil
+		}
+		return c.leave()
+	}
+	return c.forward(k)
+}
