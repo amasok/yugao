@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The status's reviews (openspec/changes/archive/2026-12-08-status-reviews design.md 2・3 章): the other
@@ -443,7 +444,7 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 		o.MoreRepos = moreRepos
 		for _, c := range cut {
 			o.Notes = append(o.Notes, readmodel.RepoNote{Repo: c.owner, Kind: readmodel.NoteOwnerCut,
-				Text: tReviewsOwnerCut.N(i18n.Default(), c.repos, c.repos, r.budget.Max)})
+				Text: termsafe.TextOf(tReviewsOwnerCut.N(i18n.Default(), c.repos, c.repos, r.budget.Max))})
 		}
 	}
 	after, afterBackoff, rate := c.pause()

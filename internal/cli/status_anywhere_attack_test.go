@@ -131,7 +131,7 @@ func TestAttackCLIStatusMissingBareMoreReposAndTermSafe(t *testing.T) {
 	evil := "\x1b]0;pwn\x07\x1b[2J\u202e\U000E0041\nforged"
 	st := readmodel.Status{
 		Mode: readmodel.StatusFolder,
-		Note: "note" + evil,
+		Note: termsafe.Text("note" + evil),
 		Repos: []readmodel.CrossRepo{
 			{Key: "octo/miss", Name: "miss" + evil, Status: readmodel.CrossMissing},
 			{
@@ -139,7 +139,7 @@ func TestAttackCLIStatusMissingBareMoreReposAndTermSafe(t *testing.T) {
 				Rows: []readmodel.CrossRow{{Repo: "bare-rows", Head: termsafe.Text("feat" + evil), Title: termsafe.Text("title" + evil), Mark: readmodel.MarkUser, Awaiting: 1, Unresolved: 2}},
 			},
 			{Key: "/bare/onlymore", Name: "bare-more", Status: readmodel.CrossOK, Bare: true, More: 4},
-			{Key: "/bare/err", Name: "bare-err", Status: readmodel.CrossUnreadable, Reason: "bad" + evil, Bare: true, Worktrees: -1, WorktreeNote: evil},
+			{Key: "/bare/err", Name: "bare-err", Status: readmodel.CrossUnreadable, Reason: termsafe.Text("bad" + evil), Bare: true, Worktrees: -1, WorktreeNote: evil},
 		},
 		Totals: readmodel.StatusTotals{Changes: 1, NeedsYou: 1, User: 1, Awaiting: 1, More: 6, ReposUnread: 2},
 		Reviews: &readmodel.StatusReviews{

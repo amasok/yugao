@@ -97,22 +97,22 @@ func TestStatusPlannedAttackTexts(t *testing.T) {
 		Text: strings.Repeat("長い\n", 500),
 	}})
 	row := p.Rows[0]
-	for _, s := range []string{row.Repo, string(row.Branch), string(row.Worktree), p.Notes[0].Repo, p.Notes[0].Text} {
+	for _, s := range []string{row.Repo, string(row.Branch), string(row.Worktree), p.Notes[0].Repo, p.Notes[0].Text.String()} {
 		if strings.ContainsAny(s, "\x1b\x07‮​\u009b\r") || strings.ContainsRune(s, 0xe0041) {
 			t.Errorf("unsafe %q", s)
 		}
 	}
-	if strings.Contains(p.Notes[0].Text, "\n") {
-		t.Errorf("note text has a line break: %q", p.Notes[0].Text)
+	if strings.Contains(p.Notes[0].Text.String(), "\n") {
+		t.Errorf("note text has a line break: %q", p.Notes[0].Text.String())
 	}
 	if row.Repo == "SPOOF" {
 		t.Error("a row's own repo was taken over the repository's")
 	}
-	if got := utf8.RuneCountInString(p.Notes[0].Text); got > 200 {
+	if got := utf8.RuneCountInString(p.Notes[0].Text.String()); got > 200 {
 		t.Errorf("note text of %d characters", got)
 	}
 	r := PlannedNotRead(strings.Repeat("x", 5000) + "\x1b[2J")
-	if utf8.RuneCountInString(r.Reason) > 200 || strings.Contains(r.Reason, "\x1b") {
+	if utf8.RuneCountInString(r.Reason.String()) > 200 || strings.Contains(r.Reason.String(), "\x1b") {
 		t.Errorf("reason = %q", r.Reason)
 	}
 	if got := PlannedNotRead("a\n\n  b\tc").Reason; got != "a b c" {

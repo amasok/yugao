@@ -271,7 +271,7 @@ func publishRows(cs []candidate, found []review.FoundReviewer) ([]readmodel.Publ
 	var keys []string
 	for i, c := range cs {
 		f := found[i]
-		r := readmodel.PublishReviewer{ID: f.ID, Name: shownName(f), Team: c.name.Team, Source: c.source, Why: f.Why}
+		r := readmodel.PublishReviewer{ID: f.ID, Name: shownName(f), Team: c.name.Team, Source: c.source, Why: termsafe.TextOf(f.Why)}
 		if r.CanPick() {
 			r.Selected = c.selected
 			keys = append(keys, reviewerKey(r.Team, r.ID, string(r.Name)))

@@ -20,6 +20,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/amasok/yugao/internal/workspace"
@@ -290,12 +291,12 @@ func TestCrossRegistryAttackHostileStringsAnd80x24Bounds(t *testing.T) {
 	}
 	c.repos[k2] = readmodel.CrossRepo{
 		Key: k2, Name: c.reg.Repos[1].Name, GitHub: c.reg.Repos[1].GitHub,
-		Status: readmodel.CrossUnreadable, Reason: "err " + long,
+		Status: readmodel.CrossUnreadable, Reason: termsafe.Text("err " + long),
 		Bare: true, Worktrees: -1, WorktreeNote: "wt " + evil + long, ReadAt: now,
 	}
 	c.repos[k3] = readmodel.CrossRepo{
 		Key: k3, Name: c.reg.Repos[2].Name, GitHub: c.reg.Repos[2].GitHub,
-		Status: readmodel.CrossMissing, Reason: tCrossMissing.In(i18n.Ja), ReadAt: now, Worktrees: -1,
+		Status: readmodel.CrossMissing, Reason: termsafe.Text(tCrossMissing.In(i18n.Ja)), ReadAt: now, Worktrees: -1,
 	}
 	c.clamp()
 

@@ -126,7 +126,7 @@ func (c *command) Ask(ctx context.Context, text string) (Answer, error) {
 	outW.Close()
 	errW.Close()
 	if err != nil {
-		return Answer{}, i18n.Errorf(tNotStarted, shown, termsafe.String(err.Error()))
+		return Answer{}, i18n.Errorf(tNotStarted, shown, termsafe.ErrorText(err))
 	}
 	pgid := cmd.Process.Pid
 
@@ -235,7 +235,7 @@ func (c *command) waitGroupGone(pgid int) {
 func failure(name string, err error, stderr []byte) error {
 	var ee *exec.ExitError
 	if !errors.As(err, &ee) {
-		return i18n.Errorf(tFailedErr, name, termsafe.String(err.Error()))
+		return i18n.Errorf(tFailedErr, name, termsafe.ErrorText(err))
 	}
 	var out error
 	code := ee.ExitCode()

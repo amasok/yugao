@@ -26,6 +26,15 @@ func VisibleText(s string) Text { return Text(Visible(s)) }
 // PathText is Path(s) as a Text: for a file's path, on one line.
 func PathText(s string) Text { return Text(Path(s)) }
 
+// ErrorText is err's message (err.Error()) as a Text, "" for nil: the one way an error's
+// text becomes a Text where no language is chosen (readmodel.MessageText words it in one).
+func ErrorText(err error) Text {
+	if err == nil {
+		return ""
+	}
+	return TextOf(err.Error())
+}
+
 // TextsOf is TextOf of each of ss (nil for nil).
 func TextsOf(ss []string) []Text {
 	if ss == nil {
@@ -40,6 +49,19 @@ func TextsOf(ss []string) []Text {
 
 // String is t as a plain string.
 func (t Text) String() string { return string(t) }
+
+// CutBytes is t cut to at most n bytes, never inside a character, and whether it was cut.
+// What is left is whole characters String kept, so it is still safe.
+func (t Text) CutBytes(n int) (Text, bool) {
+	if len(t) <= n {
+		return t, false
+	}
+	cut := max(n, 0)
+	for cut > 0 && !utf8.RuneStart(t[cut]) {
+		cut--
+	}
+	return t[:cut], true
+}
 
 // Clip is t cut to at most n characters (runes, never inside one), the last of them "…"
 // when it was cut, as textfit.Clip does ("" for n below 1). Cutting at a character keeps

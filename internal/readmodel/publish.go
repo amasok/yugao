@@ -84,7 +84,7 @@ type PublishReviewer struct {
 	Source   string        `json:"source"`
 	Selected bool          `json:"selected"`
 	// Why it cannot be picked ("" when it can).
-	Why string `json:"why,omitempty"`
+	Why termsafe.Text `json:"why,omitempty"`
 }
 
 // CanPick reports whether r may be picked.

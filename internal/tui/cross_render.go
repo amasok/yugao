@@ -279,7 +279,7 @@ func (c *CrossModel) noteText(n readmodel.CrossSyncNote, now time.Time) string {
 	if n.Text == "" {
 		return ""
 	}
-	t := n.Text
+	t := n.Text.String()
 	if rest, ok := strings.CutPrefix(t, "取り込めませんでした: "); ok {
 		t = "取り込めませんでした (前回 " + ago(now, n.At) + "): " + rest
 	}

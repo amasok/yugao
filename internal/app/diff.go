@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The ranges of a change's diff (design.md 5・6 章).
@@ -162,10 +163,10 @@ func (q *Query) sinceThread(ctx context.Context, c review.Change, th review.Thre
 	}
 	switch {
 	case !th.IsGitHub() || path == "":
-		out.Note = tNoteNoPlace.In(i18n.Default())
+		out.Note = termsafe.TextOf(tNoteNoPlace.In(i18n.Default()))
 		return nil
 	case !review.ValidOID(from):
-		out.Note = tNoteNoCommit.In(i18n.Default())
+		out.Note = termsafe.TextOf(tNoteNoCommit.In(i18n.Default()))
 		return nil
 	}
 	ok, err := q.git.HasCommit(ctx, from)
@@ -173,12 +174,12 @@ func (q *Query) sinceThread(ctx context.Context, c review.Change, th review.Thre
 		return err
 	}
 	if !ok {
-		out.Note = tNoteCommitGone.F(i18n.Default(), review.Short(from))
+		out.Note = termsafe.TextOf(tNoteCommitGone.F(i18n.Default(), review.Short(from)))
 		return nil
 	}
 	out.BaseOID = from
 	if from == c.HeadOID {
-		out.Note = tNoteNoPushSince.In(i18n.Default())
+		out.Note = termsafe.TextOf(tNoteNoPushSince.In(i18n.Default()))
 		return nil
 	}
 	all, err := q.git.Diff(ctx, from, c.HeadOID)
@@ -192,7 +193,7 @@ func (q *Query) sinceThread(ctx context.Context, c review.Change, th review.Thre
 		}
 	}
 	if len(kept) == 0 {
-		out.Note = tNoteFileSame.In(i18n.Default())
+		out.Note = termsafe.TextOf(tNoteFileSame.In(i18n.Default()))
 		return nil
 	}
 	out.Files = readmodel.FromDiff(kept)
@@ -202,9 +203,9 @@ func (q *Query) sinceThread(ctx context.Context, c review.Change, th review.Thre
 // sinceReview is where "since the last review" starts: the head the user saw when last
 // handing the change off, or the merge-base, with a note, when there is none or it is not
 // in the head's history (the history was rewritten).
-func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, string, error) {
+func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, termsafe.Text, error) {
 	if c.ReviewedOID == "" {
-		return c.BaseOID, tNoteNotHandedYet.In(i18n.Default()), nil
+		return c.BaseOID, termsafe.TextOf(tNoteNotHandedYet.In(i18n.Default())), nil
 	}
 	ok, err := q.git.HasCommit(ctx, c.ReviewedOID)
 	if err != nil {
@@ -216,7 +217,7 @@ func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, strin
 		}
 	}
 	if !ok {
-		return c.BaseOID, tNoteRewritten.F(i18n.Default(), review.Short(c.ReviewedOID)), nil
+		return c.BaseOID, termsafe.TextOf(tNoteRewritten.F(i18n.Default(), review.Short(c.ReviewedOID))), nil
 	}
 	return c.ReviewedOID, "", nil
 }
@@ -228,7 +229,7 @@ func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, strin
 // and merges in between that are not the thread's fixes (their changes are in it too).
 func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.FixLink, keep func(anchor.File) bool, out *readmodel.Diff) error {
 	if len(links) == 0 {
-		out.Note = tNoteNoFixes.In(i18n.Default())
+		out.Note = termsafe.TextOf(tNoteNoFixes.In(i18n.Default()))
 		return nil
 	}
 	log, err := q.git.Log(ctx, c.BaseOID, c.HeadOID)
@@ -257,7 +258,7 @@ func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.Fix
 	if missing > 0 {
 		notes = append(notes, tNoteFixesMissing.N(i18n.Default(), missing, missing))
 	}
-	defer func() { out.Note = strings.Join(notes, tReasonsJoin.In(i18n.Default())) }()
+	defer func() { out.Note = termsafe.TextOf(strings.Join(notes, tReasonsJoin.In(i18n.Default()))) }()
 	if first < 0 {
 		return nil
 	}

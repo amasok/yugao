@@ -34,7 +34,7 @@ func TestStatusReadsInOrder(t *testing.T) {
 	if len(st.Repos) != 4 || st.Repos[0].Name != "a" || st.Repos[3].Name != "d" {
 		t.Fatalf("repos = %+v", st.Repos)
 	}
-	if st.Repos[1].Reason != statusOlder() || st.Repos[2].Reason != statusNewer() || st.Repos[3].Status != readmodel.CrossUnreadable {
+	if st.Repos[1].Reason.String() != statusOlder() || st.Repos[2].Reason.String() != statusNewer() || st.Repos[3].Status != readmodel.CrossUnreadable {
 		t.Errorf("repos = %+v", st.Repos)
 	}
 	if st.Totals.NeedsYou != 1 || st.Totals.ReposUnread != 3 || st.Note != "" || !st.ReadAt.Equal(now) {
@@ -59,7 +59,7 @@ func TestStatusDoesNotWaitForAHungStore(t *testing.T) {
 	if time.Since(start) > 5*time.Second {
 		t.Errorf("waited %v", time.Since(start))
 	}
-	if st.Repos[0].Status != readmodel.CrossUnreadable || st.Repos[0].Reason != statusTimeout() || st.Repos[1].Status != readmodel.CrossOK {
+	if st.Repos[0].Status != readmodel.CrossUnreadable || st.Repos[0].Reason.String() != statusTimeout() || st.Repos[1].Status != readmodel.CrossOK {
 		t.Errorf("repos = %+v", st.Repos)
 	}
 }
@@ -82,7 +82,7 @@ func TestStatusBoundsTheWhole(t *testing.T) {
 		t.Fatalf("waited %v, repos %+v", time.Since(start), st.Repos)
 	}
 	for _, r := range st.Repos {
-		if r.Status != readmodel.CrossUnreadable || r.Reason != statusTimeout() || r.Rows == nil {
+		if r.Status != readmodel.CrossUnreadable || r.Reason.String() != statusTimeout() || r.Rows == nil {
 			t.Errorf("repo = %+v", r)
 		}
 	}
@@ -94,12 +94,12 @@ func TestStatusNotes(t *testing.T) {
 	t.Parallel()
 	p := newStatusPeeker(map[string]readmodel.CrossRepo{"a": {Name: "a", Status: readmodel.CrossOK}})
 	st, _ := NewStatus(readmodel.StatusFolder, &fakeFolders{}, p, SystemClock{}).Read(context.Background())
-	if st.Note != statusNoRepos() || len(st.Repos) != 0 {
+	if st.Note.String() != statusNoRepos() || len(st.Repos) != 0 {
 		t.Errorf("status = %+v", st)
 	}
 	refused := Registration{Repos: []RegisteredRepo{{Name: "a"}}, Refused: "設定のフォルダが、開いたフォルダの中にあります"}
 	st, _ = NewStatus(readmodel.StatusFolder, &fakeFolders{reg: refused}, p, SystemClock{}).Read(context.Background())
-	if st.Note != refused.Refused || len(st.Repos) != 0 || p.calls["a"] != 0 {
+	if st.Note.String() != refused.Refused || len(st.Repos) != 0 || p.calls["a"] != 0 {
 		t.Errorf("status = %+v, calls %v", st, p.calls)
 	}
 }

@@ -30,7 +30,7 @@ const (
 // order and, in each, in the order of the worktrees' folders.
 type StatusPlanned struct {
 	State  string        `json:"state"`
-	Reason string        `json:"reason"`
+	Reason termsafe.Text `json:"reason"`
 	Rows   []PlannedRow  `json:"rows"`
 	More   int           `json:"more"` // rows beyond MaxPlannedRows
 	Notes  []PlannedNote `json:"notes"`
@@ -62,12 +62,12 @@ func (r PlannedRow) RepoKey() string {
 // the worktrees with no branch, those beyond the bounds, and why the repository could not
 // be read (Text, "" when it could).
 type PlannedNote struct {
-	Key      string `json:"-"`
-	Repo     string `json:"repo"`
-	Excluded int    `json:"excluded"`
-	NoBranch int    `json:"no_branch"`
-	More     int    `json:"more"`
-	Text     string `json:"text"`
+	Key      string        `json:"-"`
+	Repo     string        `json:"repo"`
+	Excluded int           `json:"excluded"`
+	NoBranch int           `json:"no_branch"`
+	More     int           `json:"more"`
+	Text     termsafe.Text `json:"text"`
 }
 
 // RepoKey returns n.Key when set, falling back to n.Repo.
@@ -131,8 +131,8 @@ func PlannedNotRead(why string) StatusPlanned {
 }
 
 // plannedText is s on one line, safe to show, at most maxPlannedText characters.
-func plannedText(s string) string {
-	return textfit.Clip(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(s))), " "), maxPlannedText)
+func plannedText(s string) termsafe.Text {
+	return termsafe.TextOf(textfit.Clip(strings.Join(strings.Fields(termsafe.Visible(termsafe.String(s))), " "), maxPlannedText))
 }
 
 func plannedBranch(r PlannedRow) termsafe.Text {

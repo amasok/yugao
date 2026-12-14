@@ -126,7 +126,7 @@ func TestApprovalAttackHugeAndHostileText(t *testing.T) {
 		t.Fatalf("create = %+v", create)
 	}
 	for _, bad := range []string{"\x1b", "‮", "‬", "\x00", "\r", "\x07"} {
-		if strings.Contains(create.Text.Title, bad) || strings.Contains(create.Text.Body, bad) {
+		if strings.Contains(create.Text.Title.String(), bad) || strings.Contains(create.Text.Body.String(), bad) {
 			t.Errorf("%q survived: %q", bad, create.Text.Title)
 		}
 	}

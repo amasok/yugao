@@ -19,7 +19,7 @@ func TestAttackReasonFixedAtCreation(t *testing.T) {
 	i18n.SetDefaultForTests(t, i18n.En)
 	out, _ := storeFailed(readmodel.CrossRepo{}, store.ErrNoData)
 	missing := say(tMissing)
-	unread := unreadable(store.ErrBusy)
+	unread := unreadable(store.ErrBusy).String()
 	i18n.SetDefaultForTests(t, i18n.Ja)
 	if out.Reason != "no data" || missing != "not found" {
 		t.Errorf("reasons changed with the language: %q %q", out.Reason, missing)
@@ -34,7 +34,7 @@ func TestAttackReasonFixedAtCreation(t *testing.T) {
 	if ja.Reason != "データなし" {
 		t.Errorf("Japanese no data = %q", ja.Reason)
 	}
-	if got := unreadable(store.ErrBusy); !strings.HasPrefix(got, "読めません: ") {
+	if got := unreadable(store.ErrBusy).String(); !strings.HasPrefix(got, "読めません: ") {
 		t.Errorf("Japanese unreadable = %q", got)
 	}
 }

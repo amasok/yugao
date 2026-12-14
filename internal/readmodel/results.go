@@ -35,17 +35,17 @@ type ProposeResult struct {
 
 // RequestResult is the result of request_review (review request).
 type RequestResult struct {
-	Change     ChangeSummary `json:"change"`
-	Warnings   []string      `json:"warnings"`
-	NextAction string        `json:"next_action"`
+	Change     ChangeSummary   `json:"change"`
+	Warnings   []termsafe.Text `json:"warnings"`
+	NextAction string          `json:"next_action"`
 }
 
 // FromWarnings shows warnings (never null), terminal-safe: a warning may quote what a
 // commit's writer wrote.
-func FromWarnings(ws []string) []string {
-	out := make([]string, 0, len(ws))
+func FromWarnings(ws []string) []termsafe.Text {
+	out := make([]termsafe.Text, 0, len(ws))
 	for _, w := range ws {
-		out = append(out, termsafe.String(w))
+		out = append(out, termsafe.TextOf(w))
 	}
 	return out
 }

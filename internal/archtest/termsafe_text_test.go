@@ -27,7 +27,7 @@ const termsafePkgPath = modulePath + "/internal/termsafe"
 // textMakers are the production files allowed to make a Text from a string, and how many
 // places of each do.
 var textMakers = map[string]int{
-	"internal/termsafe/text.go": 4, // TextOf, VisibleText, PathText, Clip
+	"internal/termsafe/text.go": 5, // TextOf, VisibleText, PathText, CutBytes, Clip
 }
 
 // textType reports whether t is termsafe.Text.

@@ -544,7 +544,7 @@ type fakeForward struct {
 
 func (f *fakeForward) guide() *readmodel.FFGuide {
 	return &readmodel.FFGuide{Reason: string(outbox.FFDirty),
-		Text: f.h.worktree + " に commit していない変更があります。commit するか片付けてから F (手で取り込むなら `git pull --ff-only`)"}
+		Text: termsafe.Text(f.h.worktree + " に commit していない変更があります。commit するか片付けてから F (手で取り込むなら `git pull --ff-only`)")}
 }
 
 func (f *fakeForward) PrepareFastForward(_ context.Context, by actor.Actor, id string) (readmodel.FFPreview, error) {

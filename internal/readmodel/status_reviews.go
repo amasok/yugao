@@ -35,20 +35,20 @@ const (
 // those asked of the viewer first, and the viewer's own open pull requests not yet in
 // yugao. Titles, branches and logins are External text.
 type StatusReviews struct {
-	State            string       `json:"state"`
-	Reason           string       `json:"reason"`
-	RetryAfterSec    int          `json:"retry_after_sec"`
-	ReadAt           time.Time    `json:"read_at,omitzero"`
-	External         bool         `json:"external"`
-	ViewerTeamsKnown bool         `json:"viewer_teams_known"`
-	Counts           ReviewCounts `json:"counts"`
-	Mine             []MinePR     `json:"mine"`
-	MineNotes        []RepoNote   `json:"mine_notes"`
-	PRs              []ReviewPR   `json:"prs"`
-	More             int          `json:"more"`
-	MoreRepos        int          `json:"more_repos,omitempty"`
-	DirectNote       string       `json:"direct_note"`
-	TeamNote         string       `json:"team_note"`
+	State            string        `json:"state"`
+	Reason           string        `json:"reason"`
+	RetryAfterSec    int           `json:"retry_after_sec"`
+	ReadAt           time.Time     `json:"read_at,omitzero"`
+	External         bool          `json:"external"`
+	ViewerTeamsKnown bool          `json:"viewer_teams_known"`
+	Counts           ReviewCounts  `json:"counts"`
+	Mine             []MinePR      `json:"mine"`
+	MineNotes        []RepoNote    `json:"mine_notes"`
+	PRs              []ReviewPR    `json:"prs"`
+	More             int           `json:"more"`
+	MoreRepos        int           `json:"more_repos,omitempty"`
+	DirectNote       termsafe.Text `json:"direct_note"`
+	TeamNote         termsafe.Text `json:"team_note"`
 	// DirectNoteKind and TeamNoteKind are why DirectNote and TeamNote are there: scopes
 	// (the token lacks read:org) or failed; "" when the note is "" (#103).
 	DirectNoteKind string     `json:"direct_note_kind"`
@@ -119,8 +119,8 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 	out := ReviewsNotRead(ReviewsOK, "", 0)
 	out.ReadAt = others.ReadAt.UTC()
 	out.ViewerTeamsKnown = others.TeamsKnown
-	out.DirectNote = textfit.Clip(termsafe.Visible(others.DirectNote), 512)
-	out.TeamNote = textfit.Clip(termsafe.Visible(others.TeamNote), 512)
+	out.DirectNote = termsafe.VisibleText(others.DirectNote).Clip(512)
+	out.TeamNote = termsafe.VisibleText(others.TeamNote).Clip(512)
 	if out.DirectNote != "" {
 		out.DirectNoteKind = searchNoteKind(others.DirectNoteKind)
 	}
@@ -131,11 +131,11 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 	out.MoreRepos = max(others.MoreRepos, 0)
 	for _, n := range others.Notes {
 		out.Notes = append(out.Notes, RepoNote{Key: n.Key, Repo: textfit.Clip(termsafe.Visible(n.Repo), 256), Kind: noteKind(n.Kind, repoNoteKinds),
-			Text: textfit.Clip(termsafe.Visible(n.Text), 256)})
+			Text: termsafe.VisibleText(n.Text.String()).Clip(256)})
 	}
 	for _, n := range mineNotes {
 		out.MineNotes = append(out.MineNotes, RepoNote{Key: n.Key, Repo: textfit.Clip(termsafe.Visible(n.Repo), 256), Kind: noteKind(n.Kind, mineNoteKinds),
-			Text: textfit.Clip(termsafe.Visible(n.Text), 512)})
+			Text: termsafe.VisibleText(n.Text.String()).Clip(512)})
 	}
 	byKey := map[string]*CrossRepo{}
 	for i := range repos {

@@ -334,7 +334,7 @@ func (c *CrossModel) readAll() tea.Cmd {
 				Name:      r.Name,
 				GitHub:    r.GitHub,
 				Status:    readmodel.CrossMissing,
-				Reason:    tCrossMissing.In(c.lang),
+				Reason:    termsafe.TextOf(tCrossMissing.In(c.lang)),
 				ReadAt:    c.opt.Now(),
 				Worktrees: -1,
 			}
@@ -441,7 +441,7 @@ func (c *CrossModel) idle() bool { return len(c.peeking) == 0 && !c.syncBusy && 
 
 func (c *CrossModel) setStatus(s string) { c.status, c.isErr = s, false }
 
-func (c *CrossModel) setErr(err error) { c.status, c.isErr = termsafe.String(err.Error()), true }
+func (c *CrossModel) setErr(err error) { c.status, c.isErr = termsafe.ErrorText(err).String(), true }
 
 // Update handles a message: the screen gone into gets its own.
 func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -469,7 +469,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return c, nil
 		}
 		if msg.err != nil {
-			c.regErr = termsafe.String(msg.err.Error())
+			c.regErr = termsafe.ErrorText(msg.err).String()
 			return c, nil
 		}
 		// A repository registered (or removed) since: the others' pull requests are read
@@ -539,11 +539,11 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case errors.As(msg.err, &w):
 			if msg.manual {
-				c.setStatus(termsafe.String(w.Error()))
+				c.setStatus(termsafe.ErrorText(w).String())
 			}
 		case errors.Is(msg.err, context.Canceled):
 		case msg.err != nil:
-			c.othErr = termsafe.String(msg.err.Error())
+			c.othErr = termsafe.ErrorText(msg.err).String()
 		default:
 			o := msg.others
 			c.others, c.othErr = &o, ""
@@ -560,7 +560,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case errors.As(msg.err, &w):
 			if msg.manual {
-				c.setStatus(termsafe.String(w.Error()))
+				c.setStatus(termsafe.ErrorText(w).String())
 			}
 		case errors.Is(msg.err, app.ErrCrossSyncRunning), errors.Is(msg.err, context.Canceled):
 		case msg.err != nil:
@@ -720,7 +720,7 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	}
 	if msg.err != nil {
 		c.resumeBG()
-		c.status, c.isErr = termsafe.String(msg.err.Error()), true
+		c.status, c.isErr = termsafe.ErrorText(msg.err).String(), true
 		// The readings stopped for going in are dropped: every repository is read again.
 		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())
 	}

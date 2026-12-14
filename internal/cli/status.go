@@ -256,7 +256,7 @@ func writeMinePRs(w io.Writer, l i18n.Lang, r readmodel.StatusReviews, folder bo
 func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 	folder := st.Mode == readmodel.StatusFolder
 	if st.Note != "" {
-		fmt.Fprintln(w, oneLine(termsafe.Visible(st.Note)))
+		fmt.Fprintln(w, oneLine(st.Note))
 	}
 	lines := 0
 	for _, r := range st.Repos {
@@ -274,7 +274,7 @@ func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 			continue
 		}
 		if r.Status != readmodel.CrossOK {
-			fmt.Fprintln(w, prefix+bareTag+oneLine(termsafe.Visible(r.Reason)))
+			fmt.Fprintln(w, prefix+bareTag+oneLine(r.Reason))
 			lines++
 			continue
 		}
@@ -295,7 +295,7 @@ func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 			if mark == "" {
 				mark = "?"
 			}
-			fmt.Fprintf(w, "%s%s%s  %s  %s", prefix, bareTag, mark, oneLine(termsafe.Visible(string(row.Head))), oneLine(termsafe.Visible(string(row.Title))))
+			fmt.Fprintf(w, "%s%s%s  %s  %s", prefix, bareTag, mark, oneLine(row.Head), oneLine(row.Title))
 			if len(notes) > 0 {
 				fmt.Fprint(w, "  "+strings.Join(notes, "・"))
 			}
@@ -445,7 +445,7 @@ func writeReviews(w io.Writer, l i18n.Lang, r readmodel.StatusReviews, folder bo
 			fmt.Fprintf(w, "  %s\n", oneLine(n.Text))
 		}
 	}
-	for _, note := range []string{r.DirectNote, r.TeamNote} {
+	for _, note := range []termsafe.Text{r.DirectNote, r.TeamNote} {
 		if note != "" {
 			fmt.Fprintln(w, oneLine(note))
 		}
@@ -483,7 +483,7 @@ func writeTeamReviews(w io.Writer, l i18n.Lang, title string, prs []readmodel.Re
 		}
 		seen := map[string]bool{}
 		for _, x := range src {
-			t := string(x)
+			t := x.String()
 			if !validTeamHeading(t) || seen[t] {
 				continue
 			}
@@ -594,7 +594,7 @@ func reviewNotes(p readmodel.ReviewPR, includeTeams bool, extraTeams []string) s
 	if includeTeams && len(p.Teams) > 0 {
 		var ts []string
 		for _, t := range p.Teams {
-			ts = append(ts, string(t))
+			ts = append(ts, t.String())
 		}
 		notes = append(notes, strings.Join(ts, ", "))
 	}

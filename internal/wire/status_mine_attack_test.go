@@ -195,13 +195,13 @@ func crossRowFinished(t *testing.T, cs *CrossServices, name string) readmodel.Cr
 	// The reasons of a reading that did not finish in time: the store's (wire's rows) and
 	// the view's own (app's tTimedOut and tReading, in the tests' language, testguard's ja).
 	again := map[string]bool{
-		unreadable(store.ErrTimeout): true,
-		unreadable(store.ErrBusy):    true,
-		"読めません: 時間切れ":                true,
-		"読んでいます":                     true,
+		unreadable(store.ErrTimeout).String(): true,
+		unreadable(store.ErrBusy).String():    true,
+		"読めません: 時間切れ":                         true,
+		"読んでいます":                              true,
 	}
 	r := crossRow(t, cs, name)
-	for end := time.Now().Add(time.Minute); r.Status == readmodel.CrossUnreadable && again[r.Reason] && time.Now().Before(end); {
+	for end := time.Now().Add(time.Minute); r.Status == readmodel.CrossUnreadable && again[r.Reason.String()] && time.Now().Before(end); {
 		t.Logf("the reading of %s did not finish (%s): read again", name, r.Reason)
 		time.Sleep(100 * time.Millisecond)
 		r = crossRow(t, cs, name)

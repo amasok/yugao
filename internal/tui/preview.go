@@ -210,7 +210,7 @@ func previewErr(err error) string {
 	case errors.Is(err, mdrender.ErrTooDeep):
 		return "入れ子が深すぎるのでプレビューしません"
 	}
-	return "ファイルを読めません: " + termsafe.String(err.Error())
+	return "ファイルを読めません: " + termsafe.ErrorText(err).String()
 }
 
 // gotPreview keeps a read file.

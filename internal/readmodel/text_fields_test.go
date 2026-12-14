@@ -2,6 +2,7 @@ package readmodel
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -28,7 +29,7 @@ func TestTextFieldsOfStageB(t *testing.T) {
 		{PublishCommit{}, []string{"Subject"}, []string{"OID"}},
 		{PublishPreview{}, []string{"Repo", "Viewer", "Remote", "PushURL", "Base", "BaseRef", "Head", "Title", "Body", "BodyWithTask"},
 			[]string{"ChangeID", "RepoID", "ViewerID", "BaseOID", "HeadOID", "TaskLink", "TaskNote"}},
-		{PublishReviewer{}, []string{"Name"}, []string{"ID", "Source", "Why"}},
+		{PublishReviewer{}, []string{"Name", "Why"}, []string{"ID", "Source"}},
 		{PushRun{}, []string{"Name", "Value", "Origin"}, []string{"Kind", "Scope"}},
 		{PublishOp{}, []string{"Message", "Warning", "PRURL", "Reviewers"}, []string{"ID", "Approval", "Kind", "State"}},
 		{SendResult{}, []string{"PRURL"}, []string{"Stopped"}},
@@ -59,14 +60,19 @@ func TestTextFieldsOfStageB(t *testing.T) {
 	}
 }
 
-// The Texts made of what came from outside hold nothing termsafe drops, and the one-line
-// ones (branches, titles, names) no line break: the TUI draws them as they are.
+// The Texts made of what came from outside hold nothing termsafe drops, and show a
+// direction control as ⟨U+202E⟩ (they are made with VisibleText, not TextOf, which would
+// drop it unseen). A line break stays in the readmodel (the JSON is as before): the TUI
+// and the CLI fold it when they draw a field on one line (oneLine).
 func TestStageBTextsAreSafe(t *testing.T) {
 	evil := "a\x1b]0;x\x07‮b\nc"
 	safe := func(name string, s termsafe.Text) {
 		t.Helper()
-		if string(s) != termsafe.Visible(string(s)) {
+		if !termsafe.Safe(string(s)) || strings.ContainsAny(string(s), "\x1b\x07‮") {
 			t.Errorf("%s = %q: not through termsafe", name, s)
+		}
+		if !strings.Contains(string(s), "⟨U+202E⟩") {
+			t.Errorf("%s = %q: the direction control is not shown (not VisibleText)", name, s)
 		}
 	}
 	p := OtherPROf("r", review.OtherPR{Number: 1, Title: evil, Author: evil, Teams: []string{evil}, ViewerTeams: []string{evil}, TeamsKnown: true})

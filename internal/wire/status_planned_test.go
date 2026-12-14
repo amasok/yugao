@@ -136,7 +136,7 @@ func TestStatusPlannedUnavailable(t *testing.T) {
 	}{{f.folder, []Option{WithStatusPlanned()}}, {f.repo.Dir, []Option{WithStatusPlanned()}}, {f.repo.Dir, nil}} {
 		st := f.read(t, c.dir, app.StatusAsk{Planned: true}, c.opts...)
 		if st.Planned == nil || st.Planned.State != readmodel.PlannedUnavailable || len(st.Planned.Rows) != 0 ||
-			st.Planned.Reason != app.ErrNoPlannedPlace.Error() {
+			st.Planned.Reason.String() != app.ErrNoPlannedPlace.Error() {
 			t.Errorf("%s: planned = %+v", c.dir, st.Planned)
 		}
 	}

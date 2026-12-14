@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/termsafe"
@@ -56,5 +57,25 @@ func TestDrawHelpersTakeText(t *testing.T) {
 	}
 	if !isMarkdown(termsafe.PathText("docs/x.MD")) || isMarkdown(termsafe.PathText("x.go")) {
 		t.Error("isMarkdown")
+	}
+}
+
+// The rows of the reviewers and the label of someone else's pull request take a Text or a
+// string; neither lets a terminal escape through.
+func TestReviewerTextAndTheirsLabelAreSafe(t *testing.T) {
+	t.Parallel()
+	const evil = "a\x1b]0;x\x07\x1b[2Jb‮c"
+	bad := func(name, s string) {
+		t.Helper()
+		if strings.ContainsAny(s, "\x1b\x07‮") {
+			t.Errorf("%s = %q", name, s)
+		}
+	}
+	bad("reviewerText(string)", reviewerText(evil, "agent", false, true, false, evil))
+	bad("reviewerText(Text)", reviewerText(termsafe.VisibleText(evil), "agent", true, false, true, termsafe.TextOf(evil).String()))
+	bad("theirsLabel(string)", theirsLabel(1, evil, evil))
+	bad("theirsLabel(Text)", theirsLabel(2, termsafe.VisibleText(evil), termsafe.VisibleText(evil)))
+	if got := theirsLabel(3, termsafe.VisibleText("o‮b"), termsafe.TextOf("t")); !strings.Contains(got, "⟨U+202E⟩") {
+		t.Errorf("theirsLabel shows no direction control: %q", got)
 	}
 }

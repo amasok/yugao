@@ -71,12 +71,12 @@ func TestApprovalShowMatchesThePublishScreen(t *testing.T) {
 	a := approvalOf(t, f)
 	s := approvalScreen(t, a, readmodel.ScreenPublish)
 	create := approvalSend(t, s, "create_pr")
-	if create.Text.Title != title || create.Text.Body != body || s.Push == nil {
+	if create.Text.Title.String() != title || create.Text.Body.String() != body || s.Push == nil {
 		t.Fatalf("create = %+v, push %+v", create.Text, s.Push)
 	}
 	p := s.Push
 	screen := r.screen()
-	for _, w := range []string{title, "本文の一行目", "二段落目", p.PushURL, p.Head + " @ " + p.HeadOID[:7], p.Base + " @ " + p.BaseOID[:7], "octo/hello"} {
+	for _, w := range []string{title, "本文の一行目", "二段落目", p.PushURL.String(), p.Head.String() + " @ " + p.HeadOID[:7], p.Base.String() + " @ " + p.BaseOID[:7], "octo/hello"} {
 		if !strings.Contains(screen, w) {
 			t.Errorf("the TUI's screen lacks %q:\n%s", w, screen)
 		}
@@ -98,11 +98,11 @@ func TestApprovalShowMatchesTheRespondScreen(t *testing.T) {
 	a := approvalOf(t, f)
 	s := approvalScreen(t, a, readmodel.ScreenRespond)
 	reply := approvalSend(t, s, "reply_thread")
-	if !strings.HasPrefix(reply.Text.Body, "3 にしました\n\n[//]: # (secret)") || reply.AuthorKind != "agent" || s.PRNumber != 1 {
+	if !strings.HasPrefix(reply.Text.Body.String(), "3 にしました\n\n[//]: # (secret)") || reply.AuthorKind != "agent" || s.PRNumber != 1 {
 		t.Fatalf("reply = %+v, screen %+v", reply, s)
 	}
 	screen := r.screen()
-	for _, w := range []string{reply.Label, "3 にしました", "[//]: # (secret)", "◆ agent の下書き", "octo/hello PR #1"} {
+	for _, w := range []string{reply.Label.String(), "3 にしました", "[//]: # (secret)", "◆ agent の下書き", "octo/hello PR #1"} {
 		if !strings.Contains(screen, w) {
 			t.Errorf("the TUI's screen lacks %q:\n%s", w, screen)
 		}

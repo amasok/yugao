@@ -200,7 +200,7 @@ func (d *diffState) build(m *Model) {
 	}
 	var rows []row
 	if sd.Note != "" {
-		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ " + sd.Note})
+		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ " + sd.Note.String()})
 	}
 	if m.dview.rng.mode == app.RangeThread {
 		// The fix commits as one diff: the oldest's first parent to the newest (design.md 3.3).
@@ -401,7 +401,7 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 		case m.inRange() && d.rng.err != "":
 			msg = " 差分を読めません: " + d.rng.err
 		case sd != nil && sd.Note != "":
-			msg = " " + sd.Note
+			msg = " " + sd.Note.String()
 		case sd != nil && d.rng.mode == app.RangeSinceReview:
 			msg = " 前回から変わったところはありません (R で全体に)"
 		case sd != nil:

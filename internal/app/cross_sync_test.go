@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The cross-repo view's sync of the user's own pull requests (#139, ADR 0006 の段 3 ⑤;
@@ -38,13 +39,13 @@ func (p storePeeker) Peek(ctx context.Context, key string) (readmodel.CrossRepo,
 	common, _ := repopath.FoundCommon(filepath.Dir(filepath.Dir(f.st.Path())))
 	ro, err := store.OpenReadOnly(ctx, common)
 	if err != nil {
-		out.Status, out.Reason = readmodel.CrossUnreadable, err.Error()
+		out.Status, out.Reason = readmodel.CrossUnreadable, termsafe.Text(err.Error())
 		return out, nil
 	}
 	defer ro.Close()
 	sum, err := ro.CrossSummary(ctx)
 	if err != nil {
-		out.Status, out.Reason = readmodel.CrossUnreadable, err.Error()
+		out.Status, out.Reason = readmodel.CrossUnreadable, termsafe.Text(err.Error())
 		return out, nil
 	}
 	out.Status = readmodel.CrossOK
@@ -206,7 +207,7 @@ func TestCrossSyncRefusesAnotherRepository(t *testing.T) {
 		t.Errorf("GitHub asked %d times", c.asked())
 	}
 	notes := c.cross.SyncNotes()
-	if len(notes) != 1 || !strings.Contains(notes[0].Text, ErrRepoMismatch.Error()) || notes[0].ChangeID == "" {
+	if len(notes) != 1 || !strings.Contains(notes[0].Text.String(), ErrRepoMismatch.Error()) || notes[0].ChangeID == "" {
 		t.Errorf("notes = %+v", notes)
 	}
 }
@@ -234,7 +235,7 @@ func TestCrossSyncChecksTheRepositoryInTheWrite(t *testing.T) {
 	// out in the write, or the owner/name is not the registered one.
 	unlinked := tSyncUnlinked.F(i18n.Default(), "repo")
 	if notes := c.cross.SyncNotes(); len(notes) != 1 || notes[0].ChangeID == "" ||
-		(notes[0].Text != unlinked && !strings.Contains(notes[0].Text, ErrRepoMismatch.Error())) {
+		(notes[0].Text.String() != unlinked && !strings.Contains(notes[0].Text.String(), ErrRepoMismatch.Error())) {
 		t.Errorf("notes = %+v", notes)
 	}
 }

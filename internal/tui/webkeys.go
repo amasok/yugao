@@ -151,7 +151,7 @@ func (w *webKeys) load() tea.Cmd {
 }
 
 func (w *webKeys) setStatus(s string) { w.status, w.isErr = s, false }
-func (w *webKeys) setErr(err error)   { w.status, w.isErr = termsafe.String(err.Error()), true }
+func (w *webKeys) setErr(err error)   { w.status, w.isErr = termsafe.ErrorText(err).String(), true }
 
 // close stops a registration still running (nothing is saved).
 func (w *webKeys) close() {
@@ -199,7 +199,7 @@ func (w *webKeys) update(msg wkMsg) tea.Cmd {
 			if errors.Is(msg.err, app.ErrWebRegistrationInterrupted) || errors.Is(msg.err, app.ErrWebRegistrationTimeout) {
 				w.setErr(msg.err)
 			} else {
-				w.status, w.isErr = "登録しませんでした: "+termsafe.String(msg.err.Error()), true
+				w.status, w.isErr = "登録しませんでした: "+termsafe.ErrorText(msg.err).String(), true
 			}
 			return func() tea.Msg { reg.stop(); return nil }
 		}

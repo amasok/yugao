@@ -106,7 +106,7 @@ func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
 		m.setStatus(status)
 		return m.reload()
 	case msg.res.Guide != nil && msg.res.Guide.Reason == string(outbox.FFRunsChanged):
-		return m.openFastForward(msg.res.Guide.Text)
+		return m.openFastForward(msg.res.Guide.Text.String())
 	case msg.res.Guide != nil:
 		ff.pv.Guide = msg.res.Guide
 		ff.off = 0
@@ -171,7 +171,7 @@ func (fs *ffView) all(w int) []string {
 	var out []string
 	if pv.Guide != nil {
 		out = append(out, rule("早送りできません", w))
-		for _, l := range wrapText(pv.Guide.Text, w-3) {
+		for _, l := range wrapText(pv.Guide.Text.String(), w-3) {
 			out = append(out, stWarn.Render("   "+l))
 		}
 	}

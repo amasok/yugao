@@ -95,7 +95,7 @@ func TestAttackStatusFolderRegistrations(t *testing.T) {
 			if st.Mode != readmodel.StatusFolder || len(st.Repos) != 0 || st.Repos == nil || st.Note == "" {
 				t.Errorf("status = %+v", st)
 			}
-			if strings.ContainsAny(st.Note, "\x1b\x00") {
+			if strings.ContainsAny(st.Note.String(), "\x1b\x00") {
 				t.Errorf("note = %q", st.Note)
 			}
 			if fi, e := os.Lstat(conf); e == nil && fi.Mode().IsRegular() {

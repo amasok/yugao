@@ -381,7 +381,7 @@ func (ps *pubView) reviewerLines(at, w int) []string {
 		if cur {
 			ps.revLine = at + len(out)
 		}
-		out = append(out, reviewerLine(r.Name, r.Source, r.Team, r.Selected, r.CanPick(), r.Why, cur, w))
+		out = append(out, reviewerLine(r.Name, r.Source, r.Team, r.Selected, r.CanPick(), r.Why.String(), cur, w))
 	}
 	if len(rows) == 0 {
 		out = append(out, stDim.Render("   (なし。+ で足せます)"))
@@ -409,7 +409,7 @@ func (ps *pubView) revKey(m *Model, s string) tea.Cmd {
 		}
 		r := &rows[ps.revSel]
 		if !r.CanPick() {
-			m.setStatus("この行は選べません: " + termsafe.String(r.Why))
+			m.setStatus("この行は選べません: " + r.Why.String())
 			return nil
 		}
 		r.Selected = !r.Selected
@@ -428,7 +428,7 @@ func (ps *pubView) nameKey(m *Model, s string) tea.Cmd {
 				continue
 			}
 			if !r.CanPick() {
-				return true, "選べない名前です: " + termsafe.String(r.Why)
+				return true, "選べない名前です: " + r.Why.String()
 			}
 			r.Selected, ps.revSel = true, i
 			return true, ""
@@ -638,7 +638,7 @@ func shownAgain(err error) bool {
 
 // againNote is what the screen opened again says of err.
 func againNote(err error) string {
-	return termsafe.String(err.Error()) + "。新しい内容で出し直しました"
+	return termsafe.ErrorText(err).String() + "。新しい内容で出し直しました"
 }
 
 // openDescription opens the title and the description in the input ("題\n\n本文"): saving

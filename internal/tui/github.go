@@ -202,7 +202,7 @@ func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 		if errors.As(msg.err, &bo) {
 			m.gh.paused = m.opt.Now().Add(bo.RetryAfter)
 		}
-		m.gh.fail[msg.id] = syncFail{text: termsafe.String(msg.err.Error()), at: m.opt.Now()}
+		m.gh.fail[msg.id] = syncFail{text: termsafe.ErrorText(msg.err).String(), at: m.opt.Now()}
 		if msg.manual || bo != nil {
 			m.setErr(msg.err)
 		}
@@ -294,7 +294,7 @@ func (m *Model) gotHead(msg headMsg) {
 	}
 	m.gh.headKey = msg.key
 	if msg.err != nil {
-		m.gh.head, m.gh.headErr = nil, termsafe.String(msg.err.Error())
+		m.gh.head, m.gh.headErr = nil, termsafe.ErrorText(msg.err).String()
 		return
 	}
 	h := msg.h

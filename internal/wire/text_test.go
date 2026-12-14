@@ -70,11 +70,11 @@ func TestReasonsInEnglish(t *testing.T) {
 		if got := cs.PlannedError("api", e); got == "" || i18n.HasJapanese(got) {
 			t.Errorf("PlannedError(%v) = %q", e, got)
 		}
-		if se := storeState(e); se != nil && i18n.HasJapanese(se.Reason) {
+		if se := storeState(e); se != nil && i18n.HasJapanese(se.Reason.String()) {
 			t.Errorf("storeState(%v) = %q", e, se.Reason)
 		}
 		out, _ := storeFailed(readmodel.CrossRepo{}, e)
-		if i18n.HasJapanese(out.Reason) {
+		if i18n.HasJapanese(out.Reason.String()) {
 			t.Errorf("failed(%v) = %q", e, out.Reason)
 		}
 	}

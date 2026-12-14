@@ -723,7 +723,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 			}
 			var cut []string
 			for _, n := range st.Reviews.Notes {
-				if strings.Contains(n.Text, "読んでいません") {
+				if strings.Contains(n.Text.String(), "読んでいません") {
 					cut = append(cut, n.Repo)
 				}
 			}

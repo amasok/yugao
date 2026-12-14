@@ -396,10 +396,12 @@ func reasonIn(l i18n.Lang, err error) string {
 }
 
 // say is t in i18n.Default(): a reason kept in a read model's field.
-func say(t i18n.Text) string { return t.In(i18n.Default()) }
+func say(t i18n.Text) termsafe.Text { return termsafe.TextOf(t.In(i18n.Default())) }
 
 // unreadable is the reason of a store or folder that could not be read for err.
-func unreadable(err error) string { return tUnreadable.F(i18n.Default(), reason(err)) }
+func unreadable(err error) termsafe.Text {
+	return termsafe.TextOf(tUnreadable.F(i18n.Default(), reason(err)))
+}
 
 // reasonError is an error shown as reason shows it, in the language of whoever shows it.
 // It does not wrap err (errors.Is does not see through it), as the text it stood for.

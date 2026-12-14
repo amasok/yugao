@@ -145,7 +145,7 @@ func reviewerText[S ~string](name S, source string, team, selected, canPick bool
 func typedName(s string) (review.ReviewerName, error) {
 	n, err := review.ParseReviewerName(s)
 	if err != nil {
-		return n, errors.New(termsafe.String((&review.ReviewerError{Name: review.ShowName(s), Err: err}).Error()))
+		return n, errors.New(termsafe.ErrorText(&review.ReviewerError{Name: review.ShowName(s), Err: err}).String())
 	}
 	return n, nil
 }
@@ -168,7 +168,7 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 	}
 	in.busy = false
 	if msg.err != nil {
-		in.err = termsafe.String(msg.err.Error())
+		in.err = termsafe.ErrorText(msg.err).String()
 		return
 	}
 	r := msg.row
@@ -186,7 +186,7 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 			}
 		}
 		ss.pv.Reviewers = append(ss.pv.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: r.Name.String(), Team: r.Team,
-			Source: r.Source, Selected: r.Selected && r.CanPick(), Why: r.Why})
+			Source: r.Source, Selected: r.Selected && r.CanPick(), Why: r.Why.String()})
 		m.setStatus("足しました: " + oneLine(r.Name))
 		return
 	}

@@ -171,7 +171,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	creds, err := s.opt.Credentials.Load()
 	if err != nil {
 		s.logf("yugao web: 本人確認の鍵を読めません: %v", err)
-		fail(w, http.StatusInternalServerError, termsafe.String(err.Error()))
+		fail(w, http.StatusInternalServerError, termsafe.ErrorText(err).String())
 		return
 	}
 	if len(creds) == 0 {
@@ -180,12 +180,12 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	in, err := s.opt.Publish.NewChallengeInput(repo, items)
 	if err != nil {
-		fail(w, http.StatusBadRequest, termsafe.String(err.Error()))
+		fail(w, http.StatusBadRequest, termsafe.ErrorText(err).String())
 		return
 	}
 	ch, err := in.Challenge()
 	if err != nil {
-		fail(w, http.StatusInternalServerError, termsafe.String(err.Error()))
+		fail(w, http.StatusInternalServerError, termsafe.ErrorText(err).String())
 		return
 	}
 	sess := &session{id: random(32), input: in, ch: ch, created: s.opt.Now(), items: sitems}
@@ -432,7 +432,7 @@ func (s *Server) send(ctx context.Context) (string, string) {
 		return "queued", "ほかのプロセスが送っています。TUI を開くか r で送ります"
 	case err != nil:
 		s.logf("yugao web: 送れません: %v", err)
-		return "queued", "積みました。送れませんでした (TUI を開くか r で送ります): " + termsafe.String(err.Error())
+		return "queued", "積みました。送れませんでした (TUI を開くか r で送ります): " + termsafe.ErrorText(err).String()
 	case res.Stopped != "":
 		return "stopped", "途中で止まりました: " + termsafe.String(res.Stopped)
 	case res.PRNumber > 0:
@@ -449,7 +449,7 @@ func approveWords(err error) string {
 	case errors.Is(err, app.ErrNotInChallenge), errors.Is(err, app.ErrWebProof):
 		return msgBadProof
 	}
-	return termsafe.String(err.Error())
+	return termsafe.ErrorText(err).String()
 }
 
 func (s *Server) getResults(w http.ResponseWriter, id string) {

@@ -197,8 +197,8 @@ func TestFastForwardGuides(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if pv.Guide == nil || pv.Guide.Reason != string(outbox.FFDiverged) || !strings.Contains(pv.Guide.Text, "git pull --rebase") ||
-			!strings.Contains(pv.Guide.Text, w.repo.Dir) {
+		if pv.Guide == nil || pv.Guide.Reason != string(outbox.FFDiverged) || !strings.Contains(pv.Guide.Text.String(), "git pull --rebase") ||
+			!strings.Contains(pv.Guide.Text.String(), w.repo.Dir) {
 			t.Errorf("guide = %+v", pv.Guide)
 		}
 		if _, err := w.s.FastForward.RunFastForward(ctx, user, pv); err == nil {
