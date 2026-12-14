@@ -118,6 +118,11 @@ func f() termsafe.Text { return mk[termsafe.Text]("x") }`, 1},
 		{"a constant of a type parameter", `func mk[T ~string]() T { return "x" }`, 1},
 		{"a named constant of a type parameter", `const k = "\x1b"
 func add[T ~string](t T) T { return t + k }`, 1},
+		{"a constant expression of a type parameter", `func mk[T ~string]() T { return "a" + "\x1b" }`, 1},
+		{"constants joined to a type parameter", `const c = "x"
+func add[T ~string](t T) T { return t + (c + "y") }`, 1},
+		{"a constant expression in a var of a type parameter", `func mk[T ~string]() T { var z T = "a" + "b"; return z }`, 1},
+		{"an empty constant expression of a type parameter", `func mk[T ~string]() T { return "" + "" }`, 0},
 		{"an empty constant of a type parameter", `func mk[T ~string]() T { return "" }`, 0},
 		{"a struct holding a Text through unsafe", `type raw struct{ Body string }
 func f(r *raw) *readmodel.Comment { return (*readmodel.Comment)(unsafe.Pointer(r)) }`, 1},

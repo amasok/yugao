@@ -160,6 +160,17 @@ func madeBackDoors(fset *token.FileSet, f *ast.File, info *types.Info, is func(t
 		out = append(out, fmt.Sprintf("%d: %s", fset.Position(n.Pos()).Line, what))
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
+		if e, ok := n.(ast.Expr); ok {
+			// In generic code a string constant (or constant expression) has the type
+			// parameter's type until the function is called with one of these types:
+			// refused whatever it is called with, as a conversion to a type parameter is.
+			if tv := info.Types[e]; true {
+				if s, ok := typeParamString(e, tv, info); ok && s != `""` {
+					at(e, "the constant "+s+" as the type parameter "+tv.Type.String())
+					return false
+				}
+			}
+		}
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			fun := info.Types[n.Fun]
@@ -206,13 +217,6 @@ func madeBackDoors(fset *token.FileSet, f *ast.File, info *types.Info, is func(t
 			}
 		case ast.Expr:
 			tv, ok := info.Types[n]
-			if s, ok := typeParamString(n, tv, info); ok && s != `""` {
-				// In generic code a string constant has the type parameter's type (and no
-				// value) until the function is called with one of these types: refused
-				// whatever it is called with, as a conversion to a type parameter is.
-				at(n, "the constant "+s+" as the type parameter "+tv.Type.String())
-				return false
-			}
 			if ok && tv.Value != nil && idType(tv.Type) && !tv.IsType() {
 				if s := tv.Value.ExactString(); s != `""` {
 					at(n, "the constant "+s+" as "+tv.Type.String())
@@ -230,6 +234,10 @@ func madeBackDoors(fset *token.FileSet, f *ast.File, info *types.Info, is func(t
 func typeParamString(n ast.Expr, tv types.TypeAndValue, info *types.Info) (string, bool) {
 	if _, ok := types.Unalias(tv.Type).(*types.TypeParam); !ok || tv.IsType() {
 		return "", false
+	}
+	if tv.Value != nil {
+		// a constant expression ("a" + "b") has its value recorded
+		return tv.Value.ExactString(), tv.Value.Kind() == constant.String
 	}
 	switch n := ast.Unparen(n).(type) {
 	case *ast.BasicLit:
