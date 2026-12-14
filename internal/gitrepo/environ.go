@@ -2,7 +2,9 @@ package gitrepo
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/amasok/yugao/internal/env"
@@ -35,7 +37,9 @@ var dropped = []string{
 	"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_NAMESPACE", "GIT_OBJECT_DIRECTORY",
 	"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_IMPLICIT_WORK_TREE",
 	// Another history: commits' parents cut or replaced (git's own local_repo_env).
-	"GIT_GRAFT_FILE", "GIT_SHALLOW_FILE",
+	// GIT_GRAFT_FILE is not here: every Policy sets it (sameHistory), which takes the Env's
+	// out.
+	"GIT_SHALLOW_FILE",
 	// The diff's form (its context lines over diff.go's --unified=3).
 	"GIT_DIFF_OPTS",
 	// Settings (and GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n, droppedPrefixes).
@@ -55,16 +59,33 @@ var droppedPrefixes = []string{"GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_", "GIT_TRAC
 // credentials are used through them (as push always did).
 var netKeeps = []string{"GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS"}
 
+// noGraftFile is where every Policy's GIT_GRAFT_FILE points: a path that cannot exist (a
+// name under the null device), so git reads no grafts. Pointing it at the null device itself
+// would make git print the grafts' deprecation advice on every command.
+var noGraftFile = filepath.Join(os.DevNull, "yugao-no-grafts")
+
+// sameHistory are what every Policy adds so that the history git reads is the one git
+// sends (ADR 0100, the sandbox's consequences): no replace refs (refs/replace/*, which git's
+// pack-objects ignores, so a read would show one commit while a push sends another) and no
+// grafts (<common dir>/info/grafts, which cut a commit's parents). The sandbox can write
+// both into .git.
+var sameHistory = []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=" + noGraftFile}
+
+// noReplaceArgs come before every git gitCmd makes: before git 2.42, the repository's
+// core.useReplaceRefs=true would turn the replace refs back on over GIT_NO_REPLACE_OBJECTS;
+// the command line's setting is stronger than the repository's.
+var noReplaceArgs = []string{"-c", "core.useReplaceRefs=false"}
+
 // adds are what each Policy puts after the Env's variables, in this order.
 var adds = map[Policy][]string{
 	// GIT_NO_LAZY_FETCH (git 2.44 and later) and GIT_ALLOW_PROTOCOL=none keep a read in a
 	// partial clone from fetching what the clone left out (#49): the fetch would run what
 	// the repository's settings name. A read that needs it fails with ErrNotFetched.
-	Read: {"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none"},
+	Read: append([]string{"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none"}, sameHistory...),
 	// Nobody can answer a prompt under the TUI; LC_ALL=C keeps git's words in English
 	// (unreachable tells them apart).
-	Net: {"GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh", "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never"},
-	Ghq: {"GIT_TERMINAL_PROMPT=0"},
+	Net: append([]string{"GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh", "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never"}, sameHistory...),
+	Ghq: append([]string{"GIT_TERMINAL_PROMPT=0"}, sameHistory...),
 }
 
 // alsoDropped are names a Policy takes out of the Env's besides dropped and the names it
@@ -127,9 +148,9 @@ func named(vars []string, k string) bool {
 }
 
 // gitCmd is git (the one in e's PATH, env.Command) with args, in Environ(e, p, extra...):
-// the one place a git of this package is made.
+// the one place a git of this package is made. noReplaceArgs come first.
 func gitCmd(ctx context.Context, e env.Env, p Policy, extra []string, args ...string) (*exec.Cmd, error) {
-	c, err := env.Command(ctx, e, "git", args...)
+	c, err := env.Command(ctx, e, "git", append(append([]string{}, noReplaceArgs...), args...)...)
 	if err != nil {
 		return nil, err
 	}

@@ -58,8 +58,9 @@ func TestAttackRootsStripsGitVariables(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Fields(string(b))
-	if !slices.Equal(got, []string{"GIT_TERMINAL_PROMPT=0"}) && !slices.Equal(got, []string{"GIT_TERMINAL_PROMPT=1", "GIT_TERMINAL_PROMPT=0"}) {
-		t.Fatalf("ghq saw %q; want only GIT_TERMINAL_PROMPT=0 (last wins)", got)
+	set := []string{"GIT_GRAFT_FILE=" + filepath.Join(os.DevNull, "yugao-no-grafts"), "GIT_NO_REPLACE_OBJECTS=1"}
+	if !slices.Equal(got, append(slices.Clone(set), "GIT_TERMINAL_PROMPT=0")) && !slices.Equal(got, append(slices.Clone(set), "GIT_TERMINAL_PROMPT=1", "GIT_TERMINAL_PROMPT=0")) {
+		t.Fatalf("ghq saw %q; want only %q and GIT_TERMINAL_PROMPT=0 (last wins)", got, set)
 	}
 	for _, g := range got {
 		for _, k := range stripped {
