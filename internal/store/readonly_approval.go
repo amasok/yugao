@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/amasok/yugao/internal/domain/review"
 )
@@ -81,16 +82,19 @@ func (r *ReadOnly) approvalCandidates(ctx context.Context, max int) (review.Appr
 	rows, err := tx.QueryContext(ctx, `SELECT `+txt("c.id", "64")+`, `+txt("c.role", "16")+`, `+txt("c.state", "16")+`, `+txt("c.turn", "16")+`,
   `+txt("c.head_oid", "64")+`, `+title+`, `+txt("c.created_by", "256")+`, `+txt("c.created_at", "64")+`,
   ifnull((SELECT substr(CAST(r.handed_off_at AS TEXT), 1, 64) FROM rounds r
-    WHERE r.change_id = c.id AND r.closed_by IS NULL ORDER BY r.number DESC LIMIT 1), '') AS handed
-FROM changes c WHERE c.role IN ('mine', 'theirs') AND c.state IN ('open', 'published')
+    WHERE r.change_id = c.id AND r.closed_by IS NULL ORDER BY r.number DESC LIMIT 1), '') AS handed,
+  p.change_id IS NOT NULL, `+txt("p.state", "16")+`, `+txt("p.head_oid", "64")+`, `+txt("p.synced_at", "64")+`
+FROM changes c LEFT JOIN pr_snapshots p ON p.change_id = c.id
+WHERE c.role IN ('mine', 'theirs') AND c.state IN ('open', 'published')
 ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` END, c.id LIMIT ?2`, maxCrossText, max+1)
 	if err != nil {
 		return out, err
 	}
 	for rows.Next() {
 		var c review.ApprovalCandidate
-		var created, handed string
-		if err := rows.Scan(&c.ID, &c.Role, &c.State, &c.Turn, &c.HeadOID, &c.Title, &c.CreatedBy, &created, &handed); err != nil {
+		var created, handed, synced string
+		if err := rows.Scan(&c.ID, &c.Role, &c.State, &c.Turn, &c.HeadOID, &c.Title, &c.CreatedBy, &created, &handed,
+			&c.PRSynced, &c.PRState, &c.PRHeadOID, &synced); err != nil {
 			rows.Close()
 			return out, err
 		}
@@ -101,6 +105,9 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 		c.CreatedAt = parseTime(created)
 		if handed != "" {
 			c.HandedOffAt = parseTime(handed)
+		}
+		if c.PRSynced {
+			c.PRSyncedAt = parseTime(synced)
 		}
 		out.Changes = append(out.Changes, c)
 	}
@@ -121,73 +128,86 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 			out.More = 0
 		}
 	}
-	for i := range out.Changes {
-		if err := approvalOps(ctx, tx, &out.Changes[i]); err != nil {
-			return out, err
-		}
-		if err := approvalPR(ctx, tx, &out.Changes[i]); err != nil {
-			return out, err
-		}
+	if err := approvalOps(ctx, tx, out.Changes); err != nil {
+		return out, err
 	}
 	return out, nil
 }
 
-// approvalOps reads change c's operations as approval show's readOps judges them: the
-// latest approval's kind, counts and states, and of every approval whether an operation
-// is unfinished or blocks (one sending, or a pending one first among the unfinished of its
-// approval: outbox.Next).
-func approvalOps(ctx context.Context, tx *sql.Tx, c *review.ApprovalCandidate) error {
-	var approval string
-	err := tx.QueryRowContext(ctx, `SELECT `+txt("o.approval_id", "64")+`, `+txt("o.approval_kind", "32")+`,
-  (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state IN ('pending', 'sending')),
-  (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state = 'held'),
-  (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state = 'failed')
-FROM outbox o WHERE o.change_id = ? ORDER BY o.created_at DESC, o.approval_id DESC LIMIT 1`, c.ID).
-		Scan(&approval, &c.ApprovalKind, &c.OpsPending, &c.OpsHeld, &c.OpsFailed)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
+// approvalOps reads the operations of changes cs as approval show's readOps judges them,
+// in two queries for all of them (not a few for each): of the latest approval, its kind,
+// counts and states (at most review.MaxApprovalLatestOps); of every approval, how many
+// operations are unfinished and whether one blocks (one sending, or a pending one first
+// among the unfinished of its approval: outbox.Next).
+func approvalOps(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate) error {
+	if len(cs) == 0 {
 		return nil
-	case err != nil:
-		return err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+txt("state", "16")+` FROM outbox WHERE change_id = ? AND approval_id = ? ORDER BY seq LIMIT ?`,
-		c.ID, approval, review.MaxApprovalLatestOps)
+	at := make(map[string]int, len(cs))
+	args := make([]any, 0, len(cs)+1)
+	marks := make([]string, 0, len(cs))
+	for i, c := range cs {
+		at[c.ID] = i
+		args = append(args, c.ID)
+		marks = append(marks, "?")
+	}
+	in := "(" + strings.Join(marks, ", ") + ")"
+	rows, err := tx.QueryContext(ctx, `WITH l AS (
+  SELECT change_id, approval_id, approval_kind FROM (
+    SELECT change_id, approval_id, approval_kind,
+      row_number() OVER (PARTITION BY change_id ORDER BY created_at DESC, approval_id DESC) AS rn
+    FROM outbox WHERE change_id IN `+in+`) WHERE rn = 1)
+SELECT `+txt("change_id", "64")+`, kind, st, np, nh, nf FROM (
+  SELECT o.change_id, `+txt("l.approval_kind", "32")+` AS kind, `+txt("o.state", "16")+` AS st,
+    row_number() OVER (PARTITION BY o.change_id ORDER BY o.seq) AS rn,
+    sum(o.state IN ('pending', 'sending')) OVER (PARTITION BY o.change_id) AS np,
+    sum(o.state = 'held') OVER (PARTITION BY o.change_id) AS nh,
+    sum(o.state = 'failed') OVER (PARTITION BY o.change_id) AS nf
+  FROM l JOIN outbox o ON o.change_id = l.change_id AND o.approval_id = l.approval_id)
+WHERE rn <= ? ORDER BY change_id, rn`, append(args, review.MaxApprovalLatestOps)...)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
+		var id, kind, st string
+		var np, nh, nf int64
+		if err := rows.Scan(&id, &kind, &st, &np, &nh, &nf); err != nil {
 			rows.Close()
 			return err
 		}
-		c.LatestStates = append(c.LatestStates, s)
+		i, ok := at[id]
+		if !ok {
+			continue
+		}
+		c := &cs[i]
+		c.ApprovalKind, c.OpsPending, c.OpsHeld, c.OpsFailed = kind, np, nh, nf
+		c.LatestStates = append(c.LatestStates, st)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
 		return err
 	}
 	rows.Close()
-	return tx.QueryRowContext(ctx, `SELECT
-  (SELECT count(*) FROM outbox WHERE change_id = ?1 AND state IN ('pending', 'sending', 'held', 'failed')),
-  EXISTS (SELECT 1 FROM outbox WHERE change_id = ?1 AND state = 'sending')
-  OR EXISTS (SELECT 1 FROM outbox o WHERE o.change_id = ?1 AND o.state = 'pending' AND NOT EXISTS (
+	rows, err = tx.QueryContext(ctx, `SELECT `+txt("o.change_id", "64")+`,
+  sum(o.state IN ('pending', 'sending', 'held', 'failed')),
+  max(o.state = 'sending' OR (o.state = 'pending' AND NOT EXISTS (
     SELECT 1 FROM outbox p WHERE p.change_id = o.change_id AND p.approval_id = o.approval_id
-      AND p.state NOT IN ('done', 'discarded') AND p.seq < o.seq))`, c.ID).Scan(&c.Unfinished, &c.Blocking)
-}
-
-// approvalPR reads the pull request of change c as the last sync wrote it: its state,
-// head and when it was synced (nothing else of it).
-func approvalPR(ctx context.Context, tx *sql.Tx, c *review.ApprovalCandidate) error {
-	var synced string
-	err := tx.QueryRowContext(ctx, `SELECT `+txt("state", "16")+`, `+txt("head_oid", "64")+`, `+txt("synced_at", "64")+`
-FROM pr_snapshots WHERE change_id = ?`, c.ID).Scan(&c.PRState, &c.PRHeadOID, &synced)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil
-	case err != nil:
+      AND p.state NOT IN ('done', 'discarded') AND p.seq < o.seq)))
+FROM outbox o WHERE o.change_id IN `+in+` AND o.state NOT IN ('done', 'discarded') GROUP BY o.change_id`, args[:len(cs)]...)
+	if err != nil {
 		return err
 	}
-	c.PRSynced, c.PRSyncedAt = true, parseTime(synced)
-	return nil
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var n int64
+		var blocking bool
+		if err := rows.Scan(&id, &n, &blocking); err != nil {
+			return err
+		}
+		if i, ok := at[id]; ok {
+			cs[i].Unfinished, cs[i].Blocking = n, blocking
+		}
+	}
+	return rows.Err()
 }

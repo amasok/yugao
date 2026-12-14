@@ -196,13 +196,17 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate) ([]readmode
 	return out, nil
 }
 
-// candidateOps is the state of cd's operations as the store counted them: the latest
-// approval's states (whether a screen opens to approve again), whether one blocks, and
-// whether one is unfinished.
+// candidateOps is the state of cd's operations as the store counted them: whether the
+// latest approval has a held or a failed one (a screen opens to approve again; counted
+// over all of them, not only the states read), whether one blocks, and whether one is
+// unfinished.
 func candidateOps(cd review.ApprovalCandidate) opsState {
 	s := opsState{blocking: cd.Blocking, counted: cd.Unfinished > 0}
-	for _, st := range cd.LatestStates {
-		s.latest = append(s.latest, outbox.Op{State: outbox.State(st)})
+	if cd.OpsHeld > 0 {
+		s.latest = append(s.latest, outbox.Op{State: outbox.Held})
+	}
+	if cd.OpsFailed > 0 {
+		s.latest = append(s.latest, outbox.Op{State: outbox.Failed})
 	}
 	return s
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/app"
@@ -102,8 +104,10 @@ func (a registryApprovals) Load(_ context.Context, repo string) (app.ApprovalLis
 	for _, d := range sc.Duplicated {
 		out.Entries = append(out.Entries, app.ApprovalListEntry{Scope: d, Status: readmodel.CrossDuplicate, Reason: say(tListDuplicate)})
 	}
-	for _, e := range sc.ByKey {
-		out.Entries = append(out.Entries, listEntry(e))
+	// In the scopes' order: which are read before the whole's time runs out is the same
+	// every time.
+	for _, k := range slices.Sorted(maps.Keys(sc.ByKey)) {
+		out.Entries = append(out.Entries, listEntry(sc.ByKey[k]))
 	}
 	return out, nil
 }
