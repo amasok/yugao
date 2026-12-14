@@ -15,35 +15,35 @@ func TestOpeningUIDEveryDoorRefusesAnotherOwner(t *testing.T) {
 	t.Parallel()
 	doors := map[string]func(o *opening, c string) error{
 		"openRepoStore": func(o *opening, c string) error {
-			s, err := o.openRepoStore(bg, c, false)
+			s, err := o.openRepoStore(bg, foundAt(c), false)
 			if err == nil {
 				s.Close()
 			}
 			return err
 		},
 		"openRepoStore fresh": func(o *opening, c string) error {
-			s, err := o.openRepoStore(bg, c, true)
+			s, err := o.openRepoStore(bg, foundAt(c), true)
 			if err == nil {
 				s.Close()
 			}
 			return err
 		},
 		"openExisting": func(o *opening, c string) error {
-			s, err := o.openExisting(bg, c)
+			s, err := o.openExisting(bg, foundAt(c))
 			if err == nil {
 				s.Close()
 			}
 			return err
 		},
 		"openMigrateFrom": func(o *opening, c string) error {
-			s, err := o.openMigrateFrom(bg, c, 0)
+			s, err := o.openMigrateFrom(bg, foundAt(c), 0)
 			if err == nil {
 				s.Close()
 			}
 			return err
 		},
 		"openReadOnly": func(o *opening, c string) error {
-			r, err := o.openReadOnly(bg, c)
+			r, err := o.openReadOnly(bg, foundAt(c))
 			if err == nil {
 				r.Close()
 			}
@@ -79,7 +79,7 @@ func TestOpeningUIDEveryDoorRefusesAnotherOwner(t *testing.T) {
 func TestOpeningUIDOwnerIsNotRefused(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
-	s, err := osOpening().openExisting(bg, c)
+	s, err := osOpening().openExisting(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestOpeningUIDOwnerIsNotRefused(t *testing.T) {
 		t.Errorf("Store.o = %+v", s.o)
 	}
 	s.Close()
-	r, err := osOpening().openReadOnly(bg, c)
+	r, err := osOpening().openReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestOpeningUIDOwnerIsNotRefused(t *testing.T) {
 // hook would have run: in the migration and in the backup.
 func TestStoreWithoutOpeningDoesNotPanic(t *testing.T) {
 	c := gitDirAt(t, 4)
-	p, err := osOpening().checkExisting(c)
+	p, err := osOpening().checkExisting(foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}

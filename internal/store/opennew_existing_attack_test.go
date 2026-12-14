@@ -48,7 +48,7 @@ func TestOpenNewExistingAttackBadFolder(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c := common(t)
 			p := put(t, c)
-			_, err := OpenNew(context.Background(), c)
+			_, err := OpenNew(context.Background(), foundAt(c))
 			if !errors.Is(err, ErrNotNew) {
 				t.Fatalf("err = %v, want ErrNotNew", err)
 			}
@@ -84,7 +84,7 @@ func TestOpenNewExistingAttackOddEntries(t *testing.T) {
 				p := filepath.Join(dir, FileName+suffix)
 				put(t, p)
 				before, _ := os.Lstat(p)
-				_, err := OpenNew(context.Background(), c)
+				_, err := OpenNew(context.Background(), foundAt(c))
 				if !errors.Is(err, ErrNotNew) {
 					t.Fatalf("err = %v, want ErrNotNew", err)
 				}
@@ -124,7 +124,7 @@ func TestOpenNewExistingAttackRace(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s, err := OpenNew(context.Background(), c)
+			s, err := OpenNew(context.Background(), foundAt(c))
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -155,14 +155,14 @@ func TestOpenNewExistingAttackRace(t *testing.T) {
 func TestOpenNewExistingAttackLeavesStore(t *testing.T) {
 	t.Parallel()
 	c := common(t)
-	s, err := OpenInRepo(context.Background(), c)
+	s, err := OpenInRepo(context.Background(), foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
 	dir := filepath.Join(c, DirName)
 	before := listing(t, dir)
-	if _, err := OpenNew(context.Background(), c); !errors.Is(err, ErrNotNew) {
+	if _, err := OpenNew(context.Background(), foundAt(c)); !errors.Is(err, ErrNotNew) {
 		t.Fatalf("err = %v", err)
 	}
 	if after := listing(t, dir); after != before {

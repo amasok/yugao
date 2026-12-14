@@ -7,6 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/workspace"
 )
 
@@ -62,13 +63,16 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 
 // RepoStatus is the status of the one repository whose common directory is common: the
 // MCP server's get_status, which reads no registration (design.md 6a 章).
-func RepoStatus(common string) *app.Status {
-	one := oneRepo{name: repoName(common), common: common}
+func RepoStatus(common repopath.Common) *app.Status {
+	one := oneRepo{name: repoName(common.String()), common: common}
 	return app.NewStatus(readmodel.StatusRepo, one, one, app.SystemClock{})
 }
 
 // oneRepo is one repository as the status's registration and reader.
-type oneRepo struct{ name, common string }
+type oneRepo struct {
+	name   string
+	common repopath.Common
+}
 
 func (o oneRepo) Load(context.Context) (app.Registration, error) {
 	return app.Registration{Repos: []app.RegisteredRepo{{Name: o.name}}}, nil

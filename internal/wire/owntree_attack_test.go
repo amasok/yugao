@@ -160,7 +160,7 @@ func TestOwnTreeRelativeWorktreeRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(rec, "gitdir"), rel+"\n")
-	if err := checkOwnTree(ctx, tenv(t), wt, wt, filepath.Join(r, ".git")); err != nil {
+	if err := checkOwnTree(ctx, tenv(t), wt, resolvedTop(t, wt), resolvedCommon(t, filepath.Join(r, ".git"))); err != nil {
 		t.Fatalf("checkOwnTree = %v", err)
 	}
 }

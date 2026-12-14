@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/store"
 )
 
@@ -50,7 +51,7 @@ func OpenApproval(ctx context.Context, dir string, opts ...Option) (*app.Approva
 	if err != nil {
 		return nil, err
 	}
-	if repo.CommonDir() != loc.Common {
+	if repo.CommonDir().String() != loc.Common.String() {
 		return nil, ErrOtherCommonDir
 	}
 	return RepoApproval(repo, o.env, o.home), nil
@@ -76,7 +77,7 @@ func approvalSettings(e env.Env) func() ([]string, string) {
 }
 
 // readOnly opens the store of the common directory only to read (app.ApprovalStore).
-type readOnly struct{ common string }
+type readOnly struct{ common repopath.Common }
 
 func (r readOnly) OpenRead(ctx context.Context) (app.ReadStore, func(), error) {
 	ro, err := store.OpenReadOnly(ctx, r.common)

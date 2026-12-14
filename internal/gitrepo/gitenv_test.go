@@ -115,8 +115,8 @@ func TestGitEnvDropsTheEnvsVariables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if repo.CommonDir() != r.CommonDir() {
-		t.Errorf("opened %s, want %s", repo.CommonDir(), r.CommonDir())
+	if repo.CommonDir().String() != r.CommonDir() {
+		t.Errorf("opened %s, want %s", repo.CommonDir().String(), r.CommonDir())
 	}
 	files, err := repo.Diff(ctx, base, head)
 	if err != nil || len(files) != 1 {

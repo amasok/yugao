@@ -25,7 +25,7 @@ func common(t *testing.T) string {
 
 func openInRepo(t *testing.T, c string) (*Store, error) {
 	t.Helper()
-	s, err := OpenInRepo(context.Background(), c)
+	s, err := OpenInRepo(context.Background(), foundAt(c))
 	if err == nil {
 		t.Cleanup(func() { s.Close() })
 	}
@@ -138,7 +138,7 @@ func TestOpenInRepoRefusesOtherOwner(t *testing.T) {
 	}
 	o := osOpening()
 	o.uid++
-	if _, err := o.openRepoStore(context.Background(), c, false); err == nil || !strings.Contains(err.Error(), "持ち主が今の利用者ではない") {
+	if _, err := o.openRepoStore(context.Background(), foundAt(c), false); err == nil || !strings.Contains(err.Error(), "持ち主が今の利用者ではない") {
 		t.Errorf("OpenInRepo = %v, want an error of the owner", err)
 	}
 }

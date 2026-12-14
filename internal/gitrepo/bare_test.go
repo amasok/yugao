@@ -30,8 +30,8 @@ func TestOpenBareForms(t *testing.T) {
 				if err != nil {
 					t.Fatalf("Open(%s) = %v", wt.Dir, err)
 				}
-				if r.CommonDir() != b.Common || !r.Bare() {
-					t.Errorf("Open(%s): common %s bare %v, want %s", wt.Dir, r.CommonDir(), r.Bare(), b.Common)
+				if r.CommonDir().String() != b.Common || !r.Bare() {
+					t.Errorf("Open(%s): common %s bare %v, want %s", wt.Dir, r.CommonDir().String(), r.Bare(), b.Common)
 				}
 			}
 			if br, err := Open(ctx, osEnv, b.Feature.Dir); err == nil {
@@ -42,10 +42,10 @@ func TestOpenBareForms(t *testing.T) {
 			if _, err := Open(ctx, osEnv, b.Common); !errors.Is(err, ErrBare) {
 				t.Errorf("Open(bare) = %v, want ErrBare", err)
 			}
-			if loc, err := Locate(ctx, osEnv, b.Common); err != nil || !loc.Bare || loc.Common != b.Common {
+			if loc, err := Locate(ctx, osEnv, b.Common); err != nil || !loc.Bare || loc.Common.String() != b.Common {
 				t.Errorf("Locate(bare) = %+v, %v", loc, err)
 			}
-			if loc, err := Locate(ctx, osEnv, b.Main.Dir); err != nil || loc.Bare || loc.Top != b.Main.Dir || loc.Common != b.Common {
+			if loc, err := Locate(ctx, osEnv, b.Main.Dir); err != nil || loc.Bare || loc.Top.String() != b.Main.Dir || loc.Common.String() != b.Common {
 				t.Errorf("Locate(worktree) = %+v, %v", loc, err)
 			}
 		})

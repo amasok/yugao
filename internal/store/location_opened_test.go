@@ -30,7 +30,7 @@ func TestOpenInRepoRefusesFileSwappedWhileOpening(t *testing.T) {
 		os.Remove(db)
 		os.Rename(db+".orig", db)
 	}
-	if s, err := o.openRepoStore(bg, c, false); !errors.Is(err, ErrSwapped) {
+	if s, err := o.openRepoStore(bg, foundAt(c), false); !errors.Is(err, ErrSwapped) {
 		if err == nil {
 			s.Close()
 		}
@@ -43,7 +43,7 @@ func TestOpenInRepoRefusesFileSwappedWhileOpening(t *testing.T) {
 		t.Error("the other store got a copy")
 	}
 	// Put back, the store opens again.
-	s, err := OpenInRepo(bg, c)
+	s, err := OpenInRepo(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestOpenInRepoLeavesLinkTargetAlone(t *testing.T) {
 	t.Run("not there", func(t *testing.T) {
 		c := gitDir(t, true)
 		target := filepath.Join(t.TempDir(), "made.db")
-		if s, err := swap(c, target).openRepoStore(bg, c, false); err == nil {
+		if s, err := swap(c, target).openRepoStore(bg, foundAt(c), false); err == nil {
 			s.Close()
 			t.Fatal("opened")
 		}
@@ -93,7 +93,7 @@ func TestOpenInRepoLeavesLinkTargetAlone(t *testing.T) {
 		}
 		raw.Close()
 		before := sum(t, target)
-		if s, err := swap(c, target).openRepoStore(bg, c, false); err == nil {
+		if s, err := swap(c, target).openRepoStore(bg, foundAt(c), false); err == nil {
 			s.Close()
 			t.Fatal("opened")
 		}

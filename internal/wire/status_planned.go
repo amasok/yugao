@@ -5,6 +5,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/workspace"
 )
 
@@ -36,9 +37,9 @@ func registryPlanned(book workspace.Book) app.StatusPlannedReader {
 // read again at every reading. None when it is not registered. A reading given up on (out
 // of time) that still runs is not joined by another (the MCP server reads at every
 // get_status).
-func repoPlanned(o options, common, top string) app.StatusPlannedReader {
+func repoPlanned(o options, common repopath.Common, top repopath.Top) app.StatusPlannedReader {
 	reads := &app.PlannedReads{}
-	name := repoName(common)
+	name := repoName(common.String())
 	reg := o.registry()
 	return app.PlannedReaderFunc(func(ctx context.Context) readmodel.StatusPlanned {
 		es, entry, ok := registeredRepo{common: common, top: top, reg: reg, env: o.env}.registration(ctx)
@@ -52,7 +53,7 @@ func repoPlanned(o options, common, top string) app.StatusPlannedReader {
 
 type singlePlannedRepo struct {
 	name    string
-	common  string
+	common  repopath.Common
 	entry   workspace.Entry
 	planned string
 	reg     *workspace.Registry // where the home and settings' folders come from
@@ -68,7 +69,7 @@ func (s singlePlannedRepo) Load(context.Context) (app.Registration, error) {
 		Repos: []app.RegisteredRepo{{
 			Name:      s.name,
 			Form:      form,
-			Common:    s.common,
+			Common:    s.common.String(),
 			Worktrees: s.entry.Worktrees,
 		}},
 	}, nil

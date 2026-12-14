@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/workspace"
@@ -93,10 +94,10 @@ type options struct {
 
 	// The way in from the cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md
 	// 8.4, 8.5).
-	common      string // the common directory git must find ("" any)
-	noMigrate   bool   // open the store only when it is there and of this version
-	createNew   bool   // make the store only when there is none at all (WithCreateNew)
-	migrate     bool   // migrate it from migrateFrom only
+	common      repopath.Common // the common directory git must find (zero: any)
+	noMigrate   bool            // open the store only when it is there and of this version
+	createNew   bool            // make the store only when there is none at all (WithCreateNew)
+	migrate     bool            // migrate it from migrateFrom only
 	migrateFrom int
 
 	// stateDir is where the agents' syncs are counted ("": xdg.StateDir()). Only this
@@ -174,7 +175,7 @@ func (o options) newClient() func(ctx context.Context) (*github.Client, error) {
 // git finds (its real path) is not common, compared as it is: the .git the cross-repo view read, not one a
 // sandbox points elsewhere with .git/commondir, nor the repository above once .git is
 // taken away (design.md 8.4).
-func WithCommonDir(common string) Option {
+func WithCommonDir(common repopath.Common) Option {
 	return func(o *options) { o.common = common }
 }
 
@@ -242,7 +243,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	// Compared as it is, not resolved: a .git made a link to another repository's between
 	// the check and git resolves to that one, and is refused; one made a link after git is
 	// refused by the store's own Lstat of the common directory.
-	if o.common != "" && o.common != repo.CommonDir() {
+	if !o.common.IsZero() && o.common.String() != repo.CommonDir().String() {
 		return nil, ErrOtherCommonDir
 	}
 	// The work tree's .git must be the repository's own before its store is opened (#54):
@@ -252,7 +253,13 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := checkOwnTree(ctx, o.env, dir, top, repo.CommonDir()); err != nil {
+	// Resolved once here (OwnTree resolved it on every check before #154 段 c): a top
+	// that cannot be resolved is not the repository's own work tree, as before.
+	wt, err := repopath.ResolveTop(top)
+	if err != nil {
+		return nil, ErrForeignGitDir
+	}
+	if err := checkOwnTree(ctx, o.env, dir, wt, repo.CommonDir()); err != nil {
 		return nil, err
 	}
 	var st *store.Store
@@ -274,7 +281,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	// The approvals' key lives outside the repository (design.md 7.5): a sandboxed agent
 	// can write the work tree and .git, not yugao's config folder.
 	ak := approvalkey.New(filepath.Join(o.configDir(), approvalkey.FileName),
-		approvalkey.Inside{Top: top, Common: repo.CommonDir()})
+		approvalkey.Inside{Top: top, Common: repo.CommonDir().String()})
 	// The MCP server checks links with the link key alone: the key that signs approvals is
 	// never loaded (design.md 2.5). The TUI keeps the links' checks (#16): the list is read
 	// again every time the store changes, not approval.key each time.
@@ -297,14 +304,14 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		// key that signs approvals is never loaded (design.md 2.5). The agents' syncs are
 		// counted outside the repository, for all repositories and processes (2.1).
 		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(stateDirOf(o), approvalkey.AgentSyncFile), top,
-			repo.CommonDir())}
+			repo.CommonDir().String())}
 		s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, agentVerify), o.beforeApply).WithAgentCounter(count).
-			WithTheirs(repo, reader, agentVerify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: top, reg: o.registry(), env: o.env}).
-			WithAgentOthers(othersReader{reader}, othersGateOf(o, top, repo.CommonDir()))
+			WithTheirs(repo, reader, agentVerify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env}).
+			WithAgentOthers(othersReader{reader}, othersGateOf(o, top, repo.CommonDir().String()))
 		s.agent.Sync = s.Sync
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
 		s.Status = RepoStatus(repo.CommonDir()).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
-			WithPlanned(repoPlanned(o, repo.CommonDir(), top))
+			WithPlanned(repoPlanned(o, repo.CommonDir(), wt))
 		s.Approval = RepoApproval(repo, o.env, o.home)
 		return s, nil
 	}

@@ -7,6 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/workspace"
 )
 
@@ -17,8 +18,8 @@ import (
 // repo_meta and .git/config can be written from a sandbox. It is read again at every
 // start, so a registration made or taken away while the server runs counts at once.
 type registeredRepo struct {
-	common string // the repository's common directory (its real path)
-	top    string // the work tree the server runs in (git's toplevel)
+	common repopath.Common // the repository's common directory (its real path)
+	top    repopath.Top    // the work tree the server runs in (git's toplevel, resolved)
 	// reg is the global registration (repos.toml) read at every use.
 	reg *workspace.Registry
 	// env is what git runs with (checkOwnTree).
@@ -44,10 +45,10 @@ func (r registeredRepo) RegisteredRepo(ctx context.Context) (string, error) {
 // r.ownTree fails, the registration is refused, no entry matches, or two entries share the
 // same common directory. It never runs ghq or reads GHQ_ROOT / PATH.
 func (r registeredRepo) registration(ctx context.Context) (workspace.Entries, workspace.Entry, bool) {
-	if r.common == "" || r.reg == nil || !r.ownTree(ctx) {
+	if r.common.IsZero() || r.reg == nil || !r.ownTree(ctx) {
 		return workspace.Entries{}, workspace.Entry{}, false
 	}
-	cfi, err := os.Stat(r.common)
+	cfi, err := os.Stat(r.common.String())
 	if err != nil {
 		return workspace.Entries{}, workspace.Entry{}, false
 	}
@@ -65,7 +66,7 @@ func (r registeredRepo) registration(ctx context.Context) (workspace.Entries, wo
 		if ferr != nil {
 			continue
 		}
-		ffi, serr := os.Stat(f.Common)
+		ffi, serr := os.Stat(f.Common.String())
 		if serr != nil {
 			continue
 		}
@@ -91,7 +92,7 @@ func (r registeredRepo) registration(ctx context.Context) (workspace.Entries, wo
 // another repository's .git is not: that repository's registration is not this work
 // tree's.
 func (r registeredRepo) ownTree(ctx context.Context) bool {
-	return checkOwnTree(ctx, r.env, r.top, r.top, r.common) == nil
+	return checkOwnTree(ctx, r.env, r.top.String(), r.top, r.common) == nil
 }
 
 // ErrForeignGitDir is a work tree whose .git is not the repository's git found from it
@@ -101,7 +102,7 @@ var ErrForeignGitDir = i18n.Errorf(tForeignGitDir)
 // checkOwnTree is nil when dir, in the work tree top (git's toplevel) of the repository
 // whose common directory is common, is in that repository's own work tree
 // (gitrepo.OwnTree), else ErrForeignGitDir. git runs with e.
-func checkOwnTree(ctx context.Context, e env.Env, dir, top, common string) error {
+func checkOwnTree(ctx context.Context, e env.Env, dir string, top repopath.Top, common repopath.Common) error {
 	if !gitrepo.OwnTree(ctx, e, dir, top, common) {
 		return ErrForeignGitDir
 	}

@@ -19,6 +19,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/safefile"
 )
 
@@ -136,7 +137,8 @@ func bornBefore(path string) (born, error) {
 // yugao.db are there and are ok for checkDir and checkFile, yugao.db only the user's
 // (not mended when wider) and with one name only, -wal and -shm (when there) likewise,
 // and yugao.db with its -wal at most MaxExistingSize.
-func (o *opening) checkExisting(common string) (*place, error) {
+func (o *opening) checkExisting(cd repopath.Common) (*place, error) {
+	common := cd.String()
 	// The git folder is named as it is (.git, .bare, name.git: openspec/changes/
 	// ghq-anywhere design-bare.md 4.2), relative to the folder above it.
 	g := filepath.Base(common)
@@ -209,6 +211,13 @@ func (o *opening) checkExisting(common string) (*place, error) {
 	// is opened.
 	if o.place != nil {
 		o.place()
+	}
+	if cd.Resolved() {
+		// Its links were all resolved when it was made (gitrepo, from git's own answer):
+		// it is the real path unless a folder on its way was made a link since, which
+		// makes the path SQLite says it opened differ (ErrSwapped). Not resolved again.
+		p.want = filepath.Join(common, DirName, FileName)
+		return p, nil
 	}
 	abs, err := filepath.Abs(common)
 	if err != nil {
@@ -401,11 +410,11 @@ func existingParams() []string {
 // triggers, or not in WAL mode, ErrShape; a file or folder that may not be used a
 // *PlaceError. Every write transaction checks again that the store has no views or
 // triggers.
-func OpenExisting(ctx context.Context, common string) (*Store, error) {
+func OpenExisting(ctx context.Context, common repopath.Common) (*Store, error) {
 	return osOpening().openExisting(ctx, common)
 }
 
-func (o *opening) openExisting(ctx context.Context, common string) (*Store, error) {
+func (o *opening) openExisting(ctx context.Context, common repopath.Common) (*Store, error) {
 	p, err := o.checkExisting(common)
 	if err != nil {
 		return nil, err
@@ -513,11 +522,11 @@ func (e *MigrateError) Unwrap() error { return e.Err }
 // before the first migration, and nothing is migrated without it. The migrations are
 // applied in one transaction: a migration that fails is a *MigrateError, and leaves the
 // store at version from.
-func OpenMigrateFrom(ctx context.Context, common string, from int) (*Store, error) {
+func OpenMigrateFrom(ctx context.Context, common repopath.Common, from int) (*Store, error) {
 	return osOpening().openMigrateFrom(ctx, common, from)
 }
 
-func (o *opening) openMigrateFrom(ctx context.Context, common string, from int) (*Store, error) {
+func (o *opening) openMigrateFrom(ctx context.Context, common repopath.Common, from int) (*Store, error) {
 	if from < 0 || from >= len(migrations) {
 		return nil, ErrVersionChanged
 	}

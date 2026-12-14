@@ -22,7 +22,7 @@ func TestCrossSummaryMineHeads(t *testing.T) {
 		change+`('c3','theirs','main','theirs-d','o','o','o','user',1,'open','D','agent:cli','1','1')`,
 		change+`('c4','mine','main','not-asked','o','o','o','user',1,'closed','E','agent:cli','1','1')`,
 	)
-	r, err := heldDeadline(t).openReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}

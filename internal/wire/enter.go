@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/workspace"
@@ -59,11 +60,11 @@ func Locate(ctx context.Context, dir string, opts ...Option) (Place, error) {
 	if loc.Bare {
 		return Place{}, gitrepo.ErrBare
 	}
-	if loc.Top == real {
+	if loc.Top.String() == real {
 		return Place{Folder: real}, nil
 	}
 	if hasDirectRepo(real) {
-		return Place{Cross: true, Folder: real, Upper: termsafe.Path(filepath.Base(loc.Top))}, nil
+		return Place{Cross: true, Folder: real, Upper: termsafe.Path(filepath.Base(loc.Top.String()))}, nil
 	}
 	return Place{Folder: real}, nil
 }
@@ -128,23 +129,23 @@ func (c *CrossServices) displayName(key string) string {
 
 // Repo is the registered repository identified by key to go into: its folder and its git
 // directory, after checking them again with workspace.FindRepo. It runs no git.
-func (c *CrossServices) Repo(key string) (dir, common string, err error) {
+func (c *CrossServices) Repo(key string) (dir string, common repopath.Common, err error) {
 	e, ok := c.lookup(key)
 	if !ok {
-		return "", "", errMissing
+		return "", repopath.Common{}, errMissing
 	}
 	if e.Duplicate {
-		return "", "", i18n.Errorf(tDuplicateRepo)
+		return "", repopath.Common{}, i18n.Errorf(tDuplicateRepo)
 	}
 	if e.Path == "" {
-		return "", "", i18n.Errorf(tMissingLocal)
+		return "", repopath.Common{}, i18n.Errorf(tMissingLocal)
 	}
 	f, err := workspace.FindRepo(e.Path)
 	if err != nil {
-		return "", "", err
+		return "", repopath.Common{}, err
 	}
 	if f.Form.Bare() {
-		return "", "", gitrepo.ErrBare
+		return "", repopath.Common{}, gitrepo.ErrBare
 	}
 	return f.Dir, f.Common, nil
 }
@@ -161,7 +162,7 @@ func (c *CrossServices) Stamp(key string) string {
 	if err != nil {
 		return ""
 	}
-	base := filepath.Join(f.Common, "yugao", "yugao.db")
+	base := filepath.Join(f.Common.String(), "yugao", "yugao.db")
 	var b strings.Builder
 	for _, p := range []string{base, base + "-wal"} {
 		fi, err := os.Lstat(p)

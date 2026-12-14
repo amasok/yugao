@@ -77,7 +77,7 @@ func TestAttackMigrateFromFailureAfterFKOffRestoresEverything(t *testing.T) {
 	good := fkMigs("CREATE TABLE ok (id INTEGER PRIMARY KEY);")
 	withMigrations(t, good[:2])
 	c := gitDir(t, false)
-	s, err := OpenInRepo(bg, c)
+	s, err := OpenInRepo(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestAttackMigrateFromFailureAfterFKOffRestoresEverything(t *testing.T) {
 	before := schemaDump(t, c)
 
 	migrations = all
-	_, err = OpenMigrateFrom(bg, c, 2)
+	_, err = OpenMigrateFrom(bg, foundAt(c), 2)
 	var me *MigrateError
 	if !errors.As(err, &me) || me.Reached != 2 || me.Step != 4 || !strings.HasPrefix(me.Backup, "yugao-v2-") {
 		t.Fatalf("err = %#v, want MigrateError{Reached 2, Step 4, Backup yugao-v2-*}", err)
@@ -99,7 +99,7 @@ func TestAttackMigrateFromFailureAfterFKOffRestoresEverything(t *testing.T) {
 	}
 	// The data is still there, and the foreign keys work for a fresh open.
 	migrations = good[:2]
-	s, err = OpenExisting(bg, c)
+	s, err = OpenExisting(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestAttackMigrateFromFKViolationRollsBack(t *testing.T) {
 	good := fkMigs("CREATE TABLE ok (id INTEGER PRIMARY KEY);")
 	withMigrations(t, good[:2])
 	c := gitDir(t, false)
-	s, err := OpenInRepo(bg, c)
+	s, err := OpenInRepo(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestAttackMigrateFromFKViolationRollsBack(t *testing.T) {
 	before := schemaDump(t, c)
 
 	migrations = good
-	_, err = OpenMigrateFrom(bg, c, 2)
+	_, err = OpenMigrateFrom(bg, foundAt(c), 2)
 	var me *MigrateError
 	if !errors.As(err, &me) || me.Reached != 2 || me.Step != 3 {
 		t.Fatalf("err = %#v, want MigrateError{Reached 2, Step 3}", err)
@@ -151,7 +151,7 @@ func TestAttackMigrateFromFailureAtEveryStep(t *testing.T) {
 		t.Run(itoa(fail), func(t *testing.T) {
 			withMigrations(t, base[:1])
 			c := gitDir(t, false)
-			s, err := OpenInRepo(bg, c)
+			s, err := OpenInRepo(bg, foundAt(c))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -161,7 +161,7 @@ func TestAttackMigrateFromFailureAtEveryStep(t *testing.T) {
 			migs := append([]string{}, base...)
 			migs[fail-1] = "CREATE TABLE broken ("
 			migrations = migs
-			_, err = OpenMigrateFrom(bg, c, 1)
+			_, err = OpenMigrateFrom(bg, foundAt(c), 1)
 			var me *MigrateError
 			if !errors.As(err, &me) || me.Reached != 1 || me.Step != fail {
 				t.Fatalf("err = %#v", err)
@@ -183,7 +183,7 @@ func TestAttackMigrateFromBackupFailureChangesNothing(t *testing.T) {
 	called := false
 	o := osOpening()
 	o.migrateStep = func(int) { called = true }
-	_, err := o.openMigrateFrom(bg, c, 3)
+	_, err := o.openMigrateFrom(bg, foundAt(c), 3)
 	if !errors.Is(err, ErrBackup) {
 		t.Fatalf("err = %v, want ErrBackup", err)
 	}
@@ -212,7 +212,7 @@ func TestAttackMigrateFromCancelPutsTheStoreBack(t *testing.T) {
 					cancel()
 				}
 			}
-			s, err := o.openMigrateFrom(ctx, c, 3)
+			s, err := o.openMigrateFrom(ctx, foundAt(c), 3)
 			if err == nil {
 				// Cancelled after the last statement: the commit may still win. Then the
 				// store is at the last version, never in between.
@@ -226,7 +226,7 @@ func TestAttackMigrateFromCancelPutsTheStoreBack(t *testing.T) {
 				t.Errorf("cancel left the store changed (err %v):\nbefore %s\nafter  %s", err, before, after)
 			}
 			// The write lock is let go: another open can take it.
-			s, err = OpenMigrateFrom(bg, c, 3)
+			s, err = OpenMigrateFrom(bg, foundAt(c), 3)
 			if err != nil {
 				t.Fatalf("after the cancel: %v", err)
 			}
@@ -265,7 +265,7 @@ func TestAttackMigrateFromConcurrentOpensSeeNoMiddleVersion(t *testing.T) {
 				if err := db.QueryRow("PRAGMA user_version").Scan(&uv); err == nil {
 					versions <- uv
 				}
-				s, err := OpenInRepo(bg, c)
+				s, err := OpenInRepo(bg, foundAt(c))
 				if err == nil {
 					versions <- userVersion(t, s)
 					s.Close()
@@ -273,7 +273,7 @@ func TestAttackMigrateFromConcurrentOpensSeeNoMiddleVersion(t *testing.T) {
 			}()
 		}
 	}
-	s, err := o.openMigrateFrom(bg, c, 3)
+	s, err := o.openMigrateFrom(bg, foundAt(c), 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestAttackMigrateFromTwiceAtOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s, err := OpenMigrateFrom(bg, c, 3)
+			s, err := OpenMigrateFrom(bg, foundAt(c), 3)
 			if err == nil {
 				s.Close()
 			}
@@ -324,7 +324,7 @@ func TestAttackMigrateFromTwiceAtOnce(t *testing.T) {
 	if ok != 1 {
 		t.Errorf("%d migrations succeeded (%v), want 1", ok, errs)
 	}
-	s, err := OpenExisting(bg, c)
+	s, err := OpenExisting(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestAttackMigrateFromRefusesTriggerAddedBeforeTheLock(t *testing.T) {
 	c := gitDirAt(t, 3)
 	rawExec(t, c, "CREATE VIEW sneaky AS SELECT 1")
 	before := schemaDump(t, c)
-	if _, err := OpenMigrateFrom(bg, c, 3); !errors.Is(err, ErrShape) {
+	if _, err := OpenMigrateFrom(bg, foundAt(c), 3); !errors.Is(err, ErrShape) {
 		t.Fatalf("err = %v, want ErrShape", err)
 	}
 	if schemaDump(t, c) != before {

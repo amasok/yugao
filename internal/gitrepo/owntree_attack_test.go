@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -22,7 +23,21 @@ import (
 func ownTree(t *testing.T, dir, top, common string) bool {
 	t.Helper()
 	done := make(chan bool, 1)
-	go func() { done <- OwnTree(context.Background(), osEnv, dir, top, common) }()
+	// top is resolved as Locate resolves it (OwnTree resolved it itself before #154 段 c);
+	// common is handed as it is, as before.
+	go func() {
+		wt, err := repopath.ResolveTop(top)
+		if err != nil {
+			done <- false
+			return
+		}
+		cd, err := repopath.FoundCommon(common)
+		if err != nil {
+			done <- false
+			return
+		}
+		done <- OwnTree(context.Background(), osEnv, dir, wt, cd)
+	}()
 	select {
 	case ok := <-done:
 		return ok

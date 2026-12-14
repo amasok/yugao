@@ -31,7 +31,7 @@ func TestReadOnlyViewReads(t *testing.T) {
 		`INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) VALUES ('`+roT1+`','`+roC1+`','open','user:tui','x','x')`,
 	)
 	before := sum(t, Path(c))
-	r, err := OpenReadOnly(bg, c)
+	r, err := OpenReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestReadOnlyViewReads(t *testing.T) {
 func TestReadOnlyViewOtherVersion(t *testing.T) {
 	for _, v := range []int{4, len(migrations) + 1} {
 		c := gitDirAt(t, v)
-		r, err := OpenReadOnly(bg, c)
+		r, err := OpenReadOnly(bg, foundAt(c))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +87,7 @@ func TestReadOnlyViewRefusesTriggers(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c, `CREATE TRIGGER x AFTER INSERT ON changes BEGIN SELECT 1; END`)
-	r, err := OpenReadOnly(bg, c)
+	r, err := OpenReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}

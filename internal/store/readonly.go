@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/repopath"
 )
 
 // ReadOnly is a store opened only to read, for the cross-repo view
@@ -37,11 +38,11 @@ const (
 // reads no value longer than 1 MiB. Its version is checked by CrossSummary, in the
 // transaction it reads in. SQLite may make -shm (and -wal) in the existing .git/yugao, as
 // for any reader of a store in WAL mode.
-func OpenReadOnly(ctx context.Context, common string) (*ReadOnly, error) {
+func OpenReadOnly(ctx context.Context, common repopath.Common) (*ReadOnly, error) {
 	return osOpening().openReadOnly(ctx, common)
 }
 
-func (o *opening) openReadOnly(ctx context.Context, common string) (*ReadOnly, error) {
+func (o *opening) openReadOnly(ctx context.Context, common repopath.Common) (*ReadOnly, error) {
 	p, err := o.checkExisting(common)
 	if err != nil {
 		return nil, err

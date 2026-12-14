@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/ghsync"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
@@ -125,8 +126,8 @@ func registryInside(book workspace.Book) ([]string, error) {
 			continue
 		}
 		inside = append(inside, e.Path)
-		if f, ferr := workspace.FindRepo(e.Path); ferr == nil && f.Common != "" && f.Common != e.Path {
-			inside = append(inside, f.Common)
+		if f, ferr := workspace.FindRepo(e.Path); ferr == nil && !f.Common.IsZero() && f.Common.String() != e.Path {
+			inside = append(inside, f.Common.String())
 		}
 	}
 	return inside, nil
@@ -155,16 +156,16 @@ func (g registryGate) Update(ctx context.Context, fn func(r *app.OthersRecord) b
 
 // repoReviews is the reader of the reviews of the repository whose common directory is
 // common, run in the work tree top: the owner/name the user registered for it only.
-func repoReviews(o options, common, top string) app.StatusReviewsReader {
-	reg := registeredOne{reg: registeredRepo{common: common, top: top, reg: o.registry(), env: o.env}, name: repoName(common)}
-	insideFn := func() ([]string, error) { return []string{top, common}, nil }
-	return countedReviews(o, reg, othersGateOf(o, top, common), insideFn)
+func repoReviews(o options, common repopath.Common, top repopath.Top) app.StatusReviewsReader {
+	reg := registeredOne{reg: registeredRepo{common: common, top: top, reg: o.registry(), env: o.env}, name: repoName(common.String())}
+	insideFn := func() ([]string, error) { return []string{top.String(), common.String()}, nil }
+	return countedReviews(o, reg, othersGateOf(o, top.String(), common.String()), insideFn)
 }
 
 // agentReviews is the reader of the MCP server's reviews: sync's AgentOthers, which reads
 // the registered owner/name only and counts the agents' readings.
-func agentReviews(sync *app.Sync, common string) app.StatusReviewsReader {
-	name := repoName(common)
+func agentReviews(sync *app.Sync, common repopath.Common) app.StatusReviewsReader {
+	name := repoName(common.String())
 	return app.ReviewsReaderFunc(func(ctx context.Context) (readmodel.Others, error) { return sync.AgentOthers(ctx, name) })
 }
 

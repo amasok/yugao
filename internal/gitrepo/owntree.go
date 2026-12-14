@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/safefile"
 )
 
@@ -23,9 +24,13 @@ import (
 // make yugao open another repository's store. The files are compared as files
 // (os.SameFile), not by their paths' spelling. git (asked for a submodule's
 // core.worktree) runs with e.
-func OwnTree(ctx context.Context, e env.Env, dir, top, common string) bool {
-	top, err := filepath.EvalSymlinks(top)
-	if err != nil {
+//
+// top's links were resolved when it was made (repopath.ResolveTop), and are not resolved
+// again: a folder on its way made a link since then makes the .git's path (dotgit below)
+// differ from the one a gitfile's record names, and Stat and Lstat compare the files.
+func OwnTree(ctx context.Context, e env.Env, dir string, wt repopath.Top, cd repopath.Common) bool {
+	top, common := wt.String(), cd.String()
+	if top == "" || common == "" {
 		return false
 	}
 	// dir is top or a folder under it, as files (its real path walked up to the root).
