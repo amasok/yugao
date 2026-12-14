@@ -218,7 +218,7 @@ func TestBareWorktreePublishFastForwardAndFetchPR(t *testing.T) {
 	if pv.Guide != nil {
 		t.Fatalf("guide = %+v", pv.Guide)
 	}
-	if !pv.CheckedOut || pv.Worktree != b.Feature.Dir {
+	if !pv.CheckedOut || string(pv.Worktree) != b.Feature.Dir {
 		t.Errorf("checked out %v at %q, want %q", pv.CheckedOut, pv.Worktree, b.Feature.Dir)
 	}
 	r, err := s.FastForward.RunFastForward(ctx, user, pv)

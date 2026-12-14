@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // ApprovalShow reads what the TUI's confirmation screens would show on a change, only to
@@ -195,7 +196,7 @@ func (a *ApprovalShow) publish(ctx context.Context, l approvalLocal, hp *headPla
 	}
 	pv.Reviewers = []readmodel.PublishReviewer{}
 	for _, cd := range pl.cands {
-		pv.Reviewers = append(pv.Reviewers, readmodel.PublishReviewer{Name: cd.name.Name, Team: cd.name.Team, Source: cd.source,
+		pv.Reviewers = append(pv.Reviewers, readmodel.PublishReviewer{Name: termsafe.TextOf(cd.name.Name), Team: cd.name.Team, Source: cd.source,
 			Selected: cd.selected})
 	}
 	in.Publish = &pv

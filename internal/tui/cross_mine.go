@@ -115,12 +115,12 @@ func (c *CrossModel) mineLineWith(p readmodel.MinePR, now time.Time, nw, w int, 
 	wt, extra := "", 0
 	if p.Worktree != "" {
 		// A worktree of the branch is where the planned branch was (design-read.md 2.3).
-		wt = "  " + tMineWorktree.F(c.lang, termsafe.Visible(oneLine(p.Worktree)))
+		wt = "  " + tMineWorktree.F(c.lang, oneLine(p.Worktree))
 		extra = ansi.StringWidth(wt)
 	}
-	branch := termsafe.Visible(oneLine(p.Head)) + " → " + termsafe.Visible(oneLine(p.Base))
+	branch := oneLine(p.Head) + " → " + oneLine(p.Base)
 	tw := max(w-2-(nw+1)-7-1-27-9-10-extra, 12)
-	line := "  " + fit(labelOf(labels, p.RepoKey(), p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(termsafe.Visible(oneLine(p.Title)), tw) + " " +
+	line := "  " + fit(labelOf(labels, p.RepoKey(), p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
 		fit(branch, 26) + " " + fit(strings.Join(tags, " "), 8) + " " + ago(now, p.UpdatedAt) + wt
 	return cut(line, w)
 }
@@ -165,19 +165,19 @@ func (c *CrossModel) mineAskKey(s string) tea.Cmd {
 		c.setStatus(tMineCancel.In(c.lang))
 		return nil
 	}
-	return c.enter(enterReq{name: a.repo, mine: a.pr.Number, head: a.pr.Head, base: a.pr.Base, expect: a.expect, create: a.create})
+	return c.enter(enterReq{name: a.repo, mine: a.pr.Number, head: a.pr.Head.String(), base: a.pr.Base.String(), expect: a.expect, create: a.create})
 }
 
 // renderMineAsk draws the confirmation (design-read.md 8 章).
 func (c *CrossModel) renderMineAsk() string {
 	a := c.mineAsk
 	name := c.repoLabel(a.repo, "")
-	title := termsafe.Visible(oneLine(a.pr.Title))
+	title := a.pr.Title
 	body := []string{
 		tMineAskTitle.F(c.lang, name, a.pr.Number, cut(title, 60)),
 		"",
-		tMineAskHead.F(c.lang, cut(termsafe.Visible(oneLine(a.pr.Head)), 40)),
-		tMineAskBase.F(c.lang, cut(termsafe.Visible(oneLine(a.pr.Base)), 40)),
+		tMineAskHead.F(c.lang, cut(a.pr.Head, 40)),
+		tMineAskBase.F(c.lang, cut(a.pr.Base, 40)),
 		tMineAskTitle2.F(c.lang, cut(title, 40)),
 	}
 	if a.create {

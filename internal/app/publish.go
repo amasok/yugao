@@ -481,7 +481,7 @@ func (p *Publish) completePublish(ctx context.Context, l publishLocal) (readmode
 	if err != nil {
 		return readmodel.PublishPreview{}, err
 	}
-	out.RepoID, out.Viewer, out.ViewerID = repoID, termsafe.String(viewer.Login), viewer.ID
+	out.RepoID, out.Viewer, out.ViewerID = repoID, termsafe.TextOf(viewer.Login), viewer.ID
 	out.RemoteHas, out.RemoteOID = remoteHas, remoteOID
 	if l.reapprove {
 		cur.ViewerID = viewer.ID
@@ -650,13 +650,14 @@ func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 	var users []outbox.Reviewer
 	var teams []outbox.TeamReviewer
 	for _, r := range pl.picked {
-		if err := p.checkPicked(string(id), m.Owner, r.Team, r.ID, r.Name); err != nil {
+		name := string(r.Name)
+		if err := p.checkPicked(string(id), m.Owner, r.Team, r.ID, name); err != nil {
 			return nil, opsState{}, err
 		}
 		if r.Team {
-			teams = append(teams, outbox.TeamReviewer{ID: r.ID, Slug: r.Name})
+			teams = append(teams, outbox.TeamReviewer{ID: r.ID, Slug: name})
 		} else {
-			users = append(users, outbox.Reviewer{ID: r.ID, Login: r.Name})
+			users = append(users, outbox.Reviewer{ID: r.ID, Login: name})
 		}
 	}
 	ops, err := outbox.NewApproval(outbox.Approval{ChangeID: string(id), ApprovalID: pl.ids[0], PushID: pl.ids[1], CreateID: pl.ids[2],

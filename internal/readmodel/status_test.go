@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The promise of `yugao status --json` (openspec/changes/archive/2026-12-05-status-jsondesign.md 4 章): its
@@ -119,7 +120,7 @@ func TestStatusReviewsKeys(t *testing.T) {
 		Mine: []MinePR{{Repo: "api", Number: 98, Title: "m", Head: "feat/m", Base: "main", Draft: true,
 			UpdatedAt: now, Worktree: ".worktrees/m"}},
 		PRs: []OtherPR{{Repo: "api", Number: 52, Title: "t", Author: "alice", Draft: true, Ask: "team",
-			Teams: []string{"acme/x"}, ViewerTeams: []string{"acme/x"}, TeamsKnown: true, TeamUnsure: true, UpdatedAt: now}}}
+			Teams: []termsafe.Text{"acme/x"}, ViewerTeams: []termsafe.Text{"acme/x"}, TeamsKnown: true, TeamUnsure: true, UpdatedAt: now}}}
 	r := ReviewsOf(others, []CrossRepo{{Name: "api", Status: CrossOK, Theirs: map[int]string{52: "c-1"}, TheirsAwaiting: map[int]int{52: 2}}})
 	r.More = 1
 	st := StatusOf(StatusFolder, nil, now, "")

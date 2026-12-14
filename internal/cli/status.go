@@ -295,7 +295,7 @@ func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 			if mark == "" {
 				mark = "?"
 			}
-			fmt.Fprintf(w, "%s%s%s  %s  %s", prefix, bareTag, mark, oneLine(termsafe.Visible(row.Head)), oneLine(termsafe.Visible(row.Title)))
+			fmt.Fprintf(w, "%s%s%s  %s  %s", prefix, bareTag, mark, oneLine(termsafe.Visible(string(row.Head))), oneLine(termsafe.Visible(string(row.Title))))
 			if len(notes) > 0 {
 				fmt.Fprint(w, "  "+strings.Join(notes, "・"))
 			}
@@ -482,7 +482,8 @@ func writeTeamReviews(w io.Writer, l i18n.Lang, title string, prs []readmodel.Re
 			src = p.ViewerTeams
 		}
 		seen := map[string]bool{}
-		for _, t := range src {
+		for _, x := range src {
+			t := string(x)
 			if !validTeamHeading(t) || seen[t] {
 				continue
 			}
@@ -591,7 +592,11 @@ func reviewNotes(p readmodel.ReviewPR, includeTeams bool, extraTeams []string) s
 		notes = append(notes, s)
 	}
 	if includeTeams && len(p.Teams) > 0 {
-		notes = append(notes, strings.Join(p.Teams, ", "))
+		var ts []string
+		for _, t := range p.Teams {
+			ts = append(ts, string(t))
+		}
+		notes = append(notes, strings.Join(ts, ", "))
 	}
 	if len(extraTeams) > 0 {
 		notes = append(notes, strings.Join(extraTeams, " "))
@@ -609,7 +614,8 @@ const maxTitlePad = 48
 // oneLine is s with its line breaks and tabs as spaces (textfit.OneLine, as the TUI's): a
 // title or a name from GitHub with a newline would make a line of its own, a fake row, and
 // a tab is wider than ansi.StringWidth counts.
-func oneLine(s string) string { return textfit.OneLine(s) }
+// It takes a termsafe.Text as it is (#155).
+func oneLine[S ~string](s S) string { return textfit.OneLine(string(s)) }
 
 // pad is s with spaces after it up to width columns of a terminal (a wide character, as
 // of CJK, is two).

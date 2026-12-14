@@ -65,9 +65,9 @@ func ApproveInputOf(pv readmodel.PublishPreview) ApproveInput {
 	if pv.TaskOff {
 		link = ""
 	}
-	return ApproveInput{Change: pv.ChangeID, Repo: pv.Repo, Head: pv.Head, Base: pv.Base, PushURL: pv.PushURL,
-		BaseOID: pv.BaseOID, HeadOID: pv.HeadOID, Title: pv.Title, Body: pv.Body, Draft: pv.Draft, ViewerID: pv.ViewerID,
-		Viewer: pv.Viewer, RepoID: pv.RepoID, PushRuns: pv.PushRunsOf, TaskLink: link, Again: pv.Reapprove,
+	return ApproveInput{Change: pv.ChangeID, Repo: string(pv.Repo), Head: string(pv.Head), Base: string(pv.Base), PushURL: string(pv.PushURL),
+		BaseOID: pv.BaseOID, HeadOID: pv.HeadOID, Title: string(pv.Title), Body: string(pv.Body), Draft: pv.Draft, ViewerID: pv.ViewerID,
+		Viewer: string(pv.Viewer), RepoID: pv.RepoID, PushRuns: pv.PushRunsOf, TaskLink: link, Again: pv.Reapprove,
 		Reviewers: slices.Clone(pv.Reviewers)}
 }
 

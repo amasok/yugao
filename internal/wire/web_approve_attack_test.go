@@ -394,7 +394,7 @@ func TestAttackChallengeOfAnotherRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof2, _ := webApprove(t, f2, newSoftKey(t), strings.ToUpper(pv2.Repo), pv2)
+	proof2, _ := webApprove(t, f2, newSoftKey(t), strings.ToUpper(string(pv2.Repo)), pv2)
 	if _, err := f2.s.Publish.ApproveVerified(ctx, web, pv2, proof2); err != nil {
 		t.Errorf("same repository in capitals = %v", err)
 	}

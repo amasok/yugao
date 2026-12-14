@@ -69,7 +69,7 @@ func TestPushRunsUsual(t *testing.T) {
 	}
 	usual := map[string]bool{}
 	for i, p := range got {
-		key := p.Name + "=" + p.Value + "@" + p.Scope
+		key := string(p.Name) + "=" + string(p.Value) + "@" + p.Scope
 		if p.Usual {
 			usual[key] = true
 			if i < len(got)-5 {

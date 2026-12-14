@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Additional attacks on CLI team subheadings: mixed known/unknown owners, empty/invalid
@@ -27,13 +28,13 @@ func TestAttackStatusTeamSubheadingsMixedPartialAndDuplicates(t *testing.T) {
 		PRs: []readmodel.ReviewPR{
 			{OtherPR: readmodel.OtherPR{
 				Repo: "api", Number: 10, Title: "Mixed known", Author: "alice", Ask: "team",
-				Teams:       []string{"acme/outsider", "acme/c", "acme/a", "acme/b"},
-				ViewerTeams: []string{"acme/c", "acme/a", "acme/a", "acme/b"},
+				Teams:       []termsafe.Text{"acme/outsider", "acme/c", "acme/a", "acme/b"},
+				ViewerTeams: []termsafe.Text{"acme/c", "acme/a", "acme/a", "acme/b"},
 				TeamsKnown:  true,
 			}},
 			{OtherPR: readmodel.OtherPR{
 				Repo: "web", Number: 20, Title: "Unknown owner", Author: "bob", Ask: "team",
-				Teams:      []string{"beta/sec", "?"},
+				Teams:      []termsafe.Text{"beta/sec", "?"},
 				TeamsKnown: false,
 			}},
 		},
@@ -74,7 +75,7 @@ func TestAttackStatusTeamSubheadingsMixedPartialAndDuplicates(t *testing.T) {
 		ViewerTeamsKnown: false,
 		PRs: []readmodel.ReviewPR{
 			{OtherPR: readmodel.OtherPR{Repo: "web", Number: 1, Title: "Direct", Author: "bob", Ask: "direct", TeamsKnown: false}},
-			{OtherPR: readmodel.OtherPR{Repo: "api", Number: 2, Title: "Team", Author: "alice", Ask: "team", ViewerTeams: []string{"acme/a"}, TeamsKnown: true}},
+			{OtherPR: readmodel.OtherPR{Repo: "api", Number: 2, Title: "Team", Author: "alice", Ask: "team", ViewerTeams: []termsafe.Text{"acme/a"}, TeamsKnown: true}},
 		},
 	}
 	writeReviews(&b, i18n.Ja, rDirectUnknown, false)
@@ -96,7 +97,7 @@ func TestAttackStatusTeamSubheadingsExact50AndOnlyUnknownSlugs(t *testing.T) {
 		prs50 = append(prs50, readmodel.ReviewPR{
 			OtherPR: readmodel.OtherPR{
 				Repo: "api", Number: i + 1, Title: "t", Author: "alice", Ask: "team",
-				TeamsKnown: true, ViewerTeams: []string{fmt.Sprintf("acme/t%02d", i)},
+				TeamsKnown: true, ViewerTeams: []termsafe.Text{termsafe.Text(fmt.Sprintf("acme/t%02d", i))},
 			},
 		})
 	}
@@ -111,12 +112,12 @@ func TestAttackStatusTeamSubheadingsExact50AndOnlyUnknownSlugs(t *testing.T) {
 	prs51 := append(prs50[:49], readmodel.ReviewPR{
 		OtherPR: readmodel.OtherPR{
 			Repo: "api", Number: 50, Title: "both", Author: "alice", Ask: "team",
-			TeamsKnown: true, ViewerTeams: []string{"acme/t49", "acme/t50"},
+			TeamsKnown: true, ViewerTeams: []termsafe.Text{"acme/t49", "acme/t50"},
 		},
 	}, readmodel.ReviewPR{
 		OtherPR: readmodel.OtherPR{
 			Repo: "api", Number: 51, Title: "overflow", Author: "alice", Ask: "team",
-			TeamsKnown: true, ViewerTeams: []string{"acme/t50"},
+			TeamsKnown: true, ViewerTeams: []termsafe.Text{"acme/t50"},
 		},
 	})
 	b.Reset()
@@ -135,7 +136,7 @@ func TestAttackStatusTeamSubheadingsExact50AndOnlyUnknownSlugs(t *testing.T) {
 		State:  readmodel.ReviewsOK,
 		ReadAt: at,
 		PRs: []readmodel.ReviewPR{
-			{OtherPR: readmodel.OtherPR{Repo: "api", Number: 99, Title: "bad slug", Author: "bob", Ask: "team", TeamsKnown: false, Teams: []string{"?"}}},
+			{OtherPR: readmodel.OtherPR{Repo: "api", Number: 99, Title: "bad slug", Author: "bob", Ask: "team", TeamsKnown: false, Teams: []termsafe.Text{"?"}}},
 		},
 	}, false)
 	if !strings.Contains(b.String(), "  どのチームか分かりません\n    #99  bad slug") {

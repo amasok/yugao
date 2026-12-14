@@ -85,7 +85,7 @@ func TestSendRefusesInvalidOrMismatchedBodyLang(t *testing.T) {
 		var got string
 		for _, o := range f.ops(t) {
 			if o.Kind == "push_branch" && o.Approval == string(outbox.ApprovalRespond) {
-				got = o.State + " " + o.Message
+				got = o.State + " " + string(o.Message)
 			}
 		}
 		if want := "held " + outbox.ErrBadLang.Error(); got != want {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The status's filters (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章, design-read.md 6
@@ -127,7 +128,7 @@ func TestStatusFilterPlannedBeyondTheBounds(t *testing.T) {
 	folders, peeker, _, clock := filterFixture(t)
 	var api []readmodel.PlannedRow
 	for i := range readmodel.MaxPlannedRows + 10 {
-		api = append(api, readmodel.PlannedRow{Branch: fmt.Sprintf("b%d", i), Worktree: "w"})
+		api = append(api, readmodel.PlannedRow{Branch: termsafe.Text(fmt.Sprintf("b%d", i)), Worktree: "w"})
 	}
 	p := readmodel.StatusPlannedOf([]readmodel.PlannedRepo{{Name: "api", Rows: api},
 		{Name: "web", Rows: []readmodel.PlannedRow{{Branch: "w1", Worktree: "w"}}, Excluded: 2}})
@@ -197,14 +198,14 @@ func TestStatusFilterMineAndPlannedOverlap(t *testing.T) {
 	var manyMine []readmodel.MinePR
 	for i := range readmodel.MaxReviewMine + 5 {
 		manyMine = append(manyMine, readmodel.MinePR{
-			Repo: "api", Number: 100 + i, Title: "PR", Head: fmt.Sprintf("b%d", i), Base: "main", UpdatedAt: clock.Now(),
+			Repo: "api", Number: 100 + i, Title: "PR", Head: termsafe.Text(fmt.Sprintf("b%d", i)), Base: "main", UpdatedAt: clock.Now(),
 		})
 	}
 	r.o.Mine = manyMine
 	pMany := readmodel.StatusPlannedOf([]readmodel.PlannedRepo{
 		{Name: "api", Rows: []readmodel.PlannedRow{
 			{Branch: "b0", Worktree: ".worktrees/b0"},
-			{Branch: fmt.Sprintf("b%d", readmodel.MaxReviewMine+2), Worktree: ".worktrees/dropped"},
+			{Branch: termsafe.Text(fmt.Sprintf("b%d", readmodel.MaxReviewMine+2)), Worktree: ".worktrees/dropped"},
 		}},
 	})
 	st2 := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r).
@@ -218,7 +219,7 @@ func TestStatusFilterMineAndPlannedOverlap(t *testing.T) {
 	if wantMore := 5 + len(r.o.PRs) - (readmodel.MaxReviewPRs - readmodel.MaxReviewMine); len(got2.Reviews.Mine) != readmodel.MaxReviewMine || got2.Reviews.More != wantMore {
 		t.Fatalf("mine=%d more=%d (want %d)", len(got2.Reviews.Mine), got2.Reviews.More, wantMore)
 	}
-	if len(got2.Planned.Rows) != 1 || got2.Planned.Rows[0].Branch != fmt.Sprintf("b%d", readmodel.MaxReviewMine+2) {
+	if len(got2.Planned.Rows) != 1 || string(got2.Planned.Rows[0].Branch) != fmt.Sprintf("b%d", readmodel.MaxReviewMine+2) {
 		t.Fatalf("dropped mine branch missing from planned: %+v", got2.Planned.Rows)
 	}
 
@@ -228,7 +229,7 @@ func TestStatusFilterMineAndPlannedOverlap(t *testing.T) {
 	var hugeMine []readmodel.MinePR
 	for i := range 90 {
 		hugeMine = append(hugeMine, readmodel.MinePR{
-			Repo: "api", Number: 500 + i, Title: mbTitle, Head: fmt.Sprintf("h%d-%s", i, mbHead), Base: mbTitle, UpdatedAt: clock.Now(),
+			Repo: "api", Number: 500 + i, Title: termsafe.Text(mbTitle), Head: termsafe.Text(fmt.Sprintf("h%d-%s", i, mbHead)), Base: termsafe.Text(mbTitle), UpdatedAt: clock.Now(),
 		})
 	}
 	r.o.Mine = hugeMine

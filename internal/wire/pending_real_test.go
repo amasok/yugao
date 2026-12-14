@@ -37,7 +37,7 @@ func TestPendingEmptyAfterApprovalHoldsBody(t *testing.T) {
 	}
 	held := false
 	for _, o := range f.ops(t) {
-		if o.Kind == string(outbox.KindReviewBody) && o.State == "held" && o.Message == outbox.ErrPendingNoBody.In(i18n.Ja) {
+		if o.Kind == string(outbox.KindReviewBody) && o.State == "held" && string(o.Message) == outbox.ErrPendingNoBody.In(i18n.Ja) {
 			held = true
 		}
 	}

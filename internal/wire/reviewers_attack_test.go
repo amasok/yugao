@@ -289,7 +289,7 @@ func TestAttackLookupLiarIsGray(t *testing.T) {
 	p := f.prepare(t)
 	by := map[string]readmodel.PublishReviewer{}
 	for _, r := range p.Reviewers {
-		by[strings.ToLower(r.Name)] = r
+		by[strings.ToLower(string(r.Name))] = r
 	}
 	if l := by["liar"]; l.CanPick() || l.ID != "" || l.Why == "" {
 		t.Errorf("liar = %+v", l)
@@ -300,7 +300,7 @@ func TestAttackLookupLiarIsGray(t *testing.T) {
 	in := approveInput(p)
 	in.Reviewers = p.Reviewers
 	for i := range in.Reviewers {
-		if strings.EqualFold(in.Reviewers[i].Name, "liar") {
+		if strings.EqualFold(string(in.Reviewers[i].Name), "liar") {
 			in.Reviewers[i].Selected, in.Reviewers[i].ID, in.Reviewers[i].Why = true, "U_liar", ""
 		}
 	}

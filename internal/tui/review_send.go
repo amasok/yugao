@@ -232,7 +232,7 @@ func (ss *reviewSendView) all(m *Model, w int) []string {
 			line = stDim.Render(cut(" [-] "+it.Label+"  "+pv.BodyWhy(), w))
 		}
 		out = append(out, cursor(r, line))
-		out = append(out, m.mdLines(it.Body, "     ", w, !ss.drawn)...)
+		out = append(out, mdLines(m, it.Body, "     ", w, !ss.drawn)...)
 		if len(it.Hidden) > 0 {
 			out = append(out, stWarn.Render(cut("     "+hiddenPartsWarn(it.Hidden), w)))
 		}
@@ -273,7 +273,7 @@ func (ss *reviewSendView) all(m *Model, w int) []string {
 		}
 		out = append(out, cursor(r, line))
 		if reply {
-			out = append(out, m.mdLines(it.Body, "     ", w, !ss.drawn)...)
+			out = append(out, mdLines(m, it.Body, "     ", w, !ss.drawn)...)
 			if len(it.Hidden) > 0 {
 				out = append(out, stWarn.Render(cut("     "+hiddenPartsWarn(it.Hidden), w)))
 			}

@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/amasok/yugao/internal/workspace"
@@ -72,7 +73,7 @@ func TestAttackGetStatusReviewsViewerTeamsAndHostileTeams(t *testing.T) {
 	if st.Reviews == nil || !st.Reviews.ViewerTeamsKnown || len(st.Reviews.PRs) != 1 {
 		t.Fatalf("reviews = %+v", st.Reviews)
 	}
-	if !reflect.DeepEqual(st.Reviews.PRs[0].ViewerTeams, []string{"octo/frontend"}) {
+	if !reflect.DeepEqual(st.Reviews.PRs[0].ViewerTeams, []termsafe.Text{"octo/frontend"}) {
 		t.Errorf("viewer_teams = %v", st.Reviews.PRs[0].ViewerTeams)
 	}
 	if strings.Contains(raw, "evil") {

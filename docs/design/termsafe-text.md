@@ -32,12 +32,19 @@
 - **描く所で通している所** (tui の `termsafe.String(x)`・`Visible(x)`): `x` が `Text` なら要らない二重。段 b で消す。
 - **エラーの文に入れる所** (`termsafe.String(err.Error())` など): 段 c。
 
+### 段 b で済んだこと
+
+- **readmodel**: `cross.go` (`CrossRow` の `Head`・`Base`・`Title`、`MinePR` の `Title`・`Head`・`Base`・`Worktree`、`OtherPR` の `Title`・`Author`・`Teams`・`ViewerTeams`)、`status_planned.go` (`PlannedRow` の `Branch`・`Worktree`・`Head`)、`status_reviews.go` (作り直す所を `Text` に)、`publish.go` (`PublishCommit.Subject`、`PublishPreview` の `Repo`・`Viewer`・`Remote`・`PushURL`・`Base`・`BaseRef`・`Head`・`Title`・`Body`・`BodyWithTask`、`PublishReviewer.Name`、`PushRun` の `Name`・`Value`・`Origin`、`PublishOp` の `Message`・`Warning`・`PRURL`・`Reviewers`、`SendResult.PRURL`)、`fastforward.go` (`FFCommit` の `Headline`・`Author`、`FFPreview` の `Repo`・`Branch`・`URL`・`Worktree`) を `Text` にした。登録の名前 (`Repo`・`Key`) は登録のキーなので `string` のまま。
+- **`string` のままにしたもの**: `approval.go` (TUI は描かない。`approval show` と Web が出す。段 c)、`results.go` (`NextAction`・`Warnings` はアプリ自身の文)、アプリ自身の文と外の文が混ざる `RepoNote.Text`・`CrossSyncNote.Text`・`CrossRepo.Reason`・`PlannedNote.Text`・`StatusReviews` の `DirectNote`・`TeamNote`・`FFGuide.Text`・`PublishReviewer.Why` (段 c で `i18n.Message` の出口と一緒に決める)。段 a・b の一覧にない readmodel のファイル (`respond.go`・`merge.go`・`review_send.go`・`webscreen.go` など) も `string` のまま。
+- **tui**: 文を描く関数 (`oneLine`・`fit`・`cut`・`spread`・`expandTabs`・`wrap`、Markdown の `mdLines`・`mdText`) は `[S ~string]` の汎用にして、`Text` をそのまま受ける。アプリ自身の語とつなぐ所は `oneLine(x)` で 1 行にしてから足す (`"◆ " + oneLine(c.Author)`)。外の文を string で受ける所 (まだ `Text` でない readmodel の型・入力・エージェントの答え) は `shown`・`shownVisible` (`render.go`) が、`Text` ならそのまま、それ以外は `termsafe.String`・`Visible` を通す。パス・ブランチを比べる所 (`threadPath`・`unresolvedIn`・`inWholeDiff`・プレビューの `path`・`isMarkdown`) は `Text` どうしで比べる。段 a の `string(x)` と、`Text` を描く前の `termsafe.String`・`Visible` は tui から消えた。ユースケースに返す値 (コメントのパス・承認の入力・入力欄の初めの文・URL の確かめ) は `x.String()` で、描く所ではない。
+- **型を合わせただけの所** (段 c で見直す): app (`PublishPreview`・`FFPreview` を作る所は `TextOf`・`VisibleText`、承認の入力 `ApproveInputOf` は `string(x)`)、cli (`oneLine` を汎用に、`status` の `string(x)`)、webui (`repoOf`)。`approval.go` の `vis`・`textOf` は `Text` も受ける汎用にした。
+
 ## 段
 
 | 段 | やること | 範囲 |
 |---|---|---|
 | a | `Text` 型と archtest。readmodel の `readmodel.go`・`github.go`・`board.go` の外から来た文を `Text` にする。作る側・使う側 (app・cli・mcpserver・tui) は型を合わせる最小限 (`string(x)`)。触った所の二重を消す | `internal/termsafe`・`internal/readmodel`・`internal/archtest` と、型を合わせた所 |
-| b | TUI の描画が `Text` だけを受けるようにする。tui の `string(x)` と、`Text` を描く前の `termsafe.String`・`Visible` を消す。描く関数の引数を `Text` にする。readmodel の残り (`cross.go`・`status_reviews.go`・`status_planned.go`・`publish.go`・`approval.go`・`fastforward.go`・`results.go`) のうち TUI が描くものを `Text` にする | `internal/tui`・`internal/readmodel` |
+| b (済) | TUI の描画が `Text` だけを受けるようにする。tui の `string(x)` と、`Text` を描く前の `termsafe.String`・`Visible` を消す。描く関数の引数を `Text` にする。readmodel の残り (`cross.go`・`status_reviews.go`・`status_planned.go`・`publish.go`・`approval.go`・`fastforward.go`・`results.go`) のうち TUI が描くものを `Text` にする | `internal/tui`・`internal/readmodel` |
 | c | CLI の出力とエラーの出口。`i18n.Message` に渡す引数と、`termsafe.String(err.Error())` を `Text` で受ける形にする。CLI の `string(x)` を消す。`NextAction`・`Note`・`Warnings` の型を決める | `internal/cli`・`internal/i18n`・`internal/app` のエラー・`internal/mcpserver` |
 
 段 a で `Text` にしなかった readmodel のファイル (上の段 b の一覧、`webscreen.go`・`merge.go` など) は、今は `string` に `termsafe` を通したまま。段 b・c で、描く所・出す所と一緒に替える。

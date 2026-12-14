@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on asking reviewers (openspec/changes/archive/2026-12-05-request-reviewers,
@@ -95,7 +96,7 @@ func TestAttackApprovePublishNotShown(t *testing.T) {
 	p := f.prepare(t)
 	by := map[string]readmodel.PublishReviewer{}
 	for _, r := range p.Reviewers {
-		by[strings.ToLower(r.Name)] = r
+		by[strings.ToLower(string(r.Name))] = r
 	}
 	for _, gray := range []string{"ghost", "liar"} {
 		if g := by[gray]; g.CanPick() || g.Why == "" || g.ID != "" {
@@ -118,7 +119,7 @@ func TestAttackApprovePublishNotShown(t *testing.T) {
 	}
 	idx := func(rs []readmodel.PublishReviewer, name string) int {
 		for i, r := range rs {
-			if strings.EqualFold(r.Name, name) {
+			if strings.EqualFold(string(r.Name), name) {
 				return i
 			}
 		}
@@ -207,7 +208,7 @@ func TestAttackApprovePublishTooMany(t *testing.T) {
 	f := newSendFix(t)
 	in := pubApproveInput(f.prepare(t))
 	for i := 0; i < 51; i++ {
-		in.Reviewers = append(in.Reviewers, readmodel.PublishReviewer{ID: fmt.Sprintf("U_x%d", i), Name: fmt.Sprintf("x%d", i), Selected: true})
+		in.Reviewers = append(in.Reviewers, readmodel.PublishReviewer{ID: fmt.Sprintf("U_x%d", i), Name: termsafe.Text(fmt.Sprintf("x%d", i)), Selected: true})
 	}
 	if _, err := f.publish.Approve(context.Background(), pubUser, in); err == nil {
 		t.Fatal("51 reviewers")
@@ -656,7 +657,7 @@ func TestAttackLookupNotFoundMixed(t *testing.T) {
 	p := f.prepare(t)
 	by := map[string]readmodel.PublishReviewer{}
 	for _, r := range p.Reviewers {
-		by[r.Name] = r
+		by[string(r.Name)] = r
 	}
 	if len(p.Reviewers) != 3 || !by["octocat"].CanPick() || !by["hubot"].CanPick() || by["ghost"].CanPick() || by["ghost"].Why == "" {
 		t.Fatalf("rows = %+v", p.Reviewers)
@@ -690,7 +691,7 @@ func TestAttackLookupTeamScopesMissing(t *testing.T) {
 	p := f.prepare(t)
 	by := map[string]readmodel.PublishReviewer{}
 	for _, r := range p.Reviewers {
-		by[r.Name] = r
+		by[string(r.Name)] = r
 	}
 	if !by["octocat"].CanPick() || by["octo/core"].CanPick() || by["octo/core"].Why == "" {
 		t.Fatalf("rows = %+v", p.Reviewers)

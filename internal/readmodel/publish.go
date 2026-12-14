@@ -8,36 +8,35 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/termsafe"
-	"github.com/amasok/yugao/internal/textfit"
 )
 
 // PublishCommit is a commit the push sends. Unreviewed: it came after the head the agent
 // last asked the user to review.
 type PublishCommit struct {
-	OID        string `json:"oid"`
-	Subject    string `json:"subject"`
-	Unreviewed bool   `json:"unreviewed"`
+	OID        string        `json:"oid"`
+	Subject    termsafe.Text `json:"subject"`
+	Unreviewed bool          `json:"unreviewed"`
 }
 
 // PublishPreview is what the confirmation screen shows (design.md 3.7): the values the
 // user approves, and what to know before.
 type PublishPreview struct {
 	ChangeID     string          `json:"change_id"`
-	Repo         string          `json:"repo"` // owner/name
+	Repo         termsafe.Text   `json:"repo"` // owner/name
 	RepoID       string          `json:"repo_id"`
-	Viewer       string          `json:"viewer"` // login
+	Viewer       termsafe.Text   `json:"viewer"` // login
 	ViewerID     string          `json:"viewer_id"`
-	Remote       string          `json:"remote"`
-	PushURL      string          `json:"push_url"`
+	Remote       termsafe.Text   `json:"remote"`
+	PushURL      termsafe.Text   `json:"push_url"`
 	RemoteHas    bool            `json:"remote_has_branch"` // the head branch is on the remote (the push moves it on)
 	RemoteOID    string          `json:"remote_oid,omitempty"`
-	Base         string          `json:"base"`
+	Base         termsafe.Text   `json:"base"`
 	BaseOID      string          `json:"base_oid"` // refs/remotes/<remote>/<base>
-	BaseRef      string          `json:"base_ref"` // <remote>/<base>
-	Head         string          `json:"head"`
+	BaseRef      termsafe.Text   `json:"base_ref"` // <remote>/<base>
+	Head         termsafe.Text   `json:"head"`
 	HeadOID      string          `json:"head_oid"`
-	Title        string          `json:"title"`
-	Body         string          `json:"body"`
+	Title        termsafe.Text   `json:"title"`
+	Body         termsafe.Text   `json:"body"`
 	Draft        bool            `json:"draft"`
 	Commits      []PublishCommit `json:"commits"`
 	Unresolved   int             `json:"unresolved"`
@@ -55,11 +54,11 @@ type PublishPreview struct {
 	// body with it, and TaskOff when it is left out to begin with (approving again an
 	// approval that had none). TaskNote says why there is no link ("" with no TaskLink: no
 	// line is shown).
-	TaskLink     string `json:"task_link,omitempty"`
-	TaskFrom     string `json:"task_from,omitempty"`
-	TaskNote     string `json:"task_note,omitempty"`
-	TaskOff      bool   `json:"task_off,omitempty"`
-	BodyWithTask string `json:"body_with_task,omitempty"`
+	TaskLink     string        `json:"task_link,omitempty"`
+	TaskFrom     string        `json:"task_from,omitempty"`
+	TaskNote     string        `json:"task_note,omitempty"`
+	TaskOff      bool          `json:"task_off,omitempty"`
+	BodyWithTask termsafe.Text `json:"body_with_task,omitempty"`
 
 	// Reviewers are who may be asked to review once the pull request is made
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2・9.1): the agent's proposals, the
@@ -79,11 +78,11 @@ const (
 // PublishReviewer is one user or team who may be asked to review: GitHub's node id and
 // name (a login, or "<org>/<slug>"), or why it cannot be asked.
 type PublishReviewer struct {
-	ID       string `json:"id,omitempty"`
-	Name     string `json:"name"`
-	Team     bool   `json:"team,omitempty"`
-	Source   string `json:"source"`
-	Selected bool   `json:"selected"`
+	ID       string        `json:"id,omitempty"`
+	Name     termsafe.Text `json:"name"`
+	Team     bool          `json:"team,omitempty"`
+	Source   string        `json:"source"`
+	Selected bool          `json:"selected"`
 	// Why it cannot be picked ("" when it can).
 	Why string `json:"why,omitempty"`
 }
@@ -93,13 +92,13 @@ func (r PublishReviewer) CanPick() bool { return r.ID != "" && r.Why == "" }
 
 // PushRun is a hook or a git setting that runs, or changes where git sends, on push.
 type PushRun struct {
-	Kind   string `json:"kind"` // hook, config
-	Name   string `json:"name"`
-	Value  string `json:"value"` // hidden for a setting that may hold a secret
-	Hidden bool   `json:"hidden,omitempty"`
-	Scope  string `json:"scope,omitempty"`
-	Origin string `json:"origin,omitempty"`
-	InRepo bool   `json:"in_repo"` // set in the repository (a sandboxed agent can change it)
+	Kind   string        `json:"kind"` // hook, config
+	Name   termsafe.Text `json:"name"`
+	Value  termsafe.Text `json:"value"` // hidden for a setting that may hold a secret
+	Hidden bool          `json:"hidden,omitempty"`
+	Scope  string        `json:"scope,omitempty"`
+	Origin termsafe.Text `json:"origin,omitempty"`
+	InRepo bool          `json:"in_repo"` // set in the repository (a sandboxed agent can change it)
 	// Usual is a value every clone has (the push remote's url as the push URL, its default
 	// fetch refspec) or an include set outside the repository: shown, not marked. Only how
 	// it is shown: it stays in the list and its digest (design.md 3.7).
@@ -154,9 +153,10 @@ func fromPushRun(r outbox.PushRun, home string) PushRun {
 	if r.Kind == outbox.RunConfig && proxyKeyRE.MatchString(r.Name) {
 		value = noProxyUserinfo(termsafe.Visible(r.Value))
 	}
-	p := PushRun{Kind: r.Kind, Name: textfit.Clip(noUserinfo(termsafe.Visible(tilde(r.Name, home))), MaxPushRunText),
-		Value: textfit.Clip(value, MaxPushRunText), Scope: termsafe.Visible(r.Scope),
-		Origin: textfit.Clip(noUserinfo(termsafe.Visible(tilde(r.Origin, home))), MaxPushRunText), InRepo: r.InRepo}
+	// Visible again after hiding: it changes nothing (only "***" was put in), and makes it a Text.
+	p := PushRun{Kind: r.Kind, Name: termsafe.VisibleText(noUserinfo(termsafe.Visible(tilde(r.Name, home)))).Clip(MaxPushRunText),
+		Value: termsafe.VisibleText(value).Clip(MaxPushRunText), Scope: termsafe.Visible(r.Scope),
+		Origin: termsafe.VisibleText(noUserinfo(termsafe.Visible(tilde(r.Origin, home)))).Clip(MaxPushRunText), InRepo: r.InRepo}
 	if r.Kind == outbox.RunConfig && secretKey(r.Name) {
 		p.Value, p.Hidden = "", true
 	}
@@ -239,19 +239,19 @@ func tilde(p, home string) string {
 
 // PublishOp is one operation of a change's latest approval, as the overview shows it.
 type PublishOp struct {
-	ID       string `json:"id"`
-	Approval string `json:"approval_kind"` // publish_pr, respond_pr
-	Kind     string `json:"kind"`
-	State    string `json:"state"`
-	Verify   bool   `json:"verify"`
-	Attempts int    `json:"attempts"`
-	Message  string `json:"message,omitempty"`
-	Warning  string `json:"warning,omitempty"`
-	PRNumber int    `json:"pr_number,omitempty"`
-	PRURL    string `json:"pr_url,omitempty"`
-	Draft    bool   `json:"draft,omitempty"`
+	ID       string        `json:"id"`
+	Approval string        `json:"approval_kind"` // publish_pr, respond_pr
+	Kind     string        `json:"kind"`
+	State    string        `json:"state"`
+	Verify   bool          `json:"verify"`
+	Attempts int           `json:"attempts"`
+	Message  termsafe.Text `json:"message,omitempty"`
+	Warning  termsafe.Text `json:"warning,omitempty"`
+	PRNumber int           `json:"pr_number,omitempty"`
+	PRURL    termsafe.Text `json:"pr_url,omitempty"`
+	Draft    bool          `json:"draft,omitempty"`
 	// Reviewers are who a review request asks (logins and "<org>/<slug>").
-	Reviewers []string `json:"reviewers,omitempty"`
+	Reviewers []termsafe.Text `json:"reviewers,omitempty"`
 }
 
 // FromOps shows the operations of an approval.
@@ -263,13 +263,13 @@ func FromOps(ops []outbox.Op) []PublishOp {
 			ak = outbox.ApprovalPublish
 		}
 		p := PublishOp{ID: o.ID, Approval: string(ak), Kind: string(o.Kind), State: string(o.State), Verify: o.Verify, Attempts: o.Attempts,
-			Message: termsafe.String(o.Result.Message), Warning: termsafe.String(o.Result.Warning),
-			PRNumber: o.Result.Number, PRURL: termsafe.String(o.Result.URL)}
+			Message: termsafe.TextOf(o.Result.Message), Warning: termsafe.TextOf(o.Result.Warning),
+			PRNumber: o.Result.Number, PRURL: termsafe.TextOf(o.Result.URL)}
 		if o.Create != nil {
 			p.Draft = o.Create.Draft
 		}
 		for _, n := range outbox.RequestNames(o) {
-			p.Reviewers = append(p.Reviewers, termsafe.String(n))
+			p.Reviewers = append(p.Reviewers, termsafe.TextOf(n))
 		}
 		out = append(out, p)
 	}
@@ -278,12 +278,12 @@ func FromOps(ops []outbox.Op) []PublishOp {
 
 // SendResult is what one send of the outbox did.
 type SendResult struct {
-	Sent     int    `json:"sent"`      // operations done
-	PRNumber int    `json:"pr_number"` // the pull request made (or found), 0 when none
-	PRURL    string `json:"pr_url,omitempty"`
-	PRFound  bool   `json:"pr_found,omitempty"` // the pull request was found and linked (an earlier send made it), not made now
-	Stopped  string `json:"stopped,omitempty"`  // why an operation did not go on (held, failed, waiting)
-	Busy     bool   `json:"busy,omitempty"`     // another process was sending
+	Sent     int           `json:"sent"`      // operations done
+	PRNumber int           `json:"pr_number"` // the pull request made (or found), 0 when none
+	PRURL    termsafe.Text `json:"pr_url,omitempty"`
+	PRFound  bool          `json:"pr_found,omitempty"` // the pull request was found and linked (an earlier send made it), not made now
+	Stopped  string        `json:"stopped,omitempty"`  // why an operation did not go on (held, failed, waiting)
+	Busy     bool          `json:"busy,omitempty"`     // another process was sending
 	// Responded are the changes whose approval to respond was sent through, and those whose
 	// approval to review had only replies and resolves (the TUI syncs them at once).
 	Responded []string `json:"responded,omitempty"`

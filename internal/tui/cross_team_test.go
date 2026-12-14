@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Normal tests for team subheadings in the cross-repo view (openspec/changes/archive/2026-12-10-cross-organize/design.md 5 章).
@@ -39,8 +40,8 @@ func teamModel(opt CrossOptions) *CrossModel {
 				Title:       "Tune pool size",
 				Author:      "bob",
 				Ask:         "team",
-				Teams:       []string{"acme/backend"},
-				ViewerTeams: []string{"acme/backend"},
+				Teams:       []termsafe.Text{"acme/backend"},
+				ViewerTeams: []termsafe.Text{"acme/backend"},
 				TeamsKnown:  true,
 				UpdatedAt:   now,
 			},
@@ -50,8 +51,8 @@ func teamModel(opt CrossOptions) *CrossModel {
 				Title:       "Add dark mode",
 				Author:      "carol",
 				Ask:         "team",
-				Teams:       []string{"acme/frontend", "acme/backend", "acme/ops"},
-				ViewerTeams: []string{"acme/frontend", "acme/backend"},
+				Teams:       []termsafe.Text{"acme/frontend", "acme/backend", "acme/ops"},
+				ViewerTeams: []termsafe.Text{"acme/frontend", "acme/backend"},
 				TeamsKnown:  true,
 				UpdatedAt:   now.Add(-time.Hour),
 			},
@@ -61,7 +62,7 @@ func teamModel(opt CrossOptions) *CrossModel {
 				Title:       "Bump terraform",
 				Author:      "dave",
 				Ask:         "team",
-				Teams:       []string{"acme/other"},
+				Teams:       []termsafe.Text{"acme/other"},
 				ViewerTeams: nil,
 				TeamsKnown:  true,
 				UpdatedAt:   now.Add(-2 * time.Hour),
@@ -209,7 +210,7 @@ func TestCrossTeamSubheadingsUnknownOwnerAndTeamUnsure(t *testing.T) {
 			Title:      "SSO fix",
 			Author:     "eve",
 			Ask:        "team",
-			Teams:      []string{"beta/core", "beta/sec"},
+			Teams:      []termsafe.Text{"beta/core", "beta/sec"},
 			TeamsKnown: false,
 			UpdatedAt:  c.opt.Now(),
 		},
@@ -283,8 +284,8 @@ func TestCrossTeamSubheadingsRereadPrunesFoldedState(t *testing.T) {
 			Title:       "New team PR",
 			Author:      "grace",
 			Ask:         "team",
-			Teams:       []string{"acme/new"},
-			ViewerTeams: []string{"acme/new"},
+			Teams:       []termsafe.Text{"acme/new"},
+			ViewerTeams: []termsafe.Text{"acme/new"},
 			TeamsKnown:  true,
 			UpdatedAt:   c.opt.Now(),
 		},
@@ -312,8 +313,8 @@ func TestCrossTeamSubheadingsRereadPrunesFoldedState(t *testing.T) {
 		Title:       "Add dark mode",
 		Author:      "carol",
 		Ask:         "team",
-		Teams:       []string{"acme/frontend"},
-		ViewerTeams: []string{"acme/frontend"},
+		Teams:       []termsafe.Text{"acme/frontend"},
+		ViewerTeams: []termsafe.Text{"acme/frontend"},
 		TeamsKnown:  true,
 		UpdatedAt:   c.opt.Now(),
 	})

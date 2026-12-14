@@ -134,7 +134,7 @@ func TestAttackLsRemoteIgnoresRepositorySettings(t *testing.T) {
 	}
 	found := false
 	for _, r := range p.PushRuns {
-		found = found || strings.Contains(r.Name, "insteadof")
+		found = found || strings.Contains(string(r.Name), "insteadof")
 	}
 	if !found {
 		t.Error("the setting is not on the screen")

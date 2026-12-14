@@ -57,22 +57,22 @@ func TestPlannedStartAttackLongBranch(t *testing.T) {
 	if n := len([]rune(row.Branch)); n > readmodel.MaxPlannedBranch {
 		t.Errorf("shown branch has %d characters", n)
 	}
-	if row.Head != long {
+	if string(row.Head) != long {
 		t.Fatalf("head = %q", row.Head)
 	}
 	if b, _ := json.Marshal(row); strings.Contains(string(b), "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") {
 		t.Errorf("the whole branch is in the JSON: %s", b)
 	}
 	// The cut branch is not a worktree's branch.
-	if _, err := cs.OpenPlanned(ctx, f.repo.Dir, row.Worktree, row.Branch, false); !errors.Is(err, app.ErrBranchChanged) {
+	if _, err := cs.OpenPlanned(ctx, f.repo.Dir, string(row.Worktree), string(row.Branch), false); !errors.Is(err, app.ErrBranchChanged) {
 		t.Errorf("cut branch: err = %v", err)
 	}
-	s, err := cs.OpenPlanned(ctx, f.repo.Dir, row.Worktree, row.Head, false)
+	s, err := cs.OpenPlanned(ctx, f.repo.Dir, string(row.Worktree), string(row.Head), false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	c, err := s.Review.StartReview(ctx, actor.UserTUI, app.StartInput{Head: row.Head, Title: row.Head})
+	c, err := s.Review.StartReview(ctx, actor.UserTUI, app.StartInput{Head: string(row.Head), Title: string(row.Head)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -68,16 +68,16 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 		return l, err
 	}
 	out := readmodel.PublishPreview{
-		ChangeID: string(c.ID), Repo: termsafe.String(m.Repo()),
-		Remote: m.Remote, PushURL: termsafe.String(cur.PushURL),
-		Base: c.BaseBranch, BaseOID: cur.BaseOID, BaseRef: m.Remote + "/" + c.BaseBranch,
-		Head: c.HeadBranch, HeadOID: cur.HeadOID, Title: termsafe.String(c.Title), Body: termsafe.String(c.Body),
+		ChangeID: string(c.ID), Repo: termsafe.TextOf(m.Repo()),
+		Remote: termsafe.TextOf(m.Remote), PushURL: termsafe.TextOf(cur.PushURL),
+		Base: termsafe.TextOf(c.BaseBranch), BaseOID: cur.BaseOID, BaseRef: termsafe.TextOf(m.Remote + "/" + c.BaseBranch),
+		Head: termsafe.TextOf(c.HeadBranch), HeadOID: cur.HeadOID, Title: termsafe.TextOf(c.Title), Body: termsafe.TextOf(c.Body),
 		Commits: []readmodel.PublishCommit{}, Warnings: []string{}, Reapprove: again, PushRunsOf: cur.PushRuns,
 	}
 	link, note, where := p.taskLink(ctx, c)
 	out.TaskLink, out.TaskNote, out.TaskFrom = link, note, where
 	if link != "" {
-		out.BodyWithTask = termsafe.String(outbox.WithTaskLink(i18n.Default(), c.Body, link))
+		out.BodyWithTask = termsafe.TextOf(outbox.WithTaskLink(i18n.Default(), c.Body, link))
 	}
 	cur.TaskLink = link
 	out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home, m.Remote, cur.PushURL)
@@ -133,7 +133,7 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 		if u {
 			out.Unreviewed++
 		}
-		out.Commits = append(out.Commits, readmodel.PublishCommit{OID: x.OID, Subject: termsafe.String(x.Subject), Unreviewed: u})
+		out.Commits = append(out.Commits, readmodel.PublishCommit{OID: x.OID, Subject: termsafe.TextOf(x.Subject), Unreviewed: u})
 	}
 	if err := p.store.View(ctx, func(tx ReadTx) error {
 		v, err := loadView(tx, c)

@@ -58,7 +58,7 @@ func TestAttackSendStopsOnAnotherRowsBadSignature(t *testing.T) {
 	}
 	held := false
 	for _, o := range f.ops(t) {
-		if o.Kind == string(outbox.KindCreatePR) && o.State == "held" && o.Message == outbox.ErrBadSignature.Error() {
+		if o.Kind == string(outbox.KindCreatePR) && o.State == "held" && string(o.Message) == outbox.ErrBadSignature.Error() {
 			held = true
 		}
 	}
@@ -162,7 +162,7 @@ func TestAttackSendHoldsWithTheCause(t *testing.T) {
 				t.Errorf("something was sent or looked for: writes %d", f.remote.writes())
 			}
 			ops := f.ops(t)
-			if len(ops) == 0 || ops[0].State != "held" || ops[0].Message != tc.want {
+			if len(ops) == 0 || ops[0].State != "held" || string(ops[0].Message) != tc.want {
 				t.Errorf("ops = %+v, want the push held with %q", ops, tc.want)
 			}
 		})

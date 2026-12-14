@@ -80,7 +80,7 @@ func (l *listView) rows(m *Model) []listRow {
 	items := make([]readmodel.BoardItem, 0, len(m.board))
 	f := strings.ToLower(l.filter)
 	for _, it := range m.board {
-		if f != "" && !strings.Contains(strings.ToLower(string(it.Head)+" "+string(it.Base)+" "+string(it.Title)), f) {
+		if f != "" && !strings.Contains(strings.ToLower(it.Head.String()+" "+it.Base.String()+" "+it.Title.String()), f) {
 			continue
 		}
 		items = append(items, it)
@@ -256,7 +256,7 @@ func (*listView) title(m *Model) string {
 	user, agent := 0, 0
 	for _, it := range m.board {
 		if repo == "" {
-			repo = string(it.Repo)
+			repo = oneLine(it.Repo)
 		}
 		switch group(it) {
 		case 0:
@@ -342,15 +342,15 @@ func (l *listView) line(m *Model, r listRow, now time.Time, w int) string {
 			counts += "  下書き " + itoa(it.Drafts)
 		}
 	}
-	branch := string(it.Head) + " → " + string(it.Base)
+	branch := oneLine(it.Head) + " → " + oneLine(it.Base)
 	if isTheirs(*it) && group(*it) != 3 {
 		// ○ PR #34 octocat  Fix parser  (another person's: its author's words, shown only)
 		author := "?"
 		if it.GH != nil && it.GH.Author != "" {
-			author = string(it.GH.Author)
+			author = oneLine(it.GH.Author)
 		}
-		who = "○ PR #" + itoa(it.PRNumber) + " " + termsafe.Visible(author)
-		branch = string(it.Title)
+		who = "○ PR #" + itoa(it.PRNumber) + " " + author
+		branch = oneLine(it.Title)
 		counts = "未解決 " + itoa(it.Unresolved)
 		if it.GH != nil && it.GH.Awaiting > 0 {
 			// Someone answered the viewer's threads (design-review.md 4.1).

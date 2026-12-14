@@ -28,7 +28,7 @@ type (
 	// plannedStartedMsg is the review of a planned branch started (or not) in the screen
 	// gone into.
 	plannedStartedMsg struct {
-		head string
+		head termsafe.Text
 		id   string
 		err  error
 	}
@@ -316,14 +316,14 @@ func (c *CrossModel) renderPlace() string {
 // startPlanned starts the review of the planned branch head in the screen gone into
 // (design.md 4.2 の 4, user:tui), titled head, and opens its overview: a live change of
 // head already is opened instead.
-func (m *Model) startPlanned(head string) tea.Cmd {
+func (m *Model) startPlanned(head termsafe.Text) tea.Cmd {
 	rv := m.opt.Review
 	if rv == nil {
 		return nil
 	}
-	m.setStatus(termsafe.Visible(head) + " のレビューを始めています…")
+	m.setStatus(oneLine(head) + " のレビューを始めています…")
 	return m.track(func() tea.Msg {
-		c, err := rv.StartReview(m.ctx, me, app.StartInput{Head: head, Title: head})
+		c, err := rv.StartReview(m.ctx, me, app.StartInput{Head: head.String(), Title: head.String()})
 		return plannedStartedMsg{head: head, id: string(c.ID), err: err}
 	})
 }
@@ -332,12 +332,12 @@ func (m *Model) gotPlannedStarted(msg plannedStartedMsg) tea.Cmd {
 	var ex *app.ExistsError
 	switch {
 	case errors.As(msg.err, &ex):
-		m.setStatus(termsafe.Visible(msg.head) + " は既に始めています")
+		m.setStatus(oneLine(msg.head) + " は既に始めています")
 		return tea.Batch(m.loadBoard(), m.open(ex.ID))
 	case msg.err != nil:
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	m.setStatus(termsafe.Visible(msg.head) + " のレビューを始めました")
+	m.setStatus(oneLine(msg.head) + " のレビューを始めました")
 	return tea.Batch(m.loadBoard(), m.open(msg.id))
 }

@@ -139,7 +139,7 @@ func TestPendingGoneBeforeTheReply(t *testing.T) {
 	}
 	held := false
 	for _, o := range f.ops(t) {
-		if o.Kind == string(outbox.KindReply) && o.State == "held" && strings.Contains(o.Message, "下書きのレビューがなくなりました") {
+		if o.Kind == string(outbox.KindReply) && o.State == "held" && strings.Contains(string(o.Message), "下書きのレビューがなくなりました") {
 			held = true
 		}
 	}
@@ -272,7 +272,7 @@ func TestPendingReviewBodyNotOverAnother(t *testing.T) {
 	}
 	held := false
 	for _, o := range f.ops(t) {
-		if o.Kind == string(outbox.KindReviewBody) && o.State == "held" && strings.Contains(o.Message, "本文があります") {
+		if o.Kind == string(outbox.KindReviewBody) && o.State == "held" && strings.Contains(string(o.Message), "本文があります") {
 			held = true
 		}
 	}

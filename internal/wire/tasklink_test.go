@@ -44,7 +44,7 @@ func TestTaskLinkInTheBody(t *testing.T) {
 	p := f.prepare(t)
 	link := "https://app.asana.com/0/0/" + taskGID
 	if p.TaskLink != link || p.TaskNote != "" || p.TaskFrom != ".asana.json" || p.Body != "a.go の 2 行目" ||
-		p.BodyWithTask != "a.go の 2 行目\n\nAsana のタスク: "+link {
+		string(p.BodyWithTask) != "a.go の 2 行目\n\nAsana のタスク: "+link {
 		t.Fatalf("preview = %+v", p)
 	}
 	in := approveInput(p)

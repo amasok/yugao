@@ -103,7 +103,7 @@ func (h *fakeHub) publish(id string) {
 		c.ov.Outbox = []readmodel.PublishOp{
 			{ID: fakeID("op_"), Approval: string(outbox.ApprovalPublish), Kind: string(outbox.KindPush), State: string(outbox.Done)},
 			{ID: fakeID("op_"), Approval: string(outbox.ApprovalPublish), Kind: string(outbox.KindCreatePR), State: string(outbox.Done),
-				PRNumber: n, PRURL: prURL(n)},
+				PRNumber: n, PRURL: termsafe.Text(prURL(n))},
 		}
 		c.ov.OutboxFingerprint = fakeID("fp_")
 		c.ov.GH = &readmodel.GHBoard{}
@@ -124,7 +124,7 @@ func (h *fakeHub) suggest(id, headline, author string) string {
 	defer h.q.mu.Unlock()
 	oid := fmt.Sprintf("%040d", fakeIDs.Add(1))
 	pr := h.prs[id]
-	pr.remote = append([]readmodel.FFCommit{{OID: oid, Headline: headline, Author: author}}, pr.remote...)
+	pr.remote = append([]readmodel.FFCommit{{OID: oid, Headline: termsafe.Text(headline), Author: termsafe.Text(author)}}, pr.remote...)
 	return oid
 }
 
@@ -518,7 +518,7 @@ func (p *fakePublish) Send(context.Context) (readmodel.SendResult, error) {
 				p.h.merges = append(p.h.merges, fakegithub.Merge{PRID: m.PRNodeID, HeadOID: m.HeadOID, Method: m.Method})
 				if pr.data.MergeRefusal != "" {
 					msg := termsafe.String("GitHub に断られました: github: HTTP 200: " + pr.data.MergeRefusal)
-					c.ov.Outbox[i].State, c.ov.Outbox[i].Message = string(outbox.Failed), msg
+					c.ov.Outbox[i].State, c.ov.Outbox[i].Message = string(outbox.Failed), termsafe.Text(msg)
 					res.Stopped = msg
 					return nil
 				}
@@ -564,9 +564,9 @@ func (f *fakeForward) PrepareFastForward(_ context.Context, by actor.Actor, id s
 	if len(pr.remote) == 0 {
 		return readmodel.FFPreview{}, errors.New("fakeForward: nothing on GitHub to take in")
 	}
-	pv := readmodel.FFPreview{ChangeID: id, Repo: fakeRepo, PRNumber: pr.number, Branch: string(c.ov.Head), LocalOID: c.ov.HeadOID,
+	pv := readmodel.FFPreview{ChangeID: id, Repo: fakeRepo, PRNumber: pr.number, Branch: termsafe.Text(c.ov.Head), LocalOID: c.ov.HeadOID,
 		RemoteOID: pr.remote[0].OID, Commits: slices.Clone(pr.remote), URL: "https://github.com/" + fakeRepo + ".git",
-		Worktree: f.h.worktree, CheckedOut: true, Runs: []readmodel.FFRun{}}
+		Worktree: termsafe.Text(f.h.worktree), CheckedOut: true, Runs: []readmodel.FFRun{}}
 	if pr.dirty {
 		pv.Guide = f.guide()
 	}

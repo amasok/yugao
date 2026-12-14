@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // oneLine: each of "\n", "\r", "\t" and "\r\n" becomes one space; nothing else changes.
@@ -35,8 +36,8 @@ func TestAttackWriteReviewsRowsAreSingleLines(t *testing.T) {
 	for i, ask := range []string{"direct", "team", "none"} {
 		for _, sep := range []string{"\n", "\r", "\t", "\r\n", "\n\n\n"} {
 			prs = append(prs, readmodel.ReviewPR{OtherPR: readmodel.OtherPR{
-				Repo: "o" + sep + "r", Number: i + 1, Title: "t" + sep + "t", Author: "a" + sep + "a",
-				Ask: ask, Teams: []string{"x" + sep + "y"},
+				Repo: "o" + sep + "r", Number: i + 1, Title: termsafe.Text("t" + sep + "t"), Author: termsafe.Text("a" + sep + "a"),
+				Ask: ask, Teams: []termsafe.Text{termsafe.Text("x" + sep + "y")},
 			}})
 		}
 	}

@@ -40,7 +40,7 @@ func TestStatusPlannedAttackUnregisteredRecord(t *testing.T) {
 		t.Error("a yugao folder in the other repository")
 	}
 	for _, r := range st.Planned.Rows {
-		if strings.Contains(r.Worktree, outside.Dir) || filepath.IsAbs(r.Worktree) {
+		if strings.Contains(string(r.Worktree), outside.Dir) || filepath.IsAbs(string(r.Worktree)) {
 			t.Errorf("an absolute path in a row: %+v", r)
 		}
 	}

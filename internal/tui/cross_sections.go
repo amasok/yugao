@@ -422,7 +422,8 @@ func planTeamSubheadings(prs []readmodel.OtherPR) teamPlan {
 			src = p.ViewerTeams
 		}
 		seen := map[string]bool{}
-		for _, t := range src {
+		for _, x := range src {
+			t := x.String() // a key of the sections (validTeamHeading checks its form)
 			if !validTeamHeading(t) || seen[t] {
 				continue
 			}

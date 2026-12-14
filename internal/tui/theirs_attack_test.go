@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -54,7 +55,9 @@ func TestAttackEnterOtherOfNoGitHubIsRefused(t *testing.T) {
 }
 
 func otherRow(repo string, n int, author, title string) crossItem {
-	return crossItem{kind: itemOther, repo: repo, pr: &readmodel.OtherPR{Repo: repo, Number: n, Author: author, Title: title}}
+	// Made as app makes it (readmodel.OtherPROf): the TUI draws the Texts as they are (#155 段 b).
+	pr := readmodel.OtherPROf(repo, review.OtherPR{Repo: repo, Number: n, Author: author, Title: title})
+	return crossItem{kind: itemOther, repo: repo, pr: &pr}
 }
 
 func runTheirsCmd(cmd tea.Cmd) tea.Msg {

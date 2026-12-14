@@ -33,13 +33,13 @@ const noLineComment = "差分と重ならないブロックには行のコメン
 // where it was left when it shows the same file; another file, or another change, clears it
 // in place (the pointer stays, so that every preview screen on the stack is this one).
 type previewView struct {
-	path        string // the file ("" before a preview is opened)
-	pathAltered bool   // the path is shown other than it is (readmodel)
-	seq         int    // numbers the reads, so that an older one is dropped
-	loading     bool   // a read runs
-	loadedFor   string // the diff's head when the last read started
-	retries     int    // reads again because the head moved while reading
-	wantLine    int    // the head's line to put the cursor on once the file is read
+	path        termsafe.Text // the file ("" before a preview is opened)
+	pathAltered bool          // the path is shown other than it is (readmodel)
+	seq         int           // numbers the reads, so that an older one is dropped
+	loading     bool          // a read runs
+	loadedFor   string        // the diff's head when the last read started
+	retries     int           // reads again because the head moved while reading
+	wantLine    int           // the head's line to put the cursor on once the file is read
 
 	headOID string // the head the file was read at
 	doc     *mdrender.Doc
@@ -120,15 +120,15 @@ type leftPlace struct {
 
 type previewMsg struct {
 	seq  int
-	path string
+	path termsafe.Text
 	head string
 	doc  *mdrender.Doc
 	err  error
 }
 
 // isMarkdown reports whether p is a Markdown file by its name.
-func isMarkdown(p string) bool {
-	switch strings.ToLower(path.Ext(p)) {
+func isMarkdown(p termsafe.Text) bool {
+	switch strings.ToLower(path.Ext(p.String())) {
 	case ".md", ".markdown":
 		return true
 	}
@@ -146,7 +146,7 @@ func (m *Model) openPreview() tea.Cmd {
 		// The preview's marks are the whole change's hunks.
 		m.setStatus("プレビューは範囲が全体のときだけです (R で切り替え)")
 		return nil
-	case !isMarkdown(string(f.Path)):
+	case !isMarkdown(f.Path):
 		m.setStatus("Markdown のファイル (.md・.markdown) のときだけプレビューできます")
 		return nil
 	case f.Status == "deleted":
@@ -162,10 +162,10 @@ func (m *Model) openPreview() tea.Cmd {
 	}
 	var cmd tea.Cmd
 	p := m.pview
-	if p.path != string(f.Path) || (p.err != "" && !p.loading) ||
+	if p.path != f.Path || (p.err != "" && !p.loading) ||
 		(!p.loading && m.diff != nil && p.loadedFor != m.diff.HeadOID) {
 		p.clear()
-		p.path, p.pathAltered = string(f.Path), f.PathAltered
+		p.path, p.pathAltered = f.Path, f.PathAltered
 		cmd = m.loadPreview()
 	}
 	p.thread = ""
@@ -191,7 +191,7 @@ func (m *Model) loadPreview() tea.Cmd {
 	}
 	seq, file, id, q, ctx := p.seq, p.path, m.changeID, m.opt.Query, m.ctx
 	return func() tea.Msg {
-		fc, err := q.File(ctx, id, file, mdrender.MaxFileBytes)
+		fc, err := q.File(ctx, id, file.String(), mdrender.MaxFileBytes)
 		if err != nil {
 			return previewMsg{seq: seq, path: file, err: err}
 		}
@@ -359,7 +359,7 @@ func (m *Model) previewFile() *readmodel.DiffFile {
 		return nil
 	}
 	for i := range m.diff.Files {
-		if string(m.diff.Files[i].Path) == m.pview.path {
+		if m.diff.Files[i].Path == m.pview.path {
 			return &m.diff.Files[i]
 		}
 	}
@@ -571,9 +571,9 @@ func (p *previewView) title(m *Model) string {
 	w := max(m.width, 20)
 	head := ""
 	if m.ov != nil {
-		head = string(m.ov.Head) + " → " + string(m.ov.Base)
+		head = oneLine(m.ov.Head) + " → " + oneLine(m.ov.Base)
 	}
-	right := p.path + "  プレビュー"
+	right := oneLine(p.path) + "  プレビュー"
 	if p.headOID != "" {
 		right += " (head " + shortOID(p.headOID) + ")"
 	}
@@ -774,7 +774,7 @@ func (p *previewView) backToDiff(m *Model) {
 		return
 	}
 	for i, f := range m.diff.Files {
-		if string(f.Path) == p.path && i != m.dview.file {
+		if f.Path == p.path && i != m.dview.file {
 			m.gotoFile(i)
 			break
 		}
@@ -832,6 +832,6 @@ func (p *previewView) openComment(m *Model) tea.Cmd {
 	if bm.start != bm.line {
 		where = itoa(bm.start) + "〜" + itoa(bm.line) + " 行"
 	}
-	return m.openInput(inputState{kind: inLine, title: p.path + " の " + where + " (RIGHT) に付けます",
-		target: app.CommentInput{Change: m.ov.ID, Path: p.path, Side: "RIGHT", StartLine: bm.start, Line: bm.line, HeadOID: m.diff.HeadOID}})
+	return m.openInput(inputState{kind: inLine, title: oneLine(p.path) + " の " + where + " (RIGHT) に付けます",
+		target: app.CommentInput{Change: m.ov.ID, Path: p.path.String(), Side: "RIGHT", StartLine: bm.start, Line: bm.line, HeadOID: m.diff.HeadOID}})
 }

@@ -137,7 +137,7 @@ func TestAttackResolveRefusedWhenFirstCommentDeletedBeforeSend(t *testing.T) {
 		}
 	}
 	ops := w.reviewOps(t, w.id)
-	if len(ops) != 1 || ops[0].State != "failed" || ops[0].Message != review.ErrStarterUnknown.Error() {
+	if len(ops) != 1 || ops[0].State != "failed" || string(ops[0].Message) != review.ErrStarterUnknown.Error() {
 		t.Fatalf("ops = %+v", ops)
 	}
 }
@@ -227,7 +227,7 @@ func TestAttackRespondResolveRefusedWhenFirstCommentDeletedBeforeSend(t *testing
 	}
 	refused := false
 	for _, o := range ov.Outbox {
-		refused = refused || o.Kind == "resolve_thread" && o.State == "failed" && o.Message == review.ErrStarterUnknown.Error()
+		refused = refused || o.Kind == "resolve_thread" && o.State == "failed" && string(o.Message) == review.ErrStarterUnknown.Error()
 	}
 	if !refused {
 		t.Fatalf("outbox = %+v", ov.Outbox)

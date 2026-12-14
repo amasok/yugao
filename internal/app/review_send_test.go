@@ -288,7 +288,7 @@ func TestReviewHeldWhenAPendingAppears(t *testing.T) {
 	}
 	held := false
 	for _, o := range w.reviewOps(t, id) {
-		if o.State == "held" && strings.Contains(o.Message, "下書きのレビューがあります") {
+		if o.State == "held" && strings.Contains(string(o.Message), "下書きのレビューがあります") {
 			held = true
 		}
 	}

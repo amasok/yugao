@@ -452,7 +452,7 @@ func previewOf(t *testing.T, src string, f readmodel.DiffFile, ths ...readmodel.
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.pview = &previewView{path: string(f.Path), doc: doc}
+	m.pview = &previewView{path: termsafe.Text(f.Path), doc: doc}
 	m.pushView(m.pview)
 	return m, screenOf(m)
 }

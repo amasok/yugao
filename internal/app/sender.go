@@ -683,7 +683,7 @@ func finishCreate(p *sender, _ context.Context, tx Tx, _, cur outbox.Op, r outbo
 		} else {
 			_ = p.signer.Revoke(cur.ApprovalID)
 		}
-		res.PRNumber, res.PRURL, res.PRFound = cur.Result.Number, termsafe.String(cur.Result.URL), r.Found
+		res.PRNumber, res.PRURL, res.PRFound = cur.Result.Number, termsafe.TextOf(cur.Result.URL), r.Found
 	}, nil
 }
 

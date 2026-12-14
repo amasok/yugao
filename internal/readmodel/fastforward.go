@@ -11,9 +11,9 @@ import (
 
 // FFCommit is a commit only GitHub's branch has, as the fast-forward's screen lists it.
 type FFCommit struct {
-	OID      string `json:"oid"`
-	Headline string `json:"headline"`
-	Author   string `json:"author"` // GitHub's login, "" when the commit's author is no GitHub user
+	OID      string        `json:"oid"`
+	Headline termsafe.Text `json:"headline"`
+	Author   termsafe.Text `json:"author"` // GitHub's login, "" when the commit's author is no GitHub user
 }
 
 // FFRun is a setting the fast-forward shows (design.md 5.7 の 3): a PushRun and how the
@@ -26,21 +26,21 @@ type FFRun struct {
 // FFPreview is the fast-forward's confirmation screen (design.md 5.7), or, when it cannot
 // be done, why and what to do by hand (Guide).
 type FFPreview struct {
-	ChangeID   string     `json:"change_id"`
-	Repo       string     `json:"repo"` // owner/name of the PR's signed link
-	PRNumber   int        `json:"pr_number"`
-	Branch     string     `json:"branch"`
-	LocalOID   string     `json:"local_oid"`
-	RemoteOID  string     `json:"remote_oid"`
-	Commits    []FFCommit `json:"commits"` // newest first
-	More       int        `json:"more,omitempty"`
-	URL        string     `json:"url"`
-	Worktree   string     `json:"worktree,omitempty"` // where the branch is checked out (~ for the home folder)
-	CheckedOut bool       `json:"checked_out"`
-	Runs       []FFRun    `json:"runs"`
-	MoreRuns   int        `json:"more_runs,omitempty"`
-	Guide      *FFGuide   `json:"guide,omitempty"`
-	Reopened   bool       `json:"reopened,omitempty"` // opened again because the settings changed
+	ChangeID   string        `json:"change_id"`
+	Repo       termsafe.Text `json:"repo"` // owner/name of the PR's signed link
+	PRNumber   int           `json:"pr_number"`
+	Branch     termsafe.Text `json:"branch"`
+	LocalOID   string        `json:"local_oid"`
+	RemoteOID  string        `json:"remote_oid"`
+	Commits    []FFCommit    `json:"commits"` // newest first
+	More       int           `json:"more,omitempty"`
+	URL        termsafe.Text `json:"url"`
+	Worktree   termsafe.Text `json:"worktree,omitempty"` // where the branch is checked out (~ for the home folder)
+	CheckedOut bool          `json:"checked_out"`
+	Runs       []FFRun       `json:"runs"`
+	MoreRuns   int           `json:"more_runs,omitempty"`
+	Guide      *FFGuide      `json:"guide,omitempty"`
+	Reopened   bool          `json:"reopened,omitempty"` // opened again because the settings changed
 	// Request is what the approval runs with (the screen's memory, never the store's).
 	Request outbox.FFRequest `json:"-"`
 }

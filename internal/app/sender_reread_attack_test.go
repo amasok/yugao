@@ -103,7 +103,7 @@ func TestAttackSendReadsTheRowsAgainAfterDrain(t *testing.T) {
 			}
 			var held bool
 			for _, o := range f.ops(t) {
-				if o.Kind == string(outbox.KindPush) && o.State == string(outbox.Held) && o.Message == outbox.ErrBadSignature.Error() {
+				if o.Kind == string(outbox.KindPush) && o.State == string(outbox.Held) && string(o.Message) == outbox.ErrBadSignature.Error() {
 					held = true
 				}
 			}

@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
@@ -34,7 +35,7 @@ func hookRun(t *testing.T, runs []readmodel.PushRun) string {
 	t.Helper()
 	for _, r := range runs {
 		if r.Kind == outbox.RunHook {
-			return r.Name
+			return string(r.Name)
 		}
 	}
 	t.Fatalf("no hook among the push runs: %+v", runs)
@@ -87,7 +88,7 @@ func TestApprovalAndPublishHomeFromTheEnv(t *testing.T) {
 		}
 		var runs []readmodel.PushRun
 		for _, r := range sc.Push.PushRuns {
-			runs = append(runs, readmodel.PushRun{Kind: r.Kind, Name: r.Path})
+			runs = append(runs, readmodel.PushRun{Kind: r.Kind, Name: termsafe.Text(r.Path)})
 		}
 		return hookRun(t, runs)
 	}

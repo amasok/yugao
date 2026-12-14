@@ -294,7 +294,7 @@ func (p approvalLocal) pushedCommits(ctx context.Context, c review.Change, from,
 		if u {
 			out.Unreviewed++
 		}
-		out.Commits = append(out.Commits, readmodel.PublishCommit{OID: x.OID, Subject: termsafe.String(x.Subject), Unreviewed: u})
+		out.Commits = append(out.Commits, readmodel.PublishCommit{OID: x.OID, Subject: termsafe.TextOf(x.Subject), Unreviewed: u})
 	}
 	return nil
 }

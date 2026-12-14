@@ -70,16 +70,16 @@ func TestApprovalShowPublish(t *testing.T) {
 	}
 	s := screenOf(t, a, readmodel.ScreenPublish)
 	pv := f.prepare(t)
-	if !s.Opens || s.TUIKey != "P" || s.CheckedOnGitHub == nil || *s.CheckedOnGitHub || s.Repo != pv.Repo || s.Push == nil {
+	if !s.Opens || s.TUIKey != "P" || s.CheckedOnGitHub == nil || *s.CheckedOnGitHub || s.Repo != string(pv.Repo) || s.Push == nil {
 		t.Fatalf("screen = %+v", s)
 	}
 	p := s.Push
-	if p.HeadOID != pv.HeadOID || p.BaseOID != pv.BaseOID || p.Head != pv.Head || p.Base != pv.Base || p.PushURL != pv.PushURL ||
+	if p.HeadOID != pv.HeadOID || p.BaseOID != pv.BaseOID || p.Head != string(pv.Head) || p.Base != string(pv.Base) || p.PushURL != string(pv.PushURL) ||
 		len(p.Commits) != len(pv.Commits) || p.Commits[0].OID != pv.Commits[0].OID {
 		t.Errorf("push = %+v, preview %+v", p, pv)
 	}
 	create := sendOf(s, "create_pr")
-	if create == nil || create.Text == nil || create.Text.Title != pv.Title || create.Text.Body != pv.Body ||
+	if create == nil || create.Text == nil || create.Text.Title != string(pv.Title) || create.Text.Body != string(pv.Body) ||
 		create.AuthorKind != "unknown" || create.External == nil || *create.External {
 		t.Errorf("create = %+v", create)
 	}

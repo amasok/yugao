@@ -31,11 +31,11 @@ func TestAttackPublishRequestOutsiderFails(t *testing.T) {
 		t.Fatalf("send = %+v", r)
 	}
 	o := f.requestOp(t)
-	if o.State != "failed" || !strings.Contains(o.Message, "@octocat は協力者でないため、GitHub が依頼を受け付けませんでした") {
+	if o.State != "failed" || !strings.Contains(string(o.Message), "@octocat は協力者でないため、GitHub が依頼を受け付けませんでした") {
 		t.Fatalf("request = %+v", o)
 	}
 	// Asking the same again is dropped again: it does not say to ask again.
-	if strings.Contains(o.Message, "頼み直せます") {
+	if strings.Contains(string(o.Message), "頼み直せます") {
 		t.Errorf("says to ask again: %q", o.Message)
 	}
 	if c := f.changeState(t); c.PRNumber != 1 {
@@ -56,7 +56,7 @@ func TestAttackPublishRequestPartial(t *testing.T) {
 	f.approveAsking(t, "octocat", "hubot")
 	f.send(t)
 	o := f.requestOp(t)
-	if o.State != "failed" || !strings.Contains(o.Message, "@octocat は協力者でない") || !strings.Contains(o.Message, "@hubot には頼みました") {
+	if o.State != "failed" || !strings.Contains(string(o.Message), "@octocat は協力者でない") || !strings.Contains(string(o.Message), "@hubot には頼みました") {
 		t.Fatalf("request = %+v", o)
 	}
 
@@ -101,7 +101,7 @@ func TestAttackRespondRequestOutsiderFails(t *testing.T) {
 	f.approveRespond(t, false)
 	f.send(t)
 	o := f.requestOp(t)
-	if o.State != "failed" || !strings.Contains(o.Message, "@rev は協力者でないため、GitHub が依頼を受け付けませんでした") {
+	if o.State != "failed" || !strings.Contains(string(o.Message), "@rev は協力者でないため、GitHub が依頼を受け付けませんでした") {
 		t.Fatalf("request = %+v", o)
 	}
 	if o.Approval != "respond_pr" {

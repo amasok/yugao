@@ -334,7 +334,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			Base: vis(pv.Base), BaseRef: vis(pv.BaseRef), BaseOID: vis(pv.BaseOID), Unreviewed: max(pv.Unreviewed, 0)}
 		s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
 		s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
-		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindPush), Label: vis(pv.Head + " → " + pv.Remote)})
+		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindPush), Label: vis(string(pv.Head) + " → " + string(pv.Remote))})
 		create := ApprovalSend{Op: string(outbox.KindCreatePR), Label: "PR", Draft: new(pv.Draft)}
 		create.Text = textOf(pv.Title, pv.Body, MaxApprovalPRBody)
 		trust(&create, "", "unknown", false, false)
@@ -361,7 +361,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 				HeadOID: vis(pv.LocalOID), Estimated: true, Unreviewed: max(pv.Unreviewed, 0)}
 			s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
 			s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
-			s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindPush), Label: vis(pv.Head + " → " + pv.Remote)})
+			s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindPush), Label: vis(string(pv.Head) + " → " + string(pv.Remote))})
 		}
 		s.Sends = append(s.Sends, threadSends(pv.Replies, pv.Resolves, visible, &hidden)...)
 		if len(pv.Reviewers) > 0 {
@@ -512,12 +512,12 @@ func pushRunsOf(runs []PushRun, more int) ([]ApprovalPushRun, int) {
 		x := ApprovalPushRun{Kind: oneOf(r.Kind, false, outbox.RunHook, outbox.RunConfig), InRepo: r.InRepo, Command: r.Command}
 		if r.Kind == outbox.RunHook {
 			x.Path = vis(r.Name)
-			if m := hookValueRE.FindStringSubmatch(r.Value); m != nil {
+			if m := hookValueRE.FindStringSubmatch(string(r.Value)); m != nil {
 				x.SHA256 = m[1]
 				x.Size, _ = strconv.ParseInt(m[2], 10, 64)
 			}
 		} else {
-			x.Name = vis(runName(r.Name))
+			x.Name = vis(runName(string(r.Name)))
 			x.HasValue = new(r.Value != "" || r.Hidden)
 			x.Scope, x.Origin, x.Usual = vis(r.Scope), noUserinfo(vis(r.Origin)), r.Usual
 		}
@@ -637,9 +637,9 @@ func ApprovalFingerprint(ops []outbox.Op) string {
 
 // textOf is a text: its title as it is (but cut at MaxApprovalBody) and its body cut at
 // limit bytes, on a character's boundary.
-func textOf(title, body string, limit int) *ApprovalText {
-	body = termsafe.String(body)
-	t := &ApprovalText{Title: clipText(termsafe.String(title), MaxApprovalBody), Bytes: len(body)}
+func textOf[S ~string](title, b S, limit int) *ApprovalText {
+	body := termsafe.String(string(b))
+	t := &ApprovalText{Title: clipText(termsafe.String(string(title)), MaxApprovalBody), Bytes: len(body)}
 	t.Body, t.Truncated = clipBytes(body, limit)
 	return t
 }
@@ -666,7 +666,8 @@ func clipText(s string, n int) string {
 }
 
 // vis is a branch, path, oid or label: visible characters only, at most maxApprovalText.
-func vis(s string) string { return textfit.Clip(termsafe.Visible(s), maxApprovalText) }
+// It takes a Text too (the previews' values): approval show is changed in 段 c of #155.
+func vis[S ~string](s S) string { return textfit.Clip(termsafe.Visible(string(s)), maxApprovalText) }
 
 // note is a warning, a message or a reason: made safe, at most maxApprovalNote bytes.
 func note(s string) string { return clipText(termsafe.String(s), maxApprovalNote) }

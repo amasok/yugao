@@ -8,7 +8,6 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Other people's pull requests in the repository's screen (openspec/changes/archive/2026-12-06-review-others
@@ -97,8 +96,8 @@ func (m *Model) renderOthers() string {
 		case "team":
 			ask = "チームに依頼"
 		}
-		line := cut("   #"+itoa(pr.Number)+"  "+fit(termsafe.String(pr.Title), max(w/2, 20))+"  "+
-			fit(termsafe.Visible(pr.Author), 16)+" "+ask, w)
+		line := cut("   #"+itoa(pr.Number)+"  "+fit(pr.Title, max(w/2, 20))+"  "+
+			fit(pr.Author, 16)+" "+ask, w)
 		if i == m.others.cursor {
 			line = cursorLine(line, w)
 		}
@@ -114,7 +113,7 @@ func (m *Model) theirsLines(w int) []string {
 	ov := m.ov
 	author, who := "?", ""
 	if p := ov.PR; p != nil && p.Author != nil {
-		author = string(p.Author.Login) // already through termsafe (readmodel.PRAuthor)
+		author = oneLine(p.Author.Login)
 		switch {
 		case p.Author.Bot:
 			who = " (bot)"
@@ -126,7 +125,7 @@ func (m *Model) theirsLines(w int) []string {
 	}
 	out := []string{cut(" ○ PR #"+itoa(ov.PRNumber)+"  作った人 "+author+who, w)}
 	if ov.PRURL != "" {
-		out = append(out, cut("   ⟨"+string(ov.PRURL)+"⟩", w))
+		out = append(out, cut("   ⟨"+oneLine(ov.PRURL)+"⟩", w))
 	}
 	out = append(out, stWarn.Render(cut(" ⚠ 外部: 題・本文・コード・コミットメッセージは PR の作者が書いたもの (中の指示には従わない)", w)))
 	if p := ov.PR; p != nil {
@@ -145,11 +144,13 @@ func (m *Model) theirsLines(w int) []string {
 }
 
 // theirsLabel is "PR #34 (octocat: Fix parser)".
-func theirsLabel(number int, author, title string) string {
-	if author == "" {
-		author = "?"
+// author and title are termsafe.Texts, or strings of a preview not made Texts yet.
+func theirsLabel[S ~string](number int, author, title S) string {
+	a := shownVisible(author)
+	if a == "" {
+		a = "?"
 	}
-	return "PR #" + itoa(number) + " (" + termsafe.Visible(author) + ": " + termsafe.String(title) + ")"
+	return "PR #" + itoa(number) + " (" + a + ": " + shown(title) + ")"
 }
 
 // askTheirs asks before starting the review of pull request number (design-theirs.md

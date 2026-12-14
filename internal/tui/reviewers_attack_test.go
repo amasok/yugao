@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -545,7 +546,7 @@ func TestSendReviewersNothingToSend(t *testing.T) {
 // The overview's progress names the people asked.
 func TestOpNameRequestReviews(t *testing.T) {
 	t.Parallel()
-	got := opName(readmodel.PublishOp{Kind: "request_reviews", Reviewers: []string{"alice", "octo/core"}}, 1, 1)
+	got := opName(readmodel.PublishOp{Kind: "request_reviews", Reviewers: []termsafe.Text{"alice", "octo/core"}}, 1, 1)
 	if got != "レビューの依頼 (alice, octo/core)" {
 		t.Errorf("got %q", got)
 	}
