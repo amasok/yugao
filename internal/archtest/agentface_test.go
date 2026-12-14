@@ -41,6 +41,8 @@ var agentFace = map[string][]string{
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.
 	"Status":       {"Read", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},
 	"ApprovalShow": {"Show"},
+	// The reader of `yugao approval list` (and list_approvals): it only reads.
+	"ApprovalList": {"List"},
 }
 
 func TestAgentEntryPointsHoldOnlyTheAgentFace(t *testing.T) {

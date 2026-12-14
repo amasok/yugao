@@ -227,6 +227,9 @@ type opsState struct {
 	latest   []outbox.Op // the latest approval's operations
 	all      []outbox.Op // every operation of the change
 	byApprov map[string][]outbox.Op
+	// counted is set when the store counted an unfinished operation of the change without
+	// reading it into all (the list of approvals: approval-list design.md 3 章).
+	counted bool
 }
 
 func readOps(tx ReadTx, changeID review.ChangeID) (opsState, error) {
@@ -234,6 +237,11 @@ func readOps(tx ReadTx, changeID review.ChangeID) (opsState, error) {
 	if err != nil {
 		return opsState{}, err
 	}
+	return opsStateOf(all), nil
+}
+
+// opsStateOf is the state of a change's operations all (in the order they were approved).
+func opsStateOf(all []outbox.Op) opsState {
 	s := opsState{all: all, byApprov: map[string][]outbox.Op{}}
 	var order []string
 	for _, o := range all {
@@ -256,11 +264,14 @@ func readOps(tx ReadTx, changeID review.ChangeID) (opsState, error) {
 	if len(order) > 0 {
 		s.latest = s.byApprov[order[len(order)-1]]
 	}
-	return s, nil
+	return s
 }
 
 // unfinished reports whether the change has an operation not finished.
 func (s opsState) unfinished() bool {
+	if s.counted {
+		return true
+	}
 	for _, o := range s.all {
 		if o.State.Unfinished() {
 			return true

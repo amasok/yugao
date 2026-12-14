@@ -75,6 +75,9 @@ func StatusOf(mode string, repos []CrossRepo, readAt time.Time, note string) Sta
 		for _, row := range r.Rows {
 			t.Changes++
 			t.Awaiting += row.Awaiting
+			if NeedsYou(row.Mark) {
+				t.NeedsYou++
+			}
 			switch row.Mark {
 			case MarkUser:
 				t.User++
@@ -91,6 +94,5 @@ func StatusOf(mode string, repos []CrossRepo, readAt time.Time, note string) Sta
 			}
 		}
 	}
-	t.NeedsYou = t.User + t.Held + t.Failed
 	return s
 }
