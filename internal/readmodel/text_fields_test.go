@@ -63,7 +63,9 @@ func TestTextFieldsOfStageB(t *testing.T) {
 // The Texts made of what came from outside hold nothing termsafe drops, and show a
 // direction control as ⟨U+202E⟩ (they are made with VisibleText, not TextOf, which would
 // drop it unseen). A line break stays in the readmodel (the JSON is as before): the TUI
-// and the CLI fold it when they draw a field on one line (oneLine).
+// and the CLI fold it when they draw a field on one line (oneLine), which
+// TestAttackCLIStatusMissingBareMoreReposAndTermSafe (cli) and TestOneLineFieldsFoldBreaks
+// (tui) check on what they draw.
 func TestStageBTextsAreSafe(t *testing.T) {
 	evil := "a\x1b]0;x\x07‮b\nc"
 	safe := func(name string, s termsafe.Text) {

@@ -4,7 +4,8 @@ import "unicode/utf8"
 
 // Text is text that went through this package: it has nothing String drops (Issue #155,
 // C14). A value of it is made only by the functions of this file (TextOf, VisibleText,
-// PathText, TextsOf) and by the methods of Text that keep it safe (Clip); a conversion
+// PathText, TextsOf, ErrorText) and by the methods of Text that keep it safe (Clip,
+// CutBytes); a conversion
 // (termsafe.Text(s)), a constant other than "" or the address of one outside this package's
 // production files is a back door, which internal/archtest/termsafe_text_test.go looks for.
 //

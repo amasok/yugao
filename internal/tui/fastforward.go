@@ -101,7 +101,7 @@ func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
 		m.drop(ff)
 		status := "GitHub のコミットを " + itoa(n) + " つ取り込みました"
 		for _, w := range msg.res.Warnings {
-			status += " (" + w + ")"
+			status += " (" + w.String() + ")"
 		}
 		m.setStatus(status)
 		return m.reload()

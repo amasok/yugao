@@ -41,6 +41,8 @@ func TestTextFieldsOfStageC(t *testing.T) {
 		{StatusReviews{}, []string{"DirectNote", "TeamNote"}, []string{"State", "DirectNoteKind", "TeamNoteKind"}},
 		{FFGuide{}, []string{"Text"}, []string{"Reason"}},
 		{PublishReviewer{}, []string{"Why"}, []string{"ID", "Source"}},
+		{PublishPreview{}, []string{"Warnings"}, []string{"UnreviewedOf"}},
+		{FFResult{}, []string{"Warnings"}, nil},
 		{Approval{}, []string{"Reason"}, []string{"Status"}},
 		{ApprovalChange{}, []string{"Head", "Base"}, []string{"ChangeID", "Role", "Turn", "State"}},
 		{ApprovalScreen{}, []string{"WhyNot", "Changed", "Repo", "Warnings"}, []string{"Kind", "TUIKey"}},

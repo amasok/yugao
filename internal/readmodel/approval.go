@@ -348,7 +348,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			}
 			s.Sends = append(s.Sends, req)
 		}
-		warnings = append(slices.Clone(pv.Warnings), PublishNotes(pv.Unresolved, pv.Unreviewed)...)
+		warnings = append(textStrings(pv.Warnings), PublishNotes(pv.Unresolved, pv.Unreviewed)...)
 	case in.Respond != nil:
 		pv := in.Respond
 		s.Reapprove = new(pv.Reapprove)
@@ -669,6 +669,15 @@ func visURL(s string) termsafe.Text { return termsafe.TextOf(noUserinfo(vis(s).S
 func note(s string) termsafe.Text { return clipText(termsafe.TextOf(s), maxApprovalNote) }
 
 // notes are ss made safe, at most maxApprovalNotes of them (nil for none).
+// textStrings is ts as strings, for the notes made of them and of the app's own words.
+func textStrings(ts []termsafe.Text) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.String()
+	}
+	return out
+}
+
 func notes(ss []string) []termsafe.Text {
 	var out []termsafe.Text
 	for _, s := range ss {

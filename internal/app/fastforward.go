@@ -310,7 +310,7 @@ func (f *FastForward) RunFastForward(ctx context.Context, by actor.Actor, p read
 		return res, err
 	}
 	if err := f.git.CleanFastForward(ctx); err != nil {
-		res.Warnings = append(res.Warnings, tFFCleanFailed.F(i18n.Default(), readmodel.MessageText(i18n.Default(), err)))
+		res.Warnings = append(res.Warnings, termsafe.TextOf(tFFCleanFailed.F(i18n.Default(), readmodel.MessageText(i18n.Default(), err))))
 	}
 	if err := f.git.FastForward(ctx, p.Request); err != nil {
 		var s *outbox.FFStop
@@ -322,7 +322,7 @@ func (f *FastForward) RunFastForward(ctx context.Context, by actor.Actor, p read
 	}
 	res.Done = true
 	if _, err := f.refreshStored(ctx, by, p.ChangeID); err != nil {
-		res.Warnings = append(res.Warnings, tFFRefreshFailed.F(i18n.Default(), readmodel.MessageText(i18n.Default(), err)))
+		res.Warnings = append(res.Warnings, termsafe.TextOf(tFFRefreshFailed.F(i18n.Default(), readmodel.MessageText(i18n.Default(), err))))
 	}
 	return res, nil
 }

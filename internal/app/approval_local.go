@@ -72,7 +72,7 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 		Remote: termsafe.TextOf(m.Remote), PushURL: termsafe.TextOf(cur.PushURL),
 		Base: termsafe.TextOf(c.BaseBranch), BaseOID: cur.BaseOID, BaseRef: termsafe.TextOf(m.Remote + "/" + c.BaseBranch),
 		Head: termsafe.TextOf(c.HeadBranch), HeadOID: cur.HeadOID, Title: termsafe.TextOf(c.Title), Body: termsafe.TextOf(c.Body),
-		Commits: []readmodel.PublishCommit{}, Warnings: []string{}, Reapprove: again, PushRunsOf: cur.PushRuns,
+		Commits: []readmodel.PublishCommit{}, Warnings: []termsafe.Text{}, Reapprove: again, PushRunsOf: cur.PushRuns,
 	}
 	link, note, where := p.taskLink(ctx, c)
 	out.TaskLink, out.TaskNote, out.TaskFrom = link, note, where
@@ -82,7 +82,7 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 	cur.TaskLink = link
 	out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home, m.Remote, cur.PushURL)
 	if out.MorePushRuns > 0 {
-		out.Warnings = append(out.Warnings, ErrTooManyPushRuns.Error())
+		out.Warnings = append(out.Warnings, termsafe.ErrorText(ErrTooManyPushRuns))
 	}
 	l.reapprove = again && len(s.stuck) > 0
 	if l.reapprove {
@@ -96,10 +96,10 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 	}
 	if ahead, behind, ok, err := p.git.Ahead(ctx, c.BaseBranch, cur.BaseOID); err == nil && ok {
 		if ahead > 0 {
-			out.Warnings = append(out.Warnings, tLocalAhead.N(i18n.Default(), ahead, c.BaseBranch, out.BaseRef, ahead))
+			out.Warnings = append(out.Warnings, termsafe.TextOf(tLocalAhead.N(i18n.Default(), ahead, c.BaseBranch, out.BaseRef, ahead)))
 		}
 		if behind > 0 {
-			out.Warnings = append(out.Warnings, tLocalBehind.N(i18n.Default(), behind, c.BaseBranch, out.BaseRef, behind))
+			out.Warnings = append(out.Warnings, termsafe.TextOf(tLocalBehind.N(i18n.Default(), behind, c.BaseBranch, out.BaseRef, behind)))
 		}
 	}
 	// The commits the push sends, and those after the head last asked to review.
@@ -156,7 +156,7 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 	if err != nil {
 		return l, err
 	}
-	out.Warnings = append(out.Warnings, ws...)
+	out.Warnings = append(out.Warnings, termsafe.TextsOf(ws)...)
 	l.out, l.cur, l.cands = out, cur, cands
 	return l, nil
 }

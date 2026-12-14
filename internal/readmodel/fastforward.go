@@ -53,9 +53,9 @@ type FFGuide struct {
 
 // FFResult is a fast-forward done, or stopped with the branch as it was.
 type FFResult struct {
-	Done     bool     `json:"done"`
-	Guide    *FFGuide `json:"guide,omitempty"`
-	Warnings []string `json:"warnings,omitempty"`
+	Done     bool            `json:"done"`
+	Guide    *FFGuide        `json:"guide,omitempty"`
+	Warnings []termsafe.Text `json:"warnings,omitempty"`
 }
 
 // ffCommandKeyRE matches the settings the fast-forward lists that name a command.

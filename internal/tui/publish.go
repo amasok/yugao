@@ -322,7 +322,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 	base := oneLine(pv.Base) + " @ " + shortOID(pv.BaseOID) + " (" + oneLine(pv.BaseRef) + ")"
 	out = append(out, label("base", base))
 	for _, wn := range pv.Warnings {
-		out = append(out, "            "+stWarn.Render("⚠ "+wn))
+		out = append(out, "            "+stWarn.Render("⚠ "+wn.String()))
 	}
 	out = append(out, label("head", oneLine(pv.Head)+" @ "+shortOID(pv.HeadOID)))
 	box := "[ ]"
