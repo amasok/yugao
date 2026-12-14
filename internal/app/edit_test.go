@@ -180,6 +180,26 @@ func TestEditTitleOnly(t *testing.T) {
 	}
 }
 
+// A title's rewrite opens on a pull request whose body is over the bytes a body sent may
+// have (GitHub counts characters): the body is not sent, so it is not bounded.
+func TestEditTitleOnlyOnALargeBody(t *testing.T) {
+	t.Parallel()
+	f := editable(t)
+	large := strings.Repeat("あ", 70000/3) + "\n" + f.ghBody()
+	f.setGH(f.ghTitle(), large)
+	f.syncPR(t)
+	title := "A new title"
+	f.propose(t, pubMCP, &title, nil)
+	pv := f.approveEdit(t)
+	if !pv.SetTitle || pv.SetBody {
+		t.Fatalf("preview = %+v", pv)
+	}
+	f.send(t)
+	if f.ghTitle() != title || f.ghBody() != large {
+		t.Fatalf("GitHub's title %q, body of %d bytes", f.ghTitle(), len(f.ghBody()))
+	}
+}
+
 // The screen does not open when GitHub's body changed after the proposal was made, nor
 // when it has a character the screen cannot show; "\r\n" is "\n".
 func TestEditScreenConditions(t *testing.T) {

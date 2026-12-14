@@ -448,6 +448,33 @@ func TestWhyNotWeb(t *testing.T) {
 		"runs":      open(readmodel.ApprovalScreen{Push: &readmodel.ApprovalPush{MorePushRuns: 1}}),
 		"in repo":   open(readmodel.ApprovalScreen{Push: &readmodel.ApprovalPush{PushRuns: []readmodel.ApprovalPushRun{{InRepo: true}}}}),
 	}
+	// A rewrite: the page does not draw it yet (pr-edit c.7), and a cut before, after or
+	// diff is not all shown.
+	edit := func(e readmodel.ApprovalEdit) []readmodel.ApprovalSend {
+		return []readmodel.ApprovalSend{{Op: "update_pr", Edit: &e}}
+	}
+	cases["edit"] = open(readmodel.ApprovalScreen{Sends: edit(readmodel.ApprovalEdit{Before: &readmodel.ApprovalText{}, After: &readmodel.ApprovalText{}})})
+	cut := func(why []string, word string) bool {
+		for _, w := range why {
+			if strings.Contains(w, word) {
+				return true
+			}
+		}
+		return false
+	}
+	if why := whyNotWeb(open(readmodel.ApprovalScreen{Sends: edit(readmodel.ApprovalEdit{Before: &readmodel.ApprovalText{},
+		After: &readmodel.ApprovalText{Truncated: true}})})); !cut(why, "truncated") {
+		t.Errorf("a cut after: %v", why)
+	}
+	if why := whyNotWeb(open(readmodel.ApprovalScreen{Sends: edit(readmodel.ApprovalEdit{Before: &readmodel.ApprovalText{Truncated: true},
+		After: &readmodel.ApprovalText{}})})); !cut(why, "truncated") {
+		t.Errorf("a cut before: %v", why)
+	}
+	diffCut := open(readmodel.ApprovalScreen{})
+	diffCut.Screen.GitHub = &readmodel.WebGitHub{BodyDiffCut: true}
+	if why := whyNotWeb(diffCut); !cut(why, "body_diff_cut") {
+		t.Errorf("a cut diff: %v", why)
+	}
 	usual := open(readmodel.ApprovalScreen{Push: &readmodel.ApprovalPush{PushRuns: []readmodel.ApprovalPushRun{{InRepo: true, Usual: true}}}})
 	if why := whyNotWeb(usual); len(why) != 0 {
 		t.Errorf("a usual setting: %v", why)

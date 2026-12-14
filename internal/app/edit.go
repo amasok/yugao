@@ -356,7 +356,8 @@ func editPreview(c review.Change, m review.RepoMeta, s opsState, edit *review.PR
 		why = append(why, review.ErrEditSending)
 	}
 	afterTitle, afterBody := editAfter(edit, beforeTitle, beforeBody)
-	if len(afterBody) > outbox.MaxSentBody {
+	// Only a body that is sent is bounded (a title's rewrite leaves GitHub's body as it is).
+	if edit != nil && edit.Body != nil && len(afterBody) > outbox.MaxSentBody {
 		why = append(why, whyEditAfterLong)
 	}
 	if len(why) > 0 {
@@ -567,7 +568,7 @@ func editWrite(p *sender, ctx context.Context, j sendJob) (outbox.Report, error)
 func finishEdit(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error) {
 	id, err := storedChange(cur.ChangeID)
 	if err != nil {
-		return nil, nil
+		return nil, err
 	}
 	if sent.Edit != nil {
 		e, ok, err := tx.PREdit(id)

@@ -42,6 +42,8 @@ type WebGitHub struct {
 	ReadAt   *time.Time `json:"read_at,omitempty"`
 	// BodyDiff is the rewrite's body from before to after (edit_pr), drawn as lines.
 	BodyDiff []EditLine `json:"body_diff,omitempty"`
+	// BodyDiffCut: the diff was cut (lines left out, or a line cut): not all of it shown.
+	BodyDiffCut bool `json:"body_diff_cut,omitempty"`
 }
 
 // WebPending is the viewer's pending review on GitHub, as a screen read it.
@@ -86,7 +88,7 @@ func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {
 			t := pv.ReadAt.UTC()
 			g.ReadAt = &t
 		}
-		g.BodyDiff = editLines(pv.BodyDiff)
+		g.BodyDiff, g.BodyDiffCut = editLines(pv.BodyDiff)
 	default:
 		return w
 	}
@@ -97,16 +99,20 @@ func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {
 // maxWebEditLines bounds a rewrite's diff the browser is sent.
 const maxWebEditLines = 4000
 
-// editLines are a body's diff lines, of known ops, each cut at MaxApprovalBody.
-func editLines(ls []EditLine) []EditLine {
-	var out []EditLine
+// editLines are a body's diff lines, of known ops, each cut at MaxApprovalBody; cut tells
+// whether lines were left out or a line was cut (the browser does not approve it then).
+func editLines(ls []EditLine) (out []EditLine, cut bool) {
 	for _, l := range ls {
 		if len(out) == maxWebEditLines {
-			break
+			return out, true
 		}
-		out = append(out, EditLine{Op: oneOf(l.Op, false, " ", "+", "-"), Text: clipText(l.Text, MaxApprovalBody)})
+		t, c := l.Text.CutBytes(MaxApprovalBody)
+		if c {
+			t, cut = t+ellipsis, true
+		}
+		out = append(out, EditLine{Op: oneOf(l.Op, false, " ", "+", "-"), Text: t})
 	}
-	return out
+	return out, cut
 }
 
 func webPending(p *RespondPending) *WebPending {
