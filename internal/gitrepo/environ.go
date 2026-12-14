@@ -27,6 +27,10 @@ const (
 	// Ghq is ghq root --all and git config --global ghq.root (internal/ghq): never
 	// prompting.
 	Ghq
+	// GhqGet is ghq get, run on the user's terminal for the user (internal/ghq's Get,
+	// openspec/changes/ghq-anywhere design-github.md 4 章): git may ask the user for their
+	// credentials, and the user's ssh command and askpass are kept (netKeeps), as Net.
+	GhqGet
 )
 
 // dropped are the variables taken out of the Env's for every Policy: they would point git
@@ -90,6 +94,8 @@ var adds = map[Policy][]string{
 	// (unreachable tells them apart).
 	Net: append([]string{"GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh", "LC_ALL=C", "SSH_ASKPASS_REQUIRE=never"}, sameHistory...),
 	Ghq: append([]string{"GIT_TERMINAL_PROMPT=0"}, sameHistory...),
+	// The user is at the terminal: git may ask for their credentials.
+	GhqGet: append([]string{}, sameHistory...),
 }
 
 // alsoDropped are names a Policy takes out of the Env's besides dropped and the names it
@@ -128,7 +134,7 @@ func drops(p Policy, k string) bool {
 	}
 	for _, d := range dropped {
 		if k == d {
-			if p == Net {
+			if p == Net || p == GhqGet {
 				for _, n := range netKeeps {
 					if k == n {
 						return false

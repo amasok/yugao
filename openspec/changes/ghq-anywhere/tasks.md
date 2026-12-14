@@ -37,10 +37,10 @@
 - [x] 5.4 テスト: G の 6 章の GitHub の分、250 リポジトリを登録して 1 巡の問い合わせが 10 回で、3 巡で全部を読む、点の上限
 
 ## 6. CLI の `yugao repos` と `ghq get` (PR 6、#114)
-- [ ] 6.1 `internal/ghq/get.go` (新): G の 4 章のコマンド (URL・`--no-recursive`・`--bare`・環境・一時の cwd)。`internal/settings`: `[ghq] protocol`・`bare`
-- [ ] 6.2 `internal/cli/repos.go` (新)・`internal/wire/repos.go` (新)・`cmd/yugao`: C の 1・2 章、端末の確かめ、`repos-read.json`、エージェントの読みの回数
-- [ ] 6.3 テスト: 端末でなければ書かない・取ってこない (終了コード 2)、`search` の 60 秒と回数、JSON のキーの表、G の 6 章の `ghq` の分
-- [ ] 6.4 文書: `docs/cli.md`・`docs/en/cli.md`、`docs/getting-started.md`・`docs/install.md` (gh と ghq) と英語版
+- [x] 6.1 `internal/ghq/get.go` (新): G の 4 章のコマンド (URL・`--no-recursive`・`--bare`・環境・一時の cwd)。`internal/settings`: `[ghq] protocol`・`bare`
+- [x] 6.2 `internal/cli/repos.go` (新)・`internal/wire/repos.go` (新)・`cmd/yugao`: C の 1・2 章、端末の確かめ、`repos-read.json`、エージェントの読みの回数。`list --json` と `search --json` には手元の絶対パスを出さない (design-cli.md 2 章の `path` を外し、`key` は `owner/name`、無ければ名前。実装のときに決めた)
+- [x] 6.3 テスト: 端末でなければ書かない・取ってこない (終了コード 2)、`search` の 60 秒と回数、JSON のキーの表、G の 6 章の `ghq` の分
+- [x] 6.4 文書: `docs/cli.md`・`docs/en/cli.md`、`docs/getting-started.md`・`docs/install.md` (gh と ghq) と英語版
 
 ## 7. TUI の登録の画面と取ってきて開く流れ (PR 7、#114)
 - [ ] 7.1 `internal/tui/cross_register.go` (新)・`cross_registry_text.go` (新): T の 1 章 (フォーカスとキーの表、選んだものを残す、2 か所のとき選ぶ)

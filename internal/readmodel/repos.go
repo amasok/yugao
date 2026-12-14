@@ -18,7 +18,75 @@ type OwnerRepo struct {
 	DiskKiB       int64         `json:"disk_kib"`
 	PushedAt      *time.Time    `json:"pushed_at,omitempty"`
 	DefaultBranch termsafe.Text `json:"default_branch,omitempty"`
+	// Local is where it is on this computer, as the registration looks it up under ghq's
+	// roots (LocalOK, LocalBare, LocalMissing, LocalUnreadable; "" when not looked up), and
+	// Registered whether the registration has it (yugao repos search, design-cli.md 2 章).
+	Local      string `json:"local,omitempty"`
+	Registered bool   `json:"registered"`
 }
+
+// The values of OwnerRepo.Local.
+const (
+	LocalOK         = "ok"
+	LocalBare       = "bare"
+	LocalMissing    = "missing"
+	LocalUnreadable = "unreadable"
+)
+
+// RegisteredRepos is the global registration as `yugao repos list --json` prints it
+// (openspec/changes/ghq-anywhere design-cli.md 2 章). It has no path of this computer:
+// a repository is named by its owner/name (or, without one, its folder's name).
+type RegisteredRepos struct {
+	SchemaVersion int `json:"schema_version"`
+	// Source is ReposToml, or FoldersToml while the registration is read from folders.toml.
+	Source string           `json:"source"`
+	Repos  []RegisteredRepo `json:"repos"`
+	// Skipped are the entries not read (of the wrong form, beyond the bounds).
+	Skipped int `json:"skipped"`
+	// Refused says why the registration may not be used ("" when it may).
+	Refused termsafe.Text `json:"refused,omitempty"`
+	// Unmovable is how many entries of folders.toml cannot be moved into repos.toml, and
+	// UnmovableReason why folders.toml may not be used at all (while Source is FoldersToml).
+	Unmovable       int           `json:"unmovable,omitempty"`
+	UnmovableReason termsafe.Text `json:"unmovable_reason,omitempty"`
+}
+
+// RegisteredReposVersion is RegisteredRepos.SchemaVersion: keys are only added while it
+// stays.
+const RegisteredReposVersion = 1
+
+// The values of RegisteredRepos.Source.
+const (
+	ReposToml   = "repos.toml"
+	FoldersToml = "folders.toml"
+)
+
+// RegisteredRepo is an entry of the registration. Status is the same as `yugao status
+// --json`'s repos[].status (ok, nodata, older, newer, missing, unreadable), Form how its
+// folder holds git (FormNormal, FormBare1, FormBare2, FormBare3; "" when it is not here).
+type RegisteredRepo struct {
+	// Key names it for yugao repos remove and set-worktrees: its owner/name, or its name
+	// when it has none. Two clones of one owner/name share it.
+	Key    string        `json:"key"`
+	GitHub string        `json:"github"`
+	Name   string        `json:"name"`
+	Status string        `json:"status"`
+	Bare   bool          `json:"bare"`
+	Form   string        `json:"form"`
+	Reason termsafe.Text `json:"reason"`
+	// Worktrees is where its worktrees are, relative to it ("" for the default; an
+	// absolute place, of form 3, is not shown: WorktreesAbsolute).
+	Worktrees         string `json:"worktrees"`
+	WorktreesAbsolute bool   `json:"worktrees_absolute,omitempty"`
+}
+
+// The values of RegisteredRepo.Form.
+const (
+	FormNormal = "normal"
+	FormBare1  = "bare1"
+	FormBare2  = "bare2"
+	FormBare3  = "bare3"
+)
 
 // OwnerRepos is a reading of an owner's repositories. Archived ones are left out and
 // counted in HiddenArchived unless they were asked for.

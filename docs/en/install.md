@@ -4,6 +4,18 @@
 
 yugao is a single Go binary. It runs on macOS and Linux (amd64, arm64). The first run after installing is in [Getting started](getting-started.md), and what to do when something does not work is in [Troubleshooting](troubleshooting.md).
 
+## What it works with (gh and ghq)
+
+- **gh** ([GitHub CLI](https://cli.github.com/)): when opening a PR, pulling in reviews and running `yugao repos search`, yugao borrows the token from `gh auth token` (run `gh auth login` first). Local reviews alone do not need it.
+- **ghq** (optional, [x-motemen/ghq](https://github.com/x-motemen/ghq)): the cross-repository screen and `yugao repos add` and `search` look a repository up at `github.com/<owner>/<name>` under ghq's roots (`ghq root --all`; without ghq, `GHQ_ROOT`, then `git config --global ghq.root`, then `~/ghq`). `yugao repos get` fetches with ghq (without it, it prints the command to `git clone` it yourself). The URL `ghq get` is given and whether it is bare are settings:
+
+```toml
+# $XDG_CONFIG_HOME/yugao/config.toml
+[ghq]
+protocol = "ssh"   # https by default
+bare = true        # ghq get --bare (off by default)
+```
+
 ## Homebrew
 
 ```sh
