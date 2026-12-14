@@ -33,8 +33,8 @@
 - [x] c.3 (design.md 9 章の 1・2 が A のとき) `internal/readmodel/approval_list.go` の版と `hidden`、`internal/store/readonly.go` の `ApprovalCandidates` に案の列 (書き手・時刻・stale) と、終わっていない操作の承認の種類ごとの数・最後の承認の種類、`internal/app/approval_list.go` の `candidateOps` がそれを `opsState` に入れて `gatesOf` を共有する (実装: 数は edit_pr とそれ以外の 2 つに分けて持つ。最後の承認の種類は既にある `ApprovalKind`)
 - [x] c.4 `internal/mcpserver/tools.go`: `UpdateDescriptionInput.Discard`、`update_description` の説明、`get_approval` (と `list_approvals`) の `schema_version`。`server.go` の instructions に「PR を出した後の書き換えは案を置くだけ」
 - [x] c.5 `internal/cli/review.go` の `describe` に `--discard`、`--json` なしの文、`Long` の「PR を出したあとは直せない」を書き換える。`internal/cli/approval.go` に `--schema-version`。`cmd/yugao/parity_test.go` の行
-- [ ] c.6 `internal/tui`: `edit.go` (新、`editView`: 描画・キー `y`・`e`・`d`・`x`・`esc`、開かないときの問い)、`overview.go` の `E` と案の行 (書き手が `user:tui` なら「エージェントは直せません」)、(design.md 9 章の 5 が A なら) `cross_render.go` の `✎`、`ports.go` に `PrepareEdit`・`ApproveEdit`・`DiscardEdit`、`fake_test.go`
-- [ ] c.7 `internal/webui`: 画面の種類 `edit_pr` の描画 (`textContent` の行の差分) と承認
-- [ ] c.8 文書: design-ui.md 7 章 (日本語と英語)
-- [ ] c.9 テスト: design-ui.md 8 章の「出力の形」「MCP」「TUI」
+- [x] c.6 `internal/tui`: `edit.go` (新、`editView`: 描画・キー `y`・`e`・`d`・`x`・`esc`、開かないときの問い)、`overview.go` の `E` と案の行 (書き手が `user:tui` なら「エージェントは直せません」)、(design.md 9 章の 5 が A なら) `cross_render.go` の `✎`、`ports.go` に `PrepareEdit`・`ApproveEdit`・`DiscardEdit`、`fake_test.go` (実装: 偽は `edit_test.go` の `fakeRewriter`・`fakeProposals`。開かないときの `e` の差分は「今の GitHub → 案」(案を作ったときの写しは指紋しか残らないため)。`Overview` に `PR` の題と本文と `PREdit` を足した)
+- [x] c.7 `internal/webui`: 画面の種類 `edit_pr` の描画 (`textContent` の行の差分) と承認
+- [x] c.8 文書: design-ui.md 7 章 (日本語と英語)
+- [x] c.9 テスト: design-ui.md 8 章の「出力の形」「MCP」「TUI」
 - [ ] c.10 archive (`.claude/agents/yugao-coder.md` の 6)

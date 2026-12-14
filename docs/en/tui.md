@@ -118,10 +118,11 @@ Fetch a PR someone else opened and review it locally (the design is in `openspec
 | Thread | `A` ask (about this thread), `r` reply, `e` edit a draft, `D` delete a draft, `x` resolve / reopen, `F` diff of the fix commits, `m` rendered / raw |
 | Confirmation screen | `y` approve and send, `e` edit title and body, `D` draft PR or not, `t` include / remove the Asana link, `r` enter / leave the reviewers section (inside it, `j`/`k` and `space` include / exclude), `+` add a reviewer, `d` unreviewed diff / back to the body, `m` rendered / raw body, `j`/`k`/`ctrl+d`/`ctrl+u`/`ctrl+f`/`ctrl+b`, `esc` cancel |
 | Input box | `ctrl+s` save as draft (sends, for a question to the agent), `ctrl+e` editor ([below](#editor)), `ctrl+p` check the rendering / back to input, `esc` cancel |
-| Overview (change with an opened PR) | `j`/`k` choose a thread, `enter` open (a GitHub thread opens the response screen), `n` don't hand over (auto → don't hand over → hand over), `g` pull in, `s` hand over (also shows the number of threads not handed over; after handing over, shows one line to paste to the agent), `c` copy that line, `T` take back, `S` send replies (approve again when held or failed), `o` open the PR, `X` close the change (when the PR was closed or merged, or its link cannot be confirmed; unsent operations are discarded), `F` fast-forward (pull in commits that exist only on the GitHub branch), `M` merge (the confirmation screen opens only when the conditions are met; approve again when held or failed) |
+| Overview (change with an opened PR) | `j`/`k` choose a thread, `enter` open (a GitHub thread opens the response screen), `n` don't hand over (auto → don't hand over → hand over), `g` pull in, `s` hand over (also shows the number of threads not handed over; after handing over, shows one line to paste to the agent), `c` copy that line, `T` take back, `S` send replies (approve again when held or failed), `o` open the PR, `X` close the change (when the PR was closed or merged, or its link cannot be confirmed; unsent operations are discarded), `F` fast-forward (pull in commits that exist only on the GitHub branch), `M` merge (the confirmation screen opens only when the conditions are met; approve again when held or failed), `E` rewrite the title and body (check the proposal and approve it; approve again when held or failed) |
 | Sending replies | `y` approve and send, `space` include / exclude, `+` add a reviewer, `e` edit the body, `d` unreviewed diff, `m` rendered / raw, `j`/`k`/`ctrl+d`/`ctrl+u`/`ctrl+f`/`ctrl+b` scroll, `esc` cancel |
 | Sending a review (other people's PRs) | `y` approve and send (or add), `p` way to send, `v` type (comment, approve, request changes), `space` include / exclude, `x` "resolve too" on a reply line, `e` edit the body or a reply, `m` rendered / raw, `j`/`k`, `esc` cancel |
 | merge | `y` approve and merge, `1`/`2`/`3` method (merge commit, squash, rebase), `j`/`k` scroll, `esc` cancel |
+| Rewriting the title and body | `y` approve and send, `e` edit (it becomes your proposal), `d` diff / whole, `x` discard the proposal, `j`/`k` scroll, `esc` back. When it does not open: `e` write it again on GitHub's current title and body (only when GitHub changed after the proposal) |
 | Response screen | `A` ask (about this thread). Shows, from top to bottom, the comment (GitHub), the local discussion, the reply draft and the fix (up to 200 lines). `a` include in / exclude from "send", `x` resolve too when sending (only threads you started; threads others started are resolved by whoever started them, so pressing it shows 「解決はスレッドを立てた人が行います」, "the person who started the thread resolves it"), `e` edit (in the reply section, the reply to send to GitHub; writes one if there is none), `r` ask the agent (local; not sent to GitHub), `D` delete, `s` hand over, `n` don't hand over, `tab` section, `F` the whole diff of the fix, `]`/`[` next / previous thread, `m` rendered / raw, `o` open on GitHub, `j`/`k`/`ctrl+d`/`ctrl+u`/`ctrl+f`/`ctrl+b`/`g`/`G` scroll. External comments show the kind of author (you, collaborator, outside person, bot) and a note; HTML comments that are not visible on GitHub (other than yugao's matching marker) are marked ⚠ |
 | Fast-forward | `y` pull in, `j`/`k` scroll, `esc` cancel |
 | Agent's answer | `j`/`k`/`ctrl+d`/`ctrl+u`/`ctrl+f`/`ctrl+b`/`g` scroll, `d` turn it into a reply draft (when you asked about a thread), `a` ask again with the same material, `esc` close (while waiting, `esc` cancels) |
@@ -414,6 +415,40 @@ PRs created outside yugao (in the browser or with `gh pr create`) can be handled
 
 - Only methods the repository allows can be chosen. The default is squash (if it is not allowed, the first allowed one). The commit message is GitHub's default.
 - Approving with `y` sends right away. Once merged, the change is closed and it says 「merge しました」 (merged). How it is sent is in [github.md](github.md#merge).
+
+## Rewriting the title and body (`E`)
+
+After the PR is opened, this rewrites the PR's title and body on GitHub. It is sent only when you check and approve the **proposal** an agent (MCP's `update_description`, `yugao review describe`) or you put. When there is one, the overview shows a line; on the cross-repository screen the change's row starts with `✎`.
+
+```
+ ✎ 書き換えの案があります (agent:mcp:claude-code、3 分前) — E で確かめる
+```
+
+Press `E` on the overview of your own published change. On opening it reads the title and body on GitHub again and compares them with the proposal. It opens without a proposal too (write one with `e`).
+
+```
+ 題と本文の書き換え ─ acme/api #42
+ 案       agent:mcp:claude-code (12-14 10:31)
+ GitHub   @octocat として書き換える   GitHub を読んだ: 10:40:02
+
+ 題       (変えない) Retry the upload on a 503
+
+ ─ 本文 (置き換える)  +1 −0 行 ─────────────────
+     Why: uploads fail on a transient 503.
+
+     Refs: https://app.asana.com/0/1/2
+   + Refs: https://app.asana.com/0/1/3
+
+ ⓘ yugao の印 1 つを引き継ぎます
+```
+
+- `d` switches to the whole body after the rewrite (its lines as they are, Markdown not drawn). Parts GitHub's page does not show, such as HTML comments, are seen too.
+- `e` opens the input: the first line is the title, the body follows a blank line. Once saved the proposal is yours (`user:tui`), and an agent can neither change nor take it away. A field put back to GitHub's is taken out of the proposal.
+- `x` discards the proposal (it asks once).
+- `y` approves and sends at once. Right before sending, GitHub's title and body are read again; if they changed on GitHub after the approval, nothing is sent and it is held. Held and failed show on the overview's line of the outbox: `E` approves again, `x` discards.
+- yugao's markers (`<!-- yugao:op=… -->`) cannot be written in a proposal: they are carried over from GitHub's body. A body's line breaks edited on GitHub's page (CRLF) are sent as LF.
+
+When it does not open, it lists why (GitHub changed after the proposal was made, GitHub's title or body has a character the screen cannot show, the body is too large, another approval is not finished, the PR is not open, a rewrite is being sent). When the only reason is that GitHub changed after the proposal was made, it shows how the proposal differs from GitHub's current text, and `e` writes it again on GitHub's current title and body. The proposal stays until that is saved.
 
 ## Fast-forward (pulling in commits that exist only on GitHub)
 
