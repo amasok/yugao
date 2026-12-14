@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The list of approvals' form (openspec/changes/approval-list design-output.md 1 章).
+// The list of approvals' form (openspec/changes/archive/2026-12-14-approval-list design-output.md 1 章).
 
 func listKeys(t *testing.T, v any) []string {
 	t.Helper()

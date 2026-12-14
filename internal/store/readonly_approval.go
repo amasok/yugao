@@ -19,7 +19,7 @@ var approvalColumns = map[string][]string{
 }
 
 // ApprovalCandidates reads what the list of approvals needs of the store
-// (openspec/changes/approval-list design.md 3 章), in one read transaction of at most
+// (openspec/changes/archive/2026-12-14-approval-list design.md 3 章), in one read transaction of at most
 // CrossTimeout, checked as CrossSummary checks it (the version, no views or triggers, the
 // tables and columns read): the live changes, one's own and other people's, the longest
 // waiting first (the open round's hand-off, else when the change was made), at most max

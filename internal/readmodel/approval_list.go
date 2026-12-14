@@ -12,7 +12,7 @@ import (
 )
 
 // ApprovalListSchemaVersion is the version of the form of `yugao approval list --json`
-// and MCP list_approvals (openspec/changes/approval-list design-output.md 1 章).
+// and MCP list_approvals (openspec/changes/archive/2026-12-14-approval-list design-output.md 1 章).
 const ApprovalListSchemaVersion = 1
 
 // The states of an item and the statuses of a repository the list adds to the cross-repo

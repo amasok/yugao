@@ -13,7 +13,7 @@ import (
 )
 
 // ApprovalList reads the approvals waiting across the registration, or in one repository
-// (`yugao approval list`, MCP list_approvals; openspec/changes/approval-list design.md).
+// (`yugao approval list`, MCP list_approvals; openspec/changes/archive/2026-12-14-approval-list design.md).
 // It only reads the stores (no git, no GitHub, no key, no writer): whether a screen opens
 // is told as far as the store tells (checked_git false).
 type ApprovalList struct {

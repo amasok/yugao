@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The store's stage of the screens (openspec/changes/approval-list design.md 4.2).
+// The store's stage of the screens (openspec/changes/archive/2026-12-14-approval-list design.md 4.2).
 func TestGatesOf(t *testing.T) {
 	t.Parallel()
 	synced := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)

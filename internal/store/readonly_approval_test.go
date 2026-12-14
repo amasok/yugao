@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// ReadOnly.ApprovalCandidates (openspec/changes/approval-list design.md 3 章, tasks.md a.4s).
+// ReadOnly.ApprovalCandidates (openspec/changes/archive/2026-12-14-approval-list design.md 3 章, tasks.md a.4s).
 
 const (
 	apC1 = "chg_01J00000000000000000000AP1"

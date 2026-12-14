@@ -64,7 +64,7 @@ var (
 )
 
 // approval_list.go, approval.go (the list of approvals): the reasons of fixed words only
-// (openspec/changes/approval-list design-output.md 3 章). No path, no error text.
+// (openspec/changes/archive/2026-12-14-approval-list design-output.md 3 章). No path, no error text.
 var (
 	tListTooBig       = i18n.New("データが大きすぎて読めません。TUI で開いてください", "the data is too large to read; open it in the TUI")
 	tListBusy         = i18n.New("ほかの yugao が書いています。少し待って読み直してください", "another yugao is writing; wait a little and read again")

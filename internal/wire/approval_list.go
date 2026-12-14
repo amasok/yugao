@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// The list of approvals, only read (openspec/changes/approval-list design.md 3 章): the
+// The list of approvals, only read (openspec/changes/archive/2026-12-14-approval-list design.md 3 章): the
 // stores are opened only to read (store.OpenReadOnly), never made, migrated or mended; no
 // git runs here (the repository's own part, which runs Locate's, is approval.go's); no
 // GitHub client, no approval key. The scope of a repository is its registration's

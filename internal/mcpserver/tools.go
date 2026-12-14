@@ -109,7 +109,7 @@ var ToolNames = []string{
 	"get_status", "propose_reviewers", "get_approval", "list_approvals",
 }
 
-// ListApprovalsInput is list_approvals's input: none (openspec/changes/approval-list
+// ListApprovalsInput is list_approvals's input: none (openspec/changes/archive/2026-12-14-approval-list
 // design.md 1 章). It takes no path, folder or repository, so it reads no repository but
 // the server's.
 type ListApprovalsInput struct{}

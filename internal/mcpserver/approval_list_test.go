@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// list_approvals (openspec/changes/approval-list design.md 1 章, design-output.md 5 章
+// list_approvals (openspec/changes/archive/2026-12-14-approval-list design.md 1 章, design-output.md 5 章
 // MCP): the shape of `yugao approval list --json` run inside the repository, the
 // server's repository only, read only, said to be read only, counted as no write.
 func TestListApprovals(t *testing.T) {

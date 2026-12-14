@@ -174,7 +174,7 @@ func stdioTerminal() bool {
 
 // openApprovalList is the list of approvals of the current directory: the registered
 // repositories outside a repository, the one repository inside; their stores only read
-// (openspec/changes/approval-list design.md 1・3 章).
+// (openspec/changes/archive/2026-12-14-approval-list design.md 1・3 章).
 func openApprovalList(e env.Env) func(ctx context.Context) (*app.ApprovalList, error) {
 	return func(ctx context.Context) (*app.ApprovalList, error) {
 		dir, err := os.Getwd()

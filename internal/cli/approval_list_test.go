@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// `yugao approval list` (openspec/changes/approval-list design-output.md 4 章).
+// `yugao approval list` (openspec/changes/archive/2026-12-14-approval-list design-output.md 4 章).
 
 type fakeListRepos struct {
 	load app.ApprovalListLoad

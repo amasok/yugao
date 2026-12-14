@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// approval list and list_approvals only read the stores (openspec/changes/approval-list
+// approval list and list_approvals only read the stores (openspec/changes/archive/2026-12-14-approval-list
 // design.md 3 章): wire's list (approval_list.go) builds them without the store's writing
 // side, GitHub, ghsync, the approval key, and without git (the repository's own part,
 // Locate's, is approval.go's).
