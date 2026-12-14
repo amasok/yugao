@@ -72,6 +72,23 @@ var attrSpots = []struct {
 	}},
 }
 
+// attrEnv is the tests' environment (osEnv) with a home of its own and more set.
+func attrEnv(t *testing.T, more map[string]string) env.Env {
+	t.Helper()
+	m := map[string]string{}
+	for _, kv := range osEnv.Environ() {
+		if k, v, ok := strings.Cut(kv, "="); ok && k != "" {
+			m[k] = v
+		}
+	}
+	m["HOME"] = t.TempDir()
+	delete(m, "XDG_CONFIG_HOME")
+	for k, v := range more {
+		m[k] = v
+	}
+	return env.Map(m)
+}
+
 func writeAttrFile(t *testing.T, p, line string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -106,7 +123,7 @@ func TestAttackDiffAttributesHideNoChange(t *testing.T) {
 				}
 				more := spot.put(t, r, line)
 				head := r.Head()
-				repo, err := Open(ctx, mapEnv(t, more), r.Dir)
+				repo, err := Open(ctx, attrEnv(t, more), r.Dir)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -165,7 +182,7 @@ func TestAttackDiffAttributesShowNoBinaryAsText(t *testing.T) {
 			head := r.Commit("change")
 			r.Git("config", "diff.x.binary", "false")
 			writeAttrFile(t, filepath.Join(r.CommonDir(), "info", "attributes"), line)
-			repo, err := Open(ctx, mapEnv(t, nil), r.Dir)
+			repo, err := Open(ctx, attrEnv(t, nil), r.Dir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -206,7 +223,7 @@ func TestAttackDiffAttributesSHA256(t *testing.T) {
 		t.Fatalf("head %q is not a SHA-256 id", head)
 	}
 	writeAttrFile(t, filepath.Join(r.CommonDir(), "info", "attributes"), "* -diff")
-	repo, err := Open(ctx, mapEnv(t, nil), dir)
+	repo, err := Open(ctx, attrEnv(t, nil), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
