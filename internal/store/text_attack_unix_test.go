@@ -66,7 +66,7 @@ func TestAttackPlaceReasonsSameInBothLanguages(t *testing.T) {
 				c := gitDir(t, true)
 				sc.spoil(t, c)
 
-				_, err := OpenExisting(bg, c)
+				_, err := OpenExisting(bg, foundAt(c))
 				var pe *PlaceError
 				if !errors.As(err, &pe) || pe.why != sc.why {
 					t.Fatalf("OpenExisting = %#v, want a PlaceError of %q", err, sc.why.In(i18n.En))
@@ -78,7 +78,7 @@ func TestAttackPlaceReasonsSameInBothLanguages(t *testing.T) {
 					noJapanese(t, "OpenExisting", err.Error())
 				}
 
-				_, err = OpenInRepo(bg, c)
+				_, err = OpenInRepo(bg, foundAt(c))
 				var fe *fileError
 				if !errors.As(err, &fe) || fe.reason != sc.reason {
 					t.Fatalf("OpenInRepo = %#v, want a fileError of %v", err, sc.reason)
@@ -88,7 +88,7 @@ func TestAttackPlaceReasonsSameInBothLanguages(t *testing.T) {
 				}
 
 				// OpenNew refuses what is there with ErrNotNew or the same file error.
-				_, err = OpenNew(bg, c)
+				_, err = OpenNew(bg, foundAt(c))
 				if err == nil {
 					t.Fatal("OpenNew opened over it")
 				}
@@ -111,13 +111,13 @@ func TestAttackCommonDirReasonsInEnglish(t *testing.T) {
 	if err := os.Chmod(c, 0o777); err != nil {
 		t.Fatal(err)
 	}
-	_, err := OpenExisting(bg, c)
+	_, err := OpenExisting(bg, foundAt(c))
 	var pe *PlaceError
 	if !errors.As(err, &pe) || pe.why != tWhyGroupWrite {
 		t.Fatalf("OpenExisting = %#v", err)
 	}
 	noJapanese(t, "OpenExisting", err.Error())
-	_, err = OpenInRepo(bg, c)
+	_, err = OpenInRepo(bg, foundAt(c))
 	if err == nil {
 		t.Fatal("OpenInRepo opened a group-writable common dir")
 	}
@@ -128,7 +128,7 @@ func TestAttackCommonDirReasonsInEnglish(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(c, "commondir"), []byte("../x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = OpenExisting(bg, c); !errors.As(err, &pe) || pe.why != tWhyCommondir {
+	if _, err = OpenExisting(bg, foundAt(c)); !errors.As(err, &pe) || pe.why != tWhyCommondir {
 		t.Fatalf("commondir: %#v", err)
 	}
 	noJapanese(t, "commondir", err.Error())
@@ -142,12 +142,12 @@ func TestAttackPlaceErrorLocalizeBothWays(t *testing.T) {
 		t.Fatal(err)
 	}
 	i18n.SetDefaultForTests(t, i18n.Ja)
-	_, err := OpenExisting(bg, c)
+	_, err := OpenExisting(bg, foundAt(c))
 	if en := i18n.Message(i18n.En, err); i18n.HasJapanese(en) || en == "" {
 		t.Errorf("made in Japanese, shown in English: %q", en)
 	}
 	i18n.SetDefault(i18n.En)
-	_, err = OpenExisting(bg, c)
+	_, err = OpenExisting(bg, foundAt(c))
 	if ja := i18n.Message(i18n.Ja, err); !i18n.HasJapanese(ja) {
 		t.Errorf("made in English, shown in Japanese: %q", ja)
 	}

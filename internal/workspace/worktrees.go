@@ -158,7 +158,7 @@ func (pr *probe) findWorktrees(dir, rel, home, configDir string) (Worktrees, err
 	if err != nil {
 		return out, err
 	}
-	sub, err := filepath.Rel(dir, r.Common)
+	sub, err := filepath.Rel(dir, r.Common.String())
 	if err != nil {
 		return out, err
 	}
@@ -178,7 +178,7 @@ func (pr *probe) findWorktrees(dir, rel, home, configDir string) (Worktrees, err
 		return out, err
 	}
 	out.More = more
-	b := wtBase{g: g, gfi: gfi, gits: []string{g, r.Common}, places: []string{place}}
+	b := wtBase{g: g, gfi: gfi, gits: []string{g, r.Common.String()}, places: []string{place}}
 	// Form 3's place is absolute with no link in it (absPlace): it is its real path.
 	if r.Form != FormNameGit {
 		rp := real
@@ -191,8 +191,8 @@ func (pr *probe) findWorktrees(dir, rel, home, configDir string) (Worktrees, err
 	}
 	// The bare repository itself when it is right under the place (form 2's gitdir).
 	skip := ""
-	if filepath.Dir(r.Common) == place {
-		skip = filepath.Base(r.Common)
+	if filepath.Dir(r.Common.String()) == place {
+		skip = filepath.Base(r.Common.String())
 	}
 	deadline := time.Now().Add(pr.budget)
 	for _, n := range names {

@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/ghsync"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/workspace"
@@ -112,7 +113,7 @@ func (a registryAdapter) Load(context.Context) (app.Registration, error) {
 			form = app.FormMissing
 		default:
 			if f, ferr := workspace.FindRepo(e.Path); ferr == nil {
-				common = f.Common
+				common = f.Common.String()
 				if f.Form.Bare() {
 					form = app.FormBare
 				} else {
@@ -307,20 +308,20 @@ func (a registrySyncers) Open(ctx context.Context, key, _ string) (*app.Sync, fu
 	}
 	// The key may be in neither the repository's work tree nor its git folder (a sandbox
 	// can write them).
-	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, approvalkey.Inside{Top: f.Dir, Common: f.Common}))}
+	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, approvalkey.Inside{Top: f.Dir, Common: f.Common.String()}))}
 	s := hooked(app.NewSync(storeAdapter{st}, app.NoGit{}, app.SystemClock{}, a.reader, verify), a.beforeApply)
 	return s, func() { st.Close() }, nil
 }
 
 // peekStore reads the store of the repository whose git folder is common only to read
 // into out (design.md 5.1, 5.2).
-func peekStore(ctx context.Context, out readmodel.CrossRepo, common string) (readmodel.CrossRepo, error) {
+func peekStore(ctx context.Context, out readmodel.CrossRepo, common repopath.Common) (readmodel.CrossRepo, error) {
 	r, _, err := peekStoreHeads(ctx, out, common, nil)
 	return r, err
 }
 
 // peekStoreHeads is peekStore with which of heads one's own changes have as their head.
-func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common string, heads []string) (readmodel.CrossRepo, map[string]bool, error) {
+func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopath.Common, heads []string) (readmodel.CrossRepo, map[string]bool, error) {
 	ro, err := store.OpenReadOnly(ctx, common)
 	if err != nil {
 		r, err := storeFailed(out, err)

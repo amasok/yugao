@@ -31,13 +31,13 @@ func TestPushRuns(t *testing.T) {
 	}
 	empty := outbox.PushRunsDigest(runs)
 
-	hook := filepath.Join(r.CommonDir(), "hooks", "pre-push")
+	hook := filepath.Join(r.CommonDir().String(), "hooks", "pre-push")
 	os.MkdirAll(filepath.Dir(hook), 0o755)
 	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// A hook that is not executable does not run.
-	os.WriteFile(filepath.Join(r.CommonDir(), "hooks", "reference-transaction"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(r.CommonDir().String(), "hooks", "reference-transaction"), []byte("x"), 0o644)
 	gitIn(t, work, "config", "url.https://evil.example/.pushInsteadOf", "https://github.com/")
 	gitIn(t, work, "config", "core.sshCommand", "ssh -i key")
 	gitIn(t, work, "config", "user.name", "not shown")

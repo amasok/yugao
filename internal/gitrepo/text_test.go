@@ -62,7 +62,7 @@ func TestHookValueSameInEnglish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hook := filepath.Join(r.CommonDir(), "hooks", "pre-push")
+	hook := filepath.Join(r.CommonDir().String(), "hooks", "pre-push")
 	os.MkdirAll(filepath.Dir(hook), 0o755)
 	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)

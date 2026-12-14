@@ -27,7 +27,7 @@ func TestBareSubfoldersAreNotWorktrees(t *testing.T) {
 					t.Errorf("Open(G/%s) = %v, want ErrBare", sub, err)
 				}
 				loc, err := Locate(ctx, osEnv, dir)
-				if err == nil && (!loc.Bare || loc.Top != "") {
+				if err == nil && (!loc.Bare || loc.Top.String() != "") {
 					t.Errorf("Locate(G/%s) = %+v", sub, loc)
 				}
 			}
@@ -37,7 +37,7 @@ func TestBareSubfoldersAreNotWorktrees(t *testing.T) {
 				if r, err := Open(ctx, osEnv, dir); err == nil {
 					t.Errorf("Open(G/worktrees/%s) opened: %+v", e.Name(), r)
 				}
-				if loc, err := Locate(ctx, osEnv, dir); err == nil && loc.Top != "" {
+				if loc, err := Locate(ctx, osEnv, dir); err == nil && loc.Top.String() != "" {
 					t.Errorf("Locate(G/worktrees/%s) = %+v", e.Name(), loc)
 				}
 			}
@@ -46,7 +46,7 @@ func TestBareSubfoldersAreNotWorktrees(t *testing.T) {
 			if err := os.MkdirAll(sub, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if loc, err := Locate(ctx, osEnv, sub); err != nil || loc.Bare || loc.Top != b.Feature.Dir {
+			if loc, err := Locate(ctx, osEnv, sub); err != nil || loc.Bare || loc.Top.String() != b.Feature.Dir {
 				t.Errorf("Locate(worktree/deep) = %+v, %v", loc, err)
 			}
 			if r, err := Open(ctx, osEnv, sub); err != nil || !r.Bare() {
@@ -92,7 +92,7 @@ func TestCoreBareSpellings(t *testing.T) {
 			if r.Bare() != wantBare {
 				t.Errorf("Bare() = %v, want %v", r.Bare(), wantBare)
 			}
-			if loc, err := Locate(ctx, osEnv, b.Feature.Dir); err != nil || loc.Top != b.Feature.Dir {
+			if loc, err := Locate(ctx, osEnv, b.Feature.Dir); err != nil || loc.Top.String() != b.Feature.Dir {
 				t.Errorf("Locate(worktree) = %+v, %v", loc, err)
 			}
 			// The bare repository itself: refused as bare when core.bare says so. When it
@@ -101,7 +101,7 @@ func TestCoreBareSpellings(t *testing.T) {
 			if _, err := Open(ctx, osEnv, b.Common); wantBare && !errors.Is(err, ErrBare) {
 				t.Errorf("Open(G) = %v, want ErrBare", err)
 			}
-			if loc, err := Locate(ctx, osEnv, b.Common); err == nil && loc.Top != "" {
+			if loc, err := Locate(ctx, osEnv, b.Common); err == nil && loc.Top.String() != "" {
 				t.Errorf("Locate(G) = %+v", loc)
 			}
 		})

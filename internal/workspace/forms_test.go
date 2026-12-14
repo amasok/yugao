@@ -31,7 +31,7 @@ func TestFindRepoForms(t *testing.T) {
 	t.Parallel()
 	normal := gitfixture.New(t)
 	got, err := FindRepo(normal.Dir)
-	if err != nil || got.Form != FormNormal || got.Common != filepath.Join(normal.Dir, ".git") {
+	if err != nil || got.Form != FormNormal || got.Common.String() != filepath.Join(normal.Dir, ".git") {
 		t.Errorf("normal: %+v, %v", got, err)
 	}
 	for _, c := range []struct {
@@ -40,7 +40,7 @@ func TestFindRepoForms(t *testing.T) {
 	}{{gitfixture.FormDotGit, FormDotGit}, {gitfixture.FormDotBare, FormDotBare}, {gitfixture.FormNameGit, FormNameGit}} {
 		b := gitfixture.NewBare(t, c.form)
 		got, err := FindRepo(b.Dir)
-		if err != nil || got.Form != c.want || got.Common != b.Common || got.Dir != b.Dir {
+		if err != nil || got.Form != c.want || got.Common.String() != b.Common || got.Dir != b.Dir {
 			t.Errorf("form %d: %+v, %v (want common %s)", c.form, got, err, b.Common)
 		}
 		if !got.Form.Bare() {
@@ -85,7 +85,7 @@ func TestRegisteredBareMatchesItsWorktrees(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			entry, err := os.Stat(f.Common)
+			entry, err := os.Stat(f.Common.String())
 			if err != nil {
 				t.Fatal(err)
 			}

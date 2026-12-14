@@ -317,7 +317,7 @@ func (p *probe) markDuplicates(es []Entry) {
 		if err != nil {
 			continue
 		}
-		fi, err := os.Stat(f.Common)
+		fi, err := os.Stat(f.Common.String())
 		if err != nil {
 			continue
 		}
@@ -455,7 +455,7 @@ func (r *Registry) Add(e Entry, leave bool) error {
 		var newFI fs.FileInfo
 		if x.Path != "" {
 			if f, err := r.p.findRepo(x.Path); err == nil {
-				newFI, _ = os.Stat(f.Common)
+				newFI, _ = os.Stat(f.Common.String())
 			}
 		}
 		for _, have := range d.Repo {
@@ -467,7 +467,7 @@ func (r *Registry) Add(e Entry, leave bool) error {
 			}
 			if newFI != nil && have.Path != "" {
 				if f, err := r.p.findRepo(have.Path); err == nil {
-					if fi, err := os.Stat(f.Common); err == nil && os.SameFile(fi, newFI) {
+					if fi, err := os.Stat(f.Common.String()); err == nil && os.SameFile(fi, newFI) {
 						return i18n.Errorf(tSameRepo, termsafe.Visible(have.Path))
 					}
 				}

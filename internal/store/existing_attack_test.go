@@ -23,13 +23,13 @@ import (
 func TestAttackReadOnlyCannotWrite(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
-	owner, err := OpenExisting(bg, c) // another yugao that keeps the store open
+	owner, err := OpenExisting(bg, foundAt(c)) // another yugao that keeps the store open
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer owner.Close()
 	rawExec(t, c, change+`('c1','mine','main','b','o','o','o','user',0,'open','t','agent:cli','x','x')`)
-	r, err := OpenReadOnly(bg, c)
+	r, err := OpenReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestAttackReadOnlyCannotWrite(t *testing.T) {
 func TestAttackReadOnlyWhileWriting(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
-	w, err := OpenExisting(bg, c)
+	w, err := OpenExisting(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestAttackWriteLockHeld(t *testing.T) {
 		}
 	}
 	start := time.Now()
-	if _, err := OpenMigrateFrom(bg, c, 4); !errors.Is(err, ErrBusy) {
+	if _, err := OpenMigrateFrom(bg, foundAt(c), 4); !errors.Is(err, ErrBusy) {
 		t.Fatalf("err = %v", err)
 	}
 	if time.Since(start) > 30*time.Second {
@@ -175,7 +175,7 @@ INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) S
 	// The reading is long enough for the bound below to mean something: a deadline of
 	// 900 ms ends it too (a store too small would let a reading that is not interrupted
 	// pass). On a connection of its own, so that what follows is on a fresh one as before.
-	pre, err := OpenReadOnly(bg, c)
+	pre, err := OpenReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) S
 	if !errors.Is(err, ErrTimeout) {
 		t.Fatalf("the whole reading took less than 900 ms (%v): too few threads", err)
 	}
-	r, err := OpenReadOnly(bg, c)
+	r, err := OpenReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,10 +229,10 @@ func TestAttackSizeBounds(t *testing.T) {
 			if _, err := readSummary(t, c); !errors.Is(err, ErrTooLarge) {
 				t.Errorf("read: %v", err)
 			}
-			if _, err := OpenExisting(bg, c); !errors.Is(err, ErrTooLarge) {
+			if _, err := OpenExisting(bg, foundAt(c)); !errors.Is(err, ErrTooLarge) {
 				t.Errorf("OpenExisting: %v", err)
 			}
-			if _, err := OpenMigrateFrom(bg, c, 1); !errors.Is(err, ErrTooLarge) {
+			if _, err := OpenMigrateFrom(bg, foundAt(c), 1); !errors.Is(err, ErrTooLarge) {
 				t.Errorf("OpenMigrateFrom: %v", err)
 			}
 		})
@@ -280,10 +280,10 @@ func TestAttackSidecarFiles(t *testing.T) {
 			if _, err := readSummary(t, c); err == nil {
 				t.Error("read")
 			}
-			if _, err := OpenExisting(bg, c); err == nil {
+			if _, err := OpenExisting(bg, foundAt(c)); err == nil {
 				t.Error("OpenExisting")
 			}
-			if _, err := OpenMigrateFrom(bg, c, 1); err == nil {
+			if _, err := OpenMigrateFrom(bg, foundAt(c), 1); err == nil {
 				t.Error("OpenMigrateFrom")
 			}
 		})
@@ -304,7 +304,7 @@ func TestAttackOddPath(t *testing.T) {
 			if err := os.Mkdir(c, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			s, err := OpenInRepo(bg, c)
+			s, err := OpenInRepo(bg, foundAt(c))
 			if err != nil {
 				t.Skip(err)
 			}
@@ -361,7 +361,7 @@ func TestAttackMigrateConcurrently(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s, err := OpenMigrateFrom(bg, c, 4)
+			s, err := OpenMigrateFrom(bg, foundAt(c), 4)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -382,7 +382,7 @@ func TestAttackMigrateConcurrently(t *testing.T) {
 	if len(ents) != 1 {
 		t.Errorf("%d copies: %v", len(ents), ents)
 	}
-	if v, err := OpenExisting(bg, c); err != nil {
+	if v, err := OpenExisting(bg, foundAt(c)); err != nil {
 		t.Errorf("after: %v", err)
 	} else {
 		v.Close()
@@ -396,7 +396,7 @@ func TestAttackLaterConnectionIsChecked(t *testing.T) {
 	c := gitDir(t, true)
 	other := gitDir(t, true)
 	otherSum := sum(t, Path(other))
-	s, err := OpenExisting(bg, c)
+	s, err := OpenExisting(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +473,7 @@ func skipWithoutBorn(t *testing.T, p *place) {
 func TestAttackReplacedByACopyWithTheSameInode(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
-	p, err := osOpening().checkExisting(c)
+	p, err := osOpening().checkExisting(foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,7 +502,7 @@ func TestAttackReplacedByACopyWithTheSameInode(t *testing.T) {
 func TestAttackDirRemadeWithTheSameInode(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
-	p, err := osOpening().checkExisting(c)
+	p, err := osOpening().checkExisting(foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -547,7 +547,7 @@ func TestAttackCrossSummaryValues(t *testing.T) {
 		`UPDATE changes SET title = randomblob(40) WHERE id = 'c2'`,
 		`INSERT INTO rounds (change_id, number, handed_off_at, handed_off_oid) VALUES ('c1', 1, 'nonsense', 'o'), ('c1', 2, char(27), 'o')`,
 	)
-	r, err := heldDeadline(t).openReadOnly(bg, c)
+	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}

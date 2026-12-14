@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/repopath"
 )
 
 // Location is where a folder is (openspec/changes/archive/2026-12-05-cross-repo-view design.md 2 章):
@@ -20,7 +21,8 @@ type Location struct {
 	Bare bool
 	// Common and Top are the repository's common directory and the root of its working
 	// tree, both real paths (when not Outside; Top not when Bare).
-	Common, Top string
+	Common repopath.Common
+	Top    repopath.Top
 }
 
 // Locate tells where dir is, running git rev-parse in it with git's messages in English
@@ -47,9 +49,11 @@ func Locate(ctx context.Context, e env.Env, dir string) (Location, error) {
 	if !filepath.IsAbs(common) {
 		return Location{}, ErrOldGit
 	}
-	if common, err = filepath.EvalSymlinks(common); err != nil {
+	loc, err := repopath.ResolveCommon(common)
+	if err != nil {
 		return Location{}, err
 	}
+	common = loc.String()
 	// A worktree attached to a bare repository is in a repository like any other; the bare
 	// repository itself (outside every work tree) is told as Bare (openspec/changes/
 	// ghq-anywhere design-bare.md 4.1). A plain repository's .git is not: it fails below
@@ -61,16 +65,16 @@ func Locate(ctx context.Context, e env.Env, dir string) (Location, error) {
 	if strings.TrimSpace(string(bare)) == "true" {
 		inside, err := runC(ctx, e, dir, maxOutput, "rev-parse", "--is-inside-work-tree")
 		if err != nil || strings.TrimSpace(string(inside)) != "true" {
-			return Location{Bare: true, Common: common}, nil
+			return Location{Bare: true, Common: loc}, nil
 		}
 	}
 	top, err := runC(ctx, e, dir, maxOutput, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return Location{}, err
 	}
-	t, err := filepath.EvalSymlinks(strings.TrimSpace(string(top)))
+	t, err := repopath.ResolveTop(strings.TrimSpace(string(top)))
 	if err != nil {
 		return Location{}, err
 	}
-	return Location{Common: common, Top: t}, nil
+	return Location{Common: loc, Top: t}, nil
 }

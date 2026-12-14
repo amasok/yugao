@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/safefile"
 )
 
@@ -34,7 +35,7 @@ func Path(common string) string { return filepath.Join(common, DirName, FileName
 // After opening, it checks again that yugao/ and yugao.db are the same files it checked,
 // and every connection checks that the file SQLite says it opened (PRAGMA database_list)
 // is the yugao.db it checked (os.SameFile), so that one swapped in between is not used.
-func OpenInRepo(ctx context.Context, common string) (*Store, error) {
+func OpenInRepo(ctx context.Context, common repopath.Common) (*Store, error) {
 	return osOpening().openRepoStore(ctx, common, false)
 }
 
@@ -49,11 +50,12 @@ var ErrNotNew = i18n.Errorf(tNotNew)
 // with O_CREATE|O_EXCL; yugao.db there already (or a -wal or -shm beside it) is
 // ErrNotNew, so that a store put there after the user was shown there was none is never
 // migrated.
-func OpenNew(ctx context.Context, common string) (*Store, error) {
+func OpenNew(ctx context.Context, common repopath.Common) (*Store, error) {
 	return osOpening().openRepoStore(ctx, common, true)
 }
 
-func (o *opening) openRepoStore(ctx context.Context, common string, fresh bool) (*Store, error) {
+func (o *opening) openRepoStore(ctx context.Context, cd repopath.Common, fresh bool) (*Store, error) {
+	common := cd.String()
 	ci, err := os.Lstat(common)
 	if err != nil {
 		return nil, err

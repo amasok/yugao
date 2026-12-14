@@ -25,7 +25,7 @@ func TestOpenNewAttackRace(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s, err := OpenNew(context.Background(), c)
+			s, err := OpenNew(context.Background(), foundAt(c))
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -59,7 +59,7 @@ func TestOpenNewAttackLinkedFolder(t *testing.T) {
 			if err := os.Symlink(to, filepath.Join(c, DirName)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := OpenNew(context.Background(), c); !errors.Is(err, ErrNotNew) {
+			if _, err := OpenNew(context.Background(), foundAt(c)); !errors.Is(err, ErrNotNew) {
 				t.Fatalf("err = %v", err)
 			}
 			if ents, _ := os.ReadDir(to); len(ents) != 0 {
@@ -82,7 +82,7 @@ func TestOpenNewAttackLinkedDB(t *testing.T) {
 	if err := os.Symlink(to, filepath.Join(dir, FileName)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OpenNew(context.Background(), c); !errors.Is(err, ErrNotNew) {
+	if _, err := OpenNew(context.Background(), foundAt(c)); !errors.Is(err, ErrNotNew) {
 		t.Fatalf("err = %v", err)
 	}
 	if _, err := os.Lstat(to); !errors.Is(err, os.ErrNotExist) {
@@ -98,7 +98,7 @@ func TestOpenNewAttackLinkedCommon(t *testing.T) {
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := OpenNew(context.Background(), link); err == nil {
+	if s, err := OpenNew(context.Background(), foundAt(link)); err == nil {
 		s.Close()
 		t.Fatal("opened through a link")
 	}

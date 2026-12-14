@@ -83,6 +83,9 @@ var layers = map[string]layer{
 	// O_NONBLOCK, the same regular file), with whose it is and whether a path is inside
 	// a folder (Issue #131).
 	"internal/safefile": layerCommon,
+	// A repository's checked paths (its common directory and work tree's root), which only
+	// the functions that check them make (Issue #154 段 c).
+	"internal/repopath": layerCommon,
 
 	"internal/tui":       layerEntry,
 	"internal/webui":     layerEntry, // yugao web (openspec/changes/archive/2026-12-07-web-approval design.md 7 章)

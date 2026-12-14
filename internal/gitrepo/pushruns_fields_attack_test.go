@@ -94,7 +94,7 @@ func TestAttackPushRunsDigestPerSetting(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			hook := filepath.Join(r.CommonDir(), "hooks", "pre-push")
+			hook := filepath.Join(r.CommonDir().String(), "hooks", "pre-push")
 			digest := func() string {
 				t.Helper()
 				runs, err := r.PushRuns(ctx, "origin")

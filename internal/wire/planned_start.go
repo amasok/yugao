@@ -33,7 +33,7 @@ func (c *CrossServices) OpenPlanned(ctx context.Context, key, dir, branch string
 	if err != nil {
 		return nil, err
 	}
-	if repo.CommonDir() != common {
+	if repo.CommonDir().String() != common.String() {
 		return nil, ErrOtherCommonDir
 	}
 	if err := app.CheckStart(ctx, repo, branch, ""); err != nil {

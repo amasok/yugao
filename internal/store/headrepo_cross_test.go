@@ -15,7 +15,7 @@ func TestMigration12FailureLeavesVersion11(t *testing.T) {
 	all := migrations
 	withMigrations(t, all[:11])
 	c := gitDir(t, false)
-	s, err := OpenInRepo(ctx, c)
+	s, err := OpenInRepo(ctx, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,13 +25,13 @@ func TestMigration12FailureLeavesVersion11(t *testing.T) {
 	os.RemoveAll(filepath.Join(c, DirName, BackupDir))
 	// 12 runs, then a step after it fails: 12 is undone with it.
 	migrations = append(append([]string{}, all...), "CREATE TABLE broken (")
-	_, err = OpenMigrateFrom(ctx, c, 11)
+	_, err = OpenMigrateFrom(ctx, foundAt(c), 11)
 	var me *MigrateError
 	if !errors.As(err, &me) || me.Reached != 11 || me.Step != len(all)+1 {
 		t.Fatalf("err = %#v", err)
 	}
 	migrations = all[:11]
-	s, err = OpenInRepo(ctx, c)
+	s, err = OpenInRepo(ctx, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
