@@ -21,10 +21,13 @@ import (
 // after the look is refused by git's own answer.
 
 var (
-	errNotBare      = i18n.Errorf(tNotBare)
-	errBareUnknown  = i18n.Errorf(tBareUnknown)
-	errBareNoPlace  = i18n.Errorf(tBareNoPlace)
-	errWorktreeGone = i18n.Errorf(tWorktreeGone)
+	errNotBare     = i18n.Errorf(tNotBare)
+	errBareUnknown = i18n.Errorf(tBareUnknown)
+	errBareNoPlace = i18n.Errorf(tBareNoPlace)
+	// errBareNoPlaceSet is a registered form 3 with no place for its worktrees
+	// (design-bare.md 2.1).
+	errBareNoPlaceSet = i18n.Errorf(tBareNoPlaceSet)
+	errWorktreeGone   = i18n.Errorf(tWorktreeGone)
 )
 
 // bareFolder is the folder P of the bare repository whose common directory git answered g
@@ -140,7 +143,7 @@ func (c *CrossServices) Worktrees(ctx context.Context, key string) (readmodel.Re
 	out := readmodel.RepoWorktrees{Name: termsafe.Visible(c.displayName(key)),
 		GitDir: termsafe.VisibleText(filepath.Base(f.Common.String()))}
 	if f.Form == workspace.FormNameGit && e.Worktrees == "" {
-		out.Note = say(tBareNoPlace)
+		out.Note = say(tBareNoPlaceSet)
 	} else {
 		w, werr := c.book.Worktrees(e.Path, e.Worktrees)
 		if werr != nil {
@@ -166,23 +169,31 @@ func (c *CrossServices) worktreeAt(key, wt string) (string, repopath.Common, err
 		return "", repopath.Common{}, err
 	}
 	if f.Form == workspace.FormNameGit && e.Worktrees == "" {
-		return "", repopath.Common{}, errBareNoPlace
+		return "", repopath.Common{}, errBareNoPlaceSet
 	}
 	w, err := c.book.Worktrees(e.Path, e.Worktrees)
 	if err != nil {
 		return "", repopath.Common{}, err
 	}
+	// wt is the folder as shown safe: two folders shown the same (differing only in
+	// control characters) cannot be told apart, and neither is gone into.
+	found := ""
 	for _, t := range w.List {
 		if wt == "" || termsafe.Visible(t.Dir) != wt {
 			continue
 		}
-		dir := t.Dir
-		if !filepath.IsAbs(dir) {
-			dir = filepath.Join(e.Path, filepath.FromSlash(dir))
+		if found != "" {
+			return "", repopath.Common{}, errWorktreeGone
 		}
-		return dir, f.Common, nil
+		found = t.Dir
 	}
-	return "", repopath.Common{}, errWorktreeGone
+	if found == "" {
+		return "", repopath.Common{}, errWorktreeGone
+	}
+	if !filepath.IsAbs(found) {
+		found = filepath.Join(e.Path, filepath.FromSlash(found))
+	}
+	return found, f.Common, nil
 }
 
 // WorktreeOpen is how OpenWorktree opens the store: as it is (the zero value), migrated

@@ -392,6 +392,9 @@ type RepoWorktreesSetter interface {
 // design-tui.md 4 章).
 var ErrRepoPlaceForm = i18n.Errorf(tRepoPlaceForm)
 
+// ErrRepoPlaceGone is a place set for a repository no longer registered.
+var ErrRepoPlaceGone = i18n.Errorf(tRepoPlaceGone)
+
 // SetRepoWorktrees sets where the worktrees of the registered repository key are (the user
 // only, the TUI's p): "" takes the entry's value away (the default again).
 func (c *Cross) SetRepoWorktrees(ctx context.Context, by actor.Actor, key, dir string) error {
@@ -402,19 +405,22 @@ func (c *Cross) SetRepoWorktrees(ctx context.Context, by actor.Actor, key, dir s
 	if !ok {
 		return errOneRepo
 	}
-	if dir != "" {
-		reg, err := c.reg.Load(ctx)
-		if err != nil {
-			return err
+	reg, err := c.reg.Load(ctx)
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, r := range reg.Repos {
+		if r.RepoKey() != key {
+			continue
 		}
-		for _, r := range reg.Repos {
-			if r.RepoKey() != key {
-				continue
-			}
-			if filepath.IsAbs(dir) != (r.Form == FormBare && r.NeedsPlace) {
-				return ErrRepoPlaceForm
-			}
+		found = true
+		if dir != "" && filepath.IsAbs(dir) != (r.Form == FormBare && r.NeedsPlace) {
+			return ErrRepoPlaceForm
 		}
+	}
+	if !found {
+		return ErrRepoPlaceGone // (taken out meanwhile: nothing would be written)
 	}
 	return s.SetRepoWorktrees(ctx, key, dir)
 }

@@ -42,7 +42,9 @@ func Locate(ctx context.Context, e env.Env, dir string) (Location, error) {
 			if strings.Contains(ge.Msg, "path-format") {
 				return Location{}, ErrOldGit
 			}
-			if strings.Contains(ge.Msg, "safe.bareRepository") {
+			// git's own words after the path ("cannot use bare repository '<path>'
+			// (safe.bareRepository is 'explicit')"): a folder named so does not pass.
+			if strings.Contains(ge.Msg, "(safe.bareRepository is '") {
 				return Location{}, ErrBareRefused
 			}
 		}

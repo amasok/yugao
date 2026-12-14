@@ -60,6 +60,7 @@ var (
 	tRepoPlaceSaved = i18n.New(" 設定 (%s) に保存し、リポジトリと worktree には何も書きません。", " It is saved in the settings (%s); nothing is written to the repository or its worktrees.")
 	tRepoPlaceSet   = i18n.New("%s の PR 予定の場所を %s にしました", "the planned PRs' place of %s is now %s")
 	tRepoPlaceReset = i18n.New("%s の PR 予定の場所を既定に戻しました", "the planned PRs' place of %s is the default again")
+	tRepoPlaceKeys  = i18n.New("enter 保存  esc やめる", "enter save  esc cancel")
 	tRepoPlaceRow   = i18n.New("リポジトリの行の上で押してください (P は全体の既定)", "press it on a repository's row (P sets the default of all)")
 )
 
@@ -374,7 +375,7 @@ func (c *CrossModel) renderPlace() string {
 		body := []string{title, "", "   > " + p.text + "▏", "",
 			tRepoPlaceEmpty.In(c.lang),
 			tRepoPlaceSaved.F(c.lang, termsafe.Visible(termsafe.String(c.opt.ConfigFile)))}
-		return c.frame(c.header(max(c.width, 20)), body, "enter 保存  esc やめる")
+		return c.frame(c.header(max(c.width, 20)), body, tRepoPlaceKeys.In(c.lang))
 	}
 	body := []string{
 		" PR 予定の場所: worktree を置くフォルダ (登録したリポジトリの中の相対パス)",

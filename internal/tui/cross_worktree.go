@@ -123,7 +123,7 @@ func (c *CrossModel) gotWorktrees(msg wtListMsg) tea.Cmd {
 	switch len(l.Rows) {
 	case 0:
 		if l.Note != "" {
-			c.status, c.isErr = name+": "+oneLine(l.Note.String()), true
+			c.status, c.isErr = tWtUnreadable.F(c.lang, name, oneLine(l.Note.String())), true
 		} else {
 			c.status, c.isErr = tWtNone.F(c.lang, name), true
 		}
@@ -173,13 +173,18 @@ func (c *CrossModel) wtChosen(key string, l readmodel.RepoWorktrees, row readmod
 	case readmodel.CrossOK:
 		return c.enter(req)
 	case readmodel.CrossOlder:
-		c.mig = &migState{name: key, have: l.Store.Version, wt: wt}
+		// What the row asked for (a change, another person's PR) follows the migration.
+		c.mig = &migState{name: key, have: l.Store.Version, wt: wt, req: &req,
+			gitDir: termsafe.Visible(l.GitDir.String())}
 	case readmodel.CrossNewer:
 		c.status, c.isErr = tWtNewer.F(c.lang, name), true
 	case readmodel.CrossNoData:
 		gd := termsafe.Visible(l.GitDir.String())
 		c.confirm = &confirmState{text: tWtNoData.F(c.lang, name, gd), yes: func() tea.Cmd {
-			return c.enter(enterReq{name: key, wt: wt, fresh: true})
+			// The store made, then what the row asked for (another person's PR) follows.
+			r := req
+			r.fresh = true
+			return c.enter(r)
 		}}
 	default:
 		c.status, c.isErr = tWtUnreadable.F(c.lang, name, oneLine(l.Store.Reason.String())), true

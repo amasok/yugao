@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/gitrepo"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -273,11 +274,13 @@ func TestAttackWorktreesNoneAndNoPlace(t *testing.T) {
 		cs := crossFor(t, b)
 		register(t, cs, b, "")
 		w, err := cs.Worktrees(ctx, b.Dir)
-		if err != nil || len(w.Rows) != 0 || w.Note == "" {
-			t.Errorf("Worktrees = %+v, %v; want no rows and a note", w, err)
+		// Registered already: the note says to set the place, not to register
+		// (design-bare.md 2.1).
+		if err != nil || len(w.Rows) != 0 || w.Note.String() != tBareNoPlaceSet.In(i18n.Default()) {
+			t.Errorf("Worktrees = %+v, %v; want no rows and the note of no place", w, err)
 		}
-		if _, err := cs.OpenWorktree(ctx, b.Dir, b.Main.Dir, WorktreeOpen{Create: true}, WithEnv(tenv(t))); !errors.Is(err, errBareNoPlace) {
-			t.Errorf("OpenWorktree = %v, want errBareNoPlace", err)
+		if _, err := cs.OpenWorktree(ctx, b.Dir, b.Main.Dir, WorktreeOpen{Create: true}, WithEnv(tenv(t))); !errors.Is(err, errBareNoPlaceSet) {
+			t.Errorf("OpenWorktree = %v, want errBareNoPlaceSet", err)
 		}
 		if _, err := os.Lstat(filepath.Join(b.Common, store.DirName)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("a store was made: %v", err)
@@ -500,6 +503,40 @@ func TestAttackSetRepoWorktreesForms(t *testing.T) {
 			if strings.Contains(read(), right) {
 				t.Errorf("the place was not taken away:\n%s", read())
 			}
+			// A key not in the registration is refused, also with "" (nothing written).
+			for _, d := range []string{"", right} {
+				if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir+"-gone", d); !errors.Is(err, app.ErrRepoPlaceGone) {
+					t.Errorf("unregistered key with %q: %v, want ErrRepoPlaceGone", d, err)
+				}
+			}
 		})
+	}
+}
+
+// Two worktrees whose folders are shown the same (differing only in a control
+// character): the one shown is the plain folder, and its name leads only there, never
+// into the other.
+func TestAttackWorktreeShownAlikeIsNotChosen(t *testing.T) {
+	t.Parallel()
+	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
+	cs := crossFor(t, b)
+	register(t, cs, b, "")
+	b.AddWorktree("tw\x07in", "twin/a", true)
+	b.AddWorktree("twin", "twin/b", true)
+	w, err := cs.Worktrees(ctx, b.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range w.Rows {
+		if r.Branch.String() == "twin/a" {
+			t.Errorf("the folder with a control character is listed: %+v", r)
+		}
+	}
+	dir, _, err := cs.worktreeAt(b.Dir, "twin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(dir) != "twin" {
+		t.Errorf("worktreeAt(twin) = %q, want the plain folder", dir)
 	}
 }

@@ -275,6 +275,8 @@ func TestBareWorktreeStoreStates(t *testing.T) {
 		r.waitFor("bare・古い版のデータ")
 		r.key("enter")
 		r.waitFor("今の版")
+		// name.git is itself the git directory: the copy is left in G/yugao/backups.
+		r.waitFor(" " + filepath.Base(v.b.Common) + "/yugao/backups/ に残します")
 		if got := storeVersion(t, db); got != wire.StoreVersion()-1 {
 			t.Fatalf("version before y = %d", got)
 		}
