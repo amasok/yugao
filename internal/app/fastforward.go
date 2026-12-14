@@ -136,35 +136,36 @@ func (f *FastForward) PrepareFastForward(ctx context.Context, by actor.Actor, ch
 		return out, err
 	}
 	out = readmodel.FFPreview{
-		ChangeID: string(c.ID), Repo: termsafe.Visible(link.Owner + "/" + link.Name), PRNumber: link.Number,
-		Branch: c.HeadBranch, LocalOID: local, RemoteOID: head.HeadOID, URL: termsafe.Visible(url),
+		ChangeID: string(c.ID), Repo: termsafe.VisibleText(link.Owner + "/" + link.Name), PRNumber: link.Number,
+		Branch: termsafe.TextOf(c.HeadBranch), LocalOID: local, RemoteOID: head.HeadOID, URL: termsafe.VisibleText(url),
 		CheckedOut: wt.CheckedOut, Commits: []readmodel.FFCommit{},
 		Request: outbox.FFRequest{ChangeID: string(c.ID), Branch: c.HeadBranch, URL: url, Allowed: allowed,
 			RemoteOID: head.HeadOID, LocalOID: local, Runs: runs, CheckedOut: wt.CheckedOut, Worktree: wt.Path},
 	}
 	if wt.CheckedOut && wtErr == nil {
-		out.Worktree = termsafe.Visible(tildePath(wt.Path, f.home))
+		out.Worktree = termsafe.VisibleText(tildePath(wt.Path, f.home))
 	}
+	shownAt := string(out.Worktree) // the guides' words (GuideFor makes it safe again)
 	out.Runs, out.MoreRuns = readmodel.FromFFRuns(runs, f.home)
 	out.Commits, out.More = onlyOnGitHub(head, local)
 	switch {
 	case out.MoreRuns > 0:
-		out.Guide = readmodel.GuideFor(outbox.FFSettings, out.Worktree, c.HeadBranch,
+		out.Guide = readmodel.GuideFor(outbox.FFSettings, shownAt, c.HeadBranch,
 			tTooManySettings.F(i18n.Default(), readmodel.MaxPushRuns))
 	case diverged(head, local):
-		out.Guide = readmodel.GuideFor(outbox.FFDiverged, out.Worktree, c.HeadBranch, "")
+		out.Guide = readmodel.GuideFor(outbox.FFDiverged, shownAt, c.HeadBranch, "")
 	case len(out.Commits)+out.More > outbox.MaxFFCommits:
-		out.Guide = readmodel.GuideFor(outbox.FFTooMany, out.Worktree, c.HeadBranch, "")
+		out.Guide = readmodel.GuideFor(outbox.FFTooMany, shownAt, c.HeadBranch, "")
 	}
 	if out.Guide != nil {
 		return out, nil
 	}
 	if all, _ := outbox.FFStopped(runs); all != "" {
-		out.Guide = readmodel.GuideFor(outbox.FFSettings, out.Worktree, c.HeadBranch, all)
+		out.Guide = readmodel.GuideFor(outbox.FFSettings, shownAt, c.HeadBranch, all)
 		return out, nil
 	}
 	if wtErr != nil {
-		out.Guide = guideOf(wtErr, out.Worktree, c.HeadBranch)
+		out.Guide = guideOf(wtErr, shownAt, c.HeadBranch)
 		return out, nil
 	}
 	if err := f.git.WorktreeState(ctx, wt, runs); err != nil {
@@ -172,7 +173,7 @@ func (f *FastForward) PrepareFastForward(ctx context.Context, by actor.Actor, ch
 		if !errors.As(err, &s) {
 			return out, err
 		}
-		out.Guide = guideOf(err, out.Worktree, c.HeadBranch)
+		out.Guide = guideOf(err, shownAt, c.HeadBranch)
 	}
 	return out, nil
 }
@@ -246,7 +247,7 @@ func onlyOnGitHub(head outbox.FFHead, local string) ([]readmodel.FFCommit, int) 
 	out := make([]readmodel.FFCommit, 0, len(listed))
 	for i := len(listed) - 1; i >= 0; i-- {
 		c := listed[i]
-		out = append(out, readmodel.FFCommit{OID: c.OID, Headline: termsafe.String(c.Headline), Author: termsafe.Visible(c.Author)})
+		out = append(out, readmodel.FFCommit{OID: c.OID, Headline: termsafe.TextOf(c.Headline), Author: termsafe.VisibleText(c.Author)})
 	}
 	more := 0
 	if start == 0 && head.Total > len(head.Commits) {
@@ -316,7 +317,7 @@ func (f *FastForward) RunFastForward(ctx context.Context, by actor.Actor, p read
 		if !errors.As(err, &s) {
 			return res, err
 		}
-		res.Guide = readmodel.GuideFor(s.Reason, p.Worktree, p.Branch, s.Detail)
+		res.Guide = readmodel.GuideFor(s.Reason, string(p.Worktree), string(p.Branch), s.Detail)
 		return res, nil
 	}
 	res.Done = true

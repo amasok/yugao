@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // --repo and --author (openspec/changes/archive/2026-12-10-cross-organize/design.md 6 章).
@@ -31,7 +32,7 @@ type filterPeeker struct{ peeks *atomic.Int32 }
 func (p filterPeeker) Peek(_ context.Context, name string) (readmodel.CrossRepo, error) {
 	p.peeks.Add(1)
 	return readmodel.CrossRepo{Name: name, Status: readmodel.CrossOK,
-		Rows: []readmodel.CrossRow{{Repo: name, Head: "fix-" + name, Mark: readmodel.MarkUser}}}, nil
+		Rows: []readmodel.CrossRow{{Repo: name, Head: termsafe.Text("fix-" + name), Mark: readmodel.MarkUser}}}, nil
 }
 
 func runStatusFilter(t *testing.T, mode string, args ...string) (string, int, int) {

@@ -61,7 +61,7 @@ func (it crossItem) key() string {
 	case itemMore:
 		return "m\x00" + it.repo
 	case itemPlanned:
-		return "p\x00" + it.repo + "\x00" + it.plan.Worktree
+		return "p\x00" + it.repo + "\x00" + it.plan.Worktree.String()
 	case itemMine:
 		return fmt.Sprintf("n\x00%s\x00%d", it.repo, it.mine.Number)
 	}
@@ -388,7 +388,7 @@ func (c *CrossModel) changeLine(r readmodel.CrossRow, now time.Time, nw, w int, 
 		extra = c.stale(cr, now)
 	}
 	extra += c.noteText(notes[rk+"\x00"+r.ChangeID], now)
-	branch := r.Head + " → " + r.Base
+	branch := oneLine(r.Head) + " → " + oneLine(r.Base)
 	cw := 30
 	if w >= 120 {
 		cw = 50
@@ -401,7 +401,7 @@ func (c *CrossModel) changeLine(r readmodel.CrossRow, now time.Time, nw, w int, 
 
 // otherLine is another person's pull request: "  api    #52  Add rate limiter    @alice    3 時間前".
 func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, includeTeams bool, extraTeams []string, labels map[string]string) string {
-	author := termsafe.Visible(oneLine(p.Author))
+	author := oneLine(p.Author)
 	if author == "" {
 		author = "?"
 	}
@@ -421,7 +421,7 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, in
 	if includeTeams && len(p.Teams) > 0 {
 		safe := make([]string, 0, len(p.Teams))
 		for _, t := range p.Teams {
-			if s := termsafe.Visible(oneLine(t)); s != "" {
+			if s := oneLine(t); s != "" {
 				safe = append(safe, s)
 			}
 		}
@@ -441,7 +441,7 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, in
 		tags = append(tags, "下書き")
 	}
 	tw := max(w-2-(nw+1)-7-1-17-25-10, 12)
-	line := "  " + fit(labelOf(labels, rk, p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(termsafe.Visible(oneLine(p.Title)), tw) + " " +
+	line := "  " + fit(labelOf(labels, rk, p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
 		fit(author, 16) + " " + fit(strings.Join(tags, " "), 24) + " " + ago(now, p.UpdatedAt)
 	return cut(line, w)
 }

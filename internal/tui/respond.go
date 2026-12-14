@@ -193,10 +193,10 @@ func (ss *sendView) all(m *Model, w int) []string {
 		out = append(out, rule("push するコミット ("+itoa(len(pv.Commits))+")", w))
 		for _, c := range pv.Commits {
 			if c.Unreviewed {
-				out = append(out, stWarn.Render(cut(" ⚠ "+shortOID(c.OID)+"  "+c.Subject, w-30))+stDim.Render("  ← 最後に頼まれたあとのコミット (未レビュー)"))
+				out = append(out, stWarn.Render(cut(" ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject), w-30))+stDim.Render("  ← 最後に頼まれたあとのコミット (未レビュー)"))
 				continue
 			}
-			out = append(out, cut("   "+shortOID(c.OID)+"  "+c.Subject, w))
+			out = append(out, cut("   "+shortOID(c.OID)+"  "+oneLine(c.Subject), w))
 		}
 		out = append(out, pushRunLines(pv.PushRuns, pv.MorePushRuns, w)...)
 	}
@@ -240,7 +240,7 @@ func (ss *sendView) all(m *Model, w int) []string {
 			line = stDim.Render(cut(" [-] "+r.Label+"  "+pv.BodyWhy(), w))
 		}
 		out = append(out, cursor(sendRow{0, i}, line))
-		out = append(out, m.mdLines(r.Body, "     ", w, !ss.drawn)...)
+		out = append(out, mdLines(m, r.Body, "     ", w, !ss.drawn)...)
 		if len(r.Hidden) > 0 {
 			out = append(out, stWarn.Render(cut("     "+hiddenPartsWarn(r.Hidden), w)))
 		}
@@ -457,7 +457,7 @@ func (ss *sendView) key(m *Model, s string) tea.Cmd {
 		if m.ov != nil {
 			for _, th := range m.ov.Threads {
 				if d := th.Draft(); th.ID == it.ThreadID && d != nil {
-					body = string(d.Body)
+					body = d.Body.String() // the input's text to begin with
 				}
 			}
 		}
@@ -589,7 +589,11 @@ func opName(o readmodel.PublishOp, nth, of int) string {
 	case "request_reviews":
 		// Who it asks (openspec/changes/archive/2026-12-05-request-reviewers design.md 9.1).
 		if len(o.Reviewers) > 0 {
-			return "レビューの依頼 (" + strings.Join(o.Reviewers, ", ") + ")"
+			names := make([]string, 0, len(o.Reviewers))
+			for _, n := range o.Reviewers {
+				names = append(names, oneLine(n))
+			}
+			return "レビューの依頼 (" + strings.Join(names, ", ") + ")"
 		}
 		return "レビューの依頼"
 	case "merge_pr":

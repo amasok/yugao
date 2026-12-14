@@ -210,7 +210,7 @@ func TestAttackTerminalSafeFromGitHub(t *testing.T) {
 			t.Errorf("stopped = %q", r.Stopped)
 		}
 		for _, o := range f.ops(t) {
-			if bad(o.Message) || bad(o.Warning) {
+			if bad(string(o.Message)) || bad(string(o.Warning)) {
 				t.Errorf("message = %q", o.Message)
 			}
 		}
@@ -227,14 +227,14 @@ func TestAttackTerminalSafeFromGitHub(t *testing.T) {
 				URL: "https://github.com/octo/hello/pull/1\x1b[2Jx", Warning: "\x1b]0;pwn\x07"}}, true
 		})
 		r := f.send(t)
-		if r.PRNumber != 1 || bad(r.PRURL) {
+		if r.PRNumber != 1 || bad(string(r.PRURL)) {
 			t.Errorf("send = %+v", r)
 		}
 		if c := f.changeState(t); bad(c.PRURL) {
 			t.Errorf("change url = %q", c.PRURL)
 		}
 		for _, o := range f.ops(t) {
-			if bad(o.PRURL) || bad(o.Warning) {
+			if bad(string(o.PRURL)) || bad(string(o.Warning)) {
 				t.Errorf("op = %+v", o)
 			}
 		}

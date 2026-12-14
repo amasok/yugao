@@ -108,7 +108,7 @@ func (m *memCreds) RaiseSignCount(id []byte, count uint32) error {
 }
 
 // webApprove binds the screens, signs their challenge and makes the proof.
-func webApprove(t *testing.T, f *pubFixture, key *softKey, repo string, previews ...any) (*app.WebProof, []app.ChallengeItem) {
+func webApprove[R ~string](t *testing.T, f *pubFixture, key *softKey, repo R, previews ...any) (*app.WebProof, []app.ChallengeItem) {
 	t.Helper()
 	var items []app.ChallengeItem
 	for _, pv := range previews {
@@ -118,7 +118,7 @@ func webApprove(t *testing.T, f *pubFixture, key *softKey, repo string, previews
 		}
 		items = append(items, it)
 	}
-	in, err := f.s.Publish.NewChallengeInput(repo, items)
+	in, err := f.s.Publish.NewChallengeInput(string(repo), items)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,11 +272,11 @@ func TestApproveVerifiedRefuses(t *testing.T) {
 		t.Errorf("no proof = %v", err)
 	}
 	// A proof whose challenge is not its input's: the passkey signed another one.
-	in2, err := f.s.Publish.NewChallengeInput(pv.Repo, items)
+	in2, err := f.s.Publish.NewChallengeInput(string(pv.Repo), items)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _ := f.s.Publish.NewChallengeInput(pv.Repo, items)
+	other, _ := f.s.Publish.NewChallengeInput(string(pv.Repo), items)
 	ch, _ := other.Challenge()
 	if _, err := f.s.Publish.NewWebProof(key.get(ch), in2); !errors.Is(err, app.ErrWebProof) {
 		t.Errorf("proof of another challenge = %v", err)
@@ -343,7 +343,7 @@ func TestNewWebProofNeedsTheSignCountSaved(t *testing.T) {
 	key := newSoftKey(t)
 	// Each try is a new challenge (a challenge makes one proof).
 	prove := func() error {
-		in, err := f.s.Publish.NewChallengeInput(pv.Repo, []app.ChallengeItem{item})
+		in, err := f.s.Publish.NewChallengeInput(string(pv.Repo), []app.ChallengeItem{item})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -379,7 +379,7 @@ func TestNewWebProofOncePerChallenge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in, err := f.s.Publish.NewChallengeInput(pv.Repo, []app.ChallengeItem{item})
+	in, err := f.s.Publish.NewChallengeInput(string(pv.Repo), []app.ChallengeItem{item})
 	if err != nil {
 		t.Fatal(err)
 	}

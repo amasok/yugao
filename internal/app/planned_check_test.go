@@ -140,13 +140,13 @@ func TestCheckPlannedAttackLongBranch(t *testing.T) {
 	if row == nil {
 		t.Fatalf("no row of the long branch: %+v", p)
 	}
-	if n := utf8.RuneCountInString(row.Branch); n > readmodel.MaxPlannedBranch || row.Head != long {
+	if n := utf8.RuneCountInString(string(row.Branch)); n > readmodel.MaxPlannedBranch || string(row.Head) != long {
 		t.Fatalf("branch has %d characters, head %q", n, row.Head)
 	}
-	if err := c.CheckPlanned(ctx, "repo", row.Worktree, row.Branch); !errors.Is(err, ErrBranchChanged) {
+	if err := c.CheckPlanned(ctx, "repo", string(row.Worktree), string(row.Branch)); !errors.Is(err, ErrBranchChanged) {
 		t.Errorf("cut branch: err = %v", err)
 	}
-	if err := c.CheckPlanned(ctx, "repo", row.Worktree, row.Head); err != nil {
+	if err := c.CheckPlanned(ctx, "repo", string(row.Worktree), string(row.Head)); err != nil {
 		t.Errorf("whole branch: err = %v", err)
 	}
 }

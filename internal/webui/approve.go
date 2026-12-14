@@ -234,7 +234,7 @@ func (s *Server) postCancel(w http.ResponseWriter, r *http.Request) {
 func repoOf(preview any) string {
 	switch pv := preview.(type) {
 	case readmodel.PublishPreview:
-		return pv.Repo
+		return string(pv.Repo)
 	case readmodel.RespondPreview:
 		return pv.Repo
 	case readmodel.MergePreview:

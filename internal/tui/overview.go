@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // turnText is whose turn it is, in words.
@@ -184,7 +185,7 @@ func (m *Model) fileStat(i int) (add, del int) {
 }
 
 // unresolvedIn is how many unresolved threads point at path now.
-func (m *Model) unresolvedIn(path string) int {
+func (m *Model) unresolvedIn(path termsafe.Text) int {
 	n := 0
 	if m.ov == nil {
 		return 0
@@ -220,11 +221,11 @@ func (m *Model) commitsSinceReview() (n int, ok bool) {
 func (m *Model) overviewLines(o *overviewView, w int) []string {
 	ov := m.ov
 	var body []string
-	body = append(body, spread(" "+string(ov.Title), whoMade(ov.BoardItem), w-1))
+	body = append(body, spread(" "+oneLine(ov.Title), whoMade(ov.BoardItem), w-1))
 	published := ov.State == "published"
 	if published {
 		if ov.PRURL != "" {
-			body = append(body, cut("   ⟨"+string(ov.PRURL)+"⟩", w))
+			body = append(body, cut("   ⟨"+oneLine(ov.PRURL)+"⟩", w))
 		}
 		body = append(body, m.ghLines(o, w)...)
 	}
@@ -233,7 +234,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		body = append(body, m.theirsLines(w)...)
 	}
 	if ov.Body != "" {
-		lines := m.mdLines(string(ov.Body), "   ", w, raw)
+		lines := mdLines(m, ov.Body, "   ", w, raw)
 		if len(lines) > 6 {
 			lines = append(lines[:6], "   …")
 		}
@@ -241,7 +242,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 	}
 	if ov.LastRoundMessage != "" {
 		body = append(body, " ◆ エージェントのまとめ (ラウンド "+itoa(ov.LastRound)+"):")
-		lines := m.mdLines(string(ov.LastRoundMessage), "   ", w, raw)
+		lines := mdLines(m, ov.LastRoundMessage, "   ", w, raw)
 		if len(lines) > 4 {
 			lines = append(lines[:4], "   …")
 		}
@@ -265,7 +266,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 			body = append(body, stDim.Render("   … ほか "+itoa(len(m.commits)-8)+" 件"))
 			break
 		}
-		line := "   " + shortOID(c.OID) + "  " + string(c.Subject)
+		line := "   " + shortOID(c.OID) + "  " + oneLine(c.Subject)
 		// A fix commit points at its threads (design.md 3.2).
 		if ths := fixes[c.OID]; len(ths) > 0 {
 			line = fit(line, max(w/2, 20)) + "  → " + short(ths[0].ID) + " " + firstLine(ths[0])
@@ -282,9 +283,9 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		nfiles = len(m.diff.Files)
 		for i, f := range m.diff.Files {
 			add, del := m.fileStat(i)
-			p := string(f.Path)
+			p := oneLine(f.Path)
 			if f.OldPath != "" {
-				p = string(f.OldPath) + " → " + string(f.Path)
+				p = oneLine(f.OldPath) + " → " + p
 			}
 			files = append(files, "   "+statusLetter(f.Status)+" "+p+"  +"+itoa(add)+" -"+itoa(del))
 		}
@@ -351,15 +352,15 @@ func (*overviewView) title(m *Model) string {
 		return "読み込み中…"
 	}
 	ov := m.ov
-	head := string(ov.Head) + " → " + string(ov.Base)
+	head := oneLine(ov.Head) + " → " + oneLine(ov.Base)
 	if m.opt.LocalBaseMark != "" {
 		head += " (" + m.opt.LocalBaseMark + ")"
 	}
 	if ov.Repo != "" {
-		head += " (" + string(ov.Repo) + ")"
+		head += " (" + oneLine(ov.Repo) + ")"
 	}
 	if ov.PR != nil && ov.PR.ViewerLogin != "" {
-		head += "  @" + string(ov.PR.ViewerLogin)
+		head += "  @" + oneLine(ov.PR.ViewerLogin)
 	}
 	return spread(head, m.turnText(ov.BoardItem), w-1)
 }
@@ -501,7 +502,7 @@ func (m *Model) localWritable() bool {
 // pasteLine is what the user pastes to a new agent session after handing a published
 // change (design.md 4.6).
 func pasteLine(ov *readmodel.Overview) string {
-	return "yugao の変更 " + string(ov.Head) + " (" + ov.ID + ") の指摘を `wait_for_review` (`change: \"" + string(ov.Head) +
+	return "yugao の変更 " + oneLine(ov.Head) + " (" + ov.ID + ") の指摘を `wait_for_review` (`change: \"" + oneLine(ov.Head) +
 		"\"`) で受け取って対応して"
 }
 

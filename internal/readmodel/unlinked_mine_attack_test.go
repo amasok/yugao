@@ -40,7 +40,7 @@ func TestAttackMinePROfAndSafeMinePRSanitization(t *testing.T) {
 		Base:   evil,
 		Draft:  true,
 	})
-	for name, val := range map[string]string{"repo": m.Repo, "title": m.Title, "head": m.Head, "base": m.Base} {
+	for name, val := range map[string]string{"repo": m.Repo, "title": string(m.Title), "head": string(m.Head), "base": string(m.Base)} {
 		if hasUnsafeRunes(val) || !termsafe.Safe(val) {
 			t.Errorf("%s unsafe: %q", name, val)
 		}
@@ -59,7 +59,7 @@ func TestAttackMinePROfAndSafeMinePRSanitization(t *testing.T) {
 	r := ReviewsWithMine(
 		Others{ReadAt: time.Now(), Notes: []RepoNote{{Repo: evil, Text: evil}}},
 		[]CrossRepo{{Name: "api", Status: CrossOK}},
-		[]MinePR{{Repo: evil, Number: 7, Title: evil, Head: evil, Base: evil, Worktree: evil}},
+		[]MinePR{{Repo: evil, Number: 7, Title: termsafe.Text(evil), Head: termsafe.Text(evil), Base: termsafe.Text(evil), Worktree: termsafe.Text(evil)}},
 		[]RepoNote{{Repo: evil, Text: evil}},
 	)
 	b, err := json.Marshal(r)
@@ -70,7 +70,7 @@ func TestAttackMinePROfAndSafeMinePRSanitization(t *testing.T) {
 		t.Errorf("unsafe JSON: %s", b)
 	}
 	got := r.Mine[0]
-	for name, val := range map[string]string{"repo": got.Repo, "title": got.Title, "head": got.Head, "base": got.Base, "worktree": got.Worktree} {
+	for name, val := range map[string]string{"repo": got.Repo, "title": string(got.Title), "head": string(got.Head), "base": string(got.Base), "worktree": string(got.Worktree)} {
 		if n := utf8.RuneCountInString(val); n > 256 {
 			t.Errorf("direct %s runes = %d", name, n)
 		}
@@ -192,10 +192,10 @@ func TestAttackApplyMinePlannedBoundaries(t *testing.T) {
 	})
 
 	t.Run("long branch over MaxPlannedBranch (128) and beyond MaxPlannedRows (200)", func(t *testing.T) {
-		longBranch := "feat/" + strings.Repeat("x", 195) // 200 chars > MaxPlannedBranch (128)
+		longBranch := termsafe.Text("feat/" + strings.Repeat("x", 195)) // 200 chars > MaxPlannedBranch (128)
 		var rows []PlannedRow
 		for i := range MaxPlannedRows + 5 {
-			rows = append(rows, PlannedRow{Branch: fmt.Sprintf("b-%03d", i), Worktree: fmt.Sprintf(".worktrees/b-%03d", i)})
+			rows = append(rows, PlannedRow{Branch: termsafe.Text(fmt.Sprintf("b-%03d", i)), Worktree: termsafe.Text(fmt.Sprintf(".worktrees/b-%03d", i))})
 		}
 		rows[MaxPlannedRows+3] = PlannedRow{Branch: longBranch, Worktree: ".worktrees/long"}
 
@@ -217,7 +217,7 @@ func TestAttackApplyMinePlannedBoundaries(t *testing.T) {
 			State: PlannedOK,
 			Rows: []PlannedRow{{
 				Repo:     "api",
-				Branch:   textfit.Clip(longBranch, MaxPlannedBranch),
+				Branch:   termsafe.Text(textfit.Clip(string(longBranch), MaxPlannedBranch)),
 				Worktree: ".worktrees/long",
 				Head:     longBranch,
 			}},
@@ -239,7 +239,7 @@ func TestAttackApplyMinePlannedBoundaries(t *testing.T) {
 
 func TestAttackReviewsMineJSONSizeAndFilterBounds(t *testing.T) {
 	now := time.Now().UTC()
-	big := strings.Repeat("𠮷", 300) // clipped to 256 runes = 1024 bytes each field
+	big := termsafe.Text(strings.Repeat("𠮷", 300)) // clipped to 256 runes = 1024 bytes each field
 	var mine []MinePR
 	for i := range 110 {
 		repo := "api"

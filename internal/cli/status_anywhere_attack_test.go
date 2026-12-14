@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 type countingReg struct {
@@ -135,7 +136,7 @@ func TestAttackCLIStatusMissingBareMoreReposAndTermSafe(t *testing.T) {
 			{Key: "octo/miss", Name: "miss" + evil, Status: readmodel.CrossMissing},
 			{
 				Key: "/bare/withrows", Name: "bare-rows", Status: readmodel.CrossOK, Bare: true, More: 2,
-				Rows: []readmodel.CrossRow{{Repo: "bare-rows", Head: "feat" + evil, Title: "title" + evil, Mark: readmodel.MarkUser, Awaiting: 1, Unresolved: 2}},
+				Rows: []readmodel.CrossRow{{Repo: "bare-rows", Head: termsafe.Text("feat" + evil), Title: termsafe.Text("title" + evil), Mark: readmodel.MarkUser, Awaiting: 1, Unresolved: 2}},
 			},
 			{Key: "/bare/onlymore", Name: "bare-more", Status: readmodel.CrossOK, Bare: true, More: 4},
 			{Key: "/bare/err", Name: "bare-err", Status: readmodel.CrossUnreadable, Reason: "bad" + evil, Bare: true, Worktrees: -1, WorktreeNote: evil},

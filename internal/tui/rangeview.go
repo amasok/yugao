@@ -47,7 +47,7 @@ func fileKey(f *readmodel.DiffFile) string {
 	if f == nil {
 		return ""
 	}
-	return string(f.Path)
+	return f.Path.String() // a key, never drawn
 }
 
 // rangeKey is what the range's diff depends on: the change's base and head, the head last
@@ -132,7 +132,7 @@ func (m *Model) setRange(mode string) tea.Cmd {
 	f := m.diffFile()
 	want := ""
 	if f != nil {
-		want = ":" + string(f.Path)
+		want = ":" + fileKey(f)
 	}
 	m.dview.rng.mode, m.dview.rng.diff, m.dview.rng.key, m.dview.rng.err, m.dview.rng.want = mode, nil, "", "", want
 	m.dview.cursor, m.dview.off, m.dview.anchor = 0, 0, -1
@@ -285,7 +285,7 @@ func (m *Model) fixedBy() map[string][]readmodel.Thread {
 func (m *Model) commitSubject(oid string) string {
 	for _, c := range m.commits {
 		if c.OID == oid {
-			return string(c.Subject)
+			return oneLine(c.Subject)
 		}
 	}
 	return ""

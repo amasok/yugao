@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // --reviews and --planned are passed to the opener (which makes their readers only then).
@@ -80,7 +81,7 @@ func TestWriteReviews(t *testing.T) {
 		PRs: []readmodel.ReviewPR{
 			{OtherPR: readmodel.OtherPR{Repo: "api", Number: 52, Title: "Add rate limiter", Author: "alice", Ask: "direct", TeamsKnown: true},
 				ReviewingChange: "c-8f2a", Answered: 2},
-			{OtherPR: readmodel.OtherPR{Repo: "web", Number: 31, Title: "Fix login", Author: "bob", Ask: "team", Teams: []string{"acme/frontend"}, ViewerTeams: []string{"acme/frontend"}, TeamsKnown: true}},
+			{OtherPR: readmodel.OtherPR{Repo: "web", Number: 31, Title: "Fix login", Author: "bob", Ask: "team", Teams: []termsafe.Text{"acme/frontend"}, ViewerTeams: []termsafe.Text{"acme/frontend"}, TeamsKnown: true}},
 			{OtherPR: readmodel.OtherPR{Repo: "infra", Number: 7, Title: "Bump tf", Author: "carol", Ask: "none", TeamUnsure: true, TeamsKnown: true}},
 		},
 		TeamNote: "チームへの依頼を確かめられませんでした",
@@ -147,7 +148,7 @@ func TestWriteReviewsDisplayWidth(t *testing.T) {
 		}
 	}
 	long := strings.Repeat("長", 40)
-	r.PRs = append(r.PRs, readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "x", Number: 3, Title: long, Author: "c", Ask: "none"}})
+	r.PRs = append(r.PRs, readmodel.ReviewPR{OtherPR: readmodel.OtherPR{Repo: "x", Number: 3, Title: termsafe.Text(long), Author: "c", Ask: "none"}})
 	b.Reset()
 	writeReviews(&b, i18n.Ja, r, true)
 	pad := strings.Repeat(" ", maxTitlePad-4)
@@ -197,13 +198,13 @@ func TestWriteReviewsTeamSubheadings(t *testing.T) {
 		ViewerTeamsKnown: false,
 		PRs: []readmodel.ReviewPR{
 			{OtherPR: readmodel.OtherPR{Repo: "web", Number: 12, Title: "Dark mode", Author: "carol", Ask: "team",
-				Teams: []string{"acme/frontend", "acme/backend", "acme/ops"}, ViewerTeams: []string{"acme/frontend", "acme/backend"}, TeamsKnown: true}},
+				Teams: []termsafe.Text{"acme/frontend", "acme/backend", "acme/ops"}, ViewerTeams: []termsafe.Text{"acme/frontend", "acme/backend"}, TeamsKnown: true}},
 			{OtherPR: readmodel.OtherPR{Repo: "api", Number: 77, Title: "Pool size", Author: "bob", Ask: "team",
-				Teams: []string{"acme/backend"}, ViewerTeams: []string{"acme/backend"}, TeamsKnown: true}},
+				Teams: []termsafe.Text{"acme/backend"}, ViewerTeams: []termsafe.Text{"acme/backend"}, TeamsKnown: true}},
 			{OtherPR: readmodel.OtherPR{Repo: "infra", Number: 5, Title: "Bump tf", Author: "dave", Ask: "team",
-				Teams: []string{"acme/other"}, ViewerTeams: nil, TeamsKnown: true}},
+				Teams: []termsafe.Text{"acme/other"}, ViewerTeams: nil, TeamsKnown: true}},
 			{OtherPR: readmodel.OtherPR{Repo: "sec", Number: 9, Title: "SSO PR", Author: "eve", Ask: "team",
-				Teams: []string{"beta/core", "beta/sec"}, TeamsKnown: false}},
+				Teams: []termsafe.Text{"beta/core", "beta/sec"}, TeamsKnown: false}},
 		},
 	}
 	var b bytes.Buffer

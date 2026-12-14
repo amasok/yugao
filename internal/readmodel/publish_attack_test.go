@@ -34,7 +34,7 @@ func TestAttackNoUserinfoShown(t *testing.T) {
 			}
 			got, _ := FromPushRuns([]outbox.PushRun{r}, "", "", "")
 			s := got[0].Name + "|" + got[0].Value + "|" + got[0].Origin
-			if strings.Contains(s, tc.leak) {
+			if strings.Contains(string(s), tc.leak) {
 				t.Errorf("%s in %s: %q", tc.name, field, s)
 			}
 		}

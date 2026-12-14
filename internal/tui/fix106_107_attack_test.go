@@ -453,7 +453,7 @@ func crossLayoutModel(nChange, nQuiet int) *CrossModel {
 			if j%3 != i {
 				continue
 			}
-			cr.Rows = append(cr.Rows, readmodel.CrossRow{Repo: name, ChangeID: fmt.Sprintf("c%d_%d", i, j), Head: fmt.Sprintf("feat/%d", j), Base: "main",
+			cr.Rows = append(cr.Rows, readmodel.CrossRow{Repo: name, ChangeID: fmt.Sprintf("c%d_%d", i, j), Head: termsafe.Text(fmt.Sprintf("feat/%d", j)), Base: "main",
 				Title: "t", Turn: "user", State: "open", Updated: now.Add(-time.Duration(j) * time.Minute)})
 		}
 		c.reg.Repos = append(c.reg.Repos, app.RegisteredRepo{Name: name})

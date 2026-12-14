@@ -343,7 +343,7 @@ func TestMergeAlreadyMerged(t *testing.T) {
 			t.Fatalf("send = %+v", res)
 		}
 		ops := f.ops(t)
-		if len(ops) != 1 || ops[0].State != "done" || !strings.Contains(ops[0].Warning, "承認したものと違う head (ccccccc)") {
+		if len(ops) != 1 || ops[0].State != "done" || !strings.Contains(string(ops[0].Warning), "承認したものと違う head (ccccccc)") {
 			t.Errorf("ops = %+v", ops)
 		}
 		f.noMerge(t)

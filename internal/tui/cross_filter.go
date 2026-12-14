@@ -101,11 +101,12 @@ func (c *CrossModel) filterBy(items []crossItem, repo bool) {
 		}
 		c.fRepo = it.repo
 	case it.kind == itemOther:
-		if it.pr.Author == "" || it.pr.Author == "?" {
+		author := it.pr.Author.String()
+		if author == "" || author == "?" {
 			c.status, c.isErr = tAuthorUnknown.In(c.lang), true
 			return
 		}
-		c.fAuthor = it.pr.Author
+		c.fAuthor = author // the filter's value: drawn through termsafe.Visible
 	case it.kind == itemChange, it.kind == itemPlanned, it.kind == itemMine:
 		c.fAuthor = readmodel.AuthorMe
 	default:

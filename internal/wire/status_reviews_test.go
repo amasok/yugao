@@ -128,7 +128,7 @@ func TestStatusMineUnionAcrossClones(t *testing.T) {
 	if err != nil || st.Reviews == nil {
 		t.Fatalf("status = %+v, err = %v", st.Reviews, err)
 	}
-	if len(st.Reviews.Mine) != 1 || st.Reviews.Mine[0].Number != 98 || strings.ContainsRune(st.Reviews.Mine[0].Title, 0x1b) {
+	if len(st.Reviews.Mine) != 1 || st.Reviews.Mine[0].Number != 98 || strings.ContainsRune(string(st.Reviews.Mine[0].Title), 0x1b) {
 		t.Fatalf("mine = %+v", st.Reviews.Mine)
 	}
 }

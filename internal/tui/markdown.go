@@ -11,7 +11,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/mdrender"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Drawing Markdown (design.md 3.9). The screens never wait for glamour: they show what the
@@ -95,23 +94,24 @@ func (m *Model) mdWant(body string, width int) {
 
 // mdText is body drawn to width cells, or its raw text when raw is set, when it is not drawn
 // yet (then it is asked for), or when it is not to be drawn. drawn reports which.
-func (m *Model) mdText(body string, width int, raw bool) (text string, drawn bool) {
+func mdText[S ~string](m *Model, body S, width int, raw bool) (text string, drawn bool) {
 	if raw {
-		return termsafe.String(body), false
+		return shown(body), false
 	}
-	res, ok := m.mdr.Cached(body, width, m.opt.Theme)
+	res, ok := m.mdr.Cached(string(body), width, m.opt.Theme)
 	if !ok {
-		m.mdWant(body, width)
-		return termsafe.String(body), false
+		m.mdWant(string(body), width)
+		return shown(body), false
 	}
 	return res.Text, !res.Raw()
 }
 
 // mdLines is body as lines of at most width cells, each after indent: drawn (without the
-// blank lines around it) or raw and wrapped.
-func (m *Model) mdLines(body, indent string, width int, raw bool) []string {
+// blank lines around it) or raw and wrapped. body is a termsafe.Text of readmodel, or the
+// app's own text.
+func mdLines[S ~string](m *Model, body S, indent string, width int, raw bool) []string {
 	inner := max(width-ansi.StringWidth(indent), 10)
-	text, drawn := m.mdText(body, inner, raw)
+	text, drawn := mdText(m, body, inner, raw)
 	if !drawn {
 		return wrap(text, indent, width)
 	}

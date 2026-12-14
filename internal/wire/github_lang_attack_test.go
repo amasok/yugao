@@ -34,7 +34,7 @@ func TestGitHubLangApproveJaSendEn(t *testing.T) {
 		writeTask(t, f.repo.Dir, `{"task": "1203455468597469"}`)
 		p := f.prepare(t)
 		link := outbox.TaskURL("1203455468597469")
-		if !strings.HasSuffix(p.BodyWithTask, "\n\nAsana のタスク: "+link) {
+		if !strings.HasSuffix(string(p.BodyWithTask), "\n\nAsana のタスク: "+link) {
 			t.Fatalf("BodyWithTask = %q", p.BodyWithTask)
 		}
 		in := approveInput(p)
@@ -102,7 +102,7 @@ func TestGitHubLangApproveEnSendJaAndOldPayload(t *testing.T) {
 		writeTask(t, f.repo.Dir, `{"task": "12"}`)
 		p := f.prepare(t)
 		link := outbox.TaskURL("12")
-		if !strings.HasSuffix(p.BodyWithTask, "\n\nAsana: "+link) {
+		if !strings.HasSuffix(string(p.BodyWithTask), "\n\nAsana: "+link) {
 			t.Fatalf("BodyWithTask = %q", p.BodyWithTask)
 		}
 		in := approveInput(p)

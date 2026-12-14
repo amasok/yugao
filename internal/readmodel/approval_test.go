@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // approval show's output (openspec/changes/archive/2026-12-07-approval-show design-output.md 1 章, design.md 3.2・4・5 章).
@@ -95,7 +96,7 @@ func respondIn() ApprovalScreenIn {
 		Commits: []PublishCommit{{OID: strings.Repeat("a", 40), Subject: "fix"}},
 		PushRuns: []PushRun{{Kind: "config", Name: "http.proxy", Value: "http://u:pass@p:8080"},
 			{Kind: "config", Name: "url.https://u:TOKEN@github.com/.insteadof", Value: "x"},
-			{Kind: "hook", Name: ".git/hooks/pre-push", Value: "sha256:" + strings.Repeat("b", 64) + ", 12 バイト", InRepo: true}},
+			{Kind: "hook", Name: ".git/hooks/pre-push", Value: termsafe.Text("sha256:" + strings.Repeat("b", 64) + ", 12 バイト"), InRepo: true}},
 		Replies: []RespondItem{
 			{ThreadID: "t_seen", Kind: "reply_thread", Label: "a.go:12 (octocat)", WrittenBy: "agent:mcp:x", AuthorKind: "agent",
 				Body: "直しました", CanSend: true, Selected: true},

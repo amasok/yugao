@@ -675,7 +675,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 		}
 		row, create := *req.plan, req.create
 		return func() tea.Msg {
-			opt, closeFn, err := start(ctx, req.name, row.Worktree, row.Head, create)
+			opt, closeFn, err := start(ctx, req.name, row.Worktree.String(), row.Head.String(), create)
 			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
 		}
 	}

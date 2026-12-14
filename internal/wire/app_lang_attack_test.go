@@ -28,7 +28,7 @@ func opWords(f *pubFixture, t *testing.T) []string {
 	t.Helper()
 	var out []string
 	for _, o := range f.ops(t) {
-		out = append(out, o.Message, o.Warning)
+		out = append(out, string(o.Message), string(o.Warning))
 	}
 	return out
 }

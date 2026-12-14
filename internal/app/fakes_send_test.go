@@ -1370,7 +1370,7 @@ func (s *sendFix) held(t *testing.T) (states, messages string) {
 	t.Helper()
 	var st, m []string
 	for _, o := range s.ops(t) {
-		st, m = append(st, o.State), append(m, o.Message)
+		st, m = append(st, o.State), append(m, string(o.Message))
 	}
 	return strings.Join(st, ","), strings.Join(m, " / ")
 }

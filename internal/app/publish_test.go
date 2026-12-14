@@ -96,8 +96,8 @@ func (f *pubFix) prepare(t *testing.T) readmodel.PublishPreview {
 }
 
 func pubApproveInput(p readmodel.PublishPreview) ApproveInput {
-	return ApproveInput{Change: p.ChangeID, Repo: p.Repo, Head: p.Head, Base: p.Base, PushURL: p.PushURL, BaseOID: p.BaseOID, HeadOID: p.HeadOID, Title: p.Title,
-		Body: p.Body, Draft: p.Draft, ViewerID: p.ViewerID, Viewer: p.Viewer, RepoID: p.RepoID, PushRuns: p.PushRunsOf,
+	return ApproveInput{Change: p.ChangeID, Repo: string(p.Repo), Head: string(p.Head), Base: string(p.Base), PushURL: string(p.PushURL), BaseOID: p.BaseOID, HeadOID: p.HeadOID, Title: string(p.Title),
+		Body: string(p.Body), Draft: p.Draft, ViewerID: p.ViewerID, Viewer: string(p.Viewer), RepoID: p.RepoID, PushRuns: p.PushRunsOf,
 		Again: p.Reapprove}
 }
 
@@ -294,7 +294,7 @@ func TestPublishChangedAfterOpening(t *testing.T) {
 	if len(f.ops(t)) != 0 {
 		t.Error("ops were queued")
 	}
-	if p2 := f.prepare(t); p2.Body != body {
+	if p2 := f.prepare(t); string(p2.Body) != body {
 		t.Errorf("the screen again has %q", p2.Body)
 	}
 }
@@ -379,7 +379,7 @@ func TestPublishViewerChanged(t *testing.T) {
 	if got := f.states(t); got != "held,pending" {
 		t.Errorf("ops = %s", got)
 	}
-	if ops := f.ops(t); !strings.Contains(ops[0].Message, "@me → @other") {
+	if ops := f.ops(t); !strings.Contains(string(ops[0].Message), "@me → @other") {
 		t.Errorf("message = %q", ops[0].Message)
 	}
 	if f.remote.writes() != 0 {

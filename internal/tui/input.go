@@ -197,7 +197,7 @@ func (m *Model) renderInput() string {
 	}
 	body := append(under, rule(in.title, w))
 	if in.preview {
-		lines := m.mdLines(in.body(), "  ", w-1, false)
+		lines := mdLines(m, in.body(), "  ", w-1, false)
 		if len(lines) > in.ta.Height() {
 			lines = append(lines[:in.ta.Height()-1], "  …")
 		}

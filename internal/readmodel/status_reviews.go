@@ -184,8 +184,8 @@ func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes 
 // change of repo reviewing it.
 func reviewPROf(p OtherPR, repo *CrossRepo) ReviewPR {
 	p.Repo = textfit.Clip(termsafe.Visible(p.Repo), 256)
-	p.Title = textfit.Clip(termsafe.Visible(p.Title), 256)
-	p.Author = textfit.Clip(termsafe.Visible(p.Author), 64)
+	p.Title = termsafe.VisibleText(string(p.Title)).Clip(256)
+	p.Author = termsafe.VisibleText(string(p.Author)).Clip(64)
 	switch p.Ask {
 	case "direct", "team", "none":
 	default:
@@ -208,13 +208,13 @@ func reviewPROf(p OtherPR, repo *CrossRepo) ReviewPR {
 	return row
 }
 
-func safeTeams(src []string, limit int) []string {
-	var out []string
+func safeTeams(src []termsafe.Text, limit int) []termsafe.Text {
+	var out []termsafe.Text
 	for _, t := range src {
 		if len(out) == limit {
 			break
 		}
-		out = append(out, textfit.Clip(termsafe.Visible(t), 256))
+		out = append(out, termsafe.VisibleText(string(t)).Clip(256))
 	}
 	return out
 }

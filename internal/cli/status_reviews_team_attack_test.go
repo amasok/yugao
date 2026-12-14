@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on team subheadings in `yugao status --reviews` (design-read.md 6・7 章).
@@ -27,7 +28,7 @@ func TestAttackStatusTeamSubheadingsBoundsAndHostileNames(t *testing.T) {
 				Author:      "alice",
 				Ask:         "team",
 				TeamsKnown:  true,
-				ViewerTeams: []string{fmt.Sprintf("acme/t%02d", i)},
+				ViewerTeams: []termsafe.Text{termsafe.Text(fmt.Sprintf("acme/t%02d", i))},
 			},
 		})
 	}
@@ -53,7 +54,7 @@ func TestAttackStatusTeamSubheadingsBoundsAndHostileNames(t *testing.T) {
 				Title:  "evil\x1b[2J\u202e\n#1 forged",
 				Author: "mallory\x07",
 				Ask:    "team",
-				Teams: []string{
+				Teams: []termsafe.Text{
 					"?",
 					"acme/bad\x1b[31m",
 					"acme/rtl\u202e",

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The planned branches' shape (openspec/changes/cross-planned design.md 5・6 章): the keys
@@ -62,10 +64,10 @@ func TestStatusPlannedBoundsAndSafety(t *testing.T) {
 	long := strings.Repeat("あ", 200)
 	var rows []PlannedRow
 	for i := range 150 {
-		rows = append(rows, PlannedRow{Branch: fmt.Sprintf("b%d", i), Worktree: fmt.Sprintf("w/%d", i)})
+		rows = append(rows, PlannedRow{Branch: termsafe.Text(fmt.Sprintf("b%d", i)), Worktree: termsafe.Text(fmt.Sprintf("w/%d", i))})
 	}
 	repos := []PlannedRepo{
-		{Name: "a\x1b[2Jpi", Rows: []PlannedRow{{Branch: long + "\x1b]0;x\x07", Worktree: ".w/‮x"}}, Text: "bad\n\x1b[31mline"},
+		{Name: "a\x1b[2Jpi", Rows: []PlannedRow{{Branch: termsafe.Text(long + "\x1b]0;x\x07"), Worktree: ".w/‮x"}}, Text: "bad\n\x1b[31mline"},
 		{Name: "big", Rows: rows},
 		{Name: "big2", Rows: rows},
 	}
@@ -74,7 +76,7 @@ func TestStatusPlannedBoundsAndSafety(t *testing.T) {
 		t.Fatalf("rows %d more %d", len(p.Rows), p.More)
 	}
 	r := p.Rows[0]
-	if utf8.RuneCountInString(r.Branch) != MaxPlannedBranch || strings.ContainsAny(r.Branch+r.Worktree+r.Repo, "\x1b\x07‮") {
+	if utf8.RuneCountInString(string(r.Branch)) != MaxPlannedBranch || strings.ContainsAny(string(r.Branch)+string(r.Worktree)+r.Repo, "\x1b\x07‮") {
 		t.Errorf("row = %q", r)
 	}
 	if strings.ContainsAny(p.Notes[0].Text, "\x1b\n") || !strings.HasPrefix(p.Notes[0].Text, "bad ") {
