@@ -204,3 +204,13 @@ func (m *Model) gotMergeApproved(msg mergeApprovedMsg) tea.Cmd {
 func (m *Model) merging() bool {
 	return m.ov != nil && len(m.ov.Outbox) > 0 && m.ov.Outbox[0].Approval == string(outbox.ApprovalMerge)
 }
+
+// stuckFor is stuck for a screen's again (openspec/changes/pr-edit design.md 4.5): a held
+// or failed rewrite (edit_pr) is approved again only on the rewrite's screen (edit), and
+// another approval's only on the others'.
+func (m *Model) stuckFor(edit bool) bool {
+	if !m.stuck() {
+		return false
+	}
+	return (m.ov.Outbox[0].Approval == string(outbox.ApprovalEdit)) == edit
+}

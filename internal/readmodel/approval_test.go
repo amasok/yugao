@@ -253,8 +253,9 @@ func TestApprovalKeys(t *testing.T) {
 		reflect.TypeFor[ApprovalPush](): "base,base_oid,base_ref,commits,estimated,head,head_oid,more_commits,more_push_runs," +
 			"push_runs,push_url,remote,unreviewed",
 		reflect.TypeFor[ApprovalPushRun](): "command,has_value,in_repo,kind,name,origin,path,scope,sha256,size,usual",
-		reflect.TypeFor[ApprovalSend](): "author,author_kind,can_send,draft,event,external,label,label_external,line,method,op,path,resolve," +
+		reflect.TypeFor[ApprovalSend](): "author,author_kind,can_send,draft,edit,event,external,label,label_external,line,method,op,path,resolve," +
 			"reviewers,selected,send_mode,side,start_line,task_link,text,why",
+		reflect.TypeFor[ApprovalEdit]():       "after,before,inherited_markers,set_body,set_title,stale",
 		reflect.TypeFor[ApprovalText]():       "body,body_omitted,bytes,hidden,title,truncated",
 		reflect.TypeFor[ApprovalReviewer]():   "name,requested,selected,source,team",
 		reflect.TypeFor[ApprovalRecorded]():   "approved_at,approved_by,fingerprint,hidden_ops,kind,lang,more_ops,ops,signature_checked",

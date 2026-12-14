@@ -116,6 +116,12 @@ func (p *Publish) planOf(ctx context.Context, preview any) (screenPlan, error) {
 			return screenPlan{}, err
 		}
 		return screenPlan{readmodel.ScreenReview, string(pl.id), actor.OpApproveReview, pl}, nil
+	case readmodel.EditPreview:
+		pl, err := p.planEdit(ctx, pv)
+		if err != nil {
+			return screenPlan{}, err
+		}
+		return screenPlan{readmodel.ScreenEdit, string(pl.id), actor.OpApproveEdit, pl}, nil
 	}
 	return screenPlan{}, i18n.Errorf(tBadScreen, preview)
 }
@@ -131,6 +137,8 @@ func opOf(preview any) (actor.Op, error) {
 		return actor.OpApproveMerge, nil
 	case readmodel.ReviewPreview:
 		return actor.OpApproveReview, nil
+	case readmodel.EditPreview:
+		return actor.OpApproveEdit, nil
 	}
 	return "", i18n.Errorf(tBadScreen, preview)
 }
@@ -205,7 +213,8 @@ type ChallengeInput struct {
 var fingerprintRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // screenKinds are the kinds a challenge's item may be of.
-var screenKinds = []string{readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview}
+var screenKinds = []string{readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview,
+	readmodel.ScreenEdit}
 
 // check reports whether in is well formed: a part at least, each of a scope no other part's
 // is the same as without case, of one screen a change in the change's order, MaxWebScreens

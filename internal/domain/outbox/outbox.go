@@ -671,6 +671,10 @@ type Report struct {
 	// Dropped: Refused because GitHub took a review request but dropped reviewers it will
 	// drop again (not collaborators, the author): asking again the same is no use.
 	Dropped bool
+	// Edited: Sent by a rewrite's update, the pull request's title and body as GitHub
+	// answered (memory only, never in the operation's result: the sender copies them as the
+	// sync does, openspec/changes/pr-edit design.md 6.2). nil: no answer read.
+	Edited *EditedText
 }
 
 // Lookup is what a look for a create's pull request found (design.md 7.3 の 7).

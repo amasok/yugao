@@ -391,3 +391,135 @@ func ValidPullURL(u, owner, name string, number int) bool {
 	return len(parts) == 4 && strings.EqualFold(parts[0], owner) && strings.EqualFold(parts[1], name) &&
 		parts[2] == "pull" && parts[3] == strconv.Itoa(number)
 }
+
+// Rewriting a pull request's title and body (#166, openspec/changes/pr-edit design.md 6 章):
+// the read again before a rewrite is sent, and the rewrite. Only internal/ghsync calls
+// UpdatePullRequest (archtest). The title and the body are GitHub's as they are: the caller
+// compares them and never shows them.
+
+// PRText is a pull request's title and body as PullRequestText read them.
+type PRText struct {
+	Found bool   // the pull request is there
+	ID    string // its node id
+	State string // OPEN, CLOSED or MERGED
+	Title string
+	Body  string
+	Date  time.Time
+}
+
+const prTextQuery = `query PullRequestText($o: String!, $n: String!, $number: Int!) {
+  rateLimit { limit remaining resetAt cost }
+  repository(owner: $o, name: $n) { pullRequest(number: $number) { id state merged title body } }
+}`
+
+// PullRequestText reads pull request number of owner/name: its node id, state, title and
+// body. One that is not there is Found false.
+func (c *Client) PullRequestText(ctx context.Context, owner, name string, number int) (PRText, error) {
+	if !ValidRepo(owner, name) || number <= 0 {
+		return PRText{}, fmt.Errorf("%w: a pull request", ErrInvalid)
+	}
+	r, err := c.Query(ctx, prTextQuery, map[string]any{"o": owner, "n": name, "number": number})
+	if err != nil {
+		return PRText{}, err
+	}
+	var d struct {
+		Repo *struct {
+			PR *struct {
+				ID     string  `json:"id"`
+				State  string  `json:"state"`
+				Merged bool    `json:"merged"`
+				Title  *string `json:"title"`
+				Body   *string `json:"body"`
+			} `json:"pullRequest"`
+		} `json:"repository"`
+	}
+	if err := json.Unmarshal(r.Data, &d); err != nil {
+		return PRText{}, &APIError{Status: http.StatusOK, Message: "the answer is not of the expected form"}
+	}
+	out := PRText{Date: r.Date}
+	if d.Repo == nil || d.Repo.PR == nil {
+		if len(r.Errors) > 0 && !notFound(r.Errors) {
+			return PRText{}, &APIError{Status: http.StatusOK, Message: r.Errors[0].Message, Type: r.Errors[0].Type}
+		}
+		return out, nil
+	}
+	pr := d.Repo.PR
+	if !ValidNodeID(pr.ID) || pr.Title == nil || pr.Body == nil {
+		// A title or a body not given is not "": it would read as a body emptied.
+		return PRText{}, &APIError{Status: http.StatusOK, Message: "the pull request read is not of its form"}
+	}
+	out.Found, out.ID, out.Title, out.Body = true, pr.ID, *pr.Title, *pr.Body
+	switch {
+	case pr.Merged:
+		out.State = "MERGED"
+	case pr.State == "OPEN" || pr.State == "CLOSED" || pr.State == "MERGED":
+		out.State = pr.State
+	default:
+		out.State = "UNKNOWN"
+	}
+	return out, nil
+}
+
+// UpdatedPullRequest is what GitHub answered a rewrite with: the pull request's title and
+// body after it, as GitHub has them (it may have changed them, or someone else may have).
+type UpdatedPullRequest struct {
+	ID    string
+	Title string
+	Body  string
+	Date  time.Time
+}
+
+// The documents of a rewrite: only the fields that change are in the input (a null would
+// be GitHub's to read).
+const (
+	updatePRTitleBodyMutation = `mutation UpdatePullRequest($p: ID!, $t: String!, $b: String!) {
+  updatePullRequest(input: {pullRequestId: $p, title: $t, body: $b}) { pullRequest { id title body } }
+}`
+	updatePRTitleMutation = `mutation UpdatePullRequest($p: ID!, $t: String!) {
+  updatePullRequest(input: {pullRequestId: $p, title: $t}) { pullRequest { id title body } }
+}`
+	updatePRBodyMutation = `mutation UpdatePullRequest($p: ID!, $b: String!) {
+  updatePullRequest(input: {pullRequestId: $p, body: $b}) { pullRequest { id title body } }
+}`
+)
+
+// UpdatePullRequest sets pull request id's title and body, each only when given (at least
+// one). Its error says, through DeliveryOf, whether the rewrite may have been made (as
+// CreatePullRequest's: an error of no GraphQL type in an answer of 200 may have made it).
+func (c *Client) UpdatePullRequest(ctx context.Context, id string, title, body *string) (UpdatedPullRequest, error) {
+	if !ValidNodeID(id) || (title == nil && body == nil) || (title != nil && !ValidTitle(*title)) || (body != nil && !ValidBody(*body)) {
+		return UpdatedPullRequest{}, fmt.Errorf("%w: a rewrite of a pull request", ErrInvalid)
+	}
+	vars := map[string]any{"p": id}
+	q := updatePRTitleBodyMutation
+	switch {
+	case title == nil:
+		q = updatePRBodyMutation
+	case body == nil:
+		q = updatePRTitleMutation
+	}
+	if title != nil {
+		vars["t"] = *title
+	}
+	if body != nil {
+		vars["b"] = *body
+	}
+	r, err := c.Query(ctx, q, vars)
+	if err != nil {
+		return UpdatedPullRequest{}, createErr(err)
+	}
+	var d struct {
+		PR *struct {
+			ID    string  `json:"id"`
+			Title *string `json:"title"`
+			Body  *string `json:"body"`
+		} `json:"pullRequest"`
+	}
+	if err := mutationResult(r, "updatePullRequest", &d); err != nil {
+		return UpdatedPullRequest{}, createErr(err)
+	}
+	if d.PR == nil || d.PR.ID != id || d.PR.Title == nil || d.PR.Body == nil {
+		return UpdatedPullRequest{}, &APIError{Status: http.StatusOK, Message: "GitHub did not say it was rewritten"}
+	}
+	return UpdatedPullRequest{ID: d.PR.ID, Title: *d.PR.Title, Body: *d.PR.Body, Date: r.Date}, nil
+}

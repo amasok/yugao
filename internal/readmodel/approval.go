@@ -51,6 +51,8 @@ const (
 	ScreenRespond = "respond_pr"
 	ScreenMerge   = "merge_pr"
 	ScreenReview  = "review_pr"
+	// ScreenEdit rewrites a published pull request's title and body (openspec/changes/pr-edit).
+	ScreenEdit = "edit_pr"
 )
 
 // ScreenKey is the TUI's key of a screen.
@@ -60,6 +62,8 @@ func ScreenKey(kind string) string {
 		return "P"
 	case ScreenMerge:
 		return "M"
+	case ScreenEdit:
+		return "E"
 	}
 	return "S"
 }
@@ -188,6 +192,19 @@ type ApprovalSend struct {
 	Side          string             `json:"side,omitempty"`
 	StartLine     int                `json:"start_line,omitempty"`
 	Line          int                `json:"line,omitempty"`
+	// Edit is update_pr's rewrite (openspec/changes/pr-edit design-ui.md 3 章).
+	Edit *ApprovalEdit `json:"edit,omitempty"`
+}
+
+// ApprovalEdit is a rewrite of a pull request's title and body: GitHub's as the screen
+// read it (before, external) and what is sent (after). Only the Set* fields are sent.
+type ApprovalEdit struct {
+	SetTitle         bool          `json:"set_title"`
+	SetBody          bool          `json:"set_body"`
+	Before           *ApprovalText `json:"before"`
+	After            *ApprovalText `json:"after"`
+	InheritedMarkers int           `json:"inherited_markers"`
+	Stale            bool          `json:"stale"`
 }
 
 // ApprovalText is a text a send carries, cut at its bound.
@@ -256,6 +273,7 @@ type ApprovalScreenIn struct {
 	Respond *RespondPreview
 	Merge   *MergePreview
 	Review  *ReviewPreview
+	Edit    *EditPreview
 }
 
 // The values of the sets an approval says.
@@ -266,7 +284,10 @@ var (
 		string(outbox.KindPendingReview)}
 	approvalStates = []string{string(outbox.Pending), string(outbox.Sending), string(outbox.Done), string(outbox.Held),
 		string(outbox.Failed), string(outbox.Discarded)}
-	approvalKinds  = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview}
+	approvalKinds = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview}
+	// screenKinds are the kinds a screen may be of: approval show's (approvalKinds, whose
+	// schema c.2 of pr-edit moves on) and the browser's edit_pr.
+	screenKinds    = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview, ScreenEdit}
 	authorKinds    = []string{"user", "agent", "github", "unknown"}
 	reviewerSource = []string{SourceAgent, SourceSettings, SourceEarlier, SourceTyped, SourceReviewed}
 )
@@ -303,9 +324,9 @@ func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, v
 
 // screenOf writes one screen.
 func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
-	kind := oneOf(in.Kind, false, approvalKinds...)
+	kind := oneOf(in.Kind, false, screenKinds...)
 	s := ApprovalScreen{Kind: kind, TUIKey: ScreenKey(kind)}
-	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil
+	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil || in.Edit != nil
 	if len(in.WhyNot) > 0 || !content {
 		s.WhyNot = notes(in.WhyNot)
 		if len(s.WhyNot) == 0 {
@@ -383,6 +404,22 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindMerge), Label: termsafe.TextOf("merge"),
 			Method: oneOf(pv.Method, true, outbox.MethodMerge, outbox.MethodSquash, outbox.MethodRebase)})
 		warnings = append(slices.Clone(pv.Warnings), pv.Notes...)
+	case in.Edit != nil:
+		// The rewrite of the title and body (openspec/changes/pr-edit design-ui.md 2・3 章):
+		// what is sent is the after; the writer is the store's, never the text's.
+		pv := in.Edit
+		s.Reapprove = new(pv.Reapprove)
+		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature}
+		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
+		x := ApprovalSend{Op: string(outbox.KindUpdatePR),
+			Label: termsafe.TextOf(tLabelEdit.F(i18n.Default(), s.PRNumber)),
+			Edit: &ApprovalEdit{SetTitle: pv.SetTitle, SetBody: pv.SetBody,
+				Before: textOf(pv.BeforeTitle, pv.BeforeBody, MaxApprovalPRBody),
+				After:  textOf(pv.AfterTitle, pv.AfterBody, MaxApprovalPRBody), InheritedMarkers: max(pv.Markers, 0)}}
+		// The before is GitHub's; the after is the proposal's writer's (the store's columns).
+		trust(&x, pv.ProposedBy, pv.ProposerKind, false, false)
+		s.Sends = append(s.Sends, x)
+		warnings = append(textStrings(pv.Warnings), tEditInTUI.In(i18n.Default()))
 	case in.Review != nil:
 		pv := in.Review
 		s.Reapprove = new(pv.Reapprove)

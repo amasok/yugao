@@ -15,6 +15,9 @@ var (
 	tNoPending       = i18n.New("下書きのレビューの中身がありません", "the pending review has no content")
 	tNoPendingBody   = i18n.New("下書きのレビューの本文の中身がありません", "the pending review's body has no content")
 	tNoMerge         = i18n.New("merge の中身がありません", "the merge has no content")
+	tNoEdit          = i18n.New("書き換えの中身がありません", "the rewrite has no content")
+	tEditAnswerOther = i18n.New("送りましたが、GitHub の今の題と本文は承認したものと違います",
+		"sent, but the title and body on GitHub now are not the ones approved")
 	tNoReply         = i18n.New("返信の中身がありません", "the reply has no content")
 	tNoResolve       = i18n.New("解決の中身がありません", "the resolve has no content")
 	tNoRerequest     = i18n.New("再依頼の中身がありません", "the review request again has no content")
