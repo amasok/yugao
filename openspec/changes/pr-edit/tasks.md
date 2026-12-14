@@ -4,13 +4,14 @@
 
 ## a. ドメインとマイグレーション
 
-- [ ] a.1 `internal/store/schema.go`: マイグレーション 13 (design.md 2 章)。`pr_edits`、`pr_snapshots` の 4 列、`outbox_v7` (11 と同じ列、CHECK に `('edit_pr','update_pr')`)。#169 が先に入っていれば番号と CHECK を合わせる (リーダーに確かめる)
-- [ ] a.2 `internal/domain/review/edit.go` (新): `PREdit`・`NormalizeNL`・`CanonBody`・`TextDigest`・`(c *Change) CheckEditable`・`ApplyEdit`・`ErrEditUnsafe`・`ErrEditByUser`・`ErrEditSending`・`ErrEditNotRead`・`ErrEditTooLong` (i18n の組は `review/text.go`)。`PRSnapshot` に `Title`・`Body`・`BodyCut`・`TextRead` を足す (`review/github.go`)
-- [ ] a.3 `internal/domain/outbox/edit.go` (新): `ApprovalEdit`・`KindUpdatePR`・`EditPayload`・`EditDigest`・`EditApproval`・`NewEditApproval`・`EditSeen`・`FieldSeen`・`EditCheck`・`EditChangesIn`・`WithInherited` (design.md 4.4。`exactMarkerRE` を使う)。`outbox.go` の `KindOf`・`Op` に `Edit *EditPayload`、`respond.go` の `signedV2` の payload に `ApprovalEdit` の組
-- [ ] a.4 `internal/domain/actor/actor.go`: `OpApproveEdit` を足し、`Can` の表で `user:tui`・`user:web` だけに許す。Web の承認の Op の表 (`webOps`) にも足す
-- [ ] a.5 `internal/store`: `pr_edits` の読み書き (`Tx.PREdit(id)`・`PutPREdit`・`DeletePREdit`、`app` のポート `ReadTx`・`Tx` に足す)、`pr_snapshots` の読み書きに 4 列 (`PRSnapshot`・`PutPRSnapshot`)、outbox の payload の `edit_pr` の読み書き (`termsafe.Unmarshal`)
-- [ ] a.6 `internal/app/sync_plan.go` の `planSync`・`sync.go` の `writeOps`: 読んだ PR の題と本文を `NormalizeNL` だけして写す (題を `strings.Fields`・`Clip` で整えない。65,536 バイトで切って `body_cut`、`text_read = 1`)。`review.PRRead` に生の `RawTitle`・`RawBody` を持たせる (`internal/ghsync` の読みの adapter)。`internal/archtest` に、readmodel と入り口が `RawTitle`・`RawBody` を読まない決まり
-- [ ] a.7 テスト: design-ui.md 8 章の「ドメイン」「マイグレーション」と、取り込みで写る・切られる
+- [x] a.1 `internal/store/schema.go`: マイグレーション 13 (design.md 2 章)。`pr_edits`、`pr_snapshots` の 4 列、`outbox_v7` (11 と同じ列、CHECK に `('edit_pr','update_pr')`)。#169 が先に入っていれば番号と CHECK を合わせる (リーダーに確かめる)
+- [x] a.2 `internal/domain/review/edit.go` (新): `PREdit`・`NormalizeNL`・`CanonBody`・`TextDigest`・`(c *Change) CheckEditable`・`ApplyEdit`・`ErrEditUnsafe`・`ErrEditByUser`・`ErrEditSending`・`ErrEditNotRead`・`ErrEditTooLong` (i18n の組は `review/text.go`)。`PRSnapshot` に `Title`・`Body`・`BodyCut`・`TextRead` を足す (`review/github.go`)
+- [x] a.3 `internal/domain/outbox/edit.go` (新): `ApprovalEdit`・`KindUpdatePR`・`EditPayload`・`EditDigest`・`EditApproval`・`NewEditApproval`・`EditSeen`・`FieldSeen`・`EditCheck`・`EditChangesIn`・`WithInherited` (design.md 4.4。`exactMarkerRE` を使う)。`outbox.go` の `KindOf`・`Op` に `Edit *EditPayload`、`respond.go` の `signedV2` の payload に `ApprovalEdit` の組
+- [x] a.4 `internal/domain/actor/actor.go`: `OpApproveEdit` を足し、`Can` の表で `user:tui`・`user:web` だけに許す。Web の承認の Op の表 (`webOps`) にも足す
+- [x] a.5 `internal/store`: `pr_edits` の読み書き (`Tx.PREdit(id)`・`PutPREdit`・`DeletePREdit`、`app` のポート `ReadTx`・`Tx` に足す)、`pr_snapshots` の読み書きに 4 列 (`PRSnapshot`・`PutPRSnapshot`)、outbox の payload の `edit_pr` の読み書き (`termsafe.Unmarshal`)
+- [x] a.6 `internal/app/sync_plan.go` の `planSync`・`sync.go` の `writeOps`: 読んだ PR の題と本文を `NormalizeNL` だけして写す (題を `strings.Fields`・`Clip` で整えない。65,536 バイトで切って `body_cut`、`text_read = 1`)。`review.PRRead` に生の `RawTitle`・`RawBody` を持たせる (`internal/ghsync` の読みの adapter)。`internal/archtest` に、readmodel と入り口が `RawTitle`・`RawBody` を読まない決まり
+- [x] a.7 テスト: design-ui.md 8 章の「ドメイン」「マイグレーション」と、取り込みで写る・切られる
+  - 実装の注記: domain は termsafe を import できない (層の決まり) ので、`ApplyEdit` は確かめの関数 `safe` (呼ぶ側が `termsafe.Safe` を渡す) を最後の引数に受ける。`outbox` が `review` を import するので、印の正規表現は `review` に移し (`StripMarkers`・`StripOwnMarkers`・`OwnMarkers`)、`outbox` の同名の関数はそれを呼ぶ。`CanonBody` は印を除いて別の印ができないよう、変わらなくなるまで除く。`PutPRSnapshot` は `TextRead` が偽の写しで題と本文を空にしない
 
 ## b. 送り出しと GitHub
 

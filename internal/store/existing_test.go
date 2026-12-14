@@ -208,7 +208,7 @@ func TestCrossSummaryReadsTheLiveChanges(t *testing.T) {
 		`INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at, origin, gh_awaiting, hold) VALUES
   ('g1','c2','open','github:a','x','x','github',1,'auto'), ('g2','c2','open','github:a','x','x','github',1,'hold'),
   ('g3','c2','open','github:a','x','x','github',1,'give')`,
-		`INSERT INTO pr_snapshots VALUES ('c2',7,'PR_1','OPEN',0,'o','main','CHANGES_REQUESTED',NULL,NULL,'[]',
+		`INSERT INTO pr_snapshots (`+snapshotCols12Names+`) VALUES ('c2',7,'PR_1','OPEN',0,'o','main','CHANGES_REQUESTED',NULL,NULL,'[]',
   '{"state":"FAILURE","items":[]}','[]','U','me',1,'`+at(-2*time.Minute)+`','`+at(-2*time.Minute)+`','')`,
 		`INSERT INTO rounds (change_id, number, handed_off_at, handed_off_oid) VALUES ('c2',1,'`+at(-5*time.Minute)+`','o')`,
 		`INSERT INTO outbox (id, change_id, approval_id, approval_kind, seq, kind, payload, digest, approved_by, approved_at,

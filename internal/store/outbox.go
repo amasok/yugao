@@ -47,6 +47,9 @@ func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
 	case o.ApprovalKind == outbox.ApprovalReview:
 		o.Review = &outbox.ReviewPayload{}
 		err = termsafe.Unmarshal([]byte(payload), o.Review)
+	case o.ApprovalKind == outbox.ApprovalEdit:
+		o.Edit = &outbox.EditPayload{}
+		err = termsafe.Unmarshal([]byte(payload), o.Edit)
 	case o.Kind == outbox.KindRequest: // publish_pr's (KindOf allows no other)
 		o.Request = &outbox.RequestPayload{}
 		err = termsafe.Unmarshal([]byte(payload), o.Request)
@@ -87,6 +90,10 @@ func opPayload(o outbox.Op) (string, error) {
 		v = o.Review
 	case o.ApprovalKind == outbox.ApprovalReview:
 		return "", fmt.Errorf("store: an operation to review without its payload")
+	case o.ApprovalKind == outbox.ApprovalEdit && o.Edit != nil:
+		v = o.Edit
+	case o.ApprovalKind == outbox.ApprovalEdit:
+		return "", fmt.Errorf("store: an operation to rewrite a pull request without its payload")
 	case o.Kind == outbox.KindRequest && o.Request != nil:
 		v = o.Request
 	case o.Kind == outbox.KindPush && o.Push != nil:

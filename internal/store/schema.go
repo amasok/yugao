@@ -439,6 +439,67 @@ CREATE TABLE web_approvals (
 	// "owner/name" or '' (the same repository, or not known: every change before this).
 	// Shown only, as owner:branch; the head branch and the signed link are as they were.
 	`ALTER TABLE changes ADD COLUMN head_repo TEXT NOT NULL DEFAULT '' CHECK (length(head_repo) <= 200);`,
+	// 13: the title and body of a pull request rewritten after it is opened (#166,
+	// openspec/changes/pr-edit design.md 2 章). pr_edits holds the proposal (one a change):
+	// a NULL field keeps GitHub's; seen_* is the SHA-256 (hex) of pr_snapshots' title / body
+	// the proposal was made on, only for the fields it changes. pr_snapshots gets GitHub's
+	// title and body as read (text_read = 0: a row from before 13, not read yet). The outbox
+	// is made again (as in 11), every column and row copied as it is, with
+	// ('edit_pr','update_pr') in its CHECK. No table refers to the outbox: no fkOff.
+	`CREATE TABLE pr_edits (
+  change_id  TEXT PRIMARY KEY REFERENCES changes(id),
+  title      TEXT CHECK (title IS NULL OR length(title) BETWEEN 1 AND 256),
+  body       TEXT CHECK (body IS NULL OR length(CAST(body AS BLOB)) <= 65000),
+  seen_title TEXT CHECK (seen_title IS NULL OR length(seen_title) = 64),
+  seen_body  TEXT CHECK (seen_body IS NULL OR length(seen_body) = 64),
+  created_by TEXT NOT NULL CHECK (length(created_by) BETWEEN 1 AND 200),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  CHECK (title IS NOT NULL OR body IS NOT NULL),
+  CHECK ((title IS NULL) = (seen_title IS NULL) AND (body IS NULL) = (seen_body IS NULL))
+);
+ALTER TABLE pr_snapshots ADD COLUMN title TEXT NOT NULL DEFAULT '';
+ALTER TABLE pr_snapshots ADD COLUMN body TEXT NOT NULL DEFAULT '';
+ALTER TABLE pr_snapshots ADD COLUMN body_cut INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pr_snapshots ADD COLUMN text_read INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE outbox_v7 (
+  id            TEXT PRIMARY KEY,
+  change_id     TEXT NOT NULL REFERENCES changes(id),
+  approval_id   TEXT NOT NULL,
+  approval_kind TEXT NOT NULL DEFAULT 'publish_pr',
+  seq           INTEGER NOT NULL,
+  kind          TEXT NOT NULL,
+  target        TEXT,
+  payload       TEXT NOT NULL,
+  digest        TEXT NOT NULL,
+  approved_by   TEXT NOT NULL CHECK (approved_by IN ('user:tui','user:web')),
+  approved_at   TEXT NOT NULL,
+  viewer_id     TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('pending','sending','done','failed','held','discarded')),
+  verify        INTEGER NOT NULL DEFAULT 0,
+  marker        TEXT,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  first_sent_at TEXT,
+  result        TEXT,
+  signature     TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE (approval_id, seq),
+  CHECK ((approval_kind = 'publish_pr' AND kind IN ('push_branch','create_pr','request_reviews'))
+      OR (approval_kind = 'respond_pr' AND kind IN ('push_branch','reply_thread','comment_pr','resolve_thread',
+                                                     'request_reviews','pending_review','review_body'))
+      OR (approval_kind = 'merge_pr'   AND kind = 'merge_pr')
+      OR (approval_kind = 'review_pr'  AND kind IN ('reply_thread','resolve_thread','submit_review','pending_review',
+                                                     'review_thread','review_body'))
+      OR (approval_kind = 'edit_pr'    AND kind = 'update_pr'))
+);
+INSERT INTO outbox_v7 (id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at)
+SELECT id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at
+FROM outbox;
+DROP TABLE outbox;
+ALTER TABLE outbox_v7 RENAME TO outbox;
+CREATE INDEX outbox_change ON outbox(change_id, state);
+CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

@@ -105,6 +105,8 @@ type ReadTx interface {
 	LiveChangesOfPR(number int) ([]review.Change, error)
 	PRSnapshot(changeID review.ChangeID) (review.PRSnapshot, bool, error)
 	Backoff() (until time.Time, sec int, ok bool, err error)
+	// PREdit is the proposal of rewriting the pull request's title and body (#166).
+	PREdit(changeID review.ChangeID) (review.PREdit, bool, error)
 
 	// The round trip after the pull request (design.md 3.2, 4 章).
 	LiveReply(threadID review.ThreadID) (review.GHReply, bool, error)
@@ -158,6 +160,8 @@ type Tx interface {
 	SetPRLink(l review.SignedPRLink, now time.Time) error
 	SetPRLinkSig(changeID review.ChangeID, sig string) error
 	PutPRSnapshot(s review.PRSnapshot) error
+	PutPREdit(e review.PREdit) error
+	DeletePREdit(changeID review.ChangeID) error
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
 

@@ -67,6 +67,19 @@ var (
 	tMergeMoved    = i18n.New("承認したあとに PR の head / base が変わりました", "the PR's head or base changed after the approval")
 	tMergedOtherAt = i18n.New("承認したものと違う head (%s) で merge されました", "merged at another head (%s) than the one approved")
 
+	// edit.go (#166)
+	tEditGone        = i18n.New("PR が見つかりません", "the PR is not found")
+	tEditClosed      = i18n.New("PR が閉じられました", "the PR was closed")
+	tEditMovedTitle  = i18n.New("承認の後に GitHub で題が変わりました", "the title changed on GitHub after the approval")
+	tEditMovedBody   = i18n.New("承認の後に GitHub で本文が変わりました", "the body changed on GitHub after the approval")
+	tEditMovedBoth   = i18n.New("承認の後に GitHub で題と本文が変わりました", "the title and body changed on GitHub after the approval")
+	tEditPartly      = i18n.New("GitHub の題と本文の一部だけが承認したものになっています", "only part of the title and body on GitHub is what was approved")
+	tChEditTitle     = i18n.New("題", "title")
+	tChEditBody      = i18n.New("本文", "body")
+	tChEditProposer  = i18n.New("案の書き手", "proposal's writer")
+	tBadEditPayload  = i18n.New("書き換えの中身が正しくありません", "the rewrite is not valid")
+	tEditNothingSent = i18n.New("変わっていません", "nothing changed")
+
 	// request.go
 	tBadReviewers      = i18n.New("レビューを頼む相手が正しくありません", "the reviewers to request are not valid")
 	tBadReviewersCount = i18n.New("%w (1〜%d)", "%w (1 to %d)")
