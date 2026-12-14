@@ -58,6 +58,15 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	if c.place != nil {
 		return c.placeKey(k)
 	}
+	if c.places != nil {
+		return c.placePickKey(s)
+	}
+	if c.getAsk != nil {
+		return c.getKey(s)
+	}
+	if c.ghReg != nil && !c.ghReg.away {
+		return c.ghKey(k)
+	}
 	if c.pick != nil {
 		return c.pickKey(k)
 	}
@@ -133,7 +142,7 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 			c.status, c.isErr = c.reg.Refused, true
 			return nil
 		}
-		return c.openPick()
+		return c.openRegister()
 	case "x":
 		if c.cursor >= len(items) {
 			return nil
@@ -292,8 +301,12 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	case readmodel.CrossOK:
 		return c.enter(enterReq{name: it.repo})
 	case readmodel.CrossMissing:
-		c.setStatus(tCrossMissingEnter.F(c.lang, name))
+		return c.enterMissing(it.repo, nil)
 	case readmodel.CrossNoData:
+		if c.opt.Create != nil {
+			c.askNoData(it.repo, name)
+			return nil
+		}
 		c.setStatus(name + " にはまだ yugao のレビューがありません (エージェントが yugao review start で始めます)")
 	case readmodel.CrossNewer:
 		c.status, c.isErr = name+" は新しい yugao のデータです。新しい yugao で開いてください", true

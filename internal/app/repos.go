@@ -309,6 +309,41 @@ type RepoGet struct {
 	BigConfirmation bool // beyond a GiB: asked a second time
 }
 
+// RepoLook is where a GitHub repository is on this computer, as the TUI's registration
+// screen marks it (openspec/changes/ghq-anywhere design-tui.md 1.1).
+type RepoLook struct {
+	GitHub string
+	// Local is readmodel.LocalOK, LocalBare, LocalMissing or LocalUnreadable (Reason says
+	// why, terminal-safe).
+	Local  string
+	Reason string
+	// Places are the usable folders found under ghq's roots: more than one is picked
+	// from by the user before it is registered.
+	Places []RepoPlace
+	// Registered: an entry of the same github has the same place (or, not on this
+	// computer, any entry of it).
+	Registered bool
+}
+
+// RepoPlace is a folder a repository was found in: Path its real path, Shown it with ~.
+type RepoPlace struct {
+	Path, Shown string
+	Bare        bool
+}
+
+// GetFailedError is `ghq get` ending with a failure (Code is its exit code, -1 when it
+// had none): Err says it as the CLI does. The registration is left as it was.
+type GetFailedError struct {
+	Code int
+	Err  error
+}
+
+func (e *GetFailedError) Error() string { return e.Err.Error() }
+func (e *GetFailedError) Unwrap() error { return e.Err }
+
+// Localize writes the error in l.
+func (e *GetFailedError) Localize(l i18n.Lang) string { return i18n.Message(l, e.Err) }
+
 // UsageError is a command line `yugao repos` refuses before anything is read or written
 // (an argument of the wrong form, a name that is not registered or is ambiguous): the CLI
 // ends with exit code 2.

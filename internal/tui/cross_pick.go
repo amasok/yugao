@@ -102,12 +102,16 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	switch s {
+	case "tab":
+		if c.ghReg != nil { // back to the GitHub tab (cross_register.go)
+			c.ghReg.away = false
+		}
 	case "esc", "q":
 		if p.filter != "" && s == "esc" {
 			p.filter = ""
 			return nil
 		}
-		c.pick = nil
+		c.closeRegister()
 		c.setStatus("やめました")
 	case "j", "down":
 		p.cursor = min(p.cursor+1, max(len(rows)-1, 0))
@@ -195,6 +199,12 @@ func (c *CrossModel) renderPick() string {
 	w := max(c.width, 20)
 	header := spread("リポジトリを登録する ("+c.folderName()+" の直下)", "選んだもの "+itoa(len(p.chosen)), w-1)
 	keys := p.pickKeys()
+	if c.ghReg != nil {
+		header = spread(tFolderTabs.F(c.lang, c.folderName()), tGhChosen.F(c.lang, len(p.chosen)), w-1)
+		if !p.filtering {
+			keys += "  " + tFolderTabKey.In(c.lang)
+		}
+	}
 	var body []string
 	if p.filtering || p.filter != "" {
 		cursor := ""
